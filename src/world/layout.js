@@ -3183,3 +3183,47 @@ export const STALL_ZONES = [];
  *  track, 9–12 m beyond the end of a pitch (both ends of a bog), with a straight clear line from
  *  anywhere in the pitch to a point 4 m short of it. */
 export const WINCH_ANCHORS = [];
+
+// --- Machines at work ----------------------------------------------------------------------------
+
+/**
+ * The snow plough's round on the outer road: from `from` to `to` metres along it, which keeps
+ * clear of the bridges either side and goes over the one between, with the junction of the road
+ * from the north in the stretch.
+ */
+export const SNOW_PLOUGH = {
+  from: OUTER_ROAD.nearest(...polar(296.5, 800)).s,
+  to: OUTER_ROAD.nearest(...polar(330.4, 800)).s,
+};
+
+/**
+ * The road crew resurfacing a stretch of the outer road in the west, from `from` to `to` metres
+ * along it. They work one half of the road at a time, `side` first (positive is the right of the
+ * way the road runs), with the other half left open; `from` and `to` are the ends of the stretch
+ * and `zone` the length of road either side, from which the traffic keeps to the open half.
+ */
+export const ROAD_CREW = (() => {
+  const from = OUTER_ROAD.nearest(...polar(266.5, 830)).s;
+  return { from, to: from + 240, side: -1, zone: 32 };
+})();
+
+/**
+ * Haymaking on the meadow beside the horse farm, in the farm's own frame (see `FARMS`): five rows
+ * of cut hay `spacing` metres apart, the first at `x0`, running from `z0` to `z1` metres from the
+ * yard, which the baler makes into round bales. The lorry that carries them waits at `park`, by
+ * the field, and takes them to the stack by the barn, which `stack` gives the middle of.
+ */
+export const HAYMAKING = (() => {
+  const farm = FARMS.find(entry => entry.id === 'horses');
+  return {
+    farm,
+    local: localFrame(farm.x, farm.z, farm.rotation),
+    rows: 5,
+    spacing: 6,
+    x0: 104,
+    z0: -5,
+    z1: 25,
+    park: { x: 138, z: 12 },
+    stack: { x: 26, z: -10.5 },
+  };
+})();

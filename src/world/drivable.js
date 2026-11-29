@@ -59,12 +59,12 @@ function slopeAlong(height, x, z, heading) {
 /**
  * The world for the car `state` to drive in. `obstacles` is everything solid that stands still
  * (a list, or an index of one already made), `dynamic` the list of what moves and can be bumped
- * into, `cropAt(x, z)` says where crops stand, and `wetness()` how wet the ground is, from 0 to 1.
+ * into, `cropAt(x, z)` says where crops stand, `paved(x, z)` where new tarmac has been laid on the ground, and `wetness()` how wet the ground is, from 0 to 1.
  * The surface is the one at the car's own level (`state.y`), where one runs over another.
  */
 export function createDrivingWorld(
   state,
-  { obstacles = [], dynamic = [], cropAt = () => false, wetness = () => 0 } = {},
+  { obstacles = [], dynamic = [], cropAt = () => false, paved = () => false, wetness = () => 0 } = {},
 ) {
   const height = (x, z) => drivingHeight(x, z, state.y);
   // The surface last worked out. The driving asks where the car is at the start of a step,
@@ -75,7 +75,13 @@ export function createDrivingWorld(
     dynamic,
     surface(x, z) {
       if (x !== last.x || z !== last.z || state.y !== last.y) {
-        last.kind = onFin(x, z, state.y) ? 'track' : cropAt(x, z) ? 'crop' : surfaceUnder(x, z, state.y);
+        last.kind = onFin(x, z, state.y)
+          ? 'track'
+          : cropAt(x, z)
+            ? 'crop'
+            : paved(x, z)
+              ? 'road'
+              : surfaceUnder(x, z, state.y);
         last.x = x;
         last.z = z;
         last.y = state.y;

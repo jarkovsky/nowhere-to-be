@@ -420,8 +420,19 @@ export const OUTER = {
   betweenCalls: [120, 200],
 };
 
+/** How far before the roadworks a vehicle stops to wait its turn, and how far before them it moves over to the open half. */
+const STOP_BEFORE = 8;
+const MOVE_OVER = 40;
+
+/**
+ * `network.works`, if there is one, is a stretch of the road where the crew has one half of it:
+ * { from, to, side() }, where `side()` is which half they are on (1 for the right of the way the
+ * road runs, -1 for the left). The traffic going their way keeps to the other half through it,
+ * where it is one lane wide, and the traffic in each direction waits at the end for the other to
+ * be through.
+ */
 export function createTraffic(scene, network = VALLEY) {
-  const { road, narrow } = network;
+  const { road, narrow, works = null } = network;
   // Who comes when, and from which way, the same on every visit, so a drive can be gone over again.
   const random = createRandom(Math.round(road.length));
   /** Distance between two points on the loop, whichever way round is shorter. */
@@ -455,6 +466,44 @@ export function createTraffic(scene, network = VALLEY) {
   let nextCall = between(random, network.firstCall);
   let calls = 0;
   let time = 0;
+
+  /** Whether `s` metres along the road is in the stretch the crew work, `margin` metres further out. */
+  const inWorks = (s, margin = 0) => works && s > works.from - margin && s < works.to + margin;
+
+  /** Where `t` keeps to the road: the other half, where the crew have its own. */
+  const laneOf = t => (works && t.direction === works.side() && inWorks(t.s, MOVE_OVER) ? -LANE : LANE);
+
+  /**
+   * How far ahead of `t` the line is where it waits for the road through the works to be clear
+   * of the traffic coming the other way, or Infinity if it need not wait. Those on the crew's
+   * half give way to anyone coming or on their way; the rest wait only for those already in.
+   */
+  function worksGap(t, player) {
+    if (!works) return Infinity;
+    const entrance = t.direction > 0 ? works.from : works.to;
+    const ahead = (entrance - t.direction * STOP_BEFORE - t.s) * t.direction;
+    if (ahead < -1 || ahead > MOVE_OVER + 20) return Infinity;
+    const giving = t.direction === works.side();
+    // Those on the crew's half are still over on the open one for a while after they have come out.
+    const leaving = other => {
+      if (other.direction !== works.side()) return false;
+      const past = (other.s - (other.direction > 0 ? works.to : works.from)) * other.direction;
+      return past > 0 && past < MOVE_OVER;
+    };
+    const coming = other => {
+      const way = other.direction > 0 ? works.from : works.to;
+      return (way - other.s) * other.direction < 30;
+    };
+    const busy = everyone.some(
+      other =>
+        other !== t &&
+        (other.active ?? true) &&
+        other.direction === -t.direction &&
+        (inWorks(other.s) || leaving(other) || (giving && inWorks(other.s, 40) && coming(other))),
+    );
+    const there = road.isNear(player.x, player.z, 12) && inWorks(road.nearest(player.x, player.z).s);
+    return busy || there ? ahead + t.length / 2 + FOLLOW_GAP : Infinity;
+  }
 
   /**
    * How far ahead of a vehicle a point is along its way, or Infinity if it isn't in
@@ -560,10 +609,12 @@ export function createTraffic(scene, network = VALLEY) {
       for (const t of travellers) {
         // Pull over onto the verge while an emergency vehicle goes by, though not where it's narrow.
         const yielding = responder && apart(t.s, responder.s) < 55;
-        t.offset = damp(t.offset, yielding && !narrow(t.s) ? VERGE : LANE, 1.6, dt);
-        let gap = gapTo(t, player.x, player.z);
+        t.offset = damp(t.offset, yielding && !narrow(t.s) ? VERGE : laneOf(t), 1.6, dt);
+        let gap = Math.min(gapTo(t, player.x, player.z), worksGap(t, player));
         for (const other of everyone) {
-          if (other !== t && (other.active ?? true))
+          // Coming out of the works it need not mind those waiting their turn at the end.
+          const waiting = other.direction === -t.direction && inWorks(t.s, MOVE_OVER) && !inWorks(other.s);
+          if (other !== t && (other.active ?? true) && !waiting)
             gap = Math.min(gap, gapTo(t, other.root.position.x, other.root.position.z) - other.length / 2);
         }
         for (const blocker of blockers) gap = Math.min(gap, gapTo(t, blocker.x, blocker.z));
@@ -596,7 +647,8 @@ export function createTraffic(scene, network = VALLEY) {
         r.beacons[1].emissiveIntensity = flash ? 0.15 : 2.4;
       } else if (visitor) {
         // Drives in its lane like everyone else.
-        let gap = gapTo(visitor, player.x, player.z);
+        visitor.offset = damp(visitor.offset, laneOf(visitor), 1.6, dt);
+        let gap = Math.min(gapTo(visitor, player.x, player.z), worksGap(visitor, player));
         for (const t of travellers)
           gap = Math.min(gap, gapTo(visitor, t.root.position.x, t.root.position.z) - t.length / 2);
         for (const blocker of blockers) gap = Math.min(gap, gapTo(visitor, blocker.x, blocker.z));

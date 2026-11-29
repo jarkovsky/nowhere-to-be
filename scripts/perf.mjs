@@ -28,6 +28,18 @@ const PLACES = [
     'const s = L.OUTER_ROAD.nearest(L.WINTER.snowman.x, L.WINTER.snowman.z).s; const p = L.OUTER_ROAD.at(s - 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
   [
+    'snow plough',
+    'const s = L.SNOW_PLOUGH.from + 150; const p = L.OUTER_ROAD.offset(s, 1); g.teleport(p.x, p.z, Math.atan2(-L.OUTER_ROAD.at(s).dx, -L.OUTER_ROAD.at(s).dz))',
+  ],
+  [
+    'road crew',
+    'const s = L.ROAD_CREW.from - 40; const p = L.OUTER_ROAD.offset(s, 2); g.teleport(p.x, p.z, Math.atan2(-L.OUTER_ROAD.at(s).dx, -L.OUTER_ROAD.at(s).dz))',
+  ],
+  [
+    'haymaking',
+    'const p = L.HAYMAKING.local(90, -12); const q = L.HAYMAKING.local(100, 0); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))',
+  ],
+  [
     'stone bridge',
     "const b = L.BRIDGES.find(b => b.style === 'stone'); g.teleport(b.x - b.dx * 24, b.z - b.dz * 24, Math.atan2(-b.dx, -b.dz))",
   ],

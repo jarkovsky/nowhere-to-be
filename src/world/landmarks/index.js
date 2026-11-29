@@ -16,6 +16,9 @@ import { buildHut } from './hut.js';
 import { buildBunkers } from './bunkers.js';
 import { buildRailway } from './railway.js';
 import { buildRoadworks } from './roadworks.js';
+import { buildSnowPlough } from './plough.js';
+import { buildRoadCrew } from './crew.js';
+import { buildHaymaking } from './hay.js';
 import { buildHelipad } from './helipad.js';
 import { buildChapel } from './chapel.js';
 import { buildSummit } from './summit.js';
@@ -114,6 +117,9 @@ export function buildLandmarks(scene, obstacles) {
   own('bunkers', buildBunkers);
   const crossing = own('railway', buildRailway);
   const roadworks = own('roadworks', buildRoadworks);
+  const plough = own('plough', buildSnowPlough);
+  const crew = own('crew', buildRoadCrew);
+  const hay = own('hay', buildHaymaking);
   const helipads = [
     own('helipad', (group, list) => buildHelipad(group, list, HELIPAD)),
     own('krystofPad', (group, list) => buildHelipad(group, list, KRYSTOF.pad)),
@@ -189,10 +195,19 @@ export function buildLandmarks(scene, obstacles) {
     cropAt: (x, z) => farm.cropAt(x, z) || fields.cropAt(x, z),
     /** The roadworks machines and the tractors in the fields, for collisions. */
     machines,
+    /** Points along the machines at work on the outer road, which the traffic there waits behind. */
+    outerBlockers: () => [...plough.blockers],
+    plough,
+    crew,
+    hay,
+    /** The road crew's stretch of the outer road, for the traffic there to keep to the half they leave open. */
+    works: crew.works,
+    /** True where the road crew's new tarmac lies. */
+    tarmacAt: crew.tarmacAt,
     fields,
     /** The fire engine at the village answers a honk nearby. */
     hearHorn: (x, z) => village.hearHorn(x, z),
-    update(dt, night, { crossingClosed = false, player = null } = {}) {
+    update(dt, night, { crossingClosed = false, player = null, outerRoad = () => [] } = {}) {
       time += dt;
       // Only those near enough to be made out are kept moving (see show).
       const near = places;
@@ -208,8 +223,17 @@ export function buildLandmarks(scene, obstacles) {
       if (near.railway.near) crossing.update(dt, crossingClosed);
       if (near.roadworks.near) roadworks.update(dt, player);
       if (near.fields.near) fields.update(dt, player);
+      plough.update(dt, { player, others: outerRoad });
+      crew.update(dt, { player, night });
+      hay.update(dt, { player });
       machines.length = 0;
-      machines.push(...roadworks.colliders, ...fields.colliders);
+      machines.push(
+        ...roadworks.colliders,
+        ...fields.colliders,
+        ...plough.colliders,
+        ...crew.colliders,
+        ...hay.colliders,
+      );
       if (near.helipad.near) helipads[0].update(time, night);
       if (near.krystofPad.near) helipads[1].update(time, night);
       if (near.airfield.near) airfield.update(time, night, player);

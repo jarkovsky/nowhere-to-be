@@ -132,12 +132,15 @@ export function createGame(canvas) {
   const obstacles = [...scenery.obstacles];
   const landmarks = buildLandmarks(scene, obstacles);
   const atmosphere = createAtmosphere(scene, sun, ambient);
-  const surfaces = createSurfaces(scene, sound, { cropAt: landmarks.cropAt, groundAt: groundSound });
+  const surfaces = createSurfaces(scene, sound, {
+    cropAt: landmarks.cropAt,
+    groundAt: (x, z) => (landmarks.tarmacAt(x, z) ? 'tarmac' : groundSound(x, z)),
+  });
   const wading = createWake(scene);
   obstacles.push(...surfaces.obstacles);
   const traffic = createTraffic(scene);
   const ringTraffic = createTraffic(scene, RING);
-  const outerTraffic = createTraffic(scene, OUTER);
+  const outerTraffic = createTraffic(scene, { ...OUTER, works: landmarks.works });
   const roads = [traffic, ringTraffic, outerTraffic];
   // The roads where nothing else needs to be waited for.
   const openRoads = roads.slice(1);
@@ -218,6 +221,7 @@ export function createGame(canvas) {
     obstacles: createObstacleIndex(obstacles),
     dynamic: moving,
     cropAt: landmarks.cropAt,
+    paved: landmarks.tarmacAt,
     // Wet roads and tracks give a little less grip.
     // It doesn't rain under the mountain: the road in there is always dry.
     wetness: () => (inVallavikTunnel(state.x, state.z) ? 0 : wetness),
@@ -899,7 +903,7 @@ export function createGame(canvas) {
     for (const helicopter of helicopters) helicopter.update(dt);
     planes.update(dt, { player: state });
     const crossingClosed = train.crossingClosed();
-    landmarks.update(dt, night, { crossingClosed, player: state });
+    landmarks.update(dt, night, { crossingClosed, player: state, outerRoad: outerTraffic.getState });
     wildlife.update(dt, state, night);
     secrets.update(dt, state, night);
     // Stuck in the mud hole and pulled out of it, the car makes no sound in the mud.
@@ -922,7 +926,10 @@ export function createGame(canvas) {
       ...stranded.colliders,
     );
     traffic.update(dt, { player: state, blockers, night });
-    for (const road of openRoads) road.update(dt, { player: state, blockers: towed, night });
+    for (const road of openRoads) {
+      const waitFor = road === outerTraffic ? [...towed, ...landmarks.outerBlockers()] : towed;
+      road.update(dt, { player: state, blockers: waitFor, night });
+    }
     // The car and the friends following it lay the long grass and the crops over where they drive through.
     trampler.x = state.x;
     trampler.z = state.z;
