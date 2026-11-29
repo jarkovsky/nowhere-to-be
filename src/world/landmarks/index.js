@@ -14,6 +14,13 @@ import { buildTrail } from './trail.js';
 import { buildRockCamp } from './rockcamp.js';
 import { buildRockBeach } from './rockbeach.js';
 import { buildSandPit } from './sandpit.js';
+import { buildQuarry } from './quarry.js';
+import { buildFootFarm } from './footfarm.js';
+import { buildSawmill } from './sawmill.js';
+import { buildFootOrchard } from './footorchard.js';
+import { buildFootLookout } from './footlookout.js';
+import { buildFootFields } from './footfields.js';
+import { buildFootFlock } from './footflock.js';
 import { FOOT_RAIL_SECTORS, buildFootRails } from './footrails.js';
 import { buildFootStation, buildFootTrain } from './footstation.js';
 import {
@@ -230,6 +237,37 @@ function* landmarkSlices(scene, obstacles) {
   const footSquare = own('footsquare', buildFootSquare, 40, 600);
   const footGarage = own('footgarage', buildFootGarage, 0, 500);
   const footChateau = own('footchateau', buildFootChateau, 20, 1200);
+  // The quarry's faces and machines, which can be seen from far across the basin.
+  const quarry = own('quarry', buildQuarry, 0, 900);
+  const footFarm = own('footfarm', buildFootFarm, 0, 900);
+  const sawmill = own('sawmill', buildSawmill, 0, 600);
+  const footOrchard = own('footorchard', buildFootOrchard, 0, 500);
+  const footLookout = own('footlookout', buildFootLookout, 0, 500);
+  // The foothills' fields, each worked in a landmark of its own: the wheat, the barley and the meadow.
+  const footParts = ['wheat', 'barley', 'meadow'].map(part => ({
+    name: `foot${part}`,
+    work: own(`foot${part}`, (group, list) => buildFootFields(group, list, part), 0, 700),
+  }));
+  const footFields = {
+    /** The circles round the machines and bales of the parts that are near. */
+    colliders: [],
+    cropAt: (x, z) => footParts.some(({ work }) => work.cropAt(x, z)),
+    getState: () => ({
+      workers: footParts.flatMap(({ work }) => work.getState().workers),
+      hauler: footParts.map(({ work }) => work.getState().hauler).find(Boolean),
+      bales: footParts.flatMap(({ work }) => work.getState().bales),
+    }),
+    /** Works the parts that are near (all of them, without `near`), and gathers what they bump into. */
+    update(dt, player, near = null) {
+      footFields.colliders.length = 0;
+      for (const { name, work } of footParts) {
+        if (near && !near[name].near) continue;
+        work.update(dt, player);
+        footFields.colliders.push(...work.colliders);
+      }
+    },
+  };
+  const footFlock = own('footflock', buildFootFlock, 30, 500);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -280,7 +318,7 @@ function* landmarkSlices(scene, obstacles) {
       answerHonk: point => footTrain.answerHonk(point),
     },
     /** True if a standing crop, the wheat or the meadow's long grass, grows at (x, z). */
-    cropAt: (x, z) => farm.cropAt(x, z) || fields.cropAt(x, z),
+    cropAt: (x, z) => farm.cropAt(x, z) || fields.cropAt(x, z) || footFields.cropAt(x, z),
     /** The roadworks machines and the tractors in the fields, for collisions. */
     machines,
     /** Points along the machines at work on the outer road, which the traffic there waits behind. */
@@ -288,6 +326,9 @@ function* landmarkSlices(scene, obstacles) {
     plough,
     crew,
     hay,
+    quarry,
+    sawmill,
+    footFields,
     /** The road crew's stretch of the outer road, for the traffic there to keep to the half they leave open. */
     works: crew.works,
     /** True where the road crew's new tarmac lies. */
@@ -311,6 +352,13 @@ function* landmarkSlices(scene, obstacles) {
       if (near.rockcamp.near) rockCamp.update(dt, night, fed);
       if (near.rockbeach.near) rockBeach.update(dt);
       if (near.sandpit.near) sandPit.update(dt, night);
+      if (near.quarry.near) quarry.update(dt, night, player);
+      if (near.footfarm.near) footFarm.update(time);
+      if (near.sawmill.near) sawmill.update(dt, night, player);
+      if (near.footorchard.near) footOrchard.update(time, night);
+      if (near.footlookout.near) footLookout.update(time);
+      footFields.update(dt, player, near);
+      if (near.footflock.near) footFlock.update(dt, player);
       if (near.hamlet.near) hamlet.update(time);
       if (near.camp.near) camps.update(time, night);
       if (near.farm.near) farm.update(time);
@@ -342,6 +390,9 @@ function* landmarkSlices(scene, obstacles) {
         ...plough.colliders,
         ...crew.colliders,
         ...hay.colliders,
+        ...quarry.colliders,
+        ...sawmill.colliders,
+        ...footFields.colliders,
       );
       if (near.helipad.near) helipads[0].update(time, night);
       if (near.krystofPad.near) helipads[1].update(time, night);

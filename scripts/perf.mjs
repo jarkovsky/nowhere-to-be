@@ -136,6 +136,18 @@ const PLACES = [
     'const F = L.FOOTHILLS; const s = (F.station.from + F.station.to) / 2; const p = F.railway.offset(s - 40, 8); const q = F.railway.at(s); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))',
   ],
   [
+    'foothills quarry',
+    'const F = L.FOOTHILLS; const at = (u, v) => F.spot(...F.quarry.point(u, v)); const p = at(-30, -8); const q = at(20, 4); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))',
+  ],
+  [
+    'foothills farm',
+    'const y = L.FOOTHILLS.farm; const [dx, dz] = [Math.sin(y.rotation), Math.cos(y.rotation)]; g.teleport(y.x + dx * 26, y.z + dz * 26, Math.atan2(dx, dz))',
+  ],
+  [
+    'foothills wheat',
+    "const F = L.FOOTHILLS; const p = F.spot(F.plots.find(p => p.id === 'wheat').a0 - 12, -344); const q = F.spot(115, -344); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))",
+  ],
+  [
     'foothills bridge',
     "const s = L.SPANS.find(s => s.id === 'foot-bridge'); const p = L.FOOTHILLS.loop.at(s.from - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],

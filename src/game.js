@@ -1165,6 +1165,8 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         plane: planes.getState(),
         friends: friends.getState(),
         fields: landmarks.fields.getState(),
+        footFields: landmarks.footFields.getState(),
+        quarry: landmarks.quarry.getState(),
         mudHole: mudHole.getState(),
         stranded: stranded.getState(),
         ferry: ferry.getState(),

@@ -1721,6 +1721,117 @@ export function inFoothills(x, z, margin = 0) {
 }
 
 /**
+ * What the foothills are put to work with: the quarry's machines and the truck's round, the farm's
+ * herds and hens, the sheep on the pasture and the orchard's trees.
+ */
+export const FOOTWORK = (() => {
+  const F = FOOTHILLS;
+  const q = F.quarry;
+  /** A point (u, v) in the quarry's frame, as { x, z }. */
+  const Q = (u, v) => F.spot(...q.point(u, v));
+  /** The heading (as the car's) of something facing along (du, dv) in the quarry's frame. */
+  const heading = (du, dv) => F.facing(q.into[0] * du + q.across[0] * dv, q.into[1] * du + q.across[1] * dv);
+  /** Points of an arc of `radius` about (u, v) from angle `from` to `to` (degrees, in the quarry's frame). */
+  const arc = (u, v, radius, from, to) => {
+    const steps = Math.ceil(Math.abs(to - from) / 10);
+    return Array.from({ length: steps + 1 }, (_, k) => {
+      const a = ((from + ((to - from) * k) / steps) * Math.PI) / 180;
+      return [u + Math.cos(a) * radius, v + Math.sin(a) * radius];
+    });
+  };
+  /**
+   * The dump truck's round on the floor and in the yard, from where it is loaded and back: out
+   * west, round to face east, back (`reverse`) to the hopper, east again, and round to the digger.
+   */
+  const loop = [
+    { points: [[22, 16.2], ...arc(12, 10.2, 6, 90, 270)], reverse: false },
+    {
+      points: [
+        [12, 4.2],
+        [4.6, 4.2],
+      ],
+      reverse: true,
+    },
+    { points: [[4.6, 4.2], [22, 4.2], ...arc(22, 10.2, 6, -90, 90).slice(1)], reverse: false },
+  ].map(leg => ({ ...leg, points: leg.points.map(([u, v]) => Q(u, v)) }));
+  const [dig, pile] = [Q(30.75, 17.5), Q(30.75, 25)];
+  // The old line's last rails end in the yard; the flat wagon stands beside them with the crane
+  // and the stack of blocks it lifts from.
+  const endAt = F.oldLine.length - 14;
+  const [line, ahead] = [F.oldLine.at(endAt), F.oldLine.at(endAt - 3)];
+  const side = (() => {
+    const [dx, dz] = [ahead.x - line.x, ahead.z - line.z];
+    const length = Math.hypot(dx, dz);
+    const [px, pz] = [-dz / length, dx / length];
+    // Towards the quarry's floor, which is to the east in its frame.
+    const east = Q(1, 0);
+    const west = Q(0, 0);
+    return (east.x - west.x) * px + (east.z - west.z) * pz > 0 ? 1 : -1;
+  })();
+  const across = (() => {
+    const [dx, dz] = [ahead.x - line.x, ahead.z - line.z];
+    const length = Math.hypot(dx, dz);
+    return { x: (-dz / length) * side, z: (dx / length) * side, dx: dx / length, dz: dz / length };
+  })();
+  const beside = distance => ({ x: line.x + across.x * distance, z: line.z + across.z * distance });
+  // The farm: hens in the yard, horses and a foal in the paddock and three pigs in a sty by the barn.
+  const farm = F.farm;
+  const farmAt = (lx, lz) => localFrame(farm.x, farm.z, farm.rotation)(lx, lz);
+  const sty = { ...farmAt(33, 2), radius: 4.6 };
+  const paddock = { ...farm.paddock, radius: 12 };
+  // Sheep on the pasture, a dog that circles them and the shepherd.
+  const pasture = F.plots.find(plot => plot.id === 'pasture');
+  const flock = { ...F.spot((pasture.a0 + pasture.a1) / 2, (pasture.c0 + pasture.c1) / 2), radius: 17 };
+  // The orchard: apple and plum trees seven metres apart each way.
+  const orchard = F.plots.find(plot => plot.id === 'orchard');
+  const random = createRandom(7741);
+  const trees = [];
+  for (let j = 0; j < 12; j++) {
+    for (let i = 0; i < 10; i++) {
+      const [a, c] = [orchard.a0 + 9.5 + i * 7, orchard.c0 + 7 + j * 7];
+      trees.push({
+        ...F.spot(a, c),
+        a,
+        c,
+        row: j,
+        scale: 0.85 + random() * 0.3,
+        rotation: random() * Math.PI * 2,
+        fruit: j % 2 ? 'plum' : 'apple',
+      });
+    }
+  }
+  return {
+    quarry: {
+      Q,
+      heading,
+      loop,
+      digger: { ...dig, heading: heading(0, 1) },
+      pile: { ...pile, radius: 3.2 },
+      hopper: { ...Q(-1.4, 4.2), heading: heading(1, 0) },
+      crusher: { ...Q(-8.5, 4.2), heading: heading(1, 0) },
+      cone: { ...Q(-5, -12.5), radius: 3.4 },
+      belt: { from: Q(-5, 2.2), to: Q(-5, -9.6) },
+      hut: { ...Q(45, -8), heading: heading(-1, 0) },
+      siren: Q(45.5, 6),
+      rig: { ...Q(60.5, 4.5), heading: heading(-1, 0) },
+      blocks: { ...Q(60, -14), heading: heading(0, 1) },
+      wagon: { ...beside(5.5), heading: Math.atan2(-across.dx, -across.dz), dx: across.dx, dz: across.dz },
+      crane: { ...beside(8.4), heading: Math.atan2(-across.dx, -across.dz) },
+      stack: { ...beside(11.3), heading: Math.atan2(-across.dx, -across.dz) },
+    },
+    farm: { sty, paddock, at: farmAt },
+    flock,
+    orchard: { ...orchard, trees },
+    herds: [
+      { kind: 'horse', ...paddock, count: 4, young: 1 },
+      { kind: 'pig', ...sty, radius: sty.radius - 2.2, count: 3, young: 1 },
+      { kind: 'sheep', ...flock, count: 8, young: 2 },
+    ],
+    yards: [{ x: farm.x, z: farm.z, rotation: farm.rotation, x0: -7, x1: 7, z0: -6, z1: 8, hens: 6 }],
+  };
+})();
+
+/**
  * Every gravel road: the outer road, the roads out to it, the roads into the lakeland, the rock town
  * and the foothills, and the road round the foothills' basin.
  */
@@ -4319,6 +4430,8 @@ export const PLACES = [
   { id: 'foot-chateau', x: FOOTHILLS.chateau.x, z: FOOTHILLS.chateau.z },
   { id: 'foot-mill', x: FOOTHILLS.mill.x, z: FOOTHILLS.mill.z },
   { id: 'foot-quarry', ...FOOTHILLS.spot(...FOOTHILLS.quarry.point(-19, 0)) },
+  { id: 'foot-farm', x: FOOTHILLS.farm.yard.x, z: FOOTHILLS.farm.yard.z },
+  { id: 'foot-sawmill', x: FOOTHILLS.sawmill.x, z: FOOTHILLS.sawmill.z },
 ];
 
 /**
@@ -4442,7 +4555,7 @@ export const ROCKCAMP = (() => {
     ],
   };
 })();
-HERDS.push(ROCKCAMP.herd);
+HERDS.push(ROCKCAMP.herd, ...FOOTWORK.herds);
 
 /**
  * The trailers that stand about the map, for a car to hitch and take somewhere (see core/hitch.js).
@@ -4725,6 +4838,7 @@ export const WOLF_ROUTE = createPath(
 export const YARDS = [
   { x: FARM.x, z: FARM.z, rotation: FARM.rotation, x0: -4, x1: 3, z0: -1, z1: 6, hens: 6 },
   { x: FARMSTEAD.x, z: FARMSTEAD.z, rotation: FARMSTEAD.rotation, x0: -6, x1: 4, z0: 2.5, z1: 8, hens: 4 },
+  ...FOOTWORK.yards,
 ];
 
 // --- Lookouts ------------------------------------------------------------------------------

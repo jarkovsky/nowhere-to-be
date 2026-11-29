@@ -351,6 +351,17 @@ export const PLACE_ICONS = {
     color: SLATE,
     d: 'M2.5 20.5h19M2.5 20.5V7.5h5v4.5h5v4h5v4.5M15 6l2.5-2.5L20 6l-2.5 2.5Z',
   },
+  // The farm's barn with its great door, and the sawmill's blade over a log.
+  'foot-farm': {
+    name: 'Farm',
+    color: BROWN,
+    d: 'M2.5 20.5h19M4.5 20.5V11l7.5-5 7.5 5v9.5M9 20.5v-6.5h6v6.5M9 14l6 6.5M15 14l-6 6.5',
+  },
+  'foot-sawmill': {
+    name: 'Sawmill',
+    color: BROWN,
+    d: 'M8 10.5a5 5 0 1 0 10 0 5 5 0 1 0-10 0M13 7.5v6M10 10.5h6M2.5 20.5h19M3.5 16.5h8v4h-8Z',
+  },
 };
 
 /** The places to mark on the map, most important first, with their pictures. */

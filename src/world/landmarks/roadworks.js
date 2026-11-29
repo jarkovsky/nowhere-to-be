@@ -111,6 +111,10 @@ export function excavator() {
   ];
   return {
     root,
+    upper,
+    boom,
+    stick,
+    bucket,
     update(time) {
       const [swing, lift, reach, curl] = keyframes(cycle, 14, time);
       upper.rotation.y = swing;

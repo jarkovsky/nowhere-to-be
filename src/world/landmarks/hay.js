@@ -112,7 +112,7 @@ function tractor(color) {
 }
 
 /** The tractor with a round baler behind: a drum, the pickup reel at its front and the back that opens. */
-function balerRig() {
+export function balerRig() {
   const rig = tractor('#3f6f9a');
   const body = new PartsBuilder({ bevel: 0.06 });
   body.beam({ x: 0, y: 0.8, z: 2.4 }, { x: 0, y: 0.9, z: 3.6 }, 0.14, STEEL, 0.14); // the drawbar

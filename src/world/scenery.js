@@ -703,13 +703,13 @@ export function roundTreeGeometry() {
 }
 
 /** The colours of ripe apples and pears, and of the leaves that turn on fruit trees. */
-export const FRUIT = { apple: '#c4382a', pear: '#d6bf4a' };
+export const FRUIT = { apple: '#c4382a', pear: '#d6bf4a', plum: '#5d3f78' };
 
 /**
  * An apple or pear tree, pruned low and wide: a short trunk forking into boughs, a broad crown
  * of leafy clumps, and the fruit hanging round the outside of them.
  */
-export function fruitTreeGeometry(fruit = 'apple') {
+export function fruitTreeGeometry(fruit = 'apple', light = false) {
   const parts = new PartsBuilder();
   parts.add(new THREE.CylinderGeometry(0.15, 0.21, 1.6, 5), TRUNK, { y: 0.8 });
   for (const [x, z, rz, rx] of [
@@ -728,6 +728,8 @@ export function fruitTreeGeometry(fruit = 'apple') {
     [0.95, 0.95, 2.5, -1.05, 1],
     [0.9, -0.95, 2.35, 1.05, 1],
   ];
+  // A lighter tree, for a whole orchard of them, has five clumps and a third of the fruit.
+  if (light) clumps.length = 5;
   for (const [r, x, y, z, sy] of clumps)
     parts.add(new THREE.IcosahedronGeometry(r, 0), LEAVES, { x, y, z, sy, ry: x * 2 });
   // Two or three fruit on each clump, low on its outside where they hang in view, set a little
@@ -735,7 +737,7 @@ export function fruitTreeGeometry(fruit = 'apple') {
   const shape = fruit === 'pear' ? { sy: 1.35 } : {};
   clumps.forEach(([r, x, y, z, sy], k) => {
     const out = Math.atan2(z, x) || k;
-    for (let n = 0; n < (k === 0 ? 4 : 2 + (k % 2)); n++) {
+    for (let n = 0; n < (k === 0 ? 4 : 2 + (k % 2)) / (light ? 2 : 1) - (light ? 0.5 : 0); n++) {
       const a = out + (n - 1) * 0.9 + k;
       const down = -0.15 - ((n * 0.37 + k * 0.23) % 0.5);
       const flat = Math.sqrt(1 - down * down);
