@@ -63,6 +63,7 @@ import { rescueTakes } from './rescuespots.js';
 import { terrainHeight, placementHeight } from './terrain.js';
 import { desertTakes } from './sand.js';
 import { lakelandTakes } from './lakeland.js';
+import { critterTakes } from './critterplaces.js';
 
 /** Circles kept clear of trees and rocks. */
 export const CLEARINGS = [
@@ -183,5 +184,5 @@ export function tunnelTakes(x, z) {
 
 /** The same for what the valley places: it doesn't grow in the lakeland either, which has its own (see lakelandTakes), under the tunnel's mountain, or where someone waits to be helped (see rescueTakes). */
 export function grows(x, z) {
-  return growsAnywhere(x, z) && !lakelandTakes(x, z) && !tunnelTakes(x, z) && !rescueTakes(x, z);
+  return growsAnywhere(x, z) && !lakelandTakes(x, z) && !tunnelTakes(x, z) && !rescueTakes(x, z) && !critterTakes(x, z);
 }

@@ -13,6 +13,7 @@ import { createChickens } from './chickens.js';
 import { createHerds } from './herds.js';
 import { createOrcas } from './orcas.js';
 import { createDodge, stepDodge } from './dodge.js';
+import { createCritters } from './critters.js';
 
 const DARK = '#394439';
 const CREAM = '#eee4c9';
@@ -598,6 +599,7 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
   const wolves = createWolves(scene, { onCall });
   const chickens = createChickens(scene);
   const herds = createHerds(scene);
+  const critters = createCritters(scene);
 
   placeWalkers();
   placeRabbit();
@@ -629,6 +631,7 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       }
       for (const group of foxGroups) if (near(group.animals[0].root.position) < 30) group.startle = 1;
       wolves.hearHorn(x, z);
+      for (const call of new Set(critters.hearHorn(x, z))) onCall(call);
       if (chickens.hearHorn(x, z)) onCall('cluck');
       if (near(leadGoose) < 90) onCall('honk');
       for (const call of new Set(herds.hearHorn(x, z))) onCall(call);
@@ -640,6 +643,7 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       geese: leadGoose.clone(),
       wolves: wolves.getState(),
       herds: herds.getState(),
+      critters: critters.getState(),
       orcas: orcas.getState(),
     }),
     update(dt, player, night = 0) {
@@ -678,6 +682,7 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       wolves.update(dt, player, night);
       chickens.update(dt, player);
       herds.update(dt, player);
+      critters.update(dt, player, night);
 
       const close = (p, range) => Math.hypot(player.x - p.x, player.z - p.z) < range;
       for (const group of foxGroups) group.animals[0].root.visible = close(group.animals[0].root.position, 230);

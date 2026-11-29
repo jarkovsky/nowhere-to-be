@@ -42,6 +42,7 @@ import { buildLogging } from './logging.js';
 import { buildRoughGround } from './roughground.js';
 import { buildVallavik } from './vallavik.js';
 import { buildHeaps } from '../heaps.js';
+import { CRITTER_HOMES } from './critterhomes.js';
 import { HELIPAD, KRYSTOF, SPANS, inVallavikTunnel } from '../layout.js';
 import { SIGHT } from '../sight.js';
 
@@ -150,6 +151,7 @@ export function buildLandmarks(scene, obstacles) {
   const castle = own('castle', buildCastle);
   const hamlet = own('hamlet', buildHamlet);
   own('heaps', group => buildHeaps(group));
+  for (const home of CRITTER_HOMES) own(`critter-${home.id}`, home.build);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;

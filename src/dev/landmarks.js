@@ -38,6 +38,7 @@ import { buildCastle } from '../world/landmarks/castle.js';
 import { buildHamlet } from '../world/landmarks/hamlet.js';
 import { buildRoughGround } from '../world/landmarks/roughground.js';
 import { buildHeaps } from '../world/heaps.js';
+import { CRITTER_HOMES } from '../world/landmarks/critterhomes.js';
 import { HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
 import { drivingHeight, waterLevel } from '../world/terrain.js';
 
@@ -98,4 +99,5 @@ export const LANDMARKS = {
   hamlet: buildHamlet,
   roughground: buildRoughGround,
   heaps: scene => buildHeaps(scene),
+  ...Object.fromEntries(CRITTER_HOMES.map(home => [`critter-${home.id}`, home.build])),
 };

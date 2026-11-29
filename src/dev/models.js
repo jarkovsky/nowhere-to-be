@@ -33,6 +33,7 @@ import { cow, deer, duck, eagle, fish, fox, rabbit, sheep } from '../world/wildl
 import { wolf } from '../world/wolves.js';
 import { KINDS } from '../world/herds.js';
 import { chickenGeometry } from '../world/chickens.js';
+import { CRITTER_MODELS } from '../world/critterparts.js';
 import {
   birchGeometry,
   bushGeometry,
@@ -287,6 +288,7 @@ export const MODELS = [
       `${kind[0].toUpperCase() + kind.slice(1)} (in a herd)`,
       () => herdAnimal(kind),
     ]),
+    ...CRITTER_MODELS.map(([id, name, create]) => [id, name, () => turned(create())]),
   ].map(([id, name, create]) => ({ id: `animal.${id}`, name, group: 'Animals', create })),
   ...[
     ['pine', 'Spruce', () => plant(pineGeometry(true), '#4d6b42')],
