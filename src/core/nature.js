@@ -10,11 +10,13 @@ import {
   LAKE,
   LAKELAND,
   ROCKTOWN,
+  FOOTHILLS,
   WATERFALL,
   desertness,
   inFjord,
   inLakeland,
   inRocktown,
+  inFoothills,
   lakeDistance,
   lofotenness,
   nearRiver,
@@ -78,11 +80,12 @@ export function samplePlace(x, z) {
     if (path.isNear(x, z, 60)) river = Math.max(river, size * near(path.nearest(x, z).distance, 5, 60));
   }
   // The waterfall, and the smaller ones at the head of the lakeland's gorge and down the rock
-  // town's scarp, heard from less far off.
+  // town's scarp, and the foothills' spillway, heard from less far off.
   const falls = Math.max(
     near(Math.hypot(x - WATERFALL.x, z - WATERFALL.z), 12, 110),
     0.8 * near(Math.hypot(x - LAKELAND.falls.x, z - LAKELAND.falls.z), 10, 80),
     0.7 * near(Math.hypot(x - ROCKTOWN.falls.x, z - ROCKTOWN.falls.z), 10, 70),
+    0.5 * near(Math.hypot(x - FOOTHILLS.spillway.x, z - FOOTHILLS.spillway.z), 8, 50),
   );
   river = Math.max(river, falls * 0.8);
 
@@ -90,10 +93,12 @@ export function samplePlace(x, z) {
   // shores and out on their bridges; the fjord's and the Lofoten bay's, a heavier far-off swell.
   const inland = inLakeland(x, z, -60);
   const rocktown = inRocktown(x, z, -60);
+  const foothills = inFoothills(x, z, -60);
   const lake = Math.max(
     0.5 * near(lakeDistance(x, z), 1.05, 1.9),
     inland ? 0.5 * near(LAKELAND.ashore(x, z), 4, 40) : 0,
     rocktown ? 0.45 * near(ROCKTOWN.wet(x, z), 4, 40) : 0,
+    foothills ? 0.45 * near(FOOTHILLS.wet(x, z), 4, 40) : 0,
   );
   let coast = 0;
   if (inFjord(x, z, 200)) {
@@ -105,13 +110,15 @@ export function samplePlace(x, z) {
   // The same patchy noise that grows the woods, so the wind comes where the trees are.
   const winter = winterness(x, z);
   const desert = desertness(x, z);
-  // In the lakeland and the rock town the woods are their own, and thinner (buildLakelandScenery
-  // and buildRocktownScenery in scenery.js).
+  // In the lakeland, the rock town and the foothills the woods are their own, and thinner
+  // (buildLakelandScenery, buildRocktownScenery and buildFoothillsScenery in scenery.js).
   const woods = inland
     ? 0.7 * smoothstep(fractalNoise(x / 140 + 7.7, z / 140 + 2.2, 2, 463), 0.42, 0.64)
     : rocktown
       ? 0.6 * smoothstep(fractalNoise(x / 130 + 4.1, z / 130 + 8.6, 2, 547), 0.4, 0.66)
-      : smoothstep(fractalNoise(x / 150 + 3.3, z / 150 + 8.1, 2, 5), 0.42, 0.64);
+      : foothills
+        ? 0.6 * smoothstep(fractalNoise(x / 140 + 2.3, z / 140 + 7.1, 2, 6277), 0.4, 0.66)
+        : smoothstep(fractalNoise(x / 150 + 3.3, z / 150 + 8.1, 2, 5), 0.42, 0.64);
   const high = Math.max(smoothstep(terrainHeight(x, z), 85, 120), rockiness(x, z) * 0.9);
 
   return { woods, river, falls, sea: Math.max(lake, coast), coast, high, winter, desert };

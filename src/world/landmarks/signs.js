@@ -20,6 +20,7 @@ import {
   JETTY,
   LAKELAND,
   ROCKTOWN,
+  FOOTHILLS,
   CHATA,
   TUNNEL,
   SPAWN,
@@ -570,6 +571,52 @@ const paintLakesSign = paintVisit(ctx => {
   }
 });
 
+/** A small steam engine seen side on, with a puff of steam over its chimney, for the foothills. */
+const paintSteamSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  // The cab, the boiler and the chimney, and the rails it stands on.
+  ctx.fillRect(28, -46, 54, 82);
+  ctx.beginPath();
+  ctx.roundRect(-86, -14, 118, 50, 16);
+  ctx.fill();
+  ctx.fillRect(-70, -48, 20, 40);
+  ctx.fillRect(-78, -54, 36, 12);
+  ctx.fillRect(18, -58, 74, 14);
+  ctx.fillRect(-100, 70, 200, 8);
+  // Its windows and wheels, in the sign's brown.
+  ctx.fillStyle = '#7a4d2e';
+  ctx.fillRect(42, -32, 26, 24);
+  for (const [x, r] of [
+    [-60, 18],
+    [-16, 18],
+    [52, 22],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(x, 48, r + 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#f4ecd6';
+  for (const [x, r] of [
+    [-60, 18],
+    [-16, 18],
+    [52, 22],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(x, 48, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // A puff of steam.
+  for (const [x, y, r] of [
+    [-56, -72, 12],
+    [-36, -84, 15],
+    [-10, -90, 11],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+});
+
 /** Three tall towers of sandstone with rounded tops, standing out of the pines, for the rock town. */
 const paintRockTownSign = paintVisit(ctx => {
   ctx.translate(150, 104);
@@ -1008,6 +1055,14 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       half: GRAVEL_HALF_WIDTH + 2.4,
       picture: paintRockTownSign,
       place: ROCKTOWN.square,
+    },
+    // And the road into the foothills, to the village square, with a steam engine on it.
+    {
+      path: FOOTHILLS.road,
+      road: OUTER_ROAD,
+      half: GRAVEL_HALF_WIDTH + 2.4,
+      picture: paintSteamSign,
+      place: FOOTHILLS.square,
     },
   ];
   for (const { id, road, half, picture, place, path = TRACKS.find(track => track.id === id).path } of visits) {

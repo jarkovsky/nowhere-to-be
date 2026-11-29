@@ -16,6 +16,8 @@ import {
   ROCKTOWN,
   TRACKS,
   inRocktown,
+  FOOTHILLS,
+  inFoothills,
   SURFACES,
   WORN_GROUND,
   STRANDED_SPOTS,
@@ -115,6 +117,39 @@ function rocktownGround(x, z, h, out) {
   return grass;
 }
 
+/** The foothills' fields: mown hay, stubble where the grain was cut, rape in flower and the orchard's grass. */
+const FIELD_COLORS = {
+  hay: [new THREE.Color('#b3a466'), new THREE.Color('#c3b375')],
+  grain: [new THREE.Color('#dccb90'), new THREE.Color('#cfbc7e')],
+  rape: [new THREE.Color('#e8ce4b'), new THREE.Color('#dcc23f')],
+  orchard: [new THREE.Color('#7b8946'), new THREE.Color('#8b9450')],
+};
+
+/**
+ * The foothills' ground, into `out`, which holds the meadow's colour: the valley's autumn grass,
+ * browner only high up in the mountains round them, the fields in the colours of the valley's, and
+ * bare stone in the quarry. Returns how grassy it is.
+ */
+function footColor(x, z, h, out) {
+  if (h > 80) out.lerp(GROUND.high, Math.min(1, (h - 80) / 60));
+  const plot = FOOTHILLS.plotAt(x, z, 2);
+  if (plot) {
+    const { a, c } = FOOTHILLS.local(x, z);
+    // In stripes a few metres wide along the rows, and softly at the edges.
+    const [first, second] = FIELD_COLORS[plot.kind];
+    const edge = Math.min(a - plot.a0, plot.a1 - a, c - plot.c0, plot.c1 - c);
+    const stripe = Math.floor((c - plot.c0) / 4.4) % 2;
+    out.lerp(stripe ? second : first, 0.85 * smoothstep(edge, -2, 1.5));
+    return plot.kind === 'grain' || plot.kind === 'rape' ? 0 : 0.5;
+  }
+  const { a, c } = FOOTHILLS.local(x, z);
+  if (FOOTHILLS.quarry.on(a, c, 2)) {
+    out.lerp(GROUND.gravel, 0.8).lerp(GROUND.stone, 0.4 * valueNoise(x / 5, z / 5, 571));
+    return 0;
+  }
+  return 1;
+}
+
 /**
  * Colour of the ground at a grid point, into `out`. `up` is the Y of its normal: 1 on flat
  * ground. Returns how grassy it is there, from 0 to 1, for the grass (see grass.js). Draws its
@@ -122,7 +157,8 @@ function rocktownGround(x, z, h, out) {
  */
 function groundColor(x, z, h, up, out, random, standing = false) {
   const lakeland = inLakeland(x, z, 3);
-  let grass = lakeland || Math.hypot(x, z) < VALLEY_RADIUS - 3 ? 1 : 0;
+  const foothills = inFoothills(x, z, 3);
+  let grass = lakeland || foothills || Math.hypot(x, z) < VALLEY_RADIUS - 3 ? 1 : 0;
   // Nothing grows on the floor of the mountain tunnel (`standing` is for the mountain over it).
   if (!standing && insideVallavik(x, z) > 0) grass = 0;
   out
@@ -135,6 +171,7 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   const rocktown = inRocktown(x, z, 3);
   const sandstone = rocktown ? 1 : rocktownHold(x, z);
   if (rocktown) grass = rocktownGround(x, z, h, out);
+  else if (foothills) grass = footColor(x, z, h, out);
   else if (h > 45) out.lerp(GROUND.high, Math.min(1, (h - 45) / 80));
   // Bare rock and scree where the ground is steep.
   const steep = smoothstep(up, 0.86, 0.7);

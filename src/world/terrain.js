@@ -26,9 +26,11 @@ import {
   RIVERS,
   LAKELAND,
   ROCKTOWN,
+  FOOTHILLS,
   SPANS,
   inLakeland,
   inRocktown,
+  inFoothills,
   ROCK_GATE,
   ROCK_FIN,
   FJORD,
@@ -67,6 +69,7 @@ const {
   desert: desertBox,
   lakeland: lakelandBox,
   rocktown: rocktownBox,
+  foothills: foothillsBox,
   tunnel: tunnelBox,
   pondLevels,
   riverWater,
@@ -98,9 +101,12 @@ const LEGACY_FROM = 1060;
 /** The corner of the square the lakeland changed the land in that is nearest the middle of the valley. */
 const LAKELAND_FROM = { x: AXIS[lakelandBox.ix0], z: AXIS[lakelandBox.iz0] };
 
-/** The height of the land at grid point (ix, iz) as it was before the lakeland and the rock town were laid. */
+/**
+ * The height of the land at grid point (ix, iz) as it was before the lakeland, the rock town and the
+ * foothills were laid.
+ */
 function gridBefore(ix, iz) {
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox, foothillsBox]) {
     if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) return before[(iz - iz0) * columns + ix - ix0];
   }
   return heights[iz * GRID + ix];
@@ -132,7 +138,7 @@ export function placementHeight(x, z) {
   const gz = gridCoordinate(z);
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox, rocktownBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox, rocktownBox, foothillsBox]) {
     if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) continue;
     const u = gx - ix;
     const v = gz - iz;
@@ -167,6 +173,15 @@ export function railLevel(s) {
   return lerp(railBed[i], railBed[i + 1], u - i);
 }
 
+/** Height of the foothills' railway's bed at distance `s` along its line, which is closed. */
+export function footRailLevel(s) {
+  const { footRail } = heightField;
+  const { railway } = FOOTHILLS;
+  const u = railway.wrap(s) / railway.spacing;
+  const i = Math.floor(u);
+  return lerp(footRail[i % footRail.length], footRail[(i + 1) % footRail.length], u - i);
+}
+
 /** Height of the water surface at a point, or -Infinity where it's dry. */
 export function waterLevel(x, z) {
   let level = -Infinity;
@@ -186,10 +201,24 @@ export function waterLevel(x, z) {
     const pond = ROCKTOWN.waterAt(x, z);
     if (sampleGrid(x, z) < pond + 0.3) level = Math.max(level, pond);
   }
+  // So do the foothills' reservoir and fish ponds, and the mill's race is level with the stream.
+  if (inFoothills(x, z)) {
+    const pond = FOOTHILLS.waterAt(x, z);
+    if (sampleGrid(x, z) < pond + 0.3) level = Math.max(level, pond);
+    if (FOOTHILLS.race.path.isNear(x, z, FOOTHILLS.race.halfWidth + 1.5)) level = Math.max(level, raceLevel(x, z));
+  }
   PONDS.forEach((pond, i) => {
     if (Math.hypot(x - pond.x, z - pond.z) < pond.radius + 2) level = Math.max(level, pondLevels[i]);
   });
   return level;
+}
+
+/** The water in the foothills' mill race at a point by it: level with the stream's beside it. */
+const FOOT_STREAM = RIVERS.find(river => river.id === 'foot-stream');
+export function raceLevel(x, z) {
+  const { path } = FOOTHILLS.race;
+  const { x: rx, z: rz } = path.nearest(x, z).sample;
+  return riverLevel(FOOT_STREAM, FOOT_STREAM.path.nearest(rx, rz).s);
 }
 
 /** Water surface height of a pond. */

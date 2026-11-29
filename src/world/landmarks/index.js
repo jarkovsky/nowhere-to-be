@@ -14,6 +14,7 @@ import { buildTrail } from './trail.js';
 import { buildRockCamp } from './rockcamp.js';
 import { buildRockBeach } from './rockbeach.js';
 import { buildSandPit } from './sandpit.js';
+import { FOOT_RAIL_SECTORS, buildFootRails } from './footrails.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -197,6 +198,8 @@ function* landmarkSlices(scene, obstacles) {
   const rockCamp = own('rockcamp', buildRockCamp, 0, 900);
   const rockBeach = own('rockbeach', buildRockBeach, 0, 450);
   const sandPit = own('sandpit', buildSandPit, 0, 450);
+  // The foothills' rails and lineside fences run all over that land, as the rock town's do over its own.
+  for (let k = 0; k < FOOT_RAIL_SECTORS; k++) own(`footrails-${k}`, buildFootRails(k), 0, 300);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;

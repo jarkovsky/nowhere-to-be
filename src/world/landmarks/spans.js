@@ -1,6 +1,7 @@
 // The long bridges (see SPANS in layout.js), which follow the road or track they carry: a plank
 // causeway on piles out over the lake, a timber trestle bridge with rails on to the far shore,
-// and a high stone arch that takes the road over the gorge, with the beck and a track under it.
+// a high stone arch that takes the road over the gorge, with the beck and a track under it, and a
+// roofed timber bridge over the foothills' stream.
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
 import { LAKELAND } from '../layout.js';
@@ -15,6 +16,7 @@ const STONES = ['#a9a594', '#9b9886', '#b3ae9b', '#a09d8f'];
 const COPING = '#bab5a2';
 const ARCH_STONE = '#c1bba6';
 const ROAD = '#b9ab88';
+const SHINGLES = '#6e5848';
 
 /**
  * A long bridge's own frame: the point `s` metres along its deck and `side` metres to the right
@@ -388,7 +390,83 @@ export function buildShallows(group, obstacles) {
   group.add(parts.mesh());
 }
 
-const BUILDERS = { pier: causeway, trestle, arch };
+/**
+ * The roofed bridge: a plank deck on beams, carried on short bents over the stream, with walls of
+ * upright boards along both sides to a little above a car's door, open above that, under a pitched
+ * roof of shingles on a tie beam over every pair of posts, which leaves 4.6 m clear over the deck.
+ * The walls splay out at each end, to a last post on the bank.
+ */
+function covered(span, parts, obstacles, random) {
+  const frame = frameOf(span);
+  const half = span.width / 2;
+  planks(parts, span, frame, random);
+  stringers(parts, frame, [-(half - 0.8), 0, half - 0.8], 0.42);
+  const bents = Math.max(2, Math.round(frame.length / 7));
+  for (let i = 0; i <= bents; i++) {
+    const s = (i / bents) * frame.length;
+    const [left, right] = [frame.at(s, -half - 0.4), frame.at(s, half + 0.4)];
+    parts.beam({ ...left, y: left.y - 0.7 }, { ...right, y: right.y - 0.7 }, 0.4, BEAM);
+    for (const side of [-1, 1]) {
+      const top = frame.at(s, side * (half - 0.4));
+      const bed = terrainHeight(top.x, top.z) - 0.6;
+      if (top.y - bed > 1) parts.beam({ ...top, y: bed }, { ...top, y: top.y - 0.6 }, 0.38, BEAM);
+    }
+  }
+  const CLEAR = 4.6;
+  const posts = Math.max(4, Math.round(frame.length / 2.4));
+  const eave = half + 0.7;
+  for (let i = 0; i <= posts; i++) {
+    const s = (i / posts) * frame.length;
+    const [left, right] = [-1, 1].map(side => frame.at(s, side * (half + 0.1)));
+    for (const p of [left, right])
+      parts.box(0.24, CLEAR + 0.2, 0.24, BEAM, { x: p.x, y: p.y + (CLEAR + 0.2) / 2, z: p.z, ry: frame.yaw(s) });
+    // A tie beam across above the clear height, and the rafters up from its ends to the ridge.
+    parts.beam({ ...left, y: left.y + CLEAR + 0.15 }, { ...right, y: right.y + CLEAR + 0.15 }, 0.22, BEAM, 0.26);
+    const ridge = frame.at(s);
+    for (const side of [-1, 1]) {
+      const foot = frame.at(s, side * eave);
+      parts.beam({ ...foot, y: foot.y + CLEAR + 0.15 }, { ...ridge, y: ridge.y + CLEAR + 1.75 }, 0.16, BEAM, 0.2);
+    }
+  }
+  // The walls: upright boards to 1.4 m, a rail along their top, and a plate along the posts' heads.
+  for (const side of [-1, 1]) {
+    const edge = side * (half + 0.16);
+    for (let s = 0.15; s < frame.length; s += 0.3) {
+      const p = frame.at(s, edge);
+      const shade = PLANK_COLORS[Math.floor(random() * 4)];
+      parts.box(0.06, 1.4, 0.28, shade, { x: p.x, y: p.y + 0.7, z: p.z, ry: frame.yaw(s) });
+    }
+    const [a, b] = [frame.at(0, edge), frame.at(frame.length, edge)];
+    parts.beam({ ...a, y: a.y + 1.45 }, { ...b, y: b.y + 1.45 }, 0.16, RAIL, 0.14);
+    const [c, d] = [frame.at(0, side * (half + 0.1)), frame.at(frame.length, side * (half + 0.1))];
+    parts.beam({ ...c, y: c.y + CLEAR + 0.25 }, { ...d, y: d.y + CLEAR + 0.25 }, 0.2, BEAM, 0.2);
+    // The roof: shingles on boards from the eave to the ridge, reaching a little past each end.
+    const [low, high] = [-0.8, frame.length + 0.8].map(s => frame.at(Math.min(Math.max(s, 0), frame.length)));
+    const run = { x: high.x - low.x, z: high.z - low.z };
+    const length = Math.hypot(run.x, run.z) + 1.6;
+    const out = frame.at(frame.length / 2, side * (eave / 2));
+    const pitch = Math.atan2(1.6, eave);
+    // It rises along the bridge as the deck does.
+    const rise = Math.atan2(high.y - low.y, Math.hypot(run.x, run.z));
+    parts.box(eave / Math.cos(pitch) + 0.3, 0.16, length / Math.cos(rise), SHINGLES, {
+      x: out.x,
+      y: (low.y + high.y) / 2 + CLEAR + 1.05,
+      z: out.z,
+      rx: -rise,
+      ry: frame.yaw(frame.length / 2),
+      rz: side * pitch,
+    });
+  }
+  // The walls splay out at each end, to a last post on the bank.
+  for (const { from, to, yaw } of wings(span, frame, half + 0.1)) {
+    parts.box(0.24, 1.45, 0.24, RAIL, { x: to.x, y: to.y + 0.55, z: to.z, ry: yaw });
+    parts.beam({ ...from, y: from.y + 1.15 }, { ...to, y: to.y + 1.15 }, 0.16, RAIL, 0.2);
+    parts.beam({ ...from, y: from.y + 0.6 }, { ...to, y: to.y + 0.6 }, 0.12, RAIL, 0.14);
+  }
+  walls(obstacles, span, frame, half + 0.1, 0.2);
+}
+
+const BUILDERS = { pier: causeway, trestle, arch, covered };
 
 /** Builds one of the long bridges into `group`, and adds what keeps the car on it to `obstacles`. */
 export function buildSpan(span, group, obstacles) {

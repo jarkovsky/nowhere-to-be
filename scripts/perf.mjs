@@ -115,6 +115,18 @@ const PLACES = [
     'rock town bog',
     "const z = L.STALL_ZONES.find(z => z.id === 'bog-1'); const p = L.ROCKTOWN.paths.crawl.at(z.from - 14); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],
+  [
+    'foothills village',
+    'const p = L.FOOTHILLS.road.at(L.FOOTHILLS.road.length - 60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'foothills dam',
+    'const p = L.FOOTHILLS.loop.nearest(L.FOOTHILLS.dam.to.x, L.FOOTHILLS.dam.to.z).sample; g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'foothills bridge',
+    "const s = L.SPANS.find(s => s.id === 'foot-bridge'); const p = L.FOOTHILLS.loop.at(s.from - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
 ];
 
 const server = await startServer();

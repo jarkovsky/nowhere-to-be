@@ -50,6 +50,7 @@ import {
   VALLEY_TRACKS,
   LAKELAND,
   ROCKTOWN,
+  FOOTHILLS,
   SPANS,
   VALLAVIK,
   FORD_DEPTH,
@@ -713,6 +714,298 @@ for (const cleft of ROCK_CLEFTS) {
   const [mouth, head] = [cleft.path.samples[0], cleft.path.samples.at(-1)];
   cleft.low = rocktownGround(mouth.x, mouth.z);
   cleft.high = rocktownGround(head.x, head.z);
+}
+
+// --- The foothills -------------------------------------------------------------------------
+
+const FOOT_STREAM = RIVERS.find(river => river.id === 'foot-stream');
+/** The steepest the foothills' railway climbs: a little under a metre in forty. */
+export const FOOT_RAIL_GRADE = 0.024;
+/** The foothills' stream drawn coarsely, to find how far a point is from it quickly. */
+const FOOT_COARSE = createPath(
+  FOOT_STREAM.path.samples.filter((_, i) => i % 3 === 0).map(p => [p.x, p.z]),
+  { spacing: 4 },
+);
+const FOOT_COARSE_BOX = boxOf(FOOT_COARSE);
+/**
+ * The head of the valley's river, which comes down out of the mountains just beyond the foothills'
+ * fence on the north: the foothills' own mountains stay clear of it.
+ */
+const RIVER_HEAD = (() => {
+  const samples = RIVERS.find(river => river.id === 'river').path.samples.filter(p => p.s < 260);
+  return { samples, box: boxOf({ samples }) };
+})();
+
+/**
+ * How much of the ground at a point is the foothills': all of it inside its fence and in the
+ * mountains round it, none of it in the valley, where it reaches only as far as its own fence, and
+ * none round the head of the valley's river where that comes down beyond its fence.
+ */
+export function foothillsHold(x, z) {
+  const d = Math.hypot(x - FOOTHILLS.x, z - FOOTHILLS.z);
+  if (d > FOOTHILLS.radius + 560) return 0;
+  const r = Math.hypot(x, z);
+  // Where the land's fence runs into the valley it eases into the valley's ground over further.
+  const towardValley = 1 - smoothstep(r, 1040, 1140);
+  const inside = 1 - smoothstep(d, FOOTHILLS.radius - 40 - 90 * towardValley, FOOTHILLS.radius);
+  // Out towards the corner of the world its own mountains reach further, in place of the valley's.
+  const reach = 105 + 220 * smoothstep(r, 1150, 1400) + 220 * smoothstep(r, 1700, 2000);
+  let beyond =
+    smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 60) * (1 - smoothstep(d - FOOTHILLS.radius, 0.55 * reach, reach));
+  if (beyond > 0) {
+    const river = closest(RIVER_HEAD, RIVER_HEAD.box, x, z, 90);
+    if (river) beyond *= smoothstep(river.distance, 34, 90);
+  }
+  return Math.max(inside, beyond);
+}
+
+/**
+ * The foothills' basin: rising gently from the village towards the far side, more steeply past the
+ * dam towards the mountains, and a little to the right, in broad swells, calmer round the village.
+ */
+function footBasin(a, c, x, z) {
+  const tilt =
+    FOOTHILLS.low + 17 * smoothstep(a, -380, 250) + 12 * smoothstep(a, 150, 400) + 3 * smoothstep(c, -330, 330);
+  const calm = smoothstep(a, -330, -200);
+  const swell = (fractalNoise(x / 150 + 6.2, z / 150 + 2.8, 2, 601) - 0.5) * 7 * (0.3 + 0.7 * calm);
+  const ripple = (valueNoise(x / 37, z / 37, 607) - 0.5) * 0.8;
+  return tilt + swell + ripple;
+}
+
+/**
+ * How high the floor of the stream's valley lies at each of its samples: level with the foot of
+ * the dam where the spillway lets it out, falling evenly through the gorge, under the viaduct
+ * well below the line, on down through the basin a little below the lie of the land, never rising
+ * again, and at its end level with the top fish pond, whose water it runs into.
+ */
+const FOOT_FLOOR = (() => {
+  const { path } = FOOT_STREAM;
+  const { dam, crest, ponds } = FOOTHILLS;
+  const start = crest - dam.height - 1;
+  const basin = smoothProfile(
+    path.samples.map(p => {
+      const { a, c } = FOOTHILLS.local(p.x, p.z);
+      return footBasin(a, c, p.x, p.z) - 3;
+    }),
+    Math.round(40 / path.spacing),
+    false,
+  );
+  const end = ponds[0].level + 0.4;
+  let lowest = Infinity;
+  const gorge = s => start - 0.032 * Math.min(s, 80) - 0.02 * Math.max(0, s - 80);
+  const floor = path.samples.map((p, i) => {
+    lowest = Math.min(lowest, gorge(p.s), basin[i]);
+    return Math.max(end, lerp(lowest, end, smoothstep(p.s, path.length - 50, path.length)));
+  });
+  // Level where a track fords it, falling a little more steeply either side, as any river does.
+  for (const site of FOOT_STREAM.sites.filter(site => site.kind !== 'pool')) {
+    const level = floor[Math.round(site.s / path.spacing)];
+    path.samples.forEach(({ s }, i) => {
+      floor[i] = lerp(floor[i], level, 1 - smoothstep(Math.abs(s - site.s), 14, 44));
+    });
+  }
+  lowest = Infinity;
+  return floor.map(h => (lowest = Math.min(lowest, h)));
+})();
+/** The floor of the stream's valley `s` metres along it (see FOOT_FLOOR). */
+const footFloor = s => FOOT_FLOOR[clamp(Math.round(s / FOOT_STREAM.path.spacing), 0, FOOT_FLOOR.length - 1)];
+
+/** The top of the chateau's knoll: its height, above the square, and its frame, its front facing the square. */
+const KNOLL = (() => {
+  const { knoll, square } = FOOTHILLS;
+  const toward = FOOTHILLS.local(square.x, square.z);
+  const [da, dc] = [toward.a - knoll.a, toward.c - knoll.c];
+  const length = Math.hypot(da, dc);
+  const top = footBasin(toward.a, toward.c, square.x, square.z) + knoll.height;
+  return { ...knoll, top, ua: da / length, uc: dc / length };
+})();
+
+/** How far a point (a, c) is from the level top of the chateau's knoll, in metres: 0 on it. */
+function offKnoll(a, c) {
+  const [da, dc] = [a - KNOLL.a, c - KNOLL.c];
+  // Its front, 40 m deep, faces the square; it is 60 m across.
+  const [u, v] = [da * KNOLL.ua + dc * KNOLL.uc, -da * KNOLL.uc + dc * KNOLL.ua];
+  return Math.hypot(Math.max(0, Math.abs(u) - KNOLL.half[1]), Math.max(0, Math.abs(v) - KNOLL.half[0]));
+}
+
+/**
+ * The height of a spur the railway tunnels through, at (a, c), or -Infinity off it: a ridge running
+ * down from beside the dam into the basin, level along its top over the tunnel, falling steeply on
+ * the side of the gorge and less so on the other, and down towards the basin at its lower end.
+ */
+function spurHeight(spur, a, c) {
+  const [[a0, c0], [a1, c1]] = [spur.from, spur.to];
+  const [da, dc] = [a1 - a0, c1 - c0];
+  const t = ((a - a0) * da + (c - c0) * dc) / (da * da + dc * dc);
+  if (t < -0.2 || t > 1.3) return -Infinity;
+  const ridge = c0 + dc * t;
+  const off = Math.max(0, Math.abs(c - ridge) - spur.half);
+  // The gorge lies between the two spurs, towards the middle of the land.
+  const inner = Math.sign(c - ridge) !== Math.sign(ridge);
+  // Level with the dam's crest at its upper end, rising to its top over the tunnel and falling away below it.
+  const top = lerp(FOOTHILLS.crest + 1, spur.top, smoothstep(t, -0.05, 0.28)) - 14 * smoothstep(t, 0.78, 1.25);
+  return top - off * (inner ? 1.7 : 0.75);
+}
+
+/**
+ * The dam's crest and faces at (a, c), or -Infinity away from it: level for 6 m either side of its
+ * line, falling steeply to the floor of the gorge in front and into the reservoir behind, and
+ * reaching on past its ends into the spurs either side.
+ */
+function damHeight(a, c) {
+  const { dam, crest } = FOOTHILLS;
+  if (c < dam.c0 - 16 || c > dam.c1 + 16) return -Infinity;
+  const out = Math.abs(a - dam.a) - dam.flat / 2;
+  if (out <= 0) return crest;
+  return crest - out * (a < dam.a ? 1.4 : 1);
+}
+
+/** The quarry's floor: its yard is made up a metre above the lie of the land there, with spoil. */
+const QUARRY_FLOOR = (() => {
+  const { quarry } = FOOTHILLS;
+  const [a, c] = quarry.point((quarry.yard.u0 + quarry.yard.u1) / 2, 0);
+  const [x, z] = FOOTHILLS.at(a, c);
+  return footBasin(a, c, x, z) + 1;
+})();
+
+/** Where a point is in the quarry's own frame: `u` in from its mouth and `v` across. */
+function quarryFrame(a, c) {
+  const { mouth, into, across } = FOOTHILLS.quarry;
+  const [da, dc] = [a - mouth[0], c - mouth[1]];
+  return { u: da * into[0] + dc * into[1], v: da * across[0] + dc * across[1] };
+}
+
+/** How far (u, v) is outside a rectangle of the quarry's frame: 0 inside it. */
+const offRect = ({ u0, u1, v0, v1 }, u, v) => Math.hypot(Math.max(0, u0 - u, u - u1), Math.max(0, v0 - v, v - v1));
+
+/** The level of the quarry's yard, its floor, its ramp or its upper terrace at (u, v), or null off them. */
+function quarryLevel(u, v) {
+  const { yard, lower, upper, ramp } = FOOTHILLS.quarry;
+  if (!offRect(upper, u, v)) return QUARRY_FLOOR + upper.rise;
+  if (!offRect(ramp, u, v)) return QUARRY_FLOOR + upper.rise * clamp((u - ramp.u0) / (ramp.u1 - ramp.u0), 0, 1);
+  if (!offRect(lower, u, v) || !offRect(yard, u, v)) return QUARRY_FLOOR;
+  return null;
+}
+
+/**
+ * The quarry at (a, c), given the ground `h` there as it would be without it: the hill it is cut
+ * into, rising behind its mouth, and cut into that the floor, the ramp and the upper terrace with
+ * steep faces round them, and the yard in front, which eases into the land round it.
+ */
+function quarryGround(a, c, h) {
+  const { u, v } = quarryFrame(a, c);
+  if (u < -90 || u > 160 || Math.abs(v) > 140) return h;
+  const { yard, lower, upper, ramp } = FOOTHILLS.quarry;
+  // Its top runs on level for 20 m and more past the rim of each face before it falls away, so a
+  // car up there meets the rail along the rim; on the side of the old line it falls away sooner.
+  // Its front rises steeply from the yard, a little further in beside the old line.
+  const across = v < 0 ? smoothstep(-v, 62, 108) : smoothstep(v, 45, 75);
+  const front = v < 0 ? smoothstep(u, -12, 0) : smoothstep(u, -6, 2);
+  const hill = 22 * front * (1 - across) * (1 - smoothstep(u, 90, 130));
+  const ground = Math.max(h, QUARRY_FLOOR + hill);
+  const level = quarryLevel(u, v);
+  if (level !== null) return level;
+  // Round the pit the faces rise steeply from the edge of the cut to the hill.
+  const pits = [lower, upper, ramp].map(rect => offRect(rect, u, v));
+  const pit = Math.min(...pits);
+  if (pit < 30) {
+    const k = pits.indexOf(pit);
+    const edge = k === 1 ? QUARRY_FLOOR + upper.rise : k === 2 ? QUARRY_FLOOR + upper.rise : QUARRY_FLOOR;
+    const cut = Math.min(ground, edge + 2.4 * pit);
+    // The yard eases into the land round it.
+    const fromYard = offRect(yard, u, v);
+    return fromYard < 24 && u < 0 ? lerp(QUARRY_FLOOR, cut, smoothstep(fromYard, 0, 20)) : cut;
+  }
+  const fromYard = offRect(yard, u, v);
+  return fromYard < 24 ? lerp(QUARRY_FLOOR, ground, smoothstep(fromYard, 0, 20)) : ground;
+}
+
+/** The middle of the old line's cutting, which way it runs and how long it is. */
+const OLD_CUT = (() => {
+  const { x, z, heading, length } = FOOTHILLS.oldTunnel;
+  return { x, z, dx: -Math.sin(heading), dz: -Math.cos(heading), length };
+})();
+
+/**
+ * The rib of high ground the old line goes through in its cutting, at (x, z), or 0 off it: 11 m
+ * high where the line crosses it, running in from the mountains and dying away towards the line.
+ */
+function oldRib(a, c, x, z) {
+  const [dx, dz] = [x - OLD_CUT.x, z - OLD_CUT.z];
+  const along = dx * OLD_CUT.dx + dz * OLD_CUT.dz;
+  if (Math.abs(along) > 60 || Math.hypot(dx, dz) > 160) return 0;
+  const rib = 11 * (1 - smoothstep(Math.abs(along), OLD_CUT.length / 2 - 6, OLD_CUT.length / 2 + 28));
+  return rib * (1 - smoothstep(FOOTHILLS.radius - Math.hypot(a, c), 95, 125));
+}
+
+/**
+ * The foothills' ground before its railway and its ways are laid: the basin, the hill in the
+ * middle, the chateau's knoll, the stream's valley, deep and broad below the dam and gentle through
+ * the basin, the spurs either side of it below the dam, the dam itself, the reservoir's hollow up
+ * behind it, the shallow valley the fish ponds lie down, the quarry and the hill it is cut into,
+ * the rib the old line goes through, and round it all the foot of the mountains, climbing steeply
+ * beyond the fence except towards the valley, where the road comes in over a low pass.
+ */
+function foothillsGround(x, z) {
+  const { a, c } = FOOTHILLS.local(x, z);
+  let h = footBasin(a, c, x, z);
+  const { hill } = FOOTHILLS;
+  const fromHill = Math.hypot(a - hill.a, c - hill.c);
+  if (fromHill < hill.radius * 3) h += hill.height * Math.exp(-((fromHill / hill.radius) ** 2));
+  // The stream's valley: wide and flat-floored in the gorge below the dam, then a broad gentle vale.
+  const stream = closest(FOOT_COARSE, FOOT_COARSE_BOX, x, z, 150);
+  if (stream) {
+    const s = FOOT_STREAM.path.nearest(x, z).s;
+    const flat = lerp(40, 7, smoothstep(s, 50, 120));
+    // It dies away before the edge of where it is looked for, and there is none above the dam.
+    const floor =
+      footFloor(s) + 0.4 + 0.12 * Math.max(0, stream.distance - flat) + 40 * smoothstep(stream.distance, 110, 150);
+    const below = 1 - smoothstep(a, FOOTHILLS.dam.a + 4, FOOTHILLS.dam.a + 40);
+    h = lerp(h, Math.min(h, floor), below);
+  }
+  for (const spur of FOOTHILLS.spurs) h = Math.max(h, spurHeight(spur, a, c));
+  // The reservoir's hollow: its bed shelving from the shore, and the ground round it above the water.
+  const wet = FOOTHILLS.outside(a, c);
+  if (wet < 60) {
+    const { level } = FOOTHILLS;
+    const bed = level - Math.min(6, 0.7 + 0.22 * Math.max(0, -wet));
+    const bank = level + 0.6 + 0.3 * Math.max(0, wet);
+    h = Math.min(h, wet < 0 ? bed : bank);
+  }
+  h = Math.max(h, damHeight(a, c));
+  // The fish ponds lie down a shallow valley, falling a metre from each to the next.
+  {
+    const [p1, , p3] = FOOTHILLS.ponds;
+    const [da, dc] = [p3.a - p1.a, p3.c - p1.c];
+    const t = clamp(((a - p1.a) * da + (c - p1.c) * dc) / (da * da + dc * dc), -0.4, 1.4);
+    const off = Math.hypot(a - p1.a - da * t, c - p1.c - dc * t);
+    const valley = lerp(p1.level, p3.level, t) + 1.4 + 0.07 * Math.max(0, off - 34);
+    if (off < 110) h = lerp(h, Math.min(h, valley), 1 - smoothstep(off, 80, 110));
+  }
+  // The rib the old line goes through, standing whole above the valley the ponds lie down.
+  h += oldRib(a, c, x, z);
+  // The chateau's knoll, its foot spread wide all round.
+  const knoll = offKnoll(a, c);
+  if (knoll < KNOLL.foot) h = lerp(h, KNOLL.top, 1 - smoothstep(knoll, 0, KNOLL.foot));
+  // The foot of the mountains round the fence, as round the other lands, but none towards the
+  // valley; the quarry is cut last, into the hill and the mountains' foot alike.
+  const d = Math.hypot(x - FOOTHILLS.x, z - FOOTHILLS.z);
+  if (d < FOOTHILLS.radius - 220) return quarryGround(a, c, h);
+  const open = 1 - smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 30, VALLEY_RADIUS + 25);
+  if (open >= 1) return quarryGround(a, c, h);
+  const warp =
+    (fractalNoise(x / 150 + 7.3, z / 150 + 3.1, 2, 611) - 0.5) *
+    40 *
+    smoothstep(d, FOOTHILLS.radius - 200, FOOTHILLS.radius - 60);
+  const out = d + warp - FOOTHILLS.radius;
+  const turn = Math.atan2(z - FOOTHILLS.z, x - FOOTHILLS.x);
+  const lobes = 0.5 + 0.3 * Math.sin(turn * 5 + 0.9) + 0.2 * Math.sin(turn * 11 + 2.4);
+  // Low hills along the inside of the fence, though not round the reservoir.
+  const shore = smoothstep(wet, 15, 60);
+  const hills = 7 * smoothstep(out, -60, -12) * (0.3 + 1.4 * valueNoise(x / 130, z / 130, 613)) * shore;
+  const foot = softplus((out + 12) / 15) * 15 * (0.42 + 0.12 * lobes);
+  const crags = softplus((out - 130) / 40) * 40 * 0.4 + jaggedPeaks(x, z, 0.5 * smoothstep(out, 70, 240));
+  return quarryGround(a, c, h + (hills + foot + crags) * (1 - open));
 }
 
 // The upland road runs along a broad shelf: near its line the ground eases towards
@@ -1784,6 +2077,424 @@ export function buildHeightField() {
   rockBecks.forEach(digChannel);
   for (const { stretch, width, levels } of rockCrossings) levelAlong(stretch, () => width, 3, { levels });
 
+  // --- The foothills ---------------------------------------------------------------------------
+
+  // The foothills are laid after the rock town, in the same way: their ground, their stream, their
+  // railway's bed, their roads, their tracks and their sites. The land as it was before, wherever
+  // the foothills change it, is kept for placing the valley's scenery by (see placementHeight).
+  const foothillsBox = (() => {
+    let [ix0, ix1, iz0, iz1] = [GRID, 0, GRID, 0];
+    const reach = FOOTHILLS.radius + 350;
+    const [fromX, toX] = [gridCoordinate(FOOTHILLS.x - reach), gridCoordinate(FOOTHILLS.x + reach)].map(Math.round);
+    const [fromZ, toZ] = [gridCoordinate(FOOTHILLS.z - reach), gridCoordinate(FOOTHILLS.z + reach)].map(Math.round);
+    for (let iz = Math.max(0, fromZ); iz <= Math.min(GRID - 1, toZ); iz++) {
+      for (let ix = Math.max(0, fromX); ix <= Math.min(GRID - 1, toX); ix++) {
+        if (foothillsHold(AXIS[ix], AXIS[iz]) <= 0) continue;
+        [ix0, ix1] = [Math.min(ix0, ix), Math.max(ix1, ix)];
+        [iz0, iz1] = [Math.min(iz0, iz), Math.max(iz1, iz)];
+      }
+    }
+    // Its road reaches back into the valley, and the banks it is laid on reach out either side of it.
+    for (const { x, z } of FOOTHILLS.road.samples) {
+      [ix0, ix1] = [
+        Math.min(ix0, Math.floor(gridCoordinate(x - 60))),
+        Math.max(ix1, Math.ceil(gridCoordinate(x + 60))),
+      ];
+      [iz0, iz1] = [
+        Math.min(iz0, Math.floor(gridCoordinate(z - 60))),
+        Math.max(iz1, Math.ceil(gridCoordinate(z + 60))),
+      ];
+    }
+    // Out to whole cells of the grid as it was (see legacyLines).
+    [ix0, iz0] = [Math.max(0, ix0 - 4), Math.max(0, iz0 - 4)];
+    [ix1, iz1] = [Math.min(GRID - 1, ix1 + 4), Math.min(GRID - 1, iz1 + 4)];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) before[(iz - iz0) * columns + ix - ix0] = heights[iz * GRID + ix];
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  })();
+  for (let iz = foothillsBox.iz0; iz <= foothillsBox.iz1; iz++) {
+    for (let ix = foothillsBox.ix0; ix <= foothillsBox.ix1; ix++) {
+      const [x, z] = [AXIS[ix], AXIS[iz]];
+      const hold = foothillsHold(x, z);
+      if (hold <= 0) continue;
+      const i = iz * GRID + ix;
+      const r = Math.hypot(x, z);
+      const meets = r > VALLEY_RADIUS && Math.hypot(x - FOOTHILLS.x, z - FOOTHILLS.z) < FOOTHILLS.radius + 10;
+      const edge = meets ? fenceLine[Math.round(((Math.atan2(z, x) * 180) / Math.PI + 360) * 10) % 3600] : 0;
+      // Not round the head of the valley's river, where the land holds none of the ground, so the
+      // valley's mountains there are not cut down to a cliff.
+      const river = meets ? closest(RIVER_HEAD, RIVER_HEAD.box, x, z, 90) : null;
+      const cap = river ? smoothstep(river.distance, 34, 90) : 1;
+      if (meets) heights[i] = Math.min(heights[i], lerp(heights[i], edge + 0.3 * (r - VALLEY_RADIUS), cap));
+      heights[i] = lerp(heights[i], foothillsGround(x, z), hold);
+    }
+  }
+  // The stream runs down the floor of its valley, which is cut already.
+  const footStreams = [FOOT_STREAM];
+  riverFloors[RIVERS.indexOf(FOOT_STREAM)] = [...FOOT_FLOOR];
+  riverWater[RIVERS.indexOf(FOOT_STREAM)] = FOOT_FLOOR.map(h => h - 0.4);
+  {
+    const before = FORDS.length;
+    findFords(FOOT_STREAM);
+    for (let i = FORDS.length - 1; i > before; i--) {
+      const [ford, earlier] = [FORDS[i], FORDS[i - 1]];
+      if (earlier.river === FOOT_STREAM && earlier.path === ford.path && ford.s - earlier.s < 12) FORDS.splice(i, 1);
+    }
+    levelValley(FOOT_STREAM);
+  }
+  // The dam stands across the head of the stream's valley, whatever levelling it took.
+  {
+    const { dam } = FOOTHILLS;
+    const middle = FOOTHILLS.spot(dam.a, 0);
+    forEachVertexNear(middle.x, middle.z, 100, (vertex, x, z) => {
+      const { a, c } = FOOTHILLS.local(x, z);
+      heights[vertex] = Math.max(heights[vertex], damHeight(a, c));
+    });
+  }
+  // The outer road where the foothills' road leaves it, as it is, to put back once that is laid.
+  const foothillsJoin = (() => {
+    const { s } = OUTER_ROAD.nearest(FOOTHILLS.road.samples[0].x, FOOTHILLS.road.samples[0].z);
+    return roadStretch(OUTER_ROAD, GRAVEL_WIDTH(), s - 50, s + 50);
+  })();
+  // The dam as it stands, to put back once the road along its crest is laid.
+  const damStands = (() => {
+    const { dam } = FOOTHILLS;
+    const kept = new Map();
+    forEachVertexNear(FOOTHILLS.spot(dam.a, 0).x, FOOTHILLS.spot(dam.a, 0).z, 90, (vertex, x, z) => {
+      const { a, c } = FOOTHILLS.local(x, z);
+      if (c >= dam.c0 && c <= dam.c1 && Math.abs(a - dam.a) < 24) kept.set(vertex, heights[vertex]);
+    });
+    return kept;
+  })();
+
+  /**
+   * Levels for a way from `target` (the ground, smoothed), held at `holds` ({ from, to, level }
+   * each, in metres along it) and between them no steeper than `grade`.
+   */
+  const heldProfile = (path, target, holds, grade, openAt = 0) => {
+    // A closed way is opened at `openAt`, which should be held, and closed again after.
+    const n = target.length;
+    const shift = path.closed ? Math.round(path.wrap(openAt) / path.spacing) % n : 0;
+    const turn = values => values.map((_, i) => values[(i + shift) % n]);
+    const pinned = new Map();
+    for (const { from, to, level } of holds) {
+      path.samples.forEach((p, i) => {
+        const s = path.closed ? path.wrap(p.s - from) + from : p.s;
+        if (s >= from && s <= to) pinned.set((i - shift + n) % n, typeof level === 'function' ? level(s) : level);
+      });
+    }
+    const levels = pinnedProfile(
+      turn(target),
+      pinned,
+      target.map(() => grade * path.spacing),
+    );
+    return levels.map((_, i) => levels[(i - shift + n) % n]);
+  };
+  const groundAlong = (path, window) =>
+    smoothProfile(
+      path.samples.map(p => sampleGrid(p.x, p.z)),
+      Math.round(window / path.spacing),
+      path.closed,
+    );
+
+  // The railway's bed: level along the station, level with the road at each crossing, rising
+  // evenly through the cuttings to the tunnels and across the viaduct between them, and elsewhere
+  // following the lie of the land, on banks and in cuttings, never steeper than the train can climb.
+  const footRail = (() => {
+    const { railway, station, crossings, tunnels, railTop } = FOOTHILLS;
+    const target = groundAlong(railway, 60);
+    const at = s => target[Math.round(railway.wrap(s) / railway.spacing) % target.length];
+    let platform = 0;
+    for (let s = station.from; s <= station.to; s += 2)
+      platform += at(s) / Math.floor((station.to - station.from) / 2 + 1);
+    const [from, to] = [tunnels[0].from, tunnels[1].to];
+    // The line is closed: it is opened in the middle of the station, which is held level.
+    const middle = (station.from + station.to) / 2;
+    const holds = [
+      { from: station.from - 12, to: station.to + 12, level: platform },
+      {
+        from: from - 4,
+        to: to + 4,
+        level: s => lerp(railTop.right, railTop.left, clamp((s - from) / (to - from), 0, 1)),
+      },
+    ];
+    // Each crossing is then held level at the height the line has there, or the station's, near it.
+    const first = heldProfile(railway, target, holds, FOOT_RAIL_GRADE, middle);
+    const level = s => first[Math.round(railway.wrap(s) / railway.spacing) % first.length];
+    const nearStation = s => railway.apart(s, middle) < (station.to - station.from) / 2 + 60;
+    const crossingHolds = crossings.map(({ s }) => ({
+      from: s - 14,
+      to: s + 14,
+      level: nearStation(s) ? platform : (level(s - 14) + level(s + 14)) / 2,
+    }));
+    const profile = heldProfile(railway, target, [...holds, ...crossingHolds], FOOT_RAIL_GRADE, middle);
+    return profile;
+  })();
+  {
+    const { railway, station, tunnels } = FOOTHILLS;
+    // From just inside the outer portals, through both tunnels and over the viaduct between them,
+    // the ground is left as it lies: the hill whole up to the face of each portal. The bed is level
+    // out past the fences either side, so whatever drives along it from a crossing stays on level
+    // ground; the station's side is levelled wider, for its platform.
+    const inside = s => s > tunnels[0].from + 2 && s < tunnels[1].to - 2;
+    const atStation = s => s > station.from - 10 && s < station.to + 10;
+    for (const [vertex, { index, distance }] of nearestSamples(railway, 40)) {
+      const p = railway.samples[index];
+      if (inside(p.s)) continue;
+      const [x, z] = [AXIS[vertex % GRID], AXIS[Math.floor(vertex / GRID)]];
+      const side = (x - p.x) * -p.dz + (z - p.z) * p.dx;
+      const flat = atStation(p.s) && Math.sign(side) === station.side ? 10 : 7;
+      const depth = Math.abs(heights[vertex] - footRail[index]);
+      const weight = 1 - smoothstep(distance, flat, flat + 5 + depth);
+      heights[vertex] = lerp(heights[vertex], footRail[index], weight);
+    }
+  }
+  // In front of the portals on the gorge's side the spurs' flanks are cut back from 2 m inside the
+  // face, so the viaduct leaves each portal clear of the ground beneath it: a bay 12 m across whose
+  // floor rises gently from the gorge's to a short steep step below the portal.
+  {
+    const { railway, tunnels } = FOOTHILLS;
+    const faces = [
+      { s: tunnels[0].to, out: 1 },
+      { s: tunnels[1].from, out: -1 },
+    ].map(face => {
+      const p = railway.at(face.s + face.out * 20);
+      return { ...face, gorge: sampleGrid(p.x, p.z) };
+    });
+    for (const [vertex, { index, distance }] of nearestSamples(railway, 10)) {
+      const { s } = railway.samples[index];
+      for (const face of faces) {
+        const past = (s - face.s) * face.out;
+        if (past < -2 || past > 20) continue;
+        const floor = Math.max(
+          footRail[index] - 1.5 - 1.5 * Math.max(0, past),
+          face.gorge + 0.15 * (18 - Math.max(0, past)),
+        );
+        const weight = 1 - smoothstep(distance, 6, 9);
+        heights[vertex] = lerp(heights[vertex], Math.min(heights[vertex], floor), weight);
+      }
+    }
+  }
+  // The square and the other sites are levelled before the roads and the tracks to them are laid,
+  // so these come up on to them level with them, and again after, to square them off.
+  const footPads = PADS.filter(pad => pad.laid === 'foothills');
+  flattenPads(footPads);
+  const square = footPads.find(pad => Math.hypot(pad.x - FOOTHILLS.square.x, pad.z - FOOTHILLS.square.z) < 1);
+  const squareLevel = sampleGrid(square.x, square.z);
+  const railAt = s => footRail[Math.round(FOOTHILLS.railway.wrap(s) / FOOTHILLS.railway.spacing) % footRail.length];
+  // The levels the road in and the street are laid at, for the sites beside them.
+  const roadLevels = new Map();
+  // Each crossing is level with the line for 25 m either side of it along the road.
+  const crossingHolds = id =>
+    FOOTHILLS.crossings
+      .filter(crossing => crossing.road === id)
+      .map(({ s, roadS }) => ({ from: roadS - 25, to: roadS + 25, level: railAt(s) }));
+  {
+    const { road, street, loop, dam } = FOOTHILLS;
+    const onto = square.radius + square.falloff;
+    // The road in, from the outer road over the pass, across the line and on to the square.
+    roadLevels.set(
+      road,
+      levelAlong(road, GRAVEL_WIDTH, 10, {
+        banks: GRAVEL_GRADE.banks,
+        levels: heldProfile(
+          road,
+          groundAlong(road, GRAVEL_GRADE.window),
+          [
+            { from: 0, to: 0, level: sampleGrid(road.samples[0].x, road.samples[0].z) },
+            ...crossingHolds('foot-road'),
+            { from: road.length - onto, to: road.length, level: squareLevel },
+          ],
+          0.1,
+        ),
+      }),
+    );
+    // The village street, paved, from the square to where the road round the basin begins.
+    const streetLevels = levelAlong(street, PAVED_WIDTH, 10, {
+      banks: 1.5,
+      levels: heldProfile(street, groundAlong(street, 30), [{ from: 0, to: onto, level: squareLevel }], 0.08),
+    });
+    // The road round the basin: on from the street, level across the crossings and along the
+    // dam's crest, and back down to the square.
+    const crest = (() => {
+      const ends = [dam.from, dam.to].map(p => loop.nearest(p.x, p.z).s).sort((p, q) => p - q);
+      return { from: ends[0] - 2, to: ends[1] + 2, level: FOOTHILLS.crest };
+    })();
+    levelAlong(loop, GRAVEL_WIDTH, 10, {
+      banks: GRAVEL_GRADE.banks,
+      levels: heldProfile(
+        loop,
+        groundAlong(loop, GRAVEL_GRADE.window),
+        [
+          { from: 0, to: 6, level: streetLevels.at(-1) },
+          ...crossingHolds('foot-loop'),
+          crest,
+          { from: loop.length - onto, to: loop.length, level: squareLevel },
+        ],
+        0.11,
+      ),
+    });
+    roadLevels.set(street, streetLevels);
+  }
+  // The tracks: up to the lookout, round the ponds, to the mill and through the stream, up to the
+  // chateau, into the quarry and up its ramp, and along the old line on its low bank and through
+  // its cutting.
+  const oldCutting = (() => {
+    const kept = new Map();
+    forEachVertexNear(OLD_CUT.x, OLD_CUT.z, OLD_CUT.length / 2 + 30, vertex => {
+      kept.set(vertex, heights[vertex]);
+    });
+    return kept;
+  })();
+  for (const track of TRACKS.filter(track => track.laid === 'foothills')) {
+    const { path, grade } = track;
+    const width = () => track.width ?? 2;
+    const end = path.samples.at(-1);
+    const pad = footPads.find(pad => Math.hypot(pad.x - end.x, pad.z - end.z) < pad.radius);
+    if (track.id === 'foot-quarry') {
+      // Down from the road to the yard no steeper than its grade, then up the ramp and on to the
+      // upper terrace as they lie.
+      const quarryAt = s => {
+        const { a, c } = FOOTHILLS.local(path.at(s).x, path.at(s).z);
+        const { u, v } = quarryFrame(a, c);
+        return quarryLevel(u, v);
+      };
+      const into = path.samples.find(p => quarryAt(p.s) !== null).s;
+      const levels = heldProfile(
+        path,
+        groundAlong(path, 8),
+        [
+          { from: 0, to: 0, level: sampleGrid(path.samples[0].x, path.samples[0].z) },
+          { from: into, to: path.length, level: quarryAt },
+        ],
+        grade,
+      );
+      levelAlong(path, width, 4, { levels });
+    } else if (track.id === 'foot-old-line') {
+      // A metre up on its own bank, but level through the cutting, which it is cut through.
+      const ground = path.samples.map(p => {
+        const { a, c } = FOOTHILLS.local(p.x, p.z);
+        return sampleGrid(p.x, p.z) - oldRib(a, c, p.x, p.z);
+      });
+      const bank = path.samples.map(
+        ({ s }) => 0.9 * smoothstep(s, 15, 40) * (1 - smoothstep(s, path.length - 40, path.length - 15)),
+      );
+      const target = smoothProfile(ground, Math.round(30 / path.spacing), false).map((h, i) => h + bank[i]);
+      const quarryAt = s => {
+        const { a, c } = FOOTHILLS.local(path.at(s).x, path.at(s).z);
+        const { u, v } = quarryFrame(a, c);
+        return quarryLevel(u, v);
+      };
+      const into = path.samples.find(p => quarryAt(p.s) !== null)?.s ?? path.length;
+      // Through the cutting at one level, the lie of the land's there on average.
+      const cut = {
+        from: FOOTHILLS.oldTunnel.s - OLD_CUT.length / 2 - 2,
+        to: FOOTHILLS.oldTunnel.s + OLD_CUT.length / 2 + 2,
+      };
+      const inCut = path.samples.flatMap((p, k) => (p.s >= cut.from && p.s <= cut.to ? [target[k]] : []));
+      const levels = heldProfile(
+        path,
+        target,
+        [
+          { from: 0, to: 0, level: ground[0] },
+          { ...cut, level: inCut.reduce((sum, h) => sum + h, 0) / inCut.length },
+          { from: into, to: path.length, level: s => quarryAt(s) ?? ground.at(-1) },
+        ],
+        grade,
+      );
+      levelAlong(path, s => (Math.abs(s - FOOTHILLS.oldTunnel.s) < OLD_CUT.length / 2 + 10 ? 6.5 : width()), 5, {
+        levels,
+      });
+    } else if (pad) {
+      levelAlong(path, width, track.falloff ?? 8, { levels: ontoPad(track, pad, track.window ?? 14) });
+    } else {
+      levelAlong(path, width, track.falloff ?? 8, { grade, window: track.window });
+    }
+  }
+  // The walls of the old line's cutting stand again where its levelling eased them down.
+  for (const [vertex, height] of oldCutting) {
+    const [x, z] = [AXIS[vertex % GRID], AXIS[Math.floor(vertex / GRID)]];
+    const { s, distance } = FOOTHILLS.oldLine.nearest(x, z);
+    if (Math.abs(s - FOOTHILLS.oldTunnel.s) < OLD_CUT.length / 2 + 4 && distance > 9)
+      heights[vertex] = Math.max(heights[vertex], height);
+  }
+  // The dam stands again as it was, its crest level with the road along it.
+  for (const [vertex, height] of damStands) heights[vertex] = height;
+  // A site beside the road in or the street, which reaches to its edge, is level with it.
+  flattenPads(
+    footPads.map(pad => {
+      for (const [path, levels] of roadLevels) {
+        const { s, distance } = path.nearest(pad.x, pad.z);
+        if (distance < pad.radius + 4) return { ...pad, level: levels[Math.round(s / path.spacing)] };
+      }
+      return pad;
+    }),
+  );
+  // The fish ponds, each in a bowl of its own a metre below the one above it, with grassy banks
+  // between them.
+  // Their banks stop short of the line and of the ways beside them, which keep their levels.
+  for (const pond of FOOTHILLS.ponds) {
+    const middle = FOOTHILLS.spot(pond.a, pond.c);
+    forEachVertexNear(middle.x, middle.z, pond.along + 14, (vertex, x, z) => {
+      const { a, c } = FOOTHILLS.local(x, z);
+      const out = FOOTHILLS.ovalOut(a, c, pond);
+      const bowl = out < 0 ? pond.level - Math.min(1.4, 0.25 + 0.14 * -out) : pond.level + 0.3 + 0.35 * out;
+      if (bowl >= heights[vertex]) return;
+      const kept =
+        out < 0
+          ? 0
+          : Math.max(
+              1 - smoothstep(FOOTHILLS.railway.nearest(x, z).distance, 9, 15),
+              1 - smoothstep(FOOTHILLS.tracks.ponds.nearest(x, z).distance, 3, 6),
+              1 - smoothstep(FOOTHILLS.loop.nearest(x, z).distance, 6, 10),
+            );
+      heights[vertex] = lerp(bowl, heights[vertex], kept);
+    });
+  }
+  levelAlong(foothillsJoin.stretch, GRAVEL_WIDTH, 0.5, { levels: foothillsJoin.levels });
+  const footCrossings = FORDS.filter(ford => footStreams.includes(ford.river)).map(fordStretch);
+  footStreams.forEach(digChannel);
+  for (const { stretch, width, levels } of footCrossings) levelAlong(stretch, () => width, 3, { levels });
+  // The stream's channel begins at the dam's foot; its banks are not let into the dam's crest.
+  for (const [vertex, height] of damStands) {
+    const [x, z] = [AXIS[vertex % GRID], AXIS[Math.floor(vertex / GRID)]];
+    if (Math.abs(FOOTHILLS.local(x, z).a - FOOTHILLS.dam.a) <= FOOTHILLS.dam.flat / 2 + 3) heights[vertex] = height;
+  }
+  // The mill's race: a channel with steep sides, its water level with the stream's beside it.
+  {
+    const { path, halfWidth, depth } = FOOTHILLS.race;
+    const water = path.samples.map(p => footFloor(FOOT_STREAM.path.nearest(p.x, p.z).s) - 0.4);
+    for (const [vertex, { index, distance }] of nearestSamples(path, halfWidth + 8)) {
+      const bed = water[index] - depth * (1 - (Math.min(distance, halfWidth) / halfWidth) ** 4);
+      const bank = water[index] + 0.25 + Math.max(0, distance - halfWidth) * 0.9;
+      heights[vertex] = Math.min(heights[vertex], distance < halfWidth ? bed : bank);
+    }
+  }
+  // The quarry's yard, floor, ramp and upper terrace lie level again, wherever a road or a track
+  // eased them.
+  {
+    const { quarry } = FOOTHILLS;
+    const middle = FOOTHILLS.spot(...quarry.point(20, 0));
+    forEachVertexNear(middle.x, middle.z, 110, (vertex, x, z) => {
+      const { a, c } = FOOTHILLS.local(x, z);
+      const { u, v } = quarryFrame(a, c);
+      const level = quarryLevel(u, v);
+      if (level !== null) heights[vertex] = level;
+    });
+  }
+  // The bed of the line is laid again where a track or a site came near enough to touch it.
+  {
+    const { railway, tunnels } = FOOTHILLS;
+    const inside = s => s > tunnels[0].from + 2 && s < tunnels[1].to - 2;
+    for (const [vertex, { index, distance }] of nearestSamples(railway, 9)) {
+      if (inside(railway.samples[index].s)) continue;
+      heights[vertex] = lerp(heights[vertex], footRail[index], 1 - smoothstep(distance, 7, 9));
+    }
+  }
+
   // --- The mountain tunnel ---------------------------------------------------------------------
 
   // The tunnel's mountain stands on the ground (see landmarks/vallavik.js), so its floor is laid
@@ -1846,6 +2557,8 @@ export function buildHeightField() {
     desert: desertBox,
     lakeland: lakelandBox,
     rocktown: rocktownBox,
+    foothills: foothillsBox,
+    footRail,
     tunnel: tunnelBox,
   };
 }

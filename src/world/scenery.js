@@ -61,6 +61,8 @@ import {
   inLakeland,
   ROCKTOWN,
   inRocktown,
+  FOOTHILLS,
+  inFoothills,
   inFjord,
   FARMS,
   VILLAGE,
@@ -83,6 +85,7 @@ import {
   brookLevel,
   creekLevel,
   riverLevel,
+  raceLevel,
   snowCover,
   waterLevel,
   boulderClimb,
@@ -111,6 +114,7 @@ import {
 import { lakelandTakes } from './lakeland.js';
 import { rocktownIsClear, rocktownTakes } from './rocktown.js';
 import { rockTaken } from './rockplan.js';
+import { foothillsIsClear, foothillsTakes } from './foothills.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
 import { createScatter } from './scatter.js';
@@ -331,6 +335,10 @@ function riverStrip(river, skip) {
  * water runs fast, short and slow where it is still, and most of them over the riffles. Only
  * those near the camera are moved, since the rest can't be seen.
  */
+/** True in one of the lands beyond the valley that has its own rivers, `margin` in from its fence. */
+const inOwnLand = (x, z, margin = 0) =>
+  inLakeland(x, z, margin) || inRocktown(x, z, margin) || inFoothills(x, z, margin);
+
 function buildRipples(scene) {
   const random = createRandom(6113);
   const ripples = [];
@@ -346,8 +354,7 @@ function buildRipples(scene) {
       const s = draw() * length;
       if (draw() > 0.25 + 0.75 * river.shallow(s)) continue;
       const near = river.path.at(s);
-      if (Math.hypot(near.x, near.z) > VALLEY_RADIUS + 60 && !inLakeland(near.x, near.z) && !inRocktown(near.x, near.z))
-        continue;
+      if (Math.hypot(near.x, near.z) > VALLEY_RADIUS + 60 && !inOwnLand(near.x, near.z)) continue;
       ripples.push({
         river,
         flows,
@@ -433,6 +440,40 @@ function buildWater(scene) {
     scene.add(sheet);
   }
 
+  // The foothills' reservoir, a sheet cut off square along the dam, which holds it back, and the
+  // fish ponds, each a sheet at its own level a little bigger than its water.
+  {
+    const { lake, dam, level } = FOOTHILLS;
+    const outline = new THREE.Shape();
+    for (let k = 0; k < 96; k++) {
+      const turn = (k / 96) * Math.PI * 2;
+      const [da, dc] = [Math.cos(turn), Math.sin(turn)];
+      // Out from the middle until well clear of the shore, but never past the dam's line.
+      let reach = 10;
+      while (reach < 400 && FOOTHILLS.outside(lake.a + da * reach, lake.c + dc * reach) < 12) reach += 4;
+      const a = Math.max(dam.a, lake.a + da * reach);
+      const { x, z } = FOOTHILLS.spot(a, lake.c + dc * reach);
+      // The shape is drawn in X and -Z, as it is turned to lie flat.
+      if (k) outline.lineTo(x, -z);
+      else outline.moveTo(x, -z);
+    }
+    const reservoir = new THREE.Mesh(new THREE.ShapeGeometry(outline).rotateX(-Math.PI / 2), lakeMaterial);
+    reservoir.position.y = level;
+    reservoir.receiveShadow = true;
+    scene.add(reservoir);
+    for (const pond of FOOTHILLS.ponds) {
+      const sheet = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), lakeMaterial);
+      const { x, z } = FOOTHILLS.spot(pond.a, pond.c);
+      sheet.position.set(x, pond.level, z);
+      sheet.scale.set(pond.along + 4, 1, pond.across + 4);
+      // Its long way across the chain, as the pond lies (see FOOTHILLS.ovalOut).
+      const [dx, dz] = FOOTHILLS.along(Math.cos(pond.turn), Math.sin(pond.turn));
+      sheet.rotation.y = -Math.atan2(dz, dx);
+      sheet.receiveShadow = true;
+      scene.add(sheet);
+    }
+  }
+
   // The creek: a ribbon of water following the bed, stopping where it meets the lake.
   const creekMaterial = flatMaterial('#86bfc0', { emissive: '#285f63', emissiveIntensity: 0.3 });
   const creek = new THREE.Mesh(
@@ -474,6 +515,14 @@ function buildWater(scene) {
       water.receiveShadow = true;
       scene.add(water);
     });
+  }
+  // The foothills' mill race, a ribbon of water level with the stream beside it.
+  {
+    const { path, halfWidth } = FOOTHILLS.race;
+    const level = s => raceLevel(path.at(s).x, path.at(s).z);
+    const race = new THREE.Mesh(waterStrip(path, halfWidth + 0.6, level), brookMaterial);
+    race.receiveShadow = true;
+    scene.add(race);
   }
   const ripples = buildRipples(scene);
   const ice = buildIce(scene);
@@ -1008,7 +1057,7 @@ function buildRiverStones(scatter, obstacles) {
       const size = 0.3 + stoneRandom() * 0.6;
       const turn = stoneRandom() * 6.3;
       const shape = Math.floor(stoneRandom() * shapes.length);
-      const outlands = Math.hypot(p.x, p.z) > VALLEY_RADIUS + 60 && !inLakeland(p.x, p.z) && !inRocktown(p.x, p.z);
+      const outlands = Math.hypot(p.x, p.z) > VALLEY_RADIUS + 60 && !inOwnLand(p.x, p.z);
       if (outlands || !clear) continue;
       // None in the ruts of the tracks that run beside the becks.
       if (TRACKS.some(track => (track.land || track.laid) && track.path.isNear(p.x, p.z, 2.6))) continue;
@@ -1026,15 +1075,14 @@ function buildRiverStones(scatter, obstacles) {
       const size = 0.9 + stoneRandom() ** 2 * 1.1;
       const turn = stoneRandom() * 6.3;
       const shape = Math.floor(stoneRandom() * shapes.length);
-      if (near || (Math.hypot(p.x, p.z) > VALLEY_RADIUS + 60 && !inLakeland(p.x, p.z) && !inRocktown(p.x, p.z)))
-        continue;
+      if (near || (Math.hypot(p.x, p.z) > VALLEY_RADIUS + 60 && !inOwnLand(p.x, p.z))) continue;
       // Not where it would be a stone's throw from the road or the hut's track.
       if (onGravel(p.x, p.z, 8) || TRACKS.some(track => track.path.isNear(p.x, p.z, 7))) continue;
       if (waterLevel(p.x, p.z) - terrainHeight(p.x, p.z) > 0.8) continue;
       if (Math.hypot(p.x - FISHING.x, p.z - FISHING.z) < 14) continue;
       const matrix = stoneMatrix(p.x, p.z, size, size * 1.15, turn);
       boulders.push({ matrix, shape });
-      if (Math.hypot(p.x, p.z) < VALLEY_RADIUS - 2 || inLakeland(p.x, p.z, 2) || inRocktown(p.x, p.z, 2)) {
+      if (Math.hypot(p.x, p.z) < VALLEY_RADIUS - 2 || inOwnLand(p.x, p.z, 2)) {
         const drawn = winterness(p.x, p.z) > 0.5 ? capped : shapes;
         obstacles.push({ x: p.x, z: p.z, radius: size * 0.95, climb: boulderClimb(drawn[shape], matrix.elements) });
       }
@@ -1337,6 +1385,14 @@ const ROCKTOWN_GRASS_AREA = (() => {
   const size = Math.ceil((2 * ROCKTOWN.radius + 16) / 64) * 64;
   return { x0: Math.round(ROCKTOWN.x - size / 2), z0: Math.round(ROCKTOWN.z - size / 2), size };
 })();
+/** The square the foothills' covers, in the same way. */
+const FOOTHILLS_GRASS_AREA = (() => {
+  const size = Math.ceil((2 * FOOTHILLS.radius + 16) / 64) * 64;
+  return { x0: Math.round(FOOTHILLS.x - size / 2), z0: Math.round(FOOTHILLS.z - size / 2), size };
+})();
+
+/** The foothills' fields that are crops, with no grass among them. */
+const CROPPED = { grain: true, rape: true };
 
 /**
  * Where the grass doesn't grow, or only short, at a metre to a texel (see grass.js): the
@@ -1466,11 +1522,22 @@ function grassMask(area) {
     where(yard.x - 30, yard.x + 30, yard.z - 30, yard.z + 30, onForecourt);
   }
 
+  // The foothills' railway and the yards of their sites, and their fields: the grain and the rape
+  // are crops, with no grass among them, and the hay meadows and the orchard are mown short.
+  along(FOOTHILLS.railway, 1.7, 0.8);
+  for (const pad of FOOTHILLS.pads) disc(pad.x, pad.z, pad.radius, 3, 0.8);
+  {
+    const [cx, cz, reach] = [FOOTHILLS.x, FOOTHILLS.z, FOOTHILLS.radius];
+    where(cx - reach, cx + reach, cz - reach, cz + reach, (x, z) => CROPPED[FOOTHILLS.plotAt(x, z, 1)?.kind], 1);
+    where(cx - reach, cx + reach, cz - reach, cz + reach, (x, z) => FOOTHILLS.plotAt(x, z, 1) !== null, 0.6);
+  }
+
   // The valley's grass stops at the lakeland's fence, and the lakeland's grows only inside it; and
-  // the same for the rock town's.
+  // the same for the rock town's and the foothills'.
   for (const [land, inLand, own] of [
     [LAKELAND, inLakeland, LAKELAND_GRASS_AREA],
     [ROCKTOWN, inRocktown, ROCKTOWN_GRASS_AREA],
+    [FOOTHILLS, inFoothills, FOOTHILLS_GRASS_AREA],
   ]) {
     const [lx, lz, reach] = [land.x, land.z, land.radius + 2];
     const ours = area === own;
@@ -1646,11 +1713,11 @@ function buildPeaks(scene) {
       angle += (off < 0 ? -1 : 1) * 0.02;
     const cx = Math.sin(angle) * distance;
     const cz = Math.cos(angle) * distance;
-    // One that would stand in the lakeland or the rock town, which have mountains of their own
-    // round them, is left out, once its share of the random numbers has been drawn.
-    const drawn =
-      Math.hypot(cx - LAKELAND.x, cz - LAKELAND.z) > radius + LAKELAND.radius + 40 &&
-      Math.hypot(cx - ROCKTOWN.x, cz - ROCKTOWN.z) > radius + ROCKTOWN.radius + 40;
+    // One that would stand in the lakeland, the rock town or the foothills, which have mountains of
+    // their own round them, is left out, once its share of the random numbers has been drawn.
+    const drawn = [LAKELAND, ROCKTOWN, FOOTHILLS].every(
+      land => Math.hypot(cx - land.x, cz - land.z) > radius + land.radius + 40,
+    );
     const height = 140 + random() * 150;
     const base = naturalHeight(cx, cz) - 18;
     const ridges = 3 + Math.floor(random() * 3);
@@ -1960,21 +2027,207 @@ function buildRocktownScenery(scatter, obstacles) {
 }
 
 /**
+ * The foothills' own trees, hedges and rocks, wherever they have cleared the valley's away (see
+ * foothillsTakes): woods of autumn broadleaves and birches like the valley's, with spruce and larch
+ * higher up and in the mountains round them, copses on the hilltops, alders in a line along the
+ * stream either side, low hedgerows between the fields, and the odd mossy boulder out on the open
+ * ground. Nothing stands on the roads, the tracks, the railway, the fields or the sites (see
+ * foothillsIsClear), and no two solid things it puts down are so close that a car could be wedged
+ * between them. They have numbers of their own, so they move nothing else.
+ */
+function buildFoothillsScenery(scatter, obstacles) {
+  const landRandom = createRandom(6271);
+  const reach = FOOTHILLS.radius + 170;
+  const tinted = name => {
+    const [h, s, l, dh, ds, dl] = TINTS[name];
+    const [a, b, c] = [landRandom() - 0.5, landRandom() - 0.5, landRandom() - 0.5];
+    return new THREE.Color().setHSL(h + a * 2 * dh, s + b * 2 * ds, l + c * 2 * dl);
+  };
+  const steep = (x, z) => {
+    const h = terrainHeight(x, z);
+    return Math.hypot(terrainHeight(x + 1.5, z) - h, terrainHeight(x, z + 1.5) - h) / 1.5;
+  };
+  // What already stands inside the fence, so that nothing is put down a car's width from it.
+  const solid = [];
+  const roomy = (x, z, radius) =>
+    solid.every(o => Math.hypot(x - o.x, z - o.z) - radius - o.radius > 5.6 || Math.hypot(x - o.x, z - o.z) < 0.01);
+  const byFence = ({ x, z }) => {
+    const beyond = Math.hypot(x - FOOTHILLS.x, z - FOOTHILLS.z) - FOOTHILLS.radius;
+    return beyond > -6 && beyond < 5.8;
+  };
+  // The hedgerows first, so the trees keep their distance from them: along the gap between two
+  // fields that lie side by side, stopping well short of the road at either end.
+  const hedges = [];
+  for (const [first, second] of [
+    ['meadow', 'barley'],
+    ['pasture', 'wheat'],
+  ]) {
+    const [p, q] = [first, second].map(id => FOOTHILLS.plots.find(plot => plot.id === id));
+    const a = (p.a1 + q.a0) / 2;
+    const [c0, c1] = [Math.max(p.c0, q.c0) + 6, Math.min(p.c1, q.c1) - 6];
+    const ends = [FOOTHILLS.spot(a, c0), FOOTHILLS.spot(a, c1)];
+    hedges.push(ends);
+    const length = Math.hypot(ends[1].x - ends[0].x, ends[1].z - ends[0].z);
+    for (let t = 0; t <= length; t += 2) {
+      const k = t / length;
+      solid.push({ x: lerp(ends[0].x, ends[1].x, k), z: lerp(ends[0].z, ends[1].z, k), radius: 1 });
+    }
+  }
+  const rounds = [];
+  const birches = [];
+  const pines = [];
+  // One try for every 400 square metres.
+  for (let i = 0; i < (2 * reach) ** 2 / 400; i++) {
+    const x = FOOTHILLS.x + (landRandom() - 0.5) * 2 * reach;
+    const z = FOOTHILLS.z + (landRandom() - 0.5) * 2 * reach;
+    const scale = 0.7 + landRandom() * 0.9;
+    const rotation = landRandom() * Math.PI * 2;
+    const [chance, thin, kind] = [landRandom(), landRandom(), landRandom()];
+    if (!foothillsTakes(x, z) || FOOTHILLS.road.isNear(x, z, 12)) continue;
+    const inside = inFoothills(x, z, 4);
+    // Beyond the fence the woods are thinner: only seen from afar.
+    if ((!inside && thin < 0.45) || (inside && !foothillsIsClear(x, z, 7))) continue;
+    const woods = smoothstep(fractalNoise(x / 140 + 2.3, z / 140 + 7.1, 2, 6277), 0.4, 0.66);
+    // Copses on the tops of the hills.
+    const { a, c } = FOOTHILLS.local(x, z);
+    const { hill } = FOOTHILLS;
+    const copse = 1 - smoothstep(Math.abs(Math.hypot(a - hill.a, c - hill.c) - 34), 6, 16);
+    if (chance > 0.04 + woods * 0.55 + copse * 0.35) continue;
+    const height = terrainHeight(x, z);
+    if (thin < smoothstep(height, 120, 150) || steep(x, z) > 0.7) continue;
+    const tree = { x, z, scale, rotation };
+    if (inside) {
+      if (byFence(tree) || !roomy(x, z, 0.3 * scale)) continue;
+      solid.push({ x, z, radius: 0.3 * scale });
+    }
+    if (!inside || height > 85) pines.push(tree);
+    else if (kind < 0.6) rounds.push(tree);
+    else if (kind < 0.85) birches.push({ ...tree, scale: 0.8 + (scale - 0.7) * 0.5 });
+    else pines.push(tree);
+  }
+  // Alders along the stream, a few metres back from the water on either bank, with gaps where the
+  // tracks and the road cross it.
+  const stream = RIVERS.find(river => river.id === 'foot-stream');
+  const alders = [];
+  for (let s = 8; s < stream.path.length - 8; s += 9 + landRandom() * 7) {
+    const side = landRandom() < 0.5 ? -1 : 1;
+    const out = stream.halfWidth(s) + 7 + landRandom() * 3;
+    const { x, z } = stream.path.offset(s, side * out);
+    const scale = 0.7 + landRandom() * 0.5;
+    const rotation = landRandom() * Math.PI * 2;
+    if (!foothillsIsClear(x, z, 7) || byFence({ x, z }) || !roomy(x, z, 0.3 * scale)) continue;
+    solid.push({ x, z, radius: 0.3 * scale });
+    alders.push({ x, z, scale, rotation });
+  }
+  const leaves = foliageMaterial('crowns');
+  const item = name => tree => ({
+    matrix: placed(tree, 0.2),
+    color: tinted(typeof name === 'function' ? name() : name),
+  });
+  const turned = () => {
+    const roll = landRandom();
+    return roll < 0.2 ? 'green' : roll < 0.52 ? 'yellow' : roll < 0.8 ? 'orange' : 'red';
+  };
+  const conifer = () => (landRandom() < 0.35 ? 'larch' : 'spruce');
+  const outside = trees => trees.filter(tree => !byFence(tree));
+  scatter.add({
+    geometry: pineGeometry(true),
+    far: pineGeometry(false),
+    near: PINE_DETAIL,
+    cell: FAR_CELL,
+    material: leaves,
+    items: outside(pines).map(item(conifer)),
+  });
+  const round = roundTreeGeometry();
+  scatter.add({
+    geometry: round,
+    far: round,
+    cell: FAR_CELL,
+    material: leaves,
+    items: [...rounds, ...alders].map(item(() => (landRandom() < 0.5 ? 'green' : turned()))),
+  });
+  const birch = birchGeometry();
+  scatter.add({
+    geometry: birch,
+    far: birch,
+    cell: FAR_CELL,
+    material: leaves,
+    items: outside(birches).map(item(() => (landRandom() < 0.7 ? 'yellow' : 'birch'))),
+  });
+  for (const tree of [...pines, ...rounds, ...birches, ...alders]) {
+    if (!byFence(tree) && inFoothills(tree.x, tree.z, -5))
+      obstacles.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
+  }
+  // The hedgerows: bushes close together along each, and a solid wall the length of it, low enough
+  // to see over.
+  const bushes = [];
+  for (const [from, to] of hedges) {
+    const length = Math.hypot(to.x - from.x, to.z - from.z);
+    for (let t = 0; t <= length; t += 1.6) {
+      const k = t / length;
+      const [x, z] = [lerp(from.x, to.x, k), lerp(from.z, to.z, k)];
+      bushes.push({ x, z, scale: 0.9 + landRandom() * 0.5, rotation: landRandom() * 6.3 });
+    }
+    obstacles.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, radius: 0.9 });
+  }
+  scatter.add({
+    geometry: bushGeometry(),
+    near: UNDERGROWTH_RANGE,
+    shadows: false,
+    material: leaves,
+    items: bushes.map(item('bush')),
+  });
+
+  // Mossy boulders, one try for every 6000 square metres inside the fence, a long way from anything driven on.
+  const shapes = mossyStones();
+  const boulders = [];
+  for (let i = 0; i < (Math.PI * FOOTHILLS.radius ** 2) / 6000; i++) {
+    const turn = landRandom() * Math.PI * 2;
+    const d = Math.sqrt(landRandom()) * (FOOTHILLS.radius - 12);
+    const [x, z] = [FOOTHILLS.x + Math.cos(turn) * d, FOOTHILLS.z + Math.sin(turn) * d];
+    const size = 0.7 + landRandom() ** 2 * 1.8;
+    const rock = { x, z, scale: size, rotation: landRandom() * 6.3, tilt: (landRandom() - 0.5) * 0.3, sx: 1.25 };
+    const shape = Math.floor(landRandom() * shapes.length);
+    const shade = 0.92 + landRandom() * 0.14;
+    if (!foothillsTakes(x, z) || !foothillsIsClear(x, z, 14) || steep(x, z) > 0.6) continue;
+    if (byFence(rock) || !roomy(x, z, size * 1.05)) continue;
+    const matrix = placed(rock, 0.18);
+    boulders.push({ matrix, color: new THREE.Color().setScalar(shade), shape });
+    if (size > 0.9) {
+      obstacles.push({ x, z, radius: size * 1.05, climb: boulderClimb(shapes[shape], matrix.elements) });
+      solid.push({ x, z, radius: size * 1.05 });
+    }
+  }
+  scatter.add({
+    geometry: shapes,
+    far: shapes[0],
+    near: ROCK_DETAIL,
+    cell: FAR_CELL,
+    material: rockMaterial,
+    items: boulders,
+    stones: true,
+  });
+}
+
+/**
  * Split-rail fence around the valley, and round the Lofoten coast wherever that is on land, and
  * low posts beside the trail.
  */
 function buildFences(scene, scatter) {
   const rings = [
-    // Open where the lakeland lies beyond it, and where the rock town's road goes out through the
-    // mountains to it, whose own fences take over there. Either side of that the rock town's
-    // ground climbs steeply into the valley's mountains, so the fence stays.
+    // Open where the lakeland lies beyond it, and where the rock town's road and the foothills' go
+    // out through the mountains to them, whose own fences take over there. Either side of that the
+    // ground climbs into the valley's mountains, so the fence stays.
     {
       x: 0,
       z: 0,
       radius: VALLEY_RADIUS + 1.8,
-      kept: (x, z) => !inLakeland(x, z, -4) && !(inRocktown(x, z, -4) && ROCKTOWN.road.isNear(x, z, 170)),
+      kept: (x, z) =>
+        !inLakeland(x, z, -4) &&
+        !(inRocktown(x, z, -4) && ROCKTOWN.road.isNear(x, z, 170)) &&
+        !(inFoothills(x, z, -4) && FOOTHILLS.road.isNear(x, z, 170)),
     },
-    ...[LAKELAND, ROCKTOWN].map(land => ({
+    ...[LAKELAND, ROCKTOWN, FOOTHILLS].map(land => ({
       x: land.x,
       z: land.z,
       radius: land.radius + 1.8,
@@ -2124,6 +2377,8 @@ function buildPavedRoads(scene) {
     ];
     scene.add(ribbonMesh(mergeGeometries(parts)));
   }
+  // The foothills' village street, from the square out to where the road round the basin begins.
+  scene.add(ribbon(FOOTHILLS.street, ROAD_HALF_WIDTH, ASPHALT, { lift: 0.06, across: 8 }));
 }
 
 /** The gravel roads in the outlands: pale gravel worn darker in two wheel tracks. */
@@ -2230,10 +2485,12 @@ function* scenerySlices(parent) {
   buildCoastScenery(scatter, obstacles);
   buildLakelandScenery(own, ownObstacles);
   buildRocktownScenery(own, ownObstacles);
+  buildFoothillsScenery(own, ownObstacles);
   yield 'lands';
-  // The valley's grass, and the lakeland's and the rock town's, which lie beyond the square the valley's covers.
+  // The valley's grass, and the lakeland's, the rock town's and the foothills', which lie beyond the
+  // square the valley's covers.
   const meadows = [];
-  for (const area of [GRASS_AREA, LAKELAND_GRASS_AREA, ROCKTOWN_GRASS_AREA]) {
+  for (const area of [GRASS_AREA, LAKELAND_GRASS_AREA, ROCKTOWN_GRASS_AREA, FOOTHILLS_GRASS_AREA]) {
     meadows.push(createGrass({ ground: ground.texture, colors: ground.colors, ...grassMask(area) }));
     yield 'meadow';
   }
@@ -2256,7 +2513,7 @@ function* scenerySlices(parent) {
   const kept = obstacles.filter(o => {
     if (o.x !== undefined) return grows(o.x, o.z);
     const [x, z] = [(o.ax + o.bx) / 2, (o.az + o.bz) / 2];
-    if (lakelandTakes(x, z) || rocktownTakes(x, z) || tunnelTakes(x, z)) return false;
+    if (lakelandTakes(x, z) || rocktownTakes(x, z) || foothillsTakes(x, z) || tunnelTakes(x, z)) return false;
     return !desertTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
   });
   kept.push(...ownObstacles.filter(o => growsAnywhere(o.x, o.z)));

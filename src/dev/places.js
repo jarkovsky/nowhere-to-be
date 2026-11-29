@@ -23,6 +23,7 @@ import {
   FARMSTEAD,
   FIELDS,
   FJORD_VILLAGE,
+  FOOTHILLS,
   HALT,
   HELIPAD,
   JETTY,
@@ -295,5 +296,45 @@ export const PLACES = [
     landmark: 'rocktunnel',
     ...ROCKTOWN.paths.loop.nearest(ROCKTOWN.spur.x, ROCKTOWN.spur.z).sample,
     radius: 30,
+  },
+  // The foothills' ground, until the things built on it have places of their own: framed with its
+  // signs or its bridge, whichever is nearer.
+  {
+    id: 'foothills.square',
+    name: 'Village square in the foothills',
+    landmark: 'signs',
+    ...FOOTHILLS.square,
+    radius: 70,
+  },
+  {
+    id: 'foothills.dam',
+    name: 'Dam and reservoir',
+    landmark: 'signs',
+    ...FOOTHILLS.spot(FOOTHILLS.dam.a, 0),
+    radius: 90,
+  },
+  {
+    id: 'foothills.gorge',
+    name: 'The line over the gorge below the dam',
+    landmark: 'signs',
+    ...FOOTHILLS.railway.at((FOOTHILLS.viaduct.from + FOOTHILLS.viaduct.to) / 2),
+    radius: 90,
+  },
+  {
+    id: 'span.foot-bridge',
+    name: 'Roofed bridge over the stream',
+    landmark: 'span-foot-bridge',
+    x: SPANS.find(span => span.id === 'foot-bridge').x,
+    z: SPANS.find(span => span.id === 'foot-bridge').z,
+    radius: 30,
+  },
+  { id: 'foothills.chateau', name: 'Chateau knoll', landmark: 'signs', ...FOOTHILLS.chateau, radius: 70 },
+  { id: 'foothills.mill', name: 'Mill race and ford', landmark: 'signs', ...FOOTHILLS.mill, radius: 50 },
+  {
+    id: 'foothills.quarry',
+    name: 'Quarry',
+    landmark: 'signs',
+    ...FOOTHILLS.spot(...FOOTHILLS.quarry.point(20, 0)),
+    radius: 80,
   },
 ];

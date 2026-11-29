@@ -74,6 +74,11 @@
     "floating at 830.7, 72.8, -832.5": "The climbers and the one holding their rope: two of them hang on the face of a tower of the town, which is drawn as part of its district (rocks-town), and the rope and the bolt it hangs from are fixed to the rock too, so they touch nothing in this landmark.",
     "floating at 819.1, 83.4, -834.3": "The rope bridge between two tower tops, high over the street: its ends are fixed to towers that are drawn as part of the town's district (rocks-town), not to anything in this landmark."
   },
+  "landmark.span-foot-bridge": {
+    "gap-under at -695.6, 48.7, 1105.3": "A deck plank at the end of the roofed bridge, where the bank falls away to the stream: its ends reach out past the beams it lies on, over the slope, as on a real bridge.",
+    "gap-under at -697.0, 46.7, 1080.2": "A deck plank at the end of the roofed bridge, where the bank falls away to the stream: its ends reach out past the beams it lies on, over the slope, as on a real bridge.",
+    "gap-under at -696.9, 46.6, 1079.6": "A deck plank at the end of the roofed bridge, where the bank falls away to the stream: its ends reach out past the beams it lies on, over the slope, as on a real bridge."
+  },
   "model.nature.pine.far": {
     "floating at 0.0, 4.0, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "floating at 0.0, 5.8, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",

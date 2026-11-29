@@ -3,7 +3,7 @@
 // dragged about and zoomed with a finger, a mouse or the keys. Tapping a place's picture takes
 // the car there: the map fades to paper, and `onTravel` is told which place.
 import { clamp } from '../core/math.js';
-import { FERRY_LANE, LAKELAND, LOFOTEN, ROCKTOWN, VALLEY_RADIUS } from '../world/layout.js';
+import { FERRY_LANE, FOOTHILLS, LAKELAND, LOFOTEN, ROCKTOWN, VALLEY_RADIUS } from '../world/layout.js';
 import {
   MAP_EXTENT,
   MAP_PLACES,
@@ -136,6 +136,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       { x: LOFOTEN.x, z: LOFOTEN.z, radius: LOFOTEN.radius },
       { x: LAKELAND.x, z: LAKELAND.z, radius: LAKELAND.radius },
       { x: ROCKTOWN.x, z: ROCKTOWN.z, radius: ROCKTOWN.radius },
+      { x: FOOTHILLS.x, z: FOOTHILLS.z, radius: FOOTHILLS.radius },
     ];
     let best = null;
     for (const { x, z, radius } of discs) {
