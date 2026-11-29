@@ -11,13 +11,22 @@ import { createJournal } from './core/journal.js';
 import { carriedHeight, unsettle } from './core/chassis.js';
 import { createRide, fitRide, placeRide, stepRide } from './core/ride.js';
 import { settleWheels } from './core/suspension.js';
+import { clearBehind, easeDown, loaded, release } from './core/hitch.js';
 import { createTrailerState, hangTrailer, swingOf } from './core/trailer.js';
 import { createControls } from './input/controls.js';
 import { createLook } from './input/look.js';
 import { createTap } from './input/tap.js';
 import { createTiltSteering } from './input/tilt.js';
 import { createMapView } from './ui/map.js';
-import { HELP_PICTURES, MAP_PLACES, STRANDED_MARK, WORKSHOP_MARK, createMapPicture } from './ui/mapart.js';
+import {
+  HELP_PICTURES,
+  MAP_PLACES,
+  STRANDED_MARK,
+  TOW_MARK,
+  TOW_PICTURES,
+  WORKSHOP_MARK,
+  createMapPicture,
+} from './ui/mapart.js';
 import { createMinimap } from './ui/minimap.js';
 import { createVehiclePictures } from './ui/pictures.js';
 import { createUI } from './ui/ui.js';
@@ -57,9 +66,10 @@ import { createSecrets } from './world/secrets.js';
 import { FAR } from './world/sight.js';
 import { createSurfaces } from './world/surfaces.js';
 import { updateTrample } from './world/trample.js';
-import { drivingHeight, onDeck, terrainHeight, waterLevel } from './world/terrain.js';
+import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './world/terrain.js';
 import { createWake } from './world/wake.js';
 import { createWildlife } from './world/wildlife.js';
+import { createTrailers } from './world/trailers.js';
 import { createDiagnostics } from './ui/diagnostics.js';
 
 const MAX_PIXEL_RATIO = 1.5;
@@ -203,6 +213,8 @@ export function createGame(canvas) {
   });
 
   const wildlife = createWildlife(scene, { onCall: kind => sound.animal(kind) });
+  // The trailers that stand about the map, to hitch and take somewhere.
+  const trailers = createTrailers(scene, { callAnimals: wildlife.callAnimals });
   const secrets = createSecrets(scene, { onCall: kind => sound.animal(kind) });
   const helicopters = [VALLEY_RESCUE, AIR_AMBULANCE].map(spec => createHelicopter(scene, spec));
   const planes = createPlanes(scene, obstacles);
@@ -275,8 +287,12 @@ export function createGame(canvas) {
     onTap(x, y) {
       tapPoint.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
       tapRay.setFromCamera(tapPoint, camera);
-      // A tap on a ringed tree starts the winch (or lets go of it); otherwise it may be a friend at the depot.
-      if (!winch.tap(tapRay.ray)) friends.tap(tapRay.ray, state);
+      // A tap on a ringed tree starts the winch (or lets go of it), and one on a trailer hitches it or
+      // lets it go; anywhere else it may be a friend asked along.
+      if (winch.tap(tapRay.ray)) return;
+      const trailerTapped = trailers.pick(tapRay);
+      if (trailerTapped && trailers.tap(trailerTapped, hitchPose(), { lorry: Boolean(car.spec.trailer) })) return;
+      friends.tap(tapRay.ray, state);
     },
   });
   createLook(menu, {
@@ -396,7 +412,7 @@ export function createGame(canvas) {
   }
 
   function goHome() {
-    placeRide(ride, journal.get().camp ? CAMP : SPAWN);
+    moveCar(journal.get().camp ? CAMP : SPAWN);
     controls.clear();
     updateCarModel(0);
     chase.snap(carView(), cameraOptions());
@@ -414,7 +430,7 @@ export function createGame(canvas) {
     ui.closeMenu();
     if (pausedFrom === 'camping') leaveCamp();
     mode = 'driving';
-    placeRide(ride, arrivalAt(place));
+    moveCar(arrivalAt(place));
     friends.moved();
     controls.clear();
     updateCarModel(0);
@@ -439,7 +455,7 @@ export function createGame(canvas) {
 
   function stayTheNight() {
     if (Math.hypot(state.x - CAMP.x, state.z - CAMP.z) > 20) return;
-    placeRide(ride, CAMP);
+    moveCar(CAMP);
     updateCarModel(0);
     journal.save({ camp: true });
     atmosphere.setPreset('night');
@@ -488,11 +504,20 @@ export function createGame(canvas) {
 
   function applyChoices() {
     const { color, decorations, vehicle } = journal.get();
+    // Another vehicle can't keep a trailer that was hitched to the last one: it stays where it hangs.
+    if (towing && vehicle !== towedBy) letGo();
     car.customize(color, decorations, vehicle);
     fitRide(ride, vehicle, car.spec.wheels, car.size);
     hasTent = decorations.includes('tent');
     sound.setEngine(car.spec.voice?.engine, car.spec.voice?.diesel);
     friends.choose(vehicle, color);
+    // The same vehicle, in new paint, keeps its trailer's weight to pull.
+    if (towing) {
+      car.trailer = towing.model;
+      unloaded = state.handling;
+      loadedHandling = loaded(unloaded);
+      state.handling = loadedHandling;
+    }
     trailer.ready = false;
     if (car.trailer) placeTrailer();
   }
@@ -600,20 +625,90 @@ export function createGame(canvas) {
     if (car.trailer) placeTrailer();
   }
 
-  // --- The lorry's trailer -----------------------------------------------------------------
+  // --- The lorry's trailer, and the ones the other vehicles tow --------------------------------
 
-  const trailer = createTrailerState();
+  const lorryTrailer = createTrailerState();
+  /** The state of whichever trailer is on the car: the lorry's own, or the one a vehicle has hitched. */
+  let trailer = lorryTrailer;
   const hitch = new THREE.Vector3();
   const point = new THREE.Vector3();
+  /** The trailer hitched to the car (see world/trailers.js), the vehicle it is hitched to, and the car's handling before and with it. */
+  let towing = null;
+  let towedBy = null;
+  let unloaded = null;
+  let loadedHandling = null;
 
-  /** Hangs the trailer from the lorry's hitch, lets it follow on behind and rests its wheels on the ground. */
+  /** Hangs the trailer from the car's hitch, lets it follow on behind and rests its wheels on the ground. */
   function placeTrailer() {
-    hangTrailer(
-      { car, trailer, hitch, point, obstacles: world.obstacles, level: state.y, climb: state.handling.climb },
-      state.heading,
-      state.speed,
-      surfaceHeight,
-    );
+    const args = {
+      car,
+      trailer,
+      hitch,
+      point,
+      obstacles: world.obstacles,
+      level: state.y,
+      climb: state.handling.climb,
+    };
+    if (towing) trailers.hang(args, state.heading, state.speed, surfaceHeight);
+    else hangTrailer(args, state.heading, state.speed, surfaceHeight);
+  }
+
+  /** The car as the trailers see it: where it is and how it goes, and how far behind it its tow ball is. */
+  const hitchPose = () => ({
+    x: state.x,
+    z: state.z,
+    heading: state.heading,
+    speed: state.speed,
+    back: car.mounts.hitch[2],
+  });
+
+  /** Takes up or puts down the trailer the trailers say the car has on its ball. */
+  function syncTow() {
+    const entity = trailers.towing;
+    if (entity === towing) return;
+    if (towing) letGo();
+    if (!entity) return;
+    towing = entity;
+    towedBy = journal.get().vehicle;
+    car.trailer = entity.model;
+    trailer = entity.state;
+    unloaded = state.handling;
+    loadedHandling = loaded(unloaded);
+    state.handling = loadedHandling;
+  }
+
+  /** The map shows where the trailer on the car is to go. */
+  function markDestination() {
+    const place = trailers.set.mark;
+    TOW_MARK.shown = Boolean(place);
+    if (place) Object.assign(TOW_MARK, TOW_PICTURES[place.entity.kind], { x: place.x, z: place.z });
+  }
+
+  /** The car stops carrying its trailer, which stays where it is. */
+  function letGo() {
+    if (state.handling === loadedHandling) state.handling = unloaded;
+    towing = towedBy = loadedHandling = null;
+    car.trailer = null;
+    trailer = lorryTrailer;
+    release(trailers.set);
+  }
+
+  /**
+   * Puts the car at `pose` ({ x, z, heading }), standing still, and its trailer, if it has one,
+   * straight behind it, unless that would be in something solid or deep water: then it is
+   * left where it stood.
+   */
+  function moveCar(pose) {
+    if (towing) {
+      const { spec } = towing.model;
+      const clear = clearBehind(pose, car.mounts.hitch[2], spec.sides, {
+        solid: world.obstacles,
+        wet: (x, z) => waterDepth(x, z) > 0.4 && !onDeck(x, z),
+      });
+      if (!clear) letGo();
+    }
+    placeRide(ride, pose);
+    trailer.ready = false;
   }
 
   /** The corners of the car's outline and its trailer's, for the ferry to tell when it is all aboard. */
@@ -630,7 +725,8 @@ export function createGame(canvas) {
       // The back of the trailer, behind its hitch.
       const ts = Math.sin(trailer.heading);
       const tc = Math.cos(trailer.heading);
-      for (const side of [-1.27, 1.27]) put(trailer.x, trailer.z, -8.8, side, ts, tc);
+      const { length = 8.8, half = 1.27 } = car.trailer.spec;
+      for (const side of [-half, half]) put(trailer.x, trailer.z, -length, side, ts, tc);
     }
     return corners.slice(0, n);
   }
@@ -638,7 +734,7 @@ export function createGame(canvas) {
   /** Points along the trailer, for the other traffic and the train to stop short of. */
   function trailerPoints() {
     if (!car.trailer) return [];
-    return [3, 7].map(d => ({
+    return (car.trailer.spec.points ?? [3, 7]).map(d => ({
       x: trailer.x + Math.sin(trailer.heading) * d,
       z: trailer.z + Math.cos(trailer.heading) * d,
     }));
@@ -839,6 +935,7 @@ export function createGame(canvas) {
         ...winch.colliders,
         ...ferry.colliders,
         ...friends.colliders,
+        ...trailers.colliders,
       );
       // The driving goes on in steps of a fixed length, the car drawn between the last two.
       let impact = 0;
@@ -852,6 +949,11 @@ export function createGame(canvas) {
         impact = Math.max(impact, state.impact);
       });
       state.impact = impact;
+      // A trailer the car is in the ring of is hitched, and the car is eased down on the way into a ring.
+      trailers.update(dt, hitchPose(), { lorry: Boolean(car.spec.trailer), night: 1 - atmosphere.getState().day });
+      syncTow();
+      easeDown(state, trailers.set.cap, dt);
+      markDestination();
       mudHole.update(dt, state, input, car, trailer);
       // A stranded traveller hooks onto the car as it passes, and the car pulls it out of the ditch.
       stranded.update(dt, state, car, trailer, { others: friends.points, busy: mudHole.holding() || ferry.holding() });
@@ -876,7 +978,10 @@ export function createGame(canvas) {
         held: mudHole.holding() || ferry.holding() || winch.holding() || Boolean(mudHole.watch() ?? ferry.watch(state)),
         touched: chase.isHandled(),
       });
-    } else lookoutWatch = null;
+    } else {
+      lookoutWatch = null;
+      trailers.update(dt, hitchPose(), { active: false, night: 1 - atmosphere.getState().day });
+    }
 
     const sky = atmosphere.getState();
     wetness = sky.wetness;
@@ -896,6 +1001,7 @@ export function createGame(canvas) {
       close: driving && ferry.aboard(),
       crowded: driving ? ferry.crowded() : null,
       ferry: driving ? ferry.deck() : null,
+      tow: towing ? car.trailer.spec.length : 0,
     });
     towed.length = 0;
     towed.push(...tail, ...friends.points, ...ferry.points, ...stranded.points);
@@ -1036,6 +1142,13 @@ export function createGame(canvas) {
         tentOpen,
         dirt,
         trailer: car.trailer ? { ...trailer, swing: swingOf(trailer, state.heading) } : null,
+        trailers: trailers.set.entities.map(({ id, status, home, state: at, link }) => ({
+          id,
+          status,
+          home,
+          link,
+          ...at,
+        })),
         calls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
       }),
@@ -1080,6 +1193,7 @@ export function createGame(canvas) {
       },
       /** For measuring what is drawn. */
       debug: { scene, camera, renderer, sun, landmarks },
+      trailers,
     };
   }
 }

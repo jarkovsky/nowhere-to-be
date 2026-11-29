@@ -234,6 +234,8 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
   const colliders = [];
   const points = [];
   const player = { x: 0, z: 0, heading: 0, speed: 0, size: sizeOf(playerVehicle) };
+  /** How far a trailer on the player's tow ball reaches behind it, which the friends keep back for. */
+  let playerTow = 0;
   /** The way the player has come lately, for a friend catching up. */
   const trail = createRoute();
   // The player's car as circles, its trailer's included.
@@ -828,9 +830,14 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
    */
   function update(
     dt,
-    { state, tail = [], driving, night, camera, dynamic = [], close = false, crowded = null, ferry = null },
+    { state, tail = [], driving, night, camera, dynamic = [], close = false, crowded = null, ferry = null, tow = 0 },
   ) {
     time += dt;
+    if (tow !== playerTow) {
+      playerTow = tow;
+      const base = sizeOf(playerVehicle);
+      player.size = tow ? { ...base, back: base.back + tow, long: true } : base;
+    }
     moving = dynamic;
     chasing = driving;
     closeUp = close;
@@ -1112,6 +1119,7 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
       playerVehicle = vehicle;
       playerColor = color;
       player.size = sizeOf(vehicle);
+      playerTow = 0;
       const chosen = LINEUP.find(entry => fits(entry, vehicle, color));
       const next = friends.map(friend =>
         chosen && fits(chosen, friend.vehicle, friend.color)

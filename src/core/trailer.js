@@ -42,19 +42,20 @@ const SIDES = { along: [2.6, 4.25, 5.9, 7.55], radius: 1.25 };
  * Swings the trailer away from whatever its sides would go into, no further than it can swing
  * from the lorry facing `heading`. It never holds the lorry back: running into a wall end on, it
  * goes into it a little rather than stopping the lorry. `obstacles` is an obstacle index, and
- * `level` how high the lorry's wheels are. Rocks no taller than `climb` it rides over.
+ * `level` how high the lorry's wheels are. Rocks no taller than `climb` it rides over. `sides` is where
+ * the trailer's sides are, for one that isn't the lorry's.
  */
-export function swingClear(trailer, heading, obstacles, level, climb = 0) {
+export function swingClear(trailer, heading, obstacles, level, climb = 0, sides = SIDES) {
   for (let pass = 0; pass < 3; pass++) {
     const sin = Math.sin(trailer.heading);
     const cos = Math.cos(trailer.heading);
     let turn = 0;
-    for (const along of SIDES.along) {
+    for (const along of sides.along) {
       const x = trailer.x + sin * along;
       const z = trailer.z + cos * along;
-      for (const obstacle of obstacles.near(x, z, SIDES.radius + 2, level)) {
+      for (const obstacle of obstacles.near(x, z, sides.radius + 2, level)) {
         if (obstacle.climb !== undefined && obstacle.climb <= climb) continue;
-        const hit = penetration(x, z, SIDES.radius, obstacle);
+        const hit = penetration(x, z, sides.radius, obstacle);
         if (!hit) continue;
         // Turning the trailer by an angle moves this circle that far times `along`, sideways.
         const want = (hit.depth * (hit.nx * cos - hit.nz * sin)) / along;
@@ -84,7 +85,7 @@ export function hangTrailer({ car, trailer, hitch, point, obstacles, level, clim
   car.root.localToWorld(hitch.set(...spec.hitch));
   const moved = Math.hypot(hitch.x - trailer.x, hitch.z - trailer.z);
   stepTrailer(trailer, hitch, heading, spec.axle);
-  if (obstacles) swingClear(trailer, heading, obstacles, level, climb);
+  if (obstacles) swingClear(trailer, heading, obstacles, level, climb, spec.sides);
   const sin = Math.sin(trailer.heading);
   const cos = Math.cos(trailer.heading);
   const ground = (lx, lz) => sample(hitch.x + cos * lx + sin * lz, hitch.z - sin * lx + cos * lz);

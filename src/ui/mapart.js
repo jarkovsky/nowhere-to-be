@@ -343,6 +343,34 @@ export const STRANDED_MARK = { ...HELP_PICTURES.ditch, shown: false, x: 0, z: 0 
 /** Where a broken-down car being towed is to go, while it is on the rope: the nearest workshop. */
 export const WORKSHOP_MARK = { ...WORKSHOP_PICTURE, shown: false, x: 0, z: 0 };
 
+/**
+ * The pictures for the trailers: a boat on its trailer, a hay wagon and a caravan, each shown at the
+ * place it is for while the car has it hitched.
+ */
+export const TOW_PICTURES = {
+  boat: {
+    id: 'trailer-boat',
+    name: 'Boat trailer',
+    color: BLUE,
+    d: 'M3 12.5h18l-3 4.2H6ZM12 12.5V5l5.5 7.5M9.3 20.4a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0',
+  },
+  hay: {
+    id: 'trailer-hay',
+    name: 'Hay wagon',
+    color: BROWN,
+    d: 'M3 15.5h18M4.5 15.5V10h15v5.5M8.5 10V6.5h7V10M6.5 19.3a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 1 0-3.6 0M13.9 19.3a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 1 0-3.6 0',
+  },
+  caravan: {
+    id: 'trailer-caravan',
+    name: 'Caravan',
+    color: GREEN,
+    d: 'M3 17V9.5a2 2 0 0 1 2-2h10.5a4 4 0 0 1 4 4V17ZM6.5 11h4M9 20a2 2 0 1 0 4 0 2 2 0 1 0-4 0M2 17h1',
+  },
+};
+
+/** The trailer the car has hitched, at the place it is for: its picture and where, kept up to date by the game. */
+export const TOW_MARK = { ...TOW_PICTURES.hay, shown: false, x: 0, z: 0 };
+
 /** A place's badge as markup: the coloured circle comes from CSS (`--badge`). */
 export function badgeMarkup({ d, solid }) {
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${d ? `<path d="${d}"/>` : ''}${solid ? `<path class="solid" d="${solid}"/>` : ''}</svg>`;

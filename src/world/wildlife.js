@@ -611,6 +611,8 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
 
   return {
     crossingDucks,
+    /** Calls the farm's animals of one kind to a point, where they gather to graze (null lets them go). */
+    callAnimals: (kind, point) => herds.callTo(kind, point),
     /** The animals' reply when the player honks nearby. */
     hearHorn(x, z) {
       const near = p => Math.hypot(p.x - x, p.z - z);

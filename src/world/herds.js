@@ -429,10 +429,32 @@ function createHerd(scene, herd, random) {
     animal.rest = 0;
   }
 
+  /** Where the animals have been called to, if anywhere: they gather there to graze. */
+  let lure = null;
+  const luredSpot = () => {
+    const a = random() * Math.PI * 2;
+    const r = 1 + random() * 2.2;
+    const x = lure.x + Math.cos(a) * r;
+    const z = lure.z + Math.sin(a) * r;
+    const out = Math.hypot(x - herd.x, z - herd.z);
+    return out > herd.radius
+      ? { x: herd.x + ((x - herd.x) * herd.radius) / out, z: herd.z + ((z - herd.z) * herd.radius) / out }
+      : { x, z };
+  };
+
   let time = 0;
   return {
     herd,
     kind,
+    /** Calls the animals to a point (or lets them go back to wandering, with null). */
+    callTo(point) {
+      lure = point;
+      if (!point) return;
+      for (const animal of animals) {
+        goTo(animal, luredSpot(), false);
+        animal.rest = 0;
+      }
+    },
     hearHorn(x, z) {
       if (Math.hypot(herd.x - x, herd.z - z) > herd.radius + 40) return false;
       for (const animal of animals) flee(animal, x, z);
@@ -462,7 +484,7 @@ function createHerd(scene, herd, random) {
           }
         } else {
           animal.speed = Math.max(0, animal.speed - dt * 4);
-          if ((animal.rest -= dt) <= 0) goTo(animal, pasture(), random() < kind.frisky);
+          if ((animal.rest -= dt) <= 0) goTo(animal, lure ? luredSpot() : pasture(), !lure && random() < kind.frisky);
         }
         animal.x += Math.cos(animal.heading) * animal.speed * dt;
         animal.z -= Math.sin(animal.heading) * animal.speed * dt;
@@ -522,6 +544,15 @@ export function createHerds(scene) {
     /** Herds near a honk run from it. Returns the sounds they make back. */
     hearHorn(x, z) {
       return herds.filter(herd => herd.hearHorn(x, z) && herd.kind.call).map(herd => herd.kind.call);
+    },
+    /** Calls the herds of `kind` that live within reach of a point to it, or sends them back to wandering with null. */
+    callTo(kind, point, reach = 60) {
+      for (const herd of herds) {
+        if (herd.herd.kind !== kind) continue;
+        if (!point) herd.callTo(null);
+        else if (Math.hypot(herd.herd.x - point.x, herd.herd.z - point.z) < herd.herd.radius + reach)
+          herd.callTo(point);
+      }
     },
     update(dt, player) {
       for (const herd of herds) herd.update(dt, player);

@@ -2989,6 +2989,98 @@ export const PLACES = [
 ];
 
 /**
+ * The trailers that stand about the map, for a car to hitch and take somewhere (see core/hitch.js).
+ * Each has a `bay`, where it stands with its drawbar's tip at (x, z) facing `heading`, the way a car
+ * leaves; and a `delivery`, the place it is for. A delivery has a ring for the car's middle at each of
+ * its `stops`, the first for the first trailer taken there and the next for the one after, and the
+ * trailer is left with its drawbar's tip at the matching one of its `slots`, facing as they do.
+ * A trailer's bay is beside a track, with its drawbar turned a little towards it, so that the ring
+ * just ahead of the drawbar is on the car's line.
+ */
+export const TRAILERS = (() => {
+  const track = id => TRACKS.find(entry => entry.id === id).path;
+  /**
+   * Where a trailer stands `offset` metres to one side of `path` at `s`, driving on along it
+   * (`dir` 1, or -1 for the other way), on its right (`side` 1) or left, turned `turn` radians towards it.
+   */
+  const beside = (path, s, side, { offset = 4.4, turn = 0.6, dir = 1 } = {}) => {
+    const p = path.at(s);
+    const [tx, tz] = [p.dx * dir, p.dz * dir];
+    const [rx, rz] = [-tz, tx];
+    const fx = tx * Math.cos(turn) - side * rx * Math.sin(turn);
+    const fz = tz * Math.cos(turn) - side * rz * Math.sin(turn);
+    return { x: p.x + rx * side * offset, z: p.z + rz * side * offset, heading: headingOf(fx, fz) };
+  };
+  /** A slot for a trailer's tip, `back` metres behind the middle of a car stopped at `stop`. */
+  const slotFor = (stop, back = 2.4) => ({
+    x: stop.x + Math.sin(stop.heading) * back,
+    z: stop.z + Math.cos(stop.heading) * back,
+    heading: stop.heading,
+  });
+
+  // The hay wagon, in the upland farm's yard, for the horses at the farm in the outlands: it is
+  // left beside the farm's track, across from the paddock's fence.
+  const fields = track('fields');
+  const hayBay = beside(fields, fields.length - 12, -1, { offset: 4.6, turn: 0.55 });
+  const paddock = FARMS[0].paddock;
+  const farm = localFrame(FARMS[0].x, FARMS[0].z, FARMS[0].rotation);
+  const hayStops = [farm(-5.4, 4), farm(-5.4, 14.6)].map(at => ({ ...at, heading: FARMS[0].rotation }));
+
+  // The boat trailer, beside the shore track a little east of the jetty, for the lakeland's hamlet:
+  // the car stops along its shore east of the boathouse, and the boat slides into the water from the trailer.
+  const boatBay = beside(track('shore'), 74, -1, { offset: 5, turn: 0.5 });
+  const slipStops = [
+    { x: 892, z: 1022, heading: -Math.PI / 2 },
+    { x: 911, z: 1025.5, heading: -Math.PI / 2 },
+  ];
+
+  // The caravan, at the campsite, for a pitch on the lakeland shore beside the track east of the hamlet.
+  const caravanBay = { x: 20.5, z: -22, heading: -0.1 };
+  const pitchStops = [
+    { x: 921, z: 1022.5, heading: headingOf(0.95, 0.3) },
+    { x: 921, z: 1030, heading: headingOf(0.95, 0.3) },
+  ];
+
+  return [
+    {
+      id: 'boat',
+      bay: boatBay,
+      /** Its ground is levelled where it stands on the bank above the water, but not so far as to make a cliff of the bank. */
+      bayLevel: 'ground',
+      bayRadius: 5,
+      bayFalloff: 9,
+      delivery: {
+        stops: slipStops,
+        slots: slipStops.map(stop => slotFor(stop)),
+        /** Where the boat comes to float, for each. */
+        water: [
+          { x: 884, z: 1037 },
+          { x: 906, z: 1038 },
+        ],
+      },
+    },
+    {
+      id: 'hay',
+      bay: hayBay,
+      delivery: {
+        stops: hayStops,
+        slots: hayStops.map(stop => slotFor(stop)),
+        /** The horses come to the fence nearest the wagon. */
+        herd: { x: paddock.x, z: paddock.z, radius: paddock.radius },
+      },
+    },
+    {
+      id: 'caravan',
+      bay: caravanBay,
+      /** The hill rises close behind it, so its levelled ground is small and brought back to the slope quickly. */
+      bayRadius: 4.5,
+      bayFalloff: 3,
+      delivery: { stops: pitchStops, slots: pitchStops.map(stop => slotFor(stop, 2.9)) },
+    },
+  ];
+})();
+
+/**
  * Ground that flattens so buildings and camp furniture sit on level ground: to its natural
  * height, or to `level` where one is given, or to the height of the ground as it is by then (the
  * valley floor beside a river, say) for a `level` of 'ground'.
@@ -3019,6 +3111,19 @@ export const PADS = [
   { x: ORCHARD.stall.x, z: ORCHARD.stall.z, radius: 4, falloff: 5 },
   { x: SUMMIT.x, z: SUMMIT.z, radius: 8, falloff: 10 },
   { x: FARMSTEAD.x, z: FARMSTEAD.z, radius: 12, falloff: 10 },
+  // The trailers' bays, and where each is taken, are levelled where the trailer and its ring stand.
+  ...TRAILERS.flatMap(({ bay, bayLevel = 'ground', bayFalloff = 6, bayRadius = 6.5, delivery }) =>
+    [{ ...bay, level: bayLevel }, ...delivery.slots.map(slot => ({ ...slot, level: 'ground' }))].map(
+      ({ x, z, heading, level }, i) => ({
+        x: x + Math.sin(heading) * 0.3,
+        z: z + Math.cos(heading) * 0.3,
+        radius: i === 0 ? bayRadius : 6.5,
+        falloff: i === 0 ? bayFalloff : 6,
+        level,
+        land: inLakeland(x, z),
+      }),
+    ),
+  ),
   // Cut into the slope a little above the trail, so the yard runs gently up from it.
   { x: DEPOT.x, z: DEPOT.z, radius: 17, falloff: 9, level: 1 },
   { ...inFrame(DEPOT, DEPOT.apron.lx, 3), radius: 9, falloff: 6, level: 1 },

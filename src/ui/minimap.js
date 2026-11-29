@@ -9,6 +9,8 @@ import {
   MAP_PLACES,
   PAPER,
   STRANDED_MARK,
+  TOW_MARK,
+  TOW_PICTURES,
   WORKSHOP_MARK,
   badgeImage,
 } from './mapart.js';
@@ -46,7 +48,7 @@ export function createMinimap(button, picture, car) {
     ratio = Math.min(devicePixelRatio || 1, 2);
     canvas.width = canvas.height = Math.round(size * ratio);
     badges = new Map(
-      [...MAP_PLACES, ...Object.values(HELP_PICTURES), WORKSHOP_MARK].map(place => [
+      [...MAP_PLACES, ...Object.values(HELP_PICTURES), WORKSHOP_MARK, ...Object.values(TOW_PICTURES)].map(place => [
         place.id,
         badgeImage(place, BADGE * ratio),
       ]),
@@ -80,8 +82,9 @@ export function createMinimap(button, picture, car) {
       // The badges stay upright as the map turns under them. Where they would crowd each
       // other, the more important ones show.
       const shown = [];
-      // The traveller who needs help, while it waits, and the workshop to tow it to, go with the places.
-      const places = [...MAP_PLACES, ...[STRANDED_MARK, WORKSHOP_MARK].filter(mark => mark.shown)];
+      // The traveller who needs help, while it waits, the workshop to tow it to and the place the
+      // trailer on the hitch is for go with the places.
+      const places = [...MAP_PLACES, ...[STRANDED_MARK, WORKSHOP_MARK, TOW_MARK].filter(mark => mark.shown)];
       for (const place of places) {
         const dx = place.x - x;
         const dz = place.z - z;

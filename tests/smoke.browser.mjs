@@ -163,6 +163,27 @@ try {
   assert.equal(reloaded.journal.vehicle, 'offroader', 'the game always starts in the off-roader');
   step('remembers the colour and roof items after a reload, and starts in the off-roader');
 
+  // Coming to rest in the ring ahead of the hay wagon hitches it, and it follows the car.
+  await page.evaluate(async () => {
+    const { TRAILERS } = await import('/src/world/layout.js');
+    const { bay } = TRAILERS.find(trailer => trailer.id === 'hay');
+    const reach = 0.9 + 2.38;
+    window.__game.teleport(bay.x - Math.sin(bay.heading) * reach, bay.z - Math.cos(bay.heading) * reach, bay.heading);
+  });
+  await page.waitForFunction(() =>
+    window.__game.getState().trailers.some(t => t.id === 'hay-0' && t.status === 'hitched'),
+  );
+  await page.keyboard.down('ArrowUp');
+  await page.waitForTimeout(2500);
+  await page.keyboard.up('ArrowUp');
+  const towing = await state(page);
+  assert.ok(towing.trailer, 'the car has a trailer');
+  assert.ok(
+    Math.hypot(towing.trailer.x - towing.car.x, towing.trailer.z - towing.car.z) < 6,
+    'the trailer follows the car',
+  );
+  step('drives into the ring ahead of the hay wagon, which is hitched and follows');
+
   const canvas = await page.locator('#world').boundingBox();
   await page.mouse.move(canvas.width / 2, canvas.height / 2);
   await page.mouse.down();
