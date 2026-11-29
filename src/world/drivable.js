@@ -16,6 +16,7 @@ import {
   rockiness,
   surfaceAt,
 } from './layout.js';
+import { stallKindAt } from './stall.js';
 import {
   boulderLift,
   drivingHeight,
@@ -34,6 +35,8 @@ export function surfaceUnder(x, z, from = Infinity) {
   // The mountain tunnel is asphalt from wall to wall, and all across the hall.
   if (inVallavikTunnel(x, z)) return 'road';
   if (waterDepth(x, z) > 0.15) return 'water';
+  const stall = stallKindAt(x, z);
+  if (stall) return stall;
   const patch = surfaceAt(x, z);
   if (patch === 'leaves' || patch === 'mud') return patch;
   if (snowCover(x, z) > 0.5) return highSnow(x, z) > 0.5 ? 'snow' : 'drift';

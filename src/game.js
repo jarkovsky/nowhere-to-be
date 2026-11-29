@@ -37,6 +37,8 @@ import { OUTLINE, createFerry } from './world/ferry.js';
 import { createPumps } from './world/pumps.js';
 import { createMudHole } from './world/mudhole.js';
 import { createStranded } from './world/stranded.js';
+import { addStallZone } from './world/stall.js';
+import { createWinchWorld } from './world/winch.js';
 import {
   CAMP,
   DEPOT,
@@ -81,7 +83,7 @@ function groundSound(x, z) {
     return 'tarmac';
   if (inVallavikTunnel(x, z)) return 'tarmac';
   const ground = surfaceUnder(x, z);
-  return ground === 'road' || ground === 'track' || ground === 'rock' ? 'gravel' : 'grass';
+  return ground === 'road' || ground === 'track' || ground === 'rock' || ground === 'slab' ? 'gravel' : 'grass';
 }
 
 function createRenderer(canvas) {
@@ -227,6 +229,7 @@ export function createGame(canvas) {
   let lookoutWatch = null;
   const mudHole = createMudHole(scene, { obstacles: world.obstacles, onToot: () => sound.otherHorn() });
   const stranded = createStranded(scene, { onToot: () => sound.otherHorn() });
+  const winch = createWinchWorld(scene, { camera });
   const ferry = createFerry(scene, { onHorn: (distance, blasts) => sound.shipHorn(distance, blasts) });
   const pumps = createPumps(scene);
 
@@ -268,7 +271,8 @@ export function createGame(canvas) {
     onTap(x, y) {
       tapPoint.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
       tapRay.setFromCamera(tapPoint, camera);
-      friends.tap(tapRay.ray, state);
+      // A tap on a ringed tree starts the winch (or lets go of it); otherwise it may be a friend at the depot.
+      if (!winch.tap(tapRay.ray)) friends.tap(tapRay.ray, state);
     },
   });
   createLook(menu, {
@@ -302,6 +306,7 @@ export function createGame(canvas) {
     if (action === 'garage') pause('garage');
     if (action === 'cruise') toggleCruise();
     if (action === 'invite') friends.inviteNearest();
+    if (action === 'winch') winch.press();
     return true;
   }
 
@@ -582,11 +587,11 @@ export function createGame(canvas) {
     for (const wheel of car.wheels) {
       wheel.pivot.rotation.y = wheel.front ? wheelAngle : wheel.pivot.position.z === last ? backAngle : 0;
       // In the mud hole the wheels can spin faster than the car goes.
-      wheel.spin.rotation.x -= ((state.speed + mudHole.slip) * dt) / wheel.radius;
+      wheel.spin.rotation.x -= ((state.speed + mudHole.slip + winch.slip) * dt) / wheel.radius;
     }
     settleWheels(car, surfaceHeight, state.handling.travel);
     // Sunk into the mud, wheels and all.
-    car.root.position.y -= mudHole.sink;
+    car.root.position.y -= mudHole.sink + winch.sink;
     car.root.updateMatrixWorld();
     if (car.trailer) placeTrailer();
   }
@@ -826,6 +831,7 @@ export function createGame(canvas) {
         ...landmarks.machines,
         ...mudHole.colliders,
         ...stranded.colliders,
+        ...winch.colliders,
         ...ferry.colliders,
         ...friends.colliders,
       );
@@ -835,7 +841,7 @@ export function createGame(canvas) {
         Object.assign(before, { x: state.x, z: state.z, heading: state.heading, speed: state.speed });
         Object.assign(before, chassisPose());
         // On the tractor's rope, the car goes where it is pulled, and on the ferry where it is taken.
-        stepRide(ride, input, step, world, { held: mudHole.holding() || ferry.holding() });
+        stepRide(ride, input, step, world, { held: mudHole.holding() || ferry.holding() || winch.holding() });
         Object.assign(after, { x: state.x, z: state.z, heading: state.heading, speed: state.speed });
         Object.assign(after, chassisPose());
         impact = Math.max(impact, state.impact);
@@ -845,13 +851,23 @@ export function createGame(canvas) {
       // A stranded traveller hooks onto the car as it passes, and the car pulls it out of the ditch.
       stranded.update(dt, state, car, trailer, { others: friends.points, busy: mudHole.holding() || ferry.holding() });
       Object.assign(STRANDED_MARK, stranded.mark);
+      // A car stuck on the rough ground winches itself to a ringed tree: the rope draws it along.
+      winch.update(
+        dt,
+        state,
+        input,
+        car,
+        world,
+        mudHole.holding() || ferry.holding() || stranded.getState().rope === true,
+      );
       if (state.impact > 2.5) sound.bump(state.impact);
       updateCarModel(dt);
+      winch.draw(car, state);
       wasBraking = input.brake || (input.backward && state.speed > 0.5) || (input.forward && state.speed < -0.5);
       throttle = !input.brake && !ferry.holding() && (input.forward || input.backward || input.cruise) ? 1 : 0;
       parkedFor = Math.abs(state.speed) < 0.3 && !throttle ? parkedFor + dt : 0;
       lookoutWatch = views.watch(state, input, dt, {
-        held: mudHole.holding() || ferry.holding() || Boolean(mudHole.watch() ?? ferry.watch(state)),
+        held: mudHole.holding() || ferry.holding() || winch.holding() || Boolean(mudHole.watch() ?? ferry.watch(state)),
         touched: chase.isHandled(),
       });
     } else lookoutWatch = null;
@@ -885,12 +901,13 @@ export function createGame(canvas) {
     wildlife.update(dt, state, night);
     secrets.update(dt, state, night);
     // Stuck in the mud hole and pulled out of it, the car makes no sound in the mud.
-    surfaces.update(dt, state, driving, mudHole.slip, mudHole.gripping(), sky.wetness);
+    surfaces.update(dt, state, driving, mudHole.slip + winch.slip, mudHole.gripping() || winch.mired(), sky.wetness);
     if (driving) wading.update(dt, state, car, car.trailer ? trailer : null);
     if (driving) {
       // Puddles lie on the trail, so the tyres find them rather than the driving surface.
-      const surface = surfaces.getState().surface === 'puddle' ? 'puddle' : world.surface(state.x, state.z);
-      dirt = stepDirt(dirt, { surface, speed: state.speed + mudHole.slip, rain: sky.rainfall }, dt);
+      const ground = world.surface(state.x, state.z);
+      const surface = surfaces.getState().surface === 'puddle' ? 'puddle' : ground === 'bog' ? 'mud' : ground;
+      dirt = stepDirt(dirt, { surface, speed: state.speed + mudHole.slip + winch.slip, rain: sky.rainfall }, dt);
     }
     car.setMud(dirt);
     blockers.length = 0;
@@ -996,6 +1013,7 @@ export function createGame(canvas) {
         stranded: stranded.getState(),
         ferry: ferry.getState(),
         pumps: pumps.getState(),
+        winch: winch.getState(),
         map: mapView.getState(),
         minimap: minimap.getState(),
         tilt: tilt.getState(),
@@ -1028,6 +1046,9 @@ export function createGame(canvas) {
       setSky: preset => atmosphere.setPreset(preset),
       /** Strands a traveller at spot `index` of STRANDED_SPOTS now. */
       strand: index => stranded.force(index),
+      /** Makes ground that stalls cars (see STALL_ZONES in layout.js) and a tree to winch to (WINCH_ANCHORS) now. */
+      addStallZone,
+      addWinchAnchor: anchor => winch.addAnchor(anchor),
       callOut: kind => roads.some(road => road.callOut(state, kind)),
       setClock: seconds => atmosphere.setTime(seconds),
       setWetness: value => atmosphere.setWetness(value),

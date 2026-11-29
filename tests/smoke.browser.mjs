@@ -358,6 +358,46 @@ try {
   assert.equal((await state(page)).friends.find(friend => friend.vehicle === 'flatbed').mode, 'following');
   step('the flatbed waits on the apron beside the depot and can be asked along');
 
+  // A stretch of the rough trail made to stop a car, and a ringed tree beyond it: a car that stalls
+  // there is offered the tree, a tap on it draws the car up past the stretch, and it drives on.
+  const demo = await page.evaluate(async () => {
+    const { TRACKS } = await import('/src/world/layout.js');
+    const { path } = TRACKS.find(track => track.id === 'rough');
+    const game = window.__game;
+    game.addStallZone({ track: 'rough', kind: 'slab', from: 32, to: 50, half: 4 });
+    const tree = path.offset(60, -6);
+    game.addWinchAnchor({ x: tree.x, z: tree.z });
+    const start = path.at(18);
+    game.teleport(start.x, start.z, Math.atan2(-start.dx, -start.dz));
+    return { tree: { x: tree.x, z: tree.z } };
+  });
+  await page.waitForTimeout(500);
+  await page.keyboard.down('ArrowUp');
+  await page.waitForFunction(() => window.__game.getState().winch.phase === 'offered', null, { timeout: 40000 });
+  const stalled = (await state(page)).car;
+  assert.ok(Math.abs(stalled.speed) < 0.1, 'the car has stalled');
+  const tap = await page.evaluate(async ({ tree }) => {
+    const { terrainHeight } = await import('/src/world/terrain.js');
+    const camera = window.__game.debug.camera;
+    const p = new camera.position.constructor(tree.x, terrainHeight(tree.x, tree.z) + 3, tree.z).project(camera);
+    return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight };
+  }, demo);
+  await page.mouse.click(tap.x, tap.y);
+  await page.waitForTimeout(300);
+  assert.ok(['throwing', 'pulling'].includes((await state(page)).winch.phase), 'a tap on the tree starts the winch');
+  await page.waitForFunction(() => window.__game.getState().winch.phase === 'releasing', null, { timeout: 60000 });
+  await page.keyboard.up('ArrowUp');
+  const out = await page.evaluate(async () => {
+    const { TRACKS } = await import('/src/world/layout.js');
+    const { car } = window.__game.getState();
+    return TRACKS.find(track => track.id === 'rough').path.nearest(car.x, car.z).s;
+  });
+  assert.ok(out > 50, `drawn on to ${out.toFixed(0)} m along the trail, past the stretch that held it`);
+  assert.ok((await state(page)).car.y > stalled.y + 3, 'above where it stalled');
+  step(
+    'a car stalled on slippery rock is offered a tree, a tap on it winches the car up past the rock, and it lets go',
+  );
+
   console.log('Phone');
   const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await phone.getByRole('button', { name: 'Play' }).tap();

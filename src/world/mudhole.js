@@ -213,12 +213,12 @@ export function buildTractor() {
 
 /**
  * A rope drawn in pieces of a box each, for the tractor's and the stranded traveller's tow
- * ropes. `lay` puts it from one end to the other with a sag that takes up the slack in `length`.
+ * ropes and the winch's. `lay` puts it from one end to the other with a sag that takes up the slack in `length`.
  */
-export function createRope(scene) {
+export function createRope(scene, color = '#f2b233', thickness = 0.13) {
   const mesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.13, 0.13, 1),
-    new THREE.MeshLambertMaterial({ color: '#f2b233' }),
+    new THREE.BoxGeometry(thickness, thickness, 1),
+    new THREE.MeshLambertMaterial({ color }),
     ROPE_PIECES,
   );
   mesh.castShadow = true;

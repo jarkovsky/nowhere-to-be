@@ -3174,3 +3174,12 @@ export const LOOKOUTS = [
     bearing: Math.atan2(LAKELAND.castle.x - LAKELAND.crag.x, LAKELAND.castle.z - LAKELAND.crag.z),
   },
 ];
+
+/** Stretches of track made to stop a car until it winches itself on: `kind` 'slab' is wet rock
+ *  too steep and slippery to climb, 'bog' is deep mud. `track` is a `TRACKS` id, `from`/`to` are
+ *  metres along its path and `half` is half the zone's width. */
+export const STALL_ZONES = [];
+/** Trees a stuck car can winch itself to: `{ x, z }`. Each stands 5–7 m to one side of the
+ *  track, 9–12 m beyond the end of a pitch (both ends of a bog), with a straight clear line from
+ *  anywhere in the pitch to a point 4 m short of it. */
+export const WINCH_ANCHORS = [];

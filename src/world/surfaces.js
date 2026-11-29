@@ -5,6 +5,7 @@ import { ROAD, ROAD_HALF_WIDTH, SURFACES, TRACKS, surfaceAt } from './layout.js'
 import { PartsBuilder } from './build.js';
 import { groundMaterial } from './detail.js';
 import { createPuddles } from './puddles.js';
+import { stallKindAt } from './stall.js';
 import { onDeck, snowCover, terrainHeight, waterDepth } from './terrain.js';
 
 const TRACK_CAPACITY = 6000;
@@ -28,6 +29,7 @@ function effectAt(x, z, puddles, cropAt) {
   if (waterDepth(x, z) > 0.12) return 'water';
   if (cropAt(x, z)) return 'crop';
   if (snowCover(x, z) > 0.5) return 'snow';
+  if (stallKindAt(x, z) === 'bog') return 'mud';
   const patch = surfaceAt(x, z);
   if (patch === 'puddle') return inPuddle(puddles, x, z) ? 'puddle' : 'grass';
   return patch;
