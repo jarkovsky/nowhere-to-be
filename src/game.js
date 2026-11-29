@@ -17,7 +17,7 @@ import { createLook } from './input/look.js';
 import { createTap } from './input/tap.js';
 import { createTiltSteering } from './input/tilt.js';
 import { createMapView } from './ui/map.js';
-import { MAP_PLACES, STRANDED_MARK, createMapPicture } from './ui/mapart.js';
+import { HELP_PICTURES, MAP_PLACES, STRANDED_MARK, WORKSHOP_MARK, createMapPicture } from './ui/mapart.js';
 import { createMinimap } from './ui/minimap.js';
 import { createVehiclePictures } from './ui/pictures.js';
 import { createUI } from './ui/ui.js';
@@ -655,7 +655,8 @@ export function createGame(canvas) {
     heading: shown().heading,
     speed: state.speed,
     grade: gradeAhead(),
-    scale: car.spec.camera ?? 1,
+    // A car on tow behind it is given room in the frame.
+    scale: (car.spec.camera ?? 1) * (stranded.towing() ? 1.3 : 1),
     turn: ferry.holding() ? 0 : friends.lookBack(),
   });
   const compactScreen = () => innerWidth < 700 || innerHeight > innerWidth;
@@ -850,7 +851,8 @@ export function createGame(canvas) {
       mudHole.update(dt, state, input, car, trailer);
       // A stranded traveller hooks onto the car as it passes, and the car pulls it out of the ditch.
       stranded.update(dt, state, car, trailer, { others: friends.points, busy: mudHole.holding() || ferry.holding() });
-      Object.assign(STRANDED_MARK, stranded.mark);
+      Object.assign(STRANDED_MARK, stranded.mark, HELP_PICTURES[stranded.mark.kind]);
+      Object.assign(WORKSHOP_MARK, stranded.workshop);
       // A car stuck on the rough ground winches itself to a ringed tree: the rope draws it along.
       winch.update(
         dt,
@@ -892,7 +894,7 @@ export function createGame(canvas) {
       ferry: driving ? ferry.deck() : null,
     });
     towed.length = 0;
-    towed.push(...tail, ...friends.points, ...ferry.points);
+    towed.push(...tail, ...friends.points, ...ferry.points, ...stranded.points);
     train.update(dt, { player: state, towed });
     for (const helicopter of helicopters) helicopter.update(dt);
     planes.update(dt, { player: state });
@@ -1044,8 +1046,8 @@ export function createGame(canvas) {
         return true;
       },
       setSky: preset => atmosphere.setPreset(preset),
-      /** Strands a traveller at spot `index` of STRANDED_SPOTS now. */
-      strand: index => stranded.force(index),
+      /** Strands a traveller at spot `index` of the ditches' STRANDED_SPOTS now, or of the spots of another `kind` of help. */
+      strand: (index, kind) => stranded.force(index, kind),
       /** Makes ground that stalls cars (see STALL_ZONES in layout.js) and a tree to winch to (WINCH_ANCHORS) now. */
       addStallZone,
       addWinchAnchor: anchor => winch.addAnchor(anchor),

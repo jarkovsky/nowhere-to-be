@@ -59,6 +59,7 @@ import {
   nearRiver,
   lakeDistance,
 } from './layout.js';
+import { rescueTakes } from './rescuespots.js';
 import { terrainHeight, placementHeight } from './terrain.js';
 import { desertTakes } from './sand.js';
 import { lakelandTakes } from './lakeland.js';
@@ -180,7 +181,7 @@ export function tunnelTakes(x, z) {
   return insideVallavik(x, z) > -9 || VALLAVIK.roads.some(road => road.isNear(x, z, 10));
 }
 
-/** The same for what the valley places: it doesn't grow in the lakeland either, which has its own (see lakelandTakes), or under the tunnel's mountain. */
+/** The same for what the valley places: it doesn't grow in the lakeland either, which has its own (see lakelandTakes), under the tunnel's mountain, or where someone waits to be helped (see rescueTakes). */
 export function grows(x, z) {
-  return growsAnywhere(x, z) && !lakelandTakes(x, z) && !tunnelTakes(x, z);
+  return growsAnywhere(x, z) && !lakelandTakes(x, z) && !tunnelTakes(x, z) && !rescueTakes(x, z);
 }

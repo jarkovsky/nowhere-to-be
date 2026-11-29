@@ -274,11 +274,45 @@ try {
   const freed = await state(page);
   assert.equal(freed.stranded.rope, false, 'the rope is off');
   if ((await state(page)).input.cruise) await page.keyboard.press('KeyE');
+  step('a stranded traveller hooks on as the car passes, is pulled out of the ditch and drives off');
+
+  // The other kinds of help each come out in turn: a car in the snow, in a ford, a fallen tree, and a
+  // breakdown that is towed, the rope staying on while the car drives.
+  for (const kind of ['snow', 'ford', 'tree', 'breakdown']) {
+    const found = await page.evaluate(async kind => {
+      const { RESCUE_SPOTS, wayOf } = await import('/src/world/rescuespots.js');
+      const spot = RESCUE_SPOTS[kind][0];
+      window.__game.strand(0, kind);
+      const path = wayOf(spot);
+      const a = path.at(spot.s - 24);
+      window.__game.teleport(a.x, a.z, Math.atan2(-a.dx, -a.dz));
+      return window.__game.getState().stranded;
+    }, kind);
+    assert.equal(found.kind, kind);
+    assert.ok(['stuck', 'waiting'].includes(found.phase), `${kind}: ${found.phase}`);
+    if (!(await state(page)).input.cruise) await page.keyboard.press('KeyE');
+    const hooked = kind === 'breakdown' ? 'towed' : 'hooked';
+    await page.waitForFunction(phase => window.__game.getState().stranded.phase === phase, hooked, { timeout: 30000 });
+    assert.equal((await state(page)).stranded.rope, true, `${kind}: the rope is on`);
+    if (kind === 'breakdown') {
+      // It stays on as the car drives, and comes off when the car is carried off by the map.
+      await page.waitForTimeout(3000);
+      assert.equal((await state(page)).stranded.phase, 'towed');
+      await page.evaluate(() => window.__game.teleport(0, 0, 0));
+      await page.waitForFunction(() => window.__game.getState().stranded.phase === 'waiting', null, { timeout: 5000 });
+    } else {
+      await page.waitForFunction(() => ['out', 'leaving'].includes(window.__game.getState().stranded.phase), null, {
+        timeout: 40000,
+      });
+    }
+    if ((await state(page)).input.cruise) await page.keyboard.press('KeyE');
+  }
+  step('a car in the snow, a car in a ford, a fallen tree and a breakdown are each found, hooked and helped');
+
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Car' }).click();
   await page.getByRole('button', { name: 'Lorry' }).click();
   await page.getByRole('button', { name: 'Resume' }).click();
-  step('a stranded traveller hooks on as the car passes, is pulled out of the ditch and drives off');
 
   // Down the quay onto the ferry on cruise, lorry, trailer and all: it takes them out with it.
   await page.evaluate(async () => {

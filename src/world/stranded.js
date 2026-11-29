@@ -3,29 +3,50 @@
 // builds the traveller, the ditch and the rope, and moves them. Only one is stranded at a time,
 // and rarely: the first a few minutes into the drive, the next some minutes after each rescue.
 import * as THREE from 'three';
-import { createRescue, ditchDepth, pickSpot, stepRescue, towEye, waiting } from '../core/rescue.js';
+import { OUT, createRescue, ditchDepth, pickSpot, stepRescue, towEye, waiting } from '../core/rescue.js';
 import { createRandom } from '../core/math.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import { camperVan, createVehicle, pickup, saloon } from '../vehicles/traffic.js';
 import { PartsBuilder } from './build.js';
-import { OUTER_ROAD, RING_ROAD, ROAD, STRANDED, STRANDED_SPOTS, TRACKS } from './layout.js';
+import { OUTER_ROAD, RING_ROAD, ROAD, STRANDED, STRANDED_SPOTS, TRACKS, onRoughGround } from './layout.js';
 import { bodyOf, createRope, mudGeometry, wet } from './mudhole.js';
 import { createPath } from './path.js';
-import { drivingHeight, terrainHeight } from './terrain.js';
+import { createTow, needsHelp, noseOf, RING, stepTow, towSpeed } from '../core/towhome.js';
+import { addBonnet, buildBayMarks, buildTriangle, openBonnet } from './breakdown.js';
+import { buildLog, layLog, logCircles } from './fallentree.js';
+import { RESCUE_KINDS, RESCUE_SPOTS, SNOW, WORKSHOPS, treePose, wayOf } from './rescuespots.js';
+import { drivingHeight, terrainHeight, waterDepth, waterLevel } from './terrain.js';
 
 /** The vehicles that get stranded, a different one each time round: a camper van, a hatchback and a pickup with a canoe. */
 const KINDS = [camperVan, saloon, pickup];
+const DITCH_SPOTS = STRANDED_SPOTS.map(spot => ({ ...spot, kind: 'ditch' }));
+/** What the ground round a stuck vehicle is made of, in the ditch and in the snow. */
+const LOOKS = {
+  ditch: { clods: '#4a3828', patch: { water: '#2f2a24' }, radius: 3, lift: 0.07, heap: 1, sink: 0.32, nose: 0.16 },
+  snow: {
+    clods: '#f1f5f8',
+    patch: { mud: '#e4ecf3', dark: '#cfdbe6', churned: '#c3d0dc', water: '#f7fafc' },
+    radius: 3.6,
+    lift: 0.12,
+    heap: 1.9,
+    sink: 0.32,
+    nose: 0.16,
+  },
+  // The forester's pickup waits beside a fallen tree, with nothing on its wheels.
+  tree: { heap: 0, sink: 0, nose: 0 },
+  // The broken-down car has nothing on its wheels.
+  breakdown: { heap: 0, sink: 0, nose: 0 },
+  // In a ford the water is round its wheels, with a ring of foam on it, and the car stands level.
+  ford: { clods: '#d3e8ee', heap: 0.8, sink: 0.08, nose: 0.03 },
+};
 /** How long after the start the first appears, and how long after each rescue the next, in seconds. */
 export const FIRST = 180;
 export const BETWEEN = [300, 600];
 /** Further than this from the player, it isn't drawn. */
 const DRAW_DISTANCE = 450;
 /** How far it lies below the ground in the ditch and nose-down, with the colour of the hazard lights and the mud. */
-const SINK = 0.32;
-const NOSE_DOWN = 0.16;
 const ORANGE = '#ff9a1f';
-const MUD = '#4a3828';
 /** Where the rope goes on it, and on the car. */
 const EYE_HEIGHT = 0.55;
 const HOOK_HEIGHT = 0.55;
@@ -34,8 +55,58 @@ const BLINK = 0.7;
 /** The lane the road's traffic drives in, which it joins when it drives off. */
 const LANE = 2.3;
 
+/**
+ * The way a traveller beside a road drives off: on along the road, the way it faces (or the
+ * way with more road, if the road ends), in the lane for that direction.
+ */
+function routeAlong(spot, r) {
+  const road = wayOf(spot);
+  const near = road.nearest(r?.x ?? spot.x, r?.z ?? spot.z);
+  const f = { x: -Math.sin(r?.heading ?? spot.heading), z: -Math.cos(r?.heading ?? spot.heading) };
+  let way = Math.sign(f.x * near.sample.dx + f.z * near.sample.dz) || 1;
+  if (!road.closed && (way > 0 ? road.length - near.s : near.s) < 80) way = -way;
+  const points = [];
+  for (let k = 0; k <= 60; k++) {
+    const s = near.s + way * k * 3;
+    if (!road.closed && (s < 0 || s > road.length)) break;
+    const side = near.side + (way * LANE - near.side) * Math.min(1, k / 5);
+    const p = road.offset(s, side);
+    points.push([p.x, p.z]);
+  }
+  return createPath(points);
+}
+
+/**
+ * How far a point is from being out of the way it was stuck: how far from the middle of the road
+ * or track, and for a car in a ford, how far from being out of the water along it.
+ */
+export function lateralOf(spot) {
+  const path = wayOf(spot);
+  if (spot.kind !== 'ford') return (x, z) => path.nearest(x, z).distance;
+  return (x, z) => {
+    const near = path.nearest(x, z);
+    return Math.max(near.distance, OUT - 0.01 + Math.max(0, spot.reach - Math.abs(near.s - spot.crossS)));
+  };
+}
+
+/**
+ * The spot for the next traveller who needs help: a different kind from the last, and a spot that
+ * is not the last of its kind, far from the player and out of their sight (see pickSpot). The
+ * kinds are tried in a random order. Returns null if there is none.
+ */
+export function nextSpot(player, { lastKind = null, lastSpot = {}, random = Math.random } = {}) {
+  return RESCUE_KINDS.filter(kind => kind !== lastKind)
+    .map(kind => ({ kind, order: random() }))
+    .sort((a, b) => a.order - b.order)
+    .reduce((found, { kind }) => found ?? pickSpot(spotsOf(kind), player, { last: lastSpot[kind], random }), null);
+}
+
+/** The spots a kind of traveller waits at. */
+const spotsOf = kind => (kind === 'ditch' ? DITCH_SPOTS : RESCUE_SPOTS[kind]);
+
 /** The way it drives off: along the side track to the nearer end, which is on a road, and on along that road. */
-export function routeOff(spot) {
+export function routeOff(spot, r) {
+  if (spot.way) return routeAlong(spot, r);
   const { path } = TRACKS.find(track => track.id === spot.track);
   const toStart = spot.s < path.length - spot.s;
   const points = [];
@@ -108,14 +179,16 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
 
   const kinds = new Map();
   const patches = new Map();
-  /** The traveller's vehicle: built the first time it is needed, with its hazard lights and the mud up its wheels. */
-  function vehicleOf(index) {
-    if (!kinds.has(index)) {
+  /** The traveller's vehicle: built the first time it is needed, with its hazard lights and the mud (or snow) up its wheels. */
+  function vehicleOf(index, look) {
+    const key = `${look}${index}`;
+    if (!kinds.has(key)) {
       const model = KINDS[index]();
       const vehicle = createVehicle(model);
       const lights = new PartsBuilder();
       const mud = new PartsBuilder();
       const y = model.lampY ?? 1.0;
+      const { heap, clods } = LOOKS[look];
       for (const z of [-1, 1]) {
         for (const x of [-0.78, 0.78]) {
           lights.box(0.26, 0.17, 0.07, ORANGE, { x, y: y - 0.02, z: z * (model.length / 2 + 0.02) });
@@ -124,76 +197,149 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
       for (const wheel of vehicle.wheels) {
         const { x, z } = wheel.pivot.position;
         const side = Math.sign(x);
-        mud.box(0.5, model.wheelRadius * 0.5, model.wheelRadius * 1.5, MUD, {
-          x: x + side * 0.04,
-          y: model.wheelRadius * 0.22,
+        if (!heap) continue;
+        mud.box(0.5 + (heap - 1) * 0.25, model.wheelRadius * 0.5 * heap, model.wheelRadius * 1.5 * heap, clods, {
+          x: x + side * (0.04 + (heap - 1) * 0.12),
+          y: model.wheelRadius * 0.22 * heap,
           z,
         });
       }
-      vehicle.clods = mud.mesh();
+      vehicle.clods = heap ? mud.mesh() : new THREE.Group();
       vehicle.root.add(lights.mesh({ material: hazard }), vehicle.clods);
-      kinds.set(index, vehicle);
+      kinds.set(key, vehicle);
     }
-    return kinds.get(index);
+    return kinds.get(key);
   }
 
-  /** The ditch's mud: a ragged patch of it round the traveller, made the first time it is needed. */
+  /** The ditch's mud: a ragged patch of it round the traveller, made the first time it is needed. In a ford, a ring of foam that goes with it. */
   function patchOf(spot) {
-    if (!patches.has(spot.index)) {
-      const mesh = new THREE.Mesh(
-        mudGeometry({
-          x: spot.x,
-          z: spot.z,
-          radius: 3,
-          seed: 60 + spot.index,
-          lift: 0.07,
-          sides: 56,
-          rough: 0.14,
-          colors: { water: '#2f2a24' },
-        }),
-        wet,
-      );
+    const key = `${spot.kind}${spot.index}`;
+    if (!patches.has(key)) {
+      const look = LOOKS[spot.kind];
+      const mesh =
+        spot.kind === 'ford'
+          ? foamRing()
+          : new THREE.Mesh(
+              mudGeometry({
+                x: spot.x,
+                z: spot.z,
+                radius: look.radius,
+                seed: 60 + spot.index,
+                lift: look.lift,
+                sides: 56,
+                rough: 0.14,
+                colors: look.patch,
+              }),
+              wet,
+            );
       mesh.receiveShadow = true;
-      patches.set(spot.index, mesh);
+      patches.set(key, mesh);
     }
-    return patches.get(spot.index);
+    return patches.get(key);
+  }
+
+  /** The fallen tree, made the first time it is needed. */
+  function logOf(spot) {
+    const key = `tree${spot.index}`;
+    if (!patches.has(key)) patches.set(key, buildLog(spot.length));
+    return patches.get(key);
+  }
+
+  /** A flat oval ring of foam on the water round a car standing in a ford, a metre or so out from its sides. */
+  function foamRing() {
+    const geometry = new THREE.RingGeometry(0.8, 1, 40);
+    geometry.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshBasicMaterial({ color: '#f4fbfd', transparent: true, opacity: 0, depthWrite: false, fog: true }),
+    );
+    mesh.scale.set(2.5, 1, 3.6);
+    mesh.renderOrder = 2;
+    return mesh;
   }
 
   const colliders = [];
-  const mark = { shown: false, x: 0, z: 0 };
+  /** The towed car as points, for the traffic and the train to keep clear of, as of a trailer. */
+  const points = [];
+  const mark = { shown: false, kind: 'ditch', x: 0, z: 0 };
+  const workshop = { shown: false, x: 0, z: 0 };
   /** The traveller out now: { spot, rescue, vehicle, patch }. */
   let active = null;
-  let last = -1;
+  /** The last spot used of each kind, and the kind that was last. */
+  const lastSpot = {};
+  let lastKind = null;
   let count = 0;
   let timer = FIRST;
   let clock = 0;
   /** How much of the mud is still on its wheels, 1 to 0: it falls away once it is out of the ditch. */
   let clods = 1;
 
+  /** Where a car on tow can't follow: in deep water, and on the rough trails. */
+  const unfit = (x, z) => waterDepth(x, z) > 0.45 || onRoughGround(x, z, 1.5);
+  /** The warning triangle and the ring and arrow at the workshop, made the first time they are needed. */
+  let triangle = null;
+  let bayMarks = null;
+
+  function beginTow(spot) {
+    const vehicle = vehicleOf(1, 'breakdown');
+    if (!vehicle.lid) addBonnet(vehicle);
+    const tow = createTow({
+      spot,
+      front: vehicle.length / 2,
+      wheelbase: vehicle.length - 1.6,
+      unfit,
+      workshops: WORKSHOPS,
+    });
+    triangle ??= buildTriangle();
+    bayMarks ??= buildBayMarks(RING);
+    triangle.position.set(spot.triangle.x, terrainHeight(spot.triangle.x, spot.triangle.z), spot.triangle.z);
+    triangle.rotation.y = spot.heading;
+    triangle.visible = true;
+    bayMarks.group.visible = false;
+    vehicle.steering.heading = null;
+    scene.add(vehicle.root, triangle, bayMarks.group);
+    active = { spot, tow, vehicle, patch: triangle };
+    lastSpot[spot.kind] = spot.index;
+    lastKind = spot.kind;
+  }
+
   function begin(spot) {
-    const vehicle = vehicleOf(count++ % KINDS.length);
-    const { path } = TRACKS.find(track => track.id === spot.track);
+    if (spot.kind === 'breakdown') return beginTow(spot);
+    // A hatchback stands in the ford and a pickup waits by the fallen tree; the other vehicles take turns.
+    const [ford, tree] = [spot.kind === 'ford', spot.kind === 'tree'];
+    const vehicle = vehicleOf(tree ? 2 : ford ? 1 : count++ % KINDS.length, spot.kind);
     const rescue = createRescue({
       spot,
-      length: vehicle.length,
-      lateral: (x, z) => path.nearest(x, z).distance,
-      route: () => routeOff(spot),
+      length: tree ? spot.length : vehicle.length,
+      lateral: tree ? () => 99 : lateralOf(spot),
+      route: r => routeOff(spot, r),
+      aside: spot.kind === 'snow' ? SNOW.aside : STRANDED.aside,
+      limit: ford ? 26 : undefined,
+      drag: tree ? (sign, p) => treePose(spot, sign, p) : null,
     });
-    const patch = patchOf(spot);
+    // The pickup is the one that thanks the car and drives off, so it is a traveller of its own.
+    const helper = tree
+      ? createRescue({ spot: spot.pickup, length: vehicle.length, lateral: () => 10, route: r => routeOff(spot, r) })
+      : null;
+    const patch = tree ? logOf(spot) : patchOf(spot);
     vehicle.steering.heading = null;
     vehicle.clods.visible = true;
     clods = 1;
     scene.add(vehicle.root, patch);
-    active = { spot, rescue, vehicle, patch };
-    last = spot.index;
+    active = { spot, rescue, helper, vehicle, patch, after: 0 };
+    lastSpot[spot.kind] = spot.index;
+    lastKind = spot.kind;
   }
 
   function end() {
-    const { vehicle, patch } = active;
+    const { vehicle, patch, tow } = active;
     scene.remove(vehicle.root, patch);
+    if (tow) scene.remove(bayMarks.group);
     glow.visible = rope.mesh.visible = false;
     active = null;
     colliders.length = 0;
+    points.length = 0;
+    workshop.shown = false;
     timer = BETWEEN[0] + random() * (BETWEEN[1] - BETWEEN[0]);
   }
 
@@ -209,15 +355,24 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
   }
 
   function place(dt, player) {
-    const { rescue: r, vehicle, spot } = active;
+    const { rescue, helper, vehicle, spot } = active;
+    // The one that drives off is the tree's pickup, and otherwise the traveller itself.
+    const r = helper ?? rescue;
     const distance = Math.hypot(r.x - player.x, r.z - player.z);
     const near = distance < DRAW_DISTANCE;
     vehicle.root.visible = near;
     active.patch.visible = near;
-    const depth = ditchDepth(r);
+    const depth = helper ? 0 : ditchDepth(r);
     const pose = chassisPose(r.x, r.z, r.heading, drivingHeight);
-    vehicle.root.position.set(r.x, pose.height + 0.06 - SINK * depth, r.z);
-    vehicle.root.rotation.set(pose.pitch - NOSE_DOWN * depth, r.heading, pose.roll - 0.06 * depth * spot.side, 'YXZ');
+    const { sink, nose } = LOOKS[spot.kind];
+    vehicle.root.position.set(r.x, pose.height + 0.06 - sink * depth, r.z);
+    vehicle.root.rotation.set(pose.pitch - nose * depth, r.heading, pose.roll - 0.06 * depth * spot.side, 'YXZ');
+    if (spot.kind === 'ford') {
+      const foam = active.patch;
+      foam.position.set(r.x, Math.max(waterLevel(r.x, r.z), pose.height) + 0.03, r.z);
+      foam.rotation.y = r.heading;
+      foam.material.opacity = 0.6 * depth * (0.8 + 0.2 * Math.sin(clock * 2.2));
+    }
     clods = r.phase === 'leaving' || r.phase === 'out' ? Math.max(0, clods - dt * 0.35) : 1;
     vehicle.clods.visible = clods > 0.02;
     vehicle.clods.scale.y = clods;
@@ -229,8 +384,10 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     // Round the body, only as big as it is.
     colliders.length = 0;
     glow.visible = false;
+    if (helper) layLog(active.patch, rescue.x, rescue.z, rescue.heading, spot.length);
     if (!near) return;
     colliders.push(...circlesOf(r.x, r.z, r.heading, vehicle.along));
+    if (helper) colliders.push(...logCircles(rescue.x, rescue.z, rescue.heading, spot.length));
 
     // The hazard lights blink slowly while it waits, and flash twice to say thank you.
     const phase = (clock * BLINK) % 1;
@@ -248,19 +405,101 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     }
   }
 
-  function placeRope(player, body) {
-    const { rescue: r } = active;
-    rope.mesh.visible = r.rope.shown;
-    if (!r.rope.shown) return;
-    const eye = r.rope.attached ? towEye(r) : r.rope.end;
-    const hook = r.rope.hook;
-    const hookY = r.rope.attached ? drivingHeight(hook.x, hook.z) + HOOK_HEIGHT : terrainHeight(hook.x, hook.z) + 0.04;
-    const eyeY = r.rope.attached ? active.vehicle.root.position.y + EYE_HEIGHT : terrainHeight(eye.x, eye.z) + 0.04;
+  /** Lays the rope from the car's hook to the eye on the traveller: `eyeY` is how high that is, while it is on. */
+  function layRope(state, eye, eyeY) {
+    rope.mesh.visible = state.shown;
+    if (!state.shown) return;
+    const { hook } = state;
+    const hookY = state.attached ? drivingHeight(hook.x, hook.z) + HOOK_HEIGHT : terrainHeight(hook.x, hook.z) + 0.04;
+    const endY = state.attached ? eyeY : terrainHeight(eye.x, eye.z) + 0.04;
     // Falling, both ends come down to the ground.
-    const k = r.rope.fall;
+    const k = state.fall;
     from.set(hook.x, hookY + (terrainHeight(hook.x, hook.z) + 0.04 - hookY) * k, hook.z);
-    to.set(eye.x, eyeY + (terrainHeight(eye.x, eye.z) + 0.04 - eyeY) * k, eye.z);
-    rope.lay(from, to, r.rope.length);
+    to.set(eye.x, endY + (terrainHeight(eye.x, eye.z) + 0.04 - endY) * k, eye.z);
+    rope.lay(from, to, state.length);
+  }
+
+  function placeRope() {
+    const { rescue: r } = active;
+    const bodyY = (active.helper ? active.patch : active.vehicle.root).position.y;
+    layRope(r.rope, r.rope.attached ? towEye(r) : r.rope.end, bodyY + EYE_HEIGHT);
+  }
+
+  /** Moves the broken-down car on, and what goes with it, after the car has been driven for the step. */
+  function updateTow(dt, state, car, trailer, busy) {
+    const { tow, vehicle } = active;
+    const body = bodyOf(car, trailer);
+    const hook = hookOf(state, body);
+    stepTow(tow, state, hook, dt, { busy });
+    // A car on tow goes no faster than it can pull, a weaker one more slowly.
+    if (tow.phase === 'towed' && state.speed > towSpeed(state.handling)) {
+      const k = towSpeed(state.handling) / state.speed;
+      state.speed *= k;
+      state.vx *= k;
+      state.vz *= k;
+    }
+    for (const event of tow.events) {
+      if (event === 'toot') onToot?.();
+      if (event === 'hook') triangle.visible = false;
+    }
+    const towing = tow.phase === 'towed' || tow.phase === 'arriving';
+    mark.shown = needsHelp(tow);
+    mark.kind = 'breakdown';
+    mark.x = tow.x;
+    mark.z = tow.z;
+    workshop.shown = towing && tow.bay !== null;
+    if (tow.bay) Object.assign(workshop, { x: tow.bay.x, z: tow.bay.z });
+    if (tow.phase === 'parked' && Math.hypot(tow.x - state.x, tow.z - state.z) > 120) {
+      end();
+      return;
+    }
+
+    const distance = Math.hypot(tow.x - state.x, tow.z - state.z);
+    const near = distance < DRAW_DISTANCE;
+    vehicle.root.visible = near;
+    const pose = chassisPose(tow.x, tow.z, tow.heading, drivingHeight);
+    vehicle.root.position.set(tow.x, pose.height + 0.06, tow.z);
+    vehicle.root.rotation.set(pose.pitch, tow.heading, pose.roll, 'YXZ');
+    openBonnet(vehicle, tow.bonnet);
+    const angle = Math.abs(tow.speed) > 0.2 ? steer(vehicle.steering, tow.heading, tow.speed, dt) : 0;
+    for (const wheel of vehicle.wheels) {
+      if (wheel.front) wheel.pivot.rotation.y = angle;
+      wheel.spin.rotation.x -= (tow.speed * dt) / vehicle.radius;
+    }
+    // The ring and the arrow over the bay it is to be taken to.
+    bayMarks.group.visible = workshop.shown;
+    if (workshop.shown) {
+      const { ring, arrow } = bayMarks;
+      ring.position.set(workshop.x, terrainHeight(workshop.x, workshop.z) + 0.2, workshop.z);
+      arrow.position.set(
+        workshop.x,
+        terrainHeight(workshop.x, workshop.z) + 4.6 + Math.sin(clock * 2.4) * 0.45,
+        workshop.z,
+      );
+    }
+    // Round the body: not into the player's car while it rolls in beside it.
+    colliders.length = 0;
+    points.length = 0;
+    glow.visible = false;
+    if (near && !(tow.phase === 'arriving' && Math.hypot(state.x - tow.x, state.z - tow.z) < 6)) {
+      colliders.push(...circlesOf(tow.x, tow.z, tow.heading, vehicle.along));
+    }
+    if (tow.phase === 'towed' || tow.phase === 'arriving') {
+      const f = { x: -Math.sin(tow.heading), z: -Math.cos(tow.heading) };
+      for (const along of [-1.2, 1.2]) points.push({ x: tow.x + f.x * along, z: tow.z + f.z * along });
+    }
+    // The hazard lights blink slowly while it waits and while it is towed.
+    const slow = THREE.MathUtils.smoothstep(Math.sin(((clock * BLINK) % 1) * Math.PI * 2), -0.25, 0.4);
+    const level = tow.blinking ? slow : 0;
+    hazard.emissiveIntensity = 0.1 + level * 2.2;
+    if (tow.blinking && near) {
+      glow.visible = true;
+      glow.position.set(tow.x, vehicle.root.position.y + 2.7, tow.z);
+      glow.scale.setScalar(THREE.MathUtils.clamp(distance * 0.035, 2.5, 16));
+      glow.material.opacity = (0.15 + level * 0.65) * THREE.MathUtils.smoothstep(distance, 25, 90);
+    }
+    const nose = noseOf(tow);
+    layRope(tow.rope, tow.rope.attached ? nose : tow.rope.end, vehicle.root.position.y + EYE_HEIGHT);
   }
 
   return {
@@ -268,32 +507,58 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     colliders,
     /** The traveller's place for the maps, while it waits in the ditch: { shown, x, z }. */
     mark,
-    /** Brings a traveller out at `index` now, whatever the clock says (for the screenshots and the browser tests). */
-    force(index) {
+    /** The car on tow, as points, for the traffic and the train to keep clear of. */
+    points,
+    /** The workshop a car on tow is taken to, for the maps, while it is: { shown, x, z }. */
+    workshop,
+    /** True while a car is on the rope behind the player's, for the camera to make room for. */
+    towing: () => active?.tow?.phase === 'towed',
+    /**
+     * Brings a traveller out now, whatever the clock says (for the screenshots and the browser
+     * tests): `index` in the list of spots of `kind`, which is the ditches' by default.
+     */
+    force(index, kind = 'ditch') {
       if (active) end();
-      begin(STRANDED_SPOTS[index]);
+      begin(spotsOf(kind)[index]);
     },
     getState: () =>
-      active
+      active?.tow
         ? {
-            phase: active.rescue.phase,
+            kind: 'breakdown',
+            phase: active.tow.phase,
             spot: active.spot.index,
-            track: active.spot.track,
-            x: active.rescue.x,
-            z: active.rescue.z,
-            heading: active.rescue.heading,
-            speed: active.rescue.speed,
-            cap: active.rescue.cap,
-            rope: active.rescue.rope.attached,
-            taut: +active.rescue.taut.toFixed(2),
-            idle: +active.rescue.idle.toFixed(2),
-            ropeLength: +active.rescue.rope.length.toFixed(1),
-            hook: active.rescue.rope.hook,
-            depth: ditchDepth(active.rescue),
+            track: active.spot.way,
+            x: active.tow.x,
+            z: active.tow.z,
+            heading: active.tow.heading,
+            speed: active.tow.speed,
+            rope: active.tow.rope.attached,
+            bay: active.tow.bay?.id ?? null,
+            bonnet: +active.tow.bonnet.toFixed(2),
             colliders: colliders.length,
-            glow: glow.visible ? +glow.material.opacity.toFixed(2) : 0,
+            workshop: workshop.shown,
           }
-        : { phase: 'none', timer },
+        : active
+          ? {
+              phase: active.rescue.phase,
+              kind: active.spot.kind,
+              spot: active.spot.index,
+              track: active.spot.track ?? active.spot.way,
+              x: active.rescue.x,
+              z: active.rescue.z,
+              heading: active.rescue.heading,
+              speed: active.rescue.speed,
+              cap: active.rescue.cap,
+              rope: active.rescue.rope.attached,
+              taut: +active.rescue.taut.toFixed(2),
+              idle: +active.rescue.idle.toFixed(2),
+              ropeLength: +active.rescue.rope.length.toFixed(1),
+              hook: active.rescue.rope.hook,
+              depth: ditchDepth(active.rescue),
+              colliders: colliders.length,
+              glow: glow.visible ? +glow.material.opacity.toFixed(2) : 0,
+            }
+          : { phase: 'none', timer },
     /**
      * Moves things on after the car has been driven for the step. `state` is the car's driving
      * state, which it may slow while it pulls; `car` the car (for its size) and `trailer` its
@@ -306,9 +571,13 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
         mark.shown = false;
         timer -= dt;
         if (timer > 0) return;
-        const spot = pickSpot(STRANDED_SPOTS, state, { last, random });
+        const spot = nextSpot(state, { lastKind, lastSpot, random });
         if (!spot) return;
         begin(spot);
+      }
+      if (active.tow) {
+        updateTow(dt, state, car, trailer, busy);
+        return;
       }
       const body = bodyOf(car, trailer);
       const hook = hookOf(state, body);
@@ -321,16 +590,29 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
         state.vx *= k;
         state.vz *= k;
       }
-      for (const event of r.events) if (event === 'toot') onToot?.();
-      if (r.phase === 'gone') {
+      const { helper } = active;
+      if (helper) {
+        // With the tree dragged clear the pickup flashes its lights, toots and drives off along the track.
+        if (helper.phase === 'stuck' && (r.phase === 'out' || r.phase === 'leaving')) {
+          Object.assign(helper, { phase: 'out', wait: 0 });
+        }
+        stepRescue(helper, state, hook, dt, { others, busy: true });
+      }
+      for (const event of (helper ?? r).events) if (event === 'toot') onToot?.();
+      // The tree stays on the verge till the player has gone well away from it.
+      const gone = helper ? helper.phase === 'gone' : r.phase === 'gone';
+      if (gone && helper) active.after += dt;
+      const away = Math.hypot(r.x - state.x, r.z - state.z);
+      if (gone && (!helper || away > 70 || (active.after > 120 && away > 25))) {
         end();
         return;
       }
       mark.shown = waiting(r);
+      mark.kind = r.spot.kind;
       mark.x = r.spot.x;
       mark.z = r.spot.z;
       place(dt, state);
-      placeRope(state, body);
+      placeRope();
     },
   };
 }

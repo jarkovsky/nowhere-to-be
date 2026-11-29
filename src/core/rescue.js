@@ -46,11 +46,36 @@ const headingOf = (dx, dz) => Math.atan2(-dx, -dz);
 /**
  * `spot` is where the traveller stands, { x, z, heading }, and `length` how long it is.
  * `lateral(x, z)` says how far a point is from the middle of the track, and `route()` gives
- * the way it drives off: a path with `length`, `at(d)` ({ x, z, dx, dz }) and `nearest(x, z)`.
+ * the way it drives off (given the rescue, to see which way it faces): a path with `length`,
+ * `at(d)` ({ x, z, dx, dz }) and `nearest(x, z)`.
  */
-export function createRescue({ spot, length, lateral, route }) {
+export function createRescue({
+  spot,
+  length,
+  lateral,
+  route,
+  aside = 6.6,
+  limit = PULLING_TIME,
+  drag = null,
+  reach = 7,
+}) {
   return {
+    /** How far the tow eye of a dragged load travels from start to finish, in metres. */
+    reach,
+    /**
+     * For a load that is not a vehicle, a fallen tree: `drag(sign, p)` gives the pose, { x, z,
+     * heading }, it is in when `p` (0 to 1) of the way dragged by a car going `sign` along the
+     * way (1 or -1). It is hauled by the rope rather than drawn out along it.
+     */
+    drag,
+    /** How far it has been dragged, 0 to 1, and which way the car that is dragging it goes. */
+    p: 0,
+    sign: 1,
     spot,
+    /** The most it is pulled for, in seconds, before the rope slips off. */
+    limit,
+    /** How far from the middle of the way it stands, which is how deep it is in. */
+    aside,
     half: length / 2,
     lateral,
     makeRoute: route,
@@ -102,7 +127,7 @@ export function towEye(r) {
 }
 
 /** How deep in the ditch it is, from 1 (all the way) to 0 (up on the track). */
-export const ditchDepth = r => (r.phase === 'leaving' ? 0 : smoothstep(r.lateral(r.x, r.z), OUT, 6.6));
+export const ditchDepth = r => (r.phase === 'leaving' ? 0 : smoothstep(r.lateral(r.x, r.z), OUT, r.aside - 0.1));
 
 /** True while the traveller is in the ditch or being pulled out of it, for the map. */
 export const waiting = r => r.phase === 'stuck' || r.phase === 'hooked';
@@ -143,6 +168,51 @@ function settle(r, dt) {
   );
 }
 
+/** Puts a dragged load where it is when it has been dragged `r.p` of the way. */
+function placeDragged(r, dt) {
+  const pose = r.drag(r.sign, r.p);
+  moveTo(r, pose.x, pose.z, pose.heading, dt);
+}
+
+/**
+ * The rope hauls the load's tow eye in as the car draws away from it: the further the car goes
+ * with the rope tight, the further the load is dragged, and it goes no further if the car stops
+ * or turns back. Out of the way, the rope drops.
+ */
+function haul(r, car, hook, dt, handling) {
+  r.held += dt;
+  const eye = towEye(r);
+  const gap = Math.hypot(hook.x - eye.x, hook.z - eye.z);
+  const { rope } = r;
+  if (gap > rope.length + 3 || Math.hypot(car.x - r.x, car.z - r.z) > FAR) {
+    unhook(r);
+    return;
+  }
+  if (gap > rope.length) {
+    const crawl = pullSpeed(handling);
+    if (r.taut === 0) r.entry = Math.max(Math.abs(car.speed), crawl);
+    r.taut += dt;
+    r.pulled += dt;
+    r.idle = 0;
+    r.cap = crawl + (r.entry - crawl) * Math.exp(-r.taut * 4);
+    // The tow eye follows the hook in, as far as the rope has been drawn out beyond its length.
+    r.p = Math.min(1, r.p + (gap - rope.length) / r.reach);
+  } else {
+    r.taut = 0;
+    r.idle += dt;
+  }
+  placeDragged(r, dt);
+  rope.hook = { x: hook.x, z: hook.z };
+  rope.end = towEye(r);
+  if (r.p >= 1) {
+    drop(r);
+    Object.assign(r, { phase: 'out', wait: 0, cap: null, speed: 0 });
+    r.events.push('out');
+  } else if (r.idle > SLACK_TIME || r.held > HOOKED_TIME || r.pulled > r.limit) {
+    unhook(r);
+  }
+}
+
 /** The rope pulls the traveller's tow eye towards the car's hook, and the rest of it follows tail first. */
 function pull(r, car, hook, dt, handling) {
   r.held += dt;
@@ -180,7 +250,7 @@ function pull(r, car, hook, dt, handling) {
     drop(r);
     Object.assign(r, { phase: 'out', wait: 0, cap: null, speed: 0 });
     r.events.push('out');
-  } else if (r.idle > SLACK_TIME || r.held > HOOKED_TIME || r.pulled > PULLING_TIME) {
+  } else if (r.idle > SLACK_TIME || r.held > HOOKED_TIME || r.pulled > r.limit) {
     unhook(r);
   }
 }
@@ -218,7 +288,7 @@ function dodgeFor(r, others) {
 /** Drives it on along its route, slowing for the car and going round the others. */
 function leave(r, car, dt, others) {
   if (!r.route) {
-    r.route = r.makeRoute();
+    r.route = r.makeRoute(r);
     r.d = r.route.nearest(r.x, r.z).s;
     const p = r.route.at(r.d);
     r.off = { x: r.x - p.x, z: r.z - p.z };
@@ -257,7 +327,12 @@ export function stepRescue(r, car, hook, dt, { handling, others = [], busy = fal
   const { rope } = r;
   switch (r.phase) {
     case 'stuck': {
-      settle(r, dt);
+      if (r.drag) {
+        // Let go part way, a dragged load slips back to where it was.
+        r.p = damp(r.p, 0, 1.2, dt);
+        if (r.p < 0.002) r.p = 0;
+        placeDragged(r, dt);
+      } else settle(r, dt);
       const eye = towEye(r);
       // The rope hooks on once its end on the car is close to the traveller's tow eye.
       const near = Math.hypot(hook.x - eye.x, hook.z - eye.z);
@@ -265,6 +340,12 @@ export function stepRescue(r, car, hook, dt, { handling, others = [], busy = fal
         if (near > REARM) r.armed = true;
       } else if (!busy && near < HOOK_REACH && Math.abs(car.speed) <= HOOK_SPEED) {
         Object.assign(r, { phase: 'hooked', held: 0, taut: 0, idle: 0, pulled: 0 });
+        // A dragged load follows the car, the way it is going.
+        if (r.drag) {
+          const f = facing(car.heading ?? 0);
+          const { dx, dz } = r.spot.frame;
+          r.sign = Math.sign((f.x * dx + f.z * dz) * (car.speed < 0 ? -1 : 1)) || 1;
+        }
         Object.assign(rope, {
           shown: true,
           attached: true,
@@ -279,7 +360,7 @@ export function stepRescue(r, car, hook, dt, { handling, others = [], busy = fal
       break;
     }
     case 'hooked':
-      pull(r, car, hook, dt, handling);
+      (r.drag ? haul : pull)(r, car, hook, dt, handling);
       break;
     case 'out':
       r.wait += dt;
@@ -289,7 +370,9 @@ export function stepRescue(r, car, hook, dt, { handling, others = [], busy = fal
       if (r.wait >= THANKS) Object.assign(r, { phase: 'leaving', flashing: false });
       break;
     case 'leaving':
-      leave(r, car, dt, others);
+      // A dragged load stays where it was left, for the one that waits for it to drive off.
+      if (r.drag) r.speed = 0;
+      else leave(r, car, dt, others);
       break;
     default:
   }

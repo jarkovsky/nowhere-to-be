@@ -4,7 +4,16 @@
 // the car there: the map fades to paper, and `onTravel` is told which place.
 import { clamp } from '../core/math.js';
 import { FERRY_LANE, LAKELAND, LOFOTEN, VALLEY_RADIUS } from '../world/layout.js';
-import { MAP_EXTENT, MAP_PLACES, PAPER, STRANDED_MARK, arrowMarkup, badgeMarkup, drawMapLines } from './mapart.js';
+import {
+  MAP_EXTENT,
+  MAP_PLACES,
+  PAPER,
+  STRANDED_MARK,
+  WORKSHOP_MARK,
+  arrowMarkup,
+  badgeMarkup,
+  drawMapLines,
+} from './mapart.js';
 
 /** How many metres fit across the shorter side of the screen when the map opens. */
 const OPENING_SPAN = 600;
@@ -39,6 +48,17 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   let markers = null;
   /** The stranded traveller's picture, shown while it waits. It can't be tapped. */
   let stranded = null;
+  /** The workshop a car on tow is taken to, while it is. */
+  let workshop = null;
+  /** Gives a marker the picture of `mark`, if it has another. */
+  function showPicture(element, mark) {
+    if (element.dataset.picture === mark.id) return;
+    element.dataset.picture = mark.id;
+    element.setAttribute('aria-label', mark.name);
+    element.title = mark.name;
+    element.style.setProperty('--badge', mark.color);
+    element.innerHTML = badgeMarkup(mark);
+  }
   let open = false;
   let box = { left: 0, top: 0, width: 1, height: 1 };
   let ratio = 1;
@@ -72,13 +92,13 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       return { place, marker };
     });
     stranded = document.createElement('span');
-    stranded.className = 'map-place';
-    stranded.setAttribute('role', 'img');
-    stranded.setAttribute('aria-label', STRANDED_MARK.name);
-    stranded.title = STRANDED_MARK.name;
-    stranded.style.setProperty('--badge', STRANDED_MARK.color);
-    stranded.innerHTML = badgeMarkup(STRANDED_MARK);
-    layer.append(stranded);
+    workshop = document.createElement('span');
+    for (const element of [stranded, workshop]) {
+      element.className = 'map-place';
+      element.setAttribute('role', 'img');
+      layer.append(element);
+    }
+    showPicture(workshop, WORKSHOP_MARK);
     you.innerHTML = arrowMarkup();
   }
 
@@ -204,8 +224,14 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     for (const { place, marker } of markers) {
       marker.style.transform = `translate(${ox + place.x * s}px, ${oy + place.z * s}px) translate(-50%, -50%)`;
     }
-    stranded.classList.toggle('tucked', !STRANDED_MARK.shown);
-    stranded.style.transform = `translate(${ox + STRANDED_MARK.x * s}px, ${oy + STRANDED_MARK.z * s}px) translate(-50%, -50%)`;
+    for (const [element, mark] of [
+      [stranded, STRANDED_MARK],
+      [workshop, WORKSHOP_MARK],
+    ]) {
+      showPicture(element, mark);
+      element.classList.toggle('tucked', !mark.shown);
+      element.style.transform = `translate(${ox + mark.x * s}px, ${oy + mark.z * s}px) translate(-50%, -50%)`;
+    }
     // Forward is -Z at heading 0 and turns anticlockwise as the heading grows; the arrow points up.
     you.style.transform = `translate(${ox + player.x * s}px, ${oy + player.z * s}px) translate(-50%, -50%) rotate(${-player.heading}rad)`;
   }

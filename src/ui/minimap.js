@@ -2,7 +2,16 @@
 // up. Places a little beyond its edge are pinned to the rim the way they lie. Each draw is one
 // turned copy of a piece of the map's picture and a few stamped badges, about thirty times a
 // second and only when the car has moved.
-import { ARROW, MAP_EXTENT, MAP_PLACES, PAPER, STRANDED_MARK, badgeImage } from './mapart.js';
+import {
+  ARROW,
+  HELP_PICTURES,
+  MAP_EXTENT,
+  MAP_PLACES,
+  PAPER,
+  STRANDED_MARK,
+  WORKSHOP_MARK,
+  badgeImage,
+} from './mapart.js';
 
 /** How far the map reaches from the car to the minimap's edge, in metres. */
 const REACH = 320;
@@ -36,7 +45,12 @@ export function createMinimap(button, picture, car) {
     size = button.clientWidth;
     ratio = Math.min(devicePixelRatio || 1, 2);
     canvas.width = canvas.height = Math.round(size * ratio);
-    badges = new Map([...MAP_PLACES, STRANDED_MARK].map(place => [place.id, badgeImage(place, BADGE * ratio)]));
+    badges = new Map(
+      [...MAP_PLACES, ...Object.values(HELP_PICTURES), WORKSHOP_MARK].map(place => [
+        place.id,
+        badgeImage(place, BADGE * ratio),
+      ]),
+    );
     last = null;
   }
 
@@ -66,8 +80,8 @@ export function createMinimap(button, picture, car) {
       // The badges stay upright as the map turns under them. Where they would crowd each
       // other, the more important ones show.
       const shown = [];
-      // The stranded traveller, while it waits, goes with the places.
-      const places = STRANDED_MARK.shown ? [...MAP_PLACES, STRANDED_MARK] : MAP_PLACES;
+      // The traveller who needs help, while it waits, and the workshop to tow it to, go with the places.
+      const places = [...MAP_PLACES, ...[STRANDED_MARK, WORKSHOP_MARK].filter(mark => mark.shown)];
       for (const place of places) {
         const dx = place.x - x;
         const dz = place.z - z;

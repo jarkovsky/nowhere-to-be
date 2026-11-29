@@ -291,18 +291,57 @@ export const MAP_PLACES = Object.keys(PLACE_ICONS).flatMap(id =>
 );
 
 /**
- * The stranded traveller, while it waits in its ditch: a picture like the places', and where it
- * is, which the game keeps up to date. It isn't one of the places, so it can't be picked.
+ * The pictures for the people who need help, one for each kind: a car in mud, in snow, in a
+ * ford, a fallen tree, a car with its bonnet up, and the workshop it is towed to.
  */
-export const STRANDED_MARK = {
-  id: 'stranded',
-  name: 'Stranded traveller',
-  color: '#d9822b',
-  d: 'M3 15v-3.5l2.2-3h6.6l2.8 3H20V15ZM7 15a2 2 0 0 0 4 0M13.5 15a2 2 0 0 0 4 0M2.5 20q2.4-1.8 4.8 0t4.9 0 4.8 0 4.5 0',
-  shown: false,
-  x: 0,
-  z: 0,
+export const HELP_PICTURES = {
+  ditch: {
+    id: 'stranded',
+    name: 'Stranded traveller',
+    color: '#d9822b',
+    d: 'M3 15v-3.5l2.2-3h6.6l2.8 3H20V15ZM7 15a2 2 0 0 0 4 0M13.5 15a2 2 0 0 0 4 0M2.5 20q2.4-1.8 4.8 0t4.9 0 4.8 0 4.5 0',
+  },
+  snow: {
+    id: 'stranded-snow',
+    name: 'Car in the snow',
+    color: '#5e9cc9',
+    d: 'M3 16v-3l2-2.8h5.4l2.4 2.8H16V16ZM6 16a1.8 1.8 0 0 0 3.6 0M11.4 16a1.8 1.8 0 0 0 3.6 0M2.5 20.5q4-3 9.5-1t9.5 1M19 2.5v5.5M16.6 3.9l4.8 2.7M21.4 3.9l-4.8 2.7',
+  },
+  ford: {
+    id: 'stranded-ford',
+    name: 'Car in a ford',
+    color: '#3f9cc4',
+    d: 'M5 13v-3l2-2.8h5.4l2.4 2.8H18V13ZM2.5 16.2q2.4-1.8 4.8 0t4.9 0 4.8 0 4.5 0M2.5 20.2q2.4-1.8 4.8 0t4.9 0 4.8 0 4.5 0',
+  },
+  tree: {
+    id: 'stranded-tree',
+    name: 'Fallen tree',
+    color: '#6f8f3a',
+    d: 'M3 14.5h14.5a2.6 2.6 0 0 1 0 5.2H3ZM17.6 15.9a1.2 1.2 0 0 1 0 2.4M7 14.5l-1.6-4.6M12 14.5l1.8-5M10 14.5l-.4-3.6',
+  },
+  breakdown: {
+    id: 'stranded-breakdown',
+    name: 'Broken-down car',
+    color: '#c8453a',
+    d: 'M2.5 18v-4l2.2-3h6.6l2.6 3H19v4ZM6 18a2 2 0 0 0 4 0M13 18a2 2 0 0 0 4 0M11.3 11l3.2-3.6M17.5 3.5l3 5.4h-6Z',
+  },
 };
+export const WORKSHOP_PICTURE = {
+  id: 'workshop',
+  name: 'Workshop',
+  color: '#4f7ea8',
+  d: 'M3 20.5V10l9-6 9 6v10.5ZM7.5 20.5V13.5h9v7M7.5 16.9h9',
+};
+
+/**
+ * The traveller who needs help, while it waits: a picture like the places', and where it is,
+ * which the game keeps up to date, with the picture for its kind. It isn't one of the places,
+ * so it can't be picked.
+ */
+export const STRANDED_MARK = { ...HELP_PICTURES.ditch, shown: false, x: 0, z: 0 };
+
+/** Where a broken-down car being towed is to go, while it is on the rope: the nearest workshop. */
+export const WORKSHOP_MARK = { ...WORKSHOP_PICTURE, shown: false, x: 0, z: 0 };
 
 /** A place's badge as markup: the coloured circle comes from CSS (`--badge`). */
 export function badgeMarkup({ d, solid }) {
