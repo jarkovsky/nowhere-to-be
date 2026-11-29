@@ -70,6 +70,10 @@
     "gap-under at 910.9, 58.9, -955.7": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge.",
     "gap-under at 912.2, 58.9, -956.7": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge."
   },
+  "landmark.rockfolk": {
+    "floating at 830.7, 72.8, -832.5": "The climbers and the one holding their rope: two of them hang on the face of a tower of the town, which is drawn as part of its district (rocks-town), and the rope and the bolt it hangs from are fixed to the rock too, so they touch nothing in this landmark.",
+    "floating at 819.1, 83.4, -834.3": "The rope bridge between two tower tops, high over the street: its ends are fixed to towers that are drawn as part of the town's district (rocks-town), not to anything in this landmark."
+  },
   "model.nature.pine.far": {
     "floating at 0.0, 4.0, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "floating at 0.0, 5.8, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",

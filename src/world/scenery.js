@@ -110,6 +110,7 @@ import {
 } from './placing.js';
 import { lakelandTakes } from './lakeland.js';
 import { rocktownIsClear, rocktownTakes } from './rocktown.js';
+import { rockTaken } from './rockplan.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
 import { createScatter } from './scatter.js';
@@ -1881,7 +1882,7 @@ function buildRocktownScenery(scatter, obstacles) {
     if (!rocktownTakes(x, z) || ROCKTOWN.road.isNear(x, z, 12)) continue;
     const inside = inRocktown(x, z, 4);
     // Beyond the fence the woods are thinner: only seen from afar.
-    if ((!inside && thin < 0.45) || (inside && !rocktownIsClear(x, z, 7))) continue;
+    if ((!inside && thin < 0.45) || (inside && (!rocktownIsClear(x, z, 7) || rockTaken(x, z, 7.5)))) continue;
     const woods = smoothstep(fractalNoise(x / 130 + 4.1, z / 130 + 8.6, 2, 547), 0.4, 0.66);
     // The heath is open, the plateau a little less so.
     const plateau = terrainHeight(x, z) > ROCKTOWN.heath + 20;
@@ -1937,7 +1938,8 @@ function buildRocktownScenery(scatter, obstacles) {
     const rock = { x, z, scale: size, rotation: landRandom() * 6.3, tilt: (landRandom() - 0.5) * 0.3, sx: 1.3 };
     const shape = Math.floor(landRandom() * shapes.length);
     const color = new THREE.Color().setHSL(0.09 + landRandom() * 0.03, 0.28, 0.62 + landRandom() * 0.1);
-    if (!rocktownTakes(x, z) || !rocktownIsClear(x, z, 14) || steep(x, z) > 0.6) continue;
+    if (!rocktownTakes(x, z) || !rocktownIsClear(x, z, 14) || steep(x, z) > 0.6 || rockTaken(x, z, size * 1.05 + 6.5))
+      continue;
     if (byFence(rock) || !roomy(x, z, size * 1.05)) continue;
     const matrix = placed(rock, 0.18);
     boulders.push({ matrix, color, shape });

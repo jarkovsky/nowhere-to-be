@@ -96,6 +96,10 @@ const PLACES = [
     "const s = L.SPANS.find(s => s.id === 'rock-trestle'); const p = L.TRACKS.find(t => t.id === 'rock-loop').path.at(s.from - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],
   [
+    'rock town street',
+    "const p = L.TRACKS.find(t => t.id === 'rock-loop').path.at(1496); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
     'rock town plateau',
     "const p = L.TRACKS.find(t => t.id === 'crawl').path.at(1150); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],

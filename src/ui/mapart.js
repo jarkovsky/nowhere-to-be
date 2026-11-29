@@ -5,6 +5,7 @@
 import { clamp, fractalNoise, lerp, smoothstep } from '../core/math.js';
 import * as layout from '../world/layout.js';
 import { snowCover, terrainHeight, waterLevel } from '../world/terrain.js';
+import { ROCK_PIECES } from '../world/rockplan.js';
 
 const {
   AIRFIELD,
@@ -792,6 +793,7 @@ function regions() {
       shows: rocktownShows,
       fences: [FENCES[3]],
       boxes: [{ ...rockSquare, only: (x, z) => inRocktown(x, z, 2) }],
+      marks: ROCK_PIECES,
     },
     lakeland: {
       x0: square.x0,
@@ -902,6 +904,31 @@ function* paintWater(ctx, region, box) {
  * frames: the ground shaded by the lie of the land as if lit from the north-west, the still
  * water, then the lines. Returns the finished canvas.
  */
+const ROCK_MARK = '#d9c9a6';
+const ROCK_MARK_EDGE = '#8d7a5a';
+
+/**
+ * Small rock marks, a paler fill with a darker edge, one for each tower of sandstone and a longer one
+ * along each buttress of the scarp, with the ctx already set to the picture's metres.
+ */
+function drawRockMarks(ctx, pieces) {
+  ctx.lineCap = 'round';
+  for (const { kind, solid } of pieces) {
+    const [x0, z0, x1, z1] =
+      solid.ax === undefined ? [solid.x, solid.z, solid.x, solid.z] : [solid.ax, solid.az, solid.bx, solid.bz];
+    const width = kind === 'buttress' ? 4.4 : Math.max(3.4, solid.radius * 1.5);
+    ctx.beginPath();
+    ctx.moveTo(x0, z0);
+    ctx.lineTo(x1, z1);
+    ctx.strokeStyle = ROCK_MARK_EDGE;
+    ctx.lineWidth = width + 1.4;
+    ctx.stroke();
+    ctx.strokeStyle = ROCK_MARK;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+}
+
 function* paintRegion(region) {
   // The ground's colours are worked out at half the pixels and smoothed up: the height grid is 4 m apart anyway.
   const half = region.px / 2;
@@ -961,6 +988,7 @@ function* paintRegion(region) {
   const scale = region.px / region.size;
   ctx.setTransform(scale, 0, 0, scale, -region.x0 * scale, -region.z0 * scale);
   drawMapLines(ctx, scale, region.fences);
+  if (region.marks) drawRockMarks(ctx, region.marks);
   return picture;
 }
 

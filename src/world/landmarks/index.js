@@ -5,6 +5,11 @@ import { buildTunnel, insideTunnel as insideEchoTunnel } from './tunnel.js';
 import { buildWaterfall } from './waterfall.js';
 import { buildBeckFalls } from './beckfalls.js';
 import { buildRockRails } from './rockrails.js';
+import { ROCK_DISTRICTS, buildRockDistrict } from './rocktowers.js';
+import { buildRockCastle } from './rockcastle.js';
+import { buildRockTunnel, insideRockTunnel, rockTunnelLight } from './rocktunnel.js';
+import { buildRockFalls } from './rockfalls.js';
+import { buildRockFolk } from './rockfolk.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -41,17 +46,22 @@ import { buildCrash } from './crash.js';
 import { buildMine } from './mine.js';
 import { buildLogging } from './logging.js';
 import { buildRoughGround } from './roughground.js';
-import { buildVallavik } from './vallavik.js';
+import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
 import { HELIPAD, KRYSTOF, SPANS, inVallavikTunnel } from '../layout.js';
 import { SIGHT } from '../sight.js';
 import { runInSlices, runToEnd } from '../../core/slices.js';
 
-export { tunnelLight } from './vallavik.js';
+/** The light on whatever is driving through a tunnel at (x, z), and how far under cover it is: the mountain tunnel's or the rock town's. */
+export function tunnelLight(x, z) {
+  const light = vallavikLight(x, z);
+  return light.cover > 0 ? light : rockTunnelLight(x, z);
+}
 
-/** True inside either tunnel: the one under Echo Mountain or the one through the mountain by the fjord. */
-export const insideTunnel = (x, z) => insideEchoTunnel(x, z) || inVallavikTunnel(x, z) !== null;
+/** True inside any of the tunnels: the one under Echo Mountain, the one through the mountain by the fjord or the rock town's. */
+export const insideTunnel = (x, z) =>
+  insideEchoTunnel(x, z) || inVallavikTunnel(x, z) !== null || insideRockTunnel(x, z);
 
 /** Closer than this a landmark stays in the picture even out of view: its shadow may fall into view. */
 const CLOSE = 300;
@@ -165,6 +175,11 @@ function* landmarkSlices(scene, obstacles) {
   own('heaps', group => buildHeaps(group));
   for (const home of CRITTER_HOMES) own(`critter-${home.id}`, home.build);
   own('rockrails', buildRockRails);
+  for (const district of ROCK_DISTRICTS) own(`rocks-${district}`, buildRockDistrict(district));
+  own('rockcastle', buildRockCastle);
+  const rockTunnel = own('rocktunnel', buildRockTunnel);
+  const rockFalls = own('rockfalls', buildRockFalls);
+  const rockFolk = own('rockfolk', buildRockFolk);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -203,6 +218,7 @@ function* landmarkSlices(scene, obstacles) {
       ...vallavik.occluders,
       // The camera keeps out of the castle's tower; its low walls it simply rides over.
       ...castle.occluders,
+      ...rockTunnel.occluders,
     ],
     /** The level crossing: where traffic waits, and the barriers while they are down. */
     crossing,
@@ -228,6 +244,8 @@ function* landmarkSlices(scene, obstacles) {
       const near = places;
       if (near.waterfall.near) waterfall.update(time);
       if (near.beckfalls.near) beckFalls.update(time);
+      if (near.rockfalls.near) rockFalls.update(time);
+      if (near.rockfolk.near) rockFolk.update(time);
       if (near.hamlet.near) hamlet.update(time);
       if (near.camp.near) camps.update(time, night);
       if (near.farm.near) farm.update(time);

@@ -37,6 +37,11 @@ import { buildBeckFalls } from '../world/landmarks/beckfalls.js';
 import { buildCastle } from '../world/landmarks/castle.js';
 import { buildHamlet } from '../world/landmarks/hamlet.js';
 import { buildRoughGround } from '../world/landmarks/roughground.js';
+import { ROCK_DISTRICTS, buildRockDistrict } from '../world/landmarks/rocktowers.js';
+import { buildRockCastle } from '../world/landmarks/rockcastle.js';
+import { buildRockTunnel } from '../world/landmarks/rocktunnel.js';
+import { buildRockFalls } from '../world/landmarks/rockfalls.js';
+import { buildRockFolk } from '../world/landmarks/rockfolk.js';
 import { buildHeaps } from '../world/heaps.js';
 import { CRITTER_HOMES } from '../world/landmarks/critterhomes.js';
 import { HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
@@ -99,5 +104,10 @@ export const LANDMARKS = {
   hamlet: buildHamlet,
   roughground: buildRoughGround,
   heaps: scene => buildHeaps(scene),
+  rockcastle: buildRockCastle,
+  rocktunnel: buildRockTunnel,
+  rockfalls: buildRockFalls,
+  rockfolk: buildRockFolk,
+  ...Object.fromEntries(ROCK_DISTRICTS.map(district => [`rocks-${district}`, buildRockDistrict(district)])),
   ...Object.fromEntries(CRITTER_HOMES.map(home => [`critter-${home.id}`, home.build])),
 };
