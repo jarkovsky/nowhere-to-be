@@ -148,7 +148,7 @@ const shapeSolid = piece => piece.solid;
 /** The land's own trees and rocks, and the rail's posts as small circles. */
 const natural = [
   ...scenery.obstacles.filter(o => o.x !== undefined && rocktownTakes(o.x, o.z)),
-  ...ROCK_RAILS.flat().map(p => ({ x: p.x, z: p.z, radius: 0.3 })),
+  ...ROCK_RAILS.flat().map(p => ({ x: p.x, z: p.z, radius: 0.3, rail: true })),
 ];
 
 test('the rock town has its sandstone: towers 8 to 28 m tall and 4 to 9 m across, buttresses, mushroom and balanced rocks', () => {
@@ -242,6 +242,8 @@ test('no gap of 1 to 5.7 m is left between two solid things that a car could dri
     const near = [...index.near((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + s.radius + 12)];
     for (const other of near) {
       if (other === s) continue;
+      // A rail on the top of a rib or a wall is not beside a tower at its foot: no car is between them.
+      if (other.rail && Math.abs(terrainHeight(other.x, other.z) - terrainHeight(p.x, p.z)) > 4) continue;
       const between = nearestBetween(s, other);
       if (!(between.gap > SLIT && between.gap < MIN_GAP)) continue;
       assert.ok(

@@ -6,7 +6,11 @@ import { terrainHeight } from '../terrain.js';
 
 export function buildRockRails(group, obstacles) {
   const fences = createFences();
-  for (const line of ROCK_RAILS) fences.add(line.map(({ x, z }) => ({ x, y: terrainHeight(x, z), z })));
+  for (const line of ROCK_RAILS) {
+    // A corner is traced twice, once for each run that meets at it: one post stands there, not two with no rail between.
+    const posts = line.filter((p, i) => i === 0 || Math.hypot(p.x - line[i - 1].x, p.z - line[i - 1].z) > 0.05);
+    fences.add(posts.map(({ x, z }) => ({ x, y: terrainHeight(x, z), z })));
+  }
   group.add(fences.mesh());
   obstacles.push(...fences.obstacles);
 }

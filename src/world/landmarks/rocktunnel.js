@@ -118,6 +118,12 @@ export function buildRockTunnel(group, obstacles) {
       return { x: p.x - p.dz * side * edge, z: p.z + p.dx * side * edge };
     });
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 1.4 });
+    // The stonework is solid from the wall back to the face of the cutting, so nothing is behind a wall.
+    const [c, d] = [-ROOFED - 1.5, ROOFED + 1.5].map(along => {
+      const p = LOOP.at(TUNNEL_AT + along);
+      return { x: p.x - p.dz * side * (edge + 3.2), z: p.z + p.dx * side * (edge + 3.2) };
+    });
+    obstacles.push({ ax: c.x, az: c.z, bx: d.x, bz: d.z, radius: 1.9 });
   }
   return { occluders: [mesh] };
 }

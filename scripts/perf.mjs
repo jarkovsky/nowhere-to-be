@@ -103,6 +103,10 @@ const PLACES = [
     'rock town plateau',
     "const p = L.TRACKS.find(t => t.id === 'crawl').path.at(1150); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],
+  [
+    'rock town bog',
+    "const z = L.STALL_ZONES.find(z => z.id === 'bog-1'); const p = L.ROCKTOWN.paths.crawl.at(z.from - 14); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
 ];
 
 const server = await startServer();

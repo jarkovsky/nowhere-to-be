@@ -590,7 +590,7 @@ function rocktownGround(x, z) {
   if (fromCastle < castle.foot) h += castle.height * (1 - smoothstep(fromCastle, castle.top, castle.foot) ** 0.8);
   // The rib of rock across the easy track, and the cutting through it, level with the heath.
   const rib = spurRib(a, c, x, z);
-  if (rib > -Infinity) h = Math.max(h, lerp(rib, h, 1 - smoothstep(Math.abs(a - spur.a), 10.5, 13)));
+  if (rib > -Infinity && Math.abs(a - spur.a) > 10.5) h = Math.max(h, rib);
   // The hollows of the lake and the marsh: a gentle beach of sand on the lake's side towards the
   // square, steeper banks round the rest of it, and flat wet ground round the marsh's pond.
   const lake = ROCKTOWN.outside(a, c, ROCKTOWN.lake);
@@ -676,10 +676,9 @@ function ravineFloor(s) {
 function spurRib(a, c, x, z) {
   const { spur } = ROCKTOWN;
   const [near, far] = spur.reach;
-  if (a > near) return -Infinity;
-  const rib =
-    (1 - smoothstep(Math.abs(c - spur.c), spur.through / 2 - 4, spur.through / 2)) * smoothstep(a, far, far + 12);
-  return rib > 0 ? heathLevel(spur.a, x, z) + spur.height * rib : -Infinity;
+  // Its faces are one step of the grid, never eased over several, so none is a slope a car could climb.
+  if (a > near || a < far || Math.abs(c - spur.c) > spur.through / 2 - 2) return -Infinity;
+  return heathLevel(spur.a, x, z) + spur.height;
 }
 
 /**
@@ -1765,7 +1764,7 @@ export function buildHeightField() {
   // down, from a little beyond the edge of its floor.
   forEachVertexNear(ROCKTOWN.spur.x, ROCKTOWN.spur.z, ROCKTOWN.spur.through + 30, (vertex, x, z) => {
     const { a, c } = ROCKTOWN.local(x, z);
-    if (Math.abs(a - ROCKTOWN.spur.a) < 13 || ROCK_TRAIL.path.isNear(x, z, 12)) return;
+    if (Math.abs(a - ROCKTOWN.spur.a) < 10.5 || ROCK_TRAIL.path.isNear(x, z, 12)) return;
     heights[vertex] = Math.max(heights[vertex], spurRib(a, c, x, z));
   });
   // The slabs' faces are then laid exactly on the grid's points across the trail's width, so each

@@ -10,6 +10,7 @@ import { buildRockCastle } from './rockcastle.js';
 import { buildRockTunnel, insideRockTunnel, rockTunnelLight } from './rocktunnel.js';
 import { buildRockFalls } from './rockfalls.js';
 import { buildRockFolk } from './rockfolk.js';
+import { buildTrail } from './trail.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -103,15 +104,19 @@ export function reachOf(group, room = true) {
 function* landmarkSlices(scene, obstacles) {
   /** Each landmark's group, the sphere it lies in, whether it is near enough to be made out and whether it is in the scene. */
   const places = {};
-  /** `roams` is how much further than it is built anything in it wanders, where that is a long way. */
-  const own = (name, build, roams = 0) => {
+  /**
+   * `roams` is how much further than it is built anything in it wanders, where that is a long way.
+   * `sight` is how far off it is still drawn, for one too slight or too deep in the haze to be made
+   * out from across the map: a rail, or a rock tower a mile off.
+   */
+  const own = (name, build, roams = 0, sight = SIGHT) => {
     const group = new THREE.Group();
     group.name = name;
     scene.add(group);
     const before = obstacles.length;
     const result = build(group, obstacles);
     group.userData.obstacles = obstacles.slice(before);
-    places[name] = { group, sphere: reachOf(group), near: true, shown: true };
+    places[name] = { group, sphere: reachOf(group), near: true, shown: true, sight };
     places[name].sphere.radius += roams;
     return result;
   };
@@ -167,19 +172,24 @@ function* landmarkSlices(scene, obstacles) {
   const vallavik = own('vallavik', buildVallavik);
   yield 'vallavik';
   // Each of the lakeland's long bridges on its own, as they stand far apart.
-  for (const span of SPANS) own(`span-${span.id}`, (group, list) => buildSpan(span, group, list));
+  for (const span of SPANS)
+    own(`span-${span.id}`, (group, list) => buildSpan(span, group, list), 0, span.laid === 'rocktown' ? 1000 : SIGHT);
   own('shallows', buildShallows);
   const castle = own('castle', buildCastle);
   yield 'lakeland';
   const hamlet = own('hamlet', buildHamlet);
   own('heaps', group => buildHeaps(group));
   for (const home of CRITTER_HOMES) own(`critter-${home.id}`, home.build);
-  own('rockrails', buildRockRails);
-  for (const district of ROCK_DISTRICTS) own(`rocks-${district}`, buildRockDistrict(district));
-  own('rockcastle', buildRockCastle);
-  const rockTunnel = own('rocktunnel', buildRockTunnel);
-  const rockFalls = own('rockfalls', buildRockFalls);
-  const rockFolk = own('rockfolk', buildRockFolk);
+  // The rock town is a long way from the valley: its rails, posts and people are dropped where they
+  // would be a pixel or two, and its rock where the haze has all but hidden it. The rails and the
+  // trail's posts run all over the land, so theirs is counted from the land's edge.
+  own('rockrails', buildRockRails, 0, 300);
+  for (const district of ROCK_DISTRICTS) own(`rocks-${district}`, buildRockDistrict(district), 0, 1400);
+  own('rockcastle', buildRockCastle, 0, 1400);
+  const rockTunnel = own('rocktunnel', buildRockTunnel, 0, 900);
+  const rockFalls = own('rockfalls', buildRockFalls, 0, 900);
+  const rockFolk = own('rockfolk', buildRockFolk, 0, 900);
+  own('trail', buildTrail, 0, 300);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -200,7 +210,7 @@ function* landmarkSlices(scene, obstacles) {
       for (const place of Object.values(places)) {
         const { center, radius } = place.sphere;
         const distance = Math.hypot(center.x - eye.x, center.z - eye.z) - radius;
-        place.near = distance < SIGHT;
+        place.near = distance < place.sight;
         const shown = distance < CLOSE || (place.near && frustum.intersectsSphere(place.sphere));
         if (shown === place.shown) continue;
         place.shown = shown;

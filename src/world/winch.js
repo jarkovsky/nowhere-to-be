@@ -118,7 +118,7 @@ function ringMaterial(overGround) {
  * Which way the track of the stalling ground near (x, z) runs, as a car facing `heading` would drive
  * along it, or null where there is none.
  */
-function courseFor(x, z, heading) {
+export function courseFor(x, z, heading) {
   const zone = stallZoneAt(x, z, COURSE);
   if (!zone) return null;
   const { sample } = pathOf(zone).nearest(x, z);

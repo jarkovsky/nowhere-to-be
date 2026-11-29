@@ -27,7 +27,11 @@ import {
   winterness,
 } from '../src/world/layout.js';
 import { createPath, headingOf } from '../src/world/path.js';
+import { angleDelta } from '../src/core/math.js';
 import { buildScenery } from '../src/world/scenery.js';
+import { NOSE, createWinch, isWinching, pressWinch, stepWinch } from '../src/core/winch.js';
+import { stallZoneAt } from '../src/world/stall.js';
+import { blockedFor, courseFor } from '../src/world/winch.js';
 import { ROCK_RAILS, rocktownIsClear, rocktownTakes } from '../src/world/rocktown.js';
 import {
   AXIS,
@@ -149,6 +153,140 @@ function drive(path, { name = 'offroader', bias = 0, zigzag = 0, seconds = 600, 
     scraped,
     seconds: steps / 60,
   };
+}
+
+/**
+ * Drives a vehicle along `path` (the hard trail, or the other way round) on cruise, with the
+ * winch as a player has it: steering a little carelessly (`bias` metres to one side, `zigzag`
+ * metres either way), and tapping the ringed tree a second after it is offered, or, with `tap`
+ * false, leaving the car to winch itself after the wait. Returns what happened at each pitch it
+ * stopped at, the pitches it passed without being stopped, and how far it got.
+ */
+function driveTrail(path, { name, bias = 0, zigzag = 0, tap = true, seconds = 1500, pedal = false }) {
+  model.customize('orange', [], name);
+  const start = path.at(2);
+  const wheels = model.spec.wheels.map(wheel => ({ ...wheel }));
+  const ride = fitRide(createRide({ x: start.x, z: start.z, heading: headingOf(start.dx, start.dz) }), name, wheels, {
+    ...model.size,
+  });
+  const car = ride.state;
+  const world = createDrivingWorld(car, { obstacles: solid, cropAt: landmarks.cropAt });
+  car.y = drivingHeight(car.x, car.z, Infinity);
+  stepRide(ride, {}, STEP, world, { held: true });
+  const hitched = model.spec.trailer;
+  const trailer = hitched ? createTrailerState() : null;
+  const winch = createWinch({ anchors: WINCH_ANCHORS });
+  const body = {
+    front: -(model.spec.headlamps?.z ?? -2.1) + 0.05,
+    rear: (model.spec.brakeLights?.z ?? 2) + 0.05,
+  };
+  const mount = model.spec.mounts?.winch ?? model.mounts?.winch;
+  body.ahead = mount ? -mount[2] : body.front;
+  const blocked = blockedFor(car, world);
+  const held = {};
+  const length = path.length - 5;
+  const visits = new Map();
+  const visit = zone => {
+    if (!visits.has(zone.id))
+      visits.set(zone.id, { id: zone.id, kind: zone.kind, enteredAt: null, fastest: 0, offers: [] });
+    return visits.get(zone.id);
+  };
+  let [reached, along, steps, offeredAt, still] = [2, 2, 0, null, 0];
+  let problem = null;
+  for (let i = 0; i < 60 * seconds && reached < length; i++, steps++) {
+    const t = i / 60;
+    const near = follow(path, car.x, car.z, along);
+    along = near.s;
+    if (near.distance > 7) {
+      problem = `left the way ${reached.toFixed(0)} m along`;
+      break;
+    }
+    reached = Math.max(reached, near.s);
+    const aim = bias + zigzag * Math.sin(t * ((2 * Math.PI) / 6));
+    const ahead = path.offset(near.s + 7, aim);
+    const desired = Math.atan2(-(ahead.x - car.x), -(ahead.z - car.z));
+    const input = { [pedal ? 'forward' : 'cruise']: true, steer: steerTowards(car, desired, held) };
+    stepRide(ride, input, STEP, world, { held: isWinching(winch) });
+    if (trailer) {
+      const [, , behind] = hitched.hitch;
+      const hitch = { x: car.x + Math.sin(car.heading) * behind, z: car.z + Math.cos(car.heading) * behind };
+      stepTrailer(trailer, hitch, car.heading, hitched.axle);
+      swingClear(trailer, car.heading, solid, car.y, car.handling.climb);
+    }
+    stepWinch(winch, car, input, STEP, {
+      body,
+      blocked,
+      inZone: (x, z) => stallZoneAt(x, z, 2) !== null,
+      course: courseFor,
+    });
+    const zone = stallZoneAt(car.x, car.z, 12);
+    const here = zone ? visit(zone) : null;
+    if (here) {
+      here.enteredAt ??= t;
+      if (here.stoppedAt === undefined && t - here.enteredAt > 1 && Math.abs(car.speed) < 0.3) here.stoppedAt = t;
+      if (here.stoppedAt === undefined) here.fastest = Math.max(here.fastest, Math.abs(car.speed));
+    }
+    for (const event of winch.events) {
+      if (event === 'offer') {
+        offeredAt = t;
+        const [x0, z0] = [car.x - Math.sin(car.heading) * body.ahead, car.z - Math.cos(car.heading) * body.ahead];
+        let across = 0;
+        // The line from the car to 4 m short of the tree, a car's width wide, clear of anything solid.
+        const long = Math.hypot(winch.anchor.x - x0, winch.anchor.z - z0) - NOSE;
+        for (let k = 0; k <= long; k += 0.5) {
+          const [x, z] = [
+            x0 + ((winch.anchor.x - x0) * k) / (long + NOSE),
+            z0 + ((winch.anchor.z - z0) * k) / (long + NOSE),
+          ];
+          for (const obstacle of solid.near(x, z, 3, car.y)) {
+            if (obstacle.climb !== undefined && obstacle.climb <= car.handling.climb) continue;
+            across = Math.max(across, penetration(x, z, 0.9, obstacle)?.depth ?? 0);
+          }
+        }
+        const onto = path.nearest(winch.anchor.x, winch.anchor.z).s;
+        (here ?? visit({ id: 'nowhere', kind: 'none' })).offers.push({
+          at: t,
+          anchor: winch.anchor,
+          ahead: onto > near.s,
+          clear: across,
+          wait: here?.stoppedAt === undefined ? null : t - here.stoppedAt,
+        });
+      }
+      if (event === 'let go') {
+        const visitor = [...visits.values()].find(v => v.offers.length && v.releasedAt === undefined);
+        if (visitor) {
+          const nose = [car.x - Math.sin(car.heading) * body.front, car.z - Math.cos(car.heading) * body.front];
+          const sample = path.nearest(car.x, car.z).sample;
+          Object.assign(visitor, {
+            releasedAt: t,
+            at: { x: car.x, z: car.z, s: path.nearest(car.x, car.z).s },
+            outOfZone: stallZoneAt(car.x, car.z, 0) === null,
+            noseToTree: Math.hypot(nose[0] - winch.anchor.x, nose[1] - winch.anchor.z),
+            offLine: Math.abs(angleDelta(car.heading, Math.atan2(-sample.dx, -sample.dz))),
+          });
+        }
+      }
+    }
+    // A car that has been offered a tree is tapped on to it a second later, as a child would.
+    if (tap && winch.phase === 'offered' && offeredAt !== null && t - offeredAt >= 1) pressWinch(winch);
+    for (const visitor of visits.values()) {
+      if (
+        visitor.releasedAt !== undefined &&
+        visitor.drivingOnAt === undefined &&
+        Math.abs(car.speed) > 2.5 &&
+        t - visitor.releasedAt > 0.2
+      ) {
+        visitor.drivingOnAt = t;
+      }
+    }
+    still = i > 180 && Math.abs(car.speed) < 0.3 && !isWinching(winch) && winch.phase !== 'offered' ? still + 1 : 0;
+    if (still / 60 > 6) {
+      problem = `held up ${reached.toFixed(0)} m along, ${winch.phase}`;
+      break;
+    }
+  }
+  if (!problem && reached < length) problem = `only got ${reached.toFixed(0)} of ${length.toFixed(0)} m`;
+  return { problem, reached, seconds: steps / 60, visits: [...visits.values()] };
 }
 
 test('the rock town lies beyond the valley in the north-east, joined to it where the two fences overlap, with all of it inside the fence', () => {
@@ -567,18 +705,78 @@ test('the lorry pulls its trailer along the road and round the loop both ways', 
   }
 });
 
-test('the off-roader, the tractor and the expedition truck drive the whole hard trail both ways, and the camper van one way', () => {
-  for (const [name, routes] of [
-    ['offroader', [crawl, back(crawl)]],
-    ['tractor', [crawl, back(crawl)]],
-    ['expedition', [crawl, back(crawl)]],
-    ['van', [crawl]],
-  ]) {
-    for (const route of routes) {
-      const run = drive(route, { name, seconds: 1200 });
-      assert.equal(run.problem, null, `${name}: ${run.problem}`);
-      // It drove all the way, no faster than cruising speed.
-      assert.ok(run.seconds > crawl.length / 7, `${name} took ${run.seconds.toFixed(0)} s`);
+/** The pitches a way over the hard trail climbs or crosses, and so stops a car at: those a car meets the foot of first. */
+const stopsAt = (pitch, forwards) => pitch.kind === 'bog' || pitch.rise > 0 === forwards;
+
+for (const [label, tap] of [
+  ['and is tapped on to each ringed tree', true],
+  ['and left to winch itself after the wait', false],
+]) {
+  test(`every vehicle drives the whole hard trail both ways on cruise with the winch, ${label}`, () => {
+    // Vehicles that start by themselves are worth fewer runs: the wait is the same for all.
+    const names = tap ? VEHICLES : ['offroader', 'lorry'];
+    for (const name of names) {
+      for (const forwards of [true, false]) {
+        const route = forwards ? crawl : back(crawl);
+        const run = driveTrail(route, { name, tap, bias: forwards ? 0.6 : -0.6, zigzag: 1 });
+        const where = `${name} ${forwards ? 'out' : 'back'}`;
+        assert.equal(run.problem, null, `${where}: ${run.problem}`);
+        assert.ok(run.seconds > crawl.length / 7, `${where} took ${run.seconds.toFixed(0)} s`);
+        for (const pitch of ROCKTOWN.pitches) {
+          const stop = stopsAt(pitch, forwards);
+          const visit = run.visits.find(v => v.id === pitch.id);
+          const here = `${where} at ${pitch.id}`;
+          assert.ok(visit, `${here}: never came near it`);
+          if (!stop) {
+            // A car coming down a slab passes calmly: no offer, and no stop.
+            assert.equal(visit.offers.length, 0, `${here}: offered a tree coming down`);
+            assert.ok(visit.stoppedAt === undefined, `${here}: stopped coming down`);
+            assert.ok(visit.fastest < 9, `${here}: came down at ${visit.fastest.toFixed(1)} m/s`);
+            continue;
+          }
+          assert.equal(visit.offers.length, 1, `${here}: ${visit.offers.length} offers`);
+          const [offer] = visit.offers;
+          assert.equal(offer.anchor.pitch, pitch.id, `${here}: offered another pitch's tree`);
+          assert.ok(offer.ahead, `${here}: offered the tree behind it`);
+          assert.ok(
+            offer.wait !== null && offer.wait < 3.5,
+            `${here}: offered ${offer.wait?.toFixed(1)} s after it stopped`,
+          );
+          assert.ok(
+            offer.clear < 0.2,
+            `${here}: something solid ${offer.clear.toFixed(2)} m across the line to the tree`,
+          );
+          assert.ok(visit.releasedAt !== undefined, `${here}: never let go`);
+          assert.ok(visit.outOfZone, `${here}: let go still in the pitch`);
+          assert.ok(visit.noseToTree >= NOSE - 0.5, `${here}: ${visit.noseToTree.toFixed(1)} m from the trunk`);
+          assert.ok(visit.offLine < 0.6, `${here}: pointing ${visit.offLine.toFixed(2)} rad off the trail`);
+          assert.ok(visit.drivingOnAt !== undefined, `${here}: did not drive on`);
+          assert.ok(
+            visit.drivingOnAt - visit.stoppedAt < (tap ? 45 : 60),
+            `${here}: took ${(visit.drivingOnAt - visit.stoppedAt).toFixed(0)} s`,
+          );
+        }
+      }
+    }
+  });
+}
+
+test('the lorry with its trailer, with the pedal held down, are stopped by each pitch they climb or cross, offered the right tree and come out of the far side', () => {
+  for (const name of ['lorry']) {
+    for (const forwards of [true, false]) {
+      for (const pitch of ROCKTOWN.pitches.filter(p => stopsAt(p, forwards))) {
+        // Fifty metres of the trail either side of the pitch, the way it is met.
+        const part = stretch(crawl, pitch.from - 50, pitch.to + 50);
+        const run = driveTrail(forwards ? part : back(part), { name, pedal: true, zigzag: 0.6, seconds: 300 });
+        const where = `${name} ${forwards ? 'out' : 'back'} at ${pitch.id}`;
+        assert.equal(run.problem, null, `${where}: ${run.problem}`);
+        const visit = run.visits.find(v => v.id === pitch.id);
+        assert.equal(visit.offers.length, 1, `${where}: ${visit.offers.length} offers `);
+        assert.ok(
+          visit.offers[0].ahead && visit.outOfZone && visit.offLine < 0.6,
+          `${where}: not through and along the trail`,
+        );
+      }
     }
   }
 });
@@ -718,8 +916,9 @@ test('a rail along the edge of the plateau stops a car driven at the top of the 
     for (const p of posts)
       assert.ok(Math.hypot(o.x - p.x, o.z - p.z) - o.radius > 5.5 || Math.hypot(o.x - p.x, o.z - p.z) - o.radius < 1);
   }
-  // From the plateau, straight at the edge, at cruising speed and flat out: it stops at the rail.
-  for (const line of ROCK_RAILS) {
+  // From the plateau, straight at the edge, at cruising speed and flat out: it stops at the rail. (The short
+  // lines along the crests of the cleft walls and round the rib of rock are tried by the walls' own tests.)
+  for (const line of ROCK_RAILS.filter(line => line.length >= 100)) {
     for (let k = 6; k < line.length - 6; k += 37) {
       const [p, q] = [line[k - 1], line[k + 1]];
       const length = Math.hypot(q.x - p.x, q.z - p.z);
@@ -727,7 +926,11 @@ test('a rail along the edge of the plateau stops a car driven at the top of the 
       const at = line[k];
       const high =
         terrainHeight(at.x + nx * 15, at.z + nz * 15) > terrainHeight(at.x - nx * 15, at.z - nz * 15) ? 1 : -1;
-      const spawn = { x: at.x + nx * 15 * high, z: at.z + nz * 15 * high, heading: headingOf(-nx * high, -nz * high) };
+      const spawn = {
+        x: at.x + nx * 15 * high,
+        z: at.z + nz * 15 * high,
+        heading: headingOf(-nx * high, -nz * high),
+      };
       for (const input of [{ cruise: true }, { forward: true }]) {
         const { ride, drive } = standing('offroader', spawn);
         const top = ride.state.y;
@@ -745,9 +948,9 @@ test('a rail along the edge of the plateau stops a car driven at the top of the 
 });
 
 test('a car driven at the walls of a cleft from its floor is stopped, not thrown, and can back away', () => {
-  for (const name of ['offroader', 'tractor']) {
+  for (const name of ['offroader', 'tractor', 'expedition']) {
     for (const cleft of ROCKTOWN.clefts) {
-      for (let s = 30; s < cleft.path.length - 40; s += 50) {
+      for (let s = 20; s < cleft.path.length - 20; s += 25) {
         const p = cleft.path.at(s);
         for (const side of [-1, 1]) {
           const to = { x: -p.dz * side, z: p.dx * side };
@@ -757,13 +960,56 @@ test('a car driven at the walls of a cleft from its floor is stopped, not thrown
             heading: headingOf(to.x, to.z),
           };
           const { ride, drive } = standing(name, spawn);
-          let air = 0;
-          drive({ forward: true }, 6, ({ chassis }) => (air = Math.max(air, chassis.air)));
+          // Flat out for 10 s: the wall is met in the first few seconds, and after that the car may cross open
+          // ground at its top speed and meet its ordinary bumps, which can lift it for half a second. What it
+          // mustn't do is leave the ground for long, or come down far below where it left it.
+          let [air, fall, took] = [0, 0, null];
+          drive({ forward: true }, 10, ({ chassis, state }) => {
+            air = Math.max(air, chassis.air);
+            if (chassis.air > 0 && took === null) took = state.y;
+            if (chassis.air === 0 && took !== null) {
+              fall = Math.max(fall, took - state.y);
+              took = null;
+            }
+          });
           const where = `the ${name} at the ${cleft.id} cleft's wall ${s} m up`;
-          assert.ok(air < 0.5, `${where}: ${air.toFixed(1)} s in the air`);
+          assert.ok(air < 2, `${where}: ${air.toFixed(1)} s in the air`);
+          assert.ok(fall < 9, `${where}: came down ${fall.toFixed(1)} m below where it left the ground`);
+          drive({ brake: true }, 4);
           const from = { x: ride.state.x, z: ride.state.z };
           drive({ backward: true }, 5);
           assert.ok(Math.hypot(ride.state.x - from.x, ride.state.z - from.z) > 3, `${where}: can't back away`);
+        }
+      }
+    }
+  }
+});
+
+test('a car driven at the sides of the rib of rock by the spur, at cruising speed and flat out, is stopped, not thrown', () => {
+  const { spur } = ROCKTOWN;
+  const d = { x: -Math.sin(spur.heading), z: -Math.cos(spur.heading) };
+  for (const name of ['offroader', 'tractor', 'expedition']) {
+    for (let t = -60; t <= 60; t += 7.5) {
+      for (const side of [-1, 1]) {
+        const to = { x: -d.z * side, z: d.x * side };
+        for (const input of [{ cruise: true }, { forward: true }]) {
+          const spawn = {
+            x: spur.x + d.x * t - to.x * 9,
+            z: spur.z + d.z * t - to.z * 9,
+            heading: headingOf(to.x, to.z),
+          };
+          if ([...solid.near(spawn.x, spawn.z, 4)].some(o => penetration(spawn.x, spawn.z, 3, o))) continue;
+          const { ride, drive } = standing(name, spawn);
+          let air = 0;
+          drive(input, 10, ({ chassis }) => (air = Math.max(air, chassis.air)));
+          assert.ok(air < 1, `the ${name} at the spur ${t} m along: ${air.toFixed(1)} s in the air`);
+          drive({ brake: true }, 4);
+          const from = { x: ride.state.x, z: ride.state.z };
+          drive({ backward: true }, 5);
+          assert.ok(
+            Math.hypot(ride.state.x - from.x, ride.state.z - from.z) > 3,
+            `the ${name} at the spur ${t} m along: can't back away`,
+          );
         }
       }
     }

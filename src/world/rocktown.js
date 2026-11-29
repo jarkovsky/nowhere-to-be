@@ -33,7 +33,7 @@ const OWN_TRACKS = TRACKS.filter(track => track.laid === 'rocktown');
  * fall, and round the high ground at the land's west edge, where the valley's mountains come down
  * into it. It is found from the ground itself: where ground high above the heath, and gentle, gives
  * on to ground falling away more steeply than any track, the rail stands a metre and a half back
- * from the edge, and it stops short of every way that comes up on to the plateau. Two lines never
+ * from the edge, and it stops short of every way that comes up on to the plateau. Where the crest of a cleft's wall is thin, with the ground falling away steeply beyond it, a line stands along the crest, and another round the top of each half of the spur's rib of rock. Two lines never
  * end closer together than a car could be caught between. Loaded on a page, where it was worked
  * out ahead of time (see compiled.js), or worked out here.
  */
@@ -192,6 +192,34 @@ function traceRails() {
     }
     flush();
   }
+  // Round the top of each half of the rib of rock the cutting divides, 3.2 m in from its edge, so no car hangs over it against the rail: the
+  // hard trail runs along its foot, and a car steered up the bank beside it would go over the top.
+  for (const run of ribRuns()) {
+    let piece = [];
+    for (const p of [...run, null]) {
+      if (p && !ways.some(way => way.isNear(p.x, p.z, way === ROCKTOWN.paths.crawl ? 14 : 6))) {
+        piece.push({ ...p, crest: true });
+      } else {
+        if (piece.length > 1) posts.push(piece);
+        piece = [];
+      }
+    }
+  }
+  // Along the crest of each cleft's walls where the ground beyond falls away steeply: a car that
+  // climbs the wall would go over the top of it, and a crest as thin as that is steep on both
+  // sides, so the lines above, which follow the top of a fall from gentle ground, miss it.
+  const placed = posts.flat();
+  for (const run of crestRuns(ways, 2)) {
+    // Where a line above already stands, it is left to that.
+    let piece = [];
+    for (const p of [...run, null]) {
+      if (p && !placed.some(q => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 2.2 * 2.2)) piece.push({ ...p, crest: true });
+      else {
+        if (piece.length > 1) posts.push(piece);
+        piece = [];
+      }
+    }
+  }
   // Lines that end near each other are joined, so no gap is left that a car could be caught in or
   // squeeze through: across a corner of the plateau where the ground between stays high, and
   // clear of the ways. What is too short to be a rail is left out.
@@ -230,7 +258,111 @@ function traceRails() {
       }
     }
   }
-  return posts.filter(line => line.length >= 12);
+  return posts
+    .filter(line => line.length >= 12 || line.some(p => p.crest))
+    .map(line => line.map(({ x, z }) => ({ x, z })));
+}
+
+/** Runs of posts, 3 m apart, round the top of each half of the spur's rib of rock, a side at a time. */
+function ribRuns() {
+  const { spur } = ROCKTOWN;
+  const [near, far] = spur.reach;
+  const edge = spur.through / 2 - 2 - 3.2;
+  const reach = 10.5 + 3.2;
+  const runs = [];
+  for (const [a0, a1] of [
+    [far + 3.2, spur.a - reach],
+    [spur.a + reach, near - 3.2],
+  ]) {
+    const corners = [
+      [a0, spur.c - edge],
+      [a1, spur.c - edge],
+      [a1, spur.c + edge],
+      [a0, spur.c + edge],
+    ];
+    for (let k = 0; k < 4; k++) {
+      const [p, q] = [corners[k], corners[(k + 1) % 4]];
+      const count = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3);
+      const run = [];
+      for (let m = 0; m <= count; m++) {
+        const [x, z] = ROCKTOWN.at(p[0] + ((q[0] - p[0]) * m) / count, p[1] + ((q[1] - p[1]) * m) / count);
+        run.push({ x, z });
+      }
+      runs.push(run);
+    }
+  }
+  return runs;
+}
+
+/**
+ * Runs of posts along the crest of the walls of each cleft, wherever the ground beyond the crest
+ * falls away by more than `fall` metres within a few more, and by more than 0.6 over some 4 m of
+ * it, so that no car is left to climb a low wall and go over the top of it. They stand a little
+ * inboard of the crest, and break where a way comes within 6 m or the fence is.
+ */
+function crestRuns(ways, fall) {
+  const runs = [];
+  const inside = ROCKTOWN.radius + 1.5;
+  for (const cleft of ROCKTOWN.clefts) {
+    for (const side of [-1, 1]) {
+      let run = [];
+      // Where the crest stops being an edge, the line goes on for a few metres at the same distance from the cleft, so a car doesn't go round its end.
+      const place = (s, crest) => {
+        const p = cleft.path.at(Math.min(cleft.path.length, Math.max(0, s)));
+        const [x, z] = [p.x - p.dz * side * (crest - 0.7), p.z + p.dx * side * (crest - 0.7)];
+        return Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z) < inside && !ways.some(way => way.isNear(x, z, 6))
+          ? { x, z, s, crest }
+          : null;
+      };
+      const close = () => {
+        if (run.length > 1) {
+          const [first, last] = [run[0], run.at(-1)];
+          const before = [1, 2, 3].map(k => place(first.s - 2 * k, first.crest));
+          const after = [1, 2, 3].map(k => place(last.s + 2 * k, last.crest));
+          const [head, tail] = [before.findIndex(q => !q), after.findIndex(q => !q)];
+          run = [...before.slice(0, head < 0 ? 3 : head).reverse(), ...run, ...after.slice(0, tail < 0 ? 3 : tail)];
+          runs.push(run);
+        }
+        run = [];
+      };
+      for (let s = 0; s <= cleft.path.length; s += 2) {
+        const p = cleft.path.at(s);
+        const [nx, nz] = [-p.dz * side, p.dx * side];
+        const height = t => terrainHeight(p.x + nx * t, p.z + nz * t);
+        let [crest, top] = [cleft.half - 3, -Infinity];
+        for (let t = cleft.half - 3; t <= cleft.half + 20; t += 0.5) {
+          if (height(t) > top) [crest, top] = [t, height(t)];
+        }
+        let [lowest, steepest] = [Infinity, 0];
+        for (let t = crest + 1; t <= crest + 16; t += 1) {
+          lowest = Math.min(lowest, height(t));
+          steepest = Math.max(steepest, (height(t - 1) - height(t + 3)) / 4);
+        }
+        const [x, z] = [p.x + nx * (crest - 0.7), p.z + nz * (crest - 0.7)];
+        const edge =
+          crest < cleft.half + 19.5 &&
+          top - lowest > fall &&
+          steepest > 0.45 &&
+          Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z) < inside &&
+          !ways.some(way => way.isNear(x, z, 6));
+        if (edge) run.push({ x, z, s, crest });
+        else close();
+      }
+      close();
+    }
+  }
+  // No two posts of a run more than 3 m apart.
+  return runs.map(run => {
+    const dense = [run[0]];
+    for (const q of run.slice(1)) {
+      const p = dense.at(-1);
+      const count = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 3);
+      for (let k = 1; k <= count; k++) {
+        dense.push({ x: p.x + ((q.x - p.x) * k) / count, z: p.z + ((q.z - p.z) * k) / count });
+      }
+    }
+    return dense;
+  });
 }
 
 /** How far the end of one line of posts is from the start of another. */

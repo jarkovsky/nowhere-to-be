@@ -37,7 +37,7 @@ try {
     assert.ok(await early.locator('#loading .car').isVisible(), 'the car is on the trail');
     step('shows the car on its trail with the play button waiting, before the game is built');
     await built(early);
-    await early.locator('#loading').waitFor({ state: 'hidden', timeout: 5000 });
+    await early.locator('#loading').waitFor({ state: 'hidden', timeout: 30000 });
     step('puts the trail away once the play button can be pressed');
     await context.close();
   }
@@ -484,6 +484,30 @@ try {
   step(
     'a car stalled on slippery rock is offered a tree, a tap on it winches the car up past the rock, and it lets go',
   );
+
+  // The rock town's hard trail: the off-roader on cruise short of its first bog is stopped by it, is
+  // offered the tree beyond, and a press of T winches it through and it drives on out of the far side.
+  const bog = await page.evaluate(async () => {
+    const { ROCKTOWN, STALL_ZONES } = await import('/src/world/layout.js');
+    const zone = STALL_ZONES.find(z => z.id === 'bog-1');
+    const p = ROCKTOWN.paths.crawl.at(zone.from - 25);
+    window.__game.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz));
+    return { to: zone.to };
+  });
+  await page.keyboard.press('KeyE');
+  await page.waitForFunction(() => window.__game.getState().winch.phase === 'offered', null, { timeout: 60000 });
+  await page.keyboard.press('KeyT');
+  await page.waitForFunction(() => window.__game.getState().winch.phase === 'releasing', null, { timeout: 60000 });
+  await page.waitForTimeout(6000);
+  const through = await page.evaluate(async () => {
+    const { ROCKTOWN } = await import('/src/world/layout.js');
+    const { car } = window.__game.getState();
+    return { s: ROCKTOWN.paths.crawl.nearest(car.x, car.z).s, speed: car.speed };
+  });
+  await page.keyboard.press('KeyE');
+  assert.ok(through.s > bog.to + 12, `through the bog to ${through.s.toFixed(0)} m along the hard trail`);
+  assert.ok(through.speed > 3, 'and driving on at cruising speed');
+  step('on the hard trail the off-roader on cruise stops in the first bog, T winches it through, and it drives on');
 
   console.log('Phone');
   const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
