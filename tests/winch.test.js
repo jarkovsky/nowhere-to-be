@@ -463,3 +463,41 @@ test('a car stuck anywhere, not only on stalling ground, can winch to a tree ahe
   assert.ok(sim.pullAt !== undefined, 'tapped');
   assert.ok(nearestOf(sim, tree) <= NOSE + 0.2, `its nose is ${nearestOf(sim, tree).toFixed(1)} m from the tree`);
 });
+
+test('the winch in the world works for a car that pulls a trailer', async () => {
+  const THREE = await import('three');
+  const { createWinchWorld } = await import('../src/world/winch.js');
+  const { createDrivingWorld } = await import('../src/world/drivable.js');
+  const camera = new THREE.PerspectiveCamera();
+  const inWorld = createWinchWorld(new THREE.Scene(), { camera });
+  for (const name of ['lorry', 'offroader']) {
+    garage.customize('orange', [], name);
+    const ride = fitRide(createRide({ x: 0, z: 0, heading: 0 }), name, garage.spec.wheels, { ...garage.size });
+    const world = createDrivingWorld(ride.state, {});
+    const trailer = garage.trailer ? createTrailerState() : null;
+    assert.equal(Boolean(trailer), name === 'lorry');
+    for (let i = 0; i < 5; i++) {
+      inWorld.update(STEP, ride.state, CRUISES[0], garage, world, false, trailer);
+      inWorld.draw(garage, ride.state);
+    }
+  }
+});
+
+test('the pull is stopped by something in its way, and not by something already against the car that it leaves behind', async () => {
+  const { blockedFor } = await import('../src/world/winch.js');
+  const { createDrivingWorld } = await import('../src/world/drivable.js');
+  garage.customize('orange', [], 'offroader');
+  const ride = fitRide(createRide({ x: 0, z: 0, heading: 0 }), 'offroader', garage.spec.wheels, { ...garage.size });
+  const { state } = ride;
+  const { radius, offsets } = state.body;
+  const [front, rear] = [Math.max(...offsets), Math.min(...offsets)];
+  // Heading 0 faces -z: a friend pulled up behind, 0.4 m into the car's tail, and a post 0.4 m into the way ahead.
+  const friend = { x: 0, z: -rear + radius + 1 - 0.4, radius: 1 };
+  const post = { x: 0, z: -front - radius - 1 + 0.4 - 0.3, radius: 1 };
+  const behind = blockedFor(state, createDrivingWorld(state, { dynamic: [friend] }));
+  assert.equal(behind(0, -0.03, 0), false, 'drawn away from the friend behind it');
+  assert.equal(behind(0, 0.03, 0), true, 'not drawn back into it');
+  const ahead = blockedFor(state, createDrivingWorld(state, { dynamic: [post] }));
+  assert.equal(ahead(0, -0.03, 0), false, 'the post is still a graze away');
+  assert.equal(ahead(0, -0.3, 0), true, 'stopped by the post ahead');
+});

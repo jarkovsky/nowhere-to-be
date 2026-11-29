@@ -118,11 +118,22 @@ const CHANGE_DOWN = [1200, 2000];
 /** While it changes up, the engine drives the car this hard. */
 const CHANGING = 0.5;
 /**
- * Crawling up a hill too steep for it, below `speed` m/s, a vehicle can always pull as hard as the
- * hill and the ground hold it back and `spare` m/s² more, up to `most`, steeper than any track.
- * The pull fades away over the next `fade` m/s, so it climbs at a little over `speed`.
+ * In its low gear, up a hill too steep for it, a vehicle can always pull as hard as the hill and
+ * the ground hold it back and `spare` m/s² more, up to `most`, steeper than any track. It has
+ * that pull below `brisk` m/s on a hill that holds it back by no more than `easy` m/s², which
+ * the steepest tracks do, and below `speed` on one that holds it back by `hard` or more, which
+ * only banks off the tracks do. The pull fades away over the next `fade` m/s, so it climbs at a
+ * little over that speed.
  */
-const CRAWLER = { speed: 2.4, fade: 1.2, spare: 0.9, most: 0.8 * GRAVITY };
+const CRAWLER = {
+  speed: 2.4,
+  brisk: 4.6,
+  easy: 0.38 * GRAVITY,
+  hard: 0.52 * GRAVITY,
+  fade: 1.2,
+  spare: 0.9,
+  most: 0.8 * GRAVITY,
+};
 /**
  * Ground that rises ahead of the car this steeply (rise over run, from and to) counts as the
  * slope it is on with either end on it, where gentler ground takes both: steeper than any track,
@@ -481,15 +492,15 @@ export function stepDriving(state, input, dt, world) {
   // harder than the driven wheels grip. Driving all four, it can use the grip of all four.
   const driven = car.drive >= 1 ? onFront : car.drive <= 0 ? onBack : onFront + onBack;
   const traction = car.traction * grip * driven;
-  // At a crawl, though, every vehicle can creep up any hill in the valley, however heavy or
-  // low-slung it is: a small child must never be left stuck at the foot of one.
+  // In its low gear, though, every vehicle can climb any hill in the valley, however heavy or
+  // low-slung it is, briskly up a track and at a crawl up a bank: a small child must never be
+  // left stuck at the foot of one, or kept waiting long on the way up.
   // On a bank steeper than that pull could ever take it up, it doesn't push at all: run at one,
   // the car is stopped by it and not helped a little further up.
   const held = Math.max(0, rolling - hill * Math.sign(target ?? 1));
   const creep = Math.min(CRAWLER.most, held + CRAWLER.spare) * (1 - smoothstep(held, CRAWLER.most, CRAWLER.most * 1.1));
-  const crawler = ground.stalls
-    ? 0
-    : creep * (1 - smoothstep(Math.abs(forward), CRAWLER.speed, CRAWLER.speed + CRAWLER.fade)) * down;
+  const low = lerp(CRAWLER.brisk, CRAWLER.speed, smoothstep(held, CRAWLER.easy, CRAWLER.hard));
+  const crawler = ground.stalls ? 0 : creep * (1 - smoothstep(Math.abs(forward), low, low + CRAWLER.fade)) * down;
   const pull = mired
     ? 0
     : Math.max(Math.min(car.pull, car.power / Math.max(Math.abs(forward), 0.5), traction), crawler) *

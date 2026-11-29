@@ -98,7 +98,16 @@ import { createGround } from './ground.js';
 import { createGrass } from './grass.js';
 import { BARE_GROUND, groundColors } from './groundcolor.js';
 import { LONG_GRASS_RANGE, addLongGrass, grassClumpGeometry } from './longgrass.js';
-import { grows, growsAnywhere, inMud, isClearGround, onPlacedGravel, steepness, tunnelTakes } from './placing.js';
+import {
+  PLACED_TRACKS,
+  grows,
+  growsAnywhere,
+  inMud,
+  isClearGround,
+  onPlacedGravel,
+  steepness,
+  tunnelTakes,
+} from './placing.js';
 import { lakelandTakes } from './lakeland.js';
 import { rocktownIsClear, rocktownTakes } from './rocktown.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
@@ -1133,13 +1142,25 @@ function buildRocks(scatter, obstacles) {
   const snowShapes = [0, 1, 2, 3, 4].map(seed => boulderGeometry(seed, { detail: 2, snow: 1 }));
   const lists = shapes.map(() => []);
   // A rock that would stand within the rough trail's drivable width is moved back out of it, so
-  // nothing solid can hold the car there. That takes no random numbers.
+  // nothing solid can hold the car there, and one big enough to be solid is moved a car's width
+  // clear of a side track's line by its edge (they are placed clear of it by their middles
+  // only). That takes no random numbers.
   const add = rock => {
     const { sample, distance } = ROUGH.path.nearest(rock.x, rock.z);
     const room = rock.size * 1.05 + 3.6;
     if (distance < room && distance > 0) {
       rock.x = sample.x + ((rock.x - sample.x) / distance) * room;
       rock.z = sample.z + ((rock.z - sample.z) / distance) * room;
+    }
+    if (rock.size > 0.9) {
+      const clear = rock.size * 1.05 + 3.4;
+      for (const track of PLACED_TRACKS) {
+        if (!track.path.isNear(rock.x, rock.z, clear)) continue;
+        const near = track.path.nearest(rock.x, rock.z);
+        if (near.distance <= 0) continue;
+        rock.x = near.sample.x + ((rock.x - near.sample.x) / near.distance) * clear;
+        rock.z = near.sample.z + ((rock.z - near.sample.z) / near.distance) * clear;
+      }
     }
     lists[Math.floor(random() * shapes.length)].push(rock);
   };

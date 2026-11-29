@@ -126,13 +126,18 @@ function courseFor(x, z, heading) {
   return Math.atan2(forwards ? -sample.dx : sample.dx, forwards ? -sample.dz : sample.dz);
 }
 
-/** What the car bumps into at (x, z) facing `heading`, as the winch asks it: deeper than a graze. */
-function blockedFor(state, world) {
+/**
+ * What the car would bump into at (x, z) facing `heading`, as the winch asks it: deeper than a
+ * graze, and deeper than it is in it where it stands, so that something already against it that
+ * it is being drawn away from, as a friend who has pulled up close behind, doesn't stop the pull.
+ */
+export function blockedFor(state, world) {
   return (x, z, heading) => {
     const { radius, offsets, reach } = state.body ?? DEFAULT_BODY;
     const climb = state.handling?.climb ?? 0;
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
+    const [sinNow, cosNow] = [Math.sin(state.heading), Math.cos(state.heading)];
     for (const along of offsets) {
       const cx = x - sin * along;
       const cz = z - cos * along;
@@ -140,7 +145,10 @@ function blockedFor(state, world) {
       for (const obstacle of world.dynamic ?? []) if (mayTouch(obstacle, cx, cz, radius + 2)) found.push(obstacle);
       for (const obstacle of found) {
         if (obstacle.climb !== undefined && obstacle.climb <= climb) continue;
-        if ((penetration(cx, cz, radius, obstacle)?.depth ?? 0) > 0.15) return true;
+        const depth = penetration(cx, cz, radius, obstacle)?.depth ?? 0;
+        if (depth <= 0.15) continue;
+        const now = penetration(state.x - sinNow * along, state.z - cosNow * along, radius, obstacle)?.depth ?? 0;
+        if (depth > now + 0.001) return true;
       }
     }
     return !(world.isDriveable?.(x - sin * reach, z - cos * reach) ?? true);
@@ -287,11 +295,12 @@ export function createWinchWorld(scene, { camera }) {
     /**
      * Moves the winch on after the car has been driven for the step: `state` is the car's driving
      * state, which it moves while it draws the car along; `car` the car (for its size) and
-     * `world` what it bumps into (see createDrivingWorld). `busy` says something else has hold of it.
+     * `world` what it bumps into (see createDrivingWorld). `busy` says something else has hold of it,
+     * and `trailer` is the state of the trailer the car pulls, if it has one.
      */
-    update(dt, state, input, car, world, busy = false) {
+    update(dt, state, input, car, world, busy = false, trailer = null) {
       time += dt;
-      const body = bodyOf(car);
+      const body = bodyOf(trailer ? car : { spec: car.spec }, trailer);
       const mount = car.spec.mounts?.winch ?? car.mounts?.winch;
       body.ahead = mount ? -mount[2] : body.front;
       stepWinch(winch, state, input, dt, {
@@ -329,7 +338,7 @@ export function createWinchWorld(scene, { camera }) {
       rope.mesh.visible = hook.visible = line.shown;
       if (!line.shown || !anchor) return;
       car.root.updateMatrixWorld();
-      car.root.localToWorld(mountOf(car, bodyOf(car).front));
+      car.root.localToWorld(mountOf(car, bodyOf({ spec: car.spec }).front));
       strapPoint(anchor, state.x, state.z, strap);
       if (phase === 'releasing') {
         // The hook comes off, falls to the foot of the tree and is reeled in along the ground.

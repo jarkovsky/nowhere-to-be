@@ -51,7 +51,7 @@ const BASE = {
   lock: 0.58,
   rearSteer: 0,
   climb: 0.3,
-  crawl: 1.4,
+  crawl: 2.0,
   clearance: 0.25,
   travel: { up: 0.13, down: 0.24 },
   springs: 1.4,
@@ -67,7 +67,7 @@ export const HANDLING = {
   // An off-road estate on big tyres, four-wheel drive, soft and tall.
   offroader: {
     climb: 0.75,
-    crawl: 1.8,
+    crawl: 2.6,
     clearance: 0.36,
     travel: { up: 0.17, down: 0.36 },
     springs: 1.25,
@@ -78,7 +78,7 @@ export const HANDLING = {
   pickup: {
     power: 27,
     climb: 0.65,
-    crawl: 1.6,
+    crawl: 2.4,
     clearance: 0.34,
     travel: { up: 0.17, down: 0.34 },
     springs: 1.35,
@@ -87,7 +87,7 @@ export const HANDLING = {
   // A tall front-wheel-drive van, unhurried: slow to pick up speed, the slowest of the cars flat out,
   // and leaning in the bends.
   van: {
-    power: 20,
+    power: 23,
     pull: 5,
     balance: 0.56,
     top: 10.5,
@@ -115,7 +115,7 @@ export const HANDLING = {
   },
   // A farm tractor: heavy, slow and geared low, with big back wheels that climb anything.
   tractor: {
-    power: 12,
+    power: 16,
     pull: 6,
     balance: 0.4,
     top: 10,
@@ -124,7 +124,7 @@ export const HANDLING = {
     grip: 0.85,
     height: 1.05,
     climb: 0.85,
-    crawl: 1.8,
+    crawl: 2.6,
     clearance: 0.45,
     travel: { up: 0.13, down: 0.34 },
     springs: 1.6,
@@ -135,7 +135,7 @@ export const HANDLING = {
   },
   // A lorry pulling a loaded trailer: very heavy, slow to get going and to stop, on many gears.
   lorry: {
-    power: 9,
+    power: 13,
     pull: 5,
     balance: 0.35,
     top: 12.5,
@@ -150,7 +150,7 @@ export const HANDLING = {
     engineBrake: 0.8,
     lock: 0.78,
     climb: 0.42,
-    crawl: 1.1,
+    crawl: 1.7,
     clearance: 0.32,
     springs: 1.15,
     damping: 0.3,
@@ -162,7 +162,7 @@ export const HANDLING = {
   // A rigid lorry carrying a digger: as slow as the lorry, on a longer wheelbase, with its last
   // axle steering so it can still get round a hairpin.
   flatbed: {
-    power: 10,
+    power: 14,
     pull: 5,
     balance: 0.4,
     top: 12.5,
@@ -178,7 +178,7 @@ export const HANDLING = {
     lock: 0.78,
     rearSteer: 0.6,
     climb: 0.42,
-    crawl: 1.1,
+    crawl: 1.7,
     clearance: 0.32,
     springs: 1.2,
     damping: 0.3,
@@ -189,7 +189,7 @@ export const HANDLING = {
   },
   // An expedition truck on a Unimog: portal axles and huge tyres, the best of all over rocks.
   expedition: {
-    power: 15,
+    power: 20,
     pull: 6,
     top: 12.5,
     reverse: 4,
@@ -201,7 +201,7 @@ export const HANDLING = {
     drag: 0.0003,
     lock: 0.62,
     climb: 0.95,
-    crawl: 2.2,
+    crawl: 2.6,
     clearance: 0.5,
     travel: { up: 0.17, down: 0.38 },
     springs: 1.15,

@@ -967,6 +967,7 @@ export function createGame(canvas) {
         car,
         world,
         mudHole.holding() || ferry.holding() || stranded.getState().rope === true,
+        car.trailer ? trailer : null,
       );
       if (state.impact > 2.5) sound.bump(state.impact);
       updateCarModel(dt);

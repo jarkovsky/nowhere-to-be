@@ -163,6 +163,12 @@ try {
   assert.equal(reloaded.journal.vehicle, 'offroader', 'the game always starts in the off-roader');
   step('remembers the colour and roof items after a reload, and starts in the off-roader');
 
+  // From the start, looking along the trail, the frame is drawn in few calls (shadows included).
+  await page.waitForTimeout(1500);
+  const { calls } = await state(page);
+  assert.ok(calls < 260, `draw calls stay low (${calls})`);
+  step(`the view from the start is drawn in few calls (${calls})`);
+
   // Coming to rest in the ring ahead of the hay wagon hitches it, and it follows the car.
   await page.evaluate(async () => {
     const { TRAILERS } = await import('/src/world/layout.js');
@@ -200,8 +206,7 @@ try {
   assert.ok(['halt', 'out', 'away', 'in'].includes(world.train.phase));
   assert.equal(world.helicopter.phase, 'parked');
   assert.equal(world.plane.phase, 'parked');
-  assert.ok(world.calls < 200, `draw calls stay low (${world.calls})`);
-  step('other travellers are on the road, the train, helicopter and plane are about; draw calls stay low');
+  step('other travellers are on the road, the train, helicopter and plane are about');
 
   await page.evaluate(() => window.__game.teleport(560, 160, -1.57));
   await page.keyboard.press('KeyH');
@@ -415,6 +420,11 @@ try {
 
   // A stretch of the rough trail made to stop a car, and a ringed tree beyond it: a car that stalls
   // there is offered the tree, a tap on it draws the car up past the stretch, and it drives on.
+  // The trail crosses the hillside there, which the long lorry would slide off: the off-roader takes it.
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Car' }).click();
+  await page.getByRole('button', { name: 'Off-roader' }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
   const demo = await page.evaluate(async () => {
     const { TRACKS } = await import('/src/world/layout.js');
     const { path } = TRACKS.find(track => track.id === 'rough');
