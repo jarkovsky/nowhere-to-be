@@ -333,7 +333,7 @@ export const PLACES = [
   {
     id: 'foothills.dam',
     name: 'Dam and reservoir',
-    landmark: 'signs',
+    landmark: 'footdam',
     ...FOOTHILLS.spot(FOOTHILLS.dam.a, 0),
     radius: 90,
   },
@@ -382,7 +382,21 @@ export const PLACES = [
     radius: 30,
   },
   { id: 'foothills.chateau', name: 'Chateau on its knoll', landmark: 'footchateau', ...FOOTHILLS.chateau, radius: 60 },
-  { id: 'foothills.mill', name: 'Mill race and ford', landmark: 'signs', ...FOOTHILLS.mill, radius: 50 },
+  { id: 'foothills.mill', name: 'Mill race and ford', landmark: 'footmill', ...FOOTHILLS.mill, radius: 50 },
+  {
+    id: 'foothills.ponds',
+    name: 'Fish ponds',
+    landmark: 'footponds',
+    ...FOOTHILLS.spot(FOOTHILLS.ponds[1].a, FOOTHILLS.ponds[1].c),
+    radius: 60,
+  },
+  {
+    id: 'foothills.tunnel',
+    name: 'Old line tunnel',
+    landmark: 'oldtunnel',
+    ...FOOTHILLS.oldTunnel,
+    radius: 40,
+  },
   {
     id: 'foothills.quarry',
     name: 'Quarry',

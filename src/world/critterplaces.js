@@ -1,6 +1,18 @@
 // Where the quieter wild animals live (see critters.js for what they do and critterparts.js for
 // what they look like), and the ground their homes take from the valley's trees and rocks.
-import { BROOK, CAMP_TRAIL, FIELDS, LOFOTEN, OXBOW, ROAD, ROCKCAMP, ROCKTOWN, TRACKS, TUNNEL } from './layout.js';
+import {
+  BROOK,
+  CAMP_TRAIL,
+  FIELDS,
+  FOOTHILLS,
+  LOFOTEN,
+  OXBOW,
+  ROAD,
+  ROCKCAMP,
+  ROCKTOWN,
+  TRACKS,
+  TUNNEL,
+} from './layout.js';
 import { terrainHeight } from './terrain.js';
 
 /** The storks' nest on a pole at the edge of the upland fields, and where their circuit takes them. */
@@ -75,6 +87,22 @@ export const HERON = {
   perches: [22, 37, 66].map(s => {
     const { x, z, dx, dz } = BROOK.at(s);
     return { x, z, yaw: Math.atan2(-dz, dx) };
+  }),
+};
+
+/**
+ * The grey heron's perches at the foothills' fish ponds, one on the shore of each, as [a, c] in the
+ * land's own frame; it faces the water. The middle pond's is the one it starts on, nearest the track.
+ */
+export const POND_HERON = {
+  perches: [
+    [-216, -252.6],
+    [-274.1, -203.8],
+    [-297.2, -146],
+  ].map(([a, c], i) => {
+    const { x, z } = FOOTHILLS.spot(a, c);
+    const pond = FOOTHILLS.spot(FOOTHILLS.ponds[i].a, FOOTHILLS.ponds[i].c);
+    return { x, z, yaw: Math.atan2(-(pond.z - z), pond.x - x) };
   }),
 };
 

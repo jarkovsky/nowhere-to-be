@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { buildBridge } from './bridge.js';
-import { buildShallows, buildSpan } from './spans.js';
+import { bridgeLight, buildShallows, buildSpan, insideBridge } from './spans.js';
 import { buildTunnel, insideTunnel as insideEchoTunnel } from './tunnel.js';
 import { buildWaterfall } from './waterfall.js';
 import { buildBeckFalls } from './beckfalls.js';
-import { buildRockRails } from './rockrails.js';
+import { ROCK_RAIL_SECTORS, buildRockRails } from './rockrails.js';
 import { ROCK_DISTRICTS, buildRockDistrict } from './rocktowers.js';
 import { buildRockCastle } from './rockcastle.js';
 import { buildRockTunnel, insideRockTunnel, rockTunnelLight } from './rocktunnel.js';
@@ -36,6 +36,10 @@ import { buildFootHouses } from './foothouses.js';
 import { buildFootSquare } from './footsquare.js';
 import { buildFootGarage } from './footgarage.js';
 import { buildFootChateau } from './footchateau.js';
+import { buildFootDam } from './footdam.js';
+import { buildFootMill } from './footmill.js';
+import { buildFootPonds } from './footponds.js';
+import { buildOldTunnel, insideOldTunnel, oldTunnelLight } from './oldtunnel.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -82,12 +86,20 @@ import { runInSlices, runToEnd } from '../../core/slices.js';
 /** The light on whatever is driving through a tunnel at (x, z), and how far under cover it is: the mountain tunnel's or the rock town's. */
 export function tunnelLight(x, z) {
   const light = vallavikLight(x, z);
-  return light.cover > 0 ? light : rockTunnelLight(x, z);
+  if (light.cover > 0) return light;
+  const rock = rockTunnelLight(x, z);
+  if (rock.cover > 0) return rock;
+  const old = oldTunnelLight(x, z);
+  return old.cover > 0 ? old : bridgeLight(x, z);
 }
 
-/** True inside any of the tunnels: the one under Echo Mountain, the one through the mountain by the fjord or the rock town's. */
+/** True inside any of the tunnels: the one under Echo Mountain, the one through the mountain by the fjord, the rock town's, the foothills' old line's and the roofed bridge over their stream. */
 export const insideTunnel = (x, z) =>
-  insideEchoTunnel(x, z) || inVallavikTunnel(x, z) !== null || insideRockTunnel(x, z);
+  insideEchoTunnel(x, z) ||
+  inVallavikTunnel(x, z) !== null ||
+  insideRockTunnel(x, z) ||
+  insideOldTunnel(x, z) ||
+  insideBridge(x, z);
 
 /** Closer than this a landmark stays in the picture even out of view: its shadow may fall into view. */
 const CLOSE = 300;
@@ -197,8 +209,16 @@ function* landmarkSlices(scene, obstacles) {
   const vallavik = own('vallavik', buildVallavik);
   yield 'vallavik';
   // Each of the lakeland's long bridges on its own, as they stand far apart.
+  const spanOccluders = [];
   for (const span of SPANS)
-    own(`span-${span.id}`, (group, list) => buildSpan(span, group, list), 0, span.laid === 'rocktown' ? 1000 : SIGHT);
+    spanOccluders.push(
+      ...own(
+        `span-${span.id}`,
+        (group, list) => buildSpan(span, group, list),
+        0,
+        span.laid === 'rocktown' ? 1000 : SIGHT,
+      ).occluders,
+    );
   own('shallows', buildShallows);
   const castle = own('castle', buildCastle);
   yield 'lakeland';
@@ -208,7 +228,7 @@ function* landmarkSlices(scene, obstacles) {
   // The rock town is a long way from the valley: its rails, posts and people are dropped where they
   // would be a pixel or two, and its rock where the haze has all but hidden it. The rails and the
   // trail's posts run all over the land, so theirs is counted from the land's edge.
-  own('rockrails', buildRockRails, 0, 300);
+  for (const k of ROCK_RAIL_SECTORS) own(`rockrails-${k}`, buildRockRails(k), 0, 300);
   for (const district of ROCK_DISTRICTS) own(`rocks-${district}`, buildRockDistrict(district), 0, 1400);
   own('rockcastle', buildRockCastle, 0, 1400);
   const rockTunnel = own('rocktunnel', buildRockTunnel, 0, 900);
@@ -268,6 +288,11 @@ function* landmarkSlices(scene, obstacles) {
     },
   };
   const footFlock = own('footflock', buildFootFlock, 30, 500);
+  // The old line's tunnel is drawn from further off than the fences, being a hill with a mouth in it.
+  const oldTunnel = own('oldtunnel', buildOldTunnel, 0, 700);
+  const footDam = own('footdam', buildFootDam, 0, 1400);
+  const footMill = own('footmill', buildFootMill, 0, 700);
+  const footPonds = own('footponds', buildFootPonds, 0, 700);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -308,6 +333,8 @@ function* landmarkSlices(scene, obstacles) {
       // The camera keeps out of the castle's tower; its low walls it simply rides over.
       ...castle.occluders,
       ...rockTunnel.occluders,
+      ...oldTunnel.occluders,
+      ...spanOccluders,
     ],
     /** The level crossing: where traffic waits, and the barriers while they are down. */
     crossing,
@@ -359,6 +386,10 @@ function* landmarkSlices(scene, obstacles) {
       if (near.footlookout.near) footLookout.update(time);
       footFields.update(dt, player, near);
       if (near.footflock.near) footFlock.update(dt, player);
+      if (near.oldtunnel.near) oldTunnel.update(dt, night, player);
+      if (near.footdam.near) footDam.update(time, night);
+      if (near.footmill.near) footMill.update(time);
+      if (near.footponds.near) footPonds.update(time);
       if (near.hamlet.near) hamlet.update(time);
       if (near.camp.near) camps.update(time, night);
       if (near.farm.near) farm.update(time);

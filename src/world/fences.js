@@ -101,3 +101,23 @@ export function createFences() {
     },
   };
 }
+
+/** Which of `sectors` round `middle` a line of fence is in: the one its middle post lies in. */
+export function sectorOf(line, middle, sectors) {
+  const { x, z } = line[Math.floor(line.length / 2)];
+  const turn = Math.atan2(z - middle.z, x - middle.x) / (2 * Math.PI) + 0.5;
+  return Math.min(sectors - 1, Math.floor(turn * sectors));
+}
+
+/**
+ * Long lines of fence cut into lengths of fifty posts, so that a land's fences can be drawn sector
+ * by sector and those far off or behind the camera left out. The post where two lengths meet
+ * stands in both, so the rail is unbroken across the join.
+ */
+export function fenceLengths(lines) {
+  return lines.flatMap(line => {
+    const pieces = [];
+    for (let i = 0; i < line.length - 1; i += 50) pieces.push(line.slice(i, i + 51));
+    return pieces;
+  });
+}

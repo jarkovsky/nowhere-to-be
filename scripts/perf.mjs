@@ -151,6 +151,18 @@ const PLACES = [
     'foothills bridge',
     "const s = L.SPANS.find(s => s.id === 'foot-bridge'); const p = L.FOOTHILLS.loop.at(s.from - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],
+  [
+    'foothills mill',
+    "const p = L.TRACKS.find(t => t.id === 'foot-mill').path.at(125); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'foothills ponds',
+    "const p = L.TRACKS.find(t => t.id === 'foot-ponds').path.at(60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'old tunnel',
+    'const p = L.FOOTHILLS.oldLine.at(L.FOOTHILLS.oldTunnel.s - 8); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
 ];
 
 const server = await startServer();

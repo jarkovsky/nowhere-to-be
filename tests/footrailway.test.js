@@ -343,8 +343,9 @@ function driveAlong(path, name) {
 test('the lorry and its trailer, and the off-roader, drive under every open arch of the viaduct, both ways, without touching it', () => {
   const failed = [];
   for (const span of VIADUCT_SPANS.spans.filter(span => span.open)) {
-    // Straight across the gorge through the middle of the arch, from well out on one side to well out on the other.
-    const line = [-34, 0, 34].map(c => {
+    // Straight across the gorge through the middle of the arch, from well out on one side to well out on the
+    // other: the foot of the dam's wall is 30 m up the gorge, and the lorry starts with its trailer clear of it.
+    const line = [-18, 0, 18].map(c => {
       const p = onViaduct(span.middle, c);
       return [p.x, p.z];
     });

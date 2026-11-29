@@ -346,6 +346,11 @@ export const PLACE_ICONS = {
     color: BLUE,
     d: 'M5.5 12a6.5 6.5 0 1 0 13 0 6.5 6.5 0 1 0-13 0M12 5.5v13M5.5 12h13M7.4 7.4l9.2 9.2M16.6 7.4l-9.2 9.2',
   },
+  'foot-tunnel': {
+    name: 'Old tunnel',
+    color: BROWN,
+    d: 'M2.5 20.5h19M4 20.5V11a8 8 0 0 1 16 0v9.5M8.5 20.5v-5a3.5 3.5 0 0 1 7 0v5M10.5 20.5v-4M13.5 20.5v-4',
+  },
   'foot-quarry': {
     name: 'Quarry',
     color: SLATE,
@@ -642,10 +647,31 @@ function mapLines() {
     { shape: shapeOf([CREEK], 4), color: WATER, width: CREEK_HALF_WIDTH * 2, min: 2 },
     { shape: shapeOf([BROOK], 4), color: WATER, width: BROOK_HALF_WIDTH * 2, min: 2 },
     { shape: shapeOf([FOOTHILLS.race.path], 2), color: WATER, width: FOOTHILLS.race.halfWidth * 2, min: 1.5 },
+    // The foothills' dam, a wall of stone across the head of the stream's valley.
+    {
+      shape: segment(FOOTHILLS.dam.from.x, FOOTHILLS.dam.from.z, FOOTHILLS.dam.to.x, FOOTHILLS.dam.to.z),
+      color: '#b9b4a1',
+      width: 12,
+      min: 3.6,
+      casing: 1.4,
+      edge: '#7e7a6b',
+    },
     // The tracks: brown dashes on a pale verge, so they show on the woods as well as the meadows.
     { shape: shapeOf(tracks), color: '#f3ead0', width: 4.2, min: 3.4 },
     { shape: shapeOf(tracks), color: '#94704a', width: 2.6, min: 1.8, dash: [6, 4] },
     { shape: shapeOf(GRAVEL), color: '#e6d9b4', width: 6.8, min: 3.2, casing: 1.6, edge: '#a08d6b' },
+    // The old line's tunnel, a band of brick over its track where it goes through the hill.
+    {
+      shape: (() => {
+        const [from, to] = [-22, 22].map(d => FOOTHILLS.oldLine.at(FOOTHILLS.oldTunnel.s + d));
+        return segment(from.x, from.z, to.x, to.z);
+      })(),
+      color: '#b0654a',
+      width: 6,
+      min: 4,
+      casing: 1.2,
+      edge: '#6e3d2d',
+    },
     { shape: boxes([apron, taxiway]), fill: '#d6d7d0', edge: '#8f918a' },
     { shape: buttes(), fill: '#cf9b72', edge: '#a26a46' },
     { shape: boxes([runway]), fill: '#a9aba4', edge: '#7e807a' },

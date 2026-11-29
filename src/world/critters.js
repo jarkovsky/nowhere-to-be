@@ -18,6 +18,7 @@ import {
   HARES,
   HEDGEHOG,
   HERON,
+  POND_HERON,
   LIZARDS,
   LYNX,
   MARMOTS,
@@ -170,8 +171,7 @@ function createStorks(scene) {
  * the car comes within about 25 m it lifts off with slow wingbeats and lands on a perch further
  * along the brook.
  */
-function createHeron(scene) {
-  const { perches } = HERON;
+function createHeron(scene, { perches } = HERON) {
   const SCALE = 1.25;
   const standing = makeMesh(scene, heronStanding());
   const flying = makeMesh(scene, heronFlying());
@@ -1016,6 +1016,7 @@ function createLizards(scene) {
 export function createCritters(scene) {
   const storks = createStorks(scene);
   const heron = createHeron(scene);
+  const pondHeron = createHeron(scene, POND_HERON);
   const swans = createSwans(scene);
   const beaver = createBeaver(scene);
   const hares = createHares(scene);
@@ -1032,6 +1033,7 @@ export function createCritters(scene) {
   const kinds = [
     storks,
     heron,
+    pondHeron,
     swans,
     beaver,
     hares,
@@ -1057,6 +1059,7 @@ export function createCritters(scene) {
     getState: () => ({
       storks: storks.getState(),
       heron: heron.getState(),
+      pondHeron: pondHeron.getState(),
       swans: swans.getState(),
       beaver: beaver.getState(),
       hares: hares.getState(),

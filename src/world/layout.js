@@ -4432,6 +4432,19 @@ export const PLACES = [
   { id: 'foot-quarry', ...FOOTHILLS.spot(...FOOTHILLS.quarry.point(-19, 0)) },
   { id: 'foot-farm', x: FOOTHILLS.farm.yard.x, z: FOOTHILLS.farm.yard.z },
   { id: 'foot-sawmill', x: FOOTHILLS.sawmill.x, z: FOOTHILLS.sawmill.z },
+  // The old line's tunnel, a brick-lined bore through the rib of hill by the quarry.
+  {
+    id: 'foot-tunnel',
+    x: FOOTHILLS.oldTunnel.x,
+    z: FOOTHILLS.oldTunnel.z,
+    // Outside the mouth the line comes to first, looking in.
+    arrive: {
+      ...(({ x, z, dx, dz }) => ({ x, z, heading: Math.atan2(-dx, -dz) }))(
+        FOOTHILLS.oldLine.at(FOOTHILLS.oldTunnel.s - 46),
+      ),
+      reach: 60,
+    },
+  },
 ];
 
 /**
