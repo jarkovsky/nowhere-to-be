@@ -319,11 +319,12 @@ export function squirrelTree(seed) {
     ['#d9a53b', '#c98a2f', '#e0b447'],
     ['#c4602f', '#b4532a', '#d27438'],
   ][seed % 2];
+  // An eight-sided trunk, a little thicker at the foot, flaring into its roots.
   const p = new PartsBuilder()
-    .box(0.8, 6.4, 0.8, '#6b5039', { y: 3.2 })
-    .box(1.1, 1.0, 1.1, '#5f4630', { y: 0.45 })
-    .box(0.28, 2.2, 0.28, '#6b5039', { x: 0.9, y: 5.6, rz: -0.8 })
-    .box(0.28, 2.2, 0.28, '#6b5039', { x: -0.8, y: 5.4, rz: 0.7 });
+    .add(new THREE.CylinderGeometry(0.37, 0.45, 6.4, 8), '#7a5c40', { y: 3.2 })
+    .add(new THREE.CylinderGeometry(0.47, 0.8, 0.9, 8), '#6b5039', { y: 0.4 })
+    .box(0.28, 2.2, 0.28, '#7a5c40', { x: 0.9, y: 5.6, rz: -0.8 })
+    .box(0.28, 2.2, 0.28, '#7a5c40', { x: -0.8, y: 5.4, rz: 0.7 });
   const clumps = [
     [0, 7.2, 0, 2.4],
     [1.9, 6.4, 0.4, 1.7],

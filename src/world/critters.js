@@ -544,8 +544,8 @@ function createSquirrels(scene) {
     const face = Math.atan2(near.sample.z - tree.z, near.sample.x - tree.x);
     return { tree, face, a: face, h: 1.8, alarm: 0, flick: 0, time: i * 3.1 };
   });
-  /** How far the surface of a square trunk 0.8 m across is from its middle, in the direction `a`. */
-  const surface = a => 0.4 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) + 0.02;
+  /** How far the surface of the trunk, eight-sided and about 0.42 m thick where a squirrel clings, is from its middle. */
+  const surface = () => 0.43;
   return {
     hearHorn(x, z) {
       for (const animal of animals) if (Math.hypot(animal.tree.x - x, animal.tree.z - z) < 40) animal.alarm = 6;
