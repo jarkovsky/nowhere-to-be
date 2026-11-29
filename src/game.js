@@ -34,6 +34,7 @@ import { separateMeshKinds } from './world/build.js';
 import { createDrivingWorld, surfaceUnder } from './world/drivable.js';
 import { buildLandmarks, insideTunnel, tunnelLight } from './world/landmarks/index.js';
 import { OUTLINE, createFerry } from './world/ferry.js';
+import { createPumps } from './world/pumps.js';
 import { createMudHole } from './world/mudhole.js';
 import { createStranded } from './world/stranded.js';
 import {
@@ -227,6 +228,7 @@ export function createGame(canvas) {
   const mudHole = createMudHole(scene, { obstacles: world.obstacles, onToot: () => sound.otherHorn() });
   const stranded = createStranded(scene, { onToot: () => sound.otherHorn() });
   const ferry = createFerry(scene, { onHorn: (distance, blasts) => sound.shipHorn(distance, blasts) });
+  const pumps = createPumps(scene);
 
   // Friends wait at the depot to come along for the ride.
   const friends = createFriends(scene, {
@@ -801,9 +803,17 @@ export function createGame(canvas) {
       if (car.trailer && trailer.ready) ferry.carry(trailer);
       friends.carry(ferry.carry, ferry.onDeck, ferry.from());
     }
+    pumps.update(dt, {
+      player: driving ? state : null,
+      drawn: shown(),
+      vehicle: car,
+      time: clock,
+      eye: camera.position,
+    });
 
     if (driving) {
-      const input = controls.read();
+      // At a petrol pump the car is held while it is filled, and slowed on cruise to stop in the ring.
+      const input = pumps.guide(controls.read(), state);
       diagnostics.update(dt, { driving, steering: state.steering, held: input.left || input.right });
       moving.length = 0;
       moving.push(
@@ -985,6 +995,7 @@ export function createGame(canvas) {
         mudHole: mudHole.getState(),
         stranded: stranded.getState(),
         ferry: ferry.getState(),
+        pumps: pumps.getState(),
         map: mapView.getState(),
         minimap: minimap.getState(),
         tilt: tilt.getState(),

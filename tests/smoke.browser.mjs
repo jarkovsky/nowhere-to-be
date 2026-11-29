@@ -310,6 +310,33 @@ try {
   await page.keyboard.press('KeyE');
   step('drives aboard the ferry at the fjord and is taken out with it');
 
+  // On cruise into the petrol station's bay: it stops in the ring, is held while the pump fills it, and drives on.
+  await page.evaluate(async () => {
+    const { PUMPS } = await import('/src/world/layout.js');
+    const { frame, bay } = PUMPS[0];
+    const [cos, sin] = [Math.cos(frame.rotation), Math.sin(frame.rotation)];
+    const [lx, lz] = [bay.x + 24, bay.z];
+    // From the east end of the forecourt, heading west along it.
+    window.__game.teleport(frame.x + lx * cos + lz * sin, frame.z - lx * sin + lz * cos, Math.atan2(cos, -sin));
+  });
+  if (!(await state(page)).input.cruise) await page.keyboard.press('KeyE');
+  await page.waitForFunction(() => window.__game.getState().pumps[0].phase === 'filling', null, { timeout: 30000 });
+  const held = await state(page);
+  assert.ok(Math.abs(held.car.speed) < 1.5, `stopped in the ring (${held.car.speed} m/s)`);
+  await page.waitForTimeout(2500);
+  const filling = await state(page);
+  assert.equal(filling.pumps[0].phase, 'filling');
+  assert.ok(
+    filling.pumps[0].reach > 0.9 && filling.pumps[0].lamps > 0,
+    'the nozzle is across and the lamps are coming on',
+  );
+  assert.ok(Math.hypot(filling.car.x - held.car.x, filling.car.z - held.car.z) < 0.5, 'held where it stopped');
+  await page.waitForFunction(() => window.__game.getState().pumps[0].phase === 'done', null, { timeout: 15000 });
+  assert.equal((await state(page)).pumps[0].lamps > 5, true, 'full');
+  await page.waitForFunction(() => window.__game.getState().car.speed > 2, null, { timeout: 10000 });
+  await page.keyboard.press('KeyE');
+  step('on cruise into the petrol station it stops in the ring, is held while the lamps fill, and drives on');
+
   await page.evaluate(() => window.__game.toDepot(-5, 15));
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyF');

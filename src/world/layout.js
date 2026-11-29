@@ -683,6 +683,21 @@ export const DESERT = (() => {
   };
 })();
 
+/**
+ * Petrol pumps where a car stops to be filled. Each stands in the frame of its place (`frame`,
+ * turned by its `rotation` like a localFrame) at `pump`, one face of it towards `side` (-1 or 1)
+ * along that frame's Z, and has a ring painted on the ground on that side: the `bay`, in the same
+ * frame, reaching `halfLength` along its X and `halfWidth` along its Z from its middle.
+ */
+export const PUMPS = [
+  {
+    id: 'desert',
+    frame: DESERT.station,
+    pump: { x: 2.2, z: 3, side: -1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+  },
+];
+
 /** How far the desert has taken over at a point: 1 on bare sand, 0 on grass. Its edge wanders. */
 export function desertness(x, z) {
   const dx = x - DESERT.x;
