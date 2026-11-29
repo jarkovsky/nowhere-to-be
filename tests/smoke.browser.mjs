@@ -10,6 +10,9 @@ const errors = [];
 const state = page => page.evaluate(() => window.__game.getState());
 const step = message => console.log(`  ✔ ${message}`);
 
+/** Waits for the game to be built, however busy the machine is: the play button can be pressed by then. */
+const built = page => page.waitForFunction(() => !document.getElementById('play').disabled, null, { timeout: 120000 });
+
 async function open(options) {
   const context = await browser.newContext(options);
   const page = await context.newPage();
@@ -17,10 +20,28 @@ async function open(options) {
   page.on('console', message => message.type() === 'error' && errors.push(message.text()));
   await page.goto(server.url);
   await page.getByRole('button', { name: 'Play' }).waitFor();
+  await built(page);
   return page;
 }
 
 try {
+  console.log('Loading');
+  {
+    // The title is on the screen with a car on its trail and the play button waiting, before the game is built.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const early = await context.newPage();
+    early.on('pageerror', error => errors.push(error.message));
+    await early.goto(server.url, { waitUntil: 'commit' });
+    await early.locator('#loading').waitFor({ state: 'visible' });
+    assert.ok(await early.locator('#play').isDisabled(), 'the play button waits while the game is built');
+    assert.ok(await early.locator('#loading .car').isVisible(), 'the car is on the trail');
+    step('shows the car on its trail with the play button waiting, before the game is built');
+    await built(early);
+    await early.locator('#loading').waitFor({ state: 'hidden', timeout: 5000 });
+    step('puts the trail away once the play button can be pressed');
+    await context.close();
+  }
+
   console.log('Desktop');
   const page = await open({ viewport: { width: 1280, height: 800 } });
   await page.getByRole('button', { name: 'Play' }).click();
@@ -155,6 +176,7 @@ try {
   await page.getByRole('button', { name: 'Resume' }).click();
 
   await page.reload();
+  await built(page);
   await page.getByRole('button', { name: 'Play' }).click();
   assert.equal((await state(page)).input.cruiseSpeed, 6);
   const reloaded = await state(page);

@@ -20,6 +20,15 @@
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Nowhere to Be</title>
+    <!-- The fonts are asked for without holding up the first paint; the title is drawn in a plain face until they arrive. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fredoka:wght@600;700&family=Manrope:wght@500;700;800&display=swap"
+      media="print"
+      onload="this.media = 'all'"
+    />
   </head>
   <body>
     <canvas id="world" aria-label="A little car in a mountain valley"></canvas>
@@ -27,6 +36,44 @@
 
     <main id="title-screen" class="title-screen">
       <h1 class="logo">Nowhere <span>to Be</span></h1>
+      <!-- A car driving to the flag as the game is built: drawn here so it is there before any script runs. -->
+      <div id="loading" class="loading" aria-hidden="true">
+        <div class="trail">
+          <svg class="trail-flag" viewBox="0 0 24 40">
+            <path d="M5 4v34" stroke="#737e73" stroke-width="3" stroke-linecap="round" />
+            <path d="M7 5 22 11 7 17z" fill="#e5bb56" />
+          </svg>
+          <div id="trail-run" class="trail-run">
+            <div class="car">
+              <i class="dust"></i><i class="dust"></i><i class="dust"></i>
+              <svg class="wheel rear" viewBox="0 0 26 26">
+                <circle cx="13" cy="13" r="13" fill="#343c32" />
+                <circle cx="13" cy="13" r="7" fill="#c9c4b2" />
+                <path d="M13 6v14M6 13h14" stroke="#343c32" stroke-width="3" />
+              </svg>
+              <svg class="wheel front" viewBox="0 0 26 26">
+                <circle cx="13" cy="13" r="13" fill="#343c32" />
+                <circle cx="13" cy="13" r="7" fill="#c9c4b2" />
+                <path d="M13 6v14M6 13h14" stroke="#343c32" stroke-width="3" />
+              </svg>
+              <svg class="car-body" viewBox="0 0 96 58">
+                <rect x="30" y="3" width="3" height="6" fill="#5b4632" />
+                <rect x="58" y="3" width="3" height="6" fill="#5b4632" />
+                <rect x="26" y="1" width="40" height="3" rx="1.5" fill="#6b5a45" />
+                <path d="M19 26 29 9h34l11 17z" fill="#d16b38" />
+                <path d="M25 25 32 12h12v13zM48 12h13l8 13H48z" fill="#cfe3e6" />
+                <rect x="3" y="24" width="90" height="19" rx="4" fill="#d16b38" />
+                <rect x="3" y="36" width="90" height="7" rx="2" fill="#b3562a" />
+                <rect x="3" y="24" width="90" height="3" rx="1.5" fill="#e08a58" />
+                <rect x="88" y="28" width="6" height="6" rx="1.5" fill="#f2d58a" />
+                <rect x="1" y="38" width="6" height="5" rx="1.5" fill="#4a4a42" />
+                <rect x="90" y="38" width="6" height="5" rx="1.5" fill="#4a4a42" />
+                <path d="M11 43a13 13 0 0 1 26 0zM61 43a13 13 0 0 1 26 0z" fill="#2d332c" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
       <button id="play" class="play-button big" aria-label="Play" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M8.6 6.3v11.4a1.1 1.1 0 0 0 1.7.95l8.9-5.7a1.1 1.1 0 0 0 0-1.9l-8.9-5.7a1.1 1.1 0 0 0-1.7.95Z" />

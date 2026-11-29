@@ -46,6 +46,7 @@ import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
 import { HELIPAD, KRYSTOF, SPANS, inVallavikTunnel } from '../layout.js';
 import { SIGHT } from '../sight.js';
+import { runInSlices, runToEnd } from '../../core/slices.js';
 
 export { tunnelLight } from './vallavik.js';
 
@@ -89,7 +90,7 @@ export function reachOf(group, room = true) {
  * show() takes those out of view out of the scene, and update() leaves alone those too far
  * off to be made out at all.
  */
-export function buildLandmarks(scene, obstacles) {
+function* landmarkSlices(scene, obstacles) {
   /** Each landmark's group, the sphere it lies in, whether it is near enough to be made out and whether it is in the scene. */
   const places = {};
   /** `roams` is how much further than it is built anything in it wanders, where that is a long way. */
@@ -110,6 +111,7 @@ export function buildLandmarks(scene, obstacles) {
   const beckFalls = own('beckfalls', buildBeckFalls);
   const camps = own('camp', buildCampsites);
   const farm = own('farm', buildFarm);
+  yield 'valley';
   const tower = own('tower', buildTower);
   const windmill = own('windmill', buildWindmill);
   // The fishing boat drifts in a wide loop round the lake.
@@ -122,6 +124,7 @@ export function buildLandmarks(scene, obstacles) {
   const plough = own('plough', buildSnowPlough);
   const crew = own('crew', buildRoadCrew);
   const hay = own('hay', buildHaymaking);
+  yield 'works';
   const helipads = [
     own('helipad', (group, list) => buildHelipad(group, list, HELIPAD)),
     own('krystofPad', (group, list) => buildHelipad(group, list, KRYSTOF.pad)),
@@ -130,26 +133,34 @@ export function buildLandmarks(scene, obstacles) {
   own('orchard', buildOrchard);
   own('snowman', buildSnowman);
   own('summit', buildSummit);
+  yield 'chapel';
   const fields = own('fields', buildFields);
+  yield 'fields';
   const airfield = own('airfield', buildAirfield);
   const gate = own('rockgate', buildRockGate);
   const fjord = own('fjord', buildFjord);
+  yield 'airfield';
   const lofoten = own('lofoten', buildLofoten);
+  yield 'lofoten';
   const farms = own('farms', buildFarms);
   const village = own('village', buildVillage);
   const depot = own('depot', buildDepot);
   const desert = own('desert', buildDesert);
+  yield 'villages';
   own('lookout', buildLookout);
   own('fishing', buildFishing);
   own('crash', buildCrash);
   own('mine', buildMine);
   own('logging', buildLogging);
   own('roughground', buildRoughGround);
+  yield 'rough';
   const vallavik = own('vallavik', buildVallavik);
+  yield 'vallavik';
   // Each of the lakeland's long bridges on its own, as they stand far apart.
   for (const span of SPANS) own(`span-${span.id}`, (group, list) => buildSpan(span, group, list));
   own('shallows', buildShallows);
   const castle = own('castle', buildCastle);
+  yield 'lakeland';
   const hamlet = own('hamlet', buildHamlet);
   own('heaps', group => buildHeaps(group));
   for (const home of CRITTER_HOMES) own(`critter-${home.id}`, home.build);
@@ -251,3 +262,10 @@ export function buildLandmarks(scene, obstacles) {
     },
   };
 }
+
+/** Builds every landmark all at once, as the tests and the tools want them. */
+export const buildLandmarks = (scene, obstacles) => runToEnd(landmarkSlices(scene, obstacles));
+
+/** Builds the landmarks a few at a time, waiting for `between(name)` after each few. */
+export const buildLandmarksInSlices = (scene, obstacles, between) =>
+  runInSlices(landmarkSlices(scene, obstacles), between);

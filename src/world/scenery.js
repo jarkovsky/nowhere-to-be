@@ -116,6 +116,7 @@ import { createScatter } from './scatter.js';
 import { buildDesertScenery, desertTakes } from './sand.js';
 import { WINTER_TINTS } from './snow.js';
 import { buildIce } from './ice.js';
+import { runInSlices, runToEnd } from '../core/slices.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
 
 const random = createRandom(82741);
@@ -2157,7 +2158,7 @@ function buildGravelRoads(scene) {
   }
 }
 
-export function buildScenery(parent) {
+function* scenerySlices(parent) {
   // None of it ever moves, so it is kept together and frozen in place.
   const scene = new THREE.Group();
   scene.name = 'scenery';
@@ -2166,9 +2167,11 @@ export function buildScenery(parent) {
   // The ground's old share of the shared numbers is skipped (see LEGACY_GROUND_DRAWS).
   random.skip(LEGACY_GROUND_DRAWS);
   scene.add(ground.group);
+  yield 'ground';
   scene.add(ribbon(ROAD, ROAD_HALF_WIDTH, '#cfc29c', { skip: onBridge }));
   scene.add(ribbon(CAMP_TRAIL, 2.1, '#c7b994', { lift: 0.05 }));
   buildPavedRoads(scene);
+  yield 'paved';
   buildGravelRoads(scene);
   for (const track of TRACKS) {
     // Tracks that leave a paved or gravel road start at its edge.
@@ -2189,7 +2192,9 @@ export function buildScenery(parent) {
   }
   // Concrete driveways out to the road, a little under the road where they meet it.
   for (const { path, halfWidth } of DRIVEWAYS) scene.add(ribbon(path, halfWidth, '#b9b6ab', { lift: 0.045 }));
+  yield 'tracks';
   const water = buildWater(scene);
+  yield 'roads';
   // What would grow in the crop fields, or in the desert, is left out as it is added rather than
   // where it is placed, so that leaving it out doesn't move everything placed after it.
   const everything = createScatter(scene);
@@ -2208,20 +2213,27 @@ export function buildScenery(parent) {
   const own = growing(growsAnywhere);
   const ownObstacles = [];
   buildTrees(scatter, obstacles);
+  yield 'trees';
   buildRocks(scatter, obstacles);
   buildBrookStones(scene);
   buildTrackRocks(scatter);
   buildRoughRocks(scatter, obstacles);
   buildRiverStones(own, ownObstacles);
+  yield 'rocks';
   buildGroundCover(scatter);
+  yield 'litter';
   addLongGrass(everything);
+  yield 'cover';
   buildCoastScenery(scatter, obstacles);
   buildLakelandScenery(own, ownObstacles);
   buildRocktownScenery(own, ownObstacles);
+  yield 'lands';
   // The valley's grass, and the lakeland's and the rock town's, which lie beyond the square the valley's covers.
-  const meadows = [GRASS_AREA, LAKELAND_GRASS_AREA, ROCKTOWN_GRASS_AREA].map(area =>
-    createGrass({ ground: ground.texture, colors: ground.colors, ...grassMask(area) }),
-  );
+  const meadows = [];
+  for (const area of [GRASS_AREA, LAKELAND_GRASS_AREA, ROCKTOWN_GRASS_AREA]) {
+    meadows.push(createGrass({ ground: ground.texture, colors: ground.colors, ...grassMask(area) }));
+    yield 'meadow';
+  }
   const grass = {
     ...meadows[0],
     getState: () => meadows.map(meadow => meadow.getState()),
@@ -2233,8 +2245,10 @@ export function buildScenery(parent) {
     // Wherever it grows, a car driving through lays it over.
     meadow.eachTile((x, z, half) => growsTall(x, z, half));
   }
+  yield 'meadows';
   buildPeaks(scene);
   buildFences(scene, own);
+  yield 'fences';
   // The logs' obstacles are left out with them, by their middles.
   const kept = obstacles.filter(o => {
     if (o.x !== undefined) return grows(o.x, o.z);
@@ -2262,3 +2276,9 @@ export function buildScenery(parent) {
     },
   };
 }
+
+/** Builds the scenery all at once, as the tests and the tools want it. */
+export const buildScenery = parent => runToEnd(scenerySlices(parent));
+
+/** Builds the scenery a slice at a time, waiting for `between(name)` after each. */
+export const buildSceneryInSlices = (parent, between) => runInSlices(scenerySlices(parent), between);

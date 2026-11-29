@@ -41,7 +41,7 @@ import { arrivalAt } from './world/arrival.js';
 import { createAtmosphere } from './world/atmosphere.js';
 import { separateMeshKinds } from './world/build.js';
 import { createDrivingWorld, surfaceUnder } from './world/drivable.js';
-import { buildLandmarks, insideTunnel, tunnelLight } from './world/landmarks/index.js';
+import { buildLandmarksInSlices, insideTunnel, tunnelLight } from './world/landmarks/index.js';
 import { OUTLINE, createFerry } from './world/ferry.js';
 import { createPumps } from './world/pumps.js';
 import { createMudHole } from './world/mudhole.js';
@@ -61,7 +61,7 @@ import {
   LOOKOUTS,
 } from './world/layout.js';
 import { SHADOW_LAYER } from './world/scatter.js';
-import { buildScenery } from './world/scenery.js';
+import { buildSceneryInSlices } from './world/scenery.js';
 import { createSecrets } from './world/secrets.js';
 import { FAR } from './world/sight.js';
 import { createSurfaces } from './world/surfaces.js';
@@ -120,7 +120,11 @@ function createLights(scene) {
   return { ambient, sun };
 }
 
-export function createGame(canvas) {
+/**
+ * Builds the game. `stage(name)` is called, and waited for, as each stage of the building is done,
+ * so the page can show how far it has got and the browser can have a turn between stages.
+ */
+export async function createGame(canvas, { stage = async () => {} } = {}) {
   const renderer = createRenderer(canvas);
   const scene = new THREE.Scene();
   // The scene itself never moves. Left to update, it would make the renderer work out again
@@ -135,12 +139,15 @@ export function createGame(canvas) {
   const sound = createAudio();
   sound.setEnabled(journal.get().sound);
   sound.setMusic(journal.get().music);
+  await stage('start');
 
   // --- World ------------------------------------------------------------------------
 
-  const scenery = buildScenery(scene);
+  const scenery = await buildSceneryInSlices(scene, stage);
+  await stage('scenery');
   const obstacles = [...scenery.obstacles];
-  const landmarks = buildLandmarks(scene, obstacles);
+  const landmarks = await buildLandmarksInSlices(scene, obstacles, stage);
+  await stage('landmarks');
   const atmosphere = createAtmosphere(scene, sun, ambient);
   const surfaces = createSurfaces(scene, sound, {
     cropAt: landmarks.cropAt,
@@ -157,12 +164,15 @@ export function createGame(canvas) {
   const train = createTrain(scene, { onHorn: distance => sound.trainHorn(distance) });
   const car = createCar();
   scene.add(car.root, car.towed);
+  await stage('traffic');
 
   // The car as it drives: where it is and how it is going, and its body on its springs.
   const ride = createRide(journal.get().camp ? CAMP : SPAWN);
   const { state, chassis } = ride;
 
   let mode = 'title'; // 'title' | 'driving' | 'paused' | 'camping'
+  // Set once everything is built; until then neither the button nor a key starts the game.
+  let canPlay = false;
   let pausedFrom = 'driving';
 
   const pictures = createVehiclePictures(renderer, { onReady: () => ui.showPictures() });
@@ -212,12 +222,14 @@ export function createGame(canvas) {
     },
   });
 
+  await stage('interface');
   const wildlife = createWildlife(scene, { onCall: kind => sound.animal(kind) });
   // The trailers that stand about the map, to hitch and take somewhere.
   const trailers = createTrailers(scene, { callAnimals: wildlife.callAnimals });
   const secrets = createSecrets(scene, { onCall: kind => sound.animal(kind) });
   const helicopters = [VALLEY_RESCUE, AIR_AMBULANCE].map(spec => createHelicopter(scene, spec));
   const planes = createPlanes(scene, obstacles);
+  await stage('animals');
 
   // Everything that moves and can be bumped into: the other travellers, the train and the crossing barriers.
   const moving = [];
@@ -257,6 +269,7 @@ export function createGame(canvas) {
     onHorn: (kind, x, z) => (kind === 'air' ? sound.horn(insideTunnel(x, z), 'air') : sound.otherHorn()),
   });
 
+  await stage('friends');
   const tilt = createTiltSteering(window, info => ui.setTilt(info));
   const controls = createControls({
     touchRoot: document.getElementById('touch-controls'),
@@ -379,6 +392,7 @@ export function createGame(canvas) {
   let tiltOffered = false;
 
   function play() {
+    if (!canPlay) return;
     // On a phone or a tablet, steering by tilting starts on with the first game. It asks for
     // the motion sensors here, from the tap on the play button, as the browser requires.
     if (touchScreen && !tiltOffered) tilt.enable();
@@ -1094,16 +1108,20 @@ export function createGame(canvas) {
   // The shaders are compiled before the first frame, side by side where the browser allows,
   // so the game doesn't freeze for a moment just as it can be played. Any left over are
   // compiled when they are first drawn.
-  renderer
-    .compileAsync(scene, camera)
-    .catch(() => {})
-    .then(() => {
-      touchScreen = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-      ui.ready(touchScreen);
-      // And cruise control is on, so the car drives itself and the tilt steers it.
-      if (touchScreen && !controls.cruise) toggleCruise();
-      requestAnimationFrame(frame);
-    });
+  await renderer.compileAsync(scene, camera).catch(() => {});
+  await stage('shaders');
+  // The first frame is drawn behind the title, so it is there already when the game is played.
+  scenery.update(0, camera, sun);
+  landmarks.show(camera);
+  renderer.render(scene, camera);
+  canPlay = true;
+  touchScreen = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  ui.ready(touchScreen);
+  // The sounds are built while the title waits to be played, as building them takes a moment.
+  setTimeout(() => sound.prepare(), 600);
+  // And cruise control is on, so the car drives itself and the tilt steers it.
+  if (touchScreen && !controls.cruise) toggleCruise();
+  requestAnimationFrame(frame);
 
   // Hooks for the browser tests and the screenshot script (development builds only).
   if (import.meta.env.DEV) {
