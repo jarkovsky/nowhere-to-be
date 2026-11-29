@@ -1,10 +1,5 @@
 // Small drawings for the garage's roof items.
 
-/** A small standing gnome. */
-function gnomeIcon() {
-  return '<svg viewBox="0 0 24 34" aria-hidden="true"><path d="M4.5 33q0-11 7.5-11t7.5 11z" fill="#3f6aa1"/><circle cx="12" cy="16.5" r="4.4" fill="#f0c9a6"/><path d="m7.4 17.6 4.6 8.6 4.6-8.6z" fill="#f3efe2"/><circle cx="12" cy="17.8" r="1.4" fill="#e3a98c"/><path d="M12 1 19.5 15h-15z" fill="#c8432f"/></svg>';
-}
-
 /** Pictures of the roof items. */
 const ROOF_ART = {
   flag: '<path d="M15 6v36" stroke="#737e73" stroke-width="3" stroke-linecap="round"/><path d="M17 7 40 14 17 21z" fill="#e5bb56"/>',
@@ -14,6 +9,5 @@ const ROOF_ART = {
 };
 
 export function roofArt(name) {
-  if (name === 'gnome') return gnomeIcon();
   return `<svg viewBox="0 0 48 48" aria-hidden="true">${ROOF_ART[name]}</svg>`;
 }

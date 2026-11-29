@@ -821,7 +821,7 @@ export function createGame(canvas) {
     const night = 1 - sky.day;
     atmosphere.update(dt, state, mode !== 'title', tunnelLight(state.x, state.z));
     car.setLights(night, driving && wasBraking);
-    car.animate(clock);
+    car.animate(clock, driving ? { speed: state.speed, yawRate: state.yawRate, impact: state.impact } : undefined);
     updateTent(dt, night);
     const tail = trailerPoints();
     friends.update(dt, {

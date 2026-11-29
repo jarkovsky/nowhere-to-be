@@ -128,3 +128,129 @@ test('the flatbed and the expedition truck take the paint on their cabs only', (
   );
   assert.ok(truck.spec.camera > 1 && truck.spec.camera < 1.6);
 });
+
+const GARAGE = [
+  'offroader',
+  'pickup',
+  'van',
+  'saloon',
+  'tractor',
+  'lorry',
+  'flatbed',
+  'expedition',
+  'hyundai',
+  'mercedes',
+  'miata',
+];
+
+test('every vehicle has a winch at the front and a tow hitch at the back, and no gnome', () => {
+  const car = createCar();
+  for (const vehicle of GARAGE) {
+    car.customize('orange', ['flag', 'teddy'], vehicle);
+    const { winch, hitch, ...rest } = car.mounts;
+    assert.deepEqual(
+      Object.keys(rest).sort(),
+      ['flag', 'teddy'],
+      `${vehicle} has only the roof item mounts besides them`,
+    );
+    const [front, back] = [Math.min, Math.max].map(pick => pick(...car.spec.wheels.map(wheel => wheel.z)));
+    assert.ok(winch.length === 3 && winch.every(Number.isFinite), `${vehicle} has a winch mount`);
+    assert.ok(hitch.length === 3 && hitch.every(Number.isFinite), `${vehicle} has a hitch mount`);
+    assert.ok(winch[2] < front, `${vehicle}'s winch is ahead of its front axle`);
+    assert.ok(Math.abs(winch[0]) <= car.size.half, `${vehicle}'s winch is within its width`);
+    assert.ok(winch[1] > 0.1 && winch[1] < 1.2, `${vehicle}'s winch is low on the front`);
+    assert.ok(hitch[2] > back, `${vehicle}'s hitch is behind its rear axle`);
+    assert.ok(
+      Math.abs(hitch[0]) <= car.size.half && hitch[1] > 0.1 && hitch[1] < 1.2,
+      `${vehicle}'s hitch is low at the back`,
+    );
+    const names = [];
+    car.body.traverse(object => object.userData.pennant && names.push('flag'));
+    assert.equal(names.length, 1, `${vehicle} has one flag`);
+  }
+});
+
+test("the winch and the hitch don't add to a vehicle's size, which the collisions use", () => {
+  const car = createCar();
+  car.customize('orange', [], 'offroader');
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(car.size).map(([key, value]) => [key, Math.round(value * 100) / 100])),
+    { front: 2.17, back: 2.23, half: 1.3 },
+  );
+});
+
+/** The flag's cloth, and how far its tip is out to the right and down from the top of the pole. */
+function cloth(car) {
+  let pennant;
+  car.body.traverse(object => object.userData.pennant && (pennant = object.userData.pennant));
+  const position = pennant.geometry.attributes.position;
+  const tip = new THREE.Vector3().fromBufferAttribute(position, position.count - 1);
+  return { yaw: pennant.parent.rotation.y, tip, strips: position.count / 3 };
+}
+
+/** Drives the car's flag for `seconds` at 60 frames a second with `motion`. */
+function blow(car, motion, seconds, start = 1) {
+  let time = start;
+  for (let i = 0; i < seconds * 60; i++) car.animate((time += 1 / 60), motion);
+  return time;
+}
+
+test('the flag hangs down standing still, streams out behind at speed, swings out in a bend and flies forwards in reverse', () => {
+  const still = createCar();
+  still.customize('orange', ['flag'], 'offroader');
+  blow(still, undefined, 4);
+  const hanging = cloth(still);
+  assert.ok(hanging.strips > 6, 'it is a strip of several pieces, so a wave can run along it');
+
+  const going = createCar();
+  going.customize('orange', ['flag'], 'offroader');
+  blow(going, { speed: 8, yawRate: 0, impact: 0 }, 4);
+  const streaming = cloth(going);
+  assert.ok(Math.abs(streaming.yaw) < 0.15, 'straight back');
+  assert.ok(streaming.tip.y > hanging.tip.y + 0.1, 'held out, not hanging');
+
+  const bending = createCar();
+  bending.customize('orange', ['flag'], 'offroader');
+  blow(bending, { speed: 8, yawRate: 0.6, impact: 0 }, 4);
+  assert.ok(cloth(bending).yaw > 0.25, 'out to the right in a bend to the left');
+  const other = createCar();
+  other.customize('orange', ['flag'], 'offroader');
+  blow(other, { speed: 8, yawRate: -0.6, impact: 0 }, 4);
+  assert.ok(cloth(other).yaw < -0.25, 'out to the left in a bend to the right');
+
+  const backing = createCar();
+  backing.customize('orange', ['flag'], 'offroader');
+  blow(backing, { speed: -3, yawRate: 0, impact: 0 }, 4);
+  assert.ok(Math.abs(cloth(backing).yaw) > 2.8, 'forwards in reverse');
+});
+
+test('the flag moves smoothly: a hard stop or a bump never jerks it from one frame to the next', () => {
+  const car = createCar();
+  car.customize('orange', ['flag'], 'offroader');
+  let time = blow(car, { speed: 10, yawRate: 0, impact: 0 }, 3);
+  let before = cloth(car);
+  let worst = 0;
+  const motions = [
+    ...Array(30).fill({ speed: 0, yawRate: 0, impact: 0 }),
+    ...Array(30).fill({ speed: 8, yawRate: 0.9, impact: 3 }),
+  ];
+  for (const motion of motions) {
+    car.animate((time += 1 / 60), motion);
+    const now = cloth(car);
+    worst = Math.max(worst, Math.abs(now.yaw - before.yaw), now.tip.distanceTo(before.tip));
+    before = now;
+  }
+  assert.ok(worst < 0.2, `moved ${worst.toFixed(3)} at most in one frame`);
+  assert.ok(Number.isFinite(before.tip.x), 'and stays a number');
+});
+
+test('the pole leans back with speed', () => {
+  const car = createCar();
+  car.customize('orange', ['flag'], 'offroader');
+  let pole;
+  car.body.traverse(object => object.userData.pennant && (pole = object.userData.pennant.parent.parent));
+  blow(car, undefined, 2);
+  const upright = Math.abs(pole.rotation.x);
+  blow(car, { speed: 10, yawRate: 0, impact: 0 }, 4, 3);
+  assert.ok(pole.rotation.x > upright + 0.05 && pole.rotation.x < 0.25, `${pole.rotation.x}`);
+});
