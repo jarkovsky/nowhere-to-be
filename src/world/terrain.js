@@ -25,8 +25,10 @@ import {
   HEAPS,
   RIVERS,
   LAKELAND,
+  ROCKTOWN,
   SPANS,
   inLakeland,
+  inRocktown,
   ROCK_GATE,
   ROCK_FIN,
   FJORD,
@@ -64,6 +66,7 @@ const {
   heights,
   desert: desertBox,
   lakeland: lakelandBox,
+  rocktown: rocktownBox,
   tunnel: tunnelBox,
   pondLevels,
   riverWater,
@@ -95,18 +98,22 @@ const LEGACY_FROM = 1060;
 /** The corner of the square the lakeland changed the land in that is nearest the middle of the valley. */
 const LAKELAND_FROM = { x: AXIS[lakelandBox.ix0], z: AXIS[lakelandBox.iz0] };
 
+/** The height of the land at grid point (ix, iz) as it was before the lakeland and the rock town were laid. */
+function gridBefore(ix, iz) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox]) {
+    if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) return before[(iz - iz0) * columns + ix - ix0];
+  }
+  return heights[iz * GRID + ix];
+}
+
 /**
  * The height of the land at a point as it was before the lakeland was laid, between the grid
  * points there were then (see legacyLines).
  */
 function heightBeforeLakeland(x, z) {
-  const { ix0, ix1, iz0, iz1, columns, before } = lakelandBox;
   const [x0, x1, u] = legacyLines(x);
   const [z0, z1, v] = legacyLines(z);
-  const at = (ix, iz) =>
-    ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1
-      ? before[(iz - iz0) * columns + ix - ix0]
-      : heights[iz * GRID + ix];
+  const at = gridBefore;
   const [a, b, c, d] = [at(x0, z0), at(x1, z0), at(x0, z1), at(x1, z1)];
   return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
 }
@@ -125,7 +132,7 @@ export function placementHeight(x, z) {
   const gz = gridCoordinate(z);
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox, rocktownBox]) {
     if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) continue;
     const u = gx - ix;
     const v = gz - iz;
@@ -174,6 +181,11 @@ export function waterLevel(x, z) {
   if (inFjord(x, z, 6)) level = Math.max(level, FJORD.level);
   // The lakeland's lake and tarn lie wherever its ground is below their level.
   if (inLakeland(x, z) && sampleGrid(x, z) < LAKELAND.level + 0.3) level = Math.max(level, LAKELAND.level);
+  // The rock town's lake and marsh pond lie in their hollows, each at its own level.
+  if (inRocktown(x, z)) {
+    const pond = ROCKTOWN.waterAt(x, z);
+    if (sampleGrid(x, z) < pond + 0.3) level = Math.max(level, pond);
+  }
   PONDS.forEach((pond, i) => {
     if (Math.hypot(x - pond.x, z - pond.z) < pond.radius + 2) level = Math.max(level, pondLevels[i]);
   });

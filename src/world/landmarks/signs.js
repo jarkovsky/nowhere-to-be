@@ -19,6 +19,7 @@ import {
   WINDMILL,
   JETTY,
   LAKELAND,
+  ROCKTOWN,
   CHATA,
   TUNNEL,
   SPAWN,
@@ -569,6 +570,47 @@ const paintLakesSign = paintVisit(ctx => {
   }
 });
 
+/** Three tall towers of sandstone with rounded tops, standing out of the pines, for the rock town. */
+const paintRockTownSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  const tower = (x, top, width) => {
+    ctx.beginPath();
+    ctx.moveTo(x - width / 2, 74);
+    ctx.lineTo(x - width / 2 + 4, top + width / 2);
+    ctx.quadraticCurveTo(x, top - width / 3, x + width / 2 - 4, top + width / 2);
+    ctx.lineTo(x + width / 2, 74);
+    ctx.closePath();
+    ctx.fill();
+  };
+  tower(-56, -38, 40);
+  tower(0, -82, 46);
+  tower(56, -20, 38);
+  // The cracks that part the rock into its blocks.
+  ctx.strokeStyle = '#7a4d2e';
+  ctx.lineWidth = 5;
+  for (const [x, y] of [
+    [-56, 4],
+    [0, -30],
+    [0, 20],
+    [56, 30],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x - 14, y);
+    ctx.lineTo(x + 14, y);
+    ctx.stroke();
+  }
+  // The pines at their feet.
+  ctx.fillStyle = '#f4ecd6';
+  for (const x of [-96, -28, 28, 96]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 34);
+    ctx.lineTo(x - 13, 74);
+    ctx.lineTo(x + 13, 74);
+    ctx.closePath();
+    ctx.fill();
+  }
+});
+
 /** Which way an arrow should point for someone reading the sign from the front or back. */
 function arrowFor(from, yaw, to, back) {
   const vx = to.x - from.x;
@@ -959,6 +1001,14 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       picture: paintLakesSign,
       place: LAKELAND.square,
     },
+    // And the road into the rock town, to its square.
+    {
+      path: ROCKTOWN.road,
+      road: OUTER_ROAD,
+      half: GRAVEL_HALF_WIDTH + 2.4,
+      picture: paintRockTownSign,
+      place: ROCKTOWN.square,
+    },
   ];
   for (const { id, road, half, picture, place, path = TRACKS.find(track => track.id === id).path } of visits) {
     const near = road.nearest(path.at(14).x, path.at(14).z);
@@ -966,6 +1016,16 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
     for (const along of [-16, 16]) {
       const p = road.offset(near.s + along, side * half);
       pictureSign(scene, parts, { ...p, yaw: Math.atan2(-p.dx, -p.dz) }, picture, place);
+    }
+  }
+
+  // The hard trail in the rock town leaves the square at a gateway of its own, signed as the rough
+  // trail is: a mountain sign either side of it, facing the way out.
+  {
+    const trail = TRACKS.find(track => track.id === 'crawl').path;
+    for (const side of [-1, 1]) {
+      const p = trail.offset(6, side * 4.6);
+      pictureSign(scene, parts, { ...p, yaw: Math.atan2(p.dx, p.dz) }, paintRoughSign, trail.at(60));
     }
   }
 

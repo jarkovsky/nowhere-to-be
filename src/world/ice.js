@@ -86,6 +86,8 @@ export function buildIce(scene) {
   const random = createRandom(9137);
   const floes = [];
   for (const river of RIVERS) {
+    // A river laid since the lakeland's has numbers of its own, so it moves none of the others' floes.
+    const draw = river.own ? createRandom(river.own + 2) : random;
     const geometry = sheets(river);
     if (geometry) {
       const mesh = new THREE.Mesh(geometry, ICE);
@@ -94,7 +96,7 @@ export function buildIce(scene) {
     }
     const { length, spacing } = river.path;
     for (let tries = 0, made = 0; made < length / 75 && tries < length; tries++) {
-      const s = random() * length;
+      const s = draw() * length;
       const near = river.path.at(s);
       if (winterness(near.x, near.z) < 0.6 || clearOf(river, s) < 0.9) continue;
       floes.push({
@@ -102,11 +104,11 @@ export function buildIce(scene) {
         s,
         spacing,
         length,
-        side: (random() * 2 - 1) * 0.35,
-        size: 0.8 + random() * 1.3,
-        squash: 0.7 + random() * 0.5,
-        turn: random() * 6.3,
-        spin: (random() - 0.5) * 0.1,
+        side: (draw() * 2 - 1) * 0.35,
+        size: 0.8 + draw() * 1.3,
+        squash: 0.7 + draw() * 0.5,
+        turn: draw() * 6.3,
+        spin: (draw() - 0.5) * 0.1,
         x: near.x,
         z: near.z,
       });

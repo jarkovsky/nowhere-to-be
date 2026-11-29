@@ -63,6 +63,13 @@
     "gap-under at 894.6, 20.6, 1228.6": "A deck plank at the end of the bridge, where the bank falls away to the lake: its ends reach out past the beams it lies on, over the slope, as on a real bridge.",
     "gap-under at 893.6, 20.6, 1229.1": "A deck plank at the end of the bridge, where the bank falls away to the lake: its ends reach out past the beams it lies on, over the slope, as on a real bridge."
   },
+  "landmark.span-rock-trestle": {
+    "gap-under at 947.3, 59.4, -909.2": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge.",
+    "gap-under at 909.4, 59.0, -957.7": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge.",
+    "gap-under at 909.5, 58.9, -954.7": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge.",
+    "gap-under at 910.9, 58.9, -955.7": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge.",
+    "gap-under at 912.2, 58.9, -956.7": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge."
+  },
   "model.nature.pine.far": {
     "floating at 0.0, 4.0, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "floating at 0.0, 5.8, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",

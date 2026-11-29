@@ -492,8 +492,634 @@ export function inLakeland(x, z, margin = 0) {
   return (x - LAKELAND.x) ** 2 + (z - LAKELAND.z) ** 2 < (LAKELAND.radius - margin) ** 2;
 }
 
-/** Every gravel road: the outer road, the roads out to it and the road into the lakeland. */
-export const GRAVEL = [...VALLEY_GRAVEL, LAKELAND.road];
+// --- The rock town -----------------------------------------------------------------------
+// A land of its own beyond the fence in the north-east, through the gap the winter river comes in
+// by: a sandy heath of pine and birch on the valley side, and beyond it a plateau that stands
+// higher, its edge a long scarp of bare rock broken by clefts that ways climb through. A gravel
+// road leaves the outer road beside the river and comes up on to the heath at a square. From
+// there an easy track goes round: over the marsh between the square and the scarp on a low plank
+// causeway, along the foot of the scarp and through a cutting in a rib of rock, over the beck's
+// ravine on a high timber trestle, round the lake and back along its sand beach. Another climbs
+// the widest cleft to a lookout above the lake, a third winds up an isolated rock hill, and a
+// hard trail, slow and technical, climbs the narrowest cleft, wanders the roughest of the plateau,
+// comes down another and follows the beck's stony bed home. The beck rises on the plateau and
+// falls over the scarp's edge in a cleft of its own, and a wooden rail runs along the edge of the
+// plateau wherever there is a fall (see ROCK_RAILS in rocktown.js). (After the Adršpach-Teplice
+// rocks in north-east Bohemia, a town of tall pale sandstone towers and walls in pine woods on
+// sand: the turquoise lake in the old sand pit, the waterfall in its cleft and the castle rock at
+// Střmen.)
+//
+// Places in it are given as [a, c]: `a` metres on from its middle, straight away from the valley,
+// and `c` metres to the right of that. The towers and the rest that stand in it are built on this.
+
+/**
+ * The lines of the height field's grid across the rock town, east-west and north-south alike, as
+ * its bands lay them (see BANDS in heightfield.js, which a test holds this to). The hard trail's
+ * slabs are laid from one point of the grid to the next one diagonally, so their ramps lie flat on
+ * the ground's triangles.
+ */
+const ROCK_GRID = (() => {
+  const lines = [];
+  const bands = [
+    [-1480, -1060, 96],
+    [-1060, -560, 112],
+    [-560, 560, 320],
+    [560, 1060, 112],
+    [1060, 1578, 112],
+  ];
+  for (const [from, to, cells] of bands) for (let i = 0; i < cells; i++) lines.push(from + ((to - from) * i) / cells);
+  lines.push(1578);
+  return lines;
+})();
+/** The index of the grid line nearest `value` (see ROCK_GRID). */
+const rockLine = value => {
+  let best = 0;
+  for (let i = 1; i < ROCK_GRID.length; i++)
+    if (Math.abs(ROCK_GRID[i] - value) < Math.abs(ROCK_GRID[best] - value)) best = i;
+  return best;
+};
+
+export const ROCKTOWN = (() => {
+  const bearing = (319 * Math.PI) / 180;
+  const [x, z] = polar(319, 1425);
+  const [ux, uz] = [Math.cos(bearing), Math.sin(bearing)];
+  const at = (a, c) => [x + a * ux - c * uz, z + a * uz + c * ux];
+  const spot = (a, c) => ({ x: at(a, c)[0], z: at(a, c)[1] });
+  const local = (px, pz) => ({ a: (px - x) * ux + (pz - z) * uz, c: -(px - x) * uz + (pz - z) * ux });
+  const here = ({ x: px, z: pz }) => Object.values(local(px, pz));
+  const world = points => points.map(([a, c]) => at(a, c));
+  /** A heading in the world from a direction (da, dc) in the land's own frame. */
+  const along = (da, dc) => [da * ux - dc * uz, da * uz + dc * ux];
+
+  /** The heath's height, the plateau's height over it, and the lake's water and the marsh pond's. */
+  const heath = 58;
+  const rise = 35;
+  const level = 50.5;
+  /** An oval of water: its middle, half its length `along` its axis (turned `turn` from `a` towards `c`) and half its width `across`. */
+  const lake = { a: -258, c: -218, along: 57, across: 36, turn: 0.58 };
+  const marsh = { a: -212, c: 222, along: 54, across: 26, turn: 0.1, level: 55.8 };
+  /** How far outside an oval a point is, in metres: negative inside it. Its shore wanders a little. */
+  const outside = (a, c, oval) => {
+    const [da, dc] = [a - oval.a, c - oval.c];
+    const [cos, sin] = [Math.cos(oval.turn), Math.sin(oval.turn)];
+    const [u, v] = [(da * cos + dc * sin) / oval.along, (-da * sin + dc * cos) / oval.across];
+    const k = Math.hypot(u, v);
+    const wander = 2.2 * Math.sin(a / 17 + 0.7) * Math.sin(c / 23 + 1.9) + 1.3 * Math.sin((a - c) / 11);
+    return (k - 1) * Math.min(oval.along, oval.across) * (k < 1 ? 1 : Math.max(1, k * 0.6)) + wander;
+  };
+  /** How far a point is from the edge of the lake or the marsh pond, in metres: less than nothing in the water. */
+  const wetAt = (a, c) => Math.min(outside(a, c, lake), outside(a, c, marsh));
+
+  /** The foot of the scarp, round the front of the plateau from beyond the fence to beyond it again. */
+  const scarp = createPath(
+    world([
+      [190, -560],
+      [70, -430],
+      [-20, -320],
+      [-62, -210],
+      [-90, -100],
+      [-98, 10],
+      [-88, 120],
+      [-60, 225],
+      [0, 330],
+      [110, 520],
+    ]),
+  );
+  /**
+   * The clefts that break the scarp: each runs from the heath up into the plateau, `half` metres
+   * either side of its line. The wide one is the way up's; the narrow one and the third follow the
+   * hard trail where it climbs and comes down (see crawlPlan), from `mouth` to `head`.
+   */
+  const cleftPlan = [
+    {
+      id: 'wide',
+      half: 17.5,
+      points: [
+        [-124, 122],
+        [-80, 112],
+        [-30, 132],
+        [20, 112],
+        [70, 130],
+        [120, 110],
+        [172, 126],
+      ],
+    },
+    { id: 'narrow', half: 12.5, mouth: [-70, 296], head: [138, 284] },
+    { id: 'third', half: 15, mouth: [-70, -296], head: [86, -300] },
+  ];
+  /** The castle rock: a flat-topped hill on the heath, `top` metres across the level top, `height` over the heath. */
+  const castle = { a: -262, c: 42, top: 15, foot: 46, height: 15 };
+  /** The rib of rock the easy track is cut through, standing out from the foot of the scarp. */
+  const spur = { a: -120, c: 36, height: 10, through: 28, reach: [-50, -170] };
+
+  /** The beck below the falls: from the pool at the foot of the waterfall, down its ravine and a few metres out into the lake. */
+  const below = (() => {
+    const line = createPath(
+      world([
+        [-82, -76],
+        [-100, -88],
+        [-120, -102],
+        [-140, -116],
+        [-160, -131],
+        [-180, -148],
+        [-198, -166],
+        [-212, -180],
+        [-228, -194],
+      ]),
+    );
+    const edge = line.samples.find(p => wetAt(...here(p)) < 0).s;
+    const points = [];
+    for (let s = 0; s < edge + 8; s += 12) points.push([line.at(s).x, line.at(s).z]);
+    return [...points, [line.at(edge + 8).x, line.at(edge + 8).z]];
+  })();
+  // The ravine's own line, from the pool under the falls down to the lake.
+  const stream = createPath(below, { spacing: 1.5 });
+  /**
+   * The whole beck, as the river made from these points has it (see RIVERS): from where it rises
+   * at the back of the plateau, in a shallow vale across it to the lip of the falls, over the edge
+   * of the scarp and down its ravine into the lake.
+   */
+  const beck = [
+    ...world([
+      [160, -70],
+      [120, -58],
+      [80, -66],
+      [40, -70],
+      [0, -66],
+      [-30, -72],
+      [-66, -74],
+    ]),
+    ...below,
+  ];
+  const course = createPath(beck, { spacing: 1.5 });
+  /** How far down the beck the water goes over the edge, lands in the pool under the falls and reaches the lake. */
+  const [lip, pool] = [at(-66, -74), below[0]].map(p => course.nearest(...p).s);
+  const mouth = course.length - 8;
+
+  const square = [-372, -20];
+  const lookout = [-34, -204];
+  /**
+   * The gravel road: off the outer road where the winter river's gap opens out beyond it, out along
+   * the gap with the river off to its right, then round to the north through the corner of the
+   * land that reaches into the valley, and up on to the heath to the square.
+   */
+  const join = OUTER_ROAD.nearest(...polar(331, 790)).sample;
+  const road = createPath([
+    [join.x, join.z],
+    polar(331.6, 840),
+    polar(332.6, 895),
+    polar(332.2, 940),
+    polar(330.2, 966),
+    at(-470, 170),
+    at(-452, 110),
+    at(-430, 55),
+    at(-404, 8),
+    at(...square),
+  ]);
+  /** The easy track round, from the square: over the marsh, along the foot of the scarp, over the ravine, round the lake and back. */
+  const loop = [
+    square,
+    [-352, 24],
+    [-354, 84],
+    [-368, 140],
+    [-356, 200],
+    [-322, 230],
+    [-280, 222],
+    [-212, 216],
+    [-150, 226],
+    [-124, 230],
+    [-110, 205],
+    [-112, 160],
+    [-118, 100],
+    // Straight through the cutting in the spur, from 20 m before it to 20 m after.
+    [-120, 76],
+    [-120, 56],
+    [-120, 36],
+    [-120, 16],
+    [-120, -4],
+    [-118, -30],
+    [-114, -60],
+    [-112, -96],
+    [-110, -130],
+    [-104, -170],
+    [-96, -215],
+    [-98, -258],
+    [-118, -302],
+    [-156, -340],
+    [-214, -362],
+    [-276, -358],
+    [-326, -330],
+    [-352, -282],
+    [-348, -230],
+    [-326, -202],
+    [-296, -182],
+    [-262, -160],
+    [-236, -132],
+    [-262, -85],
+    [-300, -50],
+    [-340, -28],
+    square,
+  ];
+  /** The easy way up: off the loop, up the wide cleft and along behind the scarp's edge to the lookout above the lake. */
+  const top = [
+    [-116, 122],
+    [-80, 112],
+    [-30, 132],
+    [20, 112],
+    [70, 130],
+    [120, 110],
+    [174, 126],
+    [205, 95],
+    [210, 40],
+    [172, -8],
+    [120, -36],
+    [64, -86],
+    [10, -132],
+    [-30, -172],
+    lookout,
+  ];
+  /** The way up the castle rock, off the loop, round and up its side to the top. */
+  const mount = [
+    [-310, -44],
+    [-298, -12],
+    [-296, 20],
+    [-296, 50],
+    [-280, 80],
+    [-252, 90],
+    [-230, 74],
+    [-228, 48],
+    [-244, 34],
+    [-262, 42],
+  ];
+  /**
+   * The hard trail, from the square: across the heath and up the narrow cleft, round the back of
+   * the plateau, down the third cleft and back by the beck's bed. It is given by its turning
+   * points, with its pitches laid in where they come (see pitches): each is a straight run along
+   * one of the grid's eight directions, so its ramp is crisp in the ground, and between them the
+   * trail twists gently from side to side.
+   */
+  const route = [
+    [-380, 4],
+    [-396, 60],
+    [-404, 120],
+    { id: 'bog-1', kind: 'bog', at: [-394, 178] },
+    [-342, 262],
+    [-289, 325],
+    { id: 'slab-1', kind: 'slab', at: [-237, 310], rise: 4.2 },
+    [-149, 285],
+    [-99, 289],
+    [-70, 296],
+    [-20, 290],
+    [30, 298],
+    [84, 288],
+    [138, 284],
+    [166, 268],
+    { id: 'bog-2', kind: 'bog', at: [176, 214] },
+    [172, 146],
+    { id: 'slab-2', kind: 'slab', at: [146, 60], rise: 4 },
+    [132, 6],
+    [150, -50],
+    { id: 'slab-3', kind: 'slab', at: [178, -112], rise: -4.2 },
+    [208, -186],
+    { id: 'slab-4', kind: 'slab', at: [238, -240], rise: 3.8 },
+    [214, -306],
+    [140, -310],
+    [86, -300],
+    [46, -296],
+    [6, -304],
+    [-34, -294],
+    [-70, -296],
+    [-112, -283],
+    { id: 'bog-3', kind: 'bog', at: [-158, -253] },
+    [-199, -193],
+    'bed',
+    [-150, -70],
+    { id: 'slab-5', kind: 'slab', at: [-160, -21], rise: -4.4 },
+    { id: 'slab-6', kind: 'slab', at: [-196, 110], rise: 3.6 },
+    [-236, 152],
+    [-290, 130],
+    [-334, 84],
+    [-356, 30],
+    [-366, -2],
+  ];
+  /** The eight directions the grid's lines and diagonals run in, in the land's own frame. */
+  const gridWays = Array.from({ length: 8 }, (_, k) =>
+    here({ x: x + Math.cos((k * Math.PI) / 4), z: z + Math.sin((k * Math.PI) / 4) }),
+  );
+  /**
+   * A way through `corners`, each rounded off on a circle as wide as `widest` or as the room either
+   * side of it allows, and no further into the stretch either side than its `cap`: as points every
+   * 2 m along it, for createPath, and the tightest circle it has.
+   */
+  function rounded(corners, widest) {
+    const pieces = [];
+    let from = corners[0].p;
+    let tightest = Infinity;
+    for (let i = 1; i < corners.length - 1; i++) {
+      const [prev, here, next] = [corners[i - 1].p, corners[i].p, corners[i + 1].p];
+      const [inA, inC] = [here[0] - prev[0], here[1] - prev[1]];
+      const [outA, outC] = [next[0] - here[0], next[1] - here[1]];
+      const [inLength, outLength] = [Math.hypot(inA, inC), Math.hypot(outA, outC)];
+      const [ua, uc, va, vc] = [inA / inLength, inC / inLength, outA / outLength, outC / outLength];
+      const cross = ua * vc - uc * va;
+      const turn = Math.atan2(Math.abs(cross), ua * va + uc * vc);
+      if (turn < 1e-4) continue;
+      const half = Math.tan(turn / 2);
+      const reach = Math.min(corners[i].cap ?? Infinity, inLength / 2, outLength / 2, widest * half);
+      const radius = reach / half;
+      tightest = Math.min(tightest, radius);
+      const entry = [here[0] - ua * reach, here[1] - uc * reach];
+      const side = Math.sign(cross);
+      const centre = [entry[0] - uc * radius * side, entry[1] + ua * radius * side];
+      pieces.push({ line: [from, entry] });
+      pieces.push({
+        centre,
+        radius,
+        start: Math.atan2(entry[1] - centre[1], entry[0] - centre[0]),
+        sweep: turn * side,
+      });
+      from = [here[0] + va * reach, here[1] + vc * reach];
+    }
+    pieces.push({ line: [from, corners.at(-1).p] });
+    const lengthOf = piece =>
+      piece.line
+        ? Math.hypot(piece.line[1][0] - piece.line[0][0], piece.line[1][1] - piece.line[0][1])
+        : Math.abs(piece.sweep) * piece.radius;
+    const pointOf = (piece, d) => {
+      if (piece.line) {
+        const t = d / (lengthOf(piece) || 1);
+        return [lerp(piece.line[0][0], piece.line[1][0], t), lerp(piece.line[0][1], piece.line[1][1], t)];
+      }
+      const angle = piece.start + (piece.sweep * d) / lengthOf(piece);
+      return [piece.centre[0] + Math.cos(angle) * piece.radius, piece.centre[1] + Math.sin(angle) * piece.radius];
+    };
+    const total = pieces.reduce((sum, piece) => sum + lengthOf(piece), 0);
+    const count = Math.round(total / 2);
+    const points = [];
+    let [k, done] = [0, 0];
+    for (let n = 0; n <= count; n++) {
+      const d = (n * total) / count;
+      while (k < pieces.length - 1 && d > done + lengthOf(pieces[k])) done += lengthOf(pieces[k++]);
+      points.push(pointOf(pieces[k], Math.min(d - done, lengthOf(pieces[k]))));
+    }
+    return { points, tightest };
+  }
+  const crawlPlan = (() => {
+    const corners = [];
+    const pitches = [];
+    // The beck's bed: up its far side from the lake, through it at a ford and on up the near side
+    // to below the bridge, where it climbs out.
+    const bed = () => {
+      const side = (s, off) => here(stream.offset(s, off));
+      const far = Math.sign(here(stream.offset(100, 1))[1] - here(stream.at(100))[1]) < 0 ? 1 : -1;
+      return [
+        side(146, 7 * far),
+        side(132, 7 * far),
+        side(118, 6 * far),
+        side(106, 4 * far),
+        side(94, -4 * far),
+        side(86, -6 * far),
+        side(58, -9 * far),
+      ];
+    };
+    // How far past either end of a pitch's straight its corner is, and so the most a bend there may take of it.
+    const spare = 14;
+    route.forEach((step, i) => {
+      if (step === 'bed') return corners.push(...bed().map(p => ({ p })));
+      if (Array.isArray(step)) return corners.push({ p: step, plain: true });
+      const [before, after] = [route[i - 1], route[i + 1]].map(p => (Array.isArray(p) ? p : p.at));
+      const way = [after[0] - before[0], after[1] - before[1]];
+      const [lead, tail] = [step.kind === 'slab' ? 12 : 16, 16];
+      let ends;
+      if (step.kind === 'slab') {
+        // A slab runs from a point of the grid to the next one diagonally across the cells, where
+        // its face lies flat on the two triangles each is split into, the way the trail is going,
+        // south-east or north-west. Where the cells are narrower north to south, it runs two of them
+        // north or south instead.
+        const [mx, mz] = at(...step.at);
+        const [wx, wz] = at(...way).map((v, k) => v - [x, z][k]);
+        if (Math.abs(mz) < 556) {
+          const sz = Math.sign(wz);
+          const [ix, iz] = [rockLine(mx), rockLine(mz - sz * 3.5)];
+          ends = [here({ x: ROCK_GRID[ix], z: ROCK_GRID[iz] }), here({ x: ROCK_GRID[ix], z: ROCK_GRID[iz + 2 * sz] })];
+        } else {
+          const [sx, sz] = wx + wz > 0 ? [1, 1] : [-1, -1];
+          const [ix, iz] = [rockLine(mx - sx * 2.2), rockLine(mz - sz * 2.2)];
+          ends = [here({ x: ROCK_GRID[ix], z: ROCK_GRID[iz] }), here({ x: ROCK_GRID[ix + sx], z: ROCK_GRID[iz + sz] })];
+        }
+      } else {
+        // A bog runs along the grid direction nearest the way the trail is going there.
+        const [da, dc] = gridWays.reduce((best, w) =>
+          w[0] * way[0] + w[1] * way[1] > best[0] * way[0] + best[1] * way[1] ? w : best,
+        );
+        ends = [
+          [step.at[0] - da * 6, step.at[1] - dc * 6],
+          [step.at[0] + da * 6, step.at[1] + dc * 6],
+        ];
+      }
+      const [[fa, fc], [ta, tc]] = ends;
+      const length = Math.hypot(ta - fa, tc - fc);
+      const [da, dc] = [(ta - fa) / length, (tc - fc) / length];
+      corners.push({ p: [fa - da * (lead + spare), fc - dc * (lead + spare)], cap: spare - 3 });
+      corners.push({ p: [ta + da * (tail + spare), tc + dc * (tail + spare)], cap: spare - 3 });
+      pitches.push({ ...step, from: ends[0], to: ends[1] });
+    });
+    // Between its turning points the trail swings a few metres to one side and then the other.
+    const twisting = [];
+    corners.forEach((corner, i) => {
+      twisting.push(corner);
+      const next = corners[i + 1];
+      if (!next || !corner.plain || !next.plain) return;
+      const [da, dc] = [next.p[0] - corner.p[0], next.p[1] - corner.p[1]];
+      const length = Math.hypot(da, dc);
+      if (length < 30) return;
+      const swing = Math.min(4.5, length * 0.1) * (i % 2 ? 1 : -1);
+      twisting.push({
+        p: [corner.p[0] + da / 2 - (dc / length) * swing, corner.p[1] + dc / 2 + (da / length) * swing],
+      });
+    });
+    const { points, tightest } = rounded(twisting, 18);
+    const path = createPath(world(points));
+    const along = ([a, c]) => {
+      const [px, pz] = at(a, c);
+      const { sample } = path.nearest(px, pz);
+      return sample.s + (px - sample.x) * sample.dx + (pz - sample.z) * sample.dz;
+    };
+    return {
+      path,
+      tightest,
+      pitches: pitches.map(({ id, kind, rise, from, to }) => ({
+        id,
+        kind,
+        track: 'crawl',
+        from: along(from),
+        to: along(to),
+        ...(rise ? { rise } : {}),
+      })),
+    };
+  })();
+
+  const clefts = cleftPlan.map(({ points, mouth, head, ...cleft }) => {
+    if (points) return { ...cleft, path: createPath(world(points)) };
+    const trail = crawlPlan.path;
+    const [from, to] = [mouth, head].map(p => trail.nearest(...at(...p)).s).sort((m, n) => m - n);
+    const line = [];
+    for (let d = from; d <= to; d += 2) line.push([trail.at(d).x, trail.at(d).z]);
+    // The narrow cleft is climbed and the third come down, so each runs from the heath upwards.
+    const path = createPath(cleft.id === 'third' ? line.reverse() : line);
+    return { ...cleft, path };
+  });
+
+  // The way up and the way up the castle rock start on the loop's middle line.
+  const easy = createPath(world(loop));
+  const onLoop = ([first, ...rest]) => [here(easy.nearest(...at(...first)).sample), ...rest];
+  const paths = {
+    loop: easy,
+    top: createPath(world(onLoop(top))),
+    mount: createPath(world(onLoop(mount))),
+    crawl: crawlPlan.path,
+  };
+  /**
+   * The two long bridges on the loop (see SPANS), as stretches of it: a high timber trestle over
+   * the ravine, which the beck and anything in the ravine pass under, and a plank causeway low
+   * over the marsh pond, out to where the ground is firm a few metres past its edge.
+   */
+  const over = closestApproach(paths.loop, stream).sample.s;
+  const pond = (() => {
+    const wet = s => outside(...here(paths.loop.at(s)), marsh) < 5;
+    let from = paths.loop.nearest(...at(marsh.a, marsh.c)).s;
+    let to = from;
+    while (wet(from - 1)) from -= 1;
+    while (wet(to + 1)) to += 1;
+    return [from, to];
+  })();
+  const spans = [
+    {
+      id: 'rock-trestle',
+      style: 'trestle',
+      track: 'rock-loop',
+      from: over - 33,
+      to: over + 33,
+      width: 5,
+      arch: 1.4,
+      under: true,
+    },
+    { id: 'rock-causeway', style: 'pier', track: 'rock-loop', from: pond[0], to: pond[1], width: 5.4, low: true },
+  ];
+
+  return {
+    x,
+    z,
+    bearing,
+    /** The fence round it runs this far from its middle. */
+    radius: 500,
+    heath,
+    rise,
+    /** The height of the lake's water; the marsh pond's is `marsh.level`. */
+    level,
+    at,
+    spot,
+    local,
+    along,
+    lake,
+    marsh,
+    outside,
+    /** How far a point is from the edge of the lake or the marsh pond, in metres: less than nothing in the water. */
+    wet: (px, pz) => wetAt(...here({ x: px, z: pz })),
+    /** The level of the water a point is in or beside, the lake's or the marsh pond's, or -Infinity away from both. */
+    waterAt: (px, pz) => {
+      const { a, c } = local(px, pz);
+      if (outside(a, c, lake) < 8) return level;
+      return outside(a, c, marsh) < 8 ? marsh.level : -Infinity;
+    },
+    scarp,
+    clefts,
+    /** The castle rock: its top, and `rotation`, the way it faces, towards the square (a heading, as the car's). */
+    castle: (() => {
+      const top = spot(castle.a, castle.c);
+      const toSquare = spot(...square);
+      return { ...top, ...castle, rotation: Math.atan2(-(toSquare.x - top.x), -(toSquare.z - top.z)) };
+    })(),
+    /**
+     * The rib of rock across the loop, and the cutting the loop runs through it in: the middle of
+     * the cutting, which way the loop runs through it (a heading, as the car's) and how long it is.
+     */
+    spur: (() => {
+      const { sample } = paths.loop.nearest(...at(spur.a, spur.c));
+      return { ...spur, x: sample.x, z: sample.z, heading: Math.atan2(-sample.dx, -sample.dz), length: 40 };
+    })(),
+    /** The beck's points, from where it rises to a few metres out into the lake (see RIVERS). */
+    beck,
+    /** The ravine's line, from the pool under the falls down to the lake. */
+    ravine: stream,
+    /** How far down the beck (as its river's path has it) the lip of the falls, the pool under them and the lake's edge are. */
+    lip,
+    pool,
+    mouth,
+    /** The pool under the waterfall, where the ravine begins, and which way the water falls (a heading, as the car's). */
+    falls: { ...stream.at(3), heading: Math.atan2(-stream.at(3).dx, -stream.at(3).dz) },
+    square: spot(...square),
+    lookout: spot(...lookout),
+    /** The middle of the sandy beach on the lake's side towards the square, at the water's edge. */
+    beach: spot(lake.a - Math.sin(lake.turn) * lake.across, lake.c + Math.cos(lake.turn) * lake.across),
+    /**
+     * Ground kept open of the land's own trees and rocks, as circles `r` across: the square, the
+     * beach, the lookout, the top of the castle rock, the pool under the falls and the cutting.
+     */
+    clearings: [
+      { ...spot(...square), r: 34 },
+      {
+        ...spot(lake.a - Math.sin(lake.turn) * (lake.across + 8), lake.c + Math.cos(lake.turn) * (lake.across + 8)),
+        r: 34,
+      },
+      { ...spot(...lookout), r: 16 },
+      { ...spot(castle.a, castle.c), r: castle.top + 6 },
+      { ...stream.at(3), r: 22 },
+      { ...spot(spur.a, spur.c), r: 26 },
+    ],
+    road,
+    paths,
+    spans,
+    /**
+     * The hard trail's pitches, in the order they are met, `from` and `to` metres along it: a slab
+     * is a ramp of bare rock rising `rise` metres, with a straight, gentle approach below it and
+     * run-out above it; a bog is a level stretch in a hollow, with straight track before and after.
+     */
+    pitches: crawlPlan.pitches,
+    /** The tightest bend on the hard trail, for the tests. */
+    crawlTightest: crawlPlan.tightest,
+  };
+})();
+
+/** True inside the rock town's own fence, `margin` in from it. */
+export function inRocktown(x, z, margin = 0) {
+  return (x - ROCKTOWN.x) ** 2 + (z - ROCKTOWN.z) ** 2 < (ROCKTOWN.radius - margin) ** 2;
+}
+
+/** The hard trail's pitches with half a car's length either side of each, where a car may be held up and need winching. */
+export const STALL_ZONES = ROCKTOWN.pitches.map(p => ({ ...p, half: 4.5 }));
+
+/**
+ * Where a winch line is made fast at each pitch: 6 m to the side of the trail towards the middle of
+ * the land, 10.5 m beyond the top of a slab and beyond both ends of a bog. The trail runs straight
+ * from the pitch to there, so the line from anywhere on the pitch to the anchor is straight too.
+ */
+export const WINCH_ANCHORS = ROCKTOWN.pitches.flatMap(pitch => {
+  const trail = ROCKTOWN.paths.crawl;
+  const ends =
+    pitch.kind === 'bog'
+      ? [pitch.from - 10.5, pitch.to + 10.5]
+      : [pitch.rise > 0 ? pitch.to + 10.5 : pitch.from - 10.5];
+  return ends.map(s => {
+    const [left, right] = [trail.offset(s, 6), trail.offset(s, -6)];
+    const inward = p => Math.hypot(p.x - ROCKTOWN.x, p.z - ROCKTOWN.z);
+    const { x, z } = inward(left) < inward(right) ? left : right;
+    return { x, z, pitch: pitch.id };
+  });
+});
+
+/** Every gravel road: the outer road, the roads out to it and the roads into the lakeland and the rock town. */
+export const GRAVEL = [...VALLEY_GRAVEL, LAKELAND.road, ROCKTOWN.road];
 
 /** True near the middle of any gravel road, or of any of `roads`. */
 export function onGravel(x, z, distance = GRAVEL_HALF_WIDTH, roads = GRAVEL) {
@@ -512,7 +1138,7 @@ export function onGravel(x, z, distance = GRAVEL_HALF_WIDTH, roads = GRAVEL) {
  * either side. Its `sites` are the places that shape it for a road: a ford is wide and
  * shallow, a bridge narrows it and deepens it under the deck, a pool is a broad quiet reach.
  */
-function makeRiver(id, points, { seed, narrow, wide, run, pool, bank = 14, spread = 70 }) {
+function makeRiver(id, points, { seed, narrow, wide, run, pool, bank = 14, spread = 70, own }) {
   const path = createPath(points, { spacing: 1.5 });
   const sites = [];
   /** How much a site shapes the river at `s`: 1 within its reach and fading to 0 beyond. */
@@ -531,6 +1157,8 @@ function makeRiver(id, points, { seed, narrow, wide, run, pool, bank = 14, sprea
     /** How far the level floor of its valley reaches either side of the water, and how far the land takes to ease down to it. */
     bank,
     spread,
+    /** For a river laid since the lakeland's: the seed of the numbers its stones, ripples and ice are drawn from. */
+    own,
     /** The widest it gets, from its middle: at its broadest reach, or at a ford that is broader still. */
     get widest() {
       return Math.max(wide * 1.3 + 0.5, ...sites.map(site => site.halfWidth));
@@ -607,6 +1235,20 @@ export const RIVERS = [
     ],
     { seed: 37, narrow: 3, wide: 5.6, run: 0.7, pool: 1.1 },
   ),
+  // The rock town's beck: in a shallow vale across the plateau, over the falls and down the stony
+  // floor of its ravine into the lake. It comes before the lakeland's beck, which stays last, and
+  // draws numbers of its own wherever the rivers are dressed one after another (`own`), so it
+  // moves nothing on the others.
+  makeRiver('rockbeck', ROCKTOWN.beck, {
+    seed: 66,
+    narrow: 1.3,
+    wide: 3.2,
+    run: 0.35,
+    pool: 0.6,
+    bank: 6,
+    spread: 3,
+    own: 6101,
+  }),
   // The lakeland's beck: a narrow stream down its gorge into the lake. Its valley is the floor
   // of the gorge and no wider.
   makeRiver('beck', LAKELAND.beck, { seed: 53, narrow: 1.4, wide: 2.4, run: 0.4, pool: 0.7, bank: 5, spread: 3 }),
@@ -758,7 +1400,12 @@ export function winterness(x, z) {
   const along = smoothstep(r + wander, WINTER.inner - half, WINTER.inner + half);
   // Metres inside the nearer of the two bearings that bound it.
   const inside = (Math.min(bearing - WINTER.from, WINTER.to - bearing) * Math.PI * r) / 180;
-  return along * smoothstep(inside + wander, -half, half);
+  const snow = along * smoothstep(inside + wander, -half, half);
+  // Beyond the valley's fence it gives way to autumn again towards the rock town.
+  if (r < VALLEY_RADIUS || snow <= 0) return snow;
+  const beyond = smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 40);
+  const away = smoothstep(Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z) - ROCKTOWN.radius, 60, 220);
+  return snow * (1 - beyond * (1 - away));
 }
 
 /** A hill of bare rock out to the east, with a track that winds round it to the top. */
@@ -1129,9 +1776,10 @@ export const FERRY_LANE = (() => {
   ]);
 })();
 
-/** True inside the fence, `margin` in from it: in the valley, in the lakeland, or on the Lofoten coast. */
+/** True inside the fence, `margin` in from it: in the valley, in the lakeland, in the rock town or on the Lofoten coast. */
 export function insideFence(x, z, margin = 0) {
-  if (x * x + z * z < (VALLEY_RADIUS - margin) ** 2 || inLakeland(x, z, margin)) return true;
+  if (x * x + z * z < (VALLEY_RADIUS - margin) ** 2 || inLakeland(x, z, margin) || inRocktown(x, z, margin))
+    return true;
   return Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z) < LOFOTEN.radius - margin;
 }
 
@@ -2162,10 +2810,16 @@ export const TRACKS = [
   { id: 'ravine', ruts: true, land: true, grade: 0.12, width: 2.6, path: createPath(LAKELAND.tracks.ravine) },
   { id: 'crag', ruts: true, land: true, grade: 0.14, path: createPath(LAKELAND.tracks.climb) },
   { id: 'castle', ruts: true, land: true, grade: 0.13, width: 2.6, path: createPath(LAKELAND.tracks.mount) },
+  // The rock town's tracks (see ROCKTOWN), laid with it after the lakeland (`laid`). The hard trail
+  // climbs as steeply as a track can, and more at its pitches (see ROCKTOWN.pitches).
+  { id: 'rock-loop', ruts: true, laid: 'rocktown', grade: 0.12, width: 3.4, path: ROCKTOWN.paths.loop },
+  { id: 'rock-top', ruts: true, laid: 'rocktown', grade: 0.15, path: ROCKTOWN.paths.top },
+  { id: 'rock-castle', ruts: true, laid: 'rocktown', grade: 0.13, width: 3.2, path: ROCKTOWN.paths.mount },
+  { id: 'crawl', ruts: true, laid: 'rocktown', grade: 0.32, width: 2.4, path: ROCKTOWN.paths.crawl },
 ];
 
 /** The tracks the valley's trees, rocks and grass are kept off: its own, and none laid since (see placing.js). */
-export const VALLEY_TRACKS = TRACKS.filter(track => !track.land);
+export const VALLEY_TRACKS = TRACKS.filter(track => !track.land && !track.laid);
 
 /**
  * Short rough stretches on the side tracks, each laid out by the builder of its `kind` (see
@@ -2686,8 +3340,10 @@ export const CROSSINGS = RIVERS.flatMap(river => {
     ...CONNECTORS.map(connector => [connector.id, connector.path]),
     ...TRACKS.map(track => [track.id, track.path]),
   ];
+  // A land's long bridges carry its tracks over the water, so those crossings are neither fords nor bridges here.
+  const spanned = (id, s) => ROCKTOWN.spans.some(span => span.track === id && s > span.from - 4 && s < span.to + 4);
   return roads.flatMap(([id, path]) => {
-    const here = crossingsOf(river, id, path);
+    const here = crossingsOf(river, id, path).filter(crossing => !spanned(id, crossing.s));
     return here.map(crossing => {
       const angle = angleOf(crossing);
       const rule = BRIDGE_PLAN.find(
@@ -2825,6 +3481,10 @@ export const SPANS = (() => {
     spanAlong('gate', 'arch', LAKELAND.road, gate - 25, gate + 25, { width: 7.8, under: true }),
     spanAlong('causeway', 'pier', shore, ...overWater(shore, LAKELAND.spot(-45, -86)), { width: 5.2 }),
     spanAlong('trestle', 'trestle', shore, ...overWater(shore, LAKELAND.spot(110, -30)), { width: 5, arch: 2.2 }),
+    // The rock town's, which it declares with the rest of it (see ROCKTOWN.spans).
+    ...ROCKTOWN.spans.map(({ id, style, track, from, to, ...more }) =>
+      spanAlong(id, style, TRACKS.find(t => t.id === track).path, from, to, { ...more, laid: 'rocktown' }),
+    ),
   ];
 })();
 
@@ -2986,6 +3646,16 @@ export const PLACES = [
   { id: 'lakes', x: LAKELAND.square.x, z: LAKELAND.square.z },
   { id: 'castle', x: LAKELAND.castle.x, z: LAKELAND.castle.z },
   { id: 'beckfalls', x: LAKELAND.falls.x, z: LAKELAND.falls.z },
+  { id: 'rocktown', x: ROCKTOWN.square.x, z: ROCKTOWN.square.z },
+  { id: 'rock-lake', x: ROCKTOWN.beach.x, z: ROCKTOWN.beach.z },
+  // At the foot of the castle rock, where its track leaves the heath.
+  {
+    id: 'rock-castle',
+    x: ROCKTOWN.castle.x,
+    z: ROCKTOWN.castle.z,
+    arrive: { x: 839.7, z: -750.5, heading: -2.191, reach: 80 },
+  },
+  { id: 'rock-falls', x: ROCKTOWN.falls.x, z: ROCKTOWN.falls.z },
 ];
 
 /**
@@ -3160,6 +3830,10 @@ export const PADS = [
     land: true,
   },
   { x: LAKELAND.crag.x, z: LAKELAND.crag.z, radius: 8, falloff: 8, level: 'ground', land: true },
+  // The rock town's square, the lookout at the end of the way up and the top of the castle rock.
+  { x: ROCKTOWN.square.x, z: ROCKTOWN.square.z, radius: 18, falloff: 12, level: 'ground', laid: 'rocktown' },
+  { x: ROCKTOWN.lookout.x, z: ROCKTOWN.lookout.z, radius: 8, falloff: 8, level: 'ground', laid: 'rocktown' },
+  { x: ROCKTOWN.castle.x, z: ROCKTOWN.castle.z, radius: 11, falloff: 4, level: 'ground', laid: 'rocktown' },
 ];
 
 function patchOnRoad(x, z) {
@@ -3278,16 +3952,14 @@ export const LOOKOUTS = [
     radius: 9,
     bearing: Math.atan2(LAKELAND.castle.x - LAKELAND.crag.x, LAKELAND.castle.z - LAKELAND.crag.z),
   },
+  // The end of the way up in the rock town, on the edge of the scarp, looking down on the lake and the heath.
+  (() => {
+    const lake = ROCKTOWN.spot(ROCKTOWN.lake.a, ROCKTOWN.lake.c);
+    const { x, z } = ROCKTOWN.lookout;
+    // Looking over the lake, towards the beach on its far side.
+    return { id: 'rocktop', x, z, radius: 9, bearing: Math.atan2(lake.x - x, lake.z - z) };
+  })(),
 ];
-
-/** Stretches of track made to stop a car until it winches itself on: `kind` 'slab' is wet rock
- *  too steep and slippery to climb, 'bog' is deep mud. `track` is a `TRACKS` id, `from`/`to` are
- *  metres along its path and `half` is half the zone's width. */
-export const STALL_ZONES = [];
-/** Trees a stuck car can winch itself to: `{ x, z }`. Each stands 5–7 m to one side of the
- *  track, 9–12 m beyond the end of a pitch (both ends of a bog), with a straight clear line from
- *  anywhere in the pitch to a point 4 m short of it. */
-export const WINCH_ANCHORS = [];
 
 // --- Machines at work ----------------------------------------------------------------------------
 

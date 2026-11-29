@@ -87,6 +87,18 @@ const PLACES = [
     'lakeland gorge',
     "const p = L.TRACKS.find(t => t.id === 'gorge').path.at(150); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],
+  [
+    'rock town square',
+    'const p = L.ROCKTOWN.road.at(L.ROCKTOWN.road.length - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'rock town trestle',
+    "const s = L.SPANS.find(s => s.id === 'rock-trestle'); const p = L.TRACKS.find(t => t.id === 'rock-loop').path.at(s.from - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'rock town plateau',
+    "const p = L.TRACKS.find(t => t.id === 'crawl').path.at(1150); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
 ];
 
 const server = await startServer();

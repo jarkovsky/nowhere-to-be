@@ -64,6 +64,7 @@ import { terrainHeight, placementHeight } from './terrain.js';
 import { desertTakes } from './sand.js';
 import { lakelandTakes } from './lakeland.js';
 import { critterTakes } from './critterplaces.js';
+import { rocktownTakes } from './rocktown.js';
 
 /** Circles kept clear of trees and rocks. */
 export const CLEARINGS = [
@@ -182,7 +183,18 @@ export function tunnelTakes(x, z) {
   return insideVallavik(x, z) > -9 || VALLAVIK.roads.some(road => road.isNear(x, z, 10));
 }
 
-/** The same for what the valley places: it doesn't grow in the lakeland either, which has its own (see lakelandTakes), under the tunnel's mountain, or where someone waits to be helped (see rescueTakes). */
+/**
+ * The same for what the valley places: it doesn't grow in the lakeland or the rock town either,
+ * which have their own (see lakelandTakes and rocktownTakes), under the tunnel's mountain, where
+ * someone waits to be helped (see rescueTakes) or round an animal's home (see critterTakes).
+ */
 export function grows(x, z) {
-  return growsAnywhere(x, z) && !lakelandTakes(x, z) && !tunnelTakes(x, z) && !rescueTakes(x, z) && !critterTakes(x, z);
+  return (
+    growsAnywhere(x, z) &&
+    !lakelandTakes(x, z) &&
+    !rocktownTakes(x, z) &&
+    !tunnelTakes(x, z) &&
+    !rescueTakes(x, z) &&
+    !critterTakes(x, z)
+  );
 }

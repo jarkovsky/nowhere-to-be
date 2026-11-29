@@ -49,6 +49,7 @@ import {
   VALLEY_RIVERS,
   VALLEY_TRACKS,
   LAKELAND,
+  ROCKTOWN,
   SPANS,
   VALLAVIK,
   FORD_DEPTH,
@@ -429,6 +430,290 @@ function lakelandHeight(x, z) {
   const ravine = closest(RAVINE, RAVINE_BOX, x, z, 40);
   if (ravine) h = Math.min(h, ravineLevel(ravine.s) + Math.max(0, ravine.distance - 4.5) * 1.1 * ragged);
   return h;
+}
+
+// --- The rock town -------------------------------------------------------------------------
+
+const ROCK_BECK = RIVERS.find(river => river.id === 'rockbeck');
+const ROCK_RAVINE = ROCKTOWN.ravine;
+const WINTER_RIVER = RIVERS.find(river => river.id === 'winter');
+const [ROCK_RAVINE_BOX, WINTER_BOX] = [boxOf(ROCK_RAVINE), boxOf(WINTER_RIVER.path)];
+const ROCK_CLEFTS = ROCKTOWN.clefts.map(cleft => ({ ...cleft, box: boxOf(cleft.path) }));
+const ROCK_TRAIL = TRACKS.find(track => track.id === 'crawl');
+
+/**
+ * The hard trail's pitches on the ground: where each starts, which way it runs and how long it is,
+ * with the gentle straight before it (`lead`) and after it (`tail`), and for a slab the point of the
+ * grid it starts on (see ROCK_GRID in layout.js).
+ */
+const ROCK_PITCHES = ROCKTOWN.pitches.map(pitch => {
+  const [from, to] = [ROCK_TRAIL.path.at(pitch.from), ROCK_TRAIL.path.at(pitch.to)];
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  const [dx, dz] = [(to.x - from.x) / length, (to.z - from.z) / length];
+  const grid = { gx: Math.round(gridCoordinate(from.x)), gz: Math.round(gridCoordinate(from.z)) };
+  // A slab along the grid's lines runs one way only; one across its diagonal runs both.
+  const steps = { sx: Math.abs(dx) < 0.2 ? 0 : Math.sign(dx), sz: Math.abs(dz) < 0.2 ? 0 : Math.sign(dz) };
+  return {
+    ...pitch,
+    x: from.x,
+    z: from.z,
+    dx,
+    dz,
+    length,
+    lead: pitch.kind === 'slab' ? 12 : 16,
+    tail: 16,
+    ...grid,
+    ...steps,
+  };
+});
+/** Where a point lies by a pitch: `u` metres along it from its start, `v` to its side. */
+const besidePitch = (pitch, x, z) => ({
+  u: (x - pitch.x) * pitch.dx + (z - pitch.z) * pitch.dz,
+  v: -(x - pitch.x) * pitch.dz + (z - pitch.z) * pitch.dx,
+});
+/**
+ * How far up a slab a point is, from 0 at its foot to 1 at its top, counted in the grid's own steps
+ * so that it is exact at the grid's points: the ramp then lies flat on the triangles between them.
+ * A slab spans two of the grid's steps, along one of its lines or one diagonal step across it.
+ */
+function slabRamp(pitch, x, z) {
+  const q = ((gridCoordinate(x) - pitch.gx) * pitch.sx + (gridCoordinate(z) - pitch.gz) * pitch.sz) / 2;
+  return clamp(pitch.rise > 0 ? q : 1 - q, 0, 1);
+}
+
+/**
+ * How much the hard trail's pitches raise or lower the ground: each slab is the face of a band of
+ * rock lying across the trail, the ground on its upper side standing that much higher for a stretch
+ * and then easing back down to the lie of the land; each bog lies in a hollow along the trail.
+ */
+function pitchGround(x, z) {
+  let change = 0;
+  for (const pitch of ROCK_PITCHES) {
+    if (Math.abs(x - pitch.x) > 120 || Math.abs(z - pitch.z) > 120) continue;
+    const { u, v } = besidePitch(pitch, x, z);
+    if (pitch.kind === 'slab') {
+      const beyond = pitch.rise > 0 ? u - pitch.length : -u;
+      const ragged = (valueNoise(x / 9 + 3.1, z / 9 + 0.7, 541) - 0.5) * 8;
+      const across = 1 - smoothstep(Math.abs(v) + ragged, 14, 32);
+      change += Math.abs(pitch.rise) * slabRamp(pitch, x, z) * across * (1 - smoothstep(beyond, 22, 80));
+    } else {
+      const along = Math.max(-u, u - pitch.length, 0);
+      change -= 1.4 * (1 - smoothstep(along, 2, 16)) * (1 - smoothstep(Math.abs(v), 6, 20));
+    }
+  }
+  return change;
+}
+
+/**
+ * How much of the ground at a point is the rock town's: all of it inside its fence and in the
+ * mountains round it, none of it in the valley, where it reaches only as far as its own fence.
+ * Its mountains stop short of the winter river where that runs out through the valley's rim.
+ */
+export function rocktownHold(x, z) {
+  const d = Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z);
+  if (d > ROCKTOWN.radius + 560) return 0;
+  const r = Math.hypot(x, z);
+  // Where the land's fence runs into the valley, the valley's ground beyond can stand far higher
+  // or lower than the heath: the land eases into it over further, so there is no bank too steep
+  // to drive.
+  const towardValley = 1 - smoothstep(r, 1040, 1140);
+  const inside = 1 - smoothstep(d, ROCKTOWN.radius - 40 - 90 * towardValley, ROCKTOWN.radius);
+  // Out towards the corner of the world the land's own hills reach further, in place of the
+  // great wall of mountains there.
+  const reach = 105 + 220 * smoothstep(r, 1150, 1400) + 220 * smoothstep(r, 1700, 2000);
+  let beyond =
+    smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 60) * (1 - smoothstep(d - ROCKTOWN.radius, 0.55 * reach, reach));
+  if (beyond > 0) {
+    const river = closest(WINTER_RIVER.path, WINTER_BOX, x, z, 90);
+    if (river) beyond *= smoothstep(river.distance, 34, 90);
+  }
+  return Math.max(inside, beyond);
+}
+
+/** How far forward (`a`) the foot of the scarp lies at each metre across (`c`) the land, from -600 to 600. */
+const SCARP_FOOT = (() => {
+  const points = ROCKTOWN.scarp.samples.map(p => ROCKTOWN.local(p.x, p.z));
+  const foot = new Float64Array(1201);
+  for (let k = 0; k <= 1200; k++) {
+    const c = k - 600;
+    const i = Math.max(
+      1,
+      Math.min(
+        points.length - 1,
+        points.findIndex(p => p.c >= c),
+      ),
+    );
+    const [p, q] = [points[i - 1], points[i]];
+    foot[k] = lerp(p.a, q.a, clamp((c - p.c) / (q.c - p.c || 1), 0, 1));
+  }
+  return foot;
+})();
+
+/** How far into the plateau a point is from the foot of the scarp, in metres: less than nothing on the heath below it. */
+function intoPlateau(a, c, x, z) {
+  const k = clamp(Math.round(c + 600), 1, 1199);
+  const slope = (SCARP_FOOT[k + 1] - SCARP_FOOT[k - 1]) / 2;
+  // The foot wanders in and out, so it is no smooth curve.
+  const ragged = (fractalNoise(x / 46 + 2.7, z / 46 + 6.1, 2, 521) - 0.5) * 14;
+  return (a - SCARP_FOOT[k]) / Math.hypot(1, slope) + ragged;
+}
+
+/** The heath: a bench of sand rolling by a metre or two either way, rising a few metres towards the scarp. */
+function heathLevel(a, x, z) {
+  const roll = (fractalNoise(x / 85 + 1.7, z / 85 + 9.3, 2, 503) - 0.5) * 3.2;
+  const ripple = (valueNoise(x / 23, z / 23, 509) - 0.5) * 0.8;
+  return ROCKTOWN.heath + 3 * smoothstep(a, -460, -110) + roll + ripple;
+}
+
+/**
+ * The rock town's ground before the clefts and the ravine are cut into it: the heath, and over
+ * the scarp the plateau, rolling and broken into knobs and hollows, rising towards the back; the
+ * castle rock and the rib of rock with the cutting through it standing on the heath; the hollows
+ * of the lake and the marsh; and round it all the foot of the mountains, climbing steeply beyond
+ * the fence except where the land reaches into the valley.
+ */
+function rocktownGround(x, z) {
+  const { a, c } = ROCKTOWN.local(x, z);
+  let h = heathLevel(a, x, z);
+  // The scarp and the plateau: the face is steeper than anything can climb, its top rounded off.
+  const into = intoPlateau(a, c, x, z);
+  if (into > -6) {
+    const face = clamp(into / 19, 0, 1);
+    const roll = (fractalNoise(x / 70 + 4.4, z / 70 + 0.6, 3, 511) - 0.5) * 6;
+    const knobs = Math.max(0, fractalNoise(x / 26 + 8.1, z / 26 + 3.3, 2, 517) - 0.46) * 9;
+    const top = ROCKTOWN.rise + 6 * smoothstep(a, -40, 330) + (roll + knobs) * smoothstep(into, 20, 45);
+    h += top * (face * face * (3 - 2 * face) * 0.25 + face * 0.75);
+  }
+  // The castle rock, its top level and its sides falling steeply then easing out on to the heath.
+  const { castle, spur } = ROCKTOWN;
+  const fromCastle = Math.hypot(a - castle.a, c - castle.c);
+  if (fromCastle < castle.foot) h += castle.height * (1 - smoothstep(fromCastle, castle.top, castle.foot) ** 0.8);
+  // The rib of rock across the easy track, and the cutting through it, level with the heath.
+  const rib = spurRib(a, c, x, z);
+  if (rib > -Infinity) h = Math.max(h, lerp(rib, h, 1 - smoothstep(Math.abs(a - spur.a), 10.5, 13)));
+  // The hollows of the lake and the marsh: a gentle beach of sand on the lake's side towards the
+  // square, steeper banks round the rest of it, and flat wet ground round the marsh's pond.
+  const lake = ROCKTOWN.outside(a, c, ROCKTOWN.lake);
+  if (lake < 70) {
+    const { lake: oval, level } = ROCKTOWN;
+    const turn = oval.turn;
+    const facing =
+      ((a - oval.a) * -Math.sin(turn) + (c - oval.c) * Math.cos(turn)) / Math.hypot(a - oval.a, c - oval.c);
+    const beach = smoothstep(facing, 0.05, 0.55);
+    const below = Math.max(0, -lake);
+    const shelving = 0.028 * Math.min(below, 6) + 0.12 * Math.max(0, below - 6);
+    const bed = level - lerp(Math.min(3.6, 0.32 * below), Math.min(3.6, shelving), beach);
+    // The beach shelves on up out of the water as gently as it shelves into it.
+    const bank = level + lerp(0.3 + 0.9 * lake, 0.035 * Math.min(lake, 22) + 0.14 * Math.max(0, lake - 22), beach);
+    h = Math.min(h, lake < 0 ? bed : bank);
+  }
+  const marsh = ROCKTOWN.outside(a, c, ROCKTOWN.marsh);
+  if (marsh < 50) {
+    const { level } = ROCKTOWN.marsh;
+    const below = Math.max(0, -marsh);
+    const bed = level - 0.12 * Math.min(below, 3) - 0.1 * Math.max(0, below - 3);
+    const flat = level + 0.25 + 0.02 * Math.min(marsh, 16) + 0.12 * Math.max(0, marsh - 16);
+    h = Math.min(h, marsh < 0 ? bed : flat);
+  }
+
+  // The foot of the mountains round the fence, as round the lakeland's, but none where the land
+  // runs into the valley, through which its road comes in.
+  const d = Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z);
+  if (d < ROCKTOWN.radius - 220) return h;
+  const open = 1 - smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 30, VALLEY_RADIUS + 25);
+  if (open >= 1) return h;
+  const warp =
+    (fractalNoise(x / 150 + 2.3, z / 150 + 7.7, 2, 523) - 0.5) *
+    60 *
+    smoothstep(d, ROCKTOWN.radius - 200, ROCKTOWN.radius - 60);
+  const out = d + warp - ROCKTOWN.radius;
+  const turn = Math.atan2(z - ROCKTOWN.z, x - ROCKTOWN.x);
+  const lobes = 0.5 + 0.3 * Math.sin(turn * 5 + 1.9) + 0.2 * Math.sin(turn * 11 + 0.4);
+  // Rolling hills along the inside of the fence, though not round the water.
+  const shore = smoothstep(ROCKTOWN.wet(x, z), 15, 60);
+  const hills = 8 * smoothstep(out, -110, -25) * (0.3 + 1.4 * valueNoise(x / 130, z / 130, 527)) * shore;
+  const foot = softplus((out + 12) / 15) * 15 * (0.42 + 0.12 * lobes);
+  const crags = softplus((out - 130) / 40) * 40 * 0.4 + jaggedPeaks(x, z, 0.5 * smoothstep(out, 70, 240));
+  return h + (hills + foot + crags) * (1 - open);
+}
+
+/**
+ * How high the floor of the ravine lies at each of its line's samples: from the pool under the
+ * falls it falls gently, then more gently to the lake, and past the beck's mouth it dips under the
+ * water. Like any river's, it lies level where a track fords it.
+ */
+const RAVINE_FLOOR = (() => {
+  const { level } = ROCKTOWN;
+  const mouth = ROCK_RAVINE.length - 8;
+  const pool =
+    heathLevel(ROCKTOWN.local(ROCKTOWN.falls.x, ROCKTOWN.falls.z).a, ROCKTOWN.falls.x, ROCKTOWN.falls.z) - 7.6;
+  const floor = ROCK_RAVINE.samples.map(({ s }) =>
+    s > mouth ? level + 0.3 - 0.15 * (s - mouth) : level + 0.3 + (pool - level - 0.3) * (1 - s / mouth) ** 1.4,
+  );
+  for (const site of ROCK_BECK.sites.filter(site => site.s > ROCKTOWN.pool && site.kind !== 'pool')) {
+    const at = ROCK_BECK.path.at(site.s);
+    const { s: along } = ROCK_RAVINE.nearest(at.x, at.z);
+    const here = floor[Math.round(along / ROCK_RAVINE.spacing)];
+    ROCK_RAVINE.samples.forEach(({ s }, i) => {
+      floor[i] = lerp(floor[i], here, 1 - smoothstep(Math.abs(s - along), 14, 44));
+    });
+  }
+  return floor;
+})();
+
+/** How high the floor of the ravine lies, `s` metres down its line. */
+function ravineFloor(s) {
+  const u = clamp(s / ROCK_RAVINE.spacing, 0, RAVINE_FLOOR.length - 1);
+  const i = Math.min(Math.floor(u), RAVINE_FLOOR.length - 2);
+  return lerp(RAVINE_FLOOR[i], RAVINE_FLOOR[i + 1], u - i);
+}
+
+/**
+ * How high the rib of rock that stands out from the foot of the scarp across the easy track is
+ * at (a, c) in the land's own frame, (x, z) in the world's, before the cutting is made through
+ * it; -Infinity off it.
+ */
+function spurRib(a, c, x, z) {
+  const { spur } = ROCKTOWN;
+  const [near, far] = spur.reach;
+  if (a > near) return -Infinity;
+  const rib =
+    (1 - smoothstep(Math.abs(c - spur.c), spur.through / 2 - 4, spur.through / 2)) * smoothstep(a, far, far + 12);
+  return rib > 0 ? heathLevel(spur.a, x, z) + spur.height * rib : -Infinity;
+}
+
+/**
+ * The rock town's ground: the lie of it (see rocktownGround) with the clefts cut through the scarp,
+ * their floors climbing evenly from the heath to the plateau between walls of rock, and the
+ * ravine the beck has cut from the foot of its falls across the heath to the lake.
+ */
+function rocktownHeight(x, z) {
+  let h = rocktownGround(x, z);
+  const ragged = 0.8 + 0.4 * valueNoise(x / 17, z / 17, 529);
+  for (const cleft of ROCK_CLEFTS) {
+    const near = closest(cleft.path, cleft.box, x, z, 80);
+    if (!near) continue;
+    const t = near.s / cleft.path.length;
+    const floor = lerp(cleft.low, cleft.high, t);
+    const wander = 2.2 * Math.sin(near.s / 13 + cleft.half);
+    h = Math.min(h, floor + Math.max(0, near.distance - cleft.half - wander) * 1.8 * ragged);
+  }
+  if (ROCKTOWN.wet(x, z) < 0) return h;
+  const beck = closest(ROCK_RAVINE, ROCK_RAVINE_BOX, x, z, 90);
+  if (beck) {
+    // The ravine's floor is wide enough for a track beside the beck; its walls stand steep, and
+    // steeper still round the pool, where the water comes down the face of the scarp.
+    const half = 11 + 1.5 * Math.sin(beck.s / 19 + 0.4) + 4 * (1 - smoothstep(beck.s, 4, 22));
+    const steep = lerp(2.4, 1.5, smoothstep(beck.s, 10, 30));
+    h = Math.min(h, ravineFloor(beck.s) + Math.max(0, beck.distance - half) * steep * ragged);
+  }
+  return h + pitchGround(x, z);
+}
+// Each cleft's floor climbs from the ground at its mouth to the ground at its head.
+for (const cleft of ROCK_CLEFTS) {
+  const [mouth, head] = [cleft.path.samples[0], cleft.path.samples.at(-1)];
+  cleft.low = rocktownGround(mouth.x, mouth.z);
+  cleft.high = rocktownGround(head.x, head.z);
 }
 
 // The upland road runs along a broad shelf: near its line the ground eases towards
@@ -904,7 +1189,7 @@ export function buildHeightField() {
   // The driveways run from their forecourts down to the road; the pads after them level the forecourts.
   for (const { path, halfWidth } of DRIVEWAYS) levelAlong(path, () => halfWidth + 0.6, 6, { grade: 0.12 });
   // Pads come after the side tracks so the tracks run up onto level ground.
-  flattenPads(PADS.filter(pad => !pad.land && !inDesertBox(pad.x, pad.z)));
+  flattenPads(PADS.filter(pad => !pad.land && !pad.laid && !inDesertBox(pad.x, pad.z)));
   // Behind a yard cut into a hillside the bank is eased back to a slope a car can drive up.
   for (const bank of EASED_BANKS) {
     const level = sampleGrid(bank.x, bank.z);
@@ -1211,8 +1496,8 @@ export function buildHeightField() {
   }
   // The beck runs down the floor of its gorge, which is cut already, and out into the lake.
   const beck = RIVERS.find(river => river.id === 'beck');
-  riverFloors.push([...BECK_FLOOR]);
-  riverWater.push(riverFloors.at(-1).map(h => h - 0.4));
+  riverFloors[RIVERS.indexOf(beck)] = [...BECK_FLOOR];
+  riverWater[RIVERS.indexOf(beck)] = BECK_FLOOR.map(h => h - 0.4);
   findFords(beck);
   // A track that runs beside the beck comes close to it more than once at a crossing: one ford each.
   for (let i = FORDS.length - 1; i > 0; i--) {
@@ -1234,6 +1519,271 @@ export function buildHeightField() {
   const beckCrossings = FORDS.filter(ford => ford.river === beck).map(fordStretch);
   digChannel(beck);
   for (const { stretch, width, levels } of beckCrossings) levelAlong(stretch, () => width, 3, { levels });
+
+  // --- The rock town ---------------------------------------------------------------------------
+
+  // The rock town is laid after the lakeland, in the same way: its ground, its becks, its road and
+  // its tracks. The land as it was before, wherever the rock town changes it, is kept for placing
+  // the valley's scenery by (see placementHeight).
+  const rocktownBox = (() => {
+    let [ix0, ix1, iz0, iz1] = [GRID, 0, GRID, 0];
+    const reach = ROCKTOWN.radius + 350;
+    const [fromX, toX] = [gridCoordinate(ROCKTOWN.x - reach), gridCoordinate(ROCKTOWN.x + reach)].map(Math.round);
+    const [fromZ, toZ] = [gridCoordinate(ROCKTOWN.z - reach), gridCoordinate(ROCKTOWN.z + reach)].map(Math.round);
+    for (let iz = fromZ; iz <= toZ; iz++) {
+      for (let ix = fromX; ix <= toX; ix++) {
+        if (rocktownHold(AXIS[ix], AXIS[iz]) <= 0) continue;
+        [ix0, ix1] = [Math.min(ix0, ix), Math.max(ix1, ix)];
+        [iz0, iz1] = [Math.min(iz0, iz), Math.max(iz1, iz)];
+      }
+    }
+    // Its road reaches back into the valley, and the banks it is laid on reach out either side of it.
+    for (const { x, z } of ROCKTOWN.road.samples) {
+      [ix0, ix1] = [
+        Math.min(ix0, Math.floor(gridCoordinate(x - 60))),
+        Math.max(ix1, Math.ceil(gridCoordinate(x + 60))),
+      ];
+      [iz0, iz1] = [
+        Math.min(iz0, Math.floor(gridCoordinate(z - 60))),
+        Math.max(iz1, Math.ceil(gridCoordinate(z + 60))),
+      ];
+    }
+    // Out to whole cells of the grid as it was (see legacyLines).
+    [ix0, iz0] = [Math.max(0, ix0 - 4), Math.max(0, iz0 - 4)];
+    [ix1, iz1] = [Math.min(GRID - 1, ix1 + 4), Math.min(GRID - 1, iz1 + 4)];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) before[(iz - iz0) * columns + ix - ix0] = heights[iz * GRID + ix];
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  })();
+  // Inside the land's fence the valley's mountains climb no more steeply from the valley's fence
+  // than a car could drive, so where the land's ground eases into them there is no fall off them.
+  const winterIndex = RIVERS.indexOf(WINTER_RIVER);
+  const fenceLine = (() => {
+    const out = new Float32Array(3601);
+    for (let k = 0; k <= 3600; k++) {
+      const angle = (k / 10) * (Math.PI / 180);
+      out[k] = sampleGrid(Math.cos(angle) * VALLEY_RADIUS, Math.sin(angle) * VALLEY_RADIUS);
+    }
+    return out;
+  })();
+  for (let iz = rocktownBox.iz0; iz <= rocktownBox.iz1; iz++) {
+    for (let ix = rocktownBox.ix0; ix <= rocktownBox.ix1; ix++) {
+      const [x, z] = [AXIS[ix], AXIS[iz]];
+      const hold = rocktownHold(x, z);
+      if (hold <= 0) continue;
+      const i = iz * GRID + ix;
+      const r = Math.hypot(x, z);
+      const meets = r > VALLEY_RADIUS && Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z) < ROCKTOWN.radius + 10;
+      const edge = meets ? fenceLine[Math.round(((Math.atan2(z, x) * 180) / Math.PI + 360) * 10) % 3600] : 0;
+      if (meets) heights[i] = Math.min(heights[i], edge + 0.3 * (r - VALLEY_RADIUS));
+      heights[i] = lerp(heights[i], rocktownHeight(x, z), hold);
+      // Where the winter river runs inside the land's fence, the ground comes down to it no more
+      // steeply than a car could drive back up.
+      const river = meets && closest(WINTER_RIVER.path, WINTER_BOX, x, z, 110);
+      if (river) {
+        const floor = riverFloors[winterIndex][Math.round(river.s / WINTER_RIVER.path.spacing)];
+        const bank = river.distance - WINTER_RIVER.halfWidth(river.s) - 3;
+        heights[i] = Math.min(heights[i], floor + 0.6 + 0.4 * Math.max(0, bank));
+      }
+    }
+  }
+  // The beck runs down a shallow vale it has worn in the plateau, never rising again, over the
+  // edge of the scarp into the pool under the falls, and down the floor of its ravine, which is
+  // cut already, out into the lake. Like any river, it lies level where a track fords it.
+  const rockBecks = [ROCK_BECK];
+  riverFloors[RIVERS.indexOf(ROCK_BECK)] = (() => {
+    const { path, sites } = ROCK_BECK;
+    const { lip, pool } = ROCKTOWN;
+    let lowest = Infinity;
+    const vale = smoothProfile(
+      path.samples.map(p => sampleGrid(p.x, p.z)),
+      Math.round(30 / path.spacing),
+      false,
+    ).map(h => (lowest = Math.min(lowest, h - 0.9)));
+    const top = vale[Math.round(lip / path.spacing)];
+    const ravine = p => ravineFloor(ROCK_RAVINE.nearest(p.x, p.z).s);
+    const bottom = ravine(path.at(pool));
+    const floor = path.samples.map((p, i) =>
+      p.s <= lip ? vale[i] : p.s >= pool ? ravine(p) : lerp(top, bottom, (p.s - lip) / (pool - lip)),
+    );
+    for (const site of sites.filter(site => site.s < lip && site.kind !== 'pool')) {
+      const here = floor[Math.round(site.s / path.spacing)];
+      path.samples.forEach(({ s }, i) => {
+        if (s < lip) floor[i] = lerp(floor[i], here, 1 - smoothstep(Math.abs(s - site.s), 14, 44));
+      });
+    }
+    lowest = Infinity;
+    return floor.map(h => (lowest = Math.min(lowest, h)));
+  })();
+  for (const river of rockBecks) {
+    riverWater[RIVERS.indexOf(river)] = riverFloors[RIVERS.indexOf(river)].map(h => h - 0.4);
+    const before = FORDS.length;
+    findFords(river);
+    // A track beside a beck comes close to it more than once at a crossing: one ford each.
+    for (let i = FORDS.length - 1; i > before; i--) {
+      const [ford, earlier] = [FORDS[i], FORDS[i - 1]];
+      if (earlier.river === river && earlier.path === ford.path && ford.s - earlier.s < 12) FORDS.splice(i, 1);
+    }
+    levelValley(river);
+  }
+  // The outer road where the rock town's road leaves it, as it is, to put back once that is laid.
+  const rocktownJoin = (() => {
+    const { s } = OUTER_ROAD.nearest(ROCKTOWN.road.samples[0].x, ROCKTOWN.road.samples[0].z);
+    return roadStretch(OUTER_ROAD, GRAVEL_WIDTH(), s - 50, s + 50);
+  })();
+  /**
+   * A way's levels from `target` (one a sample), kept at the `pinned` ones (a map from sample to
+   * level) and between them no steeper than `steepest` (a rise a sample) allows of either: each
+   * level is clamped into the cones the pins allow, then taken halfway between the highest and the
+   * lowest profiles no steeper than that, which leaves the pins as they are.
+   */
+  const pinnedProfile = (target, pinned, steepest) => {
+    const cone = (pick, sign) => {
+      const out = target.map((_, i) => pinned.get(i) ?? sign * Infinity);
+      for (let i = 1; i < out.length; i++) out[i] = pick(out[i], out[i - 1] + sign * steepest[i]);
+      for (let i = out.length - 2; i >= 0; i--) out[i] = pick(out[i], out[i + 1] + sign * steepest[i + 1]);
+      return out;
+    };
+    const [highest, lowest] = [cone(Math.min, 1), cone(Math.max, -1)];
+    const held = target.map((h, i) => clamp(h, lowest[i], highest[i]));
+    const envelope = (pick, sign) => {
+      const out = [...held];
+      for (let i = 1; i < out.length; i++) out[i] = pick(out[i], out[i - 1] + sign * steepest[i]);
+      for (let i = out.length - 2; i >= 0; i--) out[i] = pick(out[i], out[i + 1] + sign * steepest[i + 1]);
+      return out;
+    };
+    const [upper, lower] = [envelope(Math.min, 1), envelope(Math.max, -1)];
+    return upper.map((h, i) => pinned.get(i) ?? (h + lower[i]) / 2);
+  };
+  /**
+   * Levels for a way that ends on a pad: the ground, smoothed over `window` metres, but level with
+   * the pad from where the pad begins to ease into the ground round it.
+   */
+  const ontoPad = ({ path, grade }, pad, window = 8) => {
+    const onto = pad.radius + pad.falloff;
+    const target = smoothProfile(
+      path.samples.map(p => sampleGrid(p.x, p.z)),
+      Math.round(window / path.spacing),
+      false,
+    );
+    const level = sampleGrid(pad.x, pad.z);
+    const pinned = new Map();
+    path.samples.forEach((p, i) => {
+      if (p.s > path.length - onto) pinned.set(i, level);
+    });
+    pinned.set(0, target[0]);
+    return pinnedProfile(
+      target,
+      pinned,
+      path.samples.map(() => grade * path.spacing),
+    );
+  };
+  // The square, the lookout and the top of the castle rock are levelled before the road and the
+  // tracks to them are laid, so these come up on to them level with them, and again after, to
+  // square them off.
+  const rocktownPads = PADS.filter(pad => pad.laid === 'rocktown');
+  flattenPads(rocktownPads);
+  const padAt = ({ x, z }) => rocktownPads.find(pad => Math.hypot(pad.x - x, pad.z - z) < 1);
+  levelAlong(ROCKTOWN.road, GRAVEL_WIDTH, 10, {
+    banks: GRAVEL_GRADE.banks,
+    levels: ontoPad({ path: ROCKTOWN.road, grade: 0.11 }, padAt(ROCKTOWN.square), GRAVEL_GRADE.window),
+  });
+  for (const track of TRACKS.filter(track => track.laid === 'rocktown' && track !== ROCK_TRAIL)) {
+    const end = track.path.samples.at(-1);
+    const pad = rocktownPads.find(pad => Math.hypot(pad.x - end.x, pad.z - end.z) < pad.radius);
+    if (!pad) levelTrack(track);
+    else levelAlong(track.path, () => track.width ?? 2, 8, { levels: ontoPad(track, pad, track.window ?? 14) });
+  }
+  // Under the first and last few metres of the causeway the bank is made up to just under the
+  // deck, so its planks lie on it where it comes off the marsh's edge. (The trestle's ends are as
+  // the lakeland's: the bank falls away into the ravine under its first planks.)
+  for (const span of SPANS.filter(span => span.laid === 'rocktown' && !span.under)) {
+    const { deck, length, width, arch } = span;
+    const ends = [deck.samples[0], deck.samples.at(-1)].map(p => sampleGrid(p.x, p.z));
+    forEachVertexNear(span.x, span.z, length / 2 + 12, (vertex, x, z) => {
+      const { s, side } = deck.nearest(x, z);
+      if (Math.abs(side) > width / 2 + 2 || (s > 9 && s < length - 9)) return;
+      const t = clamp(s / length, 0, 1);
+      const top = lerp(ends[0], ends[1], t) + Math.sin(t * Math.PI) * arch - 0.15;
+      heights[vertex] = Math.max(heights[vertex], top - Math.max(0, Math.abs(side) - width / 2) * 0.8);
+    });
+  }
+  // The hard trail follows the ground closely, no steeper than its grade, except at its pitches: a
+  // slab climbs its whole rise on its face between a level approach and a level run-out, and a bog
+  // lies level along the bottom of its hollow, with gentle straight track either side.
+  const trailLevels = (() => {
+    const { path, grade } = ROCK_TRAIL;
+    const index = s => clamp(Math.round(s / path.spacing), 0, path.samples.length - 1);
+    const ground = path.samples.map(p => sampleGrid(p.x, p.z));
+    const target = smoothProfile(ground, Math.round(6 / path.spacing), false);
+    const pinned = new Map();
+    const steepest = path.samples.map(() => grade * path.spacing);
+    const mean = (from, to) => {
+      let [sum, count] = [0, 0];
+      for (let i = index(from); i <= index(to); i++) [sum, count] = [sum + ground[i], count + 1];
+      return sum / count;
+    };
+    for (const pitch of ROCK_PITCHES) {
+      const [start, end] = [pitch.from - pitch.lead, pitch.to + pitch.tail];
+      if (pitch.kind === 'slab') {
+        const rise = Math.abs(pitch.rise);
+        const low = pitch.rise > 0 ? mean(start, pitch.from - 2) : mean(pitch.to + 2, end);
+        const [atFoot, atTop] = pitch.rise > 0 ? [low, low + rise] : [low + rise, low];
+        for (let i = index(start); i <= index(end); i++) {
+          const t = clamp((path.samples[i].s - pitch.from) / (pitch.to - pitch.from), 0, 1);
+          pinned.set(i, lerp(atFoot, atTop, t));
+        }
+        Object.assign(pitch, { atFoot, atTop });
+      } else {
+        let floor = Infinity;
+        for (let i = index(pitch.from); i <= index(pitch.to); i++) floor = Math.min(floor, ground[i]);
+        for (let i = index(pitch.from); i <= index(pitch.to); i++) pinned.set(i, floor);
+        for (let i = index(start); i <= index(end); i++) steepest[i] = 0.08 * path.spacing;
+        pitch.floor = floor;
+      }
+    }
+    // Between its pitches it is the ground, but kept within its grade of each pitch, then no steeper
+    // than its grade anywhere, which leaves the pitches as they are.
+    return pinnedProfile(target, pinned, steepest);
+  })();
+  levelAlong(ROCK_TRAIL.path, () => ROCK_TRAIL.width ?? 2, 8, { levels: trailLevels });
+  // A low bank of peat either side of each bog, so it lies in a hollow even where the heath falls
+  // away across the trail.
+  for (const pitch of ROCK_PITCHES.filter(p => p.kind === 'bog')) {
+    forEachVertexNear(pitch.x, pitch.z, pitch.length + 30, (vertex, x, z) => {
+      const { u, v } = besidePitch(pitch, x, z);
+      const along = Math.max(0, -u, u - pitch.length);
+      const bank =
+        smoothstep(Math.abs(v), 5, 9) * (1 - smoothstep(Math.abs(v), 12, 20)) * (1 - smoothstep(along, 2, 10));
+      if (bank > 0) heights[vertex] = Math.max(heights[vertex], pitch.floor + 0.9 * bank);
+    });
+  }
+  // The walls of the cutting through the spur stand again where the loop's levelling eased them
+  // down, from a little beyond the edge of its floor.
+  forEachVertexNear(ROCKTOWN.spur.x, ROCKTOWN.spur.z, ROCKTOWN.spur.through + 30, (vertex, x, z) => {
+    const { a, c } = ROCKTOWN.local(x, z);
+    if (Math.abs(a - ROCKTOWN.spur.a) < 13 || ROCK_TRAIL.path.isNear(x, z, 12)) return;
+    heights[vertex] = Math.max(heights[vertex], spurRib(a, c, x, z));
+  });
+  // The slabs' faces are then laid exactly on the grid's points across the trail's width, so each
+  // ramp is one flat face of rock from its foot to its top.
+  for (const pitch of ROCK_PITCHES.filter(p => p.kind === 'slab')) {
+    forEachVertexNear(pitch.x, pitch.z, pitch.length + 40, (vertex, x, z) => {
+      const { u, v } = besidePitch(pitch, x, z);
+      if (u < -pitch.lead - 2 || u > pitch.length + pitch.tail + 2 || Math.abs(v) > 14) return;
+      const ramp = slabRamp(pitch, x, z);
+      const exact = pitch.rise > 0 ? lerp(pitch.atFoot, pitch.atTop, ramp) : lerp(pitch.atTop, pitch.atFoot, ramp);
+      heights[vertex] = lerp(heights[vertex], exact, 1 - smoothstep(Math.abs(v), 6, 14));
+    });
+  }
+  flattenPads(rocktownPads);
+  levelAlong(rocktownJoin.stretch, GRAVEL_WIDTH, 0.5, { levels: rocktownJoin.levels });
+  const rockCrossings = FORDS.filter(ford => rockBecks.includes(ford.river)).map(fordStretch);
+  rockBecks.forEach(digChannel);
+  for (const { stretch, width, levels } of rockCrossings) levelAlong(stretch, () => width, 3, { levels });
 
   // --- The mountain tunnel ---------------------------------------------------------------------
 
@@ -1296,6 +1846,7 @@ export function buildHeightField() {
     railBed,
     desert: desertBox,
     lakeland: lakelandBox,
+    rocktown: rocktownBox,
     tunnel: tunnelBox,
   };
 }

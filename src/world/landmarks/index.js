@@ -4,6 +4,7 @@ import { buildShallows, buildSpan } from './spans.js';
 import { buildTunnel, insideTunnel as insideEchoTunnel } from './tunnel.js';
 import { buildWaterfall } from './waterfall.js';
 import { buildBeckFalls } from './beckfalls.js';
+import { buildRockRails } from './rockrails.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -152,6 +153,7 @@ export function buildLandmarks(scene, obstacles) {
   const hamlet = own('hamlet', buildHamlet);
   own('heaps', group => buildHeaps(group));
   for (const home of CRITTER_HOMES) own(`critter-${home.id}`, home.build);
+  own('rockrails', buildRockRails);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;

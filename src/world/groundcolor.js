@@ -13,6 +13,9 @@ import {
   VALLEY_RADIUS,
   LAKELAND,
   inLakeland,
+  ROCKTOWN,
+  TRACKS,
+  inRocktown,
   SURFACES,
   WORN_GROUND,
   STRANDED_SPOTS,
@@ -27,6 +30,7 @@ import {
   winterness,
 } from './layout.js';
 import { AXIS, GRID, heights, highSnow, waterLevel } from './terrain.js';
+import { rocktownHold } from './heightfield.js';
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
 
@@ -49,7 +53,26 @@ const GROUND = {
   mud: new THREE.Color('#7a6446'),
   stone: new THREE.Color('#b3a891'),
   gravel: new THREE.Color('#c3b9a0'),
+  // The rock town: pale sand under thin pale grass, heather and bilberry gone brown and purple,
+  // ochre-grey sandstone, a sandy beach and dark peat round the marsh pond and in the bogs.
+  sand: new THREE.Color('#cdbb8c'),
+  thin: new THREE.Color('#8f8a56'),
+  litter: new THREE.Color('#6e6542'),
+  heather: new THREE.Color('#7a5a5c'),
+  bilberry: new THREE.Color('#844b36'),
+  lichen: new THREE.Color('#9c9a7c'),
+  sandstone: new THREE.Color('#a99d86'),
+  ochre: new THREE.Color('#9e8160'),
+  beach: new THREE.Color('#e2d2a0'),
+  peat: new THREE.Color('#5f4c36'),
 };
+/** The hard trail's pitches in the rock town: where each starts, which way it runs and how long it is. */
+const PITCHES = ROCKTOWN.pitches.map(pitch => {
+  const trail = TRACKS.find(track => track.id === pitch.track).path;
+  const [from, to] = [trail.at(pitch.from), trail.at(pitch.to)];
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  return { ...pitch, x: from.x, z: from.z, dx: (to.x - from.x) / length, dz: (to.z - from.z) / length, length };
+});
 const rockTone = new THREE.Color();
 /** Ground worn bare or covered over (see WORN_GROUND), and the mud in the stranded travellers' ditches. */
 export const BARE_GROUND = [
@@ -58,6 +81,39 @@ export const BARE_GROUND = [
 ];
 /** The same with its colours made. */
 const WORN = BARE_GROUND.map(patch => ({ ...patch, color: new THREE.Color(patch.color) }));
+
+/**
+ * The colour of the rock town's ground at a point inside its fence, into `out`, and how grassy it
+ * is: the heath and the plateau are thin pale grass with sand showing through, pine needles under
+ * the woods and patches of heather and bilberry, the plateau is barer, and the hard trail's slabs
+ * are bare sandstone and its bogs dark peat. No random
+ * numbers are drawn, so the rest of the ground keeps its own.
+ */
+function rocktownGround(x, z, h, out) {
+  // Thin pale grass, with bare sand showing through in patches, and pine needles under the woods.
+  out
+    .copy(GROUND.thin)
+    .lerp(GROUND.sand, 0.15 + 0.6 * smoothstep(fractalNoise(x / 31 + 2.2, z / 31 + 5.1, 2, 557), 0.5, 0.75));
+  const woods = smoothstep(fractalNoise(x / 130 + 4.1, z / 130 + 8.6, 2, 547), 0.4, 0.66);
+  out.lerp(GROUND.litter, woods * 0.55);
+  const heather = smoothstep(fractalNoise(x / 44 + 6.3, z / 44 + 1.9, 2, 559), 0.5, 0.7);
+  out.lerp(GROUND.heather, heather * 0.7);
+  const bilberry = smoothstep(fractalNoise(x / 23 + 0.4, z / 23 + 7.7, 2, 563), 0.56, 0.74);
+  out.lerp(GROUND.bilberry, bilberry * 0.55);
+  // The plateau is barer than the heath below it, with lichen on the sand.
+  const high = smoothstep(h, ROCKTOWN.heath + 12, ROCKTOWN.heath + 30);
+  out.lerp(GROUND.lichen, high * 0.3);
+  let grass = (0.6 - 0.2 * high) * (1 - heather * 0.5);
+  for (const pitch of PITCHES) {
+    if (Math.abs(x - pitch.x) > 40 || Math.abs(z - pitch.z) > 40) continue;
+    const u = (x - pitch.x) * pitch.dx + (z - pitch.z) * pitch.dz;
+    const v = Math.abs(-(x - pitch.x) * pitch.dz + (z - pitch.z) * pitch.dx);
+    const on = (1 - smoothstep(Math.max(-u, u - pitch.length, 0), 1, 4)) * (1 - smoothstep(v, 9, 14));
+    out.lerp(pitch.kind === 'slab' ? GROUND.sandstone : GROUND.peat, on * 0.85);
+    grass *= 1 - on;
+  }
+  return grass;
+}
 
 /**
  * Colour of the ground at a grid point, into `out`. `up` is the Y of its normal: 1 on flat
@@ -75,14 +131,22 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   // Patches of greener grass and of grass gone russet, so the meadows aren't one flat colour.
   out.lerp(GROUND.lush, smoothstep(fractalNoise(x / 70 + 4.1, z / 70 + 1.7, 2, 31), 0.5, 0.72) * 0.8);
   out.lerp(GROUND.russet, smoothstep(fractalNoise(x / 52 + 9.2, z / 52 + 3.4, 2, 47), 0.56, 0.76) * 0.6);
-  if (h > 45) out.lerp(GROUND.high, Math.min(1, (h - 45) / 80));
+  // The rock town's ground, and its mountains', which are sandstone like its rocks.
+  const rocktown = inRocktown(x, z, 3);
+  const sandstone = rocktown ? 1 : rocktownHold(x, z);
+  if (rocktown) grass = rocktownGround(x, z, h, out);
+  else if (h > 45) out.lerp(GROUND.high, Math.min(1, (h - 45) / 80));
   // Bare rock and scree where the ground is steep.
   const steep = smoothstep(up, 0.86, 0.7);
-  out.lerp(GROUND.rock, steep * 0.85);
+  const stone = rockTone.copy(GROUND.rock).lerp(GROUND.sandstone, sandstone);
+  if (sandstone > 0) stone.lerp(GROUND.ochre, sandstone * valueNoise(x / 7, z / 11, 553) * 0.7);
+  out.lerp(stone, steep * 0.85);
   grass *= 1 - steep;
   // High up, the grass gives way to stony ground and then snow, which doesn't settle on cliffs.
-  out.lerp(GROUND.alpine, smoothstep(h, 86, 108) * 0.75);
-  grass *= 1 - smoothstep(h, 84, 100);
+  if (!rocktown) {
+    out.lerp(GROUND.alpine, smoothstep(h, 86, 108) * 0.75);
+    grass *= 1 - smoothstep(h, 84, 100);
+  }
   if (h > 90) out.lerp(GROUND.snow, highSnow(x, z, h) * smoothstep(up, 0.6, 0.78));
   // Along the water: sand, gravel and stones, then nothing under the water itself.
   const shore = amount => {
@@ -99,6 +163,14 @@ function groundColor(x, z, h, up, out, random, standing = false) {
     const shingle = 1 - smoothstep(h, LAKELAND.level + 0.3, LAKELAND.level + 1);
     out.lerp(GROUND.shore, shingle * 0.6).lerp(GROUND.gravel, shingle * 0.5 * valueNoise(x / 2.3, z / 2.3, 87));
     grass *= 1 - shingle;
+  }
+  if (rocktown && ROCKTOWN.wet(x, z) < 40) {
+    // Sand on the beach and under the shallows of the rock town's lake, and peat round the marsh pond.
+    const pond = ROCKTOWN.waterAt(x, z);
+    const near = pond > -Infinity ? 1 - smoothstep(h, pond + 0.4, pond + 1.6) : 0;
+    if (pond === ROCKTOWN.level) out.lerp(GROUND.beach, near * 0.9);
+    else out.lerp(GROUND.peat, near * 0.7);
+    grass *= 1 - near;
   }
   if (h < FJORD.level + 1.5 && inFjord(x, z, 6)) shore(1 - smoothstep(h, FJORD.level + 0.4, FJORD.level + 1.5));
   if (CREEK.isNear(x, z, 9)) shore(1 - smoothstep(CREEK.nearest(x, z).distance, 5, 9));

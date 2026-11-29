@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
 import { LAKELAND } from '../layout.js';
-import { spanLevel, terrainHeight } from '../terrain.js';
+import { spanLevel, terrainHeight, waterLevel } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 
 const PLANK_COLORS = ['#8b6446', '#7f5a3f', '#946b4a', '#866044'];
@@ -172,7 +172,10 @@ function causeway(span, parts, obstacles, random) {
 
 /**
  * The trestle bridge: a plank deck that rises in a gentle arch, on bents of two braced posts
- * standing in the lake, with rails of posts, a top rail and a mid rail along both sides.
+ * standing in the lake, with rails of posts, a top rail and a mid rail along both sides. One that
+ * things pass under (`under`, the rock town's over its ravine) stands on dry ground, its braces
+ * start from the ground under each post, and each bent is solid from the ground up to just under
+ * the deck, so a car on the ravine floor goes round it and never between its posts.
  */
 function trestle(span, parts, obstacles, random) {
   const frame = frameOf(span);
@@ -193,10 +196,19 @@ function trestle(span, parts, obstacles, random) {
     const [left, right] = [frame.at(s, -half - 0.4), frame.at(s, half + 0.4)];
     parts.beam({ ...left, y: left.y - 0.7 }, { ...right, y: right.y - 0.7 }, 0.4, BEAM);
     // A brace across from the foot of one post to the head of the other, above the water.
-    const water = LAKELAND.level + 0.25;
-    if (posts[0].top.y - water > 1.6) {
-      parts.beam({ ...posts[0].foot, y: water }, { ...posts[1].top, y: posts[1].top.y - 0.9 }, 0.2, BEAM);
-      parts.beam({ ...posts[1].foot, y: water }, { ...posts[0].top, y: posts[0].top.y - 0.9 }, 0.2, BEAM);
+    const under = ({ x, z }) => Math.max(terrainHeight(x, z), waterLevel(x, z)) + 0.25;
+    const [from, to] = span.under
+      ? posts.map(post => under(post.foot))
+      : [LAKELAND.level + 0.25, LAKELAND.level + 0.25];
+    const tall = posts[0].top.y - Math.max(from, to) > 1.6;
+    if (tall) {
+      parts.beam({ ...posts[0].foot, y: from }, { ...posts[1].top, y: posts[1].top.y - 0.9 }, 0.2, BEAM);
+      parts.beam({ ...posts[1].foot, y: to }, { ...posts[0].top, y: posts[0].top.y - 0.9 }, 0.2, BEAM);
+    }
+    // Where there is room under it, a bent is solid from the ground to just under the deck.
+    if (span.under && tall) {
+      const [a, b] = posts.map(post => post.foot);
+      obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.32, top: Math.min(a.y, b.y) - 0.2 });
     }
   }
   const panels = Math.round(frame.length / 2.6);
@@ -218,9 +230,12 @@ function trestle(span, parts, obstacles, random) {
       previous = { top, mid };
     }
   }
-  // The rails splay out at each end, to a last post on the bank.
+  // The rails splay out at each end, to a last post on the bank, which over a ravine goes down to
+  // the ground wherever the bank falls away under it.
   for (const { from, to, yaw } of wings(span, frame, half + 0.1)) {
-    parts.box(0.24, 1.45, 0.24, RAIL, { x: to.x, y: to.y + 0.55, z: to.z, ry: yaw });
+    const foot = span.under ? Math.min(terrainHeight(to.x, to.z) - 0.1, to.y - 0.175) : to.y - 0.175;
+    const head = to.y + 1.275;
+    parts.box(0.24, head - foot, 0.24, RAIL, { x: to.x, y: (head + foot) / 2, z: to.z, ry: yaw });
     parts.beam({ ...from, y: from.y + 1.15 }, { ...to, y: to.y + 1.15 }, 0.16, RAIL, 0.2);
     parts.beam({ ...from, y: from.y + 0.6 }, { ...to, y: to.y + 0.6 }, 0.12, RAIL, 0.14);
   }

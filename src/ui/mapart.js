@@ -22,6 +22,7 @@ const {
   GRAVEL,
   inFjord,
   inLakeland,
+  inRocktown,
   LAKE,
   LAKELAND,
   LOFOTEN,
@@ -32,6 +33,7 @@ const {
   RAILWAY,
   RIVERS,
   ROAD,
+  ROCKTOWN,
   SPRING,
   TRACKS,
   VALLAVIK,
@@ -52,19 +54,21 @@ export const MAP_SCALE = SIZE / (2 * MAP_EXTENT);
 
 /**
  * Smaller pictures of places out past the fence, drawn at their real positions: the Lofoten
- * coast and the lakeland, each `half` metres each way from its middle and `px` pixels square, so
- * it is a little sharper than the valley. The valley's picture stays as it is.
+ * coast, the lakeland and the rock town, each `half` metres each way from its middle and `px`
+ * pixels square, so it is a little sharper than the valley. The valley's picture stays as it is.
  */
 export const MAP_INSETS = [
   { id: 'lofoten', x: LOFOTEN.x, z: LOFOTEN.z, half: 380, px: 1024 },
   { id: 'lakeland', x: LAKELAND.x, z: LAKELAND.z, half: LAKELAND.radius + 44, px: 1024 },
+  { id: 'rocktown', x: ROCKTOWN.x, z: ROCKTOWN.z, half: ROCKTOWN.radius + 44, px: 1024 },
 ];
 
-/** The fences on the map, as circles: the valley's, round the Lofoten coast and round the lakeland. */
+/** The fences on the map, as circles: the valley's, round the Lofoten coast, the lakeland and the rock town. */
 const FENCES = [
   { x: 0, z: 0, radius: VALLEY_RADIUS },
   { x: LOFOTEN.x, z: LOFOTEN.z, radius: LOFOTEN.radius },
   { x: LAKELAND.x, z: LAKELAND.z, radius: LAKELAND.radius },
+  { x: ROCKTOWN.x, z: ROCKTOWN.z, radius: ROCKTOWN.radius },
 ];
 
 export const PAPER = '#efe9d6';
@@ -282,6 +286,28 @@ export const PLACE_ICONS = {
     name: 'Gorge falls',
     color: BLUE,
     d: 'M5 4.5h14M8.5 4.5V13M12 4.5V15M15.5 4.5V13M3.5 19.5q2.1-1.8 4.2 0t4.3 0 4.3 0 4.2 0',
+  },
+  // The rock town: three sandstone towers, the lake in the old sand pit with its beach, the castle
+  // rock and the falls in the scarp.
+  rocktown: {
+    name: 'Adršpach',
+    color: BROWN,
+    d: 'M2.5 20.5h19M4.5 20.5V9.5q0-3 2-3t2 3v11M10 20.5V6q0-3 2-3t2 3v14.5M15.5 20.5V11q0-2.5 2-2.5t2 2.5v9.5',
+  },
+  'rock-lake': {
+    name: 'Pískovna',
+    color: BLUE,
+    d: 'M3 15.5q4.5-4 9-4t9 4M2.5 19.5q2.1-1.8 4.2 0t4.3 0 4.3 0 4.2 0M7 8.5l2-3 2 3M13 7.5l2-3 2 3',
+  },
+  'rock-castle': {
+    name: 'Střmen',
+    color: BROWN,
+    d: 'M3 20.5q1-6 4-8.5h10q3 2.5 4 8.5ZM8 12V7.5h2.5v2h3v-2H16V12',
+  },
+  'rock-falls': {
+    name: 'Rock falls',
+    color: BLUE,
+    d: 'M4.5 3.5v17M19.5 3.5v17M9 4.5V13M12 4.5V15M15 4.5V13M7 19.5q1.2-1.4 2.5 0t2.5 0 2.5 0 2.5 0',
   },
 };
 
@@ -639,6 +665,9 @@ const TINT = {
   coastRock: rgb('#838a97'),
   sand: rgb('#e8dcb2'),
   desert: rgb('#eed9a8'),
+  heath: rgb('#e5d7ad'),
+  heather: rgb('#c9aeae'),
+  sandstone: rgb('#cdb08a'),
   paper: rgb(PAPER),
   shallow: rgb('#a4d2de'),
   deep: rgb(WATER),
@@ -682,19 +711,28 @@ function groundTint(x, z, h, slope, c) {
   c[1] = TINT.meadow[1];
   c[2] = TINT.meadow[2];
   mix(c, TINT.dry, clamp(0.2 + 0.12 * Math.sin(x * 0.009 + z * 0.017) + Math.max(0, h - 15) * 0.004, 0, 1));
-  if (h > 45) mix(c, TINT.high, Math.min(1, (h - 45) / 80));
+  if (h > 45 && !inRocktown(x, z)) mix(c, TINT.high, Math.min(1, (h - 45) / 80));
+  // The rock town's heath is pale sand with heather on it.
+  if (inRocktown(x, z)) {
+    mix(c, TINT.heath, 0.8);
+    mix(c, TINT.heather, smoothstep(fractalNoise(x / 44 + 6.3, z / 44 + 1.9, 2, 559), 0.5, 0.7) * 0.5);
+  }
   // The woods, with a clean edge where the trees grow thick: the same noise that decides where
   // they grow (buildTrees in scenery.js).
-  // The lakeland's woods are its own (buildLakelandScenery in scenery.js), and thinner.
+  // The lakeland's woods and the rock town's are their own (buildLakelandScenery and
+  // buildRocktownScenery in scenery.js), and thinner.
+  const rocktown = inRocktown(x, z, -60);
   const woods = inLakeland(x, z, -60)
     ? smoothstep(fractalNoise(x / 140 + 7.7, z / 140 + 2.2, 2, 463), 0.5, 0.56) * 0.7
-    : smoothstep(fractalNoise(x / 150 + 3.3, z / 150 + 8.1, 2, 5), 0.465, 0.49);
+    : rocktown
+      ? smoothstep(fractalNoise(x / 130 + 4.1, z / 130 + 8.6, 2, 547), 0.5, 0.58) * 0.6
+      : smoothstep(fractalNoise(x / 150 + 3.3, z / 150 + 8.1, 2, 5), 0.465, 0.49);
   const rocky = rockiness(x, z);
   // The desert, where the woods give way to sand.
   const sand = desertness(x, z);
   mix(c, TINT.woods, woods * (1 - smoothstep(h, 88, 100)) * (1 - rocky) * (1 - sand) * (1 - smoothstep(slope, 0.8, 1)));
-  mix(c, TINT.rock, smoothstep(slope, 0.6, 1.05) * 0.85);
-  mix(c, TINT.alpine, smoothstep(h, 86, 108) * 0.75);
+  mix(c, rocktown ? TINT.sandstone : TINT.rock, smoothstep(slope, 0.6, 1.05) * 0.85);
+  if (!inRocktown(x, z)) mix(c, TINT.alpine, smoothstep(h, 86, 108) * 0.75);
   if (h > 90) mix(c, TINT.snow, snowCover(x, z, h) * (1 - smoothstep(slope, 0.85, 1.3)));
   if (rocky > 0) mix(c, TINT.stone, rocky * 0.85);
   if (sand > 0) mix(c, TINT.desert, smoothstep(sand, 0.25, 0.75));
@@ -704,6 +742,8 @@ function groundTint(x, z, h, slope, c) {
   if (winter > 0) mix(c, TINT.coastRock, smoothstep(slope, 0.55, 1.1) * winter * 0.8);
   if (lakeDistance(x, z) < 2.2) mix(c, TINT.sand, 1 - smoothstep(h, LAKE.level + 0.35, LAKE.level + 1.2));
   if (inLakeland(x, z)) mix(c, TINT.sand, 1 - smoothstep(h, LAKELAND.level + 0.3, LAKELAND.level + 1));
+  const pond = inRocktown(x, z) ? ROCKTOWN.waterAt(x, z) : -Infinity;
+  if (pond > -Infinity) mix(c, TINT.sand, 1 - smoothstep(h, pond + 0.3, pond + 1.2));
   const crop = r < 400 ? cropAt(x, z) : null;
   if (crop) mix(c, crop, 0.9);
 }
@@ -722,6 +762,10 @@ const fadeBeyondCoast = (x, z) =>
 const lakelandShows = (x, z) =>
   smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
   (1 - smoothstep(Math.hypot(x - LAKELAND.x, z - LAKELAND.z), LAKELAND.radius + 2, LAKELAND.radius + 40));
+/** The same for the rock town's. */
+const rocktownShows = (x, z) =>
+  smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
+  (1 - smoothstep(Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z), ROCKTOWN.radius + 2, ROCKTOWN.radius + 40));
 
 /**
  * A picture's place in the world and how it is painted: its square's corner (x0, z0), `size`
@@ -730,9 +774,25 @@ const lakelandShows = (x, z) =>
  * lines are clipped to the `fences` given.
  */
 function regions() {
-  const [inset, land] = MAP_INSETS;
+  const [inset, land, rocks] = MAP_INSETS;
   const square = { x0: land.x - land.half, x1: land.x + land.half, z0: land.z - land.half, z1: land.z + land.half };
+  const rockSquare = {
+    x0: rocks.x - rocks.half,
+    x1: rocks.x + rocks.half,
+    z0: rocks.z - rocks.half,
+    z1: rocks.z + rocks.half,
+  };
   return {
+    rocktown: {
+      x0: rockSquare.x0,
+      z0: rockSquare.z0,
+      size: 2 * rocks.half,
+      px: rocks.px,
+      fade: () => 0,
+      shows: rocktownShows,
+      fences: [FENCES[3]],
+      boxes: [{ ...rockSquare, only: (x, z) => inRocktown(x, z, 2) }],
+    },
     lakeland: {
       x0: square.x0,
       z0: square.z0,
@@ -906,12 +966,13 @@ function* paintRegion(region) {
 
 /** Paints the valley's picture and then the insets', one after the other. */
 function* paintPicture() {
-  const { valley, lofoten, lakeland } = regions();
+  const { valley, lofoten, lakeland, rocktown } = regions();
   const canvas = yield* paintRegion(valley);
   const insets = [];
   for (const [inset, region] of [
     [MAP_INSETS[0], lofoten],
     [MAP_INSETS[1], lakeland],
+    [MAP_INSETS[2], rocktown],
   ]) {
     insets.push({ ...inset, x0: region.x0, z0: region.z0, size: region.size, canvas: yield* paintRegion(region) });
   }

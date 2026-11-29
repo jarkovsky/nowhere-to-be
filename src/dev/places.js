@@ -27,6 +27,7 @@ import {
   HELIPAD,
   JETTY,
   LAKELAND,
+  ROCKTOWN,
   RIVERS,
   KRYSTOF,
   LOFOTEN,
@@ -232,4 +233,33 @@ export const PLACES = [
   })),
   { id: 'hamlet', name: 'Hamlet by the lake', landmark: 'hamlet', ...LAKELAND.square, radius: 70 },
   { id: 'hamlet.boathouse', name: 'Boathouse and boats', landmark: 'hamlet', ...LAKELAND.hamlet.boathouse, radius: 16 },
+  // The rock town's ground, until the things built on it have places of their own: framed with its
+  // signs or its bridges, whichever is nearer.
+  { id: 'rocktown.square', name: 'Rock town square', landmark: 'signs', ...ROCKTOWN.square, radius: 40 },
+  { id: 'rocktown.lake', name: 'Lake in the sand pit', landmark: 'signs', ...ROCKTOWN.beach, radius: 70 },
+  {
+    id: 'span.rock-trestle',
+    name: 'Trestle over the ravine',
+    landmark: 'span-rock-trestle',
+    x: SPANS.find(span => span.id === 'rock-trestle').x,
+    z: SPANS.find(span => span.id === 'rock-trestle').z,
+    radius: 44,
+  },
+  {
+    id: 'span.rock-causeway',
+    name: 'Causeway over the marsh',
+    landmark: 'span-rock-causeway',
+    x: SPANS.find(span => span.id === 'rock-causeway').x,
+    z: SPANS.find(span => span.id === 'rock-causeway').z,
+    radius: 70,
+  },
+  {
+    id: 'rocktown.scarp',
+    name: 'The scarp and the wide cleft',
+    landmark: 'signs',
+    ...ROCKTOWN.clefts[0].path.at(20),
+    radius: 90,
+  },
+  { id: 'rocktown.castle', name: 'Castle rock', landmark: 'signs', ...ROCKTOWN.castle, radius: 50 },
+  { id: 'rocktown.falls', name: 'Falls in the scarp', landmark: 'span-rock-trestle', ...ROCKTOWN.falls, radius: 30 },
 ];

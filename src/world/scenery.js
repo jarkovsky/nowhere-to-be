@@ -59,6 +59,8 @@ import {
   LOFOTEN,
   LAKELAND,
   inLakeland,
+  ROCKTOWN,
+  inRocktown,
   inFjord,
   FARMS,
   VILLAGE,
@@ -98,6 +100,7 @@ import { BARE_GROUND, groundColors } from './groundcolor.js';
 import { LONG_GRASS_RANGE, addLongGrass, grassClumpGeometry } from './longgrass.js';
 import { grows, growsAnywhere, inMud, isClearGround, onPlacedGravel, steepness, tunnelTakes } from './placing.js';
 import { lakelandTakes } from './lakeland.js';
+import { rocktownIsClear, rocktownTakes } from './rocktown.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
 import { createScatter } from './scatter.js';
@@ -321,16 +324,19 @@ function buildRipples(scene) {
   const random = createRandom(6113);
   const ripples = [];
   for (const river of RIVERS) {
+    // A river laid since the lakeland's has numbers of its own, so it moves none of the others' ripples.
+    const draw = river.own ? createRandom(river.own) : random;
     const { samples, spacing, length } = river.path;
     const flows = samples.map(p => river.flow(p.s));
     const reaches = samples.map(p => river.halfWidth(p.s) * 0.85);
     const levels = samples.map(p => riverLevel(river, p.s) + 0.035);
     let made = 0;
     for (let tries = 0; made < length / 6 && tries < length; tries++) {
-      const s = random() * length;
-      if (random() > 0.25 + 0.75 * river.shallow(s)) continue;
+      const s = draw() * length;
+      if (draw() > 0.25 + 0.75 * river.shallow(s)) continue;
       const near = river.path.at(s);
-      if (Math.hypot(near.x, near.z) > VALLEY_RADIUS + 60 && !inLakeland(near.x, near.z)) continue;
+      if (Math.hypot(near.x, near.z) > VALLEY_RADIUS + 60 && !inLakeland(near.x, near.z) && !inRocktown(near.x, near.z))
+        continue;
       ripples.push({
         river,
         flows,
@@ -339,9 +345,9 @@ function buildRipples(scene) {
         spacing,
         length,
         s,
-        side: random() * 2 - 1,
-        size: 0.8 + random() * 0.8,
-        phase: random() * 6.3,
+        side: draw() * 2 - 1,
+        size: 0.8 + draw() * 0.8,
+        phase: draw() * 6.3,
         // Fainter in the winter.
         faint: 1 - 0.65 * winterness(near.x, near.z),
         x: near.x,
@@ -403,6 +409,18 @@ function buildWater(scene) {
   tarn.position.set(amid.x, LAKELAND.level, amid.z);
   tarn.receiveShadow = true;
   scene.add(tarn);
+
+  // The rock town's lake and its marsh pond, each a sheet at its own level.
+  for (const [oval, level] of [
+    [ROCKTOWN.lake, ROCKTOWN.level],
+    [ROCKTOWN.marsh, ROCKTOWN.marsh.level],
+  ]) {
+    const sheet = new THREE.Mesh(new THREE.CircleGeometry(oval.along + 24, 40).rotateX(-Math.PI / 2), lakeMaterial);
+    const amid = ROCKTOWN.spot(oval.a, oval.c);
+    sheet.position.set(amid.x, level, amid.z);
+    sheet.receiveShadow = true;
+    scene.add(sheet);
+  }
 
   // The creek: a ribbon of water following the bed, stopping where it meets the lake.
   const creekMaterial = flatMaterial('#86bfc0', { emissive: '#285f63', emissiveIntensity: 0.3 });
@@ -743,6 +761,7 @@ const TINTS = {
   red: [0.015, 0.66, 0.38, 0.012, 0.08, 0.04],
   birch: [0.19, 0.45, 0.47, 0.03, 0.1, 0.06],
   bush: [0.09, 0.45, 0.33, 0.04, 0.1, 0.06],
+  pine: [0.25, 0.3, 0.3, 0.03, 0.08, 0.05],
 };
 
 /**
@@ -957,12 +976,13 @@ function buildTrackRocks(scatter) {
  * its banks wherever the water is shallow enough for them to show. They have numbers of their own.
  */
 function buildRiverStones(scatter, obstacles) {
-  const stoneRandom = createRandom(7321);
+  const sharedRandom = createRandom(7321);
   const shapes = mossyStones();
   const capped = snowyStones();
   const items = [];
   const boulders = [];
   for (const river of RIVERS) {
+    const stoneRandom = river.own ? createRandom(river.own + 1) : sharedRandom;
     // Not within reach of a road: the fords are driven through and the bridges stand over the water.
     const crossings = river.sites.filter(site => site.kind !== 'pool').map(site => site.s);
     for (let s = 2; s < river.path.length; s += 1.4 + stoneRandom() * 2) {
@@ -977,9 +997,10 @@ function buildRiverStones(scatter, obstacles) {
       const size = 0.3 + stoneRandom() * 0.6;
       const turn = stoneRandom() * 6.3;
       const shape = Math.floor(stoneRandom() * shapes.length);
-      if ((Math.hypot(p.x, p.z) > VALLEY_RADIUS + 60 && !inLakeland(p.x, p.z)) || !clear) continue;
-      // None in the ruts of the track that runs beside the beck.
-      if (TRACKS.some(track => track.land && track.path.isNear(p.x, p.z, 2.6))) continue;
+      const outlands = Math.hypot(p.x, p.z) > VALLEY_RADIUS + 60 && !inLakeland(p.x, p.z) && !inRocktown(p.x, p.z);
+      if (outlands || !clear) continue;
+      // None in the ruts of the tracks that run beside the becks.
+      if (TRACKS.some(track => (track.land || track.laid) && track.path.isNear(p.x, p.z, 2.6))) continue;
       // Only where it stands clear of the water, or is just under it.
       const depth = waterLevel(p.x, p.z) - terrainHeight(p.x, p.z);
       if (depth > 0.5) continue;
@@ -994,14 +1015,15 @@ function buildRiverStones(scatter, obstacles) {
       const size = 0.9 + stoneRandom() ** 2 * 1.1;
       const turn = stoneRandom() * 6.3;
       const shape = Math.floor(stoneRandom() * shapes.length);
-      if (near || (Math.hypot(p.x, p.z) > VALLEY_RADIUS + 60 && !inLakeland(p.x, p.z))) continue;
+      if (near || (Math.hypot(p.x, p.z) > VALLEY_RADIUS + 60 && !inLakeland(p.x, p.z) && !inRocktown(p.x, p.z)))
+        continue;
       // Not where it would be a stone's throw from the road or the hut's track.
       if (onGravel(p.x, p.z, 8) || TRACKS.some(track => track.path.isNear(p.x, p.z, 7))) continue;
       if (waterLevel(p.x, p.z) - terrainHeight(p.x, p.z) > 0.8) continue;
       if (Math.hypot(p.x - FISHING.x, p.z - FISHING.z) < 14) continue;
       const matrix = stoneMatrix(p.x, p.z, size, size * 1.15, turn);
       boulders.push({ matrix, shape });
-      if (Math.hypot(p.x, p.z) < VALLEY_RADIUS - 2 || inLakeland(p.x, p.z, 2)) {
+      if (Math.hypot(p.x, p.z) < VALLEY_RADIUS - 2 || inLakeland(p.x, p.z, 2) || inRocktown(p.x, p.z, 2)) {
         const drawn = winterness(p.x, p.z) > 0.5 ? capped : shapes;
         obstacles.push({ x: p.x, z: p.z, radius: size * 0.95, climb: boulderClimb(drawn[shape], matrix.elements) });
       }
@@ -1287,6 +1309,11 @@ const LAKELAND_GRASS_AREA = (() => {
   const size = Math.ceil((2 * LAKELAND.radius + 16) / 64) * 64;
   return { x0: Math.round(LAKELAND.x - size / 2), z0: Math.round(LAKELAND.z - size / 2), size };
 })();
+/** The square the rock town's covers, in the same way. */
+const ROCKTOWN_GRASS_AREA = (() => {
+  const size = Math.ceil((2 * ROCKTOWN.radius + 16) / 64) * 64;
+  return { x0: Math.round(ROCKTOWN.x - size / 2), z0: Math.round(ROCKTOWN.z - size / 2), size };
+})();
 
 /**
  * Where the grass doesn't grow, or only short, at a metre to a texel (see grass.js): the
@@ -1416,11 +1443,17 @@ function grassMask(area) {
     where(yard.x - 30, yard.x + 30, yard.z - 30, yard.z + 30, onForecourt);
   }
 
-  // The valley's grass stops at the lakeland's fence, and the lakeland's grows only inside it.
-  const [lx, lz, reach] = [LAKELAND.x, LAKELAND.z, LAKELAND.radius + 2];
-  const ours = area === LAKELAND_GRASS_AREA;
-  where(lx - reach, lx + reach, lz - reach, lz + reach, (x, z) => inLakeland(x, z, 3) !== ours);
-  if (ours) where(x0, x0 + size, z0, z0 + size, (x, z) => !inLakeland(x, z, -2));
+  // The valley's grass stops at the lakeland's fence, and the lakeland's grows only inside it; and
+  // the same for the rock town's.
+  for (const [land, inLand, own] of [
+    [LAKELAND, inLakeland, LAKELAND_GRASS_AREA],
+    [ROCKTOWN, inRocktown, ROCKTOWN_GRASS_AREA],
+  ]) {
+    const [lx, lz, reach] = [land.x, land.z, land.radius + 2];
+    const ours = area === own;
+    where(lx - reach, lx + reach, lz - reach, lz + reach, (x, z) => inLand(x, z, 3) !== ours);
+    if (ours) where(x0, x0 + size, z0, z0 + size, (x, z) => !inLand(x, z, -2));
+  }
 
   const texture = new THREE.DataTexture(bytes, size, size, THREE.RedFormat);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
@@ -1590,9 +1623,11 @@ function buildPeaks(scene) {
       angle += (off < 0 ? -1 : 1) * 0.02;
     const cx = Math.sin(angle) * distance;
     const cz = Math.cos(angle) * distance;
-    // One that would stand in the lakeland, which has mountains of its own round it, is left out,
-    // once its share of the random numbers has been drawn.
-    const drawn = Math.hypot(cx - LAKELAND.x, cz - LAKELAND.z) > radius + LAKELAND.radius + 40;
+    // One that would stand in the lakeland or the rock town, which have mountains of their own
+    // round them, is left out, once its share of the random numbers has been drawn.
+    const drawn =
+      Math.hypot(cx - LAKELAND.x, cz - LAKELAND.z) > radius + LAKELAND.radius + 40 &&
+      Math.hypot(cx - ROCKTOWN.x, cz - ROCKTOWN.z) > radius + ROCKTOWN.radius + 40;
     const height = 140 + random() * 150;
     const base = naturalHeight(cx, cz) - 18;
     const ridges = 3 + Math.floor(random() * 3);
@@ -1784,19 +1819,143 @@ function buildLakelandScenery(scatter, obstacles) {
 }
 
 /**
+ * The rock town's own trees and rocks, wherever it has cleared the valley's away (see
+ * rocktownTakes): open stands of pine on the plateau, on the heath and up the mountains round it,
+ * birches here and there on the heath and by the water, and boulders of pale sandstone lying out on
+ * the open ground, well back from the road and the tracks. Nothing stands in the clefts, on the
+ * beach, on the top of the castle rock or by the winch anchors (see rocktownIsClear), and no two
+ * things it puts down are so close that a car could be wedged between them. They have numbers of
+ * their own, so they move nothing else.
+ */
+function buildRocktownScenery(scatter, obstacles) {
+  const landRandom = createRandom(6151);
+  const reach = ROCKTOWN.radius + 170;
+  const tinted = name => {
+    const [h, s, l, dh, ds, dl] = TINTS[name];
+    const [a, b, c] = [landRandom() - 0.5, landRandom() - 0.5, landRandom() - 0.5];
+    return new THREE.Color().setHSL(h + a * 2 * dh, s + b * 2 * ds, l + c * 2 * dl);
+  };
+  const steep = (x, z) => {
+    const h = terrainHeight(x, z);
+    return Math.hypot(terrainHeight(x + 1.5, z) - h, terrainHeight(x, z + 1.5) - h) / 1.5;
+  };
+  // What already stands inside the fence, so that nothing is put down a car's width from it.
+  const solid = [];
+  const roomy = (x, z, radius) =>
+    solid.every(o => Math.hypot(x - o.x, z - o.z) - radius - o.radius > 5.6 || Math.hypot(x - o.x, z - o.z) < 0.01);
+  const byFence = ({ x, z }) => {
+    const beyond = Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z) - ROCKTOWN.radius;
+    return beyond > -6 && beyond < 5.8;
+  };
+  const pines = [];
+  const birches = [];
+  // One try for every 400 square metres.
+  for (let i = 0; i < (2 * reach) ** 2 / 400; i++) {
+    const x = ROCKTOWN.x + (landRandom() - 0.5) * 2 * reach;
+    const z = ROCKTOWN.z + (landRandom() - 0.5) * 2 * reach;
+    const scale = 0.7 + landRandom() * 0.9;
+    const rotation = landRandom() * Math.PI * 2;
+    const [chance, thin, kind] = [landRandom(), landRandom(), landRandom()];
+    if (!rocktownTakes(x, z) || ROCKTOWN.road.isNear(x, z, 12)) continue;
+    const inside = inRocktown(x, z, 4);
+    // Beyond the fence the woods are thinner: only seen from afar.
+    if ((!inside && thin < 0.45) || (inside && !rocktownIsClear(x, z, 7))) continue;
+    const woods = smoothstep(fractalNoise(x / 130 + 4.1, z / 130 + 8.6, 2, 547), 0.4, 0.66);
+    // The heath is open, the plateau a little less so.
+    const plateau = terrainHeight(x, z) > ROCKTOWN.heath + 20;
+    if (chance > (plateau || !inside ? 0.06 : 0.03) + woods * (plateau || !inside ? 0.7 : 0.45)) continue;
+    const height = terrainHeight(x, z);
+    if (thin < smoothstep(height, 150, 175) || steep(x, z) > 0.7) continue;
+    const tree = { x, z, scale, rotation };
+    if (inside) {
+      if (byFence(tree) || !roomy(x, z, 0.3 * scale)) continue;
+      solid.push({ x, z, radius: 0.3 * scale });
+    }
+    const wet = ROCKTOWN.wet(x, z);
+    if (inside && !plateau && kind < (wet < 50 ? 0.55 : 0.3))
+      birches.push({ ...tree, scale: 0.8 + (scale - 0.7) * 0.5 });
+    else pines.push(tree);
+  }
+  const leaves = foliageMaterial('crowns');
+  const item = name => tree => ({
+    matrix: placed(tree, 0.2),
+    color: tinted(typeof name === 'function' ? name() : name),
+  });
+  const outside = trees => trees.filter(tree => !byFence(tree));
+  scatter.add({
+    geometry: pineGeometry(true),
+    far: pineGeometry(false),
+    near: PINE_DETAIL,
+    cell: FAR_CELL,
+    material: leaves,
+    items: outside(pines).map(item('pine')),
+  });
+  const birch = birchGeometry();
+  scatter.add({
+    geometry: birch,
+    far: birch,
+    cell: FAR_CELL,
+    material: leaves,
+    items: outside(birches).map(item(() => (landRandom() < 0.7 ? 'yellow' : 'birch'))),
+  });
+  for (const tree of [...pines, ...birches]) {
+    if (!byFence(tree) && inRocktown(tree.x, tree.z, -5))
+      obstacles.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
+  }
+
+  // Boulders of sandstone, one try for every 3600 square metres inside the fence, a long way from
+  // anything driven on, warmer and paler than the valley's.
+  const shapes = mossyStones();
+  const boulders = [];
+  for (let i = 0; i < (Math.PI * ROCKTOWN.radius ** 2) / 3600; i++) {
+    const a = landRandom() * Math.PI * 2;
+    const d = Math.sqrt(landRandom()) * (ROCKTOWN.radius - 12);
+    const [x, z] = [ROCKTOWN.x + Math.cos(a) * d, ROCKTOWN.z + Math.sin(a) * d];
+    const size = 0.7 + landRandom() ** 2 * 2.2;
+    const rock = { x, z, scale: size, rotation: landRandom() * 6.3, tilt: (landRandom() - 0.5) * 0.3, sx: 1.3 };
+    const shape = Math.floor(landRandom() * shapes.length);
+    const color = new THREE.Color().setHSL(0.09 + landRandom() * 0.03, 0.28, 0.62 + landRandom() * 0.1);
+    if (!rocktownTakes(x, z) || !rocktownIsClear(x, z, 14) || steep(x, z) > 0.6) continue;
+    if (byFence(rock) || !roomy(x, z, size * 1.05)) continue;
+    const matrix = placed(rock, 0.18);
+    boulders.push({ matrix, color, shape });
+    if (size > 0.9) {
+      obstacles.push({ x, z, radius: size * 1.05, climb: boulderClimb(shapes[shape], matrix.elements) });
+      solid.push({ x, z, radius: size * 1.05 });
+    }
+  }
+  scatter.add({
+    geometry: shapes,
+    far: shapes[0],
+    near: ROCK_DETAIL,
+    cell: FAR_CELL,
+    material: rockMaterial,
+    items: boulders,
+    stones: true,
+  });
+}
+
+/**
  * Split-rail fence around the valley, and round the Lofoten coast wherever that is on land, and
  * low posts beside the trail.
  */
 function buildFences(scene, scatter) {
   const rings = [
-    // Open where the lakeland lies beyond it, whose own fence takes over there.
-    { x: 0, z: 0, radius: VALLEY_RADIUS + 1.8, kept: (x, z) => !inLakeland(x, z, -4) },
+    // Open where the lakeland lies beyond it, and where the rock town's road goes out through the
+    // mountains to it, whose own fences take over there. Either side of that the rock town's
+    // ground climbs steeply into the valley's mountains, so the fence stays.
     {
-      x: LAKELAND.x,
-      z: LAKELAND.z,
-      radius: LAKELAND.radius + 1.8,
-      kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4,
+      x: 0,
+      z: 0,
+      radius: VALLEY_RADIUS + 1.8,
+      kept: (x, z) => !inLakeland(x, z, -4) && !(inRocktown(x, z, -4) && ROCKTOWN.road.isNear(x, z, 170)),
     },
+    ...[LAKELAND, ROCKTOWN].map(land => ({
+      x: land.x,
+      z: land.z,
+      radius: land.radius + 1.8,
+      kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4,
+    })),
     // Not across the water, where nothing can be driven in any case.
     {
       x: LOFOTEN.x,
@@ -1962,7 +2121,9 @@ function buildGravelRoads(scene) {
     }
     const off = s => {
       const p = path.at(s);
-      return (s > 30 && s < path.length - 30 && onPaved(p.x, p.z, ROAD_HALF_WIDTH + 0.4)) || onBridgeDeck(path, s);
+      // Near an end that meets a road the gravel is laid up to that road's edge instead (see meets).
+      const inner = path.closed || (s > 30 && s < path.length - 30);
+      return (inner && onPaved(p.x, p.z, ROAD_HALF_WIDTH + 0.4)) || onBridgeDeck(path, s);
     };
     inPieces(path, outside => {
       const skip = s => outside(s) || off(s);
@@ -2035,8 +2196,9 @@ export function buildScenery(parent) {
   addLongGrass(everything);
   buildCoastScenery(scatter, obstacles);
   buildLakelandScenery(own, ownObstacles);
-  // The valley's grass, and the lakeland's, which lies beyond the square the valley's covers.
-  const meadows = [GRASS_AREA, LAKELAND_GRASS_AREA].map(area =>
+  buildRocktownScenery(own, ownObstacles);
+  // The valley's grass, and the lakeland's and the rock town's, which lie beyond the square the valley's covers.
+  const meadows = [GRASS_AREA, LAKELAND_GRASS_AREA, ROCKTOWN_GRASS_AREA].map(area =>
     createGrass({ ground: ground.texture, colors: ground.colors, ...grassMask(area) }),
   );
   const grass = {
@@ -2056,7 +2218,8 @@ export function buildScenery(parent) {
   const kept = obstacles.filter(o => {
     if (o.x !== undefined) return grows(o.x, o.z);
     const [x, z] = [(o.ax + o.bx) / 2, (o.az + o.bz) / 2];
-    return !desertTakes(x, z) && !lakelandTakes(x, z) && !tunnelTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
+    if (lakelandTakes(x, z) || rocktownTakes(x, z) || tunnelTakes(x, z)) return false;
+    return !desertTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
   });
   kept.push(...ownObstacles.filter(o => growsAnywhere(o.x, o.z)));
   kept.push(...buildDesertScenery(everything));
