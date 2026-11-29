@@ -1034,7 +1034,9 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     for (const helicopter of helicopters) helicopter.update(dt);
     planes.update(dt, { player: state });
     const crossingClosed = train.crossingClosed();
-    landmarks.update(dt, night, { crossingClosed, player: state, outerRoad: outerTraffic.getState });
+    // The climbers' camp is fed once the firewood has been brought.
+    const fed = trailers.set.entities.some(entity => entity.kind === 'logs' && entity.delivered);
+    landmarks.update(dt, night, { crossingClosed, player: state, outerRoad: outerTraffic.getState, fed });
     wildlife.update(dt, state, night);
     secrets.update(dt, state, night);
     // Stuck in the mud hole and pulled out of it, the car makes no sound in the mud.

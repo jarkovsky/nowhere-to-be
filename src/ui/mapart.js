@@ -371,8 +371,8 @@ export const STRANDED_MARK = { ...HELP_PICTURES.ditch, shown: false, x: 0, z: 0 
 export const WORKSHOP_MARK = { ...WORKSHOP_PICTURE, shown: false, x: 0, z: 0 };
 
 /**
- * The pictures for the trailers: a boat on its trailer, a hay wagon and a caravan, each shown at the
- * place it is for while the car has it hitched.
+ * The pictures for the trailers: a boat on its trailer, a hay wagon, a caravan and a pile of logs, each
+ * shown at the place it is for while the car has it hitched.
  */
 export const TOW_PICTURES = {
   boat: {
@@ -392,6 +392,12 @@ export const TOW_PICTURES = {
     name: 'Caravan',
     color: GREEN,
     d: 'M3 17V9.5a2 2 0 0 1 2-2h10.5a4 4 0 0 1 4 4V17ZM6.5 11h4M9 20a2 2 0 1 0 4 0 2 2 0 1 0-4 0M2 17h1',
+  },
+  logs: {
+    id: 'trailer-logs',
+    name: 'Firewood trailer',
+    color: '#b0702e',
+    d: 'M4 16.5h16M5.5 16.5v-3.2h13v3.2M7 13.3v-3h10v3M9.2 10.3V7.2h5.6v3.1M7.2 20.3a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0M13.6 20.3a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0',
   },
 };
 
@@ -794,6 +800,7 @@ function regions() {
       fences: [FENCES[3]],
       boxes: [{ ...rockSquare, only: (x, z) => inRocktown(x, z, 2) }],
       marks: ROCK_PIECES,
+      camp: true,
     },
     lakeland: {
       x0: square.x0,
@@ -929,6 +936,59 @@ function drawRockMarks(ctx, pieces) {
   }
 }
 
+const CAMP_COLORS = { tent: '#c2553a', wood: '#7a5a3a', sand: '#d9b46a', edge: '#6b4e2e' };
+
+/**
+ * The little marks of the rock town's camp and beach: a tent for each of the camp's tents, the jetty
+ * as a line with three squares for the bathing huts beside the track, and a cone of sand at the pit, with
+ * the ctx already set to the picture's metres.
+ */
+function drawCampMarks(ctx) {
+  const { camp, beach, pit } = layout.ROCKCAMP;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const fill = (color, edge) => {
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+  };
+  for (const tent of camp.tents) {
+    ctx.beginPath();
+    ctx.moveTo(tent.x, tent.z - 3.4);
+    ctx.lineTo(tent.x + 3.2, tent.z + 2.4);
+    ctx.lineTo(tent.x - 3.2, tent.z + 2.4);
+    ctx.closePath();
+    fill(CAMP_COLORS.tent, CAMP_COLORS.edge);
+  }
+  const jetty = beach.jetty;
+  const tip = beach.at(-10, jetty.length - 1.6);
+  const root = beach.at(-10, -1.6);
+  ctx.beginPath();
+  ctx.moveTo(root.x, root.z);
+  ctx.lineTo(tip.x, tip.z);
+  ctx.strokeStyle = CAMP_COLORS.edge;
+  ctx.lineWidth = 4.4;
+  ctx.stroke();
+  ctx.strokeStyle = CAMP_COLORS.wood;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  for (const t of [0, 0.5, 1]) {
+    const x = beach.huts.a.x + (beach.huts.b.x - beach.huts.a.x) * t;
+    const z = beach.huts.a.z + (beach.huts.b.z - beach.huts.a.z) * t;
+    ctx.beginPath();
+    ctx.rect(x - 2, z - 2, 4, 4);
+    fill('#f1e8cf', CAMP_COLORS.edge);
+  }
+  // The cone stands 9.2 m along the pit's own -X from the machine, and 0.6 m to one side.
+  const [sin, cos] = [Math.sin(pit.rotation), Math.cos(pit.rotation)];
+  const cone = { x: pit.x - 9.2 * cos + 0.6 * sin, z: pit.z + 9.2 * sin + 0.6 * cos };
+  ctx.beginPath();
+  ctx.arc(cone.x, cone.z, 4.2, 0, Math.PI * 2);
+  fill(CAMP_COLORS.sand, CAMP_COLORS.edge);
+}
+
 function* paintRegion(region) {
   // The ground's colours are worked out at half the pixels and smoothed up: the height grid is 4 m apart anyway.
   const half = region.px / 2;
@@ -989,6 +1049,7 @@ function* paintRegion(region) {
   ctx.setTransform(scale, 0, 0, scale, -region.x0 * scale, -region.z0 * scale);
   drawMapLines(ctx, scale, region.fences);
   if (region.marks) drawRockMarks(ctx, region.marks);
+  if (region.camp) drawCampMarks(ctx);
   return picture;
 }
 

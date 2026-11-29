@@ -3,8 +3,19 @@
 // skerry. Each is a group of its own (see critters.js for the animals that live in them).
 import * as THREE from 'three';
 import { vertexColorMaterial } from '../build.js';
-import { BEAVERS, LYNX, MARMOTS, SEALS, SQUIRRELS, STORKS, rockBase } from '../critterplaces.js';
-import { beaverDam, beaverLodge, placedTogether, rockOf, squirrelTree, storkNest } from '../critterparts.js';
+import { BEAVERS, FALCONS, LIZARDS, LYNX, MARMOTS, SEALS, SQUIRRELS, STORKS, rockBase } from '../critterplaces.js';
+import {
+  beaverDam,
+  beaverLodge,
+  falconSitting,
+  placedTogether,
+  rockOf,
+  squirrelTree,
+  stickNest,
+  storkNest,
+} from '../critterparts.js';
+import { PartsBuilder } from '../build.js';
+import { ROCK_PIECES, TOWER_HEIGHT, TOWER_RADIUS } from '../rockplan.js';
 import { rockMaterial } from '../rocks.js';
 import { OXBOW_LEVEL, terrainHeight, waterLevel } from '../terrain.js';
 
@@ -83,6 +94,51 @@ function buildSkerry(group, obstacles) {
   obstacles.push({ x: SEALS.x, z: SEALS.z, radius: 3 });
 }
 
+/** The two flat stones by the lookout's track where the lizards sun themselves: low, and not in anyone's way. */
+function buildLizardStones(group, obstacles) {
+  const stones = LIZARDS.map(stone => ({
+    geometry: rockOf(stone.seed, stone.size, { moss: 0.1 }),
+    x: stone.x,
+    y: rockBase(stone),
+    z: stone.z,
+  }));
+  standOn(group, placedTogether(stones), 0, 0, { material: rockMaterial, y: 0 });
+  for (const { x, z } of LIZARDS) obstacles.push({ x, z, radius: 0.6 });
+}
+
+/**
+ * The falcon's ledge on a tall tower of the rock by the falls: a flat slab of sandstone standing out
+ * from the face near the top, a nest of sticks on it and the falcon sitting beside it, facing out.
+ */
+function buildFalconLedge(group) {
+  const tower = ROCK_PIECES.filter(piece => piece.kind === 'tower').reduce((best, piece) =>
+    Math.hypot(piece.x - FALCONS.nest.x, piece.z - FALCONS.nest.z) <
+    Math.hypot(best.x - FALCONS.nest.x, best.z - FALCONS.nest.z)
+      ? piece
+      : best,
+  );
+  const radius = TOWER_RADIUS[tower.shape] * tower.sxz;
+  const top = terrainHeight(tower.x, tower.z) + TOWER_HEIGHT[tower.shape] * tower.sy;
+  // Out towards the falls' pool, where the water is seen from.
+  const out = Math.atan2(FALCONS.x - tower.x, FALCONS.z - tower.z);
+  const [sin, cos] = [Math.sin(out), Math.cos(out)];
+  const at = reach => ({ x: tower.x + sin * (radius + reach), z: tower.z + cos * (radius + reach) });
+  const y = top - 3.4;
+  const slab = new PartsBuilder({ bevel: 0.05 });
+  const [front, rear] = [at(0.35), at(0.1)];
+  slab.box(1.8, 0.35, 1.9, '#c4ae84', { x: front.x, y: y - 0.2, z: front.z, ry: out });
+  slab.box(1.5, 0.3, 1.5, '#b39d73', { x: rear.x, y: y - 0.5, z: rear.z, ry: out });
+  const nest = at(0.6);
+  const sitter = at(0.95);
+  // One mesh for the lot: the ledge, the nest and the falcon.
+  const geometry = placedTogether([
+    { geometry: slab.geometry() },
+    { geometry: stickNest(), x: nest.x, y: y - 0.02, z: nest.z, ry: out },
+    { geometry: falconSitting(), x: sitter.x, y, z: sitter.z, ry: out - Math.PI / 2 + 0.4 },
+  ]);
+  standOn(group, geometry, 0, 0, { y: 0 });
+}
+
 /** The homes, each with the id its group goes by. */
 export const CRITTER_HOMES = [
   { id: 'storks', build: buildStorkNest },
@@ -91,4 +147,6 @@ export const CRITTER_HOMES = [
   { id: 'marmots', build: buildMarmotRocks },
   { id: 'lynx', build: buildLynxRock },
   { id: 'seals', build: buildSkerry },
+  { id: 'lizards', build: buildLizardStones, sight: 150 },
+  { id: 'falcons', build: buildFalconLedge, sight: 200 },
 ];

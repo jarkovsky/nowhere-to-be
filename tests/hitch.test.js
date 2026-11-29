@@ -40,6 +40,7 @@ import {
   OUTER_ROAD,
   RING_ROAD,
   ROAD,
+  ROCKTOWN,
   SPAWN,
   TRACKS,
   TRAILERS,
@@ -630,7 +631,7 @@ function driveToRing(
 test('from the track beside it, a car steered at its ring on cruise hitches each trailer, careless or not', () => {
   const faults = [];
   for (const { id, bay } of TRAILERS) {
-    const entry = { hay: 'fields', boat: 'shore', caravan: null }[id];
+    const entry = { hay: 'fields', boat: 'shore', caravan: null, logs: 'logging' }[id];
     const path = entry ? TRACKS.find(other => other.id === entry).path : CAMP_TRAIL;
     const ring = ringAt(bay, BACK);
     for (const [back, slip] of [
@@ -662,6 +663,7 @@ test('hitched, and steered at the ring of its place on cruise, each trailer is d
     hay: [TRACKS.find(entry => entry.id === 'farm-horses').path, 0],
     boat: [crag, 24],
     caravan: [crag, 60],
+    logs: [ROCKTOWN.road, 370],
   };
   for (const { id, delivery } of TRAILERS) {
     const set = createTrailerSet(TRAILERS);

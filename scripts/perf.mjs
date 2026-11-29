@@ -92,8 +92,16 @@ const PLACES = [
     'const p = L.ROCKTOWN.road.at(L.ROCKTOWN.road.length - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
   [
+    'rock town beach',
+    'const b = L.ROCKCAMP.beach; const p = b.at(-30, -14); const q = b.at(0, -14); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))',
+  ],
+  [
     'rock town trestle',
     "const s = L.SPANS.find(s => s.id === 'rock-trestle'); const p = L.TRACKS.find(t => t.id === 'rock-loop').path.at(s.from - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'rock town lookout',
+    'const { x, z } = L.ROCKTOWN.lookout; const p = L.ROCKTOWN.paths.top.at(L.ROCKTOWN.paths.top.length - 20); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
   [
     'rock town street',

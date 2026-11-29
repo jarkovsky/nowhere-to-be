@@ -1,9 +1,9 @@
 // The trailers that stand about the map: a boat trailer by the jetty, a hay wagon in the upland
-// farm's yard and a caravan at the campsite, each hitched by driving into the ring on the ground
+// farm's yard, a caravan at the campsite and a small trailer of firewood at the logging camp, each hitched by driving into the ring on the ground
 // ahead of its drawbar and taken to the place it is for (see core/hitch.js for what decides it).
-// This is what is seen: the three models, the rings and arrows, and what happens at each place a
-// trailer is left: the boat slides into the water, the horses come to the wagon, and the caravan
-// puts out its awning, lights its lamp and smokes.
+// This is what is seen: the four models, the rings and arrows, and what happens at each place a
+// trailer is left: the boat slides into the water, the horses come to the wagon, the caravan
+// puts out its awning, lights its lamp and smokes, and the firewood is unloaded at the climbers' camp.
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from '../core/math.js';
 import { RING, DELIVERY_RING, circlesOf, createTrailerSet, stepTrailers, tapTrailer } from '../core/hitch.js';
@@ -24,7 +24,7 @@ const RED = '#c4352a';
 /** How far trailers are drawn and moved from the car, in metres. */
 const NEAR = 260;
 /** How high the drawbar's tip stands above the ground, standing on its jockey wheel, for each kind. */
-const COUPLING = { hay: 0.63, boat: 0.5, caravan: 0.55 };
+const COUPLING = { hay: 0.63, boat: 0.5, caravan: 0.55, logs: 0.55 };
 
 // --- Models ------------------------------------------------------------------------------------
 // Each is built from its hitch point, which is the tip of its drawbar, back along +Z, the way the
@@ -51,7 +51,7 @@ function jockeyWheel(height) {
 }
 
 /** A small rowing boat, its bow towards -Z, with its keel on the origin. */
-function rowingBoat(scale = 1) {
+export function rowingBoat(scale = 1) {
   const parts = new PartsBuilder({ bevel: BEVEL });
   const put = (w, h, d, color, transform) =>
     parts.box(w * scale, h * scale, d * scale, color, {
@@ -158,6 +158,56 @@ const KINDS = {
     };
   },
 
+  logs() {
+    const body = new PartsBuilder({ bevel: BEVEL });
+    const load = new PartsBuilder({ bevel: 0.02 });
+    const lamps = [];
+    for (const side of [-1, 1]) {
+      body.box(0.12, 0.12, 4.0, OLD_WOOD, { x: side * 0.5, y: -0.02, z: 2.3 });
+      body.beam({ x: side * 0.5, y: -0.02, z: 0.6 }, { x: 0, y: 0, z: 0.14 }, 0.12, OLD_WOOD, 0.12);
+      // Stakes at the four corners and the middle of the deck, to hold the logs.
+      for (const z of [1.0, 2.3, 3.6]) body.box(0.08, 0.95, 0.08, GALVANISED, { x: side * 0.94, y: 0.55, z });
+    }
+    for (const z of [0.9, 2.3, 3.7]) body.box(1.5, 0.12, 0.12, OLD_WOOD, { y: -0.02, z });
+    body.box(0.3, 0.12, 0.3, DARK, { y: 0, z: 0.1 });
+    body.box(1.96, 0.1, 3.4, PLANK, { y: 0.1, z: 2.3 });
+    body.box(1.9, 0.07, 0.07, DARK, { y: -0.13, z: 2.5 });
+    for (const side of [-1, 1]) lamps.push([side * 0.8, 0.2, 4.05]);
+    for (const [x, y, z] of lamps) body.box(0.2, 0.1, 0.04, RED, { x, y, z });
+    // The load: split logs lying across the deck in three layers, each a log fewer than the one below.
+    const barks = ['#a77a4a', '#8a6540', '#b58a55', '#946a40'];
+    let n = 0;
+    [
+      [4, 0.3],
+      [3, 0.58],
+      [2, 0.86],
+    ].forEach(([count, y]) => {
+      for (let k = 0; k < count; k++) {
+        const z = 2.3 + (k - (count - 1) / 2) * 0.62;
+        load.box(1.8, 0.28, 0.54, barks[n++ % barks.length], { y, z });
+        load.box(0.06, 0.2, 0.46, '#d3ab6c', { x: 0.9, y, z });
+        load.box(0.06, 0.2, 0.46, '#d3ab6c', { x: -0.9, y, z });
+      }
+    });
+    return {
+      body,
+      load,
+      spec: {
+        name: 'Firewood trailer',
+        wheel: { radius: 0.38, width: 0.2, hub: GALVANISED },
+        axle: 2.5,
+        track: 1.9,
+        rest: -0.13,
+        lamps,
+        length: 4.3,
+        half: 1.15,
+        sides: { along: [1.6, 2.9, 4.0], radius: 1.1 },
+        points: [2.1, 3.9],
+      },
+      jockey: [0, -0.08, 0.7],
+    };
+  },
+
   caravan() {
     const body = new PartsBuilder({ bevel: BEVEL });
     const shell = new PartsBuilder({ bevel: 0.14 });
@@ -221,6 +271,7 @@ function kindOf(kind) {
       wheels: wheelPair({ ...made.spec.wheel, track: made.spec.track }).geometry(),
       jockey: jockeyWheel(COUPLING[kind] - 0.05).geometry(),
       boat: made.boat?.parts.geometry(),
+      load: made.load?.geometry(),
     };
     built.set(kind, { ...made, geometries });
   }
@@ -258,6 +309,11 @@ export function createModel(kind) {
   jockey.position.set(...made.jockey);
   root.add(jockey);
   model.fittings.jockey = jockey;
+  if (made.geometries.load) {
+    const load = mesh(made.geometries.load);
+    root.add(load);
+    model.fittings.load = load;
+  }
   if (made.geometries.boat) {
     const boat = mesh(made.geometries.boat);
     boat.position.set(...made.boat.at);
@@ -472,6 +528,9 @@ export function createTrailers(scene, { callAnimals = () => {}, sample = driving
         yaw0: group.rotation.y || yaw0,
         yaw1: Math.atan2(water.x - world.x, water.z - world.z) + Math.PI / 2,
       };
+    } else if (entity.kind === 'logs') {
+      // The logs are unloaded and stacked by the fire (see landmarks/rockcamp.js), so the trailer stands empty.
+      model.fittings.load.visible = false;
     } else if (entity.kind === 'caravan') {
       const sin = Math.sin(slot.heading);
       const cos = Math.cos(slot.heading);

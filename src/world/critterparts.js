@@ -484,6 +484,71 @@ export function butterfly() {
   return p.geometry();
 }
 
+// --- Falcons and lizards ----------------------------------------------------------------------
+
+const FALCON_BACK = '#6f5f4e';
+const FALCON_PALE = '#e6dac4';
+const FALCON_DARK = '#3a322b';
+
+/** A falcon soaring, wings out and swept back, its tail fanned, pale below and barred dark on top: a little over a metre across. */
+export function falconFlying() {
+  const p = animalParts()
+    .box(0.62, 0.16, 0.2, FALCON_PALE)
+    .box(0.18, 0.15, 0.17, FALCON_PALE, { x: 0.38, y: 0.02 })
+    .box(0.08, 0.05, 0.05, FALCON_DARK, { x: 0.5, y: 0.0 })
+    .box(0.4, 0.04, 0.2, FALCON_BACK, { x: -0.5, y: 0.0 })
+    .box(0.18, 0.035, 0.3, FALCON_DARK, { x: -0.72, y: 0.006 });
+  for (const side of [-1, 1]) {
+    p.box(0.34, 0.035, 0.55, FALCON_BACK, { x: -0.02, y: 0.06, z: side * 0.37, ry: side * 0.25, rx: -side * 0.06 });
+    p.box(0.28, 0.03, 0.5, FALCON_DARK, { x: -0.22, y: 0.07, z: side * 0.85, ry: side * 0.5, rx: -side * 0.1 });
+  }
+  return p.geometry();
+}
+
+/** A falcon sitting upright on its ledge, its back to the cliff and its head turned, with its tail hanging. */
+export function falconSitting() {
+  return animalParts()
+    .box(0.24, 0.42, 0.2, FALCON_BACK, { y: 0.28, rz: -0.18 })
+    .box(0.2, 0.3, 0.16, FALCON_PALE, { x: 0.06, y: 0.26, rz: -0.18 })
+    .box(0.17, 0.17, 0.16, FALCON_PALE, { x: 0.1, y: 0.56 })
+    .box(0.08, 0.06, 0.05, FALCON_DARK, { x: 0.2, y: 0.55 })
+    .box(0.1, 0.4, 0.16, FALCON_DARK, { x: -0.12, y: 0.1, rz: 0.2 })
+    .box(0.1, 0.12, 0.05, '#d8b43a', { x: 0.05, y: 0.04, z: 0.06 })
+    .geometry();
+}
+
+/** A heap of dry sticks on a ledge: a flat nest a metre across, the sticks crossed every way. */
+export function stickNest() {
+  const p = new PartsBuilder();
+  const tones = ['#7a6249', '#6d5740', '#8a7050', '#5f4b36'];
+  for (let k = 0; k < 14; k++) {
+    const a = k * 2.399;
+    const r = 0.18 + (k % 4) * 0.12;
+    p.box(0.6 + (k % 3) * 0.12, 0.05, 0.05 + (k % 2) * 0.01, tones[k % 4], {
+      x: Math.cos(a) * r,
+      y: 0.04 + (k % 3) * 0.04 + k * 0.003,
+      z: Math.sin(a) * r,
+      ry: a * 2,
+    });
+  }
+  p.box(0.5, 0.1, 0.5, '#a89878', { y: 0.07 });
+  return p.geometry();
+}
+
+/** A lizard lying flat, a hand long, with its head up a little and its tail curved out behind. */
+export function lizard() {
+  const p = animalParts()
+    .box(0.1, 0.03, 0.045, '#7d8a52', { x: 0.01, y: 0.03 })
+    .box(0.05, 0.03, 0.035, '#8a9658', { x: 0.075, y: 0.045 })
+    .box(0.09, 0.02, 0.025, '#6f7a48', { x: -0.095, y: 0.025, ry: 0.15 })
+    .box(0.08, 0.015, 0.018, '#6f7a48', { x: -0.17, y: 0.02, ry: 0.4 });
+  for (const side of [-1, 1]) {
+    p.box(0.035, 0.012, 0.03, '#6f7a48', { x: 0.04, y: 0.015, z: side * 0.04, ry: side * 0.5 });
+    p.box(0.035, 0.012, 0.03, '#6f7a48', { x: -0.04, y: 0.015, z: side * 0.04, ry: -side * 0.5 });
+  }
+  return p.geometry();
+}
+
 // --- Rocks ------------------------------------------------------------------------------------
 
 /** A boulder of `seed`'s shape, `size` = [x, y, z] metres across, standing on the ground with its middle at the origin. */
@@ -572,4 +637,8 @@ export const CRITTER_MODELS = [
   ['seal', 'Seal', () => sealWithHead()],
   ['bat', 'Bat', () => meshOf(bat())],
   ['butterfly', 'Butterfly', () => meshOf(butterfly())],
+  ['falcon.flying', 'Falcon (flying)', () => meshOf(falconFlying())],
+  ['falcon', 'Falcon (on its ledge)', () => meshOf(falconSitting())],
+  ['falcon.nest', 'Falcon nest', () => meshOf(stickNest())],
+  ['lizard', 'Lizard', () => meshOf(lizard())],
 ];

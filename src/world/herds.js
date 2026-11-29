@@ -373,7 +373,8 @@ function herdMeshes(scene, kind, herd) {
 }
 
 function createHerd(scene, herd, random) {
-  const kind = KINDS[herd.kind];
+  // A herd may have its own manner: how shy it is, how fast it goes.
+  const kind = { ...KINDS[herd.kind], ...herd.manner };
   const meshes = herdMeshes(scene, kind, herd);
   /** A random spot in the herd's patch, on dry ground. */
   const pasture = () => {

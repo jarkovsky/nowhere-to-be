@@ -3659,6 +3659,129 @@ export const PLACES = [
 ];
 
 /**
+ * What lives in the rock town: the climbers' camp on the rim of its square, the beach on its lake with
+ * the sand pit across the water, and the animals of the heath, the scarp and the lookout. Everything
+ * is placed from the land's own ground (see ROCKTOWN) and kept in the clearings it left for the camp
+ * and the beach, or on clear ground (see rocktownIsClear in rocktown.js).
+ */
+export const ROCKCAMP = (() => {
+  const { square, beach } = ROCKTOWN;
+  /** A point `r` metres from the square's middle, `degrees` round from east towards south. */
+  const round = (degrees, r) => {
+    const angle = (degrees * Math.PI) / 180;
+    return { x: square.x + Math.cos(angle) * r, z: square.z + Math.sin(angle) * r };
+  };
+  /** The rotation about the vertical that turns a model's +Z from `from` towards `to`. */
+  const towards = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+  const tent = ([degrees, r, color]) => {
+    const at = round(degrees, r);
+    return { ...at, rotation: towards(at, square), radius: 2.1, color };
+  };
+  /** Where a car stops on the rim of the square, `degrees` round, facing on round the rim away from the road. */
+  const rimStop = degrees => {
+    const at = round(degrees, 11.5);
+    const angle = (degrees * Math.PI) / 180;
+    return { ...at, heading: headingOf(Math.sin(angle), -Math.cos(angle)) };
+  };
+  const kitchenFrom = round(272, 22);
+  const kitchenTo = round(278, 22);
+  const camp = {
+    tents: [
+      [128, 22, '#d2603a'],
+      [162, 22, '#3d7fb0'],
+      [196, 22.5, '#d8b43a'],
+      [258, 30, '#5d9a5c'],
+    ].map(tent),
+    /** The fire ring with its log seats, and the stack of split wood beside it. */
+    fire: { ...round(243, 21), radius: 2.7, rotation: towards(round(243, 21), square) },
+    /** Under the tarp: a table and a stove, with the pump and its trough beside it. */
+    kitchen: {
+      a: kitchenFrom,
+      b: kitchenTo,
+      radius: 1.8,
+      rotation: towards(round(275, 22), square),
+    },
+    pump: { a: round(286, 22), b: round(289, 22), radius: 0.6 },
+    /** The rack the climbing ropes hang on, beside the nearest tent. */
+    rack: { ...round(204.5, 22.5), radius: 0.8, rotation: towards(round(204.5, 22.5), square) },
+    /** The washing line between two posts, from the side of a tent. */
+    line: { a: round(162, 24.7), b: round(170, 24.7), radius: 0.15 },
+    /** The post of pictures where the ways part. */
+    sign: { ...round(45, 14.5), radius: 0.45 },
+    /** The two rings the firewood is taken to, on the rim of the square by the fire. */
+    stops: [rimStop(136), rimStop(190)],
+  };
+
+  // The beach: its own frame, `u` along the track and `v` out over the water, in metres from the beach's mark.
+  const loop = ROCKTOWN.paths.loop;
+  const near = loop.nearest(beach.x, beach.z);
+  const along = loop.at(near.s);
+  const toward = { x: beach.x - near.sample.x, z: beach.z - near.sample.z };
+  const sign = Math.sign(-along.dz * toward.x + along.dx * toward.z) || 1;
+  const across = { x: -along.dz * sign, z: along.dx * sign };
+  const onBeach = (u, v) => ({ x: beach.x + along.dx * u + across.x * v, z: beach.z + along.dz * u + across.z * v });
+  /** The rotation that turns +Z along the track (`yaw` 0) or out over the water. */
+  const beachYaw = Math.atan2(along.dx, along.dz);
+  const waterYaw = Math.atan2(across.x, across.z);
+  const swansAt = ROCKTOWN.spot(-232, -205);
+
+  return {
+    camp,
+    beach: {
+      along: beachYaw,
+      across: waterYaw,
+      at: onBeach,
+      jetty: { ...onBeach(-10, 0), length: 13, width: 1.6, rotation: waterYaw },
+      /** The bar across the jetty's landward end. */
+      jettyBar: { a: onBeach(-11.4, -2.4), b: onBeach(-8.6, -2.4), radius: 0.3 },
+      /** Moored at the jetty, and pulled up on the sand. */
+      boats: [
+        { ...onBeach(-7.6, 7.5), rotation: waterYaw, radius: 1.0, afloat: true },
+        { ...onBeach(0, -4.5), rotation: beachYaw, a: onBeach(-0.8, -4.5), b: onBeach(0.8, -4.5), radius: 0.9 },
+      ],
+      /** Three small striped huts side by side at the back of the sand. */
+      huts: { a: onBeach(18, -9.5), b: onBeach(24, -9.5), radius: 1.1 },
+      chair: { ...onBeach(31, -6.5), radius: 0.6, rotation: waterYaw },
+      /** Two deckchairs under a sunshade. */
+      shade: { ...onBeach(-22, -5.5), radius: 1.7, rotation: waterYaw },
+      castle: { ...onBeach(-33, -4.5), radius: 1.2 },
+      /** The post the kite's string is tied to, beside the sandcastle, and the kite's flight. */
+      kitePost: { ...onBeach(-33, -6.4), radius: 0.15 },
+      kite: { height: 22, reach: 28 },
+      /** A line of the sand from the track to the water that nothing stands on, for a car to drive down. */
+      open: { from: 5, to: 15 },
+    },
+    swans: { ...swansAt, rx: 10, rz: 5, period: 120, keepOff: 12 },
+    /** The sand pit's machine, on a low bank on the lake's south-east shore: where it stands, which way it faces and how big. */
+    pit: { x: 782, z: -901.8, rotation: 3.93, scale: 0.6 },
+    /** The wild sheep on the heath between the square and the town of towers: they walk off, never run, when a car comes near. */
+    herd: {
+      kind: 'mouflon',
+      manner: { run: 0.95, shy: 12, frisky: 0 },
+      ...ROCKTOWN.spot(-326, -92),
+      radius: 16,
+      count: 7,
+      young: 2,
+    },
+    /** The pair of falcons circles over the scarp by the falls, and one sits on a ledge of a tall tower. */
+    falcons: {
+      ...ROCKTOWN.spot(-78, -92),
+      circles: [
+        { radius: 32, height: ROCKTOWN.heath + ROCKTOWN.rise + 26, period: 38, phase: 0 },
+        { radius: 46, height: ROCKTOWN.heath + ROCKTOWN.rise + 38, period: 47, phase: 2.4 },
+      ],
+      nest: { x: 957.1, z: -927 },
+    },
+    /** The two flat stones by the lookout's track where the lizards sun themselves: metres along the track from its end, and off it. */
+    lizards: [
+      { back: 26, off: 4.4 },
+      { back: 12, off: -4.6 },
+    ],
+  };
+})();
+HERDS.push(ROCKCAMP.herd);
+
+/**
  * The trailers that stand about the map, for a car to hitch and take somewhere (see core/hitch.js).
  * Each has a `bay`, where it stands with its drawbar's tip at (x, z) facing `heading`, the way a car
  * leaves; and a `delivery`, the place it is for. A delivery has a ring for the car's middle at each of
@@ -3711,6 +3834,12 @@ export const TRAILERS = (() => {
     { x: 921, z: 1030, heading: headingOf(0.95, 0.3) },
   ];
 
+  // The firewood, in the logging camp beside its track near the log piles, for the climbers' camp on the
+  // rock town's square: the car stops on the square's rim by the fire, and the logs are stacked there.
+  const loggingTrack = track('logging');
+  const logsBay = beside(loggingTrack, 63, 1, { offset: 4.2, turn: 0.7 });
+  const logStops = ROCKCAMP.camp.stops;
+
   return [
     {
       id: 'boat',
@@ -3746,6 +3875,14 @@ export const TRAILERS = (() => {
       bayRadius: 4.5,
       bayFalloff: 3,
       delivery: { stops: pitchStops, slots: pitchStops.map(stop => slotFor(stop, 2.9)) },
+    },
+    {
+      id: 'logs',
+      bay: logsBay,
+      /** Beside the logging track, whose bank rises close by: its levelled ground is small. */
+      bayRadius: 4.5,
+      bayFalloff: 3,
+      delivery: { stops: logStops, slots: logStops.map(stop => slotFor(stop, 2.4)) },
     },
   ];
 })();
@@ -3791,6 +3928,7 @@ export const PADS = [
         falloff: i === 0 ? bayFalloff : 6,
         level,
         land: inLakeland(x, z),
+        laid: inRocktown(x, z) ? 'rocktown' : undefined,
       }),
     ),
   ),

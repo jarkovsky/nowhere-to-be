@@ -81,5 +81,8 @@
     "one-sided at 0.0, 4.0, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "one-sided at 0.0, 5.8, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "one-sided at 0.0, 7.6, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close."
+  },
+  "landmark.critter-falcons": {
+    "floating at 957.1, 75.4, -929.8": "The falcon's ledge, its nest of sticks and the falcon sitting by it, high on the face of a tower of the rock by the falls: the tower is drawn as part of its district, not by this landmark, so they touch nothing here."
   }
 }

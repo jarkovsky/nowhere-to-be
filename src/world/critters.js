@@ -7,18 +7,21 @@
 // critterparts.js for what they look like).
 import * as THREE from 'three';
 import { vertexColorMaterial } from './build.js';
-import { CAMP_TRAIL, LAKE, ROAD } from './layout.js';
+import { CAMP_TRAIL, LAKE, ROAD, ROCKTOWN } from './layout.js';
 import { OXBOW_LEVEL, terrainHeight, waterDepth, waterLevel } from './terrain.js';
 import { smoothstep } from '../core/math.js';
 import {
   BATS,
   BEAVERS,
   BUTTERFLIES,
+  FALCONS,
   HARES,
   HEDGEHOG,
   HERON,
+  LIZARDS,
   LYNX,
   MARMOTS,
+  ROCK_SWANS,
   SEALS,
   rockBase,
   SQUIRRELS,
@@ -29,6 +32,8 @@ import {
   bat,
   beaverSwimming,
   butterfly,
+  falconFlying,
+  lizard,
   lynxSitting,
   lynxWalking,
   marmotStanding,
@@ -882,6 +887,132 @@ function createButterflies(scene) {
   };
 }
 
+/**
+ * The swans on the rock town's lake: a pair and their three cygnets glide round a slow oval on the
+ * water off the south-east shore, and keep well away from the jetty and the line across to the far shore.
+ */
+function createLakeSwans(scene) {
+  const { x, z, rx, rz, period } = ROCK_SWANS;
+  const adults = makeMesh(scene, swan(), 2);
+  const cygnets = makeMesh(scene, swan(true), 3);
+  const CYGNET = 0.55;
+  const state = { theta: 0, time: 0 };
+  const lead = { x, z };
+  /** Where the oval has the one `lag` radians behind the leader, `abreast` metres to the side, and which way it faces. */
+  const oval = (lag, abreast) => {
+    const a = state.theta - lag;
+    const yaw = Math.atan2(-rz * Math.cos(a), -rx * Math.sin(a));
+    return {
+      x: x + rx * Math.cos(a) + Math.sin(yaw) * abreast,
+      z: z + rz * Math.sin(a) + Math.cos(yaw) * abreast,
+      yaw,
+    };
+  };
+  return {
+    hearHorn(hx, hz) {
+      return Math.hypot(hx - lead.x, hz - lead.z) < 70 ? ['honk'] : [];
+    },
+    update(dt, player) {
+      const close = near(player, ROCK_SWANS, 150);
+      adults.visible = cygnets.visible = close;
+      if (!close) return;
+      state.time += dt;
+      state.theta += (dt * Math.PI * 2) / period;
+      const level = ROCKTOWN.level - 0.2;
+      const bob = i => Math.sin(state.time * 0.9 + i * 1.7) * 0.02;
+      [oval(0, -1), oval(0.012, 1.9)].forEach((at, i) => {
+        setInstance(adults, i, at.x, level + bob(i), at.z, at.yaw, 1, 0, Math.sin(state.time * 0.7 + i) * 0.02);
+        if (i === 0) [lead.x, lead.z] = [at.x, at.z];
+      });
+      for (let k = 0; k < 3; k++) {
+        const at = oval(0.2 + k * 0.1, -0.95);
+        setInstance(cygnets, k, at.x, level + 0.02 + bob(k + 2), at.z, at.yaw, CYGNET);
+      }
+      adults.instanceMatrix.needsUpdate = cygnets.instanceMatrix.needsUpdate = true;
+      adults.computeBoundingSphere();
+      cygnets.computeBoundingSphere();
+    },
+    getState: () => ({ x: lead.x, z: lead.z }),
+  };
+}
+
+/** Two falcons circling high over the scarp by the falls, banking into the turn, one round a wider circle than the other. */
+function createFalcons(scene) {
+  const mesh = makeMesh(scene, falconFlying(), FALCONS.circles.length);
+  const SCALE = 2.4;
+  const state = { time: 0, at: FALCONS.circles.map(() => ({ x: 0, z: 0 })) };
+  return {
+    update(dt, player) {
+      const close = near(player, FALCONS, 260);
+      mesh.visible = close;
+      if (!close) return;
+      state.time += dt;
+      FALCONS.circles.forEach((circle, i) => {
+        const a = (state.time * Math.PI * 2) / circle.period + circle.phase;
+        const x = FALCONS.x + Math.cos(a) * circle.radius;
+        const z = FALCONS.z + Math.sin(a) * circle.radius;
+        state.at[i] = { x, z };
+        // Flying round the circle clockwise seen from above: its heading is the circle's tangent, and it leans in.
+        const yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
+        setInstance(mesh, i, x, circle.height + Math.sin(state.time * 0.35 + i * 2) * 1.4, z, yaw, SCALE, 0, 0.3);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    },
+    getState: () => ({ shown: mesh.visible, at: state.at }),
+  };
+}
+
+/**
+ * Two lizards, each on a flat stone beside the lookout's track, lying in the sun. When a car comes within
+ * eight metres one slips off the stone and into the heather, and it is back on it once the car has gone.
+ */
+function createLizards(scene) {
+  const SCALE = 3;
+  const mesh = makeMesh(scene, lizard(), LIZARDS.length);
+  const animals = LIZARDS.map((stone, i) => ({
+    stone,
+    top: rockBase(stone) - terrainHeight(stone.x, stone.z) + rockTop(stone.seed, stone.size, { moss: 0.1 }),
+    /** How far off the stone it is, from 0 lying on it to 1 down in the heather. */
+    off: 0,
+    yaw: i * 2.4,
+    away: 0,
+    time: 0,
+  }));
+  return {
+    update(dt, player) {
+      const close = near(player, LIZARDS[0], 120);
+      mesh.visible = close;
+      if (!close) return;
+      animals.forEach((animal, i) => {
+        const { stone } = animal;
+        animal.time += dt;
+        const d = Math.hypot(stone.x - player.x, stone.z - player.z);
+        const there = d < 8 && Math.abs(player.speed ?? 0) > 0.5;
+        if (there && animal.away === 0) animal.away = Math.atan2(stone.z - player.z, stone.x - player.x);
+        // Slips off in a second or two, and comes back slowly once the car is well away.
+        if (there) animal.off = Math.min(1, animal.off + dt * 0.7);
+        else if (d > 22) {
+          animal.off = Math.max(0, animal.off - dt * 0.12);
+          if (animal.off === 0) animal.away = 0;
+        }
+        const along = animal.off * 1.3;
+        const x = stone.x + Math.cos(animal.away) * along;
+        const z = stone.z + Math.sin(animal.away) * along;
+        const height = terrainHeight(x, z);
+        const onStone = animal.top * (1 - smoothstep(animal.off, 0.1, 0.5));
+        // Head up now and then when it is lying still on the stone.
+        const lift = animal.off === 0 ? Math.max(0, Math.sin(animal.time * 0.4 + i * 3)) * 0.12 : 0;
+        const yaw = animal.off > 0 ? -animal.away + Math.sin(animal.time * 9) * 0.2 * animal.off : animal.yaw;
+        setInstance(mesh, i, x, height + onStone - 0.02, z, yaw, SCALE, lift);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    },
+    getState: () => animals.map(({ off }) => ({ off })),
+  };
+}
+
 export function createCritters(scene) {
   const storks = createStorks(scene);
   const heron = createHeron(scene);
@@ -895,7 +1026,26 @@ export function createCritters(scene) {
   const seals = createSeals(scene);
   const bats = createBats(scene);
   const butterflies = createButterflies(scene);
-  const kinds = [storks, heron, swans, beaver, hares, hedgehog, squirrels, marmots, lynx, seals, bats, butterflies];
+  const lakeSwans = createLakeSwans(scene);
+  const falcons = createFalcons(scene);
+  const lizards = createLizards(scene);
+  const kinds = [
+    storks,
+    heron,
+    swans,
+    beaver,
+    hares,
+    hedgehog,
+    squirrels,
+    marmots,
+    lynx,
+    seals,
+    bats,
+    butterflies,
+    lakeSwans,
+    falcons,
+    lizards,
+  ];
   return {
     /** What the animals do at a honk. Returns the calls they make back. */
     hearHorn(x, z) {
@@ -917,6 +1067,9 @@ export function createCritters(scene) {
       seals: seals.getState(),
       bats: bats.getState(),
       butterflies: butterflies.getState(),
+      lakeSwans: lakeSwans.getState(),
+      falcons: falcons.getState(),
+      lizards: lizards.getState(),
     }),
   };
 }

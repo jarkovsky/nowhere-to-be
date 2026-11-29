@@ -27,6 +27,7 @@ import {
   HELIPAD,
   JETTY,
   LAKELAND,
+  ROCKCAMP,
   ROCKTOWN,
   RIVERS,
   KRYSTOF,
@@ -237,6 +238,17 @@ export const PLACES = [
   // signs or its bridges, whichever is nearer.
   { id: 'rocktown.square', name: 'Rock town square', landmark: 'signs', ...ROCKTOWN.square, radius: 40 },
   { id: 'rocktown.lake', name: 'Lake in the sand pit', landmark: 'signs', ...ROCKTOWN.beach, radius: 70 },
+  { id: 'rocktown.camp', name: "Climbers' camp on the square", landmark: 'rockcamp', ...ROCKTOWN.square, radius: 34 },
+  { id: 'rocktown.signpost', name: 'Post of pictures', landmark: 'rockcamp', ...ROCKCAMP.camp.sign, radius: 8 },
+  { id: 'rocktown.beach', name: 'Beach on the lake', landmark: 'rockbeach', ...ROCKTOWN.beach, radius: 45 },
+  {
+    id: 'rocktown.pit',
+    name: 'Excavator in the sand pit',
+    landmark: 'sandpit',
+    x: ROCKCAMP.pit.x,
+    z: ROCKCAMP.pit.z,
+    radius: 20,
+  },
   {
     id: 'span.rock-trestle',
     name: 'Trestle over the ravine',

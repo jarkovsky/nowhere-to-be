@@ -1,6 +1,6 @@
 // Where the quieter wild animals live (see critters.js for what they do and critterparts.js for
 // what they look like), and the ground their homes take from the valley's trees and rocks.
-import { BROOK, CAMP_TRAIL, FIELDS, LOFOTEN, OXBOW, ROAD, TRACKS, TUNNEL } from './layout.js';
+import { BROOK, CAMP_TRAIL, FIELDS, LOFOTEN, OXBOW, ROAD, ROCKCAMP, ROCKTOWN, TRACKS, TUNNEL } from './layout.js';
 import { terrainHeight } from './terrain.js';
 
 /** The storks' nest on a pole at the edge of the upland fields, and where their circuit takes them. */
@@ -135,6 +135,26 @@ export const HEDGEHOG = (() => {
   const { x, z, dx, dz } = path.at(48);
   return { x, z, dx, dz, reach: 7.5 };
 })();
+
+/**
+ * The swans on the rock town's lake: a pair and their three cygnets, gliding round a slow oval on the
+ * water off the lake's south-east shore, away from the beach, its jetty and the line across the water to
+ * the towers on the far shore.
+ */
+export const ROCK_SWANS = ROCKCAMP.swans;
+
+/** The falcons that circle over the scarp by the falls, and the ledge on a tall tower where one sits. */
+export const FALCONS = ROCKCAMP.falcons;
+
+/**
+ * The lizards' two flat stones beside the track up to the lookout, each with the lizard that suns
+ * itself on it: { x, z, seed, size }.
+ */
+export const LIZARDS = ROCKCAMP.lizards.map(({ back, off }, i) => {
+  const top = ROCKTOWN.paths.top;
+  const { x, z, dx, dz } = top.at(top.length - back);
+  return { x: x - dz * off, z: z + dx * off, seed: 11 + i, size: [1.5, 0.55, 1.2] };
+});
 
 /** Circles round the homes where the valley's trees, rocks and grass are left out: { x, z, r }. */
 export const CRITTER_CLEARINGS = [

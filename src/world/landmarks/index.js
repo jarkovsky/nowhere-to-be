@@ -11,6 +11,9 @@ import { buildRockTunnel, insideRockTunnel, rockTunnelLight } from './rocktunnel
 import { buildRockFalls } from './rockfalls.js';
 import { buildRockFolk } from './rockfolk.js';
 import { buildTrail } from './trail.js';
+import { buildRockCamp } from './rockcamp.js';
+import { buildRockBeach } from './rockbeach.js';
+import { buildSandPit } from './sandpit.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -179,7 +182,7 @@ function* landmarkSlices(scene, obstacles) {
   yield 'lakeland';
   const hamlet = own('hamlet', buildHamlet);
   own('heaps', group => buildHeaps(group));
-  for (const home of CRITTER_HOMES) own(`critter-${home.id}`, home.build);
+  for (const home of CRITTER_HOMES) own(`critter-${home.id}`, home.build, 0, home.sight);
   // The rock town is a long way from the valley: its rails, posts and people are dropped where they
   // would be a pixel or two, and its rock where the haze has all but hidden it. The rails and the
   // trail's posts run all over the land, so theirs is counted from the land's edge.
@@ -190,6 +193,10 @@ function* landmarkSlices(scene, obstacles) {
   const rockFalls = own('rockfalls', buildRockFalls, 0, 900);
   const rockFolk = own('rockfolk', buildRockFolk, 0, 900);
   own('trail', buildTrail, 0, 300);
+  // The camp on the square is drawn from a long way off; the beach and the sand pit, which are small, from nearer.
+  const rockCamp = own('rockcamp', buildRockCamp, 0, 900);
+  const rockBeach = own('rockbeach', buildRockBeach, 0, 450);
+  const sandPit = own('sandpit', buildSandPit, 0, 450);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -211,7 +218,8 @@ function* landmarkSlices(scene, obstacles) {
         const { center, radius } = place.sphere;
         const distance = Math.hypot(center.x - eye.x, center.z - eye.z) - radius;
         place.near = distance < place.sight;
-        const shown = distance < CLOSE || (place.near && frustum.intersectsSphere(place.sphere));
+        // One with less `sight` than that is left out beyond it even when it is close.
+        const shown = distance < Math.min(CLOSE, place.sight) || (place.near && frustum.intersectsSphere(place.sphere));
         if (shown === place.shown) continue;
         place.shown = shown;
         if (shown) scene.add(place.group);
@@ -248,7 +256,7 @@ function* landmarkSlices(scene, obstacles) {
     fields,
     /** The fire engine at the village answers a honk nearby. */
     hearHorn: (x, z) => village.hearHorn(x, z),
-    update(dt, night, { crossingClosed = false, player = null, outerRoad = () => [] } = {}) {
+    update(dt, night, { crossingClosed = false, player = null, outerRoad = () => [], fed = false } = {}) {
       time += dt;
       // Only those near enough to be made out are kept moving (see show).
       const near = places;
@@ -256,6 +264,9 @@ function* landmarkSlices(scene, obstacles) {
       if (near.beckfalls.near) beckFalls.update(time);
       if (near.rockfalls.near) rockFalls.update(time);
       if (near.rockfolk.near) rockFolk.update(time);
+      if (near.rockcamp.near) rockCamp.update(dt, night, fed);
+      if (near.rockbeach.near) rockBeach.update(dt);
+      if (near.sandpit.near) sandPit.update(dt, night);
       if (near.hamlet.near) hamlet.update(time);
       if (near.camp.near) camps.update(time, night);
       if (near.farm.near) farm.update(time);

@@ -500,6 +500,7 @@ export function createSmoke(scene, origin, { count = 6, rate = 0.11, rise = 8, s
   scene.add(puffs);
   const dummy = new THREE.Object3D();
   return {
+    puffs,
     update(time) {
       for (let i = 0; i < count; i++) {
         const t = (time * rate + i / count) % 1;
