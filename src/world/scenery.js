@@ -145,11 +145,33 @@ export function ribbonMesh(geometry) {
   return mesh;
 }
 
+/**
+ * Where a road or track ends on another, its strip is not cut square across but follows the
+ * other's edge: every corner of it lying on the other road, within a few metres of that end, is
+ * slid along the strip until it is just inside the other road's edge. The end is then an edge
+ * following the other road's own, with no gap and no corner of it laid across the other road.
+ * `road` is the path met, `half` its half width, `end` whether it is the strip's far end that
+ * meets it and `tuck` how far in under its edge the strip goes.
+ */
+function slideToEdge(x, z, sample, { road, half, end = false, tuck = 0.04 }) {
+  const edge = half - tuck;
+  if (road.nearest(x, z).distance >= edge) return [x, z];
+  const sign = end ? -1 : 1;
+  let low = 0;
+  let high = 40;
+  for (let i = 0; i < 14; i++) {
+    const mid = (low + high) / 2;
+    if (road.nearest(x + sign * sample.dx * mid, z + sign * sample.dz * mid).distance < edge) low = mid;
+    else high = mid;
+  }
+  return [x + sign * sample.dx * high, z + sign * sample.dz * high];
+}
+
 export function ribbonGeometry(
   path,
   halfWidth,
   color,
-  { lift = 0.06, offset = 0, skip = () => false, across = 4 } = {},
+  { lift = 0.06, offset = 0, skip = () => false, across = 4, meets = [] } = {},
 ) {
   const base = new THREE.Color(color);
   const tint = new THREE.Color();
@@ -167,8 +189,12 @@ export function ribbonGeometry(
     rows[i] = v / 3;
     for (let j = 0; j <= across; j++, v += 3) {
       const side = offset + ((j / across) * 2 - 1) * halfWidth;
-      const x = sample.x - sample.dz * side;
-      const z = sample.z + sample.dx * side;
+      let x = sample.x - sample.dz * side;
+      let z = sample.z + sample.dx * side;
+      for (const join of meets) {
+        const reach = join.end ? path.length - sample.s : sample.s;
+        if (reach < 30) [x, z] = slideToEdge(x, z, sample, join);
+      }
       const snow = snowCover(x, z);
       positions.set([x, terrainHeight(x, z) + lift, z], v);
       normals.set(groundNormal(x, z), v);
@@ -398,12 +424,17 @@ function buildWater(scene) {
     opacity: 0.72,
     depthWrite: false,
   });
-  const atLake = s => {
-    const p = BROOK.at(s);
-    return lakeDistance(p.x, p.z) < 1.03;
-  };
+  // The brook's water stops where its bed meets the lake's level, and eases down to the lake's
+  // surface over the last few metres, so it runs into the lake with no step and nothing of it
+  // hangs over the lake's own water.
+  const shore = BROOK.samples.find(p => p.s > FORD.brook && terrainHeight(p.x, p.z) <= LAKE.level + 0.02)?.s;
+  const brookWater = s =>
+    shore === undefined ? brookLevel(s) : lerp(brookLevel(s), LAKE.level - 0.03, smoothstep(s, shore - 7, shore));
   const brook = new THREE.Mesh(
-    waterStrip(BROOK, BROOK_HALF_WIDTH + 3, brookLevel, { skip: s => s < SPRING.radius, until: atLake }),
+    waterStrip(BROOK, BROOK_HALF_WIDTH + 3, brookWater, {
+      skip: s => s < SPRING.radius,
+      until: s => shore !== undefined && s > shore,
+    }),
     brookMaterial,
   );
   brook.receiveShadow = true;
@@ -1879,7 +1910,8 @@ function buildPavedRoads(scene) {
   for (const { path } of LINKS) {
     // Each one stops at the edge of the trail, and tucks under the ring where it joins it.
     const between = s => s < ROAD_HALF_WIDTH || s > path.length - 3;
-    scene.add(ribbon(path, ROAD_HALF_WIDTH, ASPHALT, { lift: 0.06, skip: between }));
+    const meets = [{ road: ROAD, half: ROAD_HALF_WIDTH }];
+    scene.add(ribbon(path, ROAD_HALF_WIDTH, ASPHALT, { lift: 0.06, across: 8, meets, skip: s => s > path.length - 3 }));
     scene.add(
       ribbon(path, 0.1, '#eeece2', {
         lift: 0.1,
@@ -1893,9 +1925,9 @@ function buildPavedRoads(scene) {
   for (const { path, portalS, road } of VALLAVIK.arms) {
     const inside = s => s > portalS + 1.5;
     // Off a gravel road, the asphalt starts at that road's edge and leaves its gravel whole.
-    const from = road === RING_ROAD ? 0 : GRAVEL_HALF_WIDTH - 0.6;
+    const meets = road === RING_ROAD ? [] : [{ road, half: GRAVEL_HALF_WIDTH }];
     const parts = [
-      ribbonGeometry(path, ROAD_HALF_WIDTH, ASPHALT, { lift: 0.05, skip: s => s < from || s > portalS - 4 }),
+      ribbonGeometry(path, ROAD_HALF_WIDTH, ASPHALT, { lift: 0.05, across: 8, meets, skip: s => s > portalS - 4 }),
       // The asphalt widens to the width of the bore over the last few metres to the portal.
       ribbonGeometry(path, VALLAVIK.bore.radius - 0.05, ASPHALT, {
         lift: 0.045,
@@ -1914,16 +1946,29 @@ function buildPavedRoads(scene) {
 /** The gravel roads in the outlands: pale gravel worn darker in two wheel tracks. */
 function buildGravelRoads(scene) {
   for (const path of GRAVEL) {
-    // The roads out from the ring start at its edge, and tuck under the outer road where they join it.
+    // The roads out from the ring start at its edge, and the ends of the others meet the outer road
+    // along its edge. Whichever road is at an end of one is the one it meets.
+    const meets = [];
+    if (!path.closed) {
+      for (const end of [false, true]) {
+        const point = path.at(end ? path.length : 0);
+        const parents = [
+          ...PAVED.map(road => ({ road, half: ROAD_HALF_WIDTH, tuck: 0.3 })),
+          ...GRAVEL.filter(road => road !== path).map(road => ({ road, half: GRAVEL_HALF_WIDTH, tuck: 0.04 })),
+        ];
+        const parent = parents.find(({ road, half }) => road.isNear(point.x, point.z, half + 0.5));
+        if (parent) meets.push({ ...parent, end });
+      }
+    }
     const off = s => {
       const p = path.at(s);
-      return onPaved(p.x, p.z, ROAD_HALF_WIDTH + 0.4) || (!path.closed && s > path.length - 3) || onBridgeDeck(path, s);
+      return (s > 30 && s < path.length - 30 && onPaved(p.x, p.z, ROAD_HALF_WIDTH + 0.4)) || onBridgeDeck(path, s);
     };
     inPieces(path, outside => {
       const skip = s => outside(s) || off(s);
-      const gravel = ribbonGeometry(path, GRAVEL_HALF_WIDTH, '#bdae8b', { lift: 0.06, skip });
+      const gravel = ribbonGeometry(path, GRAVEL_HALF_WIDTH, '#bdae8b', { lift: 0.06, across: 8, meets, skip });
       const tracks = [-1.15, 1.15].map(offset =>
-        ribbonGeometry(path, 0.4, '#a69676', { lift: 0.075, offset, across: 1, skip }),
+        ribbonGeometry(path, 0.4, '#a69676', { lift: 0.075, offset, across: 1, meets, skip }),
       );
       scene.add(ribbonMesh(mergeGeometries([gravel, ...tracks])));
     });
