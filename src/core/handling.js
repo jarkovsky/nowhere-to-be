@@ -84,12 +84,13 @@ export const HANDLING = {
     springs: 1.35,
     height: 0.8,
   },
-  // A tall front-wheel-drive van, slow to pick up speed and leaning in the bends.
+  // A tall front-wheel-drive van, unhurried: slow to pick up speed, the slowest of the cars flat out,
+  // and leaning in the bends.
   van: {
     power: 20,
     pull: 5,
     balance: 0.56,
-    top: 13,
+    top: 10.5,
     drive: 1,
     grip: 0.95,
     height: 0.95,
@@ -97,7 +98,7 @@ export const HANDLING = {
     clearance: 0.2,
     springs: 1.3,
     lean: 0.0095,
-    gears: [4.2, 7.5, 11.5, 16],
+    gears: [3.6, 6.2, 9, 12.5],
   },
   // An old rear-wheel-drive saloon on small wheels, low and soft.
   saloon: {

@@ -106,8 +106,9 @@ const CHANGING = 0.5;
 /**
  * Crawling up a hill too steep for it, below `speed` m/s, a vehicle can always pull as hard as the
  * hill and the ground hold it back and `spare` m/s² more, up to `most`, steeper than any track.
+ * The pull fades away over the next `fade` m/s, so it climbs at a little over `speed`.
  */
-const CRAWLER = { speed: 1.2, spare: 0.5, most: 0.8 * GRAVITY };
+const CRAWLER = { speed: 2.4, fade: 1.2, spare: 0.9, most: 0.8 * GRAVITY };
 /**
  * Ground that rises ahead of the car this steeply (rise over run, from and to) counts as the
  * slope it is on with either end on it, where gentler ground takes both: steeper than any track,
@@ -463,8 +464,11 @@ export function stepDriving(state, input, dt, world) {
   const traction = car.traction * grip * driven;
   // At a crawl, though, every vehicle can creep up any hill in the valley, however heavy or
   // low-slung it is: a small child must never be left stuck at the foot of one.
-  const creep = Math.min(CRAWLER.most, Math.max(0, rolling - hill * Math.sign(target ?? 1)) + CRAWLER.spare);
-  const crawler = creep * (1 - smoothstep(Math.abs(forward), CRAWLER.speed, CRAWLER.speed + 1)) * down;
+  // On a bank steeper than that pull could ever take it up, it doesn't push at all: run at one,
+  // the car is stopped by it and not helped a little further up.
+  const held = Math.max(0, rolling - hill * Math.sign(target ?? 1));
+  const creep = Math.min(CRAWLER.most, held + CRAWLER.spare) * (1 - smoothstep(held, CRAWLER.most, CRAWLER.most * 1.1));
+  const crawler = creep * (1 - smoothstep(Math.abs(forward), CRAWLER.speed, CRAWLER.speed + CRAWLER.fade)) * down;
   const pull =
     Math.max(Math.min(car.pull, car.power / Math.max(Math.abs(forward), 0.5), traction), crawler) *
     (state.changing > 0 ? CHANGING : 1);

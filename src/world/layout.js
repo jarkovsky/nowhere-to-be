@@ -708,8 +708,9 @@ function inSand(x, z) {
  */
 export const WINTER = (() => {
   const [x, z] = polar(312, 850);
-  // The snowman stands back from the outer road on its inner side, facing it.
-  const along = OUTER_ROAD.nearest(...polar(309, 805)).s;
+  // The snowman stands back from the outer road on its inner side, facing it, a little way along
+  // from where the track from the log bridge comes out onto the road.
+  const along = OUTER_ROAD.nearest(...polar(307.4, 805)).s;
   const road = OUTER_ROAD.at(along);
   const inward = (q => (Math.hypot(q.x, q.z) < Math.hypot(road.x, road.z) ? 1 : -1))(OUTER_ROAD.offset(along, 1));
   const spot = OUTER_ROAD.offset(along, 8 * inward);
@@ -1592,6 +1593,14 @@ export const HELIPAD = { x: -287, z: 37, heading: 0.9 };
 /** Masarykova chata, the mountain hut on the summit, facing down into the valley. */
 export const CHATA = { x: 138, z: -198, rotation: Math.atan2(-138, 198) };
 
+/**
+ * Banks eased back so that a car can drive up them: beyond `radius` metres of level ground round
+ * a point, the ground rises no more steeply than `grade` (rise over run), out to `reach` metres.
+ * The hut's yard is cut level into the hillside, which left a wall of earth behind it that no
+ * car could climb; eased, it is a slope up onto the hill behind the hut.
+ */
+export const EASED_BANKS = [{ x: CHATA.x, z: CHATA.z, radius: 15, grade: 0.6, reach: 80 }];
+
 /** Small concrete pillboxes from 1938 (řopíky) in a line along the northern ridge. */
 export const BUNKERS = [
   { x: 64, z: -244 },
@@ -1887,7 +1896,8 @@ export const WORN_GROUND = [
  * is smoothed along them (14 m unless given).
  */
 export const TRACKS = [
-  { id: 'farm', ruts: true, path: createPath(fromRoad(-118, 52, [-104, 38], [-92, 27], [-80, 18])) },
+  // It keeps four metres clear of the corner of the paddock's fence.
+  { id: 'farm', ruts: true, path: createPath(fromRoad(-118, 52, [-104, 38], [-93.5, 25.5], [-80, 18])) },
   {
     // Down into the hollow, through the oxbow at the ford and round to the tower track. It is
     // levelled before the tower track, so it meets that track as it is, and keeps close to the

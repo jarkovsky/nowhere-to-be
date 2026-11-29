@@ -28,6 +28,7 @@ import {
   isBridged,
   TUNNEL,
   PADS,
+  EASED_BANKS,
   KNOLLS,
   SERLICH,
   MESA,
@@ -904,6 +905,13 @@ export function buildHeightField() {
   for (const { path, halfWidth } of DRIVEWAYS) levelAlong(path, () => halfWidth + 0.6, 6, { grade: 0.12 });
   // Pads come after the side tracks so the tracks run up onto level ground.
   flattenPads(PADS.filter(pad => !pad.land && !inDesertBox(pad.x, pad.z)));
+  // Behind a yard cut into a hillside the bank is eased back to a slope a car can drive up.
+  for (const bank of EASED_BANKS) {
+    const level = sampleGrid(bank.x, bank.z);
+    forEachVertexNear(bank.x, bank.z, bank.reach, (vertex, _x, _z, distance) => {
+      heights[vertex] = Math.min(heights[vertex], level + bank.grade * Math.max(0, distance - bank.radius));
+    });
+  }
 
   // The tunnel floor is levelled wider than the bore so no ground pokes inside.
   const trailWidth = s => (isInTunnel(s) ? 9 : ROAD_HALF_WIDTH + 1.4);
