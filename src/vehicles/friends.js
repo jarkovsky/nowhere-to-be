@@ -923,9 +923,10 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
           // Its wheels only need to find the ground where they can be seen.
           poseCopy(friend.copy, friend, dt, distance < 70 && seen(friend, friend.x, friend.z, friend.heading));
           const lit = friend.flash > 0 && Math.sin(friend.flash * 22) > 0;
-          const braking = friend.mode === 'following' && (friend.follower.speed < -0.3 || friend.wait > 0);
+          const braking = friend.mode === 'following' && friend.wait > 0;
+          const reversing = friend.mode === 'following' && friend.follower.speed < -0.3;
           // Coming along, its lamps are on, day and night.
-          car.setLights(lit ? 1 : friend.mode === 'following' ? Math.max(night, 0.3) : 0, lit || braking);
+          car.setLights(lit ? 1 : friend.mode === 'following' ? Math.max(night, 0.3) : 0, lit || braking, reversing);
           car.animate(time);
         }
       } else {

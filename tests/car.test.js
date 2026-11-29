@@ -254,3 +254,106 @@ test('the pole leans back with speed', () => {
   blow(car, { speed: 10, yawRate: 0, impact: 0 }, 4, 3);
   assert.ok(pole.rotation.x > upright + 0.05 && pole.rotation.x < 0.25, `${pole.rotation.x}`);
 });
+
+/** The materials of the lamps in `colour` (an emissive colour) on the car's body and what it tows. */
+function lampMaterials(car, colour) {
+  const found = new Set();
+  const look = object => object.isMesh && object.material.emissive?.getHex() === colour && found.add(object.material);
+  car.body.traverse(look);
+  car.towed.traverse(look);
+  return [...found];
+}
+
+const VEHICLES = [
+  'offroader',
+  'pickup',
+  'van',
+  'saloon',
+  'tractor',
+  'lorry',
+  'flatbed',
+  'expedition',
+  'hyundai',
+  'mercedes',
+  'miata',
+];
+
+test('every vehicle has white reversing lamps, which come on only when it goes backwards', () => {
+  for (const vehicle of VEHICLES) {
+    const car = createCar();
+    car.customize('orange', [], vehicle);
+    car.setLights(0, false, false);
+    const [white] = lampMaterials(car, 0xffffff);
+    assert.ok(white, `${vehicle} has them`);
+    assert.equal(white.emissiveIntensity, 0, `${vehicle}: off by day, rolling forwards`);
+    car.setLights(0, true, false);
+    assert.equal(white.emissiveIntensity, 0, `${vehicle}: the brake does not light them`);
+    car.setLights(1, false, true);
+    assert.ok(white.emissiveIntensity > 0.5, `${vehicle}: on in reverse`);
+  }
+});
+
+test('brake and reversing lamps ease on and off in about a tenth of a second', () => {
+  const car = createCar();
+  car.customize('orange', [], 'saloon');
+  const [brake] = lampMaterials(car, 0xff3a1c);
+  const [white] = lampMaterials(car, 0xffffff);
+  car.setLights(0, false, false);
+  car.animate(1);
+  car.animate(1.02);
+  car.setLights(0, true, true);
+  car.animate(1.04);
+  assert.ok(brake.emissiveIntensity > 0 && brake.emissiveIntensity < 1.4, 'the brake lamps are on their way');
+  assert.ok(white.emissiveIntensity > 0 && white.emissiveIntensity < 1.2, 'and so are the reversing ones');
+  car.animate(1.09);
+  car.animate(1.14);
+  assert.equal(brake.emissiveIntensity, 1.4);
+  assert.equal(white.emissiveIntensity, 1.2);
+  car.setLights(0, false, false);
+  car.animate(1.2);
+  car.animate(1.3);
+  assert.equal(brake.emissiveIntensity, 0);
+  assert.equal(white.emissiveIntensity, 0);
+});
+
+test('the brake lamps keep a dim glow after dark and the headlamps still come on, in every vehicle', () => {
+  for (const vehicle of VEHICLES) {
+    const car = createCar();
+    car.customize('orange', [], vehicle);
+    car.setLights(0, false);
+    const [lamps] = lampMaterials(car, 0xffd88e);
+    const day = lamps?.emissiveIntensity ?? 0;
+    car.setLights(1, false);
+    car.animate(1);
+    car.animate(1.2);
+    assert.ok(lamps.emissiveIntensity > day, `${vehicle}: headlamps brighter at night`);
+    assert.ok(lampMaterials(car, 0xff3a1c)[0].emissiveIntensity > 0, `${vehicle}: tail lamps glow`);
+  }
+});
+
+test("the extra fittings of the second look don't change how far any vehicle reaches, which the collisions use", () => {
+  // The reach ahead of its middle, behind it and half its width, to the nearest centimetre.
+  const reach = {
+    offroader: [2.17, 2.23, 1.3],
+    pickup: [2.51, 2.63, 1.24],
+    van: [2.36, 2.36, 1.18],
+    saloon: [2.19, 2.19, 1.11],
+    tractor: [2.25, 2.25, 1.28],
+    lorry: [2.73, 3.39, 1.59],
+    flatbed: [4.26, 5.87, 1.59],
+    expedition: [2.71, 3.96, 1.38],
+    hyundai: [2.16, 2.2, 1.06],
+    mercedes: [2.42, 2.37, 1.07],
+    miata: [2.02, 2.05, 1],
+  };
+  for (const [vehicle, expected] of Object.entries(reach)) {
+    const car = createCar({ mud: false, headlight: false });
+    car.customize('orange', [], vehicle);
+    const { front, back, half } = car.size;
+    assert.deepEqual(
+      [front, back, half].map(v => Math.round(v * 100) / 100),
+      expected,
+      vehicle,
+    );
+  }
+});

@@ -2186,8 +2186,9 @@ function* scenerySlices(parent) {
       );
     };
     if (track.ruts) {
+      // A rut is two hands wide: two strips across it follow the ground as well as four did.
       for (const offset of [-0.85, 0.85])
-        scene.add(ribbon(track.path, 0.32, '#b3a078', { lift: 0.05, offset, skip: paved }));
+        scene.add(ribbon(track.path, 0.32, '#b3a078', { lift: 0.05, offset, across: 2, skip: paved }));
     } else {
       scene.add(ribbon(track.path, 0.8, '#cdbf96', { lift: 0.05, skip: paved }));
     }

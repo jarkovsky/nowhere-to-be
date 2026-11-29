@@ -869,6 +869,10 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
   let clock = 0;
   let dirt = 0;
   let wasBraking = false;
+  let wasReversing = false;
+  // How fast the speed has been changing lately, smoothed: negative while slowing.
+  let slowing = 0;
+  let lastSpeed = 0;
   let throttle = 0;
 
   function frame(now) {
@@ -986,7 +990,13 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       if (state.impact > 2.5) sound.bump(state.impact);
       updateCarModel(dt);
       winch.draw(car, state);
-      wasBraking = input.brake || (input.backward && state.speed > 0.5) || (input.forward && state.speed < -0.5);
+      // Cruise easing the car down on a hill lights the brake lamps too.
+      if (dt > 0) slowing += ((state.speed - lastSpeed) / dt - slowing) * Math.min(1, dt * 4);
+      lastSpeed = state.speed;
+      const easing = input.cruise && !input.forward && !input.backward && state.speed > 0.5 && slowing < -0.7;
+      wasBraking =
+        input.brake || (input.backward && state.speed > 0.5) || (input.forward && state.speed < -0.5) || easing;
+      wasReversing = state.speed < -0.2;
       throttle = !input.brake && !ferry.holding() && (input.forward || input.backward || input.cruise) ? 1 : 0;
       parkedFor = Math.abs(state.speed) < 0.3 && !throttle ? parkedFor + dt : 0;
       lookoutWatch = views.watch(state, input, dt, {
@@ -1002,7 +1012,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     wetness = sky.wetness;
     const night = 1 - sky.day;
     atmosphere.update(dt, state, mode !== 'title', tunnelLight(state.x, state.z));
-    car.setLights(night, driving && wasBraking);
+    car.setLights(night, driving && wasBraking, driving && wasReversing);
     car.animate(clock, driving ? { speed: state.speed, yawRate: state.yawRate, impact: state.impact } : undefined);
     updateTent(dt, night);
     const tail = trailerPoints();
