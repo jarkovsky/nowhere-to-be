@@ -924,7 +924,9 @@ body.touch .keys {
   border: 2.5px solid #fffdf4;
   background: var(--badge);
   box-shadow: 0 2px 6px rgba(30, 50, 40, 0.3);
-  transition: opacity 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    scale 0.12s ease;
 }
 
 .map-place svg {
@@ -942,12 +944,65 @@ body.touch .keys {
   stroke: none;
 }
 
-/* The place picked to go to: a wide orange ring, and on top of the others. */
-.map-place.chosen {
+/* A place under the mouse or a finger: a wide orange ring, a little bigger, and on top of the others. */
+.map-place.hover,
+.map-place.pressed,
+.map-place:focus-visible {
   box-shadow:
     0 0 0 4px #e8813a,
     0 2px 8px rgba(30, 50, 40, 0.4);
   z-index: 1;
+}
+
+.map-place.hover {
+  scale: 1.12;
+}
+
+.map-place.pressed {
+  scale: 1.22;
+}
+
+.map-view.over-place {
+  cursor: pointer;
+}
+
+/* The paper the map fades to when a place is tapped, before the car is taken there. */
+.map-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.map-veil.on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.map-veil.instant {
+  transition: none;
+}
+
+/* The same paper over the game, fading away once the car has been put down. */
+.travel-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--paper);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.travel-veil.on {
+  opacity: 1;
+  transition: none;
+}
+
+.map-place:focus-visible {
+  outline: none;
 }
 
 .map-place.tucked {

@@ -1054,6 +1054,21 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
       moveRoute(trail, onDeck, move);
     },
     /**
+     * The player has been taken somewhere else, from the map. Friends on the ferry's deck can't
+     * follow and go back to their bays; the rest lose whoever they were following and catch up,
+     * as after a jump.
+     */
+    moved() {
+      for (const friend of [...party]) {
+        if (friend.berth || friend.leaving) {
+          party.splice(party.indexOf(friend), 1);
+          Object.assign(friend, { berth: null, leaving: false, ashore: false });
+          goHome(friend);
+        }
+      }
+      for (const friend of party) Object.assign(friend, { lost: true, lostAt: time, retry: 0 });
+    },
+    /**
      * Whether the friends coming along are all ready for the ferry to go: in their places on its
      * deck, or with no room, or nowhere near (lost, to catch up later).
      */

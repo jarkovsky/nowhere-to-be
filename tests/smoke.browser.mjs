@@ -77,6 +77,31 @@ try {
   assert.equal((await state(page)).journal.minimap, true);
   step('opens the map on the car from the menu, goes back with Escape, and shows the minimap');
 
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await page.waitForFunction(() => window.__game.getState().map.ready);
+  // Once the menu has finished opening, so the pictures are where they will stay.
+  await page.waitForTimeout(500);
+  const badge = await page.evaluate(() => {
+    const marker = [...document.querySelectorAll('.map-place[role="button"]')].find(
+      one => !one.classList.contains('tucked') && one.getBoundingClientRect().top > 120,
+    );
+    const rect = marker.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, label: marker.getAttribute('aria-label') };
+  });
+  await page.mouse.click(badge.x, badge.y);
+  await page.waitForFunction(() => window.__game.getState().mode === 'driving');
+  const arrival = await page.evaluate(async label => {
+    const { MAP_PLACES } = await import('/src/ui/mapart.js');
+    const { arrivalAt } = await import('/src/world/arrival.js');
+    const place = MAP_PLACES.find(one => `Go to ${one.name}` === label);
+    return { ...arrivalAt(place), id: place.id };
+  }, badge.label);
+  const arrived = await state(page);
+  assert.ok(Math.hypot(arrived.car.x - arrival.x, arrived.car.z - arrival.z) < 1, `the car is at ${arrival.id}`);
+  assert.ok(!(await page.locator('#menu').isVisible()), 'the menu has closed');
+  step('taps a place on the map and is taken there, driving, with the menu closed');
+
   await page.evaluate(async () => {
     const { CAMP } = await import('/src/world/layout.js');
     window.__game.teleport(CAMP.x, CAMP.z, CAMP.heading);

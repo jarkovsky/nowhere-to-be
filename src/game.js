@@ -17,7 +17,7 @@ import { createLook } from './input/look.js';
 import { createTap } from './input/tap.js';
 import { createTiltSteering } from './input/tilt.js';
 import { createMapView } from './ui/map.js';
-import { STRANDED_MARK, createMapPicture } from './ui/mapart.js';
+import { MAP_PLACES, STRANDED_MARK, createMapPicture } from './ui/mapart.js';
 import { createMinimap } from './ui/minimap.js';
 import { createVehiclePictures } from './ui/pictures.js';
 import { createUI } from './ui/ui.js';
@@ -28,6 +28,7 @@ import { OUTER, RING, createTraffic } from './vehicles/traffic.js';
 import { createTrain } from './vehicles/train.js';
 import { AIR_AMBULANCE, VALLEY_RESCUE, createHelicopter } from './vehicles/helicopter.js';
 import { createPlanes } from './vehicles/plane.js';
+import { arrivalAt } from './world/arrival.js';
 import { createAtmosphere } from './world/atmosphere.js';
 import { separateMeshKinds } from './world/build.js';
 import { createDrivingWorld, surfaceUnder } from './world/drivable.js';
@@ -151,12 +152,15 @@ export function createGame(canvas) {
   const pictures = createVehiclePictures(renderer, { onReady: () => ui.showPictures() });
   // The map's picture is only painted once the map or the minimap is first wanted.
   const mapPicture = createMapPicture();
-  // The place picked on the map to go to, which the minimap points the way to.
-  const target = { place: null };
-  const mapView = createMapView(document.querySelector('[data-page="map"]'), mapPicture, state, target, () =>
-    minimap.refresh(),
+  // A tap on a place on the map takes the car there.
+  const mapView = createMapView(document.querySelector('[data-page="map"]'), mapPicture, state, place =>
+    travelTo(place),
   );
-  const minimap = createMinimap(document.getElementById('corner-map'), mapPicture, state, target);
+  const minimap = createMinimap(document.getElementById('corner-map'), mapPicture, state);
+  // The paper that covers the game while the car is moved, and fades away once it is there.
+  const veil = document.createElement('div');
+  veil.className = 'travel-veil';
+  document.body.append(veil);
   // The page never zooms, and can fill the screen.
   const page = createScreen({ onChange: full => ui.setSwitch('fullscreen', full) });
   const ui = createUI({
@@ -385,6 +389,32 @@ export function createGame(canvas) {
     controls.clear();
     updateCarModel(0);
     chase.snap(carView(), cameraOptions());
+  }
+
+  /**
+   * A tap on a place on the map: the car is put on the road beside it, pointing the way on, and
+   * the game goes on from there, even from a night at camp. Whatever has hold of the car lets go
+   * (the tractor's rope, the traveller's, the ferry), and friends following catch up.
+   */
+  function travelTo(place) {
+    if (mode !== 'paused') return;
+    // Covered with paper first, so the menu going away and the car being moved are not seen.
+    veil.classList.add('on');
+    ui.closeMenu();
+    if (pausedFrom === 'camping') leaveCamp();
+    mode = 'driving';
+    placeRide(ride, arrivalAt(place));
+    friends.moved();
+    controls.clear();
+    updateCarModel(0);
+    chase.snap(carView(), cameraOptions());
+    needsRender = true;
+    // Two frames on, so that the paper is on before it starts to fade.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        veil.classList.remove('on');
+      }),
+    );
   }
 
   /** The menu's home button: back to the start, driving, even from a night at camp. */
@@ -975,6 +1005,14 @@ export function createGame(canvas) {
         placeRide(ride, { x, z, heading });
         updateCarModel(0);
         chase.snap(carView(), cameraOptions());
+      },
+      /** Takes the car to the place on the map called `id`, as a tap on its picture does. */
+      travel(id) {
+        const place = MAP_PLACES.find(entry => entry.id === id);
+        if (!place) return false;
+        if (mode !== 'paused') pause();
+        travelTo(place);
+        return true;
       },
       setSky: preset => atmosphere.setPreset(preset),
       /** Strands a traveller at spot `index` of STRANDED_SPOTS now. */
