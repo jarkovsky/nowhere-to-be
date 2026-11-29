@@ -1670,6 +1670,51 @@ export const FOOTHILLS = (() => {
   };
 })();
 
+/**
+ * Where the village square's furniture stands, and the shape of the chateau on its knoll. The
+ * square's furniture is set round a ring 15 to 18 m from its middle, each piece with its front
+ * turned in to the middle, so that the ways in (the road, the street, the loop and the chateau's
+ * track) and the clear circle of 11 m in the middle are left open; pieces either touch or stand
+ * further apart than a car can be wedged between. The chateau is in the frame of
+ * FOOTHILLS.chateau (local +Z towards the square), moved `centre` metres along it to the middle of
+ * its courtyard, which is clear of the end of the track: a courtyard `court` metres each way, with a
+ * round fountain of `fountain` metres in its middle, a gatehouse `front` metres deep across its front
+ * with a gateway `gate` metres each side of the axis and `gateHeight` high, a rear range `rear`
+ * metres deep behind it and a garden behind that, all inside a balustrade `wall.x` metres each way
+ * from the axis, from `wall.front` back to `wall.back`.
+ */
+export const FOOT_TOWN = (() => {
+  const { square } = FOOTHILLS;
+  const ring = (degrees, r, more = {}) => {
+    const [dx, dz] = polar(degrees, r);
+    return { x: square.x + dx, z: square.z + dz, rotation: Math.atan2(-dx, -dz), ...more };
+  };
+  return {
+    clear: 11,
+    /** Three stalls in a row along the ring, with the bus shelter at one end. */
+    market: ring(-103, 17.5),
+    pump: ring(150, 16.5),
+    notice: ring(186, 17.5),
+    lime: ring(0, 17.8),
+    maypole: ring(33, 16.5),
+    signpost: ring(-38, 15),
+    /** The geese's yard, in its own frame as the farms' hens' are. */
+    geese: ring(86, 16.5, { x0: -5.5, x1: 5.5, z0: -3, z1: 3, hens: 5 }),
+    /** The pub's dog, asleep by its door, in the pub's frame. */
+    dog: { x: -2.5, z: -0.1 },
+    chateau: {
+      centre: -5,
+      court: 10.7,
+      fountain: 1.7,
+      gate: 3.1,
+      gateHeight: 4.5,
+      front: 4.5,
+      rear: 5.5,
+      wall: { x: 28, front: 15.2, back: -30 },
+    },
+  };
+})();
+
 /** True inside the foothills' own fence, `margin` in from it. */
 export function inFoothills(x, z, margin = 0) {
   return (x - FOOTHILLS.x) ** 2 + (z - FOOTHILLS.z) ** 2 < (FOOTHILLS.radius - margin) ** 2;
@@ -1908,6 +1953,13 @@ export const PUMPS = [
   {
     id: 'desert',
     frame: DESERT.station,
+    pump: { x: 2.2, z: 3, side: -1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+  },
+  // The garage in the foothills' village, laid out as the station is: the bay on the far side of the pump island from the road.
+  {
+    id: 'foothills garage',
+    frame: FOOTHILLS.garage,
     pump: { x: 2.2, z: 3, side: -1 },
     bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
   },

@@ -298,15 +298,37 @@ export const PLACES = [
     ...ROCKTOWN.paths.loop.nearest(ROCKTOWN.spur.x, ROCKTOWN.spur.z).sample,
     radius: 30,
   },
-  // The foothills' ground, until the things built on it have places of their own: framed with its
-  // signs or its bridge, whichever is nearer.
+  // The foothills' village: the square with its stalls, tree and signpost, the street with its houses,
+  // the church, the pub, the garage by the road in and the chateau on its knoll.
   {
     id: 'foothills.square',
     name: 'Village square in the foothills',
-    landmark: 'signs',
+    landmark: 'footsquare',
     ...FOOTHILLS.square,
+    radius: 40,
+  },
+  {
+    id: 'foothills.street',
+    name: 'Houses along the street',
+    landmark: 'foothouses',
+    ...FOOTHILLS.street.at(110),
     radius: 70,
   },
+  {
+    id: 'foothills.church',
+    name: 'Church with its onion dome',
+    landmark: 'foothouses',
+    ...FOOTHILLS.village.church,
+    radius: 24,
+  },
+  {
+    id: 'foothills.pub',
+    name: 'Pub under its chestnut trees',
+    landmark: 'foothouses',
+    ...FOOTHILLS.village.pub,
+    radius: 22,
+  },
+  { id: 'foothills.garage', name: 'Garage by the road in', landmark: 'footgarage', ...FOOTHILLS.garage, radius: 28 },
   {
     id: 'foothills.dam',
     name: 'Dam and reservoir',
@@ -358,7 +380,7 @@ export const PLACES = [
     z: SPANS.find(span => span.id === 'foot-bridge').z,
     radius: 30,
   },
-  { id: 'foothills.chateau', name: 'Chateau knoll', landmark: 'signs', ...FOOTHILLS.chateau, radius: 70 },
+  { id: 'foothills.chateau', name: 'Chateau on its knoll', landmark: 'footchateau', ...FOOTHILLS.chateau, radius: 60 },
   { id: 'foothills.mill', name: 'Mill race and ford', landmark: 'signs', ...FOOTHILLS.mill, radius: 50 },
   {
     id: 'foothills.quarry',

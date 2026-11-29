@@ -53,6 +53,10 @@ import {
   viaductHeight,
 } from '../world/landmarks/footline.js';
 import { buildFootStation, buildFootTrain } from '../world/landmarks/footstation.js';
+import { buildFootHouses } from '../world/landmarks/foothouses.js';
+import { buildFootSquare } from '../world/landmarks/footsquare.js';
+import { buildFootGarage } from '../world/landmarks/footgarage.js';
+import { buildFootChateau } from '../world/landmarks/footchateau.js';
 import { buildHeaps } from '../world/heaps.js';
 import { CRITTER_HOMES } from '../world/landmarks/critterhomes.js';
 import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
@@ -123,6 +127,10 @@ export const LANDMARKS = {
   rocktunnel: buildRockTunnel,
   rockfalls: buildRockFalls,
   rockfolk: buildRockFolk,
+  foothouses: buildFootHouses,
+  footsquare: buildFootSquare,
+  footgarage: buildFootGarage,
+  footchateau: buildFootChateau,
   ...Object.fromEntries(ROCK_DISTRICTS.map(district => [`rocks-${district}`, buildRockDistrict(district)])),
   ...Object.fromEntries(CRITTER_HOMES.map(home => [`critter-${home.id}`, home.build])),
   ...Object.fromEntries(Array.from({ length: FOOT_TRACK_SECTORS }, (_, k) => [`foottrack-${k}`, buildFootTrack(k)])),

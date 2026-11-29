@@ -30,19 +30,30 @@ export function chickenGeometry(feathers, rooster) {
   return parts.geometry();
 }
 
-export function createChickens(scene) {
-  const random = createRandom(2718);
-  const henGeometry = chickenGeometry('#ffffff', false);
-  const roosterGeometry = chickenGeometry('#b5653a', true);
+/**
+ * The birds of `yards` (the farmyards' by default), each yard's flock with its own meshes. Another
+ * flock can be made of other birds: `hen` is their geometry, facing +X, and `rooster` the one that
+ * leads each yard's, or null for none; `seed` varies where they start.
+ */
+export function createChickens(
+  scene,
+  {
+    yards = YARDS,
+    hen: henGeometry = chickenGeometry('#ffffff', false),
+    rooster: roosterGeometry = chickenGeometry('#b5653a', true),
+    seed = 2718,
+  } = {},
+) {
+  const random = createRandom(seed);
   const tint = new THREE.Color();
   let henCount = 0;
   /** Each yard's birds and its own meshes, so a yard out of view or far away is left out. */
   const flocks = [];
-  for (const yard of YARDS) {
+  for (const yard of yards) {
     const toWorld = localFrame(yard.x, yard.z, yard.rotation);
     const spot = () => toWorld(yard.x0 + random() * (yard.x1 - yard.x0), yard.z0 + random() * (yard.z1 - yard.z0));
     const birds = [];
-    for (let i = 0; i <= yard.hens; i++) {
+    for (let i = roosterGeometry ? 0 : 1; i <= yard.hens; i++) {
       const start = spot();
       birds.push({
         rooster: i === 0,
@@ -58,12 +69,12 @@ export function createChickens(scene) {
       });
     }
     const henMesh = new THREE.InstancedMesh(henGeometry, vertexColorMaterial, yard.hens);
-    const roosterMesh = new THREE.InstancedMesh(roosterGeometry, vertexColorMaterial, 1);
+    const roosterMesh = roosterGeometry && new THREE.InstancedMesh(roosterGeometry, vertexColorMaterial, 1);
     // Some hens are white and some are brown, taking turns across all the yards.
     for (let i = 0; i < yard.hens; i++) {
       henMesh.setColorAt(i, henCount++ % 3 ? tint.set('#f4efe4') : tint.set('#d79a62'));
     }
-    for (const mesh of [henMesh, roosterMesh]) {
+    for (const mesh of [henMesh, roosterMesh].filter(Boolean)) {
       mesh.castShadow = true;
       scene.add(mesh);
     }
@@ -124,7 +135,7 @@ export function createChickens(scene) {
       if (bird.rooster) roosterMesh.setMatrixAt(place.rooster++, dummy.matrix);
       else henMesh.setMatrixAt(place.hen++, dummy.matrix);
     }
-    for (const mesh of [henMesh, roosterMesh]) {
+    for (const mesh of [henMesh, roosterMesh].filter(Boolean)) {
       mesh.instanceMatrix.needsUpdate = true;
       // Round where the birds are now, so the yard is left out of the drawing while it is out of view.
       mesh.computeBoundingSphere();
@@ -147,7 +158,8 @@ export function createChickens(scene) {
       time += dt;
       for (const flock of flocks) {
         const near = flock.birds.some(bird => Math.hypot(player.x - bird.x, player.z - bird.z) < 200);
-        flock.henMesh.visible = flock.roosterMesh.visible = near;
+        flock.henMesh.visible = near;
+        if (flock.roosterMesh) flock.roosterMesh.visible = near;
         if (near) updateFlock(flock, dt, player);
       }
     },

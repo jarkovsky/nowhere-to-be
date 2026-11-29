@@ -685,7 +685,7 @@ test('a car driven at the dam, the quarry faces or the spurs from below is stopp
   }
 });
 
-test('the chateau knoll is driven over harmlessly from every side', () => {
+test('the chateau knoll is driven at harmlessly from every side: the car is not thrown, and is stopped by the balustrade round the chateau', () => {
   const { chateau } = FOOTHILLS;
   for (let k = 0; k < 8; k++) {
     const turn = (k * Math.PI) / 4;
@@ -698,7 +698,8 @@ test('the chateau knoll is driven over harmlessly from every side', () => {
     let air = 0;
     go({ cruise: true }, 10, ({ chassis }) => (air = Math.max(air, chassis.air)));
     assert.ok(air < 0.5, `from ${k}: ${air.toFixed(1)} s in the air`);
-    assert.ok(Math.hypot(ride.state.x - spawn.x, ride.state.z - spawn.z) > 30, `from ${k}: held up`);
+    // The chateau stands on the top, inside its balustrade, so a car driven at it stops short of it.
+    assert.ok(Math.hypot(ride.state.x - spawn.x, ride.state.z - spawn.z) > 5, `from ${k}: held up`);
   }
 });
 

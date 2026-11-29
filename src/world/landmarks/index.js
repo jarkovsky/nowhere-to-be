@@ -25,6 +25,10 @@ import {
   buildFootTrack,
   buildFootViaduct,
 } from './footline.js';
+import { buildFootHouses } from './foothouses.js';
+import { buildFootSquare } from './footsquare.js';
+import { buildFootGarage } from './footgarage.js';
+import { buildFootChateau } from './footchateau.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -221,6 +225,11 @@ function* landmarkSlices(scene, obstacles) {
   const trainHooks = { whistle: () => {} };
   const footTrain = own('foottrain', buildFootTrain(trainHooks), 800, 150);
   const footCrossings = FOOTHILLS.crossings.map((_, k) => own(`footcrossing-${k}`, buildFootCrossing(k), 0, 250));
+  // The foothills' village: its houses, church and pub are seen from a long way off, its square's furniture, people and geese from nearer.
+  const footHouses = own('foothouses', buildFootHouses, 0, 1200);
+  const footSquare = own('footsquare', buildFootSquare, 40, 600);
+  const footGarage = own('footgarage', buildFootGarage, 0, 500);
+  const footChateau = own('footchateau', buildFootChateau, 20, 1200);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -285,7 +294,7 @@ function* landmarkSlices(scene, obstacles) {
     tarmacAt: crew.tarmacAt,
     fields,
     /** The fire engine at the village answers a honk nearby. */
-    hearHorn: (x, z) => village.hearHorn(x, z),
+    hearHorn: (x, z) => [village.hearHorn(x, z), footSquare.hearHorn(x, z), footChateau.hearHorn(x, z)].some(Boolean),
     update(
       dt,
       night,
@@ -341,6 +350,10 @@ function* landmarkSlices(scene, obstacles) {
       if (near.lofoten.near) lofoten.update(dt);
       if (near.farms.near) farms.update(time);
       if (near.village.near) village.update(dt);
+      if (near.foothouses.near) footHouses.update(time, night);
+      if (near.footsquare.near) footSquare.update(dt, night, player);
+      if (near.footgarage.near) footGarage.update(night);
+      if (near.footchateau.near) footChateau.update(dt, night, player);
       if (near.depot.near) depot.update(night);
       if (near.desert.near) desert.update(dt, night, player);
       if (player && near.signs.near) signs.update(player.x, player.z);

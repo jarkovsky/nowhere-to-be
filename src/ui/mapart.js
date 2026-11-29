@@ -20,6 +20,7 @@ const {
   FIELD_PLOTS,
   FERRY_LANE,
   FJORD,
+  FOOT_TOWN,
   FOOTHILLS,
   GRAVEL,
   inFjord,
@@ -513,6 +514,39 @@ function boxes(list) {
   return shape;
 }
 
+/** The foothills' village as one Path2D in world metres: its houses, the church, the pub and the chateau's house round its courtyard, as the buildings stand. */
+function footBuildings() {
+  const shape = new Path2D();
+  // A rectangle `x0` to `x1` across and `z0` to `z1` out of the front of a site, turned as the site is.
+  const slab = ({ x, z, rotation }, x0, x1, z0, z1) => {
+    const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+    const corners = [
+      [x0, z0],
+      [x1, z0],
+      [x1, z1],
+      [x0, z1],
+    ].map(([lx, lz]) => [x + lx * cos + lz * sin, z - lx * sin + lz * cos]);
+    corners.forEach(([px, pz], i) => (i ? shape.lineTo(px, pz) : shape.moveTo(px, pz)));
+    shape.closePath();
+  };
+  for (const house of FOOTHILLS.village.houses) slab(house, -4, 4, -4.4, 1.2);
+  const { church, pub } = FOOTHILLS.village;
+  const { chateau } = FOOTHILLS;
+  slab(church, -3.3, 3.3, -8.5, 2.8);
+  slab(church, -2.3, 2.3, 2.7, 7.3);
+  slab(pub, -6.25, 6.25, -6, -0.8);
+  // The chateau's four ranges, in a frame whose middle is the courtyard's.
+  const { court, front, rear, centre } = FOOT_TOWN.chateau;
+  const [cos, sin] = [Math.cos(chateau.rotation), Math.sin(chateau.rotation)];
+  const yard = { x: chateau.x + centre * sin, z: chateau.z + centre * cos, rotation: chateau.rotation };
+  const [outer, rearOuter] = [court + front, court + rear];
+  slab(yard, -outer, outer, court, outer);
+  slab(yard, -outer, -court, -court, court);
+  slab(yard, court, outer, -court, court);
+  slab(yard, -outer, outer, -rearOuter, -court);
+  return shape;
+}
+
 /** The desert's buttes, as one Path2D in world metres. */
 function buttes() {
   const shape = new Path2D();
@@ -613,6 +647,7 @@ function mapLines() {
     },
     { shape: tunnelMountain(), fill: '#c9c4b6', edge: '#8d877a' },
     { shape: paved, color: '#fdfcf6', width: 8.8, min: 4, casing: 1.6, edge: '#8f918a' },
+    { shape: footBuildings(), fill: '#d8bf9c', edge: '#8a6a50' },
     { shape: shapeOf([CAMP_TRAIL]), color: '#f6e7bd', width: 5.2, min: 3, casing: 1.5, edge: '#b0915c' },
     { shape: shapeOf([ROAD]), color: '#f6e7bd', width: 8.8, min: 4.5, casing: 1.6, edge: '#b0915c' },
     { shape: shapeOf(roads), color: '#fdfcf6', width: 6, min: 3.5, casing: 1.4, edge: '#8f9aa8' },

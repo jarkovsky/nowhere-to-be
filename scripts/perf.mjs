@@ -120,6 +120,14 @@ const PLACES = [
     'const p = L.FOOTHILLS.road.at(L.FOOTHILLS.road.length - 60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
   [
+    'foothills courtyard',
+    'const C = L.FOOTHILLS.chateau; const [sin, cos] = [Math.sin(C.rotation), Math.cos(C.rotation)]; g.teleport(C.x - 3 * sin, C.z - 3 * cos, C.rotation)',
+  ],
+  [
+    'foothills garage',
+    'const G = L.FOOTHILLS.garage; const [sin, cos] = [Math.sin(G.rotation), Math.cos(G.rotation)]; g.teleport(G.x + 20 * cos + 16 * sin, G.z - 20 * sin + 16 * cos, G.rotation + Math.PI / 2)',
+  ],
+  [
     'foothills dam',
     'const p = L.FOOTHILLS.loop.nearest(L.FOOTHILLS.dam.to.x, L.FOOTHILLS.dam.to.z).sample; g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],

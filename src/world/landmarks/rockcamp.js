@@ -298,33 +298,44 @@ function signpost(parts) {
     .sort((p, q) => p.yaw - q.yaw);
   bearings.forEach(({ kind, yaw }, k) => {
     // Neighbouring boards go at different heights so they never meet.
-    const height = y + (k % 2 ? 2.0 : 3.05);
-    const sin = Math.sin(yaw);
-    const cos = Math.cos(yaw);
-    // The board's own frame: +Z out along the way, +X to the side.
-    const at = (lx, ly, lz) => ({ x: x + sin * lz + cos * lx, y: height + ly, z: z + cos * lz - sin * lx });
-    parts.box(0.07, 0.9, 1.5, '#d9c397', { ...at(0, 0, 0.95), ry: yaw });
-    parts.box(0.09, 0.96, 0.07, '#7a5a3a', { ...at(0, 0, 0.2), ry: yaw });
-    parts.box(0.09, 0.96, 0.07, '#7a5a3a', { ...at(0, 0, 1.7), ry: yaw });
-    parts.box(0.09, 0.06, 1.5, '#7a5a3a', { ...at(0, 0.46, 0.95), ry: yaw });
-    parts.box(0.09, 0.06, 1.5, '#7a5a3a', { ...at(0, -0.46, 0.95), ry: yaw });
-    for (const side of [-1, 1]) {
-      for (const [from, up, to, top, color] of PICTURES[kind]) {
-        // The picture is the right way round from either face.
-        const [z0, z1] = side > 0 ? [from, to] : [1.3 - to, 1.3 - from];
-        parts.box(0.03, top - up, to - from, color, {
-          ...at(side * 0.06, -0.4 + (up + top) / 2, 0.3 + (z0 + z1) / 2),
-          ry: yaw,
-        });
-      }
-    }
+    pictureBoard(parts, { x, z }, y + (k % 2 ? 2.0 : 3.05), yaw, PICTURES[kind]);
   });
+}
+
+/**
+ * A board with a picture on each face, leaving a post at (x, z) along `yaw` with its middle at
+ * `height`: the picture's boxes are [from, up, to, top, colour] on a board 1.3 long and 0.8 high,
+ * each `layer` metres further out and in from its edges than the one before, if `layer` is more
+ * than a couple of millimetres, so that no two share a face.
+ */
+export function pictureBoard(parts, { x, z }, height, yaw, picture, layer = 0) {
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+  // The board's own frame: +Z out along the way, +X to the side.
+  const at = (lx, ly, lz) => ({ x: x + sin * lz + cos * lx, y: height + ly, z: z + cos * lz - sin * lx });
+  parts.box(0.07, 0.9, 1.5, '#d9c397', { ...at(0, 0, 0.95), ry: yaw });
+  parts.box(0.09, 0.96, 0.07, '#7a5a3a', { ...at(0, 0, 0.2), ry: yaw });
+  parts.box(0.09, 0.96, 0.07, '#7a5a3a', { ...at(0, 0, 1.7), ry: yaw });
+  parts.box(0.09, 0.06, 1.5, '#7a5a3a', { ...at(0, 0.46, 0.95), ry: yaw });
+  parts.box(0.09, 0.06, 1.5, '#7a5a3a', { ...at(0, -0.46, 0.95), ry: yaw });
+  for (const side of [-1, 1]) {
+    for (const [n, [from0, up0, to0, top0, color]] of picture.entries()) {
+      // Each box a little smaller than the one before, so that no two have an edge in the same plane.
+      const [from, up, to, top] = [from0 + n * layer, up0 + n * layer, to0 - n * layer, top0 - n * layer];
+      // The picture is the right way round from either face.
+      const [z0, z1] = side > 0 ? [from, to] : [1.3 - to, 1.3 - from];
+      parts.box(0.03, top - up, to - from, color, {
+        ...at(side * (0.06 + n * layer), -0.4 + (up + top) / 2, 0.3 + (z0 + z1) / 2),
+        ry: yaw,
+      });
+    }
+  }
 }
 
 // --- People -----------------------------------------------------------------------------------------
 
 /** The parts of a person, each round its own joint: legs from the hip, arms from the shoulder, the head from the neck. */
-function personGeometries({ jacket, trousers, hat }) {
+export function personGeometries({ jacket, trousers, hat }) {
   const skin = '#dcae86';
   const one = build => build(new PartsBuilder({ bevel: BEVEL })).geometry();
   return {
@@ -337,9 +348,9 @@ function personGeometries({ jacket, trousers, hat }) {
   };
 }
 
-const LIMBS = ['torso', 'head', 'legL', 'legR', 'armL', 'armR'];
+export const LIMBS = ['torso', 'head', 'legL', 'legR', 'armL', 'armR'];
 /** Where each limb's joint is, in a person's own frame: the hip is 0.84 m up. */
-const JOINTS = {
+export const JOINTS = {
   torso: [0, 0.84, 0],
   head: [0, 1.58, 0],
   legL: [-0.13, 0.84, 0],
