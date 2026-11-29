@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './dom.js';
 import * as THREE from 'three';
-import { RAILWAY } from '../src/world/layout.js';
+import { FOOTHILLS, RAILWAY } from '../src/world/layout.js';
 import {
   BOULDERS,
   CLIMB_LIMIT,
@@ -61,6 +61,7 @@ function loneBoulders(count) {
   // Not by a deck or the railway, whose own surface would be in the way of the comparison.
   const open = ({ x0, x1, z0, z1 }) =>
     !RAILWAY.isNear((x0 + x1) / 2, (z0 + z1) / 2, 15) &&
+    !FOOTHILLS.railway.isNear((x0 + x1) / 2, (z0 + z1) / 2, 15) &&
     ![x0, x1, (x0 + x1) / 2].some(x => [z0, z1, (z0 + z1) / 2].some(z => onDeck(x, z)));
   const boulders = BOULDERS.boulders
     .filter(open)
@@ -200,7 +201,8 @@ test('away from the boulders the surface is exactly what it was', () => {
   for (let i = 0; i < 6000; i++) {
     const x = (random() - 0.5) * 1800;
     const z = (random() - 0.5) * 1800;
-    if (BOULDERS.topAt(x, z) !== -Infinity || onDeck(x, z) || RAILWAY.isNear(x, z, 6)) continue;
+    const onRails = RAILWAY.isNear(x, z, 6) || FOOTHILLS.railway.isNear(x, z, 6);
+    if (BOULDERS.topAt(x, z) !== -Infinity || onDeck(x, z) || onRails) continue;
     assert.equal(boulderLift(x, z), 0);
     assert.equal(drivingHeight(x, z), without(x, z));
     checked++;

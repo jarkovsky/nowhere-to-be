@@ -51,6 +51,7 @@ import {
   SPANS,
 } from '../world/layout.js';
 import { towerSite } from '../world/landmarks/castle.js';
+import { MOUTHS } from '../world/landmarks/footline.js';
 
 const beckStart = RIVERS.at(-1).path.at(0);
 const headWall = { x: beckStart.x - beckStart.dx * 14, z: beckStart.z - beckStart.dz * 14 };
@@ -320,6 +321,35 @@ export const PLACES = [
     ...FOOTHILLS.railway.at((FOOTHILLS.viaduct.from + FOOTHILLS.viaduct.to) / 2),
     radius: 90,
   },
+  {
+    id: 'foothills.station',
+    name: 'Station, platform and water tower',
+    landmark: 'footstation',
+    ...FOOTHILLS.railway.at((FOOTHILLS.station.from + FOOTHILLS.station.to) / 2),
+    radius: 60,
+  },
+  {
+    id: 'foothills.viaduct',
+    name: 'Stone viaduct over the gorge',
+    landmark: 'footviaduct',
+    ...FOOTHILLS.railway.at((FOOTHILLS.viaduct.from + FOOTHILLS.viaduct.to) / 2),
+    radius: 90,
+  },
+  ...MOUTHS.map((mouth, k) => ({
+    id: `foothills.portal-${k}`,
+    name: `Tunnel portal ${k + 1} of 4`,
+    landmark: 'footportals',
+    ...mouth.frame.local(0, 0),
+    radius: 24,
+  })),
+  ...FOOTHILLS.crossings.map((crossing, k) => ({
+    id: `foothills.crossing-${k}`,
+    name: `Level crossing ${k + 1} of 3 in the foothills`,
+    landmark: `footcrossing-${k}`,
+    x: crossing.x,
+    z: crossing.z,
+    radius: 16,
+  })),
   {
     id: 'span.foot-bridge',
     name: 'Roofed bridge over the stream',

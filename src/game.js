@@ -502,6 +502,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     secrets.hearHorn(state.x, state.z);
     for (const road of roads) road.answerHonk(state.x, state.z, () => sound.otherHorn());
     train.answerHonk(state);
+    landmarks.footline.answerHonk(state);
     for (const helicopter of helicopters) helicopter.hearHorn(state);
     landmarks.hearHorn(state.x, state.z);
     ferry.hearHorn(state.x, state.z);
@@ -947,6 +948,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         ...helicopters.flatMap(helicopter => helicopter.colliders),
         ...planes.colliders,
         ...landmarks.crossing.colliders(),
+        ...landmarks.footline.colliders(),
         ...landmarks.machines,
         ...mudHole.colliders,
         ...stranded.colliders,
@@ -1036,7 +1038,15 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     const crossingClosed = train.crossingClosed();
     // The climbers' camp is fed once the firewood has been brought.
     const fed = trailers.set.entities.some(entity => entity.kind === 'logs' && entity.delivered);
-    landmarks.update(dt, night, { crossingClosed, player: state, outerRoad: outerTraffic.getState, fed });
+    landmarks.update(dt, night, {
+      crossingClosed,
+      player: state,
+      outerRoad: outerTraffic.getState,
+      fed,
+      towed,
+      // The steam train's whistle is the railbus's horn, heard from less far off.
+      onWhistle: distance => sound.trainHorn(distance * 1.6),
+    });
     wildlife.update(dt, state, night);
     secrets.update(dt, state, night);
     // Stuck in the mud hole and pulled out of it, the car makes no sound in the mud.

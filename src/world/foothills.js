@@ -351,16 +351,21 @@ export const LINESIDE = (() => {
 /**
  * A fence across the cutting 1 m in front of each outer portal, from one of its walls to the other,
  * so whatever drives along the bed from a crossing, or beside it, stops short of the portal's face.
- * Whoever builds the portals and the train takes the part between the lineside fences away (these
- * are not in LINESIDE). Lines of posts.
+ * The railway's portal stands out in front of the fence across the width of the bed, so each fence
+ * is two lines of posts, one either side of it, that run from the portal's wall to the cutting's.
+ * Lines of posts.
  */
 export const PORTAL_FENCES = (() => {
   const { railway, tunnels } = FOOTHILLS;
-  return [tunnels[0].from - 1, tunnels[1].to + 1].map(s => {
-    const line = [];
-    for (let k = 0; k <= 14; k++) line.push(railway.offset(s, -16 + (32 * k) / 14));
-    return line.map(({ x, z }) => ({ x, z }));
-  });
+  const across = [-16, -13.7, -11.4, -9.1];
+  return [tunnels[0].from - 1, tunnels[1].to + 1].flatMap(s =>
+    [across, across.map(c => -c).reverse()].map(side =>
+      side.map(c => {
+        const { x, z } = railway.offset(s, c);
+        return { x, z };
+      }),
+    ),
+  );
 })();
 
 const OWN_STREAMS = RIVERS.filter(river => river.id.startsWith('foot'));

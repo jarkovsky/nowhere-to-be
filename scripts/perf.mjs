@@ -124,6 +124,10 @@ const PLACES = [
     'const p = L.FOOTHILLS.loop.nearest(L.FOOTHILLS.dam.to.x, L.FOOTHILLS.dam.to.z).sample; g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
   [
+    'foothills station',
+    'const F = L.FOOTHILLS; const s = (F.station.from + F.station.to) / 2; const p = F.railway.offset(s - 40, 8); const q = F.railway.at(s); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))',
+  ],
+  [
     'foothills bridge',
     "const s = L.SPANS.find(s => s.id === 'foot-bridge'); const p = L.FOOTHILLS.loop.at(s.from - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],

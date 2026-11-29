@@ -8,6 +8,7 @@ import {
   LAKE,
   ROAD,
   ROAD_HALF_WIDTH,
+  GRAVEL_HALF_WIDTH,
   CREEK,
   CREEK_HALF_WIDTH,
   BROOK,
@@ -425,6 +426,7 @@ export const CROSSING_REACH = (() => {
  * builds them at these heights over the bed), and the rubber panels where the road crosses.
  */
 function trackHeight(x, z) {
+  if (FOOTHILLS.railway.isNear(x, z, 2.4)) return footTrackHeight(x, z);
   if (!RAILWAY.isNear(x, z, 2.4)) return null;
   const { sample, side } = RAILWAY.nearest(x, z);
   const off = Math.abs(side);
@@ -433,6 +435,38 @@ function trackHeight(x, z) {
   if (s < 0 || s > RAILWAY.length) return null;
   if (Math.abs(s - LEVEL_CROSSING.s) < CROSSING_REACH) return off < 1.62 ? terrainHeight(x, z) + 0.16 : null;
   const bed = railLevel(s);
+  if (off < 1.25) return bed + 0.28;
+  if (off < 1.6) return bed + 0.17;
+  return lerp(bed + 0.17, terrainHeight(x, z), (off - 1.6) / 0.5);
+}
+
+/**
+ * How far the road over each of the foothills' level crossings reaches along the line either way,
+ * allowing for the angle: the width of the gravel road and a little more.
+ */
+export const FOOT_CROSSING_REACH = FOOTHILLS.crossings.map(({ s, roadS, path }) => {
+  const rail = FOOTHILLS.railway.at(s);
+  const road = path.at(roadS);
+  return (GRAVEL_HALF_WIDTH + 0.6) / Math.abs(rail.dx * road.dz - rail.dz * road.dx);
+});
+
+/**
+ * What the tyres ride on along the foothills' railway, as along the valley's: panels where a road
+ * crosses and the sleepers and the ballast's shoulders elsewhere. Not in the tunnels or on the
+ * viaduct, which nothing drives onto.
+ */
+function footTrackHeight(x, z) {
+  const { railway, tunnels, crossings } = FOOTHILLS;
+  const { sample, side } = railway.nearest(x, z);
+  const off = Math.abs(side);
+  if (off > 2.1) return null;
+  const s = sample.s + (x - sample.x) * sample.dx + (z - sample.z) * sample.dz;
+  if (s > tunnels[0].from - 2 && s < tunnels[1].to + 2) return null;
+  for (let k = 0; k < crossings.length; k++) {
+    if (railway.apart(s, crossings[k].s) < FOOT_CROSSING_REACH[k])
+      return off < 1.62 ? terrainHeight(x, z) + 0.16 : null;
+  }
+  const bed = footRailLevel(s);
   if (off < 1.25) return bed + 0.28;
   if (off < 1.6) return bed + 0.17;
   return lerp(bed + 0.17, terrainHeight(x, z), (off - 1.6) / 0.5);

@@ -15,6 +15,16 @@ import { buildRockCamp } from './rockcamp.js';
 import { buildRockBeach } from './rockbeach.js';
 import { buildSandPit } from './sandpit.js';
 import { FOOT_RAIL_SECTORS, buildFootRails } from './footrails.js';
+import { buildFootStation, buildFootTrain } from './footstation.js';
+import {
+  FOOT_LINESIDE_SECTORS,
+  FOOT_TRACK_SECTORS,
+  buildFootCrossing,
+  buildFootLineside,
+  buildFootPortals,
+  buildFootTrack,
+  buildFootViaduct,
+} from './footline.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -54,7 +64,7 @@ import { buildRoughGround } from './roughground.js';
 import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
-import { HELIPAD, KRYSTOF, SPANS, inVallavikTunnel } from '../layout.js';
+import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS, inVallavikTunnel } from '../layout.js';
 import { SIGHT } from '../sight.js';
 import { runInSlices, runToEnd } from '../../core/slices.js';
 
@@ -200,6 +210,17 @@ function* landmarkSlices(scene, obstacles) {
   const sandPit = own('sandpit', buildSandPit, 0, 450);
   // The foothills' rails and lineside fences run all over that land, as the rock town's do over its own.
   for (let k = 0; k < FOOT_RAIL_SECTORS; k++) own(`footrails-${k}`, buildFootRails(k), 0, 300);
+  // The branch line's track in the same way, with its sleepers and poles only near, its viaduct and
+  // portals from afar and its three level crossings.
+  for (let k = 0; k < FOOT_TRACK_SECTORS; k++) own(`foottrack-${k}`, buildFootTrack(k), 0, 450);
+  for (let k = 0; k < FOOT_LINESIDE_SECTORS; k++) own(`footside-${k}`, buildFootLineside(k), 0, 170);
+  own('footviaduct', buildFootViaduct, 0, 1000);
+  own('footportals', buildFootPortals, 0, 700);
+  const footStation = own('footstation', buildFootStation, 0, 400);
+  // The steam train runs the whole loop, so its sphere takes in the land; it is drawn within a few hundred metres of it.
+  const trainHooks = { whistle: () => {} };
+  const footTrain = own('foottrain', buildFootTrain(trainHooks), 800, 150);
+  const footCrossings = FOOTHILLS.crossings.map((_, k) => own(`footcrossing-${k}`, buildFootCrossing(k), 0, 250));
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -243,6 +264,12 @@ function* landmarkSlices(scene, obstacles) {
     ],
     /** The level crossing: where traffic waits, and the barriers while they are down. */
     crossing,
+    /** The foothills' steam train and its level crossings: what the car bumps into, and what answers a honk. */
+    footline: {
+      train: footTrain,
+      colliders: () => [...footTrain.colliders, ...footCrossings.flatMap(crossing => crossing.colliders())],
+      answerHonk: point => footTrain.answerHonk(point),
+    },
     /** True if a standing crop, the wheat or the meadow's long grass, grows at (x, z). */
     cropAt: (x, z) => farm.cropAt(x, z) || fields.cropAt(x, z),
     /** The roadworks machines and the tractors in the fields, for collisions. */
@@ -259,8 +286,13 @@ function* landmarkSlices(scene, obstacles) {
     fields,
     /** The fire engine at the village answers a honk nearby. */
     hearHorn: (x, z) => village.hearHorn(x, z),
-    update(dt, night, { crossingClosed = false, player = null, outerRoad = () => [], fed = false } = {}) {
+    update(
+      dt,
+      night,
+      { crossingClosed = false, player = null, outerRoad = () => [], fed = false, towed = [], onWhistle } = {},
+    ) {
       time += dt;
+      if (onWhistle) trainHooks.whistle = onWhistle;
       // Only those near enough to be made out are kept moving (see show).
       const near = places;
       if (near.waterfall.near) waterfall.update(time);
@@ -278,6 +310,17 @@ function* landmarkSlices(scene, obstacles) {
       if (near.jetty.near) jetty.update(time);
       if (near.hut.near) hut.update(time);
       if (near.railway.near) crossing.update(dt, crossingClosed);
+      // The steam train runs round whether or not it can be seen; its pieces are only moved while it is near.
+      footTrain.update(dt, {
+        player,
+        towed,
+        night,
+        drawn: near.foottrain.near && (!player || footTrain.distanceTo(player) < 450),
+      });
+      if (near.footstation.near) footStation.update(dt, night, footTrain);
+      footCrossings.forEach((footCrossing, k) => {
+        if (near[`footcrossing-${k}`].near) footCrossing.update(dt, footTrain.crossingClosed(k));
+      });
       if (near.roadworks.near) roadworks.update(dt, player);
       if (near.fields.near) fields.update(dt, player);
       plough.update(dt, { player, others: outerRoad });
