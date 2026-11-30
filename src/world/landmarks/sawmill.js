@@ -1,6 +1,6 @@
 // The sawmill in the foothills, facing the old line: an open-sided shed with a saw bench along its
-// back, where a carriage runs a log through a spinning blade and back, stacks of planks under a
-// lean-to beside it, a pile of logs and a heap of sawdust. A forklift takes a bundle of planks up
+// back, where a carriage runs a log past a spinning blade, which takes a slab off its near side,
+// and back; stacks of planks under a lean-to beside it, a pile of logs and a heap of sawdust. A forklift takes a bundle of planks up
 // to the stacks and back, and a sawyer by the bench waves to a car that stops near.
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../core/math.js';
@@ -14,6 +14,20 @@ const PLANK = ['#c9a46a', '#b98f55', '#d3b27a'];
 const END = '#d8bd8a';
 const DARK = '#3b3f3c';
 const STEEL = '#8e918c';
+
+/** The saw bench: how long its bed is, and where it lies in the mill's frame (x along it, +z the front). */
+const BENCH = 9.6;
+const BENCH_Z = -5.4;
+/** The blade: its radius, the height of its shaft, and where it stands, just in front of the bed. */
+const BLADE = 0.95;
+const ARBOR = 1;
+const BLADE_Z = BENCH_Z + 0.62;
+/** The log on the carriage, its middle this far in front of the middle of the bed, and the carriage's deck. */
+const LOG = 3.4;
+const LOG_Z = 0.4;
+const DECK = 3.8;
+/** How far the carriage goes either way from the blade: until the log's end is clear of it. */
+const RUN = LOG / 2 + BLADE;
 
 /** A stack of planks `width` by `depth` and `height` tall, as layers with a gap between, standing at (x, z) in a frame. */
 function planks(parts, frame, x, z, width, depth, height) {
@@ -43,14 +57,22 @@ export function buildSawmill(group, obstacles) {
   // A car stops at the edge of it, as at a house: everything under the roof is one solid.
   obstacles.push(box(0, -3, 5.4, 3.5));
   parts.add(gableRoof(10.8, 7.2, 3.4, 4.7, 0.4), '#6f5a47', mill.at(0, 0, -3, { ry: rotation }));
-  // Beams across the posts, and the saw bench along the back.
+  // Beams across the posts, and the saw bench along the back: the bed the carriage runs along on
+  // two rails, with a stop at each end.
   for (const z of [-6.2, 0.2]) parts.box(10.4, 0.25, 0.25, TIMBER, mill.at(0, 3.35, z));
-  parts.box(8.6, 0.8, 1, TIMBER, mill.at(0.2, 0.4, -5.4));
-  parts.box(8.6, 0.1, 1.1, '#6f5238', mill.at(0.2, 0.85, -5.4));
-  for (const x of [-4.2, 4.2]) parts.box(0.1, 0.12, 1.3, STEEL, mill.at(x, 0.92, -5.4));
-  for (const z of [-5.75, -5.05]) parts.box(8.6, 0.06, 0.08, STEEL, mill.at(0.2, 0.93, z));
-  parts.box(0.8, 1.7, 0.5, DARK, mill.at(0, 1.4, -6));
-  parts.box(0.4, 0.4, 0.4, '#c4912e', mill.at(0, 2.4, -6));
+  parts.box(BENCH, 0.8, 1, TIMBER, mill.at(0, 0.4, BENCH_Z));
+  parts.box(BENCH, 0.1, 1.1, '#6f5238', mill.at(0, 0.85, BENCH_Z));
+  for (const end of [-1, 1]) parts.box(0.1, 0.12, 1.3, STEEL, mill.at((end * (BENCH - 0.2)) / 2, 0.92, BENCH_Z));
+  for (const z of [-0.35, 0.35]) parts.box(BENCH, 0.06, 0.08, STEEL, mill.at(0, 0.93, BENCH_Z + z));
+  // The saw's stand in front of the bed, with the bearing the blade's shaft turns in and a switch box.
+  parts.box(0.6, 0.85, 0.5, DARK, mill.at(0, 0.425, BLADE_Z + 0.38));
+  parts.box(0.28, 0.3, 0.5, STEEL, mill.at(0, ARBOR, BLADE_Z + 0.38));
+  parts.add(
+    new THREE.CylinderGeometry(0.07, 0.07, 0.4, 8),
+    STEEL,
+    mill.at(0, ARBOR, BLADE_Z + 0.2, { rx: Math.PI / 2 }),
+  );
+  parts.box(0.22, 0.3, 0.3, '#c4912e', mill.at(0.41, 0.6, BLADE_Z + 0.38));
 
   // The lean-to of plank stacks against the shed's east side, and a pallet of planks in front of it.
   planks(parts, mill, 7.3, -4, 3.3, 3.5, 1.9);
@@ -59,7 +81,8 @@ export function buildSawmill(group, obstacles) {
   for (const x of [5.6, 9.1, 12.6]) parts.box(0.16, 2.5, 0.16, TIMBER, mill.at(x, 1.25, -2.15));
   obstacles.push(box(9.1, -4, 3.55, 1.85));
 
-  // The pile of logs by the shed's west end, and the heap of sawdust behind the saw.
+  // The pile of logs by the shed's west end, lying side by side with their ends to the shed, each
+  // row in the dips of the one below; and the heap of sawdust behind the saw.
   for (const [z, y, r] of [
     [-5.3, 0.42, 0.42],
     [-4.45, 0.42, 0.42],
@@ -71,10 +94,12 @@ export function buildSawmill(group, obstacles) {
     [-4.4, 1.8, 0.38],
     [-3.55, 1.8, 0.38],
   ]) {
-    parts.add(new THREE.CylinderGeometry(r, r, 3.8, 8), TIMBER, mill.at(-7.2, y, z, { rx: Math.PI / 2 }));
-    parts.add(new THREE.CylinderGeometry(r * 0.8, r * 0.8, 3.84, 8), END, mill.at(-7.2, y, z, { rx: Math.PI / 2 }));
+    parts.add(new THREE.CylinderGeometry(r, r, 3.8, 8), TIMBER, mill.at(-7.4, y, z, { rz: Math.PI / 2 }));
+    parts.add(new THREE.CylinderGeometry(r * 0.8, r * 0.8, 3.84, 8), END, mill.at(-7.4, y, z, { rz: Math.PI / 2 }));
   }
-  obstacles.push(box(-7.2, -4, 1.95, 1.95));
+  // A stake at each side keeps the bottom row from rolling.
+  for (const x of [-8.6, -6.2]) for (const z of [-5.82, -2.23]) parts.box(0.14, 1, 0.14, TIMBER, mill.at(x, 0.5, z));
+  obstacles.push(box(-7.4, -4, 1.95, 1.95));
   const dust = mill.local(0.4, -7.7);
   parts.add(new THREE.ConeGeometry(1.8, 1.3, 8), '#d9c08a', { ...dust, y: mill.ground(0.4, -7.7) + 0.65 });
   obstacles.push({ ...dust, radius: 1.5 });
@@ -97,28 +122,32 @@ export function buildSawmill(group, obstacles) {
   group.add(waving);
   group.add(parts.mesh());
 
-  // The blade and the carriage with its log.
-  const blade = new PartsBuilder()
-    .add(new THREE.CylinderGeometry(0.85, 0.85, 0.05, 16), '#b8beb7', { rz: Math.PI / 2 })
-    .box(0.05, 0.18, 0.18, STEEL, { y: 0.9 })
-    .box(0.05, 0.18, 0.18, STEEL, { y: -0.9 })
-    .box(0.05, 0.18, 0.18, STEEL, { z: 0.9 })
-    .box(0.05, 0.18, 0.18, STEEL, { z: -0.9 })
-    .mesh();
+  // The blade: a disc standing along the bed, just in front of it, on a shaft a little above the
+  // bed, so it reaches from below the log to over its top. Its teeth show it turning.
+  const disc = new PartsBuilder()
+    .add(new THREE.CylinderGeometry(BLADE, BLADE, 0.05, 20), '#b8beb7', { rx: Math.PI / 2 })
+    .add(new THREE.CylinderGeometry(0.2, 0.2, 0.09, 10), DARK, { rx: Math.PI / 2 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    disc.box(0.16, 0.16, 0.05, STEEL, { x: Math.cos(a) * BLADE, y: Math.sin(a) * BLADE, rz: a + 0.5 });
+  }
+  const blade = disc.mesh();
   const spinner = new THREE.Group();
   spinner.add(blade);
-  const bladeAt = local(0, -5.4);
-  spinner.position.set(bladeAt.x, mill.ground(0, -5.4) + 1.75, bladeAt.z);
+  const bladeAt = local(0, BLADE_Z);
+  spinner.position.set(bladeAt.x, mill.ground(0, BLADE_Z) + ARBOR, bladeAt.z);
   spinner.rotation.y = rotation;
   group.add(spinner);
+  // The carriage: a deck on the rails, with the log lying along its front edge against two knees
+  // and standing out over the edge, where the blade passes through it.
   const carriage = new THREE.Group();
   carriage.add(
     new PartsBuilder({ bevel: 0.04 })
-      .box(4.6, 0.18, 1, DARK, { y: 0 })
-      .add(new THREE.CylinderGeometry(0.4, 0.4, 3.8, 8), '#8a6540', { y: 0.55, rz: Math.PI / 2 })
-      .add(new THREE.CylinderGeometry(0.34, 0.34, 3.84, 8), END, { y: 0.55, rz: Math.PI / 2 })
-      .box(0.15, 0.7, 0.9, STEEL, { x: -1.6, y: 0.4 })
-      .box(0.15, 0.7, 0.9, STEEL, { x: 1.6, y: 0.4 })
+      .box(DECK, 0.18, 1, DARK, { y: 0 })
+      .add(new THREE.CylinderGeometry(0.4, 0.4, LOG, 8), '#8a6540', { y: 0.49, z: LOG_Z, rz: Math.PI / 2 })
+      .add(new THREE.CylinderGeometry(0.34, 0.34, LOG + 0.04, 8), END, { y: 0.49, z: LOG_Z, rz: Math.PI / 2 })
+      .box(0.15, 0.8, 0.15, STEEL, { x: -1.1, y: 0.45, z: LOG_Z - 0.48 })
+      .box(0.15, 0.8, 0.15, STEEL, { x: 1.1, y: 0.45, z: LOG_Z - 0.48 })
       .mesh(),
   );
   group.add(carriage);
@@ -175,19 +204,20 @@ export function buildSawmill(group, obstacles) {
     const working = night <= 0.5;
     state.time += dt;
     colliders.length = 0;
-    // The carriage goes forward through the blade slowly and comes back quicker, and rests at each end.
-    let x = -2.3;
+    // The carriage takes the log forward past the blade slowly and comes back quicker, and rests
+    // at each end, where the log is clear of the blade.
+    let x = -RUN;
     if (working) {
       state.saw += dt;
       const round = state.saw % 16;
-      if (round < 8) x = -2.3 + (4.6 * round) / 8;
-      else if (round < 11) x = 2.3 - (4.6 * (round - 8)) / 3;
+      if (round < 8) x = -RUN + (2 * RUN * round) / 8;
+      else if (round < 11) x = RUN - (2 * RUN * (round - 8)) / 3;
     }
-    const cutting = working && state.saw % 16 > 2.5 && state.saw % 16 < 8;
-    const spot = local(x + 0.2, -5.4);
-    carriage.position.set(spot.x, mill.ground(0, -5.4) + 0.97, spot.z);
-    if (cutting) spinner.children[0].rotation.x += dt * 20;
-    else spinner.children[0].rotation.x += dt * 1.5 * (working ? 1 : 0);
+    const cutting = working && state.saw % 16 < 8;
+    const spot = local(x, BENCH_Z);
+    carriage.position.set(spot.x, mill.ground(0, BENCH_Z) + 0.97, spot.z);
+    // The blade turns down into the log as it comes, fast in the cut and idling between.
+    blade.rotation.z -= dt * (cutting ? 20 : working ? 3 : 0);
 
     // The forklift's round, stopping while a car is in its way.
     const front = forkAt(state.lorryZ - 2.5);
