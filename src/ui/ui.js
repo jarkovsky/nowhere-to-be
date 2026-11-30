@@ -6,6 +6,7 @@ import { CRUISE_SPEED_NAMES } from '../core/driving.js';
 import { CAR_COLORS } from '../vehicles/car.js';
 import { COLORS, DECORATIONS, VEHICLES } from '../core/journal.js';
 import { roofArt } from './art.js';
+import { badgeMarkup } from './mapart.js';
 
 const $ = id => document.getElementById(id);
 
@@ -53,6 +54,7 @@ export function createUI({ journal, pictures, on }) {
   $('corner-map').addEventListener('click', () => on.openMap());
   for (const button of menu.querySelectorAll('[data-resume]')) button.addEventListener('click', () => on.resume());
   $('wake').addEventListener('click', () => on.wake());
+  $('unhitch').addEventListener('click', () => on.unhitch());
   menu.addEventListener('cancel', event => {
     event.preventDefault();
     if (!menu.querySelector('[data-page="main"]').hidden) on.resume();
@@ -268,6 +270,15 @@ export function createUI({ journal, pictures, on }) {
       $('tilt-status').textContent = message;
       $('tilt-status').hidden = !message;
       document.body.classList.toggle('tilting', state.enabled);
+    },
+    /** Shows the button that leaves the trailer on the car, with its picture (see TOW_PICTURES), or hides it with null. */
+    setUnhitch(picture) {
+      const button = $('unhitch');
+      button.hidden = !picture;
+      if (!picture || button.dataset.picture === picture.id) return;
+      button.dataset.picture = picture.id;
+      button.style.setProperty('--badge', picture.color);
+      button.innerHTML = badgeMarkup(picture);
     },
     setCamping(camping) {
       document.body.classList.toggle('camping', camping);

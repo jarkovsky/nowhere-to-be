@@ -11,7 +11,7 @@ import { createJournal } from './core/journal.js';
 import { carriedHeight, unsettle } from './core/chassis.js';
 import { createRide, fitRide, placeRide, stepRide } from './core/ride.js';
 import { settleWheels } from './core/suspension.js';
-import { clearBehind, easeDown, loaded, release } from './core/hitch.js';
+import { clearBehind, easeDown, letGo as letGoOfTrailer, loaded, release } from './core/hitch.js';
 import { createTrailerState, hangTrailer, swingOf } from './core/trailer.js';
 import { createControls } from './input/controls.js';
 import { createLook } from './input/look.js';
@@ -197,6 +197,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       pause: () => pause(),
       resume,
       wake,
+      unhitch: () => letGoOfTrailer(trailers.set),
       camp: stayTheNight,
       home: homeFromMenu,
       sound: toggleSound,
@@ -340,6 +341,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     if (action === 'cruise') toggleCruise();
     if (action === 'invite') friends.inviteNearest();
     if (action === 'winch') winch.press();
+    if (action === 'unhitch') letGoOfTrailer(trailers.set);
     return true;
   }
 
@@ -692,6 +694,15 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     state.handling = loadedHandling;
   }
 
+  /** The trailer's button shows while one is on the ball, until it has been asked to let go. */
+  let unhitchShown = null;
+  function showUnhitch() {
+    const kind = towing && towing.link >= 1 && !trailers.set.letting ? towing.kind : null;
+    if (kind === unhitchShown) return;
+    unhitchShown = kind;
+    ui.setUnhitch(kind ? TOW_PICTURES[kind] : null);
+  }
+
   /** The map shows where the trailer on the car is to go. */
   function markDestination() {
     const place = trailers.set.mark;
@@ -974,6 +985,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       syncTow();
       easeDown(state, trailers.set.cap, dt);
       markDestination();
+      showUnhitch();
       mudHole.update(dt, state, input, car, trailer);
       // A stranded traveller hooks onto the car as it passes, and the car pulls it out of the ditch.
       stranded.update(dt, state, car, trailer, { others: friends.points, busy: mudHole.holding() || ferry.holding() });
