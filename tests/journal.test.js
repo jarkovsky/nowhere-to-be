@@ -46,6 +46,11 @@ test('corrupt or edited saves fall back to safe values', () => {
   assert.equal(cleaned.camp, false);
 });
 
+test('a save that still lists the gnome roof item loads with it dropped', () => {
+  assert.deepEqual(sanitise({ decorations: ['gnome', 'flag', 'teddy'] }).decorations, ['flag', 'teddy']);
+  assert.deepEqual(sanitise({ decoration: 'gnome' }).decorations, []);
+});
+
 test('saves from before roof items could be combined keep their single item', () => {
   assert.deepEqual(sanitise({ decoration: 'teddy' }).decorations, ['teddy']);
   assert.deepEqual(sanitise({ decoration: 'none' }).decorations, []);

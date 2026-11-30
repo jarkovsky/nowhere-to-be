@@ -5,6 +5,7 @@
 import { clamp, fractalNoise, lerp, smoothstep } from '../core/math.js';
 import * as layout from '../world/layout.js';
 import { snowCover, terrainHeight, waterLevel } from '../world/terrain.js';
+import { ROCK_PIECES } from '../world/rockplan.js';
 
 const {
   AIRFIELD,
@@ -19,9 +20,13 @@ const {
   FIELD_PLOTS,
   FERRY_LANE,
   FJORD,
+  FOOT_TOWN,
+  FOOTHILLS,
   GRAVEL,
   inFjord,
+  inFoothills,
   inLakeland,
+  inRocktown,
   LAKE,
   LAKELAND,
   LOFOTEN,
@@ -32,6 +37,7 @@ const {
   RAILWAY,
   RIVERS,
   ROAD,
+  ROCKTOWN,
   SPRING,
   TRACKS,
   VALLAVIK,
@@ -52,19 +58,27 @@ export const MAP_SCALE = SIZE / (2 * MAP_EXTENT);
 
 /**
  * Smaller pictures of places out past the fence, drawn at their real positions: the Lofoten
- * coast and the lakeland, each `half` metres each way from its middle and `px` pixels square, so
- * it is a little sharper than the valley. The valley's picture stays as it is.
+ * coast, the lakeland, the rock town and the foothills, each `half` metres each way from its
+ * middle and `px` pixels square, so it is a little sharper than the valley. The valley's picture
+ * stays as it is.
  */
 export const MAP_INSETS = [
   { id: 'lofoten', x: LOFOTEN.x, z: LOFOTEN.z, half: 380, px: 1024 },
   { id: 'lakeland', x: LAKELAND.x, z: LAKELAND.z, half: LAKELAND.radius + 44, px: 1024 },
+  { id: 'rocktown', x: ROCKTOWN.x, z: ROCKTOWN.z, half: ROCKTOWN.radius + 44, px: 1024 },
+  { id: 'foothills', x: FOOTHILLS.x, z: FOOTHILLS.z, half: FOOTHILLS.radius + 44, px: 1024 },
 ];
 
-/** The fences on the map, as circles: the valley's, round the Lofoten coast and round the lakeland. */
+/**
+ * The fences on the map, as circles: the valley's, round the Lofoten coast, the lakeland, the rock
+ * town and the foothills.
+ */
 const FENCES = [
   { x: 0, z: 0, radius: VALLEY_RADIUS },
   { x: LOFOTEN.x, z: LOFOTEN.z, radius: LOFOTEN.radius },
   { x: LAKELAND.x, z: LAKELAND.z, radius: LAKELAND.radius },
+  { x: ROCKTOWN.x, z: ROCKTOWN.z, radius: ROCKTOWN.radius },
+  { x: FOOTHILLS.x, z: FOOTHILLS.z, radius: FOOTHILLS.radius },
 ];
 
 export const PAPER = '#efe9d6';
@@ -283,6 +297,76 @@ export const PLACE_ICONS = {
     color: BLUE,
     d: 'M5 4.5h14M8.5 4.5V13M12 4.5V15M15.5 4.5V13M3.5 19.5q2.1-1.8 4.2 0t4.3 0 4.3 0 4.2 0',
   },
+  // The rock town: three sandstone towers, the lake in the old sand pit with its beach, the castle
+  // rock and the falls in the scarp.
+  rocktown: {
+    name: 'Adršpach',
+    color: BROWN,
+    d: 'M2.5 20.5h19M4.5 20.5V9.5q0-3 2-3t2 3v11M10 20.5V6q0-3 2-3t2 3v14.5M15.5 20.5V11q0-2.5 2-2.5t2 2.5v9.5',
+  },
+  'rock-lake': {
+    name: 'Pískovna',
+    color: BLUE,
+    d: 'M3 15.5q4.5-4 9-4t9 4M2.5 19.5q2.1-1.8 4.2 0t4.3 0 4.3 0 4.2 0M7 8.5l2-3 2 3M13 7.5l2-3 2 3',
+  },
+  'rock-castle': {
+    name: 'Střmen',
+    color: BROWN,
+    d: 'M3 20.5q1-6 4-8.5h10q3 2.5 4 8.5ZM8 12V7.5h2.5v2h3v-2H16V12',
+  },
+  'rock-falls': {
+    name: 'Rock falls',
+    color: BLUE,
+    d: 'M4.5 3.5v17M19.5 3.5v17M9 4.5V13M12 4.5V15M15 4.5V13M7 19.5q1.2-1.4 2.5 0t2.5 0 2.5 0 2.5 0',
+  },
+  // The foothills: the village, with its church, the dam with the water behind it, the station
+  // with a steam engine, the chateau on its knoll, the mill's wheel and the quarry's terraces.
+  foothills: {
+    name: 'Rokytnice',
+    color: RED,
+    d: 'M2.5 20.5h19M4 20.5V11l4-3 4 3v9.5M8 8V3.5M6.5 5h3M12 20.5V13.5h8v7M14.5 20.5v-3h3v3',
+  },
+  'foot-dam': {
+    name: 'Dam',
+    color: BLUE,
+    d: 'M3 5.5q1.5-1.2 3 0t3 0 3 0 3 0 3 0 3 0M4 8.5h16l-2.5 12h-11ZM9 12.5h6M9.5 16.5h5',
+  },
+  'foot-station': {
+    name: 'Station',
+    color: SLATE,
+    d: 'M2.5 17.5h19M4.5 17.5v-7h7v7M11.5 13h7.5v4.5M6 10.5V6.5h4v4M15.5 13V9M5.5 20a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M15.5 20a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0',
+  },
+  'foot-chateau': {
+    name: 'Doudleby',
+    color: BROWN,
+    d: 'M2.5 20.5h19M4 20.5v-9l2-2.5 2 2.5v9M16 20.5v-9l2-2.5 2 2.5v9M8 20.5v-7h8v7M11 20.5v-3h2v3M8 13.5l4-3 4 3',
+  },
+  'foot-mill': {
+    name: 'Mill',
+    color: BLUE,
+    d: 'M5.5 12a6.5 6.5 0 1 0 13 0 6.5 6.5 0 1 0-13 0M12 5.5v13M5.5 12h13M7.4 7.4l9.2 9.2M16.6 7.4l-9.2 9.2',
+  },
+  'foot-tunnel': {
+    name: 'Old tunnel',
+    color: BROWN,
+    d: 'M2.5 20.5h19M4 20.5V11a8 8 0 0 1 16 0v9.5M8.5 20.5v-5a3.5 3.5 0 0 1 7 0v5M10.5 20.5v-4M13.5 20.5v-4',
+  },
+  'foot-quarry': {
+    name: 'Quarry',
+    color: SLATE,
+    d: 'M2.5 20.5h19M2.5 20.5V7.5h5v4.5h5v4h5v4.5M15 6l2.5-2.5L20 6l-2.5 2.5Z',
+  },
+  // The farm's barn with its great door, and the sawmill's blade over a log.
+  'foot-farm': {
+    name: 'Farm',
+    color: BROWN,
+    d: 'M2.5 20.5h19M4.5 20.5V11l7.5-5 7.5 5v9.5M9 20.5v-6.5h6v6.5M9 14l6 6.5M15 14l-6 6.5',
+  },
+  'foot-sawmill': {
+    name: 'Sawmill',
+    color: BROWN,
+    d: 'M8 10.5a5 5 0 1 0 10 0 5 5 0 1 0-10 0M13 7.5v6M10 10.5h6M2.5 20.5h19M3.5 16.5h8v4h-8Z',
+  },
 };
 
 /** The places to mark on the map, most important first, with their pictures. */
@@ -291,18 +375,91 @@ export const MAP_PLACES = Object.keys(PLACE_ICONS).flatMap(id =>
 );
 
 /**
- * The stranded traveller, while it waits in its ditch: a picture like the places', and where it
- * is, which the game keeps up to date. It isn't one of the places, so it can't be picked.
+ * The pictures for the people who need help, one for each kind: a car in mud, in snow, in a
+ * ford, a fallen tree, a car with its bonnet up, and the workshop it is towed to.
  */
-export const STRANDED_MARK = {
-  id: 'stranded',
-  name: 'Stranded traveller',
-  color: '#d9822b',
-  d: 'M3 15v-3.5l2.2-3h6.6l2.8 3H20V15ZM7 15a2 2 0 0 0 4 0M13.5 15a2 2 0 0 0 4 0M2.5 20q2.4-1.8 4.8 0t4.9 0 4.8 0 4.5 0',
-  shown: false,
-  x: 0,
-  z: 0,
+export const HELP_PICTURES = {
+  ditch: {
+    id: 'stranded',
+    name: 'Stranded traveller',
+    color: '#d9822b',
+    d: 'M3 15v-3.5l2.2-3h6.6l2.8 3H20V15ZM7 15a2 2 0 0 0 4 0M13.5 15a2 2 0 0 0 4 0M2.5 20q2.4-1.8 4.8 0t4.9 0 4.8 0 4.5 0',
+  },
+  snow: {
+    id: 'stranded-snow',
+    name: 'Car in the snow',
+    color: '#5e9cc9',
+    d: 'M3 16v-3l2-2.8h5.4l2.4 2.8H16V16ZM6 16a1.8 1.8 0 0 0 3.6 0M11.4 16a1.8 1.8 0 0 0 3.6 0M2.5 20.5q4-3 9.5-1t9.5 1M19 2.5v5.5M16.6 3.9l4.8 2.7M21.4 3.9l-4.8 2.7',
+  },
+  ford: {
+    id: 'stranded-ford',
+    name: 'Car in a ford',
+    color: '#3f9cc4',
+    d: 'M5 13v-3l2-2.8h5.4l2.4 2.8H18V13ZM2.5 16.2q2.4-1.8 4.8 0t4.9 0 4.8 0 4.5 0M2.5 20.2q2.4-1.8 4.8 0t4.9 0 4.8 0 4.5 0',
+  },
+  tree: {
+    id: 'stranded-tree',
+    name: 'Fallen tree',
+    color: '#6f8f3a',
+    d: 'M3 14.5h14.5a2.6 2.6 0 0 1 0 5.2H3ZM17.6 15.9a1.2 1.2 0 0 1 0 2.4M7 14.5l-1.6-4.6M12 14.5l1.8-5M10 14.5l-.4-3.6',
+  },
+  breakdown: {
+    id: 'stranded-breakdown',
+    name: 'Broken-down car',
+    color: '#c8453a',
+    d: 'M2.5 18v-4l2.2-3h6.6l2.6 3H19v4ZM6 18a2 2 0 0 0 4 0M13 18a2 2 0 0 0 4 0M11.3 11l3.2-3.6M17.5 3.5l3 5.4h-6Z',
+  },
 };
+export const WORKSHOP_PICTURE = {
+  id: 'workshop',
+  name: 'Workshop',
+  color: '#4f7ea8',
+  d: 'M3 20.5V10l9-6 9 6v10.5ZM7.5 20.5V13.5h9v7M7.5 16.9h9',
+};
+
+/**
+ * The traveller who needs help, while it waits: a picture like the places', and where it is,
+ * which the game keeps up to date, with the picture for its kind. It isn't one of the places,
+ * so it can't be picked.
+ */
+export const STRANDED_MARK = { ...HELP_PICTURES.ditch, shown: false, x: 0, z: 0 };
+
+/** Where a broken-down car being towed is to go, while it is on the rope: the nearest workshop. */
+export const WORKSHOP_MARK = { ...WORKSHOP_PICTURE, shown: false, x: 0, z: 0 };
+
+/**
+ * The pictures for the trailers: a boat on its trailer, a hay wagon, a caravan and a pile of logs, each
+ * shown at the place it is for while the car has it hitched.
+ */
+export const TOW_PICTURES = {
+  boat: {
+    id: 'trailer-boat',
+    name: 'Boat trailer',
+    color: BLUE,
+    d: 'M3 12.5h18l-3 4.2H6ZM12 12.5V5l5.5 7.5M9.3 20.4a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0',
+  },
+  hay: {
+    id: 'trailer-hay',
+    name: 'Hay wagon',
+    color: BROWN,
+    d: 'M3 15.5h18M4.5 15.5V10h15v5.5M8.5 10V6.5h7V10M6.5 19.3a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 1 0-3.6 0M13.9 19.3a1.8 1.8 0 1 0 3.6 0 1.8 1.8 0 1 0-3.6 0',
+  },
+  caravan: {
+    id: 'trailer-caravan',
+    name: 'Caravan',
+    color: GREEN,
+    d: 'M3 17V9.5a2 2 0 0 1 2-2h10.5a4 4 0 0 1 4 4V17ZM6.5 11h4M9 20a2 2 0 1 0 4 0 2 2 0 1 0-4 0M2 17h1',
+  },
+  logs: {
+    id: 'trailer-logs',
+    name: 'Firewood trailer',
+    color: '#b0702e',
+    d: 'M4 16.5h16M5.5 16.5v-3.2h13v3.2M7 13.3v-3h10v3M9.2 10.3V7.2h5.6v3.1M7.2 20.3a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0M13.6 20.3a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0',
+  },
+};
+
+/** The trailer the car has hitched, at the place it is for: its picture and where, kept up to date by the game. */
+export const TOW_MARK = { ...TOW_PICTURES.hay, shown: false, x: 0, z: 0 };
 
 /** A place's badge as markup: the coloured circle comes from CSS (`--badge`). */
 export function badgeMarkup({ d, solid }) {
@@ -370,6 +527,39 @@ function shapeOf(paths, step) {
 function boxes(list) {
   const shape = new Path2D();
   for (const { x0, x1, z0, z1 } of list) shape.rect(x0, z0, x1 - x0, z1 - z0);
+  return shape;
+}
+
+/** The foothills' village as one Path2D in world metres: its houses, the church, the pub and the chateau's house round its courtyard, as the buildings stand. */
+function footBuildings() {
+  const shape = new Path2D();
+  // A rectangle `x0` to `x1` across and `z0` to `z1` out of the front of a site, turned as the site is.
+  const slab = ({ x, z, rotation }, x0, x1, z0, z1) => {
+    const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+    const corners = [
+      [x0, z0],
+      [x1, z0],
+      [x1, z1],
+      [x0, z1],
+    ].map(([lx, lz]) => [x + lx * cos + lz * sin, z - lx * sin + lz * cos]);
+    corners.forEach(([px, pz], i) => (i ? shape.lineTo(px, pz) : shape.moveTo(px, pz)));
+    shape.closePath();
+  };
+  for (const house of FOOTHILLS.village.houses) slab(house, -4, 4, -4.4, 1.2);
+  const { church, pub } = FOOTHILLS.village;
+  const { chateau } = FOOTHILLS;
+  slab(church, -3.3, 3.3, -8.5, 2.8);
+  slab(church, -2.3, 2.3, 2.7, 7.3);
+  slab(pub, -6.25, 6.25, -6, -0.8);
+  // The chateau's four ranges, in a frame whose middle is the courtyard's.
+  const { court, front, rear, centre } = FOOT_TOWN.chateau;
+  const [cos, sin] = [Math.cos(chateau.rotation), Math.sin(chateau.rotation)];
+  const yard = { x: chateau.x + centre * sin, z: chateau.z + centre * cos, rotation: chateau.rotation };
+  const [outer, rearOuter] = [court + front, court + rear];
+  slab(yard, -outer, outer, court, outer);
+  slab(yard, -outer, -court, -court, court);
+  slab(yard, court, outer, -court, court);
+  slab(yard, -outer, outer, -rearOuter, -court);
   return shape;
 }
 
@@ -456,10 +646,32 @@ function mapLines() {
     ...RIVERS.map(river => ({ shape: shapeOf([river.path], 4), color: WATER, width: river.typical * 2, min: 2.5 })),
     { shape: shapeOf([CREEK], 4), color: WATER, width: CREEK_HALF_WIDTH * 2, min: 2 },
     { shape: shapeOf([BROOK], 4), color: WATER, width: BROOK_HALF_WIDTH * 2, min: 2 },
+    { shape: shapeOf([FOOTHILLS.race.path], 2), color: WATER, width: FOOTHILLS.race.halfWidth * 2, min: 1.5 },
+    // The foothills' dam, a wall of stone across the head of the stream's valley.
+    {
+      shape: segment(FOOTHILLS.dam.from.x, FOOTHILLS.dam.from.z, FOOTHILLS.dam.to.x, FOOTHILLS.dam.to.z),
+      color: '#b9b4a1',
+      width: 12,
+      min: 3.6,
+      casing: 1.4,
+      edge: '#7e7a6b',
+    },
     // The tracks: brown dashes on a pale verge, so they show on the woods as well as the meadows.
     { shape: shapeOf(tracks), color: '#f3ead0', width: 4.2, min: 3.4 },
     { shape: shapeOf(tracks), color: '#94704a', width: 2.6, min: 1.8, dash: [6, 4] },
     { shape: shapeOf(GRAVEL), color: '#e6d9b4', width: 6.8, min: 3.2, casing: 1.6, edge: '#a08d6b' },
+    // The old line's tunnel, a band of brick over its track where it goes through the hill.
+    {
+      shape: (() => {
+        const [from, to] = [-22, 22].map(d => FOOTHILLS.oldLine.at(FOOTHILLS.oldTunnel.s + d));
+        return segment(from.x, from.z, to.x, to.z);
+      })(),
+      color: '#b0654a',
+      width: 6,
+      min: 4,
+      casing: 1.2,
+      edge: '#6e3d2d',
+    },
     { shape: boxes([apron, taxiway]), fill: '#d6d7d0', edge: '#8f918a' },
     { shape: buttes(), fill: '#cf9b72', edge: '#a26a46' },
     { shape: boxes([runway]), fill: '#a9aba4', edge: '#7e807a' },
@@ -472,11 +684,12 @@ function mapLines() {
     },
     { shape: tunnelMountain(), fill: '#c9c4b6', edge: '#8d877a' },
     { shape: paved, color: '#fdfcf6', width: 8.8, min: 4, casing: 1.6, edge: '#8f918a' },
+    { shape: footBuildings(), fill: '#d8bf9c', edge: '#8a6a50' },
     { shape: shapeOf([CAMP_TRAIL]), color: '#f6e7bd', width: 5.2, min: 3, casing: 1.5, edge: '#b0915c' },
     { shape: shapeOf([ROAD]), color: '#f6e7bd', width: 8.8, min: 4.5, casing: 1.6, edge: '#b0915c' },
     { shape: shapeOf(roads), color: '#fdfcf6', width: 6, min: 3.5, casing: 1.4, edge: '#8f9aa8' },
-    { shape: shapeOf([RAILWAY]), color: '#55584f', width: 2.8, min: 3 },
-    { shape: shapeOf([RAILWAY]), color: '#fbfaf5', width: 1.1, min: 1.2, dash: [5, 5] },
+    { shape: shapeOf([RAILWAY, FOOTHILLS.railway]), color: '#55584f', width: 2.8, min: 3 },
+    { shape: shapeOf([RAILWAY, FOOTHILLS.railway]), color: '#fbfaf5', width: 1.1, min: 1.2, dash: [5, 5] },
   ];
   return lines;
 }
@@ -572,6 +785,9 @@ const TINT = {
   coastRock: rgb('#838a97'),
   sand: rgb('#e8dcb2'),
   desert: rgb('#eed9a8'),
+  heath: rgb('#e5d7ad'),
+  heather: rgb('#c9aeae'),
+  sandstone: rgb('#cdb08a'),
   paper: rgb(PAPER),
   shallow: rgb('#a4d2de'),
   deep: rgb(WATER),
@@ -615,19 +831,33 @@ function groundTint(x, z, h, slope, c) {
   c[1] = TINT.meadow[1];
   c[2] = TINT.meadow[2];
   mix(c, TINT.dry, clamp(0.2 + 0.12 * Math.sin(x * 0.009 + z * 0.017) + Math.max(0, h - 15) * 0.004, 0, 1));
-  if (h > 45) mix(c, TINT.high, Math.min(1, (h - 45) / 80));
+  const foothills = inFoothills(x, z);
+  if (h > (foothills ? 80 : 45) && !inRocktown(x, z)) mix(c, TINT.high, Math.min(1, (h - (foothills ? 80 : 45)) / 80));
+  // The rock town's heath is pale sand with heather on it.
+  if (inRocktown(x, z)) {
+    mix(c, TINT.heath, 0.8);
+    mix(c, TINT.heather, smoothstep(fractalNoise(x / 44 + 6.3, z / 44 + 1.9, 2, 559), 0.5, 0.7) * 0.5);
+  }
   // The woods, with a clean edge where the trees grow thick: the same noise that decides where
   // they grow (buildTrees in scenery.js).
-  // The lakeland's woods are its own (buildLakelandScenery in scenery.js), and thinner.
+  // The lakeland's woods and the rock town's are their own (buildLakelandScenery and
+  // buildRocktownScenery in scenery.js), and thinner.
+  const rocktown = inRocktown(x, z, -60);
   const woods = inLakeland(x, z, -60)
     ? smoothstep(fractalNoise(x / 140 + 7.7, z / 140 + 2.2, 2, 463), 0.5, 0.56) * 0.7
-    : smoothstep(fractalNoise(x / 150 + 3.3, z / 150 + 8.1, 2, 5), 0.465, 0.49);
+    : rocktown
+      ? smoothstep(fractalNoise(x / 130 + 4.1, z / 130 + 8.6, 2, 547), 0.5, 0.58) * 0.6
+      : inFoothills(x, z, -60)
+        ? smoothstep(fractalNoise(x / 140 + 2.3, z / 140 + 7.1, 2, 6277), 0.5, 0.6) *
+          0.6 *
+          (foothillsField(x, z) ? 0 : 1)
+        : smoothstep(fractalNoise(x / 150 + 3.3, z / 150 + 8.1, 2, 5), 0.465, 0.49);
   const rocky = rockiness(x, z);
   // The desert, where the woods give way to sand.
   const sand = desertness(x, z);
   mix(c, TINT.woods, woods * (1 - smoothstep(h, 88, 100)) * (1 - rocky) * (1 - sand) * (1 - smoothstep(slope, 0.8, 1)));
-  mix(c, TINT.rock, smoothstep(slope, 0.6, 1.05) * 0.85);
-  mix(c, TINT.alpine, smoothstep(h, 86, 108) * 0.75);
+  mix(c, rocktown ? TINT.sandstone : TINT.rock, smoothstep(slope, 0.6, 1.05) * 0.85);
+  if (!inRocktown(x, z)) mix(c, TINT.alpine, smoothstep(h, 86, 108) * 0.75);
   if (h > 90) mix(c, TINT.snow, snowCover(x, z, h) * (1 - smoothstep(slope, 0.85, 1.3)));
   if (rocky > 0) mix(c, TINT.stone, rocky * 0.85);
   if (sand > 0) mix(c, TINT.desert, smoothstep(sand, 0.25, 0.75));
@@ -637,9 +867,19 @@ function groundTint(x, z, h, slope, c) {
   if (winter > 0) mix(c, TINT.coastRock, smoothstep(slope, 0.55, 1.1) * winter * 0.8);
   if (lakeDistance(x, z) < 2.2) mix(c, TINT.sand, 1 - smoothstep(h, LAKE.level + 0.35, LAKE.level + 1.2));
   if (inLakeland(x, z)) mix(c, TINT.sand, 1 - smoothstep(h, LAKELAND.level + 0.3, LAKELAND.level + 1));
-  const crop = r < 400 ? cropAt(x, z) : null;
+  const pond = inRocktown(x, z) ? ROCKTOWN.waterAt(x, z) : -Infinity;
+  if (pond > -Infinity) mix(c, TINT.sand, 1 - smoothstep(h, pond + 0.3, pond + 1.2));
+  const crop = r < 400 ? cropAt(x, z) : foothillsField(x, z);
   if (crop) mix(c, crop, 0.9);
 }
+
+/** The foothills' fields in their colours, as the valley's. */
+const FOOT_CROPS = { hay: rgb('#c4d58f'), grain: rgb('#e6cd82'), rape: rgb('#ecd962'), orchard: rgb('#a9c486') };
+const foothillsField = (x, z) => {
+  if (!inFoothills(x, z)) return null;
+  const plot = FOOTHILLS.plotAt(x, z);
+  return plot ? FOOT_CROPS[plot.kind] : null;
+};
 
 /** Beyond the fence the ground fades into the paper, all the way by the picture's edge. */
 const fadeBeyond = (x, z) => smoothstep(Math.hypot(x, z), VALLEY_RADIUS + 2, MAP_EXTENT - 2);
@@ -655,6 +895,14 @@ const fadeBeyondCoast = (x, z) =>
 const lakelandShows = (x, z) =>
   smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
   (1 - smoothstep(Math.hypot(x - LAKELAND.x, z - LAKELAND.z), LAKELAND.radius + 2, LAKELAND.radius + 40));
+/** The same for the rock town's. */
+const rocktownShows = (x, z) =>
+  smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
+  (1 - smoothstep(Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z), ROCKTOWN.radius + 2, ROCKTOWN.radius + 40));
+/** And the foothills'. */
+const foothillsShows = (x, z) =>
+  smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
+  (1 - smoothstep(Math.hypot(x - FOOTHILLS.x, z - FOOTHILLS.z), FOOTHILLS.radius + 2, FOOTHILLS.radius + 40));
 
 /**
  * A picture's place in the world and how it is painted: its square's corner (x0, z0), `size`
@@ -663,9 +911,43 @@ const lakelandShows = (x, z) =>
  * lines are clipped to the `fences` given.
  */
 function regions() {
-  const [inset, land] = MAP_INSETS;
+  const [inset, land, rocks, hills] = MAP_INSETS;
+  const hillSquare = {
+    x0: hills.x - hills.half,
+    x1: hills.x + hills.half,
+    z0: hills.z - hills.half,
+    z1: hills.z + hills.half,
+  };
   const square = { x0: land.x - land.half, x1: land.x + land.half, z0: land.z - land.half, z1: land.z + land.half };
+  const rockSquare = {
+    x0: rocks.x - rocks.half,
+    x1: rocks.x + rocks.half,
+    z0: rocks.z - rocks.half,
+    z1: rocks.z + rocks.half,
+  };
   return {
+    foothills: {
+      x0: hillSquare.x0,
+      z0: hillSquare.z0,
+      size: 2 * hills.half,
+      px: hills.px,
+      fade: () => 0,
+      shows: foothillsShows,
+      fences: [FENCES[4]],
+      boxes: [{ ...hillSquare, only: (x, z) => inFoothills(x, z, 2) }],
+    },
+    rocktown: {
+      x0: rockSquare.x0,
+      z0: rockSquare.z0,
+      size: 2 * rocks.half,
+      px: rocks.px,
+      fade: () => 0,
+      shows: rocktownShows,
+      fences: [FENCES[3]],
+      boxes: [{ ...rockSquare, only: (x, z) => inRocktown(x, z, 2) }],
+      marks: ROCK_PIECES,
+      camp: true,
+    },
     lakeland: {
       x0: square.x0,
       z0: square.z0,
@@ -775,6 +1057,84 @@ function* paintWater(ctx, region, box) {
  * frames: the ground shaded by the lie of the land as if lit from the north-west, the still
  * water, then the lines. Returns the finished canvas.
  */
+const ROCK_MARK = '#d9c9a6';
+const ROCK_MARK_EDGE = '#8d7a5a';
+
+/**
+ * Small rock marks, a paler fill with a darker edge, one for each tower of sandstone and a longer one
+ * along each buttress of the scarp, with the ctx already set to the picture's metres.
+ */
+function drawRockMarks(ctx, pieces) {
+  ctx.lineCap = 'round';
+  for (const { kind, solid } of pieces) {
+    const [x0, z0, x1, z1] =
+      solid.ax === undefined ? [solid.x, solid.z, solid.x, solid.z] : [solid.ax, solid.az, solid.bx, solid.bz];
+    const width = kind === 'buttress' ? 4.4 : Math.max(3.4, solid.radius * 1.5);
+    ctx.beginPath();
+    ctx.moveTo(x0, z0);
+    ctx.lineTo(x1, z1);
+    ctx.strokeStyle = ROCK_MARK_EDGE;
+    ctx.lineWidth = width + 1.4;
+    ctx.stroke();
+    ctx.strokeStyle = ROCK_MARK;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+}
+
+const CAMP_COLORS = { tent: '#c2553a', wood: '#7a5a3a', sand: '#d9b46a', edge: '#6b4e2e' };
+
+/**
+ * The little marks of the rock town's camp and beach: a tent for each of the camp's tents, the jetty
+ * as a line with three squares for the bathing huts beside the track, and a cone of sand at the pit, with
+ * the ctx already set to the picture's metres.
+ */
+function drawCampMarks(ctx) {
+  const { camp, beach, pit } = layout.ROCKCAMP;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const fill = (color, edge) => {
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+  };
+  for (const tent of camp.tents) {
+    ctx.beginPath();
+    ctx.moveTo(tent.x, tent.z - 3.4);
+    ctx.lineTo(tent.x + 3.2, tent.z + 2.4);
+    ctx.lineTo(tent.x - 3.2, tent.z + 2.4);
+    ctx.closePath();
+    fill(CAMP_COLORS.tent, CAMP_COLORS.edge);
+  }
+  const jetty = beach.jetty;
+  const tip = beach.at(-10, jetty.length - 1.6);
+  const root = beach.at(-10, -1.6);
+  ctx.beginPath();
+  ctx.moveTo(root.x, root.z);
+  ctx.lineTo(tip.x, tip.z);
+  ctx.strokeStyle = CAMP_COLORS.edge;
+  ctx.lineWidth = 4.4;
+  ctx.stroke();
+  ctx.strokeStyle = CAMP_COLORS.wood;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  for (const t of [0, 0.5, 1]) {
+    const x = beach.huts.a.x + (beach.huts.b.x - beach.huts.a.x) * t;
+    const z = beach.huts.a.z + (beach.huts.b.z - beach.huts.a.z) * t;
+    ctx.beginPath();
+    ctx.rect(x - 2, z - 2, 4, 4);
+    fill('#f1e8cf', CAMP_COLORS.edge);
+  }
+  // The cone stands 9.2 m along the pit's own -X from the machine, and 0.6 m to one side.
+  const [sin, cos] = [Math.sin(pit.rotation), Math.cos(pit.rotation)];
+  const cone = { x: pit.x - 9.2 * cos + 0.6 * sin, z: pit.z + 9.2 * sin + 0.6 * cos };
+  ctx.beginPath();
+  ctx.arc(cone.x, cone.z, 4.2, 0, Math.PI * 2);
+  fill(CAMP_COLORS.sand, CAMP_COLORS.edge);
+}
+
 function* paintRegion(region) {
   // The ground's colours are worked out at half the pixels and smoothed up: the height grid is 4 m apart anyway.
   const half = region.px / 2;
@@ -834,17 +1194,21 @@ function* paintRegion(region) {
   const scale = region.px / region.size;
   ctx.setTransform(scale, 0, 0, scale, -region.x0 * scale, -region.z0 * scale);
   drawMapLines(ctx, scale, region.fences);
+  if (region.marks) drawRockMarks(ctx, region.marks);
+  if (region.camp) drawCampMarks(ctx);
   return picture;
 }
 
 /** Paints the valley's picture and then the insets', one after the other. */
 function* paintPicture() {
-  const { valley, lofoten, lakeland } = regions();
+  const { valley, lofoten, lakeland, rocktown, foothills } = regions();
   const canvas = yield* paintRegion(valley);
   const insets = [];
   for (const [inset, region] of [
     [MAP_INSETS[0], lofoten],
     [MAP_INSETS[1], lakeland],
+    [MAP_INSETS[2], rocktown],
+    [MAP_INSETS[3], foothills],
   ]) {
     insets.push({ ...inset, x0: region.x0, z0: region.z0, size: region.size, canvas: yield* paintRegion(region) });
   }

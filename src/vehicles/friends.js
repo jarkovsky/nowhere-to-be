@@ -234,6 +234,8 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
   const colliders = [];
   const points = [];
   const player = { x: 0, z: 0, heading: 0, speed: 0, size: sizeOf(playerVehicle) };
+  /** How far a trailer on the player's tow ball reaches behind it, which the friends keep back for. */
+  let playerTow = 0;
   /** The way the player has come lately, for a friend catching up. */
   const trail = createRoute();
   // The player's car as circles, its trailer's included.
@@ -828,9 +830,14 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
    */
   function update(
     dt,
-    { state, tail = [], driving, night, camera, dynamic = [], close = false, crowded = null, ferry = null },
+    { state, tail = [], driving, night, camera, dynamic = [], close = false, crowded = null, ferry = null, tow = 0 },
   ) {
     time += dt;
+    if (tow !== playerTow) {
+      playerTow = tow;
+      const base = sizeOf(playerVehicle);
+      player.size = tow ? { ...base, back: base.back + tow, long: true } : base;
+    }
     moving = dynamic;
     chasing = driving;
     closeUp = close;
@@ -916,9 +923,10 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
           // Its wheels only need to find the ground where they can be seen.
           poseCopy(friend.copy, friend, dt, distance < 70 && seen(friend, friend.x, friend.z, friend.heading));
           const lit = friend.flash > 0 && Math.sin(friend.flash * 22) > 0;
-          const braking = friend.mode === 'following' && (friend.follower.speed < -0.3 || friend.wait > 0);
+          const braking = friend.mode === 'following' && friend.wait > 0;
+          const reversing = friend.mode === 'following' && friend.follower.speed < -0.3;
           // Coming along, its lamps are on, day and night.
-          car.setLights(lit ? 1 : friend.mode === 'following' ? Math.max(night, 0.3) : 0, lit || braking);
+          car.setLights(lit ? 1 : friend.mode === 'following' ? Math.max(night, 0.3) : 0, lit || braking, reversing);
           car.animate(time);
         }
       } else {
@@ -1054,6 +1062,21 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
       moveRoute(trail, onDeck, move);
     },
     /**
+     * The player has been taken somewhere else, from the map. Friends on the ferry's deck can't
+     * follow and go back to their bays; the rest lose whoever they were following and catch up,
+     * as after a jump.
+     */
+    moved() {
+      for (const friend of [...party]) {
+        if (friend.berth || friend.leaving) {
+          party.splice(party.indexOf(friend), 1);
+          Object.assign(friend, { berth: null, leaving: false, ashore: false });
+          goHome(friend);
+        }
+      }
+      for (const friend of party) Object.assign(friend, { lost: true, lostAt: time, retry: 0 });
+    },
+    /**
      * Whether the friends coming along are all ready for the ferry to go: in their places on its
      * deck, or with no room, or nowhere near (lost, to catch up later).
      */
@@ -1097,6 +1120,7 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
       playerVehicle = vehicle;
       playerColor = color;
       player.size = sizeOf(vehicle);
+      playerTow = 0;
       const chosen = LINEUP.find(entry => fits(entry, vehicle, color));
       const next = friends.map(friend =>
         chosen && fits(chosen, friend.vehicle, friend.color)

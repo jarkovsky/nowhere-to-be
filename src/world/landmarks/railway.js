@@ -9,6 +9,7 @@ import { CROSSING_REACH, railLevel, terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { LANE } from '../../vehicles/traffic.js';
 import { framer } from './frame.js';
+import { createPosedMesh } from '../posed.js';
 
 /** Height of the top of the rails above the bed. The train's wheels stand on it. */
 export const RAIL_TOP = 0.4;
@@ -18,48 +19,90 @@ const SLEEPER = '#6f5c4a';
 const RAIL = '#8a867e';
 const STONE = '#b3ab98';
 
-/** A point beside the line: `along` metres along it, `side` metres to its right, `up` above the bed. */
-function trackside(along, side = 0, up = 0) {
-  const p = RAILWAY.offset(along, side);
-  return { x: p.x, y: railLevel(along) + up, z: p.z, ry: Math.atan2(p.dx, p.dz) };
+/** A way to find a point beside a line: `along` metres along it, `side` metres to its right, `up` above the bed. */
+export function tracksideOf(line, level) {
+  return (along, side = 0, up = 0) => {
+    const p = line.offset(along, side);
+    return { x: p.x, y: level(along) + up, z: p.z, ry: Math.atan2(p.dx, p.dz) };
+  };
 }
 
-function buildTrack(parts) {
-  const onRoad = s => Math.abs(s - LEVEL_CROSSING.s) < CROSSING_REACH;
-  const end = RAILWAY.length;
-  for (let s = 0; s < end; s += 2) {
-    if (onRoad(s + 1)) continue;
-    // Ballast in short lengths, so it follows the curves and the climb.
-    const a = trackside(s);
-    const b = trackside(Math.min(s + 2.1, end));
-    parts.beam({ ...a, y: a.y + 0.02 }, { ...b, y: b.y + 0.02 }, 3.2, BALLAST, 0.3);
-  }
-  for (let s = 0.4; s < end; s += 0.65) {
-    if (!onRoad(s)) parts.box(2.5, 0.12, 0.24, SLEEPER, trackside(s, 0, 0.22));
-  }
-  for (const side of [-GAUGE / 2, GAUGE / 2]) {
-    for (let s = 0; s < end; s += 1) {
-      const a = trackside(s, side, RAIL_TOP - 0.07);
-      const b = trackside(Math.min(s + 1, end), side, RAIL_TOP - 0.07);
-      parts.beam(a, b, 0.1, RAIL, 0.14);
+const trackside = tracksideOf(RAILWAY, railLevel);
+
+/**
+ * Ballast, sleepers and two rails along `line` from `from` to `to` metres, at the heights `level`
+ * gives. `skip(s)` leaves out the ballast and sleepers where it is true (the rails go on): where a
+ * road crosses, which has panels laid instead (see layPanels); `skipRails(s)` leaves out the rails. Each of the three can be left out,
+ * and the ballast and the rails are cut in lengths of `step` metres, which can be longer on a line
+ * that is only seen from far off.
+ */
+export function layTrack(
+  parts,
+  line,
+  level,
+  {
+    from = 0,
+    to = line.length,
+    skip = () => false,
+    skipRails = () => false,
+    ballast = true,
+    sleepers = true,
+    rails = true,
+    step = 2,
+  } = {},
+) {
+  const at = tracksideOf(line, level);
+  if (ballast) {
+    for (let s = from; s < to; s += step) {
+      if (skip(s + step / 2)) continue;
+      // Ballast in short lengths, so it follows the curves and the climb.
+      const a = at(s);
+      const b = at(Math.min(s + step + 0.1, to));
+      parts.beam({ ...a, y: a.y + 0.02 }, { ...b, y: b.y + 0.02 }, 3.2, BALLAST, 0.3);
     }
   }
-  // Rubber panels between and beside the rails where the trail crosses.
-  const past = LEVEL_CROSSING.s + CROSSING_REACH;
-  for (let s = LEVEL_CROSSING.s - CROSSING_REACH; s < past; s += 1) {
+  if (sleepers) {
+    for (let s = from + 0.4; s < to; s += 0.65) {
+      if (!skip(s)) parts.box(2.5, 0.12, 0.24, SLEEPER, at(s, 0, 0.22));
+    }
+  }
+  if (rails) {
+    const length = Math.max(1, step / 2);
+    for (const side of [-GAUGE / 2, GAUGE / 2]) {
+      for (let s = from; s < to; s += length) {
+        if (skipRails(s + length / 2)) continue;
+        const a = at(s, side, RAIL_TOP - 0.07);
+        const b = at(Math.min(s + length, to), side, RAIL_TOP - 0.07);
+        parts.beam(a, b, 0.1, RAIL, 0.14);
+      }
+    }
+  }
+}
+
+/** Rubber panels between and beside the rails where a road crosses `line` at `s`, `reach` metres either way along it. */
+export function layPanels(parts, line, s, reach) {
+  const at = tracksideOf(line, () => 0);
+  const past = s + reach;
+  for (let along = s - reach; along < past; along += 1) {
     for (const [side, width] of [
       [0, GAUGE - 0.16],
       [-GAUGE / 2 - 0.5, 0.8],
       [GAUGE / 2 + 0.5, 0.8],
     ]) {
-      const a = trackside(s, side);
+      const a = at(along, side);
       // The last stops where the crossing does, not past it where the trail is lower.
-      const b = trackside(Math.min(s + 1, past), side);
+      const b = at(Math.min(along + 1, past), side);
       a.y = terrainHeight(a.x, a.z) + 0.1;
       b.y = terrainHeight(b.x, b.z) + 0.1;
       parts.beam(a, b, width, '#4c4f4a', 0.12);
     }
   }
+}
+
+function buildTrack(parts) {
+  const onRoad = s => Math.abs(s - LEVEL_CROSSING.s) < CROSSING_REACH;
+  layTrack(parts, RAILWAY, railLevel, { skip: onRoad });
+  layPanels(parts, RAILWAY, LEVEL_CROSSING.s, CROSSING_REACH);
 }
 
 function buildBufferStop(parts, obstacles) {
@@ -148,24 +191,47 @@ function buildPortal(parts, obstacles) {
   obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.8 }, ...walls);
 }
 
+/** The valley's crossing: the trail over the branch line. */
+const VALLEY_CROSSING = {
+  line: RAILWAY,
+  road: ROAD,
+  roadS: LEVEL_CROSSING.roadS,
+  halfWidth: ROAD_HALF_WIDTH,
+  verge: 1.2,
+  lanes: [-LANE, LANE],
+};
+
 /**
- * The crossing's warning lights and barriers. Each approach has a signal on
- * its right-hand verge, with a half barrier that lowers across its own lane.
+ * The crossing's warning lights and barriers, where `road` crosses `line` (`crossing.roadS` metres
+ * along the road): each approach has a signal on its right-hand verge, `verge` metres outside the
+ * edge of the road, with a half barrier that lowers across its own lane. The barriers are one
+ * mesh that is posed afresh as they move (with the posts too, if `fold`), and the lamps of each
+ * phase are a mesh of their own.
+ * `lanes` are the offsets of the lanes traffic waits in.
  */
-function buildCrossing(scene, parts, obstacles) {
+export function buildCrossing(scene, parts, obstacles, crossing = VALLEY_CROSSING) {
+  const { line, road, roadS, halfWidth, verge, lanes, fold = false } = crossing;
   const red = [0, 1].map(
     () => new THREE.MeshLambertMaterial({ color: '#5a1d16', emissive: '#ff3a1c', emissiveIntensity: 0 }),
   );
   const white = new THREE.MeshLambertMaterial({ color: '#cfd2cc', emissive: '#f4f7ff', emissiveIntensity: 0 });
+  const lamps = [new PartsBuilder(), new PartsBuilder(), new PartsBuilder()];
+  const [redLamp, whiteLamp] = [
+    new THREE.CylinderGeometry(0.15, 0.15, 0.06, 12),
+    new THREE.CylinderGeometry(0.11, 0.11, 0.06, 12),
+  ];
+  redLamp.rotateX(Math.PI / 2);
+  whiteLamp.rotateX(Math.PI / 2);
   const arms = [];
+  const reach = halfWidth + verge;
   for (const direction of [1, -1]) {
     // Stand back far enough to be clear of the line, whatever the crossing angle.
     let along = 4;
     let spot;
     do {
-      spot = ROAD.offset(LEVEL_CROSSING.roadS - direction * along, direction * (ROAD_HALF_WIDTH + 1.2));
+      spot = road.offset(roadS - direction * along, direction * reach);
       along += 0.5;
-    } while (RAILWAY.nearest(spot.x, spot.z).distance < 4.2 && along < 20);
+    } while (line.nearest(spot.x, spot.z).distance < 4.2 && along < 20);
     const y = terrainHeight(spot.x, spot.z);
     // The signal faces oncoming traffic.
     const facing = Math.atan2(-spot.dx * direction, -spot.dz * direction) + Math.PI;
@@ -187,42 +253,46 @@ function buildCrossing(scene, parts, obstacles) {
       [0, -0.25],
       [1, 0.25],
     ]) {
-      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 12).rotateX(Math.PI / 2), red[k]);
-      const p = at(lx, 3.45, -0.2);
-      lamp.position.set(p.x, p.y, p.z);
-      lamp.rotation.y = facing;
-      scene.add(lamp);
+      lamps[k].add(redLamp, '#ffffff', { ...at(lx, 3.45, -0.2), ry: facing });
     }
-    const moon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 12).rotateX(Math.PI / 2), white);
-    const m = at(0, 3.02, -0.17);
-    moon.position.set(m.x, m.y, m.z);
-    moon.rotation.y = facing;
-    scene.add(moon);
+    lamps[2].add(whiteLamp, '#ffffff', { ...at(0, 3.02, -0.17), ry: facing });
     obstacles.push({ x: spot.x, z: spot.z, radius: 0.35 });
 
-    // The barrier pivots on a post beside the signal and reaches almost to the middle of the trail,
+    // The barrier pivots on a post beside the signal and reaches almost to the middle of the road,
     // which is along the signal's local +X.
     const base = local(0.6, 0);
     parts.box(0.5, 1.3, 0.5, '#a9ada7', { x: base.x, y: y + 0.65, z: base.z, ry: facing });
-    const hinge = new THREE.Group();
-    hinge.position.set(base.x, y + 1.15, base.z);
-    hinge.rotation.y = facing;
-    const arm = new THREE.Group();
-    hinge.add(arm);
-    const length = ROAD_HALF_WIDTH + 1.2 - 0.6 - 0.5;
+    const length = reach - 0.6 - 0.5;
     const stripes = new PartsBuilder();
     for (let i = 0; i < 9; i++) {
       stripes.box(length / 9, 0.12, 0.08, i % 2 ? '#f2efe6' : '#c8302a', { x: 0.3 + (i + 0.5) * (length / 9) });
     }
-    arm.add(stripes.mesh());
-    scene.add(hinge);
     // Where the arm reaches when it is down, for collisions.
     const tip = local(0.9 + length, 0);
-    arms.push({ arm, collider: { ax: base.x, az: base.z, bx: tip.x, bz: tip.z, radius: 0.2 } });
+    arms.push({
+      geometry: stripes.geometry(),
+      pivot: new THREE.Matrix4()
+        .makeTranslation(base.x, y + 1.15, base.z)
+        .multiply(new THREE.Matrix4().makeRotationY(facing)),
+      collider: { ax: base.x, az: base.z, bx: tip.x, bz: tip.z, radius: 0.2 },
+    });
   }
+  // With `fold`, what stands still (the posts and the signals) is drawn with the barriers, in one call.
+  const barriers = createPosedMesh([...arms.map(arm => arm.geometry), ...(fold ? [parts.geometry()] : [])]);
+  scene.add(barriers.mesh);
+  const lit = [red[0], red[1], white];
+  lamps.forEach((builder, k) => {
+    const mesh = builder.mesh({ material: lit[k], castShadow: false, receiveShadow: false });
+    scene.add(mesh);
+  });
+  const lift = new THREE.Matrix4();
+  const pose = angle => arms.forEach((arm, i) => barriers.place(i, lift.makeRotationZ(angle).premultiply(arm.pivot)));
+  pose(Math.PI / 2);
+  if (fold) barriers.place(arms.length, new THREE.Matrix4());
+  barriers.flush();
 
   // Traffic waits short of the crossing in both lanes.
-  const blockers = [-LANE, LANE].map(side => ROAD.offset(LEVEL_CROSSING.roadS, side));
+  const blockers = lanes.map(side => road.offset(roadS, side));
   let lowered = 0; // 0 is up, 1 is down
   let closedFor = 0;
   let time = 0;
@@ -235,7 +305,8 @@ function buildCrossing(scene, parts, obstacles) {
       // The barriers wait for the lights to flash for a few seconds before coming down.
       const target = closedFor > 3 ? 1 : 0;
       lowered = Math.max(0, Math.min(1, lowered + (target ? dt / 4 : -dt / 3)));
-      for (const { arm } of arms) arm.rotation.z = (1 - Math.min(1, lowered * 1.25)) * (Math.PI / 2);
+      pose((1 - Math.min(1, lowered * 1.25)) * (Math.PI / 2));
+      barriers.flush();
       const flash = Math.floor(time * 2) % 2;
       red[0].emissiveIntensity = closed && flash === 0 ? 1.6 : 0;
       red[1].emissiveIntensity = closed && flash === 1 ? 1.6 : 0;

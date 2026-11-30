@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom, smoothstep, valueNoise } from '../../core/math.js';
-import { DESERT } from '../layout.js';
+import { DESERT, PUMPS } from '../layout.js';
 import { placeBoulder, pondLevel, terrainHeight } from '../terrain.js';
 import { PartsBuilder, prism, tintable, vertexColorMaterial } from '../build.js';
 import { foliageMaterial } from '../detail.js';
@@ -473,6 +473,8 @@ function petrolStation(scene, parts, glow, obstacles) {
     parts.box(0.8, 1.7, 0.5, RED, at(lx, 1.04, island));
     parts.box(0.84, 0.36, 0.54, WHITE, at(lx, 1.72, island));
     for (const side of [-1, 1]) {
+      // The face with a bay has its own display, lamps, nozzle and hose (see world/pumps.js).
+      if (PUMPS.some(({ frame, pump }) => frame === station && pump.x === lx && pump.side === side)) continue;
       parts.box(0.48, 0.24, 0.04, '#2c3a3f', at(lx, 1.38, island + side * 0.27));
       // A hose looping down to the nozzle in its holster.
       parts.beam(
@@ -513,7 +515,7 @@ function petrolStation(scene, parts, glow, obstacles) {
   obstacles.push({ ...local(5.8, shop + 1.7), radius: 1 });
 
   // The sign by the road, square on to it so it is seen coming both ways: a pump in white on red.
-  const sign = { x: f.x1 - 2, z: f.z1 - 3 };
+  const sign = { x: f.x1 - 0.5, z: f.z1 - 3 };
   parts.add(new THREE.CylinderGeometry(0.12, 0.14, 6.4, 8), '#7d7f79', at(sign.x, 3, sign.z));
   parts.box(0.16, 1.9, 1.9, RED, at(sign.x, 6.3, sign.z));
   for (const side of [-1, 1]) {

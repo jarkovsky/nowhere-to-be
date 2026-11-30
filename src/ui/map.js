@@ -1,10 +1,20 @@
 // The full-screen map in the menu: the valley from above, north up, with a picture for each
 // place and an arrow for the car pointing the way it faces. It opens on the car and can be
-// dragged about and zoomed with a finger, a mouse or the keys. Tapping a place's picture picks
-// it as the place to go to, which the minimap then points the way to; tapping it again lets go.
+// dragged about and zoomed with a finger, a mouse or the keys. Tapping a place's picture takes
+// the car there: the map fades to paper, and `onTravel` is told which place.
 import { clamp } from '../core/math.js';
-import { FERRY_LANE, LAKELAND, LOFOTEN, VALLEY_RADIUS } from '../world/layout.js';
-import { MAP_EXTENT, MAP_PLACES, PAPER, STRANDED_MARK, arrowMarkup, badgeMarkup, drawMapLines } from './mapart.js';
+import { FERRY_LANE, FOOTHILLS, LAKELAND, LOFOTEN, ROCKTOWN, VALLEY_RADIUS } from '../world/layout.js';
+import {
+  MAP_EXTENT,
+  MAP_PLACES,
+  PAPER,
+  STRANDED_MARK,
+  WORKSHOP_MARK,
+  TOW_MARK,
+  arrowMarkup,
+  badgeMarkup,
+  drawMapLines,
+} from './mapart.js';
 
 /** How many metres fit across the shorter side of the screen when the map opens. */
 const OPENING_SPAN = 600;
@@ -21,12 +31,14 @@ const TAP_TIME = 500;
 const FJORD_REACH = 90;
 /** How close to a picture, in CSS pixels, a tap picks it. */
 const TAP_REACH = 30;
+/** How long the map takes to fade to paper before the car is moved, in milliseconds. */
+const FADE = 400;
 
 /**
  * `page` is the map's page in the menu and `car` the car's live state, read each time the map
- * opens. `target.place` is the place picked to go to, or null; `onPick` is told when it changes.
+ * opens. `onTravel(place)` is called once a tapped place's picture has faded the map out.
  */
-export function createMapView(page, picture, car, target = { place: null }, onPick = () => {}) {
+export function createMapView(page, picture, car, onTravel = () => {}) {
   const view = page.querySelector('.map-view');
   const canvas = view.querySelector('canvas');
   const ctx = canvas.getContext('2d');
@@ -35,8 +47,21 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
   const camera = { x: 0, z: 0, scale: 1 };
   const player = { x: 0, z: 0, heading: 0 };
   let markers = null;
-  /** The stranded traveller's picture, shown while it waits. It can't be picked. */
+  /** The stranded traveller's picture, shown while it waits. It can't be tapped. */
   let stranded = null;
+  /** The workshop a car on tow is taken to, while it is. */
+  let workshop = null;
+  /** The picture of where the trailer on the car's hitch is to go, shown while there is one. */
+  let towing = null;
+  /** Gives a marker the picture of `mark`, if it has another. */
+  function showPicture(element, mark) {
+    if (element.dataset.picture === mark.id) return;
+    element.dataset.picture = mark.id;
+    element.setAttribute('aria-label', mark.name);
+    element.title = mark.name;
+    element.style.setProperty('--badge', mark.color);
+    element.innerHTML = badgeMarkup(mark);
+  }
   let open = false;
   let box = { left: 0, top: 0, width: 1, height: 1 };
   let ratio = 1;
@@ -45,29 +70,39 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
   /** While a finger or the wheel is moving the map, only the picture is drawn, which is quick. */
   let moving = false;
   let wheeling = 0;
+  /** The paper the map fades to when a place is tapped. */
+  const veil = document.createElement('div');
+  veil.className = 'map-veil';
+  view.append(veil);
+  let travelling = 0;
 
   /** The badges for the places and the car's arrow, made the first time the map opens. */
   function build() {
     markers = MAP_PLACES.map(place => {
       const marker = document.createElement('span');
       marker.className = 'map-place';
-      marker.setAttribute('role', 'img');
-      marker.setAttribute('aria-label', place.name);
-      marker.title = place.name;
+      marker.setAttribute('role', 'button');
+      marker.setAttribute('aria-label', `Go to ${place.name}`);
       marker.style.setProperty('--badge', place.color);
       marker.innerHTML = badgeMarkup(place);
-      marker.classList.toggle('chosen', target.place?.id === place.id);
+      // From the keyboard too: Tab to a picture, and Enter or Space takes the car there.
+      marker.addEventListener('keydown', event => {
+        if (event.code !== 'Enter' && event.code !== 'Space') return;
+        event.preventDefault();
+        go(place);
+      });
       layer.append(marker);
       return { place, marker };
     });
     stranded = document.createElement('span');
-    stranded.className = 'map-place';
-    stranded.setAttribute('role', 'img');
-    stranded.setAttribute('aria-label', STRANDED_MARK.name);
-    stranded.title = STRANDED_MARK.name;
-    stranded.style.setProperty('--badge', STRANDED_MARK.color);
-    stranded.innerHTML = badgeMarkup(STRANDED_MARK);
-    layer.append(stranded);
+    workshop = document.createElement('span');
+    towing = document.createElement('span');
+    for (const element of [stranded, workshop, towing]) {
+      element.className = 'map-place';
+      element.setAttribute('role', 'img');
+      layer.append(element);
+    }
+    showPicture(workshop, WORKSHOP_MARK);
     you.innerHTML = arrowMarkup();
   }
 
@@ -90,8 +125,8 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
 
   /**
    * Keeps the zoom in range and the middle of the screen inside the fence: the valley's, the
-   * lakeland's, the Lofoten coast's, or the fjord's water on the way there, which it can be
-   * panned along.
+   * lakeland's, the rock town's, the Lofoten coast's, or the fjord's water on the way there,
+   * which it can be panned along.
    */
   function settle() {
     camera.scale = clamp(camera.scale, farthest(), CLOSEST);
@@ -100,6 +135,8 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
       { x: 0, z: 0, radius: VALLEY_RADIUS },
       { x: LOFOTEN.x, z: LOFOTEN.z, radius: LOFOTEN.radius },
       { x: LAKELAND.x, z: LAKELAND.z, radius: LAKELAND.radius },
+      { x: ROCKTOWN.x, z: ROCKTOWN.z, radius: ROCKTOWN.radius },
+      { x: FOOTHILLS.x, z: FOOTHILLS.z, radius: FOOTHILLS.radius },
     ];
     let best = null;
     for (const { x, z, radius } of discs) {
@@ -156,9 +193,9 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
     for (const { place, marker } of markers) {
       const x = place.x * camera.scale;
       const y = place.z * camera.scale;
-      // The place picked to go to always shows.
-      const clear = target.place?.id === place.id || kept.every(other => Math.hypot(other.x - x, other.y - y) > size);
+      const clear = kept.every(other => Math.hypot(other.x - x, other.y - y) > size);
       marker.classList.toggle('tucked', !clear);
+      marker.tabIndex = clear ? 0 : -1;
       if (clear) kept.push({ x, y });
     }
     tidiedAt = camera.scale;
@@ -193,8 +230,15 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
     for (const { place, marker } of markers) {
       marker.style.transform = `translate(${ox + place.x * s}px, ${oy + place.z * s}px) translate(-50%, -50%)`;
     }
-    stranded.classList.toggle('tucked', !STRANDED_MARK.shown);
-    stranded.style.transform = `translate(${ox + STRANDED_MARK.x * s}px, ${oy + STRANDED_MARK.z * s}px) translate(-50%, -50%)`;
+    for (const [element, mark] of [
+      [stranded, STRANDED_MARK],
+      [workshop, WORKSHOP_MARK],
+      [towing, TOW_MARK],
+    ]) {
+      showPicture(element, mark);
+      element.classList.toggle('tucked', !mark.shown);
+      element.style.transform = `translate(${ox + mark.x * s}px, ${oy + mark.z * s}px) translate(-50%, -50%)`;
+    }
     // Forward is -Z at heading 0 and turns anticlockwise as the heading grows; the arrow points up.
     you.style.transform = `translate(${ox + player.x * s}px, ${oy + player.z * s}px) translate(-50%, -50%) rotate(${-player.heading}rad)`;
   }
@@ -212,8 +256,8 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
   /** The finger or button that went down on its own, while it might still be a tap. */
   let tap = null;
 
-  /** Picks the place whose picture is nearest (sx, sy), or lets go of it if it was already picked. */
-  function pickAt(sx, sy) {
+  /** The place whose picture is nearest (sx, sy) and within a tap's reach of it, or null. */
+  function placeAt(sx, sy) {
     const s = camera.scale;
     let best = null;
     let nearest = TAP_REACH;
@@ -224,10 +268,26 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
       const distance = Math.hypot(px - sx, py - sy);
       if (distance < nearest) [best, nearest] = [place, distance];
     }
-    if (!best) return;
-    target.place = target.place?.id === best.id ? null : best;
-    for (const { place, marker } of markers) marker.classList.toggle('chosen', target.place?.id === place.id);
-    onPick(target.place);
+    return best;
+  }
+
+  /** Shows which picture is under a finger or the pointer: `mark` is 'pressed' or 'hover'. */
+  const marked = { pressed: null, hover: null };
+  function mark(kind, place) {
+    if (marked[kind]?.id === place?.id) return;
+    marked[kind] = place;
+    for (const { place: other, marker } of markers) marker.classList.toggle(kind, other.id === place?.id);
+    if (kind === 'hover') view.classList.toggle('over-place', Boolean(place));
+  }
+
+  /** Fades the map to paper, then has the car taken to `place`. */
+  function go(place) {
+    if (travelling) return;
+    veil.classList.add('on');
+    travelling = setTimeout(() => {
+      travelling = 0;
+      onTravel(place);
+    }, FADE);
   }
 
   view.addEventListener('pointerdown', event => {
@@ -237,15 +297,26 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
     view.setPointerCapture(event.pointerId);
     const point = local(event);
     tap = pointers.size ? null : { id: event.pointerId, ...point, at: event.timeStamp };
+    mark('pressed', tap ? placeAt(point.x, point.y) : null);
     pointers.set(event.pointerId, point);
     moving = true;
     view.classList.add('dragging');
   });
   view.addEventListener('pointermove', event => {
     const last = pointers.get(event.pointerId);
-    if (!last) return;
+    if (!last) {
+      // A mouse over the map, with no button down: the picture under it lights up.
+      if (open && markers && event.pointerType === 'mouse') {
+        const point = local(event);
+        mark('hover', travelling ? null : placeAt(point.x, point.y));
+      }
+      return;
+    }
     const point = local(event);
-    if (tap && Math.hypot(point.x - tap.x, point.y - tap.y) > TAP_SLOP) tap = null;
+    if (tap && Math.hypot(point.x - tap.x, point.y - tap.y) > TAP_SLOP) {
+      tap = null;
+      mark('pressed', null);
+    }
     const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
     if (!other) panBy(point.x - last.x, point.y - last.y);
     else {
@@ -261,15 +332,18 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
   const release = event => {
     if (!pointers.delete(event.pointerId)) return;
     if (tap?.id === event.pointerId && event.type === 'pointerup' && event.timeStamp - tap.at < TAP_TIME) {
-      pickAt(tap.x, tap.y);
+      const place = placeAt(tap.x, tap.y);
+      if (place) go(place);
     }
     tap = null;
+    mark('pressed', null);
     if (pointers.size) return;
     view.classList.remove('dragging');
     moving = false;
     redraw();
   };
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(type, release);
+  view.addEventListener('pointerleave', () => mark('hover', null));
   view.addEventListener(
     'wheel',
     event => {
@@ -328,6 +402,11 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
     open() {
       if (!markers) build();
       open = true;
+      // Back from a trip it comes up at once, not faded in.
+      veil.classList.add('instant');
+      veil.classList.remove('on');
+      void veil.offsetWidth;
+      veil.classList.remove('instant');
       Object.assign(player, { x: car.x, z: car.z, heading: car.heading });
       measure();
       Object.assign(camera, { x: player.x, z: player.z, scale: opening() });
@@ -337,6 +416,10 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
     },
     close() {
       open = false;
+      clearTimeout(travelling);
+      travelling = 0;
+      mark('pressed', null);
+      mark('hover', null);
       // Whatever is left of the picture goes back to being painted a little at a time.
       if (!picture.canvas) picture.prepare(4);
       pointers.clear();
@@ -350,7 +433,7 @@ export function createMapView(page, picture, car, target = { place: null }, onPi
       camera: { ...camera },
       arrow: you.style.transform,
       shown: markers ? markers.filter(({ marker }) => !marker.classList.contains('tucked')).length : 0,
-      picked: target.place?.id ?? null,
+      travelling: Boolean(travelling),
     }),
   };
 }

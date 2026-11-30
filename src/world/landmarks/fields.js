@@ -20,9 +20,9 @@ import { gabledHouse } from './house.js';
 import { framer } from './frame.js';
 
 /** Width of one pass of the plough or the mower. */
-const LANE = 3.6;
+export const LANE = 3.6;
 /** Width of the combine's cutting table, and so of each pass it makes. */
-const HEADER = 6;
+export const HEADER = 6;
 /** Length of the cells the worked ground and the rows left behind the machines are built in. */
 const CELL = 2;
 /** How much room the machines keep between them, and how far apart along their routes that is checked. */
@@ -46,7 +46,7 @@ const INSET = 0.3;
 const FURROWS = 7;
 
 /** Ground colours: [base, stripe] for each crop. */
-const CROPS = {
+export const CROPS = {
   stubble: ['#cdbb7e', '#c1ad6f'],
   rapeseed: ['#e8ce4b', '#dcc23f'],
   young: ['#a3bc70', '#8ea85f'],
@@ -175,7 +175,7 @@ function bladeGeometry() {
  * edges `gap` apart, and out of its top `ears` apart along each row and `spread` across it,
  * rising the first of `poke` above it and up to the second more, out to `range`, each `tint`ed.
  */
-const WHEAT = {
+export const WHEAT = {
   height: 0.95,
   row: 0.6,
   furrow: 0.12,
@@ -202,7 +202,7 @@ const WHEAT = {
     return new THREE.Color(1, 0.96 - warm * 0.06, 0.88 - warm * 0.14).multiplyScalar(0.86 + random() * 0.2);
   },
 };
-const MEADOW = {
+export const MEADOW = {
   height: 0.6,
   row: 0.75,
   furrow: 0.015,
@@ -233,13 +233,13 @@ const MEADOW = {
 };
 
 /** Geometry for quads draped over the ground. Each quad is four [lx, lz] corners in the farmland's frame. */
-function drape(quads, lift) {
+export function drape(quads, lift, point = fieldPoint) {
   const positions = new Float32Array(quads.length * 18);
   const colors = new Float32Array(quads.length * 18);
   const tint = new THREE.Color();
   quads.forEach(({ corners, color }, q) => {
     const world = corners.map(([lx, lz]) => {
-      const p = fieldPoint(lx, lz);
+      const p = point(lx, lz);
       return [p.x, terrainHeight(p.x, p.z) + lift, p.z];
     });
     tint.set(color);
@@ -257,7 +257,7 @@ function drape(quads, lift) {
 }
 
 /** The fields are drawn like the ground, with its grain, a little in front of it. */
-function fieldMesh(geometry, offset) {
+export function fieldMesh(geometry, offset) {
   const material = groundMaterial({ polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
@@ -265,7 +265,7 @@ function fieldMesh(geometry, offset) {
 }
 
 /** A plot covered in rows of a crop: strips a third of a lane wide, in cells along the rows. */
-function rows(plot, [base, stripe], lane = LANE) {
+export function rows(plot, [base, stripe], lane = LANE) {
   const quads = [];
   for (let x = plot.x0; x < plot.x1 - 0.01; x += lane / 3) {
     const color = Math.round((x - plot.x0) / (lane / 3)) % 2 ? stripe : base;
@@ -291,7 +291,7 @@ function rows(plot, [base, stripe], lane = LANE) {
  * first lane runs up the plot's Z, or down it if `first` is -1, and at the end of the last
  * the machine drives on `overrun` metres, until what it pulls has done the end of the lane.
  */
-function laneRoute(plot, width = LANE, first = 1, overrun = 0) {
+export function laneRoute(plot, width = LANE, first = 1, overrun = 0) {
   const lanes = Math.floor((plot.x1 - plot.x0) / width);
   const length = plot.z1 - plot.z0;
   const turn = (Math.PI * width) / 2;
@@ -347,7 +347,7 @@ function laneRoute(plot, width = LANE, first = 1, overrun = 0) {
  * negative. A tool in front reaches into the next lane as the machine comes round the turn
  * into it; one behind finishes the end of the lane as the machine goes round.
  */
-function reached(route, here, lead) {
+export function reached(route, here, lead) {
   const { lane, along, turned } = here;
   const { length } = route;
   if (lead >= 0) {
@@ -690,14 +690,14 @@ function cropCorners(point) {
  * `build(cell, index)` with the corners of `parts`, in working order, so drawing up to the cell
  * being worked shows exactly what is done so far, its far end held at the tool.
  */
-function workedMesh(route, parts, cells, build, options) {
+function workedMesh(route, parts, cells, build, options, point = fieldPoint) {
   const starts = [];
   cells.forEach((cell, index) => {
     starts.push(parts.count);
     build(cell, index);
   });
   starts.push(parts.count);
-  const { material, uniforms } = cropMaterial(fieldPoint, options);
+  const { material, uniforms } = cropMaterial(point, options);
   const mesh = new THREE.Mesh(cropGeometry(parts.buffers), material);
   mesh.receiveShadow = true;
   return {
@@ -715,8 +715,8 @@ function workedMesh(route, parts, cells, build, options) {
  * The ploughed ground: furrows turned over down each pass, each a ridge of earth with a steep
  * side and a gentle one, lit on top and dark in the bottom between two.
  */
-function ploughedGround(plot, route) {
-  const soil = cropCorners(fieldPoint);
+export function ploughedGround(plot, route, point = fieldPoint) {
+  const soil = cropCorners(point);
   const perLane = Math.ceil(route.length / CELL);
   const pitch = route.width / FURROWS;
   const profile = [
@@ -746,6 +746,7 @@ function ploughedGround(plot, route) {
       }
     },
     { soil: true },
+    point,
   );
 }
 
@@ -754,8 +755,8 @@ function ploughedGround(plot, route) {
  * straw out of the back of the combine, or the cut grass behind the mower, `width` across and
  * `height` tall, in `colors` [top, sides].
  */
-function swaths(plot, route, colors, width, height) {
-  const straw = cropCorners(fieldPoint);
+export function swaths(plot, route, colors, width, height, point = fieldPoint) {
+  const straw = cropCorners(point);
   const across = [-0.62, -0.32, 0, 0.32, 0.62];
   const rise = [0.02, 0.17, 0.26, 0.17, 0.02].map(lift => (lift / 0.26) * height);
   const perLane = Math.ceil(route.length / CELL);
@@ -779,16 +780,23 @@ function swaths(plot, route, colors, width, height) {
     const tip = { ...corners[2], lz: corners[2].lz + beyond, lift: 0.02 };
     for (let n = 0; n < 4; n++) straw.triangle(corners[n], corners[n + 1], tip);
   };
-  return workedMesh(route, straw, cellsInOrder(plot, route), ([x0, x1, za, zb], index) => {
-    const lane = Math.floor(index / perLane);
-    const way = route.way(lane);
-    const [near, far] = way > 0 ? [za, zb] : [zb, za];
-    const a = section((x0 + x1) / 2, near, lane, way);
-    const b = section((x0 + x1) / 2, far, lane, way);
-    for (let n = 0; n < 4; n++) straw.quad(a[n], a[n + 1], b[n + 1], b[n]);
-    if (index % perLane === 0) end(a, -way * 0.6);
-    end(b, way * 0.6);
-  });
+  return workedMesh(
+    route,
+    straw,
+    cellsInOrder(plot, route),
+    ([x0, x1, za, zb], index) => {
+      const lane = Math.floor(index / perLane);
+      const way = route.way(lane);
+      const [near, far] = way > 0 ? [za, zb] : [zb, za];
+      const a = section((x0 + x1) / 2, near, lane, way);
+      const b = section((x0 + x1) / 2, far, lane, way);
+      for (let n = 0; n < 4; n++) straw.quad(a[n], a[n + 1], b[n + 1], b[n]);
+      if (index % perLane === 0) end(a, -way * 0.6);
+      end(b, way * 0.6);
+    },
+    undefined,
+    point,
+  );
 }
 
 /**
@@ -870,7 +878,7 @@ function nearStalks(items, geometry, range, crop) {
  * `route`, in the order the machine cuts them, so starting the draw range at a later cell hides
  * those cut so far. Without a route it is one lane, never cut.
  */
-function standingCrop(plot, point, route, stand) {
+export function standingCrop(plot, point, route, stand) {
   const lanes = route ?? { lanes: 1, width: plot.x1 - plot.x0, length: plot.z1 - plot.z0, way: () => 1 };
   const random = createRandom(Math.round(plot.x0 * 31 + plot.z1 * 17));
   const crop = cropCorners(point);
@@ -1158,8 +1166,8 @@ export function wheatField(plot, point, route = null) {
 }
 
 /** The straw the combine leaves in a row down the middle of each pass, and the grass the mower leaves: [top, sides]. */
-const STRAW = [new THREE.Color('#ead99a'), new THREE.Color('#d3bd78')];
-const HAY = [new THREE.Color('#a89c56'), new THREE.Color('#918741')];
+export const STRAW = [new THREE.Color('#ead99a'), new THREE.Color('#d3bd78')];
+export const HAY = [new THREE.Color('#a89c56'), new THREE.Color('#918741')];
 
 function wheel(radius, width) {
   return new PartsBuilder()
@@ -1184,7 +1192,9 @@ export function farmTractor(color, implement) {
   const root = new THREE.Group();
   root.add(painted.mesh({ material: flatMaterial(color) }), trim.mesh());
   // The small front wheels steer.
-  const wheels = spec.wheels.map(w => addWheel(root, w, w.z < 0));
+  // A trailer's tractor has its wheels in one mesh with the rest, to save drawing each.
+  const fixed = implement === 'trailer';
+  const wheels = fixed ? [] : spec.wheels.map(w => addWheel(root, w, w.z < 0));
   const axles = spec.wheels.map(w => w.z);
   const tool = new PartsBuilder();
   tool.box(0.2, 0.15, 1.2, STEEL, { y: 0.75, z: 2.6 }); // drawbar
@@ -1201,11 +1211,35 @@ export function farmTractor(color, implement) {
         ry: 0.5,
       });
     }
+  } else if (implement === 'trailer') {
+    // A grain trailer: a tall box on a single axle, with a heap of grain showing over its top.
+    tool.box(2.5, 1.3, 4, '#5b8f4a', { y: 1.45, z: 5.2 });
+    tool.box(2.6, 0.12, 4.1, '#e8e2cf', { y: 2.15, z: 5.2 });
+    tool.add(new THREE.ConeGeometry(1.2, 0.7, 7), '#e2bf56', { y: 2.5, z: 5.2, sx: 1, sz: 1.5 });
+    for (const x of [-1.3, 1.3])
+      tool.add(new THREE.CylinderGeometry(0.62, 0.62, 0.4, 10), RUBBER, { x, y: 0.62, z: 5.9, rz: Math.PI / 2 });
+    tool.box(0.2, 0.2, 1.4, STEEL, { y: 0.9, z: 3 });
   } else {
     tool.box(LANE - 0.2, 0.3, 1.3, '#c9452f', { y: 0.4, z: 3.6 }); // mower deck
     tool.box(LANE - 0.1, 0.08, 1.4, '#3f4541', { y: 0.58, z: 3.6 });
     for (const x of [-1.6, 1.6])
       tool.add(new THREE.CylinderGeometry(0.2, 0.2, 0.15, 8), RUBBER, { x, y: 0.2, z: 4.3, rz: Math.PI / 2 });
+  }
+  if (fixed) {
+    for (const { x, z, radius, width = 0.4 } of spec.wheels) {
+      tool.add(new THREE.CylinderGeometry(radius, radius, width, 12), RUBBER, {
+        x,
+        y: radius + 0.06,
+        z,
+        rz: Math.PI / 2,
+      });
+      tool.add(new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width + 0.02, 10), '#e0c46a', {
+        x,
+        y: radius + 0.06,
+        z,
+        rz: Math.PI / 2,
+      });
+    }
   }
   root.add(tool.mesh());
   root.traverse(child => {
@@ -1346,7 +1380,7 @@ export function combineHarvester() {
 }
 
 /** Chaff blowing out of the back of the combine. One instanced mesh. */
-function chaffCloud(scene) {
+export function chaffCloud(scene) {
   const material = new THREE.MeshLambertMaterial({
     color: '#ece0b4',
     emissive: '#4a4434',
@@ -1360,7 +1394,7 @@ function chaffCloud(scene) {
 }
 
 /** Gulls that wheel round behind the plough, looking for worms. One instanced mesh. */
-function gullFlock(scene, count) {
+export function gullFlock(scene, count) {
   const parts = new PartsBuilder()
     .box(0.5, 0.16, 0.18, '#f4f3ec')
     .box(0.14, 0.12, 0.12, '#f4f3ec', { x: 0.3, y: 0.06 })

@@ -1,7 +1,7 @@
-// The parts of the world that are worked out ahead of time: the height field, the ground's colours
-// and where the long grass grows (see compile.js). They take the longest to work out and are the
-// same on every visit, so when the game is built they are worked out once and kept in a file, and
-// a page fetches the file. Where there is no file (in Node, for the tests and for making the file
+// The parts of the world that are worked out ahead of time: the height field, the ground's colours,
+// where the long grass grows and where the rock town's and the foothills' rails run (see compile.js). They take the
+// longest to work out and are the same on every visit, so when the game is built they are worked
+// out once and kept in a file, and a page fetches the file. Where there is no file (in Node, for the tests and for making the file
 // itself) or it can't be read, each part is worked out where it is first wanted, as it would be.
 import { unpack } from './pack.js';
 

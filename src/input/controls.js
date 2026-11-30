@@ -24,6 +24,7 @@ const ACTION_KEYS = {
   KeyM: 'sound',
   KeyE: 'cruise',
   KeyF: 'invite',
+  KeyT: 'winch',
 };
 
 const KONAMI = [

@@ -8,6 +8,7 @@ import {
   LAKE,
   ROAD,
   ROAD_HALF_WIDTH,
+  GRAVEL_HALF_WIDTH,
   CREEK,
   CREEK_HALF_WIDTH,
   BROOK,
@@ -25,8 +26,12 @@ import {
   HEAPS,
   RIVERS,
   LAKELAND,
+  ROCKTOWN,
+  FOOTHILLS,
   SPANS,
   inLakeland,
+  inRocktown,
+  inFoothills,
   ROCK_GATE,
   ROCK_FIN,
   FJORD,
@@ -64,6 +69,8 @@ const {
   heights,
   desert: desertBox,
   lakeland: lakelandBox,
+  rocktown: rocktownBox,
+  foothills: foothillsBox,
   tunnel: tunnelBox,
   pondLevels,
   riverWater,
@@ -96,17 +103,24 @@ const LEGACY_FROM = 1060;
 const LAKELAND_FROM = { x: AXIS[lakelandBox.ix0], z: AXIS[lakelandBox.iz0] };
 
 /**
+ * The height of the land at grid point (ix, iz) as it was before the lakeland, the rock town and the
+ * foothills were laid.
+ */
+function gridBefore(ix, iz) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox, foothillsBox]) {
+    if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) return before[(iz - iz0) * columns + ix - ix0];
+  }
+  return heights[iz * GRID + ix];
+}
+
+/**
  * The height of the land at a point as it was before the lakeland was laid, between the grid
  * points there were then (see legacyLines).
  */
 function heightBeforeLakeland(x, z) {
-  const { ix0, ix1, iz0, iz1, columns, before } = lakelandBox;
   const [x0, x1, u] = legacyLines(x);
   const [z0, z1, v] = legacyLines(z);
-  const at = (ix, iz) =>
-    ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1
-      ? before[(iz - iz0) * columns + ix - ix0]
-      : heights[iz * GRID + ix];
+  const at = gridBefore;
   const [a, b, c, d] = [at(x0, z0), at(x1, z0), at(x0, z1), at(x1, z1)];
   return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
 }
@@ -125,7 +139,7 @@ export function placementHeight(x, z) {
   const gz = gridCoordinate(z);
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox, rocktownBox, foothillsBox]) {
     if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) continue;
     const u = gx - ix;
     const v = gz - iz;
@@ -160,6 +174,15 @@ export function railLevel(s) {
   return lerp(railBed[i], railBed[i + 1], u - i);
 }
 
+/** Height of the foothills' railway's bed at distance `s` along its line, which is closed. */
+export function footRailLevel(s) {
+  const { footRail } = heightField;
+  const { railway } = FOOTHILLS;
+  const u = railway.wrap(s) / railway.spacing;
+  const i = Math.floor(u);
+  return lerp(footRail[i % footRail.length], footRail[(i + 1) % footRail.length], u - i);
+}
+
 /** Height of the water surface at a point, or -Infinity where it's dry. */
 export function waterLevel(x, z) {
   let level = -Infinity;
@@ -174,10 +197,29 @@ export function waterLevel(x, z) {
   if (inFjord(x, z, 6)) level = Math.max(level, FJORD.level);
   // The lakeland's lake and tarn lie wherever its ground is below their level.
   if (inLakeland(x, z) && sampleGrid(x, z) < LAKELAND.level + 0.3) level = Math.max(level, LAKELAND.level);
+  // The rock town's lake and marsh pond lie in their hollows, each at its own level.
+  if (inRocktown(x, z)) {
+    const pond = ROCKTOWN.waterAt(x, z);
+    if (sampleGrid(x, z) < pond + 0.3) level = Math.max(level, pond);
+  }
+  // So do the foothills' reservoir and fish ponds, and the mill's race is level with the stream.
+  if (inFoothills(x, z)) {
+    const pond = FOOTHILLS.waterAt(x, z);
+    if (sampleGrid(x, z) < pond + 0.3) level = Math.max(level, pond);
+    if (FOOTHILLS.race.path.isNear(x, z, FOOTHILLS.race.halfWidth + 1.5)) level = Math.max(level, raceLevel(x, z));
+  }
   PONDS.forEach((pond, i) => {
     if (Math.hypot(x - pond.x, z - pond.z) < pond.radius + 2) level = Math.max(level, pondLevels[i]);
   });
   return level;
+}
+
+/** The water in the foothills' mill race at a point by it: level with the stream's beside it. */
+const FOOT_STREAM = RIVERS.find(river => river.id === 'foot-stream');
+export function raceLevel(x, z) {
+  const { path } = FOOTHILLS.race;
+  const { x: rx, z: rz } = path.nearest(x, z).sample;
+  return riverLevel(FOOT_STREAM, FOOT_STREAM.path.nearest(rx, rz).s);
 }
 
 /** Water surface height of a pond. */
@@ -384,6 +426,7 @@ export const CROSSING_REACH = (() => {
  * builds them at these heights over the bed), and the rubber panels where the road crosses.
  */
 function trackHeight(x, z) {
+  if (FOOTHILLS.railway.isNear(x, z, 2.4)) return footTrackHeight(x, z);
   if (!RAILWAY.isNear(x, z, 2.4)) return null;
   const { sample, side } = RAILWAY.nearest(x, z);
   const off = Math.abs(side);
@@ -392,6 +435,38 @@ function trackHeight(x, z) {
   if (s < 0 || s > RAILWAY.length) return null;
   if (Math.abs(s - LEVEL_CROSSING.s) < CROSSING_REACH) return off < 1.62 ? terrainHeight(x, z) + 0.16 : null;
   const bed = railLevel(s);
+  if (off < 1.25) return bed + 0.28;
+  if (off < 1.6) return bed + 0.17;
+  return lerp(bed + 0.17, terrainHeight(x, z), (off - 1.6) / 0.5);
+}
+
+/**
+ * How far the road over each of the foothills' level crossings reaches along the line either way,
+ * allowing for the angle: the width of the gravel road and a little more.
+ */
+export const FOOT_CROSSING_REACH = FOOTHILLS.crossings.map(({ s, roadS, path }) => {
+  const rail = FOOTHILLS.railway.at(s);
+  const road = path.at(roadS);
+  return (GRAVEL_HALF_WIDTH + 0.6) / Math.abs(rail.dx * road.dz - rail.dz * road.dx);
+});
+
+/**
+ * What the tyres ride on along the foothills' railway, as along the valley's: panels where a road
+ * crosses and the sleepers and the ballast's shoulders elsewhere. Not in the tunnels or on the
+ * viaduct, which nothing drives onto.
+ */
+function footTrackHeight(x, z) {
+  const { railway, tunnels, crossings } = FOOTHILLS;
+  const { sample, side } = railway.nearest(x, z);
+  const off = Math.abs(side);
+  if (off > 2.1) return null;
+  const s = sample.s + (x - sample.x) * sample.dx + (z - sample.z) * sample.dz;
+  if (s > tunnels[0].from - 2 && s < tunnels[1].to + 2) return null;
+  for (let k = 0; k < crossings.length; k++) {
+    if (railway.apart(s, crossings[k].s) < FOOT_CROSSING_REACH[k])
+      return off < 1.62 ? terrainHeight(x, z) + 0.16 : null;
+  }
+  const bed = footRailLevel(s);
   if (off < 1.25) return bed + 0.28;
   if (off < 1.6) return bed + 0.17;
   return lerp(bed + 0.17, terrainHeight(x, z), (off - 1.6) / 0.5);

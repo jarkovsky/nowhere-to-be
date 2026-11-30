@@ -37,12 +37,41 @@ import { buildBeckFalls } from '../world/landmarks/beckfalls.js';
 import { buildCastle } from '../world/landmarks/castle.js';
 import { buildHamlet } from '../world/landmarks/hamlet.js';
 import { buildRoughGround } from '../world/landmarks/roughground.js';
+import { ROCK_DISTRICTS, buildRockDistrict } from '../world/landmarks/rocktowers.js';
+import { buildRockCastle } from '../world/landmarks/rockcastle.js';
+import { buildRockTunnel } from '../world/landmarks/rocktunnel.js';
+import { buildRockFalls } from '../world/landmarks/rockfalls.js';
+import { buildRockFolk } from '../world/landmarks/rockfolk.js';
+import {
+  FOOT_LINESIDE_SECTORS,
+  FOOT_TRACK_SECTORS,
+  buildFootCrossing,
+  buildFootLineside,
+  buildFootPortals,
+  buildFootTrack,
+  buildFootViaduct,
+  viaductHeight,
+} from '../world/landmarks/footline.js';
+import { buildFootStation, buildFootTrain } from '../world/landmarks/footstation.js';
+import { buildFootHouses } from '../world/landmarks/foothouses.js';
+import { buildFootSquare } from '../world/landmarks/footsquare.js';
+import { buildFootGarage } from '../world/landmarks/footgarage.js';
+import { buildFootChateau } from '../world/landmarks/footchateau.js';
+import { buildOldTunnel } from '../world/landmarks/oldtunnel.js';
+import { buildFootDam } from '../world/landmarks/footdam.js';
+import { buildFootMill } from '../world/landmarks/footmill.js';
+import { buildFootPonds } from '../world/landmarks/footponds.js';
 import { buildHeaps } from '../world/heaps.js';
-import { HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
+import { CRITTER_HOMES } from '../world/landmarks/critterhomes.js';
+import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
 import { drivingHeight, waterLevel } from '../world/terrain.js';
 
-/** What things stand on: the ground, the decks and heaps the car drives on, or still water. */
-export const standing = (x, z) => Math.max(drivingHeight(x, z), waterLevel(x, z));
+/** What things stand on: the ground, the decks and heaps the car drives on, still water or the foothills' viaduct. */
+export const standing = (x, z) =>
+  Math.max(drivingHeight(x, z), waterLevel(x, z), viaductHeight(x, z, true) ?? -Infinity);
+
+/** The highest the car's wheels can be at a point, up on the rock fin too, and on the foothills' viaduct's sleepers where nothing but a derailed train could go. */
+export const reachable = (x, z) => Math.max(drivingHeight(x, z, Infinity), viaductHeight(x, z, true) ?? -Infinity);
 
 export const LANDMARKS = {
   bridge: buildBridge,
@@ -98,4 +127,27 @@ export const LANDMARKS = {
   hamlet: buildHamlet,
   roughground: buildRoughGround,
   heaps: scene => buildHeaps(scene),
+  rockcastle: buildRockCastle,
+  rocktunnel: buildRockTunnel,
+  rockfalls: buildRockFalls,
+  rockfolk: buildRockFolk,
+  foothouses: buildFootHouses,
+  footsquare: buildFootSquare,
+  footgarage: buildFootGarage,
+  footchateau: buildFootChateau,
+  oldtunnel: buildOldTunnel,
+  footdam: buildFootDam,
+  footmill: buildFootMill,
+  footponds: buildFootPonds,
+  ...Object.fromEntries(ROCK_DISTRICTS.map(district => [`rocks-${district}`, buildRockDistrict(district)])),
+  ...Object.fromEntries(CRITTER_HOMES.map(home => [`critter-${home.id}`, home.build])),
+  ...Object.fromEntries(Array.from({ length: FOOT_TRACK_SECTORS }, (_, k) => [`foottrack-${k}`, buildFootTrack(k)])),
+  ...Object.fromEntries(
+    Array.from({ length: FOOT_LINESIDE_SECTORS }, (_, k) => [`footside-${k}`, buildFootLineside(k)]),
+  ),
+  footviaduct: buildFootViaduct,
+  footportals: buildFootPortals,
+  footstation: buildFootStation,
+  foottrain: buildFootTrain({ whistle: () => {} }),
+  ...Object.fromEntries(FOOTHILLS.crossings.map((_, k) => [`footcrossing-${k}`, buildFootCrossing(k)])),
 };

@@ -28,6 +28,18 @@ const PLACES = [
     'const s = L.OUTER_ROAD.nearest(L.WINTER.snowman.x, L.WINTER.snowman.z).s; const p = L.OUTER_ROAD.at(s - 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
   [
+    'snow plough',
+    'const s = L.SNOW_PLOUGH.from + 150; const p = L.OUTER_ROAD.offset(s, 1); g.teleport(p.x, p.z, Math.atan2(-L.OUTER_ROAD.at(s).dx, -L.OUTER_ROAD.at(s).dz))',
+  ],
+  [
+    'road crew',
+    'const s = L.ROAD_CREW.from - 40; const p = L.OUTER_ROAD.offset(s, 2); g.teleport(p.x, p.z, Math.atan2(-L.OUTER_ROAD.at(s).dx, -L.OUTER_ROAD.at(s).dz))',
+  ],
+  [
+    'haymaking',
+    'const p = L.HAYMAKING.local(90, -12); const q = L.HAYMAKING.local(100, 0); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))',
+  ],
+  [
     'stone bridge',
     "const b = L.BRIDGES.find(b => b.style === 'stone'); g.teleport(b.x - b.dx * 24, b.z - b.dz * 24, Math.atan2(-b.dx, -b.dz))",
   ],
@@ -74,6 +86,82 @@ const PLACES = [
   [
     'lakeland gorge',
     "const p = L.TRACKS.find(t => t.id === 'gorge').path.at(150); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'rock town square',
+    'const p = L.ROCKTOWN.road.at(L.ROCKTOWN.road.length - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'rock town beach',
+    'const b = L.ROCKCAMP.beach; const p = b.at(-30, -14); const q = b.at(0, -14); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))',
+  ],
+  [
+    'rock town trestle',
+    "const s = L.SPANS.find(s => s.id === 'rock-trestle'); const p = L.TRACKS.find(t => t.id === 'rock-loop').path.at(s.from - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'rock town lookout',
+    'const { x, z } = L.ROCKTOWN.lookout; const p = L.ROCKTOWN.paths.top.at(L.ROCKTOWN.paths.top.length - 20); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'rock town street',
+    "const p = L.TRACKS.find(t => t.id === 'rock-loop').path.at(1496); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'rock town plateau',
+    "const p = L.TRACKS.find(t => t.id === 'crawl').path.at(1150); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'rock town bog',
+    "const z = L.STALL_ZONES.find(z => z.id === 'bog-1'); const p = L.ROCKTOWN.paths.crawl.at(z.from - 14); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'foothills village',
+    'const p = L.FOOTHILLS.road.at(L.FOOTHILLS.road.length - 60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'foothills courtyard',
+    'const C = L.FOOTHILLS.chateau; const [sin, cos] = [Math.sin(C.rotation), Math.cos(C.rotation)]; g.teleport(C.x - 3 * sin, C.z - 3 * cos, C.rotation)',
+  ],
+  [
+    'foothills garage',
+    'const G = L.FOOTHILLS.garage; const [sin, cos] = [Math.sin(G.rotation), Math.cos(G.rotation)]; g.teleport(G.x + 20 * cos + 16 * sin, G.z - 20 * sin + 16 * cos, G.rotation + Math.PI / 2)',
+  ],
+  [
+    'foothills dam',
+    'const p = L.FOOTHILLS.loop.nearest(L.FOOTHILLS.dam.to.x, L.FOOTHILLS.dam.to.z).sample; g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'foothills station',
+    'const F = L.FOOTHILLS; const s = (F.station.from + F.station.to) / 2; const p = F.railway.offset(s - 40, 8); const q = F.railway.at(s); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))',
+  ],
+  [
+    'foothills quarry',
+    'const F = L.FOOTHILLS; const at = (u, v) => F.spot(...F.quarry.point(u, v)); const p = at(-30, -8); const q = at(20, 4); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))',
+  ],
+  [
+    'foothills farm',
+    'const y = L.FOOTHILLS.farm; const [dx, dz] = [Math.sin(y.rotation), Math.cos(y.rotation)]; g.teleport(y.x + dx * 26, y.z + dz * 26, Math.atan2(dx, dz))',
+  ],
+  [
+    'foothills wheat',
+    "const F = L.FOOTHILLS; const p = F.spot(F.plots.find(p => p.id === 'wheat').a0 - 12, -344); const q = F.spot(115, -344); g.teleport(p.x, p.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)))",
+  ],
+  [
+    'foothills bridge',
+    "const s = L.SPANS.find(s => s.id === 'foot-bridge'); const p = L.FOOTHILLS.loop.at(s.from - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'foothills mill',
+    "const p = L.TRACKS.find(t => t.id === 'foot-mill').path.at(125); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'foothills ponds',
+    "const p = L.TRACKS.find(t => t.id === 'foot-ponds').path.at(60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'old tunnel',
+    'const p = L.FOOTHILLS.oldLine.at(L.FOOTHILLS.oldTunnel.s - 8); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
 ];
 

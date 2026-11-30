@@ -51,7 +51,21 @@ const SURFACE_HANDLING = {
   mud: { speed: 0.7, grip: 0.7, rolling: 0.12 },
   water: { speed: 0.5, grip: 0.7, rolling: 0.06 },
   crop: { speed: 0.72, grip: 0.82, rolling: 0.06 },
+  // Ground made to stop a car until it winches itself on (see world/stall.js): the crawl gear is
+  // off here, so nothing climbs the slab however it is driven, and nothing drives out of the bog.
+  slab: { speed: 0.6, grip: 0.4, rolling: 0.06, stalls: true },
+  bog: { speed: 0.35, grip: 0.5, rolling: 0.12, stalls: true },
 };
+
+/**
+ * Wet slab: climbing it steeper than `from` to `to` (rise over the length of the slope) holds
+ * the car back a further `bite` m/s², so none gets up with a run at it, and going down steeper
+ * than `from` it is held to `descent` m/s, so it comes down calmly. Bog: a car coming into it
+ * is brought to a stop `stop` metres in, by at least `least` m/s² and with `rolling` of that
+ * already the mud's.
+ */
+const SLAB = { from: 0.25, to: 0.4, bite: 12, descent: 3.5 };
+const BOG = { stop: 3, least: 0.3, rolling: 1.2 };
 
 /** The surfaces rain makes slippery, and the most grip it takes away (a share) when the ground is soaked. */
 const WET_SLIPPERY = { road: true, track: true };
@@ -104,10 +118,22 @@ const CHANGE_DOWN = [1200, 2000];
 /** While it changes up, the engine drives the car this hard. */
 const CHANGING = 0.5;
 /**
- * Crawling up a hill too steep for it, below `speed` m/s, a vehicle can always pull as hard as the
- * hill and the ground hold it back and `spare` m/s² more, up to `most`, steeper than any track.
+ * In its low gear, up a hill too steep for it, a vehicle can always pull as hard as the hill and
+ * the ground hold it back and `spare` m/s² more, up to `most`, steeper than any track. It has
+ * that pull below `brisk` m/s on a hill that holds it back by no more than `easy` m/s², which
+ * the steepest tracks do, and below `speed` on one that holds it back by `hard` or more, which
+ * only banks off the tracks do. The pull fades away over the next `fade` m/s, so it climbs at a
+ * little over that speed.
  */
-const CRAWLER = { speed: 1.2, spare: 0.5, most: 0.8 * GRAVITY };
+const CRAWLER = {
+  speed: 2.4,
+  brisk: 4.6,
+  easy: 0.38 * GRAVITY,
+  hard: 0.52 * GRAVITY,
+  fade: 1.2,
+  spare: 0.9,
+  most: 0.8 * GRAVITY,
+};
 /**
  * Ground that rises ahead of the car this steeply (rise over run, from and to) counts as the
  * slope it is on with either end on it, where gentler ground takes both: steeper than any track,
@@ -208,6 +234,7 @@ function still() {
     changing: 0,
     held: 0,
     rocky: 0,
+    mire: 0,
     vy: 0,
     overAhead: 1,
     overAside: 1,
@@ -402,6 +429,10 @@ export function stepDriving(state, input, dt, world) {
     lateral = flatAside / state.overAside;
   }
   const startedAt = forward;
+  // Coming into a bog, it is worked out how hard the mud must hold the car back to stop it a few metres in.
+  const mired = surface === 'bog';
+  if (!mired) state.mire = 0;
+  else if (!state.mire) state.mire = Math.max(BOG.least, (forward * forward) / (2 * BOG.stop) - BOG.rolling);
   // Positive where the ground falls away to the right, so the car's weight pulls it that way: on
   // a bank no steeper than SIDEHILL, it drifts down it and has to be steered back up, but it never
   // slides off the edge of a track cut into a hillside.
@@ -461,13 +492,19 @@ export function stepDriving(state, input, dt, world) {
   // harder than the driven wheels grip. Driving all four, it can use the grip of all four.
   const driven = car.drive >= 1 ? onFront : car.drive <= 0 ? onBack : onFront + onBack;
   const traction = car.traction * grip * driven;
-  // At a crawl, though, every vehicle can creep up any hill in the valley, however heavy or
-  // low-slung it is: a small child must never be left stuck at the foot of one.
-  const creep = Math.min(CRAWLER.most, Math.max(0, rolling - hill * Math.sign(target ?? 1)) + CRAWLER.spare);
-  const crawler = creep * (1 - smoothstep(Math.abs(forward), CRAWLER.speed, CRAWLER.speed + 1)) * down;
-  const pull =
-    Math.max(Math.min(car.pull, car.power / Math.max(Math.abs(forward), 0.5), traction), crawler) *
-    (state.changing > 0 ? CHANGING : 1);
+  // In its low gear, though, every vehicle can climb any hill in the valley, however heavy or
+  // low-slung it is, briskly up a track and at a crawl up a bank: a small child must never be
+  // left stuck at the foot of one, or kept waiting long on the way up.
+  // On a bank steeper than that pull could ever take it up, it doesn't push at all: run at one,
+  // the car is stopped by it and not helped a little further up.
+  const held = Math.max(0, rolling - hill * Math.sign(target ?? 1));
+  const creep = Math.min(CRAWLER.most, held + CRAWLER.spare) * (1 - smoothstep(held, CRAWLER.most, CRAWLER.most * 1.1));
+  const low = lerp(CRAWLER.brisk, CRAWLER.speed, smoothstep(held, CRAWLER.easy, CRAWLER.hard));
+  const crawler = ground.stalls ? 0 : creep * (1 - smoothstep(Math.abs(forward), low, low + CRAWLER.fade)) * down;
+  const pull = mired
+    ? 0
+    : Math.max(Math.min(car.pull, car.power / Math.max(Math.abs(forward), 0.5), traction), crawler) *
+      (state.changing > 0 ? CHANGING : 1);
   const brakes = Math.min(car.brakes, grip * GRAVITY * pressing) * down;
   const engineBrake =
     car.engineBrake * (state.rpm / REDLINE) * smoothstep(Math.abs(forward), 0.3, 2) * (forward < 0 ? 0.5 : 1) * down;
@@ -502,7 +539,12 @@ export function stepDriving(state, input, dt, world) {
     if (Math.abs(forward) > limit && gaining > 0) brake = Math.min(1, gaining / brakes);
   }
   const driving = Math.max(0, engine * (Math.sign(target ?? 0) || 1));
-  const stopping = resisting + brake * brakes;
+  let stopping = resisting + brake * brakes;
+  if (surface === 'slab') {
+    const going = moving * uphill;
+    stopping += SLAB.bite * smoothstep(going, SLAB.from, SLAB.to) * down;
+    if (going < -SLAB.from) stopping += 6 * Math.max(0, Math.abs(forward) - SLAB.descent) * down;
+  } else if (mired) stopping += state.mire * down;
 
   // --- Steering and the tyres --------------------------------------------------------
   // Arrow keys and touch override tilt while held.
@@ -579,6 +621,12 @@ export function stepDriving(state, input, dt, world) {
       lateral = 0;
       state.yawRate = 0;
     }
+  }
+  // Stopped in the bog, it stays there, whatever the wheels ask.
+  if (mired && !flying && Math.abs(next) < 0.3 && state.mire) {
+    next = 0;
+    lateral = 0;
+    state.yawRate = 0;
   }
   forward = next;
   changeGear(state, car, forward, throttle, dt);

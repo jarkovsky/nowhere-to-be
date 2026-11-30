@@ -1,0 +1,131 @@
+// The small people and animals that stand about the foothills' sites: a farmer, a sawyer who waves,
+// pickers in the orchard, a shepherd, and a dog, a cat and a goat. Blocky, with bevelled edges, as
+// the game's others are.
+import * as THREE from 'three';
+import { ANIMAL_BEVEL, PartsBuilder } from '../build.js';
+import { KINDS } from '../herds.js';
+
+const SKIN = '#dcae86';
+
+/** Adds `geometry` (already coloured) to `parts` placed by `{ x, y, z, ry, s }`. */
+export function place(parts, geometry, { x = 0, y = 0, z = 0, ry = 0, s = 1 } = {}) {
+  const matrix = new THREE.Matrix4().compose(
+    new THREE.Vector3(x, y, z),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry),
+    new THREE.Vector3(s, s, s),
+  );
+  parts.parts.push(geometry.clone().applyMatrix4(matrix));
+  return parts;
+}
+
+/**
+ * A person standing on y = 0 facing +Z, as a builder: `jacket`, `trousers` and `hat` colours,
+ * with both arms hanging, or without the right one (`arms: 'left'`) for a mesh of its own, or
+ * without either (`arms: 'none'`).
+ */
+export function person({ jacket, trousers = '#38465a', hat = '#6b4f35', arms = 'both' }) {
+  const parts = new PartsBuilder({ bevel: 0.05 });
+  for (const side of [-1, 1]) parts.box(0.22, 0.8, 0.26, trousers, { x: side * 0.14, y: 0.4 });
+  parts.box(0.56, 0.7, 0.32, jacket, { y: 1.15 });
+  parts.box(0.3, 0.3, 0.3, SKIN, { y: 1.67 });
+  parts.box(0.38, 0.14, 0.38, hat, { y: 1.88 });
+  parts.box(0.5, 0.05, 0.5, hat, { y: 1.8 });
+  if (arms !== 'none') parts.box(0.16, 0.66, 0.16, jacket, { x: -0.37, y: 1.12 });
+  if (arms === 'both') parts.box(0.16, 0.66, 0.16, jacket, { x: 0.37, y: 1.12 });
+  return parts;
+}
+
+/** A person's raised right arm on its own, with its shoulder at the origin, hanging down along -Y. */
+export function arm(jacket) {
+  return new PartsBuilder({ bevel: 0.05 })
+    .box(0.16, 0.66, 0.16, jacket, { y: -0.3 })
+    .box(0.14, 0.14, 0.14, SKIN, { y: -0.68 });
+}
+
+/** A cat sitting up, facing +Z. */
+export function catSitting(parts, at) {
+  const fur = '#c98a4b';
+  const cat = new PartsBuilder({ bevel: 0.04 })
+    .box(0.26, 0.34, 0.3, fur, { y: 0.3, z: -0.02 })
+    .box(0.3, 0.14, 0.34, '#b87a3d', { y: 0.08, z: -0.04 })
+    .box(0.2, 0.2, 0.2, fur, { y: 0.55, z: 0.07 })
+    .box(0.05, 0.08, 0.04, fur, { x: -0.07, y: 0.7, z: 0.06 })
+    .box(0.05, 0.08, 0.04, fur, { x: 0.07, y: 0.7, z: 0.06 })
+    .box(0.12, 0.1, 0.06, '#f1ece0', { y: 0.5, z: 0.17 })
+    .box(0.07, 0.07, 0.4, fur, { x: 0.13, y: 0.07, z: 0.18, ry: -0.5 })
+    .box(0.07, 0.34, 0.07, '#f1ece0', { x: 0, y: 0.17, z: 0.13 });
+  return place(parts, cat.geometry(), at);
+}
+
+/** A standing animal of one of the herds' kinds: the body, the head at its neck and four legs, facing along `facing` ([x, z]). */
+export function standingAnimal(parts, kind, { x, y, z, facing = [0, 1], s = 1 }) {
+  const k = KINDS[kind];
+  const make = build => build(new PartsBuilder({ bevel: ANIMAL_BEVEL })).geometry();
+  const [body, head, leg] = [k.body, k.head, k.leg].map(make);
+  // Animals are modelled facing +X.
+  const ry = Math.atan2(-facing[1], facing[0]);
+  const [cos, sin] = [Math.cos(ry), Math.sin(ry)];
+  const at = (lx, ly, lz) => ({
+    x: x + (lx * cos + lz * sin) * s,
+    y: y + ly * s,
+    z: z + (-lx * sin + lz * cos) * s,
+    ry,
+    s,
+  });
+  place(parts, body, at(0, 0, 0));
+  place(parts, head, at(k.neck[0], k.neck[1], 0));
+  for (const lx of [-1, 1]) for (const lz of [-1, 1]) place(parts, leg, at(lx * k.feet[0], k.hip, lz * k.feet[1]));
+  return parts;
+}
+
+/**
+ * A sheepdog, facing -Z, as a group of three meshes: the body, and two pairs of legs that swing in
+ * turn as it trots. `trot(phase, speed)` poses it.
+ */
+export function sheepdog() {
+  const root = new THREE.Group();
+  const black = '#2f2b26';
+  const white = '#f1ece0';
+  const body = new PartsBuilder({ bevel: 0.05 })
+    .box(0.34, 0.34, 0.9, black, { y: 0.55 })
+    .box(0.36, 0.2, 0.3, white, { y: 0.45, z: -0.3 })
+    .box(0.26, 0.26, 0.3, black, { y: 0.72, z: -0.55 })
+    .box(0.14, 0.12, 0.2, white, { y: 0.66, z: -0.76 })
+    .box(0.06, 0.12, 0.06, black, { x: -0.1, y: 0.9, z: -0.5 })
+    .box(0.06, 0.12, 0.06, black, { x: 0.1, y: 0.9, z: -0.5 })
+    .box(0.08, 0.08, 0.5, white, { y: 0.6, z: 0.6, rx: 0.5 });
+  root.add(body.mesh());
+  const pair = diagonal => {
+    const legs = new PartsBuilder({ bevel: 0.03 });
+    for (const [x, z] of diagonal) {
+      legs.box(0.1, 0.4, 0.1, black, { x, y: -0.2, z });
+      legs.box(0.11, 0.06, 0.14, white, { x, y: -0.37, z: z - 0.02 });
+    }
+    return legs.mesh();
+  };
+  const first = new THREE.Group();
+  first.position.set(0, 0.42, 0);
+  first.add(
+    pair([
+      [0.12, -0.35],
+      [-0.12, 0.35],
+    ]),
+  );
+  const second = new THREE.Group();
+  second.position.set(0, 0.42, 0);
+  second.add(
+    pair([
+      [-0.12, -0.35],
+      [0.12, 0.35],
+    ]),
+  );
+  root.add(first, second);
+  return {
+    root,
+    trot(phase, speed) {
+      const swing = Math.min(0.7, speed * 0.5);
+      first.rotation.x = Math.sin(phase) * swing;
+      second.rotation.x = -Math.sin(phase) * swing;
+    },
+  };
+}

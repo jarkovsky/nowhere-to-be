@@ -169,6 +169,29 @@ test('every vehicle creeps up a hill as steep as the steepest track, and one too
   assert.ok(Math.abs(gone(state)) < 0.5);
 });
 
+test('on cruise every vehicle climbs a hill as steep as any track briskly, the heavy ones too', () => {
+  // Tracks climb at up to about one in three. Nothing drops to a crawl on one.
+  for (const [slope, least] of [
+    [0.16, 5.8],
+    [0.25, 4.8],
+    [0.36, 4.5],
+  ]) {
+    for (const name of VEHICLES) {
+      for (const surface of ['track', 'grass']) {
+        const state = drive(vehicle(name), { cruise: true }, 6);
+        drive(state, { cruise: true }, 20, flatWorld({ surface, slope }));
+        const allowed = surface === 'grass' ? least - 0.6 : least;
+        assert.ok(state.speed > allowed, `${name} up ${slope} on ${surface}: ${state.speed.toFixed(1)} m/s`);
+      }
+    }
+  }
+  // Up a bank far steeper than any track it still only creeps, so it can't be thrown over the top.
+  for (const name of VEHICLES) {
+    const state = drive(vehicle(name), { cruise: true }, 12, flatWorld({ surface: 'grass', slope: 0.85 }));
+    assert.ok(state.speed < 3.2, `${name} up an 85% bank: ${state.speed.toFixed(1)} m/s`);
+  }
+});
+
 /** A boulder `height` high and `radius` across, on its own on flat ground at (0, -15): its shape and its obstacle. */
 function rockWorld(height, radius = 1.3) {
   const lift = (x, z) => {

@@ -19,6 +19,8 @@ import {
   WINDMILL,
   JETTY,
   LAKELAND,
+  ROCKTOWN,
+  FOOTHILLS,
   CHATA,
   TUNNEL,
   SPAWN,
@@ -569,6 +571,93 @@ const paintLakesSign = paintVisit(ctx => {
   }
 });
 
+/** A small steam engine seen side on, with a puff of steam over its chimney, for the foothills. */
+const paintSteamSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  // The cab, the boiler and the chimney, and the rails it stands on.
+  ctx.fillRect(28, -46, 54, 82);
+  ctx.beginPath();
+  ctx.roundRect(-86, -14, 118, 50, 16);
+  ctx.fill();
+  ctx.fillRect(-70, -48, 20, 40);
+  ctx.fillRect(-78, -54, 36, 12);
+  ctx.fillRect(18, -58, 74, 14);
+  ctx.fillRect(-100, 70, 200, 8);
+  // Its windows and wheels, in the sign's brown.
+  ctx.fillStyle = '#7a4d2e';
+  ctx.fillRect(42, -32, 26, 24);
+  for (const [x, r] of [
+    [-60, 18],
+    [-16, 18],
+    [52, 22],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(x, 48, r + 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#f4ecd6';
+  for (const [x, r] of [
+    [-60, 18],
+    [-16, 18],
+    [52, 22],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(x, 48, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // A puff of steam.
+  for (const [x, y, r] of [
+    [-56, -72, 12],
+    [-36, -84, 15],
+    [-10, -90, 11],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+});
+
+/** Three tall towers of sandstone with rounded tops, standing out of the pines, for the rock town. */
+const paintRockTownSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  const tower = (x, top, width) => {
+    ctx.beginPath();
+    ctx.moveTo(x - width / 2, 74);
+    ctx.lineTo(x - width / 2 + 4, top + width / 2);
+    ctx.quadraticCurveTo(x, top - width / 3, x + width / 2 - 4, top + width / 2);
+    ctx.lineTo(x + width / 2, 74);
+    ctx.closePath();
+    ctx.fill();
+  };
+  tower(-56, -38, 40);
+  tower(0, -82, 46);
+  tower(56, -20, 38);
+  // The cracks that part the rock into its blocks.
+  ctx.strokeStyle = '#7a4d2e';
+  ctx.lineWidth = 5;
+  for (const [x, y] of [
+    [-56, 4],
+    [0, -30],
+    [0, 20],
+    [56, 30],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x - 14, y);
+    ctx.lineTo(x + 14, y);
+    ctx.stroke();
+  }
+  // The pines at their feet.
+  ctx.fillStyle = '#f4ecd6';
+  for (const x of [-96, -28, 28, 96]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 34);
+    ctx.lineTo(x - 13, 74);
+    ctx.lineTo(x + 13, 74);
+    ctx.closePath();
+    ctx.fill();
+  }
+});
+
 /** Which way an arrow should point for someone reading the sign from the front or back. */
 function arrowFor(from, yaw, to, back) {
   const vx = to.x - from.x;
@@ -959,6 +1048,22 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       picture: paintLakesSign,
       place: LAKELAND.square,
     },
+    // And the road into the rock town, to its square.
+    {
+      path: ROCKTOWN.road,
+      road: OUTER_ROAD,
+      half: GRAVEL_HALF_WIDTH + 2.4,
+      picture: paintRockTownSign,
+      place: ROCKTOWN.square,
+    },
+    // And the road into the foothills, to the village square, with a steam engine on it.
+    {
+      path: FOOTHILLS.road,
+      road: OUTER_ROAD,
+      half: GRAVEL_HALF_WIDTH + 2.4,
+      picture: paintSteamSign,
+      place: FOOTHILLS.square,
+    },
   ];
   for (const { id, road, half, picture, place, path = TRACKS.find(track => track.id === id).path } of visits) {
     const near = road.nearest(path.at(14).x, path.at(14).z);
@@ -966,6 +1071,16 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
     for (const along of [-16, 16]) {
       const p = road.offset(near.s + along, side * half);
       pictureSign(scene, parts, { ...p, yaw: Math.atan2(-p.dx, -p.dz) }, picture, place);
+    }
+  }
+
+  // The hard trail in the rock town leaves the square at a gateway of its own, signed as the rough
+  // trail is: a mountain sign either side of it, facing the way out.
+  {
+    const trail = TRACKS.find(track => track.id === 'crawl').path;
+    for (const side of [-1, 1]) {
+      const p = trail.offset(6, side * 4.6);
+      pictureSign(scene, parts, { ...p, yaw: Math.atan2(p.dx, p.dz) }, paintRoughSign, trail.at(60));
     }
   }
 

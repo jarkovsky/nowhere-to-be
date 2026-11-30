@@ -33,6 +33,7 @@ import { cow, deer, duck, eagle, fish, fox, rabbit, sheep } from '../world/wildl
 import { wolf } from '../world/wolves.js';
 import { KINDS } from '../world/herds.js';
 import { chickenGeometry } from '../world/chickens.js';
+import { CRITTER_MODELS } from '../world/critterparts.js';
 import {
   birchGeometry,
   bushGeometry,
@@ -148,27 +149,27 @@ export const MODELS = [
   ),
   {
     id: 'garage.offroader.tent',
-    name: 'Off-roader with the roof tent, flag, teddy and gnome',
+    name: 'Off-roader with the roof tent, flag and teddy',
     group: 'Garage',
-    create: () => garageVehicle('offroader', 'orange', ['tent', 'flag', 'teddy', 'gnome']),
+    create: () => garageVehicle('offroader', 'orange', ['tent', 'flag', 'teddy']),
   },
   {
     id: 'garage.miata.lamps',
-    name: 'Roadster with its lamps up, the tent packed on the boot, flag, teddy and gnome',
+    name: 'Roadster with its lamps up, the tent packed on the boot, flag and teddy',
     group: 'Garage',
-    create: () => garageVehicle('miata', 'orange', ['tent', 'flag', 'teddy', 'gnome'], 1),
+    create: () => garageVehicle('miata', 'orange', ['tent', 'flag', 'teddy'], 1),
   },
   {
     id: 'garage.flatbed.tent',
-    name: 'Flatbed lorry with the roof tent, flag, teddy and gnome',
+    name: 'Flatbed lorry with the roof tent, flag and teddy',
     group: 'Garage',
-    create: () => garageVehicle('flatbed', 'orange', ['tent', 'flag', 'teddy', 'gnome']),
+    create: () => garageVehicle('flatbed', 'orange', ['tent', 'flag', 'teddy']),
   },
   {
     id: 'garage.expedition.tent',
-    name: 'Expedition truck with the roof tent, flag, teddy and gnome',
+    name: 'Expedition truck with the roof tent, flag and teddy',
     group: 'Garage',
-    create: () => garageVehicle('expedition', 'orange', ['tent', 'flag', 'teddy', 'gnome']),
+    create: () => garageVehicle('expedition', 'orange', ['tent', 'flag', 'teddy']),
   },
   ...[
     ['camper', 'Camper van', camperVan],
@@ -287,6 +288,7 @@ export const MODELS = [
       `${kind[0].toUpperCase() + kind.slice(1)} (in a herd)`,
       () => herdAnimal(kind),
     ]),
+    ...CRITTER_MODELS.map(([id, name, create]) => [id, name, () => turned(create())]),
   ].map(([id, name, create]) => ({ id: `animal.${id}`, name, group: 'Animals', create })),
   ...[
     ['pine', 'Spruce', () => plant(pineGeometry(true), '#4d6b42')],

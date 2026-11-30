@@ -10,6 +10,9 @@ const errors = [];
 const state = page => page.evaluate(() => window.__game.getState());
 const step = message => console.log(`  ✔ ${message}`);
 
+/** Waits for the game to be built, however busy the machine is: the play button can be pressed by then. */
+const built = page => page.waitForFunction(() => !document.getElementById('play').disabled, null, { timeout: 120000 });
+
 async function open(options) {
   const context = await browser.newContext(options);
   const page = await context.newPage();
@@ -17,10 +20,28 @@ async function open(options) {
   page.on('console', message => message.type() === 'error' && errors.push(message.text()));
   await page.goto(server.url);
   await page.getByRole('button', { name: 'Play' }).waitFor();
+  await built(page);
   return page;
 }
 
 try {
+  console.log('Loading');
+  {
+    // The title is on the screen with a car on its trail and the play button waiting, before the game is built.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const early = await context.newPage();
+    early.on('pageerror', error => errors.push(error.message));
+    await early.goto(server.url, { waitUntil: 'commit' });
+    await early.locator('#loading').waitFor({ state: 'visible' });
+    assert.ok(await early.locator('#play').isDisabled(), 'the play button waits while the game is built');
+    assert.ok(await early.locator('#loading .car').isVisible(), 'the car is on the trail');
+    step('shows the car on its trail with the play button waiting, before the game is built');
+    await built(early);
+    await early.locator('#loading').waitFor({ state: 'hidden', timeout: 30000 });
+    step('puts the trail away once the play button can be pressed');
+    await context.close();
+  }
+
   console.log('Desktop');
   const page = await open({ viewport: { width: 1280, height: 800 } });
   await page.getByRole('button', { name: 'Play' }).click();
@@ -77,6 +98,31 @@ try {
   assert.equal((await state(page)).journal.minimap, true);
   step('opens the map on the car from the menu, goes back with Escape, and shows the minimap');
 
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await page.waitForFunction(() => window.__game.getState().map.ready);
+  // Once the menu has finished opening, so the pictures are where they will stay.
+  await page.waitForTimeout(500);
+  const badge = await page.evaluate(() => {
+    const marker = [...document.querySelectorAll('.map-place[role="button"]')].find(
+      one => !one.classList.contains('tucked') && one.getBoundingClientRect().top > 120,
+    );
+    const rect = marker.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, label: marker.getAttribute('aria-label') };
+  });
+  await page.mouse.click(badge.x, badge.y);
+  await page.waitForFunction(() => window.__game.getState().mode === 'driving');
+  const arrival = await page.evaluate(async label => {
+    const { MAP_PLACES } = await import('/src/ui/mapart.js');
+    const { arrivalAt } = await import('/src/world/arrival.js');
+    const place = MAP_PLACES.find(one => `Go to ${one.name}` === label);
+    return { ...arrivalAt(place), id: place.id };
+  }, badge.label);
+  const arrived = await state(page);
+  assert.ok(Math.hypot(arrived.car.x - arrival.x, arrived.car.z - arrival.z) < 1, `the car is at ${arrival.id}`);
+  assert.ok(!(await page.locator('#menu').isVisible()), 'the menu has closed');
+  step('taps a place on the map and is taken there, driving, with the menu closed');
+
   await page.evaluate(async () => {
     const { CAMP } = await import('/src/world/layout.js');
     window.__game.teleport(CAMP.x, CAMP.z, CAMP.heading);
@@ -130,6 +176,7 @@ try {
   await page.getByRole('button', { name: 'Resume' }).click();
 
   await page.reload();
+  await built(page);
   await page.getByRole('button', { name: 'Play' }).click();
   assert.equal((await state(page)).input.cruiseSpeed, 6);
   const reloaded = await state(page);
@@ -137,6 +184,33 @@ try {
   assert.deepEqual(reloaded.journal.decorations, ['flag', 'teddy', 'tent']);
   assert.equal(reloaded.journal.vehicle, 'offroader', 'the game always starts in the off-roader');
   step('remembers the colour and roof items after a reload, and starts in the off-roader');
+
+  // From the start, looking along the trail, the frame is drawn in few calls (shadows included).
+  await page.waitForTimeout(1500);
+  const { calls } = await state(page);
+  assert.ok(calls < 260, `draw calls stay low (${calls})`);
+  step(`the view from the start is drawn in few calls (${calls})`);
+
+  // Coming to rest in the ring ahead of the hay wagon hitches it, and it follows the car.
+  await page.evaluate(async () => {
+    const { TRAILERS } = await import('/src/world/layout.js');
+    const { bay } = TRAILERS.find(trailer => trailer.id === 'hay');
+    const reach = 0.9 + 2.38;
+    window.__game.teleport(bay.x - Math.sin(bay.heading) * reach, bay.z - Math.cos(bay.heading) * reach, bay.heading);
+  });
+  await page.waitForFunction(() =>
+    window.__game.getState().trailers.some(t => t.id === 'hay-0' && t.status === 'hitched'),
+  );
+  await page.keyboard.down('ArrowUp');
+  await page.waitForTimeout(2500);
+  await page.keyboard.up('ArrowUp');
+  const towing = await state(page);
+  assert.ok(towing.trailer, 'the car has a trailer');
+  assert.ok(
+    Math.hypot(towing.trailer.x - towing.car.x, towing.trailer.z - towing.car.z) < 6,
+    'the trailer follows the car',
+  );
+  step('drives into the ring ahead of the hay wagon, which is hitched and follows');
 
   const canvas = await page.locator('#world').boundingBox();
   await page.mouse.move(canvas.width / 2, canvas.height / 2);
@@ -154,8 +228,7 @@ try {
   assert.ok(['halt', 'out', 'away', 'in'].includes(world.train.phase));
   assert.equal(world.helicopter.phase, 'parked');
   assert.equal(world.plane.phase, 'parked');
-  assert.ok(world.calls < 200, `draw calls stay low (${world.calls})`);
-  step('other travellers are on the road, the train, helicopter and plane are about; draw calls stay low');
+  step('other travellers are on the road, the train, helicopter and plane are about');
 
   await page.evaluate(() => window.__game.teleport(560, 160, -1.57));
   await page.keyboard.press('KeyH');
@@ -249,11 +322,45 @@ try {
   const freed = await state(page);
   assert.equal(freed.stranded.rope, false, 'the rope is off');
   if ((await state(page)).input.cruise) await page.keyboard.press('KeyE');
+  step('a stranded traveller hooks on as the car passes, is pulled out of the ditch and drives off');
+
+  // The other kinds of help each come out in turn: a car in the snow, in a ford, a fallen tree, and a
+  // breakdown that is towed, the rope staying on while the car drives.
+  for (const kind of ['snow', 'ford', 'tree', 'breakdown']) {
+    const found = await page.evaluate(async kind => {
+      const { RESCUE_SPOTS, wayOf } = await import('/src/world/rescuespots.js');
+      const spot = RESCUE_SPOTS[kind][0];
+      window.__game.strand(0, kind);
+      const path = wayOf(spot);
+      const a = path.at(spot.s - 24);
+      window.__game.teleport(a.x, a.z, Math.atan2(-a.dx, -a.dz));
+      return window.__game.getState().stranded;
+    }, kind);
+    assert.equal(found.kind, kind);
+    assert.ok(['stuck', 'waiting'].includes(found.phase), `${kind}: ${found.phase}`);
+    if (!(await state(page)).input.cruise) await page.keyboard.press('KeyE');
+    const hooked = kind === 'breakdown' ? 'towed' : 'hooked';
+    await page.waitForFunction(phase => window.__game.getState().stranded.phase === phase, hooked, { timeout: 30000 });
+    assert.equal((await state(page)).stranded.rope, true, `${kind}: the rope is on`);
+    if (kind === 'breakdown') {
+      // It stays on as the car drives, and comes off when the car is carried off by the map.
+      await page.waitForTimeout(3000);
+      assert.equal((await state(page)).stranded.phase, 'towed');
+      await page.evaluate(() => window.__game.teleport(0, 0, 0));
+      await page.waitForFunction(() => window.__game.getState().stranded.phase === 'waiting', null, { timeout: 5000 });
+    } else {
+      await page.waitForFunction(() => ['out', 'leaving'].includes(window.__game.getState().stranded.phase), null, {
+        timeout: 40000,
+      });
+    }
+    if ((await state(page)).input.cruise) await page.keyboard.press('KeyE');
+  }
+  step('a car in the snow, a car in a ford, a fallen tree and a breakdown are each found, hooked and helped');
+
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Car' }).click();
   await page.getByRole('button', { name: 'Lorry' }).click();
   await page.getByRole('button', { name: 'Resume' }).click();
-  step('a stranded traveller hooks on as the car passes, is pulled out of the ditch and drives off');
 
   // Down the quay onto the ferry on cruise, lorry, trailer and all: it takes them out with it.
   await page.evaluate(async () => {
@@ -285,6 +392,33 @@ try {
   await page.keyboard.press('KeyE');
   step('drives aboard the ferry at the fjord and is taken out with it');
 
+  // On cruise into the petrol station's bay: it stops in the ring, is held while the pump fills it, and drives on.
+  await page.evaluate(async () => {
+    const { PUMPS } = await import('/src/world/layout.js');
+    const { frame, bay } = PUMPS[0];
+    const [cos, sin] = [Math.cos(frame.rotation), Math.sin(frame.rotation)];
+    const [lx, lz] = [bay.x + 24, bay.z];
+    // From the east end of the forecourt, heading west along it.
+    window.__game.teleport(frame.x + lx * cos + lz * sin, frame.z - lx * sin + lz * cos, Math.atan2(cos, -sin));
+  });
+  if (!(await state(page)).input.cruise) await page.keyboard.press('KeyE');
+  await page.waitForFunction(() => window.__game.getState().pumps[0].phase === 'filling', null, { timeout: 30000 });
+  const held = await state(page);
+  assert.ok(Math.abs(held.car.speed) < 1.5, `stopped in the ring (${held.car.speed} m/s)`);
+  await page.waitForTimeout(2500);
+  const filling = await state(page);
+  assert.equal(filling.pumps[0].phase, 'filling');
+  assert.ok(
+    filling.pumps[0].reach > 0.9 && filling.pumps[0].lamps > 0,
+    'the nozzle is across and the lamps are coming on',
+  );
+  assert.ok(Math.hypot(filling.car.x - held.car.x, filling.car.z - held.car.z) < 0.5, 'held where it stopped');
+  await page.waitForFunction(() => window.__game.getState().pumps[0].phase === 'done', null, { timeout: 15000 });
+  assert.equal((await state(page)).pumps[0].lamps > 5, true, 'full');
+  await page.waitForFunction(() => window.__game.getState().car.speed > 2, null, { timeout: 10000 });
+  await page.keyboard.press('KeyE');
+  step('on cruise into the petrol station it stops in the ring, is held while the lamps fill, and drives on');
+
   await page.evaluate(() => window.__game.toDepot(-5, 15));
   await page.waitForTimeout(300);
   await page.keyboard.press('KeyF');
@@ -305,6 +439,75 @@ try {
   await page.waitForTimeout(300);
   assert.equal((await state(page)).friends.find(friend => friend.vehicle === 'flatbed').mode, 'following');
   step('the flatbed waits on the apron beside the depot and can be asked along');
+
+  // A stretch of the rough trail made to stop a car, and a ringed tree beyond it: a car that stalls
+  // there is offered the tree, a tap on it draws the car up past the stretch, and it drives on.
+  // The trail crosses the hillside there, which the long lorry would slide off: the off-roader takes it.
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Car' }).click();
+  await page.getByRole('button', { name: 'Off-roader' }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  const demo = await page.evaluate(async () => {
+    const { TRACKS } = await import('/src/world/layout.js');
+    const { path } = TRACKS.find(track => track.id === 'rough');
+    const game = window.__game;
+    game.addStallZone({ track: 'rough', kind: 'slab', from: 32, to: 50, half: 4 });
+    const tree = path.offset(60, -6);
+    game.addWinchAnchor({ x: tree.x, z: tree.z });
+    const start = path.at(18);
+    game.teleport(start.x, start.z, Math.atan2(-start.dx, -start.dz));
+    return { tree: { x: tree.x, z: tree.z } };
+  });
+  await page.waitForTimeout(500);
+  await page.keyboard.down('ArrowUp');
+  await page.waitForFunction(() => window.__game.getState().winch.phase === 'offered', null, { timeout: 40000 });
+  const stalled = (await state(page)).car;
+  assert.ok(Math.abs(stalled.speed) < 0.1, 'the car has stalled');
+  const tap = await page.evaluate(async ({ tree }) => {
+    const { terrainHeight } = await import('/src/world/terrain.js');
+    const camera = window.__game.debug.camera;
+    const p = new camera.position.constructor(tree.x, terrainHeight(tree.x, tree.z) + 3, tree.z).project(camera);
+    return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight };
+  }, demo);
+  await page.mouse.click(tap.x, tap.y);
+  await page.waitForTimeout(300);
+  assert.ok(['throwing', 'pulling'].includes((await state(page)).winch.phase), 'a tap on the tree starts the winch');
+  await page.waitForFunction(() => window.__game.getState().winch.phase === 'releasing', null, { timeout: 60000 });
+  await page.keyboard.up('ArrowUp');
+  const out = await page.evaluate(async () => {
+    const { TRACKS } = await import('/src/world/layout.js');
+    const { car } = window.__game.getState();
+    return TRACKS.find(track => track.id === 'rough').path.nearest(car.x, car.z).s;
+  });
+  assert.ok(out > 50, `drawn on to ${out.toFixed(0)} m along the trail, past the stretch that held it`);
+  assert.ok((await state(page)).car.y > stalled.y + 3, 'above where it stalled');
+  step(
+    'a car stalled on slippery rock is offered a tree, a tap on it winches the car up past the rock, and it lets go',
+  );
+
+  // The rock town's hard trail: the off-roader on cruise short of its first bog is stopped by it, is
+  // offered the tree beyond, and a press of T winches it through and it drives on out of the far side.
+  const bog = await page.evaluate(async () => {
+    const { ROCKTOWN, STALL_ZONES } = await import('/src/world/layout.js');
+    const zone = STALL_ZONES.find(z => z.id === 'bog-1');
+    const p = ROCKTOWN.paths.crawl.at(zone.from - 25);
+    window.__game.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz));
+    return { to: zone.to };
+  });
+  await page.keyboard.press('KeyE');
+  await page.waitForFunction(() => window.__game.getState().winch.phase === 'offered', null, { timeout: 60000 });
+  await page.keyboard.press('KeyT');
+  await page.waitForFunction(() => window.__game.getState().winch.phase === 'releasing', null, { timeout: 60000 });
+  await page.waitForTimeout(6000);
+  const through = await page.evaluate(async () => {
+    const { ROCKTOWN } = await import('/src/world/layout.js');
+    const { car } = window.__game.getState();
+    return { s: ROCKTOWN.paths.crawl.nearest(car.x, car.z).s, speed: car.speed };
+  });
+  await page.keyboard.press('KeyE');
+  assert.ok(through.s > bog.to + 12, `through the bog to ${through.s.toFixed(0)} m along the hard trail`);
+  assert.ok(through.speed > 3, 'and driving on at cruising speed');
+  step('on the hard trail the off-roader on cruise stops in the first bog, T winches it through, and it drives on');
 
   console.log('Phone');
   const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

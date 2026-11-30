@@ -1,9 +1,19 @@
 // The minimap in the corner: the map round the car, turned so the way the car faces is always
-// up. Places a little beyond its edge are pinned to the rim the way they lie, and the place
-// picked on the big map always is, so it shows which way to drive. Each draw is one turned copy
-// of a piece of the map's picture and a few stamped badges, about thirty times a second and
-// only when the car has moved.
-import { ARROW, MAP_EXTENT, MAP_PLACES, PAPER, STRANDED_MARK, badgeImage } from './mapart.js';
+// up. Places a little beyond its edge are pinned to the rim the way they lie. Each draw is one
+// turned copy of a piece of the map's picture and a few stamped badges, about thirty times a
+// second and only when the car has moved.
+import {
+  ARROW,
+  HELP_PICTURES,
+  MAP_EXTENT,
+  MAP_PLACES,
+  PAPER,
+  STRANDED_MARK,
+  TOW_MARK,
+  TOW_PICTURES,
+  WORKSHOP_MARK,
+  badgeImage,
+} from './mapart.js';
 
 /** How far the map reaches from the car to the minimap's edge, in metres. */
 const REACH = 320;
@@ -14,16 +24,14 @@ const BEHIND = 0.22;
 /** The badges and the arrow, in CSS pixels. */
 const BADGE = 20;
 const PIN = 15;
-const PICKED = 24;
 const ARROW_SIZE = 24;
 /** The least time between draws, in milliseconds. */
 const EVERY = 30;
 
 /**
- * `button` holds the minimap's canvas, `car` is the car's live state and `target.place` the
- * place picked on the big map, or null.
+ * `button` holds the minimap's canvas and `car` is the car's live state.
  */
-export function createMinimap(button, picture, car, target = { place: null }) {
+export function createMinimap(button, picture, car) {
   const canvas = button.querySelector('canvas');
   const ctx = canvas.getContext('2d');
   const arrow = new Path2D(ARROW);
@@ -39,7 +47,12 @@ export function createMinimap(button, picture, car, target = { place: null }) {
     size = button.clientWidth;
     ratio = Math.min(devicePixelRatio || 1, 2);
     canvas.width = canvas.height = Math.round(size * ratio);
-    badges = new Map([...MAP_PLACES, STRANDED_MARK].map(place => [place.id, badgeImage(place, PICKED * ratio)]));
+    badges = new Map(
+      [...MAP_PLACES, ...Object.values(HELP_PICTURES), WORKSHOP_MARK, ...Object.values(TOW_PICTURES)].map(place => [
+        place.id,
+        badgeImage(place, BADGE * ratio),
+      ]),
+    );
     last = null;
   }
 
@@ -67,22 +80,21 @@ export function createMinimap(button, picture, car, target = { place: null }) {
       for (const inset of picture.insets) ctx.drawImage(inset.canvas, inset.x0, inset.z0, inset.size, inset.size);
       ctx.restore();
       // The badges stay upright as the map turns under them. Where they would crowd each
-      // other, the more important ones show (the picked place first), and it goes on top.
-      const picked = target.place?.id;
+      // other, the more important ones show.
       const shown = [];
-      // The stranded traveller, while it waits, goes with the places.
-      const places = STRANDED_MARK.shown ? [...MAP_PLACES, STRANDED_MARK] : MAP_PLACES;
-      for (const place of [...places.filter(p => p.id === picked), ...places.filter(p => p.id !== picked)]) {
+      // The traveller who needs help, while it waits, the workshop to tow it to and the place the
+      // trailer on the hitch is for go with the places.
+      const places = [...MAP_PLACES, ...[STRANDED_MARK, WORKSHOP_MARK, TOW_MARK].filter(mark => mark.shown)];
+      for (const place of places) {
         const dx = place.x - x;
         const dz = place.z - z;
         let px = cx + (dx * cos - dz * sin) * s;
         let py = cy + (dx * sin + dz * cos) * s;
-        const chosen = place.id === picked;
-        let badge = chosen ? PICKED : BADGE;
+        let badge = BADGE;
         if (Math.hypot(px - r, py - r) > r - badge / 2) {
-          if (!chosen && Math.hypot(dx, dz) > AROUND) continue;
+          if (Math.hypot(dx, dz) > AROUND) continue;
           // Out of reach: on the rim, where the line from the car towards it crosses it.
-          badge = chosen ? PICKED : PIN;
+          badge = PIN;
           const length = Math.hypot(px - cx, py - cy) || 1;
           const [ux, uy] = [(px - cx) / length, (py - cy) / length];
           const [ox, oy] = [cx - r, cy - r];
@@ -92,15 +104,9 @@ export function createMinimap(button, picture, car, target = { place: null }) {
           [px, py] = [cx + ux * t, cy + uy * t];
         }
         if (shown.some(other => Math.hypot(other.px - px, other.py - py) < (other.badge + badge) * 0.45)) continue;
-        shown.push({ place, px, py, badge, chosen });
+        shown.push({ place, px, py, badge });
       }
-      for (const { place, px, py, badge, chosen } of shown.reverse()) {
-        if (chosen) {
-          ctx.beginPath();
-          ctx.arc(px, py, badge / 2 + 2.5, 0, Math.PI * 2);
-          ctx.fillStyle = '#e8813a';
-          ctx.fill();
-        }
+      for (const { place, px, py, badge } of shown.reverse()) {
         ctx.drawImage(badges.get(place.id), px - badge / 2, py - badge / 2, badge, badge);
       }
     }
@@ -144,10 +150,6 @@ export function createMinimap(button, picture, car, target = { place: null }) {
       if (last && last.x === car.x && last.z === car.z && last.heading === car.heading) return;
       lastDraw = now;
       draw();
-    },
-    /** Draws it again next time round, after the picked place has changed. */
-    refresh() {
-      last = null;
     },
     getState: () => ({ shown, ready: Boolean(picture.canvas), draws, size }),
   };

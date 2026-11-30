@@ -1,10 +1,11 @@
 // The long bridges (see SPANS in layout.js), which follow the road or track they carry: a plank
 // causeway on piles out over the lake, a timber trestle bridge with rails on to the far shore,
-// and a high stone arch that takes the road over the gorge, with the beck and a track under it.
+// a high stone arch that takes the road over the gorge, with the beck and a track under it, and a
+// roofed timber bridge over the foothills' stream.
 import * as THREE from 'three';
-import { createRandom, lerp } from '../../core/math.js';
-import { LAKELAND } from '../layout.js';
-import { spanLevel, terrainHeight } from '../terrain.js';
+import { createRandom, lerp, smoothstep } from '../../core/math.js';
+import { LAKELAND, SPANS } from '../layout.js';
+import { spanLevel, terrainHeight, waterLevel } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 
 const PLANK_COLORS = ['#8b6446', '#7f5a3f', '#946b4a', '#866044'];
@@ -15,6 +16,7 @@ const STONES = ['#a9a594', '#9b9886', '#b3ae9b', '#a09d8f'];
 const COPING = '#bab5a2';
 const ARCH_STONE = '#c1bba6';
 const ROAD = '#b9ab88';
+const SHINGLES = '#6e5848';
 
 /**
  * A long bridge's own frame: the point `s` metres along its deck and `side` metres to the right
@@ -172,7 +174,10 @@ function causeway(span, parts, obstacles, random) {
 
 /**
  * The trestle bridge: a plank deck that rises in a gentle arch, on bents of two braced posts
- * standing in the lake, with rails of posts, a top rail and a mid rail along both sides.
+ * standing in the lake, with rails of posts, a top rail and a mid rail along both sides. One that
+ * things pass under (`under`, the rock town's over its ravine) stands on dry ground, its braces
+ * start from the ground under each post, and each bent is solid from the ground up to just under
+ * the deck, so a car on the ravine floor goes round it and never between its posts.
  */
 function trestle(span, parts, obstacles, random) {
   const frame = frameOf(span);
@@ -193,10 +198,19 @@ function trestle(span, parts, obstacles, random) {
     const [left, right] = [frame.at(s, -half - 0.4), frame.at(s, half + 0.4)];
     parts.beam({ ...left, y: left.y - 0.7 }, { ...right, y: right.y - 0.7 }, 0.4, BEAM);
     // A brace across from the foot of one post to the head of the other, above the water.
-    const water = LAKELAND.level + 0.25;
-    if (posts[0].top.y - water > 1.6) {
-      parts.beam({ ...posts[0].foot, y: water }, { ...posts[1].top, y: posts[1].top.y - 0.9 }, 0.2, BEAM);
-      parts.beam({ ...posts[1].foot, y: water }, { ...posts[0].top, y: posts[0].top.y - 0.9 }, 0.2, BEAM);
+    const under = ({ x, z }) => Math.max(terrainHeight(x, z), waterLevel(x, z)) + 0.25;
+    const [from, to] = span.under
+      ? posts.map(post => under(post.foot))
+      : [LAKELAND.level + 0.25, LAKELAND.level + 0.25];
+    const tall = posts[0].top.y - Math.max(from, to) > 1.6;
+    if (tall) {
+      parts.beam({ ...posts[0].foot, y: from }, { ...posts[1].top, y: posts[1].top.y - 0.9 }, 0.2, BEAM);
+      parts.beam({ ...posts[1].foot, y: to }, { ...posts[0].top, y: posts[0].top.y - 0.9 }, 0.2, BEAM);
+    }
+    // Where there is room under it, a bent is solid from the ground to just under the deck.
+    if (span.under && tall) {
+      const [a, b] = posts.map(post => post.foot);
+      obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.32, top: Math.min(a.y, b.y) - 0.2 });
     }
   }
   const panels = Math.round(frame.length / 2.6);
@@ -218,9 +232,12 @@ function trestle(span, parts, obstacles, random) {
       previous = { top, mid };
     }
   }
-  // The rails splay out at each end, to a last post on the bank.
+  // The rails splay out at each end, to a last post on the bank, which over a ravine goes down to
+  // the ground wherever the bank falls away under it.
   for (const { from, to, yaw } of wings(span, frame, half + 0.1)) {
-    parts.box(0.24, 1.45, 0.24, RAIL, { x: to.x, y: to.y + 0.55, z: to.z, ry: yaw });
+    const foot = span.under ? Math.min(terrainHeight(to.x, to.z) - 0.1, to.y - 0.175) : to.y - 0.175;
+    const head = to.y + 1.275;
+    parts.box(0.24, head - foot, 0.24, RAIL, { x: to.x, y: (head + foot) / 2, z: to.z, ry: yaw });
     parts.beam({ ...from, y: from.y + 1.15 }, { ...to, y: to.y + 1.15 }, 0.16, RAIL, 0.2);
     parts.beam({ ...from, y: from.y + 0.6 }, { ...to, y: to.y + 0.6 }, 0.12, RAIL, 0.14);
   }
@@ -373,11 +390,210 @@ export function buildShallows(group, obstacles) {
   group.add(parts.mesh());
 }
 
-const BUILDERS = { pier: causeway, trestle, arch };
+/** The roofed bridge's deck: how long, and the least height the roof leaves clear over it. */
+const COVERED = { clear: 4.6, pitch: 1.9, overhang: 0.95 };
+
+/** The bridge the roof stands on, found by its style. */
+const coveredSpan = () => SPANS.find(span => span.style === 'covered');
+
+/** True inside the roofed bridge, for the horn's echo and its light. */
+export function insideBridge(x, z) {
+  const span = coveredSpan();
+  if (!span || Math.hypot(x - span.x, z - span.z) > span.length / 2 + 6) return false;
+  const near = span.deck.nearest(x, z);
+  return near.distance < span.width / 2 + 0.1 && near.s > 0.3 && near.s < span.deck.length - 0.3;
+}
+
+const shade = { cover: 0, color: new THREE.Color(0xe0c9a0) };
+
+/**
+ * The light on whatever is on the roofed bridge at (x, z): a little dimmer than the day, the
+ * daylight coming in at both ends and through the long windows, and under cover from the rain.
+ */
+export function bridgeLight(x, z) {
+  shade.cover = 0;
+  const span = coveredSpan();
+  if (!span || Math.hypot(x - span.x, z - span.z) > span.length / 2 + 6) return shade;
+  const near = span.deck.nearest(x, z);
+  if (near.distance < span.width / 2 + 0.1) {
+    const depth = Math.min(near.s, span.deck.length - near.s);
+    shade.cover = 0.55 * smoothstep(depth, 0, 3);
+  }
+  return shade;
+}
+
+/**
+ * The roofed bridge: a plank deck on beams, carried on short bents over the stream between two
+ * stone abutments, with boarded walls to either side, a lattice of braces over them and long
+ * window openings above, a shingled roof on a tie beam over every pair of posts, which leaves
+ * 4.6 m clear over the deck and the deck's full width inside, and a little turret on the ridge.
+ * Both ends are open to the daylight. The walls splay out at each end, to a last post on the bank.
+ */
+function covered(span, parts, obstacles, random) {
+  const frame = frameOf(span);
+  const half = span.width / 2;
+  const { clear: CLEAR, pitch: PITCH, overhang } = COVERED;
+  planks(parts, span, frame, random);
+  stringers(parts, frame, [-(half - 0.8), 0, half - 0.8], 0.42);
+  const bents = Math.max(2, Math.round(frame.length / 7));
+  for (let i = 0; i <= bents; i++) {
+    const s = (i / bents) * frame.length;
+    const [left, right] = [frame.at(s, -half - 0.4), frame.at(s, half + 0.4)];
+    parts.beam({ ...left, y: left.y - 0.7 }, { ...right, y: right.y - 0.7 }, 0.4, BEAM);
+    for (const side of [-1, 1]) {
+      const top = frame.at(s, side * (half - 0.4));
+      const bed = terrainHeight(top.x, top.z) - 0.6;
+      if (top.y - bed > 1) parts.beam({ ...top, y: bed }, { ...top, y: top.y - 0.6 }, 0.38, BEAM);
+    }
+  }
+  // The abutments: a block of stone beside the deck at each end, from the bank up to a little above the deck, capped.
+  for (const end of [0, frame.length])
+    for (const side of [-1, 1]) {
+      const p = frame.at(end, side * (half + 0.55));
+      // Down below the lowest of its four corners, so no gap shows under it on a sloping bank.
+      let bed = p.y - 1;
+      for (const along of [-1.7, 1.7])
+        for (const across of [-0.65, 0.65]) {
+          const q = frame.at(Math.min(Math.max(end + along, 0), frame.length), side * (half + 0.55) + across);
+          bed = Math.min(bed, terrainHeight(q.x, q.z));
+        }
+      bed -= 0.8;
+      const stone = STONES[Math.floor(random() * STONES.length)];
+      parts.box(1.3, p.y + 0.45 - bed, 3.4, stone, { x: p.x, y: (p.y + 0.45 + bed) / 2, z: p.z, ry: frame.yaw(end) });
+      parts.box(1.2, 0.18, 3.3, COPING, { x: p.x, y: p.y + 0.46, z: p.z, ry: frame.yaw(end) });
+    }
+  const bays = Math.max(4, Math.round(frame.length / 2.8));
+  const bay = frame.length / bays;
+  for (let i = 0; i <= bays; i++) {
+    const s = i * bay;
+    const [left, right] = [-1, 1].map(side => frame.at(s, side * (half + 0.2)));
+    for (const p of [left, right])
+      parts.box(0.26, CLEAR + 0.6, 0.26, BEAM, { x: p.x, y: p.y + (CLEAR + 0.6) / 2, z: p.z, ry: frame.yaw(s) });
+    // A tie beam across above the clear height, the rafters up from its ends to the ridge, and a king post.
+    parts.beam({ ...left, y: left.y + CLEAR + 0.2 }, { ...right, y: right.y + CLEAR + 0.2 }, 0.22, BEAM, 0.26);
+    const ridge = frame.at(s);
+    const ridgeY = ridge.y + CLEAR + 0.55 + PITCH;
+    for (const side of [-1, 1]) {
+      const foot = frame.at(s, side * (half + overhang));
+      parts.beam({ ...foot, y: foot.y + CLEAR + 0.55 }, { ...ridge, y: ridgeY }, 0.16, BEAM, 0.2);
+    }
+    parts.beam({ ...ridge, y: ridge.y + CLEAR + 0.2 }, { ...ridge, y: ridgeY }, 0.14, BEAM, 0.14);
+  }
+  // The walls, bay by bay: upright boards to 1.25 m, braces crossing over the long window above them,
+  // and a band of boards under the eaves.
+  for (const side of [-1, 1]) {
+    const edge = side * (half + 0.2);
+    for (let s = 0.2; s < frame.length; s += 0.42) {
+      const p = frame.at(s, edge);
+      parts.box(0.08, 1.25, 0.4, PLANK_COLORS[Math.floor(random() * 4)], {
+        x: p.x,
+        y: p.y + 0.62,
+        z: p.z,
+        ry: frame.yaw(s),
+      });
+    }
+    const [a, b] = [frame.at(0, edge), frame.at(frame.length, edge)];
+    parts.beam({ ...a, y: a.y + 1.3 }, { ...b, y: b.y + 1.3 }, 0.14, RAIL, 0.16);
+    parts.beam({ ...a, y: a.y + 2.55 }, { ...b, y: b.y + 2.55 }, 0.1, RAIL, 0.1);
+    for (let i = 0; i < bays; i++) {
+      const [from, to] = [frame.at(i * bay, edge), frame.at((i + 1) * bay, edge)];
+      // The braces in a bay cross, one rising along the bridge and the other falling.
+      const flip = i % 2 ? 1 : 0;
+      parts.beam(
+        { ...from, y: from.y + (flip ? 2.55 : 1.3) },
+        { ...to, y: to.y + (flip ? 1.3 : 2.55) },
+        0.07,
+        RAIL,
+        0.14,
+      );
+      const mid = frame.at((i + 0.5) * bay, edge);
+      parts.box(0.1, 0.7, 0.14, RAIL, { x: mid.x, y: mid.y + 1.9, z: mid.z, ry: frame.yaw((i + 0.5) * bay) });
+    }
+    // The band of boards under the eaves, up to the roof's underside.
+    const [floorEnd, roofEnd] = [frame.at(0), frame.at(frame.length)];
+    for (let s = 0.2; s < frame.length; s += 0.42) {
+      const p = frame.at(s, edge);
+      const roof =
+        lerp(floorEnd.y, roofEnd.y, s / frame.length) + CLEAR + 0.55 + PITCH * (1 - (half + 0.2) / (half + overhang));
+      const [bottom, top] = [p.y + 3.8, roof - 0.04];
+      parts.box(0.08, top - bottom, 0.4, PLANK_COLORS[Math.floor(random() * 4)], {
+        x: p.x,
+        y: (top + bottom) / 2,
+        z: p.z,
+        ry: frame.yaw(s),
+      });
+    }
+    parts.beam({ ...a, y: a.y + CLEAR + 0.82 }, { ...b, y: b.y + CLEAR + 0.82 }, 0.2, BEAM, 0.2);
+    // The roof: courses of shingles from the ridge to the eave, reaching a little past each end.
+    const [low, high] = [-0.8, frame.length + 0.8].map(s => frame.at(Math.min(Math.max(s, 0), frame.length)));
+    const run = Math.hypot(high.x - low.x, high.z - low.z);
+    const length = run + 1.6;
+    const rise = Math.atan2(high.y - low.y, run);
+    const reach = half + overhang;
+    const slope = Math.atan2(PITCH, reach);
+    const courses = 5;
+    for (let k = 0; k < courses; k++) {
+      const f = (k + 0.5) / courses;
+      const p = frame.at(frame.length / 2, side * reach * f);
+      const y = (low.y + high.y) / 2 + CLEAR + 0.55 + PITCH * (1 - f) + 0.08;
+      const color = k % 2 ? SHINGLES : '#7a6350';
+      parts.box(Math.hypot(reach, PITCH) / courses + 0.02, 0.16, length / Math.cos(rise), color, {
+        x: p.x,
+        y,
+        z: p.z,
+        rx: -rise,
+        ry: frame.yaw(frame.length / 2),
+        rz: side * slope,
+      });
+    }
+  }
+  // The ridge's cap, and the turret on it: a louvred box under a little hipped roof.
+  const [top0, top1] = [-0.8, frame.length + 0.8].map(s => frame.at(Math.min(Math.max(s, 0), frame.length)));
+  const ridgeUp = CLEAR + 0.55 + PITCH + 0.18;
+  parts.beam({ ...top0, y: top0.y + ridgeUp }, { ...top1, y: top1.y + ridgeUp }, 0.3, '#5a4636', 0.18);
+  const turret = frame.at(frame.length / 2);
+  const turretY = turret.y + ridgeUp + 0.05;
+  parts.box(1.3, 0.95, 1.3, '#8a6a4a', {
+    x: turret.x,
+    y: turretY + 0.47,
+    z: turret.z,
+    ry: frame.yaw(frame.length / 2),
+  });
+  for (const side of [-1, 1])
+    for (const end of [0, 1]) {
+      const yaw = frame.yaw(frame.length / 2) + end * (Math.PI / 2);
+      const [px, pz] = [Math.sin(yaw) * 0.66, Math.cos(yaw) * 0.66];
+      parts.box(0.55, 0.5, 0.06, '#2e241d', {
+        x: turret.x + px * side,
+        y: turretY + 0.5,
+        z: turret.z + pz * side,
+        ry: yaw,
+      });
+    }
+  parts.add(new THREE.ConeGeometry(1.2, 0.9, 4), SHINGLES, {
+    x: turret.x,
+    y: turretY + 0.95 + 0.45,
+    z: turret.z,
+    ry: frame.yaw(frame.length / 2) + Math.PI / 4,
+  });
+  parts.box(0.08, 0.5, 0.08, '#5a4636', { x: turret.x, y: turretY + 1.7, z: turret.z });
+  // The walls splay out at each end, to a last post on the bank.
+  for (const { from, to, yaw } of wings(span, frame, half + 0.2)) {
+    parts.box(0.24, 1.45, 0.24, RAIL, { x: to.x, y: to.y + 0.55, z: to.z, ry: yaw });
+    parts.beam({ ...from, y: from.y + 1.15 }, { ...to, y: to.y + 1.15 }, 0.16, RAIL, 0.2);
+    parts.beam({ ...from, y: from.y + 0.6 }, { ...to, y: to.y + 0.6 }, 0.12, RAIL, 0.14);
+  }
+  walls(obstacles, span, frame, half + 0.25, 0.2);
+}
+
+const BUILDERS = { pier: causeway, trestle, arch, covered };
 
 /** Builds one of the long bridges into `group`, and adds what keeps the car on it to `obstacles`. */
 export function buildSpan(span, group, obstacles) {
   const parts = new PartsBuilder();
   BUILDERS[span.style](span, parts, obstacles, createRandom(311 + span.id.length * 17));
-  group.add(parts.mesh());
+  const mesh = parts.mesh();
+  group.add(mesh);
+  // The camera keeps out of the roofed bridge's roof.
+  return { occluders: span.style === 'covered' ? [mesh] : [] };
 }

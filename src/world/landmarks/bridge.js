@@ -286,8 +286,24 @@ function logBridge(bridge, parts, obstacles, random) {
     }
   }
   // The logs stop the car a little in from the edge of the planks, so its wheels stay on them.
-  walls(obstacles, frame, [-(halfWidth + kerb / 2 + 0.1), halfWidth + kerb / 2 + 0.1], 0.1);
+  const rail = halfWidth + kerb / 2 + 0.1;
+  walls(obstacles, frame, [-rail, rail], 0.1);
+  // At each end a log lies on the ground either side, splayed out from the end of the edge log,
+  // so a car that comes at the bridge off its line is turned onto the planks, not stopped by the
+  // end of a log.
+  for (const end of [-1, 1]) {
+    for (const side of [-1, 1]) {
+      const from = local(end * half, side * rail);
+      const to = local(end * (half + WING.length), side * (rail + WING.splay));
+      const lie = p => ({ ...p, y: Math.max(terrainHeight(p.x, p.z), deck(end * half) - 0.3) + kerb / 2 - 0.04 });
+      parts.beam(lie(from), lie(to), kerb, LOG_KERB, kerb);
+      obstacles.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, radius: 0.1 });
+    }
+  }
 }
+
+/** The logs that lead onto a log bridge: how far each reaches from its end and how far it splays out, in metres. */
+const WING = { length: 5.5, splay: 2.8 };
 
 const BUILDERS = { timber: timberBridge, stone: stoneBridge, log: logBridge };
 

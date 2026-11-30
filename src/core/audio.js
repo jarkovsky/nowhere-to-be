@@ -306,6 +306,17 @@ export function createAudio() {
   const playable = () => enabled && context && context.state === 'running';
 
   return {
+    /**
+     * Builds the sounds ahead of the first click, which takes a moment, so playing doesn't wait for
+     * them. They stay silent until start() is called from the click, which lets the browser play them.
+     */
+    prepare() {
+      try {
+        if (!context) initialise();
+      } catch {
+        enabled = false;
+      }
+    },
     /** Call from a user gesture (the Play button) so the browser allows audio. */
     async start() {
       try {

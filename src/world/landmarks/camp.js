@@ -6,7 +6,8 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, localFrame as frame, prism, createSmoke, gableRoof, gableEnds } from '../build.js';
 import { framer } from './frame.js';
 
-function addTent(parts, x, z, rotation) {
+/** A ridge tent standing at (x, z) with its door towards `rotation`, its canvas in `colors` (the two slopes and the ends) if given. */
+export function addTent(parts, x, z, rotation, colors = ['#d08d55', '#c47f4a', '#c98650']) {
   const y = terrainHeight(x, z) - 0.04;
   const w = 1.9;
   const h = 2.3;
@@ -42,7 +43,7 @@ function addTent(parts, x, z, rotation) {
     [w * 0.55, 0, l + 0.02],
     [0, h * 0.78, l + 0.02],
   ]);
-  parts.add(left, '#d08d55', transform).add(right, '#c47f4a', transform).add(ends, '#c98650', transform);
+  parts.add(left, colors[0], transform).add(right, colors[1], transform).add(ends, colors[2], transform);
   parts.add(door, '#4e463a', transform);
   parts.box(2 * w + 0.6, 0.04, 2 * l + 0.8, '#6d7a64', { x, y: y + 0.03, z, ry: rotation });
   const local = frame(x, z, rotation);

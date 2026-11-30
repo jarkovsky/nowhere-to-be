@@ -123,7 +123,8 @@ function followPath(
   let lastS = 0;
   const stats = { roll: 0, pitch: 0, off: 0, slowest: Infinity, stopped: 0 };
   let still = 0;
-  for (let step = 0; step < 60 * 400 && progress < length; step++) {
+  // Long enough for anything up to 1600 m at cruise and a little, and longer for longer ones.
+  for (let step = 0; step < 60 * Math.max(400, length / 4) && progress < length; step++) {
     const near = path.nearest(car.x, car.z);
     if (near.distance > 6) return { progress, stuck: `left the path at s=${progress.toFixed(0)}` };
     // Distance travelled along the path, allowing for the loop wrapping round.

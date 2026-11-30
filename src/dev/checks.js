@@ -3,9 +3,8 @@
 // `npm run geometry` to record a new one and by `npm run check` to look at a few things.
 import * as THREE from 'three';
 import { createObstacleIndex } from '../core/collision.js';
-import { drivingHeight } from '../world/terrain.js';
 import { inspect } from './inspect.js';
-import { LANDMARKS, standing } from './landmarks.js';
+import { LANDMARKS, reachable, standing } from './landmarks.js';
 import { MODELS } from './models.js';
 
 export { findingKey } from './inspect.js';
@@ -18,7 +17,7 @@ export function checkLandmark(name) {
   return inspect(group, {
     ground: standing,
     // The highest the car can be driving there, up on the rock fin too.
-    drivable: (x, z) => drivingHeight(x, z, Infinity),
+    drivable: reachable,
     obstacles: createObstacleIndex(obstacles),
   });
 }

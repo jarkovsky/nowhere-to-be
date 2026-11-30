@@ -26,6 +26,10 @@ const CHROME = '#c9cdc6';
 const DARK = '#2a2e33';
 
 const WHEEL_RADIUS = 0.59;
+/** How bright the brake and reversing lamps glow when on, and how long they take to come on or go out, in seconds. */
+const BRAKE_GLOW = 1.4;
+const REVERSE_GLOW = 1.2;
+const LAMP_FADE = 0.1;
 /** How far the edges of a vehicle's panels are bevelled. */
 export const BEVEL = 0.05;
 /** Paint with a soft sheen where it catches the sun, coloured by its corners, for the traffic. */
@@ -133,9 +137,11 @@ function archBand(wheel, inner, outer, bottom) {
 /**
  * A solid lofted through slices along it, front to back: each is [z, corners], the corners
  * [x, y] in order anticlockwise round it, as many in every slice. Corners that meet (where a
- * slice has no room for a rounded edge, say) leave out the faces that would have no size.
+ * slice has no room for a rounded edge, say) leave out the faces that would have no size. The
+ * sides that start at the corners numbered in `inside` are left out too: those against another
+ * solid of another colour, where two faces in one place would flicker.
  */
-function loft(slices) {
+function loft(slices, inside = []) {
   const points = [];
   const add = (a, b, c) => {
     const apart = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]) > 1e-6;
@@ -145,6 +151,7 @@ function loft(slices) {
     const [z0, front] = slices[s - 1];
     const [z1, back] = slices[s];
     front.forEach(([x, y], i) => {
+      if (inside.includes(i)) return;
       const j = (i + 1) % front.length;
       const a = [x, y, z0];
       const b = [front[j][0], front[j][1], z0];
@@ -193,7 +200,6 @@ function wheelWells(parts, wheels, radius, sill, x) {
 /** A darker (or lighter) version of a colour. */
 const shade = (color, amount) => `#${new THREE.Color(color).multiplyScalar(amount).getHexString()}`;
 
-/** The race number 01 on a white panel, on the car's left (side -1) or right (side 1) flank. */
 /**
  * Two wipers resting at the foot of a windscreen `width` by `height` and `depth` thick, facing
  * -Z with its middle at (0, y, z) and tipped back by `rx`, as the pane itself is built.
@@ -279,17 +285,62 @@ export function numberPlates(builders, { ends = [-1, 1], low = 0.35, high = 1.6 
   }
 }
 
-function raceNumber(parts, side, { x, y, z }) {
-  const ink = '#1d2024';
-  parts.box(0.02, 0.38, 0.5, '#f4f1e8', { x, y, z });
-  const at = x + side * 0.012;
-  // Seen from the left, the front of the car is on the reader's left, so the 0 goes nearer the front.
-  const zero = z + side * 0.09;
-  const one = z - side * 0.08;
-  for (const dz of [-0.055, 0.055]) parts.box(0.02, 0.26, 0.035, ink, { x: at, y, z: zero + dz });
-  for (const dy of [-0.112, 0.112]) parts.box(0.02, 0.036, 0.145, ink, { x: at, y: y + dy, z: zero });
-  parts.box(0.02, 0.26, 0.035, ink, { x: at, y, z: one });
-  parts.box(0.02, 0.035, 0.06, ink, { x: at, y: y + 0.105, z: one + side * 0.035 });
+/** A box without bevelled edges, for small parts. */
+function plainBox(parts, width, height, depth, color, transform) {
+  return parts.add(new THREE.BoxGeometry(width, height, depth), color, transform);
+}
+
+/** Small fittings are plain boxes: bevelled ones cost four times as many triangles, and their edges would be lost at that size. */
+function plainParts(trim, make) {
+  const flat = new PartsBuilder();
+  make(flat);
+  trim.parts.push(...flat.parts);
+}
+
+const HEMP = '#d8c08a';
+const STRAP = '#d4a63a';
+const STEEL = '#4a504b';
+
+/**
+ * A small winch about 0.35 m wide, built round `at`, the point where its rope leaves the fairlead
+ * (x across, y up, z back, as the vehicle's other mounts are): a hook on the rope's end, a roller in
+ * a frame, the drum with its rope wound on and the motor beside it, on a plate that reaches back
+ * under the bumper.
+ */
+export function winchParts(parts, [x, y, z]) {
+  parts.box(0.34, 0.03, 0.5, STEEL, { x: x + 0.03, y: y - 0.1, z: z + 0.28 });
+  for (const side of [-1, 1]) parts.box(0.03, 0.11, 0.1, DARK, { x: x + side * 0.1, y: y - 0.02, z: z + 0.07 });
+  parts.box(0.17, 0.05, 0.05, METAL, { x, y: y - 0.03, z: z + 0.07 });
+  parts.add(new THREE.CylinderGeometry(0.065, 0.065, 0.18, 6), HEMP, { x, y, z: z + 0.33, rz: Math.PI / 2 });
+  for (const side of [-1, 1]) parts.box(0.025, 0.2, 0.2, DARK, { x: x + side * 0.1, y, z: z + 0.33 });
+  parts.box(0.1, 0.14, 0.14, DARK, { x: x + 0.17, y, z: z + 0.33 });
+  parts.beam({ x, y: y + 0.07, z: z + 0.33 }, { x, y: y - 0.005, z: z + 0.02 }, 0.03, HEMP);
+  parts.box(0.045, 0.1, 0.04, METAL, { x, y: y - 0.06, z: z + 0.02 });
+}
+
+/**
+ * A tow ball on a short bar that reaches forward under the bumper, `at` the top of the ball
+ * (x across, y up, z back, as the vehicle's other mounts are).
+ */
+export function hitchParts(parts, [x, y, z]) {
+  parts.box(0.1, 0.06, 0.38, DARK, { x, y: y - 0.11, z: z - 0.17 });
+  parts.add(new THREE.IcosahedronGeometry(0.05, 0), CHROME, { x, y: y - 0.05, z });
+}
+
+/** A plain roundel on the car's left (side -1) or right (side 1) flank: a white disc with a red ring round a white centre. */
+function roundel(parts, side, { x, y, z }) {
+  for (const [radius, color, out] of [
+    [0.21, '#f4f1e8', 0.01],
+    [0.16, '#c43b2e', 0.02],
+    [0.095, '#f4f1e8', 0.03],
+  ]) {
+    parts.add(new THREE.CylinderGeometry(radius, radius, 0.02, 14), color, {
+      x: x + side * out,
+      y,
+      z,
+      rz: Math.PI / 2,
+    });
+  }
 }
 
 /**
@@ -379,7 +430,24 @@ function lorryCab(painted, trim, frontWheel) {
     trim.box(0.09, 0.52, 0.02, '#b9cfd0', { x: side * 1.52, y: 2.7, z: -2.22 });
     for (const y of [0.45, 0.78]) trim.box(0.34, 0.06, 0.34, DARK, { x: side * 1.08, y, z: -0.62 });
     trim.box(0.04, 0.6, 0.34, DARK, { x: side * 1.235, y: 0.7, z: -0.62 }); // the steps hang from it
+    // A flap behind each front wheel, a cream stripe down the side of the cab, and an air horn on the roof.
+    trim.box(0.04, 0.42, 0.4, RUBBER, { x: side * 1.05, y: 0.5, z: -0.95 });
+    trim.box(0.02, 0.16, 1.7, CREAM, { x: side * 1.23, y: 1.7, z: -1.15 });
+    trim.add(new THREE.CylinderGeometry(0.1, 0.04, 0.5, 8), CHROME, {
+      x: side * 0.25,
+      y: 4.0,
+      z: -1.2,
+      rx: Math.PI / 2,
+    });
+    trim.add(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 8), DARK, {
+      x: side * 0.25,
+      y: 3.94,
+      z: -0.82,
+      rx: Math.PI / 2,
+    });
   }
+  // The stripe carries on across the front under the windscreen.
+  trim.box(2.1, 0.12, 0.03, CREAM, { y: 2.12, z: -2.36 });
 }
 
 /**
@@ -482,7 +550,8 @@ function compactDigger(trim, flat, at) {
 /**
  * Each builder paints into `painted` (takes the chosen colour: white for the colour itself,
  * grey for a darker shade of it), `trim`, and `cargo` (luggage that makes way for the roof
- * tent), and describes its wheels, lamps and where things go: `mounts` for the decorations,
+ * tent), and describes its wheels, lamps and where things go: `mounts` for the decorations
+ * (`flag`, `teddy`) and the fixed fittings (`winch`, `hitch`, see `car.mounts`),
  * and `tent` as [x, y, z, length, ladder] for the roof tent, where `ladder` is how far out to
  * the side its ladder hangs, clear of the body and wheels. Some also have a `voice` for the
  * engine and horn, a `camera` that stands further back for the big one, and the lorry a `trailer`.
@@ -531,14 +600,64 @@ const VEHICLE_BUILDERS = {
     // Spare wheel on the tailgate.
     trim.add(new THREE.CylinderGeometry(0.54, 0.54, 0.3, 12), RUBBER, { y: 1.58, z: 2.07, rx: Math.PI / 2 });
     trim.add(new THREE.CylinderGeometry(0.29, 0.29, 0.32, 10), CREAM, { y: 1.58, z: 2.07, rx: Math.PI / 2 });
+    // A jerry can and a spade on the back beside the spare, a snorkel up the windscreen pillar, and mud flaps at the front.
+    trim.box(0.3, 0.42, 0.16, '#5f6e4a', { x: 0.78, y: 1.62, z: 2.0 });
+    plainParts(trim, flat => {
+      flat.box(0.12, 0.05, 0.1, '#5f6e4a', { x: 0.78, y: 1.87, z: 2.0 });
+      flat.box(0.17, 0.03, 0.03, DARK, { x: 0.78, y: 1.62, z: 2.09 });
+      flat.box(0.045, 0.8, 0.05, '#8a6446', { x: -0.8, y: 1.62, z: 2.03 });
+      flat.box(0.22, 0.26, 0.03, METAL, { x: -0.8, y: 1.08, z: 2.03 });
+      flat.box(0.14, 0.04, 0.06, '#8a6446', { x: -0.8, y: 2.04, z: 2.03 });
+      // The snorkel's tube and its intake, bent forward at the top.
+      flat.add(new THREE.CylinderGeometry(0.045, 0.045, 1.2, 8), RUBBER, { x: 1.05, y: 2.2, z: -0.86 });
+      flat.box(0.11, 0.13, 0.2, RUBBER, { x: 1.05, y: 2.84, z: -0.93 });
+      flat.box(0.04, 0.08, 0.04, METAL, { x: 1.05, y: 2.84, z: -1.04 });
+      for (const side of [-1, 1]) {
+        flat.box(0.36, 0.38, 0.03, RUBBER, { x: side * 1.0, y: 0.53, z: -0.56 });
+        // The bull bar's hoop, its stays to the bonnet and the two round spot lamps on top.
+        flat.box(0.07, 0.56, 0.07, METAL, { x: side * 0.82, y: 1.2, z: -2.13 });
+        flat.box(0.07, 0.07, 0.3, METAL, { x: side * 0.82, y: 1.46, z: -2.0 });
+        flat.add(new THREE.CylinderGeometry(0.1, 0.1, 0.1, 10), '#fff3ce', {
+          x: side * 0.36,
+          y: 1.6,
+          z: -2.11,
+          rx: Math.PI / 2,
+        });
+        flat.add(new THREE.CylinderGeometry(0.115, 0.115, 0.05, 10), DARK, {
+          x: side * 0.36,
+          y: 1.6,
+          z: -2.06,
+          rx: Math.PI / 2,
+        });
+        flat.box(0.05, 0.12, 0.05, METAL, { x: side * 0.36, y: 1.5, z: -2.11 });
+        flat.box(0.05, 0.05, 0.32, METAL, { x: side * 0.36, y: 1.58, z: -1.97 });
+      }
+      flat.box(1.7, 0.07, 0.07, METAL, { y: 1.46, z: -2.13 });
+    });
 
     const wheels = [-1.08, 1.08].flatMap(x => [-1.2, 1.24].map(z => ({ x, z, radius: WHEEL_RADIUS })));
     arches(painted, wheels);
+    plainParts(trim, flat => {
+      // Housings round the tail lamps, a handle on the tailgate, and the catches at the front of the bonnet.
+      for (const x of [-0.66, 0.66]) flat.box(0.26, 0.36, 0.03, DARK, { x, y: 1.2, z: 1.925 });
+      flat.box(0.22, 0.05, 0.05, METAL, { x: 0.78, y: 1.4, z: 1.93 });
+      flat.box(1.8, 0.03, 0.03, RUBBER, { y: 1.3, z: 1.915 }); // the line of the tailgate
+      for (const x of [-0.5, 0.5]) flat.box(0.09, 0.07, 0.04, METAL, { x, y: 1.57, z: -1.84 });
+      // Marker lamps on the wings, and the lamps' rims.
+      for (const side of [-1, 1]) flat.box(0.03, 0.05, 0.08, '#e39a3b', { x: side * 1.0, y: 1.68, z: -1.5 });
+    });
+
     return {
       wheels,
       headlamps: { x: 0.58, y: 1.19, z: -1.96, radius: 0.16 },
       brakeLights: { x: 0.66, y: 1.2, z: 1.94, size: [0.18, 0.26] },
-      mounts: { flag: [0.7, 2.71, 1.22], teddy: [-0.38, 2.66, -0.38], gnome: [0, 1.63, -1.45] },
+      reverseLights: { x: 1.0, y: 0.87, z: 2.1, size: [0.12, 0.1] },
+      mounts: {
+        flag: [0.7, 2.71, 1.22],
+        teddy: [-0.38, 2.66, -0.38],
+        winch: [0, 0.63, -2.235],
+        hitch: [0, 0.84, 2.38],
+      },
       tent: [0, 2.71, 0.3, 2.2, 1.14],
     };
   },
@@ -577,55 +696,221 @@ const VEHICLE_BUILDERS = {
 
     const wheels = [-1.04, 1.04].flatMap(x => [-1.45, 1.5].map(z => ({ x, z, radius: 0.56 })));
     arches(painted, wheels);
+    plainParts(trim, flat => {
+      for (const side of [-1, 1]) {
+        // Mirrors on short arms, and a handle on each side of the tailgate.
+        flat.box(0.2, 0.04, 0.04, METAL, { x: side * 1.04, y: 1.9, z: -0.85 });
+        flat.box(0.08, 0.17, 0.02, '#b9cfd0', { x: side * 1.15, y: 1.92, z: -0.69 });
+        flat.box(0.03, 0.06, 0.16, METAL, { x: side * 0.96, y: 1.7, z: 2.53 });
+        flat.box(0.26, 0.38, 0.03, DARK, { x: side * 0.84, y: 1.52, z: 2.595 }); // the tail lamps' housings
+        flat.box(0.03, 0.4, 0.03, RUBBER, { x: side * 0.965, y: 1.52, z: 0.45 }); // the door's seam
+      }
+      flat.box(1.2, 0.04, 0.04, METAL, { y: 1.62, z: 2.6 }); // the tailgate's catch
+    });
+    // A roll bar behind the cab with a row of lamps, and two straps over the logs.
+    for (const side of [-1, 1]) {
+      trim.beam({ x: side * 0.8, y: 1.76, z: 0.88 }, { x: side * 0.8, y: 2.8, z: 0.88 }, 0.08, METAL);
+      trim.beam({ x: side * 0.8, y: 2.8, z: 0.88 }, { x: side * 0.8, y: 1.9, z: 1.45 }, 0.06, METAL);
+      for (const z of [1.15, 2.0]) {
+        trim.beam({ x: side * 0.92, y: 1.8, z }, { x: side * 0.5, y: 2.2, z }, 0.09, STRAP, 0.035);
+      }
+    }
+    trim.box(1.68, 0.08, 0.08, METAL, { y: 2.8, z: 0.88 });
+    for (const z of [1.15, 2.0]) trim.box(1.0, 0.035, 0.09, STRAP, { y: 2.2, z });
+    plainParts(trim, flat => {
+      for (const x of [-0.54, -0.18, 0.18, 0.54]) {
+        flat.add(new THREE.CylinderGeometry(0.1, 0.1, 0.1, 10), '#fff3ce', { x, y: 2.84, z: 0.8, rx: Math.PI / 2 });
+        flat.add(new THREE.CylinderGeometry(0.115, 0.115, 0.04, 10), DARK, { x, y: 2.84, z: 0.85, rx: Math.PI / 2 });
+      }
+      // A proper handle on the tailgate, and rims round the tail lamps.
+      flat.box(0.5, 0.06, 0.05, CHROME, { y: 1.68, z: 2.605 });
+      for (const side of [-1, 1]) flat.box(0.3, 0.02, 0.03, CHROME, { x: side * 0.84, y: 1.72, z: 2.6 });
+    });
+    // Mirrors, and rails along the top of the bed.
+    for (const side of [-1, 1]) plainBox(painted, 0.1, 0.22, 0.28, '#ffffff', { x: side * 1.15, y: 1.92, z: -0.85 });
+    for (const x of [-0.95, 0.95]) plainBox(painted, 0.12, 0.06, 1.95, '#ffffff', { x, y: 1.76, z: 1.6 });
+
     return {
       wheels,
       headlamps: { x: 0.56, y: 1.17, z: -2.32, radius: 0.16 },
       brakeLights: { x: 0.84, y: 1.52, z: 2.6, size: [0.18, 0.3] },
-      mounts: { flag: [0.82, 1.73, 2.4], teddy: [-0.35, 2.48, -0.4], gnome: [0, 1.63, -1.8] },
+      reverseLights: { x: 0.56, y: 1.5, z: 2.6, size: [0.12, 0.2] },
+      mounts: {
+        flag: [0.82, 1.73, 2.4],
+        teddy: [-0.35, 2.48, -0.4],
+        winch: [0, 0.615, -2.575],
+        hitch: [0, 0.815, 2.755],
+      },
       tent: [0, 2.48, -0.1, 1.8, 1.1],
     };
   },
 
   van(painted, trim) {
-    // Painted below the waistline, cream above it, with a pop-top roof.
-    const wheels = [-0.98, 0.98].flatMap(x => [-1.45, 1.45].map(z => ({ x, z, radius: 0.5 })));
+    // A camper of the sixties: a rounded nose with a V of cream paint, a windscreen in two panes,
+    // sliding doors, and a pop-top with a canvas skirt, painted below the waistline and cream above.
+    const wheels = [-0.98, 0.98].flatMap(x => [-1.45, 1.45].map(z => ({ x, z, radius: 0.5, hub: CHROME })));
     const [front, back] = wheels;
     const sill = 0.62;
     const arch = 0.62;
+    const nose = -1.95;
+    // The front arch stops where the nose begins, and the nose is lofted in front of it.
+    const archTop = front.radius + 0.06 + Math.sqrt(arch ** 2 - (nose - front.z) ** 2);
     painted.add(
       profile(
         [
-          [-2.15, sill],
-          [-2.15, 1.62],
+          [nose, 1.62],
           [2.15, 1.62],
           [2.15, sill],
           ...archCut(back, arch, sill),
-          ...archCut(front, arch, sill),
+          ...archCut(front, arch, sill).filter(([z]) => z > nose),
+          [nose, archTop],
         ],
         2.05,
       ),
       '#ffffff',
     );
+    // Each slice of the nose, as the painted part below the V and the cream part above it, which
+    // run from the waistline at the sides down to a point in the middle of the face.
+    const stations = [
+      [-2.15, 0.9, 0.1, 0.24, 1.5, 1.26, 0.98],
+      [-2.07, 1.0, 0.04, 0.12, 1.59, 1.46, 1.3],
+      [nose, 1.025, 0, 0, 1.62, 1.6, 1.58],
+    ];
+    const below = [];
+    const above = [];
+    for (const [z, half, cutLow, cutHigh, top, edge, tip] of stations) {
+      const right = [
+        [half - cutLow, sill],
+        [half, sill + cutLow],
+        [half, edge],
+      ];
+      below.push([z, [...right, [0, tip], ...right.map(([x, y]) => [-x, y]).reverse()]]);
+      const high = [
+        [half, edge],
+        [half, top - cutHigh],
+        [half - cutHigh, top],
+      ];
+      above.push([z, [...high, ...high.map(([x, y]) => [-x, y]).reverse(), [0, tip]]]);
+    }
+    // The two meet along the V, where neither has a face.
+    painted.add(loft(below, [2, 3]), '#ffffff');
+    trim.add(loft(above, [5, 6]), CREAM);
     wheelWells(trim, wheels, arch, sill, 0.76);
+    // The front of the nose, seen from inside the front arches.
+    trim.box(2, archTop - sill, 0.02, DARK, { y: (archTop + sill) / 2, z: nose + 0.015 });
+
+    // The cream upper body, with a rounded course round the roof's edge.
     trim.box(2.05, 0.94, 4.1, CREAM, { y: 2.09, z: 0.1 });
-    trim.box(2.07, 0.58, 3, GLASS, { y: 2.14, z: 0.5 }); // side windows
-    trim.box(1.8, 0.6, 0.08, GLASS, { y: 2.12, z: -1.97, rx: -0.1 }); // windscreen
-    wipers(trim, { width: 1.8, height: 0.6, depth: 0.08, y: 2.12, z: -1.97, rx: -0.1 });
-    trim.box(1.9, 0.2, 3.5, '#e2d7b8', { y: 2.64, z: 0.25 }); // pop-top
-    trim.box(1.7, 0.36, 3.2, CREAM, { y: 2.88, z: 0.35 });
+    trim.box(1.95, 0.07, 4, '#e6dcc0', { y: 2.585, z: 0.1 });
     painted.box(2.06, 0.08, 4.12, '#ffffff', { y: 1.66, z: 0.1 }); // waist stripe
-    // Slots for the fresh air under the windscreen, and indicators above the headlamps.
-    for (const y of [1.44, 1.52]) trim.box(0.7, 0.04, 0.03, DARK, { y, z: -2.16 });
-    for (const x of [-0.68, 0.68]) trim.box(0.14, 0.08, 0.03, '#e39a3b', { x, y: 1.38, z: -2.16 });
-    trim.box(2.12, 0.2, 0.25, CREAM, { y: 0.72, z: -2.2 }); // bumpers
-    trim.box(2.12, 0.2, 0.25, CREAM, { y: 0.72, z: 2.2 });
-    for (const x of [-1.03, 1.03]) trim.box(0.04, 0.06, 0.25, METAL, { x, y: 1.5, z: -1.2 }); // door handles
+    // The pop-top: a canvas skirt, and the lid standing a hand's breadth clear of the roof.
+    trim.box(1.74, 0.34, 3.2, '#c3b184', { y: 2.78, z: 0.3 });
+    for (const x of [-0.89, 0.89]) trim.box(0.05, 0.3, 3.0, '#a8976c', { x, y: 2.78, z: 0.3 });
+    trim.box(1.92, 0.1, 3.4, '#e2d7b8', { y: 2.97, z: 0.3 });
+    trim.box(1.7, 0.05, 3.1, CREAM, { y: 3.035, z: 0.3 });
+
+    // The windscreen in two panes with a bar between, leaning back a little, in a dark surround.
+    trim.box(1.92, 0.68, 0.06, RUBBER, { y: 2.12, z: -1.95, rx: -0.1 });
+    for (const x of [-0.45, 0.45]) trim.box(0.86, 0.58, 0.08, GLASS, { x, y: 2.12, z: -1.97, rx: -0.1 });
+    trim.box(0.07, 0.64, 0.1, CREAM, { y: 2.12, z: -1.98, rx: -0.1 });
+    wipers(trim, { width: 1.8, height: 0.6, depth: 0.08, y: 2.12, z: -1.97, rx: -0.1 });
+
+    // The face: slots for the fresh air in the cream, a bumper with over-riders, and round indicators.
+    for (const y of [1.36, 1.44]) trim.box(0.7, 0.04, 0.03, DARK, { y, z: -2.172 });
+    for (const end of [-1, 1]) {
+      trim.box(2.12, 0.2, 0.25, CREAM, { y: 0.72, z: end * 2.2 });
+      for (const x of [-0.6, 0.6]) trim.box(0.1, 0.24, 0.14, CHROME, { x, y: 0.74, z: end * 2.285 });
+    }
+    // The doors: a handle on each cab door, shut lines, the sliding door's rail and a scoop for air at the back.
+    plainParts(trim, flat => {
+      // The back: a wide window in the tailgate with a rubber frame, round tail lamps in chrome
+      // rims either side, and an engine lid below with its louvres.
+      flat.box(1.72, 0.66, 0.03, RUBBER, { y: 2.12, z: 2.165 });
+      flat.box(1.58, 0.52, 0.03, GLASS, { y: 2.12, z: 2.185 });
+      flat.box(1.9, 0.03, 0.03, RUBBER, { y: 1.58, z: 2.165 });
+      flat.box(0.2, 0.05, 0.04, CHROME, { y: 1.64, z: 2.175 });
+      for (const x of [-0.5, 0.5]) flat.box(0.03, 0.6, 0.03, RUBBER, { x, y: 1.12, z: 2.16 });
+      for (let i = 0; i < 5; i++) flat.box(0.8, 0.03, 0.03, DARK, { y: 1.5 - i * 0.075, z: 2.165 });
+      for (const side of [-1, 1]) {
+        flat.add(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 12), CHROME, {
+          x: side * 0.85,
+          y: 1.3,
+          z: 2.16,
+          rx: Math.PI / 2,
+        });
+        // Rims round the headlamps, and indicators under them.
+        flat.add(new THREE.CylinderGeometry(0.235, 0.235, 0.05, 12), CHROME, {
+          x: side * 0.68,
+          y: 1.1,
+          z: -2.15,
+          rx: Math.PI / 2,
+        });
+        flat.add(new THREE.CylinderGeometry(0.045, 0.045, 0.04, 8), '#e39a3b', {
+          x: side * 0.68,
+          y: 0.875,
+          z: -2.16,
+          rx: Math.PI / 2,
+        });
+        // Mirrors on arms, the doors' lines and handles, the rail, and the scoop.
+        flat.box(0.1, 0.04, 0.04, METAL, { x: side * 1.06, y: 1.85, z: -1.55 });
+        for (const z of [-1.02, -0.74, 0.98]) flat.box(0.02, 1.3, 0.02, RUBBER, { x: side * 1.026, y: 1.85, z });
+        flat.box(0.04, 0.06, 0.25, METAL, { x: side * 1.03, y: 1.5, z: -1.2 });
+        flat.box(0.04, 0.06, 0.25, METAL, { x: side * 1.03, y: 1.5, z: 0.8 });
+        flat.box(0.04, 0.05, 1.0, METAL, { x: side * 1.03, y: 1.33, z: 1.5 });
+        flat.box(0.1, 0.2, 0.16, CREAM, { x: side * 1.06, y: 2.2, z: 2.03 });
+        flat.box(0.11, 0.12, 0.04, DARK, { x: side * 1.06, y: 2.2, z: 1.955 });
+      }
+    });
+    // The side windows with cut corners and pale curtains in the back ones.
+    for (const side of [-1, 1]) {
+      for (const [from, to, curtain] of [
+        [-1.82, -1.12, false],
+        [-0.6, 0.8, false],
+        [1.12, 1.55, true],
+        [1.68, 1.9, true],
+      ]) {
+        const pane = [
+          [from + 0.08, 1.84],
+          [to - 0.08, 1.84],
+          [to, 1.92],
+          [to, 2.36],
+          [to - 0.08, 2.44],
+          [from + 0.08, 2.44],
+          [from, 2.36],
+          [from, 1.92],
+        ];
+        trim.add(profile(pane, 0.04), GLASS, { x: side * 1.03 });
+        // A pale curtain drawn across the top of each of the back ones.
+        if (curtain) {
+          trim.add(
+            profile(
+              [
+                [from + 0.04, 2.14],
+                [to - 0.04, 2.14],
+                [to - 0.04, 2.4],
+                [from + 0.04, 2.4],
+              ],
+              0.05,
+            ),
+            '#e8dcc0',
+            { x: side * 1.03 },
+          );
+        }
+      }
+    }
+    for (const side of [-1, 1]) plainBox(painted, 0.1, 0.26, 0.14, '#ffffff', { x: side * 1.12, y: 1.88, z: -1.55 });
 
     return {
       wheels,
-      headlamps: { x: 0.68, y: 1.12, z: -2.16 },
-      brakeLights: { x: 0.85, y: 1.3, z: 2.16 },
-      mounts: { flag: [0.7, 3.06, 1.7], teddy: [-0.35, 3.06, -0.7], gnome: [0.4, 3.06, 0.6] },
+      headlamps: { x: 0.68, y: 1.1, z: -2.16, radius: 0.19 },
+      brakeLights: { x: 0.85, y: 1.3, z: 2.18, radius: 0.15 },
+      reverseLights: { x: 0.85, y: 1.0, z: 2.18, radius: 0.07 },
+      mounts: {
+        flag: [0.7, 3.06, 1.7],
+        teddy: [-0.35, 3.06, -0.7],
+        winch: [0, 0.5, -2.425],
+        hitch: [0, 0.7, 2.6],
+      },
       tent: [0, 3.06, 0.35, 2.4, 1.12],
     };
   },
@@ -717,21 +1002,58 @@ const VEHICLE_BUILDERS = {
       trim.box(0.09, 0.06, 0.02, '#b9cfd0', { x: side * 1.06, y: 1.22, z: -0.56 });
       // Amber indicators below the front bumper and beside the tail lamps.
       trim.box(0.16, 0.08, 0.03, '#e39a3b', { x: side * 0.72, y: 0.49, z: -2.045 });
-      trim.box(0.14, 0.2, 0.06, '#e39a3b', { x: side * 0.4, y: 0.88, z: 2.07 });
     }
     // The grille between the headlamps, and chrome bumpers with a rubber strip.
-    trim.box(0.9, 0.18, 0.03, DARK, { y: 0.86, z: -2.08 });
-    for (const y of [0.82, 0.9]) trim.box(0.86, 0.02, 0.02, CHROME, { y, z: -2.096 });
+    trim.box(0.5, 0.18, 0.03, DARK, { y: 0.86, z: -2.08 });
+    for (const y of [0.82, 0.9]) trim.box(0.46, 0.02, 0.02, CHROME, { y, z: -2.096 });
+    // A round lamp either side of the grille, in a chrome rim, inside the square ones.
+    for (const side of [-1, 1]) {
+      trim.add(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 12), CHROME, {
+        x: side * 0.28,
+        y: 0.86,
+        z: -2.085,
+        rx: Math.PI / 2,
+      });
+      trim.add(new THREE.CylinderGeometry(0.095, 0.095, 0.05, 12), '#fff3ce', {
+        x: side * 0.28,
+        y: 0.86,
+        z: -2.095,
+        rx: Math.PI / 2,
+      });
+      // A rocker strip along each sill between the arches, and a roof with a rounded edge.
+      trim.box(0.04, 0.09, 1.4, RUBBER, { x: side * 1.0, y: 0.48, z: 0 });
+      trim.box(0.045, 0.025, 1.4, CHROME, { x: side * 1.005, y: 0.54, z: 0 });
+    }
+    painted.box(1.7, 0.05, 1.36, '#ffffff', { y: 1.835, z: 0.31 });
+    // The seams of the bonnet and the boot lid across the top.
+    trim.box(1.5, 0.01, 0.03, RUBBER, { y: 1.168, z: 1.36 });
+    trim.box(1.5, 0.01, 0.03, RUBBER, { y: 1.165, z: -1.2 });
     for (const end of [-1, 1]) {
       trim.box(2.04, 0.13, 0.14, CHROME, { y: 0.63, z: end * 2.11 });
       trim.box(2.06, 0.04, 0.15, RUBBER, { y: 0.63, z: end * 2.115 });
     }
 
+    plainParts(trim, flat => {
+      // Chrome rims round the lamps, housings behind the tail lamps and the lock on the boot.
+      for (const x of [-0.64, 0.64]) {
+        flat.box(0.4, 0.26, 0.03, CHROME, { x, y: 0.86, z: -2.075 });
+        flat.box(0.38, 0.26, 0.03, DARK, { x: x * 1.06, y: 0.88, z: 2.055 });
+      }
+      flat.box(0.14, 0.05, 0.04, METAL, { y: 1.0, z: 2.08 });
+      flat.box(1.6, 0.03, 0.03, RUBBER, { y: 1.1, z: 2.065 }); // the boot lid's edge
+    });
+
     return {
       wheels,
       headlamps: { x: 0.64, y: 0.86, z: -2.08, square: true, size: [0.34, 0.2] },
-      brakeLights: { x: 0.68, y: 0.88, z: 2.07, size: [0.3, 0.2] },
-      mounts: { flag: [0.6, 1.82, 0.9], teddy: [-0.3, 1.82, -0.1], gnome: [0, 1.1, -1.55] },
+      brakeLights: { x: 0.69, y: 0.88, z: 2.07, size: [0.34, 0.2] },
+      reverseLights: { x: 0.4, y: 0.88, z: 2.07, size: [0.12, 0.2] },
+      mounts: {
+        flag: [0.6, 1.82, 0.9],
+        teddy: [-0.3, 1.82, -0.1],
+        winch: [0, 0.445, -2.28],
+        hitch: [0, 0.645, 2.46],
+      },
       tent: [0, 1.82, 0.24, 2, 0.98],
     };
   },
@@ -750,8 +1072,14 @@ const VEHICLE_BUILDERS = {
     trim.box(0.7, 0.32, 1.3, '#3a3f3a', { y: 1.14, z: 0.75 }); // the gearbox under it, on the chassis
     for (const x of [-0.74, 0.74]) {
       for (const z of [0.12, 1.58]) trim.box(0.08, 1.45, 0.08, '#3a3f3a', { x, y: 2.08, z });
-      trim.box(0.04, 1.3, 1.4, GLASS, { x, y: 2.1, z: 0.85 });
+      // Half a door below an open window, and glass in the header, so the seat and the wheel show.
+      trim.box(0.04, 0.5, 1.4, '#3a3f3a', { x: x * 1.02, y: 1.7, z: 0.85 });
+      trim.box(0.04, 0.45, 1.4, GLASS, { x, y: 2.525, z: 0.85 });
     }
+    // The seat's back and a steering wheel on its column, seen through the windows.
+    trim.box(0.64, 0.6, 0.12, '#2f3430', { y: 2.05, z: 1.3, rx: -0.12 });
+    trim.add(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 10), '#2f3430', { y: 2.03, z: 0.3, rx: 1.0 });
+    trim.beam({ x: 0, y: 1.6, z: 0.05 }, { x: 0, y: 2.0, z: 0.28 }, 0.06, '#2f3430');
     for (const z of [0.12, 1.58]) trim.box(1.4, 1.3, 0.04, GLASS, { y: 2.1, z });
     trim.box(0.7, 0.5, 0.6, '#2f3430', { y: 1.65, z: 1.05 }); // seat
     painted.box(1.76, 0.12, 1.76, '#ffffff', { y: 2.84, z: 0.85 }); // roof
@@ -763,6 +1091,17 @@ const VEHICLE_BUILDERS = {
       }
     }
     trim.box(1.3, 0.18, 0.2, METAL, { y: 0.8, z: -2.15 }); // front weight
+    // Weights in a stack either side of the grille on a frame, with a handle each.
+    for (const side of [-1, 1]) {
+      trim.box(0.34, 0.2, 0.16, '#555d56', { x: side * 0.6, y: 1.0, z: -2.17 });
+      trim.box(0.34, 0.2, 0.16, '#4a514b', { x: side * 0.6, y: 1.2, z: -2.17 });
+      trim.box(0.34, 0.2, 0.16, '#555d56', { x: side * 0.6, y: 1.4, z: -2.17 });
+      trim.box(0.08, 0.62, 0.1, METAL, { x: side * 0.6, y: 1.2, z: -2.15 });
+    }
+    // A flap on the exhaust against the rain, and a beacon on the cab roof, not lit.
+    trim.box(0.16, 0.03, 0.16, '#2f3430', { x: 0.28, y: 2.96, z: -1.4, rx: 0.5 });
+    trim.add(new THREE.CylinderGeometry(0.1, 0.12, 0.05, 8), DARK, { x: 0, y: 2.93, z: 1.5 });
+    trim.add(new THREE.SphereGeometry(0.1, 8, 4), '#e8a02c', { x: 0, y: 2.96, z: 1.5, sy: 0.9 });
     trim.box(1.3, 0.12, 0.14, '#2f3430', { y: 0.52, z: -1.55 }); // the front axle, under the chassis
     trim.box(0.6, 0.1, 0.5, METAL, { y: 0.7, z: 2 }); // hitch
     trim.box(0.2, 0.12, 0.5, METAL, { y: 0.7, z: 1.6 }); // and the drawbar out to it from the chassis
@@ -771,11 +1110,32 @@ const VEHICLE_BUILDERS = {
       ...[-0.98, 0.98].map(x => ({ x, z: 0.85, radius: 0.86, width: 0.52 })),
       ...[-0.72, 0.72].map(x => ({ x, z: -1.55, radius: 0.46, width: 0.26 })),
     ];
+    plainParts(trim, flat => {
+      for (const side of [-1, 1]) {
+        // A mirror on an arm off each cab post, a handle on each door, and lamps on the roof.
+        flat.box(0.3, 0.04, 0.04, METAL, { x: side * 0.9, y: 2.4, z: 0.12 });
+        flat.box(0.06, 0.34, 0.24, DARK, { x: side * 1.06, y: 2.4, z: 0.12 });
+        flat.box(0.03, 0.05, 0.24, METAL, { x: side * 0.78, y: 1.9, z: 0.4 });
+        flat.box(0.3, 0.12, 0.08, '#fff3ce', { x: side * 0.5, y: 2.94, z: 0.0 });
+        // A lamp on top of each mudguard, and a flap behind each big wheel.
+        flat.box(0.16, 0.1, 0.12, '#fff3ce', { x: side * 0.98, y: 1.97, z: 0.22 });
+        flat.box(0.2, 0.34, 0.03, RUBBER, { x: side * 0.98, y: 1.04, z: 1.9 });
+        // Steps up to the cab, inside the big wheels.
+        flat.box(0.24, 0.05, 0.4, DARK, { x: side * 0.62, y: 0.98, z: 0.2 });
+      }
+    });
+
     return {
       wheels,
       headlamps: { x: 0.3, y: 1.62, z: -2.09, radius: 0.12 },
       brakeLights: { x: 0.98, y: 1.62, z: 1.7, size: [0.22, 0.14] },
-      mounts: { flag: [0.6, 2.9, 1.5], teddy: [-0.35, 2.9, 0.6], gnome: [0, 1.9, -1.55] },
+      reverseLights: { x: 0.76, y: 1.62, z: 1.72, size: [0.1, 0.14] },
+      mounts: {
+        flag: [0.6, 2.9, 1.5],
+        teddy: [-0.35, 2.9, 0.6],
+        winch: [0, 0.59, -2.35],
+        hitch: [0, 0.86, 2.1],
+      },
       tent: [0, 2.9, 0.85, 1.8, 1.2],
     };
   },
@@ -822,13 +1182,31 @@ const VEHICLE_BUILDERS = {
     trailerPaint.box(0.03, 2.56, 0.02, line, { y: 1.5, z: 8.76 });
     for (const x of [-0.95, -0.35, 0.35, 0.95]) trailer.box(0.05, 2.4, 0.04, METAL, { x, y: 1.5, z: 8.78 });
     trailer.box(2.3, 0.16, 0.14, DARK, { y: -0.42, z: 8.62 });
+    // Red and white blocks along the under-run bar.
+    for (let i = -3; i <= 3; i += 2)
+      trailer.box(0.28, 0.1, 0.02, i % 4 ? '#b8452f' : '#eee4c8', { x: i * 0.2, y: -0.42, z: 8.7 });
     numberPlates([trailer, trailerPaint], { ends: [1], low: -0.6, high: 0.6 }); // on the trailer's bumper
+    hitchParts(trailer, [0, -0.42, 8.9]); // for what is towed behind it
+    plainParts(trailer, flat => {
+      // Amber marker lamps along the sides, red ones at the back, and a flap behind each back wheel.
+      for (const side of [-1, 1]) {
+        for (const z of [1.2, 3.7, 6.2]) flat.box(0.04, 0.08, 0.3, '#e39a3b', { x: side * 1.27, y: 0.33, z });
+        flat.box(0.04, 0.08, 0.3, '#b8452f', { x: side * 1.27, y: 0.33, z: 8.5 });
+        flat.box(0.5, 0.45, 0.03, RUBBER, { x: side * 0.98, y: -0.7, z: 8.5 });
+      }
+    });
 
     return {
       wheels,
       headlamps: { x: 0.8, y: 0.82, z: -2.47, square: true, size: [0.42, 0.2] },
       brakeLights: { x: 0.9, y: 0.9, z: 3.36 },
-      mounts: { flag: [0.95, 3.88, -0.3], teddy: [-0.45, 3.86, -1.75], gnome: [0.45, 3.86, -1.75] },
+      mounts: {
+        flag: [0.95, 3.88, -0.3],
+        teddy: [-0.45, 3.86, -1.75],
+        winch: [0, 0.35, -2.56],
+        // On the back of the trailer, with the trailer straight behind.
+        hitch: [0, 0.72, 10.8],
+      },
       tent: [0, 3.88, -1.05, 1.9, 1.42],
       plateEnds: [-1], // the rear plate is fixed to the panel by hand, as the front bumper's back face would take it
       voice: { engine: 0.7, horn: 'air' },
@@ -841,6 +1219,10 @@ const VEHICLE_BUILDERS = {
         lamps: [
           [-0.85, -0.42, 8.7],
           [0.85, -0.42, 8.7],
+        ],
+        reverseLamps: [
+          [-0.4, -0.42, 8.7],
+          [0.4, -0.42, 8.7],
         ],
         // Where the wheels hang below the hitch, from the hitch to the middle axle, and across.
         rest: -0.56,
@@ -913,6 +1295,10 @@ const VEHICLE_BUILDERS = {
       }
     }
     trim.box(2.1, 0.2, 0.2, DARK, { y: deck - 0.18, z: to + 0.06 }); // the rear cross member they rest on
+    // An under-run bar below the back, in red and white blocks.
+    trim.box(2.1, 0.14, 0.12, DARK, { y: 0.55, z: 7.28 });
+    for (let i = -4; i <= 4; i += 2)
+      trim.box(0.3, 0.1, 0.02, i % 4 ? '#b8452f' : '#eee4c8', { x: i * 0.22, y: 0.55, z: 7.355 });
 
     // The beacon on the cab roof.
     trim.add(new THREE.CylinderGeometry(0.15, 0.17, 0.06, 10), DARK, { x: -0.95, y: 3.9, z: -0.35 });
@@ -920,6 +1306,14 @@ const VEHICLE_BUILDERS = {
 
     compactDigger(trim, flat, { x: 0, y: deck, z: 4.5 });
     trim.parts.push(...flat.parts);
+
+    plainParts(trim, flat => {
+      // Amber marker lamps along the bed, and red ones at the back.
+      for (const side of [-1, 1]) {
+        for (const z of [1.2, 3.2, 5.2]) flat.box(0.04, 0.08, 0.3, '#e39a3b', { x: side * 1.27, y: 1.4, z });
+        flat.box(0.04, 0.08, 0.3, '#b8452f', { x: side * 1.27, y: 1.4, z: 6.85 });
+      }
+    });
 
     // Built from the front of its cab, but standing with its middle halfway between the front
     // axle and the middle of the back ones, as the others do, so it turns about the right place.
@@ -932,10 +1326,12 @@ const VEHICLE_BUILDERS = {
       wheels,
       headlamps: { x: 0.8, y: 0.82, z: -2.47 - back, square: true, size: [0.42, 0.2] },
       brakeLights: { x: 0.9, y: 0.95, z: 7.36 - back },
+      reverseLights: { x: 0.5, y: 0.95, z: 7.36 - back, size: [0.14, 0.12] },
       mounts: {
         flag: shift([0.95, 3.88, -0.3]),
         teddy: shift([-0.45, 3.86, -1.75]),
-        gnome: shift([0.45, 3.86, -1.75]),
+        winch: shift([0, 0.35, -2.56]),
+        hitch: shift([0, 0.83, 7.64]),
       },
       tent: shift([0, 3.88, -1.05, 1.9, 1.42]),
       voice: { engine: 0.7, horn: 'air' },
@@ -1095,11 +1491,26 @@ const VEHICLE_BUILDERS = {
 
     trim.parts.push(...flat.parts);
 
+    plainParts(trim, flat => {
+      for (const side of [-1, 1]) {
+        // Amber indicators on the bumper, and clearance lamps on the top corners of the box.
+        flat.box(0.2, 0.1, 0.04, '#e39a3b', { x: side * 0.78, y: 1.1, z: -2.65 });
+        flat.box(0.2, 0.08, 0.05, '#e39a3b', { x: side * 0.7, y: 3.5, z: 0.68 });
+        flat.box(0.2, 0.08, 0.05, '#b8452f', { x: side * 1.0, y: 3.5, z: 3.65 });
+      }
+    });
+
     return {
       wheels,
       headlamps: { x: 0.52, y: 1.62, z: -2.41, radius: 0.15 },
       brakeLights: { x: 0.8, y: 1.0, z: 3.43, size: [0.2, 0.14] },
-      mounts: { flag: [0.8, 3.7, 3.3], teddy: [-0.45, 2.96, -0.3], gnome: [0, 2.02, -1.75] },
+      reverseLights: { x: 0.52, y: 1.0, z: 3.43, size: [0.12, 0.14] },
+      mounts: {
+        flag: [0.8, 3.7, 3.3],
+        teddy: [-0.45, 2.96, -0.3],
+        winch: [0, 0.83, -2.73],
+        hitch: [0, 0.91, 3.69],
+      },
       tent: [0, 3.7, 2.5, 1.9, 1.2],
       voice: { engine: 0.84, diesel: 0.6 },
       camera: 1.25,
@@ -1180,7 +1591,7 @@ const VEHICLE_BUILDERS = {
       trim.box(0.02, 0.22, 1.5, navy, { x: side * 0.925, y: 0.44 });
       trim.box(0.02, 0.07, 1.48, red, { x: side * 0.928, y: 0.62, rx: -0.12 });
       trim.box(0.02, 0.04, 0.8, '#e58a3a', { x: side * 0.925, y: 0.7, z: -0.3, rx: -0.12 });
-      raceNumber(trim, side, { x: side * 0.935, y: 0.82, z: 0.36 });
+      roundel(trim, side, { x: side * 0.935, y: 0.82, z: 0.36 });
       // Mud flaps behind the wheels, and two little wings on each corner of the front bumper.
       for (const z of [-0.77, 1.85]) trim.box(0.34, 0.26, 0.025, DARK, { x: side * 0.86, y: 0.27, z });
       for (const y of [0.44, 0.58]) {
@@ -1223,11 +1634,22 @@ const VEHICLE_BUILDERS = {
     cargo.box(0.32, 0.12, 0.42, red, { y: 1.53, z: 0.2 });
     cargo.box(0.24, 0.07, 0.02, DARK, { y: 1.54, z: -0.015 });
 
+    plainParts(trim, flat => {
+      for (const side of [-1, 1]) flat.box(0.03, 0.04, 0.2, CHROME, { x: side * 0.94, y: 0.93, z: -0.2 }); // door handles
+      flat.box(0.4, 0.02, 0.02, DARK, { y: 1.05, z: 1.99 }); // the wiper on the back window
+    });
+
     return {
       wheels,
       headlamps: { x: 0.66, y: 0.72, z: -2.07, square: true, size: [0.34, 0.11] },
       brakeLights: { x: 0.64, y: 0.94, z: 2.04, size: [0.3, 0.1] },
-      mounts: { flag: [0.65, 1.61, 1.95], teddy: [-0.3, 1.5, 0.7], gnome: [0, 0.93, -1.5] },
+      reverseLights: { x: 0.32, y: 0.94, z: 2.04, size: [0.08, 0.08] },
+      mounts: {
+        flag: [0.65, 1.61, 1.95],
+        teddy: [-0.3, 1.5, 0.7],
+        winch: [0, 0.37, -2.17],
+        hitch: [0, 0.33, 2.3],
+      },
       tent: [0, 1.5, 0.6, 1.8, 0.98],
       voice: { engine: 1.25 },
     };
@@ -1309,7 +1731,7 @@ const VEHICLE_BUILDERS = {
       );
       painted.box(0.2, 0.1, 0.16, '#ffffff', { x: side * 0.84, y: 0.97, z: -0.3 }); // mirrors
       trim.box(0.04, 0.06, 0.02, '#b9cfd0', { x: side * 0.84, y: 0.97, z: -0.215 });
-      raceNumber(trim, side, { x: side * 0.975, y: 0.62, z: 0.1 });
+      roundel(trim, side, { x: side * 0.975, y: 0.62, z: 0.1 });
       // Side skirts with the exhausts coming out of them in front of the back wheels.
       trim.box(0.08, 0.1, 1.64, DARK, { x: side * 0.98, y: 0.31, z: -0.04 });
       for (const z of [0.62, 0.75]) {
@@ -1346,12 +1768,22 @@ const VEHICLE_BUILDERS = {
     trim.box(1.6, 0.16, 0.3, DARK, { y: 0.33, z: 2.2 });
     for (const x of [-0.5, -0.17, 0.17, 0.5]) trim.box(0.03, 0.18, 0.3, DARK, { x, y: 0.28, z: 2.22 });
 
+    plainParts(trim, flat => {
+      for (const side of [-1, 1]) flat.box(0.03, 0.04, 0.2, CHROME, { x: side * 0.985, y: 0.78, z: -0.35 }); // door handles
+    });
+
     return {
       plates: false,
       wheels,
       headlamps: { x: 0.7, y: 0.645, z: -2.3, square: true, size: [0.36, 0.09] },
       brakeLights: { x: 0.62, y: 0.86, z: 2.29, size: [0.42, 0.08] },
-      mounts: { flag: [0.8, 1.37, 2.15], teddy: [-0.3, 1.34, 0.4], gnome: [0, 0.82, -1.5] },
+      reverseLights: { x: 0.26, y: 0.86, z: 2.29, size: [0.08, 0.08] },
+      mounts: {
+        flag: [0.8, 1.37, 2.15],
+        teddy: [-0.3, 1.34, 0.4],
+        winch: [0, 0.33, -2.44],
+        hitch: [0, 0.3, 2.55],
+      },
       tent: [0, 1.34, 0.3, 1.6, 1.0],
       voice: { engine: 1.3 },
     };
@@ -1508,7 +1940,6 @@ const VEHICLE_BUILDERS = {
       trim.box(0.13, 0.06, 0.03, '#e39a3b', { x: side * 0.46, y: 0.43, z: -2.0 });
       trim.add(roundedPanel(0.46, 0.16, 0.04, 0.025), DARK, { x: side * 0.51, y: 0.665, z: 1.995 });
       trim.box(0.1, 0.12, 0.06, '#e39a3b', { x: side * 0.675, y: 0.665, z: 2.0 });
-      trim.box(0.07, 0.12, 0.06, '#e8e4d8', { x: side * 0.355, y: 0.665, z: 2.0 });
     }
     // The oval mouth in the nose, and the exhaust.
     trim.add(new THREE.CylinderGeometry(1, 1, 0.03, 16), DARK, {
@@ -1519,6 +1950,10 @@ const VEHICLE_BUILDERS = {
       sz: 0.055,
     });
     trim.add(new THREE.CylinderGeometry(0.04, 0.04, 0.16, 8), CHROME, { x: 0.42, y: 0.3, z: 1.97, rx: Math.PI / 2 });
+    // A roll hoop behind the seats, on a chrome tube either side.
+    for (const side of [-1, 1])
+      trim.beam({ x: side * 0.34, y: 0.7, z: 0.86 }, { x: side * 0.34, y: 1.26, z: 0.86 }, 0.05, CHROME);
+    trim.box(0.74, 0.05, 0.05, CHROME, { y: 1.26, z: 0.86 });
 
     // The pop-up lamps, each built standing up, turning on a hinge at the back of its lid: a
     // black box with the lamp in its front and a painted lid on top, which lies in the bonnet
@@ -1558,7 +1993,13 @@ const VEHICLE_BUILDERS = {
       headlamps: { x: hinge[0], y: 0.9, z: -2.08 },
       popups: { painted: lid, parts: housing, lenses: lens, hinge, down: -(lift + slope) },
       brakeLights: { x: 0.51, y: 0.665, z: 2.0, size: [0.2, 0.12] },
-      mounts: { flag: [0.6, 0.935, 1.72], teddy: [0.34, 0.56, 0.28], gnome: [0, 0.845, -1.3] },
+      reverseLights: { x: 0.355, y: 0.665, z: 2.0, size: [0.07, 0.12] },
+      mounts: {
+        flag: [0.6, 0.935, 1.72],
+        teddy: [0.34, 0.56, 0.28],
+        winch: [0, 0.29, -2.07],
+        hitch: [0, 0.42, 2.2],
+      },
       tent: [0, 1.0, 1.38, 0.62],
       openTop: true,
       voice: { engine: 1.2 },
@@ -1681,6 +2122,14 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     emissiveIntensity: 0.3,
   });
   const brakeMaterial = new THREE.MeshLambertMaterial({ color: '#ad3f28', emissive: '#ff3a1c', emissiveIntensity: 0 });
+  // The white lamps that light up in reverse.
+  const reverseMaterial = new THREE.MeshLambertMaterial({
+    color: '#d9d8cc',
+    emissive: '#ffffff',
+    emissiveIntensity: 0,
+  });
+
+  const lampMaterials = [headlampMaterial, brakeMaterial, reverseMaterial];
 
   // The lorry's trailer isn't fixed to the lorry, so it lives beside it in the scene.
   const towed = new THREE.Group();
@@ -1726,14 +2175,31 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       : new THREE.CylinderGeometry(radius, radius, 0.08, 12).rotateX(Math.PI / 2);
     const lamps = pair(lamp, spec.headlamps);
     lamps.material = headlampMaterial;
-    const brakes = pair(new THREE.BoxGeometry(...(spec.brakeLights.size ?? [0.23, 0.28]), 0.06), spec.brakeLights);
+    // A lamp at the back is a box, or a disc where it has a `radius`.
+    const tailLamp = ({ radius, size = [0.23, 0.28] }) =>
+      radius
+        ? new THREE.CylinderGeometry(radius, radius, 0.06, 12).rotateX(Math.PI / 2)
+        : new THREE.BoxGeometry(...size, 0.06);
+    const brakes = pair(tailLamp(spec.brakeLights), spec.brakeLights);
     brakes.material = brakeMaterial;
     shell.add(brakes);
+    // The lorry's reversing lamps are on its trailer.
+    if (spec.reverseLights) {
+      const reversing = pair(tailLamp(spec.reverseLights), spec.reverseLights);
+      reversing.material = reverseMaterial;
+      shell.add(reversing);
+    }
     if (!spec.popups) shell.add(lamps);
     // Measured before it goes on the car, so where the car is doesn't come into it.
     const reach = sizeOf(shell, spec);
+    // The winch and the tow ball are fixed to every vehicle but stay out of its size, which the
+    // collisions use. The lorry's ball is on the back of its trailer.
+    const fittings = new PartsBuilder();
+    winchParts(fittings, spec.mounts.winch);
+    if (!spec.trailer) hitchParts(fittings, spec.mounts.hitch);
+    shell.add(fittings.mesh());
     body.add(shell);
-    const trailer = spec.trailer ? createTrailer(spec.trailer, paint, brakeMaterial) : null;
+    const trailer = spec.trailer ? createTrailer(spec.trailer, paint, brakeMaterial, reverseMaterial) : null;
     if (trailer) towed.add(trailer.root);
 
     // Wheels hang from the root rather than the body, so they don't lean with it.
@@ -1747,10 +2213,10 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     });
 
     for (const part of [...shell.children, ...popups.flatMap(pod => pod.children)]) {
-      if (part.isMesh && part.material !== headlampMaterial && part.material !== brakeMaterial) muddy(part);
+      if (part.isMesh && !lampMaterials.includes(part.material)) muddy(part);
     }
     for (const wheel of wheels) wheel.spin.children.forEach(muddy);
-    trailer?.root.traverse(part => part.isMesh && part.material !== brakeMaterial && muddy(part));
+    trailer?.root.traverse(part => part.isMesh && !lampMaterials.includes(part.material) && muddy(part));
     return (vehicles[name] = { shell, wheels, spec, cargo, tent, trailer, popups, size: reach });
   }
 
@@ -1761,7 +2227,6 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   const decorations = {
     flag: createFlag(),
     teddy: createTeddy(),
-    gnome: createGnomeMascot(),
   };
   for (const decoration of Object.values(decorations)) {
     decoration.visible = false;
@@ -1782,6 +2247,19 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   const parkedAt = new THREE.Vector3();
   let parkedFor = 0;
   let winks = 0;
+
+  // The brake and reversing lamps ease to where they are going rather than switching.
+  const glow = { eased: false, brake: { at: 0, to: 0 }, reverse: { at: 0, to: 0 } };
+  const lampMaterial = { brake: brakeMaterial, reverse: reverseMaterial };
+  /** Moves each of them `part` of the way from off to fully on. */
+  function fadeLamps(part) {
+    for (const name of ['brake', 'reverse']) {
+      const lamp = glow[name];
+      const full = name === 'brake' ? BRAKE_GLOW : REVERSE_GLOW;
+      lamp.at += THREE.MathUtils.clamp(lamp.to - lamp.at, -part * full, part * full);
+      lampMaterial[name].emissiveIntensity = lamp.at;
+    }
+  }
 
   /** Turns the pop-up lamps as far up as they have got, easing in and out like a motor, and the beam with them. */
   function poseLamps() {
@@ -1813,6 +2291,13 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     wheels: current.wheels,
     /** The current vehicle's description, and its trailer ({ root, wheels, spec }) if it has one. */
     spec: current.spec,
+    /**
+     * Where the current vehicle's fixed fittings are, in its own frame (x right, y up, z back):
+     * `winch`, where the rope leaves the fairlead at the front, and `hitch`, the top of the tow
+     * ball at the back (the lorry's, on the back of its trailer when that is straight behind).
+     * `flag` and `teddy` are the roof item mounts.
+     */
+    mounts: current.spec.mounts,
     /** How far it reaches ahead of its middle and behind (its trailer left out), and half its width. */
     size: current.size,
     trailer: null,
@@ -1823,6 +2308,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       current = vehicles[name] ?? build(name);
       car.wheels = current.wheels;
       car.spec = current.spec;
+      car.mounts = current.spec.mounts;
       car.size = current.size;
       car.trailer = current.trailer;
       // Only the chosen vehicle is in the scene: hidden ones would still be updated every frame.
@@ -1864,24 +2350,34 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       tentOpen = amount;
       current.tent.open(amount, night);
     },
-    setLights(night, braking) {
+    /** `night` is how dark it is, `braking` whether the brake lamps are on and `reversing` whether the white ones are. */
+    setLights(night, braking, reversing = false) {
       // Lamps flashed on hold pop-up lamps up long enough for them to stand right up.
       if (night >= POP_ON && lamps < POP_ON) latch = LATCH;
       lamps = night;
       headlampMaterial.emissiveIntensity = 0.3 + night * 1.6;
-      brakeMaterial.emissiveIntensity = braking ? 1.4 : night * 0.35;
+      glow.brake.to = braking ? BRAKE_GLOW : night * 0.35;
+      glow.reverse.to = reversing ? REVERSE_GLOW : 0;
+      // Before the first frame has been drawn there is no time to ease in.
+      if (!glow.eased) fadeLamps(1);
       poseLamps();
     },
     /** Flips pop-up lamps the other way for a moment: both for the horn, or one (0 or 1) as a wink. */
     wink(side) {
       for (let i = 0; i < 2; i++) if (side === undefined || side === i) flips[i] = WINK;
     },
-    animate(time) {
-      decorations.flag.userData.pennant.rotation.y = Math.sin(time * 5) * 0.12;
+    /**
+     * Moves what moves by itself: the rainbow paint, the pop-up lamps and the flag. `motion` is how
+     * the car is driving, { speed, yawRate, impact } (see createFlag); left out, the car is standing still.
+     */
+    animate(time, motion) {
       if (rainbow) paint.color.setHSL((time * 0.08) % 1, 0.55, 0.55);
       const dt = THREE.MathUtils.clamp(time - lastTime, 0, 0.1);
       lastTime = time;
+      if (decorations.flag.visible) decorations.flag.userData.wave(dt, time, motion);
       if (current.popups.length) popUp(dt);
+      glow.eased = true;
+      fadeLamps(dt / LAMP_FADE);
     },
     /** How dirty the car is, from 0 (clean) to 1. Call it once the car has been moved for the frame. */
     setMud(amount) {
@@ -1915,12 +2411,17 @@ function sizeOf(shell, spec) {
 }
 
 /** A trailer built from its spec, with its own wheels and brake lamps. Its origin is the hitch point. */
-function createTrailer(spec, paint, brakeMaterial) {
+function createTrailer(spec, paint, brakeMaterial, reverseMaterial) {
   const root = new THREE.Group();
   root.add(spec.painted.mesh({ material: paint }), spec.parts.mesh());
   const lamps = new PartsBuilder();
   for (const [x, y, z] of spec.lamps) lamps.box(0.3, 0.14, 0.05, '#ffffff', { x, y, z });
   root.add(lamps.mesh({ material: brakeMaterial, castShadow: false }));
+  if (spec.reverseLamps) {
+    const white = new PartsBuilder();
+    for (const [x, y, z] of spec.reverseLamps) white.box(0.2, 0.12, 0.05, '#ffffff', { x, y, z });
+    root.add(white.mesh({ material: reverseMaterial, castShadow: false }));
+  }
   // Each axle's pair of wheels turns as one.
   const { radius, width, hub } = spec.wheel;
   const pair = new PartsBuilder();
@@ -2069,7 +2570,6 @@ function createRoofTent(length, roof, ladderOut) {
   const spots = {
     flag: { parent: root, at: [-w - 0.05, 0.05, half - 0.12] },
     teddy: { parent: root, at: [-0.3, 0.22, -half + 0.24] },
-    gnome: { parent: root, at: [0.36, 0.22, -half + 0.24] },
   };
 
   return {
@@ -2114,7 +2614,7 @@ function createPackedTent(length) {
   }
   const root = new THREE.Group();
   root.add(parts.mesh());
-  const spots = { flag: [0.42, 0.015, half - 0.03], teddy: [-0.2, 0.27, 0], gnome: [0.22, 0.27, 0] };
+  const spots = { flag: [0.42, 0.015, half - 0.03], teddy: [-0.2, 0.27, 0] };
   return {
     root,
     carry(name, object) {
@@ -2125,21 +2625,134 @@ function createPackedTent(length) {
   };
 }
 
-/** A pennant on a pole. The group's origin is the foot of the pole. */
+/** How many strips the pennant is cut into, so a wave can travel along it. */
+const PENNANT_STRIPS = 6;
+const PENNANT_LENGTH = 0.8;
+const PENNANT_HEIGHT = 0.5;
+
+/**
+ * A pennant on a pole. The group's origin is the foot of the pole. `userData.wave(dt, time, motion)`
+ * moves it as cloth in the wind the driving makes: `motion` is { speed, yawRate, impact }, the
+ * speed along the car (negative backing), the turn in radians a second (positive to the left) and
+ * how hard the car has just landed or bumped. It hangs nearly limp standing still, streams out
+ * behind going forwards and ripples faster with speed, swings out to the outside of a bend and
+ * flies forwards when reversing. The pole leans back with speed and whips a little as the car
+ * speeds up, brakes, turns or bumps. Everything is damped, and does not depend on the frame rate.
+ */
 function createFlag() {
   const flag = new THREE.Group();
+  // The pole stands in a tilting group, so it leans from its foot.
+  const lean = new THREE.Group();
   const pole = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.5, 0.05), flatMaterial(METAL));
   pole.position.y = 0.75;
-  const pennantShape = new THREE.BufferGeometry();
-  pennantShape.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.5, 0, 0, 0, 0, 0, 0.25, 0.8], 3));
-  pennantShape.computeVertexNormals();
-  const pennant = new THREE.Mesh(
-    pennantShape,
-    new THREE.MeshLambertMaterial({ color: '#e5bb56', side: THREE.DoubleSide }),
-  );
-  pennant.position.y = 1;
-  flag.add(pole, pennant);
+  // The pennant is a strip of triangles, its length along +Z (back), narrowing to a point.
+  const strips = PENNANT_STRIPS;
+  const slice = i => {
+    const along = i / strips;
+    const half = (PENNANT_HEIGHT * (1 - along)) / 2;
+    return { along, top: PENNANT_HEIGHT / 2 + half, bottom: PENNANT_HEIGHT / 2 - half };
+  };
+  const shape = new THREE.BufferGeometry();
+  const corners = new Float32Array((strips * 2 - 1) * 9);
+  shape.setAttribute('position', new THREE.BufferAttribute(corners, 3));
+  const pennant = new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ color: '#e5bb56', side: THREE.DoubleSide }));
+  // It is redrawn every frame, so its bounds are never the ones it started with.
+  pennant.frustumCulled = false;
+  // The cloth turns about the top of the pole to lie along the wind.
+  const cloth = new THREE.Group();
+  cloth.position.y = 1;
+  cloth.add(pennant);
+  lean.add(pole, cloth);
+  flag.add(lean);
   flag.userData.pennant = pennant;
+
+  const state = {
+    wind: 0,
+    // The way the air goes past the car, as a vector across (+X) and back (+Z), eased.
+    airX: 0,
+    airZ: 0.1,
+    phase: 0,
+    sway: 0,
+    // The pole's lean back and out to the right, as springs: angle and how fast it is going.
+    back: 0,
+    backSpeed: 0,
+    side: 0,
+    sideSpeed: 0,
+    speed: 0,
+    accel: 0,
+    impact: 0,
+    ready: false,
+  };
+  const damp = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
+
+  flag.userData.wave = (dt, time, { speed = 0, yawRate = 0, impact = 0 } = {}) => {
+    if (dt <= 0) return;
+    // Acceleration along the car from how the speed changes, smoothed so a stepped physics doesn't jitter it.
+    const pushed = state.ready ? (speed - state.speed) / dt : 0;
+    state.ready = true;
+    state.speed = speed;
+    const struck = state.impact;
+    state.impact = impact;
+    state.accel = damp(state.accel, THREE.MathUtils.clamp(pushed, -9, 9), 6, dt);
+    const turn = THREE.MathUtils.clamp(yawRate, -1.2, 1.2) * speed;
+
+    state.wind = damp(state.wind, 1 - Math.exp(-Math.abs(speed) / 4.5), 5, dt);
+    state.airX = damp(state.airX, turn * 1.2, 3.5, dt);
+    state.airZ = damp(state.airZ, speed, 3.5, dt);
+    // Barely moving, it keeps the way it was pointing.
+    if (Math.hypot(state.airX, state.airZ) > 0.25) {
+      const turnBy = Math.atan2(state.airX, state.airZ) - cloth.rotation.y;
+      cloth.rotation.y += Math.atan2(Math.sin(turnBy), Math.cos(turnBy)) * (1 - Math.exp(-7 * dt));
+    }
+
+    // The pole: leaning back with speed, pushed back as the car speeds up, forward as it brakes, out in a bend.
+    const wind = state.wind;
+    const targetBack = THREE.MathUtils.clamp(0.1 * wind * Math.sign(speed || 1) + 0.014 * state.accel, -0.2, 0.2);
+    const targetSide = THREE.MathUtils.clamp(-0.009 * turn, -0.14, 0.14);
+    // A bump kicks the pole back and over a little.
+    if (impact > 0.6 && impact > struck) {
+      state.backSpeed += Math.min(impact, 5) * 0.14;
+      state.sideSpeed += Math.min(impact, 5) * 0.05 * Math.sin(time * 37);
+    }
+    // A spring with a little less damping than critical, in small steps so it stays steady.
+    const steps = Math.ceil(dt / 0.01);
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      state.backSpeed += (-110 * (state.back - targetBack) - 9 * state.backSpeed) * h;
+      state.back += state.backSpeed * h;
+      state.sideSpeed += (-110 * (state.side - targetSide) - 9 * state.sideSpeed) * h;
+      state.side += state.sideSpeed * h;
+    }
+    lean.rotation.x = state.back;
+    lean.rotation.z = state.side;
+
+    // The cloth: a wave runs down it from the pole, faster and bigger with the wind, and it hangs down when there is none.
+    state.phase += dt * (1.1 + 9.5 * wind);
+    const slow = (time * 0.7) % (Math.PI * 2);
+    state.sway = Math.sin(slow);
+    const amplitude = 0.03 + 0.17 * wind;
+    const droop = 0.5 * (1 - wind) ** 1.4;
+    const out = [];
+    for (let i = 0; i <= strips; i++) {
+      const { along: s, top, bottom } = slice(i);
+      const wave = amplitude * s ** 1.4;
+      const sideways = edge => wave * Math.sin(state.phase - 3.4 * s + edge * 0.8) + 0.04 * (1 - wind) * s * state.sway;
+      const down = -droop * s * s + 0.05 * wind * s * Math.sin(state.phase * 0.8 - 2.6 * s);
+      const z = PENNANT_LENGTH * s * (1 - 0.35 * droop * s);
+      out.push({ z, top: [sideways(0), top + down, z], bottom: [sideways(1), bottom + down, z] });
+    }
+    let n = 0;
+    const put = (...points) => points.forEach(p => corners.set(p, 3 * n++));
+    for (let i = 0; i < strips - 1; i++) {
+      const [a, b] = [out[i], out[i + 1]];
+      put(a.top, a.bottom, b.bottom, a.top, b.bottom, b.top);
+    }
+    const [last, tip] = [out[strips - 1], out[strips]];
+    put(last.top, last.bottom, tip.top);
+    shape.attributes.position.needsUpdate = true;
+    shape.computeVertexNormals();
+  };
+  flag.userData.wave(0.016, 0);
   return flag;
 }
 
@@ -2161,25 +2774,4 @@ function createTeddy() {
   const teddy = parts.mesh({ castShadow: false });
   teddy.scale.setScalar(0.85);
   return teddy;
-}
-
-/** A garden gnome: the gnome roof item. */
-export function gnomeParts(parts, transform = {}) {
-  const { x = 0, y = 0, z = 0, scale = 1 } = transform;
-  const s = scale;
-  parts.add(new THREE.CylinderGeometry(0.28 * s, 0.34 * s, 0.55 * s, 7), '#3f6aa1', { x, y: y + 0.28 * s, z });
-  parts.add(new THREE.IcosahedronGeometry(0.2 * s, 1), '#f0c9a6', { x, y: y + 0.7 * s, z });
-  parts.add(new THREE.ConeGeometry(0.22 * s, 0.45 * s, 4), '#f3efe2', {
-    x,
-    y: y + 0.6 * s,
-    z: z - 0.08 * s,
-    rx: Math.PI,
-  });
-  parts.add(new THREE.ConeGeometry(0.23 * s, 0.6 * s, 7), '#c8432f', { x, y: y + 1.05 * s, z });
-  return parts;
-}
-
-/** Sits on the bonnet, or wherever the vehicle has room. */
-function createGnomeMascot() {
-  return gnomeParts(new PartsBuilder(), { scale: 0.8 }).mesh({ castShadow: false });
 }

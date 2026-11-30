@@ -128,3 +128,232 @@ test('the flatbed and the expedition truck take the paint on their cabs only', (
   );
   assert.ok(truck.spec.camera > 1 && truck.spec.camera < 1.6);
 });
+
+const GARAGE = [
+  'offroader',
+  'pickup',
+  'van',
+  'saloon',
+  'tractor',
+  'lorry',
+  'flatbed',
+  'expedition',
+  'hyundai',
+  'mercedes',
+  'miata',
+];
+
+test('every vehicle has a winch at the front and a tow hitch at the back, and no gnome', () => {
+  const car = createCar();
+  for (const vehicle of GARAGE) {
+    car.customize('orange', ['flag', 'teddy'], vehicle);
+    const { winch, hitch, ...rest } = car.mounts;
+    assert.deepEqual(
+      Object.keys(rest).sort(),
+      ['flag', 'teddy'],
+      `${vehicle} has only the roof item mounts besides them`,
+    );
+    const [front, back] = [Math.min, Math.max].map(pick => pick(...car.spec.wheels.map(wheel => wheel.z)));
+    assert.ok(winch.length === 3 && winch.every(Number.isFinite), `${vehicle} has a winch mount`);
+    assert.ok(hitch.length === 3 && hitch.every(Number.isFinite), `${vehicle} has a hitch mount`);
+    assert.ok(winch[2] < front, `${vehicle}'s winch is ahead of its front axle`);
+    assert.ok(Math.abs(winch[0]) <= car.size.half, `${vehicle}'s winch is within its width`);
+    assert.ok(winch[1] > 0.1 && winch[1] < 1.2, `${vehicle}'s winch is low on the front`);
+    assert.ok(hitch[2] > back, `${vehicle}'s hitch is behind its rear axle`);
+    assert.ok(
+      Math.abs(hitch[0]) <= car.size.half && hitch[1] > 0.1 && hitch[1] < 1.2,
+      `${vehicle}'s hitch is low at the back`,
+    );
+    const names = [];
+    car.body.traverse(object => object.userData.pennant && names.push('flag'));
+    assert.equal(names.length, 1, `${vehicle} has one flag`);
+  }
+});
+
+test("the winch and the hitch don't add to a vehicle's size, which the collisions use", () => {
+  const car = createCar();
+  car.customize('orange', [], 'offroader');
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(car.size).map(([key, value]) => [key, Math.round(value * 100) / 100])),
+    { front: 2.17, back: 2.23, half: 1.3 },
+  );
+});
+
+/** The flag's cloth, and how far its tip is out to the right and down from the top of the pole. */
+function cloth(car) {
+  let pennant;
+  car.body.traverse(object => object.userData.pennant && (pennant = object.userData.pennant));
+  const position = pennant.geometry.attributes.position;
+  const tip = new THREE.Vector3().fromBufferAttribute(position, position.count - 1);
+  return { yaw: pennant.parent.rotation.y, tip, strips: position.count / 3 };
+}
+
+/** Drives the car's flag for `seconds` at 60 frames a second with `motion`. */
+function blow(car, motion, seconds, start = 1) {
+  let time = start;
+  for (let i = 0; i < seconds * 60; i++) car.animate((time += 1 / 60), motion);
+  return time;
+}
+
+test('the flag hangs down standing still, streams out behind at speed, swings out in a bend and flies forwards in reverse', () => {
+  const still = createCar();
+  still.customize('orange', ['flag'], 'offroader');
+  blow(still, undefined, 4);
+  const hanging = cloth(still);
+  assert.ok(hanging.strips > 6, 'it is a strip of several pieces, so a wave can run along it');
+
+  const going = createCar();
+  going.customize('orange', ['flag'], 'offroader');
+  blow(going, { speed: 8, yawRate: 0, impact: 0 }, 4);
+  const streaming = cloth(going);
+  assert.ok(Math.abs(streaming.yaw) < 0.15, 'straight back');
+  assert.ok(streaming.tip.y > hanging.tip.y + 0.1, 'held out, not hanging');
+
+  const bending = createCar();
+  bending.customize('orange', ['flag'], 'offroader');
+  blow(bending, { speed: 8, yawRate: 0.6, impact: 0 }, 4);
+  assert.ok(cloth(bending).yaw > 0.25, 'out to the right in a bend to the left');
+  const other = createCar();
+  other.customize('orange', ['flag'], 'offroader');
+  blow(other, { speed: 8, yawRate: -0.6, impact: 0 }, 4);
+  assert.ok(cloth(other).yaw < -0.25, 'out to the left in a bend to the right');
+
+  const backing = createCar();
+  backing.customize('orange', ['flag'], 'offroader');
+  blow(backing, { speed: -3, yawRate: 0, impact: 0 }, 4);
+  assert.ok(Math.abs(cloth(backing).yaw) > 2.8, 'forwards in reverse');
+});
+
+test('the flag moves smoothly: a hard stop or a bump never jerks it from one frame to the next', () => {
+  const car = createCar();
+  car.customize('orange', ['flag'], 'offroader');
+  let time = blow(car, { speed: 10, yawRate: 0, impact: 0 }, 3);
+  let before = cloth(car);
+  let worst = 0;
+  const motions = [
+    ...Array(30).fill({ speed: 0, yawRate: 0, impact: 0 }),
+    ...Array(30).fill({ speed: 8, yawRate: 0.9, impact: 3 }),
+  ];
+  for (const motion of motions) {
+    car.animate((time += 1 / 60), motion);
+    const now = cloth(car);
+    worst = Math.max(worst, Math.abs(now.yaw - before.yaw), now.tip.distanceTo(before.tip));
+    before = now;
+  }
+  assert.ok(worst < 0.2, `moved ${worst.toFixed(3)} at most in one frame`);
+  assert.ok(Number.isFinite(before.tip.x), 'and stays a number');
+});
+
+test('the pole leans back with speed', () => {
+  const car = createCar();
+  car.customize('orange', ['flag'], 'offroader');
+  let pole;
+  car.body.traverse(object => object.userData.pennant && (pole = object.userData.pennant.parent.parent));
+  blow(car, undefined, 2);
+  const upright = Math.abs(pole.rotation.x);
+  blow(car, { speed: 10, yawRate: 0, impact: 0 }, 4, 3);
+  assert.ok(pole.rotation.x > upright + 0.05 && pole.rotation.x < 0.25, `${pole.rotation.x}`);
+});
+
+/** The materials of the lamps in `colour` (an emissive colour) on the car's body and what it tows. */
+function lampMaterials(car, colour) {
+  const found = new Set();
+  const look = object => object.isMesh && object.material.emissive?.getHex() === colour && found.add(object.material);
+  car.body.traverse(look);
+  car.towed.traverse(look);
+  return [...found];
+}
+
+const VEHICLES = [
+  'offroader',
+  'pickup',
+  'van',
+  'saloon',
+  'tractor',
+  'lorry',
+  'flatbed',
+  'expedition',
+  'hyundai',
+  'mercedes',
+  'miata',
+];
+
+test('every vehicle has white reversing lamps, which come on only when it goes backwards', () => {
+  for (const vehicle of VEHICLES) {
+    const car = createCar();
+    car.customize('orange', [], vehicle);
+    car.setLights(0, false, false);
+    const [white] = lampMaterials(car, 0xffffff);
+    assert.ok(white, `${vehicle} has them`);
+    assert.equal(white.emissiveIntensity, 0, `${vehicle}: off by day, rolling forwards`);
+    car.setLights(0, true, false);
+    assert.equal(white.emissiveIntensity, 0, `${vehicle}: the brake does not light them`);
+    car.setLights(1, false, true);
+    assert.ok(white.emissiveIntensity > 0.5, `${vehicle}: on in reverse`);
+  }
+});
+
+test('brake and reversing lamps ease on and off in about a tenth of a second', () => {
+  const car = createCar();
+  car.customize('orange', [], 'saloon');
+  const [brake] = lampMaterials(car, 0xff3a1c);
+  const [white] = lampMaterials(car, 0xffffff);
+  car.setLights(0, false, false);
+  car.animate(1);
+  car.animate(1.02);
+  car.setLights(0, true, true);
+  car.animate(1.04);
+  assert.ok(brake.emissiveIntensity > 0 && brake.emissiveIntensity < 1.4, 'the brake lamps are on their way');
+  assert.ok(white.emissiveIntensity > 0 && white.emissiveIntensity < 1.2, 'and so are the reversing ones');
+  car.animate(1.09);
+  car.animate(1.14);
+  assert.equal(brake.emissiveIntensity, 1.4);
+  assert.equal(white.emissiveIntensity, 1.2);
+  car.setLights(0, false, false);
+  car.animate(1.2);
+  car.animate(1.3);
+  assert.equal(brake.emissiveIntensity, 0);
+  assert.equal(white.emissiveIntensity, 0);
+});
+
+test('the brake lamps keep a dim glow after dark and the headlamps still come on, in every vehicle', () => {
+  for (const vehicle of VEHICLES) {
+    const car = createCar();
+    car.customize('orange', [], vehicle);
+    car.setLights(0, false);
+    const [lamps] = lampMaterials(car, 0xffd88e);
+    const day = lamps?.emissiveIntensity ?? 0;
+    car.setLights(1, false);
+    car.animate(1);
+    car.animate(1.2);
+    assert.ok(lamps.emissiveIntensity > day, `${vehicle}: headlamps brighter at night`);
+    assert.ok(lampMaterials(car, 0xff3a1c)[0].emissiveIntensity > 0, `${vehicle}: tail lamps glow`);
+  }
+});
+
+test("the extra fittings of the second look don't change how far any vehicle reaches, which the collisions use", () => {
+  // The reach ahead of its middle, behind it and half its width, to the nearest centimetre.
+  const reach = {
+    offroader: [2.17, 2.23, 1.3],
+    pickup: [2.51, 2.63, 1.24],
+    van: [2.36, 2.36, 1.18],
+    saloon: [2.19, 2.19, 1.11],
+    tractor: [2.25, 2.25, 1.28],
+    lorry: [2.73, 3.39, 1.59],
+    flatbed: [4.26, 5.87, 1.59],
+    expedition: [2.71, 3.96, 1.38],
+    hyundai: [2.16, 2.2, 1.06],
+    mercedes: [2.42, 2.37, 1.07],
+    miata: [2.02, 2.05, 1],
+  };
+  for (const [vehicle, expected] of Object.entries(reach)) {
+    const car = createCar({ mud: false, headlight: false });
+    car.customize('orange', [], vehicle);
+    const { front, back, half } = car.size;
+    assert.deepEqual(
+      [front, back, half].map(v => Math.round(v * 100) / 100),
+      expected,
+      vehicle,
+    );
+  }
+});

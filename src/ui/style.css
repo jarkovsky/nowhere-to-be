@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fredoka:wght@600;700&family=Manrope:wght@500;700;800&display=swap');
-
 :root {
   --ink: #283e35;
   --ink-soft: #5d6a60;
@@ -202,7 +200,7 @@ body.playing .shade {
     0 10px 20px rgba(60, 40, 20, 0.2);
 }
 
-/* While the world is being built, the play button waits with a turning ring. */
+/* While the world is being built, the play button waits, dimmed, and the car on the title screen shows how far it has got. */
 .play-button:disabled {
   cursor: progress;
   background: #c9c4b2;
@@ -214,18 +212,7 @@ body.playing .shade {
 }
 
 .play-button:disabled svg {
-  opacity: 0;
-}
-
-.play-button:disabled::after {
-  content: '';
-  position: absolute;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  border: 6px solid rgba(255, 255, 255, 0.5);
-  border-top-color: #fff;
-  animation: spin 0.9s linear infinite;
+  opacity: 0.45;
 }
 
 /* Nudged down by half the button's raised edge, so the ring circles the whole button. */
@@ -304,6 +291,152 @@ body.playing .shade {
   position: relative;
   margin-top: auto;
   margin-bottom: 4vh;
+}
+
+/* The car on the title screen driving to the flag while the game is built. All of it is transforms
+   and opacity on layers of their own, which the browser keeps moving while the page's script is busy. */
+.loading {
+  --trail: min(78vw, 440px);
+  --car: 96px;
+  width: var(--trail);
+  margin-top: auto;
+  margin-bottom: 14px;
+  pointer-events: none;
+  transition:
+    opacity 0.5s ease 0.6s,
+    visibility 0s linear 1.1s;
+}
+
+.loading[data-state='done'] {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.loading + .play-button {
+  margin-top: 0;
+}
+
+.trail {
+  position: relative;
+  height: 74px;
+}
+
+/* The dotted trail, level with the bottoms of the wheels. */
+.trail::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 2px;
+  height: 8px;
+  background: radial-gradient(circle, rgba(47, 74, 60, 0.55) 2.5px, transparent 3px) 0 0 / 16px 8px repeat-x;
+}
+
+.trail-flag {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  width: 24px;
+  height: 40px;
+}
+
+.trail-run {
+  position: absolute;
+  left: 0;
+  bottom: 4px;
+  width: var(--car);
+  height: 58px;
+  transition-property: transform;
+  transition-timing-function: linear;
+  transition-duration: 1ms;
+  will-change: transform;
+}
+
+.car {
+  position: relative;
+  width: var(--car);
+  height: 58px;
+  will-change: transform;
+  animation: car-bob 0.55s ease-in-out infinite alternate;
+}
+
+.car-body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.wheel {
+  position: absolute;
+  top: 31px;
+  width: 26px;
+  height: 26px;
+  will-change: transform;
+  animation: wheel-turn 0.7s linear infinite;
+}
+
+.wheel.rear {
+  left: 11px;
+}
+
+.wheel.front {
+  left: 61px;
+}
+
+/* Dust puffing up behind the car and drifting back. */
+.dust {
+  position: absolute;
+  left: 6px;
+  bottom: 4px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(214, 200, 160, 0.85);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: dust-puff 1.5s ease-out infinite;
+}
+
+.dust:nth-of-type(2) {
+  animation-delay: 0.5s;
+}
+
+.dust:nth-of-type(3) {
+  animation-delay: 1s;
+}
+
+.loading[data-state='done'] .wheel,
+.loading[data-state='done'] .car,
+.loading[data-state='done'] .dust {
+  animation-play-state: paused;
+}
+
+@keyframes wheel-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes car-bob {
+  to {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes dust-puff {
+  from {
+    opacity: 0.8;
+    transform: translate(0, 0) scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-34px, -14px) scale(1.7);
+  }
+}
+
+@keyframes loading-pulse {
+  50% {
+    opacity: 0.6;
+  }
 }
 
 .title-hint {
@@ -924,7 +1057,9 @@ body.touch .keys {
   border: 2.5px solid #fffdf4;
   background: var(--badge);
   box-shadow: 0 2px 6px rgba(30, 50, 40, 0.3);
-  transition: opacity 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    scale 0.12s ease;
 }
 
 .map-place svg {
@@ -942,12 +1077,65 @@ body.touch .keys {
   stroke: none;
 }
 
-/* The place picked to go to: a wide orange ring, and on top of the others. */
-.map-place.chosen {
+/* A place under the mouse or a finger: a wide orange ring, a little bigger, and on top of the others. */
+.map-place.hover,
+.map-place.pressed,
+.map-place:focus-visible {
   box-shadow:
     0 0 0 4px #e8813a,
     0 2px 8px rgba(30, 50, 40, 0.4);
   z-index: 1;
+}
+
+.map-place.hover {
+  scale: 1.12;
+}
+
+.map-place.pressed {
+  scale: 1.22;
+}
+
+.map-view.over-place {
+  cursor: pointer;
+}
+
+/* The paper the map fades to when a place is tapped, before the car is taken there. */
+.map-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.map-veil.on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.map-veil.instant {
+  transition: none;
+}
+
+/* The same paper over the game, fading away once the car has been put down. */
+.travel-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--paper);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.travel-veil.on {
+  opacity: 1;
+  transition: none;
+}
+
+.map-place:focus-visible {
+  outline: none;
 }
 
 .map-place.tucked {
@@ -1173,6 +1361,28 @@ body.touch .keys {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The car stands still and softly pulses; it still moves on along the trail, a step at a time. */
+@media (prefers-reduced-motion: reduce) {
+  .loading .wheel,
+  .loading .car,
+  .loading .dust {
+    animation: none;
+  }
+
+  .loading .dust {
+    display: none;
+  }
+
+  .loading .car-body {
+    animation: loading-pulse 2.6s ease-in-out infinite;
+    animation-duration: 2.6s !important;
+  }
+
+  .loading .trail-run {
     transition-duration: 0.01ms !important;
   }
 }

@@ -1,9 +1,45 @@
 import * as THREE from 'three';
 import { buildBridge } from './bridge.js';
-import { buildShallows, buildSpan } from './spans.js';
+import { bridgeLight, buildShallows, buildSpan, insideBridge } from './spans.js';
 import { buildTunnel, insideTunnel as insideEchoTunnel } from './tunnel.js';
 import { buildWaterfall } from './waterfall.js';
 import { buildBeckFalls } from './beckfalls.js';
+import { ROCK_RAIL_SECTORS, buildRockRails } from './rockrails.js';
+import { ROCK_DISTRICTS, buildRockDistrict } from './rocktowers.js';
+import { buildRockCastle } from './rockcastle.js';
+import { buildRockTunnel, insideRockTunnel, rockTunnelLight } from './rocktunnel.js';
+import { buildRockFalls } from './rockfalls.js';
+import { buildRockFolk } from './rockfolk.js';
+import { buildTrail } from './trail.js';
+import { buildRockCamp } from './rockcamp.js';
+import { buildRockBeach } from './rockbeach.js';
+import { buildSandPit } from './sandpit.js';
+import { buildQuarry } from './quarry.js';
+import { buildFootFarm } from './footfarm.js';
+import { buildSawmill } from './sawmill.js';
+import { buildFootOrchard } from './footorchard.js';
+import { buildFootLookout } from './footlookout.js';
+import { buildFootFields } from './footfields.js';
+import { buildFootFlock } from './footflock.js';
+import { FOOT_RAIL_SECTORS, buildFootRails } from './footrails.js';
+import { buildFootStation, buildFootTrain } from './footstation.js';
+import {
+  FOOT_LINESIDE_SECTORS,
+  FOOT_TRACK_SECTORS,
+  buildFootCrossing,
+  buildFootLineside,
+  buildFootPortals,
+  buildFootTrack,
+  buildFootViaduct,
+} from './footline.js';
+import { buildFootHouses } from './foothouses.js';
+import { buildFootSquare } from './footsquare.js';
+import { buildFootGarage } from './footgarage.js';
+import { buildFootChateau } from './footchateau.js';
+import { buildFootDam } from './footdam.js';
+import { buildFootMill } from './footmill.js';
+import { buildFootPonds } from './footponds.js';
+import { buildOldTunnel, insideOldTunnel, oldTunnelLight } from './oldtunnel.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -16,6 +52,9 @@ import { buildHut } from './hut.js';
 import { buildBunkers } from './bunkers.js';
 import { buildRailway } from './railway.js';
 import { buildRoadworks } from './roadworks.js';
+import { buildSnowPlough } from './plough.js';
+import { buildRoadCrew } from './crew.js';
+import { buildHaymaking } from './hay.js';
 import { buildHelipad } from './helipad.js';
 import { buildChapel } from './chapel.js';
 import { buildSummit } from './summit.js';
@@ -37,15 +76,30 @@ import { buildCrash } from './crash.js';
 import { buildMine } from './mine.js';
 import { buildLogging } from './logging.js';
 import { buildRoughGround } from './roughground.js';
-import { buildVallavik } from './vallavik.js';
+import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
 import { buildHeaps } from '../heaps.js';
-import { HELIPAD, KRYSTOF, SPANS, inVallavikTunnel } from '../layout.js';
+import { CRITTER_HOMES } from './critterhomes.js';
+import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS, inVallavikTunnel } from '../layout.js';
 import { SIGHT } from '../sight.js';
+import { runInSlices, runToEnd } from '../../core/slices.js';
 
-export { tunnelLight } from './vallavik.js';
+/** The light on whatever is driving through a tunnel at (x, z), and how far under cover it is: the mountain tunnel's or the rock town's. */
+export function tunnelLight(x, z) {
+  const light = vallavikLight(x, z);
+  if (light.cover > 0) return light;
+  const rock = rockTunnelLight(x, z);
+  if (rock.cover > 0) return rock;
+  const old = oldTunnelLight(x, z);
+  return old.cover > 0 ? old : bridgeLight(x, z);
+}
 
-/** True inside either tunnel: the one under Echo Mountain or the one through the mountain by the fjord. */
-export const insideTunnel = (x, z) => insideEchoTunnel(x, z) || inVallavikTunnel(x, z) !== null;
+/** True inside any of the tunnels: the one under Echo Mountain, the one through the mountain by the fjord, the rock town's, the foothills' old line's and the roofed bridge over their stream. */
+export const insideTunnel = (x, z) =>
+  insideEchoTunnel(x, z) ||
+  inVallavikTunnel(x, z) !== null ||
+  insideRockTunnel(x, z) ||
+  insideOldTunnel(x, z) ||
+  insideBridge(x, z);
 
 /** Closer than this a landmark stays in the picture even out of view: its shadow may fall into view. */
 const CLOSE = 300;
@@ -84,18 +138,22 @@ export function reachOf(group, room = true) {
  * show() takes those out of view out of the scene, and update() leaves alone those too far
  * off to be made out at all.
  */
-export function buildLandmarks(scene, obstacles) {
+function* landmarkSlices(scene, obstacles) {
   /** Each landmark's group, the sphere it lies in, whether it is near enough to be made out and whether it is in the scene. */
   const places = {};
-  /** `roams` is how much further than it is built anything in it wanders, where that is a long way. */
-  const own = (name, build, roams = 0) => {
+  /**
+   * `roams` is how much further than it is built anything in it wanders, where that is a long way.
+   * `sight` is how far off it is still drawn, for one too slight or too deep in the haze to be made
+   * out from across the map: a rail, or a rock tower a mile off.
+   */
+  const own = (name, build, roams = 0, sight = SIGHT) => {
     const group = new THREE.Group();
     group.name = name;
     scene.add(group);
     const before = obstacles.length;
     const result = build(group, obstacles);
     group.userData.obstacles = obstacles.slice(before);
-    places[name] = { group, sphere: reachOf(group), near: true, shown: true };
+    places[name] = { group, sphere: reachOf(group), near: true, shown: true, sight };
     places[name].sphere.radius += roams;
     return result;
   };
@@ -105,6 +163,7 @@ export function buildLandmarks(scene, obstacles) {
   const beckFalls = own('beckfalls', buildBeckFalls);
   const camps = own('camp', buildCampsites);
   const farm = own('farm', buildFarm);
+  yield 'valley';
   const tower = own('tower', buildTower);
   const windmill = own('windmill', buildWindmill);
   // The fishing boat drifts in a wide loop round the lake.
@@ -114,6 +173,10 @@ export function buildLandmarks(scene, obstacles) {
   own('bunkers', buildBunkers);
   const crossing = own('railway', buildRailway);
   const roadworks = own('roadworks', buildRoadworks);
+  const plough = own('plough', buildSnowPlough);
+  const crew = own('crew', buildRoadCrew);
+  const hay = own('hay', buildHaymaking);
+  yield 'works';
   const helipads = [
     own('helipad', (group, list) => buildHelipad(group, list, HELIPAD)),
     own('krystofPad', (group, list) => buildHelipad(group, list, KRYSTOF.pad)),
@@ -122,28 +185,114 @@ export function buildLandmarks(scene, obstacles) {
   own('orchard', buildOrchard);
   own('snowman', buildSnowman);
   own('summit', buildSummit);
+  yield 'chapel';
   const fields = own('fields', buildFields);
+  yield 'fields';
   const airfield = own('airfield', buildAirfield);
   const gate = own('rockgate', buildRockGate);
   const fjord = own('fjord', buildFjord);
+  yield 'airfield';
   const lofoten = own('lofoten', buildLofoten);
+  yield 'lofoten';
   const farms = own('farms', buildFarms);
   const village = own('village', buildVillage);
   const depot = own('depot', buildDepot);
   const desert = own('desert', buildDesert);
+  yield 'villages';
   own('lookout', buildLookout);
   own('fishing', buildFishing);
   own('crash', buildCrash);
   own('mine', buildMine);
   own('logging', buildLogging);
   own('roughground', buildRoughGround);
+  yield 'rough';
   const vallavik = own('vallavik', buildVallavik);
+  yield 'vallavik';
   // Each of the lakeland's long bridges on its own, as they stand far apart.
-  for (const span of SPANS) own(`span-${span.id}`, (group, list) => buildSpan(span, group, list));
+  const spanOccluders = [];
+  for (const span of SPANS)
+    spanOccluders.push(
+      ...own(
+        `span-${span.id}`,
+        (group, list) => buildSpan(span, group, list),
+        0,
+        span.laid === 'rocktown' ? 1000 : SIGHT,
+      ).occluders,
+    );
   own('shallows', buildShallows);
   const castle = own('castle', buildCastle);
+  yield 'lakeland';
   const hamlet = own('hamlet', buildHamlet);
   own('heaps', group => buildHeaps(group));
+  for (const home of CRITTER_HOMES) own(`critter-${home.id}`, home.build, 0, home.sight);
+  // The rock town is a long way from the valley: its rails, posts and people are dropped where they
+  // would be a pixel or two, and its rock where the haze has all but hidden it. The rails and the
+  // trail's posts run all over the land, so theirs is counted from the land's edge.
+  for (const k of ROCK_RAIL_SECTORS) own(`rockrails-${k}`, buildRockRails(k), 0, 300);
+  for (const district of ROCK_DISTRICTS) own(`rocks-${district}`, buildRockDistrict(district), 0, 1400);
+  own('rockcastle', buildRockCastle, 0, 1400);
+  const rockTunnel = own('rocktunnel', buildRockTunnel, 0, 900);
+  const rockFalls = own('rockfalls', buildRockFalls, 0, 900);
+  const rockFolk = own('rockfolk', buildRockFolk, 0, 900);
+  own('trail', buildTrail, 0, 300);
+  // The camp on the square is drawn from a long way off; the beach and the sand pit, which are small, from nearer.
+  const rockCamp = own('rockcamp', buildRockCamp, 0, 900);
+  const rockBeach = own('rockbeach', buildRockBeach, 0, 450);
+  const sandPit = own('sandpit', buildSandPit, 0, 450);
+  // The foothills' rails and lineside fences run all over that land, as the rock town's do over its own.
+  for (let k = 0; k < FOOT_RAIL_SECTORS; k++) own(`footrails-${k}`, buildFootRails(k), 0, 300);
+  // The branch line's track in the same way, with its sleepers and poles only near, its viaduct and
+  // portals from afar and its three level crossings.
+  for (let k = 0; k < FOOT_TRACK_SECTORS; k++) own(`foottrack-${k}`, buildFootTrack(k), 0, 450);
+  for (let k = 0; k < FOOT_LINESIDE_SECTORS; k++) own(`footside-${k}`, buildFootLineside(k), 0, 170);
+  own('footviaduct', buildFootViaduct, 0, 1000);
+  own('footportals', buildFootPortals, 0, 700);
+  const footStation = own('footstation', buildFootStation, 0, 400);
+  // The steam train runs the whole loop, so its sphere takes in the land; it is drawn within a few hundred metres of it.
+  const trainHooks = { whistle: () => {} };
+  const footTrain = own('foottrain', buildFootTrain(trainHooks), 800, 150);
+  const footCrossings = FOOTHILLS.crossings.map((_, k) => own(`footcrossing-${k}`, buildFootCrossing(k), 0, 250));
+  // The foothills' village: its houses, church and pub are seen from a long way off, its square's furniture, people and geese from nearer.
+  const footHouses = own('foothouses', buildFootHouses, 0, 1200);
+  const footSquare = own('footsquare', buildFootSquare, 40, 600);
+  const footGarage = own('footgarage', buildFootGarage, 0, 500);
+  const footChateau = own('footchateau', buildFootChateau, 20, 1200);
+  // The quarry's faces and machines, which can be seen from far across the basin.
+  const quarry = own('quarry', buildQuarry, 0, 900);
+  const footFarm = own('footfarm', buildFootFarm, 0, 900);
+  const sawmill = own('sawmill', buildSawmill, 0, 600);
+  const footOrchard = own('footorchard', buildFootOrchard, 0, 500);
+  const footLookout = own('footlookout', buildFootLookout, 0, 500);
+  // The foothills' fields, each worked in a landmark of its own: the wheat, the barley and the meadow.
+  const footParts = ['wheat', 'barley', 'meadow'].map(part => ({
+    name: `foot${part}`,
+    work: own(`foot${part}`, (group, list) => buildFootFields(group, list, part), 0, 700),
+  }));
+  const footFields = {
+    /** The circles round the machines and bales of the parts that are near. */
+    colliders: [],
+    cropAt: (x, z) => footParts.some(({ work }) => work.cropAt(x, z)),
+    getState: () => ({
+      workers: footParts.flatMap(({ work }) => work.getState().workers),
+      hauler: footParts.map(({ work }) => work.getState().hauler).find(Boolean),
+      bales: footParts.flatMap(({ work }) => work.getState().bales),
+    }),
+    /** Works the parts that are near (all of them, without `near`), and gathers what they bump into. */
+    update(dt, player, near = null) {
+      footFields.colliders.length = 0;
+      for (const { name, work } of footParts) {
+        if (near && !near[name].near) continue;
+        work.update(dt, player);
+        footFields.colliders.push(...work.colliders);
+      }
+    },
+  };
+  const footFlock = own('footflock', buildFootFlock, 30, 500);
+  // The old line's tunnel is drawn from further off than the fences, being a hill with a mouth in it.
+  const oldTunnel = own('oldtunnel', buildOldTunnel, 0, 700);
+  const footDam = own('footdam', buildFootDam, 0, 1400);
+  const footMill = own('footmill', buildFootMill, 0, 700);
+  const footPonds = own('footponds', buildFootPonds, 0, 700);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -164,8 +313,9 @@ export function buildLandmarks(scene, obstacles) {
       for (const place of Object.values(places)) {
         const { center, radius } = place.sphere;
         const distance = Math.hypot(center.x - eye.x, center.z - eye.z) - radius;
-        place.near = distance < SIGHT;
-        const shown = distance < CLOSE || (place.near && frustum.intersectsSphere(place.sphere));
+        place.near = distance < place.sight;
+        // One with less `sight` than that is left out beyond it even when it is close.
+        const shown = distance < Math.min(CLOSE, place.sight) || (place.near && frustum.intersectsSphere(place.sphere));
         if (shown === place.shown) continue;
         place.shown = shown;
         if (shown) scene.add(place.group);
@@ -182,22 +332,64 @@ export function buildLandmarks(scene, obstacles) {
       ...vallavik.occluders,
       // The camera keeps out of the castle's tower; its low walls it simply rides over.
       ...castle.occluders,
+      ...rockTunnel.occluders,
+      ...oldTunnel.occluders,
+      ...spanOccluders,
     ],
     /** The level crossing: where traffic waits, and the barriers while they are down. */
     crossing,
+    /** The foothills' steam train and its level crossings: what the car bumps into, and what answers a honk. */
+    footline: {
+      train: footTrain,
+      colliders: () => [...footTrain.colliders, ...footCrossings.flatMap(crossing => crossing.colliders())],
+      answerHonk: point => footTrain.answerHonk(point),
+    },
     /** True if a standing crop, the wheat or the meadow's long grass, grows at (x, z). */
-    cropAt: (x, z) => farm.cropAt(x, z) || fields.cropAt(x, z),
+    cropAt: (x, z) => farm.cropAt(x, z) || fields.cropAt(x, z) || footFields.cropAt(x, z),
     /** The roadworks machines and the tractors in the fields, for collisions. */
     machines,
+    /** Points along the machines at work on the outer road, which the traffic there waits behind. */
+    outerBlockers: () => [...plough.blockers],
+    plough,
+    crew,
+    hay,
+    quarry,
+    sawmill,
+    footFields,
+    /** The road crew's stretch of the outer road, for the traffic there to keep to the half they leave open. */
+    works: crew.works,
+    /** True where the road crew's new tarmac lies. */
+    tarmacAt: crew.tarmacAt,
     fields,
     /** The fire engine at the village answers a honk nearby. */
-    hearHorn: (x, z) => village.hearHorn(x, z),
-    update(dt, night, { crossingClosed = false, player = null } = {}) {
+    hearHorn: (x, z) => [village.hearHorn(x, z), footSquare.hearHorn(x, z), footChateau.hearHorn(x, z)].some(Boolean),
+    update(
+      dt,
+      night,
+      { crossingClosed = false, player = null, outerRoad = () => [], fed = false, towed = [], onWhistle } = {},
+    ) {
       time += dt;
+      if (onWhistle) trainHooks.whistle = onWhistle;
       // Only those near enough to be made out are kept moving (see show).
       const near = places;
       if (near.waterfall.near) waterfall.update(time);
       if (near.beckfalls.near) beckFalls.update(time);
+      if (near.rockfalls.near) rockFalls.update(time);
+      if (near.rockfolk.near) rockFolk.update(time);
+      if (near.rockcamp.near) rockCamp.update(dt, night, fed);
+      if (near.rockbeach.near) rockBeach.update(dt);
+      if (near.sandpit.near) sandPit.update(dt, night);
+      if (near.quarry.near) quarry.update(dt, night, player);
+      if (near.footfarm.near) footFarm.update(time);
+      if (near.sawmill.near) sawmill.update(dt, night, player);
+      if (near.footorchard.near) footOrchard.update(time, night);
+      if (near.footlookout.near) footLookout.update(time);
+      footFields.update(dt, player, near);
+      if (near.footflock.near) footFlock.update(dt, player);
+      if (near.oldtunnel.near) oldTunnel.update(dt, night, player);
+      if (near.footdam.near) footDam.update(time, night);
+      if (near.footmill.near) footMill.update(time);
+      if (near.footponds.near) footPonds.update(time);
       if (near.hamlet.near) hamlet.update(time);
       if (near.camp.near) camps.update(time, night);
       if (near.farm.near) farm.update(time);
@@ -206,10 +398,33 @@ export function buildLandmarks(scene, obstacles) {
       if (near.jetty.near) jetty.update(time);
       if (near.hut.near) hut.update(time);
       if (near.railway.near) crossing.update(dt, crossingClosed);
+      // The steam train runs round whether or not it can be seen; its pieces are only moved while it is near.
+      footTrain.update(dt, {
+        player,
+        towed,
+        night,
+        drawn: near.foottrain.near && (!player || footTrain.distanceTo(player) < 450),
+      });
+      if (near.footstation.near) footStation.update(dt, night, footTrain);
+      footCrossings.forEach((footCrossing, k) => {
+        if (near[`footcrossing-${k}`].near) footCrossing.update(dt, footTrain.crossingClosed(k));
+      });
       if (near.roadworks.near) roadworks.update(dt, player);
       if (near.fields.near) fields.update(dt, player);
+      plough.update(dt, { player, others: outerRoad });
+      crew.update(dt, { player, night });
+      hay.update(dt, { player });
       machines.length = 0;
-      machines.push(...roadworks.colliders, ...fields.colliders);
+      machines.push(
+        ...roadworks.colliders,
+        ...fields.colliders,
+        ...plough.colliders,
+        ...crew.colliders,
+        ...hay.colliders,
+        ...quarry.colliders,
+        ...sawmill.colliders,
+        ...footFields.colliders,
+      );
       if (near.helipad.near) helipads[0].update(time, night);
       if (near.krystofPad.near) helipads[1].update(time, night);
       if (near.airfield.near) airfield.update(time, night, player);
@@ -217,9 +432,20 @@ export function buildLandmarks(scene, obstacles) {
       if (near.lofoten.near) lofoten.update(dt);
       if (near.farms.near) farms.update(time);
       if (near.village.near) village.update(dt);
+      if (near.foothouses.near) footHouses.update(time, night);
+      if (near.footsquare.near) footSquare.update(dt, night, player);
+      if (near.footgarage.near) footGarage.update(night);
+      if (near.footchateau.near) footChateau.update(dt, night, player);
       if (near.depot.near) depot.update(night);
       if (near.desert.near) desert.update(dt, night, player);
       if (player && near.signs.near) signs.update(player.x, player.z);
     },
   };
 }
+
+/** Builds every landmark all at once, as the tests and the tools want them. */
+export const buildLandmarks = (scene, obstacles) => runToEnd(landmarkSlices(scene, obstacles));
+
+/** Builds the landmarks a few at a time, waiting for `between(name)` after each few. */
+export const buildLandmarksInSlices = (scene, obstacles, between) =>
+  runInSlices(landmarkSlices(scene, obstacles), between);

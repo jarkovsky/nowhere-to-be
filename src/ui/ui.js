@@ -24,7 +24,7 @@ const LABELS = {
     expedition: 'Expedition truck',
   },
   colors: { orange: 'Orange', sage: 'Sage', blue: 'Blue', berry: 'Berry', yellow: 'Yellow', rainbow: 'Rainbow' },
-  decorations: { flag: 'Flag', teddy: 'Teddy', tent: 'Roof tent', gnome: 'Gnome' },
+  decorations: { flag: 'Flag', teddy: 'Teddy', tent: 'Roof tent' },
   tilt: {
     off: '',
     permission: 'Allow motion access when asked.',
