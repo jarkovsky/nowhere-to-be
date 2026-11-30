@@ -293,11 +293,15 @@ body.playing .shade {
   margin-bottom: 4vh;
 }
 
-/* The car on the title screen driving to the flag while the game is built. All of it is transforms
-   and opacity on layers of their own, which the browser keeps moving while the page's script is busy. */
+/* The off-roader on the title screen driving to the flag while the game is built. Its pictures are
+   drawn from the game's model (scripts/loadingcar.mjs prints the sizes used here). All that moves
+   is transforms and opacity on layers of their own, which the browser keeps moving while the
+   page's script is busy. */
 .loading {
-  --trail: min(78vw, 440px);
-  --car: 96px;
+  --trail: min(84vw, 560px);
+  --car: min(34vw, 150px);
+  /* The body's picture is 517 by 340, and the ground in it is 2 from its bottom edge. */
+  --car-height: calc(var(--car) * 340 / 517);
   width: var(--trail);
   margin-top: auto;
   margin-bottom: 14px;
@@ -318,14 +322,14 @@ body.playing .shade {
 
 .trail {
   position: relative;
-  height: 74px;
+  height: calc(var(--car-height) + 10px);
 }
 
 /* The dotted trail, level with the bottoms of the wheels. */
 .trail::before {
   content: '';
   position: absolute;
-  inset: auto 0 2px;
+  inset: auto 0 0;
   height: 8px;
   background: radial-gradient(circle, rgba(47, 74, 60, 0.55) 2.5px, transparent 3px) 0 0 / 16px 8px repeat-x;
 }
@@ -333,7 +337,7 @@ body.playing .shade {
 .trail-flag {
   position: absolute;
   right: 0;
-  bottom: 4px;
+  bottom: 2px;
   width: 24px;
   height: 40px;
 }
@@ -341,9 +345,9 @@ body.playing .shade {
 .trail-run {
   position: absolute;
   left: 0;
-  bottom: 4px;
+  bottom: 3px;
   width: var(--car);
-  height: 58px;
+  height: var(--car-height);
   transition-property: transform;
   transition-timing-function: linear;
   transition-duration: 1ms;
@@ -352,43 +356,56 @@ body.playing .shade {
 
 .car {
   position: relative;
-  width: var(--car);
-  height: 58px;
-  will-change: transform;
-  animation: car-bob 0.55s ease-in-out infinite alternate;
+  width: 100%;
+  height: 100%;
 }
 
+/* Its shadow on the ground. */
+.car::before {
+  content: '';
+  position: absolute;
+  inset: auto 4% -3% 4%;
+  height: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(47, 74, 60, 0.3), rgba(47, 74, 60, 0));
+}
+
+/* The body rides on its springs; the wheels stay on the ground. */
 .car-body {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  will-change: transform;
+  animation: car-bob 0.55s ease-in-out infinite alternate;
 }
 
+/* A wheel's picture is 134 across, its middle 272.6 down the body's picture: on the ground. */
 .wheel {
   position: absolute;
-  top: 31px;
-  width: 26px;
-  height: 26px;
+  top: calc(100% * (272.6 - 67) / 340);
+  width: calc(100% * 134 / 517);
+  height: auto;
+  aspect-ratio: 1;
   will-change: transform;
-  animation: wheel-turn 0.7s linear infinite;
+  animation: wheel-turn 0.9s linear infinite;
 }
 
 .wheel.rear {
-  left: 11px;
+  left: calc(100% * (132.75 - 67) / 517);
 }
 
 .wheel.front {
-  left: 61px;
+  left: calc(100% * (401.15 - 67) / 517);
 }
 
 /* Dust puffing up behind the car and drifting back. */
 .dust {
   position: absolute;
-  left: 6px;
-  bottom: 4px;
-  width: 11px;
-  height: 11px;
+  left: 8%;
+  bottom: 2%;
+  width: 9%;
+  aspect-ratio: 1;
   border-radius: 50%;
   background: rgba(214, 200, 160, 0.85);
   opacity: 0;
@@ -405,7 +422,7 @@ body.playing .shade {
 }
 
 .loading[data-state='done'] .wheel,
-.loading[data-state='done'] .car,
+.loading[data-state='done'] .car-body,
 .loading[data-state='done'] .dust {
   animation-play-state: paused;
 }
@@ -418,7 +435,7 @@ body.playing .shade {
 
 @keyframes car-bob {
   to {
-    transform: translateY(-1.5px);
+    transform: translateY(-1.5%);
   }
 }
 
@@ -429,7 +446,7 @@ body.playing .shade {
   }
   to {
     opacity: 0;
-    transform: translate(-34px, -14px) scale(1.7);
+    transform: translate(-320%, -130%) scale(1.7);
   }
 }
 
@@ -1044,11 +1061,14 @@ body.touch .keys {
 }
 
 /* A place: its picture in white on a coloured badge. Badges that would crowd a more important
-   one fade out until the map is zoomed in closer. */
+   one fade out until the map is zoomed in closer. The map puts each where it belongs with
+   `translate`, its middle on the spot; it grows about its middle, and stays where it is. */
 .map-place {
   position: absolute;
   left: 0;
   top: 0;
+  transform: translate(-50%, -50%);
+  transform-origin: 0 0;
   display: grid;
   place-items: center;
   width: 36px;
@@ -1368,7 +1388,6 @@ body.touch .keys {
 /* The car stands still and softly pulses; it still moves on along the trail, a step at a time. */
 @media (prefers-reduced-motion: reduce) {
   .loading .wheel,
-  .loading .car,
   .loading .dust {
     animation: none;
   }

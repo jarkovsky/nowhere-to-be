@@ -110,6 +110,19 @@ try {
     const rect = marker.getBoundingClientRect();
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, label: marker.getAttribute('aria-label') };
   });
+  // Under the pointer the picture grows a little, about its own middle: it stays where it is.
+  await page.mouse.move(badge.x, badge.y);
+  await page.waitForTimeout(300);
+  const under = await page.evaluate(label => {
+    const marker = document.querySelector(`.map-place[aria-label="${label}"]`);
+    const rect = marker.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, lit: marker.classList.contains('hover') };
+  }, badge.label);
+  assert.ok(under.lit, 'the picture under the pointer lights up');
+  assert.ok(
+    Math.hypot(under.x - badge.x, under.y - badge.y) < 1,
+    `and stays where it is (moved ${Math.hypot(under.x - badge.x, under.y - badge.y).toFixed(1)} px)`,
+  );
   await page.mouse.click(badge.x, badge.y);
   await page.waitForFunction(() => window.__game.getState().mode === 'driving');
   const arrival = await page.evaluate(async label => {

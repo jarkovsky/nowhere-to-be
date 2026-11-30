@@ -13,6 +13,7 @@
     "perf": "node scripts/perf.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "catalogue": "node scripts/catalogue.mjs",
+    "loadingcar": "node scripts/loadingcar.mjs",
     "geometry": "node scripts/geometry.mjs",
     "check": "node scripts/check.mjs",
     "format": "prettier --write .",

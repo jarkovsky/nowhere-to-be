@@ -228,7 +228,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     }
     if (Math.abs(s / tidiedAt - 1) > 0.01) tidy();
     for (const { place, marker } of markers) {
-      marker.style.transform = `translate(${ox + place.x * s}px, ${oy + place.z * s}px) translate(-50%, -50%)`;
+      marker.style.translate = `${ox + place.x * s}px ${oy + place.z * s}px`;
     }
     for (const [element, mark] of [
       [stranded, STRANDED_MARK],
@@ -237,7 +237,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     ]) {
       showPicture(element, mark);
       element.classList.toggle('tucked', !mark.shown);
-      element.style.transform = `translate(${ox + mark.x * s}px, ${oy + mark.z * s}px) translate(-50%, -50%)`;
+      element.style.translate = `${ox + mark.x * s}px ${oy + mark.z * s}px`;
     }
     // Forward is -Z at heading 0 and turns anticlockwise as the heading grows; the arrow points up.
     you.style.transform = `translate(${ox + player.x * s}px, ${oy + player.z * s}px) translate(-50%, -50%) rotate(${-player.heading}rad)`;
