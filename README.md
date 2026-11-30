@@ -4,87 +4,6 @@ A relaxed low-poly driving game that runs in the browser. Take a little off-road
 
 Play it at [nowhere-to-be.jarkovsky.com](https://nowhere-to-be.jarkovsky.com).
 
-![Title screen over the valley](docs/title.jpg)
-
-<p>
-  <img src="docs/winter.jpg" width="49%" alt="About to cross the snowy log crossing over the half-frozen river in the winter">
-  <img src="docs/crash.jpg" width="49%" alt="An old plane lying on its belly in a meadow, one wing torn off behind it">
-</p>
-<p>
-  <img src="docs/rough.jpg" width="49%" alt="Climbing the rough trail over the rocky ridge">
-  <img src="docs/lookout.jpg" width="49%" alt="The cairn and the bench at the lookout on top of the rough trail">
-</p>
-<p>
-  <img src="docs/bridge.jpg" width="49%" alt="Crossing the timber bridge at sunset, with the waterfall upstream">
-  <img src="docs/farm.jpg" width="49%" alt="The farm, with cows in the paddock and a wheat field">
-</p>
-<p>
-  <img src="docs/roundabout.jpg" width="49%" alt="The roundabout in the hall of blue-lit rock in the middle of the mountain tunnel, with lit signs by the ways out">
-  <img src="docs/portal.jpg" width="49%" alt="A portal of the mountain tunnel in the evening, the blue hall showing at the far end of the bore">
-</p>
-<p>
-  <img src="docs/tunnel.jpg" width="49%" alt="Tyre tracks in the snow on the way into the tunnel under Echo Mountain">
-  <img src="docs/camp.jpg" width="49%" alt="A night at the lakeside campsite">
-</p>
-<p>
-  <img src="docs/hut.jpg" width="49%" alt="Masarykova chata, the mountain hut in the northern hills">
-  <img src="docs/jetty.jpg" width="49%" alt="Driving out along the jetty on the lake">
-</p>
-<p>
-  <img src="docs/railway.jpg" width="49%" alt="The railbus waiting at the halt, with the level crossing behind it">
-  <img src="docs/roadworks.jpg" width="49%" alt="Roadworks on the new road: a roller, a grader, an excavator and a dump truck">
-</p>
-<p>
-  <img src="docs/summit.jpg" width="49%" alt="Parked in the snow below the lookout tower on the summit">
-  <img src="docs/fields.jpg" width="49%" alt="The upland farm: a tractor ploughing with gulls behind it, next to a rapeseed field">
-</p>
-<p>
-  <img src="docs/wolves.jpg" width="49%" alt="A pack of three wolves stopping to watch the car">
-  <img src="docs/ambulance.jpg" width="49%" alt="An ambulance with its blue lights on, coming along the trail">
-</p>
-<p>
-  <img src="docs/airfield.jpg" width="49%" alt="The plane taking off from the airfield, past the hangar and the control tower">
-  <img src="docs/police.jpg" width="49%" alt="A police car with its blue lights on, on the upland road">
-</p>
-<p>
-  <img src="docs/army.jpg" width="49%" alt="An army off-roader driving the upland road">
-  <img src="docs/combine.jpg" width="49%" alt="A combine harvester cutting the wheat at the upland farm">
-</p>
-<p>
-  <img src="docs/ford.jpg" width="49%" alt="Wading through the deep ford in the hollow, with a bow wave and a wake">
-  <img src="docs/tow.jpg" width="49%" alt="Stuck in the mud hole below the farm while the red tractor pulls the car out on a rope">
-</p>
-<p>
-  <img src="docs/depot.jpg" width="49%" alt="The depot, with an arrow over each vehicle that can come along">
-  <img src="docs/arch.jpg" width="49%" alt="The rock arch over the outer road, with a causeway along a fin of rock up onto its top">
-</p>
-<p>
-  <img src="docs/desert.jpg" width="98%" alt="The oasis in the desert: palms round a pool, two mud-brick houses, a wind pump and cacti in the sand">
-</p>
-<p>
-  <img src="docs/hamlet.jpg" width="49%" alt="Coming down the road into the lakeland: log cottages, a boathouse and the causeway out over the lake">
-  <img src="docs/causeway.jpg" width="49%" alt="Driving the timber causeway across the lake to the island, with the castle ruin on its knoll">
-</p>
-<p>
-  <img src="docs/gorge.jpg" width="49%" alt="In the gorge, through the ford below the arch of the stone bridge">
-  <img src="docs/falls.jpg" width="49%" alt="The falls at the head of the gorge, where the track along its floor ends">
-</p>
-<p>
-  <img src="docs/lorry.jpg" width="49%" alt="The lorry with its trailer on the upland road">
-  <img src="docs/rally.jpg" width="49%" alt="A rally car on the track up to the summit">
-</p>
-<p>
-  <img src="docs/flatbed.jpg" width="49%" alt="The flatbed lorry carrying a digger on the upland road">
-  <img src="docs/expedition.jpg" width="49%" alt="The expedition truck on the rough trail">
-</p>
-<p>
-  <img src="docs/menu.jpg" width="49%" alt="The pause menu: a play button and picture buttons for the car, the map, sound, cruise control, its speed, the minimap, a night at camp and going back to the start">
-  <img src="docs/garage.jpg" width="49%" alt="Choosing a vehicle, a colour and roof items, with the roof tent open on the car">
-</p>
-<p>
-  <img src="docs/map.jpg" width="98%" alt="The map of the valley from the pause menu, with a picture for each place and an arrow for the car">
-</p>
-
 ## Controls
 
 ![Keyboard, touch and tilt controls](docs/controls.svg)
@@ -109,8 +28,6 @@ To carry on after pausing, press the big play button or tap the game around the 
 The speed tile in the menu steps cruise control through slow (6 m/s, the usual speed), medium (9) and fast (12). It starts on slow at every visit and isn't remembered, so a faster speed never carries over into the next player's game.
 
 ## Playing on a phone
-
-<img src="docs/phone.jpg" width="200" align="right" alt="The game on a phone, with touch pedals">
 
 The game works on phones and tablets. There, cruise control and tilt steering are on from the start: the car drives itself, and you steer by turning the device like a steering wheel.
 
@@ -222,7 +139,6 @@ npm test               # unit tests: physics, terrain, scenery, saves, tilt, a f
 npm run test:browser   # end-to-end smoke test in Chrome
 npm run perf           # start-up time and frame cost around the map (add -- --phone for a slow phone,
                        # -- --far for the cost of a world with four times the landmarks)
-npm run screenshots    # regenerate the images in docs/
 npm run catalogue      # photograph every model and place from several sides into artifacts/catalogue/
 npm run check          # run the geometry checks and list new faults (add words to check only some things)
 npm run geometry       # record the geometry checks' findings as the new baseline, keeping the reasons given

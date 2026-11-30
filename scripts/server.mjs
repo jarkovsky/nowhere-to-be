@@ -1,4 +1,4 @@
-// Starts a Vite dev server for the browser test and the screenshot script.
+// Starts a Vite dev server for the browser test and the scripts that drive the game in a browser.
 import { createServer } from 'vite';
 
 export async function startServer() {
