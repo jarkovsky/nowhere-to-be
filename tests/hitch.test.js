@@ -10,6 +10,7 @@ import {
   BAY_WAIT,
   DELIVERY_RING,
   EASE_REACH,
+  LET_GO_SPEED,
   REFILL,
   RING,
   SEEN,
@@ -18,6 +19,7 @@ import {
   clearBehind,
   createTrailerSet,
   easeDown,
+  letGo,
   loaded,
   release,
   ringAt,
@@ -164,20 +166,38 @@ test('the drawbar swings onto the ball, and the trailer is hitched for good once
   assert.deepEqual([set.mark.x, set.mark.z], [100, 0]);
 });
 
-test('a hitched trailer is let go by a tap when the car is standing, not while it moves', () => {
+test('asked to let go (a tap on it, or its button), the car is eased down to a crawl and the trailer stays where it is', () => {
   const set = fresh();
   stepTrailers(set, STEP, pose(0, -3.3));
   const [entity] = set.entities;
-  Object.assign(entity.state, { x: 0, z: -30 });
-  assert.equal(tapTrailer(set, entity, pose(0, -30, 0, 4)), true);
-  assert.equal(set.towing, entity, 'on the move it stays on');
-  tapTrailer(set, entity, pose(0, -30, 0, 0));
-  assert.equal(set.towing, null);
+  assert.equal(letGo(set), false, 'not while the drawbar is still swinging on');
+  for (let t = 0; t < 1; t += STEP) stepTrailers(set, STEP, pose(0, -3.3));
+  // On the move at cruising speed, 30 m on, with the trailer on the ball.
+  Object.assign(entity.state, { x: 0, z: -30 + BACK });
+  const car = { ...pose(0, -30, 0, 6), vz: -6, vx: 0 };
+  assert.equal(tapTrailer(set, entity, car), true);
+  let slowest = 6;
+  for (let t = 0; t < 5 && set.towing; t += STEP) {
+    car.z += car.vz * STEP;
+    stepTrailers(set, STEP, car);
+    easeDown(car, set.cap, STEP);
+    car.vz = -car.speed;
+    slowest = Math.min(slowest, car.speed);
+  }
+  assert.equal(set.towing, null, 'let go');
+  assert.ok(slowest <= LET_GO_SPEED + 0.05, `eased down to ${slowest.toFixed(2)} m/s first`);
   assert.equal(entity.status, 'standing');
   assert.equal(entity.home, false);
+  // It stays where it was left, and the car standing in its ring does not take it straight back.
   const state = { ...entity.state };
-  stepTrailers(set, 1, pose(0, -30));
+  for (let t = 0; t < 2; t += STEP) stepTrailers(set, STEP, { ...car, speed: 0 });
   assert.deepEqual({ ...entity.state }, state, 'it stays where it was left');
+  assert.equal(set.towing, null, 'and is not hitched again at once');
+  // Once the car has driven out of its ring, it can come back and take it again.
+  stepTrailers(set, STEP, pose(0, -60));
+  const again = ringAt(entity.state, BACK);
+  stepTrailers(set, STEP, pose(again.x, again.z, entity.state.heading, 0));
+  assert.equal(set.towing, entity);
 });
 
 test("stopped in any trailer's bay, the trailer on the car is left there, and can be picked up again", () => {
@@ -185,7 +205,11 @@ test("stopped in any trailer's bay, the trailer on the car is left there, and ca
   stepTrailers(set, STEP, pose(0, -3.3));
   for (let t = 0; t < 2; t += STEP) stepTrailers(set, STEP, pose(0, -3.3));
   assert.equal(set.towing, set.entities[0]);
-  // Driving in the second kind's bay and stopping.
+  // Standing in its own bay it keeps it: it is left only in a bay the car drives into.
+  for (let t = 0; t < BAY_WAIT + 1; t += STEP) stepTrailers(set, STEP, pose(0, -3.3));
+  assert.equal(set.towing, set.entities[0]);
+  // Driving off, into the second kind's bay, and stopping.
+  stepTrailers(set, STEP, pose(150, 0));
   const here = pose(elsewhere.bay.x, elsewhere.bay.z + 1);
   let left = false;
   for (let t = 0; t < BAY_WAIT + 1; t += STEP) {
@@ -195,7 +219,8 @@ test("stopped in any trailer's bay, the trailer on the car is left there, and ca
   assert.ok(left);
   assert.equal(set.towing, null);
   assert.equal(set.entities[0].status, 'standing');
-  // And hitched again, there, by a car that comes into its ring.
+  // And hitched again, there, by a car that drives out of its ring and comes back into it.
+  stepTrailers(set, STEP, pose(elsewhere.bay.x, elsewhere.bay.z - 40));
   const state = set.entities[0].state;
   const again = ringAt(state, BACK);
   stepTrailers(set, STEP, pose(again.x, again.z, state.heading, 0));

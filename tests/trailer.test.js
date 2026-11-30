@@ -46,6 +46,56 @@ test('reversing straight back, it comes into line rather than jack-knifing', () 
   assert.ok(Math.abs(swingOf(trailer, lorry.heading)) < before / 4);
 });
 
+/**
+ * A car that turns about its middle, as the game's does, with its tow ball `back` metres behind
+ * that, pulling a trailer: straight for a second, then turning at `turn` rad/s. Returns the angle at
+ * the hitch `after` seconds into the turn, where it settles, and how far the trailer's axle slid
+ * sideways while it turned.
+ */
+function pull({ back = 2.38, length = 3, speed = 6, turn = 0.45, after = 0.4 }) {
+  const car = { x: 0, z: 0, heading: 0 };
+  const trailer = createTrailerState();
+  let early = 0;
+  let slid = 0;
+  let axle = null;
+  for (let i = 0; i < 60 * 8; i++) {
+    const turning = i >= 60;
+    if (turning) car.heading += turn / 60;
+    car.x -= (Math.sin(car.heading) * speed) / 60;
+    car.z -= (Math.cos(car.heading) * speed) / 60;
+    const ball = { x: car.x + Math.sin(car.heading) * back, z: car.z + Math.cos(car.heading) * back };
+    stepTrailer(trailer, ball, car.heading, length);
+    const at = {
+      x: trailer.x + Math.sin(trailer.heading) * length,
+      z: trailer.z + Math.cos(trailer.heading) * length,
+    };
+    if (axle && turning)
+      slid += Math.abs((at.x - axle.x) * Math.cos(trailer.heading) - (at.z - axle.z) * Math.sin(trailer.heading));
+    axle = at;
+    if (i === 60 + Math.round(after * 60)) early = Math.abs(swingOf(trailer, car.heading));
+  }
+  return { early, settled: Math.abs(swingOf(trailer, car.heading)), slid };
+}
+
+test('pulled round a bend, its wheels roll the way they point and never slide sideways', () => {
+  const { slid } = pull({});
+  assert.ok(slid < 1e-6, `the axle slid ${slid.toFixed(3)} m sideways`);
+});
+
+test('as the car turns, its tow ball swings out and the trailer turns with it at once, to where a real one would', () => {
+  const { early, settled } = pull({});
+  // Where a real one settles: the car's middle on a circle of radius R, its ball further out, and the
+  // axle on a smaller circle round the same middle, the drawbar at right angles to the axle's radius.
+  const R = 6 / 0.45;
+  const ballRadius = Math.hypot(R, 2.38);
+  const expected = Math.PI / 2 - Math.acos(3 / ballRadius) + Math.atan(2.38 / R);
+  assert.ok(
+    Math.abs(settled - expected) < 0.01,
+    `settles at ${settled.toFixed(3)} rad, a real one at ${expected.toFixed(3)}`,
+  );
+  assert.ok(early > settled * 0.5, `0.4 s into the turn it is already at ${((early / settled) * 100).toFixed(0)}%`);
+});
+
 test('a jump (a new vehicle or a teleport) puts it straight behind again', () => {
   const trailer = createTrailerState();
   const { lorry } = drive(trailer, { x: 0, z: 0, heading: 0 }, { speed: 6, turn: 0.2, seconds: 3 });

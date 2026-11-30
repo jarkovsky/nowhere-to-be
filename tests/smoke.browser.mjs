@@ -225,6 +225,25 @@ try {
   );
   step('drives into the ring ahead of the hay wagon, which is hitched and follows');
 
+  // The trailer's own picture is on a button while it is on the ball: a tap on it, on the move,
+  // eases the car down and leaves the trailer there, and the car does not take it straight back.
+  const unhitch = page.getByRole('button', { name: 'Leave the trailer here' });
+  assert.ok(await unhitch.isVisible(), 'the trailer has its button');
+  await page.keyboard.down('ArrowUp');
+  await page.waitForTimeout(400);
+  await unhitch.click();
+  await page.waitForTimeout(1500);
+  await page.keyboard.up('ArrowUp');
+  await page.waitForTimeout(1500);
+  const left = await state(page);
+  assert.equal(left.trailer, null, 'the car has let its trailer go');
+  assert.ok(
+    left.trailers.some(t => t.id === 'hay-0' && t.status === 'standing'),
+    'and the hay wagon stands where it was left',
+  );
+  assert.ok(await unhitch.isHidden(), 'its button has gone');
+  step("a tap on the trailer's button leaves the hay wagon where it is, and it stays left");
+
   const canvas = await page.locator('#world').boundingBox();
   await page.mouse.move(canvas.width / 2, canvas.height / 2);
   await page.mouse.down();

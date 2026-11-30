@@ -526,6 +526,52 @@ body.playing .shade {
   }
 }
 
+/* The trailer on the car, at the bottom in the middle, as its picture on the map: a tap leaves it there. */
+.unhitch {
+  position: fixed;
+  left: 50%;
+  bottom: max(30px, env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-left: -36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3.5px solid #fffdf4;
+  background: var(--badge);
+  box-shadow:
+    0 4px 0 rgba(40, 62, 53, 0.18),
+    0 8px 18px rgba(30, 50, 40, 0.16);
+  animation: unhitch-in 0.35s ease-out;
+  z-index: 2;
+}
+
+.unhitch[hidden] {
+  display: none;
+}
+
+.unhitch svg {
+  width: 62%;
+  height: 62%;
+  fill: none;
+  stroke: #fffdf4;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.unhitch:active {
+  scale: 0.94;
+}
+
+@keyframes unhitch-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
 /* The minimap, top left, clear of the pause button, the toasts and the pedals. A tap opens the map. */
 .corner-map {
   position: fixed;

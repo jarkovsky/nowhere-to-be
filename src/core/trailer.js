@@ -1,7 +1,8 @@
-// The lorry's trailer. A trailer's front rests on the hitch above the lorry's back
-// wheels, and its own wheels follow the hitch the way a real trailer's do, cutting in
-// a little on bends. Reversing is made forgiving: the trailer always swings back into
-// line rather than folding up, which a small driver would have no way to undo.
+// The lorry's trailer, and the ones the other vehicles tow. A trailer's front rests on the hitch
+// and its wheels roll the way they point, never sideways: pulled forwards, its axle follows the
+// hitch as a real trailer's does, so it turns at once when the tow ball swings out as the car
+// turns, and cuts in a little on bends. Reversing is made forgiving: the trailer always swings back
+// into line rather than folding up, which a small driver would have no way to undo.
 import { penetration } from './collision.js';
 import { angleDelta, clamp } from './math.js';
 
@@ -18,12 +19,24 @@ export function createTrailerState() {
  * (a new vehicle, or a teleport) puts it straight behind the lorry.
  */
 export function stepTrailer(trailer, hitch, heading, length) {
-  const moved = Math.hypot(hitch.x - trailer.x, hitch.z - trailer.z);
+  const dx = hitch.x - trailer.x;
+  const dz = hitch.z - trailer.z;
+  const moved = Math.hypot(dx, dz);
   if (!trailer.ready || moved > 5) {
     trailer.heading = heading;
     trailer.ready = true;
-  } else {
-    trailer.heading += clamp(moved / length, 0, 1) * Math.sin(angleDelta(trailer.heading, heading));
+  } else if (moved > 1e-9) {
+    // Forwards is the way the car faces: -Z at heading 0.
+    const ahead = -(dx * Math.sin(heading) + dz * Math.cos(heading)) >= 0;
+    if (ahead) {
+      // Pulled: the axle stays on its line and the drawbar points from it to where the hitch is now.
+      const ax = trailer.x + Math.sin(trailer.heading) * length;
+      const az = trailer.z + Math.cos(trailer.heading) * length;
+      trailer.heading += angleDelta(trailer.heading, Math.atan2(ax - hitch.x, az - hitch.z));
+    } else {
+      // Pushed: it comes back into line behind the car, as a long car's back end would.
+      trailer.heading += clamp(moved / length, 0, 1) * Math.sin(angleDelta(trailer.heading, heading));
+    }
     const swing = angleDelta(heading, trailer.heading);
     if (Math.abs(swing) > MAX_SWING) trailer.heading = heading + Math.sign(swing) * MAX_SWING;
   }

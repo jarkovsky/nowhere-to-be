@@ -9,9 +9,11 @@
 //
 // Each trailer is for one place, marked while it is hitched with a ring of its own: a car that comes
 // into that unhitches it, and the trailer is left there, to do what it is for. Stopping in a bay
-// unhitches one anywhere, and so does tapping it with the car standing still. A trailer left
-// anywhere stays there, to be picked up again; after a delivery a fresh one stands in its home bay
-// once the car has been a long way off. Nothing is counted.
+// leaves one anywhere, and so does asking for it to be let go (the trailer's button, or a tap on
+// the trailer): the car is eased down to a crawl and the trailer stays where it is. A trailer left
+// anywhere stays there, to be picked up again once the car has driven out of its ring and come
+// back; after a delivery a fresh one stands in its home bay once the car has been a long way off.
+// Nothing is counted.
 import { penetration } from './collision.js';
 import { angleDelta, clamp, lerp, smoothstep } from './math.js';
 
@@ -38,6 +40,10 @@ export const DELIVERY_SPEED = 2.6;
 /** How near a bay's middle the car must stop to leave a trailer there, and for how long. */
 export const BAY_REACH = 5;
 export const BAY_WAIT = 0.8;
+/** The speed the car is eased down to for its trailer to be let go, in metres a second. */
+export const LET_GO_SPEED = 0.8;
+/** How far the car must go from the middle of a trailer's ring before it can hitch it again, once left. */
+const CLEAR = RING + 2;
 /** How long the drawbar takes to swing onto the ball at the least, and how fast it moves, as metres a second. */
 const SWING_LEAST = 0.9;
 const SWING_PACE = 3.5;
@@ -87,6 +93,8 @@ export function createTrailerSet(specs) {
         since: 0,
         delivered: false,
         glide: null,
+        /** Whether a car may hitch it by driving into its ring: not until it has driven out after leaving it. */
+        free: true,
       });
     }
   }
@@ -102,6 +110,10 @@ export function createTrailerSet(specs) {
     cap: Infinity,
     /** What happened in the last step, to be told of: { type: 'hitched' | 'left' | 'delivered', entity }. */
     events: [],
+    /** Whether the trailer on the car is to be let go as soon as the car is down to a crawl. */
+    letting: false,
+    /** Whether the car has been out of every bay since it hitched its trailer, so that stopping in one leaves it. */
+    outOfBay: false,
     stopped: 0,
     clock: 0,
   };
@@ -137,6 +149,7 @@ function take(set, entity, car) {
   entity.glide = null;
   entity.swing = clamp(reachOf(entity, car) / SWING_PACE, SWING_LEAST, 2.6);
   set.towing = entity;
+  set.outOfBay = false;
   set.events.push({ type: 'hitched', entity });
 }
 
@@ -145,6 +158,9 @@ function leave(set, entity, atBay = false) {
   entity.status = 'standing';
   entity.since = 0;
   entity.link = 0;
+  // The car is in its ring as it lets it go: it has to drive out before it takes it again.
+  entity.free = false;
+  set.letting = false;
   // Left within reach of its own bay, it is at home there, and no fresh one comes.
   const bay = specOf(set, entity.kind).bay;
   entity.home = atBay && Math.hypot(entity.state.x - bay.x, entity.state.z - bay.z) < BAY_REACH;
@@ -153,9 +169,19 @@ function leave(set, entity, atBay = false) {
   set.events.push({ type: 'left', entity });
 }
 
-/** Lets the car's trailer go where it hangs: a tap while the car stands still, or a move it can't take it on. */
+/** Lets the car's trailer go where it hangs at once: for a move it can't take it on. */
 export function release(set) {
   if (set.towing) leave(set, set.towing);
+}
+
+/**
+ * Asks for the car's trailer to be let go: the car is eased down to a crawl, and it is left where it
+ * stands then. True if there is one on the ball to let go.
+ */
+export function letGo(set) {
+  if (!set.towing || set.towing.link < 1) return false;
+  set.letting = true;
+  return true;
 }
 
 /** Starts a delivery: the trailer unhitches and glides into the next free place at the delivery. */
@@ -170,6 +196,7 @@ function deliver(set, entity) {
   entity.glide = { from: { ...entity.state }, to: slot, time: 0 };
   entity.slot = used;
   set.towing = null;
+  set.letting = false;
   set.events.push({ type: 'delivered', entity });
 }
 
@@ -213,6 +240,11 @@ export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}
       entity.state.heading = from.heading + angleDelta(from.heading, to.heading) * t;
       if (t >= 1) entity.glide = null;
     }
+    // A trailer just left is free to be hitched again once the car has driven out of its ring.
+    if (!entity.free && entity.status === 'standing') {
+      const centre = ringAt(entity.state, car.back);
+      entity.free = Math.hypot(car.x - centre.x, car.z - centre.z) > CLEAR;
+    }
   }
 
   // Fresh trailers for empty bays, once the car is a long way off.
@@ -220,7 +252,7 @@ export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}
     const empty = !set.entities.some(entity => entity.kind === spec.id && entity.status === 'standing' && entity.home);
     const spare = set.entities.find(entity => entity.kind === spec.id && entity.status === 'unused');
     if (empty && spare && Math.hypot(car.x - spec.bay.x, car.z - spec.bay.z) > REFILL) {
-      Object.assign(spare, { status: 'standing', home: true, since: 0, link: 0 });
+      Object.assign(spare, { status: 'standing', home: true, since: 0, link: 0, free: true });
       Object.assign(spare.state, { x: spec.bay.x, z: spec.bay.z, heading: spec.bay.heading, ready: true });
     }
   }
@@ -232,21 +264,26 @@ export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}
     set.mark = { entity: towing, x: stop.x, z: stop.z, radius: DELIVERY_RING };
     // Delivered: into the ring of its own place, slowly enough.
     if (active && towing.link >= 1) {
+      // Asked to let it go: down to a crawl, and it stays where it is.
+      if (set.letting) {
+        if (Math.abs(car.speed) <= LET_GO_SPEED + 0.05) leave(set, towing, true);
+        else set.cap = LET_GO_SPEED;
+        return set;
+      }
       if (arrived(car, stop, DELIVERY_RING)) {
         deliver(set, towing);
         return set;
       }
       const distance = Math.hypot(car.x - stop.x, car.z - stop.z);
       if (distance < EASE_REACH + DELIVERY_RING) set.cap = Math.min(set.cap, allowed(distance, DELIVERY_RING));
-      // Stopped in any bay, it is left there.
-      const still = Math.abs(car.speed) < 0.3;
+      // Stopped in any bay it has driven into since it was hitched, it is left there.
+      const bay = set.specs.find(other => Math.hypot(car.x - other.bay.x, car.z - other.bay.z) < BAY_REACH);
+      if (!bay) set.outOfBay = true;
+      const still = Math.abs(car.speed) < 0.3 && bay && set.outOfBay;
       set.stopped = still ? set.stopped + dt : 0;
       if (set.stopped > BAY_WAIT) {
-        const bay = set.specs.find(other => Math.hypot(car.x - other.bay.x, car.z - other.bay.z) < BAY_REACH);
-        if (bay) {
-          set.stopped = 0;
-          leave(set, towing, true);
-        }
+        set.stopped = 0;
+        leave(set, towing, true);
       }
     } else set.stopped = 0;
     return set;
@@ -257,6 +294,7 @@ export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}
   // The nearest trailer that stands, within sight.
   let best = null;
   for (const entity of standing(set)) {
+    if (!entity.free) continue;
     const distance = Math.hypot(car.x - entity.state.x, car.z - entity.state.z);
     if (distance < SEEN && (!best || distance < best.distance)) best = { entity, distance };
   }
@@ -280,11 +318,11 @@ export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}
 
 /**
  * A tap on `entity` with the car at `car`. A trailer that stands is hitched if the car is within
- * reach and roughly ahead of it, facing its way; the car's trailer is let go if the car is standing still.
+ * reach and roughly ahead of it, facing its way; the car's own trailer is let go (see `letGo`).
  */
 export function tapTrailer(set, entity, car, { lorry = false } = {}) {
   if (set.towing === entity) {
-    if (Math.abs(car.speed) < 0.5) leave(set, entity, true);
+    letGo(set);
     return true;
   }
   if (set.towing || lorry || entity.status !== 'standing') return false;
