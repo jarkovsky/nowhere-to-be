@@ -342,7 +342,7 @@ test("the off-roader and the camper van tow the firewood from the logging camp a
 test('the firewood trailer is hitched in its bay, taken to the square, delivered at the first ring, then the second, and the camp is fed', () => {
   const set = createTrailerSet(TRAILERS);
   const spec = TRAILERS.find(entry => entry.id === 'logs');
-  const entities = set.entities.filter(entity => entity.kind === 'logs');
+  const entities = set.entities.filter(entity => entity.spec === spec);
   assert.equal(entities.length, 2);
   assert.equal(entities[0].status, 'standing');
   const events = [];

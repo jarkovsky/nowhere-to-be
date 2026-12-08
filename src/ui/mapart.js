@@ -428,8 +428,9 @@ export const STRANDED_MARK = { ...HELP_PICTURES.ditch, shown: false, x: 0, z: 0 
 export const WORKSHOP_MARK = { ...WORKSHOP_PICTURE, shown: false, x: 0, z: 0 };
 
 /**
- * The pictures for the trailers: a boat on its trailer, a hay wagon, a caravan and a pile of logs, each
- * shown at the place it is for while the car has it hitched.
+ * The pictures for the trailers: a boat on its trailer, a hay wagon, a caravan, a pile of logs, a farm
+ * trailer and a tipping trailer, each on the button that lets it go while the car has it hitched, and
+ * shown at the place it is for, if it has one.
  */
 export const TOW_PICTURES = {
   boat: {
@@ -455,6 +456,98 @@ export const TOW_PICTURES = {
     name: 'Firewood trailer',
     color: '#b0702e',
     d: 'M4 16.5h16M5.5 16.5v-3.2h13v3.2M7 13.3v-3h10v3M9.2 10.3V7.2h5.6v3.1M7.2 20.3a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0M13.6 20.3a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0',
+  },
+  flat: {
+    id: 'trailer-flat',
+    name: 'Farm trailer',
+    color: '#5d7f52',
+    d: 'M2 13.5h3M5 10.5h15v5H5ZM5 13h15M10.2 18.5a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  },
+  tipper: {
+    id: 'trailer-tipper',
+    name: 'Tipping trailer',
+    color: '#c9572f',
+    d: 'M2 14.5h3M5 7.5h15v8H5ZM10 7.5v8M15 7.5v8M10.2 18.8a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  },
+};
+
+/**
+ * The pictures for the loads (see core/cargo.js), on the button that puts the car's load down: a
+ * bale of hay, logs, blocks of stone, a bundle of planks, a bag of gravel, a crate of apples, the
+ * digger, and heaps of sand, gravel, rocks, snow and earth.
+ */
+export const LOAD_PICTURES = {
+  hay: {
+    id: 'load-hay',
+    name: 'Hay',
+    color: '#c79a2c',
+    d: 'M3 8.5h18v10H3ZM8.5 8.5v10M15.5 8.5v10M5.5 12h1M17.5 15h1M11 14h2',
+  },
+  logs: {
+    id: 'load-logs',
+    name: 'Logs',
+    color: '#9a6a3c',
+    d: 'M3 16.3a4 4 0 1 0 8 0 4 4 0 1 0-8 0M13 16.3a4 4 0 1 0 8 0 4 4 0 1 0-8 0M8 8.4a4 4 0 1 0 8 0 4 4 0 1 0-8 0M6.2 16.3h1.6M16.2 16.3h1.6M11.2 8.4h1.6',
+  },
+  stone: {
+    id: 'load-stone',
+    name: 'Stone',
+    color: '#7d8389',
+    d: 'M2.5 19.5h9v-5.5h-9ZM12.5 19.5h9v-5.5h-9ZM7 14v-5.5h10V14',
+  },
+  planks: {
+    id: 'load-planks',
+    name: 'Planks',
+    color: '#bd8546',
+    d: 'M2.5 7.5h19v3.6h-19ZM2.5 11.1h19v3.6h-19ZM2.5 14.7h19v3.6h-19ZM7.5 6v13.8M16.5 6v13.8',
+  },
+  sacks: {
+    id: 'load-sacks',
+    name: 'Bags of gravel',
+    color: '#8c8778',
+    d: 'M5 9.5h14l-1 10.5H6ZM5 9.5l2-3M19 9.5l-2-3M8 9.5q4-3.4 8 0',
+  },
+  apples: {
+    id: 'load-apples',
+    name: 'Apples',
+    color: '#c0453a',
+    d: 'M3 13h18v7H3ZM3 16.5h18M5 13a3 3 0 0 1 6 0M10.5 13a3 3 0 0 1 6 0M14 9.5l1.5-2',
+  },
+  digger: {
+    id: 'load-digger',
+    name: 'Digger',
+    color: '#d0921f',
+    d: 'M3.5 20h10a2 2 0 0 0 0-4h-10a2 2 0 0 0 0 4ZM4.5 16v-5h6.5v5M11 12.5l5-6 4.5 4-1.5 3.5h-3',
+  },
+  sand: {
+    id: 'load-sand',
+    name: 'Sand',
+    color: '#c9a75c',
+    d: 'M2.5 19.5h19M4 19.5C6.5 13 9 10 12 10s5.5 3 8 9.5M9 16.5h.5M12.5 14h.5M14.5 17.5h.5',
+  },
+  gravel: {
+    id: 'load-gravel',
+    name: 'Gravel',
+    color: '#8f8a7e',
+    d: 'M2.5 19.5h19M4 19.5C6.5 13 9 10 12 10s5.5 3 8 9.5M8 17.5a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11.5 14.5a1 1 0 1 0 2 0 1 1 0 1 0-2 0M14 17.8a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
+  },
+  rocks: {
+    id: 'load-rocks',
+    name: 'Rocks',
+    color: '#77716a',
+    d: 'M2.5 19.5h19M3.5 19.5l1.5-5 4-2 3 3.5.5 3.5M11.5 19.5l2-7 4.5-2.5 3 5 .5 4.5M7.5 9.5l2.5-3.5 3.5 1.5',
+  },
+  snow: {
+    id: 'load-snow',
+    name: 'Snow',
+    color: '#6f9ac0',
+    d: 'M2.5 19.5h19M4 19.5C6.5 14.5 9 12 12 12s5.5 2.5 8 7.5M12 3v6.5M9.2 4.6l5.6 3.3M14.8 4.6 9.2 7.9',
+  },
+  earth: {
+    id: 'load-earth',
+    name: 'Earth',
+    color: '#7d5a3c',
+    d: 'M2.5 19.5h19M4 19.5C6.5 13 9 10 12 10s5.5 3 8 9.5M16 10.5 19 4M17.8 3.3l2.4 1.1',
   },
 };
 

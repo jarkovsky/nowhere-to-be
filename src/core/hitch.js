@@ -7,8 +7,11 @@
 // swings onto the car's tow ball, and the trailer follows it (see trailer.js). A car on cruise is
 // eased down as it comes into the ring, so one that never touches the brake still hitches.
 //
-// Each trailer is for one place, marked while it is hitched with a ring of its own: a car that comes
-// into that unhitches it, and the trailer is left there, to do what it is for. Stopping in a bay
+// Most trailers are for one place, marked while it is hitched with a ring of its own: a car that
+// comes into that unhitches it, and the trailer is left there, to do what it is for. One that
+// carries a load to its place (`cargo`: the hay wagon's hay, the firewood trailer's logs) is for it
+// only while it carries that (see core/cargo.js); emptied, or carrying something else, it is a
+// trailer like the farm trailer, which has no place and goes wherever it is taken. Stopping in a bay
 // leaves one anywhere, and so does asking for it to be let go (the trailer's button, or a tap on
 // the trailer): the car is eased down to a crawl and the trailer stays where it is. A trailer left
 // anywhere stays there, to be picked up again once the car has driven out of its ring and come
@@ -69,20 +72,25 @@ export function ballOf(car, back) {
 }
 
 /**
- * The trailers: `specs` lists the kinds ({ id, bay: { x, z, heading }, delivery: { stops: [{ x, z }],
- * slots: [{ x, z, heading }] }, copies }). Each kind has `copies` trailers: the first stands in its
- * bay, and the rest are kept for when it is used up. Every trailer is { id, kind, status, home, state,
- * link, delivered }: its `state` is its hitch point, where its
- * drawbar ends, and which way it faces.
+ * The trailers: `specs` lists them by their bays ({ id, model, bay: { x, z, heading }, delivery:
+ * { stops: [{ x, z }], slots: [{ x, z, heading }] }, cargo, load, copies }), where `model` is the
+ * kind of trailer that stands there (its `id`, if left out), `delivery` is left out of one with no
+ * place, `cargo` is the kind of load its place wants and `load` the kind it starts with, if not
+ * that. Each bay has `copies` trailers: the first stands in it, and the rest are kept for when it is
+ * used up. Every trailer is { id, kind, spec, status, home, state, link, delivered, load }: its
+ * `kind` is its model, and its `state` is its hitch point, where its drawbar ends, and which way it
+ * faces. One with a load starts full of it: `full(spec)` pieces, as many as its deck holds.
  */
-export function createTrailerSet(specs) {
+export function createTrailerSet(specs, { full = () => 1 } = {}) {
   const entities = [];
   for (const spec of specs) {
     for (let copy = 0; copy < (spec.copies ?? 2); copy++) {
       entities.push({
         id: `${spec.id}-${copy}`,
-        kind: spec.id,
+        kind: spec.model ?? spec.id,
         spec,
+        /** What it carries (see core/cargo.js): full of what it starts with, if anything. */
+        load: (spec.load ?? spec.cargo) ? { kind: spec.load ?? spec.cargo, count: full(spec) } : null,
         status: copy === 0 ? 'standing' : 'unused',
         home: copy === 0,
         state: { x: spec.bay.x, z: spec.bay.z, heading: spec.bay.heading, ready: true },
@@ -119,7 +127,7 @@ export function createTrailerSet(specs) {
   };
 }
 
-const specOf = (set, kind) => set.specs.find(spec => spec.id === kind);
+const specOf = (set, id) => set.specs.find(spec => spec.id === id);
 
 /** The trailers that stand, which a car may hitch. */
 export const standing = set => set.entities.filter(entity => entity.status === 'standing');
@@ -162,7 +170,7 @@ function leave(set, entity, atBay = false) {
   entity.free = false;
   set.letting = false;
   // Left within reach of its own bay, it is at home there, and no fresh one comes.
-  const bay = specOf(set, entity.kind).bay;
+  const { bay } = entity.spec;
   entity.home = atBay && Math.hypot(entity.state.x - bay.x, entity.state.z - bay.z) < BAY_REACH;
   entity.state.ready = true;
   if (set.towing === entity) set.towing = null;
@@ -186,8 +194,8 @@ export function letGo(set) {
 
 /** Starts a delivery: the trailer unhitches and glides into the next free place at the delivery. */
 function deliver(set, entity) {
-  const spec = specOf(set, entity.kind);
-  const used = set.entities.filter(other => other.kind === entity.kind && other.delivered).length;
+  const { spec } = entity;
+  const used = set.entities.filter(other => other.spec === spec && other.delivered).length;
   const slot = spec.delivery.slots[Math.min(used, spec.delivery.slots.length - 1)];
   entity.status = 'delivered';
   entity.delivered = true;
@@ -205,10 +213,19 @@ function arrived(car, stop, radius) {
   return Math.hypot(car.x - stop.x, car.z - stop.z) < radius && Math.abs(car.speed) < DELIVERY_SPEED;
 }
 
-/** Where the car's middle goes for `kind` to be delivered: the ring for the next trailer of that kind to be left. */
-export function stopOf(set, kind) {
-  const { stops } = specOf(set, kind).delivery;
-  const used = set.entities.filter(entity => entity.kind === kind && entity.delivered).length;
+/**
+ * Whether `entity` is for its place just now: it has one, and carries what that wants if it wants
+ * a load (see core/cargo.js).
+ */
+export function bound(entity) {
+  const { delivery, cargo } = entity.spec;
+  return Boolean(delivery) && (!cargo || entity.load?.kind === cargo);
+}
+
+/** Where the car's middle goes for a trailer from the bay `id` to be delivered: the ring for the next one from there to be left. */
+export function stopOf(set, id) {
+  const { stops } = specOf(set, id).delivery;
+  const used = set.entities.filter(entity => entity.spec.id === id && entity.delivered).length;
   return stops[Math.min(used, stops.length - 1)];
 }
 
@@ -249,8 +266,8 @@ export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}
 
   // Fresh trailers for empty bays, once the car is a long way off.
   for (const spec of set.specs) {
-    const empty = !set.entities.some(entity => entity.kind === spec.id && entity.status === 'standing' && entity.home);
-    const spare = set.entities.find(entity => entity.kind === spec.id && entity.status === 'unused');
+    const empty = !set.entities.some(entity => entity.spec === spec && entity.status === 'standing' && entity.home);
+    const spare = set.entities.find(entity => entity.spec === spec && entity.status === 'unused');
     if (empty && spare && Math.hypot(car.x - spec.bay.x, car.z - spec.bay.z) > REFILL) {
       Object.assign(spare, { status: 'standing', home: true, since: 0, link: 0, free: true });
       Object.assign(spare.state, { x: spec.bay.x, z: spec.bay.z, heading: spec.bay.heading, ready: true });
@@ -260,8 +277,8 @@ export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}
   const towing = set.towing;
   if (towing) {
     towing.link = clamp(towing.link + dt / towing.swing, 0, 1);
-    const stop = stopOf(set, towing.kind);
-    set.mark = { entity: towing, x: stop.x, z: stop.z, radius: DELIVERY_RING };
+    const stop = bound(towing) ? stopOf(set, towing.spec.id) : null;
+    if (stop) set.mark = { entity: towing, x: stop.x, z: stop.z, radius: DELIVERY_RING };
     // Delivered: into the ring of its own place, slowly enough.
     if (active && towing.link >= 1) {
       // Asked to let it go: down to a crawl, and it stays where it is.
@@ -270,11 +287,11 @@ export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}
         else set.cap = LET_GO_SPEED;
         return set;
       }
-      if (arrived(car, stop, DELIVERY_RING)) {
+      if (stop && arrived(car, stop, DELIVERY_RING)) {
         deliver(set, towing);
         return set;
       }
-      const distance = Math.hypot(car.x - stop.x, car.z - stop.z);
+      const distance = stop ? Math.hypot(car.x - stop.x, car.z - stop.z) : Infinity;
       if (distance < EASE_REACH + DELIVERY_RING) set.cap = Math.min(set.cap, allowed(distance, DELIVERY_RING));
       // Stopped in any bay it has driven into since it was hitched, it is left there.
       const bay = set.specs.find(other => Math.hypot(car.x - other.bay.x, car.z - other.bay.z) < BAY_REACH);

@@ -321,6 +321,42 @@ try {
   assert.ok(Math.min(...wading.map(w => w.camera)) > 1, 'the camera stayed above the water');
   step('the lorry crawls through the deep ford, sinking into it, and comes out the other side');
 
+  // The pickup's logs have a button of their own: a tap on it puts them down in a pile beside the
+  // car, the car held still while they hop off, and driving away and back takes them up again.
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Car' }).click();
+  await page.getByRole('button', { name: 'Pickup', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await page.evaluate(() => window.__game.teleport(-60, 104, -1.2));
+  await page.waitForTimeout(600);
+  const carried = (await state(page)).cargo.carried;
+  assert.deepEqual(carried[0].load, { kind: 'logs', count: 7 }, 'the pickup carries its logs');
+  const unload = page.getByRole('button', { name: 'Put the load down here' });
+  assert.ok(await unload.isVisible(), 'the load has its button');
+  await unload.click();
+  await page.waitForFunction(() => window.__game.getState().cargo.moving?.type === 'unload');
+  const hopping = await state(page);
+  assert.ok(Math.abs(hopping.car.speed) < 0.9, 'the car stands while the logs hop off');
+  await page.waitForFunction(() => !window.__game.getState().cargo.moving, null, { timeout: 8000 });
+  const down = await state(page);
+  assert.equal(down.cargo.carried[0].load, null, 'the bed is empty');
+  assert.equal(down.cargo.piles.length, 1);
+  const pile = down.cargo.piles[0];
+  assert.equal(pile.count, 7);
+  assert.ok(Math.hypot(pile.x - down.car.x, pile.z - down.car.z) < 6, 'the pile lies beside the car');
+  assert.ok(await unload.isHidden(), 'the button has gone with the load');
+  await page.evaluate(() => window.__game.teleport(-100, 104, -1.2));
+  await page.waitForTimeout(400);
+  await page.evaluate(([x, z]) => window.__game.teleport(x, z, -1.2), [down.car.x, down.car.z]);
+  await page.waitForFunction(() => window.__game.getState().cargo.piles.length === 0, null, { timeout: 8000 });
+  await page.waitForFunction(() => !window.__game.getState().cargo.moving, null, { timeout: 8000 });
+  assert.deepEqual((await state(page)).cargo.carried[0].load, { kind: 'logs', count: 7 }, 'the logs are back on');
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Car' }).click();
+  await page.getByRole('button', { name: 'Lorry' }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  step("the pickup's button puts its logs down beside it, and they are taken up again from the pile");
+
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Back to the start' }).click();
   const home = await state(page);
