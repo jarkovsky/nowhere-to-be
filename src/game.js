@@ -4,7 +4,7 @@ import { angleDelta, clamp, damp, lerp } from './core/math.js';
 import { createAudio } from './core/audio.js';
 import { createChaseCamera } from './core/camera.js';
 import { createViews } from './core/views.js';
-import { createObstacleIndex } from './core/collision.js';
+import { createObstacleIndex, penetration } from './core/collision.js';
 import { stepDirt } from './core/dirt.js';
 import { CRUISE_SPEEDS, rearSteerAngle, steerAngle } from './core/driving.js';
 import { createJournal } from './core/journal.js';
@@ -23,6 +23,7 @@ import {
   MAP_PLACES,
   STRANDED_MARK,
   TOW_MARK,
+  LOAD_PICTURES,
   TOW_PICTURES,
   WORKSHOP_MARK,
   createMapPicture,
@@ -37,7 +38,7 @@ import { OUTER, RING, createTraffic } from './vehicles/traffic.js';
 import { createTrain } from './vehicles/train.js';
 import { AIR_AMBULANCE, VALLEY_RESCUE, createHelicopter } from './vehicles/helicopter.js';
 import { createPlanes } from './vehicles/plane.js';
-import { arrivalAt } from './world/arrival.js';
+import { arrivalAt, nearestWay } from './world/arrival.js';
 import { createAtmosphere } from './world/atmosphere.js';
 import { separateMeshKinds } from './world/build.js';
 import { createDrivingWorld, surfaceUnder } from './world/drivable.js';
@@ -70,9 +71,15 @@ import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './
 import { createWake } from './world/wake.js';
 import { createWildlife } from './world/wildlife.js';
 import { createTrailers } from './world/trailers.js';
+import { createCargoWorld } from './world/cargo.js';
 import { createDiagnostics } from './ui/diagnostics.js';
 
 const MAX_PIXEL_RATIO = 1.5;
+/**
+ * How far from the middle of the nearest road or track the edge of a load put down must be, in
+ * metres: past the traffic, which drives 2.3 m out with up to 1.1 m either side of it.
+ */
+const CLEAR_OF_LANES = 3.6;
 // Development builds can measure raw rendering cost with ?uncapped (no frame cap, fixed resolution).
 const UNCAPPED = import.meta.env.DEV && new URLSearchParams(location.search).has('uncapped');
 /** How long each step of the driving is: one frame at the 60 a second the game is drawn at. */
@@ -198,6 +205,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       resume,
       wake,
       unhitch: () => letGoOfTrailer(trailers.set),
+      unload: () => putLoadDown(),
       camp: stayTheNight,
       home: homeFromMenu,
       sound: toggleSound,
@@ -227,6 +235,8 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
   const wildlife = createWildlife(scene, { onCall: kind => sound.animal(kind) });
   // The trailers that stand about the map, to hitch and take somewhere.
   const trailers = createTrailers(scene, { callAnimals: wildlife.callAnimals });
+  // The loads to be had about the map, the piles left about it and the pieces hopping between.
+  const cargo = createCargoWorld(scene, { sample: (x, z) => drivingHeight(x, z), onLand: kind => landed(kind) });
   const secrets = createSecrets(scene, { onCall: kind => sound.animal(kind) });
   const helicopters = [VALLEY_RESCUE, AIR_AMBULANCE].map(spec => createHelicopter(scene, spec));
   const planes = createPlanes(scene, obstacles);
@@ -304,8 +314,15 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       // A tap on a ringed tree starts the winch (or lets go of it), and one on a trailer hitches it or
       // lets it go; anywhere else it may be a friend asked along.
       if (winch.tap(tapRay.ray)) return;
+      // A tap on a load on the car puts it down, and one on a stack or a pile nearby loads from it;
+      // one on a trailer hitches it or lets it go. Whichever is nearer along the ray is what was tapped.
+      const loadTapped = cargo.pick(tapRay, gatherCarriers());
       const trailerTapped = trailers.pick(tapRay);
-      if (trailerTapped && trailers.tap(trailerTapped, hitchPose(), { lorry: Boolean(car.spec.trailer) })) return;
+      if (loadTapped && (!trailerTapped || loadTapped.distance <= trailerTapped.distance)) {
+        if (cargo.tap(loadTapped, state, carriers)) return;
+      } else if (trailerTapped) {
+        if (trailers.tap(trailerTapped.entity, hitchPose(), { lorry: Boolean(car.spec.trailer) })) return;
+      }
       friends.tap(tapRay.ray, state);
     },
   });
@@ -342,6 +359,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     if (action === 'invite') friends.inviteNearest();
     if (action === 'winch') winch.press();
     if (action === 'unhitch') letGoOfTrailer(trailers.set);
+    if (action === 'unload') putLoadDown();
     return true;
   }
 
@@ -523,6 +541,8 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     const { color, decorations, vehicle } = journal.get();
     // Another vehicle can't keep a trailer that was hitched to the last one: it stays where it hangs.
     if (towing && vehicle !== towedBy) letGo();
+    // A load on its way on or off lands at once.
+    cargo.settle();
     car.customize(color, decorations, vehicle);
     fitRide(ride, vehicle, car.spec.wheels, car.size);
     hasTent = decorations.includes('tent');
@@ -710,6 +730,77 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     if (place) Object.assign(TOW_MARK, TOW_PICTURES[place.entity.kind], { x: place.x, z: place.z });
   }
 
+  // --- Loads -------------------------------------------------------------------------------
+
+  /**
+   * What the car carries loads on just now (see core/cargo.js): the bed of a pickup or the deck of
+   * a flatbed, and the deck of the trailer on its ball, each with where its middle is.
+   */
+  const carriers = [];
+  const middle = new THREE.Vector3();
+  function placeOf(spot, heading, half) {
+    spot.group.getWorldPosition(middle);
+    return { x: middle.x, z: middle.z, heading, half };
+  }
+  function gatherCarriers() {
+    carriers.length = 0;
+    const bed = cargo.bedFor(journal.get().vehicle, car.spec.bed);
+    if (bed && car.load) {
+      bed.spot = car.load;
+      bed.place = placeOf(car.load, state.heading, car.size.half);
+      carriers.push(bed);
+    }
+    if (towing?.area && towing.link >= 1 && !trailers.set.letting) {
+      towing.spot = towing.model.load;
+      towing.place = placeOf(towing.model.load, trailer.heading, towing.model.spec.half);
+      carriers.push(towing);
+    }
+    return carriers;
+  }
+
+  /**
+   * Whether a pile `radius` across could lie at (x, z): not in anything solid or anything moving,
+   * not in water, on a slope or in the middle of a road or track, and not on another pile.
+   */
+  function roomForPile(x, z, radius) {
+    for (const obstacle of world.obstacles.near(x, z, radius)) {
+      if (obstacle.climb === undefined && penetration(x, z, radius, obstacle)) return false;
+    }
+    for (const other of moving) if (penetration(x, z, radius, other)) return false;
+    if (waterDepth(x, z) > 0.05 || onDeck(x, z)) return false;
+    const rise = Math.max(
+      Math.abs(drivingHeight(x + radius, z) - drivingHeight(x - radius, z)),
+      Math.abs(drivingHeight(x, z + radius) - drivingHeight(x, z - radius)),
+    );
+    if (rise > radius * 0.5) return false;
+    // Off the road, past where the traffic in either lane reaches.
+    return nearestWay(x, z).distance - radius > CLEAR_OF_LANES;
+  }
+
+  /** The load's button or `L`: the car's load is put down beside it, or the button shakes its head. */
+  function putLoadDown() {
+    if (mode !== 'driving') return;
+    cargo.unload(gatherCarriers());
+  }
+
+  /** A thud as each piece lands: a loose load's shovelfuls land softly. */
+  function landed(kind) {
+    const weight =
+      { stone: 2.6, logs: 2.2, digger: 5.6, planks: 1.8, sacks: 2, hay: 1.2, apples: 1.1, rocks: 1.6, snow: 0.35 }[
+        kind
+      ] ?? 0.7;
+    sound.bump(weight);
+  }
+
+  /** The load's button shows while the car carries a load, with its picture, until it has been asked to put it down. */
+  let unloadShown = null;
+  function showUnload() {
+    const kind = cargo.nextUnload(carriers);
+    if (kind === unloadShown) return;
+    unloadShown = kind;
+    ui.setUnload(kind ? LOAD_PICTURES[kind] : null);
+  }
+
   /** The car stops carrying its trailer, which stays where it is. */
   function letGo() {
     if (state.handling === loadedHandling) state.handling = unloaded;
@@ -733,6 +824,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       });
       if (!clear) letGo();
     }
+    cargo.settle();
     placeRide(ride, pose);
     trailer.ready = false;
   }
@@ -949,7 +1041,8 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
 
     if (driving) {
       // At a petrol pump the car is held while it is filled, and slowed on cruise to stop in the ring.
-      const input = pumps.guide(controls.read(), state);
+      // While a load hops on or off, the car is held still.
+      const input = cargo.guide(pumps.guide(controls.read(), state));
       diagnostics.update(dt, { driving, steering: state.steering, held: input.left || input.right });
       moving.length = 0;
       moving.push(
@@ -967,6 +1060,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         ...ferry.colliders,
         ...friends.colliders,
         ...trailers.colliders,
+        ...cargo.colliders,
       );
       // The driving goes on in steps of a fixed length, the car drawn between the last two.
       let impact = 0;
@@ -983,9 +1077,16 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       // A trailer the car is in the ring of is hitched, and the car is eased down on the way into a ring.
       trailers.update(dt, hitchPose(), { lorry: Boolean(car.spec.trailer), night: 1 - atmosphere.getState().day });
       syncTow();
-      easeDown(state, trailers.set.cap, dt);
+      // A load is taken on in a ring by a stack or a pile, or put down beside the car when asked.
+      const happened = cargo.update(dt, state, gatherCarriers(), {
+        clear: roomForPile,
+        others: trailers.set.entities,
+      });
+      if (happened.some(event => event.type === 'blocked')) ui.refuseUnload();
+      easeDown(state, Math.min(trailers.set.cap, cargo.cap), dt);
       markDestination();
       showUnhitch();
+      showUnload();
       mudHole.update(dt, state, input, car, trailer);
       // A stranded traveller hooks onto the car as it passes, and the car pulls it out of the ditch.
       stranded.update(dt, state, car, trailer, { others: friends.points, busy: mudHole.holding() || ferry.holding() });
@@ -1020,6 +1121,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     } else {
       lookoutWatch = null;
       trailers.update(dt, hitchPose(), { active: false, night: 1 - atmosphere.getState().day });
+      cargo.update(dt, state, gatherCarriers(), { active: false, others: trailers.set.entities });
     }
 
     const sky = atmosphere.getState();
@@ -1197,17 +1299,24 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         tentOpen,
         dirt,
         trailer: car.trailer ? { ...trailer, swing: swingOf(trailer, state.heading) } : null,
-        trailers: trailers.set.entities.map(({ id, status, home, state: at, link }) => ({
+        trailers: trailers.set.entities.map(({ id, status, home, state: at, link, load }) => ({
           id,
           status,
           home,
           link,
+          load,
           ...at,
         })),
+        // What the car carries, the piles about the map and the load moving just now.
+        cargo: {
+          ...cargo.getState(),
+          carried: gatherCarriers().map(({ id, load }) => ({ id, load })),
+        },
         calls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
       }),
       teleport(x, z, heading = state.heading) {
+        cargo.settle();
         placeRide(ride, { x, z, heading });
         updateCarModel(0);
         chase.snap(carView(), cameraOptions());

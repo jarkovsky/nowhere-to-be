@@ -54,7 +54,8 @@ import { createModel } from '../src/world/trailers.js';
 import { steerTowards } from './helpers.js';
 
 const STEP = 1 / 60;
-const KINDS = TRAILERS.map(trailer => trailer.id);
+/** The kinds of trailer, each standing in one bay or more. */
+const KINDS = [...new Set(TRAILERS.map(trailer => trailer.model ?? trailer.id))];
 /** How far behind the middle of the off-roader its tow ball is. */
 const BACK = 2.38;
 
@@ -437,8 +438,8 @@ function standingFaults(pose, kind) {
 }
 
 test('each trailer stands in a bay that is level, dry and clear, off the ways, with room to pull in ahead of it', () => {
-  for (const { id, bay } of TRAILERS) {
-    assert.deepEqual(standingFaults(bay, id), [], `${id}'s bay`);
+  for (const { id, model = id, bay } of TRAILERS) {
+    assert.deepEqual(standingFaults(bay, model), [], `${id}'s bay`);
     // Ten metres clear ahead of the ring for the car to drive on without reversing.
     const f = { x: -Math.sin(bay.heading), z: -Math.cos(bay.heading) };
     for (const d of [4, 7, 10]) {
@@ -451,7 +452,7 @@ test('each trailer stands in a bay that is level, dry and clear, off the ways, w
 });
 
 test('each place a trailer is taken to is level and clear, with a ring a car can stand in and a slot for the trailer', () => {
-  for (const { id, delivery } of TRAILERS) {
+  for (const { id, delivery } of TRAILERS.filter(entry => entry.delivery)) {
     delivery.stops.forEach((stop, i) => {
       const slot = delivery.slots[i];
       assert.deepEqual(standingFaults(slot, id), [], `${id}'s slot ${i}`);
@@ -634,7 +635,7 @@ test('a trailer on the ball is never dragged through anything solid for more tha
 function driveToRing(
   from,
   to,
-  { set = createTrailerSet(TRAILERS), name = 'offroader', seconds = 60, via = null, slip = 0 } = {},
+  { set = createTrailerSet(TRAILERS), name = 'offroader', seconds = 60, via = null, slip = 0, direction = 1 } = {},
 ) {
   const drive = createDrive(name, from, set);
   const events = [];
@@ -643,8 +644,8 @@ function driveToRing(
     if (via) {
       const near = via.nearest(drive.car.x, drive.car.z);
       const close = Math.hypot(drive.car.x - to.x, drive.car.z - to.z) < 22;
-      const end = near.s > via.length - 8;
-      if (!close && !end) aim = via.offset(near.s + 7, slip);
+      const end = direction > 0 ? near.s > via.length - 8 : near.s < 8;
+      if (!close && !end) aim = via.offset(near.s + 7 * direction, slip * direction);
     }
     drive.step(aim);
     for (const event of set.events) events.push(event.type);
@@ -656,21 +657,28 @@ function driveToRing(
 test('from the track beside it, a car steered at its ring on cruise hitches each trailer, careless or not', () => {
   const faults = [];
   for (const { id, bay } of TRAILERS) {
-    const entry = { hay: 'fields', boat: 'shore', caravan: null, logs: 'logging' }[id];
-    const path = entry ? TRACKS.find(other => other.id === entry).path : CAMP_TRAIL;
+    const entry = { hay: 'fields', boat: 'shore', logs: 'logging' }[id];
+    const known = entry ? TRACKS.find(other => other.id === entry).path : { caravan: CAMP_TRAIL, flat: ROAD }[id];
+    const path = known ?? nearestWay(bay.x, bay.z).path;
     const ring = ringAt(bay, BACK);
+    // Coming the way the trailer faces, along the way beside it.
+    const at = path.nearest(bay.x, bay.z);
+    const along = path.at(at.s);
+    const direction = along.dx * -Math.sin(bay.heading) + along.dz * -Math.cos(bay.heading) >= 0 ? 1 : -1;
     for (const [back, slip] of [
       [60, 0],
       [60, 2],
       [45, -2],
       [75, 1],
     ]) {
-      const s = Math.max(0, path.nearest(bay.x, bay.z).s - back);
+      const s = direction > 0 ? Math.max(0, at.s - back) : Math.min(path.length, at.s + back);
       const start = path.at(s);
-      const { events, drive } = driveToRing({ x: start.x, z: start.z, heading: headingOf(start.dx, start.dz) }, ring, {
+      const heading = headingOf(start.dx * direction, start.dz * direction);
+      const { events, drive } = driveToRing({ x: start.x, z: start.z, heading }, ring, {
         seconds: 80,
         via: path,
         slip,
+        direction,
       });
       if (!events.includes('hitched'))
         faults.push(
@@ -690,10 +698,10 @@ test('hitched, and steered at the ring of its place on cruise, each trailer is d
     caravan: [crag, 60],
     logs: [ROCKTOWN.road, 370],
   };
-  for (const { id, delivery } of TRAILERS) {
+  for (const { id, delivery } of TRAILERS.filter(entry => entry.delivery)) {
     const set = createTrailerSet(TRAILERS);
     const [path, from] = ways[id];
-    for (const [round, entity] of set.entities.filter(other => other.kind === id).entries()) {
+    for (const [round, entity] of set.entities.filter(other => other.spec.id === id).entries()) {
       const stop = delivery.stops[round];
       const start = path.at(from);
       const heading = headingOf(start.dx, start.dz);

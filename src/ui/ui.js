@@ -39,6 +39,21 @@ const LABELS = {
   },
 };
 
+/**
+ * Shows one of the round buttons at the bottom in the middle with `picture` on it, or hides it with
+ * null; with both showing, they stand side by side.
+ */
+function badgeButton(button, picture) {
+  button.hidden = !picture;
+  if (picture && button.dataset.picture !== picture.id) {
+    button.dataset.picture = picture.id;
+    button.style.setProperty('--badge', picture.color);
+    button.innerHTML = badgeMarkup(picture);
+  }
+  const both = !$('unhitch').hidden && !$('unload').hidden;
+  for (const id of ['unhitch', 'unload']) $(id).classList.toggle('paired', both);
+}
+
 /** `pictures` has the garage's pictures of the vehicles (see pictures.js). */
 export function createUI({ journal, pictures, on }) {
   const menu = $('menu');
@@ -55,6 +70,11 @@ export function createUI({ journal, pictures, on }) {
   for (const button of menu.querySelectorAll('[data-resume]')) button.addEventListener('click', () => on.resume());
   $('wake').addEventListener('click', () => on.wake());
   $('unhitch').addEventListener('click', () => on.unhitch());
+  $('unload').addEventListener('click', () => on.unload());
+  // Once it has shaken its head it is ready to again, and to pop in as usual when it next shows.
+  $('unload').addEventListener('animationend', event => {
+    if (event.animationName === 'refuse') event.currentTarget.classList.remove('refused');
+  });
   menu.addEventListener('cancel', event => {
     event.preventDefault();
     if (!menu.querySelector('[data-page="main"]').hidden) on.resume();
@@ -273,12 +293,18 @@ export function createUI({ journal, pictures, on }) {
     },
     /** Shows the button that leaves the trailer on the car, with its picture (see TOW_PICTURES), or hides it with null. */
     setUnhitch(picture) {
-      const button = $('unhitch');
-      button.hidden = !picture;
-      if (!picture || button.dataset.picture === picture.id) return;
-      button.dataset.picture = picture.id;
-      button.style.setProperty('--badge', picture.color);
-      button.innerHTML = badgeMarkup(picture);
+      badgeButton($('unhitch'), picture);
+    },
+    /** Shows the button that puts the car's load down, with its picture (see LOAD_PICTURES), or hides it with null. */
+    setUnload(picture) {
+      badgeButton($('unload'), picture);
+    },
+    /** The load's button shakes its head: there is nowhere beside the car to put the load down. */
+    refuseUnload() {
+      const button = $('unload');
+      button.classList.remove('refused');
+      void button.offsetWidth;
+      button.classList.add('refused');
     },
     setCamping(camping) {
       document.body.classList.toggle('camping', camping);

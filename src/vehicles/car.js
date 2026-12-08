@@ -4,8 +4,9 @@
 // change; everything else on each vehicle is one merged mesh.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PartsBuilder, flatMaterial, prism } from '../world/build.js';
+import { PartsBuilder, flatMaterial, prism, profile } from '../world/build.js';
 import { detailMap } from '../world/detail.js';
+import { createLoadSpot } from './loads.js';
 
 export const CAR_COLORS = {
   orange: '#d16b38',
@@ -92,14 +93,6 @@ function arches(painted, wheels) {
       );
     }
   }
-}
-
-/** A side view, given as [z, y] corners in order round it, made solid `width` across. */
-function profile(points, width) {
-  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(-z, y)));
-  return new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false })
-    .translate(0, 0, -width / 2)
-    .rotateY(Math.PI / 2);
 }
 
 /** A top view, given as [x, z] corners in order round it, made solid from `bottom` up to `top`. */
@@ -298,7 +291,6 @@ function plainParts(trim, make) {
 }
 
 const HEMP = '#d8c08a';
-const STRAP = '#d4a63a';
 const STEEL = '#4a504b';
 
 /**
@@ -451,103 +443,6 @@ function lorryCab(painted, trim, frontWheel) {
 }
 
 /**
- * A compact tracked digger travelling on a flatbed, facing the cab, with its boom and arm folded
- * and the bucket resting on the bed. `at` is the middle of its tracks on the bed's surface. It
- * is yellow whatever the paint: `trim` has the chunky parts and `flat` the small fittings.
- */
-function compactDigger(trim, flat, at) {
-  const yellow = '#e0a82c';
-  const worn = '#b98621';
-  const steel = '#5f6661';
-  const strap = '#cf5a2a';
-  /** A box of the digger, `y` up from the bed and `z` along it from the middle of the tracks. */
-  const box = (parts, width, height, depth, color, { x = 0, y = 0, z = 0, ...turn } = {}) =>
-    parts.box(width, height, depth, color, { x: at.x + x, y: at.y + y, z: at.z + z, ...turn });
-  const at3 = (x, y, z) => ({ x: at.x + x, y: at.y + y, z: at.z + z });
-
-  // The tracks, with the sprockets and rollers on their outer faces, and the lugs of the rubber.
-  const track = profile(
-    [
-      [-0.95, -0.02],
-      [0.95, -0.02],
-      [1.25, 0.2],
-      [1.25, 0.32],
-      [1.0, 0.5],
-      [-1.0, 0.5],
-      [-1.25, 0.32],
-      [-1.25, 0.2],
-    ],
-    0.42,
-  );
-  for (const side of [-1, 1]) {
-    trim.add(track, RUBBER, { ...at3(side * 0.8, 0, 0) });
-    for (let k = 0; k < 8; k++)
-      box(flat, 0.03, 0.4, 0.06, '#232a27', { x: side * 1.01, y: 0.26, z: -0.875 + k * 0.25 });
-    for (const z of [-1.0, 1.0]) {
-      flat.add(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 8), steel, {
-        ...at3(side * 1.02, 0.26, z),
-        rz: Math.PI / 2,
-      });
-    }
-    for (const z of [-0.45, 0.45]) {
-      flat.add(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 8), steel, {
-        ...at3(side * 1.02, 0.1, z),
-        rz: Math.PI / 2,
-      });
-    }
-  }
-
-  // The undercarriage between them and the dozer blade on its arms at the front.
-  box(trim, 1.2, 0.3, 2.0, worn, { y: 0.4 });
-  for (const side of [-1, 1]) box(trim, 0.12, 0.14, 0.7, worn, { x: side * 0.42, y: 0.3, z: -1.25 });
-  box(trim, 2.04, 0.34, 0.1, yellow, { y: 0.24, z: -1.58, rx: 0.12 });
-  box(flat, 2.04, 0.06, 0.14, steel, { y: 0.06, z: -1.6 });
-
-  // The turntable and the body on it: the platform, the engine under its cover at the back and
-  // the tank and valves at the side.
-  flat.add(new THREE.CylinderGeometry(0.72, 0.72, 0.12, 14), steel, { ...at3(0, 0.61, 0) });
-  box(trim, 1.7, 0.24, 2.0, yellow, { y: 0.8, z: 0.1 });
-  box(trim, 1.7, 0.7, 0.9, yellow, { y: 1.27, z: 0.7 });
-  box(trim, 1.74, 0.12, 0.94, worn, { y: 1.68, z: 0.7 });
-  box(trim, 0.6, 0.5, 0.8, yellow, { x: 0.55, y: 1.17, z: -0.15 });
-
-  // The cab on the right, glass all round between its pillars, with the seat inside.
-  box(trim, 0.86, 0.95, 0.94, GLASS, { x: 0.2, y: 1.6, z: -0.15 });
-  box(trim, 0.4, 0.4, 0.4, DARK, { x: 0.2, y: 1.28, z: 0.1 });
-  for (const x of [-0.2, 0.6]) {
-    for (const z of [-0.6, 0.3]) box(trim, 0.07, 1.2, 0.07, yellow, { x, y: 1.55, z });
-  }
-  box(trim, 1.02, 0.07, 1.1, yellow, { x: 0.2, y: 2.17, z: -0.15 });
-
-  // The boom folded back on itself at the left of the cab, the arm hanging from its end, and the
-  // bucket resting on the bed with its teeth to the front.
-  const pivot = at3(-0.5, 1.0, -0.8);
-  const knee = at3(-0.5, 1.5, -1.7);
-  const elbow = at3(-0.5, 1.22, -2.4);
-  const wrist = at3(-0.5, 0.4, -2.55);
-  trim.beam(pivot, knee, 0.22, yellow, 0.28);
-  trim.beam(knee, elbow, 0.22, yellow, 0.28);
-  trim.beam(elbow, wrist, 0.16, yellow, 0.2);
-  box(trim, 0.6, 0.36, 0.55, worn, { x: -0.5, y: 0.19, z: -2.7 });
-  for (const x of [-0.7, -0.57, -0.43, -0.3]) box(flat, 0.06, 0.1, 0.1, steel, { x, y: 0.07, z: -3.0 });
-  for (const [a, b] of [
-    [at3(-0.35, 0.8, -0.9), at3(-0.35, 1.5, -1.6)],
-    [at3(-0.35, 1.62, -1.7), at3(-0.35, 1.25, -2.35)],
-  ]) {
-    flat.beam(a, b, 0.08, steel, 0.08);
-  }
-
-  // The straps: two over each track, down to a ring on the bed, with a ratchet on each, and one
-  for (const side of [-1, 1]) {
-    for (const z of [-0.6, 0.6]) {
-      box(flat, 0.44, 0.03, 0.08, strap, { x: side * 0.8, y: 0.515, z });
-      flat.beam(at3(side * 1.01, 0.5, z), at3(side * 1.27, -0.04, z), 0.08, strap, 0.03);
-      box(flat, 0.1, 0.06, 0.12, steel, { x: side * 1.14, y: 0.22, z });
-    }
-  }
-}
-
-/**
  * Each builder paints into `painted` (takes the chosen colour: white for the colour itself,
  * grey for a darker shade of it), `trim`, and `cargo` (luggage that makes way for the roof
  * tent), and describes its wheels, lamps and where things go: `mounts` for the decorations
@@ -555,7 +450,10 @@ function compactDigger(trim, flat, at) {
  * and `tent` as [x, y, z, length, ladder] for the roof tent, where `ladder` is how far out to
  * the side its ladder hangs, clear of the body and wheels. Some also have a `voice` for the
  * engine and horn, a `camera` that stands further back for the big one, and the lorry a `trailer`.
- * The roadster's lamps are `popups`: a lid, a box and a lamp, built standing up from their
+ * The pickup and the flatbed have a `bed` that carries a load (see core/cargo.js): the middle of
+ * its floor `at`, the room it has (`width`, `length` and how high a load may be piled, `height`),
+ * how high its `sides` are, if it has sides to hold a loose load, and the `load` it starts with, as
+ * full as it will go. The roadster's lamps are `popups`: a lid, a box and a lamp, built standing up from their
  * `hinge` like the trailer from its hitch, which turn `down` to fold away. As an `openTop` it
  * carries the tent packed on a rack at `tent`, given as [x, y, z, length].
  */
@@ -674,20 +572,10 @@ const VEHICLE_BUILDERS = {
       trim.box(0.05, 0.06, 0.27, CREAM, { x: x * 1.02, y: 1.55, z: -0.2 });
     }
     painted.box(1.96, 0.12, 1.66, '#ffffff', { y: 2.42, z: -0.1 }); // roof
-    // The open bed, with a load of firewood.
+    // The open bed, which carries a load (see `bed`).
     for (const x of [-0.95, 0.95]) painted.box(0.1, 0.42, 1.95, '#ffffff', { x, y: 1.52, z: 1.6 });
     painted.box(1.9, 0.42, 0.1, '#ffffff', { y: 1.52, z: 2.53 });
     trim.box(1.8, 0.05, 1.9, '#5c5148', { y: 1.34, z: 1.6 });
-    for (const [x, y] of [
-      [-0.45, 1.55],
-      [0.05, 1.55],
-      [0.55, 1.55],
-      [-0.2, 1.95],
-      [0.3, 1.95],
-    ]) {
-      trim.add(new THREE.CylinderGeometry(0.22, 0.22, 1.5, 7), '#8a6446', { x, y, z: 1.6, rx: Math.PI / 2 });
-      trim.add(new THREE.CylinderGeometry(0.19, 0.19, 1.52, 7), '#d2b483', { x, y, z: 1.6, rx: Math.PI / 2 });
-    }
     trim.box(2.2, 0.21, 0.23, CREAM, { y: 0.84, z: -2.36 }); // bumpers
     trim.box(2.2, 0.21, 0.23, CREAM, { y: 0.84, z: 2.36 });
     // The grille, with the lamps either side of it, inside the arches.
@@ -707,16 +595,12 @@ const VEHICLE_BUILDERS = {
       }
       flat.box(1.2, 0.04, 0.04, METAL, { y: 1.62, z: 2.6 }); // the tailgate's catch
     });
-    // A roll bar behind the cab with a row of lamps, and two straps over the logs.
+    // A roll bar behind the cab with a row of lamps.
     for (const side of [-1, 1]) {
       trim.beam({ x: side * 0.8, y: 1.76, z: 0.88 }, { x: side * 0.8, y: 2.8, z: 0.88 }, 0.08, METAL);
       trim.beam({ x: side * 0.8, y: 2.8, z: 0.88 }, { x: side * 0.8, y: 1.9, z: 1.45 }, 0.06, METAL);
-      for (const z of [1.15, 2.0]) {
-        trim.beam({ x: side * 0.92, y: 1.8, z }, { x: side * 0.5, y: 2.2, z }, 0.09, STRAP, 0.035);
-      }
     }
     trim.box(1.68, 0.08, 0.08, METAL, { y: 2.8, z: 0.88 });
-    for (const z of [1.15, 2.0]) trim.box(1.0, 0.035, 0.09, STRAP, { y: 2.2, z });
     plainParts(trim, flat => {
       for (const x of [-0.54, -0.18, 0.18, 0.54]) {
         flat.add(new THREE.CylinderGeometry(0.1, 0.1, 0.1, 10), '#fff3ce', { x, y: 2.84, z: 0.8, rx: Math.PI / 2 });
@@ -742,6 +626,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.815, 2.755],
       },
       tent: [0, 2.48, -0.1, 1.8, 1.1],
+      bed: { at: [0, 1.365, 1.6], width: 1.8, length: 1.85, height: 1.0, sides: 0.37, load: 'logs' },
     };
   },
 
@@ -1234,8 +1119,8 @@ const VEHICLE_BUILDERS = {
   },
 
   flatbed(painted, trim) {
-    // A rigid lorry with the lorry's cab and a long flat bed of boards on a steel frame, carrying
-    // a compact digger strapped down. Small fittings are plain boxes: bevelled ones cost four
+    // A rigid lorry with the lorry's cab and a long flat bed of boards on a steel frame, which
+    // carries a load (see `bed`): a compact digger to begin with. Small fittings are plain boxes: bevelled ones cost four
     // times as many triangles, and their edges would be lost at that size.
     const flat = new PartsBuilder();
     const wheels = [
@@ -1304,7 +1189,6 @@ const VEHICLE_BUILDERS = {
     trim.add(new THREE.CylinderGeometry(0.15, 0.17, 0.06, 10), DARK, { x: -0.95, y: 3.9, z: -0.35 });
     trim.add(new THREE.CylinderGeometry(0.1, 0.13, 0.17, 10), '#f0a43a', { x: -0.95, y: 4.0, z: -0.35 });
 
-    compactDigger(trim, flat, { x: 0, y: deck, z: 4.5 });
     trim.parts.push(...flat.parts);
 
     plainParts(trim, flat => {
@@ -1334,6 +1218,8 @@ const VEHICLE_BUILDERS = {
         hitch: shift([0, 0.83, 7.64]),
       },
       tent: shift([0, 3.88, -1.05, 1.9, 1.42]),
+      // The deck between the headboard and the ramps, which carries the digger to begin with.
+      bed: { at: shift([0, deck, 3.45]), width: 2.3, length: 6.3, height: 2.3, load: 'digger' },
       voice: { engine: 0.7, horn: 'air' },
       camera: 1.6,
     };
@@ -2199,6 +2085,9 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     if (!spec.trailer) hitchParts(fittings, spec.mounts.hitch);
     shell.add(fittings.mesh());
     body.add(shell);
+    // What the bed carries rides on it, clean of the mud and out of the size, like the fittings.
+    const load = spec.bed ? createLoadSpot(shell, spec.bed, spec.bed.at) : null;
+    if (load && spec.bed.load) load.show(spec.bed.load, load.slotsOf(spec.bed.load).length);
     const trailer = spec.trailer ? createTrailer(spec.trailer, paint, brakeMaterial, reverseMaterial) : null;
     if (trailer) towed.add(trailer.root);
 
@@ -2217,7 +2106,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     }
     for (const wheel of wheels) wheel.spin.children.forEach(muddy);
     trailer?.root.traverse(part => part.isMesh && !lampMaterials.includes(part.material) && muddy(part));
-    return (vehicles[name] = { shell, wheels, spec, cargo, tent, trailer, popups, size: reach });
+    return (vehicles[name] = { shell, wheels, spec, cargo, tent, trailer, popups, load, size: reach });
   }
 
   // One spotlight between the headlamps keeps the light count (and cost) down.
@@ -2301,6 +2190,8 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     /** How far it reaches ahead of its middle and behind (its trailer left out), and half its width. */
     size: current.size,
     trailer: null,
+    /** Where the current vehicle's bed carries its load (see createLoadSpot), if it has one. */
+    load: current.load,
     headlight,
     /** `chosen` lists the roof items to show; they all fit at once. With the tent, the roof ones ride on it. */
     customize(color, chosen = [], vehicle = 'offroader') {
@@ -2311,6 +2202,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       car.mounts = current.spec.mounts;
       car.size = current.size;
       car.trailer = current.trailer;
+      car.load = current.load;
       // Only the chosen vehicle is in the scene: hidden ones would still be updated every frame.
       for (const v of Object.values(vehicles)) {
         const attach = (parent, object) => (v === current ? parent.add(object) : parent.remove(object));

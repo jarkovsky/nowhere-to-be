@@ -526,7 +526,8 @@ body.playing .shade {
   }
 }
 
-/* The trailer on the car, at the bottom in the middle, as its picture on the map: a tap leaves it there. */
+/* The trailer on the car, at the bottom in the middle, as its picture on the map: a tap leaves it there.
+   The load the car carries has a button like it. */
 .unhitch {
   position: fixed;
   left: 50%;
@@ -563,6 +564,31 @@ body.playing .shade {
 
 .unhitch:active {
   scale: 0.94;
+}
+
+/* With the trailer's button and the load's both showing, they stand side by side. */
+.unhitch.paired {
+  margin-left: -80px;
+}
+
+.unload.paired {
+  margin-left: 8px;
+}
+
+/* Nowhere to put the load down: the button shakes its head. */
+.unload.refused {
+  animation: refuse 0.45s ease-in-out;
+}
+
+@keyframes refuse {
+  20%,
+  60% {
+    translate: -6px 0;
+  }
+  40%,
+  80% {
+    translate: 6px 0;
+  }
 }
 
 @keyframes unhitch-in {

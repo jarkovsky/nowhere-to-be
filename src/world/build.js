@@ -352,6 +352,14 @@ export function bothSides(geometry) {
   return prism(points);
 }
 
+/** A side view, given as [z, y] corners in order round it, made solid `width` across (along X). */
+export function profile(points, width) {
+  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(-z, y)));
+  return new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false })
+    .translate(0, 0, -width / 2)
+    .rotateY(Math.PI / 2);
+}
+
 /** Geometry from a flat list of triangle corners. */
 export function prism(points) {
   const geometry = new THREE.BufferGeometry();

@@ -4573,11 +4573,12 @@ HERDS.push(ROCKCAMP.herd, ...FOOTWORK.herds);
 /**
  * The trailers that stand about the map, for a car to hitch and take somewhere (see core/hitch.js).
  * Each has a `bay`, where it stands with its drawbar's tip at (x, z) facing `heading`, the way a car
- * leaves; and a `delivery`, the place it is for. A delivery has a ring for the car's middle at each of
- * its `stops`, the first for the first trailer taken there and the next for the one after, and the
- * trailer is left with its drawbar's tip at the matching one of its `slots`, facing as they do.
- * A trailer's bay is beside a track, with its drawbar turned a little towards it, so that the ring
- * just ahead of the drawbar is on the car's line.
+ * leaves; its `model`, if it is not the one its `id` names; and a `delivery`, the place it is for, if
+ * it has one. A delivery has a ring for the car's middle at each of its `stops`, the first for the
+ * first trailer taken there and the next for the one after, and the trailer is left with its
+ * drawbar's tip at the matching one of its `slots`, facing as they do. A trailer's bay is beside a
+ * track, with its drawbar turned a little towards it, so that the ring just ahead of the drawbar is
+ * on the car's line.
  */
 export const TRAILERS = (() => {
   const track = id => TRACKS.find(entry => entry.id === id).path;
@@ -4629,6 +4630,9 @@ export const TRAILERS = (() => {
   const logsBay = beside(loggingTrack, 63, 1, { offset: 4.2, turn: 0.7 });
   const logStops = ROCKCAMP.camp.stops;
 
+  // The farm trailer, empty, beside the trail a little short of the depot, for any load to go anywhere.
+  const flatBay = beside(ROAD, DEPOT.s - 20, -1, { offset: 4.6, turn: 0.55 });
+
   return [
     {
       id: 'boat',
@@ -4650,6 +4654,8 @@ export const TRAILERS = (() => {
     {
       id: 'hay',
       bay: hayBay,
+      /** It is for the horses only while it carries hay (see core/cargo.js). */
+      cargo: 'hay',
       delivery: {
         stops: hayStops,
         slots: hayStops.map(stop => slotFor(stop)),
@@ -4671,10 +4677,123 @@ export const TRAILERS = (() => {
       /** Beside the logging track, whose bank rises close by: its levelled ground is small. */
       bayRadius: 4.5,
       bayFalloff: 3,
+      /** It is for the camp only while it carries logs. */
+      cargo: 'logs',
       delivery: { stops: logStops, slots: logStops.map(stop => slotFor(stop, 2.4)) },
     },
+    { id: 'flat', bay: flatBay },
+    // More for any load to go anywhere: farm trailers at farms and the orchard, tipping trailers by
+    // the heaps of sand, gravel, rock and snow, and a firewood trailer, full of logs, at the
+    // foothills' sawmill.
+    { id: 'flat-farmstead', model: 'flat', bay: { x: 224, z: 275, heading: -2.156 } },
+    { id: 'flat-foothills', model: 'flat', bay: { x: -988, z: 779, heading: -2.214 } },
+    { id: 'flat-orchard', model: 'flat', bay: { x: -295, z: 455, heading: 2.048 } },
+    { id: 'tipper-roadworks', model: 'tipper', bay: { x: -537, z: 180, heading: -1.895 } },
+    { id: 'tipper-sandpit', model: 'tipper', bay: { x: 747, z: -876, heading: 1.202 } },
+    { id: 'tipper-quarry', model: 'tipper', bay: { x: -609, z: 1192, heading: 2.109 } },
+    { id: 'tipper-mine', model: 'tipper', bay: { x: -221, z: -595, heading: 1.019 } },
+    { id: 'tipper-winter', model: 'tipper', bay: { x: 494, z: -619, heading: -0.937 } },
+    { id: 'logs-sawmill', model: 'logs', load: 'logs', bay: { x: -654, z: 855, heading: 1.418 } },
   ];
 })();
+
+/**
+ * The places a load can be had (see core/cargo.js): a stack of hay at a farm, logs at a logging
+ * camp, blocks of stone at a quarry, a heap of sand at a sand pit and so on, each beside a way with
+ * a ring on the ground beside it for a car with room for that kind. `stop` is where the car's middle
+ * stands, off the way, and `stock` where the middle of the stack stands, facing along it (its length
+ * along the way). By a heap of a loose load an excavator (`machine`) stands between the ring and the
+ * heap, facing the heap, to load the car.
+ */
+export const CARGO_SITES = [
+  { id: 'logging-logs', kind: 'logs', stop: { x: -730, z: 194 }, stock: { x: -727, z: 192.9, heading: -1.4 } },
+  { id: 'logging-planks', kind: 'planks', stop: { x: -743, z: 188.6 }, stock: { x: -743.4, z: 185.4, heading: -1.42 } },
+  { id: 'farm-hay', kind: 'hay', stop: { x: -66, z: 21 }, stock: { x: -63.3, z: 19.3, heading: -2.56 } },
+  { id: 'farmstead-hay', kind: 'hay', stop: { x: 245, z: 308 }, stock: { x: 245.3, z: 311.2, heading: -2.59 } },
+  { id: 'horses-hay', kind: 'hay', stop: { x: 595, z: 489 }, stock: { x: 597.1, z: 486.6, heading: 0.87 } },
+  { id: 'goats-hay', kind: 'hay', stop: { x: 235.6, z: -754.4 }, stock: { x: 238.7, z: -753.6, heading: 2.84 } },
+  { id: 'foothills-hay', kind: 'hay', stop: { x: -998.7, z: 774.2 }, stock: { x: -999.9, z: 771.2, heading: 2.37 } },
+  { id: 'orchard-apples', kind: 'apples', stop: { x: -287, z: 447 }, stock: { x: -284.3, z: 448.7, heading: -0.54 } },
+  { id: 'mine-stone', kind: 'stone', stop: { x: -237, z: -616 }, stock: { x: -240.1, z: -616.9, heading: 0.25 } },
+  { id: 'roadworks-sacks', kind: 'sacks', stop: { x: -512, z: 186 }, stock: { x: -509, z: 187, heading: -1.39 } },
+  { id: 'sandpit-sacks', kind: 'sacks', stop: { x: 776, z: -888.8 }, stock: { x: 776, z: -892, heading: -1.52 } },
+  {
+    id: 'quarry-stone',
+    kind: 'stone',
+    stop: { x: -522.7, z: 1184.6 },
+    stock: { x: -519.5, z: 1184.5, heading: -0.05 },
+  },
+  { id: 'quarry-sacks', kind: 'sacks', stop: { x: -595.7, z: 1166.6 }, stock: { x: -593.6, z: 1169, heading: 2.87 } },
+  {
+    id: 'quarry-blocks',
+    kind: 'stone',
+    stop: { x: -590.8, z: 1136.4 },
+    stock: { x: -587.8, z: 1137.4, heading: 2.87 },
+  },
+  {
+    id: 'sawmill-planks',
+    kind: 'planks',
+    stop: { x: -633.7, z: 865.8 },
+    stock: { x: -631.5, z: 863.5, heading: -2.3 },
+  },
+  { id: 'sawmill-logs', kind: 'logs', stop: { x: -642.7, z: 857.8 }, stock: { x: -640.5, z: 855.5, heading: -2.29 } },
+  {
+    id: 'sandpit-sand',
+    kind: 'sand',
+    stop: { x: 752, z: -886 },
+    stock: { x: 749.3, z: -896.1, heading: -1.4 },
+    machine: { x: 750.8, z: -890.6, heading: 0.26 },
+  },
+  {
+    id: 'desert-sand',
+    kind: 'sand',
+    stop: { x: -136, z: 854 },
+    stock: { x: -137.1, z: 864.3, heading: 1.42 },
+    machine: { x: -136.5, z: 858.8, heading: 3.04 },
+  },
+  {
+    id: 'roadworks-gravel',
+    kind: 'gravel',
+    stop: { x: -548, z: 204 },
+    stock: { x: -538.3, z: 200.3, heading: 0.31 },
+    machine: { x: -543.5, z: 202.3, heading: -1.21 },
+  },
+  {
+    id: 'quarry-gravel',
+    kind: 'gravel',
+    stop: { x: -598, z: 1189 },
+    stock: { x: -598, z: 1178.6, heading: -1.53 },
+    machine: { x: -598, z: 1184.2, heading: 0 },
+  },
+  {
+    id: 'mine-rocks',
+    kind: 'rocks',
+    stop: { x: -225, z: -608 },
+    stock: { x: -214.8, z: -610.2, heading: 0.24 },
+    machine: { x: -220.3, z: -609, heading: -1.36 },
+  },
+  {
+    id: 'winter-snow',
+    kind: 'snow',
+    stop: { x: 494, z: -646 },
+    stock: { x: 500.2, z: -654.4, heading: -2.31 },
+    machine: { x: 496.9, z: -649.9, heading: -0.64 },
+  },
+  {
+    id: 'lofoten-snow',
+    kind: 'snow',
+    stop: { x: -1120, z: -1042 },
+    stock: { x: -1126.7, z: -1034.1, heading: 0.9 },
+    machine: { x: -1123.1, z: -1038.3, heading: 2.44 },
+  },
+  {
+    id: 'farm-earth',
+    kind: 'earth',
+    stop: { x: -66, z: 46 },
+    stock: { x: -75.3, z: 50.6, heading: -2.71 },
+    machine: { x: -70.3, z: 48.1, heading: 2.03 },
+  },
+];
 
 /**
  * Ground that flattens so buildings and camp furniture sit on level ground: to its natural
@@ -4709,7 +4828,7 @@ export const PADS = [
   { x: FARMSTEAD.x, z: FARMSTEAD.z, radius: 12, falloff: 10 },
   // The trailers' bays, and where each is taken, are levelled where the trailer and its ring stand.
   ...TRAILERS.flatMap(({ bay, bayLevel = 'ground', bayFalloff = 6, bayRadius = 6.5, delivery }) =>
-    [{ ...bay, level: bayLevel }, ...delivery.slots.map(slot => ({ ...slot, level: 'ground' }))].map(
+    [{ ...bay, level: bayLevel }, ...(delivery?.slots ?? []).map(slot => ({ ...slot, level: 'ground' }))].map(
       ({ x, z, heading, level }, i) => ({
         x: x + Math.sin(heading) * 0.3,
         z: z + Math.cos(heading) * 0.3,
@@ -4717,7 +4836,7 @@ export const PADS = [
         falloff: i === 0 ? bayFalloff : 6,
         level,
         land: inLakeland(x, z),
-        laid: inRocktown(x, z) ? 'rocktown' : undefined,
+        laid: inRocktown(x, z) ? 'rocktown' : inFoothills(x, z) ? 'foothills' : undefined,
       }),
     ),
   ),
