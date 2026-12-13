@@ -258,6 +258,9 @@ const EAST = {
   moss: new THREE.Color('#77824c'),
   pasture: new THREE.Color('#7d8f4c'),
   basalt: new THREE.Color('#4d4b48'),
+  rust: new THREE.Color('#7a4530'),
+  sulphur: new THREE.Color('#b9a24a'),
+  scorched: new THREE.Color('#2e2421'),
 };
 const eastTone = new THREE.Color();
 
@@ -311,6 +314,17 @@ function eastGround(x, z, h, up, out) {
   }
   out.lerp(EAST.basalt, steep * 0.9);
   grass *= 1 - steep;
+  // Round the crater's rim the cinders are rusty with the heat, and the inner walls streaked with
+  // sulphur above the lava lake (see volcano.js), and scorched dark down by it.
+  const fromMiddle = Math.hypot(x - cone.x, z - cone.z);
+  if (fromMiddle < cone.rim + 8) {
+    out.lerp(EAST.rust, (1 - smoothstep(fromMiddle, cone.rim + 1, cone.rim + 8)) * 0.6);
+    const streaks = smoothstep(valueNoise(x / 5, z / 8, 917), 0.62, 0.82);
+    const walls =
+      smoothstep(fromMiddle, cone.rim - 12, cone.rim - 6) * (1 - smoothstep(fromMiddle, cone.rim - 1, cone.rim + 2));
+    out.lerp(EAST.sulphur, streaks * walls * 0.45);
+    out.lerp(EAST.scorched, (1 - smoothstep(fromMiddle, cone.rim - 15, cone.rim - 9)) * 0.8);
+  }
   // Down at the shore, and under the water: black sand where the shore is gentle, dark stones under the cliffs.
   const low = 1 - smoothstep(h, SEA.level + 0.6, SEA.level + 3);
   if (low > 0) {
