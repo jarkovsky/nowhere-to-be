@@ -77,6 +77,7 @@ import { buildMine } from './mine.js';
 import { buildLogging } from './logging.js';
 import { buildRoughGround } from './roughground.js';
 import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
+import { MOUNTAIN_RAIL_SECTORS, buildIce, buildMountainRails, buildPoles, buildSnowWalls } from './mountains.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
 import { CAMP, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inVallavikTunnel } from '../layout.js';
@@ -369,6 +370,13 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const footDam = own('footdam', buildFootDam, 0, 1400);
   const footMill = own('footmill', buildFootMill, 0, 700);
   const footPonds = own('footponds', buildFootPonds, 0, 700);
+  // The mountains in the north: the walls of snow along the road's climb, the poles across the
+  // plateau and the posts along the hard trail, the lake's ice and the frozen waterfall, and the
+  // rails along the edges, a sector at a time.
+  own('mtnwalls', buildSnowWalls, 0, 900);
+  own('mtnpoles', buildPoles, 0, 500);
+  own('mtnice', buildIce, 0, 1200);
+  for (let k = 0; k < MOUNTAIN_RAIL_SECTORS; k++) own(`mtnrails-${k}`, buildMountainRails(k), 0, 300);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;

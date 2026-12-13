@@ -51,6 +51,7 @@ import {
   WINDMILL,
   SPANS,
 } from '../world/layout.js';
+import { MOUNTAINS } from '../world/layout.js';
 import { towerSite } from '../world/landmarks/castle.js';
 import { MOUTHS } from '../world/landmarks/footline.js';
 
@@ -422,4 +423,23 @@ export const PLACES = [
   },
   { id: 'foothills.pasture', name: 'Sheep and shepherd', landmark: 'footflock', ...FOOTWORK.flock, radius: 40 },
   { id: 'foothills.lookout', name: 'Lookout hill', landmark: 'footlookout', ...FOOTHILLS.lookout, radius: 25 },
+  // The mountains: the walls of snow round the hairpins and beside the lay-by, the poles across
+  // the plateau, and the frozen lake with its icefall.
+  {
+    id: 'mountains.hairpin',
+    name: 'Hairpin between walls of snow',
+    landmark: 'mtnwalls',
+    ...MOUNTAINS.road.at(MOUNTAINS.bends[1].s),
+    radius: 40,
+  },
+  { id: 'mountains.layby', name: 'Lay-by on the climb', landmark: 'mtnwalls', ...MOUNTAINS.layBy, radius: 35 },
+  {
+    id: 'mountains.poles',
+    name: 'Snow poles on the plateau',
+    landmark: 'mtnpoles',
+    ...MOUNTAINS.poles[11],
+    radius: 60,
+  },
+  { id: 'mountains.lake', name: 'Frozen lake in the cirque', landmark: 'mtnice', ...MOUNTAINS.lake, radius: 70 },
+  { id: 'mountains.icefall', name: 'Icefall', landmark: 'mtnice', ...MOUNTAINS.icefall, radius: 30 },
 ];

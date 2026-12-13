@@ -19,6 +19,7 @@ import {
   surfaceAt,
 } from './layout.js';
 import { stallKindAt } from './stall.js';
+import { mountainsSurface } from './mountains.js';
 import {
   boulderLift,
   drivingHeight,
@@ -58,6 +59,9 @@ export function surfaceUnder(x, z, from = Infinity) {
   if (stall) return stall;
   const patch = surfaceAt(x, z);
   if (patch === 'leaves' || patch === 'mud') return patch;
+  // In the mountains the snow is packed on the road and the tracks, and the lake is ice.
+  const mountains = mountainsSurface(x, z);
+  if (mountains) return mountains;
   const way = wayUnder(x, z);
   if (snowCover(x, z) > 0.5) return highSnow(x, z) > 0.5 ? 'snow' : way ? 'packed' : 'drift';
   if (way) return way;

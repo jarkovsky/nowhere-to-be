@@ -56,6 +56,7 @@ import {
   unpackField,
 } from './heightfield.js';
 import { compiled } from './compiled.js';
+import { MOUNTAINS } from './layout.js';
 
 import { AXIS, GRID } from './heightfield.js';
 export { AXIS, GRID, GRID_BANDS, naturalHeight } from './heightfield.js';
@@ -72,6 +73,7 @@ const {
   rocktown: rocktownBox,
   foothills: foothillsBox,
   tunnel: tunnelBox,
+  mountains: mountainsBox,
   pondLevels,
   riverWater,
   creekBed,
@@ -107,7 +109,7 @@ const LAKELAND_FROM = { x: AXIS[lakelandBox.ix0], z: AXIS[lakelandBox.iz0] };
  * foothills were laid.
  */
 function gridBefore(ix, iz) {
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox, foothillsBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox, foothillsBox, mountainsBox]) {
     if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) return before[(iz - iz0) * columns + ix - ix0];
   }
   return heights[iz * GRID + ix];
@@ -139,7 +141,13 @@ export function placementHeight(x, z) {
   const gz = gridCoordinate(z);
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox, rocktownBox, foothillsBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [
+    desertBox,
+    tunnelBox,
+    rocktownBox,
+    foothillsBox,
+    mountainsBox,
+  ]) {
     if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) continue;
     const u = gx - ix;
     const v = gz - iz;
@@ -478,8 +486,8 @@ function footTrackHeight(x, z) {
 const ROCK_CELL = 4;
 const rockCell = (cx, cz) => cx * 65536 + cz;
 const rockCells = new Map();
-// The rock steps across the rough trail are bumps of the same kind.
-for (const rock of [...TRACK_ROCKS, ...ROUGH.rocks]) {
+// The rock steps across the rough trail and the mountains' hard trail are bumps of the same kind.
+for (const rock of [...TRACK_ROCKS, ...ROUGH.rocks, ...MOUNTAINS.trail.rocks]) {
   for (let cx = Math.floor((rock.x - rock.r) / ROCK_CELL); cx <= Math.floor((rock.x + rock.r) / ROCK_CELL); cx++) {
     for (let cz = Math.floor((rock.z - rock.r) / ROCK_CELL); cz <= Math.floor((rock.z + rock.r) / ROCK_CELL); cz++) {
       const key = rockCell(cx, cz);

@@ -61,6 +61,13 @@ import { buildOldTunnel } from '../world/landmarks/oldtunnel.js';
 import { buildFootDam } from '../world/landmarks/footdam.js';
 import { buildFootMill } from '../world/landmarks/footmill.js';
 import { buildFootPonds } from '../world/landmarks/footponds.js';
+import {
+  MOUNTAIN_RAIL_SECTORS,
+  buildIce,
+  buildMountainRails,
+  buildPoles,
+  buildSnowWalls,
+} from '../world/landmarks/mountains.js';
 import { buildHeaps } from '../world/heaps.js';
 import { CRITTER_HOMES } from '../world/landmarks/critterhomes.js';
 import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
@@ -150,4 +157,11 @@ export const LANDMARKS = {
   footstation: buildFootStation,
   foottrain: buildFootTrain({ whistle: () => {} }),
   ...Object.fromEntries(FOOTHILLS.crossings.map((_, k) => [`footcrossing-${k}`, buildFootCrossing(k)])),
+  // The mountains' walls of snow, poles, ice and rails.
+  mtnwalls: buildSnowWalls,
+  mtnpoles: buildPoles,
+  mtnice: buildIce,
+  ...Object.fromEntries(
+    Array.from({ length: MOUNTAIN_RAIL_SECTORS }, (_, k) => [`mtnrails-${k}`, buildMountainRails(k)]),
+  ),
 };

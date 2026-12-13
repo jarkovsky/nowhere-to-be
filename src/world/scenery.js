@@ -124,6 +124,8 @@ import { lakelandTakes } from './lakeland.js';
 import { rocktownIsClear, rocktownTakes } from './rocktown.js';
 import { rockTaken } from './rockplan.js';
 import { foothillsIsClear, foothillsTakes } from './foothills.js';
+import { mountainsIsClear, mountainsTakes } from './mountains.js';
+import { MOUNTAINS as NORTH, inMountains } from './layout.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
 import { createScatter } from './scatter.js';
@@ -1739,9 +1741,10 @@ function buildPeaks(scene) {
     const cz = Math.cos(angle) * distance;
     // One that would stand in the lakeland, the rock town or the foothills, which have mountains of
     // their own round them, is left out, once its share of the random numbers has been drawn.
-    const drawn = [LAKELAND, ROCKTOWN, FOOTHILLS].every(
-      land => Math.hypot(cx - land.x, cz - land.z) > radius + land.radius + 40,
-    );
+    const drawn =
+      [LAKELAND, ROCKTOWN, FOOTHILLS].every(land => Math.hypot(cx - land.x, cz - land.z) > radius + land.radius + 40) &&
+      // Nor in the mountains in the north, with their own ring of peaks.
+      !inMountains(cx, cz, -(radius + 60));
     const height = 140 + random() * 150;
     const base = naturalHeight(cx, cz) - 18;
     const ridges = 3 + Math.floor(random() * 3);
@@ -2233,6 +2236,156 @@ function buildFoothillsScenery(scatter, obstacles) {
   });
 }
 
+/** A dwarf pine: a low, spreading clump of boughs no higher than a car's roof, as it grows on the plateau. */
+function dwarfPineGeometry() {
+  const parts = new PartsBuilder();
+  for (const [r, x, y, z] of [
+    [1.15, 0, 0.55, 0],
+    [0.9, 1.1, 0.42, 0.35],
+    [0.85, -1.0, 0.4, -0.45],
+    [0.75, 0.3, 0.38, -1.1],
+    [0.7, -0.4, 0.36, 1.05],
+  ]) {
+    parts.add(new THREE.IcosahedronGeometry(r, 0), LEAVES, { x, y, z, sy: 0.62, ry: x * 2 });
+  }
+  return crownShading(tintable(parts.geometry()), 0.45);
+}
+
+/**
+ * The mountains' own trees and rocks, wherever they have cleared the valley's away (see
+ * mountainsTakes): spruce woods, their boughs loaded with snow, low down in the neck and the
+ * hanging valley and on the lower slopes of the peaks round the land; dwarf pine in low clumps all
+ * over the plateau, thinning out with height; nothing on the summit's dome or high up the peaks,
+ * which are bare; and snow-capped boulders out on the open ground, well back from the road and the
+ * tracks. Nothing stands on the ways, the lake, the sites or by the rails along the edges (see
+ * mountainsIsClear), and no two solid things it puts down are so close that a car could be wedged
+ * between them. They have numbers of their own, so they move nothing else.
+ */
+function buildMountainsScenery(scatter, obstacles) {
+  const landRandom = createRandom(6343);
+  const { x: mx, z: mz, half, radius, local, outside } = NORTH;
+  const reach = half + radius + 170;
+  const wintry = (name, snowy) => {
+    const [h, s, l, dh, ds, dl] = TINTS[name];
+    const [wh, ws, wl, wdh, wds, wdl] = WINTER_TINTS[snowy];
+    const [a, b, c] = [landRandom() - 0.5, landRandom() - 0.5, landRandom() - 0.5];
+    const color = new THREE.Color().setHSL(h + a * 2 * dh, s + b * 2 * ds, l + c * 2 * dl);
+    return color.lerp(new THREE.Color().setHSL(wh + a * 2 * wdh, ws + b * 2 * wds, wl + c * 2 * wdl), 0.85);
+  };
+  const steep = (x, z) => {
+    const h = terrainHeight(x, z);
+    return Math.hypot(terrainHeight(x + 1.5, z) - h, terrainHeight(x, z + 1.5) - h) / 1.5;
+  };
+  const solid = [];
+  const roomy = (x, z, room) =>
+    solid.every(o => Math.hypot(x - o.x, z - o.z) - room - o.radius > 5.6 || Math.hypot(x - o.x, z - o.z) < 0.01);
+  const byFence = ({ x, z }) => {
+    const { a, c } = local(x, z);
+    const beyond = outside(a, c);
+    return beyond > -6 && beyond < 5.8;
+  };
+  const spruces = [];
+  const dwarfs = [];
+  // One try for every 300 square metres, over the capsule and the peaks round it.
+  const area = 4 * reach * (radius + 170);
+  for (let i = 0; i < area / 300; i++) {
+    const x = mx + (landRandom() - 0.5) * 2 * reach;
+    const z = mz + (landRandom() - 0.5) * 2 * (radius + 170);
+    const scale = 0.7 + landRandom() * 0.8;
+    const rotation = landRandom() * Math.PI * 2;
+    const [chance, thin] = [landRandom(), landRandom()];
+    if (!mountainsTakes(x, z)) continue;
+    const inside = inMountains(x, z, 4);
+    if (!inside && thin < 0.4) continue;
+    if (inside && (!mountainsIsClear(x, z, 6) || byFence({ x, z }))) continue;
+    const height = terrainHeight(x, z);
+    if (steep(x, z) > 0.85) continue;
+    const woods = smoothstep(fractalNoise(x / 120 + 2.3, z / 120 + 6.1, 2, 619), 0.35, 0.62);
+    // Spruce up to the plateau's edge, dwarf pine above it, and nothing at all above the line of the
+    // summit's foot. The cirque is above the trees, low as its floor lies: only dwarf pine grows in it.
+    const cirque = NORTH.offLake(local(x, z).a, local(x, z).c) < 70;
+    const plateau = cirque ? 1 : smoothstep(height, 140, 152);
+    if (height > 196 + (thin - 0.5) * 16) continue;
+    if (plateau < 0.5) {
+      if (chance > 0.08 + woods * 0.75) continue;
+      const tree = { x, z, scale, rotation };
+      if (inside) {
+        if (!roomy(x, z, 0.3 * scale)) continue;
+        solid.push({ x, z, radius: 0.3 * scale });
+        obstacles.push({ x, z, radius: 0.3 * scale });
+      }
+      spruces.push(tree);
+    } else {
+      if (chance > (0.12 + woods * 0.5) * (1 - smoothstep(height, 175, 196))) continue;
+      dwarfs.push({ x, z, scale: 0.8 + (scale - 0.7) * 0.9, rotation });
+    }
+  }
+  const leaves = foliageMaterial('crowns');
+  // The spruces and the boulders far off are drawn from anywhere in the land and from the end of
+  // the valley nearest it, but not from further in, where the valley's wall hides them.
+  const far = 900;
+  scatter.add({
+    geometry: pineGeometry(true),
+    far: pineGeometry(false),
+    near: PINE_DETAIL,
+    range: far,
+    cell: FAR_CELL,
+    material: leaves,
+    items: spruces.map(tree => ({ matrix: placed(tree, 0.2), color: wintry('spruce', 'fir') })),
+  });
+  // The rock steps across the hard trail, frozen and capped with snow (see rockHeight in terrain.js).
+  const capped = snowyStones();
+  scatter.add({
+    geometry: capped,
+    far: capped[0],
+    near: UNDERGROWTH_RANGE,
+    range: 600,
+    material: rockMaterial,
+    items: NORTH.trail.rocks.map(rock => ({
+      matrix: stoneMatrix(rock.x, rock.z, rock.r * 0.85, rock.h / 0.72, landRandom() * 6.3),
+      shape: Math.floor(landRandom() * capped.length),
+    })),
+  });
+  scatter.add({
+    geometry: dwarfPineGeometry(),
+    near: UNDERGROWTH_RANGE * 1.6,
+    shadows: false,
+    material: leaves,
+    items: dwarfs.map(tree => ({ matrix: placed(tree, 0.25), color: wintry('pine', 'fir') })),
+  });
+
+  // Boulders capped with snow, one try for every 2500 square metres inside the fence, a long way
+  // from anything driven on.
+  const shapes = capped;
+  const boulders = [];
+  for (let i = 0; i < (4 * half * radius + Math.PI * radius ** 2) / 2500; i++) {
+    const x = mx + (landRandom() - 0.5) * 2 * (half + radius);
+    const z = mz + (landRandom() - 0.5) * 2 * radius;
+    const size = 0.7 + landRandom() ** 2 * 2;
+    const rock = { x, z, scale: size, rotation: landRandom() * 6.3, tilt: (landRandom() - 0.5) * 0.3, sx: 1.2 };
+    const shape = Math.floor(landRandom() * shapes.length);
+    const color = new THREE.Color().setHSL(0.6, 0.06, 0.55 + landRandom() * 0.1);
+    if (!inMountains(x, z, 8) || !mountainsIsClear(x, z, 12) || steep(x, z) > 0.6) continue;
+    if (byFence(rock) || !roomy(x, z, size * 1.05)) continue;
+    const matrix = placed(rock, 0.18);
+    boulders.push({ matrix, color, shape });
+    if (size > 0.9) {
+      obstacles.push({ x, z, radius: size * 1.05, climb: boulderClimb(shapes[shape], matrix.elements) });
+      solid.push({ x, z, radius: size * 1.05 });
+    }
+  }
+  scatter.add({
+    geometry: shapes,
+    far: shapes[0],
+    near: ROCK_DETAIL,
+    range: far,
+    cell: FAR_CELL,
+    material: rockMaterial,
+    items: boulders,
+    stones: true,
+  });
+}
+
 /**
  * Split-rail fence around the valley, and round the Lofoten coast wherever that is on land, and
  * low posts beside the trail.
@@ -2249,7 +2402,8 @@ function buildFences(scene, scatter) {
       kept: (x, z) =>
         !inLakeland(x, z, -4) &&
         !(inRocktown(x, z, -4) && ROCKTOWN.road.isNear(x, z, 170)) &&
-        !(inFoothills(x, z, -4) && FOOTHILLS.road.isNear(x, z, 170)),
+        !(inFoothills(x, z, -4) && FOOTHILLS.road.isNear(x, z, 170)) &&
+        !(inMountains(x, z, -4) && NORTH.road.isNear(x, z, 60)),
     },
     ...[LAKELAND, ROCKTOWN, FOOTHILLS].map(land => ({
       x: land.x,
@@ -2297,6 +2451,71 @@ function buildFences(scene, scatter) {
         rails.push({ matrix: dummy.matrix.clone() });
       }
     });
+  }
+  // The mountains' fence, round their capsule of land and up both sides of the neck their road
+  // comes in by, open where the one meets the other, and across the neck's top end where that
+  // is out past the capsule.
+  {
+    const { road, neck, local, outside, at } = NORTH;
+    const lines = [];
+    const round = [];
+    // Along the north side, round the east end, back along the south side and round the west end.
+    for (let c = -NORTH.half; c <= NORTH.half; c += 6) round.push(at(NORTH.radius + 1.8, c));
+    for (let k = 1; k < 120; k++) {
+      const angle = (k / 120) * Math.PI;
+      round.push(at(Math.cos(angle) * (NORTH.radius + 1.8), NORTH.half + Math.sin(angle) * (NORTH.radius + 1.8)));
+    }
+    for (let c = NORTH.half; c >= -NORTH.half; c -= 6) round.push(at(-NORTH.radius - 1.8, c));
+    for (let k = 1; k < 120; k++) {
+      const angle = Math.PI + (k / 120) * Math.PI;
+      round.push(at(Math.cos(angle) * (NORTH.radius + 1.8), -NORTH.half + Math.sin(angle) * (NORTH.radius + 1.8)));
+    }
+    round.push(round[0]);
+    const inNeck = ([x, z]) => {
+      const { s, distance } = road.nearest(x, z);
+      return s > neck.from - 20 && s < neck.to && distance < neck.width + 2;
+    };
+    lines.push(round.map(([x, z]) => ({ x, z, on: !inNeck([x, z]) })));
+    for (const side of [-1, 1]) {
+      const line = [];
+      const steps = Math.ceil((neck.to - neck.from + 20) / 5);
+      for (let k = 0; k <= steps; k++) {
+        const p = road.offset(lerp(neck.from - 20, neck.to, k / steps), side * (neck.width + 1.8));
+        const { a, c } = local(p.x, p.z);
+        line.push({ x: p.x, z: p.z, on: Math.hypot(p.x, p.z) > VALLEY_RADIUS + 1 && outside(a, c) > 0 });
+      }
+      // Across the top end, in to the capsule's fence.
+      for (let d = neck.width - 1.2; d > 0; d -= 3) {
+        const p = road.offset(neck.to, side * d);
+        const { a, c } = local(p.x, p.z);
+        if (outside(a, c) < 1.8) break;
+        line.push({ x: p.x, z: p.z, on: true });
+      }
+      lines.push(line);
+    }
+    for (const line of lines) {
+      line.forEach((p, i) => {
+        const next = line[i + 1];
+        if (!p.on) return;
+        p.y ??= terrainHeight(p.x, p.z);
+        dummy.position.set(p.x, p.y + 0.55, p.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        posts.push({ matrix: dummy.matrix.clone() });
+        if (!next?.on) return;
+        next.y ??= terrainHeight(next.x, next.z);
+        for (const height of [0.65, 1.3]) {
+          a.set(p.x, p.y + height, p.z);
+          b.set(next.x, next.y + height, next.z);
+          dummy.position.copy(a).add(b).multiplyScalar(0.5);
+          dummy.lookAt(b);
+          dummy.scale.set(1, 1, a.distanceTo(b));
+          dummy.updateMatrix();
+          rails.push({ matrix: dummy.matrix.clone() });
+        }
+      });
+    }
   }
   const wood = '#8d886b';
   const post = new PartsBuilder().box(0.24, 2.2, 0.24, wood).geometry();
@@ -2459,6 +2678,7 @@ function keptInValley(o) {
   if (o.x !== undefined) return grows(o.x, o.z);
   const [x, z] = [(o.ax + o.bx) / 2, (o.az + o.bz) / 2];
   if (lakelandTakes(x, z) || rocktownTakes(x, z) || foothillsTakes(x, z) || tunnelTakes(x, z)) return false;
+  if (mountainsTakes(x, z)) return false;
   return !desertTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
 }
 
@@ -2557,6 +2777,10 @@ function* scenerySlices(parent, later = null) {
   // there from the first frame.
   buildRocktownScenery(own, ownObstacles);
   far('foothills', FOOTHILLS, ownObstacles, anywhere, list => buildFoothillsScenery(own, list));
+  const { x: mx, z: mz, half, radius } = NORTH;
+  far('mountains', { x: mx, z: mz, radius: half + radius }, ownObstacles, anywhere, list =>
+    buildMountainsScenery(own, list),
+  );
   yield 'lands';
   // The valley's grass, and the lakeland's, the rock town's and the foothills', which lie beyond the
   // square the valley's covers (and, given `later`, are grown once the game is under way).
