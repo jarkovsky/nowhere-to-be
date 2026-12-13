@@ -43,7 +43,7 @@ test('sand slows the car more than grass and leaves it dustier than grass but no
   );
   const sand = drive(createCarState({ x: 0, z: 0, heading: 0 }), { forward: true }, 5, flatWorld({ surface: 'sand' }));
   assert.ok(sand.speed < grass.speed);
-  assert.ok(sand.speed > grass.speed * 0.7, 'but it never gets stuck');
+  assert.ok(sand.speed > grass.speed * 0.6, 'but it never gets stuck');
   let dirt = 0;
   for (let t = 0; t < 300; t += 0.05) dirt = stepDirt(dirt, { surface: 'sand', speed: 7 }, 0.05);
   assert.ok(dirt > 0.4 && dirt < 0.9);

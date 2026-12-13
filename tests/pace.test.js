@@ -26,6 +26,7 @@ const OFF_ROADERS = [
   'sixwheeler',
   'crawler',
   'mountaintruck',
+  'towtruck',
 ];
 const STEP = 1 / 60;
 
@@ -53,31 +54,70 @@ function ground(surface, { slope = 0, side = 0, bumps = 0 } = {}) {
   };
 }
 
-test('held flat out, each vehicle settles at a calm pace over open grass, the off-roaders a little faster', () => {
+/** The vehicles made for the road, slower over a field than any made for rough ground. */
+const ROAD_CARS = ['van', 'saloon', 'lorry', 'flatbed', 'miata', 'mercedes'];
+/** The low two-seater and the racing car, the worst of all over a field. */
+const LOW_CARS = ['miata', 'mercedes'];
+
+test('held flat out, each vehicle crosses open grass at a believable pace, the off-roaders nearly as fast as on a road', () => {
+  const grass = Object.fromEntries(VEHICLES.map(name => [name, settled(name, ground('grass'))]));
+  // The off-roader and the little four-by-four, as a calm drive across a field.
+  for (const name of ['offroader', 'shorty']) {
+    assert.ok(grass[name] > 11.5 && grass[name] < 13.5, `${name} on grass: ${grass[name].toFixed(2)} m/s`);
+  }
   for (const name of VEHICLES) {
-    const speed = settled(name, ground('grass'));
+    const speed = grass[name];
     // Never below the slowest cruise, so cruise control holds it there.
-    const [least, most] = OFF_ROADERS.includes(name) ? [6.8, 8] : [6.3, 7];
-    assert.ok(speed > least && speed < most, `${name} on grass: ${speed.toFixed(2)} m/s`);
+    assert.ok(speed > 6.3, `${name} on grass: ${speed.toFixed(2)} m/s`);
+    if (OFF_ROADERS.includes(name)) {
+      assert.ok(speed > 0.74 * VEHICLE[name].top, `${name} on grass: ${speed.toFixed(2)} m/s`);
+      for (const other of ROAD_CARS)
+        assert.ok(
+          speed > grass[other] + 0.3,
+          `${name} ${speed.toFixed(2)} against ${other} ${grass[other].toFixed(2)} m/s`,
+        );
+    } else assert.ok(speed < 10, `${name} on grass: ${speed.toFixed(2)} m/s`);
+    if (!LOW_CARS.includes(name))
+      for (const low of LOW_CARS)
+        assert.ok(grass[low] < speed - 0.3, `${low} ${grass[low].toFixed(2)} against ${name} ${speed.toFixed(2)} m/s`);
   }
 });
 
-test('tracks let a vehicle go a little faster than grass, gravel roads faster again, tarmac flat out', () => {
+test('the meadow, sand, deep snow and mud each hold a vehicle back more than grass, mud the most', () => {
+  for (const name of VEHICLES) {
+    const grass = settled(name, ground('grass'));
+    const meadow = settled(name, ground('crop'));
+    const sand = settled(name, ground('sand'));
+    const snow = settled(name, ground('drift'));
+    const mud = settled(name, ground('mud'));
+    assert.ok(meadow < grass - 0.4 && meadow > 0.8 * grass, `${name}: ${meadow.toFixed(2)} m/s in the meadow`);
+    for (const [what, speed] of [
+      ['sand', sand],
+      ['deep snow', snow],
+    ])
+      assert.ok(speed < 0.75 * grass && speed > 3.5, `${name}: ${speed.toFixed(2)} m/s in ${what}`);
+    assert.ok(mud < Math.min(sand, snow) && mud >= 3, `${name}: ${mud.toFixed(2)} m/s in mud`);
+  }
+});
+
+test('tracks let a vehicle go faster than grass, gravel roads faster again, tarmac flat out', () => {
   for (const name of VEHICLES) {
     const grass = settled(name, ground('grass'));
     const track = settled(name, ground('track'));
     const gravel = settled(name, ground('gravel'));
     const road = settled(name, ground('road'));
     const top = VEHICLE[name].top;
+    // As fast as it goes at all, for an off-roader.
+    const flatOut = speed => speed > top - 0.3;
     assert.ok(
-      track > grass + 1.2 && track < 10.5,
+      track > grass + 1.2 || flatOut(track),
       `${name}: ${track.toFixed(2)} m/s on a track, ${grass.toFixed(2)} on grass`,
     );
     assert.ok(
-      gravel > track + 1.2 || gravel > top - 0.3,
+      gravel > track + 1.2 || flatOut(gravel),
       `${name}: ${gravel.toFixed(2)} m/s on gravel, ${track.toFixed(2)} on a track`,
     );
-    assert.ok(gravel < 12.5, `${name}: ${gravel.toFixed(2)} m/s on gravel`);
+    if (ROAD_CARS.includes(name)) assert.ok(gravel < 13, `${name}: ${gravel.toFixed(2)} m/s on gravel`);
     assert.ok(Math.abs(road - top) < 0.3, `${name}: ${road.toFixed(2)} m/s on tarmac, top ${top}`);
   }
 });
@@ -100,6 +140,29 @@ test('over grass a slope, a slope across and bumpy country each slow a vehicle f
     let fastest = 0;
     drive(vehicle(name), {}, 20, ground('grass', { slope: -0.4 }), state => (fastest = Math.max(fastest, state.speed)));
     assert.ok(fastest < 8.5, `${name} rolled down at ${fastest.toFixed(2)} m/s`);
+  }
+});
+
+test('down a steep grass hill, with the pedal held or on the fastest cruise, every vehicle is held to a careful pace', () => {
+  for (const name of VEHICLES) {
+    const flat = settled(name, ground('grass'));
+    for (const input of [{ forward: true }, { cruise: true, cruiseSpeed: CRUISE_SPEEDS[2] }]) {
+      // Driven onto the hill at its pace on the flat.
+      const world = ground('grass', { slope: -0.25 });
+      const state = drive(vehicle(name), input, 20, ground('grass'));
+      let fastest = 0;
+      drive(state, input, 20, world, s => (fastest = Math.max(fastest, s.speed)));
+      const how = input.forward ? 'flat out' : 'on cruise';
+      assert.ok(state.speed < 0.6 * flat, `${name} ${how} down a 25% grass hill: ${state.speed.toFixed(2)} m/s`);
+      assert.ok(fastest < flat + 0.3, `${name} ${how} sped up to ${fastest.toFixed(2)} m/s on the way down`);
+      assert.ok(state.speed < 7, `${name} ${how} down a 25% grass hill: ${state.speed.toFixed(2)} m/s`);
+    }
+    // A gentle slope hardly slows it.
+    const gentle = settled(name, ground('grass', { slope: -0.08 }));
+    assert.ok(
+      gentle > 0.95 * flat,
+      `${name} down an 8% grass slope: ${gentle.toFixed(2)} against ${flat.toFixed(2)} m/s`,
+    );
   }
 });
 
@@ -170,9 +233,11 @@ test('the engine works harder over rough ground than on tarmac at the same speed
     );
     const flatOut = drive(vehicle(name), { forward: true }, 15, ground('grass'));
     assert.ok(flatOut.throttle > 0.25, `${name} flat out over grass: throttle ${flatOut.throttle.toFixed(2)}`);
+    // Let go at its pace over grass.
+    const pace = settled(name, ground('grass'));
     const coast = world => {
       const state = drive(vehicle(name), { forward: true }, 15, world);
-      Object.assign(state, { vx: 0, vz: -6.5, speed: 6.5 });
+      Object.assign(state, { vx: 0, vz: -pace, speed: pace });
       return drive(state, {}, 1.5, world).speed;
     };
     assert.ok(coast(ground('grass')) < coast(ground('road')) - 0.6, `${name} coasts on as far over grass as on tarmac`);
