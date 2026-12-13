@@ -3,6 +3,7 @@ import { createFixedStep } from './core/clock.js';
 import { angleDelta, clamp, damp, lerp } from './core/math.js';
 import { createAudio } from './core/audio.js';
 import { createChaseCamera } from './core/camera.js';
+import { createRoofs } from './world/roofs.js';
 import { createViews } from './core/views.js';
 import { createObstacleIndex, penetration } from './core/collision.js';
 import { stepDirt } from './core/dirt.js';
@@ -293,7 +294,11 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
 
   // The camera keeps above the water as well as the ground.
   const aboveGround = (x, z) => Math.max(terrainHeight(x, z), waterLevel(x, z));
-  const chase = createChaseCamera(camera, { occluders: landmarks.occluders, groundHeight: aboveGround });
+  const chase = createChaseCamera(camera, {
+    occluders: landmarks.occluders,
+    groundHeight: aboveGround,
+    roofs: createRoofs(landmarks.roofs),
+  });
 
   // Drag to look around: on the scenery while driving, and beside the menu in the garage.
   const menu = document.getElementById('menu');
