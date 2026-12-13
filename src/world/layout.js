@@ -1842,6 +1842,419 @@ export function onGravel(x, z, distance = GRAVEL_HALF_WIDTH, roads = GRAVEL) {
   return Math.hypot(x, z) > OUTLANDS_RADIUS - 140 && roads.some(path => path.isNear(x, z, distance));
 }
 
+// --- The mountains ---------------------------------------------------------------------------
+
+/**
+ * The mountains, north of the valley between the fjord and the rock town: a nod to the Giant
+ * Mountains on the Czech border in deep winter. A gravel road leaves the outer road due north of
+ * the valley, climbs the head of a steep hanging valley in hairpins between walls of ploughed snow
+ * to a pass, and comes over onto a broad, wind-swept plateau of deep snow and dwarf pine, the way
+ * across it marked by tall poles, to a mountain hut. To the west the plateau falls away into a
+ * glacial cirque, a deep bowl under steep walls with a frozen lake in its floor and a frozen
+ * waterfall down its head wall. In the middle stands a bare round summit with a track winding up
+ * it to a level top, for a weather station. Out to the east old mines lie in a deep, narrow valley
+ * that runs round a spur of the plateau, with a ridge across it that the way goes through, from one
+ * portal to the other. Snow lies everywhere, and it snows when it rains elsewhere.
+ *
+ * Laid out in the land's own frame: `a` metres north of its middle and `c` metres east of it. Its
+ * fence is an oval, straight for `half` metres either way of the middle and `radius` metres round,
+ * with a short neck where the road comes in through the valley's fence. The heights given here
+ * (the lake's ice, the mine's floor, the summit's top) are those the ground is laid to (see
+ * heightfield.js).
+ */
+export const MOUNTAINS = (() => {
+  const [x, z] = [-135, -1252];
+  const [half, radius] = [265, 222];
+  const at = (a, c) => [x + c, z - a];
+  const spot = (a, c) => ({ x: x + c, z: z - a });
+  const local = (px, pz) => ({ a: z - pz, c: px - x });
+  const here = ({ x: px, z: pz }) => [z - pz, px - x];
+  const world = points => points.map(([a, c]) => at(a, c));
+  const way = (corners, round) => createPath(world(footWay(corners, round).points));
+  /** How far outside the oval (a, c) is, in metres: negative inside it. */
+  const outside = (a, c) => Math.hypot(Math.max(0, Math.abs(c) - half), a) - radius;
+  /** The heading (as the car's) of something facing along (da, dc) in the land's frame. */
+  const facing = (da, dc) => Math.atan2(-dc, da);
+  /** The turn about Y (as a model's, whose front is its +Z) of something facing along (da, dc). */
+  const turned = (da, dc) => Math.atan2(dc, -da);
+  /** A level site at [a, c] whose front faces along (da, dc): { x, z, a, c, rotation }. */
+  const site = ([a, c], [da, dc], more = {}) => ({ ...spot(a, c), a, c, rotation: turned(da, dc), ...more });
+
+  // The road: up from the outer road through a notch in the valley's wall, across the floor of a
+  // hanging valley, then in four long legs up its head, each turning back on itself in a tight
+  // hairpin, through the pass at the top and on, west, to the hut.
+  const join = OUTER_ROAD.nearest(-150, -822).sample;
+  /** The hut's site, 40 m by 30 with room for a lorry to turn, its front to the north. */
+  const hut = site([-8, -118], [1, 0], { halfX: 20, halfZ: 15 });
+  const road = way(
+    [
+      here(join),
+      [-352, -15],
+      [-212, -15, 22],
+      [-200, -175, 15],
+      [-168, -175, 15],
+      [-156, -25, 15],
+      [-124, -25, 15],
+      [-112, -175, 15],
+      [-80, -175, 15],
+      [-66, 0, 25],
+      [-22, 2, 40],
+      [hut.a, hut.c],
+    ],
+    20,
+  );
+  const roadAt = (a, c) => road.nearest(...at(a, c)).s;
+  /** The neck: where the road comes through the valley's wall, a corridor `width` metres either side of it. */
+  const neck = { from: road.nearest(-150, -970).s, to: roadAt(-200, -15), width: 26 };
+  /** Where the road climbs between its walls of snow: from the first bend in to the top of the pass. */
+  const climb = { from: roadAt(-212, -40), to: roadAt(-48, 1) };
+  /** The hairpins' bends, by distance along the road: `s` at the middle of each. */
+  const bends = [
+    [-184, -190],
+    [-140, -10],
+    [-96, -190],
+  ].map(([a, c]) => {
+    const s = roadAt(a, c);
+    return { s, from: s - 28, to: s + 28 };
+  });
+  const passAt = roadAt(-46, 1);
+  const pass = { ...road.at(passAt), s: passAt };
+
+  /** Which way the road turns at `s`: 1 to the right, -1 to the left. */
+  const turning = s => {
+    const [p, q] = [road.at(s - 4), road.at(s + 4)];
+    return Math.sign(p.dx * q.dz - p.dz * q.dx) || 1;
+  };
+  /** The side of the road (1 its right, -1 its left) the slope rises on at `s`: the face climbs to the north. */
+  const uphill = s => (road.at(s).dx < 0 ? 1 : -1);
+
+  /**
+   * The lay-by on the third leg, cut into the slope on its uphill side for a lorry stuck in the
+   * drift: `depth` metres deep from the road's edge and 40 m long, levelled a little below the road.
+   */
+  const layBy = (() => {
+    const s = roadAt(-117, -80);
+    const side = uphill(s);
+    return { s, side, from: s - 20, to: s + 20, depth: 13, ...road.offset(s, side * 10) };
+  })();
+  /** How far the lay-by reaches out from the road's edge at `s`: tapering in at either end. */
+  const bayDepth = s =>
+    layBy.depth * smoothstep(s, layBy.from - 6, layBy.from + 4) * (1 - smoothstep(s, layBy.to - 4, layBy.to + 6));
+  const stuckLorry = (() => {
+    const s = layBy.s + 3;
+    const p = road.offset(s, layBy.side * 9.6);
+    // Nose in to the drift a little, as it slid, facing on up the road.
+    return { x: p.x, z: p.z, heading: Math.atan2(-p.dx, -p.dz) - layBy.side * 0.12, s };
+  })();
+
+  /**
+   * The walls of ploughed snow either side of the climb, as runs of points along each side `out`
+   * metres from the middle of the road, each `height` metres high: taller on the uphill side, where
+   * the road is cut into the slope. They are left open on the inside of each hairpin, so a trailer
+   * cutting the corner keeps clear, and round the lay-by the uphill wall is set back behind it.
+   * `solids` are the same as capsules, `thick` metres either side of the line.
+   */
+  const snowWalls = (() => {
+    const out = 5.6;
+    const thick = 0.9;
+    const runs = [];
+    for (const side of [-1, 1]) {
+      let points = [];
+      const flush = () => {
+        if (points.length > 1) runs.push({ side, points });
+        points = [];
+      };
+      for (let s = climb.from; s <= climb.to + 0.01; s += 3) {
+        if (bends.some(b => s > b.from && s < b.to && turning(s) === side)) {
+          flush();
+          continue;
+        }
+        const reach = side === layBy.side ? bayDepth(s) : 0;
+        const p = road.offset(s, side * (out + reach));
+        points.push({ x: p.x, z: p.z, s, height: side === uphill(s) ? 2.6 : 1.7 });
+      }
+      flush();
+    }
+    const solids = runs.flatMap(({ points }) =>
+      points.slice(1).map((p, i) => ({
+        ax: points[i].x,
+        az: points[i].z,
+        bx: p.x,
+        bz: p.z,
+        radius: thick,
+        height: Math.max(p.height, points[i].height),
+      })),
+    );
+    return { out, thick, runs, solids };
+  })();
+
+  // The plateau: the hut at the end of the road, a smaller one out to the east where the way to
+  // the mines leaves the plateau, and between them the summit, bare and round, with a level top
+  // `radius` metres across for a weather station and a little round chapel.
+  const summit = { ...spot(105, 62), a: 105, c: 62, radius: 15, foot: 128, top: 232, squash: 0.75 };
+  const hut2 = site([-30, 192], [0, -1], { halfX: 9, halfZ: 7 });
+  /** The chair lift: from beside the hut up to a shoulder of the plateau under the north-west ridge. */
+  const lift = { bottom: spot(14, -52), top: spot(190, -236) };
+
+  // The cirque: a bowl under steep walls on the north and the west, its floor opening out to the
+  // south-east towards the hut, with a frozen lake in it: an oval `along` metres east and west of
+  // its middle and `across` north and south, which is level ice at `level`.
+  const lake = { ...spot(20, -370), a: 20, c: -370, along: 62, across: 40, level: 128 };
+  /** How far outside the lake (a, c) is, in metres straight out from its middle: negative on it. */
+  const offLake = (a, c) => {
+    const [da, dc] = [a - lake.a, c - lake.c];
+    const k = Math.hypot(da / lake.across, dc / lake.along);
+    return k > 1e-6 ? Math.hypot(da, dc) * (1 - 1 / k) : -lake.across;
+  };
+  /** The point `d` metres out from the lake's shore in the direction (da, dc) from its middle, as [a, c]. */
+  const fromShore = (da, dc, d = 0) => {
+    const length = Math.hypot(da, dc);
+    const [ua, uc] = [da / length, dc / length];
+    const r = 1 / Math.hypot(ua / lake.across, uc / lake.along) + d;
+    return [lake.a + ua * r, lake.c + uc * r];
+  };
+  const lakeCentre = spot(lake.a, lake.c);
+  /** The frozen waterfall: down the head wall above the lake's north-west shore, facing out over it. */
+  const icefall = (() => {
+    const [da, dc] = [0.78, -0.62];
+    const [a, c] = fromShore(da, dc, 36);
+    return { ...spot(a, c), a, c, heading: facing(-da, -dc), rotation: turned(-da, -dc) };
+  })();
+  /** The lookout over the cirque, on its north-east rim, looking across the lake to the waterfall. */
+  const lookout = (() => {
+    const [a, c] = fromShore(0.9, 0.44, 85);
+    const p = spot(a, c);
+    return { ...p, a, c, bearing: Math.atan2(lakeCentre.x - p.x, lakeCentre.z - p.z) };
+  })();
+
+  // The mines: a deep, narrow valley round the far side of a spur of the plateau, from the plateau's
+  // edge by the second hut round to its edge again further north. A ridge runs across it from the
+  // spur to the mountains, and the way goes through the ridge, from the portal on the south, past
+  // a hall in the middle, to the portal on the north. The mine's yard lies in front of the south
+  // portal, level, with a short line of rails out of the portal across it.
+  const mineFloor = 128;
+  const portals = [
+    { a: -56, c: 395, da: 1, dc: 0 },
+    { a: 56, c: 395, da: -1, dc: 0 },
+  ].map(({ a, c, da, dc }) => ({ ...spot(a, c), a, c, heading: facing(da, dc) }));
+  const hall = { ...spot(0, 399), a: 0, c: 399, radius: 22 };
+  /** The yard, 40 m across and 60 m long, its long side along the valley (its own Z). */
+  const mineYard = site([-88, 393], [1, 0], { halfX: 20, halfZ: 30 });
+  const railBed = createPath(
+    world([
+      [-58, 395],
+      [-86, 395],
+      [-114, 394],
+    ]),
+  );
+
+  // The tracks: up from the hut across the plateau to the summit's foot and round it to the top;
+  // down to the cirque's floor and round the lake; out to the lookout on the cirque's rim; out past
+  // the second hut into the mines' valley, through the ridge and back up to the second hut; and
+  // the hard trail down the face of the spur into the mines' yard.
+  /**
+   * A spiral round the summit from its foot to its top: from the west, turning to the right, a
+   * little over a turn and a quarter.
+   */
+  const spiral = (() => {
+    const points = [];
+    const [from, to] = [Math.PI, Math.PI - Math.PI * 2.6];
+    for (let k = 0; k <= 72; k++) {
+      const t = k / 72;
+      const angle = lerp(from, to, t);
+      const r = lerp(summit.foot - 6, summit.radius + 3, t ** 0.85);
+      points.push([summit.a + Math.sin(angle) * r * summit.squash, summit.c + Math.cos(angle) * r]);
+    }
+    return points;
+  })();
+  const toSummit = footWay(
+    [[hut.a + 20, hut.c + 6], [50, -80, 30], [spiral[0][0] - 22, spiral[0][1] + 2, 20], spiral[0], spiral[2]],
+    30,
+  ).points.slice(0, -1);
+  const summitTrack = createPath(world([...toSummit, ...spiral.slice(3)]));
+  /** The way round the lake, `off(angle)` metres out from its shore, a whole turn from `from`. */
+  const round = (off, from) => {
+    const points = [];
+    for (let k = 0; k <= 48; k++) {
+      const angle = from + (Math.PI * 2 * k) / 48;
+      points.push(fromShore(Math.sin(angle), Math.cos(angle), off(angle)));
+    }
+    return points;
+  };
+  const cirqueTrack = way(
+    [
+      [hut.a, hut.c - 21],
+      [-32, -180, 25],
+      [-20, -235, 25],
+      [-42, -275, 25],
+      // Close by the shore along the east side, where the ice is reached, and further off it under the walls.
+      ...round(angle => 9 - 4 * Math.cos(angle), -0.9),
+    ],
+    18,
+  );
+  /** Where the cirque's track, back round the lake, comes to itself again: how far along it the way round starts. */
+  const cirqueLoop = (() => {
+    const last = cirqueTrack.samples.at(-1);
+    const before = cirqueTrack.samples.filter(p => p.s < cirqueTrack.length - 150);
+    return before.reduce((p, q) =>
+      Math.hypot(q.x - last.x, q.z - last.z) < Math.hypot(p.x - last.x, p.z - last.z) ? q : p,
+    ).s;
+  })();
+  const lookoutTrack = way(
+    [here(summitTrack.nearest(...at(84, -62)).sample), [104, -150], [124, -250], [lookout.a - 3, lookout.c + 4]],
+    30,
+  );
+  const mineTrack = way(
+    [
+      here(road.nearest(...at(-36, 1)).sample),
+      [-30, 40, 25],
+      [-24, 110],
+      [hut2.a, hut2.c],
+      [-58, 238],
+      [-95, 282],
+      [-116, 340],
+      [-114, 372],
+      [-90, 393],
+      [portals[0].a, portals[0].c],
+      [hall.a, hall.c, 60],
+      [portals[1].a, portals[1].c],
+      [90, 393],
+      [114, 362],
+      [118, 305],
+      [100, 252],
+      [60, 222],
+      [12, 200],
+      [hut2.a + 2, hut2.c + 4],
+    ],
+    24,
+  );
+  /** The hard trail: from the second hut across the spur, then steeply down its face into the yard. */
+  const trailPath = way(
+    [
+      [hut2.a, hut2.c + 12],
+      [-26, 262, 20],
+      [-36, 318, 16],
+      [-52, 346, 14],
+      [-66, 362, 14],
+      [-80, 380],
+    ],
+    16,
+  );
+  const trail = (() => {
+    const random = createRandom(9417);
+    const steep = trailPath.nearest(...at(-36, 318)).s;
+    // Rock steps across the steep pitch: a row of frozen rocks each a bump the tyres ride over.
+    const steps = [steep + 12, steep + 28, steep + 44, steep + 60];
+    const rocks = steps.flatMap(s =>
+      [-1.8, -0.6, 0.6, 1.8].map(side => {
+        const p = trailPath.offset(s + (random() - 0.5) * 1.2, side + (random() - 0.5) * 0.3);
+        return { x: p.x, z: p.z, r: 0.95 + random() * 0.2, h: 0.3 + random() * 0.12 };
+      }),
+    );
+    // Short posts with orange tops, every 25 to 35 m, first one side and then the other.
+    const posts = [];
+    let side = 1;
+    for (let s = 12; s < trailPath.length - 8; s += 25 + random() * 10) {
+      const p = trailPath.offset(s, side * 3.4);
+      posts.push({ x: p.x, z: p.z, yaw: random() * Math.PI });
+      side = -side;
+    }
+    return { path: trailPath, steep: { from: steep, to: trailPath.length - 6 }, steps, rocks, posts };
+  })();
+
+  /**
+   * The tall poles that mark the way across the plateau in snow and cloud: along the road from the
+   * pass to the hut and along the track up to the summit, every 30 m on the left of the way.
+   */
+  const poles = (() => {
+    const out = [];
+    const along = (path, from, to, off) => {
+      for (let s = from; s < to; s += 30) {
+        const p = path.offset(s, -off);
+        out.push({ x: p.x, z: p.z });
+      }
+    };
+    along(road, pass.s + 12, road.length - 24, 5.4);
+    along(summitTrack, 24, summitTrack.length - 18, 4.4);
+    return out;
+  })();
+
+  /**
+   * The level sites, each a circle `radius` across that eases into the ground round it over
+   * `falloff`, level with the ground at its middle or at `level`.
+   */
+  const pads = [
+    { ...hut, radius: 25, falloff: 10 },
+    { ...hut2, radius: 12, falloff: 8 },
+    { ...lift.bottom, radius: 11, falloff: 6 },
+    { ...lift.top, radius: 11, falloff: 6 },
+    { ...lookout, radius: 6, falloff: 8 },
+    { ...portals[1], ...spot(portals[1].a + 12, portals[1].c), radius: 12, falloff: 4, level: mineFloor },
+  ].map(({ x: px, z: pz, radius: r, falloff, level }) => ({ x: px, z: pz, radius: r, falloff, level }));
+  /** Where none of the land's own trees or rocks stands. */
+  const clearings = [
+    ...pads.map(p => ({ x: p.x, z: p.z, r: p.radius + p.falloff + 6 })),
+    { ...lakeCentre, r: lake.along + 14 },
+    { ...spot(summit.a, summit.c), r: summit.foot },
+    { ...spot(mineYard.a, mineYard.c), r: 46 },
+    { ...hall, r: hall.radius + 50 },
+    { ...stuckLorry, r: 24 },
+  ];
+
+  return {
+    x,
+    z,
+    half,
+    radius,
+    at,
+    spot,
+    local,
+    outside,
+    facing,
+    turned,
+    road,
+    neck,
+    climb,
+    bends,
+    pass,
+    layBy: { ...layBy, reach: bayDepth },
+    stuckLorry,
+    snowWalls,
+    hut,
+    hut2,
+    summit,
+    lift,
+    lake,
+    offLake,
+    icefall,
+    lookout,
+    mine: { portals, floor: mineFloor, hall },
+    mineYard,
+    railBed,
+    tracks: { summit: summitTrack, cirque: cirqueTrack, lookout: lookoutTrack, mine: mineTrack, trail: trailPath },
+    cirqueLoop,
+    trail,
+    poles,
+    pads,
+    clearings,
+  };
+})();
+
+/** True inside the mountains' own fence, `margin` in from it, or in the neck where its road comes in. */
+export function inMountains(x, z, margin = 0) {
+  const M = MOUNTAINS;
+  const { a, c } = M.local(x, z);
+  if (M.outside(a, c) < -margin) return true;
+  if (z > -950 || z < -1060 || Math.abs(x + 150) > 60) return false;
+  // The neck runs on a little inside the capsule, so that its mouth is as far inside as the rest.
+  const { s, distance } = M.road.nearest(x, z);
+  const into = s < M.neck.to || (s < M.neck.to + 30 && M.outside(a, c) < 0);
+  return s > M.neck.from && into && distance < M.neck.width - margin;
+}
+
+// The mountains' road is gravel, as the others into the lands are.
+GRAVEL.push(MOUNTAINS.road);
+
 /**
  * Rivers in the outlands, from where they come out of the mountains to where they go back
  * into them. Each runs down its own valley, and wherever a gravel road or a track crosses
@@ -2120,6 +2533,27 @@ export const WINTER = (() => {
 
 /** How wintry it is at a point: 1 in the middle of the snow, 0 in autumn, with a ragged edge between. */
 export function winterness(x, z) {
+  const mountains = mountainsWinter(x, z);
+  return mountains >= 1 ? 1 : Math.max(mountains, valleyWinterness(x, z));
+}
+
+/**
+ * How wintry the mountains in the north make a point (see MOUNTAINS): deep winter inside their
+ * fence and up into the peaks round it, fading out beyond those, and none in the valley, where the
+ * snow begins at its wall, up the neck the road comes in by.
+ */
+function mountainsWinter(x, z) {
+  if (z > -900 || z < -1720 || x < -850 || x > 600) return 0;
+  const r = Math.hypot(x, z);
+  if (r < VALLEY_RADIUS) return 0;
+  const { a, c } = MOUNTAINS.local(x, z);
+  const wander = (valueNoise(x / 55, z / 55, 139) - 0.5) * 30;
+  const into = smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 40);
+  return into * (1 - smoothstep(MOUNTAINS.outside(a, c) + wander, 110, 180));
+}
+
+/** How wintry the rest of the world is: on the Lofoten coast and in the north-east quarter. */
+function valleyWinterness(x, z) {
   // The Lofoten coast in the north-west is under snow throughout, up its mountains. The valley's fence is more than 550 m from its middle, so the edge of the snow stays well clear of it.
   if (x < -700 && z < -700) {
     const d = Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z);
@@ -2520,6 +2954,7 @@ export function insideFence(x, z, margin = 0) {
   if (x * x + z * z < (VALLEY_RADIUS - margin) ** 2 || inLakeland(x, z, margin) || inRocktown(x, z, margin))
     return true;
   if (inFoothills(x, z, margin)) return true;
+  if (inMountains(x, z, margin)) return true;
   return Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z) < LOFOTEN.radius - margin;
 }
 
@@ -3579,6 +4014,18 @@ export const TRACKS = [
 /** The tracks the valley's trees, rocks and grass are kept off: its own, and none laid since (see placing.js). */
 export const VALLEY_TRACKS = TRACKS.filter(track => !track.land && !track.laid);
 
+// The mountains' tracks (see MOUNTAINS), laid with them after the foothills (`laid`): across the
+// plateau and up round the summit, down into the cirque and round its lake, out to the lookout on
+// its rim, and through the mines' valley and back; and the hard trail down into the mines' yard,
+// as steep as a track can be.
+TRACKS.push(
+  { id: 'mtn-summit', ruts: true, laid: 'mountains', grade: 0.14, width: 3.2, path: MOUNTAINS.tracks.summit },
+  { id: 'mtn-cirque', ruts: true, laid: 'mountains', grade: 0.14, width: 3, path: MOUNTAINS.tracks.cirque },
+  { id: 'mtn-lookout', ruts: true, laid: 'mountains', grade: 0.14, width: 3, path: MOUNTAINS.tracks.lookout },
+  { id: 'mtn-mine', ruts: true, laid: 'mountains', grade: 0.15, width: 3.6, path: MOUNTAINS.tracks.mine },
+  { id: 'mtn-trail', ruts: true, laid: 'mountains', grade: 0.32, width: 2.6, window: 6, path: MOUNTAINS.tracks.trail },
+);
+
 /**
  * Short rough stretches on the side tracks, each laid out by the builder of its `kind` (see
  * landmarks/roughground.js): from `from` to `to` metres along the track `track`, with `half`
@@ -4447,6 +4894,22 @@ export const PLACES = [
   },
 ];
 
+// The mountains: the hut on the plateau, the summit with its weather station, the frozen lake in
+// the cirque and the old mines' yard (see MOUNTAINS). For the summit the car is put on its track
+// a little over fifty metres below the top, facing up it: nearer the top the rails along the drops
+// stand too close either side for the longest vehicle to be put down between them.
+const summitArrival = (() => {
+  const way = MOUNTAINS.tracks.summit;
+  const at = way.at(way.length - 52);
+  return { x: at.x, z: at.z, heading: headingOf(at.dx, at.dz) };
+})();
+PLACES.push(
+  { id: 'mountains', x: MOUNTAINS.hut.x, z: MOUNTAINS.hut.z },
+  { id: 'mountains-summit', x: MOUNTAINS.summit.x, z: MOUNTAINS.summit.z, arrive: summitArrival },
+  { id: 'mountains-lake', x: MOUNTAINS.lake.x, z: MOUNTAINS.lake.z },
+  { id: 'mountains-mine', x: MOUNTAINS.mineYard.x, z: MOUNTAINS.mineYard.z },
+);
+
 /**
  * What lives in the rock town: the climbers' camp on the rim of its square, the beach on its lake with
  * the sand pit across the water, and the animals of the heath, the scarp and the lookout. Everything
@@ -4886,6 +5349,19 @@ export const PADS = [
   ...FOOTHILLS.pads.map(({ x, z, radius, falloff }) => ({ x, z, radius, falloff, level: 'ground', laid: 'foothills' })),
 ];
 
+// The mountains' sites (see MOUNTAINS.pads): the two huts, the chair lift's stations, the lookout
+// over the cirque and the north portal of the mine.
+PADS.push(
+  ...MOUNTAINS.pads.map(({ x, z, radius, falloff, level }) => ({
+    x,
+    z,
+    radius,
+    falloff,
+    level: level ?? 'ground',
+    laid: 'mountains',
+  })),
+);
+
 function patchOnRoad(x, z) {
   const p = nearestRoadSample(x, z);
   return { x: p.x, z: p.z };
@@ -5017,6 +5493,20 @@ export const LOOKOUTS = [
     return { id: 'foot-view', x, z, radius: 9, bearing: Math.atan2(dam.x - x, dam.z - z) };
   })(),
 ];
+
+// The mountains' two views (see MOUNTAINS): from the summit's top, looking back down the plateau
+// to the pass, and from the lookout on the cirque's rim, down on to the frozen lake.
+LOOKOUTS.push(
+  (() => {
+    // On the top, a little in from where the track comes up on to it.
+    const { summit, pass, tracks } = MOUNTAINS;
+    const end = tracks.summit.at(tracks.summit.length);
+    const k = 8 / Math.hypot(end.x - summit.x, end.z - summit.z);
+    const [x, z] = [end.x + (summit.x - end.x) * k, end.z + (summit.z - end.z) * k];
+    return { id: 'mtn-summit', x, z, radius: 10, bearing: Math.atan2(pass.x - x, pass.z - z) };
+  })(),
+  { id: 'mtn-cirque', x: MOUNTAINS.lookout.x, z: MOUNTAINS.lookout.z, radius: 8, bearing: MOUNTAINS.lookout.bearing },
+);
 
 // --- Machines at work ----------------------------------------------------------------------------
 

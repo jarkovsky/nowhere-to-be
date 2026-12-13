@@ -41,6 +41,7 @@ import {
   LOGGING,
   VALLAVIK,
 } from '../layout.js';
+import { MOUNTAINS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 
@@ -571,6 +572,41 @@ const paintLakesSign = paintVisit(ctx => {
   }
 });
 
+/** Two peaks, the higher capped with snow down to a ragged line, and a pole beside them, for the mountains. */
+const paintPeakSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  // The lower peak behind, and the higher one in front.
+  ctx.beginPath();
+  ctx.moveTo(-110, 74);
+  ctx.lineTo(-42, -12);
+  ctx.lineTo(10, 74);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-60, 74);
+  ctx.lineTo(18, -72);
+  ctx.lineTo(102, 74);
+  ctx.fill();
+  // The rock below the snow on the higher peak, in the sign's brown, under a ragged snowline.
+  ctx.fillStyle = '#7a4d2e';
+  ctx.beginPath();
+  ctx.moveTo(-34, 26);
+  ctx.lineTo(-14, 6);
+  ctx.lineTo(2, 20);
+  ctx.lineTo(18, -2);
+  ctx.lineTo(34, 18);
+  ctx.lineTo(50, 4);
+  ctx.lineTo(72, 30);
+  ctx.lineTo(66, 54);
+  ctx.lineTo(-24, 54);
+  ctx.fill();
+  ctx.fillStyle = '#f4ecd6';
+  // The ground in front, and a tall pole with its band.
+  ctx.fillRect(-110, 70, 220, 10);
+  ctx.fillRect(-92, 0, 8, 72);
+  ctx.fillStyle = '#7a4d2e';
+  ctx.fillRect(-92, 10, 8, 12);
+});
+
 /** A small steam engine seen side on, with a puff of steam over its chimney, for the foothills. */
 const paintSteamSign = paintVisit(ctx => {
   ctx.translate(150, 104);
@@ -1065,6 +1101,14 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       place: FOOTHILLS.square,
     },
   ];
+  // And the road up into the mountains, to the hut on the plateau, with a snowy peak on it.
+  visits.push({
+    path: MOUNTAINS.road,
+    road: OUTER_ROAD,
+    half: GRAVEL_HALF_WIDTH + 2.4,
+    picture: paintPeakSign,
+    place: MOUNTAINS.hut,
+  });
   for (const { id, road, half, picture, place, path = TRACKS.find(track => track.id === id).path } of visits) {
     const near = road.nearest(path.at(14).x, path.at(14).z);
     const side = Math.sign(near.side) || 1;

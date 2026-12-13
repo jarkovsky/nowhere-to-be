@@ -49,6 +49,9 @@ const {
   rockiness,
 } = layout;
 
+// The mountains in the north, whose land is not round: a capsule, with a neck down to the valley.
+const { MOUNTAINS } = layout;
+
 /** The picture covers this far from the middle each way, in metres: the fence and a little beyond. */
 export const MAP_EXTENT = 1060;
 /** Its size in pixels, about a metre each. */
@@ -68,6 +71,14 @@ export const MAP_INSETS = [
   { id: 'rocktown', x: ROCKTOWN.x, z: ROCKTOWN.z, half: ROCKTOWN.radius + 44, px: 1024 },
   { id: 'foothills', x: FOOTHILLS.x, z: FOOTHILLS.z, half: FOOTHILLS.radius + 44, px: 1024 },
 ];
+/** The mountains', a square round the whole of their capsule, mostly clear but for their land. */
+MAP_INSETS.push({
+  id: 'mountains',
+  x: MOUNTAINS.x,
+  z: MOUNTAINS.z,
+  half: MOUNTAINS.half + MOUNTAINS.radius + 44,
+  px: 1024,
+});
 
 /**
  * The fences on the map, as circles: the valley's, round the Lofoten coast, the lakeland, the rock
@@ -80,6 +91,61 @@ const FENCES = [
   { x: ROCKTOWN.x, z: ROCKTOWN.z, radius: ROCKTOWN.radius },
   { x: FOOTHILLS.x, z: FOOTHILLS.z, radius: FOOTHILLS.radius },
 ];
+FENCES.push(...mountainFences());
+
+/**
+ * The mountains' fence, which is no circle: round their capsule and up either side of their
+ * road's neck, each as an outline in world metres (turning the same way as the circles, so that
+ * clipped to together they add up), with a test for what is inside it.
+ */
+function mountainFences() {
+  const { road, neck, half, radius, spot, local, outside } = MOUNTAINS;
+  // Along the north side, round the east end, back along the south side and round the west end.
+  const round = [];
+  for (let c = -half; c < half; c += 8) round.push(spot(radius, c));
+  for (let k = 0; k < 90; k++) {
+    const angle = (k / 90) * Math.PI;
+    round.push(spot(Math.cos(angle) * radius, half + Math.sin(angle) * radius));
+  }
+  for (let c = half; c > -half; c -= 8) round.push(spot(-radius, c));
+  for (let k = 0; k < 90; k++) {
+    const angle = Math.PI + (k / 90) * Math.PI;
+    round.push(spot(Math.cos(angle) * radius, -half + Math.sin(angle) * radius));
+  }
+  const strip = [];
+  for (let s = neck.from; s < neck.to; s += 8) strip.push(road.offset(s, -neck.width));
+  strip.push(road.offset(neck.to, -neck.width), road.offset(neck.to, neck.width));
+  for (let s = neck.to - 8; s > neck.from; s -= 8) strip.push(road.offset(s, neck.width));
+  strip.push(road.offset(neck.from, neck.width));
+  const turned = points => {
+    const area = points.reduce((sum, p, k) => {
+      const q = points[(k + 1) % points.length];
+      return sum + p.x * q.z - q.x * p.z;
+    }, 0);
+    return (area < 0 ? [...points].reverse() : points).map(({ x, z }) => ({ x, z }));
+  };
+  return [
+    {
+      mountains: true,
+      outline: turned(round),
+      has: (x, z) => {
+        const { a, c } = local(x, z);
+        return outside(a, c) < 0;
+      },
+    },
+    {
+      mountains: true,
+      outline: turned(strip),
+      has: (x, z) => {
+        const { s, distance } = road.nearest(x, z);
+        return s > neck.from && s < neck.to && distance < neck.width;
+      },
+    },
+  ];
+}
+
+/** True if (x, z) is inside `fence`, a circle or an outline. */
+const within = (fence, x, z) => (fence.has ? fence.has(x, z) : Math.hypot(x - fence.x, z - fence.z) < fence.radius);
 
 export const PAPER = '#efe9d6';
 const WATER = '#8cc3d3';
@@ -366,6 +432,28 @@ export const PLACE_ICONS = {
     name: 'Sawmill',
     color: BROWN,
     d: 'M8 10.5a5 5 0 1 0 10 0 5 5 0 1 0-10 0M13 7.5v6M10 10.5h6M2.5 20.5h19M3.5 16.5h8v4h-8Z',
+  },
+  // The mountains: the hut under its steep roof, the summit with its cross, the frozen lake under
+  // the cirque's walls, and the mine's timbered mouth in the hillside.
+  mountains: {
+    name: 'Krkonoše',
+    color: RED,
+    d: 'M2.5 20.5h19M3 13.5l9-8 9 8M5.5 11.3v9.2M18.5 11.3v9.2M10 20.5v-4.5h4v4.5M15.5 8.5v-3',
+  },
+  'mountains-summit': {
+    name: 'Sněžka',
+    color: SLATE,
+    d: 'M2.5 20.5h19M3 20.5l7-12 3 4 2-2.5 6 10.5M10 8.5v-5M8.3 5h3.4',
+  },
+  'mountains-lake': {
+    name: 'Frozen lake',
+    color: BLUE,
+    d: 'M2.5 14q2.5-8.5 9.5-8.5t9.5 8.5M4 17.5a8 3 0 1 0 16 0 8 3 0 1 0-16 0M9.5 16.5l1.5 1.2 2-1 1.5 1.3',
+  },
+  'mountains-mine': {
+    name: 'Mine',
+    color: BROWN,
+    d: 'M2.5 20.5h19M2.5 13q4.5-6.5 9.5-6.5t9.5 6.5M8 20.5v-8h8v8M6.5 12.5h11M10.5 20.5l.5-3.5M13.5 20.5l-.5-3.5',
   },
 };
 
@@ -692,6 +780,19 @@ function tunnelRoundabout() {
   return shape;
 }
 
+/** The mountains' frozen lake, an oval, as a Path2D in world metres. */
+function mountainsIce() {
+  const { lake, spot } = MOUNTAINS;
+  const shape = new Path2D();
+  for (let k = 0; k < 64; k++) {
+    const angle = (k / 64) * Math.PI * 2;
+    const p = spot(lake.a + Math.sin(angle) * lake.across, lake.c + Math.cos(angle) * lake.along);
+    shape[k ? 'lineTo' : 'moveTo'](p.x, p.z);
+  }
+  shape.closePath();
+  return shape;
+}
+
 function segment(x0, z0, x1, z1) {
   const shape = new Path2D();
   shape.moveTo(x0, z0);
@@ -749,6 +850,8 @@ function mapLines() {
       casing: 1.4,
       edge: '#7e7a6b',
     },
+    // The mountains' frozen lake, pale ice.
+    { shape: mountainsIce(), fill: '#dde9f4', edge: '#8eb2cb' },
     // The tracks: brown dashes on a pale verge, so they show on the woods as well as the meadows.
     { shape: shapeOf(tracks), color: '#f3ead0', width: 4.2, min: 3.4 },
     { shape: shapeOf(tracks), color: '#94704a', width: 2.6, min: 1.8, dash: [6, 4] },
@@ -764,6 +867,15 @@ function mapLines() {
       min: 4,
       casing: 1.2,
       edge: '#6e3d2d',
+    },
+    // The mountains' mine, a band of dark rock over its track where it goes through the ridge.
+    {
+      shape: segment(...MOUNTAINS.mine.portals.flatMap(({ x, z }) => [x, z])),
+      color: '#77736b',
+      width: 7,
+      min: 4,
+      casing: 1.2,
+      edge: '#4f4c47',
     },
     { shape: boxes([apron, taxiway]), fill: '#d6d7d0', edge: '#8f918a' },
     { shape: buttes(), fill: '#cf9b72', edge: '#a26a46' },
@@ -806,10 +918,17 @@ export function drawMapLines(ctx, scale, fences = FENCES) {
   // go round run into each other, as the lakeland and the valley do at the pass, there is no fence.
   ctx.beginPath();
   for (const fence of fences) {
-    const open = angle => {
-      const [x, z] = [fence.x + fence.radius * Math.cos(angle), fence.z + fence.radius * Math.sin(angle)];
-      return FENCES.some(other => other !== fence && Math.hypot(x - other.x, z - other.z) < other.radius);
-    };
+    const openAt = (x, z) => FENCES.some(other => other !== fence && within(other, x, z));
+    if (fence.outline) {
+      fence.outline.forEach((p, k) => {
+        const q = fence.outline[(k + 1) % fence.outline.length];
+        if (openAt(p.x, p.z) || openAt(q.x, q.z)) return;
+        ctx.moveTo(p.x, p.z);
+        ctx.lineTo(q.x, q.z);
+      });
+      continue;
+    }
+    const open = angle => openAt(fence.x + fence.radius * Math.cos(angle), fence.z + fence.radius * Math.sin(angle));
     const steps = 720;
     for (let k = 0; k < steps; k++) {
       const [from, to] = [(k / steps) * Math.PI * 2, ((k + 1) / steps) * Math.PI * 2];
@@ -823,7 +942,12 @@ export function drawMapLines(ctx, scale, fences = FENCES) {
   ctx.strokeStyle = '#a58b62';
   ctx.stroke();
   ctx.beginPath();
-  for (const { x, z, radius } of fences) {
+  for (const { x, z, radius, outline } of fences) {
+    if (outline) {
+      outline.forEach((p, k) => (k ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
+      ctx.closePath();
+      continue;
+    }
     ctx.moveTo(x + radius, z);
     ctx.arc(x, z, radius, 0, Math.PI * 2);
   }
@@ -996,6 +1120,37 @@ const rocktownShows = (x, z) =>
 const foothillsShows = (x, z) =>
   smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
   (1 - smoothstep(Math.hypot(x - FOOTHILLS.x, z - FOOTHILLS.z), FOOTHILLS.radius + 2, FOOTHILLS.radius + 40));
+
+/**
+ * And the mountains', clear but for their capsule and the neck down to the valley, which is
+ * asked about only near the neck.
+ */
+const mountainsShows = (x, z) => {
+  const { road, neck, local, outside } = MOUNTAINS;
+  const { a, c } = local(x, z);
+  let off = outside(a, c);
+  const mouth = road.at((neck.from + neck.to) / 2);
+  if (off > 2 && Math.hypot(x - mouth.x, z - mouth.z) < neck.to - neck.from + neck.width + 40) {
+    const { s, distance } = road.nearest(x, z);
+    if (s > neck.from - 40 && s < neck.to) off = Math.min(off, distance - neck.width);
+  }
+  return smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(off, 2, 40));
+};
+
+/** The mountains' picture's place and how it is painted (see regions): it has no still water, only ice. */
+function mountainsRegion() {
+  const inset = MAP_INSETS.find(({ id }) => id === 'mountains');
+  return {
+    x0: inset.x - inset.half,
+    z0: inset.z - inset.half,
+    size: 2 * inset.half,
+    px: inset.px,
+    fade: () => 0,
+    shows: mountainsShows,
+    fences: FENCES.filter(fence => fence.mountains),
+    boxes: [],
+  };
+}
 
 /**
  * A picture's place in the world and how it is painted: its square's corner (x0, z0), `size`
@@ -1305,6 +1460,15 @@ function* paintPicture() {
   ]) {
     insets.push({ ...inset, x0: region.x0, z0: region.z0, size: region.size, canvas: yield* paintRegion(region) });
   }
+  // The mountains' last.
+  const mountains = mountainsRegion();
+  insets.push({
+    ...MAP_INSETS.find(({ id }) => id === 'mountains'),
+    x0: mountains.x0,
+    z0: mountains.z0,
+    size: mountains.size,
+    canvas: yield* paintRegion(mountains),
+  });
   return { canvas, insets };
 }
 

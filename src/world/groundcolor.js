@@ -31,10 +31,11 @@ import {
   desertness,
   winterness,
 } from './layout.js';
-import { AXIS, GRID, heights, highSnow, waterLevel } from './terrain.js';
+import { AXIS, GRID, heights, highSnow, terrainHeight, waterLevel } from './terrain.js';
 import { rocktownHold } from './heightfield.js';
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
+import { inMountains } from './layout.js';
 
 /** The ground's colours have random numbers of their own, for the specks of variation in them. */
 const GROUND_SEED = 5339;
@@ -148,6 +149,28 @@ function footColor(x, z, h, out) {
     return 0;
   }
   return 1;
+}
+
+// The mountains' crags: dark rock and paler rock.
+const CRAG = { dark: new THREE.Color('#596170'), pale: new THREE.Color('#8b909a') };
+
+/**
+ * The mountains' crags, into `out`, as far as it is winter there (`winter`): bare rock where the
+ * ground is too steep for snow to lie, in bands that follow the height as layered rock does, so
+ * that a cliff isn't streaked from top to bottom, with snow lying along the odd ledge. How steep
+ * it is goes by the slope over a few grid points either way, so that the snow fades into the rock
+ * at the foot of a cliff rather than ending in a row of teeth.
+ */
+function mountainsCrag(x, z, h, winter, out) {
+  const reach = 9;
+  const dx = (terrainHeight(x + reach, z) - terrainHeight(x - reach, z)) / (2 * reach);
+  const dz = (terrainHeight(x, z + reach) - terrainHeight(x, z - reach)) / (2 * reach);
+  const broad = 1 / Math.sqrt(1 + dx * dx + dz * dz);
+  const steep = smoothstep(broad, 0.84, 0.64);
+  if (steep <= 0) return;
+  const band = valueNoise(h / 5.5 + x / 140, z / 140 + h / 37, 931);
+  const ledge = smoothstep(valueNoise(h / 2.6, (x + z) / 70, 937), 0.6, 0.78) * (1 - smoothstep(broad, 0.62, 0.5));
+  out.lerp(rockTone.copy(CRAG.dark).lerp(CRAG.pale, smoothstep(band, 0.3, 0.7)), steep * (1 - ledge) * winter * 0.9);
 }
 
 /**
@@ -270,6 +293,7 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   if (winter > 0) {
     grass = winterGround(x, z, up, winter, out, grass);
     coastRock(x, z, up, out);
+    if (inMountains(x, z, -200)) mountainsCrag(x, z, h, winter, out);
   }
   out.multiplyScalar(0.96 + random() * 0.08);
   return grass;

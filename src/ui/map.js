@@ -3,7 +3,7 @@
 // dragged about and zoomed with a finger, a mouse or the keys. Tapping a place's picture takes
 // the car there: the map fades to paper, and `onTravel` is told which place.
 import { clamp } from '../core/math.js';
-import { FERRY_LANE, FOOTHILLS, LAKELAND, LOFOTEN, ROCKTOWN, VALLEY_RADIUS } from '../world/layout.js';
+import { FERRY_LANE, FOOTHILLS, LAKELAND, LOFOTEN, MOUNTAINS, ROCKTOWN, VALLEY_RADIUS } from '../world/layout.js';
 import {
   MAP_EXTENT,
   MAP_PLACES,
@@ -125,8 +125,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
 
   /**
    * Keeps the zoom in range and the middle of the screen inside the fence: the valley's, the
-   * lakeland's, the rock town's, the Lofoten coast's, or the fjord's water on the way there,
-   * which it can be panned along.
+   * lakeland's, the rock town's, the foothills', the mountains', the Lofoten coast's, or the
+   * fjord's water on the way there, which it can be panned along.
    */
   function settle() {
     camera.scale = clamp(camera.scale, farthest(), CLOSEST);
@@ -137,6 +137,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       { x: LAKELAND.x, z: LAKELAND.z, radius: LAKELAND.radius },
       { x: ROCKTOWN.x, z: ROCKTOWN.z, radius: ROCKTOWN.radius },
       { x: FOOTHILLS.x, z: FOOTHILLS.z, radius: FOOTHILLS.radius },
+      // The mountains' capsule, as a row of discs along it.
+      ...[-1, -0.5, 0, 0.5, 1].map(k => ({ ...MOUNTAINS.spot(0, k * MOUNTAINS.half), radius: MOUNTAINS.radius })),
     ];
     let best = null;
     for (const { x, z, radius } of discs) {

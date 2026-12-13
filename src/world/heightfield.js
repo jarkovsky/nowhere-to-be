@@ -70,6 +70,7 @@ import {
   ringRadius,
   outerRadius,
 } from './layout.js';
+import { MOUNTAINS } from './layout.js';
 import { createPath } from './path.js';
 
 const HALF = WORLD_SIZE / 2;
@@ -1006,6 +1007,233 @@ function foothillsGround(x, z) {
   const foot = softplus((out + 12) / 15) * 15 * (0.42 + 0.12 * lobes);
   const crags = softplus((out - 130) / 40) * 40 * 0.4 + jaggedPeaks(x, z, 0.5 * smoothstep(out, 70, 240));
   return quarryGround(a, c, h + (hills + foot + crags) * (1 - open));
+}
+
+// --- The mountains ---------------------------------------------------------------------------
+
+/**
+ * How far past 0 `x` is, with the corner at 0 rounded off over `r` metres, so a wall rises from the
+ * floor at its foot in a curve rather than a crease, which the grid would draw as a row of teeth.
+ */
+const eased = (x, r) => (x <= 0 ? 0 : x < r ? (x * x) / (2 * r) : x - r / 2);
+
+/** How high the mountains' road comes in, at the head of its neck, and how steeply it climbs from the first bend to the pass. */
+const MTN_ENTRY = 74;
+const MTN_GRADE = 0.11;
+/** The level the mountains' road is laid to on its climb, `s` metres along it: an even climb from the first bend to the pass. */
+const mtnClimbLevel = s =>
+  MTN_ENTRY + MTN_GRADE * clamp(s - MOUNTAINS.climb.from, 0, MOUNTAINS.pass.s - MOUNTAINS.climb.from);
+
+/**
+ * The climb in four legs, from the floor of the hanging valley to the pass and on through the
+ * notch, each from the middle of one hairpin to the middle of the next: its samples every 3 m in
+ * the land's frame, with the level the road is laid to at each.
+ */
+const MTN_LEGS = (() => {
+  const { road, climb, bends, pass, local } = MOUNTAINS;
+  const ends = [climb.from - 40, ...bends.map(b => b.s), pass.s + 60];
+  return ends.slice(1).map((to, k) => {
+    const samples = [];
+    for (let s = ends[k]; s <= to + 0.01; s += 3) {
+      const p = road.at(s);
+      samples.push({ ...local(p.x, p.z), level: mtnClimbLevel(s) });
+    }
+    return samples;
+  });
+})();
+/** Where the road comes in through the neck, across the land's frame. */
+const MTN_NECK_C = (p => MOUNTAINS.local(p.x, p.z).c)(MOUNTAINS.road.at(MOUNTAINS.neck.to));
+/** How far east and west the climb's legs reach, in the land's frame. */
+const MTN_STACK = (() => {
+  const cs = MTN_LEGS.flat().map(p => p.c);
+  return { c0: Math.min(...cs) - 9, c1: Math.max(...cs) + 9 };
+})();
+
+/** The nearest of a leg's samples to (a, c), how far off it is and whether it is north of it. */
+function nearestOnLeg(leg, a, c) {
+  let [best, least] = [leg[0], Infinity];
+  for (const p of leg) {
+    const d2 = (a - p.a) ** 2 + (c - p.c) ** 2;
+    if (d2 < least) [best, least] = [p, d2];
+  }
+  return { p: best, d: Math.sqrt(least), north: a > best.a };
+}
+
+/**
+ * The head of the hanging valley at (a, c): between two legs of the climb the ground runs from the
+ * level of the one to that of the other, lying level for a few metres beside each, so the road is
+ * laid on a shelf; below the first leg the valley's floor falls gently and narrows to the neck, and
+ * above the last the ground climbs steeply to the ridge, but for the notch the road goes through.
+ * Off the ends of the legs it climbs steeply into the valley's sides.
+ */
+function mtnStack(a, c, x, z) {
+  const near = MTN_LEGS.map(leg => nearestOnLeg(leg, a, c));
+  let [sum, total] = [0, 0];
+  for (const { p, d } of near) {
+    const weight = 1 / Math.max(d - 6, 0.3) ** 2.5;
+    sum += weight * p.level;
+    total += weight;
+  }
+  const [first, top] = [near[0], near.at(-1)];
+  const south = smoothstep(first.p.a - a, 0, 14);
+  const north = smoothstep(a - top.p.a, 0, 14);
+  const wander = (valueNoise(x / 45, z / 45, 715) - 0.5) * 18;
+  const side = 1.25 * eased(Math.max(c - MTN_STACK.c1 + wander, MTN_STACK.c0 - c - wander), 8);
+  const funnel = 1.3 * eased(Math.abs(c - MTN_NECK_C) - lerp(24, 110, smoothstep(a, -222, -192)), 8) * south;
+  const level = Math.max(MTN_ENTRY - 2, sum / total - 0.18 * Math.max(0, first.d - 8) * south);
+  return level + 0.55 * Math.max(0, top.d - 9) * north + Math.max(side, funnel);
+}
+
+/**
+ * The plateau's lie at (a, c), before the summit, the cirque and the mines' valley: rising gently to
+ * the north and more to the north-west, with a low hump on the spur the mines' valley runs round.
+ */
+function mtnPlateau(a, c, x, z) {
+  const north = 22 * smoothstep(a, -30, 190);
+  const shoulder = 22 * smoothstep(-c, 40, 260) * smoothstep(a, -40, 130);
+  const spur = 6 * Math.exp(-((a / 80) ** 2) - ((c - 312) / 60) ** 2);
+  const swell = (fractalNoise(x / 130 + 3.3, z / 130 + 8.1, 2, 701) - 0.5) * 7;
+  const ripple = (valueNoise(x / 37, z / 37, 707) - 0.5) * 1.2;
+  return 155 + north + shoulder + spur + swell + ripple;
+}
+
+/** The frozen peat bogs on the plateau: shallow hollows the snow lies level in. */
+const MTN_BOGS = [
+  [-10, -40, 24],
+  [20, 290, 18],
+  [150, -110, 30],
+  [150, 200, 20],
+].map(([a, c, r]) => ({ a, c, r }));
+
+/** How high the cirque's floor and walls are at (a, c): level with the lake's ice, rising a little across the floor round it, then steeply. */
+function mtnBowl(a, c) {
+  const { lake, offLake } = MOUNTAINS;
+  const d = offLake(a, c);
+  if (d <= 0) return lake.level;
+  return lake.level + 0.06 * Math.min(d, 24) + 1.45 * eased(d - 24, 12);
+}
+
+/**
+ * A way down into the ground from the plateau: the level the way is laid to `s` metres along its
+ * track, and the track's samples it is cut along, for finding the nearest quickly.
+ */
+function mtnCut(path, level, from = 0, to = path.length) {
+  const samples = path.samples.filter((p, i) => i % 3 === 0 && p.s >= from && p.s <= to);
+  return { path, level, samples, box: boxOf({ samples }) };
+}
+
+/** The way down from the hut to the cirque's floor: from the hut's level evenly down to the lake's. */
+const MTN_CIRQUE = (() => {
+  const { tracks, lake, hut } = MOUNTAINS;
+  const path = tracks.cirque;
+  const loop = MOUNTAINS.cirqueLoop;
+  const top = mtnPlateau(hut.a, hut.c, hut.x, hut.z);
+  const level = s => lerp(top, lake.level + 0.6, clamp((s - 20) / (loop - 20), 0, 1));
+  return mtnCut(path, level, 0, loop);
+})();
+
+/**
+ * The way through the mines' valley: down from the second hut to the yard, level through the ridge
+ * and past the north portal, and back up to the second hut; `through` is where it passes the portals.
+ */
+const MTN_MINE = (() => {
+  const { tracks, mine, mineYard, hut2, spot } = MOUNTAINS;
+  const path = tracks.mine;
+  const along = (a, c) => (p => path.nearest(p.x, p.z).s)(spot(a, c));
+  const top = mtnPlateau(hut2.a, hut2.c, hut2.x, hut2.z);
+  const keys = [
+    [along(hut2.a, hut2.c), top],
+    [along(mineYard.a - 26, mineYard.c), mine.floor],
+    [along(mine.portals[1].a + 26, mine.portals[1].c), mine.floor],
+    [path.length, top],
+  ];
+  const level = s => {
+    if (s <= keys[0][0]) return top;
+    for (let k = 1; k < keys.length; k++) {
+      const [[s0, h0], [s1, h1]] = [keys[k - 1], keys[k]];
+      if (s <= s1) return lerp(h0, h1, (s - s0) / (s1 - s0));
+    }
+    return top;
+  };
+  const through = mine.portals.map(p => along(p.a, p.c));
+  return { ...mtnCut(path, level, keys[0][0] + 20), through };
+})();
+
+/** The ground cut down to a way's levels at (x, z), its floor `flat` metres either side and its sides as steep as `steep`. */
+function mtnCutAt(cut, x, z, h, flat, steep, reach) {
+  const near = closest(cut, cut.box, x, z, reach);
+  if (!near) return h;
+  return Math.min(h, cut.level(near.s) + 0.05 * Math.min(near.distance, flat) + steep * eased(near.distance - flat, 8));
+}
+
+/**
+ * How much of the ground at a point is the mountains': all of it inside the fence and in the neck,
+ * and in its own mountains round it out to `reach` beyond the fence, where they join the valley's
+ * wall; none of it in the valley.
+ */
+export function mountainsHold(x, z) {
+  if (z > -960 || z < -1800 || x < -900 || x > 650) return 0;
+  const r = Math.hypot(x, z);
+  if (r <= VALLEY_RADIUS) return 0;
+  const { a, c } = MOUNTAINS.local(x, z);
+  const out = MOUNTAINS.outside(a, c);
+  const reach = 170;
+  const beyond = smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 70) * (1 - smoothstep(out, 0.5 * reach, reach));
+  if (z > -1080 && Math.abs(x + 150) < 80) {
+    const { distance } = MOUNTAINS.road.nearest(x, z);
+    return Math.max(beyond, 1 - smoothstep(distance, MOUNTAINS.neck.width - 4, MOUNTAINS.neck.width + 14));
+  }
+  return beyond;
+}
+
+/**
+ * The mountains' ground before their road and tracks are laid: the plateau, with its bogs; the ring
+ * of mountains round the fence, high and rounded, and along the south a broad massif instead,
+ * rising from the valley's wall; the summit; the cirque, and the way down into it from the hut; the
+ * mines' valley round the spur, and the ridge across it; and the hanging valley the road climbs to
+ * its pass, with the neck it comes in by.
+ */
+function mountainsGround(x, z) {
+  const M = MOUNTAINS;
+  const { a, c } = M.local(x, z);
+  const out = M.outside(a, c);
+  let h = mtnPlateau(a, c, x, z);
+  for (const bog of MTN_BOGS) {
+    const d = Math.hypot(a - bog.a, c - bog.c);
+    if (d < bog.r * 1.6) h -= 2.2 * (1 - smoothstep(d, bog.r * 0.5, bog.r * 1.6));
+  }
+  const turn = Math.atan2(a, c);
+  const lobes = 0.5 + 0.3 * Math.sin(turn * 4 + 0.7) + 0.2 * Math.sin(turn * 9 + 1.9);
+  const knobs = (fractalNoise(x / 90 + 1.7, z / 90 + 4.4, 3, 709) - 0.5) * 36;
+  const ring = softplus((out + 42) / 16) * 16 * (0.75 + 0.5 * lobes) + knobs * smoothstep(out, -30, 60);
+  const swells = (fractalNoise(x / 170 + 5.1, z / 170 + 2.2, 3, 713) - 0.5) * 70;
+  const massif = 90 + 115 * smoothstep(Math.hypot(x, z), VALLEY_RADIUS, VALLEY_RADIUS + 200) + swells + knobs * 0.6;
+  h = lerp(h + ring, massif, smoothstep(-a, 30, 85));
+  // The summit: a round dome with a level top, its slopes strewn with broken rock.
+  {
+    const d = Math.hypot((a - M.summit.a) / M.summit.squash, c - M.summit.c);
+    if (d < M.summit.foot + 80) {
+      const rubble =
+        (valueNoise(x / 11, z / 11, 711) - 0.5) * 1.6 * smoothstep(d, M.summit.radius + 2, M.summit.radius + 12);
+      const dome = M.summit.top - 0.53 * eased(d - M.summit.radius, 16) + rubble;
+      const k = 1 - smoothstep(dome - h, -8, 8);
+      h = Math.max(h, dome) - 3 * k * (1 - k);
+    }
+  }
+  // The cirque, sunk into the plateau, and the way down into it from the hut.
+  h = Math.min(h, mtnBowl(a, c));
+  h = mtnCutAt(MTN_CIRQUE, x, z, h, 9, 0.9, 180);
+  // The mines' valley, cut along its way, and the ridge across it, which the way is cut through later.
+  h = mtnCutAt(MTN_MINE, x, z, h, 13, 1.25, 200);
+  const ridge =
+    M.mine.floor + 26 - 0.95 * eased(Math.abs(a) - 28, 10) + knobs * 0.15 - 200 * (1 - smoothstep(c, 300, 330));
+  h = Math.max(h, ridge);
+  // The hanging valley the road climbs, cut into the massif, and no further north than it reaches:
+  // past the pass its cap rises away steeply, so it leaves the plateau and the summit's slopes whole.
+  if (a < 60 && c > MTN_STACK.c0 - 220 && c < MTN_STACK.c1 + 220) {
+    h = Math.min(h, mtnStack(a, c, x, z) + 2.5 * Math.max(0, a + 10));
+  }
+  return h;
 }
 
 // The upland road runs along a broad shelf: near its line the ground eases towards
@@ -2495,6 +2723,227 @@ export function buildHeightField() {
     }
   }
 
+  // --- The mountains ---------------------------------------------------------------------------
+
+  // The mountains are laid after the foothills, in the same way: their ground, their road up its
+  // climb, their tracks and their sites. The land as it was before, wherever the mountains change
+  // it, is kept for placing the valley's scenery by (see placementHeight).
+  const M = MOUNTAINS;
+  const mountainsBox = (() => {
+    let [ix0, ix1, iz0, iz1] = [GRID, 0, GRID, 0];
+    const [fromX, toX] = [gridCoordinate(-900), gridCoordinate(650)].map(Math.round);
+    const [fromZ, toZ] = [gridCoordinate(-1800), gridCoordinate(-960)].map(Math.round);
+    for (let iz = Math.max(0, fromZ); iz <= Math.min(GRID - 1, toZ); iz++) {
+      for (let ix = Math.max(0, fromX); ix <= Math.min(GRID - 1, toX); ix++) {
+        if (mountainsHold(AXIS[ix], AXIS[iz]) <= 0) continue;
+        [ix0, ix1] = [Math.min(ix0, ix), Math.max(ix1, ix)];
+        [iz0, iz1] = [Math.min(iz0, iz), Math.max(iz1, iz)];
+      }
+    }
+    // Its road reaches back into the valley, and the banks it is laid on reach out either side of it.
+    for (const { x, z } of M.road.samples) {
+      [ix0, ix1] = [
+        Math.min(ix0, Math.floor(gridCoordinate(x - 60))),
+        Math.max(ix1, Math.ceil(gridCoordinate(x + 60))),
+      ];
+      [iz0, iz1] = [
+        Math.min(iz0, Math.floor(gridCoordinate(z - 60))),
+        Math.max(iz1, Math.ceil(gridCoordinate(z + 60))),
+      ];
+    }
+    // Out to whole cells of the grid as it was (see legacyLines).
+    [ix0, iz0] = [Math.max(0, ix0 - 4), Math.max(0, iz0 - 4)];
+    [ix1, iz1] = [Math.min(GRID - 1, ix1 + 4), Math.min(GRID - 1, iz1 + 4)];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) before[(iz - iz0) * columns + ix - ix0] = heights[iz * GRID + ix];
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  })();
+  for (let iz = mountainsBox.iz0; iz <= mountainsBox.iz1; iz++) {
+    for (let ix = mountainsBox.ix0; ix <= mountainsBox.ix1; ix++) {
+      const [x, z] = [AXIS[ix], AXIS[iz]];
+      const hold = mountainsHold(x, z);
+      if (hold > 0) heights[iz * GRID + ix] = lerp(heights[iz * GRID + ix], mountainsGround(x, z), hold);
+    }
+  }
+  // The outer road where the mountains' road leaves it, as it is, to put back once that is laid.
+  const mountainsJoin = (() => {
+    const { s } = OUTER_ROAD.nearest(M.road.samples[0].x, M.road.samples[0].z);
+    return roadStretch(OUTER_ROAD, GRAVEL_WIDTH(), s - 50, s + 50);
+  })();
+  // The sites are levelled before the road and the tracks to them are laid, so these come up on to
+  // them level with them, and again after, to square them off.
+  const mtnPads = PADS.filter(pad => pad.laid === 'mountains');
+  flattenPads(mtnPads);
+  const padNear = ({ x, z }) => mtnPads.find(pad => Math.hypot(pad.x - x, pad.z - z) < pad.radius);
+  const levelOn = ({ x, z }) => sampleGrid(x, z);
+  // The road: up through the neck to the floor of the hanging valley, up the climb at the levels its
+  // head was laid to, through the pass and on to the hut. Along the climb it is levelled wide enough
+  // for its walls of snow to stand level with it.
+  const mtnRoad = (() => {
+    const { road, climb, pass, hut } = M;
+    const onto = 25 + 10;
+    const levels = heldProfile(
+      road,
+      groundAlong(road, GRAVEL_GRADE.window),
+      [
+        { from: 0, to: 0, level: levelOn(road.samples[0]) },
+        { from: climb.from, to: pass.s, level: mtnClimbLevel },
+        { from: road.length - onto, to: road.length, level: levelOn(hut) },
+      ],
+      0.12,
+    );
+    const width = s => (s > climb.from - 12 && s < pass.s + 12 ? 7.4 : GRAVEL_WIDTH());
+    return levelAlong(road, width, 8, { banks: GRAVEL_GRADE.banks, levels });
+  })();
+  // The lay-by beside the climb, levelled a little below the road.
+  {
+    const { road, layBy } = M;
+    for (const [vertex, { index }] of nearestSamples(road, layBy.depth + 12)) {
+      const p = road.samples[index];
+      if (p.s < layBy.from - 10 || p.s > layBy.to + 10) continue;
+      const [x, z] = [AXIS[vertex % GRID], AXIS[Math.floor(vertex / GRID)]];
+      const side = ((x - p.x) * -p.dz + (z - p.z) * p.dx) * layBy.side;
+      const reach = GRAVEL_HALF_WIDTH + layBy.reach(p.s) + 3;
+      if (side < GRAVEL_HALF_WIDTH || reach <= GRAVEL_HALF_WIDTH + 0.5) continue;
+      const weight = 1 - smoothstep(side, reach, reach + 4);
+      heights[vertex] = lerp(heights[vertex], mtnRoad[index] - 0.35 * smoothstep(side, 4.4, 7), weight);
+    }
+  }
+  /** How far (x, z) is outside the mines' yard. */
+  const offYard = (x, z) => {
+    const { mineYard } = M;
+    const [cos, sin] = [Math.cos(mineYard.rotation), Math.sin(mineYard.rotation)];
+    const [dx, dz] = [x - mineYard.x, z - mineYard.z];
+    const [lx, lz] = [dx * cos - dz * sin, dx * sin + dz * cos];
+    return Math.hypot(Math.max(0, Math.abs(lx) - mineYard.halfX), Math.max(0, Math.abs(lz) - mineYard.halfZ));
+  };
+  /** The summit's top, level, a grid point wider than it is so it is level right out to its edge. */
+  const levelSummit = () => {
+    const { summit } = M;
+    forEachVertexNear(summit.x, summit.z, summit.radius + 9, (vertex, _x, _z, distance) => {
+      heights[vertex] = lerp(summit.top, heights[vertex], smoothstep(distance, summit.radius + 4.5, summit.radius + 9));
+    });
+  };
+  // The level places, before the tracks come on to them: the mines' yard, and the way through the
+  // ridge from portal to portal, with the hall in the middle, at the mine's floor; the summit's top;
+  // and the lake's ice.
+  {
+    const { mine, mineYard, lake, offLake, local } = M;
+    forEachVertexNear(mineYard.x, mineYard.z, 60, (vertex, x, z) => {
+      heights[vertex] = lerp(mine.floor, heights[vertex], smoothstep(offYard(x, z), 4.5, 15));
+    });
+    const [from, to] = MTN_MINE.through;
+    for (const [vertex, { index, distance }] of nearestSamples(MTN_MINE.path, 14)) {
+      const { s } = MTN_MINE.path.samples[index];
+      if (s < from - 4 || s > to + 4) continue;
+      heights[vertex] = lerp(mine.floor, heights[vertex], smoothstep(distance, 10.5, 12.5));
+    }
+    // Each a grid point wider than it is, so the ground is level right out to its edge.
+    forEachVertexNear(mine.hall.x, mine.hall.z, mine.hall.radius + 7, (vertex, _x, _z, distance) => {
+      heights[vertex] = lerp(
+        mine.floor,
+        heights[vertex],
+        smoothstep(distance, mine.hall.radius + 4.5, mine.hall.radius + 7),
+      );
+    });
+    levelSummit();
+    forEachVertexNear(lake.x, lake.z, lake.along + 4, (vertex, x, z) => {
+      const { a, c } = local(x, z);
+      if (offLake(a, c) <= 0.5) heights[vertex] = lake.level;
+    });
+  }
+  // The tracks, the summit's first, as the others leave it: each held level with whatever it leaves
+  // and with the site it ends on, and between no steeper than its grade.
+  const mtnTracks = TRACKS.filter(track => track.laid === 'mountains');
+  const mtnLevels = new Map();
+  const order = ['mtn-summit', 'mtn-lookout', 'mtn-cirque', 'mtn-mine', 'mtn-trail'];
+  mtnTracks.sort((p, q) => order.indexOf(p.id) - order.indexOf(q.id));
+  // The road where a track leaves it, as it is, to put back once the tracks are laid.
+  const mtnJoins = mtnTracks
+    .filter(track => M.road.nearest(track.path.samples[0].x, track.path.samples[0].z).distance < 6)
+    .map(({ path }) => {
+      const { s } = M.road.nearest(path.samples[0].x, path.samples[0].z);
+      return roadStretch(M.road, 7.4, s - 60, s + 60);
+    });
+  /**
+   * The levels of the road or the summit's track beside a way that leaves it at (x, z), as a
+   * function of how far along the way, or the ground's there if it leaves neither.
+   */
+  const leaving = (path, { x, z }) => {
+    const from = [
+      { path: M.road, levels: mtnRoad },
+      { path: M.tracks.summit, levels: mtnLevels.get('mtn-summit') },
+    ].find(way => way.levels && way.path.nearest(x, z).distance < 6);
+    if (!from) return levelOn({ x, z });
+    return s => {
+      const p = path.at(s);
+      return from.levels[Math.round(from.path.nearest(p.x, p.z).s / from.path.spacing)];
+    };
+  };
+  for (const track of mtnTracks) {
+    const { path, grade } = track;
+    const width = () => track.width ?? 3;
+    const [first, last] = [path.samples[0], path.samples.at(-1)];
+    // Off a site it starts level with it, and off another way level with that beside it at first.
+    // Across a site, and the ground eased into it, it is level with the site, so that the site
+    // levelled again afterwards doesn't leave a step in it.
+    const holds = padNear(first) ? [] : [{ from: 0, to: 10, level: leaving(path, first) }];
+    for (const pad of mtnPads) {
+      let run = null;
+      for (const p of path.samples) {
+        if (Math.hypot(p.x - pad.x, p.z - pad.z) < pad.radius + pad.falloff) {
+          run ??= { from: p.s - 1, level: levelOn(pad) };
+          run.to = p.s + 1;
+        } else if (run) {
+          holds.push(run);
+          run = null;
+        }
+      }
+      if (run) holds.push(run);
+    }
+    if (track.id === 'mtn-summit') {
+      // Level with the summit's top from where the top is levelled out to.
+      const { summit } = M;
+      const below = path.samples.findLastIndex(p => Math.hypot(p.x - summit.x, p.z - summit.z) > summit.radius + 9);
+      holds.push({ from: path.samples[below + 1]?.s ?? path.length - 6, to: path.length, level: summit.top });
+    } else if (track.id === 'mtn-cirque') {
+      // Round the lake back to where it came down to it, level with it there.
+      const loop = M.cirqueLoop;
+      const level = levelOn(path.at(loop));
+      holds.push({ from: loop - 2, to: loop + 2, level });
+      holds.push({ from: path.length - 2, to: path.length, level });
+    } else if (track.id === 'mtn-mine') {
+      const { mine } = M;
+      const at = p => path.nearest(p.x, p.z).s;
+      // Level with the yard from a few metres short of it, so it doesn't climb across the yard's corner.
+      const near = path.samples.find(p => offYard(p.x, p.z) < 8);
+      holds.push({ from: near.s, to: at(M.spot(mine.portals[1].a + 20, mine.portals[1].c)), level: mine.floor });
+    } else if (track.id === 'mtn-trail') {
+      // Level with the yard from well short of it, so it doesn't lift the yard's edge.
+      const near = path.samples.find(p => offYard(p.x, p.z) < 16);
+      holds.push({ from: near.s, to: path.length, level: M.mine.floor });
+    }
+    const levels = heldProfile(path, groundAlong(path, track.window ?? 12), holds, grade);
+    mtnLevels.set(track.id, levelAlong(path, width, track.falloff ?? 8, { banks: 1, levels }));
+  }
+  // The summit's track is laid again over the ends of those that leave it, so it climbs evenly past
+  // them, and the road is put back where they leave it.
+  const trunk = mtnTracks.find(track => track.id === 'mtn-summit');
+  levelAlong(trunk.path, () => trunk.width ?? 3, trunk.falloff ?? 8, { levels: mtnLevels.get('mtn-summit') });
+  for (const { stretch, width, levels } of mtnJoins) {
+    // Narrowing to nothing at its ends, so it meets the road beyond them without a step.
+    const narrowing = s => width * Math.min(1, s / 20, (stretch.length - s) / 20);
+    levelAlong(stretch, narrowing, 0.5, { levels });
+  }
+  // A site beside a way, which reaches to its edge, is level with it, as is the summit's top,
+  // where its track comes up on to it.
+  flattenPads(mtnPads);
+  levelSummit();
+  levelAlong(mountainsJoin.stretch, GRAVEL_WIDTH, 0.5, { levels: mountainsJoin.levels });
+
   // --- The mountain tunnel ---------------------------------------------------------------------
 
   // The tunnel's mountain stands on the ground (see landmarks/vallavik.js), so its floor is laid
@@ -2560,6 +3009,7 @@ export function buildHeightField() {
     foothills: foothillsBox,
     footRail,
     tunnel: tunnelBox,
+    mountains: mountainsBox,
   };
 }
 
