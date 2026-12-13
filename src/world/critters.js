@@ -11,6 +11,7 @@ import { CAMP_TRAIL, LAKE, ROAD, ROCKTOWN } from './layout.js';
 import { OXBOW_LEVEL, terrainHeight, waterDepth, waterLevel } from './terrain.js';
 import { smoothstep } from '../core/math.js';
 import { createForestCritters } from './forestcritters.js';
+import { createGorgeCritters } from './gorgecritters.js';
 import {
   BATS,
   BEAVERS,
@@ -1032,6 +1033,7 @@ export function createCritters(scene) {
   const falcons = createFalcons(scene);
   const lizards = createLizards(scene);
   const forest = createForestCritters(scene);
+  const gorge = createGorgeCritters(scene);
   const kinds = [
     storks,
     heron,
@@ -1050,6 +1052,7 @@ export function createCritters(scene) {
     falcons,
     lizards,
     forest,
+    gorge,
   ];
   return {
     /** What the animals do at a honk. Returns the calls they make back. */
@@ -1077,6 +1080,7 @@ export function createCritters(scene) {
       falcons: falcons.getState(),
       lizards: lizards.getState(),
       forest: forest.getState(),
+      gorge: gorge.getState(),
     }),
   };
 }

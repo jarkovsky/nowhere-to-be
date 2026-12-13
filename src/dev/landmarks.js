@@ -77,6 +77,9 @@ import { buildWayside } from '../world/landmarks/wayside.js';
 import { buildAlpineWild } from '../world/landmarks/alpinewild.js';
 import { buildForestCanal } from '../world/landmarks/forestcanal.js';
 import { buildForestSites } from '../world/landmarks/forestsites.js';
+import { buildGorgeCastle } from '../world/landmarks/gorgecastle.js';
+import { buildGorgeDam } from '../world/landmarks/gorgedam.js';
+import { buildGorgeSites } from '../world/landmarks/gorgesites.js';
 import { buildHeaps } from '../world/heaps.js';
 import { buildMountainMine } from '../world/landmarks/mtnmine.js';
 import { buildMountainYard } from '../world/landmarks/mtnyard.js';
@@ -189,6 +192,9 @@ export const LANDMARKS = {
   mtnway: buildWayside,
   mtnwild: buildAlpineWild,
   forestsites: buildForestSites,
+  gorgecastle: buildGorgeCastle,
+  gorgedam: buildGorgeDam,
+  gorgesites: buildGorgeSites,
   forestcanal: (scene, obstacles) => {
     // The logs take their places on the canal on the first update.
     const canal = buildForestCanal(scene, obstacles);

@@ -98,6 +98,8 @@ test('every side track with rough ground is one of the tracks, away from its end
     'fishing',
     // The forest's hard trail has ten of its own.
     ...Array(10).fill('forest-trail'),
+    // And the gorge's, four.
+    ...Array(4).fill('gorge-trail'),
     'logging',
     'mine',
   ]);

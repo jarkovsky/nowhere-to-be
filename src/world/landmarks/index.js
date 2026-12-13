@@ -19,6 +19,9 @@ import { buildScrapyard } from './scrapyard.js';
 import { buildFootFarm } from './footfarm.js';
 import { buildForestCanal } from './forestcanal.js';
 import { buildForestSites } from './forestsites.js';
+import { buildGorgeCastle } from './gorgecastle.js';
+import { buildGorgeDam } from './gorgedam.js';
+import { buildGorgeSites } from './gorgesites.js';
 import { buildSawmill } from './sawmill.js';
 import { buildFootOrchard } from './footorchard.js';
 import { buildFootLookout } from './footlookout.js';
@@ -176,6 +179,9 @@ const LATER = new Set([
   'mtnwild',
   'forestcanal',
   'forestsites',
+  'gorgecastle',
+  'gorgedam',
+  'gorgesites',
   'islandtown',
   'islandwild',
   'volcano',
@@ -456,6 +462,11 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   // The forest's canal, with its logs, and its sites: the lodge, the tower, the meadow and the rest.
   const forestCanal = own('forestcanal', buildForestCanal, 0, 700);
   const forestSites = own('forestsites', buildForestSites, 20, 900);
+  // The gorge's dam with its power station, the castle on its crag, and its landings, the beavers'
+  // lodge, the lookout, the jetty and the boats on the water.
+  own('gorgedam', buildGorgeDam, 0, 900);
+  const gorgeCastle = own('gorgecastle', buildGorgeCastle, 0, 900);
+  const gorgeSites = own('gorgesites', buildGorgeSites, 30, 900);
   // The sea off the east coast, the harbour and the island (see harbour.js and island.js). The
   // sea is drawn from anywhere it is in view, so the world's edge never shows. The mountains hide
   // the harbour and the island from most of the valley, and they are drawn from the east of it; but
@@ -508,6 +519,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     ...(footChateau.roofs ?? []),
     ...(shipyard.roofs ?? []),
     ...(mtnMine.roofs ?? []),
+    ...(gorgeCastle.roofs ?? []),
   );
   return {
     /** Where each landmark stands and how far it reaches, by name: { group, sphere, near, shown }. */
@@ -670,6 +682,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.desert.near) desert.update(dt, night, player);
       if (near.forestcanal.near) forestCanal.update(dt);
       if (near.forestsites.near) forestSites.update(time, night);
+      if (near.gorgesites.near) gorgeSites.update(time);
       if (near.islandtown.near) islandTown.update?.(time, night);
       if (near.islandwild.near) islandWild.update?.(time, dt, player);
       if (near.volcano.near) volcano.update?.(time, night);

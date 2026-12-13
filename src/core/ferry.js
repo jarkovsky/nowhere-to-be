@@ -23,6 +23,8 @@ import { angleDelta, clamp, smoothstep } from './math.js';
 export const HULL = { halfLength: 22, halfBeam: 6.6, lanes: 5, deck: 0.9 };
 /** The island's ferry's hull: shorter, with the same deck and lanes. */
 export const ISLAND_HULL = { halfLength: 16, halfBeam: 6.6, lanes: 5, deck: 0.9 };
+/** The gorge's chain ferry: a pontoon with room for one car, and a trailer behind it, between low rails. */
+export const GORGE_HULL = { halfLength: 9, halfBeam: 3.6, lanes: 2.9, deck: 0.6 };
 /** The middles of the three lanes across the car deck (the island's ferry's are the same). */
 export const LANES = [(-HULL.lanes * 2) / 3, 0, (HULL.lanes * 2) / 3];
 /** How far a ramp reaches out from the end of the hull when it is down. */

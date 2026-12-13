@@ -78,6 +78,7 @@ import {
   outerRadius,
 } from './layout.js';
 import { MOUNTAINS } from './layout.js';
+import { GORGE, inGorge } from './layout.js';
 import { createPath } from './path.js';
 
 const HALF = WORLD_SIZE / 2;
@@ -1555,6 +1556,197 @@ const ringProfile = (() => {
     return sum / (2 * reach + 1);
   });
 })();
+
+// --- The gorge -----------------------------------------------------------------------------
+
+const GORGE_RIVER = RIVERS.find(river => river.id === 'gorge-river');
+const GORGE_RIVER_COARSE = coarsely(GORGE_RIVER.path);
+
+/**
+ * How much of the ground at a point is the gorge's: all of it inside its fence and in the
+ * mountains round it, none of it in the valley, into whose floor it eases where the road comes in
+ * through the neck, and none by the foothills' fence or the lakeland's.
+ */
+export function gorgeHold(x, z) {
+  const out = GORGE.outside(x, z);
+  if (out > 260) return 0;
+  const r = Math.hypot(x, z);
+  const inside = (1 - smoothstep(out, -30, 0)) * smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 25);
+  let beyond = smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 50) * (1 - smoothstep(out, 150, 250));
+  if (beyond > 0) {
+    const foothills = Math.hypot(x - FOOTHILLS.x, z - FOOTHILLS.z) - FOOTHILLS.radius;
+    const lakeland = Math.hypot(x - LAKELAND.x, z - LAKELAND.z) - LAKELAND.radius;
+    beyond *= smoothstep(foothills, 8, 26) * smoothstep(lakeland, 8, 24);
+  }
+  return Math.max(inside, beyond);
+}
+
+/** The lie of the land above the gorge: a rolling plateau, a little higher to the south. */
+function gorgeLie(x, z) {
+  const hills = (fractalNoise(x / 140 + 4.1, z / 140 + 7.3, 2, 6405) - 0.5) * 16;
+  const hummocks = (valueNoise(x / 37, z / 37, 6407) - 0.5) * 3;
+  const south = clamp((z - GORGE.z) / 240, -1, 1) * 4;
+  return GORGE.rim + south + hills + hummocks;
+}
+
+/**
+ * How far a point is from the reservoir's water (negative in it), and whether it is on the far,
+ * south side of the main valley, where a shelf runs along above the water for the shore's track.
+ */
+function gorgeShore(x, z) {
+  const out = GORGE.waterOut(x, z);
+  if (out > 160) return { out, far: 0 };
+  let [best, disc] = [Infinity, null];
+  for (const d of GORGE.shoreDiscs) {
+    const gap = Math.hypot(x - d.x, z - d.z) - d.r;
+    if (gap < best) [best, disc] = [gap, d];
+  }
+  // The main valley and the west arm run west to east; their far shore is the one to the south.
+  const along = disc ? (z - disc.z) / Math.max(1, Math.hypot(x - disc.x, z - disc.z)) : 0;
+  const far = disc ? smoothstep(along, 0.25, 0.75) * smoothstep(disc.z, 1300, 1340) : 0;
+  return { out, far };
+}
+
+/**
+ * The height of the river's water `s` metres down it below the dam: from the stilling pool at the
+ * foot of the spillway, falling gently past the power station and the ford, and more quickly out
+ * through the mountains. Level where the trail fords it. Its floor lies 0.4 m higher.
+ */
+const GORGE_WATER = (() => {
+  const { path } = GORGE_RIVER;
+  const keys = [
+    [0, 36.5],
+    [80, 35.8],
+    [170, 34.6],
+    [250, 32],
+    [path.length, 28],
+  ];
+  const at = s => {
+    const k = keys.findIndex(([ks]) => ks >= s);
+    if (k <= 0) return keys[Math.max(0, k)][1];
+    const [[s0, h0], [s1, h1]] = [keys[k - 1], keys[k]];
+    return lerp(h0, h1, (s - s0) / (s1 - s0));
+  };
+  const water = path.samples.map(p => at(p.s));
+  for (const site of GORGE_RIVER.sites.filter(site => site.kind !== 'pool')) {
+    const level = water[Math.round(site.s / path.spacing)];
+    path.samples.forEach(({ s }, i) => {
+      water[i] = lerp(water[i], level, 1 - smoothstep(Math.abs(s - site.s), 8, 24));
+    });
+  }
+  let lowest = Infinity;
+  return water.map(h => (lowest = Math.min(lowest, h)));
+})();
+/** The floor of the river's valley below the dam `s` metres down it. */
+const damRiverFloor = s =>
+  GORGE_WATER[clamp(Math.round(s / GORGE_RIVER.path.spacing), 0, GORGE_WATER.length - 1)] + 0.4;
+
+/**
+ * The ridge between the two arms that the castle's way runs down: from the plateau to the saddle
+ * behind the castle's crag, falling away steeply to the water either side.
+ */
+const CASTLE_RIDGE = { from: [-246, 1226], to: [GORGE.saddle.x, GORGE.saddle.z], top: [90, GORGE.saddle.height] };
+
+/**
+ * The gorge's ground before its ways are laid: the rolling plateau; the reservoir's valley cut
+ * down into it, its walls steep and rocky but for a shelf along the far shore; the ridge down to
+ * the castle's crag; the river's narrow gorge below the dam; the dam itself, its crest level with
+ * the road over it and its downstream face falling to the river; the gap the road comes through;
+ * and round it all the foot of the mountains, climbing steeply beyond the fence.
+ */
+function gorgeGround(x, z) {
+  let h = gorgeLie(x, z);
+  // The ridge to the castle.
+  {
+    const [[x0, z0], [x1, z1]] = [CASTLE_RIDGE.from, CASTLE_RIDGE.to];
+    const [dx, dz] = [x1 - x0, z1 - z0];
+    const t = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz), 0, 1.4);
+    const across = Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t));
+    if (across < 90) {
+      const top = lerp(CASTLE_RIDGE.top[0], CASTLE_RIDGE.top[1], Math.min(1, t));
+      h = Math.min(h, top + Math.max(0, across - 8) * 0.45);
+    }
+  }
+  // The reservoir's valley.
+  const { out: wet, far } = gorgeShore(x, z);
+  if (wet < 160) {
+    const { level } = GORGE;
+    if (wet < 0) h = Math.min(h, level - Math.min(14, 1.2 + 0.45 * -wet));
+    else {
+      const shelf = lerp(3, 30, far);
+      // Faces of bare rock here and there, steeper than the wooded slopes between them.
+      const rock = smoothstep(valueNoise(x / 48, z / 48, 6409), 0.55, 0.75);
+      const slope = lerp(0.75, 1.6, rock);
+      const wall = level + 0.45 + Math.min(wet, shelf) * 0.16 + Math.max(0, wet - shelf) * slope;
+      h = Math.min(h, wall);
+    }
+  }
+  // The castle's crag, standing up out of the water where the arms meet.
+  {
+    const { castle } = GORGE;
+    const d = Math.hypot(x - castle.x, z - castle.z);
+    if (d < 60) {
+      const knobs = 1.5 * (valueNoise(x / 7, z / 7, 6411) - 0.5);
+      h = Math.max(h, castle.height - 0.5 - Math.max(0, d - castle.walls - 2) * 2.2 + knobs * smoothstep(d, 20, 26));
+    }
+  }
+  // The river's gorge below the dam.
+  const near = closest(GORGE_RIVER_COARSE.path, GORGE_RIVER_COARSE.box, x, z, 120);
+  const river = near ? GORGE_RIVER.path.nearest(x, z) : null;
+  if (river) {
+    const { s, side, distance } = river;
+    // Wide enough on its near side for the trail along the gravel bar, and only below the dam.
+    const flat = side > 0 ? 15 : 9;
+    const slope = side > 0 ? 0.7 : 0.95;
+    const below = smoothstep(GORGE.dam.local(x, z).out, GORGE.dam.half - 2, GORGE.dam.half + 6);
+    h = lerp(h, Math.min(h, damRiverFloor(s) + 0.5 + Math.max(0, distance - flat) * slope), below);
+  }
+  // The dam: its crest level across the valley between the hillsides, and its downstream face.
+  {
+    const { dam } = GORGE;
+    const { out, turn } = dam.local(x, z);
+    const span = 1 - smoothstep(Math.abs(turn), dam.to + 0.01, dam.to + 0.06);
+    if (span > 0 && out > -dam.half - 6 && out < dam.toe + 4) {
+      let wall = -Infinity;
+      if (Math.abs(out) <= dam.half + 0.5) wall = dam.crest - 0.05;
+      else if (out > dam.half) wall = dam.crest - (out - dam.half) / dam.batter;
+      h = lerp(h, Math.max(h, wall), span);
+    }
+  }
+  // The gap the road comes through, down from the valley's floor to the pass and on to the plateau.
+  {
+    const { road, pass, neck } = GORGE;
+    if (z < pass.z + 120 && Math.abs(x - pass.x) < 140) {
+      const { s, distance } = road.nearest(x, z);
+      if (s < neck.to + 80) {
+        const floor = pass.height - Math.max(0, pass.s - s) * 0.1;
+        h = Math.min(h, floor + Math.max(0, distance - 14) * 0.45);
+      }
+    }
+  }
+  return h + gorgeMountains(x, z) * smoothstep(wet, 6, 30);
+}
+
+/** How much the foot of the mountains round the fence rises, but none in the gap where the road comes in. */
+function gorgeMountains(x, z) {
+  const out = GORGE.outside(x, z);
+  if (out < -90) return 0;
+  const { road, neck } = GORGE;
+  let open = 0;
+  if (z < 1200 && Math.abs(x) < 160) {
+    const { s, distance } = road.nearest(x, z);
+    if (s < neck.to + 40) open = 1 - smoothstep(distance, 30, 80);
+  }
+  if (open >= 1) return 0;
+  const warp = (fractalNoise(x / 150 + 3.3, z / 150 + 1.9, 2, 6413) - 0.5) * 40 * smoothstep(out, -80, 0);
+  const far = out + warp;
+  const turn = Math.atan2(z - GORGE.z, x - GORGE.x);
+  const lobes = 0.5 + 0.3 * Math.sin(turn * 5 + 1.1) + 0.2 * Math.sin(turn * 11 + 0.3);
+  const hills = 6 * smoothstep(far, -70, -15) * (0.3 + 1.4 * valueNoise(x / 120, z / 120, 6415));
+  const foot = softplus((far + 10) / 15) * 15 * (0.5 + 0.15 * lobes);
+  const crags = softplus((far - 110) / 40) * 40 * 0.4 + jaggedPeaks(x, z, 0.45 * smoothstep(far, 70, 220));
+  return (hills + foot + crags) * (1 - open);
+}
 
 /** The landscape before the farmland is levelled and the lake dug out. */
 function roughHeight(x, z) {
@@ -3888,6 +4080,248 @@ export function buildHeightField() {
     });
   }
 
+  // --- The gorge -------------------------------------------------------------------------------
+
+  // The gorge is laid after the harbour, in the same way as the forest: its ground, the river below
+  // the dam, its road, its tracks and its sites, then the river's channel and the reservoir's bed
+  // again. The land as it was before, wherever the gorge changes it, is kept for placing the
+  // valley's scenery by (see placementHeight).
+  const gorgeBox = (() => {
+    let [ix0, ix1, iz0, iz1] = [GRID, 0, GRID, 0];
+    const reach = [GORGE.half + GORGE.radius + 270, GORGE.radius + 270];
+    const [fromX, toX] = [gridCoordinate(GORGE.x - reach[0]), gridCoordinate(GORGE.x + reach[0])].map(Math.round);
+    const [fromZ, toZ] = [gridCoordinate(GORGE.z - reach[1]), gridCoordinate(GORGE.z + reach[1])].map(Math.round);
+    for (let iz = Math.max(0, fromZ); iz <= Math.min(GRID - 1, toZ); iz++) {
+      for (let ix = Math.max(0, fromX); ix <= Math.min(GRID - 1, toX); ix++) {
+        if (gorgeHold(AXIS[ix], AXIS[iz]) <= 0) continue;
+        [ix0, ix1] = [Math.min(ix0, ix), Math.max(ix1, ix)];
+        [iz0, iz1] = [Math.min(iz0, iz), Math.max(iz1, iz)];
+      }
+    }
+    // Its road reaches back into the valley, and the banks it is laid on reach out either side of it.
+    for (const { x, z } of GORGE.road.samples) {
+      [ix0, ix1] = [
+        Math.min(ix0, Math.floor(gridCoordinate(x - 60))),
+        Math.max(ix1, Math.ceil(gridCoordinate(x + 60))),
+      ];
+      [iz0, iz1] = [
+        Math.min(iz0, Math.floor(gridCoordinate(z - 60))),
+        Math.max(iz1, Math.ceil(gridCoordinate(z + 60))),
+      ];
+    }
+    [ix0, iz0] = [Math.max(0, ix0 - 4), Math.max(0, iz0 - 4)];
+    [ix1, iz1] = [Math.min(GRID - 1, ix1 + 4), Math.min(GRID - 1, iz1 + 4)];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) before[(iz - iz0) * columns + ix - ix0] = heights[iz * GRID + ix];
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  })();
+  for (let iz = gorgeBox.iz0; iz <= gorgeBox.iz1; iz++) {
+    for (let ix = gorgeBox.ix0; ix <= gorgeBox.ix1; ix++) {
+      const [x, z] = [AXIS[ix], AXIS[iz]];
+      const hold = gorgeHold(x, z);
+      if (hold > 0) heights[iz * GRID + ix] = lerp(heights[iz * GRID + ix], gorgeGround(x, z), hold);
+    }
+  }
+  // The river below the dam runs down the floor of its gorge, which is cut already.
+  riverFloors[RIVERS.indexOf(GORGE_RIVER)] = GORGE_WATER.map(h => h + 0.4);
+  riverWater[RIVERS.indexOf(GORGE_RIVER)] = [...GORGE_WATER];
+  {
+    const before = FORDS.length;
+    findFords(GORGE_RIVER);
+    for (let i = FORDS.length - 1; i > before; i--) {
+      const [ford, earlier] = [FORDS[i], FORDS[i - 1]];
+      if (earlier.river === GORGE_RIVER && earlier.path === ford.path && ford.s - earlier.s < 12) FORDS.splice(i, 1);
+    }
+    levelValley(GORGE_RIVER);
+  }
+  // The outer road where the gorge's road leaves it, as it is, to put back once that is laid.
+  const gorgeJoin = (() => {
+    const { s } = OUTER_ROAD.nearest(GORGE.road.samples[0].x, GORGE.road.samples[0].z);
+    return roadStretch(OUTER_ROAD, GRAVEL_WIDTH(), s - 50, s + 50);
+  })();
+  const gorgePads = PADS.filter(pad => pad.laid === 'gorge');
+  // The dam's downstream face, to put back once the road along its crest and the river's channel
+  // at its foot are laid, a little under the face so that the dam is drawn over it: its top all
+  // along, and the rest of it under the spillway, where the channel was dug into its foot; but not
+  // at its ends, where the hillsides stand higher than the face.
+  const gorgeDamFace = (() => {
+    const { dam } = GORGE;
+    const kept = new Map();
+    const middle = dam.at(0, dam.toe / 2);
+    forEachVertexNear(middle.x, middle.z, 80, (vertex, x, z) => {
+      const { out, turn } = dam.local(x, z);
+      if (Math.abs(turn) > dam.to - 0.02 || out < dam.half + 0.6 || out > dam.toe - 0.5) return;
+      if (out > dam.half + 4 && Math.abs(turn) * dam.r > 9) return;
+      const face = dam.crest - (out - dam.half) / dam.batter;
+      if (heights[vertex] < face + 0.05) kept.set(vertex, face - 0.3);
+    });
+    return kept;
+  })();
+  flattenPads(gorgePads);
+  const gorgeJunctions = [];
+  /** The levels each way was laid to, to lay them again over the sites and the junctions once all are laid. */
+  const gorgeLaid = { road: null, tracks: [] };
+  /**
+   * The stretch of the hard trail along the gravel bar beside the river below the dam, from where
+   * it comes down to the water to a little short of the ford, held a little above the water.
+   */
+  const trailBar = (() => {
+    const path = TRACKS.find(t => t.id === 'gorge-trail').path;
+    const ford = (p => path.nearest(p.x, p.z).s)(GORGE_RIVER.path.at(GORGE.fordAt));
+    const water = s => {
+      const { x, z } = path.at(s);
+      return damRiverFloor(GORGE_RIVER.path.nearest(x, z).s) + 0.5;
+    };
+    const from = path.nearest(...(p => [p.x, p.z])(GORGE_RIVER.path.offset(GORGE.barFrom, 9))).s;
+    return { from, to: ford - 12, level: water };
+  })();
+  {
+    const { road, dam, yard, castle, station, pass, cobbles } = GORGE;
+    const track = id => TRACKS.find(t => t.id === id);
+    // The road in: from the outer road across the valley's floor, over the pass, down the valley's
+    // side and level across the dam's crest to the yard at its far end.
+    gorgeLaid.road = levelAlong(road, GRAVEL_WIDTH, 10, {
+      banks: GRAVEL_GRADE.banks,
+      levels: heldProfile(
+        road,
+        groundAlong(road, GRAVEL_GRADE.window),
+        [
+          { from: 0, to: 0, level: sampleGrid(road.samples[0].x, road.samples[0].z) },
+          { from: pass.s - 6, to: pass.s + 6, level: pass.height },
+          { from: dam.road.from - 4, to: road.length, level: GORGE.crest },
+        ],
+        0.11,
+      ),
+    });
+    const meets = (id, onto) => {
+      const { path, width } = onto === 'road' ? { path: road, width: GRAVEL_WIDTH() } : track(onto);
+      for (const end of [0, track(id).path.length]) {
+        const p = track(id).path.at(end);
+        const near = path.nearest(p.x, p.z);
+        if (near.distance < 1) gorgeJunctions.push(roadStretch(path, width + 1, near.s - 30, near.s + 30));
+      }
+    };
+    for (const id of ['gorge-castle', 'gorge-station', 'gorge-lookout']) meets(id, 'road');
+    meets('gorge-ferry', 'gorge-castle');
+    // Each end lies on the way or the yard it meets for its first few metres, as that now lies.
+    const ends = path => {
+      const ground = s => sampleGrid(path.at(s).x, path.at(s).z);
+      return [
+        { from: 0, to: 5, level: ground },
+        { from: path.length - 5, to: path.length + 1, level: ground },
+      ];
+    };
+    const lay = (id, { window = 14, holds, falloff = 6 } = {}) => {
+      const { path, grade, width } = track(id);
+      const levels = heldProfile(path, groundAlong(path, window), holds ?? ends(path), grade);
+      levelAlong(path, () => width, falloff, { banks: 0.8, levels });
+      gorgeLaid.tracks.push({ path, width, levels });
+    };
+    const { level } = GORGE;
+    {
+      const path = track('gorge-castle').path;
+      lay('gorge-castle', {
+        window: 16,
+        holds: [
+          ends(path)[0],
+          { from: cobbles.from - 4, to: cobbles.from + 4, level: GORGE.saddle.height },
+          { from: path.length - castle.radius - 4, to: path.length + 1, level: castle.height },
+        ],
+      });
+    }
+    {
+      const path = track('gorge-ferry').path;
+      lay('gorge-ferry', {
+        holds: [ends(path)[0], { from: path.length - 10, to: path.length + 1, level: level + 0.5 }],
+      });
+    }
+    {
+      const path = track('gorge-shore').path;
+      lay('gorge-shore', {
+        window: 18,
+        holds: [
+          { from: 0, to: 10, level: level + 0.5 },
+          { from: path.length - yard.radius, to: path.length + 1, level: GORGE.crest },
+        ],
+      });
+    }
+    {
+      const path = track('gorge-station').path;
+      lay('gorge-station', {
+        holds: [ends(path)[0], { from: path.length - station.radius, to: path.length + 1, level: station.height }],
+      });
+    }
+    lay('gorge-lookout');
+    // The hard trail keeps close to the lie of the land, bumps and all, and level with the yard
+    // and the power station's yard at its ends.
+    {
+      const path = track('gorge-trail').path;
+      lay('gorge-trail', {
+        window: 6,
+        falloff: 4,
+        holds: [
+          { from: 0, to: 4, level: GORGE.crest },
+          { from: trailBar.from, to: trailBar.to, level: trailBar.level },
+          { from: path.length - 6, to: path.length + 1, level: station.height },
+        ],
+      });
+    }
+    for (const entry of ROUGH_GROUND.filter(rough => rough.laid === 'gorge' && rough.dig)) {
+      for (const [vertex] of nearestSamples(entry.path, entry.half + 3)) {
+        const { s, side } = entry.path.nearest(AXIS[vertex % GRID], AXIS[Math.floor(vertex / GRID)]);
+        heights[vertex] -= entry.dig(s, side);
+      }
+    }
+  }
+  for (const { stretch, width, levels } of gorgeJunctions) levelAlong(stretch, () => width, 2, { levels });
+  flattenPads(gorgePads);
+  // Each way again as it was laid, so that none is tipped by a site's edge or by a way laid after
+  // it where they meet: the last laid first, so that a way others leave is laid after them, and
+  // the road last, which every track meets.
+  for (const { path, width, levels } of gorgeLaid.tracks.toReversed()) levelAlong(path, () => width, 1.5, { levels });
+  levelAlong(GORGE.road, GRAVEL_WIDTH, 1.5, { levels: gorgeLaid.road });
+  levelAlong(gorgeJoin.stretch, GRAVEL_WIDTH, 0.5, { levels: gorgeJoin.levels });
+  // The river's channel, and the trail put back across it where it fords it and along the bar.
+  {
+    const crossings = FORDS.filter(ford => ford.river === GORGE_RIVER).map(fordStretch);
+    const trail = TRACKS.find(t => t.id === 'gorge-trail');
+    crossings.push(roadStretch(trail.path, trail.width, trailBar.from, trailBar.to));
+    digChannel(GORGE_RIVER);
+    for (const { stretch, width, levels } of crossings) levelAlong(stretch, () => width, 3, { levels });
+  }
+  // The reservoir's bed again, wherever a way or a bank was laid out over its water; and at the
+  // ferry's landings a slipway, falling a metre in four from the end of the way under the quay's
+  // steel ramp and into the water, so the ramp lies over it and the pontoon floats off its end.
+  {
+    const { ferry, level } = GORGE;
+    const slip = (x, z) => {
+      for (const { x: qx, z: qz, rotation, width } of ferry.quays) {
+        const [dx, dz] = [x - qx, z - qz];
+        const along = dx * Math.sin(rotation) + dz * Math.cos(rotation);
+        const across = dx * Math.cos(rotation) - dz * Math.sin(rotation);
+        if (along > -1 && along < 30 && Math.abs(across) < width / 2 + 3)
+          return level + 0.5 - Math.max(0, along) * 0.25 - Math.max(0, Math.abs(across) - width / 2) * 0.5;
+      }
+      return null;
+    };
+    for (let iz = gorgeBox.iz0; iz <= gorgeBox.iz1; iz++) {
+      for (let ix = gorgeBox.ix0; ix <= gorgeBox.ix1; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        if (!inGorge(x, z)) continue;
+        const wet = GORGE.waterOut(x, z);
+        const bed = level - Math.min(14, 1.2 + 0.45 * -wet);
+        const slipway = slip(x, z);
+        const i = iz * GRID + ix;
+        if (slipway !== null) heights[i] = Math.min(heights[i], Math.max(slipway, bed));
+        else if (wet < -1) heights[i] = Math.min(heights[i], bed);
+      }
+    }
+  }
+  for (const [vertex, height] of gorgeDamFace) heights[vertex] = height;
+
   // --- The mountain tunnel ---------------------------------------------------------------------
 
   // The tunnel's mountain stands on the ground (see landmarks/vallavik.js), so its floor is laid
@@ -3956,6 +4390,7 @@ export function buildHeightField() {
     tunnel: tunnelBox,
     mountains: mountainsBox,
     east: eastBox,
+    gorge: gorgeBox,
   };
 }
 

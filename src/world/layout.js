@@ -1,7 +1,7 @@
 // Where everything in the valley is. Pure data, so tests and the renderer
 // agree on the same coordinates. +X is east, +Z is south, heights are metres.
 import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../core/math.js';
-import { HULL, RAMP } from '../core/ferry.js';
+import { GORGE_HULL, HULL, RAMP } from '../core/ferry.js';
 import { createPath, headingOf } from './path.js';
 import { localFrame } from './build.js';
 
@@ -3588,6 +3588,454 @@ export function inMountains(x, z, margin = 0) {
 // The mountains' road is gravel, as the others into the lands are.
 GRAVEL.push(MOUNTAINS.road);
 
+// --- The gorge -------------------------------------------------------------------------------
+// A land of its own beyond the fence in the far south, over a low pass from the outer road: a
+// reservoir winding between steep wooded slopes and faces of grey rock, held at its east end by a
+// curved concrete dam. The water fills a deep river valley and the mouth of a side valley that
+// joins it from the north, and on the crag between the two arms where they meet stands a castle,
+// a tall round tower over its walls, reached by a steep cobbled way along the ridge behind it.
+// Below the dam the river runs on down a narrow gorge, past the power station at the dam's foot,
+// and out through the mountains in the south-east. A gravel road comes over the pass, down along
+// the valley's side and across the dam's crest to a yard at its far end; a track goes down to the
+// power station, another along the far shore to a little chain ferry over the west arm, which
+// carries a car across to the foot of the castle's ridge, and a hard trail goes down through the
+// woods to the river below the dam, along a gravel bar and through a ford. (After the Vltava's
+// gorge at Orlík and Zvíkov: the dam at Orlík, the castle on its rock where the Otava meets the
+// Vltava, and the small cable ferries that cross the reservoir.)
+//
+// The land is square to the world, so places in it are given in the world's own frame: x east
+// and z south. Its fence is a capsule, long from west to east.
+
+export const GORGE = (() => {
+  const [x, z] = [-60, 1340];
+  /** Half the length of the straight between its two round ends, and the radius of those. */
+  const [half, radius] = [170, 260];
+  /** How far outside its fence a point is, in metres: negative inside it. */
+  const outside = (px, pz) => Math.hypot(Math.max(0, Math.abs(px - x) - half), pz - z) - radius;
+  /** The point `t` of the way round its fence (from 0 to 1, from the north-east, eastward round by the south), `out` metres outside it. */
+  const fenceAt = (t, out = 0) => {
+    const r = radius + out;
+    const legs = [
+      { length: Math.PI * r, centre: [x + half, z], start: -Math.PI / 2 },
+      { length: 2 * half, from: [x + half, z + r], to: [x - half, z + r] },
+      { length: Math.PI * r, centre: [x - half, z], start: Math.PI / 2 },
+      { length: 2 * half, from: [x - half, z - r], to: [x + half, z - r] },
+    ];
+    let d = (((t % 1) + 1) % 1) * legs.reduce((sum, leg) => sum + leg.length, 0);
+    for (const leg of legs) {
+      if (d > leg.length && leg !== legs.at(-1)) {
+        d -= leg.length;
+        continue;
+      }
+      const k = Math.min(1, d / leg.length);
+      if (leg.centre) {
+        const angle = leg.start + k * Math.PI;
+        return { x: leg.centre[0] + Math.cos(angle) * r, z: leg.centre[1] + Math.sin(angle) * r };
+      }
+      return { x: lerp(leg.from[0], leg.to[0], k), z: lerp(leg.from[1], leg.to[1], k) };
+    }
+    return { x, z };
+  };
+  /** How long its fence is round, `out` metres outside it. */
+  const fenceLength = (out = 0) => 4 * half + 2 * Math.PI * (radius + out);
+  const way = (corners, round) => createPath(footWay(corners, round).points);
+  /** The point on `path` nearest (px, pz), as [x, z], to start or end a way on it. */
+  const on = (path, px, pz) => {
+    const { sample } = path.nearest(px, pz);
+    return [sample.x, sample.z];
+  };
+  /** A site at (px, pz) whose front (its own +Z) faces (tx, tz): { x, z, rotation }, turned about Y as a model is. */
+  const site = ([px, pz], [tx, tz], more = {}) => ({ x: px, z: pz, rotation: Math.atan2(tx - px, tz - pz), ...more });
+
+  /** The reservoir's water, the dam's crest road a little above it, and the lie of the land above the valley. */
+  const level = 60;
+  const crest = 62.5;
+  const rim = 92;
+
+  /**
+   * The dam: a wall curved round the arc of a circle about (cx, cz), convex to the water upstream
+   * (west), its crest from `from` to `to` radians round from due west, `half` metres either side
+   * of the arc's line, its upstream face straight down into the water and its downstream face
+   * battered down to the river `foot` metres up, `batter` metres out for every metre down.
+   */
+  const dam = { cx: 348, cz: 1345, r: 156, from: -0.37, to: 0.37, half: 5, crest, foot: 36.5, batter: 0.72 };
+  /** A point on the dam's line `turn` radians round from its middle, `out` metres downstream of it. */
+  dam.at = (turn, out = 0) => ({
+    x: dam.cx - (dam.r - out) * Math.cos(turn),
+    z: dam.cz + (dam.r - out) * Math.sin(turn),
+  });
+  /** Where a point lies by the dam: `out` metres downstream of its line, `turn` radians round. */
+  dam.local = (px, pz) => ({
+    out: dam.r - Math.hypot(px - dam.cx, pz - dam.cz),
+    turn: Math.atan2(pz - dam.cz, dam.cx - px),
+  });
+  /** How far the downstream face reaches out from the line, down to the river. */
+  dam.toe = dam.half + (crest - dam.foot) * dam.batter;
+
+  /**
+   * The reservoir's arms, as lines down their middles with how far the water reaches either side
+   * at each point: the main valley from the dam west past the confluence and up the west arm, and
+   * the side valley's arm from the confluence north, each narrowing to nothing at its head.
+   */
+  const armLines = [
+    [
+      [dam.at(0, -dam.half - 1).x, dam.cz, 50],
+      [150, 1349, 52],
+      [100, 1339, 50],
+      [50, 1354, 50],
+      [0, 1384, 50],
+      [-55, 1396, 48],
+      [-110, 1388, 46],
+      [-170, 1406, 42],
+      [-230, 1421, 38],
+      [-290, 1425, 34],
+      [-345, 1414, 24],
+      [-385, 1402, 10],
+      [-405, 1398, 0],
+    ],
+    [
+      [-110, 1388, 40],
+      [-118, 1330, 34],
+      [-113, 1272, 30],
+      [-97, 1218, 20],
+      [-84, 1184, 7],
+      [-80, 1172, 0],
+    ],
+  ];
+  /** Points down each arm 4 m apart, each with how far the water reaches round it, the shore wandering a little. */
+  const shoreDiscs = armLines.flatMap((points, arm) => {
+    const path = createPath(
+      points.map(([px, pz]) => [px, pz]),
+      { spacing: 4 },
+    );
+    const at = points.map(([px, pz]) => path.nearest(px, pz).s);
+    const reach = s => {
+      const k = at.findIndex(ks => ks >= s);
+      if (k <= 0) return points[Math.max(0, k)][2];
+      return lerp(points[k - 1][2], points[k][2], (s - at[k - 1]) / (at[k] - at[k - 1]));
+    };
+    return path.samples.map(p => {
+      const base = reach(p.s);
+      const wander = (2.6 * Math.sin(p.s / 29 + arm * 2.1) + 1.4 * Math.sin(p.s / 11 + arm)) * Math.min(1, base / 20);
+      return { x: p.x, z: p.z, r: Math.max(0, base + wander) };
+    });
+  });
+  const shoreBox = shoreDiscs.reduce(
+    (b, d) => ({
+      x0: Math.min(b.x0, d.x - d.r),
+      x1: Math.max(b.x1, d.x + d.r),
+      z0: Math.min(b.z0, d.z - d.r),
+      z1: Math.max(b.z1, d.z + d.r),
+    }),
+    { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity },
+  );
+  /**
+   * How far outside the reservoir's water a point is, in metres: negative in it. More than 150 m
+   * from it the answer is only a lower bound. The water stops at the dam's upstream face.
+   */
+  const waterOut = (px, pz) => {
+    const off = Math.max(shoreBox.x0 - px, px - shoreBox.x1, shoreBox.z0 - pz, pz - shoreBox.z1);
+    if (off > 150) return off;
+    let best = Infinity;
+    for (const d of shoreDiscs) {
+      const gap = Math.hypot(px - d.x, pz - d.z) - d.r;
+      if (gap < best) best = gap;
+    }
+    // Downstream of the dam's upstream face there is none.
+    return Math.max(best, dam.half + dam.local(px, pz).out);
+  };
+
+  // The road in: south from the outer road across the valley's floor, over the pass in the
+  // mountains round the valley, down along the north side of the main valley high above the water
+  // and across the dam's crest to the yard at its far end.
+  const join = OUTER_ROAD.nearest(15, 850).sample;
+  /** The yard at the dam's south end, where the road ends and the ways down to the river and along the shore begin. */
+  const yard = { x: 222, z: 1424, radius: 14 };
+  const crestPoints = Array.from({ length: 11 }, (_, k) => {
+    const p = dam.at(lerp(dam.from, dam.to, k / 10));
+    return [p.x, p.z, 8];
+  });
+  const road = way(
+    [
+      [join.x, join.z],
+      [14, 905],
+      [10, 975, 60],
+      [4, 1040, 60],
+      [2, 1088, 50],
+      [20, 1140, 50],
+      [62, 1188, 60],
+      [114, 1226, 60],
+      [162, 1255, 40],
+      [190, 1268, 20],
+      ...crestPoints,
+      [210, 1414, 12],
+      [yard.x, yard.z],
+    ],
+    40,
+  );
+  const roadAt = (px, pz) => road.nearest(px, pz).s;
+  /** Where the road runs along the dam's crest, by distance along it. */
+  dam.road = { from: roadAt(crestPoints[0][0], crestPoints[0][1]), to: roadAt(crestPoints[10][0], crestPoints[10][1]) };
+  /** The pass, the road's highest point, where it comes through the mountains round the valley. */
+  const pass = { ...road.at(roadAt(2, 1080)), s: roadAt(2, 1080), height: 87 };
+  /** The neck: where the road comes through the valley's mountains, a corridor `width` metres either side of it. */
+  const neck = { from: roadAt(10, 975), to: roadAt(14, 1125), width: 26 };
+
+  /**
+   * The castle on its crag between the arms where they meet: its courtyard, level, a little over
+   * 15 m round inside its walls, and how high it lies; the gate in its walls towards the ridge
+   * the way comes along, and the tall round tower on the far side, over the water.
+   */
+  const castle = { x: -190, z: 1332, radius: 15, walls: 18.5, height: 84 };
+  castle.gate = { ...site([castle.x - 13, castle.z - 12], [castle.x, castle.z]) };
+  castle.tower = { x: castle.x + 12.5, z: castle.z + 11, radius: 5.2, height: 30 };
+  /** The saddle on the ridge behind the castle, where the way dips before it climbs to the gate. */
+  const saddle = { x: -226, z: 1290, height: 79 };
+
+  // The castle's way: off the road below the pass, west round the head of the north arm, along
+  // the plateau and down the ridge to the saddle, then up the steep cobbled stretch to the gate and
+  // into the courtyard.
+  const castleWay = way(
+    [
+      on(road, 6, 1112),
+      [-30, 1134],
+      [-90, 1140, 50],
+      [-150, 1164, 50],
+      [-198, 1206, 40],
+      [-232, 1250, 30],
+      [saddle.x, saddle.z, 20],
+      [castle.gate.x, castle.gate.z, 12],
+      [castle.x, castle.z],
+    ],
+    30,
+  );
+  /** Where the cobbles start, by distance along the castle's way: from the saddle to the gate. */
+  const cobbles = { from: castleWay.nearest(saddle.x, saddle.z).s - 6, to: castleWay.length };
+
+  /**
+   * The chain ferry across the west arm, from the foot of the castle's ridge to the far shore: its
+   * two landings, each a slipway down into the water facing across, and the way it is hauled along
+   * its cable between them.
+   */
+  const ferry = (() => {
+    const [nx, nz] = [-258, 1386];
+    const [sx, sz] = [-258, 1458];
+    const north = { x: nx, z: nz, rotation: Math.atan2(sx - nx, sz - nz) };
+    const south = { x: sx, z: sz, rotation: Math.atan2(nx - sx, nz - sz) };
+    // A steel ramp out from each landing, as at the fjord's quays but for the pontoon's one lane,
+    // and the way it is hauled along its cable between them, from the north landing's berth.
+    const quays = [north, south].map(l => ferryQuay(l.x, l.z, l.rotation, level, GORGE_HULL));
+    const route = createPath(
+      [0, 0.5, 1].map(t => [lerp(quays[0].dock.x, quays[1].dock.x, t), lerp(quays[0].dock.z, quays[1].dock.z, t)]),
+      { spacing: 1 },
+    );
+    return { north, south, width: 7, quays, route };
+  })();
+  /** The ferryman's hut beside each landing, the way down to the north landing, and the yard at the top of it. */
+  const ferryWay = way(
+    [
+      on(castleWay, -228, 1248),
+      [-262, 1262, 30],
+      [-290, 1300, 30],
+      [-292, 1338, 25],
+      [-272, 1366, 18],
+      [ferry.north.x, ferry.north.z - 10],
+      [ferry.north.x, ferry.north.z],
+    ],
+    25,
+  );
+
+  // Along the far shore: from the ferry's south landing east above the water, round the bend
+  // below the castle and along the main valley to the yard at the dam's south end.
+  const shoreWay = way(
+    [
+      [ferry.south.x, ferry.south.z],
+      [ferry.south.x, ferry.south.z + 10],
+      [-232, 1478, 20],
+      [-176, 1470, 50],
+      [-120, 1458, 60],
+      [-62, 1462, 60],
+      [-6, 1452, 60],
+      [46, 1428, 50],
+      [100, 1410, 50],
+      [150, 1418, 40],
+      [188, 1426, 30],
+      [yard.x, yard.z],
+    ],
+    40,
+  );
+  /** The landing stage on the far shore, with boats moored at it and a few tents on the meadow behind. */
+  const marina = { x: -66, z: 1478, radius: 13 };
+  const jetty = { x: -66, z: 1452, heading: 0, length: 18 };
+
+  // Down to the power station at the dam's foot: off the road at the dam's north end, east along
+  // the valley's side below the plateau, round a hairpin and back down to the river bank.
+  const station = { x: 240, z: 1322, radius: 12, height: 38.6 };
+  const stationWay = way(
+    [
+      on(road, 200, 1276),
+      [228, 1272, 20],
+      [266, 1278, 30],
+      [298, 1300, 12],
+      [302, 1320, 10],
+      [272, 1317, 14],
+      [station.x, station.z],
+    ],
+    25,
+  );
+
+  /** The river below the dam: from the foot of its spillway down the gorge and out through the mountains in the south-east. */
+  const river = [
+    [dam.at(0, dam.toe + 1).x, dam.cz],
+    [242, 1350],
+    [265, 1366],
+    [290, 1386],
+    [314, 1410],
+    [333, 1444],
+    [346, 1488],
+    [356, 1536],
+    [364, 1586],
+    [370, 1626],
+  ];
+  const riverPath = createPath(river, { spacing: 1.5 });
+
+  // The hard trail: out of the yard at the dam's south end, down through the woods in loops over
+  // rock steps and roots to the river, upstream along the gravel bar on its near side, across it at
+  // the ford and up the far bank to the power station.
+  const bar = s => {
+    const p = riverPath.offset(s, 9);
+    return [p.x, p.z];
+  };
+  const fordAt = 40;
+  /** Where the trail comes down to the gravel bar, by distance down the river. */
+  const barFrom = 148;
+  const trail = way(
+    [
+      [yard.x + 4, yard.z + 10],
+      [226, 1450, 14],
+      [250, 1474, 14],
+      [282, 1478, 12],
+      [306, 1466, 10],
+      [...bar(barFrom), 10],
+      bar(110),
+      bar(80),
+      [...bar(fordAt + 14), 8],
+      (p => [p.x, p.z])(riverPath.offset(fordAt, -10)),
+      [250, 1340, 8],
+      [station.x, station.z + 4],
+    ],
+    14,
+  );
+
+  /** The lookout high on the valley's north side over the bend, and its short track off the road. */
+  const lookout = { x: 70, z: 1264, radius: 9 };
+  const lookoutWay = way([on(road, 98, 1214), [86, 1240, 12], [lookout.x, lookout.z]], 12);
+
+  /** The gatehouse at the dam's north end, and the lamps along the crest. */
+  const gatehouse = site([214, 1292], [road.at(dam.road.from).x, road.at(dam.road.from).z]);
+
+  /**
+   * Where the animals keep, each within sight of a way: the beavers' lodge and their gnawed dam on
+   * the side stream at the head of the north arm, the heron in the shallows of the west arm's head,
+   * the kingfisher's branch over the water below the castle's ridge, the swans out on the main
+   * valley, the cormorants' rock in the water by the bend, the mouflon on the crags above the far
+   * shore, and the middle of the eagle's circles over the confluence.
+   */
+  const wild = {
+    beavers: { x: -77, z: 1178, rotation: 0.5 },
+    heron: { x: -372, z: 1404 },
+    kingfisher: { x: -262, z: 1374, rotation: 0.3 },
+    swans: { x: 20, z: 1372, radius: 26 },
+    cormorants: { x: 92, z: 1366, radius: 3.5 },
+    mouflon: { x: 70, z: 1500, radius: 30 },
+    eagle: { x: -110, z: 1360, radius: 90, height: 150 },
+  };
+  /** The boats on the water: three anchored, and a sailing dinghy going round slowly. */
+  const boats = [
+    { x: -40, z: 1428, rotation: 0.4, kind: 'rowing' },
+    { x: -62, z: 1437, rotation: 0.05, kind: 'motor' },
+    { x: 130, z: 1330, rotation: 1.2, kind: 'rowing' },
+  ];
+  const sail = { x: -10, z: 1380, radius: 28 };
+
+  /** The middle of each site that is levelled. */
+  const pads = [
+    { ...yard, falloff: 10, level: crest },
+    { x: castle.x, z: castle.z, radius: castle.walls + 1, falloff: 6, level: castle.height },
+    { ...station, falloff: 8, level: station.height },
+    { ...lookout, falloff: 8, level: 'ground' },
+    { ...marina, falloff: 8, level: 'ground' },
+    { x: gatehouse.x, z: gatehouse.z, radius: 7, falloff: 6, level: crest },
+  ].map(({ x: px, z: pz, radius: r, falloff, level: l }) => ({ x: px, z: pz, radius: r, falloff, level: l }));
+  /** Ground kept free of trees and rocks. */
+  const clearings = [
+    { x: yard.x, z: yard.z, r: 26 },
+    { x: castle.x, z: castle.z, r: 30 },
+    { x: station.x, z: station.z, r: 22 },
+    { x: lookout.x, z: lookout.z, r: 18 },
+    { x: marina.x, z: marina.z, r: 24 },
+    { x: gatehouse.x, z: gatehouse.z, r: 12 },
+    { x: ferry.north.x, z: ferry.north.z, r: 16 },
+    { x: ferry.south.x, z: ferry.south.z, r: 16 },
+    { x: pass.x, z: pass.z, r: 20 },
+  ];
+
+  return {
+    x,
+    z,
+    half,
+    radius,
+    outside,
+    fenceAt,
+    fenceLength,
+    level,
+    crest,
+    rim,
+    dam,
+    waterOut,
+    shoreDiscs,
+    road,
+    pass,
+    neck,
+    yard,
+    castle,
+    saddle,
+    cobbles,
+    ferry,
+    marina,
+    jetty,
+    station,
+    river,
+    riverPath,
+    fordAt,
+    barFrom,
+    lookout,
+    gatehouse,
+    wild,
+    boats,
+    sail,
+    tracks: { castle: castleWay, ferry: ferryWay, shore: shoreWay, station: stationWay, trail, lookout: lookoutWay },
+    pads,
+    clearings,
+    site,
+  };
+})();
+
+/** True inside the gorge's own fence, `margin` in from it, or in the neck where its road comes in. */
+export function inGorge(x, z, margin = 0) {
+  const G = GORGE;
+  if (z < 940 || z > G.z + G.radius || Math.abs(x - G.x) > G.half + G.radius) return false;
+  if (G.outside(x, z) < -margin) return true;
+  if (z > 1110 || Math.abs(x) > 60) return false;
+  // The neck runs on a little inside the capsule, so that its mouth is as far inside as the rest.
+  const { s, distance } = G.road.nearest(x, z);
+  const into = s < G.neck.to || (s < G.neck.to + 30 && G.outside(x, z) < 0);
+  return s > G.neck.from && into && distance < G.neck.width - margin;
+}
+
+// The gorge's road is gravel, as the others into the lands are.
+GRAVEL.push(GORGE.road);
+
 /**
  * Rivers in the outlands, from where they come out of the mountains to where they go back
  * into them. Each runs down its own valley, and wherever a gravel road or a track crosses
@@ -3746,6 +4194,19 @@ export const RIVERS = [
     bank: 4,
     spread: 6,
     own: 6311,
+  }),
+  // The gorge's river below the dam, from the foot of its spillway down past the power station and
+  // out through the mountains. Like the rock town's beck, it draws numbers of its own (`own`), so it
+  // moves nothing on the others.
+  makeRiver('gorge-river', GORGE.river, {
+    seed: 82,
+    narrow: 3,
+    wide: 4.4,
+    run: 0.45,
+    pool: 0.85,
+    bank: 8,
+    spread: 6,
+    own: 6401,
   }),
   // The lakeland's beck: a narrow stream down its gorge into the lake. Its valley is the floor
   // of the gorge and no wider.
@@ -4127,13 +4588,13 @@ export const FJORD_VILLAGE = (() => {
  * end on just beyond it, its own ramp resting on the end of the quay's, with its middle `berth`
  * metres out at `dock`, facing out over the water. The water is `level` high: the fjord's unless given.
  */
-function ferryQuay(x, z, rotation, level = FJORD.level) {
+function ferryQuay(x, z, rotation, level = FJORD.level, hull = HULL) {
   const [from, to] = [1.5, 9];
   // The ferry's ramp, when it is down, lies over the last 0.4 m of the quay's.
-  const berth = to + RAMP - 0.4 + HULL.halfLength;
+  const berth = to + RAMP - 0.4 + hull.halfLength;
   const dock = { ...localFrame(x, z, rotation)(0, berth), heading: rotation + Math.PI };
-  const [low, high] = [level + 0.35, level + HULL.deck - 0.12];
-  return { x, z, rotation, from, to, width: 2 * HULL.lanes + 0.4, low, high, berth, dock, level };
+  const [low, high] = [level + 0.35, level + hull.deck - 0.12];
+  return { x, z, rotation, from, to, width: 2 * hull.lanes + 0.4, low, high, berth, dock, level };
 }
 
 /** The ferry quay at the end of the road down to the fjord. */
@@ -4271,7 +4732,7 @@ export const LOFOTEN = (() => {
 export const LOFOTEN_QUAY = ferryQuay(LOFOTEN.quay.x, LOFOTEN.quay.z, LOFOTEN.quay.rotation);
 
 /** The ferry quays: the one at the head of the fjord first, then the Lofoten coast's, the harbour's and the island's. */
-export const FERRY_QUAYS = [FERRY_QUAY, LOFOTEN_QUAY, HARBOUR_QUAY, ISLAND_QUAY];
+export const FERRY_QUAYS = [FERRY_QUAY, LOFOTEN_QUAY, HARBOUR_QUAY, ISLAND_QUAY, ...GORGE.ferry.quays];
 
 /**
  * The way the ferry sails along the fjord, from where it ties up at the head to where it ties up
@@ -4353,6 +4814,7 @@ export function insideFence(x, z, margin = 0) {
   if (inFoothills(x, z, margin)) return true;
   if (inMountains(x, z, margin)) return true;
   if (inForest(x, z, margin)) return true;
+  if (inGorge(x, z, margin)) return true;
   if (inHarbour(x, z, margin) || onIsland(x, z, margin)) return true;
   return Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z) < LOFOTEN.radius - margin;
 }
@@ -5436,6 +5898,12 @@ export const TRACKS = [
   { id: 'forest-gorge', ruts: true, laid: 'forest', grade: 0.14, width: 2.8, path: FOREST.tracks.gorge },
   { id: 'forest-towpath', ruts: true, laid: 'forest', grade: 0.15, width: 2.8, path: FOREST.tracks.towpath },
   { id: 'forest-trail', ruts: true, laid: 'forest', grade: 0.2, width: 2.6, path: FOREST.tracks.trail },
+  { id: 'gorge-castle', ruts: true, laid: 'gorge', grade: 0.16, width: 3.2, path: GORGE.tracks.castle },
+  { id: 'gorge-ferry', ruts: true, laid: 'gorge', grade: 0.15, width: 3, path: GORGE.tracks.ferry },
+  { id: 'gorge-shore', ruts: true, laid: 'gorge', grade: 0.12, width: 3.2, path: GORGE.tracks.shore },
+  { id: 'gorge-station', ruts: true, laid: 'gorge', grade: 0.15, width: 3, path: GORGE.tracks.station },
+  { id: 'gorge-lookout', ruts: true, laid: 'gorge', grade: 0.12, width: 3, path: GORGE.tracks.lookout },
+  { id: 'gorge-trail', ruts: true, laid: 'gorge', grade: 0.26, width: 2.6, path: GORGE.tracks.trail },
 ];
 
 /** The tracks the valley's trees, rocks and grass are kept off: its own, and none laid since (see placing.js). */
@@ -5495,6 +5963,9 @@ export const ROUGH_GROUND = (() => {
     // steep muddy pitch, a corduroy over a wet hollow, the rocky bottom of the brook's ford,
     // boulders, and more roots, ruts, rocks and logs on the way back.
     ...forestRough(),
+    // The gorge's hard trail: rock steps and roots on the way down through the woods, ruts, and the
+    // stony bottom of the ford below the power station.
+    ...gorgeRough(),
   ].map(entry => {
     const half = entry.half ?? 2.6;
     const { from, to } = entry;
@@ -5535,6 +6006,22 @@ function forestRough() {
     { id: 'forest-steps-back', kind: 'steps', from: 1180, to: 1198, seed: 7119 },
     { id: 'forest-corduroy-back', kind: 'corduroy', from: 1404, to: 1424, half: 2.9, seed: 7120 },
   ].map(entry => ({ ...entry, track: 'forest-trail', laid: 'forest' }));
+}
+
+/**
+ * The rough stretches of the gorge's hard trail, as entries for ROUGH_GROUND: steps of rock on the
+ * steep way down to the river, the roots of the alders along the gravel bar, the ford's stony
+ * bottom, and more rock on the climb up to the power station.
+ */
+function gorgeRough() {
+  const trail = GORGE.tracks.trail;
+  const ford = (p => trail.nearest(p.x, p.z).s)(GORGE.riverPath.at(GORGE.fordAt));
+  return [
+    { id: 'gorge-roots', kind: 'roots', from: 155, to: 176, seed: 7143 },
+    { id: 'gorge-steps-low', kind: 'steps', from: 92, to: 104, seed: 7143 },
+    { id: 'gorge-ford', kind: 'streambed', from: ford - 9, to: ford + 9, half: 3.6, seed: 7134 },
+    { id: 'gorge-steps-up', kind: 'steps', from: ford + 14, to: ford + 24, seed: 7135 },
+  ].map(entry => ({ ...entry, track: 'gorge-trail', laid: 'gorge' }));
 }
 
 /** True within `margin` metres of the bare ground of the rough stretches on the side tracks. */
@@ -6446,6 +6933,40 @@ export const PLACES = [
   },
 ];
 
+// The gorge: the dam, the castle and the chain ferry (see GORGE). For the castle the car is put
+// on its way below the saddle, facing up the cobbles to the gate.
+PLACES.push(
+  {
+    id: 'gorge',
+    x: GORGE.dam.at(0).x,
+    z: GORGE.dam.at(0).z,
+    arrive: (() => {
+      const p = GORGE.road.at(GORGE.dam.road.from - 30);
+      return { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz) };
+    })(),
+  },
+  {
+    id: 'gorge-castle',
+    x: GORGE.castle.x,
+    z: GORGE.castle.z,
+    arrive: (() => {
+      const way = GORGE.tracks.castle;
+      const p = way.at(GORGE.cobbles.from - 16);
+      return { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz) };
+    })(),
+  },
+  {
+    id: 'gorge-ferry',
+    x: GORGE.ferry.south.x,
+    z: GORGE.ferry.south.z,
+    arrive: (() => {
+      const way = GORGE.tracks.shore;
+      const p = way.at(40);
+      return { x: p.x, z: p.z, heading: headingOf(-p.dx, -p.dz) };
+    })(),
+  },
+);
+
 // The mountains: the hut on the plateau, the summit with its weather station, the frozen lake in
 // the cirque and the old mines' yard (see MOUNTAINS). For the summit the car is put on its track
 // a little over fifty metres below the top, facing up it: nearer the top the rails along the drops
@@ -6917,6 +7438,10 @@ PADS.push(
     laid: 'mountains',
   })),
 );
+
+// The gorge's sites (see GORGE.pads): the yard at the dam's south end, the castle's courtyard, the
+// power station's yard, the lookout, the landing stage and the dam's gatehouse.
+PADS.push(...GORGE.pads.map(pad => ({ ...pad, laid: 'gorge' })));
 
 function patchOnRoad(x, z) {
   const p = nearestRoadSample(x, z);
