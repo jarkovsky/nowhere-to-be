@@ -413,3 +413,43 @@ test('the foothills travellers wait at a level crossing while its barriers are d
   }
   assert.ok(nearest > 3 && nearest < 9, `they stopped ${nearest.toFixed(1)} m short`);
 });
+
+test('with the car standing across the road and a bus waiting beyond it in the only gap, the bus backs up slowly and the ambulance gets by', () => {
+  const s = 100;
+  const traffic = createTraffic(new THREE.Scene(), {
+    ...VALLEY,
+    travellers: [
+      [bus, (s - 136) / ROAD.length, 1, 7.5],
+      [bus, (s + 76) / ROAD.length, -1, 7.5],
+    ],
+  });
+  const p = ROAD.offset(s, 1.4);
+  const player = { x: p.x, z: p.z, heading: Math.atan2(-p.dx, -p.dz) + 1.41, speed: 0, body: BODY };
+  const car = corners(p.x, p.z, player.heading, 2.35, 2.35, 1.1);
+  for (let time = 0; time < 25; time += STEP) traffic.update(STEP, { player, night: 0 });
+  assert.ok(traffic.callOut(player, 'ambulance'));
+  assert.equal(traffic.emergency().direction, 1);
+  let closest = Infinity;
+  let backing = 0;
+  let by = false;
+  let last = traffic.getState();
+  for (let time = 0; time < 90 && !by; time += STEP) {
+    traffic.update(STEP, { player, night: 0 });
+    const travellers = traffic.getState();
+    const responder = traffic.emergency();
+    const everyone = responder ? [...travellers, responder] : travellers;
+    everyone.forEach((t, i) => {
+      closest = Math.min(closest, apart(bodyOf(t), car));
+      for (const o of everyone.slice(i + 1)) closest = Math.min(closest, apart(bodyOf(t), bodyOf(o)));
+    });
+    travellers.forEach((t, i) => {
+      const moved = ((((t.s - last[i].s) * t.direction) % ROAD.length) + ROAD.length * 1.5) % ROAD.length;
+      backing = Math.max(backing, -(moved - ROAD.length / 2) / STEP);
+    });
+    last = travellers;
+    by = !responder || ROAD.wrap(responder.s - s + ROAD.length / 2) - ROAD.length / 2 > 8;
+  }
+  assert.ok(by, 'the ambulance got by the car');
+  assert.ok(backing > 0.3 && backing < 0.95, `backed up at ${backing.toFixed(2)} m/s`);
+  assert.ok(closest >= 0.3, `closest ${closest.toFixed(2)} m`);
+});

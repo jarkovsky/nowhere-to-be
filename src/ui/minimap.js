@@ -15,6 +15,7 @@ import {
   TOW_PICTURES,
   WORKSHOP_MARK,
   badgeImage,
+  drawOpenSea,
 } from './mapart.js';
 
 /** How far the map reaches from the car to the minimap's edge, in metres. */
@@ -81,6 +82,7 @@ export function createMinimap(button, picture, car) {
       ctx.rotate(heading);
       ctx.scale(s, s);
       ctx.translate(-x, -z);
+      drawOpenSea(ctx, s);
       ctx.drawImage(picture.canvas, -MAP_EXTENT, -MAP_EXTENT, 2 * MAP_EXTENT, 2 * MAP_EXTENT);
       for (const inset of picture.insets) ctx.drawImage(inset.canvas, inset.x0, inset.z0, inset.size, inset.size);
       ctx.restore();

@@ -571,6 +571,12 @@ const MIRROR = 10;
 const STUCK = 30;
 /** How far ahead it notices the player's car in its way: so far, and so many seconds more at its speed. */
 const NOTICE = [30, 5];
+/**
+ * Standing in front of an emergency vehicle that has waited this many seconds with no way by, a
+ * traveller coming the other way backs up: at most this fast, in m/s, easing in and out at this
+ * rate (m/s²), at most this far, and never nearer than this to anything behind it.
+ */
+const BACK_UP = { after: 3, speed: 0.9, ease: 0.5, most: 22, room: 4 };
 /** How gently it eases off to go round the player's car, in m/s². */
 const EASE = 0.7;
 /** How fast it goes past the player's car, and a long one. */
@@ -588,9 +594,10 @@ const TOOT = { after: 4, between: 40 };
 const OVERTAKE = { faster: 2, sight: 300, bend: 0.5 };
 /**
  * Where an emergency vehicle drives, how close it lets the others come to its sides, how much
- * room it leaves squeezing by one that has stopped for it, the least it leaves the car, how much
- * of that room it still leaves creeping by when there is no other way, and how often, in seconds,
- * it looks again for the best way by them.
+ * room it leaves squeezing by one that has stopped for it, the least it leaves the car (creeping by
+ * too, since the car's corners stick out past what the traffic sees of it), how much of the room it
+ * leaves the others it still leaves creeping by when there is no other way, and how often, in
+ * seconds, it looks again for the best way by them.
  */
 const RESPONDER = { line: 0, margin: 0.1, squeeze: 0.45, near: 0.7, tight: 0.6, every: 0.25 };
 /**
@@ -633,6 +640,10 @@ export function createTraffic(scene, network = VALLEY) {
     vehicle.wait = 0;
     vehicle.planned = 0;
     vehicle.tight = false;
+    // Backing up out of an emergency vehicle's way: how fast, how far it has gone, and for which call.
+    vehicle.reverse = 0;
+    vehicle.backed = 0;
+    vehicle.backedFor = -1;
     return vehicle;
   };
   const travellers = network.travellers.map(([model, at, direction, cruise]) =>
@@ -1025,12 +1036,13 @@ export function createTraffic(scene, network = VALLEY) {
   function responderWay(t, plan) {
     const rig = t.front + t.back;
     let count = 0;
-    const note = (r, margin) => {
+    const note = (r, margin, firm = 0) => {
       const slot = nearby[count] ?? (nearby[count] = { a0: 0, a1: 0, n0: 0, n1: 0, u: 0, margin: 0 });
       Object.assign(slot, r).margin = margin;
+      slot.firm = firm;
       count++;
     };
-    if (player.near && car.a1 > -rig && car.a0 < 90) note(car, RESPONDER.near);
+    if (player.near && car.a1 > -rig && car.a0 < 90) note(car, RESPONDER.near, RESPONDER.near);
     for (const o of everyone) {
       if (o === t || !(o.active ?? true)) continue;
       const r = relative(t, o, seen);
@@ -1074,7 +1086,11 @@ export function createTraffic(scene, network = VALLEY) {
           for (let i = 0; i < count; i++) {
             const r = nearby[i];
             const standing = Math.abs(r.u) < 0.5;
-            if ((standing ? still : moving) < Infinity || !tooClose(t, r, x, n, psi, r.margin * scale, v)) continue;
+            if (
+              (standing ? still : moving) < Infinity ||
+              !tooClose(t, r, x, n, psi, Math.max(r.margin * scale, r.firm), v)
+            )
+              continue;
             if (standing) still = x;
             else moving = x;
           }
@@ -1138,6 +1154,38 @@ export function createTraffic(scene, network = VALLEY) {
       if (r.a0 > 30 || r.a1 < -rig) continue;
       const gap = Math.max(r.n0 - wait - t.half, wait - t.half - r.n1);
       if (gap < 2) plan.target = Math.min(plan.target, Math.sqrt((gap < 1 ? 9 : 36) + 2 * EASE * Math.max(0, r.a0)));
+    }
+  }
+
+  /**
+   * Stopped in front of an emergency vehicle coming towards it that has stood a while with no way
+   * by, as when the car stands across the road and `t` waits beyond it in the only gap, `t` backs
+   * up slowly, straight back, a little way, while there is room behind it; then it stands where it
+   * is until the emergency vehicle is by, rather than come forward again into its way.
+   */
+  function backUp(t, responder, plan) {
+    if (t.backedFor !== calls) [t.backed, t.backedFor] = [0, calls];
+    const r = relative(responder, t, coming);
+    const inWay =
+      !t.trailer &&
+      responder.direction !== t.direction &&
+      responder.waited > BACK_UP.after &&
+      r.a0 < 30 &&
+      r.a1 > 0 &&
+      t.line.speed < 0.3;
+    let behind = Infinity;
+    const lo = t.line.n - t.half - 0.5;
+    const hi = t.line.n + t.half + 0.5;
+    const room = o => {
+      if (o.a1 >= 0 || o.n1 < lo || o.n0 > hi) return;
+      behind = Math.min(behind, -o.a1 - t.front - t.back);
+    };
+    for (const o of everyone) if (o !== t && (o.active ?? true)) room(relative(t, o, seen));
+    if (player.near) room(relativeToPlayer(t, car));
+    t.backing = (inWay || t.reverse > 0) && t.backed < BACK_UP.most && behind > BACK_UP.room + t.reverse ** 2;
+    if (t.backed > 0) {
+      plan.target = 0;
+      stopBy(plan, 0, 0.5);
     }
   }
 
@@ -1312,6 +1360,8 @@ export function createTraffic(scene, network = VALLEY) {
     }
     if (gap < Infinity) stopBy(plan, gap - 1.5, gap + 0.5);
     if (yielding && plan.target > 3.5) plan.target = 3.5;
+    if (yielding) backUp(t, responder, plan);
+    else t.backing = false;
 
     // Waiting a while for the player's car to make room, it gives a soft toot, now and then.
     if (plan.waiting && t.line.speed < 0.3) {
@@ -1368,7 +1418,7 @@ export function createTraffic(scene, network = VALLEY) {
     const angle = steer(t.steering, heading, speed, dt);
     for (const wheel of t.wheels) {
       if (wheel.front) wheel.pivot.rotation.y = angle;
-      wheel.spin.rotation.x -= (speed * dt) / wheel.radius;
+      wheel.spin.rotation.x -= ((speed - t.reverse) * dt) / wheel.radius;
     }
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
@@ -1389,7 +1439,7 @@ export function createTraffic(scene, network = VALLEY) {
     const towed = chassisPose(x, z, trailer.heading, drivingHeight, trailer.layout);
     trailer.root.position.set(x, towed.height + 0.06, z);
     trailer.root.rotation.set(towed.pitch, trailer.heading, towed.roll, 'YXZ');
-    for (const wheel of trailer.wheels) wheel.spin.rotation.x -= (speed * dt) / wheel.radius;
+    for (const wheel of trailer.wheels) wheel.spin.rotation.x -= ((speed - t.reverse) * dt) / wheel.radius;
     const ts = Math.sin(trailer.heading);
     const tc = Math.cos(trailer.heading);
     for (const offset of trailer.along) colliders.push({ x: x - ts * offset, z: z - tc * offset, radius: 1.1 });
@@ -1408,7 +1458,14 @@ export function createTraffic(scene, network = VALLEY) {
   /** One step along the road for `t`, as planned. */
   function drive(t, dt) {
     const along = stepLine(t.line, t.plan, bendAt(t.s, t.direction), dt);
-    t.s = road.wrap(t.s + along * t.direction);
+    // Backing up, it eases in and out of it, and slows to a stop before it has gone as far as it may.
+    const left = Math.max(0, BACK_UP.most - t.backed);
+    const want = t.backing ? Math.min(BACK_UP.speed, Math.sqrt(2 * BACK_UP.ease * left)) : 0;
+    if (t.reverse < want) t.reverse = Math.min(want, t.reverse + BACK_UP.ease * dt);
+    else t.reverse = Math.max(want, t.reverse - BACK_UP.ease * dt);
+    t.backed += t.reverse * dt;
+    t.line.n -= t.reverse * Math.sin(t.line.psi) * dt;
+    t.s = road.wrap(t.s + (along - t.reverse * Math.cos(t.line.psi) * dt) * t.direction);
     place(t, dt);
   }
 
