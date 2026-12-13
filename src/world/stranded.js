@@ -46,6 +46,11 @@ const LOOKS = {
 /** How long after the start the first appears, and how long after each rescue the next, in seconds. */
 export const FIRST = 180;
 export const BETWEEN = [300, 600];
+/**
+ * How much sooner the next one comes after a rescue while the tow truck is driven, which is made
+ * for it: two to four minutes after.
+ */
+export const TOW_TRUCK_PACE = 2.5;
 /** Further than this from the player, it isn't drawn. */
 const DRAW_DISTANCE = 450;
 /** How far it lies below the ground in the ditch and nose-down, with the colour of the hazard lights and the mud. */
@@ -279,6 +284,8 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
   let lastKind = null;
   let count = 0;
   let timer = FIRST;
+  /** Whether anyone has been helped yet: the tow truck brings the next one sooner only after the first. */
+  let helped = false;
   let clock = 0;
   /** How much of the mud is still on its wheels, 1 to 0: it falls away once it is out of the ditch. */
   let clods = 1;
@@ -351,6 +358,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     points.length = 0;
     workshop.shown = false;
     timer = BETWEEN[0] + random() * (BETWEEN[1] - BETWEEN[0]);
+    helped = true;
   }
 
   /** Where the rope goes on the car: the middle of its back, the end of its trailer, or a tow truck's hook on its boom. */
@@ -660,7 +668,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
       clock += dt;
       if (!active) {
         mark.shown = false;
-        timer -= dt;
+        timer -= dt * (helped && car.spec.lift ? TOW_TRUCK_PACE : 1);
         if (timer > 0) return;
         const spot = nextSpot(state, { lastKind, lastSpot, random });
         if (!spot) return;

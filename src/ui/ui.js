@@ -298,9 +298,13 @@ export function createUI({ journal, pictures, on }) {
       $('tilt-status').hidden = !message;
       document.body.classList.toggle('tilting', state.enabled);
     },
-    /** Shows the button that leaves the trailer on the car, with its picture (see TOW_PICTURES), or hides it with null. */
-    setUnhitch(picture) {
+    /**
+     * Shows the button that leaves the trailer on the car, with its picture (see TOW_PICTURES), or hides
+     * it with null; `label` says what it does when it is for something else, such as a car on a tow truck's lift.
+     */
+    setUnhitch(picture, label = 'Leave the trailer here') {
       badgeButton($('unhitch'), picture);
+      $('unhitch').setAttribute('aria-label', label);
     },
     /** Shows the button that puts the car's load down, with its picture (see LOAD_PICTURES), or hides it with null. */
     setUnload(picture) {
