@@ -309,6 +309,51 @@ test('wherever the ground beside a way falls away more steeply than a car can cl
   }
 });
 
+test('under the wall of the corrie a ledge runs along the lake, and no car on it is caught between the wall and the water', () => {
+  const { lake } = FOREST;
+  const ashore = (dx, dz, out) => {
+    let r = lake.radius * 0.6;
+    while (FOREST.lakeOut(lake.x + dx * r, lake.z + dz * r) < out) r += 0.25;
+    return [lake.x + dx * r, lake.z + dz * r];
+  };
+  // Where the glitch hunt found the six-wheeler, and along the shore under the steepest of the wall.
+  const spots = [[-1389.1, -536.7]];
+  for (let k = 0; k < 24; k++) {
+    const [dx, dz] = [Math.cos((k * Math.PI) / 12), Math.sin((k * Math.PI) / 12)];
+    if (-(dx * 0.7 + dz * 0.72) < 0.8) continue;
+    const [x, z] = ashore(dx, dz, 2);
+    const [fx, fz] = ashore(dx, dz, 6);
+    assert.ok(
+      Math.abs(terrainHeight(fx, fz) - terrainHeight(x, z)) < 2.5,
+      `the ledge is gentle at (${x.toFixed(0)}, ${z.toFixed(0)})`,
+    );
+    spots.push([x, z]);
+  }
+  const escapes = [{ forward: true }, { backward: true }, { forward: true, steer: 1 }, { backward: true, steer: -1 }];
+  let stood = 0;
+  for (const name of ['sixwheeler', 'flatbed', 'offroader']) {
+    model.customize('orange', [], name);
+    for (const [x, z] of spots) {
+      if (!isDriveable(x, z)) continue;
+      for (let k = 0; k < 8; k++) {
+        const spawn = { x, z, heading: (k * Math.PI) / 4 };
+        stood++;
+        const away = escapes.some(input => {
+          const wheels = model.spec.wheels.map(wheel => ({ ...wheel }));
+          const ride = fitRide(createRide(spawn), name, wheels, { ...model.size });
+          const world = createDrivingWorld(ride.state, { obstacles: solid, cropAt: landmarks.cropAt });
+          ride.state.y = drivingHeight(x, z);
+          stepRide(ride, {}, STEP, world, { held: true });
+          for (let i = 0; i < 300; i++) stepRide(ride, input, STEP, world);
+          return Math.hypot(ride.state.x - x, ride.state.z - z) > 1.5;
+        });
+        assert.ok(away, `${name} at (${x.toFixed(1)}, ${z.toFixed(1)}) facing ${k}: stuck`);
+      }
+    }
+  }
+  assert.ok(stood > 20, `${stood} places to stand`);
+});
+
 test('the canal runs 3 m wide and a metre deep along the hillside, falling gently, and its logs stay in it', () => {
   const { canal, pool } = FOREST;
   assert.equal(canal.halfWidth * 2, 3);

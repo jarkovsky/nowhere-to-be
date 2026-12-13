@@ -1436,8 +1436,10 @@ function forestGround(x, z) {
         40 * smoothstep(brook.distance, 40, 60),
     );
   // The lake's bowl: its bed shelving from the shore, a gentle stony shore on the south and east,
-  // and the steep wall of its corrie rising from the water on the north-west.
+  // and the steep wall of its corrie on the north-west, rising behind a stony ledge along the water
+  // wide enough for any car to turn on, so none is caught between the wall and the deep water.
   const { lake } = FOREST;
+  const ledge = 7;
   const wet = FOREST.lakeOut(x, z);
   if (wet < 120) {
     const toWall = clamp(
@@ -1448,14 +1450,19 @@ function forestGround(x, z) {
     const steep = smoothstep(toWall, 0.35, 0.9);
     const bed = lake.level - Math.min(9, 0.6 + 0.3 * Math.max(0, -wet));
     const shore = lake.level + 0.45 + Math.max(0, wet) * 0.22;
-    const wall = lake.level + 0.45 + Math.min(Math.max(0, wet), 70) * 1.4;
+    const shelf = lake.level + 0.45 + Math.min(Math.max(0, wet), ledge) * 0.22;
+    const rise = Math.max(0, wet - ledge) * 1.4;
+    const wall = shelf + Math.min(rise, 98);
+    // The land standing higher than the wall right by the water is cut back to it.
+    const cliff = Math.min(Math.max(h, wall), shelf + rise);
     if (wet < 0) h = Math.min(h, bed);
-    else h = lerp(Math.min(h, shore), lerp(Math.max(h, wall), h, smoothstep(wet, 70, 120)), steep);
+    else h = lerp(Math.min(h, shore), lerp(cliff, h, smoothstep(wet, 70, 120)), steep);
   }
   // The bog's level shelf, which eases into the land round it.
   const bog = FOREST.bogOut(x, z);
   if (bog < 50) h = lerp(FOREST.bog.level + 0.15 + 0.04 * Math.max(0, bog), h, smoothstep(bog, 0, 45));
-  h += forestMountains(x, z);
+  // The foot of the mountains doesn't lift the lake's shore or the ledge under its wall.
+  h += forestMountains(x, z) * smoothstep(wet, ledge, ledge + 30);
   // Where the river leaves through the mountains, they open in a valley round it.
   if (river && FOREST.outside(x, z) > -40) {
     const { s, distance } = river;
