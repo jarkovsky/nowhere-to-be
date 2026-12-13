@@ -710,6 +710,17 @@ test('backing the lorry up the harbour town street towards a house, the camera k
   assert.ok(seen.near > 4, `the camera keeps back from the lorry (${seen.near.toFixed(1)} m)`);
 });
 
+test('beside the chain ferry in the gorge the camera is told where its rails and cabin are', () => {
+  const ferries = createFerries(new THREE.Scene(), { onHorn() {} });
+  ferries.dock(4);
+  const pose = ferries.getState().gorge;
+  const car = { x: pose.x, z: pose.z, heading: pose.heading, speed: 0, grade: 0, turn: 0 };
+  ferries.update(STEP, { player: car, corners: [], listener: car });
+  const blocks = ferries.blocks(car.x, car.z);
+  assert.equal(blocks.length, 3, `its two rails and its cabin (${blocks.length})`);
+  assert.ok(Array.isArray(ferries.lids(car.x, car.z)), 'and it has no roof over the deck to come in under');
+});
+
 test('dragged right round on a ferry, the camera never goes into its sides, wheelhouse or funnel, nor has them in front of the car', () => {
   const ferries = createFerries(new THREE.Scene(), { onHorn() {} });
   ferries.dock(2);

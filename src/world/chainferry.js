@@ -18,7 +18,7 @@ const GLASS = '#3d5459';
 const CABLE = '#262a2c';
 const YELLOW = '#d8b23c';
 
-/** The pontoon, in its own frame (front to -Z), as ferryModel's: { root, ramps, flag }. */
+/** The pontoon, in its own frame (front to -Z), as ferryModel's: { root, ramps, flag, blocks }. */
 export function chainFerryModel() {
   const root = new THREE.Group();
   const parts = new PartsBuilder();
@@ -73,5 +73,10 @@ export function chainFerryModel() {
   // It flies no flag; the cabin's mast stands bare.
   const flag = new THREE.Group();
   root.add(flag);
-  return { root, ramps, flag };
+  // What the camera keeps out of (see world/ferry.js): the rails along the sides and the cabin on one.
+  const blocks = [
+    ...[-1, 1].map(sx => ({ x: sx * side, z: 0, halfX: (B - lanes) / 2, halfZ: L, top: deck + 1.1 })),
+    { x: -side, z: 0, halfX: (B - lanes) / 2 + 0.15, halfZ: 1.05, top: deck + 2.05 },
+  ];
+  return { root, ramps, flag, blocks };
 }
