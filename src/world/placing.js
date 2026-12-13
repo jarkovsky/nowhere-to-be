@@ -67,6 +67,7 @@ import { critterTakes } from './critterplaces.js';
 import { rocktownTakes } from './rocktown.js';
 import { foothillsTakes } from './foothills.js';
 import { mountainsTakes } from './mountains.js';
+import { forestTakes } from './forest.js';
 
 /** Circles kept clear of trees and rocks. */
 export const CLEARINGS = [
@@ -187,8 +188,9 @@ export function tunnelTakes(x, z) {
 
 /**
  * The same for what the valley places: it doesn't grow in the lakeland, the rock town, the
- * foothills or the mountains either, which have their own (see lakelandTakes, rocktownTakes,
- * foothillsTakes and mountainsTakes), under the tunnel's mountain, where someone waits to be helped (see rescueTakes) or round an
+ * foothills, the mountains or the forest either, which have their own (see lakelandTakes,
+ * rocktownTakes, foothillsTakes, mountainsTakes and forestTakes), under the tunnel's mountain,
+ * where someone waits to be helped (see rescueTakes) or round an
  * animal's home (see critterTakes).
  */
 export function grows(x, z) {
@@ -198,6 +200,7 @@ export function grows(x, z) {
     !rocktownTakes(x, z) &&
     !foothillsTakes(x, z) &&
     !mountainsTakes(x, z) &&
+    !forestTakes(x, z) &&
     !tunnelTakes(x, z) &&
     !rescueTakes(x, z) &&
     !critterTakes(x, z)

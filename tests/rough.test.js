@@ -90,7 +90,15 @@ function driveStretch(entry, way, { name = 'offroader', bias = 0, zigzag = 0, wh
 }
 
 test('every side track with rough ground is one of the tracks, away from its ends', () => {
-  assert.deepEqual(ROUGH_GROUND.map(entry => entry.track).sort(), ['chata', 'crash', 'fishing', 'logging', 'mine']);
+  assert.deepEqual(ROUGH_GROUND.map(entry => entry.track).sort(), [
+    'chata',
+    'crash',
+    'fishing',
+    // The forest's hard trail has ten of its own.
+    ...Array(10).fill('forest-trail'),
+    'logging',
+    'mine',
+  ]);
   for (const entry of ROUGH_GROUND) {
     const length = TRACKS.find(track => track.id === entry.track).path.length;
     assert.ok(

@@ -68,6 +68,8 @@ import {
   buildPoles,
   buildSnowWalls,
 } from '../world/landmarks/mountains.js';
+import { buildForestCanal } from '../world/landmarks/forestcanal.js';
+import { buildForestSites } from '../world/landmarks/forestsites.js';
 import { buildHeaps } from '../world/heaps.js';
 import { CRITTER_HOMES } from '../world/landmarks/critterhomes.js';
 import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
@@ -164,4 +166,11 @@ export const LANDMARKS = {
   ...Object.fromEntries(
     Array.from({ length: MOUNTAIN_RAIL_SECTORS }, (_, k) => [`mtnrails-${k}`, buildMountainRails(k)]),
   ),
+  forestsites: buildForestSites,
+  forestcanal: (scene, obstacles) => {
+    // The logs take their places on the canal on the first update.
+    const canal = buildForestCanal(scene, obstacles);
+    canal.update(0.016);
+    return canal;
+  },
 };

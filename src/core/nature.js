@@ -11,12 +11,14 @@ import {
   LAKELAND,
   ROCKTOWN,
   FOOTHILLS,
+  FOREST,
   WATERFALL,
   desertness,
   inFjord,
   inLakeland,
   inRocktown,
   inFoothills,
+  inForest,
   lakeDistance,
   lofotenness,
   nearRiver,
@@ -94,11 +96,13 @@ export function samplePlace(x, z) {
   const inland = inLakeland(x, z, -60);
   const rocktown = inRocktown(x, z, -60);
   const foothills = inFoothills(x, z, -60);
+  const forest = inForest(x, z, -60);
   const lake = Math.max(
     0.5 * near(lakeDistance(x, z), 1.05, 1.9),
     inland ? 0.5 * near(LAKELAND.ashore(x, z), 4, 40) : 0,
     rocktown ? 0.45 * near(ROCKTOWN.wet(x, z), 4, 40) : 0,
     foothills ? 0.45 * near(FOOTHILLS.wet(x, z), 4, 40) : 0,
+    forest ? 0.4 * near(FOREST.lakeOut(x, z), 4, 40) : 0,
   );
   let coast = 0;
   if (inFjord(x, z, 200)) {
@@ -111,14 +115,17 @@ export function samplePlace(x, z) {
   const winter = winterness(x, z);
   const desert = desertness(x, z);
   // In the lakeland, the rock town and the foothills the woods are their own, and thinner
-  // (buildLakelandScenery, buildRocktownScenery and buildFoothillsScenery in scenery.js).
+  // (buildLakelandScenery, buildRocktownScenery and buildFoothillsScenery in scenery.js); the
+  // forest's are thick all over it but out on the bog.
   const woods = inland
     ? 0.7 * smoothstep(fractalNoise(x / 140 + 7.7, z / 140 + 2.2, 2, 463), 0.42, 0.64)
     : rocktown
       ? 0.6 * smoothstep(fractalNoise(x / 130 + 4.1, z / 130 + 8.6, 2, 547), 0.4, 0.66)
       : foothills
         ? 0.6 * smoothstep(fractalNoise(x / 140 + 2.3, z / 140 + 7.1, 2, 6277), 0.4, 0.66)
-        : smoothstep(fractalNoise(x / 150 + 3.3, z / 150 + 8.1, 2, 5), 0.42, 0.64);
+        : forest
+          ? 0.75 + 0.25 * smoothstep(FOREST.bogOut(x, z), -10, 10)
+          : smoothstep(fractalNoise(x / 150 + 3.3, z / 150 + 8.1, 2, 5), 0.42, 0.64);
   const high = Math.max(smoothstep(terrainHeight(x, z), 85, 120), rockiness(x, z) * 0.9);
 
   return { woods, river, falls, sea: Math.max(lake, coast), coast, high, winter, desert };

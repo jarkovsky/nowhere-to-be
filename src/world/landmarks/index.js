@@ -16,6 +16,8 @@ import { buildRockBeach } from './rockbeach.js';
 import { buildSandPit } from './sandpit.js';
 import { buildQuarry } from './quarry.js';
 import { buildFootFarm } from './footfarm.js';
+import { buildForestCanal } from './forestcanal.js';
+import { buildForestSites } from './forestsites.js';
 import { buildSawmill } from './sawmill.js';
 import { buildFootOrchard } from './footorchard.js';
 import { buildFootLookout } from './footlookout.js';
@@ -140,6 +142,8 @@ const LATER = new Set([
   'footchateau',
   'castle',
   'footviaduct',
+  'forestcanal',
+  'forestsites',
 ]);
 /** And so are the lakeland's and the rock town's long bridges, the foothills' level crossings and the rock town's districts. */
 const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.test(name);
@@ -377,6 +381,9 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   own('mtnpoles', buildPoles, 0, 500);
   own('mtnice', buildIce, 0, 1200);
   for (let k = 0; k < MOUNTAIN_RAIL_SECTORS; k++) own(`mtnrails-${k}`, buildMountainRails(k), 0, 300);
+  // The forest's canal, with its logs, and its sites: the lodge, the tower, the meadow and the rest.
+  const forestCanal = own('forestcanal', buildForestCanal, 0, 700);
+  const forestSites = own('forestsites', buildForestSites, 20, 900);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -537,6 +544,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.footchateau.near) footChateau.update(dt, night, player);
       if (near.depot.near) depot.update(night);
       if (near.desert.near) desert.update(dt, night, player);
+      if (near.forestcanal.near) forestCanal.update(dt);
+      if (near.forestsites.near) forestSites.update(time, night);
       if (player && near.signs.near) signs.update(player.x, player.z);
     },
   };

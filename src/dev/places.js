@@ -25,6 +25,7 @@ import {
   FJORD_VILLAGE,
   FOOTHILLS,
   FOOTWORK,
+  FOREST,
   HALT,
   HELIPAD,
   JETTY,
@@ -442,4 +443,33 @@ export const PLACES = [
   },
   { id: 'mountains.lake', name: 'Frozen lake in the cirque', landmark: 'mtnice', ...MOUNTAINS.lake, radius: 70 },
   { id: 'mountains.icefall', name: 'Icefall', landmark: 'mtnice', ...MOUNTAINS.icefall, radius: 30 },
+  // The forest: the lodge, the tower, the meadow, the charcoal burner's and the glassworks, the
+  // boardwalk, and the canal from its head on the river to the pool at its end.
+  { id: 'forest.lodge', name: "Forester's lodge", landmark: 'forestsites', ...FOREST.lodge, radius: 22 },
+  { id: 'forest.tower', name: 'Lookout tower', landmark: 'forestsites', ...FOREST.tower, radius: 18 },
+  { id: 'forest.meadow', name: 'Meadow with the high seat', landmark: 'forestsites', ...FOREST.meadow, radius: 40 },
+  { id: 'forest.charcoal', name: "Charcoal burner's mound", landmark: 'forestsites', ...FOREST.charcoal, radius: 14 },
+  { id: 'forest.glassworks', name: 'Ruined glassworks', landmark: 'forestsites', ...FOREST.glassworks, radius: 16 },
+  {
+    id: 'forest.boardwalk',
+    name: 'Boardwalk over the bog',
+    landmark: 'forestsites',
+    ...FOREST.boardwalk.platform,
+    radius: 30,
+  },
+  {
+    id: 'forest.canal-head',
+    name: 'Weir and gatehouse at the head of the canal',
+    landmark: 'forestcanal',
+    ...FOREST.canal.path.at(4),
+    radius: 24,
+  },
+  {
+    id: 'forest.canal-tunnel',
+    name: 'Canal tunnel through the spur',
+    landmark: 'forestcanal',
+    ...FOREST.canal.path.at((FOREST.canal.tunnel.from + FOREST.canal.tunnel.to) / 2),
+    radius: 40,
+  },
+  { id: 'forest.pool', name: 'Pool where the logs gather', landmark: 'forestcanal', ...FOREST.pool, radius: 30 },
 ];

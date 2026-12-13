@@ -51,6 +51,7 @@ import {
   LAKELAND,
   ROCKTOWN,
   FOOTHILLS,
+  FOREST,
   SPANS,
   VALLAVIK,
   FORD_DEPTH,
@@ -1236,6 +1237,287 @@ function mountainsGround(x, z) {
   return h;
 }
 
+// --- The forest ----------------------------------------------------------------------------
+
+const FOREST_RIVER = RIVERS.find(river => river.id === 'forest-river');
+const FOREST_BROOK = RIVERS.find(river => river.id === 'forest-brook');
+/** A river drawn coarsely, to find how far a point is from it quickly, and the box it lies in. */
+const coarsely = path => {
+  const drawn = createPath(
+    path.samples.filter((_, i) => i % 3 === 0).map(p => [p.x, p.z]),
+    { spacing: 4 },
+  );
+  return { path: drawn, box: boxOf(drawn) };
+};
+const FOREST_COARSE = coarsely(FOREST_RIVER.path);
+const BROOK_COARSE = coarsely(FOREST_BROOK.path);
+const CANAL_COARSE = coarsely(FOREST.canal.path);
+/** How far out from the canal's middle its channel is cut down, under its walls and their coping. */
+export const FOREST_CANAL_CUT = 3.6;
+
+/**
+ * How much of the ground at a point is the forest's: all of it inside its fence and in the
+ * mountains round it, none of it in the valley, into whose floor it eases where its fence runs
+ * into the valley's about the road in, and none near the Lofoten coast's fence or the foothills'.
+ */
+export function forestHold(x, z) {
+  const out = FOREST.outside(x, z);
+  if (out > 440) return 0;
+  const r = Math.hypot(x, z);
+  const inside = (1 - smoothstep(out, -30, 0)) * smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 25);
+  // Out to the west its mountains climb a long way, to meet the high country beyond.
+  const west = smoothstep(FOREST.x - FOREST.half[0] - x, -60, 60);
+  const fade = lerp(120, 230, west);
+  let beyond = smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 50) * (1 - smoothstep(out, fade, fade * 1.85));
+  if (beyond > 0) {
+    const lofoten = Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z) - LOFOTEN.radius;
+    const foothills = Math.hypot(x - FOOTHILLS.x, z - FOOTHILLS.z) - FOOTHILLS.radius;
+    beyond *= smoothstep(lofoten, 15, 60) * smoothstep(foothills, 25, 80);
+  }
+  return Math.max(inside, beyond);
+}
+
+/**
+ * The lie of the forest's land: low by the valley and rising to the west and, more steeply, to
+ * the north, in broad rolling hills with hummocks on them.
+ */
+function forestLie(x, z) {
+  const west = clamp((-990 - x) / 450, 0, 1);
+  const north = clamp((-z - 40) / 520, 0, 1);
+  const south = clamp((z - 120) / 360, 0, 1);
+  const tilt = 57 + 34 * west + north * (28 - 16 * west) + 8 * south * (1 - west);
+  const u = x * 0.8 - z * 0.6;
+  const v = x * 0.6 + z * 0.8;
+  const hills = (fractalNoise(u / 150 + 3.7, v / 150 + 8.2, 2, 6305) - 0.5) * 22;
+  const hummocks = (valueNoise(u / 41, v / 41, 6307) - 0.5) * 3;
+  // Calmer by the valley, where the road comes in.
+  const calm = 0.35 + 0.65 * smoothstep(west, 0.05, 0.3);
+  return tilt + (hills + hummocks) * calm;
+}
+
+/** The forest's rounded hills: either side of the gap the road comes in by, and the knoll under the tower. */
+const FOREST_HILLS = [
+  { x: -1040, z: -112, radius: 75, height: 15 },
+  { x: -1052, z: 118, radius: 75, height: 14 },
+  { x: FOREST.tower.x, z: FOREST.tower.z, radius: 48, height: 14 },
+  // The broad hill in the south-east where the brook rises.
+  { x: -1085, z: 322, radius: 85, height: 17 },
+];
+/** The ridge of rounded granite along the east side of the gorge. */
+const GORGE_RIDGE = { x: -1262, z0: -20, z1: 440, half: 38, height: 12 };
+
+/**
+ * The height of the river's water `s` metres down it: level with the lake where it leaves it,
+ * falling gently to the weir, a step down at the weir, then quickly down through the gorge and on
+ * out through the mountains. Its floor lies 0.4 m higher.
+ */
+const FOREST_WATER = (() => {
+  const { path } = FOREST_RIVER;
+  const { weir, lake } = FOREST;
+  const sAt = (px, pz) => path.nearest(px, pz).s;
+  const keys = [
+    [0, lake.level],
+    // Held back by the weir, it lies still and level with the canal's head for a way above it.
+    [weir.s - 40, FOREST.canal.top + 0.04],
+    [weir.s - 3, FOREST.canal.top],
+    [weir.s + 3, FOREST.canal.top - 0.7],
+    [sAt(-1318, 0), 82],
+    [sAt(-1310, 200), 73.5],
+    [sAt(-1312, 400), 64.5],
+    [sAt(-1294, 500), 60.5],
+    [path.length, 56],
+  ];
+  const at = s => {
+    const k = keys.findIndex(([ks]) => ks >= s);
+    if (k <= 0) return keys[Math.max(0, k)][1];
+    const [[s0, h0], [s1, h1]] = [keys[k - 1], keys[k]];
+    return lerp(h0, h1, (s - s0) / (s1 - s0));
+  };
+  const water = path.samples.map(p => at(p.s));
+  // Level where a track fords it or a bridge crosses it, falling a little more steeply either side.
+  for (const site of FOREST_RIVER.sites.filter(site => site.kind !== 'pool')) {
+    const level = water[Math.round(site.s / path.spacing)];
+    path.samples.forEach(({ s }, i) => {
+      if (Math.abs(s - weir.s) > 4) water[i] = lerp(water[i], level, 1 - smoothstep(Math.abs(s - site.s), 10, 30));
+    });
+  }
+  let lowest = Infinity;
+  return water.map(h => (lowest = Math.min(lowest, h)));
+})();
+/** The floor of the river's valley `s` metres down it. */
+const forestFloor = s =>
+  FOREST_WATER[clamp(Math.round(s / FOREST_RIVER.path.spacing), 0, FOREST_WATER.length - 1)] + 0.4;
+
+/** How far the river is through the gorge `s` metres down it: none above the weir, all of it from a little below. */
+const gorgeness = s => smoothstep(s, FOREST.weir.s + 20, FOREST.weir.s + 160);
+
+/**
+ * The height of the spur the canal tunnels through, at (x, z), or -Infinity off it: a ridge out
+ * from the mountains, its top over the tunnel `rise` metres above the canal's water, climbing to
+ * the west and falling away quickly towards the gorge, with steep rocky flanks.
+ */
+function forestSpur(x, z) {
+  const { spur, canal } = FOREST;
+  const [[x0, z0], [x1, z1]] = [spur.from, spur.to];
+  const [dx, dz] = [x1 - x0, z1 - z0];
+  const t = ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz);
+  if (t < -0.06 || t > 1.25) return -Infinity;
+  // Its flanks wander, and it is broader in places, as rock is.
+  const half = spur.half * (0.8 + 0.4 * valueNoise(t * 6, 3.3, 6319)) + 3 * (valueNoise(x / 9, z / 9, 6321) - 0.5);
+  const off = Math.max(0, Math.abs(z - (z0 + dz * t)) - half);
+  const over = canal.level((canal.tunnel.from + canal.tunnel.to) / 2) + spur.rise;
+  // Where along it the canal crosses it.
+  const at = (-1396 - x0) / dx;
+  // It climbs west into the mountains, and dies away into them beyond the fence.
+  const top = over + (at - t) * 20 - 18 * smoothstep(t, at + 0.08, 1.15) - 80 * (1 - smoothstep(t, -0.05, 0.25));
+  return top - off * 1.1 - 1.5 * valueNoise(x / 6, z / 6, 6323) * smoothstep(off, 0, 4);
+}
+
+/** The lie of the forest's land with its hills on it. */
+function forestRise(x, z) {
+  let h = forestLie(x, z);
+  for (const hill of FOREST_HILLS) {
+    const d = Math.hypot(x - hill.x, z - hill.z);
+    if (d < hill.radius * 3) h += hill.height * Math.exp(-((d / hill.radius) ** 2));
+  }
+  return h;
+}
+
+/**
+ * The forest's ground before its ways are laid: the rolling land, its hills, the river's valley,
+ * shallow above the weir and a gorge below it, steep on its east side under the ridge and a long
+ * slope on its west up to where the canal runs, the brook's little valley, the lake's bowl under
+ * the wall of its corrie, the bog's level shelf, round it all the foot of the mountains, climbing
+ * steeply beyond the fence except by the gap where the road comes in, then the canal's shelf
+ * along the hillside and the spur it tunnels through.
+ */
+
+function forestGround(x, z) {
+  let h = forestRise(x, z);
+  {
+    const { x: rx, z0, z1, half, height } = GORGE_RIDGE;
+    const along = smoothstep(z, z0 - 40, z0 + 40) * (1 - smoothstep(z, z1 - 30, z1 + 50));
+    const across = Math.abs(x - rx);
+    if (along > 0 && across < half * 2) h += height * along * Math.exp(-((across / half) ** 2) * 1.6);
+  }
+  // The river's valley, its far side (from the canal) steep in the gorge.
+  const near = closest(FOREST_COARSE.path, FOREST_COARSE.box, x, z, 160);
+  const river = near ? FOREST_RIVER.path.nearest(x, z) : null;
+  if (river) {
+    const { s, side, distance } = river;
+    const gorge = gorgeness(s);
+    // Its floor: wide enough for the gorge track beside the water, wandering a little.
+    const flat = lerp(16, 24, gorge) + 5 * (valueNoise(s / 60, 4.2, 6309) - 0.5);
+    const slope = side > 0 ? lerp(0.2, 0.34, gorge) : lerp(0.2, 0.9, gorge);
+    const wall = forestFloor(s) + 0.5 + Math.max(0, distance - flat) * slope + 60 * smoothstep(distance, 120, 160);
+    h = Math.min(h, wall);
+  }
+  // The brook's little valley, steep where it drops into the gorge.
+  const brook = closest(BROOK_COARSE.path, BROOK_COARSE.box, x, z, 60);
+  if (brook)
+    h = Math.min(
+      h,
+      forestBrookFloor(brook.s) +
+        0.4 +
+        Math.max(0, brook.distance - 5) * 0.28 +
+        40 * smoothstep(brook.distance, 40, 60),
+    );
+  // The lake's bowl: its bed shelving from the shore, a gentle stony shore on the south and east,
+  // and the steep wall of its corrie rising from the water on the north-west.
+  const { lake } = FOREST;
+  const wet = FOREST.lakeOut(x, z);
+  if (wet < 120) {
+    const toWall = clamp(
+      ((lake.x - x) * 0.7 + (lake.z - z) * 0.72) / Math.max(1, Math.hypot(x - lake.x, z - lake.z)),
+      0,
+      1,
+    );
+    const steep = smoothstep(toWall, 0.35, 0.9);
+    const bed = lake.level - Math.min(9, 0.6 + 0.3 * Math.max(0, -wet));
+    const shore = lake.level + 0.45 + Math.max(0, wet) * 0.22;
+    const wall = lake.level + 0.45 + Math.min(Math.max(0, wet), 70) * 1.4;
+    if (wet < 0) h = Math.min(h, bed);
+    else h = lerp(Math.min(h, shore), lerp(Math.max(h, wall), h, smoothstep(wet, 70, 120)), steep);
+  }
+  // The bog's level shelf, which eases into the land round it.
+  const bog = FOREST.bogOut(x, z);
+  if (bog < 50) h = lerp(FOREST.bog.level + 0.15 + 0.04 * Math.max(0, bog), h, smoothstep(bog, 0, 45));
+  h += forestMountains(x, z);
+  // Where the river leaves through the mountains, they open in a valley round it.
+  if (river && FOREST.outside(x, z) > -40) {
+    const { s, distance } = river;
+    h = Math.min(h, forestFloor(s) + 0.5 + Math.max(0, distance - 12) * 0.75);
+  }
+  // The canal's shelf along the hillside: level with the towpath along the canal and its uphill
+  // side, cut into the hill above that and built out where the hill falls away, and below it on
+  // the side of the river the ground falls towards the gorge.
+  const shelf = closest(CANAL_COARSE.path, CANAL_COARSE.box, x, z, 70);
+  if (shelf) {
+    const { canal } = FOREST;
+    const { s, side, distance } = canal.path.nearest(x, z);
+    const bench = canal.level(s) + canal.bank;
+    const reach = 1 - smoothstep(distance, 40, 64);
+    let cut;
+    if (side > 0) {
+      const off = Math.max(0, distance - 11);
+      cut = clamp(h, bench - off * 0.7, bench + off * 0.6);
+    } else {
+      // Down to the floor of the river's valley and no further, and not on the river's far bank,
+      // where the canal runs close by it below the weir.
+      const off = Math.max(0, distance - 6);
+      const floor = river ? forestFloor(river.s) + 0.5 : -Infinity;
+      const upper = !river || river.side > 0 ? Math.max(floor, bench + 0.1 - off * 0.32) : h;
+      cut = clamp(h, bench - off * 0.9, upper);
+    }
+    h = lerp(h, cut, reach);
+  }
+  return Math.max(h, forestSpur(x, z));
+}
+
+/** How much the foot of the mountains round the fence rises, but none by the gap where the road comes in. */
+function forestMountains(x, z) {
+  const out = FOREST.outside(x, z);
+  if (out < -90) return 0;
+  const r = Math.hypot(x, z);
+  const open = 1 - smoothstep(r, VALLEY_RADIUS - 20, VALLEY_RADIUS + 70);
+  if (open >= 1) return 0;
+  const warp = (fractalNoise(x / 150 + 2.3, z / 150 + 6.1, 2, 6313) - 0.5) * 40 * smoothstep(out, -80, 0);
+  const far = out + warp;
+  const turn = Math.atan2(z - FOREST.z, x - FOREST.x);
+  const lobes = 0.5 + 0.3 * Math.sin(turn * 5 + 0.4) + 0.2 * Math.sin(turn * 11 + 1.9);
+  const hills = 6 * smoothstep(far, -70, -15) * (0.3 + 1.4 * valueNoise(x / 120, z / 120, 6317));
+  const foot = softplus((far + 10) / 15) * 15 * (0.48 + 0.14 * lobes);
+  const crags = softplus((far - 120) / 40) * 40 * 0.4 + jaggedPeaks(x, z, 0.45 * smoothstep(far, 70, 230));
+  return (hills + foot + crags) * (1 - open);
+}
+
+/**
+ * How high the brook's floor lies `s` metres down it: the lie of the land along it, smoothed and
+ * never rising again, down to the river's floor at its mouth.
+ */
+const FOREST_BROOK_FLOOR = (() => {
+  const { path } = FOREST_BROOK;
+  const mouth = forestFloor(FOREST_RIVER.path.nearest(path.samples.at(-1).x, path.samples.at(-1).z).s);
+  const lie = smoothProfile(
+    path.samples.map(p => forestRise(p.x, p.z) - 0.6 - 0.6 * smoothstep(p.s, 0, 40)),
+    Math.round(30 / path.spacing),
+    false,
+  );
+  let lowest = Infinity;
+  const floor = lie.map((h, i) => {
+    const p = path.samples[i];
+    lowest = Math.min(lowest, h);
+    // Down over a little run of rapids between where the hard trail and the gorge track ford it,
+    // to the river's level, so it runs out level into the river.
+    return Math.max(mouth, lerp(lowest, mouth, smoothstep(p.s, path.length - 46, path.length - 29)));
+  });
+  lowest = Infinity;
+  return floor.map(h => (lowest = Math.min(lowest, h)));
+})();
+function forestBrookFloor(s) {
+  return FOREST_BROOK_FLOOR[clamp(Math.round(s / FOREST_BROOK.path.spacing), 0, FOREST_BROOK_FLOOR.length - 1)];
+}
+
 // The upland road runs along a broad shelf: near its line the ground eases towards
 // a gently graded profile, so the road climbs and dips with the land without cliffs
 // or crags in the way.
@@ -1493,7 +1775,7 @@ export function buildHeightField() {
     // down to the valley floor, on ramps no steeper than it may climb.
     const dips = [
       ...FORDS.map(ford => ({ ...ford, flat: ford.river.halfWidth(ford.riverS) + 1 })),
-      ...BRIDGES.filter(bridge => bridge.river).map(bridge => ({
+      ...BRIDGES.filter(bridge => bridge.river && bridge.path === path).map(bridge => ({
         ...bridge,
         level: riverLevel(bridge.river, bridge.riverS) + 0.4,
         flat: bridge.length / 2,
@@ -2944,6 +3226,242 @@ export function buildHeightField() {
   levelSummit();
   levelAlong(mountainsJoin.stretch, GRAVEL_WIDTH, 0.5, { levels: mountainsJoin.levels });
 
+  // --- The forest ------------------------------------------------------------------------------
+
+  // The forest is laid after the foothills, in the same way: its ground, its river and brook, its
+  // road, its tracks and its sites, and last the canal's channel, the lake's bed and the pools on
+  // the bog. The land as it was before, wherever the forest changes it, is kept for placing the
+  // valley's scenery by (see placementHeight).
+  const forestBox = (() => {
+    let [ix0, ix1, iz0, iz1] = [GRID, 0, GRID, 0];
+    const reach = [FOREST.half[0] + 240, FOREST.half[1] + 240];
+    const [fromX, toX] = [gridCoordinate(FOREST.x - reach[0]), gridCoordinate(FOREST.x + reach[0])].map(Math.round);
+    const [fromZ, toZ] = [gridCoordinate(FOREST.z - reach[1]), gridCoordinate(FOREST.z + reach[1])].map(Math.round);
+    for (let iz = Math.max(0, fromZ); iz <= Math.min(GRID - 1, toZ); iz++) {
+      for (let ix = Math.max(0, fromX); ix <= Math.min(GRID - 1, toX); ix++) {
+        if (forestHold(AXIS[ix], AXIS[iz]) <= 0) continue;
+        [ix0, ix1] = [Math.min(ix0, ix), Math.max(ix1, ix)];
+        [iz0, iz1] = [Math.min(iz0, iz), Math.max(iz1, iz)];
+      }
+    }
+    // Its road reaches back into the valley, and the banks it is laid on reach out either side of it.
+    for (const { x, z } of FOREST.road.samples) {
+      [ix0, ix1] = [
+        Math.min(ix0, Math.floor(gridCoordinate(x - 60))),
+        Math.max(ix1, Math.ceil(gridCoordinate(x + 60))),
+      ];
+      [iz0, iz1] = [
+        Math.min(iz0, Math.floor(gridCoordinate(z - 60))),
+        Math.max(iz1, Math.ceil(gridCoordinate(z + 60))),
+      ];
+    }
+    [ix0, iz0] = [Math.max(0, ix0 - 4), Math.max(0, iz0 - 4)];
+    [ix1, iz1] = [Math.min(GRID - 1, ix1 + 4), Math.min(GRID - 1, iz1 + 4)];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) before[(iz - iz0) * columns + ix - ix0] = heights[iz * GRID + ix];
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  })();
+  for (let iz = forestBox.iz0; iz <= forestBox.iz1; iz++) {
+    for (let ix = forestBox.ix0; ix <= forestBox.ix1; ix++) {
+      const [x, z] = [AXIS[ix], AXIS[iz]];
+      const hold = forestHold(x, z);
+      if (hold > 0) heights[iz * GRID + ix] = lerp(heights[iz * GRID + ix], forestGround(x, z), hold);
+    }
+  }
+  // The river and the brook run down the floors of their valleys, which are cut already.
+  const forestStreams = [FOREST_RIVER, FOREST_BROOK];
+  riverFloors[RIVERS.indexOf(FOREST_RIVER)] = FOREST_WATER.map(h => h + 0.4);
+  riverWater[RIVERS.indexOf(FOREST_RIVER)] = [...FOREST_WATER];
+  riverFloors[RIVERS.indexOf(FOREST_BROOK)] = [...FOREST_BROOK_FLOOR];
+  riverWater[RIVERS.indexOf(FOREST_BROOK)] = FOREST_BROOK_FLOOR.map(h => h - 0.4);
+  for (const river of forestStreams) {
+    const before = FORDS.length;
+    findFords(river);
+    for (let i = FORDS.length - 1; i > before; i--) {
+      const [ford, earlier] = [FORDS[i], FORDS[i - 1]];
+      if (earlier.river === river && earlier.path === ford.path && ford.s - earlier.s < 12) FORDS.splice(i, 1);
+    }
+    levelValley(river);
+  }
+  // The forest river's fords are shallower than most, but for the last down the gorge, which is as
+  // deep as a ford may be (see FOREST.deepFord).
+  {
+    const { deepFord } = FOREST;
+    for (const ford of FORDS) {
+      if (ford.river !== FOREST_RIVER) continue;
+      const deep = Math.hypot(ford.x - deepFord.x, ford.z - deepFord.z) < 20;
+      ford.level = riverLevel(FOREST_RIVER, ford.riverS) - (deep ? deepFord.depth : deepFord.shallow);
+    }
+  }
+  // The village's houses by where the forest's road leaves the outer road, as they stand, to put
+  // back once that is laid, easing off short of the outer road.
+  const villageHeld = PADS.filter(pad => !pad.land && !pad.laid && FOREST.road.isNear(pad.x, pad.z, 40)).map(pad => ({
+    ...pad,
+    falloff: 3,
+    level: sampleGrid(pad.x, pad.z),
+  }));
+  // The outer road where the forest's road leaves it, as it is, to put back once that is laid.
+  const forestJoin = (() => {
+    const { s } = OUTER_ROAD.nearest(FOREST.road.samples[0].x, FOREST.road.samples[0].z);
+    return roadStretch(OUTER_ROAD, GRAVEL_WIDTH(), s - 50, s + 50);
+  })();
+  // The yard, the tower's yard and the turning place by the canal's pool are levelled before the
+  // ways to them are laid, and again after, to square them off.
+  const forestPads = PADS.filter(pad => pad.laid === 'forest');
+  flattenPads(forestPads);
+  const padLevel = pad => sampleGrid(pad.x, pad.z);
+  const [yardPad, towerPad, turningPad] = [FOREST.lodge, FOREST.tower, FOREST.turning].map(place =>
+    forestPads.find(pad => Math.hypot(pad.x - place.x, pad.z - place.z) < 1),
+  );
+  const yardLevel = padLevel(yardPad);
+  {
+    const { road, loop } = FOREST;
+    const onto = yardPad.radius + yardPad.falloff;
+    // The road in, from the outer road across the valley's floor and through the gap to the yard.
+    levelAlong(road, GRAVEL_WIDTH, 10, {
+      banks: GRAVEL_GRADE.banks,
+      levels: heldProfile(
+        road,
+        groundAlong(road, GRAVEL_GRADE.window),
+        [
+          { from: 0, to: 0, level: sampleGrid(road.samples[0].x, road.samples[0].z) },
+          { from: road.length - onto, to: road.length, level: yardLevel },
+        ],
+        0.1,
+      ),
+    });
+    // The easy track round the north of the land, out of the yard and back into it.
+    levelAlong(loop, () => 3.2, 8, {
+      banks: 1,
+      levels: heldProfile(
+        loop,
+        groundAlong(loop, 20),
+        [
+          { from: 0, to: onto - 6, level: yardLevel },
+          { from: loop.length - onto + 6, to: loop.length, level: yardLevel },
+        ],
+        0.1,
+      ),
+    });
+  }
+  // The tracks: round the bog, up past the tower, the hard trail, down the gorge and along the
+  // canal, each laid after those it leaves or meets, so it meets them as they now are. Where one
+  // leaves another, that one is put back as it was once all are laid, so it doesn't lean.
+  const forestJunctions = [];
+  {
+    const track = id => TRACKS.find(t => t.id === id);
+    const meets = (id, onto) => {
+      const { path, width } = track(onto);
+      for (const end of [0, track(id).path.length]) {
+        const p = track(id).path.at(end);
+        const near = path.nearest(p.x, p.z);
+        if (near.distance < 1) forestJunctions.push(roadStretch(path, width + 1, near.s - 16, near.s + 16));
+      }
+    };
+    for (const id of ['forest-bog', 'forest-tower', 'forest-gorge', 'forest-towpath']) meets(id, 'forest-loop');
+    // Each end lies on the way or the yard it meets for its first few metres, as that now lies.
+    const ends = path => {
+      const ground = s => sampleGrid(path.at(s).x, path.at(s).z);
+      return [
+        { from: 0, to: 5, level: ground },
+        { from: path.length - 5, to: path.length + 1, level: ground },
+      ];
+    };
+    const lay = (id, { window = 14, holds = [], falloff = 6 } = {}) => {
+      const { path, grade, width } = track(id);
+      const levels = heldProfile(path, groundAlong(path, window), [...ends(path), ...holds], grade);
+      levelAlong(path, () => width, falloff, { banks: 0.8, levels });
+    };
+    lay('forest-bog', { window: 16 });
+    meets('forest-tower', 'forest-bog');
+    {
+      const { path } = track('forest-tower');
+      const s = path.nearest(towerPad.x, towerPad.z).s;
+      lay('forest-tower', { window: 24, holds: [{ from: s - 12, to: s + 12, level: padLevel(towerPad) }] });
+    }
+    // The hard trail keeps close to the lie of the land, bumps and all.
+    lay('forest-trail', { window: 6, falloff: 4 });
+    meets('forest-gorge', 'forest-trail');
+    lay('forest-gorge', { window: 10 });
+    // The towpath runs level with the canal, a little above its water, but up and over the spur.
+    {
+      const { path, grade, width } = track('forest-towpath');
+      const { canal } = FOREST;
+      const tunnelAt = s => canal.path.at(s);
+      const [over0, over1] = [canal.tunnel.from, canal.tunnel.to].map(
+        s => path.nearest(tunnelAt(s).x, tunnelAt(s).z).s,
+      );
+      const beside = s => canal.level(canal.path.nearest(path.at(s).x, path.at(s).z).s) + canal.bank;
+      const turnS = path.nearest(turningPad.x, turningPad.z).s;
+      const levels = heldProfile(
+        path,
+        groundAlong(path, 10),
+        [
+          ends(path)[0],
+          { from: 34, to: over0 - 36, level: beside },
+          { from: over1 + 36, to: turnS - 8, level: beside },
+          { from: turnS - 2, to: path.length, level: padLevel(turningPad) },
+        ],
+        grade,
+      );
+      levelAlong(path, () => width, 6, { banks: 0.8, levels });
+    }
+    // The hard trail's ruts, dug once it is laid.
+    for (const entry of ROUGH_GROUND.filter(rough => rough.laid === 'forest' && rough.dig)) {
+      for (const [vertex] of nearestSamples(entry.path, entry.half + 3)) {
+        const { s, side } = entry.path.nearest(AXIS[vertex % GRID], AXIS[Math.floor(vertex / GRID)]);
+        heights[vertex] -= entry.dig(s, side);
+      }
+    }
+  }
+  for (const { stretch, width, levels } of forestJunctions) levelAlong(stretch, () => width, 2, { levels });
+  flattenPads(forestPads.map(pad => ({ ...pad, level: padLevel(pad) })));
+  levelAlong(forestJoin.stretch, GRAVEL_WIDTH, 0.5, { levels: forestJoin.levels });
+  flattenPads(villageHeld);
+  // The river's and the brook's channels, and the ways put back across them where they ford them.
+  {
+    const crossings = FORDS.filter(ford => forestStreams.includes(ford.river)).map(fordStretch);
+    forestStreams.forEach(digChannel);
+    for (const { stretch, width, levels } of crossings) levelAlong(stretch, () => width, 3, { levels });
+  }
+  // The lake's bed again, where the river's floor was laid out into it.
+  {
+    const { lake } = FOREST;
+    forEachVertexNear(lake.x, lake.z, lake.radius + 12, (vertex, x, z) => {
+      const wet = FOREST.lakeOut(x, z);
+      if (wet < 0) heights[vertex] = Math.min(heights[vertex], lake.level - Math.min(9, 0.6 + 0.3 * -wet));
+    });
+  }
+  // The bog's dark pools, dug a little way into the peat.
+  for (const pool of FOREST.pools) {
+    forEachVertexNear(pool.x, pool.z, pool.radius + 3, (vertex, _x, _z, distance) => {
+      const bed = FOREST.bog.level - 0.08 - 0.6 * (1 - (Math.min(distance, pool.radius) / pool.radius) ** 2);
+      heights[vertex] = Math.min(
+        heights[vertex],
+        distance < pool.radius ? bed : lerp(bed, heights[vertex], smoothstep(distance, pool.radius, pool.radius + 3)),
+      );
+    });
+  }
+  // The canal's channel and the pool at its lower end: cut down a little below their water out
+  // under the walls and the coping either side of it, which hide the cut (see landmarks/canal.js),
+  // but not through the spur, which is left whole over the tunnel.
+  {
+    const { canal, pool } = FOREST;
+    const inTunnel = s => s > canal.tunnel.from + 0.5 && s < canal.tunnel.to - 0.5;
+    for (const [vertex, { index, distance }] of nearestSamples(canal.path, FOREST_CANAL_CUT)) {
+      const { s } = canal.path.samples[index];
+      if (inTunnel(s) || distance > FOREST_CANAL_CUT) continue;
+      heights[vertex] = Math.min(heights[vertex], canal.level(s) - canal.sunk);
+    }
+    forEachVertexNear(pool.x, pool.z, pool.along + FOREST_CANAL_CUT, (vertex, x, z) => {
+      if (FOREST.poolOut(x, z) < FOREST_CANAL_CUT - canal.halfWidth)
+        heights[vertex] = Math.min(heights[vertex], pool.level - canal.sunk);
+    });
+  }
+
   // --- The mountain tunnel ---------------------------------------------------------------------
 
   // The tunnel's mountain stands on the ground (see landmarks/vallavik.js), so its floor is laid
@@ -3008,6 +3526,7 @@ export function buildHeightField() {
     rocktown: rocktownBox,
     foothills: foothillsBox,
     footRail,
+    forest: forestBox,
     tunnel: tunnelBox,
     mountains: mountainsBox,
   };
