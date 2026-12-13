@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { groundMaterial } from './detail.js';
 import { gridNormal } from './groundcolor.js';
 import { SEA, coastAt } from './layout.js';
-import { SIGHT } from './sight.js';
+import { SIGHT, haze, lostInHaze } from './sight.js';
 import { AXIS, GRID, GRID_BANDS, heights } from './terrain.js';
 
 /** Most cells along a side of a tile. */
@@ -231,6 +231,7 @@ export function createGround(colors) {
   /** Draws a tile at one of its levels of detail, making its triangles and letting go of the ones it had. */
   const draw = (tile, level) => {
     const geometry = tileGeometry(tile.xs, tile.zs, tile.levels[level].stride, colors, tile.depths);
+    geometry.computeBoundingSphere();
     if (tile.mesh) {
       tile.mesh.geometry.dispose();
       tile.mesh.geometry = geometry;
@@ -263,6 +264,11 @@ export function createGround(colors) {
      * tiles that change are redrawn one a frame, so no one frame makes them all.
      */
     update(eye) {
+      // The haze and the way the camera looks change as it goes, and with them which tiles are lost in
+      // the haze (see lostInHaze in sight.js): those are left out of the picture too.
+      if (haze.fresh) {
+        for (const tile of tiles) tile.mesh.visible = tile.inSight && !lostInHaze(tile.mesh.geometry.boundingSphere);
+      }
       const moved = Math.max(Math.abs(eye.x - last.x), Math.abs(eye.z - last.z));
       if (moved < STEP && !waiting) return;
       if (moved >= STEP) Object.assign(last, { x: eye.x, z: eye.z });
@@ -279,7 +285,8 @@ export function createGround(colors) {
         }
         tile.level = level;
         // Too far off to be seen at all, or under the sea out at the edge, it is left out of the picture.
-        tile.mesh.visible = distance < SIGHT && !tile.drowned;
+        tile.inSight = distance < SIGHT && !tile.drowned;
+        tile.mesh.visible = tile.inSight && !lostInHaze(tile.mesh.geometry.boundingSphere);
         if (level === tile.drawn) continue;
         if (room-- > 0) draw(tile, level);
         else waiting = true;

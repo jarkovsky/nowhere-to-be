@@ -6,6 +6,7 @@
 // buildings are one mesh, their windows and the lamps another, which glows at night.
 import * as THREE from 'three';
 import { createRandom, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { ISLAND, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
@@ -214,14 +215,24 @@ export const BOATS = (() => {
   ];
 })();
 
-export function buildIslandTown(group, obstacles) {
+export const buildIslandTown = (group, obstacles) => runToEnd(islandTownSlices(group, obstacles));
+
+/** Builds the island's town as buildIslandTown does, yielding between its parts so it can be built a slice at a time (see core/slices.js). */
+export function* islandTownSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   const ribs = new PartsBuilder();
   const glow = new PartsBuilder();
   // The plot at the top of the street on the church's side is the churchyard's: the church fills it.
-  houses.forEach((site, k) => k !== 2 && house(parts, ribs, glow, obstacles, site, k));
+  for (const [k, site] of houses.entries()) {
+    if (k === 2) continue;
+    house(parts, ribs, glow, obstacles, site, k);
+    if (k % 3 === 2) yield 'houses';
+  }
+  yield 'houses';
   buildChurch(parts, glow, obstacles);
+  yield 'church';
   buildFactory(parts, ribs, glow, obstacles);
+  yield 'factory';
   for (const spot of RACKS) rack(parts, obstacles, spot);
   for (const spot of BOATS) boat(parts, spot, spot.hull);
   for (const [x, z] of LAMPS) lamp(parts, glow, obstacles, x, z);
@@ -235,6 +246,7 @@ export function buildIslandTown(group, obstacles) {
     place(parts, person({ jacket, hat: '#3a3f3a' }).geometry(), { ...at, y: terrainHeight(at.x, at.z), ry });
     obstacles.push({ ...at, radius: 0.5 });
   }
+  yield 'folk';
   group.add(parts.mesh());
   group.add(ribs.mesh({ castShadow: false }));
   const lit = createGlowMaterial();

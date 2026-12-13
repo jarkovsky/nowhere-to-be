@@ -6,6 +6,7 @@
 // slope, their windows lit at night.
 import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, gableEnds, gableRoof, vertexColorMaterial } from '../build.js';
@@ -277,13 +278,17 @@ function gulls(group, posts) {
 }
 
 /** Everything of the port town (see the top of this file), into `group`, with its solid parts added to `obstacles`. */
-export function buildPortTown(group, obstacles) {
+export const buildPortTown = (group, obstacles) => runToEnd(portTownSlices(group, obstacles));
+
+/** Builds the port town as buildPortTown does, yielding between its parts so it can be built a slice at a time (see core/slices.js). */
+export function* portTownSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   const lit = new PartsBuilder();
   const random = createRandom(4471);
   const lampY = lighthouse(parts, lit);
   obstacles.push({ x: HARBOUR.lighthouse.x, z: HARBOUR.lighthouse.z, radius: 3.4 });
   fishMarket(parts, lit, obstacles);
+  yield 'market';
   for (const spot of [...HARBOUR.town.warehouses, ...HARBOUR.town.sheds]) {
     const toQuay = spot.x > 1190 ? 'east' : 'west';
     hall(parts, lit, obstacles, {
@@ -293,9 +298,14 @@ export function buildPortTown(group, obstacles) {
       wall: '#a5643f',
     });
   }
+  yield 'halls';
   office(parts, lit, obstacles);
   church(parts, lit, obstacles);
-  HARBOUR.town.houses.forEach((spot, k) => house(parts, lit, obstacles, spot, k, random));
+  yield 'church';
+  for (const [k, spot] of HARBOUR.town.houses.entries()) {
+    house(parts, lit, obstacles, spot, k, random);
+    if (k % 4 === 3) yield 'houses';
+  }
   // The trawlers' and the tug's lines to the bollards along the quay.
   const boats = [];
   const colors = ['#3f6688', '#5c7a52', '#a5382b'];
@@ -308,6 +318,7 @@ export function buildPortTown(group, obstacles) {
     mesh.rotation.y = berth.rotation;
     group.add(mesh);
   }
+  yield 'boats';
   const posts = [];
   for (const { berth } of boats.slice(0, HARBOUR.fish.berths.length)) {
     for (const end of [-1, 1]) {
@@ -318,6 +329,7 @@ export function buildPortTown(group, obstacles) {
       rope(parts, { ...post, y: SEA.quay + 0.6 }, at);
     }
   }
+  yield 'ropes';
   group.add(parts.mesh());
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));

@@ -202,6 +202,24 @@ const sources = [
   sources.push({ x, y: MINE_FLOOR + 3, z, color: LAMP, strength: 1.1, reach: 2.8 });
 }
 const scratch = new THREE.Color();
+/**
+ * The sources whose light may reach into each square of the ground SOURCE_CELL metres across, in
+ * the order they are in above, so a point need only look at those of its own square.
+ */
+const SOURCE_CELL = 8;
+const sourceKey = (x, z) => (Math.floor(x / SOURCE_CELL) + 4096) * 8192 + Math.floor(z / SOURCE_CELL) + 4096;
+const reaching = new Map();
+for (const source of sources) {
+  const r = source.reach * 3;
+  for (let i = Math.floor((source.x - r) / SOURCE_CELL); i <= Math.floor((source.x + r) / SOURCE_CELL); i++) {
+    for (let j = Math.floor((source.z - r) / SOURCE_CELL); j <= Math.floor((source.z + r) / SOURCE_CELL); j++) {
+      const key = sourceKey(i * SOURCE_CELL, j * SOURCE_CELL);
+      if (!reaching.has(key)) reaching.set(key, []);
+      reaching.get(key).push(source);
+    }
+  }
+}
+const NO_SOURCES = [];
 
 /**
  * The light falling on a surface at (x, y, z) in the mine, into `out`: a soft shade everywhere, so
@@ -211,7 +229,7 @@ const scratch = new THREE.Color();
  */
 export function mineLight(x, y, z, out) {
   out.copy(SHADE);
-  for (const source of sources) {
+  for (const source of reaching.get(sourceKey(x, z)) ?? NO_SOURCES) {
     const d2 = (x - source.x) ** 2 + ((y - source.y) * 0.8) ** 2 + (z - source.z) ** 2;
     if (d2 > (source.reach * 3) ** 2) continue;
     out.add(scratch.copy(source.color).multiplyScalar(source.strength * Math.exp(-d2 / source.reach ** 2)));

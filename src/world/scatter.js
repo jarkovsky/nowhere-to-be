@@ -13,7 +13,7 @@
 //   and are let go of when it has gone, so it costs nothing to have more of them far away.
 import * as THREE from 'three';
 import { vertexColorMaterial } from './build.js';
-import { SIGHT } from './sight.js';
+import { SIGHT, haze, lostInHaze } from './sight.js';
 
 /** The shadow-only meshes are on their own layer, which the sun's shadow camera sees and the main camera doesn't. */
 export const SHADOW_LAYER = 1;
@@ -234,8 +234,15 @@ export function createScatter(parent) {
       fill(cell.mesh, kind, kind.list, count);
       cell.filled = true;
     }
-    for (const cell of kind.cells)
-      cell.mesh.visible = cell.mesh.count > 0 && cellDistance(cell, eye.x, eye.z) < Math.min(kind.range, SIGHT);
+    for (const cell of kind.cells) cell.inRange = cellDistance(cell, eye.x, eye.z) < Math.min(kind.range, SIGHT);
+    seeCells(kind);
+  }
+
+  /** Shows a kind's far cells that are in range and not lost in the haze (see lostInHaze in sight.js). */
+  function seeCells(kind) {
+    for (const cell of kind.cells) {
+      cell.mesh.visible = cell.mesh.count > 0 && cell.inRange && !lostInHaze(cell.mesh.boundingSphere);
+    }
   }
 
   /**
@@ -467,6 +474,8 @@ export function createScatter(parent) {
         for (const kind of kinds) if (changes(kind) && !waiting.includes(kind)) waiting.push(kind);
       }
       work(waiting, moved > JUMP ? Infinity : 1, refillAround);
+      // The haze and the way the camera looks change as it goes, and with them what is lost in the haze.
+      if (haze.fresh) for (const kind of kinds) if (kind.cells.length) seeCells(kind);
       if (!sun) return;
       basis.lookAt(sun.position, sun.target.position, up);
       basis.extractBasis(axisX, axisY, axisZ);

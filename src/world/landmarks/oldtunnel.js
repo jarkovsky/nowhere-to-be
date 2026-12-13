@@ -8,6 +8,7 @@
 // outside each mouth, with a buffer stop at the end of the line in the quarry's yard.
 import * as THREE from 'three';
 import { createRandom, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
@@ -628,7 +629,11 @@ function createBats(group) {
   };
 }
 
-export function buildOldTunnel(group, obstacles) {
+/** Builds it all at once (see oldTunnelSlices). */
+export const buildOldTunnel = (group, obstacles) => runToEnd(oldTunnelSlices(group, obstacles));
+
+/** Builds the old line's tunnel, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* oldTunnelSlices(group, obstacles) {
   const random = createRandom(6671);
   const parts = new PartsBuilder();
   for (const end of [-1, 1]) addPortal(parts, random, end);
@@ -638,7 +643,9 @@ export function buildOldTunnel(group, obstacles) {
   addBufferStop(parts, obstacles);
   const stone = parts.mesh();
   stone.name = 'old-tunnel';
+  yield 'tunnel';
   const mound = buildMound();
+  yield 'tunnel';
   const inside = buildInside();
   group.add(stone, mound, inside);
 

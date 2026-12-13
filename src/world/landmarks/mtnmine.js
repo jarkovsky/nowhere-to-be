@@ -16,6 +16,7 @@ import { angleDelta, createRandom, fractalNoise, lerp, smoothstep, valueNoise } 
 import { MOUNTAINS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
+import { runToEnd } from '../../core/slices.js';
 import { groundMaterial } from '../detail.js';
 import { colorAsGround } from '../groundcolor.js';
 import { roofAlong } from '../roofs.js';
@@ -256,6 +257,11 @@ const painted =
  * at each corner, or by `light` all over (for what moves about).
  */
 function lightUp(geometry, amount = 0.25, light = null) {
+  return runToEnd(lightingUp(geometry, amount, light));
+}
+
+/** Lights up `geometry` as lightUp does, a few thousand corners at a time (see core/slices.js). */
+function* lightingUp(geometry, amount = 0.25, light = null) {
   const position = geometry.attributes.position;
   const color = geometry.attributes.color;
   const corner = [0, 0, 0];
@@ -277,6 +283,7 @@ function lightUp(geometry, amount = 0.25, light = null) {
       tint.multiplyScalar(facet(normal, corner, amount));
       color.setXYZ(v, tint.r, tint.g, tint.b);
     }
+    if (i % 6000 === 5997) yield 'light';
   }
   return geometry;
 }
@@ -290,9 +297,9 @@ const liningMaterial = new THREE.MeshBasicMaterial({
 });
 const glowMaterial = color => new THREE.MeshBasicMaterial({ color });
 
-/** A mesh of painted parts. */
-function paintedMesh(parts, amount = 0.25, light = null) {
-  const mesh = new THREE.Mesh(lightUp(parts.geometry(), amount, light), paintMaterial);
+/** A mesh of painted parts, built a slice at a time (see core/slices.js). */
+function* paintedMesh(parts, amount = 0.25, light = null) {
+  const mesh = new THREE.Mesh(yield* lightingUp(parts.geometry(), amount, light), paintMaterial);
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   return mesh;
@@ -364,7 +371,7 @@ function hillside(a, u) {
  * come out no higher than the ground it is put a metre and a half under it, out of sight. Returns the
  * corners row by row ([x, y, z] each) with the ground under each.
  */
-function shellGrid() {
+function* shellGrid() {
   const { step, c0, c1, reach } = SHELL;
   const rows = [];
   for (let a = -PORTAL_A; a <= PORTAL_A + 1e-6; a += step) rows.push(a);
@@ -374,7 +381,8 @@ function shellGrid() {
   const height = new Float32Array(nr * nc);
   const ground = new Float32Array(nr * nc);
   const least = new Float32Array(nr * nc);
-  rows.forEach((a, i) => {
+  for (const [i, a] of rows.entries()) {
+    if (i % 12 === 11) yield 'shell';
     const way = wayAcross(a);
     // The top of the bank on each side: as high as the ground climbs going out from the way, until
     // it has fallen away again past the top, or a rail stands along the edge.
@@ -403,7 +411,7 @@ function shellGrid() {
       least[n] = leastCover(x, z, c - way);
       height[n] = Math.max(least[n], lerp(hill, Math.min(hill, lid), capped));
     });
-  });
+  }
   // Softened, so the lid and the spine run into each other, and roughened.
   for (let pass = 0; pass < 2; pass++) {
     const soft = new Float32Array(height);
@@ -746,7 +754,7 @@ function hallRockAt(corner, out) {
 }
 
 /** The hall: its wall and dome, its floor, the ledge along its west wall and the old rails across it. */
-function buildHall(faces, openings) {
+function* buildHall(faces, openings) {
   const columns = hallColumns(openings, 0.06);
   const profile = hallProfile(columns);
   const middle = [HALL.x, F + 4, HALL.z];
@@ -760,6 +768,7 @@ function buildHall(faces, openings) {
     for (let j = 0; j < a.length - 1; j++) faces.quad(a[j], b[j], a[j + 1], b[j + 1], rock, { towards: middle });
     faces.triangle(a.at(-1), b.at(-1), top, rock, { towards: middle });
   }
+  yield 'hall';
 
   // The floor, out under the foot of the rock all round.
   const up = { towards: [HALL.x, F + 1000, HALL.z] };
@@ -787,6 +796,7 @@ function buildHall(faces, openings) {
         up,
       );
   }
+  yield 'hall';
 
   // The ledge: a bench of rock left along the west wall, its front faced with timber.
   const ledge = painted(rockAt, 0.35);
@@ -1076,7 +1086,7 @@ function buildPortals(parts, glow) {
  * and mesh in the north, the pipe and cable, the rails, the lamps' housings, the floodlights, the
  * drill rig, the miners' corner, the chute and the crystals. The glowing parts of the lamps go to `glow`.
  */
-function buildFittings(parts, thin, glow, crystals, rings, rock) {
+function* buildFittings(parts, thin, glow, crystals, rings, rock) {
   // The south bore's timber sets: a post either side and a cap across, every few metres.
   for (let s = SETS.from; s <= SETS.to; s += SETS.step) {
     const yaw = yawAt(s);
@@ -1091,6 +1101,7 @@ function buildFittings(parts, thin, glow, crystals, rings, rock) {
     }
     parts.box(2 * BORE.half, 0.34, 0.32, OLD_TIMBER, at(0, BORE.cap + 0.27));
   }
+  yield 'fittings';
   // The north bore's bolts, at the corners of its lining, and the mesh over its roof.
   {
     const list = rings.north;
@@ -1122,6 +1133,7 @@ function buildFittings(parts, thin, glow, crystals, rings, rock) {
       }
     }
   }
+  yield 'fittings';
   // The pipe and the cable along the west wall of each bore: in the south bore lying against the
   // insides of the sets' posts, from post to post, in the north bore on brackets off the rock.
   for (const bore of ['south', 'north']) {
@@ -1159,6 +1171,7 @@ function buildFittings(parts, thin, glow, crystals, rings, rock) {
       }
     }
   }
+  yield 'fittings';
   // The bores' lamps: in the south bore a caged lamp hung on a post, in the north on a bracket off the rock.
   for (const lamp of BORE_LAMPS) {
     const yaw = yawAt(lamp.s);
@@ -1199,10 +1212,14 @@ function buildFittings(parts, thin, glow, crystals, rings, rock) {
     const [fx, fz] = [flood.x + Math.sin(ry) * 0.19, flood.z + Math.cos(ry) * 0.19];
     glow.box(0.56, 0.36, 0.04, '#ffffff', { x: fx, y: flood.y - 0.06, z: fz, ry, rx: 0.35 });
   }
+  yield 'fittings';
   buildRig(parts, glow, rock);
+  yield 'fittings';
   buildRestCorner(parts, glow);
   buildChute(parts, rock);
+  yield 'fittings';
   buildCrystals(crystals, rock);
+  yield 'fittings';
   buildRails(thin);
 }
 
@@ -1735,37 +1752,50 @@ function buildRoofs() {
   return [south, north, hall];
 }
 
-export function buildMountainMine(group, obstacles) {
-  const grid = shellGrid();
+/** Builds the mine all at once (see mountainMineSlices). */
+export const buildMountainMine = (group, obstacles) => runToEnd(mountainMineSlices(group, obstacles));
+
+/** Builds the mine into `group`, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* mountainMineSlices(group, obstacles) {
+  const grid = yield* shellGrid();
   const outline = outlineShell(grid);
   const rings = { south: boreRings('south'), north: boreRings('north') };
   const galleries = { into: galleryRings('into'), outOf: galleryRings('outOf') };
+  yield 'plan';
   const shell = shellMesh(grid);
+  yield 'shell';
   const faces = new Faces();
   buildBores(faces, rings);
-  buildHall(faces, [rings.south.at(-1), rings.north[0], galleries.into.rings[0], galleries.outOf.rings[0]]);
+  yield 'bores';
+  yield* buildHall(faces, [rings.south.at(-1), rings.north[0], galleries.into.rings[0], galleries.outOf.rings[0]]);
+  yield 'hall';
   const frames = new PartsBuilder({ bevel: 0.04 });
   buildGalleries(faces, galleries, frames);
+  yield 'galleries';
   const rock = new Rock(faces.positions);
   const inside = new THREE.Mesh(faces.geometry(), liningMaterial);
   // It keeps the sun off the floor and off the car.
   inside.castShadow = true;
+  yield 'lining';
   const portalParts = new PartsBuilder({ bevel: 0.05 });
   const portalGlow = new PartsBuilder();
   buildPortals(portalParts, portalGlow);
+  const portalFaces = buildPortalFaces(grid, rings);
+  yield 'portals';
   const fittings = new PartsBuilder({ bevel: 0.03 });
   const thin = new PartsBuilder();
   const glow = new PartsBuilder();
   const crystals = new PartsBuilder();
-  buildFittings(fittings, thin, glow, crystals, rings, rock);
+  yield* buildFittings(fittings, thin, glow, crystals, rings, rock);
+  yield 'fittings';
   const crystalMesh = new THREE.Mesh(lightUp(crystals.geometry(), 0.35, new THREE.Color(1.5, 1.5, 1.5)), paintMaterial);
+  const painted = [];
+  for (const parts of [fittings, thin, frames]) painted.push(yield* paintedMesh(parts));
   group.add(
     shell,
-    ...buildPortalFaces(grid, rings),
+    ...portalFaces,
     inside,
-    paintedMesh(fittings),
-    paintedMesh(thin),
-    paintedMesh(frames),
+    ...painted,
     crystalMesh,
     new THREE.Mesh(glow.geometry(), glowMaterial('#ffe2b0')),
     portalParts.mesh(),

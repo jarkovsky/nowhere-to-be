@@ -77,6 +77,61 @@ test('the places left for later are built nearest first, and all of them before 
   assert.equal(later.next(0, 0), false);
 });
 
+test('a place built in slices is built a few slices a frame, hidden meanwhile, and at once when it is wanted', () => {
+  let time = 0;
+  const clock = () => time;
+  const built = [];
+  const handed = [];
+  const later = createLater(root => handed.push(root));
+  /** A place whose building takes `count` slices of a millisecond each. */
+  function* slices(name, count) {
+    for (let i = 0; i < count; i++) {
+      time += 1;
+      yield name;
+    }
+    built.push(name);
+    return { root: name, obstacles: [] };
+  }
+  const sliced = (name, x, count) => ({ name, x, z: 0, radius: 10, near: 300, build: () => slices(name, count) });
+  later.add(sliced('first', 1000, 10));
+  later.add(sliced('second', 3000, 4));
+  later.add({
+    name: 'whole',
+    x: 2000,
+    z: 0,
+    radius: 10,
+    near: 300,
+    build: () => {
+      time += 20;
+      built.push('whole');
+      return { root: 'whole' };
+    },
+  });
+  // Each step works for about its budget, a slice at a time, on the nearest place.
+  assert.equal(later.step(0, 0, 3, clock), true);
+  assert.equal(time, 3);
+  assert.deepEqual(built, []);
+  assert.equal(later.count(), 3, 'a place half built is still waiting');
+  later.step(0, 0, 3, clock);
+  assert.equal(time, 6);
+  // Wanted at once, it is finished at once.
+  later.near(1000, 200);
+  assert.deepEqual(built, ['first']);
+  assert.equal(time, 10);
+  // A place built whole is built whole, however long it takes, and only one is started a step.
+  later.step(0, 0, 3, clock);
+  assert.deepEqual(built, ['first', 'whole']);
+  assert.equal(time, 30);
+  later.step(0, 0, 3, clock);
+  assert.equal(time, 33);
+  // Taken anywhere by the map, the one half built is finished first, then the rest.
+  later.all(0, 0);
+  assert.deepEqual(built, ['first', 'whole', 'second']);
+  assert.deepEqual(handed, ['first', 'whole', 'second']);
+  assert.equal(later.count(), 0);
+  assert.equal(later.step(0, 0, 3, clock), false);
+});
+
 test('the far landmarks are left for later, work without them meanwhile and are all there once built', () => {
   const census = landmarkCensus();
   const everything = [];
@@ -115,6 +170,15 @@ test('the far landmarks are left for later, work without them meanwhile and are 
   landmarks.footline.colliders();
   landmarks.footFields.getState();
 
+  // Some are built a slice at a time, as the game does while it is played: one half built is out of
+  // the picture until it is all there.
+  for (let i = 0; i < 40; i++) {
+    later.step(FOOTHILLS.x, FOOTHILLS.z, 0);
+    for (const group of scene.children.filter(child => !child.visible)) {
+      assert.equal(landmarks.places[group.name].group, null, `${group.name} is half built`);
+    }
+  }
+  assert.ok(later.count() < waiting.length && later.count() > 0);
   // Built for a jump to the foothills, every one of them is there as it would have been from the start.
   later.all(FOOTHILLS.x, FOOTHILLS.z);
   assert.equal(later.count(), 0);

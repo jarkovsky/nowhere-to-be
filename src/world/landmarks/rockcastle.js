@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { ROCKTOWN } from '../layout.js';
 import { createRandom } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { PartsBuilder } from '../build.js';
 import { rockMaterial } from '../rocks.js';
 import { CASTLE_ROCK, ROCK_PIECES } from '../rockplan.js';
@@ -34,7 +35,11 @@ function entryAngle() {
   return 0;
 }
 
-export function buildRockCastle(group, obstacles) {
+/** Builds it all at once (see rockCastleSlices). */
+export const buildRockCastle = (group, obstacles) => runToEnd(rockCastleSlices(group, obstacles));
+
+/** Builds the castle on its rock, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* rockCastleSlices(group, obstacles) {
   const { castle } = ROCKTOWN;
   const top = CASTLE_ROCK.top;
   const random = createRandom(7011);
@@ -80,6 +85,7 @@ export function buildRockCastle(group, obstacles) {
     const half = (BLOCK + SLIT) / 2 + 0.05;
     obstacles.push({ ax: p.x - tx * half, az: p.z - tz * half, bx: p.x + tx * half, bz: p.z + tz * half, radius: 0.6 });
   }
+  yield 'castle';
 
   // The stump of a round tower: courses of blocks round, the top course broken.
   const courses = 4;
@@ -122,6 +128,7 @@ export function buildRockCastle(group, obstacles) {
   flagAt(0.85, 0.04, 1.7, 0.42, '#cf4d2e');
   flagAt(0.7, 0.09, 1.1, 0.14, '#f1e3be');
   flagAt(1.95, 0.05, 0.5, 0.26, '#cf4d2e');
+  yield 'castle';
 
   // The lookout: four posts, a deck with a rail on three sides and a ladder up its inner side.
   const lookout = at(lookoutAt, 13.4);
@@ -176,6 +183,7 @@ export function buildRockCastle(group, obstacles) {
   }
   // The lookout's solid is two circles across it, reaching the ring: the deck is a metre and a half above anything that drives.
   for (const along of [-0.2, 0.9]) obstacles.push({ ...local(0, along), radius: 1.75 });
+  yield 'castle';
 
   // The footbridge from the ring, over the rim, to the tower beside the rock.
   const landing = ROCK_PIECES.find(p => p.landing)?.landing;

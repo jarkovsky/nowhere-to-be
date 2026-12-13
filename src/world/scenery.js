@@ -143,7 +143,7 @@ import { createScatter } from './scatter.js';
 import { buildDesertScenery, desertTakes } from './sand.js';
 import { WINTER_TINTS } from './snow.js';
 import { buildIce } from './ice.js';
-import { runInSlices, runToEnd } from '../core/slices.js';
+import { inSlices, runInSlices, runToEnd } from '../core/slices.js';
 import { NEAR } from './later.js';
 import { compiled } from './compiled.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
@@ -2129,9 +2129,10 @@ function buildRocktownScenery(scatter, obstacles) {
  * stream either side, low hedgerows between the fields, and the odd mossy boulder out on the open
  * ground. Nothing stands on the roads, the tracks, the railway, the fields or the sites (see
  * foothillsIsClear), and no two solid things it puts down are so close that a car could be wedged
- * between them. They have numbers of their own, so they move nothing else.
+ * between them. They have numbers of their own, so they move nothing else. Built in slices (see
+ * core/slices.js).
  */
-function buildFoothillsScenery(scatter, obstacles) {
+function* buildFoothillsScenery(scatter, obstacles) {
   const landRandom = createRandom(6271);
   const reach = FOOTHILLS.radius + 170;
   const tinted = name => {
@@ -2174,6 +2175,7 @@ function buildFoothillsScenery(scatter, obstacles) {
   const pines = [];
   // One try for every 400 square metres.
   for (let i = 0; i < (2 * reach) ** 2 / 400; i++) {
+    if (i % 400 === 399) yield 'foothills';
     const x = FOOTHILLS.x + (landRandom() - 0.5) * 2 * reach;
     const z = FOOTHILLS.z + (landRandom() - 0.5) * 2 * reach;
     const scale = 0.7 + landRandom() * 0.9;
@@ -2201,6 +2203,7 @@ function buildFoothillsScenery(scatter, obstacles) {
     else if (kind < 0.85) birches.push({ ...tree, scale: 0.8 + (scale - 0.7) * 0.5 });
     else pines.push(tree);
   }
+  yield 'foothills';
   // Alders along the stream, a few metres back from the water on either bank, with gaps where the
   // tracks and the road cross it.
   const stream = RIVERS.find(river => river.id === 'foot-stream');
@@ -2254,6 +2257,7 @@ function buildFoothillsScenery(scatter, obstacles) {
     if (!byFence(tree) && inFoothills(tree.x, tree.z, -5))
       obstacles.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
   }
+  yield 'foothills';
   // The hedgerows: bushes close together along each, and a solid wall the length of it, low enough
   // to see over.
   const bushes = [];
@@ -2274,6 +2278,7 @@ function buildFoothillsScenery(scatter, obstacles) {
     items: bushes.map(item('bush')),
   });
 
+  yield 'foothills';
   // Mossy boulders, one try for every 6000 square metres inside the fence, a long way from anything driven on.
   const shapes = mossyStones();
   const boulders = [];
@@ -2463,9 +2468,10 @@ function buildMountainsScenery(scatter, obstacles) {
  * spruces climbing the mountains, thinning out as they go. Nothing stands on a way, in the water or
  * on a site (see forestIsClear), and no two trunks or boulders inside the fence are so far apart
  * that a car could be wedged between them, nor so close but where they grow from one stool. They
- * have numbers of their own, so they move nothing else.
+ * have numbers of their own, so they move nothing else. Built in slices, a strip of the woods at a
+ * time (see core/slices.js).
  */
-function buildForestScenery(scatter, obstacles) {
+function* buildForestScenery(scatter, obstacles) {
   const landRandom = createRandom(6331);
   const tinted = name => {
     const [h, s, l, dh, ds, dl] = TINTS[name];
@@ -2508,6 +2514,7 @@ function buildForestScenery(scatter, obstacles) {
   const [x0, x1] = [FOREST.x - FOREST.half[0] - 260, FOREST.x + FOREST.half[0] + 60];
   const [z0, z1] = [FOREST.z - FOREST.half[1] - 200, FOREST.z + FOREST.half[1] + 200];
   for (let gx = x0; gx < x1; gx += step) {
+    yield 'forest';
     for (let gz = z0; gz < z1; gz += step) {
       const x = gx + (landRandom() - 0.5) * step * 0.9;
       const z = gz + (landRandom() - 0.5) * step * 0.9;
@@ -2572,6 +2579,7 @@ function buildForestScenery(scatter, obstacles) {
     material: leaves,
     items: spruces.map(item('fir')),
   });
+  yield 'forest';
   const round = roundTreeGeometry();
   scatter.add({
     geometry: round,
@@ -2601,6 +2609,7 @@ function buildForestScenery(scatter, obstacles) {
       obstacles.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
   }
 
+  yield 'forest';
   // Mossy granite boulders among the trees, one try for every 900 square metres, solid if big,
   // and a long way from anything driven on.
   const shapes = mossyStones();
@@ -3181,7 +3190,10 @@ function* scenerySlices(parent, later = null) {
    * far from the start (see FAR in later.js).
    */
   const far = (name, { x, z, radius, beyond }, list, keep, build) => {
-    if (!later) return build(list);
+    if (!later) {
+      const made = build(list);
+      return inSlices(made) ? runToEnd(made) : made;
+    }
     later.add({
       name,
       x,
@@ -3189,9 +3201,11 @@ function* scenerySlices(parent, later = null) {
       radius,
       beyond,
       near: NEAR,
-      build() {
+      // A land's scenery may be built in slices (see core/slices.js), a few at a time once the game is under way.
+      *build() {
         const [count, added] = [scene.children.length, []];
-        build(added);
+        const made = build(added);
+        if (inSlices(made)) yield* made;
         settle(scene, count);
         return { obstacles: added.filter(keep) };
       },
