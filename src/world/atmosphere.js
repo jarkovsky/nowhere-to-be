@@ -14,6 +14,16 @@ const DAY_LENGTH = 360;
 /** Keeps a world-anchored offset within `size` of the car, so effects don't move with it. */
 const around = (seed, centre, size) => centre + ((((seed - centre) % size) + size * 1.5) % size) - size / 2;
 
+/** How many metre squares across the ground about the car is read for a roof over it, so nothing falls under one: more than the rain's 75 m. */
+const COVER = 80;
+/** How far over a roof's reading a drop or a flake is still under it, as the readings are taken a little under the roofs. */
+const UNDER_ROOF = 3;
+/** The height read where there is no roof, under everything; and how far down a drop or a flake under a roof is put, out of sight. */
+const NO_ROOF = -1e5;
+const OUT_OF_SIGHT = 1e5;
+/** A square of the ground not read yet. */
+const UNREAD = -0x80000000;
+
 /** Seconds per radian of the rain's cycle: a spell of rain comes round every `2π × RAIN_PACE` seconds, about three minutes. */
 const RAIN_PACE = 31;
 /** Every this many rain spells, one of them is a blizzard wherever the snow lies. */
@@ -298,9 +308,50 @@ export function createAtmosphere(scene, sun, ambient) {
     opacity: 0,
     depthWrite: false,
   });
+  // The roofs a car drives under (see world/roofs.js), and what is read of them: for each metre
+  // square of the ground about the car the height of the lowest roof over it, kept where the
+  // square falls on a grid COVER squares across that wraps round, so that as the car goes on only
+  // the squares newly come into reach are read. No rain or snow falls under a roof.
+  let roofs = [];
+  let roofCount = 0;
+  const nearby = [];
+  const reading = { height: 0, floor: 0, outside: 0 };
+  const overhead = new Float32Array(COVER * COVER).fill(NO_ROOF);
+  const readX = new Int32Array(COVER * COVER).fill(UNREAD);
+  const readZ = new Int32Array(COVER * COVER).fill(UNREAD);
+  const overheadMap = new THREE.DataTexture(overhead, COVER, COVER, THREE.RedFormat, THREE.FloatType);
+  let overheadChanged = true;
+  /** The height of the lowest roof over the metre square that (x, z) is in, or NO_ROOF. */
+  function roofOver(x, z) {
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    const k = (((iz % COVER) + COVER) % COVER) * COVER + (((ix % COVER) + COVER) % COVER);
+    if (readX[k] !== ix || readZ[k] !== iz) {
+      readX[k] = ix;
+      readZ[k] = iz;
+      let low = Infinity;
+      for (const roof of nearby) {
+        roof.read(ix + 0.5, iz + 0.5, reading);
+        // A square any part of which is under the roof, as far as can be told from its middle.
+        if (reading.outside < 0.75 && reading.height < low) low = reading.height;
+      }
+      overhead[k] = low === Infinity ? NO_ROOF : low;
+      overheadChanged = true;
+    }
+    return overhead[k];
+  }
+  /** True if a drop or a flake at (x, y, z) is under a roof (only asked when there are roofs nearby). */
+  const sheltered = (x, y, z) => y < roofOver(x, z) + UNDER_ROOF;
+
   // The wind and the car, for the flakes: how far the wind has carried the air, the time, and the
-  // middle of the box of snow round the car, on the ground.
-  const storming = { carried: { value: 0 }, time: { value: 0 }, middle: { value: new THREE.Vector3() } };
+  // middle of the box of snow round the car, on the ground; and the roofs over the ground about it.
+  const storming = {
+    carried: { value: 0 },
+    time: { value: 0 },
+    middle: { value: new THREE.Vector3() },
+    roofed: { value: 0 },
+    overhead: { value: overheadMap },
+  };
   blizzardMaterial.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, storming);
     shader.vertexShader = shader.vertexShader
@@ -310,6 +361,8 @@ export function createAtmosphere(scene, sun, ambient) {
 uniform float carried;
 uniform float time;
 uniform vec3 middle;
+uniform float roofed;
+uniform sampler2D overhead;
 // Brings a flake round to the box of snow round the car, as it is carried out of one side of it.
 float around(float start, float centre, float size) {
   return centre + mod(start - centre + size * 0.5, size) - size * 0.5;
@@ -323,7 +376,12 @@ vec3 transformed = vec3(
   around(position.x + carried * 0.94 + sin(swirl) * 2.5, middle.x, ${BLIZZARD_SIZE.toFixed(1)}),
   middle.y + mod(position.y - time * drift.x, ${BLIZZARD_HEIGHT.toFixed(1)}),
   around(position.z + carried * 0.34 + cos(swirl * 0.8) * 2.5, middle.z, ${BLIZZARD_SIZE.toFixed(1)})
-);`,
+);
+// None falls under a roof: a flake under one is put far down, out of sight.
+if (roofed > 0.5) {
+  float roof = texelFetch(overhead, ivec2(mod(floor(transformed.xz), ${COVER}.0)), 0).r;
+  if (transformed.y < roof + ${UNDER_ROOF.toFixed(1)}) transformed.y -= ${OUT_OF_SIGHT.toFixed(1)};
+}`,
       )
       // A flake right in front of the camera is drawn no bigger than one 4 m away, so none fills the screen.
       .replace(
@@ -382,6 +440,11 @@ vec3 transformed = vec3(
     }),
     setTime(seconds) {
       time = seconds;
+    },
+    /** The roofs a car can drive under (see world/roofs.js), as a list that may grow: no rain or snow falls under them. */
+    setRoofs(list) {
+      roofs = list;
+      roofCount = -1;
     },
     /** Sets how wet the ground is, from 0 to 1 (for the development hooks). */
     setWetness(value) {
@@ -559,6 +622,17 @@ vec3 transformed = vec3(
       aurora.update(time, centre, coast * smoothstep(1 - day, 0.45, 0.8) * (1 - grey));
 
       const open = 1 - shelter;
+      // The roofs near enough to be over some of the rain or snow about the car. A roof built since the
+      // ground was read may be over some of it, so then it is read again.
+      if (roofs.length !== roofCount) {
+        roofCount = roofs.length;
+        readX.fill(UNREAD);
+      }
+      nearby.length = 0;
+      for (const roof of roofs) {
+        if ((roof.x - centre.x) ** 2 + (roof.z - centre.z) ** 2 < (roof.reach + COVER * 0.7) ** 2) nearby.push(roof);
+      }
+      const roofed = nearby.length > 0;
       rainLines.visible = rainfall * open > 0.02;
       rainLines.material.opacity = rainfall * open * 0.55;
       if (rainLines.visible) {
@@ -566,7 +640,8 @@ vec3 transformed = vec3(
           const seed = rainSeeds[i];
           const x = around(seed.x, centre.x, 75);
           const z = around(seed.z, centre.z, 75);
-          const y = ground + ((((seed.y - time * seed.speed) % 35) + 35) % 35);
+          let y = ground + ((((seed.y - time * seed.speed) % 35) + 35) % 35);
+          if (roofed && sheltered(x, y, z)) y -= OUT_OF_SIGHT;
           rainPositions[k] = x;
           rainPositions[k + 1] = y;
           rainPositions[k + 2] = z;
@@ -583,8 +658,9 @@ vec3 transformed = vec3(
         snowSeeds.forEach((flake, i) => {
           const x = around(flake.x, centre.x, 70) + Math.sin(time * 0.5 + flake.phase) * 1.2;
           const z = around(flake.z, centre.z, 70) + Math.cos(time * 0.4 + flake.phase) * 1.2;
+          const y = ground + ((((flake.y - time * flake.speed) % 24) + 24) % 24);
           snowPositions[i * 3] = x;
-          snowPositions[i * 3 + 1] = ground + ((((flake.y - time * flake.speed) % 24) + 24) % 24);
+          snowPositions[i * 3 + 1] = roofed && sheltered(x, y, z) ? y - OUT_OF_SIGHT : y;
           snowPositions[i * 3 + 2] = z;
         });
         snowGeometry.attributes.position.needsUpdate = true;
@@ -597,6 +673,16 @@ vec3 transformed = vec3(
         storming.carried.value = 6 * time - 5 * Math.cos(time * 0.5);
         storming.time.value = time;
         storming.middle.value.set(centre.x, ground, centre.z);
+        // Every square of the ground the flakes can be over is read, before they are drawn.
+        storming.roofed.value = roofed ? 1 : 0;
+        if (roofed) {
+          const half = BLIZZARD_SIZE / 2;
+          for (let x = Math.floor(centre.x - half); x <= centre.x + half; x++) {
+            for (let z = Math.floor(centre.z - half); z <= centre.z + half; z++) roofOver(x, z);
+          }
+          if (overheadChanged) overheadMap.needsUpdate = true;
+          overheadChanged = false;
+        }
       }
 
       flies.visible = day < 0.5 && open > 0.02;

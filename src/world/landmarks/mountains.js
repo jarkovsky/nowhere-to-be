@@ -81,11 +81,23 @@ const snowBankMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
  */
 const SNOW_BOUNCE = 1.0;
 
+/**
+ * The sun's light on a face of the wall, as it is worked out for every material, but none of it on
+ * a face whose own slope is turned from the sun, whichever way its normal has been tipped. Such a
+ * face is in the wall's own shadow, and its tipped normal would otherwise have the sun's shadow
+ * tested on it at a glancing angle, which leaves fine stripes across it.
+ */
+const SUN_ON_FACES = THREE.ShaderChunk.lights_fragment_begin.replace(
+  'getDirectionalLightInfo( directionalLight, directLight );',
+  /* glsl */ `getDirectionalLightInfo( directionalLight, directLight );
+		directLight.color *= smoothstep( 0.0, 0.2, dot( normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ), directLight.direction ) );`,
+);
+
 // A face of the wall takes the sky's light as the ground does (none of the sky's darker blue from
 // below), and the light the sunlit snow throws back, more the further it is turned from the sky
 // and the higher the sun.
 snowBankMaterial.onBeforeCompile = shader => {
-  shader.fragmentShader = shader.fragmentShader.replace(
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', SUN_ON_FACES).replace(
     '#include <lights_fragment_end>',
     /* glsl */ `
     #if NUM_HEMI_LIGHTS > 0
