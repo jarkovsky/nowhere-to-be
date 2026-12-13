@@ -728,11 +728,11 @@ export function buildGorgeDam(group, obstacles) {
   const pieces = build.mesh();
   pieces.name = 'gorge-dam-buildings';
   group.add(pieces);
-  // The lamps' heads glow warmly, a little even by day.
+  // The lamps' heads are pale glass by day and glow warmly at night (see the update below).
   const lampMaterial = new THREE.MeshLambertMaterial({
-    color: '#fff3ce',
+    color: '#d9d6c8',
     emissive: '#ffd88e',
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0,
   });
   const heads = lamps.mesh({ material: lampMaterial, castShadow: false });
   heads.name = 'gorge-dam-lamps';
@@ -760,4 +760,12 @@ export function buildGorgeDam(group, obstacles) {
   const spill = flowing.mesh({ material: waterMaterial, castShadow: false });
   spill.name = 'gorge-dam-spillway';
   group.add(spill);
+
+  return {
+    /** Lights the lamps as night falls, and lets the water darken with the sky. */
+    update(dt, night = 0) {
+      lampMaterial.emissiveIntensity = night * 1.4;
+      waterMaterial.emissiveIntensity = 0.3 * (1 - night);
+    },
+  };
 }

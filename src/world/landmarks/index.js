@@ -464,7 +464,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const forestSites = own('forestsites', buildForestSites, 20, 900);
   // The gorge's dam with its power station, the castle on its crag, and its landings, the beavers'
   // lodge, the lookout, the jetty and the boats on the water.
-  own('gorgedam', buildGorgeDam, 0, 900);
+  const gorgeDam = own('gorgedam', buildGorgeDam, 0, 900);
   const gorgeCastle = own('gorgecastle', buildGorgeCastle, 0, 900);
   const gorgeSites = own('gorgesites', buildGorgeSites, 30, 900);
   // The sea off the east coast, the harbour and the island (see harbour.js and island.js). The
@@ -686,6 +686,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.islandtown.near) islandTown.update?.(time, night);
       if (near.islandwild.near) islandWild.update?.(time, dt, player);
       if (near.volcano.near) volcano.update?.(time, night);
+      if (near.gorgedam.near) gorgeDam.update?.(dt, night);
       if (near.port.near) port.update?.(dt, night);
       if (near.shipyard.near) shipyard.update?.(dt, night);
       if (near.porttown.near) portTown.update?.(dt, night, player);
