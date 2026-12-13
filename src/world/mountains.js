@@ -4,6 +4,7 @@ import { GRAVEL_HALF_WIDTH, MOUNTAINS, OUTER_ROAD, TRACKS, inMountains } from '.
 import { mountainsHold } from './heightfield.js';
 import { AXIS, heightField, terrainHeight } from './terrain.js';
 import { compiled } from './compiled.js';
+import { ALPINE_CLEARINGS } from './alpine.js';
 
 /** The square the mountains changed the land in. */
 const BOX = {
@@ -395,6 +396,8 @@ export function mountainsIsClear(x, z, room) {
   const { a, c } = M.local(x, z);
   if (M.offLake(a, c) < room) return false;
   if (M.clearings.some(clearing => Math.hypot(x - clearing.x, z - clearing.z) < clearing.r)) return false;
+  // Nor in or by what lives in them: the huts, the lift's pylons, the things by the ways, the animals' ground.
+  if (ALPINE_CLEARINGS.some(clearing => Math.hypot(x - clearing.x, z - clearing.z) < clearing.r)) return false;
   if (M.poles.some(pole => Math.hypot(x - pole.x, z - pole.z) < room)) return false;
   // Nor by the heap of ice at the icefall's foot, which is solid.
   if (Math.hypot(x - M.icefall.x, z - M.icefall.z) < room + 14) return false;

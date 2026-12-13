@@ -9,6 +9,7 @@ import { groundMaterial } from './detail.js';
 import { createPuddles } from './puddles.js';
 import { stallKindAt } from './stall.js';
 import { onDeck, snowCover, terrainHeight, waterDepth, waterLevel } from './terrain.js';
+import { insideMountainMine } from './mineplan.js';
 
 /** How many stretches of rut each kind of ground keeps, the oldest giving way to the newest. */
 const RUT_CAPACITY = { snow: 6000, sand: 2000 };
@@ -38,6 +39,7 @@ function effectAt(x, z, puddles, cropAt) {
   if (onDeck(x, z)) return 'grass'; // planks: no splashes, no tracks
   if (waterDepth(x, z) > 0.12) return 'water';
   if (cropAt(x, z)) return 'crop';
+  if (insideMountainMine(x, z)) return 'grass'; // dry gravel underground: no snow to leave tracks in
   if (snowCover(x, z) > 0.5) return 'snow';
   if (stallKindAt(x, z) === 'bog') return 'mud';
   const patch = surfaceAt(x, z);
@@ -47,23 +49,33 @@ function effectAt(x, z, puddles, cropAt) {
 
 /**
  * A patch of mud laid over the ground: a disc with a ragged edge, following the ground's
- * shape, with darker wet hollows here and there.
+ * shape, with darker wet hollows here and there. Its points are about a metre apart, near
+ * enough to follow the folds of the ground on a slope, so neither the ground nor a track's ruts
+ * show through it. `spread` is how much wider it grows when the ground is soaked: the points
+ * it has then, also on the ground, are given as `wet`, beside the geometry.
  */
-function mudGeometry(patch, seed) {
-  const RINGS = 5;
-  const SIDES = 20;
+function mudGeometry(patch, seed, spread) {
+  const size = Math.max(patch.rx, patch.rz) * spread;
+  const RINGS = Math.max(5, Math.ceil(size / 0.9));
+  const SIDES = Math.max(20, Math.ceil((Math.PI * 2 * size) / 1.2));
   const positions = [];
+  const wet = [];
   const colors = [];
   const color = new THREE.Color();
+  const dark = new THREE.Color('#342a20');
+  const at = (a, f) => {
+    const x = patch.x + Math.cos(a) * patch.rx * f;
+    const z = patch.z + Math.sin(a) * patch.rz * f;
+    return [x, terrainHeight(x, z) + 0.08, z];
+  };
   const point = (ring, side) => {
     const a = (side / SIDES) * Math.PI * 2;
     const edge = 0.75 + valueNoise(Math.cos(a) * 2 + seed, Math.sin(a) * 2, 23) * 0.35;
     const f = (ring / RINGS) * edge;
-    const x = patch.x + Math.cos(a) * patch.rx * f;
-    const z = patch.z + Math.sin(a) * patch.rz * f;
-    const wet = valueNoise(x / 1.8, z / 1.8, 31 + seed);
-    color.set('#5b4b3a').lerp(new THREE.Color('#342a20'), Math.max(0, wet - 0.45) * 1.6);
-    return { position: [x, terrainHeight(x, z) + 0.08, z], color: color.toArray() };
+    const position = at(a, f);
+    const hollow = valueNoise(position[0] / 1.8, position[2] / 1.8, 31 + seed);
+    color.set('#5b4b3a').lerp(dark, Math.max(0, hollow - 0.45) * 1.6);
+    return { position, wet: at(a, f * spread), color: color.toArray() };
   };
   const rings = Array.from({ length: RINGS + 1 }, (_, ring) =>
     Array.from({ length: SIDES }, (_, side) => point(ring, side)),
@@ -74,15 +86,19 @@ function mudGeometry(patch, seed) {
       const quad = [rings[ring][side], rings[ring + 1][side], rings[ring + 1][next], rings[ring][next]];
       for (const k of [0, 2, 1, 0, 3, 2]) {
         positions.push(...quad[k].position);
+        wet.push(...quad[k].wet);
         colors.push(...quad[k].color);
       }
     }
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  // Bounded as it is when it has spread, then laid as it is when dry.
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(wet, 3));
+  geometry.computeBoundingSphere();
+  geometry.attributes.position.array.set(positions);
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  return geometry;
+  return { geometry, wet: new Float32Array(wet) };
 }
 
 /**
@@ -321,14 +337,15 @@ export function createSurfaces(scene, sound, { cropAt = () => false, groundAt = 
 
   // Mud across the side tracks, with the same grain as the ground around it. When the ground is wet it spreads.
   const mudMaterial = groundMaterial({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const muds = SURFACES.filter(p => p.id === 'mud').map((patch, i) => {
-    const mud = new THREE.Mesh(mudGeometry(patch, i * 5), mudMaterial);
-    mud.receiveShadow = true;
-    scene.add(mud);
-    return { mud, patch };
-  });
   /** Mud spreads by up to this much of its width when the ground is soaked. */
   const MUD_SPREAD = 0.2;
+  const muds = SURFACES.filter(p => p.id === 'mud').map((patch, i) => {
+    const { geometry, wet } = mudGeometry(patch, i * 5, 1 + MUD_SPREAD);
+    const mud = new THREE.Mesh(geometry, mudMaterial);
+    mud.receiveShadow = true;
+    scene.add(mud);
+    return { mud, dry: geometry.attributes.position.array.slice(), wet, spread: 0 };
+  });
   // The puddles the rain leaves along the tracks.
   const rainPuddles = createPuddles(scene);
 
@@ -423,10 +440,14 @@ export function createSurfaces(scene, sound, { cropAt = () => false, groundAt = 
      */
     update(dt, car, running, spin = 0, quiet = false, wetness = 0) {
       rainPuddles.update(wetness);
-      for (const { mud, patch } of muds) {
-        const spread = 1 + MUD_SPREAD * wetness;
-        mud.scale.set(spread, 1, spread);
-        mud.position.set(patch.x * (1 - spread), 0, patch.z * (1 - spread));
+      // The mud spreads over the ground as it gets wetter, every point of it staying on the ground.
+      for (const entry of muds) {
+        if (Math.abs(wetness - entry.spread) < 0.01 && (wetness > 0 || entry.spread === 0)) continue;
+        entry.spread = wetness;
+        const { position } = entry.mud.geometry.attributes;
+        const { dry, wet } = entry;
+        for (let i = 0; i < dry.length; i++) position.array[i] = dry[i] + (wet[i] - dry[i]) * wetness;
+        position.needsUpdate = true;
       }
       if (!running) return;
       current = effectAt(car.x, car.z, puddles, cropAt);
