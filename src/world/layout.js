@@ -2968,10 +2968,13 @@ export const ISLAND = (() => {
       [sample.x, sample.z],
       [1486, 596],
       [1512, 588],
-      [1532, 580],
+      // A wide bend round to the south on to the flank, where the climb round the cone sets off.
+      [1522.5, 586.1],
+      [1529.8, 587.7],
+      [1533.7, 592.9],
     ];
-    const [from, to] = [200, -100];
-    const count = 60;
+    const [from, to] = [185, -100];
+    const count = 57;
     for (let k = 0; k <= count; k++) {
       const bearing = ((from + ((to - from) * k) / count) * Math.PI) / 180;
       const r = lerp(cone.foot + 2, cone.rim + 4, k / count);
