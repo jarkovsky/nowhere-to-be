@@ -228,6 +228,13 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   /** The roofs a car can drive under (see world/roofs.js); those of the landmarks built later are added as they are built. */
   const roofs = [];
   /**
+   * The roofs a person stands under but a car doesn't drive under, read as roofs do (see
+   * world/roofs.js): porches, bus shelters, a lift's station. No rain or snow falls under them,
+   * but the camera takes no notice of them. Each landmark gives back its own as `shelters`, and
+   * they are gathered as it is built.
+   */
+  const shelters = [];
+  /**
    * `roams` is how much further than it is built anything in it wanders, where that is a long way.
    * `sight` is how far off it is still drawn, for one too slight or too deep in the haze to be made
    * out from across the map: a rail, or a rock tower a mile off. For one that mountains hide from
@@ -241,6 +248,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     const before = obstacles.length;
     const result = build(group, obstacles);
     group.userData.obstacles = obstacles.slice(before);
+    if (result?.shelters) shelters.push(...result.shelters);
     places[name] = { group, sphere: reachOf(group), near: true, shown: true, sight, returns: result !== undefined };
     places[name].sphere.radius += roams;
     return result;
@@ -518,6 +526,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     occluders,
     /** The roofs a car can drive under, which the camera keeps under; those built later are added as they are built. */
     roofs,
+    /** The roofs a person stands under, which keep off the rain and snow only; those built later are added as they are built. */
+    shelters,
     /** The level crossing: where traffic waits, and the barriers while they are down. */
     crossing,
     /** The foothills' steam train and its level crossings: what the car bumps into, and what answers a honk. */

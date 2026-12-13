@@ -308,8 +308,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     groundHeight: aboveGround,
     roofs: createRoofs(landmarks.roofs),
   });
-  // No rain or snow falls under the roofs either.
+  // No rain or snow falls under the roofs either, nor under the porches and shelters.
   atmosphere.setRoofs(landmarks.roofs);
+  atmosphere.setShelters(landmarks.shelters);
 
   // Drag to look around: on the scenery while driving, and beside the menu in the garage.
   const menu = document.getElementById('menu');

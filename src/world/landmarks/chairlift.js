@@ -11,6 +11,7 @@ import { PartsBuilder, bevelledBox, gableEnds, gableRoof } from '../build.js';
 import { createGlowMaterial, TRIM } from './footkit.js';
 import { createRig, pose } from './rig.js';
 import { LIFT } from '../alpine.js';
+import { roofOverBox } from '../roofs.js';
 
 const STEEL = '#a7adb3';
 const STEEL_DARK = '#6d7378';
@@ -360,7 +361,21 @@ export function buildChairlift(group, obstacles) {
     ...LIFT.pylons.map(p => ({ x: p.x, z: p.z, radius: 0.8 })),
   );
 
+  // The roof over each station's wheel and deck, which keeps the snow off them: as low as the
+  // beams it stands on.
+  const shelter = (frame, y) =>
+    roofOverBox({
+      ...frame.at(0, -0.45),
+      halfX: 4.5,
+      halfZ: 3.8,
+      rotation: frame.rotation,
+      floor: y,
+      height: () => y + LIFT.station + 1.0,
+    });
+
   return {
+    /** The stations' roofs, which keep off the snow (see world/roofs.js). */
+    shelters: [shelter(bottomFrame, yBottom), shelter(topFrame, yTop)],
     /** Where each chair hangs from the cable, for the tests: its grip and which part of the loop it is on. */
     chairs: () => Array.from({ length: count }, (_, i) => chairAt(i)),
     /** How many skiers are on their way up. */

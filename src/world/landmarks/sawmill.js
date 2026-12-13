@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { clamp, smoothstep } from '../../core/math.js';
 import { FOOTHILLS } from '../layout.js';
 import { PartsBuilder, gableRoof, vertexColorMaterial } from '../build.js';
+import { roofOverBox } from '../roofs.js';
 import { framer } from './frame.js';
 import { arm, person, place } from './footfolk.js';
 
@@ -263,5 +264,10 @@ export function buildSawmill(group, obstacles) {
   }
 
   update(0.001, 0, null);
-  return { colliders, update, getState: () => ({ ...state }) };
+  // The shed's roof and the lean-to's keep the rain off the bench and the stacks (see world/roofs.js).
+  const floor = mill.at(0, 0, 0).y;
+  const under = (lx, lz, halfX, halfZ, height) =>
+    roofOverBox({ ...local(lx, lz), halfX, halfZ, rotation, floor, height: () => floor + height });
+  const shelters = [under(0, -3, 5.8, 4.0, 3.3), under(9.1, -4, 2.5, 4.0, 2.4)];
+  return { colliders, shelters, update, getState: () => ({ ...state }) };
 }

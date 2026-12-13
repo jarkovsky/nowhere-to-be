@@ -13,6 +13,7 @@ import { PartsBuilder, bevelledBox, gableEnds, gableRoof } from '../build.js';
 import { createGlowMaterial, createSmokes, GLASS, TRIM } from './footkit.js';
 import { createRig, pose } from './rig.js';
 import { HOTEL, REFUGE } from '../alpine.js';
+import { roofOverBox } from '../roofs.js';
 
 const STONE = '#8e8980';
 const STONE_DARK = '#76716a';
@@ -554,7 +555,20 @@ export function buildAlpineHut(group, obstacles) {
     box(-hx - 3.4, -hx - 0.35, HOTEL.sledge.lz - 1.35, HOTEL.snowcat.lz + 2.3),
   );
 
+  // The porch over the front door, which keeps the snow off the step: its eaves along its sides,
+  // its ridge running out from the wall.
+  const porch = roofOverBox({
+    ...HOTEL.at(0, hz + 1.0),
+    halfX: 2.2,
+    halfZ: 1.35,
+    rotation: HOTEL.rotation,
+    floor: y0,
+    height: lx => y0 + 2.85 + 0.7 * Math.max(0, 1 - Math.abs(lx) / 1.95),
+  });
+
   return {
+    /** The porch, as a roof that keeps off the snow (see world/roofs.js). */
+    shelters: [porch],
     update(dt, night, player) {
       time += dt;
       lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.4;

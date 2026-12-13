@@ -13,6 +13,7 @@ import { createChickens } from '../chickens.js';
 import { FOOTHILLS, FOOT_TOWN } from '../layout.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
 import { terrainHeight } from '../terrain.js';
+import { roofOverBox } from '../roofs.js';
 import { framer } from './frame.js';
 import { createGlowMaterial, roundTree, STONE, WOOD, DARK_WOOD } from './footkit.js';
 import { createRig, pose } from './rig.js';
@@ -333,13 +334,23 @@ export function buildFootSquare(group, obstacles) {
     { kind: 'lamp', width: 0.3 },
   ];
   const span = row.reduce((sum, item) => sum + item.width, 0) + (row.length - 1) * 0.3;
+  // The bus shelter's roof and the stalls' awnings keep the rain off what is under them (see world/roofs.js).
+  const floor = marketAt(0, 0, 0).y;
+  const under = (x, z, halfX, halfZ, height) =>
+    roofOverBox({ ...marketLocal(x, z), halfX, halfZ, rotation: marketTurn, floor, height: () => floor + height });
+  const roofed = [];
   let cursor = -span / 2;
   for (const item of row) {
     const x = cursor + item.width / 2;
     cursor += item.width + 0.3;
-    if (item.kind === 'shelter') shelter(parts, marketAt, x);
-    else if (item.kind === 'lamp') lamp(parts, glow, marketAt, x);
-    else stall(parts, marketAt, x, item.kind, item.stall);
+    if (item.kind === 'shelter') {
+      shelter(parts, marketAt, x);
+      roofed.push(under(x, 0, 1.75, 0.85, 2.3));
+    } else if (item.kind === 'lamp') lamp(parts, glow, marketAt, x);
+    else {
+      stall(parts, marketAt, x, item.kind, item.stall);
+      roofed.push(under(x, 0.15, 1.3, 0.95, 2.1));
+    }
   }
   obstacles.push({ ...marketLocal(0, 0), halfX: span / 2 + 0.1, halfZ: 0.8, rotation: marketTurn, radius: 0 });
 
@@ -509,6 +520,8 @@ export function buildFootSquare(group, obstacles) {
   geese.update(0, { x: FOOT_TOWN.geese.x + 100, z: FOOT_TOWN.geese.z });
 
   return {
+    /** The bus shelter's roof and the stalls' awnings. */
+    shelters: roofed,
     update(dt, night, player) {
       time += dt;
       lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.6;

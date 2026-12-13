@@ -6,6 +6,8 @@ import { HERDS, LOFOTEN, OUTER_ROAD, WINTER, insideFence, winterness } from '../
 import { waterDepth } from '../src/world/terrain.js';
 import { KINDS } from '../src/world/herds.js';
 import { buildMountainMine } from '../src/world/landmarks/mtnmine.js';
+import { buildAlpineHut } from '../src/world/landmarks/alpinehut.js';
+import { buildChairlift } from '../src/world/landmarks/chairlift.js';
 import { BORE, MINE_FLOOR, MINE_PATH, MINE_S, insideMountainMine } from '../src/world/mineplan.js';
 import { roofOverBox } from '../src/world/roofs.js';
 import { terrainHeight } from '../src/world/terrain.js';
@@ -275,4 +277,37 @@ test('no rain falls under a roof by the road, and the rain in the open is left a
     if (py < -1000) under++;
   }
   assert.ok(under > 0 && under < p.count * 0.05, `${under / 2} drops under the roof`);
+});
+
+test("no snow falls under the hotel's porch or the chair lift's stations, which the camera takes no notice of", () => {
+  const hotel = buildAlpineHut(new THREE.Group(), []);
+  const lift = buildChairlift(new THREE.Group(), []);
+  assert.equal(hotel.roofs, undefined, 'the porch is no roof for the camera');
+  assert.equal(lift.roofs, undefined, 'nor are the stations');
+  const shelters = [...hotel.shelters, ...lift.shelters];
+  assert.equal(shelters.length, 3);
+  const reading = { height: 0, floor: 0, outside: 0 };
+  for (const roof of shelters) {
+    const w = weather();
+    w.atmosphere.setShelters(shelters);
+    w.atmosphere.setPreset('blizzard');
+    // The car stands a few metres off, out in the snow.
+    settle(w, { x: roof.x + roof.reach + 3, z: roof.z }, 20);
+    assert.ok(w.blizzard.visible, 'it snows where the car is');
+    const uniforms = blizzardUniforms(w);
+    assert.equal(uniforms.roofed.value, 1);
+    // A roof over the middle of the porch or the station, a little higher than a person, and none in the open beside it.
+    const { floor } = roof.read(roof.x, roof.z, reading);
+    const over = roofRead(uniforms, roof.x, roof.z);
+    assert.ok(over > floor + 2.5 && over < floor + 6.5, `a roof ${(over - floor).toFixed(1)} m over the floor`);
+    assert.ok(roofRead(uniforms, roof.x + roof.reach + 2, roof.z) < -1000, 'no roof out in the open');
+    // And no flake of the light snow is left under it.
+    const p = w.snowfall.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+      if (y < -1000) continue;
+      roof.read(x, z, reading);
+      assert.ok(reading.outside > 0 || y > reading.height, `a flake under a roof at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
+  }
 });

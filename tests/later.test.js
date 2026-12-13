@@ -123,6 +123,9 @@ test('the far landmarks are left for later, work without them meanwhile and are 
   assert.equal(added.length, obstacles.length - before);
   assert.deepEqual(described(obstacles), described(everything));
   assert.equal(landmarks.occluders.length, whole.occluders.length);
+  // And so are the porches and shelters that keep off the rain and snow.
+  assert.ok(whole.shelters.length >= 11, `${whole.shelters.length} shelters`);
+  assert.equal(landmarks.shelters.length, whole.shelters.length);
   for (const [name, { sphere }] of Object.entries(landmarks.places)) {
     const known = census[name];
     if (!known) continue;

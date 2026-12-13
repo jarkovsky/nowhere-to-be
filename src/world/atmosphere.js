@@ -311,8 +311,11 @@ export function createAtmosphere(scene, sun, ambient) {
   // The roofs a car drives under (see world/roofs.js), and what is read of them: for each metre
   // square of the ground about the car the height of the lowest roof over it, kept where the
   // square falls on a grid COVER squares across that wraps round, so that as the car goes on only
-  // the squares newly come into reach are read. No rain or snow falls under a roof.
+  // the squares newly come into reach are read. No rain or snow falls under a roof. The shelters
+  // are read with them: the porches, bus shelters and the like that a person stands under, which
+  // keep the weather off but which the camera doesn't keep under.
   let roofs = [];
+  let shelters = [];
   let roofCount = 0;
   const nearby = [];
   const reading = { height: 0, floor: 0, outside: 0 };
@@ -444,6 +447,11 @@ if (roofed > 0.5) {
     /** The roofs a car can drive under (see world/roofs.js), as a list that may grow: no rain or snow falls under them. */
     setRoofs(list) {
       roofs = list;
+      roofCount = -1;
+    },
+    /** The shelters a person stands under (porches, bus shelters, a lift's station), read as roofs for the rain and snow only; a list that may grow. */
+    setShelters(list) {
+      shelters = list;
       roofCount = -1;
     },
     /** Sets how wet the ground is, from 0 to 1 (for the development hooks). */
@@ -624,13 +632,15 @@ if (roofed > 0.5) {
       const open = 1 - shelter;
       // The roofs near enough to be over some of the rain or snow about the car. A roof built since the
       // ground was read may be over some of it, so then it is read again.
-      if (roofs.length !== roofCount) {
-        roofCount = roofs.length;
+      if (roofs.length + shelters.length !== roofCount) {
+        roofCount = roofs.length + shelters.length;
         readX.fill(UNREAD);
       }
       nearby.length = 0;
-      for (const roof of roofs) {
-        if ((roof.x - centre.x) ** 2 + (roof.z - centre.z) ** 2 < (roof.reach + COVER * 0.7) ** 2) nearby.push(roof);
+      for (const list of [roofs, shelters]) {
+        for (const roof of list) {
+          if ((roof.x - centre.x) ** 2 + (roof.z - centre.z) ** 2 < (roof.reach + COVER * 0.7) ** 2) nearby.push(roof);
+        }
       }
       const roofed = nearby.length > 0;
       rainLines.visible = rainfall * open > 0.02;
