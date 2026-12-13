@@ -43,6 +43,9 @@ import { buildFootMill } from './footmill.js';
 import { buildFootPonds } from './footponds.js';
 import { buildOldTunnel, insideOldTunnel, oldTunnelLight } from './oldtunnel.js';
 import { buildHarbour, buildSea } from './harbour.js';
+import { buildPort } from './port.js';
+import { buildShipyard } from './shipyard.js';
+import { buildPortTown } from './porttown.js';
 import { buildIsland } from './island.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
@@ -146,6 +149,9 @@ const LATER = new Set([
   'footviaduct',
   'forestcanal',
   'forestsites',
+  'port',
+  'shipyard',
+  'porttown',
 ]);
 /** And so are the lakeland's and the rock town's long bridges, the foothills' level crossings and the rock town's districts. */
 const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.test(name);
@@ -399,6 +405,12 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   own('sea', buildSea, 0, Infinity);
   own('harbour', buildHarbour, 0, eye => (aboveHarbour(eye) ? 950 : 600));
   own('island', buildIsland, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
+  // The port at work: the ships and cranes at the container quay, the shipyard, and the town with
+  // the fish quay's boats and the lighthouse (see port.js, shipyard.js and porttown.js). The cranes
+  // stand tall enough to be seen from as far as the harbour is drawn.
+  const port = own('port', buildPort, 0, eye => (aboveHarbour(eye) ? 950 : 700));
+  const shipyard = own('shipyard', buildShipyard, 0, eye => (aboveHarbour(eye) ? 950 : 700));
+  const portTown = own('porttown', buildPortTown, 0, eye => (aboveHarbour(eye) ? 950 : 600));
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -427,6 +439,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     ...airfield.roofs,
     ...(footViaduct.roofs ?? []),
     ...(footChateau.roofs ?? []),
+    ...(shipyard.roofs ?? []),
   );
   return {
     /** Where each landmark stands and how far it reaches, by name: { group, sphere, near, shown }. */
@@ -562,6 +575,9 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.desert.near) desert.update(dt, night, player);
       if (near.forestcanal.near) forestCanal.update(dt);
       if (near.forestsites.near) forestSites.update(time, night);
+      if (near.port.near) port.update?.(dt, night);
+      if (near.shipyard.near) shipyard.update?.(dt, night);
+      if (near.porttown.near) portTown.update?.(dt, night, player);
       if (player && near.signs.near) signs.update(player.x, player.z);
     },
   };

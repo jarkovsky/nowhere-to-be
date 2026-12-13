@@ -184,6 +184,8 @@ const PLACES = [
   ],
   ['harbour town', 'const p = L.HARBOUR.road.at(330); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   ['harbour quay', 'const p = L.HARBOUR.quayside.at(200); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
+  ['harbour cranes', 'g.teleport(L.HARBOUR.front - 22, L.HARBOUR.berths[0].z - 10, Math.atan2(-1, 0.3))'],
+  ['harbour shipyard', 'g.teleport(L.HARBOUR.dock.x0 - 6, -300, Math.atan2(-1, -0.4))'],
   ['island cone', 'const p = L.ISLAND.coneWay.at(360); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
 ];
 
