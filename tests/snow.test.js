@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { blizzardAt, createAtmosphere, skyConditions } from '../src/world/atmosphere.js';
-import { HERDS, LOFOTEN, OUTER_ROAD, WINTER, insideFence, winterness } from '../src/world/layout.js';
-import { waterDepth } from '../src/world/terrain.js';
+import { HALT, HERDS, LOFOTEN, OUTER_ROAD, RAILWAY, WINTER, insideFence, winterness } from '../src/world/layout.js';
+import { railLevel, waterDepth } from '../src/world/terrain.js';
 import { KINDS } from '../src/world/herds.js';
 import { buildMountainMine } from '../src/world/landmarks/mtnmine.js';
 import { buildAlpineHut } from '../src/world/landmarks/alpinehut.js';
 import { buildChairlift } from '../src/world/landmarks/chairlift.js';
+import { buildRailway, tracksideOf } from '../src/world/landmarks/railway.js';
 import { BORE, MINE_FLOOR, MINE_PATH, MINE_S, insideMountainMine } from '../src/world/mineplan.js';
 import { roofOverBox } from '../src/world/roofs.js';
 import { terrainHeight } from '../src/world/terrain.js';
@@ -310,4 +311,20 @@ test("no snow falls under the hotel's porch or the chair lift's stations, which 
       assert.ok(reading.outside > 0 || y > reading.height, `a flake under a roof at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     }
   }
+});
+
+test("no rain or snow falls in the railway halt's shelter, which the camera takes no notice of", () => {
+  const railway = buildRailway(new THREE.Scene(), []);
+  assert.equal(railway.roofs, undefined, 'the shelter is no roof for the camera');
+  assert.equal(railway.shelters.length, 1);
+  const [roof] = railway.shelters;
+  const reading = { height: 0, floor: 0, outside: 0 };
+  roof.read(roof.x, roof.z, reading);
+  assert.equal(reading.outside, 0);
+  assert.ok(reading.height - reading.floor > 2 && reading.height - reading.floor < 2.6, 'a roof just over a head');
+  // Its middle is at the back of the platform, inside the shelter's brick walls.
+  const { x, z } = tracksideOf(RAILWAY, railLevel)((HALT.from + HALT.to) / 2, HALT.side * 4.3);
+  assert.ok(Math.hypot(roof.x - x, roof.z - z) < 1, 'under the shelter');
+  roof.read(roof.x + 6, roof.z + 6, reading);
+  assert.ok(reading.outside > 0, 'and none out on the platform');
 });

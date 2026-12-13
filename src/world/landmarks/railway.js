@@ -9,6 +9,7 @@ import { CROSSING_REACH, railLevel, terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { LANE } from '../../vehicles/traffic.js';
 import { framer } from './frame.js';
+import { roofOverBox } from '../roofs.js';
 import { createPosedMesh } from '../posed.js';
 import { penetration } from '../../core/collision.js';
 import { runToEnd } from '../../core/slices.js';
@@ -162,6 +163,16 @@ function buildHalt(parts, obstacles) {
   const b = trackside(to, middle);
   obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: width / 2 });
   obstacles.push({ ...local(back - out * 0.7, 0), radius: 2.3 });
+  // Under its roof, between its ends, the rain and snow keep off the bench (see world/roofs.js).
+  const floor = shelter.y;
+  return roofOverBox({
+    ...local(back - out * 0.8, 0),
+    halfX: 0.8,
+    halfZ: 1.95,
+    rotation: shelter.ry,
+    floor,
+    height: () => floor + 2.35,
+  });
 }
 
 function buildPortal(parts, obstacles) {
@@ -386,9 +397,11 @@ export function buildRailway(scene, obstacles) {
   const parts = new PartsBuilder();
   buildTrack(parts);
   buildBufferStop(parts, obstacles);
-  buildHalt(parts, obstacles);
+  const halt = buildHalt(parts, obstacles);
   buildPortal(parts, obstacles);
   const crossing = buildCrossing(scene, parts, obstacles);
   scene.add(parts.mesh());
+  /** The halt's shelter, which keeps off the rain and snow only (see landmarks/index.js). */
+  crossing.shelters = [halt];
   return crossing;
 }
