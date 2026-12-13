@@ -94,7 +94,9 @@ test('the creek bridge is as it always was', () => {
 
 test('rivers change along their length: wider and narrower, deeper and shallower, with quick and slow stretches', () => {
   for (const river of RIVERS) {
-    const samples = river.path.samples.filter(p => p.s > 100 && p.s < river.path.length - 100);
+    // All but the last 100 m at either end, or for a short brook, its middle half.
+    const margin = Math.min(100, river.path.length / 4);
+    const samples = river.path.samples.filter(p => p.s > margin && p.s < river.path.length - margin);
     const widths = samples.map(p => river.halfWidth(p.s));
     const depths = samples.map(p => river.depth(p.s));
     const flows = samples.map(p => river.flow(p.s));

@@ -1831,11 +1831,548 @@ export const FOOTWORK = (() => {
   };
 })();
 
+// --- The forest ----------------------------------------------------------------------------
+// A land of its own beyond the fence in the west, through a gap in the hills: rolling hills under
+// old forest, dark spruce with beeches among it, mossy granite boulders and fallen trunks. A river
+// comes out of a round dark lake under a steep wall in the north-west, runs down past the
+// forester's lodge in the middle of the land and through a gorge of huge rounded boulders, and
+// leaves through the mountains in the south. An old canal for floating logs leaves it at a weir
+// above the gorge and runs along the hillside high above it, through a short tunnel in a spur of
+// rock, to a pool at its lower end; a high peat bog with dwarf pines and dark pools lies in the
+// north-east, and a brook comes down out of the hills in the south into the gorge. A gravel road
+// leaves the outer road due west and comes through a gap in the hills to the lodge; an easy track
+// goes round the north of the land, over the river at the weir, along the lake's shore and past
+// the bog, and rougher ones go down the gorge through its fords, along the canal, round the bog
+// and up to a lookout tower, while the hardest trail of all loops through the deepest forest in
+// the south. (After the Šumava: the Vydra in its gorge at Povydří and the log-floating canal along
+// it, the Schwarzenberg canal and its tunnel, Plešné jezero under its wall, and the high bogs round
+// Modrava.)
+//
+// The land is square to the world, so places in it are given in the world's own frame: x east
+// and z south.
+
+export const FOREST = (() => {
+  const [x, z] = [-1222.5, -60];
+  /** Half its size east to west and north to south, and the radius its corners are rounded to. */
+  const half = [242.5, 560];
+  const corner = 150;
+  /** How far outside its fence a point is, in metres: negative inside it. */
+  const outside = (px, pz) => {
+    const qx = Math.abs(px - x) - (half[0] - corner);
+    const qz = Math.abs(pz - z) - (half[1] - corner);
+    return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - corner;
+  };
+  /**
+   * The point `t` of the way round its fence (from 0 to 1, starting at the middle of its east side
+   * and going round by the south), `out` metres outside it: { x, z }.
+   */
+  const fenceAt = (t, out = 0) => {
+    const [sx, sz] = [half[0] - corner, half[1] - corner];
+    const r = corner + out;
+    const quarter = (Math.PI / 2) * r;
+    // The east side's lower half, the south-east corner, the south side and so on round.
+    const legs = [
+      { length: sz, from: [half[0] + out, 0], to: [half[0] + out, sz] },
+      { length: quarter, centre: [sx, sz], start: 0 },
+      { length: 2 * sx, from: [sx, half[1] + out], to: [-sx, half[1] + out] },
+      { length: quarter, centre: [-sx, sz], start: Math.PI / 2 },
+      { length: 2 * sz, from: [-half[0] - out, sz], to: [-half[0] - out, -sz] },
+      { length: quarter, centre: [-sx, -sz], start: Math.PI },
+      { length: 2 * sx, from: [-sx, -half[1] - out], to: [sx, -half[1] - out] },
+      { length: quarter, centre: [sx, -sz], start: (3 * Math.PI) / 2 },
+      { length: sz, from: [half[0] + out, -sz], to: [half[0] + out, 0] },
+    ];
+    let d = (((t % 1) + 1) % 1) * legs.reduce((sum, leg) => sum + leg.length, 0);
+    for (const leg of legs) {
+      if (d > leg.length && leg !== legs.at(-1)) {
+        d -= leg.length;
+        continue;
+      }
+      const k = Math.min(1, d / leg.length);
+      if (leg.centre) {
+        const angle = leg.start + (k * Math.PI) / 2;
+        return { x: x + leg.centre[0] + Math.cos(angle) * r, z: z + leg.centre[1] + Math.sin(angle) * r };
+      }
+      return { x: x + lerp(leg.from[0], leg.to[0], k), z: z + lerp(leg.from[1], leg.to[1], k) };
+    }
+    return { x, z };
+  };
+  /** How long its fence is round, `out` metres outside it. */
+  const fenceLength = (out = 0) => 4 * (half[0] - corner) + 4 * (half[1] - corner) + 2 * Math.PI * (corner + out);
+  const way = (corners, radius) => createPath(footWay(corners, radius).points);
+  /** The point on `path` nearest (px, pz), as [x, z], to start or end a way on it. */
+  const on = (path, px, pz) => {
+    const { sample } = path.nearest(px, pz);
+    return [sample.x, sample.z];
+  };
+  /** A site at (px, pz) whose front (its own +Z) faces (tx, tz): { x, z, rotation }, turned about Y as a model is. */
+  const site = ([px, pz], [tx, tz], more = {}) => ({ x: px, z: pz, rotation: Math.atan2(tx - px, tz - pz), ...more });
+  /** The same for a site `side` metres to the right of `path` at `s`, facing it. */
+  const beside = (path, s, side, more = {}) => {
+    const [p, q] = [path.offset(s, side), path.at(s)];
+    return { x: p.x, z: p.z, rotation: Math.atan2(q.x - p.x, q.z - p.z), ...more };
+  };
+
+  /** The forester's lodge stands in a clearing in the middle of the land, where the road in ends. */
+  const lodge = { x: -1180, z: -40, radius: 16 };
+  /** A point on the edge of the lodge's yard, at an angle in degrees round from due east. */
+  const yard = degrees => {
+    const angle = (degrees * Math.PI) / 180;
+    return [lodge.x + Math.cos(angle) * (lodge.radius - 0.5), lodge.z + Math.sin(angle) * (lodge.radius - 0.5)];
+  };
+
+  /** The lake, round and dark under the steep wall of its corrie, and the height of its water. */
+  const lake = { x: -1385, z: -480, radius: 56, level: 93.5 };
+  /** How far outside the lake a point is, in metres: negative in the water. Its shore wanders a little. */
+  const lakeOut = (px, pz) => {
+    const angle = Math.atan2(pz - lake.z, px - lake.x);
+    const wander = 3.2 * Math.sin(angle * 3 + 0.7) + 1.8 * Math.sin(angle * 7 + 2.1);
+    return Math.hypot(px - lake.x, pz - lake.z) - lake.radius - wander;
+  };
+  /** The bog: an oval on a level shelf of the hills in the north-east, and the height of its peat. */
+  const bog = { x: -1120, z: -470, along: 92, across: 70, turn: 0.12, level: 88.5 };
+  /** How far outside the bog a point is, straight out from its middle: negative on it. */
+  const bogOut = (px, pz) => {
+    const [dx, dz] = [px - bog.x, pz - bog.z];
+    const [cos, sin] = [Math.cos(bog.turn), Math.sin(bog.turn)];
+    const [u, v] = [(dx * cos + dz * sin) / bog.along, (-dx * sin + dz * cos) / bog.across];
+    const k = Math.hypot(u, v);
+    const wander = 2.5 * Math.sin(Math.atan2(v, u) * 5 + 1.3);
+    return (k > 1e-6 ? Math.hypot(dx, dz) * (1 - 1 / k) : -Math.min(bog.along, bog.across)) + wander;
+  };
+  /** The dark pools out on the bog, each a circle. */
+  const pools = [
+    { x: -1112, z: -452, radius: 7 },
+    { x: -1150, z: -492, radius: 5.5 },
+    { x: -1078, z: -500, radius: 6 },
+    { x: -1176, z: -455, radius: 4 },
+    { x: -1064, z: -458, radius: 4.5 },
+  ];
+
+  /** The river, from the lake's outflow down past the weir and through the gorge, and out through the mountains. */
+  const river = [
+    [-1356, -442],
+    [-1344, -418],
+    [-1334, -380],
+    [-1330, -330],
+    [-1334, -280],
+    [-1340, -230],
+    [-1343, -180],
+    [-1341, -150],
+    [-1334, -110],
+    [-1324, -60],
+    [-1318, -5],
+    [-1322, 50],
+    [-1330, 100],
+    [-1326, 150],
+    [-1316, 192],
+    [-1307, 240],
+    [-1306, 290],
+    [-1314, 340],
+    [-1312, 390],
+    [-1300, 440],
+    [-1294, 490],
+    [-1298, 530],
+    [-1286, 572],
+    [-1292, 620],
+  ];
+  const stream = createPath(river, { spacing: 1.5 });
+  /** The brook, from a spring in the hills in the south-east down into the river in the gorge. */
+  const brookPoints = (() => {
+    const mouth = stream.nearest(-1306, 266).sample;
+    // It runs into the river from the east, ending a little way into its water.
+    return [
+      [-1084, 318],
+      [-1130, 306],
+      [-1190, 292],
+      [-1236, 280],
+      [-1272, 271],
+      [mouth.x + 3, mouth.z],
+    ];
+  })();
+  /** The weir across the river, where the canal is let out of it, `s` metres down the river. */
+  const weir = { s: stream.nearest(-1341, -160).s };
+  Object.assign(weir, stream.at(weir.s));
+
+  /**
+   * The canal: 3 m wide between walls of granite blocks and a metre deep, let out of the river on
+   * its right bank just above the weir and led along the hillside, falling evenly, through a short
+   * tunnel in a spur of rock, to the pool at its lower end where the logs gather.
+   */
+  const canal = (() => {
+    const path = way(
+      [
+        [-1347, -170],
+        [-1364, -158],
+        [-1384, -136, 30],
+        [-1398, -104, 40],
+        [-1406, -50, 60],
+        [-1408, 10, 80],
+        [-1404, 70, 80],
+        [-1398, 130, 80],
+        [-1395, 170, 80],
+        [-1398, 230, 80],
+        [-1404, 300, 80],
+        [-1400, 350, 50],
+        [-1396, 376],
+      ],
+      40,
+    );
+    const tunnel = { from: path.nearest(-1397, 152).s, to: path.nearest(-1395, 190).s };
+    return {
+      path,
+      halfWidth: 1.5,
+      depth: 1,
+      /** The water's height where it leaves the river and at the pool, falling evenly between. */
+      top: 86.6,
+      bottom: 85.5,
+      /**
+       * How far above its water the ground beside it lies (below it, so its walls hold the water in,
+       * standing a little over the ground either side), and how far below its water the ground under
+       * it is cut away: barely deeper than the ground beside it, so where the ground's grid of points
+       * reaches out under the walls no ditch shows beyond them.
+       */
+      bank: -0.25,
+      sunk: 0.3,
+      tunnel,
+      level: s => lerp(86.6, 85.5, Math.min(1, Math.max(0, s / path.length))),
+    };
+  })();
+  /** The pool at the canal's lower end, an oval along it, as level as the canal's end. */
+  const pool = { x: -1396, z: 394, along: 22, across: 11.5, level: canal.bottom };
+  /** How far outside the pool's water a point is, in metres, straight out from its middle: negative in it. */
+  const poolOut = (px, pz) => {
+    const [dx, dz] = [px - pool.x, pz - pool.z];
+    const k = Math.hypot(dx / pool.across, dz / pool.along);
+    return k > 1e-6 ? Math.hypot(dx, dz) * (1 - 1 / k) : -pool.across;
+  };
+  /**
+   * The last ford down the gorge, near (x, z), is as deep as a ford may be; the river's other
+   * fords are shallower: how deep each is.
+   */
+  const deepFord = { x: -1312, z: 390, depth: 0.29, shallow: 0.17 };
+  /** The spur of rock the canal tunnels through: a ridge from the mountains towards the river, and how high it stands over the canal. */
+  const spur = { from: [-1475, 158], to: [-1338, 174], half: 16, rise: 6.5 };
+
+  // The road in: due west from the outer road at the north end of the village, across the
+  // valley's floor, through the gap in the hills and up to the lodge's yard.
+  const join = OUTER_ROAD.nearest(-822, -48).sample;
+  const road = way(
+    [
+      [join.x, join.z],
+      [-866, -46],
+      [-918, -32],
+      [-968, -14],
+      [-1022, -4, 70],
+      [-1082, -14, 70],
+      [-1132, -32, 50],
+      yard(10),
+    ],
+    60,
+  );
+
+  // The easy track round the north of the land, from the lodge's yard out past the charcoal
+  // burner, over the river by a bridge above the weir, up the far bank to the lake's shore, back
+  // over the river where it leaves the lake, along below the bog and back down to the yard.
+  const loop = way(
+    [
+      yard(195),
+      [-1240, -62],
+      [-1288, -108, 50],
+      [-1318, -176, 40],
+      [-1372, -190],
+      [-1394, -232, 40],
+      [-1400, -300, 60],
+      [-1408, -362, 40],
+      [-1392, -408, 30],
+      [-1362, -414, 40],
+      [-1330, -405],
+      [-1290, -392, 50],
+      [-1235, -381, 50],
+      [-1196, -364, 40],
+      [-1174, -306, 50],
+      [-1162, -224, 60],
+      [-1170, -130, 60],
+      [-1178, -86],
+      yard(270),
+    ],
+    45,
+  );
+
+  // Round the bog's firmer edge, from the easy track below its south-west corner, round the west,
+  // north and east sides, and back along its south side to the easy track.
+  const bogWay = way(
+    [
+      on(loop, -1238, -382),
+      [-1240, -420],
+      [-1234, -496, 40],
+      [-1188, -552, 40],
+      [-1112, -568, 50],
+      [-1042, -546, 40],
+      [-1012, -480, 40],
+      [-1014, -414, 30],
+      [-1040, -394, 30],
+      [-1110, -388, 40],
+      [-1170, -378, 40],
+      on(loop, -1198, -366),
+    ],
+    40,
+  );
+
+  // The lookout tower stands on a knoll between the lodge and the bog. Its track leaves the easy
+  // track's way back to the yard, goes up past the tower, through its yard, and on down to meet the
+  // track round the bog at its south-east corner.
+  const tower = { x: -1075, z: -215, radius: 12 };
+  const towerWay = way(
+    [
+      on(loop, -1164, -252),
+      [-1130, -258],
+      [-1098, -240, 30],
+      [tower.x, tower.z],
+      [-1048, -244, 30],
+      [-1026, -300, 40],
+      on(bogWay, -1022, -392),
+    ],
+    35,
+  );
+
+  // The hard trail: out of the lodge's yard to the south, round through the deepest of the forest
+  // past the glassworks, across the brook, round the south and up the east side, and back to the
+  // yard by a winding way through the middle, past the deer's meadow.
+  const trail = way(
+    [
+      yard(100),
+      [-1184, 14],
+      [-1218, 34, 25],
+      [-1214, 72, 25],
+      [-1236, 98, 30],
+      [-1254, 150, 30],
+      [-1240, 206, 25],
+      [-1226, 228, 20],
+      [-1254, 250, 20],
+      [-1242, 286],
+      [-1252, 322, 25],
+      [-1214, 344, 30],
+      [-1156, 332, 30],
+      [-1120, 362, 25],
+      [-1158, 398, 25],
+      [-1208, 412, 25],
+      [-1214, 440, 25],
+      [-1170, 458, 40],
+      [-1100, 446, 30],
+      [-1058, 410, 30],
+      [-1036, 370, 25],
+      [-1056, 334, 25],
+      [-1028, 304, 25],
+      [-1026, 244, 30],
+      [-1060, 214, 30],
+      [-1110, 204, 40],
+      [-1160, 198, 30],
+      [-1188, 168, 25],
+      [-1172, 128, 25],
+      [-1122, 112, 40],
+      [-1076, 98, 30],
+      [-1040, 86, 25],
+      [-1036, 48, 25],
+      [-1080, 26, 25],
+      [-1128, 16, 30],
+      [-1152, 0],
+      yard(65),
+    ],
+    30,
+  );
+
+  // Down the gorge: from the easy track above the weir along the river's floor, over it by three
+  // fords and a log bridge, and up out of it at its lower end to the hard trail.
+  const gorge = way(
+    [
+      on(loop, -1300, -134),
+      [-1302, -100],
+      [-1298, -50, 50],
+      [-1296, 10, 50],
+      [-1298, 48],
+      [-1352, 92, 30],
+      [-1356, 120, 30],
+      [-1352, 134],
+      [-1298, 176, 30],
+      [-1292, 228, 40],
+      [-1286, 264],
+      [-1288, 284],
+      [-1336, 320, 30],
+      [-1340, 350, 30],
+      [-1338, 370],
+      [-1288, 408, 30],
+      [-1274, 436, 30],
+      [-1244, 452, 30],
+      on(trail, -1214, 432),
+    ],
+    35,
+  );
+
+  // The towpath: from the easy track at the far end of the bridge above the weir, along the
+  // canal's uphill side 7 m from its middle, up over the spur above the tunnel, and round the
+  // turning place by the pool at the lower end.
+  const turning = { x: -1400, z: 437, radius: 12.5 };
+  const towpath = (() => {
+    const { path, tunnel } = canal;
+    const points = [on(loop, -1376, -194), [-1390, -178], [-1402, -150]];
+    for (let s = 70; s < path.length - 16; s += 6) {
+      // It swings out a little further from the canal over the spur, clear of the portals.
+      const off = Math.max(0, tunnel.from - s, s - tunnel.to);
+      const p = path.offset(s, 7 + 7 * (1 - smoothstep(off, 8, 30)));
+      points.push([p.x, p.z]);
+    }
+    points.push(
+      [pool.x - 20, pool.z - 6],
+      [pool.x - 20, pool.z + 12],
+      [turning.x - 10, turning.z - 6],
+      [turning.x, turning.z],
+    );
+    return createPath(points);
+  })();
+
+  /**
+   * The boardwalk out over the bog on low stilts, from beside the bog track to a little platform
+   * at the edge of its biggest pool, and the platform's middle and half its width.
+   */
+  const boardwalk = {
+    path: createPath(
+      [
+        [-1110, -393.6],
+        [-1107, -408],
+        [-1113, -423],
+        [-1112, -435.5],
+      ],
+      { spacing: 0.5 },
+    ),
+    halfWidth: 0.65,
+    platform: { x: -1112, z: -438, half: 2.2 },
+  };
+  /** Where the loop passes closest to the lake's stony shore, for the stop looking over it. */
+  const shore = (() => {
+    const { sample } = loop.nearest(lake.x, lake.z + lake.radius);
+    return { x: sample.x, z: sample.z };
+  })();
+  /**
+   * Where the shyer animals keep, each within sight of a track: the lynx's boulder above the gorge
+   * track, the capercaillie's fallen trunk below the easy track, the dead spruces the woodpeckers
+   * work at, the one the owl sits on at night near the yard, how far down the river the black
+   * stork's pools and the otters' pool lie, and where the trail goes round the fallen spruce.
+   */
+  const wild = {
+    lynx: { ...gorge.offset(70, -16), seed: 5, size: [3.6, 2.3, 3.2] },
+    capercaillie: loop.offset(820, -13),
+    snags: [
+      { ...loop.offset(120, 7), height: 9.5 },
+      { ...trail.offset(300, -7.5), height: 8.5 },
+    ],
+    owl: { ...loop.offset(40, 9), height: 6.2 },
+    stork: [432, 507, 562],
+    otters: 668,
+    fallen: 652,
+    boar: (({ x, z }) => ({ x, z }))(trail.offset(820, -24)),
+  };
+  const charcoal = { x: -1262, z: -118 };
+  const glassworks = { x: -1218, z: 136 };
+  const seat = { x: -1132, z: 238 };
+  /** The deer's clearing, below the high seat at its edge, with the feeding rack and the salt licks. */
+  const meadow = { x: -1118, z: 270, radius: 34 };
+  /** The middle of each site that is levelled, and each clearing among the trees. */
+  const pads = [
+    { ...lodge, falloff: 10 },
+    { ...tower, falloff: 8 },
+    // The pool's yard, level with the towpath and the canal's end, and the turning place in it.
+    { x: pool.x - 6, z: pool.z + 18, radius: 30, falloff: 14, level: canal.bottom + canal.bank },
+    { ...turning, falloff: 6, level: canal.bottom + canal.bank },
+  ].map(({ x, z, radius, falloff, level = 'ground' }) => ({ x, z, radius, falloff, level }));
+  const clearings = [
+    { x: lodge.x, z: lodge.z, r: 46 },
+    { x: tower.x, z: tower.z, r: 26 },
+    { x: turning.x, z: turning.z, r: 22 },
+    { x: pool.x, z: pool.z, r: 30 },
+    { x: meadow.x, z: meadow.z, r: meadow.radius },
+    // The meadow opens out to the hard trail, so the deer can be seen from it.
+    { x: meadow.x - 6, z: meadow.z - 40, r: 22 },
+    { x: charcoal.x, z: charcoal.z, r: 16 },
+    { x: wild.boar.x, z: wild.boar.z, r: 10 },
+  ];
+
+  return {
+    x,
+    z,
+    half,
+    corner,
+    outside,
+    fenceAt,
+    fenceLength,
+    lodge,
+    lake,
+    lakeOut,
+    bog,
+    bogOut,
+    pools,
+    river,
+    brook: brookPoints,
+    weir,
+    canal,
+    pool,
+    poolOut,
+    spur,
+    deepFord,
+    road,
+    loop,
+    tower,
+    turning,
+    tracks: { tower: towerWay, bog: bogWay, trail, gorge, towpath },
+    boardwalk,
+    shore,
+    charcoal,
+    glassworks,
+    seat,
+    meadow,
+    wild,
+    pads,
+    clearings,
+    site,
+    beside,
+  };
+})();
+
+/** True inside the forest's own fence, `margin` in from it. */
+export function inForest(x, z, margin = 0) {
+  if (Math.abs(x - FOREST.x) > FOREST.half[0] - margin || Math.abs(z - FOREST.z) > FOREST.half[1] - margin)
+    return false;
+  return FOREST.outside(x, z) < -margin;
+}
+
+/** How far into the forest a point is, from 0 at its fence to 1 some 60 m in, for its light and weather. */
+export function forestness(x, z) {
+  if (Math.abs(x - FOREST.x) > FOREST.half[0] + 10 || Math.abs(z - FOREST.z) > FOREST.half[1] + 10) return 0;
+  return 1 - smoothstep(FOREST.outside(x, z), -60, 0);
+}
+
+/**
+ * Whether a point is down in the forest's gorge or out by its bog, where the morning mist lies:
+ * how much, 0 to 1, a point on the floor there (the river's bed, or the middle of the bog) and how
+ * far above that the mist reaches. Null anywhere else.
+ */
+export function forestHollow(x, z) {
+  if (!inForest(x, z, -20)) return null;
+  const river = RIVERS.find(r => r.id === 'forest-river').path;
+  const { sample, distance } = river.nearest(x, z);
+  const gorge = 1 - smoothstep(distance, 30, 70);
+  const bog = 1 - smoothstep(FOREST.bogOut(x, z), 20, 60);
+  if (gorge <= 0 && bog <= 0) return null;
+  return gorge >= bog
+    ? { amount: gorge, x: sample.x, z: sample.z, above: 12 }
+    : { amount: bog, x: FOREST.bog.x, z: FOREST.bog.z, above: 8 };
+}
+
 /**
  * Every gravel road: the outer road, the roads out to it, the roads into the lakeland, the rock town
- * and the foothills, and the road round the foothills' basin.
+ * and the foothills, the road round the foothills' basin, and the road into the forest.
  */
-export const GRAVEL = [...VALLEY_GRAVEL, LAKELAND.road, ROCKTOWN.road, FOOTHILLS.road, FOOTHILLS.loop];
+export const GRAVEL = [...VALLEY_GRAVEL, LAKELAND.road, ROCKTOWN.road, FOOTHILLS.road, FOOTHILLS.loop, FOREST.road];
 
 /** True near the middle of any gravel road, or of any of `roads`. */
 export function onGravel(x, z, distance = GRAVEL_HALF_WIDTH, roads = GRAVEL) {
@@ -1977,6 +2514,29 @@ export const RIVERS = [
     bank: 5,
     spread: 14,
     own: 6201,
+  }),
+  // The forest's river, out of its lake, past the weir and down through the gorge, and the brook
+  // that comes down into it from the hills in the south. Like the rock town's beck, each draws
+  // numbers of its own (`own`), so they move nothing on the others.
+  makeRiver('forest-river', FOREST.river, {
+    seed: 79,
+    narrow: 2.4,
+    wide: 4.6,
+    run: 0.5,
+    pool: 0.9,
+    bank: 9,
+    spread: 6,
+    own: 6301,
+  }),
+  makeRiver('forest-brook', FOREST.brook, {
+    seed: 64,
+    narrow: 0.9,
+    wide: 1.5,
+    run: 0.25,
+    pool: 0.8,
+    bank: 4,
+    spread: 6,
+    own: 6311,
   }),
   // The lakeland's beck: a narrow stream down its gorge into the lake. Its valley is the floor
   // of the gorge and no wider.
@@ -2514,12 +3074,13 @@ export const FERRY_LANE = (() => {
 
 /**
  * True inside the fence, `margin` in from it: in the valley, in the lakeland, in the rock town, in the
- * foothills or on the Lofoten coast.
+ * foothills, in the forest or on the Lofoten coast.
  */
 export function insideFence(x, z, margin = 0) {
   if (x * x + z * z < (VALLEY_RADIUS - margin) ** 2 || inLakeland(x, z, margin) || inRocktown(x, z, margin))
     return true;
   if (inFoothills(x, z, margin)) return true;
+  if (inForest(x, z, margin)) return true;
   return Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z) < LOFOTEN.radius - margin;
 }
 
@@ -2652,6 +3213,14 @@ export const HERDS = [
   { kind: 'deer', ...LAKELAND.spot(164, -188), radius: 34, count: 5, young: 2 },
   { kind: 'moose', ...LAKELAND.spot(-19, 282), radius: 26, count: 2, young: 1 },
   { kind: 'boar', ...LAKELAND.spot(198, 147), radius: 26, count: 4, young: 2 },
+  // In the forest: hinds and their calf in the deer's clearing below the high seat, the stag
+  // keeping a little apart, wild boar with their striped piglets under the beeches beside the hard
+  // trail, and a brown bear far out on the edge of the bog, ambling away.
+  { kind: 'hind', x: FOREST.meadow.x + 4, z: FOREST.meadow.z - 6, radius: 18, count: 4, young: 1 },
+  { kind: 'deer', x: FOREST.meadow.x - 14, z: FOREST.meadow.z - 2, radius: 10, count: 1 },
+  { kind: 'boar', ...FOREST.wild.boar, radius: 10, count: 3 },
+  { kind: 'piglet', ...FOREST.wild.boar, radius: 8, count: 4 },
+  { kind: 'brownBear', x: -1060, z: -500, radius: 18, count: 1 },
 ];
 
 /** Like `polar`, as { x, z }. */
@@ -3574,6 +4143,15 @@ export const TRACKS = [
   },
   { id: 'foot-quarry', ruts: true, laid: 'foothills', grade: 0.14, width: 4, path: FOOTHILLS.tracks.quarry },
   { id: 'foot-old-line', ruts: true, laid: 'foothills', grade: 0.05, width: 3.2, path: FOOTHILLS.oldLine },
+  // The forest's tracks (see FOREST), laid with it after the foothills (`laid`): the easy track round
+  // the north of the land, up past the lookout tower, round the bog, down the gorge, along the
+  // canal, and the hard trail through the south.
+  { id: 'forest-loop', ruts: true, laid: 'forest', grade: 0.1, width: 3.2, path: FOREST.loop },
+  { id: 'forest-tower', ruts: true, laid: 'forest', grade: 0.16, width: 3, path: FOREST.tracks.tower },
+  { id: 'forest-bog', ruts: true, laid: 'forest', grade: 0.1, width: 3, path: FOREST.tracks.bog },
+  { id: 'forest-gorge', ruts: true, laid: 'forest', grade: 0.14, width: 2.8, path: FOREST.tracks.gorge },
+  { id: 'forest-towpath', ruts: true, laid: 'forest', grade: 0.15, width: 2.8, path: FOREST.tracks.towpath },
+  { id: 'forest-trail', ruts: true, laid: 'forest', grade: 0.2, width: 2.6, path: FOREST.tracks.trail },
 ];
 
 /** The tracks the valley's trees, rocks and grass are kept off: its own, and none laid since (see placing.js). */
@@ -3617,6 +4195,10 @@ export const ROUGH_GROUND = (() => {
     // A few tilted rock slabs across the track up through the woods to the mine.
     { id: 'rock-steps', track: 'mine', kind: 'steps', from: 14, to: 32, seed: 7104 },
     { id: 'stream-bed', track: 'fishing', kind: 'streambed', from: 62, to: 86, half: 4.8, seed: 7105, ...bed },
+    // The forest's hard trail: muddy ruts, roots across it, rocks to crawl over at the top of the
+    // steep muddy pitch, a corduroy over a wet hollow, the rocky bottom of the brook's ford,
+    // boulders, and more roots, ruts, rocks and logs on the way back.
+    ...forestRough(),
   ].map(entry => {
     const half = entry.half ?? 2.6;
     const { from, to } = entry;
@@ -3629,6 +4211,35 @@ export const ROUGH_GROUND = (() => {
     };
   });
 })();
+
+/**
+ * The rough stretches of the forest's hard trail, as entries for ROUGH_GROUND: where each lies
+ * along the trail, and the ruts' hollows dug into the ground.
+ */
+function forestRough() {
+  const between = (s, a, b, ease) => smoothstep(s, a, a + ease) * (1 - smoothstep(s, b - ease, b));
+  /** Two ruts, each a hollow a tyre's width across, with the hump between them left standing. */
+  const ruts = (from, to) => ({
+    from,
+    to,
+    half: 3,
+    dig: (s, side) =>
+      0.22 * Math.exp(-(((Math.abs(side) - 1.05) / 0.45) ** 2)) * between(s, from, to, 4) +
+      0.08 * (1 - smoothstep(Math.abs(side), 1.8, 3)) * between(s, from, to, 4),
+  });
+  return [
+    { id: 'forest-ruts', kind: 'washout', seed: 7111, ...ruts(40, 64) },
+    { id: 'forest-roots', kind: 'roots', from: 108, to: 128, seed: 7112 },
+    { id: 'forest-steps', kind: 'steps', from: 204, to: 222, seed: 7113 },
+    { id: 'forest-corduroy', kind: 'corduroy', from: 256, to: 276, half: 2.9, seed: 7114 },
+    { id: 'forest-ford', kind: 'streambed', from: 327, to: 345, half: 3.6, seed: 7115 },
+    { id: 'forest-boulders', kind: 'garden', from: 432, to: 452, seed: 7116 },
+    { id: 'forest-roots-back', kind: 'roots', from: 760, to: 782, seed: 7117 },
+    { id: 'forest-ruts-back', kind: 'washout', seed: 7118, ...ruts(900, 926) },
+    { id: 'forest-steps-back', kind: 'steps', from: 1180, to: 1198, seed: 7119 },
+    { id: 'forest-corduroy-back', kind: 'corduroy', from: 1404, to: 1424, half: 2.9, seed: 7120 },
+  ].map(entry => ({ ...entry, track: 'forest-trail', laid: 'forest' }));
+}
 
 /** True within `margin` metres of the bare ground of the rough stretches on the side tracks. */
 export function onRoughGround(x, z, margin = 0) {
@@ -4090,6 +4701,9 @@ const BRIDGE_PLAN = [
   { river: 'winter', road: 'winter-log', first: true, style: 'log' },
   { river: 'east', road: 'outer', angle: [20, 40], style: 'stone' },
   { river: 'river', road: 'outer', angle: [130, 160], style: 'timber' },
+  // The forest's easy track over its river above the weir, and the gorge track's log bridge.
+  { river: 'forest-river', road: 'forest-loop', first: true, style: 'timber' },
+  { river: 'forest-river', road: 'forest-gorge', angle: [171, 175], style: 'log', rail: true },
 ];
 
 const angleOf = ({ x, z }) => (((Math.atan2(z, x) * 180) / Math.PI) % 360) + (z < 0 ? 360 : 0);
@@ -4114,7 +4728,7 @@ export const CROSSINGS = RIVERS.flatMap(river => {
           (!r.first || crossing === here[0]) &&
           (!r.angle || (angle >= r.angle[0] && angle <= r.angle[1])),
       );
-      return { ...crossing, style: rule?.style ?? null };
+      return { ...crossing, style: rule?.style ?? null, rail: rule?.rail ?? false };
     });
   });
 });
@@ -4124,7 +4738,7 @@ export const CROSSINGS = RIVERS.flatMap(river => {
  * out to clear the river and its banks, so the road never strays far from the middle of it.
  * The river is narrowed and deepened under it.
  */
-function bridgeAcross({ river, id, path, s, riverS, style }) {
+function bridgeAcross({ river, id, path, s, riverS, style, rail }) {
   const base = BRIDGE_STYLES[style];
   const [road, stream] = [path.at(s), river.path.at(riverS)];
   const slant = Math.max(0.55, Math.abs(road.dx * stream.dz - road.dz * stream.dx));
@@ -4147,6 +4761,7 @@ function bridgeAcross({ river, id, path, s, riverS, style }) {
     width: base.width,
     arch: base.arch,
     lift: base.lift,
+    rail,
   };
 }
 
@@ -4155,6 +4770,14 @@ for (const crossing of CROSSINGS) {
   if (crossing.style) continue;
   const gravel = GRAVEL.includes(crossing.path);
   crossing.river.sites.push({ s: crossing.riverS, kind: 'ford', halfWidth: gravel ? 6.5 : 5, depth: 0.2, hold: 5 });
+}
+
+// The last of the forest's fords down its gorge is deeper than the others (see FOREST.deepFord).
+for (const crossing of CROSSINGS) {
+  const { deepFord } = FOREST;
+  if (crossing.style || crossing.id !== 'forest-gorge') continue;
+  if (Math.hypot(crossing.x - deepFord.x, crossing.z - deepFord.z) > 20) continue;
+  crossing.river.sites.find(site => site.kind === 'ford' && site.s === crossing.riverS).depth = deepFord.depth;
 }
 
 // Where the trail meets the creek. The deck runs straight between two points on the curving
@@ -4445,6 +5068,17 @@ export const PLACES = [
       reach: 60,
     },
   },
+  // The forest: the forester's lodge, the log bridge in the gorge, the lake's shore, the pool at the
+  // canal's lower end where the logs gather, the boardwalk over the bog and the lookout tower.
+  { id: 'forest', x: FOREST.lodge.x, z: FOREST.lodge.z },
+  (() => {
+    const { x, z } = BRIDGES.find(bridge => bridge.style === 'log' && bridge.path === FOREST.tracks.gorge);
+    return { id: 'forest-gorge', x, z };
+  })(),
+  { id: 'forest-lake', x: FOREST.shore.x, z: FOREST.shore.z },
+  { id: 'forest-canal', x: FOREST.pool.x, z: FOREST.pool.z },
+  { id: 'forest-bog', x: FOREST.boardwalk.path.at(0).x, z: FOREST.boardwalk.path.at(0).z },
+  { id: 'forest-tower', x: FOREST.tower.x, z: FOREST.tower.z },
 ];
 
 /**
@@ -4884,6 +5518,7 @@ export const PADS = [
   // the station's building, the mill, the farm, the sawmill, the top of the hill in the middle and
   // the chateau's knoll.
   ...FOOTHILLS.pads.map(({ x, z, radius, falloff }) => ({ x, z, radius, falloff, level: 'ground', laid: 'foothills' })),
+  ...FOREST.pads.map(pad => ({ ...pad, laid: 'forest' })),
 ];
 
 function patchOnRoad(x, z) {
@@ -4908,6 +5543,22 @@ export const SURFACES = [
   { id: 'mud', ...patchOnTrack('fields', 0.5), rx: 8, rz: 7 },
   // Churned-up mud round the hole.
   { id: 'mud', x: MUD_HOLE.x, z: MUD_HOLE.z, rx: MUD_HOLE.radius + 0.8, rz: MUD_HOLE.radius + 0.8 },
+  // In the forest: deep mud on the bog track round the firmer edge of the bog, and on the hard trail
+  // its steep muddy pitch, its ruts and a wet hollow on the way back.
+  ...[
+    ['forest-bog', 150, 8, 6],
+    ['forest-bog', 300, 9, 6],
+    ['forest-bog', 430, 8, 6],
+    ['forest-bog', 560, 7, 6],
+    ['forest-trail', 186, 6, 12],
+    ['forest-trail', 52, 5, 13],
+    ['forest-trail', 568, 6, 9],
+    ['forest-trail', 913, 5, 13],
+  ].map(([track, s, rx, rz]) => {
+    const { x, z, dx, dz } = TRACKS.find(t => t.id === track).path.at(s);
+    // Long along the way, turned as it runs, which an upright oval can only be roughly.
+    return { id: 'mud', x, z, rx: Math.abs(dx) * rz + Math.abs(dz) * rx, rz: Math.abs(dz) * rz + Math.abs(dx) * rx };
+  }),
 ];
 
 export function surfaceAt(x, z) {
@@ -5015,6 +5666,11 @@ export const LOOKOUTS = [
     const { x, z } = FOOTHILLS.lookout;
     const dam = FOOTHILLS.spot(FOOTHILLS.dam.a, 0);
     return { id: 'foot-view', x, z, radius: 9, bearing: Math.atan2(dam.x - x, dam.z - z) };
+  })(),
+  // The forest's loop where it passes the lake, looking over the dark water to the wall of its corrie.
+  (() => {
+    const { shore, lake } = FOREST;
+    return { id: 'forest-lake', ...shore, radius: 9, bearing: Math.atan2(lake.x - shore.x, lake.z - shore.z) };
   })(),
 ];
 

@@ -28,10 +28,12 @@ import {
   LAKELAND,
   ROCKTOWN,
   FOOTHILLS,
+  FOREST,
   SPANS,
   inLakeland,
   inRocktown,
   inFoothills,
+  inForest,
   ROCK_GATE,
   ROCK_FIN,
   FJORD,
@@ -71,6 +73,7 @@ const {
   lakeland: lakelandBox,
   rocktown: rocktownBox,
   foothills: foothillsBox,
+  forest: forestBox,
   tunnel: tunnelBox,
   pondLevels,
   riverWater,
@@ -107,7 +110,7 @@ const LAKELAND_FROM = { x: AXIS[lakelandBox.ix0], z: AXIS[lakelandBox.iz0] };
  * foothills were laid.
  */
 function gridBefore(ix, iz) {
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox, foothillsBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox, foothillsBox, forestBox]) {
     if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) return before[(iz - iz0) * columns + ix - ix0];
   }
   return heights[iz * GRID + ix];
@@ -139,7 +142,7 @@ export function placementHeight(x, z) {
   const gz = gridCoordinate(z);
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox, rocktownBox, foothillsBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox, rocktownBox, foothillsBox, forestBox]) {
     if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) continue;
     const u = gx - ix;
     const v = gz - iz;
@@ -208,10 +211,28 @@ export function waterLevel(x, z) {
     if (sampleGrid(x, z) < pond + 0.3) level = Math.max(level, pond);
     if (FOOTHILLS.race.path.isNear(x, z, FOOTHILLS.race.halfWidth + 1.5)) level = Math.max(level, raceLevel(x, z));
   }
+  // And the forest's lake, the pools on its bog, its canal and the pool at the canal's end.
+  if (inForest(x, z, -4)) level = Math.max(level, forestWater(x, z));
   PONDS.forEach((pond, i) => {
     if (Math.hypot(x - pond.x, z - pond.z) < pond.radius + 2) level = Math.max(level, pondLevels[i]);
   });
   return level;
+}
+
+/** The water of the forest's lake, of the pools on its bog and of its canal and pool at a point, or -Infinity. */
+function forestWater(x, z) {
+  const { lake, bog, canal, pool } = FOREST;
+  if (FOREST.lakeOut(x, z) < 6 && sampleGrid(x, z) < lake.level + 0.3) return lake.level;
+  if (FOREST.bogOut(x, z) < 2) {
+    const wet = FOREST.pools.some(p => Math.hypot(x - p.x, z - p.z) < p.radius + 0.5);
+    if (wet) return bog.level - 0.08;
+  }
+  if (FOREST.poolOut(x, z) < 0.3) return pool.level;
+  if (canal.path.isNear(x, z, canal.halfWidth + 0.3)) {
+    const { s, distance } = canal.path.nearest(x, z);
+    if (distance < canal.halfWidth + 0.3 && (s < canal.tunnel.from || s > canal.tunnel.to)) return canal.level(s);
+  }
+  return -Infinity;
 }
 
 /** The water in the foothills' mill race at a point by it: level with the stream's beside it. */

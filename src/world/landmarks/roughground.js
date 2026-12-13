@@ -1,6 +1,6 @@
 // Rough ground on the side tracks: a corduroy of logs across a muddy patch, a garden of low rock
-// slabs, a washed-out track with two deep ruts and a hump between them, a few tilted rock steps
-// and a dry stony stream bed. Every log, slab and stone is set into the ground the tyres rest on
+// slabs, a washed-out track with two deep ruts and a hump between them, a few tilted rock steps,
+// a dry stony stream bed and roots across the way. Every log, slab and stone is set into the ground the tyres rest on
 // (see placeBoulder), so the wheels and the springs ride over them, and the car slows to a crawl
 // by itself. Each stretch is an entry in ROUGH_GROUND (layout.js); its `kind` is a builder below,
 // so a new kind is one more function in KINDS, and a new stretch one more entry.
@@ -230,6 +230,27 @@ export const KINDS = {
         top,
         turn: (random() - 0.5) * 0.14,
         side: (random() - 0.5) * 0.3,
+      });
+    }
+  },
+
+  /**
+   * Thick roots of the trees beside the track snaking across it, dark and knotted, over bare
+   * needly earth: the wheels climb over one after another, and the car creeps.
+   */
+  roots(stretch) {
+    const { entry, random } = stretch;
+    stretch.ground.push({ half: 2.1, color: '#5c4a35', from: entry.from - 1, to: entry.to + 1 });
+    for (let along = entry.from + 0.8; along < entry.to - 0.6; along += 0.6 + random() * 0.5) {
+      const radius = 0.13 + random() * 0.07;
+      stretch.log(along, {
+        reach: 1.9 + random() * 0.6,
+        radius,
+        top: radius * (0.6 + 0.9 * fullness(entry, along, 3)),
+        turn: (random() - 0.5) * 0.8,
+        side: (random() - 0.5) * 0.8,
+        bark: BARKS[2],
+        end: '#4a3828',
       });
     }
   },

@@ -16,6 +16,8 @@ import { buildRockBeach } from './rockbeach.js';
 import { buildSandPit } from './sandpit.js';
 import { buildQuarry } from './quarry.js';
 import { buildFootFarm } from './footfarm.js';
+import { buildForestCanal } from './forestcanal.js';
+import { buildForestSites } from './forestsites.js';
 import { buildSawmill } from './sawmill.js';
 import { buildFootOrchard } from './footorchard.js';
 import { buildFootLookout } from './footlookout.js';
@@ -293,6 +295,9 @@ function* landmarkSlices(scene, obstacles) {
   const footDam = own('footdam', buildFootDam, 0, 1400);
   const footMill = own('footmill', buildFootMill, 0, 700);
   const footPonds = own('footponds', buildFootPonds, 0, 700);
+  // The forest's canal, with its logs, and its sites: the lodge, the tower, the meadow and the rest.
+  const forestCanal = own('forestcanal', buildForestCanal, 0, 700);
+  const forestSites = own('forestsites', buildForestSites, 20, 900);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -438,6 +443,8 @@ function* landmarkSlices(scene, obstacles) {
       if (near.footchateau.near) footChateau.update(dt, night, player);
       if (near.depot.near) depot.update(night);
       if (near.desert.near) desert.update(dt, night, player);
+      if (near.forestcanal.near) forestCanal.update(dt);
+      if (near.forestsites.near) forestSites.update(time, night);
       if (player && near.signs.near) signs.update(player.x, player.z);
     },
   };

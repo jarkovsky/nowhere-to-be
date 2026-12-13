@@ -22,9 +22,11 @@ const {
   FJORD,
   FOOT_TOWN,
   FOOTHILLS,
+  FOREST,
   GRAVEL,
   inFjord,
   inFoothills,
+  inForest,
   inLakeland,
   inRocktown,
   LAKE,
@@ -58,7 +60,7 @@ export const MAP_SCALE = SIZE / (2 * MAP_EXTENT);
 
 /**
  * Smaller pictures of places out past the fence, drawn at their real positions: the Lofoten
- * coast, the lakeland, the rock town and the foothills, each `half` metres each way from its
+ * coast, the lakeland, the rock town, the foothills and the forest, each `half` metres each way from its
  * middle and `px` pixels square, so it is a little sharper than the valley. The valley's picture
  * stays as it is.
  */
@@ -67,11 +69,13 @@ export const MAP_INSETS = [
   { id: 'lakeland', x: LAKELAND.x, z: LAKELAND.z, half: LAKELAND.radius + 44, px: 1024 },
   { id: 'rocktown', x: ROCKTOWN.x, z: ROCKTOWN.z, half: ROCKTOWN.radius + 44, px: 1024 },
   { id: 'foothills', x: FOOTHILLS.x, z: FOOTHILLS.z, half: FOOTHILLS.radius + 44, px: 1024 },
+  { id: 'forest', x: FOREST.x, z: FOREST.z, half: FOREST.half[1] + 44, px: 1024 },
 ];
 
 /**
  * The fences on the map, as circles: the valley's, round the Lofoten coast, the lakeland, the rock
- * town and the foothills.
+ * town and the foothills; and round the forest, a rounded oblong given by its `outline` and
+ * `inside(x, z)`.
  */
 const FENCES = [
   { x: 0, z: 0, radius: VALLEY_RADIUS },
@@ -79,7 +83,16 @@ const FENCES = [
   { x: LAKELAND.x, z: LAKELAND.z, radius: LAKELAND.radius },
   { x: ROCKTOWN.x, z: ROCKTOWN.z, radius: ROCKTOWN.radius },
   { x: FOOTHILLS.x, z: FOOTHILLS.z, radius: FOOTHILLS.radius },
+  {
+    x: FOREST.x,
+    z: FOREST.z,
+    outline: Array.from({ length: 480 }, (_, k) => FOREST.fenceAt(k / 480)),
+    inside: (x, z) => FOREST.outside(x, z) < 0,
+  },
 ];
+/** Whether a point is inside a fence. */
+const within = (fence, x, z) =>
+  fence.inside ? fence.inside(x, z) : Math.hypot(x - fence.x, z - fence.z) < fence.radius;
 
 export const PAPER = '#efe9d6';
 const WATER = '#8cc3d3';
@@ -366,6 +379,38 @@ export const PLACE_ICONS = {
     name: 'Sawmill',
     color: BROWN,
     d: 'M8 10.5a5 5 0 1 0 10 0 5 5 0 1 0-10 0M13 7.5v6M10 10.5h6M2.5 20.5h19M3.5 16.5h8v4h-8Z',
+  },
+  // The forest: a spruce by the lodge, the gorge's walls over its river, the lake under the wall of
+  // its corrie, the canal with a log on it, the bog's dwarf pines over a pool, and the lookout tower.
+  forest: {
+    name: 'Šumava',
+    color: GREEN,
+    d: 'M2.5 20.5h19M9 3.5l-5 7h2.5l-4 6h13l-4-6H14ZM9 16.5v4M15 20.5v-5l3-2.5 3 2.5v5',
+  },
+  'forest-gorge': {
+    name: 'Vydra',
+    color: BLUE,
+    d: 'M2.5 3.5l4.5 9v8M21.5 3.5l-4.5 9v8M9.5 17q1.25-1.2 2.5 0t2.5 0',
+  },
+  'forest-lake': {
+    name: 'Plešné jezero',
+    color: BLUE,
+    d: 'M2.5 13.5l5-8.5 4 5.5 3-3.5 7 6.5M2.5 17.5q2.1-1.8 4.2 0t4.3 0 4.3 0 4.2 0M6 21h12',
+  },
+  'forest-canal': {
+    name: 'Canal',
+    color: BLUE,
+    d: 'M2.5 6.5h19M2.5 17.5h19M5.5 12h10M5.5 10.5v3M15.5 10.5v3M18 12h1.5',
+  },
+  'forest-bog': {
+    name: 'Bog',
+    color: BROWN,
+    d: 'M2.5 18q4.75-2.5 9.5 0t9.5 0M6.5 14V8.5M4.5 11l2-2.5 2 2.5M17.5 14V7.5M15.5 10.5l2-3 2 3M12 14v-3',
+  },
+  'forest-tower': {
+    name: 'Lookout tower',
+    color: BROWN,
+    d: 'M2.5 20.5h19M8 20.5l2-11.5h4l2 11.5M8.5 9h7L12 4.5ZM9.3 13h5.4M8.6 17h6.8',
   },
 };
 
@@ -740,6 +785,9 @@ function mapLines() {
     { shape: shapeOf([CREEK], 4), color: WATER, width: CREEK_HALF_WIDTH * 2, min: 2 },
     { shape: shapeOf([BROOK], 4), color: WATER, width: BROOK_HALF_WIDTH * 2, min: 2 },
     { shape: shapeOf([FOOTHILLS.race.path], 2), color: WATER, width: FOOTHILLS.race.halfWidth * 2, min: 1.5 },
+    // The forest's canal, but where it goes through the spur, and the boardwalk out over its bog.
+    { shape: forestCanal(), color: WATER, width: FOREST.canal.halfWidth * 2, min: 1.5 },
+    { shape: shapeOf([FOREST.boardwalk.path], 1), color: '#9b7a55', width: 1.4, min: 1.2 },
     // The foothills' dam, a wall of stone across the head of the stream's valley.
     {
       shape: segment(FOOTHILLS.dam.from.x, FOOTHILLS.dam.from.z, FOOTHILLS.dam.to.x, FOOTHILLS.dam.to.z),
@@ -787,6 +835,23 @@ function mapLines() {
   return lines;
 }
 
+/** The forest's canal as a shape, in two lengths either side of its tunnel. */
+function forestCanal() {
+  const { path, tunnel } = FOREST.canal;
+  const shape = new Path2D();
+  for (const [from, to] of [
+    [0, tunnel.from],
+    [tunnel.to, path.length],
+  ]) {
+    for (let s = from; s <= to; s += 2) {
+      const p = path.at(Math.min(s, to));
+      if (s === from) shape.moveTo(p.x, p.z);
+      else shape.lineTo(p.x, p.z);
+    }
+  }
+  return shape;
+}
+
 /**
  * Draws the lines on a canvas whose transform maps world metres to its pixels, `scale` pixels
  * to a metre. They are clipped to the fences, which are drawn as dashed lines: all of them, or
@@ -806,10 +871,18 @@ export function drawMapLines(ctx, scale, fences = FENCES) {
   // go round run into each other, as the lakeland and the valley do at the pass, there is no fence.
   ctx.beginPath();
   for (const fence of fences) {
-    const open = angle => {
-      const [x, z] = [fence.x + fence.radius * Math.cos(angle), fence.z + fence.radius * Math.sin(angle)];
-      return FENCES.some(other => other !== fence && Math.hypot(x - other.x, z - other.z) < other.radius);
-    };
+    const shut = (x, z) => !FENCES.some(other => other !== fence && within(other, x, z));
+    if (fence.outline) {
+      const { outline } = fence;
+      outline.forEach((p, k) => {
+        const q = outline[(k + 1) % outline.length];
+        if (!shut(p.x, p.z) || !shut(q.x, q.z)) return;
+        ctx.moveTo(p.x, p.z);
+        ctx.lineTo(q.x, q.z);
+      });
+      continue;
+    }
+    const open = angle => !shut(fence.x + fence.radius * Math.cos(angle), fence.z + fence.radius * Math.sin(angle));
     const steps = 720;
     for (let k = 0; k < steps; k++) {
       const [from, to] = [(k / steps) * Math.PI * 2, ((k + 1) / steps) * Math.PI * 2];
@@ -823,7 +896,13 @@ export function drawMapLines(ctx, scale, fences = FENCES) {
   ctx.strokeStyle = '#a58b62';
   ctx.stroke();
   ctx.beginPath();
-  for (const { x, z, radius } of fences) {
+  for (const { x, z, radius, outline } of fences) {
+    if (outline) {
+      // Round the same way as the circles, so where it overlaps one the two add up.
+      outline.forEach((p, k) => (k ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z)));
+      ctx.closePath();
+      continue;
+    }
     ctx.moveTo(x + radius, z);
     ctx.arc(x, z, radius, 0, Math.PI * 2);
   }
@@ -923,6 +1002,9 @@ function groundTint(x, z, h, slope, c) {
   c[0] = TINT.meadow[0];
   c[1] = TINT.meadow[1];
   c[2] = TINT.meadow[2];
+  // The forest's ground lies high without being bare, so it is coloured as if it lay lower.
+  const forest = inForest(x, z, -60);
+  if (forest) h -= 70;
   mix(c, TINT.dry, clamp(0.2 + 0.12 * Math.sin(x * 0.009 + z * 0.017) + Math.max(0, h - 15) * 0.004, 0, 1));
   const foothills = inFoothills(x, z);
   if (h > (foothills ? 80 : 45) && !inRocktown(x, z)) mix(c, TINT.high, Math.min(1, (h - (foothills ? 80 : 45)) / 80));
@@ -944,7 +1026,9 @@ function groundTint(x, z, h, slope, c) {
         ? smoothstep(fractalNoise(x / 140 + 2.3, z / 140 + 7.1, 2, 6277), 0.5, 0.6) *
           0.6 *
           (foothillsField(x, z) ? 0 : 1)
-        : smoothstep(fractalNoise(x / 150 + 3.3, z / 150 + 8.1, 2, 5), 0.465, 0.49);
+        : forest
+          ? forestWoods(x, z)
+          : smoothstep(fractalNoise(x / 150 + 3.3, z / 150 + 8.1, 2, 5), 0.465, 0.49);
   const rocky = rockiness(x, z);
   // The desert, where the woods give way to sand.
   const sand = desertness(x, z);
@@ -965,6 +1049,17 @@ function groundTint(x, z, h, slope, c) {
   const crop = r < 400 ? cropAt(x, z) : foothillsField(x, z);
   if (crop) mix(c, crop, 0.9);
 }
+
+/**
+ * How thick the forest's woods are: thick but in its glades, out on its bog and in the clearings
+ * round its lodge and its meadow (see buildForestScenery in scenery.js).
+ */
+const forestWoods = (x, z) => {
+  const glade = smoothstep(fractalNoise(x / 90 + 1.7, z / 90 + 5.3, 2, 6333), 0.62, 0.74);
+  const bog = 1 - smoothstep(FOREST.bogOut(x, z), 2, 8);
+  const clear = FOREST.clearings.some(c => Math.hypot(x - c.x, z - c.z) < c.r) ? 1 : 0;
+  return 0.95 * (1 - glade * 0.7) * (1 - bog) * (1 - clear);
+};
 
 /** The foothills' fields in their colours, as the valley's. */
 const FOOT_CROPS = { hay: rgb('#c4d58f'), grain: rgb('#e6cd82'), rape: rgb('#ecd962'), orchard: rgb('#a9c486') };
@@ -996,6 +1091,9 @@ const rocktownShows = (x, z) =>
 const foothillsShows = (x, z) =>
   smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
   (1 - smoothstep(Math.hypot(x - FOOTHILLS.x, z - FOOTHILLS.z), FOOTHILLS.radius + 2, FOOTHILLS.radius + 40));
+/** And the forest's. */
+const forestShows = (x, z) =>
+  smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(FOREST.outside(x, z), 2, 40));
 
 /**
  * A picture's place in the world and how it is painted: its square's corner (x0, z0), `size`
@@ -1004,7 +1102,13 @@ const foothillsShows = (x, z) =>
  * lines are clipped to the `fences` given.
  */
 function regions() {
-  const [inset, land, rocks, hills] = MAP_INSETS;
+  const [inset, land, rocks, hills, woods] = MAP_INSETS;
+  const woodSquare = {
+    x0: woods.x - woods.half,
+    x1: woods.x + woods.half,
+    z0: woods.z - woods.half,
+    z1: woods.z + woods.half,
+  };
   const hillSquare = {
     x0: hills.x - hills.half,
     x1: hills.x + hills.half,
@@ -1019,6 +1123,24 @@ function regions() {
     z1: rocks.z + rocks.half,
   };
   return {
+    forest: {
+      x0: woodSquare.x0,
+      z0: woodSquare.z0,
+      size: 2 * woods.half,
+      px: woods.px,
+      fade: () => 0,
+      shows: forestShows,
+      fences: [FENCES[5]],
+      boxes: [
+        {
+          x0: FOREST.x - FOREST.half[0] - 4,
+          x1: FOREST.x + FOREST.half[0] + 4,
+          z0: FOREST.z - FOREST.half[1] - 4,
+          z1: FOREST.z + FOREST.half[1] + 4,
+          only: (x, z) => inForest(x, z, 2),
+        },
+      ],
+    },
     foothills: {
       x0: hillSquare.x0,
       z0: hillSquare.z0,
@@ -1294,7 +1416,7 @@ function* paintRegion(region) {
 
 /** Paints the valley's picture and then the insets', one after the other. */
 function* paintPicture() {
-  const { valley, lofoten, lakeland, rocktown, foothills } = regions();
+  const { valley, lofoten, lakeland, rocktown, foothills, forest } = regions();
   const canvas = yield* paintRegion(valley);
   const insets = [];
   for (const [inset, region] of [
@@ -1302,6 +1424,7 @@ function* paintPicture() {
     [MAP_INSETS[1], lakeland],
     [MAP_INSETS[2], rocktown],
     [MAP_INSETS[3], foothills],
+    [MAP_INSETS[4], forest],
   ]) {
     insets.push({ ...inset, x0: region.x0, z0: region.z0, size: region.size, canvas: yield* paintRegion(region) });
   }

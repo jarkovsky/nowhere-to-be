@@ -163,6 +163,15 @@ const PLACES = [
     'old tunnel',
     'const p = L.FOOTHILLS.oldLine.at(L.FOOTHILLS.oldTunnel.s - 8); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
+  [
+    'forest lodge',
+    'const p = L.FOREST.road.at(L.FOREST.road.length - 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  ['forest gorge', 'const p = L.FOREST.tracks.gorge.at(300); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
+  [
+    'forest canal pool',
+    'const F = L.FOREST; const p = F.tracks.towpath.at(F.tracks.towpath.length - 40); g.teleport(p.x, p.z, Math.atan2(-(F.pool.x - p.x), -(F.pool.z - p.z)))',
+  ],
 ];
 
 const server = await startServer();

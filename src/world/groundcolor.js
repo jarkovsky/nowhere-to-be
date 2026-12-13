@@ -3,7 +3,7 @@
 // drawn on the page (see ground.js).
 import * as THREE from 'three';
 import { compiled } from './compiled.js';
-import { createRandom, fractalNoise, smoothstep, valueNoise } from '../core/math.js';
+import { createRandom, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import {
   LAKE,
   CREEK,
@@ -18,6 +18,10 @@ import {
   inRocktown,
   FOOTHILLS,
   inFoothills,
+  FOREST,
+  inForest,
+  GRAVEL_HALF_WIDTH,
+  ROUGH_GROUND,
   SURFACES,
   WORN_GROUND,
   STRANDED_SPOTS,
@@ -32,7 +36,7 @@ import {
   winterness,
 } from './layout.js';
 import { AXIS, GRID, heights, highSnow, waterLevel } from './terrain.js';
-import { rocktownHold } from './heightfield.js';
+import { forestHold, rocktownHold } from './heightfield.js';
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
 
@@ -67,6 +71,13 @@ const GROUND = {
   ochre: new THREE.Color('#9e8160'),
   beach: new THREE.Color('#e2d2a0'),
   peat: new THREE.Color('#5f4c36'),
+  // The forest: moss and fallen needles under the spruces, dark peat and pale sphagnum on the bog
+  // with heather, granite where it is steep, and the dark silt under the canal's water.
+  moss: new THREE.Color('#566637'),
+  needles: new THREE.Color('#6a5539'),
+  bogMoss: new THREE.Color('#8d8a4c'),
+  silt: new THREE.Color('#3b3627'),
+  granite: new THREE.Color('#8a8a86'),
 };
 /** The hard trail's pitches in the rock town: where each starts, which way it runs and how long it is. */
 const PITCHES = ROCKTOWN.pitches.map(pitch => {
@@ -76,6 +87,13 @@ const PITCHES = ROCKTOWN.pitches.map(pitch => {
   return { ...pitch, x: from.x, z: from.z, dx: (to.x - from.x) / length, dz: (to.z - from.z) / length, length };
 });
 const rockTone = new THREE.Color();
+const forestTone = new THREE.Color();
+/** The forest's road and tracks, how far out from the middle of each nothing grows, and its rough stretches. */
+const FOREST_WAYS = [
+  { path: FOREST.road, half: GRAVEL_HALF_WIDTH + 0.4 },
+  ...TRACKS.filter(track => track.id.startsWith('forest')).map(track => ({ path: track.path, half: track.width / 2 })),
+];
+const FOREST_ROUGH = ROUGH_GROUND.filter(entry => entry.laid === 'forest');
 /** Ground worn bare or covered over (see WORN_GROUND), and the mud in the stranded travellers' ditches. */
 export const BARE_GROUND = [
   ...WORN_GROUND,
@@ -113,6 +131,58 @@ function rocktownGround(x, z, h, out) {
     const on = (1 - smoothstep(Math.max(-u, u - pitch.length, 0), 1, 4)) * (1 - smoothstep(v, 9, 14));
     out.lerp(pitch.kind === 'slab' ? GROUND.sandstone : GROUND.peat, on * 0.85);
     grass *= 1 - on;
+  }
+  return grass;
+}
+
+/**
+ * The forest's ground, into `out`: moss and fallen needles under the trees, darker where they stand
+ * thick and greener in the glades, the yards' and the clearings' grass, peat with pale sphagnum and
+ * heather out on the bog, and dark silt under the canal's water and the pool's. Returns how grassy it
+ * is. No random numbers are drawn, so the rest of the ground keeps its own.
+ */
+function forestColor(x, z, h, out) {
+  const glade = smoothstep(fractalNoise(x / 90 + 1.7, z / 90 + 5.3, 2, 6333), 0.62, 0.74);
+  out
+    .copy(GROUND.moss)
+    .lerp(GROUND.needles, smoothstep(fractalNoise(x / 37 + 4.4, z / 37 + 0.6, 2, 6341), 0.42, 0.62) * 0.8);
+  // Darker under the trees, as little light gets down to the floor of the woods.
+  out.multiplyScalar(0.7 + 0.3 * glade);
+  out.lerp(GROUND.lush, glade * 0.3);
+  let grass = 0.1 + glade * 0.5;
+  const open = FOREST.clearings.reduce(
+    (most, c) => Math.max(most, 1 - smoothstep(Math.hypot(x - c.x, z - c.z), c.r * 0.6, c.r)),
+    0,
+  );
+  if (open > 0) {
+    out.lerp(GROUND.lush, open * 0.6);
+    grass = Math.max(grass, open * 0.9);
+  }
+  const bog = FOREST.bogOut(x, z);
+  if (bog < 12) {
+    const wet = 1 - smoothstep(bog, 0, 12);
+    out.lerp(GROUND.peat, wet * 0.8);
+    out.lerp(GROUND.bogMoss, wet * 0.5 * smoothstep(fractalNoise(x / 9 + 2.1, z / 9 + 7.3, 2, 6343), 0.45, 0.65));
+    out.lerp(GROUND.heather, wet * 0.6 * smoothstep(fractalNoise(x / 14 + 5.5, z / 14 + 1.2, 2, 6347), 0.55, 0.7));
+    grass *= 1 - wet;
+  }
+  // Nothing grows on the road and the tracks, worn to bare earth, nor on the rough stretches.
+  // The ground's grid is coarse out here, its cells about 4.5 m across, so no grass is left within a
+  // cell's width of a way or a rough stretch either, or it would show between the cells on them.
+  for (const { path, half } of FOREST_WAYS) {
+    if (path.isNear(x, z, half + 5)) grass *= smoothstep(path.nearest(x, z).distance, half + 4.5, half + 5);
+  }
+  for (const { path, half, from, to } of FOREST_ROUGH) {
+    if (!path.isNear(x, z, half + 6)) continue;
+    const { s, side } = path.nearest(x, z);
+    if (s > from - 7 && s < to + 7) grass *= smoothstep(Math.abs(side), half + 5.5, half + 6);
+  }
+  const { canal } = FOREST;
+  if (canal.path.isNear(x, z, 6) || FOREST.poolOut(x, z) < 4) {
+    const near = Math.min(canal.path.nearest(x, z).distance - 1.5, FOREST.poolOut(x, z));
+    const under = 1 - smoothstep(near, 0, 2.5);
+    out.lerp(GROUND.silt, under);
+    grass *= 1 - under;
   }
   return grass;
 }
@@ -170,21 +240,32 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   // The rock town's ground, and its mountains', which are sandstone like its rocks.
   const rocktown = inRocktown(x, z, 3);
   const sandstone = rocktown ? 1 : rocktownHold(x, z);
+  // The forest's own ground, inside its fence, and blending into the mountains round it.
+  const wooded = inForest(x, z, 3) ? 1 : forestHold(x, z) * (1 - smoothstep(h, 110, 140));
   if (rocktown) grass = rocktownGround(x, z, h, out);
   else if (foothills) grass = footColor(x, z, h, out);
+  else if (wooded >= 1) grass = forestColor(x, z, h, out);
   else if (h > 45) out.lerp(GROUND.high, Math.min(1, (h - 45) / 80));
+  if (wooded > 0 && wooded < 1) {
+    const own = forestTone.copy(out);
+    const g = forestColor(x, z, h, own);
+    out.lerp(own, wooded);
+    grass = lerp(grass, g, wooded);
+  }
   // Bare rock and scree where the ground is steep.
   const steep = smoothstep(up, 0.86, 0.7);
-  const stone = rockTone.copy(GROUND.rock).lerp(GROUND.sandstone, sandstone);
+  const stone = rockTone.copy(GROUND.rock).lerp(GROUND.sandstone, sandstone).lerp(GROUND.granite, wooded);
   if (sandstone > 0) stone.lerp(GROUND.ochre, sandstone * valueNoise(x / 7, z / 11, 553) * 0.7);
   out.lerp(stone, steep * 0.85);
   grass *= 1 - steep;
   // High up, the grass gives way to stony ground and then snow, which doesn't settle on cliffs.
-  if (!rocktown) {
-    out.lerp(GROUND.alpine, smoothstep(h, 86, 108) * 0.75);
-    grass *= 1 - smoothstep(h, 84, 100);
+  // Not in the forest, whose woods climb higher, and only high up the mountains round it.
+  if (!rocktown && wooded < 1) {
+    const [from, to] = wooded > 0 ? [125, 150] : [86, 108];
+    out.lerp(GROUND.alpine, smoothstep(h, from, to) * 0.75);
+    grass *= 1 - smoothstep(h, from - 2, to - 8);
   }
-  if (h > 90) out.lerp(GROUND.snow, highSnow(x, z, h) * smoothstep(up, 0.6, 0.78));
+  if (h > 90 && wooded < 0.5) out.lerp(GROUND.snow, highSnow(x, z, h) * smoothstep(up, 0.6, 0.78));
   // Along the water: sand, gravel and stones, then nothing under the water itself.
   const shore = amount => {
     out.lerp(GROUND.bank, amount);

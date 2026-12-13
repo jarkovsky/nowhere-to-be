@@ -63,6 +63,8 @@ import {
   inRocktown,
   FOOTHILLS,
   inFoothills,
+  FOREST,
+  inForest,
   inFjord,
   FARMS,
   VILLAGE,
@@ -115,6 +117,7 @@ import { lakelandTakes } from './lakeland.js';
 import { rocktownIsClear, rocktownTakes } from './rocktown.js';
 import { rockTaken } from './rockplan.js';
 import { foothillsIsClear, foothillsTakes } from './foothills.js';
+import { forestByWay, forestIsClear, forestTakes } from './forest.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
 import { createScatter } from './scatter.js';
@@ -337,7 +340,7 @@ function riverStrip(river, skip) {
  */
 /** True in one of the lands beyond the valley that has its own rivers, `margin` in from its fence. */
 const inOwnLand = (x, z, margin = 0) =>
-  inLakeland(x, z, margin) || inRocktown(x, z, margin) || inFoothills(x, z, margin);
+  inLakeland(x, z, margin) || inRocktown(x, z, margin) || inFoothills(x, z, margin) || inForest(x, z, margin);
 
 function buildRipples(scene) {
   const random = createRandom(6113);
@@ -472,6 +475,49 @@ function buildWater(scene) {
       sheet.receiveShadow = true;
       scene.add(sheet);
     }
+  }
+
+  // The forest's dark glacial lake, cut to its own outline a little out beyond its shore so it
+  // reaches nowhere along the river leaving it; the pools on the bog, black with peat; and the
+  // canal, a ribbon of brown water between its walls, and the pool at its lower end.
+  {
+    const { lake, bog, canal, pool } = FOREST;
+    const dark = reflectSky(flatMaterial('#3f5b5a', { emissive: '#0f2626', emissiveIntensity: 0.25 }), WATER_MIRROR);
+    const outline = new THREE.Shape();
+    for (let k = 0; k < 96; k++) {
+      const turn = (k / 96) * Math.PI * 2;
+      const [dx, dz] = [Math.cos(turn), Math.sin(turn)];
+      let reach = lake.radius * 0.5;
+      while (reach < lake.radius * 2 && FOREST.lakeOut(lake.x + dx * reach, lake.z + dz * reach) < 1.5) reach += 0.5;
+      const [x, z] = [lake.x + dx * reach, lake.z + dz * reach];
+      if (k) outline.lineTo(x, -z);
+      else outline.moveTo(x, -z);
+    }
+    const sheet = new THREE.Mesh(new THREE.ShapeGeometry(outline).rotateX(-Math.PI / 2), dark);
+    sheet.position.y = lake.level;
+    sheet.receiveShadow = true;
+    scene.add(sheet);
+    const peaty = flatMaterial('#3a3a2e', { emissive: '#14140c', emissiveIntensity: 0.2 });
+    for (const p of FOREST.pools) {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(p.radius + 0.6, 24).rotateX(-Math.PI / 2), peaty);
+      disc.position.set(p.x, bog.level - 0.08, p.z);
+      disc.receiveShadow = true;
+      scene.add(disc);
+    }
+    const brown = flatMaterial('#4c5444', { emissive: '#171c14', emissiveIntensity: 0.2 });
+    // Not in the tunnel, in the pool, which has its own, nor in the river where the canal leaves it.
+    const inside = s => {
+      const { x, z } = canal.path.at(s);
+      return (s > canal.tunnel.from + 1 && s < canal.tunnel.to - 1) || FOREST.poolOut(x, z) < -0.5 || s < 2.5;
+    };
+    const ribbonOfWater = new THREE.Mesh(waterStrip(canal.path, canal.halfWidth, canal.level, { skip: inside }), brown);
+    ribbonOfWater.receiveShadow = true;
+    scene.add(ribbonOfWater);
+    const basin = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), brown);
+    basin.scale.set(pool.across, 1, pool.along);
+    basin.position.set(pool.x, pool.level, pool.z);
+    basin.receiveShadow = true;
+    scene.add(basin);
   }
 
   // The creek: a ribbon of water following the bed, stopping where it meets the lake.
@@ -824,6 +870,13 @@ const TINTS = {
   birch: [0.19, 0.45, 0.47, 0.03, 0.1, 0.06],
   bush: [0.09, 0.45, 0.33, 0.04, 0.1, 0.06],
   pine: [0.25, 0.3, 0.3, 0.03, 0.08, 0.05],
+  // The forest's: dark spruces, beeches turned copper and gold, bracken gone rusty, bilberry and
+  // the dwarf pines of the bog.
+  fir: [0.33, 0.3, 0.2, 0.03, 0.06, 0.04],
+  beech: [0.08, 0.62, 0.4, 0.02, 0.1, 0.06],
+  bracken: [0.09, 0.5, 0.36, 0.03, 0.1, 0.05],
+  bilberry: [0.28, 0.32, 0.27, 0.04, 0.08, 0.04],
+  dwarf: [0.3, 0.28, 0.24, 0.02, 0.05, 0.03],
 };
 
 /**
@@ -1717,9 +1770,10 @@ function buildPeaks(scene) {
     const cz = Math.cos(angle) * distance;
     // One that would stand in the lakeland, the rock town or the foothills, which have mountains of
     // their own round them, is left out, once its share of the random numbers has been drawn.
-    const drawn = [LAKELAND, ROCKTOWN, FOOTHILLS].every(
-      land => Math.hypot(cx - land.x, cz - land.z) > radius + land.radius + 40,
-    );
+    const drawn =
+      [LAKELAND, ROCKTOWN, FOOTHILLS].every(land => Math.hypot(cx - land.x, cz - land.z) > radius + land.radius + 40) &&
+      (Math.abs(cx - FOREST.x) > FOREST.half[0] + radius + 40 ||
+        Math.abs(cz - FOREST.z) > FOREST.half[1] + radius + 40);
     const height = 140 + random() * 150;
     const base = naturalHeight(cx, cz) - 18;
     const ridges = 3 + Math.floor(random() * 3);
@@ -2212,6 +2266,184 @@ function buildFoothillsScenery(scatter, obstacles) {
 }
 
 /**
+ * The forest's own trees, undergrowth and stones, wherever it has cleared the valley's away (see
+ * forestTakes): dark spruce woods thick on the hillsides, beeches turned copper on the lower slopes
+ * in the south and east, glades here and there, bracken and bilberry under the trees, dwarf pines
+ * and heather out on the bog, mossy granite boulders among the trees, and beyond the fence the
+ * spruces climbing the mountains, thinning out as they go. Nothing stands on a way, in the water or
+ * on a site (see forestIsClear), and no two trunks or boulders inside the fence are so far apart
+ * that a car could be wedged between them, nor so close but where they grow from one stool. They
+ * have numbers of their own, so they move nothing else.
+ */
+function buildForestScenery(scatter, obstacles) {
+  const landRandom = createRandom(6331);
+  const tinted = name => {
+    const [h, s, l, dh, ds, dl] = TINTS[name];
+    const [a, b, c] = [landRandom() - 0.5, landRandom() - 0.5, landRandom() - 0.5];
+    return new THREE.Color().setHSL(h + a * 2 * dh, s + b * 2 * ds, l + c * 2 * dl);
+  };
+  const steep = (x, z) => {
+    const h = terrainHeight(x, z);
+    return Math.hypot(terrainHeight(x + 1.5, z) - h, terrainHeight(x, z + 1.5) - h) / 1.5;
+  };
+  const byFence = (x, z) => {
+    const beyond = FOREST.outside(x, z);
+    return beyond > -6 && beyond < 5.8;
+  };
+  // Trunks and boulders inside the fence, in cells, so that each new one is checked against those near it.
+  const cells = new Map();
+  const key = (x, z) => `${Math.floor(x / 8)},${Math.floor(z / 8)}`;
+  const nearby = (x, z) => {
+    const found = [];
+    const [cx, cz] = [Math.floor(x / 8), Math.floor(z / 8)];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) found.push(...(cells.get(`${cx + i},${cz + j}`) ?? []));
+    return found;
+  };
+  /** Room for something `radius` round: a car's width clear of everything else, or growing from the same stool. */
+  const roomy = (x, z, radius) =>
+    nearby(x, z).every(o => {
+      const gap = Math.hypot(x - o.x, z - o.z) - radius - o.radius;
+      return gap > 5.6 || gap < 0.6;
+    });
+  const stand = (x, z, radius) => {
+    const k = key(x, z);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push({ x, z, radius });
+  };
+  const spruces = [];
+  const beeches = [];
+  const dwarfs = [];
+  const under = [];
+  const step = 5.6;
+  const [x0, x1] = [FOREST.x - FOREST.half[0] - 260, FOREST.x + FOREST.half[0] + 60];
+  const [z0, z1] = [FOREST.z - FOREST.half[1] - 200, FOREST.z + FOREST.half[1] + 200];
+  for (let gx = x0; gx < x1; gx += step) {
+    for (let gz = z0; gz < z1; gz += step) {
+      const x = gx + (landRandom() - 0.5) * step * 0.9;
+      const z = gz + (landRandom() - 0.5) * step * 0.9;
+      const [chance, kind, size, turn, more] = [landRandom(), landRandom(), landRandom(), landRandom(), landRandom()];
+      if (!forestTakes(x, z) || FOREST.road.isNear(x, z, 12)) continue;
+      const inside = inForest(x, z, 4);
+      const bog = FOREST.bogOut(x, z);
+      const h = terrainHeight(x, z);
+      // Out on the bog only dwarf pines grow, scattered, and heather between them.
+      if (inside && bog < 4) {
+        if (chance < 0.22 && forestIsClear(x, z, 1)) {
+          dwarfs.push({ x, z, scale: 0.28 + size * 0.22, rotation: turn * 6.3, sy: 0.7 + more * 0.3 });
+        } else if (chance < 0.5 && forestIsClear(x, z, 0.5)) {
+          under.push({ x, z, scale: 0.35 + size * 0.3, rotation: turn * 6.3, tint: 'dwarf' });
+        }
+        continue;
+      }
+      // Glades, and the woods thinning out up the mountains beyond the fence.
+      const glade = smoothstep(fractalNoise(x / 90 + 1.7, z / 90 + 5.3, 2, 6333), 0.62, 0.74);
+      const high = inside ? 0 : smoothstep(h, 112, 150);
+      const edge = inside ? 0 : 0.25;
+      if (chance < glade * 0.7 + high + edge || (!inside && steep(x, z) > 0.95)) {
+        if (inside && more < 0.25 && forestIsClear(x, z, 0.5))
+          under.push({ x, z, scale: 0.5 + size * 0.5, rotation: turn * 6.3, tint: 'bracken' });
+        continue;
+      }
+      // Smaller beside the ways, so that their boughs do not reach over them.
+      const scale = inside && forestByWay(x, z, 10) ? 0.85 + size * 0.4 : 1.1 + size * 0.8;
+      // Beeches on the lower slopes in the south and east, and wherever the noise says.
+      const beechy =
+        smoothstep(fractalNoise(x / 160 + 8.4, z / 160 + 2.2, 2, 6337), 0.45, 0.62) * (1 - smoothstep(h, 84, 96)) +
+        0.35 * smoothstep(z, 150, 400) * smoothstep(x, -1250, -1100);
+      const tree = { x, z, scale, rotation: turn * 6.3 };
+      if (inside) {
+        if (byFence(x, z) || !forestIsClear(x, z, 0.6)) continue;
+        if (!roomy(x, z, 0.3 * scale)) continue;
+        stand(x, z, 0.3 * scale);
+      }
+      if (kind < Math.min(0.85, beechy)) beeches.push({ ...tree, scale: scale * 0.95 });
+      else spruces.push({ ...tree, sx: 0.85, sy: 1.2 + more * 0.25 });
+      // Bracken and bilberry under the trees.
+      if (inside && more < 0.55) {
+        const [ux, uz] = [x + (landRandom() - 0.5) * 5, z + (landRandom() - 0.5) * 5];
+        if (forestIsClear(ux, uz, 0.5))
+          under.push({
+            x: ux,
+            z: uz,
+            scale: 0.4 + landRandom() * 0.4,
+            rotation: landRandom() * 6.3,
+            tint: more < 0.3 ? 'bilberry' : 'bracken',
+          });
+      }
+    }
+  }
+  const leaves = foliageMaterial('crowns');
+  const item = name => tree => ({ matrix: placed(tree, 0.2), color: tinted(name) });
+  scatter.add({
+    geometry: pineGeometry(true),
+    far: pineGeometry(false),
+    near: PINE_DETAIL,
+    cell: FAR_CELL,
+    material: leaves,
+    items: spruces.map(item('fir')),
+  });
+  const round = roundTreeGeometry();
+  scatter.add({
+    geometry: round,
+    far: round,
+    cell: FAR_CELL,
+    material: leaves,
+    items: beeches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.3 ? 'yellow' : 'beech') })),
+  });
+  // The dwarf pines are low and bushy, and a car brushes past them.
+  scatter.add({
+    geometry: pineGeometry(true),
+    far: pineGeometry(false),
+    near: PINE_DETAIL,
+    cell: FAR_CELL,
+    material: leaves,
+    items: dwarfs.map(tree => ({ matrix: placed({ ...tree, sx: 1.5 }, 0.1), color: tinted('dwarf') })),
+  });
+  scatter.add({
+    geometry: bushGeometry(),
+    near: UNDERGROWTH_RANGE,
+    shadows: false,
+    material: leaves,
+    items: under.map(bush => ({ matrix: placed({ ...bush, sy: 0.6 }, 0.15), color: tinted(bush.tint) })),
+  });
+  for (const tree of [...spruces, ...beeches]) {
+    if (!byFence(tree.x, tree.z) && inForest(tree.x, tree.z, -5))
+      obstacles.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
+  }
+
+  // Mossy granite boulders among the trees, one try for every 900 square metres, solid if big,
+  // and a long way from anything driven on.
+  const shapes = mossyStones();
+  const boulders = [];
+  const area = 4 * FOREST.half[0] * FOREST.half[1];
+  for (let i = 0; i < area / 900; i++) {
+    const x = FOREST.x + (landRandom() - 0.5) * 2 * (FOREST.half[0] - 8);
+    const z = FOREST.z + (landRandom() - 0.5) * 2 * (FOREST.half[1] - 8);
+    const size = 0.6 + landRandom() ** 2 * 2;
+    const rock = { x, z, scale: size, rotation: landRandom() * 6.3, tilt: (landRandom() - 0.5) * 0.3, sx: 1.3 };
+    const shape = Math.floor(landRandom() * shapes.length);
+    const shade = 0.82 + landRandom() * 0.14;
+    if (!inForest(x, z, 8) || FOREST.bogOut(x, z) < 6 || !forestIsClear(x, z, 4 + size) || steep(x, z) > 0.6) continue;
+    if (byFence(x, z) || !roomy(x, z, size * 1.05)) continue;
+    const matrix = placed(rock, 0.18);
+    boulders.push({ matrix, color: new THREE.Color().setScalar(shade), shape });
+    if (size > 0.9) {
+      obstacles.push({ x, z, radius: size * 1.05, climb: boulderClimb(shapes[shape], matrix.elements) });
+      stand(x, z, size * 1.05);
+    }
+  }
+  scatter.add({
+    geometry: shapes,
+    far: shapes[0],
+    near: ROCK_DETAIL,
+    cell: FAR_CELL,
+    material: rockMaterial,
+    items: boulders,
+    stones: true,
+  });
+}
+
+/**
  * Split-rail fence around the valley, and round the Lofoten coast wherever that is on land, and
  * low posts beside the trail.
  */
@@ -2227,7 +2459,8 @@ function buildFences(scene, scatter) {
       kept: (x, z) =>
         !inLakeland(x, z, -4) &&
         !(inRocktown(x, z, -4) && ROCKTOWN.road.isNear(x, z, 170)) &&
-        !(inFoothills(x, z, -4) && FOOTHILLS.road.isNear(x, z, 170)),
+        !(inFoothills(x, z, -4) && FOOTHILLS.road.isNear(x, z, 170)) &&
+        !(inForest(x, z, -4) && FOREST.road.isNear(x, z, 170)),
     },
     ...[LAKELAND, ROCKTOWN, FOOTHILLS].map(land => ({
       x: land.x,
@@ -2235,6 +2468,15 @@ function buildFences(scene, scatter) {
       radius: land.radius + 1.8,
       kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4,
     })),
+    // The forest's, round its rounded square, but not inside the valley's own.
+    {
+      length: FOREST.fenceLength(1.8),
+      point: t => {
+        const { x, z } = FOREST.fenceAt(t, 1.8);
+        return [x, z];
+      },
+      kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4,
+    },
     // Not across the water, where nothing can be driven in any case.
     {
       x: LOFOTEN.x,
@@ -2249,11 +2491,12 @@ function buildFences(scene, scatter) {
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   for (const ring of rings) {
-    const count = Math.ceil((2 * Math.PI * ring.radius) / 6);
+    const count = Math.ceil((ring.length ?? 2 * Math.PI * ring.radius) / 6);
     const points = Array.from({ length: count }, (_, i) => {
       const angle = (i / count) * Math.PI * 2;
-      const x = ring.x + Math.sin(angle) * ring.radius;
-      const z = ring.z + Math.cos(angle) * ring.radius;
+      const [x, z] = ring.point
+        ? ring.point(i / count)
+        : [ring.x + Math.sin(angle) * ring.radius, ring.z + Math.cos(angle) * ring.radius];
       return { x, z, y: terrainHeight(x, z), on: ring.kept(x, z) };
     });
     points.forEach((p, i) => {
@@ -2488,6 +2731,7 @@ function* scenerySlices(parent) {
   buildLakelandScenery(own, ownObstacles);
   buildRocktownScenery(own, ownObstacles);
   buildFoothillsScenery(own, ownObstacles);
+  buildForestScenery(own, ownObstacles);
   yield 'lands';
   // The valley's grass, and the lakeland's, the rock town's and the foothills', which lie beyond the
   // square the valley's covers.
@@ -2515,7 +2759,8 @@ function* scenerySlices(parent) {
   const kept = obstacles.filter(o => {
     if (o.x !== undefined) return grows(o.x, o.z);
     const [x, z] = [(o.ax + o.bx) / 2, (o.az + o.bz) / 2];
-    if (lakelandTakes(x, z) || rocktownTakes(x, z) || foothillsTakes(x, z) || tunnelTakes(x, z)) return false;
+    if (lakelandTakes(x, z) || rocktownTakes(x, z) || foothillsTakes(x, z) || forestTakes(x, z) || tunnelTakes(x, z))
+      return false;
     return !desertTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
   });
   kept.push(...ownObstacles.filter(o => growsAnywhere(o.x, o.z)));
