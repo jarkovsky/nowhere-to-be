@@ -70,7 +70,7 @@ import {
   LOOKOUTS,
 } from './world/layout.js';
 import { SHADOW_LAYER } from './world/scatter.js';
-import { buildSceneryInSlices } from './world/scenery.js';
+import { buildSceneryInSlices, trailPostSpots } from './world/scenery.js';
 import { createSecrets } from './world/secrets.js';
 import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
 import { createSurfaces } from './world/surfaces.js';
@@ -276,6 +276,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     // It doesn't rain under the mountain or in the mine: the ground in there is always dry.
     wetness: () => (inVallavikTunnel(state.x, state.z) || insideMountainMine(state.x, state.z) ? 0 : wetness),
   });
+  // An emergency vehicle going round the car on the verge keeps clear of everything solid there,
+  // and of the posts beside the trail.
+  for (const road of roads) road.setObstacles(world.obstacles, trailPostSpots());
   // The surface under the car: up on the top of the rock fin and the arch once it has driven onto it.
   const surfaceHeight = world.height;
   const views = createViews(LOOKOUTS);

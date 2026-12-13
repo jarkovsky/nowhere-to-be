@@ -7,15 +7,18 @@
 // and with no room it stops a little way short and waits, with a soft toot now and then. Every few
 // minutes a visitor comes along: an ambulance, a fire engine or a police car with its blue lights
 // on, while the others pull over to let it pass, or an army off-roader that just drives through.
+// With the car standing across the road and no way by, the emergency vehicle goes round it
+// slowly on the verge where the ground beside the road is open, firm and dry.
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
+import { penetration } from '../core/collision.js';
 import { DEFAULT_BODY } from '../core/driving.js';
 import { EASY, HARD, createLine, foresee, lookahead, stepLine } from '../core/roadline.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import { BRIDGE, FOOTHILLS, GRAVEL_HALF_WIDTH, OUTER_ROAD, RING_ROAD, ROAD, ROAD_HALF_WIDTH } from '../world/layout.js';
 import { createPath, headingOf } from '../world/path.js';
-import { drivingHeight } from '../world/terrain.js';
+import { drivingHeight, isDriveable, onDeck, waterDepth } from '../world/terrain.js';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, createWheel, numberPlates, paintMaterial, wipers } from './car.js';
 import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, tractor } from './travellers.js';
@@ -606,6 +609,28 @@ const RESPONDER = { line: 0, margin: 0.1, squeeze: 0.45, near: 0.7, tight: 0.6, 
  * leave the emergency vehicle room to go round it; and how firmly they brake to.
  */
 const YIELD = { ahead: 140, past: 20, short: 25, brake: 2.5 };
+/**
+ * With the car alone in its way, standing still for `still` seconds, and no way by on the road
+ * after waiting `after` seconds, an emergency vehicle goes round it on the verge: up to `most`
+ * metres past the road's edge, where the ground there is open (nothing solid within `clear`
+ * metres), dry, and rises or falls no more than `steep` (rise over run) from the road's edge, and
+ * never off a bridge or where the road is narrow. Its side keeps `margin` metres inside the
+ * open ground and `post` metres from the middle of a post beside the road (one it passes going by
+ * the car, or within `swing` metres of that), it looks along the verge every `every` metres, and
+ * on it it goes no faster than `speed` m/s.
+ */
+const VERGE = {
+  still: 1.5,
+  after: 2.5,
+  most: 4,
+  clear: 0.6,
+  steep: 0.25,
+  margin: 0.5,
+  post: 0.3,
+  swing: 3,
+  every: 1,
+  speed: 1.5,
+};
 
 /**
  * `network.works`, if there is one, is a stretch of the road where the crew has one half of it:
@@ -640,6 +665,12 @@ export function createTraffic(scene, network = VALLEY) {
     vehicle.wait = 0;
     vehicle.planned = 0;
     vehicle.tight = false;
+    // Going round the car on the verge, until it is by it: how far along the road the stretch of
+    // verge it needs ends, and how far its sides may reach out from the road's middle on the left
+    // and on the right.
+    vehicle.verge = false;
+    vehicle.vergeEnd = 0;
+    vehicle.reaches = [0, 0];
     // Backing up out of an emergency vehicle's way: how fast, how far it has gone, and for which call.
     vehicle.reverse = 0;
     vehicle.backed = 0;
@@ -680,6 +711,10 @@ export function createTraffic(scene, network = VALLEY) {
     if (t.trailer) scene.remove(t.trailer.root);
   };
   for (const t of travellers) show(t);
+  // What is solid beside the road (an obstacle index, see core/collision.js) and the posts along
+  // it, for an emergency vehicle going round the car on the verge.
+  let solids = null;
+  let posts = [];
   let nextCall = between(random, network.firstCall);
   let calls = 0;
   let time = 0;
@@ -756,12 +791,14 @@ export function createTraffic(scene, network = VALLEY) {
    * `side1` right of the road's middle, and how fast it goes along the road. What it tows and
    * anything else close behind or beside it counts as part of it.
    */
-  const player = { near: false, s: 0, reach: 0, side0: 0, side1: 0, along: 0 };
+  const player = { near: false, s: 0, reach: 0, side0: 0, side1: 0, along: 0, still: 0 };
   /** Points in the road that the traffic waits behind: { s, side }. */
   const points = [];
   function readPlayer(car, blockers) {
     points.length = 0;
     player.near = road.isNear(car.x, car.z, 14);
+    // How long it has stood still, in seconds.
+    player.still = Math.abs(car.speed ?? 0) < 0.3 ? player.still + step : 0;
     let s0 = 0;
     let s1 = 0;
     if (player.near) {
@@ -1026,12 +1063,59 @@ export function createTraffic(scene, network = VALLEY) {
     return right > r.n0 - margin && left < r.n1 + margin;
   }
 
+  /** Whether something solid stands within VERGE.clear of (x, z). */
+  function solidNear(x, z) {
+    if (!solids) return false;
+    for (const obstacle of solids.near(x, z, VERGE.clear)) if (penetration(x, z, VERGE.clear, obstacle)) return true;
+    return false;
+  }
+
+  /** Whether the car leaves `t` no way by on the road either side of it, with all the room it leaves the car. */
+  function carBlocks(t) {
+    const half = edge(player.s);
+    const need = 2 * (t.half + RESPONDER.near) + 0.2;
+    return car.n0 + half < need && half - car.n1 < need;
+  }
+
+  /**
+   * How far from the road's middle on `side` of it (1 to the right of the way `t` goes, -1 to the
+   * left) `t`'s side may reach all along the road from `from` to `to` metres ahead of its middle:
+   * the road's edge, or further out onto the verge where the ground beside it is open all along,
+   * and clear of the posts beside the road from `near` to `far` metres ahead.
+   */
+  function vergeReach(t, side, from, to, [near, far] = [from, to]) {
+    let reach = Infinity;
+    const way = side * t.direction;
+    for (let d = from; d <= to; d += VERGE.every) {
+      const s = road.wrap(t.s + d * t.direction);
+      const half = edge(s);
+      const base = road.offset(s, way * half);
+      let open = 0;
+      if (!narrow(s) && !onDeck(base.x, base.z)) {
+        const height = drivingHeight(base.x, base.z);
+        for (let w = 0.5; w <= VERGE.most + 1e-6; w += 0.5) {
+          const p = road.offset(s, way * (half + w));
+          if (!isDriveable(p.x, p.z) || waterDepth(p.x, p.z) > 0.02 || onDeck(p.x, p.z)) break;
+          if (Math.abs(drivingHeight(p.x, p.z) - height) > VERGE.steep * w || solidNear(p.x, p.z)) break;
+          open = w;
+        }
+      }
+      reach = Math.min(reach, half + Math.max(0, open - VERGE.margin));
+    }
+    for (const post of posts) {
+      const d = signed((post.s - t.s) * t.direction);
+      if (d > near && d < far && post.side * way > 0) reach = Math.min(reach, Math.abs(post.side) - VERGE.post);
+    }
+    return reach;
+  }
+
   /**
    * Leading the way, an emergency vehicle picks its line across the road afresh each moment: the
    * one that takes it furthest before it would come too close to anything near it, the car (never
    * nearer than RESPONDER.near), those stopped for it (RESPONDER.squeeze) and those still coming.
    * It keeps to the line it has unless another takes it a good way further, eases off going by,
-   * and stops short of what it cannot get by, which is how it weaves between them.
+   * and stops short of what it cannot get by, which is how it weaves between them. With the car
+   * alone standing across the road it waits a little, then looks out over the verge as well.
    */
   function responderWay(t, plan) {
     const rig = t.front + t.back;
@@ -1053,7 +1137,19 @@ export function createTraffic(scene, network = VALLEY) {
     if (!count) {
       t.aim = null;
       t.tight = false;
+      t.verge = false;
       return;
+    }
+    // The car alone across the road, standing still, with no way by it on the road: once it has
+    // waited a while it may go round on the verge, and keeps to that until it is by the car.
+    if (!(player.near && car.a1 > -rig && car.a0 < 30)) t.verge = false;
+    else if (!t.verge && t.waited > VERGE.after && player.still > VERGE.still && carBlocks(t)) {
+      // The stretch of verge it needs, from where it stands to far enough past the car to come
+      // back onto the road.
+      t.verge = true;
+      t.vergeEnd = road.wrap(t.s + (Math.max(0, car.a1) + t.front + rig + 12) * t.direction);
+      t.tight = false;
+      t.planned = 0;
     }
     // Having waited a while with no way by, it creeps on at a walking pace a little closer, until
     // it is past whatever held it up.
@@ -1083,6 +1179,15 @@ export function createTraffic(scene, network = VALLEY) {
         v,
         x => bendAt(t.s + (x + t.front) * t.direction, t.direction),
         (x, n, psi) => {
+          // On the verge, its corners keep to the open ground beside the road, as if it were a wall.
+          if (t.verge && still === Infinity && x > 1) {
+            const [ahead, behind, across] = [t.front * Math.sin(psi), -t.back * Math.sin(psi), t.half * Math.cos(psi)];
+            if (
+              n + across + Math.max(ahead, behind) > t.reaches[1] ||
+              n - across + Math.min(ahead, behind) < -t.reaches[0]
+            )
+              still = x;
+          }
           for (let i = 0; i < count; i++) {
             const r = nearby[i];
             const standing = Math.abs(r.u) < 0.5;
@@ -1112,8 +1217,19 @@ export function createTraffic(scene, network = VALLEY) {
       let bestMoving = moving;
       let bestStill = still;
       const edge = roomAlong(t, 60) - t.half - 0.15;
+      let [lo, hi] = [-edge, edge];
+      if (t.verge) {
+        // Out over the verge, either side, from its tail to well past the car.
+        // A post beside the road matters only where it is all the way out, going by the car.
+        const to = signed((t.vergeEnd - t.s) * t.direction);
+        const by = [car.a0 + t.front - rig - VERGE.swing, car.a1 + t.front + rig + VERGE.swing];
+        t.reaches[0] = vergeReach(t, -1, -t.back, to, by);
+        t.reaches[1] = vergeReach(t, 1, -t.back, to, by);
+        lo = Math.min(lo, t.half - t.reaches[0]);
+        hi = Math.max(hi, t.reaches[1] - t.half);
+      }
       let k = 0;
-      for (let line = -edge; line <= edge + 1e-6; line += 0.25, k++) {
+      for (let line = lo; line <= hi + 1e-6; line += 0.25, k++) {
         const score = look(line);
         const option = options[k] ?? (options[k] = { line: 0, still: 0, moving: 0 });
         [option.line, option.still, option.moving] = [line, still, moving];
@@ -1145,7 +1261,7 @@ export function createTraffic(scene, network = VALLEY) {
     if (far < Infinity) {
       stopBy(plan, far - Math.max(WAIT, PULL_ROOM * Math.abs(best - wait) * (rig > 6.5 ? 1.4 : 1)), far - 1);
       plan.waiting = t.line.speed < 0.5;
-      if (t.waited > 1 && far < 2 * WAIT) t.tight = true;
+      if (t.waited > 1 && far < 2 * WAIT && !t.verge) t.tight = true;
     }
     if (t.tight) plan.target = Math.min(plan.target, 1.5);
     // Slower the closer it goes by them.
@@ -1281,6 +1397,9 @@ export function createTraffic(scene, network = VALLEY) {
       }
     } else if (t.pass?.what === 'car') t.pass = null;
     if (leading) responderWay(t, plan);
+    // Off the edge of the road, on the verge or making for it, it goes slowly.
+    if (leading && Math.max(Math.abs(t.line.n), Math.abs(plan.to)) + t.half > edge(t.s) + 0.05)
+      plan.target = Math.min(plan.target, VERGE.speed);
 
     // Everyone else on the road.
     for (const o of everyone) {
@@ -1477,6 +1596,14 @@ export function createTraffic(scene, network = VALLEY) {
     colliders,
     /** Sends a visitor out now, if the player is by the road. */
     callOut,
+    /**
+     * What is solid beside the road (an obstacle index) and the posts along it (points), which
+     * nobody going round the car on the verge comes near.
+     */
+    setObstacles(obstacles, marks = []) {
+      solids = obstacles;
+      posts = marks.filter(mark => road.isNear(mark.x, mark.z, 12)).map(mark => road.nearest(mark.x, mark.z));
+    },
     /**
      * Moves everyone on. `player` is the car, `blockers` points the traffic waits behind, `night`
      * how dark it is and `onToot` what plays a traveller's toot.

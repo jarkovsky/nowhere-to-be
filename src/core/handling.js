@@ -8,7 +8,9 @@
  * - `pull`: the most it can accelerate in its lowest gear, m/s², and so how steep a hill it climbs.
  * - `top`, `reverse`: the fastest it is driven forwards and backwards, m/s.
  * - `offroad`: how fast it is driven over open, level grass, m/s, where the bumps hold it back:
- *   tracks and gravel roads let it go faster, rough ground and slopes slower (see driving.js).
+ *   tracks and gravel roads let it go faster, and rough ground, slopes, sand, deep snow and mud
+ *   slower (see driving.js). The off-roaders cross a field nearly as fast as they go on a road,
+ *   the road cars and lorries more slowly, and the low two-seater and the racing car slowest.
  * - `brakes`: the hardest it brakes on a dry road, m/s².
  * - `grip`: its tyres, as a share of an ordinary road tyre's grip.
  * - `drive`: the share of the drive that goes to the front wheels (1 front, 0 rear, 0.5 all four).
@@ -37,7 +39,7 @@ const BASE = {
   power: 30,
   pull: 6,
   top: 14,
-  offroad: 6.5,
+  offroad: 8.5,
   reverse: 5,
   brakes: 8,
   grip: 1,
@@ -69,7 +71,7 @@ const BASE = {
 export const HANDLING = {
   // An off-road estate on big tyres, four-wheel drive, soft and tall.
   offroader: {
-    offroad: 7.5,
+    offroad: 12.5,
     climb: 0.75,
     crawl: 2.6,
     clearance: 0.36,
@@ -81,7 +83,7 @@ export const HANDLING = {
   // A pickup, a little heavier and stiffer at the back.
   pickup: {
     power: 27,
-    offroad: 7.2,
+    offroad: 11.5,
     climb: 0.65,
     crawl: 2.4,
     clearance: 0.34,
@@ -96,6 +98,7 @@ export const HANDLING = {
     pull: 5,
     balance: 0.56,
     top: 10.5,
+    offroad: 8,
     drive: 1,
     grip: 0.95,
     height: 0.95,
@@ -124,7 +127,7 @@ export const HANDLING = {
     pull: 6,
     balance: 0.4,
     top: 10,
-    offroad: 7,
+    offroad: 9,
     reverse: 4,
     drive: 0.3,
     grip: 0.85,
@@ -145,6 +148,7 @@ export const HANDLING = {
     pull: 5,
     balance: 0.35,
     top: 12.5,
+    offroad: 7.5,
     reverse: 3.5,
     brakes: 5.5,
     drive: 0,
@@ -172,6 +176,7 @@ export const HANDLING = {
     pull: 5,
     balance: 0.4,
     top: 12.5,
+    offroad: 7.5,
     reverse: 3.5,
     brakes: 5.8,
     drive: 0,
@@ -198,7 +203,7 @@ export const HANDLING = {
     power: 20,
     pull: 6,
     top: 12.5,
-    offroad: 7.2,
+    offroad: 11,
     reverse: 4,
     brakes: 6.5,
     grip: 0.95,
@@ -222,7 +227,7 @@ export const HANDLING = {
     power: 55,
     pull: 7.5,
     top: 16,
-    offroad: 7.5,
+    offroad: 12,
     brakes: 9,
     grip: 1.05,
     drive: 0.42,
@@ -247,6 +252,7 @@ export const HANDLING = {
     power: 70,
     pull: 8,
     top: 17,
+    offroad: 6.5,
     brakes: 10,
     grip: 1.2,
     drive: 0,
@@ -272,6 +278,7 @@ export const HANDLING = {
     power: 40,
     pull: 6.5,
     top: 15,
+    offroad: 7,
     brakes: 9,
     drive: 0,
     traction: 0.9,
@@ -294,7 +301,7 @@ export const HANDLING = {
   // A recovery truck from the 1950s: four-wheel drive, steady rather than quick, geared to pull a
   // car behind it.
   towtruck: {
-    offroad: 6.8,
+    offroad: 10.5,
     power: 22,
     pull: 6,
     top: 12.5,
@@ -318,7 +325,7 @@ export const HANDLING = {
   // A little trail car: light and short, its front wheels turning further than any other's, and
   // geared low enough to climb almost as well as the big ones.
   shorty: {
-    offroad: 7.5,
+    offroad: 12,
     power: 30,
     pull: 6.5,
     top: 13.5,
@@ -337,7 +344,7 @@ export const HANDLING = {
   // A six-wheeled truck: very heavy and slow, all six wheels driven on huge tyres, climbing
   // whatever the expedition truck does.
   sixwheeler: {
-    offroad: 7.2,
+    offroad: 10.5,
     power: 17,
     pull: 6,
     balance: 0.45,
@@ -365,7 +372,7 @@ export const HANDLING = {
   // A rock crawler: slow and geared very low, on huge soft tyres that grip and flex further than
   // any other's, its back wheels steering too at a crawl. It climbs the tallest rocks of all.
   crawler: {
-    offroad: 7.0,
+    offroad: 9,
     power: 26,
     pull: 7,
     top: 9.5,
@@ -391,7 +398,7 @@ export const HANDLING = {
   // A small mountain truck: narrow and very high off the ground on its portal axles, geared low,
   // a good climber.
   mountaintruck: {
-    offroad: 7.2,
+    offroad: 10,
     power: 22,
     pull: 6.5,
     top: 11,

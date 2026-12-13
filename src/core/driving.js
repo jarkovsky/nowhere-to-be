@@ -33,47 +33,49 @@ export const CRUISE_SPEED_NAMES = ['slow', 'medium', 'fast'];
  * How each surface changes the car's speed, its grip and how much it holds it back as it rolls
  * (`rolling`, a share of its weight). `pace` is how fast the car is driven there for each m/s it
  * is driven over open grass (its handling's `offroad`), never faster than its top speed: on
- * tarmac only that holds it, gravel roads a little less, tracks less again, and grass, sand and
- * rock least. `rough` is how bumpy it is: how hard the bumps hold the car back when it goes at
- * that pace, in m/s² (more the faster it goes), and how much a slope or bumpy country slows it
- * further. Leaves lie on the trail and snow on the summit's track, so they keep those paces and
- * make the car slide. Loose sand slows it a little more than grass and lets it slide a little.
- * The deep snow of the winter, drifted over everything, grips like sand rather than like the
- * icy snow high on the summit: it is all there is to drive on there, and a small child steering
- * by tilt has to be able to keep to the road. Packed down on a road or a track it is driven
- * faster than through the drifts. Standing wheat or long meadow grass holds it back a little
- * more than grass, and shallow water, as at a ford, slows it to about its pace on grass.
+ * tarmac only that holds it, gravel roads a little less, tracks less again, then grass, and
+ * loose sand, deep snow, mud and rock least. `rough` is how bumpy it is: how hard the bumps hold
+ * the car back when it goes at that pace, in m/s² (more the faster it goes), and how much a
+ * slope or bumpy country slows it further. Leaves lie on the trail and snow on the summit's
+ * track, so they keep those paces and make the car slide. Loose sand holds the car back well
+ * below its pace on grass and lets it slide a little. The deep snow of the winter, drifted over
+ * everything, holds it back as much and grips like sand rather than like the icy snow high on
+ * the summit: it is all there is to drive on there, and a small child steering by tilt has to be
+ * able to keep to the road. Packed down on a road or a track it is driven nearly as fast as the
+ * way itself. Standing wheat or long meadow grass holds it back a little more than grass, and
+ * shallow water, as at a ford, to a little over half its pace on grass.
  */
 const SURFACE_HANDLING = {
   road: { pace: Infinity, rough: 0, grip: 1, rolling: 0.015 },
-  gravel: { pace: 1.6, rough: 0.25, grip: 0.95, rolling: 0.02 },
-  track: { pace: 1.3, rough: 0.5, grip: 0.92, rolling: 0.03 },
+  gravel: { pace: 1.5, rough: 0.25, grip: 0.95, rolling: 0.02 },
+  track: { pace: 1.25, rough: 0.5, grip: 0.92, rolling: 0.03 },
   grass: { pace: 1, rough: 1, grip: 0.85, rolling: 0.05 },
-  sand: { pace: 0.9, rough: 1, grip: 0.75, rolling: 0.1 },
-  rock: { pace: 0.7, rough: 1.2, grip: 0.9, rolling: 0.06 },
-  leaves: { pace: 1.6, rough: 0.25, grip: 0.6, rolling: 0.02 },
-  snow: { pace: 1.3, rough: 0.5, grip: 0.38, rolling: 0.025 },
-  drift: { pace: 1, rough: 0.8, grip: 0.75, rolling: 0.06 },
-  packed: { pace: 1.4, rough: 0.3, grip: 0.8, rolling: 0.04 },
-  mud: { pace: 0.9, rough: 0.8, grip: 0.7, rolling: 0.12 },
-  water: { pace: 1, rough: 0.5, grip: 0.7, rolling: 0.06 },
-  crop: { pace: 1, rough: 0.8, grip: 0.82, rolling: 0.06 },
+  sand: { pace: 0.65, rough: 1, grip: 0.75, rolling: 0.1 },
+  rock: { pace: 0.5, rough: 1.2, grip: 0.9, rolling: 0.06 },
+  leaves: { pace: 1.5, rough: 0.25, grip: 0.6, rolling: 0.02 },
+  snow: { pace: 1.25, rough: 0.5, grip: 0.38, rolling: 0.025 },
+  drift: { pace: 0.65, rough: 0.8, grip: 0.75, rolling: 0.06 },
+  packed: { pace: 1.1, rough: 0.3, grip: 0.8, rolling: 0.04 },
+  mud: { pace: 0.5, rough: 0.8, grip: 0.7, rolling: 0.12 },
+  water: { pace: 0.6, rough: 0.5, grip: 0.7, rolling: 0.06 },
+  crop: { pace: 0.9, rough: 0.8, grip: 0.82, rolling: 0.06 },
   // The island's loose cinders and black sand (see islandSurface in world/layout.js).
-  cinders: { pace: 0.9, rough: 0.9, grip: 0.74, rolling: 0.11 },
+  cinders: { pace: 0.65, rough: 0.9, grip: 0.74, rolling: 0.11 },
   // Ground made to stop a car until it winches itself on (see world/stall.js): the crawl gear is
   // off here, so nothing climbs the slab however it is driven, and nothing drives out of the bog.
-  slab: { pace: 1.1, rough: 0.5, grip: 0.4, rolling: 0.06, stalls: true },
-  bog: { pace: 0.65, rough: 0, grip: 0.5, rolling: 0.12, stalls: true },
+  slab: { pace: 0.65, rough: 0.5, grip: 0.4, rolling: 0.06, stalls: true },
+  bog: { pace: 0.4, rough: 0, grip: 0.5, rolling: 0.12, stalls: true },
 };
 
 /**
  * Off the tarmac, a slope slows the car further, as a driver would take it more carefully: by
- * `along` for each unit of rise over run up or down past `flat`, and by `across` for each unit
- * past `level` across it, on ground as rough as grass (less on smoother ground), by `most` of
- * its pace at the most. Bumpy country (`world.bumps`, from 0 to 1) slows it by up to `bumpy`.
- * It is never slowed this way below `least` m/s.
+ * `up` for each unit of rise over run past `flat` climbing it and by `down` going down it, and
+ * by `across` for each unit past `level` across it, on ground as rough as grass (less on
+ * smoother ground), by `most` of its pace at the most, so a gentle rise hardly slows it and a
+ * steep hill, above all on the way down, slows it a good deal. Bumpy country (`world.bumps`,
+ * from 0 to 1) slows it by up to `bumpy`. It is never slowed this way below `least` m/s.
  */
-const CAREFUL = { flat: 0.1, along: 1, level: 0.06, across: 1.6, most: 0.45, bumpy: 0.35, least: 3 };
+const CAREFUL = { flat: 0.07, up: 1.3, down: 3, level: 0.08, across: 1.6, most: 0.7, bumpy: 0.35, least: 3 };
 /** How quickly the pace the ground allows follows the ground, each second, so it eases at an edge rather than jumping. */
 const PACE_EASE = 1.5;
 /**
@@ -106,10 +108,11 @@ export const WADING = { from: 0.25, to: 0.55, slowest: 0.4 };
 
 /**
  * A boulder under a wheel lifting it more than `from` metres slows the car, and by `to` it creeps
- * over at its own crawling pace, slowing to it quickly, and only picks up speed again `clear`
- * seconds after its wheels are off it.
+ * over at its own crawling pace, slowing to it quickly from the speed it has or `pace` m/s, if
+ * that is less than the ground would let it go, and only picks up speed again `clear` seconds
+ * after its wheels are off it.
  */
-export const ROCKS = { from: 0.08, to: 0.25, clear: 0.8 };
+export const ROCKS = { from: 0.08, to: 0.25, clear: 0.8, pace: 7.5 };
 
 const GRAVITY = 9.81;
 /** In the air the car goes on turning as it was, less and less: this much less each second, as a share. */
@@ -479,7 +482,7 @@ export function stepDriving(state, input, dt, world) {
   // easing from one to the next rather than jumping at the edge of a road.
   const careful =
     Math.min(1, ground.rough) *
-    (CAREFUL.along * Math.max(0, Math.abs(along) - CAREFUL.flat) +
+    ((along > 0 ? CAREFUL.up : CAREFUL.down) * Math.max(0, Math.abs(along) - CAREFUL.flat) +
       CAREFUL.across * Math.max(0, Math.abs(across) - CAREFUL.level));
   const bumpy = CAREFUL.bumpy * (world.bumps?.(state.x, state.z) ?? 0) * Math.min(1, 2 * ground.rough);
   const allowed = Math.min(
@@ -492,7 +495,10 @@ export function stepDriving(state, input, dt, world) {
   // Over a rock it creeps, and goes on creeping until it is clear of it.
   state.rocky = Math.max(smoothstep(lift, ROCKS.from, ROCKS.to), state.rocky - dt / ROCKS.clear);
   const crawling = state.rocky;
-  const crawl = lerp(Math.max(top, Math.abs(forward)), car.crawl, crawling);
+  const crawl =
+    crawling > 0
+      ? lerp(Math.max(Math.min(top, ROCKS.pace), Math.abs(forward)), car.crawl, crawling)
+      : Math.max(top, Math.abs(forward));
 
   // --- What the driver wants ---------------------------------------------------------
   let target = null;
