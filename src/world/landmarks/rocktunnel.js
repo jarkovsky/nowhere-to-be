@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { createRandom, smoothstep } from '../../core/math.js';
 import { ROCKTOWN } from '../layout.js';
-import { rockMaterial } from '../rocks.js';
+import { dryRockMaterial, rockMaterial, splitCovered } from '../rocks.js';
 import { ROOFED, TUNNEL_AT } from '../rockplan.js';
 import { StoneBuilder } from '../sandstone.js';
 import { terrainHeight } from '../terrain.js';
@@ -105,10 +105,7 @@ export function buildRockTunnel(group, obstacles) {
       },
     );
   }
-  const mesh = new THREE.Mesh(stones.geometry(), rockMaterial);
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.name = 'rock-tunnel';
-  group.add(mesh);
+  const built = stones.geometry();
 
   // The walls are solid along their length, and reach a little beyond the roof, where a tower stands either side
   // of each mouth (see rockplan.js).
@@ -140,5 +137,15 @@ export function buildRockTunnel(group, obstacles) {
     floor: () => floor,
     height: across => Math.min(RIDGE - 0.4, slab(Math.abs(across))) - 0.15,
   });
-  return { occluders: [mesh], roofs: [roof] };
+  // The rock that gets wet in the rain, and the walls and the undersides of the slabs inside, which stay dry.
+  const reading = { height: 0, floor: 0, outside: 0 };
+  const covered = (x, y, z) => roof.read(x, z, reading).outside < 0.5 && y < reading.height + 0.6;
+  const meshes = splitCovered(built, covered).map((geometry, k) => {
+    const mesh = new THREE.Mesh(geometry, k ? dryRockMaterial : rockMaterial);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.name = k ? 'rock-tunnel-inside' : 'rock-tunnel';
+    group.add(mesh);
+    return mesh;
+  });
+  return { occluders: meshes, roofs: [roof] };
 }

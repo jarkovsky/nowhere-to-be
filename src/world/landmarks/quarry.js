@@ -12,6 +12,7 @@ import { FOOTWORK } from '../layout.js';
 import { createPath, headingOf } from '../path.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
+import { wetsWithGround } from '../detail.js';
 import { framer } from './frame.js';
 import { excavator } from './roadworks.js';
 
@@ -24,6 +25,11 @@ const GLASS = '#4f6f73';
 const STONE = ['#a39b8a', '#9a9384', '#aaa291', '#8f8979'];
 const CUT = '#b9b09b';
 const { Q } = FOOTWORK.quarry;
+/** The stone of the faces, the heap of blasted rock and the cut blocks, which gets wet in the rain as the rough stretches' stones do. */
+const WET_STONE = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), {
+  darken: 0.4,
+  gloss: 0.18,
+});
 
 /** Height of a bench in the faces, and how far a point in front of a face is from the car's reach (a metre or so). */
 const BENCH = 3.4;
@@ -170,7 +176,7 @@ function rockFaces() {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
-  const mesh = new THREE.Mesh(geometry, vertexColorMaterial);
+  const mesh = new THREE.Mesh(geometry, WET_STONE);
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -191,6 +197,8 @@ const solidBox = ({ local, rotation }, lx, lz, halfX, halfZ) => ({
 
 function buildPlant(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.07 });
+  // The blasted rock and the cut blocks, apart from the machines so that they get wet.
+  const stone = new PartsBuilder({ bevel: 0.07 });
   const { hopper, crusher, belt, hut, siren, rig, blocks, wagon, crane, stack, cone, pile } = FOOTWORK.quarry;
 
   // The hopper: a steel box with a dark mouth and a rim, and a chute down to the crusher beside it.
@@ -255,7 +263,7 @@ function buildPlant(group, obstacles) {
     const size = 0.8 + heapRandom() * 1.1;
     const [px, pz] = [Math.cos(a) * r, Math.sin(a) * r];
     const high = 1.4 * (1 - r / pile.radius) + 0.2;
-    parts.box(
+    stone.box(
       size,
       size * 0.8,
       size * 0.9,
@@ -288,7 +296,7 @@ function buildPlant(group, obstacles) {
     [-1.1, 1.8, -0.7, 0.03],
     [1.1, 1.8, 0.7, 0],
   ])
-    parts.box(2.1, 1.2, 1.3, CUT, pileOfBlocks.at(x, y, z, { ry }));
+    stone.box(2.1, 1.2, 1.3, CUT, pileOfBlocks.at(x, y, z, { ry }));
   obstacles.push(solidBox(pileOfBlocks, 0, 0, 2.3, 1.5));
 
   // The drilling rig: tracks, a cab and a tall mast whose rod comes down into the rock.
@@ -340,10 +348,10 @@ function buildPlant(group, obstacles) {
     [0, 0.6, 0.7, -0.03],
     [0, 1.8, 0, 0.05],
   ])
-    parts.box(1.9, 1.2, 1.3, CUT, heapBlocks.at(x, y, z, { ry }));
+    stone.box(1.9, 1.2, 1.3, CUT, heapBlocks.at(x, y, z, { ry }));
   obstacles.push(solidBox(heapBlocks, 0, 0, 1.1, 1.6));
 
-  group.add(parts.mesh());
+  group.add(parts.mesh(), stone.mesh({ material: WET_STONE }));
 }
 
 // --- The machines ---------------------------------------------------------------------------------
@@ -452,7 +460,7 @@ export function buildQuarry(group, obstacles) {
   // The blocks on the wagon, and the one on the hook after them, are one instanced mesh.
   const blocks = new THREE.InstancedMesh(
     new PartsBuilder({ bevel: 0.07 }).box(1.7, 1, 1.1, CUT, { y: 0.5 }).geometry(),
-    vertexColorMaterial,
+    WET_STONE,
     4,
   );
   blocks.castShadow = true;
