@@ -9,10 +9,12 @@
 // the lamps and the geese in two more.
 import * as THREE from 'three';
 import { damp, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { createChickens } from '../chickens.js';
 import { FOOTHILLS, FOOT_TOWN } from '../layout.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
 import { terrainHeight } from '../terrain.js';
+import { roofOverBox } from '../roofs.js';
 import { framer } from './frame.js';
 import { createGlowMaterial, roundTree, STONE, WOOD, DARK_WOOD } from './footkit.js';
 import { createRig, pose } from './rig.js';
@@ -309,7 +311,11 @@ const PEOPLE = ({ market, lime, maypole: pole }) => [
 /** The ribbons hanging from the maypole's top, in the colours of the stalls' awnings and more. */
 const RIBBONS = ['#c8452e', '#2f6fb0', '#e5b52a', '#3f8f5a', '#f0ece0', '#c8452e', '#2f6fb0', '#e5b52a'];
 
-export function buildFootSquare(group, obstacles) {
+/** Builds it all at once (see footSquareSlices). */
+export const buildFootSquare = (group, obstacles) => runToEnd(footSquareSlices(group, obstacles));
+
+/** Builds the village square, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* footSquareSlices(group, obstacles) {
   const parts = new PartsBuilder();
   const glow = new PartsBuilder();
   const frames = Object.fromEntries(
@@ -321,6 +327,7 @@ export function buildFootSquare(group, obstacles) {
   const ground = terrainHeight(middle.x, middle.z);
   parts.add(new THREE.CylinderGeometry(13, 13, 0.1, 40), '#a99a76', { x: middle.x, y: ground - 0.01, z: middle.z });
   parts.add(new THREE.CylinderGeometry(12.2, 12.2, 0.1, 40), '#cfc29e', { x: middle.x, y: ground, z: middle.z });
+  yield 'ground';
 
   // The market row: bus shelter, a lamp, three stalls, a lamp. Its middle is the frame's origin.
   const { at: marketAt, local: marketLocal, rotation: marketTurn } = frames.market;
@@ -333,24 +340,37 @@ export function buildFootSquare(group, obstacles) {
     { kind: 'lamp', width: 0.3 },
   ];
   const span = row.reduce((sum, item) => sum + item.width, 0) + (row.length - 1) * 0.3;
+  // The bus shelter's roof and the stalls' awnings keep the rain off what is under them (see world/roofs.js).
+  const floor = marketAt(0, 0, 0).y;
+  const under = (x, z, halfX, halfZ, height) =>
+    roofOverBox({ ...marketLocal(x, z), halfX, halfZ, rotation: marketTurn, floor, height: () => floor + height });
+  const roofed = [];
   let cursor = -span / 2;
   for (const item of row) {
     const x = cursor + item.width / 2;
     cursor += item.width + 0.3;
-    if (item.kind === 'shelter') shelter(parts, marketAt, x);
-    else if (item.kind === 'lamp') lamp(parts, glow, marketAt, x);
-    else stall(parts, marketAt, x, item.kind, item.stall);
+    if (item.kind === 'shelter') {
+      shelter(parts, marketAt, x);
+      roofed.push(under(x, 0, 1.75, 0.85, 2.3));
+    } else if (item.kind === 'lamp') lamp(parts, glow, marketAt, x);
+    else {
+      stall(parts, marketAt, x, item.kind, item.stall);
+      roofed.push(under(x, 0.15, 1.3, 0.95, 2.1));
+    }
   }
   obstacles.push({ ...marketLocal(0, 0), halfX: span / 2 + 0.1, halfZ: 0.8, rotation: marketTurn, radius: 0 });
+  yield 'market';
 
   obstacles.push(pumpAndTrough(parts, frames.pump));
   obstacles.push(noticeBoard(parts, glow, frames.notice));
   obstacles.push(limeTree(parts, frames.lime));
   obstacles.push(maypole(parts, frames.maypole));
+  yield 'furniture';
   lamp(parts, glow, frames.maypole.at, 1.4, 0.9);
   obstacles.push({ ...frames.maypole.local(1.4, 0.9), radius: 0.2 });
   obstacles.push(signpost(parts));
   for (const person of PEOPLE(frames).slice(1)) obstacles.push({ ...person.frame.local(...person.at), radius: 0.4 });
+  yield 'furniture';
 
   const lit = createGlowMaterial();
   group.add(
@@ -365,6 +385,7 @@ export function buildFootSquare(group, obstacles) {
   );
   const glowMesh = glow.mesh({ material: lit, castShadow: false });
   group.add(glowMesh);
+  yield 'meshes';
 
   // --- The people, the ribbons, the balloon and the dog: one rig. -------------------------------
   const crowd = PEOPLE(frames).map(person => ({ ...person, limbs: personGeometries(person.who) }));
@@ -404,6 +425,7 @@ export function buildFootSquare(group, obstacles) {
     reach: { x: middle.x, y: ground + 3, z: middle.z, radius: 75 },
   });
   group.add(rig.mesh);
+  yield 'people';
 
   const dogFrame = framer(FOOTHILLS.village.pub);
   const dogAt = dogFrame.local(FOOT_TOWN.dog.x, FOOT_TOWN.dog.z);
@@ -497,6 +519,7 @@ export function buildFootSquare(group, obstacles) {
   }
   move(0, 0);
   rig.settle();
+  yield 'dog';
 
   // --- The geese: the farms' hens' own making, with a flock of their own. ---------------------
   const geese = createChickens(group, {
@@ -509,6 +532,8 @@ export function buildFootSquare(group, obstacles) {
   geese.update(0, { x: FOOT_TOWN.geese.x + 100, z: FOOT_TOWN.geese.z });
 
   return {
+    /** The bus shelter's roof and the stalls' awnings. */
+    shelters: roofed,
     update(dt, night, player) {
       time += dt;
       lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.6;

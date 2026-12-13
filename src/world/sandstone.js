@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom, valueNoise } from '../core/math.js';
+import { runToEnd } from '../core/slices.js';
 
 /** The stone's bands, as in the arch. */
 const BANDS = ['#b9ad95', '#a99d86', '#c2b69c', '#9f947f'];
@@ -485,33 +486,47 @@ let built = null;
  * non-indexed, softened, coloured and standing on y = 0 (with its foot sunk a metre and a half below
  * that): `towers` (five), `buttresses` (two), `mushrooms` (two), `balanced` (one) and `arches` (one).
  */
-export function sandstoneKit() {
+export const sandstoneKit = () => runToEnd(sandstoneKitSlices());
+
+/** The same, yielding after each shape so the game can build it a slice at a time (see core/slices.js). */
+export function* sandstoneKitSlices() {
   if (built) return built;
-  const finish = shape => ({ ...shape, geometry: softenShape(shape.geometry, 52) });
-  built = {
+  const makers = {
     towers: [
-      tower(1, { radius: 2.5, height: 23, drums: 5, waist: 2, on: 'pine', bed: 1.7 }),
-      tower(2, { radius: 4, height: 14, drums: 3, waist: 1, bed: 1.7 }),
-      tower(3, { radius: 3.2, height: 18, drums: 4, waist: 2, wide: 1.18, on: 'birch', bed: 1.6 }),
-      tower(4, { radius: 4.4, height: 9, drums: 3, waist: 1, wide: 1.12, bed: 1.5 }),
-      tower(5, { radius: 2.9, height: 20, drums: 6, waist: 3, on: 'heather', bed: 1.6 }),
-    ].map(finish),
+      () => tower(1, { radius: 2.5, height: 23, drums: 5, waist: 2, on: 'pine', bed: 1.7 }),
+      () => tower(2, { radius: 4, height: 14, drums: 3, waist: 1, bed: 1.7 }),
+      () => tower(3, { radius: 3.2, height: 18, drums: 4, waist: 2, wide: 1.18, on: 'birch', bed: 1.6 }),
+      () => tower(4, { radius: 4.4, height: 9, drums: 3, waist: 1, wide: 1.12, bed: 1.5 }),
+      () => tower(5, { radius: 2.9, height: 20, drums: 6, waist: 3, on: 'heather', bed: 1.6 }),
+    ],
     buttresses: [
-      buttress(1, [
-        { x: -4.6, radius: 3.4, height: 31, drums: 5, waist: 3, bed: 2.4 },
-        { x: 0.2, z: 0.8, radius: 3.6, height: 34, drums: 6, waist: 2, bed: 2.4 },
-        { x: 4.8, z: -0.3, radius: 3.3, height: 27, drums: 5, waist: 1, bed: 2.4 },
-      ]),
-      buttress(2, [
-        { x: -7.4, radius: 3.3, height: 26, drums: 4, waist: 2, bed: 2.4 },
-        { x: -2.6, z: 0.6, radius: 3.5, height: 33, drums: 6, waist: 3, bed: 2.4 },
-        { x: 2.4, radius: 3.4, height: 36, drums: 6, waist: 2, bed: 2.4 },
-        { x: 7.2, z: 0.5, radius: 3.3, height: 29, drums: 5, waist: 1, bed: 2.4 },
-      ]),
-    ].map(finish),
-    mushrooms: [mushroom(7), mushroom(8)].map(finish),
-    balanced: [balanced(9)].map(finish),
-    arches: [arch(11)].map(finish),
+      () =>
+        buttress(1, [
+          { x: -4.6, radius: 3.4, height: 31, drums: 5, waist: 3, bed: 2.4 },
+          { x: 0.2, z: 0.8, radius: 3.6, height: 34, drums: 6, waist: 2, bed: 2.4 },
+          { x: 4.8, z: -0.3, radius: 3.3, height: 27, drums: 5, waist: 1, bed: 2.4 },
+        ]),
+      () =>
+        buttress(2, [
+          { x: -7.4, radius: 3.3, height: 26, drums: 4, waist: 2, bed: 2.4 },
+          { x: -2.6, z: 0.6, radius: 3.5, height: 33, drums: 6, waist: 3, bed: 2.4 },
+          { x: 2.4, radius: 3.4, height: 36, drums: 6, waist: 2, bed: 2.4 },
+          { x: 7.2, z: 0.5, radius: 3.3, height: 29, drums: 5, waist: 1, bed: 2.4 },
+        ]),
+    ],
+    mushrooms: [() => mushroom(7), () => mushroom(8)],
+    balanced: [() => balanced(9)],
+    arches: [() => arch(11)],
   };
+  const kit = {};
+  for (const [kind, shapes] of Object.entries(makers)) {
+    kit[kind] = [];
+    for (const make of shapes) {
+      const shape = make();
+      kit[kind].push({ ...shape, geometry: softenShape(shape.geometry, 52) });
+      yield 'kit';
+    }
+  }
+  built = kit;
   return built;
 }

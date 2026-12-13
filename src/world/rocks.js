@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom, smoothstep, valueNoise } from '../core/math.js';
 import { flatMaterial } from './build.js';
+import { wetsWithGround } from './detail.js';
 
 const STONE = ['#8d91a0', '#878b99', '#9598a4', '#898c97'];
 /** What grows on the tops: grass gone gold, and moss. */
@@ -14,8 +15,48 @@ const MOSS = [new THREE.Color('#a08c4e'), new THREE.Color('#87864c')];
 const SNOW = new THREE.Color('#f4f8ff');
 const SNOW_SHADE = new THREE.Color('#a9b8e0');
 
-/** Rocks are shaded smoothly, unlike most things, so their rounded edges show. */
-export const rockMaterial = flatMaterial('#ffffff', { vertexColors: true, flatShading: false });
+/**
+ * Rocks are shaded smoothly, unlike most things, so their rounded edges show. In the rain they get
+ * wet with the ground and dry with it, darkening a little and taking a little of its sheen, as the
+ * stones of the rough stretches do (see wetsWithGround).
+ */
+export const rockMaterial = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true }), {
+  darken: 0.4,
+  gloss: 0.18,
+});
+
+/** The same rock where it is under cover, inside a tunnel, which stays dry in the rain. */
+export const dryRockMaterial = flatMaterial('#ffffff', { vertexColors: true, flatShading: false });
+
+/**
+ * Splits rock built face by face (non-indexed) into the faces open to the sky and those under
+ * cover, `covered(x, y, z)` being asked of the middle of each face, so that those under cover can
+ * be drawn with dryRockMaterial. Gives back [open, covered].
+ */
+export function splitCovered(geometry, covered) {
+  const source = geometry.index ? geometry.toNonIndexed() : geometry;
+  const position = source.attributes.position;
+  const names = Object.keys(source.attributes);
+  const parts = [names.map(() => []), names.map(() => [])];
+  for (let i = 0; i < position.count; i += 3) {
+    const middle = k =>
+      (position.getComponent(i, k) + position.getComponent(i + 1, k) + position.getComponent(i + 2, k)) / 3;
+    const into = parts[covered(middle(0), middle(1), middle(2)) ? 1 : 0];
+    names.forEach((name, n) => {
+      const attribute = source.attributes[name];
+      const size = attribute.itemSize;
+      for (let k = i * size; k < (i + 3) * size; k++) into[n].push(attribute.array[k]);
+    });
+  }
+  return parts.map(values => {
+    const part = new THREE.BufferGeometry();
+    names.forEach((name, n) =>
+      part.setAttribute(name, new THREE.Float32BufferAttribute(values[n], source.attributes[name].itemSize)),
+    );
+    part.computeBoundingSphere();
+    return part;
+  });
+}
 
 /**
  * A boulder roughly 2 m across, flat underneath, with vertex colours and smooth normals.

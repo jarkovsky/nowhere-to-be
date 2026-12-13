@@ -7,6 +7,7 @@ import {
   FERRY_LANE,
   FOOTHILLS,
   FOREST,
+  GORGE,
   HARBOUR,
   HARBOUR_LANE,
   ISLAND,
@@ -24,6 +25,7 @@ import {
   WORKSHOP_MARK,
   TOW_MARK,
   LORRY_MARKS,
+  JOB_MARKS,
   arrowMarkup,
   badgeMarkup,
   drawMapLines,
@@ -69,6 +71,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   let towing = null;
   /** The pictures of the lorries stuck in the snow, shown while they wait. */
   let lorries = [];
+  /** The pictures of the vehicles standing about for the tow truck, shown while it is driven. */
+  let jobs = [];
   /** Gives a marker the picture of `mark`, if it has another. */
   function showPicture(element, mark) {
     if (element.dataset.picture === mark.id) return;
@@ -114,7 +118,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     workshop = document.createElement('span');
     towing = document.createElement('span');
     lorries = LORRY_MARKS.map(() => document.createElement('span'));
-    for (const element of [stranded, workshop, towing, ...lorries]) {
+    jobs = JOB_MARKS.map(() => document.createElement('span'));
+    for (const element of [stranded, workshop, towing, ...lorries, ...jobs]) {
       element.className = 'map-place';
       element.setAttribute('role', 'img');
       layer.append(element);
@@ -125,7 +130,10 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
 
   function measure() {
     const rect = view.getBoundingClientRect();
-    box = { left: rect.left, top: rect.top, width: Math.max(1, rect.width), height: Math.max(1, rect.height) };
+    // Its size as laid out, not as drawn: the menu pops in from a little smaller, and a map opened while
+    // it does so would otherwise be drawn for a smaller screen than it has, and a tap on a picture missed.
+    const [wide, high] = [view.clientWidth || rect.width, view.clientHeight || rect.height];
+    box = { left: rect.left, top: rect.top, width: Math.max(1, wide), height: Math.max(1, high) };
     ratio = Math.min(devicePixelRatio || 1, 2);
     // Setting a canvas's size wipes it, so only when it has changed.
     const [width, height] = [Math.round(box.width * ratio), Math.round(box.height * ratio)];
@@ -165,6 +173,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       })),
       { x: HARBOUR.x, z: HARBOUR.z, radius: HARBOUR.radius },
       { x: ISLAND.x, z: ISLAND.z, radius: ISLAND.radius },
+      // The gorge's capsule, as a row of discs from west to east.
+      ...[-1, -0.5, 0, 0.5, 1].map(k => ({ x: GORGE.x + k * GORGE.half, z: GORGE.z, radius: GORGE.radius })),
     ];
     let best = null;
     for (const { x, z, radius } of discs) {
@@ -274,6 +284,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       [workshop, WORKSHOP_MARK],
       [towing, TOW_MARK],
       ...lorries.map((element, k) => [element, LORRY_MARKS[k]]),
+      ...jobs.map((element, k) => [element, JOB_MARKS[k]]),
     ]) {
       showPicture(element, mark);
       element.classList.toggle('tucked', !mark.shown);

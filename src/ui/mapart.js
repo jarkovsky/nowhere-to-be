@@ -6,6 +6,7 @@ import { clamp, fractalNoise, lerp, smoothstep } from '../core/math.js';
 import * as layout from '../world/layout.js';
 import { snowCover, terrainHeight, waterLevel } from '../world/terrain.js';
 import { ROCK_PIECES } from '../world/rockplan.js';
+import { TOW_JOBS } from '../world/towspots.js';
 
 const {
   AIRFIELD,
@@ -23,10 +24,12 @@ const {
   FOOT_TOWN,
   FOOTHILLS,
   FOREST,
+  GORGE,
   GRAVEL,
   inFjord,
   inFoothills,
   inForest,
+  inGorge,
   inLakeland,
   inRocktown,
   LAKE,
@@ -86,6 +89,8 @@ MAP_INSETS.push({
   half: MOUNTAINS.half + MOUNTAINS.radius + 44,
   px: 1024,
 });
+/** The gorge's, a square round its capsule. */
+MAP_INSETS.push({ id: 'gorge', x: GORGE.x, z: GORGE.z, half: GORGE.half + GORGE.radius + 44, px: 1024 });
 /** The harbour, and the island out across the sea from it. */
 MAP_INSETS.push(
   { id: 'harbour', x: HARBOUR.x, z: HARBOUR.z, half: HARBOUR.radius + 44, px: 1024 },
@@ -111,6 +116,14 @@ const FENCES = [
   },
 ];
 FENCES.push(...mountainFences());
+/** The gorge's, round its capsule, but for where its road comes in from the valley. */
+FENCES.push({
+  x: GORGE.x,
+  z: GORGE.z,
+  outline: Array.from({ length: 480 }, (_, k) => GORGE.fenceAt(k / 480)),
+  has: (x, z) => GORGE.outside(x, z) < 0,
+  gorge: true,
+});
 
 /**
  * The harbour's fence and the island's, as outlines turned the same way round as the circles, so
@@ -529,6 +542,23 @@ export const PLACE_ICONS = {
     color: BROWN,
     d: 'M2.5 20.5h19M8 20.5l2-11.5h4l2 11.5M8.5 9h7L12 4.5ZM9.3 13h5.4M8.6 17h6.8',
   },
+  // The gorge: the dam's curved wall with the spillway down its middle, the castle's round tower
+  // on its crag, and the chain ferry's pontoon on its cable over the water.
+  gorge: {
+    name: 'Orlík',
+    color: SLATE,
+    d: 'M2.5 20.5h19M3.5 6.5q8.5 2 17 0M5 6.5l2.5 14M19 6.5l-2.5 14M10.5 7.5v13M13.5 7.5v13',
+  },
+  'gorge-castle': {
+    name: 'Zvíkov',
+    color: BROWN,
+    d: 'M2.5 20.5l3-5h13l3 5M7 15.5v-5h10v5M10 10.5V3.5h4v7M10 3.5V2.5M14 3.5V2.5M7 10.5V9M17 10.5V9',
+  },
+  'gorge-ferry': {
+    name: 'Chain ferry',
+    color: BLUE,
+    d: 'M2.5 9.5h19M5.5 13.5h13l-1.5 2.5h-10ZM9 13.5v-2.5h3v2.5M2.5 19.5q2.4-1.6 4.75 0t4.75 0 4.75 0 4.75 0',
+  },
   // The harbour: a ship on the water for its town, a stack of containers on the quay, a ship on
   // the slipway under its crane, and the lighthouse; the island's town, and its volcano.
   harbour: {
@@ -620,6 +650,46 @@ export const STRANDED_MARK = { ...HELP_PICTURES.ditch, shown: false, x: 0, z: 0 
 
 /** Where a broken-down car being towed is to go, while it is on the rope: the nearest workshop. */
 export const WORKSHOP_MARK = { ...WORKSHOP_PICTURE, shown: false, x: 0, z: 0 };
+
+/**
+ * The pictures for the vehicles standing about for the tow truck to take away: a car on a hook, a
+ * wreck on a hook, a lorry on a hook for a bus, a lorry or a tractor, and the scrapyard the wrecks
+ * go to, a stack of old cars.
+ */
+export const JOB_PICTURES = {
+  mend: {
+    id: 'tow-job',
+    name: 'Car for the tow truck',
+    color: '#c27a2c',
+    d: 'M2.5 19v-3.6l2-2.7h6l2.4 2.7H17V19ZM5.6 19a1.8 1.8 0 0 0 3.6 0M12 19a1.8 1.8 0 0 0 3.6 0M19.5 3v6.2a2 2 0 1 1-2.6 1.9',
+  },
+  scrap: {
+    id: 'tow-wreck',
+    name: 'Old wreck',
+    color: '#8a6450',
+    d: 'M2.5 19v-3.2l2.4-2.6h5.4l2.6 2.6h4.6V19ZM5.8 19h3.2M12.4 19h3.2M19.5 3v6.2a2 2 0 1 1-2.6 1.9M6 15.6l2-1.2',
+  },
+  heavy: {
+    id: 'tow-heavy',
+    name: 'Lorry for the tow truck',
+    color: '#b5813a',
+    d: 'M2 18.5v-4h3l1-3.2h3.4v7.2ZM9.4 18.5V9.6h7.2v8.9ZM4 18.5a1.6 1.6 0 0 0 3.2 0M12.6 18.5a1.6 1.6 0 0 0 3.2 0M20.5 3v6.2a2 2 0 1 1-2.6 1.9',
+  },
+};
+export const SCRAPYARD_PICTURE = {
+  id: 'scrapyard',
+  name: 'Scrapyard',
+  color: '#7d6a58',
+  d: 'M3 20.5h18M4.5 20.5v-3h15v3M6 17.5v-3h12v3M7.5 14.5v-3h9v3M17 8.5a3 3 0 1 1-4-2.8',
+};
+
+/** Each of those vehicles' places on the maps, shown only while the tow truck is driven, which the game keeps up to date. */
+export const JOB_MARKS = TOW_JOBS.map(spot => ({
+  ...JOB_PICTURES[spot.heavy ? 'heavy' : spot.kind],
+  shown: false,
+  x: spot.x,
+  z: spot.z,
+}));
 
 /** A lorry with a bonnet and a load on its back, stuck in a drift of snow. */
 export const LORRY_PICTURE = {
@@ -1312,6 +1382,10 @@ const foothillsShows = (x, z) =>
 const forestShows = (x, z) =>
   smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(FOREST.outside(x, z), 2, 40));
 
+/** And the gorge's. */
+const gorgeShows = (x, z) =>
+  smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(GORGE.outside(x, z), 2, 40));
+
 /**
  * And the mountains', clear but for their capsule and the neck down to the valley, which is
  * asked about only near the neck.
@@ -1327,6 +1401,27 @@ const mountainsShows = (x, z) => {
   }
   return smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(off, 2, 40));
 };
+
+/** The gorge's picture's place and how it is painted (see regions): its reservoir is its still water. */
+function gorgeRegion() {
+  const inset = MAP_INSETS.find(({ id }) => id === 'gorge');
+  const box = {
+    x0: inset.x - inset.half,
+    x1: inset.x + inset.half,
+    z0: inset.z - inset.half,
+    z1: inset.z + inset.half,
+  };
+  return {
+    x0: box.x0,
+    z0: box.z0,
+    size: 2 * inset.half,
+    px: inset.px,
+    fade: () => 0,
+    shows: gorgeShows,
+    fences: FENCES.filter(fence => fence.gorge),
+    boxes: [{ ...box, only: (x, z) => inGorge(x, z, 2) }],
+  };
+}
 
 /** The mountains' picture's place and how it is painted (see regions): it has no still water, only ice. */
 function mountainsRegion() {
@@ -1741,6 +1836,14 @@ function* paintPicture() {
   ]) {
     insets.push({ ...inset, x0: region.x0, z0: region.z0, size: region.size, canvas: yield* paintRegion(region) });
   }
+  const gorge = gorgeRegion();
+  insets.push({
+    ...MAP_INSETS.find(({ id }) => id === 'gorge'),
+    x0: gorge.x0,
+    z0: gorge.z0,
+    size: gorge.size,
+    canvas: yield* paintRegion(gorge),
+  });
   // The mountains' last.
   const mountains = mountainsRegion();
   insets.push({

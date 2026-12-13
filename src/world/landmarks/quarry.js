@@ -8,10 +8,12 @@
 import * as THREE from 'three';
 import { clamp, createRandom, smoothstep, valueNoise } from '../../core/math.js';
 import { chassisPose } from '../../core/suspension.js';
+import { runToEnd } from '../../core/slices.js';
 import { FOOTWORK } from '../layout.js';
 import { createPath, headingOf } from '../path.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
+import { wetsWithGround } from '../detail.js';
 import { framer } from './frame.js';
 import { excavator } from './roadworks.js';
 
@@ -24,6 +26,11 @@ const GLASS = '#4f6f73';
 const STONE = ['#a39b8a', '#9a9384', '#aaa291', '#8f8979'];
 const CUT = '#b9b09b';
 const { Q } = FOOTWORK.quarry;
+/** The stone of the faces, the heap of blasted rock and the cut blocks, which gets wet in the rain as the rough stretches' stones do. */
+const WET_STONE = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), {
+  darken: 0.4,
+  gloss: 0.18,
+});
 
 /** Height of a bench in the faces, and how far a point in front of a face is from the car's reach (a metre or so). */
 const BENCH = 3.4;
@@ -49,7 +56,7 @@ const ground = (u, v) => {
   return terrainHeight(p.x, p.z);
 };
 
-function rockFaces() {
+function* rockFaces() {
   const positions = [];
   const colors = [];
   const tint = new THREE.Color();
@@ -66,7 +73,7 @@ function rockFaces() {
     }
   };
   const random = createRandom(8123);
-  WALLS.forEach((wall, w) => {
+  for (const [w, wall] of WALLS.entries()) {
     const [r0, r1] = wall.rock;
     const length = Math.hypot(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1]);
     const count = Math.round(length / STEP);
@@ -164,13 +171,14 @@ function rockFaces() {
         }
       }
     }
-  });
+    yield 'faces';
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
-  const mesh = new THREE.Mesh(geometry, vertexColorMaterial);
+  const mesh = new THREE.Mesh(geometry, WET_STONE);
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -189,8 +197,10 @@ const solidBox = ({ local, rotation }, lx, lz, halfX, halfZ) => ({
   radius: 0,
 });
 
-function buildPlant(group, obstacles) {
+function* buildPlant(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.07 });
+  // The blasted rock and the cut blocks, apart from the machines so that they get wet.
+  const stone = new PartsBuilder({ bevel: 0.07 });
   const { hopper, crusher, belt, hut, siren, rig, blocks, wagon, crane, stack, cone, pile } = FOOTWORK.quarry;
 
   // The hopper: a steel box with a dark mouth and a rim, and a chute down to the crusher beside it.
@@ -209,6 +219,7 @@ function buildPlant(group, obstacles) {
     parts.box(s, s * 0.7, s, STONE[(Math.abs(x) * 7) % 4 | 0], hop.at(x, 1.75 + s * 0.3, z, { ry: x }));
   parts.box(4.2, 0.6, 3, '#59664f', hop.at(0, 1.1, 3.7, { rx: -0.12 }));
   obstacles.push(solidBox(hop, 0, 0, 2.5, 2.5), solidBox(hop, 0, 3.7, 2.1, 1.2));
+  yield 'hopper';
 
   const cru = frameAt(crusher);
   parts.box(3.6, 2.4, 4.2, YELLOW, cru.at(0, 1.5, 0));
@@ -219,6 +230,7 @@ function buildPlant(group, obstacles) {
   parts.add(new THREE.CylinderGeometry(0.4, 0.4, 0.4, 8), STEEL, cru.at(2.15, 2.2, 0, { rz: Math.PI / 2 }));
   parts.box(1.2, 0.8, 0.9, DARK, cru.at(-1.2, 3.9, 1.1));
   obstacles.push(solidBox(cru, 0, 0, 1.9, 2.2));
+  yield 'crusher';
 
   // The belt rises from the crusher's side to over the cone of gravel.
   const rise = [1.6, 4.7];
@@ -246,6 +258,7 @@ function buildPlant(group, obstacles) {
   obstacles.push({ ax: belt.from.x, az: belt.from.z, bx: belt.to.x, bz: belt.to.z, radius: 0.8 });
   obstacles.push({ x: cone.x, z: cone.z, radius: 3 });
   obstacles.push({ x: pile.x, z: pile.z, radius: pile.radius - 0.2 });
+  yield 'belt';
   // The heap of blasted rock under the face.
   const heap = frameAt({ ...pile, heading: 0 });
   const heapRandom = createRandom(5);
@@ -255,7 +268,7 @@ function buildPlant(group, obstacles) {
     const size = 0.8 + heapRandom() * 1.1;
     const [px, pz] = [Math.cos(a) * r, Math.sin(a) * r];
     const high = 1.4 * (1 - r / pile.radius) + 0.2;
-    parts.box(
+    stone.box(
       size,
       size * 0.8,
       size * 0.9,
@@ -263,6 +276,7 @@ function buildPlant(group, obstacles) {
       heap.at(px, high + size * 0.2, pz, { ry: a, rx: heapRandom() - 0.5 }),
     );
   }
+  yield 'heap';
 
   // The site hut on the terrace, with a door and a window facing the track, and a siren post.
   const cabin = frameAt(hut);
@@ -277,6 +291,7 @@ function buildPlant(group, obstacles) {
   parts.box(0.9, 0.5, 0.5, ORANGE, post.at(0, 5.2, 0));
   parts.add(new THREE.ConeGeometry(0.4, 0.6, 6), STEEL, post.at(0.55, 5.2, 0, { rz: -Math.PI / 2 }));
   obstacles.push({ x: siren.x, z: siren.z, radius: 0.4 });
+  yield 'hut';
 
   // Cut blocks stacked on the terrace.
   const pileOfBlocks = frameAt(blocks);
@@ -288,7 +303,7 @@ function buildPlant(group, obstacles) {
     [-1.1, 1.8, -0.7, 0.03],
     [1.1, 1.8, 0.7, 0],
   ])
-    parts.box(2.1, 1.2, 1.3, CUT, pileOfBlocks.at(x, y, z, { ry }));
+    stone.box(2.1, 1.2, 1.3, CUT, pileOfBlocks.at(x, y, z, { ry }));
   obstacles.push(solidBox(pileOfBlocks, 0, 0, 2.3, 1.5));
 
   // The drilling rig: tracks, a cab and a tall mast whose rod comes down into the rock.
@@ -301,6 +316,7 @@ function buildPlant(group, obstacles) {
   parts.box(0.9, 0.3, 0.9, DARK, drill.at(0, 8.9, -1.5));
   parts.box(0.35, 0.35, 1.6, DARK, drill.at(0, 1.7, -0.7, { rx: 0.2 }));
   obstacles.push({ ...drill.local(0, 0.2), radius: 2.1 }, { ...drill.local(0, -1.4), radius: 1.2 });
+  yield 'blocks';
 
   // The flat wagon: a platform on two bogies beside the end of the old line, on a short length of its own track.
   const car = frameAt(wagon);
@@ -340,10 +356,11 @@ function buildPlant(group, obstacles) {
     [0, 0.6, 0.7, -0.03],
     [0, 1.8, 0, 0.05],
   ])
-    parts.box(1.9, 1.2, 1.3, CUT, heapBlocks.at(x, y, z, { ry }));
+    stone.box(1.9, 1.2, 1.3, CUT, heapBlocks.at(x, y, z, { ry }));
   obstacles.push(solidBox(heapBlocks, 0, 0, 1.1, 1.6));
+  yield 'wagon';
 
-  group.add(parts.mesh());
+  group.add(parts.mesh(), stone.mesh({ material: WET_STONE }));
 }
 
 // --- The machines ---------------------------------------------------------------------------------
@@ -410,9 +427,15 @@ function craneJib() {
   return jib;
 }
 
-export function buildQuarry(group, obstacles) {
-  group.add(rockFaces());
-  buildPlant(group, obstacles);
+/** Builds it all at once (see quarrySlices). */
+export const buildQuarry = (group, obstacles) => runToEnd(quarrySlices(group, obstacles));
+
+/** Builds the quarry, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* quarrySlices(group, obstacles) {
+  group.add(yield* rockFaces());
+  yield 'faces';
+  yield* buildPlant(group, obstacles);
+  yield 'plant';
   const { digger: diggerAt, loop, cone: coneAt, rig, crane, wagon, stack } = FOOTWORK.quarry;
 
   // The excavator, scaled up a little, digging at the heap and swinging round to the truck on its left.
@@ -421,6 +444,7 @@ export function buildQuarry(group, obstacles) {
   dig.root.position.set(diggerAt.x, terrainHeight(diggerAt.x, diggerAt.z), diggerAt.z);
   dig.root.rotation.y = diggerAt.heading;
   group.add(dig.root);
+  yield 'digger';
 
   const truck = haulTruck();
   group.add(truck.root);
@@ -434,6 +458,7 @@ export function buildQuarry(group, obstacles) {
   gravel.position.set(coneAt.x, terrainHeight(coneAt.x, coneAt.z) - 0.1, coneAt.z);
   gravel.receiveShadow = true;
   group.add(gravel);
+  yield 'truck';
   const rod = new THREE.Mesh(
     new PartsBuilder().box(0.22, 4.6, 0.22, '#c9c9c0', { y: 2.3 }).box(0.5, 0.35, 0.5, DARK, { y: 0.1 }).geometry(),
     vertexColorMaterial,
@@ -449,10 +474,11 @@ export function buildQuarry(group, obstacles) {
   jib.position.set(crane.x, terrainHeight(crane.x, crane.z) + 7.6, crane.z);
   jib.rotation.y = slewHeading;
   group.add(jib);
+  yield 'drill';
   // The blocks on the wagon, and the one on the hook after them, are one instanced mesh.
   const blocks = new THREE.InstancedMesh(
     new PartsBuilder({ bevel: 0.07 }).box(1.7, 1, 1.1, CUT, { y: 0.5 }).geometry(),
-    vertexColorMaterial,
+    WET_STONE,
     4,
   );
   blocks.castShadow = true;
@@ -460,6 +486,7 @@ export function buildQuarry(group, obstacles) {
   group.add(blocks);
   const line = new THREE.Mesh(new PartsBuilder().box(0.06, 1, 0.06, DARK, { y: 0.5 }).geometry(), vertexColorMaterial);
   group.add(line);
+  yield 'crane';
 
   const wagonFrame = frameAt(wagon);
   const jibTop = terrainHeight(crane.x, crane.z) + 7.6;

@@ -4,11 +4,12 @@
 // The line is drawn in sectors, as the fences beside it are (footrails.js), so what is far off or
 // behind the camera is not drawn, and the sleepers and the poles only when near.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS, GRAVEL_HALF_WIDTH } from '../layout.js';
 import { FOOT_CROSSING_REACH, footRailLevel, terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
-import { buildCrossing, layPanels, layTrack, tracksideOf } from './railway.js';
+import { buildCrossing, layPanels, layTrackSlices, tracksideOf } from './railway.js';
 import { archAt, roofOverBox } from '../roofs.js';
 
 const { railway, tunnels, viaduct, crossings } = FOOTHILLS;
@@ -40,23 +41,29 @@ const onCrossing = s => crossings.some((crossing, k) => railway.apart(s, crossin
 const range = (k, count) => [(k * LOOP) / count, ((k + 1) * LOOP) / count];
 
 /** The ballast and rails of a quarter of the line, in long lengths, and the panels of any crossing in it. */
-export const buildFootTrack = k => group => {
-  const parts = new PartsBuilder();
-  const [from, to] = range(k, FOOT_TRACK_SECTORS);
-  layTrack(parts, railway, footRailLevel, {
-    from,
-    to,
-    step: 10,
-    sleepers: false,
-    skip: s => buried(s) || onCrossing(s),
-    skipRails: railsBuried,
-  });
-  crossings.forEach((crossing, i) => {
-    if (crossing.s >= from && crossing.s < to) layPanels(parts, railway, crossing.s, FOOT_CROSSING_REACH[i]);
-  });
-  const mesh = parts.mesh({ castShadow: false });
-  group.add(mesh);
-};
+export const buildFootTrack = k => group => runToEnd(footTrackSlices(k)(group));
+
+/** The same, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export const footTrackSlices = k =>
+  function* (group) {
+    const parts = new PartsBuilder();
+    const [from, to] = range(k, FOOT_TRACK_SECTORS);
+    yield* layTrackSlices(parts, railway, footRailLevel, {
+      from,
+      to,
+      step: 10,
+      sleepers: false,
+      skip: s => buried(s) || onCrossing(s),
+      skipRails: railsBuried,
+    });
+    yield 'track';
+    for (const [i, crossing] of crossings.entries()) {
+      if (crossing.s >= from && crossing.s < to) layPanels(parts, railway, crossing.s, FOOT_CROSSING_REACH[i]);
+    }
+    yield 'panels';
+    const mesh = parts.mesh({ castShadow: false });
+    group.add(mesh);
+  };
 
 /** Where a telegraph pole stands: every 55 m along the right-hand side, but not in a tunnel, on the viaduct or at a crossing. */
 const POLES = (() => {
@@ -134,33 +141,40 @@ function hut(parts, obstacles) {
 }
 
 /** An eighth of the lineside: the sleepers, the telegraph poles and their wires, the markers, the whistle board and the hut. */
-export const buildFootLineside = k => (group, obstacles) => {
-  const parts = new PartsBuilder();
-  const [from, to] = range(k, FOOT_LINESIDE_SECTORS);
-  layTrack(parts, railway, footRailLevel, {
-    from,
-    to,
-    ballast: false,
-    rails: false,
-    skip: s => buried(s) || onCrossing(s),
-  });
-  POLES.forEach((s, i) => {
-    if (s < from || s >= to) return;
-    pole(parts, s);
-    const next = POLES[i + 1];
-    if (next !== undefined && next - s < 80) wires(parts, s, next);
-  });
-  for (const s of MARKERS) {
-    if (s < from || s >= to) continue;
-    const p = trackside(s, 3.4);
-    const y = terrainHeight(p.x, p.z);
-    parts.box(0.14, 1.1, 0.14, '#e8e5da', { x: p.x, y: y + 0.55, z: p.z, ry: p.ry });
-    parts.box(0.5, 0.3, 0.05, '#26282a', { x: p.x, y: y + 1.0, z: p.z, ry: p.ry + Math.PI / 2 });
-  }
-  if (WHISTLE_BOARD >= from && WHISTLE_BOARD < to) whistleBoard(parts, WHISTLE_BOARD, 1, 3.6);
-  if (HUT.s >= from && HUT.s < to) hut(parts, obstacles);
-  group.add(parts.mesh({ castShadow: false }));
-};
+export const buildFootLineside = k => (group, obstacles) => runToEnd(footLinesideSlices(k)(group, obstacles));
+
+/** The same, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export const footLinesideSlices = k =>
+  function* (group, obstacles) {
+    const parts = new PartsBuilder();
+    const [from, to] = range(k, FOOT_LINESIDE_SECTORS);
+    yield* layTrackSlices(parts, railway, footRailLevel, {
+      from,
+      to,
+      ballast: false,
+      rails: false,
+      skip: s => buried(s) || onCrossing(s),
+    });
+    yield 'sleepers';
+    for (const [i, s] of POLES.entries()) {
+      if (s < from || s >= to) continue;
+      pole(parts, s);
+      const next = POLES[i + 1];
+      if (next !== undefined && next - s < 80) wires(parts, s, next);
+      if (i % 4 === 3) yield 'poles';
+    }
+    for (const s of MARKERS) {
+      if (s < from || s >= to) continue;
+      const p = trackside(s, 3.4);
+      const y = terrainHeight(p.x, p.z);
+      parts.box(0.14, 1.1, 0.14, '#e8e5da', { x: p.x, y: y + 0.55, z: p.z, ry: p.ry });
+      parts.box(0.5, 0.3, 0.05, '#26282a', { x: p.x, y: y + 1.0, z: p.z, ry: p.ry + Math.PI / 2 });
+    }
+    if (WHISTLE_BOARD >= from && WHISTLE_BOARD < to) whistleBoard(parts, WHISTLE_BOARD, 1, 3.6);
+    if (HUT.s >= from && HUT.s < to) hut(parts, obstacles);
+    yield 'markers';
+    group.add(parts.mesh({ castShadow: false }));
+  };
 
 // --- The viaduct ------------------------------------------------------------------------
 
@@ -530,9 +544,16 @@ function buildPortal(parts, obstacles, mouth) {
   obstacles.push({ ...middle, halfX: PORTAL_HALF + 0.3, halfZ: (5 - FRONT + 0.2) / 2, rotation, radius: 0 });
 }
 
-export function buildFootPortals(group, obstacles) {
+/** Builds it all at once (see footPortalsSlices). */
+export const buildFootPortals = (group, obstacles) => runToEnd(footPortalsSlices(group, obstacles));
+
+/** Builds the tunnel's portals, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* footPortalsSlices(group, obstacles) {
   const parts = new PartsBuilder();
-  for (const mouth of MOUTHS) buildPortal(parts, obstacles, mouth);
+  for (const mouth of MOUTHS) {
+    buildPortal(parts, obstacles, mouth);
+    yield 'portal';
+  }
   group.add(parts.mesh());
 }
 

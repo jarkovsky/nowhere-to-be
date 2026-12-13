@@ -3,7 +3,9 @@
 // middle, turned by `rotation` like a localFrame, its edges rounded out by `radius`, which
 // fits a building's walls. Where things stand at different levels, as on and under the rock arch, an obstacle can
 // also have a `top` (only something lower down bumps into it) or a `base` (only something
-// up at that level does). A uniform grid index keeps per-frame collision checks small.
+// up at that level does). A building's box can say how `tall` it stands over the ground at its
+// middle, for the camera to keep out of (see core/camera.js); it makes no difference here. A
+// uniform grid index keeps per-frame collision checks small.
 import { clamp, segmentDistance } from './math.js';
 
 const CELL = 16;

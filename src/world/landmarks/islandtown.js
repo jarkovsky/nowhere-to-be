@@ -6,6 +6,7 @@
 // buildings are one mesh, their windows and the lamps another, which glows at night.
 import * as THREE from 'three';
 import { createRandom, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { ISLAND, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
@@ -76,6 +77,7 @@ function house(parts, ribs, glow, obstacles, site, k) {
     halfZ: d / 2 + 0.2,
     rotation: site.rotation,
     radius: 0.1,
+    tall: top + 2.4,
   });
 }
 
@@ -106,8 +108,22 @@ function buildChurch(parts, glow, obstacles) {
       window(parts, glow, face(side * (w / 2 + 0.03), 2.4, z - 1, ry), ry, { width: 0.8, height: 1.6 });
   }
   window(parts, glow, face(0, 5.6, d / 2 + 2.03, church.rotation), church.rotation, { width: 0.7, height: 0.9 });
-  obstacles.push({ ...local(0, -1), halfX: w / 2 + 0.3, halfZ: d / 2 + 0.3, rotation: church.rotation, radius: 0.1 });
-  obstacles.push({ ...local(0, d / 2 + 0.6), halfX: 1.7, halfZ: 1.6, rotation: church.rotation, radius: 0.1 });
+  obstacles.push({
+    ...local(0, -1),
+    halfX: w / 2 + 0.3,
+    halfZ: d / 2 + 0.3,
+    rotation: church.rotation,
+    radius: 0.1,
+    tall: h + 3.5,
+  });
+  obstacles.push({
+    ...local(0, d / 2 + 0.6),
+    halfX: 1.7,
+    halfZ: 1.6,
+    rotation: church.rotation,
+    radius: 0.1,
+    tall: h + 8,
+  });
 }
 
 /**
@@ -140,7 +156,15 @@ function buildFactory(parts, ribs, glow, obstacles) {
       at(3.8 + Math.floor(k / 3) * 1.2, 0.25 + level * 0.52, d / 2 + 1.1),
     );
   }
-  obstacles.push({ x: site.x, z: site.z, halfX: w / 2 + 0.2, halfZ: d / 2 + 0.2, rotation: 0, radius: 0.1 });
+  obstacles.push({
+    x: site.x,
+    z: site.z,
+    halfX: w / 2 + 0.2,
+    halfZ: d / 2 + 0.2,
+    rotation: 0,
+    radius: 0.1,
+    tall: h + 1.6,
+  });
   obstacles.push({ ...at(5, 0, d / 2 + 1.1), halfX: 1.9, halfZ: 0.5, rotation: 0, radius: 0.1 });
 }
 
@@ -214,14 +238,24 @@ export const BOATS = (() => {
   ];
 })();
 
-export function buildIslandTown(group, obstacles) {
+export const buildIslandTown = (group, obstacles) => runToEnd(islandTownSlices(group, obstacles));
+
+/** Builds the island's town as buildIslandTown does, yielding between its parts so it can be built a slice at a time (see core/slices.js). */
+export function* islandTownSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   const ribs = new PartsBuilder();
   const glow = new PartsBuilder();
   // The plot at the top of the street on the church's side is the churchyard's: the church fills it.
-  houses.forEach((site, k) => k !== 2 && house(parts, ribs, glow, obstacles, site, k));
+  for (const [k, site] of houses.entries()) {
+    if (k === 2) continue;
+    house(parts, ribs, glow, obstacles, site, k);
+    if (k % 2 === 1) yield 'houses';
+  }
+  yield 'houses';
   buildChurch(parts, glow, obstacles);
+  yield 'church';
   buildFactory(parts, ribs, glow, obstacles);
+  yield 'factory';
   for (const spot of RACKS) rack(parts, obstacles, spot);
   for (const spot of BOATS) boat(parts, spot, spot.hull);
   for (const [x, z] of LAMPS) lamp(parts, glow, obstacles, x, z);
@@ -235,6 +269,7 @@ export function buildIslandTown(group, obstacles) {
     place(parts, person({ jacket, hat: '#3a3f3a' }).geometry(), { ...at, y: terrainHeight(at.x, at.z), ry });
     obstacles.push({ ...at, radius: 0.5 });
   }
+  yield 'folk';
   group.add(parts.mesh());
   group.add(ribs.mesh({ castShadow: false }));
   const lit = createGlowMaterial();

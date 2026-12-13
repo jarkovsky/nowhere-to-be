@@ -20,6 +20,8 @@ import {
   inFoothills,
   FOREST,
   inForest,
+  GORGE,
+  inGorge,
   GRAVEL_HALF_WIDTH,
   ROUGH_GROUND,
   SURFACES,
@@ -39,7 +41,7 @@ import {
   SEA,
 } from './layout.js';
 import { AXIS, GRID, heights, highSnow, terrainHeight, waterLevel } from './terrain.js';
-import { addedLine, forestHold, harbourHold, rocktownHold } from './heightfield.js';
+import { addedLine, forestHold, gorgeHold, harbourHold, rocktownHold } from './heightfield.js';
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
 import { inMountains } from './layout.js';
@@ -98,6 +100,12 @@ const FOREST_WAYS = [
   ...TRACKS.filter(track => track.id.startsWith('forest')).map(track => ({ path: track.path, half: track.width / 2 })),
 ];
 const FOREST_ROUGH = ROUGH_GROUND.filter(entry => entry.laid === 'forest');
+const gorgeTone = new THREE.Color();
+/** The gorge's road and tracks, how far out from the middle of each nothing grows. */
+const GORGE_WAYS = [
+  { path: GORGE.road, half: GRAVEL_HALF_WIDTH + 0.4 },
+  ...TRACKS.filter(track => track.laid === 'gorge').map(track => ({ path: track.path, half: track.width / 2 })),
+];
 /** Ground worn bare or covered over (see WORN_GROUND), and the mud in the stranded travellers' ditches. */
 export const BARE_GROUND = [
   ...WORN_GROUND,
@@ -191,6 +199,44 @@ function forestColor(x, z, h, out) {
   return grass;
 }
 
+/**
+ * The gorge's ground, into `out`: fallen leaves and needles under the autumn woods, darker where they
+ * stand thick and mossy here and there, and grass in the clearings round the castle, the yard, the
+ * landings and the campers' meadow. Returns how grassy it is. No random numbers are drawn, so the
+ * rest of the ground keeps its own.
+ */
+function gorgeColor(x, z, h, out) {
+  const glade = smoothstep(fractalNoise(x / 80 + 3.3, z / 80 + 6.1, 2, 6461), 0.6, 0.74);
+  out
+    .copy(GROUND.leaves)
+    .lerp(GROUND.needles, smoothstep(fractalNoise(x / 33 + 1.2, z / 33 + 4.8, 2, 6463), 0.4, 0.62) * 0.7);
+  out.lerp(GROUND.moss, smoothstep(fractalNoise(x / 19 + 7.4, z / 19 + 2.6, 2, 6467), 0.56, 0.72) * 0.45);
+  // Darker under the trees, as little light gets down to the floor of the woods.
+  out.multiplyScalar(0.74 + 0.26 * glade);
+  out.lerp(GROUND.meadow, glade * 0.35);
+  let grass = 0.08 + glade * 0.4;
+  const open = GORGE.clearings.reduce(
+    (most, c) => Math.max(most, 1 - smoothstep(Math.hypot(x - c.x, z - c.z), c.r * 0.5, c.r)),
+    0,
+  );
+  if (open > 0) {
+    out.lerp(GROUND.meadow, open * 0.6).lerp(GROUND.lush, open * 0.2);
+    grass = Math.max(grass, open * 0.8);
+  }
+  // The castle's courtyard is paved with grey stone.
+  const { castle } = GORGE;
+  const court = 1 - smoothstep(Math.hypot(x - castle.x, z - castle.z), castle.walls - 2, castle.walls - 1);
+  if (court > 0) {
+    out.lerp(GROUND.stone, court * 0.85).lerp(GROUND.granite, court * 0.3 * valueNoise(x / 1.6, z / 1.6, 6469));
+    grass *= 1 - court;
+  }
+  // Nothing grows on the road and the tracks, nor within a cell of the ground's grid of them.
+  for (const { path, half } of GORGE_WAYS) {
+    if (path.isNear(x, z, half + 5)) grass *= smoothstep(path.nearest(x, z).distance, half + 4.5, half + 5);
+  }
+  return grass;
+}
+
 /** The foothills' fields: mown hay, stubble where the grain was cut, rape in flower and the orchard's grass. */
 const FIELD_COLORS = {
   hay: [new THREE.Color('#b3a466'), new THREE.Color('#c3b375')],
@@ -258,6 +304,9 @@ const EAST = {
   moss: new THREE.Color('#77824c'),
   pasture: new THREE.Color('#7d8f4c'),
   basalt: new THREE.Color('#4d4b48'),
+  rust: new THREE.Color('#7a4530'),
+  sulphur: new THREE.Color('#b9a24a'),
+  scorched: new THREE.Color('#2e2421'),
 };
 const eastTone = new THREE.Color();
 
@@ -311,6 +360,17 @@ function eastGround(x, z, h, up, out) {
   }
   out.lerp(EAST.basalt, steep * 0.9);
   grass *= 1 - steep;
+  // Round the crater's rim the cinders are rusty with the heat, and the inner walls streaked with
+  // sulphur above the lava lake (see volcano.js), and scorched dark down by it.
+  const fromMiddle = Math.hypot(x - cone.x, z - cone.z);
+  if (fromMiddle < cone.rim + 8) {
+    out.lerp(EAST.rust, (1 - smoothstep(fromMiddle, cone.rim + 1, cone.rim + 8)) * 0.6);
+    const streaks = smoothstep(valueNoise(x / 5, z / 8, 917), 0.62, 0.82);
+    const walls =
+      smoothstep(fromMiddle, cone.rim - 12, cone.rim - 6) * (1 - smoothstep(fromMiddle, cone.rim - 1, cone.rim + 2));
+    out.lerp(EAST.sulphur, streaks * walls * 0.45);
+    out.lerp(EAST.scorched, (1 - smoothstep(fromMiddle, cone.rim - 15, cone.rim - 9)) * 0.8);
+  }
   // Down at the shore, and under the water: black sand where the shore is gentle, dark stones under the cliffs.
   const low = 1 - smoothstep(h, SEA.level + 0.6, SEA.level + 3);
   if (low > 0) {
@@ -344,15 +404,24 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   const sandstone = rocktown ? 1 : rocktownHold(x, z) * (1 - harbourHold(x, z));
   // The forest's own ground, inside its fence, and blending into the mountains round it.
   const wooded = inForest(x, z, 3) ? 1 : forestHold(x, z) * (1 - smoothstep(h, 110, 140));
+  // The gorge's woods, inside its fence and up its slopes over the fence a little way.
+  const gorge = inGorge(x, z, 3) ? 1 : gorgeHold(x, z) * (1 - smoothstep(h, 95, 120));
   if (rocktown) grass = rocktownGround(x, z, h, out);
   else if (foothills) grass = footColor(x, z, h, out);
   else if (wooded >= 1) grass = forestColor(x, z, h, out);
+  else if (gorge >= 1) grass = gorgeColor(x, z, h, out);
   else if (h > 45) out.lerp(GROUND.high, Math.min(1, (h - 45) / 80));
   if (wooded > 0 && wooded < 1) {
     const own = forestTone.copy(out);
     const g = forestColor(x, z, h, own);
     out.lerp(own, wooded);
     grass = lerp(grass, g, wooded);
+  }
+  if (gorge > 0 && gorge < 1) {
+    const own = gorgeTone.copy(out);
+    const g = gorgeColor(x, z, h, own);
+    out.lerp(own, gorge);
+    grass = lerp(grass, g, gorge);
   }
   // Bare rock and scree where the ground is steep.
   const steep = smoothstep(up, 0.86, 0.7);
@@ -362,12 +431,12 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   grass *= 1 - steep;
   // High up, the grass gives way to stony ground and then snow, which doesn't settle on cliffs.
   // Not in the forest, whose woods climb higher, and only high up the mountains round it.
-  if (!rocktown && wooded < 1) {
-    const [from, to] = wooded > 0 ? [125, 150] : [86, 108];
+  if (!rocktown && wooded < 1 && gorge < 1) {
+    const [from, to] = wooded > 0 || gorge > 0 ? [125, 150] : [86, 108];
     out.lerp(GROUND.alpine, smoothstep(h, from, to) * 0.75);
     grass *= 1 - smoothstep(h, from - 2, to - 8);
   }
-  if (h > 90 && wooded < 0.5) out.lerp(GROUND.snow, highSnow(x, z, h) * smoothstep(up, 0.6, 0.78));
+  if (h > 90 && wooded < 0.5 && gorge < 0.5) out.lerp(GROUND.snow, highSnow(x, z, h) * smoothstep(up, 0.6, 0.78));
   // Along the water: sand, gravel and stones, then nothing under the water itself.
   const shore = amount => {
     out.lerp(GROUND.bank, amount);
@@ -393,6 +462,8 @@ function groundColor(x, z, h, up, out, random, standing = false) {
     grass *= 1 - near;
   }
   if (h < FJORD.level + 1.5 && inFjord(x, z, 6)) shore(1 - smoothstep(h, FJORD.level + 0.4, FJORD.level + 1.5));
+  // The pale band of stones round the gorge's reservoir that the water leaves bare, and its bed.
+  if (gorge > 0 && h < GORGE.level + 1.5) shore(gorge * (1 - smoothstep(h, GORGE.level + 0.5, GORGE.level + 1.5)));
   if (CREEK.isNear(x, z, 9)) shore(1 - smoothstep(CREEK.nearest(x, z).distance, 5, 9));
   if (BROOK.isNear(x, z, 6)) shore(1 - smoothstep(BROOK.nearest(x, z).distance, 2.5, 6));
   const river = nearRiver(x, z, 14);

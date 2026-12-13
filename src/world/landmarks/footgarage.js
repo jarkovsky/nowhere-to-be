@@ -9,6 +9,7 @@ import { smoothstep } from '../../core/math.js';
 import { FOOTHILLS, PUMPS } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { createPath } from '../path.js';
+import { roofOverBox } from '../roofs.js';
 import { ribbonGeometry, ribbonMesh } from '../scenery.js';
 import { framer } from './frame.js';
 import { STONE, TRIM, WOOD, createGlowMaterial, halfHipRoof, window } from './footkit.js';
@@ -179,7 +180,19 @@ export function buildFootGarage(group, obstacles) {
   group.add(parts.mesh());
   const lit = createGlowMaterial();
   group.add(glow.mesh({ material: lit, castShadow: false }));
+  // The canopy over the pump, which keeps the rain off the island and the car beside it (see world/roofs.js).
+  const { pump: spot } = PUMPS.find(({ id }) => id === 'foothills garage');
+  const floor = at(0, 0, 0).y;
+  const canopy = roofOverBox({
+    ...local(spot.x + 0.1, spot.z),
+    halfX: 3.25,
+    halfZ: 2.15,
+    rotation: frame.rotation,
+    floor,
+    height: () => floor + 3.33,
+  });
   return {
+    shelters: [canopy],
     update(night) {
       lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.6;
     },

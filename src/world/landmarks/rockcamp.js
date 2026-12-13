@@ -8,6 +8,7 @@
 // The camp is drawn in three calls: the standing things with the people and the logs, the lights and the flames, and the smoke.
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { PartsBuilder, createSmoke } from '../build.js';
 import { ROCKCAMP, ROCKTOWN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
@@ -286,7 +287,7 @@ function wayPoints() {
   };
 }
 
-function signpost(parts) {
+function* signpost(parts) {
   const { x, z } = camp.sign;
   const y = ground(camp.sign);
   parts.box(0.16, 4.1, 0.16, WOOD, { x, y: y + 2.05, z });
@@ -296,10 +297,11 @@ function signpost(parts) {
   const bearings = Object.entries(points)
     .map(([kind, p]) => ({ kind, yaw: Math.atan2(p.x - x, p.z - z) }))
     .sort((p, q) => p.yaw - q.yaw);
-  bearings.forEach(({ kind, yaw }, k) => {
+  for (const [k, { kind, yaw }] of bearings.entries()) {
     // Neighbouring boards go at different heights so they never meet.
     pictureBoard(parts, { x, z }, y + (k % 2 ? 2.0 : 3.05), yaw, PICTURES[kind]);
-  });
+    yield 'signpost';
+  }
 }
 
 /**
@@ -364,18 +366,28 @@ export const JOINTS = {
 /** A small box-built lamp or window: centred on its own middle, to be put where it goes. */
 const glowing = (w, h, d, color) => new PartsBuilder().box(w, h, d, color).geometry();
 
-export function buildRockCamp(group, obstacles) {
+/** Builds it all at once (see rockCampSlices). */
+export const buildRockCamp = (group, obstacles) => runToEnd(rockCampSlices(group, obstacles));
+
+/** Builds the camp, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* rockCampSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: BEVEL });
   for (const tent of camp.tents) {
     const colors = [tent.color, new THREE.Color(tent.color).multiplyScalar(0.88).getStyle(), tent.color];
     addTent(parts, tent.x, tent.z, tent.rotation, colors);
   }
+  yield 'tents';
   kitchen(parts);
+  yield 'kitchen';
   fire(parts);
+  yield 'fire';
   pump(parts);
+  yield 'pump';
   washing(parts);
+  yield 'washing';
   rack(parts);
-  signpost(parts);
+  yield 'rack';
+  yield* signpost(parts);
 
   const { x: fx, z: fz } = camp.fire;
   const fy = ground(camp.fire);
@@ -388,6 +400,7 @@ export function buildRockCamp(group, obstacles) {
   }
   obstacles.push({ x: camp.rack.x, z: camp.rack.z, radius: camp.rack.radius });
   obstacles.push({ x: camp.sign.x, z: camp.sign.z, radius: camp.sign.radius });
+  yield 'obstacles';
 
   // --- The people and the stack of firewood: one mesh. -------------------------------------------------
   const crowd = [
@@ -405,6 +418,7 @@ export function buildRockCamp(group, obstacles) {
       });
     }
   });
+  yield 'wood';
   const bounds = { x: camp.fire.x, y: ground(camp.fire) + 1, z: camp.fire.z, radius: 40 };
   // Everything that stands still at the camp is a part of the same mesh as the people, which never moves.
   const folk = createRig(
@@ -417,6 +431,7 @@ export function buildRockCamp(group, obstacles) {
   const stackPart = crowd.length * LIMBS.length;
   crowd.forEach((person, i) => (person.first = i * LIMBS.length));
   group.add(folk.mesh);
+  yield 'folk';
 
   const kitchenAt = middle(camp.kitchen);
   const seatsNow = seats();
@@ -499,6 +514,7 @@ export function buildRockCamp(group, obstacles) {
     { material: new THREE.MeshBasicMaterial({ vertexColors: true }), castShadow: false, reach: bounds },
   );
   group.add(lightParts.mesh);
+  yield 'lights';
   const flameFirst = 1 + windowSpots.length;
 
   // A soft glow on the ground round the fire, which is only there at night.
@@ -522,6 +538,7 @@ export function buildRockCamp(group, obstacles) {
   glow.position.set(fx, fy + 0.1, fz);
   glow.visible = false;
   group.add(glow);
+  yield 'glow';
 
   // Smoke: a thin thread while the fire is low, and a thicker column when it is fed.
   const thin = createSmoke(group, new THREE.Vector3(fx, fy + 1.4, fz), { count: 4, rate: 0.07, rise: 7, size: 0.3 });

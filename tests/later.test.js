@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { runInSlices, runToEnd } from '../src/core/slices.js';
 import { buildLandmarks, fromStart, landmarkCensus } from '../src/world/landmarks/index.js';
 import { FAR, NEAR, createLater } from '../src/world/later.js';
-import { CAMP, FOOTHILLS, FOREST, LAKELAND, LOFOTEN, MOUNTAINS, ROCKTOWN, SPAWN } from '../src/world/layout.js';
+import { CAMP, FOOTHILLS, FOREST, GORGE, LAKELAND, LOFOTEN, MOUNTAINS, ROCKTOWN, SPAWN } from '../src/world/layout.js';
 import { buildScenery } from '../src/world/scenery.js';
 
 /** The obstacles as a list that two builds of the same things give alike, whatever order they were built in. */
@@ -77,6 +77,61 @@ test('the places left for later are built nearest first, and all of them before 
   assert.equal(later.next(0, 0), false);
 });
 
+test('a place built in slices is built a few slices a frame, hidden meanwhile, and at once when it is wanted', () => {
+  let time = 0;
+  const clock = () => time;
+  const built = [];
+  const handed = [];
+  const later = createLater(root => handed.push(root));
+  /** A place whose building takes `count` slices of a millisecond each. */
+  function* slices(name, count) {
+    for (let i = 0; i < count; i++) {
+      time += 1;
+      yield name;
+    }
+    built.push(name);
+    return { root: name, obstacles: [] };
+  }
+  const sliced = (name, x, count) => ({ name, x, z: 0, radius: 10, near: 300, build: () => slices(name, count) });
+  later.add(sliced('first', 1000, 10));
+  later.add(sliced('second', 3000, 4));
+  later.add({
+    name: 'whole',
+    x: 2000,
+    z: 0,
+    radius: 10,
+    near: 300,
+    build: () => {
+      time += 20;
+      built.push('whole');
+      return { root: 'whole' };
+    },
+  });
+  // Each step works for about its budget, a slice at a time, on the nearest place.
+  assert.equal(later.step(0, 0, 3, clock), true);
+  assert.equal(time, 3);
+  assert.deepEqual(built, []);
+  assert.equal(later.count(), 3, 'a place half built is still waiting');
+  later.step(0, 0, 3, clock);
+  assert.equal(time, 6);
+  // Wanted at once, it is finished at once.
+  later.near(1000, 200);
+  assert.deepEqual(built, ['first']);
+  assert.equal(time, 10);
+  // A place built whole is built whole, however long it takes, and only one is started a step.
+  later.step(0, 0, 3, clock);
+  assert.deepEqual(built, ['first', 'whole']);
+  assert.equal(time, 30);
+  later.step(0, 0, 3, clock);
+  assert.equal(time, 33);
+  // Taken anywhere by the map, the one half built is finished first, then the rest.
+  later.all(0, 0);
+  assert.deepEqual(built, ['first', 'whole', 'second']);
+  assert.deepEqual(handed, ['first', 'whole', 'second']);
+  assert.equal(later.count(), 0);
+  assert.equal(later.step(0, 0, 3, clock), false);
+});
+
 test('the far landmarks are left for later, work without them meanwhile and are all there once built', () => {
   const census = landmarkCensus();
   const everything = [];
@@ -115,6 +170,15 @@ test('the far landmarks are left for later, work without them meanwhile and are 
   landmarks.footline.colliders();
   landmarks.footFields.getState();
 
+  // Some are built a slice at a time, as the game does while it is played: one half built is out of
+  // the picture until it is all there.
+  for (let i = 0; i < 40; i++) {
+    later.step(FOOTHILLS.x, FOOTHILLS.z, 0);
+    for (const group of scene.children.filter(child => !child.visible)) {
+      assert.equal(landmarks.places[group.name].group, null, `${group.name} is half built`);
+    }
+  }
+  assert.ok(later.count() < waiting.length && later.count() > 0);
   // Built for a jump to the foothills, every one of them is there as it would have been from the start.
   later.all(FOOTHILLS.x, FOOTHILLS.z);
   assert.equal(later.count(), 0);
@@ -123,6 +187,9 @@ test('the far landmarks are left for later, work without them meanwhile and are 
   assert.equal(added.length, obstacles.length - before);
   assert.deepEqual(described(obstacles), described(everything));
   assert.equal(landmarks.occluders.length, whole.occluders.length);
+  // And so are the porches and shelters that keep off the rain and snow.
+  assert.ok(whole.shelters.length >= 11, `${whole.shelters.length} shelters`);
+  assert.equal(landmarks.shelters.length, whole.shelters.length);
   for (const [name, { sphere }] of Object.entries(landmarks.places)) {
     const known = census[name];
     if (!known) continue;
@@ -137,7 +204,7 @@ test('the far landmarks are left for later, work without them meanwhile and are 
 });
 
 test('the lands beyond the valley are left for later, and their obstacles join the rest when built', () => {
-  // The mountains, the forest and the harbour aren't round, so they say how far off they are by their own outlines (see later.js).
+  // The mountains, the forest, the harbour and the gorge aren't round, so they say how far off they are by their own outlines (see later.js).
   const mountains = {
     beyond: (x, z) => {
       const { a, c } = MOUNTAINS.local(x, z);
@@ -147,12 +214,13 @@ test('the lands beyond the valley are left for later, and their obstacles join t
   const forest = { beyond: FOREST.outside };
   // The harbour's pines are scattered over a box on the coast.
   const harbour = { beyond: (x, z) => Math.hypot(Math.max(960 - x, 0, x - 1330), Math.max(-470 - z, 0, z - 480)) };
-  const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN, mountains, forest, harbour];
+  const gorge = { beyond: GORGE.outside };
+  const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN, mountains, forest, harbour, gorge];
   const added = [];
   const later = createLater((root, more) => added.push(...more));
   const scenery = buildScenery(new THREE.Scene(), later);
   // The scenery of the lands that can't be made out from the start, and the grass of the three with grass of their own.
-  assert.equal(later.count(), 9, later.order(SPAWN.x, SPAWN.z).join());
+  assert.equal(later.count(), 10, later.order(SPAWN.x, SPAWN.z).join());
   for (const land of LANDS) {
     const away = start =>
       land.beyond ? land.beyond(start.x, start.z) : Math.hypot(land.x - start.x, land.z - start.z) - land.radius;
@@ -171,4 +239,19 @@ test('the lands beyond the valley are left for later, and their obstacles join t
     all.set(key, all.get(key) - 1);
   }
   assert.equal(scenery.grass.getState().length, whole.grass.getState().length);
+});
+
+test('the biggest of the places left for later are built a slice at a time', () => {
+  const later = createLater();
+  buildScenery(new THREE.Group(), later);
+  buildLandmarks(new THREE.Scene(), [], later, landmarkCensus());
+  const slices = new Map();
+  while (later.count()) {
+    const name = later.order(SPAWN.x, SPAWN.z)[0];
+    later.step(SPAWN.x, SPAWN.z, 0);
+    slices.set(name, (slices.get(name) ?? 0) + 1);
+  }
+  const big = ['coast', 'lakeland', 'mountains', 'harbour', 'rocktunnel', 'rocks-town', 'rocks-scarp1', 'mtnwalls'];
+  big.push('mtnice', 'castle', 'footchateau', 'footponds', 'port', 'quarry', 'mtnlift', 'mtnmine', 'island');
+  for (const name of big) assert.ok(slices.get(name) >= 5, `${name} is built in ${slices.get(name) ?? 0} slices`);
 });

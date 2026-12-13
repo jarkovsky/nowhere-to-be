@@ -6,11 +6,12 @@
 // slope, their windows lit at night.
 import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, gableEnds, gableRoof, vertexColorMaterial } from '../build.js';
 import { gullFlock } from './fields.js';
-import { HULL_RED, WHITE, bollard, clearOfRoads, hall, hull, inFrame, rope } from './port.js';
+import { HULL_RED, ROPE, WHITE, bollard, clearOfRoads, hall, hull, inFrame, rope } from './port.js';
 
 const GLASS = '#3c4a52';
 const STEEL = '#5b6266';
@@ -125,7 +126,7 @@ function house(parts, lit, obstacles, spot, k, random) {
   if (eave > 5) for (const wx of [-1.9, 0, 1.9]) glow.box(1, 1, 0.1, GLASS, { x: wx, y: 5, z: depth / 2 + 0.05 });
   for (const wz of [-1.8, 1.8]) glow.box(0.1, 1.1, 1, GLASS, { x: width / 2 + 0.05, y: 2.2, z: wz });
   frame.box(0.7, 2, 0.7, '#7b5a48', { x: 1.6, y: ridge - 0.2, z: -1.2 });
-  obstacles.push({ x, z, halfX: width / 2 + 0.2, halfZ: depth / 2 + 0.2, rotation, radius: 0.1 });
+  obstacles.push({ x, z, halfX: width / 2 + 0.2, halfZ: depth / 2 + 0.2, rotation, radius: 0.1, tall: ridge });
 }
 
 /** The church on its shelf above the street: a white nave under a dark roof, a tower with a spire at its west end. */
@@ -146,7 +147,7 @@ function church(parts, lit, obstacles) {
   frame.box(3.6, 10, 3.6, WHITE, { y: 5, z: depth / 2 + 0.3 });
   frame.add(new THREE.ConeGeometry(2.7, 7, 4), '#3f4a52', { y: 13.5, z: depth / 2 + 0.3, ry: Math.PI / 4 });
   frame.box(1.2, 2.2, 0.15, '#4f3b2c', { y: 1.1, z: depth / 2 + 2.15 });
-  obstacles.push({ x, z, halfX: width / 2 + 0.3, halfZ: depth / 2 + 0.5, rotation, radius: 0.1 });
+  obstacles.push({ x, z, halfX: width / 2 + 0.3, halfZ: depth / 2 + 0.5, rotation, radius: 0.1, tall: ridge });
 }
 
 /** The harbour office at the gate to the container quay: two storeys and a square tower with a pyramid roof, and no clock. */
@@ -169,7 +170,7 @@ function office(parts, lit, obstacles) {
   frame.box(3.8, 2, 3.8, '#e6e0d2', { x: width / 2 - 1, y: 13, z: 0 });
   glow.box(3.9, 1, 3.9, GLASS, { x: width / 2 - 1, y: 13.1, z: 0 });
   frame.add(new THREE.ConeGeometry(3, 3, 4), '#6b3a32', { x: width / 2 - 1, y: 15.5, z: 0, ry: Math.PI / 4 });
-  obstacles.push({ x, z, halfX: width / 2 + 0.6, halfZ: depth / 2 + 0.3, rotation, radius: 0.1 });
+  obstacles.push({ x, z, halfX: width / 2 + 0.6, halfZ: depth / 2 + 0.3, rotation, radius: 0.1, tall: eave + 2.4 });
 }
 
 /** The fish market: an open hall along the fish quay, with stacks of fish boxes by its wall on the quay's side. */
@@ -277,13 +278,17 @@ function gulls(group, posts) {
 }
 
 /** Everything of the port town (see the top of this file), into `group`, with its solid parts added to `obstacles`. */
-export function buildPortTown(group, obstacles) {
+export const buildPortTown = (group, obstacles) => runToEnd(portTownSlices(group, obstacles));
+
+/** Builds the port town as buildPortTown does, yielding between its parts so it can be built a slice at a time (see core/slices.js). */
+export function* portTownSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   const lit = new PartsBuilder();
   const random = createRandom(4471);
   const lampY = lighthouse(parts, lit);
   obstacles.push({ x: HARBOUR.lighthouse.x, z: HARBOUR.lighthouse.z, radius: 3.4 });
   fishMarket(parts, lit, obstacles);
+  yield 'market';
   for (const spot of [...HARBOUR.town.warehouses, ...HARBOUR.town.sheds]) {
     const toQuay = spot.x > 1190 ? 'east' : 'west';
     hall(parts, lit, obstacles, {
@@ -292,22 +297,29 @@ export function buildPortTown(group, obstacles) {
       door: toQuay,
       wall: '#a5643f',
     });
+    yield 'halls';
   }
   office(parts, lit, obstacles);
   church(parts, lit, obstacles);
-  HARBOUR.town.houses.forEach((spot, k) => house(parts, lit, obstacles, spot, k, random));
+  yield 'church';
+  for (const [k, spot] of HARBOUR.town.houses.entries()) {
+    house(parts, lit, obstacles, spot, k, random);
+    if (k % 4 === 3) yield 'houses';
+  }
   // The trawlers' and the tug's lines to the bollards along the quay.
   const boats = [];
   const colors = ['#3f6688', '#5c7a52', '#a5382b'];
-  HARBOUR.fish.berths.forEach((berth, k) =>
-    boats.push({ berth, mesh: boat(berth, 'trawler', colors[k % 3]), phase: k * 1.7 }),
-  );
+  for (const [k, berth] of HARBOUR.fish.berths.entries()) {
+    boats.push({ berth, mesh: boat(berth, 'trawler', colors[k % 3]), phase: k * 1.7 });
+    yield 'boats';
+  }
   for (const tug of HARBOUR.fish.tugs) boats.push({ berth: tug, mesh: boat(tug, 'tug', '#2f3a44'), phase: 0.9 });
   for (const { berth, mesh } of boats) {
     mesh.position.set(berth.x, SEA.level, berth.z);
     mesh.rotation.y = berth.rotation;
     group.add(mesh);
   }
+  yield 'boats';
   const posts = [];
   for (const { berth } of boats.slice(0, HARBOUR.fish.berths.length)) {
     for (const end of [-1, 1]) {
@@ -315,9 +327,14 @@ export function buildPortTown(group, obstacles) {
       const post = { x: HARBOUR.fishFront - 1.05, z: at.z + end * 4 };
       bollard(parts, obstacles, post.x, post.z);
       posts.push(post);
-      rope(parts, { ...post, y: SEA.quay + 0.6 }, at);
+      // Over the rail along the quay's edge, a little in from it, and down to the boat.
+      const over = { x: HARBOUR.fishFront - 0.4, y: SEA.quay + 0.6 };
+      over.z = post.z + ((at.z - post.z) * (over.x - post.x)) / (at.x - post.x);
+      parts.beam({ ...post, y: SEA.quay + 0.6 }, over, 0.12, ROPE);
+      rope(parts, over, at);
     }
   }
+  yield 'ropes';
   group.add(parts.mesh());
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));

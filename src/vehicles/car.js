@@ -31,6 +31,8 @@ const WHEEL_RADIUS = 0.59;
 const BRAKE_GLOW = 1.4;
 const REVERSE_GLOW = 1.2;
 const LAMP_FADE = 0.1;
+/** How far the headlamps' beam reaches, in metres, unless something closed stands just ahead. */
+const LAMP_REACH = 70;
 /** How far the edges of a vehicle's panels are bevelled. */
 export const BEVEL = 0.05;
 /** Paint with a soft sheen where it catches the sun, coloured by its corners, for the traffic. */
@@ -2761,8 +2763,12 @@ function createLift({ painted, parts, slide, hinge, folded }, paint) {
   const sliding = new THREE.Group();
   const inner = slide.mesh();
   sliding.add(inner);
-  root.add(...arm, sliding);
-  return { root, slide: sliding, meshes: [...arm, inner] };
+  // A second, inner stage of the slide, a metre long, stretched to fill the arm and the slide
+  // between them while the slide is out further than usual for a bus or a lorry (see setLift).
+  const stage = new PartsBuilder().box(0.15, 0.11, 1, STEEL, { z: 0.5 }).mesh();
+  stage.visible = false;
+  root.add(...arm, sliding, stage);
+  return { root, slide: sliding, stage, meshes: [...arm, inner, stage] };
 }
 
 /**
@@ -2933,7 +2939,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   }
 
   // One spotlight between the headlamps keeps the light count (and cost) down.
-  const headlight = beam ? new THREE.SpotLight('#fff0bd', 0, 70, Math.PI * 0.24, 0.6, 1.2) : null;
+  const headlight = beam ? new THREE.SpotLight('#fff0bd', 0, LAMP_REACH, Math.PI * 0.24, 0.6, 1.2) : null;
   if (headlight) body.add(headlight, headlight.target);
 
   const decorations = {
@@ -3080,17 +3086,35 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       if (!glow.eased) fadeLamps(1);
       poseLamps();
     },
+    /** Stops the headlamps' beam `reach` metres out, as at a ferry's closed bow just ahead; Infinity for all of it. */
+    setLampReach(reach = Infinity) {
+      if (headlight) headlight.distance = Math.min(LAMP_REACH, reach);
+    },
     /**
      * Swings the tow truck's wheel-lift from folded up (0) down to the ground and out (1): it turns
      * down over the first part of the way and slides out over the rest. `raise` takes it up from
-     * the ground (0) to carry a car (1). Other vehicles have none.
+     * the ground (0) to carry a car (1). `further` slides it that many metres further out, for the
+     * long nose of a bus or a lorry, turned down and up a little less so its forks still come to
+     * the ground and lift the wheels as high. Other vehicles have none.
      */
-    setLift(amount, raise = 0) {
+    setLift(amount, raise = 0, further = 0) {
       if (!current.lift) return;
-      const { folded, down, up, reach } = current.spec.lift;
+      const { folded, fork, reach } = current.spec.lift;
+      let { down, up } = current.spec.lift;
+      if (further > 0) {
+        const span = fork[1] + reach;
+        down = Math.asin((Math.sin(down) * span) / (span + further));
+        up = Math.asin((Math.sin(up) * span) / (span + further));
+      }
       const ease = t => (1 - Math.cos(Math.PI * THREE.MathUtils.clamp(t, 0, 1))) / 2;
       current.lift.root.rotation.x = folded + (down - folded) * ease(amount / 0.6) + (up - down) * ease(raise);
-      current.lift.slide.position.z = reach * ease((amount - 0.5) / 0.5);
+      const out = (reach + further) * ease((amount - 0.5) / 0.5);
+      current.lift.slide.position.z = out;
+      // The inner stage shows once the slide is out further than the arm holds it.
+      const { stage } = current.lift;
+      stage.visible = out > reach + 0.05;
+      stage.position.z = 0.6;
+      stage.scale.z = Math.max(0.01, out - 0.5);
     },
     /**
      * Where the middle of a tyre of `radius` sits in the tow truck's wheel-lift as it is drawn, in

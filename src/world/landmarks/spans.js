@@ -4,6 +4,7 @@
 // roofed timber bridge over the foothills' stream.
 import * as THREE from 'three';
 import { createRandom, lerp, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { LAKELAND, SPANS } from '../layout.js';
 import { spanLevel, terrainHeight, waterLevel } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
@@ -135,11 +136,13 @@ function stringers(parts, frame, sides, thickness = 0.36) {
  * the bed of the lake, with a log along each edge to keep the wheels on, and a mooring post
  * standing up from every other pair of piles so the way across shows from far off.
  */
-function causeway(span, parts, obstacles, random) {
+function* causeway(span, parts, obstacles, random) {
   const frame = frameOf(span);
   const half = span.width / 2;
   planks(parts, span, frame, random);
+  yield 'planks';
   stringers(parts, frame, [-(half - 0.7), 0, half - 0.7]);
+  yield 'stringers';
   const bents = Math.round(frame.length / 5.5);
   for (let i = 0; i <= bents; i++) {
     const s = (i / bents) * frame.length;
@@ -154,7 +157,9 @@ function causeway(span, parts, obstacles, random) {
     }
     const [left, right] = [frame.at(s, -half - 0.3), frame.at(s, half + 0.3)];
     parts.beam({ ...left, y: left.y - 0.62 }, { ...right, y: right.y - 0.62 }, 0.3, BEAM);
+    if (i % 4 === 3) yield 'bents';
   }
+  yield 'bents';
   // The logs along the edges, in lengths that butt up to one another.
   const kerb = 0.3;
   const line = half - kerb / 2 - 0.02;
@@ -180,11 +185,13 @@ function causeway(span, parts, obstacles, random) {
  * start from the ground under each post, and each bent is solid from the ground up to just under
  * the deck, so a car on the ravine floor goes round it and never between its posts.
  */
-function trestle(span, parts, obstacles, random) {
+function* trestle(span, parts, obstacles, random) {
   const frame = frameOf(span);
   const half = span.width / 2;
   planks(parts, span, frame, random);
+  yield 'planks';
   stringers(parts, frame, [-(half - 0.8), 0, half - 0.8], 0.42);
+  yield 'stringers';
   const bents = Math.round(frame.length / 7.5);
   for (let i = 0; i <= bents; i++) {
     const s = (i / bents) * frame.length;
@@ -213,7 +220,9 @@ function trestle(span, parts, obstacles, random) {
       const [a, b] = posts.map(post => post.foot);
       obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.32, top: Math.min(a.y, b.y) - 0.2 });
     }
+    if (i % 3 === 2) yield 'bents';
   }
+  yield 'bents';
   const panels = Math.round(frame.length / 2.6);
   for (const side of [-1, 1]) {
     const offset = side * (half + 0.05);
@@ -232,6 +241,7 @@ function trestle(span, parts, obstacles, random) {
       }
       previous = { top, mid };
     }
+    yield 'rails';
   }
   // The rails splay out at each end, to a last post on the bank, which over a ravine goes down to
   // the ground wherever the bank falls away under it.
@@ -254,7 +264,7 @@ const speckle = (x, y, z) => Math.abs(Math.sin(x * 12.9898 + y * 78.233 + z * 37
  * stones round the arch on each face, the gravel road over the top and a parapet along each side.
  * Its deck runs straight, so it is built square to the line between its two ends.
  */
-function arch(span, parts, obstacles) {
+function* arch(span, parts, obstacles) {
   const frame = frameOf(span);
   const { length } = frame;
   const [first, last] = [frame.at(0), frame.at(length)];
@@ -299,6 +309,7 @@ function arch(span, parts, obstacles) {
     alongBody(-depth / 2, new THREE.ExtrudeGeometry(body, { depth, bevelEnabled: false, curveSegments: 1 })),
     stoneFor,
   );
+  yield 'arch';
   // The ring of paler stones round the arch, on the face each side, sunk a little into it.
   for (const face of [-1, 1]) {
     const ring = new THREE.Shape();
@@ -315,6 +326,7 @@ function arch(span, parts, obstacles) {
       ARCH_STONE,
     );
   }
+  yield 'arch';
   // The road over the top in short slabs, and a parapet along each side with a coping on it. Each
   // slab runs a little over the next and sinks into the masonry, so no two faces share a plane.
   const step = 1.6;
@@ -329,6 +341,7 @@ function arch(span, parts, obstacles) {
       parts.beam({ ...pa, y: deck(along) + 1 }, { ...pb, y: deck(more) + 1 }, wall + 0.12, COPING, 0.14);
     }
   }
+  yield 'arch';
   // A pier at each end of each parapet, down into the bank.
   for (const end of [-1, 1]) {
     for (const side of [-1, 1]) {
@@ -343,6 +356,7 @@ function arch(span, parts, obstacles) {
       });
     }
   }
+  yield 'arch';
   // The parapets splay out at each end, down to the verge.
   // The coping runs a little past the end of the wall under it, so their ends are not one face.
   for (const { from, to } of wings(span, frame, span.width / 2 + wall / 2)) {
@@ -430,12 +444,14 @@ export function bridgeLight(x, z) {
  * 4.6 m clear over the deck and the deck's full width inside, and a little turret on the ridge.
  * Both ends are open to the daylight. The walls splay out at each end, to a last post on the bank.
  */
-function covered(span, parts, obstacles, random) {
+function* covered(span, parts, obstacles, random) {
   const frame = frameOf(span);
   const half = span.width / 2;
   const { clear: CLEAR, pitch: PITCH, overhang } = COVERED;
   planks(parts, span, frame, random);
+  yield 'planks';
   stringers(parts, frame, [-(half - 0.8), 0, half - 0.8], 0.42);
+  yield 'stringers';
   const bents = Math.max(2, Math.round(frame.length / 7));
   for (let i = 0; i <= bents; i++) {
     const s = (i / bents) * frame.length;
@@ -447,6 +463,7 @@ function covered(span, parts, obstacles, random) {
       if (top.y - bed > 1) parts.beam({ ...top, y: bed }, { ...top, y: top.y - 0.6 }, 0.38, BEAM);
     }
   }
+  yield 'bents';
   // The abutments: a block of stone beside the deck at each end, from the bank up to a little above the deck, capped.
   for (const end of [0, frame.length])
     for (const side of [-1, 1]) {
@@ -463,6 +480,7 @@ function covered(span, parts, obstacles, random) {
       parts.box(1.3, p.y + 0.45 - bed, 3.4, stone, { x: p.x, y: (p.y + 0.45 + bed) / 2, z: p.z, ry: frame.yaw(end) });
       parts.box(1.2, 0.18, 3.3, COPING, { x: p.x, y: p.y + 0.46, z: p.z, ry: frame.yaw(end) });
     }
+  yield 'ends';
   const bays = Math.max(4, Math.round(frame.length / 2.8));
   const bay = frame.length / bays;
   for (let i = 0; i <= bays; i++) {
@@ -480,6 +498,7 @@ function covered(span, parts, obstacles, random) {
     }
     parts.beam({ ...ridge, y: ridge.y + CLEAR + 0.2 }, { ...ridge, y: ridgeY }, 0.14, BEAM, 0.14);
   }
+  yield 'bays';
   // The walls, bay by bay: upright boards to 1.25 m, braces crossing over the long window above them,
   // and a band of boards under the eaves.
   for (const side of [-1, 1]) {
@@ -548,6 +567,7 @@ function covered(span, parts, obstacles, random) {
       });
     }
   }
+  yield 'sides';
   // The ridge's cap, and the turret on it: a louvred box under a little hipped roof.
   const [top0, top1] = [-0.8, frame.length + 0.8].map(s => frame.at(Math.min(Math.max(s, 0), frame.length)));
   const ridgeUp = CLEAR + 0.55 + PITCH + 0.18;
@@ -590,9 +610,12 @@ function covered(span, parts, obstacles, random) {
 const BUILDERS = { pier: causeway, trestle, arch, covered };
 
 /** Builds one of the long bridges into `group`, and adds what keeps the car on it to `obstacles`. */
-export function buildSpan(span, group, obstacles) {
+export const buildSpan = (span, group, obstacles) => runToEnd(spanSlices(span, group, obstacles));
+
+/** The same, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* spanSlices(span, group, obstacles) {
   const parts = new PartsBuilder();
-  BUILDERS[span.style](span, parts, obstacles, createRandom(311 + span.id.length * 17));
+  yield* BUILDERS[span.style](span, parts, obstacles, createRandom(311 + span.id.length * 17));
   const mesh = parts.mesh();
   group.add(mesh);
   // The camera keeps out of the roofed bridge's roof, and under it.

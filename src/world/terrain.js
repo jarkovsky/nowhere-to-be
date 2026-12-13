@@ -1,6 +1,7 @@
 // The height field shared by the ground mesh, the car and everything placed on the ground, and
 // the questions asked of it. Heights live on a grid that is fine across the valley floor, a little
 // coarser out in the outlands and coarse under the distant mountains (see heightfield.js).
+import * as THREE from 'three';
 import { clamp, lerp, smoothstep, valueNoise } from '../core/math.js';
 import { BoulderField } from './boulderfield.js';
 import {
@@ -34,6 +35,8 @@ import {
   inRocktown,
   inFoothills,
   inForest,
+  GORGE,
+  inGorge,
   ROCK_GATE,
   ROCK_FIN,
   FJORD,
@@ -80,6 +83,7 @@ const {
   tunnel: tunnelBox,
   mountains: mountainsBox,
   east: eastBox,
+  gorge: gorgeBox,
   pondLevels,
   riverWater,
   creekBed,
@@ -122,6 +126,7 @@ function gridBefore(ix, iz) {
     mountainsBox,
     forestBox,
     eastBox,
+    gorgeBox,
   ]) {
     if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) return before[(iz - iz0) * columns + ix - ix0];
   }
@@ -162,6 +167,7 @@ export function placementHeight(x, z) {
     mountainsBox,
     forestBox,
     eastBox,
+    gorgeBox,
   ]) {
     if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) continue;
     const u = gx - ix;
@@ -252,6 +258,9 @@ export function waterLevel(x, z) {
   }
   // And the forest's lake, the pools on its bog, its canal and the pool at the canal's end.
   if (inForest(x, z, -4)) level = Math.max(level, forestWater(x, z));
+  // The gorge's reservoir lies wherever its ground is below the water, upstream of the dam.
+  if (inGorge(x, z, -4) && sampleGrid(x, z) < GORGE.level + 0.3 && GORGE.waterOut(x, z) < 8)
+    level = Math.max(level, GORGE.level);
   PONDS.forEach((pond, i) => {
     if (Math.hypot(x - pond.x, z - pond.z) < pond.radius + 2) level = Math.max(level, pondLevels[i]);
   });
@@ -428,6 +437,17 @@ export function jettyHeight(x, z) {
   return JETTY_DECK;
 }
 
+/**
+ * The top of the gorge's dam's crest at a point, level from one parapet to the other, or null off
+ * it: the ground's grid is coarse there, and its edges fall away down the faces.
+ */
+function damCrest(x, z) {
+  const { dam } = GORGE;
+  if (Math.abs(z - dam.cz) > 70 || x < dam.cx - dam.r - 8 || x > dam.cx - dam.r * 0.88) return null;
+  const { out, turn } = dam.local(x, z);
+  return Math.abs(out) <= dam.half && Math.abs(turn) <= dam.to ? dam.crest : null;
+}
+
 // --- The ferry quay, and decks that move ---------------------------------------------------
 
 /** Top of the steel ramp out from the ferry quay at a point, or null off it. */
@@ -585,6 +605,26 @@ export function placeBoulder(geometry, elements) {
 /** The climb of a boulder drawn as `geometry` at the matrix `elements`, without setting it down. */
 export function boulderClimb(geometry, elements) {
   return BOULDERS.climb(geometry, elements);
+}
+
+/**
+ * Sets `pieces` drawn where they stand, their corners already where they are in the world (as the
+ * parts a PartsBuilder collects are), in the height field together as one boulder about (x, z), if
+ * they are low enough: a stump, a stepping stone, a wheel lying in the grass. Returns their climb.
+ */
+export function placeDrawn(x, z, ...pieces) {
+  const corners = pieces.flatMap(piece => {
+    const position = (piece.index ? piece.toNonIndexed() : piece).attributes.position;
+    return Array.from({ length: position.count }, (_, i) => [
+      position.getX(i) - x,
+      position.getY(i),
+      position.getZ(i) - z,
+    ]);
+  });
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
+  shape.setIndex(corners.map((_, i) => i));
+  return placeBoulder(shape, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1]);
 }
 
 /** How far the boulders and stones raise the surface above the ground at a point: 0 off them. */
@@ -750,6 +790,7 @@ export function drivingHeight(x, z, from = -Infinity) {
     terrainHeight(x, z) + Math.max(rockHeight(x, z), heapHeight(x, z), boulderLift(x, z)) + rutHeight(x, z);
   const deck =
     bridgeHeight(x, z) ??
+    damCrest(x, z) ??
     spanHeight(x, z, from) ??
     jettyHeight(x, z) ??
     quayHeight(x, z) ??

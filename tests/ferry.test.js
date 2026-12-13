@@ -543,3 +543,26 @@ function ferryRoutesOf(ferry) {
   const { x, z, heading } = ferry.getState().island;
   return { dock: { x, z, heading } };
 }
+
+test('the headlamps of a car aboard reach no further than the closed end it faces, and on out once it opens', async () => {
+  const THREE = await import('three');
+  const { createFerry: createFerries } = await import('../src/world/ferry.js');
+  const ferries = createFerries(new THREE.Scene(), { onHorn() {} });
+  ferries.dock(2);
+  const pose = { ...ferries.getState().island, hull: ISLAND_HULL };
+  // Well in on the deck from the quay, facing the bow, which is shut.
+  const end = pose.quayEnd;
+  const { x, z } = toWorld(pose, 0, end * (ISLAND_HULL.halfLength - 20));
+  const car = { x, z, heading: pose.heading + (end > 0 ? 0 : Math.PI), speed: 0 };
+  ferries.update(STEP, { player: car, corners: [], listener: car });
+  const ahead = 2 * ISLAND_HULL.halfLength - 20;
+  const reach = ferries.lampReach(car);
+  assert.ok(
+    reach > ahead - 2 && reach <= ahead + 0.5,
+    `the lamps reach ${reach.toFixed(1)} m, the bow ${ahead.toFixed(1)} m ahead`,
+  );
+  // Turned round to face the open ramp at the quay, and off the deck, they reach as far as ever.
+  assert.equal(ferries.lampReach({ ...car, heading: car.heading + Math.PI }), Infinity);
+  const [qx, qz] = [pose.x + (x - pose.x) * 10, pose.z + (z - pose.z) * 10];
+  assert.equal(ferries.lampReach({ ...car, x: qx, z: qz }), Infinity);
+});

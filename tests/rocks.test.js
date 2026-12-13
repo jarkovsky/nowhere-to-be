@@ -10,6 +10,8 @@ import { createDrivingWorld } from '../src/world/drivable.js';
 import { buildLandmarks, insideTunnel } from '../src/world/landmarks/index.js';
 import { ROCKTOWN, STALL_ZONES, TRACKS, WINCH_ANCHORS, GRAVEL_HALF_WIDTH } from '../src/world/layout.js';
 import { createPath, headingOf } from '../src/world/path.js';
+import { WETNESS } from '../src/world/detail.js';
+import { dryRockMaterial, rockMaterial } from '../src/world/rocks.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { ROCK_RAILS, rocktownIsClear, rocktownTakes } from '../src/world/rocktown.js';
 import {
@@ -339,8 +341,12 @@ test('the tunnel of rock: 22 m of roof over the track, walls that are solid, wid
   const group = landmarks.places.rocktunnel.group;
   const roof = [];
   group.traverse(o => o.isMesh && roof.push(o));
-  assert.equal(roof.length, 1);
-  assert.ok(landmarks.occluders.includes(roof[0]), 'the camera keeps out of the roof');
+  // The rock open to the rain, and the walls and the slabs' undersides inside, which stay dry.
+  assert.equal(roof.length, 2);
+  assert.ok(
+    roof.every(mesh => landmarks.occluders.includes(mesh)),
+    'the camera keeps out of the roof',
+  );
   for (let along = -ROOFED + 1; along <= ROOFED - 1; along += 1) {
     const p = loop.at(TUNNEL_AT + along);
     for (const side of [-1, 1]) {
@@ -368,8 +374,9 @@ test('the tunnel of rock: 22 m of roof over the track, walls that are solid, wid
       const [x, z] = [p.x - p.dz * across, p.z + p.dx * across];
       const floor = terrainHeight(x, z);
       raycaster.set(new THREE.Vector3(x, floor + 1.2, z), new THREE.Vector3(0, 1, 0));
-      const hit = raycaster.intersectObject(roof[0], false)[0];
+      const hit = raycaster.intersectObjects(roof, false)[0];
       assert.ok(hit, `no roof over ${across} m across at ${along}`);
+      assert.equal(hit.object.material, dryRockMaterial, `the roof is dry ${across} m across at ${along}`);
       assert.ok(
         hit.distance > 4,
         `the roof is ${hit.distance.toFixed(1)} m over the floor, ${across} m across at ${along}`,
@@ -451,4 +458,40 @@ test('the falls have a tower either side of the foot of them, and people climb o
   let people = 0;
   landmarks.places.rockfolk.group.traverse(o => o.isMesh && people++);
   assert.ok(people >= 5, `${people} meshes of people, rope and bridge`);
+});
+
+test("in the rain the boulders, the cliffs and the quarry's faces and blocks get wet with the ground, but not the rock under cover", () => {
+  /** True if `material` darkens and shines with the ground's wetness, as the renderer would build its shaders. */
+  const wets = material => {
+    const shader = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.lambert.vertexShader,
+      fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
+    };
+    material.onBeforeCompile?.(shader);
+    return (
+      shader.uniforms.wetness === WETNESS &&
+      shader.fragmentShader.includes('diffuseColor.rgb *= 1.0 - wetness') &&
+      shader.fragmentShader.includes('outgoingLight += hazeColor')
+    );
+  };
+  assert.ok(wets(rockMaterial), 'the rock');
+  assert.ok(!wets(dryRockMaterial), 'the rock under cover');
+  // The boulders all over the world, the cliffs and the rock town's towers are drawn with it.
+  const rock = [];
+  scene.traverse(mesh => mesh.isMesh && mesh.material === rockMaterial && rock.push(mesh));
+  assert.ok(rock.length > 20, `${rock.length} meshes of rock`);
+  for (const name of ['waterfall', 'beckfalls', 'rocktunnel']) {
+    const found = [];
+    landmarks.places[name].group.traverse(mesh => mesh.isMesh && mesh.material === rockMaterial && found.push(mesh));
+    assert.ok(found.length > 0, `${name}: no wet rock`);
+  }
+  // The quarry's benches, its heap of blasted rock and its cut blocks, those on the wagon too.
+  const quarry = [];
+  landmarks.places.quarry.group.traverse(mesh => mesh.isMesh && wets(mesh.material) && quarry.push(mesh));
+  assert.ok(quarry.length >= 3, `${quarry.length} wet meshes in the quarry`);
+  assert.ok(
+    quarry.some(mesh => mesh.isInstancedMesh),
+    'the blocks on the wagon',
+  );
 });

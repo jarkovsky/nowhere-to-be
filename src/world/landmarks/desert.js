@@ -14,6 +14,7 @@ import { boulderGeometry } from '../rocks.js';
 import { ribbonGeometry, ribbonMesh } from '../scenery.js';
 import { dryTuftGeometry } from '../sand.js';
 import { createPath, headingOf } from '../path.js';
+import { roofOverBox } from '../roofs.js';
 import { camperVan, createVehicle } from '../../vehicles/traffic.js';
 import { framer } from './frame.js';
 
@@ -455,9 +456,10 @@ const WHITE = '#f2efe6';
 /**
  * The petrol station beside the outer road: a concrete forecourt out to the road's edge, a pump
  * island under a canopy, a little shop behind, and a tall sign with a pump on it by the road. Its
- * lights come on at night (`glow`). Returns the camper van parked at the pump.
+ * lights come on at night (`glow`). Its canopy goes in `shelters` (see world/roofs.js). Returns the
+ * camper van parked at the pump.
  */
-function petrolStation(scene, parts, glow, obstacles) {
+function petrolStation(scene, parts, glow, obstacles, shelters) {
   const { station } = DESERT;
   const frame = framer(station);
   const { at, local, rotation } = frame;
@@ -496,6 +498,11 @@ function petrolStation(scene, parts, glow, obstacles) {
     { ...local(0, island), radius: 1 },
   );
   for (const lx of [-4.6, 4.6]) obstacles.push({ ...local(lx, island), radius: 0.4 });
+  // The canopy keeps the rain off the island and the cars at it.
+  const floor = at(0, 0, 0).y;
+  shelters.push(
+    roofOverBox({ ...local(0, island), halfX: 6.55, halfZ: 4.05, rotation, floor, height: () => floor + 4.85 }),
+  );
 
   // The shop behind, with a big window onto the forecourt.
   const shop = -8;
@@ -679,13 +686,15 @@ export function buildDesert(scene, obstacles) {
       i ? { width: 4.6, depth: 4, height: 2.7 } : { width: 6, depth: 4.6, height: 3.1 },
     ),
   );
-  details.add(petrolStation(scene, parts, glow, obstacles).root);
+  const shelters = [];
+  details.add(petrolStation(scene, parts, glow, obstacles, shelters).root);
   scene.add(parts.mesh(), glow.mesh({ material: lit, castShadow: false }));
   const tumbleweeds = createTumbleweeds(scene);
 
   let time = 0;
   return {
     occluders: buttes.occluders,
+    shelters,
     update(dt, night, player) {
       time += dt;
       details.visible = !player || Math.hypot(player.x - DESERT.x, player.z - DESERT.z) < DETAIL_RANGE;

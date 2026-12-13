@@ -7,6 +7,7 @@
 // POND_HERON in critterplaces.js.)
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, gableEnds, gableRoof, localFrame } from '../build.js';
@@ -109,12 +110,17 @@ function addOak(parts, random, x, z) {
   }
 }
 
-export function buildFootPonds(group, obstacles) {
+/** Builds it all at once (see footPondsSlices). */
+export const buildFootPonds = (group, obstacles) => runToEnd(footPondsSlices(group, obstacles));
+
+/** Builds the ponds, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* footPondsSlices(group, obstacles) {
   const random = createRandom(4129);
   const parts = new PartsBuilder();
 
   // Reeds and bulrushes round each rim, in clumps, none where the track runs by.
-  ponds.forEach(p => {
+  let clumps = 0;
+  for (const p of ponds) {
     for (let angle = 0; angle < Math.PI * 2; angle += 0.09) {
       if (random() < 0.45) continue;
       const rim = shore(p, angle + random() * 0.05);
@@ -137,8 +143,10 @@ export function buildFootPonds(group, obstacles) {
         if (k === 0 && random() < 0.5)
           parts.box(0.09, 0.3, 0.09, '#5b3d22', { x: w.x + ox, y: root + height - 0.1, z: w.z + oz });
       }
+      if (++clumps % 8 === 0) yield 'reeds';
     }
-  });
+  }
+  yield 'ponds';
 
   // A sluice box in each bund, on the rim of the pond nearest the next, a little off the track.
   ponds.forEach((p, i) => {
@@ -164,6 +172,7 @@ export function buildFootPonds(group, obstacles) {
     parts.box(0.5, 0.06, 0.06, '#2e2926', { x: w.x, y: base + 1.5, z: w.z, ry: yaw });
     obstacles.push({ x: w.x, z: w.z, radius: 1.0 });
   });
+  yield 'sluices';
 
   // Old oaks along the bund below the middle pond, well off the track.
   {
@@ -179,8 +188,10 @@ export function buildFootPonds(group, obstacles) {
       obstacles.push({ x: q.x, z: q.z, radius: 0.8 });
       oaks.push(q);
       placed++;
+      yield 'oaks';
     }
   }
+  yield 'oaks';
 
   // The fisherman's hut and the net frame beside it, on dry ground by the top pond, off the track.
   {
@@ -246,6 +257,7 @@ export function buildFootPonds(group, obstacles) {
       obstacles.push({ ax: f0.x, az: f0.z, bx: f1.x, bz: f1.z, radius: 0.5 });
     }
   }
+  yield 'hut';
 
   // The punt, lying at the edge of the middle pond.
   {
@@ -272,9 +284,10 @@ export function buildFootPonds(group, obstacles) {
       obstacles.push({ x: w.x, z: w.z, radius: 1.3 });
     }
   }
+  yield 'punt';
 
   // An angler on a stool by each pond, off the track and well up on dry ground.
-  ponds.forEach((p, i) => {
+  for (const [i, p] of ponds.entries()) {
     let best = null;
     for (let angle = 0; angle < Math.PI * 2; angle += 0.06) {
       const rim = shore(p, angle);
@@ -286,12 +299,14 @@ export function buildFootPonds(group, obstacles) {
       const turn = Math.abs(Math.sin((angle - aim) / 2));
       if (!best || turn < best.turn) best = { a, c, angle, turn, dist };
     }
-    if (!best) return;
+    if (!best) continue;
     const w = world(best.a, best.c);
     const toward = FOOTHILLS.along(p.a - best.a, p.c - best.c);
     addAngler(parts, w.x, w.z, Math.atan2(toward[0], toward[1]), ['#4f7a8a', '#b0603a', '#6a8a52'][i], p.level);
     obstacles.push({ x: w.x, z: w.z, radius: 0.55 });
-  });
+    yield 'anglers';
+  }
+  yield 'anglers';
 
   const mesh = parts.mesh();
   mesh.name = 'ponds';

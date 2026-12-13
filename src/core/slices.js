@@ -2,6 +2,9 @@
 // seams between its parts: the tests and the tools run it to the end at once, and the game runs it
 // a slice at a time with a turn of the browser between, so the page doesn't freeze while it is built.
 
+/** True for what a build in slices gives: a generator, to be run to the end or a slice at a time. */
+export const inSlices = made => typeof made?.next === 'function' && typeof made[Symbol.iterator] === 'function';
+
 /** Runs `slices` to the end at once and gives what it returns. */
 export function runToEnd(slices) {
   let step = slices.next();

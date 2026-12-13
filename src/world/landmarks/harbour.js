@@ -1,16 +1,18 @@
 // The harbour on the east coast and the sea round it (see HARBOUR, SEA and coastAt in layout.js):
-// the sea itself, out past the edge of the world to the haze; the quays' concrete walls with a low
-// kerb along every edge; the dry dock's stepped sides, the parapet along its ramp and its gates;
-// the slipway with its rails; the breakwater's rock and the low walls along its road; the rails the
-// cranes run on; the container stacks; the ferry quay; and the petrol station's pump. The ships,
-// the cranes, the buildings and the ferry that sails to the island are not built here.
+// the sea itself, out past the edge of the world to the haze; the quays' concrete walls with a
+// timber rail at bumper height along every edge; the dry dock's stepped sides, the parapet along
+// its ramp and its gates; the slipway with its rails; the breakwater's rock and the low walls along
+// its road; the rails the cranes run on; the container stacks; the ferry quay; and the petrol
+// station's pump. The ships, the cranes, the buildings and the ferry that sails to the island are
+// not built here.
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, HARBOUR_QUAY, PUMPS, SEA, coastAt } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
-import { harbourRoads } from '../scenery.js';
+import { harbourRoadSlices } from '../scenery.js';
 import { framer } from './frame.js';
 import { ferryQuay } from './fjord.js';
 
@@ -22,10 +24,21 @@ const RUST = '#7a5a46';
 const ROCK = ['#5f6061', '#6b6b68', '#56585a', '#74716b'];
 const CONTAINERS = ['#9a4a3c', '#3f6688', '#5c7a52', '#b08a4a', '#7b8288', '#8a5a3e', '#4e5f73', '#a5643f'];
 
-/** How high a kerb stands, how wide it is and how far in from the edge it runs. */
-const KERB_HEIGHT = 0.28;
-const KERB_WIDTH = 0.36;
+/** How far in from a quay's edge the line that holds a car runs, with whatever stands along it. */
 const KERB_IN = 0.4;
+/**
+ * The timber rail along the harbour's quays: how high its top stands above the quay, how wide and
+ * deep the timber is, and how far apart the concrete blocks it rests on are.
+ */
+const RAIL = { top: 0.55, width: 0.3, depth: 0.25, step: 3.2 };
+const TIMBER = '#6c5844';
+/**
+ * The posts and chain along the island's quays: how tall a post is and how far apart they stand,
+ * and how high the chain hangs from them and sags to between them.
+ */
+const CHAIN = { post: 0.85, step: 2.4, high: 0.7, low: 0.5 };
+const POST = '#34383a';
+const LINKS = '#3e4142';
 
 /**
  * The sea: one flat sheet at its level from the shore out far beyond the edge of the world, so the
@@ -62,20 +75,57 @@ export function buildSea(group) {
   group.add(sea);
 }
 
+/** Which way is out to the water from the edge `a` to `b`: the side the ground falls away to. */
+function waterSide({ a, b }) {
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  const [dx, dz] = [(b.x - a.x) / length, (b.z - a.z) / length];
+  const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+  const side = terrainHeight(mid.x + dz * 3, mid.z - dx * 3) < terrainHeight(mid.x - dz * 3, mid.z + dx * 3) ? 1 : -1;
+  return { x: dz * side, z: -dx * side };
+}
+
 /**
- * The walls and kerbs along quay edges (HARBOUR.edges or ISLAND.edges): along each a concrete face
- * from below the water, or from the floor of the dock, up to the quay, a coping along its top and a
- * low kerb a little in from it, which is solid. The side the ground falls away to is the water's.
+ * Where the line `inset` in from an edge on the quay (`n` its way out to the water) meets the line
+ * as far in from another edge (`others`, each with its own `n`) that ends where it does, at `end`,
+ * and turns away from it there; null if none does.
  */
-export function quayEdges(parts, obstacles, edges, { top = SEA.quay } = {}) {
+function meeting(end, n, others, inset) {
+  for (const other of others) {
+    const m = other.n;
+    if (
+      Math.hypot(other.a.x - end.x, other.a.z - end.z) > 0.5 &&
+      Math.hypot(other.b.x - end.x, other.b.z - end.z) > 0.5
+    )
+      continue;
+    // From the end of this line, along it, to where it crosses the other.
+    const [dx, dz] = [-n.z, n.x];
+    const across = dx * m.x + dz * m.z;
+    if (Math.abs(across) < 0.1) continue;
+    const t = (inset * (n.x * m.x + n.z * m.z - 1)) / across;
+    return { x: end.x - n.x * inset + dx * t, z: end.z - n.z * inset + dz * t };
+  }
+  return null;
+}
+
+/**
+ * The walls along quay edges (HARBOUR.edges or ISLAND.edges): along each a concrete face from below
+ * the water, or from the floor of the dock, up to the quay, and a coping along its top. A little in
+ * from it the car is held by a solid line, and something that looks as if it would hold a car stands
+ * along it: on the harbour's working quays a heavy timber rail on concrete blocks at bumper height
+ * (`guard` 'rail'), on the island's quays stout posts with a chain hung between them ('chain'). The
+ * side the ground falls away to is the water's.
+ */
+export function quayEdges(parts, obstacles, edges, { top = SEA.quay, guard = 'rail' } = {}) {
+  const posts = new Set();
   // The dry dock's ramp has a wall of its own (see dryDock).
-  for (const { a, b } of edges.filter(({ kind }) => kind !== 'ramp')) {
+  const along = edges.filter(({ kind }) => kind !== 'ramp').map(edge => ({ ...edge, n: waterSide(edge) }));
+  for (const edge of along) {
+    const { a, b, n } = edge;
     const length = Math.hypot(b.x - a.x, b.z - a.z);
     const [dx, dz] = [(b.x - a.x) / length, (b.z - a.z) / length];
     const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
     // Which side is the water's, and how far down the wall goes there.
-    const side = terrainHeight(mid.x + dz * 3, mid.z - dx * 3) < terrainHeight(mid.x - dz * 3, mid.z + dx * 3) ? 1 : -1;
-    const [nx, nz] = [dz * side, -dx * side];
+    const [nx, nz] = [n.x, n.z];
     let low = top;
     for (let t = 0; t <= 1; t += 0.1) {
       low = Math.min(low, terrainHeight(lerp(a.x, b.x, t) + nx * 3, lerp(a.z, b.z, t) + nz * 3));
@@ -86,9 +136,7 @@ export function quayEdges(parts, obstacles, edges, { top = SEA.quay } = {}) {
     const wall = { x: mid.x + nx * 0.2, z: mid.z + nz * 0.2 };
     parts.box(1, top + 0.02 - bottom, length, CONCRETE, { x: wall.x, y: (top + 0.02 + bottom) / 2, z: wall.z, ry });
     parts.box(1.1, 0.12, length, COPING, { x: wall.x, y: top + 0.06, z: wall.z, ry });
-    // The kerb, and the line it holds against what is on the quay.
-    const kerb = { x: mid.x - nx * KERB_IN, z: mid.z - nz * KERB_IN };
-    parts.box(KERB_WIDTH, KERB_HEIGHT, length, KERB, { x: kerb.x, y: top + KERB_HEIGHT / 2, z: kerb.z, ry });
+    // The line that holds the car.
     obstacles.push({
       ax: a.x - nx * KERB_IN,
       az: a.z - nz * KERB_IN,
@@ -97,19 +145,95 @@ export function quayEdges(parts, obstacles, edges, { top = SEA.quay } = {}) {
       radius: 0.3,
       base: top - 2,
     });
+    // What stands along it runs on round a corner to meet what stands along the next edge.
+    const others = along.filter(other => other !== edge);
+    const from = meeting(a, n, others, KERB_IN) ?? { x: a.x - nx * KERB_IN, z: a.z - nz * KERB_IN };
+    const to = meeting(b, n, others, KERB_IN) ?? { x: b.x - nx * KERB_IN, z: b.z - nz * KERB_IN };
+    if (guard === 'chain') chainAlong(parts, from, to, top, posts);
+    else railAlong(parts, from, to, top);
+  }
+}
+
+/** The timber rail from `from` to `to` at the height `top`, on concrete blocks, its ends a little past both. */
+function railAlong(parts, from, to, top, ends = [true, true]) {
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  const [ux, uz] = [(to.x - from.x) / length, (to.z - from.z) / length];
+  const ry = Math.atan2(ux, uz);
+  // Past each end by half its width, so two rails meeting at a corner close it.
+  const [back, on] = [ends[0] ? RAIL.width / 2 : 0, ends[1] ? RAIL.width / 2 : 0];
+  const reach = length + back + on;
+  const middle = (on - back) / 2;
+  parts.box(RAIL.width, RAIL.depth, reach, TIMBER, {
+    x: (from.x + to.x) / 2 + ux * middle,
+    y: top + RAIL.top - RAIL.depth / 2,
+    z: (from.z + to.z) / 2 + uz * middle,
+    ry,
+  });
+  const blocks = Math.max(1, Math.round((length - 0.6) / RAIL.step));
+  const block = RAIL.top - RAIL.depth + 0.02;
+  for (let k = 0; k <= blocks; k++) {
+    const t = 0.3 + ((length - 0.6) * k) / blocks;
+    parts.box(RAIL.width + 0.12, block, 0.42, KERB, { x: from.x + ux * t, y: top + block / 2, z: from.z + uz * t, ry });
+  }
+}
+
+/** Posts from `from` to `to` at the height `top`, with a chain hung between each two; none twice where two edges meet. */
+function chainAlong(parts, from, to, top, posts) {
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  const spans = Math.max(1, Math.round(length / CHAIN.step));
+  const at = k => ({ x: lerp(from.x, to.x, k / spans), z: lerp(from.z, to.z, k / spans) });
+  for (let k = 0; k <= spans; k++) {
+    const p = at(k);
+    const key = `${Math.round(p.x * 10)},${Math.round(p.z * 10)}`;
+    if (!posts.has(key)) {
+      posts.add(key);
+      parts.add(new THREE.CylinderGeometry(0.11, 0.13, CHAIN.post, 8), POST, { ...p, y: top + CHAIN.post / 2 });
+      parts.add(new THREE.CylinderGeometry(0.125, 0.125, 0.1, 8), COPING, { ...p, y: top + CHAIN.post - 0.16 });
+      parts.add(new THREE.SphereGeometry(0.12, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), POST, {
+        ...p,
+        y: top + CHAIN.post,
+      });
+    }
+    if (k === 0) continue;
+    const q = at(k - 1);
+    const sag = { x: (p.x + q.x) / 2, y: top + CHAIN.low, z: (p.z + q.z) / 2 };
+    parts.beam({ ...q, y: top + CHAIN.high }, sag, 0.05, LINKS);
+    parts.beam(sag, { ...p, y: top + CHAIN.high }, 0.05, LINKS);
   }
 }
 
 /**
- * The kerbs either side of a ferry quay's ramp run on to the ramp's rails, so no slot is left
- * between them.
+ * Either side of a ferry quay's ramp the line along the quay's edge runs on down to the ramp's
+ * girder, so no slot is left between them, with the rail or the chain along it.
  */
-export function rampKerbs(parts, obstacles, spec, top = SEA.quay) {
-  const { at, local } = framer(spec, top);
+export function rampKerbs(parts, obstacles, spec, { top = SEA.quay, guard = 'rail' } = {}) {
+  const { local } = framer(spec, top);
   for (const side of [-1, 1]) {
     const [a, b] = [local(side * 5.4, -KERB_IN), local(side * (spec.width / 2 + 0.15), spec.from - 0.4)];
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.3, base: top - 2 });
-    parts.box(KERB_WIDTH, KERB_HEIGHT, 1.6, KERB, at(side * 5.35, KERB_HEIGHT / 2 - 0.9, spec.from / 2 - 0.4));
+    // Down to the abutment the ramp rests on, a little below the quay, beside the girder.
+    const foot = Math.max(spec.low - 0.12, Math.min(top, terrainHeight(b.x, b.z)));
+    if (guard === 'chain') {
+      parts.add(new THREE.CylinderGeometry(0.11, 0.13, CHAIN.post, 8), POST, { ...b, y: foot + CHAIN.post / 2 });
+      const sag = { x: (a.x + b.x) / 2, y: (top + foot) / 2 + CHAIN.low, z: (a.z + b.z) / 2 };
+      parts.beam({ ...a, y: top + CHAIN.high }, sag, 0.05, LINKS);
+      parts.beam(sag, { ...b, y: foot + CHAIN.high }, 0.05, LINKS);
+    } else {
+      parts.beam(
+        { ...a, y: top + RAIL.top - RAIL.depth / 2 },
+        { ...b, y: foot + RAIL.top - RAIL.depth / 2 },
+        RAIL.width,
+        TIMBER,
+        RAIL.depth,
+      );
+      const block = RAIL.top - RAIL.depth + 0.02;
+      parts.box(RAIL.width + 0.12, block, 0.42, KERB, {
+        x: b.x,
+        y: foot + block / 2,
+        z: b.z,
+        ry: Math.atan2(b.x - a.x, b.z - a.z),
+      });
+    }
   }
 }
 
@@ -172,7 +296,7 @@ function dryDock(parts, obstacles) {
     rotation: 0,
     radius: 0.05,
   });
-  // The wall on the ramp's south side, holding up the quay, and the kerb along its top.
+  // The wall on the ramp's south side, holding up the quay, and the rail along its top.
   const southFace = rampZ1 + 0.2;
   for (let k = 0; k < pieces; k++) {
     const [xa, xb] = [lerp(x0, x1, k / pieces), lerp(x0, x1, (k + 1) / pieces)];
@@ -183,11 +307,7 @@ function dryDock(parts, obstacles) {
       z: (southFace + z1) / 2,
     });
   }
-  parts.box(x1 - x0, KERB_HEIGHT, KERB_WIDTH, KERB, {
-    x: (x0 + x1) / 2,
-    y: top + KERB_HEIGHT / 2,
-    z: southFace + 0.25,
-  });
+  railAlong(parts, { x: x0 - 0.4, z: southFace + 0.25 }, { x: x1, z: southFace + 0.25 }, top, [true, false]);
   obstacles.push({ ax: x0 - 0.4, az: southFace + 0.25, bx: x1, bz: southFace + 0.25, radius: 0.3 });
   // The gates at the sea end: a steel caisson, its top level with the quays, which keeps the sea out.
   parts.box(1.6, top + 0.3 - (floor - 1), z1 - z0, STEEL, {
@@ -225,12 +345,13 @@ function craneRail(parts, from, to) {
  * The breakwater: rough rock down both its sides into the sea and round its head, and a low wall
  * along each side of its road out to the head and round it.
  */
-function breakwater(parts, obstacles) {
+function* breakwater(parts, obstacles) {
   const { breakwater: path, mole } = HARBOUR;
   const random = createRandom(7311);
   const rock = new THREE.DodecahedronGeometry(1, 0);
   const end = path.at(path.length);
   const from = mole.from + 2;
+  let laid = 0;
   // The rock, tipped along the waterline either side and round the head.
   for (let s = from; s < path.length; s += 2.6) {
     for (const side of [-1, 1]) {
@@ -247,7 +368,9 @@ function breakwater(parts, obstacles) {
         rx: random() * 0.5,
       });
     }
+    if (++laid % 20 === 0) yield 'breakwater';
   }
+  yield 'breakwater';
   for (let a = 0; a < Math.PI * 2; a += 0.22) {
     const r = mole.head + 3.4 + random() * 1.2;
     const size = 1.4 + random() * 0.9;
@@ -261,7 +384,8 @@ function breakwater(parts, obstacles) {
       ry: random() * Math.PI,
     });
   }
-  // The walls along the road, from the kerbs along the quay's edge, where it leaves the quay, to
+  yield 'breakwater';
+  // The walls along the road, from the rails along the quay's edge, where it leaves the quay, to
   // the head, and round the head but for the way on to it.
   const wall = mole.half - 0.4;
   const height = 0.8;
@@ -286,6 +410,7 @@ function breakwater(parts, obstacles) {
       }
       previous = p;
     }
+    yield 'breakwater';
   }
   // Round the head, from one side's wall to the other's.
   const into = Math.atan2(-end.dz, -end.dx);
@@ -308,7 +433,7 @@ function breakwater(parts, obstacles) {
  * The container stacks: rows of boxes four long and ten across in each block, stacked one to four
  * high, each block solid.
  */
-function containers(parts, obstacles) {
+function* containers(parts, obstacles) {
   const random = createRandom(9047);
   const [width, length, height] = [2.44, 11.6, 2.6];
   for (const stack of HARBOUR.containers.stacks) {
@@ -327,6 +452,7 @@ function containers(parts, obstacles) {
           });
         }
       }
+      yield 'containers';
     }
     obstacles.push({ x: stack.x, z: stack.z, halfX: stack.halfX, halfZ: stack.halfZ, rotation: 0, radius: 0.1 });
   }
@@ -346,18 +472,33 @@ function pump(parts, obstacles) {
   obstacles.push({ x: p.x, z: p.z, halfX: 3.2, halfZ: 0.65, rotation: entry.frame.rotation, radius: 0.1 });
 }
 
-/** Everything of the harbour built here (see the top of this file), into `group`, with its solid parts added to `obstacles`. */
-export function buildHarbour(group, obstacles) {
+/** Builds it all at once (see harbourSlices). */
+export const buildHarbour = (group, obstacles) => runToEnd(harbourSlices(group, obstacles));
+
+/**
+ * Everything of the harbour built here (see the top of this file), into `group`, with its solid parts added to `obstacles`.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
+ */
+export function* harbourSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   quayEdges(parts, obstacles, HARBOUR.edges);
+  yield 'edges';
   rampKerbs(parts, obstacles, HARBOUR_QUAY);
+  yield 'ramps';
   dryDock(parts, obstacles);
+  yield 'dock';
   slipway(parts);
+  yield 'slipway';
   for (const { from, to } of HARBOUR.containers.rails) craneRail(parts, from, to);
-  breakwater(parts, obstacles);
-  containers(parts, obstacles);
+  yield 'rails';
+  yield* breakwater(parts, obstacles);
+  yield 'breakwater';
+  yield* containers(parts, obstacles);
+  yield 'containers';
   pump(parts, obstacles);
   ferryQuay(parts, obstacles, HARBOUR_QUAY);
+  yield 'ferry';
   group.add(parts.mesh());
-  group.add(harbourRoads());
+  yield 'quays';
+  group.add(yield* harbourRoadSlices());
 }

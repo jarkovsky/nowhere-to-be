@@ -6,6 +6,7 @@
 // windows, with a hay sledge against its end.
 import * as THREE from 'three';
 import { smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { MOUNTAINS, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, gableEnds, gableRoof } from '../build.js';
@@ -211,11 +212,18 @@ function barn(parts) {
   return { tip: roof.tip };
 }
 
-/** The shrine, the two signposts and the hay barn. */
-export function buildWayside(group, obstacles) {
+/** Builds it all at once (see waysideSlices). */
+export const buildWayside = (group, obstacles) => runToEnd(waysideSlices(group, obstacles));
+
+/**
+ * The shrine, the two signposts and the hay barn.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
+ */
+export function* waysideSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.03 });
   const glow = new PartsBuilder();
   const holy = shrine(parts, glow);
+  yield 'shrine';
 
   // Where the way to the mines leaves the road over the pass: the hut and the lift on along the
   // road, the mines down the way.
@@ -234,11 +242,13 @@ export function buildWayside(group, obstacles) {
     { picture: 'lift', toward: LIFT.bottom },
     { picture: 'lake', toward: cirque.at(30) },
   ]);
+  yield 'signs';
   const mesh = parts.mesh();
   mesh.name = 'mountain-wayside';
   group.add(mesh);
   const lamp = createGlowMaterial();
   group.add(glow.mesh({ material: lamp, castShadow: false }));
+  yield 'mesh';
 
   const shed = new PartsBuilder({ bevel: 0.04 });
   barn(shed);
@@ -249,6 +259,7 @@ export function buildWayside(group, obstacles) {
       return terrainHeight(p.x, p.z);
     }),
   );
+  yield 'barn';
   const barnMesh = shed.mesh();
   barnMesh.name = 'mountain-hay-barn';
   barnMesh.position.set(x, Math.min(...corners) + 0.05, z);

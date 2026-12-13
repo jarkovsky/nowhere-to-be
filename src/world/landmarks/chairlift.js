@@ -6,11 +6,13 @@
 // the last skier is up it stops for the night.
 import * as THREE from 'three';
 import { damp, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, bevelledBox, gableEnds, gableRoof } from '../build.js';
 import { createGlowMaterial, TRIM } from './footkit.js';
 import { createRig, pose } from './rig.js';
 import { LIFT } from '../alpine.js';
+import { roofOverBox } from '../roofs.js';
 
 const STEEL = '#a7adb3';
 const STEEL_DARK = '#6d7378';
@@ -209,8 +211,14 @@ function pylon(parts, { x, z, d }, y0) {
   parts.box(LIFT.gauge + 0.6, 0.06, 0.7, STEEL_DARK, { ...at(0), y: top + 0.5, ry });
 }
 
-/** The chair lift, its two stations, its pylons, its cable and its chairs. */
-export function buildChairlift(group, obstacles) {
+/** Builds it all at once (see chairliftSlices). */
+export const buildChairlift = (group, obstacles) => runToEnd(chairliftSlices(group, obstacles));
+
+/**
+ * The chair lift, its two stations, its pylons, its cable and its chairs.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
+ */
+export function* chairliftSlices(group, obstacles) {
   const { length, bottom, top } = LIFT;
   const r = LIFT.gauge / 2;
   const parts = new PartsBuilder({ bevel: 0.03 });
@@ -225,8 +233,11 @@ export function buildChairlift(group, obstacles) {
   const bottomFrame = framed(bottom, LIFT.rotation);
   const topFrame = framed(top, LIFT.rotation + Math.PI);
   station(parts, glow, bottomFrame, yBottom, -1, false);
+  yield 'station';
   station(parts, glow, topFrame, yTop, 1, true);
+  yield 'station';
   for (const p of LIFT.pylons) pylon(parts, p, terrainHeight(p.x, p.z));
+  yield 'pylons';
 
   // The cable: both lines, sagging between their supports, and round each wheel.
   const point = (d, s) => ({ ...LIFT.at(d, s), y: LIFT.cableY(d) });
@@ -250,17 +261,20 @@ export function buildChairlift(group, obstacles) {
       last = p;
     }
   }
+  yield 'cables';
   const mesh = parts.mesh();
   mesh.name = 'chairlift';
   group.add(mesh);
   const lit = createGlowMaterial();
   const glowMesh = glow.mesh({ material: lit, castShadow: false });
   group.add(glowMesh);
+  yield 'mesh';
 
   // The wheels, turning with the cable.
   const wheels = createRig([wheelGeometry(), wheelGeometry()], { castShadow: false });
   wheels.mesh.name = 'chairlift-wheels';
   group.add(wheels.mesh);
+  yield 'wheels';
 
   // The chairs, and the skiers on some of those going up: two jackets, each a mesh of its own.
   const loop = cableLoop();
@@ -277,6 +291,7 @@ export function buildChairlift(group, obstacles) {
   /** Who sits on each chair going up: nobody, one on the left, one on the right or two. */
   const SEATS = [3, 0, 1, 0, 2, 0, 3, 1, 0, 0, 2, 0, 1, 3, 0];
   const seats = Array.from({ length: count }, (_, i) => SEATS[i % SEATS.length]);
+  yield 'chairs';
   const riders = [
     { geometry: riderGeometry('#c4402f', '#2f5d94'), seat: 1, offset: 0.33 },
     { geometry: riderGeometry('#e0b23a', '#c4402f'), seat: 2, offset: -0.33 },
@@ -341,6 +356,7 @@ export function buildChairlift(group, obstacles) {
     wheels.set(1, pose({ ...top, y: LIFT.cableY(length) + 0.34, ry: angle }));
     wheels.flush();
   }
+  yield 'riders';
   place(true);
   wheels.settle();
   for (const m of [chairs, ...riders.map(kind => kind.mesh)]) {
@@ -360,7 +376,21 @@ export function buildChairlift(group, obstacles) {
     ...LIFT.pylons.map(p => ({ x: p.x, z: p.z, radius: 0.8 })),
   );
 
+  // The roof over each station's wheel and deck, which keeps the snow off them: as low as the
+  // beams it stands on.
+  const shelter = (frame, y) =>
+    roofOverBox({
+      ...frame.at(0, -0.45),
+      halfX: 4.5,
+      halfZ: 3.8,
+      rotation: frame.rotation,
+      floor: y,
+      height: () => y + LIFT.station + 1.0,
+    });
+
   return {
+    /** The stations' roofs, which keep off the snow (see world/roofs.js). */
+    shelters: [shelter(bottomFrame, yBottom), shelter(topFrame, yTop)],
     /** Where each chair hangs from the cable, for the tests: its grip and which part of the loop it is on. */
     chairs: () => Array.from({ length: count }, (_, i) => chairAt(i)),
     /** How many skiers are on their way up. */

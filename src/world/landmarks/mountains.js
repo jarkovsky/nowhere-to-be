@@ -1,10 +1,11 @@
 // The mountains' own pieces (see MOUNTAINS in layout.js): the walls of snow the plough has left
-// either side of the road's climb, the tall poles that mark the way across the plateau, the short
-// orange-topped posts along the hard trail, the frozen lake's ice, the frozen waterfall on the
-// cirque's wall and the wooden rails along the edges (MOUNTAIN_RAILS in mountains.js). Only the
-// walls of snow and the rails are solid.
+// either side of the road's climb, the tall poles that mark the way across the plateau, up the
+// valley and round the cirque, the short orange-topped posts along the hard trail, the frozen
+// lake's ice, the frozen waterfall on the cirque's wall and the wooden rails along the edges
+// (MOUNTAIN_RAILS in mountains.js). Only the walls of snow and the rails are solid.
 import * as THREE from 'three';
 import { createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { MOUNTAINS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
@@ -15,28 +16,42 @@ const SNOW = new THREE.Color('#eef4fb');
 /** The faint bands of the snow as it fell, one winter's storm on another, where the plough cut through them. */
 const LAYER = new THREE.Color('#dde7f3');
 
-/** Triangles with a colour at every corner, flat-shaded: `quad` takes its corners in strip order. */
+/** The cross product (b - a) × (c - a) of three [x, y, z] points: the way a triangle wound a, b, c faces, as long as twice its area. */
+const faceOf = (a, b, c) => {
+  const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+};
+
+/**
+ * Triangles with a colour at every corner, flat-shaded unless given a normal for each corner
+ * (`given`, in the order of the corners): `quad` takes its corners in strip order.
+ */
 function createFaces() {
   const positions = [];
   const colors = [];
-  const triangle = (a, b, c, color) => {
-    for (const p of [a, b, c]) {
+  const normals = [];
+  const triangle = (a, b, c, color, given = null) => {
+    const flat = given ? null : new THREE.Vector3(...faceOf(a, b, c)).normalize();
+    [a, b, c].forEach((p, k) => {
       positions.push(p[0], p[1], p[2]);
       const tone = typeof color === 'function' ? color(p) : color;
       colors.push(tone.r, tone.g, tone.b);
-    }
+      if (given) normals.push(...given[k]);
+      else normals.push(flat.x, flat.y, flat.z);
+    });
   };
   return {
     triangle,
-    quad(a, b, c, d, color) {
-      triangle(a, c, b, color);
-      triangle(b, c, d, color);
+    quad(a, b, c, d, color, given = null) {
+      triangle(a, c, b, color, given && [given[0], given[2], given[1]]);
+      triangle(b, c, d, color, given && [given[1], given[2], given[3]]);
     },
     mesh(material = vertexColorMaterial) {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      geometry.computeVertexNormals();
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
       geometry.computeBoundingSphere();
       const mesh = new THREE.Mesh(geometry, material);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -85,21 +100,29 @@ const SNOW_BOUNCE = 1.0;
  * The sun's light on a face of the wall, as it is worked out for every material, but none of it on
  * a face whose own slope is turned from the sun, whichever way its normal has been tipped. Such a
  * face is in the wall's own shadow, and its tipped normal would otherwise have the sun's shadow
- * tested on it at a glancing angle, which leaves fine stripes across it.
+ * tested on it at a glancing angle, which leaves fine stripes across it. Which way the face's own
+ * slope looks (`vWallNormal`) runs smoothly round a bend in the wall, as its light does, so where
+ * the wall bends from the sun the light fades round the bend rather than stopping in a line.
  */
 const SUN_ON_FACES = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   /* glsl */ `getDirectionalLightInfo( directionalLight, directLight );
-		directLight.color *= smoothstep( 0.0, 0.2, dot( normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ), directLight.direction ) );`,
+		directLight.color *= smoothstep( 0.0, 0.2, dot( normalize( vWallNormal ), directLight.direction ) );`,
 );
 
 // A face of the wall takes the sky's light as the ground does (none of the sky's darker blue from
 // below), and the light the sunlit snow throws back, more the further it is turned from the sky
 // and the higher the sun.
 snowBankMaterial.onBeforeCompile = shader => {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', SUN_ON_FACES).replace(
-    '#include <lights_fragment_end>',
-    /* glsl */ `
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec3 wallNormal;\nvarying vec3 vWallNormal;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWallNormal = normalMatrix * wallNormal;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vWallNormal;')
+    .replace('#include <lights_fragment_begin>', SUN_ON_FACES)
+    .replace(
+      '#include <lights_fragment_end>',
+      /* glsl */ `
     #if NUM_HEMI_LIGHTS > 0
       {
         HemisphereLight hemi = hemisphereLights[ 0 ];
@@ -112,7 +135,7 @@ snowBankMaterial.onBeforeCompile = shader => {
       }
     #endif
     #include <lights_fragment_end>`,
-  );
+    );
 };
 
 /**
@@ -132,12 +155,47 @@ function litLikeTheGround(mesh, lift = 1.1) {
   return mesh;
 }
 
-/** The walls of snow along the climb (MOUNTAINS.snowWalls), drawn from their lines, and solid. */
-export function buildSnowWalls(group, obstacles) {
+/** The most a wall of snow turns from one ring of it to the next, in radians: a sharper bend is drawn with more. */
+const WALL_TURN = 0.09;
+
+/**
+ * The points of a run of a wall of snow, with more put in where the road bends sharply between two
+ * of them, each as far out from the road as those either side of it, so that the wall is drawn round
+ * the bend rather than in a corner.
+ */
+function roundBends(road, points) {
+  const out = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const [p, q] = [points[i - 1], points[i]];
+    const [a, b] = [road.at(p.s), road.at(q.s)];
+    const turn = Math.abs(Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz));
+    const pieces = Math.ceil(turn / WALL_TURN);
+    const across = ({ x, z }, c) => (x - c.x) * -c.dz + (z - c.z) * c.dx;
+    const [from, to] = [across(p, a), across(q, b)];
+    for (let k = 1; k < pieces; k++) {
+      const t = k / pieces;
+      const s = lerp(p.s, q.s, t);
+      out.push({ ...road.offset(s, lerp(from, to, t)), s, height: lerp(p.height, q.height, t) });
+    }
+    out.push(q);
+  }
+  return out;
+}
+
+/** Builds it all at once (see snowWallSlices). */
+export const buildSnowWalls = (group, obstacles) => runToEnd(snowWallSlices(group, obstacles));
+
+/**
+ * The walls of snow along the climb (MOUNTAINS.snowWalls), drawn from their lines, and solid.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
+ */
+export function* snowWallSlices(group, obstacles) {
   const { road, snowWalls } = MOUNTAINS;
   const faces = createFaces();
   const tone = new THREE.Color();
-  for (const { side, points } of snowWalls.runs) {
+  for (const run of snowWalls.runs) {
+    const { side } = run;
+    const points = roundBends(road, run.points);
     const rings = points.map(({ x, z, s, height }) => {
       const p = road.at(s);
       const [ox, oz] = [-p.dz * side, p.dx * side];
@@ -151,16 +209,36 @@ export function buildSnowWalls(group, obstacles) {
         return [vx, y, vz, out, band];
       });
     });
+    yield 'walls';
     // White all over, with the cut face's older bands a shade greyer.
     const paint = ([, , , , band]) => tone.copy(SNOW).lerp(LAYER, band).clone();
+    // Which way each face looks, out of the wall (the cross-section is mirrored on the road's right),
+    // and at each ring the way the faces either side of it look, blended: the light runs smoothly
+    // along the wall and round its bends, while the faces across it, the cut face and the rounded
+    // top, keep their edges.
+    const facing = rings.slice(1).map((ring, i) =>
+      WALL.slice(1).map((_, k) => {
+        const [a, b, c, d] = [rings[i][k], rings[i][k + 1], rings[i + 1][k], rings[i + 1][k + 1]];
+        const [p, q] = [faceOf(a, c, b), faceOf(b, c, d)];
+        return new THREE.Vector3(p[0] + q[0], p[1] + q[1], p[2] + q[2]).multiplyScalar(-side).normalize();
+      }),
+    );
+    const along = (i, k) => {
+      const blend = new THREE.Vector3();
+      if (i > 0) blend.add(facing[i - 1][k]);
+      if (i < facing.length) blend.add(facing[i][k]);
+      return blend.normalize().toArray();
+    };
     // Wound so that every face looks out of the wall: the cross-section is mirrored on the road's
     // right, so the faces' corners go round the other way there.
     for (let i = 0; i + 1 < rings.length; i++) {
       for (let k = 0; k + 1 < WALL.length; k++) {
         const [a, b, c, d] = [rings[i][k], rings[i][k + 1], rings[i + 1][k], rings[i + 1][k + 1]];
-        if (side > 0) faces.quad(a, c, b, d, paint);
-        else faces.quad(a, b, c, d, paint);
+        const [here, next] = [along(i, k), along(i + 1, k)];
+        if (side > 0) faces.quad(a, c, b, d, paint, [here, next, here, next]);
+        else faces.quad(a, b, c, d, paint, [here, here, next, next]);
       }
+      if (i % 50 === 49) yield 'walls';
     }
     // Rounded off at each end, the ends' faces looking out along the wall.
     for (const [ring, next] of [
@@ -181,16 +259,23 @@ export function buildSnowWalls(group, obstacles) {
         else faces.triangle(q, p, middle, SNOW);
       }
     }
+    yield 'walls';
   }
-  const mesh = litLikeTheGround(faces.mesh(snowBankMaterial));
+  yield 'walls';
+  const walls = faces.mesh(snowBankMaterial);
+  // Which way the faces look before they are tipped to the sky, for the sun (see SUN_ON_FACES).
+  walls.geometry.setAttribute('wallNormal', walls.geometry.attributes.normal.clone());
+  yield 'walls';
+  const mesh = litLikeTheGround(walls);
   mesh.name = 'mountains-snow-walls';
   group.add(mesh);
   obstacles.push(...snowWalls.solids);
 }
 
 /**
- * The tall poles across the plateau (MOUNTAINS.poles): wooden, taller than a car, with a red
- * band and a white tip at the top, to be seen in snow and cloud. Not solid: they bend.
+ * The tall poles across the plateau, up the valley and round the cirque (MOUNTAINS.poles):
+ * wooden, taller than a car, with a red band and a white tip at the top, to be seen in snow and
+ * cloud. Not solid: they bend.
  */
 export function buildPoles(group) {
   const random = createRandom(8123);
@@ -237,14 +322,18 @@ const ICE = new THREE.MeshLambertMaterial({
   flatShading: true,
 });
 
+/** Builds it all at once (see iceSlices). */
+export const buildIce = (group, obstacles = []) => runToEnd(iceSlices(group, obstacles));
+
 /**
  * The frozen lake in the cirque (MOUNTAINS.lake): a sheet of ice on its level floor, dusted with
  * snow in drifts and clear and dark where the wind has swept it, with a white rim along the shore.
  * The car drives on the ground under it, which is level at the ice. And the frozen waterfall
  * (MOUNTAINS.icefall): columns of blue ice down the cirque's wall, over a heap of it at the foot,
  * which is solid and runs back into the wall, so nothing is left between them to be caught in.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
  */
-export function buildIce(group, obstacles = []) {
+export function* iceSlices(group, obstacles = []) {
   const { lake, spot, icefall } = MOUNTAINS;
   const faces = createFaces();
   const clear = new THREE.Color('#7fa4c9');
@@ -279,10 +368,12 @@ export function buildIce(group, obstacles = []) {
       else faces.quad(a, b, c, d, paint);
     }
   }
+  yield 'lake';
   const sheet = faces.mesh(ICE);
   sheet.castShadow = false;
   sheet.name = 'mountains-lake-ice';
   group.add(sheet);
+  yield 'lake';
 
   // The frozen waterfall: the wall's line straight up from where it stands, away from the lake.
   const random = createRandom(8147);
@@ -319,6 +410,7 @@ export function buildIce(group, obstacles = []) {
       );
       parts.add(piece, blue[Math.floor(random() * blue.length)], matrix);
     }
+    yield 'icefall';
   }
   // The heap of ice at the foot, where the spray froze, against the wall.
   const heap = (across, back) => [icefall.x + ux * back + rx * across, icefall.z + uz * back + rz * across];
@@ -342,6 +434,7 @@ export function buildIce(group, obstacles = []) {
   const fall = parts.mesh({ material: ICE });
   fall.name = 'mountains-icefall';
   group.add(fall);
+  yield 'icefall';
 
   // The fall above the columns, from the top of the wall: a ribbon of ice lying on the rock,
   // narrowing and wandering a little as it goes up, bulging in the middle where it is thickest.
@@ -381,6 +474,7 @@ export function buildIce(group, obstacles = []) {
       ribbon.quad(rows[i][k + 1], rows[i + 1][k + 1], rows[i][k], rows[i + 1][k], paintFall);
     }
   }
+  yield 'ribbon';
   const sheetFall = ribbon.mesh(ICE);
   sheetFall.castShadow = false;
   sheetFall.name = 'mountains-icefall-ribbon';

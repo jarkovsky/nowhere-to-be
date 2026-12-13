@@ -7,6 +7,7 @@
 // looking.
 import * as THREE from 'three';
 import { clamp } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { createSteering, steer } from '../../core/steering.js';
 import { chassisPose } from '../../core/suspension.js';
 import { FOOTHILLS } from '../layout.js';
@@ -26,10 +27,10 @@ import {
   fieldMesh,
   gullFlock,
   laneRoute,
-  ploughedGround,
+  ploughedGroundSlices,
   reached,
   rows,
-  standingCrop,
+  standingCropSlices,
   swaths,
 } from './fields.js';
 import { balerRig } from './hay.js';
@@ -73,7 +74,11 @@ const [cos, sin] = [Math.cos(ROTATION), Math.sin(ROTATION)];
 /** A direction in the fields' frame as one in the world. */
 const toWorld = (dx, dz) => ({ x: dx * cos + dz * sin, z: -dx * sin + dz * cos });
 
-export function buildFootFields(group, obstacles, part) {
+/** Builds a part of the foothills' fields all at once (see footFieldSlices). */
+export const buildFootFields = (group, obstacles, part) => runToEnd(footFieldSlices(group, obstacles, part));
+
+/** Builds a part of the foothills' fields, yielding between its pieces so the game can build it a slice at a time (see core/slices.js). */
+export function* footFieldSlices(group, obstacles, part) {
   const [wheatPart, barleyPart, meadowPart] = ['wheat', 'barley', 'meadow'].map(name => name === part);
   // The ground: the cut wheat, the cut barley and the yellow rape, or the meadow's stubble.
   const ground = wheatPart
@@ -82,9 +87,11 @@ export function buildFootFields(group, obstacles, part) {
       ? [...rows(CUT, CROPS.cut, WHEAT.row * 3), ...rows(plots.rape, CROPS.rapeseed)]
       : rows(plots.meadow, CROPS.stubble);
   group.add(fieldMesh(drape(ground, 0.05, point), -2));
+  yield 'ground';
 
-  const barley = barleyPart ? standingCrop(STANDING, point, null, BARLEY) : null;
+  const barley = barleyPart ? yield* standingCropSlices(STANDING, point, null, BARLEY) : null;
   if (barley) group.add(barley.mesh);
+  yield 'barley';
 
   // The workers of this part, each with its plot, route and what it leaves behind it. `lead` is how
   // far in front of the machine what it works with works (behind it, if negative).
@@ -140,11 +147,14 @@ export function buildFootFields(group, obstacles, part) {
   const route = laneRoute(own.plot, own.width, own.first, own.overrun ?? -Math.min(0, own.lead, own.trail));
   const work = { ...own, route, d: route.total * own.start };
   const [plougher, harvester, bale] = [meadowPart, wheatPart, barleyPart].map(wanted => (wanted ? work : null));
-  if (plougher) plougher.ground = ploughedGround(PLOUGHED, route, point);
+  yield 'worker';
+  if (plougher) plougher.ground = yield* ploughedGroundSlices(PLOUGHED, route, point);
   if (harvester) {
-    harvester.standing = standingCrop(WHEAT_STANDING, point, route, GRAIN);
+    harvester.standing = yield* standingCropSlices(WHEAT_STANDING, point, route, GRAIN);
+    yield 'wheat';
     harvester.ground = swaths(WHEAT_STANDING, route, STRAW, 1, 0.26, point);
   }
+  yield 'stubble';
   group.add(work.machine.root);
   if (work.ground) group.add(work.ground.mesh);
   if (work.standing) group.add(work.standing.mesh);

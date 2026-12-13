@@ -3,6 +3,7 @@
 // that drops when the train may go and a few people on the platform who turn their heads to the
 // train as it comes. The train itself is built here too, as a landmark that runs the whole loop.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS } from '../layout.js';
 import { footRailLevel, terrainHeight } from '../terrain.js';
 import { PartsBuilder, hipRoof } from '../build.js';
@@ -238,15 +239,25 @@ function signalArm() {
   return parts.geometry();
 }
 
-export function buildFootStation(group, obstacles) {
+/** Builds it all at once (see footStationSlices). */
+export const buildFootStation = (group, obstacles) => runToEnd(footStationSlices(group, obstacles));
+
+/** Builds the station, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* footStationSlices(group, obstacles) {
   const parts = new PartsBuilder();
   const glow = new PartsBuilder();
   platform(parts, obstacles);
+  yield 'platform';
   canopy(parts);
+  yield 'canopy';
   benches(parts);
+  yield 'benches';
   lamps(parts, glow);
+  yield 'lamps';
   stationHouseParts(parts, glow, obstacles);
+  yield 'house';
   water(parts, obstacles);
+  yield 'water';
 
   // The signal beyond the platform, on the far side of the line, with its arm.
   const post = trackside(PLATFORM.to + 14, 2.9);
@@ -256,16 +267,19 @@ export function buildFootStation(group, obstacles) {
   obstacles.push({ x: post.x, z: post.z, radius: 0.25 });
   const hinge = new THREE.Matrix4();
   hinge.makeRotationY(post.ry).setPosition(post.x, ground + 5.0, post.z);
+  yield 'signal';
 
   // The people wait facing the line, and turn their heads to the train.
   const across = railway.at(PLATFORM.from);
   const facing = Math.atan2(-across.dz * -SIDE, across.dx * -SIDE);
   const spots = PEOPLE.map(p => ({ ...onPlatform(p.s, p.offset), ...p }));
   for (const spot of spots) person(parts, spot, spot, facing);
+  yield 'people';
   const pieces = [signalArm(), ...spots.map(spot => head(spot.coat))];
   const posed = createPosedMesh(pieces);
   group.add(posed.mesh);
   posed.mesh.castShadow = true;
+  yield 'posed';
   group.add(parts.mesh());
   const lit = new THREE.MeshLambertMaterial({ color: '#b9c9cf', emissive: '#ffd98a', emissiveIntensity: 0 });
   group.add(glow.mesh({ material: lit, castShadow: false, receiveShadow: false }));

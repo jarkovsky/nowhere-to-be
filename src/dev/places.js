@@ -26,6 +26,7 @@ import {
   FOOTHILLS,
   FOOTWORK,
   FOREST,
+  GORGE,
   HALT,
   HELIPAD,
   JETTY,
@@ -474,6 +475,13 @@ export const PLACES = [
     radius: 40,
   },
   { id: 'forest.pool', name: 'Pool where the logs gather', landmark: 'forestcanal', ...FOREST.pool, radius: 30 },
+  // The gorge: the dam and its power station, the castle, the ferry's landings, the beavers and the lookout.
+  { id: 'gorge.dam', name: 'Dam', landmark: 'gorgedam', ...GORGE.dam.at(0, 0), radius: 90 },
+  { id: 'gorge.station', name: 'Power station', landmark: 'gorgedam', ...GORGE.station, radius: 30 },
+  { id: 'gorge.castle', name: 'Castle on the crag', landmark: 'gorgecastle', ...GORGE.castle, radius: 40 },
+  { id: 'gorge.ferry', name: 'Chain ferry', landmark: 'gorgesites', ...GORGE.ferry.north, radius: 50 },
+  { id: 'gorge.beavers', name: "Beavers' lodge", landmark: 'gorgesites', ...GORGE.wild.beavers, radius: 20 },
+  { id: 'gorge.lookout', name: 'Lookout over the bend', landmark: 'gorgesites', ...GORGE.lookout, radius: 14 },
   // The harbour and the island.
   { id: 'harbour', name: 'Harbour', landmark: 'harbour', x: HARBOUR.x + 30, z: HARBOUR.z, radius: 360 },
   {

@@ -3,8 +3,8 @@
 // neat stack of planks, an axe in a chopping block, and stumps all round the edge of the glade.
 import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
-import { LOGGING } from '../layout.js';
-import { terrainHeight } from '../terrain.js';
+import { LOGGING, TRAILERS } from '../layout.js';
+import { placeDrawn, terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
 import { gabledHouse } from './house.js';
@@ -118,7 +118,10 @@ function looseLogs(parts, obstacles) {
       at(lx, 0.27, lz, { rz: Math.PI / 2, ry: rotation + lz * 0.1 }),
     );
   }
-  obstacles.push({ ...local(-4.6, 6.5), halfX: 1.9, halfZ: 1.0, rotation, radius: 0 });
+  // Lying in the grass, they are driven over as boulders are, by whatever climbs that much.
+  const { x, z } = local(-4.6, 6.5);
+  const climb = placeDrawn(x, z, ...parts.parts.slice(-2));
+  obstacles.push({ x, z, halfX: 1.9, halfZ: 1.0, rotation, radius: 0, climb });
 }
 
 /** The cabin: a log wall, a shingled roof, a plank door and a window, and a stove pipe through the roof. */
@@ -342,9 +345,14 @@ function choppingBlock(parts, obstacles) {
 export function buildLogging(scene, obstacles) {
   const parts = new PartsBuilder();
   const random = createRandom(4623);
+  const { bay } = TRAILERS.find(entry => entry.id === 'logs');
   for (const spot of LOGGING.stumps) {
     stump(parts, spot, random);
-    obstacles.push({ x: spot.x, z: spot.z, radius: 0.4 * spot.scale });
+    const { x, z, scale } = spot;
+    // Cut low, a stump is driven over as a boulder is; but the one beside the firewood trailer's bay
+    // stays solid, so as to leave no gap between them for a car to be caught in.
+    if (Math.hypot(x - bay.x, z - bay.z) < 5) obstacles.push({ x, z, radius: 0.4 * scale });
+    else obstacles.push({ x, z, radius: 0.4 * scale, climb: placeDrawn(x, z, ...parts.parts.slice(-2)) });
   }
   logStacks(parts, obstacles);
   looseLogs(parts, obstacles);
