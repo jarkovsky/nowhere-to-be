@@ -47,6 +47,8 @@ import { buildPort } from './port.js';
 import { buildShipyard } from './shipyard.js';
 import { buildPortTown } from './porttown.js';
 import { buildIsland } from './island.js';
+import { buildIslandTown } from './islandtown.js';
+import { buildIslandWild } from './islandwild.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -172,6 +174,8 @@ const LATER = new Set([
   'mtnwild',
   'forestcanal',
   'forestsites',
+  'islandtown',
+  'islandwild',
   'port',
   'shipyard',
   'porttown',
@@ -443,6 +447,10 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   own('sea', buildSea, 0, Infinity);
   own('harbour', buildHarbour, 0, eye => (aboveHarbour(eye) ? 950 : 600));
   own('island', buildIsland, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
+  // The island's town is seen across the strait from the harbour; its wild places, with the birds,
+  // the seals and the steam, from nearer.
+  const islandTown = own('islandtown', buildIslandTown, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
+  const islandWild = own('islandwild', buildIslandWild, 60, 700);
   // The port at work: the ships and cranes at the container quay, the shipyard, and the town with
   // the fish quay's boats and the lighthouse (see port.js, shipyard.js and porttown.js). The cranes
   // stand tall enough to be seen from as far as the harbour is drawn.
@@ -622,6 +630,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.desert.near) desert.update(dt, night, player);
       if (near.forestcanal.near) forestCanal.update(dt);
       if (near.forestsites.near) forestSites.update(time, night);
+      if (near.islandtown.near) islandTown.update?.(time, night);
+      if (near.islandwild.near) islandWild.update?.(time, dt, player);
       if (near.port.near) port.update?.(dt, night);
       if (near.shipyard.near) shipyard.update?.(dt, night);
       if (near.porttown.near) portTown.update?.(dt, night, player);

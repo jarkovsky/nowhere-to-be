@@ -32,6 +32,7 @@ import { AIR_AMBULANCE, VALLEY_RESCUE, buildHelicopter } from '../vehicles/helic
 import { railbus } from '../vehicles/train.js';
 import { RAMP_UP } from '../core/ferry.js';
 import { ferryModel } from '../world/ferry.js';
+import { islandFerryModel } from '../world/islandferry.js';
 import { combineHarvester, farmTractor, stalkGeometry } from '../world/landmarks/fields.js';
 import { wreckedPlane } from '../world/landmarks/crash.js';
 import { oreCartModel } from '../world/landmarks/mine.js';
@@ -286,6 +287,18 @@ export const MODELS = [
       const ferry = ferryModel();
       ferry.ramps[1].rotation.x = 0.05;
       ferry.ramps[0].rotation.x = RAMP_UP;
+      return ferry.root;
+    },
+  },
+  {
+    id: 'boat.islandferry',
+    name: 'Island car ferry, its visor up and front ramp down',
+    group: 'Aircraft and trains',
+    create: () => {
+      const ferry = islandFerryModel();
+      ferry.ramps[0].rotation.x = -0.05;
+      ferry.ramps[1].rotation.x = -RAMP_UP;
+      ferry.visor.rotation.x = 1.45;
       return ferry.root;
     },
   },

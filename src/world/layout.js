@@ -4475,6 +4475,10 @@ export const HERDS = [
   { kind: 'boar', ...FOREST.wild.boar, radius: 10, count: 3 },
   { kind: 'piglet', ...FOREST.wild.boar, radius: 8, count: 4 },
   { kind: 'brownBear', x: -1060, z: -500, radius: 18, count: 1 },
+  // On the island: sheep on the open pasture west of the cone, and the small shaggy horses in their
+  // paddock west of the town (its fence is in landmarks/islandwild.js).
+  { kind: 'sheep', x: 1494, z: 636, radius: 14, count: 7, young: 2 },
+  { kind: 'pony', x: 1500, z: 568, radius: 8.5, count: 4, young: 1 },
 ];
 
 /** Like `polar`, as { x, z }. */

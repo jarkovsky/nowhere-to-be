@@ -5,6 +5,7 @@ import { createObstacleIndex } from '../src/core/collision.js';
 import { createCarState, stepDriving } from '../src/core/driving.js';
 import {
   HULL,
+  ISLAND_HULL,
   LANES,
   allAboard,
   berthFor,
@@ -17,7 +18,7 @@ import {
   walls,
 } from '../src/core/ferry.js';
 import { createPath } from '../src/world/path.js';
-import { FERRY_QUAY, FJORD, LOFOTEN_QUAY } from '../src/world/layout.js';
+import { FERRY_QUAY, FJORD, HARBOUR_QUAY, ISLAND_QUAY, LOFOTEN_QUAY, SEA } from '../src/world/layout.js';
 import {
   addFloatingDeck,
   drivingHeight,
@@ -335,3 +336,174 @@ test('the whole way across the ferry stays out on deep water, clear of the shore
   for (let t = 0; t < 20; t += STEP) ferry.update(STEP, { player: car, corners: cornersOf(car), listener: car });
   check('at the far quay');
 });
+
+// --- The island's ferry, from the harbour to the island ---------------------------------------
+
+/** The island's ferry on its own, on its real way across (see world/ferry.js). */
+async function islandFerry() {
+  const { ferryRoutes } = await import('../src/world/ferry.js');
+  const { docks, route, level, hull } = ferryRoutes()[1];
+  return createFerry({ docks, route, level, hull });
+}
+
+/** A point `d` out from where the island's ferry ties up at the harbour (0) or the island (1), `side` to its left. */
+function outFrom(ferry, at, d, side = 0) {
+  const { dock: at0 } = ferry.docks[at];
+  const o = { x: -Math.sin(at0.heading), z: -Math.cos(at0.heading) };
+  return [at0.x + o.x * d + o.z * side, at0.z + o.z * d - o.x * side];
+}
+
+/** The driving's view of the world round the ferry, the ferry's walls among it. */
+function worldWith(ferry) {
+  const world = {
+    obstacles: createObstacleIndex([]),
+    surface: () => 'road',
+    slope: (x, z, heading) => {
+      const dx = -Math.sin(heading) * 1.5;
+      const dz = -Math.cos(heading) * 1.5;
+      return (drivingHeight(x + dx, z + dz) - drivingHeight(x - dx, z - dz)) / 3;
+    },
+    isDriveable,
+    waterDepth: () => 0,
+  };
+  Object.defineProperty(world, 'dynamic', { get: () => walls(ferry) });
+  return world;
+}
+
+test('the island’s ferry is shorter than the fjord’s, ties up with its ramp on each quay’s and has its deck meet it there', async () => {
+  const ferry = await islandFerry();
+  assert.equal(ferry.hull, ISLAND_HULL);
+  assert.ok(ISLAND_HULL.halfLength < HULL.halfLength - 3);
+  for (const at of [0, 1]) {
+    const { dock: spot, quay } = ferry.docks[at];
+    ferry.dock = spot;
+    ferry.quay = quay;
+    Object.assign(ferry, { x: spot.x, z: spot.z, heading: spot.heading + (at === 0 ? 0 : Math.PI), phase: 'docked' });
+    ferry.ramps[quayEnd(ferry) < 0 ? 0 : 1] = 0;
+    const tip = outFrom(ferry, at, -(ISLAND_HULL.halfLength + 2.4));
+    const onRamp = deckHeight(ferry, ...tip);
+    assert.ok(Math.abs(onRamp - quayHeight(...tip)) < 0.06, `${at}: ${onRamp} against ${quayHeight(...tip)}`);
+    // The way across starts and ends where it ties up.
+    const p = ferry.route.at(at === 0 ? 0 : ferry.route.length);
+    assert.ok(Math.hypot(p.x - spot.x, p.z - spot.z) < 0.01);
+  }
+});
+
+test('a car driven down the harbour’s quay onto the island’s ferry is taken across, faces the island’s quay and drives off onto it', async () => {
+  const ferry = await islandFerry();
+  const remove = addFloatingDeck({ height: (x, z) => deckHeight(ferry, x, z) });
+  try {
+    run(ferry, { done: docked(ferry) });
+    assert.equal(quayEnd(ferry), 1, 'its back end at the harbour');
+    const { dock: harbour } = ferry.docks[0];
+    // From the land end of the quay, facing out over the water, on cruise.
+    const [x, z] = outFrom(ferry, 0, -(Math.hypot(harbour.x - HARBOUR_QUAY.x, harbour.z - HARBOUR_QUAY.z) + 1));
+    const car = createCarState({ x, z, heading: harbour.heading });
+    const world = worldWith(ferry);
+    const cruise = { cruise: true };
+    const boarded = run(ferry, { car, input: cruise, world, done: () => isCarrying(ferry), seconds: 40 });
+    assert.ok(boarded < 25, 'it drives aboard and the ferry takes it');
+    assert.ok(allAboard(ferry, cornersOf(car)), 'all of it on the deck');
+    const sailed = run(ferry, { car, input: cruise, world, done: () => !isCarrying(ferry), seconds: 200 });
+    assert.ok(sailed > 30 && sailed < 120, `across and the ramp down after ${sailed.toFixed(1)} s`);
+    assert.equal(ferry.at, 1, 'at the island');
+    assert.equal(quayEnd(ferry), -1, 'its front end, under the visor, is at the quay there');
+    const island = ferry.docks[1].dock;
+    assert.ok(Math.cos(car.heading - (island.heading + Math.PI)) > 0.99, 'the car faces the quay');
+    run(ferry, {
+      car,
+      input: cruise,
+      world,
+      done: () => onQuayFrame(car, ISLAND_QUAY).out < ISLAND_QUAY.to - 3,
+      seconds: 20,
+    });
+    assert.ok(onQuayFrame(car, ISLAND_QUAY).out < ISLAND_QUAY.to - 3, 'off the ferry');
+    assert.ok(quayHeight(car.x, car.z) !== null, 'on the quay there');
+  } finally {
+    remove();
+  }
+});
+
+test('a car that stays aboard the island’s ferry is taken back, the ferry turning round so it faces the land', async () => {
+  const ferry = await islandFerry();
+  run(ferry, { done: docked(ferry) });
+  const { dock: harbour } = ferry.docks[0];
+  const [x, z] = outFrom(ferry, 0, 6);
+  const car = createCarState({ x, z, heading: harbour.heading });
+  run(ferry, { car, done: docked(ferry, 1), seconds: 200 });
+  let turned = 0;
+  let before = ferry.heading;
+  const back = run(ferry, {
+    car,
+    done: () => ferry.phase === 'docked' && ferry.at === 0 && !isCarrying(ferry),
+    seconds: 200,
+    watch: () => {
+      turned += Math.abs(Math.atan2(Math.sin(ferry.heading - before), Math.cos(ferry.heading - before)));
+      before = ferry.heading;
+    },
+  });
+  assert.ok(back < 150, `back after ${back.toFixed(0)} s`);
+  assert.ok(turned > 2.9, 'it turned round on the way');
+  assert.ok(Math.cos(car.heading - (harbour.heading + Math.PI)) > 0.99, 'and the car faces the land');
+});
+
+test('the island’s ferry waits while a car is on the quay or friends are not aboard, and crosses now and then once nobody is near', async () => {
+  const ferry = await islandFerry();
+  run(ferry, { done: docked(ferry) });
+  const { dock: harbour } = ferry.docks[0];
+  const [x, z] = outFrom(ferry, 0, -(ISLAND_HULL.halfLength + 5));
+  run(ferry, { car: createCarState({ x, z, heading: harbour.heading }), seconds: 120 });
+  assert.equal(ferry.phase, 'docked');
+  const aboard = createCarState({ x: outFrom(ferry, 0, 4)[0], z: outFrom(ferry, 0, 4)[1], heading: harbour.heading });
+  run(ferry, { car: aboard, ready: false, seconds: 30 });
+  assert.equal(ferry.phase, 'docked', 'waiting for the friends');
+  const went = run(ferry, { car: aboard, ready: true, done: () => isCarrying(ferry), seconds: 5 });
+  assert.ok(went < 0.1, 'all aboard, it goes');
+  // With the car up in the valley it crosses empty now and then, and comes back with cars.
+  const again = await islandFerry();
+  run(again, { done: docked(again) });
+  const away = createCarState({ x: 600, z: 0, heading: 0 });
+  const events = [];
+  const left = run(again, { car: away, done: () => again.phase === 'sailing' && again.to === 1, seconds: 100 });
+  assert.ok(left < 100 && !isCarrying(again));
+  run(again, { car: away, done: docked(again), seconds: 300, watch: () => events.push(...again.events) });
+  assert.ok(events.includes('loading') && events.includes('arrived'));
+});
+
+test('the whole way to the island the ferry stays out on deep water, clear of the shore and the breakwater', async () => {
+  const { createFerry: buildFerry } = await import('../src/world/ferry.js');
+  const THREE = await import('three');
+  const ferry = buildFerry(new THREE.Scene(), { onHorn: () => {} });
+  ferry.dock(2);
+  const at = { x: 0, z: 0 };
+  const check = label => {
+    const { x, z, heading } = ferry.getState().island;
+    for (const lx of [-ISLAND_HULL.halfBeam, ISLAND_HULL.halfBeam]) {
+      for (const lz of [-ISLAND_HULL.halfLength, ISLAND_HULL.halfLength]) {
+        at.x = x + lx * Math.cos(heading) + lz * Math.sin(heading);
+        at.z = z - lx * Math.sin(heading) + lz * Math.cos(heading);
+        const depth = SEA.level - terrainHeight(at.x, at.z);
+        assert.ok(depth > 1, `${label}: a corner ${depth.toFixed(1)} m deep at ${at.x.toFixed(0)}, ${at.z.toFixed(0)}`);
+      }
+    }
+  };
+  const { dock: harbour } = ferryRoutesOf(ferry);
+  const car = createCarState({ x: harbour.x + 4, z: harbour.z, heading: harbour.heading });
+  let sailed = 0;
+  for (let t = 0; t < 200 && ferry.getState().island.at === 0; t += STEP) {
+    ferry.update(STEP, { player: car, corners: cornersOf(car), listener: car });
+    if (ferry.getState().island.phase === 'sailing') {
+      sailed++;
+      if (sailed % 30 === 0) check('across');
+    }
+  }
+  assert.ok(sailed > 0, 'it sailed');
+  for (let t = 0; t < 20; t += STEP) ferry.update(STEP, { player: car, corners: cornersOf(car), listener: car });
+  check('at the island');
+});
+
+/** Where the island's ferry ties up at the harbour, from the combined ferries' state. */
+function ferryRoutesOf(ferry) {
+  const { x, z, heading } = ferry.getState().island;
+  return { dock: { x, z, heading } };
+}

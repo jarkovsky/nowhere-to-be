@@ -3868,6 +3868,12 @@ export function buildHeightField() {
       const [cos, sin] = [Math.cos(spec.rotation), Math.sin(spec.rotation)];
       const along = dx * sin + dz * cos;
       const across = Math.abs(dx * cos - dz * sin);
+      // Under the start of the quay's ramp the ground is held up too, so there is no dip between
+      // the land end and the ramp.
+      if (along > 0.01 && along < 5 && across < 5.5) {
+        heights[vertex] = Math.max(heights[vertex], level);
+        return;
+      }
       if (along > 0.01 || across > 7 + 4) return;
       const back = -along;
       const ramp = lerp(level, SEA.quay, smoothstep(back, 2, reach));

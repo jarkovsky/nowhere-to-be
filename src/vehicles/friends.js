@@ -604,6 +604,7 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
       { half: size.half, length: size.front + size.back },
       me.depth > 1 ? [me.across] : undefined,
       me.depth - size.back,
+      deck.hull,
     );
     const middle = berth ? berth.nose - size.front : -Infinity;
     if (middle < me.depth) {

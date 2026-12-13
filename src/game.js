@@ -1444,7 +1444,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       followCar: () => chase.setMode('chase'),
       /** Ties the ferry up at the quay at once, empty and waiting; or brings it in now with cars aboard. */
       dockFerry: (at = 0) => ferry.dock(at),
-      callFerry: () => ferry.callIn(),
+      callFerry: (route = 0) => ferry.callIn(route),
       /** Puts the car in the depot's yard, `lx` along the doors and `lz` out from them, facing them. */
       toDepot(lx, lz) {
         const cos = Math.cos(DEPOT.rotation);

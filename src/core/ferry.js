@@ -1,4 +1,6 @@
-// The car ferry on the fjord. Pure logic, independent of rendering so it can be unit tested.
+// The car ferries: the one on the fjord, and the one from the harbour to the island, which works
+// the same way with a shorter hull of its own. Pure logic, independent of rendering so it can be
+// unit tested. What follows is said of the fjord's.
 //
 // The ferry sails between two quays: one at the head of the fjord, at the end of the road down
 // to it, and one on the Lofoten coast at its far end. It has a ramp at each end, so a car drives
@@ -19,7 +21,9 @@ import { angleDelta, clamp, smoothstep } from './math.js';
  * and how high the deck is above the water.
  */
 export const HULL = { halfLength: 22, halfBeam: 6.6, lanes: 5, deck: 0.9 };
-/** The middles of the three lanes across the car deck. */
+/** The island's ferry's hull: shorter, with the same deck and lanes. */
+export const ISLAND_HULL = { halfLength: 16, halfBeam: 6.6, lanes: 5, deck: 0.9 };
+/** The middles of the three lanes across the car deck (the island's ferry's are the same). */
 export const LANES = [(-HULL.lanes * 2) / 3, 0, (HULL.lanes * 2) / 3];
 /** How far a ramp reaches out from the end of the hull when it is down. */
 export const RAMP = 2.6;
@@ -45,8 +49,10 @@ const NEAR = 45;
 /** How fast the ferry sails, and how quickly it speeds up and slows down. */
 const SPEED = 9;
 const ACCEL = 0.6;
-/** How far from its middle any part of the ferry reaches, ramps and all. */
-const REACH = Math.hypot(HULL.halfLength + RAMP, HULL.halfBeam);
+/** How far from its middle any part of a ferry with `hull` reaches, ramps and all. */
+const reachOf = hull => Math.hypot(hull.halfLength + RAMP, hull.halfBeam);
+/** The hull of the ferry at `pose`: its own, or the fjord's. */
+const hullOf = pose => pose.hull ?? HULL;
 
 const headingOf = (dx, dz) => Math.atan2(-dx, -dz);
 const approach = (value, target, step) => value + clamp(target - value, -step, step);
@@ -60,15 +66,17 @@ const rampAt = end => (end < 0 ? 0 : 1);
  * over the water, it runs out from `from` to `to`, `width` wide, its end `high` up, where the
  * ferry's ramp rests on it. `route` is the way between them, { length, at(s) } giving
  * { x, z, dx, dz }, from the first dock at 0 to the second at its end. `level` is the height
- * of the water.
+ * of the water, and `hull` the ferry's own hull, as HULL (the fjord's ferry's unless given).
  */
-export function createFerry({ docks, route, level }) {
+export function createFerry({ docks, route, level, hull = HULL }) {
   // It starts at the far quay, its front to it.
   const heading = docks[1].dock.heading + Math.PI;
   return {
     docks,
     route,
     level,
+    hull,
+    reach: reachOf(hull),
     /** 'docked', 'raising' (the ramp at the quay), 'sailing' or 'lowering'. */
     phase: 'docked',
     /** The dock it is at, or has just left, and the one it is sailing to. */
@@ -104,7 +112,7 @@ export function createFerry({ docks, route, level }) {
     settled: 0,
     again: false,
     /** Where the ferry was before this step, for moving whatever is on its deck along with it. */
-    last: { x: docks[1].dock.x, z: docks[1].dock.z, heading },
+    last: { x: docks[1].dock.x, z: docks[1].dock.z, heading, hull },
     /**
      * What happened this step, for sounds and the cars aboard: 'toot', 'loading' (setting off
      * from the far side with cars for the head of the fjord) or 'arrived' (at the head of the fjord).
@@ -147,7 +155,8 @@ export const isCarrying = ferry => ferry.carrying !== null;
 /** Whether a point is on the car deck of the ferry at `pose`, `margin` in from its ends and the casings. */
 export function onCarDeck(pose, x, z, margin = 0) {
   const p = toLocal(pose, x, z);
-  return Math.abs(p.x) <= HULL.lanes - margin && Math.abs(p.z) <= HULL.halfLength - margin;
+  const hull = hullOf(pose);
+  return Math.abs(p.x) <= hull.lanes - margin && Math.abs(p.z) <= hull.halfLength - margin;
 }
 
 /** Whether every point ({ x, z }) is on the car deck, `margin` in from its ends and the casings. */
@@ -175,8 +184,9 @@ export function anyOn(ferry, points, margin = 0, quay = true) {
     if (quay && onQuay(ferry.quay, x, z, margin)) return true;
     if (!ferry.shown) return false;
     const p = toLocal(ferry, x, z);
-    const out = Math.abs(p.z) - HULL.halfLength;
-    if (Math.abs(p.x) > HULL.halfBeam + margin || out > RAMP + margin) return false;
+    const hull = hullOf(ferry);
+    const out = Math.abs(p.z) - hull.halfLength;
+    if (Math.abs(p.x) > hull.halfBeam + margin || out > RAMP + margin) return false;
     return out <= margin || ferry.ramps[rampAt(p.z)] < 1;
   });
 }
@@ -189,14 +199,16 @@ export function deckHeight(ferry, x, z) {
   if (!ferry.shown) return null;
   const dx = x - ferry.x;
   const dz = z - ferry.z;
-  if (dx * dx + dz * dz > REACH * REACH) return null;
+  const hull = hullOf(ferry);
+  const reach = ferry.reach ?? reachOf(hull);
+  if (dx * dx + dz * dz > reach * reach) return null;
   const { x: lx, z: lz } = toLocal(ferry, x, z);
-  if (Math.abs(lx) > HULL.halfBeam) return null;
-  const out = Math.abs(lz) - HULL.halfLength;
-  const end = clamp(lz, -HULL.halfLength, HULL.halfLength);
-  const deck = ferry.y + HULL.deck + lx * Math.sin(ferry.roll) - end * Math.sin(ferry.pitch);
+  if (Math.abs(lx) > hull.halfBeam) return null;
+  const out = Math.abs(lz) - hull.halfLength;
+  const end = clamp(lz, -hull.halfLength, hull.halfLength);
+  const deck = ferry.y + hull.deck + lx * Math.sin(ferry.roll) - end * Math.sin(ferry.pitch);
   if (out <= 0) return deck;
-  if (out > RAMP || Math.abs(lx) > HULL.lanes || ferry.ramps[rampAt(lz)] > 0.02) return null;
+  if (out > RAMP || Math.abs(lx) > hull.lanes || ferry.ramps[rampAt(lz)] > 0.02) return null;
   return deck + (ferry.quay.high - deck) * (out / RAMP);
 }
 
@@ -213,11 +225,12 @@ export function walls(ferry) {
     rotation: ferry.heading,
     radius: 0,
   });
-  const side = (HULL.halfBeam + HULL.lanes) / 2;
-  const half = (HULL.halfBeam - HULL.lanes) / 2;
-  const list = [box(-side, 0, half, HULL.halfLength), box(side, 0, half, HULL.halfLength)];
+  const hull = hullOf(ferry);
+  const side = (hull.halfBeam + hull.lanes) / 2;
+  const half = (hull.halfBeam - hull.lanes) / 2;
+  const list = [box(-side, 0, half, hull.halfLength), box(side, 0, half, hull.halfLength)];
   for (const end of [-1, 1]) {
-    if (ferry.ramps[rampAt(end)] > 0.3) list.push(box(0, end * (HULL.halfLength - 0.15), HULL.lanes, 0.15));
+    if (ferry.ramps[rampAt(end)] > 0.3) list.push(box(0, end * (hull.halfLength - 0.15), hull.lanes, 0.15));
   }
   return list;
 }
@@ -394,12 +407,12 @@ const PARK = { ahead: 1.2, side: 0.35, bow: 0.8, stern: 0.4 };
  */
 export function deckPoint(pose, end, x, z) {
   const p = toLocal(pose, x, z);
-  return { across: p.x, depth: HULL.halfLength - end * p.z };
+  return { across: p.x, depth: hullOf(pose).halfLength - end * p.z };
 }
 
 /** The point in the world `across` and `depth` in on the deck of the ferry at `pose`, from its `end` at the quay. */
 export function fromDeck(pose, end, across, depth) {
-  return toWorld(pose, across, end * (HULL.halfLength - depth));
+  return toWorld(pose, across, end * (hullOf(pose).halfLength - depth));
 }
 
 /** Which way something faces that drives in along the deck from its `end` at the quay. */
@@ -421,14 +434,14 @@ export function deckSpan(pose, end, points, margin = 0) {
  * lane with the most clear deck in front of it, as far in as that goes, so the long lanes are
  * kept for whoever comes after. `taken` are the spans already on the deck or kept for someone,
  * each { across, half, near, far }. `lanes` are where across the deck it may go, and `tail` how
- * far in its tail is already. Returns { across, nose }, how far in its nose goes, or null with no
- * room for it.
+ * far in its tail is already; `hull` is the ferry's. Returns { across, nose }, how far in its
+ * nose goes, or null with no room for it.
  */
-export function berthFor(taken, { half, length }, lanes = LANES, tail = -Infinity) {
+export function berthFor(taken, { half, length }, lanes = LANES, tail = -Infinity, hull = HULL) {
   let best = null;
   for (const across of lanes) {
-    if (Math.abs(across) + half > HULL.lanes - 0.1) continue;
-    let nose = 2 * HULL.halfLength - PARK.bow;
+    if (Math.abs(across) + half > hull.lanes - 0.1) continue;
+    let nose = 2 * hull.halfLength - PARK.bow;
     for (const span of taken) {
       // What is behind it already, nearer the quay than its tail, isn't in its way.
       if (span.far < tail + 0.5) continue;
