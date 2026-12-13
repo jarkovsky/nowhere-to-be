@@ -264,7 +264,8 @@ export const HANDLING = {
     slide: 0.4,
     height: 0.42,
     drag: 0.0003,
-    climb: 0.12,
+    // As high a kerb as a passenger car mounts, as every vehicle can.
+    climb: 0.16,
     clearance: 0.1,
     springs: 2.3,
     damping: 0.42,

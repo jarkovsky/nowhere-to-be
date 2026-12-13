@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
 import { FOOTHILLS, TRACKS } from '../layout.js';
-import { terrainHeight } from '../terrain.js';
+import { placeDrawn, terrainHeight } from '../terrain.js';
 import { PartsBuilder, gableEnds, gableRoof, localFrame, vertexColorMaterial } from '../build.js';
 
 const { mill } = FOOTHILLS;
@@ -432,7 +432,8 @@ function addFord(parts, obstacles, random) {
   const near = track.path.nearest(-921.4, 1126.3);
   const { x, z, dx, dz } = track.path.at(near.s);
   const right = { x: -dz, z: dx };
-  // Stones across the shallows beside the track, in a line a person could hop along.
+  // Stones across the shallows beside the track, in a line a person could hop along, and low enough
+  // for a car to ride over as it would boulders.
   for (let k = 0; k < 7; k++) {
     const along = -6.6 + k * 2.2;
     const px = x + dx * along + right.x * 4.6;
@@ -445,7 +446,7 @@ function addFord(parts, obstacles, random) {
       z: pz,
       ry: random() * 3,
     });
-    obstacles.push({ x: px, z: pz, radius: 0.4 });
+    obstacles.push({ x: px, z: pz, radius: 0.4, climb: placeDrawn(px, pz, parts.parts.at(-1)) });
   }
   // A white post either side of the track at each end of the ford, with red bands.
   for (const end of [-8, 8])

@@ -19,7 +19,7 @@ export const CRANE = '#c8952f';
 export const CONTAINERS = ['#9a4a3c', '#3f6688', '#5c7a52', '#b08a4a', '#7b8288', '#8a5a3e', '#4e5f73', '#a5643f'];
 const STEEL = '#5b6266';
 const DECK = '#6f6a5e';
-const ROPE = '#d8cfb4';
+export const ROPE = '#d8cfb4';
 const GLASS = '#3c4a52';
 /** A container's width, height and length. */
 export const BOX = { width: 2.44, height: 2.6, length: 12.2 };

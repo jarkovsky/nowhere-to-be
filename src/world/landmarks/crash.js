@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { createRandom, valueNoise } from '../../core/math.js';
 import { CRASH } from '../layout.js';
-import { terrainHeight } from '../terrain.js';
+import { placeDrawn, terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { framer } from './frame.js';
 
@@ -218,9 +218,12 @@ function debris(parts, obstacles) {
   const { x, z } = CRASH.wheel;
   const y = terrainHeight(x, z);
   parts.add(new THREE.CylinderGeometry(0.33, 0.33, 0.2, 10), DARK, { x, y: y + 0.1, z, rz: 0.12 });
+  const tyre = parts.parts.at(-1);
   parts.add(new THREE.CylinderGeometry(0.15, 0.15, 0.24, 8), METAL, { x, y: y + 0.1, z, rz: 0.12 });
+  // Lying flat in the grass, the wheel is a bump a car rides over.
+  const climb = placeDrawn(x, z, tyre, parts.parts.at(-1));
   parts.box(0.09, 0.8, 0.14, METAL, { x: x + 0.45, y: y + 0.1, z, ry: 0.5, rz: Math.PI / 2 - 0.05 });
-  obstacles.push({ x, z, radius: 0.5 });
+  obstacles.push({ x, z, radius: 0.5, climb });
 }
 
 /** Tall grass and wildflowers grown up round the plane and along its scar. */

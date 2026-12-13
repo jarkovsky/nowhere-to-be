@@ -17,7 +17,10 @@ import {
 import { PartsBuilder } from '../build.js';
 import { ROCK_PIECES, TOWER_HEIGHT, TOWER_RADIUS } from '../rockplan.js';
 import { rockMaterial } from '../rocks.js';
-import { OXBOW_LEVEL, terrainHeight, waterLevel } from '../terrain.js';
+import { OXBOW_LEVEL, placeBoulder, terrainHeight, waterLevel } from '../terrain.js';
+
+/** The matrix that stands a rock's geometry at (x, y, z), unturned, as placedTogether does. */
+const standing = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z).elements;
 
 /** Puts `geometry` on the ground at (x, z) as a mesh in `group`. */
 function standOn(
@@ -77,7 +80,11 @@ function buildMarmotRocks(group, obstacles) {
     z: den.z,
   }));
   standOn(group, placedTogether(rocks), 0, 0, { material: rockMaterial, y: 0 });
-  for (const { x, z, size } of MARMOTS) obstacles.push({ x, z, radius: Math.min(size[0], size[2]) * 0.45 });
+  // Knee high at most, they are driven over as the boulders are, by whatever climbs that much.
+  rocks.forEach(({ geometry, x, y, z }, i) => {
+    const radius = Math.min(MARMOTS[i].size[0], MARMOTS[i].size[2]) * 0.45;
+    obstacles.push({ x, z, radius, climb: placeBoulder(geometry, standing(x, y, z)) });
+  });
 }
 
 function buildLynxRock(group, obstacles) {
@@ -103,7 +110,9 @@ function buildLizardStones(group, obstacles) {
     z: stone.z,
   }));
   standOn(group, placedTogether(stones), 0, 0, { material: rockMaterial, y: 0 });
-  for (const { x, z } of LIZARDS) obstacles.push({ x, z, radius: 0.6 });
+  // A hand high, they are bumps the tyres ride over.
+  for (const { geometry, x, y, z } of stones)
+    obstacles.push({ x, z, radius: 0.6, climb: placeBoulder(geometry, standing(x, y, z)) });
 }
 
 /**
