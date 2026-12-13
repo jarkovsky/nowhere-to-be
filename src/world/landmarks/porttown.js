@@ -10,7 +10,7 @@ import { HARBOUR, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, gableEnds, gableRoof, vertexColorMaterial } from '../build.js';
 import { gullFlock } from './fields.js';
-import { HULL_RED, WHITE, bollard, clearOfRoads, hall, hull, inFrame, rope } from './port.js';
+import { HULL_RED, ROPE, WHITE, bollard, clearOfRoads, hall, hull, inFrame, rope } from './port.js';
 
 const GLASS = '#3c4a52';
 const STEEL = '#5b6266';
@@ -315,7 +315,11 @@ export function buildPortTown(group, obstacles) {
       const post = { x: HARBOUR.fishFront - 1.05, z: at.z + end * 4 };
       bollard(parts, obstacles, post.x, post.z);
       posts.push(post);
-      rope(parts, { ...post, y: SEA.quay + 0.6 }, at);
+      // Over the rail along the quay's edge, a little in from it, and down to the boat.
+      const over = { x: HARBOUR.fishFront - 0.4, y: SEA.quay + 0.6 };
+      over.z = post.z + ((at.z - post.z) * (over.x - post.x)) / (at.x - post.x);
+      parts.beam({ ...post, y: SEA.quay + 0.6 }, over, 0.12, ROPE);
+      rope(parts, over, at);
     }
   }
   group.add(parts.mesh());

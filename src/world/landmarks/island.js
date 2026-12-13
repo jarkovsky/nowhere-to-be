@@ -1,7 +1,7 @@
-// The island off the harbour (see ISLAND in layout.js): the walls and kerbs of its quays round the
-// head of the inlet, the ferry quay there, the wooden rails along the tops of its sea cliffs and
-// round the crater's rim, and the sea stacks off its south tip and the skerry off the west. Its
-// houses, church and fish factory, and the ferry, are not built here.
+// The island off the harbour (see ISLAND in layout.js): the walls of its quays round the head of
+// the inlet, with posts and a chain along their edges, the ferry quay there, the wooden rails along
+// the tops of its sea cliffs and round the crater's rim, and the sea stacks off its south tip and
+// the skerry off the west. Its houses, church and fish factory, and the ferry, are not built here.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../../core/math.js';
@@ -57,8 +57,8 @@ export function buildIsland(group, obstacles) {
   const tracks = TRACKS.filter(track => track.laid === 'island').flatMap(trackGeometries);
   group.add(ribbonMesh(mergeGeometries([...roads, ...tracks])));
   const parts = new PartsBuilder({ bevel: 0.04 });
-  quayEdges(parts, obstacles, ISLAND.edges);
-  rampKerbs(parts, obstacles, ISLAND_QUAY);
+  quayEdges(parts, obstacles, ISLAND.edges, { guard: 'chain' });
+  rampKerbs(parts, obstacles, ISLAND_QUAY, { guard: 'chain' });
   ferryQuay(parts, obstacles, ISLAND_QUAY);
   const random = createRandom(6421);
   for (const rock of ISLAND.stacks) stack(parts, random, rock);

@@ -1,6 +1,7 @@
 // The height field shared by the ground mesh, the car and everything placed on the ground, and
 // the questions asked of it. Heights live on a grid that is fine across the valley floor, a little
 // coarser out in the outlands and coarse under the distant mountains (see heightfield.js).
+import * as THREE from 'three';
 import { clamp, lerp, smoothstep, valueNoise } from '../core/math.js';
 import { BoulderField } from './boulderfield.js';
 import {
@@ -585,6 +586,26 @@ export function placeBoulder(geometry, elements) {
 /** The climb of a boulder drawn as `geometry` at the matrix `elements`, without setting it down. */
 export function boulderClimb(geometry, elements) {
   return BOULDERS.climb(geometry, elements);
+}
+
+/**
+ * Sets `pieces` drawn where they stand, their corners already where they are in the world (as the
+ * parts a PartsBuilder collects are), in the height field together as one boulder about (x, z), if
+ * they are low enough: a stump, a stepping stone, a wheel lying in the grass. Returns their climb.
+ */
+export function placeDrawn(x, z, ...pieces) {
+  const corners = pieces.flatMap(piece => {
+    const position = (piece.index ? piece.toNonIndexed() : piece).attributes.position;
+    return Array.from({ length: position.count }, (_, i) => [
+      position.getX(i) - x,
+      position.getY(i),
+      position.getZ(i) - z,
+    ]);
+  });
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
+  shape.setIndex(corners.map((_, i) => i));
+  return placeBoulder(shape, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1]);
 }
 
 /** How far the boulders and stones raise the surface above the ground at a point: 0 off them. */
