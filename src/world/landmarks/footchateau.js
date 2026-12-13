@@ -7,6 +7,7 @@
 // fans its tail when a car stops near. Windows and two lamps at the gate light at night.
 import * as THREE from 'three';
 import { angleDelta, damp, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { createChickens } from '../chickens.js';
 import { FOOTHILLS, FOOT_TOWN } from '../layout.js';
 import { PartsBuilder, hipRoof } from '../build.js';
@@ -51,7 +52,7 @@ function windows(parts, glow, frame, positions, line, facing, { rows = [1.9, 5.3
   }
 }
 
-function house(parts, glow, frame, obstacles) {
+function* house(parts, glow, frame, obstacles) {
   const { at, local, rotation } = frame;
   const eave = RANGE.eave;
   const { outer, rearOuter } = RANGE;
@@ -95,6 +96,7 @@ function house(parts, glow, frame, obstacles) {
       radius: 0,
     });
   }
+  yield 'gate';
   // The wings down each side of the courtyard, and the rear range across the back of it.
   range(-outer, -court, -court, court);
   range(court, -court, outer, court);
@@ -121,6 +123,7 @@ function house(parts, glow, frame, obstacles) {
   parts.box(2 * outer + 0.1, 0.25, 0.06, WHITE, at(0, 3.55, -rearOuter - 0.03));
   parts.box(0.06, 0.25, outer + rearOuter, WHITE, at(-outer - 0.03, 3.55, (outer - rearOuter) / 2));
   parts.box(0.06, 0.25, outer + rearOuter, WHITE, at(outer + 0.03, 3.55, (outer - rearOuter) / 2));
+  yield 'ranges';
 
   // The roofs: a mansard over each part, and the clock tower between the two halves of the front.
   const towerHalf = 4.4;
@@ -129,6 +132,7 @@ function house(parts, glow, frame, obstacles) {
   mansard(parts, at, -(outer + court) / 2, 0, outer - court, 2 * court - 0.4, eave, 0);
   mansard(parts, at, (outer + court) / 2, 0, outer - court, 2 * court - 0.4, eave, 0);
   mansard(parts, at, 0, -(court + rearOuter) / 2, 2 * outer, rearOuter - court, eave);
+  yield 'roofs';
 
   // The windows: out to the square and the garden, and in on the courtyard. The front's, either side of the tower and the arch.
   const side = [-1, 1];
@@ -141,6 +145,7 @@ function house(parts, glow, frame, obstacles) {
   }
   windows(parts, glow, frame, [-13.5, -10.5, -7.5, -4.5, 4.5, 7.5, 10.5, 13.5], -court, 0);
   windows(parts, glow, frame, [-13.5, -10.5, -7.5, -4.5, 4.5, 7.5, 10.5, 13.5], -rearOuter, Math.PI);
+  yield 'windows';
 
   // The main door in the middle of the rear range, on the courtyard: pilasters, a lintel and a pediment, a step.
   const dz = -court;
@@ -154,6 +159,7 @@ function house(parts, glow, frame, obstacles) {
   );
   parts.box(3.2, 0.14, 0.9, STONE, at(0, 0.0, dz + 0.5));
   glow.box(0.9, 0.5, 0.05, '#ffffff', at(0, 3.45, dz + 0.12));
+  yield 'door';
 
   // The clock tower over the gate: a square tower with a clock face each way, a cornice, an onion cap in copper, a lantern, a ball and a spire.
   const [tz0, tz1] = [court + 0.2, outer - 0.2];
@@ -197,6 +203,7 @@ function house(parts, glow, frame, obstacles) {
   parts.add(new THREE.ConeGeometry(0.55, 1.6, 8), COPPER, at(0, dome + 5.5, tower.z));
   parts.add(new THREE.IcosahedronGeometry(0.22, 0), GOLD, at(0, dome + 6.4, tower.z));
   parts.box(0.06, 0.9, 0.06, GOLD, at(0, dome + 6.9, tower.z));
+  yield 'tower';
   // Two lamps at the gate, on brackets either side of the arch, lit at night.
   for (const s of side) {
     parts.box(0.1, 0.1, 0.6, '#2f3331', at(s * 4.0, 3.9, outer + 0.3));
@@ -241,7 +248,7 @@ function balustrade(parts, local, [x0, z0], [x1, z1]) {
 }
 
 /** The formal garden: gravel paths, four beds with clipped hedges round them, a ring of hedge round a statue, topiary, and a hedge along the back. */
-function garden(parts, frame, obstacles) {
+function* garden(parts, frame, obstacles) {
   const { at, local, rotation } = frame;
   const { z0, z1, half } = GARDEN;
   const depth = z0 - z1;
@@ -262,6 +269,7 @@ function garden(parts, frame, obstacles) {
     );
     if (n % 2 === 0) parts.add(new THREE.ConeGeometry(0.7, 1.8, 8), '#3f6334', at(x, 0.95, z));
   });
+  yield 'beds';
   // The statue: a pedestal, a figure in pale stone with its arm out, in a ring of clipped hedge.
   const [sx, sz] = [0, z0 - 6.7];
   const ringHedges = 14;
@@ -281,6 +289,7 @@ function garden(parts, frame, obstacles) {
   parts.box(0.34, 0.34, 0.3, '#e4dfd2', at(sx, 2.9, sz));
   parts.box(0.14, 0.8, 0.14, '#e4dfd2', at(sx + 0.45, 2.6, sz, { rz: -0.6 }));
   parts.box(0.14, 0.7, 0.14, '#e4dfd2', at(sx - 0.38, 2.1, sz));
+  yield 'fountain';
   // Topiary at the corners: a cone on a ball, and the back hedge.
   for (const [tx, tz] of [
     [-13.4, z0 - 1.5],
@@ -344,7 +353,11 @@ function showGeometries() {
   return { bird: bird.geometry(), fan: fan.geometry() };
 }
 
-export function buildFootChateau(group, obstacles) {
+/** Builds it all at once (see footChateauSlices). */
+export const buildFootChateau = (group, obstacles) => runToEnd(footChateauSlices(group, obstacles));
+
+/** Builds the chateau, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* footChateauSlices(group, obstacles) {
   const chateau = FOOTHILLS.chateau;
   // The courtyard's middle, a little behind the end of the track; everything is placed from there.
   const middle = framer(chateau).local(0, centre);
@@ -353,9 +366,12 @@ export function buildFootChateau(group, obstacles) {
   const parts = new PartsBuilder();
   const glow = new PartsBuilder();
 
-  house(parts, glow, frame, obstacles);
+  yield* house(parts, glow, frame, obstacles);
+  yield 'house';
   courtyard(parts, at, local, obstacles);
-  garden(parts, frame, obstacles);
+  yield 'courtyard';
+  yield* garden(parts, frame, obstacles);
+  yield 'garden';
 
   // The balustrade round the knoll's top, meeting the front range at both ends: the garden and the lawns inside it can't be reached.
   const { x: ex, front: ef, back: eb } = wall;
@@ -386,6 +402,7 @@ export function buildFootChateau(group, obstacles) {
     const [a, b] = [local(...from), local(...to)];
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.35 });
   }
+  yield 'walls';
   // Trees on the lawns either side of the house.
   [
     [-21.5, 8, '#d2ae3a'],
@@ -398,10 +415,12 @@ export function buildFootChateau(group, obstacles) {
     const p = local(tx, tz);
     roundTree(parts, p.x, terrainHeight(p.x, p.z), p.z, { height: 6.5, crown: 2.4, leaves });
   });
+  yield 'trees';
 
   group.add(parts.mesh());
   const lit = createGlowMaterial();
   group.add(glow.mesh({ material: lit, castShadow: false }));
+  yield 'lit';
 
   // --- Peacocks. Those walking go where the hens go, in a flock of their own across the courtyard's back; the one that shows off is a rig of two parts. ---
   const walkers = createChickens(group, {
@@ -428,6 +447,7 @@ export function buildFootChateau(group, obstacles) {
     reach: { x: middle.x, y: terrainHeight(middle.x, middle.z) + 2, z: middle.z, radius: 30 },
   });
   group.add(show.mesh);
+  yield 'chickens';
   const home = local(5.4, -3.4);
   const homeY = terrainHeight(home.x, home.z);
   let spread = 0;
@@ -449,6 +469,7 @@ export function buildFootChateau(group, obstacles) {
       }),
     );
   };
+  yield 'show';
   place();
   show.settle();
 

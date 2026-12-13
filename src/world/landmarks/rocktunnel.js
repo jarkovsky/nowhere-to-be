@@ -5,6 +5,7 @@
 // roof but not dark. The camera keeps out of the roof (see the occluders).
 import * as THREE from 'three';
 import { createRandom, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { ROCKTOWN } from '../layout.js';
 import { rockMaterial } from '../rocks.js';
 import { ROOFED, TUNNEL_AT } from '../rockplan.js';
@@ -39,7 +40,11 @@ export function rockTunnelLight(x, z) {
   return indoors;
 }
 
-export function buildRockTunnel(group, obstacles) {
+/** Builds it all at once (see rockTunnelSlices). */
+export const buildRockTunnel = (group, obstacles) => runToEnd(rockTunnelSlices(group, obstacles));
+
+/** Builds the tunnel through the rock, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* rockTunnelSlices(group, obstacles) {
   const random = createRandom(6203);
   const stones = new StoneBuilder();
   const mid = LOOP.at(TUNNEL_AT);
@@ -89,6 +94,7 @@ export function buildRockTunnel(group, obstacles) {
         lump: 0.18,
       });
     }
+    yield 'walls';
   }
   // The capstone: blocks along the ridge, each a little higher or lower.
   const capCount = Math.ceil((ROOFED * 2) / 4.6);
@@ -105,6 +111,7 @@ export function buildRockTunnel(group, obstacles) {
       },
     );
   }
+  yield 'capstone';
   const mesh = new THREE.Mesh(stones.geometry(), rockMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.name = 'rock-tunnel';

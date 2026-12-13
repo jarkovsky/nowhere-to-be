@@ -9,6 +9,7 @@
 // the port town too.
 import * as THREE from 'three';
 import { createRandom, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { PartsBuilder, gableEnds, gableRoof } from '../build.js';
 
@@ -202,7 +203,7 @@ const LANDING_X = (SEA_RAIL + LAND_RAIL) / 2 + 2;
 const SLOT = { across: 3, tier: 3 };
 
 /** The container ship: hull, bridge house and funnel at the stern, containers on deck, lines to the quay. */
-function containerShip(parts, boxes, lit, lines) {
+function* containerShip(parts, boxes, lit, lines) {
   const { x, z, rotation, length, beam, draught, freeboard } = SHIP;
   const frame = inFrame(parts, x, SEA.level, z, rotation);
   const deckY = freeboard;
@@ -217,6 +218,7 @@ function containerShip(parts, boxes, lit, lines) {
     ],
     [HULL_RED, HULL_RED, HULL_DARK, '#c9c3b2'],
   );
+  yield 'hull';
   // The bridge house and funnel near the stern.
   const houseZ = -length / 2 + 14;
   const top = bridgeHouse(frame, inFrame(lit, x, SEA.level, z, rotation), {
@@ -230,6 +232,7 @@ function containerShip(parts, boxes, lit, lines) {
   // A rail round the deck's edge and a mast at the bow.
   frame.box(0.6, 4, 0.6, STEEL, { y: deckY + 2, z: length / 2 - 4 });
   frame.box(beam - 6, 1.2, 3, '#e8e3d6', { y: deckY + 0.6, z: length / 2 - 8 });
+  yield 'house';
   // The containers: ten across in each bay, two to six high, lashing bridges between the bays.
   const random = createRandom(5150);
   const across = 10;
@@ -247,6 +250,7 @@ function containerShip(parts, boxes, lit, lines) {
         });
       }
     }
+    if (b % 3 === 2) yield 'containers';
   }
   // A gangway down to the quay amidships, and the pilot ladder on the side to the sea. The ship's
   // frame is turned half round, so the quay lies along its own +x.
@@ -478,14 +482,22 @@ export function craneAt(time) {
   return { along: a0 + (a1 - a0) * f, down: d0 + (d1 - d0) * f, carried: c0, onShip };
 }
 
-/** Everything of the container quay's ships and cranes (see the top of this file), into `group`, with its solid parts added to `obstacles`. */
-export function buildPort(group, obstacles) {
+/** Builds it all at once (see portSlices). */
+export const buildPort = (group, obstacles) => runToEnd(portSlices(group, obstacles));
+
+/**
+ * Everything of the container quay's ships and cranes (see the top of this file), into `group`, with its solid parts added to `obstacles`.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
+ */
+export function* portSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   const boxes = new PartsBuilder();
   const lit = new PartsBuilder();
   const lines = [];
-  containerShip(parts, boxes, lit, lines);
+  yield* containerShip(parts, boxes, lit, lines);
+  yield 'ship';
   bulkCarrier(parts, lit, lines);
+  yield 'carrier';
   // The bollards the lines are made fast to, one shared by lines that come ashore close together.
   const posts = [];
   for (const line of lines.sort((a, b) => a.z - b.z)) {
@@ -497,7 +509,11 @@ export function buildPort(group, obstacles) {
     }
     rope(parts, { x: HARBOUR.front - 1.05, y: SEA.quay + 0.6, z }, line.to);
   }
-  for (const crane of CRANES) craneFrame(parts, lit, obstacles, crane);
+  yield 'moorings';
+  for (const crane of CRANES) {
+    craneFrame(parts, lit, obstacles, crane);
+    yield 'cranes';
+  }
   // The container waiting on the apron under each working crane, which the crane's own is set down on.
   for (const crane of CRANES.filter(c => c.working)) {
     boxes.box(BOX.width - 0.06, BOX.height - 0.05, BOX.length, CONTAINERS[(crane.bay + 3) % CONTAINERS.length], {
@@ -514,8 +530,10 @@ export function buildPort(group, obstacles) {
       radius: 0.05,
     });
   }
+  yield 'cranes';
   group.add(parts.mesh());
   group.add(boxes.mesh());
+  yield 'meshes';
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));
   const working = CRANES.filter(c => c.working).map(crane => ({

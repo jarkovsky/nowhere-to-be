@@ -27,7 +27,7 @@ import {
   fieldMesh,
   gullFlock,
   laneRoute,
-  ploughedGround,
+  ploughedGroundSlices,
   reached,
   rows,
   standingCropSlices,
@@ -148,7 +148,7 @@ export function* footFieldSlices(group, obstacles, part) {
   const work = { ...own, route, d: route.total * own.start };
   const [plougher, harvester, bale] = [meadowPart, wheatPart, barleyPart].map(wanted => (wanted ? work : null));
   yield 'worker';
-  if (plougher) plougher.ground = ploughedGround(PLOUGHED, route, point);
+  if (plougher) plougher.ground = yield* ploughedGroundSlices(PLOUGHED, route, point);
   if (harvester) {
     harvester.standing = yield* standingCropSlices(WHEAT_STANDING, point, route, GRAIN);
     yield 'wheat';

@@ -3,6 +3,7 @@
 // some, and a few painted beehives with bees about them at the far end.
 import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS, FOOTWORK } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
@@ -23,7 +24,11 @@ function leafColor(fruit, random) {
     : new THREE.Color().setHSL(0.17 + random() * 0.05, 0.38 + random() * 0.08, 0.35 + random() * 0.06);
 }
 
-export function buildFootOrchard(group, obstacles) {
+/** Builds it all at once (see footOrchardSlices). */
+export const buildFootOrchard = (group, obstacles) => runToEnd(footOrchardSlices(group, obstacles));
+
+/** Builds the orchard, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* footOrchardSlices(group, obstacles) {
   const { trees } = FOOTWORK.orchard;
   const dummy = new THREE.Object3D();
   const random = createRandom(7743);
@@ -42,6 +47,7 @@ export function buildFootOrchard(group, obstacles) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
+    yield 'trees';
   }
 
   const parts = new PartsBuilder({ bevel: 0.03 });
@@ -70,6 +76,7 @@ export function buildFootOrchard(group, obstacles) {
     crate(frame, 0, 0.34, 0.02, full);
     obstacles.push({ ...frame.local(0, 0), radius: 0.4 });
   });
+  yield 'crates';
 
   // Two ladders against trees, with a picker by each, all close in to the trunks.
   [
@@ -117,6 +124,7 @@ export function buildFootOrchard(group, obstacles) {
     );
     obstacles.push({ ...stand, radius: 0.4 });
   });
+  yield 'pickers';
 
   // A hand cart with crates at the west end, across the way in.
   const middle = (orchard.c0 + orchard.c1) / 2;
@@ -130,6 +138,7 @@ export function buildFootOrchard(group, obstacles) {
   crate(cart, -0.25, 0.76, -0.3, FRUIT.apple);
   crate(cart, 0.25, 0.76, 0.3, FRUIT.apple);
   obstacles.push({ ...cart.local(0, 0.2), halfX: 0.7, halfZ: 1.2, rotation: cart.rotation, radius: 0 });
+  yield 'cart';
 
   // The hives, in a row at the east end beyond the last of the trees.
   const hives = [-1.5, 0, 1.5].map((dc, k) => {
@@ -143,6 +152,7 @@ export function buildFootOrchard(group, obstacles) {
     obstacles.push({ ...frame.local(0, 0), halfX: 0.4, halfZ: 0.35, rotation: frame.rotation, radius: 0 });
     return frame.local(0, 0);
   });
+  yield 'hives';
   group.add(parts.mesh());
 
   // Bees about the hives: little dark and yellow boxes flitting in loops. Left out at night.

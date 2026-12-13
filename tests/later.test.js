@@ -236,3 +236,18 @@ test('the lands beyond the valley are left for later, and their obstacles join t
   }
   assert.equal(scenery.grass.getState().length, whole.grass.getState().length);
 });
+
+test('the biggest of the places left for later are built a slice at a time', () => {
+  const later = createLater();
+  buildScenery(new THREE.Group(), later);
+  buildLandmarks(new THREE.Scene(), [], later, landmarkCensus());
+  const slices = new Map();
+  while (later.count()) {
+    const name = later.order(SPAWN.x, SPAWN.z)[0];
+    later.step(SPAWN.x, SPAWN.z, 0);
+    slices.set(name, (slices.get(name) ?? 0) + 1);
+  }
+  const big = ['coast', 'lakeland', 'mountains', 'harbour', 'rocktunnel', 'rocks-town', 'rocks-scarp1', 'mtnwalls'];
+  big.push('mtnice', 'castle', 'footchateau', 'footponds', 'port', 'quarry', 'mtnlift', 'mtnmine', 'island');
+  for (const name of big) assert.ok(slices.get(name) >= 5, `${name} is built in ${slices.get(name) ?? 0} slices`);
+});

@@ -5,6 +5,7 @@
 // walls of snow and the rails are solid.
 import * as THREE from 'three';
 import { createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { MOUNTAINS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
@@ -132,8 +133,14 @@ function litLikeTheGround(mesh, lift = 1.1) {
   return mesh;
 }
 
-/** The walls of snow along the climb (MOUNTAINS.snowWalls), drawn from their lines, and solid. */
-export function buildSnowWalls(group, obstacles) {
+/** Builds it all at once (see snowWallSlices). */
+export const buildSnowWalls = (group, obstacles) => runToEnd(snowWallSlices(group, obstacles));
+
+/**
+ * The walls of snow along the climb (MOUNTAINS.snowWalls), drawn from their lines, and solid.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
+ */
+export function* snowWallSlices(group, obstacles) {
   const { road, snowWalls } = MOUNTAINS;
   const faces = createFaces();
   const tone = new THREE.Color();
@@ -151,6 +158,7 @@ export function buildSnowWalls(group, obstacles) {
         return [vx, y, vz, out, band];
       });
     });
+    yield 'walls';
     // White all over, with the cut face's older bands a shade greyer.
     const paint = ([, , , , band]) => tone.copy(SNOW).lerp(LAYER, band).clone();
     // Wound so that every face looks out of the wall: the cross-section is mirrored on the road's
@@ -161,6 +169,7 @@ export function buildSnowWalls(group, obstacles) {
         if (side > 0) faces.quad(a, c, b, d, paint);
         else faces.quad(a, b, c, d, paint);
       }
+      if (i % 50 === 49) yield 'walls';
     }
     // Rounded off at each end, the ends' faces looking out along the wall.
     for (const [ring, next] of [
@@ -181,8 +190,12 @@ export function buildSnowWalls(group, obstacles) {
         else faces.triangle(q, p, middle, SNOW);
       }
     }
+    yield 'walls';
   }
-  const mesh = litLikeTheGround(faces.mesh(snowBankMaterial));
+  yield 'walls';
+  const walls = faces.mesh(snowBankMaterial);
+  yield 'walls';
+  const mesh = litLikeTheGround(walls);
   mesh.name = 'mountains-snow-walls';
   group.add(mesh);
   obstacles.push(...snowWalls.solids);
@@ -237,14 +250,18 @@ const ICE = new THREE.MeshLambertMaterial({
   flatShading: true,
 });
 
+/** Builds it all at once (see iceSlices). */
+export const buildIce = (group, obstacles = []) => runToEnd(iceSlices(group, obstacles));
+
 /**
  * The frozen lake in the cirque (MOUNTAINS.lake): a sheet of ice on its level floor, dusted with
  * snow in drifts and clear and dark where the wind has swept it, with a white rim along the shore.
  * The car drives on the ground under it, which is level at the ice. And the frozen waterfall
  * (MOUNTAINS.icefall): columns of blue ice down the cirque's wall, over a heap of it at the foot,
  * which is solid and runs back into the wall, so nothing is left between them to be caught in.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
  */
-export function buildIce(group, obstacles = []) {
+export function* iceSlices(group, obstacles = []) {
   const { lake, spot, icefall } = MOUNTAINS;
   const faces = createFaces();
   const clear = new THREE.Color('#7fa4c9');
@@ -279,10 +296,12 @@ export function buildIce(group, obstacles = []) {
       else faces.quad(a, b, c, d, paint);
     }
   }
+  yield 'lake';
   const sheet = faces.mesh(ICE);
   sheet.castShadow = false;
   sheet.name = 'mountains-lake-ice';
   group.add(sheet);
+  yield 'lake';
 
   // The frozen waterfall: the wall's line straight up from where it stands, away from the lake.
   const random = createRandom(8147);
@@ -319,6 +338,7 @@ export function buildIce(group, obstacles = []) {
       );
       parts.add(piece, blue[Math.floor(random() * blue.length)], matrix);
     }
+    yield 'icefall';
   }
   // The heap of ice at the foot, where the spray froze, against the wall.
   const heap = (across, back) => [icefall.x + ux * back + rx * across, icefall.z + uz * back + rz * across];
@@ -342,6 +362,7 @@ export function buildIce(group, obstacles = []) {
   const fall = parts.mesh({ material: ICE });
   fall.name = 'mountains-icefall';
   group.add(fall);
+  yield 'icefall';
 
   // The fall above the columns, from the top of the wall: a ribbon of ice lying on the rock,
   // narrowing and wandering a little as it goes up, bulging in the middle where it is thickest.
@@ -381,6 +402,7 @@ export function buildIce(group, obstacles = []) {
       ribbon.quad(rows[i][k + 1], rows[i + 1][k + 1], rows[i][k], rows[i + 1][k], paintFall);
     }
   }
+  yield 'ribbon';
   const sheetFall = ribbon.mesh(ICE);
   sheetFall.castShadow = false;
   sheetFall.name = 'mountains-icefall-ribbon';

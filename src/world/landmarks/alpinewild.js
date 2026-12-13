@@ -7,6 +7,7 @@
 // only while the car is near enough to see it.
 import * as THREE from 'three';
 import { angleDelta, clamp, createRandom, damp } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { terrainHeight } from '../terrain.js';
 import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from '../build.js';
 import { KINDS } from '../herds.js';
@@ -36,19 +37,20 @@ const instanced = (group, build, count, bounds, name) => {
  * A herd of a kind from herds.js on its own ground, posed as the herds there are: `spot()` gives a
  * place to graze, `refuge(animal, from)` where to run to when frightened from (x, z), and `keep(animal)`
  * holds it to its ground. They lift their heads and turn to look at a car `watch` metres off, and run
- * from one `shy` metres off.
+ * from one `shy` metres off. It yields between its meshes, so it can be built a slice at a time
+ * (see core/slices.js).
  */
-function createFlock(
+function* createFlock(
   group,
   kind,
   { name, count, young = 0, home, radius, spot, refuge, keep, height, random, watch, shy },
 ) {
   const bounds = new THREE.Sphere(new THREE.Vector3(home.x, height(home.x, home.z), home.z), radius * 1.6 + 6);
-  const meshes = {
-    bodies: instanced(group, kind.body, count, bounds, `${name}-bodies`),
-    heads: instanced(group, kind.head, count, bounds, `${name}-heads`),
-    legs: instanced(group, kind.leg, count * 4, bounds, `${name}-legs`),
-  };
+  const bodies = instanced(group, kind.body, count, bounds, `${name}-bodies`);
+  yield 'flock';
+  const heads = instanced(group, kind.head, count, bounds, `${name}-heads`);
+  yield 'flock';
+  const meshes = { bodies, heads, legs: instanced(group, kind.leg, count * 4, bounds, `${name}-legs`) };
   const animals = Array.from({ length: count }, (_, i) => ({
     ...spot(),
     heading: random() * Math.PI * 2,
@@ -455,8 +457,14 @@ function createEagle(group, { x, z, radius, y }) {
   };
 }
 
-/** Every animal of the mountains. */
-export function buildAlpineWild(group) {
+/** Builds it all at once (see alpineWildSlices). */
+export const buildAlpineWild = group => runToEnd(alpineWildSlices(group));
+
+/**
+ * Every animal of the mountains.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
+ */
+export function* alpineWildSlices(group) {
   const random = createRandom(7321);
   const { ibex, chamois, hares, ptarmigan: birds, fox, eagle: soaring } = ALPINE_WILD;
 
@@ -474,7 +482,7 @@ export function buildAlpineWild(group) {
     const r = Math.sqrt(random()) * ibex.radius * 0.8;
     return { x: ibex.x + Math.cos(a) * r, z: ibex.z + Math.sin(a) * r };
   };
-  const herd = createFlock(group, KINDS.ibex, {
+  const herd = yield* createFlock(group, KINDS.ibex, {
     name: 'alpine-ibex',
     count: ibex.count,
     young: ibex.young,
@@ -498,6 +506,7 @@ export function buildAlpineWild(group) {
     watch: 45,
     shy: 24,
   });
+  yield 'ibex';
 
   // The chamois, along their ledge: from a car they trot off to its far end.
   const ledge = chamoisLedge();
@@ -505,7 +514,7 @@ export function buildAlpineWild(group) {
   const onLedge = t => ({ x: ledge.x + along.x * t, z: ledge.z + along.z * t });
   const half = ledge.length / 2 - 0.6;
   const ledgeT = animal => (animal.x - ledge.x) * along.x + (animal.z - ledge.z) * along.z;
-  const flock = createFlock(group, KINDS.chamois, {
+  const flock = yield* createFlock(group, KINDS.chamois, {
     name: 'alpine-chamois',
     count: chamois.count,
     home: ledge,
@@ -524,6 +533,7 @@ export function buildAlpineWild(group) {
     watch: 70,
     shy: 26,
   });
+  yield 'chamois';
 
   const hareGroup = createDarters(group, {
     name: 'alpine-hares',
@@ -536,6 +546,7 @@ export function buildAlpineWild(group) {
     hop: 0.35,
     random,
   });
+  yield 'hares';
   const birdGroup = createDarters(group, {
     name: 'alpine-ptarmigan',
     build: ptarmigan,
@@ -547,7 +558,9 @@ export function buildAlpineWild(group) {
     hop: 0.06,
     random,
   });
+  yield 'birds';
   const foxie = createFox(group, fox, random);
+  yield 'fox';
   const bird = createEagle(group, soaring);
   const everyone = [herd, flock, hareGroup, birdGroup, foxie];
   return {

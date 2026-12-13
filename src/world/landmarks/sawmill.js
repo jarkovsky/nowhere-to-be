@@ -4,6 +4,7 @@
 // to the stacks and back, and a sawyer by the bench waves to a car that stops near.
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS } from '../layout.js';
 import { PartsBuilder, gableRoof, vertexColorMaterial } from '../build.js';
 import { framer } from './frame.js';
@@ -46,7 +47,11 @@ function planks(parts, frame, x, z, width, depth, height) {
     parts.box(0.12, height, 0.12, TIMBER, frame.at(x + end * (width / 2 - 0.2), height / 2, z));
 }
 
-export function buildSawmill(group, obstacles) {
+/** Builds it all at once (see sawmillSlices). */
+export const buildSawmill = (group, obstacles) => runToEnd(sawmillSlices(group, obstacles));
+
+/** Builds the sawmill, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* sawmillSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   const mill = framer(FOOTHILLS.sawmill);
   const { rotation, local } = mill;
@@ -73,6 +78,7 @@ export function buildSawmill(group, obstacles) {
     mill.at(0, ARBOR, BLADE_Z + 0.2, { rx: Math.PI / 2 }),
   );
   parts.box(0.22, 0.3, 0.3, '#c4912e', mill.at(0.41, 0.6, BLADE_Z + 0.38));
+  yield 'shed';
 
   // The lean-to of plank stacks against the shed's east side, and a pallet of planks in front of it.
   planks(parts, mill, 7.3, -4, 3.3, 3.5, 1.9);
@@ -80,6 +86,7 @@ export function buildSawmill(group, obstacles) {
   parts.add(gableRoof(7.6, 4.6, 2.5, 3, 0.2), '#6f5a47', mill.at(9.1, 0, -4, { ry: rotation + Math.PI / 2 }));
   for (const x of [5.6, 9.1, 12.6]) parts.box(0.16, 2.5, 0.16, TIMBER, mill.at(x, 1.25, -2.15));
   obstacles.push(box(9.1, -4, 3.55, 1.85));
+  yield 'stacks';
 
   // The pile of logs by the shed's west end, lying side by side with their ends to the shed, each
   // row in the dips of the one below; and the heap of sawdust behind the saw.
@@ -103,6 +110,7 @@ export function buildSawmill(group, obstacles) {
   const dust = mill.local(0.4, -7.7);
   parts.add(new THREE.ConeGeometry(1.8, 1.3, 8), '#d9c08a', { ...dust, y: mill.ground(0.4, -7.7) + 0.65 });
   obstacles.push({ ...dust, radius: 1.5 });
+  yield 'sawyer';
 
   // The sawyer by the bench, whose right arm is a mesh of its own, so it can wave.
   const jacket = '#b5402f';
@@ -120,7 +128,9 @@ export function buildSawmill(group, obstacles) {
   waving.position.set(shoulder.x, base + 1.42, shoulder.z);
   waving.rotation.y = rotation;
   group.add(waving);
+  yield 'mesh';
   group.add(parts.mesh());
+  yield 'blade';
 
   // The blade: a disc standing along the bed, just in front of it, on a shaft a little above the
   // bed, so it reaches from below the log to over its top. Its teeth show it turning.
@@ -152,6 +162,7 @@ export function buildSawmill(group, obstacles) {
   );
   group.add(carriage);
   carriage.rotation.y = rotation;
+  yield 'forklift';
 
   // The forklift: a body, a mast with forks that lift a bundle of planks, and four wheels.
   const forklift = new THREE.Group();

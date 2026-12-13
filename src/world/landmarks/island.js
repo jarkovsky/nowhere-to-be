@@ -11,7 +11,7 @@ import { ISLAND_RAILS } from '../island.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { createFences, fenceLengths } from '../fences.js';
-import { gravelRoad, ribbonMesh, trackGeometries } from '../scenery.js';
+import { gravelRoadSlices, ribbonMesh, trackGeometries } from '../scenery.js';
 import { ferryQuay } from './fjord.js';
 import { quayEdges, rampKerbs } from './harbour.js';
 
@@ -59,7 +59,7 @@ export function* islandSlices(group, obstacles) {
   // buildGravelRoads).
   const roads = [];
   for (const road of [ISLAND.loop, ISLAND.townStreet, ISLAND.quayRoad]) {
-    roads.push(...gravelRoad(road).map(mesh => mesh.geometry));
+    roads.push(...(yield* gravelRoadSlices(road)).map(mesh => mesh.geometry));
     yield 'road';
   }
   const tracks = TRACKS.filter(track => track.laid === 'island').flatMap(trackGeometries);
@@ -69,8 +69,10 @@ export function* islandSlices(group, obstacles) {
   quayEdges(parts, obstacles, ISLAND.edges);
   rampKerbs(parts, obstacles, ISLAND_QUAY);
   ferryQuay(parts, obstacles, ISLAND_QUAY);
+  yield 'quays';
   const random = createRandom(6421);
   for (const rock of ISLAND.stacks) stack(parts, random, rock);
+  yield 'stacks';
   // The skerry: a low reef of a few rocks just out of the water.
   const { skerry } = ISLAND;
   for (let k = 0; k < 7; k++) {

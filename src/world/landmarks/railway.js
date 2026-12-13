@@ -11,6 +11,7 @@ import { LANE } from '../../vehicles/traffic.js';
 import { framer } from './frame.js';
 import { createPosedMesh } from '../posed.js';
 import { penetration } from '../../core/collision.js';
+import { runToEnd } from '../../core/slices.js';
 
 /** Height of the top of the rails above the bed. The train's wheels stand on it. */
 export const RAIL_TOP = 0.4;
@@ -37,7 +38,10 @@ const trackside = tracksideOf(RAILWAY, railLevel);
  * and the ballast and the rails are cut in lengths of `step` metres, which can be longer on a line
  * that is only seen from far off.
  */
-export function layTrack(
+export const layTrack = (parts, line, level, options) => runToEnd(layTrackSlices(parts, line, level, options));
+
+/** The same, yielding every few hundred pieces so the game can lay it a slice at a time (see core/slices.js). */
+export function* layTrackSlices(
   parts,
   line,
   level,
@@ -53,8 +57,10 @@ export function layTrack(
   } = {},
 ) {
   const at = tracksideOf(line, level);
+  let laid = 0;
   if (ballast) {
     for (let s = from; s < to; s += step) {
+      if (++laid % 200 === 0) yield 'track';
       if (skip(s + step / 2)) continue;
       // Ballast in short lengths, so it follows the curves and the climb.
       const a = at(s);
@@ -64,6 +70,7 @@ export function layTrack(
   }
   if (sleepers) {
     for (let s = from + 0.4; s < to; s += 0.65) {
+      if (++laid % 200 === 0) yield 'track';
       if (!skip(s)) parts.box(2.5, 0.12, 0.24, SLEEPER, at(s, 0, 0.22));
     }
   }
@@ -71,6 +78,7 @@ export function layTrack(
     const length = Math.max(1, step / 2);
     for (const side of [-GAUGE / 2, GAUGE / 2]) {
       for (let s = from; s < to; s += length) {
+        if (++laid % 200 === 0) yield 'track';
         if (skipRails(s + length / 2)) continue;
         const a = at(s, side, RAIL_TOP - 0.07);
         const b = at(Math.min(s + length, to), side, RAIL_TOP - 0.07);

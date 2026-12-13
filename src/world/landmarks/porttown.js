@@ -297,8 +297,8 @@ export function* portTownSlices(group, obstacles) {
       door: toQuay,
       wall: '#a5643f',
     });
+    yield 'halls';
   }
-  yield 'halls';
   office(parts, lit, obstacles);
   church(parts, lit, obstacles);
   yield 'church';
@@ -309,9 +309,10 @@ export function* portTownSlices(group, obstacles) {
   // The trawlers' and the tug's lines to the bollards along the quay.
   const boats = [];
   const colors = ['#3f6688', '#5c7a52', '#a5382b'];
-  HARBOUR.fish.berths.forEach((berth, k) =>
-    boats.push({ berth, mesh: boat(berth, 'trawler', colors[k % 3]), phase: k * 1.7 }),
-  );
+  for (const [k, berth] of HARBOUR.fish.berths.entries()) {
+    boats.push({ berth, mesh: boat(berth, 'trawler', colors[k % 3]), phase: k * 1.7 });
+    yield 'boats';
+  }
   for (const tug of HARBOUR.fish.tugs) boats.push({ berth: tug, mesh: boat(tug, 'tug', '#2f3a44'), phase: 0.9 });
   for (const { berth, mesh } of boats) {
     mesh.position.set(berth.x, SEA.level, berth.z);

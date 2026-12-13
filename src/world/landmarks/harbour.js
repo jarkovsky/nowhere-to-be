@@ -6,11 +6,12 @@
 // the cranes, the buildings and the ferry that sails to the island are not built here.
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, HARBOUR_QUAY, PUMPS, SEA, coastAt } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
-import { harbourRoads } from '../scenery.js';
+import { harbourRoadSlices } from '../scenery.js';
 import { framer } from './frame.js';
 import { ferryQuay } from './fjord.js';
 
@@ -225,12 +226,13 @@ function craneRail(parts, from, to) {
  * The breakwater: rough rock down both its sides into the sea and round its head, and a low wall
  * along each side of its road out to the head and round it.
  */
-function breakwater(parts, obstacles) {
+function* breakwater(parts, obstacles) {
   const { breakwater: path, mole } = HARBOUR;
   const random = createRandom(7311);
   const rock = new THREE.DodecahedronGeometry(1, 0);
   const end = path.at(path.length);
   const from = mole.from + 2;
+  let laid = 0;
   // The rock, tipped along the waterline either side and round the head.
   for (let s = from; s < path.length; s += 2.6) {
     for (const side of [-1, 1]) {
@@ -247,7 +249,9 @@ function breakwater(parts, obstacles) {
         rx: random() * 0.5,
       });
     }
+    if (++laid % 20 === 0) yield 'breakwater';
   }
+  yield 'breakwater';
   for (let a = 0; a < Math.PI * 2; a += 0.22) {
     const r = mole.head + 3.4 + random() * 1.2;
     const size = 1.4 + random() * 0.9;
@@ -261,6 +265,7 @@ function breakwater(parts, obstacles) {
       ry: random() * Math.PI,
     });
   }
+  yield 'breakwater';
   // The walls along the road, from the kerbs along the quay's edge, where it leaves the quay, to
   // the head, and round the head but for the way on to it.
   const wall = mole.half - 0.4;
@@ -286,6 +291,7 @@ function breakwater(parts, obstacles) {
       }
       previous = p;
     }
+    yield 'breakwater';
   }
   // Round the head, from one side's wall to the other's.
   const into = Math.atan2(-end.dz, -end.dx);
@@ -308,7 +314,7 @@ function breakwater(parts, obstacles) {
  * The container stacks: rows of boxes four long and ten across in each block, stacked one to four
  * high, each block solid.
  */
-function containers(parts, obstacles) {
+function* containers(parts, obstacles) {
   const random = createRandom(9047);
   const [width, length, height] = [2.44, 11.6, 2.6];
   for (const stack of HARBOUR.containers.stacks) {
@@ -327,6 +333,7 @@ function containers(parts, obstacles) {
           });
         }
       }
+      yield 'containers';
     }
     obstacles.push({ x: stack.x, z: stack.z, halfX: stack.halfX, halfZ: stack.halfZ, rotation: 0, radius: 0.1 });
   }
@@ -346,18 +353,33 @@ function pump(parts, obstacles) {
   obstacles.push({ x: p.x, z: p.z, halfX: 3.2, halfZ: 0.65, rotation: entry.frame.rotation, radius: 0.1 });
 }
 
-/** Everything of the harbour built here (see the top of this file), into `group`, with its solid parts added to `obstacles`. */
-export function buildHarbour(group, obstacles) {
+/** Builds it all at once (see harbourSlices). */
+export const buildHarbour = (group, obstacles) => runToEnd(harbourSlices(group, obstacles));
+
+/**
+ * Everything of the harbour built here (see the top of this file), into `group`, with its solid parts added to `obstacles`.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
+ */
+export function* harbourSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   quayEdges(parts, obstacles, HARBOUR.edges);
+  yield 'edges';
   rampKerbs(parts, obstacles, HARBOUR_QUAY);
+  yield 'ramps';
   dryDock(parts, obstacles);
+  yield 'dock';
   slipway(parts);
+  yield 'slipway';
   for (const { from, to } of HARBOUR.containers.rails) craneRail(parts, from, to);
-  breakwater(parts, obstacles);
-  containers(parts, obstacles);
+  yield 'rails';
+  yield* breakwater(parts, obstacles);
+  yield 'breakwater';
+  yield* containers(parts, obstacles);
+  yield 'containers';
   pump(parts, obstacles);
   ferryQuay(parts, obstacles, HARBOUR_QUAY);
+  yield 'ferry';
   group.add(parts.mesh());
-  group.add(harbourRoads());
+  yield 'quays';
+  group.add(yield* harbourRoadSlices());
 }

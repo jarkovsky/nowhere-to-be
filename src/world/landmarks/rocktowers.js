@@ -2,13 +2,17 @@
 // each district's pieces merged into one mesh, so the whole town is a few draw calls and the
 // districts out of view are taken out of the scene.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { rockMaterial } from '../rocks.js';
 import { ROCK_PIECES } from '../rockplan.js';
-import { SUNK, sandstoneKit } from '../sandstone.js';
+import { SUNK, sandstoneKitSlices } from '../sandstone.js';
 import { terrainHeight } from '../terrain.js';
 
 /** The districts the rock is built in, each as a landmark of its own. */
 export const ROCK_DISTRICTS = [...new Set(ROCK_PIECES.map(piece => piece.district))];
+
+/** How many of the shapes' coordinates are set in place between yields. */
+const SLICE = 25000;
 
 const KINDS = { tower: 'towers', buttress: 'buttresses', mushroom: 'mushrooms', balanced: 'balanced', arch: 'arches' };
 
@@ -33,9 +37,13 @@ function groundUnder(piece) {
 const sunkEnough = piece => Math.max(0, SUNK * (1 - piece.sy)) + 0.2;
 
 /** Builds one district's sandstone into `group`, and its obstacles into `obstacles`. */
-export function buildRockDistrict(district) {
-  return (group, obstacles) => {
-    const kit = sandstoneKit();
+export const buildRockDistrict = district => (group, obstacles) =>
+  runToEnd(rockDistrictSlices(district)(group, obstacles));
+
+/** The same, yielding every few pieces so the game can build it a slice at a time (see core/slices.js). */
+export function rockDistrictSlices(district) {
+  return function* (group, obstacles) {
+    const kit = yield* sandstoneKitSlices();
     const mine = ROCK_PIECES.filter(piece => piece.district === district);
     if (!mine.length) return {};
     const shapes = mine.map(piece => kit[KINDS[piece.kind]][piece.shape].geometry);
@@ -48,7 +56,8 @@ export function buildRockDistrict(district) {
     const normalMatrix = new THREE.Matrix3();
     const [up, at, size] = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(), new THREE.Vector3()];
     let offset = 0;
-    mine.forEach((piece, k) => {
+    let since = 0;
+    for (const [k, piece] of mine.entries()) {
       const shape = shapes[k];
       matrix.compose(
         at.set(piece.x, groundUnder(piece) - sunkEnough(piece), piece.z),
@@ -85,7 +94,12 @@ export function buildRockDistrict(district) {
       }
       offset += from.length;
       obstacles.push({ ...piece.solid });
-    });
+      since += from.length;
+      if (since > SLICE) {
+        yield 'rock';
+        since = 0;
+      }
+    }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));

@@ -432,27 +432,49 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   let playedAt = -Infinity;
   const SETTLING = 2500;
 
+  /** How many frames have gone by without building, while driving on a device slow to draw them (see buildLater). */
+  let unbuilt = 0;
+
   /**
    * Builds the places far from the start that are still waiting, in the time left once a frame that
    * began at `began` is drawn, the nearest to the car first: a few milliseconds a frame while
    * driving, more when frames come half as often, as on the title, and nothing for the first
-   * moments of driving. So building them never holds up a frame for long, in any browser.
+   * moments of driving. So building them never holds up a frame for long, in any browser. On a
+   * device that takes more than 10 ms just to draw a frame, a slice is built while driving only
+   * every fourth frame, so that its frames keep coming, though the places take longer to be built.
    */
   function buildLater(began) {
     if (!later.count() || performance.now() < playedAt + SETTLING) return;
     const spent = performance.now() - began;
+    if (mode === 'driving' && spent > 10 && ++unbuilt < 4) return;
+    unbuilt = 0;
     const budget = mode === 'driving' ? clamp(12 - spent, 2, 6) : clamp(26 - spent, 4, 16);
     later.step(state.x, state.z, budget);
   }
 
+  /** The places built after the start whose shaders are still being compiled (see builtLater). */
+  const warming = new Set();
+  /** Resolves once they are all there to be drawn, or after two seconds at most, should the browser never say. */
+  const warmed = () => Promise.race([Promise.all(warming), new Promise(resolve => setTimeout(resolve, 2000))]);
+
   /**
    * Puts a place built after the start into the game: what the car bumps into goes into the index
-   * of obstacles, and a landmark's shaders are compiled, side by side where the browser allows,
-   * before it is first in view. The scenery's are the valley's.
+   * of obstacles, and a landmark is kept out of the picture until its shaders are compiled, side by
+   * side where the browser allows, so that drawing it for the first time never holds up a frame
+   * while they compile. The scenery's are the valley's.
    */
   function builtLater(root, added) {
     if (added.length) world.obstacles.add(added);
-    if (root) renderer.compileAsync(root, camera, scene).catch(() => {});
+    if (!root) return;
+    root.visible = false;
+    const compiled = renderer
+      .compileAsync(root, camera, scene)
+      .catch(() => {})
+      .then(() => {
+        root.visible = true;
+        warming.delete(compiled);
+      });
+    warming.add(compiled);
   }
 
   function play() {
@@ -518,11 +540,14 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     updateCarModel(0);
     chase.snap(carView(), cameraOptions());
     needsRender = true;
-    // Two frames on, so that the paper is on before it starts to fade.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        veil.classList.remove('on');
-      }),
+    // Two frames on, so that the paper is on before it starts to fade, and once what was just built
+    // can be drawn.
+    warmed().then(() =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          veil.classList.remove('on');
+        }),
+      ),
     );
   }
 
@@ -1365,6 +1390,16 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   scenery.update(0, camera, sun);
   landmarks.show(camera);
   atmosphere.update(0, state, false, tunnelLight(state.x, state.z));
+  // The view from behind the car, where the camera goes on Play, is drawn once first, unseen, so that
+  // what it shows and the title's view doesn't is on the graphics card already, and the first moments
+  // of driving don't wait for it to be sent there.
+  const behind = camera.clone();
+  const behindView = createChaseCamera(behind, { occluders: landmarks.occluders, groundHeight: aboveGround });
+  behindView.setMode('chase');
+  behindView.snap(carView(), cameraOptions());
+  landmarks.show(behind);
+  renderer.render(scene, behind);
+  landmarks.show(camera);
   renderer.render(scene, camera);
   canPlay = true;
   touchScreen = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
@@ -1434,14 +1469,18 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       }),
       /** How many places far from the start are still to be built (see world/later.js). */
       waiting: () => later.count(),
-      /** Builds them all now. */
-      buildAll: () => later.all(state.x, state.z),
+      /** Builds them all now, resolving once they can all be drawn. */
+      buildAll: () => {
+        later.all(state.x, state.z);
+        return warmed();
+      },
       teleport(x, z, heading = state.heading) {
         later.all(x, z);
         cargo.settle();
         placeRide(ride, { x, z, heading });
         updateCarModel(0);
         chase.snap(carView(), cameraOptions());
+        return warmed();
       },
       /** Takes the car to the place on the map called `id`, as a tap on its picture does. */
       travel(id) {

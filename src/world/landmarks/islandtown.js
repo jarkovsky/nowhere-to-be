@@ -226,7 +226,7 @@ export function* islandTownSlices(group, obstacles) {
   for (const [k, site] of houses.entries()) {
     if (k === 2) continue;
     house(parts, ribs, glow, obstacles, site, k);
-    if (k % 3 === 2) yield 'houses';
+    if (k % 2 === 1) yield 'houses';
   }
   yield 'houses';
   buildChurch(parts, glow, obstacles);
