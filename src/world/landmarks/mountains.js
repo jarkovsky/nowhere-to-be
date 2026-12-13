@@ -75,6 +75,35 @@ const WALL = [
 const snowBankMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
 
 /**
+ * How much of the sun the sunlit snow round a wall throws back onto a face of it turned away from
+ * the sky. A face turned from the sun is in the wall's own shadow, with only the sky's light on it,
+ * and in the snow that is a deep blue: lit by the snow round it as well, it is a soft blue-grey.
+ */
+const SNOW_BOUNCE = 1.0;
+
+// A face of the wall takes the sky's light as the ground does (none of the sky's darker blue from
+// below), and the light the sunlit snow throws back, more the further it is turned from the sky
+// and the higher the sun.
+snowBankMaterial.onBeforeCompile = shader => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <lights_fragment_end>',
+    /* glsl */ `
+    #if NUM_HEMI_LIGHTS > 0
+      {
+        HemisphereLight hemi = hemisphereLights[ 0 ];
+        float facing = 0.5 + 0.5 * dot( geometryNormal, hemi.direction );
+        irradiance += ( 1.0 - facing ) * ( hemi.skyColor - hemi.groundColor );
+        #if NUM_DIR_LIGHTS > 0
+          float high = max( dot( directionalLights[ 0 ].direction, hemi.direction ), 0.0 );
+          irradiance += directionalLights[ 0 ].color * high * ${SNOW_BOUNCE.toFixed(2)} * ( 1.0 - dot( geometryNormal, hemi.direction ) );
+        #endif
+      }
+    #endif
+    #include <lights_fragment_end>`,
+  );
+};
+
+/**
  * Tips the normals of `mesh` towards the sky, by `lift` of straight up: a face of snow standing
  * up out of the ground is lit much as the ground round it, rather than in the sky's blue shade.
  */
@@ -112,17 +141,33 @@ export function buildSnowWalls(group, obstacles) {
     });
     // White all over, with the cut face's older bands a shade greyer.
     const paint = ([, , , , band]) => tone.copy(SNOW).lerp(LAYER, band).clone();
+    // Wound so that every face looks out of the wall: the cross-section is mirrored on the road's
+    // right, so the faces' corners go round the other way there.
     for (let i = 0; i + 1 < rings.length; i++) {
       for (let k = 0; k + 1 < WALL.length; k++) {
-        faces.quad(rings[i][k], rings[i][k + 1], rings[i + 1][k], rings[i + 1][k + 1], paint);
+        const [a, b, c, d] = [rings[i][k], rings[i][k + 1], rings[i + 1][k], rings[i + 1][k + 1]];
+        if (side > 0) faces.quad(a, c, b, d, paint);
+        else faces.quad(a, b, c, d, paint);
       }
     }
-    // Rounded off at each end.
-    for (const ring of [rings[0], rings.at(-1)]) {
+    // Rounded off at each end, the ends' faces looking out along the wall.
+    for (const [ring, next] of [
+      [rings[0], rings[1]],
+      [rings.at(-1), rings.at(-2)],
+    ]) {
       const middle = ring
         .reduce((sum, p) => [sum[0] + p[0], sum[1] + p[1], sum[2] + p[2]], [0, 0, 0])
         .map(v => v / ring.length);
-      for (let k = 0; k < ring.length; k++) faces.triangle(ring[k], ring[(k + 1) % ring.length], middle, SNOW);
+      const [ax, az] = [ring[0][0] - next[0][0], ring[0][2] - next[0][2]];
+      for (let k = 0; k < ring.length; k++) {
+        const [p, q] = [ring[k], ring[(k + 1) % ring.length]];
+        // Which way the triangle (p, q, middle) looks along the ground: flipped if back into the wall.
+        const [ux, uy, uz] = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+        const [vx, vy, vz] = [middle[0] - p[0], middle[1] - p[1], middle[2] - p[2]];
+        const along = (uy * vz - uz * vy) * ax + (ux * vy - uy * vx) * az;
+        if (along >= 0) faces.triangle(p, q, middle, SNOW);
+        else faces.triangle(q, p, middle, SNOW);
+      }
     }
   }
   const mesh = litLikeTheGround(faces.mesh(snowBankMaterial));
