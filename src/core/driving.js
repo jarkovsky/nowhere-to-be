@@ -58,6 +58,8 @@ const SURFACE_HANDLING = {
   mud: { pace: 0.9, rough: 0.8, grip: 0.7, rolling: 0.12 },
   water: { pace: 1, rough: 0.5, grip: 0.7, rolling: 0.06 },
   crop: { pace: 1, rough: 0.8, grip: 0.82, rolling: 0.06 },
+  // The island's loose cinders and black sand (see islandSurface in world/layout.js).
+  cinders: { pace: 0.9, rough: 0.9, grip: 0.74, rolling: 0.11 },
   // Ground made to stop a car until it winches itself on (see world/stall.js): the crawl gear is
   // off here, so nothing climbs the slab however it is driven, and nothing drives out of the bog.
   slab: { pace: 1.1, rough: 0.5, grip: 0.4, rolling: 0.06, stalls: true },

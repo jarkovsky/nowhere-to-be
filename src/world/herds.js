@@ -1,6 +1,6 @@
 // Herds out in the outlands: horses, goats and pigs at the farms, sheep above the fjord, camels
 // in the desert, and moose, wild boar, red deer and mouflon out in the wild; reindeer, polar bears,
-// arctic foxes and snow leopards in the snowy places. Each animal
+// arctic foxes and snow leopards in the snowy places; hinds, piglets and a brown bear in the forest. Each animal
 // wanders round its herd's patch of ground, stopping to graze, and now and then breaks into a
 // run just for the fun of it. When a car comes close, or honks, they all run off and settle again further away.
 // A herd is drawn with one instanced mesh each for bodies, heads and legs, and only when the
@@ -176,6 +176,49 @@ export const KINDS = {
     shy: 26,
     frisky: 0.1,
   },
+  // The forest's red deer: hinds, without antlers, and their calves.
+  hind: {
+    body: p => p.box(1.8, 0.75, 0.56, '#8f6142', { y: 1.38 }).box(0.3, 0.46, 0.58, '#d8c3a0', { x: -0.8, y: 1.38 }),
+    head: p =>
+      p
+        .box(0.38, 0.75, 0.36, '#8f6142', { x: 0.12, y: 0.24, rz: -0.35 })
+        .box(0.56, 0.28, 0.28, '#8f6142', { x: 0.4, y: 0.6, rz: 0.3 })
+        .box(0.11, 0.11, 0.3, DARK, { x: 0.68, y: 0.5 })
+        .box(0.08, 0.22, 0.12, '#7f553a', { x: 0.2, y: 0.82, z: 0.15, rx: 0.4 })
+        .box(0.08, 0.22, 0.12, '#7f553a', { x: 0.2, y: 0.82, z: -0.15, rx: -0.4 }),
+    leg: p => p.box(0.14, 1.05, 0.14, '#7a4e32', { y: -0.52 }),
+    hip: 1.06,
+    feet: [0.64, 0.19],
+    neck: [0.8, 1.66],
+    graze: 1,
+    walk: 0.9,
+    run: 4.5,
+    shy: 30,
+    frisky: 0.03,
+  },
+  // The wild boar's piglets, striped along their sides, which keep close to the sows.
+  piglet: {
+    body: p => {
+      p.box(0.62, 0.34, 0.3, '#8a6a4a', { y: 0.42 });
+      for (const z of [-0.152, 0.152]) {
+        for (const y of [0.36, 0.48]) p.box(0.56, 0.05, 0.01, '#d2b98e', { y, z });
+      }
+      return p;
+    },
+    head: p =>
+      p
+        .box(0.3, 0.24, 0.22, '#8a6a4a', { x: 0.1, y: -0.04, rz: -0.25 })
+        .box(0.08, 0.11, 0.12, '#3a2c20', { x: 0.27, y: -0.12 }),
+    leg: p => p.box(0.07, 0.26, 0.07, '#3a2c20', { y: -0.13 }),
+    hip: 0.26,
+    feet: [0.2, 0.09],
+    neck: [0.3, 0.46],
+    graze: 0.4,
+    walk: 0.7,
+    run: 3.2,
+    shy: 20,
+    frisky: 0.06,
+  },
   mouflon: {
     body: p => p.box(1.05, 0.55, 0.45, '#8b5a36', { y: 0.88 }).box(0.4, 0.3, 0.47, '#d8c7a6', { x: -0.05, y: 0.92 }),
     head: p => {
@@ -255,6 +298,35 @@ export const KINDS = {
     run: 3.4,
     shy: 12,
     frisky: 0.04,
+  },
+  brownBear: {
+    // The forest's brown bear: the polar bear's build in a dark brown coat. It ambles about the
+    // edge of the bog and moves off slowly, well before a car comes near.
+    body: p =>
+      p
+        .box(2.4, 1.1, 1.05, '#5b3f2a', { y: 1.45 })
+        .box(1, 0.45, 0.95, '#654630', { x: 0.55, y: 2.12 })
+        .box(0.9, 0.92, 1, '#553a27', { x: -0.95, y: 1.45 })
+        .box(0.24, 0.24, 0.26, '#4f3624', { x: -1.36, y: 1.85 }),
+    head: p =>
+      p
+        .box(0.8, 0.7, 0.72, '#5b3f2a', { x: 0.33, y: 0.05, rz: -0.12 })
+        .box(0.46, 0.34, 0.4, '#7a5a3e', { x: 0.8, y: -0.1 })
+        .box(0.15, 0.13, 0.2, '#211a15', { x: 1.04, y: -0.02 })
+        .box(0.16, 0.16, 0.14, '#4f3624', { x: 0.1, y: 0.46, z: 0.3 })
+        .box(0.16, 0.16, 0.14, '#4f3624', { x: 0.1, y: 0.46, z: -0.3 })
+        .box(0.07, 0.07, 0.07, '#211a15', { x: 0.7, y: 0.14, z: 0.25 })
+        .box(0.07, 0.07, 0.07, '#211a15', { x: 0.7, y: 0.14, z: -0.25 }),
+    leg: p => p.box(0.44, 0.92, 0.44, '#4f3624', { y: -0.46 }).box(0.5, 0.13, 0.58, '#3f2b1d', { x: 0.04, y: -0.86 }),
+    hip: 0.92,
+    feet: [0.82, 0.34],
+    neck: [1.15, 1.5],
+    size: 1.15,
+    graze: 0.8,
+    walk: 0.7,
+    run: 2.2,
+    shy: 70,
+    frisky: 0,
   },
   arcticFox: {
     body: p =>

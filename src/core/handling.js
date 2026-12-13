@@ -352,7 +352,7 @@ export const HANDLING = {
     engineBrake: 1.2,
     lock: 0.68,
     climb: 0.95,
-    crawl: 2.0,
+    crawl: 1.7,
     clearance: 0.5,
     travel: { up: 0.17, down: 0.38 },
     springs: 1.15,
