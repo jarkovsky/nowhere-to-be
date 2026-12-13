@@ -296,7 +296,7 @@ try {
   step('dragging the view swings the camera around the car');
 
   const world = await state(page);
-  assert.equal(world.traffic.length, 4);
+  assert.equal(world.traffic.length, 5);
   assert.ok(['halt', 'out', 'away', 'in'].includes(world.train.phase));
   assert.equal(world.helicopter.phase, 'parked');
   assert.equal(world.plane.phase, 'parked');

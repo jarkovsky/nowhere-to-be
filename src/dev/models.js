@@ -18,6 +18,15 @@ import {
   saloon,
   tanker,
 } from '../vehicles/traffic.js';
+import {
+  countryBus,
+  farmPickup,
+  horseBox,
+  postVan,
+  recoveryTruck,
+  timberLorry,
+  tractor,
+} from '../vehicles/travellers.js';
 import { buildPlane } from '../vehicles/plane.js';
 import { AIR_AMBULANCE, VALLEY_RESCUE, buildHelicopter } from '../vehicles/helicopter.js';
 import { railbus } from '../vehicles/train.js';
@@ -141,6 +150,16 @@ const facingBack = object => {
 
 const traffic = model => () => createVehicle(model).root;
 
+/** A traveller with what it pulls, the drawbar on the hitch and the two in line. */
+const rig = model => () => {
+  const vehicle = createVehicle(model);
+  const root = new THREE.Group();
+  root.add(vehicle.root);
+  vehicle.trailer.root.position.z = vehicle.trailer.hitch + vehicle.trailer.tongue;
+  root.add(vehicle.trailer.root);
+  return root;
+};
+
 /**
  * The models, as { id, name, group, create }: `create()` returns a new Object3D standing on
  * y = 0.
@@ -201,12 +220,24 @@ export const MODELS = [
     ['fire', 'Fire engine', fireEngine],
     ['police', 'Police car', policeCar],
     ['army', 'Army off-roader', armyCar],
+    ['recovery', 'Recovery truck carrying a broken-down car', recoveryTruck],
+    ['timber', 'Timber lorry', timberLorry],
+    ['post', 'Post van', postVan],
+    ['horsebox', 'Horse box', horseBox],
+    ['countrybus', 'Country bus', countryBus],
+    ['farmpickup', 'Farm pickup with churns and a dog', farmPickup],
   ].map(([id, name, model]) => ({
     id: `traffic.${id}`,
     name,
     group: 'Traffic',
     create: traffic(model()),
   })),
+  {
+    id: 'traffic.tractor',
+    name: 'Tractor pulling a trailer of hay bales',
+    group: 'Traffic',
+    create: rig(tractor()),
+  },
   ...[
     ['kayaks', '#d2a540'],
     ['cans', '#3f6e5a'],
