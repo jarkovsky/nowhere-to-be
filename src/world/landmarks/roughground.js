@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom, smoothstep } from '../../core/math.js';
 import { vertexColorMaterial } from '../build.js';
-import { ROUGH_GROUND } from '../layout.js';
+import { ROUGH_GROUND, SURFACES } from '../layout.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
 import { ribbon } from '../scenery.js';
 import { placeBoulder, terrainHeight } from '../terrain.js';
@@ -21,6 +21,18 @@ const GRAVEL = '#aa9f86';
 /** How far a corner of the flat underside of a stone may stand above the ground. */
 const UNDERSIDE = 0.08;
 const EARTH = { rut: '#5f4d38', hump: '#8f7a58', verge: '#8c7a58' };
+/** The colour of the patches of mud (see surfaces.js), and the patches. */
+const MUD_PATCH = new THREE.Color('#5b4b3a');
+const MUD_PATCHES = SURFACES.filter(patch => patch.id === 'mud');
+
+/** How muddy the ground is at a point: 1 well inside a patch of mud, easing to 0 past its ragged edge. */
+function muddiness(x, z) {
+  let most = 0;
+  for (const { x: px, z: pz, rx, rz } of MUD_PATCHES) {
+    most = Math.max(most, 1 - smoothstep(Math.hypot((x - px) / rx, (z - pz) / rz), 0.9, 1.15));
+  }
+  return most;
+}
 
 const euler = new THREE.Euler();
 const quaternion = new THREE.Quaternion();
@@ -306,6 +318,10 @@ export const KINDS = {
       color: (along, side) => {
         const across = Math.abs(side);
         const base = new THREE.Color(across < 0.6 ? EARTH.hump : across < 1.9 ? EARTH.rut : EARTH.verge);
+        // Where a patch of mud lies over the ruts the bed is as muddy as the patch, since it stands a
+        // little above the mud and would show through it.
+        const { x, z } = stretch.at(along, side);
+        base.lerp(MUD_PATCH, muddiness(x, z));
         // Mottled, a patch of each, so the bed isn't flat colour.
         return base.multiplyScalar(0.92 + 0.16 * Math.abs(Math.sin(along * 2.3 + side * 3.1)));
       },

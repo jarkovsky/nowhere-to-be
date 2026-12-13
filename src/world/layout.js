@@ -5110,6 +5110,8 @@ export function inDiscovery(x, z, margin = 0) {
 export const WORN_GROUND = [
   { ...LOGGING.clearing, r: 13, soft: 9, color: '#8c6d47' },
   { ...MINE.yard, r: 8, soft: 6, color: '#8d897d' },
+  // The forest lodge's yard, worn to gravel where the road comes into it and the pickup stands.
+  { x: FOREST.lodge.x, z: FOREST.lodge.z, r: 14.5, soft: 5, color: '#b3a383' },
 ];
 
 /**
