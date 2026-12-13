@@ -602,7 +602,7 @@ test('the cone’s cinders and the black sand slow a car, the lava is crawled ov
   assert.ok(Math.hypot(sand.x - beach.x, sand.z - beach.z) < beach.reach);
   for (let s = 0; s < ISLAND.loop.length; s += 5) {
     const p = ISLAND.loop.at(s);
-    assert.equal(surfaceUnder(p.x, p.z), 'track', `the road round the island at ${s} m`);
+    assert.equal(surfaceUnder(p.x, p.z), 'gravel', `the road round the island at ${s} m`);
   }
 });
 

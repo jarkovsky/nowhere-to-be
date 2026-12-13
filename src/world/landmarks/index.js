@@ -44,6 +44,8 @@ import { buildFootPonds } from './footponds.js';
 import { buildOldTunnel, insideOldTunnel, oldTunnelLight } from './oldtunnel.js';
 import { buildHarbour, buildSea } from './harbour.js';
 import { buildIsland } from './island.js';
+import { buildIslandTown } from './islandtown.js';
+import { buildIslandWild } from './islandwild.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -146,6 +148,8 @@ const LATER = new Set([
   'footviaduct',
   'forestcanal',
   'forestsites',
+  'islandtown',
+  'islandwild',
 ]);
 /** And so are the lakeland's and the rock town's long bridges, the foothills' level crossings and the rock town's districts. */
 const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.test(name);
@@ -399,6 +403,10 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   own('sea', buildSea, 0, Infinity);
   own('harbour', buildHarbour, 0, eye => (aboveHarbour(eye) ? 950 : 600));
   own('island', buildIsland, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
+  // The island's town is seen across the strait from the harbour; its wild places, with the birds,
+  // the seals and the steam, from nearer.
+  const islandTown = own('islandtown', buildIslandTown, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
+  const islandWild = own('islandwild', buildIslandWild, 60, 700);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -562,6 +570,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.desert.near) desert.update(dt, night, player);
       if (near.forestcanal.near) forestCanal.update(dt);
       if (near.forestsites.near) forestSites.update(time, night);
+      if (near.islandtown.near) islandTown.update?.(time, night);
+      if (near.islandwild.near) islandWild.update?.(time, dt, player);
       if (player && near.signs.near) signs.update(player.x, player.z);
     },
   };

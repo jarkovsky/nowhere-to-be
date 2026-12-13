@@ -49,6 +49,32 @@ export const KINDS = {
     frisky: 0.35,
     call: 'neigh',
   },
+  // The island's horses: small and stocky, with thick shaggy manes, forelocks and tails.
+  pony: {
+    body: p =>
+      p
+        .box(1.6, 0.8, 0.72, '#9a7a52', { y: 1.15 })
+        .box(0.26, 0.9, 0.3, '#3a2e24', { x: -0.88, y: 0.92, rz: -0.2 })
+        .box(1.2, 0.16, 0.74, '#a88a62', { x: 0.1, y: 1.5 }),
+    head: p =>
+      p
+        .box(0.5, 0.82, 0.44, '#9a7a52', { x: 0.18, y: 0.28, rz: -0.45 })
+        .box(0.24, 0.9, 0.34, '#3a2e24', { x: -0.02, y: 0.4, rz: -0.45 })
+        .box(0.62, 0.34, 0.36, '#9a7a52', { x: 0.52, y: 0.62, rz: 0.4 })
+        .box(0.2, 0.22, 0.38, '#3a2e24', { x: 0.36, y: 0.86, rz: 0.4 })
+        .box(0.08, 0.16, 0.08, DARK, { x: 0.32, y: 0.98, z: 0.11 })
+        .box(0.08, 0.16, 0.08, DARK, { x: 0.32, y: 0.98, z: -0.11 }),
+    leg: p => p.box(0.2, 0.86, 0.2, '#8a6a46', { y: -0.43 }).box(0.25, 0.2, 0.25, '#3a2e24', { y: -0.8 }),
+    hip: 0.9,
+    feet: [0.6, 0.22],
+    neck: [0.72, 1.4],
+    graze: 0.95,
+    walk: 1,
+    run: 5,
+    shy: 14,
+    frisky: 0.3,
+    call: 'neigh',
+  },
   goat: {
     body: p =>
       p.box(1, 0.5, 0.42, '#e8e2d4', { y: 0.85 }).box(0.08, 0.2, 0.08, '#e8e2d4', { x: -0.52, y: 1.12, rz: 0.4 }),
