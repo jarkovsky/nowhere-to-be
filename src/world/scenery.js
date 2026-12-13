@@ -2998,14 +2998,14 @@ function* scenerySlices(parent, later = null) {
    * `later`, once the game is under way, keeping the obstacles that `keep` keeps. The lands lie
    * far from the start (see FAR in later.js).
    */
-  const far = (name, { x, z, radius, outside }, list, keep, build) => {
+  const far = (name, { x, z, radius, beyond }, list, keep, build) => {
     if (!later) return build(list);
     later.add({
       name,
       x,
       z,
       radius,
-      outside,
+      beyond,
       near: NEAR,
       build() {
         const [count, added] = [scene.children.length, []];
@@ -3027,14 +3027,14 @@ function* scenerySlices(parent, later = null) {
     x: mx,
     z: mz,
     radius: half + radius,
-    outside: (x, z) => {
+    beyond: (x, z) => {
       const { a, c } = NORTH.local(x, z);
       return NORTH.outside(a, c);
     },
   };
   far('mountains', mountainsReach, ownObstacles, anywhere, list => buildMountainsScenery(own, list));
   // The forest is long and narrow, so how far off it is goes by its own outline.
-  const forestReach = { x: FOREST.x, z: FOREST.z, radius: Math.hypot(...FOREST.half), outside: FOREST.outside };
+  const forestReach = { x: FOREST.x, z: FOREST.z, radius: Math.hypot(...FOREST.half), beyond: FOREST.outside };
   far('forest', forestReach, ownObstacles, anywhere, list => buildForestScenery(own, list));
   yield 'lands';
   // The valley's grass, and the lakeland's, the rock town's and the foothills', which lie beyond the

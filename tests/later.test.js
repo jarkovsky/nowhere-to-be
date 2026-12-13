@@ -137,14 +137,15 @@ test('the far landmarks are left for later, work without them meanwhile and are 
 });
 
 test('the lands beyond the valley are left for later, and their obstacles join the rest when built', () => {
-  // The mountains and the forest aren't round, so they say how far off they are by their own outlines.
+  // The mountains and the forest aren't round, so they say how far off they are by their own outlines (see later.js).
   const mountains = {
-    outside: (x, z) => {
+    beyond: (x, z) => {
       const { a, c } = MOUNTAINS.local(x, z);
       return MOUNTAINS.outside(a, c);
     },
   };
-  const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN, mountains, FOREST];
+  const forest = { beyond: FOREST.outside };
+  const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN, mountains, forest];
   const added = [];
   const later = createLater((root, more) => added.push(...more));
   const scenery = buildScenery(new THREE.Scene(), later);
@@ -152,7 +153,7 @@ test('the lands beyond the valley are left for later, and their obstacles join t
   assert.equal(later.count(), 8, later.order(SPAWN.x, SPAWN.z).join());
   for (const land of LANDS) {
     const away = start =>
-      land.outside ? land.outside(start.x, start.z) : Math.hypot(land.x - start.x, land.z - start.z) - land.radius;
+      land.beyond ? land.beyond(start.x, start.z) : Math.hypot(land.x - start.x, land.z - start.z) - land.radius;
     const edge = Math.min(...[SPAWN, CAMP].map(away));
     assert.ok(edge > NEAR + 100, `a land is ${Math.round(edge)} m from the start`);
   }

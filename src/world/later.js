@@ -15,7 +15,7 @@ export const FAR = 850;
 export const NEAR = 700;
 
 /**
- * A list of places waiting to be built. Each is `{ name, x, z, radius, near, build }` (and an `outside(x, z)` for one that isn't round): the circle it
+ * A list of places waiting to be built. Each is `{ name, x, z, radius, near, build }` (and a `beyond(x, z)` for one that isn't round): the circle it
  * lies in, how near the camera may come to it before it must be there, and `build()`, which builds
  * it and gives back what it built, `{ root, obstacles }`: the group it is in and the obstacles it
  * added (if any). Each is handed to `built(root, obstacles)` as it is built.
@@ -23,8 +23,8 @@ export const NEAR = 700;
 export function createLater(built = () => {}) {
   const waiting = [];
   /** How far a place's circle lies from (x, z): 0 or less inside it. */
-  // A place that isn't round, such as the long forest, says how far a point is from its edge by `outside(x, z)`.
-  const distance = (place, x, z) => place.outside?.(x, z) ?? Math.hypot(place.x - x, place.z - z) - place.radius;
+  // A place that isn't round, such as the long forest, says how far a point is from its edge by `beyond(x, z)`.
+  const distance = (place, x, z) => place.beyond?.(x, z) ?? Math.hypot(place.x - x, place.z - z) - place.radius;
 
   function build(place) {
     waiting.splice(waiting.indexOf(place), 1);
