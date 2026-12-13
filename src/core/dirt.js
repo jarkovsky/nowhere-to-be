@@ -9,6 +9,7 @@ const DIRTYING = {
   crop: { rate: 0.012, most: 0.4 },
   sand: { rate: 0.02, most: 0.45 },
   track: { rate: 0.01, most: 0.4 },
+  gravel: { rate: 0.006, most: 0.3 },
   leaves: { rate: 0.01, most: 0.4 },
   road: { rate: 0.003, most: 0.25 },
 };

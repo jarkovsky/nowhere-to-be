@@ -11,8 +11,9 @@
 import * as THREE from 'three';
 import { groundMaterial } from './detail.js';
 import { gridNormal } from './groundcolor.js';
+import { SEA, coastAt } from './layout.js';
 import { SIGHT } from './sight.js';
-import { AXIS, GRID, heights } from './terrain.js';
+import { AXIS, GRID, GRID_BANDS, heights } from './terrain.js';
 
 /** Most cells along a side of a tile. */
 const TILE = 64;
@@ -44,13 +45,17 @@ function corners(ix, iz, stride, t) {
   return t === 0 ? [ix, iz, ix, z1, x1, iz] : [x1, iz, ix, z1, x1, z1];
 }
 
-/** Splits the cells along one axis into tile spans, each within a run of equal-sized cells. */
+/**
+ * Splits the cells along one axis into tile spans, each within a run of equal-sized cells and
+ * within one band of the grid, so every span starts and ends on a multiple of four grid lines.
+ */
 function tileSpans() {
   const runs = [];
+  const starts = new Set(GRID_BANDS.map(band => band.start));
   for (let i = 0; i < CELLS; i++) {
     const size = AXIS[i + 1] - AXIS[i];
     const run = runs.at(-1);
-    if (run && Math.abs(run.size - size) < 1e-6) run.end = i + 1;
+    if (run && Math.abs(run.size - size) < 1e-6 && !starts.has(i)) run.end = i + 1;
     else runs.push({ start: i, end: i + 1, size });
   }
   return runs.flatMap(({ start, end, size }) => {
@@ -174,6 +179,23 @@ function tileGeometry(xs, zs, stride, shades, depths) {
 
 const normal = new THREE.Vector3();
 
+/** Where the grid's last band begins on the east: out from there to the edge of the world is the sea off the harbour. */
+const EAST_EDGE = GRID_BANDS.at(-1).from;
+
+/**
+ * True for a tile out at the east edge of the world that lies wholly under the sea, east of where
+ * its sheet begins (see buildSea in landmarks/harbour.js): the sea hides it from everywhere, so it
+ * is never shown.
+ */
+function drowned(xs, zs) {
+  if (AXIS[xs.from] < EAST_EDGE) return false;
+  for (let iz = zs.from; iz <= zs.to; iz++) {
+    if (AXIS[xs.from] < coastAt(AXIS[iz]) - 30) return false;
+    for (let ix = xs.from; ix <= xs.to; ix++) if (height(ix, iz) > SEA.level - 0.5) return false;
+  }
+  return true;
+}
+
 /** Every tile: where it lies, how deep its skirts hang and the levels of detail it can be drawn at. */
 function layTiles() {
   const spans = tileSpans();
@@ -191,7 +213,7 @@ function layTiles() {
       const levels = LEVELS.filter(({ stride }) => stride === 1 || fits(stride));
       // `level` is the detail a tile should have, and `drawn` the one its triangles are made for.
       const [x0, x1, z0, z1] = [AXIS[xs.from], AXIS[xs.to], AXIS[zs.from], AXIS[zs.to]];
-      tiles.push({ xs, zs, depths, levels, level: 0, drawn: -1, x0, x1, z0, z1 });
+      tiles.push({ xs, zs, depths, levels, level: 0, drawn: -1, x0, x1, z0, z1, drowned: drowned(xs, zs) });
     }
   }
   return tiles;
@@ -215,6 +237,7 @@ export function createGround(colors) {
     } else {
       tile.mesh = new THREE.Mesh(geometry, material);
       tile.mesh.receiveShadow = true;
+      tile.mesh.userData.drowned = tile.drowned;
       // It never moves (see freeze in build.js).
       tile.mesh.matrixAutoUpdate = false;
       group.add(tile.mesh);
@@ -255,8 +278,8 @@ export function createGround(colors) {
           if (distance > tile.levels[i].from + (i > tile.level ? HYSTERESIS : -HYSTERESIS)) level = i;
         }
         tile.level = level;
-        // Too far off to be seen at all, it is left out of the picture.
-        tile.mesh.visible = distance < SIGHT;
+        // Too far off to be seen at all, or under the sea out at the edge, it is left out of the picture.
+        tile.mesh.visible = distance < SIGHT && !tile.drowned;
         if (level === tile.drawn) continue;
         if (room-- > 0) draw(tile, level);
         else waiting = true;

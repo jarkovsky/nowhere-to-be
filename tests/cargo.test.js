@@ -108,7 +108,7 @@ test('a loose load is heaped inside its sides, a little higher with each shovelf
   }
 });
 
-test('the pickup carries logs and the flatbed the digger, and every bed and deck has room for some of each load but the digger', () => {
+test('the pickup carries logs and the flatbed the digger, the six-wheeled and mountain trucks start empty, and every bed and deck has room for some of each load but the digger', () => {
   const car = createCar();
   for (const name of ['pickup', 'flatbed']) {
     car.customize('orange', [], name);
@@ -126,20 +126,28 @@ test('the pickup carries logs and the flatbed the digger, and every bed and deck
   assert.equal(capacity('digger', car.spec.bed), 0, 'no digger in a pickup');
   car.customize('orange', [], 'flatbed');
   assert.equal(car.load.count, 1);
+  for (const name of ['sixwheeler', 'mountaintruck']) {
+    car.customize('orange', [], name);
+    assert.ok(car.spec.bed?.sides > 0, `${name} has a bed with sides`);
+    assert.equal(car.load.kind, null, `${name} starts empty`);
+  }
   const decks = [
-    ...['pickup', 'flatbed'].map(name => (car.customize('orange', [], name), [name, car.spec.bed])),
+    ...['pickup', 'flatbed', 'sixwheeler', 'mountaintruck'].map(
+      name => (car.customize('orange', [], name), [name, car.spec.bed]),
+    ),
     ...MODELS.map(model => [model, createModel(model).spec.deck]).filter(([, deck]) => deck),
   ];
-  assert.ok(decks.length >= 6, 'two beds and four decks');
+  assert.ok(decks.length >= 8, 'four beds and four decks');
   for (const [name, deck] of decks) {
     for (const kind of Object.keys(KINDS)) {
       if (kind === 'digger' || (loose(kind) && !deck.sides)) continue;
       assert.ok(capacity(kind, deck) >= 4, `${name}, ${kind}: room for a few`);
     }
   }
-  // Loose loads go in the pickup's bed and in every trailer with sides: all but the firewood trailer's stakes.
+  // Loose loads go in the beds of the pickup and the two trucks and in every trailer with sides: all
+  // but the firewood trailer's stakes.
   const sided = decks.filter(([, deck]) => deck.sides).map(([name]) => name);
-  assert.deepEqual(sided.sort(), ['flat', 'hay', 'pickup', 'tipper']);
+  assert.deepEqual(sided.sort(), ['flat', 'hay', 'mountaintruck', 'pickup', 'sixwheeler', 'tipper']);
   for (const model of MODELS) {
     const { deck } = createModel(model).spec;
     if (deck) assert.equal(capacity('digger', deck), 0, `${model} cannot take the digger`);

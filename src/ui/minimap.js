@@ -5,6 +5,8 @@
 import {
   ARROW,
   HELP_PICTURES,
+  LORRY_MARKS,
+  LORRY_PICTURE,
   MAP_EXTENT,
   MAP_PLACES,
   PAPER,
@@ -13,6 +15,7 @@ import {
   TOW_PICTURES,
   WORKSHOP_MARK,
   badgeImage,
+  drawOpenSea,
 } from './mapart.js';
 
 /** How far the map reaches from the car to the minimap's edge, in metres. */
@@ -48,10 +51,13 @@ export function createMinimap(button, picture, car) {
     ratio = Math.min(devicePixelRatio || 1, 2);
     canvas.width = canvas.height = Math.round(size * ratio);
     badges = new Map(
-      [...MAP_PLACES, ...Object.values(HELP_PICTURES), WORKSHOP_MARK, ...Object.values(TOW_PICTURES)].map(place => [
-        place.id,
-        badgeImage(place, BADGE * ratio),
-      ]),
+      [
+        ...MAP_PLACES,
+        ...Object.values(HELP_PICTURES),
+        WORKSHOP_MARK,
+        ...Object.values(TOW_PICTURES),
+        LORRY_PICTURE,
+      ].map(place => [place.id, badgeImage(place, BADGE * ratio)]),
     );
     last = null;
   }
@@ -76,15 +82,17 @@ export function createMinimap(button, picture, car) {
       ctx.rotate(heading);
       ctx.scale(s, s);
       ctx.translate(-x, -z);
+      drawOpenSea(ctx, s);
       ctx.drawImage(picture.canvas, -MAP_EXTENT, -MAP_EXTENT, 2 * MAP_EXTENT, 2 * MAP_EXTENT);
       for (const inset of picture.insets) ctx.drawImage(inset.canvas, inset.x0, inset.z0, inset.size, inset.size);
       ctx.restore();
       // The badges stay upright as the map turns under them. Where they would crowd each
       // other, the more important ones show.
       const shown = [];
-      // The traveller who needs help, while it waits, the workshop to tow it to and the place the
-      // trailer on the hitch is for go with the places.
-      const places = [...MAP_PLACES, ...[STRANDED_MARK, WORKSHOP_MARK, TOW_MARK].filter(mark => mark.shown)];
+      // The traveller who needs help, while it waits, the workshop to tow it to, the place the
+      // trailer on the hitch is for and the lorries stuck in the snow go with the places.
+      const marks = [STRANDED_MARK, WORKSHOP_MARK, TOW_MARK, ...LORRY_MARKS];
+      const places = [...MAP_PLACES, ...marks.filter(mark => mark.shown)];
       for (const place of places) {
         const dx = place.x - x;
         const dz = place.z - z;

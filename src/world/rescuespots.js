@@ -3,9 +3,20 @@
 // broken down by the road. Each is found by its blinking lights and its picture on the map.
 // Every spot is kept clear of the way a car drives, so that nothing it stands on or lies across
 // can stop a car going past.
-import { CONNECTORS, CROSSINGS, DEPOT, DESERT, LOFOTEN, OUTER_ROAD, RING_ROAD, TRACKS } from './layout.js';
+import {
+  CONNECTORS,
+  CROSSINGS,
+  DEPOT,
+  DESERT,
+  LOFOTEN,
+  OUTER_ROAD,
+  RING_ROAD,
+  STUCK_LORRIES,
+  TRACKS,
+} from './layout.js';
 import { localFrame } from './build.js';
 import { headingOf } from './path.js';
+import { poseOn, wayOut } from '../core/stucklorry.js';
 
 /** The ways a traveller can need help, in the order they take turns from the ditch. */
 export const RESCUE_KINDS = ['ditch', 'snow', 'ford', 'tree', 'breakdown'];
@@ -228,6 +239,18 @@ export const RESCUE_SPOTS = { snow: SNOW_SPOTS, ford: FORD_SPOTS, tree: TREE_SPO
 export const RESCUE_CLEARINGS = [...Object.values(RESCUE_SPOTS).flat(), ...WORKSHOPS].map(
   ({ x, z, radius, clear = { x, z } }) => ({ x: clear.x, z: clear.z, r: radius }),
 );
+
+// Round each lorry stuck in the snow, its drift and its driver, and along the ways it is pulled out.
+for (const spot of STUCK_LORRIES) {
+  RESCUE_CLEARINGS.push({ x: spot.x, z: spot.z, r: 13 });
+  for (const sign of [1, -1]) {
+    const way = wayOut(spot, spot.path, sign);
+    for (const p of [0.5, 1]) {
+      const { x, z } = poseOn(way, p);
+      RESCUE_CLEARINGS.push({ x, z, r: 7 });
+    }
+  }
+}
 
 /** The clearings in a grid of squares this big, so that asking about a point is quick. */
 const CELL = 32;

@@ -2,10 +2,12 @@
 // car, and pulls in whenever rock (the tunnel, the cliffs) would come between
 // the camera and the car, so it never ends up inside a mountain. Where the
 // ground itself would hide the car, as when it has gone down over an edge, the
-// camera rises until it sees over it. Dragging swings it around the car; it
+// camera rises until it sees over it. Under a roof (a tunnel, the hall in the
+// mountain, the roofed bridge) it comes down under the roof and in close, and
+// looks along the way ahead over the car. Dragging swings it around the car; it
 // drifts back behind once you let go.
 import * as THREE from 'three';
-import { angleDelta, clamp, damp } from './math.js';
+import { angleDelta, clamp, damp, lerp, smoothstep } from './math.js';
 
 const raycaster = new THREE.Raycaster();
 const origin = new THREE.Vector3();
@@ -24,6 +26,49 @@ const PIECE = 10;
  * doesn't, the camera is raised round the car by the least of `rises` (radians) that does.
  */
 const OVER = { points: 8, near: 0.3, far: 1.2, rises: [0.12, 0.25, 0.4, 0.55, 0.7, 0.9, 1.1] };
+
+/**
+ * Under a roof (see world/roofs.js) the camera comes in to `distance` metres behind the car and
+ * `height` above its ground, more for the lorry, `margin` under the roof or lower (and never less
+ * than `least` under it while it catches up with where it is going), and looks
+ * `ahead` metres along the way ahead and `look` metres up, over the car's roof and on along the bore.
+ * The look beyond the car's own few metres runs the way the camera faces rather than the car, so
+ * as the car turns about in a tight place the view swings no faster than the camera and keeps it.
+ *
+ * It reads the roofs every `step` metres along two lines from the car: out behind it, where the
+ * camera stands, and on along the way ahead. A roof behind counts in full as far back as the camera
+ * comes in to and `hold` metres more, and fades out over `fade` metres beyond; one ahead counts in
+ * full `lead` metres ahead (more the faster the car goes) and fades out over `reach` metres beyond,
+ * so the camera starts down before the car reaches a portal. A roof counts in full if it is lower
+ * than `low` metres over the camera's height in the open, and not at all if it is `high` metres
+ * over it, and it counts beside the lines too, fading out `side` metres from them. The camera comes
+ * in under a roof at the rate `into` and goes back out at `out`.
+ *
+ * Away from the line between the camera and the car, the camera may stand higher than a roof by
+ * `slope` metres for each metre the roof is further along the lines or off to one side of them, so
+ * it comes down to it gradually wherever it comes from, and it rounds off the turn down over `ease`
+ * metres.
+ */
+const UNDER = {
+  distance: 7.6,
+  height: 3.9,
+  margin: 0.8,
+  least: 0.5,
+  ahead: 10,
+  look: 1.7,
+  step: 2,
+  hold: 3,
+  fade: 18,
+  lead: 2,
+  reach: 24,
+  low: 2,
+  high: 7,
+  side: 4,
+  slope: 0.5,
+  into: 3,
+  out: 1.2,
+  ease: 1.5,
+};
 
 /**
  * An occluder's triangles in the world, cut into pieces about PIECE metres across, each with
@@ -70,7 +115,32 @@ function boundsOf(occluder) {
   return occluder.geometry.boundingSphere.clone().applyMatrix4(occluder.matrixWorld);
 }
 
-export function createChaseCamera(camera, { occluders, groundHeight }) {
+/**
+ * The lower of `height` and `ceiling`, rounded off where they meet over `UNDER.ease` metres so the
+ * camera doesn't turn down at once as a ceiling comes down to it. It is never above either.
+ */
+function underCeiling(height, ceiling) {
+  const near = Math.max(0, UNDER.ease - Math.abs(height - ceiling)) / UNDER.ease;
+  return Math.min(height, ceiling) - (near * near * UNDER.ease) / 4;
+}
+
+/** The roofs read along the lines out from the car: how far out each reading is, the roof's height, its floor's and how far off to the side. */
+function readings(count) {
+  return {
+    count: 0,
+    behind: new Uint8Array(count),
+    at: new Float64Array(count),
+    height: new Float64Array(count),
+    floor: new Float64Array(count),
+    outside: new Float64Array(count),
+  };
+}
+
+/**
+ * `roofs` (from createRoofs in world/roofs.js) are what the car can drive under; without them the
+ * camera behaves as though there were none.
+ */
+export function createChaseCamera(camera, { occluders, groundHeight, roofs = null }) {
   let heading = 0;
   let arm = 1; // fraction of the full boom length currently in use
   let mode = 'intro';
@@ -86,7 +156,105 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
   // How much higher round the car the camera is held to see it over the ground, in radians.
   let rise = 0;
   // The occluders, each with its bounds in the world and, once a ray first comes near it, its pieces.
+  // More may be added to the list later, as the places far from the start are built.
   const solids = occluders.map(mesh => ({ mesh, sphere: null, pieces: null }));
+  // How far in under a roof the view is, from 0 out in the open to 1 under one, and the highest the
+  // camera may stand (world Y). Both are worked out afresh each frame from the roofs about the car.
+  const under = { cover: 0, ceiling: Infinity };
+  // The roofs read along the lines out from the car (see readRoofs).
+  const found = readings(1024);
+
+  /** How fast the car is going, from 0 standing to 1 at 14 m/s and over. */
+  const pace = car => clamp(Math.abs(car.speed) / 14, 0, 1);
+  /** How far behind the car the camera stands, and how high above its ground: out in the open, and under a roof. */
+  const openDistance = (car, compact) => ((compact ? 17 : 14) + pace(car) * 2.5) * (car.scale ?? 1);
+  const openHeight = (car, compact) => ((compact ? 7.5 : 6) + pace(car) * 0.8) * (car.scale ?? 1) ** 1.8;
+  const closeDistance = (car, compact) => (UNDER.distance + pace(car) * 1.2) * (compact ? 1.15 : 1) * (car.scale ?? 1);
+  const closeHeight = car => (UNDER.height + pace(car) * 0.3) * (car.scale ?? 1) ** 1.5;
+
+  /**
+   * Reads the roofs about the line out from the car in the direction (dx, dz), every UNDER.step
+   * metres to `length`, into `found`: each roof that comes within `within` metres of a point on it.
+   */
+  function readLine(car, dx, dz, length, within, behind) {
+    for (let at = 0; at <= length + 1e-6; at += UNDER.step)
+      readPoint(car.x + dx * at, car.z + dz * at, at, within, behind);
+  }
+
+  /** Reads the roofs about the point (x, z), `at` metres out along one of the lines from the car, into `found`. */
+  function readPoint(x, z, at, within, behind) {
+    roofs.around(x, z, within, (height, outside, floor) => {
+      if (found.count === found.at.length) return;
+      found.behind[found.count] = behind ? 1 : 0;
+      found.at[found.count] = at;
+      found.height[found.count] = height;
+      found.floor[found.count] = floor;
+      found.outside[found.count++] = outside;
+    });
+  }
+
+  /** Only a roof over a floor at about the car's own height counts: not one it is driving over, nor one far below it. */
+  const level = (car, floor) => 1 - smoothstep(Math.abs(car.y - floor), 3, 6);
+
+  /** Works out how far in under a roof the view is, and the highest the camera may stand (see UNDER). */
+  function readRoofs(car, compact, snap, dt) {
+    const cover = roofs ? readCover(car, compact, snap) : 0;
+    // It comes in under a roof briskly and goes back out slowly, so that a roof that comes and goes
+    // from the lines as the car turns about does not throw the camera about with it.
+    under.cover = snap ? cover : damp(under.cover, cover, cover > under.cover ? UNDER.into : UNDER.out, dt);
+    under.ceiling = Infinity;
+    if (!found.count) return;
+    // Under the roofs between the car and where the camera stands, and those just ahead of the car,
+    // the camera keeps its margin under them; further off it may stand higher (see UNDER).
+    const lead = UNDER.lead + Math.abs(car.speed) * 0.15;
+    const stands =
+      lerp(openDistance(car, compact), closeDistance(car, compact), under.cover) * orbit.zoom * framing.zoom + 1;
+    let ceiling = Infinity;
+    for (let i = 0; i < found.count; i++) {
+      const further = Math.max(0, found.at[i] - (found.behind[i] ? stands : lead));
+      const off = (further + found.outside[i]) * UNDER.slope + (1 - level(car, found.floor[i])) * 50;
+      ceiling = Math.min(ceiling, found.height[i] - UNDER.margin + off);
+    }
+    under.ceiling = ceiling;
+  }
+
+  /** Reads the roofs along the lines from the car into `found`, and says how far in under them the view should be. */
+  function readCover(car, compact, snap) {
+    found.count = 0;
+    const yaw = heading + orbit.yaw + framing.yaw;
+    const [bx, bz] = [Math.sin(yaw), Math.cos(yaw)];
+    const [fx, fz] = [-Math.sin(car.heading), -Math.cos(car.heading)];
+    const lead = UNDER.lead + Math.abs(car.speed) * 0.15;
+    const ahead = lead + UNDER.reach;
+    const hold = closeDistance(car, compact) + UNDER.hold;
+    const behind = hold + UNDER.fade;
+    // The lines run on, and the roofs are read out to the side, as far as a roof could still hold
+    // the camera down (see UNDER's `slope`), so none comes or goes while it does.
+    const above = openHeight(car, compact);
+    const tall = snap ? above : Math.max(above, camera.position.y - car.y);
+    const within = (tall + UNDER.margin + 4) / UNDER.slope;
+    const aheadLength = Math.max(ahead, lead + within);
+    const behindLength = Math.max(behind, openDistance(car, compact) * orbit.zoom * framing.zoom + 1 + within);
+    const nearAhead = roofs.near(car.x, car.z, car.x + fx * aheadLength, car.z + fz * aheadLength, within);
+    const nearBehind = roofs.near(car.x, car.z, car.x + bx * behindLength, car.z + bz * behindLength, within);
+    if (!nearAhead && !nearBehind) return 0;
+    if (nearAhead) readLine(car, fx, fz, aheadLength, within, false);
+    if (nearBehind) readLine(car, bx, bz, behindLength, within, true);
+    // Where the camera is now, too: it keeps under the roof over it on its way to where it is going.
+    if (!snap) readPoint(camera.position.x, camera.position.z, 0, within, true);
+    // A roof counts for less the higher it is over the camera's place in the open.
+    const low = height => 1 - smoothstep(height - car.y, above + UNDER.low, above + UNDER.high);
+    let cover = 0;
+    for (let i = 0; i < found.count; i++) {
+      const height = found.height[i];
+      const along = found.behind[i]
+        ? 1 - smoothstep(found.at[i], hold, behind)
+        : 1 - smoothstep(found.at[i], lead, ahead);
+      const side = 1 - smoothstep(found.outside[i], 0, UNDER.side);
+      cover = Math.max(cover, level(car, found.floor[i]) * low(height) * along * side);
+    }
+    return cover;
+  }
 
   /** Shortens the boom so nothing solid sits between the car and the camera. */
   function clearLineOfSight(from, to) {
@@ -97,6 +265,8 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
     raycaster.far = length;
     const { ray } = raycaster;
     hits.length = 0;
+    while (solids.length < occluders.length)
+      solids.push({ mesh: occluders[solids.length], sphere: null, pieces: null });
     for (const solid of solids) {
       solid.sphere ??= boundsOf(solid.mesh);
       // Past the occluder's bounds, or beyond the camera, the ray can't meet it.
@@ -121,6 +291,18 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
       if (groundHeight(x, z) + clear > from.y + (to.y - from.y) * t) return true;
     }
     return false;
+  }
+
+  /**
+   * Brings the camera down to UNDER.least under any roof over it that is over the car too (not one
+   * the car is driving over), though never nearer the ground than a metre.
+   */
+  function keepUnderRoof(car) {
+    if (!roofs || under.ceiling === Infinity) return;
+    const { x, z } = camera.position;
+    const roof = roofs.at(x, z) - UNDER.least;
+    if (camera.position.y <= roof || roof < car.y + 1) return;
+    camera.position.y = Math.max(roof, Math.min(camera.position.y, groundHeight(x, z) + 1));
   }
 
   /** Sets `desired` to a point `boom` metres from the car at a yaw and elevation. */
@@ -169,13 +351,14 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
    * `car.scale` stands the camera further back and higher for the lorry, to see over its
    * trailer. On a slope the boom tips with the ground: lower behind the car going uphill, so
    * it looks up the slope rather than into it, and higher going downhill, so it stays clear of
-   * the ground behind and looks down the way ahead.
+   * the ground behind and looks down the way ahead. Under a roof it comes in lower and closer,
+   * and looks further along the way ahead (see UNDER).
    */
   function chaseGoal(car, compact, raised = rise) {
-    const speedFactor = clamp(Math.abs(car.speed) / 14, 0, 1);
     const scale = car.scale ?? 1;
-    const distance = ((compact ? 17 : 14) + speedFactor * 2.5) * scale;
-    const height = ((compact ? 7.5 : 6) + speedFactor * 0.8) * scale ** 1.8;
+    const { cover } = under;
+    const distance = lerp(openDistance(car, compact), closeDistance(car, compact), cover);
+    const height = lerp(openHeight(car, compact), closeHeight(car), cover);
     // Directly behind the car along its (smoothed) heading, unless the player has swung it round.
     const tipped = Math.atan2(height, distance) - Math.atan(grade) * 0.45;
     const elevation = clamp(tipped + orbit.pitch + framing.pitch + raised, 0.06, 1.25);
@@ -184,10 +367,12 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
     // Look at the ground a little ahead of the car normally; at the car itself while looking around.
     const behind = clamp(Math.abs(orbit.yaw + framing.yaw) / 0.6, 0, 1);
     const ahead = 3 * scale * (1 - behind);
+    // Under a roof, further on along the way the camera faces (see UNDER).
+    const further = (UNDER.ahead - 3 * scale) * cover * (1 - behind);
     look.set(
-      car.x - Math.sin(car.heading) * ahead * scale,
-      car.y + 2 * scale + grade * ahead * scale,
-      car.z - Math.cos(car.heading) * ahead * scale,
+      car.x - (Math.sin(car.heading) * ahead + Math.sin(heading) * further) * scale,
+      car.y + lerp(2, UNDER.look, cover) * scale + grade * (ahead + further) * scale,
+      car.z - (Math.cos(car.heading) * ahead + Math.cos(heading) * further) * scale,
     );
     // Over towards whatever else is being watched.
     if (framing.toward > 0.001) {
@@ -253,6 +438,7 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
           orbit.zoom = damp(orbit.zoom, 1, settle * 0.5, dt);
         }
         frame(car, watch, dt);
+        readRoofs(car, compact, snap, dt);
         // Raised until it sees the car over the ground: quickly, and let down again slowly.
         let needed = 0;
         chaseGoal(car, compact, 0);
@@ -262,6 +448,9 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
         }
         rise = snap ? needed : damp(rise, needed, needed > rise ? 6 : 1, dt);
         chaseGoal(car, compact);
+        // Never above a roof, nor so high that the line down to the car would cut through one; and
+        // it starts down a little before the ceiling reaches it, so it eases into the descent.
+        desired.y = underCeiling(desired.y, under.ceiling);
       } else if (mode === 'showroom') {
         showroomGoal(car, dt, compact);
       } else if (mode === 'camp' || mode === 'shot') {
@@ -289,7 +478,8 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
         const rate = tight ? 3 + 9 * blend * blend : 1.2;
         camera.position.lerp(desired, 1 - Math.exp(-rate * dt));
         lookAt.lerp(look, 1 - Math.exp(-(rate + 2) * dt));
-        // Smoothing must never drag the camera through rock either.
+        // Smoothing must never take the camera up into a roof, or drag it through rock either.
+        if (mode === 'chase') keepUnderRoof(car);
         if (followsCar) {
           const free = clearLineOfSight(origin, camera.position);
           if (free < 1) camera.position.lerpVectors(origin, camera.position, free);
@@ -301,6 +491,8 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
     isHandled: () => orbit.dragging || orbit.idle < 0.4,
     /** True when the camera is currently pulled in by an obstacle. */
     isBlocked: () => arm < 0.98,
+    /** How far in under a roof the view is, from 0 out in the open to 1 under one. */
+    getCover: () => under.cover,
     getMode: () => mode,
   };
 }

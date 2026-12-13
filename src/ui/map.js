@@ -3,7 +3,19 @@
 // dragged about and zoomed with a finger, a mouse or the keys. Tapping a place's picture takes
 // the car there: the map fades to paper, and `onTravel` is told which place.
 import { clamp } from '../core/math.js';
-import { FERRY_LANE, FOOTHILLS, LAKELAND, LOFOTEN, ROCKTOWN, VALLEY_RADIUS } from '../world/layout.js';
+import {
+  FERRY_LANE,
+  FOOTHILLS,
+  FOREST,
+  HARBOUR,
+  HARBOUR_LANE,
+  ISLAND,
+  LAKELAND,
+  LOFOTEN,
+  MOUNTAINS,
+  ROCKTOWN,
+  VALLEY_RADIUS,
+} from '../world/layout.js';
 import {
   MAP_EXTENT,
   MAP_PLACES,
@@ -11,9 +23,11 @@ import {
   STRANDED_MARK,
   WORKSHOP_MARK,
   TOW_MARK,
+  LORRY_MARKS,
   arrowMarkup,
   badgeMarkup,
   drawMapLines,
+  drawOpenSea,
 } from './mapart.js';
 
 /** How many metres fit across the shorter side of the screen when the map opens. */
@@ -53,6 +67,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   let workshop = null;
   /** The picture of where the trailer on the car's hitch is to go, shown while there is one. */
   let towing = null;
+  /** The pictures of the lorries stuck in the snow, shown while they wait. */
+  let lorries = [];
   /** Gives a marker the picture of `mark`, if it has another. */
   function showPicture(element, mark) {
     if (element.dataset.picture === mark.id) return;
@@ -97,7 +113,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     stranded = document.createElement('span');
     workshop = document.createElement('span');
     towing = document.createElement('span');
-    for (const element of [stranded, workshop, towing]) {
+    lorries = LORRY_MARKS.map(() => document.createElement('span'));
+    for (const element of [stranded, workshop, towing, ...lorries]) {
       element.className = 'map-place';
       element.setAttribute('role', 'img');
       layer.append(element);
@@ -125,8 +142,9 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
 
   /**
    * Keeps the zoom in range and the middle of the screen inside the fence: the valley's, the
-   * lakeland's, the rock town's, the Lofoten coast's, or the fjord's water on the way there,
-   * which it can be panned along.
+   * lakeland's, the rock town's, the foothills', the mountains', the forest's, the Lofoten coast's,
+   * the harbour's or the island's, or the water on the way to the coast or the island, which it can
+   * be panned along.
    */
   function settle() {
     camera.scale = clamp(camera.scale, farthest(), CLOSEST);
@@ -137,6 +155,16 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       { x: LAKELAND.x, z: LAKELAND.z, radius: LAKELAND.radius },
       { x: ROCKTOWN.x, z: ROCKTOWN.z, radius: ROCKTOWN.radius },
       { x: FOOTHILLS.x, z: FOOTHILLS.z, radius: FOOTHILLS.radius },
+      // The mountains' capsule, as a row of discs along it.
+      ...[-1, -0.5, 0, 0.5, 1].map(k => ({ ...MOUNTAINS.spot(0, k * MOUNTAINS.half), radius: MOUNTAINS.radius })),
+      // The forest is long from north to south, so it is three discs end to end.
+      ...[-1, 0, 1].map(k => ({
+        x: FOREST.x,
+        z: FOREST.z + k * (FOREST.half[1] - FOREST.half[0]),
+        radius: FOREST.half[0],
+      })),
+      { x: HARBOUR.x, z: HARBOUR.z, radius: HARBOUR.radius },
+      { x: ISLAND.x, z: ISLAND.z, radius: ISLAND.radius },
     ];
     let best = null;
     for (const { x, z, radius } of discs) {
@@ -145,11 +173,18 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       const point = { x: x + ((camera.x - x) * radius) / reach, z: z + ((camera.z - z) * radius) / reach };
       if (!best || reach - radius < best.apart) best = { ...point, apart: reach - radius };
     }
-    const { sample, distance } = FERRY_LANE.nearest(camera.x, camera.z);
-    if (distance <= FJORD_REACH) return;
-    if (distance - FJORD_REACH < best.apart) {
-      const k = FJORD_REACH / distance;
-      best = { x: sample.x + (camera.x - sample.x) * k, z: sample.z + (camera.z - sample.z) * k };
+    // The ferries' routes, down the fjord and over to the island.
+    for (const lane of [FERRY_LANE, HARBOUR_LANE]) {
+      const { sample, distance } = lane.nearest(camera.x, camera.z);
+      if (distance <= FJORD_REACH) return;
+      if (distance - FJORD_REACH < best.apart) {
+        const k = FJORD_REACH / distance;
+        best = {
+          x: sample.x + (camera.x - sample.x) * k,
+          z: sample.z + (camera.z - sample.z) * k,
+          apart: distance - FJORD_REACH,
+        };
+      }
     }
     camera.x = best.x;
     camera.z = best.z;
@@ -215,6 +250,10 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     if (picture.canvas) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
+      // The open sea first, out to the map's edge, under the pictures.
+      ctx.setTransform(ratio * s, 0, 0, ratio * s, ratio * ox, ratio * oy);
+      drawOpenSea(ctx, s);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.drawImage(picture.canvas, ox - MAP_EXTENT * s, oy - MAP_EXTENT * s, 2 * MAP_EXTENT * s, 2 * MAP_EXTENT * s);
       for (const inset of picture.insets) {
         ctx.drawImage(inset.canvas, ox + inset.x0 * s, oy + inset.z0 * s, inset.size * s, inset.size * s);
@@ -234,6 +273,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       [stranded, STRANDED_MARK],
       [workshop, WORKSHOP_MARK],
       [towing, TOW_MARK],
+      ...lorries.map((element, k) => [element, LORRY_MARKS[k]]),
     ]) {
       showPicture(element, mark);
       element.classList.toggle('tucked', !mark.shown);
@@ -307,6 +347,9 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     if (!last) {
       // A mouse over the map, with no button down: the picture under it lights up.
       if (open && markers && event.pointerType === 'mouse') {
+        // Where the map is now: it may have moved since it was measured, as the menu slid open.
+        const rect = view.getBoundingClientRect();
+        Object.assign(box, { left: rect.left, top: rect.top });
         const point = local(event);
         mark('hover', travelling ? null : placeAt(point.x, point.y));
       }

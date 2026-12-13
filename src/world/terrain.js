@@ -28,10 +28,12 @@ import {
   LAKELAND,
   ROCKTOWN,
   FOOTHILLS,
+  FOREST,
   SPANS,
   inLakeland,
   inRocktown,
   inFoothills,
+  inForest,
   ROCK_GATE,
   ROCK_FIN,
   FJORD,
@@ -43,6 +45,8 @@ import {
   nearRiver,
   winterness,
   ROUGH,
+  SEA,
+  HARBOUR,
 } from './layout.js';
 import {
   BROOK_DEPTH,
@@ -56,6 +60,7 @@ import {
   unpackField,
 } from './heightfield.js';
 import { compiled } from './compiled.js';
+import { MOUNTAINS } from './layout.js';
 
 import { AXIS, GRID } from './heightfield.js';
 export { AXIS, GRID, GRID_BANDS, naturalHeight } from './heightfield.js';
@@ -71,7 +76,10 @@ const {
   lakeland: lakelandBox,
   rocktown: rocktownBox,
   foothills: foothillsBox,
+  forest: forestBox,
   tunnel: tunnelBox,
+  mountains: mountainsBox,
+  east: eastBox,
   pondLevels,
   riverWater,
   creekBed,
@@ -103,11 +111,18 @@ const LEGACY_FROM = 1060;
 const LAKELAND_FROM = { x: AXIS[lakelandBox.ix0], z: AXIS[lakelandBox.iz0] };
 
 /**
- * The height of the land at grid point (ix, iz) as it was before the lakeland, the rock town and the
- * foothills were laid.
+ * The height of the land at grid point (ix, iz) as it was before the lakeland, the rock town, the
+ * foothills and the harbour were laid.
  */
 function gridBefore(ix, iz) {
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox, foothillsBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [
+    lakelandBox,
+    rocktownBox,
+    foothillsBox,
+    mountainsBox,
+    forestBox,
+    eastBox,
+  ]) {
     if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) return before[(iz - iz0) * columns + ix - ix0];
   }
   return heights[iz * GRID + ix];
@@ -139,7 +154,15 @@ export function placementHeight(x, z) {
   const gz = gridCoordinate(z);
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox, rocktownBox, foothillsBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [
+    desertBox,
+    tunnelBox,
+    rocktownBox,
+    foothillsBox,
+    mountainsBox,
+    forestBox,
+    eastBox,
+  ]) {
     if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) continue;
     const u = gx - ix;
     const v = gz - iz;
@@ -148,6 +171,25 @@ export function placementHeight(x, z) {
     return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
   }
   return sampleGrid(x, z);
+}
+
+/**
+ * The height of the land at a point as it was before the harbour, the sea and the island were laid
+ * (and the harbour's road cut into the valley's mountains): the lands round them place their woods
+ * and rocks by it, as the valley does by placementHeight, so that none of them moves. Where the
+ * east changed nothing it is the ground's height.
+ */
+export function heightBeforeEast(x, z) {
+  const { ix0, ix1, iz0, iz1, columns, before } = eastBox;
+  const gx = gridCoordinate(x);
+  const gz = gridCoordinate(z);
+  const ix = Math.floor(gx);
+  const iz = Math.floor(gz);
+  if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) return sampleGrid(x, z);
+  const [u, v] = [gx - ix, gz - iz];
+  const i = (iz - iz0) * columns + ix - ix0;
+  const [a, b, c, d] = [before[i], before[i + 1], before[i + columns], before[i + columns + 1]];
+  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
 }
 
 /** Water surface height of the creek at a distance along it. */
@@ -208,10 +250,32 @@ export function waterLevel(x, z) {
     if (sampleGrid(x, z) < pond + 0.3) level = Math.max(level, pond);
     if (FOOTHILLS.race.path.isNear(x, z, FOOTHILLS.race.halfWidth + 1.5)) level = Math.max(level, raceLevel(x, z));
   }
+  // And the forest's lake, the pools on its bog, its canal and the pool at the canal's end.
+  if (inForest(x, z, -4)) level = Math.max(level, forestWater(x, z));
   PONDS.forEach((pond, i) => {
     if (Math.hypot(x - pond.x, z - pond.z) < pond.radius + 2) level = Math.max(level, pondLevels[i]);
   });
+  // The sea lies off the coast and the harbour's quays wherever the ground is below it, but in the
+  // dry dock, which its gates keep dry.
+  if (x > 1000 && x > HARBOUR.shoreAt(z) - 2 && sampleGrid(x, z) < SEA.level + 0.3 && !HARBOUR.dry(x, z))
+    level = Math.max(level, SEA.level);
   return level;
+}
+
+/** The water of the forest's lake, of the pools on its bog and of its canal and pool at a point, or -Infinity. */
+function forestWater(x, z) {
+  const { lake, bog, canal, pool } = FOREST;
+  if (FOREST.lakeOut(x, z) < 6 && sampleGrid(x, z) < lake.level + 0.3) return lake.level;
+  if (FOREST.bogOut(x, z) < 2) {
+    const wet = FOREST.pools.some(p => Math.hypot(x - p.x, z - p.z) < p.radius + 0.5);
+    if (wet) return bog.level - 0.08;
+  }
+  if (FOREST.poolOut(x, z) < 0.3) return pool.level;
+  if (canal.path.isNear(x, z, canal.halfWidth + 0.3)) {
+    const { s, distance } = canal.path.nearest(x, z);
+    if (distance < canal.halfWidth + 0.3 && (s < canal.tunnel.from || s > canal.tunnel.to)) return canal.level(s);
+  }
+  return -Infinity;
 }
 
 /** The water in the foothills' mill race at a point by it: level with the stream's beside it. */
@@ -478,8 +542,8 @@ function footTrackHeight(x, z) {
 const ROCK_CELL = 4;
 const rockCell = (cx, cz) => cx * 65536 + cz;
 const rockCells = new Map();
-// The rock steps across the rough trail are bumps of the same kind.
-for (const rock of [...TRACK_ROCKS, ...ROUGH.rocks]) {
+// The rock steps across the rough trail and the mountains' hard trail are bumps of the same kind.
+for (const rock of [...TRACK_ROCKS, ...ROUGH.rocks, ...MOUNTAINS.trail.rocks]) {
   for (let cx = Math.floor((rock.x - rock.r) / ROCK_CELL); cx <= Math.floor((rock.x + rock.r) / ROCK_CELL); cx++) {
     for (let cz = Math.floor((rock.z - rock.r) / ROCK_CELL); cz <= Math.floor((rock.z + rock.r) / ROCK_CELL); cz++) {
       const key = rockCell(cx, cz);
@@ -711,10 +775,14 @@ export function wadingDepth(x, z, from = Infinity) {
   return onDeck(x, z, from) ? 0 : waterDepth(x, z);
 }
 
-/** True where the car is allowed to be: inside the fence and out of deep water. */
+/**
+ * True where the car is allowed to be: inside the fence and out of deep water, or on a ferry's deck,
+ * which reaches out past the harbour's fence as the island's ferry lies at its quay.
+ */
 export function isDriveable(x, z) {
+  if (floatingHeight(x, z) !== null) return true;
   if (!insideFence(x, z)) return false;
   if (bridgeHeight(x, z) !== null || jettyHeight(x, z) !== null || spanAt(x, z)) return true;
-  if (quayHeight(x, z) !== null || floatingHeight(x, z) !== null) return true;
+  if (quayHeight(x, z) !== null) return true;
   return waterDepth(x, z) < 0.95;
 }

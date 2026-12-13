@@ -52,7 +52,8 @@ const SURFACE_BEDS = {
   crop: { cutoff: 2600, gain: 0.008, bubbles: 0 },
 };
 
-export function createAudio() {
+/** `woken` is the browser's sound, woken already while the game loaded (see main.js), or null. */
+export function createAudio(woken = null) {
   let context;
   let master;
   let echoSend;
@@ -117,7 +118,7 @@ export function createAudio() {
   function initialise() {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) throw new Error('Web Audio is not available');
-    context = new AudioContext();
+    context = woken ?? new AudioContext();
     master = context.createGain();
     master.gain.value = 0;
     master.connect(context.destination);

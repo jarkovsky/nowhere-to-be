@@ -7,6 +7,7 @@ import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { LAKELAND, SPANS } from '../layout.js';
 import { spanLevel, terrainHeight, waterLevel } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
+import { roofAlong } from '../roofs.js';
 
 const PLANK_COLORS = ['#8b6446', '#7f5a3f', '#946b4a', '#866044'];
 const BEAM = '#5f4532';
@@ -594,6 +595,14 @@ export function buildSpan(span, group, obstacles) {
   BUILDERS[span.style](span, parts, obstacles, createRandom(311 + span.id.length * 17));
   const mesh = parts.mesh();
   group.add(mesh);
-  // The camera keeps out of the roofed bridge's roof.
-  return { occluders: span.style === 'covered' ? [mesh] : [] };
+  // The camera keeps out of the roofed bridge's roof, and under it.
+  if (span.style !== 'covered') return { occluders: [], roofs: [] };
+  const roof = roofAlong(span.deck, {
+    from: -0.8,
+    to: span.deck.length + 0.8,
+    half: span.width / 2 + 0.2,
+    floor: s => spanLevel(span, Math.min(Math.max(s, 0), span.deck.length)),
+    height: () => COVERED.clear,
+  });
+  return { occluders: [mesh], roofs: [roof] };
 }

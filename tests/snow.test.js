@@ -5,6 +5,10 @@ import { blizzardAt, createAtmosphere, skyConditions } from '../src/world/atmosp
 import { HERDS, LOFOTEN, OUTER_ROAD, WINTER, insideFence, winterness } from '../src/world/layout.js';
 import { waterDepth } from '../src/world/terrain.js';
 import { KINDS } from '../src/world/herds.js';
+import { buildMountainMine } from '../src/world/landmarks/mtnmine.js';
+import { BORE, MINE_FLOOR, MINE_PATH, MINE_S, insideMountainMine } from '../src/world/mineplan.js';
+import { roofOverBox } from '../src/world/roofs.js';
+import { terrainHeight } from '../src/world/terrain.js';
 
 function weather() {
   const scene = new THREE.Scene();
@@ -193,4 +197,82 @@ test('the snow leopard is a blocky cat with a long tail, and a quiet one', () =>
   assert.ok(kind && kind.body && kind.head && kind.leg);
   assert.equal(kind.call, undefined, 'it makes no sound when honked at');
   assert.ok(kind.run <= 6, 'never faster than a lope');
+});
+
+/** The blizzard's uniforms, as its shader is given them. */
+function blizzardUniforms(w) {
+  const shader = {
+    uniforms: {},
+    vertexShader: 'void main() {\n#include <begin_vertex>\n#include <logdepthbuf_vertex>\n}',
+  };
+  w.blizzard.material.onBeforeCompile(shader);
+  return shader.uniforms;
+}
+
+/** What the blizzard's shader reads for the roof over (x, z), as it reads it. */
+function roofRead({ overhead }, x, z) {
+  const { data, width } = overhead.value.image;
+  const mod = v => v - width * Math.floor(v / width);
+  return data[mod(Math.floor(z)) * width + mod(Math.floor(x))];
+}
+
+test('no snow and no blizzard falls inside the mine, even while the car is still outside a portal', () => {
+  const { roofs } = buildMountainMine(new THREE.Group(), []);
+  for (const [s, ahead] of [
+    [MINE_S.south - 9, 1],
+    [MINE_S.north + 9, -1],
+  ]) {
+    const outside = MINE_PATH.at(s);
+    assert.equal(insideMountainMine(outside.x, outside.z), null, 'the car stands in the open');
+    const w = weather();
+    w.atmosphere.setRoofs(roofs);
+    w.atmosphere.setPreset('blizzard');
+    settle(w, outside, 20);
+    assert.ok(w.snowfall.visible && w.blizzard.visible, 'it snows where the car is');
+    // The light snow's flakes in the bore are put out of sight; those in the open are where they were.
+    const p = w.snowfall.geometry.attributes.position;
+    let hidden = 0;
+    let shown = 0;
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+      if (y < -1000) hidden++;
+      else {
+        shown++;
+        const inside = insideMountainMine(x, z);
+        assert.ok(!inside || y > MINE_FLOOR + BORE.crown, `a flake in the mine at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      }
+    }
+    assert.ok(hidden > 0 && shown > hidden, `${hidden} flakes taken out of the bore, ${shown} left`);
+    // The blizzard's shader reads a roof over every metre of the bore within its 20 m, and none in the open.
+    const uniforms = blizzardUniforms(w);
+    assert.equal(uniforms.roofed.value, 1);
+    for (let d = 2; d < 11; d++) {
+      const under = MINE_PATH.at(ahead > 0 ? MINE_S.south + d : MINE_S.north - d);
+      const roof = roofRead(uniforms, under.x, under.z);
+      assert.ok(roof > MINE_FLOOR + 3 && roof < MINE_FLOOR + BORE.crown + 1, `the roof ${d} m in reads ${roof}`);
+    }
+    for (let d = 3; d < 15; d++) {
+      const open = MINE_PATH.at(s - ahead * d);
+      assert.ok(roofRead(uniforms, open.x, open.z) < -1000, `no roof ${d} m out in the open`);
+    }
+  }
+});
+
+test('no rain falls under a roof by the road, and the rain in the open is left as it was', () => {
+  const [x, z] = [OUTER_ROAD.at(300).x, OUTER_ROAD.at(300).z];
+  const floor = terrainHeight(x, z);
+  const roof = roofOverBox({ x: x + 6, z, halfX: 4, halfZ: 6, floor, height: () => floor + 4.6 });
+  const w = weather();
+  w.atmosphere.setRoofs([roof]);
+  w.atmosphere.setPreset('rain');
+  settle(w, { x, z }, 12);
+  assert.ok(w.lines.visible);
+  const p = w.lines.geometry.attributes.position;
+  let under = 0;
+  for (let i = 0; i < p.count; i++) {
+    const [px, py, pz] = [p.getX(i), p.getY(i), p.getZ(i)];
+    if (Math.abs(px - x - 6) < 3.5 && Math.abs(pz - z) < 5.5) assert.ok(py > floor + 4.6 || py < -1000);
+    if (py < -1000) under++;
+  }
+  assert.ok(under > 0 && under < p.count * 0.05, `${under / 2} drops under the roof`);
 });

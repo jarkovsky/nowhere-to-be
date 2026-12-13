@@ -5,7 +5,13 @@
 // lets the rope go, and the car rolls itself into its bay, shuts its bonnet, and toots. If the
 // player stops for a long time, goes where the car can't follow or is carried off, the rope comes
 // off and it waits where it is. Pure logic, independent of rendering.
+//
+// A tow truck takes it up on its wheel-lift instead: the rope from the boom winds it in until its
+// front wheels are over the lift, which takes them up, and it rolls along close behind on its back
+// wheels, nose up, turning after the truck as a trailer does. In the ring the lift sets it down
+// before it rolls into its bay.
 import { angleDelta, clamp } from './math.js';
+import { createTrailerState, stepTrailer } from './trailer.js';
 import {
   SPACING,
   addCrumb,
@@ -42,20 +48,28 @@ export const towSpeed = handling => clamp(3 + (handling?.pull ?? 6) * 0.55, 5, 7
 /** The time a rope takes to fall, and lies on the ground. */
 const FALL = 0.6;
 const LIE = 1.2;
+/** How fast the boom's rope winds a car in to the wheel-lift, faster than the truck goes, and how near its front wheels come before the lift takes them. */
+const REEL = 1.8;
+const SEATED = 0.5;
+/** How long the wheel-lift takes to come down and out, and to take a car up or set it down, in seconds. */
+const DEPLOY = 1.4;
+const LIFT = 1.1;
 
 const facing = heading => ({ x: -Math.sin(heading), z: -Math.cos(heading) });
 
 /**
  * `spot` is where the car stands, { x, z, heading }; `front` how far its nose is from its middle,
- * `wheelbase` how far apart its axles are. `unfit(x, z)` says where it can't be towed: deep water
- * and the rough trails. `workshops` are the bays it can be taken to, { x, z, heading }, where the
- * car ends up in a bay facing `heading`.
+ * `wheelbase` how far apart its axles are and `axle` how far its front axle is ahead of its
+ * middle. `unfit(x, z)` says where it can't be towed: deep water and the rough trails.
+ * `workshops` are the bays it can be taken to, { x, z, heading }, where the car ends up in a bay
+ * facing `heading`.
  */
-export function createTow({ spot, front, wheelbase, unfit = () => false, workshops }) {
+export function createTow({ spot, front, wheelbase, axle = wheelbase / 2, unfit = () => false, workshops }) {
   return {
     spot,
     front,
     wheelbase,
+    axle,
     unfit,
     workshops,
     /** 'waiting', 'towed', 'arriving' or 'parked'. */
@@ -90,6 +104,18 @@ export function createTow({ spot, front, wheelbase, unfit = () => false, worksho
     },
     /** What happened this step, for sounds: 'hook', 'toot'. */
     events: [],
+    /**
+     * How it is towed once hooked: 'rope', or 'lift', on a tow truck's wheel-lift. On the lift,
+     * `seated` once its front wheels are on it, `lifted` how far up they are (0 to 1), and `deploy`
+     * how far out the lift is (0 folded, 1 out). `hitch` is where its front axle is and which way it
+     * faces, as a trailer's, and `offset` how far its front axle still has to come to the lift.
+     */
+    mode: null,
+    seated: false,
+    lifted: 0,
+    deploy: 0,
+    hitch: createTrailerState(),
+    offset: { x: 0, z: 0 },
   };
 }
 
@@ -120,7 +146,51 @@ function drop(t) {
 /** The rope comes off and the car stays where it is, to be picked up again later. */
 function release(t) {
   drop(t);
-  Object.assign(t, { phase: 'waiting', armed: false, speed: 0, still: 0, ringed: 0, bay: null });
+  Object.assign(t, { phase: 'waiting', armed: false, speed: 0, still: 0, ringed: 0, bay: null, seated: false });
+}
+
+/**
+ * On a tow truck, the car is wound in on the boom's rope along the way the truck went until its
+ * front wheels are over the lift (`hook`, once the lift is out), and then follows on the lift as a
+ * trailer follows its hitch, its front axle easing the last little way onto it.
+ */
+function onLift(t, car, hook, dt) {
+  const { rope } = t;
+  if (!t.seated) {
+    const along = leaderAlong(t.route, hook.x, hook.z);
+    const clear = stepFollower(t.follower, t.route, { along, speed: car.speed }, dt, {
+      length: t.axle,
+      gap: 0,
+      least: 0,
+      top: REEL + Math.abs(car.speed),
+    });
+    poseAt(t.route, t.follower.s, t.wheelbase, t);
+    t.speed = t.follower.speed;
+    const end = noseOf(t);
+    rope.end = end;
+    rope.length = Math.hypot(hook.x - end.x, hook.z - end.z) + 0.1;
+    if (clear > SEATED || t.deploy < 1) return;
+    const f = facing(t.heading);
+    const front = { x: t.x + f.x * t.axle, z: t.z + f.z * t.axle };
+    Object.assign(t.offset, { x: front.x - hook.x, z: front.z - hook.z });
+    Object.assign(t.hitch, { ...front, heading: t.heading, ready: true });
+    t.seated = true;
+    // The rope comes off once the lift has hold of it.
+    Object.assign(rope, { shown: false, attached: false });
+  }
+  carry(t, car, hook, dt);
+}
+
+/** Up on the lift, its front axle eases onto `hook` and it turns after the truck as a trailer does. */
+function carry(t, car, hook, dt) {
+  const k = Math.exp(-6 * dt);
+  t.offset.x *= k;
+  t.offset.z *= k;
+  stepTrailer(t.hitch, { x: hook.x + t.offset.x, z: hook.z + t.offset.z }, car.heading, t.wheelbase);
+  t.heading = t.hitch.heading;
+  t.x = t.hitch.x + Math.sin(t.heading) * t.axle;
+  t.z = t.hitch.z + Math.cos(t.heading) * t.axle;
+  t.speed = car.speed;
 }
 
 /** The way the car goes to its bay: first to a point square to it, a few metres out, then in. */
@@ -152,11 +222,12 @@ function roll(t, dt) {
 
 /**
  * Moves the tow on by `dt` seconds, after the car has been driven for the step. `car` is the
- * driving state ({ x, z, speed }), `hook` where the rope goes on it. `busy` keeps the rope off
- * while the car is carried by something else (the ferry, another rope). A car that has been put
- * somewhere else (the map) has left the way the tow follows, and the rope comes off.
+ * driving state ({ x, z, speed, heading }), `hook` where the rope goes on it, or with `lift` where
+ * a tow truck's wheel-lift takes up the front wheels. `busy` keeps the rope off while the car is
+ * carried by something else (the ferry, another rope). A car that has been put somewhere else
+ * (the map) has left the way the tow follows, and the rope comes off.
  */
-export function stepTow(t, car, hook, dt, { busy = false } = {}) {
+export function stepTow(t, car, hook, dt, { busy = false, lift = false } = {}) {
   t.events.length = 0;
   if (dt <= 0) return t;
   t.time += dt;
@@ -170,6 +241,8 @@ export function stepTow(t, car, hook, dt, { busy = false } = {}) {
         if (near > 14) t.armed = true;
       } else if (!busy && near < TOW_REACH && Math.abs(car.speed) <= TOW_SPEED) {
         t.phase = 'towed';
+        t.mode = lift ? 'lift' : 'rope';
+        t.seated = false;
         t.still = 0;
         t.ringed = 0;
         // It sets off straight ahead and curves round to where the rope's end is, and follows the car's way from there.
@@ -205,7 +278,8 @@ export function stepTow(t, car, hook, dt, { busy = false } = {}) {
       break;
     }
     case 'towed': {
-      if (busy || !layCrumbs(t.route, hook.x, hook.z, car.speed)) {
+      // A truck that has become something else, or has hitched a trailer, has no lift to carry it on.
+      if (busy || (t.mode === 'lift') !== lift || !layCrumbs(t.route, hook.x, hook.z, car.speed)) {
         release(t);
         break;
       }
@@ -217,19 +291,22 @@ export function stepTow(t, car, hook, dt, { busy = false } = {}) {
         break;
       }
       t.bay = nearestBay(t.workshops, hook.x, hook.z);
-      const along = leaderAlong(t.route, hook.x, hook.z);
-      stepFollower(t.follower, t.route, { along, speed: car.speed }, dt, {
-        length: t.front,
-        gap: ROPE_GAP,
-        least: ROPE_LEAST,
-        top: TOP,
-      });
-      poseAt(t.route, t.follower.s, t.wheelbase, t);
-      t.speed = t.follower.speed;
-      const end = noseOf(t);
-      rope.hook = { x: hook.x, z: hook.z };
-      rope.end = end;
-      rope.length = Math.max(ROPE_GAP, Math.hypot(hook.x - end.x, hook.z - end.z) + 0.2);
+      if (t.mode === 'lift') onLift(t, car, hook, dt);
+      else {
+        const along = leaderAlong(t.route, hook.x, hook.z);
+        stepFollower(t.follower, t.route, { along, speed: car.speed }, dt, {
+          length: t.front,
+          gap: ROPE_GAP,
+          least: ROPE_LEAST,
+          top: TOP,
+        });
+        poseAt(t.route, t.follower.s, t.wheelbase, t);
+        t.speed = t.follower.speed;
+        const end = noseOf(t);
+        rope.hook = { x: hook.x, z: hook.z };
+        rope.end = end;
+        rope.length = Math.max(ROPE_GAP, Math.hypot(hook.x - end.x, hook.z - end.z) + 0.2);
+      }
       // Stopped in the ring, the rope comes off and the car rolls itself in.
       const inside =
         Math.hypot(hook.x - t.bay.x, hook.z - t.bay.z) < RING + 2.5 &&
@@ -246,6 +323,13 @@ export function stepTow(t, car, hook, dt, { busy = false } = {}) {
       break;
     }
     case 'arriving': {
+      // Taken up on a wheel-lift, it is set down before it rolls in, and goes with the truck till it is.
+      if (t.lifted > 0) {
+        if (t.seated && lift) carry(t, car, hook, dt);
+        else t.speed = 0;
+        break;
+      }
+      t.seated = false;
       const done = roll(t, dt);
       t.bonnet = Math.max(0, t.bonnet - dt / CLOSE);
       if (done && t.bonnet === 0) {
@@ -260,6 +344,12 @@ export function stepTow(t, car, hook, dt, { busy = false } = {}) {
       break;
     default:
   }
+  // The wheel-lift comes out for a car to be taken up on it, takes its front wheels up once they
+  // are on, and sets them down again before it folds away.
+  const up = t.phase === 'towed' && t.seated;
+  t.lifted = clamp(t.lifted + (up ? dt : -dt) / LIFT, 0, 1);
+  const out = (t.phase === 'towed' && t.mode === 'lift') || t.lifted > 0;
+  t.deploy = clamp(t.deploy + (out ? dt : -dt) / DEPLOY, 0, 1);
   // A rope that has come off falls to the ground and lies there until it is gone.
   if (!rope.attached && rope.shown) {
     rope.fall = Math.min(1, rope.fall + dt / FALL);

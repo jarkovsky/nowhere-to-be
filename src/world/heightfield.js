@@ -51,6 +51,13 @@ import {
   LAKELAND,
   ROCKTOWN,
   FOOTHILLS,
+  FOREST,
+  HARBOUR,
+  HARBOUR_QUAY,
+  ISLAND,
+  ISLAND_QUAY,
+  SEA,
+  polygonDistance,
   SPANS,
   VALLAVIK,
   FORD_DEPTH,
@@ -70,6 +77,7 @@ import {
   ringRadius,
   outerRadius,
 } from './layout.js';
+import { MOUNTAINS } from './layout.js';
 import { createPath } from './path.js';
 
 const HALF = WORLD_SIZE / 2;
@@ -79,19 +87,19 @@ const MIDDLE = 1060;
 const COAST = 1480;
 /**
  * Beyond the fence on the positive side the cells were once all this size, out to the edge. Where
- * they are now finer, to cover the lakeland, four go into each, so every line of the grid as it
- * was is still a line of it (see legacyLines).
+ * they are now finer, to cover the lakeland and the harbour's sea and island, four go into each, so
+ * every line of the grid as it was is still a line of it (see legacyLines).
  */
 const OUTER_CELL = (HALF - MIDDLE) / 40;
-/** The fine cells continue on the positive side this far: 28 of the cells there once were. */
+/** The fine cells reached this far on the positive side for the lakeland: 28 of the cells there once were. */
 const LAKES = MIDDLE + 28 * OUTER_CELL;
 
 /**
  * The grid along each axis: fine 3.5 m cells across the middle, cells of about
  * 4.5 m out to the far side of the fence (on the negative side, out past the Lofoten coast, and
- * on the positive side past the lakeland), then coarse ones under the distant mountains.
- * Every band starts on a multiple of four grid lines, so the ground can be drawn far off with
- * every second or fourth line (see ground.js).
+ * on the positive side out to the edge, over the lakeland and the island off the harbour), then
+ * coarse ones under the distant mountains on the negative side. Every band starts on a multiple of
+ * four grid lines, so the ground can be drawn far off with every second or fourth line (see ground.js).
  */
 const BANDS = [
   { from: -HALF, to: -COAST, cells: 16 },
@@ -100,7 +108,8 @@ const BANDS = [
   { from: -INNER, to: INNER, cells: 320 },
   { from: INNER, to: MIDDLE, cells: 112 },
   { from: MIDDLE, to: LAKES, cells: 112 },
-  { from: LAKES, to: HALF, cells: 12 },
+  // Four to each of the 12 coarse cells there were, so the island off the harbour is on fine ones.
+  { from: LAKES, to: HALF, cells: 48 },
 ];
 {
   let start = 0;
@@ -142,8 +151,14 @@ export function legacyLines(value) {
     return [line, line + 1, g - line];
   }
   const cell = Math.min(39, Math.floor((value - MIDDLE) / OUTER_CELL));
-  const index = k => (k <= 28 ? BANDS[5].start + 4 * k : BANDS[6].start + k - 28);
+  const index = k => (k <= 28 ? BANDS[5].start + 4 * k : BANDS[6].start + 4 * (k - 28));
   return [index(cell), index(cell + 1), (value - MIDDLE - cell * OUTER_CELL) / OUTER_CELL];
+}
+
+/** True for a line of the grid beyond the lakeland that was added for the harbour's island, which the grid had no line on before. */
+export function addedLine(value) {
+  const cells = (value - LAKES) / OUTER_CELL;
+  return cells > 0 && Math.abs(cells - Math.round(cells)) > 1e-6;
 }
 
 const LAKE_BED = -5.5;
@@ -1008,6 +1023,521 @@ function foothillsGround(x, z) {
   return quarryGround(a, c, h + (hills + foot + crags) * (1 - open));
 }
 
+// --- The mountains ---------------------------------------------------------------------------
+
+/**
+ * How far past 0 `x` is, with the corner at 0 rounded off over `r` metres, so a wall rises from the
+ * floor at its foot in a curve rather than a crease, which the grid would draw as a row of teeth.
+ */
+const eased = (x, r) => (x <= 0 ? 0 : x < r ? (x * x) / (2 * r) : x - r / 2);
+
+/** How high the mountains' road comes in, at the head of its neck, and how steeply it climbs from the first bend to the pass. */
+const MTN_ENTRY = 74;
+const MTN_GRADE = 0.11;
+/** The level the mountains' road is laid to on its climb, `s` metres along it: an even climb from the first bend to the pass. */
+const mtnClimbLevel = s =>
+  MTN_ENTRY + MTN_GRADE * clamp(s - MOUNTAINS.climb.from, 0, MOUNTAINS.pass.s - MOUNTAINS.climb.from);
+
+/**
+ * The climb in four legs, from the floor of the hanging valley to the pass and on through the
+ * notch, each from the middle of one hairpin to the middle of the next: its samples every 3 m in
+ * the land's frame, with the level the road is laid to at each.
+ */
+const MTN_LEGS = (() => {
+  const { road, climb, bends, pass, local } = MOUNTAINS;
+  const ends = [climb.from - 40, ...bends.map(b => b.s), pass.s + 60];
+  return ends.slice(1).map((to, k) => {
+    const samples = [];
+    for (let s = ends[k]; s <= to + 0.01; s += 3) {
+      const p = road.at(s);
+      samples.push({ ...local(p.x, p.z), level: mtnClimbLevel(s) });
+    }
+    return samples;
+  });
+})();
+/** Where the road comes in through the neck, across the land's frame. */
+const MTN_NECK_C = (p => MOUNTAINS.local(p.x, p.z).c)(MOUNTAINS.road.at(MOUNTAINS.neck.to));
+/** How far east and west the climb's legs reach, in the land's frame. */
+const MTN_STACK = (() => {
+  const cs = MTN_LEGS.flat().map(p => p.c);
+  return { c0: Math.min(...cs) - 9, c1: Math.max(...cs) + 9 };
+})();
+
+/** The nearest of a leg's samples to (a, c), how far off it is and whether it is north of it. */
+function nearestOnLeg(leg, a, c) {
+  let [best, least] = [leg[0], Infinity];
+  for (const p of leg) {
+    const d2 = (a - p.a) ** 2 + (c - p.c) ** 2;
+    if (d2 < least) [best, least] = [p, d2];
+  }
+  return { p: best, d: Math.sqrt(least), north: a > best.a };
+}
+
+/**
+ * The head of the hanging valley at (a, c): between two legs of the climb the ground runs from the
+ * level of the one to that of the other, lying level for a few metres beside each, so the road is
+ * laid on a shelf; below the first leg the valley's floor falls gently and narrows to the neck, and
+ * above the last the ground climbs steeply to the ridge, but for the notch the road goes through.
+ * Off the ends of the legs it climbs steeply into the valley's sides.
+ */
+function mtnStack(a, c, x, z) {
+  const near = MTN_LEGS.map(leg => nearestOnLeg(leg, a, c));
+  let [sum, total] = [0, 0];
+  for (const { p, d } of near) {
+    const weight = 1 / Math.max(d - 6, 0.3) ** 2.5;
+    sum += weight * p.level;
+    total += weight;
+  }
+  const [first, top] = [near[0], near.at(-1)];
+  const south = smoothstep(first.p.a - a, 0, 14);
+  const north = smoothstep(a - top.p.a, 0, 14);
+  const wander = (valueNoise(x / 45, z / 45, 715) - 0.5) * 18;
+  const side = 1.25 * eased(Math.max(c - MTN_STACK.c1 + wander, MTN_STACK.c0 - c - wander), 8);
+  const funnel = 1.3 * eased(Math.abs(c - MTN_NECK_C) - lerp(24, 110, smoothstep(a, -222, -192)), 8) * south;
+  const level = Math.max(MTN_ENTRY - 2, sum / total - 0.18 * Math.max(0, first.d - 8) * south);
+  return level + 0.55 * Math.max(0, top.d - 9) * north + Math.max(side, funnel);
+}
+
+/**
+ * The plateau's lie at (a, c), before the summit, the cirque and the mines' valley: rising gently to
+ * the north and more to the north-west, with a low hump on the spur the mines' valley runs round.
+ */
+function mtnPlateau(a, c, x, z) {
+  const north = 22 * smoothstep(a, -30, 190);
+  const shoulder = 22 * smoothstep(-c, 40, 260) * smoothstep(a, -40, 130);
+  const spur = 6 * Math.exp(-((a / 80) ** 2) - ((c - 312) / 60) ** 2);
+  const swell = (fractalNoise(x / 130 + 3.3, z / 130 + 8.1, 2, 701) - 0.5) * 7;
+  const ripple = (valueNoise(x / 37, z / 37, 707) - 0.5) * 1.2;
+  return 155 + north + shoulder + spur + swell + ripple;
+}
+
+/** The frozen peat bogs on the plateau: shallow hollows the snow lies level in. */
+const MTN_BOGS = [
+  [-10, -40, 24],
+  [20, 290, 18],
+  [150, -110, 30],
+  [150, 200, 20],
+].map(([a, c, r]) => ({ a, c, r }));
+
+/** How high the cirque's floor and walls are at (a, c): level with the lake's ice, rising a little across the floor round it, then steeply. */
+function mtnBowl(a, c) {
+  const { lake, offLake } = MOUNTAINS;
+  const d = offLake(a, c);
+  if (d <= 0) return lake.level;
+  return lake.level + 0.06 * Math.min(d, 24) + 1.45 * eased(d - 24, 12);
+}
+
+/**
+ * A way down into the ground from the plateau: the level the way is laid to `s` metres along its
+ * track, and the track's samples it is cut along, for finding the nearest quickly.
+ */
+function mtnCut(path, level, from = 0, to = path.length) {
+  const samples = path.samples.filter((p, i) => i % 3 === 0 && p.s >= from && p.s <= to);
+  return { path, level, samples, box: boxOf({ samples }) };
+}
+
+/** The way down from the hut to the cirque's floor: from the hut's level evenly down to the lake's. */
+const MTN_CIRQUE = (() => {
+  const { tracks, lake, hut } = MOUNTAINS;
+  const path = tracks.cirque;
+  const loop = MOUNTAINS.cirqueLoop;
+  const top = mtnPlateau(hut.a, hut.c, hut.x, hut.z);
+  const level = s => lerp(top, lake.level + 0.6, clamp((s - 20) / (loop - 20), 0, 1));
+  return mtnCut(path, level, 0, loop);
+})();
+
+/**
+ * The way through the mines' valley: down from the second hut to the yard, level through the ridge
+ * and past the north portal, and back up to the second hut; `through` is where it passes the portals.
+ */
+const MTN_MINE = (() => {
+  const { tracks, mine, mineYard, hut2, spot } = MOUNTAINS;
+  const path = tracks.mine;
+  const along = (a, c) => (p => path.nearest(p.x, p.z).s)(spot(a, c));
+  const top = mtnPlateau(hut2.a, hut2.c, hut2.x, hut2.z);
+  const keys = [
+    [along(hut2.a, hut2.c), top],
+    [along(mineYard.a - 26, mineYard.c), mine.floor],
+    [along(mine.portals[1].a + 26, mine.portals[1].c), mine.floor],
+    [path.length, top],
+  ];
+  const level = s => {
+    if (s <= keys[0][0]) return top;
+    for (let k = 1; k < keys.length; k++) {
+      const [[s0, h0], [s1, h1]] = [keys[k - 1], keys[k]];
+      if (s <= s1) return lerp(h0, h1, (s - s0) / (s1 - s0));
+    }
+    return top;
+  };
+  const through = mine.portals.map(p => along(p.a, p.c));
+  return { ...mtnCut(path, level, keys[0][0] + 20), through };
+})();
+
+/** The ground cut down to a way's levels at (x, z), its floor `flat` metres either side and its sides as steep as `steep`. */
+function mtnCutAt(cut, x, z, h, flat, steep, reach) {
+  const near = closest(cut, cut.box, x, z, reach);
+  if (!near) return h;
+  return Math.min(h, cut.level(near.s) + 0.05 * Math.min(near.distance, flat) + steep * eased(near.distance - flat, 8));
+}
+
+/**
+ * How much of the ground at a point is the mountains': all of it inside the fence and in the neck,
+ * and in its own mountains round it out to `reach` beyond the fence, where they join the valley's
+ * wall; none of it in the valley.
+ */
+export function mountainsHold(x, z) {
+  if (z > -960 || z < -1800 || x < -900 || x > 650) return 0;
+  const r = Math.hypot(x, z);
+  if (r <= VALLEY_RADIUS) return 0;
+  const { a, c } = MOUNTAINS.local(x, z);
+  const out = MOUNTAINS.outside(a, c);
+  const reach = 170;
+  const beyond = smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 70) * (1 - smoothstep(out, 0.5 * reach, reach));
+  if (z > -1080 && Math.abs(x + 150) < 80) {
+    const { distance } = MOUNTAINS.road.nearest(x, z);
+    return Math.max(beyond, 1 - smoothstep(distance, MOUNTAINS.neck.width - 4, MOUNTAINS.neck.width + 14));
+  }
+  return beyond;
+}
+
+/**
+ * The mountains' ground before their road and tracks are laid: the plateau, with its bogs; the ring
+ * of mountains round the fence, high and rounded, and along the south a broad massif instead,
+ * rising from the valley's wall; the summit; the cirque, and the way down into it from the hut; the
+ * mines' valley round the spur, and the ridge across it; and the hanging valley the road climbs to
+ * its pass, with the neck it comes in by.
+ */
+function mountainsGround(x, z) {
+  const M = MOUNTAINS;
+  const { a, c } = M.local(x, z);
+  const out = M.outside(a, c);
+  let h = mtnPlateau(a, c, x, z);
+  for (const bog of MTN_BOGS) {
+    const d = Math.hypot(a - bog.a, c - bog.c);
+    if (d < bog.r * 1.6) h -= 2.2 * (1 - smoothstep(d, bog.r * 0.5, bog.r * 1.6));
+  }
+  const turn = Math.atan2(a, c);
+  const lobes = 0.5 + 0.3 * Math.sin(turn * 4 + 0.7) + 0.2 * Math.sin(turn * 9 + 1.9);
+  const knobs = (fractalNoise(x / 90 + 1.7, z / 90 + 4.4, 3, 709) - 0.5) * 36;
+  const ring = softplus((out + 42) / 16) * 16 * (0.75 + 0.5 * lobes) + knobs * smoothstep(out, -30, 60);
+  const swells = (fractalNoise(x / 170 + 5.1, z / 170 + 2.2, 3, 713) - 0.5) * 70;
+  const massif = 90 + 115 * smoothstep(Math.hypot(x, z), VALLEY_RADIUS, VALLEY_RADIUS + 200) + swells + knobs * 0.6;
+  h = lerp(h + ring, massif, smoothstep(-a, 30, 85));
+  // The summit: a round dome with a level top, its slopes strewn with broken rock.
+  {
+    const d = Math.hypot((a - M.summit.a) / M.summit.squash, c - M.summit.c);
+    if (d < M.summit.foot + 80) {
+      const rubble =
+        (valueNoise(x / 11, z / 11, 711) - 0.5) * 1.6 * smoothstep(d, M.summit.radius + 2, M.summit.radius + 12);
+      const dome = M.summit.top - 0.53 * eased(d - M.summit.radius, 16) + rubble;
+      const k = 1 - smoothstep(dome - h, -8, 8);
+      h = Math.max(h, dome) - 3 * k * (1 - k);
+    }
+  }
+  // The cirque, sunk into the plateau, and the way down into it from the hut.
+  h = Math.min(h, mtnBowl(a, c));
+  h = mtnCutAt(MTN_CIRQUE, x, z, h, 9, 0.9, 180);
+  // The mines' valley, cut along its way, and the ridge across it, which the way is cut through later.
+  h = mtnCutAt(MTN_MINE, x, z, h, 13, 1.25, 200);
+  const ridge =
+    M.mine.floor + 26 - 0.95 * eased(Math.abs(a) - 28, 10) + knobs * 0.15 - 200 * (1 - smoothstep(c, 300, 330));
+  h = Math.max(h, ridge);
+  // The hanging valley the road climbs, cut into the massif, and no further north than it reaches:
+  // past the pass its cap rises away steeply, so it leaves the plateau and the summit's slopes whole.
+  if (a < 60 && c > MTN_STACK.c0 - 220 && c < MTN_STACK.c1 + 220) {
+    h = Math.min(h, mtnStack(a, c, x, z) + 2.5 * Math.max(0, a + 10));
+  }
+  return h;
+}
+
+// --- The forest ----------------------------------------------------------------------------
+
+const FOREST_RIVER = RIVERS.find(river => river.id === 'forest-river');
+const FOREST_BROOK = RIVERS.find(river => river.id === 'forest-brook');
+/** A river drawn coarsely, to find how far a point is from it quickly, and the box it lies in. */
+const coarsely = path => {
+  const drawn = createPath(
+    path.samples.filter((_, i) => i % 3 === 0).map(p => [p.x, p.z]),
+    { spacing: 4 },
+  );
+  return { path: drawn, box: boxOf(drawn) };
+};
+const FOREST_COARSE = coarsely(FOREST_RIVER.path);
+const BROOK_COARSE = coarsely(FOREST_BROOK.path);
+const CANAL_COARSE = coarsely(FOREST.canal.path);
+/** How far out from the canal's middle its channel is cut down, under its walls and their coping. */
+export const FOREST_CANAL_CUT = 3.6;
+
+/**
+ * How much of the ground at a point is the forest's: all of it inside its fence and in the
+ * mountains round it, none of it in the valley, into whose floor it eases where its fence runs
+ * into the valley's about the road in, and none near the Lofoten coast's fence or the foothills'.
+ */
+export function forestHold(x, z) {
+  const out = FOREST.outside(x, z);
+  if (out > 440) return 0;
+  const r = Math.hypot(x, z);
+  const inside = (1 - smoothstep(out, -30, 0)) * smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 25);
+  // Out to the west its mountains climb a long way, to meet the high country beyond.
+  const west = smoothstep(FOREST.x - FOREST.half[0] - x, -60, 60);
+  const fade = lerp(120, 230, west);
+  let beyond = smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 50) * (1 - smoothstep(out, fade, fade * 1.85));
+  if (beyond > 0) {
+    const lofoten = Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z) - LOFOTEN.radius;
+    const foothills = Math.hypot(x - FOOTHILLS.x, z - FOOTHILLS.z) - FOOTHILLS.radius;
+    beyond *= smoothstep(lofoten, 15, 60) * smoothstep(foothills, 25, 80);
+  }
+  return Math.max(inside, beyond);
+}
+
+/**
+ * The lie of the forest's land: low by the valley and rising to the west and, more steeply, to
+ * the north, in broad rolling hills with hummocks on them.
+ */
+function forestLie(x, z) {
+  const west = clamp((-990 - x) / 450, 0, 1);
+  const north = clamp((-z - 40) / 520, 0, 1);
+  const south = clamp((z - 120) / 360, 0, 1);
+  const tilt = 57 + 34 * west + north * (28 - 16 * west) + 8 * south * (1 - west);
+  const u = x * 0.8 - z * 0.6;
+  const v = x * 0.6 + z * 0.8;
+  const hills = (fractalNoise(u / 150 + 3.7, v / 150 + 8.2, 2, 6305) - 0.5) * 22;
+  const hummocks = (valueNoise(u / 41, v / 41, 6307) - 0.5) * 3;
+  // Calmer by the valley, where the road comes in.
+  const calm = 0.35 + 0.65 * smoothstep(west, 0.05, 0.3);
+  return tilt + (hills + hummocks) * calm;
+}
+
+/** The forest's rounded hills: either side of the gap the road comes in by, and the knoll under the tower. */
+const FOREST_HILLS = [
+  { x: -1040, z: -112, radius: 75, height: 15 },
+  { x: -1052, z: 118, radius: 75, height: 14 },
+  { x: FOREST.tower.x, z: FOREST.tower.z, radius: 48, height: 14 },
+  // The broad hill in the south-east where the brook rises.
+  { x: -1085, z: 322, radius: 85, height: 17 },
+];
+/** The ridge of rounded granite along the east side of the gorge. */
+const GORGE_RIDGE = { x: -1262, z0: -20, z1: 440, half: 38, height: 12 };
+
+/**
+ * The height of the river's water `s` metres down it: level with the lake where it leaves it,
+ * falling gently to the weir, a step down at the weir, then quickly down through the gorge and on
+ * out through the mountains. Its floor lies 0.4 m higher.
+ */
+const FOREST_WATER = (() => {
+  const { path } = FOREST_RIVER;
+  const { weir, lake } = FOREST;
+  const sAt = (px, pz) => path.nearest(px, pz).s;
+  const keys = [
+    [0, lake.level],
+    // Held back by the weir, it lies still and level with the canal's head for a way above it.
+    [weir.s - 40, FOREST.canal.top + 0.04],
+    [weir.s - 3, FOREST.canal.top],
+    [weir.s + 3, FOREST.canal.top - 0.7],
+    [sAt(-1318, 0), 82],
+    [sAt(-1310, 200), 73.5],
+    [sAt(-1312, 400), 64.5],
+    [sAt(-1294, 500), 60.5],
+    [path.length, 56],
+  ];
+  const at = s => {
+    const k = keys.findIndex(([ks]) => ks >= s);
+    if (k <= 0) return keys[Math.max(0, k)][1];
+    const [[s0, h0], [s1, h1]] = [keys[k - 1], keys[k]];
+    return lerp(h0, h1, (s - s0) / (s1 - s0));
+  };
+  const water = path.samples.map(p => at(p.s));
+  // Level where a track fords it or a bridge crosses it, falling a little more steeply either side.
+  for (const site of FOREST_RIVER.sites.filter(site => site.kind !== 'pool')) {
+    const level = water[Math.round(site.s / path.spacing)];
+    path.samples.forEach(({ s }, i) => {
+      if (Math.abs(s - weir.s) > 4) water[i] = lerp(water[i], level, 1 - smoothstep(Math.abs(s - site.s), 10, 30));
+    });
+  }
+  let lowest = Infinity;
+  return water.map(h => (lowest = Math.min(lowest, h)));
+})();
+/** The floor of the river's valley `s` metres down it. */
+const forestFloor = s =>
+  FOREST_WATER[clamp(Math.round(s / FOREST_RIVER.path.spacing), 0, FOREST_WATER.length - 1)] + 0.4;
+
+/** How far the river is through the gorge `s` metres down it: none above the weir, all of it from a little below. */
+const gorgeness = s => smoothstep(s, FOREST.weir.s + 20, FOREST.weir.s + 160);
+
+/**
+ * The height of the spur the canal tunnels through, at (x, z), or -Infinity off it: a ridge out
+ * from the mountains, its top over the tunnel `rise` metres above the canal's water, climbing to
+ * the west and falling away quickly towards the gorge, with steep rocky flanks.
+ */
+function forestSpur(x, z) {
+  const { spur, canal } = FOREST;
+  const [[x0, z0], [x1, z1]] = [spur.from, spur.to];
+  const [dx, dz] = [x1 - x0, z1 - z0];
+  const t = ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz);
+  if (t < -0.06 || t > 1.25) return -Infinity;
+  // Its flanks wander, and it is broader in places, as rock is.
+  const half = spur.half * (0.8 + 0.4 * valueNoise(t * 6, 3.3, 6319)) + 3 * (valueNoise(x / 9, z / 9, 6321) - 0.5);
+  const off = Math.max(0, Math.abs(z - (z0 + dz * t)) - half);
+  const over = canal.level((canal.tunnel.from + canal.tunnel.to) / 2) + spur.rise;
+  // Where along it the canal crosses it.
+  const at = (-1396 - x0) / dx;
+  // It climbs west into the mountains, and dies away into them beyond the fence.
+  const top = over + (at - t) * 20 - 18 * smoothstep(t, at + 0.08, 1.15) - 80 * (1 - smoothstep(t, -0.05, 0.25));
+  return top - off * 1.1 - 1.5 * valueNoise(x / 6, z / 6, 6323) * smoothstep(off, 0, 4);
+}
+
+/** The lie of the forest's land with its hills on it. */
+function forestRise(x, z) {
+  let h = forestLie(x, z);
+  for (const hill of FOREST_HILLS) {
+    const d = Math.hypot(x - hill.x, z - hill.z);
+    if (d < hill.radius * 3) h += hill.height * Math.exp(-((d / hill.radius) ** 2));
+  }
+  return h;
+}
+
+/**
+ * The forest's ground before its ways are laid: the rolling land, its hills, the river's valley,
+ * shallow above the weir and a gorge below it, steep on its east side under the ridge and a long
+ * slope on its west up to where the canal runs, the brook's little valley, the lake's bowl under
+ * the wall of its corrie, the bog's level shelf, round it all the foot of the mountains, climbing
+ * steeply beyond the fence except by the gap where the road comes in, then the canal's shelf
+ * along the hillside and the spur it tunnels through.
+ */
+
+function forestGround(x, z) {
+  let h = forestRise(x, z);
+  {
+    const { x: rx, z0, z1, half, height } = GORGE_RIDGE;
+    const along = smoothstep(z, z0 - 40, z0 + 40) * (1 - smoothstep(z, z1 - 30, z1 + 50));
+    const across = Math.abs(x - rx);
+    if (along > 0 && across < half * 2) h += height * along * Math.exp(-((across / half) ** 2) * 1.6);
+  }
+  // The river's valley, its far side (from the canal) steep in the gorge.
+  const near = closest(FOREST_COARSE.path, FOREST_COARSE.box, x, z, 160);
+  const river = near ? FOREST_RIVER.path.nearest(x, z) : null;
+  if (river) {
+    const { s, side, distance } = river;
+    const gorge = gorgeness(s);
+    // Its floor: wide enough for the gorge track beside the water, wandering a little.
+    const flat = lerp(16, 24, gorge) + 5 * (valueNoise(s / 60, 4.2, 6309) - 0.5);
+    const slope = side > 0 ? lerp(0.2, 0.34, gorge) : lerp(0.2, 0.9, gorge);
+    const wall = forestFloor(s) + 0.5 + Math.max(0, distance - flat) * slope + 60 * smoothstep(distance, 120, 160);
+    h = Math.min(h, wall);
+  }
+  // The brook's little valley, steep where it drops into the gorge.
+  const brook = closest(BROOK_COARSE.path, BROOK_COARSE.box, x, z, 60);
+  if (brook)
+    h = Math.min(
+      h,
+      forestBrookFloor(brook.s) +
+        0.4 +
+        Math.max(0, brook.distance - 5) * 0.28 +
+        40 * smoothstep(brook.distance, 40, 60),
+    );
+  // The lake's bowl: its bed shelving from the shore, a gentle stony shore on the south and east,
+  // and the steep wall of its corrie on the north-west, rising behind a stony ledge along the water
+  // wide enough for any car to turn on, so none is caught between the wall and the deep water.
+  const { lake } = FOREST;
+  const ledge = 7;
+  const wet = FOREST.lakeOut(x, z);
+  if (wet < 120) {
+    const toWall = clamp(
+      ((lake.x - x) * 0.7 + (lake.z - z) * 0.72) / Math.max(1, Math.hypot(x - lake.x, z - lake.z)),
+      0,
+      1,
+    );
+    const steep = smoothstep(toWall, 0.35, 0.9);
+    const bed = lake.level - Math.min(9, 0.6 + 0.3 * Math.max(0, -wet));
+    const shore = lake.level + 0.45 + Math.max(0, wet) * 0.22;
+    const shelf = lake.level + 0.45 + Math.min(Math.max(0, wet), ledge) * 0.22;
+    const rise = Math.max(0, wet - ledge) * 1.4;
+    const wall = shelf + Math.min(rise, 98);
+    // The land standing higher than the wall right by the water is cut back to it.
+    const cliff = Math.min(Math.max(h, wall), shelf + rise);
+    if (wet < 0) h = Math.min(h, bed);
+    else h = lerp(Math.min(h, shore), lerp(cliff, h, smoothstep(wet, 70, 120)), steep);
+  }
+  // The bog's level shelf, which eases into the land round it.
+  const bog = FOREST.bogOut(x, z);
+  if (bog < 50) h = lerp(FOREST.bog.level + 0.15 + 0.04 * Math.max(0, bog), h, smoothstep(bog, 0, 45));
+  // The foot of the mountains doesn't lift the lake's shore or the ledge under its wall.
+  h += forestMountains(x, z) * smoothstep(wet, ledge, ledge + 30);
+  // Where the river leaves through the mountains, they open in a valley round it.
+  if (river && FOREST.outside(x, z) > -40) {
+    const { s, distance } = river;
+    h = Math.min(h, forestFloor(s) + 0.5 + Math.max(0, distance - 12) * 0.75);
+  }
+  // The canal's shelf along the hillside: level with the towpath along the canal and its uphill
+  // side, cut into the hill above that and built out where the hill falls away, and below it on
+  // the side of the river the ground falls towards the gorge.
+  const shelf = closest(CANAL_COARSE.path, CANAL_COARSE.box, x, z, 70);
+  if (shelf) {
+    const { canal } = FOREST;
+    const { s, side, distance } = canal.path.nearest(x, z);
+    const bench = canal.level(s) + canal.bank;
+    const reach = 1 - smoothstep(distance, 40, 64);
+    let cut;
+    if (side > 0) {
+      const off = Math.max(0, distance - 11);
+      cut = clamp(h, bench - off * 0.7, bench + off * 0.6);
+    } else {
+      // Down to the floor of the river's valley and no further, and not on the river's far bank,
+      // where the canal runs close by it below the weir.
+      const off = Math.max(0, distance - 6);
+      const floor = river ? forestFloor(river.s) + 0.5 : -Infinity;
+      const upper = !river || river.side > 0 ? Math.max(floor, bench + 0.1 - off * 0.32) : h;
+      cut = clamp(h, bench - off * 0.9, upper);
+    }
+    h = lerp(h, cut, reach);
+  }
+  return Math.max(h, forestSpur(x, z));
+}
+
+/** How much the foot of the mountains round the fence rises, but none by the gap where the road comes in. */
+function forestMountains(x, z) {
+  const out = FOREST.outside(x, z);
+  if (out < -90) return 0;
+  const r = Math.hypot(x, z);
+  const open = 1 - smoothstep(r, VALLEY_RADIUS - 20, VALLEY_RADIUS + 70);
+  if (open >= 1) return 0;
+  const warp = (fractalNoise(x / 150 + 2.3, z / 150 + 6.1, 2, 6313) - 0.5) * 40 * smoothstep(out, -80, 0);
+  const far = out + warp;
+  const turn = Math.atan2(z - FOREST.z, x - FOREST.x);
+  const lobes = 0.5 + 0.3 * Math.sin(turn * 5 + 0.4) + 0.2 * Math.sin(turn * 11 + 1.9);
+  const hills = 6 * smoothstep(far, -70, -15) * (0.3 + 1.4 * valueNoise(x / 120, z / 120, 6317));
+  const foot = softplus((far + 10) / 15) * 15 * (0.48 + 0.14 * lobes);
+  const crags = softplus((far - 120) / 40) * 40 * 0.4 + jaggedPeaks(x, z, 0.45 * smoothstep(far, 70, 230));
+  return (hills + foot + crags) * (1 - open);
+}
+
+/**
+ * How high the brook's floor lies `s` metres down it: the lie of the land along it, smoothed and
+ * never rising again, down to the river's floor at its mouth.
+ */
+const FOREST_BROOK_FLOOR = (() => {
+  const { path } = FOREST_BROOK;
+  const mouth = forestFloor(FOREST_RIVER.path.nearest(path.samples.at(-1).x, path.samples.at(-1).z).s);
+  const lie = smoothProfile(
+    path.samples.map(p => forestRise(p.x, p.z) - 0.6 - 0.6 * smoothstep(p.s, 0, 40)),
+    Math.round(30 / path.spacing),
+    false,
+  );
+  let lowest = Infinity;
+  const floor = lie.map((h, i) => {
+    const p = path.samples[i];
+    lowest = Math.min(lowest, h);
+    // Down over a little run of rapids between where the hard trail and the gorge track ford it,
+    // to the river's level, so it runs out level into the river.
+    return Math.max(mouth, lerp(lowest, mouth, smoothstep(p.s, path.length - 46, path.length - 29)));
+  });
+  lowest = Infinity;
+  return floor.map(h => (lowest = Math.min(lowest, h)));
+})();
+function forestBrookFloor(s) {
+  return FOREST_BROOK_FLOOR[clamp(Math.round(s / FOREST_BROOK.path.spacing), 0, FOREST_BROOK_FLOOR.length - 1)];
+}
+
 // The upland road runs along a broad shelf: near its line the ground eases towards
 // a gently graded profile, so the road climbs and dips with the land without cliffs
 // or crags in the way.
@@ -1199,6 +1729,141 @@ export const BROOK_DEPTH = 0.32;
 /** How far out from the oxbow's middle line its water reaches. */
 export const OXBOW_REACH = 12;
 
+// --- The harbour, the sea and the island -------------------------------------------------------
+
+/** How far a point lies outside the valley's fence, the lakeland's and the rock town's, in metres: the least of the three. */
+function outsideLands(x, z) {
+  return Math.min(
+    Math.hypot(x, z) - VALLEY_RADIUS,
+    Math.hypot(x - LAKELAND.x, z - LAKELAND.z) - LAKELAND.radius,
+    Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z) - ROCKTOWN.radius,
+  );
+}
+
+/** The last stretch of the valley's east river, which runs out of the valley into the mountains by the harbour. */
+const EAST_RIVER_END = (() => {
+  const { path } = RIVERS.find(river => river.id === 'east');
+  return createPath(
+    path.samples.filter(p => p.s > path.length - 140).map(p => [p.x, p.z]),
+    { spacing: 4 },
+  );
+})();
+const EAST_RIVER_BOX = boxOf(EAST_RIVER_END);
+
+/**
+ * How much the harbour holds the ground at a point, from 0 to 1: all of it within its fence, easing
+ * off over 60 m outside it into the mountains, but none of it within the valley's fence, the
+ * lakeland's or the rock town's, nor round the end of the valley's east river, whose hollow in the
+ * mountains is left as it is.
+ */
+export function harbourHold(x, z) {
+  if (x < 930 || x > 1460 || z < -490 || z > 430) return 0;
+  const out = polygonDistance(HARBOUR.outline, x, z);
+  if (out > 60) return 0;
+  const river = closest(EAST_RIVER_END, EAST_RIVER_BOX, x, z, 80);
+  return (
+    (1 - smoothstep(out, 0, 60)) *
+    smoothstep(outsideLands(x, z), 2, 18) *
+    (river ? smoothstep(river.distance, 34, 80) : 1)
+  );
+}
+
+/** How far a point is from the nearest of the harbour's flats, the ground kept at the quays' level. */
+function fromFlats(x, z) {
+  let least = Infinity;
+  for (const { x0, x1, z0, z1 } of HARBOUR.flats) {
+    const [dx, dz] = [Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)];
+    least = Math.min(least, Math.hypot(dx, dz));
+  }
+  return least;
+}
+
+/**
+ * The harbour's ground, cut down from `h`, the ground it was: level at the quays' height over the
+ * flats, rising a fifth of a metre for every metre back from them up the slope the town is built on
+ * towards the pass, with the hill the lookout stands on north of the pass. Outside the fence it
+ * climbs steeply back into the mountains.
+ */
+export function harbourGround(x, z, h) {
+  const back = fromFlats(x, z);
+  const { lookout } = HARBOUR;
+  const hill = 18 * (1 - smoothstep(Math.hypot(x - lookout.x, z - lookout.z), 12, 80));
+  const roll = (valueNoise(x / 38, z / 38, 311) - 0.5) * 4 * smoothstep(back, 6, 30);
+  // Outside the fence the mountainside is steeper in some places than others, and furrowed.
+  const out = Math.max(0, polygonDistance(HARBOUR.outline, x, z));
+  const steep = 0.7 + 0.9 * fractalNoise(x / 70 + 1.3, z / 70 + 5.2, 3, 313);
+  const furrows = 6 * (valueNoise(x / 14, z / 14, 314) - 0.5) * smoothstep(out, 2, 12);
+  return Math.min(h, SEA.quay + 0.2 * back + hill + roll + out * steep + furrows);
+}
+
+/**
+ * The sea floor and the coast, from `h`, the ground as it was: out from the shore the ground goes
+ * down to the floor, which shelves away to 30 m deep, and is dredged in the harbour to SEA.dredged;
+ * just inland the mountains drop to the shore in cliffs.
+ */
+export function seaShaped(x, z, h) {
+  const out = x - HARBOUR.shoreAt(z);
+  if (out > 0) {
+    const shelf = SEA.level - Math.min(30, 4 + 0.25 * out);
+    const harbour = z > -440 && z < 362 && x < 1520;
+    return Math.min(h, harbour ? Math.min(shelf, SEA.dredged) : shelf);
+  }
+  // Inland, cliffs straight up from the water, higher in some places than in others and furrowed,
+  // and above them the mountainside going on up less steeply.
+  const inland = -out;
+  const tall = fractalNoise(x / 80 + 3.1, z / 80 + 9.4, 3, 951);
+  const [cliff, steep] = [14 + 46 * smoothstep(tall, 0.3, 0.7), 1.1 + 0.8 * tall];
+  const above = Math.max(0, inland - cliff / steep);
+  const rough = 7 * (valueNoise(x / 13, z / 17, 952) - 0.5) * smoothstep(inland, 3, 14);
+  return Math.min(h, SEA.level + 1.6 + Math.min(cliff, inland * steep) + above * (0.5 + 0.004 * above) + rough);
+}
+
+/**
+ * The island's ground, or -Infinity far out from it: older ground rolling gently 8 to 16 m above the
+ * sea, high on the headland north of the inlet and at the south tip; the cone, steep-sided round its
+ * crater; the lava field rough with ridges and hollows; and round the shore either cliffs sheer to
+ * the sea or a beach shelving gently into it, and under the water the island's flanks, steep below
+ * the cliffs and gentle off the beach, down to the sea floor.
+ */
+export function islandGround(x, z) {
+  const inland = ISLAND.shore(x, z);
+  if (inland < -80) return -Infinity;
+  const cliff = ISLAND.cliffness(x, z);
+  if (inland < 0) return SEA.level - 0.6 - Math.min(28, -inland * lerp(0.1, 1.2, cliff));
+  const { cone, lava, headland } = ISLAND;
+  let h = 51 + 6 * fractalNoise(x / 90, z / 90, 3, 911) + 3 * valueNoise(x / 33, z / 33, 912);
+  h += headland.height * (1 - smoothstep(Math.hypot(x - headland.x, z - headland.z), 8, headland.radius + 26));
+  h += 9 * (1 - smoothstep(Math.hypot(x - 1628, z - 786), 10, 60));
+  const ground = h;
+  // The cone: sides of loose cinders as steep as they lie, easing out at its foot, and a round crater in its top.
+  const r = Math.hypot(x - cone.x, z - cone.z);
+  const up = cone.foot - r;
+  if (up > 0) {
+    const rise = up > 10 ? up - 5 : (up * up) / 20;
+    const rimRise = cone.foot - cone.rim - 5;
+    h += cone.slope * (r > cone.rim ? rise : rimRise - cone.depth * (1 - (r / cone.rim) ** 2) * 1.6);
+  }
+  // The lava field: a tongue of rough black rock that ran down the cone's east side to the sea and
+  // buried its foot, a sheet sloping gently away from the cone with a steep front round its edge,
+  // all ridges and hollows a car crawls over.
+  const k = lava.reach(x, z);
+  if (k < 1.3) {
+    const on = 1 - smoothstep(k, 0.8, 1.3);
+    const sheet = ground + 3 + 0.12 * Math.max(0, cone.foot + 20 - r);
+    const rough = 2.2 * (valueNoise(x / 9, z / 9, 913) - 0.5) + 1.1 * (valueNoise(x / 4.8, z / 4.8, 914) - 0.5);
+    h = lerp(h, Math.max(h, sheet) + rough, on);
+  }
+  // Down to the quays round the head of the inlet, which the town stands above.
+  let back = Infinity;
+  for (const { x0, x1, z0, z1 } of ISLAND.flats) {
+    back = Math.min(back, Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)));
+  }
+  h = Math.min(h, SEA.quay + 0.25 * back + Math.max(0, back - 40) * 2);
+  // Up from the shore: sheer under the cliffs, and gently up a beach for its first 40 metres.
+  const beach = inland * 0.1 + Math.max(0, inland - 40);
+  return Math.min(h, SEA.level - 0.6 + lerp(beach, inland * 3.2, cliff));
+}
+
 /**
  * Builds the height field, step by step: the land as it lies, then every road, track and pad
  * levelled across it, the rivers, the creek, the brook, the ponds and the oxbow dug out, and
@@ -1265,7 +1930,7 @@ export function buildHeightField() {
     // down to the valley floor, on ramps no steeper than it may climb.
     const dips = [
       ...FORDS.map(ford => ({ ...ford, flat: ford.river.halfWidth(ford.riverS) + 1 })),
-      ...BRIDGES.filter(bridge => bridge.river).map(bridge => ({
+      ...BRIDGES.filter(bridge => bridge.river && bridge.path === path).map(bridge => ({
         ...bridge,
         level: riverLevel(bridge.river, bridge.riverS) + 0.4,
         flat: bridge.length / 2,
@@ -2495,6 +3160,734 @@ export function buildHeightField() {
     }
   }
 
+  // --- The mountains ---------------------------------------------------------------------------
+
+  // The mountains are laid after the foothills, in the same way: their ground, their road up its
+  // climb, their tracks and their sites. The land as it was before, wherever the mountains change
+  // it, is kept for placing the valley's scenery by (see placementHeight).
+  const M = MOUNTAINS;
+  const mountainsBox = (() => {
+    let [ix0, ix1, iz0, iz1] = [GRID, 0, GRID, 0];
+    const [fromX, toX] = [gridCoordinate(-900), gridCoordinate(650)].map(Math.round);
+    const [fromZ, toZ] = [gridCoordinate(-1800), gridCoordinate(-960)].map(Math.round);
+    for (let iz = Math.max(0, fromZ); iz <= Math.min(GRID - 1, toZ); iz++) {
+      for (let ix = Math.max(0, fromX); ix <= Math.min(GRID - 1, toX); ix++) {
+        if (mountainsHold(AXIS[ix], AXIS[iz]) <= 0) continue;
+        [ix0, ix1] = [Math.min(ix0, ix), Math.max(ix1, ix)];
+        [iz0, iz1] = [Math.min(iz0, iz), Math.max(iz1, iz)];
+      }
+    }
+    // Its road reaches back into the valley, and the banks it is laid on reach out either side of it.
+    for (const { x, z } of M.road.samples) {
+      [ix0, ix1] = [
+        Math.min(ix0, Math.floor(gridCoordinate(x - 60))),
+        Math.max(ix1, Math.ceil(gridCoordinate(x + 60))),
+      ];
+      [iz0, iz1] = [
+        Math.min(iz0, Math.floor(gridCoordinate(z - 60))),
+        Math.max(iz1, Math.ceil(gridCoordinate(z + 60))),
+      ];
+    }
+    // Out to whole cells of the grid as it was (see legacyLines).
+    [ix0, iz0] = [Math.max(0, ix0 - 4), Math.max(0, iz0 - 4)];
+    [ix1, iz1] = [Math.min(GRID - 1, ix1 + 4), Math.min(GRID - 1, iz1 + 4)];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) before[(iz - iz0) * columns + ix - ix0] = heights[iz * GRID + ix];
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  })();
+  for (let iz = mountainsBox.iz0; iz <= mountainsBox.iz1; iz++) {
+    for (let ix = mountainsBox.ix0; ix <= mountainsBox.ix1; ix++) {
+      const [x, z] = [AXIS[ix], AXIS[iz]];
+      const hold = mountainsHold(x, z);
+      if (hold > 0) heights[iz * GRID + ix] = lerp(heights[iz * GRID + ix], mountainsGround(x, z), hold);
+    }
+  }
+  // The outer road where the mountains' road leaves it, as it is, to put back once that is laid.
+  const mountainsJoin = (() => {
+    const { s } = OUTER_ROAD.nearest(M.road.samples[0].x, M.road.samples[0].z);
+    return roadStretch(OUTER_ROAD, GRAVEL_WIDTH(), s - 50, s + 50);
+  })();
+  // The sites are levelled before the road and the tracks to them are laid, so these come up on to
+  // them level with them, and again after, to square them off.
+  const mtnPads = PADS.filter(pad => pad.laid === 'mountains');
+  flattenPads(mtnPads);
+  const padNear = ({ x, z }) => mtnPads.find(pad => Math.hypot(pad.x - x, pad.z - z) < pad.radius);
+  const levelOn = ({ x, z }) => sampleGrid(x, z);
+  // The road: up through the neck to the floor of the hanging valley, up the climb at the levels its
+  // head was laid to, through the pass and on to the hut. Along the climb it is levelled wide enough
+  // for its walls of snow to stand level with it.
+  const mtnRoad = (() => {
+    const { road, climb, pass, hut } = M;
+    const onto = 25 + 10;
+    const levels = heldProfile(
+      road,
+      groundAlong(road, GRAVEL_GRADE.window),
+      [
+        { from: 0, to: 0, level: levelOn(road.samples[0]) },
+        { from: climb.from, to: pass.s, level: mtnClimbLevel },
+        { from: road.length - onto, to: road.length, level: levelOn(hut) },
+      ],
+      0.12,
+    );
+    const width = s => (s > climb.from - 12 && s < pass.s + 12 ? 7.4 : GRAVEL_WIDTH());
+    return levelAlong(road, width, 8, { banks: GRAVEL_GRADE.banks, levels });
+  })();
+  // The lay-by beside the climb, levelled a little below the road.
+  {
+    const { road, layBy } = M;
+    for (const [vertex, { index }] of nearestSamples(road, layBy.depth + 12)) {
+      const p = road.samples[index];
+      if (p.s < layBy.from - 10 || p.s > layBy.to + 10) continue;
+      const [x, z] = [AXIS[vertex % GRID], AXIS[Math.floor(vertex / GRID)]];
+      const side = ((x - p.x) * -p.dz + (z - p.z) * p.dx) * layBy.side;
+      const reach = GRAVEL_HALF_WIDTH + layBy.reach(p.s) + 3;
+      if (side < GRAVEL_HALF_WIDTH || reach <= GRAVEL_HALF_WIDTH + 0.5) continue;
+      const weight = 1 - smoothstep(side, reach, reach + 4);
+      heights[vertex] = lerp(heights[vertex], mtnRoad[index] - 0.35 * smoothstep(side, 4.4, 7), weight);
+    }
+  }
+  /** How far (x, z) is outside the mines' yard. */
+  const offYard = (x, z) => {
+    const { mineYard } = M;
+    const [cos, sin] = [Math.cos(mineYard.rotation), Math.sin(mineYard.rotation)];
+    const [dx, dz] = [x - mineYard.x, z - mineYard.z];
+    const [lx, lz] = [dx * cos - dz * sin, dx * sin + dz * cos];
+    return Math.hypot(Math.max(0, Math.abs(lx) - mineYard.halfX), Math.max(0, Math.abs(lz) - mineYard.halfZ));
+  };
+  /** The summit's top, level, a grid point wider than it is so it is level right out to its edge. */
+  const levelSummit = () => {
+    const { summit } = M;
+    forEachVertexNear(summit.x, summit.z, summit.radius + 9, (vertex, _x, _z, distance) => {
+      heights[vertex] = lerp(summit.top, heights[vertex], smoothstep(distance, summit.radius + 4.5, summit.radius + 9));
+    });
+  };
+  // The level places, before the tracks come on to them: the mines' yard, and the way through the
+  // ridge from portal to portal, with the hall in the middle, at the mine's floor; the summit's top;
+  // and the lake's ice.
+  {
+    const { mine, mineYard, lake, offLake, local } = M;
+    forEachVertexNear(mineYard.x, mineYard.z, 60, (vertex, x, z) => {
+      heights[vertex] = lerp(mine.floor, heights[vertex], smoothstep(offYard(x, z), 4.5, 15));
+    });
+    const [from, to] = MTN_MINE.through;
+    for (const [vertex, { index, distance }] of nearestSamples(MTN_MINE.path, 14)) {
+      const { s } = MTN_MINE.path.samples[index];
+      if (s < from - 4 || s > to + 4) continue;
+      heights[vertex] = lerp(mine.floor, heights[vertex], smoothstep(distance, 10.5, 12.5));
+    }
+    // Each a grid point wider than it is, so the ground is level right out to its edge; the hall's
+    // two grid points wider, for the grotto and the train's galleries that open off it.
+    forEachVertexNear(mine.hall.x, mine.hall.z, mine.hall.radius + 12.5, (vertex, _x, _z, distance) => {
+      heights[vertex] = lerp(
+        mine.floor,
+        heights[vertex],
+        smoothstep(distance, mine.hall.radius + 10, mine.hall.radius + 12.5),
+      );
+    });
+    levelSummit();
+    forEachVertexNear(lake.x, lake.z, lake.along + 4, (vertex, x, z) => {
+      const { a, c } = local(x, z);
+      if (offLake(a, c) <= 0.5) heights[vertex] = lake.level;
+    });
+  }
+  // The tracks, the summit's first, as the others leave it: each held level with whatever it leaves
+  // and with the site it ends on, and between no steeper than its grade.
+  const mtnTracks = TRACKS.filter(track => track.laid === 'mountains');
+  const mtnLevels = new Map();
+  const order = ['mtn-summit', 'mtn-lookout', 'mtn-cirque', 'mtn-mine', 'mtn-trail'];
+  mtnTracks.sort((p, q) => order.indexOf(p.id) - order.indexOf(q.id));
+  // The road where a track leaves it, as it is, to put back once the tracks are laid.
+  const mtnJoins = mtnTracks
+    .filter(track => M.road.nearest(track.path.samples[0].x, track.path.samples[0].z).distance < 6)
+    .map(({ path }) => {
+      const { s } = M.road.nearest(path.samples[0].x, path.samples[0].z);
+      return roadStretch(M.road, 7.4, s - 60, s + 60);
+    });
+  /**
+   * The levels of the road or the summit's track beside a way that leaves it at (x, z), as a
+   * function of how far along the way, or the ground's there if it leaves neither.
+   */
+  const leaving = (path, { x, z }) => {
+    const from = [
+      { path: M.road, levels: mtnRoad },
+      { path: M.tracks.summit, levels: mtnLevels.get('mtn-summit') },
+    ].find(way => way.levels && way.path.nearest(x, z).distance < 6);
+    if (!from) return levelOn({ x, z });
+    return s => {
+      const p = path.at(s);
+      return from.levels[Math.round(from.path.nearest(p.x, p.z).s / from.path.spacing)];
+    };
+  };
+  for (const track of mtnTracks) {
+    const { path, grade } = track;
+    const width = () => track.width ?? 3;
+    const [first, last] = [path.samples[0], path.samples.at(-1)];
+    // Off a site it starts level with it, and off another way level with that beside it at first.
+    // Across a site, and the ground eased into it, it is level with the site, so that the site
+    // levelled again afterwards doesn't leave a step in it.
+    const holds = padNear(first) ? [] : [{ from: 0, to: 10, level: leaving(path, first) }];
+    for (const pad of mtnPads) {
+      let run = null;
+      for (const p of path.samples) {
+        if (Math.hypot(p.x - pad.x, p.z - pad.z) < pad.radius + pad.falloff) {
+          run ??= { from: p.s - 1, level: levelOn(pad) };
+          run.to = p.s + 1;
+        } else if (run) {
+          holds.push(run);
+          run = null;
+        }
+      }
+      if (run) holds.push(run);
+    }
+    if (track.id === 'mtn-summit') {
+      // Level with the summit's top from where the top is levelled out to.
+      const { summit } = M;
+      const below = path.samples.findLastIndex(p => Math.hypot(p.x - summit.x, p.z - summit.z) > summit.radius + 9);
+      holds.push({ from: path.samples[below + 1]?.s ?? path.length - 6, to: path.length, level: summit.top });
+    } else if (track.id === 'mtn-cirque') {
+      // Round the lake back to where it came down to it, level with it there.
+      const loop = M.cirqueLoop;
+      const level = levelOn(path.at(loop));
+      holds.push({ from: loop - 2, to: loop + 2, level });
+      holds.push({ from: path.length - 2, to: path.length, level });
+    } else if (track.id === 'mtn-mine') {
+      const { mine } = M;
+      const at = p => path.nearest(p.x, p.z).s;
+      // Level with the yard from a few metres short of it, so it doesn't climb across the yard's corner.
+      const near = path.samples.find(p => offYard(p.x, p.z) < 8);
+      holds.push({ from: near.s, to: at(M.spot(mine.portals[1].a + 20, mine.portals[1].c)), level: mine.floor });
+    } else if (track.id === 'mtn-trail') {
+      // Level with the yard from well short of it, so it doesn't lift the yard's edge.
+      const near = path.samples.find(p => offYard(p.x, p.z) < 16);
+      holds.push({ from: near.s, to: path.length, level: M.mine.floor });
+    }
+    const levels = heldProfile(path, groundAlong(path, track.window ?? 12), holds, grade);
+    mtnLevels.set(track.id, levelAlong(path, width, track.falloff ?? 8, { banks: 1, levels }));
+  }
+  // The summit's track is laid again over the ends of those that leave it, so it climbs evenly past
+  // them, and the road is put back where they leave it.
+  const trunk = mtnTracks.find(track => track.id === 'mtn-summit');
+  levelAlong(trunk.path, () => trunk.width ?? 3, trunk.falloff ?? 8, { levels: mtnLevels.get('mtn-summit') });
+  for (const { stretch, width, levels } of mtnJoins) {
+    // Narrowing to nothing at its ends, so it meets the road beyond them without a step.
+    const narrowing = s => width * Math.min(1, s / 20, (stretch.length - s) / 20);
+    levelAlong(stretch, narrowing, 0.5, { levels });
+  }
+  // A site beside a way, which reaches to its edge, is level with it, as is the summit's top,
+  // where its track comes up on to it.
+  flattenPads(mtnPads);
+  levelSummit();
+  levelAlong(mountainsJoin.stretch, GRAVEL_WIDTH, 0.5, { levels: mountainsJoin.levels });
+
+  // --- The forest ------------------------------------------------------------------------------
+
+  // The forest is laid after the foothills, in the same way: its ground, its river and brook, its
+  // road, its tracks and its sites, and last the canal's channel, the lake's bed and the pools on
+  // the bog. The land as it was before, wherever the forest changes it, is kept for placing the
+  // valley's scenery by (see placementHeight).
+  const forestBox = (() => {
+    let [ix0, ix1, iz0, iz1] = [GRID, 0, GRID, 0];
+    const reach = [FOREST.half[0] + 240, FOREST.half[1] + 240];
+    const [fromX, toX] = [gridCoordinate(FOREST.x - reach[0]), gridCoordinate(FOREST.x + reach[0])].map(Math.round);
+    const [fromZ, toZ] = [gridCoordinate(FOREST.z - reach[1]), gridCoordinate(FOREST.z + reach[1])].map(Math.round);
+    for (let iz = Math.max(0, fromZ); iz <= Math.min(GRID - 1, toZ); iz++) {
+      for (let ix = Math.max(0, fromX); ix <= Math.min(GRID - 1, toX); ix++) {
+        if (forestHold(AXIS[ix], AXIS[iz]) <= 0) continue;
+        [ix0, ix1] = [Math.min(ix0, ix), Math.max(ix1, ix)];
+        [iz0, iz1] = [Math.min(iz0, iz), Math.max(iz1, iz)];
+      }
+    }
+    // Its road reaches back into the valley, and the banks it is laid on reach out either side of it.
+    for (const { x, z } of FOREST.road.samples) {
+      [ix0, ix1] = [
+        Math.min(ix0, Math.floor(gridCoordinate(x - 60))),
+        Math.max(ix1, Math.ceil(gridCoordinate(x + 60))),
+      ];
+      [iz0, iz1] = [
+        Math.min(iz0, Math.floor(gridCoordinate(z - 60))),
+        Math.max(iz1, Math.ceil(gridCoordinate(z + 60))),
+      ];
+    }
+    [ix0, iz0] = [Math.max(0, ix0 - 4), Math.max(0, iz0 - 4)];
+    [ix1, iz1] = [Math.min(GRID - 1, ix1 + 4), Math.min(GRID - 1, iz1 + 4)];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) before[(iz - iz0) * columns + ix - ix0] = heights[iz * GRID + ix];
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  })();
+  for (let iz = forestBox.iz0; iz <= forestBox.iz1; iz++) {
+    for (let ix = forestBox.ix0; ix <= forestBox.ix1; ix++) {
+      const [x, z] = [AXIS[ix], AXIS[iz]];
+      const hold = forestHold(x, z);
+      if (hold > 0) heights[iz * GRID + ix] = lerp(heights[iz * GRID + ix], forestGround(x, z), hold);
+    }
+  }
+  // The river and the brook run down the floors of their valleys, which are cut already.
+  const forestStreams = [FOREST_RIVER, FOREST_BROOK];
+  riverFloors[RIVERS.indexOf(FOREST_RIVER)] = FOREST_WATER.map(h => h + 0.4);
+  riverWater[RIVERS.indexOf(FOREST_RIVER)] = [...FOREST_WATER];
+  riverFloors[RIVERS.indexOf(FOREST_BROOK)] = [...FOREST_BROOK_FLOOR];
+  riverWater[RIVERS.indexOf(FOREST_BROOK)] = FOREST_BROOK_FLOOR.map(h => h - 0.4);
+  for (const river of forestStreams) {
+    const before = FORDS.length;
+    findFords(river);
+    for (let i = FORDS.length - 1; i > before; i--) {
+      const [ford, earlier] = [FORDS[i], FORDS[i - 1]];
+      if (earlier.river === river && earlier.path === ford.path && ford.s - earlier.s < 12) FORDS.splice(i, 1);
+    }
+    levelValley(river);
+  }
+  // The forest river's fords are shallower than most, but for the last down the gorge, which is as
+  // deep as a ford may be (see FOREST.deepFord).
+  {
+    const { deepFord } = FOREST;
+    for (const ford of FORDS) {
+      if (ford.river !== FOREST_RIVER) continue;
+      const deep = Math.hypot(ford.x - deepFord.x, ford.z - deepFord.z) < 20;
+      ford.level = riverLevel(FOREST_RIVER, ford.riverS) - (deep ? deepFord.depth : deepFord.shallow);
+    }
+  }
+  // The village's houses by where the forest's road leaves the outer road, as they stand, to put
+  // back once that is laid, easing off short of the outer road.
+  const villageHeld = PADS.filter(pad => !pad.land && !pad.laid && FOREST.road.isNear(pad.x, pad.z, 40)).map(pad => ({
+    ...pad,
+    falloff: 3,
+    level: sampleGrid(pad.x, pad.z),
+  }));
+  // The outer road where the forest's road leaves it, as it is, to put back once that is laid.
+  const forestJoin = (() => {
+    const { s } = OUTER_ROAD.nearest(FOREST.road.samples[0].x, FOREST.road.samples[0].z);
+    return roadStretch(OUTER_ROAD, GRAVEL_WIDTH(), s - 50, s + 50);
+  })();
+  // The yard, the tower's yard and the turning place by the canal's pool are levelled before the
+  // ways to them are laid, and again after, to square them off.
+  const forestPads = PADS.filter(pad => pad.laid === 'forest');
+  flattenPads(forestPads);
+  const padLevel = pad => sampleGrid(pad.x, pad.z);
+  const [yardPad, towerPad, turningPad] = [FOREST.lodge, FOREST.tower, FOREST.turning].map(place =>
+    forestPads.find(pad => Math.hypot(pad.x - place.x, pad.z - place.z) < 1),
+  );
+  const yardLevel = padLevel(yardPad);
+  {
+    const { road, loop } = FOREST;
+    const onto = yardPad.radius + yardPad.falloff;
+    // The road in, from the outer road across the valley's floor and through the gap to the yard.
+    levelAlong(road, GRAVEL_WIDTH, 10, {
+      banks: GRAVEL_GRADE.banks,
+      levels: heldProfile(
+        road,
+        groundAlong(road, GRAVEL_GRADE.window),
+        [
+          { from: 0, to: 0, level: sampleGrid(road.samples[0].x, road.samples[0].z) },
+          { from: road.length - onto, to: road.length, level: yardLevel },
+        ],
+        0.1,
+      ),
+    });
+    // The easy track round the north of the land, out of the yard and back into it.
+    levelAlong(loop, () => 3.2, 8, {
+      banks: 1,
+      levels: heldProfile(
+        loop,
+        groundAlong(loop, 20),
+        [
+          { from: 0, to: onto - 6, level: yardLevel },
+          { from: loop.length - onto + 6, to: loop.length, level: yardLevel },
+        ],
+        0.1,
+      ),
+    });
+  }
+  // The tracks: round the bog, up past the tower, the hard trail, down the gorge and along the
+  // canal, each laid after those it leaves or meets, so it meets them as they now are. Where one
+  // leaves another, that one is put back as it was once all are laid, so it doesn't lean.
+  const forestJunctions = [];
+  {
+    const track = id => TRACKS.find(t => t.id === id);
+    const meets = (id, onto) => {
+      const { path, width } = track(onto);
+      for (const end of [0, track(id).path.length]) {
+        const p = track(id).path.at(end);
+        const near = path.nearest(p.x, p.z);
+        if (near.distance < 1) forestJunctions.push(roadStretch(path, width + 1, near.s - 16, near.s + 16));
+      }
+    };
+    for (const id of ['forest-bog', 'forest-tower', 'forest-gorge', 'forest-towpath']) meets(id, 'forest-loop');
+    // Each end lies on the way or the yard it meets for its first few metres, as that now lies.
+    const ends = path => {
+      const ground = s => sampleGrid(path.at(s).x, path.at(s).z);
+      return [
+        { from: 0, to: 5, level: ground },
+        { from: path.length - 5, to: path.length + 1, level: ground },
+      ];
+    };
+    const lay = (id, { window = 14, holds = [], falloff = 6 } = {}) => {
+      const { path, grade, width } = track(id);
+      const levels = heldProfile(path, groundAlong(path, window), [...ends(path), ...holds], grade);
+      levelAlong(path, () => width, falloff, { banks: 0.8, levels });
+    };
+    lay('forest-bog', { window: 16 });
+    meets('forest-tower', 'forest-bog');
+    {
+      const { path } = track('forest-tower');
+      const s = path.nearest(towerPad.x, towerPad.z).s;
+      lay('forest-tower', { window: 24, holds: [{ from: s - 12, to: s + 12, level: padLevel(towerPad) }] });
+    }
+    // The hard trail keeps close to the lie of the land, bumps and all.
+    lay('forest-trail', { window: 6, falloff: 4 });
+    meets('forest-gorge', 'forest-trail');
+    lay('forest-gorge', { window: 10 });
+    // The towpath runs level with the canal, a little above its water, but up and over the spur.
+    {
+      const { path, grade, width } = track('forest-towpath');
+      const { canal } = FOREST;
+      const tunnelAt = s => canal.path.at(s);
+      const [over0, over1] = [canal.tunnel.from, canal.tunnel.to].map(
+        s => path.nearest(tunnelAt(s).x, tunnelAt(s).z).s,
+      );
+      const beside = s => canal.level(canal.path.nearest(path.at(s).x, path.at(s).z).s) + canal.bank;
+      const turnS = path.nearest(turningPad.x, turningPad.z).s;
+      const levels = heldProfile(
+        path,
+        groundAlong(path, 10),
+        [
+          ends(path)[0],
+          { from: 34, to: over0 - 36, level: beside },
+          { from: over1 + 36, to: turnS - 8, level: beside },
+          { from: turnS - 2, to: path.length, level: padLevel(turningPad) },
+        ],
+        grade,
+      );
+      levelAlong(path, () => width, 6, { banks: 0.8, levels });
+    }
+    // The hard trail's ruts, dug once it is laid.
+    for (const entry of ROUGH_GROUND.filter(rough => rough.laid === 'forest' && rough.dig)) {
+      for (const [vertex] of nearestSamples(entry.path, entry.half + 3)) {
+        const { s, side } = entry.path.nearest(AXIS[vertex % GRID], AXIS[Math.floor(vertex / GRID)]);
+        heights[vertex] -= entry.dig(s, side);
+      }
+    }
+  }
+  for (const { stretch, width, levels } of forestJunctions) levelAlong(stretch, () => width, 2, { levels });
+  flattenPads(forestPads.map(pad => ({ ...pad, level: padLevel(pad) })));
+  levelAlong(forestJoin.stretch, GRAVEL_WIDTH, 0.5, { levels: forestJoin.levels });
+  flattenPads(villageHeld);
+  // The river's and the brook's channels, and the ways put back across them where they ford them.
+  {
+    const crossings = FORDS.filter(ford => forestStreams.includes(ford.river)).map(fordStretch);
+    forestStreams.forEach(digChannel);
+    for (const { stretch, width, levels } of crossings) levelAlong(stretch, () => width, 3, { levels });
+  }
+  // The lake's bed again, where the river's floor was laid out into it.
+  {
+    const { lake } = FOREST;
+    forEachVertexNear(lake.x, lake.z, lake.radius + 12, (vertex, x, z) => {
+      const wet = FOREST.lakeOut(x, z);
+      if (wet < 0) heights[vertex] = Math.min(heights[vertex], lake.level - Math.min(9, 0.6 + 0.3 * -wet));
+    });
+  }
+  // The bog's dark pools, dug a little way into the peat.
+  for (const pool of FOREST.pools) {
+    forEachVertexNear(pool.x, pool.z, pool.radius + 3, (vertex, _x, _z, distance) => {
+      const bed = FOREST.bog.level - 0.08 - 0.6 * (1 - (Math.min(distance, pool.radius) / pool.radius) ** 2);
+      heights[vertex] = Math.min(
+        heights[vertex],
+        distance < pool.radius ? bed : lerp(bed, heights[vertex], smoothstep(distance, pool.radius, pool.radius + 3)),
+      );
+    });
+  }
+  // The canal's channel and the pool at its lower end: cut down a little below their water out
+  // under the walls and the coping either side of it, which hide the cut (see landmarks/canal.js),
+  // but not through the spur, which is left whole over the tunnel.
+  {
+    const { canal, pool } = FOREST;
+    const inTunnel = s => s > canal.tunnel.from + 0.5 && s < canal.tunnel.to - 0.5;
+    for (const [vertex, { index, distance }] of nearestSamples(canal.path, FOREST_CANAL_CUT)) {
+      const { s } = canal.path.samples[index];
+      if (inTunnel(s) || distance > FOREST_CANAL_CUT) continue;
+      heights[vertex] = Math.min(heights[vertex], canal.level(s) - canal.sunk);
+    }
+    forEachVertexNear(pool.x, pool.z, pool.along + FOREST_CANAL_CUT, (vertex, x, z) => {
+      if (FOREST.poolOut(x, z) < FOREST_CANAL_CUT - canal.halfWidth)
+        heights[vertex] = Math.min(heights[vertex], pool.level - canal.sunk);
+    });
+  }
+
+  // --- The harbour and the island ------------------------------------------------------------
+
+  // The lines of the grid added out to the edge for the island (see BANDS) are first laid flat on
+  // the ground as it lay between the lines there were before, so that wherever the harbour doesn't
+  // hold the ground it is as it was.
+  {
+    const added = AXIS.map(addedLine);
+    const before = i => {
+      if (!added[i]) return [i, i, 0];
+      const k = Math.floor((i - BANDS[6].start) / 4);
+      const first = BANDS[6].start + 4 * k;
+      return [first, first + 4, (i - first) / 4];
+    };
+    for (let iz = 0; iz < GRID; iz++) {
+      for (let ix = 0; ix < GRID; ix++) {
+        if (!added[ix] && !added[iz]) continue;
+        const [x0, x1, u] = before(ix);
+        const [z0, z1, v] = before(iz);
+        const [a, b, c, d] = [
+          heights[z0 * GRID + x0],
+          heights[z0 * GRID + x1],
+          heights[z1 * GRID + x0],
+          heights[z1 * GRID + x1],
+        ];
+        heights[iz * GRID + ix] =
+          u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+      }
+    }
+  }
+
+  // The harbour, the sea and the island are laid after the foothills, in the same way: the
+  // harbour's ground cut down out of the mountains, the sea floor and the cliffs along the coast, the
+  // island out in the sea, then their roads, tracks and sites, the quays, the slipway, the dry dock
+  // and the breakwater. The land as it was before is kept for placing the scenery round them by (see
+  // placementHeight and heightBeforeEast), from where the harbour's road is cut into the valley's
+  // mountains.
+  const eastBox = (() => {
+    const [ix0, ix1] = [Math.floor(gridCoordinate(700)), GRID - 1];
+    const [iz0, iz1] = [0, GRID - 1];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) before[(iz - iz0) * columns + ix - ix0] = heights[iz * GRID + ix];
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  })();
+  for (let iz = eastBox.iz0; iz <= eastBox.iz1; iz++) {
+    for (let ix = Math.floor(gridCoordinate(930)); ix <= eastBox.ix1; ix++) {
+      const [x, z] = [AXIS[ix], AXIS[iz]];
+      const keep = smoothstep(outsideLands(x, z), 10, 40);
+      const hold = harbourHold(x, z);
+      if (keep <= 0 && hold <= 0) continue;
+      const i = iz * GRID + ix;
+      let h = heights[i];
+      if (hold > 0) h = lerp(h, harbourGround(x, z, h), hold);
+      h = lerp(h, seaShaped(x, z, h), keep);
+      heights[i] = Math.max(h, islandGround(x, z));
+    }
+  }
+  // The outer road where the harbour's road leaves it, as it is, to put back once that is laid.
+  const harbourJoin = (() => {
+    const { s } = OUTER_ROAD.nearest(HARBOUR.road.samples[0].x, HARBOUR.road.samples[0].z);
+    return roadStretch(OUTER_ROAD, GRAVEL_WIDTH(), s - 50, s + 50);
+  })();
+  const eastPads = PADS.filter(pad => pad.laid === 'harbour' || pad.laid === 'island');
+  flattenPads(eastPads);
+  // The breakwater's road: level with the quay where it leaves it, up on to the crest beyond the
+  // quay's edge, and level along it.
+  const moleLevels = HARBOUR.breakwater.samples.map(({ s }) =>
+    lerp(SEA.quay, HARBOUR.mole.level, smoothstep(s, HARBOUR.mole.from + 2, HARBOUR.mole.from + 24)),
+  );
+  {
+    const { road, quayside, street, breakwater, mole } = HARBOUR;
+    const { loop, townStreet, quayRoad } = ISLAND;
+    const quay = SEA.quay;
+    /** Holds at the quays' level along every stretch of `path` over the flats. */
+    const onFlats = (path, flat = HARBOUR.onFlat) => {
+      const holds = [];
+      for (const p of path.samples) {
+        if (!flat(p.x, p.z)) continue;
+        if (holds.length && p.s - holds.at(-1).to <= path.spacing + 1e-6) holds.at(-1).to = p.s;
+        else holds.push({ from: p.s, to: p.s, level: quay });
+      }
+      return holds;
+    };
+    const levelAt = (path, levels, x, z) => levels[Math.round(path.nearest(x, z).s / path.spacing) % levels.length];
+    // The road in: from the outer road up to the pass, no steeper than a lorry likes, and down
+    // through the town on to the quays.
+    const roadLevels = levelAlong(road, PAVED_WIDTH, 10, {
+      banks: 1.5,
+      levels: heldProfile(
+        road,
+        groundAlong(road, 40),
+        [
+          { from: 0, to: GRAVEL_WIDTH() + 1, level: sampleGrid(road.samples[0].x, road.samples[0].z) },
+          ...onFlats(road),
+        ],
+        0.085,
+      ),
+    });
+    // Round the island, following the lie of the land no steeper than the gravel roads elsewhere,
+    // and low enough where the road up from the quay meets it for that road to climb to it.
+    const up = quayRoad.samples.filter(p => !ISLAND.onFlat(p.x, p.z));
+    const meets = loop.nearest(up.at(-1).x, up.at(-1).z).s;
+    const loopLevels = levelAlong(loop, GRAVEL_WIDTH, 10, {
+      banks: GRAVEL_GRADE.banks,
+      levels: heldProfile(
+        loop,
+        groundAlong(loop, GRAVEL_GRADE.window),
+        [{ from: meets - 4, to: meets + 4, level: quay + 0.085 * (up.at(-1).s - up[0].s) }],
+        0.1,
+        meets,
+      ),
+    });
+    // The road in and the road round the island are put back as they are once the streets and
+    // tracks that leave them are laid, and each of those starts or ends level with its road.
+    const roads = [roadStretch(road, PAVED_WIDTH(), 0, road.length), roadStretch(loop, GRAVEL_WIDTH(), 0, loop.length)];
+    const leaving = (path, from, levels, width, atEnd = false) => {
+      const { x, z } = path.samples[atEnd ? path.samples.length - 1 : 0];
+      const level = levelAt(from, levels, x, z);
+      return atEnd ? { from: path.length - width - 1, to: path.length, level } : { from: 0, to: width + 1, level };
+    };
+    const lay = (path, width, holds, grade, window = 16) =>
+      levelAlong(path, width, 8, { banks: 1.2, levels: heldProfile(path, groundAlong(path, window), holds, grade) });
+    // Along the back of the quays, from the road down on to them and level along them; the street
+    // across the slope, from the road and back to it.
+    lay(quayside, PAVED_WIDTH, [leaving(quayside, road, roadLevels, PAVED_WIDTH()), ...onFlats(quayside)], 0.08, 20);
+    lay(
+      street,
+      PAVED_WIDTH,
+      [
+        leaving(street, road, roadLevels, PAVED_WIDTH()),
+        leaving(street, road, roadLevels, PAVED_WIDTH(), true),
+        ...onFlats(street),
+      ],
+      0.1,
+      30,
+    );
+    // On the island, from the quay up to the road, and the town's street off it.
+    const fromQuay = onFlats(quayRoad, ISLAND.onFlat);
+    lay(quayRoad, GRAVEL_WIDTH, [...fromQuay, leaving(quayRoad, loop, loopLevels, GRAVEL_WIDTH(), true)], 0.1);
+    lay(townStreet, GRAVEL_WIDTH, [leaving(townStreet, loop, loopLevels, GRAVEL_WIDTH())], 0.1);
+    // The tracks, from the road each leaves to the lookout at its end, if it has one.
+    for (const track of TRACKS.filter(track => track.laid === 'harbour' || track.laid === 'island')) {
+      const { path, grade } = track;
+      const [from, levels, width] =
+        track.laid === 'harbour' ? [road, roadLevels, PAVED_WIDTH()] : [loop, loopLevels, GRAVEL_WIDTH()];
+      const end = path.samples.at(-1);
+      const pad = eastPads.find(pad => Math.hypot(pad.x - end.x, pad.z - end.z) < pad.radius);
+      const holds = [leaving(path, from, levels, width)];
+      if (pad) holds.push({ from: path.length - pad.radius, to: path.length, level: sampleGrid(pad.x, pad.z) });
+      levelAlong(path, () => track.width ?? 2, 6, {
+        banks: 0.6,
+        levels: heldProfile(path, groundAlong(path, 14), holds, grade),
+      });
+    }
+    for (const { stretch, width, levels } of roads) levelAlong(stretch, () => width, 0.5, { levels });
+    levelAlong(breakwater, s => (s > mole.from ? mole.half : PAVED_WIDTH()), 2, { levels: moleLevels });
+  }
+  levelAlong(harbourJoin.stretch, GRAVEL_WIDTH, 0.5, { levels: harbourJoin.levels });
+  // The sites are levelled again where the roads' banks reached them, but never out over a road:
+  // only the lookouts at the ends of their tracks, and the petrol station's forecourt, run up to one.
+  {
+    const ways = [
+      ...[HARBOUR.road, HARBOUR.quayside, HARBOUR.street].map(path => [path, PAVED_WIDTH()]),
+      ...[ISLAND.loop, ISLAND.townStreet, ISLAND.quayRoad].map(path => [path, GRAVEL_WIDTH()]),
+      ...TRACKS.filter(track => track.laid === 'harbour' || track.laid === 'island').map(track => [track.path, 3]),
+    ];
+    const room = pad => Math.min(...ways.map(([path, width]) => path.nearest(pad.x, pad.z).distance - width - 0.5));
+    flattenPads(
+      eastPads
+        .filter(pad => !pad.forecourt)
+        .map(pad => (pad.end ? pad : { ...pad, falloff: Math.min(pad.falloff, room(pad) - pad.radius) }))
+        .filter(pad => pad.falloff > 0.5),
+    );
+  }
+  // The quays are level, their walls sheer and the water off them deep: every grid point on a flat is
+  // at the quays' height, and every one out in the harbour on the sea floor, but for the slipway, the
+  // dry dock and the breakwater, laid after.
+  {
+    const [ix0, ix1] = [Math.floor(gridCoordinate(1000)), Math.ceil(gridCoordinate(1560))];
+    const [iz0, iz1] = [Math.floor(gridCoordinate(-440)), Math.ceil(gridCoordinate(362))];
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        const i = iz * GRID + ix;
+        if (HARBOUR.onFlat(x, z)) heights[i] = SEA.quay;
+        else if (x > HARBOUR.shoreAt(z) + 0.01 && z > -416.5 && z < 352) heights[i] = Math.min(heights[i], SEA.dredged);
+      }
+    }
+    // And the island's quays, with the inlet dredged for the ferry and the fishing boats.
+    const { inlet } = ISLAND;
+    const [jx0, jx1] = [Math.floor(gridCoordinate(inlet.x0 - 40)), Math.ceil(gridCoordinate(inlet.x1 + 30))];
+    const [jz0, jz1] = [Math.floor(gridCoordinate(inlet.z - 70)), Math.ceil(gridCoordinate(inlet.z + 70))];
+    for (let iz = jz0; iz <= jz1; iz++) {
+      for (let ix = jx0; ix <= jx1; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        const i = iz * GRID + ix;
+        if (ISLAND.onFlat(x, z)) heights[i] = SEA.quay;
+        else if (x < inlet.x1 - 0.01 && Math.abs(z - inlet.z) < inlet.width(x) - 0.01)
+          heights[i] = Math.min(heights[i], 36);
+      }
+    }
+  }
+  // The breakwater: a bank of rock out from the quay, its crest level with the road along its top
+  // and its sides as steep as rock is tipped, down to the harbour's floor.
+  {
+    const { breakwater, mole } = HARBOUR;
+    const end = breakwater.at(breakwater.length);
+    for (const [vertex, { index, distance }] of nearestSamples(breakwater, mole.half + 24)) {
+      const { s } = breakwater.samples[index];
+      if (s < mole.from - 4) continue;
+      const off = Math.max(0, distance - mole.half);
+      heights[vertex] = Math.max(heights[vertex], moleLevels[index] - off * mole.slope);
+    }
+    // It ends in a round head, wide enough to turn a car on, with the lighthouse on it.
+    forEachVertexNear(end.x, end.z, mole.head + 24, (vertex, _x, _z, distance) => {
+      const off = Math.max(0, distance - mole.head);
+      heights[vertex] = Math.max(heights[vertex], mole.level - off * mole.slope);
+    });
+  }
+  // The slipway, sloping down from the yard into the sea between its walls.
+  {
+    const { slipway } = HARBOUR;
+    const [ix0, ix1] = [Math.floor(gridCoordinate(slipway.x0)), Math.ceil(gridCoordinate(slipway.x1))];
+    const [iz0, iz1] = [Math.round(gridCoordinate(slipway.z0)), Math.round(gridCoordinate(slipway.z1))];
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) heights[iz * GRID + ix] = slipway.height(AXIS[ix]);
+    }
+  }
+  // The dry dock: its floor 11 m down, the steps up its north side and its head, and the ramp down
+  // its south side from the head to the floor.
+  {
+    const { dock } = HARBOUR;
+    const [ix0, ix1] = [Math.round(gridCoordinate(dock.x0)), Math.round(gridCoordinate(dock.x1))];
+    const [iz0, iz1] = [Math.round(gridCoordinate(dock.z0)), Math.round(gridCoordinate(dock.z1))];
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        const i = iz * GRID + ix;
+        if (iz === iz0 || iz === iz1 || (ix === ix0 && z < dock.rampZ0 - 0.01)) continue;
+        if (z > dock.rampZ0 - 0.01 && z < dock.rampZ1 + 0.01) heights[i] = dock.rampHeight(x);
+        else if (z < dock.floorZ0 - 0.01) heights[i] = lerp(dock.top, dock.floor, 0.5);
+        else heights[i] = dock.floor;
+      }
+    }
+  }
+  // Each ferry quay's land end is let down to the foot of its ramp, a little above the sea, and the
+  // quay around eases down to it.
+  for (const spec of [HARBOUR_QUAY, ISLAND_QUAY]) {
+    const level = spec.low - 0.03;
+    const reach = 18;
+    forEachVertexNear(spec.x, spec.z, reach + 8, (vertex, x, z) => {
+      const [dx, dz] = [x - spec.x, z - spec.z];
+      const [cos, sin] = [Math.cos(spec.rotation), Math.sin(spec.rotation)];
+      const along = dx * sin + dz * cos;
+      const across = Math.abs(dx * cos - dz * sin);
+      // Under the start of the quay's ramp the ground is held up too, so there is no dip between
+      // the land end and the ramp.
+      if (along > 0.01 && along < 5 && across < 5.5) {
+        heights[vertex] = Math.max(heights[vertex], level);
+        return;
+      }
+      if (along > 0.01 || across > 7 + 4) return;
+      const back = -along;
+      const ramp = lerp(level, SEA.quay, smoothstep(back, 2, reach));
+      heights[vertex] = lerp(ramp, heights[vertex], smoothstep(across, 6, 10));
+    });
+  }
+
   // --- The mountain tunnel ---------------------------------------------------------------------
 
   // The tunnel's mountain stands on the ground (see landmarks/vallavik.js), so its floor is laid
@@ -2559,7 +3952,10 @@ export function buildHeightField() {
     rocktown: rocktownBox,
     foothills: foothillsBox,
     footRail,
+    forest: forestBox,
     tunnel: tunnelBox,
+    mountains: mountainsBox,
+    east: eastBox,
   };
 }
 

@@ -1,6 +1,6 @@
 // Herds out in the outlands: horses, goats and pigs at the farms, sheep above the fjord, camels
 // in the desert, and moose, wild boar, red deer and mouflon out in the wild; reindeer, polar bears,
-// arctic foxes and snow leopards in the snowy places. Each animal
+// arctic foxes and snow leopards in the snowy places; hinds, piglets and a brown bear in the forest. Each animal
 // wanders round its herd's patch of ground, stopping to graze, and now and then breaks into a
 // run just for the fun of it. When a car comes close, or honks, they all run off and settle again further away.
 // A herd is drawn with one instanced mesh each for bodies, heads and legs, and only when the
@@ -47,6 +47,32 @@ export const KINDS = {
     run: 6.5,
     shy: 16,
     frisky: 0.35,
+    call: 'neigh',
+  },
+  // The island's horses: small and stocky, with thick shaggy manes, forelocks and tails.
+  pony: {
+    body: p =>
+      p
+        .box(1.6, 0.8, 0.72, '#9a7a52', { y: 1.15 })
+        .box(0.26, 0.9, 0.3, '#3a2e24', { x: -0.88, y: 0.92, rz: -0.2 })
+        .box(1.2, 0.16, 0.74, '#a88a62', { x: 0.1, y: 1.5 }),
+    head: p =>
+      p
+        .box(0.5, 0.82, 0.44, '#9a7a52', { x: 0.18, y: 0.28, rz: -0.45 })
+        .box(0.24, 0.9, 0.34, '#3a2e24', { x: -0.02, y: 0.4, rz: -0.45 })
+        .box(0.62, 0.34, 0.36, '#9a7a52', { x: 0.52, y: 0.62, rz: 0.4 })
+        .box(0.2, 0.22, 0.38, '#3a2e24', { x: 0.36, y: 0.86, rz: 0.4 })
+        .box(0.08, 0.16, 0.08, DARK, { x: 0.32, y: 0.98, z: 0.11 })
+        .box(0.08, 0.16, 0.08, DARK, { x: 0.32, y: 0.98, z: -0.11 }),
+    leg: p => p.box(0.2, 0.86, 0.2, '#8a6a46', { y: -0.43 }).box(0.25, 0.2, 0.25, '#3a2e24', { y: -0.8 }),
+    hip: 0.9,
+    feet: [0.6, 0.22],
+    neck: [0.72, 1.4],
+    graze: 0.95,
+    walk: 1,
+    run: 5,
+    shy: 14,
+    frisky: 0.3,
     call: 'neigh',
   },
   goat: {
@@ -176,6 +202,49 @@ export const KINDS = {
     shy: 26,
     frisky: 0.1,
   },
+  // The forest's red deer: hinds, without antlers, and their calves.
+  hind: {
+    body: p => p.box(1.8, 0.75, 0.56, '#8f6142', { y: 1.38 }).box(0.3, 0.46, 0.58, '#d8c3a0', { x: -0.8, y: 1.38 }),
+    head: p =>
+      p
+        .box(0.38, 0.75, 0.36, '#8f6142', { x: 0.12, y: 0.24, rz: -0.35 })
+        .box(0.56, 0.28, 0.28, '#8f6142', { x: 0.4, y: 0.6, rz: 0.3 })
+        .box(0.11, 0.11, 0.3, DARK, { x: 0.68, y: 0.5 })
+        .box(0.08, 0.22, 0.12, '#7f553a', { x: 0.2, y: 0.82, z: 0.15, rx: 0.4 })
+        .box(0.08, 0.22, 0.12, '#7f553a', { x: 0.2, y: 0.82, z: -0.15, rx: -0.4 }),
+    leg: p => p.box(0.14, 1.05, 0.14, '#7a4e32', { y: -0.52 }),
+    hip: 1.06,
+    feet: [0.64, 0.19],
+    neck: [0.8, 1.66],
+    graze: 1,
+    walk: 0.9,
+    run: 4.5,
+    shy: 30,
+    frisky: 0.03,
+  },
+  // The wild boar's piglets, striped along their sides, which keep close to the sows.
+  piglet: {
+    body: p => {
+      p.box(0.62, 0.34, 0.3, '#8a6a4a', { y: 0.42 });
+      for (const z of [-0.152, 0.152]) {
+        for (const y of [0.36, 0.48]) p.box(0.56, 0.05, 0.01, '#d2b98e', { y, z });
+      }
+      return p;
+    },
+    head: p =>
+      p
+        .box(0.3, 0.24, 0.22, '#8a6a4a', { x: 0.1, y: -0.04, rz: -0.25 })
+        .box(0.08, 0.11, 0.12, '#3a2c20', { x: 0.27, y: -0.12 }),
+    leg: p => p.box(0.07, 0.26, 0.07, '#3a2c20', { y: -0.13 }),
+    hip: 0.26,
+    feet: [0.2, 0.09],
+    neck: [0.3, 0.46],
+    graze: 0.4,
+    walk: 0.7,
+    run: 3.2,
+    shy: 20,
+    frisky: 0.06,
+  },
   mouflon: {
     body: p => p.box(1.05, 0.55, 0.45, '#8b5a36', { y: 0.88 }).box(0.4, 0.3, 0.47, '#d8c7a6', { x: -0.05, y: 0.92 }),
     head: p => {
@@ -255,6 +324,35 @@ export const KINDS = {
     run: 3.4,
     shy: 12,
     frisky: 0.04,
+  },
+  brownBear: {
+    // The forest's brown bear: the polar bear's build in a dark brown coat. It ambles about the
+    // edge of the bog and moves off slowly, well before a car comes near.
+    body: p =>
+      p
+        .box(2.4, 1.1, 1.05, '#5b3f2a', { y: 1.45 })
+        .box(1, 0.45, 0.95, '#654630', { x: 0.55, y: 2.12 })
+        .box(0.9, 0.92, 1, '#553a27', { x: -0.95, y: 1.45 })
+        .box(0.24, 0.24, 0.26, '#4f3624', { x: -1.36, y: 1.85 }),
+    head: p =>
+      p
+        .box(0.8, 0.7, 0.72, '#5b3f2a', { x: 0.33, y: 0.05, rz: -0.12 })
+        .box(0.46, 0.34, 0.4, '#7a5a3e', { x: 0.8, y: -0.1 })
+        .box(0.15, 0.13, 0.2, '#211a15', { x: 1.04, y: -0.02 })
+        .box(0.16, 0.16, 0.14, '#4f3624', { x: 0.1, y: 0.46, z: 0.3 })
+        .box(0.16, 0.16, 0.14, '#4f3624', { x: 0.1, y: 0.46, z: -0.3 })
+        .box(0.07, 0.07, 0.07, '#211a15', { x: 0.7, y: 0.14, z: 0.25 })
+        .box(0.07, 0.07, 0.07, '#211a15', { x: 0.7, y: 0.14, z: -0.25 }),
+    leg: p => p.box(0.44, 0.92, 0.44, '#4f3624', { y: -0.46 }).box(0.5, 0.13, 0.58, '#3f2b1d', { x: 0.04, y: -0.86 }),
+    hip: 0.92,
+    feet: [0.82, 0.34],
+    neck: [1.15, 1.5],
+    size: 1.15,
+    graze: 0.8,
+    walk: 0.7,
+    run: 2.2,
+    shy: 70,
+    frisky: 0,
   },
   arcticFox: {
     body: p =>
@@ -344,6 +442,65 @@ export const KINDS = {
     run: 4.5,
     shy: 14,
     frisky: 0.08,
+  },
+  // The mountains' own, which keep to their rocks rather than to a herd's patch (see alpinewild.js).
+  ibex: {
+    // A stocky wild goat, grey-brown with a paler belly, and long ridged horns sweeping back.
+    body: p =>
+      p
+        .box(1.2, 0.58, 0.5, '#7d6c58', { y: 0.95 })
+        .box(0.86, 0.16, 0.46, '#a8987f', { x: 0.05, y: 0.66 })
+        .box(0.12, 0.16, 0.12, '#5a4c3e', { x: -0.64, y: 1.1, rz: 0.5 }),
+    head: p => {
+      p.box(0.36, 0.42, 0.28, '#7d6c58', { x: 0.1, y: 0.12, rz: -0.4 })
+        .box(0.42, 0.24, 0.24, '#6e5e4b', { x: 0.34, y: 0.3, rz: -0.3 })
+        .box(0.07, 0.16, 0.08, '#3e352c', { x: 0.42, y: 0.12 })
+        .box(0.05, 0.05, 0.05, '#2a2420', { x: 0.42, y: 0.38, z: 0.12 })
+        .box(0.05, 0.05, 0.05, '#2a2420', { x: 0.42, y: 0.38, z: -0.12 });
+      for (const side of [-1, 1]) {
+        p.box(0.09, 0.3, 0.09, '#8f7f66', { x: 0.24, y: 0.52, z: side * 0.07, rz: 0.25 })
+          .box(0.08, 0.3, 0.08, '#8f7f66', { x: 0.12, y: 0.74, z: side * 0.09, rz: 0.85 })
+          .box(0.07, 0.26, 0.07, '#8f7f66', { x: -0.08, y: 0.84, z: side * 0.11, rz: 1.5 });
+      }
+      return p;
+    },
+    leg: p => p.box(0.12, 0.62, 0.12, '#5a4c3e', { y: -0.31 }).box(0.14, 0.08, 0.16, '#2f2b26', { y: -0.6 }),
+    hip: 0.66,
+    feet: [0.44, 0.16],
+    neck: [0.58, 1.1],
+    graze: 0.9,
+    walk: 0.8,
+    run: 5,
+    shy: 20,
+    frisky: 0.04,
+  },
+  chamois: {
+    // Slighter, dark brown in its winter coat, with a white face striped dark and short hooked horns.
+    body: p =>
+      p
+        .box(0.95, 0.46, 0.36, '#4e3b2c', { y: 0.8 })
+        .box(0.6, 0.12, 0.32, '#6a5444', { x: 0.05, y: 0.56 })
+        .box(0.1, 0.12, 0.1, '#2a221c', { x: -0.5, y: 0.92, rz: 0.5 }),
+    head: p => {
+      p.box(0.26, 0.4, 0.22, '#4e3b2c', { x: 0.08, y: 0.12, rz: -0.35 })
+        .box(0.34, 0.2, 0.2, '#e8e0d0', { x: 0.28, y: 0.3, rz: -0.25 })
+        .box(0.3, 0.06, 0.205, '#2a221c', { x: 0.29, y: 0.3, rz: -0.25 });
+      for (const side of [-1, 1]) {
+        p.box(0.05, 0.2, 0.05, '#1f1a16', { x: 0.24, y: 0.48, z: side * 0.06 })
+          .box(0.05, 0.1, 0.05, '#1f1a16', { x: 0.2, y: 0.6, z: side * 0.06, rz: 1.1 })
+          .box(0.06, 0.12, 0.04, '#4e3b2c', { x: 0.14, y: 0.44, z: side * 0.11, rz: -0.3 });
+      }
+      return p;
+    },
+    leg: p => p.box(0.1, 0.56, 0.1, '#3a2c22', { y: -0.28 }).box(0.12, 0.07, 0.14, '#1f1a16', { y: -0.54 }),
+    hip: 0.6,
+    feet: [0.34, 0.12],
+    neck: [0.46, 0.95],
+    graze: 0.8,
+    walk: 0.7,
+    run: 4,
+    shy: 18,
+    frisky: 0.04,
   },
 };
 

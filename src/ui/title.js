@@ -1,0 +1,61 @@
+// The title screen while the game is built. index.html puts a picture of the world on the screen
+// before any script has run (made by scripts/titleview.mjs from the title's own view), on a stage
+// that drifts very slowly towards it as a CSS animation, which the browser keeps going while the
+// page's script is busy. Once the world is built, it is drawn on the stage at the same view and
+// fades in over the picture, and the play button comes in (see style.css).
+
+/** After the next frame has been drawn, or soon if none is. */
+function nextFrame() {
+  return new Promise(resolve => {
+    const timer = setTimeout(resolve, 100);
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        clearTimeout(timer);
+        resolve();
+      }),
+    );
+  });
+}
+
+/** A turn of the browser's main thread, with no wait for a frame. */
+const nextTurn = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise(r => setTimeout(r)));
+
+/**
+ * Waits until the picture is on the screen, or for `limit` milliseconds at most where it is slow to
+ * come, so building the world doesn't keep it off the screen.
+ */
+export async function pictureShown(limit = 1000) {
+  const picture = document.querySelector('.view img');
+  if (picture && !picture.complete) {
+    await new Promise(resolve => {
+      picture.addEventListener('load', resolve, { once: true });
+      picture.addEventListener('error', resolve, { once: true });
+      setTimeout(resolve, limit);
+    });
+  }
+  await nextFrame();
+}
+
+/** Marks stage `name` of the building as done (see the performance panel), and gives the browser a turn. */
+export function stage(name) {
+  performance.mark(`loading:${name}`);
+  return nextTurn();
+}
+
+/** The world is built and its first frame drawn: it fades in over the picture, which goes once it has. */
+export function showWorld() {
+  document.body.classList.add('live');
+  const canvas = document.getElementById('world');
+  const done = () => document.querySelector('.view')?.remove();
+  canvas.addEventListener('transitionend', done, { once: true });
+  // Where the fade is not drawn at all, or the page is hidden, the picture goes all the same.
+  setTimeout(done, 2000);
+}
+
+/** The game is played: the drift finishes within a second, so the world stands square on the screen. */
+export function leaveTitle() {
+  const drift = document.querySelector('.stage')?.getAnimations()[0];
+  if (!drift || drift.playState === 'finished') return;
+  const left = drift.effect.getComputedTiming().endTime - Number(drift.currentTime ?? 0);
+  drift.updatePlaybackRate(Math.max(1, left / 900));
+}

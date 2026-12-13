@@ -61,7 +61,25 @@ import { buildOldTunnel } from '../world/landmarks/oldtunnel.js';
 import { buildFootDam } from '../world/landmarks/footdam.js';
 import { buildFootMill } from '../world/landmarks/footmill.js';
 import { buildFootPonds } from '../world/landmarks/footponds.js';
+import {
+  MOUNTAIN_RAIL_SECTORS,
+  buildIce,
+  buildMountainRails,
+  buildPoles,
+  buildSnowWalls,
+} from '../world/landmarks/mountains.js';
+import { buildAlpineHut, buildRefuge } from '../world/landmarks/alpinehut.js';
+import { buildChairlift } from '../world/landmarks/chairlift.js';
+import { buildSummitTop } from '../world/landmarks/summittop.js';
+import { buildIcefallFoot } from '../world/landmarks/icefoot.js';
+import { buildFrozenLake } from '../world/landmarks/frozenlake.js';
+import { buildWayside } from '../world/landmarks/wayside.js';
+import { buildAlpineWild } from '../world/landmarks/alpinewild.js';
+import { buildForestCanal } from '../world/landmarks/forestcanal.js';
+import { buildForestSites } from '../world/landmarks/forestsites.js';
 import { buildHeaps } from '../world/heaps.js';
+import { buildMountainMine } from '../world/landmarks/mtnmine.js';
+import { buildMountainYard } from '../world/landmarks/mtnyard.js';
 import { CRITTER_HOMES } from '../world/landmarks/critterhomes.js';
 import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
 import { drivingHeight, waterLevel } from '../world/terrain.js';
@@ -150,4 +168,31 @@ export const LANDMARKS = {
   footstation: buildFootStation,
   foottrain: buildFootTrain({ whistle: () => {} }),
   ...Object.fromEntries(FOOTHILLS.crossings.map((_, k) => [`footcrossing-${k}`, buildFootCrossing(k)])),
+  // The mountains' walls of snow, poles, ice and rails.
+  mtnwalls: buildSnowWalls,
+  mtnpoles: buildPoles,
+  mtnice: buildIce,
+  ...Object.fromEntries(
+    Array.from({ length: MOUNTAIN_RAIL_SECTORS }, (_, k) => [`mtnrails-${k}`, buildMountainRails(k)]),
+  ),
+  // The mine through the ridge in the mountains' far valley.
+  mtnmine: buildMountainMine,
+  // Its yard, in front of the south portal.
+  mtnyard: buildMountainYard,
+  // And the life in them.
+  mtnhut: buildAlpineHut,
+  mtnrefuge: buildRefuge,
+  mtnlift: buildChairlift,
+  mtnsummit: buildSummitTop,
+  mtnclimb: buildIcefallFoot,
+  mtnlake: buildFrozenLake,
+  mtnway: buildWayside,
+  mtnwild: buildAlpineWild,
+  forestsites: buildForestSites,
+  forestcanal: (scene, obstacles) => {
+    // The logs take their places on the canal on the first update.
+    const canal = buildForestCanal(scene, obstacles);
+    canal.update(0.016);
+    return canal;
+  },
 };

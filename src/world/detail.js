@@ -70,7 +70,8 @@ export function detailMap() {
 
 /**
  * How wet the ground is, from 0 to 1, shared by every material drawn on it: the ground, the roads
- * and tracks laid over it, and the grass. The atmosphere sets it as rain falls and dries.
+ * and tracks laid over it, the grass, and what wetsWithGround makes wet with them. The atmosphere
+ * sets it as rain falls and dries.
  */
 export const WETNESS = { value: 0 };
 
@@ -100,26 +101,93 @@ export function groundMaterial(options = {}) {
         '#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;',
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat wetGloss = 0.0;\n${GROUND_DETAIL}`)
-      .replace('#include <opaque_fragment>', `${WET_SHEEN}\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `${GROUND_SHEEN}\n#include <opaque_fragment>`);
   };
   return material;
 }
 
 /**
+ * Makes `material`, for something lying on the ground but not drawn as part of it, get wet with the
+ * ground as rain falls and dry with it: as much darker as `darken` when soaked, and with `gloss` of
+ * the sky mirrored in it. Bare earth and gravel take the ground's own; stone and wood less. Snow on
+ * it stays white. Returns the material.
+ */
+export function wetsWithGround(material, { darken = 0.69, gloss = 0.4 } = {}) {
+  const amounts = { wetDarken: { value: darken }, wetShine: { value: gloss } };
+  material.onBeforeCompile = shader => wetten(shader, amounts);
+  return material;
+}
+
+/** The shader changes of wetsWithGround. The amounts are uniforms, so whatever is made wet shares the one shader. */
+function wetten(shader, amounts) {
+  Object.assign(shader.uniforms, amounts, { wetness: WETNESS });
+  // The sheen follows the smooth normals even where the faces are drawn flat, so that a ridge
+  // between two faces doesn't catch the sky in a bright line.
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vWetNormal;')
+    .replace(
+      '#include <beginnormal_vertex>',
+      `#include <beginnormal_vertex>
+      #ifdef USE_INSTANCING
+        vWetNormal = mat3( modelMatrix ) * mat3( instanceMatrix ) * objectNormal;
+      #else
+        vWetNormal = mat3( modelMatrix ) * objectNormal;
+      #endif`,
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <common>',
+      '#include <common>\nuniform float wetness;\nuniform float wetDarken;\nuniform float wetShine;\nvarying vec3 vWetNormal;',
+    )
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      float wetGloss = 0.0;
+      {
+        float snowy = smoothstep( 0.45, 0.75, min( diffuseColor.r, diffuseColor.b ) );
+        ${WET_COLOR}
+      }`,
+    )
+    // The way to the eye in the world, from the view's own.
+    .replace(
+      '#include <opaque_fragment>',
+      `vec3 wetEye = inverseTransformDirection( vViewPosition, viewMatrix );
+      vec3 wetUp = normalize( vWetNormal );
+      ${WET_SHEEN}
+      #include <opaque_fragment>`,
+    );
+}
+
+/**
+ * Wet: as much darker as `wetDarken` and as glossy as `wetShine` at full wetness, except where it is
+ * `snowy`.
+ */
+const WET_COLOR = /* glsl */ `
+    diffuseColor.rgb *= 1.0 - wetness * wetDarken * ( 1.0 - snowy );
+    wetGloss = wetness * wetShine * ( 1.0 - snowy );
+`;
+
+/**
  * The sheen of wet ground: the sky mirrored in it, strongest where the view is low and the sun
- * glows. It is added to the light, so the ground under it keeps its grain.
+ * glows. It is added to the light, so the ground under it keeps its grain. `wetEye` is the way to
+ * the eye and `wetUp` the way the ground faces, both in the world.
  */
 const WET_SHEEN = /* glsl */ `
   #ifdef USE_FOG
     if ( wetGloss > 0.002 ) {
-      vec3 toEye = normalize( cameraPosition - vGround );
-      vec3 up = normalize( vGroundNormal );
-      vec3 mirrored = reflect( - toEye, up );
+      vec3 mirrored = reflect( - wetEye, wetUp );
       mirrored.y = abs( mirrored.y );
-      float fresnel = 0.04 + 0.96 * pow( 1.0 - max( dot( up, toEye ), 0.0 ), 5.0 );
+      float fresnel = 0.04 + 0.96 * pow( 1.0 - max( dot( wetUp, wetEye ), 0.0 ), 5.0 );
       outgoingLight += hazeColor( normalize( mirrored ) ) * wetGloss * ( 0.05 + 0.95 * fresnel );
     }
   #endif
+`;
+
+/** The sheen on the ground itself, which is drawn where it is in the world. */
+const GROUND_SHEEN = /* glsl */ `
+  vec3 wetEye = normalize( cameraPosition - vGround );
+  vec3 wetUp = normalize( vGroundNormal );
+  ${WET_SHEEN}
 `;
 
 const GROUND_DETAIL = /* glsl */ `
@@ -158,8 +226,9 @@ const GROUND_DETAIL = /* glsl */ `
     #ifdef USE_COLOR_ALPHA
       hard = 1.0 - vColor.a;
     #endif
-    diffuseColor.rgb *= 1.0 - wetness * ( 0.03 + 0.66 * hard ) * ( 1.0 - snowy );
-    wetGloss = wetness * hard * ( 1.0 - snowy ) * 0.4;
+    float wetDarken = 0.03 + 0.66 * hard;
+    float wetShine = 0.4 * hard;
+    ${WET_COLOR}
     #ifdef USE_COLOR_ALPHA
       // Under the grass (how grassy it is comes in the alpha) the ground is a little darker, as
       // the roots are, and so is the grass seen from further off than it is drawn.

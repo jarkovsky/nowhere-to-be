@@ -14,7 +14,6 @@
   --map-paper: #efe9d6;
   font-family: 'DM Sans', system-ui, sans-serif;
   color: var(--ink);
-  background: #dce5da;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -74,6 +73,12 @@ button:focus-visible {
   height: 100%;
   display: block;
   touch-action: none;
+}
+
+/* Once the world is built it fades in over the picture of it (see index.html and title.js). */
+body.live #world {
+  opacity: 1;
+  transition: opacity 0.9s ease;
 }
 
 /* A soft light at the top behind the title; fades away once you play. */
@@ -200,21 +205,6 @@ body.playing .shade {
     0 10px 20px rgba(60, 40, 20, 0.2);
 }
 
-/* While the world is being built, the play button waits, dimmed, and the car on the title screen shows how far it has got. */
-.play-button:disabled {
-  cursor: progress;
-  background: #c9c4b2;
-  box-shadow: 0 7px 0 #a29d8b;
-}
-
-.play-button:disabled::before {
-  display: none;
-}
-
-.play-button:disabled svg {
-  opacity: 0.45;
-}
-
 /* Nudged down by half the button's raised edge, so the ring circles the whole button. */
 @keyframes ripple {
   from {
@@ -293,167 +283,21 @@ body.playing .shade {
   margin-bottom: 4vh;
 }
 
-/* The off-roader on the title screen driving to the flag while the game is built. Its pictures are
-   drawn from the game's model (scripts/loadingcar.mjs prints the sizes used here). All that moves
-   is transforms and opacity on layers of their own, which the browser keeps moving while the
-   page's script is busy. */
-.loading {
-  --trail: min(84vw, 560px);
-  --car: min(34vw, 150px);
-  /* The body's picture is 517 by 340, and the ground in it is 2 from its bottom edge. */
-  --car-height: calc(var(--car) * 340 / 517);
-  width: var(--trail);
-  margin-top: auto;
-  margin-bottom: 14px;
-  pointer-events: none;
+/* The play button comes in as the world fades in over the picture of it, once it can be played. */
+.title-screen .play-button {
+  opacity: 0;
+  scale: 0.8;
   transition:
-    opacity 0.5s ease 0.6s,
-    visibility 0s linear 1.1s;
+    opacity 0.5s ease 0.15s,
+    scale 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) 0.15s,
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    background 0.2s ease;
 }
 
-.loading[data-state='done'] {
-  opacity: 0;
-  visibility: hidden;
-}
-
-.loading + .play-button {
-  margin-top: 0;
-}
-
-.trail {
-  position: relative;
-  height: calc(var(--car-height) + 10px);
-}
-
-/* The dotted trail, level with the bottoms of the wheels. */
-.trail::before {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 8px;
-  background: radial-gradient(circle, rgba(47, 74, 60, 0.55) 2.5px, transparent 3px) 0 0 / 16px 8px repeat-x;
-}
-
-.trail-flag {
-  position: absolute;
-  right: 0;
-  bottom: 2px;
-  width: 24px;
-  height: 40px;
-}
-
-.trail-run {
-  position: absolute;
-  left: 0;
-  bottom: 3px;
-  width: var(--car);
-  height: var(--car-height);
-  transition-property: transform;
-  transition-timing-function: linear;
-  transition-duration: 1ms;
-  will-change: transform;
-}
-
-.car {
-  position: relative;
-  width: 100%;
-  height: 100%;
-}
-
-/* Its shadow on the ground. */
-.car::before {
-  content: '';
-  position: absolute;
-  inset: auto 4% -3% 4%;
-  height: 12%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(47, 74, 60, 0.3), rgba(47, 74, 60, 0));
-}
-
-/* The body rides on its springs; the wheels stay on the ground. */
-.car-body {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  will-change: transform;
-  animation: car-bob 0.55s ease-in-out infinite alternate;
-}
-
-/* A wheel's picture is 134 across, its middle 272.6 down the body's picture: on the ground. */
-.wheel {
-  position: absolute;
-  top: calc(100% * (272.6 - 67) / 340);
-  width: calc(100% * 134 / 517);
-  height: auto;
-  aspect-ratio: 1;
-  will-change: transform;
-  animation: wheel-turn 0.9s linear infinite;
-}
-
-.wheel.rear {
-  left: calc(100% * (132.75 - 67) / 517);
-}
-
-.wheel.front {
-  left: calc(100% * (401.15 - 67) / 517);
-}
-
-/* Dust puffing up behind the car and drifting back. */
-.dust {
-  position: absolute;
-  left: 8%;
-  bottom: 2%;
-  width: 9%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: rgba(214, 200, 160, 0.85);
-  opacity: 0;
-  will-change: transform, opacity;
-  animation: dust-puff 1.5s ease-out infinite;
-}
-
-.dust:nth-of-type(2) {
-  animation-delay: 0.5s;
-}
-
-.dust:nth-of-type(3) {
-  animation-delay: 1s;
-}
-
-.loading[data-state='done'] .wheel,
-.loading[data-state='done'] .car-body,
-.loading[data-state='done'] .dust {
-  animation-play-state: paused;
-}
-
-@keyframes wheel-turn {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-@keyframes car-bob {
-  to {
-    transform: translateY(-1.5%);
-  }
-}
-
-@keyframes dust-puff {
-  from {
-    opacity: 0.8;
-    transform: translate(0, 0) scale(0.5);
-  }
-  to {
-    opacity: 0;
-    transform: translate(-320%, -130%) scale(1.7);
-  }
-}
-
-@keyframes loading-pulse {
-  50% {
-    opacity: 0.6;
-  }
+body.live .title-screen .play-button {
+  opacity: 1;
+  scale: 1;
 }
 
 .title-hint {
@@ -952,7 +796,7 @@ body.touch .keys {
 .menu.showroom {
   margin: 0;
   inset: 0 auto 0 0;
-  width: min(400px, 100vw);
+  width: min(460px, 100vw);
   height: 100dvh;
   max-height: 100dvh;
   padding: max(20px, env(safe-area-inset-top)) 22px 24px max(22px, env(safe-area-inset-left));
@@ -984,10 +828,11 @@ body.touch .keys {
   height: 28px;
 }
 
+/* Sixteen vehicles, four to a row. */
 .vehicle-tiles,
 .roof-tiles {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
 }
 
@@ -1349,10 +1194,23 @@ body.touch .keys {
     gap: 10px;
   }
 
-  /* Eleven vehicles in four columns are three rows, so the sheet still holds the colours and roof items. */
+  /* Sixteen vehicles in four columns are four rows: with a little less room between the rows and
+     the roof items as low as the vehicles, the sheet still holds the colours and roof items. */
   .vehicle-tiles {
-    grid-template-columns: repeat(4, 1fr);
     gap: 8px;
+  }
+
+  .garage-bar {
+    margin-bottom: 10px;
+  }
+
+  .swatches,
+  .roof-tiles {
+    margin-top: 14px;
+  }
+
+  .roof-tiles button {
+    aspect-ratio: 1.45;
   }
 
   /* On phones the garage becomes a sheet at the bottom, with the car above it. */
@@ -1428,7 +1286,7 @@ body.touch .keys {
   }
 
   .vehicle-tiles {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     gap: 8px;
   }
 
@@ -1453,27 +1311,6 @@ body.touch .keys {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
-/* The car stands still and softly pulses; it still moves on along the trail, a step at a time. */
-@media (prefers-reduced-motion: reduce) {
-  .loading .wheel,
-  .loading .dust {
-    animation: none;
-  }
-
-  .loading .dust {
-    display: none;
-  }
-
-  .loading .car-body {
-    animation: loading-pulse 2.6s ease-in-out infinite;
-    animation-duration: 2.6s !important;
-  }
-
-  .loading .trail-run {
     transition-duration: 0.01ms !important;
   }
 }

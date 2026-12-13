@@ -9,6 +9,7 @@ import { chassisPose } from '../core/suspension.js';
 import { HITCH, ROPE, createTow, helping, isTowed, stepTow } from '../core/tow.js';
 import { vehicleParts } from '../vehicles/car.js';
 import { PartsBuilder, flatMaterial } from './build.js';
+import { wetsWithGround } from './detail.js';
 import { FARM, MUD_HOLE, ROAD, ROAD_HALF_WIDTH, TRACKS } from './layout.js';
 import { drivingHeight, isDriveable, terrainHeight } from './terrain.js';
 
@@ -100,13 +101,16 @@ export function mudGeometry({
   return geometry;
 }
 
-/** Wet mud: smooth, and drawn over the ground it lies on. */
-export const wet = new THREE.MeshLambertMaterial({
-  vertexColors: true,
-  polygonOffset: true,
-  polygonOffsetFactor: -6,
-  polygonOffsetUnits: -6,
-});
+/** Wet mud: smooth, and drawn over the ground it lies on. In the rain it darkens a little more and shines with the ground. */
+export const wet = wetsWithGround(
+  new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+  }),
+  { darken: 0.1, gloss: 0.2 },
+);
 
 /** The lane's two ruts carrying on through the mud with water in them, and mud thrown out over the grass. */
 function splashGeometry() {

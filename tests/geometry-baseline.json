@@ -173,6 +173,9 @@
     "floating at -763.0, 51.0, 792.6": "The train stands on the rails, which are in the track landmarks, so built alone all of it stands in the air a rail's height over the ground; the small parts are fittings that stand off the body.",
     "flicker at -788.4, 51.9, 768.7": "Windows and lamps lie flat on the sides of a coach, a hair apart."
   },
+  "landmark.mtnwild": {
+    "floating at -172.4, 212.6, -1349.4": "The golden eagle, circling high over the plateau on still wings: it flies, so it touches nothing."
+  },
   "model.nature.pine.far": {
     "floating at 0.0, 4.0, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "floating at 0.0, 5.8, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",

@@ -3,7 +3,7 @@
 // drawn on the page (see ground.js).
 import * as THREE from 'three';
 import { compiled } from './compiled.js';
-import { createRandom, fractalNoise, smoothstep, valueNoise } from '../core/math.js';
+import { createRandom, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import {
   LAKE,
   CREEK,
@@ -18,6 +18,10 @@ import {
   inRocktown,
   FOOTHILLS,
   inFoothills,
+  FOREST,
+  inForest,
+  GRAVEL_HALF_WIDTH,
+  ROUGH_GROUND,
   SURFACES,
   WORN_GROUND,
   STRANDED_SPOTS,
@@ -30,11 +34,15 @@ import {
   lakeDistance,
   desertness,
   winterness,
+  HARBOUR,
+  ISLAND,
+  SEA,
 } from './layout.js';
-import { AXIS, GRID, heights, highSnow, waterLevel } from './terrain.js';
-import { rocktownHold } from './heightfield.js';
+import { AXIS, GRID, heights, highSnow, terrainHeight, waterLevel } from './terrain.js';
+import { addedLine, forestHold, harbourHold, rocktownHold } from './heightfield.js';
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
+import { inMountains } from './layout.js';
 
 /** The ground's colours have random numbers of their own, for the specks of variation in them. */
 const GROUND_SEED = 5339;
@@ -67,6 +75,13 @@ const GROUND = {
   ochre: new THREE.Color('#9e8160'),
   beach: new THREE.Color('#e2d2a0'),
   peat: new THREE.Color('#5f4c36'),
+  // The forest: moss and fallen needles under the spruces, dark peat and pale sphagnum on the bog
+  // with heather, granite where it is steep, and the dark silt under the canal's water.
+  moss: new THREE.Color('#566637'),
+  needles: new THREE.Color('#6a5539'),
+  bogMoss: new THREE.Color('#8d8a4c'),
+  silt: new THREE.Color('#3b3627'),
+  granite: new THREE.Color('#8a8a86'),
 };
 /** The hard trail's pitches in the rock town: where each starts, which way it runs and how long it is. */
 const PITCHES = ROCKTOWN.pitches.map(pitch => {
@@ -76,6 +91,13 @@ const PITCHES = ROCKTOWN.pitches.map(pitch => {
   return { ...pitch, x: from.x, z: from.z, dx: (to.x - from.x) / length, dz: (to.z - from.z) / length, length };
 });
 const rockTone = new THREE.Color();
+const forestTone = new THREE.Color();
+/** The forest's road and tracks, how far out from the middle of each nothing grows, and its rough stretches. */
+const FOREST_WAYS = [
+  { path: FOREST.road, half: GRAVEL_HALF_WIDTH + 0.4 },
+  ...TRACKS.filter(track => track.id.startsWith('forest')).map(track => ({ path: track.path, half: track.width / 2 })),
+];
+const FOREST_ROUGH = ROUGH_GROUND.filter(entry => entry.laid === 'forest');
 /** Ground worn bare or covered over (see WORN_GROUND), and the mud in the stranded travellers' ditches. */
 export const BARE_GROUND = [
   ...WORN_GROUND,
@@ -117,6 +139,58 @@ function rocktownGround(x, z, h, out) {
   return grass;
 }
 
+/**
+ * The forest's ground, into `out`: moss and fallen needles under the trees, darker where they stand
+ * thick and greener in the glades, the yards' and the clearings' grass, peat with pale sphagnum and
+ * heather out on the bog, and dark silt under the canal's water and the pool's. Returns how grassy it
+ * is. No random numbers are drawn, so the rest of the ground keeps its own.
+ */
+function forestColor(x, z, h, out) {
+  const glade = smoothstep(fractalNoise(x / 90 + 1.7, z / 90 + 5.3, 2, 6333), 0.62, 0.74);
+  out
+    .copy(GROUND.moss)
+    .lerp(GROUND.needles, smoothstep(fractalNoise(x / 37 + 4.4, z / 37 + 0.6, 2, 6341), 0.42, 0.62) * 0.8);
+  // Darker under the trees, as little light gets down to the floor of the woods.
+  out.multiplyScalar(0.7 + 0.3 * glade);
+  out.lerp(GROUND.lush, glade * 0.3);
+  let grass = 0.1 + glade * 0.5;
+  const open = FOREST.clearings.reduce(
+    (most, c) => Math.max(most, 1 - smoothstep(Math.hypot(x - c.x, z - c.z), c.r * 0.6, c.r)),
+    0,
+  );
+  if (open > 0) {
+    out.lerp(GROUND.lush, open * 0.6);
+    grass = Math.max(grass, open * 0.9);
+  }
+  const bog = FOREST.bogOut(x, z);
+  if (bog < 12) {
+    const wet = 1 - smoothstep(bog, 0, 12);
+    out.lerp(GROUND.peat, wet * 0.8);
+    out.lerp(GROUND.bogMoss, wet * 0.5 * smoothstep(fractalNoise(x / 9 + 2.1, z / 9 + 7.3, 2, 6343), 0.45, 0.65));
+    out.lerp(GROUND.heather, wet * 0.6 * smoothstep(fractalNoise(x / 14 + 5.5, z / 14 + 1.2, 2, 6347), 0.55, 0.7));
+    grass *= 1 - wet;
+  }
+  // Nothing grows on the road and the tracks, worn to bare earth, nor on the rough stretches.
+  // The ground's grid is coarse out here, its cells about 4.5 m across, so no grass is left within a
+  // cell's width of a way or a rough stretch either, or it would show between the cells on them.
+  for (const { path, half } of FOREST_WAYS) {
+    if (path.isNear(x, z, half + 5)) grass *= smoothstep(path.nearest(x, z).distance, half + 4.5, half + 5);
+  }
+  for (const { path, half, from, to } of FOREST_ROUGH) {
+    if (!path.isNear(x, z, half + 6)) continue;
+    const { s, side } = path.nearest(x, z);
+    if (s > from - 7 && s < to + 7) grass *= smoothstep(Math.abs(side), half + 5.5, half + 6);
+  }
+  const { canal } = FOREST;
+  if (canal.path.isNear(x, z, 6) || FOREST.poolOut(x, z) < 4) {
+    const near = Math.min(canal.path.nearest(x, z).distance - 1.5, FOREST.poolOut(x, z));
+    const under = 1 - smoothstep(near, 0, 2.5);
+    out.lerp(GROUND.silt, under);
+    grass *= 1 - under;
+  }
+  return grass;
+}
+
 /** The foothills' fields: mown hay, stubble where the grain was cut, rape in flower and the orchard's grass. */
 const FIELD_COLORS = {
   hay: [new THREE.Color('#b3a466'), new THREE.Color('#c3b375')],
@@ -150,6 +224,103 @@ function footColor(x, z, h, out) {
   return 1;
 }
 
+// The mountains' crags: dark rock and paler rock.
+const CRAG = { dark: new THREE.Color('#596170'), pale: new THREE.Color('#8b909a') };
+
+/**
+ * The mountains' crags, into `out`, as far as it is winter there (`winter`): bare rock where the
+ * ground is too steep for snow to lie, in bands that follow the height as layered rock does, so
+ * that a cliff isn't streaked from top to bottom, with snow lying along the odd ledge. How steep
+ * it is goes by the slope over a few grid points either way, so that the snow fades into the rock
+ * at the foot of a cliff rather than ending in a row of teeth.
+ */
+function mountainsCrag(x, z, h, winter, out) {
+  const reach = 9;
+  const dx = (terrainHeight(x + reach, z) - terrainHeight(x - reach, z)) / (2 * reach);
+  const dz = (terrainHeight(x, z + reach) - terrainHeight(x, z - reach)) / (2 * reach);
+  const broad = 1 / Math.sqrt(1 + dx * dx + dz * dz);
+  const steep = smoothstep(broad, 0.84, 0.64);
+  if (steep <= 0) return;
+  const band = valueNoise(h / 5.5 + x / 140, z / 140 + h / 37, 931);
+  const ledge = smoothstep(valueNoise(h / 2.6, (x + z) / 70, 937), 0.6, 0.78) * (1 - smoothstep(broad, 0.62, 0.5));
+  out.lerp(rockTone.copy(CRAG.dark).lerp(CRAG.pale, smoothstep(band, 0.3, 0.7)), steep * (1 - ledge) * winter * 0.9);
+}
+
+/** The colours of the harbour's ground and the island's. */
+const EAST = {
+  concrete: new THREE.Color('#a4a39c'),
+  stain: new THREE.Color('#8b8a83'),
+  cliff: new THREE.Color('#6c6a66'),
+  blackSand: new THREE.Color('#3b3836'),
+  cinders: new THREE.Color('#473732'),
+  scoria: new THREE.Color('#614134'),
+  lava: new THREE.Color('#38342f'),
+  moss: new THREE.Color('#77824c'),
+  pasture: new THREE.Color('#7d8f4c'),
+  basalt: new THREE.Color('#4d4b48'),
+};
+const eastTone = new THREE.Color();
+
+/**
+ * The harbour's and the island's ground, over what groundColor() has made of it, into `out`:
+ * concrete over the quays, the dry dock and the slipway; on the island, short green pasture on the
+ * old ground, loose dark cinders on the cone, black lava furred with moss, black sand on the beach
+ * and dark basalt on the cliffs. Draws no random numbers, so it moves nothing placed after the
+ * ground. Returns how much of the grass is left.
+ */
+function eastGround(x, z, h, up, out) {
+  if (x < 1000) return 1;
+  const steep = smoothstep(up, 0.86, 0.7);
+  const { dock, slipway, breakwater, mole } = HARBOUR;
+  const concrete =
+    z > -440 &&
+    z < 860 &&
+    (HARBOUR.onFlat(x, z) ||
+      ISLAND.onFlat(x, z) ||
+      dock.within(x, z) ||
+      (x > slipway.x0 && x < HARBOUR.front + 2 && z > slipway.z0 && z < slipway.z1) ||
+      (h > SEA.level + 2 && breakwater.isNear(x, z, mole.half + 0.6)));
+  if (concrete) {
+    const stained = smoothstep(valueNoise(x / 14, z / 14, 911), 0.55, 0.85) * 0.5;
+    out.copy(EAST.concrete).lerp(EAST.stain, stained + (valueNoise(x / 3.1, z / 3.1, 912) - 0.5) * 0.15);
+    return 0;
+  }
+  // The cliffs along the mainland's coast are dark, weathered rock.
+  const inland = x > 1400 && z > 200 && z < 920 ? ISLAND.shore(x, z) : -Infinity;
+  if (inland < -40) {
+    out.lerp(EAST.cliff, steep * (1 - smoothstep(HARBOUR.shoreAt(z) - x, 50, 140)) * 0.75);
+    return 1;
+  }
+  // The old ground: pasture, greener than the mainland's, and basalt where it is steep.
+  out.copy(EAST.pasture).lerp(GROUND.lush, valueNoise(x / 40, z / 40, 913) * 0.5);
+  let grass = 1;
+  // The cone: cinders all over, redder in patches, with the pasture creeping up round its foot.
+  const { cone, lava } = ISLAND;
+  const onCone = 1 - smoothstep(Math.hypot(x - cone.x, z - cone.z), cone.foot - 14, cone.foot + 8);
+  if (onCone > 0) {
+    eastTone.copy(EAST.cinders).lerp(EAST.scoria, smoothstep(valueNoise(x / 18, z / 18, 914), 0.45, 0.8) * 0.8);
+    out.lerp(eastTone, onCone);
+    grass *= 1 - onCone;
+  }
+  // The lava: black rock, with moss on it here and there in soft patches.
+  const onLava = 1 - smoothstep(lava.reach(x, z) + (valueNoise(x / 9, z / 9, 915) - 0.5) * 0.3, 0.9, 1.15);
+  if (onLava > 0) {
+    eastTone.copy(EAST.lava).lerp(EAST.moss, smoothstep(valueNoise(x / 6, z / 6, 916), 0.6, 0.9) * 0.45);
+    out.lerp(eastTone, onLava);
+    grass *= 1 - onLava;
+  }
+  out.lerp(EAST.basalt, steep * 0.9);
+  grass *= 1 - steep;
+  // Down at the shore, and under the water: black sand where the shore is gentle, dark stones under the cliffs.
+  const low = 1 - smoothstep(h, SEA.level + 0.6, SEA.level + 3);
+  if (low > 0) {
+    eastTone.copy(EAST.blackSand).lerp(EAST.basalt, ISLAND.cliffness(x, z));
+    out.lerp(eastTone, low);
+    grass *= 1 - low;
+  }
+  return grass;
+}
+
 /**
  * Colour of the ground at a grid point, into `out`. `up` is the Y of its normal: 1 on flat
  * ground. Returns how grassy it is there, from 0 to 1, for the grass (see grass.js). Draws its
@@ -169,22 +340,34 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   out.lerp(GROUND.russet, smoothstep(fractalNoise(x / 52 + 9.2, z / 52 + 3.4, 2, 47), 0.56, 0.76) * 0.6);
   // The rock town's ground, and its mountains', which are sandstone like its rocks.
   const rocktown = inRocktown(x, z, 3);
-  const sandstone = rocktown ? 1 : rocktownHold(x, z);
+  // The harbour's ground is the coast's, where the rock town's mountains come down to it.
+  const sandstone = rocktown ? 1 : rocktownHold(x, z) * (1 - harbourHold(x, z));
+  // The forest's own ground, inside its fence, and blending into the mountains round it.
+  const wooded = inForest(x, z, 3) ? 1 : forestHold(x, z) * (1 - smoothstep(h, 110, 140));
   if (rocktown) grass = rocktownGround(x, z, h, out);
   else if (foothills) grass = footColor(x, z, h, out);
+  else if (wooded >= 1) grass = forestColor(x, z, h, out);
   else if (h > 45) out.lerp(GROUND.high, Math.min(1, (h - 45) / 80));
+  if (wooded > 0 && wooded < 1) {
+    const own = forestTone.copy(out);
+    const g = forestColor(x, z, h, own);
+    out.lerp(own, wooded);
+    grass = lerp(grass, g, wooded);
+  }
   // Bare rock and scree where the ground is steep.
   const steep = smoothstep(up, 0.86, 0.7);
-  const stone = rockTone.copy(GROUND.rock).lerp(GROUND.sandstone, sandstone);
+  const stone = rockTone.copy(GROUND.rock).lerp(GROUND.sandstone, sandstone).lerp(GROUND.granite, wooded);
   if (sandstone > 0) stone.lerp(GROUND.ochre, sandstone * valueNoise(x / 7, z / 11, 553) * 0.7);
   out.lerp(stone, steep * 0.85);
   grass *= 1 - steep;
   // High up, the grass gives way to stony ground and then snow, which doesn't settle on cliffs.
-  if (!rocktown) {
-    out.lerp(GROUND.alpine, smoothstep(h, 86, 108) * 0.75);
-    grass *= 1 - smoothstep(h, 84, 100);
+  // Not in the forest, whose woods climb higher, and only high up the mountains round it.
+  if (!rocktown && wooded < 1) {
+    const [from, to] = wooded > 0 ? [125, 150] : [86, 108];
+    out.lerp(GROUND.alpine, smoothstep(h, from, to) * 0.75);
+    grass *= 1 - smoothstep(h, from - 2, to - 8);
   }
-  if (h > 90) out.lerp(GROUND.snow, highSnow(x, z, h) * smoothstep(up, 0.6, 0.78));
+  if (h > 90 && wooded < 0.5) out.lerp(GROUND.snow, highSnow(x, z, h) * smoothstep(up, 0.6, 0.78));
   // Along the water: sand, gravel and stones, then nothing under the water itself.
   const shore = amount => {
     out.lerp(GROUND.bank, amount);
@@ -266,10 +449,12 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   }
   desertGround(x, z, up, out);
   if (grass > 0) grass *= 1 - smoothstep(desertness(x, z), 0.05, 0.45);
+  grass *= eastGround(x, z, h, up, out);
   const winter = winterness(x, z);
   if (winter > 0) {
     grass = winterGround(x, z, up, winter, out, grass);
     coastRock(x, z, up, out);
+    if (inMountains(x, z, -200)) mountainsCrag(x, z, h, winter, out);
   }
   out.multiplyScalar(0.96 + random() * 0.08);
   return grass;
@@ -319,9 +504,14 @@ export function gridColors(colorAt) {
   return colors;
 }
 
-/** The ground's colours as gridColors() gives them, coloured by groundColor(). */
+/**
+ * The ground's colours as gridColors() gives them, coloured by groundColor(). The points on the
+ * grid's lines added for the harbour's island draw their numbers from a run of their own, so every
+ * other point keeps the colour it had.
+ */
 export function shadeGround(random = createRandom(GROUND_SEED)) {
-  return gridColors((x, z, h, up, out) => groundColor(x, z, h, up, out, random));
+  const added = createRandom(GROUND_SEED + 1);
+  return gridColors((x, z, h, up, out) => groundColor(x, z, h, up, out, addedLine(x) || addedLine(z) ? added : random));
 }
 
 /** The ground's colours: loaded on a page, where they were worked out ahead of time (see compiled.js), or worked out here. */

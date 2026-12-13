@@ -18,17 +18,28 @@ import {
   saloon,
   tanker,
 } from '../vehicles/traffic.js';
+import {
+  countryBus,
+  farmPickup,
+  horseBox,
+  postVan,
+  recoveryTruck,
+  timberLorry,
+  tractor,
+} from '../vehicles/travellers.js';
 import { buildPlane } from '../vehicles/plane.js';
 import { AIR_AMBULANCE, VALLEY_RESCUE, buildHelicopter } from '../vehicles/helicopter.js';
 import { railbus } from '../vehicles/train.js';
 import { RAMP_UP } from '../core/ferry.js';
 import { ferryModel } from '../world/ferry.js';
+import { islandFerryModel } from '../world/islandferry.js';
 import { combineHarvester, farmTractor, stalkGeometry } from '../world/landmarks/fields.js';
 import { wreckedPlane } from '../world/landmarks/crash.js';
 import { oreCartModel } from '../world/landmarks/mine.js';
 import { skidderModel } from '../world/landmarks/logging.js';
 import { dumpTruck, excavator, grader, roller, skidSteer } from '../world/landmarks/roadworks.js';
 import { buildTractor } from '../world/mudhole.js';
+import { buildStuckLorry } from '../world/stucklorry.js';
 import { cow, deer, duck, eagle, fish, fox, rabbit, sheep } from '../world/wildlife.js';
 import { wolf } from '../world/wolves.js';
 import { KINDS } from '../world/herds.js';
@@ -67,13 +78,19 @@ const NAMES = {
   miata: 'Roadster',
   flatbed: 'Flatbed lorry with a digger',
   expedition: 'Expedition truck',
+  towtruck: 'Tow truck',
+  shorty: 'Little four-by-four',
+  sixwheeler: 'Six-wheeled truck',
+  crawler: 'Rock crawler',
+  mountaintruck: 'Mountain truck',
 };
 
 /** The garage's vehicles as the player drives them, in a paint, with roof items, and the lamps on at `night`. */
-function garageVehicle(vehicle, color, decorations = [], night = 0) {
+function garageVehicle(vehicle, color, decorations = [], night = 0, pose = null) {
   const car = createCar();
   car.setLights(night, false);
   car.customize(color, decorations, vehicle);
+  pose?.(car);
   const root = new THREE.Group();
   root.add(car.root);
   car.root.position.y = -0.06;
@@ -134,6 +151,16 @@ const facingBack = object => {
 
 const traffic = model => () => createVehicle(model).root;
 
+/** A traveller with what it pulls, the drawbar on the hitch and the two in line. */
+const rig = model => () => {
+  const vehicle = createVehicle(model);
+  const root = new THREE.Group();
+  root.add(vehicle.root);
+  vehicle.trailer.root.position.z = vehicle.trailer.hitch + vehicle.trailer.tongue;
+  root.add(vehicle.trailer.root);
+  return root;
+};
+
 /**
  * The models, as { id, name, group, create }: `create()` returns a new Object3D standing on
  * y = 0.
@@ -171,6 +198,18 @@ export const MODELS = [
     group: 'Garage',
     create: () => garageVehicle('expedition', 'orange', ['tent', 'flag', 'teddy']),
   },
+  ...['towtruck', 'shorty', 'sixwheeler', 'crawler', 'mountaintruck'].map(vehicle => ({
+    id: `garage.${vehicle}.tent`,
+    name: `${NAMES[vehicle]} with the roof tent, flag and teddy`,
+    group: 'Garage',
+    create: () => garageVehicle(vehicle, 'orange', ['tent', 'flag', 'teddy']),
+  })),
+  {
+    id: 'garage.towtruck.lift',
+    name: 'Tow truck with its wheel-lift down, out and up to carry a car',
+    group: 'Garage',
+    create: () => garageVehicle('towtruck', 'orange', [], 0, car => car.setLift(1, 1)),
+  },
   ...[
     ['camper', 'Camper van', camperVan],
     ['pickup', 'Pickup', pickup],
@@ -182,12 +221,24 @@ export const MODELS = [
     ['fire', 'Fire engine', fireEngine],
     ['police', 'Police car', policeCar],
     ['army', 'Army off-roader', armyCar],
+    ['recovery', 'Recovery truck carrying a broken-down car', recoveryTruck],
+    ['timber', 'Timber lorry', timberLorry],
+    ['post', 'Post van', postVan],
+    ['horsebox', 'Horse box', horseBox],
+    ['countrybus', 'Country bus', countryBus],
+    ['farmpickup', 'Farm pickup with churns and a dog', farmPickup],
   ].map(([id, name, model]) => ({
     id: `traffic.${id}`,
     name,
     group: 'Traffic',
     create: traffic(model()),
   })),
+  {
+    id: 'traffic.tractor',
+    name: 'Tractor pulling a trailer of hay bales',
+    group: 'Traffic',
+    create: rig(tractor()),
+  },
   ...[
     ['kayaks', '#d2a540'],
     ['cans', '#3f6e5a'],
@@ -197,6 +248,12 @@ export const MODELS = [
     group: 'Traffic',
     create: traffic(offRoader(paint, load)()),
   })),
+  {
+    id: 'traffic.stuck-lorry',
+    name: 'Lorry stuck in the snow, with snow round its wheels',
+    group: 'Traffic',
+    create: () => buildStuckLorry().root,
+  },
   {
     id: 'air.plane',
     name: 'Plane (white)',
@@ -230,6 +287,18 @@ export const MODELS = [
       const ferry = ferryModel();
       ferry.ramps[1].rotation.x = 0.05;
       ferry.ramps[0].rotation.x = RAMP_UP;
+      return ferry.root;
+    },
+  },
+  {
+    id: 'boat.islandferry',
+    name: 'Island car ferry, its visor up and front ramp down',
+    group: 'Aircraft and trains',
+    create: () => {
+      const ferry = islandFerryModel();
+      ferry.ramps[0].rotation.x = -0.05;
+      ferry.ramps[1].rotation.x = -RAMP_UP;
+      ferry.visor.rotation.x = 1.45;
       return ferry.root;
     },
   },

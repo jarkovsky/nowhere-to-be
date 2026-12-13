@@ -11,12 +11,17 @@ import {
   onDriveway,
   onForecourt,
   onGravel,
+  inRocktown,
   inVallavikTunnel,
   onPaved,
   rockiness,
+  ruggedness,
   surfaceAt,
+  islandSurface,
 } from './layout.js';
 import { stallKindAt } from './stall.js';
+import { mountainsSurface } from './mountains.js';
+import { insideMountainMine } from './mineplan.js';
 import {
   boulderLift,
   drivingHeight,
@@ -29,24 +34,53 @@ import {
   waterDepth,
 } from './terrain.js';
 
-/** What the tyres are on, for grip and top speed. */
+/**
+ * The made way at a point, if any: tarmac (`road`), the valley trail and the gravel roads
+ * (`gravel`), or a dirt track (`track`). Tracks over rocky ground are rock.
+ */
+function wayUnder(x, z) {
+  if (onPaved(x, z, ROAD_HALF_WIDTH + 0.6) || onAirfield(x, z)) return 'road';
+  if (onDriveway(x, z, 0.4) || onForecourt(x, z)) return 'road';
+  if (ROAD.isNear(x, z, ROAD_HALF_WIDTH + 0.6) || CAMP_TRAIL.isNear(x, z, 2.6)) return 'gravel';
+  if (onGravel(x, z, GRAVEL_HALF_WIDTH + 0.4)) return 'gravel';
+  if (rockiness(x, z) > 0.5) return null;
+  if (TRACKS.some(track => track.path.isNear(x, z, 2))) return 'track';
+  return null;
+}
+
+/**
+ * What the tyres are on, for grip and speed. A deck (a bridge, a causeway, a jetty) is driven
+ * as the way it carries, and snow on a road or a track is packed down.
+ */
 export function surfaceUnder(x, z, from = Infinity) {
-  if (onDeck(x, z, from)) return 'road';
+  if (onDeck(x, z, from)) return wayUnder(x, z) ?? 'road';
   // The mountain tunnel is asphalt from wall to wall, and all across the hall.
   if (inVallavikTunnel(x, z)) return 'road';
+  // The mine's floor is dry gravel, through the bores and all across the hall.
+  if (insideMountainMine(x, z)) return 'gravel';
   if (waterDepth(x, z) > 0.15) return 'water';
   const stall = stallKindAt(x, z);
   if (stall) return stall;
   const patch = surfaceAt(x, z);
   if (patch === 'leaves' || patch === 'mud') return patch;
-  if (snowCover(x, z) > 0.5) return highSnow(x, z) > 0.5 ? 'snow' : 'drift';
-  if (ROAD.isNear(x, z, ROAD_HALF_WIDTH + 0.6) || CAMP_TRAIL.isNear(x, z, 2.6)) return 'road';
-  if (onPaved(x, z, ROAD_HALF_WIDTH + 0.6) || onAirfield(x, z)) return 'road';
-  if (onDriveway(x, z, 0.4) || onForecourt(x, z)) return 'road';
-  if (onGravel(x, z, GRAVEL_HALF_WIDTH + 0.4)) return 'track';
+  // In the mountains the snow is packed on the road and the tracks, and the lake is ice.
+  const mountains = mountainsSurface(x, z);
+  if (mountains) return mountains;
+  const way = wayUnder(x, z);
+  if (snowCover(x, z) > 0.5) return highSnow(x, z) > 0.5 ? 'snow' : way ? 'packed' : 'drift';
+  if (way && way !== 'track') return way;
   if (rockiness(x, z) > 0.5) return 'rock';
-  if (TRACKS.some(track => track.path.isNear(x, z, 2))) return 'track';
+  // The island's cinders slow a car on its tracks as well; its lava is crawled over off them.
+  const island = islandSurface(x, z);
+  if (island === 'cinders') return island;
+  if (way) return way;
+  if (island) return island;
   return patch === 'sand' ? 'sand' : 'grass';
+}
+
+/** How bumpy the country is, from 0 to 1: the rugged ground round the rough trail, and the rock town's heath. */
+export function bumpsUnder(x, z) {
+  return Math.max(ruggedness(x, z), inRocktown(x, z) ? 0.5 : 0);
 }
 
 /** Rise over run along `heading` on the surface `height(x, z)`; positive means uphill. */
@@ -89,6 +123,7 @@ export function createDrivingWorld(
       return last.kind;
     },
     slope: (x, z, heading) => slopeAlong(height, x, z, heading),
+    bumps: bumpsUnder,
     height,
     boulderLift,
     isDriveable,

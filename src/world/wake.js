@@ -15,14 +15,18 @@ const WET = '#3d3a30';
 const SHALLOWS = [0.15, 0.55];
 /** How often a streak of foam is left at each back corner, in seconds. */
 const STREAK_EVERY = 0.12;
-/** How far apart the wet marks are laid. Each reaches back to the one before, so they join up. */
+/**
+ * How far apart the wet marks are laid. Each reaches back past the one before to the one before
+ * that, fading towards its ends as the next fades in, so they join up into one soft line.
+ */
 const MARK_EVERY = 0.6;
 
 /**
  * A see-through material whose instances each fade by their own `fade` attribute, from 0
- * (gone) to 1. `opacity` is how strong a fresh one is.
+ * (gone) to 1. `opacity` is how strong a fresh one is. With `soft`, each point of the shape
+ * fades as well, by its own `soft` attribute.
  */
-function fadingMaterial(color, opacity, options = {}) {
+function fadingMaterial(color, opacity, options = {}, { soft = false } = {}) {
   const material = new THREE.MeshLambertMaterial({
     color,
     emissive: color,
@@ -32,14 +36,21 @@ function fadingMaterial(color, opacity, options = {}) {
     depthWrite: false,
     ...options,
   });
+  // A soft shape fades across and along by the two parts of its `soft` attribute, multiplied
+  // together point by point.
+  const [declare, pass, apply] = soft
+    ? ['\nattribute vec2 soft;\nvarying vec2 vSoft;', '\nvSoft = soft;', ' * vSoft.x * vSoft.y']
+    : ['', '', ''];
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float fade;\nvarying float vFade;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;');
+      .replace('#include <common>', `#include <common>\nattribute float fade;\nvarying float vFade;${declare}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFade = fade;${pass}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vFade;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;');
+      .replace('#include <common>', `#include <common>\nvarying float vFade;${soft ? '\nvarying vec2 vSoft;' : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.a *= vFade${apply};`);
   };
+  // The soft and the plain ones compile differently from the same function.
+  material.customProgramCacheKey = () => (soft ? 'fading soft' : 'fading');
   return material;
 }
 
@@ -86,6 +97,20 @@ function createPool(scene, geometry, material, capacity, shape) {
       geometry.attributes.fade.needsUpdate = true;
     },
   };
+}
+
+/**
+ * A wet mark, flat, as wide as a tyre and a unit long, darkest along its middle and fading to
+ * nothing at its sides and its ends.
+ */
+function markGeometry() {
+  const geometry = new THREE.PlaneGeometry(0.36, 1, 2, 2).rotateX(-Math.PI / 2);
+  const position = geometry.attributes.position;
+  const soft = [];
+  for (let i = 0; i < position.count; i++)
+    soft.push(1 - Math.abs(position.getX(i)) / 0.18, 1 - Math.abs(position.getZ(i)) / 0.5);
+  geometry.setAttribute('soft', new THREE.Float32BufferAttribute(soft, 2));
+  return geometry;
 }
 
 /** A flat lozenge one unit long and wide, pointed at both ends, for a streak of foam. */
@@ -216,8 +241,8 @@ export function createWake(scene) {
   // Wet marks from the tyres for a little way out of the water, drying as they fade.
   const marks = createPool(
     scene,
-    new THREE.PlaneGeometry(0.36, 1).rotateX(-Math.PI / 2),
-    fadingMaterial(WET, 0.26, { emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -4 }),
+    markGeometry(),
+    fadingMaterial(WET, 0.3, { emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -4 }, { soft: true }),
     160,
     (mark, dummy) => {
       dummy.position.set(mark.x, mark.y, mark.z);
@@ -363,8 +388,9 @@ export function createWake(scene) {
         const step = lastMark ? Math.hypot(x - lastMark.x, z - lastMark.z) : Infinity;
         if (Math.abs(speed) > 0.5 && step > MARK_EVERY) {
           lastMark = { x, z };
-          // Back from each wheel to where the last marks were, or a short one to start with.
-          const length = step < 2 ? step : MARK_EVERY;
+          // Back from each wheel past where the last marks were, as far again, or a short one to
+          // start with.
+          const length = 2 * (step < 2 ? step : MARK_EVERY);
           const back = Math.sign(speed) * (length / 2);
           for (const wheel of model.wheels) {
             if (wheel.front) continue;
@@ -379,7 +405,7 @@ export function createWake(scene) {
               y: drivingHeight(p.x, p.z) + 0.07,
               heading,
               pitch: -Math.atan(rise / (2 * back)),
-              length: length + 0.02,
+              length,
               life: 9,
               strength: wetness,
             });

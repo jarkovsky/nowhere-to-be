@@ -125,3 +125,98 @@ test('a trailer whose side would go into a wall swings clear of it, as far as it
   assert.equal(pressed.x, 0);
   assert.equal(pressed.z, 0);
 });
+
+/**
+ * The off-roader on level ground among `solids`, pulling a farm trailer hung from it as the game
+ * hangs it, held back by it as the game's step is: `drive(input, seconds)` drives it, `depth()` is
+ * how far the trailer is in anything solid, and `axle()` where its wheels are.
+ */
+async function towing(solids, height = () => 0) {
+  const { createObstacleIndex } = await import('../src/core/collision.js');
+  const { createRide, fitRide, stepRide } = await import('../src/core/ride.js');
+  const { depthIn, holdsBack, swingClear } = await import('../src/core/trailer.js');
+  const obstacles = createObstacleIndex(solids);
+  const world = {
+    obstacles,
+    dynamic: [],
+    surface: () => 'road',
+    slope: () => 0,
+    isDriveable: () => true,
+    waterDepth: () => 0,
+    height,
+  };
+  const ride = createRide({ x: 0, z: 0, heading: 0 });
+  // The off-roader's wheels and size, so it bumps into things as it does in the game.
+  const wheels = [-1.08, 1.08].flatMap(x => [-1.2, 1.24].map(z => ({ x, z, radius: 0.59 })));
+  fitRide(ride, 'offroader', wheels, { front: 2.2, back: 2.2, half: 1.05 });
+  const car = ride.state;
+  const spec = { back: 2.4, length: 2.95, sides: { along: [1.75, 2.85, 3.85], radius: 1.05 } };
+  const trailer = createTrailerState();
+  const options = () => ({ ...spec, obstacles, level: car.y, climb: car.handling.climb, sample: height });
+  const hang = () => {
+    const hitch = { x: car.x + Math.sin(car.heading) * spec.back, z: car.z + Math.cos(car.heading) * spec.back };
+    stepTrailer(trailer, hitch, car.heading, spec.length);
+    swingClear(trailer, car.heading, obstacles, car.y, car.handling.climb, spec.sides);
+  };
+  const holds = (from, to) => holdsBack(trailer, from, to, options());
+  hang();
+  let widest = 0;
+  return {
+    car,
+    drive(input, seconds) {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        stepRide(ride, input, 1 / 60, world, { holds });
+        hang();
+        widest = Math.max(widest, depthIn(trailer, obstacles, car.y, car.handling.climb, spec.sides));
+      }
+      return car;
+    },
+    deepest: () => widest,
+    axle: () => trailer.z + Math.cos(trailer.heading) * spec.length,
+  };
+}
+
+test('backing a trailer into a wall stops the car with the trailer no more than a few centimetres in, and it pulls away forwards', async () => {
+  // A wall across the way behind, 1.7 m beyond the back of the trailer.
+  const rig = await towing([{ x: 0, z: 9.5, halfX: 6, halfZ: 0.5, rotation: 0, radius: 0 }]);
+  const car = rig.drive({ backward: true }, 6);
+  assert.ok(rig.deepest() < 0.05, `the trailer went ${rig.deepest().toFixed(2)} m into the wall`);
+  assert.ok(Math.abs(car.speed) < 0.05, `still going ${car.speed.toFixed(2)} m/s`);
+  assert.ok(car.z > 1.2, `it backed only ${car.z.toFixed(2)} m`);
+  // Held there, steering one way and the other while it backs, it goes no further in.
+  rig.drive({ backward: true, steer: 1 }, 2);
+  rig.drive({ backward: true, steer: -1 }, 2);
+  assert.ok(rig.deepest() < 0.05, `the trailer went ${rig.deepest().toFixed(2)} m into the wall`);
+  // Forwards it is always free.
+  const held = car.z;
+  rig.drive({ forward: true }, 3);
+  assert.ok(held - car.z > 3, `it pulled away only ${(held - car.z).toFixed(2)} m`);
+});
+
+test('backing along a wall beside the trailer is not held up, nor is driving on forwards into a bend by it', async () => {
+  const rig = await towing([{ x: -2.2, z: 15, halfX: 0.5, halfZ: 15, rotation: 0, radius: 0 }]);
+  const car = rig.drive({ backward: true }, 4);
+  assert.ok(car.z > 5, `it backed only ${car.z.toFixed(2)} m`);
+  const back = car.z;
+  rig.drive({ forward: true, steer: 1 }, 3);
+  assert.ok(Math.hypot(car.x, car.z - back) > 4, 'it drove on forwards');
+});
+
+test('a trailer is not backed out over a drop: the car is held with its wheels still on the edge', async () => {
+  // A quay edge across the way behind, the ground four metres lower beyond it.
+  const rig = await towing([], (x, z) => (z < 8 ? 0 : -4));
+  rig.drive({ backward: true }, 6);
+  assert.ok(rig.axle() < 8.2, `its wheels went out to ${rig.axle().toFixed(2)} m, past the edge at 8 m`);
+  assert.ok(rig.axle() > 6.5, `it was held ${(8 - rig.axle()).toFixed(2)} m short of the edge`);
+});
+
+test('a car with something just ahead of it is never caught between that and its trailer: it backs out, trailer and all', async () => {
+  // A wall just ahead of the car's nose, and another just behind the back of the trailer.
+  const rig = await towing([
+    { x: 0, z: -2.7, halfX: 6, halfZ: 0.5, rotation: 0, radius: 0 },
+    { x: 0, z: 8, halfX: 6, halfZ: 0.5, rotation: 0, radius: 0 },
+  ]);
+  rig.drive({ forward: true }, 2);
+  const car = rig.drive({ backward: true }, 3);
+  assert.ok(car.z > 0.5, `it backed only ${car.z.toFixed(2)} m`);
+});

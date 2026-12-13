@@ -1,15 +1,15 @@
 // Rough ground on the side tracks: a corduroy of logs across a muddy patch, a garden of low rock
-// slabs, a washed-out track with two deep ruts and a hump between them, a few tilted rock steps
-// and a dry stony stream bed. Every log, slab and stone is set into the ground the tyres rest on
+// slabs, a washed-out track with two deep ruts and a hump between them, a few tilted rock steps,
+// a dry stony stream bed and roots across the way. Every log, slab and stone is set into the ground the tyres rest on
 // (see placeBoulder), so the wheels and the springs ride over them, and the car slows to a crawl
 // by itself. Each stretch is an entry in ROUGH_GROUND (layout.js); its `kind` is a builder below,
 // so a new kind is one more function in KINDS, and a new stretch one more entry.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom, smoothstep } from '../../core/math.js';
-import { vertexColorMaterial } from '../build.js';
-import { ROUGH_GROUND } from '../layout.js';
-import { boulderGeometry, rockMaterial } from '../rocks.js';
+import { wetsWithGround } from '../detail.js';
+import { ROUGH_GROUND, SURFACES } from '../layout.js';
+import { boulderGeometry } from '../rocks.js';
 import { ribbon } from '../scenery.js';
 import { placeBoulder, terrainHeight } from '../terrain.js';
 
@@ -21,6 +21,32 @@ const GRAVEL = '#aa9f86';
 /** How far a corner of the flat underside of a stone may stand above the ground. */
 const UNDERSIDE = 0.08;
 const EARTH = { rut: '#5f4d38', hump: '#8f7a58', verge: '#8c7a58' };
+/**
+ * The logs, the beds of earth and gravel, and the stones, flat-shaded but for the stones, as props and
+ * boulders are. Each gets wet in the rain and dries with the ground round it: the earth darkening as much
+ * as the ground, with a little less sheen so its ruts still show from a low view, and the logs and stones
+ * darkening less and shining less.
+ */
+const TIMBER = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), {
+  darken: 0.3,
+  gloss: 0.12,
+});
+const EARTH_BED = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), {
+  gloss: 0.28,
+});
+const STONE = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true }), { darken: 0.4, gloss: 0.18 });
+/** The colour of the patches of mud (see surfaces.js), and the patches. */
+const MUD_PATCH = new THREE.Color('#5b4b3a');
+const MUD_PATCHES = SURFACES.filter(patch => patch.id === 'mud');
+
+/** How muddy the ground is at a point: 1 well inside a patch of mud, easing to 0 past its ragged edge. */
+function muddiness(x, z) {
+  let most = 0;
+  for (const { x: px, z: pz, rx, rz } of MUD_PATCHES) {
+    most = Math.max(most, 1 - smoothstep(Math.hypot((x - px) / rx, (z - pz) / rz), 0.9, 1.15));
+  }
+  return most;
+}
 
 const euler = new THREE.Euler();
 const quaternion = new THREE.Quaternion();
@@ -234,6 +260,27 @@ export const KINDS = {
     }
   },
 
+  /**
+   * Thick roots of the trees beside the track snaking across it, dark and knotted, over bare
+   * needly earth: the wheels climb over one after another, and the car creeps.
+   */
+  roots(stretch) {
+    const { entry, random } = stretch;
+    stretch.ground.push({ half: 2.1, color: '#5c4a35', from: entry.from - 1, to: entry.to + 1 });
+    for (let along = entry.from + 0.8; along < entry.to - 0.6; along += 0.6 + random() * 0.5) {
+      const radius = 0.13 + random() * 0.07;
+      stretch.log(along, {
+        reach: 1.9 + random() * 0.6,
+        radius,
+        top: radius * (0.6 + 0.9 * fullness(entry, along, 3)),
+        turn: (random() - 0.5) * 0.8,
+        side: (random() - 0.5) * 0.8,
+        bark: BARKS[2],
+        end: '#4a3828',
+      });
+    }
+  },
+
   /** Low, flat slabs scattered over the track, a few on each line the wheels run in. */
   garden(stretch) {
     const { entry, random } = stretch;
@@ -285,6 +332,10 @@ export const KINDS = {
       color: (along, side) => {
         const across = Math.abs(side);
         const base = new THREE.Color(across < 0.6 ? EARTH.hump : across < 1.9 ? EARTH.rut : EARTH.verge);
+        // Where a patch of mud lies over the ruts the bed is as muddy as the patch, since it stands a
+        // little above the mud and would show through it.
+        const { x, z } = stretch.at(along, side);
+        base.lerp(MUD_PATCH, muddiness(x, z));
         // Mottled, a patch of each, so the bed isn't flat colour.
         return base.multiplyScalar(0.92 + 0.16 * Math.abs(Math.sin(along * 2.3 + side * 3.1)));
       },
@@ -367,6 +418,11 @@ export const KINDS = {
     for (let k = 0; k < 40; k++) {
       stone(entry.from + random() * (entry.to - entry.from), (random() - 0.5) * 2 * (entry.half - 0.5));
     }
+    // And along the lines the wheels of the narrower vehicles run in, a little inside those.
+    for (let along = entry.from + 1.4; along < entry.to - 1; along += 1.3) {
+      stone(along + random() * 0.6, -0.74 + (random() - 0.5) * 0.2);
+      stone(along + 0.65 + random() * 0.6, 0.74 + (random() - 0.5) * 0.2);
+    }
   },
 };
 
@@ -381,9 +437,9 @@ export function buildRoughGround(scene) {
       group.add(ribbon(entry.path, half, color, { lift: 0.04, skip: s => s < from || s > to }));
     }
     for (const [geometries, material, shadows] of [
-      [stretch.timbers, vertexColorMaterial, true],
-      [stretch.beds, vertexColorMaterial, false],
-      [stretch.rocks, rockMaterial, true],
+      [stretch.timbers, TIMBER, true],
+      [stretch.beds, EARTH_BED, false],
+      [stretch.rocks, STONE, true],
     ]) {
       if (!geometries.length) continue;
       const mesh = new THREE.Mesh(mergeGeometries(geometries), material);

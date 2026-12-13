@@ -27,18 +27,58 @@ async function open(options) {
 try {
   console.log('Loading');
   {
-    // The title is on the screen with a car on its trail and the play button waiting, before the game is built.
+    // The picture of the world is behind the title before any of the game is built, with no play
+    // button yet; once the world is built it fades in over the picture, and the play button with it.
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const early = await context.newPage();
     early.on('pageerror', error => errors.push(error.message));
     await early.goto(server.url, { waitUntil: 'commit' });
-    await early.locator('#loading').waitFor({ state: 'visible' });
-    assert.ok(await early.locator('#play').isDisabled(), 'the play button waits while the game is built');
-    assert.ok(await early.locator('#loading .car').isVisible(), 'the car is on the trail');
-    step('shows the car on its trail with the play button waiting, before the game is built');
+    // Once the picture is in, and the page's styles (which the dev server brings in with its scripts).
+    await early.waitForFunction(
+      () =>
+        document.querySelector('.view img')?.naturalWidth > 0 &&
+        getComputedStyle(document.getElementById('title-screen')).position === 'fixed',
+      null,
+      { timeout: 30000 },
+    );
+    const waiting = await early.evaluate(() => ({
+      disabled: document.getElementById('play').disabled,
+      shown: getComputedStyle(document.getElementById('play')).opacity,
+      world: getComputedStyle(document.getElementById('world')).opacity,
+      picture: document.querySelector('.view img').getBoundingClientRect().width,
+    }));
+    assert.ok(waiting.disabled, 'the play button waits while the game is built');
+    assert.equal(waiting.shown, '0', 'the play button is not shown yet');
+    assert.equal(waiting.world, '0', 'the world is not shown yet');
+    assert.ok(waiting.picture >= 1280, 'the picture covers the screen');
+    step('shows the picture of the world behind the title before the game is built');
     await built(early);
-    await early.locator('#loading').waitFor({ state: 'hidden', timeout: 30000 });
-    step('puts the trail away once the play button can be pressed');
+    await early.locator('.view').waitFor({ state: 'detached', timeout: 10000 });
+    assert.equal(await early.evaluate(() => getComputedStyle(document.getElementById('world')).opacity), '1');
+    assert.equal(await early.evaluate(() => getComputedStyle(document.getElementById('play')).opacity), '1');
+    step('fades the world in over it, and the play button with it');
+    // The places far from the start are built while the title waits.
+    await early.waitForFunction(() => window.__game.waiting() === 0, null, { timeout: 60000 });
+    await early.getByRole('button', { name: 'Play' }).click();
+    assert.equal((await state(early)).mode, 'driving');
+    step('builds the far places while the title waits, and plays');
+    await context.close();
+  }
+  {
+    // Played at once, with the far places still to be built, a jump across the map builds them first.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const quick = await context.newPage();
+    quick.on('pageerror', error => errors.push(error.message));
+    await quick.goto(server.url);
+    await built(quick);
+    const left = await quick.evaluate(() => {
+      document.getElementById('play').click();
+      return window.__game.waiting();
+    });
+    assert.equal((await state(quick)).mode, 'driving');
+    assert.ok(await quick.evaluate(() => window.__game.travel('rocktown')));
+    assert.equal(await quick.evaluate(() => window.__game.waiting()), 0);
+    step(`a jump across the map builds whatever far places are left (${left} here) before the car lands`);
     await context.close();
   }
 
@@ -112,7 +152,14 @@ try {
   });
   // Under the pointer the picture grows a little, about its own middle: it stays where it is.
   await page.mouse.move(badge.x, badge.y);
-  await page.waitForTimeout(300);
+  // On a busy machine the page may take a while to get round to the pointer.
+  await page
+    .waitForFunction(
+      label => document.querySelector(`.map-place[aria-label="${label}"]`).classList.contains('hover'),
+      badge.label,
+      { timeout: 5000 },
+    )
+    .catch(() => {});
   const under = await page.evaluate(label => {
     const marker = document.querySelector(`.map-place[aria-label="${label}"]`);
     const rect = marker.getBoundingClientRect();
@@ -256,7 +303,7 @@ try {
   step('dragging the view swings the camera around the car');
 
   const world = await state(page);
-  assert.equal(world.traffic.length, 4);
+  assert.equal(world.traffic.length, 5);
   assert.ok(['halt', 'out', 'away', 'in'].includes(world.train.phase));
   assert.equal(world.helicopter.phase, 'parked');
   assert.equal(world.plane.phase, 'parked');
@@ -493,9 +540,21 @@ try {
   await page.waitForTimeout(300);
   const asked = (await state(page)).friends.filter(friend => friend.mode === 'following');
   assert.equal(asked.length, 1);
-  // The lorry backs away slowly, its trailer first.
+  // The lorry backs away slowly, its trailer first. The car reverses until it does, as a child
+  // would: on a busy machine the page runs slowly and that can take longer than the 3.5 s it
+  // takes at full speed.
   await page.keyboard.down('ArrowDown');
   await page.waitForTimeout(3500);
+  await page
+    .waitForFunction(
+      ([bay, x, z]) => {
+        const friend = window.__game.getState().friends.find(other => other.bay === bay);
+        return Math.hypot(friend.x - x, friend.z - z) > 1;
+      },
+      [asked[0].bay, asked[0].x, asked[0].z],
+      { timeout: 12000 },
+    )
+    .catch(() => {});
   await page.keyboard.up('ArrowDown');
   const along = (await state(page)).friends.find(friend => friend.bay === asked[0].bay);
   assert.ok(Math.hypot(along.x - asked[0].x, along.z - asked[0].z) > 1, 'it pulls out after the car');
@@ -612,6 +671,8 @@ try {
     return speed;
   };
   assert.ok(Math.abs((await state(phone)).input.cruiseSpeed - 6) < 1e-9, 'starts at 6 m/s');
+  // Along the runway, to one side of the planes, where the ground lets it go as fast as it is set.
+  await phone.evaluate(() => window.__game.teleport(604, 228, 0));
   const slow = await cruiseSpeedNow();
   assert.ok(Math.abs(slow - 6) < 0.5, `slow ${slow}`);
   await speedTile('Cruise speed: slow').tap();

@@ -86,10 +86,11 @@ test('the car stays on steep slopes instead of being thrown into the air', () =>
   }
 });
 
-test('the off-roader, pickup, tractor and expedition truck have more wheel travel, and every other vehicle the usual', () => {
+test('the off-road vehicles and the tractor have more wheel travel, and every other vehicle the usual', () => {
+  const offRoad = ['offroader', 'pickup', 'tractor', 'expedition', 'shorty', 'sixwheeler', 'crawler', 'mountaintruck'];
   for (const vehicle of VEHICLES) {
     const { travel } = handlingOf(vehicle);
-    const long = ['offroader', 'pickup', 'tractor', 'expedition'].includes(vehicle);
+    const long = offRoad.includes(vehicle);
     if (long) {
       assert.ok(
         travel.up >= TRAVEL.up && travel.down >= TRAVEL.down && travel.up + travel.down > TRAVEL.up + TRAVEL.down,

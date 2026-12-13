@@ -7,6 +7,8 @@
  * - `power`: watts per kilogram at the wheels, which sets how fast it gathers speed once moving.
  * - `pull`: the most it can accelerate in its lowest gear, m/s², and so how steep a hill it climbs.
  * - `top`, `reverse`: the fastest it is driven forwards and backwards, m/s.
+ * - `offroad`: how fast it is driven over open, level grass, m/s, where the bumps hold it back:
+ *   tracks and gravel roads let it go faster, rough ground and slopes slower (see driving.js).
  * - `brakes`: the hardest it brakes on a dry road, m/s².
  * - `grip`: its tyres, as a share of an ordinary road tyre's grip.
  * - `drive`: the share of the drive that goes to the front wheels (1 front, 0 rear, 0.5 all four).
@@ -35,6 +37,7 @@ const BASE = {
   power: 30,
   pull: 6,
   top: 14,
+  offroad: 6.5,
   reverse: 5,
   brakes: 8,
   grip: 1,
@@ -66,6 +69,7 @@ const BASE = {
 export const HANDLING = {
   // An off-road estate on big tyres, four-wheel drive, soft and tall.
   offroader: {
+    offroad: 7.5,
     climb: 0.75,
     crawl: 2.6,
     clearance: 0.36,
@@ -77,6 +81,7 @@ export const HANDLING = {
   // A pickup, a little heavier and stiffer at the back.
   pickup: {
     power: 27,
+    offroad: 7.2,
     climb: 0.65,
     crawl: 2.4,
     clearance: 0.34,
@@ -119,6 +124,7 @@ export const HANDLING = {
     pull: 6,
     balance: 0.4,
     top: 10,
+    offroad: 7,
     reverse: 4,
     drive: 0.3,
     grip: 0.85,
@@ -192,6 +198,7 @@ export const HANDLING = {
     power: 20,
     pull: 6,
     top: 12.5,
+    offroad: 7.2,
     reverse: 4,
     brakes: 6.5,
     grip: 0.95,
@@ -215,6 +222,7 @@ export const HANDLING = {
     power: 55,
     pull: 7.5,
     top: 16,
+    offroad: 7.5,
     brakes: 9,
     grip: 1.05,
     drive: 0.42,
@@ -282,6 +290,127 @@ export const HANDLING = {
     lean: 0.0055,
     gears: [4.6, 7.6, 11, 14.5, 19],
     shift: 0.18,
+  },
+  // A recovery truck from the 1950s: four-wheel drive, steady rather than quick, geared to pull a
+  // car behind it.
+  towtruck: {
+    offroad: 6.8,
+    power: 22,
+    pull: 6,
+    top: 12.5,
+    reverse: 4.5,
+    brakes: 7,
+    drive: 0.4,
+    grip: 0.95,
+    cornering: 10,
+    gyration: 1.05,
+    height: 0.95,
+    drag: 0.0003,
+    lock: 0.6,
+    climb: 0.5,
+    crawl: 2.2,
+    clearance: 0.3,
+    springs: 1.3,
+    lean: 0.008,
+    gears: [3, 5, 7.6, 10.4, 13.5],
+    shift: 0.3,
+  },
+  // A little trail car: light and short, its front wheels turning further than any other's, and
+  // geared low enough to climb almost as well as the big ones.
+  shorty: {
+    offroad: 7.5,
+    power: 30,
+    pull: 6.5,
+    top: 13.5,
+    cornering: 12,
+    gyration: 0.9,
+    height: 0.8,
+    lock: 0.7,
+    climb: 0.8,
+    crawl: 2.6,
+    clearance: 0.36,
+    travel: { up: 0.17, down: 0.36 },
+    springs: 1.4,
+    lean: 0.009,
+    gears: [3.4, 6, 9, 12, 15.5],
+  },
+  // A six-wheeled truck: very heavy and slow, all six wheels driven on huge tyres, climbing
+  // whatever the expedition truck does.
+  sixwheeler: {
+    offroad: 7.2,
+    power: 17,
+    pull: 6,
+    balance: 0.45,
+    top: 11.5,
+    reverse: 4,
+    brakes: 6,
+    grip: 0.95,
+    cornering: 9,
+    gyration: 1.1,
+    height: 1.25,
+    drag: 0.0003,
+    engineBrake: 1.2,
+    lock: 0.68,
+    climb: 0.95,
+    crawl: 1.7,
+    clearance: 0.5,
+    travel: { up: 0.17, down: 0.38 },
+    springs: 1.15,
+    damping: 0.3,
+    squat: 0.004,
+    lean: 0.008,
+    gears: [2.4, 3.8, 5.8, 8.2, 11.5],
+    shift: 0.4,
+  },
+  // A rock crawler: slow and geared very low, on huge soft tyres that grip and flex further than
+  // any other's, its back wheels steering too at a crawl. It climbs the tallest rocks of all.
+  crawler: {
+    offroad: 7.0,
+    power: 26,
+    pull: 7,
+    top: 9.5,
+    reverse: 4,
+    grip: 1.08,
+    traction: 0.95,
+    cornering: 11,
+    gyration: 0.95,
+    height: 0.75,
+    engineBrake: 1.5,
+    lock: 0.62,
+    rearSteer: 0.9,
+    climb: 1.0,
+    crawl: 2.0,
+    clearance: 0.5,
+    travel: { up: 0.2, down: 0.46 },
+    springs: 1.0,
+    damping: 0.34,
+    lean: 0.009,
+    gears: [2.2, 3.6, 5.6, 7.6, 9.5],
+    shift: 0.3,
+  },
+  // A small mountain truck: narrow and very high off the ground on its portal axles, geared low,
+  // a good climber.
+  mountaintruck: {
+    offroad: 7.2,
+    power: 22,
+    pull: 6.5,
+    top: 11,
+    reverse: 4,
+    brakes: 7,
+    grip: 0.95,
+    cornering: 10,
+    height: 1.0,
+    engineBrake: 1.2,
+    lock: 0.66,
+    climb: 0.9,
+    crawl: 2.4,
+    clearance: 0.46,
+    travel: { up: 0.17, down: 0.38 },
+    springs: 1.3,
+    damping: 0.32,
+    lean: 0.009,
+    gears: [2.4, 3.8, 5.8, 8.2, 11],
+    shift: 0.3,
   },
 };
 
