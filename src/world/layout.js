@@ -7058,10 +7058,11 @@ export const LOOKOUTS = [
     const { x, z } = HARBOUR.lookout;
     return { id: 'harbour', x, z, radius: 9, bearing: Math.atan2(1330 - x, 110 - z) };
   })(),
-  // The rim of the island's crater, looking back across it and the town to the harbour.
+  // The rim of the island's crater, looking down across the lava in it and out to sea.
   (() => {
-    const { x, z } = ISLAND.crater;
-    return { id: 'island-crater', x, z, radius: 8, bearing: Math.atan2(HARBOUR.x - x, HARBOUR.z - z) };
+    const { crater, cone } = ISLAND;
+    const { x, z } = crater;
+    return { id: 'island-crater', x, z, radius: 8, bearing: Math.atan2(cone.x - x, cone.z - z), pitch: 0.2 };
   })(),
 ];
 

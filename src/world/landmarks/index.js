@@ -49,6 +49,7 @@ import { buildPortTown } from './porttown.js';
 import { buildIsland } from './island.js';
 import { buildIslandTown } from './islandtown.js';
 import { buildIslandWild } from './islandwild.js';
+import { buildVolcano } from './volcano.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -176,6 +177,7 @@ const LATER = new Set([
   'forestsites',
   'islandtown',
   'islandwild',
+  'volcano',
   'port',
   'shipyard',
   'porttown',
@@ -451,6 +453,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   // the seals and the steam, from nearer.
   const islandTown = own('islandtown', buildIslandTown, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
   const islandWild = own('islandwild', buildIslandWild, 60, 700);
+  // The volcano's lava, glowing walls and plume, seen across the strait as the town is.
+  const volcano = own('volcano', buildVolcano, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
   // The port at work: the ships and cranes at the container quay, the shipyard, and the town with
   // the fish quay's boats and the lighthouse (see port.js, shipyard.js and porttown.js). The cranes
   // stand tall enough to be seen from as far as the harbour is drawn.
@@ -641,6 +645,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.forestsites.near) forestSites.update(time, night);
       if (near.islandtown.near) islandTown.update?.(time, night);
       if (near.islandwild.near) islandWild.update?.(time, dt, player);
+      if (near.volcano.near) volcano.update?.(time, night);
       if (near.port.near) port.update?.(dt, night);
       if (near.shipyard.near) shipyard.update?.(dt, night);
       if (near.porttown.near) portTown.update?.(dt, night, player);

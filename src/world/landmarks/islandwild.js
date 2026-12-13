@@ -1,5 +1,5 @@
 // The island's wild places (see ISLAND in layout.js): steam rising slowly from vents on the
-// cone's flanks and in its crater, a bench at the lookout on the rim, humps of moss-grown lava on
+// cone's flanks, a bench at the lookout on the rim, humps of moss-grown lava on
 // the lava field, a hot spring steaming in a ring of rocks with a wooden changing hut beside it,
 // driftwood and an old boat pulled up on the black beach, a paddock for the small shaggy horses,
 // puffins on the grassy ledges of the sea cliffs that pop in and out of their burrows and whirr off
@@ -35,20 +35,16 @@ export function clearOfWays(x, z, radius = 0) {
 export const HOT_SPRING = { x: 1746, z: 494, radius: 4 };
 /** The paddock for the horses, on the level pasture west of the town, `radius` round inside its fence. */
 export const PADDOCK = { x: 1500, z: 568, radius: 12 };
-/** The vents the steam rises from: two in the crater's floor and four on the cone's flanks. */
+/** The vents the steam rises from, on the cone's flanks (the crater's floor is lava, see volcano.js). */
 export const VENTS = [
-  [cone.x + 4, cone.z - 3],
-  [cone.x - 5, cone.z + 4],
-  ...[
-    [35, 58],
-    [118, 70],
-    [-20, 82],
-    [160, 48],
-  ].map(([bearing, r]) => {
-    const a = (bearing * Math.PI) / 180;
-    return [cone.x + Math.cos(a) * r, cone.z + Math.sin(a) * r];
-  }),
-].map(([x, z]) => ({ x, z }));
+  [35, 58],
+  [118, 70],
+  [-20, 82],
+  [160, 48],
+].map(([bearing, r]) => {
+  const a = (bearing * Math.PI) / 180;
+  return { x: cone.x + Math.cos(a) * r, z: cone.z + Math.sin(a) * r };
+});
 
 /**
  * The bench at the lookout on the crater's rim: the nearest spot to the end of the track that is
