@@ -19,6 +19,11 @@ export const VEHICLES = [
   'miata',
   'flatbed',
   'expedition',
+  'towtruck',
+  'shorty',
+  'sixwheeler',
+  'crawler',
+  'mountaintruck',
 ];
 
 /**

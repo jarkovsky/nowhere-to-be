@@ -1113,6 +1113,10 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         night: 1 - atmosphere.getState().day,
       });
       lorries.marks.forEach((mark, index) => Object.assign(LORRY_MARKS[index], mark));
+      // A tow truck lets its wheel-lift down for a car it tows, and turns its beacons while it does.
+      const rig = stranded.rig();
+      car.setLift(rig.lift, rig.raise);
+      car.setBeacon(rig.beacon);
       // A car stuck on the rough ground winches itself to a ringed tree: the rope draws it along.
       winch.update(
         dt,
@@ -1126,6 +1130,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       if (state.impact > 2.5) sound.bump(state.impact);
       updateCarModel(dt);
       winch.draw(car, state);
+      stranded.draw(car);
       // Cruise easing the car down on a hill lights the brake lamps too.
       if (dt > 0) slowing += ((state.speed - lastSpeed) / dt - slowing) * Math.min(1, dt * 4);
       lastSpeed = state.speed;

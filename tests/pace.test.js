@@ -16,7 +16,17 @@ const VEHICLE = Object.fromEntries(
   }),
 );
 /** The vehicles made for rough ground. */
-const OFF_ROADERS = ['offroader', 'pickup', 'expedition', 'tractor', 'hyundai'];
+const OFF_ROADERS = [
+  'offroader',
+  'pickup',
+  'expedition',
+  'tractor',
+  'hyundai',
+  'shorty',
+  'sixwheeler',
+  'crawler',
+  'mountaintruck',
+];
 const STEP = 1 / 60;
 
 /** A car standing at the start facing -Z, driving like `name`. */

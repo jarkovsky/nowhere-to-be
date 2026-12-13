@@ -224,3 +224,47 @@ test('a boulder it can climb, a vehicle crawls over and drives on; one too tall 
     assert.ok(gone(state) < 13.5, `${name} drove over a rock taller than it can climb`);
   }
 });
+
+/** Crawls at the boulder of `world` on cruise for up to 12 s, and says how far the vehicle got. */
+function overRock(name, world) {
+  const state = vehicle(name);
+  for (let t = 0; t < 12 && gone(state) < 30; t += 1 / 60) drive(state, { cruise: true }, 1 / 60, world);
+  return gone(state);
+}
+
+test('the rock crawler climbs the tallest rock of all, one that stops every other vehicle', () => {
+  const tallest = Math.max(...VEHICLES.map(name => VEHICLE[name].climb));
+  assert.equal(VEHICLE.crawler.climb, tallest);
+  assert.ok(overRock('crawler', rockWorld(0.98)) >= 30, 'the crawler is stopped');
+  for (const name of VEHICLES.filter(other => other !== 'crawler')) {
+    assert.ok(overRock(name, rockWorld(0.98)) < 13.5, `${name} drove over it`);
+  }
+});
+
+test('the six-wheeled truck climbs what the expedition truck does, a rock that stops the off-roader', () => {
+  assert.ok(VEHICLE.sixwheeler.climb >= VEHICLE.expedition.climb);
+  for (const name of ['expedition', 'sixwheeler']) assert.ok(overRock(name, rockWorld(0.92)) >= 30, name);
+  assert.ok(overRock('offroader', rockWorld(0.92)) < 13.5);
+});
+
+test('the little four-by-four turns tightest of the off-roaders, and the rock crawler, steering with both axles, tighter still', () => {
+  /** How tight a circle it drives on cruise with the wheel turned all the way, in metres. */
+  const circle = name => {
+    const state = drive(vehicle(name), { cruise: true }, 6, flatWorld({ surface: 'grass' }));
+    drive(state, { cruise: true, steer: 1 }, 3, flatWorld({ surface: 'grass' }));
+    return state.speed / Math.abs(state.yawRate);
+  };
+  const shorty = circle('shorty');
+  for (const name of ['offroader', 'pickup', 'expedition', 'sixwheeler', 'mountaintruck', 'towtruck']) {
+    assert.ok(
+      shorty < circle(name) - 0.5,
+      `${name} turns in ${circle(name).toFixed(1)} m, the little one in ${shorty.toFixed(1)}`,
+    );
+  }
+  assert.ok(circle('crawler') < shorty);
+  // At a crawl its back wheels turn nearly as far as the front ones, the other way, and less as it goes faster.
+  const handling = VEHICLE.crawler;
+  const slow = rearSteerAngle(0.5, 2, handling);
+  assert.ok(slow < -0.35, `back wheels at ${slow.toFixed(2)}`);
+  assert.ok(Math.abs(rearSteerAngle(0.5, 9, handling)) < Math.abs(slow) * 0.6);
+});

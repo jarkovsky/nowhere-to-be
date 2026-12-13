@@ -129,6 +129,73 @@ test('the flatbed and the expedition truck take the paint on their cabs only', (
   assert.ok(truck.spec.camera > 1 && truck.spec.camera < 1.6);
 });
 
+test("the tow truck's wheel-lift stands folded up behind its deck, comes down and out to the ground for a car and lifts it", () => {
+  const car = createCar();
+  car.customize('orange', [], 'towtruck');
+  const at = (amount, raise) => {
+    car.setLift(amount, raise);
+    return car.liftSeat(0.42, new THREE.Vector3());
+  };
+  const folded = at(0, 0);
+  const down = at(1, 0);
+  const up = at(1, 1);
+  assert.ok(folded.z < car.size.back && folded.y > 1.5, 'folded, it stands up within the truck’s length');
+  assert.ok(down.z > car.size.back + 1 && up.z > car.size.back + 1, 'out, it reaches well behind the truck');
+  assert.ok(
+    Math.abs(down.y - 0.48) < 0.08,
+    `down, a car's front tyre stands on the ground in it (${down.y.toFixed(2)})`,
+  );
+  assert.ok(up.y - down.y > 0.35, 'up, it lifts the tyre clear');
+  assert.ok(Math.abs(up.z - car.spec.lift.cradle[1]) < 0.15, 'where it carries a car is where the tow puts one');
+  // Every other vehicle has none.
+  car.customize('orange', [], 'offroader');
+  assert.equal(car.liftSeat(0.42, new THREE.Vector3()), null);
+});
+
+test("the tow truck's beacons light and turn only while it tows, and no other vehicle has any", () => {
+  /** The emissive materials on the vehicle, and how brightly each glows. */
+  const glowing = car => {
+    const found = new Map();
+    car.root.traverse(object => {
+      if (object.isMesh && object.material.emissive) found.set(object.material, object.material.emissiveIntensity);
+    });
+    return found;
+  };
+  const car = createCar();
+  car.customize('orange', [], 'towtruck');
+  car.setLights(0, false);
+  let time = run(car, 0, 1, false);
+  const before = glowing(car);
+  car.setBeacon(true);
+  time = run(car, time, 1, false);
+  const lit = [...glowing(car)].filter(([material, level]) => level > 1 && before.get(material) === 0);
+  assert.ok(lit.length > 0, 'nothing lit up');
+  // A lit reflector sweeps round.
+  const reflector = [];
+  car.root.traverse(object => object.isMesh && object.material === lit[0][0] && reflector.push(object));
+  const turned = () => reflector[0].getWorldQuaternion(new THREE.Quaternion());
+  car.root.updateMatrixWorld(true);
+  const first = turned();
+  time = run(car, time, 0.2, false);
+  car.root.updateMatrixWorld(true);
+  assert.ok(turned().angleTo(first) > 0.3, 'the beacons stand still');
+  car.setBeacon(false);
+  run(car, time, 1.5, false);
+  assert.ok(
+    lit.every(([material]) => material.emissiveIntensity === 0),
+    'still lit',
+  );
+  for (const other of ['offroader', 'lorry', 'shorty']) {
+    const plain = createCar();
+    plain.customize('orange', [], other);
+    plain.setLights(0, false);
+    const was = glowing(plain);
+    plain.setBeacon(true);
+    run(plain, 0, 1, false);
+    for (const [material, level] of glowing(plain)) assert.equal(level, was.get(material), other);
+  }
+});
+
 const GARAGE = [
   'offroader',
   'pickup',
@@ -141,6 +208,11 @@ const GARAGE = [
   'hyundai',
   'mercedes',
   'miata',
+  'towtruck',
+  'shorty',
+  'sixwheeler',
+  'crawler',
+  'mountaintruck',
 ];
 
 test('every vehicle has a winch at the front and a tow hitch at the back, and no gnome', () => {
@@ -276,6 +348,11 @@ const VEHICLES = [
   'hyundai',
   'mercedes',
   'miata',
+  'towtruck',
+  'shorty',
+  'sixwheeler',
+  'crawler',
+  'mountaintruck',
 ];
 
 test('every vehicle has white reversing lamps, which come on only when it goes backwards', () => {
@@ -345,6 +422,11 @@ test("the extra fittings of the second look don't change how far any vehicle rea
     hyundai: [2.16, 2.2, 1.06],
     mercedes: [2.42, 2.37, 1.07],
     miata: [2.02, 2.05, 1],
+    towtruck: [2.88, 3.32, 1.25],
+    shorty: [1.98, 2.11, 0.99],
+    sixwheeler: [3.53, 4.09, 1.42],
+    crawler: [1.87, 1.88, 1.2],
+    mountaintruck: [2.13, 2.31, 1.1],
   };
   for (const [vehicle, expected] of Object.entries(reach)) {
     const car = createCar({ mud: false, headlight: false });

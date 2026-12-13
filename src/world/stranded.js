@@ -2,6 +2,9 @@
 // and the player's car pulling it out. What happens is worked out in core/rescue.js; this
 // builds the traveller, the ditch and the rope, and moves them. Only one is stranded at a time,
 // and rarely: the first a few minutes into the drive, the next some minutes after each rescue.
+// A tow truck ties the rope to the hook on its boom, and takes a broken-down car up on its
+// wheel-lift (see core/towhome.js): drawn after the truck, the car sits in the lift's forks
+// wherever they are drawn.
 import * as THREE from 'three';
 import { OUT, createRescue, ditchDepth, pickSpot, stepRescue, towEye, waiting } from '../core/rescue.js';
 import { createRandom } from '../core/math.js';
@@ -176,6 +179,12 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
   const rope = createRope(scene);
   const from = new THREE.Vector3();
   const to = new THREE.Vector3();
+  const seat = new THREE.Vector3();
+  const reach = new THREE.Vector3();
+  /** How far a broken-down car's front wheels were last taken up on a wheel-lift, to set them down from. */
+  let raised = 0;
+  /** What the car's tow truck fittings are doing (see `rig`). */
+  const rigging = { lift: 0, raise: 0, beacon: false };
 
   const kinds = new Map();
   const patches = new Map();
@@ -287,6 +296,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
       spot,
       front: vehicle.length / 2,
       wheelbase: vehicle.length - 1.6,
+      axle: -Math.min(...vehicle.wheels.map(wheel => wheel.pivot.position.z)),
       unfit,
       workshops: WORKSHOPS,
     });
@@ -343,15 +353,26 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     timer = BETWEEN[0] + random() * (BETWEEN[1] - BETWEEN[0]);
   }
 
-  /** Where the rope goes on the car: the middle of its back, or the end of its trailer. */
-  function hookOf(state, body) {
+  /** Where the rope goes on the car: the middle of its back, the end of its trailer, or a tow truck's hook on its boom. */
+  function hookOf(state, body, car) {
     const f = { x: -Math.sin(state.heading), z: -Math.cos(state.heading) };
     const { trailer } = body;
     if (trailer) {
       const back = { x: -Math.sin(trailer.heading), z: -Math.cos(trailer.heading) };
       return { x: trailer.x - back.x * trailer.length, z: trailer.z - back.z * trailer.length };
     }
-    return { x: state.x - f.x * body.rear, z: state.z - f.z * body.rear };
+    const behind = car.spec.boom?.hook[2] ?? body.rear;
+    return { x: state.x - f.x * behind, z: state.z - f.z * behind };
+  }
+
+  /** How high above the ground the rope is tied on the car: on a tow truck, at the hook on its boom. */
+  const hookHeight = car => (car.spec.boom && !car.trailer ? car.spec.boom.hook[1] : HOOK_HEIGHT);
+
+  /** Where a tow truck's wheel-lift takes up a car's front wheels, when it is out; null for any other car, or one with a trailer. */
+  function liftOf(state, car) {
+    if (!car.spec.lift || car.trailer) return null;
+    const behind = car.spec.lift.cradle[1];
+    return { x: state.x + Math.sin(state.heading) * behind, z: state.z + Math.cos(state.heading) * behind };
   }
 
   function place(dt, player) {
@@ -405,12 +426,15 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     }
   }
 
-  /** Lays the rope from the car's hook to the eye on the traveller: `eyeY` is how high that is, while it is on. */
-  function layRope(state, eye, eyeY) {
+  /**
+   * Lays the rope from the car's hook to the eye on the traveller: `eyeY` is how high that is, and
+   * `height` how high the hook is above the ground, while it is on.
+   */
+  function layRope(state, eye, eyeY, height = HOOK_HEIGHT) {
     rope.mesh.visible = state.shown;
     if (!state.shown) return;
     const { hook } = state;
-    const hookY = state.attached ? drivingHeight(hook.x, hook.z) + HOOK_HEIGHT : terrainHeight(hook.x, hook.z) + 0.04;
+    const hookY = state.attached ? drivingHeight(hook.x, hook.z) + height : terrainHeight(hook.x, hook.z) + 0.04;
     const endY = state.attached ? eyeY : terrainHeight(eye.x, eye.z) + 0.04;
     // Falling, both ends come down to the ground.
     const k = state.fall;
@@ -419,18 +443,21 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     rope.lay(from, to, state.length);
   }
 
-  function placeRope() {
+  function placeRope(car) {
     const { rescue: r } = active;
     const bodyY = (active.helper ? active.patch : active.vehicle.root).position.y;
-    layRope(r.rope, r.rope.attached ? towEye(r) : r.rope.end, bodyY + EYE_HEIGHT);
+    layRope(r.rope, r.rope.attached ? towEye(r) : r.rope.end, bodyY + EYE_HEIGHT, hookHeight(car));
   }
 
   /** Moves the broken-down car on, and what goes with it, after the car has been driven for the step. */
   function updateTow(dt, state, car, trailer, busy) {
     const { tow, vehicle } = active;
     const body = bodyOf(car, trailer);
-    const hook = hookOf(state, body);
-    stepTow(tow, state, hook, dt, { busy });
+    // A tow truck takes it up on its wheel-lift, winding it in on the rope from its boom.
+    const lift = liftOf(state, car);
+    const hook = hookOf(state, body, car);
+    stepTow(tow, state, lift ?? hook, dt, { busy, lift: Boolean(lift) });
+    if (tow.mode === 'lift') tow.rope.hook = hook;
     // A car on tow goes no faster than it can pull, a weaker one more slowly.
     if (tow.phase === 'towed' && state.speed > towSpeed(state.handling)) {
       const k = towSpeed(state.handling) / state.speed;
@@ -461,10 +488,12 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     vehicle.root.position.set(tow.x, pose.height + 0.06, tow.z);
     vehicle.root.rotation.set(pose.pitch, tow.heading, pose.roll, 'YXZ');
     openBonnet(vehicle, tow.bonnet);
-    const angle = Math.abs(tow.speed) > 0.2 ? steer(vehicle.steering, tow.heading, tow.speed, dt) : 0;
+    // Up on a wheel-lift its front wheels stand still, straight ahead.
+    const up = tow.seated && tow.lifted > 0;
+    const angle = Math.abs(tow.speed) > 0.2 && !up ? steer(vehicle.steering, tow.heading, tow.speed, dt) : 0;
     for (const wheel of vehicle.wheels) {
       if (wheel.front) wheel.pivot.rotation.y = angle;
-      wheel.spin.rotation.x -= (tow.speed * dt) / vehicle.radius;
+      if (!(wheel.front && up)) wheel.spin.rotation.x -= (tow.speed * dt) / vehicle.radius;
     }
     // The ring and the arrow over the bay it is to be taken to.
     bayMarks.group.visible = workshop.shown;
@@ -477,11 +506,13 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
         workshop.z,
       );
     }
-    // Round the body: not into the player's car while it rolls in beside it.
+    // Round the body: not into the player's car while it rolls in beside it, nor while it is
+    // wound in to a wheel-lift or carried on one, right behind the truck.
     colliders.length = 0;
     points.length = 0;
     glow.visible = false;
-    if (near && !(tow.phase === 'arriving' && Math.hypot(state.x - tow.x, state.z - tow.z) < 6)) {
+    const lifting = tow.mode === 'lift' && (tow.phase === 'towed' || tow.lifted > 0);
+    if (near && !lifting && !(tow.phase === 'arriving' && Math.hypot(state.x - tow.x, state.z - tow.z) < 6)) {
       colliders.push(...circlesOf(tow.x, tow.z, tow.heading, vehicle.along));
     }
     if (tow.phase === 'towed' || tow.phase === 'arriving') {
@@ -499,7 +530,47 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
       glow.material.opacity = (0.15 + level * 0.65) * THREE.MathUtils.smoothstep(distance, 25, 90);
     }
     const nose = noseOf(tow);
-    layRope(tow.rope, tow.rope.attached ? nose : tow.rope.end, vehicle.root.position.y + EYE_HEIGHT);
+    layRope(tow.rope, tow.rope.attached ? nose : tow.rope.end, vehicle.root.position.y + EYE_HEIGHT, hookHeight(car));
+  }
+
+  /**
+   * Puts a broken-down car up on a tow truck's wheel-lift where the truck is drawn (`car`, once it
+   * has been moved for the frame): its front wheels in the forks as they are drawn, and its back
+   * wheels on the ground a wheelbase behind, along the way it faces. Let go of before the lift is
+   * down, its front comes down where it is as the lift does.
+   */
+  function drawLifted(car) {
+    const { tow, vehicle } = active;
+    if (!vehicle.root.visible || !(tow.lifted > 0)) return;
+    const zs = vehicle.wheels.map(wheel => wheel.pivot.position.z);
+    const [frontZ, backZ] = [Math.min(...zs), Math.max(...zs)];
+    const wheelbase = backZ - frontZ;
+    const { radius } = vehicle;
+    const h = tow.heading;
+    const [sin, cos] = [Math.sin(h), Math.cos(h)];
+    let x = tow.x - sin * frontZ;
+    let z = tow.z - cos * frontZ;
+    let frontY;
+    if (tow.seated && car.liftSeat(radius, seat)) {
+      x = seat.x + tow.offset.x;
+      z = seat.z + tow.offset.z;
+      frontY = Math.max(seat.y, drivingHeight(x, z) + 0.06 + radius);
+      raised = frontY - (drivingHeight(x, z) + 0.06 + radius);
+    } else frontY = drivingHeight(x, z) + 0.06 + radius + raised * (1 - Math.cos(Math.PI * tow.lifted)) * 0.5;
+    // The back wheels a wheelbase behind, nearer as the front rises, resting on the ground.
+    let pitch = 0;
+    let backY = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      const run = wheelbase * Math.cos(pitch);
+      reach.set(x + sin * run, 0, z + cos * run);
+      backY = drivingHeight(reach.x, reach.z) + 0.06 + radius;
+      pitch = Math.asin(THREE.MathUtils.clamp((frontY - backY) / wheelbase, -0.6, 0.6));
+    }
+    const { roll } = chassisPose(tow.x, tow.z, h, drivingHeight);
+    vehicle.root.rotation.set(pitch, h, roll, 'YXZ');
+    // The root is where the back axle's middle, turned with the car, puts it.
+    from.set(0, radius, backZ).applyEuler(vehicle.root.rotation);
+    vehicle.root.position.set(reach.x - from.x, backY - from.y, reach.z - from.z);
   }
 
   return {
@@ -513,6 +584,22 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     workshop,
     /** True while a car is on the rope behind the player's, for the camera to make room for. */
     towing: () => active?.tow?.phase === 'towed',
+    /**
+     * What a tow truck's fittings do: how far its wheel-lift is out (`lift`, 0 folded to 1 out) and
+     * up (`raise`, 0 on the ground to 1 carrying a car), and whether its beacons turn (`beacon`),
+     * while it has a car in tow or a traveller on its rope.
+     */
+    rig() {
+      const tow = active?.tow;
+      rigging.lift = tow?.deploy ?? 0;
+      rigging.raise = tow?.lifted ?? 0;
+      rigging.beacon = Boolean(tow ? tow.phase === 'towed' || tow.lifted > 0 : active?.rescue.rope.attached);
+      return rigging;
+    },
+    /** Draws a broken-down car up on the wheel-lift where the truck now is: call it once the car has been drawn. */
+    draw(car) {
+      if (active?.tow) drawLifted(car);
+    },
     /**
      * Brings a traveller out now, whatever the clock says (for the screenshots and the browser
      * tests): `index` in the list of spots of `kind`, which is the ditches' by default.
@@ -533,6 +620,10 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
             heading: active.tow.heading,
             speed: active.tow.speed,
             rope: active.tow.rope.attached,
+            mode: active.tow.mode,
+            seated: active.tow.seated,
+            lifted: +active.tow.lifted.toFixed(2),
+            deploy: +active.tow.deploy.toFixed(2),
             bay: active.tow.bay?.id ?? null,
             bonnet: +active.tow.bonnet.toFixed(2),
             colliders: colliders.length,
@@ -580,7 +671,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
         return;
       }
       const body = bodyOf(car, trailer);
-      const hook = hookOf(state, body);
+      const hook = hookOf(state, body, car);
       const { rescue: r } = active;
       stepRescue(r, state, hook, dt, { handling: state.handling, others, busy });
       // Pulling, the car is held to a crawl.
@@ -612,7 +703,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
       mark.x = r.spot.x;
       mark.z = r.spot.z;
       place(dt, state);
-      placeRope();
+      placeRope(car);
     },
   };
 }
