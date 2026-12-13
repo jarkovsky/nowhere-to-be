@@ -130,7 +130,10 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
 
   function measure() {
     const rect = view.getBoundingClientRect();
-    box = { left: rect.left, top: rect.top, width: Math.max(1, rect.width), height: Math.max(1, rect.height) };
+    // Its size as laid out, not as drawn: the menu pops in from a little smaller, and a map opened while
+    // it does so would otherwise be drawn for a smaller screen than it has, and a tap on a picture missed.
+    const [wide, high] = [view.clientWidth || rect.width, view.clientHeight || rect.height];
+    box = { left: rect.left, top: rect.top, width: Math.max(1, wide), height: Math.max(1, high) };
     ratio = Math.min(devicePixelRatio || 1, 2);
     // Setting a canvas's size wipes it, so only when it has changed.
     const [width, height] = [Math.round(box.width * ratio), Math.round(box.height * ratio)];
