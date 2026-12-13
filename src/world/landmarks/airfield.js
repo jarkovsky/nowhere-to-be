@@ -6,6 +6,7 @@ import { AIRFIELD } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { buildWindsock } from './windsock.js';
+import { archAt, roofOverBox } from '../roofs.js';
 
 const ASPHALT = '#6c6e69';
 /** Lamps, the beacon and the windsock are too small to make out from further away than this. */
@@ -203,9 +204,30 @@ export function buildAirfield(scene, obstacles) {
   beacon.add(beams);
   details.add(beacon);
 
+  // The roofs the camera keeps under: the curve of the hangar's roof inside the frame round its
+  // front, and the top of the door in the front wall, where it comes in.
+  const vaultAt = archAt(radius - 0.3, base);
+  const vault = roofOverBox({
+    x: hx,
+    z: hz,
+    halfX: length / 2,
+    halfZ: radius,
+    floor: y,
+    height: (lx, lz) => vaultAt(lz),
+  });
+  const doorway = roofOverBox({
+    x: hx + length / 2 - 0.2,
+    z: hz,
+    halfX: 0.5,
+    halfZ: radius,
+    floor: y,
+    height: () => y + door.height + 0.25,
+  });
+
   return {
     /** The hangar roof, which the camera must not pass through. */
     occluders: [hangarMesh],
+    roofs: [vault, doorway],
     update(time, night, player) {
       details.visible = !player || Math.hypot(player.x - rx, player.z - (z0 + z1) / 2) < DETAIL_RANGE;
       if (!details.visible) return;

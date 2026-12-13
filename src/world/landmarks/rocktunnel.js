@@ -10,6 +10,7 @@ import { rockMaterial } from '../rocks.js';
 import { ROOFED, TUNNEL_AT } from '../rockplan.js';
 import { StoneBuilder } from '../sandstone.js';
 import { terrainHeight } from '../terrain.js';
+import { roofAlong } from '../roofs.js';
 
 const LOOP = ROCKTOWN.paths.loop;
 /** Half the width inside between the walls, how high the walls stand before the roof leans in, and the ridge's height. */
@@ -125,5 +126,19 @@ export function buildRockTunnel(group, obstacles) {
     });
     obstacles.push({ ax: c.x, az: c.z, bx: d.x, bz: d.z, radius: 1.9 });
   }
-  return { occluders: [mesh] };
+  // The roof the camera keeps under: the undersides of the leaning slabs, which rise from the walls
+  // to meet under the capstone, a little lower for the slabs' tilt and the lumps in the stone.
+  const run = HALF + 0.9;
+  const rise = RIDGE - WALL_HIGH + 0.4;
+  const lean = Math.atan2(rise, run);
+  const slab = (across, middle = run / 2 + 0.25) =>
+    WALL_HIGH + rise / 2 + 0.55 + (middle - across) * Math.tan(lean) - 0.95 / Math.cos(lean);
+  const roof = roofAlong(LOOP, {
+    from: TUNNEL_AT - ROOFED - 0.5,
+    to: TUNNEL_AT + ROOFED + 0.5,
+    half: HALF + 0.3,
+    floor: () => floor,
+    height: across => Math.min(RIDGE - 0.4, slab(Math.abs(across))) - 0.15,
+  });
+  return { occluders: [mesh], roofs: [roof] };
 }

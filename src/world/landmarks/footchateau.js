@@ -12,6 +12,7 @@ import { FOOTHILLS, FOOT_TOWN } from '../layout.js';
 import { PartsBuilder, hipRoof } from '../build.js';
 import { terrainHeight } from '../terrain.js';
 import { framer } from './frame.js';
+import { archAt, roofOverBox } from '../roofs.js';
 import { STONE, createGlowMaterial, roundTree, window } from './footkit.js';
 import { createRig, pose } from './rig.js';
 
@@ -451,7 +452,20 @@ export function buildFootChateau(group, obstacles) {
   place();
   show.settle();
 
+  // The roof the camera keeps under: the gateway's arch, through the front range under the tower.
+  const floor = at(0, 0, 0).y;
+  const arch = archAt(gate, gateHeight - gate);
+  const passage = roofOverBox({
+    ...local(0, (court + RANGE.outer) / 2),
+    halfX: gate,
+    halfZ: (RANGE.outer - court) / 2 + 0.1,
+    rotation: frame.rotation,
+    floor,
+    height: lx => floor + arch(lx),
+  });
+
   return {
+    roofs: [passage],
     update(dt, night, player) {
       lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.6;
       if (player) {

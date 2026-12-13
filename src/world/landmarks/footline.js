@@ -9,6 +9,7 @@ import { FOOT_CROSSING_REACH, footRailLevel, terrainHeight } from '../terrain.js
 import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
 import { buildCrossing, layPanels, layTrack, tracksideOf } from './railway.js';
+import { archAt, roofOverBox } from '../roofs.js';
 
 const { railway, tunnels, viaduct, crossings } = FOOTHILLS;
 const LOOP = railway.length;
@@ -346,6 +347,22 @@ function viaduct_(group, obstacles) {
       base: Math.min(VIADUCT.deck(0), VIADUCT.deck(length)) - 1.8,
     });
   }
+  // The arches a car can drive under are roofs the camera keeps under, through the deck's width and the rings on its faces.
+  const arch = archAt(radius, spring);
+  const roofs = spans
+    .filter(span => span.open)
+    .map(span => {
+      const middle = frame(span.middle);
+      return roofOverBox({
+        ...middle,
+        halfX: deckWidth / 2 + 0.3,
+        halfZ: (span.u1 - span.u0) / 2,
+        rotation: VIADUCT.ry,
+        floor: terrainHeight(middle.x, middle.z),
+        height: (lx, lz) => arch(lz),
+      });
+    });
+  return { roofs };
 }
 export { viaduct_ as buildFootViaduct };
 

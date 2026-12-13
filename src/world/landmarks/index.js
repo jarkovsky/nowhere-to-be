@@ -210,15 +210,17 @@ function* landmarkSlices(scene, obstacles) {
   yield 'vallavik';
   // Each of the lakeland's long bridges on its own, as they stand far apart.
   const spanOccluders = [];
-  for (const span of SPANS)
-    spanOccluders.push(
-      ...own(
-        `span-${span.id}`,
-        (group, list) => buildSpan(span, group, list),
-        0,
-        span.laid === 'rocktown' ? 1000 : SIGHT,
-      ).occluders,
+  const spanRoofs = [];
+  for (const span of SPANS) {
+    const built = own(
+      `span-${span.id}`,
+      (group, list) => buildSpan(span, group, list),
+      0,
+      span.laid === 'rocktown' ? 1000 : SIGHT,
     );
+    spanOccluders.push(...built.occluders);
+    spanRoofs.push(...built.roofs);
+  }
   own('shallows', buildShallows);
   const castle = own('castle', buildCastle);
   yield 'lakeland';
@@ -245,7 +247,7 @@ function* landmarkSlices(scene, obstacles) {
   // portals from afar and its three level crossings.
   for (let k = 0; k < FOOT_TRACK_SECTORS; k++) own(`foottrack-${k}`, buildFootTrack(k), 0, 450);
   for (let k = 0; k < FOOT_LINESIDE_SECTORS; k++) own(`footside-${k}`, buildFootLineside(k), 0, 170);
-  own('footviaduct', buildFootViaduct, 0, 1000);
+  const footViaduct = own('footviaduct', buildFootViaduct, 0, 1000);
   own('footportals', buildFootPortals, 0, 700);
   const footStation = own('footstation', buildFootStation, 0, 400);
   // The steam train runs the whole loop, so its sphere takes in the land; it is drawn within a few hundred metres of it.
@@ -335,6 +337,17 @@ function* landmarkSlices(scene, obstacles) {
       ...rockTunnel.occluders,
       ...oldTunnel.occluders,
       ...spanOccluders,
+    ],
+    /** The roofs a car can drive under, which the camera keeps under (see world/roofs.js). */
+    roofs: [
+      ...tunnel.roofs,
+      ...vallavik.roofs,
+      ...rockTunnel.roofs,
+      ...oldTunnel.roofs,
+      ...spanRoofs,
+      ...airfield.roofs,
+      ...footViaduct.roofs,
+      ...footChateau.roofs,
     ],
     /** The level crossing: where traffic waits, and the barriers while they are down. */
     crossing,

@@ -14,6 +14,7 @@ import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { groundMaterial } from '../detail.js';
 import { colorAsGround } from '../groundcolor.js';
 import { bat } from '../critterparts.js';
+import { archAt as roofArch, roofAlong } from '../roofs.js';
 
 const { oldLine: LINE, oldTunnel: SITE } = FOOTHILLS;
 /** Half the length of the roofed bore, and how far the portal's face stands beyond it. */
@@ -650,5 +651,15 @@ export function buildOldTunnel(group, obstacles) {
     obstacles.push({ x: p.x, z: p.z, halfX: 4.9, halfZ: reach, rotation: yaw, radius: 0 });
   }
   const bats = createBats(group);
-  return { occluders: [mound, inside], update: bats.update };
+  // The roof the camera keeps under: the lining from one portal's face to the other's, no higher
+  // than the bottom of the lamps that hang from its crown.
+  const lining = roofArch(HALF, SPRING);
+  const roof = roofAlong(LINE, {
+    from: SITE.s - HALF_LENGTH - FACE,
+    to: SITE.s + HALF_LENGTH + FACE,
+    half: HALF + 0.05,
+    floor: s => floorAt(s - SITE.s),
+    height: across => Math.min(lining(across), CROWN - 1),
+  });
+  return { occluders: [mound, inside], roofs: [roof], update: bats.update };
 }

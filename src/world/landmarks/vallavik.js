@@ -15,6 +15,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { groundMaterial } from '../detail.js';
 import { colorAsGround } from '../groundcolor.js';
+import { archAt, roofAlong, roofOverDisc } from '../roofs.js';
 
 const { x: CX, z: CZ, hall, bore, arms, level, face } = VALLAVIK;
 
@@ -705,5 +706,32 @@ export function buildVallavik(scene, obstacles) {
     segment(at(a), at(b), 1);
   }
 
-  return { occluders: [mountain, inside] };
+  return { occluders: [mountain, inside], roofs: buildRoofs() };
+}
+
+/**
+ * The roofs the camera keeps under: each bore from just outside its portal's concrete ring to a
+ * little into the hall, no higher than the bottom of the lamps along its crown, and the hall's
+ * dome, taken a little lower and narrower than it is for the roughness of the rock.
+ */
+function buildRoofs() {
+  const arch = archAt(bore.radius, bore.spring);
+  const bores = arms.map(arm =>
+    roofAlong(arm.path, {
+      from: arm.portalS - 1.5,
+      to: arm.hallS + 2,
+      half: bore.radius + 0.25,
+      floor: s => terrainHeight(arm.path.at(s).x, arm.path.at(s).z),
+      height: u => Math.min(arch(u), CROWN - 0.3),
+    }),
+  );
+  const inner = hall.radius - 1.8;
+  const dome = roofOverDisc({
+    x: CX,
+    z: CZ,
+    radius: hall.radius,
+    floor: level,
+    height: r => level + hall.wall - 1.2 + (hall.height - hall.wall) * Math.sqrt(1 - Math.min(1, r / inner) ** 2),
+  });
+  return [...bores, dome];
 }

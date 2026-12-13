@@ -7,6 +7,7 @@ import { ROAD, TUNNEL } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, flatMaterial, triangleGeometry } from '../build.js';
 import { rockMaterial, softenRock } from '../rocks.js';
+import { archAt, roofAlong } from '../roofs.js';
 
 const RINGS = 20;
 const ARCH_STEPS = 12;
@@ -191,8 +192,17 @@ export function buildTunnel(scene, obstacles) {
   }
 
   const entrance = frames[0];
+  // The roof the camera keeps under: the bore, from the outer face of one ring of voussoirs to the other's.
+  const roof = roofAlong(ROAD, {
+    from: TUNNEL.s - TUNNEL.length / 2 - 0.8,
+    to: TUNNEL.s + TUNNEL.length / 2 + 0.8,
+    half: TUNNEL.radius + 0.25,
+    floor: s => terrainHeight(ROAD.at(s).x, ROAD.at(s).z),
+    height: archAt(TUNNEL.radius, SPRING),
+  });
   return {
     occluders: [mountain, liningMesh],
+    roofs: [roof],
     portal: { ...toWorld(entrance, 0, SPRING + TUNNEL.radius + 2.2), yaw: Math.atan2(entrance.dx, entrance.dz) },
   };
 }
