@@ -86,6 +86,7 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
   // How much higher round the car the camera is held to see it over the ground, in radians.
   let rise = 0;
   // The occluders, each with its bounds in the world and, once a ray first comes near it, its pieces.
+  // More may be added to the list later, as the places far from the start are built.
   const solids = occluders.map(mesh => ({ mesh, sphere: null, pieces: null }));
 
   /** Shortens the boom so nothing solid sits between the car and the camera. */
@@ -97,6 +98,8 @@ export function createChaseCamera(camera, { occluders, groundHeight }) {
     raycaster.far = length;
     const { ray } = raycaster;
     hits.length = 0;
+    while (solids.length < occluders.length)
+      solids.push({ mesh: occluders[solids.length], sphere: null, pieces: null });
     for (const solid of solids) {
       solid.sphere ??= boundsOf(solid.mesh);
       // Past the occluder's bounds, or beyond the camera, the ray can't meet it.

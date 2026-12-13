@@ -27,18 +27,58 @@ async function open(options) {
 try {
   console.log('Loading');
   {
-    // The title is on the screen with a car on its trail and the play button waiting, before the game is built.
+    // The picture of the world is behind the title before any of the game is built, with no play
+    // button yet; once the world is built it fades in over the picture, and the play button with it.
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const early = await context.newPage();
     early.on('pageerror', error => errors.push(error.message));
     await early.goto(server.url, { waitUntil: 'commit' });
-    await early.locator('#loading').waitFor({ state: 'visible' });
-    assert.ok(await early.locator('#play').isDisabled(), 'the play button waits while the game is built');
-    assert.ok(await early.locator('#loading .car').isVisible(), 'the car is on the trail');
-    step('shows the car on its trail with the play button waiting, before the game is built');
+    // Once the picture is in, and the page's styles (which the dev server brings in with its scripts).
+    await early.waitForFunction(
+      () =>
+        document.querySelector('.view img')?.naturalWidth > 0 &&
+        getComputedStyle(document.getElementById('title-screen')).position === 'fixed',
+      null,
+      { timeout: 30000 },
+    );
+    const waiting = await early.evaluate(() => ({
+      disabled: document.getElementById('play').disabled,
+      shown: getComputedStyle(document.getElementById('play')).opacity,
+      world: getComputedStyle(document.getElementById('world')).opacity,
+      picture: document.querySelector('.view img').getBoundingClientRect().width,
+    }));
+    assert.ok(waiting.disabled, 'the play button waits while the game is built');
+    assert.equal(waiting.shown, '0', 'the play button is not shown yet');
+    assert.equal(waiting.world, '0', 'the world is not shown yet');
+    assert.ok(waiting.picture >= 1280, 'the picture covers the screen');
+    step('shows the picture of the world behind the title before the game is built');
     await built(early);
-    await early.locator('#loading').waitFor({ state: 'hidden', timeout: 30000 });
-    step('puts the trail away once the play button can be pressed');
+    await early.locator('.view').waitFor({ state: 'detached', timeout: 10000 });
+    assert.equal(await early.evaluate(() => getComputedStyle(document.getElementById('world')).opacity), '1');
+    assert.equal(await early.evaluate(() => getComputedStyle(document.getElementById('play')).opacity), '1');
+    step('fades the world in over it, and the play button with it');
+    // The places far from the start are built while the title waits.
+    await early.waitForFunction(() => window.__game.waiting() === 0, null, { timeout: 60000 });
+    await early.getByRole('button', { name: 'Play' }).click();
+    assert.equal((await state(early)).mode, 'driving');
+    step('builds the far places while the title waits, and plays');
+    await context.close();
+  }
+  {
+    // Played at once, with the far places still to be built, a jump across the map builds them first.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const quick = await context.newPage();
+    quick.on('pageerror', error => errors.push(error.message));
+    await quick.goto(server.url);
+    await built(quick);
+    const left = await quick.evaluate(() => {
+      document.getElementById('play').click();
+      return window.__game.waiting();
+    });
+    assert.equal((await state(quick)).mode, 'driving');
+    assert.ok(await quick.evaluate(() => window.__game.travel('rocktown')));
+    assert.equal(await quick.evaluate(() => window.__game.waiting()), 0);
+    step(`a jump across the map builds whatever far places are left (${left} here) before the car lands`);
     await context.close();
   }
 

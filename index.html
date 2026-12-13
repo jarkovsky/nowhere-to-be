@@ -20,9 +20,43 @@
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Nowhere to Be</title>
-    <!-- The title screen's car, asked for at once so it is there with the title. -->
-    <link rel="preload" as="image" href="/loading/car.webp" fetchpriority="high" />
-    <link rel="preload" as="image" href="/loading/wheel.webp" />
+    <!-- The picture of the world behind the title, asked for first so it is there with the title. -->
+    <link rel="preload" as="image" href="/title/landscape.webp" media="(orientation: landscape)" fetchpriority="high" />
+    <link rel="preload" as="image" href="/title/portrait.webp" media="(orientation: portrait)" fetchpriority="high" />
+    <!-- Enough to put the picture on the screen before anything else has loaded; the rest is in style.css. -->
+    <style>
+      /* Where the picture can't be shown: the colours of its hazy sky and its meadows. */
+      html {
+        background: linear-gradient(#bdb1b1, #b39a88 22%, #9c7853 38%, #95693a) #b39a88;
+      }
+      /* The picture slowly drifts while the world is built, and the world fades in over it (see title.js). */
+      .stage {
+        position: fixed;
+        inset: 0;
+        animation: drift 36s cubic-bezier(0.25, 0.55, 0.35, 1) both;
+      }
+      .view img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      #world,
+      .title-screen .play-button {
+        opacity: 0;
+      }
+      @keyframes drift {
+        from {
+          transform: scale(1.07) translateX(-1%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .stage {
+          animation: none;
+        }
+      }
+    </style>
     <!-- The fonts are asked for without holding up the first paint; the title is drawn in a plain face until they arrive. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -34,34 +68,38 @@
     />
   </head>
   <body>
-    <canvas id="world" aria-label="A little car in a mountain valley"></canvas>
+    <div class="stage">
+      <!-- The world as the title shows it, made by scripts/titleview.mjs: on the screen before any script has run. -->
+      <picture class="view">
+        <source media="(orientation: portrait)" srcset="/title/portrait.webp" />
+        <img src="/title/landscape.webp" alt="" fetchpriority="high" onerror="this.hidden = true" />
+      </picture>
+      <canvas id="world" aria-label="A little car in a mountain valley"></canvas>
+    </div>
     <div class="shade" aria-hidden="true"></div>
 
     <main id="title-screen" class="title-screen">
       <h1 class="logo">Nowhere <span>to Be</span></h1>
-      <!-- The off-roader driving to the flag as the game is built: here so it is on the screen before any script runs. -->
-      <div id="loading" class="loading" aria-hidden="true">
-        <div class="trail">
-          <svg class="trail-flag" viewBox="0 0 24 40">
-            <path d="M5 4v34" stroke="#737e73" stroke-width="3" stroke-linecap="round" />
-            <path d="M7 5 22 11 7 17z" fill="#e5bb56" />
-          </svg>
-          <div id="trail-run" class="trail-run">
-            <div class="car">
-              <i class="dust"></i><i class="dust"></i><i class="dust"></i>
-              <img class="car-body" src="/loading/car.webp" alt="" width="517" height="340" decoding="sync" />
-              <img class="wheel rear" src="/loading/wheel.webp" alt="" width="134" height="134" decoding="sync" />
-              <img class="wheel front" src="/loading/wheel.webp" alt="" width="134" height="134" decoding="sync" />
-            </div>
-          </div>
-        </div>
-      </div>
+      <!-- Shown once the world is built and fading in. -->
       <button id="play" class="play-button big" aria-label="Play" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M8.6 6.3v11.4a1.1 1.1 0 0 0 1.7.95l8.9-5.7a1.1 1.1 0 0 0 0-1.9l-8.9-5.7a1.1 1.1 0 0 0-1.7.95Z" />
         </svg>
       </button>
-      <p id="title-hint" class="title-hint">Arrow keys or WASD to drive</p>
+      <p
+        id="title-hint"
+        class="title-hint"
+        data-touch="Tilt to steer. The car drives itself; the pedal brakes and reverses."
+      >
+        Arrow keys or WASD to drive
+      </p>
+      <script>
+        // On a touch screen the hint is the one for a touch screen from the first paint (see ready in ui.js).
+        if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) {
+          const hint = document.getElementById('title-hint');
+          hint.textContent = hint.dataset.touch;
+        }
+      </script>
     </main>
 
     <div id="hud" class="hud" hidden>

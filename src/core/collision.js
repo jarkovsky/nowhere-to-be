@@ -75,7 +75,7 @@ export function createObstacleIndex(obstacles) {
   const cells = new Map();
   // One number for each cell, no two cells sharing one, out to half a million metres either way.
   const key = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
-  for (const obstacle of obstacles) {
+  const add = obstacle => {
     const box = bounds(obstacle);
     for (let cx = Math.floor(box.minX / CELL); cx <= Math.floor(box.maxX / CELL); cx++) {
       for (let cz = Math.floor(box.minZ / CELL); cz <= Math.floor(box.maxZ / CELL); cz++) {
@@ -84,9 +84,14 @@ export function createObstacleIndex(obstacles) {
         cells.get(k).push(obstacle);
       }
     }
-  }
+  };
+  for (const obstacle of obstacles) add(obstacle);
   const found = new Set();
   return {
+    /** Adds obstacles to the index: those of a place built after the game has started. */
+    add(more) {
+      for (const obstacle of more) add(obstacle);
+    },
     /**
      * Obstacles whose bounds may touch a circle at (x, z), for something whose wheels are at
      * height `y`: on the ground, unless it says otherwise. One switched `off` is left out.

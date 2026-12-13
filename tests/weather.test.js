@@ -61,8 +61,9 @@ test('the sky has a morning mist that burns off, and none at night or noon', () 
     for (let t = 0; t < 30; t += 0.5) sky.update(0.5, HOME, false);
     return sky.getState().mist;
   };
-  assert.equal(mist('day'), 0);
-  assert.equal(mist('night'), 0);
+  // The sky starts in the morning's mist, which then eases away to nothing.
+  assert.ok(mist('day') < 0.001);
+  assert.ok(mist('night') < 0.001);
   // Auto, an hour before the sun clears the hills, and again when it is high.
   sky.setTime(300);
   const early = mist('auto');

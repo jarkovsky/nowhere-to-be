@@ -162,6 +162,8 @@ export function createAtmosphere(scene, sun, ambient) {
   let winter = 0;
   // And how far into the Lofoten coast, the same way.
   let coast = 0;
+  // The sky starts as it is at that time, so the title shows from its first frame what it goes on showing.
+  ({ day, sunset, rain, blizzard, mist } = skyConditions(time));
 
   const dome = createSkyDome(scene.fog.color);
   scene.add(dome);

@@ -7,6 +7,7 @@ import { CAR_COLORS } from '../vehicles/car.js';
 import { COLORS, DECORATIONS, VEHICLES } from '../core/journal.js';
 import { roofArt } from './art.js';
 import { badgeMarkup } from './mapart.js';
+import { leaveTitle } from './title.js';
 
 const $ = id => document.getElementById(id);
 
@@ -233,10 +234,11 @@ export function createUI({ journal, pictures, on }) {
     ready(touch) {
       $('play').disabled = false;
       document.body.classList.toggle('touch', touch);
-      if (touch) $('title-hint').textContent = 'Tilt to steer. The car drives itself; the pedal brakes and reverses.';
+      if (touch) $('title-hint').textContent = $('title-hint').dataset.touch;
     },
     startPlaying() {
       document.body.classList.add('playing');
+      leaveTitle();
       $('title-screen').hidden = true;
       $('hud').hidden = false;
       $('touch-controls').hidden = false;
