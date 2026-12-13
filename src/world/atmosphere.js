@@ -369,7 +369,8 @@ vec3 transformed = vec3(
       rainfall: rainfall * (1 - shelter),
       wetness,
       mist,
-      blizzard: storm,
+      // And the blizzard's wind as the car hears it: none of it underground.
+      blizzard: storm * (1 - shelter),
     }),
     setTime(seconds) {
       time = seconds;
@@ -563,8 +564,8 @@ vec3 transformed = vec3(
         snowGeometry.attributes.position.needsUpdate = true;
       }
 
-      blizzardFlakes.visible = storm > 0.02;
-      blizzardFlakes.material.opacity = Math.min(1, storm * 1.5) * 0.95;
+      blizzardFlakes.visible = storm * open > 0.02;
+      blizzardFlakes.material.opacity = Math.min(1, storm * 1.5) * 0.95 * open;
       if (blizzardFlakes.visible) {
         // How far the wind has carried the air by now: it gusts, so it is the sum of its speeds.
         storming.carried.value = 6 * time - 5 * Math.cos(time * 0.5);

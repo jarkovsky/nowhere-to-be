@@ -375,11 +375,15 @@ test('the mine: a level floor at the mine floor from portal to portal, with room
   const yard = M.mineYard;
   assert.ok(Math.min(yard.halfX, yard.halfZ) * 2 >= 40 && Math.max(yard.halfX, yard.halfZ) * 2 >= 60);
   const [cos, sin] = [Math.cos(yard.rotation), Math.sin(yard.rotation)];
+  // The yard was left level for the mine, which builds its headframe, sheds and heap on it.
+  const yardOwn = new Set(scene.getObjectByName('mtnyard').userData.obstacles);
   for (let lx = -yard.halfX; lx <= yard.halfX; lx += 4) {
     for (let lz = -yard.halfZ; lz <= yard.halfZ; lz += 4) {
       const [x, z] = [yard.x + lx * cos + lz * sin, yard.z - lx * sin + lz * cos];
       assert.ok(Math.abs(terrainHeight(x, z) - mine.floor) < 0.1, `the yard at ${lx}, ${lz}`);
-      for (const o of solid.near(x, z, 1)) assert.equal(penetration(x, z, 0.5, o), null, `in the yard at ${lx}, ${lz}`);
+      for (const o of solid.near(x, z, 1)) {
+        if (!yardOwn.has(o)) assert.equal(penetration(x, z, 0.5, o), null, `in the yard at ${lx}, ${lz}`);
+      }
     }
   }
   for (const p of M.railBed.samples) assert.ok(Math.abs(terrainHeight(p.x, p.z) - mine.floor) < 0.1, 'the rail bed');
