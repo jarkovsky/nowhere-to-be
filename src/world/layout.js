@@ -3382,11 +3382,15 @@ export const MOUNTAINS = (() => {
     30,
   ).points.slice(0, -1);
   const summitTrack = createPath(world([...toSummit, ...spiral.slice(3)]));
-  /** The way round the lake, `off(angle)` metres out from its shore, a whole turn from `from`. */
+  /**
+   * The way round the lake, `off(angle)` metres out from its shore, a whole turn from `from`, turning
+   * the way that carries straight on from the way down to it, so that where it comes round to itself
+   * again it joins it as a fork in the track rather than in a hairpin.
+   */
   const round = (off, from) => {
     const points = [];
     for (let k = 0; k <= 48; k++) {
-      const angle = from + (Math.PI * 2 * k) / 48;
+      const angle = from - (Math.PI * 2 * k) / 48;
       points.push(fromShore(Math.sin(angle), Math.cos(angle), off(angle)));
     }
     return points;
