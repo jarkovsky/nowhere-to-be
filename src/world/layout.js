@@ -4144,6 +4144,18 @@ export const STUCK_LORRIES = [
       heading: headingOf(fx, fz),
     };
   })(),
+  // In the lay-by on the mountains' road, nose first into the drift at its back, turned a little up the road.
+  (() => {
+    const road = MOUNTAINS.road;
+    const { s, side } = MOUNTAINS.layBy;
+    const [back, yaw, half] = [8, 10, 4.3];
+    const middle = road.at(s);
+    const eye = road.offset(s, side * back);
+    const [ox, oz] = [(eye.x - middle.x) / back, (eye.z - middle.z) / back];
+    const angle = (side * yaw * Math.PI) / 180;
+    const [fx, fz] = [ox * Math.cos(angle) - oz * Math.sin(angle), ox * Math.sin(angle) + oz * Math.cos(angle)];
+    return { id: 'mountains', path: road, s, x: eye.x + fx * half, z: eye.z + fz * half, heading: headingOf(fx, fz) };
+  })(),
 ];
 
 /**

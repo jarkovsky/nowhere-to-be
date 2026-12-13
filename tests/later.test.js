@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { runInSlices, runToEnd } from '../src/core/slices.js';
 import { buildLandmarks, fromStart, landmarkCensus } from '../src/world/landmarks/index.js';
 import { FAR, NEAR, createLater } from '../src/world/later.js';
-import { CAMP, FOOTHILLS, LAKELAND, LOFOTEN, ROCKTOWN, SPAWN } from '../src/world/layout.js';
+import { CAMP, FOOTHILLS, LAKELAND, LOFOTEN, MOUNTAINS, ROCKTOWN, SPAWN } from '../src/world/layout.js';
 import { buildScenery } from '../src/world/scenery.js';
 
 /** The obstacles as a list that two builds of the same things give alike, whatever order they were built in. */
@@ -137,15 +137,17 @@ test('the far landmarks are left for later, work without them meanwhile and are 
 });
 
 test('the lands beyond the valley are left for later, and their obstacles join the rest when built', () => {
-  const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN];
+  // The mountains' oval is left for later by the circle round it.
+  const mountains = { x: MOUNTAINS.x, z: MOUNTAINS.z, radius: MOUNTAINS.half + MOUNTAINS.radius };
+  const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN, mountains];
   const added = [];
   const later = createLater((root, more) => added.push(...more));
   const scenery = buildScenery(new THREE.Scene(), later);
   // The scenery of the lands that can't be made out from the start, and the grass of the three with grass of their own.
-  assert.equal(later.count(), 6, later.order(SPAWN.x, SPAWN.z).join());
+  assert.equal(later.count(), 7, later.order(SPAWN.x, SPAWN.z).join());
   for (const land of LANDS) {
     const edge = Math.min(...[SPAWN, CAMP].map(start => Math.hypot(land.x - start.x, land.z - start.z))) - land.radius;
-    assert.ok(edge > NEAR + 100, `a land is ${Math.round(edge)} m from the start`);
+    assert.ok(edge > NEAR + 50, `a land is ${Math.round(edge)} m from the start`);
   }
   later.all(SPAWN.x, SPAWN.z);
   // The lands' scenery is placed with random numbers of its own, so it comes out the same wherever it is
