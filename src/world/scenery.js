@@ -2716,6 +2716,19 @@ function buildHarbourScenery(scatter, obstacles) {
   obstacles.push(...solid);
 }
 
+/** Where the low posts beside the trail stand, one side of it and then the other, none on the bridge or in the tunnel. */
+export function trailPostSpots() {
+  const spots = [];
+  for (let i = 0; i < 44; i++) {
+    const s = (i / 44) * ROAD.length;
+    if (onBridge(s) || inTunnel(s)) continue;
+    const side = i % 2 ? 1 : -1;
+    const p = ROAD.offset(s, side * (ROAD_HALF_WIDTH + 1.8));
+    spots.push({ x: p.x, z: p.z, i });
+  }
+  return spots;
+}
+
 /**
  * Split-rail fence around the valley, and round the Lofoten coast wherever that is on land, and
  * low posts beside the trail.
@@ -2886,13 +2899,9 @@ function buildFences(scene, scatter) {
   scatter.add({ geometry: rail, far: rail, range: FENCE_RANGE, items: rails });
 
   const trailPosts = new PartsBuilder();
-  for (let i = 0; i < 44; i++) {
-    const s = (i / 44) * ROAD.length;
-    if (onBridge(s) || inTunnel(s)) continue;
-    const side = i % 2 ? 1 : -1;
-    const p = ROAD.offset(s, side * (ROAD_HALF_WIDTH + 1.8));
-    const y = terrainHeight(p.x, p.z);
-    trailPosts.box(0.22, 1.5, 0.22, '#a3956f', { x: p.x, y: y + 0.35, z: p.z, ry: i });
+  for (const { x, z, i } of trailPostSpots()) {
+    const y = terrainHeight(x, z);
+    trailPosts.box(0.22, 1.5, 0.22, '#a3956f', { x, y: y + 0.35, z, ry: i });
   }
   scene.add(trailPosts.mesh());
 
