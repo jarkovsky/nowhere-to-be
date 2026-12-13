@@ -8,7 +8,9 @@ import { handlingOf } from '../src/core/handling.js';
 import { VEHICLES } from '../src/core/journal.js';
 import { chassisPose } from '../src/core/suspension.js';
 import { createCar } from '../src/vehicles/car.js';
+import { WETNESS } from '../src/world/detail.js';
 import { ROUGH_GROUND, TRACKS, onRoughGround } from '../src/world/layout.js';
+import { wet as wetMud } from '../src/world/mudhole.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import { createPath, headingOf } from '../src/world/path.js';
 import { buildScenery } from '../src/world/scenery.js';
@@ -175,6 +177,38 @@ test('no grass grows on the bare ground of a stretch, and the bare ground follow
     grassy.push(bed.shape(s, 4) < 0.05 && scenery.grass.amountAt(p.x, p.z) > 0.3);
   }
   assert.ok(grassy.some(Boolean), 'grass grows on the stretch where the stream bed is not');
+});
+
+test('every log, bed and stone of a stretch, and the mud, gets wet in the rain with the ground and dries with it', () => {
+  /** The shaders `material` is drawn with, as the renderer would build them. */
+  const compiled = material => {
+    const shader = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.lambert.vertexShader,
+      fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
+    };
+    material.onBeforeCompile?.(shader);
+    return shader;
+  };
+  const wets = (material, label) => {
+    const shader = compiled(material);
+    assert.equal(shader.uniforms.wetness, WETNESS, `${label}: does not take the ground's wetness`);
+    // Darker and with the sky's sheen, the same as the ground's.
+    assert.ok(shader.fragmentShader.includes('diffuseColor.rgb *= 1.0 - wetness'), `${label}: does not darken`);
+    assert.ok(shader.fragmentShader.includes('outgoingLight += hazeColor'), `${label}: does not shine`);
+  };
+  for (const entry of ROUGH_GROUND) {
+    const group = scene.getObjectByName(entry.id);
+    assert.ok(group, `${entry.id}: not built`);
+    let meshes = 0;
+    group.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      meshes++;
+      wets(mesh.material, `${entry.id}: ${mesh.material.name || 'a mesh'}`);
+    });
+    assert.ok(meshes > 0, `${entry.id}: nothing drawn`);
+  }
+  wets(wetMud, 'the mud');
 });
 
 test('the off-roader slows to a crawl on each stretch, both ways, and drives on', () => {

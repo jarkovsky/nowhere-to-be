@@ -7,9 +7,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom, smoothstep } from '../../core/math.js';
-import { vertexColorMaterial } from '../build.js';
+import { wetsWithGround } from '../detail.js';
 import { ROUGH_GROUND, SURFACES } from '../layout.js';
-import { boulderGeometry, rockMaterial } from '../rocks.js';
+import { boulderGeometry } from '../rocks.js';
 import { ribbon } from '../scenery.js';
 import { placeBoulder, terrainHeight } from '../terrain.js';
 
@@ -21,6 +21,20 @@ const GRAVEL = '#aa9f86';
 /** How far a corner of the flat underside of a stone may stand above the ground. */
 const UNDERSIDE = 0.08;
 const EARTH = { rut: '#5f4d38', hump: '#8f7a58', verge: '#8c7a58' };
+/**
+ * The logs, the beds of earth and gravel, and the stones, flat-shaded but for the stones, as props and
+ * boulders are. Each gets wet in the rain and dries with the ground round it: the earth darkening as much
+ * as the ground, with a little less sheen so its ruts still show from a low view, and the logs and stones
+ * darkening less and shining less.
+ */
+const TIMBER = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), {
+  darken: 0.3,
+  gloss: 0.12,
+});
+const EARTH_BED = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), {
+  gloss: 0.28,
+});
+const STONE = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true }), { darken: 0.4, gloss: 0.18 });
 /** The colour of the patches of mud (see surfaces.js), and the patches. */
 const MUD_PATCH = new THREE.Color('#5b4b3a');
 const MUD_PATCHES = SURFACES.filter(patch => patch.id === 'mud');
@@ -423,9 +437,9 @@ export function buildRoughGround(scene) {
       group.add(ribbon(entry.path, half, color, { lift: 0.04, skip: s => s < from || s > to }));
     }
     for (const [geometries, material, shadows] of [
-      [stretch.timbers, vertexColorMaterial, true],
-      [stretch.beds, vertexColorMaterial, false],
-      [stretch.rocks, rockMaterial, true],
+      [stretch.timbers, TIMBER, true],
+      [stretch.beds, EARTH_BED, false],
+      [stretch.rocks, STONE, true],
     ]) {
       if (!geometries.length) continue;
       const mesh = new THREE.Mesh(mergeGeometries(geometries), material);
