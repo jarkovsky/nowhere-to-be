@@ -152,7 +152,14 @@ try {
   });
   // Under the pointer the picture grows a little, about its own middle: it stays where it is.
   await page.mouse.move(badge.x, badge.y);
-  await page.waitForTimeout(300);
+  // On a busy machine the page may take a while to get round to the pointer.
+  await page
+    .waitForFunction(
+      label => document.querySelector(`.map-place[aria-label="${label}"]`).classList.contains('hover'),
+      badge.label,
+      { timeout: 5000 },
+    )
+    .catch(() => {});
   const under = await page.evaluate(label => {
     const marker = document.querySelector(`.map-place[aria-label="${label}"]`);
     const rect = marker.getBoundingClientRect();
