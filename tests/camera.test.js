@@ -24,6 +24,8 @@ import { buildSpan } from '../src/world/landmarks/spans.js';
 import { buildAirfield } from '../src/world/landmarks/airfield.js';
 import { VIADUCT_SPANS, buildFootViaduct } from '../src/world/landmarks/footline.js';
 import { buildFootChateau } from '../src/world/landmarks/footchateau.js';
+import { buildMountainMine } from '../src/world/landmarks/mtnmine.js';
+import { MINE_PATH, MINE_S } from '../src/world/mineplan.js';
 import { framer } from '../src/world/landmarks/frame.js';
 import { angleDelta } from '../src/core/math.js';
 import { steerTowards } from './helpers.js';
@@ -106,6 +108,19 @@ const PLACES = [
       ['from the fjord to the west', throughVallavik(fjord, west, 1)],
       ['from the west to the fjord', throughVallavik(west, fjord, -1)],
       ['from the fjord to the west in the lorry', throughVallavik(fjord, west, 1), { vehicle: 'lorry', speed: 8 }],
+    ],
+  },
+  {
+    name: 'the mine in the mountains',
+    build: buildMountainMine,
+    routes: [
+      ['from the yard', along(MINE_PATH, MINE_S.south - 40, MINE_S.north + 30)],
+      ['from the far valley', along(MINE_PATH, MINE_S.north + 40, MINE_S.south - 30)],
+      [
+        'from the yard in the lorry',
+        along(MINE_PATH, MINE_S.south - 40, MINE_S.north + 30),
+        { vehicle: 'lorry', speed: 8 },
+      ],
     ],
   },
   {

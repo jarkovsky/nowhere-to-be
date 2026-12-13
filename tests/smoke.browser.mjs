@@ -533,9 +533,21 @@ try {
   await page.waitForTimeout(300);
   const asked = (await state(page)).friends.filter(friend => friend.mode === 'following');
   assert.equal(asked.length, 1);
-  // The lorry backs away slowly, its trailer first.
+  // The lorry backs away slowly, its trailer first. The car reverses until it does, as a child
+  // would: on a busy machine the page runs slowly and that can take longer than the 3.5 s it
+  // takes at full speed.
   await page.keyboard.down('ArrowDown');
   await page.waitForTimeout(3500);
+  await page
+    .waitForFunction(
+      ([bay, x, z]) => {
+        const friend = window.__game.getState().friends.find(other => other.bay === bay);
+        return Math.hypot(friend.x - x, friend.z - z) > 1;
+      },
+      [asked[0].bay, asked[0].x, asked[0].z],
+      { timeout: 12000 },
+    )
+    .catch(() => {});
   await page.keyboard.up('ArrowDown');
   const along = (await state(page)).friends.find(friend => friend.bay === asked[0].bay);
   assert.ok(Math.hypot(along.x - asked[0].x, along.z - asked[0].z) > 1, 'it pulls out after the car');

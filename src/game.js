@@ -71,6 +71,7 @@ import { FAR } from './world/sight.js';
 import { createSurfaces } from './world/surfaces.js';
 import { updateTrample } from './world/trample.js';
 import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './world/terrain.js';
+import { insideMountainMine } from './world/mineplan.js';
 import { createWake } from './world/wake.js';
 import { createWildlife } from './world/wildlife.js';
 import { createLater } from './world/later.js';
@@ -265,8 +266,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     cropAt: landmarks.cropAt,
     paved: landmarks.tarmacAt,
     // Wet roads and tracks give a little less grip.
-    // It doesn't rain under the mountain: the road in there is always dry.
-    wetness: () => (inVallavikTunnel(state.x, state.z) ? 0 : wetness),
+    // It doesn't rain under the mountain or in the mine: the ground in there is always dry.
+    wetness: () => (inVallavikTunnel(state.x, state.z) || insideMountainMine(state.x, state.z) ? 0 : wetness),
   });
   // The surface under the car: up on the top of the rock fin and the arch once it has driven onto it.
   const surfaceHeight = world.height;

@@ -3271,12 +3271,13 @@ export function buildHeightField() {
       if (s < from - 4 || s > to + 4) continue;
       heights[vertex] = lerp(mine.floor, heights[vertex], smoothstep(distance, 10.5, 12.5));
     }
-    // Each a grid point wider than it is, so the ground is level right out to its edge.
-    forEachVertexNear(mine.hall.x, mine.hall.z, mine.hall.radius + 7, (vertex, _x, _z, distance) => {
+    // Each a grid point wider than it is, so the ground is level right out to its edge; the hall's
+    // two grid points wider, for the grotto and the train's galleries that open off it.
+    forEachVertexNear(mine.hall.x, mine.hall.z, mine.hall.radius + 12.5, (vertex, _x, _z, distance) => {
       heights[vertex] = lerp(
         mine.floor,
         heights[vertex],
-        smoothstep(distance, mine.hall.radius + 4.5, mine.hall.radius + 7),
+        smoothstep(distance, mine.hall.radius + 10, mine.hall.radius + 12.5),
       );
     });
     levelSummit();

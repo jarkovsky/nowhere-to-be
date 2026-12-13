@@ -443,6 +443,65 @@ export const KINDS = {
     shy: 14,
     frisky: 0.08,
   },
+  // The mountains' own, which keep to their rocks rather than to a herd's patch (see alpinewild.js).
+  ibex: {
+    // A stocky wild goat, grey-brown with a paler belly, and long ridged horns sweeping back.
+    body: p =>
+      p
+        .box(1.2, 0.58, 0.5, '#7d6c58', { y: 0.95 })
+        .box(0.86, 0.16, 0.46, '#a8987f', { x: 0.05, y: 0.66 })
+        .box(0.12, 0.16, 0.12, '#5a4c3e', { x: -0.64, y: 1.1, rz: 0.5 }),
+    head: p => {
+      p.box(0.36, 0.42, 0.28, '#7d6c58', { x: 0.1, y: 0.12, rz: -0.4 })
+        .box(0.42, 0.24, 0.24, '#6e5e4b', { x: 0.34, y: 0.3, rz: -0.3 })
+        .box(0.07, 0.16, 0.08, '#3e352c', { x: 0.42, y: 0.12 })
+        .box(0.05, 0.05, 0.05, '#2a2420', { x: 0.42, y: 0.38, z: 0.12 })
+        .box(0.05, 0.05, 0.05, '#2a2420', { x: 0.42, y: 0.38, z: -0.12 });
+      for (const side of [-1, 1]) {
+        p.box(0.09, 0.3, 0.09, '#8f7f66', { x: 0.24, y: 0.52, z: side * 0.07, rz: 0.25 })
+          .box(0.08, 0.3, 0.08, '#8f7f66', { x: 0.12, y: 0.74, z: side * 0.09, rz: 0.85 })
+          .box(0.07, 0.26, 0.07, '#8f7f66', { x: -0.08, y: 0.84, z: side * 0.11, rz: 1.5 });
+      }
+      return p;
+    },
+    leg: p => p.box(0.12, 0.62, 0.12, '#5a4c3e', { y: -0.31 }).box(0.14, 0.08, 0.16, '#2f2b26', { y: -0.6 }),
+    hip: 0.66,
+    feet: [0.44, 0.16],
+    neck: [0.58, 1.1],
+    graze: 0.9,
+    walk: 0.8,
+    run: 5,
+    shy: 20,
+    frisky: 0.04,
+  },
+  chamois: {
+    // Slighter, dark brown in its winter coat, with a white face striped dark and short hooked horns.
+    body: p =>
+      p
+        .box(0.95, 0.46, 0.36, '#4e3b2c', { y: 0.8 })
+        .box(0.6, 0.12, 0.32, '#6a5444', { x: 0.05, y: 0.56 })
+        .box(0.1, 0.12, 0.1, '#2a221c', { x: -0.5, y: 0.92, rz: 0.5 }),
+    head: p => {
+      p.box(0.26, 0.4, 0.22, '#4e3b2c', { x: 0.08, y: 0.12, rz: -0.35 })
+        .box(0.34, 0.2, 0.2, '#e8e0d0', { x: 0.28, y: 0.3, rz: -0.25 })
+        .box(0.3, 0.06, 0.205, '#2a221c', { x: 0.29, y: 0.3, rz: -0.25 });
+      for (const side of [-1, 1]) {
+        p.box(0.05, 0.2, 0.05, '#1f1a16', { x: 0.24, y: 0.48, z: side * 0.06 })
+          .box(0.05, 0.1, 0.05, '#1f1a16', { x: 0.2, y: 0.6, z: side * 0.06, rz: 1.1 })
+          .box(0.06, 0.12, 0.04, '#4e3b2c', { x: 0.14, y: 0.44, z: side * 0.11, rz: -0.3 });
+      }
+      return p;
+    },
+    leg: p => p.box(0.1, 0.56, 0.1, '#3a2c22', { y: -0.28 }).box(0.12, 0.07, 0.14, '#1f1a16', { y: -0.54 }),
+    hip: 0.6,
+    feet: [0.34, 0.12],
+    neck: [0.46, 0.95],
+    graze: 0.8,
+    walk: 0.7,
+    run: 4,
+    shy: 18,
+    frisky: 0.04,
+  },
 };
 
 /** Builds a herd's three instanced meshes from its kind's parts. */

@@ -21,6 +21,7 @@ import {
 } from './layout.js';
 import { stallKindAt } from './stall.js';
 import { mountainsSurface } from './mountains.js';
+import { insideMountainMine } from './mineplan.js';
 import {
   boulderLift,
   drivingHeight,
@@ -55,6 +56,8 @@ export function surfaceUnder(x, z, from = Infinity) {
   if (onDeck(x, z, from)) return wayUnder(x, z) ?? 'road';
   // The mountain tunnel is asphalt from wall to wall, and all across the hall.
   if (inVallavikTunnel(x, z)) return 'road';
+  // The mine's floor is dry gravel, through the bores and all across the hall.
+  if (insideMountainMine(x, z)) return 'gravel';
   if (waterDepth(x, z) > 0.15) return 'water';
   const stall = stallKindAt(x, z);
   if (stall) return stall;

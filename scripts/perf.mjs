@@ -163,12 +163,16 @@ const PLACES = [
     'old tunnel',
     'const p = L.FOOTHILLS.oldLine.at(L.FOOTHILLS.oldTunnel.s - 8); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
-  // The mountains: up the hairpins between the walls of snow, out on the plateau, and down by the frozen lake.
+  // The mountains: up the hairpins between the walls of snow, out on the plateau, arriving at the hut, and down by the frozen lake.
   [
     'mountains hairpins',
     'const M = L.MOUNTAINS; const p = M.road.at(M.bends[1].s - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
   ['mountains plateau', 'const p = L.MOUNTAINS.tracks.summit.at(200); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
+  [
+    'mountains hut',
+    'const M = L.MOUNTAINS; const p = M.road.at(M.road.length - 70); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
   [
     'mountains cirque',
     'const t = L.MOUNTAINS.tracks.cirque; const p = t.at(t.length - 60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
@@ -184,6 +188,8 @@ const PLACES = [
   ],
   ['harbour town', 'const p = L.HARBOUR.road.at(330); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   ['harbour quay', 'const p = L.HARBOUR.quayside.at(200); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
+  ['harbour cranes', 'g.teleport(L.HARBOUR.front - 22, L.HARBOUR.berths[0].z - 10, Math.atan2(-1, 0.3))'],
+  ['harbour shipyard', 'g.teleport(L.HARBOUR.dock.x0 - 6, -300, Math.atan2(-1, -0.4))'],
   ['island cone', 'const p = L.ISLAND.coneWay.at(360); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
 ];
 
