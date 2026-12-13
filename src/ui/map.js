@@ -347,6 +347,9 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     if (!last) {
       // A mouse over the map, with no button down: the picture under it lights up.
       if (open && markers && event.pointerType === 'mouse') {
+        // Where the map is now: it may have moved since it was measured, as the menu slid open.
+        const rect = view.getBoundingClientRect();
+        Object.assign(box, { left: rect.left, top: rect.top });
         const point = local(event);
         mark('hover', travelling ? null : placeAt(point.x, point.y));
       }
