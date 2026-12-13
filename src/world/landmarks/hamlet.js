@@ -208,7 +208,7 @@ function cottage(scene, parts, obstacles, spec, site, random) {
   for (const along of spec.end) window(parts, onWall('east'), along, 1.55 + SILL, 0.7, 0.8, null);
   for (const along of spec.westEnd ?? []) window(parts, onWall('west'), along, 1.55 + SILL, 0.7, 0.8, null);
 
-  obstacles.push(block(frame, 0, 0, L / 2 + 0.15, D / 2 + 0.15));
+  obstacles.push({ ...block(frame, 0, 0, L / 2 + 0.15, D / 2 + 0.15), tall: ridge });
 
   if (spec.porch) {
     // Two posts under a little sloping roof, over a deck as wide as the step.
@@ -424,7 +424,7 @@ function boathouse(parts, obstacles, site) {
     trim: '#d8d2bf',
     level: frame.y + 0.4,
   });
-  obstacles.push(block(frame, 0, 0, W / 2 + 0.1, D / 2 + 0.1));
+  obstacles.push({ ...block(frame, 0, 0, W / 2 + 0.1, D / 2 + 0.1), tall: ridge });
   return frame;
 }
 

@@ -7,7 +7,7 @@ import { gableEnds, gableRoof } from '../build.js';
  * gables and the attic over them up to `ridge`, and a roof slab resting on both that runs on past
  * them by `overhang`, all at heights in the frame and with the middle at (x, z). The ridge runs
  * front to back, along Z, unless `ridgeAlong` is 'x'. Returns a box obstacle round the walls,
- * `margin` out from them.
+ * `margin` out from them, which says how `tall` the building stands, for the camera to keep out of.
  */
 export function gabledHouse(
   parts,
@@ -35,5 +35,5 @@ export function gabledHouse(
   const turn = at(x, 0, z, { ry: rotation + (along ? Math.PI / 2 : 0) });
   parts.add(gableEnds(across, length, eave, ridge), gables, turn);
   parts.add(gableRoof(across, length, eave, ridge, overhang), roof, turn);
-  return { ...local(x, z), halfX: width / 2 + margin, halfZ: depth / 2 + margin, rotation, radius: 0 };
+  return { ...local(x, z), halfX: width / 2 + margin, halfZ: depth / 2 + margin, rotation, radius: 0, tall: ridge };
 }
