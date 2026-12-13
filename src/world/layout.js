@@ -6396,6 +6396,25 @@ export const PLACES = [
   { id: 'forest-canal', x: FOREST.pool.x, z: FOREST.pool.z },
   { id: 'forest-bog', x: FOREST.boardwalk.path.at(0).x, z: FOREST.boardwalk.path.at(0).z },
   { id: 'forest-tower', x: FOREST.tower.x, z: FOREST.tower.z },
+  // The harbour: the port town, the container quay (on the apron between the stacks and the quay's
+  // edge), the shipyard by its dry dock and the lighthouse at the end of the breakwater; and the
+  // island's town and its volcano.
+  { id: 'harbour', ...HARBOUR.road.at(HARBOUR.road.nearest(1151, 118).s) },
+  { id: 'harbour-quay', x: HARBOUR.front - 26, z: -120 },
+  { id: 'harbour-shipyard', x: HARBOUR.dock.x0 - 20, z: (HARBOUR.dock.z0 + HARBOUR.dock.z1) / 2 },
+  { id: 'harbour-lighthouse', x: HARBOUR.lighthouse.x, z: HARBOUR.lighthouse.z },
+  { id: 'island', x: ISLAND.quay.x + 6, z: ISLAND.quay.z + 34 },
+  // Taken there, the car stands on the track up the cone where it is straight, below the last bend
+  // to the rim.
+  {
+    id: 'island-volcano',
+    x: ISLAND.crater.x,
+    z: ISLAND.crater.z,
+    arrive: (() => {
+      const p = ISLAND.coneWay.at(ISLAND.coneWay.length - 62);
+      return { x: p.x, z: p.z, heading: Math.atan2(-p.dx, -p.dz) };
+    })(),
+  },
 ];
 
 // The mountains: the hut on the plateau, the summit with its weather station, the frozen lake in
@@ -6759,25 +6778,6 @@ export const CARGO_SITES = [
     stop: { x: -66, z: 46 },
     stock: { x: -75.3, z: 50.6, heading: -2.71 },
     machine: { x: -70.3, z: 48.1, heading: 2.03 },
-  },
-  // The harbour: the port town, the container quay (on the apron between the stacks and the quay's
-  // edge), the shipyard by its dry dock and the lighthouse at the end of the breakwater; and the
-  // island's town and its volcano.
-  { id: 'harbour', ...HARBOUR.road.at(HARBOUR.road.nearest(1151, 118).s) },
-  { id: 'harbour-quay', x: HARBOUR.front - 26, z: -120 },
-  { id: 'harbour-shipyard', x: HARBOUR.dock.x0 - 20, z: (HARBOUR.dock.z0 + HARBOUR.dock.z1) / 2 },
-  { id: 'harbour-lighthouse', x: HARBOUR.lighthouse.x, z: HARBOUR.lighthouse.z },
-  { id: 'island', x: ISLAND.quay.x + 6, z: ISLAND.quay.z + 34 },
-  // Taken there, the car stands on the track up the cone where it is straight, below the last bend
-  // to the rim.
-  {
-    id: 'island-volcano',
-    x: ISLAND.crater.x,
-    z: ISLAND.crater.z,
-    arrive: (() => {
-      const p = ISLAND.coneWay.at(ISLAND.coneWay.length - 62);
-      return { x: p.x, z: p.z, heading: Math.atan2(-p.dx, -p.dz) };
-    })(),
   },
 ];
 
