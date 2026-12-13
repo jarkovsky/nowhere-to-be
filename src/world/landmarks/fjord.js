@@ -154,8 +154,10 @@ export function ferryQuay(parts, obstacles, spec = FERRY_QUAY) {
   const { at, local } = framer(spec, 0);
   const { from, to, width, low, high } = spec;
   const point = (lx, y, lz) => ({ ...local(lx, lz), y });
-  const bed = FJORD.level - 3;
-  const top = FJORD.level + 7.5;
+  // On the fjord, or on whatever water the quay was laid out on (see ferryQuay in layout.js).
+  const level = spec.level ?? FJORD.level;
+  const bed = level - 3;
+  const top = level + 7.5;
   // The ramp's land end rests on the abutment.
   parts.box(width + 1.6, low - 0.12 - bed, 3, CONCRETE, at(0, (low - 0.12 + bed) / 2, from - 1));
   parts.beam(point(0, low - 0.06, from), point(0, high - 0.06, to), width, DECK, 0.12);

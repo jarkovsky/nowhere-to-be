@@ -40,6 +40,8 @@ import { buildFootDam } from './footdam.js';
 import { buildFootMill } from './footmill.js';
 import { buildFootPonds } from './footponds.js';
 import { buildOldTunnel, insideOldTunnel, oldTunnelLight } from './oldtunnel.js';
+import { buildHarbour, buildSea } from './harbour.js';
+import { buildIsland } from './island.js';
 import { buildCastle } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -79,7 +81,7 @@ import { buildRoughGround } from './roughground.js';
 import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
-import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS, inVallavikTunnel } from '../layout.js';
+import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS, inRocktown, inVallavikTunnel } from '../layout.js';
 import { SIGHT } from '../sight.js';
 import { runInSlices, runToEnd } from '../../core/slices.js';
 
@@ -144,7 +146,9 @@ function* landmarkSlices(scene, obstacles) {
   /**
    * `roams` is how much further than it is built anything in it wanders, where that is a long way.
    * `sight` is how far off it is still drawn, for one too slight or too deep in the haze to be made
-   * out from across the map: a rail, or a rock tower a mile off.
+   * out from across the map: a rail, or a rock tower a mile off. For one that mountains hide from
+   * most places it may be a function of where the camera is, giving how far off it is drawn from
+   * there.
    */
   const own = (name, build, roams = 0, sight = SIGHT) => {
     const group = new THREE.Group();
@@ -293,6 +297,15 @@ function* landmarkSlices(scene, obstacles) {
   const footDam = own('footdam', buildFootDam, 0, 1400);
   const footMill = own('footmill', buildFootMill, 0, 700);
   const footPonds = own('footponds', buildFootPonds, 0, 700);
+  // The sea off the east coast, the harbour and the island (see harbour.js and island.js). The
+  // sea is drawn from anywhere it is in view, so the world's edge never shows. The mountains hide
+  // the harbour and the island from most of the valley, and they are drawn from the east of it; but
+  // from the rock town's heights, and from the hills in the north-east of the valley, they are seen
+  // from further off, through the gap above the harbour.
+  const aboveHarbour = eye => inRocktown(eye.x, eye.z) || (eye.x > 100 && eye.z < -300);
+  own('sea', buildSea, 0, Infinity);
+  own('harbour', buildHarbour, 0, eye => (aboveHarbour(eye) ? 950 : 600));
+  own('island', buildIsland, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -313,9 +326,10 @@ function* landmarkSlices(scene, obstacles) {
       for (const place of Object.values(places)) {
         const { center, radius } = place.sphere;
         const distance = Math.hypot(center.x - eye.x, center.z - eye.z) - radius;
-        place.near = distance < place.sight;
+        const sight = typeof place.sight === 'function' ? place.sight(eye) : place.sight;
+        place.near = distance < sight;
         // One with less `sight` than that is left out beyond it even when it is close.
-        const shown = distance < Math.min(CLOSE, place.sight) || (place.near && frustum.intersectsSphere(place.sphere));
+        const shown = distance < Math.min(CLOSE, sight) || (place.near && frustum.intersectsSphere(place.sphere));
         if (shown === place.shown) continue;
         place.shown = shown;
         if (shown) scene.add(place.group);

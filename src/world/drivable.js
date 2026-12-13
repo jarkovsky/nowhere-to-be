@@ -15,6 +15,7 @@ import {
   onPaved,
   rockiness,
   surfaceAt,
+  islandSurface,
 } from './layout.js';
 import { stallKindAt } from './stall.js';
 import {
@@ -45,7 +46,11 @@ export function surfaceUnder(x, z, from = Infinity) {
   if (onDriveway(x, z, 0.4) || onForecourt(x, z)) return 'road';
   if (onGravel(x, z, GRAVEL_HALF_WIDTH + 0.4)) return 'track';
   if (rockiness(x, z) > 0.5) return 'rock';
+  // The island's cinders slow a car on its tracks as well; its lava is crawled over off them.
+  const island = islandSurface(x, z);
+  if (island === 'cinders') return island;
   if (TRACKS.some(track => track.path.isNear(x, z, 2))) return 'track';
+  if (island) return island;
   return patch === 'sand' ? 'sand' : 'grass';
 }
 

@@ -40,6 +40,7 @@ import {
   MINE,
   LOGGING,
   VALLAVIK,
+  HARBOUR,
 } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
@@ -572,6 +573,25 @@ const paintLakesSign = paintVisit(ctx => {
 });
 
 /** A small steam engine seen side on, with a puff of steam over its chimney, for the foothills. */
+/** A cargo ship with containers stacked on its deck and its bridge at the stern, on the water: to the harbour. */
+const paintShipSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  ctx.beginPath();
+  ctx.moveTo(-110, 6);
+  ctx.lineTo(110, 6);
+  ctx.lineTo(88, 44);
+  ctx.lineTo(-92, 44);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(52, -50, 34, 56);
+  ctx.fillRect(62, -70, 12, 20);
+  for (let k = 0; k < 5; k++) ctx.fillRect(-92 + k * 27, k % 2 ? -30 : -16, 23, k % 2 ? 36 : 22);
+  ctx.fillRect(-110, 62, 220, 8);
+  // The bridge's windows, in the sign's brown.
+  ctx.fillStyle = '#7a4d2e';
+  ctx.fillRect(56, -42, 26, 8);
+});
+
 const paintSteamSign = paintVisit(ctx => {
   ctx.translate(150, 104);
   // The cab, the boiler and the chimney, and the rails it stands on.
@@ -1063,6 +1083,14 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       half: GRAVEL_HALF_WIDTH + 2.4,
       picture: paintSteamSign,
       place: FOOTHILLS.square,
+    },
+    // And the road to the harbour, with a ship on it.
+    {
+      path: HARBOUR.road,
+      road: OUTER_ROAD,
+      half: GRAVEL_HALF_WIDTH + 2.4,
+      picture: paintShipSign,
+      place: HARBOUR.pass,
     },
   ];
   for (const { id, road, half, picture, place, path = TRACKS.find(track => track.id === id).path } of visits) {

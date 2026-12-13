@@ -43,6 +43,8 @@ import {
   nearRiver,
   winterness,
   ROUGH,
+  SEA,
+  HARBOUR,
 } from './layout.js';
 import {
   BROOK_DEPTH,
@@ -72,6 +74,7 @@ const {
   rocktown: rocktownBox,
   foothills: foothillsBox,
   tunnel: tunnelBox,
+  east: eastBox,
   pondLevels,
   riverWater,
   creekBed,
@@ -103,11 +106,11 @@ const LEGACY_FROM = 1060;
 const LAKELAND_FROM = { x: AXIS[lakelandBox.ix0], z: AXIS[lakelandBox.iz0] };
 
 /**
- * The height of the land at grid point (ix, iz) as it was before the lakeland, the rock town and the
- * foothills were laid.
+ * The height of the land at grid point (ix, iz) as it was before the lakeland, the rock town, the
+ * foothills and the harbour were laid.
  */
 function gridBefore(ix, iz) {
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox, foothillsBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [lakelandBox, rocktownBox, foothillsBox, eastBox]) {
     if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) return before[(iz - iz0) * columns + ix - ix0];
   }
   return heights[iz * GRID + ix];
@@ -139,7 +142,7 @@ export function placementHeight(x, z) {
   const gz = gridCoordinate(z);
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
-  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox, rocktownBox, foothillsBox]) {
+  for (const { ix0, ix1, iz0, iz1, columns, before } of [desertBox, tunnelBox, rocktownBox, foothillsBox, eastBox]) {
     if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) continue;
     const u = gx - ix;
     const v = gz - iz;
@@ -148,6 +151,25 @@ export function placementHeight(x, z) {
     return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
   }
   return sampleGrid(x, z);
+}
+
+/**
+ * The height of the land at a point as it was before the harbour, the sea and the island were laid
+ * (and the harbour's road cut into the valley's mountains): the lands round them place their woods
+ * and rocks by it, as the valley does by placementHeight, so that none of them moves. Where the
+ * east changed nothing it is the ground's height.
+ */
+export function heightBeforeEast(x, z) {
+  const { ix0, ix1, iz0, iz1, columns, before } = eastBox;
+  const gx = gridCoordinate(x);
+  const gz = gridCoordinate(z);
+  const ix = Math.floor(gx);
+  const iz = Math.floor(gz);
+  if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) return sampleGrid(x, z);
+  const [u, v] = [gx - ix, gz - iz];
+  const i = (iz - iz0) * columns + ix - ix0;
+  const [a, b, c, d] = [before[i], before[i + 1], before[i + columns], before[i + columns + 1]];
+  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
 }
 
 /** Water surface height of the creek at a distance along it. */
@@ -211,6 +233,10 @@ export function waterLevel(x, z) {
   PONDS.forEach((pond, i) => {
     if (Math.hypot(x - pond.x, z - pond.z) < pond.radius + 2) level = Math.max(level, pondLevels[i]);
   });
+  // The sea lies off the coast and the harbour's quays wherever the ground is below it, but in the
+  // dry dock, which its gates keep dry.
+  if (x > 1000 && x > HARBOUR.shoreAt(z) - 2 && sampleGrid(x, z) < SEA.level + 0.3 && !HARBOUR.dry(x, z))
+    level = Math.max(level, SEA.level);
   return level;
 }
 

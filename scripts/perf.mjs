@@ -163,6 +163,9 @@ const PLACES = [
     'old tunnel',
     'const p = L.FOOTHILLS.oldLine.at(L.FOOTHILLS.oldTunnel.s - 8); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
+  ['harbour town', 'const p = L.HARBOUR.road.at(330); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
+  ['harbour quay', 'const p = L.HARBOUR.quayside.at(200); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
+  ['island cone', 'const p = L.ISLAND.coneWay.at(360); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
 ];
 
 const server = await startServer();

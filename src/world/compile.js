@@ -1,6 +1,6 @@
 // Works out the parts of the world that are plain data and take the longest: the height field,
 // the colour of every point of the ground, where the long grass grows and where the rails along the
-// rock town's plateau and the foothills' edges run. It is run in Node when the game is built or served (see
+// rock town's plateau, the foothills' edges and the island's cliffs run. It is run in Node when the game is built or served (see
 // scripts/world.mjs), and a page loads what it gives (see compiled.js) rather than working it all
 // out again.
 import { packField } from './heightfield.js';
@@ -9,6 +9,7 @@ import { findLongGrass } from './longgrass.js';
 import { heightField } from './terrain.js';
 import { ROCK_RAILS } from './rocktown.js';
 import { FOOT_RAILS } from './foothills.js';
+import { ISLAND_RAILS } from './island.js';
 
 /** Everything worked out ahead of time, as data that pack() can store (see pack.js). */
 export function compileWorld() {
@@ -19,5 +20,6 @@ export function compileWorld() {
     longGrass: findLongGrass(),
     rockRails: ROCK_RAILS,
     footRails: FOOT_RAILS,
+    islandRails: ISLAND_RAILS,
   };
 }

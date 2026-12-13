@@ -19,6 +19,7 @@ import {
   inFoothills,
   lakeDistance,
   lofotenness,
+  seaDistance,
   nearRiver,
   rockiness,
   winterness,
@@ -64,8 +65,8 @@ const ANY_PAUSE = 4;
 
 /**
  * What the place is like at a point of the map, each from 0 to 1: `woods`, `river` (near running
- * water), `falls` (near the waterfall), `sea` (near the shore of the lake, softer, or the fjord),
- * `coast` (near the fjord alone), `high` (high open ground), `winter` and `desert`.
+ * water), `falls` (near the waterfall), `sea` (near the shore of the lake, softer, the fjord or
+ * the east sea), `coast` (near the fjord or the east sea), `high` (high open ground), `winter` and `desert`.
  */
 export function samplePlace(x, z) {
   const near = (distance, close, far) => 1 - smoothstep(distance, close, far);
@@ -106,6 +107,8 @@ export function samplePlace(x, z) {
     coast = near(Math.max(0, distance - FJORD.widthAt(s, x, z)), 0, 190);
   }
   coast = Math.max(coast, lofotenness(x, z) * 0.5);
+  // The east sea's waves and gulls, along the harbour's quays and round the island.
+  coast = Math.max(coast, 0.85 * near(seaDistance(x, z), 10, 220));
 
   // The same patchy noise that grows the woods, so the wind comes where the trees are.
   const winter = winterness(x, z);
