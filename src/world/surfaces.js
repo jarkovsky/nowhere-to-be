@@ -9,6 +9,7 @@ import { groundMaterial } from './detail.js';
 import { createPuddles } from './puddles.js';
 import { stallKindAt } from './stall.js';
 import { onDeck, snowCover, terrainHeight, waterDepth, waterLevel } from './terrain.js';
+import { insideMountainMine } from './mineplan.js';
 
 /** How many stretches of rut each kind of ground keeps, the oldest giving way to the newest. */
 const RUT_CAPACITY = { snow: 6000, sand: 2000 };
@@ -38,6 +39,7 @@ function effectAt(x, z, puddles, cropAt) {
   if (onDeck(x, z)) return 'grass'; // planks: no splashes, no tracks
   if (waterDepth(x, z) > 0.12) return 'water';
   if (cropAt(x, z)) return 'crop';
+  if (insideMountainMine(x, z)) return 'grass'; // dry gravel underground: no snow to leave tracks in
   if (snowCover(x, z) > 0.5) return 'snow';
   if (stallKindAt(x, z) === 'bog') return 'mud';
   const patch = surfaceAt(x, z);

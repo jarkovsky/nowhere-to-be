@@ -82,6 +82,9 @@ import { buildLogging } from './logging.js';
 import { buildRoughGround } from './roughground.js';
 import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
 import { MOUNTAIN_RAIL_SECTORS, buildIce, buildMountainRails, buildPoles, buildSnowWalls } from './mountains.js';
+import { buildMountainMine } from './mtnmine.js';
+import { buildMountainYard } from './mtnyard.js';
+import { insideMountainMine, mineTunnelLight } from '../mineplan.js';
 import { buildAlpineHut, buildRefuge } from './alpinehut.js';
 import { buildChairlift } from './chairlift.js';
 import { buildSummitTop } from './summittop.js';
@@ -98,22 +101,25 @@ import { compiled } from '../compiled.js';
 import { separateMeshKinds } from '../build.js';
 import { FAR, NEAR } from '../later.js';
 
-/** The light on whatever is driving through a tunnel at (x, z), and how far under cover it is: the mountain tunnel's or the rock town's. */
+/** The light on whatever is driving through a tunnel at (x, z), and how far under cover it is: the mountain tunnel's, the rock town's, the old line's, the mine's or the roofed bridge's. */
 export function tunnelLight(x, z) {
   const light = vallavikLight(x, z);
   if (light.cover > 0) return light;
   const rock = rockTunnelLight(x, z);
   if (rock.cover > 0) return rock;
   const old = oldTunnelLight(x, z);
-  return old.cover > 0 ? old : bridgeLight(x, z);
+  if (old.cover > 0) return old;
+  const mine = mineTunnelLight(x, z);
+  return mine.cover > 0 ? mine : bridgeLight(x, z);
 }
 
-/** True inside any of the tunnels: the one under Echo Mountain, the one through the mountain by the fjord, the rock town's, the foothills' old line's and the roofed bridge over their stream. */
+/** True inside any of the tunnels: the one under Echo Mountain, the one through the mountain by the fjord, the rock town's, the foothills' old line's, the mountains' mine and the roofed bridge over their stream. */
 export const insideTunnel = (x, z) =>
   insideEchoTunnel(x, z) ||
   inVallavikTunnel(x, z) !== null ||
   insideRockTunnel(x, z) ||
   insideOldTunnel(x, z) ||
+  insideMountainMine(x, z) !== null ||
   insideBridge(x, z);
 
 /** Closer than this a landmark stays in the picture even out of view: its shadow may fall into view. */
@@ -151,6 +157,8 @@ const LATER = new Set([
   'footchateau',
   'castle',
   'footviaduct',
+  'mtnmine',
+  'mtnyard',
   'mtnhut',
   'mtnrefuge',
   'mtnlift',
@@ -402,6 +410,10 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   own('mtnpoles', buildPoles, 0, 500);
   own('mtnice', buildIce, 0, 1200);
   for (let k = 0; k < MOUNTAIN_RAIL_SECTORS; k++) own(`mtnrails-${k}`, buildMountainRails(k), 0, 300);
+  // The mine through the ridge in the far valley: its shell of rock is part of the ridge, seen from
+  // across the mountains, but lost in the haze from the valley.
+  const mtnMine = own('mtnmine', buildMountainMine, 0, 1000);
+  const mtnYard = own('mtnyard', buildMountainYard, 0, 800);
   // And the life in them: the hotel at the end of the road, the refuge on the plateau, the chair
   // lift, what stands on the summit, the pool, icicles and climbers at the frozen waterfall, the
   // fishing hut and the cracks on the lake, the small things by the ways, and the animals.
@@ -443,6 +455,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     ...(castle.occluders ?? []),
     ...(rockTunnel.occluders ?? []),
     ...(oldTunnel.occluders ?? []),
+    ...(mtnMine.occluders ?? []),
     ...spanOccluders,
   );
   roofs.push(
@@ -453,6 +466,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     ...airfield.roofs,
     ...(footViaduct.roofs ?? []),
     ...(footChateau.roofs ?? []),
+    ...(mtnMine.roofs ?? []),
   );
   return {
     /** Where each landmark stands and how far it reaches, by name: { group, sphere, near, shown }. */
@@ -543,6 +557,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.footdam.near) footDam.update(time, night);
       if (near.footmill.near) footMill.update(time);
       if (near.footponds.near) footPonds.update(time);
+      if (near.mtnmine.near) mtnMine.update(dt, player);
+      if (near.mtnyard.near) mtnYard.update(dt, night, player);
       if (near.hamlet.near) hamlet.update(time);
       if (near.camp.near) camps.update(time, night);
       if (near.farm.near) farm.update(time);

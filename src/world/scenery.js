@@ -147,6 +147,7 @@ import { runInSlices, runToEnd } from '../core/slices.js';
 import { NEAR } from './later.js';
 import { compiled } from './compiled.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
+import { insideMountainMine } from './mineplan.js';
 
 const random = createRandom(82741);
 
@@ -3038,10 +3039,12 @@ export function trackGeometries(track) {
       onBridgeDeck(track.path, s)
     );
   };
-  // A rut is two hands wide: two strips across it follow the ground as well as four did.
+  // A rut is two hands wide: two strips across it follow the ground as well as four did. None
+  // underground, where the mine has a floor of its own.
   if (track.ruts) {
+    const skip = s => paved(s) || insideMountainMine(track.path.at(s).x, track.path.at(s).z) !== null;
     return [-0.85, 0.85].map(offset =>
-      ribbonGeometry(track.path, 0.32, '#b3a078', { lift: 0.05, offset, across: 2, skip: paved }),
+      ribbonGeometry(track.path, 0.32, '#b3a078', { lift: 0.05, offset, across: 2, skip }),
     );
   }
   return [ribbonGeometry(track.path, 0.8, '#cdbf96', { lift: 0.05, skip: paved })];

@@ -78,6 +78,8 @@ import { buildAlpineWild } from '../world/landmarks/alpinewild.js';
 import { buildForestCanal } from '../world/landmarks/forestcanal.js';
 import { buildForestSites } from '../world/landmarks/forestsites.js';
 import { buildHeaps } from '../world/heaps.js';
+import { buildMountainMine } from '../world/landmarks/mtnmine.js';
+import { buildMountainYard } from '../world/landmarks/mtnyard.js';
 import { CRITTER_HOMES } from '../world/landmarks/critterhomes.js';
 import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
 import { drivingHeight, waterLevel } from '../world/terrain.js';
@@ -173,6 +175,10 @@ export const LANDMARKS = {
   ...Object.fromEntries(
     Array.from({ length: MOUNTAIN_RAIL_SECTORS }, (_, k) => [`mtnrails-${k}`, buildMountainRails(k)]),
   ),
+  // The mine through the ridge in the mountains' far valley.
+  mtnmine: buildMountainMine,
+  // Its yard, in front of the south portal.
+  mtnyard: buildMountainYard,
   // And the life in them.
   mtnhut: buildAlpineHut,
   mtnrefuge: buildRefuge,
