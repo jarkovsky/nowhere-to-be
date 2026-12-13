@@ -7,6 +7,9 @@ import {
   FERRY_LANE,
   FOOTHILLS,
   FOREST,
+  HARBOUR,
+  HARBOUR_LANE,
+  ISLAND,
   LAKELAND,
   LOFOTEN,
   MOUNTAINS,
@@ -139,7 +142,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   /**
    * Keeps the zoom in range and the middle of the screen inside the fence: the valley's, the
    * lakeland's, the rock town's, the foothills', the mountains', the forest's, the Lofoten coast's,
-   * or the fjord's water on the way there, which it can be panned along.
+   * the harbour's or the island's, or the water on the way to the coast or the island, which it can
+   * be panned along.
    */
   function settle() {
     camera.scale = clamp(camera.scale, farthest(), CLOSEST);
@@ -158,6 +162,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
         z: FOREST.z + k * (FOREST.half[1] - FOREST.half[0]),
         radius: FOREST.half[0],
       })),
+      { x: HARBOUR.x, z: HARBOUR.z, radius: HARBOUR.radius },
+      { x: ISLAND.x, z: ISLAND.z, radius: ISLAND.radius },
     ];
     let best = null;
     for (const { x, z, radius } of discs) {
@@ -166,11 +172,18 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       const point = { x: x + ((camera.x - x) * radius) / reach, z: z + ((camera.z - z) * radius) / reach };
       if (!best || reach - radius < best.apart) best = { ...point, apart: reach - radius };
     }
-    const { sample, distance } = FERRY_LANE.nearest(camera.x, camera.z);
-    if (distance <= FJORD_REACH) return;
-    if (distance - FJORD_REACH < best.apart) {
-      const k = FJORD_REACH / distance;
-      best = { x: sample.x + (camera.x - sample.x) * k, z: sample.z + (camera.z - sample.z) * k };
+    // The ferries' routes, down the fjord and over to the island.
+    for (const lane of [FERRY_LANE, HARBOUR_LANE]) {
+      const { sample, distance } = lane.nearest(camera.x, camera.z);
+      if (distance <= FJORD_REACH) return;
+      if (distance - FJORD_REACH < best.apart) {
+        const k = FJORD_REACH / distance;
+        best = {
+          x: sample.x + (camera.x - sample.x) * k,
+          z: sample.z + (camera.z - sample.z) * k,
+          apart: distance - FJORD_REACH,
+        };
+      }
     }
     camera.x = best.x;
     camera.z = best.z;

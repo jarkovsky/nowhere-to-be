@@ -51,6 +51,8 @@ import {
   WATERFALL,
   WINDMILL,
   SPANS,
+  HARBOUR,
+  ISLAND,
 } from '../world/layout.js';
 import { MOUNTAINS } from '../world/layout.js';
 import { towerSite } from '../world/landmarks/castle.js';
@@ -472,4 +474,35 @@ export const PLACES = [
     radius: 40,
   },
   { id: 'forest.pool', name: 'Pool where the logs gather', landmark: 'forestcanal', ...FOREST.pool, radius: 30 },
+  // The harbour and the island.
+  { id: 'harbour', name: 'Harbour', landmark: 'harbour', x: HARBOUR.x + 30, z: HARBOUR.z, radius: 360 },
+  {
+    id: 'harbour.dock',
+    name: 'Dry dock',
+    landmark: 'harbour',
+    x: (HARBOUR.dock.x0 + HARBOUR.front) / 2,
+    z: (HARBOUR.dock.z0 + HARBOUR.dock.z1) / 2,
+    radius: 90,
+  },
+  {
+    id: 'harbour.slipway',
+    name: 'Slipway',
+    landmark: 'harbour',
+    x: (HARBOUR.slipway.x0 + HARBOUR.front) / 2,
+    z: (HARBOUR.slipway.z0 + HARBOUR.slipway.z1) / 2,
+    radius: 90,
+  },
+  { id: 'harbour.containers', name: 'Container stacks', landmark: 'harbour', x: 1201, z: -94, radius: 140 },
+  { id: 'harbour.breakwater', name: 'Breakwater', landmark: 'harbour', ...HARBOUR.breakwater.at(140), radius: 110 },
+  { id: 'harbour.ferry', name: 'Ferry quay', landmark: 'harbour', x: HARBOUR.ferry.x, z: HARBOUR.ferry.z, radius: 30 },
+  { id: 'island', name: 'Island', landmark: 'island', x: ISLAND.x, z: ISLAND.z, radius: 300 },
+  { id: 'island.quay', name: 'Island quay', landmark: 'island', x: ISLAND.quay.x - 20, z: ISLAND.quay.z, radius: 60 },
+  {
+    id: 'island.skerry',
+    name: 'Skerry and stacks',
+    landmark: 'island',
+    x: ISLAND.skerry.x,
+    z: ISLAND.skerry.z,
+    radius: 40,
+  },
 ];

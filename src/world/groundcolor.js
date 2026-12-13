@@ -34,9 +34,12 @@ import {
   lakeDistance,
   desertness,
   winterness,
+  HARBOUR,
+  ISLAND,
+  SEA,
 } from './layout.js';
 import { AXIS, GRID, heights, highSnow, terrainHeight, waterLevel } from './terrain.js';
-import { forestHold, rocktownHold } from './heightfield.js';
+import { addedLine, forestHold, harbourHold, rocktownHold } from './heightfield.js';
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
 import { inMountains } from './layout.js';
@@ -243,6 +246,81 @@ function mountainsCrag(x, z, h, winter, out) {
   out.lerp(rockTone.copy(CRAG.dark).lerp(CRAG.pale, smoothstep(band, 0.3, 0.7)), steep * (1 - ledge) * winter * 0.9);
 }
 
+/** The colours of the harbour's ground and the island's. */
+const EAST = {
+  concrete: new THREE.Color('#a4a39c'),
+  stain: new THREE.Color('#8b8a83'),
+  cliff: new THREE.Color('#6c6a66'),
+  blackSand: new THREE.Color('#3b3836'),
+  cinders: new THREE.Color('#473732'),
+  scoria: new THREE.Color('#614134'),
+  lava: new THREE.Color('#38342f'),
+  moss: new THREE.Color('#77824c'),
+  pasture: new THREE.Color('#7d8f4c'),
+  basalt: new THREE.Color('#4d4b48'),
+};
+const eastTone = new THREE.Color();
+
+/**
+ * The harbour's and the island's ground, over what groundColor() has made of it, into `out`:
+ * concrete over the quays, the dry dock and the slipway; on the island, short green pasture on the
+ * old ground, loose dark cinders on the cone, black lava furred with moss, black sand on the beach
+ * and dark basalt on the cliffs. Draws no random numbers, so it moves nothing placed after the
+ * ground. Returns how much of the grass is left.
+ */
+function eastGround(x, z, h, up, out) {
+  if (x < 1000) return 1;
+  const steep = smoothstep(up, 0.86, 0.7);
+  const { dock, slipway, breakwater, mole } = HARBOUR;
+  const concrete =
+    z > -440 &&
+    z < 860 &&
+    (HARBOUR.onFlat(x, z) ||
+      ISLAND.onFlat(x, z) ||
+      dock.within(x, z) ||
+      (x > slipway.x0 && x < HARBOUR.front + 2 && z > slipway.z0 && z < slipway.z1) ||
+      (h > SEA.level + 2 && breakwater.isNear(x, z, mole.half + 0.6)));
+  if (concrete) {
+    const stained = smoothstep(valueNoise(x / 14, z / 14, 911), 0.55, 0.85) * 0.5;
+    out.copy(EAST.concrete).lerp(EAST.stain, stained + (valueNoise(x / 3.1, z / 3.1, 912) - 0.5) * 0.15);
+    return 0;
+  }
+  // The cliffs along the mainland's coast are dark, weathered rock.
+  const inland = x > 1400 && z > 200 && z < 920 ? ISLAND.shore(x, z) : -Infinity;
+  if (inland < -40) {
+    out.lerp(EAST.cliff, steep * (1 - smoothstep(HARBOUR.shoreAt(z) - x, 50, 140)) * 0.75);
+    return 1;
+  }
+  // The old ground: pasture, greener than the mainland's, and basalt where it is steep.
+  out.copy(EAST.pasture).lerp(GROUND.lush, valueNoise(x / 40, z / 40, 913) * 0.5);
+  let grass = 1;
+  // The cone: cinders all over, redder in patches, with the pasture creeping up round its foot.
+  const { cone, lava } = ISLAND;
+  const onCone = 1 - smoothstep(Math.hypot(x - cone.x, z - cone.z), cone.foot - 14, cone.foot + 8);
+  if (onCone > 0) {
+    eastTone.copy(EAST.cinders).lerp(EAST.scoria, smoothstep(valueNoise(x / 18, z / 18, 914), 0.45, 0.8) * 0.8);
+    out.lerp(eastTone, onCone);
+    grass *= 1 - onCone;
+  }
+  // The lava: black rock, with moss on it here and there in soft patches.
+  const onLava = 1 - smoothstep(lava.reach(x, z) + (valueNoise(x / 9, z / 9, 915) - 0.5) * 0.3, 0.9, 1.15);
+  if (onLava > 0) {
+    eastTone.copy(EAST.lava).lerp(EAST.moss, smoothstep(valueNoise(x / 6, z / 6, 916), 0.6, 0.9) * 0.45);
+    out.lerp(eastTone, onLava);
+    grass *= 1 - onLava;
+  }
+  out.lerp(EAST.basalt, steep * 0.9);
+  grass *= 1 - steep;
+  // Down at the shore, and under the water: black sand where the shore is gentle, dark stones under the cliffs.
+  const low = 1 - smoothstep(h, SEA.level + 0.6, SEA.level + 3);
+  if (low > 0) {
+    eastTone.copy(EAST.blackSand).lerp(EAST.basalt, ISLAND.cliffness(x, z));
+    out.lerp(eastTone, low);
+    grass *= 1 - low;
+  }
+  return grass;
+}
+
 /**
  * Colour of the ground at a grid point, into `out`. `up` is the Y of its normal: 1 on flat
  * ground. Returns how grassy it is there, from 0 to 1, for the grass (see grass.js). Draws its
@@ -262,7 +340,8 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   out.lerp(GROUND.russet, smoothstep(fractalNoise(x / 52 + 9.2, z / 52 + 3.4, 2, 47), 0.56, 0.76) * 0.6);
   // The rock town's ground, and its mountains', which are sandstone like its rocks.
   const rocktown = inRocktown(x, z, 3);
-  const sandstone = rocktown ? 1 : rocktownHold(x, z);
+  // The harbour's ground is the coast's, where the rock town's mountains come down to it.
+  const sandstone = rocktown ? 1 : rocktownHold(x, z) * (1 - harbourHold(x, z));
   // The forest's own ground, inside its fence, and blending into the mountains round it.
   const wooded = inForest(x, z, 3) ? 1 : forestHold(x, z) * (1 - smoothstep(h, 110, 140));
   if (rocktown) grass = rocktownGround(x, z, h, out);
@@ -370,6 +449,7 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   }
   desertGround(x, z, up, out);
   if (grass > 0) grass *= 1 - smoothstep(desertness(x, z), 0.05, 0.45);
+  grass *= eastGround(x, z, h, up, out);
   const winter = winterness(x, z);
   if (winter > 0) {
     grass = winterGround(x, z, up, winter, out, grass);
@@ -424,9 +504,14 @@ export function gridColors(colorAt) {
   return colors;
 }
 
-/** The ground's colours as gridColors() gives them, coloured by groundColor(). */
+/**
+ * The ground's colours as gridColors() gives them, coloured by groundColor(). The points on the
+ * grid's lines added for the harbour's island draw their numbers from a run of their own, so every
+ * other point keeps the colour it had.
+ */
 export function shadeGround(random = createRandom(GROUND_SEED)) {
-  return gridColors((x, z, h, up, out) => groundColor(x, z, h, up, out, random));
+  const added = createRandom(GROUND_SEED + 1);
+  return gridColors((x, z, h, up, out) => groundColor(x, z, h, up, out, addedLine(x) || addedLine(z) ? added : random));
 }
 
 /** The ground's colours: loaded on a page, where they were worked out ahead of time (see compiled.js), or worked out here. */

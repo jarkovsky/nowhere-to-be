@@ -49,6 +49,10 @@ const {
   winterness,
   lakeDistance,
   rockiness,
+  HARBOUR,
+  HARBOUR_LANE,
+  ISLAND,
+  polygonDistance,
 } = layout;
 
 // The mountains in the north, whose land is not round: a capsule, with a neck down to the valley.
@@ -82,11 +86,16 @@ MAP_INSETS.push({
   half: MOUNTAINS.half + MOUNTAINS.radius + 44,
   px: 1024,
 });
+/** The harbour, and the island out across the sea from it. */
+MAP_INSETS.push(
+  { id: 'harbour', x: HARBOUR.x, z: HARBOUR.z, half: HARBOUR.radius + 44, px: 1024 },
+  { id: 'island', x: ISLAND.x, z: ISLAND.z, half: ISLAND.radius + 44, px: 768 },
+);
 
 /**
  * The fences on the map, as circles: the valley's, round the Lofoten coast, the lakeland, the rock
  * town and the foothills; and round the forest, a rounded oblong given by its `outline` and
- * `has(x, z)`.
+ * `has(x, z)`, as the mountains, the harbour and the island are below.
  */
 const FENCES = [
   { x: 0, z: 0, radius: VALLEY_RADIUS },
@@ -102,6 +111,29 @@ const FENCES = [
   },
 ];
 FENCES.push(...mountainFences());
+
+/**
+ * The harbour's fence and the island's, as outlines turned the same way round as the circles, so
+ * that where they overlap they make one shape to clip to.
+ */
+const [HARBOUR_FENCE, ISLAND_FENCE] = [
+  HARBOUR.outline,
+  Array.from({ length: 96 }, (_, i) => {
+    const { x, z, rx, rz } = ISLAND.fence;
+    const angle = (i / 96) * Math.PI * 2;
+    return [x + Math.cos(angle) * rx, z + Math.sin(angle) * rz];
+  }),
+].map(points => {
+  const area = points.reduce((sum, [x, z], i, all) => {
+    const [nx, nz] = all[(i + 1) % all.length];
+    return sum + x * nz - nx * z;
+  }, 0);
+  return {
+    outline: (area > 0 ? points : [...points].reverse()).map(([x, z]) => ({ x, z })),
+    has: (x, z) => polygonDistance(points, x, z) < 0,
+  };
+});
+FENCES.push(HARBOUR_FENCE, ISLAND_FENCE);
 
 /**
  * The mountains' fence, which is no circle: round their capsule and up either side of their
@@ -497,6 +529,38 @@ export const PLACE_ICONS = {
     color: BROWN,
     d: 'M2.5 20.5h19M8 20.5l2-11.5h4l2 11.5M8.5 9h7L12 4.5ZM9.3 13h5.4M8.6 17h6.8',
   },
+  // The harbour: a ship on the water for its town, a stack of containers on the quay, a ship on
+  // the slipway under its crane, and the lighthouse; the island's town, and its volcano.
+  harbour: {
+    name: 'Harbour',
+    color: BLUE,
+    d: 'M2.5 14.5h19l-2.5 4.5H5ZM5.5 14.5v-4h5v4M13 14.5V9.5h4.5v5M15 9.5V6.5M2.5 21.5q2-1.5 4 0t4 0 4 0 4 0 3 0',
+  },
+  'harbour-quay': {
+    name: 'Container quay',
+    color: SLATE,
+    d: 'M2.5 20.5h19M3.5 20.5v-5h8v5M12.5 20.5v-5h8v5M7.5 15.5v-5h8v5M4 3.5h16M8 3.5v7M17 3.5v12M17 6.5h-3',
+  },
+  'harbour-shipyard': {
+    name: 'Shipyard',
+    color: SLATE,
+    d: 'M3.5 20.5V4.5h17v16M3.5 7.5h17M11 7.5v3M6 17.5l2-5h8l2 5ZM2.5 20.5h19',
+  },
+  'harbour-lighthouse': {
+    name: 'Lighthouse',
+    color: RED,
+    d: 'M9.5 20.5l1-12h3l1 12ZM10 5.5h4v3h-4ZM12 3.5v2M10.2 13h3.6M6.5 6.5l-3-1M17.5 6.5l3-1M2.5 20.5h19',
+  },
+  island: {
+    name: 'Island',
+    color: RED,
+    d: 'M2.5 20.5h19M4 20.5v-7l3.5-3 3.5 3v7M13 20.5v-5.5h7v5.5M15.5 15V9.5M14.5 11h2M6.5 20.5v-3h2v3',
+  },
+  'island-volcano': {
+    name: 'Volcano',
+    color: BROWN,
+    d: 'M2.5 20.5l6-12h7l6 12ZM8.5 8.5q3.5 2 7 0M10.5 5.5q.5-2 2-2.5M13.5 5.5q1-1.5 2.5-1.5',
+  },
 };
 
 /** The places to mark on the map, most important first, with their pictures. */
@@ -890,6 +954,7 @@ function mapLines() {
   lines = [
     { shape: fjord, fill: WATER, edge: '#6aa5b8', open: true },
     { shape: shapeOf([FERRY_LANE], 4), color: '#fdfcf6', width: 3, min: 2, dash: [14, 10], open: true },
+    { shape: shapeOf([HARBOUR_LANE], 4), color: '#fdfcf6', width: 3, min: 2, dash: [14, 10], open: true },
     ...RIVERS.map(river => ({ shape: shapeOf([river.path], 4), color: WATER, width: river.typical * 2, min: 2.5 })),
     { shape: shapeOf([CREEK], 4), color: WATER, width: CREEK_HALF_WIDTH * 2, min: 2 },
     { shape: shapeOf([BROOK], 4), color: WATER, width: BROOK_HALF_WIDTH * 2, min: 2 },
@@ -934,6 +999,13 @@ function mapLines() {
       edge: '#4f4c47',
     },
     { shape: boxes([apron, taxiway]), fill: '#d6d7d0', edge: '#8f918a' },
+    // The harbour's quays and the island's, concrete, and the dry dock, dark in the quay.
+    { shape: boxes([...HARBOUR.flats, ...ISLAND.flats]), fill: '#d6d7d0', edge: '#8f918a' },
+    {
+      shape: boxes([{ x0: HARBOUR.dock.x0, x1: HARBOUR.front, z0: HARBOUR.dock.z0, z1: HARBOUR.dock.z1 }]),
+      fill: '#a9aba4',
+      edge: '#7e807a',
+    },
     { shape: buttes(), fill: '#cf9b72', edge: '#a26a46' },
     { shape: boxes([runway]), fill: '#a9aba4', edge: '#7e807a' },
     {
@@ -1167,7 +1239,26 @@ function groundTint(x, z, h, slope, c) {
   if (pond > -Infinity) mix(c, TINT.sand, 1 - smoothstep(h, pond + 0.3, pond + 1.2));
   const crop = r < 400 ? cropAt(x, z) : foothillsField(x, z);
   if (crop) mix(c, crop, 0.9);
+  if (x > 1300) islandTint(x, z, h, c);
 }
+
+const ISLAND_TINT = { pasture: rgb('#c9d293'), cinders: rgb('#a8857a'), lava: rgb('#9c9a90'), sand: rgb('#8f8b86') };
+/** The island's ground: green pasture, the cone's red-brown cinders, the grey lava and the black sand. */
+function islandTint(x, z, h, c) {
+  const inland = ISLAND.shore(x, z);
+  if (inland < -4) return;
+  const { cone, lava } = ISLAND;
+  mix(c, ISLAND_TINT.pasture, 0.8);
+  mix(c, ISLAND_TINT.cinders, 1 - smoothstep(Math.hypot(x - cone.x, z - cone.z), cone.foot - 20, cone.foot));
+  mix(c, ISLAND_TINT.lava, 1 - smoothstep(lava.reach(x, z), 0.9, 1.1));
+  mix(c, ISLAND_TINT.sand, (1 - smoothstep(h, 44.6, 46.5)) * (1 - ISLAND.cliffness(x, z)));
+}
+
+/** Where the harbour's picture and the island's show: inside their fences, and over the sea between them, fading out up the coast's mountains. */
+const eastShows = (x, z) =>
+  smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
+  smoothstep(Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z), ROCKTOWN.radius - 8, ROCKTOWN.radius + 2) *
+  (1 - smoothstep(Math.min(polygonDistance(HARBOUR.outline, x, z), HARBOUR.shoreAt(z) - x), 2, 40));
 
 /**
  * How thick the forest's woods are: thick but in its glades, out on its bog and in the clearings
@@ -1253,6 +1344,21 @@ function mountainsRegion() {
  */
 function regions() {
   const [inset, land, rocks, hills, woods] = MAP_INSETS;
+  // The harbour's and the island's squares, each asked about its water only out in the sea.
+  const east = id => {
+    const { x, z, half, px } = MAP_INSETS.find(other => other.id === id);
+    const box = { x0: x - half, x1: x + half, z0: z - half, z1: z + half };
+    return {
+      x0: box.x0,
+      z0: box.z0,
+      size: 2 * half,
+      px,
+      fade: () => 0,
+      shows: eastShows,
+      fences: [HARBOUR_FENCE, ISLAND_FENCE],
+      boxes: [{ ...box, only: (x, z) => x > HARBOUR.shoreAt(z) - 4 }],
+    };
+  };
   const woodSquare = {
     x0: woods.x - woods.half,
     x1: woods.x + woods.half,
@@ -1273,6 +1379,8 @@ function regions() {
     z1: rocks.z + rocks.half,
   };
   return {
+    harbour: east('harbour'),
+    island: east('island'),
     forest: {
       x0: woodSquare.x0,
       z0: woodSquare.z0,
@@ -1566,7 +1674,7 @@ function* paintRegion(region) {
 
 /** Paints the valley's picture and then the insets', one after the other. */
 function* paintPicture() {
-  const { valley, lofoten, lakeland, rocktown, foothills, forest } = regions();
+  const { valley, lofoten, lakeland, rocktown, foothills, forest, harbour, island } = regions();
   const canvas = yield* paintRegion(valley);
   const insets = [];
   for (const [inset, region] of [
@@ -1575,6 +1683,8 @@ function* paintPicture() {
     [MAP_INSETS[2], rocktown],
     [MAP_INSETS[3], foothills],
     [MAP_INSETS[4], forest],
+    [MAP_INSETS.find(({ id }) => id === 'harbour'), harbour],
+    [MAP_INSETS.find(({ id }) => id === 'island'), island],
   ]) {
     insets.push({ ...inset, x0: region.x0, z0: region.z0, size: region.size, canvas: yield* paintRegion(region) });
   }

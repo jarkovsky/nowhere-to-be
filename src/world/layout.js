@@ -1,6 +1,6 @@
 // Where everything in the valley is. Pure data, so tests and the renderer
 // agree on the same coordinates. +X is east, +Z is south, heights are metres.
-import { createRandom, lerp, smoothstep, valueNoise } from '../core/math.js';
+import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../core/math.js';
 import { HULL, RAMP } from '../core/ferry.js';
 import { createPath, headingOf } from './path.js';
 import { localFrame } from './build.js';
@@ -2368,11 +2368,784 @@ export function forestHollow(x, z) {
     : { amount: bog, x: FOREST.bog.x, z: FOREST.bog.z, above: 8 };
 }
 
+// --- The harbour and the island ---------------------------------------------------------------
+
+/**
+ * The sea that fills the east of the world beyond the valley's mountains, out past its edge to the
+ * horizon: its `level`, the level of the quays round the harbour, 2 m above it, and the depth it is
+ * dredged to off them, deep enough for ships drawing 8 m.
+ */
+export const SEA = { level: 44, quay: 46, dredged: 31 };
+
+/**
+ * Where the sea's shore runs outside the harbour, as [z, x]: how far east it is at each distance
+ * south. It follows the mountains round the rock town and the lakeland, well clear of their fences,
+ * and runs on off the edge of the world to the north and the south, so the sea is open all along
+ * the east and the edge never shows. Within the harbour the quays make the shore (see HARBOUR).
+ */
+const EAST_COAST = [
+  [-2400, 1712],
+  [-1300, 1710],
+  [-1000, 1702],
+  [-850, 1682],
+  [-740, 1640],
+  [-640, 1562],
+  [-560, 1482],
+  [-490, 1398],
+  [-445, 1320],
+  [-418, 1266],
+  [-300, 1258],
+  [350, 1258],
+  [420, 1272],
+  [520, 1300],
+  [700, 1336],
+  [900, 1366],
+  [1140, 1398],
+  [1400, 1442],
+  [2400, 1532],
+];
+
+/** How far east the sea's shore is at `z`, outside the harbour: a smooth line through EAST_COAST. */
+export function coastAt(z) {
+  const k = Math.max(
+    1,
+    EAST_COAST.findIndex(([pz]) => pz >= z),
+  );
+  const [[z0, x0], [z1, x1]] = [
+    EAST_COAST[Math.min(k, EAST_COAST.length - 1) - 1],
+    EAST_COAST[Math.min(k, EAST_COAST.length - 1)],
+  ];
+  return lerp(x0, x1, smoothstep(z, z0, z1));
+}
+
+/** Lines of the ground's grid (see BANDS in heightfield.js), which the quays' edges are laid along so their walls drop sheer. */
+const gridX = k => 1060 + 4.625 * k;
+const gridZ = j => -560 + 3.5 * j;
+
+/**
+ * A ferry quay at a shore point (x, z) on the sea, as ferryQuay makes one on the fjord, its ramp at
+ * the sea's level.
+ */
+const seaQuay = (x, z, rotation) => ferryQuay(x, z, rotation, SEA.level);
+
+/** True inside the polygon `points` ([x, z] each). */
+function insidePolygon(points, x, z) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, zi] = points[i];
+    const [xj, zj] = points[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** How far a point is from the edge of the polygon `points`: negative inside it. */
+export function polygonDistance(points, x, z) {
+  let best = Infinity;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [ax, az] = points[j];
+    const [bx, bz] = points[i];
+    const [dx, dz] = [bx - ax, bz - az];
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return insidePolygon(points, x, z) ? -best : best;
+}
+
+/**
+ * The harbour, after a working port on the North Sea: on the mainland coast beyond the valley's
+ * mountains to the east, reached by its own road over a low pass from the outer road. Along the
+ * shore from north to south: a shipyard with a slipway and a dry dock, a straight container quay
+ * with deep water off it for two big ships, a fish quay along a small basin for trawlers and tugs,
+ * which a breakwater of rock shelters, with a road along its top to a lighthouse at its end, and
+ * beyond it the ferry quay, open to the sea, from which the ferry crosses to the island. The port
+ * town climbs the slope behind the quays towards the pass. Everything is in world coordinates, and
+ * the quays' edges lie along lines of the ground's grid, so their walls drop sheer to deep water.
+ */
+export const HARBOUR = (() => {
+  const { quay: QUAY } = SEA;
+  /** The main quay line, which the container quay, the shipyard's quays and the ferry quay front on. */
+  const front = gridX(42);
+  /** The fish quay, set back along the basin. */
+  const fishFront = gridX(38);
+
+  /**
+   * The slipway: from its head on the yard, `x0`, down into the sea, 35 m wide between `z0` and
+   * `z1`: level with the quay at its head, `low` where it passes the quay's line and `foot` at its
+   * far end under water. Ships are built on it and slid down it into the sea; the gantry crane over
+   * it runs on `rails`.
+   */
+  const slipway = { x0: gridX(10), x1: 1292, z0: gridZ(45), z1: gridZ(55), top: QUAY, low: 44.4, foot: 36 };
+  slipway.rails = [slipway.z0 - 4.5, slipway.z1 + 4.5].map(z => ({ from: { x: 1100, z }, to: { x: front - 2, z } }));
+  /** The height of the slipway's surface `x` along it. */
+  slipway.height = x =>
+    x <= slipway.x0
+      ? QUAY
+      : x <= front
+        ? lerp(QUAY, slipway.low, (x - slipway.x0) / (front - slipway.x0))
+        : lerp(slipway.low, slipway.foot, Math.min(1, (x - front) / (slipway.x1 - front)));
+
+  /**
+   * The dry dock: a basin with stepped concrete sides, from its head at `x0` to the gates at its
+   * sea end, `x1`, between the quays at `z0` and `z1`. Its floor, `floor` high, lies between
+   * `floorZ0` and `floorZ1`, under the steps on its north side; along its south side a ramp runs
+   * down from the quay at the head to the floor, `rampTo` along, between `rampZ0` and `rampZ1`, behind
+   * a parapet along `parapet`. The gates hold the sea back, so the floor is dry. A ship stands on
+   * blocks over the floor, high enough for a car to drive under its hull.
+   */
+  const dock = {
+    x0: gridX(12),
+    x1: front,
+    z0: gridZ(58),
+    z1: gridZ(72),
+    floorZ0: gridZ(60),
+    floorZ1: gridZ(68),
+    rampZ0: gridZ(69),
+    rampZ1: gridZ(71),
+    parapet: gridZ(69) - 0.3,
+    floor: 35,
+    top: QUAY,
+  };
+  dock.rampTo = dock.x0 + (dock.top - dock.floor) / 0.125;
+  /** The ramp's height `x` along the dock. */
+  dock.rampHeight = x => lerp(dock.top, dock.floor, clamp((x - dock.x0) / (dock.rampTo - dock.x0), 0, 1));
+  /** True on the dock's floor or its ramp, or over its steps: anywhere below the quay round it. */
+  dock.within = (x, z, margin = 0) =>
+    x > dock.x0 - margin && x < dock.x1 + margin && z > dock.z0 - margin && z < dock.z1 + margin;
+
+  /** The container quay, `z0` to `z1` along the main quay line, with its apron back to `x0`. */
+  const containers = { x0: 1184.25, x1: front, z0: gridZ(92), z1: gridZ(178) };
+  /** The two rails the gantry cranes run on along the quay, 30.5 m apart. */
+  containers.rails = [front - 2.75, front - 33.25].map(x => ({
+    from: { x, z: containers.z0 + 2 },
+    to: { x, z: containers.z1 - 2 },
+  }));
+  /**
+   * The rows the containers are stacked in, each a block `halfX` by `halfZ` about its middle, with
+   * lanes at least 8 m wide between them and to the crane rails and the road behind.
+   */
+  containers.stacks = [-206, -150, -94, -38, 18].map(z => ({ x: 1201, z, halfX: 12.5, halfZ: 24, rotation: 0 }));
+  /** Where the straddle carriers wait, in the lanes between the rows, facing along them. */
+  containers.carriers = [
+    { x: 1217.25, z: -178, heading: 0 },
+    { x: 1201, z: -122, heading: Math.PI / 2 },
+    { x: 1217.25, z: -10, heading: Math.PI },
+  ];
+  /** The berths for two big ships along the quay: each its middle, the way it lies, its length, beam and draught. */
+  const berths = [-163, -12].map(z => ({ x: front + 17, z, rotation: 0, length: 140, beam: 26, draught: 8 }));
+
+  /** The fish quay along the basin, `z0` to `z1`, its front set back to `fishFront`. */
+  const fish = { x0: 1190, x1: fishFront, z0: containers.z1, z1: gridZ(234) };
+  fish.market = { x: 1202, z: 140, halfX: 10, halfZ: 28, rotation: 0 };
+  fish.berths = [92, 150, 208].map(z => ({ x: fishFront + 5, z, rotation: 0, length: 26, beam: 7 }));
+  fish.tugs = [{ x: front + 7, z: fish.z1 + 2, rotation: Math.PI / 2, length: 24, beam: 9 }];
+
+  /** The ferry quay, open to the sea south of the breakwater, its ramp out from the main quay line. */
+  const ferry = { x: front, z: 330, rotation: Math.PI / 2 };
+
+  // The road in: from the outer road over the low pass in the mountains, down through the port
+  // town to the fish quay and the ferry quay.
+  const join = OUTER_ROAD.nearest(...polar(5, 795)).sample;
+  const road = createPath([
+    [join.x, join.z],
+    [832, 69],
+    [880, 68],
+    [940, 66],
+    [1000, 65],
+    [1042, 66],
+    [1082, 74],
+    [1121, 92],
+    [1151, 118],
+    [1172, 150],
+    [1186, 190],
+    [1194, 232],
+    [1198, 270],
+    [1210, 304],
+    [1228, 326],
+    [1242, 330],
+  ]);
+  /** The pass the road crosses, between the hill with the lookout on it and the slopes to the south. */
+  const pass = road.at(road.nearest(1040, 66).s);
+  // Along the back of the quays, from the town down past the container quay to the shipyard.
+  const quayside = createPath(
+    footWay(
+      [
+        [1188, 205],
+        [1177, 160],
+        [1176, 100],
+        [1176, -200],
+        [1176, -283],
+        [1150, -283],
+        [1080, -283],
+      ],
+      30,
+    ).points,
+  );
+  // Along the top of the breakwater, from the ferry quay out to the lighthouse.
+  const breakwater = createPath(
+    footWay(
+      [
+        [1222, 300],
+        [1246, 278],
+        [1290, 276],
+        [1326, 268],
+        [1346, 240],
+        [1352, 196],
+        [1352, 158],
+      ],
+      30,
+    ).points,
+  );
+  /** The breakwater's crest: `level` high, `half` wide either side of its road, with sides of rock down to the sea floor. */
+  const mole = { level: 47.5, half: 6.6, head: 12, slope: 1.25, from: breakwater.nearest(front, 277).s };
+  /** The lighthouse, on the round head at the breakwater's end beyond the end of its road, its back to the wall round the head. */
+  const end = breakwater.at(breakwater.length);
+  const lighthouse = { x: end.x + end.dx * 8.1, z: end.z + end.dz * 8.1, radius: 3.2 };
+  // Down into the dry dock: from the shipyard's yard round on to the ramp, down it to the floor and
+  // along the floor beside the ship to the gates.
+  const dockWay = createPath(
+    footWay(
+      [
+        [1150, -283],
+        [1074, -283],
+        [1060, -300],
+        [1074, -315],
+        [dock.x0, -315],
+        [dock.rampTo, -315],
+        [dock.rampTo + 14, -318],
+        [1236, -326],
+      ],
+      14,
+    ).points,
+  );
+  // Up to the lookout on the hill north of the pass.
+  const lookout = { x: 1094, z: -46, radius: 9 };
+  const lookoutWay = (() => {
+    const { sample } = road.nearest(1046, 62);
+    return createPath(
+      footWay(
+        [
+          [sample.x, sample.z],
+          [1060, 36],
+          [1068, 8],
+          [1084, -10],
+          [1092, -30],
+          [lookout.x, lookout.z + 4],
+        ],
+        20,
+      ).points,
+    );
+  })();
+
+  // The town: houses on level plots beside the road and along a street across the slope, a church
+  // on a shelf above them, the harbour office at the gate to the container quay, warehouses and
+  // sheds by the fish quay, and a petrol station on the flat behind the container quay, where the
+  // ground is level for its forecourt (the road down to the quays is as steep as it may be all the
+  // way, with no level stretch beside it for one).
+  const facingRoad = (path, s, side, more = {}) => {
+    const [p, q] = [path.offset(s, side), path.at(s)];
+    return { x: p.x, z: p.z, rotation: Math.atan2(q.x - p.x, q.z - p.z), ...more };
+  };
+  const street = createPath(
+    footWay(
+      [
+        [1121, 92],
+        [1112, 130],
+        [1112, 170],
+        [1130, 210],
+        [1160, 236],
+        [1194, 236],
+      ],
+      30,
+    ).points,
+  );
+  const s0 = road.nearest(1082, 74).s;
+  const houses = [
+    facingRoad(road, s0 - 2, -17),
+    facingRoad(road, s0 + 24, -17),
+    facingRoad(road, s0 + 50, -17),
+    facingRoad(road, s0 + 76, -17),
+    facingRoad(road, s0 - 2, 17),
+    facingRoad(road, s0 + 24, 17),
+    facingRoad(road, s0 + 104, 17),
+    facingRoad(street, 46, -17),
+    facingRoad(street, 70, -17),
+    facingRoad(street, 46, 17),
+    facingRoad(street, 70, 17),
+    facingRoad(street, 112, 17),
+    facingRoad(street, 136, -17),
+  ];
+  const church = facingRoad(street, 100, -23);
+  const office = { x: 1160, z: 74, rotation: Math.PI / 2 };
+  const warehouses = [
+    { x: 1204, z: 205, halfX: 10, halfZ: 22, rotation: 0 },
+    { x: 1150, z: 30, halfX: 12, halfZ: 26, rotation: 0 },
+    { x: 1150, z: -60, halfX: 12, halfZ: 26, rotation: 0 },
+  ];
+  const sheds = [
+    { x: 1150, z: -130, halfX: 10, halfZ: 16, rotation: 0 },
+    { x: 1214, z: 245, halfX: 9, halfZ: 9, rotation: 0 },
+  ];
+  /** The shipyard's workshops: the plate shop on the yard, the fitting shop and stores by the quay. */
+  const workshops = [
+    { x: 1052, z: -392, halfX: 24, halfZ: 18, rotation: 0 },
+    { x: 1036, z: -335, halfX: 12, halfZ: 16, rotation: 0 },
+    { x: 1150, z: -255, halfX: 22, halfZ: 13, rotation: 0 },
+  ];
+  /** The petrol station on the road in, its front to the road, with its forecourt as the desert's. */
+  const garage = (() => {
+    const s = quayside.nearest(1176, -194).s;
+    const back = 22;
+    return facingRoad(quayside, s, -back, {
+      forecourt: { x0: -15, x1: 15, z0: -11, z1: back - ROAD_HALF_WIDTH + 0.4 },
+    });
+  })();
+
+  /**
+   * The quays' edges, each a straight line from `a` to `b`, the ground falling away on one side of
+   * it to the water, the slipway or the floor of the dry dock: a low kerb stands along every one,
+   * which no car climbs. Along the dock's ramp (`ramp`) the quay stands on a wall of its own.
+   */
+  const edge = (ax, az, bx, bz, kind = 'quay') => ({ a: { x: ax, z: az }, b: { x: bx, z: bz }, kind });
+  const edges = [
+    edge(front, -416.5, front, slipway.z0),
+    edge(slipway.x0, slipway.z0, front, slipway.z0, 'slipway'),
+    edge(front, slipway.z1, slipway.x0, slipway.z1, 'slipway'),
+    edge(front, slipway.z1, front, dock.z0),
+    edge(dock.x0, dock.z0, front, dock.z0, 'dock'),
+    edge(dock.x0, dock.parapet, dock.x0, dock.z0, 'dock'),
+    edge(front, dock.rampZ1 + 0.2, dock.x0, dock.rampZ1 + 0.2, 'ramp'),
+    edge(front, dock.z1, front, containers.z1),
+    edge(front, containers.z1, fishFront, containers.z1),
+    edge(fishFront, containers.z1, fishFront, fish.z1),
+    edge(fishFront, fish.z1, front, fish.z1),
+    // Either side of where the breakwater leaves the quay, meeting the walls along it, and either
+    // side of the ferry's ramp.
+    edge(front, fish.z1, front, breakwater.at(mole.from).z - mole.half + 0.4),
+    edge(front, breakwater.at(mole.from).z + mole.half - 0.4, front, ferry.z - 5.4),
+    edge(front, ferry.z + 5.4, front, 352),
+  ];
+
+  /**
+   * The land's fence, as a polygon of [x, z]: round the pass, the town, the quays and the shipyard,
+   * out over the water round the breakwater, and open only where the road comes in from the valley.
+   */
+  const outline = [
+    [976, 40],
+    [1036, 18],
+    [1062, -20],
+    [1066, -80],
+    [1046, -150],
+    [1030, -240],
+    [1010, -290],
+    [1008, -414.5],
+    [1298, -414.5],
+    [1298, 100],
+    [1386, 134],
+    [1386, 296],
+    [1270, 302],
+    [1270, 352],
+    [1186, 356],
+    [1140, 336],
+    [1112, 292],
+    [1100, 226],
+    [1076, 166],
+    [1032, 118],
+    [978, 100],
+  ];
+  /** The ground kept at the quays' level: the shipyard, the container quay and its back, the fish quay and the ferry quay. */
+  const flats = [
+    { x0: 1008, x1: front, z0: -422, z1: containers.z0 },
+    { x0: 1130, x1: front, z0: containers.z0, z1: containers.z1 },
+    { x0: 1162, x1: fishFront, z0: containers.z1, z1: fish.z1 },
+    { x0: 1180, x1: front, z0: fish.z1, z1: 352 },
+  ];
+  const sites = [...houses, church, office, ...warehouses, ...sheds, ...workshops, fish.market];
+  /**
+   * The level sites off the flats, each a circle `radius` across that eases into the ground round it
+   * over `falloff`: the houses, the church, the office, the petrol station and the lookout. The
+   * warehouses, sheds and workshops stand on the flats.
+   */
+  const pads = [
+    ...houses.map(({ x, z }) => ({ x, z, radius: 6.5, falloff: 3.5 })),
+    { ...church, radius: 10, falloff: 5 },
+    { ...office, radius: 9, falloff: 5 },
+    { ...garage, radius: 18, falloff: 8, garage: true },
+    { ...lookout, radius: 9, falloff: 8, end: true },
+  ].map(({ x, z, radius, falloff, garage: forecourt, end }) => ({ x, z, radius, falloff, forecourt, end }));
+
+  return {
+    x: 1180,
+    z: -30,
+    radius: 420,
+    level: QUAY,
+    front,
+    fishFront,
+    road,
+    pass,
+    quayside,
+    street,
+    breakwater,
+    mole,
+    lighthouse,
+    dockWay,
+    lookoutWay,
+    lookout,
+    slipway,
+    dock,
+    containers,
+    berths,
+    fish,
+    ferry,
+    edges,
+    outline,
+    flats,
+    town: { houses, church, office, warehouses, sheds },
+    workshops,
+    garage,
+    sites,
+    pads,
+    /** The ground the land holds level at the quays' height: on one of `flats`. */
+    onFlat: (x, z) => flats.some(f => x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1),
+    /** True where the sea stays out though the ground is below it: in the dry dock. */
+    dry: (x, z) => dock.within(x, z, 0.5),
+    /**
+     * Where the shore is at `z` along the harbour: the quays' line, set back along the fish quay;
+     * beyond the quays the coast's (see coastAt).
+     */
+    shoreAt: z => (z < -416.5 || z > 352 ? coastAt(z) : z > containers.z1 && z < fish.z1 ? fishFront : front),
+  };
+})();
+
+/** True within the harbour's fence, `margin` in from it. */
+export function inHarbour(x, z, margin = 0) {
+  if (x < 980 || x > 1400 || z < -430 || z > 370) return false;
+  return polygonDistance(HARBOUR.outline, x, z) < -margin;
+}
+
+/**
+ * An island out in the sea off the harbour, after Heimaey in the Westman Islands, reached only by
+ * the ferry: a small harbour town on a sheltered inlet facing the mainland, a young volcanic cone
+ * above it with a crater at its top, a field of rough black lava below the cone running down to the
+ * sea, older ground of green pasture to the west, ringed by sea cliffs where seabirds nest, a beach
+ * of black sand, and sea stacks and a skerry offshore. Its shore runs smoothly through `coast`, and
+ * the inlet is cut into it from the west; all in world coordinates.
+ */
+export const ISLAND = (() => {
+  const coast = createPath(
+    [
+      [1508, 374],
+      [1514, 354],
+      [1538, 338],
+      [1590, 330],
+      [1640, 330],
+      [1690, 336],
+      [1730, 352],
+      [1762, 380],
+      [1778, 425],
+      [1782, 480],
+      [1784, 535],
+      [1788, 590],
+      [1784, 645],
+      [1770, 694],
+      [1752, 734],
+      [1726, 762],
+      [1694, 780],
+      [1656, 792],
+      [1628, 804],
+      [1602, 794],
+      [1562, 780],
+      [1520, 760],
+      [1482, 724],
+      [1456, 672],
+      [1442, 610],
+      [1442, 548],
+      [1454, 494],
+      [1478, 450],
+      [1500, 412],
+    ],
+    { closed: true, spacing: 2 },
+  );
+  const outline = coast.samples.map(p => [p.x, p.z]);
+  const [x, z] = [1628, 568];
+  /** The inlet the town stands on: its middle line `z`, from its mouth at `x0` to the quay at `x1`, `half` wide there. */
+  const inlet = { z: (gridZ(268) + gridZ(281)) / 2, x0: 1470, x1: gridX(118), half: (gridZ(281) - gridZ(268)) / 2 };
+  inlet.mouth = 34;
+  /** How far the inlet's water reaches either side of its middle line, `x` along it. */
+  inlet.width = px => lerp(inlet.half, inlet.mouth, 1 - smoothstep(px, inlet.x0 + 30, inlet.x1 - 40));
+  /**
+   * How far inland a point is from the shore, in metres: negative out at sea. The inlet is cut in
+   * from the west, square at its head, where the quay is.
+   */
+  const shore = (px, pz) => {
+    if (px < 1400 || px > 1860 || pz < 270 || pz > 870) return -60;
+    let inland = -coast.nearest(px, pz).distance;
+    if (insidePolygon(outline, px, pz)) inland = -inland;
+    if (px > inlet.x0 - 40 && px < inlet.x1 + 30 && Math.abs(pz - inlet.z) < inlet.mouth + 30) {
+      const across = Math.abs(pz - inlet.z) - inlet.width(px);
+      inland = Math.min(inland, Math.max(across, px - inlet.x1));
+    }
+    return inland;
+  };
+  /**
+   * How much of a cliff the shore is, from 0 to 1, by its bearing from the middle (degrees, 0 east,
+   * 90 south): sheer under the headland north of the inlet, down the west coast and round the
+   * south tip, and on the cone's flank; low rocks along the lava; a gentle beach in the south.
+   */
+  const cliffness = (px, pz) => {
+    const bearing = (Math.atan2(pz - z, px - x) * 180) / Math.PI;
+    const near = (centre, width) => {
+      const off = ((((bearing - centre) % 360) + 540) % 360) - 180;
+      return Math.exp(-((off / width) ** 2));
+    };
+    return clamp(
+      near(-112, 16) + near(170, 48) + near(108, 22) + 0.8 * near(-60, 20) + 0.5 * near(12, 25) - 1.5 * near(70, 9),
+      0,
+      1,
+    );
+  };
+  /** The volcanic cone: its middle, its foot `foot` round, the rim of its crater `rim` round, and the crater `depth` deep. */
+  const cone = { x: 1652, z: 612, foot: 116, rim: 28, slope: 0.66, depth: 11 };
+  /**
+   * The lava field below the cone, running down to the sea on the east: an oval about its middle,
+   * and how far out across it a point lies, 1 at its edge.
+   */
+  const lava = { x: 1742, z: 650, rx: 46, rz: 80, turn: -0.35 };
+  lava.reach = (px, pz) => {
+    const [du, dv] = [px - lava.x, pz - lava.z];
+    const [cos, sin] = [Math.cos(lava.turn), Math.sin(lava.turn)];
+    return Math.hypot((du * cos + dv * sin) / lava.rx, (-du * sin + dv * cos) / lava.rz);
+  };
+  /** The beach of black sand on the south shore, about its middle, `reach` along the shore either way. */
+  const beach = { x: 1706, z: 782, reach: 34 };
+  /** The headland north of the inlet, sheer to the sea on three sides. */
+  const headland = { x: 1560, z: 354, radius: 40, height: 26 };
+
+  // The ferry's quay at the head of the inlet, its ramp out along the inlet's middle line.
+  const quay = { x: inlet.x1, z: inlet.z, rotation: -Math.PI / 2 };
+
+  // The road round the island: from the town past the foot of the cone and across the lava, along
+  // the cliffs above the beach and round the south tip, and up the west coast back to the town.
+  const loopCorners = [
+    [1614, 462],
+    [1668, 484],
+    [1722, 502],
+    [1760, 540],
+    [1770, 598],
+    [1766, 660],
+    [1742, 704],
+    [1692, 730],
+    [1654, 762],
+    [1620, 776],
+    [1576, 764],
+    [1522, 740],
+    [1484, 698],
+    [1466, 640],
+    [1464, 574],
+    [1476, 516],
+    [1516, 476],
+    [1574, 460],
+  ];
+  // Rounded at every corner: it starts and ends half way along the first stretch.
+  const start = [(loopCorners[0][0] + loopCorners[1][0]) / 2, (loopCorners[0][1] + loopCorners[1][1]) / 2];
+  const loop = createPath(footWay([start, ...loopCorners.slice(1), loopCorners[0], start], 40).points.slice(0, -1), {
+    closed: true,
+  });
+  // From the quay up to the road: its gravel begins just inside the back edge of the quay.
+  const quayRoad = (() => {
+    const { sample } = loop.nearest(1626, 462);
+    const back = inlet.z + inlet.half + 16;
+    return createPath([
+      [1626, back - 1],
+      [1626, back + 7],
+      [sample.x, sample.z],
+    ]);
+  })();
+  // Up the cone: from the road on the west on to its flank, and round it, climbing, to the rim.
+  const coneWay = (() => {
+    const { sample } = loop.nearest(1462, 600);
+    const points = [
+      [sample.x, sample.z],
+      [1486, 596],
+      [1512, 588],
+      [1532, 580],
+    ];
+    const [from, to] = [200, -100];
+    const count = 60;
+    for (let k = 0; k <= count; k++) {
+      const bearing = ((from + ((to - from) * k) / count) * Math.PI) / 180;
+      const r = lerp(cone.foot + 2, cone.rim + 4, k / count);
+      points.push([cone.x + Math.cos(bearing) * r, cone.z + Math.sin(bearing) * r]);
+    }
+    return createPath(points);
+  })();
+  /** The lookout on the crater's rim, at the top of the track. */
+  const crater = { ...coneWay.at(coneWay.length), radius: 8 };
+  // Down on to the black sand, from the road where it passes above the beach.
+  // Down to the beach from where the road round the island is lowest above it, slanting across the
+  // bank behind the sand so it comes down gently on to it.
+  const beachWay = (() => {
+    const { sample } = loop.nearest(1732, 709);
+    return createPath([
+      [sample.x, sample.z],
+      [1727, 730],
+      [1718, 750],
+      [1714, 759],
+    ]);
+  })();
+  // The town: a dozen houses on level plots along its street and the road, a church at the street's
+  // top and the fish factory by the quay.
+  const townStreet = (() => {
+    const { sample } = loop.nearest(1590, 456);
+    return createPath(
+      footWay(
+        [
+          [sample.x, sample.z],
+          [1586, 480],
+          [1566, 500],
+          [1540, 512],
+        ],
+        24,
+      ).points,
+    );
+  })();
+  const facing = (path, s, side) => {
+    const [p, q] = [path.offset(s, side), path.at(s)];
+    return { x: p.x, z: p.z, rotation: Math.atan2(q.x - p.x, q.z - p.z) };
+  };
+  const houses = [
+    ...[18, 40, 62].map(s => facing(townStreet, s, -15)),
+    ...[32, 52, 72].map(s => facing(townStreet, s, 15)),
+    ...[18, 40].map(s => facing(loop, loop.nearest(1574, 460).s - s, -15)),
+    ...[20, 42, 64, 86].map(s => facing(loop, loop.nearest(1626, 464).s + s, -15)),
+  ];
+  const church = facing(townStreet, townStreet.length - 6, -20);
+  const factory = { x: 1642, z: 392, halfX: 14, halfZ: 9, rotation: 0 };
+  /** Offshore: the sea stacks off the south tip and the skerry off the west, each a rock `radius` round and `height` above the sea. */
+  const stacks = [
+    { x: 1598, z: 826, radius: 7, height: 24 },
+    { x: 1648, z: 834, radius: 5, height: 18 },
+    { x: 1684, z: 818, radius: 4, height: 12 },
+  ];
+  const skerry = { x: 1394, z: 652, radius: 14, height: 2.5 };
+  /** Spots kept for things to come: a hot spring at the lava's edge and the cliffs where the seabirds nest. */
+  const hotSpring = { x: 1712, z: 700, radius: 6 };
+  const birdCliffs = [
+    { x: 1624, z: 798, bearing: 90 },
+    { x: 1540, z: 344, bearing: -110 },
+  ];
+  /** The quays along both sides of the inlet and round its head, level with the harbour's. */
+  const flats = [
+    { x0: 1556, x1: inlet.x1, z0: inlet.z + inlet.half, z1: inlet.z + inlet.half + 12 },
+    { x0: 1562, x1: inlet.x1, z0: inlet.z - inlet.half - 10, z1: inlet.z - inlet.half },
+    // Round the head, as far back as where the road up to the town begins (see quayRoad).
+    { x0: inlet.x1, x1: 1660, z0: inlet.z - inlet.half - 14, z1: inlet.z + inlet.half + 16 },
+  ];
+  /** The quays' edges, as HARBOUR.edges: along both sides of the inlet and across its head, open for the ferry's ramp. */
+  const edge = (ax, az, bx, bz) => ({ a: { x: ax, z: az }, b: { x: bx, z: bz }, kind: 'quay' });
+  const edges = [
+    edge(inlet.x1, inlet.z + inlet.half, 1556, inlet.z + inlet.half),
+    edge(1562, inlet.z - inlet.half, inlet.x1, inlet.z - inlet.half),
+    edge(inlet.x1, inlet.z - inlet.half, inlet.x1, inlet.z - 5.4),
+    edge(inlet.x1, inlet.z + 5.4, inlet.x1, inlet.z + inlet.half),
+  ];
+  const sites = [...houses, church, factory];
+  /** The level sites, as HARBOUR's: the houses, the church and the lookout on the crater's rim. The factory stands on the quay. */
+  const pads = [
+    ...houses.map(({ x, z }) => ({ x, z, radius: 6, falloff: 3.4 })),
+    { ...church, radius: 9, falloff: 4 },
+    { ...crater, radius: 8, falloff: 6, end: true },
+  ].map(({ x, z, radius, falloff, end }) => ({ x, z, radius, falloff, end }));
+  /** The fence: an oval out over the water round the whole island. */
+  const fence = { x: 1615, z: 566, rx: 210, rz: 280 };
+
+  return {
+    x,
+    z,
+    radius: 268,
+    coast,
+    outline,
+    inlet,
+    cone,
+    lava,
+    beach,
+    headland,
+    shore,
+    cliffness,
+    quay,
+    flats,
+    edges,
+    /** True on one of the quays. */
+    onFlat: (px, pz) => flats.some(f => px >= f.x0 && px <= f.x1 && pz >= f.z0 && pz <= f.z1),
+    loop,
+    quayRoad,
+    coneWay,
+    crater,
+    beachWay,
+    townStreet,
+    town: { houses, church, factory },
+    stacks,
+    skerry,
+    hotSpring,
+    birdCliffs,
+    sites,
+    pads,
+    fence,
+  };
+})();
+
+/**
+ * The island's own ground underfoot, which slows a car: 'cinders' for the loose cinders the cone
+ * is made of, its track's included, and the black sand of the beach, 'rock' for the lava field,
+ * crawled over as the rocky ground is, or null.
+ */
+export function islandSurface(x, z) {
+  if (x < 1400 || z < 300 || z > 860) return null;
+  const { cone, beach, lava } = ISLAND;
+  if (lava.reach(x, z) < 1) return 'rock';
+  if (Math.hypot(x - cone.x, z - cone.z) < cone.foot - 8) return 'cinders';
+  if (Math.hypot(x - beach.x, z - beach.z) > beach.reach + 40) return null;
+  const inland = ISLAND.shore(x, z);
+  return inland > -2 && inland < 34 && ISLAND.cliffness(x, z) < 0.3 ? 'cinders' : null;
+}
+
+/**
+ * How far a point is from the east sea (for its sounds): in from the mainland's shore and the
+ * harbour's quays, or in from the island's coast, and nothing out on the water or the breakwater.
+ */
+export function seaDistance(x, z) {
+  if (x < 800 || z < -900 || z > 1300) return Infinity;
+  const mainland = HARBOUR.shoreAt(z) - x;
+  if (mainland > 0) return mainland;
+  return x > 1300 && z > 200 && z < 920 ? Math.max(0, ISLAND.shore(x, z)) : 0;
+}
+
+/** True on the island, within its fence, `margin` in from it. */
+export function onIsland(x, z, margin = 0) {
+  const { fence } = ISLAND;
+  const [u, v] = [(x - fence.x) / (fence.rx - margin), (z - fence.z) / (fence.rz - margin)];
+  return u * u + v * v < 1;
+}
+
+/** The harbour's ferry quay, and the island's. */
+export const HARBOUR_QUAY = seaQuay(HARBOUR.ferry.x, HARBOUR.ferry.z, HARBOUR.ferry.rotation);
+export const ISLAND_QUAY = seaQuay(ISLAND.quay.x, ISLAND.quay.z, ISLAND.quay.rotation);
+
 /**
  * Every gravel road: the outer road, the roads out to it, the roads into the lakeland, the rock town
- * and the foothills, the road round the foothills' basin, and the road into the forest.
+ * and the foothills, the road round the foothills' basin, the road into the forest, and the island's roads.
  */
-export const GRAVEL = [...VALLEY_GRAVEL, LAKELAND.road, ROCKTOWN.road, FOOTHILLS.road, FOOTHILLS.loop, FOREST.road];
+export const GRAVEL = [
+  ...VALLEY_GRAVEL,
+  LAKELAND.road,
+  ROCKTOWN.road,
+  FOOTHILLS.road,
+  FOOTHILLS.loop,
+  FOREST.road,
+  ISLAND.loop,
+  ISLAND.townStreet,
+  ISLAND.quayRoad,
+];
 
 /** True near the middle of any gravel road, or of any of `roads`. */
 export function onGravel(x, z, distance = GRAVEL_HALF_WIDTH, roads = GRAVEL) {
@@ -3047,6 +3820,13 @@ export const PUMPS = [
     pump: { x: 2.2, z: 3, side: -1 },
     bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
   },
+  // The petrol station on the harbour's road in, laid out as the desert's.
+  {
+    id: 'harbour garage',
+    frame: HARBOUR.garage,
+    pump: { x: 2.2, z: 3, side: -1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+  },
 ];
 
 /** How far the desert has taken over at a point: 1 on bare sand, 0 on grass. Its edge wanders. */
@@ -3322,15 +4102,15 @@ export const FJORD_VILLAGE = (() => {
  * like a localFrame. In its own frame a steel ramp runs out from the shore at `from` to `to`,
  * `width` wide, rising from `low` to `high`, a little below the ferry's deck. The ferry ties up
  * end on just beyond it, its own ramp resting on the end of the quay's, with its middle `berth`
- * metres out at `dock`, facing out over the water.
+ * metres out at `dock`, facing out over the water. The water is `level` high: the fjord's unless given.
  */
-function ferryQuay(x, z, rotation) {
+function ferryQuay(x, z, rotation, level = FJORD.level) {
   const [from, to] = [1.5, 9];
   // The ferry's ramp, when it is down, lies over the last 0.4 m of the quay's.
   const berth = to + RAMP - 0.4 + HULL.halfLength;
   const dock = { ...localFrame(x, z, rotation)(0, berth), heading: rotation + Math.PI };
-  const [low, high] = [FJORD.level + 0.35, FJORD.level + HULL.deck - 0.12];
-  return { x, z, rotation, from, to, width: 2 * HULL.lanes + 0.4, low, high, berth, dock };
+  const [low, high] = [level + 0.35, level + HULL.deck - 0.12];
+  return { x, z, rotation, from, to, width: 2 * HULL.lanes + 0.4, low, high, berth, dock, level };
 }
 
 /** The ferry quay at the end of the road down to the fjord. */
@@ -3467,8 +4247,8 @@ export const LOFOTEN = (() => {
  */
 export const LOFOTEN_QUAY = ferryQuay(LOFOTEN.quay.x, LOFOTEN.quay.z, LOFOTEN.quay.rotation);
 
-/** Both ferry quays: the one at the head of the fjord first. */
-export const FERRY_QUAYS = [FERRY_QUAY, LOFOTEN_QUAY];
+/** The ferry quays: the one at the head of the fjord first, then the Lofoten coast's, the harbour's and the island's. */
+export const FERRY_QUAYS = [FERRY_QUAY, LOFOTEN_QUAY, HARBOUR_QUAY, ISLAND_QUAY];
 
 /**
  * The way the ferry sails along the fjord, from where it ties up at the head to where it ties up
@@ -3507,8 +4287,42 @@ export const FERRY_LANE = (() => {
 })();
 
 /**
+ * The way the ferry sails from the harbour to the island: straight out from the harbour's quay past
+ * the end of the breakwater, across the strait on a long, gentle bend one way and then the other, and
+ * straight in up the island's inlet to its quay, the last 100 metres along the quay's line. It is never
+ * tighter than 90 metres round.
+ */
+export const HARBOUR_LANE = (() => {
+  const [from, to] = [HARBOUR_QUAY.dock, ISLAND_QUAY.dock];
+  const forward = dock => ({ x: -Math.sin(dock.heading), z: -Math.cos(dock.heading) });
+  const [out, back] = [forward(from), forward(to)];
+  const points = [0, 20].map(k => [from.x + out.x * k, from.z + out.z * k]);
+  // Two arcs, as round as the strait allows, from heading straight out to heading straight in.
+  const [start, end] = [points.at(-1), [to.x + back.x * 100, to.z + back.z * 100]];
+  const [dx, dz] = [end[0] - start[0], end[1] - start[1]];
+  const side = Math.sign(-out.z * dx + out.x * dz) || 1;
+  const along = dx * out.x + dz * out.z;
+  const across = Math.abs(-out.z * dx + out.x * dz);
+  const turn = 2 * Math.atan2(across, along);
+  const radius = along / (2 * Math.sin(turn));
+  let [x, z, heading] = [start[0], start[1], Math.atan2(out.z, out.x)];
+  const steps = 16;
+  for (const sense of [side, -side]) {
+    for (let k = 0; k < steps; k++) {
+      const step = (turn / steps) * sense;
+      const chord = 2 * radius * Math.sin(Math.abs(step) / 2);
+      x += Math.cos(heading + step / 2) * chord;
+      z += Math.sin(heading + step / 2) * chord;
+      heading += step;
+      points.push([x, z]);
+    }
+  }
+  return createPath([...points, ...[80, 40, 0].map(k => [to.x + back.x * k, to.z + back.z * k])]);
+})();
+
+/**
  * True inside the fence, `margin` in from it: in the valley, in the lakeland, in the rock town, in the
- * foothills, in the forest or on the Lofoten coast.
+ * foothills, in the forest, on the Lofoten coast, in the harbour or on the island.
  */
 export function insideFence(x, z, margin = 0) {
   if (x * x + z * z < (VALLEY_RADIUS - margin) ** 2 || inLakeland(x, z, margin) || inRocktown(x, z, margin))
@@ -3516,6 +4330,7 @@ export function insideFence(x, z, margin = 0) {
   if (inFoothills(x, z, margin)) return true;
   if (inMountains(x, z, margin)) return true;
   if (inForest(x, z, margin)) return true;
+  if (inHarbour(x, z, margin) || onIsland(x, z, margin)) return true;
   return Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z) < LOFOTEN.radius - margin;
 }
 
@@ -4578,6 +5393,11 @@ export const TRACKS = [
   },
   { id: 'foot-quarry', ruts: true, laid: 'foothills', grade: 0.14, width: 4, path: FOOTHILLS.tracks.quarry },
   { id: 'foot-old-line', ruts: true, laid: 'foothills', grade: 0.05, width: 3.2, path: FOOTHILLS.oldLine },
+  // The harbour's and the island's (see HARBOUR and ISLAND), laid with them after the foothills: up to
+  // the lookout above the harbour, up the island's cone on loose cinders, and down on to its beach.
+  { id: 'harbour-lookout', ruts: true, laid: 'harbour', grade: 0.12, width: 3, path: HARBOUR.lookoutWay },
+  { id: 'island-cone', laid: 'island', grade: 0.14, width: 4.2, path: ISLAND.coneWay },
+  { id: 'island-beach', laid: 'island', grade: 0.1, width: 3, path: ISLAND.beachWay },
   // The forest's tracks (see FOREST), laid with it after the foothills (`laid`): the easy track round
   // the north of the land, up past the lookout tower, round the bog, down the gorge, along the
   // canal, and the hard trail through the south.
@@ -5103,10 +5923,18 @@ export function inVallavikTunnel(x, z) {
 }
 
 /**
- * Every paved road outside the valley: the valley's own, the roads into the mountain tunnel and the
- * street through the foothills' village.
+ * Every paved road outside the valley: the valley's own, the roads into the mountain tunnel, the
+ * street through the foothills' village, and the harbour's road, streets and breakwater.
  */
-export const PAVED = [...VALLEY_PAVED, ...VALLAVIK.roads, FOOTHILLS.street];
+export const PAVED = [
+  ...VALLEY_PAVED,
+  ...VALLAVIK.roads,
+  FOOTHILLS.street,
+  HARBOUR.road,
+  HARBOUR.quayside,
+  HARBOUR.street,
+  HARBOUR.breakwater,
+];
 
 /** True near the middle of any paved road, or of any of `roads`. */
 export function onPaved(x, z, distance = ROAD_HALF_WIDTH, roads = PAVED) {
@@ -5434,6 +6262,7 @@ export const FORECOURTS = [
   { id: 'fire station', frame: VILLAGE.fireStation, x0: -5.5, x1: 5.5, z0: 1, z1: 8 },
   { id: 'petrol station', frame: DESERT.station, ...DESERT.station.forecourt },
   { id: 'foothills garage', frame: FOOTHILLS.garage, ...FOOTHILLS.garage.forecourt },
+  { id: 'harbour garage', frame: HARBOUR.garage, ...HARBOUR.garage.forecourt },
 ];
 
 /**
@@ -5931,6 +6760,25 @@ export const CARGO_SITES = [
     stock: { x: -75.3, z: 50.6, heading: -2.71 },
     machine: { x: -70.3, z: 48.1, heading: 2.03 },
   },
+  // The harbour: the port town, the container quay (on the apron between the stacks and the quay's
+  // edge), the shipyard by its dry dock and the lighthouse at the end of the breakwater; and the
+  // island's town and its volcano.
+  { id: 'harbour', ...HARBOUR.road.at(HARBOUR.road.nearest(1151, 118).s) },
+  { id: 'harbour-quay', x: HARBOUR.front - 26, z: -120 },
+  { id: 'harbour-shipyard', x: HARBOUR.dock.x0 - 20, z: (HARBOUR.dock.z0 + HARBOUR.dock.z1) / 2 },
+  { id: 'harbour-lighthouse', x: HARBOUR.lighthouse.x, z: HARBOUR.lighthouse.z },
+  { id: 'island', x: ISLAND.quay.x + 6, z: ISLAND.quay.z + 34 },
+  // Taken there, the car stands on the track up the cone where it is straight, below the last bend
+  // to the rim.
+  {
+    id: 'island-volcano',
+    x: ISLAND.crater.x,
+    z: ISLAND.crater.z,
+    arrive: (() => {
+      const p = ISLAND.coneWay.at(ISLAND.coneWay.length - 62);
+      return { x: p.x, z: p.z, heading: Math.atan2(-p.dx, -p.dz) };
+    })(),
+  },
 ];
 
 /**
@@ -6023,6 +6871,9 @@ export const PADS = [
   // the chateau's knoll.
   ...FOOTHILLS.pads.map(({ x, z, radius, falloff }) => ({ x, z, radius, falloff, level: 'ground', laid: 'foothills' })),
   ...FOREST.pads.map(pad => ({ ...pad, laid: 'forest' })),
+  // The harbour's sites and the island's (see HARBOUR.pads and ISLAND.pads), laid with them.
+  ...HARBOUR.pads.map(pad => ({ ...pad, level: 'ground', laid: 'harbour' })),
+  ...ISLAND.pads.map(pad => ({ ...pad, level: 'ground', laid: 'island' })),
 ];
 
 // The mountains' sites (see MOUNTAINS.pads): the two huts, the chair lift's stations, the lookout
@@ -6188,6 +7039,16 @@ export const LOOKOUTS = [
   (() => {
     const { shore, lake } = FOREST;
     return { id: 'forest-lake', ...shore, radius: 9, bearing: Math.atan2(lake.x - shore.x, lake.z - shore.z) };
+  })(),
+  // The hill above the harbour, looking out over the quays and the shipyard to the island.
+  (() => {
+    const { x, z } = HARBOUR.lookout;
+    return { id: 'harbour', x, z, radius: 9, bearing: Math.atan2(1330 - x, 110 - z) };
+  })(),
+  // The rim of the island's crater, looking back across it and the town to the harbour.
+  (() => {
+    const { x, z } = ISLAND.crater;
+    return { id: 'island-crater', x, z, radius: 8, bearing: Math.atan2(HARBOUR.x - x, HARBOUR.z - z) };
   })(),
 ];
 

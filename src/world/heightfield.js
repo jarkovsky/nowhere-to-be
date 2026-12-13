@@ -52,6 +52,12 @@ import {
   ROCKTOWN,
   FOOTHILLS,
   FOREST,
+  HARBOUR,
+  HARBOUR_QUAY,
+  ISLAND,
+  ISLAND_QUAY,
+  SEA,
+  polygonDistance,
   SPANS,
   VALLAVIK,
   FORD_DEPTH,
@@ -81,19 +87,19 @@ const MIDDLE = 1060;
 const COAST = 1480;
 /**
  * Beyond the fence on the positive side the cells were once all this size, out to the edge. Where
- * they are now finer, to cover the lakeland, four go into each, so every line of the grid as it
- * was is still a line of it (see legacyLines).
+ * they are now finer, to cover the lakeland and the harbour's sea and island, four go into each, so
+ * every line of the grid as it was is still a line of it (see legacyLines).
  */
 const OUTER_CELL = (HALF - MIDDLE) / 40;
-/** The fine cells continue on the positive side this far: 28 of the cells there once were. */
+/** The fine cells reached this far on the positive side for the lakeland: 28 of the cells there once were. */
 const LAKES = MIDDLE + 28 * OUTER_CELL;
 
 /**
  * The grid along each axis: fine 3.5 m cells across the middle, cells of about
  * 4.5 m out to the far side of the fence (on the negative side, out past the Lofoten coast, and
- * on the positive side past the lakeland), then coarse ones under the distant mountains.
- * Every band starts on a multiple of four grid lines, so the ground can be drawn far off with
- * every second or fourth line (see ground.js).
+ * on the positive side out to the edge, over the lakeland and the island off the harbour), then
+ * coarse ones under the distant mountains on the negative side. Every band starts on a multiple of
+ * four grid lines, so the ground can be drawn far off with every second or fourth line (see ground.js).
  */
 const BANDS = [
   { from: -HALF, to: -COAST, cells: 16 },
@@ -102,7 +108,8 @@ const BANDS = [
   { from: -INNER, to: INNER, cells: 320 },
   { from: INNER, to: MIDDLE, cells: 112 },
   { from: MIDDLE, to: LAKES, cells: 112 },
-  { from: LAKES, to: HALF, cells: 12 },
+  // Four to each of the 12 coarse cells there were, so the island off the harbour is on fine ones.
+  { from: LAKES, to: HALF, cells: 48 },
 ];
 {
   let start = 0;
@@ -144,8 +151,14 @@ export function legacyLines(value) {
     return [line, line + 1, g - line];
   }
   const cell = Math.min(39, Math.floor((value - MIDDLE) / OUTER_CELL));
-  const index = k => (k <= 28 ? BANDS[5].start + 4 * k : BANDS[6].start + k - 28);
+  const index = k => (k <= 28 ? BANDS[5].start + 4 * k : BANDS[6].start + 4 * (k - 28));
   return [index(cell), index(cell + 1), (value - MIDDLE - cell * OUTER_CELL) / OUTER_CELL];
+}
+
+/** True for a line of the grid beyond the lakeland that was added for the harbour's island, which the grid had no line on before. */
+export function addedLine(value) {
+  const cells = (value - LAKES) / OUTER_CELL;
+  return cells > 0 && Math.abs(cells - Math.round(cells)) > 1e-6;
 }
 
 const LAKE_BED = -5.5;
@@ -1708,6 +1721,141 @@ export const WATER_DEPTH = 0.55;
 export const BROOK_DEPTH = 0.32;
 /** How far out from the oxbow's middle line its water reaches. */
 export const OXBOW_REACH = 12;
+
+// --- The harbour, the sea and the island -------------------------------------------------------
+
+/** How far a point lies outside the valley's fence, the lakeland's and the rock town's, in metres: the least of the three. */
+function outsideLands(x, z) {
+  return Math.min(
+    Math.hypot(x, z) - VALLEY_RADIUS,
+    Math.hypot(x - LAKELAND.x, z - LAKELAND.z) - LAKELAND.radius,
+    Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z) - ROCKTOWN.radius,
+  );
+}
+
+/** The last stretch of the valley's east river, which runs out of the valley into the mountains by the harbour. */
+const EAST_RIVER_END = (() => {
+  const { path } = RIVERS.find(river => river.id === 'east');
+  return createPath(
+    path.samples.filter(p => p.s > path.length - 140).map(p => [p.x, p.z]),
+    { spacing: 4 },
+  );
+})();
+const EAST_RIVER_BOX = boxOf(EAST_RIVER_END);
+
+/**
+ * How much the harbour holds the ground at a point, from 0 to 1: all of it within its fence, easing
+ * off over 60 m outside it into the mountains, but none of it within the valley's fence, the
+ * lakeland's or the rock town's, nor round the end of the valley's east river, whose hollow in the
+ * mountains is left as it is.
+ */
+export function harbourHold(x, z) {
+  if (x < 930 || x > 1460 || z < -490 || z > 430) return 0;
+  const out = polygonDistance(HARBOUR.outline, x, z);
+  if (out > 60) return 0;
+  const river = closest(EAST_RIVER_END, EAST_RIVER_BOX, x, z, 80);
+  return (
+    (1 - smoothstep(out, 0, 60)) *
+    smoothstep(outsideLands(x, z), 2, 18) *
+    (river ? smoothstep(river.distance, 34, 80) : 1)
+  );
+}
+
+/** How far a point is from the nearest of the harbour's flats, the ground kept at the quays' level. */
+function fromFlats(x, z) {
+  let least = Infinity;
+  for (const { x0, x1, z0, z1 } of HARBOUR.flats) {
+    const [dx, dz] = [Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)];
+    least = Math.min(least, Math.hypot(dx, dz));
+  }
+  return least;
+}
+
+/**
+ * The harbour's ground, cut down from `h`, the ground it was: level at the quays' height over the
+ * flats, rising a fifth of a metre for every metre back from them up the slope the town is built on
+ * towards the pass, with the hill the lookout stands on north of the pass. Outside the fence it
+ * climbs steeply back into the mountains.
+ */
+export function harbourGround(x, z, h) {
+  const back = fromFlats(x, z);
+  const { lookout } = HARBOUR;
+  const hill = 18 * (1 - smoothstep(Math.hypot(x - lookout.x, z - lookout.z), 12, 80));
+  const roll = (valueNoise(x / 38, z / 38, 311) - 0.5) * 4 * smoothstep(back, 6, 30);
+  // Outside the fence the mountainside is steeper in some places than others, and furrowed.
+  const out = Math.max(0, polygonDistance(HARBOUR.outline, x, z));
+  const steep = 0.7 + 0.9 * fractalNoise(x / 70 + 1.3, z / 70 + 5.2, 3, 313);
+  const furrows = 6 * (valueNoise(x / 14, z / 14, 314) - 0.5) * smoothstep(out, 2, 12);
+  return Math.min(h, SEA.quay + 0.2 * back + hill + roll + out * steep + furrows);
+}
+
+/**
+ * The sea floor and the coast, from `h`, the ground as it was: out from the shore the ground goes
+ * down to the floor, which shelves away to 30 m deep, and is dredged in the harbour to SEA.dredged;
+ * just inland the mountains drop to the shore in cliffs.
+ */
+export function seaShaped(x, z, h) {
+  const out = x - HARBOUR.shoreAt(z);
+  if (out > 0) {
+    const shelf = SEA.level - Math.min(30, 4 + 0.25 * out);
+    const harbour = z > -440 && z < 362 && x < 1520;
+    return Math.min(h, harbour ? Math.min(shelf, SEA.dredged) : shelf);
+  }
+  // Inland, cliffs straight up from the water, higher in some places than in others and furrowed,
+  // and above them the mountainside going on up less steeply.
+  const inland = -out;
+  const tall = fractalNoise(x / 80 + 3.1, z / 80 + 9.4, 3, 951);
+  const [cliff, steep] = [14 + 46 * smoothstep(tall, 0.3, 0.7), 1.1 + 0.8 * tall];
+  const above = Math.max(0, inland - cliff / steep);
+  const rough = 7 * (valueNoise(x / 13, z / 17, 952) - 0.5) * smoothstep(inland, 3, 14);
+  return Math.min(h, SEA.level + 1.6 + Math.min(cliff, inland * steep) + above * (0.5 + 0.004 * above) + rough);
+}
+
+/**
+ * The island's ground, or -Infinity far out from it: older ground rolling gently 8 to 16 m above the
+ * sea, high on the headland north of the inlet and at the south tip; the cone, steep-sided round its
+ * crater; the lava field rough with ridges and hollows; and round the shore either cliffs sheer to
+ * the sea or a beach shelving gently into it, and under the water the island's flanks, steep below
+ * the cliffs and gentle off the beach, down to the sea floor.
+ */
+export function islandGround(x, z) {
+  const inland = ISLAND.shore(x, z);
+  if (inland < -80) return -Infinity;
+  const cliff = ISLAND.cliffness(x, z);
+  if (inland < 0) return SEA.level - 0.6 - Math.min(28, -inland * lerp(0.1, 1.2, cliff));
+  const { cone, lava, headland } = ISLAND;
+  let h = 51 + 6 * fractalNoise(x / 90, z / 90, 3, 911) + 3 * valueNoise(x / 33, z / 33, 912);
+  h += headland.height * (1 - smoothstep(Math.hypot(x - headland.x, z - headland.z), 8, headland.radius + 26));
+  h += 9 * (1 - smoothstep(Math.hypot(x - 1628, z - 786), 10, 60));
+  const ground = h;
+  // The cone: sides of loose cinders as steep as they lie, easing out at its foot, and a round crater in its top.
+  const r = Math.hypot(x - cone.x, z - cone.z);
+  const up = cone.foot - r;
+  if (up > 0) {
+    const rise = up > 10 ? up - 5 : (up * up) / 20;
+    const rimRise = cone.foot - cone.rim - 5;
+    h += cone.slope * (r > cone.rim ? rise : rimRise - cone.depth * (1 - (r / cone.rim) ** 2) * 1.6);
+  }
+  // The lava field: a tongue of rough black rock that ran down the cone's east side to the sea and
+  // buried its foot, a sheet sloping gently away from the cone with a steep front round its edge,
+  // all ridges and hollows a car crawls over.
+  const k = lava.reach(x, z);
+  if (k < 1.3) {
+    const on = 1 - smoothstep(k, 0.8, 1.3);
+    const sheet = ground + 3 + 0.12 * Math.max(0, cone.foot + 20 - r);
+    const rough = 2.2 * (valueNoise(x / 9, z / 9, 913) - 0.5) + 1.1 * (valueNoise(x / 4.8, z / 4.8, 914) - 0.5);
+    h = lerp(h, Math.max(h, sheet) + rough, on);
+  }
+  // Down to the quays round the head of the inlet, which the town stands above.
+  let back = Infinity;
+  for (const { x0, x1, z0, z1 } of ISLAND.flats) {
+    back = Math.min(back, Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)));
+  }
+  h = Math.min(h, SEA.quay + 0.25 * back + Math.max(0, back - 40) * 2);
+  // Up from the shore: sheer under the cliffs, and gently up a beach for its first 40 metres.
+  const beach = inland * 0.1 + Math.max(0, inland - 40);
+  return Math.min(h, SEA.level - 0.6 + lerp(beach, inland * 3.2, cliff));
+}
 
 /**
  * Builds the height field, step by step: the land as it lies, then every road, track and pad
@@ -3462,6 +3610,270 @@ export function buildHeightField() {
     });
   }
 
+  // --- The harbour and the island ------------------------------------------------------------
+
+  // The lines of the grid added out to the edge for the island (see BANDS) are first laid flat on
+  // the ground as it lay between the lines there were before, so that wherever the harbour doesn't
+  // hold the ground it is as it was.
+  {
+    const added = AXIS.map(addedLine);
+    const before = i => {
+      if (!added[i]) return [i, i, 0];
+      const k = Math.floor((i - BANDS[6].start) / 4);
+      const first = BANDS[6].start + 4 * k;
+      return [first, first + 4, (i - first) / 4];
+    };
+    for (let iz = 0; iz < GRID; iz++) {
+      for (let ix = 0; ix < GRID; ix++) {
+        if (!added[ix] && !added[iz]) continue;
+        const [x0, x1, u] = before(ix);
+        const [z0, z1, v] = before(iz);
+        const [a, b, c, d] = [
+          heights[z0 * GRID + x0],
+          heights[z0 * GRID + x1],
+          heights[z1 * GRID + x0],
+          heights[z1 * GRID + x1],
+        ];
+        heights[iz * GRID + ix] =
+          u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+      }
+    }
+  }
+
+  // The harbour, the sea and the island are laid after the foothills, in the same way: the
+  // harbour's ground cut down out of the mountains, the sea floor and the cliffs along the coast, the
+  // island out in the sea, then their roads, tracks and sites, the quays, the slipway, the dry dock
+  // and the breakwater. The land as it was before is kept for placing the scenery round them by (see
+  // placementHeight and heightBeforeEast), from where the harbour's road is cut into the valley's
+  // mountains.
+  const eastBox = (() => {
+    const [ix0, ix1] = [Math.floor(gridCoordinate(700)), GRID - 1];
+    const [iz0, iz1] = [0, GRID - 1];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) before[(iz - iz0) * columns + ix - ix0] = heights[iz * GRID + ix];
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  })();
+  for (let iz = eastBox.iz0; iz <= eastBox.iz1; iz++) {
+    for (let ix = Math.floor(gridCoordinate(930)); ix <= eastBox.ix1; ix++) {
+      const [x, z] = [AXIS[ix], AXIS[iz]];
+      const keep = smoothstep(outsideLands(x, z), 10, 40);
+      const hold = harbourHold(x, z);
+      if (keep <= 0 && hold <= 0) continue;
+      const i = iz * GRID + ix;
+      let h = heights[i];
+      if (hold > 0) h = lerp(h, harbourGround(x, z, h), hold);
+      h = lerp(h, seaShaped(x, z, h), keep);
+      heights[i] = Math.max(h, islandGround(x, z));
+    }
+  }
+  // The outer road where the harbour's road leaves it, as it is, to put back once that is laid.
+  const harbourJoin = (() => {
+    const { s } = OUTER_ROAD.nearest(HARBOUR.road.samples[0].x, HARBOUR.road.samples[0].z);
+    return roadStretch(OUTER_ROAD, GRAVEL_WIDTH(), s - 50, s + 50);
+  })();
+  const eastPads = PADS.filter(pad => pad.laid === 'harbour' || pad.laid === 'island');
+  flattenPads(eastPads);
+  // The breakwater's road: level with the quay where it leaves it, up on to the crest beyond the
+  // quay's edge, and level along it.
+  const moleLevels = HARBOUR.breakwater.samples.map(({ s }) =>
+    lerp(SEA.quay, HARBOUR.mole.level, smoothstep(s, HARBOUR.mole.from + 2, HARBOUR.mole.from + 24)),
+  );
+  {
+    const { road, quayside, street, breakwater, mole } = HARBOUR;
+    const { loop, townStreet, quayRoad } = ISLAND;
+    const quay = SEA.quay;
+    /** Holds at the quays' level along every stretch of `path` over the flats. */
+    const onFlats = (path, flat = HARBOUR.onFlat) => {
+      const holds = [];
+      for (const p of path.samples) {
+        if (!flat(p.x, p.z)) continue;
+        if (holds.length && p.s - holds.at(-1).to <= path.spacing + 1e-6) holds.at(-1).to = p.s;
+        else holds.push({ from: p.s, to: p.s, level: quay });
+      }
+      return holds;
+    };
+    const levelAt = (path, levels, x, z) => levels[Math.round(path.nearest(x, z).s / path.spacing) % levels.length];
+    // The road in: from the outer road up to the pass, no steeper than a lorry likes, and down
+    // through the town on to the quays.
+    const roadLevels = levelAlong(road, PAVED_WIDTH, 10, {
+      banks: 1.5,
+      levels: heldProfile(
+        road,
+        groundAlong(road, 40),
+        [
+          { from: 0, to: GRAVEL_WIDTH() + 1, level: sampleGrid(road.samples[0].x, road.samples[0].z) },
+          ...onFlats(road),
+        ],
+        0.085,
+      ),
+    });
+    // Round the island, following the lie of the land no steeper than the gravel roads elsewhere,
+    // and low enough where the road up from the quay meets it for that road to climb to it.
+    const up = quayRoad.samples.filter(p => !ISLAND.onFlat(p.x, p.z));
+    const meets = loop.nearest(up.at(-1).x, up.at(-1).z).s;
+    const loopLevels = levelAlong(loop, GRAVEL_WIDTH, 10, {
+      banks: GRAVEL_GRADE.banks,
+      levels: heldProfile(
+        loop,
+        groundAlong(loop, GRAVEL_GRADE.window),
+        [{ from: meets - 4, to: meets + 4, level: quay + 0.085 * (up.at(-1).s - up[0].s) }],
+        0.1,
+        meets,
+      ),
+    });
+    // The road in and the road round the island are put back as they are once the streets and
+    // tracks that leave them are laid, and each of those starts or ends level with its road.
+    const roads = [roadStretch(road, PAVED_WIDTH(), 0, road.length), roadStretch(loop, GRAVEL_WIDTH(), 0, loop.length)];
+    const leaving = (path, from, levels, width, atEnd = false) => {
+      const { x, z } = path.samples[atEnd ? path.samples.length - 1 : 0];
+      const level = levelAt(from, levels, x, z);
+      return atEnd ? { from: path.length - width - 1, to: path.length, level } : { from: 0, to: width + 1, level };
+    };
+    const lay = (path, width, holds, grade, window = 16) =>
+      levelAlong(path, width, 8, { banks: 1.2, levels: heldProfile(path, groundAlong(path, window), holds, grade) });
+    // Along the back of the quays, from the road down on to them and level along them; the street
+    // across the slope, from the road and back to it.
+    lay(quayside, PAVED_WIDTH, [leaving(quayside, road, roadLevels, PAVED_WIDTH()), ...onFlats(quayside)], 0.08, 20);
+    lay(
+      street,
+      PAVED_WIDTH,
+      [
+        leaving(street, road, roadLevels, PAVED_WIDTH()),
+        leaving(street, road, roadLevels, PAVED_WIDTH(), true),
+        ...onFlats(street),
+      ],
+      0.1,
+      30,
+    );
+    // On the island, from the quay up to the road, and the town's street off it.
+    const fromQuay = onFlats(quayRoad, ISLAND.onFlat);
+    lay(quayRoad, GRAVEL_WIDTH, [...fromQuay, leaving(quayRoad, loop, loopLevels, GRAVEL_WIDTH(), true)], 0.1);
+    lay(townStreet, GRAVEL_WIDTH, [leaving(townStreet, loop, loopLevels, GRAVEL_WIDTH())], 0.1);
+    // The tracks, from the road each leaves to the lookout at its end, if it has one.
+    for (const track of TRACKS.filter(track => track.laid === 'harbour' || track.laid === 'island')) {
+      const { path, grade } = track;
+      const [from, levels, width] =
+        track.laid === 'harbour' ? [road, roadLevels, PAVED_WIDTH()] : [loop, loopLevels, GRAVEL_WIDTH()];
+      const end = path.samples.at(-1);
+      const pad = eastPads.find(pad => Math.hypot(pad.x - end.x, pad.z - end.z) < pad.radius);
+      const holds = [leaving(path, from, levels, width)];
+      if (pad) holds.push({ from: path.length - pad.radius, to: path.length, level: sampleGrid(pad.x, pad.z) });
+      levelAlong(path, () => track.width ?? 2, 6, {
+        banks: 0.6,
+        levels: heldProfile(path, groundAlong(path, 14), holds, grade),
+      });
+    }
+    for (const { stretch, width, levels } of roads) levelAlong(stretch, () => width, 0.5, { levels });
+    levelAlong(breakwater, s => (s > mole.from ? mole.half : PAVED_WIDTH()), 2, { levels: moleLevels });
+  }
+  levelAlong(harbourJoin.stretch, GRAVEL_WIDTH, 0.5, { levels: harbourJoin.levels });
+  // The sites are levelled again where the roads' banks reached them, but never out over a road:
+  // only the lookouts at the ends of their tracks, and the petrol station's forecourt, run up to one.
+  {
+    const ways = [
+      ...[HARBOUR.road, HARBOUR.quayside, HARBOUR.street].map(path => [path, PAVED_WIDTH()]),
+      ...[ISLAND.loop, ISLAND.townStreet, ISLAND.quayRoad].map(path => [path, GRAVEL_WIDTH()]),
+      ...TRACKS.filter(track => track.laid === 'harbour' || track.laid === 'island').map(track => [track.path, 3]),
+    ];
+    const room = pad => Math.min(...ways.map(([path, width]) => path.nearest(pad.x, pad.z).distance - width - 0.5));
+    flattenPads(
+      eastPads
+        .filter(pad => !pad.forecourt)
+        .map(pad => (pad.end ? pad : { ...pad, falloff: Math.min(pad.falloff, room(pad) - pad.radius) }))
+        .filter(pad => pad.falloff > 0.5),
+    );
+  }
+  // The quays are level, their walls sheer and the water off them deep: every grid point on a flat is
+  // at the quays' height, and every one out in the harbour on the sea floor, but for the slipway, the
+  // dry dock and the breakwater, laid after.
+  {
+    const [ix0, ix1] = [Math.floor(gridCoordinate(1000)), Math.ceil(gridCoordinate(1560))];
+    const [iz0, iz1] = [Math.floor(gridCoordinate(-440)), Math.ceil(gridCoordinate(362))];
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        const i = iz * GRID + ix;
+        if (HARBOUR.onFlat(x, z)) heights[i] = SEA.quay;
+        else if (x > HARBOUR.shoreAt(z) + 0.01 && z > -416.5 && z < 352) heights[i] = Math.min(heights[i], SEA.dredged);
+      }
+    }
+    // And the island's quays, with the inlet dredged for the ferry and the fishing boats.
+    const { inlet } = ISLAND;
+    const [jx0, jx1] = [Math.floor(gridCoordinate(inlet.x0 - 40)), Math.ceil(gridCoordinate(inlet.x1 + 30))];
+    const [jz0, jz1] = [Math.floor(gridCoordinate(inlet.z - 70)), Math.ceil(gridCoordinate(inlet.z + 70))];
+    for (let iz = jz0; iz <= jz1; iz++) {
+      for (let ix = jx0; ix <= jx1; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        const i = iz * GRID + ix;
+        if (ISLAND.onFlat(x, z)) heights[i] = SEA.quay;
+        else if (x < inlet.x1 - 0.01 && Math.abs(z - inlet.z) < inlet.width(x) - 0.01)
+          heights[i] = Math.min(heights[i], 36);
+      }
+    }
+  }
+  // The breakwater: a bank of rock out from the quay, its crest level with the road along its top
+  // and its sides as steep as rock is tipped, down to the harbour's floor.
+  {
+    const { breakwater, mole } = HARBOUR;
+    const end = breakwater.at(breakwater.length);
+    for (const [vertex, { index, distance }] of nearestSamples(breakwater, mole.half + 24)) {
+      const { s } = breakwater.samples[index];
+      if (s < mole.from - 4) continue;
+      const off = Math.max(0, distance - mole.half);
+      heights[vertex] = Math.max(heights[vertex], moleLevels[index] - off * mole.slope);
+    }
+    // It ends in a round head, wide enough to turn a car on, with the lighthouse on it.
+    forEachVertexNear(end.x, end.z, mole.head + 24, (vertex, _x, _z, distance) => {
+      const off = Math.max(0, distance - mole.head);
+      heights[vertex] = Math.max(heights[vertex], mole.level - off * mole.slope);
+    });
+  }
+  // The slipway, sloping down from the yard into the sea between its walls.
+  {
+    const { slipway } = HARBOUR;
+    const [ix0, ix1] = [Math.floor(gridCoordinate(slipway.x0)), Math.ceil(gridCoordinate(slipway.x1))];
+    const [iz0, iz1] = [Math.round(gridCoordinate(slipway.z0)), Math.round(gridCoordinate(slipway.z1))];
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) heights[iz * GRID + ix] = slipway.height(AXIS[ix]);
+    }
+  }
+  // The dry dock: its floor 11 m down, the steps up its north side and its head, and the ramp down
+  // its south side from the head to the floor.
+  {
+    const { dock } = HARBOUR;
+    const [ix0, ix1] = [Math.round(gridCoordinate(dock.x0)), Math.round(gridCoordinate(dock.x1))];
+    const [iz0, iz1] = [Math.round(gridCoordinate(dock.z0)), Math.round(gridCoordinate(dock.z1))];
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        const i = iz * GRID + ix;
+        if (iz === iz0 || iz === iz1 || (ix === ix0 && z < dock.rampZ0 - 0.01)) continue;
+        if (z > dock.rampZ0 - 0.01 && z < dock.rampZ1 + 0.01) heights[i] = dock.rampHeight(x);
+        else if (z < dock.floorZ0 - 0.01) heights[i] = lerp(dock.top, dock.floor, 0.5);
+        else heights[i] = dock.floor;
+      }
+    }
+  }
+  // Each ferry quay's land end is let down to the foot of its ramp, a little above the sea, and the
+  // quay around eases down to it.
+  for (const spec of [HARBOUR_QUAY, ISLAND_QUAY]) {
+    const level = spec.low - 0.03;
+    const reach = 18;
+    forEachVertexNear(spec.x, spec.z, reach + 8, (vertex, x, z) => {
+      const [dx, dz] = [x - spec.x, z - spec.z];
+      const [cos, sin] = [Math.cos(spec.rotation), Math.sin(spec.rotation)];
+      const along = dx * sin + dz * cos;
+      const across = Math.abs(dx * cos - dz * sin);
+      if (along > 0.01 || across > 7 + 4) return;
+      const back = -along;
+      const ramp = lerp(level, SEA.quay, smoothstep(back, 2, reach));
+      heights[vertex] = lerp(ramp, heights[vertex], smoothstep(across, 6, 10));
+    });
+  }
+
   // --- The mountain tunnel ---------------------------------------------------------------------
 
   // The tunnel's mountain stands on the ground (see landmarks/vallavik.js), so its floor is laid
@@ -3529,6 +3941,7 @@ export function buildHeightField() {
     forest: forestBox,
     tunnel: tunnelBox,
     mountains: mountainsBox,
+    east: eastBox,
   };
 }
 

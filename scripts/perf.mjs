@@ -182,6 +182,9 @@ const PLACES = [
     'forest canal pool',
     'const F = L.FOREST; const p = F.tracks.towpath.at(F.tracks.towpath.length - 40); g.teleport(p.x, p.z, Math.atan2(-(F.pool.x - p.x), -(F.pool.z - p.z)))',
   ],
+  ['harbour town', 'const p = L.HARBOUR.road.at(330); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
+  ['harbour quay', 'const p = L.HARBOUR.quayside.at(200); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
+  ['island cone', 'const p = L.ISLAND.coneWay.at(360); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
 ];
 
 const server = await startServer();
