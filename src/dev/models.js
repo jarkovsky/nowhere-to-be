@@ -67,13 +67,19 @@ const NAMES = {
   miata: 'Roadster',
   flatbed: 'Flatbed lorry with a digger',
   expedition: 'Expedition truck',
+  towtruck: 'Tow truck',
+  shorty: 'Little four-by-four',
+  sixwheeler: 'Six-wheeled truck',
+  crawler: 'Rock crawler',
+  mountaintruck: 'Mountain truck',
 };
 
 /** The garage's vehicles as the player drives them, in a paint, with roof items, and the lamps on at `night`. */
-function garageVehicle(vehicle, color, decorations = [], night = 0) {
+function garageVehicle(vehicle, color, decorations = [], night = 0, pose = null) {
   const car = createCar();
   car.setLights(night, false);
   car.customize(color, decorations, vehicle);
+  pose?.(car);
   const root = new THREE.Group();
   root.add(car.root);
   car.root.position.y = -0.06;
@@ -170,6 +176,18 @@ export const MODELS = [
     name: 'Expedition truck with the roof tent, flag and teddy',
     group: 'Garage',
     create: () => garageVehicle('expedition', 'orange', ['tent', 'flag', 'teddy']),
+  },
+  ...['towtruck', 'shorty', 'sixwheeler', 'crawler', 'mountaintruck'].map(vehicle => ({
+    id: `garage.${vehicle}.tent`,
+    name: `${NAMES[vehicle]} with the roof tent, flag and teddy`,
+    group: 'Garage',
+    create: () => garageVehicle(vehicle, 'orange', ['tent', 'flag', 'teddy']),
+  })),
+  {
+    id: 'garage.towtruck.lift',
+    name: 'Tow truck with its wheel-lift down, out and up to carry a car',
+    group: 'Garage',
+    create: () => garageVehicle('towtruck', 'orange', [], 0, car => car.setLift(1, 1)),
   },
   ...[
     ['camper', 'Camper van', camperVan],

@@ -367,6 +367,11 @@ export const KINDS = {
     for (let k = 0; k < 40; k++) {
       stone(entry.from + random() * (entry.to - entry.from), (random() - 0.5) * 2 * (entry.half - 0.5));
     }
+    // And along the lines the wheels of the narrower vehicles run in, a little inside those.
+    for (let along = entry.from + 1.4; along < entry.to - 1; along += 1.3) {
+      stone(along + random() * 0.6, -0.74 + (random() - 0.5) * 0.2);
+      stone(along + 0.65 + random() * 0.6, 0.74 + (random() - 0.5) * 0.2);
+    }
   },
 };
 

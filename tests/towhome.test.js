@@ -7,9 +7,10 @@ import { createCarState, stepDriving } from '../src/core/driving.js';
 import { handlingOf } from '../src/core/handling.js';
 import { SPACING } from '../src/core/follow.js';
 import { ROPE_LEAST, RING, TOW_REACH, createTow, noseOf, stepTow, towSpeed } from '../src/core/towhome.js';
-import { CONNECTORS, LINKS, OUTER_ROAD, RING_ROAD, ROAD } from '../src/world/layout.js';
+import { CONNECTORS, LINKS, OUTER_ROAD, RING_ROAD, ROAD, STRANDED_SPOTS, TRACKS } from '../src/world/layout.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import { createPath, headingOf } from '../src/world/path.js';
+import { angleDelta } from '../src/core/math.js';
 import {
   BREAKDOWN,
   FORD_CAR,
@@ -24,7 +25,10 @@ import { buildScenery } from '../src/world/scenery.js';
 import { drivingHeight, isDriveable } from '../src/world/terrain.js';
 import { logCircles } from '../src/world/fallentree.js';
 import { camperVan, createVehicle, pickup, saloon } from '../src/vehicles/traffic.js';
-import { circlesOf } from '../src/world/stranded.js';
+import { circlesOf, createStranded } from '../src/world/stranded.js';
+import { createCar } from '../src/vehicles/car.js';
+import { createTrailerState } from '../src/core/trailer.js';
+import { chassisPose } from '../src/core/suspension.js';
 import { steerTowards } from './helpers.js';
 
 const scene = new THREE.Scene();
@@ -42,6 +46,11 @@ const world = {
 };
 
 const SALOON = createVehicle(saloon());
+/** The tow truck, as the player drives it. */
+const TOW_TRUCK = createCar();
+TOW_TRUCK.customize('orange', [], 'towtruck');
+/** How far behind the tow truck's middle its wheel-lift takes up a car's front wheels. */
+const LIFT = TOW_TRUCK.spec.lift.cradle[1];
 const MODELS = {
   snow: [camperVan, saloon, pickup].map(model => createVehicle(model())),
   ford: [SALOON],
@@ -319,6 +328,213 @@ test('stopping in the ring lets the rope go, and the car rolls itself into the b
   assert.ok(RING > 3);
 });
 
+// --- On the tow truck's wheel-lift -------------------------------------------------------------
+
+/** Drives a fake tow truck north along the road, the tow stepped as the game does it with the truck's wheel-lift. */
+function runLift(tow, car, seconds, { speed = 6, watch = () => {} } = {}) {
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    car.speed = speed;
+    car.z -= speed / 60;
+    stepTow(tow, car, { x: car.x, z: car.z + LIFT }, 1 / 60, { lift: true });
+    watch();
+  }
+}
+
+test('a tow truck winds the car in on its rope, lets its lift down and out, and takes the car’s front wheels up on it, close behind', () => {
+  const tow = straight();
+  const car = { x: 0, z: 30, speed: 6, heading: 0 };
+  const events = [];
+  let wound = false;
+  runLift(tow, car, 20, {
+    watch: () => {
+      events.push(...tow.events);
+      if (tow.rope.attached) wound = true;
+    },
+  });
+  assert.ok(events.includes('hook') && wound);
+  assert.equal(tow.mode, 'lift');
+  assert.ok(tow.seated, 'not on the lift');
+  assert.equal(tow.lifted, 1);
+  assert.equal(tow.deploy, 1);
+  assert.equal(tow.rope.attached, false, 'the rope stays on');
+  // Its front axle is on the lift, straight behind the truck.
+  const front = { x: tow.x, z: tow.z - tow.axle };
+  assert.ok(Math.hypot(front.x - car.x, front.z - (car.z + LIFT)) < 0.1);
+  assert.ok(Math.abs(tow.heading) < 0.02);
+  assert.ok(noseOf(tow).z - car.z < TOW_TRUCK.size.back + 1.5, 'not close behind');
+});
+
+test('on the lift the car turns after the truck as a trailer does, keeping close to its line round a tight bend', () => {
+  const tow = straight();
+  const car = { x: 0, z: 30, speed: 6, heading: 0 };
+  runLift(tow, car, 20);
+  assert.ok(tow.seated);
+  // Round a quarter of a circle of 14 m to the west, the car's back axle stays near the truck's line.
+  const radius = 14;
+  const centre = { x: car.x - radius, z: car.z };
+  let off = 0;
+  let slip = 0;
+  for (let a = 0; a < Math.PI / 2; a += 6 / 60 / radius) {
+    car.x = centre.x + Math.cos(a) * radius;
+    car.z = centre.z - Math.sin(a) * radius;
+    car.heading = a;
+    const hook = { x: car.x + Math.sin(a) * LIFT, z: car.z + Math.cos(a) * LIFT };
+    stepTow(tow, car, hook, 1 / 60, { lift: true });
+    const back = { x: tow.x + Math.sin(tow.heading) * tow.axle, z: tow.z + Math.cos(tow.heading) * tow.axle };
+    off = Math.max(off, Math.abs(Math.hypot(back.x - centre.x, back.z - centre.z) - radius));
+    const front = { x: tow.x - Math.sin(tow.heading) * tow.axle, z: tow.z - Math.cos(tow.heading) * tow.axle };
+    slip = Math.max(slip, Math.hypot(front.x - hook.x, front.z - hook.z));
+  }
+  assert.equal(tow.phase, 'towed');
+  assert.ok(off < 2.5, `${off.toFixed(2)} m inside the bend`);
+  assert.ok(slip < 0.05, `its front came ${slip.toFixed(2)} m off the lift`);
+  assert.ok(Math.abs(angleDelta(tow.heading, car.heading)) < 0.9);
+});
+
+test('a tow truck that turns into another vehicle, or hitches a trailer, lets the car down where it is', () => {
+  const tow = straight();
+  const car = { x: 0, z: 30, speed: 6, heading: 0 };
+  runLift(tow, car, 20);
+  assert.ok(tow.seated);
+  const at = { x: tow.x, z: tow.z };
+  for (let t = 0; t < 3; t += 1 / 60) {
+    car.z -= 6 / 60;
+    stepTow(tow, car, { x: car.x, z: car.z + 2.1 }, 1 / 60, { lift: false });
+  }
+  assert.equal(tow.phase, 'waiting');
+  assert.equal(tow.lifted, 0);
+  assert.equal(tow.deploy, 0);
+  assert.ok(Math.hypot(tow.x - at.x, tow.z - at.z) < 0.01, 'it moved on its own');
+});
+
+test('stopping in the ring with a car on the lift sets it down before it rolls into the bay', () => {
+  const tow = straight();
+  const car = { x: 0, z: 30, speed: 6, heading: 0 };
+  const bay = tow.workshops[0];
+  Object.assign(bay, { x: 0, z: -300, heading: 0 });
+  while (car.z > bay.z + 2) runLift(tow, car, 1);
+  assert.ok(tow.seated);
+  let rolledUp = false;
+  const events = [];
+  for (let t = 0; t < 40; t += 1 / 60) {
+    car.speed = 0;
+    stepTow(tow, car, { x: car.x, z: car.z + LIFT }, 1 / 60, { lift: true });
+    events.push(...tow.events);
+    if (tow.phase === 'arriving' && tow.lifted > 0 && tow.speed !== 0) rolledUp = true;
+    if (tow.phase === 'parked') break;
+  }
+  assert.equal(tow.phase, 'parked');
+  assert.equal(rolledUp, false, 'it rolled before it was down');
+  assert.equal(tow.lifted, 0);
+  assert.equal(events.filter(e => e === 'toot').length, 1);
+  assert.ok(Math.hypot(tow.x - bay.x, tow.z - bay.z) < 0.2);
+});
+
+test('on the lift the car rides nose up behind the truck as it is drawn, its front wheels in the forks and its back wheels on the ground', () => {
+  const scene = new THREE.Scene();
+  const stranded = createStranded(scene);
+  const truck = TOW_TRUCK;
+  const spot = RESCUE_SPOTS.breakdown[0];
+  const before = new Set(scene.children);
+  stranded.force(0, 'breakdown');
+  const towed = scene.children.find(child => !before.has(child));
+  // Along the road past it, the way its nose points, in the lane on its side.
+  const road = wayOf(spot);
+  const near = road.nearest(spot.x, spot.z);
+  const way = Math.sign(-Math.sin(spot.heading) * near.sample.dx - Math.cos(spot.heading) * near.sample.dz);
+  const side = Math.sign(near.side) * 2.3;
+  const state = Object.assign(createCarState({ x: 0, z: 0, heading: 0 }), { handling: handlingOf('towtruck') });
+  const trailer = createTrailerState();
+  const wheel = new THREE.Vector3();
+  const seat = new THREE.Vector3();
+  let worst = null;
+  for (let step = 0, s = near.s - way * 40; step < 60 * 30; step++) {
+    s += (way * 6) / 60;
+    const p = road.offset(s, side);
+    const q = road.offset(s + way, side);
+    const heading = headingOf(q.x - p.x, q.z - p.z);
+    Object.assign(state, { x: p.x, z: p.z, heading, speed: 6, vx: -Math.sin(heading) * 6, vz: -Math.cos(heading) * 6 });
+    stranded.update(1 / 60, state, truck, trailer);
+    const rig = stranded.rig();
+    truck.setLift(rig.lift, rig.raise);
+    truck.setBeacon(rig.beacon);
+    // The truck stands on the road as the game draws it, pitched and rolled with the ground.
+    const pose = chassisPose(p.x, p.z, heading, drivingHeight);
+    truck.root.position.set(p.x, pose.height, p.z);
+    truck.root.rotation.set(pose.pitch, heading, pose.roll, 'YXZ');
+    truck.root.updateMatrixWorld(true);
+    stranded.draw(truck);
+    towed.updateMatrixWorld(true);
+    const got = stranded.getState();
+    if (step < 60 * 22 || got.lifted < 1) continue;
+    assert.equal(got.mode, 'lift');
+    assert.ok(rig.beacon, 'the beacons are not turning');
+    // Each wheel: how far its tyre is off the ground, and the front ones how far from the forks.
+    const lift = [];
+    const ground = [];
+    for (const z of [-1.3, 1.28]) {
+      for (const x of [-0.9, 0.9]) {
+        towed.localToWorld(wheel.set(x, 0.42, z));
+        ground.push(drivingHeight(wheel.x, wheel.z));
+        lift.push(wheel.y - 0.42 - ground.at(-1));
+      }
+    }
+    // Nose up from the lie of the ground under it.
+    const tilt = towed.rotation.x - Math.atan2((ground[0] + ground[1] - ground[2] - ground[3]) / 2, 2.58);
+    truck.liftSeat(0.42, seat);
+    towed.localToWorld(wheel.set(0, 0.42, -1.3));
+    const fork = wheel.distanceTo(seat);
+    const nose = towed.localToWorld(new THREE.Vector3(0, 0.5, -2.1));
+    const behind = -((nose.x - p.x) * -Math.sin(heading) + (nose.z - p.z) * -Math.cos(heading));
+    worst = {
+      front: Math.min(worst?.front ?? Infinity, lift[0], lift[1]),
+      back: Math.max(worst?.back ?? 0, Math.abs(lift[2] - 0.06), Math.abs(lift[3] - 0.06)),
+      fork: Math.max(worst?.fork ?? 0, fork),
+      behind: Math.max(worst?.behind ?? 0, behind),
+      tilt: Math.min(worst?.tilt ?? Infinity, tilt),
+    };
+  }
+  assert.ok(worst, 'never up on the lift');
+  assert.ok(worst.front > 0.3, `front tyres ${worst.front.toFixed(2)} m up`);
+  assert.ok(worst.back < 0.05, `back tyres ${worst.back.toFixed(2)} m off the ground`);
+  assert.ok(worst.fork < 0.08, `front axle ${worst.fork.toFixed(2)} m from the forks`);
+  assert.ok(worst.tilt > 0.12, `nose up by only ${worst.tilt.toFixed(2)}`);
+  assert.ok(worst.behind < truck.size.back + 2, `its nose ${worst.behind.toFixed(1)} m behind the truck`);
+});
+
+test('for the other rescues the tow truck ties the rope to the hook on its boom, high up at the back', () => {
+  const scene = new THREE.Scene();
+  const stranded = createStranded(scene);
+  const truck = TOW_TRUCK;
+  truck.setLift(0, 0);
+  const rope = scene.children.find(child => child.isInstancedMesh);
+  const spot = STRANDED_SPOTS[0];
+  stranded.force(0, 'ditch');
+  const { path } = TRACKS.find(track => track.id === spot.track);
+  const state = Object.assign(createCarState({ x: 0, z: 0, heading: 0 }), { handling: handlingOf('towtruck') });
+  const trailer = createTrailerState();
+  const piece = new THREE.Matrix4();
+  const at = new THREE.Vector3();
+  let checked = false;
+  for (let s = spot.s - 30; s < spot.s + 30 && !checked; s += 4 / 60) {
+    const p = path.at(s);
+    const heading = headingOf(p.dx, p.dz);
+    Object.assign(state, { x: p.x, z: p.z, heading, speed: 4, vx: -Math.sin(heading) * 4, vz: -Math.cos(heading) * 4 });
+    stranded.update(1 / 60, state, truck, trailer);
+    const got = stranded.getState();
+    if (!got.rope) continue;
+    const boom = truck.spec.boom.hook;
+    const hook = { x: state.x + Math.sin(state.heading) * boom[2], z: state.z + Math.cos(state.heading) * boom[2] };
+    assert.ok(Math.hypot(got.hook.x - hook.x, got.hook.z - hook.z) < 0.5, 'the rope is not on the boom’s hook');
+    assert.ok(stranded.rig().beacon, 'the beacons are not turning');
+    rope.getMatrixAt(0, piece);
+    at.setFromMatrixPosition(piece);
+    assert.ok(at.y - drivingHeight(at.x, at.z) > 1.4, `the rope leaves the truck ${at.y.toFixed(2)} m up`);
+    checked = true;
+  }
+  assert.ok(checked, 'the rope never hooked on');
+});
+
 test('a weaker vehicle tows more slowly, and none is held below a walking pace', () => {
   assert.ok(towSpeed(handlingOf('lorry')) < towSpeed(handlingOf('offroader')));
   for (const name of ['mercedes', 'lorry', 'offroader', 'pickup', 'van', 'tractor']) {
@@ -388,8 +604,11 @@ function routeBetween(from, to) {
   return points.reverse();
 }
 
-/** Tows the breakdown at `spot` to the workshop with the off-roader on cruise, steered along the roads. */
-export function towHome(spot, name = 'offroader') {
+/**
+ * Tows the breakdown at `spot` to the workshop with the off-roader on cruise, steered along the
+ * roads; with `lift`, the vehicle (the tow truck) takes it up on its wheel-lift.
+ */
+export function towHome(spot, name = 'offroader', { lift = false } = {}) {
   const model = SALOON;
   const wheelbase = model.length - 1.6;
   const bay = WORKSHOPS.reduce((best, w) =>
@@ -448,10 +667,13 @@ export function towHome(spot, name = 'offroader') {
     };
     dynamic.length = 0;
     if (tow.phase !== 'waiting' || true) dynamic.push(...circlesOf(tow.x, tow.z, tow.heading, model.along));
-    world.dynamic = tow.phase === 'arriving' || tow.phase === 'parked' ? [] : dynamic;
+    // As in the game, a car being wound in to the wheel-lift or carried on it is no obstacle to the truck.
+    const lifting = tow.mode === 'lift' && (tow.phase === 'towed' || tow.lifted > 0);
+    world.dynamic = tow.phase === 'arriving' || tow.phase === 'parked' || lifting ? [] : dynamic;
     stepDriving(car, input, 1 / 60, world);
     const f = { x: -Math.sin(car.heading), z: -Math.cos(car.heading) };
-    stepTow(tow, car, { x: car.x - f.x * 2.1, z: car.z - f.z * 2.1 }, 1 / 60);
+    const behind = lift ? LIFT : 2.1;
+    stepTow(tow, car, { x: car.x - f.x * behind, z: car.z - f.z * behind }, 1 / 60, { lift });
     result.closest = Math.min(result.closest, Math.hypot(noseOf(tow).x - car.x, noseOf(tow).z - car.z));
     const cap = towSpeed(car.handling);
     if (tow.phase === 'towed' && car.speed > cap) {
@@ -485,6 +707,19 @@ test('the off-roader tows every breakdown home to its workshop along the roads o
     const label = `${spot.way} ${spot.s}`;
     const done = towHome(spot);
     assert.ok(done.hooked, `${label}: not hooked`);
+    assert.equal(done.phase, 'parked', `${label}: ended ${done.phase}`);
+    assert.ok(done.off <= 3, `${label}: ${done.off.toFixed(1)} m off the road`);
+    assert.equal(done.hit, null, `${label}: touched something solid at ${done.hit}`);
+    assert.ok(done.still < 3, `${label}: stood still ${done.still.toFixed(1)} s`);
+  }
+});
+
+test('the tow truck takes every breakdown home on its wheel-lift, the car following it round the bends on the road and touching nothing', () => {
+  for (const spot of RESCUE_SPOTS.breakdown) {
+    const label = `${spot.way} ${spot.s}`;
+    const done = towHome(spot, 'towtruck', { lift: true });
+    assert.ok(done.hooked, `${label}: not hooked`);
+    assert.equal(done.tow.mode, 'lift', label);
     assert.equal(done.phase, 'parked', `${label}: ended ${done.phase}`);
     assert.ok(done.off <= 3, `${label}: ${done.off.toFixed(1)} m off the road`);
     assert.equal(done.hit, null, `${label}: touched something solid at ${done.hit}`);

@@ -72,6 +72,9 @@ test('saves with another vehicle keep their paint', () => {
   assert.deepEqual(pick(sanitise({ vehicle: 'miata', color: 'yellow' })), { vehicle: 'miata', color: 'yellow' });
   assert.deepEqual(pick(sanitise({ vehicle: 'flatbed', color: 'sage' })), { vehicle: 'flatbed', color: 'sage' });
   assert.deepEqual(pick(sanitise({ vehicle: 'expedition', color: 'blue' })), { vehicle: 'expedition', color: 'blue' });
+  for (const vehicle of ['towtruck', 'shorty', 'sixwheeler', 'crawler', 'mountaintruck']) {
+    assert.deepEqual(pick(sanitise({ vehicle, color: 'berry' })), { vehicle, color: 'berry' });
+  }
   assert.deepEqual(pick(sanitise({ vehicle: 'mercedes', color: 'rainbow', rainbow: true })), {
     vehicle: 'mercedes',
     color: 'rainbow',

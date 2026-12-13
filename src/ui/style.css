@@ -952,7 +952,7 @@ body.touch .keys {
 .menu.showroom {
   margin: 0;
   inset: 0 auto 0 0;
-  width: min(400px, 100vw);
+  width: min(460px, 100vw);
   height: 100dvh;
   max-height: 100dvh;
   padding: max(20px, env(safe-area-inset-top)) 22px 24px max(22px, env(safe-area-inset-left));
@@ -984,10 +984,11 @@ body.touch .keys {
   height: 28px;
 }
 
+/* Sixteen vehicles, four to a row. */
 .vehicle-tiles,
 .roof-tiles {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
 }
 
@@ -1349,10 +1350,23 @@ body.touch .keys {
     gap: 10px;
   }
 
-  /* Eleven vehicles in four columns are three rows, so the sheet still holds the colours and roof items. */
+  /* Sixteen vehicles in four columns are four rows: with a little less room between the rows and
+     the roof items as low as the vehicles, the sheet still holds the colours and roof items. */
   .vehicle-tiles {
-    grid-template-columns: repeat(4, 1fr);
     gap: 8px;
+  }
+
+  .garage-bar {
+    margin-bottom: 10px;
+  }
+
+  .swatches,
+  .roof-tiles {
+    margin-top: 14px;
+  }
+
+  .roof-tiles button {
+    aspect-ratio: 1.45;
   }
 
   /* On phones the garage becomes a sheet at the bottom, with the car above it. */
@@ -1428,7 +1442,7 @@ body.touch .keys {
   }
 
   .vehicle-tiles {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     gap: 8px;
   }
 
