@@ -7,6 +7,8 @@
  * - `power`: watts per kilogram at the wheels, which sets how fast it gathers speed once moving.
  * - `pull`: the most it can accelerate in its lowest gear, m/s², and so how steep a hill it climbs.
  * - `top`, `reverse`: the fastest it is driven forwards and backwards, m/s.
+ * - `offroad`: how fast it is driven over open, level grass, m/s, where the bumps hold it back:
+ *   tracks and gravel roads let it go faster, rough ground and slopes slower (see driving.js).
  * - `brakes`: the hardest it brakes on a dry road, m/s².
  * - `grip`: its tyres, as a share of an ordinary road tyre's grip.
  * - `drive`: the share of the drive that goes to the front wheels (1 front, 0 rear, 0.5 all four).
@@ -35,6 +37,7 @@ const BASE = {
   power: 30,
   pull: 6,
   top: 14,
+  offroad: 6.5,
   reverse: 5,
   brakes: 8,
   grip: 1,
@@ -66,6 +69,7 @@ const BASE = {
 export const HANDLING = {
   // An off-road estate on big tyres, four-wheel drive, soft and tall.
   offroader: {
+    offroad: 7.5,
     climb: 0.75,
     crawl: 2.6,
     clearance: 0.36,
@@ -77,6 +81,7 @@ export const HANDLING = {
   // A pickup, a little heavier and stiffer at the back.
   pickup: {
     power: 27,
+    offroad: 7.2,
     climb: 0.65,
     crawl: 2.4,
     clearance: 0.34,
@@ -119,6 +124,7 @@ export const HANDLING = {
     pull: 6,
     balance: 0.4,
     top: 10,
+    offroad: 7,
     reverse: 4,
     drive: 0.3,
     grip: 0.85,
@@ -192,6 +198,7 @@ export const HANDLING = {
     power: 20,
     pull: 6,
     top: 12.5,
+    offroad: 7.2,
     reverse: 4,
     brakes: 6.5,
     grip: 0.95,
@@ -215,6 +222,7 @@ export const HANDLING = {
     power: 55,
     pull: 7.5,
     top: 16,
+    offroad: 7.5,
     brakes: 9,
     grip: 1.05,
     drive: 0.42,

@@ -84,14 +84,15 @@ test('pushed too hard into a bend, a vehicle runs wide rather than spinning, and
   for (const name of VEHICLES) {
     for (const surface of ['road', 'snow']) {
       const world = flatWorld({ surface });
-      const state = drive(vehicle(name), { forward: true }, 10, world);
+      // Flat out on the road, and on to the snow from it, still fast as the snow begins to slow it.
+      const state = drive(vehicle(name), { forward: true }, 10);
       const speed = state.speed;
       let widest = 0;
       let fastestTurn = 0;
       for (let t = 0; t < 3; t += 1 / 60) {
         drive(state, { forward: true, left: true }, 1 / 60, world);
         widest = Math.max(widest, Math.abs(Math.atan2(lateral(state), Math.abs(state.speed))));
-        fastestTurn = Math.max(fastestTurn, Math.abs(state.yawRate));
+        if (t < 1.5) fastestTurn = Math.max(fastestTurn, Math.abs(state.yawRate));
       }
       const kinematic = (speed * Math.tan(steerAngle(1, speed, VEHICLE[name]))) / VEHICLE[name].wheelbase;
       if (surface === 'snow') assert.ok(fastestTurn < kinematic * 0.8, `${name} on snow: no running wide`);

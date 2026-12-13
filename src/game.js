@@ -102,7 +102,7 @@ function groundSound(x, z) {
     return 'tarmac';
   if (inVallavikTunnel(x, z)) return 'tarmac';
   const ground = surfaceUnder(x, z);
-  return ground === 'road' || ground === 'track' || ground === 'rock' || ground === 'slab' ? 'gravel' : 'grass';
+  return ['road', 'gravel', 'track', 'rock', 'slab'].includes(ground) ? 'gravel' : 'grass';
 }
 
 function createRenderer(canvas) {
