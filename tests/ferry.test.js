@@ -15,6 +15,7 @@ import {
   quayEnd,
   stepFerry,
   toLocal,
+  toWorld,
   walls,
 } from '../src/core/ferry.js';
 import { createPath } from '../src/world/path.js';
@@ -419,6 +420,41 @@ test('a car driven down the harbour’s quay onto the island’s ferry is taken 
     });
     assert.ok(onQuayFrame(car, ISLAND_QUAY).out < ISLAND_QUAY.to - 3, 'off the ferry');
     assert.ok(quayHeight(car.x, car.z) !== null, 'on the quay there');
+  } finally {
+    remove();
+  }
+});
+
+test('a car pulling a long trailer onto the island’s ferry at the harbour goes all the way aboard, and it takes them', async () => {
+  const ferry = await islandFerry();
+  const remove = addFloatingDeck({ height: (x, z) => deckHeight(ferry, x, z) });
+  try {
+    run(ferry, { done: docked(ferry) });
+    // The whole deck is somewhere a car may be, though it reaches out past the harbour's fence.
+    for (let lz = -ISLAND_HULL.halfLength + 0.5; lz < ISLAND_HULL.halfLength; lz += 1) {
+      for (const lx of [-4, 0, 4]) {
+        const p = toWorld(ferry, lx, lz);
+        assert.ok(isDriveable(p.x, p.z), `the deck ${lz.toFixed(1)} m along, ${lx} m across`);
+      }
+    }
+    const { dock: harbour } = ferry.docks[0];
+    const [x, z] = outFrom(ferry, 0, -(Math.hypot(harbour.x - HARBOUR_QUAY.x, harbour.z - HARBOUR_QUAY.z) + 1));
+    const car = createCarState({ x, z, heading: harbour.heading });
+    const world = worldWith(ferry);
+    // The car's outline with a trailer straight behind it as long as the lorry's, to 10.7 m behind its middle.
+    const outline = () => {
+      const sin = Math.sin(car.heading);
+      const cos = Math.cos(car.heading);
+      return [2.2, -10.7].flatMap(a =>
+        [-1.3, 1.3].map(s => ({ x: car.x - sin * a + cos * s, z: car.z - cos * a - sin * s })),
+      );
+    };
+    for (let t = 0; t < 40 && !isCarrying(ferry); t += STEP) {
+      stepFerry(ferry, STEP, { car, corners: outline() });
+      if (!isCarrying(ferry)) stepDriving(car, { cruise: true }, STEP, world);
+    }
+    assert.ok(isCarrying(ferry), 'the ferry takes it');
+    assert.ok(allAboard(ferry, outline()), 'all of it on the deck, the trailer too');
   } finally {
     remove();
   }

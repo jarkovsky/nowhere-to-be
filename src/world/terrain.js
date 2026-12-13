@@ -775,10 +775,14 @@ export function wadingDepth(x, z, from = Infinity) {
   return onDeck(x, z, from) ? 0 : waterDepth(x, z);
 }
 
-/** True where the car is allowed to be: inside the fence and out of deep water. */
+/**
+ * True where the car is allowed to be: inside the fence and out of deep water, or on a ferry's deck,
+ * which reaches out past the harbour's fence as the island's ferry lies at its quay.
+ */
 export function isDriveable(x, z) {
+  if (floatingHeight(x, z) !== null) return true;
   if (!insideFence(x, z)) return false;
   if (bridgeHeight(x, z) !== null || jettyHeight(x, z) !== null || spanAt(x, z)) return true;
-  if (quayHeight(x, z) !== null || floatingHeight(x, z) !== null) return true;
+  if (quayHeight(x, z) !== null) return true;
   return waterDepth(x, z) < 0.95;
 }
