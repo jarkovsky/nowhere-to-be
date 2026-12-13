@@ -1,5 +1,6 @@
 // The wooden rail along the edge of the rock town's plateau, where a car would otherwise go over
 // the top of the scarp or into a cleft (see ROCK_RAILS in rocktown.js for where it runs).
+import { runToEnd } from '../../core/slices.js';
 import { createFences, fenceLengths, sectorOf } from '../fences.js';
 import { ROCKTOWN } from '../layout.js';
 import { ROCK_RAILS } from '../rocktown.js';
@@ -19,12 +20,17 @@ const lines = () =>
 /** The sectors that have any rail in them. */
 export const ROCK_RAIL_SECTORS = [...new Set(lines().map(line => sectorOf(line, ROCKTOWN, SECTORS)))].sort();
 
-export const buildRockRails = sector => (group, obstacles) => {
-  const fences = createFences();
-  for (const line of lines()) {
-    if (sectorOf(line, ROCKTOWN, SECTORS) !== sector) continue;
-    fences.add(line.map(({ x, z }) => ({ x, y: terrainHeight(x, z), z })));
-  }
-  group.add(fences.mesh());
-  obstacles.push(...fences.obstacles);
-};
+export const buildRockRails = sector => (group, obstacles) => runToEnd(rockRailSlices(sector)(group, obstacles));
+
+/** The same, yielding between its runs of rail so the game can build it a slice at a time (see core/slices.js). */
+export const rockRailSlices = sector =>
+  function* (group, obstacles) {
+    const fences = createFences();
+    for (const line of lines()) {
+      if (sectorOf(line, ROCKTOWN, SECTORS) !== sector) continue;
+      fences.add(line.map(({ x, z }) => ({ x, y: terrainHeight(x, z), z })));
+      yield 'rail';
+    }
+    group.add(fences.mesh());
+    obstacles.push(...fences.obstacles);
+  };

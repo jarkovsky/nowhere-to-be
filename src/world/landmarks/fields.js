@@ -691,12 +691,16 @@ function cropCorners(point) {
  * `build(cell, index)` with the corners of `parts`, in working order, so drawing up to the cell
  * being worked shows exactly what is done so far, its far end held at the tool.
  */
-function workedMesh(route, parts, cells, build, options, point = fieldPoint) {
+const workedMesh = (...args) => runToEnd(workedMeshSlices(...args));
+
+/** The same, yielding every few cells so it can be built a slice at a time (see core/slices.js). */
+function* workedMeshSlices(route, parts, cells, build, options, point = fieldPoint) {
   const starts = [];
-  cells.forEach((cell, index) => {
+  for (const [index, cell] of cells.entries()) {
     starts.push(parts.count);
     build(cell, index);
-  });
+    if (index % 24 === 23) yield 'worked';
+  }
   starts.push(parts.count);
   const { material, uniforms } = cropMaterial(point, options);
   const mesh = new THREE.Mesh(cropGeometry(parts.buffers), material);
@@ -716,7 +720,10 @@ function workedMesh(route, parts, cells, build, options, point = fieldPoint) {
  * The ploughed ground: furrows turned over down each pass, each a ridge of earth with a steep
  * side and a gentle one, lit on top and dark in the bottom between two.
  */
-export function ploughedGround(plot, route, point = fieldPoint) {
+export const ploughedGround = (plot, route, point) => runToEnd(ploughedGroundSlices(plot, route, point));
+
+/** The same, yielding every few cells so it can be built a slice at a time (see core/slices.js). */
+export function* ploughedGroundSlices(plot, route, point = fieldPoint) {
   const soil = cropCorners(point);
   const perLane = Math.ceil(route.length / CELL);
   const pitch = route.width / FURROWS;
@@ -725,7 +732,7 @@ export function ploughedGround(plot, route, point = fieldPoint) {
     [0.62, 0.22, SOIL[0]],
     [1, 0.07, SOIL[2]],
   ];
-  return workedMesh(
+  return yield* workedMeshSlices(
     route,
     soil,
     cellsInOrder(plot, route),
@@ -995,7 +1002,7 @@ export function* standingCropSlices(plot, point, route, stand) {
   const starts = [];
   let along = [];
   for (const [index, [x0, x1, za, zb]] of cellsInOrder(plot, lanes, CROP_CELL).entries()) {
-    if (index % 6 === 5) yield 'crop';
+    if (index % 3 === 2) yield 'crop';
     lane = Math.floor(index / perLane);
     way = lanes.way(lane);
     const k = index % perLane;
@@ -1041,6 +1048,7 @@ export function* standingCropSlices(plot, point, route, stand) {
       [0, way],
     );
   }
+  yield 'crop';
   starts.push(crop.count);
   const { material, uniforms } = cropMaterial(point, { height: stand.height, laid: stand.laid });
   const mesh = new THREE.Mesh(cropGeometry(crop.buffers), material);
@@ -1052,6 +1060,7 @@ export function* standingCropSlices(plot, point, route, stand) {
       growsTall(p.x, p.z, 3);
     }
   }
+  yield 'crop';
 
   // The stalks close to the camera: along the edges, then out of the tops of the rows.
   const items = { matrices: [], colors: [], spans: [], places: [] };
@@ -1131,8 +1140,10 @@ export function* standingCropSlices(plot, point, route, stand) {
           random() * 0.25,
         );
       }
+      if (r % 6 === 5) yield 'stalks';
     }
   }
+  yield 'stalks';
   const cut = { cropCut: { value: -1e6 }, cropAxis: { value: axis } };
   const stalks = nearStalks(items, geometry, stand.range, cut);
   for (const list of Object.values(items)) list.length = 0;

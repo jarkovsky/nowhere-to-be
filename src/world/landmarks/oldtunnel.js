@@ -177,7 +177,7 @@ const SECTION = (() => {
 const archAt = across => SPRING + Math.sqrt(Math.max(0, HALF * HALF - across * across));
 
 /** The lining, the floor with its rails and sleepers, the lamps and the niche: all lit by paint, not by the sky. */
-function buildInside() {
+function* buildInside() {
   const faces = new Faces();
   const light = new THREE.Color();
   const lit = (base, d, across, y, out) => {
@@ -207,6 +207,7 @@ function buildInside() {
       faces.triangle(r, s, q, paint);
     }
   }
+  yield 'inside';
   // The floor: ballast between the walls, with the sleepers and the two rails.
   const ballast = new THREE.Color('#6d655a');
   const sleeper = new THREE.Color('#4a3a2e');
@@ -222,6 +223,7 @@ function buildInside() {
     return [p.x, terrainHeight(p.x, p.z) + FLOOR, p.z];
   };
   const rise = (p, dy) => [p[0], p[1] + dy, p[2]];
+  yield 'inside';
   // Ballast between the walls, laid in slices 0.45 m long, the sleepers across the middle of every other one.
   const start = -HALF_LENGTH;
   const slices = Math.round((HALF_LENGTH * 2) / 0.45);
@@ -244,6 +246,7 @@ function buildInside() {
       faces.quad(rise(a, 0.05), rise(b, 0.05), rise(c, 0.05), rise(e, 0.05), floorPaint(steel));
     }
   }
+  yield 'inside';
   // Puddles under the drips: flat, a little paler and bluer than the floor.
   const puddle = new THREE.Color('#7f98a6');
   for (const [d, across, size] of [
@@ -294,6 +297,7 @@ function buildInside() {
     // The wall's refuge number is not painted: a plain pale stone tops it.
     void p;
   }
+  yield 'inside';
   const mesh = new THREE.Mesh(
     faces.geometry(),
     new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, name: 'tunnel light' }),
@@ -303,7 +307,7 @@ function buildInside() {
 }
 
 /** The earth over the bore, coloured as the ground beside it, filling the cutting up to a rounded roof. */
-function buildMound() {
+function* buildMound() {
   const rings = [];
   const across = [];
   for (let o = -13; o <= 13; o += 1) across.push(o);
@@ -321,6 +325,7 @@ function buildMound() {
       }),
     );
   }
+  yield 'mound';
   const positions = [];
   for (let i = 0; i < rings.length - 1; i++) {
     for (let k = 0; k < across.length - 1; k++) {
@@ -328,6 +333,7 @@ function buildMound() {
       positions.push(...a, ...c, ...b, ...c, ...d, ...b);
     }
   }
+  yield 'mound';
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
@@ -335,6 +341,7 @@ function buildMound() {
   const colors = new Float32Array(positions.length);
   const random = createRandom(5527);
   const color = new THREE.Color();
+  yield 'mound';
   for (let i = 0; i < positions.length / 3; i++) {
     colorAsGround(
       positions[i * 3],
@@ -345,7 +352,9 @@ function buildMound() {
       random,
     );
     color.toArray(colors, i * 3);
+    if (i % 300 === 299) yield 'mound';
   }
+  yield 'mound';
   // Both faces of every triangle, so the sheet shows from behind where it is open.
   const doubled = [];
   const doubledColors = [];
@@ -363,6 +372,7 @@ function buildMound() {
       ...colors.slice(i + 3, i + 6),
     );
   }
+  yield 'mound';
   const both = new THREE.BufferGeometry();
   both.setAttribute('position', new THREE.Float32BufferAttribute(doubled, 3));
   both.setAttribute('color', new THREE.Float32BufferAttribute(doubledColors, 3));
@@ -636,17 +646,21 @@ export const buildOldTunnel = (group, obstacles) => runToEnd(oldTunnelSlices(gro
 export function* oldTunnelSlices(group, obstacles) {
   const random = createRandom(6671);
   const parts = new PartsBuilder();
-  for (const end of [-1, 1]) addPortal(parts, random, end);
+  for (const end of [-1, 1]) {
+    addPortal(parts, random, end);
+    yield 'tunnel';
+  }
   // A wagon outside each mouth, on the side where the cutting is widest.
   addWagon(parts, obstacles, random, -31.8, 5.6, '#9a5a40');
   addWagon(parts, obstacles, random, 31.8, -5.6, '#76726a');
   addBufferStop(parts, obstacles);
+  yield 'tunnel';
   const stone = parts.mesh();
   stone.name = 'old-tunnel';
   yield 'tunnel';
-  const mound = buildMound();
+  const mound = yield* buildMound();
   yield 'tunnel';
-  const inside = buildInside();
+  const inside = yield* buildInside();
   group.add(stone, mound, inside);
 
   // The walls are solid from the bore's lining out to the sides of the cutting, and as far along as the faces.

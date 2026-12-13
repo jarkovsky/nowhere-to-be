@@ -5,6 +5,7 @@
 // tower are solid. The yard inside the ring is left open, with a few flat fallen stones in it.
 import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { LAKELAND, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, prism } from '../build.js';
@@ -346,7 +347,7 @@ function cell(parts, plan, bottom, top, colour) {
  * under it, hollow inside. It stands to different heights round its top. A dark doorway looks
  * into the yard, and a few narrow dark slits look out every way.
  */
-function tower(parts, obstacles, random, gate) {
+function* tower(parts, obstacles, random, gate) {
   const here = towerSite();
   const base = terrainHeight(here.x, here.z);
   const step = (Math.PI * 2) / SIDES;
@@ -376,7 +377,7 @@ function tower(parts, obstacles, random, gate) {
 
   const bands = [];
   for (let y = lowest - 0.5; y < base + TOWER_LOW + TOWER_RISE + 0.5; y += COURSE) bands.push([y, y + COURSE]);
-  bands.forEach(([yb, ye], course) => {
+  for (const [course, [yb, ye]] of bands.entries()) {
     // Under the lintel, all the courses stand square to the doorway; above it they are staggered.
     const turn = course < doorCourses ? 0 : (course % 2) * (step / 2);
     const outer = outerOf(course);
@@ -421,7 +422,8 @@ function tower(parts, obstacles, random, gate) {
         );
       } else block(-1, 1, INNER, outer, colour);
     }
-  });
+    if (course % 5 === 4) yield 'tower';
+  }
 
   // Slits: dark, standing a hand's breadth out of the face of the course they are in.
   for (const [course, side, turned] of [
@@ -466,13 +468,22 @@ function slabs(parts, random, gate) {
   }
 }
 
-export function buildCastle(group, obstacles) {
+/** Builds it all at once (see castleSlices). */
+export const buildCastle = (group, obstacles) => runToEnd(castleSlices(group, obstacles));
+
+/** Builds the castle ruin, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* castleSlices(group, obstacles) {
   const parts = new PartsBuilder();
   const random = createRandom(8123);
   const gate = gatewayAngle();
-  for (const def of WALLS) wall(parts, obstacles, random, gate, def);
-  const standing = tower(parts, obstacles, random, gate);
+  for (const def of WALLS) {
+    wall(parts, obstacles, random, gate, def);
+    yield 'walls';
+  }
+  const standing = yield* tower(parts, obstacles, random, gate);
+  yield 'tower';
   slabs(parts, random, gate);
+  yield 'slabs';
   group.add(parts.mesh());
 
   // The camera pulls in rather than end up inside the tower.

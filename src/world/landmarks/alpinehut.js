@@ -218,9 +218,9 @@ function* buildHotelBody(parts, glow) {
       // The lanterns at the corners.
       for (const side of [-1, 1]) lantern(parts, glow, at(side * 4.2, across + logFace, 4.6), ry);
     }
+    yield 'windows';
   }
 
-  yield 'windows';
   // The front door, under a porch on two posts, up a stone step.
   const door = hz;
   parts.box(1.5, 2.1, 0.1, BEAM, { y: 1.35, z: door + 0.02 });
@@ -592,8 +592,14 @@ export function* alpineHutSlices(group, obstacles) {
 
 // --- The refuge -----------------------------------------------------------------------------------
 
-/** The small hut on the plateau. */
-export function buildRefuge(group, obstacles) {
+/** Builds it all at once (see refugeSlices). */
+export const buildRefuge = (group, obstacles) => runToEnd(refugeSlices(group, obstacles));
+
+/**
+ * The small hut on the plateau.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
+ */
+export function* refugeSlices(group, obstacles) {
   const { width: W, depth: D } = REFUGE;
   const [hw, hd] = [W / 2, D / 2];
   // Level with the ground under its middle on average, the plinth reaching down to the rest.
@@ -616,7 +622,9 @@ export function buildRefuge(group, obstacles) {
   for (let k = 0; stone + 0.2 + (k + 1) * STOREY.course <= eave + 0.01; k++) {
     logCourse(parts, W, D, stone + 0.2 + (k + 0.5) * STOREY.course, k);
   }
+  yield 'walls';
   const roof = snowyRoof(parts, { length: D, depth: W, eave, ridge, overhang: 0.7, snow: 0.45, ry: Math.PI / 2 });
+  yield 'roof';
   // The door and a window in front, a window at each side, a little one up in the gable.
   parts.box(1.0, 2.0, 0.1, BEAM, { x: -1.2, y: 1.0, z: hd + 0.02 });
   for (const side of [-1, 1]) parts.box(0.18, 2.2, 0.12, QUOIN, { x: -1.2 + side * 0.58, y: 1.05, z: hd + 0.04 });
@@ -626,6 +634,7 @@ export function buildRefuge(group, obstacles) {
   pane(parts, glow, { x: -hw, y: 1.5, z: -0.4 }, -Math.PI / 2, { frame: QUOIN });
   pane(parts, glow, { x: 0, y: 4.6, z: hd + 0.005 }, 0, { width: 0.6, height: 0.7, shutters: null });
   lantern(parts, glow, { x: -0.3, y: 2.0, z: hd }, 0);
+  yield 'front';
   // The bench beside the door, the woodpile along the west side, skis against the wall.
   parts.box(1.6, 0.08, 0.4, LOGS[0], { x: 1.4, y: 0.45, z: hd + 0.32 });
   for (const side of [-1, 1]) parts.box(0.1, 0.45, 0.32, LOGS[1], { x: 1.4 + side * 0.68, y: 0.22, z: hd + 0.32 });
@@ -647,6 +656,7 @@ export function buildRefuge(group, obstacles) {
     for (const k of [0, 1])
       parts.box(0.07, 1.7, 0.025, color, { x: 2.75 + i * 0.22 + k * 0.08, y: 0.84, z: hd + 0.2, rx: -0.2 });
   }
+  yield 'logs';
   // The chimney at the back of the ridge.
   const chimneyTop = ridge + 1.3;
   parts.box(0.7, 3, 0.7, STONE, { x: 1.3, y: chimneyTop - 1.5, z: -0.5 });
@@ -662,6 +672,7 @@ export function buildRefuge(group, obstacles) {
     mesh.name = 'mountain-refuge';
     group.add(mesh);
   };
+  yield 'chimney';
   place(parts.mesh());
   const lit = createGlowMaterial();
   place(glow.mesh({ material: lit, castShadow: false }));

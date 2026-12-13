@@ -6,6 +6,7 @@
 // car that stops near, and at night the windows and the lamps are lit.
 import * as THREE from 'three';
 import { createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { MOUNTAINS } from '../layout.js';
 import { PartsBuilder, gableEnds, gableRoof } from '../build.js';
 import { framer } from './frame.js';
@@ -421,16 +422,25 @@ function buildLampPost(parts, lamps, obstacles) {
   obstacles.push({ x: foot.x, z: foot.z, radius: 0.32 });
 }
 
-export function buildMountainYard(group, obstacles) {
+/** Builds it all at once (see mountainYardSlices). */
+export const buildMountainYard = (group, obstacles) => runToEnd(mountainYardSlices(group, obstacles));
+
+/** Builds the mine's yard, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
+export function* mountainYardSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   const thin = new PartsBuilder();
   const glow = new PartsBuilder();
   const lamps = new PartsBuilder();
   const headframe = buildHeadframe(parts, thin, lamps, group, obstacles);
+  yield 'headframe';
   const smoke = buildWindingHouse(parts, glow, lamps, group, obstacles);
+  yield 'house';
   buildShed(parts, glow, obstacles);
+  yield 'shed';
   buildRails(thin, parts, obstacles);
+  yield 'rails';
   buildSpoilHeap(parts, obstacles);
+  yield 'heap';
   buildLampPost(parts, lamps, obstacles);
 
   // The miner by the shaft, in a yellow helmet with a lamp on it, whose right arm is a mesh of its
@@ -444,6 +454,7 @@ export function buildMountainYard(group, obstacles) {
   waving.add(arm(jacket).mesh());
   waving.position.set(miner.x, F + 1.42, miner.z + 0.37);
   waving.rotation.y = ry;
+  yield 'miner';
 
   const lit = createGlowMaterial();
   const lampMaterial = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0 });

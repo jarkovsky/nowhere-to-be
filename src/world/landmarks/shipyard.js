@@ -8,6 +8,7 @@
 // big doors.
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
@@ -146,7 +147,7 @@ function ringHalf(ring, lz) {
 }
 
 /** The ship being built on the slipway: plated aft, ribs forward, on blocks, with scaffolding along both sides. */
-function buildingShip(parts, obstacles) {
+function* buildingShip(parts, obstacles) {
   const { slipway } = HARBOUR;
   const { x, z, rotation, keel, length, beam } = BUILDING;
   const frame = inFrame(parts, x, keel, z, rotation);
@@ -158,6 +159,7 @@ function buildingShip(parts, obstacles) {
     return { y: r.y, length: plated - stern, beam: half * 2, bow: 0.4, stern: r.stern, shift: (plated + stern) / 2 };
   });
   hull(frame, aft, [PRIMER, PRIMER, '#7a8a8e'], '#8a6a52');
+  yield 'hull';
   // The ribs forward of it: a frame every 2.5 m, a keel and stringers along them.
   for (let lz = plated + 2.5; lz < length / 2 - 1; lz += 2.5) {
     let previous = null;
@@ -177,6 +179,7 @@ function buildingShip(parts, obstacles) {
       previous = { half, y: ring.y };
     }
     frame.box(previous.half * 2, 0.3, 0.3, PRIMER, { y: previous.y, z: lz });
+    yield 'ribs';
   }
   const bowEnd = length / 2 - 1;
   frame.beam({ x: 0, y: 0.2, z: plated }, { x: 0, y: 0.2, z: bowEnd - 4 }, 0.6, PRIMER, 0.6);
@@ -187,6 +190,7 @@ function buildingShip(parts, obstacles) {
       frame.beam(a, b, 0.25, PRIMER, 0.25);
     }
   }
+  yield 'stringers';
   // The blocks under the keel, down to the slipway.
   for (let lz = -40; lz <= 46; lz += 7) {
     const p = frame.world(0, 0, lz);
@@ -196,6 +200,7 @@ function buildingShip(parts, obstacles) {
   // Scaffolding along both sides of the plated part: poles, three decks of planks, and rails.
   const outside = beam / 2 + 1.2;
   for (const side of [-1, 1]) {
+    yield 'scaffolding';
     for (let lz = -48; lz <= plated; lz += 4) {
       const p = frame.world(side * outside, 0, lz);
       const ground = slipway.height(p.x);
@@ -294,20 +299,31 @@ export function portalAt(time) {
   return { along: a0 + (a1 - a0) * f, down: d0 + (d1 - d0) * f };
 }
 
-/** Everything of the shipyard (see the top of this file), into `group`, with its solid parts added to `obstacles`. */
-export function buildShipyard(group, obstacles) {
+/** Builds it all at once (see shipyardSlices). */
+export const buildShipyard = (group, obstacles) => runToEnd(shipyardSlices(group, obstacles));
+
+/**
+ * Everything of the shipyard (see the top of this file), into `group`, with its solid parts added to `obstacles`.
+ * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
+ */
+export function* shipyardSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   const lit = new PartsBuilder();
   const roof = dockedShip(parts, lit, obstacles);
-  buildingShip(parts, obstacles);
+  yield 'docked';
+  yield* buildingShip(parts, obstacles);
+  yield 'building';
   portalFrame(parts, lit, obstacles);
+  yield 'portal';
   const doors = ['east', 'east', 'north'];
-  HARBOUR.workshops.forEach((spot, k) =>
-    hall(parts, lit, obstacles, { ...clearOfRoads(spot), eave: 13, door: doors[k] }),
-  );
+  for (const [k, spot] of HARBOUR.workshops.entries()) {
+    hall(parts, lit, obstacles, { ...clearOfRoads(spot), eave: 13, door: doors[k] });
+    yield 'workshops';
+  }
   group.add(parts.mesh());
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));
+  yield 'meshes';
 
   // The portal crane's trolley, its ropes and the block it carries.
   const trolley = new PartsBuilder({ bevel: 0.05 })

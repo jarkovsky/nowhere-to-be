@@ -84,6 +84,7 @@ export function* rockCastleSlices(group, obstacles) {
     const [tx, tz] = [-Math.sin(angle), Math.cos(angle)];
     const half = (BLOCK + SLIT) / 2 + 0.05;
     obstacles.push({ ax: p.x - tx * half, az: p.z - tz * half, bx: p.x + tx * half, bz: p.z + tz * half, radius: 0.6 });
+    if (k % 8 === 7) yield 'castle';
   }
   yield 'castle';
 
@@ -92,6 +93,7 @@ export function* rockCastleSlices(group, obstacles) {
   for (let c = 0; c < courses; c++) {
     const around = 10;
     for (let k = 0; k < around; k++) {
+      if (k % 3 === 2) yield 'castle';
       if (c === courses - 1 && k % 3 === 1) continue;
       const angle = ((k + (c % 2) * 0.5) / around) * Math.PI * 2;
       const [x, z] = [stump.x + Math.cos(angle) * 2.15, stump.z + Math.sin(angle) * 2.15];
@@ -108,6 +110,7 @@ export function* rockCastleSlices(group, obstacles) {
         },
       );
     }
+    yield 'castle';
   }
   obstacles.push({ x: stump.x, z: stump.z, radius: stump.radius });
   // The pole for the pennant stands in the stump.
