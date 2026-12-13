@@ -68,6 +68,13 @@ import {
   buildPoles,
   buildSnowWalls,
 } from '../world/landmarks/mountains.js';
+import { buildAlpineHut, buildRefuge } from '../world/landmarks/alpinehut.js';
+import { buildChairlift } from '../world/landmarks/chairlift.js';
+import { buildSummitTop } from '../world/landmarks/summittop.js';
+import { buildIcefallFoot } from '../world/landmarks/icefoot.js';
+import { buildFrozenLake } from '../world/landmarks/frozenlake.js';
+import { buildWayside } from '../world/landmarks/wayside.js';
+import { buildAlpineWild } from '../world/landmarks/alpinewild.js';
 import { buildForestCanal } from '../world/landmarks/forestcanal.js';
 import { buildForestSites } from '../world/landmarks/forestsites.js';
 import { buildHeaps } from '../world/heaps.js';
@@ -166,6 +173,15 @@ export const LANDMARKS = {
   ...Object.fromEntries(
     Array.from({ length: MOUNTAIN_RAIL_SECTORS }, (_, k) => [`mtnrails-${k}`, buildMountainRails(k)]),
   ),
+  // And the life in them.
+  mtnhut: buildAlpineHut,
+  mtnrefuge: buildRefuge,
+  mtnlift: buildChairlift,
+  mtnsummit: buildSummitTop,
+  mtnclimb: buildIcefallFoot,
+  mtnlake: buildFrozenLake,
+  mtnway: buildWayside,
+  mtnwild: buildAlpineWild,
   forestsites: buildForestSites,
   forestcanal: (scene, obstacles) => {
     // The logs take their places on the canal on the first update.

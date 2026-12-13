@@ -12,8 +12,8 @@ import { createFences, fenceLengths, sectorOf } from '../fences.js';
 import { MOUNTAIN_RAILS } from '../mountains.js';
 
 const SNOW = new THREE.Color('#eef4fb');
-const SHADE = new THREE.Color('#b9cbe6');
-const CUT = new THREE.Color('#cfdcf0');
+/** The faint bands of the snow as it fell, one winter's storm on another, where the plough cut through them. */
+const LAYER = new THREE.Color('#dde7f3');
 
 /** Triangles with a colour at every corner, flat-shaded: `quad` takes its corners in strip order. */
 function createFaces() {
@@ -46,20 +46,50 @@ function createFaces() {
 }
 
 /**
- * The cross-section of a wall of snow, as [metres out from its line, away from the road, and its
- * share of the wall's height]: a steep face the plough cut on the road's side, a rounded top, and a
- * long slope down the far side, where the snow was thrown.
+ * The cross-section of a wall of snow, as [metres out from its line, away from the road, its share
+ * of the wall's height, and whether it lies in a band of older snow]: a sheer face the plough cut on
+ * the road's side, banded faintly where one snowfall lies on another, a soft rounded top that leans
+ * out a little over the face, and a long slope down the far side, where the snow was thrown.
  */
 const WALL = [
-  [-0.95, -0.4],
-  [-0.92, 0.45],
-  [-0.78, 0.9],
-  [-0.4, 1],
-  [0.2, 0.94],
-  [0.9, 0.62],
-  [1.7, 0.2],
-  [2.3, -0.35],
+  [-0.93, -0.4, 0],
+  [-0.92, 0.12, 0],
+  [-0.925, 0.2, 1],
+  [-0.92, 0.38, 1],
+  [-0.93, 0.46, 0],
+  [-0.925, 0.62, 0],
+  [-0.93, 0.68, 1],
+  [-0.94, 0.8, 1],
+  [-0.99, 0.88, 0],
+  [-0.97, 0.95, 0],
+  [-0.86, 1, 0],
+  [-0.6, 1.04, 0],
+  [-0.2, 1.03, 0],
+  [0.3, 0.95, 0],
+  [0.9, 0.7, 0],
+  [1.6, 0.32, 0],
+  [2.3, -0.35, 0],
 ];
+
+/** A material for snow standing up out of the ground, lit as if it faced the sky, so that it is as white as the snow it stands in. */
+const snowBankMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+/**
+ * Tips the normals of `mesh` towards the sky, by `lift` of straight up: a face of snow standing
+ * up out of the ground is lit much as the ground round it, rather than in the sky's blue shade.
+ */
+function litLikeTheGround(mesh, lift = 1.1) {
+  const normals = mesh.geometry.attributes.normal;
+  const n = new THREE.Vector3();
+  for (let i = 0; i < normals.count; i++) {
+    n.fromBufferAttribute(normals, i);
+    n.y += lift * (1 - Math.max(0, n.y));
+    n.normalize();
+    normals.setXYZ(i, n.x, n.y, n.z);
+  }
+  normals.needsUpdate = true;
+  return mesh;
+}
 
 /** The walls of snow along the climb (MOUNTAINS.snowWalls), drawn from their lines, and solid. */
 export function buildSnowWalls(group, obstacles) {
@@ -73,22 +103,18 @@ export function buildSnowWalls(group, obstacles) {
       const base = terrainHeight(p.x, p.z);
       // Higher and lower in places, as the plough left it.
       const tall = height * (0.92 + 0.16 * valueNoise(s / 9, side * 3.1, 811));
-      return WALL.map(([out, up]) => {
+      return WALL.map(([out, up, band]) => {
         const [vx, vz] = [x + ox * out, z + oz * out];
         const ground = terrainHeight(vx, vz);
         const y = up < 0 ? ground + up : Math.max(base, ground) + up * tall;
-        return [vx, y, vz, out, up];
+        return [vx, y, vz, out, band];
       });
     });
-    const paint = ([, y, , out, up]) => {
-      // The face the plough cut is blue-grey in its layers; the top and the far side are white.
-      const face = 1 - smoothstep(out, -0.85, -0.5);
-      tone.copy(SNOW).lerp(CUT, face * (0.7 + 0.3 * Math.sin(y * 7)));
-      return tone.lerp(SHADE, smoothstep(out, 0.9, 2.2) * 0.35 + (up < 0.3 ? 0.1 : 0));
-    };
+    // White all over, with the cut face's older bands a shade greyer.
+    const paint = ([, , , , band]) => tone.copy(SNOW).lerp(LAYER, band).clone();
     for (let i = 0; i + 1 < rings.length; i++) {
       for (let k = 0; k + 1 < WALL.length; k++) {
-        faces.quad(rings[i][k], rings[i][k + 1], rings[i + 1][k], rings[i + 1][k + 1], p => paint(p).clone());
+        faces.quad(rings[i][k], rings[i][k + 1], rings[i + 1][k], rings[i + 1][k + 1], paint);
       }
     }
     // Rounded off at each end.
@@ -99,7 +125,7 @@ export function buildSnowWalls(group, obstacles) {
       for (let k = 0; k < ring.length; k++) faces.triangle(ring[k], ring[(k + 1) % ring.length], middle, SNOW);
     }
   }
-  const mesh = faces.mesh();
+  const mesh = litLikeTheGround(faces.mesh(snowBankMaterial));
   mesh.name = 'mountains-snow-walls';
   group.add(mesh);
   obstacles.push(...snowWalls.solids);
