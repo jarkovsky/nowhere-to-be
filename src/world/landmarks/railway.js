@@ -10,6 +10,7 @@ import { PartsBuilder } from '../build.js';
 import { LANE } from '../../vehicles/traffic.js';
 import { framer } from './frame.js';
 import { createPosedMesh } from '../posed.js';
+import { penetration } from '../../core/collision.js';
 
 /** Height of the top of the rails above the bed. The train's wheels stand on it. */
 export const RAIL_TOP = 0.4;
@@ -201,6 +202,49 @@ const VALLEY_CROSSING = {
   lanes: [-LANE, LANE],
 };
 
+/** How far a barrier is down when it turns solid, and from then on comes down whatever is under it. */
+const SOLID = 0.7;
+
+/** True if (x, z) is inside the convex outline `corners` (in order round it) or within `margin` of it. */
+function nearOutline(x, z, corners, margin) {
+  let inside = true;
+  let sign = 0;
+  for (let i = 0; i < corners.length; i++) {
+    const a = corners[i];
+    const b = corners[(i + 1) % corners.length];
+    const ex = b.x - a.x;
+    const ez = b.z - a.z;
+    const cross = ex * (z - a.z) - ez * (x - a.x);
+    if (cross !== 0) {
+      if (sign && Math.sign(cross) !== sign) inside = false;
+      sign ||= Math.sign(cross);
+    }
+    const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+    if (Math.hypot(x - a.x - ex * t, z - a.z - ez * t) < margin) return true;
+  }
+  return inside;
+}
+
+/**
+ * True if anything in `cover` stands under a barrier, whose arm lies along the capsule `arm` when
+ * down. `cover.outline` is the car's footprint (see footprint in game.js): its four corners, front
+ * pair then back pair, and the two back corners of its trailer, if it has one.
+ */
+function underArm(arm, { outline = [], solids = [] }) {
+  const shapes = [];
+  if (outline.length >= 4) shapes.push([outline[0], outline[1], outline[3], outline[2]]);
+  if (outline.length >= 6) shapes.push([outline[2], outline[3], outline[5], outline[4]]);
+  const length = Math.hypot(arm.bx - arm.ax, arm.bz - arm.az);
+  const steps = Math.max(2, Math.ceil(length / 0.25));
+  for (let k = 0; k <= steps; k++) {
+    const x = arm.ax + ((arm.bx - arm.ax) * k) / steps;
+    const z = arm.az + ((arm.bz - arm.az) * k) / steps;
+    if (shapes.some(corners => nearOutline(x, z, corners, 0.3))) return true;
+    if (solids.some(solid => penetration(x, z, 0.3, solid))) return true;
+  }
+  return false;
+}
+
 /**
  * The crossing's warning lights and barriers, where `road` crosses `line` (`crossing.roadS` metres
  * along the road): each approach has a signal on its right-hand verge, `verge` metres outside the
@@ -286,26 +330,41 @@ export function buildCrossing(scene, parts, obstacles, crossing = VALLEY_CROSSIN
     scene.add(mesh);
   });
   const lift = new THREE.Matrix4();
-  const pose = angle => arms.forEach((arm, i) => barriers.place(i, lift.makeRotationZ(angle).premultiply(arm.pivot)));
-  pose(Math.PI / 2);
+  // How far each barrier is down: 0 is up, 1 is down. Past SOLID it is solid, and stays down.
+  const lowered = arms.map(() => 0);
+  const pose = () =>
+    arms.forEach((arm, i) =>
+      barriers.place(
+        i,
+        lift.makeRotationZ((1 - Math.min(1, lowered[i] * 1.25)) * (Math.PI / 2)).premultiply(arm.pivot),
+      ),
+    );
+  pose();
   if (fold) barriers.place(arms.length, new THREE.Matrix4());
   barriers.flush();
 
   // Traffic waits short of the crossing in both lanes.
   const blockers = lanes.map(side => road.offset(roadS, side));
-  let lowered = 0; // 0 is up, 1 is down
   let closedFor = 0;
   let time = 0;
   return {
-    blockers: () => (lowered > 0.05 ? blockers : []),
-    colliders: () => (lowered > 0.7 ? arms.map(a => a.collider) : []),
-    update(dt, closed) {
+    blockers: () => (lowered.some(down => down > 0.05) ? blockers : []),
+    colliders: () => arms.filter((_, i) => lowered[i] > SOLID).map(arm => arm.collider),
+    /**
+     * `cover` is what a barrier must not come down on: `outline`, the corners of the car and its
+     * trailer (see underArm), and `solids`, obstacles such as a trailer left standing or a load put down.
+     */
+    update(dt, closed, cover = null) {
       time += dt;
       closedFor = closed ? closedFor + dt : 0;
-      // The barriers wait for the lights to flash for a few seconds before coming down.
-      const target = closedFor > 3 ? 1 : 0;
-      lowered = Math.max(0, Math.min(1, lowered + (target ? dt / 4 : -dt / 3)));
-      pose((1 - Math.min(1, lowered * 1.25)) * (Math.PI / 2));
+      // The barriers wait for the lights to flash for a few seconds before coming down, and one
+      // that is not yet down goes back up while something stands under it, as a real one waits.
+      arms.forEach((arm, i) => {
+        const clear = lowered[i] > SOLID || !cover || !underArm(arm.collider, cover);
+        const target = closedFor > 3 && clear ? 1 : 0;
+        lowered[i] = Math.max(0, Math.min(1, lowered[i] + (target ? dt / 4 : -dt / 3)));
+      });
+      pose();
       barriers.flush();
       const flash = Math.floor(time * 2) % 2;
       red[0].emissiveIntensity = closed && flash === 0 ? 1.6 : 0;

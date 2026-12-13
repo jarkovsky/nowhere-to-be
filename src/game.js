@@ -1214,7 +1214,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     });
     towed.length = 0;
     towed.push(...tail, ...friends.points, ...ferry.points, ...stranded.points, ...lorries.points);
-    train.update(dt, { player: state, towed });
+    train.update(dt, { player: state, towed: [...towed, ...trailers.colliders, ...cargo.colliders] });
     for (const helicopter of helicopters) helicopter.update(dt);
     planes.update(dt, { player: state });
     const crossingClosed = train.crossingClosed();
@@ -1226,6 +1226,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       outerRoad: () => [...outerTraffic.getState(), ...lorries.points],
       fed,
       towed,
+      // What the crossings' barriers wait for: the car, its trailer, and trailers and loads left standing.
+      cover: driving ? { outline: footprint(), solids: [...trailers.colliders, ...cargo.colliders] } : null,
       // The steam train's whistle is the railbus's horn, heard from less far off.
       onWhistle: distance => sound.trainHorn(distance * 1.6),
     });

@@ -554,7 +554,15 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     update(
       dt,
       night,
-      { crossingClosed = false, player = null, outerRoad = () => [], fed = false, towed = [], onWhistle } = {},
+      {
+        crossingClosed = false,
+        player = null,
+        outerRoad = () => [],
+        fed = false,
+        towed = [],
+        cover = null,
+        onWhistle,
+      } = {},
     ) {
       time += dt;
       if (onWhistle) trainHooks.whistle = onWhistle;
@@ -587,17 +595,18 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.windmill.near) windmill.update(dt);
       if (near.jetty.near) jetty.update(time);
       if (near.hut.near) hut.update(time);
-      if (near.railway.near) crossing.update(dt, crossingClosed);
+      if (near.railway.near) crossing.update(dt, crossingClosed, cover);
       // The steam train runs round whether or not it can be seen; its pieces are only moved while it is near.
       footTrain.update(dt, {
         player,
-        towed,
+        // It stops short of a trailer or a load left standing on the line as it does of the car.
+        towed: cover ? [...towed, ...cover.solids] : towed,
         night,
         drawn: near.foottrain.near && (!player || footTrain.distanceTo(player) < 450),
       });
       if (near.footstation.near) footStation.update(dt, night, footTrain);
       footCrossings.forEach((footCrossing, k) => {
-        if (near[`footcrossing-${k}`].near) footCrossing.update(dt, footTrain.crossingClosed(k));
+        if (near[`footcrossing-${k}`].near) footCrossing.update(dt, footTrain.crossingClosed(k), cover);
       });
       if (near.roadworks.near) roadworks.update(dt, player);
       if (near.fields.near) fields.update(dt, player);
