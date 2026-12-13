@@ -5,11 +5,14 @@
 import {
   ARROW,
   HELP_PICTURES,
+  JOB_MARKS,
+  JOB_PICTURES,
   LORRY_MARKS,
   LORRY_PICTURE,
   MAP_EXTENT,
   MAP_PLACES,
   PAPER,
+  SCRAPYARD_PICTURE,
   STRANDED_MARK,
   TOW_MARK,
   TOW_PICTURES,
@@ -57,6 +60,8 @@ export function createMinimap(button, picture, car) {
         WORKSHOP_MARK,
         ...Object.values(TOW_PICTURES),
         LORRY_PICTURE,
+        ...Object.values(JOB_PICTURES),
+        SCRAPYARD_PICTURE,
       ].map(place => [place.id, badgeImage(place, BADGE * ratio)]),
     );
     last = null;
@@ -90,8 +95,9 @@ export function createMinimap(button, picture, car) {
       // other, the more important ones show.
       const shown = [];
       // The traveller who needs help, while it waits, the workshop to tow it to, the place the
-      // trailer on the hitch is for and the lorries stuck in the snow go with the places.
-      const marks = [STRANDED_MARK, WORKSHOP_MARK, TOW_MARK, ...LORRY_MARKS];
+      // trailer on the hitch is for, the lorries stuck in the snow and the cars for the tow truck go
+      // with the places.
+      const marks = [STRANDED_MARK, WORKSHOP_MARK, TOW_MARK, ...LORRY_MARKS, ...JOB_MARKS];
       const places = [...MAP_PLACES, ...marks.filter(mark => mark.shown)];
       for (const place of places) {
         const dx = place.x - x;

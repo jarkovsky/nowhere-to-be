@@ -15,6 +15,7 @@ import { buildRockCamp } from './rockcamp.js';
 import { buildRockBeach } from './rockbeach.js';
 import { buildSandPit } from './sandpit.js';
 import { buildQuarry } from './quarry.js';
+import { buildScrapyard } from './scrapyard.js';
 import { buildFootFarm } from './footfarm.js';
 import { buildForestCanal } from './forestcanal.js';
 import { buildForestSites } from './forestsites.js';
@@ -351,6 +352,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   yield 'lakeland';
   const hamlet = own('hamlet', buildHamlet);
   own('heaps', group => buildHeaps(group));
+  own('scrapyard', buildScrapyard, 0, 600);
   for (const home of CRITTER_HOMES) own(`critter-${home.id}`, home.build, 0, home.sight);
   // The rock town is a long way from the valley: its rails, posts and people are dropped where they
   // would be a pixel or two, and its rock where the haze has all but hidden it. The rails and the

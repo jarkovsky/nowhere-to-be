@@ -6,6 +6,7 @@ import { clamp, fractalNoise, lerp, smoothstep } from '../core/math.js';
 import * as layout from '../world/layout.js';
 import { snowCover, terrainHeight, waterLevel } from '../world/terrain.js';
 import { ROCK_PIECES } from '../world/rockplan.js';
+import { TOW_JOBS } from '../world/towspots.js';
 
 const {
   AIRFIELD,
@@ -620,6 +621,34 @@ export const STRANDED_MARK = { ...HELP_PICTURES.ditch, shown: false, x: 0, z: 0 
 
 /** Where a broken-down car being towed is to go, while it is on the rope: the nearest workshop. */
 export const WORKSHOP_MARK = { ...WORKSHOP_PICTURE, shown: false, x: 0, z: 0 };
+
+/**
+ * The pictures for the vehicles standing about for the tow truck to take away: a car on a hook, a
+ * wreck on a hook, and the scrapyard the wrecks go to, a stack of old cars.
+ */
+export const JOB_PICTURES = {
+  mend: {
+    id: 'tow-job',
+    name: 'Car for the tow truck',
+    color: '#c27a2c',
+    d: 'M2.5 19v-3.6l2-2.7h6l2.4 2.7H17V19ZM5.6 19a1.8 1.8 0 0 0 3.6 0M12 19a1.8 1.8 0 0 0 3.6 0M19.5 3v6.2a2 2 0 1 1-2.6 1.9',
+  },
+  scrap: {
+    id: 'tow-wreck',
+    name: 'Old wreck',
+    color: '#8a6450',
+    d: 'M2.5 19v-3.2l2.4-2.6h5.4l2.6 2.6h4.6V19ZM5.8 19h3.2M12.4 19h3.2M19.5 3v6.2a2 2 0 1 1-2.6 1.9M6 15.6l2-1.2',
+  },
+};
+export const SCRAPYARD_PICTURE = {
+  id: 'scrapyard',
+  name: 'Scrapyard',
+  color: '#7d6a58',
+  d: 'M3 20.5h18M4.5 20.5v-3h15v3M6 17.5v-3h12v3M7.5 14.5v-3h9v3M17 8.5a3 3 0 1 1-4-2.8',
+};
+
+/** Each of those vehicles' places on the maps, shown only while the tow truck is driven, which the game keeps up to date. */
+export const JOB_MARKS = TOW_JOBS.map(spot => ({ ...JOB_PICTURES[spot.kind], shown: false, x: spot.x, z: spot.z }));
 
 /** A lorry with a bonnet and a load on its back, stuck in a drift of snow. */
 export const LORRY_PICTURE = {
