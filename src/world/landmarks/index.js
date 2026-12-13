@@ -78,6 +78,13 @@ import { buildLogging } from './logging.js';
 import { buildRoughGround } from './roughground.js';
 import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
 import { MOUNTAIN_RAIL_SECTORS, buildIce, buildMountainRails, buildPoles, buildSnowWalls } from './mountains.js';
+import { buildAlpineHut, buildRefuge } from './alpinehut.js';
+import { buildChairlift } from './chairlift.js';
+import { buildSummitTop } from './summittop.js';
+import { buildIcefallFoot } from './icefoot.js';
+import { buildFrozenLake } from './frozenlake.js';
+import { buildWayside } from './wayside.js';
+import { buildAlpineWild } from './alpinewild.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
 import { CAMP, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inVallavikTunnel } from '../layout.js';
@@ -140,6 +147,14 @@ const LATER = new Set([
   'footchateau',
   'castle',
   'footviaduct',
+  'mtnhut',
+  'mtnrefuge',
+  'mtnlift',
+  'mtnsummit',
+  'mtnclimb',
+  'mtnlake',
+  'mtnway',
+  'mtnwild',
 ]);
 /** And so are the lakeland's and the rock town's long bridges, the foothills' level crossings and the rock town's districts. */
 const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.test(name);
@@ -377,6 +392,17 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   own('mtnpoles', buildPoles, 0, 500);
   own('mtnice', buildIce, 0, 1200);
   for (let k = 0; k < MOUNTAIN_RAIL_SECTORS; k++) own(`mtnrails-${k}`, buildMountainRails(k), 0, 300);
+  // And the life in them: the hotel at the end of the road, the refuge on the plateau, the chair
+  // lift, what stands on the summit, the pool, icicles and climbers at the frozen waterfall, the
+  // fishing hut and the cracks on the lake, the small things by the ways, and the animals.
+  const mtnHut = own('mtnhut', buildAlpineHut, 0, 900);
+  const mtnRefuge = own('mtnrefuge', buildRefuge, 0, 700);
+  const mtnLift = own('mtnlift', buildChairlift, 0, 900);
+  const mtnSummit = own('mtnsummit', buildSummitTop, 0, 900);
+  const mtnClimb = own('mtnclimb', buildIcefallFoot, 0, 700);
+  const mtnLake = own('mtnlake', buildFrozenLake, 0, 700);
+  const mtnWay = own('mtnway', buildWayside, 0, 700);
+  const mtnWild = own('mtnwild', buildAlpineWild, 0, 900);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -459,9 +485,14 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     /** True where the road crew's new tarmac lies. */
     tarmacAt: crew.tarmacAt,
     fields,
-    /** The fire engine at the village answers a honk nearby. */
+    /** The fire engine at the village answers a honk nearby, and the mountains' animals run from one. */
     hearHorn: (x, z) =>
-      [village.hearHorn(x, z), footSquare.hearHorn?.(x, z), footChateau.hearHorn?.(x, z)].some(Boolean),
+      [
+        village.hearHorn(x, z),
+        footSquare.hearHorn?.(x, z),
+        footChateau.hearHorn?.(x, z),
+        mtnWild.hearHorn?.(x, z),
+      ].some(Boolean),
     update(
       dt,
       night,
@@ -538,6 +569,14 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.depot.near) depot.update(night);
       if (near.desert.near) desert.update(dt, night, player);
       if (player && near.signs.near) signs.update(player.x, player.z);
+      if (near.mtnhut.near) mtnHut.update(dt, night, player);
+      if (near.mtnrefuge.near) mtnRefuge.update(dt, night);
+      if (near.mtnlift.near) mtnLift.update(dt, night);
+      if (near.mtnsummit.near) mtnSummit.update(dt, night);
+      if (near.mtnclimb.near) mtnClimb.update(dt);
+      if (near.mtnlake.near) mtnLake.update(dt, player);
+      if (near.mtnway.near) mtnWay.update(dt, night);
+      if (near.mtnwild.near) mtnWild.update(dt, player);
     },
   };
 }
