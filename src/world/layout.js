@@ -3493,6 +3493,22 @@ export const MOUNTAINS = (() => {
     };
     along(road, pass.s + 12, road.length - 24, 5.4);
     along(summitTrack, 24, summitTrack.length - 18, 4.4);
+    // And on both edges of the track round the cirque and of the road up the hanging valley to the
+    // first bend, every 25 m, where the snow lies smooth and the way is hard to make out in a
+    // blizzard; but none on the lake's ice, nor on another way where two meet.
+    const ways = [road, summitTrack, cirqueTrack, lookoutTrack, mineTrack, trailPath];
+    const edges = (path, from, to, off) => {
+      for (let s = from; s < to; s += 25) {
+        for (const side of [-1, 1]) {
+          const p = path.offset(s, side * off);
+          const { a, c } = local(p.x, p.z);
+          if (offLake(a, c) < 1.5 || ways.some(way => way.isNear(p.x, p.z, off - 0.5))) continue;
+          out.push({ x: p.x, z: p.z });
+        }
+      }
+    };
+    edges(cirqueTrack, 20, cirqueTrack.length - 4, 4.4);
+    edges(road, neck.to, climb.from - 6, 5.4);
     return out;
   })();
 

@@ -668,3 +668,52 @@ test('the mountains have trees and rocks of their own, none on a way, a site, th
     }
   }
 });
+
+test('the walls of snow are lit smoothly along their length and round their bends, and keep their edges across', () => {
+  const mesh = landmarks.places.mtnwalls.group.getObjectByName('mountains-snow-walls');
+  const { position, normal, wallNormal } = mesh.geometry.attributes;
+  assert.ok(wallNormal, 'the way the faces look before they are tipped, for the sun');
+  // The normals that meet at each corner: away from a wall's rounded ends, only those of the two
+  // faces across the wall either side of the corner (the cut face and the rounded top keep their
+  // edges), as the faces along the wall either side of it share theirs.
+  const corners = new Map();
+  for (let i = 0; i < position.count; i++) {
+    const key = [position.getX(i), position.getY(i), position.getZ(i)].map(v => Math.round(v * 1000)).join();
+    const seen = corners.get(key) ?? new Set();
+    seen.add([normal.getX(i), normal.getY(i), normal.getZ(i)].map(v => Math.round(v * 200)).join());
+    corners.set(key, seen);
+  }
+  const creased = [...corners.values()].filter(seen => seen.size > 2).length;
+  assert.ok(creased <= snowWalls.runs.length * 2 * 18, `${creased} corners where faces along a wall meet in a crease`);
+  // The way each corner looks before it is tipped to the sky is a whole normal, for the sun to be measured against.
+  for (let i = 0; i < normal.count; i++) {
+    assert.ok(Math.abs(Math.hypot(wallNormal.getX(i), wallNormal.getY(i), wallNormal.getZ(i)) - 1) < 1e-3);
+  }
+});
+
+test('tall poles mark both edges of the track round the cirque and of the road up the hanging valley, all in one mesh', () => {
+  const cirque = M.tracks.cirque;
+  const near = (p, reach) => M.poles.filter(pole => Math.hypot(pole.x - p.x, pole.z - p.z) < reach);
+  let marked = 0;
+  let stations = 0;
+  for (let s = 20; s < cirque.length - 4; s += 25) {
+    stations++;
+    if (near(cirque.at(s), 6).length >= 1) marked++;
+  }
+  assert.ok(marked >= stations * 0.85, `poles at ${marked} of ${stations} places round the cirque`);
+  for (let s = neck.to; s < M.climb.from - 6; s += 25) {
+    assert.equal(near(road.at(s), 7).length, 2, `a pole either side of the road ${Math.round(s)} m along it`);
+  }
+  for (const pole of M.poles) {
+    const { a, c } = M.local(pole.x, pole.z);
+    assert.ok(M.offLake(a, c) > 1, 'none on the ice');
+    for (const [name, path] of ways) {
+      const { distance } = path.nearest(pole.x, pole.z);
+      assert.ok(distance > 3.4, `a pole ${distance.toFixed(1)} m from the middle of the ${name}`);
+    }
+  }
+  const meshes = [];
+  landmarks.places.mtnpoles.group.traverse(o => o.isMesh && o.name === 'mountains-poles' && meshes.push(o));
+  assert.equal(meshes.length, 1);
+  assert.equal(meshes[0].count, M.poles.length);
+});
