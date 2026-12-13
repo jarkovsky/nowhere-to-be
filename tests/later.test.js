@@ -1,0 +1,162 @@
+import './dom.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { runInSlices, runToEnd } from '../src/core/slices.js';
+import { buildLandmarks, fromStart, landmarkCensus } from '../src/world/landmarks/index.js';
+import { FAR, NEAR, createLater } from '../src/world/later.js';
+import { CAMP, FOOTHILLS, LAKELAND, LOFOTEN, ROCKTOWN, SPAWN } from '../src/world/layout.js';
+import { buildScenery } from '../src/world/scenery.js';
+
+/** The obstacles as a list that two builds of the same things give alike, whatever order they were built in. */
+const described = obstacles =>
+  obstacles
+    .map(obstacle =>
+      Object.entries(obstacle)
+        .filter(([, value]) => typeof value === 'number')
+        .map(([key, value]) => `${key}${value.toFixed(2)}`)
+        .join(' '),
+    )
+    .sort();
+
+test('slices run to the end at once, or with a wait between each', async () => {
+  function* build() {
+    const made = [];
+    made.push(1);
+    yield 'one';
+    made.push(2);
+    yield 'two';
+    made.push(3);
+    return made;
+  }
+  assert.deepEqual(runToEnd(build()), [1, 2, 3]);
+  const waits = [];
+  const made = await runInSlices(build(), async name => {
+    await Promise.resolve();
+    waits.push(name);
+  });
+  assert.deepEqual(made, [1, 2, 3]);
+  assert.deepEqual(waits, ['one', 'two']);
+});
+
+/** A place to build later that notes when it is built, with an obstacle of its own. */
+const place = (name, x, z, radius, built) => ({
+  name,
+  x,
+  z,
+  radius,
+  near: 300,
+  build: () => {
+    built.push(name);
+    return { root: name, obstacles: [{ x, z, r: 1 }] };
+  },
+});
+
+test('the places left for later are built nearest first, and all of them before a jump across the map', () => {
+  const built = [];
+  const handed = [];
+  const later = createLater((root, obstacles) => handed.push([root, obstacles.length]));
+  later.add(place('far', 2000, 0, 50, built));
+  later.add(place('near', 600, 0, 50, built));
+  later.add(place('wide', 0, 1500, 900, built));
+  later.add(place('middle', 0, -1000, 50, built));
+  // By the edge of each, not its middle: the wide one reaches nearest.
+  assert.deepEqual(later.order(0, 0), ['near', 'wide', 'middle', 'far']);
+  assert.equal(later.next(0, 0), true);
+  assert.deepEqual(built, ['near']);
+  assert.deepEqual(handed, [['near', 1]]);
+  // Nothing is near enough to be wanted yet; then the car is driven up to the far one.
+  later.near(0, 0);
+  assert.equal(later.count(), 3);
+  later.near(1700, 0);
+  assert.deepEqual(built, ['near', 'far']);
+  // A jump across the map builds whatever is left, nearest to where the car lands first.
+  later.all(0, -1000);
+  assert.deepEqual(built, ['near', 'far', 'middle', 'wide']);
+  assert.equal(later.count(), 0);
+  assert.equal(later.next(0, 0), false);
+});
+
+test('the far landmarks are left for later, work without them meanwhile and are all there once built', () => {
+  const census = landmarkCensus();
+  const everything = [];
+  const whole = buildLandmarks(new THREE.Scene(), everything);
+  const scene = new THREE.Scene();
+  const obstacles = [];
+  const added = [];
+  const later = createLater((root, more) => added.push(...more));
+  const landmarks = buildLandmarks(scene, obstacles, later, census);
+  const before = obstacles.length;
+
+  const waiting = Object.keys(landmarks.places).filter(name => !landmarks.places[name].group);
+  assert.equal(waiting.length, later.count());
+  assert.ok(waiting.length > 40, `${waiting.length} left for later`);
+  for (const name of waiting) assert.ok(fromStart(census[name]) >= FAR, `${name} is near the start`);
+  // From the start or the camp, the camera is never near enough to one that it must be built.
+  for (const start of [SPAWN, CAMP]) {
+    later.near(start.x, start.z);
+    assert.equal(later.count(), waiting.length);
+  }
+
+  // The game goes on round the start with them still waiting.
+  const camera = new THREE.PerspectiveCamera(50, 1.5, 0.5, 3000);
+  camera.position.set(SPAWN.x + 60, 30, SPAWN.z + 60);
+  camera.lookAt(SPAWN.x, 0, SPAWN.z);
+  landmarks.show(camera);
+  for (let i = 0; i < 20; i++) landmarks.update(0.1, 0.3, { player: { x: SPAWN.x, z: SPAWN.z } });
+  for (const [x, z] of [
+    [SPAWN.x, SPAWN.z],
+    [FOOTHILLS.x, FOOTHILLS.z],
+    [ROCKTOWN.x, ROCKTOWN.z],
+  ]) {
+    landmarks.hearHorn(x, z);
+    landmarks.cropAt(x, z);
+  }
+  landmarks.footline.colliders();
+  landmarks.footFields.getState();
+
+  // Built for a jump to the foothills, every one of them is there as it would have been from the start.
+  later.all(FOOTHILLS.x, FOOTHILLS.z);
+  assert.equal(later.count(), 0);
+  assert.ok(Object.values(landmarks.places).every(place => place.group));
+  assert.equal(Object.keys(landmarks.places).length, Object.keys(whole.places).length);
+  assert.equal(added.length, obstacles.length - before);
+  assert.deepEqual(described(obstacles), described(everything));
+  assert.equal(landmarks.occluders.length, whole.occluders.length);
+  for (const [name, { sphere }] of Object.entries(landmarks.places)) {
+    const known = census[name];
+    if (!known) continue;
+    assert.ok(Math.abs(sphere.center.x - known.x) < 0.1 && Math.abs(sphere.radius - known.radius) < 0.1, name);
+  }
+  // And the game goes on there with them.
+  camera.position.set(FOOTHILLS.x, 60, FOOTHILLS.z + 80);
+  camera.lookAt(FOOTHILLS.x, 0, FOOTHILLS.z);
+  landmarks.show(camera);
+  for (let i = 0; i < 20; i++) landmarks.update(0.1, 0.3, { player: { x: FOOTHILLS.x, z: FOOTHILLS.z } });
+  assert.ok(landmarks.footFields.getState().workers.length > 0);
+});
+
+test('the lands beyond the valley are left for later, and their obstacles join the rest when built', () => {
+  const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN];
+  const added = [];
+  const later = createLater((root, more) => added.push(...more));
+  const scenery = buildScenery(new THREE.Scene(), later);
+  // The scenery of the lands that can't be made out from the start, and the grass of the three with grass of their own.
+  assert.equal(later.count(), 6, later.order(SPAWN.x, SPAWN.z).join());
+  for (const land of LANDS) {
+    const edge = Math.min(...[SPAWN, CAMP].map(start => Math.hypot(land.x - start.x, land.z - start.z))) - land.radius;
+    assert.ok(edge > NEAR + 100, `a land is ${Math.round(edge)} m from the start`);
+  }
+  later.all(SPAWN.x, SPAWN.z);
+  // The lands' scenery is placed with random numbers of its own, so it comes out the same wherever it is
+  // built; the valley's draws on numbers shared through the module, so a second build of it differs.
+  const whole = buildScenery(new THREE.Scene());
+  const all = new Map();
+  for (const key of described(whole.obstacles)) all.set(key, (all.get(key) ?? 0) + 1);
+  assert.ok(added.length > 100);
+  for (const key of described(added)) {
+    assert.ok(all.get(key) > 0, `${key} is not in the scenery built all at once`);
+    all.set(key, all.get(key) - 1);
+  }
+  assert.equal(scenery.grass.getState().length, whole.grass.getState().length);
+});

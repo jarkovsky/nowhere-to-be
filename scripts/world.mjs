@@ -1,8 +1,9 @@
 // Works out the parts of the world that are plain data ahead of time (see src/world/compile.js)
 // and hands them to the page as one gzipped file, so a visit loads them rather than working them
-// out again. As a Vite plugin: while developing, the file is made when the page asks for it and
-// made again once anything it is worked out from has changed; in a build it goes out with the
-// rest, named after what is in it, so a browser can keep it for good. The file is worked out in a
+// out again, with where each landmark lies (see landmarkCensus in src/world/landmarks/index.js).
+// As a Vite plugin: while developing, the file is made when the page asks for it and made again
+// once anything it is worked out from has changed; in a build it goes out with the rest, named
+// after what is in it, so a browser can keep it for good. The file is worked out in a
 // Node process of its own each time, which starts with nothing left over from the time before.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -35,6 +36,9 @@ async function fingerprint(root) {
   const files = [
     ...(await sources(join(root, 'src/world'))),
     ...(await sources(join(root, 'src/core'))),
+    // The landmarks' machines and trains, which count towards how far each landmark reaches.
+    ...(await sources(join(root, 'src/vehicles'))),
+    join(root, 'tests/dom.js'),
     join(root, 'package-lock.json'),
     here,
   ];
@@ -46,9 +50,17 @@ async function fingerprint(root) {
 /** Works the world out and writes it, gzipped, to `file`. */
 async function write(root, file) {
   const from = path => import(pathToFileURL(join(root, path)).href);
-  const [{ compileWorld }, { pack }] = await Promise.all([from('src/world/compile.js'), from('src/world/pack.js')]);
+  // The landmarks' signs are painted on canvases, which Node doesn't have: it is given stand-ins.
+  await from('tests/dom.js');
+  const [{ compileWorld }, { pack }, { landmarkCensus }] = await Promise.all([
+    from('src/world/compile.js'),
+    from('src/world/pack.js'),
+    from('src/world/landmarks/index.js'),
+  ]);
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, gzipSync(pack(compileWorld()), { level: 9 }));
+  // And where each landmark lies, so the page can leave those far from the start until it has started.
+  const world = { ...compileWorld(), landmarks: landmarkCensus() };
+  await writeFile(file, gzipSync(pack(world), { level: 9 }));
   // The ones made for the world as it was before are no use any more.
   for (const name of await readdir(dirname(file))) {
     if (name.startsWith('world-') && join(dirname(file), name) !== file) await rm(join(dirname(file), name));

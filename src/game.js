@@ -73,6 +73,7 @@ import { updateTrample } from './world/trample.js';
 import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './world/terrain.js';
 import { createWake } from './world/wake.js';
 import { createWildlife } from './world/wildlife.js';
+import { createLater } from './world/later.js';
 import { createTrailers } from './world/trailers.js';
 import { createCargoWorld } from './world/cargo.js';
 import { createDiagnostics } from './ui/diagnostics.js';
@@ -134,7 +135,7 @@ function createLights(scene) {
  * Builds the game. `stage(name)` is called, and waited for, as each stage of the building is done,
  * so the page can show how far it has got and the browser can have a turn between stages.
  */
-export async function createGame(canvas, { stage = async () => {} } = {}) {
+export async function createGame(canvas, { stage = async () => {}, audio = null } = {}) {
   const renderer = createRenderer(canvas);
   const scene = new THREE.Scene();
   // The scene itself never moves. Left to update, it would make the renderer work out again
@@ -146,17 +147,19 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
   const { ambient, sun } = createLights(scene);
 
   const journal = createJournal(readStorage());
-  const sound = createAudio();
+  const sound = createAudio(audio);
   sound.setEnabled(journal.get().sound);
   sound.setMusic(journal.get().music);
   await stage('start');
 
   // --- World ------------------------------------------------------------------------
 
-  const scenery = await buildSceneryInSlices(scene, stage);
+  // The places far from the start, which are built once the game is under way (see world/later.js).
+  const later = createLater((root, added) => builtLater(root, added));
+  const scenery = await buildSceneryInSlices(scene, stage, later);
   await stage('scenery');
   const obstacles = [...scenery.obstacles];
-  const landmarks = await buildLandmarksInSlices(scene, obstacles, stage);
+  const landmarks = await buildLandmarksInSlices(scene, obstacles, stage, later);
   await stage('landmarks');
   const atmosphere = createAtmosphere(scene, sun, ambient);
   const surfaces = createSurfaces(scene, sound, {
@@ -419,9 +422,38 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
   // Played on a touch screen, and whether tilt steering has been switched on for the first game yet.
   let touchScreen = false;
   let tiltOffered = false;
+  /** When the game was played, and for how long after that nothing far from the start is built, so the first moments of driving run smoothly. */
+  let playedAt = -Infinity;
+  const SETTLING = 2500;
+
+  /** Calls `callback` when the page next has nothing else to do, or within a second at most. */
+  const whenIdle = callback =>
+    window.requestIdleCallback ? window.requestIdleCallback(callback, { timeout: 1000 }) : setTimeout(callback, 50);
+
+  /**
+   * Builds the places far from the start that are still waiting, one each time the page has nothing
+   * else to do, the nearest to the car first: on the title, and once the game has been played for a
+   * moment.
+   */
+  function buildLater() {
+    const wait = playedAt + SETTLING - performance.now();
+    if (wait > 0) setTimeout(() => whenIdle(buildLater), wait);
+    else if (later.next(state.x, state.z)) whenIdle(buildLater);
+  }
+
+  /**
+   * Puts a place built after the start into the game: what the car bumps into goes into the index
+   * of obstacles, and a landmark's shaders are compiled, side by side where the browser allows,
+   * before it is first in view. The scenery's are the valley's.
+   */
+  function builtLater(root, added) {
+    if (added.length) world.obstacles.add(added);
+    if (root) renderer.compileAsync(root, camera, scene).catch(() => {});
+  }
 
   function play() {
     if (!canPlay) return;
+    playedAt = performance.now();
     // On a phone or a tablet, steering by tilting starts on with the first game. It asks for
     // the motion sensors here, from the tap on the play button, as the browser requires.
     if (touchScreen && !tiltOffered) tilt.enable();
@@ -473,7 +505,10 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     ui.closeMenu();
     if (pausedFrom === 'camping') leaveCamp();
     mode = 'driving';
-    moveCar(arrivalAt(place));
+    const arrival = arrivalAt(place);
+    // Whatever far from the start is still to be built is built first, so it is all there on arrival.
+    later.all(arrival.x, arrival.z);
+    moveCar(arrival);
     friends.moved();
     controls.clear();
     updateCarModel(0);
@@ -1229,6 +1264,8 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
 
     if (mode === 'title') updateIntroShot(clock);
     chase.update(dt, carView(), cameraOptions());
+    // A place far from the start that the camera has come near is built at once, if it is still waiting.
+    if (later.count()) later.near(camera.position.x, camera.position.z);
     minimap.update(now);
     // After the camera has moved, so the scenery around it is filled in for where it is now, and
     // the landmarks out of its view are left out of the frame.
@@ -1275,17 +1312,23 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
   // The shaders are compiled before the first frame, side by side where the browser allows,
   // so the game doesn't freeze for a moment just as it can be played. Any left over are
   // compiled when they are first drawn.
-  await renderer.compileAsync(scene, camera).catch(() => {});
+  const compiling = renderer.compileAsync(scene, camera).catch(() => {});
+  // The sounds are built while the graphics card compiles them, rather than just as the game can be
+  // played.
+  sound.prepare();
+  await compiling;
   await stage('shaders');
-  // The first frame is drawn behind the title, so it is there already when the game is played.
+  // The first frame is drawn behind the title, in the light the title shows, so it is there
+  // already, just as the picture of it shows it, when it fades in over the picture.
   scenery.update(0, camera, sun);
   landmarks.show(camera);
+  atmosphere.update(0, state, false, tunnelLight(state.x, state.z));
   renderer.render(scene, camera);
   canPlay = true;
   touchScreen = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   ui.ready(touchScreen);
-  // The sounds are built while the title waits to be played, as building them takes a moment.
-  setTimeout(() => sound.prepare(), 600);
+  // The places far from the start are built while the title waits, a few at a time (see buildLater).
+  whenIdle(buildLater);
   // And cruise control is on, so the car drives itself and the tilt steers it.
   if (touchScreen && !controls.cruise) toggleCruise();
   requestAnimationFrame(frame);
@@ -1311,7 +1354,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         friends: friends.getState(),
         fields: landmarks.fields.getState(),
         footFields: landmarks.footFields.getState(),
-        quarry: landmarks.quarry.getState(),
+        quarry: landmarks.quarry.getState?.(),
         mudHole: mudHole.getState(),
         stranded: stranded.getState(),
         lorries: lorries.getState(),
@@ -1347,7 +1390,12 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         calls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
       }),
+      /** How many places far from the start are still to be built (see world/later.js). */
+      waiting: () => later.count(),
+      /** Builds them all now. */
+      buildAll: () => later.all(state.x, state.z),
       teleport(x, z, heading = state.heading) {
+        later.all(x, z);
         cargo.settle();
         placeRide(ride, { x, z, heading });
         updateCarModel(0);

@@ -94,7 +94,16 @@ import {
   FORDS,
 } from './terrain.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PartsBuilder, flatMaterial, freeze, mergeByArea, prism, tintable, vertexColorMaterial } from './build.js';
+import {
+  PartsBuilder,
+  flatMaterial,
+  freeze,
+  mergeByArea,
+  prism,
+  separateMeshKinds,
+  tintable,
+  vertexColorMaterial,
+} from './build.js';
 import { SWAY, foliageMaterial, groundMaterial } from './detail.js';
 import { growsTall } from './trample.js';
 import { createGround } from './ground.js';
@@ -122,6 +131,8 @@ import { buildDesertScenery, desertTakes } from './sand.js';
 import { WINTER_TINTS } from './snow.js';
 import { buildIce } from './ice.js';
 import { runInSlices, runToEnd } from '../core/slices.js';
+import { NEAR } from './later.js';
+import { compiled } from './compiled.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
 
 const random = createRandom(82741);
@@ -1396,13 +1407,27 @@ const FOOTHILLS_GRASS_AREA = (() => {
 /** The foothills' fields that are crops, with no grass among them. */
 const CROPPED = { grain: true, rape: true };
 
+/** The squares of grass whose masks are worked out ahead of time (see compile.js), and the name each is kept by. */
+export const GRASS_AREAS = [GRASS_AREA, LAKELAND_GRASS_AREA, ROCKTOWN_GRASS_AREA, FOOTHILLS_GRASS_AREA];
+export const maskName = ({ x0, z0, size }) => `${x0},${z0},${size}`;
+
+/** The mask of a square of grass (see clearedGround) as a texture for the grass to look up. */
+function grassMask(area) {
+  // Loaded on a page, where it was worked out ahead of time (see compiled.js), or worked out here.
+  const bytes = compiled?.grassMasks?.[maskName(area)] ?? clearedGround(area);
+  const texture = new THREE.DataTexture(bytes, area.size, area.size, THREE.RedFormat);
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return { clear: texture, clearBytes: bytes, area };
+}
+
 /**
  * Where the grass doesn't grow, or only short, at a metre to a texel (see grass.js): the
  * trails, roads, tracks and railway, with a short verge either side and short grass between
  * the ruts of a track, the yards round buildings, the crop fields and the airfield. The water,
  * rock, snow, sand and mud are left out by the ground's colouring instead (see groundcolor.js).
  */
-function grassMask(area) {
+export function clearedGround(area) {
   const { x0, z0, size } = area;
   const bytes = new Uint8Array(size * size);
   const mark = (i, value) => {
@@ -1547,10 +1572,7 @@ function grassMask(area) {
     if (ours) where(x0, x0 + size, z0, z0 + size, (x, z) => !inLand(x, z, -2));
   }
 
-  const texture = new THREE.DataTexture(bytes, size, size, THREE.RedFormat);
-  texture.magFilter = texture.minFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return { clear: texture, clearBytes: bytes, area };
+  return bytes;
 }
 
 /**
@@ -2417,7 +2439,30 @@ function buildGravelRoads(scene) {
   }
 }
 
-function* scenerySlices(parent) {
+/**
+ * Freezes in place what has been added to `scene`, frozen already, since `count` of its parts were
+ * there, and gives its meshes their materials of their own kind (see separateMeshKinds).
+ */
+function settle(scene, count) {
+  for (const object of scene.children.slice(count)) {
+    object.traverse(part => {
+      part.updateMatrix();
+      part.matrixAutoUpdate = false;
+    });
+    object.updateMatrixWorld(true);
+    separateMeshKinds(object);
+  }
+}
+
+/** True for the obstacles of the valley's scenery that are kept: none where something else takes the ground. */
+function keptInValley(o) {
+  if (o.x !== undefined) return grows(o.x, o.z);
+  const [x, z] = [(o.ax + o.bx) / 2, (o.az + o.bz) / 2];
+  if (lakelandTakes(x, z) || rocktownTakes(x, z) || foothillsTakes(x, z) || tunnelTakes(x, z)) return false;
+  return !desertTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
+}
+
+function* scenerySlices(parent, later = null) {
   // None of it ever moves, so it is kept together and frozen in place.
   const scene = new THREE.Group();
   scene.name = 'scenery';
@@ -2484,16 +2529,67 @@ function* scenerySlices(parent) {
   yield 'litter';
   addLongGrass(everything);
   yield 'cover';
-  buildCoastScenery(scatter, obstacles);
-  buildLakelandScenery(own, ownObstacles);
+  /**
+   * Builds a land's scenery, which `build(list)` puts the obstacles of in `list`: now, or, given
+   * `later`, once the game is under way, keeping the obstacles that `keep` keeps. The lands lie
+   * far from the start (see FAR in later.js).
+   */
+  const far = (name, { x, z, radius }, list, keep, build) => {
+    if (!later) return build(list);
+    later.add({
+      name,
+      x,
+      z,
+      radius,
+      near: NEAR,
+      build() {
+        const [count, added] = [scene.children.length, []];
+        build(added);
+        settle(scene, count);
+        return { obstacles: added.filter(keep) };
+      },
+    });
+  };
+  const anywhere = o => growsAnywhere(o.x, o.z);
+  far('coast', LOFOTEN, obstacles, keptInValley, list => buildCoastScenery(scatter, list));
+  far('lakeland', LAKELAND, ownObstacles, anywhere, list => buildLakelandScenery(own, list));
+  // The rock town's trees can be made out from the start, on the ridge beyond the valley, so they are
+  // there from the first frame.
   buildRocktownScenery(own, ownObstacles);
-  buildFoothillsScenery(own, ownObstacles);
+  far('foothills', FOOTHILLS, ownObstacles, anywhere, list => buildFoothillsScenery(own, list));
   yield 'lands';
   // The valley's grass, and the lakeland's, the rock town's and the foothills', which lie beyond the
-  // square the valley's covers.
+  // square the valley's covers (and, given `later`, are grown once the game is under way).
   const meadows = [];
-  for (const area of [GRASS_AREA, LAKELAND_GRASS_AREA, ROCKTOWN_GRASS_AREA, FOOTHILLS_GRASS_AREA]) {
-    meadows.push(createGrass({ ground: ground.texture, colors: ground.colors, ...grassMask(area) }));
+  const grown = [];
+  for (const [area, land] of [
+    [GRASS_AREA, null],
+    [LAKELAND_GRASS_AREA, LAKELAND],
+    [ROCKTOWN_GRASS_AREA, ROCKTOWN],
+    [FOOTHILLS_GRASS_AREA, FOOTHILLS],
+  ]) {
+    const grow = () => createGrass({ ground: ground.texture, colors: ground.colors, ...grassMask(area) });
+    if (later && land) {
+      // Its grass grows only inside the land's fence.
+      later.add({
+        name: `meadow ${area.x0} ${area.z0}`,
+        x: land.x,
+        z: land.z,
+        radius: land.radius,
+        near: NEAR,
+        build() {
+          const meadow = grow();
+          const count = scene.children.length;
+          scene.add(meadow.group);
+          meadow.eachTile((x, z, half) => growsTall(x, z, half));
+          settle(scene, count);
+          meadows.push(meadow);
+        },
+      });
+      continue;
+    }
+    meadows.push(grow());
+    grown.push(meadows.at(-1));
     yield 'meadow';
   }
   const grass = {
@@ -2502,7 +2598,7 @@ function* scenerySlices(parent) {
     amountAt: (x, z) => Math.max(...meadows.map(meadow => meadow.amountAt(x, z))),
     update: camera => meadows.forEach(meadow => meadow.update(camera)),
   };
-  for (const meadow of meadows) {
+  for (const meadow of grown) {
     scene.add(meadow.group);
     // Wherever it grows, a car driving through lays it over.
     meadow.eachTile((x, z, half) => growsTall(x, z, half));
@@ -2512,13 +2608,8 @@ function* scenerySlices(parent) {
   buildFences(scene, own);
   yield 'fences';
   // The logs' obstacles are left out with them, by their middles.
-  const kept = obstacles.filter(o => {
-    if (o.x !== undefined) return grows(o.x, o.z);
-    const [x, z] = [(o.ax + o.bx) / 2, (o.az + o.bz) / 2];
-    if (lakelandTakes(x, z) || rocktownTakes(x, z) || foothillsTakes(x, z) || tunnelTakes(x, z)) return false;
-    return !desertTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
-  });
-  kept.push(...ownObstacles.filter(o => growsAnywhere(o.x, o.z)));
+  const kept = obstacles.filter(keptInValley);
+  kept.push(...ownObstacles.filter(anywhere));
   kept.push(...buildDesertScenery(everything));
   // The roads, tracks and paths, merged by area: from up high, a view takes in dozens of them.
   mergeByArea(scene, RIBBON, 480);
@@ -2539,8 +2630,12 @@ function* scenerySlices(parent) {
   };
 }
 
-/** Builds the scenery all at once, as the tests and the tools want it. */
-export const buildScenery = parent => runToEnd(scenerySlices(parent));
+/** Builds the scenery all at once, as the tests and the tools want it; given `later`, as buildSceneryInSlices does. */
+export const buildScenery = (parent, later = null) => runToEnd(scenerySlices(parent, later));
 
-/** Builds the scenery a slice at a time, waiting for `between(name)` after each. */
-export const buildSceneryInSlices = (parent, between) => runInSlices(scenerySlices(parent), between);
+/**
+ * Builds the scenery a slice at a time, waiting for `between(name)` after each. Given `later` (see
+ * later.js), the lands beyond the valley are left in it, to be built once the game is under way.
+ */
+export const buildSceneryInSlices = (parent, between, later = null) =>
+  runInSlices(scenerySlices(parent, later), between);

@@ -12,7 +12,7 @@
     "test:browser": "node tests/smoke.browser.mjs",
     "perf": "node scripts/perf.mjs",
     "catalogue": "node scripts/catalogue.mjs",
-    "loadingcar": "node scripts/loadingcar.mjs",
+    "titleview": "node scripts/titleview.mjs",
     "geometry": "node scripts/geometry.mjs",
     "check": "node scripts/check.mjs",
     "format": "prettier --write .",

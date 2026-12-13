@@ -27,33 +27,47 @@ const depthMaterials = {
 };
 const meshKind = mesh => (!mesh.isInstancedMesh ? 'plain' : mesh.instanceColor ? 'tinted' : 'instanced');
 
+/** For each material shared by meshes of different kinds (see above): the kinds it is drawn as, and its instanced meshes. */
+const sharing = new Map();
+/** The material each copy was made from, and each material's copy for each kind. */
+const originals = new Map();
+const copies = new Map();
+
 /**
  * Gives the instanced meshes under `root` materials of their own kind (see above). Call it
- * once everything is built. Copies don't follow changes made to the original later, so a
- * material that changes while the game runs mustn't be shared by meshes of different kinds.
+ * once everything is built, and again for whatever is built later: a material that a later
+ * part of the world shares with meshes of another kind gets its copies then. Copies don't
+ * follow changes made to the original later, so a material that changes while the game runs
+ * mustn't be shared by meshes of different kinds.
  */
 export function separateMeshKinds(root) {
-  const kinds = new Map();
+  const touched = new Set();
   root.traverse(mesh => {
     if (!mesh.isMesh) return;
-    if (!kinds.has(mesh.material)) kinds.set(mesh.material, new Set());
-    kinds.get(mesh.material).add(meshKind(mesh));
-  });
-  const copies = new Map();
-  root.traverse(mesh => {
+    const material = originals.get(mesh.material) ?? mesh.material;
+    if (!sharing.has(material)) sharing.set(material, { kinds: new Set(), instanced: new Set() });
+    const entry = sharing.get(material);
+    entry.kinds.add(meshKind(mesh));
+    touched.add(material);
     if (!mesh.isInstancedMesh) return;
-    const kind = meshKind(mesh);
-    mesh.customDepthMaterial = depthMaterials[kind];
-    if (kinds.get(mesh.material).size < 2) return;
-    const key = `${mesh.material.uuid}|${kind}`;
-    if (!copies.has(key)) {
-      const copy = mesh.material.clone();
-      // Not copied by clone(), and the defines tell the copies' shaders apart.
-      copy.onBeforeCompile = mesh.material.onBeforeCompile;
-      copies.set(key, copy);
-    }
-    mesh.material = copies.get(key);
+    mesh.customDepthMaterial = depthMaterials[meshKind(mesh)];
+    entry.instanced.add(mesh);
   });
+  for (const material of touched) {
+    const { kinds, instanced } = sharing.get(material);
+    if (kinds.size < 2 || !instanced.size) continue;
+    for (const mesh of instanced) {
+      const key = `${material.uuid}|${meshKind(mesh)}`;
+      if (!copies.has(key)) {
+        const copy = material.clone();
+        // Not copied by clone(), and the defines tell the copies' shaders apart.
+        copy.onBeforeCompile = material.onBeforeCompile;
+        copies.set(key, copy);
+        originals.set(copy, material);
+      }
+      mesh.material = copies.get(key);
+    }
+  }
 }
 
 /**

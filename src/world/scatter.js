@@ -422,6 +422,9 @@ export function createScatter(parent) {
         });
       }
       kinds.push(kind);
+      // One added once the scenery is in use (see world/later.js) is filled in at the next update.
+      if (eye.x !== Infinity) waiting.push(kind);
+      if (light.x !== Infinity && kind.shadowMeshes.length) shading.push(kind);
     },
 
     /**
@@ -451,6 +454,7 @@ export function createScatter(parent) {
         shadowMeshes: [],
         filledAt: { x: Infinity, z: Infinity },
       });
+      if (eye.x !== Infinity) waiting.push(kinds.at(-1));
     },
 
     /** `camera` is where the view is from; `sun` is the light whose shadow box is filled. */

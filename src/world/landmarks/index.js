@@ -79,9 +79,12 @@ import { buildRoughGround } from './roughground.js';
 import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
-import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS, inVallavikTunnel } from '../layout.js';
+import { CAMP, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inVallavikTunnel } from '../layout.js';
 import { SIGHT } from '../sight.js';
 import { runInSlices, runToEnd } from '../../core/slices.js';
+import { compiled } from '../compiled.js';
+import { separateMeshKinds } from '../build.js';
+import { FAR, NEAR } from '../later.js';
 
 /** The light on whatever is driving through a tunnel at (x, z), and how far under cover it is: the mountain tunnel's or the rock town's. */
 export function tunnelLight(x, z) {
@@ -103,6 +106,46 @@ export const insideTunnel = (x, z) =>
 
 /** Closer than this a landmark stays in the picture even out of view: its shadow may fall into view. */
 const CLOSE = 300;
+
+/**
+ * The landmarks far from the start (see FAR in later.js) are built once the game is under way; but
+ * of those whose building gives back something the rest of this file uses, only these, where every
+ * use of it has been made to wait for it to be built. Any other landmark that gives something back
+ * is built before the game can be played, wherever it lies.
+ */
+const LATER = new Set([
+  'rockcastle',
+  'rocktunnel',
+  'rockfalls',
+  'rockfolk',
+  'rockcamp',
+  'rockbeach',
+  'sandpit',
+  'quarry',
+  'footfarm',
+  'sawmill',
+  'footorchard',
+  'footlookout',
+  'footwheat',
+  'footbarley',
+  'footmeadow',
+  'footflock',
+  'oldtunnel',
+  'footponds',
+  'footstation',
+  'foothouses',
+  'footsquare',
+  'footgarage',
+  'footchateau',
+  'castle',
+  'footviaduct',
+]);
+/** And so are the lakeland's and the rock town's long bridges, the foothills' level crossings and the rock town's districts. */
+const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.test(name);
+
+/** How far a sphere from the census (see landmarkCensus) lies from the nearer of the two places the game starts at. */
+export const fromStart = ({ x, z, radius }) =>
+  Math.min(...[SPAWN, CAMP].map(start => Math.hypot(x - start.x, z - start.z))) - radius;
 
 /**
  * The sphere a group's meshes lie in, with `room` to spare for the parts of it that move about.
@@ -138,23 +181,52 @@ export function reachOf(group, room = true) {
  * show() takes those out of view out of the scene, and update() leaves alone those too far
  * off to be made out at all.
  */
-function* landmarkSlices(scene, obstacles) {
+function* landmarkSlices(scene, obstacles, later = null, census = compiled?.landmarks) {
   /** Each landmark's group, the sphere it lies in, whether it is near enough to be made out and whether it is in the scene. */
   const places = {};
+  const occluders = [];
+  /** The roofs a car can drive under (see world/roofs.js); those of the landmarks built later are added as they are built. */
+  const roofs = [];
   /**
    * `roams` is how much further than it is built anything in it wanders, where that is a long way.
    * `sight` is how far off it is still drawn, for one too slight or too deep in the haze to be made
    * out from across the map: a rail, or a rock tower a mile off.
    */
-  const own = (name, build, roams = 0, sight = SIGHT) => {
+  const make = (name, build, roams = 0, sight = SIGHT) => {
     const group = new THREE.Group();
     group.name = name;
     scene.add(group);
     const before = obstacles.length;
     const result = build(group, obstacles);
     group.userData.obstacles = obstacles.slice(before);
-    places[name] = { group, sphere: reachOf(group), near: true, shown: true, sight };
+    places[name] = { group, sphere: reachOf(group), near: true, shown: true, sight, returns: result !== undefined };
     places[name].sphere.radius += roams;
+    return result;
+  };
+  const own = (name, build, roams = 0, sight = SIGHT) => {
+    const known = later && census?.[name];
+    if (!known || (known.returns && !laterByName(name)) || fromStart(known) < FAR) {
+      return make(name, build, roams, sight);
+    }
+    // What the building gives back is filled in once it is built; until then the place is out of sight.
+    const result = {};
+    const sphere = new THREE.Sphere(new THREE.Vector3(known.x, 0, known.z), known.radius);
+    places[name] = { group: null, sphere, near: false, shown: false, sight };
+    later.add({
+      name,
+      x: known.x,
+      z: known.z,
+      radius: known.radius,
+      near: Math.min(sight, NEAR),
+      build() {
+        Object.assign(result, make(name, build, roams, sight));
+        if (result.occluders) occluders.push(...result.occluders);
+        if (result.roofs) roofs.push(...result.roofs);
+        const { group } = places[name];
+        separateMeshKinds(group);
+        return { root: group, obstacles: group.userData.obstacles };
+      },
+    });
     return result;
   };
   own('bridge', buildBridge);
@@ -210,7 +282,6 @@ function* landmarkSlices(scene, obstacles) {
   yield 'vallavik';
   // Each of the lakeland's long bridges on its own, as they stand far apart.
   const spanOccluders = [];
-  const spanRoofs = [];
   for (const span of SPANS) {
     const built = own(
       `span-${span.id}`,
@@ -218,8 +289,8 @@ function* landmarkSlices(scene, obstacles) {
       0,
       span.laid === 'rocktown' ? 1000 : SIGHT,
     );
-    spanOccluders.push(...built.occluders);
-    spanRoofs.push(...built.roofs);
+    spanOccluders.push(...(built.occluders ?? []));
+    roofs.push(...(built.roofs ?? []));
   }
   own('shallows', buildShallows);
   const castle = own('castle', buildCastle);
@@ -273,17 +344,20 @@ function* landmarkSlices(scene, obstacles) {
   const footFields = {
     /** The circles round the machines and bales of the parts that are near. */
     colliders: [],
-    cropAt: (x, z) => footParts.some(({ work }) => work.cropAt(x, z)),
-    getState: () => ({
-      workers: footParts.flatMap(({ work }) => work.getState().workers),
-      hauler: footParts.map(({ work }) => work.getState().hauler).find(Boolean),
-      bales: footParts.flatMap(({ work }) => work.getState().bales),
-    }),
+    cropAt: (x, z) => footParts.some(({ work }) => work.cropAt?.(x, z)),
+    getState: () => {
+      const built = footParts.filter(({ work }) => work.getState);
+      return {
+        workers: built.flatMap(({ work }) => work.getState().workers),
+        hauler: built.map(({ work }) => work.getState().hauler).find(Boolean),
+        bales: built.flatMap(({ work }) => work.getState().bales),
+      };
+    },
     /** Works the parts that are near (all of them, without `near`), and gathers what they bump into. */
     update(dt, player, near = null) {
       footFields.colliders.length = 0;
       for (const { name, work } of footParts) {
-        if (near && !near[name].near) continue;
+        if (!work.update || (near && !near[name].near)) continue;
         work.update(dt, player);
         footFields.colliders.push(...work.colliders);
       }
@@ -301,6 +375,29 @@ function* landmarkSlices(scene, obstacles) {
   const machines = [];
   const frustum = new THREE.Frustum();
   const view = new THREE.Matrix4();
+  occluders.push(
+    ...tunnel.occluders,
+    ...waterfall.occluders,
+    ...airfield.occluders,
+    ...gate.occluders,
+    ...depot.occluders,
+    ...desert.occluders,
+    ...vallavik.occluders,
+    // The camera keeps out of the castle's tower; its low walls it simply rides over.
+    ...(castle.occluders ?? []),
+    ...(rockTunnel.occluders ?? []),
+    ...(oldTunnel.occluders ?? []),
+    ...spanOccluders,
+  );
+  roofs.push(
+    ...tunnel.roofs,
+    ...vallavik.roofs,
+    ...(rockTunnel.roofs ?? []),
+    ...(oldTunnel.roofs ?? []),
+    ...airfield.roofs,
+    ...(footViaduct.roofs ?? []),
+    ...(footChateau.roofs ?? []),
+  );
   return {
     /** Where each landmark stands and how far it reaches, by name: { group, sphere, near, shown }. */
     places,
@@ -313,6 +410,7 @@ function* landmarkSlices(scene, obstacles) {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const eye = camera.position;
       for (const place of Object.values(places)) {
+        if (!place.group) continue;
         const { center, radius } = place.sphere;
         const distance = Math.hypot(center.x - eye.x, center.z - eye.z) - radius;
         place.near = distance < place.sight;
@@ -324,37 +422,16 @@ function* landmarkSlices(scene, obstacles) {
         else scene.remove(place.group);
       }
     },
-    occluders: [
-      ...tunnel.occluders,
-      ...waterfall.occluders,
-      ...airfield.occluders,
-      ...gate.occluders,
-      ...depot.occluders,
-      ...desert.occluders,
-      ...vallavik.occluders,
-      // The camera keeps out of the castle's tower; its low walls it simply rides over.
-      ...castle.occluders,
-      ...rockTunnel.occluders,
-      ...oldTunnel.occluders,
-      ...spanOccluders,
-    ],
-    /** The roofs a car can drive under, which the camera keeps under (see world/roofs.js). */
-    roofs: [
-      ...tunnel.roofs,
-      ...vallavik.roofs,
-      ...rockTunnel.roofs,
-      ...oldTunnel.roofs,
-      ...spanRoofs,
-      ...airfield.roofs,
-      ...footViaduct.roofs,
-      ...footChateau.roofs,
-    ],
+    /** What the camera must not pass through; those of the landmarks built later are added as they are built. */
+    occluders,
+    /** The roofs a car can drive under, which the camera keeps under; those built later are added as they are built. */
+    roofs,
     /** The level crossing: where traffic waits, and the barriers while they are down. */
     crossing,
     /** The foothills' steam train and its level crossings: what the car bumps into, and what answers a honk. */
     footline: {
       train: footTrain,
-      colliders: () => [...footTrain.colliders, ...footCrossings.flatMap(crossing => crossing.colliders())],
+      colliders: () => [...footTrain.colliders, ...footCrossings.flatMap(crossing => crossing.colliders?.() ?? [])],
       answerHonk: point => footTrain.answerHonk(point),
     },
     /** True if a standing crop, the wheat or the meadow's long grass, grows at (x, z). */
@@ -375,7 +452,8 @@ function* landmarkSlices(scene, obstacles) {
     tarmacAt: crew.tarmacAt,
     fields,
     /** The fire engine at the village answers a honk nearby. */
-    hearHorn: (x, z) => [village.hearHorn(x, z), footSquare.hearHorn(x, z), footChateau.hearHorn(x, z)].some(Boolean),
+    hearHorn: (x, z) =>
+      [village.hearHorn(x, z), footSquare.hearHorn?.(x, z), footChateau.hearHorn?.(x, z)].some(Boolean),
     update(
       dt,
       night,
@@ -434,8 +512,8 @@ function* landmarkSlices(scene, obstacles) {
         ...plough.colliders,
         ...crew.colliders,
         ...hay.colliders,
-        ...quarry.colliders,
-        ...sawmill.colliders,
+        ...(quarry.colliders ?? []),
+        ...(sawmill.colliders ?? []),
         ...footFields.colliders,
       );
       if (near.helipad.near) helipads[0].update(time, night);
@@ -456,9 +534,33 @@ function* landmarkSlices(scene, obstacles) {
   };
 }
 
-/** Builds every landmark all at once, as the tests and the tools want them. */
-export const buildLandmarks = (scene, obstacles) => runToEnd(landmarkSlices(scene, obstacles));
+/**
+ * Builds every landmark all at once, as the tests and the tools want them. Given `later` (see
+ * later.js) and `census` (see landmarkCensus), those far from the start are left in `later`.
+ */
+export const buildLandmarks = (scene, obstacles, later = null, census = undefined) =>
+  runToEnd(landmarkSlices(scene, obstacles, later, census));
 
-/** Builds the landmarks a few at a time, waiting for `between(name)` after each few. */
-export const buildLandmarksInSlices = (scene, obstacles, between) =>
-  runInSlices(landmarkSlices(scene, obstacles), between);
+/**
+ * Builds the landmarks a few at a time, waiting for `between(name)` after each few. Given `later`
+ * (see later.js), those far from the start are left in it, to be built once the game has started,
+ * where the page knows where they lie (see landmarkCensus).
+ */
+export const buildLandmarksInSlices = (scene, obstacles, between, later = null) =>
+  runInSlices(landmarkSlices(scene, obstacles, later), between);
+
+/**
+ * Where each landmark lies, by name: the middle and radius of the sphere it reaches to and whether
+ * its building gives anything back. Worked out when the game is built (see scripts/world.mjs), so
+ * the page knows which landmarks lie far from the start before it builds them.
+ */
+export function landmarkCensus() {
+  const { places } = buildLandmarks(new THREE.Scene(), []);
+  const census = {};
+  for (const [name, { sphere, returns }] of Object.entries(places)) {
+    if (!Number.isFinite(sphere.radius)) continue;
+    const round = value => Math.round(value * 10) / 10;
+    census[name] = { x: round(sphere.center.x), z: round(sphere.center.z), radius: round(sphere.radius), returns };
+  }
+  return census;
+}
