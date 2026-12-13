@@ -11,11 +11,21 @@ import { carriedHeight } from '../src/core/chassis.js';
 import { createChaseCamera } from '../src/core/camera.js';
 import { createCar } from '../src/vehicles/car.js';
 import { createPath } from '../src/world/path.js';
-import { AIRFIELD, FOOTHILLS, FOOT_TOWN, ROAD, ROCKTOWN, SPANS, TUNNEL, VALLAVIK } from '../src/world/layout.js';
+import {
+  AIRFIELD,
+  FOOTHILLS,
+  FOOT_TOWN,
+  HARBOUR,
+  ROAD,
+  ROCKTOWN,
+  SPANS,
+  TUNNEL,
+  VALLAVIK,
+} from '../src/world/layout.js';
 import { ROOFED, TUNNEL_AT } from '../src/world/rockplan.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { drivingHeight, terrainHeight, waterLevel } from '../src/world/terrain.js';
-import { createRoofs, roofOverDisc } from '../src/world/roofs.js';
+import { createRoofs, roofOverBox, roofOverDisc } from '../src/world/roofs.js';
 import { buildTunnel } from '../src/world/landmarks/tunnel.js';
 import { buildVallavik } from '../src/world/landmarks/vallavik.js';
 import { buildOldTunnel } from '../src/world/landmarks/oldtunnel.js';
@@ -28,6 +38,9 @@ import { buildMountainMine } from '../src/world/landmarks/mtnmine.js';
 import { MINE_PATH, MINE_S } from '../src/world/mineplan.js';
 import { framer } from '../src/world/landmarks/frame.js';
 import { angleDelta } from '../src/core/math.js';
+import { ISLAND_HULL, toWorld } from '../src/core/ferry.js';
+import { createFerry as createFerries } from '../src/world/ferry.js';
+import { buildPortTown } from '../src/world/landmarks/porttown.js';
 import { steerTowards } from './helpers.js';
 
 const STEP = 1 / 60;
@@ -552,4 +565,212 @@ test("a roof over a road the car drives on top of, far above the roof's own floo
   for (let step = 0; step < 120; step++) chase.update(STEP, car, {});
   assert.equal(chase.getCover(), 0);
   assert.ok(camera.position.y > 5, `the camera is ${camera.position.y.toFixed(2)} m up`);
+});
+
+/** The camera's yaw round the car, from 0 straight behind it. */
+const yawAbout = (camera, car) =>
+  angleDelta(car.heading, Math.atan2(camera.position.x - car.x, camera.position.z - car.z));
+
+test('a drag takes the view over from a ferry, and aboard it stays where it was put until the car drives on', () => {
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.5, 3000);
+  const chase = createChaseCamera(camera, { occluders: [], groundHeight: () => 0 });
+  const car = { x: 0, y: 1, z: 0, heading: 0.4, speed: 0, grade: 0, turn: 0 };
+  // The view a ferry sets while it sails: from further back and higher up, round to one side.
+  const watch = () => {
+    const [fx, fz] = [-Math.sin(car.heading), -Math.cos(car.heading)];
+    return {
+      x: car.x + fx * 40 - fz * 28,
+      z: car.z + fz * 40 + fx * 28,
+      zoom: 1.7,
+      pitch: 0.06,
+      toward: 0.1,
+      turn: 1.2,
+      ease: 0.6,
+    };
+  };
+  // The ferry rounds a gentle bend as it goes, the car on its deck with it.
+  const sail = (seconds, options) => {
+    for (let t = 0; t < seconds; t += STEP) {
+      car.heading += 0.02 * STEP;
+      chase.update(STEP, car, { watch: watch(), ...options });
+    }
+  };
+  chase.setMode('chase');
+  chase.snap(car, {});
+  sail(10, { hold: true });
+  const set = yawAbout(camera, car);
+  assert.ok(Math.abs(set) > 0.4, `the ferry's view swings round to one side (${set.toFixed(2)})`);
+  // Dragged round the other way, in small moves as from a mouse or a finger.
+  for (let i = 0; i < 24; i++) {
+    chase.drag(-9, 1);
+    sail(STEP, { hold: true });
+  }
+  chase.release();
+  sail(1.5, { hold: true });
+  const put = yawAbout(camera, car);
+  assert.ok(
+    Math.abs(angleDelta(set, put)) > 1.2,
+    `the drag swings the view round (${set.toFixed(2)} to ${put.toFixed(2)})`,
+  );
+  sail(40, { hold: true });
+  const later = yawAbout(camera, car);
+  assert.ok(
+    Math.abs(angleDelta(put, later)) < 0.05,
+    `the view stays where it was put while the ferry sails (${put.toFixed(2)}, then ${later.toFixed(2)})`,
+  );
+  // Without the ferry holding it the view drifts back behind the car, once it drives off.
+  car.speed = 4;
+  for (let t = 0; t < 6; t += STEP) {
+    car.x -= Math.sin(car.heading) * car.speed * STEP;
+    car.z -= Math.cos(car.heading) * car.speed * STEP;
+    chase.update(STEP, car, {});
+  }
+  const off = yawAbout(camera, car);
+  assert.ok(Math.abs(off) < 0.1, `driven off, the view is back behind the car (${off.toFixed(2)})`);
+});
+
+/** True if the line from `a` to `b` passes into `box` ({ x, z, halfX, halfZ, rotation, base, top }). */
+function intoBlock(box, a, b) {
+  const cos = Math.cos(box.rotation);
+  const sin = Math.sin(box.rotation);
+  for (let i = 0; i <= 60; i++) {
+    const t = i / 60;
+    const [x, y, z] = [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t);
+    const [dx, dz] = [x - box.x, z - box.z];
+    const inside =
+      Math.abs(dx * cos - dz * sin) < box.halfX &&
+      Math.abs(dx * sin + dz * cos) < box.halfZ &&
+      y > box.base &&
+      y < box.top;
+    if (inside) return true;
+  }
+  return false;
+}
+
+test('backing the lorry up the harbour town street towards a house, the camera keeps in front of it, high, and not over its roof', () => {
+  const obstacles = [];
+  buildPortTown(new THREE.Group(), obstacles);
+  const houses = obstacles
+    .filter(o => o.tall)
+    .map(o => {
+      const ground = terrainHeight(o.x, o.z);
+      return { ...o, halfX: o.halfX + o.radius, halfZ: o.halfZ + o.radius, base: ground - 1, top: ground + o.tall };
+    });
+  assert.ok(houses.length >= 13, `the town's houses say how tall they are (${houses.length})`);
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.5, 3000);
+  const chase = createChaseCamera(camera, { occluders: [], groundHeight: terrainHeight, obstacles });
+  // The lorry backs up the street from 40 m along it, turning as it goes, until its trailer is up
+  // against the house beside the bend, and stands there.
+  const start = HARBOUR.street.at(40);
+  const car = {
+    x: start.x,
+    z: start.z,
+    heading: Math.atan2(start.dx, start.dz),
+    speed: 0,
+    grade: 0,
+    scale: 1.6,
+    turn: 0,
+  };
+  car.y = terrainHeight(car.x, car.z);
+  chase.setMode('chase');
+  chase.snap(car, {});
+  const seen = { hidden: 0, over: 0, low: Infinity, near: Infinity, steps: 0 };
+  for (let step = 0; step < 60 * 9; step++) {
+    const back = [car.x + Math.sin(car.heading) * 9, 0, car.z + Math.cos(car.heading) * 9];
+    const against = houses.some(house => intoBlock({ ...house, base: -Infinity, top: Infinity }, back, back));
+    if (step < 60 * 5 && !against) {
+      car.speed = -3.3;
+      car.heading -= 0.42 * STEP;
+      car.x += Math.sin(car.heading) * 3.3 * STEP;
+      car.z += Math.cos(car.heading) * 3.3 * STEP;
+      car.y = terrainHeight(car.x, car.z);
+    } else car.speed = 0;
+    chase.update(STEP, car, {});
+    if (step < 30) continue;
+    seen.steps++;
+    const eye = camera.position.toArray();
+    const from = [car.x, car.y + 1.8, car.z];
+    if (houses.some(house => intoBlock(house, from, eye))) seen.hidden++;
+    // Just over a roof, the roof fills the bottom of the view.
+    const roofed = houses.some(house =>
+      intoBlock({ ...house, halfX: house.halfX + 1, halfZ: house.halfZ + 1, top: house.top + 2 }, eye, eye),
+    );
+    if (roofed) seen.over++;
+    seen.low = Math.min(seen.low, camera.position.y - car.y);
+    seen.near = Math.min(seen.near, Math.hypot(camera.position.x - car.x, camera.position.z - car.z));
+  }
+  const ends = HARBOUR.street.nearest(car.x, car.z);
+  assert.ok(
+    ends.distance > 4,
+    `the lorry has backed off the street, towards the houses (${ends.distance.toFixed(1)} m)`,
+  );
+  assert.equal(seen.hidden, 0, `a house stands between the camera and the lorry ${seen.hidden} times`);
+  assert.equal(seen.over, 0, `the camera is just over a roof ${seen.over} times`);
+  assert.ok(seen.low > 8, `the camera stays well up (${seen.low.toFixed(1)} m)`);
+  assert.ok(seen.near > 4, `the camera keeps back from the lorry (${seen.near.toFixed(1)} m)`);
+});
+
+test('dragged right round on a ferry, the camera never goes into its sides, wheelhouse or funnel, nor has them in front of the car', () => {
+  const ferries = createFerries(new THREE.Scene(), { onHorn() {} });
+  ferries.dock(2);
+  const pose = ferries.getState().island;
+  // Well in on the deck, beside the wheelhouse, facing the bow.
+  const { x, z } = toWorld({ ...pose, hull: ISLAND_HULL }, 0, -4);
+  const car = { x, z, heading: pose.heading, speed: 0, grade: 0, turn: 0 };
+  ferries.update(STEP, { player: car, corners: [], listener: car });
+  const blocks = ferries.blocks(car.x, car.z);
+  // On the deck, over the water the ferry floats on (its blocks reach down to 1.5 m under it).
+  car.y = blocks[0].base + 1.5 + ISLAND_HULL.deck;
+  assert.ok(blocks.length >= 8, `the ferry has its sides, wheelhouse and funnel as blocks (${blocks.length})`);
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.5, 3000);
+  const chase = createChaseCamera(camera, { occluders: [], groundHeight: () => 0 });
+  chase.setMode('chase');
+  chase.snap(car, { blocks });
+  let hidden = 0;
+  let last = camera.position.clone();
+  let most = 0;
+  for (let step = 0; step < 60 * 16; step++) {
+    // Round and round, slowly, now low and now high.
+    chase.drag(-3, step % 240 < 120 ? 0.4 : -0.4);
+    chase.update(STEP, car, { hold: true, blocks, watch: null });
+    const eye = camera.position.toArray();
+    if (blocks.some(box => intoBlock(box, [car.x, car.y + 1.8, car.z], eye))) hidden++;
+    if (step > 30) most = Math.max(most, camera.position.distanceTo(last));
+    last = camera.position.clone();
+  }
+  assert.equal(hidden, 0, `the ferry stands between the camera and the car ${hidden} times`);
+  assert.ok(most < 1.2, `the camera moves at most ${most.toFixed(2)} m in a step`);
+});
+
+test('a roof that comes as the car is about to drive out under it, as a lifted bow visor, brings the camera down under it smoothly, and it sees the car all the way', () => {
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.5, 3000);
+  const chase = createChaseCamera(camera, { occluders: [], groundHeight: () => 0 });
+  // A lid 4.4 m over the ground, 6 m deep and 10.8 m across, its middle 22 m ahead of the car.
+  const visor = { x: 0, z: -22, halfX: 5.4, halfZ: 3, rotation: 0 };
+  const lid = roofOverBox({ ...visor, floor: 0, height: () => 4.4 });
+  const car = { x: 0, y: 0, z: 0, heading: 0, speed: 0, grade: 0, turn: 0 };
+  chase.setMode('chase');
+  chase.snap(car, {});
+  // Held, as aboard a ferry with the car standing, the lid makes no difference.
+  for (let t = 0; t < 2; t += STEP) chase.update(STEP, car, { hold: true, lids: [lid] });
+  const held = camera.position.y;
+  assert.ok(held > 5.9, `held, the camera stays up (${held.toFixed(2)} m)`);
+  let last = camera.position.clone();
+  let most = 0;
+  let hidden = 0;
+  let under = Infinity;
+  for (let t = 0; t < 9; t += STEP) {
+    car.speed = Math.min(12, car.speed + 4 * STEP);
+    car.z -= car.speed * STEP;
+    chase.update(STEP, car, { lids: [lid] });
+    const eye = camera.position.toArray();
+    if (intoBlock({ ...visor, base: 4.4, top: 6.6 }, [car.x, car.y + 1.2, car.z], eye)) hidden++;
+    if (intoBlock({ ...visor, base: -Infinity, top: Infinity }, eye, eye)) under = Math.min(under, 4.4 - eye[1]);
+    most = Math.max(most, camera.position.distanceTo(last) - car.speed * STEP);
+    last = camera.position.clone();
+  }
+  assert.ok(car.z < visor.z - 60, 'the car has gone on well past the lid');
+  assert.equal(hidden, 0, `the lid stands between the camera and the car ${hidden} times`);
+  assert.ok(under >= 0.4, `under the lid the camera comes within ${under.toFixed(2)} m of it`);
+  assert.ok(most < 0.12, `the camera moves ${most.toFixed(3)} m in a step more than the car does`);
 });

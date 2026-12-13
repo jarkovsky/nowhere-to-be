@@ -76,6 +76,7 @@ function house(parts, ribs, glow, obstacles, site, k) {
     halfZ: d / 2 + 0.2,
     rotation: site.rotation,
     radius: 0.1,
+    tall: top + 2.4,
   });
 }
 
@@ -106,8 +107,22 @@ function buildChurch(parts, glow, obstacles) {
       window(parts, glow, face(side * (w / 2 + 0.03), 2.4, z - 1, ry), ry, { width: 0.8, height: 1.6 });
   }
   window(parts, glow, face(0, 5.6, d / 2 + 2.03, church.rotation), church.rotation, { width: 0.7, height: 0.9 });
-  obstacles.push({ ...local(0, -1), halfX: w / 2 + 0.3, halfZ: d / 2 + 0.3, rotation: church.rotation, radius: 0.1 });
-  obstacles.push({ ...local(0, d / 2 + 0.6), halfX: 1.7, halfZ: 1.6, rotation: church.rotation, radius: 0.1 });
+  obstacles.push({
+    ...local(0, -1),
+    halfX: w / 2 + 0.3,
+    halfZ: d / 2 + 0.3,
+    rotation: church.rotation,
+    radius: 0.1,
+    tall: h + 3.5,
+  });
+  obstacles.push({
+    ...local(0, d / 2 + 0.6),
+    halfX: 1.7,
+    halfZ: 1.6,
+    rotation: church.rotation,
+    radius: 0.1,
+    tall: h + 8,
+  });
 }
 
 /**
@@ -140,7 +155,15 @@ function buildFactory(parts, ribs, glow, obstacles) {
       at(3.8 + Math.floor(k / 3) * 1.2, 0.25 + level * 0.52, d / 2 + 1.1),
     );
   }
-  obstacles.push({ x: site.x, z: site.z, halfX: w / 2 + 0.2, halfZ: d / 2 + 0.2, rotation: 0, radius: 0.1 });
+  obstacles.push({
+    x: site.x,
+    z: site.z,
+    halfX: w / 2 + 0.2,
+    halfZ: d / 2 + 0.2,
+    rotation: 0,
+    radius: 0.1,
+    tall: h + 1.6,
+  });
   obstacles.push({ ...at(5, 0, d / 2 + 1.1), halfX: 1.9, halfZ: 0.5, rotation: 0, radius: 0.1 });
 }
 

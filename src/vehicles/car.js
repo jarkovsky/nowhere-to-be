@@ -31,6 +31,8 @@ const WHEEL_RADIUS = 0.59;
 const BRAKE_GLOW = 1.4;
 const REVERSE_GLOW = 1.2;
 const LAMP_FADE = 0.1;
+/** How far the headlamps' beam reaches, in metres, unless something closed stands just ahead. */
+const LAMP_REACH = 70;
 /** How far the edges of a vehicle's panels are bevelled. */
 export const BEVEL = 0.05;
 /** Paint with a soft sheen where it catches the sun, coloured by its corners, for the traffic. */
@@ -2933,7 +2935,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   }
 
   // One spotlight between the headlamps keeps the light count (and cost) down.
-  const headlight = beam ? new THREE.SpotLight('#fff0bd', 0, 70, Math.PI * 0.24, 0.6, 1.2) : null;
+  const headlight = beam ? new THREE.SpotLight('#fff0bd', 0, LAMP_REACH, Math.PI * 0.24, 0.6, 1.2) : null;
   if (headlight) body.add(headlight, headlight.target);
 
   const decorations = {
@@ -3079,6 +3081,10 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       // Before the first frame has been drawn there is no time to ease in.
       if (!glow.eased) fadeLamps(1);
       poseLamps();
+    },
+    /** Stops the headlamps' beam `reach` metres out, as at a ferry's closed bow just ahead; Infinity for all of it. */
+    setLampReach(reach = Infinity) {
+      if (headlight) headlight.distance = Math.min(LAMP_REACH, reach);
     },
     /**
      * Swings the tow truck's wheel-lift from folded up (0) down to the ground and out (1): it turns

@@ -582,7 +582,7 @@ export function hall(
   const tall = Math.min(eave - 1.5, 9);
   if (fz) frame.box(big, tall, 0.3, doors, { y: tall / 2, z: fz * (depth / 2 + 0.12) });
   else frame.box(0.3, tall, big, doors, { x: fx * (width / 2 + 0.12), y: tall / 2 });
-  obstacles.push({ x, z, halfX: halfX - 0.25, halfZ: halfZ - 0.25, rotation: 0, radius: 0.05 });
+  obstacles.push({ x, z, halfX: halfX - 0.25, halfZ: halfZ - 0.25, rotation: 0, radius: 0.05, tall: ridge });
 }
 
 /**

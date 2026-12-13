@@ -16,7 +16,11 @@ const STEEL = '#5e676b';
 const YELLOW = '#e0b43a';
 const BLACK = '#24282a';
 
-/** The ferry, in its own frame (front to -Z), as ferryModel's: { root, ramps, flag, visor }. */
+/**
+ * The ferry, in its own frame (front to -Z), as ferryModel's: { root, ramps, flag, visor, blocks },
+ * the bow visor's block (`visor`) only there while it is shut; lifted, it lies over the bow like a
+ * roof, and the block with `under` (the height of its underside) is that roof.
+ */
 export function islandFerryModel() {
   const root = new THREE.Group();
   const parts = new PartsBuilder();
@@ -123,7 +127,19 @@ export function islandFerryModel() {
   cloth.position.x = 0.45;
   flag.add(cloth);
   root.add(flag);
-  return { root, ramps, flag, visor };
+  const blocks = [
+    ...[-1, 1].flatMap(sx => [
+      { x: sx * side, z: 0, halfX: wide / 2, halfZ: L, top: deck + 1.1 },
+      { x: sx * side, z: 0, halfX: wide / 2, halfZ: casing / 2, top: deck + 4.55 },
+      { x: sx * 5.6, z: -L + 1.6, halfX: 0.6, halfZ: 1.6, top: deck + 5.2 },
+    ]),
+    { x: wx, z: -2, halfX: 1.7, halfZ: 4, top: deck + 7.8 },
+    { x: -side, z: 3, halfX: 0.7, halfZ: 1.25, top: deck + 7.05 },
+    { x: 0, z: -L - 0.85, halfX: 5.3, halfZ: 0.85, top: deck + 5.1, visor: true },
+    { x: 0, z: -L - 3, halfX: 5.4, halfZ: 3, under: deck + 4.4 },
+    ...[-1, 1].map((end, ramp) => ({ x: 0, z: end * (L + 0.4), halfX: lanes, halfZ: 0.45, top: deck + 2.5, ramp })),
+  ];
+  return { root, ramps, flag, visor, blocks };
 }
 
 /** A blue field with a red cross edged in white. */

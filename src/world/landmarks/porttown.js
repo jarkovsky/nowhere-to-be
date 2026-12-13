@@ -125,7 +125,7 @@ function house(parts, lit, obstacles, spot, k, random) {
   if (eave > 5) for (const wx of [-1.9, 0, 1.9]) glow.box(1, 1, 0.1, GLASS, { x: wx, y: 5, z: depth / 2 + 0.05 });
   for (const wz of [-1.8, 1.8]) glow.box(0.1, 1.1, 1, GLASS, { x: width / 2 + 0.05, y: 2.2, z: wz });
   frame.box(0.7, 2, 0.7, '#7b5a48', { x: 1.6, y: ridge - 0.2, z: -1.2 });
-  obstacles.push({ x, z, halfX: width / 2 + 0.2, halfZ: depth / 2 + 0.2, rotation, radius: 0.1 });
+  obstacles.push({ x, z, halfX: width / 2 + 0.2, halfZ: depth / 2 + 0.2, rotation, radius: 0.1, tall: ridge });
 }
 
 /** The church on its shelf above the street: a white nave under a dark roof, a tower with a spire at its west end. */
@@ -146,7 +146,7 @@ function church(parts, lit, obstacles) {
   frame.box(3.6, 10, 3.6, WHITE, { y: 5, z: depth / 2 + 0.3 });
   frame.add(new THREE.ConeGeometry(2.7, 7, 4), '#3f4a52', { y: 13.5, z: depth / 2 + 0.3, ry: Math.PI / 4 });
   frame.box(1.2, 2.2, 0.15, '#4f3b2c', { y: 1.1, z: depth / 2 + 2.15 });
-  obstacles.push({ x, z, halfX: width / 2 + 0.3, halfZ: depth / 2 + 0.5, rotation, radius: 0.1 });
+  obstacles.push({ x, z, halfX: width / 2 + 0.3, halfZ: depth / 2 + 0.5, rotation, radius: 0.1, tall: ridge });
 }
 
 /** The harbour office at the gate to the container quay: two storeys and a square tower with a pyramid roof, and no clock. */
@@ -169,7 +169,7 @@ function office(parts, lit, obstacles) {
   frame.box(3.8, 2, 3.8, '#e6e0d2', { x: width / 2 - 1, y: 13, z: 0 });
   glow.box(3.9, 1, 3.9, GLASS, { x: width / 2 - 1, y: 13.1, z: 0 });
   frame.add(new THREE.ConeGeometry(3, 3, 4), '#6b3a32', { x: width / 2 - 1, y: 15.5, z: 0, ry: Math.PI / 4 });
-  obstacles.push({ x, z, halfX: width / 2 + 0.6, halfZ: depth / 2 + 0.3, rotation, radius: 0.1 });
+  obstacles.push({ x, z, halfX: width / 2 + 0.6, halfZ: depth / 2 + 0.3, rotation, radius: 0.1, tall: eave + 2.4 });
 }
 
 /** The fish market: an open hall along the fish quay, with stacks of fish boxes by its wall on the quay's side. */

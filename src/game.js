@@ -318,6 +318,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     occluders: landmarks.occluders,
     groundHeight: aboveGround,
     roofs: createRoofs(landmarks.roofs),
+    obstacles,
   });
   // No rain or snow falls under the roofs either, nor under the porches and shelters.
   atmosphere.setRoofs(landmarks.roofs);
@@ -466,6 +467,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
    */
   function builtLater(root, added) {
     if (added.length) world.obstacles.add(added);
+    if (added.length) chase.addObstacles(added);
     if (root) renderer.compileAsync(root, camera, scene).catch(() => {});
   }
 
@@ -978,7 +980,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     z: shown().z,
     heading: shown().heading,
     speed: state.speed,
-    grade: gradeAhead(),
+    // Aboard a ferry the deck is level, whatever lies beyond its ends.
+    grade: ferry.aboard() || ferry.holding() ? 0 : gradeAhead(),
     // A car on tow behind it is given room in the frame.
     scale: (car.spec.camera ?? 1) * (stranded.towing() || towJobs.lifted() ? 1.3 : 1),
     turn: ferry.holding() ? 0 : friends.lookBack(),
@@ -990,6 +993,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     camp: campShot,
     shot: debugShot,
     watch: mudHole.watch() ?? ferry.watch(state) ?? lorries.watch(state) ?? lookoutWatch,
+    // Aboard a ferry the view stays where it was dragged to, until the car drives on; the camera
+    // keeps out of the ferry's sides and wheelhouse, and comes in under its lifted bow visor.
+    hold: ferry.holding() || (ferry.aboard() && Math.abs(state.speed) < 0.3),
+    blocks: ferry.blocks(state.x, state.z),
+    lids: ferry.lids(state.x, state.z),
   });
 
   // --- Camera framing for the title screen and the night at camp -----------------------
@@ -1292,6 +1300,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     const night = 1 - sky.day;
     atmosphere.update(dt, state, mode !== 'title', tunnelLight(state.x, state.z));
     car.setLights(night, driving && wasBraking, driving && wasReversing);
+    car.setLampReach(ferry.lampReach(state));
     car.animate(clock, driving ? { speed: state.speed, yawRate: state.yawRate, impact: state.impact } : undefined);
     updateTent(dt, night);
     const tail = trailerPoints();
