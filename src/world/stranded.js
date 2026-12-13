@@ -140,7 +140,7 @@ export function circlesOf(x, z, heading, along) {
 }
 
 /** The glow round the hazard lights, so that they show from far off: a soft round spot of light. */
-function glowTexture() {
+export function glowTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
   const ctx = canvas.getContext('2d');

@@ -427,6 +427,17 @@ export const STRANDED_MARK = { ...HELP_PICTURES.ditch, shown: false, x: 0, z: 0 
 /** Where a broken-down car being towed is to go, while it is on the rope: the nearest workshop. */
 export const WORKSHOP_MARK = { ...WORKSHOP_PICTURE, shown: false, x: 0, z: 0 };
 
+/** A lorry with a bonnet and a load on its back, stuck in a drift of snow. */
+export const LORRY_PICTURE = {
+  id: 'stuck-lorry',
+  name: 'Lorry in the snow',
+  color: '#4f86b8',
+  d: 'M2.5 15.5V12h3.3l.9-4.2h3.6v7.7ZM11.6 15.5V6.8h8.6a1.3 1.3 0 0 1 1.3 1.3v7.4ZM4.4 15.5a1.9 1.9 0 0 0 3.8 0M15.8 15.5a1.9 1.9 0 0 0 3.8 0M2.5 20.5q4-3 9.5-1t9.5 1',
+};
+
+/** Each stuck lorry's place on the maps, while it waits, which the game keeps up to date. */
+export const LORRY_MARKS = layout.STUCK_LORRIES.map(spot => ({ ...LORRY_PICTURE, shown: false, x: spot.x, z: spot.z }));
+
 /**
  * The pictures for the trailers: a boat on its trailer, a hay wagon, a caravan, a pile of logs, a farm
  * trailer and a tipping trailer, each on the button that lets it go while the car has it hitched, and

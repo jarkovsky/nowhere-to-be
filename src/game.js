@@ -20,6 +20,7 @@ import { createTiltSteering } from './input/tilt.js';
 import { createMapView } from './ui/map.js';
 import {
   HELP_PICTURES,
+  LORRY_MARKS,
   MAP_PLACES,
   STRANDED_MARK,
   TOW_MARK,
@@ -47,6 +48,7 @@ import { OUTLINE, createFerry } from './world/ferry.js';
 import { createPumps } from './world/pumps.js';
 import { createMudHole } from './world/mudhole.js';
 import { createStranded } from './world/stranded.js';
+import { createStuckLorries } from './world/stucklorry.js';
 import { addStallZone } from './world/stall.js';
 import { createWinchWorld } from './world/winch.js';
 import {
@@ -268,6 +270,8 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
   let lookoutWatch = null;
   const mudHole = createMudHole(scene, { obstacles: world.obstacles, onToot: () => sound.otherHorn() });
   const stranded = createStranded(scene, { onToot: () => sound.otherHorn() });
+  // Lorries stuck in the snow, for any car to pull out; one toots its air horn once it is out.
+  const lorries = createStuckLorries(scene, { onToot: (x, z) => sound.horn(insideTunnel(x, z), 'air') });
   const winch = createWinchWorld(scene, { camera });
   const ferry = createFerry(scene, { onHorn: (distance, blasts) => sound.shipHorn(distance, blasts) });
   const pumps = createPumps(scene);
@@ -653,7 +657,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     for (const wheel of car.wheels) {
       wheel.pivot.rotation.y = wheel.front ? wheelAngle : wheel.pivot.position.z === last ? backAngle : 0;
       // In the mud hole the wheels can spin faster than the car goes.
-      wheel.spin.rotation.x -= ((state.speed + mudHole.slip + winch.slip) * dt) / wheel.radius;
+      wheel.spin.rotation.x -= ((state.speed + mudHole.slip + winch.slip + lorries.slip) * dt) / wheel.radius;
     }
     settleWheels(car, surfaceHeight, state.handling.travel);
     // Sunk into the mud, wheels and all.
@@ -883,7 +887,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     intro: introShot,
     camp: campShot,
     shot: debugShot,
-    watch: mudHole.watch() ?? ferry.watch(state) ?? lookoutWatch,
+    watch: mudHole.watch() ?? ferry.watch(state) ?? lorries.watch(state) ?? lookoutWatch,
   });
 
   // --- Camera framing for the title screen and the night at camp -----------------------
@@ -1056,6 +1060,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         ...landmarks.machines,
         ...mudHole.colliders,
         ...stranded.colliders,
+        ...lorries.colliders,
         ...winch.colliders,
         ...ferry.colliders,
         ...friends.colliders,
@@ -1089,9 +1094,20 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       showUnload();
       mudHole.update(dt, state, input, car, trailer);
       // A stranded traveller hooks onto the car as it passes, and the car pulls it out of the ditch.
-      stranded.update(dt, state, car, trailer, { others: friends.points, busy: mudHole.holding() || ferry.holding() });
+      stranded.update(dt, state, car, trailer, {
+        others: friends.points,
+        busy: mudHole.holding() || ferry.holding() || lorries.roped(),
+      });
       Object.assign(STRANDED_MARK, stranded.mark, HELP_PICTURES[stranded.mark.kind]);
       Object.assign(WORKSHOP_MARK, stranded.workshop);
+      // A lorry stuck in the snow hooks on as the car comes by its back, and the car pulls it out.
+      lorries.update(dt, state, car, trailer, {
+        ahead: [landmarks.plough.getState()],
+        others: [...friends.points, ...outerTraffic.getState(), ...stranded.points],
+        busy: mudHole.holding() || ferry.holding() || winch.holding() || stranded.getState().rope === true,
+        night: 1 - atmosphere.getState().day,
+      });
+      lorries.marks.forEach((mark, index) => Object.assign(LORRY_MARKS[index], mark));
       // A car stuck on the rough ground winches itself to a ringed tree: the rope draws it along.
       winch.update(
         dt,
@@ -1099,7 +1115,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         input,
         car,
         world,
-        mudHole.holding() || ferry.holding() || stranded.getState().rope === true,
+        mudHole.holding() || ferry.holding() || stranded.getState().rope === true || lorries.roped(),
         car.trailer ? trailer : null,
       );
       if (state.impact > 2.5) sound.bump(state.impact);
@@ -1115,7 +1131,11 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       throttle = !input.brake && !ferry.holding() && (input.forward || input.backward || input.cruise) ? 1 : 0;
       parkedFor = Math.abs(state.speed) < 0.3 && !throttle ? parkedFor + dt : 0;
       lookoutWatch = views.watch(state, input, dt, {
-        held: mudHole.holding() || ferry.holding() || winch.holding() || Boolean(mudHole.watch() ?? ferry.watch(state)),
+        held:
+          mudHole.holding() ||
+          ferry.holding() ||
+          winch.holding() ||
+          Boolean(mudHole.watch() ?? ferry.watch(state) ?? lorries.watch(state)),
         touched: chase.isHandled(),
       });
     } else {
@@ -1142,10 +1162,11 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       close: driving && ferry.aboard(),
       crowded: driving ? ferry.crowded() : null,
       ferry: driving ? ferry.deck() : null,
-      tow: towing ? car.trailer.spec.length : 0,
+      // Behind a lorry being pulled out, the friends keep well back.
+      tow: Math.max(towing ? car.trailer.spec.length : 0, driving ? lorries.keepBack(state) : 0),
     });
     towed.length = 0;
-    towed.push(...tail, ...friends.points, ...ferry.points, ...stranded.points);
+    towed.push(...tail, ...friends.points, ...ferry.points, ...stranded.points, ...lorries.points);
     train.update(dt, { player: state, towed });
     for (const helicopter of helicopters) helicopter.update(dt);
     planes.update(dt, { player: state });
@@ -1155,7 +1176,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
     landmarks.update(dt, night, {
       crossingClosed,
       player: state,
-      outerRoad: outerTraffic.getState,
+      outerRoad: () => [...outerTraffic.getState(), ...lorries.points],
       fed,
       towed,
       // The steam train's whistle is the railbus's horn, heard from less far off.
@@ -1283,6 +1304,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         quarry: landmarks.quarry.getState(),
         mudHole: mudHole.getState(),
         stranded: stranded.getState(),
+        lorries: lorries.getState(),
         ferry: ferry.getState(),
         pumps: pumps.getState(),
         winch: winch.getState(),
@@ -1332,6 +1354,8 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       setSky: preset => atmosphere.setPreset(preset),
       /** Strands a traveller at spot `index` of the ditches' STRANDED_SPOTS now, or of the spots of another `kind` of help. */
       strand: (index, kind) => stranded.force(index, kind),
+      /** Puts the lorry at a spot in STUCK_LORRIES stuck in the snow again. */
+      stickLorry: (index = 0) => lorries.force(index),
       /** Makes ground that stalls cars (see STALL_ZONES in layout.js) and a tree to winch to (WINCH_ANCHORS) now. */
       addStallZone,
       addWinchAnchor: anchor => winch.addAnchor(anchor),

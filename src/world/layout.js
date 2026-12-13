@@ -3671,6 +3671,35 @@ export const STRANDED_SPOTS = [
 });
 
 /**
+ * Lorries stuck nose first in deep snow beside a road, for a car to pull out (see
+ * world/stucklorry.js), one entry each: `path` is the road, `x`, `z` and `heading` the lorry's
+ * middle and the way its nose faces, into the drift with its back towards the road and some eight
+ * metres from its middle, and `s` where it is along the road. It is pulled out onto the road on its
+ * own side, so the ground there wants to be broad and level, with a long straight. In the winter
+ * it stands off the outer side of the outer road, where the land falls gently away, its back `back`
+ * metres from the middle of the road, clear of the snow plough's blade, and turned `yaw` degrees
+ * from square to the road, the way the traffic on that side goes.
+ */
+export const STUCK_LORRIES = [
+  (() => {
+    const [back, yaw, half] = [8.4, 15, 4.3];
+    const s = OUTER_ROAD.nearest(...outerPoint(312)).s;
+    const { dx, dz } = OUTER_ROAD.at(s);
+    const eye = OUTER_ROAD.offset(s, -back);
+    const angle = (yaw * Math.PI) / 180;
+    const [fx, fz] = [dz * Math.cos(angle) - dx * Math.sin(angle), -dx * Math.cos(angle) - dz * Math.sin(angle)];
+    return {
+      id: 'winter',
+      path: OUTER_ROAD,
+      s,
+      x: eye.x + fx * half,
+      z: eye.z + fz * half,
+      heading: headingOf(fx, fz),
+    };
+  })(),
+];
+
+/**
  * A fin of rock running out from the side of the rocky hill to the arch, as if the arch were a
  * part of it, and on down the other side. Its top is a rough causeway the car can drive along,
  * from where it leaves the track up the hill, over the arch's flat top high above the road,

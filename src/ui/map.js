@@ -11,6 +11,7 @@ import {
   STRANDED_MARK,
   WORKSHOP_MARK,
   TOW_MARK,
+  LORRY_MARKS,
   arrowMarkup,
   badgeMarkup,
   drawMapLines,
@@ -53,6 +54,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   let workshop = null;
   /** The picture of where the trailer on the car's hitch is to go, shown while there is one. */
   let towing = null;
+  /** The pictures of the lorries stuck in the snow, shown while they wait. */
+  let lorries = [];
   /** Gives a marker the picture of `mark`, if it has another. */
   function showPicture(element, mark) {
     if (element.dataset.picture === mark.id) return;
@@ -97,7 +100,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     stranded = document.createElement('span');
     workshop = document.createElement('span');
     towing = document.createElement('span');
-    for (const element of [stranded, workshop, towing]) {
+    lorries = LORRY_MARKS.map(() => document.createElement('span'));
+    for (const element of [stranded, workshop, towing, ...lorries]) {
       element.className = 'map-place';
       element.setAttribute('role', 'img');
       layer.append(element);
@@ -234,6 +238,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       [stranded, STRANDED_MARK],
       [workshop, WORKSHOP_MARK],
       [towing, TOW_MARK],
+      ...lorries.map((element, k) => [element, LORRY_MARKS[k]]),
     ]) {
       showPicture(element, mark);
       element.classList.toggle('tucked', !mark.shown);

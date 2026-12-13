@@ -29,6 +29,7 @@ import { oreCartModel } from '../world/landmarks/mine.js';
 import { skidderModel } from '../world/landmarks/logging.js';
 import { dumpTruck, excavator, grader, roller, skidSteer } from '../world/landmarks/roadworks.js';
 import { buildTractor } from '../world/mudhole.js';
+import { buildStuckLorry } from '../world/stucklorry.js';
 import { cow, deer, duck, eagle, fish, fox, rabbit, sheep } from '../world/wildlife.js';
 import { wolf } from '../world/wolves.js';
 import { KINDS } from '../world/herds.js';
@@ -197,6 +198,12 @@ export const MODELS = [
     group: 'Traffic',
     create: traffic(offRoader(paint, load)()),
   })),
+  {
+    id: 'traffic.stuck-lorry',
+    name: 'Lorry stuck in the snow, with snow round its wheels',
+    group: 'Traffic',
+    create: () => buildStuckLorry().root,
+  },
   {
     id: 'air.plane',
     name: 'Plane (white)',
