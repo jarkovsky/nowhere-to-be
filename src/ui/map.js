@@ -27,6 +27,7 @@ import {
   arrowMarkup,
   badgeMarkup,
   drawMapLines,
+  drawOpenSea,
 } from './mapart.js';
 
 /** How many metres fit across the shorter side of the screen when the map opens. */
@@ -249,6 +250,10 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     if (picture.canvas) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
+      // The open sea first, out to the map's edge, under the pictures.
+      ctx.setTransform(ratio * s, 0, 0, ratio * s, ratio * ox, ratio * oy);
+      drawOpenSea(ctx, s);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.drawImage(picture.canvas, ox - MAP_EXTENT * s, oy - MAP_EXTENT * s, 2 * MAP_EXTENT * s, 2 * MAP_EXTENT * s);
       for (const inset of picture.insets) {
         ctx.drawImage(inset.canvas, ox + inset.x0 * s, oy + inset.z0 * s, inset.size * s, inset.size * s);

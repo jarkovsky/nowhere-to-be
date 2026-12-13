@@ -1254,11 +1254,18 @@ function islandTint(x, z, h, c) {
   mix(c, ISLAND_TINT.sand, (1 - smoothstep(h, 44.6, 46.5)) * (1 - ISLAND.cliffness(x, z)));
 }
 
-/** Where the harbour's picture and the island's show: inside their fences, and over the sea between them, fading out up the coast's mountains. */
-const eastShows = (x, z) =>
-  smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
-  smoothstep(Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z), ROCKTOWN.radius - 8, ROCKTOWN.radius + 2) *
-  (1 - smoothstep(Math.min(polygonDistance(HARBOUR.outline, x, z), HARBOUR.shoreAt(z) - x), 2, 40));
+/**
+ * Where the harbour's picture and the island's show: inside their fences, and over the sea between them, fading out up the coast's mountains.
+ * The coast's fringe of land narrows away from the harbour, so it ends before the pictures' edges and the open sea's shore runs on from it.
+ */
+const eastShows = (x, z) => {
+  const away = 1 + 20 * smoothstep(Math.abs(z - HARBOUR.z), HARBOUR.radius - 80, HARBOUR.radius);
+  return (
+    smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
+    smoothstep(Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z), ROCKTOWN.radius - 8, ROCKTOWN.radius + 2) *
+    (1 - smoothstep(Math.min(polygonDistance(HARBOUR.outline, x, z), (HARBOUR.shoreAt(z) - x) * away), 2, 40))
+  );
+};
 
 /**
  * How thick the forest's woods are: thick but in its glades, out on its bog and in the clearings
@@ -1485,6 +1492,52 @@ const smoothHeight = (x, z) =>
     terrainHeight(x - 1.8, z + 1.8) +
     terrainHeight(x + 1.8, z + 1.8)) /
   6;
+
+/**
+ * The open sea off the east coast, as shapes in world metres: its shore, where the water really
+ * starts east of the coast's line every few metres from the world's north edge to its south, and
+ * the water east of it, out past the world's edge so it fills the map wherever the harbour's and
+ * the island's pictures don't reach.
+ */
+let openSea = null;
+function openSeaShapes() {
+  if (openSea) return openSea;
+  const half = layout.WORLD_SIZE / 2;
+  const far = 4 * half;
+  const points = [];
+  for (let z = -half; z <= half; z += 4) {
+    let x = HARBOUR.shoreAt(z) - 2;
+    for (let n = 0; n < 120 && !(waterLevel(x, z) - smoothHeight(x, z) > 0); n++) x += 1;
+    points.push([x, z]);
+  }
+  points.unshift([points[0][0], -far]);
+  points.push([points.at(-1)[0], far]);
+  const shore = new Path2D();
+  points.forEach(([x, z], i) => (i ? shore.lineTo(x, z) : shore.moveTo(x, z)));
+  const water = new Path2D(shore);
+  water.lineTo(far, far);
+  water.lineTo(far, -far);
+  water.closePath();
+  openSea = { shore, water };
+  return openSea;
+}
+
+/**
+ * Draws the open sea, in the fjord's colours, on a canvas whose transform maps world metres to
+ * its pixels, `scale` pixels to a metre, before the pictures, which lie over it.
+ */
+export function drawOpenSea(ctx, scale) {
+  const { shore, water } = openSeaShapes();
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.setLineDash([]);
+  ctx.lineWidth = Math.max(1.2 / scale, 1.5);
+  ctx.strokeStyle = '#6aa5b8';
+  ctx.stroke(shore);
+  ctx.fillStyle = WATER;
+  ctx.fill(water);
+  ctx.restore();
+}
 
 /** Paints the still water in one world box onto the picture of `region`, pixel by pixel, deeper water darker. */
 function* paintWater(ctx, region, box) {
