@@ -7,7 +7,7 @@ import { handlingOf } from '../src/core/handling.js';
 import { easeDown } from '../src/core/hitch.js';
 import { angleDelta } from '../src/core/math.js';
 import { holdsBack } from '../src/core/trailer.js';
-import { createJobs, endOf, guided, letDown, sidesOf, stepJobs } from '../src/core/wheellift.js';
+import { HEAVY_PACE, createJobs, endOf, guided, letDown, sidesOf, stepJobs } from '../src/core/wheellift.js';
 import { createPath } from '../src/world/path.js';
 import { flatWorld, steerTowards } from './helpers.js';
 
@@ -18,9 +18,16 @@ const HOOK = 2.94;
 /** A saloon, as the traffic's: its nose and tail, and its axles, from its middle. */
 const SALOON = { front: 2.1, back: 2.1, frontAxle: 1.3, backAxle: 1.28, half: 0.9 };
 
+/** A bus, as the traffic's, with the lift slid out a metre further for its long nose. */
+const BUS = { front: 4.8, back: 4.8, frontAxle: 3, backAxle: 3, half: 1.25, reach: 1.09 };
+/** How far behind the tow truck's middle its back is. */
+const TRUCK_BACK = 3;
+
 function spec(id, x, z, heading, kind = 'mend') {
   return { id, kind, x, z, heading, size: SALOON, bonnet: kind === 'mend' };
 }
+
+const busAt = (id, x, z, heading) => ({ id, kind: 'mend', x, z, heading, size: BUS, heavy: true });
 
 function truckAt(x, z, heading) {
   return Object.assign(createCarState({ x, z, heading }), { handling: handlingOf('towtruck') });
@@ -49,7 +56,7 @@ function run(set, truck, seconds, input, { world = flatWorld(), options = {}, ea
 
 const liftHolds = (job, from, to, world) =>
   holdsBack(job.hitch, from, to, {
-    back: CRADLE,
+    back: CRADLE + (job.size.reach ?? 0),
     length: job.size.frontAxle + job.size.backAxle,
     obstacles: world.obstacles,
     level: 0,
@@ -295,4 +302,131 @@ test('a truck put somewhere else, or changed for another vehicle, leaves the car
   const again = createJobs([spec('a', 0, 0, 0)]);
   run(again, other, 12, () => ({ backward: true }), { options: { cradle: undefined, hook: undefined } });
   assert.equal(again.jobs[0].status, 'standing');
+});
+
+test('a bus is taken up by its front wheels only, the lift sliding further out for its long nose, and the truck goes a little slower with it on', () => {
+  // Backing up to its tail takes nothing up.
+  const tail = createJobs([busAt('b', 0, 0, Math.PI)]);
+  const away = truckAt(0, -22, 0);
+  run(tail, away, 16, () => ({ backward: true }));
+  assert.equal(tail.jobs[0].status, 'standing', 'not by its back wheels');
+  // Backing up to its nose takes its front wheels up, out where the lift reaches for it.
+  const set = createJobs([busAt('b', 0, 0, 0)]);
+  const truck = truckAt(0, -22, 0);
+  run(set, truck, 16, () => ({ backward: true }));
+  const job = set.jobs[0];
+  assert.equal(job.status, 'carried');
+  assert.equal(job.end, 1);
+  assert.ok(Math.abs(set.reach - BUS.reach) < 1e-6, `the slide is ${set.reach.toFixed(2)} m further out`);
+  const behind = Math.hypot(job.hitch.x - truck.x, job.hitch.z - truck.z);
+  assert.ok(Math.abs(behind - (CRADLE + BUS.reach)) < 0.1, `its front axle is ${behind.toFixed(2)} m behind the truck`);
+  // Driven on with the pedal held, the truck keeps to a calm pace, not a crawl.
+  let fastest = 0;
+  run(set, truck, 25, () => ({ forward: true }), { each: () => (fastest = Math.max(fastest, truck.speed)) });
+  assert.ok(fastest < HEAVY_PACE + 0.4, `it went ${fastest.toFixed(1)} m/s`);
+  assert.ok(fastest > HEAVY_PACE - 1, `it only went ${fastest.toFixed(1)} m/s`);
+  assert.equal(job.status, 'carried');
+});
+
+test('towed along a walled road and round a bend, a bus never goes into the walls nor swings its nose into the truck', () => {
+  const { road, world } = walledRoad();
+  const set = createJobs([busAt('b', 0, 14, 0)]);
+  const truck = truckAt(0, 2, 0);
+  run(set, truck, 12, () => ({ backward: true }), { world });
+  const job = set.jobs[0];
+  assert.equal(job.status, 'carried');
+  let deepest = 0;
+  let nearest = Infinity;
+  const memory = {};
+  run(
+    set,
+    truck,
+    50,
+    () => {
+      const near = road.nearest(truck.x, truck.z);
+      const ahead = road.at(Math.min(road.length, near.s + 8));
+      return {
+        forward: true,
+        steer: steerTowards(truck, Math.atan2(-(ahead.x - truck.x), -(ahead.z - truck.z)), memory),
+      };
+    },
+    {
+      world,
+      each() {
+        const { along, radius } = sidesOf(job);
+        const [hs, hc] = [Math.sin(job.hitch.heading), Math.cos(job.hitch.heading)];
+        for (const a of along) {
+          for (const obstacle of world.obstacles.near(job.hitch.x + hs * a, job.hitch.z + hc * a, radius + 2, 0)) {
+            deepest = Math.max(
+              deepest,
+              penetration(job.hitch.x + hs * a, job.hitch.z + hc * a, radius, obstacle)?.depth ?? 0,
+            );
+          }
+        }
+        // The corners of its nose, in the truck's own frame: never up against the truck's back.
+        const [ts, tc] = [Math.sin(truck.heading), Math.cos(truck.heading)];
+        const nose = BUS.front - BUS.frontAxle;
+        for (const side of [-BUS.half, BUS.half]) {
+          const x = job.hitch.x - hs * nose + hc * side - truck.x;
+          const z = job.hitch.z - hc * nose - hs * side - truck.z;
+          const back = x * ts + z * tc;
+          if (Math.abs(x * tc - z * ts) < 1.2) nearest = Math.min(nearest, back - TRUCK_BACK);
+        }
+      },
+    },
+  );
+  assert.ok(truck.x > 40, `the truck got round the bend: ${truck.x.toFixed(1)}, ${truck.z.toFixed(1)}`);
+  assert.equal(job.status, 'carried');
+  assert.ok(deepest < 0.08, `it went ${deepest.toFixed(2)} m into a wall`);
+  assert.ok(nearest > 0.5, `its nose came within ${nearest.toFixed(2)} m of the truck's back`);
+});
+
+test('a bus is taken to a workshop with room for it, not the nearest', () => {
+  const set = createJobs([busAt('b', 0, 0, 0)]);
+  const truck = truckAt(0, -22, 0);
+  run(set, truck, 16, () => ({ backward: true }));
+  assert.equal(set.jobs[0].status, 'carried');
+  const small = { x: 0, z: -60, id: 'small' };
+  const big = { x: 0, z: -140, id: 'big', big: true };
+  const options = {
+    workshops: [small, big],
+    exit: job =>
+      createPath([
+        [job.x, job.z],
+        [job.x - 200, job.z],
+      ]),
+  };
+  run(set, truck, 20, () => ({ cruise: true }), { options });
+  assert.equal(set.bay?.id, 'big');
+  assert.equal(set.jobs[0].status, 'carried', 'not set down at the small one');
+  let mended = null;
+  run(set, truck, 40, () => ({ cruise: true }), {
+    options,
+    each() {
+      if (!mended && set.jobs[0].status === 'mending') mended = { x: set.jobs[0].x, z: set.jobs[0].z };
+    },
+  });
+  assert.ok(mended, `never set down: ${set.jobs[0].status}`);
+  assert.ok(Math.hypot(mended.x - big.x, mended.z - big.z) < 20);
+});
+
+test('backing towards a wall with a bus on the lift, the truck is held back before the bus goes into it', () => {
+  const wall = { ax: -10, az: 18, bx: 10, bz: 18, radius: 0.5 };
+  const world = flatWorld({ obstacles: [wall] });
+  const set = createJobs([busAt('b', 0, -6, 0)]);
+  const truck = truckAt(0, -26, 0);
+  run(set, truck, 14, () => ({ backward: true }), { world });
+  const job = set.jobs[0];
+  assert.equal(job.status, 'carried');
+  // Backing on goes south, the bus first, towards the wall.
+  run(set, truck, 20, () => ({ backward: true }), { world });
+  const { along, radius } = sidesOf(job);
+  let deepest = 0;
+  for (const a of along) {
+    const x = job.hitch.x + Math.sin(job.hitch.heading) * a;
+    const z = job.hitch.z + Math.cos(job.hitch.heading) * a;
+    deepest = Math.max(deepest, penetration(x, z, radius, wall)?.depth ?? 0);
+  }
+  assert.ok(deepest < 0.1, `it was backed ${deepest.toFixed(2)} m into the wall`);
+  assert.ok(truck.z < 18 - 14, `the truck stopped short: ${truck.z.toFixed(1)}`);
 });

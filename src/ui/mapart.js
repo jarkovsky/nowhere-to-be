@@ -653,7 +653,8 @@ export const WORKSHOP_MARK = { ...WORKSHOP_PICTURE, shown: false, x: 0, z: 0 };
 
 /**
  * The pictures for the vehicles standing about for the tow truck to take away: a car on a hook, a
- * wreck on a hook, and the scrapyard the wrecks go to, a stack of old cars.
+ * wreck on a hook, a lorry on a hook for a bus, a lorry or a tractor, and the scrapyard the wrecks
+ * go to, a stack of old cars.
  */
 export const JOB_PICTURES = {
   mend: {
@@ -668,6 +669,12 @@ export const JOB_PICTURES = {
     color: '#8a6450',
     d: 'M2.5 19v-3.2l2.4-2.6h5.4l2.6 2.6h4.6V19ZM5.8 19h3.2M12.4 19h3.2M19.5 3v6.2a2 2 0 1 1-2.6 1.9M6 15.6l2-1.2',
   },
+  heavy: {
+    id: 'tow-heavy',
+    name: 'Lorry for the tow truck',
+    color: '#b5813a',
+    d: 'M2 18.5v-4h3l1-3.2h3.4v7.2ZM9.4 18.5V9.6h7.2v8.9ZM4 18.5a1.6 1.6 0 0 0 3.2 0M12.6 18.5a1.6 1.6 0 0 0 3.2 0M20.5 3v6.2a2 2 0 1 1-2.6 1.9',
+  },
 };
 export const SCRAPYARD_PICTURE = {
   id: 'scrapyard',
@@ -677,7 +684,12 @@ export const SCRAPYARD_PICTURE = {
 };
 
 /** Each of those vehicles' places on the maps, shown only while the tow truck is driven, which the game keeps up to date. */
-export const JOB_MARKS = TOW_JOBS.map(spot => ({ ...JOB_PICTURES[spot.kind], shown: false, x: spot.x, z: spot.z }));
+export const JOB_MARKS = TOW_JOBS.map(spot => ({
+  ...JOB_PICTURES[spot.heavy ? 'heavy' : spot.kind],
+  shown: false,
+  x: spot.x,
+  z: spot.z,
+}));
 
 /** A lorry with a bonnet and a load on its back, stuck in a drift of snow. */
 export const LORRY_PICTURE = {

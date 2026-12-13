@@ -17,16 +17,19 @@ import {
   standingOut,
   stepJobs,
 } from '../core/wheellift.js';
-import { camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon } from '../vehicles/traffic.js';
+import { createSteering } from '../core/steering.js';
+import { bus, camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon, tanker } from '../vehicles/traffic.js';
+import { countryBus, timberLorry, tractor } from '../vehicles/travellers.js';
 import { nearestWay } from './arrival.js';
 import { addBonnet, buildBayMarks, openBonnet } from './breakdown.js';
+import { tipper } from './landmarks/crew.js';
 import { createRope } from './mudhole.js';
 import { createPath } from './path.js';
 import { SCRAPYARD, TOW_JOBS, TOW_WORKSHOPS } from './towspots.js';
 import { drivingHeight } from './terrain.js';
 
 /** How many stand about at first; the rest are kept for later. */
-const STANDING = 6;
+const STANDING = 14;
 /** Further than this from the player, they aren't drawn, and further than this they aren't solid. */
 const DRAW_DISTANCE = 350;
 const SOLID = 120;
@@ -37,13 +40,55 @@ const EYE = 0.55;
 /** The glass of the wrecks, darker, and what is left of their chrome, rusted. */
 const WRECK = { '#4b6a6c': '#3a4646', '#b8bcb5': '#7a5a44', '#e7dfc8': '#8a7a62', '#8e3f2e': '#6e4a38' };
 
-/** The traffic's models, by name, with the colours to paint over and the parts to leave off a wreck. */
+/** How far behind the tow truck's back its lift takes up a wheel, and the room kept between its back and a nose on the lift as it swings. */
+const LIFT_GAP = 2;
+const NOSE_ROOM = 0.9;
+/** The load of tarmac in the roadworks' tipper, and the gravel in the one standing broken down. */
+const TARMAC = '#2a2c2e';
+const GRAVEL = '#a9a395';
+
+/**
+ * The roadworks' tipper lorry (see landmarks/crew.js) as the traffic's vehicles are, its bed down
+ * with a load of gravel in it.
+ */
+function tipperLorry() {
+  const lorry = tipper();
+  const zs = lorry.axles.map(axle => axle.pivot.position.z);
+  const [front, ...back] = [...zs].sort((a, b) => a - b);
+  const rear = back.reduce((sum, z) => sum + z, 0) / back.length;
+  return {
+    root: lorry.root,
+    wheels: lorry.axles.map(axle => ({ pivot: axle.pivot, spin: axle.spin, front: axle.steers })),
+    lamps: { emissiveIntensity: 0 },
+    radius: lorry.radius,
+    length: lorry.length,
+    half: 1.27,
+    wheelbase: rear - front,
+    layout: { track: 2.1, front, rear: Math.max(...back) },
+    along: lorry.hits.map(([, z]) => z),
+    steering: createSteering(rear - front),
+  };
+}
+
+/** The tractor without the trailer of hay it pulls on the farm tracks. */
+const lone = build => () => ({ ...build(), trailer: undefined });
+
+/**
+ * The traffic's models, by name, with the colours to paint over, other colours to paint over
+ * (`swaps`) and the parts to leave off a wreck; `vehicle` builds one that is already a vehicle.
+ */
 const MODELS = {
   saloon: { build: saloon, paint: ['#e9e2cf'] },
   pickup: { build: pickup, paint: ['#b5533c'], wreck: ['#5f8a52', '#4a4a40'] },
   camper: { build: camperVan, paint: ['#5c9a96'] },
   van: { build: deliveryVan, paint: ['#eeece4'], stripe: '#d0773b' },
   offroader: { build: null, paint: [] },
+  bus: { build: bus, paint: ['#d0773b'] },
+  countryBus: { build: countryBus, paint: ['#a8442f'] },
+  tanker: { build: tanker, paint: ['#2f6f9a'] },
+  timberLorry: { build: timberLorry, paint: ['#3f6b4a'] },
+  tractor: { build: lone(tractor), paint: ['#b8452f'] },
+  tipper: { vehicle: tipperLorry, paint: ['#d9752e'], swaps: { [TARMAC]: GRAVEL } },
 };
 
 const tint = new THREE.Color();
@@ -74,13 +119,20 @@ function repaint(parts, pairs, drop = []) {
 /** The vehicle a job is, built from the traffic's model in its own muted colours. */
 function buildVehicle(spec) {
   const entry = MODELS[spec.model];
-  const model = entry.build ? entry.build() : offRoader(spec.paint)();
   const swaps = Object.fromEntries(entry.paint.map(hex => [hex, spec.paint]));
   if (entry.stripe) swaps[entry.stripe] = '#9aa7a2';
+  Object.assign(swaps, entry.swaps);
   if (spec.kind === 'scrap') Object.assign(swaps, WRECK);
   const pairs = Object.entries(swaps).map(([from, to]) => [new THREE.Color(from), new THREE.Color(to)]);
-  repaint(model.parts, pairs, spec.kind === 'scrap' ? (entry.wreck ?? []) : []);
-  const vehicle = createVehicle(model);
+  let vehicle;
+  if (entry.vehicle) {
+    vehicle = entry.vehicle();
+    vehicle.root.traverse(part => part.geometry?.attributes.color && repaintGeometry(part.geometry, pairs));
+  } else {
+    const model = entry.build ? entry.build() : offRoader(spec.paint)();
+    repaint(model.parts, pairs, spec.kind === 'scrap' ? (entry.wreck ?? []) : []);
+    vehicle = createVehicle(model);
+  }
   if (spec.bonnet) {
     addBonnet(vehicle);
     vehicle.lid.traverse(part => part.geometry && repaintGeometry(part.geometry, pairs));
@@ -96,15 +148,22 @@ function buildVehicle(spec) {
   return vehicle;
 }
 
-/** The size of a vehicle as core/wheellift.js has it, from its model. */
-function sizeOf(vehicle) {
+/**
+ * The size of a vehicle as core/wheellift.js has it, from its model: its back axle the middle of
+ * the two at the back of a lorry, and for a bus, a lorry or a tractor (`heavy`) the lift slid out
+ * further for a nose too long to swing clear of the truck's back.
+ */
+function sizeOf(vehicle, heavy) {
   const zs = vehicle.wheels.map(wheel => wheel.pivot.position.z);
+  const frontAxle = -Math.min(...zs);
+  const front = vehicle.length / 2;
   return {
-    front: vehicle.length / 2,
+    front,
     back: vehicle.length / 2,
-    frontAxle: -Math.min(...zs),
-    backAxle: Math.max(...zs),
+    frontAxle,
+    backAxle: vehicle.wheelbase - frontAxle,
     half: vehicle.half,
+    reach: heavy ? Math.max(0, Math.hypot(front - frontAxle, vehicle.half) + NOSE_ROOM - LIFT_GAP) : 0,
   };
 }
 
@@ -114,7 +173,7 @@ function sizeOf(vehicle) {
  */
 export function createTowJobs(scene, { onToot, onDown, marks = [], random = createRandom(4417) } = {}) {
   const vehicles = TOW_JOBS.map(buildVehicle);
-  const specs = TOW_JOBS.map((spec, index) => ({ ...spec, size: sizeOf(vehicles[index]) }));
+  const specs = TOW_JOBS.map((spec, index) => ({ ...spec, size: sizeOf(vehicles[index], spec.heavy) }));
   const set = createJobs(specs, { random, standing: STANDING });
   vehicles.forEach(vehicle => {
     vehicle.root.visible = false;
@@ -134,7 +193,7 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
   const to = new THREE.Vector3();
   const hookAt = new THREE.Vector3();
   const raycaster = new THREE.Raycaster();
-  const rigging = { lift: 0, raise: 0, beacon: false };
+  const rigging = { lift: 0, raise: 0, reach: 0, beacon: false };
   let clock = 0;
   let towTruck = false;
   /** The truck as it was last stepped, and how far behind its middle its lift is, if it has one. */
@@ -257,12 +316,18 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
         if (job.status === 'away') return;
         const f = { x: -Math.sin(job.heading), z: -Math.cos(job.heading) };
         if (job === set.busy || job.status === 'leaving') {
-          for (const along of [-1.2, 1.2]) points.push({ x: job.x + f.x * along, z: job.z + f.z * along });
+          // Down the whole length of a bus or a lorry.
+          for (const along of job.spec.heavy ? vehicles[index].along : [-1.2, 1.2])
+            points.push({ x: job.x - f.x * along, z: job.z - f.z * along });
           return;
         }
         if (Math.hypot(job.x - state.x, job.z - state.z) > SOLID) return;
         for (const along of vehicles[index].along) {
-          const circle = { x: job.x - f.x * along, z: job.z - f.z * along, radius: 1.05 };
+          const circle = {
+            x: job.x - f.x * along,
+            z: job.z - f.z * along,
+            radius: Math.max(1.05, vehicles[index].half),
+          };
           if (!job.free && Math.hypot(circle.x - rearX, circle.z - rearZ) < circle.radius + 1.7) continue;
           colliders.push(circle);
         }
@@ -282,12 +347,20 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
     lifted() {
       const job = set.busy;
       if (job?.status !== 'carried') return null;
-      return { hitch: job.hitch, length: job.size.frontAxle + job.size.backAxle, sides: sidesOf(job), kind: job.kind };
+      return {
+        hitch: job.hitch,
+        length: job.size.frontAxle + job.size.backAxle,
+        sides: sidesOf(job),
+        kind: job.kind,
+        reach: job.size.reach,
+        heavy: Boolean(job.spec.heavy),
+      };
     },
-    /** What the tow truck's fittings do: how far its lift is out and up, and whether its beacons turn. */
+    /** What the tow truck's fittings do: how far its lift is out and up, how much further its slide is out, and whether its beacons turn. */
     rig() {
       rigging.lift = set.deploy;
       rigging.raise = set.raise;
+      rigging.reach = set.reach;
       rigging.beacon = Boolean(set.busy);
       return rigging;
     },
