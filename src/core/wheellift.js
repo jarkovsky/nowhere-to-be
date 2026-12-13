@@ -9,6 +9,10 @@
 // wheels, turning after the truck as a trailer does (see core/trailer.js), swinging clear of what
 // its sides would go into, and holding the truck back rather than be backed into anything.
 //
+// A bus, a lorry or a tractor is taken up only by its front wheels, the lift sliding out further
+// for the long nose of a bus or a lorry so it never swings into the truck's back, and the truck
+// goes a little slower with something that heavy on. It is taken to a workshop with room for it.
+//
 // Asked to (a tap, its button or a key), the truck eases down and the lift sets it down where it
 // stands. Stopped in the ring at the nearest workshop, the lift sets it down there and it is
 // mended: its bonnet shuts, it toots and drives off by itself. A wreck is set down in the ring at
@@ -74,10 +78,14 @@ const GONE = 220;
 const TAKEN = 400;
 const CLEARED = 200;
 /** How long after one is taken away the next stands at its spot, in seconds, and how long to wait to try again if none is out of sight. */
-export const BETWEEN = [150, 270];
+export const BETWEEN = [60, 120];
 const RETRY = 30;
 /** A truck that moves further than this in one step has been put somewhere else. */
 const JUMP = 8;
+/** The most speed the truck is eased to with a bus, a lorry or a tractor on its lift, in m/s. */
+export const HEAVY_PACE = 9;
+/** How fast the lift's slide goes further out or back in for a vehicle with a longer nose, in metres a second. */
+const SLIDE = 0.8;
 
 export const facing = heading => ({ x: -Math.sin(heading), z: -Math.cos(heading) });
 const behind = (truck, distance) => ({
@@ -90,8 +98,11 @@ const behind = (truck, distance) => ({
  * `kind` is 'mend' for one to be taken to a workshop and 'scrap' for a wreck to go to the scrapyard,
  * and `size` is { front, back, frontAxle, backAxle, half }: how far its nose and its tail, and its
  * front and back axles, are ahead of and behind its middle, and how far its sides are from it.
- * `bonnet` is set for one that stands with its bonnet up. At first `standing` of them stand at their
- * spots, chosen with `random`, and the rest are away.
+ * `bonnet` is set for one that stands with its bonnet up. `size.reach` is how much further out the
+ * lift slides for it, for a long nose (0 when left out), and `heavy` is set for a bus, a lorry or a
+ * tractor: taken up by its front wheels only, the truck eased to `HEAVY_PACE` while it is on and
+ * taken only to a workshop that is `big`. At first `standing` of them stand at their spots, chosen
+ * with `random`, and the rest are away.
  */
 export function createJobs(specs, { random = Math.random, standing = specs.length } = {}) {
   const order = specs.map((spec, index) => ({ index, key: random() })).sort((a, b) => a.key - b.key);
@@ -128,9 +139,10 @@ export function createJobs(specs, { random = Math.random, standing = specs.lengt
     jobs,
     /** The one on the lift, being wound in, taken up or set down, or null. */
     busy: null,
-    /** The wheel-lift: how far it is down and out (0 folded, 1 out), and up (0 down, 1 carrying). */
+    /** The wheel-lift: how far it is down and out (0 folded, 1 out), and up (0 down, 1 carrying), and how much further its slide is out. */
     deploy: 0,
     raise: 0,
+    reach: 0,
     /** Whether the truck is held still while the lift takes a car up or sets it down, and the most speed it is eased to. */
     held: false,
     cap: Infinity,
@@ -166,6 +178,10 @@ export function endOf(job, e) {
 }
 
 const wheelbase = job => job.size.frontAxle + job.size.backAxle;
+/** The ends of `job` the lift takes up: only the front of a bus, a lorry or a tractor. */
+const endsOf = job => (job.spec.heavy ? [1] : [1, -1]);
+/** How far behind the truck's middle the lift takes up `job`'s wheels, `cradle` being how far it does for a car. */
+const cradleFor = (job, cradle) => cradle + (job.size.reach ?? 0);
 
 /**
  * The circles down a car on the lift, as a trailer's sides (see swingClear): how far back from the
@@ -378,12 +394,20 @@ export function letDown(set) {
  */
 export function putOnLift(set, job, truck, cradle) {
   if (set.busy && set.busy !== job) drop(set);
-  const at = behind(truck, cradle);
+  const at = behind(truck, cradleFor(job, cradle));
   Object.assign(job.hitch, { x: at.x, z: at.z, heading: truck.heading, ready: true });
   Object.assign(job.offset, { x: 0, z: 0 });
   Object.assign(job, { status: 'carried', end: 1, time: 0, speed: 0, free: true });
   poseFromHitch(job);
-  Object.assign(set, { busy: job, deploy: 1, raise: 1, letting: false, ringed: 0, was: { x: truck.x, z: truck.z } });
+  Object.assign(set, {
+    busy: job,
+    deploy: 1,
+    raise: 1,
+    reach: job.size.reach ?? 0,
+    letting: false,
+    ringed: 0,
+    was: { x: truck.x, z: truck.z },
+  });
   set.rope.shown = false;
 }
 
@@ -460,10 +484,12 @@ export function stepJobs(set, dt, truck, options = {}) {
     if (set.timer <= 0) set.timer = standOne(set, truck, random) ? Infinity : RETRY;
   }
 
-  const cradle = lift ? behind(truck, cradleBack) : null;
   const hook = lift ? behind(truck, hookBack ?? cradleBack) : null;
   const job = set.busy;
+  const cradle = lift && job ? behind(truck, cradleFor(job, cradleBack)) : null;
   let ready = false;
+  /** How much further the lift's slide is to be out: for the car on it, or the one it comes out for. */
+  let reach = job ? (job.size.reach ?? 0) : set.reach;
 
   if (job && active) {
     switch (job.status) {
@@ -487,7 +513,10 @@ export function stepJobs(set, dt, truck, options = {}) {
       }
       case 'carried': {
         carry(job, truck, cradle, dt, options);
-        set.bay = nearestBay(job.kind === 'scrap' ? scrapyards : workshops, truck.x, truck.z);
+        // A bus, a lorry or a tractor is taken a little slower, and only to a workshop with room for it.
+        if (job.spec.heavy) set.cap = HEAVY_PACE;
+        const bays = job.kind === 'scrap' ? scrapyards : workshops.filter(bay => !job.spec.heavy || bay.big);
+        set.bay = nearestBay(bays, truck.x, truck.z);
         if (set.letting) {
           // Asked to set it down: down to a crawl, and the lift lets it down where it is.
           if (Math.abs(truck.speed) <= LET_GO_SPEED + 0.05) Object.assign(job, { status: 'lowering', time: 0 });
@@ -497,7 +526,7 @@ export function stepJobs(set, dt, truck, options = {}) {
         if (!set.bay) break;
         // Into the ring at a workshop or the scrapyard: eased down, and set down once stopped there.
         const distance = Math.hypot(truck.x - set.bay.x, truck.z - set.bay.z);
-        if (distance < EASE_REACH + RING) set.cap = EASE_LEAST + 0.9 * Math.max(0, distance - RING);
+        if (distance < EASE_REACH + RING) set.cap = Math.min(set.cap, EASE_LEAST + 0.9 * Math.max(0, distance - RING));
         set.ringed = distance < RING && Math.abs(truck.speed) < RING_SPEED ? set.ringed + dt : 0;
         if (set.ringed > RING_TIME) {
           Object.assign(job, { status: 'lowering', time: 0, delivered: set.bay });
@@ -535,7 +564,8 @@ export function stepJobs(set, dt, truck, options = {}) {
     for (const other of set.jobs) {
       if (!waiting(other)) continue;
       if (Math.hypot(truck.x - other.x, truck.z - other.z) > 30) continue;
-      for (const e of [1, -1]) {
+      const cradle = behind(truck, cradleFor(other, cradleBack));
+      for (const e of endsOf(other)) {
         const end = endOf(other, e);
         const lined = Math.abs(angleDelta(truck.heading, end.heading)) < LINE;
         const out = facing(end.heading);
@@ -545,25 +575,30 @@ export function stepJobs(set, dt, truck, options = {}) {
         const across = Math.abs(dx * out.z - dz * out.x);
         if (lined && truck.speed < 0.5 && along > -LIFT_ALONG && along < READY && across < LIFT_ACROSS * 2) {
           ready = true;
+          reach = other.size.reach ?? 0;
           // Backing on, it is eased down to a gentle pace as the lift comes to the wheels.
           set.cap = Math.min(set.cap, BACK_LEAST + 0.6 * Math.max(0, along - LIFT_ALONG));
           if (Math.abs(along) < LIFT_ALONG && across < LIFT_ACROSS)
-            best = { job: other, e, axle: end.axle, lift: true };
+            best = { job: other, e, axle: end.axle, lift: true, cradle };
         }
         const near = Math.hypot(hook.x - end.tip.x, hook.z - end.tip.z);
         if (!best && truck.speed > 0.3 && truck.speed <= HOOK_SPEED && near < HOOK_REACH) {
-          best = { job: other, e, near };
+          best = { job: other, e, near, cradle };
         }
       }
       if (best?.lift) break;
     }
-    if (best?.lift) seat(set, best.job, best.e, best.axle, cradle);
-    else if (best) hookOn(set, best.job, best.e, cradle);
+    if (best?.lift) seat(set, best.job, best.e, best.axle, best.cradle);
+    else if (best) hookOn(set, best.job, best.e, best.cradle);
+    if (set.busy) reach = set.busy.size.reach ?? 0;
   }
   if (!set.busy) Object.assign(set, { letting: false, bay: null, ringed: 0 });
 
   // The lift comes out for a car to be taken up and folds away once it is set down.
   const out = Boolean(set.busy) || ready;
+  // The slide goes further out, or back in, for a longer nose; folded away it changes at once.
+  if (set.deploy <= 0) set.reach = reach;
+  else set.reach += clamp(reach - set.reach, -SLIDE * dt, SLIDE * dt);
   set.deploy = clamp(set.deploy + (out ? dt : -dt) / DEPLOY, 0, 1);
   if (!set.busy) set.raise = Math.max(0, set.raise - dt / RAISE);
   return set;

@@ -788,7 +788,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     const lifted = towJobs.lifted();
     if (lifted) {
       return holdsBack(lifted.hitch, from, to, {
-        back: car.spec.lift.cradle[1],
+        back: car.spec.lift.cradle[1] + lifted.reach,
         length: lifted.length,
         obstacles: world.obstacles,
         level: state.y,
@@ -842,14 +842,16 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     const kind = lifted
       ? towJobs.set.letting
         ? null
-        : `job-${lifted.kind}`
+        : `job-${lifted.heavy ? 'heavy' : lifted.kind}`
       : towing && towing.link >= 1 && !trailers.set.letting
         ? towing.kind
         : null;
     if (kind === unhitchShown) return;
     unhitchShown = kind;
-    if (lifted) ui.setUnhitch(kind ? JOB_PICTURES[lifted.kind] : null, 'Set the car down here');
-    else ui.setUnhitch(kind ? TOW_PICTURES[kind] : null);
+    if (lifted) {
+      const picture = JOB_PICTURES[lifted.heavy ? 'heavy' : lifted.kind];
+      ui.setUnhitch(kind ? picture : null, lifted.heavy ? 'Set it down here' : 'Set the car down here');
+    } else ui.setUnhitch(kind ? TOW_PICTURES[kind] : null);
   }
 
   /** The map shows where the trailer on the car is to go. */
@@ -1010,8 +1012,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     speed: state.speed,
     // Aboard a ferry the deck is level, whatever lies beyond its ends.
     grade: ferry.aboard() || ferry.holding() ? 0 : gradeAhead(),
-    // A car on tow behind it is given room in the frame.
-    scale: (car.spec.camera ?? 1) * (stranded.towing() || towJobs.lifted() ? 1.3 : 1),
+    // A car on tow behind it is given room in the frame, and a bus or a lorry on the lift more.
+    scale: (car.spec.camera ?? 1) * (towJobs.lifted()?.heavy ? 1.45 : stranded.towing() || towJobs.lifted() ? 1.3 : 1),
     turn: ferry.holding() ? 0 : friends.lookBack(),
   });
   const compactScreen = () => innerWidth < 700 || innerHeight > innerWidth;
@@ -1283,7 +1285,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // A tow truck lets its wheel-lift down for a car it tows, and turns its beacons while it does.
       const rescueRig = stranded.rig();
       const rig = towJobs.rig().lift > 0 ? towJobs.rig() : rescueRig;
-      car.setLift(rig.lift, rig.raise);
+      car.setLift(rig.lift, rig.raise, rig.reach);
       car.setBeacon(rig.beacon || rescueRig.beacon);
       // A car stuck on the rough ground winches itself to a ringed tree: the rope draws it along.
       winch.update(
