@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
+  GORGE_HULL,
   HULL,
   ISLAND_HULL,
   LANES,
@@ -35,9 +36,21 @@ import * as layout from './layout.js';
 import { createPath, headingOf } from './path.js';
 import { addFloatingDeck, drivingHeight } from './terrain.js';
 import { islandFerryModel } from './islandferry.js';
+import { chainFerryModel } from './chainferry.js';
 
-const { FERRY_QUAY, FJORD, HARBOUR, HARBOUR_LANE, HARBOUR_QUAY, ISLAND_QUAY, LOFOTEN_QUAY, OUTER_ROAD, SEA, TRACKS } =
-  layout;
+const {
+  FERRY_QUAY,
+  FJORD,
+  GORGE,
+  HARBOUR,
+  HARBOUR_LANE,
+  HARBOUR_QUAY,
+  ISLAND_QUAY,
+  LOFOTEN_QUAY,
+  OUTER_ROAD,
+  SEA,
+  TRACKS,
+} = layout;
 
 const WHITE = '#f2efe6';
 const HULL_PAINT = '#2b3a46';
@@ -231,7 +244,10 @@ function lengthened(lane, extra) {
   };
 }
 
-/** The two ferries' routes: the fjord's, and the island's from the harbour, each with its own boat and cars. */
+/**
+ * The ferries' routes: the fjord's, the island's from the harbour, each with its own boat and
+ * cars, and the gorge's chain ferry across the west arm of its reservoir, which brings nobody.
+ */
 export function ferryRoutes() {
   const shorter = HULL.halfLength - ISLAND_HULL.halfLength;
   return [
@@ -262,6 +278,17 @@ export function ferryRoutes() {
       model: islandFerryModel,
       road: HARBOUR.road,
       cars: ISLANDERS,
+    },
+    {
+      base: 4,
+      seed: 5503,
+      docks: GORGE.ferry.quays.map(quay => ({ dock: quay.dock, quay })),
+      route: GORGE.ferry.route,
+      level: GORGE.level,
+      hull: GORGE_HULL,
+      model: chainFerryModel,
+      road: GORGE.tracks.ferry,
+      cars: [],
     },
   ];
 }
@@ -583,8 +610,9 @@ function createRoute(scene, spec, onHorn) {
     },
     /**
      * The dock the ferry is leaving or has left, while it carries the car, as its index among
-     * FERRY_QUAYS: 0 at the head of the fjord, 1 on the Lofoten coast, 2 at the harbour and 3 on
-     * the island. Lowering its ramp, it is already tied up at the other one.
+     * FERRY_QUAYS: 0 at the head of the fjord, 1 on the Lofoten coast, 2 at the harbour, 3 on
+     * the island, and 4 and 5 the gorge's landings. Lowering its ramp, it is already tied up at the
+     * other one.
      */
     from: () => base + (ferry.phase === 'lowering' ? 1 - ferry.at : ferry.at),
     /** How far the ferry is from a point. */
@@ -624,12 +652,13 @@ function createRoute(scene, spec, onHorn) {
 }
 
 /**
- * Both ferries, the fjord's and the island's, as one: everything the car and its friends ask of a
- * ferry is asked of the one nearest the car, and what they bump into and wait for is both ferries'.
+ * The ferries, the fjord's, the island's and the gorge's, as one: everything the car and its
+ * friends ask of a ferry is asked of the one nearest the car, and what they bump into and wait for
+ * is all the ferries'.
  */
 export function createFerry(scene, { onHorn }) {
   const ferries = ferryRoutes().map(spec => createRoute(scene, spec, onHorn));
-  const [fjord, island] = ferries;
+  const [fjord, island, gorge] = ferries;
   const colliders = [];
   const points = [];
   let nearest = fjord;
@@ -662,18 +691,22 @@ export function createFerry(scene, { onHorn }) {
     },
     deck: () => nearest.deck(),
     from: () => nearest.from(),
-    /** The fjord's ferry's state, and the island's as `island`. */
-    getState: () => ({ ...fjord.getState(), island: island.getState() }),
+    /** The fjord's ferry's state, the island's as `island` and the gorge's as `gorge`. */
+    getState: () => ({ ...fjord.getState(), island: island.getState(), gorge: gorge.getState() }),
     /**
      * For tests and screenshots: ties a ferry up at a dock at once, empty, with its ramp down: `at`
      * is the dock's index among FERRY_QUAYS (0 the head of the fjord, 1 the Lofoten coast, 2 the
-     * harbour, 3 the island).
+     * harbour, 3 the island, 4 the gorge's north landing and 5 its south one).
      */
     dock(at = 0) {
-      if (at >= 2) island.dock(at - 2);
+      if (at >= 4) gorge.dock(at - 4);
+      else if (at >= 2) island.dock(at - 2);
       else fjord.dock(at);
     },
-    /** For tests and screenshots: sends a ferry over from its far side now, with cars aboard (0 the fjord's, 1 the island's). */
+    /**
+     * For tests and screenshots: sends a ferry over from its far side now, with any cars aboard (0
+     * the fjord's, 1 the island's, 2 the gorge's).
+     */
     callIn(route = 0) {
       ferries[route].callIn();
     },

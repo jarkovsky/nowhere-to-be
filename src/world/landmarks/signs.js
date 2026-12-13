@@ -22,6 +22,7 @@ import {
   ROCKTOWN,
   FOOTHILLS,
   FOREST,
+  GORGE,
   CHATA,
   TUNNEL,
   SPAWN,
@@ -607,6 +608,41 @@ const paintPeakSign = paintVisit(ctx => {
   ctx.fillRect(-92, 0, 8, 72);
   ctx.fillStyle = '#7a4d2e';
   ctx.fillRect(-92, 10, 8, 12);
+});
+
+/**
+ * A dam's curved wall across a steep valley, the water high behind it and the sheet of the
+ * spillway down its middle, and a round tower on a crag above the water: to the gorge.
+ */
+const paintDamSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  // The valley's steep sides.
+  ctx.beginPath();
+  ctx.moveTo(-112, -60);
+  ctx.lineTo(-64, 74);
+  ctx.lineTo(-112, 74);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(112, -40);
+  ctx.lineTo(70, 74);
+  ctx.lineTo(112, 74);
+  ctx.fill();
+  // The wall, bowed a little, broad at its foot and level along its crest.
+  ctx.beginPath();
+  ctx.moveTo(-82, -6);
+  ctx.quadraticCurveTo(0, 6, 86, -6);
+  ctx.lineTo(70, 74);
+  ctx.quadraticCurveTo(0, 82, -64, 74);
+  ctx.closePath();
+  ctx.fill();
+  // The spillway's water down its middle, in the sign's brown.
+  ctx.fillStyle = '#7a4d2e';
+  ctx.fillRect(-12, 6, 24, 72);
+  ctx.fillStyle = '#f4ecd6';
+  // The round tower on its crag beyond, over the water.
+  ctx.fillRect(14, -66, 22, 50);
+  for (const x of [14, 26]) ctx.fillRect(x, -76, 10, 12);
+  ctx.fillRect(-4, -20, 58, 10);
 });
 
 /** A small steam engine seen side on, with a puff of steam over its chimney, for the foothills. */
@@ -1218,6 +1254,14 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       picture: paintShipSign,
       place: HARBOUR.pass,
     },
+    // And the road over the pass to the gorge, with a dam on it.
+    {
+      path: GORGE.road,
+      road: OUTER_ROAD,
+      half: GRAVEL_HALF_WIDTH + 2.4,
+      picture: paintDamSign,
+      place: GORGE.pass,
+    },
   ];
   // And the road up into the mountains, to the hut on the plateau, with a snowy peak on it.
   visits.push({
@@ -1249,6 +1293,15 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
   // The forest's hard trail leaves the lodge's yard between two signs of a car climbing a mountain.
   {
     const trail = TRACKS.find(track => track.id === 'forest-trail').path;
+    for (const side of [-1, 1]) {
+      const p = trail.offset(9, side * 4.6);
+      pictureSign(scene, parts, { ...p, yaw: Math.atan2(p.dx, p.dz) }, paintClimbSign, trail.at(60));
+    }
+  }
+
+  // The gorge's hard trail leaves the yard at the dam's far end between two signs of a car climbing a mountain.
+  {
+    const trail = TRACKS.find(track => track.id === 'gorge-trail').path;
     for (const side of [-1, 1]) {
       const p = trail.offset(9, side * 4.6);
       pictureSign(scene, parts, { ...p, yaw: Math.atan2(p.dx, p.dz) }, paintClimbSign, trail.at(60));

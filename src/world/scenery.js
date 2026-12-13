@@ -65,6 +65,8 @@ import {
   inFoothills,
   FOREST,
   inForest,
+  GORGE,
+  inGorge,
   inFjord,
   FARMS,
   VILLAGE,
@@ -137,6 +139,7 @@ import { foothillsIsClear, foothillsTakes } from './foothills.js';
 import { mountainsIsClear, mountainsTakes } from './mountains.js';
 import { MOUNTAINS as NORTH, inMountains } from './layout.js';
 import { forestByWay, forestIsClear, forestTakes } from './forest.js';
+import { gorgeByWay, gorgeIsClear, gorgeTakes } from './gorge.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
 import { createScatter } from './scatter.js';
@@ -362,7 +365,11 @@ function riverStrip(river, skip) {
  */
 /** True in one of the lands beyond the valley that has its own rivers, `margin` in from its fence. */
 const inOwnLand = (x, z, margin = 0) =>
-  inLakeland(x, z, margin) || inRocktown(x, z, margin) || inFoothills(x, z, margin) || inForest(x, z, margin);
+  inLakeland(x, z, margin) ||
+  inRocktown(x, z, margin) ||
+  inFoothills(x, z, margin) ||
+  inForest(x, z, margin) ||
+  inGorge(x, z, margin);
 
 function buildRipples(scene) {
   const random = createRandom(6113);
@@ -540,6 +547,28 @@ function buildWater(scene) {
     basin.position.set(pool.x, pool.level, pool.z);
     basin.receiveShadow = true;
     scene.add(basin);
+  }
+
+  // The gorge's reservoir: one sheet of water at its level over the whole of its winding valley,
+  // cut off along the dam's upstream face; the ground hides the rest.
+  {
+    const { level, dam } = GORGE;
+    const sheet = new THREE.Shape();
+    const x0 = GORGE.x - GORGE.half - GORGE.radius + 30;
+    const [z0, z1] = [GORGE.z - GORGE.radius + 40, GORGE.z + GORGE.radius - 60];
+    const face = Array.from({ length: 13 }, (_, k) =>
+      dam.at(lerp(dam.from - 0.06, dam.to + 0.06, k / 12), -dam.half + 0.2),
+    );
+    sheet.moveTo(x0, -z0);
+    sheet.lineTo(face[0].x, -z0);
+    for (const p of face) sheet.lineTo(p.x, -p.z);
+    sheet.lineTo(face.at(-1).x, -z1);
+    sheet.lineTo(x0, -z1);
+    sheet.lineTo(x0, -z0);
+    const water = new THREE.Mesh(new THREE.ShapeGeometry(sheet).rotateX(-Math.PI / 2), lakeMaterial);
+    water.position.y = level;
+    water.receiveShadow = true;
+    scene.add(water);
   }
 
   // The creek: a ribbon of water following the bed, stopping where it meets the lake.
@@ -1811,7 +1840,8 @@ function buildPeaks(scene) {
       // Nor in the mountains in the north, with their own ring of peaks.
       !inMountains(cx, cz, -(radius + 60)) &&
       (Math.abs(cx - FOREST.x) > FOREST.half[0] + radius + 40 ||
-        Math.abs(cz - FOREST.z) > FOREST.half[1] + radius + 40);
+        Math.abs(cz - FOREST.z) > FOREST.half[1] + radius + 40) &&
+      GORGE.outside(cx, cz) > radius + 60;
     const height = 140 + random() * 150;
     const base = naturalHeight(cx, cz) - 18;
     const ridges = 3 + Math.floor(random() * 3);
@@ -2717,6 +2747,183 @@ function buildHarbourScenery(scatter, obstacles) {
 }
 
 /**
+ * The gorge's own trees, undergrowth and stones, wherever it has cleared the valley's away (see
+ * gorgeTakes): mixed woods on the steep sides of the valley in autumn colours, oaks and beeches
+ * turned gold, copper and red among spruces and birches, pines on the rocky faces and the crag,
+ * and beyond the fence the woods climbing the mountains, thinning out as they go. Nothing stands on
+ * a way, in the water or on a site (see gorgeIsClear); trees on ground too steep for a car are not
+ * solid, where none could reach them but by sliding down; and no two solid trunks or boulders are
+ * so far apart that a car could be wedged between them. They have numbers of their own, so they
+ * move nothing else.
+ */
+function buildGorgeScenery(scatter, obstacles) {
+  const landRandom = createRandom(6431);
+  const tinted = name => {
+    const [h, s, l, dh, ds, dl] = TINTS[name];
+    const [a, b, c] = [landRandom() - 0.5, landRandom() - 0.5, landRandom() - 0.5];
+    return new THREE.Color().setHSL(h + a * 2 * dh, s + b * 2 * ds, l + c * 2 * dl);
+  };
+  const steep = (x, z) => {
+    const h = terrainHeight(x, z);
+    return Math.hypot(terrainHeight(x + 1.5, z) - h, terrainHeight(x, z + 1.5) - h) / 1.5;
+  };
+  // In the neck the road comes in by, the fence runs along its sides.
+  const byFence = (x, z) => {
+    const { s, distance } = GORGE.road.nearest(x, z);
+    const neck = s > GORGE.neck.from - 20 && s < GORGE.neck.to + 30 ? distance - GORGE.neck.width : Infinity;
+    const beyond = Math.min(GORGE.outside(x, z), neck);
+    return beyond > -7 && beyond < 5.8;
+  };
+  const cells = new Map();
+  const key = (x, z) => `${Math.floor(x / 8)},${Math.floor(z / 8)}`;
+  const nearby = (x, z) => {
+    const found = [];
+    const [cx, cz] = [Math.floor(x / 8), Math.floor(z / 8)];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) found.push(...(cells.get(`${cx + i},${cz + j}`) ?? []));
+    return found;
+  };
+  const roomy = (x, z, radius) =>
+    nearby(x, z).every(o => {
+      const gap = Math.hypot(x - o.x, z - o.z) - radius - o.radius;
+      return gap > 5.6 || gap < 0.6;
+    });
+  const stand = (x, z, radius) => {
+    const k = key(x, z);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push({ x, z, radius });
+  };
+  const pines = [];
+  const rounds = [];
+  const birches = [];
+  const under = [];
+  const solid = [];
+  const step = 6;
+  const [x0, x1] = [GORGE.x - GORGE.half - GORGE.radius - 140, GORGE.x + GORGE.half + GORGE.radius + 140];
+  const [z0, z1] = [GORGE.z - GORGE.radius - 60, GORGE.z + GORGE.radius + 200];
+  for (let gx = x0; gx < x1; gx += step) {
+    for (let gz = z0; gz < z1; gz += step) {
+      const x = gx + (landRandom() - 0.5) * step * 0.9;
+      const z = gz + (landRandom() - 0.5) * step * 0.9;
+      const [chance, kind, size, turn, more] = [landRandom(), landRandom(), landRandom(), landRandom(), landRandom()];
+      if (!gorgeTakes(x, z) || GORGE.road.isNear(x, z, 12)) continue;
+      const inside = inGorge(x, z, 4);
+      const h = terrainHeight(x, z);
+      const slope = steep(x, z);
+      // Open ground on the plateau here and there, and the woods thinning out up the mountains.
+      const glade =
+        smoothstep(fractalNoise(x / 110 + 2.7, z / 110 + 4.3, 2, 6433), 0.58, 0.72) * (slope < 0.4 ? 1 : 0.3);
+      const high = inside ? 0 : smoothstep(h, 150, 200);
+      if (chance < glade * 0.8 + high + (inside ? 0 : 0.2) || slope > 1.7) {
+        if (inside && more < 0.2 && gorgeIsClear(x, z, 0.5))
+          under.push({ x, z, scale: 0.5 + size * 0.5, rotation: turn * 6.3, tint: 'bracken' });
+        continue;
+      }
+      if (inside && (byFence(x, z) || !gorgeIsClear(x, z, 0.6))) {
+        // The rocky faces too steep to climb keep their trees, which no car can be wedged against.
+        if (slope < 0.75 || gorgeByWay(x, z, 9) || GORGE.waterOut(x, z) < 3) continue;
+      }
+      const wall = slope > 0.75;
+      const scale = inside && gorgeByWay(x, z, 10) ? 0.85 + size * 0.4 : 1 + size * 0.75;
+      if (inside && !wall) {
+        if (!roomy(x, z, 0.3 * scale)) continue;
+        stand(x, z, 0.3 * scale);
+      }
+      const tree = { x, z, scale, rotation: turn * 6.3, solid: inside && !wall };
+      // Pines on the rocky faces, spruces in the hollows, and broadleaves turned for the autumn.
+      const rocky = smoothstep(slope, 0.6, 1.1);
+      if (kind < 0.12 + 0.5 * rocky) pines.push({ ...tree, sx: 0.9, sy: 0.95 + more * 0.3, tint: 'pine' });
+      else if (kind < 0.3 + 0.3 * rocky) pines.push({ ...tree, sx: 0.85, sy: 1.15 + more * 0.25, tint: 'spruce' });
+      else if (kind < 0.4) birches.push({ ...tree, scale: scale * 0.9 });
+      else {
+        const roll = landRandom();
+        rounds.push({
+          ...tree,
+          tint: roll < 0.3 ? 'beech' : roll < 0.55 ? 'yellow' : roll < 0.8 ? 'orange' : roll < 0.9 ? 'red' : 'green',
+        });
+      }
+      if (inside && !wall && more < 0.4) {
+        const [ux, uz] = [x + (landRandom() - 0.5) * 5, z + (landRandom() - 0.5) * 5];
+        if (gorgeIsClear(ux, uz, 0.5))
+          under.push({
+            x: ux,
+            z: uz,
+            scale: 0.4 + landRandom() * 0.4,
+            rotation: landRandom() * 6.3,
+            tint: more < 0.2 ? 'bush' : 'bracken',
+          });
+      }
+    }
+  }
+  const leaves = foliageMaterial('crowns');
+  scatter.add({
+    geometry: pineGeometry(true),
+    far: pineGeometry(false),
+    near: PINE_DETAIL,
+    cell: FAR_CELL,
+    material: leaves,
+    items: pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
+  });
+  const round = roundTreeGeometry();
+  scatter.add({
+    geometry: round,
+    far: round,
+    cell: FAR_CELL,
+    material: leaves,
+    items: rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
+  });
+  const birch = birchGeometry();
+  scatter.add({
+    geometry: birch,
+    far: birch,
+    cell: FAR_CELL,
+    material: leaves,
+    items: birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.6 ? 'yellow' : 'birch') })),
+  });
+  scatter.add({
+    geometry: bushGeometry(),
+    near: UNDERGROWTH_RANGE,
+    shadows: false,
+    material: leaves,
+    items: under.map(bush => ({ matrix: placed({ ...bush, sy: 0.6 }, 0.15), color: tinted(bush.tint) })),
+  });
+  for (const tree of [...pines, ...rounds, ...birches]) {
+    if (tree.solid) solid.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
+  }
+  obstacles.push(...solid);
+
+  // Grey boulders on the plateau and at the foot of the faces, solid if big, and a long way from
+  // anything driven on.
+  const shapes = mossyStones();
+  const boulders = [];
+  const area = (2 * GORGE.half + 2 * GORGE.radius) * 2 * GORGE.radius;
+  for (let i = 0; i < area / 1100; i++) {
+    const x = GORGE.x + (landRandom() - 0.5) * 2 * (GORGE.half + GORGE.radius - 8);
+    const z = GORGE.z + (landRandom() - 0.5) * 2 * (GORGE.radius - 8);
+    const size = 0.6 + landRandom() ** 2 * 1.8;
+    const rock = { x, z, scale: size, rotation: landRandom() * 6.3, tilt: (landRandom() - 0.5) * 0.3, sx: 1.3 };
+    const shape = Math.floor(landRandom() * shapes.length);
+    const shade = 0.78 + landRandom() * 0.14;
+    if (!inGorge(x, z, 8) || !gorgeIsClear(x, z, 4 + size) || steep(x, z) > 0.6) continue;
+    if (byFence(x, z) || !roomy(x, z, size * 1.05)) continue;
+    const matrix = placed(rock, 0.18);
+    boulders.push({ matrix, color: new THREE.Color().setScalar(shade), shape });
+    if (size > 0.9) {
+      obstacles.push({ x, z, radius: size * 1.05, climb: boulderClimb(shapes[shape], matrix.elements) });
+      stand(x, z, size * 1.05);
+    }
+  }
+  scatter.add({
+    geometry: shapes,
+    far: shapes[0],
+    near: ROCK_DETAIL,
+    cell: FAR_CELL,
+    material: rockMaterial,
+    items: boulders,
+    stones: true,
+  });
+}
+
+/**
  * Split-rail fence around the valley, and round the Lofoten coast wherever that is on land, and
  * low posts beside the trail.
  */
@@ -2735,7 +2942,8 @@ function buildFences(scene, scatter) {
         !(inFoothills(x, z, -4) && FOOTHILLS.road.isNear(x, z, 170)) &&
         !(inMountains(x, z, -4) && NORTH.road.isNear(x, z, 60)) &&
         !(inForest(x, z, -4) && FOREST.road.isNear(x, z, 170)) &&
-        !(inHarbour(x, z, -4) && HARBOUR.road.isNear(x, z, 170)),
+        !(inHarbour(x, z, -4) && HARBOUR.road.isNear(x, z, 170)) &&
+        !(inGorge(x, z, -4) && GORGE.road.isNear(x, z, 60)),
     },
     ...[LAKELAND, ROCKTOWN, FOOTHILLS].map(land => ({
       x: land.x,
@@ -2751,6 +2959,30 @@ function buildFences(scene, scatter) {
         return [x, z];
       },
       kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4,
+    },
+    // The gorge's, round its capsule, but not inside the valley's own nor across the neck where its
+    // road comes in.
+    {
+      length: GORGE.fenceLength(1.8),
+      point: t => {
+        const { x, z } = GORGE.fenceAt(t, 1.8);
+        return [x, z];
+      },
+      kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4 && !GORGE.road.isNear(x, z, 24),
+    },
+    // And up both sides of the neck its road comes in by, from the valley's fence to its own.
+    {
+      outline: [1, -1].flatMap(side => {
+        const { road, neck } = GORGE;
+        const steps = Math.ceil((neck.to - neck.from + 20) / 5);
+        return Array.from({ length: steps + 1 }, (_, k) => {
+          const t = side > 0 ? k / steps : 1 - k / steps;
+          const p = road.offset(lerp(neck.from - 20, neck.to, t), side * (neck.width + 1.8));
+          return [p.x, p.z];
+        });
+      }),
+      kept: (x, z) =>
+        Math.hypot(x, z) > VALLEY_RADIUS + 4 && GORGE.outside(x, z) > 1.8 && !GORGE.road.isNear(x, z, GORGE.neck.width),
     },
     // Not across the water, where nothing can be driven in any case.
     {
@@ -3113,7 +3345,7 @@ function keptInValley(o) {
   if (o.x !== undefined) return grows(o.x, o.z);
   const [x, z] = [(o.ax + o.bx) / 2, (o.az + o.bz) / 2];
   if (lakelandTakes(x, z) || rocktownTakes(x, z) || foothillsTakes(x, z) || tunnelTakes(x, z)) return false;
-  if (mountainsTakes(x, z) || forestTakes(x, z) || eastTook(x, z)) return false;
+  if (mountainsTakes(x, z) || forestTakes(x, z) || eastTook(x, z) || gorgeTakes(x, z)) return false;
   return !desertTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
 }
 
@@ -3218,6 +3450,9 @@ function* scenerySlices(parent, later = null) {
   // The forest is long and narrow, so how far off it is goes by its own outline.
   const forestReach = { x: FOREST.x, z: FOREST.z, radius: Math.hypot(...FOREST.half), beyond: FOREST.outside };
   far('forest', forestReach, ownObstacles, anywhere, list => buildForestScenery(own, list));
+  // The gorge's goes by its own outline too.
+  const gorgeReach = { x: GORGE.x, z: GORGE.z, radius: GORGE.half + GORGE.radius, beyond: GORGE.outside };
+  far('gorge', gorgeReach, ownObstacles, anywhere, list => buildGorgeScenery(own, list));
   // The harbour's lies in a box on the coast, beyond the valley's mountains.
   const [hx0, hx1, hz0, hz1] = HARBOUR_SCENERY;
   const harbourReach = {

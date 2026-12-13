@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { runInSlices, runToEnd } from '../src/core/slices.js';
 import { buildLandmarks, fromStart, landmarkCensus } from '../src/world/landmarks/index.js';
 import { FAR, NEAR, createLater } from '../src/world/later.js';
-import { CAMP, FOOTHILLS, FOREST, LAKELAND, LOFOTEN, MOUNTAINS, ROCKTOWN, SPAWN } from '../src/world/layout.js';
+import { CAMP, FOOTHILLS, FOREST, GORGE, LAKELAND, LOFOTEN, MOUNTAINS, ROCKTOWN, SPAWN } from '../src/world/layout.js';
 import { buildScenery } from '../src/world/scenery.js';
 
 /** The obstacles as a list that two builds of the same things give alike, whatever order they were built in. */
@@ -137,7 +137,7 @@ test('the far landmarks are left for later, work without them meanwhile and are 
 });
 
 test('the lands beyond the valley are left for later, and their obstacles join the rest when built', () => {
-  // The mountains, the forest and the harbour aren't round, so they say how far off they are by their own outlines (see later.js).
+  // The mountains, the forest, the harbour and the gorge aren't round, so they say how far off they are by their own outlines (see later.js).
   const mountains = {
     beyond: (x, z) => {
       const { a, c } = MOUNTAINS.local(x, z);
@@ -147,12 +147,13 @@ test('the lands beyond the valley are left for later, and their obstacles join t
   const forest = { beyond: FOREST.outside };
   // The harbour's pines are scattered over a box on the coast.
   const harbour = { beyond: (x, z) => Math.hypot(Math.max(960 - x, 0, x - 1330), Math.max(-470 - z, 0, z - 480)) };
-  const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN, mountains, forest, harbour];
+  const gorge = { beyond: GORGE.outside };
+  const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN, mountains, forest, harbour, gorge];
   const added = [];
   const later = createLater((root, more) => added.push(...more));
   const scenery = buildScenery(new THREE.Scene(), later);
   // The scenery of the lands that can't be made out from the start, and the grass of the three with grass of their own.
-  assert.equal(later.count(), 9, later.order(SPAWN.x, SPAWN.z).join());
+  assert.equal(later.count(), 10, later.order(SPAWN.x, SPAWN.z).join());
   for (const land of LANDS) {
     const away = start =>
       land.beyond ? land.beyond(start.x, start.z) : Math.hypot(land.x - start.x, land.z - start.z) - land.radius;

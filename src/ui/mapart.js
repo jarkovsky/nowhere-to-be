@@ -23,10 +23,12 @@ const {
   FOOT_TOWN,
   FOOTHILLS,
   FOREST,
+  GORGE,
   GRAVEL,
   inFjord,
   inFoothills,
   inForest,
+  inGorge,
   inLakeland,
   inRocktown,
   LAKE,
@@ -86,6 +88,8 @@ MAP_INSETS.push({
   half: MOUNTAINS.half + MOUNTAINS.radius + 44,
   px: 1024,
 });
+/** The gorge's, a square round its capsule. */
+MAP_INSETS.push({ id: 'gorge', x: GORGE.x, z: GORGE.z, half: GORGE.half + GORGE.radius + 44, px: 1024 });
 /** The harbour, and the island out across the sea from it. */
 MAP_INSETS.push(
   { id: 'harbour', x: HARBOUR.x, z: HARBOUR.z, half: HARBOUR.radius + 44, px: 1024 },
@@ -111,6 +115,14 @@ const FENCES = [
   },
 ];
 FENCES.push(...mountainFences());
+/** The gorge's, round its capsule, but for where its road comes in from the valley. */
+FENCES.push({
+  x: GORGE.x,
+  z: GORGE.z,
+  outline: Array.from({ length: 480 }, (_, k) => GORGE.fenceAt(k / 480)),
+  has: (x, z) => GORGE.outside(x, z) < 0,
+  gorge: true,
+});
 
 /**
  * The harbour's fence and the island's, as outlines turned the same way round as the circles, so
@@ -528,6 +540,23 @@ export const PLACE_ICONS = {
     name: 'Lookout tower',
     color: BROWN,
     d: 'M2.5 20.5h19M8 20.5l2-11.5h4l2 11.5M8.5 9h7L12 4.5ZM9.3 13h5.4M8.6 17h6.8',
+  },
+  // The gorge: the dam's curved wall with the spillway down its middle, the castle's round tower
+  // on its crag, and the chain ferry's pontoon on its cable over the water.
+  gorge: {
+    name: 'Orlík',
+    color: SLATE,
+    d: 'M2.5 20.5h19M3.5 6.5q8.5 2 17 0M5 6.5l2.5 14M19 6.5l-2.5 14M10.5 7.5v13M13.5 7.5v13',
+  },
+  'gorge-castle': {
+    name: 'Zvíkov',
+    color: BROWN,
+    d: 'M2.5 20.5l3-5h13l3 5M7 15.5v-5h10v5M10 10.5V3.5h4v7M10 3.5V2.5M14 3.5V2.5M7 10.5V9M17 10.5V9',
+  },
+  'gorge-ferry': {
+    name: 'Chain ferry',
+    color: BLUE,
+    d: 'M2.5 9.5h19M5.5 13.5h13l-1.5 2.5h-10ZM9 13.5v-2.5h3v2.5M2.5 19.5q2.4-1.6 4.75 0t4.75 0 4.75 0 4.75 0',
   },
   // The harbour: a ship on the water for its town, a stack of containers on the quay, a ship on
   // the slipway under its crane, and the lighthouse; the island's town, and its volcano.
@@ -1312,6 +1341,10 @@ const foothillsShows = (x, z) =>
 const forestShows = (x, z) =>
   smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(FOREST.outside(x, z), 2, 40));
 
+/** And the gorge's. */
+const gorgeShows = (x, z) =>
+  smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(GORGE.outside(x, z), 2, 40));
+
 /**
  * And the mountains', clear but for their capsule and the neck down to the valley, which is
  * asked about only near the neck.
@@ -1327,6 +1360,27 @@ const mountainsShows = (x, z) => {
   }
   return smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(off, 2, 40));
 };
+
+/** The gorge's picture's place and how it is painted (see regions): its reservoir is its still water. */
+function gorgeRegion() {
+  const inset = MAP_INSETS.find(({ id }) => id === 'gorge');
+  const box = {
+    x0: inset.x - inset.half,
+    x1: inset.x + inset.half,
+    z0: inset.z - inset.half,
+    z1: inset.z + inset.half,
+  };
+  return {
+    x0: box.x0,
+    z0: box.z0,
+    size: 2 * inset.half,
+    px: inset.px,
+    fade: () => 0,
+    shows: gorgeShows,
+    fences: FENCES.filter(fence => fence.gorge),
+    boxes: [{ ...box, only: (x, z) => inGorge(x, z, 2) }],
+  };
+}
 
 /** The mountains' picture's place and how it is painted (see regions): it has no still water, only ice. */
 function mountainsRegion() {
@@ -1741,6 +1795,14 @@ function* paintPicture() {
   ]) {
     insets.push({ ...inset, x0: region.x0, z0: region.z0, size: region.size, canvas: yield* paintRegion(region) });
   }
+  const gorge = gorgeRegion();
+  insets.push({
+    ...MAP_INSETS.find(({ id }) => id === 'gorge'),
+    x0: gorge.x0,
+    z0: gorge.z0,
+    size: gorge.size,
+    canvas: yield* paintRegion(gorge),
+  });
   // The mountains' last.
   const mountains = mountainsRegion();
   insets.push({

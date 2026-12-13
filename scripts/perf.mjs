@@ -186,6 +186,14 @@ const PLACES = [
     'forest canal pool',
     'const F = L.FOREST; const p = F.tracks.towpath.at(F.tracks.towpath.length - 40); g.teleport(p.x, p.z, Math.atan2(-(F.pool.x - p.x), -(F.pool.z - p.z)))',
   ],
+  [
+    'gorge dam',
+    'const r = L.GORGE.road; const p = r.at(L.GORGE.dam.road.from - 20); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'gorge castle',
+    'const t = L.GORGE.tracks.castle; const p = t.at(L.GORGE.cobbles.from - 20); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
   ['harbour town', 'const p = L.HARBOUR.road.at(330); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   ['harbour quay', 'const p = L.HARBOUR.quayside.at(200); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   ['harbour cranes', 'g.teleport(L.HARBOUR.front - 22, L.HARBOUR.berths[0].z - 10, Math.atan2(-1, 0.3))'],

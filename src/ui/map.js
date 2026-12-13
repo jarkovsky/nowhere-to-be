@@ -7,6 +7,7 @@ import {
   FERRY_LANE,
   FOOTHILLS,
   FOREST,
+  GORGE,
   HARBOUR,
   HARBOUR_LANE,
   ISLAND,
@@ -165,6 +166,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       })),
       { x: HARBOUR.x, z: HARBOUR.z, radius: HARBOUR.radius },
       { x: ISLAND.x, z: ISLAND.z, radius: ISLAND.radius },
+      // The gorge's capsule, as a row of discs from west to east.
+      ...[-1, -0.5, 0, 0.5, 1].map(k => ({ x: GORGE.x + k * GORGE.half, z: GORGE.z, radius: GORGE.radius })),
     ];
     let best = null;
     for (const { x, z, radius } of discs) {
