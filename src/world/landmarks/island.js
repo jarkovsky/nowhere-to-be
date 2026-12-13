@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { ISLAND, ISLAND_QUAY, SEA, TRACKS } from '../layout.js';
 import { ISLAND_RAILS } from '../island.js';
 import { terrainHeight } from '../terrain.js';
@@ -50,12 +51,20 @@ function stack(parts, random, { x, z, radius, height }) {
 }
 
 /** Everything of the island built here (see the top of this file), into `group`, with its solid parts added to `obstacles`. */
-export function buildIsland(group, obstacles) {
+export const buildIsland = (group, obstacles) => runToEnd(islandSlices(group, obstacles));
+
+/** Builds the island as buildIsland does, yielding between its parts so it can be built a slice at a time (see core/slices.js). */
+export function* islandSlices(group, obstacles) {
   // Its gravel roads and its tracks, in one mesh, drawn only where the island can be seen (see
   // buildGravelRoads).
-  const roads = [ISLAND.loop, ISLAND.townStreet, ISLAND.quayRoad].flatMap(gravelRoad).map(mesh => mesh.geometry);
+  const roads = [];
+  for (const road of [ISLAND.loop, ISLAND.townStreet, ISLAND.quayRoad]) {
+    roads.push(...gravelRoad(road).map(mesh => mesh.geometry));
+    yield 'road';
+  }
   const tracks = TRACKS.filter(track => track.laid === 'island').flatMap(trackGeometries);
   group.add(ribbonMesh(mergeGeometries([...roads, ...tracks])));
+  yield 'tracks';
   const parts = new PartsBuilder({ bevel: 0.04 });
   quayEdges(parts, obstacles, ISLAND.edges);
   rampKerbs(parts, obstacles, ISLAND_QUAY);
@@ -75,6 +84,7 @@ export function buildIsland(group, obstacles) {
     });
   }
   group.add(parts.mesh());
+  yield 'quays';
   const fences = createFences();
   for (const line of fenceLengths(ISLAND_RAILS)) fences.add(line.map(({ x, z }) => ({ x, y: terrainHeight(x, z), z })));
   group.add(fences.mesh());

@@ -5,6 +5,7 @@
 // another, which light up at night; the smoke from three chimneys is a third.
 import * as THREE from 'three';
 import { smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
@@ -351,19 +352,25 @@ function pubBuilding(parts, glow, frame, obstacles, trees) {
   for (const tree of trees) obstacles.push({ ...tree, radius: 1.7 });
 }
 
-export function buildFootHouses(group, obstacles) {
+export const buildFootHouses = (group, obstacles) => runToEnd(footHousesSlices(group, obstacles));
+
+/** Builds the village's houses as buildFootHouses does, yielding between them so they can be built a slice at a time (see core/slices.js). */
+export function* footHousesSlices(group, obstacles) {
   const parts = new PartsBuilder();
   const glow = new PartsBuilder();
   const smokes = [];
-  houses.forEach((site, i) => {
+  for (const [i, site] of houses.entries()) {
     const built = house(parts, glow, site, SPECS[i], i);
     obstacles.push(built.box);
     if (built.smoke) smokes.push(built.smoke);
-  });
+    if (i % 2 === 1) yield 'houses';
+  }
   const churchFrame = framer(church);
   churchBuilding(parts, glow, churchFrame);
   obstacles.push(churchyard(parts, churchFrame));
+  yield 'church';
   pubBuilding(parts, glow, framer(pub), obstacles, []);
+  yield 'pub';
   group.add(parts.mesh());
   const lit = createGlowMaterial();
   group.add(glow.mesh({ material: lit, castShadow: false }));

@@ -7,6 +7,7 @@
 // back and the work starts again.
 import * as THREE from 'three';
 import { clamp, createRandom, fractalNoise, valueNoise } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { createSteering, steer } from '../../core/steering.js';
 import { chassisPose } from '../../core/suspension.js';
 import { vehicleParts } from '../../vehicles/car.js';
@@ -878,7 +879,10 @@ function nearStalks(items, geometry, range, crop) {
  * `route`, in the order the machine cuts them, so starting the draw range at a later cell hides
  * those cut so far. Without a route it is one lane, never cut.
  */
-export function standingCrop(plot, point, route, stand) {
+export const standingCrop = (plot, point, route, stand) => runToEnd(standingCropSlices(plot, point, route, stand));
+
+/** Builds a standing crop as standingCrop does, yielding every few cells so it can be built a slice at a time (see core/slices.js). */
+export function* standingCropSlices(plot, point, route, stand) {
   const lanes = route ?? { lanes: 1, width: plot.x1 - plot.x0, length: plot.z1 - plot.z0, way: () => 1 };
   const random = createRandom(Math.round(plot.x0 * 31 + plot.z1 * 17));
   const crop = cropCorners(point);
@@ -990,7 +994,8 @@ export function standingCrop(plot, point, route, stand) {
 
   const starts = [];
   let along = [];
-  cellsInOrder(plot, lanes, CROP_CELL).forEach(([x0, x1, za, zb], index) => {
+  for (const [index, [x0, x1, za, zb]] of cellsInOrder(plot, lanes, CROP_CELL).entries()) {
+    if (index % 6 === 5) yield 'crop';
     lane = Math.floor(index / perLane);
     way = lanes.way(lane);
     const k = index % perLane;
@@ -1011,7 +1016,7 @@ export function standingCrop(plot, point, route, stand) {
         crop.quad(top(xm, a), top(xb, a), top(xb, b), top(xm, b));
       }
     }
-    if (k < perLane - 1) return;
+    if (k < perLane - 1) continue;
     // The edges of the lane, with its last cell, so they are drawn until it is all cut: the
     // near side stands at the edge of the field or of the lane cut before it, the end the
     // machine comes in from slides along in front of its cutter, and the far end.
@@ -1035,7 +1040,7 @@ export function standingCrop(plot, point, route, stand) {
       halfRows.map(x => top(x, far)),
       [0, way],
     );
-  });
+  }
   starts.push(crop.count);
   const { material, uniforms } = cropMaterial(point, { height: stand.height, laid: stand.laid });
   const mesh = new THREE.Mesh(cropGeometry(crop.buffers), material);
@@ -1097,6 +1102,7 @@ export function standingCrop(plot, point, route, stand) {
     }
   };
   for (lane = 0; lane < lanes.lanes; lane++) {
+    yield 'stalks';
     way = lanes.way(lane);
     const x0 = plot.x0 + lane * lanes.width;
     const x1 = x0 + lanes.width;

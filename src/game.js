@@ -72,7 +72,7 @@ import {
 import { SHADOW_LAYER } from './world/scatter.js';
 import { buildSceneryInSlices } from './world/scenery.js';
 import { createSecrets } from './world/secrets.js';
-import { FAR } from './world/sight.js';
+import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
 import { createSurfaces } from './world/surfaces.js';
 import { updateTrample } from './world/trample.js';
 import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './world/terrain.js';
@@ -150,6 +150,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   scene.background = new THREE.Color('#dce5da');
   scene.fog = new THREE.FogExp2('#dce5da', 0.0016);
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, FAR);
+  // What the haze hides, left out of each frame while it is drawn (see hideLostInHaze in world/sight.js).
+  const hazed = [];
   const { ambient, sun } = createLights(scene);
 
   const journal = createJournal(readStorage());
@@ -445,19 +447,17 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   let playedAt = -Infinity;
   const SETTLING = 2500;
 
-  /** Calls `callback` when the page next has nothing else to do, or within a second at most. */
-  const whenIdle = callback =>
-    window.requestIdleCallback ? window.requestIdleCallback(callback, { timeout: 1000 }) : setTimeout(callback, 50);
-
   /**
-   * Builds the places far from the start that are still waiting, one each time the page has nothing
-   * else to do, the nearest to the car first: on the title, and once the game has been played for a
-   * moment.
+   * Builds the places far from the start that are still waiting, in the time left once a frame that
+   * began at `began` is drawn, the nearest to the car first: a few milliseconds a frame while
+   * driving, more when frames come half as often, as on the title, and nothing for the first
+   * moments of driving. So building them never holds up a frame for long, in any browser.
    */
-  function buildLater() {
-    const wait = playedAt + SETTLING - performance.now();
-    if (wait > 0) setTimeout(() => whenIdle(buildLater), wait);
-    else if (later.next(state.x, state.z)) whenIdle(buildLater);
+  function buildLater(began) {
+    if (!later.count() || performance.now() < playedAt + SETTLING) return;
+    const spent = performance.now() - began;
+    const budget = mode === 'driving' ? clamp(12 - spent, 2, 6) : clamp(26 - spent, 4, 16);
+    later.step(state.x, state.z, budget);
   }
 
   /**
@@ -1127,6 +1127,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         day: atmosphere.getState().day,
       });
       sound.rotor(0, 0);
+      buildLater(now);
       return;
     }
     clock += dt;
@@ -1388,7 +1389,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (later.count()) later.near(camera.position.x, camera.position.z);
     minimap.update(now);
     // After the camera has moved, so the scenery around it is filled in for where it is now, and
-    // the landmarks out of its view are left out of the frame.
+    // the landmarks out of its view are left out of the frame, as is what the haze hides.
+    lookThroughHaze(scene.fog.density, camera);
     scenery.update(dt, camera, sun);
     landmarks.show(camera);
 
@@ -1411,8 +1413,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       planes.engineSound(camera.position),
     ].reduce((a, b) => (b.level > a.level ? b : a));
     sound.rotor(mode === 'title' ? 0 : rotor.level, rotor.rate, rotor.plane);
+    // The cars, animals and people far off in the haze, and the parts of landmarks, are left out
+    // while the frame is drawn.
+    hideLostInHaze(scene.children, landmarks, hazed);
     renderer.render(scene, camera);
+    showAgain(hazed);
     if (!UNCAPPED) adaptResolution(frameMs, dt, targetFps);
+    buildLater(now);
   }
 
   // --- Start -------------------------------------------------------------------------------
@@ -1447,8 +1454,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   canPlay = true;
   touchScreen = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   ui.ready(touchScreen);
-  // The places far from the start are built while the title waits, a few at a time (see buildLater).
-  whenIdle(buildLater);
+  // The places far from the start are built from the next frame on, while the title waits, a slice at a time (see buildLater).
   // And cruise control is on, so the car drives itself and the tilt steers it.
   if (touchScreen && !controls.cruise) toggleCruise();
   requestAnimationFrame(frame);

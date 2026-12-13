@@ -8,6 +8,7 @@
 // sledge hitched behind. The refuge is a small stone and timber hut with a bench and a woodpile.
 import * as THREE from 'three';
 import { damp, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, bevelledBox, gableEnds, gableRoof } from '../build.js';
 import { createGlowMaterial, createSmokes, GLASS, TRIM } from './footkit.js';
@@ -139,7 +140,8 @@ export function logCourse(parts, length, depth, y, k, logs = LOGS) {
   }
 }
 
-function buildHotelBody(parts, glow) {
+// Built in slices (see core/slices.js), a few of its parts at a time.
+function* buildHotelBody(parts, glow) {
   const { length: L, depth: D } = HOTEL;
   const { stone, eave, ridge, course } = STOREY;
   const [hx, hz] = [L / 2, D / 2];
@@ -177,6 +179,7 @@ function buildHotelBody(parts, glow) {
         z: side * (hz + 0.02),
       });
   }
+  yield 'stone';
   // The logs, course on course, every other one standing out a little further, and at the corners
   // the ends of the logs of one wall and then the other, crossing.
   const beamTop = stone + 0.24;
@@ -188,6 +191,7 @@ function buildHotelBody(parts, glow) {
   // The band where the second floor meets the first.
   parts.box(L + 0.3, 0.16, D + 0.3, BEAM, { y: 6.55 });
 
+  yield 'logs';
   // The windows. On the logs, each is set on the outer of the two faces.
   const logFace = 0.1;
   const lit = (n, k) => (n * 7 + k * 3) % 9 !== 4;
@@ -216,6 +220,7 @@ function buildHotelBody(parts, glow) {
     }
   }
 
+  yield 'windows';
   // The front door, under a porch on two posts, up a stone step.
   const door = hz;
   parts.box(1.5, 2.1, 0.1, BEAM, { y: 1.35, z: door + 0.02 });
@@ -268,6 +273,7 @@ function buildHotelBody(parts, glow) {
     }
   }
 
+  yield 'balcony';
   // The roof, with three dormers in each slope and two chimneys through its ridge.
   const roof = snowyRoof(parts, { length: L, depth: D, eave, ridge, overhang: 1.0, snow: 0.5 });
   const rise = (ridge - eave) / hz;
@@ -484,14 +490,19 @@ function dogGeometries() {
 }
 
 /** The hotel at the end of the road. */
-export function buildAlpineHut(group, obstacles) {
+export const buildAlpineHut = (group, obstacles) => runToEnd(alpineHutSlices(group, obstacles));
+
+/** Builds the hotel as buildAlpineHut does, yielding between its parts so it can be built a slice at a time (see core/slices.js). */
+export function* alpineHutSlices(group, obstacles) {
   const y0 = terrainHeight(HOTEL.x, HOTEL.z);
   const parts = new PartsBuilder({ bevel: 0.04 });
   const glow = new PartsBuilder();
-  const { chimneys } = buildHotelBody(parts, glow);
+  const { chimneys } = yield* buildHotelBody(parts, glow);
+  yield 'body';
   buildGear(parts);
   buildTerrace(parts);
   buildSnowcat(parts, glow);
+  yield 'gear';
   const place = mesh => {
     mesh.position.set(HOTEL.x, y0, HOTEL.z);
     mesh.rotation.y = HOTEL.rotation;
