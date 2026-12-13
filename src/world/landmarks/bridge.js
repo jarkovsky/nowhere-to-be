@@ -104,7 +104,15 @@ function timberBridge(bridge, parts, obstacles, random) {
     // others carry the planks right on their tops.
     const top = deck(along) - (bridge === BRIDGES[0] ? 0.5 : 0.16);
     const ground = Math.min(terrainHeight(p.x, p.z), top - 1);
-    parts.box(bridge.width + 1.6, top - ground + 2, 2.4, STONE, { x: p.x, y: (top + ground - 2) / 2, z: p.z, ry: yaw });
+    // Its top leans with the planks it carries, so none of them stands off it.
+    const lean = bridge === BRIDGES[0] ? 0 : -Math.atan(slope(along));
+    parts.box(bridge.width + 1.6, top - ground + 2, 2.4, STONE, {
+      x: p.x,
+      y: (top + ground - 2) / 2,
+      z: p.z,
+      ry: yaw,
+      rx: lean,
+    });
   }
 
   // Railings: posts with a top rail and a mid rail on both sides.
@@ -237,8 +245,9 @@ function stoneBridge(bridge, parts, obstacles) {
 
 /**
  * A narrow, low crossing for one car: planks laid across two log stringers, a log along each
- * edge, and short piles under the ends and the middle. No rails, so the logs along the edges
- * are what keeps the car on, stopping it a little before the edge of the planks.
+ * edge, and short piles under the ends and the middle. The logs along the edges are what keeps
+ * the car on, stopping it a little before the edge of the planks; one with a `rail` has a rail of
+ * thin trunks on posts beyond each of them as well.
  */
 function logBridge(bridge, parts, obstacles, random) {
   const frame = frameOf(bridge);
@@ -246,15 +255,26 @@ function logBridge(bridge, parts, obstacles, random) {
   const halfWidth = bridge.width / 2;
   const kerb = 0.3;
 
+  // With a rail, every fifth plank out over the water, well clear of the banks, is a long one,
+  // reaching out beyond the edge logs for one of its posts to stand on at either end.
+  const posts = [];
+  const clear = (along, y) =>
+    [-1, 1].every(side => {
+      const end = local(along, side * (halfWidth + 0.6));
+      return terrainHeight(end.x, end.z) < y - 0.6;
+    });
   for (let along = -half + 0.2, k = 0; along < half; along += 0.46, k++) {
     const p = local(along, (random() - 0.5) * 0.06);
-    parts.box(bridge.width + 0.1, 0.12, 0.42, PLANK_COLORS[Math.floor(random() * 4)], {
+    const y = deck(along) - 0.06 + (k % 2) * 0.004;
+    const post = bridge.rail && k % 5 === 2 && clear(along, y);
+    parts.box(bridge.width + (post ? 1.1 : 0.1), 0.12, 0.42, PLANK_COLORS[Math.floor(random() * 4)], {
       x: p.x,
-      y: deck(along) - 0.06 + (k % 2) * 0.004,
+      y,
       z: p.z,
       ry: yaw + (random() - 0.5) * 0.02,
       rx: -Math.atan(slope(along)),
     });
+    if (post) posts.push({ along, top: y + 0.06 });
   }
   // Two logs under the planks, and one along each edge on top of their ends.
   for (const side of [-0.95, 0.95]) {
@@ -275,6 +295,20 @@ function logBridge(bridge, parts, obstacles, random) {
       LOG_KERB,
       kerb,
     );
+    // Where the bank falls away under the end of an edge log, a block of timber holds it up.
+    for (const end of [-1, 1]) {
+      const bottom = deck(end * half) + 0.06 - kerb / 2;
+      const corners = [-0.45, 0.05].flatMap(a => [-0.18, 0.18].map(b => local(end * (half + a), edge + b)));
+      const ground = Math.min(...corners.map(c => terrainHeight(c.x, c.z)));
+      if (bottom - ground < 0.08) continue;
+      const p = local(end * (half - 0.2), edge);
+      parts.box(0.36, bottom + 0.05 - (ground - 0.3), 0.5, BEAM, {
+        x: p.x,
+        y: (bottom + 0.05 + ground - 0.3) / 2,
+        z: p.z,
+        ry: yaw,
+      });
+    }
   }
   // Piles under the ends and the middle, down into the bed.
   for (const along of [-half + 0.8, 0, half - 0.8]) {
@@ -283,6 +317,21 @@ function logBridge(bridge, parts, obstacles, random) {
       const bed = terrainHeight(p.x, p.z) - 0.6;
       const top = deck(along) - 0.45;
       parts.box(0.26, top - bed, 0.26, BEAM, { x: p.x, y: (top + bed) / 2, z: p.z, ry: yaw });
+    }
+  }
+  if (bridge.rail) {
+    // The posts on the long planks, just beyond the edge logs, and a rail of thin trunks from the
+    // top of each to the next, the posts' tops set into it.
+    const out = halfWidth + kerb + 0.15;
+    for (const side of [-1, 1]) {
+      let previous = null;
+      for (const { along, top } of posts) {
+        const p = local(along, side * out);
+        parts.box(0.12, 1.03, 0.12, BEAM, { x: p.x, y: top + 0.485, z: p.z, ry: yaw });
+        const rail = { ...p, y: top + 0.95 };
+        if (previous) parts.beam(previous, rail, 0.17, LOG_KERB, 0.17);
+        previous = rail;
+      }
     }
   }
   // The logs stop the car a little in from the edge of the planks, so its wheels stay on them.

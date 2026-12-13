@@ -17,6 +17,7 @@ import {
   rockiness,
   ruggedness,
   surfaceAt,
+  islandSurface,
 } from './layout.js';
 import { stallKindAt } from './stall.js';
 import { mountainsSurface } from './mountains.js';
@@ -67,8 +68,13 @@ export function surfaceUnder(x, z, from = Infinity) {
   if (mountains) return mountains;
   const way = wayUnder(x, z);
   if (snowCover(x, z) > 0.5) return highSnow(x, z) > 0.5 ? 'snow' : way ? 'packed' : 'drift';
-  if (way) return way;
+  if (way && way !== 'track') return way;
   if (rockiness(x, z) > 0.5) return 'rock';
+  // The island's cinders slow a car on its tracks as well; its lava is crawled over off them.
+  const island = islandSurface(x, z);
+  if (island === 'cinders') return island;
+  if (way) return way;
+  if (island) return island;
   return patch === 'sand' ? 'sand' : 'grass';
 }
 

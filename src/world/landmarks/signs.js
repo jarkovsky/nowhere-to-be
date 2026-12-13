@@ -21,6 +21,7 @@ import {
   LAKELAND,
   ROCKTOWN,
   FOOTHILLS,
+  FOREST,
   CHATA,
   TUNNEL,
   SPAWN,
@@ -40,6 +41,7 @@ import {
   MINE,
   LOGGING,
   VALLAVIK,
+  HARBOUR,
 } from '../layout.js';
 import { MOUNTAINS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
@@ -608,6 +610,25 @@ const paintPeakSign = paintVisit(ctx => {
 });
 
 /** A small steam engine seen side on, with a puff of steam over its chimney, for the foothills. */
+/** A cargo ship with containers stacked on its deck and its bridge at the stern, on the water: to the harbour. */
+const paintShipSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  ctx.beginPath();
+  ctx.moveTo(-110, 6);
+  ctx.lineTo(110, 6);
+  ctx.lineTo(88, 44);
+  ctx.lineTo(-92, 44);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(52, -50, 34, 56);
+  ctx.fillRect(62, -70, 12, 20);
+  for (let k = 0; k < 5; k++) ctx.fillRect(-92 + k * 27, k % 2 ? -30 : -16, 23, k % 2 ? 36 : 22);
+  ctx.fillRect(-110, 62, 220, 8);
+  // The bridge's windows, in the sign's brown.
+  ctx.fillStyle = '#7a4d2e';
+  ctx.fillRect(56, -42, 26, 8);
+});
+
 const paintSteamSign = paintVisit(ctx => {
   ctx.translate(150, 104);
   // The cab, the boiler and the chimney, and the rails it stands on.
@@ -651,6 +672,87 @@ const paintSteamSign = paintVisit(ctx => {
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
+});
+
+/** A fir tree and a stag with spreading antlers beside it, for the forest. */
+const paintForestSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  // The fir: a trunk and four tiers, narrowing to the top.
+  ctx.fillRect(-82, 40, 12, 34);
+  for (const [y, half] of [
+    [48, 46],
+    [20, 38],
+    [-8, 29],
+    [-36, 19],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(-76 - half, y);
+    ctx.lineTo(-76, y - 44);
+    ctx.lineTo(-76 + half, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // The stag side on, facing the fir, its head up under its antlers.
+  ctx.beginPath();
+  ctx.ellipse(40, 22, 44, 21, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const x of [8, 22, 58, 72]) ctx.fillRect(x - 4, 30, 9, 46);
+  ctx.beginPath();
+  ctx.moveTo(-4, 14);
+  ctx.lineTo(4, -22);
+  ctx.lineTo(18, -18);
+  ctx.lineTo(16, 16);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(0, -24, 15, 9, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 6;
+  for (const [x0, y0, x1, y1] of [
+    [6, -30, 20, -62],
+    [20, -62, 40, -80],
+    [14, -46, 36, -54],
+    [20, -62, 14, -84],
+    [2, -30, -12, -58],
+    [-12, -58, -32, -70],
+    [-6, -44, -26, -44],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+  }
+});
+
+/** A rust-red car climbing a steep mountain, for the start of the forest's hard trail. */
+const paintClimbSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  ctx.beginPath();
+  ctx.moveTo(-110, 74);
+  ctx.lineTo(-20, -70);
+  ctx.lineTo(18, -24);
+  ctx.lineTo(44, -48);
+  ctx.lineTo(110, 74);
+  ctx.closePath();
+  ctx.fill();
+  // The car, tipped up the slope, in rust red with dark wheels.
+  ctx.save();
+  ctx.translate(-48, 14);
+  ctx.rotate(-1.0);
+  ctx.fillStyle = '#b5502e';
+  ctx.beginPath();
+  ctx.roundRect(-34, -26, 68, 22, 5);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(-16, -42, 36, 20, 5);
+  ctx.fill();
+  ctx.fillStyle = '#3a2a22';
+  for (const x of [-20, 20]) {
+    ctx.beginPath();
+    ctx.arc(x, -2, 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 });
 
 /** Three tall towers of sandstone with rounded tops, standing out of the pines, for the rock town. */
@@ -1100,6 +1202,22 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       picture: paintSteamSign,
       place: FOOTHILLS.square,
     },
+    // And the road into the forest, to the forester's lodge, with a fir and a stag on it.
+    {
+      path: FOREST.road,
+      road: OUTER_ROAD,
+      half: GRAVEL_HALF_WIDTH + 2.4,
+      picture: paintForestSign,
+      place: FOREST.lodge,
+    },
+    // And the road to the harbour, with a ship on it.
+    {
+      path: HARBOUR.road,
+      road: OUTER_ROAD,
+      half: GRAVEL_HALF_WIDTH + 2.4,
+      picture: paintShipSign,
+      place: HARBOUR.pass,
+    },
   ];
   // And the road up into the mountains, to the hut on the plateau, with a snowy peak on it.
   visits.push({
@@ -1125,6 +1243,15 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
     for (const side of [-1, 1]) {
       const p = trail.offset(6, side * 4.6);
       pictureSign(scene, parts, { ...p, yaw: Math.atan2(p.dx, p.dz) }, paintRoughSign, trail.at(60));
+    }
+  }
+
+  // The forest's hard trail leaves the lodge's yard between two signs of a car climbing a mountain.
+  {
+    const trail = TRACKS.find(track => track.id === 'forest-trail').path;
+    for (const side of [-1, 1]) {
+      const p = trail.offset(9, side * 4.6);
+      pictureSign(scene, parts, { ...p, yaw: Math.atan2(p.dx, p.dz) }, paintClimbSign, trail.at(60));
     }
   }
 

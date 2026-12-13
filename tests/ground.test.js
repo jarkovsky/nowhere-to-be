@@ -80,7 +80,9 @@ test('as the camera drives along, the tiles that change are redrawn one a frame'
 test('ground too far from the camera to be seen is left out of the picture', () => {
   const { ground, tiles } = plainGround();
   ground.update({ x: 0, z: 0 });
-  assert.ok(tiles.every(tile => tile.visible));
+  // All but those out at the east edge under the sea, which it hides.
+  assert.ok(tiles.every(tile => tile.visible || tile.userData.drowned));
+  assert.ok(tiles.some(tile => tile.userData.drowned));
   ground.update({ x: 1800 + SIGHT + 100, z: 0 });
   assert.ok(tiles.every(tile => !tile.visible));
   ground.update({ x: 1800 + SIGHT - 400, z: 0 });

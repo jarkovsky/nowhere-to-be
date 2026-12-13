@@ -390,6 +390,9 @@ test('the mine: a level floor at the mine floor from portal to portal, with room
 });
 
 test('every site is level with nothing solid on it: the huts, the lift, the lookout, the summit and the north portal', () => {
+  // But for what is built on them: the hut on its site, and the lift's stations and pylons.
+  const built = new Set(['mtnhut', 'mtnlift'].flatMap(name => scene.getObjectByName(name)?.userData.obstacles ?? []));
+  const solid = createObstacleIndex(obstacles.filter(o => !built.has(o)));
   const pads = PADS.filter(p => p.laid === 'mountains');
   assert.equal(pads.length, M.pads.length);
   for (const pad of pads) {

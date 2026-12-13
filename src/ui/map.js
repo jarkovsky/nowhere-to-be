@@ -3,7 +3,19 @@
 // dragged about and zoomed with a finger, a mouse or the keys. Tapping a place's picture takes
 // the car there: the map fades to paper, and `onTravel` is told which place.
 import { clamp } from '../core/math.js';
-import { FERRY_LANE, FOOTHILLS, LAKELAND, LOFOTEN, MOUNTAINS, ROCKTOWN, VALLEY_RADIUS } from '../world/layout.js';
+import {
+  FERRY_LANE,
+  FOOTHILLS,
+  FOREST,
+  HARBOUR,
+  HARBOUR_LANE,
+  ISLAND,
+  LAKELAND,
+  LOFOTEN,
+  MOUNTAINS,
+  ROCKTOWN,
+  VALLEY_RADIUS,
+} from '../world/layout.js';
 import {
   MAP_EXTENT,
   MAP_PLACES,
@@ -129,8 +141,9 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
 
   /**
    * Keeps the zoom in range and the middle of the screen inside the fence: the valley's, the
-   * lakeland's, the rock town's, the foothills', the mountains', the Lofoten coast's, or the
-   * fjord's water on the way there, which it can be panned along.
+   * lakeland's, the rock town's, the foothills', the mountains', the forest's, the Lofoten coast's,
+   * the harbour's or the island's, or the water on the way to the coast or the island, which it can
+   * be panned along.
    */
   function settle() {
     camera.scale = clamp(camera.scale, farthest(), CLOSEST);
@@ -143,6 +156,14 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       { x: FOOTHILLS.x, z: FOOTHILLS.z, radius: FOOTHILLS.radius },
       // The mountains' capsule, as a row of discs along it.
       ...[-1, -0.5, 0, 0.5, 1].map(k => ({ ...MOUNTAINS.spot(0, k * MOUNTAINS.half), radius: MOUNTAINS.radius })),
+      // The forest is long from north to south, so it is three discs end to end.
+      ...[-1, 0, 1].map(k => ({
+        x: FOREST.x,
+        z: FOREST.z + k * (FOREST.half[1] - FOREST.half[0]),
+        radius: FOREST.half[0],
+      })),
+      { x: HARBOUR.x, z: HARBOUR.z, radius: HARBOUR.radius },
+      { x: ISLAND.x, z: ISLAND.z, radius: ISLAND.radius },
     ];
     let best = null;
     for (const { x, z, radius } of discs) {
@@ -151,11 +172,18 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       const point = { x: x + ((camera.x - x) * radius) / reach, z: z + ((camera.z - z) * radius) / reach };
       if (!best || reach - radius < best.apart) best = { ...point, apart: reach - radius };
     }
-    const { sample, distance } = FERRY_LANE.nearest(camera.x, camera.z);
-    if (distance <= FJORD_REACH) return;
-    if (distance - FJORD_REACH < best.apart) {
-      const k = FJORD_REACH / distance;
-      best = { x: sample.x + (camera.x - sample.x) * k, z: sample.z + (camera.z - sample.z) * k };
+    // The ferries' routes, down the fjord and over to the island.
+    for (const lane of [FERRY_LANE, HARBOUR_LANE]) {
+      const { sample, distance } = lane.nearest(camera.x, camera.z);
+      if (distance <= FJORD_REACH) return;
+      if (distance - FJORD_REACH < best.apart) {
+        const k = FJORD_REACH / distance;
+        best = {
+          x: sample.x + (camera.x - sample.x) * k,
+          z: sample.z + (camera.z - sample.z) * k,
+          apart: distance - FJORD_REACH,
+        };
+      }
     }
     camera.x = best.x;
     camera.z = best.z;

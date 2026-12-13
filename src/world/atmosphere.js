@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { createRandom, smoothstep } from '../core/math.js';
 import { terrainHeight } from './terrain.js';
-import { lofotenness, winterness } from './layout.js';
+import { forestHollow, forestness, lofotenness, winterness } from './layout.js';
 import { createAurora } from './aurora.js';
 import { WETNESS } from './detail.js';
 import { HAZE, createSkyDome } from './sky.js';
@@ -60,6 +60,9 @@ export function skyConditions(time, preset = 'auto') {
       : 0;
   return { day, sunset, rain, blizzard, mist };
 }
+
+/** How much it rains in the forest at a moment: the valley's spells of rain, begun sooner and ended later. */
+const forestRain = time => smoothstep(Math.sin(time / RAIN_PACE - 2.1), 0.1, 0.5) * 0.7;
 
 /**
  * The first morning from day `first` on, `hour` (0 to 1) of the way through the day, when it
@@ -162,6 +165,11 @@ export function createAtmosphere(scene, sun, ambient) {
   let winter = 0;
   // And how far into the Lofoten coast, the same way.
   let coast = 0;
+  // And how far into the forest, and how far down in the low ground of its gorge or by its bog,
+  // with the height its mist lies up to there.
+  let forest = 0;
+  let hollow = 0;
+  let mistTop = 3.5;
   // The sky starts as it is at that time, so the title shows from its first frame what it goes on showing.
   ({ day, sunset, rain, blizzard, mist } = skyConditions(time));
 
@@ -394,6 +402,9 @@ vec3 transformed = vec3(
       shelter = indoors?.cover ?? 0;
       if (running) time += dt;
       const target = skyConditions(time, preset);
+      // In the forest each spell of rain comes sooner and stays longer, so it rains there more often.
+      forest += (forestness(centre.x, centre.z) - forest) * (1 - Math.exp(-dt * 0.5));
+      if (preset === 'auto') target.rain = Math.max(target.rain, forest * forestRain(time));
       const blend = 1 - Math.exp(-dt * 0.8);
       day += (target.day - day) * blend;
       sunset += (target.sunset - sunset) * blend;
@@ -455,6 +466,8 @@ vec3 transformed = vec3(
         .toArray(HAZE.sunColor);
       // Never so dark that nothing can be seen: the snow gives back a little of the stars at night.
       ambient.intensity = 0.85 + day * 0.4 + sunset * 0.3 + cold * 0.15 + coast * (1 - day) * 0.15;
+      // It is a little darker under the forest's trees.
+      ambient.intensity *= 1 - 0.1 * forest;
       ambient.color
         .copy(COLORS.skyNight)
         .lerp(COLORS.skyDay, day)
@@ -499,6 +512,19 @@ vec3 transformed = vec3(
       // The morning mist lies up to a few metres above the lake's shore, and not at all in snow.
       HAZE.mist[0] = mist * (1 - cold * 0.5);
       HAZE.mist[1] = 3.5;
+      // Down in the forest's gorge and out by its bog it lies a few metres over their floor
+      // instead, and thicker; it fades out of the low ground before it comes into the hollow, so
+      // nothing is seen to rise or sink.
+      const floor = forestHollow(centre.x, centre.z);
+      hollow += ((floor?.amount ?? 0) - hollow) * (1 - Math.exp(-dt * 0.4));
+      if (floor) {
+        const top = terrainHeight(floor.x, floor.z) + floor.above;
+        mistTop = hollow < 0.5 ? top : mistTop + (top - mistTop) * (1 - Math.exp(-dt * 0.5));
+      }
+      if (hollow > 0.01) {
+        HAZE.mist[0] *= hollow < 0.5 ? 1 - hollow * 2 : (hollow * 2 - 1) * 2.6;
+        if (hollow >= 0.5) HAZE.mist[1] = mistTop;
+      }
       // The glow round the sun grows wider and warmer as it sinks.
       const shining = smoothstep(day, 0.08, 0.2) * (1 - smoothstep(grey, 0.3, 0.6));
       sky.sunGlow.value.set(shining * (0.2 + sunset * 0.5), 70 - sunset * 45);
@@ -508,7 +534,7 @@ vec3 transformed = vec3(
       // The light comes from the same side, a little higher, so the evening shadows are long.
       const ground = terrainHeight(centre.x, centre.z);
       const light = 0.32 + day * 0.58 * (1 - 0.5 * coast) - sunset * 0.22;
-      sun.intensity = Math.max(0.25, 0.4 + day * 2.7 + sunset * 0.9 - grey * 1.6);
+      sun.intensity = Math.max(0.25, 0.4 + day * 2.7 + sunset * 0.9 - grey * 1.6) * (1 - 0.12 * forest);
       sun.color
         .copy(COLORS.sunNight)
         .lerp(COLORS.sunDay, day)
