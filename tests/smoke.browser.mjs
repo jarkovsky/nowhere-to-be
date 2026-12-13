@@ -612,6 +612,8 @@ try {
     return speed;
   };
   assert.ok(Math.abs((await state(phone)).input.cruiseSpeed - 6) < 1e-9, 'starts at 6 m/s');
+  // Along the runway, to one side of the planes, where the ground lets it go as fast as it is set.
+  await phone.evaluate(() => window.__game.teleport(604, 228, 0));
   const slow = await cruiseSpeedNow();
   assert.ok(Math.abs(slow - 6) < 0.5, `slow ${slow}`);
   await speedTile('Cruise speed: slow').tap();

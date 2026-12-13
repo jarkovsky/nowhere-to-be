@@ -5,6 +5,22 @@
 import { createChassis, springLayout, stepChassis, unsettle } from './chassis.js';
 import { bodyOf, createCarState, placeCar, stepDriving } from './driving.js';
 import { handlingOf } from './handling.js';
+import { valueNoise } from './math.js';
+
+/**
+ * Rough ground is lumpy under the tyres: the body rides over lumps up to `size` metres from top
+ * to bottom, some `long` and some `short` metres across, as far as the driving says the ground
+ * shakes it (`shake`, more on rougher ground and nearer the pace it allows), so the ride gets
+ * bumpier as the car goes faster off the road. The wheels are drawn on the ground itself, so
+ * the body moves on its springs over them.
+ */
+const LUMPS = { size: 0.06, long: 3.2, short: 1.4 };
+
+/** How far a lump lifts the ground at (x, z), from -0.5 to 0.5 of the lumps' size. */
+const lumpAt = (x, z) =>
+  0.65 * valueNoise(x / LUMPS.long, z / LUMPS.long, 211) +
+  0.35 * valueNoise(x / LUMPS.short, z / LUMPS.short, 223) -
+  0.5;
 
 /** The off-roader's wheels and size, for a ride that is not fitted to a vehicle. */
 const WHEELS = [-1.08, 1.08].flatMap(x => [-1.2, 1.24].map(z => ({ x, z, radius: 0.59 })));
@@ -46,8 +62,10 @@ export function placeRide(ride, place) {
  */
 export function stepRide(ride, input, dt, world, { held = false } = {}) {
   const { state, chassis, layout } = ride;
-  if (held) Object.assign(state, { yawRate: 0, throttle: 0, ahead: 0, aside: 0, vy: 0 });
+  if (held) Object.assign(state, { yawRate: 0, throttle: 0, ahead: 0, aside: 0, vy: 0, shake: 0 });
   else stepDriving(state, input, dt, world);
-  stepChassis(chassis, state, state.handling, layout, dt, world.height);
+  const lumps = LUMPS.size * (state.shake ?? 0);
+  const ground = lumps > 0.001 ? (x, z) => world.height(x, z) + lumps * lumpAt(x, z) : world.height;
+  stepChassis(chassis, state, state.handling, layout, dt, ground);
   return ride;
 }

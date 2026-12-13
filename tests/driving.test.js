@@ -64,13 +64,15 @@ function bend(surface) {
   return car.heading - heading;
 }
 
-test('snow and leaves on the trail let the car slide but keep its top speed; grass slows it', () => {
+test("leaves on the trail and snow on the summit's track let the car slide but keep their pace; grass slows it", () => {
   const road = drive(createCarState(START), { forward: true }, 12);
+  const gravel = drive(createCarState(START), { forward: true }, 12, flatWorld({ surface: 'gravel' }));
+  const track = drive(createCarState(START), { forward: true }, 12, flatWorld({ surface: 'track' }));
   const snow = drive(createCarState(START), { forward: true }, 12, flatWorld({ surface: 'snow' }));
   const leaves = drive(createCarState(START), { forward: true }, 12, flatWorld({ surface: 'leaves' }));
   const grass = drive(createCarState(START), { forward: true }, 12, flatWorld({ surface: 'grass' }));
-  assert.ok(Math.abs(snow.speed - road.speed) < 0.3 && Math.abs(leaves.speed - road.speed) < 0.3);
-  assert.ok(grass.speed < road.speed * 0.9);
+  assert.ok(Math.abs(snow.speed - track.speed) < 0.3 && Math.abs(leaves.speed - gravel.speed) < 0.3);
+  assert.ok(grass.speed < track.speed * 0.9 && track.speed < gravel.speed && gravel.speed < road.speed);
   // It gets going more slowly on snow, its wheels spinning, and a bend at cruise runs wide.
   const quick = surface => drive(createCarState(START), { forward: true }, 2, flatWorld({ surface })).speed;
   assert.ok(quick('snow') < quick('road') * 0.8, `${quick('snow').toFixed(1)} against ${quick('road').toFixed(1)} m/s`);
