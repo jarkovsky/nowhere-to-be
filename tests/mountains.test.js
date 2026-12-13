@@ -488,6 +488,52 @@ test('the frozen lake is level ice, driven on as snow, and a car on it can drive
   assert.equal(run.problem, null, run.problem);
 });
 
+test('no car is caught between the heap of ice under the frozen waterfall and the wall above it', () => {
+  // Facing up the wall behind the heap, a car could neither climb on nor back down past the heap,
+  // nor turn between them. Wherever it can stand round the heap now, some pedal takes it away.
+  const { icefall } = M;
+  const [ux, uz] = [-Math.sin(icefall.rotation), -Math.cos(icefall.rotation)];
+  // Where a careless driver left the flatbed, and where the glitch hunt first found it.
+  const spots = [
+    [-556.8, -1336.5, 3.67],
+    [-555.7, -1337.3],
+  ];
+  for (const [across, back] of [
+    [0, 3],
+    [0, 4.5],
+    [-7, 1],
+    [7, 1],
+    [-10, -3],
+    [10, -3],
+  ]) {
+    spots.push([icefall.x + ux * back - uz * across, icefall.z + uz * back + ux * across]);
+  }
+  const escapes = [{ forward: true }, { backward: true }, { forward: true, steer: 1 }, { backward: true, steer: -1 }];
+  let stood = 0;
+  for (const name of ['flatbed', 'sixwheeler', 'offroader']) {
+    for (const [x, z, facing] of spots) {
+      for (let k = 0; k < 9; k++) {
+        const spawn = { x, z, heading: k < 8 ? (k * Math.PI) / 4 : (facing ?? 0) };
+        const { ride } = standing(name, spawn);
+        const { radius, offsets } = ride.state.body;
+        const blocked = offsets.some(along => {
+          const [cx, cz] = [x - Math.sin(spawn.heading) * along, z - Math.cos(spawn.heading) * along];
+          return [...solid.near(cx, cz, radius + 2, ride.state.y)].some(o => penetration(cx, cz, radius, o));
+        });
+        if (blocked) continue;
+        stood++;
+        const away = escapes.some(input => {
+          const { ride: again, drive: go } = standing(name, spawn);
+          go(input, 5);
+          return Math.hypot(again.state.x - x, again.state.z - z) > 1.5;
+        });
+        assert.ok(away, `${name} at (${x.toFixed(1)}, ${z.toFixed(1)}) facing ${k}: stuck`);
+      }
+    }
+  }
+  assert.ok(stood > 20, `${stood} places to stand`);
+});
+
 test('wherever the ground falls away beside a way, a rail or a wall stands between the way and the drop', () => {
   for (const [name, path] of ways) {
     const half = name === 'road' ? 3.5 : (tracks.find(t => t.id === name).width ?? 3) / 2 + 0.3;

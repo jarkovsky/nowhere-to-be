@@ -278,6 +278,10 @@ export function buildIce(group, obstacles = []) {
   }
   const [[ax, az], [bx, bz]] = [heap(-5.5, -6), heap(5.5, -6)];
   obstacles.push({ ax, az, bx, bz, radius: 3, height: 2 });
+  // The foot of the columns behind the heap, up to where the wall is too steep to climb, so no car
+  // is caught between the heap and the wall with no room to turn.
+  const [[fx, fz], [gx, gz]] = [heap(-5.5, -0.5), heap(5.5, -0.5)];
+  obstacles.push({ ax: fx, az: fz, bx: gx, bz: gz, radius: 3, height: 2 });
   const fall = parts.mesh({ material: ICE });
   fall.name = 'mountains-icefall';
   group.add(fall);
