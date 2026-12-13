@@ -55,15 +55,24 @@ export function placeRide(ride, place) {
   return ride;
 }
 
+/** Where the car was before its last step, for `holds` to see which way it went. */
+const from = { x: 0, z: 0, heading: 0 };
+
 /**
  * Moves the car on by `dt` seconds in `world` (see stepDriving, whose `height` is needed here)
  * with the driver's `input`. A car that is `held`, carried on a ferry or pulled on a rope, is
- * not driven: it goes where it is taken, and only its body moves on its springs.
+ * not driven: it goes where it is taken, and only its body moves on its springs. `holds(from,
+ * state)`, if given, says whether what it pulls holds it back from where the step took it (see
+ * holdsBack in trailer.js): then it stands where it was, as against a wall.
  */
-export function stepRide(ride, input, dt, world, { held = false } = {}) {
+export function stepRide(ride, input, dt, world, { held = false, holds = null } = {}) {
   const { state, chassis, layout } = ride;
   if (held) Object.assign(state, { yawRate: 0, throttle: 0, ahead: 0, aside: 0, vy: 0, shake: 0 });
-  else stepDriving(state, input, dt, world);
+  else {
+    Object.assign(from, { x: state.x, z: state.z, heading: state.heading });
+    stepDriving(state, input, dt, world);
+    if (holds?.(from, state)) Object.assign(state, from, { vx: 0, vz: 0, speed: 0, yawRate: 0 });
+  }
   const lumps = LUMPS.size * (state.shake ?? 0);
   const ground = lumps > 0.001 ? (x, z) => world.height(x, z) + lumps * lumpAt(x, z) : world.height;
   stepChassis(chassis, state, state.handling, layout, dt, ground);

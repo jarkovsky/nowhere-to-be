@@ -13,7 +13,7 @@ import { carriedHeight, unsettle } from './core/chassis.js';
 import { createRide, fitRide, placeRide, stepRide } from './core/ride.js';
 import { settleWheels } from './core/suspension.js';
 import { clearBehind, easeDown, letGo as letGoOfTrailer, loaded, release } from './core/hitch.js';
-import { createTrailerState, hangTrailer, swingOf } from './core/trailer.js';
+import { createTrailerState, hangTrailer, holdsBack, swingOf } from './core/trailer.js';
 import { createControls } from './input/controls.js';
 import { createLook } from './input/look.js';
 import { createTap } from './input/tap.js';
@@ -736,6 +736,21 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     else hangTrailer(args, state.heading, state.speed, surfaceHeight);
   }
 
+  /** Whether the trailer on the car holds it back from backing from `from` to `to` (see holdsBack). */
+  function trailerHolds(from, to) {
+    if (!car.trailer || (towing && towing.link < 1)) return false;
+    const { spec } = car.trailer;
+    return holdsBack(trailer, from, to, {
+      back: spec.hitch[2],
+      length: spec.axle,
+      obstacles: world.obstacles,
+      level: state.y,
+      climb: state.handling.climb,
+      sides: spec.sides,
+      sample: surfaceHeight,
+    });
+  }
+
   /** The car as the trailers see it: where it is and how it goes, and how far behind it its tow ball is. */
   const hitchPose = () => ({
     x: state.x,
@@ -1115,7 +1130,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         Object.assign(before, { x: state.x, z: state.z, heading: state.heading, speed: state.speed });
         Object.assign(before, chassisPose());
         // On the tractor's rope, the car goes where it is pulled, and on the ferry where it is taken.
-        stepRide(ride, input, step, world, { held: mudHole.holding() || ferry.holding() || winch.holding() });
+        stepRide(ride, input, step, world, {
+          held: mudHole.holding() || ferry.holding() || winch.holding(),
+          holds: trailerHolds,
+        });
         Object.assign(after, { x: state.x, z: state.z, heading: state.heading, speed: state.speed });
         Object.assign(after, chassisPose());
         impact = Math.max(impact, state.impact);

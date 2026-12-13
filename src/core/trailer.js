@@ -86,6 +86,76 @@ export function swingClear(trailer, heading, obstacles, level, climb = 0, sides 
 /** How far the trailer is swung out from straight behind the lorry, in radians. */
 export const swingOf = (trailer, heading) => angleDelta(heading, trailer.heading);
 
+/** How deep the trailer's sides are in anything solid, by what `swingClear` swings it away from. */
+export function depthIn(trailer, obstacles, level, climb = 0, sides = SIDES) {
+  const sin = Math.sin(trailer.heading);
+  const cos = Math.cos(trailer.heading);
+  let deepest = 0;
+  for (const along of sides.along) {
+    const x = trailer.x + sin * along;
+    const z = trailer.z + cos * along;
+    for (const obstacle of obstacles.near(x, z, sides.radius + 2, level)) {
+      if (obstacle.climb !== undefined && obstacle.climb <= climb) continue;
+      deepest = Math.max(deepest, penetration(x, z, sides.radius, obstacle)?.depth ?? 0);
+    }
+  }
+  return deepest;
+}
+
+/** How far into anything solid a trailer may be backed before it holds the car back, in metres. */
+const GIVE = 0.03;
+/** How steeply the ground may fall or rise from a trailer's hitch to its axle before it can be backed no further. */
+const STEEPEST = 0.45;
+/** How far ahead of the car's front there must be room for it to pull away and turn, for its trailer to hold it back, in metres. */
+const ROOM = 2.5;
+const was = createTrailerState();
+const will = createTrailerState();
+
+/** Whether a car at `car` ({ x, z, heading, body }, its body as driving.js has it) has room ahead of it to pull away into. */
+function roomAhead({ x, z, heading, body }, obstacles, level, climb) {
+  for (const ahead of [0.5, 1.25, 2, ROOM]) {
+    const px = x - Math.sin(heading) * (body.offsets[0] + ahead);
+    const pz = z - Math.cos(heading) * (body.offsets[0] + ahead);
+    for (const obstacle of obstacles.near(px, pz, body.radius + 2, level)) {
+      if (obstacle.climb !== undefined && obstacle.climb <= climb) continue;
+      if (penetration(px, pz, body.radius, obstacle)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Whether a car backing from `from` to `to` ({ x, z, heading, speed }) would push its trailer, now at
+ * `trailer`, further into anything solid than a few centimetres, or out over a drop or up into a
+ * bank too steep for its wheels to follow: if so it holds the car where it was, as a wall does.
+ * Pulled forwards it never holds the car, nor backing when something stands just ahead of it, so a
+ * car is never caught between that and its trailer. `back` is how far behind the car's middle the
+ * hitch is, `length` from it to the trailer's middle axle, `sides` the trailer's sides (as
+ * swingClear's), `sample` how high the ground is, and the rest as swingClear's.
+ */
+export function holdsBack(trailer, from, to, { back, length, obstacles, level, climb = 0, sides = SIDES, sample }) {
+  // Only while it backs: not pushed back off something it drove into.
+  const moved = (to.x - from.x) * Math.sin(from.heading) + (to.z - from.z) * Math.cos(from.heading);
+  if (!trailer.ready || moved <= 0 || to.speed >= 0) return false;
+  // Nor with something just ahead of it: then backing, trailer and all, is how it gets out.
+  if (to.body && !roomAhead(to, obstacles, level, climb)) return false;
+  const follow = (car, out) => {
+    Object.assign(out, trailer);
+    const hitch = { x: car.x + Math.sin(car.heading) * back, z: car.z + Math.cos(car.heading) * back };
+    stepTrailer(out, hitch, car.heading, length);
+    return swingClear(out, car.heading, obstacles, level, climb, sides);
+  };
+  follow(from, was);
+  follow(to, will);
+  const deeper = depthIn(will, obstacles, level, climb, sides);
+  if (deeper > GIVE && deeper > depthIn(was, obstacles, level, climb, sides) + 1e-5) return true;
+  if (!sample) return false;
+  const steep = ({ x, z, heading }) =>
+    Math.abs(sample(x + Math.sin(heading) * length, z + Math.cos(heading) * length) - sample(x, z)) / length;
+  const steeper = steep(will);
+  return steeper > STEEPEST && steeper > steep(was) + 1e-5;
+}
+
 /**
  * Hangs a lorry's trailer from its hitch, lets it follow on behind and rests its wheels on the
  * ground `sample` gives. `car` is the lorry's model, `trailer` where its trailer is, and `hitch`
