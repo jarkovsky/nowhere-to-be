@@ -1,24 +1,27 @@
-// Other travellers drive the valley trail, the upland ring and the outer road in both
-// directions, keeping to their side of the road and slowing for the player, each other,
-// ducks and anything else that blocks the way. Every few minutes a visitor comes along:
-// an ambulance, a fire engine or a police car with its blue lights on, while the
-// others pull over to let it pass, or an army off-roader that just drives through.
+// Other travellers drive the valley trail, the upland ring, the outer road and the foothills'
+// way round in both directions, keeping to their side of the road and slowing for the player,
+// each other, ducks and anything else that blocks the way. Each drives as a car does (see
+// core/roadline.js): it turns towards where it goes, and moves over onto the verge, round the
+// roadworks and round the player's car in a gentle curve. Meeting the player's car in its way, it
+// eases off and goes round on the verge, or on the other half of the road when nobody is coming,
+// and with no room it stops a little way short and waits, with a soft toot now and then. Every few
+// minutes a visitor comes along: an ambulance, a fire engine or a police car with its blue lights
+// on, while the others pull over to let it pass, or an army off-roader that just drives through.
 import * as THREE from 'three';
-import { createRandom, damp } from '../core/math.js';
+import { createRandom } from '../core/math.js';
+import { DEFAULT_BODY } from '../core/driving.js';
+import { EASY, HARD, createLine, foresee, lookahead, stepLine } from '../core/roadline.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
-import { BRIDGE, OUTER_ROAD, RING_ROAD, ROAD } from '../world/layout.js';
-import { headingOf } from '../world/path.js';
+import { BRIDGE, FOOTHILLS, GRAVEL_HALF_WIDTH, OUTER_ROAD, RING_ROAD, ROAD, ROAD_HALF_WIDTH } from '../world/layout.js';
+import { createPath, headingOf } from '../world/path.js';
 import { drivingHeight } from '../world/terrain.js';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, createWheel, numberPlates, paintMaterial, wipers } from './car.js';
+import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, tractor } from './travellers.js';
 
 /** How far from the middle of the trail the other travellers drive. */
 export const LANE = 2.3;
-/** How much room a traveller leaves between its front and whatever it is waiting behind. */
-const FOLLOW_GAP = 5.7;
-/** How far from the middle a traveller pulls over to let an emergency vehicle by. */
-const VERGE = LANE + 1.9;
 /** Vehicles further than this from the player aren't drawn. */
 const DRAW_DISTANCE = 330;
 const GLASS = '#4b6a6c';
@@ -313,44 +316,98 @@ export function createVehicle(model) {
   const [front, ...back] = [...model.wheelZ].sort((a, b) => a - b);
   const wheelbase = back.reduce((sum, z) => sum + z, 0) / back.length - front;
   const wheels = [];
-  for (const x of [-model.wheelX, model.wheelX]) {
-    for (const z of model.wheelZ) {
-      const wheel = createWheel(model.wheelRadius, 0.36);
-      wheel.pivot.position.set(x, model.wheelRadius, z);
+  for (const side of [-1, 1]) {
+    model.wheelZ.forEach((z, i) => {
+      const radius = model.wheelRadii?.[i] ?? model.wheelRadius;
+      const wheel = createWheel(radius, model.wheelWidths?.[i] ?? 0.36);
+      wheel.pivot.position.set(side * (model.wheelXs?.[i] ?? model.wheelX), radius, z);
       root.add(wheel.pivot);
       wheels.push({ ...wheel, front: z === front });
-    }
+    });
   }
+  // The lamps and the blue lights are on the body, so they dip and lean with it.
   const lamps = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0.2 });
-  for (const x of [-0.7, 0.7]) {
+  const lampX = model.lampX ?? 0.7;
+  for (const x of [-lampX, lampX]) {
     const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.06), lamps);
-    lamp.position.set(x, model.lampY ?? 1.2, -model.length / 2 - 0.01);
-    root.add(lamp);
+    lamp.position.set(x, model.lampY ?? 1.2, model.lampZ ?? -model.length / 2 - 0.01);
+    body.add(lamp);
   }
-  // Blue lights in two banks that flash in turn.
-  const beacons = model.beacons
-    ? [0, 1].map(() => new THREE.MeshLambertMaterial({ color: '#2f5fc4', emissive: '#4f8dff', emissiveIntensity: 0 }))
+  // Blue lights in two banks that flash in turn, or amber ones that turn slowly.
+  const lights = model.beacons ?? model.amber;
+  const beacons = lights
+    ? [0, 1].map(() =>
+        model.amber
+          ? new THREE.MeshLambertMaterial({ color: '#c98a2a', emissive: '#ffb347', emissiveIntensity: 0 })
+          : new THREE.MeshLambertMaterial({ color: '#2f5fc4', emissive: '#4f8dff', emissiveIntensity: 0 }),
+      )
     : null;
-  model.beacons?.forEach(([x, y, z], i) => {
+  lights?.forEach(([x, y, z], i) => {
     const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.3), beacons[i % 2]);
     beacon.position.set(x, y, z);
-    root.add(beacon);
+    body.add(beacon);
   });
   root.traverse(child => {
     if (child.isMesh) child.castShadow = true;
   });
-  // Circles along the body for collisions, close enough together to leave no gaps.
-  const circles = Math.max(2, Math.ceil(model.length / 2.2));
-  const along = Array.from({ length: circles }, (_, i) => (i / (circles - 1) - 0.5) * (model.length - 2.2));
+  // How far its sides reach from its middle, whatever sticks out of them.
+  body.geometry.computeBoundingBox();
+  const { min, max } = body.geometry.boundingBox;
   return {
     root,
+    body,
     wheels,
     lamps,
     beacons,
+    amber: Boolean(model.amber),
     radius: model.wheelRadius,
     length: model.length,
-    along,
+    half: model.half ?? Math.max(-min.x, max.x),
+    wheelbase,
+    layout: { track: 2 * model.wheelX, front, rear: Math.max(...back) },
+    along: alongBody(model.length),
     steering: createSteering(wheelbase),
+    trailer: model.trailer ? createTrailer(model.trailer, model.hitch) : null,
+  };
+}
+
+/** Points along a body `length` long, for circles round it close enough together to leave no gaps. */
+function alongBody(length) {
+  const circles = Math.max(2, Math.ceil(length / 2.2));
+  return Array.from({ length: circles }, (_, i) => (i / (circles - 1) - 0.5) * (length - 2.2));
+}
+
+/** A trailer on one axle, pulled by the vehicle whose hitch is `hitch` metres behind its middle. */
+function createTrailer(model, hitch) {
+  numberPlates([model.parts], { ends: [1] });
+  const root = new THREE.Group();
+  root.add(model.parts.mesh({ material: paintMaterial }));
+  const wheels = [];
+  for (const x of [-model.wheelX, model.wheelX]) {
+    for (const z of model.wheelZ) {
+      const wheel = createWheel(model.wheelRadius, 0.32);
+      wheel.pivot.position.set(x, model.wheelRadius, z);
+      root.add(wheel.pivot);
+      wheels.push(wheel);
+    }
+  }
+  root.traverse(child => {
+    if (child.isMesh) child.castShadow = true;
+  });
+  const length = model.tongue + model.tail;
+  return {
+    root,
+    wheels,
+    hitch,
+    tongue: model.tongue,
+    tail: model.tail,
+    // Circles from just behind the drawbar to its tail.
+    along: alongBody(model.tail + 1.9).map(offset => offset + (model.tail - 1.9) / 2),
+    layout: { track: 2 * model.wheelX, front: -model.tongue, rear: 0.5 },
+    length,
+    /** Where its axle is, or null when it is to be put straight behind the vehicle. */
+    axle: null,
+    heading: 0,
   };
 }
 
@@ -364,14 +421,17 @@ const between = (random, [least, most]) => least + random() * (most - least);
  * Who drives where. Travellers are always about: [model, where they start as a fraction
  * of the way round, direction, cruising speed]. Visitors come along one at a time,
  * the first after `firstCall` seconds and then every `betweenCalls`; emergency ones
- * have blue lights, and everyone pulls over for them. `narrow(s)` marks
- * stretches with no room to pull over.
+ * have blue lights, and everyone pulls over for them. `narrow(s)` marks stretches with no
+ * room to pull over, and `edge(s)` how far from the middle the road's surface reaches, which
+ * no traveller's side goes past.
  */
 export const VALLEY = {
   road: ROAD,
   narrow: s => Math.min(ROAD.wrap(s - BRIDGE.s), ROAD.wrap(BRIDGE.s - s)) < BRIDGE.length / 2 + 4,
+  edge: () => ROAD_HALF_WIDTH,
   travellers: [
     [camperVan, 0.3, 1, 7.5],
+    [postVan, 0.55, 1, 8],
     [saloon, 0.8, 1, 7.5],
     [pickup, 0.75, -1, 8.5],
     [bus, 0.2, -1, 8.5],
@@ -389,9 +449,12 @@ export const VALLEY = {
 export const RING = {
   road: RING_ROAD,
   narrow: () => false,
+  edge: () => ROAD_HALF_WIDTH,
   travellers: [
     [tanker, 0.12, 1, 8.5],
     [deliveryVan, 0.55, -1, 9],
+    [recoveryTruck, 0.32, -1, 8.5],
+    [horseBox, 0.8, 1, 8],
   ],
   visitors: [
     { model: policeCar, kind: 'police', cruise: 13, emergency: true },
@@ -404,25 +467,138 @@ export const RING = {
 // A convoy of off-roaders, close behind each other, starting this far round the outer road.
 const CONVOY = 0.3;
 const convoyGap = 11 / OUTER_ROAD.length;
+/** How far the gravel reaches from the middle of a gravel road, as far as the tyres are concerned. */
+const GRAVEL_EDGE = GRAVEL_HALF_WIDTH + 0.4;
 
-/** The gravel road round the outlands: a convoy out exploring, and another off-roader on its own. */
+/**
+ * The gravel road round the outlands: a convoy out exploring, another off-roader on its own
+ * coming up behind a tractor with a load of hay, and a timber lorry.
+ */
 export const OUTER = {
   road: OUTER_ROAD,
   narrow: () => false,
+  edge: () => GRAVEL_EDGE,
   travellers: [
     [offRoader('#d2a540', 'kayaks'), CONVOY, 1, 8],
     [offRoader('#3f6e5a', 'cans'), CONVOY - convoyGap, 1, 8],
     [offRoader('#b5533c', 'kayaks'), CONVOY - convoyGap * 2, 1, 8],
     [offRoader('#e7e2d4', 'cans'), 0.8, -1, 8.5],
+    [tractor, 0.76, -1, 3.4],
+    [timberLorry, 0.58, 1, 7.5],
   ],
   visitors: [{ model: armyCar, kind: 'army', cruise: 10 }],
   firstCall: [60, 120],
   betweenCalls: [120, 200],
 };
 
-/** How far before the roadworks a vehicle stops to wait its turn, and how far before them it moves over to the open half. */
-const STOP_BEFORE = 8;
+/**
+ * The foothills' own way round: from the square along the street and then the gravel loop round
+ * the basin back to the square, as one road, with the corners where they meet eased a little for
+ * the bus. It is one car wide over the roofed bridge.
+ */
+const FOOT_ROAD = (() => {
+  const { street, loop } = FOOTHILLS;
+  const every = (path, from, to) => {
+    const points = [];
+    for (let s = from; s <= to; s += 6) points.push([path.at(s).x, path.at(s).z]);
+    return points;
+  };
+  return createPath([...every(street, 8, street.length - 7), ...every(loop, 7, loop.length - 8)], { closed: true });
+})();
+const footStreet = (start => FOOT_ROAD.nearest(start.x, start.z).s)(FOOTHILLS.loop.at(0));
+const footBridge = (() => {
+  const { from, to, path } = FOOTHILLS.spans.find(span => span.id === 'foot-bridge');
+  const [a, b] = [path.at(from), path.at(to)].map(p => FOOT_ROAD.nearest(p.x, p.z).s);
+  return { from: Math.min(a, b) - 2, to: Math.max(a, b) + 2, edge: 2.7 };
+})();
+
+/** The foothills' road: a little country bus and a farm pickup going round, one behind the other. */
+export const FOOT = {
+  road: FOOT_ROAD,
+  narrow: s => s > footBridge.from - 30 && s < footBridge.to + 30,
+  edge: s => {
+    const at = FOOT_ROAD.wrap(s);
+    if (at > footBridge.from && at < footBridge.to) return footBridge.edge;
+    // Round the corner from the street onto the loop it keeps nearer the middle.
+    if (Math.abs(at - footStreet) < 25) return 3.2;
+    return at < footStreet ? ROAD_HALF_WIDTH : GRAVEL_EDGE;
+  },
+  travellers: [
+    [countryBus, 0.08, 1, 7],
+    [farmPickup, 0.55, 1, 7.5],
+  ],
+  visitors: [],
+  firstCall: [Infinity, Infinity],
+  betweenCalls: [Infinity, Infinity],
+  /**
+   * The level crossings on the loop, where the traffic waits while the barriers are down: which of
+   * the land's crossings it is, how far along the road, and a point in either lane to wait behind.
+   */
+  crossings: FOOTHILLS.crossings
+    .map((crossing, k) => ({ k, crossing }))
+    .filter(({ crossing }) => crossing.path === FOOTHILLS.loop)
+    .map(({ k, crossing }) => {
+      const p = crossing.path.at(crossing.roadS);
+      const { s } = FOOT_ROAD.nearest(p.x, p.z);
+      return { k, s, points: [-LANE, LANE].map(side => FOOT_ROAD.offset(s, side)) };
+    }),
+};
+
+/**
+ * How far before the roadworks a vehicle stops to wait its turn, far enough back for those coming
+ * out of them to move back onto their own half, and how far before them a vehicle whose half the
+ * crew have moves over to the other.
+ */
+const STOP_BEFORE = 32;
 const MOVE_OVER = 40;
+
+/** How much room a traveller leaves between its front and a point it waits behind. */
+const POINT_GAP = 5.7;
+/** How much room it leaves behind another vehicle standing still, front to back, and how much more for each m/s it goes. */
+const FOLLOW = [4.5, 0.9];
+/** How far short of the player's car it waits for there to be room to go round it. */
+const WAIT = 7;
+/** How many metres back a traveller waiting to go round waits for each metre it has to move across. */
+const PULL_ROOM = 3.5;
+/** How much room it leaves beside the player's car going round it, and the least it ever leaves. */
+const CLEARANCE = 1.25;
+const NEAR_MISS = 1.0;
+/** How much of that it leaves creeping on by, having stopped beside it at an angle. */
+const TIGHT = 0.6;
+/** How far behind it a traveller looks, before moving over, for someone coming up beside it (and 4 m more for each m/s faster). */
+const MIRROR = 10;
+/** How long, in seconds, a visitor stands with no way by before it goes, once out of sight. */
+const STUCK = 30;
+/** How far ahead it notices the player's car in its way: so far, and so many seconds more at its speed. */
+const NOTICE = [30, 5];
+/** How gently it eases off to go round the player's car, in m/s². */
+const EASE = 0.7;
+/** How fast it goes past the player's car, and a long one. */
+const PASSING = [4, 3.5];
+/**
+ * How far short of the player's car it moves out onto the other half of the road to go round it,
+ * and how much further for each m/s the car comes towards it.
+ */
+const PULL_OUT = [36, 10];
+/** Coming the other way within this, for each metre it has yet to go to be past, the other half is not clear. */
+const ONCOMING = 3.2;
+/** How long it waits before a soft toot, and the least time between toots. */
+const TOOT = { after: 4, between: 40 };
+/** How fast a traveller has to be, at least, to go round a crawling one, and how far it looks ahead to see the road clear. */
+const OVERTAKE = { faster: 2, sight: 300, bend: 0.5 };
+/**
+ * Where an emergency vehicle drives, how close it lets the others come to its sides, how much
+ * room it leaves squeezing by one that has stopped for it, the least it leaves the car, how much
+ * of that room it still leaves creeping by when there is no other way, and how often, in seconds,
+ * it looks again for the best way by them.
+ */
+const RESPONDER = { line: 0, margin: 0.1, squeeze: 0.45, near: 0.7, tight: 0.6, every: 0.25 };
+/**
+ * How far ahead (or behind, coming up behind) an emergency vehicle is when the others pull over
+ * for it, and how far past; how far short of the player's car they stop, coming towards it, to
+ * leave the emergency vehicle room to go round it; and how firmly they brake to.
+ */
+const YIELD = { ahead: 140, past: 20, short: 25, brake: 2.5 };
 
 /**
  * `network.works`, if there is one, is a stretch of the road where the crew has one half of it:
@@ -433,107 +609,737 @@ const MOVE_OVER = 40;
  */
 export function createTraffic(scene, network = VALLEY) {
   const { road, narrow, works = null } = network;
+  const edge = network.edge ?? (() => ROAD_HALF_WIDTH);
   // Who comes when, and from which way, the same on every visit, so a drive can be gone over again.
   const random = createRandom(Math.round(road.length));
   /** Distance between two points on the loop, whichever way round is shorter. */
   const apart = (a, b) => Math.min(road.wrap(a - b), road.wrap(b - a));
-  const travellers = network.travellers.map(([model, at, direction, cruise]) => ({
-    ...createVehicle(model()),
-    s: road.length * at,
-    direction,
-    cruise,
-    speed: cruise,
-    honkAt: null,
-    flash: 0,
-    offset: LANE,
-  }));
+  /** A distance along the loop, the short way round: negative is behind. */
+  const signed = d => (((d % road.length) + road.length * 1.5) % road.length) - road.length / 2;
+
+  /** A vehicle on the road, `offset` right of its middle, going at `speed`. */
+  const onRoad = (vehicle, offset, speed) => {
+    const trailer = vehicle.trailer;
+    // From its middle to its front, and to its back, its trailer's too.
+    vehicle.front = vehicle.length / 2;
+    vehicle.back = trailer ? trailer.hitch + trailer.tongue + trailer.tail : vehicle.length / 2;
+    vehicle.line = createLine({ wheelbase: vehicle.wheelbase, length: vehicle.front + vehicle.back, offset, speed });
+    vehicle.pass = null;
+    vehicle.waited = 0;
+    vehicle.tooted = -Infinity;
+    // Leading the way as an emergency vehicle: the line it is making for, the one it waits on for
+    // those still coming along that, how long until it chooses again, and whether it is creeping by.
+    vehicle.aim = null;
+    vehicle.wait = 0;
+    vehicle.planned = 0;
+    vehicle.tight = false;
+    return vehicle;
+  };
+  const travellers = network.travellers.map(([model, at, direction, cruise]) =>
+    Object.assign(onRoad(createVehicle(model()), LANE, cruise), {
+      s: road.length * at,
+      direction,
+      cruise,
+      honkAt: null,
+      flash: 0,
+      // A traveller much slower than the rest, which they may go round.
+      crawls: cruise < 5,
+    }),
+  );
   // Visitors wait out of sight until they are called out.
-  const visitors = network.visitors.map(({ model, ...visitor }) => ({
-    ...createVehicle(model()),
-    ...visitor,
-    emergency: Boolean(visitor.emergency),
-    speed: 0,
-    honkAt: null,
-    flash: 0,
-    offset: LANE,
-    active: false,
-    s: 0,
-    direction: 1,
-    driven: 0,
-  }));
+  const visitors = network.visitors.map(({ model, ...visitor }) =>
+    Object.assign(onRoad(createVehicle(model()), LANE, 0), {
+      ...visitor,
+      emergency: Boolean(visitor.emergency),
+      honkAt: null,
+      flash: 0,
+      active: false,
+      s: 0,
+      direction: 1,
+      driven: 0,
+    }),
+  );
   const everyone = [...travellers, ...visitors];
-  for (const t of travellers) scene.add(t.root);
+  const show = t => {
+    scene.add(t.root);
+    if (t.trailer) scene.add(t.trailer.root);
+  };
+  const hide = t => {
+    scene.remove(t.root);
+    if (t.trailer) scene.remove(t.trailer.root);
+  };
+  for (const t of travellers) show(t);
   let nextCall = between(random, network.firstCall);
   let calls = 0;
   let time = 0;
+  let toot = null;
+  // How long this step is, in seconds.
+  let step = 1 / 60;
 
   /** Whether `s` metres along the road is in the stretch the crew work, `margin` metres further out. */
   const inWorks = (s, margin = 0) => works && s > works.from - margin && s < works.to + margin;
 
-  /** Where `t` keeps to the road: the other half, where the crew have its own. */
-  const laneOf = t => (works && t.direction === works.side() && inWorks(t.s, MOVE_OVER) ? -LANE : LANE);
+  /** How sharply the road bends `s` metres along it, for a vehicle going `direction` (1/m, right positive). */
+  const bendAt = (s, direction) => {
+    const a = road.at(s - 1.5);
+    const b = road.at(s + 1.5);
+    return (direction * (a.dx * b.dz - a.dz * b.dx)) / 3;
+  };
 
-  /**
-   * How far ahead of `t` the line is where it waits for the road through the works to be clear
-   * of the traffic coming the other way, or Infinity if it need not wait. Those on the crew's
-   * half give way to anyone coming or on their way; the rest wait only for those already in.
-   */
-  function worksGap(t, player) {
-    if (!works) return Infinity;
-    const entrance = t.direction > 0 ? works.from : works.to;
-    const ahead = (entrance - t.direction * STOP_BEFORE - t.s) * t.direction;
-    if (ahead < -1 || ahead > MOVE_OVER + 20) return Infinity;
-    const giving = t.direction === works.side();
-    // Those on the crew's half are still over on the open one for a while after they have come out.
-    const leaving = other => {
-      if (other.direction !== works.side()) return false;
-      const past = (other.s - (other.direction > 0 ? works.to : works.from)) * other.direction;
-      return past > 0 && past < MOVE_OVER;
-    };
-    const coming = other => {
-      const way = other.direction > 0 ? works.from : works.to;
-      return (way - other.s) * other.direction < 30;
-    };
-    const busy = everyone.some(
-      other =>
-        other !== t &&
-        (other.active ?? true) &&
-        other.direction === -t.direction &&
-        (inWorks(other.s) || leaving(other) || (giving && inWorks(other.s, 40) && coming(other))),
-    );
-    const there = road.isNear(player.x, player.z, 12) && inWorks(road.nearest(player.x, player.z).s);
-    return busy || there ? ahead + t.length / 2 + FOLLOW_GAP : Infinity;
+  /** The narrowest the road is from just behind `t` to `ahead` metres in front of it. */
+  function roomAlong(t, ahead) {
+    let least = Infinity;
+    for (let d = -t.back; d <= t.front + ahead; d += 6) least = Math.min(least, edge(road.wrap(t.s + d * t.direction)));
+    return least;
   }
 
   /**
-   * How far ahead of a vehicle a point is along its way, or Infinity if it isn't in
-   * the way: off the road, more than `width` to either side of the vehicle's line, or
-   * further than 40 m ahead.
+   * Where `t` keeps to the road: its own half, or the other where the crew have its own, once it
+   * is not `waiting` its turn to go through, and narrower where the road is.
    */
-  function gapTo(t, x, z, width = 3.4) {
-    if (!road.isNear(x, z, 9)) return Infinity;
-    const near = road.nearest(x, z);
-    if (Math.abs(near.side - t.direction * t.offset) > width) return Infinity;
-    const ahead = road.wrap((near.s - t.s) * t.direction);
-    return ahead < 40 ? ahead : Infinity;
+  function laneOf(t, waiting) {
+    let over = false;
+    if (works && t.direction === works.side()) {
+      const before = ((t.direction > 0 ? works.from : works.to) - t.s) * t.direction;
+      const after = (t.s - (t.direction > 0 ? works.to : works.from)) * t.direction;
+      // Over from a little way before the works until it is out of them, unless it is waiting its turn.
+      over = before < MOVE_OVER && after < t.back + 2 && (!waiting || t.line.n < 0);
+    }
+    return (over ? -1 : 1) * Math.max(0, Math.min(LANE, roomAlong(t, 30) - t.half - 0.15));
+  }
+
+  /** Where `t` pulls over to: as near the edge of the road as its sides allow. */
+  const vergeOf = t => Math.max(LANE, roomAlong(t, 30) - t.half - 0.1);
+
+  /**
+   * How far ahead of `o`'s middle the line is where it waits its turn to go through the works, and
+   * how far past their far end it is through.
+   */
+  const waitLine = o => ((o.direction > 0 ? works.from : works.to) - o.direction * STOP_BEFORE - o.s) * o.direction;
+  const pastWorks = o => (o.s - (o.direction > 0 ? works.to : works.from)) * o.direction;
+
+  /**
+   * How far ahead of `t`'s middle the line is where it waits for the road through the works to be
+   * clear of the traffic coming the other way, or Infinity if it need not wait: for anyone the
+   * other way who has gone past their own line and is not yet through (those on the crew's half
+   * are still over on the open one for a while after they have come out), and those on the crew's
+   * half also for anyone coming up to their line.
+   */
+  function worksGap(t) {
+    if (!works) return Infinity;
+    const ahead = waitLine(t);
+    if (ahead < -1 || ahead > 60) return Infinity;
+    const giving = t.direction === works.side();
+    const busy = everyone.some(other => {
+      if (other === t || !(other.active ?? true) || other.direction !== -t.direction) return false;
+      const line = waitLine(other);
+      const through = pastWorks(other) > (other.direction === works.side() ? MOVE_OVER : other.back + 2);
+      return (line < -0.5 && !through) || (giving && line >= -0.5 && line < 30);
+    });
+    return busy || (player.near && inWorks(player.s)) ? ahead : Infinity;
+  }
+
+  /**
+   * The player's car as the road sees it, worked out once a step: `near` the road or not, its
+   * middle `s` along it, half as long as it reaches along the road (`reach`), its sides `side0` and
+   * `side1` right of the road's middle, and how fast it goes along the road. What it tows and
+   * anything else close behind or beside it counts as part of it.
+   */
+  const player = { near: false, s: 0, reach: 0, side0: 0, side1: 0, along: 0 };
+  /** Points in the road that the traffic waits behind: { s, side }. */
+  const points = [];
+  function readPlayer(car, blockers) {
+    points.length = 0;
+    player.near = road.isNear(car.x, car.z, 14);
+    let s0 = 0;
+    let s1 = 0;
+    if (player.near) {
+      const { radius, offsets } = car.body ?? DEFAULT_BODY;
+      const sin = Math.sin(car.heading ?? 0);
+      const cos = Math.cos(car.heading ?? 0);
+      const ends = [Math.max(...offsets), Math.min(...offsets)].map(o =>
+        road.nearest(car.x - sin * o, car.z - cos * o),
+      );
+      const [head, tail] = ends;
+      player.s = head.s;
+      s0 = Math.min(0, signed(tail.s - head.s)) - radius;
+      s1 = Math.max(0, signed(tail.s - head.s)) + radius;
+      player.side0 = Math.min(head.side, tail.side) - radius;
+      player.side1 = Math.max(head.side, tail.side) + radius;
+      player.along = (car.speed ?? 0) * (-sin * head.sample.dx - cos * head.sample.dz);
+    }
+    for (const blocker of blockers) {
+      if (!road.isNear(blocker.x, blocker.z, 9)) continue;
+      const near = road.nearest(blocker.x, blocker.z);
+      if (player.near && Math.hypot(blocker.x - car.x, blocker.z - car.z) < 14) {
+        const d = signed(near.s - player.s);
+        s0 = Math.min(s0, d - 1.1);
+        s1 = Math.max(s1, d + 1.1);
+        player.side0 = Math.min(player.side0, near.side - 1.1);
+        player.side1 = Math.max(player.side1, near.side + 1.1);
+      } else points.push({ s: near.s, side: near.side });
+    }
+    if (player.near) {
+      player.s = road.wrap(player.s + (s0 + s1) / 2);
+      player.reach = (s1 - s0) / 2;
+    }
+  }
+
+  /**
+   * Where something is as `t` sees it, into `out`: how far ahead of t's front its near and far
+   * ends are (`a0`, `a1`), how far right of the road's middle its sides are, the way t goes (`n0`,
+   * `n1`), and how fast it is coming towards t (`u`).
+   */
+  function relative(t, o, out) {
+    const ahead = signed((o.s - t.s) * t.direction);
+    const same = o.direction === t.direction;
+    const psi = Math.abs(o.line.psi);
+    const half = o.half * Math.cos(psi) + Math.max(o.front, o.length / 2) * Math.sin(psi) + 0.1;
+    const n = same ? o.line.n : -o.line.n;
+    out.a0 = ahead - (same ? o.back : o.front) - t.front;
+    out.a1 = ahead + (same ? o.front : o.back) - t.front;
+    out.n0 = n - half;
+    out.n1 = n + half;
+    out.u = same ? -o.line.speed : o.line.speed;
+    return out;
+  }
+  function relativeToPlayer(t, out) {
+    const ahead = signed((player.s - t.s) * t.direction);
+    out.a0 = ahead - player.reach - t.front;
+    out.a1 = ahead + player.reach - t.front;
+    out.n0 = t.direction > 0 ? player.side0 : -player.side1;
+    out.n1 = t.direction > 0 ? player.side1 : -player.side0;
+    out.u = -player.along * t.direction;
+    return out;
+  }
+  const seen = { a0: 0, a1: 0, n0: 0, n1: 0, u: 0 };
+  const car = { a0: 0, a1: 0, n0: 0, n1: 0, u: 0 };
+  const coming = { a0: 0, a1: 0, n0: 0, n1: 0, u: 0 };
+  /** What an emergency vehicle has to get by, and how much room it leaves each, and the lines it might take by them. */
+  const nearby = [];
+  const options = [];
+
+  /**
+   * How far right of the road's middle `t` will be when it is `a` metres further on, as [least,
+   * most]: on the line it is steering for, once it has had the room to come onto it, and back in
+   * its lane once it is past what it is going round.
+   */
+  function corridor(t, a, plan) {
+    const settle = 2.2 * lookahead(t.line, t.line.speed);
+    let lo = plan.to;
+    let hi = plan.to;
+    if (a < settle) {
+      lo = Math.min(lo, t.line.n);
+      hi = Math.max(hi, t.line.n);
+    }
+    if (t.pass && a > plan.past) {
+      lo = a > plan.past + settle ? plan.lane : Math.min(lo, plan.lane);
+      hi = a > plan.past + settle ? plan.lane : Math.max(hi, plan.lane);
+    }
+    return [lo, hi];
+  }
+
+  /**
+   * Slows `t` to stop with its front `stop` metres on, or to keep that far behind something going
+   * at `moving`, and as hard as need be within `room`.
+   */
+  function stopBy(plan, stop, room = stop + 4, moving = 0) {
+    plan.target = Math.min(plan.target, Math.sqrt(Math.max(0, moving * moving + 2 * EASY * stop)));
+    plan.room = Math.min(plan.room, room);
+    if (moving < 0.3) plan.stop = Math.min(plan.stop, stop);
+  }
+
+  /** Whether the other half of the road ahead of `t` is clear of anyone coming the other way for `distance` metres. */
+  function otherHalfClear(t, distance) {
+    for (const o of everyone) {
+      if (o === t || !(o.active ?? true) || o.direction === t.direction) continue;
+      const r = relative(t, o, coming);
+      if (r.a1 > -2 && r.a0 < distance && r.n0 < 0.5) return false;
+    }
+    return true;
+  }
+
+  /** Whether the road ahead of `t` is straight enough for `distance` metres to see that it is clear. */
+  function straightAhead(t, distance) {
+    const a = road.at(t.s);
+    for (const d of [distance / 2, distance]) {
+      const b = road.at(t.s + d * t.direction);
+      if (Math.acos(Math.min(1, a.dx * b.dx + a.dz * b.dz)) > OVERTAKE.bend) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Goes round `r`, the player's car or a crawling traveller, if it is in or near `t`'s line: to
+   * the right if there is room, or on the other half of the road if there is room and no one is
+   * coming; otherwise it stops short and waits. `what` is what it is going round, `speed` how
+   * fast, and `clear` how far ahead the other half must be clear for each metre it has to go; it
+   * moves out onto the other half `pullOut` metres before it, and `early` metres sooner for each m/s
+   * it closes on it.
+   */
+  function goRound(t, r, plan, { what, speed, clear, pullOut = PULL_OUT[0], early = PULL_OUT[1] }) {
+    const lane = plan.lane;
+    const long = t.front + t.back > 6.5;
+    const out = Math.min(70, (pullOut + early * Math.max(0, r.u)) * (long ? 1.3 : 1));
+    const passing = t.pass?.what === what;
+    const notice = NOTICE[0] + NOTICE[1] * t.line.speed;
+    if (!passing && (r.a0 > notice || r.a1 < 0)) return false;
+    const inLine = r.n1 > lane - t.half - CLEARANCE && r.n0 < lane + t.half + CLEARANCE;
+    if (!passing && !inLine) return false;
+    // Past it: back into its lane.
+    if (r.a1 < -t.back - (what === 'car' ? 2 : 6)) {
+      t.pass = null;
+      return false;
+    }
+    const room = Math.min(
+      edge(road.wrap(t.s + (t.front + Math.max(0, r.a0)) * t.direction)),
+      roomAlong(t, Math.max(0, r.a1)),
+    );
+    // As much room as it likes beside it, though no further over than its own lane, or as much as
+    // there is if that is still enough.
+    const right = Math.min(
+      Math.max(r.n1 + CLEARANCE + t.half, lane),
+      Math.max(r.n1 + NEAR_MISS + 0.1 + t.half, room - t.half - 0.1),
+    );
+    const left = Math.max(
+      Math.min(r.n0 - CLEARANCE - t.half, lane),
+      Math.min(r.n0 - NEAR_MISS - 0.1 - t.half, t.half + 0.1 - room),
+    );
+    const over = Math.abs(t.line.n - lane) > 0.5;
+    // Going round on the left takes it onto the other half, which must be clear of anyone coming.
+    const fits = side =>
+      side > 0
+        ? right + t.half <= room - 0.05
+        : left - t.half >= 0.05 - room &&
+          (left - t.half > 0.3 ||
+            (passing && over) ||
+            otherHalfClear(t, (Math.max(0, r.a1) + t.front + t.back + 20) * clear));
+    let side = passing && fits(t.pass.side) ? t.pass.side : 0;
+    if (!side) {
+      const order = right - lane <= lane - left ? [1, -1] : [-1, 1];
+      side = order.find(fits) ?? 0;
+    }
+    if (!side) {
+      if (passing && over) {
+        // Already out beside it: carry on, slowly, and let the others wait.
+        plan.to = t.pass.line;
+        plan.target = Math.min(plan.target, speed);
+        plan.past = r.a1 + t.back + 2;
+        return true;
+      }
+      t.pass = null;
+      plan.waiting = true;
+      // Waiting for the other half to clear, it stays far enough back to pull out round from a standstill.
+      const across = left - t.half >= 0.05 - room ? PULL_ROOM * (lane - left) * (long ? 1.4 : 1) : 0;
+      stopBy(plan, r.a0 - Math.max(WAIT, across) - 1.5 * Math.max(0, r.u), r.a0 - 1.5);
+      return true;
+    }
+    const line = side > 0 ? right : left;
+    // Eased off to go past by the time it gets there, or by the time it moves out onto the other half.
+    const across = side < 0 && left - t.half < 0.3;
+    const easy = across ? out : 12 + 4 * Math.max(0, r.u);
+    plan.target = Math.min(plan.target, Math.sqrt(speed * speed + 2 * EASE * Math.max(0, r.a0 - easy)));
+    // Out onto the other half only when near enough to be past soon.
+    if (!passing && across && r.a0 > out) return true;
+    const tight = passing && t.pass.tight;
+    t.pass = { what, side, line, tight };
+    plan.to = line;
+    plan.past = r.a1 + t.back + 2;
+    // Overtaking, it moves out before it speeds up.
+    if (what !== 'car' && Math.abs(t.line.n - line) > 0.8) plan.target = Math.min(plan.target, 1 - r.u);
+    // Pulling out from behind the car at a crawl, close to it and still to get across, it steers
+    // more sharply, as a driver does.
+    if (what === 'car' && t.line.speed < 3 && r.a0 > 0 && Math.abs(line - t.line.n) > 0.3)
+      plan.nearer = Math.max(2.5 + 0.9 * t.line.speed, 0.45 * r.a0);
+    // How close it comes to the car on the way is seen to once the line it steers for is settled.
+    if (what === 'car') plan.round = true;
+    else keepClear(t, r, plan, NEAR_MISS);
+    return true;
+  }
+
+  /**
+   * Never so close to `r` on the way round that there is less than `least` between them: if it
+   * would be, `t` stops before then. Stopped there a while, at an angle, it creeps on by a little
+   * closer rather than stay, though never touching.
+   */
+  function keepClear(t, r, plan, least) {
+    let hit = closeOnWay(t, r, plan.to, t.pass.tight ? TIGHT * least : least, plan.nearer);
+    if (
+      hit < Infinity &&
+      !t.pass.tight &&
+      t.waited > 1 &&
+      closeOnWay(t, r, plan.to, TIGHT * least, plan.nearer) === Infinity
+    ) {
+      t.pass.tight = true;
+      hit = Infinity;
+    }
+    if (t.pass.tight) plan.target = Math.min(plan.target, 1.5);
+    if (hit < Infinity) {
+      stopBy(plan, hit - 2.5, hit - 1);
+      plan.waiting = t.line.speed < 0.5;
+    }
+  }
+
+  /**
+   * How far `t` would go, steering for the line `to`, before it came within `margin` of `r`
+   * (which comes towards it at `r.u`), or Infinity if it never would.
+   */
+  function closeOnWay(t, r, to, margin, nearer = Infinity) {
+    const v = Math.max(t.line.speed, 1.5);
+    return foresee(
+      t.line,
+      to,
+      v,
+      x => bendAt(t.s + (x + t.front) * t.direction, t.direction),
+      (x, n, psi) => tooClose(t, r, x, n, psi, margin, v),
+      Math.max(0, r.a1) + t.front + t.back + 4,
+      nearer,
+    );
+  }
+
+  /**
+   * Whether `t`, having gone `x` metres on at `v` to stand `n` right of the road's middle heading
+   * `psi` to it, comes within `margin` of `r` (as `relative` gives it), which comes on at `r.u`.
+   */
+  function tooClose(t, r, x, n, psi, margin, v) {
+    // The stretch of its body beside `r`, measured forwards from its middle.
+    const rig = t.front + t.back;
+    const shift = (r.u * x) / v;
+    const from = Math.max(x - rig, r.a0 - shift) - x + t.front;
+    const to = Math.min(x, r.a1 - shift) - x + t.front;
+    if (from > to) return false;
+    const sin = Math.sin(psi);
+    const across = t.half * Math.cos(psi);
+    const right = n + across + Math.max(from * sin, to * sin);
+    const left = n - across + Math.min(from * sin, to * sin);
+    return right > r.n0 - margin && left < r.n1 + margin;
+  }
+
+  /**
+   * Leading the way, an emergency vehicle picks its line across the road afresh each moment: the
+   * one that takes it furthest before it would come too close to anything near it, the car (never
+   * nearer than RESPONDER.near), those stopped for it (RESPONDER.squeeze) and those still coming.
+   * It keeps to the line it has unless another takes it a good way further, eases off going by,
+   * and stops short of what it cannot get by, which is how it weaves between them.
+   */
+  function responderWay(t, plan) {
+    const rig = t.front + t.back;
+    let count = 0;
+    const note = (r, margin) => {
+      const slot = nearby[count] ?? (nearby[count] = { a0: 0, a1: 0, n0: 0, n1: 0, u: 0, margin: 0 });
+      Object.assign(slot, r).margin = margin;
+      count++;
+    };
+    if (player.near && car.a1 > -rig && car.a0 < 90) note(car, RESPONDER.near);
+    for (const o of everyone) {
+      if (o === t || !(o.active ?? true)) continue;
+      const r = relative(t, o, seen);
+      if (r.a1 < -rig || r.a0 > 90) continue;
+      if (o.line.speed < 0.5) note(r, RESPONDER.squeeze);
+      else if (o.direction !== t.direction) note(r, 0.5);
+    }
+    if (!count) {
+      t.aim = null;
+      t.tight = false;
+      return;
+    }
+    // Having waited a while with no way by, it creeps on at a walking pace a little closer, until
+    // it is past whatever held it up.
+    let close = false;
+    let nearest = Infinity;
+    for (let i = 0; i < count; i++) {
+      if (nearby[i].a0 < 10 && nearby[i].a1 > -rig) close = true;
+      if (nearby[i].a0 > 0) nearest = Math.min(nearest, nearby[i].a0);
+    }
+    if (!close) t.tight = false;
+    const scale = t.tight ? RESPONDER.tight : 1;
+    // At a crawl, close behind something, it steers more sharply to pull out round it, as a driver does.
+    const nearer = t.line.speed < 3 ? Math.max(2.5 + 0.9 * t.line.speed, 0.45 * nearest) : Infinity;
+    // How far it gets on a line before it comes too close to those standing still, and to those
+    // on the move: one look along the way it would go, at all of them at once.
+    let still = Infinity;
+    let moving = Infinity;
+    let reach = 0;
+    for (let i = 0; i < count; i++) reach = Math.max(reach, Math.max(0, nearby[i].a1) + rig + 4);
+    const v = Math.max(t.line.speed, 1.5);
+    const look = line => {
+      still = Infinity;
+      moving = Infinity;
+      foresee(
+        t.line,
+        line,
+        v,
+        x => bendAt(t.s + (x + t.front) * t.direction, t.direction),
+        (x, n, psi) => {
+          for (let i = 0; i < count; i++) {
+            const r = nearby[i];
+            const standing = Math.abs(r.u) < 0.5;
+            if ((standing ? still : moving) < Infinity || !tooClose(t, r, x, n, psi, r.margin * scale, v)) continue;
+            if (standing) still = x;
+            else moving = x;
+          }
+          return still < Infinity && moving < Infinity;
+        },
+        reach,
+        nearer,
+      );
+      // A line that never gets by those standing still is no use waiting on.
+      return (still === Infinity ? 200 : 0) + Math.min(still, moving, 100) - 0.4 * Math.abs(line - RESPONDER.line);
+    };
+    // It chooses its line afresh every so often, and keeps to it in between.
+    t.planned -= step;
+    if (t.planned <= 0 || t.aim === null) {
+      t.planned = RESPONDER.every;
+      const aim = t.aim ?? t.line.n;
+      let best = aim;
+      let bestScore = look(aim) + 3;
+      let bestMoving = moving;
+      let bestStill = still;
+      const edge = roomAlong(t, 60) - t.half - 0.15;
+      let k = 0;
+      for (let line = -edge; line <= edge + 1e-6; line += 0.25, k++) {
+        const score = look(line);
+        const option = options[k] ?? (options[k] = { line: 0, still: 0, moving: 0 });
+        [option.line, option.still, option.moving] = [line, still, moving];
+        if (score > bestScore) [best, bestScore, bestStill, bestMoving] = [line, score, still, moving];
+      }
+      t.aim = best;
+      // Someone still coming along that line, and soon to meet it: it waits where it leaves them
+      // room to come by, on the nearest line to it that does and where it can stop gently.
+      t.wait = best;
+      const stopping = t.line.speed ** 2 / (2 * EASY) + WAIT;
+      if (bestMoving < bestStill && bestMoving < stopping + 30) {
+        let closest = Infinity;
+        for (let i = 0; i < k; i++) {
+          const { line, still, moving } = options[i];
+          if (moving === Infinity && still > Math.min(bestStill, stopping) && Math.abs(line - best) < closest)
+            [t.wait, closest] = [line, Math.abs(line - best)];
+        }
+      }
+    }
+    const best = t.aim;
+    const wait = t.wait;
+    look(wait);
+    plan.to = wait;
+    // It steers as it looked, so that it goes where it saw it had room.
+    plan.nearer = nearer;
+    // Stopping short of what it cannot get by, far enough back to pull out from there onto the line
+    // that takes it on once they have come by.
+    const far = Math.min(still, wait === best ? moving : Infinity);
+    if (far < Infinity) {
+      stopBy(plan, far - Math.max(WAIT, PULL_ROOM * Math.abs(best - wait) * (rig > 6.5 ? 1.4 : 1)), far - 1);
+      plan.waiting = t.line.speed < 0.5;
+      if (t.waited > 1 && far < 2 * WAIT) t.tight = true;
+    }
+    if (t.tight) plan.target = Math.min(plan.target, 1.5);
+    // Slower the closer it goes by them.
+    for (let i = 0; i < count; i++) {
+      const r = nearby[i];
+      if (r.a0 > 30 || r.a1 < -rig) continue;
+      const gap = Math.max(r.n0 - wait - t.half, wait - t.half - r.n1);
+      if (gap < 2) plan.target = Math.min(plan.target, Math.sqrt((gap < 1 ? 9 : 36) + 2 * EASE * Math.max(0, r.a0)));
+    }
+  }
+
+  /** `t` keeps its distance behind `o`, going its way, or stops well short and lets it by, coming the other way. */
+  function giveWay(t, r, o, plan) {
+    if (o.direction === t.direction)
+      stopBy(
+        plan,
+        r.a0 - FOLLOW[0] - FOLLOW[1] * o.line.speed,
+        r.a0 - 1 + o.line.speed ** 2 / (2 * HARD),
+        o.line.speed,
+      );
+    else stopBy(plan, r.a0 - WAIT - 1.5 * Math.max(0, r.u), r.a0 - 2);
+  }
+
+  /** What `t` does this step: where it steers for and how fast it goes. */
+  function planFor(t, responder) {
+    const plan =
+      t.plan ??
+      (t.plan = {
+        to: 0,
+        target: 0,
+        room: Infinity,
+        stop: Infinity,
+        nearer: Infinity,
+        lane: 0,
+        past: 0,
+        waiting: false,
+        round: false,
+      });
+    const leading = t === responder;
+    const gap = leading ? Infinity : worksGap(t);
+    plan.lane = leading ? RESPONDER.line : laneOf(t, gap < Infinity);
+    plan.to = plan.lane;
+    plan.target = t.cruise;
+    plan.room = Infinity;
+    plan.stop = Infinity;
+    plan.nearer = Infinity;
+    plan.past = 0;
+    plan.waiting = false;
+    plan.round = false;
+    const margin = leading ? RESPONDER.margin : 0.3;
+
+    // Pull over onto the verge while an emergency vehicle goes by, though not where it's narrow;
+    // and once it has gone by, not again for it, should it catch it up.
+    let yielding = false;
+    if (responder && !leading) {
+      const ahead = signed((responder.s - t.s) * t.direction);
+      const towards = responder.direction !== t.direction ? ahead : -ahead;
+      // Gone by it, not merely far behind it on a road that comes round again.
+      if (towards <= -YIELD.past && towards > -YIELD.ahead) t.yielded = calls;
+      yielding = t.yielded !== calls && towards < YIELD.ahead && towards > -YIELD.past;
+    }
+    // Already out going round the car, and close to it, it finishes going round it first.
+    if (player.near) relativeToPlayer(t, car);
+    if (yielding && player.near && t.pass?.what === 'car' && t.line.n < plan.lane - 0.5 && car.a0 < 15)
+      yielding = false;
+    if (yielding) {
+      t.pass = null;
+      if (!narrow(t.s)) plan.to = vergeOf(t);
+      plan.target = Math.abs(t.line.n - plan.to) > 0.25 ? 3.5 : 0;
+    }
+
+    // The player's car: go round it, or wait for room to.
+    if (player.near) {
+      const r = car;
+      if (-r.u > 2.5 && !t.pass && r.a0 > 0) {
+        // Driving on ahead of it in its lane: it follows.
+        if (r.n1 > plan.lane - t.half - margin && r.n0 < plan.lane + t.half + margin)
+          stopBy(plan, r.a0 - FOLLOW[0] - FOLLOW[1] * -r.u, r.a0 - 1 + r.u ** 2 / (2 * HARD), -r.u);
+      } else if (yielding) {
+        // It pulls over well short of the car, where it can stop gently in time, or else as far
+        // past it, so as not to stand near it where the emergency vehicle has to get by.
+        // Behind it, it stops far enough back to pull out round it afterwards.
+        const stopping = t.line.speed ** 2 / (2 * YIELD.brake);
+        const inLine = r.n1 > plan.to - t.half - margin && r.n0 < plan.to + t.half + margin;
+        const across = inLine
+          ? PULL_ROOM * (plan.to - r.n0 + CLEARANCE + t.half) * (t.front + t.back > 6.5 ? 1.4 : 1)
+          : 0;
+        const short = inLine ? Math.max(WAIT, across) : YIELD.short;
+        if (r.a1 > 0 && (inLine || r.a0 - short > stopping)) stopBy(plan, r.a0 - short, r.a0 - 1.5);
+        else if (r.a1 > -t.front - t.back - YIELD.short) {
+          // Too close to stop short of it, it goes on past it, though never nearer than it would
+          // creep by it going round it.
+          const hit = closeOnWay(t, r, plan.to, TIGHT * NEAR_MISS);
+          if (hit === Infinity) plan.target = Math.max(plan.target, 3);
+          else stopBy(plan, hit - 2.5, hit - 1);
+        }
+      } else if (!leading) {
+        const long = t.front + t.back > 6.5;
+        const speed = Math.max(2.5, PASSING[long ? 1 : 0] - 0.3 * Math.max(0, r.u));
+        goRound(t, r, plan, { what: 'car', speed, clear: ONCOMING });
+      }
+    } else if (t.pass?.what === 'car') t.pass = null;
+    if (leading) responderWay(t, plan);
+
+    // Everyone else on the road.
+    for (const o of everyone) {
+      if (o === t || !(o.active ?? true)) continue;
+      const r = relative(t, o, seen);
+      // Someone coming up beside it from behind, out where it would move over to: it keeps to
+      // the line it is on until they are by.
+      if (!leading && r.a1 < 0 && o.direction === t.direction && o.line.speed > 1) {
+        const behind = MIRROR + 4 * Math.max(0, o.line.speed - t.line.speed);
+        const lo = Math.min(t.line.n, plan.to) - t.half - margin;
+        const hi = Math.max(t.line.n, plan.to) + t.half + margin;
+        const here = r.n1 > t.line.n - t.half - margin && r.n0 < t.line.n + t.half + margin;
+        if (r.a1 > -behind && r.n1 > lo && r.n0 < hi && !here) plan.to = t.line.n;
+      }
+      if (r.a1 < 0 || r.a0 > 150) {
+        // Gone by it, or left far behind: that pass is over.
+        if (t.pass?.what === o) t.pass = null;
+        continue;
+      }
+      // A crawling traveller ahead in its lane, which it goes round where the road is clear and straight.
+      if (
+        !yielding &&
+        !responder &&
+        o.crawls &&
+        o.direction === t.direction &&
+        (t.pass?.what === o ||
+          (t.cruise > o.cruise + OVERTAKE.faster && t.waited === 0 && straightAhead(t, OVERTAKE.sight))) &&
+        !inWorks(t.s, MOVE_OVER + OVERTAKE.sight) &&
+        !narrow(t.s) &&
+        !(
+          player.near &&
+          signed((player.s - t.s) * t.direction) > -10 &&
+          signed((player.s - t.s) * t.direction) < OVERTAKE.sight
+        )
+      ) {
+        // Someone coming before it has drawn level: it stays, or drops back, in behind and waits for another chance.
+        if (r.a0 > 2 && !otherHalfClear(t, OVERTAKE.sight)) {
+          if (t.pass?.what === o) t.pass = null;
+        } else if (
+          goRound(t, r, plan, { what: o, speed: t.cruise, clear: 0, pullOut: 20, early: 2 }) &&
+          t.pass?.what === o
+        )
+          continue;
+        plan.to = t.pass ? plan.to : plan.lane;
+      }
+      // Pulled over, it goes on by an emergency vehicle waiting for it as close as it comes itself.
+      const room = yielding && o === responder ? RESPONDER.margin : margin;
+      const [lo, hi] = corridor(t, Math.max(0, r.a0), plan);
+      if (r.n1 < lo - t.half - room || r.n0 > hi + t.half + room) continue;
+      // In the way only of where it is now, not of the line it is steering back to: it goes on,
+      // steering over, unless it would come too close on the way.
+      const clearOfLine = r.n1 < plan.to - t.half - room || r.n0 > plan.to + t.half + room;
+      if (r.a0 > 0 && clearOfLine && closeOnWay(t, r, plan.to, room === margin ? margin + 0.3 : room) === Infinity)
+        continue;
+      // Already beside it and clear of it, it keeps to the line it is on until it is by, rather
+      // than steer into it (leading the way, it has already chosen a line clear of everyone).
+      if (!leading && r.a0 <= 0 && (r.n1 < t.line.n - t.half - room || r.n0 > t.line.n + t.half + room)) {
+        plan.to = t.line.n;
+        continue;
+      }
+      // Leading the way, it picks its own way by those stopped for it.
+      if (leading && o.line.speed <= 0.5) continue;
+      giveWay(t, r, o, plan);
+    }
+
+    // Going round the car, never too close to it on the line it has settled on.
+    if (plan.round) keepClear(t, car, plan, NEAR_MISS);
+
+    // Points in the road it waits behind: ducks crossing, the barriers of a level crossing.
+    for (const p of points) {
+      const a = signed((p.s - t.s) * t.direction) - t.front;
+      if (a < 1 || a > 60) continue;
+      const [lo, hi] = corridor(t, a, plan);
+      const n = p.side * t.direction;
+      if (n < lo - t.half - 1.3 || n > hi + t.half + 1.3) continue;
+      stopBy(plan, a - POINT_GAP, a - 1.5);
+    }
+    if (gap < Infinity) stopBy(plan, gap - 1.5, gap + 0.5);
+    if (yielding && plan.target > 3.5) plan.target = 3.5;
+
+    // Waiting a while for the player's car to make room, it gives a soft toot, now and then.
+    if (plan.waiting && t.line.speed < 0.3) {
+      t.waited += step;
+      if (t.waited > TOOT.after && time - t.tooted > TOOT.between && !leading) {
+        t.tooted = time;
+        t.flash = 0.8;
+        toot?.();
+      }
+    } else if (t.line.speed > 1) t.waited = 0;
   }
 
   /**
    * Sends the next visitor (or the one of a given `kind`) along the road towards the
    * player, starting out of sight behind them.
    */
-  function callOut(player, kind) {
-    if (active() || !road.isNear(player.x, player.z, 24)) return false;
-    const { s: playerS } = road.nearest(player.x, player.z);
+  function callOut(car, kind) {
+    if (!visitors.length || active() || !road.isNear(car.x, car.z, 24)) return false;
+    const { s: playerS } = road.nearest(car.x, car.z);
     const visitor = visitors.find(v => v.kind === kind) ?? visitors[calls % visitors.length];
     for (const direction of random() < 0.5 ? [1, -1] : [-1, 1]) {
       const s = road.wrap(playerS - direction * 190);
       const start = road.at(s);
       // Where the road doubles back, the start could be in plain view.
-      if (Math.hypot(start.x - player.x, start.z - player.z) < 130) continue;
-      if (travellers.some(t => apart(t.s, s) < 15)) continue;
-      const offset = visitor.emergency ? 0.6 : LANE;
-      Object.assign(visitor, { active: true, s, direction, speed: visitor.cruise, offset, driven: 0 });
+      if (Math.hypot(start.x - car.x, start.z - car.z) < 130) continue;
+      if (travellers.some(t => apart(t.s, s) < 40)) continue;
+      onRoad(visitor, visitor.emergency ? RESPONDER.line : LANE, visitor.cruise);
+      Object.assign(visitor, { active: true, s, direction, driven: 0 });
       calls++;
       return true;
     }
@@ -541,28 +1347,52 @@ export function createTraffic(scene, network = VALLEY) {
   }
 
   /**
-   * Moves a vehicle to its place on the road, spins its wheels and steers round the bends.
-   * Out of sight, only where it is matters.
+   * Moves a vehicle to its place on the road, spins its wheels and steers round the bends, and
+   * pulls its trailer. Out of sight, only where it is matters.
    */
   function place(t, dt) {
-    const p = road.offset(t.s, t.direction * t.offset);
+    const p = road.offset(t.s, t.direction * t.line.n);
+    const trailer = t.trailer;
     if (!t.root.parent) {
       t.root.position.set(p.x, t.root.position.y, p.z);
       t.steering.heading = null;
+      if (trailer) trailer.axle = null;
       return;
     }
-    const heading = headingOf(p.dx * t.direction, p.dz * t.direction);
-    const pose = chassisPose(p.x, p.z, heading, drivingHeight);
+    const heading = headingOf(p.dx * t.direction, p.dz * t.direction) - t.line.psi;
+    const pose = chassisPose(p.x, p.z, heading, drivingHeight, t.layout);
     t.root.position.set(p.x, pose.height + 0.06, p.z);
     t.root.rotation.set(pose.pitch, heading, pose.roll, 'YXZ');
-    const angle = steer(t.steering, heading, t.speed, dt);
+    t.body.rotation.set(t.line.pitch, 0, t.line.roll);
+    const speed = t.line.speed;
+    const angle = steer(t.steering, heading, speed, dt);
     for (const wheel of t.wheels) {
       if (wheel.front) wheel.pivot.rotation.y = angle;
-      wheel.spin.rotation.x -= (t.speed * dt) / t.radius;
+      wheel.spin.rotation.x -= (speed * dt) / wheel.radius;
     }
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
-    for (const offset of t.along) colliders.push({ x: p.x - sin * offset, z: p.z - cos * offset, radius: 1.15 });
+    const radius = Math.min(1.3, Math.max(1.0, t.half));
+    for (const offset of t.along) colliders.push({ x: p.x - sin * offset, z: p.z - cos * offset, radius });
+    if (!trailer) return;
+    // The trailer's axle follows the hitch, as a trailer's does, its drawbar always as long.
+    const hx = p.x + sin * trailer.hitch;
+    const hz = p.z + cos * trailer.hitch;
+    if (!trailer.axle) trailer.axle = { x: hx + sin * trailer.tongue, z: hz + cos * trailer.tongue };
+    const dx = trailer.axle.x - hx;
+    const dz = trailer.axle.z - hz;
+    const d = Math.hypot(dx, dz) || 1;
+    trailer.axle.x = hx + (dx / d) * trailer.tongue;
+    trailer.axle.z = hz + (dz / d) * trailer.tongue;
+    trailer.heading = Math.atan2(dx, dz);
+    const { x, z } = trailer.axle;
+    const towed = chassisPose(x, z, trailer.heading, drivingHeight, trailer.layout);
+    trailer.root.position.set(x, towed.height + 0.06, z);
+    trailer.root.rotation.set(towed.pitch, trailer.heading, towed.roll, 'YXZ');
+    for (const wheel of trailer.wheels) wheel.spin.rotation.x -= (speed * dt) / wheel.radius;
+    const ts = Math.sin(trailer.heading);
+    const tc = Math.cos(trailer.heading);
+    for (const offset of trailer.along) colliders.push({ x: x - ts * offset, z: z - tc * offset, radius: 1.1 });
   }
 
   function honkBack(t, dt, night) {
@@ -575,91 +1405,68 @@ export function createTraffic(scene, network = VALLEY) {
     t.lamps.emissiveIntensity = 0.2 + night * 1.4 + (t.flash > 0 && Math.sin(t.flash * 30) > 0 ? 2 : 0);
   }
 
-  /** Eases towards `target` speed, braking harder than it accelerates, and moves along. */
-  function drive(t, target, dt) {
-    t.speed = damp(t.speed, target, target < t.speed ? 4 : 0.8, dt);
-    t.s = road.wrap(t.s + t.speed * t.direction * dt);
+  /** One step along the road for `t`, as planned. */
+  function drive(t, dt) {
+    const along = stepLine(t.line, t.plan, bendAt(t.s, t.direction), dt);
+    t.s = road.wrap(t.s + along * t.direction);
     place(t, dt);
   }
 
-  /** The speed that keeps a safe distance behind whatever is `gap` metres ahead. */
-  const following = (t, gap) => Math.min(t.cruise, Math.max(0, (gap - t.length / 2 - FOLLOW_GAP) * 0.6));
-
   const colliders = [];
   const active = () => visitors.find(v => v.active);
+  const moving = [];
   return {
     /** Circles the player's car collides with. */
     colliders,
     /** Sends a visitor out now, if the player is by the road. */
     callOut,
-    update(dt, { player, blockers = [], night }) {
+    /**
+     * Moves everyone on. `player` is the car, `blockers` points the traffic waits behind, `night`
+     * how dark it is and `onToot` what plays a traveller's toot.
+     */
+    update(dt, { player: driver, blockers = [], night, onToot = null }) {
       time += dt;
+      step = dt;
+      toot = onToot;
       colliders.length = 0;
       const visitor = active();
-      if (!visitor && (nextCall -= dt) <= 0) nextCall = callOut(player) ? between(random, network.betweenCalls) : 5;
+      if (!visitor && (nextCall -= dt) <= 0) nextCall = callOut(driver) ? between(random, network.betweenCalls) : 5;
       const responder = visitor?.emergency ? visitor : null;
 
       // Only those in sight are in the scene: hidden ones would still be updated every frame.
       for (const t of everyone) {
         const { x, z } = t.root.position;
-        const shown = (t.active ?? true) && Math.hypot(x - player.x, z - player.z) < DRAW_DISTANCE;
-        if (shown && !t.root.parent) scene.add(t.root);
-        else if (!shown && t.root.parent) scene.remove(t.root);
+        const shown = (t.active ?? true) && Math.hypot(x - driver.x, z - driver.z) < DRAW_DISTANCE;
+        if (shown && !t.root.parent) show(t);
+        else if (!shown && t.root.parent) hide(t);
       }
-      for (const t of travellers) {
-        // Pull over onto the verge while an emergency vehicle goes by, though not where it's narrow.
-        const yielding = responder && apart(t.s, responder.s) < 55;
-        t.offset = damp(t.offset, yielding && !narrow(t.s) ? VERGE : laneOf(t), 1.6, dt);
-        let gap = Math.min(gapTo(t, player.x, player.z), worksGap(t, player));
-        for (const other of everyone) {
-          // Coming out of the works it need not mind those waiting their turn at the end.
-          const waiting = other.direction === -t.direction && inWorks(t.s, MOVE_OVER) && !inWorks(other.s);
-          if (other !== t && (other.active ?? true) && !waiting)
-            gap = Math.min(gap, gapTo(t, other.root.position.x, other.root.position.z) - other.length / 2);
-        }
-        for (const blocker of blockers) gap = Math.min(gap, gapTo(t, blocker.x, blocker.z));
-        drive(t, yielding ? Math.min(following(t, gap), 1.2) : following(t, gap), dt);
+      readPlayer(driver, blockers);
+      moving.length = 0;
+      moving.push(...travellers);
+      if (visitor) moving.push(visitor);
+      for (const t of moving) planFor(t, responder);
+      for (const t of moving) {
+        drive(t, dt);
         honkBack(t, dt, night);
       }
-
       if (responder) {
-        const r = responder;
-        // Keep just right of the middle; if the player is in the way, go round them on the side with room.
-        let line = 0.6;
-        if (road.isNear(player.x, player.z, 9)) {
-          const near = road.nearest(player.x, player.z);
-          if (road.wrap((near.s - r.s) * r.direction) < 45) {
-            const side = near.side * r.direction;
-            if (side > 0.5) line = -1.8;
-            else if (side < -0.5) line = 2.6;
-          }
-        }
-        r.offset = damp(r.offset, line, 1.5, dt);
-        let gap = gapTo(r, player.x, player.z, 2.7);
-        for (const t of travellers) {
-          if (t.offset < LANE + 1)
-            gap = Math.min(gap, gapTo(r, t.root.position.x, t.root.position.z, 2.7) - t.length / 2);
-        }
-        for (const blocker of blockers) gap = Math.min(gap, gapTo(r, blocker.x, blocker.z, 4));
-        drive(r, following(r, gap), dt);
         const flash = Math.sin(time * 17) > 0;
-        r.beacons[0].emissiveIntensity = flash ? 2.4 : 0.15;
-        r.beacons[1].emissiveIntensity = flash ? 0.15 : 2.4;
-      } else if (visitor) {
-        // Drives in its lane like everyone else.
-        visitor.offset = damp(visitor.offset, laneOf(visitor), 1.6, dt);
-        let gap = Math.min(gapTo(visitor, player.x, player.z), worksGap(visitor, player));
-        for (const t of travellers)
-          gap = Math.min(gap, gapTo(visitor, t.root.position.x, t.root.position.z) - t.length / 2);
-        for (const blocker of blockers) gap = Math.min(gap, gapTo(visitor, blocker.x, blocker.z));
-        drive(visitor, following(visitor, gap), dt);
+        responder.beacons[0].emissiveIntensity = flash ? 2.4 : 0.15;
+        responder.beacons[1].emissiveIntensity = flash ? 0.15 : 2.4;
+      }
+      // An amber lamp turns slowly, its two halves glowing by turns.
+      for (const t of travellers) {
+        if (!t.amber || !t.root.parent) continue;
+        const glow = Math.sin(time * 4 + t.s) > 0;
+        t.beacons[0].emissiveIntensity = glow ? 1.6 : 0.1;
+        t.beacons[1].emissiveIntensity = glow ? 0.1 : 1.6;
       }
       if (visitor) {
-        visitor.driven += visitor.speed * dt;
-        honkBack(visitor, dt, night);
-        // Once it is well past and out of sight, it has gone on its way.
-        const distance = Math.hypot(visitor.root.position.x - player.x, visitor.root.position.z - player.z);
-        if (visitor.driven > 280 && distance > 170) visitor.active = false;
+        visitor.driven += visitor.line.speed * dt;
+        // Once it is well past and out of sight, it has gone on its way; and so has one that has
+        // stood a long while with no way by, once nobody can see it.
+        const distance = Math.hypot(visitor.root.position.x - driver.x, visitor.root.position.z - driver.z);
+        if ((visitor.driven > 280 || visitor.waited > STUCK) && distance > 170) visitor.active = false;
       }
     },
     /** The visitor that is out, if any, and where it is on the road. */
@@ -671,9 +1478,10 @@ export function createTraffic(scene, network = VALLEY) {
             emergency: v.emergency,
             x: v.root.position.x,
             z: v.root.position.z,
-            speed: v.speed,
+            speed: v.line.speed,
             s: v.s,
             direction: v.direction,
+            ...shape(v),
           }
         : null;
     },
@@ -695,9 +1503,33 @@ export function createTraffic(scene, network = VALLEY) {
       travellers.map(t => ({
         x: t.root.position.x,
         z: t.root.position.z,
-        speed: t.speed,
-        pulledOver: t.offset > LANE + 1,
+        speed: t.line.speed,
+        pulledOver: t.line.n > LANE + 0.6,
         steer: t.steering.angle,
+        waiting: Boolean(t.plan?.waiting),
+        passing: Boolean(t.pass),
+        ...shape(t),
       })),
   };
+
+  /** Where a vehicle is on the road and how big it is, for tests and probes. */
+  function shape(t) {
+    const p = road.offset(t.s, t.direction * t.line.n);
+    return {
+      s: t.s,
+      direction: t.direction,
+      offset: t.line.n,
+      heading: headingOf(p.dx * t.direction, p.dz * t.direction) - t.line.psi,
+      yaw: t.line.speed * (t.line.curve + bendAt(t.s, t.direction)),
+      accel: t.line.accel,
+      half: t.half,
+      front: t.front,
+      back: t.back,
+      length: t.length,
+      wheelbase: t.wheelbase,
+      // The ground position, worked out even while it is out of sight.
+      gx: p.x,
+      gz: p.z,
+    };
+  }
 }

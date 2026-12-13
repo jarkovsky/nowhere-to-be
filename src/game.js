@@ -34,7 +34,7 @@ import { createUI } from './ui/ui.js';
 import { createScreen } from './ui/screen.js';
 import { createCar } from './vehicles/car.js';
 import { createFriends } from './vehicles/friends.js';
-import { OUTER, RING, createTraffic } from './vehicles/traffic.js';
+import { FOOT, OUTER, RING, createTraffic } from './vehicles/traffic.js';
 import { createTrain } from './vehicles/train.js';
 import { AIR_AMBULANCE, VALLEY_RESCUE, createHelicopter } from './vehicles/helicopter.js';
 import { createPlanes } from './vehicles/plane.js';
@@ -165,7 +165,8 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
   const traffic = createTraffic(scene);
   const ringTraffic = createTraffic(scene, RING);
   const outerTraffic = createTraffic(scene, { ...OUTER, works: landmarks.works });
-  const roads = [traffic, ringTraffic, outerTraffic];
+  const footTraffic = createTraffic(scene, FOOT);
+  const roads = [traffic, ringTraffic, outerTraffic, footTraffic];
   // The roads where nothing else needs to be waited for.
   const openRoads = roads.slice(1);
   const train = createTrain(scene, { onHorn: distance => sound.trainHorn(distance) });
@@ -1182,10 +1183,21 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
       ...mudHole.colliders,
       ...stranded.colliders,
     );
-    traffic.update(dt, { player: state, blockers, night });
+    // A traveller that has had to wait for the car gives a soft toot now and then.
+    const onToot = () => sound.otherHorn();
+    traffic.update(dt, { player: state, blockers, night, onToot });
+    // In the foothills the traffic also waits at the level crossings while the barriers are down.
+    const footCrossings = FOOT.crossings.flatMap(crossing =>
+      landmarks.footline.train.crossingClosed(crossing.k) ? crossing.points : [],
+    );
     for (const road of openRoads) {
-      const waitFor = road === outerTraffic ? [...towed, ...landmarks.outerBlockers()] : towed;
-      road.update(dt, { player: state, blockers: waitFor, night });
+      const waitFor =
+        road === outerTraffic
+          ? [...towed, ...landmarks.outerBlockers()]
+          : road === footTraffic
+            ? [...towed, ...footCrossings]
+            : towed;
+      road.update(dt, { player: state, blockers: waitFor, night, onToot });
     }
     // The car and the friends following it lay the long grass and the crops over where they drive through.
     trampler.x = state.x;
@@ -1271,6 +1283,7 @@ export async function createGame(canvas, { stage = async () => {} } = {}) {
         sky: atmosphere.getState(),
         surface: surfaces.getState(),
         traffic: traffic.getState(),
+        roads: roads.map(road => road.getState()),
         emergency: traffic.emergency(),
         visitors: roads.map(road => road.visitor()),
         train: train.getState(),
