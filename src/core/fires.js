@@ -3,12 +3,12 @@
 //
 // While the fire engine is driven, a few fires burn at places across the lands (see
 // world/firespots.js): dry grass, heather or scrub, a car or a van by the road, a cottage, a
-// house or a fishing hut. Stopping in the ring beside one, or tapping it from near enough, the fire engine is
-// held: the monitor on its roof turns towards the fire and lifts, the water arcs onto it, and over a
-// quarter of a minute the flames go out. Then the water stops, the monitor swings back to rest and
-// the fire engine is let go. What burned is left dark and wet, fading back over a few minutes, and a
-// while after one is put out another starts somewhere out of sight. Nothing burns while another
-// vehicle is driven, and nothing is counted.
+// house or a fishing hut. Stopping in the ring beside one, or tapping it from near enough, the fire
+// engine is held: the monitor on its roof turns towards the fire and lifts, the water arcs onto it,
+// and over a quarter of a minute the flames go out. Then the water stops, the monitor swings back
+// to rest and the fire engine is let go. What burned is left dark and wet, fading back over a few
+// minutes, and a while after one is put out another starts somewhere out of sight. Nothing burns
+// while another vehicle is driven, and nothing is counted.
 import { guided as guidedBy } from './wheellift.js';
 
 /** How many burn at a time. */
@@ -18,13 +18,14 @@ export const BETWEEN = [120, 200];
 const RETRY = 30;
 /** How far from the middle of a fire's ring the fire engine stops for it to be put out, and how slowly. */
 export const RING = 5.5;
-export const STILL = 1;
+export const STILL = 0.4;
 /** How far off a ring the fire engine heading into it is eased down, how hard, and how far short of its middle it is meant to stop. */
 export const APPROACH = 30;
 const EASE = 1.4;
 const SHORT = 1;
-/** How far from a fire the fire engine can be for a tap on it to put it out. */
+/** How far from a fire the fire engine can be for a tap on it to put it out, and how hard it is slowed to a stop after the tap, in m/s². */
 export const REACH = 45;
+const STOPPING = 2;
 /**
  * How long the monitor takes to turn and lift towards the fire, the water to put it out, and the
  * monitor to swing back to rest once the last of the water has come down, in seconds.
@@ -73,6 +74,8 @@ export function createFires(specs, { random = Math.random, burning = BURNING } =
     cap: Infinity,
     /** Where the fire engine stood when it was held. */
     at: { x: 0, z: 0 },
+    /** How fast it was going when a tap asked it to stop. */
+    from: 0,
     /** What happened this step: 'held', 'out', 'let go'. */
     events: [],
     /** How many burn at a time, and the seconds until the next starts while fewer do; Infinity while none is due. */
@@ -152,7 +155,7 @@ function lightOne(set, truck, random) {
 export function douse(set, fire, truck) {
   if (!set.duty || set.phase !== 'idle' || fire?.status !== 'burning') return false;
   if (Math.hypot(fire.spec.x - truck.x, fire.spec.z - truck.z) > REACH) return false;
-  Object.assign(set, { busy: fire, phase: 'stopping', time: 0 });
+  Object.assign(set, { busy: fire, phase: 'stopping', time: 0, from: Math.abs(truck.speed) });
   return true;
 }
 
@@ -218,8 +221,9 @@ export function stepFires(set, dt, truck, { duty = true, free = true, flight = 1
       break;
     }
     case 'stopping':
-      set.cap = 0;
-      if (Math.abs(truck.speed) < 0.4) begin(set, fire, truck);
+      // Eased down steadily to a stop, as a driver stops on seeing a fire.
+      set.cap = Math.max(0, set.from - STOPPING * set.time);
+      if (Math.abs(truck.speed) < STILL) begin(set, fire, truck);
       break;
     case 'aiming':
       set.cap = 0;

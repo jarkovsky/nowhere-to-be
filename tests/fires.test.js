@@ -22,6 +22,7 @@ import { FIRE_MARKS } from '../src/ui/mapart.js';
 import { createFireWorld } from '../src/world/fires.js';
 import { FIRE_SPOTS } from '../src/world/firespots.js';
 import { terrainHeight } from '../src/world/terrain.js';
+import { createCar } from '../src/vehicles/car.js';
 import { flatWorld, steerTowards } from './helpers.js';
 
 const STEP = 1 / 60;
@@ -36,9 +37,9 @@ const SPOTS = Array.from({ length: 10 }, (_, k) => ({
   ring: { x: -12, z: -k * 1000 },
 }));
 
-/** The fire engine, as heavy as the tow truck. */
+/** The fire engine, heavy and slow to stop. */
 const truckAt = (x, z, heading) =>
-  Object.assign(createCarState({ x, z, heading }), { handling: handlingOf('towtruck') });
+  Object.assign(createCarState({ x, z, heading }), { handling: handlingOf('fireengine') });
 
 /**
  * Drives the fire engine for `seconds` as the game does: held still while the water is on, its
@@ -158,13 +159,19 @@ test('a tap on a fire from near enough slows the fire engine to a stop where it 
   // Another tap meanwhile does nothing.
   assert.equal(douse(set, set.fires[0], truck), false);
   let heldAt = null;
+  let hardest = 0;
+  const speeds = [];
   run(set, truck, 30, () => ({ forward: true }), {
     each() {
       if (set.events.includes('held')) heldAt = { x: truck.x, z: truck.z };
+      // Slowed steadily, not braked hard, though the pedal is held down: over each quarter of a second.
+      speeds.push(truck.speed);
+      if (!set.held && speeds.length > 15) hardest = Math.max(hardest, (speeds.at(-16) - truck.speed) * 4);
     },
   });
   assert.ok(heldAt, 'never held');
   assert.ok(heldAt.z > 10, 'it stopped near where it was tapped');
+  assert.ok(hardest < 4.5, `it braked at ${hardest.toFixed(1)} m/s²`);
   assert.equal(set.fires[0].status, 'out');
   assert.equal(set.phase, 'idle');
 });
@@ -361,6 +368,64 @@ for (const [id, monitor] of [
     assert.ok(fires.getState().fires.find(fire => fire.id === id).wet > 0.85);
   });
 }
+
+test('the fire engine itself, driven into a ring on cruise from beside the fire, turns its monitor to it and lifts it, the water leaving the mouth of the barrel the way it points and landing on the fire, and the monitor is back at rest before it is let go', () => {
+  const { fires, spot } = worldWith('desert-meadow');
+  const car = createCar({ mud: false, headlight: false });
+  car.customize('red', [], 'fireengine');
+  // From 45 m west of the ring, heading east into it, so the fire is off to its right.
+  const heading = -Math.PI / 2;
+  const truck = truckAt(spot.ring.x - 45, spot.ring.z, heading);
+  const memory = {};
+  const mouth = new THREE.Vector3();
+  const barrel = new THREE.Vector3();
+  let sprayed = 0;
+  let aimed = 0;
+  let landedOn = 0;
+  let heldAt = null;
+  let turned = 0;
+  let outAt = null;
+  let goneAt = null;
+  let rested = null;
+  for (let t = 0; t < 50; t += STEP) {
+    const input = fires.guide({ cruise: true, cruiseSpeed: 9, steer: steerTowards(truck, heading, memory) }, truck);
+    if (fires.holding()) Object.assign(truck, { vx: 0, vz: 0, speed: 0 });
+    else stepDriving(truck, input, STEP, flatWorld());
+    car.root.position.set(truck.x, terrainHeight(truck.x, truck.z), truck.z);
+    car.root.rotation.y = truck.heading;
+    car.root.updateMatrixWorld(true);
+    fires.update(STEP, truck, car, { duty: true, eye: truck });
+    easeDown(truck, fires.cap(), STEP);
+    const now = fires.getState();
+    if (now.held && !heldAt) heldAt = { x: truck.x, z: truck.z };
+    if (now.phase === 'spraying' && now.jet.drops > 10) {
+      sprayed++;
+      turned = car.monitor.yaw.rotation.y;
+      car.monitor.nozzle.getWorldPosition(mouth);
+      barrel.set(0, 0, -1).transformDirection(car.monitor.nozzle.matrixWorld);
+      const [x, , z] = now.jet.landing;
+      // Seen from above, the barrel points straight at where the water comes down.
+      const way = Math.atan2(x - mouth.x, z - mouth.z) - Math.atan2(barrel.x, barrel.z);
+      const off = Math.abs(Math.atan2(Math.sin(way), Math.cos(way)));
+      const leaves = Math.hypot(...now.nozzle.map((v, k) => v - mouth.getComponent(k)));
+      if (off < 0.03 && barrel.y > 0.15 && leaves < 0.02) aimed++;
+      if (Math.hypot(x - spot.x, z - spot.z) < spot.size + 0.5) landedOn++;
+    }
+    if (outAt === null && now.fires.find(fire => fire.id === spot.id).status === 'out') outAt = t;
+    if (goneAt === null && outAt !== null && !now.held) {
+      goneAt = t;
+      rested = { yaw: car.monitor.yaw.rotation.y, pitch: car.monitor.pitch.rotation.x };
+    }
+  }
+  assert.ok(sprayed > 300, `the water was on for only ${(sprayed * STEP).toFixed(1)} s`);
+  assert.ok(aimed === sprayed, `the barrel pointed along the water ${aimed} times of ${sprayed}`);
+  assert.ok(landedOn > sprayed * 0.95, `it landed on the fire ${landedOn} times of ${sprayed}`);
+  // It stopped in the ring, the fire on its right, and turned the monitor that way.
+  assert.ok(heldAt && Math.hypot(heldAt.x - spot.ring.x, heldAt.z - spot.ring.z) < RING * 0.6, 'not held in the ring');
+  assert.ok(turned < -1.3 && turned > -1.85, `turned to ${turned.toFixed(2)}`);
+  assert.ok(outAt !== null && goneAt > outAt, 'never let go');
+  assert.deepEqual(rested, { yaw: 0, pitch: 0 }, 'let go before the monitor was back at rest');
+});
 
 test('a tap on a fire near enough to the fire engine puts it out; a tap beside it, or from too far, does nothing', () => {
   const { fires, spot } = worldWith('desert-meadow');

@@ -761,9 +761,10 @@ export function createFireWorld(scene, { marks = [], random = createRandom(9127)
   }
 
   /**
-   * Bends the jet along its arc between `tail` and `head`, seconds after leaving the nozzle: thick
-   * and whole near the nozzle, thinning as it goes, with ripples running out along it. Over its last
-   * few metres it breaks into drops, and where it lands (once it has, `landed`) it splashes.
+   * Bends the jet along its arc between `tail` and `head`, seconds after leaving the nozzle: as
+   * wide as its mouth as it leaves, swelling thick and whole, then thinning as it goes, with ripples
+   * running out along it. Over its last few metres it breaks into drops, and where it lands (once
+   * it has, `landed`) it splashes.
    */
   function drawJet(tail, head, landed) {
     const flight = jet.flight;
@@ -786,7 +787,9 @@ export function createFireWorld(scene, { marks = [], random = createRandom(9127)
         // A gentle sway, growing towards the end, and ripples running outwards.
         along.addScaledVector(side, Math.sin(time * 9 - clock * 7) * 0.05 * u);
         const ripple = Math.sin(time * 34 - clock * 15);
-        let radius = (0.21 - 0.13 * u) * (1 - smoothstep(u, BREAK - 0.15, 0.95)) + 0.012;
+        // As wide as the barrel's mouth where it leaves, it swells over its first few metres.
+        const swell = 0.2 + 0.8 * smoothstep(u, 0, 0.2);
+        let radius = (0.21 - 0.13 * u) * swell * (1 - smoothstep(u, BREAK - 0.15, 0.95)) + 0.012;
         radius *= 1 + 0.12 * ripple;
         // The first of it to leave, and the last, come to a point.
         if (r === JET_RINGS && head < flight * 0.95) radius *= 0.35;
