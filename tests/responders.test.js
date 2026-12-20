@@ -95,26 +95,34 @@ test('only the fire engine has a water monitor, parked pointing ahead and level,
   }
 });
 
+/** The materials of the blue lenses on what `car` is now, one for each bank, and those of the glows round them. */
+function blueLamps(car) {
+  const lenses = new Set();
+  const halos = new Set();
+  car.body.traverse(object => {
+    if (object.isMesh && object.material.emissive?.getHexString() === '2563ff') lenses.add(object.material);
+    if (object.isPoints) halos.add(object.material);
+  });
+  return { lenses: [...lenses], halos: [...halos] };
+}
+
 test('their blue lamps are off to start with, flash in two banks once on, and no other vehicle has any', () => {
   const car = createCar({ mud: false, headlight: false });
-  const blue = () => {
-    const found = new Set();
-    car.body.traverse(
-      object => object.isMesh && object.material.emissive?.getHexString() === '4f8dff' && found.add(object.material),
-    );
-    return [...found];
-  };
   for (const vehicle of RESPONDERS) {
     car.customize('orange', [], vehicle);
     assert.equal(car.blue, false);
-    const banks = blue();
+    const { lenses: banks, halos } = blueLamps(car);
     assert.equal(banks.length, 2, `${vehicle} has two banks`);
+    assert.equal(halos.length, 2, `${vehicle} has a glow for each`);
+    car.setLights(1, false);
     car.setBlue(true);
     assert.equal(car.blue, true);
     const glows = [];
     for (let time = 0; time < 2; time += 0.05) {
       car.animate(time);
       glows.push(banks.map(bank => bank.emissiveIntensity));
+      // The glow round a lens is there only while it is lit.
+      for (const halo of halos) assert.equal(halo.visible, halo.opacity > 0.002);
     }
     assert.ok(
       glows.some(([a, b]) => a > 1 && b < 0.2),
@@ -124,12 +132,34 @@ test('their blue lamps are off to start with, flash in two banks once on, and no
       glows.some(([a, b]) => b > 1 && a < 0.2),
       `${vehicle}: and the other way about`,
     );
+    let night = 0;
+    for (let time = 2; time < 3; time += 0.05) {
+      car.animate(time);
+      night = Math.max(night, ...halos.map(halo => halo.opacity));
+    }
+    car.setLights(0, false);
+    let day = 0;
+    for (let time = 3; time < 4; time += 0.05) {
+      car.animate(time);
+      day = Math.max(day, ...halos.map(halo => halo.opacity));
+    }
+    assert.ok(
+      night > 0.9 && day > 0.1 && day < 0.5,
+      `${vehicle}: the glows bright at night (${night}), faint by day (${day})`,
+    );
     car.setBlue(false);
-    for (let time = 2; time < 4; time += 0.05) car.animate(time);
+    for (let time = 4; time < 6; time += 0.05) car.animate(time);
     assert.ok(
       banks.every(bank => bank.emissiveIntensity === 0),
       `${vehicle}: and they go out`,
     );
+    assert.ok(
+      halos.every(halo => !halo.visible),
+      `${vehicle}: glows and all`,
+    );
+    let lights = 0;
+    car.root.traverse(object => object.isLight && lights++);
+    assert.equal(lights, 0, `${vehicle}: and nothing of them lights the scene`);
   }
   car.customize('orange', [], 'police');
   car.setBlue(true);
@@ -137,6 +167,42 @@ test('their blue lamps are off to start with, flash in two banks once on, and no
   assert.equal(car.blue, false, 'another vehicle has none to leave on');
   car.setBlue(true);
   assert.equal(car.blue, false);
+});
+
+test('from behind, where the camera follows and closer, lamps of both banks are in sight on each of them', () => {
+  const car = createCar({ mud: false, headlight: false });
+  const raycaster = new THREE.Raycaster();
+  for (const vehicle of RESPONDERS) {
+    car.customize('orange', [], vehicle);
+    car.root.updateMatrixWorld(true);
+    const { lenses } = blueLamps(car);
+    const meshes = [];
+    car.body.traverse(object => object.isMesh && lenses.includes(object.material) && meshes.push(object));
+    const scale = car.spec.camera ?? 1;
+    // As the camera follows on open ground, and from 8 m behind a little over the roof; straight
+    // behind and swung a little to either side.
+    for (const [back, up] of [
+      [14 * scale, 6 * scale ** 1.8],
+      [8, 3.5 * scale],
+    ]) {
+      for (const swing of [-0.4, 0, 0.4]) {
+        const eye = new THREE.Vector3(Math.sin(swing) * back, up, car.size.back + Math.cos(swing) * back);
+        for (const bank of [0, 1]) {
+          const seen = car.spec.blue.filter(([x, y, z, , , , b]) => {
+            if (b !== bank) return false;
+            const lens = car.body.localToWorld(new THREE.Vector3(x, y, z));
+            raycaster.set(eye, lens.clone().sub(eye).normalize());
+            const first = raycaster.intersectObject(car.root, true).find(hit => hit.object.isMesh);
+            return first && meshes.includes(first.object);
+          });
+          assert.ok(
+            seen.length > 0,
+            `${vehicle}: a lamp of bank ${bank} in sight from ${back.toFixed(0)} m behind, turned ${swing}`,
+          );
+        }
+      }
+    }
+  }
 });
 
 /**
