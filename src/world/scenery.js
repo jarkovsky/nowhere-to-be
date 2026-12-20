@@ -140,6 +140,8 @@ import { mountainsIsClear, mountainsTakes } from './mountains.js';
 import { MOUNTAINS as NORTH, inMountains } from './layout.js';
 import { forestByWay, forestIsClear, forestTakes } from './forest.js';
 import { gorgeByWay, gorgeIsClear, gorgeTakes } from './gorge.js';
+import { newtownIsClear, newtownTakes } from './newtown.js';
+import { NEWTOWN, inNewtown } from './layout.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
 import { createScatter } from './scatter.js';
@@ -1850,7 +1852,8 @@ function buildPeaks(scene) {
       !inMountains(cx, cz, -(radius + 60)) &&
       (Math.abs(cx - FOREST.x) > FOREST.half[0] + radius + 40 ||
         Math.abs(cz - FOREST.z) > FOREST.half[1] + radius + 40) &&
-      GORGE.outside(cx, cz) > radius + 60;
+      GORGE.outside(cx, cz) > radius + 60 &&
+      NEWTOWN.outside(cx, cz) > radius + 60;
     const height = 140 + random() * 150;
     const base = naturalHeight(cx, cz) - 18;
     const ridges = 3 + Math.floor(random() * 3);
@@ -2988,6 +2991,69 @@ function buildGorgeScenery(scatter, obstacles) {
 }
 
 /**
+ * The woods on the mountains round the new town (see newtownTakes): spruces and pines, beeches and
+ * birches, thicker low down and thinning out higher up, none inside its fence or in the neck its
+ * road comes up by, where a car could reach them (see newtownIsClear). They have numbers of their
+ * own, so they move nothing else.
+ */
+function buildNewtownScenery(scatter) {
+  const landRandom = createRandom(6531);
+  const tinted = name => {
+    const [h, s, l, dh, ds, dl] = TINTS[name];
+    const [a, b, c] = [landRandom() - 0.5, landRandom() - 0.5, landRandom() - 0.5];
+    return new THREE.Color().setHSL(h + a * 2 * dh, s + b * 2 * ds, l + c * 2 * dl);
+  };
+  const steep = (x, z) => {
+    const h = terrainHeight(x, z);
+    return Math.hypot(terrainHeight(x + 1.5, z) - h, terrainHeight(x, z + 1.5) - h) / 1.5;
+  };
+  const [pines, rounds, birches] = [[], [], []];
+  const step = 7;
+  const reach = NEWTOWN.half + 200;
+  for (let gx = NEWTOWN.x - reach; gx < NEWTOWN.x + reach; gx += step) {
+    for (let gz = NEWTOWN.z - reach; gz < NEWTOWN.z + reach; gz += step) {
+      const x = gx + (landRandom() - 0.5) * step * 0.9;
+      const z = gz + (landRandom() - 0.5) * step * 0.9;
+      const [chance, kind, size, turn, more] = [landRandom(), landRandom(), landRandom(), landRandom(), landRandom()];
+      if (!newtownTakes(x, z) || !newtownIsClear(x, z, 1)) continue;
+      const h = terrainHeight(x, z);
+      const glade = smoothstep(fractalNoise(x / 90 + 6.1, z / 90 + 2.2, 2, 6533), 0.55, 0.7);
+      if (chance < glade * 0.8 + smoothstep(h, 140, 190) + 0.15 || steep(x, z) > 1.5) continue;
+      const tree = { x, z, scale: 1 + size * 0.7, rotation: turn * 6.3 };
+      if (kind < 0.3) pines.push({ ...tree, sx: 0.85, sy: 1.1 + more * 0.3, tint: 'spruce' });
+      else if (kind < 0.45) pines.push({ ...tree, sx: 0.9, sy: 0.95 + more * 0.3, tint: 'pine' });
+      else if (kind < 0.58) birches.push({ ...tree, scale: tree.scale * 0.9 });
+      else rounds.push({ ...tree, tint: more < 0.55 ? 'green' : more < 0.8 ? 'beech' : 'yellow' });
+    }
+  }
+  const leaves = foliageMaterial('crowns');
+  scatter.add({
+    geometry: pineGeometry(true),
+    far: pineGeometry(false),
+    near: PINE_DETAIL,
+    cell: FAR_CELL,
+    material: leaves,
+    items: pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
+  });
+  const round = roundTreeGeometry();
+  scatter.add({
+    geometry: round,
+    far: round,
+    cell: FAR_CELL,
+    material: leaves,
+    items: rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
+  });
+  const birch = birchGeometry();
+  scatter.add({
+    geometry: birch,
+    far: birch,
+    cell: FAR_CELL,
+    material: leaves,
+    items: birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.3 ? 'yellow' : 'birch') })),
+  });
+}
+
+/**
  * Split-rail fence around the valley, and round the Lofoten coast wherever that is on land, and
  * low posts beside the trail.
  */
@@ -3007,7 +3073,8 @@ function buildFences(scene, scatter) {
         !(inMountains(x, z, -4) && NORTH.road.isNear(x, z, 60)) &&
         !(inForest(x, z, -4) && FOREST.road.isNear(x, z, 170)) &&
         !(inHarbour(x, z, -4) && HARBOUR.road.isNear(x, z, 170)) &&
-        !(inGorge(x, z, -4) && GORGE.road.isNear(x, z, 60)),
+        !(inGorge(x, z, -4) && GORGE.road.isNear(x, z, 60)) &&
+        !(inNewtown(x, z, -4) && NEWTOWN.road.isNear(x, z, 60)),
     },
     ...[LAKELAND, ROCKTOWN, FOOTHILLS].map(land => ({
       x: land.x,
@@ -3047,6 +3114,27 @@ function buildFences(scene, scatter) {
       }),
       kept: (x, z) =>
         Math.hypot(x, z) > VALLEY_RADIUS + 4 && GORGE.outside(x, z) > 1.8 && !GORGE.road.isNear(x, z, GORGE.neck.width),
+    },
+    // The new town's, round its rounded square, but not across the neck its road comes up by.
+    {
+      outline: NEWTOWN.outline(1.8),
+      kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4 && !NEWTOWN.road.isNear(x, z, NEWTOWN.neck.width + 1),
+    },
+    // And up both sides of the neck, from the valley's fence to its own.
+    {
+      outline: [1, -1].flatMap(side => {
+        const { road, neck } = NEWTOWN;
+        const steps = Math.ceil((neck.to - neck.from + 20) / 5);
+        return Array.from({ length: steps + 1 }, (_, k) => {
+          const t = side > 0 ? k / steps : 1 - k / steps;
+          const p = road.offset(lerp(neck.from - 20, neck.to, t), side * (neck.width + 1.8));
+          return [p.x, p.z];
+        });
+      }),
+      kept: (x, z) =>
+        Math.hypot(x, z) > VALLEY_RADIUS + 4 &&
+        NEWTOWN.outside(x, z) > 1.8 &&
+        !NEWTOWN.road.isNear(x, z, NEWTOWN.neck.width),
     },
     // Not across the water, where nothing can be driven in any case.
     {
@@ -3281,8 +3369,37 @@ function buildPavedRoads(scene) {
   }
   // The foothills' village street, from the square out to where the road round the basin begins.
   scene.add(ribbon(FOOTHILLS.street, ROAD_HALF_WIDTH, ASPHALT, { lift: 0.06, across: 8 }));
-  // The harbour's road in from the outer road, as far as the valley's ground goes (see harbourRoads).
-  scene.add(ribbonMesh(harbourRoadGeometry(s => s > HARBOUR_ROAD_SPLIT)));
+  // The harbour's road in from the outer road, as far as the valley's ground goes (see harbourRoads),
+  // and in the same mesh the new town's, as far as the mouth of its neck, the town drawing the rest
+  // (see newtownRoadGeometry).
+  scene.add(
+    ribbonMesh(
+      mergeGeometries([
+        harbourRoadGeometry(s => s > HARBOUR_ROAD_SPLIT),
+        newtownRoadGeometry(s => s > NEWTOWN_ROAD_SPLIT),
+      ]),
+    ),
+  );
+}
+
+/** Where along the new town's road the valley stops drawing it and the town takes over: at one of its own points, at the mouth of the neck. */
+export const NEWTOWN_ROAD_SPLIT = NEWTOWN.road.samples.findLast(sample => sample.s <= NEWTOWN.neck.from).s;
+
+/** The new town's road, asphalt with a line down its middle, but where `skip(s)`. */
+export function newtownRoadGeometry(skip) {
+  const { road } = NEWTOWN;
+  const dashes = s => s % 9 > 4.5;
+  const meets = [
+    { road: OUTER_ROAD, half: GRAVEL_HALF_WIDTH },
+    { road: NEWTOWN.ring, half: ROAD_HALF_WIDTH, end: true },
+  ];
+  const asphalt = ribbonGeometry(road, ROAD_HALF_WIDTH, ASPHALT, { lift: 0.07, across: 8, meets, skip });
+  const line = ribbonGeometry(road, 0.1, '#eeece2', {
+    lift: 0.1,
+    across: 1,
+    skip: s => skip(s) || s < GRAVEL_HALF_WIDTH + 4 || s > road.length - 20 || dashes(s),
+  });
+  return mergeGeometries([asphalt, line]);
 }
 
 /**
@@ -3356,7 +3473,10 @@ export function trackGeometries(track) {
 /** The gravel roads in the outlands: pale gravel worn darker in two wheel tracks. */
 function buildGravelRoads(scene) {
   // The island's are drawn with it, only where it can be seen (see buildIsland).
-  for (const path of GRAVEL) if (!ISLAND_ROADS.includes(path)) scene.add(...gravelRoad(path));
+  // The new town's gravel streets are drawn with the town (see landmarks/newtown.js).
+  for (const path of GRAVEL) {
+    if (!ISLAND_ROADS.includes(path) && !NEWTOWN.gravel.includes(path)) scene.add(...gravelRoad(path));
+  }
 }
 
 /** The island's gravel roads. */
@@ -3421,6 +3541,7 @@ function keptInValley(o) {
   const [x, z] = [(o.ax + o.bx) / 2, (o.az + o.bz) / 2];
   if (lakelandTakes(x, z) || rocktownTakes(x, z) || foothillsTakes(x, z) || tunnelTakes(x, z)) return false;
   if (mountainsTakes(x, z) || forestTakes(x, z) || eastTook(x, z) || gorgeTakes(x, z)) return false;
+  if (newtownTakes(x, z)) return false;
   return !desertTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
 }
 
@@ -3534,6 +3655,9 @@ function* scenerySlices(parent, later = null) {
   // The gorge's goes by its own outline too.
   const gorgeReach = { x: GORGE.x, z: GORGE.z, radius: GORGE.half + GORGE.radius, beyond: GORGE.outside };
   far('gorge', gorgeReach, ownObstacles, anywhere, list => buildGorgeScenery(own, list));
+  // The new town's woods on the mountains round it go by its own outline as well.
+  const newtownReach = { x: NEWTOWN.x, z: NEWTOWN.z, radius: NEWTOWN.half * 1.42, beyond: NEWTOWN.outside };
+  far('newtown', newtownReach, ownObstacles, anywhere, () => buildNewtownScenery(own));
   // The harbour's lies in a box on the coast, beyond the valley's mountains.
   const [hx0, hx1, hz0, hz1] = HARBOUR_SCENERY;
   const harbourReach = {

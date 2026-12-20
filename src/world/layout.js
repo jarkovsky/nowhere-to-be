@@ -4036,6 +4036,337 @@ export function inGorge(x, z, margin = 0) {
 // The gorge's road is gravel, as the others into the lands are.
 GRAVEL.push(GORGE.road);
 
+// --- The new town ----------------------------------------------------------------------------
+// A land of its own beyond the fence in the east-south-east, between the harbour's mountains and
+// the lakeland's, up a short valley from the outer road: a brand-new town going up on a level
+// shelf in the hills, after the new districts at the edges of Prague and Brno. Its road comes in
+// past a supermarket and a hospital to a roundabout, and from there a loop of streets runs round
+// four blocks, with an avenue and a lane across them: the finished streets in asphalt, the newest
+// still gravel between their kerbs. People already live in the houses on the north side and in two
+// blocks of flats, with a police station among them; the south side is still being built, plot by
+// plot, at every stage from a bare slab to a house with its windows still taped, under three small
+// cranes.
+//
+// The land is square to the world, so places in it are given in the world's own frame: x east and
+// z south. Its fence is a square with rounded corners. Each plot is given by the middle of its front,
+// along the edge of the pavement, its `rotation` turning its own +Z (its front) towards the street,
+// its `width` along the street and its `depth` back from it.
+
+export const NEWTOWN = (() => {
+  const [x, z] = [1098, 560];
+  /** Half the width of its square, and the radius of its rounded corners. */
+  const [half, corner] = [142, 56];
+  /** How far outside its fence a point is, in metres: negative inside it. */
+  const outside = (px, pz) => {
+    const qx = Math.abs(px - x) - (half - corner);
+    const qz = Math.abs(pz - z) - (half - corner);
+    return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - corner;
+  };
+  /** Its fence, `out` metres outside it, as points about 3 m apart round from the north-west, clockwise. */
+  const outline = (out = 0) => {
+    const r = corner + out;
+    const centres = [
+      [x + half - corner, z - half + corner, -Math.PI / 2],
+      [x + half - corner, z + half - corner, 0],
+      [x - half + corner, z + half - corner, Math.PI / 2],
+      [x - half + corner, z - half + corner, Math.PI],
+    ];
+    const points = [];
+    centres.forEach(([cx, cz, start], i) => {
+      const [px, pz] = [cx + Math.cos(start) * r, cz + Math.sin(start) * r];
+      const [qx, qz] = centres[(i + 3) % 4];
+      const from = [qx + Math.cos(start) * r, qz + Math.sin(start) * r];
+      const straight = Math.hypot(px - from[0], pz - from[1]);
+      const steps = Math.max(1, Math.round(straight / 3));
+      for (let k = 0; k < steps; k++) points.push([lerp(from[0], px, k / steps), lerp(from[1], pz, k / steps)]);
+      const arc = Math.max(4, Math.round((r * Math.PI) / 2 / 3));
+      for (let k = 0; k < arc; k++) {
+        const a = start + (k / arc) * (Math.PI / 2);
+        points.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+      }
+    });
+    return points;
+  };
+  const way = (corners, round) => createPath(footWay(corners, round).points);
+  /** The shelf the town is built on: level, at this height. */
+  const level = 64;
+
+  /** The roundabout where the road comes in: the middle of its ring's lane, and its island of grass. */
+  const circus = { x: 1022, z: 545, radius: 13, island: 7.4 };
+  const ring = createPath(
+    Array.from({ length: 40 }, (_, k) => {
+      const a = (k / 40) * Math.PI * 2;
+      return [circus.x + Math.cos(a) * circus.radius, circus.z + Math.sin(a) * circus.radius];
+    }),
+    { closed: true },
+  );
+  /** Where the ring meets each street: west (the road in), north, east (the avenue) and south. */
+  const arm = (dx, dz) => [circus.x + dx * circus.radius, circus.z + dz * circus.radius];
+
+  // The road in: south-east from the outer road across the valley's floor, up between the hills
+  // through the neck in the valley's mountains, and straight in past the supermarket and the
+  // hospital to the roundabout.
+  const join = OUTER_ROAD.nearest(...polar(24, 830)).sample;
+  const road = way([[join.x, join.z], [826, 392], [884, 452, 70], [928, 512, 50], [958, 545, 26], arm(-1, 0)], 40);
+  const roadAt = (px, pz) => road.nearest(px, pz).s;
+  /** Where the road crosses the valley's fence and where it comes into the town over its fence. */
+  const crossing = road.samples.find(p => Math.hypot(p.x, p.z) > VALLEY_RADIUS).s;
+  const into = road.samples.find(p => outside(p.x, p.z) < 0).s;
+  /** The neck: where the road comes up through the valley's mountains, a corridor `width` metres either side of it. */
+  const neck = { from: crossing - 10, to: into + 4, width: 24 };
+  /** The pass, where the road tops out onto the shelf at the town's fence. */
+  const pass = { ...road.at(into), s: into, height: level };
+
+  // The streets. A loop round the four blocks, in asphalt from the roundabout north, along the
+  // north side and down the east side, and still gravel round the south side back to the
+  // roundabout; the avenue from the roundabout east across the middle to the east side; and the
+  // lane north and south across it, in asphalt to the north of the avenue and gravel to the south.
+  const [west, east, north, south, avenueZ, laneX] = [circus.x, 1200, 470, 640, circus.z, 1110];
+  const loop = way([arm(0, -1), [west, north], [east, north], [east, 628]], 6);
+  const loopSouth = way([arm(0, 1), [west, south], [east, south], [east, 628]], 6);
+  const avenue = way([arm(1, 0), [east, avenueZ]], 6);
+  const laneNorth = way(
+    [
+      [laneX, north],
+      [laneX, avenueZ],
+    ],
+    6,
+  );
+  const laneSouth = way(
+    [
+      [laneX, avenueZ],
+      [laneX, south],
+    ],
+    6,
+  );
+  /** The streets in asphalt, and those still gravel. */
+  const paved = [ring, loop, avenue, laneNorth];
+  const gravel = [loopSouth, laneSouth];
+
+  /** How far the front of a plot stands from the middle of its street: the lane, its kerb and the pavement. */
+  const PAVEMENT = 6.8;
+  const facing = (fx, fz) => Math.atan2(fx, fz);
+  /**
+   * Plots in a row along a street, their fronts on the line from (x0, z0) on along (dx, dz),
+   * facing (fx, fz), each `depth` deep: each of `specs` is { kind, width, ... }.
+   */
+  const row = ([x0, z0], [dx, dz], [fx, fz], depth, specs) => {
+    let along = 0;
+    return specs.map(spec => {
+      const middle = along + spec.width / 2;
+      along += spec.width;
+      return { ...spec, x: x0 + dx * middle, z: z0 + dz * middle, rotation: facing(fx, fz), depth };
+    });
+  };
+  const P = PAVEMENT;
+  const plots = [
+    // North of the avenue, west of the lane: family houses back to back, the south row starting
+    // clear of the roundabout.
+    ...row([west + P, north + P], [1, 0], [0, -1], 30.7, [
+      { kind: 'house', width: 18.6, style: 0 },
+      { kind: 'house', width: 18.6, style: 1 },
+      { kind: 'house', width: 18.6, style: 2 },
+      { kind: 'house', width: 18.6, style: 3 },
+    ]),
+    ...row([1042, avenueZ - P], [1, 0], [0, 1], 30.7, [
+      { kind: 'house', width: 20.4, style: 4 },
+      { kind: 'house', width: 20.4, style: 5 },
+      { kind: 'house', width: 20.4, style: 1 },
+    ]),
+    // East of the lane: two blocks of flats in their garden, and their car park on the avenue.
+    ...row([laneX + P, north + P], [1, 0], [0, -1], 30.7, [{ kind: 'flats', width: east - P - laneX - P }]),
+    ...row([laneX + P, avenueZ - P], [1, 0], [0, 1], 30.7, [{ kind: 'carpark', width: east - P - laneX - P }]),
+    // South of the avenue, west of the lane, the plots going up: nearly done, a shell under its
+    // roof's timbers, walls rising, and behind them on the gravel a slab, the builders' yard with a
+    // crane, more walls and a plot being dug.
+    ...row([1042, avenueZ + P], [1, 0], [0, -1], 40.7, [
+      { kind: 'render', width: 20.4, style: 2 },
+      { kind: 'shell', width: 20.4, style: 0 },
+      { kind: 'walls', width: 20.4, style: 3 },
+    ]),
+    ...row([west + P, south - P], [1, 0], [0, 1], 40.7, [
+      { kind: 'slab', width: 18.6 },
+      { kind: 'yard', width: 18.6, crane: true },
+      { kind: 'walls', width: 18.6, style: 1 },
+      { kind: 'dig', width: 18.6 },
+    ]),
+    // East of the lane: a terrace of houses on the avenue, and behind it a block of flats going up.
+    ...row([laneX + P, avenueZ + P], [1, 0], [0, -1], 30, [{ kind: 'terrace', width: east - P - laneX - P }]),
+    ...row([laneX + P, south - P], [1, 0], [0, 1], 51.4, [
+      { kind: 'rising', width: 50, crane: true },
+      { kind: 'yard', width: east - P - laneX - P - 50 },
+    ]),
+    // Outside the loop, their backs up to the fence: along the north side a house, the police
+    // station and more houses.
+    ...row([1015, north - P], [1, 0], [0, 1], north - P - (z - half + 0.8), [
+      { kind: 'house', width: 25, style: 3 },
+      { kind: 'police', width: 60 },
+      { kind: 'house', width: 21, style: 0 },
+      { kind: 'house', width: 21, style: 4 },
+      { kind: 'house', width: 21, style: 2 },
+      { kind: 'house', width: 21, style: 5 },
+    ]),
+    // Down the east side, houses facing west.
+    ...row([east + P, 474], [0, 1], [-1, 0], x + half - 0.8 - east - P, [
+      { kind: 'house', width: 24.5, style: 1 },
+      { kind: 'house', width: 24.5, style: 3 },
+      { kind: 'house', width: 24.5, style: 0 },
+      { kind: 'house', width: 24.5, style: 5 },
+      { kind: 'house', width: 24.5, style: 2 },
+      { kind: 'house', width: 24.5, style: 4 },
+      { kind: 'house', width: 25, style: 1 },
+    ]),
+    // Along the gravel of the south side, the newest plots: one pegged out, a slab, walls, a block
+    // of flats begun under the third crane, a builders' yard and another plot being dug.
+    ...row([1015, south + P], [1, 0], [0, -1], z + half - 0.8 - south - P, [
+      { kind: 'pegged', width: 25 },
+      { kind: 'slab', width: 22 },
+      { kind: 'walls', width: 22, style: 4 },
+      { kind: 'rising', width: 50, crane: true, storeys: 1 },
+      { kind: 'yard', width: 25 },
+      { kind: 'dig', width: 25 },
+    ]),
+    // West of the loop: the supermarket and its car park north of the road in, the hospital and
+    // its forecourt south of it.
+    ...row([west - P, 474], [0, 1], [1, 0], west - P - (x - half + 0.8), [{ kind: 'shop', width: 40 }]),
+    ...row([west - P, avenueZ + P], [0, 1], [1, 0], west - P - (x - half + 0.8), [
+      { kind: 'hospital', width: south - avenueZ - P + 6 },
+    ]),
+  ];
+  plots.forEach((plot, i) => (plot.id = i));
+  /** A plot's own frame: `at(lx, lz)` turns a point in it (+Z its front, x along it) into the world. */
+  const plotFrame = plot => localFrame(plot.x, plot.z, plot.rotation);
+  /** Where a plot's crane stands, if it has one: in its back half, towards one side. */
+  const cranes = plots
+    .filter(plot => plot.crane)
+    .map((plot, k) => {
+      const at = plotFrame(plot);
+      const spot = at(plot.width * (k === 1 ? -0.3 : 0.28), -plot.depth * 0.62);
+      return { ...spot, plot: plot.id, height: [22, 26, 24][k], jib: [24, 28, 26][k], seed: 4101 + k };
+    });
+
+  // The police station: a two-storey block along the back of its plot, with the police cars
+  // parked nose to its front, and a yard open to the street, with a bay in it where one more parks
+  // up. The hospital: a long block of three storeys down the back of its plot, with the visitors'
+  // cars along its north end, and a forecourt open to the street, the emergency entrance under a
+  // canopy halfway along with the bay in front of it where an ambulance parks up, the others
+  // parked nose to the wall beside it. All in the world's frame: boxes are { x0, x1, z0, z1 }.
+  const policePlot = plots.find(plot => plot.kind === 'police');
+  const [px0, px1] = [policePlot.x - policePlot.width / 2, policePlot.x + policePlot.width / 2];
+  const [pz0, pz1] = [policePlot.z - policePlot.depth, policePlot.z];
+  const police = {
+    plot: policePlot,
+    building: { x0: px0 + 6, x1: px1 - 6, z0: pz0, z1: pz0 + 15.2 },
+    // Its back, with walled bin stores either side of the building, across the whole plot.
+    back: { x0: px0, x1: px1, z0: pz0, z1: pz0 + 15.2 },
+    parked: { x0: px0 + 9, x1: px0 + 16.5, z0: pz0 + 15.2, z1: pz0 + 20 },
+    yard: { x0: px0, x1: px1, z0: pz0 + 15.2, z1: pz1 },
+  };
+  const policeBay = { x: px0 + 36, z: pz0 + 31, heading: headingOf(1, 0) };
+  const hospitalPlot = plots.find(plot => plot.kind === 'hospital');
+  const [hx0, hx1] = [hospitalPlot.x - hospitalPlot.depth, hospitalPlot.x];
+  const [hz0, hz1] = [hospitalPlot.z - hospitalPlot.width / 2, hospitalPlot.z + hospitalPlot.width / 2];
+  const hospital = {
+    plot: hospitalPlot,
+    building: { x0: hx0, x1: hx0 + 33, z0: hz0 + 14, z1: hz1 },
+    // The visitors' car park between the road in and its north end, its main door in the middle.
+    carpark: { x0: hx0 + 5, x1: hx0 + 33, z0: hz0, z1: hz0 + 14 },
+    visitors: { x0: hx0 + 5, x1: hx0 + 33, z0: hz0 + 8.6, z1: hz0 + 14 },
+    entrance: { x: hx0 + 23, z: hz0 + 14 },
+    canopy: { x0: hx0 + 33, x1: hx0 + 46, z0: hz1 - 35, z1: hz1 - 19, height: 4.6 },
+    parked: { x0: hx0 + 33, x1: hx0 + 39.2, z0: hz1 - 18, z1: hz1 - 8.4 },
+    forecourt: { x0: hx0 + 33, x1: hx1, z0: hz0, z1: hz1 },
+    // Along the forecourt's south side, a hedge, so that the corner behind it is out of reach.
+    hedge: { ax: hx0 + 33, az: hz1 + 0.4, bx: hx1, bz: hz1 + 0.4, radius: 0.45 },
+  };
+  const ambulanceBay = { x: hx0 + 41.4, z: hz1 - 27, heading: headingOf(0, -1) };
+  const shopPlot = plots.find(plot => plot.kind === 'shop');
+  const [sx0, sx1] = [shopPlot.x - shopPlot.depth, shopPlot.x];
+  const [sz0, sz1] = [shopPlot.z - shopPlot.width / 2, shopPlot.z + shopPlot.width / 2];
+  const shop = {
+    plot: shopPlot,
+    building: { x0: sx0, x1: sx0 + 29, z0: sz0, z1: sz1 },
+    parked: { x0: sx0 + 29, x1: sx0 + 34.4, z0: sz0 + 3, z1: sz1 - 3 },
+    carpark: { x0: sx0 + 29, x1: sx1, z0: sz0, z1: sz1 },
+  };
+  /** The flats' car park, open to the avenue, with the residents' cars nose to the flats' garden. */
+  const carparkPlot = plots.find(plot => plot.kind === 'carpark');
+  const carpark = {
+    plot: carparkPlot,
+    box: {
+      x0: carparkPlot.x - carparkPlot.width / 2,
+      x1: carparkPlot.x + carparkPlot.width / 2,
+      z0: carparkPlot.z - carparkPlot.depth,
+      z1: carparkPlot.z,
+    },
+  };
+  /** The playground in the corner north of the supermarket, fenced round. */
+  const playground = { x0: 980, x1: 1006, z0: 440, z1: 466 };
+
+  /** The open paved ground cars may drive on beside the streets: yards, forecourts and car parks. */
+  const yards = [police.yard, hospital.forecourt, hospital.carpark, shop.carpark, carpark.box];
+  const inBox = (b, px, pz, m = 0) => px > b.x0 - m && px < b.x1 + m && pz > b.z0 - m && pz < b.z1 + m;
+  /**
+   * True on the town's paving: its asphalt streets out to the edge of their pavements, and its
+   * yards, forecourts and car parks.
+   */
+  const paving = (px, pz) => {
+    if (px < x - half || px > x + half || pz < z - half || pz > z + half) return false;
+    return yards.some(b => inBox(b, px, pz)) || paved.some(path => path.isNear(px, pz, PAVEMENT));
+  };
+
+  /** Ground kept free of the town's trees round the mountains: inside its fence, and up the neck. */
+  const clearings = [{ x: pass.x, z: pass.z, r: 30 }];
+
+  return {
+    x,
+    z,
+    half,
+    corner,
+    outside,
+    outline,
+    level,
+    circus,
+    ring,
+    road,
+    pass,
+    neck,
+    streets: { loop, loopSouth, avenue, laneNorth, laneSouth },
+    paved,
+    gravel,
+    PAVEMENT,
+    plots,
+    plotFrame,
+    cranes,
+    policeBay,
+    ambulanceBay,
+    police,
+    hospital,
+    shop,
+    carpark,
+    playground,
+    yards,
+    inBox,
+    paving,
+    clearings,
+  };
+})();
+
+/** True inside the new town's own fence, `margin` in from it, or in the neck where its road comes in. */
+export function inNewtown(x, z, margin = 0) {
+  const T = NEWTOWN;
+  if (x < 780 || x > T.x + T.half + 10 || z < 300 || z > T.z + T.half + 10) return false;
+  if (T.outside(x, z) < -margin) return true;
+  if (x > 990 || z > 560) return false;
+  const { s, distance } = T.road.nearest(x, z);
+  const into = s < T.neck.to || (s < T.neck.to + 30 && T.outside(x, z) < 0);
+  return s > T.neck.from && into && distance < T.neck.width - margin;
+}
+
+// The town's gravel streets are gravel roads as the others are; its road and its asphalt streets
+// are paved (see PAVED).
+GRAVEL.push(...NEWTOWN.gravel);
+
 /**
  * Rivers in the outlands, from where they come out of the mountains to where they go back
  * into them. Each runs down its own valley, and wherever a gravel road or a track crosses
@@ -4815,6 +5146,7 @@ export function insideFence(x, z, margin = 0) {
   if (inMountains(x, z, margin)) return true;
   if (inForest(x, z, margin)) return true;
   if (inGorge(x, z, margin)) return true;
+  if (inNewtown(x, z, margin)) return true;
   if (inHarbour(x, z, margin) || onIsland(x, z, margin)) return true;
   return Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z) < LOFOTEN.radius - margin;
 }
@@ -6451,6 +6783,8 @@ export const PAVED = [
   HARBOUR.street,
   HARBOUR.breakwater,
 ];
+// And the new town's road in and its asphalt streets, round its roundabout and across its blocks.
+PAVED.push(NEWTOWN.road, ...NEWTOWN.paved);
 
 /** True near the middle of any paved road, or of any of `roads`. */
 export function onPaved(x, z, distance = ROAD_HALF_WIDTH, roads = PAVED) {
@@ -6807,6 +7141,7 @@ export function onDriveway(x, z, margin = 0) {
 
 /** True on one of the forecourts. */
 export function onForecourt(x, z) {
+  if (NEWTOWN.paving(x, z)) return true;
   return FORECOURTS.some(({ frame, x0, x1, z0, z1 }) => {
     const cos = Math.cos(frame.rotation);
     const sin = Math.sin(frame.rotation);
@@ -6962,6 +7297,41 @@ PLACES.push(
     arrive: (() => {
       const way = GORGE.tracks.shore;
       const p = way.at(40);
+      return { x: p.x, z: p.z, heading: headingOf(-p.dx, -p.dz) };
+    })(),
+  },
+);
+
+// The new town: the town itself, put on its road at the top of the neck facing in, its police
+// station and its hospital, each put on the street outside facing along it.
+PLACES.push(
+  {
+    id: 'newtown',
+    x: NEWTOWN.x,
+    z: NEWTOWN.z,
+    // On the avenue, just past the roundabout, looking along it into the town.
+    arrive: (() => {
+      const p = NEWTOWN.streets.avenue.at(24);
+      return { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz) };
+    })(),
+  },
+  {
+    id: 'newtown-police',
+    x: NEWTOWN.policeBay.x,
+    z: NEWTOWN.policeBay.z - 12,
+    arrive: (() => {
+      const { loop } = NEWTOWN.streets;
+      const p = loop.at(loop.nearest(NEWTOWN.policeBay.x - 30, NEWTOWN.policeBay.z).s);
+      return { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz) };
+    })(),
+  },
+  {
+    id: 'newtown-hospital',
+    x: NEWTOWN.ambulanceBay.x - 20,
+    z: NEWTOWN.ambulanceBay.z,
+    arrive: (() => {
+      const { loopSouth } = NEWTOWN.streets;
+      const p = loopSouth.at(loopSouth.nearest(NEWTOWN.circus.x, NEWTOWN.ambulanceBay.z - 10).s);
       return { x: p.x, z: p.z, heading: headingOf(-p.dx, -p.dz) };
     })(),
   },

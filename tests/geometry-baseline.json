@@ -176,6 +176,10 @@
   "landmark.mtnwild": {
     "floating at -172.4, 212.6, -1349.4": "The golden eagle, circling high over the plateau on still wings: it flies, so it touches nothing."
   },
+  "landmark.newtownstation": {
+    "flicker at 993.9, 65.5, 636.0": "An ambulance parked by the emergency entrance, the traffic's own model (ambulance() in traffic.js) baked as it is: its rear windows and door split lie within 2 mm of the end of its box, which shows up here only for the ambulances whose place rounds that way.",
+    "flicker at 993.9, 65.5, 632.8": "An ambulance parked by the emergency entrance, the traffic's own model (ambulance() in traffic.js) baked as it is: its rear windows and door split lie within 2 mm of the end of its box, which shows up here only for the ambulances whose place rounds that way."
+  },
   "model.nature.pine.far": {
     "floating at 0.0, 4.0, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "floating at 0.0, 5.8, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",

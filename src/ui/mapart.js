@@ -56,6 +56,7 @@ const {
   HARBOUR,
   HARBOUR_LANE,
   ISLAND,
+  NEWTOWN,
   polygonDistance,
 } = layout;
 
@@ -92,6 +93,8 @@ MAP_INSETS.push({
 });
 /** The gorge's, a square round its capsule. */
 MAP_INSETS.push({ id: 'gorge', x: GORGE.x, z: GORGE.z, half: GORGE.half + GORGE.radius + 44, px: 1024 });
+/** The new town's, a square round it. */
+MAP_INSETS.push({ id: 'newtown', x: NEWTOWN.x, z: NEWTOWN.z, half: NEWTOWN.half + 70, px: 1024 });
 /** The harbour, and the island out across the sea from it. */
 MAP_INSETS.push(
   { id: 'harbour', x: HARBOUR.x, z: HARBOUR.z, half: HARBOUR.radius + 44, px: 1024 },
@@ -116,7 +119,7 @@ const FENCES = [
     has: (x, z) => FOREST.outside(x, z) < 0,
   },
 ];
-FENCES.push(...mountainFences());
+FENCES.push(...mountainFences(), ...newtownFences());
 /** The gorge's, round its capsule, but for where its road comes in from the valley. */
 FENCES.push({
   x: GORGE.x,
@@ -154,6 +157,43 @@ FENCES.push(HARBOUR_FENCE, ISLAND_FENCE);
  * road's neck, each as an outline in world metres (turning the same way as the circles, so that
  * clipped to together they add up), with a test for what is inside it.
  */
+/** An outline's points turned the same way round as the circles. */
+function turned(points) {
+  const area = points.reduce((sum, p, k) => {
+    const q = points[(k + 1) % points.length];
+    return sum + p.x * q.z - q.x * p.z;
+  }, 0);
+  return (area < 0 ? [...points].reverse() : points).map(({ x, z }) => ({ x, z }));
+}
+
+/**
+ * The new town's fences, as the mountains' are: round its rounded square, and along either side of
+ * the neck its road comes up from the valley by, so that each leaves the other open where they meet.
+ */
+function newtownFences() {
+  const { road, neck, outside } = NEWTOWN;
+  const strip = [];
+  for (let s = neck.from; s < neck.to; s += 8) strip.push(road.offset(s, -neck.width));
+  strip.push(road.offset(neck.to, -neck.width), road.offset(neck.to, neck.width));
+  for (let s = neck.to - 8; s > neck.from; s -= 8) strip.push(road.offset(s, neck.width));
+  strip.push(road.offset(neck.from, neck.width));
+  return [
+    {
+      newtown: true,
+      outline: turned(NEWTOWN.outline(0).map(([x, z]) => ({ x, z }))),
+      has: (x, z) => outside(x, z) < 0,
+    },
+    {
+      newtown: true,
+      outline: turned(strip),
+      has: (x, z) => {
+        const { s, distance } = road.nearest(x, z);
+        return s > neck.from && s < neck.to && distance < neck.width;
+      },
+    },
+  ];
+}
+
 function mountainFences() {
   const { road, neck, half, radius, spot, local, outside } = MOUNTAINS;
   // Along the north side, round the east end, back along the south side and round the west end.
@@ -173,13 +213,6 @@ function mountainFences() {
   strip.push(road.offset(neck.to, -neck.width), road.offset(neck.to, neck.width));
   for (let s = neck.to - 8; s > neck.from; s -= 8) strip.push(road.offset(s, neck.width));
   strip.push(road.offset(neck.from, neck.width));
-  const turned = points => {
-    const area = points.reduce((sum, p, k) => {
-      const q = points[(k + 1) % points.length];
-      return sum + p.x * q.z - q.x * p.z;
-    }, 0);
-    return (area < 0 ? [...points].reverse() : points).map(({ x, z }) => ({ x, z }));
-  };
   return [
     {
       mountains: true,
@@ -559,6 +592,22 @@ export const PLACE_ICONS = {
     name: 'Chain ferry',
     color: BLUE,
     d: 'M2.5 9.5h19M5.5 13.5h13l-1.5 2.5h-10ZM9 13.5v-2.5h3v2.5M2.5 19.5q2.4-1.6 4.75 0t4.75 0 4.75 0 4.75 0',
+  },
+  // The new town: a crane over a house; the police station's shield; the hospital with its cross.
+  newtown: {
+    name: 'New town',
+    color: RED,
+    d: 'M2.5 20.5h19M4.5 20.5v-6l4-3.5 4 3.5v6M16.5 20.5V4M9.5 5.5h12M16.5 4l-5.5 1.5M11.5 5.5v4.5M10.5 10h2',
+  },
+  'newtown-police': {
+    name: 'Police station',
+    color: BLUE,
+    d: 'M12 3.5l7 2.5v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6ZM5.5 11.5h13',
+  },
+  'newtown-hospital': {
+    name: 'Hospital',
+    color: RED,
+    d: 'M2.5 20.5h19M4.5 20.5v-12h15v12M12 10.5v7M8.5 14h7',
   },
   // The harbour: a ship on the water for its town, a stack of containers on the quay, a ship on
   // the slipway under its crane, and the lighthouse; the island's town, and its volcano.
@@ -1101,6 +1150,7 @@ function mapLines() {
     { shape: tunnelMountain(), fill: '#c9c4b6', edge: '#8d877a' },
     { shape: paved, color: '#fdfcf6', width: 8.8, min: 4, casing: 1.6, edge: '#8f918a' },
     { shape: footBuildings(), fill: '#d8bf9c', edge: '#8a6a50' },
+    { shape: newtownBuildings(), fill: '#e4ddd0', edge: '#7d7a73' },
     { shape: shapeOf([CAMP_TRAIL]), color: '#f6e7bd', width: 5.2, min: 3, casing: 1.5, edge: '#b0915c' },
     { shape: shapeOf([ROAD]), color: '#f6e7bd', width: 8.8, min: 4.5, casing: 1.6, edge: '#b0915c' },
     { shape: shapeOf(roads), color: '#fdfcf6', width: 6, min: 3.5, casing: 1.4, edge: '#8f9aa8' },
@@ -1108,6 +1158,46 @@ function mapLines() {
     { shape: shapeOf([RAILWAY, FOOTHILLS.railway]), color: '#fbfaf5', width: 1.1, min: 1.2, dash: [5, 5] },
   ];
   return lines;
+}
+
+/**
+ * The new town's buildings: its houses, the terrace and the flats where they stand on their plots,
+ * the police station, the hospital and the supermarket.
+ */
+function newtownBuildings() {
+  const shape = new Path2D();
+  const rect = (corners, x0, x1, z0, z1) => {
+    [
+      [x0, z0],
+      [x1, z0],
+      [x1, z1],
+      [x0, z1],
+    ]
+      .map(([lx, lz]) => corners(lx, lz))
+      .forEach(({ x, z }, i) => (i ? shape.lineTo(x, z) : shape.moveTo(x, z)));
+    shape.closePath();
+  };
+  const box = ({ x0, x1, z0, z1 }) => rect((x, z) => ({ x, z }), x0, x1, z0, z1);
+  for (const plot of NEWTOWN.plots) {
+    const at = NEWTOWN.plotFrame(plot);
+    const half = plot.width / 2;
+    if (plot.kind === 'house') {
+      // As the houses are built (see newtownhouses.js), with the garage beside some.
+      const side = (plot.id + plot.style) % 2 ? 1 : -1;
+      const bw = Math.min(11.5, plot.width - 7.5);
+      const bd = plot.style === 1 || plot.style === 4 ? 11 : 9;
+      const hx = -side * (half - bw / 2 - 1.6);
+      rect(at, hx - bw / 2, hx + bw / 2, -7.75 - bd, -7.75);
+      if (plot.style !== 1 && plot.style !== 4) rect(at, side * (half - 2.2) - 1.9, side * (half - 2.2) + 1.9, -14, -8);
+    }
+    if (plot.kind === 'terrace') rect(at, -half + 1, half - 1, -15.8, -6);
+    if (plot.kind === 'flats') for (const x of [-19.5, 19.5]) rect(at, x - 12.5, x + 12.5, -20, -8);
+  }
+  const { police, hospital, shop } = NEWTOWN;
+  box(police.building);
+  box({ ...hospital.building, x0: hospital.building.x0 + 5 });
+  box({ ...shop.building, x0: shop.building.x0 + 1 });
+  return shape;
 }
 
 /** The forest's canal as a shape, in two lengths either side of its tunnel. */
@@ -1323,6 +1413,26 @@ function groundTint(x, z, h, slope, c) {
   const crop = r < 400 ? cropAt(x, z) : foothillsField(x, z);
   if (crop) mix(c, crop, 0.9);
   if (x > 1300) islandTint(x, z, h, c);
+  if (x > NEWTOWN.x - NEWTOWN.half && x < NEWTOWN.x + NEWTOWN.half && NEWTOWN.outside(x, z) < 0) newtownTint(x, z, c);
+}
+
+const NEWTOWN_TINT = { rough: rgb('#d5cf98'), lawn: rgb('#bfd08c'), earth: rgb('#d6bc94'), paving: rgb('#e4e2da') };
+const NEWTOWN_LAWNS = new Set(['house', 'terrace', 'flats']);
+const NEWTOWN_BUILDING = new Set(['render', 'shell', 'walls', 'slab', 'yard', 'dig', 'pegged', 'rising']);
+/** The new town's ground: rough grass between, lawns in its gardens, bare earth on its building plots and its yards paved. */
+function newtownTint(x, z, c) {
+  mix(c, NEWTOWN_TINT.rough, 0.9);
+  for (const plot of NEWTOWN.plots) {
+    const [cos, sin] = [Math.cos(plot.rotation), Math.sin(plot.rotation)];
+    const [dx, dz] = [x - plot.x, z - plot.z];
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+    if (Math.abs(lx) > plot.width / 2 || lz > 0 || lz < -plot.depth) continue;
+    if (NEWTOWN_LAWNS.has(plot.kind)) mix(c, NEWTOWN_TINT.lawn, 0.9);
+    if (NEWTOWN_BUILDING.has(plot.kind)) mix(c, NEWTOWN_TINT.earth, 0.9);
+    break;
+  }
+  if (NEWTOWN.yards.some(yard => NEWTOWN.inBox(yard, x, z))) mix(c, NEWTOWN_TINT.paving, 1);
 }
 
 const ISLAND_TINT = { pasture: rgb('#c9d293'), cinders: rgb('#a8857a'), lava: rgb('#9c9a90'), sand: rgb('#8f8b86') };
@@ -1414,6 +1524,32 @@ const mountainsShows = (x, z) => {
   }
   return smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(off, 2, 40));
 };
+
+/** And the new town's, clear but for its square and the neck its road comes up by. */
+const newtownShows = (x, z) => {
+  const { road, neck, outside } = NEWTOWN;
+  let off = outside(x, z);
+  if (off > 2 && x < 1000 && z < 600) {
+    const { s, distance } = road.nearest(x, z);
+    if (s > neck.from - 40 && s < neck.to) off = Math.min(off, distance - neck.width);
+  }
+  return smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(off, 2, 40));
+};
+
+/** The new town's picture's place and how it is painted (see regions): it has no still water. */
+function newtownRegion() {
+  const inset = MAP_INSETS.find(({ id }) => id === 'newtown');
+  return {
+    x0: inset.x - inset.half,
+    z0: inset.z - inset.half,
+    size: 2 * inset.half,
+    px: inset.px,
+    fade: () => 0,
+    shows: newtownShows,
+    fences: FENCES.filter(fence => fence.newtown),
+    boxes: [],
+  };
+}
 
 /** The gorge's picture's place and how it is painted (see regions): its reservoir is its still water. */
 function gorgeRegion() {
@@ -1856,6 +1992,14 @@ function* paintPicture() {
     z0: gorge.z0,
     size: gorge.size,
     canvas: yield* paintRegion(gorge),
+  });
+  const newtown = newtownRegion();
+  insets.push({
+    ...MAP_INSETS.find(({ id }) => id === 'newtown'),
+    x0: newtown.x0,
+    z0: newtown.z0,
+    size: newtown.size,
+    canvas: yield* paintRegion(newtown),
   });
   // The mountains' last.
   const mountains = mountainsRegion();

@@ -22,6 +22,10 @@ import { buildForestSites } from './forestsites.js';
 import { buildGorgeCastle } from './gorgecastle.js';
 import { buildGorgeDam } from './gorgedam.js';
 import { buildGorgeSites } from './gorgesites.js';
+import { newtownStreetSlices } from './newtownstreets.js';
+import { newtownHouseSlices } from './newtownhouses.js';
+import { newtownSiteSlices } from './newtownsites.js';
+import { newtownStationSlices } from './newtownstation.js';
 import { sawmillSlices } from './sawmill.js';
 import { footOrchardSlices } from './footorchard.js';
 import { buildFootLookout } from './footlookout.js';
@@ -182,6 +186,10 @@ const LATER = new Set([
   'gorgecastle',
   'gorgedam',
   'gorgesites',
+  'newtownstreets',
+  'newtownhouses',
+  'newtownsites',
+  'newtownstation',
   'islandtown',
   'islandwild',
   'volcano',
@@ -469,6 +477,12 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const gorgeDam = own('gorgedam', buildGorgeDam, 0, 900);
   const gorgeCastle = own('gorgecastle', buildGorgeCastle, 0, 900);
   const gorgeSites = own('gorgesites', buildGorgeSites, 30, 900);
+  // The new town: its streets, its finished houses and flats and the people about them, its
+  // building sites with their cranes, and the police station, the hospital and the supermarket.
+  const newtownStreets = own('newtownstreets', newtownStreetSlices, 0, 900);
+  const newtownHouses = own('newtownhouses', newtownHouseSlices, 10, 900);
+  const newtownSites = own('newtownsites', newtownSiteSlices, 30, 1100);
+  const newtownStation = own('newtownstation', newtownStationSlices, 0, 900);
   // The sea off the east coast, the harbour and the island (see harbour.js and island.js). The
   // sea is drawn from anywhere it is in view, so the world's edge never shows. The mountains hide
   // the harbour and the island from most of the valley, and they are drawn from the east of it; but
@@ -522,6 +536,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     ...(shipyard.roofs ?? []),
     ...(mtnMine.roofs ?? []),
     ...(gorgeCastle.roofs ?? []),
+    ...(newtownStation.roofs ?? []),
   );
   return {
     /** Where each landmark stands and how far it reaches, by name: { group, sphere, near, shown }. */
@@ -685,6 +700,10 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.forestcanal.near) forestCanal.update(dt);
       if (near.forestsites.near) forestSites.update(time, night);
       if (near.gorgesites.near) gorgeSites.update(time);
+      if (near.newtownstreets.near) newtownStreets.update?.(night);
+      if (near.newtownhouses.near) newtownHouses.update?.(time, night);
+      if (near.newtownsites.near) newtownSites.update?.(dt, night);
+      if (near.newtownstation.near) newtownStation.update?.(time, night);
       if (near.islandtown.near) islandTown.update?.(time, night);
       if (near.islandwild.near) islandWild.update?.(time, dt, player);
       if (near.volcano.near) volcano.update?.(time, night);

@@ -22,6 +22,7 @@ import {
   inForest,
   GORGE,
   inGorge,
+  NEWTOWN,
   GRAVEL_HALF_WIDTH,
   ROUGH_GROUND,
   SURFACES,
@@ -237,6 +238,41 @@ function gorgeColor(x, z, h, out) {
   return grass;
 }
 
+/** The new town's ground: new lawns in its gardens, bare earth on its building plots, and rough ground between. */
+const TOWN = {
+  lawn: new THREE.Color('#87a04e'),
+  rough: new THREE.Color('#9b9a5c'),
+  earth: new THREE.Color('#8c7457'),
+  dug: new THREE.Color('#77614a'),
+};
+const BUILDING = new Set(['render', 'shell', 'walls', 'slab', 'yard', 'dig', 'pegged', 'rising']);
+const LAWNS = new Set(['house', 'terrace', 'flats']);
+
+/** The colour of the new town's ground inside its fence, into `out`; nothing grows long there. */
+function newtownColor(x, z, out) {
+  out.copy(TOWN.rough).lerp(TOWN.lawn, smoothstep(valueNoise(x / 16, z / 16, 6541), 0.3, 0.7) * 0.6);
+  for (const plot of NEWTOWN.plots) {
+    const [cos, sin] = [Math.cos(plot.rotation), Math.sin(plot.rotation)];
+    const [dx, dz] = [x - plot.x, z - plot.z];
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+    if (Math.abs(lx) > plot.width / 2 || lz > 0 || lz < -plot.depth) continue;
+    if (LAWNS.has(plot.kind)) out.copy(TOWN.lawn).lerp(GROUND.lush, valueNoise(x / 5, z / 5, 6543) * 0.3);
+    else if (BUILDING.has(plot.kind)) {
+      out.copy(TOWN.earth).lerp(GROUND.gravel, smoothstep(valueNoise(x / 6, z / 6, 6547), 0.55, 0.8) * 0.5);
+      if (plot.kind === 'dig') out.lerp(TOWN.dug, 0.5);
+    }
+    break;
+  }
+  const { playground } = NEWTOWN;
+  if (x > playground.x0 && x < playground.x1 && z > playground.z0 && z < playground.z1) out.copy(TOWN.lawn);
+  // Beside the gravel streets, where the pavements are still to be laid, the ground is bare.
+  for (const path of NEWTOWN.gravel) {
+    if (path.isNear(x, z, 7.5)) out.lerp(TOWN.earth, 1 - smoothstep(path.nearest(x, z).distance, 5, 7.5));
+  }
+  return 0;
+}
+
 /** The foothills' fields: mown hay, stubble where the grain was cut, rape in flower and the orchard's grass. */
 const FIELD_COLORS = {
   hay: [new THREE.Color('#b3a466'), new THREE.Color('#c3b375')],
@@ -406,7 +442,10 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   const wooded = inForest(x, z, 3) ? 1 : forestHold(x, z) * (1 - smoothstep(h, 110, 140));
   // The gorge's woods, inside its fence and up its slopes over the fence a little way.
   const gorge = inGorge(x, z, 3) ? 1 : gorgeHold(x, z) * (1 - smoothstep(h, 95, 120));
-  if (rocktown) grass = rocktownGround(x, z, h, out);
+  // The new town's own ground, inside its fence.
+  const town = NEWTOWN.outside(x, z) < -1;
+  if (town) grass = newtownColor(x, z, out);
+  else if (rocktown) grass = rocktownGround(x, z, h, out);
   else if (foothills) grass = footColor(x, z, h, out);
   else if (wooded >= 1) grass = forestColor(x, z, h, out);
   else if (gorge >= 1) grass = gorgeColor(x, z, h, out);

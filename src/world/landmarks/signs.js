@@ -23,6 +23,7 @@ import {
   FOOTHILLS,
   FOREST,
   GORGE,
+  NEWTOWN,
   CHATA,
   TUNNEL,
   SPAWN,
@@ -645,6 +646,50 @@ const paintDamSign = paintVisit(ctx => {
   ctx.fillRect(-4, -20, 58, 10);
 });
 
+/**
+ * A house with a pitched roof, and over it a tower crane, its jib reaching out across the house with
+ * a load hanging from its hook: to the new town.
+ */
+const paintCraneSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  // The ground, and the house on it with its roof, a door and two windows left in the sign's brown.
+  ctx.fillRect(-112, 66, 224, 10);
+  ctx.fillRect(-6, 14, 92, 54);
+  ctx.beginPath();
+  ctx.moveTo(-16, 18);
+  ctx.lineTo(40, -22);
+  ctx.lineTo(96, 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#7a4d2e';
+  ctx.fillRect(30, 38, 18, 30);
+  ctx.fillRect(4, 28, 16, 14);
+  ctx.fillRect(60, 28, 16, 14);
+  ctx.fillStyle = '#f4ecd6';
+  // The crane: its mast, the jib out over the house and its short tail, the tie from the top.
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(-74, 68);
+  ctx.lineTo(-74, -64);
+  ctx.moveTo(-96, -60);
+  ctx.lineTo(70, -60);
+  ctx.stroke();
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-74, -86);
+  ctx.lineTo(40, -62);
+  ctx.moveTo(-74, -86);
+  ctx.lineTo(-96, -62);
+  ctx.moveTo(-74, -86);
+  ctx.lineTo(-74, -64);
+  // The rope down from the jib to the load.
+  ctx.moveTo(52, -58);
+  ctx.lineTo(52, -40);
+  ctx.stroke();
+  ctx.fillRect(40, -42, 24, 14);
+  ctx.fillRect(-90, 52, 32, 16);
+});
+
 /** A small steam engine seen side on, with a puff of steam over its chimney, for the foothills. */
 /** A cargo ship with containers stacked on its deck and its bridge at the stern, on the water: to the harbour. */
 const paintShipSign = paintVisit(ctx => {
@@ -1261,6 +1306,14 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       half: GRAVEL_HALF_WIDTH + 2.4,
       picture: paintDamSign,
       place: GORGE.pass,
+    },
+    // And the road up the valley to the new town, with a crane over a house on it.
+    {
+      path: NEWTOWN.road,
+      road: OUTER_ROAD,
+      half: GRAVEL_HALF_WIDTH + 2.4,
+      picture: paintCraneSign,
+      place: NEWTOWN.pass,
     },
   ];
   // And the road up into the mountains, to the hut on the plateau, with a snowy peak on it.

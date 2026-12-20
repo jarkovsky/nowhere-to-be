@@ -84,6 +84,7 @@ const {
   mountains: mountainsBox,
   east: eastBox,
   gorge: gorgeBox,
+  newtown: newtownBox,
   pondLevels,
   riverWater,
   creekBed,
@@ -127,6 +128,7 @@ function gridBefore(ix, iz) {
     forestBox,
     eastBox,
     gorgeBox,
+    newtownBox,
   ]) {
     if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) return before[(iz - iz0) * columns + ix - ix0];
   }
@@ -168,6 +170,7 @@ export function placementHeight(x, z) {
     forestBox,
     eastBox,
     gorgeBox,
+    newtownBox,
   ]) {
     if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) continue;
     const u = gx - ix;

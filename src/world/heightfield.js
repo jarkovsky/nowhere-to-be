@@ -79,6 +79,7 @@ import {
 } from './layout.js';
 import { MOUNTAINS } from './layout.js';
 import { GORGE, inGorge } from './layout.js';
+import { NEWTOWN, coastAt } from './layout.js';
 import { createPath } from './path.js';
 
 const HALF = WORLD_SIZE / 2;
@@ -1746,6 +1747,79 @@ function gorgeMountains(x, z) {
   const foot = softplus((far + 10) / 15) * 15 * (0.5 + 0.15 * lobes);
   const crags = softplus((far - 110) / 40) * 40 * 0.4 + jaggedPeaks(x, z, 0.45 * smoothstep(far, 70, 220));
   return (hills + foot + crags) * (1 - open);
+}
+
+// --- The new town ----------------------------------------------------------------------------
+
+/** The first stretch of the valley's east river, which comes out of the mountains beside the town's neck. */
+const EAST_RIVER_START = (() => {
+  const { path } = RIVERS.find(river => river.id === 'east');
+  return createPath(
+    path.samples.filter(p => p.s < 160).map(p => [p.x, p.z]),
+    { spacing: 4 },
+  );
+})();
+const EAST_RIVER_START_BOX = boxOf(EAST_RIVER_START);
+
+/**
+ * How much of the ground at a point is the new town's: all of it inside its fence and a little way
+ * past it, and in the mountains round it, but none in the valley, into whose floor it eases where
+ * the road comes in through the neck, none by the harbour's fence or the lakeland's, none round the
+ * head of the valley's east river, whose hollow is left as it is, and none down at the sea's cliffs.
+ */
+export function newtownHold(x, z) {
+  const out = NEWTOWN.outside(x, z);
+  if (out > 230) return 0;
+  const r = Math.hypot(x, z);
+  const inside = (1 - smoothstep(out, 4, 24)) * smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 25);
+  let beyond = smoothstep(r, VALLEY_RADIUS, VALLEY_RADIUS + 50) * (1 - smoothstep(out, 130, 220));
+  if (beyond > 0) {
+    const lakeland = Math.hypot(x - LAKELAND.x, z - LAKELAND.z) - LAKELAND.radius;
+    const harbour = z < 480 ? polygonDistance(HARBOUR.outline, x, z) : Infinity;
+    const river = closest(EAST_RIVER_START, EAST_RIVER_START_BOX, x, z, 80);
+    beyond *=
+      smoothstep(lakeland, 8, 26) *
+      smoothstep(harbour, 20, 64) *
+      smoothstep(coastAt(z) - x, 16, 50) *
+      (river ? smoothstep(river.distance, 34, 80) : 1);
+  }
+  return Math.max(inside, beyond);
+}
+
+/**
+ * The new town's ground before its road is laid: the shelf it stands on, level, and round it the
+ * mountains rising from the fence, rounded at first and craggy further up; and the gap the road
+ * comes up through from the valley's floor, falling gently from the shelf to the neck's mouth.
+ */
+function newtownGround(x, z) {
+  const { level, road, pass, neck } = NEWTOWN;
+  const out = NEWTOWN.outside(x, z);
+  let h = level;
+  if (out > -2) {
+    const warp = (fractalNoise(x / 120 + 1.7, z / 120 + 5.2, 2, 6501) - 0.5) * 36 * smoothstep(out, 0, 40);
+    const far = Math.max(0, out + warp);
+    const turn = Math.atan2(z - NEWTOWN.z, x - NEWTOWN.x);
+    const lobes = 0.5 + 0.3 * Math.sin(turn * 5 + 0.4) + 0.2 * Math.sin(turn * 9 + 2.1);
+    const foot = far * smoothstep(far, 0, 26) * (0.32 + 0.14 * lobes);
+    const hills = 5 * smoothstep(far, 10, 50) * (valueNoise(x / 60, z / 60, 6503) - 0.3);
+    const crags = softplus((far - 90) / 30) * 30 * 0.5 + jaggedPeaks(x, z, 0.4 * smoothstep(far, 80, 200));
+    // Open where the road comes up through the neck.
+    let open = 0;
+    if (x < 1000 && z < 600) {
+      const { s, distance } = road.nearest(x, z);
+      if (s < neck.to + 30) open = 1 - smoothstep(distance, 26, 74);
+    }
+    h += (foot + hills + crags) * (1 - open);
+  }
+  // The gap the road comes through, down from the shelf to the valley's floor.
+  if (x < 1000 && z < 600) {
+    const { s, distance } = road.nearest(x, z);
+    if (s < pass.s + 20) {
+      const floor = level - Math.max(0, pass.s - s) * 0.06;
+      h = Math.min(h, floor + Math.max(0, distance - 16) * 0.42);
+    }
+  }
+  return h;
 }
 
 /** The landscape before the farmland is levelled and the lake dug out. */
@@ -4322,6 +4396,78 @@ export function buildHeightField() {
   }
   for (const [vertex, height] of gorgeDamFace) heights[vertex] = height;
 
+  // --- The new town ----------------------------------------------------------------------------
+
+  // The new town is laid after the gorge: its shelf and the mountains round it, then its road in,
+  // and the shelf level again under its streets and plots. The land as it was before, wherever the
+  // town changes it, is kept for placing the valley's scenery by (see placementHeight).
+  const newtownBox = (() => {
+    let [ix0, ix1, iz0, iz1] = [GRID, 0, GRID, 0];
+    const reach = NEWTOWN.half + 240;
+    const [fromX, toX] = [gridCoordinate(NEWTOWN.x - reach), gridCoordinate(NEWTOWN.x + reach)].map(Math.round);
+    const [fromZ, toZ] = [gridCoordinate(NEWTOWN.z - reach), gridCoordinate(NEWTOWN.z + reach)].map(Math.round);
+    for (let iz = Math.max(0, fromZ); iz <= Math.min(GRID - 1, toZ); iz++) {
+      for (let ix = Math.max(0, fromX); ix <= Math.min(GRID - 1, toX); ix++) {
+        if (newtownHold(AXIS[ix], AXIS[iz]) <= 0) continue;
+        [ix0, ix1] = [Math.min(ix0, ix), Math.max(ix1, ix)];
+        [iz0, iz1] = [Math.min(iz0, iz), Math.max(iz1, iz)];
+      }
+    }
+    // Its road reaches back into the valley, and the banks it is laid on reach out either side of it.
+    for (const { x, z } of NEWTOWN.road.samples) {
+      [ix0, ix1] = [
+        Math.min(ix0, Math.floor(gridCoordinate(x - 60))),
+        Math.max(ix1, Math.ceil(gridCoordinate(x + 60))),
+      ];
+      [iz0, iz1] = [
+        Math.min(iz0, Math.floor(gridCoordinate(z - 60))),
+        Math.max(iz1, Math.ceil(gridCoordinate(z + 60))),
+      ];
+    }
+    [ix0, iz0] = [Math.max(0, ix0 - 4), Math.max(0, iz0 - 4)];
+    [ix1, iz1] = [Math.min(GRID - 1, ix1 + 4), Math.min(GRID - 1, iz1 + 4)];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) before[(iz - iz0) * columns + ix - ix0] = heights[iz * GRID + ix];
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  })();
+  for (let iz = newtownBox.iz0; iz <= newtownBox.iz1; iz++) {
+    for (let ix = newtownBox.ix0; ix <= newtownBox.ix1; ix++) {
+      const [x, z] = [AXIS[ix], AXIS[iz]];
+      const hold = newtownHold(x, z);
+      if (hold > 0) heights[iz * GRID + ix] = lerp(heights[iz * GRID + ix], newtownGround(x, z), hold);
+    }
+  }
+  {
+    // The outer road where the town's road leaves it, as it is, to put back once that is laid.
+    const { road, pass, level } = NEWTOWN;
+    const { s } = OUTER_ROAD.nearest(road.samples[0].x, road.samples[0].z);
+    const join = roadStretch(OUTER_ROAD, GRAVEL_WIDTH(), s - 50, s + 50);
+    // The road in: from the outer road across the valley's floor and up through the neck to the
+    // shelf, never steeper than one in twelve, and level over the shelf to the roundabout.
+    levelAlong(road, PAVED_WIDTH, 10, {
+      banks: 1.5,
+      levels: heldProfile(
+        road,
+        groundAlong(road, 30),
+        [
+          { from: 0, to: 0, level: sampleGrid(road.samples[0].x, road.samples[0].z) },
+          { from: pass.s - 4, to: road.length + 1, level },
+        ],
+        0.08,
+      ),
+    });
+    levelAlong(join.stretch, GRAVEL_WIDTH, 0.5, { levels: join.levels });
+    // The shelf level again inside the fence, wherever the road's banks reached over it.
+    for (let iz = newtownBox.iz0; iz <= newtownBox.iz1; iz++) {
+      for (let ix = newtownBox.ix0; ix <= newtownBox.ix1; ix++) {
+        if (NEWTOWN.outside(AXIS[ix], AXIS[iz]) < -1) heights[iz * GRID + ix] = level;
+      }
+    }
+  }
+
   // --- The mountain tunnel ---------------------------------------------------------------------
 
   // The tunnel's mountain stands on the ground (see landmarks/vallavik.js), so its floor is laid
@@ -4391,6 +4537,7 @@ export function buildHeightField() {
     mountains: mountainsBox,
     east: eastBox,
     gorge: gorgeBox,
+    newtown: newtownBox,
   };
 }
 
