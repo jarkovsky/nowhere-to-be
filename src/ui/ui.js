@@ -4,7 +4,7 @@
 // it through callbacks.
 import { CRUISE_SPEED_NAMES } from '../core/driving.js';
 import { CAR_COLORS } from '../vehicles/car.js';
-import { COLORS, DECORATIONS, VEHICLES } from '../core/journal.js';
+import { COLORS, DECORATIONS, RESPONDERS, VEHICLES } from '../core/journal.js';
 import { roofArt } from './art.js';
 import { badgeMarkup } from './mapart.js';
 import { leaveTitle } from './title.js';
@@ -29,6 +29,9 @@ const LABELS = {
     sixwheeler: 'Six-wheeled truck',
     crawler: 'Rock crawler',
     mountaintruck: 'Mountain truck',
+    police: 'Police car',
+    ambulance: 'Ambulance',
+    fireengine: 'Fire engine',
   },
   colors: { orange: 'Orange', sage: 'Sage', blue: 'Blue', berry: 'Berry', yellow: 'Yellow', rainbow: 'Rainbow' },
   decorations: { flag: 'Flag', teddy: 'Teddy', tent: 'Roof tent' },
@@ -45,10 +48,17 @@ const LABELS = {
   },
 };
 
-/**
- * Shows one of the round buttons at the bottom in the middle with `picture` on it, or hides it with
- * null; with both showing, they stand side by side.
- */
+/** The round buttons at the bottom in the middle, in order from the left as they stand side by side. */
+const BADGES = ['beacon', 'unhitch', 'unload'];
+
+/** Stands the round buttons at the bottom that are showing side by side, in the middle together. */
+function placeBadges() {
+  const shown = BADGES.map(id => $(id)).filter(button => !button.hidden);
+  // Each is 72 pixels across, with 16 between them.
+  shown.forEach((button, i) => (button.style.marginLeft = `${i * 88 - (shown.length * 88 - 16) / 2}px`));
+}
+
+/** Shows one of the round buttons at the bottom in the middle with `picture` on it, or hides it with null. */
 function badgeButton(button, picture) {
   button.hidden = !picture;
   if (picture && button.dataset.picture !== picture.id) {
@@ -56,8 +66,7 @@ function badgeButton(button, picture) {
     button.style.setProperty('--badge', picture.color);
     button.innerHTML = badgeMarkup(picture);
   }
-  const both = !$('unhitch').hidden && !$('unload').hidden;
-  for (const id of ['unhitch', 'unload']) $(id).classList.toggle('paired', both);
+  placeBadges();
 }
 
 /** `pictures` has the garage's pictures of the vehicles (see pictures.js). */
@@ -77,6 +86,7 @@ export function createUI({ journal, pictures, on }) {
   $('wake').addEventListener('click', () => on.wake());
   $('unhitch').addEventListener('click', () => on.unhitch());
   $('unload').addEventListener('click', () => on.unload());
+  $('beacon').addEventListener('click', () => on.beacon());
   // Once it has shaken its head it is ready to again, and to pop in as usual when it next shows.
   $('unload').addEventListener('animationend', event => {
     if (event.animationName === 'refuse') event.currentTarget.classList.remove('refused');
@@ -169,8 +179,9 @@ export function createUI({ journal, pictures, on }) {
   function vehiclePicture(vehicle, color) {
     const url = pictures.get(vehicle, color);
     if (!url) return '<span class="waiting"></span>';
-    // The rainbow pictures change colour as the car does.
-    return `<img src="${url}" alt=""${color === 'rainbow' ? ' class="rainbow"' : ''}>`;
+    // The rainbow pictures change colour as the car does, but not the first responders', which keep theirs.
+    const rainbow = color === 'rainbow' && !RESPONDERS.includes(vehicle);
+    return `<img src="${url}" alt=""${rainbow ? ' class="rainbow"' : ''}>`;
   }
 
   const offeredColors = choices => COLORS.filter(c => c !== 'rainbow' || choices.rainbow);
@@ -197,6 +208,11 @@ export function createUI({ journal, pictures, on }) {
       choose: c => ({ color: c }),
       style: c => `--swatch:${CAR_COLORS[c] ?? 'transparent'}`,
     });
+    // A first responder wears its own colours, so the paints step back while one is chosen, out
+    // of reach, and come forward again for the other vehicles, still on the one chosen for them.
+    const resting = RESPONDERS.includes(choices.vehicle);
+    $('color-options').classList.toggle('resting', resting);
+    $('color-options').inert = resting;
     // Roof items can be combined, so each button toggles its own item.
     choiceButtons($('decoration-options'), DECORATIONS, {
       label: d => LABELS.decorations[d],
@@ -309,6 +325,13 @@ export function createUI({ journal, pictures, on }) {
     /** Shows the button that puts the car's load down, with its picture (see LOAD_PICTURES), or hides it with null. */
     setUnload(picture) {
       badgeButton($('unload'), picture);
+    },
+    /** Shows the blue lamps' button while a first responder is driven (`shown`), lit while they flash (`on`). */
+    setBeacon(shown, on = false) {
+      const button = $('beacon');
+      button.hidden = !shown;
+      button.setAttribute('aria-pressed', String(on));
+      placeBadges();
     },
     /** The load's button shakes its head: there is nowhere beside the car to put the load down. */
     refuseUnload() {

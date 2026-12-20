@@ -27,6 +27,7 @@ const ACTION_KEYS = {
   KeyT: 'winch',
   KeyU: 'unhitch',
   KeyL: 'unload',
+  KeyB: 'blue',
 };
 
 const KONAMI = [

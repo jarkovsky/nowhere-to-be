@@ -588,6 +588,15 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     /** True where the road crew's new tarmac lies. */
     tarmacAt: crew.tarmacAt,
     fields,
+    /**
+     * Which vehicle the player drives, and the first responder's base it is parked at, or null (see
+     * world/bases.js): while it is the fire engine, the village's own is out, and parked in its bay
+     * the fire station rolls its door up.
+     */
+    setResponder: (vehicle, parked) =>
+      village.setResponder?.(vehicle === 'fireengine', parked?.vehicle === 'fireengine'),
+    /** The village fire station: whether its fire engine is on its apron, and how far its door is up. */
+    fireStation: () => village.getState?.() ?? null,
     /** The fire engine at the village answers a honk nearby, and the mountains' animals run from one. */
     hearHorn: (x, z) =>
       [

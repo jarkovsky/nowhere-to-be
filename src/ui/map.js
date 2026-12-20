@@ -26,6 +26,7 @@ import {
   TOW_MARK,
   LORRY_MARKS,
   JOB_MARKS,
+  BASE_MARKS,
   arrowMarkup,
   badgeMarkup,
   drawMapLines,
@@ -73,6 +74,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   let lorries = [];
   /** The pictures of the vehicles standing about for the tow truck, shown while it is driven. */
   let jobs = [];
+  /** The pictures of the first responders' bases, each shown while its vehicle is driven. */
+  let bases = [];
   /** Gives a marker the picture of `mark`, if it has another. */
   function showPicture(element, mark) {
     if (element.dataset.picture === mark.id) return;
@@ -119,7 +122,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     towing = document.createElement('span');
     lorries = LORRY_MARKS.map(() => document.createElement('span'));
     jobs = JOB_MARKS.map(() => document.createElement('span'));
-    for (const element of [stranded, workshop, towing, ...lorries, ...jobs]) {
+    bases = BASE_MARKS.map(() => document.createElement('span'));
+    for (const element of [stranded, workshop, towing, ...lorries, ...jobs, ...bases]) {
       element.className = 'map-place';
       element.setAttribute('role', 'img');
       layer.append(element);
@@ -285,6 +289,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       [towing, TOW_MARK],
       ...lorries.map((element, k) => [element, LORRY_MARKS[k]]),
       ...jobs.map((element, k) => [element, JOB_MARKS[k]]),
+      ...bases.map((element, k) => [element, BASE_MARKS[k]]),
     ]) {
       showPicture(element, mark);
       element.classList.toggle('tucked', !mark.shown);

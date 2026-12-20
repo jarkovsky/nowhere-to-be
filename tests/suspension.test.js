@@ -87,7 +87,18 @@ test('the car stays on steep slopes instead of being thrown into the air', () =>
 });
 
 test('the off-road vehicles and the tractor have more wheel travel, and every other vehicle the usual', () => {
-  const offRoad = ['offroader', 'pickup', 'tractor', 'expedition', 'shorty', 'sixwheeler', 'crawler', 'mountaintruck'];
+  const offRoad = [
+    'offroader',
+    'pickup',
+    'tractor',
+    'expedition',
+    'shorty',
+    'sixwheeler',
+    'crawler',
+    'mountaintruck',
+    'police',
+    'fireengine',
+  ];
   for (const vehicle of VEHICLES) {
     const { travel } = handlingOf(vehicle);
     const long = offRoad.includes(vehicle);

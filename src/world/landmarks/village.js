@@ -1,15 +1,17 @@
 // The village out on the outer road in the west: houses on both sides of the road, a pond on
 // the green, and the volunteer fire station that every Czech village has, with a tall tower
 // for drying the hoses, a siren on the roof and the fire engine parked out front. Sound the
-// horn by it and the engine answers with its blue lights.
+// horn by it and the engine answers with its blue lights. While the player drives the fire
+// engine, the station's own is out, and its place on the apron is the player's bay: parked
+// there, the door behind it rolls up and the lamp inside comes on.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FORECOURTS, VILLAGE } from '../layout.js';
 import { terrainHeight, pondLevel } from '../terrain.js';
 import { PartsBuilder, hipRoof } from '../build.js';
 import { gabledHouse } from './house.js';
-import { headingOf } from '../path.js';
 import { parkedFireEngine } from '../../vehicles/traffic.js';
+import { FIRE_STATION_BAY } from '../bases.js';
 import { cottage } from './farms.js';
 import { framer } from './frame.js';
 
@@ -17,8 +19,14 @@ const CREAM = '#efe6cf';
 const TILES = '#a5503c';
 const RED = '#c7312a';
 const ALARM = 10;
+/** How long the door takes to roll up or down, in seconds. */
+const ROLL = 3;
 
-function fireStation(parts, obstacles, frame) {
+/**
+ * The station, the left of its two doors (`door`, built round the middle of its top so it can roll
+ * up) and the lamp behind it (`lamp`) apart.
+ */
+function fireStation(parts, obstacles, frame, door, lamp) {
   const { at, local, rotation } = frame;
   const [width, depth, eave, ridge] = [11, 8, 4.4, 7.4];
   parts.box(width + 0.4, 0.4, depth + 0.4, '#9a978a', at(0, 0, -3));
@@ -38,10 +46,13 @@ function fireStation(parts, obstacles, frame) {
   );
   parts.box(width + 0.02, 0.35, depth + 0.02, RED, at(0, eave - 0.3, -3)); // red band under the eaves
   // Two big red doors onto the apron.
-  for (const lx of [-2.6, 2.2]) {
-    parts.box(3.4, 3.4, 0.12, RED, at(lx, 1.8, 1.02));
-    for (let k = 1; k < 4; k++) parts.box(3.36, 0.05, 0.14, '#9e2620', at(lx, 0.1 + k * 0.85, 1.04));
-  }
+  parts.box(3.4, 3.4, 0.12, RED, at(2.2, 1.8, 1.02));
+  for (let k = 1; k < 4; k++) parts.box(3.36, 0.05, 0.14, '#9e2620', at(2.2, 0.1 + k * 0.85, 1.04));
+  door.box(3.4, 3.4, 0.12, RED, { y: -1.7 });
+  for (let k = 1; k < 4; k++) door.box(3.36, 0.05, 0.14, '#9e2620', { y: k * 0.85 - 3.4, z: 0.02 });
+  // Behind it, the dark of the bay inside, and a lamp under its ceiling.
+  parts.box(3.3, 3.3, 0.012, '#3b352d', at(-2.6, 1.75, 1.006));
+  lamp.box(1.2, 0.1, 0.05, '#fff1d2', at(-2.6, 3.2, 1.03));
   const apron = FORECOURTS.find(court => court.id === 'fire station');
   // A concrete apron, thick enough to reach the ground where it falls away.
   parts.box(apron.x1 - apron.x0, 0.4, apron.z1 - apron.z0, '#b9b6ab', at(0, -0.12, (apron.z0 + apron.z1) / 2));
@@ -135,24 +146,39 @@ export function buildVillage(scene, obstacles) {
   const parts = new PartsBuilder();
   for (const house of VILLAGE.houses) cottage(parts, obstacles, framer(house), 0, 0, house);
   const frame = framer(VILLAGE.fireStation);
-  fireStation(parts, obstacles, frame);
+  const doorParts = new PartsBuilder();
+  const lampParts = new PartsBuilder();
+  fireStation(parts, obstacles, frame, doorParts, lampParts);
   pond(scene, parts, obstacles);
   scene.add(parts.mesh());
+  // The door rolls up from its foot into the top of the doorway.
+  const door = new THREE.Group();
+  door.position.copy(frame.at(-2.6, 3.5, 1.02));
+  door.rotation.y = frame.rotation;
+  door.add(doorParts.mesh());
+  const lamp = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffcf8a', emissiveIntensity: 0 });
+  scene.add(door, lampParts.mesh({ material: lamp, castShadow: false }));
 
   // The fire engine on the apron, facing the road.
   const engine = parkedFireEngine();
   // It never moves, so its parts are drawn a material at a time. The blue lights flash, so they stay apart.
   mergeByMaterial(engine.root, engine.beacons);
-  const spot = frame.local(-2.6, 5.2);
-  const heading = headingOf(Math.sin(frame.rotation), Math.cos(frame.rotation));
+  const spot = FIRE_STATION_BAY;
+  const { heading } = spot;
   engine.root.position.set(spot.x, terrainHeight(spot.x, spot.z) + 0.06, spot.z);
   engine.root.rotation.y = heading;
   scene.add(engine.root);
-  for (const along of engine.along)
-    obstacles.push({ x: spot.x - Math.sin(heading) * along, z: spot.z - Math.cos(heading) * along, radius: 1.3 });
+  const parked = engine.along.map(along => ({
+    x: spot.x - Math.sin(heading) * along,
+    z: spot.z - Math.cos(heading) * along,
+    radius: 1.3,
+  }));
+  obstacles.push(...parked);
 
   let alarm = 0;
   let time = 0;
+  let open = false;
+  let opened = 0;
   return {
     update(dt) {
       time += dt;
@@ -160,12 +186,28 @@ export function buildVillage(scene, obstacles) {
       const flash = alarm > 0 && Math.sin(time * 17) > 0;
       engine.beacons[0].emissiveIntensity = alarm > 0 ? (flash ? 2.4 : 0.15) : 0;
       engine.beacons[1].emissiveIntensity = alarm > 0 ? (flash ? 0.15 : 2.4) : 0;
+      // The door rolls up or down at an even pace, easing at each end, and the lamp comes on as it goes up.
+      opened = THREE.MathUtils.clamp(opened + (open ? dt : -dt) / ROLL, 0, 1);
+      const eased = (1 - Math.cos(opened * Math.PI)) / 2;
+      door.scale.y = 1 - 0.94 * eased;
+      lamp.emissiveIntensity = 0.9 * eased;
     },
-    /** A honk by the fire station sets off the engine's lights for a while. */
+    /** A honk by the fire station sets off the engine's lights for a while, while it is there. */
     hearHorn(x, z) {
-      if (Math.hypot(x - spot.x, z - spot.z) > 40) return false;
+      if (!engine.root.visible || Math.hypot(x - spot.x, z - spot.z) > 40) return false;
       alarm = ALARM;
       return true;
     },
+    /**
+     * While the player drives the fire engine (`away`), the station's own is out and nothing of it
+     * stands in the way; with the player's parked in its bay (`home`), the door rolls up.
+     */
+    setResponder(away, home) {
+      engine.root.visible = !away;
+      for (const obstacle of parked) obstacle.off = away;
+      open = home;
+    },
+    /** Whether the station's own fire engine is on its apron, and how far its door is up, from 0 to 1. */
+    getState: () => ({ engine: engine.root.visible, door: opened }),
   };
 }

@@ -559,6 +559,8 @@ function draw() {
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 4 });
   sun.shadow.camera.updateProjectionMatrix();
   if (place) world.update(dt, controls.target, options.night ? 1 : 0, options.moving);
+  // A model that moves by itself (the fire engine's monitor) moves on.
+  if (current?.kind === 'model') current.animate?.(subject, clock.elapsedTime);
   renderer.render(scene, camera);
 }
 
