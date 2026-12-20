@@ -606,10 +606,12 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     /**
      * Which vehicle the player drives, and the first responder's base it is parked at, or null (see
      * world/bases.js): while it is the fire engine, the village's own is out, and parked in its bay
-     * the fire station rolls its door up.
+     * the fire station rolls its door up; the new town's police station and hospital answer theirs.
      */
-    setResponder: (vehicle, parked) =>
-      village.setResponder?.(vehicle === 'fireengine', parked?.vehicle === 'fireengine'),
+    setResponder: (vehicle, parked) => {
+      village.setResponder?.(vehicle === 'fireengine', parked?.vehicle === 'fireengine');
+      newtownStation.setResponder?.(parked?.vehicle ?? null);
+    },
     /** The village fire station: whether its fire engine is on its apron, and how far its door is up. */
     fireStation: () => village.getState?.() ?? null,
     /** The fire engine at the village answers a honk nearby, and the mountains' animals run from one. */
@@ -712,7 +714,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.newtownstreets.near) newtownStreets.update?.(night);
       if (near.newtownhouses.near) newtownHouses.update?.(time, night);
       if (near.newtownsites.near) newtownSites.update?.(dt, night);
-      if (near.newtownstation.near) newtownStation.update?.(time, night);
+      if (near.newtownstation.near) newtownStation.update?.(dt, night);
       if (near.islandtown.near) islandTown.update?.(time, night);
       if (near.islandwild.near) islandWild.update?.(time, dt, player);
       if (near.volcano.near) volcano.update?.(time, night);

@@ -4,10 +4,14 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createObstacleIndex, penetration } from '../src/core/collision.js';
 import { VEHICLES } from '../src/core/journal.js';
+import { baseOf, createParkUp, stepParkUp } from '../src/core/parkup.js';
 import { createRide, fitRide, stepRide } from '../src/core/ride.js';
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
+import { buildNewtownStation } from '../src/world/landmarks/newtownstation.js';
+import { BASES } from '../src/world/bases.js';
+import { BASE_MARKS, baseAt } from '../src/ui/mapart.js';
 import {
   NEWTOWN,
   OUTER_ROAD,
@@ -259,6 +263,72 @@ test('the police yard and the hospital forecourt each have a clear paved bay, bi
   }
 });
 
+test('a police car and an ambulance stopped in their bays park up there, and the police station and the hospital answer them', () => {
+  for (const [vehicle, bay, place] of [
+    ['police', policeBay, 'newtown-police'],
+    ['ambulance', ambulanceBay, 'newtown-hospital'],
+  ]) {
+    const { arrow, ...base } = baseOf(BASES, vehicle);
+    assert.deepEqual(base, { vehicle, place, ...bay });
+    // Under the canopy, the arrow bobs clear over it.
+    if (vehicle === 'ambulance') assert.ok(arrow - 0.45 - 0.75 > NEWTOWN.hospital.canopy.height + 0.5);
+    const park = createParkUp(BASES);
+    const events = [];
+    for (let t = 0; t < 2; t += STEP) events.push(stepParkUp(park, vehicle, { x: bay.x, z: bay.z, speed: 0 }, STEP));
+    assert.ok(events.includes('parked'), `${vehicle} parks up in its bay`);
+    // While it is driven, its base's picture stands in for the place's on the maps.
+    const mark = BASE_MARKS.find(m => m.vehicle === vehicle);
+    assert.equal(baseAt(place), null);
+    mark.shown = true;
+    assert.equal(baseAt(place), mark);
+    mark.shown = false;
+  }
+  const station = buildNewtownStation(new THREE.Group(), []);
+  const run = seconds => {
+    const seen = [];
+    for (let t = 0; t < seconds; t += STEP) {
+      station.update(STEP, 0);
+      seen.push(station.getState());
+    }
+    return seen;
+  };
+  const still = { lamps: { police: 0, ambulance: 0 }, waves: { police: 0, ambulance: 0 }, out: 0 };
+  const quiet = ({ lamps, waves, out }) => ({ lamps, waves, out });
+  assert.deepEqual(quiet(run(1).at(-1)), still);
+  // The police car parked: the lamp over the door comes on, and the officer waves a while and stops.
+  station.setResponder('police');
+  let seen = run(9);
+  assert.ok(
+    seen.some(state => state.waves.police > 0.9),
+    'the officer waves',
+  );
+  assert.ok(seen.at(-1).waves.police < 0.01, 'and stops after a while');
+  assert.equal(seen.at(-1).lamps.police, 1);
+  assert.ok(
+    seen.every(state => state.lamps.ambulance === 0 && state.out === 0),
+    'and the hospital does nothing',
+  );
+  // The ambulance parked instead: the canopy's lamps come on, and a paramedic comes out and waves.
+  station.setResponder('ambulance');
+  seen = run(14);
+  assert.equal(seen.at(-1).lamps.police, 0);
+  assert.equal(seen.at(-1).lamps.ambulance, 1);
+  assert.equal(seen.at(-1).out, 1, 'the paramedic comes out');
+  assert.ok(
+    seen.some(state => state.waves.ambulance > 0.9),
+    'and waves',
+  );
+  // Out there the paramedic stands well clear of the bay, big enough for a fire engine.
+  const { paramedic } = seen.at(-1);
+  const [fx, fz] = [-Math.sin(ambulanceBay.heading), -Math.cos(ambulanceBay.heading)];
+  const [dx, dz] = [paramedic.x - ambulanceBay.x, paramedic.z - ambulanceBay.z];
+  assert.ok(Math.abs(dx * fz - dz * fx) > 1.75 + 2, 'clear of the bay');
+  // Gone again, the paramedic goes back in and the lamps go out.
+  station.setResponder(null);
+  seen = run(8);
+  assert.deepEqual(quiet(seen.at(-1)), still);
+});
+
 test('every vehicle drives the road in and out again, round the streets, and in and out of both bays', () => {
   const lap = [
     ['loop', streets.loop],
@@ -324,8 +394,11 @@ test('the town is a few draw calls and its buildings are left for after the star
       triangles += per * (o.isInstancedMesh ? o.count : 1);
     });
   }
-  assert.ok(calls <= 26, `${calls} meshes`);
-  assert.ok(triangles < 220000, `${Math.round(triangles)} triangles`);
+  // The police station's and the hospital's lamps, the officer's arm and the paramedic with an arm
+  // are five of the meshes; and two each of the garage's own police cars and ambulances, parked
+  // there, some 6,000 and 10,000 triangles each, about 31,000 of the triangles.
+  assert.ok(calls <= 28, `${calls} meshes`);
+  assert.ok(triangles < 230000, `${Math.round(triangles)} triangles`);
   // A roof over the emergency entrance's bay, for the camera.
   const { canopy } = NEWTOWN.hospital;
   const under = landmarks.roofs.some(roof => {

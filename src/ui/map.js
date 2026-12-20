@@ -31,6 +31,7 @@ import {
   BASE_MARKS,
   arrowMarkup,
   badgeMarkup,
+  baseAt,
   drawMapLines,
   drawOpenSea,
 } from './mapart.js';
@@ -289,6 +290,12 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     if (Math.abs(s / tidiedAt - 1) > 0.01) tidy();
     for (const { place, marker } of markers) {
       marker.style.translate = `${ox + place.x * s}px ${oy + place.z * s}px`;
+      // While its first responder is driven, the picture of a base at a place stands in for the place's.
+      const shows = baseAt(place.id) ?? place;
+      if ((marker.dataset.picture ?? place.id) === shows.id) continue;
+      marker.dataset.picture = shows.id;
+      marker.style.setProperty('--badge', shows.color);
+      marker.innerHTML = badgeMarkup(shows);
     }
     for (const [element, mark] of [
       [stranded, STRANDED_MARK],
@@ -300,7 +307,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       ...bases.map((element, k) => [element, BASE_MARKS[k]]),
     ]) {
       showPicture(element, mark);
-      element.classList.toggle('tucked', !mark.shown);
+      element.classList.toggle('tucked', !mark.shown || Boolean(mark.place));
       element.style.translate = `${ox + mark.x * s}px ${oy + mark.z * s}px`;
     }
     // Forward is -Z at heading 0 and turns anticlockwise as the heading grows; the arrow points up.

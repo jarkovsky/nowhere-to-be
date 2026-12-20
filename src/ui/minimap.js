@@ -22,6 +22,7 @@ import {
   TOW_PICTURES,
   WORKSHOP_MARK,
   badgeImage,
+  baseAt,
   drawOpenSea,
 } from './mapart.js';
 
@@ -112,7 +113,11 @@ export function createMinimap(button, picture, car) {
         ...FIRE_MARKS,
         ...BASE_MARKS,
       ];
-      const places = [...MAP_PLACES, ...marks.filter(mark => mark.shown)];
+      // The picture of a first responder's base at a place stands in for the place's while it shows.
+      const places = [
+        ...MAP_PLACES.map(place => baseAt(place.id) ?? place),
+        ...marks.filter(mark => mark.shown && !mark.place),
+      ];
       for (const place of places) {
         const dx = place.x - x;
         const dz = place.z - z;

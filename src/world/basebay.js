@@ -13,7 +13,10 @@ export function createBaseBay(scene, heightAt) {
   let clock = 0;
   let settled = 0;
   return {
-    /** Shows the bay of `base`, or nothing for null; `parked` is whether the vehicle is parked in it. */
+    /**
+     * Shows the bay of `base`, or nothing for null; `parked` is whether the vehicle is parked in it.
+     * A bay under a roof has the arrow bob over the roof, `base.arrow` metres over the ground.
+     */
     update(dt, base, parked) {
       clock += dt;
       bay.group.visible = Boolean(base);
@@ -26,7 +29,7 @@ export function createBaseBay(scene, heightAt) {
       bay.ring.position.set(base.x, ground + 0.2, base.z);
       bay.ring.material.opacity = 0.75 - 0.35 * settled;
       bay.arrow.visible = settled < 1;
-      bay.arrow.position.set(base.x, ground + 4.6 + Math.sin(clock * 2.4) * 0.45, base.z);
+      bay.arrow.position.set(base.x, ground + (base.arrow ?? 4.6) + Math.sin(clock * 2.4) * 0.45, base.z);
       bay.arrow.scale.setScalar(Math.max(0.01, 1 - settled));
     },
   };

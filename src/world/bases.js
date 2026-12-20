@@ -2,8 +2,10 @@
 // base has a ring on the ground with an arrow bobbing over it, and its picture is on the maps;
 // stopped in the ring, it parks there (see core/parkup.js and world/basebay.js). Each base is one
 // line: the vehicle that parks there, where the middle of its bay is, and the heading a vehicle
-// parked in it faces (as the car's: 0 faces -Z, and it turns anticlockwise as it grows).
-import { VILLAGE } from './layout.js';
+// parked in it faces (as the car's: 0 faces -Z, and it turns anticlockwise as it grows), and for a
+// base at a place on the map, that place, whose picture gives way to the base's while it shows;
+// for a bay under a roof, how high over the ground its arrow bobs, clear over the roof.
+import { NEWTOWN, VILLAGE } from './layout.js';
 import { headingOf } from './path.js';
 
 /**
@@ -18,4 +20,14 @@ export const FIRE_STATION_BAY = (() => {
   return { x: x + across * cos + out * sin, z: z - across * sin + out * cos, heading: headingOf(sin, cos) };
 })();
 
-export const BASES = [{ vehicle: 'fireengine', ...FIRE_STATION_BAY }];
+export const BASES = [
+  { vehicle: 'fireengine', ...FIRE_STATION_BAY },
+  // The new town's police station, its bay in the yard, and its hospital, its bay under the canopy.
+  { vehicle: 'police', place: 'newtown-police', ...NEWTOWN.policeBay },
+  {
+    vehicle: 'ambulance',
+    place: 'newtown-hospital',
+    arrow: NEWTOWN.hospital.canopy.height + 1.9,
+    ...NEWTOWN.ambulanceBay,
+  },
+];

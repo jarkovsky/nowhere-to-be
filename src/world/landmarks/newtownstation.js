@@ -13,7 +13,7 @@ import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
 import { ambulance, policeCar } from '../../vehicles/traffic.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
-import { person, place } from './footfolk.js';
+import { arm, person, place } from './footfolk.js';
 import { FRAME, LEVEL, RENDER, RENDER_GREY, bakeCar, boxSolid, familyCar, parkedRow, resident } from './newtownkit.js';
 
 const BLUE = '#2b55a8';
@@ -22,6 +22,24 @@ const SILVER = '#c9cdcc';
 const GREEN_PANEL = '#a9c4a8';
 const GLASS = '#3f4d55';
 const PAINTS = ['#c8ccd0', '#2f3a48', '#8e2f2b', '#e9e7e1', '#4a5b4a', '#6d7378', '#1f2328', '#a88a4a'];
+const OFFICER = '#2f3f5f';
+const PARAMEDIC = '#3f7a52';
+/** How far the paramedic walks out of the emergency entrance, and how long it takes. */
+const WALK = 3;
+const WALK_TIME = 3.2;
+
+/**
+ * A right arm of its own, hanging at rest, for someone standing at `at` turned `ry` (see person),
+ * added to `parent`: turned about its z, it rises to wave.
+ */
+function shoulderFor(parent, jacket, at, ry) {
+  const shoulder = new THREE.Group();
+  shoulder.add(arm(jacket).mesh());
+  shoulder.position.set(at.x + 0.37 * Math.cos(ry), at.y + 1.42, at.z - 0.37 * Math.sin(ry));
+  shoulder.rotation.y = ry;
+  parent.add(shoulder);
+  return shoulder;
+}
 
 /** Boxes in the world's frame, with their foot at `y` over the town's level. */
 function worldKit(parts, fine, glow) {
@@ -46,7 +64,10 @@ function worldKit(parts, fine, glow) {
   return { box, windows };
 }
 
-/** Bakes a responder's model with its blue lamps (unlit) into `parts`. */
+/**
+ * Bakes a responder's model into `parts` with its headlamps and its blue lenses, unlit, each the
+ * size the traveller's are (see createVehicle).
+ */
 function parkedResponder(parts, model, at) {
   bakeCar(parts, model, at);
   const matrix = new THREE.Matrix4().compose(
@@ -54,12 +75,15 @@ function parkedResponder(parts, model, at) {
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), at.heading),
     new THREE.Vector3(1, 1, 1),
   );
-  for (const [x, y, z] of model.beacons ?? []) {
+  const lens = (size, color, x, y, z) =>
     parts.add(
-      new THREE.BoxGeometry(0.36, 0.18, 0.3),
-      '#2f5fc4',
+      new THREE.BoxGeometry(...size),
+      color,
       matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)),
     );
+  for (const x of [-model.lampX, model.lampX]) lens([...model.lampSize, 0.06], '#e6e1cf', x, model.lampY, model.lampZ);
+  for (const [x, y, z, width = 0.36, height = 0.18, depth = 0.3] of model.beacons ?? []) {
+    lens([width, height, depth], '#2f5fc4', x, y, z);
   }
 }
 
@@ -125,14 +149,14 @@ function policeStation(kit, parts, obstacles, random) {
   }
   box(9, 1.9, 0.08, '#5d8a68', yard.x0 + 4.8, 0.05, yard.z1 - 0.4);
   obstacles.push({ ax: yard.x0 + 0.3, az: yard.z1 - 0.4, bx: yard.x0 + 9.3, bz: yard.z1 - 0.4, radius: 0.1 });
-  // The police cars, nose to the front.
+  // Two police cars, nose to the front, the third bay left for the one out on the road.
   const car = policeCar();
   const row = parkedRow({
     x0: parked.x0,
     z0: parked.z0 + car.length / 2 + 0.15,
     dx: 1,
     dz: 0,
-    count: 3,
+    count: 2,
     spacing: 2.5,
     length: car.length,
     width: 1.95,
@@ -140,13 +164,12 @@ function policeStation(kit, parts, obstacles, random) {
   });
   for (const c of row.cars) parkedResponder(parts, policeCar(), { x: c.x, y: LEVEL, z: c.z, heading: 0 });
   obstacles.push(...row.solids.map(o => ({ ...o, halfZ: o.halfZ + 0.1, z: o.z - 0.1 })));
-  // An officer by the door.
-  place(parts, person({ jacket: '#2f3f5f', trousers: '#2a3242', hat: '#2a3242' }).geometry(), {
-    x: door - 2,
-    y: LEVEL + 0.15,
-    z: z1 + 2,
-    ry: 0.3,
-  });
+  // An officer by the door, facing the yard, whose right arm is a mesh of its own so that he can
+  // wave to a police car parked up in the bay, and the lamp under the canopy over the door.
+  const officer = { x: door - 2, y: LEVEL + 0.15, z: z1 + 2 };
+  place(parts, person({ jacket: OFFICER, trousers: '#2a3242', hat: '#2a3242', arms: 'left' }).geometry(), officer);
+  kit.answers.police.shoulder = shoulderFor(kit.group, OFFICER, officer, 0);
+  kit.answers.police.lamp.box(1, 0.05, 0.4, '#ffffff', { x: door, y: LEVEL + 2.87, z: z1 + 1.2 });
 }
 
 function hospital(kit, parts, fine, obstacles, random) {
@@ -206,10 +229,28 @@ function hospital(kit, parts, fine, obstacles, random) {
     parts.box(0.05, 0.95, 0.3, '#2f5fc4', { x: star.x, y: star.y, z: ez, rx: turn });
   }
   parts.box(0.06, 0.7, 0.06, '#f2f0ea', { x: star.x + 0.03, y: star.y, z: ez });
-  // Lamps under the canopy, which glow at night.
+  // Lamps under the canopy, which glow at night and come on for an ambulance parked up under it.
   for (const z of [canopy.z0 + 4, canopy.z1 - 4]) {
-    kit.lamps.box(1.2, 0.05, 0.5, '#ffffff', { x: canopy.x0 + deep / 2, y: LEVEL + canopy.height - 0.03, z });
+    kit.answers.ambulance.lamp.box(1.2, 0.05, 0.5, '#ffffff', {
+      x: canopy.x0 + deep / 2,
+      y: LEVEL + canopy.height - 0.03,
+      z,
+    });
   }
+  // A paramedic, inside the emergency entrance until an ambulance parks up, who then steps out
+  // towards it and waves: built standing out there, a right arm of its own.
+  const walker = new THREE.Group();
+  walker.add(resident({ jacket: PARAMEDIC, trousers: '#2f5a3e', hair: '#3a2c22', arms: 'left' }).mesh());
+  const way = { from: ex - 0.6, z: ez + 1.4 };
+  walker.position.set(way.from + WALK, LEVEL, way.z);
+  walker.rotation.y = Math.PI / 2;
+  walker.visible = false;
+  kit.group.add(walker);
+  Object.assign(kit.answers.ambulance, {
+    walker,
+    way,
+    shoulder: shoulderFor(walker, PARAMEDIC, { x: 0, y: 0, z: 0 }, 0),
+  });
   const roof = roofOverBox({
     x: canopy.x0 + deep / 2,
     z: ez,
@@ -225,14 +266,15 @@ function hospital(kit, parts, fine, obstacles, random) {
   obstacles.push(boxSolid(building));
   box(hedge.bx - hedge.ax, 1.1, 0.9, '#4f6b38', (hedge.ax + hedge.bx) / 2, 0, hedge.az);
   obstacles.push(hedge);
-  // The ambulances, nose to the wall beside the entrance, and the visitors' cars along the north end.
+  // Two ambulances, nose to the wall beside the entrance, the third bay left free, and the visitors'
+  // cars along the north end.
   const model = ambulance();
   const row = parkedRow({
     x0: parked.x0 + model.length / 2 + 0.2,
     z0: parked.z0,
     dx: 0,
     dz: 1,
-    count: 3,
+    count: 2,
     spacing: 3.2,
     length: model.length,
     width: 2.4,
@@ -346,14 +388,82 @@ function residents(parts, obstacles) {
   obstacles.push(...cars.solids.map(o => ({ ...o, halfZ: o.halfZ + 0.1, z: o.z - 0.1 })));
 }
 
+/**
+ * How the police station and the hospital answer one of the garage's first responders parked up in
+ * its bay: the lamps over its door ease on, and the officer by the police station's door waves for
+ * a few seconds; at the hospital a paramedic steps out of the emergency entrance, waves, and goes
+ * back in once the ambulance has gone. `answers` holds the lamps, arms and the paramedic.
+ */
+function answering(group, answers) {
+  const lamps = {};
+  for (const [name, answer] of Object.entries(answers)) {
+    lamps[name] = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffcf8a', emissiveIntensity: 0 });
+    group.add(answer.lamp.mesh({ material: lamps[name], castShadow: false }));
+  }
+  const { police, ambulance } = answers;
+  const lit = { police: 0, ambulance: 0 };
+  let home = null;
+  let since = 0;
+  let clock = 0;
+  const waves = { police: 0, ambulance: 0 };
+  // How far out the paramedic is, from 0 inside to 1 out, which way they face, and how long they have stood out there.
+  const walk = { out: 0, ry: Math.PI / 2, stood: 0 };
+  /** Up from 0 to 1 half a second after `from`, back down to 0 by `to`. */
+  const rise = (t, from, to) => THREE.MathUtils.clamp(Math.min((t - from) * 2, (to - t) * 1.5), 0, 1);
+  /** `value` moved towards `target` by no more than `step`. */
+  const towards = (value, target, step) =>
+    Math.abs(target - value) <= step ? target : value + Math.sign(target - value) * step;
+  return {
+    update(dt, night) {
+      clock += dt;
+      since = home ? since + dt : 0;
+      for (const name of ['police', 'ambulance']) {
+        lit[name] = THREE.MathUtils.clamp(lit[name] + (home === name ? dt : -dt) * 1.2, 0, 1);
+        lamps[name].emissiveIntensity = 1.2 * Math.max(0.8 * night, (1 - Math.cos(lit[name] * Math.PI)) / 2);
+      }
+      waves.police = towards(waves.police, home === 'police' ? rise(since, 1, 7) : 0, dt * 3);
+      police.shoulder.rotation.z = waves.police * (2.5 + 0.35 * Math.sin(clock * 7));
+      // Out a second after the ambulance has parked; back in once it has gone, turning round first.
+      const out = home === 'ambulance' && since > 1.2;
+      const facing = out ? Math.PI / 2 : -Math.PI / 2;
+      if (walk.out === 0) walk.ry = Math.PI / 2;
+      else walk.ry = towards(walk.ry, facing, dt * 2.5);
+      if (walk.out === 0 || walk.ry === facing) {
+        walk.out = THREE.MathUtils.clamp(walk.out + ((out ? 1 : -1) * dt) / WALK_TIME, 0, 1);
+      }
+      walk.stood = out && walk.out === 1 ? walk.stood + dt : 0;
+      const { walker, way } = ambulance;
+      walker.visible = walk.out > 0;
+      walker.position.set(way.from + WALK * walk.out, LEVEL + Math.abs(Math.sin(walk.out * 4 * Math.PI)) * 0.04, way.z);
+      walker.rotation.y = walk.ry;
+      waves.ambulance = towards(waves.ambulance, rise(walk.stood, 0.3, 5.5), dt * 3);
+      ambulance.shoulder.rotation.z = waves.ambulance * (2.5 + 0.35 * Math.sin(clock * 7 + 1));
+    },
+    /** Which of the garage's first responders is parked up in its bay here, if either: 'police', 'ambulance' or null. */
+    setResponder(vehicle) {
+      home = vehicle === 'police' || vehicle === 'ambulance' ? vehicle : null;
+    },
+    /** How far each lamp is on and each arm up, from 0 to 1, how far out the paramedic is, and where they stand. */
+    getState: () => ({
+      lamps: { ...lit },
+      waves: { ...waves },
+      out: walk.out,
+      paramedic: { x: ambulance.walker.position.x, z: ambulance.walker.position.z },
+    }),
+  };
+}
+
 /** Everything of the police station, the hospital and the supermarket (see the top of this file), into `group`, with their solid parts added to `obstacles`. */
 export function* newtownStationSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   const fine = new PartsBuilder();
   const glow = glowParts();
-  const lamps = glowParts();
   const random = createRandom(4133);
-  const kit = { ...worldKit(parts, fine, glow), lamps };
+  const answers = {
+    police: { lamp: new PartsBuilder(), shoulder: null },
+    ambulance: { lamp: new PartsBuilder(), shoulder: null, walker: null, way: null },
+  };
+  const kit = { ...worldKit(parts, fine, glow), group, answers };
   policeStation(kit, parts, obstacles, random);
   yield 'police';
   const roof = hospital(kit, parts, fine, obstacles, random);
@@ -364,12 +474,15 @@ export function* newtownStationSlices(group, obstacles) {
   parts.parts.push(...fine.parts);
   group.add(parts.mesh());
   const windows = createGlowMaterial();
-  glow.parts.push(...lamps.parts);
   group.add(glow.mesh({ material: windows, castShadow: false }));
+  const answer = answering(group, answers);
   return {
     roofs: [roof],
-    update(time, night) {
+    update(dt, night) {
       windows.emissiveIntensity = night * 1.4;
+      answer.update(dt, night);
     },
+    setResponder: answer.setResponder,
+    getState: answer.getState,
   };
 }

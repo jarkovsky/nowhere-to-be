@@ -726,15 +726,20 @@ export const BASE_PICTURES = {
 
 /**
  * Each base's place on the maps that has a picture, shown only while its first responder is driven,
- * which the game keeps up to date.
+ * which the game keeps up to date. A base at a place on the map (`place`, its id) shows in that
+ * place's picture's stead.
  */
 export const BASE_MARKS = BASES.filter(base => BASE_PICTURES[base.vehicle]).map(base => ({
   ...BASE_PICTURES[base.vehicle],
   vehicle: base.vehicle,
+  place: base.place ?? null,
   shown: false,
   x: base.x,
   z: base.z,
 }));
+
+/** The base's mark shown in the stead of the place on the map called `id`, or null. */
+export const baseAt = id => BASE_MARKS.find(mark => mark.shown && mark.place === id) ?? null;
 
 /**
  * The pictures for the vehicles standing about for the tow truck to take away: a car on a hook, a

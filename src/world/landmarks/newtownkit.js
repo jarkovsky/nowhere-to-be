@@ -145,15 +145,18 @@ export function roomy(x, z, radius, solids) {
   return true;
 }
 
-/** A person facing +Z standing on y = 0, as the footfolk are, in everyday clothes: no hat, hair instead. */
-export function resident({ jacket, trousers = '#3d4654', hair = '#5a4332', s = 1 }) {
+/**
+ * A person facing +Z standing on y = 0, as the footfolk are, in everyday clothes: no hat, hair
+ * instead, and without the right arm (`arms: 'left'`) for one of its own, as person's.
+ */
+export function resident({ jacket, trousers = '#3d4654', hair = '#5a4332', s = 1, arms = 'both' }) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   for (const side of [-1, 1]) parts.box(0.22, 0.8, 0.26, trousers, { x: side * 0.14, y: 0.4 });
   parts.box(0.56, 0.7, 0.32, jacket, { y: 1.15 });
   parts.box(0.3, 0.3, 0.3, '#dcae86', { y: 1.67 });
   parts.box(0.34, 0.12, 0.34, hair, { y: 1.86 });
   parts.box(0.34, 0.2, 0.08, hair, { y: 1.75, z: -0.14 });
-  for (const side of [-1, 1]) parts.box(0.16, 0.66, 0.16, jacket, { x: side * 0.37, y: 1.12 });
+  for (const side of arms === 'left' ? [-1] : [-1, 1]) parts.box(0.16, 0.66, 0.16, jacket, { x: side * 0.37, y: 1.12 });
   if (s !== 1) {
     const geometry = parts.geometry().scale(s, s, s);
     const scaled = new PartsBuilder();
@@ -206,18 +209,19 @@ export function bakeCar(parts, model, { x, y, z, heading }) {
     for (const [i, wz] of model.wheelZ.entries()) {
       const r = model.wheelRadii?.[i] ?? radius;
       const wx = side * (model.wheelXs?.[i] ?? model.wheelX);
+      const width = model.wheelWidths?.[i] ?? 0.3;
       const at = new THREE.Matrix4().compose(
         new THREE.Vector3(wx, r, wz),
         new THREE.Quaternion(),
-        new THREE.Vector3(0.3, r, r),
+        new THREE.Vector3(width, r, r),
       );
       parts.add(WHEEL, '#26282a', matrix.clone().multiply(at));
       const hub = new THREE.Matrix4().compose(
         new THREE.Vector3(wx + side * 0.03, r, wz),
         new THREE.Quaternion(),
-        new THREE.Vector3(0.28, r * 0.55, r * 0.55),
+        new THREE.Vector3(width - 0.02, r * 0.55, r * 0.55),
       );
-      parts.add(WHEEL, '#9a9d9f', matrix.clone().multiply(hub));
+      parts.add(WHEEL, model.wheel?.hub ?? '#9a9d9f', matrix.clone().multiply(hub));
     }
   }
 }
