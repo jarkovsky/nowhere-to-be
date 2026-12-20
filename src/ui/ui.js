@@ -6,6 +6,7 @@ import { CRUISE_SPEED_NAMES } from '../core/driving.js';
 import { CAR_COLORS } from '../vehicles/car.js';
 import { COLORS, DECORATIONS, RESPONDERS, VEHICLES } from '../core/journal.js';
 import { roofArt } from './art.js';
+import { carriesBikes } from '../vehicles/bikes.js';
 import { badgeMarkup } from './mapart.js';
 import { leaveTitle } from './title.js';
 
@@ -34,7 +35,7 @@ const LABELS = {
     fireengine: 'Fire engine',
   },
   colors: { orange: 'Orange', sage: 'Sage', blue: 'Blue', berry: 'Berry', yellow: 'Yellow', rainbow: 'Rainbow' },
-  decorations: { flag: 'Flag', teddy: 'Teddy', tent: 'Roof tent' },
+  decorations: { flag: 'Flag', teddy: 'Teddy', tent: 'Roof tent', bikes: 'Bikes' },
   tilt: {
     off: '',
     permission: 'Allow motion access when asked.',
@@ -160,17 +161,27 @@ export function createUI({ journal, pictures, on }) {
    * A row of picture buttons. `art(value)` draws each one, `isPressed(value)` marks the
    * chosen ones and `choose(value)` returns the change to save.
    */
-  function choiceButtons(container, values, { label, art, isPressed, choose, style = () => '' }) {
+  function choiceButtons(container, values, { label, art, isPressed, choose, style = () => '', isOff = () => false }) {
     container.innerHTML = values
       .map(
         value =>
-          `<button data-value="${value}" aria-label="${label(value)}" aria-pressed="${isPressed(value)}" style="${style(value)}">${art(value)}</button>`,
+          `<button data-value="${value}" aria-label="${label(value)}" aria-pressed="${isPressed(value)}"${isOff(value) ? ' aria-disabled="true"' : ''} style="${style(value)}">${art(value)}</button>`,
       )
       .join('');
     for (const button of container.querySelectorAll('button')) {
       button.addEventListener('click', () => {
+        // One that the chosen vehicle can't have shakes its head, as the load's button does.
+        if (button.getAttribute('aria-disabled') === 'true') {
+          button.classList.remove('refused');
+          void button.offsetWidth;
+          button.classList.add('refused');
+          return;
+        }
         on.choose(choose(button.dataset.value));
         renderGarage();
+      });
+      button.addEventListener('animationend', event => {
+        if (event.animationName === 'refuse') button.classList.remove('refused');
       });
     }
   }
@@ -213,10 +224,13 @@ export function createUI({ journal, pictures, on }) {
     const resting = RESPONDERS.includes(choices.vehicle);
     $('color-options').classList.toggle('resting', resting);
     $('color-options').inert = resting;
-    // Roof items can be combined, so each button toggles its own item.
+    // Roof items can be combined, so each button toggles its own item. The bikes are greyed out
+    // for a vehicle that can't carry them, and stay chosen for the next one that can.
+    const offBikes = d => d === 'bikes' && !carriesBikes(choices.vehicle);
     choiceButtons($('decoration-options'), DECORATIONS, {
-      label: d => LABELS.decorations[d],
+      label: d => (offBikes(d) ? `${LABELS.decorations[d]}, not on this vehicle` : LABELS.decorations[d]),
       art: roofArt,
+      isOff: offBikes,
       isPressed: d => choices.decorations.includes(d),
       choose: d => ({
         decorations: choices.decorations.includes(d)

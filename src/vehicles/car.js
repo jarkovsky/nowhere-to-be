@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PartsBuilder, flatMaterial, prism, profile } from '../world/build.js';
 import { detailMap } from '../world/detail.js';
 import { createLoadSpot } from './loads.js';
+import { createBikes } from './bikes.js';
 
 export const CAR_COLORS = {
   orange: '#d16b38',
@@ -3979,10 +3980,14 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     decoration.visible = false;
     body.add(decoration);
   }
+  // The bikes, on their carrier on the tow ball or up on the roof (see bikes.js).
+  const bikes = createBikes({ lamps: { brake: brakeMaterial, reverse: reverseMaterial }, muddy });
+  body.add(bikes.root);
 
   let current = build('offroader');
   let rainbow = false;
   let tentOpen = 0;
+  let tentChosen = false;
 
   // Pop-up lamps stand up while the lamps are on (`lamps`, how dark it is), and flip the other
   // way for a moment as a wink. `lifts` is how far up each one is, from 0 down to 1 up.
@@ -4062,7 +4067,10 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
      */
     monitor: current.monitor,
     headlight,
-    /** `chosen` lists the roof items to show; they all fit at once. With the tent, the roof ones ride on it. */
+    /**
+     * `chosen` lists the roof items to show, and `bikes` for the bikes on their rack; they all fit at
+     * once. With the tent, the roof ones ride on it.
+     */
     customize(color, chosen = [], vehicle = 'offroader') {
       const name = VEHICLE_BUILDERS[vehicle] ? vehicle : 'offroader';
       current = vehicles[name] ?? build(name);
@@ -4093,6 +4101,13 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
         v.tent.root.visible = withTent && v === current;
         if (v.cargo) v.cargo.visible = !withTent;
       }
+      tentChosen = withTent;
+      bikes.fit(name, current.spec, current.shell, {
+        on: chosen.includes('bikes'),
+        roof: !withTent,
+        skip: [current.tent.root, current.cargo],
+      });
+      if (current.cargo) current.cargo.visible = !withTent && !bikes.onRoof;
       for (const [name, object] of Object.entries(decorations)) {
         object.visible = chosen.includes(name);
         const onRoof = mounts[name][1] >= current.spec.tent[1] - 0.1;
@@ -4110,6 +4125,19 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       parkedFor = 0;
       poseLamps();
     },
+    /**
+     * Whether something is on the tow ball or the back of the car, or about to be (a trailer, a rope):
+     * the bikes leave their carrier for the roof, or step aside, until it is clear again.
+     */
+    clearBack(busy) {
+      bikes.clear(busy);
+    },
+    /** How far behind its middle the bikes' carrier reaches while it is out, and half its width ({ back, half }); null otherwise. */
+    get rack() {
+      return bikes.rack;
+    },
+    /** The bikes (see createBikes), for the tests. */
+    bikes,
     /** Opens the roof tent by `amount` (0 folded, 1 open); `night` lights the lantern inside. */
     setTent(amount, night) {
       tentOpen = amount;
@@ -4185,7 +4213,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       for (let i = 0; i < 2; i++) if (side === undefined || side === i) flips[i] = WINK;
     },
     /**
-     * Moves what moves by itself: the rainbow paint, the pop-up lamps, the beacons and the flag. `motion` is how
+     * Moves what moves by itself: the rainbow paint, the pop-up lamps, the beacons, the flag and the bikes. `motion` is how
      * the car is driving, { speed, yawRate, impact } (see createFlag); left out, the car is standing still.
      */
     animate(time, motion) {
@@ -4193,6 +4221,9 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       const dt = THREE.MathUtils.clamp(time - lastTime, 0, 0.1);
       lastTime = time;
       if (decorations.flag.visible) decorations.flag.userData.wave(dt, time, motion);
+      bikes.update(dt, motion);
+      // What rides on the roof makes way for the bikes' bars there, as it does for the tent.
+      if (current.cargo) current.cargo.visible = !tentChosen && !bikes.onRoof;
       if (current.popups.length) popUp(dt);
       if (current.beacons.length) {
         beaconLight = THREE.MathUtils.clamp(beaconLight + (beaconOn ? dt : -dt) * BEACON_FADE, 0, 1);

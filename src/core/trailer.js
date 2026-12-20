@@ -112,7 +112,7 @@ const was = createTrailerState();
 const will = createTrailerState();
 
 /** Whether a car at `car` ({ x, z, heading, body }, its body as driving.js has it) has room ahead of it to pull away into. */
-function roomAhead({ x, z, heading, body }, obstacles, level, climb) {
+export function roomAhead({ x, z, heading, body }, obstacles, level, climb) {
   for (const ahead of [0.5, 1.25, 2, ROOM]) {
     const px = x - Math.sin(heading) * (body.offsets[0] + ahead);
     const pz = z - Math.cos(heading) * (body.offsets[0] + ahead);
