@@ -24,7 +24,13 @@ export const VEHICLES = [
   'sixwheeler',
   'crawler',
   'mountaintruck',
+  'police',
+  'ambulance',
+  'fireengine',
 ];
+
+/** The first responders: they wear their own colours, carry blue lamps and each has a base to park at. */
+export const RESPONDERS = ['police', 'ambulance', 'fireengine'];
 
 /**
  * There used to be two lorries in colours of their own, Oliver in blue and Ruda in red. A save

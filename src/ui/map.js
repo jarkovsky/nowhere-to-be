@@ -28,6 +28,7 @@ import {
   LORRY_MARKS,
   JOB_MARKS,
   FIRE_MARKS,
+  BASE_MARKS,
   arrowMarkup,
   badgeMarkup,
   drawMapLines,
@@ -77,6 +78,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   let jobs = [];
   /** The pictures of the fires for the fire engine, shown while it is driven. */
   let fires = [];
+  /** The pictures of the first responders' bases, each shown while its vehicle is driven. */
+  let bases = [];
   /** Gives a marker the picture of `mark`, if it has another. */
   function showPicture(element, mark) {
     if (element.dataset.picture === mark.id) return;
@@ -124,7 +127,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     lorries = LORRY_MARKS.map(() => document.createElement('span'));
     jobs = JOB_MARKS.map(() => document.createElement('span'));
     fires = FIRE_MARKS.map(() => document.createElement('span'));
-    for (const element of [stranded, workshop, towing, ...lorries, ...jobs, ...fires]) {
+    bases = BASE_MARKS.map(() => document.createElement('span'));
+    for (const element of [stranded, workshop, towing, ...lorries, ...jobs, ...fires, ...bases]) {
       element.className = 'map-place';
       element.setAttribute('role', 'img');
       layer.append(element);
@@ -293,6 +297,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       ...lorries.map((element, k) => [element, LORRY_MARKS[k]]),
       ...jobs.map((element, k) => [element, JOB_MARKS[k]]),
       ...fires.map((element, k) => [element, FIRE_MARKS[k]]),
+      ...bases.map((element, k) => [element, BASE_MARKS[k]]),
     ]) {
       showPicture(element, mark);
       element.classList.toggle('tucked', !mark.shown);
