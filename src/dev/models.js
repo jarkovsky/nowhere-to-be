@@ -2,7 +2,8 @@
 // in the world, each made at the origin on flat ground, front to -Z, for the object viewer
 // and the geometry checks.
 import * as THREE from 'three';
-import { COLORS, VEHICLES } from '../core/journal.js';
+import { COLORS, RESPONDERS, VEHICLES } from '../core/journal.js';
+import { carriesBikes } from '../vehicles/bikes.js';
 import { createCar } from '../vehicles/car.js';
 import {
   ambulance,
@@ -83,6 +84,9 @@ const NAMES = {
   sixwheeler: 'Six-wheeled truck',
   crawler: 'Rock crawler',
   mountaintruck: 'Mountain truck',
+  police: 'Police car',
+  ambulance: 'Ambulance',
+  fireengine: 'Fire engine',
 };
 
 /** The garage's vehicles as the player drives them, in a paint, with roof items, and the lamps on at `night`. */
@@ -166,7 +170,7 @@ const rig = model => () => {
  * y = 0.
  */
 export const MODELS = [
-  ...VEHICLES.flatMap(vehicle =>
+  ...VEHICLES.filter(vehicle => !RESPONDERS.includes(vehicle)).flatMap(vehicle =>
     COLORS.filter(color => color !== 'rainbow').map(color => ({
       id: `garage.${vehicle}.${color}`,
       name: `${NAMES[vehicle] ?? vehicle} (${color})`,
@@ -203,6 +207,71 @@ export const MODELS = [
     name: `${NAMES[vehicle]} with the roof tent, flag and teddy`,
     group: 'Garage',
     create: () => garageVehicle(vehicle, 'orange', ['tent', 'flag', 'teddy']),
+  })),
+  // The first responders wear their own colours whatever the paint, so each is here once, and again
+  // at night with the blue lamps flashing; the fire engine also with its monitor turned and raised.
+  ...RESPONDERS.flatMap(vehicle => [
+    {
+      id: `garage.${vehicle}`,
+      name: NAMES[vehicle],
+      group: 'Garage',
+      create: () => garageVehicle(vehicle, 'orange'),
+    },
+    {
+      id: `garage.${vehicle}.blue`,
+      name: `${NAMES[vehicle]} at night with its blue lamps flashing`,
+      group: 'Garage',
+      create: () =>
+        garageVehicle(vehicle, 'orange', [], 1, car => {
+          car.setBlue(true);
+          car.animate(0.3);
+        }),
+    },
+    {
+      id: `garage.${vehicle}.tent`,
+      name: `${NAMES[vehicle]} with the roof tent, flag and teddy`,
+      group: 'Garage',
+      create: () => garageVehicle(vehicle, 'orange', ['tent', 'flag', 'teddy']),
+    },
+  ]),
+  {
+    id: 'garage.fireengine.monitor',
+    name: 'Fire engine with its water monitor turning and tilting',
+    group: 'Garage',
+    create: () => {
+      let monitor = null;
+      const root = garageVehicle('fireengine', 'orange', [], 0, car => {
+        ({ monitor } = car);
+        monitor.yaw.rotation.y = 1.1;
+        monitor.pitch.rotation.x = 0.5;
+      });
+      root.userData.monitor = monitor;
+      return root;
+    },
+    // In the viewer it sweeps slowly from side to side, rising and falling as it goes.
+    animate: (root, time) => {
+      const { yaw, pitch } = root.userData.monitor;
+      yaw.rotation.y = Math.sin(time * 0.5) * 1.6;
+      pitch.rotation.x = 0.35 + Math.sin(time * 0.8) * 0.3;
+    },
+  },
+  // The bikes on the carrier on each vehicle that carries them, and up on the roof bars, as they
+  // are while something is on the tow ball, on each that has a roof.
+  ...VEHICLES.filter(carriesBikes).map(vehicle => ({
+    id: `garage.${vehicle}.bikes`,
+    name: `${NAMES[vehicle]} with the bikes on the carrier, flag and teddy`,
+    group: 'Garage',
+    create: () => garageVehicle(vehicle, 'orange', ['bikes', 'flag', 'teddy']),
+  })),
+  ...VEHICLES.filter(vehicle => carriesBikes(vehicle) && !['miata', 'crawler'].includes(vehicle)).map(vehicle => ({
+    id: `garage.${vehicle}.bikesup`,
+    name: `${NAMES[vehicle]} with the bikes up on the roof, flag and teddy`,
+    group: 'Garage',
+    create: () =>
+      garageVehicle(vehicle, 'orange', ['bikes', 'flag', 'teddy'], 0, car => {
+        car.clearBack(true);
+        car.customize('orange', ['bikes', 'flag', 'teddy'], vehicle);
+      }),
   })),
   {
     id: 'garage.towtruck.lift',

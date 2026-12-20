@@ -416,6 +416,8 @@ export function createMudHole(scene, { obstacles, onToot }) {
       stuck: tow.stuck,
       tractor: { mode: tow.tractor.mode, x: tow.tractor.x, z: tow.tractor.z, heading: tow.tractor.heading },
       rope: tow.rope.shown,
+      // Whether the rope is on the back of the car, where the bikes make room for it.
+      behind: tow.rope.shown && tow.dir < 0,
       sink: tow.sink,
       slip: tow.slip,
     }),

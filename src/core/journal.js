@@ -1,4 +1,4 @@
-// Saved choices: the car's colour and roof items, and settings. The vehicle is chosen
+// Saved choices: the car's colour, roof items and bikes, and settings. The vehicle is chosen
 // afresh each visit, always starting in the off-roader. Stored in localStorage when
 // available; otherwise it lasts for the visit.
 
@@ -6,7 +6,7 @@
 export const SAVE_KEY = 'little-wilds-adventures-v1';
 
 export const COLORS = ['orange', 'sage', 'blue', 'berry', 'yellow', 'rainbow'];
-export const DECORATIONS = ['flag', 'teddy', 'tent'];
+export const DECORATIONS = ['flag', 'teddy', 'tent', 'bikes'];
 export const VEHICLES = [
   'offroader',
   'pickup',
@@ -24,7 +24,13 @@ export const VEHICLES = [
   'sixwheeler',
   'crawler',
   'mountaintruck',
+  'police',
+  'ambulance',
+  'fireengine',
 ];
+
+/** The first responders: they wear their own colours, carry blue lamps and each has a base to park at. */
+export const RESPONDERS = ['police', 'ambulance', 'fireengine'];
 
 /**
  * There used to be two lorries in colours of their own, Oliver in blue and Ruda in red. A save

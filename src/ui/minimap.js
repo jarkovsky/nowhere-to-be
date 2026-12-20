@@ -4,6 +4,10 @@
 // second and only when the car has moved.
 import {
   ARROW,
+  FIRE_MARKS,
+  FIRE_PICTURE,
+  BASE_MARKS,
+  BASE_PICTURES,
   HELP_PICTURES,
   JOB_MARKS,
   JOB_PICTURES,
@@ -18,6 +22,7 @@ import {
   TOW_PICTURES,
   WORKSHOP_MARK,
   badgeImage,
+  baseAt,
   drawOpenSea,
 } from './mapart.js';
 
@@ -62,6 +67,8 @@ export function createMinimap(button, picture, car) {
         LORRY_PICTURE,
         ...Object.values(JOB_PICTURES),
         SCRAPYARD_PICTURE,
+        FIRE_PICTURE,
+        ...Object.values(BASE_PICTURES),
       ].map(place => [place.id, badgeImage(place, BADGE * ratio)]),
     );
     last = null;
@@ -95,10 +102,17 @@ export function createMinimap(button, picture, car) {
       // other, the more important ones show.
       const shown = [];
       // The traveller who needs help, while it waits, the workshop to tow it to, the place the
-      // trailer on the hitch is for, the lorries stuck in the snow and the cars for the tow truck go
-      // with the places.
-      const marks = [STRANDED_MARK, WORKSHOP_MARK, TOW_MARK, ...LORRY_MARKS, ...JOB_MARKS];
-      const places = [...MAP_PLACES, ...marks.filter(mark => mark.shown)];
+      // trailer on the hitch is for, the lorries stuck in the snow, the cars for the tow truck and
+      // the first responder's base go with the places. The fires for the fire engine come before
+      // them all, as on the map, so one by a place (the fishing hut's, say) isn't lost under it.
+      const marks = [STRANDED_MARK, WORKSHOP_MARK, TOW_MARK, ...LORRY_MARKS, ...JOB_MARKS, ...BASE_MARKS];
+      const burning = FIRE_MARKS.filter(mark => mark.shown);
+      // The picture of a first responder's base at a place stands in for the place's while it shows.
+      const places = [
+        ...burning,
+        ...MAP_PLACES.map(place => baseAt(place.id) ?? place),
+        ...marks.filter(mark => mark.shown && !mark.place),
+      ];
       for (const place of places) {
         const dx = place.x - x;
         const dz = place.z - z;

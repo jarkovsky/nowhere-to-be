@@ -10,6 +10,7 @@
 // With the car standing across the road and no way by, the emergency vehicle goes round it
 // slowly on the verge where the ground beside the road is open, firm and dry.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../core/math.js';
 import { penetration } from '../core/collision.js';
 import { DEFAULT_BODY } from '../core/driving.js';
@@ -20,7 +21,7 @@ import { BRIDGE, FOOTHILLS, GRAVEL_HALF_WIDTH, OUTER_ROAD, RING_ROAD, ROAD, ROAD
 import { createPath, headingOf } from '../world/path.js';
 import { drivingHeight, isDriveable, onDeck, waterDepth } from '../world/terrain.js';
 import { PartsBuilder } from '../world/build.js';
-import { BEVEL, createWheel, numberPlates, paintMaterial, wipers } from './car.js';
+import { BEVEL, createWheel, numberPlates, paintMaterial, vehicleParts, wipers } from './car.js';
 import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, tractor } from './travellers.js';
 
 /** How far from the middle of the trail the other travellers drive. */
@@ -109,110 +110,73 @@ export function bus() {
   return { parts, wheelX: 1.05, wheelZ: [-3, 3], wheelRadius: 0.55, length: 9.6 };
 }
 
-/** An ambulance in Czech colours: sulphur yellow with a green and yellow chequered band. */
+/**
+ * One of the garage's first responders as a traveller: built as the player's is, its paint and the
+ * rest in one, its brake and reversing lamps unlit, the fire engine's monitor fixed pointing ahead,
+ * and its blue lenses in their two banks (see createVehicle).
+ */
+function responder(name) {
+  const { painted, trim, spec } = vehicleParts(name);
+  numberPlates([trim, painted], { ends: spec.plateEnds });
+  const parts = new PartsBuilder({ bevel: BEVEL });
+  parts.parts.push(...painted.parts, ...trim.parts);
+  for (const [lamps, color] of [
+    [spec.brakeLights, '#ad3f28'],
+    [spec.reverseLights, '#d9d8cc'],
+  ]) {
+    for (const side of [-1, 1])
+      parts.add(new THREE.BoxGeometry(...lamps.size, 0.06), color, { ...lamps, x: side * lamps.x });
+  }
+  if (spec.monitor) {
+    const { at, base, barrel, pivot } = spec.monitor;
+    for (const piece of base.parts) parts.parts.push(piece.clone().translate(...at));
+    for (const piece of barrel.parts)
+      parts.parts.push(piece.clone().translate(at[0], at[1] + pivot[0], at[2] + pivot[1]));
+  }
+  const reach = new THREE.Box3();
+  for (const piece of parts.parts) {
+    piece.computeBoundingBox();
+    reach.union(piece.boundingBox);
+  }
+  // A traveller is built round the middle of its length, and its wheels are as far below its body
+  // as their radius, the player's 6 cm more.
+  const middle = (reach.min.z + reach.max.z) / 2;
+  for (const piece of parts.parts) piece.translate(0, -0.06, -middle);
+  const [front, back] = [spec.wheels.find(w => w.z < 0), spec.wheels.find(w => w.z > 0)];
+  const { headlamps } = spec;
+  return {
+    parts,
+    plated: true,
+    wheelX: Math.abs(front.x),
+    wheelZ: [front.z - middle, back.z - middle],
+    wheelRadius: front.radius,
+    wheelWidths: [front.width, back.width],
+    wheel: { hub: front.hub, holes: front.holes, lugs: front.lugs },
+    length: reach.max.z - reach.min.z,
+    lampX: headlamps.x,
+    lampY: headlamps.y - 0.06,
+    lampZ: headlamps.z - middle,
+    lampSize: headlamps.square ? headlamps.size : [headlamps.radius * 2, headlamps.radius * 2],
+    beacons: spec.blue.map(([x, y, z, ...rest]) => [x, y - 0.06, z - middle, ...rest]),
+  };
+}
+
+/**
+ * An ambulance of the Czech emergency service, as the garage's: a high-roofed van in sulphur
+ * yellow with green and yellow-green chequers along its sides.
+ */
 export function ambulance() {
-  const parts = new PartsBuilder({ bevel: BEVEL });
-  const yellow = '#f1dc3c';
-  parts.box(2.1, 0.95, 1.5, yellow, { y: 1.05, z: -2.05 }); // bonnet
-  parts.box(2.04, 0.8, 1.1, yellow, { y: 1.9, z: -1.75 }); // cab
-  parts.box(1.9, 0.62, 0.08, GLASS, { y: 1.95, z: -2.3, rx: -0.18 }); // windscreen
-  wipers(parts, { width: 1.9, height: 0.62, depth: 0.08, y: 1.95, z: -2.3, rx: -0.18 });
-  parts.box(2.06, 0.5, 0.75, GLASS, { y: 2, z: -1.75 }); // cab windows
-  parts.box(2.3, 2.3, 3.7, yellow, { y: 1.8, z: 1.05 }); // the box at the back
-  for (const x of [-1.16, 1.16]) {
-    for (let k = 0; k < 13; k++) {
-      for (const row of [0, 1]) {
-        const green = (k + row) % 2 === 0;
-        parts.box(0.03, 0.4, 0.42, green ? '#2f8f4e' : '#d6e64f', { x, y: 1.05 + row * 0.4, z: -2.7 + k * 0.42 });
-      }
-    }
-    parts.box(0.04, 0.5, 0.8, GLASS, { x: x * 1.005, y: 2.3, z: 0.4 });
-  }
-  parts.box(2.32, 0.8, 0.04, GLASS, { y: 2.1, z: 2.91 }); // rear windows
-  parts.box(0.06, 1.8, 0.05, '#c9cdc6', { y: 1.65, z: 2.93 }); // rear door split
-  parts.box(2.2, 0.2, 0.25, '#d8d4c6', { y: 0.62, z: -2.82 }); // bumpers
-  parts.box(2.34, 0.2, 0.25, '#d8d4c6', { y: 0.62, z: 2.95 });
-  parts.box(1.5, 0.12, 0.34, '#d8d4c6', { y: 2.37, z: -1.75 }); // light bar
-  return {
-    parts,
-    wheelX: 1,
-    wheelZ: [-1.85, 1.75],
-    wheelRadius: 0.46,
-    length: 5.8,
-    lampY: 1.15,
-    beacons: [
-      [-0.5, 2.5, -1.75],
-      [0.5, 2.5, -1.75],
-      [-1.0, 3.0, 2.85],
-      [1.0, 3.0, 2.85],
-    ],
-  };
+  return responder('ambulance');
 }
 
-/** A red fire engine with a white stripe and a ladder on the roof. */
+/** A Czech fire engine, as the garage's: red, with aluminium shutters along its sides and a ladder on its roof. */
 export function fireEngine() {
-  const parts = new PartsBuilder({ bevel: BEVEL });
-  const red = '#c7312a';
-  parts.box(2.45, 0.5, 8, '#2f3430', { y: 0.95 }); // chassis
-  parts.box(2.45, 1.8, 2.1, red, { y: 2.1, z: -2.9 }); // cab
-  parts.box(2.2, 0.85, 0.08, GLASS, { y: 2.45, z: -3.96 }); // windscreen
-  wipers(parts, { width: 2.2, height: 0.85, depth: 0.08, y: 2.45, z: -3.96 });
-  parts.box(2.47, 0.65, 1.6, GLASS, { y: 2.45, z: -2.95 }); // cab windows
-  parts.box(2.5, 2.1, 5.3, red, { y: 2.15, z: 1.25 }); // the body, with lockers along the sides
-  for (const x of [-1.26, 1.26]) {
-    for (let k = 0; k < 4; k++) parts.box(0.03, 1.4, 1.15, '#b3b7b1', { x, y: 2.05, z: -0.95 + k * 1.3 });
-  }
-  parts.box(2.52, 0.18, 8.02, '#f2efe6', { y: 1.2 }); // white stripe
-  parts.box(2.6, 0.25, 0.3, '#c9cdc6', { y: 0.85, z: -4.05 }); // bumper
-  // The ladder, along the roof.
-  for (const x of [-0.45, 0.45]) parts.box(0.08, 0.14, 6.2, '#c9cdc6', { x, y: 3.35, z: 0.9 });
-  for (let z = -2.1; z <= 3.9; z += 0.45) parts.box(0.9, 0.05, 0.05, '#c9cdc6', { y: 3.35, z });
-  parts.box(1.9, 0.14, 0.34, '#d8d4c6', { y: 3.06, z: -3.2 }); // light bar
-  return {
-    parts,
-    wheelX: 1.08,
-    wheelZ: [-2.8, 1.4, 2.8],
-    wheelRadius: 0.56,
-    length: 8.1,
-    lampY: 1.35,
-    beacons: [
-      [-0.62, 3.2, -3.2],
-      [0.62, 3.2, -3.2],
-    ],
-  };
+  return responder('fireengine');
 }
 
-/** A Czech police estate car: silver, with reflective blue and yellow bands and a light bar. */
+/** A Czech police car, as the garage's: a silver SUV with blue and yellow-green blocks along its sides and a light bar. */
 export function policeCar() {
-  const parts = new PartsBuilder({ bevel: BEVEL });
-  const silver = '#c9cdcc';
-  parts.box(1.8, 0.62, 4.6, silver, { y: 0.86 });
-  parts.box(1.72, 0.14, 1.2, silver, { y: 1.22, z: -1.65 }); // bonnet
-  parts.box(1.66, 0.52, 2.9, GLASS, { y: 1.48, z: 0.45 }); // glass all round, an estate's long roof
-  wipers(parts, { width: 1.66, height: 0.52, depth: 2.9, y: 1.48, z: 0.45 });
-  for (const x of [-0.84, 0.84]) {
-    for (const z of [-1.0, 0.3, 1.85]) parts.box(0.08, 0.54, 0.12, silver, { x, y: 1.48, z });
-    parts.box(0.03, 0.2, 4.4, '#2b55a8', { x: x * 1.08, y: 0.98 }); // blue band
-    parts.box(0.03, 0.12, 4.4, '#e9e13c', { x: x * 1.08, y: 0.8 }); // yellow band
-  }
-  parts.box(1.7, 0.08, 3, silver, { y: 1.78, z: 0.45 }); // roof
-  parts.box(1.82, 0.14, 0.12, '#2b55a8', { y: 0.98, z: 2.31 }); // bands across the back
-  parts.box(1.82, 0.1, 0.12, '#e9e13c', { y: 0.8, z: 2.31 });
-  parts.box(1.2, 0.12, 0.34, '#3a3f3c', { y: 1.86, z: -0.3 }); // light bar
-  parts.box(1.92, 0.16, 0.18, '#3a3f3c', { y: 0.68, z: -2.32 }); // bumpers
-  parts.box(1.92, 0.16, 0.18, '#3a3f3c', { y: 0.68, z: 2.32 });
-  return {
-    parts,
-    wheelX: 0.86,
-    wheelZ: [-1.45, 1.45],
-    wheelRadius: 0.4,
-    length: 4.7,
-    lampY: 0.95,
-    beacons: [
-      [-0.35, 1.98, -0.3],
-      [0.35, 1.98, -0.3],
-    ],
-  };
+  return responder('police');
 }
 
 /** A wide, low army off-roader in olive green, with a canvas cover over the back. */
@@ -322,7 +286,8 @@ export function createVehicle(model) {
   for (const side of [-1, 1]) {
     model.wheelZ.forEach((z, i) => {
       const radius = model.wheelRadii?.[i] ?? model.wheelRadius;
-      const wheel = createWheel(radius, model.wheelWidths?.[i] ?? 0.36);
+      const { hub, holes, lugs } = model.wheel ?? {};
+      const wheel = createWheel(radius, model.wheelWidths?.[i] ?? 0.36, hub, holes, lugs);
       wheel.pivot.position.set(side * (model.wheelXs?.[i] ?? model.wheelX), radius, z);
       root.add(wheel.pivot);
       wheels.push({ ...wheel, front: z === front });
@@ -332,7 +297,7 @@ export function createVehicle(model) {
   const lamps = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0.2 });
   const lampX = model.lampX ?? 0.7;
   for (const x of [-lampX, lampX]) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.06), lamps);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(...(model.lampSize ?? [0.3, 0.22]), 0.06), lamps);
     lamp.position.set(x, model.lampY ?? 1.2, model.lampZ ?? -model.length / 2 - 0.01);
     body.add(lamp);
   }
@@ -342,13 +307,18 @@ export function createVehicle(model) {
     ? [0, 1].map(() =>
         model.amber
           ? new THREE.MeshLambertMaterial({ color: '#c98a2a', emissive: '#ffb347', emissiveIntensity: 0 })
-          : new THREE.MeshLambertMaterial({ color: '#2f5fc4', emissive: '#4f8dff', emissiveIntensity: 0 }),
+          : new THREE.MeshLambertMaterial({ color: '#28375f', emissive: '#2563ff', emissiveIntensity: 0 }),
       )
     : null;
-  lights?.forEach(([x, y, z], i) => {
-    const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.3), beacons[i % 2]);
-    beacon.position.set(x, y, z);
-    body.add(beacon);
+  // Each is [x, y, z], or with its size and its bank, [x, y, z, width, height, depth, bank]: the
+  // lenses of each bank are one mesh.
+  beacons?.forEach((material, bank) => {
+    const lenses = lights
+      .filter((light, i) => (light[6] ?? i % 2) === bank)
+      .map(([x, y, z, width = 0.36, height = 0.18, depth = 0.3]) =>
+        new THREE.BoxGeometry(width, height, depth).translate(x, y, z),
+      );
+    if (lenses.length) body.add(new THREE.Mesh(mergeGeometries(lenses), material));
   });
   root.traverse(child => {
     if (child.isMesh) child.castShadow = true;
@@ -610,6 +580,12 @@ const RESPONDER = { line: 0, margin: 0.1, squeeze: 0.45, near: 0.7, tight: 0.6, 
  */
 const YIELD = { ahead: 140, past: 20, short: 25, brake: 2.5 };
 /**
+ * With the player's blue lamps on, the others pull over for the car as for an emergency vehicle
+ * while it comes on, and once it has stood still this many seconds they go on (round it, if they
+ * have to), as they do once it is by.
+ */
+const BLUE_WAIT = 6;
+/**
  * With the car alone in its way, standing still for `still` seconds, and no way by on the road
  * after waiting `after` seconds, an emergency vehicle goes round it on the verge: up to `most`
  * metres past the road's edge, where the ground there is open (nothing solid within `clear`
@@ -789,14 +765,29 @@ export function createTraffic(scene, network = VALLEY) {
    * The player's car as the road sees it, worked out once a step: `near` the road or not, its
    * middle `s` along it, half as long as it reaches along the road (`reach`), its sides `side0` and
    * `side1` right of the road's middle, and how fast it goes along the road. What it tows and
-   * anything else close behind or beside it counts as part of it.
+   * anything else close behind or beside it counts as part of it. And whether its `blue` lamps are
+   * on, which way along the road it last went (`direction`), and `calls`, counting each time the
+   * lamps came on or it turned round.
    */
-  const player = { near: false, s: 0, reach: 0, side0: 0, side1: 0, along: 0, still: 0 };
+  const player = {
+    near: false,
+    s: 0,
+    reach: 0,
+    side0: 0,
+    side1: 0,
+    along: 0,
+    still: 0,
+    blue: false,
+    direction: 0,
+    calls: 0,
+  };
   /** Points in the road that the traffic waits behind: { s, side }. */
   const points = [];
-  function readPlayer(car, blockers) {
+  function readPlayer(car, blockers, blue) {
     points.length = 0;
     player.near = road.isNear(car.x, car.z, 14);
+    // Each time the car's blue lamps come on, or it turns round, the others pull over for it again.
+    if (blue !== player.blue) [player.blue, player.calls] = [blue, player.calls + 1];
     // How long it has stood still, in seconds.
     player.still = Math.abs(car.speed ?? 0) < 0.3 ? player.still + step : 0;
     let s0 = 0;
@@ -815,6 +806,8 @@ export function createTraffic(scene, network = VALLEY) {
       player.side0 = Math.min(head.side, tail.side) - radius;
       player.side1 = Math.max(head.side, tail.side) + radius;
       player.along = (car.speed ?? 0) * (-sin * head.sample.dx - cos * head.sample.dz);
+      const direction = Math.abs(player.along) > 0.5 ? Math.sign(player.along) : player.direction;
+      if (direction !== player.direction) [player.direction, player.calls] = [direction, player.calls + 1];
     }
     for (const blocker of blockers) {
       if (!road.isNear(blocker.x, blocker.z, 9)) continue;
@@ -1355,6 +1348,23 @@ export function createTraffic(scene, network = VALLEY) {
       if (towards <= -YIELD.past && towards > -YIELD.ahead) t.yielded = calls;
       yielding = t.yielded !== calls && towards < YIELD.ahead && towards > -YIELD.past;
     }
+    // The player's car with its blue lamps on, coming towards it or up behind it, the same, though
+    // where the road is too narrow to pull over it keeps going; and an emergency vehicle leading the
+    // way goes on. Once the car is far off again, it pulls over for it again when it next comes.
+    let forCar = false;
+    if (!yielding && !leading && player.near && player.blue && player.direction) {
+      const ahead = signed((player.s - t.s) * t.direction);
+      const towards = player.direction !== t.direction ? ahead : -ahead;
+      if (towards <= -YIELD.past && towards > -YIELD.ahead) t.gaveWay = player.calls;
+      else if (towards >= YIELD.ahead) t.gaveWay = null;
+      forCar =
+        t.gaveWay !== player.calls &&
+        player.still < BLUE_WAIT &&
+        !narrow(t.s) &&
+        towards < YIELD.ahead &&
+        towards > -YIELD.past;
+      yielding = forCar;
+    }
     // Already out going round the car, and close to it, it finishes going round it first.
     if (player.near) relativeToPlayer(t, car);
     if (yielding && player.near && t.pass?.what === 'car' && t.line.n < plan.lane - 0.5 && car.a0 < 15)
@@ -1372,6 +1382,11 @@ export function createTraffic(scene, network = VALLEY) {
         // Driving on ahead of it in its lane: it follows.
         if (r.n1 > plan.lane - t.half - margin && r.n0 < plan.lane + t.half + margin)
           stopBy(plan, r.a0 - FOLLOW[0] - FOLLOW[1] * -r.u, r.a0 - 1 + r.u ** 2 / (2 * HARD), -r.u);
+      } else if (forCar) {
+        // Pulled over for the car itself, it waits on the verge; short of the car, if the car is
+        // in its way there.
+        const inLine = r.n1 > plan.to - t.half - margin && r.n0 < plan.to + t.half + margin;
+        if (r.a1 > 0 && inLine) stopBy(plan, r.a0 - WAIT, r.a0 - 1.5);
       } else if (yielding) {
         // It pulls over well short of the car, where it can stop gently in time, or else as far
         // past it, so as not to stand near it where the emergency vehicle has to get by.
@@ -1479,7 +1494,7 @@ export function createTraffic(scene, network = VALLEY) {
     }
     if (gap < Infinity) stopBy(plan, gap - 1.5, gap + 0.5);
     if (yielding && plan.target > 3.5) plan.target = 3.5;
-    if (yielding) backUp(t, responder, plan);
+    if (yielding && !forCar) backUp(t, responder, plan);
     else t.backing = false;
 
     // Waiting a while for the player's car to make room, it gives a soft toot, now and then.
@@ -1605,10 +1620,11 @@ export function createTraffic(scene, network = VALLEY) {
       posts = marks.filter(mark => road.isNear(mark.x, mark.z, 12)).map(mark => road.nearest(mark.x, mark.z));
     },
     /**
-     * Moves everyone on. `player` is the car, `blockers` points the traffic waits behind, `night`
-     * how dark it is and `onToot` what plays a traveller's toot.
+     * Moves everyone on. `player` is the car, `blue` whether its blue lamps are on, `blockers`
+     * points the traffic waits behind, `night` how dark it is and `onToot` what plays a
+     * traveller's toot.
      */
-    update(dt, { player: driver, blockers = [], night, onToot = null }) {
+    update(dt, { player: driver, blue = false, blockers = [], night, onToot = null }) {
       time += dt;
       step = dt;
       toot = onToot;
@@ -1624,7 +1640,7 @@ export function createTraffic(scene, network = VALLEY) {
         if (shown && !t.root.parent) show(t);
         else if (!shown && t.root.parent) hide(t);
       }
-      readPlayer(driver, blockers);
+      readPlayer(driver, blockers, blue);
       moving.length = 0;
       moving.push(...travellers);
       if (visitor) moving.push(visitor);
@@ -1635,8 +1651,8 @@ export function createTraffic(scene, network = VALLEY) {
       }
       if (responder) {
         const flash = Math.sin(time * 17) > 0;
-        responder.beacons[0].emissiveIntensity = flash ? 2.4 : 0.15;
-        responder.beacons[1].emissiveIntensity = flash ? 0.15 : 2.4;
+        responder.beacons[0].emissiveIntensity = flash ? 1.6 : 0.05;
+        responder.beacons[1].emissiveIntensity = flash ? 0.05 : 1.6;
       }
       // An amber lamp turns slowly, its two halves glowing by turns.
       for (const t of travellers) {

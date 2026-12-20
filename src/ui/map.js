@@ -8,6 +8,7 @@ import {
   FOOTHILLS,
   FOREST,
   GORGE,
+  NEWTOWN,
   HARBOUR,
   HARBOUR_LANE,
   ISLAND,
@@ -26,8 +27,11 @@ import {
   TOW_MARK,
   LORRY_MARKS,
   JOB_MARKS,
+  FIRE_MARKS,
+  BASE_MARKS,
   arrowMarkup,
   badgeMarkup,
+  baseAt,
   drawMapLines,
   drawOpenSea,
 } from './mapart.js';
@@ -73,6 +77,10 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   let lorries = [];
   /** The pictures of the vehicles standing about for the tow truck, shown while it is driven. */
   let jobs = [];
+  /** The pictures of the fires for the fire engine, shown while it is driven. */
+  let fires = [];
+  /** The pictures of the first responders' bases, each shown while its vehicle is driven. */
+  let bases = [];
   /** Gives a marker the picture of `mark`, if it has another. */
   function showPicture(element, mark) {
     if (element.dataset.picture === mark.id) return;
@@ -119,7 +127,9 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     towing = document.createElement('span');
     lorries = LORRY_MARKS.map(() => document.createElement('span'));
     jobs = JOB_MARKS.map(() => document.createElement('span'));
-    for (const element of [stranded, workshop, towing, ...lorries, ...jobs]) {
+    fires = FIRE_MARKS.map(() => document.createElement('span'));
+    bases = BASE_MARKS.map(() => document.createElement('span'));
+    for (const element of [stranded, workshop, towing, ...lorries, ...jobs, ...fires, ...bases]) {
       element.className = 'map-place';
       element.setAttribute('role', 'img');
       layer.append(element);
@@ -175,6 +185,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       { x: ISLAND.x, z: ISLAND.z, radius: ISLAND.radius },
       // The gorge's capsule, as a row of discs from west to east.
       ...[-1, -0.5, 0, 0.5, 1].map(k => ({ x: GORGE.x + k * GORGE.half, z: GORGE.z, radius: GORGE.radius })),
+      // The new town's square, as one disc round it.
+      { x: NEWTOWN.x, z: NEWTOWN.z, radius: NEWTOWN.half * 1.2 },
     ];
     let best = null;
     for (const { x, z, radius } of discs) {
@@ -278,6 +290,12 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     if (Math.abs(s / tidiedAt - 1) > 0.01) tidy();
     for (const { place, marker } of markers) {
       marker.style.translate = `${ox + place.x * s}px ${oy + place.z * s}px`;
+      // While its first responder is driven, the picture of a base at a place stands in for the place's.
+      const shows = baseAt(place.id) ?? place;
+      if ((marker.dataset.picture ?? place.id) === shows.id) continue;
+      marker.dataset.picture = shows.id;
+      marker.style.setProperty('--badge', shows.color);
+      marker.innerHTML = badgeMarkup(shows);
     }
     for (const [element, mark] of [
       [stranded, STRANDED_MARK],
@@ -285,9 +303,11 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       [towing, TOW_MARK],
       ...lorries.map((element, k) => [element, LORRY_MARKS[k]]),
       ...jobs.map((element, k) => [element, JOB_MARKS[k]]),
+      ...fires.map((element, k) => [element, FIRE_MARKS[k]]),
+      ...bases.map((element, k) => [element, BASE_MARKS[k]]),
     ]) {
       showPicture(element, mark);
-      element.classList.toggle('tucked', !mark.shown);
+      element.classList.toggle('tucked', !mark.shown || Boolean(mark.place));
       element.style.translate = `${ox + mark.x * s}px ${oy + mark.z * s}px`;
     }
     // Forward is -Z at heading 0 and turns anticlockwise as the heading grows; the arrow points up.

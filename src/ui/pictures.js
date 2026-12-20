@@ -4,6 +4,7 @@
 // frame while the game is paused, and kept as images for the rest of the visit.
 import * as THREE from 'three';
 import { createCar } from '../vehicles/car.js';
+import { RESPONDERS } from '../core/journal.js';
 
 /** A picture's size in CSS pixels: a little larger than the tiles show it, and their shape. */
 const WIDTH = 112;
@@ -18,7 +19,8 @@ const DISTANCE = 3.2;
 /** The space left round the car, as a share of the picture. */
 const MARGIN = 0.04;
 
-const pictureName = (vehicle, color) => `${vehicle} ${color}`;
+/** A first responder wears its own colours whatever the paint, so it has one picture. */
+const pictureName = (vehicle, color) => (RESPONDERS.includes(vehicle) ? vehicle : `${vehicle} ${color}`);
 
 /** The game calls `drawNext` each frame while it's paused, and `onReady` is called as each picture is ready. */
 export function createVehiclePictures(renderer, { onReady }) {

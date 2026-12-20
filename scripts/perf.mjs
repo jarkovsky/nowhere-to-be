@@ -194,6 +194,14 @@ const PLACES = [
     'gorge castle',
     'const t = L.GORGE.tracks.castle; const p = t.at(L.GORGE.cobbles.from - 20); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
+  [
+    'new town',
+    'const r = L.NEWTOWN.road; const p = r.at(r.length - 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'new town sites',
+    'const r = L.NEWTOWN.streets.loopSouth; const p = r.at(60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
   ['harbour town', 'const p = L.HARBOUR.road.at(330); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   ['harbour quay', 'const p = L.HARBOUR.quayside.at(200); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   ['harbour cranes', 'g.teleport(L.HARBOUR.front - 22, L.HARBOUR.berths[0].z - 10, Math.atan2(-1, 0.3))'],
