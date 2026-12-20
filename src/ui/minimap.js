@@ -4,6 +4,8 @@
 // second and only when the car has moved.
 import {
   ARROW,
+  FIRE_MARKS,
+  FIRE_PICTURE,
   HELP_PICTURES,
   JOB_MARKS,
   JOB_PICTURES,
@@ -62,6 +64,7 @@ export function createMinimap(button, picture, car) {
         LORRY_PICTURE,
         ...Object.values(JOB_PICTURES),
         SCRAPYARD_PICTURE,
+        FIRE_PICTURE,
       ].map(place => [place.id, badgeImage(place, BADGE * ratio)]),
     );
     last = null;
@@ -97,7 +100,8 @@ export function createMinimap(button, picture, car) {
       // The traveller who needs help, while it waits, the workshop to tow it to, the place the
       // trailer on the hitch is for, the lorries stuck in the snow and the cars for the tow truck go
       // with the places.
-      const marks = [STRANDED_MARK, WORKSHOP_MARK, TOW_MARK, ...LORRY_MARKS, ...JOB_MARKS];
+      // And the fires for the fire engine.
+      const marks = [STRANDED_MARK, WORKSHOP_MARK, TOW_MARK, ...LORRY_MARKS, ...JOB_MARKS, ...FIRE_MARKS];
       const places = [...MAP_PLACES, ...marks.filter(mark => mark.shown)];
       for (const place of places) {
         const dx = place.x - x;

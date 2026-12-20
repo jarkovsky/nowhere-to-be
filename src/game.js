@@ -20,6 +20,7 @@ import { createTap } from './input/tap.js';
 import { createTiltSteering } from './input/tilt.js';
 import { createMapView } from './ui/map.js';
 import {
+  FIRE_MARKS,
   HELP_PICTURES,
   JOB_MARKS,
   JOB_PICTURES,
@@ -55,6 +56,7 @@ import { createMudHole } from './world/mudhole.js';
 import { createStranded } from './world/stranded.js';
 import { createStuckLorries } from './world/stucklorry.js';
 import { createTowJobs } from './world/towjobs.js';
+import { createFireWorld } from './world/fires.js';
 import { addStallZone } from './world/stall.js';
 import { createWinchWorld } from './world/winch.js';
 import {
@@ -292,6 +294,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     onDown: () => sound.bump(1.4),
     marks: JOB_MARKS,
   });
+  // Fires for the fire engine to put out, burning only while it is driven (or, in development, while
+  // any vehicle is put on fire duty).
+  const fires = createFireWorld(scene, { marks: FIRE_MARKS });
+  let fireDuty = false;
+  const onFireDuty = () => fireDuty || journal.get().vehicle === 'fireengine';
   // Lorries stuck in the snow, for any car to pull out; one toots its air horn once it is out.
   const lorries = createStuckLorries(scene, { onToot: (x, z) => sound.horn(insideTunnel(x, z), 'air') });
   const winch = createWinchWorld(scene, { camera });
@@ -348,6 +355,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // A tap on a ringed tree starts the winch (or lets go of it), and one on a trailer hitches it or
       // lets it go; anywhere else it may be a friend asked along.
       if (winch.tap(tapRay.ray)) return;
+      // A tap on a fire near the fire engine puts it out.
+      if (fires.tap(tapRay.ray, state)) return;
       // A tap on the car on the tow truck's wheel-lift sets it down.
       if (towJobs.pick(tapRay.ray) && towJobs.letDown()) return;
       // A tap on a load on the car puts it down, and one on a stack or a pile nearby loads from it;
@@ -1189,7 +1198,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // At a petrol pump the car is held while it is filled, and slowed on cruise to stop in the ring.
       // While a load hops on or off, the car is held still.
       // The tow truck is held still while its wheel-lift takes a car up or sets it down.
-      const input = towJobs.guide(cargo.guide(pumps.guide(controls.read(), state)), state);
+      // The fire engine is held still while the water is on a fire, and slowed to stop in a fire's ring.
+      const input = fires.guide(towJobs.guide(cargo.guide(pumps.guide(controls.read(), state)), state), state);
       diagnostics.update(dt, { driving, steering: state.steering, held: input.left || input.right });
       moving.length = 0;
       moving.push(
@@ -1204,6 +1214,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         ...mudHole.colliders,
         ...stranded.colliders,
         ...towJobs.colliders,
+        ...fires.colliders,
         ...lorries.colliders,
         ...winch.colliders,
         ...ferry.colliders,
@@ -1218,9 +1229,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         Object.assign(before, chassisPose());
         // On the tractor's rope, the car goes where it is pulled, and on the ferry where it is taken.
         // While the tow truck's lift works the truck stands still.
-        if (towJobs.holding()) Object.assign(state, { vx: 0, vz: 0, speed: 0 });
+        if (towJobs.holding() || fires.holding()) Object.assign(state, { vx: 0, vz: 0, speed: 0 });
         stepRide(ride, input, step, world, {
-          held: mudHole.holding() || ferry.holding() || winch.holding() || towJobs.holding(),
+          held: mudHole.holding() || ferry.holding() || winch.holding() || towJobs.holding() || fires.holding(),
           holds: trailerHolds,
         });
         Object.assign(after, { x: state.x, z: state.z, heading: state.heading, speed: state.speed });
@@ -1241,7 +1252,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         others: trailers.set.entities,
       });
       if (happened.some(event => event.type === 'blocked')) ui.refuseUnload();
-      easeDown(state, Math.min(trailers.set.cap, cargo.cap, towJobs.cap()), dt);
+      easeDown(state, Math.min(trailers.set.cap, cargo.cap, towJobs.cap(), fires.cap()), dt);
       markDestination();
       showUnhitch();
       showUnload();
@@ -1302,6 +1313,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       winch.draw(car, state);
       stranded.draw(car);
       towJobs.draw(car, state, dt);
+      // The fires burn while the fire engine is driven; held in a fire's ring, its monitor turns to it and the water arcs onto it.
+      fires.update(dt, state, car, {
+        duty: onFireDuty(),
+        free: !mudHole.holding() && !ferry.holding() && !winch.holding() && !towJobs.busy(),
+        night: 1 - atmosphere.getState().day,
+        eye: camera.position,
+      });
       // Cruise easing the car down on a hill lights the brake lamps too.
       if (dt > 0) slowing += ((state.speed - lastSpeed) / dt - slowing) * Math.min(1, dt * 4);
       lastSpeed = state.speed;
@@ -1525,6 +1543,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         mudHole: mudHole.getState(),
         stranded: stranded.getState(),
         towJobs: towJobs.getState(),
+        fires: fires.getState(),
         lorries: lorries.getState(),
         ferry: ferry.getState(),
         pumps: pumps.getState(),
@@ -1591,6 +1610,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       },
       /** Puts the vehicle `id` of TOW_JOBS (world/towspots.js) back at its spot, or at `at`, for the tow truck to take. */
       towJob: (id, at) => towJobs.force(id, at),
+      /** Puts the car on fire duty whatever it is (`on`), as the fire engine is, or takes it off. */
+      fireDuty(on = true) {
+        fireDuty = Boolean(on);
+      },
+      /** Starts the fire `id` of FIRE_SPOTS (world/firespots.js) now, or with `out` puts it out at once. */
+      fire: (id, out) => fires.force(id, out),
       /** Asks for the car on the tow truck's wheel-lift to be set down, as its button does. */
       letDown: () => towJobs.letDown(),
       /** Puts the lorry at a spot in STUCK_LORRIES stuck in the snow again. */

@@ -7,6 +7,7 @@ import * as layout from '../world/layout.js';
 import { snowCover, terrainHeight, waterLevel } from '../world/terrain.js';
 import { ROCK_PIECES } from '../world/rockplan.js';
 import { TOW_JOBS } from '../world/towspots.js';
+import { FIRE_SPOTS } from '../world/firespots.js';
 
 const {
   AIRFIELD,
@@ -690,6 +691,18 @@ export const JOB_MARKS = TOW_JOBS.map(spot => ({
   x: spot.x,
   z: spot.z,
 }));
+
+/** A fire for the fire engine to put out: a flame with a smaller one inside it. */
+export const FIRE_PICTURE = {
+  id: 'fire',
+  name: 'Fire',
+  color: '#d4532b',
+  d: 'M12 2.8c1.5 3 5.6 5.4 5.6 10.4a5.6 5.6 0 0 1-11.2 0c0-2.7 1.4-4.4 2.7-5.6.2 1.9.9 3.1 2 3.7-.3-3.2.3-5.9.9-8.5Z',
+  solid: 'M12 20.4a2.3 2.3 0 0 1-2.3-2.3c0-1.5 1.1-2.5 2.3-3.7 1.2 1.2 2.3 2.2 2.3 3.7a2.3 2.3 0 0 1-2.3 2.3Z',
+};
+
+/** Each fire's place on the maps, shown only while the fire engine is driven and it burns, which the game keeps up to date. */
+export const FIRE_MARKS = FIRE_SPOTS.map(spot => ({ ...FIRE_PICTURE, shown: false, x: spot.x, z: spot.z }));
 
 /** A lorry with a bonnet and a load on its back, stuck in a drift of snow. */
 export const LORRY_PICTURE = {
