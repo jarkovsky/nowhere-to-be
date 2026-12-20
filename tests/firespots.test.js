@@ -8,7 +8,16 @@ import { FIRE_MARKS } from '../src/ui/mapart.js';
 import { nearestWay } from '../src/world/arrival.js';
 import { FIRE_SPOTS } from '../src/world/firespots.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
-import { CARGO_SITES, PLACES, PUMPS, SPAWN, STRANDED_SPOTS, STUCK_LORRIES, TRAILERS } from '../src/world/layout.js';
+import {
+  CARGO_SITES,
+  NEWTOWN,
+  PLACES,
+  PUMPS,
+  SPAWN,
+  STRANDED_SPOTS,
+  STUCK_LORRIES,
+  TRAILERS,
+} from '../src/world/layout.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { SCRAPYARD, TOW_JOBS, TOW_WORKSHOPS } from '../src/world/towspots.js';
 import { drivingHeight, onDeck, snowCover, waterDepth } from '../src/world/terrain.js';
@@ -110,6 +119,18 @@ test('there are fires of every kind across the lands, each its own place well ap
     }
     // Far from the start, so nothing of them is ever near the first view.
     if (Math.hypot(spot.x - SPAWN.x, spot.z - SPAWN.z) < 450) faults.push(`${spot.id}: near the start`);
+    // Well away from the new town, still being built, and the road up to it, the ring and the
+    // people watching too.
+    for (const { x, z } of [spot, spot.ring, ...(spot.watchers ?? [])]) {
+      if (NEWTOWN.outside(x, z) < 150) faults.push(`${spot.id}: by the new town`);
+      for (let d = 0; d <= NEWTOWN.road.length; d += 4) {
+        const on = NEWTOWN.road.at(d);
+        if (Math.hypot(on.x - x, on.z - z) < 60) {
+          faults.push(`${spot.id}: by the road to the new town`);
+          break;
+        }
+      }
+    }
   }
   assert.deepEqual(faults, []);
   // In many lands, not all in one.

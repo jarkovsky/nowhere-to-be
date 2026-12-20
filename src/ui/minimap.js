@@ -101,18 +101,12 @@ export function createMinimap(button, picture, car) {
       // other, the more important ones show.
       const shown = [];
       // The traveller who needs help, while it waits, the workshop to tow it to, the place the
-      // trailer on the hitch is for, the lorries stuck in the snow, the cars for the tow truck, the
-      // fires for the fire engine and the first responder's base go with the places.
-      const marks = [
-        STRANDED_MARK,
-        WORKSHOP_MARK,
-        TOW_MARK,
-        ...LORRY_MARKS,
-        ...JOB_MARKS,
-        ...FIRE_MARKS,
-        ...BASE_MARKS,
-      ];
-      const places = [...MAP_PLACES, ...marks.filter(mark => mark.shown)];
+      // trailer on the hitch is for, the lorries stuck in the snow, the cars for the tow truck and
+      // the first responder's base go with the places. The fires for the fire engine come before
+      // them all, as on the map, so one by a place (the fishing hut's, say) isn't lost under it.
+      const marks = [STRANDED_MARK, WORKSHOP_MARK, TOW_MARK, ...LORRY_MARKS, ...JOB_MARKS, ...BASE_MARKS];
+      const burning = FIRE_MARKS.filter(mark => mark.shown);
+      const places = [...burning, ...MAP_PLACES, ...marks.filter(mark => mark.shown)];
       for (const place of places) {
         const dx = place.x - x;
         const dz = place.z - z;
