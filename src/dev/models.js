@@ -3,6 +3,7 @@
 // and the geometry checks.
 import * as THREE from 'three';
 import { COLORS, VEHICLES } from '../core/journal.js';
+import { carriesBikes } from '../vehicles/bikes.js';
 import { createCar } from '../vehicles/car.js';
 import {
   ambulance,
@@ -203,6 +204,24 @@ export const MODELS = [
     name: `${NAMES[vehicle]} with the roof tent, flag and teddy`,
     group: 'Garage',
     create: () => garageVehicle(vehicle, 'orange', ['tent', 'flag', 'teddy']),
+  })),
+  // The bikes on the carrier on each vehicle that carries them, and up on the roof bars, as they
+  // are while something is on the tow ball, on each that has a roof.
+  ...VEHICLES.filter(carriesBikes).map(vehicle => ({
+    id: `garage.${vehicle}.bikes`,
+    name: `${NAMES[vehicle]} with the bikes on the carrier, flag and teddy`,
+    group: 'Garage',
+    create: () => garageVehicle(vehicle, 'orange', ['bikes', 'flag', 'teddy']),
+  })),
+  ...VEHICLES.filter(vehicle => carriesBikes(vehicle) && !['miata', 'crawler'].includes(vehicle)).map(vehicle => ({
+    id: `garage.${vehicle}.bikesup`,
+    name: `${NAMES[vehicle]} with the bikes up on the roof, flag and teddy`,
+    group: 'Garage',
+    create: () =>
+      garageVehicle(vehicle, 'orange', ['bikes', 'flag', 'teddy'], 0, car => {
+        car.clearBack(true);
+        car.customize('orange', ['bikes', 'flag', 'teddy'], vehicle);
+      }),
   })),
   {
     id: 'garage.towtruck.lift',

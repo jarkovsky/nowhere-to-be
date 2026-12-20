@@ -12,7 +12,7 @@ import { createJournal } from './core/journal.js';
 import { carriedHeight, unsettle } from './core/chassis.js';
 import { createRide, fitRide, placeRide, stepRide } from './core/ride.js';
 import { settleWheels } from './core/suspension.js';
-import { clearBehind, easeDown, letGo as letGoOfTrailer, loaded, release } from './core/hitch.js';
+import { ballOf, clearBehind, easeDown, letGo as letGoOfTrailer, loaded, release } from './core/hitch.js';
 import { createTrailerState, hangTrailer, holdsBack, swingOf } from './core/trailer.js';
 import { createControls } from './input/controls.js';
 import { createLook } from './input/look.js';
@@ -38,6 +38,7 @@ import { createMinimap } from './ui/minimap.js';
 import { createVehiclePictures } from './ui/pictures.js';
 import { createUI } from './ui/ui.js';
 import { createScreen } from './ui/screen.js';
+import { backInUse, rackHolds } from './vehicles/bikes.js';
 import { createCar } from './vehicles/car.js';
 import { createFriends } from './vehicles/friends.js';
 import { FOOT, OUTER, RING, createTraffic } from './vehicles/traffic.js';
@@ -810,6 +811,23 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     });
   }
 
+  /** Whether the bikes on the car's carrier hold it back from backing from `from` to `to`, as a trailer does (see rackHolds). */
+  const bikesHold = (from, to) =>
+    rackHolds(car.rack, from, to, { obstacles: world.obstacles, level: state.y, climb: state.handling.climb });
+
+  /**
+   * Whether something is on the car's tow ball or tied on at its back, or is about to be, so that
+   * the bikes on its carrier make room (see backInUse).
+   */
+  const backBusy = () =>
+    backInUse({
+      ball: ballOf(state, car.mounts.hitch[2]),
+      heading: state.heading,
+      towing: Boolean(car.trailer),
+      roped: stranded.getState().rope === true || lorries.roped() || mudHole.getState().behind,
+      trailers: trailers.set.entities,
+    });
+
   /** The car as the trailers see it: where it is and how it goes, and how far behind it its tow ball is. */
   const hitchPose = () => ({
     x: state.x,
@@ -963,7 +981,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   /** The corners of the car's outline and its trailer's, for the ferry to tell when it is all aboard. */
   const corners = Array.from({ length: 8 }, () => ({ x: 0, z: 0 }));
   function footprint() {
-    const { front, back, half } = car.size;
+    const { front, half } = car.size;
+    // The bikes on the carrier, if they are out behind it, count as the car.
+    const back = Math.max(car.size.back, car.rack?.back ?? 0);
     const sin = Math.sin(state.heading);
     const cos = Math.cos(state.heading);
     let n = 0;
@@ -1221,7 +1241,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         if (towJobs.holding()) Object.assign(state, { vx: 0, vz: 0, speed: 0 });
         stepRide(ride, input, step, world, {
           held: mudHole.holding() || ferry.holding() || winch.holding() || towJobs.holding(),
-          holds: trailerHolds,
+          holds: (from, to) => trailerHolds(from, to) || bikesHold(from, to),
         });
         Object.assign(after, { x: state.x, z: state.z, heading: state.heading, speed: state.speed });
         Object.assign(after, chassisPose());
@@ -1332,6 +1352,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     atmosphere.update(dt, state, mode !== 'title', tunnelLight(state.x, state.z));
     car.setLights(night, driving && wasBraking, driving && wasReversing);
     car.setLampReach(ferry.lampReach(state));
+    car.clearBack(backBusy());
     car.animate(clock, driving ? { speed: state.speed, yawRate: state.yawRate, impact: state.impact } : undefined);
     updateTent(dt, night);
     const tail = trailerPoints();

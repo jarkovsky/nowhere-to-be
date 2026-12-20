@@ -909,6 +909,33 @@ body.touch .keys {
   opacity: 0.6;
 }
 
+/* An item the chosen vehicle can't have (the bikes, on some): greyed, struck through, and it shakes its head when tapped. */
+.roof-tiles button[aria-disabled='true'] {
+  position: relative;
+  border-color: transparent;
+  background: var(--tile);
+  box-shadow: none;
+}
+
+.roof-tiles button[aria-disabled='true'] svg {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+
+.roof-tiles button[aria-disabled='true']::after {
+  content: '';
+  position: absolute;
+  inset: 46% 12%;
+  border-radius: 3px;
+  background: var(--ink);
+  opacity: 0.45;
+  rotate: -35deg;
+}
+
+.roof-tiles button.refused {
+  animation: refuse 0.45s ease-in-out;
+}
+
 .swatches {
   display: flex;
   flex-wrap: wrap;
