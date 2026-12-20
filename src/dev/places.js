@@ -56,6 +56,7 @@ import {
   ISLAND,
 } from '../world/layout.js';
 import { MOUNTAINS } from '../world/layout.js';
+import { NEWTOWN } from '../world/layout.js';
 import { towerSite } from '../world/landmarks/castle.js';
 import { MOUTHS } from '../world/landmarks/footline.js';
 
@@ -482,6 +483,12 @@ export const PLACES = [
   { id: 'gorge.ferry', name: 'Chain ferry', landmark: 'gorgesites', ...GORGE.ferry.north, radius: 50 },
   { id: 'gorge.beavers', name: "Beavers' lodge", landmark: 'gorgesites', ...GORGE.wild.beavers, radius: 20 },
   { id: 'gorge.lookout', name: 'Lookout over the bend', landmark: 'gorgesites', ...GORGE.lookout, radius: 14 },
+  // The new town: its streets and homes, its building sites and cranes, the police station and the hospital.
+  { id: 'newtown', name: 'New town', landmark: 'newtownstreets', x: NEWTOWN.x, z: NEWTOWN.z, radius: 150 },
+  { id: 'newtown.flats', name: 'Flats and their garden', landmark: 'newtownhouses', ...NEWTOWN.plots[7], radius: 45 },
+  { id: 'newtown.sites', name: 'Building sites', landmark: 'newtownsites', x: NEWTOWN.x, z: 630, radius: 90 },
+  { id: 'newtown.police', name: 'Police station', landmark: 'newtownstation', ...NEWTOWN.policeBay, radius: 35 },
+  { id: 'newtown.hospital', name: 'Hospital', landmark: 'newtownstation', ...NEWTOWN.ambulanceBay, radius: 50 },
   // The harbour and the island.
   { id: 'harbour', name: 'Harbour', landmark: 'harbour', x: HARBOUR.x + 30, z: HARBOUR.z, radius: 360 },
   {
