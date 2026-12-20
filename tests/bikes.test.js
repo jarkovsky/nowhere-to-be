@@ -255,10 +255,11 @@ test('with the back in use the bikes go up onto the roof clear of it, the teddy 
     const car = carWith(vehicle, ['bikes', 'flag', 'teddy']);
     const before = meshesOf(solidOf(car));
     const { bikes } = car.bikes.parts;
-    // Once, to see where they go, and again from the start to see that they never touch anything on the way.
+    // Once, to see where they go, and again from the start to see that they never touch anything
+    // on the way, up or back down.
     car.clearBack(true);
     const frames = [];
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 36; i++) {
       run(car, 0.1);
       frames.push(around(bikes));
     }
@@ -268,23 +269,30 @@ test('with the back in use the bikes go up onto the roof clear of it, the teddy 
     // What rides on the roof makes way for them, as for the tent.
     const luggage = ['offroader', 'shorty', 'expedition', 'hyundai'].includes(vehicle) ? 1 : 0;
     assert.equal(meshesOf(solidOf(car)), before - luggage, `${vehicle}: its luggage makes way`);
-    const cells = cellsOf(
-      solidOf(car),
-      frames.reduce((box, frame) => box.union(frame), new THREE.Box3()),
-    );
+    const box = frames.reduce((all, frame) => all.union(frame), new THREE.Box3());
+    const cells = cellsOf(solidOf(car), box);
     car.clearBack(false);
     car.customize('orange', ['bikes', 'flag', 'teddy'], vehicle);
-    car.clearBack(true);
-    for (let i = 0; i < 32; i++) {
-      run(car, 0.1);
-      const near = touching(bikes, cells);
-      const how = `${vehicle}: at ${car.bikes.state.hop.map(h => h.toFixed(2))} of the way up`;
+    // The car as it is with its luggage on the roof, for the bikes coming down once it is back.
+    const loaded = luggage ? cellsOf(solidOf(car), box) : cells;
+    const check = way => {
+      const how = `${vehicle}: at ${car.bikes.state.hop.map(h => h.toFixed(2))} of the way ${way}`;
+      const near = touching(bikes, meshesOf(solidOf(car)) === before ? loaded : cells);
       assert.equal(near, null, `${how} a bike touches it at ${near && where(near)}`);
       const between = touching([bikes[0]], cellsOf([bikes[1]], around([bikes[1]])));
       assert.equal(between, null, `${how} the bikes touch each other at ${between && where(between)}`);
+    };
+    car.clearBack(true);
+    for (let i = 0; i < 36; i++) {
+      run(car, 0.1);
+      check('up');
     }
     car.clearBack(false);
-    run(car, 5);
+    for (let i = 0; i < 36; i++) {
+      run(car, 0.1);
+      check('down');
+    }
+    run(car, 1);
     const down = car.bikes.state;
     assert.deepEqual([down.hop, down.fold, down.bars], [[0, 0], 1, 0], `${vehicle}: back on the carrier`);
     assert.ok(car.rack, `${vehicle}: the carrier is out again`);

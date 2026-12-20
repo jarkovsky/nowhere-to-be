@@ -463,6 +463,12 @@ const LIFTING = 0.2;
 const FOLD = 0.3;
 const BARS = 0.35;
 const ASIDE = 0.35;
+/**
+ * How far through its hop the child's bike is before the grown-up's sets off after it, and the
+ * grown-up's ahead of the child's coming down: enough for the child's to be well forward over the
+ * roof by the time the grown-up's handlebar comes up under it, even on a short car.
+ */
+const LEAD = 0.35;
 /** How high both bikes are lifted off their trays before the carrier folds away, and over the roof a bike is carried, from its tyres, in metres. */
 const LIFT = 0.15;
 const OVER = 1.1;
@@ -656,7 +662,7 @@ export function createBikes({ lamps, muddy = () => {} }) {
       if (lift > 0.6) fold = toward(fold, 0, 1 / FOLD, dt);
       if (lift >= 1) {
         hop[child] = toward(hop[child], 1, 1 / hopping, dt);
-        if (hop[child] > 0.25) hop[grown] = toward(hop[grown], 1, 1 / hopping, dt);
+        if (hop[child] > LEAD) hop[grown] = toward(hop[grown], 1, 1 / hopping, dt);
       }
     } else if (away) {
       // With nowhere to go, they step aside where they are, the child's first, and the carrier folds away.
@@ -670,7 +676,7 @@ export function createBikes({ lamps, muddy = () => {} }) {
       fold = toward(fold, 1, 1 / FOLD, dt);
       if (fold > 0.9) {
         hop[grown] = toward(hop[grown], 0, 1 / hopping, dt);
-        if (hop[grown] < 0.75) hop[child] = toward(hop[child], 0, 1 / hopping, dt);
+        if (hop[grown] < 1 - LEAD) hop[child] = toward(hop[child], 0, 1 / hopping, dt);
         aside[grown] = toward(aside[grown], 0, 1 / ASIDE, dt);
         if (aside[grown] < 0.85) aside[child] = toward(aside[child], 0, 1 / ASIDE, dt);
       }
