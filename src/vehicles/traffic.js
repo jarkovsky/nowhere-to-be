@@ -307,7 +307,7 @@ export function createVehicle(model) {
     ? [0, 1].map(() =>
         model.amber
           ? new THREE.MeshLambertMaterial({ color: '#c98a2a', emissive: '#ffb347', emissiveIntensity: 0 })
-          : new THREE.MeshLambertMaterial({ color: '#2f5fc4', emissive: '#4f8dff', emissiveIntensity: 0 }),
+          : new THREE.MeshLambertMaterial({ color: '#28375f', emissive: '#2563ff', emissiveIntensity: 0 }),
       )
     : null;
   // Each is [x, y, z], or with its size and its bank, [x, y, z, width, height, depth, bank]: the
@@ -1651,8 +1651,8 @@ export function createTraffic(scene, network = VALLEY) {
       }
       if (responder) {
         const flash = Math.sin(time * 17) > 0;
-        responder.beacons[0].emissiveIntensity = flash ? 2.4 : 0.15;
-        responder.beacons[1].emissiveIntensity = flash ? 0.15 : 2.4;
+        responder.beacons[0].emissiveIntensity = flash ? 1.6 : 0.05;
+        responder.beacons[1].emissiveIntensity = flash ? 0.05 : 1.6;
       }
       // An amber lamp turns slowly, its two halves glowing by turns.
       for (const t of travellers) {

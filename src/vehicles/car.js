@@ -484,7 +484,7 @@ const LIVERY = {
   silver: '#c3c7c6',
   police: '#2a56a8',
   fluo: '#d6e83c',
-  sulphur: '#f5e13f',
+  sulphur: '#f6d83c',
   green: '#25883f',
   lime: '#d2ea3c',
   signal: '#e0532c',
@@ -583,9 +583,15 @@ function sidePanels(points, under, wheels = [], clear = 0) {
   return pieces.map(run => {
     const tops = run.map(z => [z, span(z)[1]]);
     const bottoms = run.map(z => [z, Math.min(span(z)[0], span(z)[1])]).reverse();
-    return [...tops, ...bottoms].filter((p, i, all) => {
+    const corners = [...tops, ...bottoms].filter((p, i, all) => {
       const q = all.at(i - 1);
       return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) > 1e-4;
+    });
+    // The samples along a straight edge add nothing to it but faces: only the corners are kept.
+    return corners.filter((p, i) => {
+      const [a, b] = [corners.at(i - 1), corners[(i + 1) % corners.length]];
+      const cross = (p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0]);
+      return Math.abs(cross) / Math.hypot(b[0] - a[0], b[1] - a[1]) > 2e-4;
     });
   });
 }
@@ -2850,7 +2856,6 @@ const VEHICLE_BUILDERS = {
     }
     for (const side of [-1, 1]) trim.box(0.05, 0.15, 1.66, DARK, { x: side * (half - 0.005), y: sill + 0.08, z: 0 });
     trim.box(1.8, 0.13, 0.05, DARK, { y: 0.52, z: -2.335 });
-    trim.box(1.82, 0.13, 0.05, DARK, { y: 0.52, z: 2.31 });
 
     // Glass all round above the waist, a silver roof, the windscreen pillars in silver and the
     // middle ones in black, and the silver panel at the back of each side.
@@ -2975,12 +2980,39 @@ const VEHICLE_BUILDERS = {
       trim.box(0.05, 0.04, 2.0, silver, { x: side * 0.76, y: 1.8, z: 0.85 });
       for (const z of [-0.1, 1.8]) trim.box(0.06, 0.05, 0.12, DARK, { x: side * 0.76, y: 1.775, z });
     }
-    trim.box(1.22, 0.06, 0.3, DARK, { y: 1.8, z: 0.05 });
-    trim.box(0.18, 0.08, 0.24, '#e4e8e6', { y: 1.87, z: 0.05 });
+    // The bar stands on a dark foot, a lens each side of a white box in the middle and dark ends.
+    trim.box(1.3, 0.05, 0.32, DARK, { y: 1.795, z: 0.05 });
+    trim.box(0.22, 0.1, 0.27, '#e4e8e6', { y: 1.87, z: 0.05 });
+    for (const side of [-1, 1]) trim.box(0.05, 0.11, 0.29, DARK, { x: side * 0.63, y: 1.875, z: 0.05 });
     trim.box(0.06, 0.08, 0.12, DARK, { x: 0.5, y: 1.81, z: 1.75 });
 
-    // The back: a spoiler over the rear window, the tail lamps round the corners and the plate.
+    // The back: a spoiler over the rear window with a blue lamp under each end of it, the tail
+    // lamps at the top of the tailgate, wrapping round the corners, and under them the blocks of
+    // blue and yellow-green across the tailgate, leaning out from the middle, with the plate over
+    // them; the bumper below in dark plastic, with a reflector at each end.
     trim.box(1.66, 0.04, 0.14, DARK, { y: 1.75, z: 2.06 });
+    for (const side of [-1, 1]) {
+      trim.box(0.47, 0.17, 0.02, '#3b2220', { x: side * 0.66, y: 1.1, z: 2.336, rx: -Math.atan2(0.06, 0.24) });
+      trim.box(0.03, 0.12, 0.2, '#b23c2b', { x: side * 0.985, y: 1.1, z: 2.2 });
+      flat.box(0.14, 0.04, 0.02, '#a8331f', { x: side * 0.76, y: 0.55, z: 2.338 });
+    }
+    // The tailgate leans back a little towards its top, from 2.33 at the foot to 2.36 at the bend.
+    const tailgate = { low: 0.64, high: 0.97, z: 2.352, rx: Math.atan2(0.03, 0.36) };
+    const middle = (tailgate.low + tailgate.high) / 2;
+    for (const side of [-1, 1]) {
+      [blue, fluo, blue, fluo, blue].forEach((color, k) => {
+        const block = slanted(k * 0.2, (k + 1) * 0.2, tailgate.low, tailgate.high, 0.4);
+        const shape = clipToBox(block, [0, tailgate.low], [0.89, tailgate.high]);
+        if (shape.length < 3) return;
+        const corners = shape.map(([x, y]) => [x * side, y - middle]);
+        painted.add(facePanel(side < 0 ? corners.reverse() : corners, 0.012), color, {
+          y: middle,
+          z: tailgate.z,
+          rx: tailgate.rx,
+        });
+      });
+    }
+    trim.box(1.84, 0.17, 0.06, DARK, { y: 0.535, z: 2.3 });
     plate(trim, 0.86, 2.355, 1);
 
     trim.parts.push(...flat.parts);
@@ -2988,8 +3020,8 @@ const VEHICLE_BUILDERS = {
     return {
       wheels,
       headlamps: { square: true, size: [0.36, 0.1], x: 0.64, y: 0.94, z: -2.37 },
-      brakeLights: { x: 0.68, y: 1.08, z: 2.345, size: [0.34, 0.1] },
-      reverseLights: { x: 0.45, y: 0.64, z: 2.345, size: [0.1, 0.05] },
+      brakeLights: { x: 0.66, y: 1.1, z: 2.34, size: [0.42, 0.13] },
+      reverseLights: { x: 0.46, y: 0.57, z: 2.335, size: [0.12, 0.05] },
       mounts: {
         flag: [0.76, 1.82, 1.6],
         teddy: [-0.35, 1.77, 0.7],
@@ -3000,10 +3032,12 @@ const VEHICLE_BUILDERS = {
       plateEnds: [],
       livery: true,
       blue: [
-        lens(-0.34, 1.87, 0.05, 0.42, 0.08, 0.26, 0),
-        lens(0.34, 1.87, 0.05, 0.42, 0.08, 0.26, 1),
+        lens(-0.36, 1.875, 0.05, 0.48, 0.11, 0.28, 0),
+        lens(0.36, 1.875, 0.05, 0.48, 0.11, 0.28, 1),
         lens(-0.48, 0.56, -2.39, 0.14, 0.05, 0.02, 1),
         lens(0.48, 0.56, -2.39, 0.14, 0.05, 0.02, 0),
+        lens(-0.45, 1.705, 2.115, 0.32, 0.04, 0.04, 0),
+        lens(0.45, 1.705, 2.115, 0.32, 0.04, 0.04, 1),
       ],
       voice: { engine: 1.05, diesel: 0.35 },
     };
@@ -3251,7 +3285,7 @@ const VEHICLE_BUILDERS = {
     trim.box(0.5, 0.12, 0.24, '#e4e8e6', { y: roof + 0.1, z: -0.42 });
     trim.box(0.9, 0.16, 0.8, '#e8e6dc', { y: roof + 0.08, z: 1.5 });
     trim.box(0.06, 0.08, 0.1, DARK, { x: -0.5, y: roof + 0.04, z: 0.5 });
-    for (const side of [-1, 1]) trim.box(0.18, 0.12, 0.08, DARK, { x: side * 0.86, y: roof - 0.1, z: back + 0.03 });
+    for (const side of [-1, 1]) trim.box(0.28, 0.17, 0.08, DARK, { x: side * 0.82, y: roof - 0.11, z: back + 0.03 });
 
     trim.parts.push(...flat.parts);
 
@@ -3272,8 +3306,8 @@ const VEHICLE_BUILDERS = {
       blue: [
         lens(-0.55, roof + 0.13, -0.42, 0.56, 0.1, 0.22, 0),
         lens(0.55, roof + 0.13, -0.42, 0.56, 0.1, 0.22, 1),
-        lens(-0.86, roof - 0.1, back + 0.075, 0.14, 0.09, 0.02, 1),
-        lens(0.86, roof - 0.1, back + 0.075, 0.14, 0.09, 0.02, 0),
+        lens(-0.82, roof - 0.11, back + 0.09, 0.24, 0.13, 0.04, 1),
+        lens(0.82, roof - 0.11, back + 0.09, 0.24, 0.13, 0.04, 0),
         lens(-0.38, 0.84, -2.66, 0.12, 0.05, 0.03, 0),
         lens(0.38, 0.84, -2.66, 0.12, 0.05, 0.03, 1),
       ],
@@ -3500,6 +3534,8 @@ const VEHICLE_BUILDERS = {
       for (let z = 0.3; z < 3.5; z += 0.28) rail.box(0.42, 0.035, 0.035, '#d9dcda', { x: -0.42, y: deck + 0.43, z });
     });
     trim.box(0.9, 0.36, 2.0, alloy, { x: 0.55, y: deck + 0.23, z: 1.7 });
+    // The posts the blue lamps at the back stand on, so they show over the rail and the ladder.
+    for (const side of [-1, 1]) trim.box(0.08, 0.27, 0.08, DARK, { x: side * 0.96, y: deck + 0.165, z: back - 0.3 });
     for (const z of [1.03, 2.37]) flat.box(0.6, 0.02, 0.02, '#8f9593', { x: 0.55, y: deck + 0.42, z });
 
     // The water monitor: a riser with the turning head on it, and the barrel on its trunnion.
@@ -3534,8 +3570,8 @@ const VEHICLE_BUILDERS = {
       blue: [
         lens(-0.66, 3.26, -2.98, 0.6, 0.12, 0.28, 0),
         lens(0.66, 3.26, -2.98, 0.6, 0.12, 0.28, 1),
-        lens(-0.98, deck + 0.14, back - 0.16, 0.16, 0.18, 0.16, 1),
-        lens(0.98, deck + 0.14, back - 0.16, 0.16, 0.18, 0.16, 0),
+        lens(-0.96, deck + 0.39, back - 0.3, 0.24, 0.18, 0.2, 1),
+        lens(0.96, deck + 0.39, back - 0.3, 0.24, 0.18, 0.2, 0),
         lens(-0.62, 1.69, -3.58, 0.14, 0.05, 0.03, 1),
         lens(0.62, 1.69, -3.58, 0.14, 0.05, 0.03, 0),
       ],
@@ -3642,20 +3678,49 @@ const BEACON_FADE = 3;
 /**
  * How often the first responders' blue lamps flash, in flashes a second for each bank (the two
  * banks take turns), how bright a lens glows at the top of a flash, and how fast they come on.
+ * A lit lens has a soft round glow about it, faint by day and bright at night (`BLUE_HALO_DAY`
+ * of the way there in full daylight), so that the lamps show from behind and from far off without
+ * lighting anything round them. `BLUE_HALO` is the size of the points that draw it, which with
+ * the game's camera comes to a glow a little under half as many metres across.
  */
 const BLUE_RATE = 1.6;
-const BLUE_GLOW = 2.4;
+const BLUE_GLOW = 1.4;
 const BLUE_FADE = 4;
+const BLUE_HALO = 3.6;
+const BLUE_HALO_DAY = 0.35;
 
-/** The blue lenses of a first responder (see lens), as one mesh for each bank. */
-function createBlueLights(lenses, materials) {
-  return materials.map((material, bank) => {
-    const pieces = lenses
-      .filter(l => l[6] === bank)
-      .map(([x, y, z, width, height, depth]) => new THREE.BoxGeometry(width, height, depth).translate(x, y, z));
+/** A soft round spot, white and fading out from its middle, for the glow round a lit lamp. */
+let haloTexture = null;
+function haloSpot() {
+  if (haloTexture) return haloTexture;
+  const size = 32;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const out = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
+      data.set([255, 255, 255, Math.round(255 * Math.max(0, 1 - out) ** 1.6)], (y * size + x) * 4);
+    }
+  }
+  haloTexture = new THREE.DataTexture(data, size, size);
+  haloTexture.magFilter = haloTexture.minFilter = THREE.LinearFilter;
+  haloTexture.needsUpdate = true;
+  return haloTexture;
+}
+
+/**
+ * The blue lenses of a first responder (see lens), as one mesh for each bank, and for each bank
+ * the glows round its lenses, as points drawn in `halos`.
+ */
+function createBlueLights(lenses, materials, halos) {
+  return materials.flatMap((material, bank) => {
+    const own = lenses.filter(l => l[6] === bank);
+    const pieces = own.map(([x, y, z, width, height, depth]) =>
+      new THREE.BoxGeometry(width, height, depth).translate(x, y, z),
+    );
     const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
     mesh.castShadow = false;
-    return mesh;
+    const spots = new THREE.BufferGeometry().setFromPoints(own.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    return [mesh, new THREE.Points(spots, halos[bank])];
   });
 }
 
@@ -3760,9 +3825,24 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   const beaconLens = new THREE.MeshLambertMaterial({ color: '#d58a32', emissive: '#ffae42', emissiveIntensity: 0 });
   const beaconGlow = new THREE.MeshLambertMaterial({ color: '#d58a32', emissive: '#ffb84d', emissiveIntensity: 0 });
 
-  // The first responders' blue lamps, in two banks that flash by turns.
+  // The first responders' blue lamps, in two banks that flash by turns, dark blue while they're
+  // out and a deep bright blue at the top of a flash, and the glow round each lit one.
   const blueMaterials = [0, 1].map(
-    () => new THREE.MeshLambertMaterial({ color: '#2f55a8', emissive: '#4f8dff', emissiveIntensity: 0 }),
+    () => new THREE.MeshLambertMaterial({ color: '#28375f', emissive: '#2563ff', emissiveIntensity: 0 }),
+  );
+  const blueHalos = [0, 1].map(
+    () =>
+      new THREE.PointsMaterial({
+        color: '#4a7dff',
+        map: haloSpot(),
+        size: BLUE_HALO,
+        transparent: true,
+        opacity: 0,
+        visible: false,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      }),
   );
 
   const lampMaterials = [headlampMaterial, brakeMaterial, reverseMaterial, beaconLens, beaconGlow, ...blueMaterials];
@@ -3836,7 +3916,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       shell.add(beacon.root);
       return beacon;
     });
-    const blue = spec.blue ? createBlueLights(spec.blue, blueMaterials) : [];
+    const blue = spec.blue ? createBlueLights(spec.blue, blueMaterials, blueHalos) : [];
     if (blue.length) shell.add(...blue);
     const monitor = spec.monitor ? createMonitor(spec.monitor) : null;
     if (monitor) shell.add(monitor.yaw);
@@ -4122,10 +4202,14 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       }
       if (current.blue.length) {
         blueLight = THREE.MathUtils.clamp(blueLight + (blueOn ? dt : -dt) * BLUE_FADE, 0, 1);
-        // Each bank flashes for a little under half of its turn, softened at the edges.
+        // Each bank flashes for a little under half of its turn, softened at the edges, and its
+        // glow with it, brighter the darker it is.
         blueMaterials.forEach((material, bank) => {
           const wave = Math.sin((time * BLUE_RATE + bank / 2) * Math.PI * 2);
-          material.emissiveIntensity = blueLight * BLUE_GLOW * THREE.MathUtils.smoothstep(wave, 0.1, 0.45);
+          const flash = blueLight * THREE.MathUtils.smoothstep(wave, 0.1, 0.45);
+          material.emissiveIntensity = flash * BLUE_GLOW;
+          blueHalos[bank].opacity = flash * THREE.MathUtils.lerp(BLUE_HALO_DAY, 1, Math.min(1, lamps));
+          blueHalos[bank].visible = blueHalos[bank].opacity > 0.002;
         });
       }
       glow.eased = true;
