@@ -348,6 +348,7 @@ export function* portTownSlices(group, obstacles) {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
   const reach = 60;
   const cone = new THREE.ConeGeometry(4, reach, 16, 4, true).translate(0, -reach / 2, 0).rotateZ(Math.PI / 2);

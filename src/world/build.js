@@ -70,6 +70,27 @@ export function separateMeshKinds(root) {
   }
 }
 
+/** Lets go of an attribute's numbers once they are on the graphics card. Out here, it holds on to nothing else. */
+function letGo() {
+  this.array = null;
+}
+
+/**
+ * The colours and the normals under `root` are kept only until they are on the graphics card, which
+ * has a copy of its own: they are two thirds of what the world's shapes take up, and nothing looks at
+ * them again. For what is built once and stays as it is, before it is first drawn: not for what has
+ * points that move, which is told by its usage and left alone, nor for shapes that others are made from.
+ */
+export function letGoOfShades(root) {
+  root.traverse(({ isMesh, isInstancedMesh, geometry }) => {
+    if (!isMesh || isInstancedMesh) return;
+    const { normal, color, ...rest } = geometry.attributes;
+    const still = attribute => !attribute || attribute.usage === THREE.StaticDrawUsage;
+    if (![normal, color, ...Object.values(rest)].every(still)) return;
+    for (const attribute of [normal, color]) if (attribute?.isBufferAttribute) attribute.onUpload(letGo);
+  });
+}
+
 /**
  * Merges the meshes among `group`'s children that are drawn with `material` into one mesh for
  * each square `size` metres across, each triangle going to the square its middle lies in. A view
@@ -88,50 +109,66 @@ export function mergeByArea(group, material, size) {
     .join();
   const merging = meshes.filter(mesh => Object.keys(mesh.geometry.attributes).sort().join() === names);
   if (merging.length < 2) return;
+  // Each square's corners, as which mesh each is from and which of its points it is, and its triangles.
   const cells = new Map();
-  for (const mesh of merging) {
+  const cellAt = (x, z) => {
+    const key = `${Math.floor(x / size)},${Math.floor(z / size)}`;
+    if (!cells.has(key)) cells.set(key, { from: [], points: [], indices: [], placed: new Map() });
+    return cells.get(key);
+  };
+  merging.forEach((mesh, m) => {
     const { index, attributes } = mesh.geometry;
-    const { position } = attributes;
-    const moved = new Map();
+    const at = attributes.position.array;
+    const corners = index.array;
+    let cell = null;
+    let [cx, cz] = [NaN, NaN];
+    const used = new Set();
     for (let t = 0; t < index.count; t += 3) {
-      const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
-      const x = corners.reduce((sum, i) => sum + position.getX(i), 0) / 3;
-      const z = corners.reduce((sum, i) => sum + position.getZ(i), 0) / 3;
-      const key = `${Math.floor(x / size)},${Math.floor(z / size)}`;
-      if (!cells.has(key)) cells.set(key, { values: {}, indices: [], count: 0 });
-      const cell = cells.get(key);
+      const [a, b, c] = [corners[t], corners[t + 1], corners[t + 2]];
+      const x = (at[a * 3] + at[b * 3] + at[c * 3]) / 3;
+      const z = (at[a * 3 + 2] + at[b * 3 + 2] + at[c * 3 + 2]) / 3;
+      // Most triangles lie in the same square as the one before.
+      if (Math.floor(x / size) !== cx || Math.floor(z / size) !== cz) {
+        [cx, cz] = [Math.floor(x / size), Math.floor(z / size)];
+        cell = cellAt(x, z);
+        used.add(cell);
+      }
       // Each corner is copied into a cell once, however many of its triangles go there.
-      if (!moved.has(key)) moved.set(key, new Map());
-      const placed = moved.get(key);
-      for (const i of corners) {
-        if (!placed.has(i)) {
-          placed.set(i, cell.count++);
-          for (const [name, attribute] of Object.entries(attributes)) {
-            const values = (cell.values[name] ??= []);
-            for (let k = 0; k < attribute.itemSize; k++) values.push(attribute.getComponent(i, k));
-          }
+      for (let k = t; k < t + 3; k++) {
+        const i = corners[k];
+        let place = cell.placed.get(i);
+        if (place === undefined) {
+          place = cell.points.length;
+          cell.placed.set(i, place);
+          cell.from.push(m);
+          cell.points.push(i);
         }
-        cell.indices.push(placed.get(i));
+        cell.indices.push(place);
       }
     }
-    group.remove(mesh);
-    mesh.geometry.dispose();
-  }
+    for (const { placed } of used) placed.clear();
+  });
   const { castShadow, receiveShadow, renderOrder } = merging[0];
-  for (const { values, indices } of cells.values()) {
+  for (const { from, points, indices } of cells.values()) {
     const geometry = new THREE.BufferGeometry();
-    for (const [name, attribute] of Object.entries(merging[0].geometry.attributes)) {
-      const Type = attribute.array.constructor;
-      geometry.setAttribute(
-        name,
-        new THREE.BufferAttribute(new Type(values[name]), attribute.itemSize, attribute.normalized),
-      );
+    for (const [name, { array, itemSize, normalized }] of Object.entries(merging[0].geometry.attributes)) {
+      const values = new array.constructor(points.length * itemSize);
+      const sources = merging.map(mesh => mesh.geometry.attributes[name].array);
+      for (let i = 0; i < points.length; i++) {
+        const source = sources[from[i]];
+        for (let k = 0; k < itemSize; k++) values[i * itemSize + k] = source[points[i] * itemSize + k];
+      }
+      geometry.setAttribute(name, new THREE.BufferAttribute(values, itemSize, normalized));
     }
     geometry.setIndex(indices);
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, material);
     Object.assign(mesh, { castShadow, receiveShadow, renderOrder });
     group.add(mesh);
+  }
+  for (const mesh of merging) {
+    group.remove(mesh);
+    mesh.geometry.dispose();
   }
 }
 
@@ -159,6 +196,44 @@ const euler = new THREE.Euler();
 const position = new THREE.Vector3();
 const scale = new THREE.Vector3();
 const tint = new THREE.Color();
+
+const normalMatrix = new THREE.Matrix3();
+
+/**
+ * A copy of `geometry` moved by `matrix`, every triangle with corners of its own, and with only their
+ * positions and normals. The world is made of tens of thousands of these before it can be played.
+ */
+function triangles(geometry, matrix) {
+  const { index, attributes } = geometry;
+  const count = index ? index.count : attributes.position.count;
+  const part = new THREE.BufferGeometry();
+  const m = matrix.elements;
+  const n = normalMatrix.getNormalMatrix(matrix).elements;
+  for (const name of Object.keys(attributes)) {
+    if (name !== 'position' && name !== 'normal') continue;
+    const from = attributes[name].array;
+    const to = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const at = (index ? index.array[i] : i) * 3;
+      const [x, y, z] = [from[at], from[at + 1], from[at + 2]];
+      if (name === 'position') {
+        to[i * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
+        to[i * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+        to[i * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+      } else {
+        const nx = n[0] * x + n[3] * y + n[6] * z;
+        const ny = n[1] * x + n[4] * y + n[7] * z;
+        const nz = n[2] * x + n[5] * y + n[8] * z;
+        const shorten = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+        to[i * 3] = nx * shorten;
+        to[i * 3 + 1] = ny * shorten;
+        to[i * 3 + 2] = nz * shorten;
+      }
+    }
+    part.setAttribute(name, new THREE.BufferAttribute(to, 3));
+  }
+  return part;
+}
 
 const corner = new THREE.Vector3();
 
@@ -199,28 +274,27 @@ export class PartsBuilder {
    * Transform: { x, y, z, rx, ry, rz, sx, sy, sz } (all optional), or a Matrix4.
    */
   add(geometry, color, transform = {}) {
-    const part = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-    for (const name of Object.keys(part.attributes)) {
-      if (name !== 'position' && name !== 'normal') part.deleteAttribute(name);
-    }
-    if (transform.isMatrix4) {
-      part.applyMatrix4(transform);
-    } else {
+    let placed = transform;
+    if (!transform.isMatrix4) {
       const { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1 } = transform;
       rotation.setFromEuler(euler.set(rx, ry, rz, 'YXZ'));
-      part.applyMatrix4(matrix.compose(position.set(x, y, z), rotation, scale.set(sx, sy, sz)));
+      placed = matrix.compose(position.set(x, y, z), rotation, scale.set(sx, sy, sz));
     }
+    const part = triangles(geometry, placed);
     const corners = part.attributes.position;
     const count = corners.count;
     const colors = new Float32Array(count * 3);
-    if (typeof color !== 'function') tint.set(color);
-    for (let i = 0; i < count; i += 3) {
-      if (typeof color === 'function') {
-        const mid = k =>
-          (corners.getComponent(i, k) + corners.getComponent(i + 1, k) + corners.getComponent(i + 2, k)) / 3;
-        tint.set(color(mid(0), mid(1), mid(2)));
+    const patterned = typeof color === 'function';
+    if (!patterned) tint.set(color);
+    const at = corners.array;
+    const mid = k => (at[k] + at[k + 3] + at[k + 6]) / 3;
+    for (let i = 0; i < count * 3; i += 9) {
+      if (patterned) tint.set(color(mid(i), mid(i + 1), mid(i + 2)));
+      for (let k = i; k < i + 9; k += 3) {
+        colors[k] = tint.r;
+        colors[k + 1] = tint.g;
+        colors[k + 2] = tint.b;
       }
-      for (let k = 0; k < 3; k++) colors.set([tint.r, tint.g, tint.b], (i + k) * 3);
     }
     part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     this.parts.push(part);
@@ -331,25 +405,23 @@ export function triangleGeometry(positions, colors) {
 const bevelled = new Map();
 
 /**
- * A box `width` by `height` by `depth` with its edges and corners cut off `cut` in: a flat
- * strip along each edge and a small triangle at each corner, which catch the light the way the
- * pressed edges of a car's panels do. Shared between boxes of the same size.
+ * The corners of every bevelled box's triangles, three to a triangle, each as which way it lies along
+ * x, y and z (1 or -1) and the axis its own face lies across. They are the same whatever its size.
  */
-export function bevelledBox(width, height, depth, cut) {
-  const key = [width, height, depth, cut].join();
-  if (bevelled.has(key)) return bevelled.get(key);
-  const half = [width / 2, height / 2, depth / 2];
-  // Each corner has three points, one on each face that meets there: on the face across
-  // `axis`, pulled in along the other two.
-  const point = (signs, axis) => signs.map((sign, k) => sign * (k === axis ? half[k] : half[k] - cut));
-  const positions = [];
+let bevelledCorners = null;
+
+function layBevelledCorners() {
+  const corners = [];
+  // Each corner of the box has three points, one on each face that meets there: on the face across
+  // `axis`, pulled in along the other two. How far in makes no difference here.
+  const point = (signs, axis) => ({ signs, axis, at: signs.map((sign, k) => sign * (k === axis ? 1 : 0.7)) });
   const triangle = (a, b, c) => {
     // Wound to face away from the middle, whichever order the points come in.
-    const ab = a.map((v, k) => b[k] - v);
-    const ac = a.map((v, k) => c[k] - v);
+    const ab = a.at.map((v, k) => b.at[k] - v);
+    const ac = a.at.map((v, k) => c.at[k] - v);
     const normal = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
-    const out = normal[0] * (a[0] + b[0] + c[0]) + normal[1] * (a[1] + b[1] + c[1]) + normal[2] * (a[2] + b[2] + c[2]);
-    positions.push(...a, ...(out >= 0 ? [...b, ...c] : [...c, ...b]));
+    const out = normal.reduce((sum, n, k) => sum + n * (a.at[k] + b.at[k] + c.at[k]), 0);
+    corners.push(a, ...(out >= 0 ? [b, c] : [c, b]));
   };
   const quad = (a, b, c, d) => {
     triangle(a, b, c);
@@ -383,8 +455,25 @@ export function bevelledBox(width, height, depth, cut) {
   }
   for (const x of [-1, 1])
     for (const y of [-1, 1]) for (const z of [-1, 1]) triangle(...[0, 1, 2].map(axis => point([x, y, z], axis)));
+  return corners;
+}
+
+/**
+ * A box `width` by `height` by `depth` with its edges and corners cut off `cut` in: a flat
+ * strip along each edge and a small triangle at each corner, which catch the light the way the
+ * pressed edges of a car's panels do. Shared between boxes of the same size.
+ */
+export function bevelledBox(width, height, depth, cut) {
+  const key = `${width},${height},${depth},${cut}`;
+  if (bevelled.has(key)) return bevelled.get(key);
+  const half = [width / 2, height / 2, depth / 2];
+  bevelledCorners ??= layBevelledCorners();
+  const positions = new Float32Array(bevelledCorners.length * 3);
+  bevelledCorners.forEach(({ signs, axis }, i) => {
+    for (let k = 0; k < 3; k++) positions[i * 3 + k] = signs[k] * (k === axis ? half[k] : half[k] - cut);
+  });
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
   bevelled.set(key, geometry);
   return geometry;

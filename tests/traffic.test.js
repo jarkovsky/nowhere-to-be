@@ -475,6 +475,10 @@ test('the kinds that share a place on the road take turns, only ever out of sigh
       traffic.update(1 / 20, { player, night: 0 });
       const now = traffic.getState();
       assert.equal(now.length, travellers.length);
+      now.forEach(({ gx, gz }, i) => {
+        const place = traffic.places[i];
+        assert.ok(Math.hypot(place.x - gx, place.z - gz) < 1e-6, 'its place is that of whichever of them is there');
+      });
       assert.ok(scene.children.length <= travellers.length, 'one vehicle for each place on the road');
       now.forEach((t, i) => {
         const away = Math.hypot(t.gx - player.x, t.gz - player.z);

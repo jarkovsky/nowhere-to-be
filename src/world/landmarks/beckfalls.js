@@ -332,6 +332,7 @@ export function buildBeckFalls(group, obstacles) {
     transparent: true,
     opacity: 0.85,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
   group.add(new THREE.Mesh(water, waterMaterial));
 

@@ -29,6 +29,11 @@ import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, 
 export const LANE = 2.3;
 /** Vehicles further than this from the player aren't drawn. */
 const DRAW_DISTANCE = 330;
+/**
+ * While nobody can see a road or hear it, its traffic is moved on this often, in seconds, rather
+ * than every frame: short enough for a driver to stop in good time for whatever is ahead.
+ */
+const UNSEEN_STEP = 0.1;
 const GLASS = '#4b6a6c';
 
 export function camperVan() {
@@ -716,6 +721,8 @@ export function createTraffic(scene, network = VALLEY) {
     if (t.trailer) scene.remove(t.trailer.root);
   };
   for (const t of travellers) show(t);
+  /** Where each of the travellers is, to be read at any time. */
+  const places = travellers.map(t => t.root.position);
 
   /**
    * Out of sight, the next of the kinds that share a traveller's place takes over from it, driving
@@ -729,6 +736,7 @@ export function createTraffic(scene, network = VALLEY) {
     next.root.position.copy(t.root.position);
     const { n, speed } = t.line;
     onRoad(Object.assign(t, next), n, speed);
+    places[travellers.indexOf(t)] = t.root.position;
   }
   // What is solid beside the road (an obstacle index, see core/collision.js) and the posts along
   // it, for an emergency vehicle going round the car on the verge.
@@ -1649,9 +1657,25 @@ export function createTraffic(scene, network = VALLEY) {
   const colliders = [];
   const active = () => visitors.find(v => v.active);
   const moving = [];
+  // How long it is since the traffic was last moved on.
+  let owed = 0;
+
+  /** Whether nobody can see any of the traffic from where `driver` is, nor meet it soon. */
+  function unseen(driver) {
+    for (const t of everyone) {
+      if (!(t.active ?? true)) continue;
+      if (t.root.parent) return false;
+      const { x, z } = t.root.position;
+      if (Math.hypot(x - driver.x, z - driver.z) < DRAW_DISTANCE + 40) return false;
+    }
+    return !road.isNear(driver.x, driver.z, 24);
+  }
+
   return {
     /** Circles the player's car collides with. */
     colliders,
+    /** Where each of the travellers is ({ x, z }), always up to date. */
+    places,
     /** Sends a visitor out now, if the player is by the road. */
     callOut,
     /**
@@ -1665,9 +1689,13 @@ export function createTraffic(scene, network = VALLEY) {
     /**
      * Moves everyone on. `player` is the car, `blue` whether its blue lamps are on, `blockers`
      * points the traffic waits behind, `night` how dark it is and `onToot` what plays a
-     * traveller's toot.
+     * traveller's toot. With `rests`, traffic nobody can see is moved on only every UNSEEN_STEP.
      */
-    update(dt, { player: driver, blue = false, blockers = [], night, onToot = null }) {
+    update(frame, { player: driver, blue = false, blockers = [], night, onToot = null, rests = false }) {
+      owed += frame;
+      if (rests && owed < UNSEEN_STEP && unseen(driver)) return;
+      const dt = owed;
+      owed = 0;
       time += dt;
       step = dt;
       toot = onToot;

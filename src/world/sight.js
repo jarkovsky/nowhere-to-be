@@ -75,6 +75,15 @@ export function lostInHaze({ center, radius }, room = 0) {
   return thickness * reach > -Math.log(LOST);
 }
 
+const wide = new THREE.Sphere();
+
+/** Whether what lies in `sphere`, `distance` metres off, is in the view given by `frustum` or just outside its edge, and not lost in the haze. */
+export function comingIntoView(frustum, sphere, distance) {
+  wide.center.copy(sphere.center);
+  wide.radius = sphere.radius + 20 + Math.max(0, distance) * 0.2;
+  return frustum.intersectsSphere(wide) && !lostInHaze(sphere);
+}
+
 const sphere = new THREE.Sphere();
 
 /** Nearer than this, what the hills hide is still drawn: its shadow may fall into view. */
