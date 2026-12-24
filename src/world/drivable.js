@@ -20,6 +20,7 @@ import {
   islandSurface,
 } from './layout.js';
 import { stallKindAt } from './stall.js';
+import { farLandAt, farWayAt } from './farlands.js';
 import { mountainsSurface } from './mountains.js';
 import { insideMountainMine } from './mineplan.js';
 import {
@@ -43,6 +44,8 @@ function wayUnder(x, z) {
   if (onDriveway(x, z, 0.4) || onForecourt(x, z)) return 'road';
   if (ROAD.isNear(x, z, ROAD_HALF_WIDTH + 0.6) || CAMP_TRAIL.isNear(x, z, 2.6)) return 'gravel';
   if (onGravel(x, z, GRAVEL_HALF_WIDTH + 0.4)) return 'gravel';
+  const far = farWayAt(x, z, 0.4);
+  if (far) return far.kind;
   if (rockiness(x, z) > 0.5) return null;
   if (TRACKS.some(track => track.path.isNear(x, z, 2))) return 'track';
   return null;
@@ -67,7 +70,8 @@ export function surfaceUnder(x, z, from = Infinity) {
   const mountains = mountainsSurface(x, z);
   if (mountains) return mountains;
   const way = wayUnder(x, z);
-  if (snowCover(x, z) > 0.5) return highSnow(x, z) > 0.5 ? 'snow' : way ? 'packed' : 'drift';
+  // The roads to the far lands are kept open over their passes.
+  if (snowCover(x, z) > 0.5) return highSnow(x, z) > 0.5 && !farWayAt(x, z, 0.4) ? 'snow' : way ? 'packed' : 'drift';
   if (way && way !== 'track') return way;
   if (rockiness(x, z) > 0.5) return 'rock';
   // The island's cinders slow a car on its tracks as well; its lava is crawled over off them.
@@ -75,6 +79,8 @@ export function surfaceUnder(x, z, from = Infinity) {
   if (island === 'cinders') return island;
   if (way) return way;
   if (island) return island;
+  const far = farLandAt(x, z)?.surface(x, z);
+  if (far) return far;
   return patch === 'sand' ? 'sand' : 'grass';
 }
 

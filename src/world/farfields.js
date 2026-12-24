@@ -1,0 +1,240 @@
+// The far lands' ground: a grid of heights and colours for each, of its own, that joins the rest of
+// the world's grid along the border. Along the border it has the very lines the world's grid has
+// there, and its first row is the world's last one, so the two meet with no step or seam. It is only
+// worked out, or taken from the file it was worked out into ahead of time (see scripts/world.mjs and
+// loadFarFields), when something first asks how high the ground is there, so a visit that stays away
+// from a land pays nothing for it.
+import * as THREE from 'three';
+import { fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
+import { loadPack } from './compiled.js';
+import { FAR_LANDS, farLandAt, pastBorder } from './farlands.js';
+import { AXIS, GRID, gridCoordinate } from './heightfield.js';
+import { BORDER } from './landsite.js';
+
+/* global __LANDS_PACK__ */
+
+/** The size of a land's cells going out from the border: over the mountains it backs onto, inside its fence and under the mountains beyond, in metres. */
+const CELLS = { pass: 9, land: 4.5, beyond: 15 };
+/** The mountains at the border run on out into the land for this far before its own ground is all there is. */
+const BLEND = 330;
+
+/** The grid lines going out from the border as distances from it, the number in each run a multiple of four. */
+function linesOut(land) {
+  const { box, half, side } = land;
+  const deep = side === 'west' ? -BORDER - box.x0 : side === 'south' ? box.z1 - BORDER : -BORDER - box.z0;
+  const middle = side === 'west' ? -BORDER - land.x : Math.abs(land.z) - BORDER;
+  const reach = side === 'west' ? half.x : half.z;
+  const lines = [0];
+  const run = (to, cell) => {
+    const from = lines.at(-1);
+    const count = Math.max(4, Math.round((to - from) / cell / 4) * 4);
+    for (let k = 1; k <= count; k++) lines.push(from + ((to - from) * k) / count);
+  };
+  run(middle - reach - 10, CELLS.pass);
+  run(middle + reach + 10, CELLS.land);
+  run(deep, CELLS.beyond);
+  return lines;
+}
+
+/** Finds the cell a value lies in along an axis of a few evenly spaced runs: the line before it, and how far on to the next. */
+function finder(lines) {
+  const runs = [];
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const size = lines[i + 1] - lines[i];
+    const run = runs.at(-1);
+    if (run && Math.abs(run.size - size) < 1e-6) run.to = lines[i + 1];
+    else runs.push({ from: lines[i], to: lines[i + 1], start: i, size });
+  }
+  const last = lines.length - 1.000001;
+  return value => {
+    let run = runs[0];
+    for (let k = 1; k < runs.length && value > run.to; k++) run = runs[k];
+    return Math.max(0, Math.min(last, run.start + (value - run.from) / run.size));
+  };
+}
+
+/** The lines of a land's grid each way, and which of the world's own lines run on along it: nothing that takes any working out. */
+function gridOf(land) {
+  const { box, side } = land;
+  const sideways = side === 'west';
+  // Along the border, the world's own lines, whole tiles of them (see ground.js).
+  const [a, b] = sideways ? [box.z0, box.z1] : [box.x0, box.x1];
+  const first = Math.ceil(gridCoordinate(a) / 4) * 4;
+  const last = Math.floor(gridCoordinate(b) / 4) * 4;
+  const along = AXIS.slice(first, last + 1);
+  const out = linesOut(land);
+  const across = Float64Array.from(side === 'south' ? out.map(d => BORDER + d) : out.map(d => -BORDER - d).reverse());
+  const [xs, zs] = sideways ? [across, along] : [along, across];
+  // The land's box is where its grid really ends.
+  Object.assign(box, { x0: xs[0], x1: xs.at(-1), z0: zs[0], z1: zs.at(-1) });
+  /** The world's grid point on the border that the land's point (ix, iz) lies straight out from. */
+  const edge = (ix, iz) =>
+    side === 'south' ? (GRID - 1) * GRID + first + ix : side === 'north' ? first + ix : (first + iz) * GRID;
+  return { land, xs, zs, columns: xs.length, rows: zs.length, atX: finder(xs), atZ: finder(zs), edge };
+}
+
+/**
+ * The far lands' fields, given `world`, the heights of the rest of the world's grid. Each field has
+ * `heights`, and its colours once they are asked for, one to a grid point.
+ */
+class FarField {
+  constructor(land, world) {
+    Object.assign(this, gridOf(land));
+    this.world = world;
+    this.given = null;
+    this.made = null;
+    this.shades = null;
+  }
+
+  get heights() {
+    this.made ??= this.given?.heights ?? this.lay();
+    return this.made;
+  }
+
+  /** Works out how high every point lies: the land's own ground, the mountains at the border running on into it, and its ways cut into it. */
+  lay() {
+    const { land, xs, zs, columns, rows, world } = this;
+    const heights = new Float32Array(columns * rows);
+    for (let iz = 0; iz < rows; iz++) {
+      for (let ix = 0; ix < columns; ix++) {
+        const [x, z] = [xs[ix], zs[iz]];
+        const edge = world[this.edge(ix, iz)];
+        const away = land.beyond(x, z);
+        let h = edge;
+        if (away > 0) {
+          // Crags on the way down, so the mountains don't come down in one smooth sheet.
+          const crags = (fractalNoise(x / 58, z / 58, 2, 4051) - 0.5) * 46 * smoothstep(away, 0, 40);
+          const own = land.lie(x, z);
+          const down = 1 - smoothstep(away, 0, BLEND);
+          h = land.laid(x, z, own + Math.max(0, edge - own + crags * Math.min(1, (edge - own) / 120)) * down);
+        }
+        heights[iz * columns + ix] = h;
+      }
+    }
+    return heights;
+  }
+
+  /** How high the ground is at a point: the cells are split as the world's are (see heightSampler). */
+  height(x, z) {
+    const { heights, columns } = this;
+    const gx = this.atX(x);
+    const gz = this.atZ(z);
+    const ix = Math.floor(gx);
+    const iz = Math.floor(gz);
+    const [u, v] = [gx - ix, gz - iz];
+    const i = iz * columns + ix;
+    const a = heights[i];
+    const b = heights[i + 1];
+    const c = heights[i + columns];
+    const d = heights[i + columns + 1];
+    return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  }
+
+  /** Which way the ground faces at a grid point, into `out`. Along the border it is the world's own side of it that counts. */
+  normal(ix, iz, out) {
+    const { heights, columns, rows, xs, zs, land, world } = this;
+    const [x0, x1] = [Math.max(0, ix - 1), Math.min(columns - 1, ix + 1)];
+    const [z0, z1] = [Math.max(0, iz - 1), Math.min(rows - 1, iz + 1)];
+    let dx = (heights[iz * columns + x1] - heights[iz * columns + x0]) / (xs[x1] - xs[x0]);
+    let dz = (heights[z1 * columns + ix] - heights[z0 * columns + ix]) / (zs[z1] - zs[z0]);
+    if (land.beyond(xs[ix], zs[iz]) <= 0) {
+      const edge = this.edge(ix, iz);
+      if (land.side === 'south') dz = (world[edge] - world[edge - GRID]) / (AXIS[GRID - 1] - AXIS[GRID - 2]);
+      else if (land.side === 'north') dz = (world[edge + GRID] - world[edge]) / (AXIS[1] - AXIS[0]);
+      else dx = (world[edge + 1] - world[edge]) / (AXIS[1] - AXIS[0]);
+    }
+    return out.set(-dx, 1, -dz).normalize();
+  }
+
+  /**
+   * The colour of every grid point, as the world's are kept: RGBA bytes with how grassy it is in the
+   * alpha. `world()` gives the rest of the world's (see groundColors), which it starts from at the
+   * border, and `snowAt(x, z, h)` how snowy the ground is.
+   */
+  colors(world, snowAt) {
+    this.shades ??= this.given?.colors ?? this.shade(world(), snowAt);
+    return this.shades;
+  }
+
+  shade(world, snowAt) {
+    const { land, xs, zs, columns, rows, heights } = this;
+    const colors = new Uint8Array(columns * rows * 4);
+    const normal = new THREE.Vector3();
+    const tone = new THREE.Color();
+    const stone = new THREE.Color();
+    for (let iz = 0; iz < rows; iz++) {
+      for (let ix = 0; ix < columns; ix++) {
+        const [x, z] = [xs[ix], zs[iz]];
+        const i = iz * columns + ix;
+        const h = heights[i];
+        const up = this.normal(ix, iz, normal).y;
+        let grass = land.color(x, z, h, up, tone);
+        // Bare rock where it is steep and high up, and snow above that.
+        stone.copy(ROCK).lerp(ALPINE, valueNoise(x / 9, z / 11, 4057));
+        const steep = smoothstep(up, 0.86, 0.68);
+        const high = smoothstep(h, land.level + 55, land.level + 90) * 0.7;
+        tone.lerp(stone, Math.max(steep * 0.9, high));
+        grass *= (1 - steep) * (1 - high);
+        const snow = snowAt(x, z, h) * smoothstep(up, 0.52, 0.76);
+        tone.lerp(SNOW, snow);
+        grass *= 1 - snow;
+        const way = land.wayAt(x, z, 1);
+        if (way) grass = 0;
+        tone.multiplyScalar(0.97 + valueNoise(x / 1.7, z / 1.7, 4073) * 0.06);
+        // The colours at the border fade out over the mountains behind it.
+        const own = smoothstep(land.beyond(x, z), 0, 130);
+        const edge = this.edge(ix, iz) * 4;
+        [tone.r, tone.g, tone.b, grass].forEach((value, k) => {
+          colors[i * 4 + k] = Math.round(lerp(world[edge + k], Math.max(0, Math.min(1, value)) * 255, own));
+        });
+      }
+    }
+    return colors;
+  }
+}
+
+const ROCK = new THREE.Color('#8f9097');
+const ALPINE = new THREE.Color('#a4a1a0');
+const SNOW = new THREE.Color('#eef1ea');
+
+/** The far lands' fields by land, once terrain.js has opened them. */
+const fields = new Map();
+
+/** Opens the far lands' fields onto the rest of the world's heights. Nothing is worked out yet. */
+export function openFarFields(world) {
+  for (const land of FAR_LANDS) fields.set(land, new FarField(land, world));
+}
+
+export const farField = land => fields.get(land);
+
+/** The height of a far land's ground at a point past the border, or null where there is none. */
+export function farHeight(x, z) {
+  if (!pastBorder(x, z)) return null;
+  const land = farLandAt(x, z);
+  return land ? fields.get(land).height(x, z) : null;
+}
+
+/** Everything the far lands' fields hold, to be kept in a file (see scripts/world.mjs). */
+export const packFarFields = (world, snowAt) =>
+  Object.fromEntries(
+    FAR_LANDS.map(land => {
+      const field = fields.get(land);
+      return [land.id, { heights: field.heights, colors: field.colors(world, snowAt) }];
+    }),
+  );
+
+let loading = null;
+/**
+ * Fetches the far lands' ground as it was worked out ahead of time, once: the game asks for it when
+ * everything else is built. A land that is wanted before it is here is worked out there and then.
+ */
+export function loadFarFields() {
+  loading ??= loadPack(typeof __LANDS_PACK__ === 'undefined' ? null : __LANDS_PACK__).then(pack => {
+    for (const land of FAR_LANDS) {
+      const field = fields.get(land);
+      const given = pack?.[land.id];
+      if (given?.heights.length === field.columns * field.rows) field.given = given;
+    }
+  });
+  return loading;
+}

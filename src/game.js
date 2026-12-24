@@ -86,6 +86,7 @@ import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './
 import { insideMountainMine } from './world/mineplan.js';
 import { createWake } from './world/wake.js';
 import { createWildlife } from './world/wildlife.js';
+import { createFarLands } from './world/farbuild.js';
 import { createLater } from './world/later.js';
 import { createTrailers } from './world/trailers.js';
 import { createCargoWorld } from './world/cargo.js';
@@ -176,6 +177,16 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const obstacles = [...scenery.obstacles];
   const landmarks = await buildLandmarksInSlices(scene, obstacles, stage, later);
   await stage('landmarks');
+  // The lands out past the mountains, each built only as the car comes near it (see world/farbuild.js).
+  const farLands = createFarLands(scene, {
+    built: (root, added, land) => {
+      builtLater(root, added);
+      land.anchors?.forEach(winch.addAnchor);
+    },
+    occluders: landmarks.occluders,
+    roofs: landmarks.roofs,
+    shelters: landmarks.shelters,
+  });
   const atmosphere = createAtmosphere(scene, sun, ambient);
   const surfaces = createSurfaces(scene, sound, {
     cropAt: landmarks.cropAt,
@@ -488,12 +499,14 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
    * every fourth frame, so that its frames keep coming, though the places take longer to be built.
    */
   function buildLater(began) {
-    if (!later.count() || performance.now() < playedAt + SETTLING) return;
+    if (performance.now() < playedAt + SETTLING) return;
+    if (!later.count() && !farLands.waiting(state.x, state.z)) return;
     const spent = performance.now() - began;
     if (mode === 'driving' && spent > 10 && ++unbuilt < 4) return;
     unbuilt = 0;
     const budget = mode === 'driving' ? clamp(12 - spent, 2, 6) : clamp(26 - spent, 4, 16);
-    later.step(state.x, state.z, budget);
+    if (later.count()) later.step(state.x, state.z, budget);
+    else farLands.step(state.x, state.z, budget);
   }
 
   /** The places built after the start whose shaders are still being compiled (see builtLater). */
@@ -579,6 +592,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     const arrival = arrivalAt(place);
     // Whatever far from the start is still to be built is built first, so it is all there on arrival.
     later.all(arrival.x, arrival.z);
+    farLands.near(arrival.x, arrival.z);
     moveCar(arrival);
     friends.moved();
     controls.clear();
@@ -1252,6 +1266,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         ...planes.colliders,
         ...landmarks.crossing.colliders(),
         ...landmarks.footline.colliders(),
+        ...farLands.colliders,
         ...landmarks.machines,
         ...mudHole.colliders,
         ...stranded.colliders,
@@ -1491,12 +1506,14 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     chase.update(dt, carView(), cameraOptions());
     // A place far from the start that the camera has come near is built at once, if it is still waiting.
     if (later.count()) later.near(camera.position.x, camera.position.z);
+    farLands.near(camera.position.x, camera.position.z);
     minimap.update(now);
     // After the camera has moved, so the scenery around it is filled in for where it is now, and
     // the landmarks out of its view are left out of the frame, as is what the haze hides.
     lookThroughHaze(scene.fog.density, camera);
     scenery.update(dt, camera, sun);
     landmarks.show(camera);
+    farLands.update(dt, camera, sun, { player: driving ? state : null, night });
 
     sound.update({
       speed: driving ? state.speed : 0,
@@ -1605,6 +1622,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         ferry: ferry.getState(),
         pumps: pumps.getState(),
         winch: winch.getState(),
+        farLands: farLands.getState(),
         map: mapView.getState(),
         minimap: minimap.getState(),
         tilt: tilt.getState(),
@@ -1650,6 +1668,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       },
       teleport(x, z, heading = state.heading) {
         later.all(x, z);
+        farLands.near(x, z);
         cargo.settle();
         placeRide(ride, { x, z, heading });
         updateCarModel(0);
