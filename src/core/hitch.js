@@ -3,9 +3,10 @@
 //
 // A trailer stands in a bay with its drawbar pointing the way a car is to leave. A car that comes
 // near gets a ring on the ground just ahead of the drawbar, and a car whose middle comes into the
-// ring, facing roughly the way the trailer does, slowly enough, takes the trailer on: the drawbar
-// swings onto the car's tow ball, and the trailer follows it (see trailer.js). A car on cruise is
-// eased down as it comes into the ring, so one that never touches the brake still hitches.
+// ring, facing roughly the way the trailer does, slowly enough, takes the trailer on once it is as
+// near the middle as it comes: the drawbar swings onto the car's tow ball, and the trailer follows
+// it (see trailer.js). A car heading for the ring is eased down and drawn into it (see stops.js), so
+// one that never touches the brake still hitches.
 //
 // Most trailers are for one place, marked while it is hitched with a ring of its own: a car that
 // comes into that unhitches it, and the trailer is left there, to do what it is for. One that
@@ -23,7 +24,7 @@ import { angleDelta, clamp, lerp, smoothstep } from './math.js';
 /** How far off the car is when a trailer's ring first shows, in metres. */
 export const SEEN = 30;
 /** The ring's radius, round where the car's middle should be, in metres. */
-export const RING = 2.6;
+export const RING = 4.2;
 /** How far ahead of the drawbar's tip the tow ball comes to rest, in metres. */
 export const BALL_GAP = 0.9;
 /** The most the car's heading may differ from the trailer's for it to hitch, in radians. */
@@ -38,13 +39,16 @@ export const TAP_REACH = 10;
 /** How far off the car must have gone for a fresh trailer to stand in an empty bay, in metres. */
 export const REFILL = 400;
 /** The ring a delivery is made in, and how fast the car may be going to make it. */
-export const DELIVERY_RING = 3.4;
+export const DELIVERY_RING = 4.6;
 export const DELIVERY_SPEED = 2.6;
 /** How near a bay's middle the car must stop to leave a trailer there, and for how long. */
 export const BAY_REACH = 5;
 export const BAY_WAIT = 0.8;
 /** The speed the car is eased down to for its trailer to be let go, in metres a second. */
 export const LET_GO_SPEED = 0.8;
+/** This near a ring's middle, or slower than this, the car needn't come any nearer. */
+const MIDDLE = 1;
+const STILL = 0.4;
 /** How far the car must go from the middle of a trailer's ring before it can hitch it again, once left. */
 const CLEAR = RING + 2;
 /** How long the drawbar takes to swing onto the ball at the least, and how fast it moves, as metres a second. */
@@ -116,6 +120,8 @@ export function createTrailerSet(specs, { full = () => 1 } = {}) {
     mark: null,
     /** How fast the car may go just now, for it to be eased down into a ring, or Infinity. */
     cap: Infinity,
+    /** The ring the car was near last step, and how far it was from its middle. */
+    near: { ring: null, distance: Infinity },
     /** What happened in the last step, to be told of: { type: 'hitched' | 'left' | 'delivered', entity }. */
     events: [],
     /** Whether the trailer on the car is to be let go as soon as the car is down to a crawl. */
@@ -208,6 +214,16 @@ function deliver(set, entity) {
   set.events.push({ type: 'delivered', entity });
 }
 
+/**
+ * Whether the car, `distance` from the middle of `ring` (whatever stands for it), is as near as it
+ * comes: at the middle, stopped, or no nearer than last step. `last` keeps what it was then.
+ */
+export function nearest(last, ring, distance, speed) {
+  const closing = last.ring === ring && distance < last.distance - 1e-4;
+  Object.assign(last, { ring, distance });
+  return !closing || distance < MIDDLE || Math.abs(speed) < STILL;
+}
+
 /** Whether the car's middle is in the ring at `stop` and goes slowly enough, whichever way it faces. */
 function arrived(car, stop, radius) {
   return Math.hypot(car.x - stop.x, car.z - stop.z) < radius && Math.abs(car.speed) < DELIVERY_SPEED;
@@ -236,9 +252,10 @@ const allowed = (distance, radius) => EASE_LEAST + 0.9 * Math.max(0, distance - 
  * Moves everything on `dt` seconds with the car at `car` ({ x, z, heading, speed, back }: where it
  * is, and how far behind its middle its tow ball is). `active` is false while the car isn't being
  * driven, and `lorry` for the one vehicle that has a trailer of its own and can't hitch one.
- * What happened is in `set.events`, cleared at the start of each step.
+ * `eased` is false where the car is eased into the rings by stops.js, as in the game. What happened
+ * is in `set.events`, cleared at the start of each step.
  */
-export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}) {
+export function stepTrailers(set, dt, car, { active = true, lorry = false, eased = true } = {}) {
   set.events.length = 0;
   set.clock += dt;
   set.cap = Infinity;
@@ -287,12 +304,12 @@ export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}
         else set.cap = LET_GO_SPEED;
         return set;
       }
-      if (stop && arrived(car, stop, DELIVERY_RING)) {
+      const distance = stop ? Math.hypot(car.x - stop.x, car.z - stop.z) : Infinity;
+      if (stop && nearest(set.near, stop, distance, car.speed) && arrived(car, stop, DELIVERY_RING)) {
         deliver(set, towing);
         return set;
       }
-      const distance = stop ? Math.hypot(car.x - stop.x, car.z - stop.z) : Infinity;
-      if (distance < EASE_REACH + DELIVERY_RING) set.cap = Math.min(set.cap, allowed(distance, DELIVERY_RING));
+      if (eased && distance < EASE_REACH + DELIVERY_RING) set.cap = Math.min(set.cap, allowed(distance, DELIVERY_RING));
       // Stopped in any bay it has driven into since it was hitched, it is left there.
       const bay = set.specs.find(other => Math.hypot(car.x - other.bay.x, car.z - other.bay.z) < BAY_REACH);
       if (!bay) set.outOfBay = true;
@@ -328,8 +345,8 @@ export function stepTrailers(set, dt, car, { active = true, lorry = false } = {}
   };
   // Heading roughly its way, the car comes down to a gentle pace as it nears the ring.
   const alike = Math.abs(angleDelta(car.heading, entity.state.heading)) < FACING * 1.4;
-  if (alike && distance < EASE_REACH + RING) set.cap = allowed(distance, RING);
-  if (inRing(entity, car)) take(set, entity, car);
+  if (eased && alike && distance < EASE_REACH + RING) set.cap = allowed(distance, RING);
+  if (nearest(set.near, entity, distance, car.speed) && inRing(entity, car)) take(set, entity, car);
   return set;
 }
 

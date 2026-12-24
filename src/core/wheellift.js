@@ -419,7 +419,8 @@ export function putOnLift(set, job, truck, cradle) {
  * `workshops` and `scrapyards` are the rings cars are taken to ({ x, z }), `obstacles` an obstacle
  * index with `level` the truck's height and `climb` the tallest rock it rides over, for a car on
  * the lift to swing clear of, and `exit(job, bay)` the way a mended car drives off from where it
- * stands (a path). `active` is false while the truck isn't being driven.
+ * stands (a path). `active` is false while the truck isn't being driven, and `eased` where it is
+ * eased into the rings by stops.js, as in the game.
  */
 export function stepJobs(set, dt, truck, options = {}) {
   const {
@@ -427,6 +428,7 @@ export function stepJobs(set, dt, truck, options = {}) {
     hook: hookBack,
     free = true,
     active = true,
+    eased = true,
     workshops = [],
     scrapyards = [],
     exit = null,
@@ -526,7 +528,8 @@ export function stepJobs(set, dt, truck, options = {}) {
         if (!set.bay) break;
         // Into the ring at a workshop or the scrapyard: eased down, and set down once stopped there.
         const distance = Math.hypot(truck.x - set.bay.x, truck.z - set.bay.z);
-        if (distance < EASE_REACH + RING) set.cap = Math.min(set.cap, EASE_LEAST + 0.9 * Math.max(0, distance - RING));
+        if (eased && distance < EASE_REACH + RING)
+          set.cap = Math.min(set.cap, EASE_LEAST + 0.9 * Math.max(0, distance - RING));
         set.ringed = distance < RING && Math.abs(truck.speed) < RING_SPEED ? set.ringed + dt : 0;
         if (set.ringed > RING_TIME) {
           Object.assign(job, { status: 'lowering', time: 0, delivered: set.bay });
