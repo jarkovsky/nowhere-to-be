@@ -263,15 +263,16 @@ test('the police yard and the hospital forecourt each have a clear paved bay, bi
   }
 });
 
-test('a police car and an ambulance stopped in their bays park up there, and the police station and the hospital answer them', () => {
+test('a police car, an ambulance and a rapid-response car stopped in their bays park up there, and the police station and the hospital answer them', () => {
   for (const [vehicle, bay, place] of [
     ['police', policeBay, 'newtown-police'],
     ['ambulance', ambulanceBay, 'newtown-hospital'],
+    ['rv', ambulanceBay, 'newtown-hospital'],
   ]) {
     const { arrow, ...base } = baseOf(BASES, vehicle);
     assert.deepEqual(base, { vehicle, place, ...bay });
     // Under the canopy, the arrow bobs clear over it.
-    if (vehicle === 'ambulance') assert.ok(arrow - 0.45 - 0.75 > NEWTOWN.hospital.canopy.height + 0.5);
+    if (vehicle !== 'police') assert.ok(arrow - 0.45 - 0.75 > NEWTOWN.hospital.canopy.height + 0.5);
     const park = createParkUp(BASES);
     const events = [];
     for (let t = 0; t < 2; t += STEP) events.push(stepParkUp(park, vehicle, { x: bay.x, z: bay.z, speed: 0 }, STEP));
@@ -323,6 +324,11 @@ test('a police car and an ambulance stopped in their bays park up there, and the
   const [fx, fz] = [-Math.sin(ambulanceBay.heading), -Math.cos(ambulanceBay.heading)];
   const [dx, dz] = [paramedic.x - ambulanceBay.x, paramedic.z - ambulanceBay.z];
   assert.ok(Math.abs(dx * fz - dz * fx) > 1.75 + 2, 'clear of the bay');
+  // The rapid-response car in the same bay is answered just the same.
+  station.setResponder('rv');
+  seen = run(1);
+  assert.equal(seen.at(-1).out, 1);
+  assert.equal(seen.at(-1).lamps.ambulance, 1);
   // Gone again, the paramedic goes back in and the lamps go out.
   station.setResponder(null);
   seen = run(8);
