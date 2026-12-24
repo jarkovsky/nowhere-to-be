@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONNECTORS, LOFOTEN, JETTY, LOOKOUTS, OUTER_ROAD, ROAD, TRACKS } from '../src/world/layout.js';
+import { FAR_LANDS } from '../src/world/farlands.js';
 import { terrainHeight, isDriveable } from '../src/world/terrain.js';
 import { STILL_TIME, asksToMove, createViews, lookoutAt } from '../src/core/views.js';
 
@@ -11,10 +12,11 @@ const roads = [
   ...CONNECTORS.map(c => c.path),
   ...TRACKS.map(t => t.path),
   ...Object.values(LOFOTEN.roads).map(r => r.path ?? r),
+  ...FAR_LANDS.flatMap(land => land.ways.map(way => way.path)),
 ];
 
 test('every lookout is on dry ground, on or right beside a road or track', () => {
-  assert.ok(LOOKOUTS.length >= 6 && LOOKOUTS.length <= 16);
+  assert.ok(LOOKOUTS.length >= 6 && LOOKOUTS.length <= 20);
   for (const spot of LOOKOUTS) {
     // The jetty is driven out along from its root on the shore, so that is where the road is measured to.
     const [x, z] = spot.id === 'jetty' ? [JETTY.x, JETTY.z + 2] : [spot.x, spot.z];
