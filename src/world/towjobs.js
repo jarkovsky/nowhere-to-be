@@ -272,9 +272,10 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
     /**
      * Moves things on after the truck has been driven for the step. `state` is the car's driving
      * state and `car` the car (for its tow truck fittings). `free` is false while the truck can't
-     * take a car up, `obstacles` the obstacle index the car on the lift swings clear of.
+     * take a car up, `obstacles` the obstacle index the car on the lift swings clear of. `eased` is
+     * as for stepJobs.
      */
-    update(dt, state, car, { active = true, free = true, obstacles = null } = {}) {
+    update(dt, state, car, { active = true, free = true, obstacles = null, eased = true } = {}) {
       clock += dt;
       towTruck = Boolean(car.spec.lift);
       const lift = towTruck && !car.trailer;
@@ -284,6 +285,7 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
         hook: lift ? car.spec.boom.hook[2] : undefined,
         free,
         active,
+        eased,
         workshops: TOW_WORKSHOPS,
         scrapyards,
         exit,

@@ -47,6 +47,17 @@ export function nearestWay(x, z) {
   return best;
 }
 
+/** Whether the way `path` joins another where it ends (or, with `end` false, where it begins), so that it goes on there. */
+const joining = new Map();
+export function joins(path, end) {
+  if (path.closed) return true;
+  if (!joining.has(path)) {
+    const meets = ({ x, z }) => WAYS.some(other => other !== path && other.nearest(x, z).distance < 6);
+    joining.set(path, { begin: meets(path.at(0)), end: meets(path.at(path.length)) });
+  }
+  return joining.get(path)[end ? 'end' : 'begin'];
+}
+
 /** The steepest ground, as rise over run, a car is put on. */
 const GENTLE = 0.25;
 

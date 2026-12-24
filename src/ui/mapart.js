@@ -749,9 +749,18 @@ export const STRANDED_MARK = { ...HELP_PICTURES.ditch, shown: false, x: 0, z: 0 
 /** Where a broken-down car being towed is to go, while it is on the rope: the nearest workshop. */
 export const WORKSHOP_MARK = { ...WORKSHOP_PICTURE, shown: false, x: 0, z: 0 };
 
+const AMBULANCE_STATION = {
+  id: 'base-ambulance',
+  name: 'Ambulance station',
+  color: '#2b8a48',
+  d: 'M3.5 20.5V8.2L12 3.8l8.5 4.4v12.3ZM9.6 20.5v-3.8h4.8v3.8',
+  solid: 'M11 9h2v1.9h1.9v2H13v1.9h-2v-1.9H9.1v-2H11Z',
+};
+
 /**
  * The pictures for the first responders' bases (see world/bases.js): a police station with the
- * police star over its door, and an ambulance station with a cross. The fire station is one of
+ * police star over its door, and an ambulance station with a cross, for the ambulance and the
+ * rapid-response car. The fire station is one of
  * the places already.
  */
 export const BASE_PICTURES = {
@@ -762,13 +771,7 @@ export const BASE_PICTURES = {
     d: 'M3.5 20.5V8.2L12 3.8l8.5 4.4v12.3ZM9.6 20.5v-3.8h4.8v3.8',
     solid: 'M12 9.3 12.8 11.3 14.9 11.4 13.2 12.8 13.8 14.9 12 13.7 10.2 14.9 10.8 12.8 9.1 11.4 11.2 11.3Z',
   },
-  ambulance: {
-    id: 'base-ambulance',
-    name: 'Ambulance station',
-    color: '#2b8a48',
-    d: 'M3.5 20.5V8.2L12 3.8l8.5 4.4v12.3ZM9.6 20.5v-3.8h4.8v3.8',
-    solid: 'M11 9h2v1.9h1.9v2H13v1.9h-2v-1.9H9.1v-2H11Z',
-  },
+  ambulance: AMBULANCE_STATION,
 };
 
 /**
@@ -776,9 +779,9 @@ export const BASE_PICTURES = {
  * which the game keeps up to date. A base at a place on the map (`place`, its id) shows in that
  * place's picture's stead.
  */
-export const BASE_MARKS = BASES.filter(base => BASE_PICTURES[base.vehicle]).map(base => ({
-  ...BASE_PICTURES[base.vehicle],
-  vehicle: base.vehicle,
+export const BASE_MARKS = BASES.filter(base => BASE_PICTURES[base.vehicles[0]]).map(base => ({
+  ...BASE_PICTURES[base.vehicles[0]],
+  vehicles: base.vehicles,
   place: base.place ?? null,
   shown: false,
   x: base.x,

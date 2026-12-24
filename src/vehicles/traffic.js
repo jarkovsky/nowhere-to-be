@@ -124,8 +124,10 @@ function responder(name) {
     [spec.brakeLights, '#ad3f28'],
     [spec.reverseLights, '#d9d8cc'],
   ]) {
-    for (const side of [-1, 1])
-      parts.add(new THREE.BoxGeometry(...lamps.size, 0.06), color, { ...lamps, x: side * lamps.x });
+    if (lamps.shape) parts.add(lamps.shape, color);
+    else
+      for (const side of [-1, 1])
+        parts.add(new THREE.BoxGeometry(...lamps.size, 0.06), color, { ...lamps, x: side * lamps.x });
   }
   if (spec.monitor) {
     const { at, base, barrel, pivot } = spec.monitor;
@@ -157,6 +159,8 @@ function responder(name) {
     lampY: headlamps.y - 0.06,
     lampZ: headlamps.z - middle,
     lampSize: headlamps.square ? headlamps.size : [headlamps.radius * 2, headlamps.radius * 2],
+    // Lamps that lie on the body in a shape of their own.
+    lampShape: headlamps.shape?.clone().translate(0, -0.06, -middle),
     beacons: spec.blue.map(([x, y, z, ...rest]) => [x, y - 0.06, z - middle, ...rest]),
   };
 }
@@ -177,6 +181,11 @@ export function fireEngine() {
 /** A Czech police car, as the garage's: a silver SUV with blue and yellow-green blocks along its sides and a light bar. */
 export function policeCar() {
   return responder('police');
+}
+
+/** A rapid-response car of the Czech emergency service, as the garage's: the same SUV in sulphur yellow with green chequers. */
+export function rapidResponse() {
+  return responder('rv');
 }
 
 /** A wide, low army off-roader in olive green, with a canvas cover over the back. */
@@ -296,7 +305,8 @@ export function createVehicle(model) {
   // The lamps and the blue lights are on the body, so they dip and lean with it.
   const lamps = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0.2 });
   const lampX = model.lampX ?? 0.7;
-  for (const x of [-lampX, lampX]) {
+  if (model.lampShape) body.add(new THREE.Mesh(model.lampShape, lamps));
+  for (const x of model.lampShape ? [] : [-lampX, lampX]) {
     const lamp = new THREE.Mesh(new THREE.BoxGeometry(...(model.lampSize ?? [0.3, 0.22]), 0.06), lamps);
     lamp.position.set(x, model.lampY ?? 1.2, model.lampZ ?? -model.length / 2 - 0.01);
     body.add(lamp);
@@ -411,6 +421,7 @@ export const VALLEY = {
   ],
   visitors: [
     { model: ambulance, kind: 'ambulance', cruise: 12, emergency: true },
+    { model: rapidResponse, kind: 'rv', cruise: 12, emergency: true },
     { model: policeCar, kind: 'police', cruise: 12, emergency: true },
     { model: fireEngine, kind: 'fireengine', cruise: 11, emergency: true },
     { model: armyCar, kind: 'army', cruise: 9 },

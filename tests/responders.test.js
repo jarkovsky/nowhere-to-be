@@ -21,9 +21,9 @@ function memoryStorage() {
   return { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };
 }
 
-test('the police car, the ambulance and the fire engine are in the garage, last, and can be chosen', () => {
-  assert.deepEqual(VEHICLES.slice(-3), ['police', 'ambulance', 'fireengine']);
-  assert.deepEqual(RESPONDERS, ['police', 'ambulance', 'fireengine']);
+test('the police car, the ambulance, the fire engine and the rapid-response car are in the garage, last, and can be chosen', () => {
+  assert.deepEqual(VEHICLES.slice(-4), ['police', 'ambulance', 'fireengine', 'rv']);
+  assert.deepEqual(RESPONDERS, ['police', 'ambulance', 'fireengine', 'rv']);
   const storage = memoryStorage();
   const journal = createJournal(storage);
   journal.save({ color: 'berry' });
@@ -288,20 +288,27 @@ test('standing still with its blue lamps on, the car is not waited for for long'
 test('the bases are one line each, for a first responder, and the fire engine parks at the village fire station', () => {
   assert.ok(BASES.length >= 1);
   for (const base of BASES) {
-    assert.ok(RESPONDERS.includes(base.vehicle), base.vehicle);
-    for (const key of ['x', 'z', 'heading']) assert.ok(Number.isFinite(base[key]), `${base.vehicle}: ${key}`);
+    assert.ok(base.vehicles.length > 0);
+    for (const vehicle of base.vehicles) assert.ok(RESPONDERS.includes(vehicle), vehicle);
+    for (const key of ['x', 'z', 'heading']) assert.ok(Number.isFinite(base[key]), `${base.vehicles}: ${key}`);
   }
-  assert.deepEqual(baseOf(BASES, 'fireengine'), { vehicle: 'fireengine', ...FIRE_STATION_BAY });
+  const { door, ...station } = baseOf(BASES, 'fireengine');
+  assert.deepEqual(station, { vehicles: ['fireengine'], ...FIRE_STATION_BAY });
+  assert.ok(Math.hypot(door.x - station.x, door.z - station.z) < 8, 'it answers from its doors');
+  // A base may have several vehicles.
+  const shared = [{ vehicles: ['ambulance', 'pickup'], x: 0, z: 0, heading: 0 }];
+  assert.equal(baseOf(shared, 'pickup'), shared[0]);
+  assert.equal(baseOf(shared, 'police'), null);
   assert.equal(baseOf(BASES, 'offroader'), null);
   // Only bases away from the places on the map have pictures of their own.
-  assert.ok(BASE_MARKS.every(mark => mark.vehicle !== 'fireengine' && mark.shown === false));
+  assert.ok(BASE_MARKS.every(mark => !mark.vehicles.includes('fireengine') && mark.shown === false));
 });
 
 /** Steps the parking `seconds` long with the car at (x, z) going at `speed`. */
-function hold(park, vehicle, at, seconds, going = false) {
+function hold(park, vehicle, at, seconds, input = {}) {
   const events = [];
   for (let time = 0; time < seconds; time += 1 / 30) {
-    const event = stepParkUp(park, vehicle, at, 1 / 30, going);
+    const event = stepParkUp(park, vehicle, at, 1 / 30, input);
     if (event) events.push(event);
   }
   return events;
@@ -310,8 +317,8 @@ function hold(park, vehicle, at, seconds, going = false) {
 test('stopped in the ring at its base, a first responder parks up, and driving off undoes it', () => {
   // A police station's bay, as one line adds one.
   const bays = [
-    { vehicle: 'police', x: 120, z: -40, heading: 0.5 },
-    { vehicle: 'ambulance', x: -300, z: 80, heading: 2 },
+    { vehicles: ['police'], x: 120, z: -40, heading: 0.5 },
+    { vehicles: ['ambulance'], x: -300, z: 80, heading: 2 },
   ];
   for (const vehicle of RESPONDERS) {
     const park = createParkUp([...BASES, ...bays]);
@@ -320,21 +327,32 @@ test('stopped in the ring at its base, a first responder parks up, and driving o
     assert.deepEqual(hold(park, vehicle, { x: base.x, z: base.z, speed: 6 }, 3), [], `${vehicle} drives through`);
     // Another vehicle stopped in the ring does not park either.
     assert.deepEqual(hold(park, 'offroader', { x: base.x, z: base.z, speed: 0 }, 3), []);
-    // Some other responder's base is not its own.
-    const other = RESPONDERS.find(name => name !== vehicle);
+    // Some other responder's base is not its own; the ambulance and the rapid-response car share the hospital.
+    const other = RESPONDERS.find(name => {
+      const theirs = baseOf(park.bases, name);
+      return Math.hypot(theirs.x - base.x, theirs.z - base.z) > BASE_RING;
+    });
     assert.deepEqual(hold(park, other, { x: base.x, z: base.z, speed: 0 }, 3), []);
     // Rolling to a stop near the edge of the ring, it parks.
     const at = { x: base.x + BASE_RING - 0.5, z: base.z, speed: 0.4 };
-    assert.deepEqual(hold(park, vehicle, at, 0.5), [], 'not straight away');
+    assert.deepEqual(hold(park, vehicle, at, 0.3), [], 'not straight away');
     assert.deepEqual(hold(park, vehicle, at, 1), ['parked'], `${vehicle} parks`);
     assert.equal(park.parked, base);
     assert.deepEqual(hold(park, vehicle, { ...at, speed: 0 }, 5), [], 'and stays parked');
     // A pedal down, it leaves.
-    assert.deepEqual(hold(park, vehicle, { ...at, speed: 0 }, 0.1, true), ['left'], 'a pedal down, it goes');
+    assert.deepEqual(
+      hold(park, vehicle, { ...at, speed: 0 }, 0.1, { forward: true }),
+      ['left'],
+      'a pedal down, it goes',
+    );
     assert.equal(park.parked, null);
+    // Let go, it does not park again until it has been out of the ring.
+    assert.deepEqual(hold(park, vehicle, { ...at, speed: 0 }, 3), [], 'not caught again');
+    const outside = { ...at, x: base.x + BASE_RING + 1 };
+    hold(park, vehicle, outside, 0.1);
     // Parked again, it leaves as it drives out of the ring or another vehicle is chosen.
     hold(park, vehicle, at, 1);
-    assert.deepEqual(hold(park, vehicle, { ...at, x: base.x + BASE_RING + 1 }, 0.1), ['left']);
+    assert.deepEqual(hold(park, vehicle, outside, 0.1), ['left']);
     hold(park, vehicle, at, 1);
     assert.deepEqual(hold(park, 'offroader', at, 0.1), ['left']);
   }
@@ -347,7 +365,11 @@ test("while the fire engine is driven, the village's own is out and nothing of i
   const index = createObstacleIndex(obstacles);
   const { x, z } = FIRE_STATION_BAY;
   const near = () => [...index.near(x, z, 0.5)].filter(obstacle => penetration(x, z, 0.5, obstacle)).length;
-  assert.deepEqual(village.getState(), { engine: true, door: 0 });
+  const state = () => {
+    const { engine, door, answer } = village.getState();
+    return { engine, door, out: answer.out };
+  };
+  assert.deepEqual(state(), { engine: true, door: 0, out: 0 });
   assert.ok(near() > 0, 'its engine stands in the bay');
   village.setResponder(true, false);
   assert.equal(village.getState().engine, false, 'out while the player drives one');
@@ -355,8 +377,9 @@ test("while the fire engine is driven, the village's own is out and nothing of i
   village.setResponder(true, true);
   for (let time = 0; time < 4; time += 1 / 30) village.update(1 / 30);
   assert.equal(village.getState().door, 1, 'the door rolls up for the player parked there');
+  assert.ok(village.getState().answer.wave > 0.5, 'and a firefighter comes out waving');
   village.setResponder(false, false);
-  for (let time = 0; time < 4; time += 1 / 30) village.update(1 / 30);
-  assert.deepEqual(village.getState(), { engine: true, door: 0 }, 'back again after');
+  for (let time = 0; time < 6; time += 1 / 30) village.update(1 / 30);
+  assert.deepEqual(state(), { engine: true, door: 0, out: 0 }, 'back again after');
   assert.ok(near() > 0);
 });

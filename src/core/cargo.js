@@ -12,8 +12,9 @@
 // have a ring on the ground beside them for a car with room for that kind: a car that stops in the
 // ring, or comes into it slowly, is held while the pieces hop on, as many as it has room for. Where
 // a site has a machine, an excavator by its heap, the machine loads the car instead, a bucketful at
-// a time. A site never runs out; a pile gives what it has and goes once it is empty. A car on cruise
-// is eased down into a ring it is heading for, as for a trailer's. Nothing is counted.
+// a time. A site never runs out; a pile gives what it has and goes once it is empty. A car heading
+// for a ring is eased down and drawn into it, as for a trailer's (see stops.js). Nothing is counted.
+import { nearest } from './hitch.js';
 import { angleDelta, clamp } from './math.js';
 
 /**
@@ -53,7 +54,7 @@ export const MACHINE = { reach: 1.8, cycle: 3.4, tip: 0.5, bucket: 1.4, trickle:
 const SCOOPS = 5;
 /** How far off the car is when a ring first shows, and the ring's radius, in metres. */
 export const SEEN = 30;
-export const RING = 2.6;
+export const RING = 4.2;
 /** How far from a ring the car begins to be eased down, and the least speed it is eased to. */
 export const EASE_REACH = 9;
 export const EASE_LEAST = 1.5;
@@ -165,6 +166,8 @@ export function createCargo(sites = []) {
     /** The ring to show, and how fast the car may go just now, for it to be eased down into it. */
     cue: null,
     cap: Infinity,
+    /** The ring the car was near last step, and how far it was from its middle. */
+    near: { ring: null, distance: Infinity },
     /** What happened in the last step: { type: 'loaded' | 'unloaded' | 'settled' | 'blocked', ... }. */
     events: [],
     made: 0,
@@ -329,9 +332,10 @@ function block(cargo, car) {
  * Moves the loads on `dt` seconds with the car at `car` ({ x, z, heading, speed }) carrying
  * `carriers` (its bed, then its trailer's deck, each with `place` set). `active` is false while the
  * car isn't being driven, and `clear(x, z, radius)` says whether a pile could lie there. What
- * happened is in `cargo.events`, cleared at the start of each step.
+ * happened is in `cargo.events`, cleared at the start of each step. `eased` is false where the car is
+ * eased into the rings by stops.js, as in the game.
  */
-export function stepCargo(cargo, dt, car, carriers, { active = true, clear = () => true } = {}) {
+export function stepCargo(cargo, dt, car, carriers, { active = true, clear = () => true, eased = true } = {}) {
   cargo.events.length = 0;
   cargo.clock += dt;
   cargo.cap = Infinity;
@@ -402,8 +406,9 @@ export function stepCargo(cargo, dt, car, carriers, { active = true, clear = () 
   const { source, d } = best;
   const strength = 1 - clamp((d - (SEEN - 8)) / 8, 0, 1);
   cargo.cue = { source, x: source.stop.x, z: source.stop.z, radius: RING, strength };
-  if (d < EASE_REACH + RING && (d < RING || towards(car, source.stop))) cargo.cap = allowed(d);
-  if (d < RING && Math.abs(car.speed) < LOAD_SPEED) startLoad(cargo, source, roomFor(carriers, source.kind));
+  if (eased && d < EASE_REACH + RING && (d < RING || towards(car, source.stop))) cargo.cap = allowed(d);
+  if (nearest(cargo.near, source, d, car.speed) && d < RING && Math.abs(car.speed) < LOAD_SPEED)
+    startLoad(cargo, source, roomFor(carriers, source.kind));
   return cargo;
 }
 

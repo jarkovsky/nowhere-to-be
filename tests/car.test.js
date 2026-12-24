@@ -216,6 +216,7 @@ const GARAGE = [
   'police',
   'ambulance',
   'fireengine',
+  'rv',
 ];
 
 test('every vehicle has a winch at the front and a tow hitch at the back, and no gnome', () => {
@@ -359,6 +360,7 @@ const VEHICLES = [
   'police',
   'ambulance',
   'fireengine',
+  'rv',
 ];
 
 test('every vehicle has white reversing lamps, which come on only when it goes backwards', () => {
@@ -433,9 +435,10 @@ test("the extra fittings of the second look don't change how far any vehicle rea
     sixwheeler: [3.53, 4.09, 1.42],
     crawler: [1.87, 1.88, 1.2],
     mountaintruck: [2.13, 2.31, 1.1],
-    police: [2.57, 2.39, 1.2],
+    police: [2.57, 2.42, 1.12],
     ambulance: [2.73, 3.15, 1.24],
     fireengine: [3.78, 3.99, 1.49],
+    rv: [2.44, 2.42, 1.12],
   };
   for (const [vehicle, expected] of Object.entries(reach)) {
     const car = createCar({ mud: false, headlight: false });

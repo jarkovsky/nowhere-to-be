@@ -277,10 +277,15 @@ body.playing .shade {
   color: #f2b541;
 }
 
-.title-screen .play-button {
+.title-screen .play-spot {
   position: relative;
   margin-top: auto;
   margin-bottom: 4vh;
+}
+
+/* The ring that goes round while the world is built (see index.html) gives way to the button. */
+body.live .loading {
+  opacity: 0;
 }
 
 /* The play button comes in as the world fades in over the picture of it, once it can be played. */
@@ -442,6 +447,28 @@ body.live .title-screen .play-button {
   to {
     opacity: 0.35;
   }
+}
+
+/* Its siren: a horn with its sound coming from it while it sounds, and a cross in the sound's stead while it is quiet. */
+.siren {
+  --badge: #7d8894;
+}
+
+.siren .bell {
+  fill: rgba(255, 253, 244, 0.2);
+}
+
+.siren[aria-pressed='true'] {
+  background: #3f74d6;
+}
+
+.siren[aria-pressed='true'] .bell {
+  fill: #fffdf4;
+}
+
+.siren[aria-pressed='true'] .cross,
+.siren[aria-pressed='false'] .waves {
+  display: none;
 }
 
 /* Nowhere to put the load down: the button shakes its head. */

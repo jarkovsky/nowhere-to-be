@@ -26,5 +26,6 @@ try {
   showWorld();
 } catch (error) {
   console.error(error);
+  document.getElementById('loading')?.remove();
   document.getElementById('error').hidden = false;
 }

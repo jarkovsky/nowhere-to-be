@@ -4641,21 +4641,21 @@ export const PUMPS = [
     id: 'desert',
     frame: DESERT.station,
     pump: { x: 2.2, z: 3, side: -1 },
-    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 5.2, halfWidth: 2.4 },
   },
   // The garage in the foothills' village, laid out as the station is: the bay on the far side of the pump island from the road.
   {
     id: 'foothills garage',
     frame: FOOTHILLS.garage,
     pump: { x: 2.2, z: 3, side: -1 },
-    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 5.2, halfWidth: 2.4 },
   },
   // The petrol station on the harbour's road in, laid out as the desert's.
   {
     id: 'harbour garage',
     frame: HARBOUR.garage,
     pump: { x: 2.2, z: 3, side: -1 },
-    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 5.2, halfWidth: 2.4 },
   },
 ];
 

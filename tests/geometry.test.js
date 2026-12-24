@@ -177,6 +177,26 @@ test('hidden parts are left out, and a surface made to be seen from both sides i
   );
 });
 
+test('a thin film laid close over a surface facing the same way is not see-through, and one standing clear of it is', async () => {
+  const THREE = await import('three');
+  const { inspect } = await import('../src/dev/inspect.js');
+  const { PartsBuilder } = await import('../src/world/build.js');
+  // A sticker `out` in front of the front of a box, moved `aside` across it.
+  const kinds = (out, aside = 0) =>
+    inspect(
+      new PartsBuilder()
+        .box(2, 2, 1, '#fff', { y: 1 })
+        .add(new THREE.PlaneGeometry(0.6, 0.6, 3, 3), '#f00', { x: aside, y: 1, z: 0.5 + out })
+        .mesh(),
+      { ground: () => 0 },
+    )
+      .map(i => i.kind)
+      .filter(kind => kind === 'one-sided');
+  assert.deepEqual(kinds(0.005), []);
+  assert.deepEqual(kinds(0.08), ['one-sided']);
+  assert.deepEqual(kinds(0.005, 1), ['one-sided'], 'half of it past the edge of the box');
+});
+
 test('a wall that stands out past the obstacles round it is found', async () => {
   const { inspect } = await import('../src/dev/inspect.js');
   const { PartsBuilder } = await import('../src/world/build.js');

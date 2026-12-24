@@ -163,9 +163,15 @@ export function douse(set, fire, truck) {
  * Moves everything on `dt` seconds. `truck` is the car the player drives ({ x, z, heading,
  * speed }). `duty` is true while it is the fire engine (or put on fire duty for the tests), `free`
  * false while it can't stop for a fire (held by something else, or carried on a ferry), and
- * `flight` how long the water takes to come down on the fire, in seconds.
+ * `flight` how long the water takes to come down on the fire, in seconds. `eased` is false where the
+ * fire engine is eased into the rings by stops.js, as in the game.
  */
-export function stepFires(set, dt, truck, { duty = true, free = true, flight = 1.2, random = Math.random } = {}) {
+export function stepFires(
+  set,
+  dt,
+  truck,
+  { duty = true, free = true, flight = 1.2, random = Math.random, eased = true } = {},
+) {
   set.events.length = 0;
   set.held = false;
   set.cap = Infinity;
@@ -215,7 +221,7 @@ export function stepFires(set, dt, truck, { duty = true, free = true, flight = 1
           break;
         }
         // Heading into a ring, it is eased down to stop in it.
-        set.cap = Math.min(set.cap, approachSpeed(ring, truck));
+        if (eased) set.cap = Math.min(set.cap, approachSpeed(ring, truck));
       }
       if (set.phase !== 'idle') set.cap = 0;
       break;

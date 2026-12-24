@@ -442,6 +442,28 @@ export const HANDLING = {
     gears: [4.2, 7, 10.2, 13.6, 17.5],
     shift: 0.2,
   },
+  // The rapid-response car, the police car's SUV on softer springs: as quick and sure-footed, and
+  // a little better still off the road.
+  rv: {
+    power: 36,
+    pull: 6.8,
+    top: 15,
+    offroad: 12.5,
+    brakes: 8.5,
+    grip: 1.02,
+    cornering: 12,
+    gyration: 0.95,
+    height: 0.7,
+    climb: 0.68,
+    crawl: 2.4,
+    clearance: 0.3,
+    travel: { up: 0.15, down: 0.32 },
+    springs: 1.4,
+    damping: 0.32,
+    lean: 0.0075,
+    gears: [4.2, 7, 10.2, 13.6, 17.5],
+    shift: 0.2,
+  },
   // An ambulance, a tall van: a little slower than the cars, unhurried to pick up speed, and
   // leaning in the bends like the camper.
   ambulance: {

@@ -159,11 +159,12 @@ export const holding = r => r.phase === 'filling';
 
 /**
  * What the car is driven with: with the bay's pedals, left alone; held, the brake on and the
- * pedals doing nothing; and on cruise with the bay ahead, slowed so as to stop in it.
+ * pedals doing nothing; and on cruise with the bay ahead, slowed so as to stop in it, unless it
+ * isn't `eased` because stops.js does that, as in the game.
  */
-export function guided(r, input, car, bay) {
+export function guided(r, input, car, bay, eased = true) {
   if (r.phase === 'filling') return { ...input, forward: false, backward: false, cruise: false, brake: true };
-  if (r.phase !== 'idle' || !car || !input.cruise) return input;
+  if (!eased || r.phase !== 'idle' || !car || !input.cruise) return input;
   const cap = approachSpeed(bay, car);
   if (cap === null || cap >= (input.cruiseSpeed ?? Infinity)) return input;
   return { ...input, cruiseSpeed: cap };
