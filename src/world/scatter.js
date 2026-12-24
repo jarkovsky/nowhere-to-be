@@ -1,11 +1,14 @@
 // Scattered scenery (trees, rocks, bushes, flowers, fence posts) as instanced meshes,
-// arranged so that the cost of drawing it depends on what is around the camera rather
-// than on how big the world is:
-// - Within `near` metres of the camera each kind is drawn in full, from one mesh per
-//   shape that is refilled whenever the camera has moved a few metres.
-// - Beyond that, a `far` shape is drawn instead (or nothing, for small things), from
-//   square cells, so cells out of view are skipped and cells past `range`, or too far off
-//   to be seen at all, are hidden.
+// arranged so that the cost of drawing it depends on what the camera sees rather than on
+// how big the world is:
+// - Within `near` metres of the camera each kind is drawn in full, from one mesh per shape.
+// - Beyond that, a `far` shape is drawn instead (or nothing, for small things), from one mesh
+//   too, out to `range`, and a plainer one still, `furthest`, beyond FURTHEST metres.
+// - The meshes hold only what is in the camera's view, with room to spare all round, and are
+//   filled again once the camera has used up some of that room by moving or turning. Whatever
+//   the camera does, a mesh is never drawn past the room it was filled with, so nothing is
+//   missing at the edge of the picture. What is too far off to be seen at all, or lost in the
+//   haze, or behind a hill is left out too.
 // - Shadows come from separate meshes holding only what stands in the sun's shadow
 //   box, and the meshes that are seen cast none.
 // - A kind there is a great deal of, and which is only drawn near the camera, can be added
@@ -13,15 +16,33 @@
 //   and are let go of when it has gone, so it costs nothing to have more of them far away.
 import * as THREE from 'three';
 import { vertexColorMaterial } from './build.js';
+import { hiddenBelow, lookOverHills } from './hills.js';
 import { SIGHT, haze, lostInHaze } from './sight.js';
 
 /** The shadow-only meshes are on their own layer, which the sun's shadow camera sees and the main camera doesn't. */
 export const SHADOW_LAYER = 1;
 
-/** How far the camera (or the car, for shadows) moves before the meshes around it are refilled. */
-const STEP = 8;
-/** Kinds are refilled one a frame, so no one frame does it all, unless the camera has jumped this far. */
+/** How far the camera moves before the meshes around it are due to be refilled. */
+const STEP = 5;
+/** And how far the car does before the shadows round it are. */
+const SHADOW_STEP = 8;
+/** Without a view to keep to, or for shadows, kinds are refilled at once when the camera has jumped this far. */
 const JUMP = 4 * STEP;
+/**
+ * The room round the view that the meshes are filled with: what would come into it if the camera
+ * moved this far, in metres, or turned this far, in radians. Half way there a kind is due to be
+ * refilled, when its turn comes; past it, it is refilled at once.
+ */
+const ROOM = 2 * STEP;
+const TURN = 0.2;
+const TURN_ROOM = Math.sin(TURN);
+/** The cosines of half of all that turn, and of half of half of it, to tell from how far the camera has turned. */
+const COS_TURNED = Math.cos(TURN / 2);
+const COS_DUE = Math.cos(TURN / 4);
+/** Kinds that are due are refilled until this many items have been filled in, so no one frame does it all. */
+const SHARE = 1200;
+/** Beyond this, a kind with a shape for it is drawn as plainly as it can be. */
+const FURTHEST = 800;
 /** Side of the cells used to find items near a point. */
 const LOOKUP = 32;
 /** A patch is kept this far past where it is drawn, so one at the edge isn't worked out over and over. */
@@ -59,8 +80,9 @@ function fill(mesh, kind, indices, count) {
  * bounds to `box`, which holds where they stand. Every item lies within `reach` of where it stands.
  */
 function show(mesh, count, reach) {
-  mesh.count = count;
   mesh.visible = count > 0;
+  if (count === 0 && mesh.count === 0) return;
+  mesh.count = count;
   for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
     if (!attribute) continue;
     attribute.clearUpdateRanges();
@@ -178,18 +200,45 @@ function cellDistance(cell, x, z) {
   return Math.hypot(Math.max(0, cell.x0 - x, x - cell.x1), Math.max(0, cell.z0 - z, z - cell.z1));
 }
 
+/** Distance from a point to the furthest corner of a square cell. */
+function cellReach(cell, x, z) {
+  return Math.hypot(Math.max(x - cell.x0, cell.x1 - x), Math.max(z - cell.z0, cell.z1 - z));
+}
+
+/** Where a kind was filled for, before it has been. */
+const neverFilled = () => ({ x: Infinity, y: 0, z: Infinity, facing: new THREE.Quaternion(), width: 0, density: 0 });
+
 export function createScatter(parent) {
   const kinds = [];
-  // Kinds waiting to be refilled around the camera, and in the sun's shadow box.
-  const waiting = [];
+  // Kinds waiting to be refilled in the sun's shadow box.
   const shading = [];
-  const eye = { x: Infinity, z: Infinity };
+  // The kind whose turn to be refilled comes next.
+  let turn = 0;
+  // Where the camera is, and its view: which way is right, up and back, and half its width and
+  // height a metre ahead. Without a view, everything around the camera is filled in.
+  const eye = { x: Infinity, y: 0, z: Infinity };
+  const view = { on: false, width: 1, height: 1, facing: new THREE.Quaternion() };
+  const [right, above, back] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const light = { x: Infinity, z: Infinity, direction: new THREE.Vector3() };
   const basis = new THREE.Matrix4();
   const axisX = new THREE.Vector3();
   const axisY = new THREE.Vector3();
   const axisZ = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
+
+  /** True if any of what lies within `radius` of (x, y, z) is in the camera's view or the room round it. */
+  function inView(x, y, z, radius) {
+    if (!view.on) return true;
+    const [dx, dy, dz] = [x - eye.x, y - eye.y, z - eye.z];
+    const room = radius + ROOM + Math.sqrt(dx * dx + dy * dy + dz * dz) * TURN_ROOM;
+    const depth = -(dx * back.x + dy * back.y + dz * back.z);
+    // How far it is outside the planes at the sides of the view, and above and below it.
+    const { width, height } = view;
+    const across = Math.abs(dx * right.x + dy * right.y + dz * right.z) - depth * width;
+    if (across > room * Math.sqrt(1 + width * width)) return false;
+    const over = Math.abs(dx * above.x + dy * above.y + dz * above.z) - depth * height;
+    return over <= room * Math.sqrt(1 + height * height);
+  }
 
   /** Calls `visit(index)` for items of `kind` whose cells lie within `radius` of (x, z). */
   function forEachNear(kind, x, z, radius, visit) {
@@ -213,36 +262,47 @@ export function createScatter(parent) {
       const dx = kind.xz[i * 2] - eye.x;
       const dz = kind.xz[i * 2 + 1] - eye.z;
       if (dx * dx + dz * dz > near2) return;
+      if (!inView(kind.matrices[i * 16 + 12], kind.matrices[i * 16 + 13], kind.matrices[i * 16 + 14], kind.reach))
+        return;
       const shape = kind.shapes ? kind.shapes[i] : 0;
       kind.scratch[shape][counts[shape]++] = i;
     });
     kind.nearMeshes.forEach((mesh, shape) => fill(mesh, kind, kind.scratch[shape], counts[shape]));
+    return counts.reduce((sum, count) => sum + count, 0);
   }
 
-  /** Refills the far cells that the near circle has moved across since `from`: they hold whatever it doesn't. */
-  function refillFar(kind, from) {
+  /**
+   * Refills the mesh of a kind's far shapes with what is in the view beyond the near circle, leaving
+   * out the cells out of range and those lost in the haze (see lostInHaze in sight.js) and what the
+   * hills hide (see hills.js), wherever in its room the camera goes.
+   */
+  function refillFar(kind) {
     const near2 = kind.near * kind.near;
+    const furthest2 = kind.furthestMesh ? FURTHEST * FURTHEST : Infinity;
+    const range = Math.min(kind.range, SIGHT);
+    // The plainest are listed from the end of the list back.
+    let count = 0;
+    let end = kind.list.length;
     for (const cell of kind.cells) {
-      const touched = cellDistance(cell, eye.x, eye.z) < kind.near || cellDistance(cell, from.x, from.z) < kind.near;
-      if (cell.filled && !touched) continue;
-      let count = 0;
+      if (cellDistance(cell, eye.x, eye.z) >= range || cellReach(cell, eye.x, eye.z) < kind.near) continue;
+      const { center, radius } = cell.sphere;
+      if (!inView(center.x, center.y, center.z, radius)) continue;
+      const away = Math.hypot(center.x - eye.x, center.y - eye.y, center.z - eye.z);
+      if (lostInHaze(cell.sphere, view.on ? ROOM + away * TURN_ROOM : 0)) continue;
       for (const i of cell.items) {
-        const dx = kind.xz[i * 2] - eye.x;
-        const dz = kind.xz[i * 2 + 1] - eye.z;
-        if (kind.near === 0 || dx * dx + dz * dz > near2) kind.list[count++] = i;
+        const [x, y, z] = [kind.matrices[i * 16 + 12], kind.matrices[i * 16 + 13], kind.matrices[i * 16 + 14]];
+        const away2 = (x - eye.x) ** 2 + (z - eye.z) ** 2;
+        if (kind.near > 0 && away2 <= near2) continue;
+        if (view.on && y + kind.reach < hiddenBelow(x, z)) continue;
+        if (!inView(x, y, z, kind.reach)) continue;
+        if (away2 > furthest2) kind.list[--end] = i;
+        else kind.list[count++] = i;
       }
-      fill(cell.mesh, kind, kind.list, count);
-      cell.filled = true;
     }
-    for (const cell of kind.cells) cell.inRange = cellDistance(cell, eye.x, eye.z) < Math.min(kind.range, SIGHT);
-    seeCells(kind);
-  }
-
-  /** Shows a kind's far cells that are in range and not lost in the haze (see lostInHaze in sight.js). */
-  function seeCells(kind) {
-    for (const cell of kind.cells) {
-      cell.mesh.visible = cell.mesh.count > 0 && cell.inRange && !lostInHaze(cell.mesh.boundingSphere);
-    }
+    fill(kind.farMesh, kind, kind.list, count);
+    if (!kind.furthestMesh) return count;
+    fill(kind.furthestMesh, kind, kind.list.subarray(end), kind.list.length - end);
+    return count + kind.list.length - end;
   }
 
   /**
@@ -264,6 +324,8 @@ export function createScatter(parent) {
         const dx = items.matrices[i * 16 + 12] - eye.x;
         const dz = items.matrices[i * 16 + 14] - eye.z;
         if (dx * dx + dz * dz > near2) continue;
+        if (!inView(items.matrices[i * 16 + 12], items.matrices[i * 16 + 13], items.matrices[i * 16 + 14], kind.reach))
+          continue;
         for (let k = 0; k < 16; k++) matrices[count * 16 + k] = items.matrices[i * 16 + k];
         for (let k = 0; k < 3; k++) colors[count * 3 + k] = items.colors[i * 3 + k];
         box.expandByPoint(corner.fromArray(items.matrices, i * 16 + 12));
@@ -272,25 +334,40 @@ export function createScatter(parent) {
     }
     for (const patch of grown.keys()) if (!patches.within(patch, eye.x, eye.z, near + KEEP)) grown.delete(patch);
     show(mesh, count, kind.reach);
+    return count;
   }
 
   /** Refills a kind around the camera. Its near and far meshes are always filled for the same spot, so they never overlap. */
   function refillAround(kind) {
-    if (kind.patches) refillPatches(kind);
-    if (kind.nearMeshes.length) refillNear(kind);
-    if (kind.cells.length) refillFar(kind, kind.filledAt);
-    kind.filledAt = { ...eye };
+    const { filledAt } = kind;
+    Object.assign(filledAt, eye);
+    filledAt.facing.copy(view.facing);
+    filledAt.width = view.width;
+    filledAt.density = haze.density;
+    let filled = 0;
+    if (kind.patches) filled += refillPatches(kind);
+    if (kind.nearMeshes.length) filled += refillNear(kind);
+    if (kind.farMesh) filled += refillFar(kind);
+    return filled;
   }
 
-  /** Runs `refill` for the first `count` kinds waiting in `queue`. */
-  function work(queue, count, refill) {
-    for (const kind of queue.splice(0, count)) refill(kind);
+  /** How much a kind needs refilling: 0 not at all, 1 when its turn comes, 2 before the next frame is drawn. */
+  function staleness({ filledAt }) {
+    // Going up or down brings what the hills hide into view sooner than going along.
+    const moved = Math.max(Math.hypot(eye.x - filledAt.x, eye.z - filledAt.z), Math.abs(eye.y - filledAt.y) * 3.4);
+    if (!view.on) return moved > JUMP ? 2 : moved > STEP ? 1 : 0;
+    // The cosine of half the angle turned through.
+    const turned = Math.abs(view.facing.dot(filledAt.facing));
+    if (!(moved < ROOM) || turned < COS_TURNED || view.width !== filledAt.width) return 2;
+    if (moved > STEP || turned < COS_DUE) return 1;
+    // The haze thins as the weather clears, and more is seen through it.
+    return haze.density < filledAt.density * 0.97 || haze.density > filledAt.density * 1.2 ? 1 : 0;
   }
 
   /** Fills the shadow meshes with whatever stands inside the sun's shadow box, give or take a step. */
   function refillShadows(kind, sun) {
     const { left, right, top, bottom } = sun.shadow.camera;
-    const margin = STEP * 1.5 + kind.reach;
+    const margin = SHADOW_STEP * 1.5 + kind.reach;
     // Far enough along the ground to cover the box however low the sun is.
     const radius = Math.min(600, (Math.max(right, top) + margin + 60) / Math.max(axisZ.y, 0.3));
     const tx = sun.target.position.x;
@@ -315,8 +392,9 @@ export function createScatter(parent) {
      * Adds a kind of scenery. `items` are { matrix, color?, shape? }; `geometry` is one
      * shape, or a list of them that `shape` picks from. Items of one shape can come packed
      * instead, as `matrices`, 16 numbers to an item, and `colors`, 3 to an item (if any).
-     * `far` is the shape drawn beyond `near` metres from the camera (none: nothing is), and
-     * nothing is drawn beyond `range`. `material` is for the near and far meshes.
+     * `far` is the shape drawn beyond `near` metres from the camera (none: nothing is), with
+     * `furthest` in its place beyond FURTHEST metres if it is given, and nothing is drawn beyond
+     * `range`. `material` is for the near and far meshes.
      */
     add({
       geometry,
@@ -325,6 +403,7 @@ export function createScatter(parent) {
       colors: packedColors = null,
       near = 0,
       far = null,
+      furthest = null,
       range = SIGHT,
       cell = 175,
       shadows = true,
@@ -348,10 +427,13 @@ export function createScatter(parent) {
         scratch: perShape.map(n => new Int32Array(n)),
         list: new Int32Array(count),
         nearMeshes: [],
+        // What is drawn far off: squares of it, each with the items in it, and the meshes they are drawn with.
         cells: [],
+        farMesh: null,
+        furthestMesh: null,
         shadowMeshes: [],
         reach: 0,
-        filledAt: { x: Infinity, z: Infinity },
+        filledAt: neverFilled(),
       };
       let maxScale = 0;
       items?.forEach((item, i) => {
@@ -412,11 +494,20 @@ export function createScatter(parent) {
         }
         for (const [key, list] of cells) {
           const [cx, cz] = key.split(',').map(Number);
-          const mesh = emptyMesh(far, material, list.length, colors);
-          mesh.receiveShadow = true;
-          parent.add(mesh);
           const bounds = { x0: cx * cell, x1: (cx + 1) * cell, z0: cz * cell, z1: (cz + 1) * cell };
-          kind.cells.push({ ...bounds, items: Int32Array.from(list), mesh, filled: false });
+          box.makeEmpty();
+          for (const i of list) box.expandByPoint(corner.fromArray(kind.matrices, i * 16 + 12));
+          const sphere = box.getBoundingSphere(new THREE.Sphere());
+          sphere.radius += kind.reach;
+          kind.cells.push({ ...bounds, items: Int32Array.from(list), sphere });
+        }
+        kind.farMesh = emptyMesh(far, material, count, colors);
+        kind.farMesh.receiveShadow = true;
+        parent.add(kind.farMesh);
+        if (furthest) {
+          kind.furthestMesh = emptyMesh(furthest, material, count, colors);
+          kind.furthestMesh.receiveShadow = true;
+          parent.add(kind.furthestMesh);
         }
       }
       if (shadows) {
@@ -430,7 +521,6 @@ export function createScatter(parent) {
       }
       kinds.push(kind);
       // One added once the scenery is in use (see world/later.js) is filled in at the next update.
-      if (eye.x !== Infinity) waiting.push(kind);
       if (light.x !== Infinity && kind.shadowMeshes.length) shading.push(kind);
     },
 
@@ -459,33 +549,43 @@ export function createScatter(parent) {
         nearMeshes: [],
         cells: [],
         shadowMeshes: [],
-        filledAt: { x: Infinity, z: Infinity },
+        filledAt: neverFilled(),
       });
-      if (eye.x !== Infinity) waiting.push(kinds.at(-1));
     },
 
-    /** `camera` is where the view is from; `sun` is the light whose shadow box is filled. */
-    update(camera, sun) {
-      const moved = Math.hypot(camera.x - eye.x, camera.z - eye.z);
-      if (moved > STEP) {
-        Object.assign(eye, { x: camera.x, z: camera.z });
-        // Kinds drawn the same from everywhere only need filling once.
-        const changes = kind => kind.near > 0 || kind.range < Infinity || kind.filledAt.x === Infinity;
-        for (const kind of kinds) if (changes(kind) && !waiting.includes(kind)) waiting.push(kind);
+    /**
+     * `position` is where the view is from and `sun` the light whose shadow box is filled. Given
+     * the `camera`, only what is in its view, and in the room round it, is filled in.
+     */
+    update(position, sun, camera = null) {
+      Object.assign(eye, { x: position.x, y: position.y ?? 0, z: position.z });
+      view.on = Boolean(camera);
+      if (camera) {
+        lookOverHills(eye);
+        view.facing.copy(camera.quaternion);
+        basis.makeRotationFromQuaternion(view.facing).extractBasis(right, above, back);
+        view.width = 1 / camera.projectionMatrix.elements[0];
+        view.height = 1 / camera.projectionMatrix.elements[5];
       }
-      work(waiting, moved > JUMP ? Infinity : 1, refillAround);
-      // The haze and the way the camera looks change as it goes, and with them what is lost in the haze.
-      if (haze.fresh) for (const kind of kinds) if (kind.cells.length) seeCells(kind);
+      const count = kinds.length;
+      for (const kind of kinds) if (staleness(kind) === 2) refillAround(kind);
+      // Those that are due take turns, starting after the last one refilled.
+      for (let n = 0, filled = 0, first = turn; n < count && filled < SHARE; n++) {
+        const index = (first + n) % count;
+        if (staleness(kinds[index]) === 0) continue;
+        filled += refillAround(kinds[index]);
+        turn = index + 1;
+      }
       if (!sun) return;
       basis.lookAt(sun.position, sun.target.position, up);
       basis.extractBasis(axisX, axisY, axisZ);
       const shifted = Math.hypot(sun.target.position.x - light.x, sun.target.position.z - light.z);
-      if (shifted > STEP || axisZ.dot(light.direction) < 0.9999) {
+      if (shifted > SHADOW_STEP || axisZ.dot(light.direction) < 0.9999) {
         Object.assign(light, { x: sun.target.position.x, z: sun.target.position.z });
         light.direction.copy(axisZ);
         for (const kind of kinds) if (kind.shadowMeshes.length && !shading.includes(kind)) shading.push(kind);
       }
-      work(shading, shifted > JUMP ? Infinity : 1, kind => refillShadows(kind, sun));
+      for (const kind of shading.splice(0, shifted > 4 * SHADOW_STEP ? Infinity : 1)) refillShadows(kind, sun);
     },
   };
 }

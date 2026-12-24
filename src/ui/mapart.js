@@ -1,10 +1,11 @@
 // The map of the valley, drawn from the heights, the water and the roads: one picture for the
 // full-screen map in the menu and the minimap in the corner, the roads and streams again as
 // lines for the full map to draw sharp at any zoom, and the pictures that mark the places.
-// Nothing is drawn until the map is first wanted, and then a little at a time.
+// The picture is in pieces, one for the valley and one for each place out past its fence. The colours
+// of their ground and water are worked out when the game is built (see scripts/map.mjs), and a page
+// fetches a piece when it is about to be seen, draws the lines on it, and lets go of it afterwards.
 import { clamp, fractalNoise, lerp, smoothstep } from '../core/math.js';
 import * as THREE from 'three';
-import { loadFarFields } from '../world/farfields.js';
 import { FAR_LANDS, farLandAt } from '../world/farlands.js';
 import * as layout from '../world/layout.js';
 import { snowCover, terrainHeight, waterLevel } from '../world/terrain.js';
@@ -12,6 +13,9 @@ import { ROCK_PIECES } from '../world/rockplan.js';
 import { TOW_JOBS } from '../world/towspots.js';
 import { FIRE_SPOTS } from '../world/firespots.js';
 import { BASES } from '../world/bases.js';
+import { unpack } from '../world/pack.js';
+
+/* global __MAP_PICTURES__ */
 
 const {
   AIRFIELD,
@@ -1563,12 +1567,15 @@ function islandTint(x, z, h, c) {
  * The coast's fringe of land narrows away from the harbour, so it ends before the pictures' edges and the open sea's shore runs on from it.
  */
 const eastShows = (x, z) => {
-  const away = 1 + 20 * smoothstep(Math.abs(z - HARBOUR.z), HARBOUR.radius - 80, HARBOUR.radius);
-  return (
+  const over =
     smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) *
-    smoothstep(Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z), ROCKTOWN.radius - 8, ROCKTOWN.radius + 2) *
-    (1 - smoothstep(Math.min(polygonDistance(HARBOUR.outline, x, z), (HARBOUR.shoreAt(z) - x) * away), 2, 40))
-  );
+    smoothstep(Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z), ROCKTOWN.radius - 8, ROCKTOWN.radius + 2);
+  if (over === 0) return 0;
+  const away = 1 + 20 * smoothstep(Math.abs(z - HARBOUR.z), HARBOUR.radius - 80, HARBOUR.radius);
+  const inland = (HARBOUR.shoreAt(z) - x) * away;
+  // Out at sea it all shows, however far the harbour is.
+  if (inland <= 2) return over;
+  return over * (1 - smoothstep(Math.min(polygonDistance(HARBOUR.outline, x, z), inland), 2, 40));
 };
 
 /**
@@ -1928,15 +1935,18 @@ export function drawOpenSea(ctx, scale) {
   ctx.restore();
 }
 
-/** Paints the still water in one world box onto the picture of `region`, pixel by pixel, deeper water darker. */
-function* paintWater(ctx, region, box) {
+/**
+ * The still water in one world box of the picture of `region`, pixel by pixel, deeper water darker:
+ * its pixels and where in the picture their corner lies, or null where the box lies outside it.
+ */
+function* waterPixels(region, box) {
   const scale = region.px / region.size;
   const i0 = clamp(Math.floor((box.x0 - region.x0) * scale), 0, region.px);
   const i1 = clamp(Math.ceil((box.x1 - region.x0) * scale), 0, region.px);
   const j0 = clamp(Math.floor((box.z0 - region.z0) * scale), 0, region.px);
   const j1 = clamp(Math.ceil((box.z1 - region.z0) * scale), 0, region.px);
-  if (i1 <= i0 || j1 <= j0) return;
-  const image = new ImageData(i1 - i0, j1 - j0);
+  if (i1 <= i0 || j1 <= j0) return null;
+  const image = blank(i1 - i0, j1 - j0);
   const c = [0, 0, 0];
   // A couple of thousand pixels at a time.
   const rows = Math.max(1, Math.floor(2000 / (i1 - i0)));
@@ -1962,16 +1972,9 @@ function* paintWater(ctx, region, box) {
       image.data[k + 3] = 255 * smoothstep(depth, 0, 0.3) * (region.shows?.(x, z) ?? 1);
     }
   }
-  const tile = makeCanvas(i1 - i0, j1 - j0);
-  tile.getContext('2d').putImageData(image, 0, 0);
-  ctx.drawImage(tile, i0, j0);
+  return { x: i0, y: j0, ...image };
 }
 
-/**
- * Paints the picture of one region, yielding every so often so the work can be spread over
- * frames: the ground shaded by the lie of the land as if lit from the north-west, the still
- * water, then the lines. Returns the finished canvas.
- */
 const ROCK_MARK = '#d9c9a6';
 const ROCK_MARK_EDGE = '#8d7a5a';
 
@@ -2050,7 +2053,16 @@ function drawCampMarks(ctx) {
   fill(CAMP_COLORS.sand, CAMP_COLORS.edge);
 }
 
-function* paintRegion(region) {
+/** A picture with nothing on it yet: its size, and four bytes a pixel. */
+const blank = (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) });
+
+/**
+ * Works out the pixels of the picture of one region, yielding every so often so the work can be
+ * spread over frames: the `ground` at half the picture's size, shaded by the lie of the land as if
+ * lit from the north-west, and the still `water`, a list. Plain data, so it is done in Node when the
+ * game is built (see scripts/map.mjs), and on the page only where that isn't to be had.
+ */
+export function* regionPixels(region) {
   // The ground's colours are worked out at half the pixels and smoothed up: the height grid is 4 m apart anyway.
   const half = region.px / 2;
   const cell = region.size / half;
@@ -2062,7 +2074,7 @@ function* paintRegion(region) {
     for (let i = 0; i < half; i++) heights[j * half + i] = terrainHeight(atX(i), z);
     if (j % 32 === 31) yield;
   }
-  const ground = new ImageData(half, half);
+  const ground = blank(half, half);
   const c = [0, 0, 0];
   // Slopes are taken across a few cells, which smooths over the facets of the ground, and
   // exaggerated a little so the gentle valley floor still shows its shape.
@@ -2080,6 +2092,8 @@ function* paintRegion(region) {
       const left = heights[j * half + Math.max(i - reach, 0)];
       const sx = (heights[j * half + Math.min(i + reach, half - 1)] - left) / (2 * reach * cell);
       const sz = (heights[down + i] - heights[up + i]) / (2 * reach * cell);
+      const shows = region.shows?.(x, z) ?? 1;
+      if (shows === 0) continue;
       const fade = region.fade(x, z);
       if (fade < 1) groundTint(x, z, h, Math.hypot(sx, sz), c);
       // Lit from the north-west: 1 on flat ground, darker on slopes facing away.
@@ -2089,23 +2103,29 @@ function* paintRegion(region) {
       const shade = clamp(1 + (light - 1) * 0.5, 0.7, 1.12);
       const o = k * 4;
       for (let n = 0; n < 3; n++) ground.data[o + n] = lerp(c[n] * shade, TINT.paper[n], fade);
-      ground.data[o + 3] = 255 * (region.shows?.(x, z) ?? 1);
+      ground.data[o + 3] = 255 * shows;
     }
     if (j % 8 === 7) yield;
   }
-  const small = makeCanvas(half);
-  small.getContext('2d').putImageData(ground, 0, 0);
   yield;
+  const water = [];
+  for (const box of region.boxes) {
+    const tile = yield* waterPixels(region, box);
+    if (tile) water.push(tile);
+    yield;
+  }
+  return { ground, water };
+}
+
+/** Draws the picture of one region from its ground and water, as images a canvas can draw, with the lines on top. */
+function drawRegion(region, { ground, water }) {
   const picture = makeCanvas(region.px);
   const ctx = picture.getContext('2d');
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(small, 0, 0, region.px, region.px);
-  yield;
-  for (const box of region.boxes) {
-    yield* paintWater(ctx, region, box);
-    yield;
-  }
+  // The ground is smoothed up from half the pixels.
+  ctx.drawImage(ground, 0, 0, region.px, region.px);
+  for (const { x, y, image } of water) ctx.drawImage(image, x, y);
   const scale = region.px / region.size;
   ctx.setTransform(scale, 0, 0, scale, -region.x0 * scale, -region.z0 * scale);
   drawMapLines(ctx, scale, region.fences);
@@ -2114,127 +2134,142 @@ function* paintRegion(region) {
   return picture;
 }
 
-/** Paints the valley's picture and then the insets', one after the other. */
-function* paintPicture() {
+/**
+ * The pieces the map's picture is made of, in the order they are drawn over one another: the
+ * valley's, and then those of the places out past its fence, each with its `id` and how it is painted
+ * (see regions). A piece costs nothing until it is about to be seen, however many there are.
+ */
+export function mapPieces() {
   const { valley, lofoten, lakeland, rocktown, foothills, forest, harbour, island } = regions();
-  const canvas = yield* paintRegion(valley);
-  const insets = [];
-  for (const [inset, region] of [
-    [MAP_INSETS[0], lofoten],
-    [MAP_INSETS[1], lakeland],
-    [MAP_INSETS[2], rocktown],
-    [MAP_INSETS[3], foothills],
-    [MAP_INSETS[4], forest],
-    [MAP_INSETS.find(({ id }) => id === 'harbour'), harbour],
-    [MAP_INSETS.find(({ id }) => id === 'island'), island],
-  ]) {
-    insets.push({ ...inset, x0: region.x0, z0: region.z0, size: region.size, canvas: yield* paintRegion(region) });
-  }
-  const gorge = gorgeRegion();
-  insets.push({
-    ...MAP_INSETS.find(({ id }) => id === 'gorge'),
-    x0: gorge.x0,
-    z0: gorge.z0,
-    size: gorge.size,
-    canvas: yield* paintRegion(gorge),
-  });
-  const newtown = newtownRegion();
-  insets.push({
-    ...MAP_INSETS.find(({ id }) => id === 'newtown'),
-    x0: newtown.x0,
-    z0: newtown.z0,
-    size: newtown.size,
-    canvas: yield* paintRegion(newtown),
-  });
-  // The mountains' last.
-  const mountains = mountainsRegion();
-  insets.push({
-    ...MAP_INSETS.find(({ id }) => id === 'mountains'),
-    x0: mountains.x0,
-    z0: mountains.z0,
-    size: mountains.size,
-    canvas: yield* paintRegion(mountains),
-  });
-  return { canvas, insets };
+  return Object.entries({
+    valley,
+    lofoten,
+    lakeland,
+    rocktown,
+    foothills,
+    forest,
+    harbour,
+    island,
+    gorge: gorgeRegion(),
+    newtown: newtownRegion(),
+    mountains: mountainsRegion(),
+    ...Object.fromEntries(FAR_LANDS.map(land => [land.id, farRegion(land)])),
+  }).map(([id, region]) => ({ id, ...region }));
 }
 
-/** Paints the far lands' pictures, one after the other: gives back each as an inset. */
-function* paintFarLands() {
-  const insets = [];
-  for (const land of FAR_LANDS) {
-    const region = farRegion(land);
-    insets.push({ id: land.id, x0: region.x0, z0: region.z0, size: region.size, canvas: yield* paintRegion(region) });
+/** The ground and the water of a piece as they were painted when the game was built, or null where they weren't. */
+async function fetchPixels(id) {
+  // The address of the files is set when the page is built or served (see scripts/map.mjs).
+  const address = typeof __MAP_PICTURES__ === 'undefined' ? null : __MAP_PICTURES__;
+  if (!address) return null;
+  try {
+    const response = await fetch(new URL(`${address}${id}.bin`, document.baseURI));
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    const { ground, water } = unpack(await response.arrayBuffer());
+    const decoded = png => createImageBitmap(new Blob([png], { type: 'image/png' }));
+    const tiles = water.map(async ({ x, y, png }) => ({ x, y, image: await decoded(png) }));
+    return { ground: await decoded(ground), water: await Promise.all(tiles) };
+  } catch (error) {
+    console.warn(`The map of the ${id} is painted here rather than loaded:`, error);
+    return null;
   }
-  return insets;
 }
+
+/** How much of each frame goes into painting a piece on the page, in milliseconds: with the map open, and while driving. */
+const PAINTING_OPEN = 40;
+const PAINTING = 4;
+/** A piece is fetched once it lies this near what is seen, and let go of once it is this much farther still, in metres. */
+const SOON = 100;
+const LATER = 200;
+
+const overlaps = (piece, box, margin) =>
+  piece.x0 < box.x1 + margin &&
+  piece.x0 + piece.size > box.x0 - margin &&
+  piece.z0 < box.z1 + margin &&
+  piece.z0 + piece.size > box.z0 - margin;
 
 /**
- * The map's picture, `SIZE` pixels square, covering MAP_EXTENT metres each way from the middle.
- * `canvas` is null until it is painted. `prepare(ms)` paints it over the next frames, about `ms`
- * of each (the latest asked for), and resolves with the canvas. The far lands' pictures are
- * painted apart from the rest, by `prepareFar(ms)`, once the full map is opened or the car is on
- * the way to one, so a visit that does neither works none of their ground out.
+ * The map's picture, shared by the full map and the minimap. Each says what part of the world it
+ * shows with `want(who, box, onChange)`, the box in world metres, or null once it shows nothing: the
+ * pieces there are fetched, `onChange` is called as each arrives, and those nobody is near any more
+ * are let go of, as each takes several megabytes.
  */
 export function createMapPicture() {
-  let canvas = null;
-  let insets = [];
-  let painting = null;
-  let waiting = null;
-  let budget = 0;
-  let far = [];
-  let waitingFar = null;
+  let pieces = null;
+  /** The canvases of the pieces held, by id, null while one is on its way. */
+  const held = new Map();
+  const views = new Map();
+  let painting = Promise.resolve();
 
-  function step(ms) {
-    if (canvas) return true;
-    painting ??= paintPicture();
-    const until = performance.now() + ms;
-    do {
-      const { done, value } = painting.next();
-      if (done) {
-        ({ canvas, insets } = value);
-        painting = null;
-        return true;
+  /** Paints a piece on the page, a little each frame, after any other being painted. */
+  function paintHere(piece) {
+    painting = painting.then(async () => {
+      const work = regionPixels(piece);
+      for (;;) {
+        const until = performance.now() + (views.has('map') ? PAINTING_OPEN : PAINTING);
+        do {
+          const { done, value } = work.next();
+          if (!done) continue;
+          const image = ({ width, height, data }) => {
+            const canvas = makeCanvas(width, height);
+            canvas.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
+            return canvas;
+          };
+          return {
+            ground: image(value.ground),
+            water: value.water.map(tile => ({ x: tile.x, y: tile.y, image: image(tile) })),
+          };
+        } while (performance.now() < until);
+        await new Promise(requestAnimationFrame);
       }
-    } while (performance.now() < until);
-    return false;
+    });
+    return painting;
   }
 
+  async function bring(piece) {
+    held.set(piece.id, null);
+    const images = (await fetchPixels(piece.id)) ?? (await paintHere(piece));
+    // Let go of while it was on its way.
+    if (!held.has(piece.id)) return;
+    held.set(piece.id, drawRegion(piece, images));
+    for (const { onChange } of views.values()) onChange?.();
+  }
+
+  const near = (piece, margin) => [...views.values()].some(({ box }) => overlaps(piece, box, margin));
+
   return {
-    get canvas() {
-      return canvas;
+    want(who, box, onChange) {
+      if (box) views.set(who, { box, onChange });
+      else views.delete(who);
+      pieces ??= mapPieces();
+      for (const piece of pieces) {
+        if (!held.has(piece.id)) {
+          if (near(piece, SOON)) bring(piece);
+          continue;
+        }
+        // While the full map is open it may be moved back at any moment.
+        if (views.has('map') || near(piece, SOON + LATER)) continue;
+        const canvas = held.get(piece.id);
+        // Its memory is given back at once, rather than when the browser next gets round to it.
+        if (canvas) canvas.width = canvas.height = 0;
+        held.delete(piece.id);
+      }
     },
-    /** The smaller pictures of places out past the fence, each { x0, z0, size, canvas }: empty until it is painted. */
-    get insets() {
-      return [...insets, ...far];
+    /** Draws the pieces that overlap `box`, on a canvas whose transform maps world metres to its pixels. */
+    draw(ctx, box) {
+      for (const { id, x0, z0, size } of pieces ?? []) {
+        const canvas = held.get(id);
+        if (canvas && overlaps({ x0, z0, size }, box, 0)) ctx.drawImage(canvas, x0, z0, size, size);
+      }
     },
-    prepare(ms = 6) {
-      budget = ms;
-      waiting ??= new Promise(resolve => {
-        const next = () => (step(budget) ? resolve(canvas) : requestAnimationFrame(next));
-        requestAnimationFrame(next);
-      });
-      return waiting;
+    /** Whether there is a picture of the point (x, z), or none to wait for: out at sea, between the pieces, there isn't one. */
+    shows(x, z) {
+      const there = (pieces ?? []).filter(piece => overlaps(piece, { x0: x, x1: x, z0: z, z1: z }, 0));
+      return !there.length || there.some(piece => held.get(piece.id));
     },
-    /** Paints the far lands' pictures, about `ms` milliseconds a frame, once the rest is painted: resolves once they are there. */
-    prepareFar(ms = 6) {
-      waitingFar ??= Promise.all([this.prepare(budget || ms), loadFarFields()]).then(
-        () =>
-          new Promise(resolve => {
-            const painting = paintFarLands();
-            const next = () => {
-              const until = performance.now() + ms;
-              do {
-                const { done, value } = painting.next();
-                if (!done) continue;
-                far = value;
-                return resolve();
-              } while (performance.now() < until);
-              requestAnimationFrame(next);
-            };
-            next();
-          }),
-      );
-      return waitingFar;
-    },
+    /** Whether every piece wanted is there. */
+    ready: () => [...held.values()].every(Boolean),
+    /** The pieces held now, for the tests. */
+    getState: () => [...held.keys()],
   };
 }

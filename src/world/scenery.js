@@ -146,7 +146,9 @@ import { newtownIsClear, newtownTakes } from './newtown.js';
 import { NEWTOWN, inNewtown } from './layout.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
+import { groundBehindHills, highestNear, lookOverHills } from './hills.js';
 import { createScatter } from './scatter.js';
+import { haze, lostInHaze } from './sight.js';
 import { buildDesertScenery, desertTakes } from './sand.js';
 import { WINTER_TINTS } from './snow.js';
 import { buildIce } from './ice.js';
@@ -188,6 +190,24 @@ export function ribbon(path, halfWidth, color, options) {
 /** Shaded like the ground beneath it, so it doesn't show its facets where the ground doesn't. */
 /** Roads, tracks and paths are drawn over the ground, pulled a little towards the camera. */
 const RIBBON = groundMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+
+/** The roads, tracks and paths are drawn a square of this side at a time. */
+const RIBBON_CELL = 240;
+
+/** Where a stretch of road or track lies, and the most any of it stands above the highest ground about it. */
+function ribbonReach(mesh) {
+  const { position } = mesh.geometry.attributes;
+  const reach = { mesh, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity, lift: 0 };
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+    reach.x0 = Math.min(reach.x0, x);
+    reach.x1 = Math.max(reach.x1, x);
+    reach.z0 = Math.min(reach.z0, z);
+    reach.z1 = Math.max(reach.z1, z);
+    reach.lift = Math.max(reach.lift, y - highestNear(x, z));
+  }
+  return reach;
+}
 
 export function ribbonMesh(geometry) {
   const mesh = new THREE.Mesh(geometry, RIBBON);
@@ -362,10 +382,22 @@ function riverStrip(river, skip) {
   return geometry;
 }
 
+/** Further off than this, streaks and flecks a hand wide on the water can't be made out. */
+const FLECKS_SEEN = 300;
+
+/** Draws the first `count` of an instanced mesh, just laid down, and hands only those to the graphics card. */
+function drawFirst(mesh, count) {
+  mesh.count = count;
+  mesh.visible = count > 0;
+  mesh.instanceMatrix.clearUpdateRanges();
+  mesh.instanceMatrix.addUpdateRange(0, count * 16);
+  mesh.instanceMatrix.needsUpdate = count > 0;
+}
+
 /**
  * Pale streaks on the rivers that drift downstream with the current: long and quick where the
  * water runs fast, short and slow where it is still, and most of them over the riffles. Only
- * those near the camera are moved, since the rest can't be seen.
+ * those near the camera are moved and drawn, since the rest can't be seen.
  */
 /** True in one of the lands beyond the valley that has its own rivers, `margin` in from its fence. */
 const inOwnLand = (x, z, margin = 0) =>
@@ -416,14 +448,18 @@ function buildRipples(scene) {
     ripples.length,
   );
   mesh.frustumCulled = false;
+  // What is see-through is drawn in the order of how far off its middle is. That of the ripples is the
+  // valley's, wherever those near the camera are, so the rivers' own water is drawn over them out there.
+  mesh.boundingSphere = new THREE.Sphere();
   scene.add(mesh);
   const dummy = new THREE.Object3D();
   let time = 0;
   return {
     update(dt, eye) {
       time += dt;
-      ripples.forEach((ripple, i) => {
-        if ((ripple.x - eye.x) ** 2 + (ripple.z - eye.z) ** 2 > 300 * 300) return;
+      let near = 0;
+      for (const ripple of ripples) {
+        if ((ripple.x - eye.x) ** 2 + (ripple.z - eye.z) ** 2 > FLECKS_SEEN * FLECKS_SEEN) continue;
         const k = Math.round(ripple.s / ripple.spacing);
         const flow = ripple.flows[Math.min(k, ripple.flows.length - 1)];
         ripple.s = (ripple.s + dt * flow * 0.8) % ripple.length;
@@ -436,9 +472,9 @@ function buildRipples(scene) {
         dummy.rotation.set(-Math.PI / 2, 0, Math.atan2(p.dx, p.dz) + Math.PI / 2);
         dummy.scale.set(((0.6 + flow * 1.1) * ripple.size * swell * ripple.faint) / 0.6, 1, 1);
         dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
+        mesh.setMatrixAt(near++, dummy.matrix);
+      }
+      drawFirst(mesh, near);
     },
   };
 }
@@ -667,6 +703,8 @@ function buildWater(scene) {
   glintMesh.frustumCulled = false;
   scene.add(glintMesh);
 
+  // Where the streams the foam drifts down are.
+  const streams = new THREE.Sphere().setFromPoints([...BROOK.samples, ...CREEK.samples].map(p => ({ ...p, y: 0 })));
   const dummy = new THREE.Object3D();
   let time = 0;
   return {
@@ -674,29 +712,39 @@ function buildWater(scene) {
       time += dt;
       ripples.update(dt, eye);
       ice.update(dt, eye);
-      glints.forEach((glint, i) => {
-        dummy.position.set(glint.x, LAKE.level + 0.04, glint.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(glint.length * (1 + Math.sin(time * 0.35 + i) * 0.14), 1, glint.width);
-        dummy.updateMatrix();
-        glintMesh.setMatrixAt(i, dummy.matrix);
-      });
-      glintMesh.instanceMatrix.needsUpdate = true;
-      const usable = CREEK.length * 0.72;
-      const brookReach = BROOK.length * 0.86;
-      foamSeeds.forEach((seed, i) => {
-        // Every third fleck drifts down the brook instead of the creek.
-        const inBrook = i % 3 === 0;
-        const s = ((seed.offset + time * seed.speed) % 1) * (inBrook ? brookReach : usable);
-        const p = (inBrook ? BROOK : CREEK).offset(s, seed.side * (inBrook ? 0.6 : 1));
-        dummy.position.set(p.x, (inBrook ? brookLevel(s) : creekLevel(s)) + 0.03, p.z);
-        dummy.rotation.set(-Math.PI / 2, 0, Math.atan2(p.dx, p.dz) + Math.PI / 2);
-        dummy.updateMatrix();
-        foam.setMatrixAt(i, dummy.matrix);
-      });
-      foam.instanceMatrix.needsUpdate = true;
+      glintMesh.visible = Math.hypot(eye.x - LAKE.x, eye.z - LAKE.z) < LAKE.rx + LAKE.rz + FLECKS_SEEN;
+      if (glintMesh.visible) moveGlints();
+      foam.visible = Math.hypot(eye.x - streams.center.x, eye.z - streams.center.z) < streams.radius + FLECKS_SEEN;
+      if (foam.visible) moveFoam();
     },
   };
+
+  function moveGlints() {
+    glints.forEach((glint, i) => {
+      dummy.position.set(glint.x, LAKE.level + 0.04, glint.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(glint.length * (1 + Math.sin(time * 0.35 + i) * 0.14), 1, glint.width);
+      dummy.updateMatrix();
+      glintMesh.setMatrixAt(i, dummy.matrix);
+    });
+    glintMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function moveFoam() {
+    const usable = CREEK.length * 0.72;
+    const brookReach = BROOK.length * 0.86;
+    foamSeeds.forEach((seed, i) => {
+      // Every third fleck drifts down the brook instead of the creek.
+      const inBrook = i % 3 === 0;
+      const s = ((seed.offset + time * seed.speed) % 1) * (inBrook ? brookReach : usable);
+      const p = (inBrook ? BROOK : CREEK).offset(s, seed.side * (inBrook ? 0.6 : 1));
+      dummy.position.set(p.x, (inBrook ? brookLevel(s) : creekLevel(s)) + 0.03, p.z);
+      dummy.rotation.set(-Math.PI / 2, 0, Math.atan2(p.dx, p.dz) + Math.PI / 2);
+      dummy.updateMatrix();
+      foam.setMatrixAt(i, dummy.matrix);
+    });
+    foam.instanceMatrix.needsUpdate = true;
+  }
 }
 
 /** How far away flowers and grass can still be made out. */
@@ -707,11 +755,8 @@ const UNDERGROWTH_RANGE = 250;
 const ROCK_DETAIL = 140;
 /** The fence beyond this is thinner than a pixel. */
 const FENCE_RANGE = 450;
-/**
- * Trees and rocks far off are drawn a square of this side at a time. Their far shapes are so
- * plain that drawing some out of view costs less than drawing more, smaller squares.
- */
-const FAR_CELL = 480;
+/** Trees and rocks far off are looked for in the camera's view a square of this side at a time. */
+const FAR_CELL = 120;
 
 const TRUNK = '#7a6d52';
 const BIRCH_BARK = '#ece8dc';
@@ -761,11 +806,14 @@ function crownShading(geometry, middle, squash = 1) {
   return geometry;
 }
 
-/** Near the camera, a pine has five ragged tiers of branches; further off, three plain cones. */
-export function pineGeometry(detailed) {
+/** Near the camera, a pine has five ragged tiers of branches; 'far' off, three plain cones, and 'furthest' off two. */
+export function pineGeometry(distance = 'near') {
   const parts = new PartsBuilder();
-  parts.add(new THREE.CylinderGeometry(0.17, 0.27, 3.2, 5), TRUNK, { y: 1.6 });
-  if (detailed) {
+  const near = distance === 'near';
+  const furthest = distance === 'furthest';
+  // Far off its trunk is open at the ends, which are in the ground and in the branches.
+  parts.add(new THREE.CylinderGeometry(0.17, 0.27, 3.2, furthest ? 3 : 5, 1, !near), TRUNK, { y: 1.6 });
+  if (near) {
     [
       [2.35, 2.9, 1.9],
       [1.95, 2.7, 3.4],
@@ -774,32 +822,74 @@ export function pineGeometry(detailed) {
       [0.62, 2.0, 7.6],
     ].forEach(([radius, height, y], k) => parts.add(tierGeometry(radius, height, 6), LEAVES, { y, ry: k * 0.9 }));
   } else {
-    [
-      [2.2, 5.5, 4],
-      [1.75, 4.7, 5.8],
-      [1.25, 3.6, 7.6],
-    ].forEach(([radius, height, y]) =>
-      parts.add(new THREE.ConeGeometry(radius, height, 6, 1, true), LEAVES, { y, ry: y }),
-    );
+    const tiers = furthest
+      ? [
+          [2.25, 6.6, 4.4],
+          [1.6, 5, 6.9],
+        ]
+      : [
+          [2.2, 5.5, 4],
+          [1.75, 4.7, 5.8],
+          [1.25, 3.6, 7.6],
+        ];
+    for (const [radius, height, y] of tiers)
+      parts.add(new THREE.ConeGeometry(radius, height, furthest ? 5 : 6, 1, true), LEAVES, { y, ry: y });
   }
   return crownShading(tintable(parts.geometry(), [TRUNK]), 5, 0.55);
 }
 
-/** A broadleaved tree: a crown of leafy clumps round a big one, on a short trunk. */
-export function roundTreeGeometry() {
-  const parts = new PartsBuilder();
-  parts.add(new THREE.CylinderGeometry(0.2, 0.3, 3.4, 5), TRUNK, { y: 1.7 });
-  parts.add(new THREE.IcosahedronGeometry(2.2, 0), LEAVES, { y: 4.8, sy: 1.1 });
-  for (const [r, x, y, z] of [
-    [1.6, 0.9, 5.9, 0.4],
-    [1.3, -1.2, 4.3, -0.6],
-    [1.35, -0.4, 6.2, -1],
-    [1.2, 1.3, 4.1, -0.9],
-    [1.15, 0.1, 3.9, 1.4],
-    [1.0, -1.3, 5.6, 1],
-  ]) {
-    parts.add(new THREE.IcosahedronGeometry(r, 0), LEAVES, { x, y, z, ry: x * 2 });
+/**
+ * The leafy clumps of a crown, each [radius, x, y, z, how much taller than wide], added to `parts`:
+ * with twenty faces each `near`; with eight, a little larger to fill the same room, seen from
+ * 'far'; and as a single clump reaching as far out as they do for the 'furthest'. The faces
+ * buried in other clumps are left out of the plainer ones.
+ */
+function addCrown(parts, clumps, distance) {
+  if (distance === 'near') {
+    for (const [r, x, y, z, sy = 1] of clumps)
+      parts.add(new THREE.IcosahedronGeometry(r, 0), LEAVES, { x, y, z, sy, ry: x * 2 });
+  } else if (distance === 'far') {
+    for (const [r, x, y, z, sy = 1] of clumps)
+      parts.add(new THREE.OctahedronGeometry(r * 1.22, 0), LEAVES, { x, y, z, sy, ry: x * 2 + y, rx: 0.35 });
+    parts.dropBuried();
+  } else {
+    // From the middle of the first clump, which is the main one, out to the last clump in the way.
+    const [, mx, my, mz] = clumps[0];
+    const geometry = new THREE.IcosahedronGeometry(1, 0);
+    const { position } = geometry.attributes;
+    const way = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      way.fromBufferAttribute(position, i).normalize();
+      const reach = clumps.map(([r, x, y, z, sy = 1]) => {
+        // Where the way leaves the clump, taken as round.
+        const along = (x - mx) * way.x + (y - my) * way.y + (z - mz) * way.z;
+        const off = (x - mx) ** 2 + (y - my) ** 2 + (z - mz) ** 2 - along ** 2;
+        const radius = r * (1 + (sy - 1) * Math.abs(way.y));
+        return off < radius ** 2 ? along + Math.sqrt(radius ** 2 - off) : 0;
+      });
+      way.multiplyScalar(Math.max(...reach));
+      position.setXYZ(i, mx + way.x, my + way.y, mz + way.z);
+    }
+    parts.add(geometry, LEAVES);
   }
+}
+
+const ROUND_CROWN = [
+  [2.2, 0, 4.8, 0, 1.1],
+  [1.6, 0.9, 5.9, 0.4],
+  [1.3, -1.2, 4.3, -0.6],
+  [1.35, -0.4, 6.2, -1],
+  [1.2, 1.3, 4.1, -0.9],
+  [1.15, 0.1, 3.9, 1.4],
+  [1.0, -1.3, 5.6, 1],
+];
+
+/** A broadleaved tree: a crown of leafy clumps round a big one, on a short trunk, for seeing from `distance` (see addCrown). */
+export function roundTreeGeometry(distance = 'near') {
+  const parts = new PartsBuilder();
+  const near = distance === 'near';
+  parts.add(new THREE.CylinderGeometry(0.2, 0.3, 3.4, near ? 5 : 3, 1, !near), TRUNK, { y: 1.7 });
+  addCrown(parts, ROUND_CROWN, distance);
   return crownShading(tintable(parts.geometry(), [TRUNK]), 4.9);
 }
 
@@ -854,21 +944,28 @@ export function fruitTreeGeometry(fruit = 'apple', light = false) {
   return crownShading(tintable(parts.geometry(), [TRUNK, FRUIT[fruit]]), 3, 0.8);
 }
 
-export function birchGeometry() {
+const BIRCH_CROWN = [
+  [1.5, 0, 5.4, 0, 1.5],
+  [1.05, 0.7, 4.4, -0.3, 1.3],
+  [0.9, -0.6, 6.6, 0.3],
+  [0.8, -0.7, 4.8, 0.6, 1.2],
+  [0.75, 0.5, 6.1, 0.7],
+];
+
+/** A birch: a tall crown of small clumps on a white trunk with dark marks, for seeing from `distance` (see addCrown). */
+export function birchGeometry(distance = 'near') {
   const parts = new PartsBuilder();
-  parts.add(new THREE.CylinderGeometry(0.13, 0.18, 5.2, 5), BIRCH_BARK, { y: 2.6 });
+  const near = distance === 'near';
+  parts.add(new THREE.CylinderGeometry(0.13, 0.18, 5.2, near ? 5 : 3, 1, !near), BIRCH_BARK, { y: 2.6 });
   for (const [y, ry] of [
     [1.2, 0],
     [2.3, 2],
     [3.4, 4],
   ]) {
-    parts.box(0.2, 0.09, 0.2, BIRCH_MARKS, { y, ry });
+    // The marks can't be made out from far off.
+    if (near) parts.box(0.2, 0.09, 0.2, BIRCH_MARKS, { y, ry });
   }
-  parts.add(new THREE.IcosahedronGeometry(1.5, 0), LEAVES, { y: 5.4, sy: 1.5 });
-  parts.add(new THREE.IcosahedronGeometry(1.05, 0), LEAVES, { x: 0.7, y: 4.4, z: -0.3, sy: 1.3 });
-  parts.add(new THREE.IcosahedronGeometry(0.9, 0), LEAVES, { x: -0.6, y: 6.6, z: 0.3 });
-  parts.add(new THREE.IcosahedronGeometry(0.8, 0), LEAVES, { x: -0.7, y: 4.8, z: 0.6, sy: 1.2 });
-  parts.add(new THREE.IcosahedronGeometry(0.75, 0), LEAVES, { x: 0.5, y: 6.1, z: 0.7 });
+  addCrown(parts, BIRCH_CROWN, distance);
   return crownShading(tintable(parts.geometry(), [BIRCH_BARK, BIRCH_MARKS]), 5.4, 0.7);
 }
 
@@ -909,6 +1006,18 @@ function placed(item, sink = 0.2) {
 
 /** Pines are drawn in full this close to the camera, and as plain cones beyond. */
 const PINE_DETAIL = 150;
+/** Broadleaved trees and birches are drawn in full this close to the camera, with plainer clumps beyond it, and far beyond it with one. */
+const CROWN_DETAIL = 450;
+
+/** The options scatter.add wants for a kind of tree, drawn in full within `near` metres of the camera, in its plainer shape far off and its plainest furthest off; the shapes are made once. */
+function inThreeShapes(shape, near = CROWN_DETAIL) {
+  if (!threeShapes.has(shape)) {
+    const [geometry, far, furthest] = ['near', 'far', 'furthest'].map(distance => shape(distance));
+    threeShapes.set(shape, { geometry, far, furthest, near, cell: FAR_CELL });
+  }
+  return threeShapes.get(shape);
+}
+const threeShapes = new Map();
 
 /**
  * Tints for the leaves, as [hue, saturation, lightness] and how far each may vary. The woods
@@ -1013,27 +1122,18 @@ function buildTrees(scatter, obstacles) {
   const conifer = tree =>
     random() < 0.38 * (1 - smoothstep(terrainHeight(tree.x, tree.z), 60, 90)) ? 'larch' : 'spruce';
   const trees = foliageMaterial('crowns');
-  const round = roundTreeGeometry();
-  const birch = birchGeometry();
   scatter.add({
-    geometry: pineGeometry(true),
-    far: pineGeometry(false),
-    near: PINE_DETAIL,
-    cell: FAR_CELL,
+    ...inThreeShapes(pineGeometry, PINE_DETAIL),
     material: trees,
     items: standing(pines).map(tinted(conifer, 'fir')),
   });
   scatter.add({
-    geometry: round,
-    far: round,
-    cell: FAR_CELL,
+    ...inThreeShapes(roundTreeGeometry),
     material: trees,
     items: standing(rounds).map(tinted(turned, 'birch')),
   });
   scatter.add({
-    geometry: birch,
-    far: birch,
-    cell: FAR_CELL,
+    ...inThreeShapes(birchGeometry),
     material: trees,
     items: [...birches, ...turnedBirches].map(tinted(() => (random() < 0.75 ? 'yellow' : 'birch'), 'birch')),
   });
@@ -1749,7 +1849,6 @@ function* buildCoastScenery(scatter, obstacles) {
   yield 'boulders';
 
   // Scrub: birches stunted by the wind, in small groups, in the foothills and behind the village.
-  const birch = birchGeometry();
   const trees = [];
   for (let tries = 0; tries < 1200 && trees.length < 34; tries++) {
     if (tries % 150 === 149) yield 'birches';
@@ -1771,7 +1870,11 @@ function* buildCoastScenery(scatter, obstacles) {
       obstacles.push({ x: tx, z: tz, radius: 0.3 * scale });
     }
   }
-  scatter.add({ geometry: birch, far: birch, cell: FAR_CELL, material: foliageMaterial('crowns'), items: trees });
+  scatter.add({
+    ...inThreeShapes(birchGeometry),
+    material: foliageMaterial('crowns'),
+    items: trees,
+  });
   yield 'birches';
 
   // Tufts of grass poking out of the snow, frosted pale blue, in loose patches.
@@ -1995,23 +2098,21 @@ function* buildLakelandScenery(scatter, obstacles) {
     return beyond > -6 && beyond < 5.8;
   };
   const standing = (trees, name) => trees.map(item(name)).filter((_, i) => !byFence(trees[i]));
-  const [round, birch] = [roundTreeGeometry(), birchGeometry()];
   yield 'shapes';
   scatter.add({
-    geometry: pineGeometry(true),
-    far: pineGeometry(false),
-    near: PINE_DETAIL,
-    cell: FAR_CELL,
+    ...inThreeShapes(pineGeometry, PINE_DETAIL),
     material: leaves,
     items: standing(pines, conifer),
   });
   yield 'pines';
-  scatter.add({ geometry: round, far: round, cell: FAR_CELL, material: leaves, items: standing(rounds, turned) });
+  scatter.add({
+    ...inThreeShapes(roundTreeGeometry),
+    material: leaves,
+    items: standing(rounds, turned),
+  });
   yield 'rounds';
   scatter.add({
-    geometry: birch,
-    far: birch,
-    cell: FAR_CELL,
+    ...inThreeShapes(birchGeometry),
     material: leaves,
     items: standing(birches, () => (landRandom() < 0.75 ? 'yellow' : 'birch')),
   });
@@ -2125,18 +2226,12 @@ function buildRocktownScenery(scatter, obstacles) {
   });
   const outside = trees => trees.filter(tree => !byFence(tree));
   scatter.add({
-    geometry: pineGeometry(true),
-    far: pineGeometry(false),
-    near: PINE_DETAIL,
-    cell: FAR_CELL,
+    ...inThreeShapes(pineGeometry, PINE_DETAIL),
     material: leaves,
     items: outside(pines).map(item('pine')),
   });
-  const birch = birchGeometry();
   scatter.add({
-    geometry: birch,
-    far: birch,
-    cell: FAR_CELL,
+    ...inThreeShapes(birchGeometry),
     material: leaves,
     items: outside(birches).map(item(() => (landRandom() < 0.7 ? 'yellow' : 'birch'))),
   });
@@ -2287,26 +2382,17 @@ function* buildFoothillsScenery(scatter, obstacles) {
   const conifer = () => (landRandom() < 0.35 ? 'larch' : 'spruce');
   const outside = trees => trees.filter(tree => !byFence(tree));
   scatter.add({
-    geometry: pineGeometry(true),
-    far: pineGeometry(false),
-    near: PINE_DETAIL,
-    cell: FAR_CELL,
+    ...inThreeShapes(pineGeometry, PINE_DETAIL),
     material: leaves,
     items: outside(pines).map(item(conifer)),
   });
-  const round = roundTreeGeometry();
   scatter.add({
-    geometry: round,
-    far: round,
-    cell: FAR_CELL,
+    ...inThreeShapes(roundTreeGeometry),
     material: leaves,
     items: [...rounds, ...alders].map(item(() => (landRandom() < 0.5 ? 'green' : turned()))),
   });
-  const birch = birchGeometry();
   scatter.add({
-    geometry: birch,
-    far: birch,
-    cell: FAR_CELL,
+    ...inThreeShapes(birchGeometry),
     material: leaves,
     items: outside(birches).map(item(() => (landRandom() < 0.7 ? 'yellow' : 'birch'))),
   });
@@ -2459,11 +2545,8 @@ function* buildMountainsScenery(scatter, obstacles) {
   // the valley nearest it, but not from further in, where the valley's wall hides them.
   const far = 900;
   scatter.add({
-    geometry: pineGeometry(true),
-    far: pineGeometry(false),
-    near: PINE_DETAIL,
+    ...inThreeShapes(pineGeometry, PINE_DETAIL),
     range: far,
-    cell: FAR_CELL,
     material: leaves,
     items: spruces.map(tree => ({ matrix: placed(tree, 0.2), color: wintry('spruce', 'fir') })),
   });
@@ -2644,29 +2727,20 @@ function* buildForestScenery(scatter, obstacles) {
   }
   yield 'forest';
   scatter.add({
-    geometry: pineGeometry(true),
-    far: pineGeometry(false),
-    near: PINE_DETAIL,
-    cell: FAR_CELL,
+    ...inThreeShapes(pineGeometry, PINE_DETAIL),
     material: leaves,
     items: firs,
   });
   yield 'forest';
-  const round = roundTreeGeometry();
   scatter.add({
-    geometry: round,
-    far: round,
-    cell: FAR_CELL,
+    ...inThreeShapes(roundTreeGeometry),
     material: leaves,
     items: beeches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.3 ? 'yellow' : 'beech') })),
   });
   yield 'forest';
   // The dwarf pines are low and bushy, and a car brushes past them.
   scatter.add({
-    geometry: pineGeometry(true),
-    far: pineGeometry(false),
-    near: PINE_DETAIL,
-    cell: FAR_CELL,
+    ...inThreeShapes(pineGeometry, PINE_DETAIL),
     material: leaves,
     items: dwarfs.map(tree => ({ matrix: placed({ ...tree, sx: 1.5 }, 0.1), color: tinted('dwarf') })),
   });
@@ -2794,10 +2868,7 @@ function* buildHarbourScenery(scatter, obstacles) {
   });
   yield 'items';
   scatter.add({
-    geometry: pineGeometry(true),
-    far: pineGeometry(false),
-    near: PINE_DETAIL,
-    cell: FAR_CELL,
+    ...inThreeShapes(pineGeometry, PINE_DETAIL),
     material: foliageMaterial('crowns'),
     items,
   });
@@ -2927,26 +2998,17 @@ function buildGorgeScenery(scatter, obstacles) {
   }
   const leaves = foliageMaterial('crowns');
   scatter.add({
-    geometry: pineGeometry(true),
-    far: pineGeometry(false),
-    near: PINE_DETAIL,
-    cell: FAR_CELL,
+    ...inThreeShapes(pineGeometry, PINE_DETAIL),
     material: leaves,
     items: pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
   });
-  const round = roundTreeGeometry();
   scatter.add({
-    geometry: round,
-    far: round,
-    cell: FAR_CELL,
+    ...inThreeShapes(roundTreeGeometry),
     material: leaves,
     items: rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
   });
-  const birch = birchGeometry();
   scatter.add({
-    geometry: birch,
-    far: birch,
-    cell: FAR_CELL,
+    ...inThreeShapes(birchGeometry),
     material: leaves,
     items: birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.6 ? 'yellow' : 'birch') })),
   });
@@ -3032,26 +3094,17 @@ function buildNewtownScenery(scatter) {
   }
   const leaves = foliageMaterial('crowns');
   scatter.add({
-    geometry: pineGeometry(true),
-    far: pineGeometry(false),
-    near: PINE_DETAIL,
-    cell: FAR_CELL,
+    ...inThreeShapes(pineGeometry, PINE_DETAIL),
     material: leaves,
     items: pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
   });
-  const round = roundTreeGeometry();
   scatter.add({
-    geometry: round,
-    far: round,
-    cell: FAR_CELL,
+    ...inThreeShapes(roundTreeGeometry),
     material: leaves,
     items: rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
   });
-  const birch = birchGeometry();
   scatter.add({
-    geometry: birch,
-    far: birch,
-    cell: FAR_CELL,
+    ...inThreeShapes(birchGeometry),
     material: leaves,
     items: birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.3 ? 'yellow' : 'birch') })),
   });
@@ -3734,7 +3787,8 @@ function* scenerySlices(parent, later = null) {
   kept.push(...ownObstacles.filter(anywhere));
   kept.push(...buildDesertScenery(everything));
   // The roads, tracks and paths, merged by area: from up high, a view takes in dozens of them.
-  mergeByArea(scene, RIBBON, 480);
+  mergeByArea(scene, RIBBON, RIBBON_CELL);
+  const ribbons = scene.children.filter(mesh => mesh.material === RIBBON).map(ribbonReach);
   freeze(scene);
   parent.add(scene);
   return {
@@ -3744,9 +3798,15 @@ function* scenerySlices(parent, later = null) {
     update(dt, camera, sun) {
       const eye = camera.position;
       SWAY.time.value += dt;
+      lookOverHills(eye);
       water.update(dt, eye);
       ground.update(eye);
-      scatter.update(eye, sun);
+      scatter.update(eye, sun, camera);
+      // The roads and tracks behind the hills or lost in the haze are left out, as the ground is.
+      if (haze.fresh) {
+        for (const { mesh, x0, z0, x1, z1, lift } of ribbons)
+          mesh.visible = !lostInHaze(mesh.geometry.boundingSphere) && !groundBehindHills(x0, z0, x1, z1, lift);
+      }
       grass.update(camera);
     },
   };

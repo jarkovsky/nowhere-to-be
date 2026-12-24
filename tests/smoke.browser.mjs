@@ -255,11 +255,54 @@ try {
   assert.equal(reloaded.journal.vehicle, 'offroader', 'the game always starts in the off-roader');
   step('remembers the colour and roof items after a reload, and starts in the off-roader');
 
-  // From the start, looking along the trail, the frame is drawn in few calls (shadows included).
-  await page.waitForTimeout(1500);
-  const { calls } = await state(page);
-  assert.ok(calls < 260, `draw calls stay low (${calls})`);
-  step(`the view from the start is drawn in few calls (${calls})`);
+  // What a frame may cost to draw, at the start and at the places that cost the most: the most
+  // draw calls and thousands of triangles, about a quarter over what they take. See `npm run perf`.
+  for (const [place, calls, triangles, spot] of [
+    ['the start', 230, 720, null],
+    ['the farm', 200, 720, () => [-60, 40, 2.6]],
+    ['the valley from the summit', 260, 960, () => [-300, -300, 2.6]],
+    [
+      'the lookout',
+      430,
+      1080,
+      ({ ROUGH }) => {
+        const { x, z, view } = ROUGH.lookout;
+        return [x - Math.sin(view) * 8, z - Math.cos(view) * 8, view + Math.PI];
+      },
+    ],
+    [
+      'the river in the winter woods',
+      430,
+      1330,
+      ({ BRIDGES }) => {
+        const { x, z, dx, dz } = BRIDGES.find(bridge => bridge.style === 'log');
+        return [x - dx * 14, z - dz * 14, Math.atan2(-dx, -dz)];
+      },
+    ],
+    [
+      'the forest gorge',
+      330,
+      1290,
+      ({ FOREST }) => {
+        const { x, z, dx, dz } = FOREST.tracks.gorge.at(300);
+        return [x, z, Math.atan2(-dx, -dz)];
+      },
+    ],
+  ]) {
+    if (spot) {
+      await page.evaluate(`(async () => {
+        const spot = ${spot};
+        await window.__game.buildAll();
+        window.__game.teleport(...spot(await import('/src/world/layout.js')));
+      })()`);
+    }
+    await page.waitForTimeout(1500);
+    const cost = await state(page);
+    const thousands = Math.round(cost.triangles / 1000);
+    assert.ok(cost.calls < calls, `${place} is drawn in ${cost.calls} calls, over its ${calls}`);
+    assert.ok(thousands < triangles, `${place} takes ${thousands}k triangles, over its ${triangles}k`);
+    step(`${place} is drawn in few calls (${cost.calls}) and triangles (${thousands}k)`);
+  }
 
   // Coming to rest in the ring ahead of the hay wagon hitches it, and it follows the car.
   await page.evaluate(async () => {

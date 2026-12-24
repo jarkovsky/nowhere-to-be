@@ -21,8 +21,9 @@ function memoryStorage() {
   return { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };
 }
 
-test('the police car, the ambulance, the fire engine and the rapid-response car are in the garage, last, and can be chosen', () => {
-  assert.deepEqual(VEHICLES.slice(-4), ['police', 'ambulance', 'fireengine', 'rv']);
+test('the police car, the ambulance, the fire engine and the rapid-response car are in the garage, together, and can be chosen', () => {
+  const first = VEHICLES.indexOf('police');
+  assert.deepEqual(VEHICLES.slice(first, first + 4), ['police', 'ambulance', 'fireengine', 'rv']);
   assert.deepEqual(RESPONDERS, ['police', 'ambulance', 'fireengine', 'rv']);
   const storage = memoryStorage();
   const journal = createJournal(storage);

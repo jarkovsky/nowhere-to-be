@@ -428,7 +428,7 @@ function trollSign(scene, parts) {
   });
   const sign = new THREE.Mesh(
     new THREE.PlaneGeometry(1.5, 1.36),
-    new THREE.MeshLambertMaterial({ map: texture, transparent: true, side: THREE.DoubleSide }),
+    new THREE.MeshLambertMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, forceSinglePass: true }),
   );
   sign.position.set(p.x, y + 2.3, p.z);
   sign.rotation.y = yaw;

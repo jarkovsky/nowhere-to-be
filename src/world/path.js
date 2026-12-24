@@ -50,32 +50,37 @@ export function createPath(points, { closed = false, spacing = 1 } = {}) {
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(sample);
   }
-
-  function candidates(x, z) {
-    const bx = Math.floor(x / BUCKET);
-    const bz = Math.floor(z / BUCKET);
-    const nearby = [];
-    for (let i = -1; i <= 1; i++) {
-      for (let j = -1; j <= 1; j++) nearby.push(...(buckets.get(bucketKey(bx + i, bz + j)) ?? []));
-    }
-    // Far from the path, fall back to checking every sample.
-    return nearby.length ? nearby : samples;
-  }
+  // Where each bucket's samples are, x then z. While the world is laid out, isNear() is asked of
+  // hundreds of thousands of points, and plain numbers side by side are quicker to go through.
+  const spots = new Map([...buckets].map(([key, list]) => [key, Float64Array.from(list.flatMap(p => [p.x, p.z]))]));
 
   /**
    * Closest sample to a point. `side` is positive to the right of the
    * direction of travel. Exact within one bucket of the path.
    */
   function nearest(x, z) {
-    let best = samples[0];
+    let best = null;
     let bestDistance = Infinity;
-    for (const sample of candidates(x, z)) {
-      const distance = (x - sample.x) ** 2 + (z - sample.z) ** 2;
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = sample;
+    const search = list => {
+      for (const sample of list) {
+        const distance = (x - sample.x) ** 2 + (z - sample.z) ** 2;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = sample;
+        }
+      }
+    };
+    const bx = Math.floor(x / BUCKET);
+    const bz = Math.floor(z / BUCKET);
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        const bucket = buckets.get(bucketKey(bx + i, bz + j));
+        if (bucket) search(bucket);
       }
     }
+    // Far from the path, fall back to checking every sample.
+    if (!best) search(samples);
+    best ??= samples[0];
     const side = (x - best.x) * -best.dz + (z - best.z) * best.dx;
     return { sample: best, s: best.s, distance: Math.sqrt(bestDistance), side };
   }
@@ -97,9 +102,13 @@ export function createPath(points, { closed = false, spacing = 1 } = {}) {
     const j1 = Math.min(bz + 1, Math.floor((z + distance) / BUCKET));
     for (let i = Math.max(bx - 1, Math.floor((x - distance) / BUCKET)); i <= i1; i++) {
       for (let j = Math.max(bz - 1, Math.floor((z - distance) / BUCKET)); j <= j1; j++) {
-        const bucket = buckets.get(bucketKey(i, j));
-        if (!bucket) continue;
-        for (const sample of bucket) if ((x - sample.x) ** 2 + (z - sample.z) ** 2 < limit) return true;
+        const spot = spots.get(bucketKey(i, j));
+        if (!spot) continue;
+        for (let k = 0; k < spot.length; k += 2) {
+          const dx = x - spot[k];
+          const dz = z - spot[k + 1];
+          if (dx * dx + dz * dz < limit) return true;
+        }
       }
     }
     return false;

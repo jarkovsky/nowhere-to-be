@@ -4,6 +4,7 @@
 import { GORGE, OUTER_ROAD, RIVERS, TRACKS, inGorge } from './layout.js';
 import { gorgeHold } from './heightfield.js';
 import { AXIS, heightField, terrainHeight, waterLevel } from './terrain.js';
+import { compiled } from './compiled.js';
 
 /** The square the gorge changed the land in. */
 const BOX = {
@@ -57,7 +58,7 @@ export const gorgeByWay = (x, z, reach) => WAYS.some(({ path }) => path.isNear(x
  * from the track to the power station). They run on a few metres past the steep ground at either
  * end, and stop short of the ways that join and of the dam, which has railings of its own.
  */
-export const GORGE_RAILS = (() => {
+function traceRails() {
   const OUT = 5;
   const STEEP = 0.7;
   const FALL = 3;
@@ -108,7 +109,10 @@ export const GORGE_RAILS = (() => {
     }
   }
   return lines;
-})();
+}
+
+/** The rails (see traceRails). Loaded on a page, where they were worked out ahead of time (see compiled.js), or worked out here. */
+export const GORGE_RAILS = compiled?.gorgeRails ?? traceRails();
 const RAIL_POSTS = GORGE_RAILS.flat();
 
 /**

@@ -189,6 +189,7 @@ export function createWake(scene) {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     }),
   );
   bow.renderOrder = 2;

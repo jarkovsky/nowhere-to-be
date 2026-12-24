@@ -22,12 +22,18 @@ import { createPath, headingOf } from '../world/path.js';
 import { drivingHeight, isDriveable, onDeck, waterDepth } from '../world/terrain.js';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, createWheel, numberPlates, paintMaterial, vehicleParts, wipers } from './car.js';
+import { canoeCamper, convertible, hayPickup, oldCoach, racingTransporter, sidecar } from './outings.js';
 import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, tractor } from './travellers.js';
 
 /** How far from the middle of the trail the other travellers drive. */
 export const LANE = 2.3;
 /** Vehicles further than this from the player aren't drawn. */
 const DRAW_DISTANCE = 330;
+/**
+ * While nobody can see a road or hear it, its traffic is moved on this often, in seconds, rather
+ * than every frame: short enough for a driver to stop in good time for whatever is ahead.
+ */
+const UNSEEN_STEP = 0.1;
 const GLASS = '#4b6a6c';
 
 export function camperVan() {
@@ -292,15 +298,22 @@ export function createVehicle(model) {
   const [front, ...back] = [...model.wheelZ].sort((a, b) => a - b);
   const wheelbase = back.reduce((sum, z) => sum + z, 0) / back.length - front;
   const wheels = [];
-  for (const side of [-1, 1]) {
-    model.wheelZ.forEach((z, i) => {
-      const radius = model.wheelRadii?.[i] ?? model.wheelRadius;
-      const { hub, holes, lugs } = model.wheel ?? {};
-      const wheel = createWheel(radius, model.wheelWidths?.[i] ?? 0.36, hub, holes, lugs);
-      wheel.pivot.position.set(side * (model.wheelXs?.[i] ?? model.wheelX), radius, z);
-      root.add(wheel.pivot);
-      wheels.push({ ...wheel, front: z === front });
-    });
+  // A pair on each axle, or each where it is said to be (the motorcycle and its sidecar have three).
+  const pairs = () =>
+    [-1, 1].flatMap(side =>
+      model.wheelZ.map((z, i) => ({
+        x: side * (model.wheelXs?.[i] ?? model.wheelX),
+        z,
+        radius: model.wheelRadii?.[i] ?? model.wheelRadius,
+        width: model.wheelWidths?.[i] ?? 0.36,
+      })),
+    );
+  for (const { x, z, radius, width } of model.wheelsAt ?? pairs()) {
+    const { hub, holes, lugs } = model.wheel ?? {};
+    const wheel = createWheel(radius, width, hub, holes, lugs);
+    wheel.pivot.position.set(x, radius, z);
+    root.add(wheel.pivot);
+    wheels.push({ ...wheel, front: z === front });
   }
   // The lamps and the blue lights are on the body, so they dip and lean with it.
   const lamps = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0.2 });
@@ -402,7 +415,9 @@ const between = (random, [least, most]) => least + random() * (most - least);
 
 /**
  * Who drives where. Travellers are always about: [model, where they start as a fraction
- * of the way round, direction, cruising speed]. Visitors come along one at a time,
+ * of the way round, direction, cruising speed]. A list of models in place of one takes turns: once
+ * the player has seen one of them and it has gone out of sight, the next drives on from there, so
+ * there are more kinds to meet and no more of them on the road at once. Visitors come along one at a time,
  * the first after `firstCall` seconds and then every `betweenCalls`; emergency ones
  * have blue lights, and everyone pulls over for them. `narrow(s)` marks stretches with no
  * room to pull over, and `edge(s)` how far from the middle the road's surface reaches, which
@@ -413,11 +428,11 @@ export const VALLEY = {
   narrow: s => Math.min(ROAD.wrap(s - BRIDGE.s), ROAD.wrap(BRIDGE.s - s)) < BRIDGE.length / 2 + 4,
   edge: () => ROAD_HALF_WIDTH,
   travellers: [
-    [camperVan, 0.3, 1, 7.5],
+    [[camperVan, canoeCamper], 0.3, 1, 7.5],
     [postVan, 0.55, 1, 8],
-    [saloon, 0.8, 1, 7.5],
-    [pickup, 0.75, -1, 8.5],
-    [bus, 0.2, -1, 8.5],
+    [[saloon, convertible], 0.8, 1, 7.5],
+    [[pickup, hayPickup], 0.75, -1, 8.5],
+    [[bus, oldCoach], 0.2, -1, 8.5],
   ],
   visitors: [
     { model: ambulance, kind: 'ambulance', cruise: 12, emergency: true },
@@ -436,8 +451,8 @@ export const RING = {
   edge: () => ROAD_HALF_WIDTH,
   travellers: [
     [tanker, 0.12, 1, 8.5],
-    [deliveryVan, 0.55, -1, 9],
-    [recoveryTruck, 0.32, -1, 8.5],
+    [[sidecar, deliveryVan], 0.55, -1, 9],
+    [[racingTransporter, recoveryTruck], 0.32, -1, 8.5],
     [horseBox, 0.8, 1, 8],
   ],
   visitors: [
@@ -664,8 +679,16 @@ export function createTraffic(scene, network = VALLEY) {
     vehicle.backedFor = -1;
     return vehicle;
   };
-  const travellers = network.travellers.map(([model, at, direction, cruise]) =>
-    Object.assign(onRoad(createVehicle(model()), LANE, cruise), {
+  const travellers = network.travellers.map(([model, at, direction, cruise]) => {
+    const kinds = [model].flat();
+    const first = createVehicle(kinds[0]());
+    return Object.assign(onRoad({ ...first }, LANE, cruise), {
+      // The kinds that take turns here, those of them built so far, whose turn it is, and whether
+      // the player has seen it since it came.
+      kinds,
+      built: [first],
+      turn: 0,
+      seen: false,
       s: road.length * at,
       direction,
       cruise,
@@ -673,8 +696,8 @@ export function createTraffic(scene, network = VALLEY) {
       flash: 0,
       // A traveller much slower than the rest, which they may go round.
       crawls: cruise < 5,
-    }),
-  );
+    });
+  });
   // Visitors wait out of sight until they are called out.
   const visitors = network.visitors.map(({ model, ...visitor }) =>
     Object.assign(onRoad(createVehicle(model()), LANE, 0), {
@@ -698,6 +721,23 @@ export function createTraffic(scene, network = VALLEY) {
     if (t.trailer) scene.remove(t.trailer.root);
   };
   for (const t of travellers) show(t);
+  /** Where each of the travellers is, to be read at any time. */
+  const places = travellers.map(t => t.root.position);
+
+  /**
+   * Out of sight, the next of the kinds that share a traveller's place takes over from it, driving
+   * on from where it is, unless anyone else on the road is near enough to be in its way.
+   */
+  function takeTurn(t) {
+    if (everyone.some(o => o !== t && (o.active ?? true) && apart(o.s, t.s) < 60)) return;
+    t.seen = false;
+    t.turn = (t.turn + 1) % t.kinds.length;
+    const next = (t.built[t.turn] ??= createVehicle(t.kinds[t.turn]()));
+    next.root.position.copy(t.root.position);
+    const { n, speed } = t.line;
+    onRoad(Object.assign(t, next), n, speed);
+    places[travellers.indexOf(t)] = t.root.position;
+  }
   // What is solid beside the road (an obstacle index, see core/collision.js) and the posts along
   // it, for an emergency vehicle going round the car on the verge.
   let solids = null;
@@ -1617,9 +1657,25 @@ export function createTraffic(scene, network = VALLEY) {
   const colliders = [];
   const active = () => visitors.find(v => v.active);
   const moving = [];
+  // How long it is since the traffic was last moved on.
+  let owed = 0;
+
+  /** Whether nobody can see any of the traffic from where `driver` is, nor meet it soon. */
+  function unseen(driver) {
+    for (const t of everyone) {
+      if (!(t.active ?? true)) continue;
+      if (t.root.parent) return false;
+      const { x, z } = t.root.position;
+      if (Math.hypot(x - driver.x, z - driver.z) < DRAW_DISTANCE + 40) return false;
+    }
+    return !road.isNear(driver.x, driver.z, 24);
+  }
+
   return {
     /** Circles the player's car collides with. */
     colliders,
+    /** Where each of the travellers is ({ x, z }), always up to date. */
+    places,
     /** Sends a visitor out now, if the player is by the road. */
     callOut,
     /**
@@ -1633,9 +1689,13 @@ export function createTraffic(scene, network = VALLEY) {
     /**
      * Moves everyone on. `player` is the car, `blue` whether its blue lamps are on, `blockers`
      * points the traffic waits behind, `night` how dark it is and `onToot` what plays a
-     * traveller's toot.
+     * traveller's toot. With `rests`, traffic nobody can see is moved on only every UNSEEN_STEP.
      */
-    update(dt, { player: driver, blue = false, blockers = [], night, onToot = null }) {
+    update(frame, { player: driver, blue = false, blockers = [], night, onToot = null, rests = false }) {
+      owed += frame;
+      if (rests && owed < UNSEEN_STEP && unseen(driver)) return;
+      const dt = owed;
+      owed = 0;
       time += dt;
       step = dt;
       toot = onToot;
@@ -1650,6 +1710,8 @@ export function createTraffic(scene, network = VALLEY) {
         const shown = (t.active ?? true) && Math.hypot(x - driver.x, z - driver.z) < DRAW_DISTANCE;
         if (shown && !t.root.parent) show(t);
         else if (!shown && t.root.parent) hide(t);
+        if (shown) t.seen = true;
+        else if (t.seen && t.kinds?.length > 1) takeTurn(t);
       }
       readPlayer(driver, blockers, blue);
       moving.length = 0;
@@ -1719,6 +1781,7 @@ export function createTraffic(scene, network = VALLEY) {
         steer: t.steering.angle,
         waiting: Boolean(t.plan?.waiting),
         passing: Boolean(t.pass),
+        turn: t.turn,
         ...shape(t),
       })),
   };

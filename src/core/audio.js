@@ -54,6 +54,9 @@ const SURFACE_BEDS = {
   crop: { cutoff: 2600, gain: 0.008, bubbles: 0 },
 };
 
+/** How far off a pitch or a loudness may be, as a part of it, without being heard: a few hundredths of a semitone. */
+const UNHEARD = 0.002;
+
 /** `woken` is the browser's sound, woken already while the game loaded (see main.js), or null. */
 export function createAudio(woken = null) {
   let context;
@@ -94,12 +97,14 @@ export function createAudio(woken = null) {
 
   /**
    * Glides a parameter towards `value` from `start`, as setTargetAtTime does, unless it is already
-   * gliding there with the same time constant: starting that glide again would sound the same.
+   * gliding there, or so near there that nobody could hear the difference, with the same time constant.
+   * Every new glide is one more thing for the browser's sound to work through, sixty times a second.
    */
   function glide(param, value, start, timeConstant) {
     let last = gliding.get(param);
     if (!last) gliding.set(param, (last = { value: NaN, timeConstant: NaN }));
-    if (last.value === value && last.timeConstant === timeConstant) return;
+    const same = Math.abs(value - last.value) <= Math.abs(value) * UNHEARD;
+    if (same && last.timeConstant === timeConstant) return;
     last.value = value;
     last.timeConstant = timeConstant;
     param.setTargetAtTime(value, start, timeConstant);

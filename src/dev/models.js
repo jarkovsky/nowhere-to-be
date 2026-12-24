@@ -29,6 +29,7 @@ import {
   timberLorry,
   tractor,
 } from '../vehicles/travellers.js';
+import { canoeCamper, convertible, hayPickup, oldCoach, racingTransporter, sidecar } from '../vehicles/outings.js';
 import { buildPlane } from '../vehicles/plane.js';
 import { AIR_AMBULANCE, VALLEY_RESCUE, buildHelicopter } from '../vehicles/helicopter.js';
 import { railbus } from '../vehicles/train.js';
@@ -89,6 +90,10 @@ const NAMES = {
   ambulance: 'Ambulance',
   fireengine: 'Fire engine',
   rv: 'Rapid-response car',
+  formula: 'Formula racing car',
+  gt: 'Racing coupe',
+  classic: 'Racing car from the 1930s',
+  dunebuggy: 'Dune buggy',
 };
 
 /** The garage's vehicles as the player drives them, in a paint, with roof items, and the lamps on at `night`. */
@@ -204,12 +209,14 @@ export const MODELS = [
     group: 'Garage',
     create: () => garageVehicle('expedition', 'orange', ['tent', 'flag', 'teddy']),
   },
-  ...['towtruck', 'shorty', 'sixwheeler', 'crawler', 'mountaintruck'].map(vehicle => ({
-    id: `garage.${vehicle}.tent`,
-    name: `${NAMES[vehicle]} with the roof tent, flag and teddy`,
-    group: 'Garage',
-    create: () => garageVehicle(vehicle, 'orange', ['tent', 'flag', 'teddy']),
-  })),
+  ...['towtruck', 'shorty', 'sixwheeler', 'crawler', 'mountaintruck', 'formula', 'gt', 'classic', 'dunebuggy'].map(
+    vehicle => ({
+      id: `garage.${vehicle}.tent`,
+      name: `${NAMES[vehicle]} with the roof tent, flag and teddy`,
+      group: 'Garage',
+      create: () => garageVehicle(vehicle, 'orange', ['tent', 'flag', 'teddy']),
+    }),
+  ),
   // The first responders wear their own colours whatever the paint, so each is here once, and again
   // at night with the blue lamps flashing; the fire engine also with its monitor turned and raised.
   ...RESPONDERS.flatMap(vehicle => [
@@ -265,16 +272,18 @@ export const MODELS = [
     group: 'Garage',
     create: () => garageVehicle(vehicle, 'orange', ['bikes', 'flag', 'teddy']),
   })),
-  ...VEHICLES.filter(vehicle => carriesBikes(vehicle) && !['miata', 'crawler'].includes(vehicle)).map(vehicle => ({
-    id: `garage.${vehicle}.bikesup`,
-    name: `${NAMES[vehicle]} with the bikes up on the roof, flag and teddy`,
-    group: 'Garage',
-    create: () =>
-      garageVehicle(vehicle, 'orange', ['bikes', 'flag', 'teddy'], 0, car => {
-        car.clearBack(true);
-        car.customize('orange', ['bikes', 'flag', 'teddy'], vehicle);
-      }),
-  })),
+  ...VEHICLES.filter(vehicle => carriesBikes(vehicle) && !['miata', 'crawler', 'dunebuggy'].includes(vehicle)).map(
+    vehicle => ({
+      id: `garage.${vehicle}.bikesup`,
+      name: `${NAMES[vehicle]} with the bikes up on the roof, flag and teddy`,
+      group: 'Garage',
+      create: () =>
+        garageVehicle(vehicle, 'orange', ['bikes', 'flag', 'teddy'], 0, car => {
+          car.clearBack(true);
+          car.customize('orange', ['bikes', 'flag', 'teddy'], vehicle);
+        }),
+    }),
+  ),
   {
     id: 'garage.towtruck.lift',
     name: 'Tow truck with its wheel-lift down, out and up to carry a car',
@@ -299,6 +308,12 @@ export const MODELS = [
     ['horsebox', 'Horse box', horseBox],
     ['countrybus', 'Country bus', countryBus],
     ['farmpickup', 'Farm pickup with churns and a dog', farmPickup],
+    ['canoecamper', 'Motorhome with a canoe on its roof', canoeCamper],
+    ['oldcoach', 'Old bonneted coach', oldCoach],
+    ['sidecar', 'Motorcycle with a dog in its sidecar', sidecar],
+    ['convertible', 'Small open car with a picnic basket', convertible],
+    ['haypickup', 'Old pickup stacked with hay', hayPickup],
+    ['transporter', 'Lorry carrying a racing car', racingTransporter],
   ].map(([id, name, model]) => ({
     id: `traffic.${id}`,
     name,
@@ -432,8 +447,8 @@ export const MODELS = [
     ...CRITTER_MODELS.map(([id, name, create]) => [id, name, () => turned(create())]),
   ].map(([id, name, create]) => ({ id: `animal.${id}`, name, group: 'Animals', create })),
   ...[
-    ['pine', 'Spruce', () => plant(pineGeometry(true), '#4d6b42')],
-    ['pine.far', 'Spruce (far off)', () => plant(pineGeometry(false), '#4d6b42')],
+    ['pine', 'Spruce', () => plant(pineGeometry(), '#4d6b42')],
+    ['pine.far', 'Spruce (far off)', () => plant(pineGeometry('far'), '#4d6b42')],
     ['round', 'Broadleaf tree', () => plant(roundTreeGeometry(), '#6b8a45')],
     ['birch', 'Birch', () => plant(birchGeometry(), '#8aa556')],
     ['apple-tree', 'Apple tree', () => plant(fruitTreeGeometry('apple'), '#7d8c45')],

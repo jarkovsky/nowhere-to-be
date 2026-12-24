@@ -13,7 +13,9 @@ const { falls, ford, river, bridge, court, hill } = RAINFOREST;
 const roofs = [];
 const built = buildLand(RAINFOREST, { roofs });
 // It is in the scene once it has been looked at.
-built.lands.update(0, { position: new THREE.Vector3(RAINFOREST.x, 60, RAINFOREST.z) }, null);
+const camera = new THREE.PerspectiveCamera(50, 1.44, 0.1, 5000);
+camera.position.set(RAINFOREST.x, 60, RAINFOREST.z);
+built.lands.update(0, camera, null);
 const [road, loop, middle, climb, muddy] = RAINFOREST.ways;
 const named = name => {
   let found = null;
@@ -181,13 +183,13 @@ test('the court of the ruins can be driven into, about in, and out of by its gat
 });
 
 test('those who live there move, and keep to their own place', () => {
-  const camera = { position: new THREE.Vector3() };
   const cast = ['toucans', 'macaws', 'sloth', 'monkeys', 'jaguar', 'tapirs', 'frogs'];
   const corners = name => named(name).children.at(-1).geometry.attributes.position.array.slice();
   const before = cast.map(corners);
   for (const [k, name] of cast.entries()) {
     const { position } = named(name);
     camera.position.set(position.x + 5, position.y + 6, position.z);
+    camera.lookAt(position);
     for (let i = 0; i < 60 * 12; i++)
       built.lands.update(1 / 60, camera, null, { player: { x: position.x + 20, z: position.z }, night: 0 });
     const after = corners(name);

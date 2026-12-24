@@ -1167,7 +1167,7 @@ export function createGorgeCritters(scene) {
       return Object.values(kinds).flatMap(kind => kind.hearHorn?.(x, z) ?? []);
     },
     update(dt, player, night = 0) {
-      for (const kind of Object.values(kinds)) kind.update(dt, player, night);
+      for (const name in kinds) kinds[name].update(dt, player, night);
     },
     getState: () => Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name, kind.getState()])),
   };

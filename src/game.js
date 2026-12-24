@@ -50,7 +50,7 @@ import { AIR_AMBULANCE, VALLEY_RESCUE, createHelicopter } from './vehicles/helic
 import { createPlanes } from './vehicles/plane.js';
 import { arrivalAt, nearestWay } from './world/arrival.js';
 import { createAtmosphere } from './world/atmosphere.js';
-import { separateMeshKinds } from './world/build.js';
+import { letGoOfShades, separateMeshKinds } from './world/build.js';
 import { createDrivingWorld, surfaceUnder } from './world/drivable.js';
 import { buildLandmarksInSlices, insideTunnel, tunnelLight } from './world/landmarks/index.js';
 import { OUTLINE, createFerry } from './world/ferry.js';
@@ -79,10 +79,12 @@ import {
 import { SHADOW_LAYER } from './world/scatter.js';
 import { buildSceneryInSlices, trailPostSpots } from './world/scenery.js';
 import { createSecrets } from './world/secrets.js';
+import { giveDepthShadows } from './world/shadows.js';
 import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
 import { createSurfaces } from './world/surfaces.js';
 import { updateTrample } from './world/trample.js';
 import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './world/terrain.js';
+import { updateShown } from './world/matrices.js';
 import { insideMountainMine } from './world/mineplan.js';
 import { createWake } from './world/wake.js';
 import { createWildlife } from './world/wildlife.js';
@@ -132,6 +134,8 @@ function createRenderer(canvas) {
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // Asking after every shader's mistakes makes the browser wait for each in turn, so only while developing.
+  renderer.debug.checkShaderErrors = Boolean(import.meta.env?.DEV);
   return renderer;
 }
 
@@ -139,7 +143,6 @@ function createLights(scene) {
   const ambient = new THREE.HemisphereLight('#eef5ee', '#788567', 1.8);
   const sun = new THREE.DirectionalLight('#fff0cc', 2.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
   sun.shadow.normalBias = 0.06;
   sun.shadow.bias = -0.0002;
@@ -159,12 +162,15 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The scene itself never moves. Left to update, it would make the renderer work out again
   // where everything in it is every frame, even the scenery that is frozen in place.
   scene.matrixAutoUpdate = false;
+  // And only what is shown is worked out, by the game rather than by the renderer (see draw).
+  scene.matrixWorldAutoUpdate = false;
   scene.background = new THREE.Color('#dce5da');
   scene.fog = new THREE.FogExp2('#dce5da', 0.0016);
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, FAR);
   // What the haze hides, left out of each frame while it is drawn (see hideLostInHaze in world/sight.js).
   const hazed = [];
   const { ambient, sun } = createLights(scene);
+  giveDepthShadows(renderer, sun, 2048);
 
   const journal = createJournal(readStorage());
   const sound = createAudio(audio);
@@ -184,7 +190,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The lands out past the mountains, each built only as the car comes near it (see world/farbuild.js).
   const farLands = createFarLands(scene, {
     built: (root, added, land) => {
-      builtLater(root, added);
+      builtLater(root, added, true);
       land.anchors?.forEach(winch.addAnchor);
     },
     occluders: landmarks.occluders,
@@ -548,12 +554,14 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
    * Puts a place built after the start into the game: what the car bumps into goes into the index
    * of obstacles, and a landmark is kept out of the picture until its shaders are compiled, side by
    * side where the browser allows, so that drawing it for the first time never holds up a frame
-   * while they compile. The scenery's are the valley's.
+   * while they compile. The scenery's are the valley's. What is let go of when the car is far off and
+   * sent to the graphics card again when it comes back, as a far land is, `returns`.
    */
-  function builtLater(root, added) {
+  function builtLater(root, added, returns = false) {
     if (added.length) world.obstacles.add(added);
     if (added.length) chase.addObstacles(added);
     if (!root) return;
+    if (!returns) letGoOfShades(root);
     root.visible = false;
     const compiled = renderer
       .compileAsync(root, camera, scene)
@@ -1151,22 +1159,27 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     return clamp((ahead - surfaceHeight(state.x, state.z)) / reach, -0.8, 0.9);
   }
 
-  const carView = () => ({
-    x: shown().x,
-    // The ground under it rather than the body, so the camera doesn't bob with the springs.
-    y: shown().ground,
-    z: shown().z,
-    heading: shown().heading,
-    speed: state.speed,
-    // Aboard a ferry the deck is level, whatever lies beyond its ends.
-    grade: ferry.aboard() || ferry.holding() ? 0 : gradeAhead(),
-    // A car on tow behind it is given room in the frame, and a bus or a lorry on the lift more.
-    scale: (car.spec.camera ?? 1) * (towJobs.lifted()?.heavy ? 1.45 : stranded.towing() || towJobs.lifted() ? 1.3 : 1),
-    turn: ferry.holding() ? 0 : friends.lookBack(),
-  });
-  const compactScreen = () => innerWidth < 700 || innerHeight > innerWidth;
+  const carView = () => {
+    const at = shown();
+    return {
+      x: at.x,
+      // The ground under it rather than the body, so the camera doesn't bob with the springs.
+      y: at.ground,
+      z: at.z,
+      heading: at.heading,
+      speed: state.speed,
+      // Aboard a ferry the deck is level, whatever lies beyond its ends.
+      grade: ferry.aboard() || ferry.holding() ? 0 : gradeAhead(),
+      // A car on tow behind it is given room in the frame, and a bus or a lorry on the lift more.
+      scale:
+        (car.spec.camera ?? 1) * (towJobs.lifted()?.heavy ? 1.45 : stranded.towing() || towJobs.lifted() ? 1.3 : 1),
+      turn: ferry.holding() ? 0 : friends.lookBack(),
+    };
+  };
+  // Read when the window changes: asking a page for its size can make it lay itself out again.
+  let compact = innerWidth < 700 || innerHeight > innerWidth;
   const cameraOptions = () => ({
-    compact: compactScreen(),
+    compact,
     intro: introShot,
     camp: campShot,
     shot: debugShot,
@@ -1209,11 +1222,23 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   let pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
   let needsRender = true;
+  /** Draws the frame as `eye` sees it, everything shown where it stands now. */
+  function draw(eye = camera) {
+    updateShown(scene);
+    renderer.render(scene, eye);
+  }
+  /** Fills in the world as `eye` sees it, while it stands still. */
+  function lookAround(eye = camera) {
+    scenery.update(0, eye, sun);
+    landmarks.show(eye);
+    farLands.update(0, eye, sun, { player: state, night: 1 - atmosphere.getState().day });
+  }
   function resize() {
+    compact = innerWidth < 700 || innerHeight > innerWidth;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
-    camera.fov = compactScreen() ? 62 : 50;
+    camera.fov = compact ? 62 : 50;
     camera.updateProjectionMatrix();
     frameShowroom();
     needsRender = true;
@@ -1224,9 +1249,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // raise it again when they recover. Only while driving: the title screen and the night
   // at camp run at a deliberately lower rate, which must not be mistaken for slowness
   // (resizing the canvas there made the title screen flicker).
-  const perf = { average: 16, slow: 0, fast: 0 };
+  // A resolution that has proved too much is only tried again after a while, and each time it
+  // proves so again after twice as long, so the picture doesn't keep changing sharpness.
+  const perf = { average: 16, slow: 0, fast: 0, wait: 8 };
   function adaptResolution(frameMs, dt, targetFps) {
-    if (mode !== 'driving') {
+    if (targetFps < 60) {
       Object.assign(perf, { average: 1000 / targetFps, slow: 0, fast: 0 });
       return;
     }
@@ -1238,12 +1265,30 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (perf.slow > 2 && pixelRatio > 0.75) {
       pixelRatio = Math.max(0.75, pixelRatio - 0.25);
       perf.slow = 0;
+      perf.wait = Math.min(600, perf.wait * 2);
       resize();
-    } else if (perf.fast > 8 && pixelRatio < best) {
+    } else if (perf.fast > perf.wait && pixelRatio < best) {
       pixelRatio = Math.min(best, pixelRatio + 0.25);
       perf.fast = 0;
       resize();
     }
+  }
+
+  // While driving, a view that has stood still for a few seconds with nobody touching anything is
+  // drawn at half the rate, which saves half of what it costs. It is back at the first touch.
+  const RESTING = 4;
+  const rest = { seconds: 0, eye: new THREE.Vector3(), facing: new THREE.Quaternion() };
+  const stir = () => (rest.seconds = 0);
+  for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel'])
+    window.addEventListener(type, stir, { capture: true, passive: true });
+  /** Called once the camera has been placed for a frame. */
+  function watchForRest(dt) {
+    const { eye, facing } = rest;
+    rest.seconds += dt;
+    if (eye.distanceTo(camera.position) < 0.002 && Math.abs(facing.dot(camera.quaternion)) > 1 - 1e-7) return;
+    stir();
+    eye.copy(camera.position);
+    facing.copy(camera.quaternion);
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1275,7 +1320,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     requestAnimationFrame(frame);
     const frameMs = now - lastFrame;
     // 60 fps is plenty; idle scenes run at 30. High refresh screens skip frames.
-    const targetFps = mode === 'driving' ? 60 : 30;
+    const targetFps = mode === 'driving' && rest.seconds < RESTING ? 60 : 30;
     if (!UNCAPPED && frameMs < 1000 / targetFps - 4) return;
     lastFrame = now;
     const dt = Math.min(frameMs / 1000, 0.05);
@@ -1288,10 +1333,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         car.animate(now / 1000);
         updateTent(dt, 1 - atmosphere.getState().day);
         chase.update(dt, carView(), cameraOptions());
-        landmarks.show(camera);
-        renderer.render(scene, camera);
+        lookAround();
+        draw();
       } else if (needsRender) {
-        renderer.render(scene, camera);
+        // The window may have changed its shape, and what is in view with it.
+        lookAround();
+        draw();
       }
       needsRender = false;
       // Paused, the world stands still: no rotors carrying on at their last level.
@@ -1440,7 +1487,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // A lorry stuck in the snow hooks on as the car comes by its back, and the car pulls it out.
       lorries.update(dt, state, car, trailer, {
         ahead: [landmarks.plough.getState()],
-        others: [...friends.points, ...outerTraffic.getState(), ...stranded.points],
+        others: [...friends.points, ...outerTraffic.places, ...stranded.points],
         busy:
           mudHole.holding() ||
           ferry.holding() ||
@@ -1556,7 +1603,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     landmarks.update(dt, night, {
       crossingClosed,
       player: state,
-      outerRoad: () => [...outerTraffic.getState(), ...lorries.points],
+      outerRoad: () => [...outerTraffic.places, ...lorries.points],
       fed,
       towed,
       // What the crossings' barriers wait for: the car, its trailer, and trailers and loads left standing.
@@ -1587,7 +1634,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     );
     // A traveller that has had to wait for the car gives a soft toot now and then.
     const onToot = () => sound.otherHorn();
-    traffic.update(dt, { player: state, blue: car.blue, blockers, night, onToot });
+    traffic.update(dt, { player: state, blue: car.blue, blockers, night, onToot, rests: true });
     // In the foothills the traffic also waits at the level crossings while the barriers are down.
     const footCrossings = FOOT.crossings.flatMap(crossing =>
       landmarks.footline.train.crossingClosed(crossing.k) ? crossing.points : [],
@@ -1599,7 +1646,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
           : road === footTraffic
             ? [...towed, ...footCrossings]
             : towed;
-      road.update(dt, { player: state, blue: car.blue, blockers: waitFor, night, onToot });
+      road.update(dt, { player: state, blue: car.blue, blockers: waitFor, night, onToot, rests: true });
     }
     // The car and the friends following it lay the long grass and the crops over where they drive through.
     trampler.x = state.x;
@@ -1612,6 +1659,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
     if (mode === 'title') updateIntroShot(clock);
     chase.update(dt, carView(), cameraOptions());
+    watchForRest(dt);
     // A place far from the start that the camera has come near is built at once, if it is still waiting.
     if (later.count()) later.near(camera.position.x, camera.position.z);
     farLands.near(camera.position.x, camera.position.z);
@@ -1649,6 +1697,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     sound.rotor(mode === 'title' ? 0 : rotor.level, rotor.rate, rotor.plane);
     // The cars, animals and people far off in the haze, and the parts of landmarks, are left out
     // while the frame is drawn.
+    updateShown(scene);
     hideLostInHaze(scene.children, landmarks, hazed);
     renderer.render(scene, camera);
     showAgain(hazed);
@@ -1660,6 +1709,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   applyChoices();
   separateMeshKinds(scene);
+  letGoOfShades(scene.getObjectByName('scenery'));
+  for (const { group } of Object.values(landmarks.places)) if (group) letGoOfShades(group);
   ui.setSwitch('sound', journal.get().sound);
   ui.setSwitch('music', journal.get().music);
   ui.setSwitch('minimap', journal.get().minimap);
@@ -1691,10 +1742,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const behindView = createChaseCamera(behind, { occluders: landmarks.occluders, groundHeight: aboveGround });
   behindView.setMode('chase');
   behindView.snap(carView(), cameraOptions());
-  landmarks.show(behind);
-  renderer.render(scene, behind);
-  landmarks.show(camera);
-  renderer.render(scene, camera);
+  lookAround(behind);
+  draw(behind);
+  lookAround();
+  draw();
   canPlay = true;
   touchScreen = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   ui.ready(touchScreen);

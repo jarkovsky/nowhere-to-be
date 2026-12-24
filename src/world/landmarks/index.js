@@ -111,7 +111,9 @@ import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
 import { farLandAt } from '../farlands.js';
 import { CAMP, FAR_LANDS, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inRocktown, inVallavikTunnel } from '../layout.js';
-import { SIGHT, findLostInHaze, lostInHaze, partlyLostInHaze } from '../sight.js';
+import { behindHills } from '../hills.js';
+import { SIGHT, comingIntoView, findLostInHaze } from '../sight.js';
+import { createRest } from '../../core/resting.js';
 import { inSlices, runInSlices, runToEnd } from '../../core/slices.js';
 import { compiled } from '../compiled.js';
 import { separateMeshKinds } from '../build.js';
@@ -141,6 +143,9 @@ export const insideTunnel = (x, z) =>
 /** Closer than this a landmark stays in the picture even out of view: its shadow may fall into view. */
 const CLOSE = 300;
 
+/** What lies within this many metres of the middle of the world as it is built hasn't been put in its place yet (see reachOf). */
+const UNPLACED = 4;
+
 /**
  * The landmarks far from the start (see FAR in later.js) are built once the game is under way; but
  * of those whose building gives back something the rest of this file uses, only these, where every
@@ -148,6 +153,11 @@ const CLOSE = 300;
  * is built before the game can be played, wherever it lies.
  */
 const LATER = new Set([
+  'beckfalls',
+  'hamlet',
+  'lofoten',
+  'footdam',
+  'footmill',
   'rockcastle',
   'rocktunnel',
   'rockfalls',
@@ -207,27 +217,49 @@ export const fromStart = ({ x, z, radius }) =>
   Math.min(...[SPAWN, CAMP].map(start => Math.hypot(x - start.x, z - start.z))) - radius;
 
 /**
- * The sphere a group's meshes lie in, with `room` to spare for the parts of it that move about.
- * Meshes drawn many times over count by where each stands now. A group whose reach can't be
- * told counts as reaching everywhere.
+ * The sphere a group's meshes lie in, with how high they reach as its `top`, and `room` to spare
+ * for the parts of it that move about.
+ * Meshes drawn many times over count by where each stands now. What still lies at the middle of the
+ * world, where everything is made, hasn't been put in its place yet, and is left out: counted, it
+ * would stretch the reach of a landmark on the far side of the map across the whole of it. A group
+ * whose reach can't be told counts as reaching everywhere.
  */
 export function reachOf(group, room = true) {
   const box = new THREE.Box3();
   const part = new THREE.Box3();
   const matrix = new THREE.Matrix4();
+  const middle = new THREE.Vector3();
+  /** Counts in a piece where it stands. False if it was made round the middle of the world and is still there. */
+  const add = (geometry, at) => {
+    part.copy(geometry.boundingBox).applyMatrix4(at);
+    const placed = part.getCenter(middle).length() > UNPLACED;
+    if (placed) box.union(part);
+    return placed;
+  };
   group.updateWorldMatrix(true, true);
   group.traverse(mesh => {
     if (!mesh.isMesh) return;
     mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
-    if (!mesh.isInstancedMesh) return box.union(part.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld));
+    if (!mesh.isInstancedMesh) return add(mesh.geometry, mesh.matrixWorld);
+    let placed = true;
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, matrix);
-      box.union(part.copy(mesh.geometry.boundingBox).applyMatrix4(matrix.premultiply(mesh.matrixWorld)));
+      placed = add(mesh.geometry, matrix.premultiply(mesh.matrixWorld)) && placed;
+    }
+    // Smoke and spray not yet let go say where they will drift by the sphere they are seen by.
+    if (!placed && mesh.boundingSphere?.radius > 0) {
+      box.union(mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld).getBoundingBox(part));
     }
   });
   const sphere = box.getBoundingSphere(new THREE.Sphere());
-  if (box.isEmpty() || !Number.isFinite(sphere.radius)) return new THREE.Sphere(new THREE.Vector3(), Infinity);
-  if (room) sphere.radius = sphere.radius * 1.15 + 25;
+  if (box.isEmpty() || !Number.isFinite(sphere.radius)) {
+    return Object.assign(new THREE.Sphere(new THREE.Vector3(), Infinity), { top: Infinity });
+  }
+  sphere.top = box.max.y;
+  if (room) {
+    sphere.radius = sphere.radius * 1.15 + 25;
+    sphere.top += 25;
+  }
   return sphere;
 }
 
@@ -273,7 +305,15 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     group.visible = true;
     group.userData.obstacles = obstacles.slice(before);
     if (result?.shelters) shelters.push(...result.shelters);
-    places[name] = { group, sphere: reachOf(group), near: true, shown: true, sight, returns: result !== undefined };
+    places[name] = {
+      group,
+      sphere: reachOf(group),
+      near: true,
+      shown: true,
+      awake: true,
+      sight,
+      returns: result !== undefined,
+    };
     places[name].sphere.radius += roams;
     return result;
   }
@@ -286,7 +326,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     // What the building gives back is filled in once it is built; until then the place is out of sight.
     const result = {};
     const sphere = new THREE.Sphere(new THREE.Vector3(known.x, 0, known.z), known.radius);
-    places[name] = { group: null, sphere, near: false, shown: false, sight };
+    places[name] = { group: null, sphere, near: false, shown: false, awake: false, sight };
     later.add({
       name,
       x: known.x,
@@ -435,13 +475,19 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         bales: built.flatMap(({ work }) => work.getState().bales),
       };
     },
-    /** Works the parts that are near (all of them, without `near`), and gathers what they bump into. */
-    update(dt, player, near = null) {
+    /**
+     * Works the parts that are near, and gathers what they bump into. `since(name)` gives how long to
+     * move part `name` on by, or null to leave it alone this time (without it, all are moved on by `dt`).
+     */
+    update(dt, player, since = () => dt) {
+      for (const part of footParts) {
+        if (!part.work.update) continue;
+        const step = since(part.name);
+        if (step !== null) part.work.update(step, player);
+      }
       footFields.colliders.length = 0;
       for (const { name, work } of footParts) {
-        if (!work.update || (near && !near[name].near)) continue;
-        work.update(dt, player);
-        footFields.colliders.push(...work.colliders);
+        if (work.update && places[name].near) footFields.colliders.push(...work.colliders);
       }
     },
   };
@@ -555,27 +601,37 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const eye = camera.position;
-      for (const place of Object.values(places)) {
+      for (const name in places) {
+        const place = places[name];
         if (!place.group) continue;
         const { center, radius } = place.sphere;
-        const distance = Math.hypot(center.x - eye.x, center.z - eye.z) - radius;
+        const dx = center.x - eye.x;
+        const dz = center.z - eye.z;
+        const distance = Math.sqrt(dx * dx + dz * dz) - radius;
         const sight = typeof place.sight === 'function' ? place.sight(eye) : place.sight;
         place.near = distance < sight;
         // One with less `sight` than that is left out beyond it even when it is close.
         // And one too deep in the haze to be made out is left out of the picture, though it is kept moving.
-        const shown =
-          distance < Math.min(CLOSE, sight) ||
-          (place.near && frustum.intersectsSphere(place.sphere) && !lostInHaze(place.sphere));
+        // And so is one behind the hills.
+        const close = distance < Math.min(CLOSE, sight);
+        // It moves while it is in the picture, and a little before it comes into it, so it is on its way already.
+        place.awake =
+          close ||
+          (place.near &&
+            comingIntoView(frustum, place.sphere, distance) &&
+            !behindHills(center.x - radius, center.z - radius, center.x + radius, center.z + radius, place.sphere.top));
+        const shown = close || (place.awake && frustum.intersectsSphere(place.sphere));
         if (shown === place.shown) continue;
         place.shown = shown;
         if (shown) scene.add(place.group);
         else scene.remove(place.group);
       }
     },
-    /** Adds to `found` the parts of the landmarks in the picture that are lost in the haze (see hideLostInHaze in world/sight.js). */
+    /** Adds to `found` the parts of the landmarks in the picture that are lost in the haze or behind the hills (see hideLostInHaze in world/sight.js). */
     findLostInHaze(found) {
-      for (const place of Object.values(places)) {
-        if (place.shown && place.group && partlyLostInHaze(place.sphere)) findLostInHaze(place.group, found);
+      for (const name in places) {
+        const place = places[name];
+        if (place.shown && place.group) findLostInHaze(place.group, found);
       }
     },
     /** What the camera must not pass through; those of the landmarks built later are added as they are built. */
@@ -644,35 +700,43 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     ) {
       time += dt;
       if (onWhistle) trainHooks.whistle = onWhistle;
-      // Only those near enough to be made out are kept moving (see show).
+      // Only those near enough to be made out are kept moving (see show), and of those the ones out of
+      // the picture only now and then, by all the time gone by since they last were (see resting.js).
+      let owed = 0;
+      const due = place => {
+        if (!place.near) return false;
+        place.rest ??= createRest();
+        owed = place.rest(dt, place.awake);
+        return owed !== null;
+      };
       const near = places;
-      if (near.waterfall.near) waterfall.update(time);
-      if (near.beckfalls.near) beckFalls.update(time);
-      if (near.rockfalls.near) rockFalls.update(time);
-      if (near.rockfolk.near) rockFolk.update(time);
-      if (near.rockcamp.near) rockCamp.update(dt, night, fed);
-      if (near.rockbeach.near) rockBeach.update(dt);
-      if (near.sandpit.near) sandPit.update(dt, night);
-      if (near.quarry.near) quarry.update(dt, night, player);
-      if (near.footfarm.near) footFarm.update(time);
-      if (near.sawmill.near) sawmill.update(dt, night, player);
-      if (near.footorchard.near) footOrchard.update(time, night);
-      if (near.footlookout.near) footLookout.update(time);
-      footFields.update(dt, player, near);
-      if (near.footflock.near) footFlock.update(dt, player);
-      if (near.oldtunnel.near) oldTunnel.update(dt, night, player);
-      if (near.footdam.near) footDam.update(time, night);
-      if (near.footmill.near) footMill.update(time);
-      if (near.footponds.near) footPonds.update(time);
-      if (near.mtnmine.near) mtnMine.update(dt, player);
-      if (near.mtnyard.near) mtnYard.update(dt, night, player);
-      if (near.hamlet.near) hamlet.update(time);
-      if (near.camp.near) camps.update(time, night);
-      if (near.farm.near) farm.update(time);
-      if (near.tower.near) tower.update(time);
-      if (near.windmill.near) windmill.update(dt);
-      if (near.jetty.near) jetty.update(time);
-      if (near.hut.near) hut.update(time);
+      if (due(near.waterfall)) waterfall.update(time);
+      if (due(near.beckfalls)) beckFalls.update(time);
+      if (due(near.rockfalls)) rockFalls.update(time);
+      if (due(near.rockfolk)) rockFolk.update(time);
+      if (due(near.rockcamp)) rockCamp.update(owed, night, fed);
+      if (due(near.rockbeach)) rockBeach.update(owed);
+      if (due(near.sandpit)) sandPit.update(owed, night);
+      if (due(near.quarry)) quarry.update(owed, night, player);
+      if (due(near.footfarm)) footFarm.update(time);
+      if (due(near.sawmill)) sawmill.update(owed, night, player);
+      if (due(near.footorchard)) footOrchard.update(time, night);
+      if (due(near.footlookout)) footLookout.update(time);
+      footFields.update(dt, player, name => (due(near[name]) ? owed : null));
+      if (due(near.footflock)) footFlock.update(owed, player);
+      if (due(near.oldtunnel)) oldTunnel.update(owed, night, player);
+      if (due(near.footdam)) footDam.update(time, night);
+      if (due(near.footmill)) footMill.update(time);
+      if (due(near.footponds)) footPonds.update(time);
+      if (due(near.mtnmine)) mtnMine.update(owed, player);
+      if (due(near.mtnyard)) mtnYard.update(owed, night, player);
+      if (due(near.hamlet)) hamlet.update(time);
+      if (due(near.camp)) camps.update(time, night);
+      if (due(near.farm)) farm.update(time);
+      if (due(near.tower)) tower.update(time);
+      if (due(near.windmill)) windmill.update(owed);
+      if (due(near.jetty)) jetty.update(time);
+      if (due(near.hut)) hut.update(time);
       if (near.railway.near) crossing.update(dt, crossingClosed, cover);
       // The steam train runs round whether or not it can be seen; its pieces are only moved while it is near.
       footTrain.update(dt, {
@@ -682,12 +746,12 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         night,
         drawn: near.foottrain.near && (!player || footTrain.distanceTo(player) < 450),
       });
-      if (near.footstation.near) footStation.update(dt, night, footTrain);
+      if (due(near.footstation)) footStation.update(owed, night, footTrain);
       footCrossings.forEach((footCrossing, k) => {
         if (near[`footcrossing-${k}`].near) footCrossing.update(dt, footTrain.crossingClosed(k), cover);
       });
-      if (near.roadworks.near) roadworks.update(dt, player);
-      if (near.fields.near) fields.update(dt, player);
+      if (due(near.roadworks)) roadworks.update(owed, player);
+      if (due(near.fields)) fields.update(owed, player);
       plough.update(dt, { player, others: outerRoad });
       crew.update(dt, { player, night });
       hay.update(dt, { player });
@@ -702,42 +766,42 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         ...(sawmill.colliders ?? []),
         ...footFields.colliders,
       );
-      if (near.helipad.near) helipads[0].update(time, night);
-      if (near.krystofPad.near) helipads[1].update(time, night);
-      if (near.airfield.near) airfield.update(time, night, player);
-      if (near.fjord.near) fjord.update(dt);
-      if (near.lofoten.near) lofoten.update(dt);
-      if (near.farms.near) farms.update(time);
-      if (near.village.near) village.update(dt);
-      if (near.foothouses.near) footHouses.update(time, night);
-      if (near.footsquare.near) footSquare.update(dt, night, player);
-      if (near.footgarage.near) footGarage.update(night);
-      if (near.footchateau.near) footChateau.update(dt, night, player);
-      if (near.depot.near) depot.update(night);
-      if (near.desert.near) desert.update(dt, night, player);
-      if (near.forestcanal.near) forestCanal.update(dt);
-      if (near.forestsites.near) forestSites.update(time, night);
-      if (near.gorgesites.near) gorgeSites.update(time);
-      if (near.newtownstreets.near) newtownStreets.update?.(night);
-      if (near.newtownhouses.near) newtownHouses.update?.(time, night);
-      if (near.newtownsites.near) newtownSites.update?.(dt, night);
-      if (near.newtownstation.near) newtownStation.update?.(dt, night);
-      if (near.islandtown.near) islandTown.update?.(time, night);
-      if (near.islandwild.near) islandWild.update?.(time, dt, player);
-      if (near.volcano.near) volcano.update?.(time, night);
-      if (near.gorgedam.near) gorgeDam.update?.(dt, night);
-      if (near.port.near) port.update?.(dt, night);
-      if (near.shipyard.near) shipyard.update?.(dt, night);
-      if (near.porttown.near) portTown.update?.(dt, night, player);
+      if (due(near.helipad)) helipads[0].update(time, night);
+      if (due(near.krystofPad)) helipads[1].update(time, night);
+      if (due(near.airfield)) airfield.update(time, night, player);
+      if (due(near.fjord)) fjord.update(owed);
+      if (due(near.lofoten)) lofoten.update(owed);
+      if (due(near.farms)) farms.update(time);
+      if (due(near.village)) village.update(owed);
+      if (due(near.foothouses)) footHouses.update(time, night);
+      if (due(near.footsquare)) footSquare.update(owed, night, player);
+      if (due(near.footgarage)) footGarage.update(night);
+      if (due(near.footchateau)) footChateau.update(owed, night, player);
+      if (due(near.depot)) depot.update(night);
+      if (due(near.desert)) desert.update(owed, night, player);
+      if (due(near.forestcanal)) forestCanal.update(owed);
+      if (due(near.forestsites)) forestSites.update(time, night);
+      if (due(near.gorgesites)) gorgeSites.update(time);
+      if (due(near.newtownstreets)) newtownStreets.update?.(night);
+      if (due(near.newtownhouses)) newtownHouses.update?.(time, night);
+      if (due(near.newtownsites)) newtownSites.update?.(owed, night);
+      if (due(near.newtownstation)) newtownStation.update?.(owed, night);
+      if (due(near.islandtown)) islandTown.update?.(time, night);
+      if (due(near.islandwild)) islandWild.update?.(time, owed, player);
+      if (due(near.volcano)) volcano.update?.(time, night);
+      if (due(near.gorgedam)) gorgeDam.update?.(owed, night);
+      if (due(near.port)) port.update?.(owed, night);
+      if (due(near.shipyard)) shipyard.update?.(owed, night);
+      if (due(near.porttown)) portTown.update?.(owed, night, player);
       if (player && near.signs.near) signs.update(player.x, player.z);
-      if (near.mtnhut.near) mtnHut.update(dt, night, player);
-      if (near.mtnrefuge.near) mtnRefuge.update(dt, night);
-      if (near.mtnlift.near) mtnLift.update(dt, night);
-      if (near.mtnsummit.near) mtnSummit.update(dt, night);
-      if (near.mtnclimb.near) mtnClimb.update(dt);
-      if (near.mtnlake.near) mtnLake.update(dt, player);
-      if (near.mtnway.near) mtnWay.update(dt, night);
-      if (near.mtnwild.near) mtnWild.update(dt, player);
+      if (due(near.mtnhut)) mtnHut.update(owed, night, player);
+      if (due(near.mtnrefuge)) mtnRefuge.update(owed, night);
+      if (due(near.mtnlift)) mtnLift.update(owed, night);
+      if (due(near.mtnsummit)) mtnSummit.update(owed, night);
+      if (due(near.mtnclimb)) mtnClimb.update(owed);
+      if (due(near.mtnlake)) mtnLake.update(owed, player);
+      if (due(near.mtnway)) mtnWay.update(owed, night);
+      if (due(near.mtnwild)) mtnWild.update(owed, player);
     },
   };
 }
