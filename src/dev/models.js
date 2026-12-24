@@ -429,8 +429,8 @@ export const MODELS = [
     ...CRITTER_MODELS.map(([id, name, create]) => [id, name, () => turned(create())]),
   ].map(([id, name, create]) => ({ id: `animal.${id}`, name, group: 'Animals', create })),
   ...[
-    ['pine', 'Spruce', () => plant(pineGeometry(true), '#4d6b42')],
-    ['pine.far', 'Spruce (far off)', () => plant(pineGeometry(false), '#4d6b42')],
+    ['pine', 'Spruce', () => plant(pineGeometry(), '#4d6b42')],
+    ['pine.far', 'Spruce (far off)', () => plant(pineGeometry('far'), '#4d6b42')],
     ['round', 'Broadleaf tree', () => plant(roundTreeGeometry(), '#6b8a45')],
     ['birch', 'Birch', () => plant(birchGeometry(), '#8aa556')],
     ['apple-tree', 'Apple tree', () => plant(fruitTreeGeometry('apple'), '#7d8c45')],

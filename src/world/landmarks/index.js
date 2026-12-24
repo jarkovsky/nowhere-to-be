@@ -109,7 +109,8 @@ import { alpineWildSlices } from './alpinewild.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
 import { CAMP, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inRocktown, inVallavikTunnel } from '../layout.js';
-import { SIGHT, findLostInHaze, lostInHaze, partlyLostInHaze } from '../sight.js';
+import { behindHills } from '../hills.js';
+import { SIGHT, findLostInHaze, lostInHaze } from '../sight.js';
 import { inSlices, runInSlices, runToEnd } from '../../core/slices.js';
 import { compiled } from '../compiled.js';
 import { separateMeshKinds } from '../build.js';
@@ -205,7 +206,8 @@ export const fromStart = ({ x, z, radius }) =>
   Math.min(...[SPAWN, CAMP].map(start => Math.hypot(x - start.x, z - start.z))) - radius;
 
 /**
- * The sphere a group's meshes lie in, with `room` to spare for the parts of it that move about.
+ * The sphere a group's meshes lie in, with how high they reach as its `top`, and `room` to spare
+ * for the parts of it that move about.
  * Meshes drawn many times over count by where each stands now. A group whose reach can't be
  * told counts as reaching everywhere.
  */
@@ -224,8 +226,14 @@ export function reachOf(group, room = true) {
     }
   });
   const sphere = box.getBoundingSphere(new THREE.Sphere());
-  if (box.isEmpty() || !Number.isFinite(sphere.radius)) return new THREE.Sphere(new THREE.Vector3(), Infinity);
-  if (room) sphere.radius = sphere.radius * 1.15 + 25;
+  if (box.isEmpty() || !Number.isFinite(sphere.radius)) {
+    return Object.assign(new THREE.Sphere(new THREE.Vector3(), Infinity), { top: Infinity });
+  }
+  sphere.top = box.max.y;
+  if (room) {
+    sphere.radius = sphere.radius * 1.15 + 25;
+    sphere.top += 25;
+  }
   return sphere;
 }
 
@@ -557,19 +565,23 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         place.near = distance < sight;
         // One with less `sight` than that is left out beyond it even when it is close.
         // And one too deep in the haze to be made out is left out of the picture, though it is kept moving.
+        // And so is one behind the hills.
         const shown =
           distance < Math.min(CLOSE, sight) ||
-          (place.near && frustum.intersectsSphere(place.sphere) && !lostInHaze(place.sphere));
+          (place.near &&
+            frustum.intersectsSphere(place.sphere) &&
+            !lostInHaze(place.sphere) &&
+            !behindHills(center.x - radius, center.z - radius, center.x + radius, center.z + radius, place.sphere.top));
         if (shown === place.shown) continue;
         place.shown = shown;
         if (shown) scene.add(place.group);
         else scene.remove(place.group);
       }
     },
-    /** Adds to `found` the parts of the landmarks in the picture that are lost in the haze (see hideLostInHaze in world/sight.js). */
+    /** Adds to `found` the parts of the landmarks in the picture that are lost in the haze or behind the hills (see hideLostInHaze in world/sight.js). */
     findLostInHaze(found) {
       for (const place of Object.values(places)) {
-        if (place.shown && place.group && partlyLostInHaze(place.sphere)) findLostInHaze(place.group, found);
+        if (place.shown && place.group) findLostInHaze(place.group, found);
       }
     },
     /** What the camera must not pass through; those of the landmarks built later are added as they are built. */
