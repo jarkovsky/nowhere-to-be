@@ -17,6 +17,7 @@ import {
   OUTER_ROAD,
   PLACES,
   VALLEY_RADIUS,
+  inBeach,
   inNewtown,
   insideFence,
   onForecourt,
@@ -141,6 +142,8 @@ test('the new town lies east of the valley, its road leaving the outer road up a
   for (const [x, z] of round) {
     const { s, distance } = road.nearest(x, z);
     if (Math.hypot(x, z) < VALLEY_RADIUS + 2 || (s < NEWTOWN.neck.to && distance < NEWTOWN.neck.width + 1)) continue;
+    // The road to the beach leaves by the far corner, through a cleft of its own.
+    if (inBeach(x, z, -1)) continue;
     assert.equal(isDriveable(x, z), false, `out past the fence at (${x.toFixed(0)}, ${z.toFixed(0)})`);
     closed++;
   }

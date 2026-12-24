@@ -4,6 +4,7 @@ import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../core/math.
 import { GORGE_HULL, HULL, RAMP } from '../core/ferry.js';
 import { createPath, headingOf } from './path.js';
 import { localFrame } from './build.js';
+import { beachPlan } from './beachplan.js';
 import { layFrozenSea } from './frozensea.js';
 import { BORDER } from './landsite.js';
 import { FAR_LANDS, NORTHWOODS, RAINFOREST, SWAMP, farLandAt, inFarLand } from './farlands.js';
@@ -3138,7 +3139,8 @@ export function islandSurface(x, z) {
  * harbour's quays, or in from the island's coast, and nothing out on the water or the breakwater.
  */
 export function seaDistance(x, z) {
-  if (x < 800 || z < -900 || z > 1300) return Infinity;
+  if (x < 800 || z < -900) return Infinity;
+  if (z > 870) return x > 1100 ? Math.max(0, BEACH.inland(x, z)) : Infinity;
   const mainland = HARBOUR.shoreAt(z) - x;
   if (mainland > 0) return mainland;
   return x > 1300 && z > 200 && z < 920 ? Math.max(0, ISLAND.shore(x, z)) : 0;
@@ -4389,6 +4391,31 @@ export function inNewtown(x, z, margin = 0) {
 GRAVEL.push(...NEWTOWN.gravel);
 
 /**
+ * The beach: the sea at the mainland's south-east coast, and nine hundred metres of sand along it, a
+ * hundred metres wide, with dunes behind to climb and roll down. A gravel road leaves the new town's
+ * far corner, comes down through a cleft in the ridge and a pine wood, and the sea is behind the first
+ * dune. A lighthouse stands on the headland at its north end and the sea has cut an arch in the rocks
+ * towards the south; in between lie a wreck, a bowl among the dunes, a boat, a pool the tide has left
+ * and a sandbank with seals on it. Its numbers are in beachplan.js.
+ */
+export const BEACH = beachPlan({
+  start: NEWTOWN.streets.loopSouth.nearest(1200, 640).sample,
+  sea: SEA.level,
+  town: NEWTOWN.level,
+});
+
+/** True inside the beach's own fence, `margin` in from it, or in the cleft where its road comes down. */
+export function inBeach(x, z, margin = 0) {
+  if (x < 1190 || z < 630 || z > BEACH.south) return false;
+  if (z > 870 && polygonDistance(BEACH.outline, x, z) < -margin) return true;
+  if (z > 925) return false;
+  const { s, distance } = BEACH.road.nearest(x, z);
+  return s < BEACH.neck.to + 8 && distance < BEACH.neck.width - margin;
+}
+
+GRAVEL.push(BEACH.road);
+
+/**
  * Rivers in the outlands, from where they come out of the mountains to where they go back
  * into them. Each runs down its own valley, and wherever a gravel road or a track crosses
  * one, the road dips through the water at a ford, or goes over it on a bridge (see BRIDGES).
@@ -5196,8 +5223,9 @@ export const HARBOUR_LANE = (() => {
 export const insideFence = (x, z, margin = 0) => insideNearFence(x, z, margin) || inFarLand(x, z, margin);
 
 /**
- * True inside the fence of the lands on this side of the border, `margin` in from it: in the valley, in the lakeland, in the rock town, in the
- * foothills, in the forest, on the Lofoten coast, in the harbour or on the island.
+ * True inside the fence of the lands on this side of the border, `margin` in from it: in the valley, in
+ * the lakeland, in the rock town, in the foothills, in the forest, on the Lofoten coast, on the beach, in
+ * the harbour or on the island.
  */
 export function insideNearFence(x, z, margin = 0) {
   if (x * x + z * z < (VALLEY_RADIUS - margin) ** 2 || inLakeland(x, z, margin) || inRocktown(x, z, margin))
@@ -5207,6 +5235,7 @@ export function insideNearFence(x, z, margin = 0) {
   if (inForest(x, z, margin)) return true;
   if (inGorge(x, z, margin)) return true;
   if (inNewtown(x, z, margin)) return true;
+  if (inBeach(x, z, margin)) return true;
   if (inHarbour(x, z, margin) || onIsland(x, z, margin)) return true;
   if (onFrozenSea(x, z, margin)) return true;
   return Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z) < LOFOTEN.radius - margin;
@@ -6326,6 +6355,13 @@ TRACKS.push(
   { id: 'mtn-mine', ruts: true, laid: 'mountains', grade: 0.15, width: 3.6, path: MOUNTAINS.tracks.mine },
   { id: 'mtn-trail', ruts: true, laid: 'mountains', grade: 0.32, width: 2.6, window: 6, path: MOUNTAINS.tracks.trail },
 );
+// The beach's tracks (see BEACH), laid with it last of all: out through the first dune on to the sand,
+// along behind it to the arch, and up on to the headland.
+TRACKS.push(
+  { id: 'beach-gap', ruts: true, laid: 'beach', grade: 0.12, width: 3.4, path: BEACH.tracks.gap },
+  { id: 'beach-dunes', ruts: true, laid: 'beach', grade: 0.16, width: 3.4, path: BEACH.tracks.dunes },
+  { id: 'beach-lighthouse', ruts: true, laid: 'beach', grade: 0.12, width: 3, path: BEACH.tracks.lighthouse },
+);
 
 /**
  * Short rough stretches on the side tracks, each laid out by the builder of its `kind` (see
@@ -7419,6 +7455,16 @@ PLACES.push(
   },
 );
 
+// The beach: marked out on its sand, and arrived at behind the first dune, facing the way through it.
+PLACES.push({
+  id: 'beach',
+  x: BEACH.tracks.gap.at(BEACH.tracks.gap.length).x,
+  z: BEACH.tracks.gap.at(BEACH.tracks.gap.length).z,
+  arrive: (() => {
+    const p = BEACH.tracks.gap.at(0);
+    return { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz) };
+  })(),
+});
 // The frozen sea: the ice harbour, on its quay facing the icebreaker, and the northern shore, on the way
 // up from its quay (the icebreaker lies there by then, for the way back).
 PLACES.push(

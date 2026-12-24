@@ -57,6 +57,7 @@ import {
 } from '../world/layout.js';
 import { MOUNTAINS } from '../world/layout.js';
 import { NEWTOWN } from '../world/layout.js';
+import { BEACH } from '../world/layout.js';
 import { FROZENSEA as ICE } from '../world/layout.js';
 import { towerSite } from '../world/landmarks/castle.js';
 import { MOUTHS } from '../world/landmarks/footline.js';
@@ -510,6 +511,14 @@ export const PLACES = [
   { id: 'newtown.sites', name: 'Building sites', landmark: 'newtownsites', x: NEWTOWN.x, z: 630, radius: 90 },
   { id: 'newtown.police', name: 'Police station', landmark: 'newtownstation', ...NEWTOWN.policeBay, radius: 35 },
   { id: 'newtown.hospital', name: 'Hospital', landmark: 'newtownstation', ...NEWTOWN.ambulanceBay, radius: 50 },
+  // The beach, from the lighthouse in the north to the arch and the great dune in the south.
+  { id: 'beach', name: 'Beach', landmark: 'beachshore', x: BEACH.x + 60, z: BEACH.z, radius: 320 },
+  { id: 'beach.camp', name: 'People on the beach', landmark: 'beachcamp', ...BEACH.finds.castle, radius: 60 },
+  { id: 'beach.lighthouse', name: 'Lighthouse', landmark: 'beachlight', ...BEACH.finds.lighthouse, radius: 40 },
+  { id: 'beach.wreck', name: 'Wreck', landmark: 'beachrocks', ...BEACH.finds.wreck, radius: 22 },
+  { id: 'beach.boat', name: 'Boat on the sand', landmark: 'beachrocks', ...BEACH.finds.boat, radius: 8 },
+  { id: 'beach.arch', name: 'Sea arch', landmark: 'beachrocks', ...BEACH.finds.arch, radius: 36 },
+  { id: 'beach.seals', name: 'Seals on the sandbank', landmark: 'beachwild', ...BEACH.bank, radius: 34 },
   // The harbour and the island.
   { id: 'harbour', name: 'Harbour', landmark: 'harbour', x: HARBOUR.x + 30, z: HARBOUR.z, radius: 360 },
   {

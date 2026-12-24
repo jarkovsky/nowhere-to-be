@@ -81,9 +81,11 @@ import {
 import { MOUNTAINS } from './layout.js';
 import { GORGE, inGorge } from './layout.js';
 import { NEWTOWN, coastAt } from './layout.js';
+import { BEACH } from './layout.js';
 import { FROZENSEA } from './layout.js';
 import { frozenGround } from './frozensea.js';
 import { createPath } from './path.js';
+import { BEACH_BOX, beachHeight, cleftHeight } from './beachground.js';
 
 const HALF = WORLD_SIZE / 2;
 const INNER = 560;
@@ -4470,6 +4472,44 @@ export function buildHeightField() {
       for (let ix = newtownBox.ix0; ix <= newtownBox.ix1; ix++) {
         if (NEWTOWN.outside(AXIS[ix], AXIS[iz]) < -1) heights[iz * GRID + ix] = level;
       }
+    }
+  }
+
+  // --- The beach -------------------------------------------------------------------------------
+
+  // The beach is laid after the new town (see beachground.js): the shore with its dunes and the hills
+  // cut back behind it, the cleft its road comes down through, then the road and the tracks. All of it
+  // is east of x = 700, where the land as it was is kept for placing the scenery by (see eastBox).
+  {
+    const { road, neck, parking, turning } = BEACH;
+    const [ix0, ix1] = [BEACH_BOX[0], BEACH_BOX[1]].map(v => Math.round(gridCoordinate(v)));
+    const [iz0, iz1] = [Math.round(gridCoordinate(BEACH_BOX[2])), GRID - 1];
+    // Level out of the town, then falling evenly through the cleft to the wood and the parking place.
+    const [top, foot] = [58, neck.to + 60];
+    const levels = smoothProfile(
+      road.samples.map(({ s }) => lerp(BEACH.town, parking.level, clamp((s - top) / (foot - top), 0, 1))),
+      Math.round(16 / road.spacing),
+    );
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        const i = iz * GRID + ix;
+        if (z > 780) heights[i] = beachHeight(x, z, heights[i]);
+        if (z > 960 || x < 1150 || x > 1420 || NEWTOWN.outside(x, z) < -1) continue;
+        const { s, distance } = road.nearest(x, z);
+        if (s > 30 && s < neck.to + 30 && distance < 130) {
+          const sides = cleftHeight(x, z, distance + Math.max(0, s - neck.to), levels[Math.round(s / road.spacing)]);
+          heights[i] = Math.min(heights[i], sides);
+        }
+      }
+    }
+    flattenPads([
+      { ...parking, radius: parking.radius + 3, falloff: 9 },
+      { ...turning, falloff: 5 },
+    ]);
+    levelAlong(road, GRAVEL_WIDTH, 7, { levels });
+    for (const { path, width, grade } of TRACKS.filter(track => track.laid === 'beach')) {
+      levelAlong(path, () => width, 6, { window: 14, grade });
     }
   }
 

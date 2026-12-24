@@ -46,7 +46,7 @@ import {
   VALLAVIK,
   HARBOUR,
 } from '../layout.js';
-import { MOUNTAINS } from '../layout.js';
+import { BEACH, MOUNTAINS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 
@@ -549,6 +549,39 @@ const paintLoggingSign = paintVisit(ctx => {
       ctx.stroke();
     }
     ctx.restore();
+  }
+});
+
+/** A parasol standing in the sand over the waves of the sea, for the beach. */
+const paintBeachSign = paintVisit(ctx => {
+  ctx.translate(150, 100);
+  // The parasol, a little to one side, its cloth in gores.
+  ctx.save();
+  ctx.rotate(0.12);
+  ctx.beginPath();
+  ctx.moveTo(-74, -6);
+  ctx.bezierCurveTo(-62, -82, 62, -82, 74, -6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(-4, -78, 8, 128);
+  ctx.strokeStyle = '#7a4d2e';
+  ctx.lineWidth = 6;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 2, -64);
+    ctx.quadraticCurveTo(side * 27, -48, side * 28, -6);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // The sea.
+  ctx.lineWidth = 9;
+  for (const [y, from, to] of [
+    [60, -96, 96],
+    [80, -70, 70],
+  ]) {
+    ctx.beginPath();
+    for (let x = from; x <= to; x += 4) ctx.lineTo(x, y + 6 * Math.sin(x / 9));
+    ctx.stroke();
   }
 });
 
@@ -1358,6 +1391,14 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       place: NEWTOWN.pass,
     },
   ];
+  // And the road out of the new town's far corner down to the beach, with a parasol over the waves on it.
+  visits.push({
+    path: BEACH.road,
+    road: NEWTOWN.streets.loopSouth,
+    half: ROAD_HALF_WIDTH + 1.6,
+    picture: paintBeachSign,
+    place: BEACH.finds.castle,
+  });
   // And the road across the rock town's heath to the ice harbour, with the icebreaker on it.
   visits.push({
     path: FROZENSEA.south.road,

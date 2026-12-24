@@ -9,6 +9,7 @@ import {
   FOREST,
   GORGE,
   NEWTOWN,
+  BEACH,
   HARBOUR,
   FROZENSEA,
   HARBOUR_LANE,
@@ -205,6 +206,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       { x: FROZENSEA.north.x + 20, z: FROZENSEA.north.z, radius: 170 },
       // The new town's square, as one disc round it.
       { x: NEWTOWN.x, z: NEWTOWN.z, radius: NEWTOWN.half * 1.2 },
+      // The beach, as a row of discs down the length of it.
+      ...[0, 1, 2, 3, 4].map(k => ({ x: BEACH.x + 10, z: BEACH.north + 85 + k * 170, radius: 125 })),
       // The far lands, a disc each, and the roads to them.
       ...FAR_LANDS.map(({ x, z, half }) => ({ x, z, radius: Math.max(half.x, half.z) })),
     ];

@@ -247,6 +247,8 @@ const PLACES = [
     'new town',
     'const r = L.NEWTOWN.road; const p = r.at(r.length - 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
+  ['beach', 'const p = L.BEACH.onShore(1040, 58); g.teleport(p.x, p.z, Math.PI + 0.25)'],
+  ['beach arch', 'const p = L.BEACH.onShore(1585, 14); g.teleport(p.x, p.z, Math.PI)'],
   [
     'new town sites',
     'const r = L.NEWTOWN.streets.loopSouth; const p = r.at(60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',

@@ -29,6 +29,11 @@ import { newtownStreetSlices } from './newtownstreets.js';
 import { newtownHouseSlices } from './newtownhouses.js';
 import { newtownSiteSlices } from './newtownsites.js';
 import { newtownStationSlices } from './newtownstation.js';
+import { beachShoreSlices } from './beachshore.js';
+import { buildBeachLight } from './beachlight.js';
+import { beachRockSlices } from './beachrocks.js';
+import { beachCampSlices } from './beachcamp.js';
+import { buildBeachWild } from './beachwild.js';
 import { sawmillSlices } from './sawmill.js';
 import { footOrchardSlices } from './footorchard.js';
 import { buildFootLookout } from './footlookout.js';
@@ -205,6 +210,10 @@ const LATER = new Set([
   'newtownhouses',
   'newtownsites',
   'newtownstation',
+  'beachshore',
+  'beachlight',
+  'beachcamp',
+  'beachwild',
   'islandtown',
   'islandwild',
   'volcano',
@@ -542,6 +551,13 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const newtownHouses = own('newtownhouses', newtownHouseSlices, 10, 900);
   const newtownSites = own('newtownsites', newtownSiteSlices, 30, 1100);
   const newtownStation = own('newtownstation', newtownStationSlices, 0, 900);
+  // The beach: the surf along it with its road and tracks, the lighthouse on the headland, the arch,
+  // the wreck and what else lies on the sand, the people at the way in, and the animals.
+  const beachShore = own('beachshore', beachShoreSlices, 0, 700);
+  const beachLight = own('beachlight', buildBeachLight, 0, 1100);
+  own('beachrocks', beachRockSlices, 0, 900);
+  const beachCamp = own('beachcamp', beachCampSlices, 0, 450);
+  const beachWild = own('beachwild', buildBeachWild, 60, 350);
   // The sea off the east coast, the harbour and the island (see harbour.js and island.js). The
   // sea is drawn from anywhere it is in view, so the world's edge never shows. The mountains hide
   // the harbour and the island from most of the valley, and they are drawn from the east of it; but
@@ -786,6 +802,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         ...(quarry.colliders ?? []),
         ...(sawmill.colliders ?? []),
         ...footFields.colliders,
+        ...(beachWild.colliders ?? []),
       );
       if (due(near.helipad)) helipads[0].update(time, night);
       if (due(near.krystofPad)) helipads[1].update(time, night);
@@ -807,6 +824,10 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (due(near.newtownhouses)) newtownHouses.update?.(time, night);
       if (due(near.newtownsites)) newtownSites.update?.(owed, night);
       if (due(near.newtownstation)) newtownStation.update?.(owed, night);
+      if (due(near.beachshore)) beachShore.update?.(owed);
+      if (due(near.beachlight)) beachLight.update?.(owed, night);
+      if (due(near.beachcamp)) beachCamp.update?.(owed, night, player);
+      if (due(near.beachwild)) beachWild.update?.(owed, player);
       if (due(near.islandtown)) islandTown.update?.(time, night);
       if (due(near.islandwild)) islandWild.update?.(time, owed, player);
       if (due(near.volcano)) volcano.update?.(time, night);

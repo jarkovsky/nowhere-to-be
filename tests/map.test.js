@@ -122,7 +122,8 @@ test('only the pieces of the map near what is shown are fetched and held, howeve
       await settled();
       const held = picture.getState();
       assert.ok(held.includes(id), id);
-      assert.ok(held.length <= 6, `${id}: ${held.join(', ')}`);
+      // The new town has the most neighbours: the valley, the lakeland, the harbour, the island, the beach and the gorge.
+      assert.ok(held.length <= 7, `${id}: ${held.join(', ')}`);
     }
     // Out at sea, where there is no piece at all, there is nothing to wait for.
     picture.want('minimap', round(9000, 0));

@@ -10,9 +10,10 @@ import { createPuddles } from './puddles.js';
 import { stallKindAt } from './stall.js';
 import { onDeck, snowCover, terrainHeight, waterDepth, waterLevel } from './terrain.js';
 import { insideMountainMine } from './mineplan.js';
+import { beachSand } from './beachground.js';
 
 /** How many stretches of rut each kind of ground keeps, the oldest giving way to the newest. */
-const RUT_CAPACITY = { snow: 6000, sand: 2000 };
+const RUT_CAPACITY = { snow: 6000, sand: 6000 };
 /**
  * A rut: `width` across, its middle `depth` of the way to fully dark and its edges fading to
  * nothing, laid in stretches `every` metres long, `lift` above the ground.
@@ -44,7 +45,7 @@ function effectAt(x, z, puddles, cropAt) {
   if (stallKindAt(x, z) === 'bog') return 'mud';
   const patch = surfaceAt(x, z);
   if (patch === 'puddle') return inPuddle(puddles, x, z) ? 'puddle' : 'grass';
-  return patch;
+  return patch === 'grass' && beachSand(x, z) ? 'sand' : patch;
 }
 
 /**
@@ -349,7 +350,7 @@ export function createSurfaces(scene, sound, { cropAt = () => false, groundAt = 
   // The puddles the rain leaves along the tracks.
   const rainPuddles = createPuddles(scene);
 
-  // Ruts in the snow, a cool shadow blue, and in the desert's sand, a darker sand.
+  // Ruts in the snow, a cool shadow blue, and in the desert's sand and the beach's, a darker sand.
   const ruts = {
     snow: createRuts(scene, '#7f97bd', 0.42, RUT_CAPACITY.snow),
     sand: createRuts(scene, '#a47a48', 0.4, RUT_CAPACITY.sand),

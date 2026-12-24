@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../../core/math.js';
-import { NEWTOWN, ROAD_HALF_WIDTH } from '../layout.js';
+import { BEACH, NEWTOWN, ROAD_HALF_WIDTH } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { ASPHALT, NEWTOWN_ROAD_SPLIT, newtownRoadGeometry, ribbonGeometry, ribbonMesh } from '../scenery.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
@@ -113,6 +113,8 @@ export function* newtownStreetSlices(group, obstacles) {
       // The ring's right side is its inner one, round the island.
       const kerbCut = (x, z) =>
         !inTown(x, z) ||
+        // And where the road to the beach leaves the corner.
+        BEACH.road.isNear(x, z, ROAD_HALF_WIDTH - 0.3) ||
         (!(ring && side > 0) && crossing.some(other => other.isNear(x, z, ROAD_HALF_WIDTH + 0.05))) ||
         (!ring && nearCircus(x, z, circus.radius + ROAD_HALF_WIDTH + 0.1));
       geometries.push(strip(path, side * 4.4, side * 4.62, KERB, lift + 0.022, kerbCut));
