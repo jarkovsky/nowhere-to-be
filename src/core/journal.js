@@ -28,6 +28,10 @@ export const VEHICLES = [
   'ambulance',
   'fireengine',
   'rv',
+  'formula',
+  'gt',
+  'classic',
+  'dunebuggy',
 ];
 
 /** The first responders: they wear their own colours, carry blue lamps and each has a base to park at. */

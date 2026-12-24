@@ -204,24 +204,27 @@ export function bakeCar(parts, model, { x, y, z, heading }) {
     new THREE.Vector3(1, 1, 1),
   );
   for (const part of model.parts.parts) parts.parts.push(part.clone().applyMatrix4(matrix));
-  const radius = model.wheelRadius;
-  for (const side of [-1, 1]) {
-    for (const [i, wz] of model.wheelZ.entries()) {
-      const r = model.wheelRadii?.[i] ?? radius;
-      const wx = side * (model.wheelXs?.[i] ?? model.wheelX);
-      const width = model.wheelWidths?.[i] ?? 0.3;
-      const at = new THREE.Matrix4().compose(
-        new THREE.Vector3(wx, r, wz),
-        new THREE.Quaternion(),
-        new THREE.Vector3(width, r, r),
-      );
-      parts.add(WHEEL, '#26282a', matrix.clone().multiply(at));
-      const hub = new THREE.Matrix4().compose(
-        new THREE.Vector3(wx + side * 0.03, r, wz),
-        new THREE.Quaternion(),
-        new THREE.Vector3(width - 0.02, r * 0.55, r * 0.55),
-      );
-      parts.add(WHEEL, model.wheel?.hub ?? '#9a9d9f', matrix.clone().multiply(hub));
-    }
+  const pairs = () =>
+    [-1, 1].flatMap(side =>
+      model.wheelZ.map((z, i) => ({
+        x: side * (model.wheelXs?.[i] ?? model.wheelX),
+        z,
+        radius: model.wheelRadii?.[i] ?? model.wheelRadius,
+        width: model.wheelWidths?.[i] ?? 0.3,
+      })),
+    );
+  for (const { x: wx, z: wz, radius: r, width } of model.wheelsAt ?? pairs()) {
+    const at = new THREE.Matrix4().compose(
+      new THREE.Vector3(wx, r, wz),
+      new THREE.Quaternion(),
+      new THREE.Vector3(width, r, r),
+    );
+    parts.add(WHEEL, '#26282a', matrix.clone().multiply(at));
+    const hub = new THREE.Matrix4().compose(
+      new THREE.Vector3(wx + Math.sign(wx) * 0.03, r, wz),
+      new THREE.Quaternion(),
+      new THREE.Vector3(width - 0.02, r * 0.55, r * 0.55),
+    );
+    parts.add(WHEEL, model.wheel?.hub ?? '#9a9d9f', matrix.clone().multiply(hub));
   }
 }

@@ -111,6 +111,7 @@ test('a kerb too high for a vehicle to climb holds it, and the rock crawler gets
   for (const [name, over] of [
     ['saloon', false],
     ['mercedes', false],
+    ['formula', false],
     ['crawler', true],
   ]) {
     const { ride, world: flat } = standing(name, { x: 0, z: 12, heading: 0 }, world);
@@ -215,7 +216,7 @@ test('no vehicle, low or tall, goes over a quay’s rail or chain into the water
     { x: 1566, z: 423.5, out: { x: 0, z: -1 } },
     { x: 1585, z: 378, out: { x: 0, z: 1 } },
   ];
-  for (const name of ['mercedes', 'saloon', 'offroader', 'lorry', 'crawler']) {
+  for (const name of ['mercedes', 'formula', 'saloon', 'offroader', 'lorry', 'crawler']) {
     for (const edge of tries) {
       const start = {
         x: edge.x - edge.out.x * 16,
