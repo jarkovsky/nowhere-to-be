@@ -70,6 +70,7 @@ import { mountainsTakes } from './mountains.js';
 import { forestTakes } from './forest.js';
 import { gorgeTakes } from './gorge.js';
 import { newtownTakes } from './newtown.js';
+import { beachTakes } from './beachground.js';
 import { eastTook } from './island.js';
 
 /** Circles kept clear of trees and rocks. */
@@ -192,7 +193,7 @@ export function tunnelTakes(x, z) {
 /**
  * The same for what the valley places: it doesn't grow in the lakeland, the rock town, the
  * foothills, the mountains, the forest, the harbour or the island either, which have their own (see
- * lakelandTakes, rocktownTakes, foothillsTakes, mountainsTakes, forestTakes, gorgeTakes, newtownTakes and
+ * lakelandTakes, rocktownTakes, foothillsTakes, mountainsTakes, forestTakes, gorgeTakes, newtownTakes, beachTakes and
  * eastTook), nor on
  * the ground cut away for the harbour's road, under the tunnel's mountain, where someone waits to
  * be helped (see rescueTakes) or round an
@@ -208,6 +209,7 @@ export function grows(x, z) {
     !forestTakes(x, z) &&
     !gorgeTakes(x, z) &&
     !newtownTakes(x, z) &&
+    !beachTakes(x, z) &&
     !eastTook(x, z) &&
     !tunnelTakes(x, z) &&
     !rescueTakes(x, z) &&

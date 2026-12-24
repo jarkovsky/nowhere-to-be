@@ -141,6 +141,9 @@ import { MOUNTAINS as NORTH, inMountains } from './layout.js';
 import { forestByWay, forestIsClear, forestTakes } from './forest.js';
 import { gorgeByWay, gorgeIsClear, gorgeTakes } from './gorge.js';
 import { newtownIsClear, newtownTakes } from './newtown.js';
+import { beachTakes } from './beachground.js';
+import { BEACH_REACH, buildBeachScenery } from './beachscenery.js';
+import { BEACH, polygonDistance } from './layout.js';
 import { NEWTOWN, inNewtown } from './layout.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
@@ -1853,7 +1856,8 @@ function buildPeaks(scene) {
       (Math.abs(cx - FOREST.x) > FOREST.half[0] + radius + 40 ||
         Math.abs(cz - FOREST.z) > FOREST.half[1] + radius + 40) &&
       GORGE.outside(cx, cz) > radius + 60 &&
-      NEWTOWN.outside(cx, cz) > radius + 60;
+      NEWTOWN.outside(cx, cz) > radius + 60 &&
+      polygonDistance(BEACH.outline, cx, cz) > radius + 40;
     const height = 140 + random() * 150;
     const base = naturalHeight(cx, cz) - 18;
     const ridges = 3 + Math.floor(random() * 3);
@@ -3015,7 +3019,7 @@ function buildNewtownScenery(scatter) {
       const x = gx + (landRandom() - 0.5) * step * 0.9;
       const z = gz + (landRandom() - 0.5) * step * 0.9;
       const [chance, kind, size, turn, more] = [landRandom(), landRandom(), landRandom(), landRandom(), landRandom()];
-      if (!newtownTakes(x, z) || !newtownIsClear(x, z, 1)) continue;
+      if (!newtownTakes(x, z) || !newtownIsClear(x, z, 1) || beachTakes(x, z)) continue;
       const h = terrainHeight(x, z);
       const glade = smoothstep(fractalNoise(x / 90 + 6.1, z / 90 + 2.2, 2, 6533), 0.55, 0.7);
       if (chance < glade * 0.8 + smoothstep(h, 140, 190) + 0.15 || steep(x, z) > 1.5) continue;
@@ -3118,7 +3122,11 @@ function buildFences(scene, scatter) {
     // The new town's, round its rounded square, but not across the neck its road comes up by.
     {
       outline: NEWTOWN.outline(1.8),
-      kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4 && !NEWTOWN.road.isNear(x, z, NEWTOWN.neck.width + 1),
+      // Nor across the beach's road, which leaves by the far corner.
+      kept: (x, z) =>
+        Math.hypot(x, z) > VALLEY_RADIUS + 4 &&
+        !NEWTOWN.road.isNear(x, z, NEWTOWN.neck.width + 1) &&
+        !BEACH.road.isNear(x, z, BEACH.neck.width + 1),
     },
     // And up both sides of the neck, from the valley's fence to its own.
     {
@@ -3475,7 +3483,9 @@ function buildGravelRoads(scene) {
   // The island's are drawn with it, only where it can be seen (see buildIsland).
   // The new town's gravel streets are drawn with the town (see landmarks/newtown.js).
   for (const path of GRAVEL) {
-    if (!ISLAND_ROADS.includes(path) && !NEWTOWN.gravel.includes(path)) scene.add(...gravelRoad(path));
+    if (ISLAND_ROADS.includes(path) || NEWTOWN.gravel.includes(path)) continue;
+    // The beach's road and tracks are drawn with it too (see landmarks/beachshore.js).
+    if (path !== BEACH.road) scene.add(...gravelRoad(path));
   }
 }
 
@@ -3541,7 +3551,7 @@ function keptInValley(o) {
   const [x, z] = [(o.ax + o.bx) / 2, (o.az + o.bz) / 2];
   if (lakelandTakes(x, z) || rocktownTakes(x, z) || foothillsTakes(x, z) || tunnelTakes(x, z)) return false;
   if (mountainsTakes(x, z) || forestTakes(x, z) || eastTook(x, z) || gorgeTakes(x, z)) return false;
-  if (newtownTakes(x, z)) return false;
+  if (newtownTakes(x, z) || beachTakes(x, z)) return false;
   return !desertTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
 }
 
@@ -3563,7 +3573,7 @@ function* scenerySlices(parent, later = null) {
   // The harbour's and the island's tracks are drawn with them, only where they can be seen (see
   // harbourRoads and buildIsland).
   for (const track of TRACKS) {
-    if (track.laid === 'harbour' || track.laid === 'island') continue;
+    if (track.laid === 'harbour' || track.laid === 'island' || track.laid === 'beach') continue;
     for (const geometry of trackGeometries(track)) scene.add(ribbonMesh(geometry));
   }
   // Concrete driveways out to the road, a little under the road where they meet it.
@@ -3658,6 +3668,8 @@ function* scenerySlices(parent, later = null) {
   // The new town's woods on the mountains round it go by its own outline as well.
   const newtownReach = { x: NEWTOWN.x, z: NEWTOWN.z, radius: NEWTOWN.half * 1.42, beyond: NEWTOWN.outside };
   far('newtown', newtownReach, ownObstacles, anywhere, () => buildNewtownScenery(own));
+  // The beach's wood, its dunes' grass and what the sea has left on its sand.
+  far('beach', BEACH_REACH, ownObstacles, anywhere, list => buildBeachScenery(own, list, pineGeometry));
   // The harbour's lies in a box on the coast, beyond the valley's mountains.
   const [hx0, hx1, hz0, hz1] = HARBOUR_SCENERY;
   const harbourReach = {

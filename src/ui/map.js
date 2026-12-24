@@ -9,6 +9,7 @@ import {
   FOREST,
   GORGE,
   NEWTOWN,
+  BEACH,
   HARBOUR,
   HARBOUR_LANE,
   ISLAND,
@@ -187,6 +188,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       ...[-1, -0.5, 0, 0.5, 1].map(k => ({ x: GORGE.x + k * GORGE.half, z: GORGE.z, radius: GORGE.radius })),
       // The new town's square, as one disc round it.
       { x: NEWTOWN.x, z: NEWTOWN.z, radius: NEWTOWN.half * 1.2 },
+      // The beach, as a row of discs down the length of it.
+      ...[0, 1, 2, 3, 4].map(k => ({ x: BEACH.x + 10, z: BEACH.north + 85 + k * 170, radius: 125 })),
     ];
     let best = null;
     for (const { x, z, radius } of discs) {

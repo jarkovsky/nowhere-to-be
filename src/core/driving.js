@@ -61,6 +61,8 @@ const SURFACE_HANDLING = {
   crop: { pace: 0.9, rough: 0.8, grip: 0.82, rolling: 0.06 },
   // The island's loose cinders and black sand (see islandSurface in world/layout.js).
   cinders: { pace: 0.65, rough: 0.9, grip: 0.74, rolling: 0.11 },
+  // The dark sand by the sea, packed firm by the tide (see beachSand in world/beachground.js).
+  wetsand: { pace: 1, rough: 0.3, grip: 0.85, rolling: 0.03 },
   // Ground made to stop a car until it winches itself on (see world/stall.js): the crawl gear is
   // off here, so nothing climbs the slab however it is driven, and nothing drives out of the bog.
   slab: { pace: 0.65, rough: 0.5, grip: 0.4, rolling: 0.06, stalls: true },
@@ -395,7 +397,8 @@ function softened(stiffness, slip, most) {
  * world: { obstacles (index), dynamic (circles), surface(x, z), slope(x, z, heading), isDriveable(x, z),
  *          waterDepth(x, z) (optional), height(x, z) (optional: the surface the tyres rest on, used
  *          for the slope under the wheels in place of `slope`), boulderLift(x, z) (optional: how
- *          far boulders lift the surface there), wetness() (optional: how wet the ground is, 0 to 1) }
+ *          far boulders lift the surface there), surf(x, z) (optional: null, or { heading, turn }, the way the
+ *          waves turn a car wading there and how fast, in rad/s), wetness() (optional: how wet the ground is, 0 to 1) }
  * The car drives as its `handling` says (see handling.js), the off-roader if it has none.
  */
 export function stepDriving(state, input, dt, world) {
@@ -702,6 +705,14 @@ export function stepDriving(state, input, dt, world) {
   state.overAhead = overAhead;
   state.overAside = overAside;
   state.flying = flying;
+
+  // The waves of an open sea carry a car that drives out into them gently round, until it is on its
+  // way back in to the shore or along it (see `surf` in drivable.js).
+  const surf = target > 0 && !flying ? world.surf?.(state.x, state.z) : null;
+  if (surf) {
+    const off = angleDelta(state.heading, surf.heading);
+    state.heading += (off < 0 ? -1 : 1) * surf.turn * smoothstep(Math.abs(off), 1.1, 1.6) * dt;
+  }
 
   // --- Movement and collisions -----------------------------------------------------
   const oldX = state.x;

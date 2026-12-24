@@ -55,7 +55,7 @@ export function addTent(parts, x, z, rotation, colors = ['#d08d55', '#c47f4a', '
   }
 }
 
-function addCampfire(scene, parts, x, z) {
+export function addCampfire(scene, parts, x, z) {
   const y = terrainHeight(x, z);
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;

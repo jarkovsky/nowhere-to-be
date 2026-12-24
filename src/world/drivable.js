@@ -21,6 +21,7 @@ import {
 } from './layout.js';
 import { stallKindAt } from './stall.js';
 import { mountainsSurface } from './mountains.js';
+import { beachSand, beachSurf } from './beachground.js';
 import { insideMountainMine } from './mineplan.js';
 import {
   boulderLift,
@@ -73,6 +74,9 @@ export function surfaceUnder(x, z, from = Infinity) {
   // The island's cinders slow a car on its tracks as well; its lava is crawled over off them.
   const island = islandSurface(x, z);
   if (island === 'cinders') return island;
+  // On the beach's sand its tracks are no firmer than the rest of it.
+  const beach = beachSand(x, z);
+  if (beach) return beach;
   if (way) return way;
   if (island) return island;
   return patch === 'sand' ? 'sand' : 'grass';
@@ -128,6 +132,7 @@ export function createDrivingWorld(
     boulderLift,
     isDriveable,
     waterDepth: (x, z) => wadingDepth(x, z, state.y),
+    surf: beachSurf,
     wetness,
   };
 }

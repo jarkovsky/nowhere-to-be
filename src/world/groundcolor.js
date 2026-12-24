@@ -2,6 +2,7 @@
 // height field and the layout alone, so it can be worked out ahead of time (see compile.js) and
 // drawn on the page (see ground.js).
 import * as THREE from 'three';
+import { beachColor } from './beachground.js';
 import { compiled } from './compiled.js';
 import { createRandom, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import {
@@ -560,6 +561,7 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   desertGround(x, z, up, out);
   if (grass > 0) grass *= 1 - smoothstep(desertness(x, z), 0.05, 0.45);
   grass *= eastGround(x, z, h, up, out);
+  grass *= 1 - beachColor(x, z, h, up, out);
   const winter = winterness(x, z);
   if (winter > 0) {
     grass = winterGround(x, z, up, winter, out, grass);

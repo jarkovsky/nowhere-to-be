@@ -4,6 +4,7 @@
 // Nothing is drawn until the map is first wanted, and then a little at a time.
 import { clamp, fractalNoise, lerp, smoothstep } from '../core/math.js';
 import * as layout from '../world/layout.js';
+import { beachSand, marramAt, sandness } from '../world/beachground.js';
 import { snowCover, terrainHeight, waterLevel } from '../world/terrain.js';
 import { ROCK_PIECES } from '../world/rockplan.js';
 import { TOW_JOBS } from '../world/towspots.js';
@@ -60,6 +61,7 @@ const {
   NEWTOWN,
   polygonDistance,
 } = layout;
+const { BEACH, inBeach } = layout;
 
 // The mountains in the north, whose land is not round: a capsule, with a neck down to the valley.
 const { MOUNTAINS } = layout;
@@ -96,6 +98,8 @@ MAP_INSETS.push({
 MAP_INSETS.push({ id: 'gorge', x: GORGE.x, z: GORGE.z, half: GORGE.half + GORGE.radius + 44, px: 1024 });
 /** The new town's, a square round it. */
 MAP_INSETS.push({ id: 'newtown', x: NEWTOWN.x, z: NEWTOWN.z, half: NEWTOWN.half + 70, px: 1024 });
+/** The beach's, a square round the length of it. */
+MAP_INSETS.push({ id: 'beach', x: 1330, z: 1220, half: 610, px: 1024 });
 /** The harbour, and the island out across the sea from it. */
 MAP_INSETS.push(
   { id: 'harbour', x: HARBOUR.x, z: HARBOUR.z, half: HARBOUR.radius + 44, px: 1024 },
@@ -120,7 +124,7 @@ const FENCES = [
     has: (x, z) => FOREST.outside(x, z) < 0,
   },
 ];
-FENCES.push(...mountainFences(), ...newtownFences());
+FENCES.push(...mountainFences(), ...newtownFences(), ...beachFences());
 /** The gorge's, round its capsule, but for where its road comes in from the valley. */
 FENCES.push({
   x: GORGE.x,
@@ -190,6 +194,32 @@ function newtownFences() {
       has: (x, z) => {
         const { s, distance } = road.nearest(x, z);
         return s > neck.from && s < neck.to && distance < neck.width;
+      },
+    },
+  ];
+}
+
+/** The beach's: round the sand and the dunes and out into the sea, and along the cleft its road comes down by. */
+function beachFences() {
+  const { road, neck, outline } = BEACH;
+  const strip = [];
+  for (const side of [-1, 1]) {
+    const line = [];
+    for (let s = neck.from; s <= neck.to + 8; s += 8) line.push(road.offset(s, side * neck.width));
+    strip.push(...(side < 0 ? line : line.reverse()));
+  }
+  return [
+    {
+      beach: true,
+      outline: turned(outline.map(([x, z]) => ({ x, z }))),
+      has: (x, z) => polygonDistance(outline, x, z) < 0,
+    },
+    {
+      beach: true,
+      outline: turned(strip),
+      has: (x, z) => {
+        const { s, distance } = road.nearest(x, z);
+        return s < neck.to + 8 && distance < neck.width;
       },
     },
   ];
@@ -609,6 +639,12 @@ export const PLACE_ICONS = {
     name: 'Hospital',
     color: RED,
     d: 'M2.5 20.5h19M4.5 20.5v-12h15v12M12 10.5v7M8.5 14h7',
+  },
+  // The beach: a parasol on the sand, over the waves.
+  beach: {
+    name: 'Beach',
+    color: BLUE,
+    d: 'M4.5 10.5a7.5 7 0 0 1 15 0ZM12 3.5v13.5M9 10.5q.4-5 3-7 2.6 2 3 7M2.5 20q2.4-1.6 4.75 0t4.75 0 4.75 0 4.75 0',
   },
   // The harbour: a ship on the water for its town, a stack of containers on the quay, a ship on
   // the slipway under its crane, and the lighthouse; the island's town, and its volcano.
@@ -1453,7 +1489,18 @@ function groundTint(x, z, h, slope, c) {
   const crop = r < 400 ? cropAt(x, z) : foothillsField(x, z);
   if (crop) mix(c, crop, 0.9);
   if (x > 1300) islandTint(x, z, h, c);
+  if (x > 1200 && z > 640) beachTint(x, z, h, c);
   if (x > NEWTOWN.x - NEWTOWN.half && x < NEWTOWN.x + NEWTOWN.half && NEWTOWN.outside(x, z) < 0) newtownTint(x, z, c);
+}
+
+const BEACH_TINT = { dry: rgb('#f0e2ba'), wet: rgb('#dcc596'), wood: rgb('#b9c48f'), dune: rgb('#dcd8a0') };
+/** The beach's ground: pale sand, darker by the water, a little green over the dunes, and the wood it is reached through. */
+function beachTint(x, z, h, c) {
+  if (!inBeach(x, z, -12)) return;
+  mix(c, BEACH_TINT.wood, 0.8);
+  mix(c, BEACH_TINT.dry, sandness(x, z));
+  mix(c, BEACH_TINT.dune, 0.8 * marramAt(x, z) * sandness(x, z));
+  if (beachSand(x, z) === 'wetsand') mix(c, BEACH_TINT.wet, 0.8);
 }
 
 const NEWTOWN_TINT = { rough: rgb('#d5cf98'), lawn: rgb('#bfd08c'), earth: rgb('#d6bc94'), paving: rgb('#e4e2da') };
@@ -1588,6 +1635,32 @@ function newtownRegion() {
     shows: newtownShows,
     fences: FENCES.filter(fence => fence.newtown),
     boxes: [],
+  };
+}
+
+/** The beach's picture's place and how it is painted (see regions): the sea along it is its water. */
+function beachRegion() {
+  const inset = MAP_INSETS.find(({ id }) => id === 'beach');
+  const [x0, z0, size] = [inset.x - inset.half, inset.z - inset.half, 2 * inset.half];
+  const fences = FENCES.filter(fence => fence.beach);
+  const { road, neck, outline } = BEACH;
+  return {
+    x0,
+    z0,
+    size,
+    px: inset.px,
+    fade: () => 0,
+    // Clear but for the land inside its fence, and the sea out to it, and the cleft up to the new town.
+    shows: (x, z) => {
+      let off = polygonDistance(outline, x, z);
+      if (off > 2 && z < 940) {
+        const { s, distance } = road.nearest(x, z);
+        if (s < neck.to) off = Math.min(off, distance - neck.width);
+      }
+      return (1 - smoothstep(off, 2, 40)) * smoothstep(NEWTOWN.outside(x, z), 0, 2);
+    },
+    fences,
+    boxes: [{ x0, x1: x0 + size, z0, z1: z0 + size, only: (x, z) => x > BEACH.shoreAt(z) - 45 && z > 860 }],
   };
 }
 
@@ -2040,6 +2113,14 @@ function* paintPicture() {
     z0: newtown.z0,
     size: newtown.size,
     canvas: yield* paintRegion(newtown),
+  });
+  const beach = beachRegion();
+  insets.push({
+    ...MAP_INSETS.find(({ id }) => id === 'beach'),
+    x0: beach.x0,
+    z0: beach.z0,
+    size: beach.size,
+    canvas: yield* paintRegion(beach),
   });
   // The mountains' last.
   const mountains = mountainsRegion();
