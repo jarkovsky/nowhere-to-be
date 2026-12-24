@@ -3,14 +3,24 @@
 // plate of its own at the back. While something else needs the ball or the back of the car (a
 // trailer, or a rope) they hop up onto bars on the roof, and back down once it is clear; with no
 // roof to go to (the roof tent is on it, or the car has none) they step aside until then. Work
-// vehicles, the racing car and the fire engine carry none.
+// vehicles, the racing cars and the fire engine carry none.
 import * as THREE from 'three';
 import { PartsBuilder } from '../world/build.js';
 import { penetration } from '../core/collision.js';
 import { roomAhead } from '../core/trailer.js';
 
-/** The vehicles that carry no bikes: the ones that work for a living, and the racing car. */
-export const WITHOUT_BIKES = ['tractor', 'lorry', 'mercedes', 'flatbed', 'towtruck', 'fireengine'];
+/** The vehicles that carry no bikes: the ones that work for a living, and the racing cars. */
+export const WITHOUT_BIKES = [
+  'tractor',
+  'lorry',
+  'mercedes',
+  'flatbed',
+  'towtruck',
+  'fireengine',
+  'formula',
+  'gt',
+  'classic',
+];
 
 /** Whether `vehicle` carries the bikes when they are chosen. */
 export const carriesBikes = vehicle => !WITHOUT_BIKES.includes(vehicle);

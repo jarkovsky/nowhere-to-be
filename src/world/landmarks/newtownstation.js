@@ -4,7 +4,8 @@
 // a yard fenced either side, with a clear bay in it; the hospital, a long block of three storeys
 // with a fourth over its middle, the emergency entrance under a canopy with the star of life on its
 // edge, the drop-off bay under it and ambulances parked nose to the wall beside it, visitors' cars
-// along its north end; and the supermarket, low and glazed along its front, with its car park.
+// along its north end; and the supermarket, low and glazed along its front, with its car park,
+// where a few people out for the day have stopped among the family cars.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { createRandom } from '../../core/math.js';
@@ -12,6 +13,7 @@ import { NEWTOWN } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
 import { ambulance, policeCar } from '../../vehicles/traffic.js';
+import { convertible, hayPickup, sidecar } from '../../vehicles/outings.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
 import { arm, person, place } from './footfolk.js';
 import { FRAME, LEVEL, RENDER, RENDER_GREY, bakeCar, boxSolid, familyCar, parkedRow, resident } from './newtownkit.js';
@@ -317,6 +319,21 @@ function hospital(kit, parts, fine, obstacles, random) {
   return roof;
 }
 
+/**
+ * Among the family cars at the supermarket, by their place in the row: a small open car, a
+ * motorcycle whose dog waits in the sidecar, and a pickup stacked with hay.
+ */
+const OUTINGS = { 3: () => convertible({ parked: true }), 8: () => sidecar({ parked: true }), 12: hayPickup };
+
+/** One of those as it stands parked, its lamps, unlit, among its parts. */
+function parkedOuting(build) {
+  const model = build();
+  const { lampX, lampY, lampZ, lampSize, lampShape } = model;
+  if (lampShape) model.parts.add(lampShape, '#e8e2cc');
+  else for (const x of [-lampX, lampX]) model.parts.box(...lampSize, 0.06, '#e8e2cc', { x, y: lampY, z: lampZ });
+  return model;
+}
+
 function supermarket(kit, parts, obstacles, random) {
   const { box, windows } = kit;
   const { building, parked } = NEWTOWN.shop;
@@ -348,7 +365,8 @@ function supermarket(kit, parts, obstacles, random) {
     skip: k => k < 2,
   });
   for (const c of cars.cars) {
-    bakeCar(parts, familyCar(PAINTS[(c.k * 3 + 1) % PAINTS.length], (c.k + 1) % 3), {
+    const family = () => familyCar(PAINTS[(c.k * 3 + 1) % PAINTS.length], (c.k + 1) % 3);
+    bakeCar(parts, OUTINGS[c.k] ? parkedOuting(OUTINGS[c.k]) : family(), {
       x: c.x,
       y: LEVEL,
       z: c.z,
