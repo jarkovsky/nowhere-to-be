@@ -277,10 +277,15 @@ body.playing .shade {
   color: #f2b541;
 }
 
-.title-screen .play-button {
+.title-screen .play-spot {
   position: relative;
   margin-top: auto;
   margin-bottom: 4vh;
+}
+
+/* The ring that goes round while the world is built (see index.html) gives way to the button. */
+body.live .loading {
+  opacity: 0;
 }
 
 /* The play button comes in as the world fades in over the picture of it, once it can be played. */
