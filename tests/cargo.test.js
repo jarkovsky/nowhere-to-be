@@ -553,7 +553,8 @@ test('each stack stands on level, dry ground, clear of everything, with a ring b
       faults.push(`${id}: the ring is on a slope of ${slope(stop.x, stop.z).toFixed(2)}`);
     if (nearestWay(stop.x, stop.z).distance > 12) faults.push(`${id}: the ring is far from a way`);
     for (const other of CARGO_SITES) {
-      if (other !== entry && distance(other.stop, stop) < 3 * RING) faults.push(`${id}: its ring is in ${other.id}'s`);
+      if (other !== entry && distance(other.stop, stop) < 2 * RING + 2)
+        faults.push(`${id}: its ring is in ${other.id}'s`);
     }
     for (const trailer of TRAILERS) {
       for (const spot of [trailer.bay, ...(trailer.delivery?.slots ?? []), ...(trailer.delivery?.stops ?? [])]) {

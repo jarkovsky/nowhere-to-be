@@ -3,7 +3,8 @@
 // for drying the hoses, a siren on the roof and the fire engine parked out front. Sound the
 // horn by it and the engine answers with its blue lights. While the player drives the fire
 // engine, the station's own is out, and its place on the apron is the player's bay: parked
-// there, the door behind it rolls up and the lamp inside comes on.
+// there, the door behind it rolls up, the lamp inside comes on, blue lamps flash over the doors
+// and a firefighter comes out to wave (see baseanswer.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FORECOURTS, VILLAGE } from '../layout.js';
@@ -12,6 +13,8 @@ import { PartsBuilder, hipRoof } from '../build.js';
 import { gabledHouse } from './house.js';
 import { parkedFireEngine } from '../../vehicles/traffic.js';
 import { FIRE_STATION_BAY } from '../bases.js';
+import { createBaseAnswer } from './baseanswer.js';
+import { person } from './footfolk.js';
 import { cottage } from './farms.js';
 import { framer } from './frame.js';
 
@@ -20,7 +23,10 @@ const TILES = '#a5503c';
 const RED = '#c7312a';
 const ALARM = 10;
 /** How long the door takes to roll up or down, in seconds. */
-const ROLL = 3;
+const ROLL = 1.8;
+/** The blue lamps over the station's doors: how big they are, and where along its front. */
+const BLUE_LAMP = { size: [0.5, 0.24, 0.24], across: [-4.7, -0.5, 0.1, 4.3], y: 3.75, z: 1.12 };
+const FIREFIGHTER = '#33394a';
 
 /**
  * The station, the left of its two doors (`door`, built round the middle of its top so it can roll
@@ -53,6 +59,7 @@ function fireStation(parts, obstacles, frame, door, lamp) {
   // Behind it, the dark of the bay inside, and a lamp under its ceiling.
   parts.box(3.3, 3.3, 0.012, '#3b352d', at(-2.6, 1.75, 1.006));
   lamp.box(1.2, 0.1, 0.05, '#fff1d2', at(-2.6, 3.2, 1.03));
+  for (const x of BLUE_LAMP.across) parts.box(...BLUE_LAMP.size, '#2f5fc4', at(x, BLUE_LAMP.y, BLUE_LAMP.z));
   const apron = FORECOURTS.find(court => court.id === 'fire station');
   // A concrete apron, thick enough to reach the ground where it falls away.
   parts.box(apron.x1 - apron.x0, 0.4, apron.z1 - apron.z0, '#b9b6ab', at(0, -0.12, (apron.z0 + apron.z1) / 2));
@@ -159,6 +166,23 @@ export function buildVillage(scene, obstacles) {
   const lamp = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffcf8a', emissiveIntensity: 0 });
   scene.add(door, lampParts.mesh({ material: lamp, castShadow: false }));
 
+  // Out of the doorway and across the apron, clear of a fire engine in the bay.
+  const [inside, outside] = [frame.at(-1.4, 0.1, 0.4), frame.at(2.6, 0.1, 5)];
+  const answer = createBaseAnswer(scene, {
+    lenses: BLUE_LAMP.across.map(x => {
+      const spot = frame.at(x, BLUE_LAMP.y, BLUE_LAMP.z);
+      const [w, h, d] = BLUE_LAMP.size;
+      return new THREE.BoxGeometry(w + 0.08, h + 0.08, d + 0.08).rotateY(spot.ry).translate(spot.x, spot.y, spot.z);
+    }),
+    person: {
+      body: person({ jacket: FIREFIGHTER, trousers: FIREFIGHTER, hat: '#d8b13a', arms: 'left' }).mesh(),
+      jacket: FIREFIGHTER,
+      from: inside,
+      to: outside,
+      inside: true,
+    },
+  });
+
   // The fire engine on the apron, facing the road.
   const engine = parkedFireEngine();
   // It never moves, so its parts are drawn a material at a time. The blue lights flash, so they stay apart.
@@ -191,6 +215,7 @@ export function buildVillage(scene, obstacles) {
       const eased = (1 - Math.cos(opened * Math.PI)) / 2;
       door.scale.y = 1 - 0.94 * eased;
       lamp.emissiveIntensity = 0.9 * eased;
+      answer.update(dt);
     },
     /** A honk by the fire station sets off the engine's lights for a while, while it is there. */
     hearHorn(x, z) {
@@ -206,8 +231,9 @@ export function buildVillage(scene, obstacles) {
       engine.root.visible = !away;
       for (const obstacle of parked) obstacle.off = away;
       open = home;
+      answer.home = home;
     },
-    /** Whether the station's own fire engine is on its apron, and how far its door is up, from 0 to 1. */
-    getState: () => ({ engine: engine.root.visible, door: opened }),
+    /** Whether the station's own fire engine is on its apron, and how far its door is up, from 0 to 1, and its firefighter (see baseanswer.js). */
+    getState: () => ({ engine: engine.root.visible, door: opened, answer: answer.getState() }),
   };
 }

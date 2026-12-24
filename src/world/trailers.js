@@ -658,11 +658,11 @@ export function createTrailers(scene, { callAnimals = () => {}, sample = driving
     /**
      * Moves everything on. `car` is { x, z, heading, speed, back } (back: how far behind its
      * middle its tow ball is), `ground` how high the ground is under it, and `night` how dark
-     * it is. Returns the events there were.
+     * it is. `eased` is as for stepTrailers. Returns the events there were.
      */
-    update(dt, car, { active = true, lorry = false, night = 0 } = {}) {
+    update(dt, car, { active = true, lorry = false, night = 0, eased = true } = {}) {
       time += dt;
-      stepTrailers(set, dt, car, { active, lorry });
+      stepTrailers(set, dt, car, { active, lorry, eased });
       for (const event of set.events) {
         const { entity } = event;
         if (event.type === 'hitched') {

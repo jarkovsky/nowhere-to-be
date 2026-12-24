@@ -370,8 +370,14 @@ function onFootRoad(x, z) {
   );
 }
 
+/** `network` with the last of the kinds that take turns at each place on it there from the start. */
+const turned = network => ({
+  ...network,
+  travellers: network.travellers.map(([model, ...rest]) => [[model].flat().at(-1), ...rest]),
+});
+
 test('every traveller drives the whole of its road without its sides ever leaving it', () => {
-  for (const network of [VALLEY, RING, OUTER, FOOT]) {
+  for (const network of [VALLEY, RING, OUTER, FOOT, turned(VALLEY), turned(RING)]) {
     const traffic = createTraffic(new THREE.Scene(), network);
     const player = { x: 1e5, z: 1e5, heading: 0, speed: 0 };
     const length = network.road.length;
@@ -452,4 +458,43 @@ test('with the car standing across the road and a bus waiting beyond it in the o
   assert.ok(by, 'the ambulance got by the car');
   assert.ok(backing > 0.3 && backing < 0.95, `backed up at ${backing.toFixed(2)} m/s`);
   assert.ok(closest >= 0.3, `closest ${closest.toFixed(2)} m`);
+});
+
+test('the kinds that share a place on the road take turns, only ever out of sight, with no more of them about at once', () => {
+  for (const network of [VALLEY, RING]) {
+    const { road, travellers } = network;
+    const scene = new THREE.Scene();
+    const calm = { ...network, firstCall: [Infinity, Infinity] };
+    const traffic = createTraffic(scene, calm);
+    const p = road.at(road.length * 0.4);
+    // Standing well off the road, near enough to see everyone who comes by.
+    const player = { x: p.x - p.dz * 60, z: p.z + p.dx * 60, heading: 0, speed: 0 };
+    const met = travellers.map(() => new Set());
+    let last = traffic.getState();
+    for (let time = 0; time < 1500; time += 1 / 20) {
+      traffic.update(1 / 20, { player, night: 0 });
+      const now = traffic.getState();
+      assert.equal(now.length, travellers.length);
+      now.forEach(({ gx, gz }, i) => {
+        const place = traffic.places[i];
+        assert.ok(Math.hypot(place.x - gx, place.z - gz) < 1e-6, 'its place is that of whichever of them is there');
+      });
+      assert.ok(scene.children.length <= travellers.length, 'one vehicle for each place on the road');
+      now.forEach((t, i) => {
+        const away = Math.hypot(t.gx - player.x, t.gz - player.z);
+        if (away < 300) met[i].add(t.turn);
+        if (t.turn === last[i].turn) return;
+        assert.ok(away > 300, `swapped ${away.toFixed(0)} m away`);
+        const step = Math.hypot(t.gx - last[i].gx, t.gz - last[i].gz);
+        assert.ok(step < 1, `it drives on from where the one before it was, not ${step.toFixed(1)} m off`);
+        for (const other of now)
+          if (other !== t) assert.ok(Math.hypot(other.gx - t.gx, other.gz - t.gz) > 12, 'not onto anyone else');
+      });
+      last = now;
+    }
+    travellers.forEach(([model], i) => {
+      const kinds = [model].flat().length;
+      assert.equal(met[i].size, kinds, `place ${i} on the road showed ${met[i].size} of its ${kinds} kinds`);
+    });
+  }
 });

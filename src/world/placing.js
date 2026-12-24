@@ -1,6 +1,7 @@
 // Where the scenery may be placed: the circles kept clear round every building and place, the
 // tracks kept clear, and how steep the land is. Shared by the trees, rocks and flowers placed on
 // the page (see scenery.js) and the long grass, which is placed in a worker (see longgrass.js).
+import { farTakes } from './farlands.js';
 import {
   inCrop,
   inOrchard,
@@ -60,7 +61,7 @@ import {
   lakeDistance,
 } from './layout.js';
 import { rescueTakes } from './rescuespots.js';
-import { terrainHeight, placementHeight } from './terrain.js';
+import { cutForFarRoad, terrainHeight, placementHeight } from './terrain.js';
 import { desertTakes } from './sand.js';
 import { lakelandTakes } from './lakeland.js';
 import { critterTakes } from './critterplaces.js';
@@ -175,7 +176,14 @@ export function steepness(x, z) {
  * metres round them, in the desert, the orchard and the clearings round the places to discover.
  */
 export function growsAnywhere(x, z) {
-  return !inCrop(x, z, 2) && !desertTakes(x, z) && !inOrchard(x, z) && !inDiscovery(x, z);
+  return (
+    !farTakes(x, z) &&
+    !cutForFarRoad(x, z) &&
+    !inCrop(x, z, 2) &&
+    !desertTakes(x, z) &&
+    !inOrchard(x, z) &&
+    !inDiscovery(x, z)
+  );
 }
 
 /**

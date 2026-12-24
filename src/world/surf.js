@@ -58,6 +58,12 @@ const FRAGMENT = /* glsl */ `
     float fine = texture2D( groundDetail, vec2( along, inland ) * 0.31 ).g;
     vec3 water = mix( surfSand, surfShallow, smoothstep( 0.02, 0.62, depth ) );
     water = mix( water, surfDeep, smoothstep( 0.6, 2.4, depth ) );
+    // The pool: no waves, only a faint cat's-paw, and an edge as soft as the sand is flat. The sea
+    // turns into it on the way up its mouth.
+    float lying = smoothstep( -0.12, -0.06, depth );
+    float ripple = 0.03 * sin( along * 1.3 + inland * 2.1 + surfTime * 0.9 ) * sin( inland * 0.9 - surfTime * 0.6 );
+    vec3 quiet = mix( surfSand, surfShallow, 0.72 * smoothstep( 0.0, 0.36, depth ) ) + ripple;
+    water = mix( water, quiet, smoothstep( 1.0, 12.0, inland ) );
 
     // The wave: darker down its face as it comes, foam along its crest where it turns over, and
     // torn foam left behind it.
@@ -84,17 +90,17 @@ const FRAGMENT = /* glsl */ `
     float wet = ( 1.0 - sheet ) * ( 1.0 - smoothstep( reach, 8.5, inland ) ) * smoothstep( 0.36, 0.5, beat ) * ( 1.0 - smoothstep( 0.8, 1.0, beat ) );
 
     float cover = mix( 0.62, 1.0, smoothstep( -0.1, 0.35, depth ) );
-    float seen = max( sheet * max( cover, foam ), wet * 0.28 );
+    // Where the pool runs out to the sea there is always water, whether or not a wave has just come up,
+    // and there is never any on the seals' bank, which stands out of it.
+    float seen = max( max( sheet, lying ) * max( max( cover, foam ), smoothstep( 1.0, 12.0, inland ) ), wet * 0.28 );
+    seen *= max( lying, smoothstep( -34.0, -16.0, inland ) );
     // Out to sea it eases into the open water, as it does at either end of the beach.
     seen *= smoothstep( -82.0, -46.0, inland );
     seen *= smoothstep( ${(BEACH.north + 2).toFixed(1)}, ${(BEACH.north + 16).toFixed(1)}, along );
     seen *= 1.0 - smoothstep( ${(BEACH.south - 12).toFixed(1)}, ${(BEACH.south - 1).toFixed(1)}, along );
 
-    // The pool: no waves, only a faint cat's-paw, and an edge as soft as the sand is flat.
-    float ripple = 0.03 * sin( along * 1.3 + inland * 2.1 + surfTime * 0.9 ) * sin( inland * 0.9 - surfTime * 0.6 );
-    vec3 quiet = mix( surfSand, surfShallow, 0.72 * smoothstep( 0.0, 0.36, depth ) ) + ripple;
     diffuseColor.rgb = mix( mix( water, surfFoam, clamp( foam, 0.0, 0.92 ) ), quiet, still );
-    diffuseColor.a = mix( seen, smoothstep( -0.12, -0.06, depth ), still );
+    diffuseColor.a = mix( seen, lying, still );
     if ( diffuseColor.a < 0.01 ) discard;
   }
 `;
@@ -121,20 +127,19 @@ function surfGeometry() {
       indices.push(a, a + across, a + 1, a + 1, a + across, a + across + 1);
     }
   }
-  // Over the pool, a grid of its own wherever the sand dips to the water, short of the ribbon.
+  // Over the pool, a grid of its own wherever the sand dips to the water, from where the ribbon ends.
   const { pool } = BEACH;
-  const [z0, columns] = [pool.from - 20, Math.ceil(44 / POOL_EVERY)];
+  const [z0, columns] = [pool.from - 20, Math.ceil(39 / POOL_EVERY)];
   const poolRows = Math.ceil((pool.to - pool.from + 40) / POOL_EVERY);
   const first = positions.length / 3;
   for (let i = 0; i <= poolRows; i++) {
     const z = z0 + i * POOL_EVERY;
     for (let j = 0; j <= columns; j++) {
-      const d = 10 + j * POOL_EVERY;
+      const d = LINES[0] + j * POOL_EVERY;
       const { x } = BEACH.onShore(z, d);
       const depth = SEA.level - terrainHeight(x, z);
       positions.push(x, SEA.level + 0.035, z);
-      // Out from under the ribbon's end, where the pool's mouth meets the waves.
-      surf.push(d, z, j === 0 ? Math.min(depth, 0) : depth, 1);
+      surf.push(d, z, depth, 1);
     }
   }
   for (let i = 0; i < poolRows; i++) {

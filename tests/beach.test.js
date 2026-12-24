@@ -322,6 +322,61 @@ test('the animals live by the sea: waders keep ahead of the water and fly from a
   assert.ok(highest > 1 && Math.abs(at(0).z - before) > 20, 'they fly on along the shore');
 });
 
+test('nothing that moves is ever missing or still while it is in view', () => {
+  // Whether a place is drawn, and moved on every frame, goes by the reach it was built with, and each
+  // mesh is drawn while the place it keeps to is in view, so nothing may ever stray out of either.
+  const { group, sphere } = landmarks.places.beachwild;
+  const camera = new THREE.PerspectiveCamera(50, 1.44, 0.5, 1900);
+  const matrix = new THREE.Matrix4();
+  const part = new THREE.Sphere();
+  const look = (at, to) => {
+    camera.position.set(at.x, terrainHeight(at.x, at.z) + 5, at.z);
+    camera.lookAt(to.x, SEA.level + 2, to.z);
+    landmarks.show(camera);
+  };
+  look(onShore(1200, 40), onShore(1330, 0));
+  let leapt = false;
+  for (let k = 0; k < 3000; k++) {
+    const car = onShore(1330 + 300 * Math.sin(k * 0.004), 20);
+    landmarks.update(0.2, 0, { player: { ...car, speed: 6, heading: 0 } });
+    if (k % 4) continue;
+    group.traverse(mesh => {
+      if (!mesh.isInstancedMesh || !mesh.visible) return;
+      leapt ||= mesh.count === 3;
+      mesh.geometry.boundingSphere ?? mesh.geometry.computeBoundingSphere();
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        if (!matrix.determinant()) continue;
+        part.copy(mesh.geometry.boundingSphere).applyMatrix4(matrix);
+        const off = Math.hypot(part.center.x - sphere.center.x, part.center.z - sphere.center.z) + part.radius;
+        assert.ok(off < sphere.radius && part.center.y + part.radius < sphere.top, `${off} m of ${sphere.radius}`);
+        const own = part.center.distanceTo(mesh.boundingSphere.center) + part.radius;
+        assert.ok(own < mesh.boundingSphere.radius, `${own} m of ${mesh.boundingSphere.radius}`);
+      }
+    });
+  }
+  assert.ok(leapt, 'the dolphins never came by');
+  // From one end of the beach to the other, looking either way along it, or out to sea, the waves
+  // and the animals go on in every single frame.
+  for (let z = 960; z <= 1660; z += 100) {
+    for (const [dx, dz] of [
+      [0, 1],
+      [0, -1],
+      [1, 0],
+    ]) {
+      const from = onShore(z, 30);
+      look(from, { x: from.x + dx * 50, z: from.z + dz * 50 });
+      for (const name of ['beachshore', 'beachwild']) {
+        const place = landmarks.places[name];
+        assert.ok(place.shown && place.awake, `${name} is still, looking (${dx}, ${dz}) from z = ${z}`);
+      }
+      const reach = surfReach(z);
+      landmarks.update(STEP, 0, { player: { ...from, speed: 0, heading: 0 } });
+      assert.notEqual(surfReach(z), reach);
+    }
+  }
+});
+
 test('it is all cheap: few draw calls, seen no further than it can be made out, and left for after the start', () => {
   let [calls, triangles] = [0, 0];
   for (const name of NAMES) {

@@ -58,8 +58,11 @@ import {
 import { MOUNTAINS } from '../world/layout.js';
 import { NEWTOWN } from '../world/layout.js';
 import { BEACH } from '../world/layout.js';
+import { FROZENSEA as ICE } from '../world/layout.js';
 import { towerSite } from '../world/landmarks/castle.js';
 import { MOUTHS } from '../world/landmarks/footline.js';
+import { FAR_LANDS } from '../world/farlands.js';
+import { turningOf } from '../world/landmarks/farways.js';
 
 const beckStart = RIVERS.at(-1).path.at(0);
 const headWall = { x: beckStart.x - beckStart.dx * 14, z: beckStart.z - beckStart.dz * 14 };
@@ -70,6 +73,15 @@ const [west, east] = DESERT.buttes;
 const canyon = { x: (west.x + east.x) / 2, z: (west.z + east.z) / 2 };
 
 export const PLACES = [
+  // The turnings to the far lands, each with its signs.
+  ...FAR_LANDS.map(land => ({
+    id: `farway.${land.id}`,
+    name: `Turning to the ${land.id}`,
+    landmark: `farway-${land.id}`,
+    x: turningOf(land).x,
+    z: turningOf(land).z,
+    radius: 16,
+  })),
   { id: 'airfield', name: 'Airfield', landmark: 'airfield', x: 560, z: 116, radius: 130 },
   { id: 'airfield.hangar', name: 'Hangar', landmark: 'airfield', ...AIRFIELD.hangar, radius: 16 },
   { id: 'airfield.tower', name: 'Control tower', landmark: 'airfield', ...AIRFIELD.tower, radius: 11 },
@@ -484,6 +496,15 @@ export const PLACES = [
   { id: 'gorge.ferry', name: 'Chain ferry', landmark: 'gorgesites', ...GORGE.ferry.north, radius: 50 },
   { id: 'gorge.beavers', name: "Beavers' lodge", landmark: 'gorgesites', ...GORGE.wild.beavers, radius: 20 },
   { id: 'gorge.lookout', name: 'Lookout over the bend', landmark: 'gorgesites', ...GORGE.lookout, radius: 14 },
+  // The frozen sea: the ice harbour, the northern shore with the ship frozen in and the trapper's hut, its glacier, the animals and the ice.
+  { id: 'ice.harbour', name: 'Ice harbour', landmark: 'iceharbour', ...ICE.south, radius: 60 },
+  { id: 'ice.ship', name: 'Ship frozen in', landmark: 'iceshore', ...ICE.north.ship, radius: 26 },
+  { id: 'ice.hut', name: "Trapper's hut", landmark: 'iceshore', ...ICE.north.hut, radius: 12 },
+  { id: 'ice.lookout', name: 'Lookout over the ice', landmark: 'iceshore', ...ICE.north.lookout, radius: 14 },
+  { id: 'ice.glacier', name: 'Glacier front', landmark: 'glacier', x: 1640, z: -1498, radius: 90 },
+  { id: 'ice.seals', name: 'Seals by their holes', landmark: 'arcticwild', ...ICE.north.wild.seals[1] },
+  { id: 'ice.walrus', name: 'Walruses', landmark: 'arcticwild', ...ICE.north.wild.walrus },
+  { id: 'ice.sea', name: 'Sea ice', landmark: 'seaice', x: 1762, z: -850, radius: 90 },
   // The new town: its streets and homes, its building sites and cranes, the police station and the hospital.
   { id: 'newtown', name: 'New town', landmark: 'newtownstreets', x: NEWTOWN.x, z: NEWTOWN.z, radius: 150 },
   { id: 'newtown.flats', name: 'Flats and their garden', landmark: 'newtownhouses', ...NEWTOWN.plots[7], radius: 45 },

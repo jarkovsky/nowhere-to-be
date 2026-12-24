@@ -145,9 +145,10 @@ export function buildIce(scene) {
   return {
     update(dt, eye) {
       floes.forEach((floe, i) => {
-        if ((floe.x - eye.x) ** 2 + (floe.z - eye.z) ** 2 < 250 * 250) move(floe, i, dt);
+        if ((floe.x - eye.x) ** 2 + (floe.z - eye.z) ** 2 > 250 * 250) return;
+        move(floe, i, dt);
+        mesh.instanceMatrix.needsUpdate = true;
       });
-      mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }

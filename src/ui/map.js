@@ -2,7 +2,7 @@
 // place and an arrow for the car pointing the way it faces. It opens on the car and can be
 // dragged about and zoomed with a finger, a mouse or the keys. Tapping a place's picture takes
 // the car there: the map fades to paper, and `onTravel` is told which place.
-import { clamp } from '../core/math.js';
+import { clamp, smoothstep } from '../core/math.js';
 import {
   FERRY_LANE,
   FOOTHILLS,
@@ -11,6 +11,7 @@ import {
   NEWTOWN,
   BEACH,
   HARBOUR,
+  FROZENSEA,
   HARBOUR_LANE,
   ISLAND,
   LAKELAND,
@@ -18,9 +19,9 @@ import {
   MOUNTAINS,
   ROCKTOWN,
   VALLEY_RADIUS,
+  FAR_LANDS,
 } from '../world/layout.js';
 import {
-  MAP_EXTENT,
   MAP_PLACES,
   PAPER,
   STRANDED_MARK,
@@ -39,6 +40,9 @@ import {
 
 /** How many metres fit across the shorter side of the screen when the map opens. */
 const OPENING_SPAN = 600;
+/** And how many when it is zoomed out as far as it goes. */
+const FARTHEST_SPAN =
+  2 * Math.max(...FAR_LANDS.map(({ x, z, half }) => Math.max(Math.abs(x) + half.x, Math.abs(z) + half.z))) + 160;
 /** The closest it zooms in, in CSS pixels to a metre. */
 const CLOSEST = 2.6;
 /** How far a press of a zoom button or key zooms. */
@@ -92,6 +96,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     element.innerHTML = badgeMarkup(mark);
   }
   let open = false;
+  /** Whether there has been a picture to show since it opened. */
+  let shows = false;
   let box = { left: 0, top: 0, width: 1, height: 1 };
   let ratio = 1;
   let queued = false;
@@ -119,6 +125,11 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
         if (event.code !== 'Enter' && event.code !== 'Space') return;
         event.preventDefault();
         go(place);
+      });
+      // Reached with Tab while it is off the screen, the map moves to it.
+      marker.addEventListener('focus', () => {
+        const [dx, dy] = [(place.x - camera.x) * camera.scale, (place.z - camera.z) * camera.scale];
+        if (Math.abs(dx) > box.width / 2 || Math.abs(dy) > box.height / 2) panBy(-dx, -dy);
       });
       layer.append(marker);
       return { place, marker };
@@ -155,18 +166,22 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     }
   }
 
-  /** The whole valley fits on the screen at the farthest zoom. */
-  const farthest = () => Math.min(box.width, box.height) / (2 * VALLEY_RADIUS + 80);
+  /** The whole world fits on the screen at the farthest zoom, from the northwoods to the swamp. */
+  const farthest = () => Math.min(box.width, box.height) / FARTHEST_SPAN;
   const opening = () => Math.min(box.width, box.height) / OPENING_SPAN;
 
   /**
    * Keeps the zoom in range and the middle of the screen inside the fence: the valley's, the
    * lakeland's, the rock town's, the foothills', the mountains', the forest's, the Lofoten coast's,
-   * the harbour's or the island's, or the water on the way to the coast or the island, which it can
-   * be panned along.
+   * the harbour's, the island's or a far land's, or the water on the way to the coast or the island
+   * or the road to a far land, which it can be panned along.
    */
   function settle() {
     camera.scale = clamp(camera.scale, farthest(), CLOSEST);
+    // Zoomed out nearly to the whole world, it is drawn to the middle, so that none of it is off the screen.
+    const all = smoothstep(farthest() / camera.scale, 0.8, 1);
+    if (box.height < box.width) camera.z *= 1 - all;
+    else camera.x *= 1 - all;
     // The nearest point of each place the map may be centred on.
     const discs = [
       { x: 0, z: 0, radius: VALLEY_RADIUS },
@@ -186,10 +201,15 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       { x: ISLAND.x, z: ISLAND.z, radius: ISLAND.radius },
       // The gorge's capsule, as a row of discs from west to east.
       ...[-1, -0.5, 0, 0.5, 1].map(k => ({ x: GORGE.x + k * GORGE.half, z: GORGE.z, radius: GORGE.radius })),
+      // The ice harbour, and the frozen sea's northern shore.
+      { x: FROZENSEA.south.x - 40, z: FROZENSEA.south.z, radius: 60 },
+      { x: FROZENSEA.north.x + 20, z: FROZENSEA.north.z, radius: 170 },
       // The new town's square, as one disc round it.
       { x: NEWTOWN.x, z: NEWTOWN.z, radius: NEWTOWN.half * 1.2 },
       // The beach, as a row of discs down the length of it.
       ...[0, 1, 2, 3, 4].map(k => ({ x: BEACH.x + 10, z: BEACH.north + 85 + k * 170, radius: 125 })),
+      // The far lands, a disc each, and the roads to them.
+      ...FAR_LANDS.map(({ x, z, half }) => ({ x, z, radius: Math.max(half.x, half.z) })),
     ];
     let best = null;
     for (const { x, z, radius } of discs) {
@@ -198,8 +218,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       const point = { x: x + ((camera.x - x) * radius) / reach, z: z + ((camera.z - z) * radius) / reach };
       if (!best || reach - radius < best.apart) best = { ...point, apart: reach - radius };
     }
-    // The ferries' routes, down the fjord and over to the island.
-    for (const lane of [FERRY_LANE, HARBOUR_LANE]) {
+    // The ferries' routes, down the fjord, over to the island and through the ice, and the roads to the far lands.
+    for (const lane of [FERRY_LANE, HARBOUR_LANE, FROZENSEA.lane, ...FAR_LANDS.map(land => land.road)]) {
       const { sample, distance } = lane.nearest(camera.x, camera.z);
       if (distance <= FJORD_REACH) return;
       if (distance - FJORD_REACH < best.apart) {
@@ -271,24 +291,26 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, width, height);
-    view.classList.toggle('waiting', !picture.canvas);
-    if (picture.canvas) {
+    const seen = {
+      x0: camera.x - width / 2 / s,
+      x1: camera.x + width / 2 / s,
+      z0: camera.z - height / 2 / s,
+      z1: camera.z + height / 2 / s,
+    };
+    picture.want('map', seen, redraw);
+    // The rest shows as it comes, but not before there is something round the middle of the screen.
+    shows ||= picture.shows(camera.x, camera.z);
+    view.classList.toggle('waiting', !shows);
+    if (shows) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      // The open sea first, out to the map's edge, under the pictures.
       ctx.setTransform(ratio * s, 0, 0, ratio * s, ratio * ox, ratio * oy);
+      // The open sea first, out to the map's edge, under the pictures.
       drawOpenSea(ctx, s);
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      ctx.drawImage(picture.canvas, ox - MAP_EXTENT * s, oy - MAP_EXTENT * s, 2 * MAP_EXTENT * s, 2 * MAP_EXTENT * s);
-      for (const inset of picture.insets) {
-        ctx.drawImage(inset.canvas, ox + inset.x0 * s, oy + inset.z0 * s, inset.size * s, inset.size * s);
-      }
+      picture.draw(ctx, seen);
       // The lines again on top, sharp at any zoom and never thinner than they show from afar;
       // once the map stops moving, as there are a lot of them.
-      if (!moving && !wheeling) {
-        ctx.setTransform(ratio * s, 0, 0, ratio * s, ratio * ox, ratio * oy);
-        drawMapLines(ctx, s);
-      }
+      if (!moving && !wheeling) drawMapLines(ctx, s);
     }
     if (Math.abs(s / tidiedAt - 1) > 0.01) tidy();
     for (const { place, marker } of markers) {
@@ -467,6 +489,12 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     KEYS[event.code]();
   });
 
+  // The browser scrolls what holds a picture that takes the focus off the screen, which would leave the
+  // pictures beside the map they belong on: it is the map that moves.
+  for (const element of [view, layer]) {
+    element.addEventListener('scroll', () => element.scrollTo(0, 0));
+  }
+
   new ResizeObserver(() => {
     if (!open) return;
     measure();
@@ -489,7 +517,6 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       Object.assign(camera, { x: player.x, z: player.z, scale: opening() });
       settle();
       draw();
-      if (!picture.canvas) picture.prepare(40).then(() => open && draw());
     },
     close() {
       open = false;
@@ -497,8 +524,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       travelling = 0;
       mark('pressed', null);
       mark('hover', null);
-      // Whatever is left of the picture goes back to being painted a little at a time.
-      if (!picture.canvas) picture.prepare(4);
+      shows = false;
+      picture.want('map', null);
       pointers.clear();
       tap = null;
       moving = false;
@@ -506,7 +533,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     },
     getState: () => ({
       open,
-      ready: Boolean(picture.canvas),
+      ready: shows && picture.ready(),
       camera: { ...camera },
       arrow: you.style.transform,
       shown: markers ? markers.filter(({ marker }) => !marker.classList.contains('tucked')).length : 0,

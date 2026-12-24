@@ -1,8 +1,9 @@
 // The rock town's own ground cover, and what it clears away of the valley's (see ROCKTOWN in
 // layout.js for the lie of the land, and heightfield.js for its ground).
+import { besideFarRoad } from './farlands.js';
 import { RIVERS, ROCKTOWN, SPANS, TRACKS, OUTER_ROAD, WINCH_ANCHORS } from './layout.js';
 import { rocktownHold } from './heightfield.js';
-import { AXIS, heightField, terrainHeight } from './terrain.js';
+import { AXIS, heightBeforeEast, heightField, terrainHeight } from './terrain.js';
 import { compiled } from './compiled.js';
 
 /** The square the rock town changed the land in. */
@@ -382,6 +383,8 @@ const RAIL_POSTS = (() => {
   const squares = new Map();
   const key = (x, z) => `${Math.floor(x / 20)},${Math.floor(z / 20)}`;
   for (const line of ROCK_RAILS) {
+    // The rails above the cutting of the road to a far land came later, and move nothing that stood there.
+    if (line.every(p => besideFarRoad(p.x, p.z, 40))) continue;
     for (let k = 0; k < line.length; k++) {
       const [p, q] = [line[k], line[Math.min(k + 1, line.length - 1)]];
       for (const at of [p, { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }]) {
@@ -422,12 +425,13 @@ export function rocktownIsClear(x, z, room) {
   if (WINCH_ANCHORS.some(anchor => (x - anchor.x) ** 2 + (z - anchor.z) ** 2 < 6 * 6)) return false;
   if (RAIL_POSTS.near(x, z, 8)) return false;
   // Nor at the foot of a bank too steep to drive up, where a car backing away from the bank
-  // would be caught against it.
-  const h = terrainHeight(x, z);
+  // would be caught against it: by the land as it was before the road to a far land was cut
+  // through it, which moves nothing that stood here.
+  const h = heightBeforeEast(x, z);
   for (const reach of [3, 6, 9]) {
     for (let k = 0; k < 8; k++) {
       const angle = (k * Math.PI) / 4;
-      if (terrainHeight(x + Math.cos(angle) * reach, z + Math.sin(angle) * reach) > h + 0.75 * reach + 0.5)
+      if (heightBeforeEast(x + Math.cos(angle) * reach, z + Math.sin(angle) * reach) > h + 0.75 * reach + 0.5)
         return false;
     }
   }

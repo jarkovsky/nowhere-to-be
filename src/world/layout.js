@@ -5,6 +5,16 @@ import { GORGE_HULL, HULL, RAMP } from '../core/ferry.js';
 import { createPath, headingOf } from './path.js';
 import { localFrame } from './build.js';
 import { beachPlan } from './beachplan.js';
+import { layFrozenSea } from './frozensea.js';
+import { BORDER } from './landsite.js';
+import { FAR_LANDS, NORTHWOODS, RAINFOREST, SWAMP, farLandAt, inFarLand } from './farlands.js';
+
+/**
+ * The far lands, out past the border of the square the rest of the world lies in: each has a file of
+ * its own for its site, its ways and its ground.
+ */
+export { FAR_LANDS } from './farlands.js';
+export { NORTHWOODS, RAINFOREST, SWAMP };
 
 export const WORLD_SIZE = 3600;
 /** The fence: the car can't drive further from the centre than this. */
@@ -1098,7 +1108,13 @@ export function inRocktown(x, z, margin = 0) {
 }
 
 /** The hard trail's pitches with half a car's length either side of each, where a car may be held up and need winching. */
-export const STALL_ZONES = ROCKTOWN.pitches.map(p => ({ ...p, half: 4.5 }));
+export const STALL_ZONES = [
+  ...ROCKTOWN.pitches.map(p => ({ ...p, half: 4.5 })),
+  // And the far lands' (their anchors' trees are planted with the land: see farbuild.js).
+  ...FAR_LANDS.flatMap(({ ways, stalls = [] }) =>
+    stalls.map(zone => ({ half: 4.5, ...zone, path: ways.find(way => way.id === zone.track).path })),
+  ),
+];
 
 /**
  * Where a winch line is made fast at each pitch: 6 m to the side of the trail towards the middle of
@@ -2387,10 +2403,15 @@ export const SEA = { level: 44, quay: 46, dredged: 31 };
 const EAST_COAST = [
   [-2400, 1712],
   [-1300, 1710],
+  // The bay in front of the northern shore's quay, across the frozen sea.
+  [-1262, 1646],
+  [-1140, 1642],
   [-1000, 1702],
   [-850, 1682],
   [-740, 1640],
-  [-640, 1562],
+  // The ice harbour's cove.
+  [-660, 1562],
+  [-626, 1511],
   [-560, 1482],
   [-490, 1398],
   [-445, 1320],
@@ -4653,21 +4674,21 @@ export const PUMPS = [
     id: 'desert',
     frame: DESERT.station,
     pump: { x: 2.2, z: 3, side: -1 },
-    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 5.2, halfWidth: 2.4 },
   },
   // The garage in the foothills' village, laid out as the station is: the bay on the far side of the pump island from the road.
   {
     id: 'foothills garage',
     frame: FOOTHILLS.garage,
     pump: { x: 2.2, z: 3, side: -1 },
-    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 5.2, halfWidth: 2.4 },
   },
   // The petrol station on the harbour's road in, laid out as the desert's.
   {
     id: 'harbour garage',
     frame: HARBOUR.garage,
     pump: { x: 2.2, z: 3, side: -1 },
-    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 5.2, halfWidth: 2.4 },
   },
 ];
 
@@ -4715,7 +4736,13 @@ export const WINTER = (() => {
 
 /** How wintry it is at a point: 1 in the middle of the snow, 0 in autumn, with a ragged edge between. */
 export function winterness(x, z) {
-  const mountains = mountainsWinter(x, z);
+  // Out past the border the winter only lies over the mountains there, and is gone by the far lands.
+  const land = farLandAt(x, z);
+  if (land) {
+    const fading = 1 - smoothstep(land.beyond(x, z), 60, 300);
+    return fading > 0 ? fading * winterness(clamp(x, -BORDER, BORDER), clamp(z, -BORDER, BORDER)) : 0;
+  }
+  const mountains = Math.max(mountainsWinter(x, z), x > 1180 && z < -430 ? FROZENSEA.winter(x, z) : 0);
   return mountains >= 1 ? 1 : Math.max(mountains, valleyWinterness(x, z));
 }
 
@@ -4951,8 +4978,9 @@ function ferryQuay(x, z, rotation, level = FJORD.level, hull = HULL) {
   // The ferry's ramp, when it is down, lies over the last 0.4 m of the quay's.
   const berth = to + RAMP - 0.4 + hull.halfLength;
   const dock = { ...localFrame(x, z, rotation)(0, berth), heading: rotation + Math.PI };
-  const [low, high] = [level + 0.35, level + hull.deck - 0.12];
-  return { x, z, rotation, from, to, width: 2 * hull.lanes + 0.4, low, high, berth, dock, level };
+  const [low, high] = [level + (hull.quay ?? 0.35), level + hull.deck - 0.12];
+  const { lanes, halfBeam } = hull;
+  return { x, z, rotation, from, to, width: 2 * lanes + 0.4, low, high, berth, dock, level, halfBeam };
 }
 
 /** The ferry quay at the end of the road down to the fjord. */
@@ -5089,8 +5117,37 @@ export const LOFOTEN = (() => {
  */
 export const LOFOTEN_QUAY = ferryQuay(LOFOTEN.quay.x, LOFOTEN.quay.z, LOFOTEN.quay.rotation);
 
-/** The ferry quays: the one at the head of the fjord first, then the Lofoten coast's, the harbour's and the island's. */
-export const FERRY_QUAYS = [FERRY_QUAY, LOFOTEN_QUAY, HARBOUR_QUAY, ISLAND_QUAY, ...GORGE.ferry.quays];
+/** The frozen sea in the north-east, with its ice harbour and the snowy shore across it (see frozensea.js). */
+export const FROZENSEA = layFrozenSea({
+  level: SEA.level,
+  quay: SEA.quay,
+  line: gridX,
+  ferryQuay,
+  polygonDistance,
+  inland: (x, z) => Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z) - ROCKTOWN.radius,
+});
+GRAVEL.push(FROZENSEA.south.road);
+
+/** True within the fence round the ice harbour or the northern shore across the frozen sea, `margin` in from it. */
+export function onFrozenSea(x, z, margin = 0) {
+  const { box } = FROZENSEA;
+  if (x < box.x0 || z > box.z1) return false;
+  return FROZENSEA.outside(x, z) < -margin;
+}
+
+/**
+ * The ferry quays: the one at the head of the fjord first, then the Lofoten coast's, the harbour's
+ * and the island's, the gorge's two landings, and the ice harbour's and the northern shore's.
+ */
+export const FERRY_QUAYS = [
+  FERRY_QUAY,
+  LOFOTEN_QUAY,
+  HARBOUR_QUAY,
+  ISLAND_QUAY,
+  ...GORGE.ferry.quays,
+  FROZENSEA.south.quay,
+  FROZENSEA.north.quay,
+];
 
 /**
  * The way the ferry sails along the fjord, from where it ties up at the head to where it ties up
@@ -5162,11 +5219,15 @@ export const HARBOUR_LANE = (() => {
   return createPath([...points, ...[80, 40, 0].map(k => [to.x + back.x * k, to.z + back.z * k])]);
 })();
 
+/** True inside the fence, `margin` in from it: that round the lands on this side of the border, or a far land's or its road's. */
+export const insideFence = (x, z, margin = 0) => insideNearFence(x, z, margin) || inFarLand(x, z, margin);
+
 /**
- * True inside the fence, `margin` in from it: in the valley, in the lakeland, in the rock town, in the
- * foothills, in the forest, on the Lofoten coast, on the beach, in the harbour or on the island.
+ * True inside the fence of the lands on this side of the border, `margin` in from it: in the valley, in
+ * the lakeland, in the rock town, in the foothills, in the forest, on the Lofoten coast, on the beach, in
+ * the harbour or on the island.
  */
-export function insideFence(x, z, margin = 0) {
+export function insideNearFence(x, z, margin = 0) {
   if (x * x + z * z < (VALLEY_RADIUS - margin) ** 2 || inLakeland(x, z, margin) || inRocktown(x, z, margin))
     return true;
   if (inFoothills(x, z, margin)) return true;
@@ -5176,6 +5237,7 @@ export function insideFence(x, z, margin = 0) {
   if (inNewtown(x, z, margin)) return true;
   if (inBeach(x, z, margin)) return true;
   if (inHarbour(x, z, margin) || onIsland(x, z, margin)) return true;
+  if (onFrozenSea(x, z, margin)) return true;
   return Math.hypot(x - LOFOTEN.x, z - LOFOTEN.z) < LOFOTEN.radius - margin;
 }
 
@@ -5320,6 +5382,10 @@ export const HERDS = [
   // paddock west of the town (its fence is in landmarks/islandwild.js).
   { kind: 'sheep', x: 1494, z: 636, radius: 14, count: 7, young: 2 },
   { kind: 'pony', x: 1500, z: 568, radius: 8.5, count: 4, young: 1 },
+  // On the frozen sea's northern shore: reindeer on the snowfield inside the loop, and arctic foxes
+  // between the trapper's hut and the hill.
+  { kind: 'reindeer', x: 1524, z: -1420, radius: 18, count: 6, young: 2 },
+  { kind: 'arcticFox', x: 1650, z: -1362, radius: 14, count: 2 },
 ];
 
 /** Like `polar`, as { x, z }. */
@@ -6269,6 +6335,15 @@ export const TRACKS = [
 /** The tracks the valley's trees, rocks and grass are kept off: its own, and none laid since (see placing.js). */
 export const VALLEY_TRACKS = TRACKS.filter(track => !track.land && !track.laid);
 
+// The northern shore's tracks across the frozen sea (see FROZENSEA), laid with it last (`laid`): up
+// from the quay, round the snowfield, up the hill to the lookout, and out over the thick ice.
+TRACKS.push(
+  { id: 'ice-quay', laid: 'frozensea', grade: 0.08, width: 4, path: FROZENSEA.north.quayRoad },
+  { id: 'ice-loop', ruts: true, laid: 'frozensea', grade: 0.09, width: 3.6, path: FROZENSEA.north.loop },
+  { id: 'ice-lookout', ruts: true, laid: 'frozensea', grade: 0.13, width: 3.2, path: FROZENSEA.north.lookoutWay },
+  { id: 'ice-way', laid: 'frozensea', grade: 0.09, width: 3.4, path: FROZENSEA.north.iceWay },
+);
+
 // The mountains' tracks (see MOUNTAINS), laid with them after the foothills (`laid`): across the
 // plateau and up round the summit, down into the cirque and round its lake, out to the lookout on
 // its rim, and through the mines' valley and back; and the hard trail down into the mines' yard,
@@ -7074,6 +7149,14 @@ export const SPANS = (() => {
     ...FOOTHILLS.spans.map(({ id, style, path, from, to, ...more }) =>
       spanAlong(id, style, path, from, to, { ...more, laid: 'foothills' }),
     ),
+    // The far lands', each built with its land.
+    ...FAR_LANDS.flatMap(land =>
+      land.ways.flatMap(({ path, spans }) =>
+        spans.map(({ id, style, from, to, ...more }) =>
+          spanAlong(id, style, path, from, to, { ...more, laid: land.id }),
+        ),
+      ),
+    ),
   ];
 })();
 
@@ -7382,6 +7465,36 @@ PLACES.push({
     return { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz) };
   })(),
 });
+// The frozen sea: the ice harbour, on its quay facing the icebreaker, and the northern shore, on the way
+// up from its quay (the icebreaker lies there by then, for the way back).
+PLACES.push(
+  {
+    id: 'iceharbour',
+    x: FROZENSEA.south.x - 25,
+    z: FROZENSEA.south.z,
+    arrive: { x: FROZENSEA.south.x - 40, z: FROZENSEA.south.z, heading: -Math.PI / 2 },
+  },
+  {
+    id: 'iceshore',
+    x: FROZENSEA.north.ship.x - 26,
+    z: FROZENSEA.north.ship.z,
+    arrive: (() => {
+      const { loop } = FROZENSEA.north;
+      const p = loop.at(22);
+      return { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz) };
+    })(),
+  },
+);
+// The far lands, each marked at its middle, with the car put on its road just inside.
+for (const land of [SWAMP, RAINFOREST, NORTHWOODS]) {
+  const p = land.road.at(land.entry + 30);
+  PLACES.push({
+    id: land.id,
+    x: land.x,
+    z: land.z,
+    arrive: { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz), reach: 320 },
+  });
+}
 
 // The mountains: the hut on the plateau, the summit with its weather station, the frozen lake in
 // the cirque and the old mines' yard (see MOUNTAINS). For the summit the car is put on its track
@@ -7968,6 +8081,7 @@ export const YARDS = [
 // along, as atan2(dx, dz) of a point out in that direction.
 
 export const LOOKOUTS = [
+  ...FAR_LANDS.flatMap(land => land.lookouts ?? []),
   // The levelled top of the rough trail, looking out over the outlands to the village.
   { id: 'rough', x: ROUGH.lookout.x, z: ROUGH.lookout.z, radius: 9, bearing: 0.5, zoom: 2, pitch: 0.12 },
   // The end of the summit track beside the tower, looking out over the lake.

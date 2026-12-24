@@ -8,6 +8,9 @@ import { PartsBuilder, flatMaterial, prism, profile } from '../world/build.js';
 import { detailMap } from '../world/detail.js';
 import { createLoadSpot } from './loads.js';
 import { createBikes } from './bikes.js';
+import { classic, dunebuggy, formula, gt, racingWheel } from './racers.js';
+import { LAYER } from './shell.js';
+import { SUV_WHEELS, buildSuv, onSuv } from './suv.js';
 
 export const CAR_COLORS = {
   orange: '#d16b38',
@@ -44,16 +47,9 @@ export const paintMaterial = new THREE.MeshPhongMaterial({
   specular: '#2a2722',
 });
 
-/**
- * A wheel with a plain hub, or with `holes` an alloy one: a wider rim with a ring of holes round
- * it, or with `lugs` a tyre with a chunky tread. The tyre and the hub are one mesh, built along its own Y axis and turned on its side.
- */
-export function createWheel(radius = WHEEL_RADIUS, width = 0.4, hub = CREAM, holes = 0, lugs = 0) {
-  const pivot = new THREE.Group();
-  const spin = new THREE.Group();
-  pivot.add(spin);
+/** The parts of a wheel with a plain hub, an alloy one or a chunky tread (see createWheel), along Y. */
+function plainWheel(parts, radius, width, hub, holes, lugs) {
   const rim = holes ? 0.62 : 0.5;
-  const parts = new PartsBuilder();
   if (lugs) {
     // A chunky tread: each half of the tyre is a polygon of `lugs` sides, one turned half a side
     // from the other, so the edges zig-zag across it like blocks.
@@ -74,6 +70,20 @@ export function createWheel(radius = WHEEL_RADIUS, width = 0.4, hub = CREAM, hol
       z: Math.sin(a) * radius * 0.4,
     });
   }
+}
+
+/**
+ * A wheel with a plain hub, or with `holes` an alloy one: a wider rim with a ring of holes round
+ * it, or with `lugs` a tyre with a chunky tread, or with a `face` a racing car's (see racingWheel).
+ * The tyre and the hub are one mesh, built along its own Y axis and turned on its side.
+ */
+export function createWheel(radius = WHEEL_RADIUS, width = 0.4, hub = CREAM, holes = 0, lugs = 0, face = null) {
+  const pivot = new THREE.Group();
+  const spin = new THREE.Group();
+  pivot.add(spin);
+  const parts = new PartsBuilder();
+  if (face) racingWheel(parts, radius, width, face);
+  else plainWheel(parts, radius, width, hub, holes, lugs);
   const tire = parts.mesh();
   tire.rotation.z = Math.PI / 2;
   spin.add(tire);
@@ -99,7 +109,7 @@ function arches(painted, wheels) {
 }
 
 /** A top view, given as [x, z] corners in order round it, made solid from `bottom` up to `top`. */
-function plan(points, bottom, top) {
+export function plan(points, bottom, top) {
   const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
   return new THREE.ExtrudeGeometry(shape, { depth: top - bottom, bevelEnabled: false })
     .rotateX(-Math.PI / 2)
@@ -137,7 +147,7 @@ function archBand(wheel, inner, outer, bottom) {
  * sides that start at the corners numbered in `inside` are left out too: those against another
  * solid of another colour, where two faces in one place would flicker.
  */
-function loft(slices, inside = []) {
+export function loft(slices, inside = []) {
   const points = [];
   const add = (a, b, c) => {
     const apart = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]) > 1e-6;
@@ -623,11 +633,54 @@ function starOfLife(parts, size, place) {
   parts.add(place(new THREE.BoxGeometry(size * 0.07, size * 0.72, 0.01), 0.014, 0), LIVERY.white);
 }
 
+/** A star of `points` points round `at`, reaching `out`, with its hollows `inner` out; the same for both, a round. */
+const starPoints = ([u, v], points, out, inner) =>
+  Array.from({ length: points * 2 }, (_, i) => {
+    const [a, r] = [(i * Math.PI) / points, i % 2 ? inner : out];
+    return [u + Math.sin(a) * r, v + Math.cos(a) * r];
+  });
+
+/** The star of life round `at` as one outline, `size` across: three bars crossing at its middle. */
+const lifePoints = ([u, v], size) =>
+  Array.from({ length: 6 }, (_, k) => {
+    const half = size * 0.15;
+    // Each arm's end, and the corner between it and the next.
+    return [
+      [-half, size / 2],
+      [half, size / 2],
+      [half, half * Math.sqrt(3)],
+    ].map(([x, y]) => {
+      const a = (k * Math.PI) / 3;
+      return [u + x * Math.cos(a) + y * Math.sin(a), v - x * Math.sin(a) + y * Math.cos(a)];
+    });
+  }).flat();
+
+/** The low light bar across the roof of the police car and the rapid-response car: a dark foot and ends, and a box in the middle. */
+function lightBar(trim, flat, middle) {
+  trim.box(1.24, 0.045, 0.3, DARK, { y: 1.8, z: 0.12 });
+  flat.box(0.16, 0.09, 0.25, middle, { y: 1.866, z: 0.12 });
+  for (const side of [-1, 1]) trim.box(0.05, 0.1, 0.28, DARK, { x: side * 0.6, y: 1.87, z: 0.12 });
+}
+
+/** What the police car and the rapid-response car have in common in their descriptions, with the `lamps` of the body. */
+const suvSpec = lamps => ({
+  wheels: SUV_WHEELS.map(wheel => ({ ...wheel, hub: '#b9bdbc', holes: 5 })),
+  headlamps: { square: true, size: [0.3, 0.1], x: 0.78, y: 0.98, z: -2.28, shape: lamps.head },
+  brakeLights: { x: 0.8, y: 1.06, z: 2.33, size: [0.3, 0.1], shape: lamps.tail },
+  reverseLights: { x: 0.68, y: 1.03, z: 2.33, size: [0.2, 0.06], shape: lamps.reverse },
+  tent: [0, 1.82, 0.95, 2.0, 1.12],
+  plateEnds: [],
+  livery: true,
+  voice: { engine: 1.05, diesel: 0.35 },
+});
+
 /**
  * Blue lenses in two banks that flash by turns (see createBlueLights): each [x, y, z, width,
  * height, depth, bank].
  */
 const lens = (x, y, z, width, height, depth, bank) => [x, y, z, width, height, depth, bank];
+/** The lenses of the light bar on the police car and the rapid-response car (see lightBar). */
+const BAR_LENSES = [lens(-0.327, 1.868, 0.12, 0.49, 0.1, 0.27, 0), lens(0.327, 1.868, 0.12, 0.49, 0.1, 0.27, 1)];
 
 /**
  * Each builder paints into `painted` (takes the chosen colour: white for the colour itself,
@@ -642,7 +695,8 @@ const lens = (x, y, z, width, height, depth, bank) => [x, y, z, width, height, d
  * how high its `sides` are, if it has sides to hold a loose load, and the `load` it starts with, as
  * full as it will go. The roadster's lamps are `popups`: a lid, a box and a lamp, built standing up from their
  * `hinge` like the trailer from its hitch, which turn `down` to fold away. As an `openTop` it
- * carries the tent packed on a rack at `tent`, given as [x, y, z, length].
+ * carries the tent packed on a rack at `tent`, given as [x, y, z, length]. The silver racing cars'
+ * bodies are in a `coat` of a colour of its own, whatever the paint.
  */
 const VEHICLE_BUILDERS = {
   offroader(painted, trim, cargo) {
@@ -2808,239 +2862,255 @@ const VEHICLE_BUILDERS = {
   },
 
   police(painted, trim) {
-    // A patrol car of the Czech police, an SUV of today: silver, with a blue band along each side
-    // at the height of the door handles that breaks up into slanted blocks of blue and fluorescent
-    // yellow-green on the front wings and at the back, dark plastic round the arches and along the
-    // sills, a black push bar across the front, roof rails, a low light bar with blue lenses and the
-    // police star on the bonnet. Its paint is its own (`livery`): the garage's colours leave it be.
+    // A patrol car of the Czech police, the big family SUV (see suv.js): silver, with a blue band
+    // along each side at the shoulder that breaks up into slanted blocks of blue and fluorescent
+    // yellow-green on the front wings and at the back, the same blocks standing tall on the back
+    // doors, a black push bar across the front, roof rails, a low light bar with blue lenses and
+    // the police star on the bonnet. Its paint is its own (`livery`): the garage's colours leave it be.
     const { silver, police: blue, fluo } = LIVERY;
     const flat = new PartsBuilder();
-    const wheels = [-0.86, 0.86].flatMap(x =>
-      [-1.42, 1.42].map(z => ({ x, z, radius: 0.41, width: 0.28, hub: '#b9bdbc', holes: 5 })),
-    );
-    const [front, back] = wheels;
-    const sill = 0.45;
-    const arch = 0.5;
-    const half = 0.98;
-    const bevel = 0.07;
-    // The body's top from the bonnet's front edge to the tailgate, and the flat of its side under it.
-    const top = [
-      [-2.22, 1.1],
-      [-1.12, 1.22],
-      [1.98, 1.25],
-      [2.3, 1.22],
-    ];
-    const under = z => along(top, z) - bevel - 0.01;
-    painted.add(
-      bevelledProfile(
-        [
-          ...top,
-          [2.36, 0.98],
-          [2.33, 0.62],
-          [2.28, sill],
-          ...archCut(back, arch, sill),
-          ...archCut(front, arch, sill),
-          [-2.3, sill],
-          [-2.38, 0.62],
-          [-2.4, 0.84],
-          [-2.36, 1.0],
-        ],
-        half * 2,
-        bevel,
-      ),
-      silver,
-    );
-    wheelWells(trim, wheels, arch, sill, 0.62);
-    // Dark plastic round the arches and along the sills, and under the bumpers.
-    for (const wheel of wheels) {
-      trim.add(profile(archBand(wheel, 0.5, 0.57, sill), 0.04), DARK, { x: Math.sign(wheel.x) * (half + 0.012) });
-    }
-    for (const side of [-1, 1]) trim.box(0.05, 0.15, 1.66, DARK, { x: side * (half - 0.005), y: sill + 0.08, z: 0 });
-    trim.box(1.8, 0.13, 0.05, DARK, { y: 0.52, z: -2.335 });
+    const lamps = buildSuv({ painted, trim, flat }, { paint: silver });
 
-    // Glass all round above the waist, a silver roof, the windscreen pillars in silver and the
-    // middle ones in black, and the silver panel at the back of each side.
-    const glass = [
-      [-1.1, 1.2],
-      [-0.3, 1.7],
-      [1.96, 1.7],
-      [2.26, 1.2],
-    ];
-    trim.add(profile(glass, 1.8), GLASS);
-    painted.add(
-      bevelledProfile(
-        [
-          [-0.36, 1.68],
-          [-0.22, 1.77],
-          [1.94, 1.77],
-          [2.06, 1.68],
-        ],
-        1.86,
-        0.04,
-      ),
-      silver,
+    // The livery on each side: over the front wing slanted blocks, blue and yellow-green by turns,
+    // the band along the doors and blocks again to the tail lamps; and tall stripes on the back doors.
+    const lay = (color, ...pieces) => painted.add(onSuv(...pieces), color);
+    /** A piece of the band from `from` to `to`, leaning back at the top, `low` to `high` of the way from its foot to the waist. */
+    const band = (from, to, low = 0, high = 1) => {
+      const foot = z => 1.045 + 0.018 * (z + 1.42);
+      const head = z => 1.142 + 0.02 * (z + 1.42);
+      const at = (z, k) => [z + k * 0.1, foot(z) + (head(z) - foot(z)) * k];
+      return ['side', [at(from, low), at(to, low), at(to, high), at(from, high)]];
+    };
+    lay(
+      blue,
+      ['side', slanted(-2.09, -1.92, 0.72, 0.93, 0.35)],
+      band(-1.62, -1.4),
+      band(-1.16, 1.26),
+      band(1.44, 1.62),
     );
-    wipers(trim, { width: 1.74, height: Math.hypot(0.8, 0.5), depth: 0, y: 1.45, z: -0.7, rx: Math.atan2(0.8, 0.5) });
-    for (const side of [-1, 1]) {
-      painted.beam({ x: side * 0.885, y: 1.21, z: -1.09 }, { x: side * 0.885, y: 1.69, z: -0.32 }, 0.05, silver, 0.08);
-      for (const z of [0.22, 1.2]) trim.box(0.024, 0.48, 0.1, DARK, { x: side * 0.913, y: 1.45, z });
-      painted.add(
-        profile(
-          [
-            [1.5, 1.22],
-            [1.56, 1.7],
-            [1.96, 1.7],
-            [2.26, 1.2],
-          ],
-          0.026,
-        ),
-        silver,
-        { x: side * 0.915 },
+    lay(
+      fluo,
+      ['side', slanted(-1.99, -1.86, 0.965, 1.05, 0.9)],
+      band(-1.84, -1.62),
+      band(-1.4, -1.16),
+      band(1.26, 1.44),
+      band(1.62, 1.8),
+    );
+    const door = { low: 0.6, high: 1.035, lean: 0.42 };
+    [
+      [0.28, 0.42, blue],
+      [0.42, 0.53, fluo],
+      [0.53, 0.65, blue],
+      [0.65, 0.76, fluo],
+      [0.76, 0.86, blue],
+    ].forEach(([from, to, color]) => {
+      const stripe = clipToBox(
+        slanted(from - 0.05, to - 0.05, door.low, door.high, door.lean),
+        [0.2, door.low],
+        [0.95, door.high],
       );
-      // A dark seal along the foot of the windows.
-      flat.box(0.02, 0.025, 3.2, RUBBER, { x: side * 0.905, y: 1.225, z: 0.5 });
-    }
+      // Kept clear of the arch behind it.
+      lay(color, ['side', stripe.map(([z, y]) => [Math.min(z, y < 0.8 ? 0.845 : 0.95), y])]);
+    });
 
-    // The face: the tall grille with its upright bars in a bright surround, the lamps either side,
-    // a dark intake below with fog lamps at its ends, and the number plate between.
-    trim.box(0.88, 0.28, 0.03, CHROME, { y: 0.88, z: -2.4 });
-    trim.box(0.8, 0.22, 0.04, DARK, { y: 0.88, z: -2.408 });
-    for (let i = -4; i <= 4; i++) flat.box(0.025, 0.18, 0.02, '#5d6366', { x: i * 0.085, y: 0.88, z: -2.43 });
-    trim.box(1.2, 0.08, 0.04, DARK, { y: 0.56, z: -2.36 });
-    for (const side of [-1, 1]) {
-      flat.add(new THREE.CylinderGeometry(0.04, 0.04, 0.03, 8), '#f3eedc', {
-        x: side * 0.66,
-        y: 0.56,
-        z: -2.37,
-        rx: Math.PI / 2,
-      });
-      // Amber indicators at the corners, under the lamps.
-      flat.box(0.12, 0.04, 0.03, '#e39a3b', { x: side * 0.72, y: 0.82, z: -2.385 });
-    }
-    plate(trim, 0.62, -2.385, -1);
+    // The back: the same blocks across the tailgate, leaning out from the middle, under the lamps.
+    [blue, fluo, blue, fluo].forEach((color, k) => {
+      const shape = clipToBox(
+        slanted(k * 0.19 - 0.02, (k + 1) * 0.19 - 0.02, 0.745, 0.93, 0.4),
+        [0, 0.745],
+        [0.69, 0.93],
+      );
+      if (shape.length > 2) lay(color, ['tail', shape]);
+    });
+
     // The police star on the bonnet: a white star of eight points round a blue middle.
-    const slope = Math.atan2(0.12, 1.1);
-    const star = { y: along(top, -1.36) + 0.006, z: -1.36, rx: -slope };
-    for (const turn of [0, Math.PI / 4]) flat.box(0.26, 0.006, 0.26, LIVERY.white, { ...star, ry: turn });
-    flat.add(new THREE.CylinderGeometry(0.1, 0.1, 0.006, 12), blue, { ...star, y: star.y + 0.005 });
+    const star = [0, -1.5];
+    painted.add(onSuv(['bonnet', starPoints(star, 8, 0.2, 0.145)]), LIVERY.white);
+    painted.add(onSuv(['bonnet', starPoints(star, 12, 0.1, 0.1), LAYER * 2]), blue);
 
+    plate(trim, 0.695, -2.405, -1);
+    plate(trim, 0.83, 2.385, 1);
     // The push bar: two padded uprights, a bar across under the plate and wings back to the arches.
     plainParts(trim, bar => {
       for (const side of [-1, 1]) {
-        bar.box(0.08, 0.42, 0.08, DARK, { x: side * 0.37, y: 0.64, z: -2.51 });
-        bar.box(0.05, 0.3, 0.02, RUBBER, { x: side * 0.37, y: 0.68, z: -2.56 });
-        bar.box(0.06, 0.06, 0.16, DARK, { x: side * 0.37, y: 0.74, z: -2.42 });
-        bar.beam({ x: side * 0.72, y: 0.5, z: -2.51 }, { x: side * 0.95, y: 0.52, z: -2.2 }, 0.06, DARK);
+        bar.box(0.08, 0.42, 0.08, DARK, { x: side * 0.37, y: 0.66, z: -2.51 });
+        bar.box(0.05, 0.3, 0.02, RUBBER, { x: side * 0.37, y: 0.7, z: -2.56 });
+        bar.box(0.06, 0.06, 0.16, DARK, { x: side * 0.37, y: 0.58, z: -2.44 });
+        bar.beam({ x: side * 0.72, y: 0.5, z: -2.51 }, { x: side * 0.95, y: 0.53, z: -2.16 }, 0.06, DARK);
       }
       bar.box(1.5, 0.06, 0.06, DARK, { y: 0.5, z: -2.51 });
-      bar.box(0.66, 0.05, 0.05, DARK, { y: 0.84, z: -2.51 });
     });
-
-    // The sides: the doors' seams and handles, mirrors on the doors with the glass facing back, and
-    // the livery: blocks on the front wing, the band along the doors and blocks at the back.
-    const out = half + 0.007;
-    const livery = (points, color) => {
-      for (const panel of sidePanels(points, under, wheels, arch + 0.08)) {
-        for (const side of [-1, 1]) painted.add(profile(panel, 0.012), color, { x: side * out });
-      }
-    };
-    // From the front corner of the wing: blue, yellow-green, blue and yellow-green, each leaning
-    // back at the top, then the band, and at the back the same again the other way round.
-    const lean = 0.6;
-    [
-      [-2.32, -2.1, blue],
-      [-2.1, -1.88, fluo],
-      [-1.88, -1.66, blue],
-      [-1.66, -1.46, fluo],
-      [1.24, 1.42, fluo],
-      [1.42, 1.6, blue],
-      [1.6, 1.78, fluo],
-      [1.78, 1.98, blue],
-    ].forEach(([from, to, color]) => livery(slanted(from, to, 0.76, 1.12, lean), color));
-    livery(slanted(-1.46 + lean * 0.12, 1.24 + lean * 0.12, 0.88, 1.1, lean), blue);
-    for (const side of [-1, 1]) {
-      const x = side * (half + 0.012);
-      for (const [z, low, high] of [
-        [-0.95, 0.56, 1.17],
-        [0.24, 0.56, 1.18],
-        [1.06, 1.02, 1.18],
-      ])
-        flat.box(0.012, high - low, 0.014, RUBBER, { x, y: (low + high) / 2, z });
-      for (const z of [-0.32, 0.86]) flat.box(0.02, 0.035, 0.17, silver, { x: side * (half + 0.02), y: 1.0, z });
-      painted.beam({ x: side * 0.92, y: 1.24, z: -0.93 }, { x: side * 1.04, y: 1.27, z: -0.96 }, 0.06, silver, 0.05);
-      painted.box(0.2, 0.15, 0.12, silver, { x: side * 1.1, y: 1.3, z: -0.96 });
-      flat.box(0.16, 0.11, 0.01, '#b9cfd0', { x: side * 1.1, y: 1.3, z: -0.895 });
-      // A mud flap behind each wheel, small as on a road car.
-      for (const wheel of [front, back])
-        flat.box(0.22, 0.16, 0.02, RUBBER, { x: side * 0.86, y: 0.37, z: wheel.z + 0.5 });
-    }
-
-    // The roof: rails along it, the light bar across it near the front (its lenses are `blue`), and
-    // an aerial at the back.
-    for (const side of [-1, 1]) {
-      trim.box(0.05, 0.04, 2.0, silver, { x: side * 0.76, y: 1.8, z: 0.85 });
-      for (const z of [-0.1, 1.8]) trim.box(0.06, 0.05, 0.12, DARK, { x: side * 0.76, y: 1.775, z });
-    }
-    // The bar stands on a dark foot, a lens each side of a white box in the middle and dark ends.
-    trim.box(1.3, 0.05, 0.32, DARK, { y: 1.795, z: 0.05 });
-    trim.box(0.22, 0.1, 0.27, '#e4e8e6', { y: 1.87, z: 0.05 });
-    for (const side of [-1, 1]) trim.box(0.05, 0.11, 0.29, DARK, { x: side * 0.63, y: 1.875, z: 0.05 });
-    trim.box(0.06, 0.08, 0.12, DARK, { x: 0.5, y: 1.81, z: 1.75 });
-
-    // The back: a spoiler over the rear window with a blue lamp under each end of it, the tail
-    // lamps at the top of the tailgate, wrapping round the corners, and under them the blocks of
-    // blue and yellow-green across the tailgate, leaning out from the middle, with the plate over
-    // them; the bumper below in dark plastic, with a reflector at each end.
-    trim.box(1.66, 0.04, 0.14, DARK, { y: 1.75, z: 2.06 });
-    for (const side of [-1, 1]) {
-      trim.box(0.47, 0.17, 0.02, '#3b2220', { x: side * 0.66, y: 1.1, z: 2.336, rx: -Math.atan2(0.06, 0.24) });
-      trim.box(0.03, 0.12, 0.2, '#b23c2b', { x: side * 0.985, y: 1.1, z: 2.2 });
-      flat.box(0.14, 0.04, 0.02, '#a8331f', { x: side * 0.76, y: 0.55, z: 2.338 });
-    }
-    // The tailgate leans back a little towards its top, from 2.33 at the foot to 2.36 at the bend.
-    const tailgate = { low: 0.64, high: 0.97, z: 2.352, rx: Math.atan2(0.03, 0.36) };
-    const middle = (tailgate.low + tailgate.high) / 2;
-    for (const side of [-1, 1]) {
-      [blue, fluo, blue, fluo, blue].forEach((color, k) => {
-        const block = slanted(k * 0.2, (k + 1) * 0.2, tailgate.low, tailgate.high, 0.4);
-        const shape = clipToBox(block, [0, tailgate.low], [0.89, tailgate.high]);
-        if (shape.length < 3) return;
-        const corners = shape.map(([x, y]) => [x * side, y - middle]);
-        painted.add(facePanel(side < 0 ? corners.reverse() : corners, 0.012), color, {
-          y: middle,
-          z: tailgate.z,
-          rx: tailgate.rx,
-        });
-      });
-    }
-    trim.box(1.84, 0.17, 0.06, DARK, { y: 0.535, z: 2.3 });
-    plate(trim, 0.86, 2.355, 1);
-
+    lightBar(trim, flat, '#e4e8e6');
+    // A blue lamp under each end of the spoiler, and an aerial.
+    flat.box(0.012, 0.42, 0.012, DARK, { x: -0.3, y: 1.94, z: 1.86, rx: 0.25 });
     trim.parts.push(...flat.parts);
 
     return {
-      wheels,
-      headlamps: { square: true, size: [0.36, 0.1], x: 0.64, y: 0.94, z: -2.37 },
-      brakeLights: { x: 0.66, y: 1.1, z: 2.34, size: [0.42, 0.13] },
-      reverseLights: { x: 0.46, y: 0.57, z: 2.335, size: [0.12, 0.05] },
+      ...suvSpec(lamps),
       mounts: {
-        flag: [0.76, 1.82, 1.6],
-        teddy: [-0.35, 1.77, 0.7],
+        flag: [0.655, 1.8, 1.45],
+        teddy: [-0.35, 1.755, 0.75],
         winch: [0, 0.4, -2.58],
         hitch: [0, 0.5, 2.55],
       },
-      tent: [0, 1.82, 0.85, 2.0, 1.12],
-      plateEnds: [],
-      livery: true,
       blue: [
-        lens(-0.36, 1.875, 0.05, 0.48, 0.11, 0.28, 0),
-        lens(0.36, 1.875, 0.05, 0.48, 0.11, 0.28, 1),
-        lens(-0.48, 0.56, -2.39, 0.14, 0.05, 0.02, 1),
-        lens(0.48, 0.56, -2.39, 0.14, 0.05, 0.02, 0),
-        lens(-0.45, 1.705, 2.115, 0.32, 0.04, 0.04, 0),
-        lens(0.45, 1.705, 2.115, 0.32, 0.04, 0.04, 1),
+        ...BAR_LENSES,
+        lens(-0.52, 0.695, -2.395, 0.14, 0.05, 0.03, 1),
+        lens(0.52, 0.695, -2.395, 0.14, 0.05, 0.03, 0),
+        lens(-0.36, 1.668, 2.115, 0.3, 0.04, 0.04, 0),
+        lens(0.36, 1.668, 2.115, 0.3, 0.04, 0.04, 1),
       ],
-      voice: { engine: 1.05, diesel: 0.35 },
+    };
+  },
+
+  rv(painted, trim) {
+    // The rapid-response car of the Czech emergency service, which brings the doctor to meet the
+    // ambulance: the same SUV as the police car's (see suv.js), in sulphur yellow with green
+    // chequers along its sides and across its back, a red-orange line over them, green chevrons
+    // on the bonnet and the blue star of life on the front doors, the bonnet and the back, under a
+    // light bar with blue lenses all the way across. Its paint is its own (`livery`) too.
+    const { sulphur, green, signal, life, white } = LIVERY;
+    const flat = new PartsBuilder();
+    const lamps = buildSuv({ painted, trim, flat }, { paint: sulphur });
+    const lay = (color, ...pieces) => painted.add(onSuv(...pieces), color);
+
+    // The chequers: two rows along the doors and round behind the back wheels, and one over the front arch.
+    const chequers = [];
+    const rows = [
+      [0.575, 0.82],
+      [0.82, 1.055],
+    ];
+    rows.forEach(([low, high], row) => {
+      for (let i = 0; i < 9; i++) {
+        const from = -0.885 + i * 0.355;
+        const to = from + 0.355;
+        if ((i + row) % 2) continue;
+        for (const panel of sidePanels(
+          [
+            [from, low],
+            [to, low],
+            [to, high],
+            [from, high],
+          ],
+          () => 1.2,
+          SUV_WHEELS,
+          0.625,
+        ))
+          chequers.push(['side', panel]);
+      }
+    });
+    for (const [from, to] of [
+      [-1.76, -1.5],
+      [-1.24, -0.98],
+    ]) {
+      chequers.push([
+        'side',
+        [
+          [from, 1.065],
+          [to, 1.065],
+          [to, 1.135],
+          [from, 1.12],
+        ],
+      ]);
+    }
+    lay(green, ...chequers);
+    lay(signal, [
+      'side',
+      [
+        [-0.88, 1.13],
+        [1.83, 1.17],
+        [1.83, 1.21],
+        [-0.88, 1.17],
+      ],
+    ]);
+    // Green on the back corners of the cabin, as on the doors.
+    lay(green, [
+      'cabin',
+      [
+        [1.9, 1.34],
+        [2.2, 1.34],
+        [2.2, 1.6],
+        [1.72, 1.6],
+      ],
+    ]);
+    // The bonnet: chevrons pointing ahead.
+    const chevron = (tip, width) => [
+      'bonnet',
+      [
+        [-1, tip + 0.62],
+        [0, tip],
+        [1, tip + 0.62],
+        [1, tip + 0.62 + width],
+        [0, tip + width],
+        [-1, tip + 0.62 + width],
+      ],
+    ];
+    lay(green, chevron(-2.24, 0.24), chevron(-1.78, 0.24));
+    // The red-orange line across the front of the roof, over the windscreen.
+    lay(signal, [
+      'roof',
+      [
+        [-1, -0.27],
+        [1, -0.27],
+        [1, -0.16],
+        [-1, -0.16],
+      ],
+    ]);
+    // The back: chequers across the tailgate under the lamps.
+    lay(
+      green,
+      ...[
+        [0, 0, 0.115],
+        [0, 0.345, 0.575],
+        [1, 0.115, 0.345],
+        [1, 0.575, 0.665],
+      ].map(([row, from, to]) => [
+        'tail',
+        row
+          ? [
+              [from, 0.735],
+              [to, 0.735],
+              [to, 0.835],
+              [from, 0.835],
+            ]
+          : [
+              [from, 0.835],
+              [to, 0.835],
+              [to, 0.935],
+              [from, 0.935],
+            ],
+      ]),
+    );
+    // The star of life, on a white round on the doors and the bonnet, and high on the tailgate.
+    const badge = (patch, at, size) => {
+      lay(white, [patch, starPoints(at, 14, size * 0.62, size * 0.62), LAYER * 3]);
+      lay(life, [patch, lifePoints(at, size), LAYER * 4]);
+    };
+    badge('side', [-0.36, 0.86], 0.3);
+    badge('bonnet', [0, -1.27], 0.24);
+    badge('tail', [0, 1.05], 0.15);
+
+    plate(trim, 0.695, -2.405, -1);
+    plate(trim, 0.83, 2.385, 1);
+    lightBar(trim, flat, DARK);
+    flat.box(0.012, 0.6, 0.012, DARK, { x: 0.3, y: 2.02, z: 1.8, rx: 0.2 });
+    trim.parts.push(...flat.parts);
+
+    return {
+      ...suvSpec(lamps),
+      mounts: {
+        flag: [0.655, 1.8, 1.45],
+        teddy: [-0.35, 1.755, 0.75],
+        winch: [0, 0.4, -2.46],
+        hitch: [0, 0.5, 2.55],
+      },
+      blue: [
+        ...BAR_LENSES,
+        lens(-0.39, 0.695, -2.405, 0.16, 0.05, 0.03, 1),
+        lens(0.39, 0.695, -2.405, 0.16, 0.05, 0.03, 0),
+        lens(-0.36, 1.668, 2.115, 0.3, 0.04, 0.04, 0),
+        lens(0.36, 1.668, 2.115, 0.3, 0.04, 0.04, 1),
+      ],
     };
   },
 
@@ -3581,6 +3651,12 @@ const VEHICLE_BUILDERS = {
       camera: 1.4,
     };
   },
+
+  // See racers.js.
+  formula,
+  gt,
+  classic,
+  dunebuggy,
 };
 
 /** A flat panel `width` by `height` with rounded corners, `depth` thick, facing along Z. */
@@ -3872,6 +3948,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     const shell = new THREE.Group();
     if (!painted.isEmpty) shell.add(painted.mesh({ material: paint }));
     shell.add(trim.mesh());
+    if (spec.coat) shell.add(spec.coat.mesh({ material: paintMaterial }));
     const cargo = cargoParts.isEmpty ? null : cargoParts.mesh();
     if (cargo) shell.add(cargo);
     const [tx, ty, tz, length, ladder] = spec.tent;
@@ -3883,9 +3960,9 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     // Pop-up lamps have the lamps in them.
     const popups = spec.popups ? createPopups(spec.popups, paint, headlampMaterial) : [];
     for (const pod of popups) shell.add(pod);
-    // Each pair of lamps is one mesh.
-    const pair = (geometry, { x, y, z }) =>
-      new THREE.Mesh(mergeGeometries([-1, 1].map(side => geometry.clone().translate(side * x, y, z))));
+    // Each pair of lamps is one mesh: two boxes or discs, or its own `shape` lying on the body.
+    const pair = (geometry, { x, y, z, shape }) =>
+      new THREE.Mesh(shape ?? mergeGeometries([-1, 1].map(side => geometry.clone().translate(side * x, y, z))));
     const { square, radius = 0.19, size = [0.34, 0.18] } = spec.headlamps;
     const lamp = square
       ? new THREE.BoxGeometry(...size, 0.06)
@@ -3937,8 +4014,8 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     if (trailer) towed.add(trailer.root);
 
     // Wheels hang from the root rather than the body, so they don't lean with it.
-    const wheels = spec.wheels.map(({ x, z, radius, width, hub, holes, lugs }) => {
-      const wheel = createWheel(radius, width, hub, holes, lugs);
+    const wheels = spec.wheels.map(({ x, z, radius, width, hub, holes, lugs, face }) => {
+      const wheel = createWheel(radius, width, hub, holes, lugs, face);
       // At rest each wheel sits a little above its own radius, leaving room to droop.
       wheel.rest = radius + 0.06;
       wheel.pivot.position.set(x, wheel.rest, z);

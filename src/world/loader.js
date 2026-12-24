@@ -83,6 +83,8 @@ export function createLoader(scene, site, { sample, top }) {
   const now = { ...rest };
   const carrier = new THREE.Vector3();
   let dropping = false;
+  // Whether it stands settled at rest, with nothing left to move.
+  let resting = true;
   let loading = null;
   let start = rest;
 
@@ -129,6 +131,7 @@ export function createLoader(scene, site, { sample, top }) {
       }
       if (!transfer) {
         dropping = false;
+        if (resting) return;
         // Back to rest from wherever it was, as a driver would.
         const rate = 2.2;
         put({
@@ -137,10 +140,12 @@ export function createLoader(scene, site, { sample, top }) {
           stick: damp(now.stick, rest.stick, rate, dt),
           lean: damp(now.lean, rest.lean, rate, dt),
         });
+        resting = ['swing', 'boom', 'stick', 'lean'].every(part => Math.abs(now[part] - rest[part]) < 1e-4);
         return;
       }
       carrier.set(over.x, over.y + OVER - 0.6, over.z);
       dropping = true;
+      resting = false;
       const above = aim({ x: over.x, y: over.y + OVER, z: over.z }, BUCKET.carry);
       const tipped = { ...above, lean: BUCKET.tip };
       const { time, cycle, scoops } = transfer;

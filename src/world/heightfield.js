@@ -76,11 +76,14 @@ import {
   ROUGH_GROUND,
   ringRadius,
   outerRadius,
+  FAR_LANDS,
 } from './layout.js';
 import { MOUNTAINS } from './layout.js';
 import { GORGE, inGorge } from './layout.js';
 import { NEWTOWN, coastAt } from './layout.js';
 import { BEACH } from './layout.js';
+import { FROZENSEA } from './layout.js';
+import { frozenGround } from './frozensea.js';
 import { createPath } from './path.js';
 import { BEACH_BOX, beachHeight, cleftHeight } from './beachground.js';
 
@@ -4135,7 +4138,7 @@ export function buildHeightField() {
   }
   // Each ferry quay's land end is let down to the foot of its ramp, a little above the sea, and the
   // quay around eases down to it.
-  for (const spec of [HARBOUR_QUAY, ISLAND_QUAY]) {
+  const letDown = spec => {
     const level = spec.low - 0.03;
     const reach = 18;
     forEachVertexNear(spec.x, spec.z, reach + 8, (vertex, x, z) => {
@@ -4154,7 +4157,9 @@ export function buildHeightField() {
       const ramp = lerp(level, SEA.quay, smoothstep(back, 2, reach));
       heights[vertex] = lerp(ramp, heights[vertex], smoothstep(across, 6, 10));
     });
-  }
+  };
+  letDown(HARBOUR_QUAY);
+  letDown(ISLAND_QUAY);
 
   // --- The gorge -------------------------------------------------------------------------------
 
@@ -4508,6 +4513,107 @@ export function buildHeightField() {
     }
   }
 
+  // --- The frozen sea --------------------------------------------------------------------------
+
+  // The frozen sea's two shores are laid after the new town: the ice harbour's cove, cut into the
+  // cliffs, and the northern shore under its glacier (see frozensea.js), then the road from the rock
+  // town and the tracks. It all lies where the east changed the land, so what the scenery is placed by
+  // is kept with that (see placementHeight).
+  {
+    const { south, north, box, quay, ice, offIce, shoreX } = FROZENSEA;
+    const [ix0, iz1] = [Math.floor(gridCoordinate(box.x0)), Math.ceil(gridCoordinate(box.z1))];
+    for (let iz = 0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix < GRID; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        const i = iz * GRID + ix;
+        heights[i] = frozenGround(FROZENSEA, x, z, heights[i]);
+      }
+    }
+    // The road: off the rock town's loop, which is put back as it is once the road is laid, over the
+    // heath and down through the hills to the quay.
+    const { road, descent } = south;
+    const { loop, crawl } = ROCKTOWN.paths;
+    const join = p => {
+      const { s } = p.nearest(road.samples[0].x, road.samples[0].z);
+      return roadStretch(p, 3.4, s - 40, s + 40);
+    };
+    const joined = join(loop);
+    const crossed = road.samples.reduce((a, p) =>
+      crawl.nearest(p.x, p.z).distance < crawl.nearest(a.x, a.z).distance ? p : a,
+    );
+    levelAlong(road, GRAVEL_WIDTH, 9, {
+      banks: 1.4,
+      levels: heldProfile(
+        road,
+        groundAlong(road, 30),
+        [
+          { from: 0, to: GRAVEL_WIDTH(), level: sampleGrid(road.samples[0].x, road.samples[0].z) },
+          { from: crossed.s - 2, to: crossed.s + 2, level: sampleGrid(crossed.x, crossed.z) },
+          { from: descent.to, to: road.length + 1, level: quay },
+        ],
+        0.11,
+      ),
+    });
+    levelAlong(joined.stretch, () => joined.width, 0.5, { levels: joined.levels });
+    // The tracks on the northern shore: the loop first, then those that leave it, each level with it
+    // where it does.
+    const width = 3.6;
+    const loopLevels = levelAlong(north.loop, () => width, 9, {
+      banks: 1.2,
+      levels: heldProfile(north.loop, groundAlong(north.loop, 26), [], 0.09),
+    });
+    const levelBy = ({ x, z }) =>
+      loopLevels[Math.round(north.loop.nearest(x, z).s / north.loop.spacing) % loopLevels.length];
+    const lay = (path, half, holds, grade) =>
+      levelAlong(path, () => half, 7, { banks: 1, levels: heldProfile(path, groundAlong(path, 12), holds, grade) });
+    const [quayRoad, up, out] = [north.quayRoad, north.lookoutWay, north.iceWay];
+    const at = (path, end) => path.samples[end ? path.samples.length - 1 : 0];
+    lay(
+      quayRoad,
+      5,
+      [
+        { from: 0, to: 14, level: quay },
+        { from: quayRoad.length - 4, to: quayRoad.length, level: levelBy(at(quayRoad, 1)) },
+      ],
+      0.08,
+    );
+    lay(
+      up,
+      3.2,
+      [
+        { from: 0, to: 5, level: levelBy(at(up, 0)) },
+        { from: up.length - north.lookout.radius, to: up.length, level: sampleGrid(north.lookout.x, north.lookout.z) },
+      ],
+      0.13,
+    );
+    const onIce = out.samples.filter(p => p.x > shoreX(p.z) + 8);
+    lay(
+      out,
+      3.6,
+      [
+        { from: 0, to: 4.5, level: levelBy(at(out, 0)) },
+        { from: onIce[0].s, to: onIce.at(-1).s, level: ice },
+        { from: out.length - 4.5, to: out.length, level: levelBy(at(out, 1)) },
+      ],
+      0.1,
+    );
+    levelAlong(north.loop, () => width, 0.5, { levels: loopLevels });
+    flattenPads([
+      { x: north.lookout.x, z: north.lookout.z, radius: north.lookout.radius, falloff: 8, level: 'ground' },
+      { x: north.hut.x, z: north.hut.z, radius: 6, falloff: 5, level: 'ground' },
+    ]);
+    // The thick ice is level again wherever the tracks' banks reached it, and the quays' land ends
+    // are let down to their ramps.
+    for (let iz = 0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix < GRID; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        if (offIce(x, z) < 5 && x > shoreX(z) + 6) heights[iz * GRID + ix] = ice;
+      }
+    }
+    letDown(south.quay);
+    letDown(north.quay);
+  }
+
   // --- The mountain tunnel ---------------------------------------------------------------------
 
   // The tunnel's mountain stands on the ground (see landmarks/vallavik.js), so its floor is laid
@@ -4558,6 +4664,41 @@ export function buildHeightField() {
     false,
   );
 
+  // --- The roads to the far lands ----------------------------------------------------------------
+
+  // Last of all, the way out to each far land is cut through the mountains to the border, where its
+  // own ground takes over (see farfields.js). Out from the road or track it leaves it lies as the
+  // ground does, smoothed a little, and then as the land's own numbers say. Nothing else of the
+  // ground is touched, and what was there is kept for placing scenery by (see placementHeight).
+  const farRoadBoxes = FAR_LANDS.map(land => {
+    const { road, border } = land;
+    const [first] = road.samples;
+    const left = [...GRAVEL, ...TRACKS.map(track => track.path)].find(path => path.isNear(first.x, first.z, 3));
+    const levels = land.levelsOut(groundAlong(road, 16));
+    const near = road.samples.filter(p => p.s <= border + 40);
+    const reach = 290;
+    const [xs, zs] = [near.map(p => p.x), near.map(p => p.z)];
+    const line = (value, round) => clamp(round(gridCoordinate(value)), 0, GRID - 1);
+    const [ix0, ix1] = [line(Math.min(...xs) - reach, Math.floor), line(Math.max(...xs) + reach, Math.ceil)];
+    const [iz0, iz1] = [line(Math.min(...zs) - reach, Math.floor), line(Math.max(...zs) + reach, Math.ceil)];
+    const columns = ix1 - ix0 + 1;
+    const before = new Float32Array(columns * (iz1 - iz0 + 1));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const i = iz * GRID + ix;
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        before[(iz - iz0) * columns + ix - ix0] = heights[i];
+        const { s, distance } = road.nearest(x, z);
+        if (distance > reach) continue;
+        const laid = land.cut(heights[i], x, z, distance, levels[Math.round(s / road.spacing)], land.ways[0].half);
+        // The road or track it leaves keeps its own level right across, and the new one runs onto it.
+        const clear = s < 60 ? smoothstep(left.nearest(x, z).distance, 3.5, 9) : 1;
+        heights[i] = lerp(heights[i], laid, clear);
+      }
+    }
+    return { ix0, ix1, iz0, iz1, columns, before };
+  });
+
   return {
     heights,
     fords: FORDS,
@@ -4578,6 +4719,7 @@ export function buildHeightField() {
     east: eastBox,
     gorge: gorgeBox,
     newtown: newtownBox,
+    farRoads: farRoadBoxes,
   };
 }
 
@@ -4593,11 +4735,29 @@ export function packField(field) {
     river: RIVERS.indexOf(ford.river),
     path: FORD_PATHS.indexOf(ford.path),
   }));
-  return { ...field, fords };
+  // The roads to the far lands are cut last, so all that need be kept of what was there is the few points they change.
+  const farRoads = field.farRoads.map(({ before, ...box }) => {
+    const changed = [...before.keys()].filter(i => before[i] !== field.heights[pointIn(box, i)]);
+    return {
+      ...box,
+      size: before.length,
+      at: Uint32Array.from(changed),
+      was: Float32Array.from(changed, i => before[i]),
+    };
+  });
+  return { ...field, fords, farRoads };
 }
+
+/** The grid point that point `i` of a box is. */
+const pointIn = ({ ix0, iz0, columns }, i) => (iz0 + Math.floor(i / columns)) * GRID + ix0 + (i % columns);
 
 /** The height field again from what packField() gave. */
 export function unpackField(data) {
   const fords = data.fords.map(ford => ({ ...ford, river: RIVERS[ford.river], path: FORD_PATHS[ford.path] }));
-  return { ...data, fords };
+  const farRoads = data.farRoads.map(({ size, at, was, ...box }) => {
+    const before = Float32Array.from({ length: size }, (_, i) => data.heights[pointIn(box, i)]);
+    at.forEach((i, k) => (before[i] = was[k]));
+    return { ...box, before };
+  });
+  return { ...data, fords, farRoads };
 }

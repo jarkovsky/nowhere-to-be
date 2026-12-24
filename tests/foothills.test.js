@@ -9,6 +9,7 @@ import { createRide, fitRide, stepRide } from '../src/core/ride.js';
 import { createTrailerState, stepTrailer, swingClear } from '../src/core/trailer.js';
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
+import { besideFarRoad } from '../src/world/farlands.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import {
   FOOTHILLS,
@@ -196,7 +197,8 @@ test('the foothills lie beyond the valley in the south-west, joined to it only w
     for (const p of path.samples) assert.ok(insideFence(p.x, p.z, 8), `${name} at ${p.s.toFixed(0)} m`);
   }
   for (const p of railway.samples) assert.ok(inFoothills(p.x, p.z, 60), `the line at ${p.s.toFixed(0)} m`);
-  // The only way between the valley and the land is where their fences overlap, which the road goes through.
+  // The only way between the valley and the land is where their fences overlap, which the road goes through,
+  // and the only other way out of it is the road to the rainforest (see farlands.test.js).
   let closed = 0;
   for (let k = 0; k < 720; k++) {
     const angle = (k / 720) * Math.PI * 2;
@@ -204,7 +206,7 @@ test('the foothills lie beyond the valley in the south-west, joined to it only w
       FOOTHILLS.x + Math.cos(angle) * (FOOTHILLS.radius + 3),
       FOOTHILLS.z + Math.sin(angle) * (FOOTHILLS.radius + 3),
     ];
-    if (Math.hypot(x, z) < VALLEY_RADIUS) continue;
+    if (Math.hypot(x, z) < VALLEY_RADIUS || besideFarRoad(x, z, 14)) continue;
     assert.equal(isDriveable(x, z), false, `out past the fence at ${((angle * 180) / Math.PI).toFixed(1)}°`);
     closed++;
   }

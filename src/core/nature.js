@@ -11,6 +11,7 @@ import {
   LAKELAND,
   ROCKTOWN,
   FOOTHILLS,
+  FROZENSEA,
   FOREST,
   WATERFALL,
   desertness,
@@ -26,6 +27,7 @@ import {
   rockiness,
   winterness,
 } from '../world/layout.js';
+import { farLandAt } from '../world/farlands.js';
 import { terrainHeight } from '../world/terrain.js';
 
 /** The loops, each a recording cut to repeat without a seam. */
@@ -71,6 +73,13 @@ const ANY_PAUSE = 4;
  * the east sea), `coast` (near the fjord or the east sea), `high` (high open ground), `winter` and `desert`.
  */
 export function samplePlace(x, z) {
+  // The far lands say for themselves what they are like.
+  const far = farLandAt(x, z);
+  if (far) {
+    const plain = { woods: 0, river: 0, falls: 0, sea: 0, coast: 0, high: 0, winter: winterness(x, z), desert: 0 };
+    return { ...plain, ...far.nature(x, z) };
+  }
+
   const near = (distance, close, far) => 1 - smoothstep(distance, close, far);
 
   let river = 0;
@@ -111,8 +120,8 @@ export function samplePlace(x, z) {
     coast = near(Math.max(0, distance - FJORD.widthAt(s, x, z)), 0, 190);
   }
   coast = Math.max(coast, lofotenness(x, z) * 0.5);
-  // The east sea's waves and gulls, along the harbour's quays and round the island.
-  coast = Math.max(coast, 0.85 * near(seaDistance(x, z), 10, 220));
+  // The east sea's waves and gulls, along the harbour's quays and round the island; the frozen sea is still.
+  coast = Math.max(coast, 0.85 * near(seaDistance(x, z), 10, 220) * (1 - FROZENSEA.winter(x, z)));
 
   // The same patchy noise that grows the woods, so the wind comes where the trees are.
   const winter = winterness(x, z);

@@ -399,6 +399,14 @@ export function createSurfaces(scene, sound, { cropAt = () => false, groundAt = 
   let cursor = 0;
   let owed = 0;
   let current = 'grass';
+  // The ground last heard under the tyres, and where that was.
+  const heard = { x: Infinity, z: Infinity, ground: 'grass' };
+
+  /** What the ground under the car sounds like, asked again once it has gone half a metre. */
+  function groundUnder(x, z) {
+    if ((x - heard.x) ** 2 + (z - heard.z) ** 2 > 0.25) Object.assign(heard, { x, z, ground: groundAt(x, z) });
+    return heard.ground;
+  }
 
   /**
    * Throws a drop of `kind` from a tyre at (x, y, z), `side` -1 on the left, for a car facing (fx,
@@ -457,7 +465,7 @@ export function createSurfaces(scene, sound, { cropAt = () => false, groundAt = 
       sound.surface(
         current,
         quiet ? 0 : Math.abs(car.speed) + Math.abs(spin),
-        current === 'grass' ? groundAt(car.x, car.z) : 'grass',
+        current === 'grass' ? groundUnder(car.x, car.z) : 'grass',
       );
       const sin = Math.sin(car.heading);
       const cos = Math.cos(car.heading);

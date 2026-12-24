@@ -1,6 +1,9 @@
 // Every landmark's builder by name, for the object viewer and the geometry checks.
 import { buildBridge } from '../world/landmarks/bridge.js';
 import { buildTunnel } from '../world/landmarks/tunnel.js';
+import { runToEnd } from '../core/slices.js';
+import { FAR_LANDS } from '../world/farlands.js';
+import { farWaySlices } from '../world/landmarks/farways.js';
 import { buildVallavik } from '../world/landmarks/vallavik.js';
 import { buildWaterfall } from '../world/landmarks/waterfall.js';
 import { buildCampsites } from '../world/landmarks/camp.js';
@@ -80,6 +83,9 @@ import { buildForestSites } from '../world/landmarks/forestsites.js';
 import { buildGorgeCastle } from '../world/landmarks/gorgecastle.js';
 import { buildGorgeDam } from '../world/landmarks/gorgedam.js';
 import { buildGorgeSites } from '../world/landmarks/gorgesites.js';
+import { arcticWildSlices } from '../world/landmarks/arcticwild.js';
+import { glacierSlices, iceHarbourSlices, iceShoreSlices } from '../world/landmarks/frozensea.js';
+import { buildFarIce, seaIceSlices } from '../world/seaice.js';
 import { buildNewtownStreets } from '../world/landmarks/newtownstreets.js';
 import { buildNewtownHouses } from '../world/landmarks/newtownhouses.js';
 import { buildNewtownSites } from '../world/landmarks/newtownsites.js';
@@ -204,6 +210,12 @@ export const LANDMARKS = {
   gorgecastle: buildGorgeCastle,
   gorgedam: buildGorgeDam,
   gorgesites: buildGorgeSites,
+  iceharbour: iceHarbourSlices,
+  iceshore: iceShoreSlices,
+  glacier: glacierSlices,
+  arcticwild: arcticWildSlices,
+  seaice: seaIceSlices,
+  farice: buildFarIce,
   newtownstreets: buildNewtownStreets,
   newtownhouses: buildNewtownHouses,
   newtownsites: buildNewtownSites,
@@ -213,6 +225,8 @@ export const LANDMARKS = {
   beachrocks: buildBeachRocks,
   beachcamp: buildBeachCamp,
   beachwild: buildBeachWild,
+  // The roads out to the far lands, up to the border.
+  ...Object.fromEntries(FAR_LANDS.map(land => [`farway-${land.id}`, group => runToEnd(farWaySlices(land)(group))])),
   forestcanal: (scene, obstacles) => {
     // The logs take their places on the canal on the first update.
     const canal = buildForestCanal(scene, obstacles);
