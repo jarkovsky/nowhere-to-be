@@ -319,6 +319,7 @@ export function buildFootDam(group, obstacles) {
     transparent: true,
     opacity: 0.85,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
   const water = new THREE.Mesh(waterGeometry, waterMaterial);
   water.name = 'dam-spillway';

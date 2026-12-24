@@ -183,11 +183,16 @@
   "landmark.mtnwild": {
     "floating at -172.4, 212.6, -1349.4": "The golden eagle, circling high over the plateau on still wings: it flies, so it touches nothing."
   },
+  "landmark.farice": {
+    "floating at 2525.0, 44.3, -1585.0": "the ice out to the haze, afloat on the sea",
+    "one-sided at 2525.0, 44.3, -1585.0": "it lies on the water and is only seen from above",
+    "sinks at 2525.0, 44.3, -1585.0": "far outside the fence, where no car comes"
+  },
   "landmark.farway-swamp": {
     "sinks at 808.3, 45.7, 1684.2": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is."
   },
   "landmark.farway-rainforest": {
-    "sinks at -1600.8, 78.0, 1017.8": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is."
+    "sinks at -1601.2, 78.0, 1017.8": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is."
   },
   "landmark.farway-northwoods": {
     "sinks at 1021.0, 100.5, -1167.8": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is.",

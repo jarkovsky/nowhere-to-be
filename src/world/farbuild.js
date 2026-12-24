@@ -4,9 +4,11 @@
 // nothing of it is drawn, moved or looked at. From anywhere else in the world a far land costs nothing.
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
+import { createRest } from '../core/resting.js';
 import { inSlices, runToEnd } from '../core/slices.js';
 import { flatMaterial, freeze, separateMeshKinds } from './build.js';
 import { farField, loadFarFields } from './farfields.js';
+import { hiddenBelow, lookOverHills } from './hills.js';
 import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
 import { SPANS } from './layout.js';
 import { spanSlices } from './landmarks/spans.js';
@@ -19,7 +21,7 @@ import { swampSlices } from './landmarks/swamp.js';
 import { SHORT_OF_BORDER } from './landmarks/farways.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
 import { createScatter } from './scatter.js';
-import { SIGHT, lostInHaze } from './sight.js';
+import { SIGHT, comingIntoView, lostInHaze } from './sight.js';
 import { snowCover, terrainHeight } from './terrain.js';
 import { fenceLine, neckLines, postGeometry, postsAndRails, railGeometry, waySlices } from './wayside.js';
 
@@ -35,6 +37,8 @@ export const GONE = 1250;
 
 /** From inside the border a land shows only through the gap its road goes through: this near it, and this nearly in line with it. */
 const THROUGH = { distance: 1000, line: 0.55 };
+/** But not where the mountains hide the gap itself to more than this above its road, in metres, as they do from the frozen sea. */
+const OVER_GAP = 150;
 /** The fences are drawn within this of the camera, as the rest of the world's are. */
 const FENCE_RANGE = 450;
 /** The size of the squares a sheet of water is laid in, in metres. */
@@ -100,7 +104,8 @@ function kitFor(land, group, scatter, added, places) {
      * Stands something in the land: `build(group, obstacles)`, which may be a generator, puts it in a
      * group of its own, which is drawn only within `sight` metres and out of the haze, and may give
      * back `{ update(dt, night, player), colliders, occluders, roofs, shelters }`: the same as a landmark
-     * does in landmarks/index.js. `roams` is how far anything in it wanders.
+     * does in landmarks/index.js. Out of the picture it is updated only a few times a second, by all
+     * the time gone by (see core/resting.js). `roams` is how far anything in it wanders.
      */
     *stand(name, build, { sight = SIGHT, roams = 0 } = {}) {
       const own = new THREE.Group();
@@ -111,7 +116,7 @@ function kitFor(land, group, scatter, added, places) {
       const sphere = reachOf(own);
       sphere.radius += roams;
       separateMeshKinds(own);
-      places.push({ name, group: own, sphere, sight, result: result ?? {} });
+      places.push({ name, group: own, sphere, sight, rest: createRest(), result: result ?? {} });
       yield name;
       return result;
     },
@@ -272,7 +277,11 @@ class FarLand {
     const mouth = this.land.road.at(this.land.border);
     const [dx, dz] = [mouth.x - eye.x, mouth.z - eye.z];
     const distance = Math.hypot(dx, dz);
-    return distance < 60 || (distance < THROUGH.distance && (dx * mouth.dx + dz * mouth.dz) / distance > THROUGH.line);
+    if (distance < 60) return true;
+    if (distance > THROUGH.distance || (dx * mouth.dx + dz * mouth.dz) / distance < THROUGH.line) return false;
+    lookOverHills(eye);
+    const gap = this.land.road.at(this.land.border - 6);
+    return hiddenBelow(gap.x, gap.z) < terrainHeight(gap.x, gap.z) + OVER_GAP;
   }
 }
 
@@ -294,6 +303,8 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
         built(root, obstacles, land);
       }),
   );
+  const frustum = new THREE.Frustum();
+  const view = new THREE.Matrix4();
   let fetched = false;
   let loaded = false;
   return {
@@ -329,6 +340,10 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
     update(dt, camera, sun, { player = null, night = 0 } = {}) {
       const eye = camera.position;
       colliders.length = 0;
+      if (lands.some(one => one.awake)) {
+        camera.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      }
       for (const one of lands) {
         if (!one.awake) continue;
         if (farFrom(one.land, eye.x, eye.z) > GONE) {
@@ -340,10 +355,13 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
         if (!shows) continue;
         one.ground.update(eye);
         one.parts.scatter.update(eye, sun, camera);
-        for (const { group, sphere, sight, result } of one.parts.places) {
+        for (const { group, sphere, sight, rest, result } of one.parts.places) {
           const distance = Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius;
           group.visible = distance < sight && !lostInHaze(sphere);
-          if (distance < sight) result.update?.(dt, night, player);
+          if (distance < sight && result.update) {
+            const owed = rest(dt, group.visible && comingIntoView(frustum, sphere, distance));
+            if (owed !== null) result.update(owed, night, player);
+          }
           if (distance < 200 && result.colliders) colliders.push(...result.colliders);
         }
       }

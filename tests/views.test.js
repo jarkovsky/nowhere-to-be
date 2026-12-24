@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CONNECTORS, FAR_LANDS, LOFOTEN, JETTY, LOOKOUTS, OUTER_ROAD, ROAD, TRACKS } from '../src/world/layout.js';
+import { CONNECTORS, LOFOTEN, JETTY, LOOKOUTS, OUTER_ROAD, ROAD, TRACKS } from '../src/world/layout.js';
+import { FAR_LANDS } from '../src/world/farlands.js';
 import { terrainHeight, isDriveable } from '../src/world/terrain.js';
 import { STILL_TIME, asksToMove, createViews, lookoutAt } from '../src/core/views.js';
 

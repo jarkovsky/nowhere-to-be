@@ -379,9 +379,8 @@ export function buildCrossing(scene, parts, obstacles, crossing = VALLEY_CROSSIN
       // The barriers wait for the lights to flash for a few seconds before coming down, and one
       // that is not yet down goes back up while something stands under it, as a real one waits.
       arms.forEach((arm, i) => {
-        const clear = lowered[i] > SOLID || !cover || !underArm(arm.collider, cover);
-        const target = closedFor > 3 && clear ? 1 : 0;
-        lowered[i] = Math.max(0, Math.min(1, lowered[i] + (target ? dt / 4 : -dt / 3)));
+        const closing = closedFor > 3 && (lowered[i] > SOLID || !cover || !underArm(arm.collider, cover));
+        lowered[i] = Math.max(0, Math.min(1, lowered[i] + (closing ? dt / 4 : -dt / 3)));
       });
       pose();
       barriers.flush();

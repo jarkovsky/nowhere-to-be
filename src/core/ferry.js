@@ -13,6 +13,11 @@
 // nothing, and one that stays aboard is taken back again. With nobody about, the ferry waits on
 // the car's side of the water, and now and then sails across and back again, empty one way and
 // with cars from the far side the other.
+//
+// The icebreaker (`bowFirst`) always sails with its bow ahead, to break the ice, and never leaves
+// without the car: it lies with its stern to the quay on the car's side, so that a car drives on over
+// its stern and off over its bow at the other side, and once that car is away from the quay it swings
+// round off the berth and backs in again, ready for it to come back.
 import { angleDelta, clamp, smoothstep } from './math.js';
 
 /**
@@ -25,6 +30,11 @@ export const HULL = { halfLength: 22, halfBeam: 6.6, lanes: 5, deck: 0.9 };
 export const ISLAND_HULL = { halfLength: 16, halfBeam: 6.6, lanes: 5, deck: 0.9 };
 /** The gorge's chain ferry: a pontoon with room for one car, and a trailer behind it, between low rails. */
 export const GORGE_HULL = { halfLength: 9, halfBeam: 3.6, lanes: 2.9, deck: 0.6 };
+/**
+ * The icebreaker's, high and broad, its lanes between deep bulwarks: `quay` is how high over the
+ * water the land end of its quays' ramps lies, so that a car drives nearly level on to its deck.
+ */
+export const ICE_HULL = { halfLength: 27, halfBeam: 8.4, lanes: 5, deck: 1.7, quay: 1.5 };
 /** The middles of the three lanes across the car deck (the island's ferry's are the same). */
 export const LANES = [(-HULL.lanes * 2) / 3, 0, (HULL.lanes * 2) / 3];
 /** How far a ramp reaches out from the end of the hull when it is down. */
@@ -51,6 +61,14 @@ const NEAR = 45;
 /** How fast the ferry sails, and how quickly it speeds up and slows down. */
 const SPEED = 9;
 const ACCEL = 0.6;
+/**
+ * The icebreaker's turning round: from how far off its berth, how far out it goes to do it, by how far
+ * out it has turned when it sails on with a car aboard, more slowly so as not to swing the car about, at
+ * what speed, and how long after its car has gone it starts.
+ */
+const SWING = { from: 25, out: 100, far: 170, speed: 4.5, wait: 2 };
+/** Further from the car than this, out of sight, it is simply at the car's side of the water. */
+const UNSEEN = 350;
 /** How far from its middle any part of a ferry with `hull` reaches, ramps and all. */
 const reachOf = hull => Math.hypot(hull.halfLength + RAMP, hull.halfBeam);
 /** The hull of the ferry at `pose`: its own, or the fjord's. */
@@ -69,11 +87,20 @@ const rampAt = end => (end < 0 ? 0 : 1);
  * ferry's ramp rests on it. `route` is the way between them, { length, at(s) } giving
  * { x, z, dx, dz }, from the first dock at 0 to the second at its end. `level` is the height
  * of the water, and `hull` the ferry's own hull, as HULL (the fjord's ferry's unless given).
+ * `speed` is how fast it sails, and `bowFirst` whether it is the icebreaker (see above), which
+ * starts at the first dock, its stern to it.
  */
-export function createFerry({ docks, route, level, hull = HULL }) {
+export function createFerry({ docks, route, level, hull = HULL, speed = SPEED, bowFirst = false }) {
+  const start = bowFirst ? 0 : 1;
+  const { dock, quay } = docks[start];
   // It starts at the far quay, its front to it.
-  const heading = docks[1].dock.heading + Math.PI;
+  const heading = dock.heading + (bowFirst ? 0 : Math.PI);
+  const s = bowFirst ? 0 : route.length;
   return {
+    cruise: speed,
+    bowFirst,
+    /** While the icebreaker swings round off its berth: whether it is on its way back in. */
+    swing: null,
     docks,
     route,
     level,
@@ -82,15 +109,15 @@ export function createFerry({ docks, route, level, hull = HULL }) {
     /** 'docked', 'raising' (the ramp at the quay), 'sailing' or 'lowering'. */
     phase: 'docked',
     /** The dock it is at, or has just left, and the one it is sailing to. */
-    at: 1,
-    to: 1,
+    at: start,
+    to: start,
     /** The dock and the quay it is at, or has just left. */
-    dock: docks[1].dock,
-    quay: docks[1].quay,
+    dock,
+    quay,
     time: AWAY - 2,
     clock: 0,
-    x: docks[1].dock.x,
-    z: docks[1].dock.z,
+    x: dock.x,
+    z: dock.z,
     heading,
     y: level,
     roll: 0,
@@ -98,15 +125,16 @@ export function createFerry({ docks, route, level, hull = HULL }) {
     /** How far it leans out going round a bend. */
     lean: 0,
     /** How far along its route it is, and how fast it is going along it. */
-    s: route.length,
+    s,
     speed: 0,
     /**
      * How far round it is turned from facing along its route (0, or a half turn), at the start of
-     * the crossing and by the end of it, and where along the route the crossing started.
+     * the crossing and by the end of it, and where along the route the crossing started; and, for the
+     * icebreaker, in between (`lead`), its bow ahead.
      */
-    turn: { from: 0, to: 0, start: route.length },
+    turn: { from: 0, lead: 0, to: 0, start: s },
     /** How far up each ramp is, from 0 down to 1 up: the one at the front (-Z), and the one at the back. */
-    ramps: [0, 1],
+    ramps: bowFirst ? [1, 0] : [0, 1],
     shown: true,
     /** The car while the ferry has it: where the ferry put it, to tell if it has been moved somewhere else since. */
     carrying: null,
@@ -114,7 +142,7 @@ export function createFerry({ docks, route, level, hull = HULL }) {
     settled: 0,
     again: false,
     /** Where the ferry was before this step, for moving whatever is on its deck along with it. */
-    last: { x: docks[1].dock.x, z: docks[1].dock.z, heading, hull },
+    last: { x: dock.x, z: dock.z, heading, hull },
     /**
      * What happened this step, for sounds and the cars aboard: 'toot', 'loading' (setting off
      * from the far side with cars for the head of the fjord) or 'arrived' (at the head of the fjord).
@@ -256,21 +284,72 @@ function setOff(ferry, to) {
   ferry.events.push('toot');
 }
 
+/** Ties the ferry up at a dock at once, empty, with the ramp at its `end` down (1 the back, -1 the front). */
+export function moor(ferry, at, end) {
+  const { dock, quay } = ferry.docks[at];
+  Object.assign(ferry, { phase: 'docked', at, to: at, dock, quay, time: 0, speed: 0, carrying: null, swing: null });
+  Object.assign(ferry, { x: dock.x, z: dock.z, s: at === 1 ? ferry.route.length : 0 });
+  ferry.heading = end > 0 ? dock.heading : dock.heading + Math.PI;
+  Object.assign(ferry.last, { x: ferry.x, z: ferry.z, heading: ferry.heading });
+  ferry.ramps[rampAt(end)] = 0;
+  ferry.ramps[rampAt(-end)] = 1;
+}
+
+/**
+ * How far round the icebreaker is turned from facing along its route, `gone` metres from the berth
+ * it left and `left` metres short of the one it is sailing to: its bow ahead but near them.
+ */
+function bowTurn({ from, lead, to }, gone, left) {
+  const { from: near, far: out } = SWING;
+  return from + (lead - from) * smoothstep(gone, near, out) + (to - lead) * smoothstep(left, out, near);
+}
+
+/** Swings the icebreaker round off its berth, out and back in again, by `dt` seconds. True once it is tied up. */
+function swingRound(ferry, dt) {
+  const { route, swing, turn } = ferry;
+  const home = ferry.at === 1 ? route.length : 0;
+  const sense = ferry.at === 1 ? -1 : 1;
+  const goal = swing.back ? 0 : SWING.out;
+  const off = Math.abs(ferry.s - home);
+  const left = Math.abs(goal - off);
+  const wanted = Math.min(SWING.speed, Math.sqrt(2 * ACCEL * left) + 0.05) * (swing.back ? -1 : 1);
+  ferry.speed = approach(ferry.speed, wanted, ACCEL * dt);
+  const now = clamp(off + ferry.speed * dt, 0, SWING.out);
+  if (!swing.back && SWING.out - now < 0.3) swing.back = true;
+  ferry.s = home + sense * now;
+  const p = route.at(ferry.s);
+  const done = swing.back ? 2 * SWING.out - now : now;
+  const round = turn.from + (turn.to - turn.from) * smoothstep(done, SWING.from, 2 * SWING.out - SWING.from);
+  Object.assign(ferry, { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz) + round, lean: 0 });
+  if (!swing.back || now > 0.05) return false;
+  ferry.s = home;
+  ferry.swing = null;
+  return true;
+}
+
 /** Moves the ferry on along its route towards the dock it is sailing to, speeding up gently and slowing to a stop there. True once there. */
 function steam(ferry, dt) {
   const { route } = ferry;
   const goal = ferry.to === 1 ? route.length : 0;
   const left = goal - ferry.s;
-  const wanted = Math.sign(left) * Math.min(SPEED, Math.sqrt(2 * ACCEL * Math.abs(left)));
+  const { turn } = ferry;
+  const gone = Math.abs(ferry.s - turn.start);
+  // The icebreaker takes it slowly while it turns round.
+  const turning = ferry.bowFirst && (gone < SWING.far ? turn.lead !== turn.from : turn.to !== turn.lead);
+  const near = Math.min(gone, Math.abs(left)) - SWING.far;
+  const top = turning ? Math.min(ferry.cruise, SWING.speed + Math.max(0, near) * 0.08) : ferry.cruise;
+  const wanted = Math.sign(left) * Math.min(top, Math.sqrt(2 * ACCEL * Math.abs(left)));
   ferry.speed = approach(ferry.speed, wanted, ACCEL * dt);
   ferry.s = clamp(ferry.s + ferry.speed * dt, 0, route.length);
   const there = Math.abs(goal - ferry.s) < 0.05 || Math.sign(goal - ferry.s) !== Math.sign(left);
   if (there) ferry.s = goal;
   const p = route.at(ferry.s);
   // It turns round, if it is to, slowly, out in the middle of the fjord.
-  const { turn } = ferry;
   const done = Math.abs(ferry.s - turn.start) / Math.max(1, Math.abs(goal - turn.start));
-  const heading = headingOf(p.dx, p.dz) + turn.from + (turn.to - turn.from) * smoothstep(done, 0.3, 0.62);
+  const round = ferry.bowFirst
+    ? bowTurn(turn, Math.abs(ferry.s - turn.start), Math.abs(goal - ferry.s))
+    : turn.from + (turn.to - turn.from) * smoothstep(done, 0.3, 0.62);
+  const heading = headingOf(p.dx, p.dz) + round;
   // It leans out a little as it turns.
   const yawRate = dt > 0 ? angleDelta(ferry.heading, heading) / dt : 0;
   ferry.lean = clamp(yawRate * Math.abs(ferry.speed) * 0.012, -0.03, 0.03);
@@ -329,6 +408,13 @@ export function stepFerry(ferry, dt, { car = null, corners = [], others = [], re
       if (!busy && !othersHalfOn && waited && all) {
         ferry.carrying = { x: car.x, z: car.z };
         setOff(ferry, there);
+      } else if (ferry.bowFirst) {
+        if (car === null || boarding || othersOn || near(here)) break;
+        if (Math.hypot(car.x - ferry.x, car.z - ferry.z) > UNSEEN) moor(ferry, side, 1);
+        else if (side === here && end < 0 && ferry.time > SWING.wait) {
+          ferry.swing = { back: false };
+          setOff(ferry, here);
+        }
       } else if (!busy && !boarding && !othersOn && !near(here)) {
         // Nobody here: across to the car if it is on the other side, or now and then anyway
         // from the head of the fjord while the car is in the valley.
@@ -343,7 +429,7 @@ export function stepFerry(ferry, dt, { car = null, corners = [], others = [], re
     case 'raising':
       // Somebody came aboard after all: down it comes again.
       if (!ferry.carrying && (boarding || othersOn)) {
-        Object.assign(ferry, { phase: 'lowering', time: 0, to: here });
+        Object.assign(ferry, { phase: 'lowering', time: 0, to: here, swing: null });
         break;
       }
       ferry.ramps[ramp] = Math.min(1, ferry.ramps[ramp] + dt / RAMP_TIME);
@@ -354,6 +440,13 @@ export function stepFerry(ferry, dt, { car = null, corners = [], others = [], re
         const p = ferry.route.at(ferry.s);
         const along = headingOf(p.dx, p.dz);
         const from = Math.cos(ferry.heading - along) > 0 ? 0 : Math.PI;
+        if (ferry.bowFirst) {
+          // Its bow ahead all the way, and by the end the quay in front of the car, or behind its stern.
+          const lead = ferry.to === 1 ? 0 : Math.PI;
+          const ahead = ferry.carrying !== null && car !== null && Math.cos(car.heading - ferry.heading) > 0;
+          ferry.turn = { from, lead, to: ferry.swing ? from + Math.PI : ahead ? lead : lead + Math.PI, start: ferry.s };
+          break;
+        }
         const going = along + (ferry.to === 1 ? 0 : Math.PI);
         const wrong = ferry.carrying !== null && car !== null && Math.cos(car.heading - going) < 0;
         ferry.turn = { from, to: from + (wrong ? Math.PI : 0), start: ferry.s };
@@ -361,8 +454,8 @@ export function stepFerry(ferry, dt, { car = null, corners = [], others = [], re
       break;
     case 'sailing':
       // Sailing off empty as the car comes down to the quay it left, it turns back for it.
-      if (!ferry.carrying && ferry.to !== side && near(side)) ferry.to = side;
-      if (steam(ferry, dt)) arrive(ferry);
+      if (!ferry.bowFirst && !ferry.carrying && ferry.to !== side && near(side)) ferry.to = side;
+      if (ferry.swing ? swingRound(ferry, dt) : steam(ferry, dt)) arrive(ferry);
       break;
     case 'lowering':
       ferry.ramps[ramp] = Math.max(0, ferry.ramps[ramp] - dt / RAMP_TIME);

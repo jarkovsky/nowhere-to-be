@@ -64,14 +64,34 @@ function rimPoints(tire) {
   return points;
 }
 
-/** How far the lowest point of a wheel's tyre is above the ground. */
-function clearanceOf(wheel, sample) {
+/** Where the points round the rim of the wheel being settled are in the world, x, y and z by turns. */
+const rim = [];
+
+/** Works out where the rim of a wheel's tyre is. */
+function placeRim(wheel) {
   wheel.tire.updateWorldMatrix(true, false);
-  let clearance = Infinity;
-  for (const point of wheel.rim) {
+  wheel.rim.forEach((point, i) => {
     vertex.copy(point).applyMatrix4(wheel.tire.matrixWorld);
-    clearance = Math.min(clearance, vertex.y - sample(vertex.x, vertex.z));
+    rim[i * 3] = vertex.x;
+    rim[i * 3 + 1] = vertex.y;
+    rim[i * 3 + 2] = vertex.z;
+  });
+}
+
+/** Moves the rim worked out by placeRim as the wheel's pivot moves `by` metres up what it hangs from. */
+function raiseRim(wheel, by) {
+  const { elements } = wheel.pivot.parent.matrixWorld;
+  for (let i = 0; i < wheel.rim.length * 3; i += 3) {
+    rim[i] += elements[4] * by;
+    rim[i + 1] += elements[5] * by;
+    rim[i + 2] += elements[6] * by;
   }
+}
+
+/** How far the lowest of the rim's `count` points is above the ground. */
+function clearanceOf(count, sample) {
+  let clearance = Infinity;
+  for (let i = 0; i < count * 3; i += 3) clearance = Math.min(clearance, rim[i + 1] - sample(rim[i], rim[i + 2]));
   return clearance;
 }
 
@@ -83,13 +103,16 @@ function clearanceOf(wheel, sample) {
  */
 function settleWheel(wheel, sample) {
   wheel.rim ??= rimPoints(wheel.tire);
-  let clearance = clearanceOf(wheel, sample);
+  const count = wheel.rim.length;
+  placeRim(wheel);
+  let clearance = clearanceOf(count, sample);
   let rate = up.y;
   for (let iteration = 0; iteration < 6; iteration++) {
     const correction = (CONTACT_CLEARANCE - clearance) / rate;
     if (Math.abs(correction) < 0.0005) break;
     wheel.pivot.position.y += correction;
-    const next = clearanceOf(wheel, sample);
+    raiseRim(wheel, correction);
+    const next = clearanceOf(count, sample);
     rate = Math.min(Math.max((next - clearance) / correction, 0.3), 4);
     clearance = next;
   }

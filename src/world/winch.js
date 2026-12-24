@@ -56,13 +56,24 @@ export function anchorTreeGeometry() {
   ].forEach(([radius, height, y], k) => {
     parts.add(new THREE.ConeGeometry(radius, height, 7, 1), NEEDLES[k], { y, ry: k * 0.7 });
   });
+  addStrap(parts);
+  return parts.geometry();
+}
+
+/** The strap and its shackle on their own, for a tree that its land grows itself. */
+function strapGeometry() {
+  const parts = new PartsBuilder();
+  addStrap(parts);
+  return parts.geometry();
+}
+
+function addStrap(parts) {
   parts.add(new THREE.CylinderGeometry(0.63, 0.63, 0.42, 12), STRAP_ORANGE, { y: STRAP });
   // The shackle: a steel loop through an eye on the strap.
   parts.box(0.26, 0.24, 0.16, STEEL, { y: STRAP, z: 0.63 });
   parts.box(0.09, 0.42, 0.09, STEEL, { x: -0.16, y: STRAP - 0.24, z: 0.72 });
   parts.box(0.09, 0.42, 0.09, STEEL, { x: 0.16, y: STRAP - 0.24, z: 0.72 });
   parts.box(0.41, 0.09, 0.09, STEEL, { y: STRAP - 0.46, z: 0.72 });
-  return parts.geometry();
 }
 
 /**
@@ -157,7 +168,8 @@ export function blockedFor(state, world) {
 
 /**
  * `camera` is the one the rings face. The trees are those listed in WINCH_ANCHORS, and more can
- * be added (`addAnchor`) while the game runs.
+ * be added (`addAnchor`) while the game runs. An anchor that is `own` stands on a tree of its land's
+ * own, and gets only the strap.
  */
 export function createWinchWorld(scene, { camera }) {
   const winch = createWinch({ anchors: WINCH_ANCHORS });
@@ -167,7 +179,9 @@ export function createWinchWorld(scene, { camera }) {
   trees.receiveShadow = true;
   trees.frustumCulled = false;
   trees.count = 0;
-  scene.add(trees);
+  const straps = new THREE.InstancedMesh(strapGeometry(), vertexColorMaterial, CAPACITY);
+  straps.castShadow = true;
+  scene.add(trees, straps);
 
   const groundRing = new THREE.Mesh(new THREE.BufferGeometry(), ringMaterial(true));
   const trunkRing = new THREE.Mesh(ringGeometry(TRUNK_RING), ringMaterial(false));
@@ -204,8 +218,10 @@ export function createWinchWorld(scene, { camera }) {
     dummy.rotation.set(0, yaw, 0);
     dummy.scale.setScalar(1);
     dummy.updateMatrix();
-    trees.setMatrixAt(index, dummy.matrix);
-    trees.instanceMatrix.needsUpdate = true;
+    // Where one of the two stands, the other has nothing.
+    const mesh = anchor.own ? straps : trees;
+    mesh.setMatrixAt(index, dummy.matrix);
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   function addAnchor(anchor) {
@@ -218,6 +234,13 @@ export function createWinchWorld(scene, { camera }) {
   function sync() {
     trees.count = Math.min(CAPACITY, WINCH_ANCHORS.length);
     trees.visible = trees.count > 0;
+    straps.count = trees.count;
+    const own = WINCH_ANCHORS.filter(anchor => anchor.own);
+    straps.visible = own.length > 0;
+    straps.boundingSphere = new THREE.Sphere().setFromPoints(
+      own.map(({ x, z }) => new THREE.Vector3(x, terrainHeight(x, z), z)),
+    );
+    straps.boundingSphere.radius += 3;
     colliders.length = 0;
     WINCH_ANCHORS.slice(0, CAPACITY).forEach((anchor, i) => {
       if (!planted.has(anchor)) {

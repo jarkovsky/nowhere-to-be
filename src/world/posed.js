@@ -5,6 +5,30 @@
 import * as THREE from 'three';
 import { vertexColorMaterial } from './build.js';
 
+/** Writes the corners `from` to `to` of `base` into `out`, moved by the matrix whose elements are `m` (never one with a perspective). */
+export function moveVertices(base, out, from, to, m) {
+  const xx = m[0];
+  const xy = m[1];
+  const xz = m[2];
+  const yx = m[4];
+  const yy = m[5];
+  const yz = m[6];
+  const zx = m[8];
+  const zy = m[9];
+  const zz = m[10];
+  const x0 = m[12];
+  const y0 = m[13];
+  const z0 = m[14];
+  for (let k = from * 3; k < to * 3; k += 3) {
+    const x = base[k];
+    const y = base[k + 1];
+    const z = base[k + 2];
+    out[k] = xx * x + yx * y + zx * z + x0;
+    out[k + 1] = xy * x + yy * y + zy * z + y0;
+    out[k + 2] = xz * x + yz * y + zz * z + z0;
+  }
+}
+
 /**
  * `pieces` is a list of geometries with `position` and `color` attributes, not indexed. Returns the
  * mesh and, for each piece by its place in the list, `place(i, matrix)` to move it, `tint(i, [r, g, b])`
@@ -27,8 +51,7 @@ export function createPosedMesh(pieces, { material = vertexColorMaterial } = {})
   first.push(at);
   positions.set(base);
   const original = colors.slice();
-  const matrices = pieces.map(() => new Float32Array(16));
-  matrices.forEach(m => new THREE.Matrix4().toArray(m));
+  const matrices = pieces.map(() => new Float64Array(new THREE.Matrix4().elements));
   const dirty = new Set(pieces.map((_, i) => i));
   const recoloured = new Set();
   const tints = pieces.map(() => null);
@@ -49,7 +72,13 @@ export function createPosedMesh(pieces, { material = vertexColorMaterial } = {})
     mesh,
     count: pieces.length,
     place(i, matrix) {
-      matrix.toArray(matrices[i]);
+      const { elements } = matrix;
+      const held = matrices[i];
+      // One set down again just where it was needs nothing written.
+      let moved = false;
+      for (let k = 0; k < 16; k++) if (held[k] !== elements[k]) moved = true;
+      if (!moved) return;
+      held.set(elements);
       dirty.add(i);
     },
     tint(i, rgb) {
@@ -71,14 +100,7 @@ export function createPosedMesh(pieces, { material = vertexColorMaterial } = {})
       if (recoloured.size) color.needsUpdate = true;
       recoloured.clear();
       for (const i of dirty) {
-        const m = matrices[i];
-        const [a, b] = [first[i] * 3, first[i + 1] * 3];
-        for (let k = a; k < b; k += 3) {
-          const [x, y, z] = [base[k], base[k + 1], base[k + 2]];
-          positions[k] = m[0] * x + m[4] * y + m[8] * z + m[12];
-          positions[k + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
-          positions[k + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
-        }
+        moveVertices(base, positions, first[i], first[i + 1], matrices[i]);
       }
       if (dirty.size) position.needsUpdate = true;
       dirty.clear();

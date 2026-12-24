@@ -98,6 +98,8 @@ export function buildWaterfall(scene, obstacles) {
     [9.7, top * 0.32],
     [9.1, 0.05],
   ];
+  // A sheet drawn in one go: three.js would otherwise draw what is seen from both sides twice, its
+  // back and then its front, and look its shader up again each time.
   const waterMaterial = new THREE.MeshLambertMaterial({
     color: '#cdeeed',
     emissive: '#4f8f97',
@@ -105,6 +107,7 @@ export function buildWaterfall(scene, obstacles) {
     transparent: true,
     opacity: 0.85,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
   const ribbon = (width, push) => {
     const verts = [];

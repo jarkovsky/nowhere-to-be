@@ -19,6 +19,7 @@ import {
   FOOTHILLS,
   inFoothills,
   FOREST,
+  FROZENSEA,
   inForest,
   GORGE,
   inGorge,
@@ -46,6 +47,7 @@ import { addedLine, forestHold, gorgeHold, harbourHold, rocktownHold } from './h
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
 import { inMountains } from './layout.js';
+import { BORDER } from './landsite.js';
 
 /** The ground's colours have random numbers of their own, for the specks of variation in them. */
 const GROUND_SEED = 5339;
@@ -314,12 +316,14 @@ const CRAG = { dark: new THREE.Color('#596170'), pale: new THREE.Color('#8b909a'
  * ground is too steep for snow to lie, in bands that follow the height as layered rock does, so
  * that a cliff isn't streaked from top to bottom, with snow lying along the odd ledge. How steep
  * it is goes by the slope over a few grid points either way, so that the snow fades into the rock
- * at the foot of a cliff rather than ending in a row of teeth.
+ * at the foot of a cliff rather than ending in a row of teeth. It looks no further than the border,
+ * past which a far land's ground would be worked out for it.
  */
 function mountainsCrag(x, z, h, winter, out) {
   const reach = 9;
   const dx = (terrainHeight(x + reach, z) - terrainHeight(x - reach, z)) / (2 * reach);
-  const dz = (terrainHeight(x, z + reach) - terrainHeight(x, z - reach)) / (2 * reach);
+  const [north, south] = [Math.max(z - reach, -BORDER), z + reach];
+  const dz = (terrainHeight(x, south) - terrainHeight(x, north)) / (south - north);
   const broad = 1 / Math.sqrt(1 + dx * dx + dz * dz);
   const steep = smoothstep(broad, 0.84, 0.64);
   if (steep <= 0) return;
@@ -415,6 +419,41 @@ function eastGround(x, z, h, up, out) {
     grass *= 1 - low;
   }
   return grass;
+}
+
+/** The colours of the frozen sea's shores: bare thick ice, ice deep inside the glacier, and snow driven hard and swept. */
+const POLAR = {
+  ice: new THREE.Color('#bcd9e8'),
+  glacier: new THREE.Color('#a9cfe3'),
+  packed: new THREE.Color('#d3dde3'),
+};
+
+/**
+ * The ground of the frozen sea's shores (see FROZENSEA in layout.js), over the snow already in `out`:
+ * dark crags along the cliffs, the snow trodden hard behind the ice harbour's quay, blue ice showing
+ * through where the wind keeps the thick ice clear, and the glacier with blue in its hollows.
+ * Returns how much of the grass is left.
+ */
+function polarGround(x, z, h, winter, out) {
+  const { south, north, level } = FROZENSEA;
+  if (h > level + 3 && FROZENSEA.glacierOut(x, z) > 0) mountainsCrag(x, z, h, winter, out);
+  const { x0, x1, z0, z1 } = south.flat;
+  if (x > x0 - 2 && x < x1 + 1 && z > z0 && z < z1) {
+    out.lerp(POLAR.packed, 0.45 + 0.35 * valueNoise(x / 7, z / 7, 7331));
+    return 0;
+  }
+  if (z > -1250) return 1;
+  if (FROZENSEA.glacierOut(x, z) < 0) {
+    out.lerp(POLAR.glacier, 0.25 + 0.5 * smoothstep(fractalNoise(x / 26, z / 40, 3, 7332), 0.45, 0.7));
+    return 0;
+  }
+  const shore = x - FROZENSEA.shoreX(z);
+  if (shore > -6 && FROZENSEA.offIce(x, z) < 8 && z < north.quayZ - 20) {
+    const swept = 0.25 + 0.75 * smoothstep(fractalNoise(x / 24, z / 40, 3, 7333), 0.4, 0.62);
+    out.lerp(POLAR.ice, swept * smoothstep(shore, -6, 5));
+    return 0;
+  }
+  return 1;
 }
 
 /**
@@ -565,6 +604,7 @@ function groundColor(x, z, h, up, out, random, standing = false) {
     grass = winterGround(x, z, up, winter, out, grass);
     coastRock(x, z, up, out);
     if (inMountains(x, z, -200)) mountainsCrag(x, z, h, winter, out);
+    if (x > 1330 && z < -430) grass *= polarGround(x, z, h, winter, out);
   }
   out.multiplyScalar(0.96 + random() * 0.08);
   return grass;
