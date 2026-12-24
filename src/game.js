@@ -9,7 +9,7 @@ import { createObstacleIndex, penetration } from './core/collision.js';
 import { stepDirt } from './core/dirt.js';
 import { CRUISE_SPEEDS, rearSteerAngle, steerAngle } from './core/driving.js';
 import { RESPONDERS, createJournal } from './core/journal.js';
-import { baseOf, createParkUp, stepParkUp } from './core/parkup.js';
+import { baseOf, createParkUp, guided as guidedParked, stepParkUp } from './core/parkup.js';
 import { carriedHeight, unsettle } from './core/chassis.js';
 import { createRide, fitRide, placeRide, stepRide } from './core/ride.js';
 import { settleWheels } from './core/suspension.js';
@@ -87,6 +87,7 @@ import { insideMountainMine } from './world/mineplan.js';
 import { createWake } from './world/wake.js';
 import { createWildlife } from './world/wildlife.js';
 import { createLater } from './world/later.js';
+import { createStops } from './world/stops.js';
 import { createTrailers } from './world/trailers.js';
 import { createCargoWorld } from './world/cargo.js';
 import { createDiagnostics } from './ui/diagnostics.js';
@@ -101,6 +102,9 @@ const CLEAR_OF_LANES = 3.6;
 const UNCAPPED = import.meta.env.DEV && new URLSearchParams(location.search).has('uncapped');
 /** How long each step of the driving is: one frame at the 60 a second the game is drawn at. */
 const STEP = 1 / 60;
+/** How long a first responder's blue lamps flash as it parks up at its base, and how soon the place toots back, in seconds. */
+const LAST_FLASH = 2.8;
+const TOOT_BACK = 1;
 
 function readStorage() {
   try {
@@ -311,6 +315,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // A first responder parks up at its base: stopped in the ring at its bay.
   const parkUp = createParkUp(BASES);
   const baseBay = createBaseBay(scene, drivingHeight);
+  // As it parks its blue lamps flash a last time, and the place toots back.
+  const greeting = { flash: 0, toot: 0 };
+  // Heading for any place where stopping makes something happen, the car is eased and drawn in.
+  const stops = createStops(world.obstacles);
   const winch = createWinchWorld(scene, { camera });
   const ferry = createFerry(scene, { onHorn: (distance, blasts) => sound.shipHorn(distance, blasts) });
   const pumps = createPumps(scene);
@@ -892,6 +900,56 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     back: car.mounts.hitch[2],
   });
 
+  /** Whether something holds the car still, or takes it along. */
+  const carHeld = () =>
+    Boolean(parkUp.parked) ||
+    pumps.holding() ||
+    cargo.holding() ||
+    towJobs.holding() ||
+    fires.holding() ||
+    mudHole.holding() ||
+    ferry.holding() ||
+    winch.holding();
+
+  /** What would have the car stop just now, for the help in world/stops.js. */
+  const stopSets = () => ({
+    trailers: trailers.set,
+    back: car.mounts.hitch[2],
+    lorry: Boolean(car.spec.trailer) || towJobs.busy(),
+    cargo: cargo.set,
+    carriers: gatherCarriers(),
+    jobs: towJobs.set,
+    tow: stranded.workshop.shown ? stranded.workshop : null,
+    fires: fires.set,
+    pumps: pumps.pumps,
+    park: parkUp,
+    vehicle: driven,
+    deck: ferry.deck(),
+    length: car.trailer ? car.trailer.spec.length : towJobs.lifted() ? 5 : 0,
+  });
+
+  /** What else stands about that the help steers clear of. */
+  const solidsAbout = [];
+  function standingSolids() {
+    solidsAbout.length = 0;
+    solidsAbout.push(...trailers.colliders, ...cargo.colliders, ...towJobs.colliders, ...stranded.colliders);
+    solidsAbout.push(...fires.colliders);
+    return solidsAbout;
+  }
+
+  /** The driver's `input` no faster on cruise than a trailer or a load being let go allows, so that cruise doesn't push against it. */
+  function paced(input) {
+    const cap = Math.min(trailers.set.cap, cargo.cap);
+    if (cap === Infinity || !input.cruise) return input;
+    return { ...input, cruiseSpeed: Math.min(input.cruiseSpeed ?? Infinity, cap) };
+  }
+
+  /** Parked up at a base, the camera turns to where the place answers from. */
+  function baseWatch() {
+    const door = parkUp.parked?.door;
+    return door ? { ...door, zoom: 1.05, pitch: 0.04, toward: 0.4, ease: 1.3 } : null;
+  }
+
   /** Takes up or puts down the trailer the trailers say the car has on its ball. */
   function syncTow() {
     const entity = trailers.towing;
@@ -1029,6 +1087,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       if (!clear) letGo();
     }
     cargo.settle();
+    stops.clear();
     placeRide(ride, pose);
     trailer.ready = false;
   }
@@ -1097,7 +1156,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     intro: introShot,
     camp: campShot,
     shot: debugShot,
-    watch: mudHole.watch() ?? ferry.watch(state) ?? lorries.watch(state) ?? lookoutWatch,
+    watch: mudHole.watch() ?? ferry.watch(state) ?? lorries.watch(state) ?? baseWatch() ?? lookoutWatch,
     // Aboard a ferry the view stays where it was dragged to, until the car drives on; the camera
     // keeps out of the ferry's sides and wheelhouse, and comes in under its lifted bow visor.
     hold: ferry.holding() || (ferry.aboard() && Math.abs(state.speed) < 0.3),
@@ -1265,7 +1324,19 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // While a load hops on or off, the car is held still.
       // The tow truck is held still while its wheel-lift takes a car up or sets it down.
       // The fire engine is held still while the water is on a fire, and slowed to stop in a fire's ring.
-      const input = fires.guide(towJobs.guide(cargo.guide(pumps.guide(controls.read(), state)), state), state);
+      // Parked up at its base a first responder is held while the place answers.
+      const wanted = controls.read();
+      const guided = fires.guide(
+        towJobs.guide(cargo.guide(pumps.guide(guidedParked(parkUp, wanted), state, { eased: false })), state),
+        state,
+      );
+      const input = stops.guide(paced(guided), state, dt, {
+        ...stopSets(),
+        size: car.size,
+        solids: standingSolids(),
+        held: carHeld(),
+        tows: Boolean(car.trailer) || towJobs.busy(),
+      });
       diagnostics.update(dt, { driving, steering: state.steering, held: input.left || input.right });
       moving.length = 0;
       moving.push(
@@ -1309,6 +1380,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // A tow truck with a car on its wheel-lift can't hitch a trailer, as the lorry can't.
       trailers.update(dt, hitchPose(), {
         lorry: Boolean(car.spec.trailer) || towJobs.busy(),
+        eased: false,
         night: 1 - atmosphere.getState().day,
       });
       syncTow();
@@ -1316,11 +1388,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       const happened = cargo.update(dt, state, gatherCarriers(), {
         clear: roomForPile,
         others: trailers.set.entities,
+        eased: false,
       });
       if (happened.some(event => event.type === 'blocked')) ui.refuseUnload();
       // Parked up at its base with the pedals up, a first responder settles to a stop.
       const settle = parkUp.parked ? 0 : Infinity;
-      easeDown(state, Math.min(trailers.set.cap, cargo.cap, towJobs.cap(), fires.cap(), settle), dt);
+      easeDown(state, Math.min(trailers.set.cap, cargo.cap, towJobs.cap(), fires.cap(), stops.cap(), settle), dt);
       markDestination();
       showUnhitch();
       showUnload();
@@ -1343,6 +1416,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
           stranded.getState().rope !== true &&
           stranded.rig().lift === 0,
         obstacles: world.obstacles,
+        eased: false,
       });
       const toWorkshop = towJobs.workshop;
       if (toWorkshop.shown) {
@@ -1361,17 +1435,26 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         night: 1 - atmosphere.getState().day,
       });
       lorries.marks.forEach((mark, index) => Object.assign(LORRY_MARKS[index], mark));
-      // A first responder stopped in the ring at its base parks up there: its blue lamps go out, its
-      // engine goes quiet and the place answers. Driving off undoes it.
+      // A first responder stopped in the ring at its base parks up there: its engine goes quiet, its
+      // blue lamps flash a last time and the place answers. Driving off undoes it.
       const responder = RESPONDERS.includes(driven) ? driven : null;
-      const going = input.forward || input.backward || input.cruise;
-      if (stepParkUp(parkUp, responder, state, dt, going) === 'parked') {
-        car.setBlue(false);
-        ui.setBeacon(true, false);
+      const parking = stepParkUp(parkUp, responder, state, dt, wanted);
+      if (parking === 'parked') {
+        Object.assign(greeting, { flash: LAST_FLASH, toot: TOOT_BACK });
+        // The siren stops as it does.
+        sirenOn = false;
+        car.setBlue(true);
+        ui.setBeacon(true, true, false);
       }
+      if (greeting.flash > 0 && ((greeting.flash -= dt) <= 0 || parking === 'left')) {
+        greeting.flash = 0;
+        car.setBlue(false);
+        ui.setBeacon(Boolean(car.spec.blue), false);
+      }
+      if (greeting.toot > 0 && (greeting.toot -= dt) <= 0 && parkUp.parked) sound.otherHorn();
       baseBay.update(dt, baseOf(BASES, responder), Boolean(parkUp.parked));
       landmarks.setResponder(driven, parkUp.parked);
-      for (const mark of BASE_MARKS) mark.shown = mark.vehicle === responder;
+      for (const mark of BASE_MARKS) mark.shown = mark.vehicles.includes(responder);
       // A tow truck lets its wheel-lift down for a car it tows, and turns its beacons while it does.
       const rescueRig = stranded.rig();
       const rig = towJobs.rig().lift > 0 ? towJobs.rig() : rescueRig;
@@ -1398,6 +1481,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         free: !mudHole.holding() && !ferry.holding() && !winch.holding() && !towJobs.busy(),
         night: 1 - atmosphere.getState().day,
         eye: camera.position,
+        eased: false,
       });
       // Cruise easing the car down on a hill lights the brake lamps too.
       if (dt > 0) slowing += ((state.speed - lastSpeed) / dt - slowing) * Math.min(1, dt * 4);
@@ -1522,7 +1606,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     scenery.update(dt, camera, sun);
     landmarks.show(camera);
 
-    const siren = driving && car.blue && sirenOn;
+    const siren = driving && car.blue && sirenOn && !parkUp.parked;
     sound.update({
       speed: driving ? state.speed : 0,
       throttle: driving ? state.throttle : 0,
@@ -1662,11 +1746,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         // A first responder's blue lamps, the base it is parked at and the village fire station.
         responder: {
           blue: car.blue,
-          siren: car.blue && sirenOn,
-          parked: parkUp.parked?.vehicle ?? null,
+          siren: car.blue && sirenOn && !parkUp.parked,
+          parked: parkUp.parked ? driven : null,
           fireStation: landmarks.fireStation(),
           monitor: Boolean(car.monitor),
         },
+        // What the car is being eased and drawn in to.
+        stops: stops.getState(),
         calls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
       }),
@@ -1680,6 +1766,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       teleport(x, z, heading = state.heading) {
         later.all(x, z);
         cargo.settle();
+        stops.clear();
         placeRide(ride, { x, z, heading });
         updateCarModel(0);
         chase.snap(carView(), cameraOptions());
