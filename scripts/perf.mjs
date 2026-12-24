@@ -62,6 +62,10 @@ const PLACES = [
     land.toLowerCase(),
     `const p = L.${land}.road.at(L.${land}.entry + 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))`,
   ]),
+  [
+    'cypress track',
+    "const p = L.SWAMP.ways.find(w => w.id === 'swamp-ford').path.at(185); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
   ['rough trail', 'const p = L.ROUGH.path.at(60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   [
     'lookout',

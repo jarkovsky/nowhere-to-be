@@ -119,6 +119,7 @@ import {
   vertexColorMaterial,
 } from './build.js';
 import { SWAY, foliageMaterial, groundMaterial } from './detail.js';
+import { seenFrom } from './sight.js';
 import { growsTall } from './trample.js';
 import { createGround } from './ground.js';
 import { createGrass } from './grass.js';
@@ -743,7 +744,7 @@ function tierGeometry(radius, height, branches) {
  * its own face's, so the light runs round the whole tree while its tiers and clumps still show.
  * Faces turned down are darker, as little light gets under the branches. The trunk is left be.
  */
-function crownShading(geometry, middle, squash = 1) {
+export function crownShading(geometry, middle, squash = 1) {
   const { position, normal, color, tinted } = geometry.attributes;
   const out = new THREE.Vector3();
   const face = new THREE.Vector3();
@@ -3735,6 +3736,7 @@ function* scenerySlices(parent, later = null) {
   kept.push(...buildDesertScenery(everything));
   // The roads, tracks and paths, merged by area: from up high, a view takes in dozens of them.
   mergeByArea(scene, RIBBON, 480);
+  const ribbons = scene.children.filter(mesh => mesh.isMesh && mesh.material === RIBBON);
   freeze(scene);
   parent.add(scene);
   return {
@@ -3748,6 +3750,10 @@ function* scenerySlices(parent, later = null) {
       ground.update(eye);
       scatter.update(eye, sun);
       grass.update(camera);
+      for (const mesh of ribbons) {
+        const { center, radius } = mesh.geometry.boundingSphere;
+        mesh.visible = Math.hypot(center.x - eye.x, center.z - eye.z) - radius < seenFrom(eye, center.x, center.z);
+      }
     },
   };
 }

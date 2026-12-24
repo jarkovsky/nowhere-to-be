@@ -1,23 +1,218 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SWAMP } from '../src/world/swamp.js';
+import * as THREE from 'three';
+import { SWAMP, WATER } from '../src/world/swamp.js';
+import { AIRBOAT, GIANT, addAirboat } from '../src/world/landmarks/swampsites.js';
+import { PANTHER, addFlock, addGator, addPanther, addTurtles, bankNear } from '../src/world/landmarks/swampwild.js';
+import { isDriveable, terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { buildLand, checkGround, everyVehicleDrives, stretch } from './farland.js';
 
 const built = buildLand(SWAMP);
+const way = id => SWAMP.ways.find(one => one.id === `swamp-${id}`);
+const FORD = way('ford');
+const STEP = 1 / 30;
 
-test('the ways of the swamp are gentle, dry and clear, and its fence holds', () => {
-  checkGround(SWAMP, built);
+/** How far (x, z) is from the edge of an obstacle, whatever its shape. */
+function gapTo(o, x, z) {
+  if (o.halfX !== undefined) {
+    const [c, s] = [Math.cos(o.rotation ?? 0), Math.sin(o.rotation ?? 0)];
+    const [dx, dz] = [x - o.x, z - o.z];
+    const [lx, lz] = [Math.abs(dx * c - dz * s) - o.halfX, Math.abs(dx * s + dz * c) - o.halfZ];
+    return Math.hypot(Math.max(lx, 0), Math.max(lz, 0)) - (o.radius ?? 0);
+  }
+  if (o.x !== undefined) return Math.hypot(x - o.x, z - o.z) - o.radius;
+  const [ux, uz] = [o.bx - o.ax, o.bz - o.az];
+  const t = Math.min(1, Math.max(0, ((x - o.ax) * ux + (z - o.az) * uz) / (ux * ux + uz * uz || 1)));
+  return Math.hypot(x - o.ax - ux * t, z - o.az - uz * t) - o.radius;
+}
+
+test('the dry ways of the swamp are gentle, dry and clear, and its fence holds', () => {
+  // The track through the water has a test of its own, and under a bridge the ground is a slough's bed.
+  const ways = SWAMP.ways
+    .filter(one => one !== FORD)
+    .map(one => {
+      const spans = SWAMP.spans.filter(span => span.way === one.id);
+      const samples = one.path.samples.filter(p => !spans.some(span => p.s > span.from - 10 && p.s < span.to + 6));
+      return { ...one, path: { ...one.path, samples } };
+    });
+  assert.equal(SWAMP.spans.length, 2);
+  checkGround(
+    { ...SWAMP, ways, road: SWAMP.road, outline: SWAMP.outline.bind(SWAMP), has: SWAMP.has.bind(SWAMP) },
+    built,
+  );
 });
 
-test('every vehicle drives round the swamp on cruise', () => {
-  const loop = SWAMP.ways.find(way => way.id === 'swamp-loop').path;
+test('the track through the cypresses is hub deep and level all the way, and clear of them', () => {
+  const { path } = FORD;
+  let wet = 0;
+  for (const p of path.samples) {
+    for (const side of [-1.8, 0, 1.8]) {
+      const q = path.offset(p.s, side);
+      assert.ok(
+        waterDepth(q.x, q.z) < 0.6,
+        `${p.s.toFixed(0)} m along it is ${waterDepth(q.x, q.z).toFixed(2)} m deep`,
+      );
+      assert.ok(isDriveable(q.x, q.z));
+    }
+    if (waterDepth(p.x, p.z) > 0.25) wet += path.spacing;
+    for (const o of built.solid.near(p.x, p.z, 9))
+      assert.ok(gapTo(o, p.x, p.z) > 3, `something solid ${p.s.toFixed(0)} m along`);
+  }
+  assert.ok(wet > 400, `${wet.toFixed(0)} m through water`);
+});
+
+test('nothing in the swamp leaves a gap that a car could wedge itself into', () => {
+  // Between round things: either they stand as one, or any car goes between them.
+  const round = built.obstacles.filter(o => o.x !== undefined && o.halfX === undefined);
+  assert.ok(round.length > 300);
+  const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) - a.radius - b.radius;
+  // Those that touch, like the mangroves of one clump, are one thing to a car.
+  const clump = round.map((_, k) => k);
+  const first = k => (clump[k] === k ? k : first(clump[k]));
+  round.forEach((a, k) => {
+    for (let j = 0; j < k; j++) if (gap(a, round[j]) <= 1) clump[first(k)] = first(j);
+  });
+  round.forEach((a, k) => {
+    for (let j = 0; j < k; j++) {
+      const between = gap(a, round[j]);
+      if (between >= 5.5 || first(k) === first(j)) continue;
+      assert.fail(`${between.toFixed(1)} m between things at ${a.x.toFixed(0)}, ${a.z.toFixed(0)}`);
+    }
+  });
+});
+
+test('every vehicle drives round the swamp on cruise, over its mound, through its palms and through its water', () => {
+  const loop = way('loop').path;
   everyVehicleDrives(stretch(loop, 0, loop.length + 10), built.solid, 'the loop');
+  for (const id of ['hammock', 'mound', 'ford']) everyVehicleDrives(way(id).path, built.solid, id);
+});
+
+test('an alligator goes into the water in good time, calmly, and is back on its bank when the car has gone', () => {
+  const bank = bankNear(1052, 2470);
+  assert.ok(bank);
+  const gator = addGator(new THREE.Group(), bank);
+  gator.update(STEP, 0, { x: bank.x + 60, z: bank.z });
+  assert.equal(gator.getState().along, 0, 'it sleeps on while the car is far off');
+  const player = { x: bank.x - bank.dx * 9, z: bank.z - bank.dz * 9 };
+  let last = gator.getState();
+  for (let t = 0; t < 40; t += STEP) {
+    gator.update(STEP, 0, player);
+    const now = gator.getState();
+    assert.ok(Math.hypot(now.x - last.x, now.z - last.z) < 5 * STEP, 'it never darts');
+    for (const { path } of SWAMP.ways) assert.ok(path.nearest(now.x, now.z).distance > 5, 'it keeps off the ways');
+    last = now;
+  }
+  assert.ok(waterDepth(last.x, last.z) > 0.2 && last.speed < 0.05, 'it lies still in the water');
+  for (let t = 0; t < 2; t += STEP) gator.update(STEP, 0, { x: bank.x + 200, z: bank.z });
+  assert.equal(gator.getState().along, 0);
+});
+
+test('birds fly from one shallow to the other, and turtles slip off their log and come back', () => {
+  const roosts = [
+    [
+      { x: 0, z: 0, y: 5 },
+      { x: 3, z: 0, y: 5 },
+    ],
+    [
+      { x: 60, z: 0, y: 5 },
+      { x: 63, z: 0, y: 5 },
+    ],
+  ];
+  const flock = addFlock(new THREE.Group(), { kind: 'egret', roosts });
+  flock.update(STEP, 0, { x: 0, z: 90 });
+  assert.deepEqual(flock.getState(), { at: 0, away: false });
+  for (let t = 0; t < 12; t += STEP) flock.update(STEP, 0, { x: 0, z: 20 });
+  assert.deepEqual(flock.getState(), { at: 1, away: false });
+
+  const turtles = addTurtles(new THREE.Group(), { x: 0, z: 0, yaw: 0, obstacles: [] });
+  for (let t = 0; t < 6; t += STEP) turtles.update(STEP, 0, { x: 0, z: 10 });
+  assert.ok(turtles.getState().gone.every(gone => gone === 1));
+  for (let t = 0; t < 30; t += STEP) turtles.update(STEP, 0, { x: 0, z: 100 });
+  assert.ok(turtles.getState().gone.every(gone => gone === 0));
+});
+
+test('the panther crosses its clearing once a visit, and never beside the car', () => {
+  const { from, to } = PANTHER;
+  for (let t = 0; t <= 1; t += 0.05) {
+    const [x, z] = [from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t];
+    assert.ok(terrainHeight(x, z) > WATER - 0.35, 'it walks on ground, or no more than wets its feet');
+    for (const { path } of SWAMP.ways) assert.ok(path.nearest(x, z).distance > 15);
+  }
+  const panther = addPanther(new THREE.Group());
+  const player = { x: 956, z: 2344 };
+  const run = seconds => {
+    let longest = -1;
+    for (let t = 0; t < seconds; t += STEP) {
+      panther.update(STEP, 0, player);
+      longest = Math.max(longest, panther.getState().along);
+    }
+    return longest;
+  };
+  assert.ok(run(90) > 40);
+  assert.equal(panther.getState().along, -1, 'it has gone');
+  assert.equal(run(60), -1, 'and does not come again');
+  Object.assign(player, { x: 700, z: 2700 });
+  run(1);
+  Object.assign(player, { x: 956, z: 2344 });
+  assert.ok(run(90) > 40, 'until the car has been well away');
+});
+
+test('the airboat goes once round the island on open water, clear of everything, and comes to rest', () => {
+  const boat = addAirboat(new THREE.Group());
+  const start = boat.getState();
+  let fastest = 0;
+  for (let t = 0; t < AIRBOAT.first + 110; t += STEP) {
+    boat.update(STEP);
+    const { x, z, speed } = boat.getState();
+    fastest = Math.max(fastest, speed);
+    assert.ok(waterDepth(x, z) > 0.3, `aground at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+    for (const o of built.solid.near(x, z, 12))
+      assert.ok(gapTo(o, x, z) > 3, `close to something at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+  }
+  const { x, z, speed } = boat.getState();
+  assert.ok(fastest > 6);
+  assert.equal(speed, 0);
+  assert.ok(Math.hypot(x - start.x, z - start.z) < 1);
+});
+
+test('the giant cypress stands in sight of the track and out of its way', () => {
+  const { distance } = FORD.path.nearest(GIANT.x, GIANT.z);
+  assert.ok(distance > 10 && distance < 30);
 });
 
 test('the swamp costs little to draw', () => {
   let triangles = 0;
   built.scene.traverse(object => {
+    assert.ok(
+      !object.isPointLight && !object.isSpotLight,
+      'its lamps are painted lit, as real ones would slow every material down',
+    );
     if (object.isMesh) triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
   });
   assert.ok(triangles < 400_000, `${triangles} triangles before anything is drawn many times over`);
+});
+
+test('the mountains beyond the border are never seen from behind over the land’s own', () => {
+  const { box } = SWAMP;
+  for (const way of SWAMP.ways.filter(one => one.id !== 'swamp-road')) {
+    for (let s = 0; s < way.path.length; s += 80) {
+      const from = way.path.at(s);
+      const y = terrainHeight(from.x, from.z) + 4;
+      for (let turn = -1.5; turn <= 1.5; turn += 0.1) {
+        // Over the land's own ground as far as its west or east side, and then on past the border.
+        let own = -1;
+        let side = false;
+        for (let d = 40; d < 2400; d += 30) {
+          const [x, z] = [from.x + Math.sin(turn) * d, from.z - Math.cos(turn) * d];
+          if (z < 1500 || (z <= 1800 && !side)) break;
+          const within = x > box.x0 && x < box.x1;
+          if (z > 1800 && !within) side = true;
+          if (z > 1800 && !within) continue;
+          const up = (terrainHeight(x, z) - y) / d;
+          if (z > 1800) own = Math.max(own, up);
+          else assert.ok(up < own + 0.02, `from ${way.id} ${s}, over ${x.toFixed(0)}, ${z.toFixed(0)}`);
+        }
+      }
+    }
+  }
 });

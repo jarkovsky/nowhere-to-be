@@ -13,7 +13,7 @@
 //   and are let go of when it has gone, so it costs nothing to have more of them far away.
 import * as THREE from 'three';
 import { vertexColorMaterial } from './build.js';
-import { SIGHT, haze, lostInHaze } from './sight.js';
+import { SIGHT, haze, lostInHaze, seenFrom } from './sight.js';
 
 /** The shadow-only meshes are on their own layer, which the sun's shadow camera sees and the main camera doesn't. */
 export const SHADOW_LAYER = 1;
@@ -234,7 +234,10 @@ export function createScatter(parent) {
       fill(cell.mesh, kind, kind.list, count);
       cell.filled = true;
     }
-    for (const cell of kind.cells) cell.inRange = cellDistance(cell, eye.x, eye.z) < Math.min(kind.range, SIGHT);
+    for (const cell of kind.cells) {
+      const sight = seenFrom(eye, (cell.x0 + cell.x1) / 2, (cell.z0 + cell.z1) / 2);
+      cell.inRange = cellDistance(cell, eye.x, eye.z) < Math.min(kind.range, sight);
+    }
     seeCells(kind);
   }
 

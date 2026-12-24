@@ -42,7 +42,7 @@ const SHEET = 24;
 
 /** Water wherever the land says it stands above the ground, laid in squares in one mesh, or null where there is none. */
 function waterSheet(land) {
-  const { box, waterColor = '#6fa8a6' } = land;
+  const { box, waterColor = '#6fa8a6', mirror = WATER_MIRROR } = land;
   const positions = [];
   for (let z = box.z0; z < box.z1; z += SHEET) {
     for (let x = box.x0; x < box.x1; x += SHEET) {
@@ -68,7 +68,7 @@ function waterSheet(land) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
   const material = flatMaterial(waterColor, { emissive: '#1d4c50', emissiveIntensity: 0.2 });
-  const sheet = new THREE.Mesh(geometry, reflectSky(material, WATER_MIRROR));
+  const sheet = new THREE.Mesh(geometry, reflectSky(material, mirror));
   sheet.receiveShadow = true;
   return sheet;
 }

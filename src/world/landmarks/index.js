@@ -111,7 +111,7 @@ import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
 import { farLandAt } from '../farlands.js';
 import { CAMP, FAR_LANDS, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inRocktown, inVallavikTunnel } from '../layout.js';
-import { SIGHT, findLostInHaze, lostInHaze, partlyLostInHaze } from '../sight.js';
+import { SIGHT, findLostInHaze, lostInHaze, partlyLostInHaze, seenFrom } from '../sight.js';
 import { inSlices, runInSlices, runToEnd } from '../../core/slices.js';
 import { compiled } from '../compiled.js';
 import { separateMeshKinds } from '../build.js';
@@ -559,7 +559,10 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         if (!place.group) continue;
         const { center, radius } = place.sphere;
         const distance = Math.hypot(center.x - eye.x, center.z - eye.z) - radius;
-        const sight = typeof place.sight === 'function' ? place.sight(eye) : place.sight;
+        const sight = Math.min(
+          seenFrom(eye, center.x, center.z),
+          typeof place.sight === 'function' ? place.sight(eye) : place.sight,
+        );
         place.near = distance < sight;
         // One with less `sight` than that is left out beyond it even when it is close.
         // And one too deep in the haze to be made out is left out of the picture, though it is kept moving.

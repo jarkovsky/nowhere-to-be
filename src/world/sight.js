@@ -1,6 +1,8 @@
 // How far the world is drawn, and how far off anything in it is kept in the picture at all. What a
 // frame costs goes by what lies within these distances of the camera, however big the world is.
 import * as THREE from 'three';
+import { farLandAt, pastBorder } from './farlands.js';
+import { BORDER } from './landsite.js';
 
 /** Nothing further than this ahead of the camera is drawn: by then the haze has all but hidden it. */
 export const FAR = 1900;
@@ -18,6 +20,17 @@ export const SIGHT = 2400;
  * to be worked out afresh this frame, `fresh` (see lookThroughHaze).
  */
 export const haze = { density: 0, eye: { x: 0, y: 0, z: 0 }, ahead: new THREE.Vector3(0, 0, -1), fresh: true };
+
+/**
+ * How far off something at (x, z), other than the ground, is drawn from `eye`: as far as SIGHT, but from
+ * a far land less and less of what is in the valley the further out the camera is, down to what is within
+ * 650 m of it half a kilometre past the border, as the mountains between stand in front of the rest.
+ */
+export function seenFrom(eye, x, z) {
+  if (pastBorder(x, z) || !farLandAt(eye.x, eye.z)) return SIGHT;
+  const out = Math.max(Math.abs(eye.x), Math.abs(eye.z)) - BORDER;
+  return SIGHT - (SIGHT - 650) * Math.min(1, out / 500);
+}
 
 /** What is lost in the haze is worked out afresh at least every this many frames. */
 const EVERY = 8;

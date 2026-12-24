@@ -57,6 +57,8 @@ function rounded(values, window, closed) {
  *    `ring(x, z, out)`: how much higher the mountains round it stand `out` metres past the fence.
  *  - `color(x, z, h, up, out)`: the ground's colour into `out`; it returns how grassy it is, 0 to 1.
  *  - `water(x, z)`: how high the water stands there, wherever the ground is lower, or -Infinity.
+ *  - `waterColor` is the water's own colour, and `mirror` how it mirrors the sky (see reflectSky), as
+ *    lakes do if it isn't given.
  *  - `surface(x, z)`: what the tyres are on off its ways, or null for plain grass.
  *  - `spans`: its bridges, each `{ id, style, way, from, to, width, … }` on the way called `way` (see
  *    SPANS in layout.js): the ground under one is left as it lies, and its deck runs straight between
