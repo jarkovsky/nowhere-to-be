@@ -606,11 +606,12 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     /**
      * Which vehicle the player drives, and the first responder's base it is parked at, or null (see
      * world/bases.js): while it is the fire engine, the village's own is out, and parked in its bay
-     * the fire station rolls its door up; the new town's police station and hospital answer theirs.
+     * the fire station rolls its door up; the new town's police station and hospital answer theirs,
+     * whichever of a base's vehicles it is.
      */
     setResponder: (vehicle, parked) => {
-      village.setResponder?.(vehicle === 'fireengine', parked?.vehicle === 'fireengine');
-      newtownStation.setResponder?.(parked?.vehicle ?? null);
+      village.setResponder?.(vehicle === 'fireengine', parked?.vehicles.includes('fireengine') ?? false);
+      newtownStation.setResponder?.(parked?.vehicles[0] ?? null);
     },
     /** The village fire station: whether its fire engine is on its apron, and how far its door is up. */
     fireStation: () => village.getState?.() ?? null,

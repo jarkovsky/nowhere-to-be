@@ -729,9 +729,9 @@ export const BASE_PICTURES = {
  * which the game keeps up to date. A base at a place on the map (`place`, its id) shows in that
  * place's picture's stead.
  */
-export const BASE_MARKS = BASES.filter(base => BASE_PICTURES[base.vehicle]).map(base => ({
-  ...BASE_PICTURES[base.vehicle],
-  vehicle: base.vehicle,
+export const BASE_MARKS = BASES.filter(base => BASE_PICTURES[base.vehicles[0]]).map(base => ({
+  ...BASE_PICTURES[base.vehicles[0]],
+  vehicles: base.vehicles,
   place: base.place ?? null,
   shown: false,
   x: base.x,

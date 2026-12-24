@@ -268,8 +268,9 @@ test('a police car and an ambulance stopped in their bays park up there, and the
     ['police', policeBay, 'newtown-police'],
     ['ambulance', ambulanceBay, 'newtown-hospital'],
   ]) {
-    const { arrow, ...base } = baseOf(BASES, vehicle);
-    assert.deepEqual(base, { vehicle, place, ...bay });
+    const { arrow, door, ...base } = baseOf(BASES, vehicle);
+    assert.deepEqual(base, { vehicles: [vehicle], place, ...bay });
+    assert.ok(Math.hypot(door.x - bay.x, door.z - bay.z) < 15, 'it answers from close by');
     // Under the canopy, the arrow bobs clear over it.
     if (vehicle === 'ambulance') assert.ok(arrow - 0.45 - 0.75 > NEWTOWN.hospital.canopy.height + 0.5);
     const park = createParkUp(BASES);
@@ -277,7 +278,7 @@ test('a police car and an ambulance stopped in their bays park up there, and the
     for (let t = 0; t < 2; t += STEP) events.push(stepParkUp(park, vehicle, { x: bay.x, z: bay.z, speed: 0 }, STEP));
     assert.ok(events.includes('parked'), `${vehicle} parks up in its bay`);
     // While it is driven, its base's picture stands in for the place's on the maps.
-    const mark = BASE_MARKS.find(m => m.vehicle === vehicle);
+    const mark = BASE_MARKS.find(m => m.vehicles.includes(vehicle));
     assert.equal(baseAt(place), null);
     mark.shown = true;
     assert.equal(baseAt(place), mark);
@@ -297,7 +298,7 @@ test('a police car and an ambulance stopped in their bays park up there, and the
   assert.deepEqual(quiet(run(1).at(-1)), still);
   // The police car parked: the lamp over the door comes on, and the officer waves a while and stops.
   station.setResponder('police');
-  let seen = run(9);
+  let seen = run(12);
   assert.ok(
     seen.some(state => state.waves.police > 0.9),
     'the officer waves',
@@ -388,14 +389,15 @@ test('the town is a few draw calls and its buildings are left for after the star
     const place = landmarks.places[name];
     assert.ok(place.sight <= 1200, `${name} is drawn from ${place.sight} m`);
     place.group.traverse(o => {
-      if (!o.isMesh) return;
+      // What only shows while a base answers a first responder is hidden, and is not drawn.
+      if (!o.isMesh || !o.visible || !o.parent.visible) return;
       calls++;
       const per = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
       triangles += per * (o.isInstancedMesh ? o.count : 1);
     });
   }
-  // The police station's and the hospital's lamps, the officer's arm and the paramedic with an arm
-  // are five of the meshes; and two each of the garage's own police cars and ambulances, parked
+  // The police station's and the hospital's lamps and the officer with an arm are four of the
+  // meshes; and two each of the garage's own police cars and ambulances, parked
   // there, some 6,000 and 10,000 triangles each, about 31,000 of the triangles.
   assert.ok(calls <= 28, `${calls} meshes`);
   assert.ok(triangles < 230000, `${Math.round(triangles)} triangles`);
