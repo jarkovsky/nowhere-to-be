@@ -3820,7 +3820,8 @@ function* scenerySlices(parent, later = null) {
       lookOverHills(eye);
       water.update(dt, eye);
       ground.update(eye);
-      scatter.update(eye, sun, camera);
+      // Trees and rocks cast no shadows (see SHADOW_LAYER in scatter.js), so no light is given.
+      scatter.update(eye, null, camera);
       // The roads and tracks behind the hills or lost in the haze are left out, as the ground is.
       if (haze.fresh) {
         for (const { mesh, x0, z0, x1, z1, lift } of ribbons)

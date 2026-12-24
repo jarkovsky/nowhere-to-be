@@ -29,6 +29,8 @@ import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, 
 export const LANE = 2.3;
 /** Vehicles further than this from the player aren't drawn. */
 const DRAW_DISTANCE = 330;
+/** And further than this their wheels, too small by then to be seen turning, are drawn as one with the body. */
+const JOINED = 150;
 /**
  * While nobody can see a road or hear it, its traffic is moved on this often, in seconds, rather
  * than every frame: short enough for a driver to stop in good time for whatever is ahead.
@@ -287,6 +289,31 @@ export function deliveryVan() {
   return { parts, wheelX: 0.92, wheelZ: [-1.5, 1.4], wheelRadius: 0.42, length: 4.6, lampY: 1.05 };
 }
 
+/**
+ * Returns what draws `body` and its `wheels` as one mesh, when called with true, or as the body and
+ * each wheel on its own. The one mesh is made when it is first wanted.
+ */
+function joining(body, wheels) {
+  const apart = body.geometry;
+  let whole = null;
+  let joined = false;
+  return join => {
+    if (join === joined) return;
+    joined = join;
+    if (join && !whole) {
+      const placed = wheels.map(({ pivot, tire }) => {
+        tire.updateMatrix();
+        const { x, y, z } = pivot.position;
+        return tire.geometry.clone().applyMatrix4(tire.matrix).translate(x, y, z);
+      });
+      whole = mergeGeometries([apart, ...placed]);
+      whole.computeBoundingSphere();
+    }
+    body.geometry = join ? whole : apart;
+    for (const { pivot } of wheels) pivot.visible = !join;
+  };
+}
+
 export function createVehicle(model) {
   const root = new THREE.Group();
   if (!model.plated) numberPlates([model.parts]);
@@ -318,12 +345,13 @@ export function createVehicle(model) {
   // The lamps and the blue lights are on the body, so they dip and lean with it.
   const lamps = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0.2 });
   const lampX = model.lampX ?? 0.7;
-  if (model.lampShape) body.add(new THREE.Mesh(model.lampShape, lamps));
-  for (const x of model.lampShape ? [] : [-lampX, lampX]) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(...(model.lampSize ?? [0.3, 0.22]), 0.06), lamps);
-    lamp.position.set(x, model.lampY ?? 1.2, model.lampZ ?? -model.length / 2 - 0.01);
-    body.add(lamp);
-  }
+  const lampY = model.lampY ?? 1.2;
+  const lampZ = model.lampZ ?? -model.length / 2 - 0.01;
+  const pair = () =>
+    [-lampX, lampX].map(x =>
+      new THREE.BoxGeometry(...(model.lampSize ?? [0.3, 0.22]), 0.06).translate(x, lampY, lampZ),
+    );
+  body.add(new THREE.Mesh(model.lampShape ?? mergeGeometries(pair()), lamps));
   // Blue lights in two banks that flash in turn, or amber ones that turn slowly.
   const lights = model.beacons ?? model.amber;
   const beacons = lights
@@ -363,6 +391,7 @@ export function createVehicle(model) {
     layout: { track: 2 * model.wheelX, front, rear: Math.max(...back) },
     along: alongBody(model.length),
     steering: createSteering(wheelbase),
+    join: joining(body, wheels),
     trailer: model.trailer ? createTrailer(model.trailer, model.hitch) : null,
   };
 }
@@ -377,7 +406,8 @@ function alongBody(length) {
 function createTrailer(model, hitch) {
   numberPlates([model.parts], { ends: [1] });
   const root = new THREE.Group();
-  root.add(model.parts.mesh({ material: paintMaterial }));
+  const body = model.parts.mesh({ material: paintMaterial });
+  root.add(body);
   const wheels = [];
   for (const x of [-model.wheelX, model.wheelX]) {
     for (const z of model.wheelZ) {
@@ -394,6 +424,7 @@ function createTrailer(model, hitch) {
   return {
     root,
     wheels,
+    join: joining(body, wheels),
     hitch,
     tongue: model.tongue,
     tail: model.tail,
@@ -1707,11 +1738,15 @@ export function createTraffic(scene, network = VALLEY) {
       // Only those in sight are in the scene: hidden ones would still be updated every frame.
       for (const t of everyone) {
         const { x, z } = t.root.position;
-        const shown = (t.active ?? true) && Math.hypot(x - driver.x, z - driver.z) < DRAW_DISTANCE;
+        const away = Math.hypot(x - driver.x, z - driver.z);
+        const shown = (t.active ?? true) && away < DRAW_DISTANCE;
         if (shown && !t.root.parent) show(t);
         else if (!shown && t.root.parent) hide(t);
-        if (shown) t.seen = true;
-        else if (t.seen && t.kinds?.length > 1) takeTurn(t);
+        if (shown) {
+          t.join(away > JOINED);
+          t.trailer?.join(away > JOINED);
+          t.seen = true;
+        } else if (t.seen && t.kinds?.length > 1) takeTurn(t);
       }
       readPlayer(driver, blockers, blue);
       moving.length = 0;

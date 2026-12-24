@@ -19,7 +19,10 @@ import { vertexColorMaterial } from './build.js';
 import { hiddenBelow, lookOverHills } from './hills.js';
 import { SIGHT, haze, lostInHaze } from './sight.js';
 
-/** The shadow-only meshes are on their own layer, which the sun's shadow camera sees and the main camera doesn't. */
+/**
+ * The shadow-only meshes are on their own layer, which the main camera doesn't see. Three.js asks the
+ * main camera about the shadows too, so the game never draws them, and gives update no light to fill them for.
+ */
 export const SHADOW_LAYER = 1;
 
 /** How far the camera moves before the meshes around it are due to be refilled. */
@@ -47,6 +50,48 @@ const FURTHEST = 800;
 const LOOKUP = 32;
 /** A patch is kept this far past where it is drawn, so one at the edge isn't worked out over and over. */
 const KEEP = 4 * STEP;
+
+/** The shapes shareCorners has worked out, by the shape each is of: those that keep which way corners face, and those that don't. */
+const sharing = [new WeakMap(), new WeakMap()];
+
+/**
+ * `geometry` with the corners its triangles have in common kept once, so the graphics chip works each
+ * of them out once for each tree or stone rather than for every triangle that meets there. Which way a
+ * corner faces is let go of when `material` goes by the slope of each face instead (see shading.js).
+ */
+function shareCorners(geometry, material) {
+  const flat = Boolean(material?.flatShading && 'MANY_CORNERS' in (material.defines ?? {}));
+  const worked = sharing[Number(flat)];
+  if (!worked.has(geometry)) worked.set(geometry, withSharedCorners(geometry, flat));
+  return worked.get(geometry);
+}
+
+function withSharedCorners(geometry, flat) {
+  if (geometry.index || geometry.groups.length) return geometry;
+  const attributes = Object.entries(geometry.attributes).filter(([name]) => !(flat && name === 'normal'));
+  const { count } = geometry.attributes.position;
+  const places = new Map();
+  const kept = [];
+  const index = new Uint16Array(count);
+  for (let i = 0; i < count; i++) {
+    const key = attributes.map(([, { array, itemSize }]) => array.slice(i * itemSize, (i + 1) * itemSize)).join();
+    if (!places.has(key)) {
+      places.set(key, kept.length);
+      kept.push(i);
+    }
+    index[i] = places.get(key);
+  }
+  if (count > 65535 || kept.length === count) return geometry;
+  const shared = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize, normalized }] of attributes) {
+    const values = new array.constructor(kept.length * itemSize);
+    kept.forEach((i, k) => values.set(array.subarray(i * itemSize, (i + 1) * itemSize), k * itemSize));
+    shared.setAttribute(name, new THREE.BufferAttribute(values, itemSize, normalized));
+  }
+  shared.setIndex(new THREE.BufferAttribute(index, 1));
+  shared.boundingSphere = geometry.boundingSphere;
+  return shared;
+}
 
 /** An instanced mesh with room for `capacity` instances, starting empty. */
 function emptyMesh(geometry, material, capacity, colors) {
@@ -479,7 +524,7 @@ export function createScatter(parent) {
       const colors = Boolean(kind.colors);
       if (near > 0) {
         kind.nearMeshes = shapes.map((shape, index) => {
-          const mesh = emptyMesh(shape, material, nearCapacity(kind, index), colors);
+          const mesh = emptyMesh(shareCorners(shape, material), material, nearCapacity(kind, index), colors);
           mesh.receiveShadow = true;
           parent.add(mesh);
           return mesh;
@@ -501,11 +546,11 @@ export function createScatter(parent) {
           sphere.radius += kind.reach;
           kind.cells.push({ ...bounds, items: Int32Array.from(list), sphere });
         }
-        kind.farMesh = emptyMesh(far, material, count, colors);
+        kind.farMesh = emptyMesh(shareCorners(far, material), material, count, colors);
         kind.farMesh.receiveShadow = true;
         parent.add(kind.farMesh);
         if (furthest) {
-          kind.furthestMesh = emptyMesh(furthest, material, count, colors);
+          kind.furthestMesh = emptyMesh(shareCorners(furthest, material), material, count, colors);
           kind.furthestMesh.receiveShadow = true;
           parent.add(kind.furthestMesh);
         }
@@ -535,7 +580,7 @@ export function createScatter(parent) {
       if (!count) return;
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       const { center, radius } = geometry.boundingSphere;
-      const mesh = emptyMesh(geometry, material, most, true);
+      const mesh = emptyMesh(shareCorners(geometry, material), material, most, true);
       mesh.receiveShadow = true;
       parent.add(mesh);
       kinds.push({

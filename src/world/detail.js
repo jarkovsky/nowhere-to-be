@@ -259,6 +259,8 @@ export function foliageMaterial(kind, range = 0, crop = null) {
   const smooth = grass || kind === 'crowns';
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !smooth, name: kind });
   material.defines = { [grass ? 'SWAY_GRASS' : 'SWAY_TREES']: '' };
+  // Trees have more corners in the picture than anything else (see shading.js).
+  if (!grass) material.defines.MANY_CORNERS = '';
   if (range) material.defines.GRASS_RANGE = range.toFixed(1);
   if (crop) material.defines.CROP_SPAN = '';
   else materials.set(key, material);
@@ -272,7 +274,7 @@ export function foliageMaterial(kind, range = 0, crop = null) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\nvarying vec3 vFoliage;\nvarying float vFoliageHeight;',
+        `#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\n${FOLIAGE_AT}\nvarying float vFoliageHeight;`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FOLIAGE_DETAIL}`);
   };
@@ -285,10 +287,21 @@ export const TINTED_COLOR = THREE.ShaderChunk.color_vertex.replace(
   'vColor.xyz *= mix( vec3( 1.0 ), instanceColor.xyz, tinted );',
 );
 
+/** Where the leaves are, for a dot of the picture: handed on, or worked out for trees (see shading.js). */
+const FOLIAGE_AT = /* glsl */ `
+  #if defined( MANY_CORNERS ) && defined( USE_FOG )
+    #define vFoliage ( cameraPosition + vFogOffset )
+  #else
+    varying vec3 vFoliage;
+  #endif
+`;
+
 const SWAY_PARS = /* glsl */ `
   uniform float swayTime;
   attribute float tinted;
-  varying vec3 vFoliage;
+  #if ! defined( MANY_CORNERS ) || ! defined( USE_FOG )
+    varying vec3 vFoliage;
+  #endif
   varying float vFoliageHeight;
   #ifdef CROP_SPAN
     uniform float cropCut;
@@ -331,7 +344,9 @@ const SWAY_VERTEX = /* glsl */ `
     rel.y *= cos( fall );
     mvPosition.xyz = root + rel;
   #endif
-  vFoliage = mvPosition.xyz;
+  #if ! defined( MANY_CORNERS ) || ! defined( USE_FOG )
+    vFoliage = mvPosition.xyz;
+  #endif
   vFoliageHeight = position.y;
   mvPosition = modelViewMatrix * mvPosition;
   gl_Position = projectionMatrix * mvPosition;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cutTrample, growsTall, trampledAt, updateTrample } from '../src/world/trample.js';
+import { cutTrample, growsTall, trampleUniforms, trampledAt, updateTrample } from '../src/world/trample.js';
 
 /** A car like the off-roader, heading north (-Z) from (x, z) at `speed`. */
 const car = (x, z, speed = 7) => ({
@@ -81,4 +81,50 @@ test('what the car leaves far behind it is forgotten', () => {
   assert.equal(trampledAt(1.08, -14), 0, 'out of the window');
   updateTrample(1 / 60, [car(0, -30, 0)]);
   assert.equal(trampledAt(1.08, -14), 0, 'cleared when the window came back');
+});
+
+test('sent only what has changed, the graphics card has the same texture', () => {
+  const texture = Object.values(trampleUniforms())
+    .map(uniform => uniform.value)
+    .find(value => value?.isTexture);
+  const { data, width } = texture.image;
+  let card = new Uint8Array(data.length);
+  let bytes = 0;
+  let sends = 0;
+  const kept = { __webglTexture: {}, __version: -1 };
+  const gl = {
+    pixelStorei() {},
+    texSubImage2D(target, level, x, y, w, h, format, type, source, start) {
+      bytes += w * h * 4;
+      sends++;
+      for (let row = 0; row < h; row++) {
+        const at = ((y + row) * width + x) * 4;
+        card.set(source.subarray(start + row * width * 4, start + (row * width + w) * 4), at);
+      }
+    },
+  };
+  const renderer = { properties: { get: () => kept }, state: { bindTexture() {} }, getContext: () => gl };
+  // As three.js does before a frame is drawn: sends it whole when it has been told to.
+  const draw = () => {
+    if (texture.version === kept.__version) return;
+    card = Uint8Array.from(data);
+    kept.__version = texture.version;
+  };
+  const step = (dt, cars) => {
+    const before = sends;
+    updateTrample(dt, cars, undefined, renderer);
+    draw();
+    // Between one sending and the next the card's own lags a little behind.
+    if (sends > before) assert.equal(Buffer.compare(card, data), 0, `after ${sends} parts they are not the same`);
+  };
+  growsTall(0, 0, 200);
+  step(0.1, [car(0, 0)]);
+  step(0.1, [car(0, -0.5)]);
+  const whole = texture.version;
+  // Driving across the seam where the texture wraps round, then waiting for the stalks to rise again.
+  for (let z = 0; z > -140; z -= 7 / 60) step(1 / 60, [car(z / 3, z), car(20, -z)]);
+  for (let t = 0; t < 30; t += 0.05) step(0.05, [car(0, -140, 0)]);
+  assert.equal(texture.version, whole, 'it was sent whole again');
+  assert.ok(sends > 100, `${sends} parts sent`);
+  assert.ok(bytes / sends < 60000, `${Math.round(bytes / sends)} bytes at a time`);
 });

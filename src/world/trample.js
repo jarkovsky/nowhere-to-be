@@ -29,11 +29,7 @@ const BRUSH = { grass: 0.12, crop: 0.35 };
 const BRUSH_WIDTH = 0.35;
 /** Cars that bend the stalks as they push through: the player's and the friends following it. */
 export const TRAMPLERS = 3;
-/**
- * How often the texture is sent to the graphics card while the stalks are changing. It is sent
- * whole: sending parts of it makes three.js ask the graphics card for its settings, which waits
- * for everything it is drawing to finish.
- */
+/** How often the texture's changes are sent to the graphics card while the stalks are changing (see send). */
 const SEND = 1 / 20;
 /** How often it is sent while the stalks are only rising again, which is too slow to see sooner. */
 const RISE_SEND = 0.5;
@@ -59,6 +55,9 @@ const high = new Int16Array(SIZE).fill(-1);
 let fresh = true;
 let rising = false;
 let sent = 0;
+/** The columns along each row that have changed since the texture was last sent. */
+const from = new Int16Array(SIZE).fill(SIZE);
+const to = new Int16Array(SIZE).fill(-1);
 /** Where tall grass or a crop grows, in cells of the grid. */
 const tall = new Uint8Array(CELLS * CELLS);
 const middle = { x: Infinity, z: Infinity };
@@ -75,6 +74,12 @@ export const TRAMPLE = {
   window: { value: new THREE.Vector3(0, 0, SPAN) },
   cars: { value: Array.from({ length: TRAMPLERS * 2 }, (_, i) => new THREE.Vector4(0, 0, 0, i % 2 ? -1e5 : 1)) },
 };
+
+/** Marks the columns `a` to `b` of a row as changed. */
+function changed(row, a, b) {
+  if (a < from[row]) from[row] = a;
+  if (b > to[row]) to[row] = b;
+}
 
 const mod = n => ((n % SIZE) + SIZE) % SIZE;
 
@@ -122,6 +127,7 @@ function press(x, z, fx, fz, ahead, behind, half, amount, wx, wz, force = false)
         low[row] = Math.min(low[row], column);
         high[row] = Math.max(high[row], column);
       }
+      changed(row, column, column);
       fresh = true;
     }
   }
@@ -139,6 +145,8 @@ function follow(x, z) {
       for (let column = gone ? 0 : low[row]; column <= (gone ? SIZE - 1 : high[row]); column++) {
         if (gone || ax + mod(column - ax) !== bx + mod(column - bx)) empty((row * SIZE + column) * 4);
       }
+      if (gone) changed(row, 0, SIZE - 1);
+      else if (high[row] >= 0) changed(row, low[row], high[row]);
       if (gone) [low[row], high[row]] = [SIZE, -1];
     }
   }
@@ -164,6 +172,7 @@ function rise(dt) {
       else empty(k);
     }
     rising = true;
+    changed(row, low[row], high[row]);
     [low[row], high[row]] = [lo, hi];
   }
 }
@@ -231,11 +240,55 @@ export function trampledAt(x, z) {
 }
 
 /**
+ * Sends the texture's changes to the graphics card: the rows that have changed, as far along as they
+ * have, a few kilobytes of the megabyte it takes up. It is done here rather than by three.js, which
+ * to send a part of a texture asks the graphics card for its settings, and that waits for everything
+ * it is drawing to finish. Until three.js has sent it whole for the first time, it is left to it.
+ */
+function send(renderer) {
+  const handle = renderer?.properties.get(texture).__webglTexture;
+  if (!handle || texture.version !== renderer.properties.get(texture).__version) {
+    texture.needsUpdate = true;
+  } else {
+    const gl = renderer.getContext();
+    renderer.state.bindTexture(gl.TEXTURE_2D, handle);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, SIZE);
+    // Rows one after another go together, as wide as the widest of them.
+    for (let row = 0; row < SIZE; row++) {
+      if (to[row] < 0) continue;
+      const first = row;
+      let [a, b] = [SIZE, -1];
+      for (; row < SIZE && to[row] >= 0; row++) [a, b] = [Math.min(a, from[row]), Math.max(b, to[row])];
+      const [width, height] = [b - a + 1, row - first];
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        a,
+        first,
+        width,
+        height,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        data,
+        (first * SIZE + a) * 4,
+      );
+    }
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+  }
+  from.fill(SIZE);
+  to.fill(-1);
+}
+
+/**
  * Presses the stalks down under the cars (see `pressTrample`), the first of them the player's,
  * which the window follows, and lets them rise again. Each car also has its height `y`, for
- * the shaders to bend the stalks ahead of it. `cropAt(x, z)` says where a crop stands.
+ * the shaders to bend the stalks ahead of it. `cropAt(x, z)` says where a crop stands. Given the
+ * `renderer` that draws them, only what has changed is sent to the graphics card.
  */
-export function updateTrample(dt, cars, cropAt = () => false) {
+export function updateTrample(dt, cars, cropAt = () => false, renderer = null) {
   if (cars[0]) follow(cars[0].x, cars[0].z);
   rise(dt);
   for (let n = 0; n < TRAMPLERS; n++) {
@@ -256,7 +309,7 @@ export function updateTrample(dt, cars, cropAt = () => false) {
   // Sent a little behind the car is enough, and right away once the window has moved.
   sent += dt;
   if ((fresh && sent >= SEND) || (rising && sent >= RISE_SEND)) {
-    texture.needsUpdate = true;
+    send(renderer);
     fresh = rising = false;
     sent = 0;
   }

@@ -7,13 +7,23 @@ const loaded = Promise.all([import('./game.js'), import('./world/compiled.js')])
 
 /**
  * The browser's sound, which can take a moment to wake the first time, with the page able to do
- * nothing else meanwhile: so it is woken once the picture is up and while the files are on their
- * way, rather than as the game is played. It stays silent until then (see audio.js).
+ * nothing else meanwhile. Where the browser can, it is made without the speakers and given them
+ * afterwards, which holds nothing up. It is woken once the picture is up and while the files are on
+ * their way, rather than as the game is played, and stays silent until then (see audio.js).
  */
-function wakeAudio() {
+async function wakeAudio() {
   try {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
-    return AudioContext ? new AudioContext() : null;
+    if (!AudioContext) return null;
+    if (!AudioContext.prototype.setSinkId) return new AudioContext();
+    const context = new AudioContext({ sinkId: { type: 'none' } });
+    try {
+      await context.setSinkId('');
+      return context;
+    } catch {
+      context.close();
+      return new AudioContext();
+    }
   } catch {
     return null;
   }

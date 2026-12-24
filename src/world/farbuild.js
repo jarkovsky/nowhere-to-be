@@ -354,7 +354,7 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;
         one.ground.update(eye);
-        one.parts.scatter.update(eye, sun, camera);
+        one.parts.scatter.update(eye, null, camera);
         for (const { group, sphere, sight, rest, result } of one.parts.places) {
           const distance = Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius;
           group.visible = distance < sight && !lostInHaze(sphere);

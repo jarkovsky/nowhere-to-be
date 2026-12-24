@@ -79,7 +79,8 @@ import {
 import { SHADOW_LAYER } from './world/scatter.js';
 import { buildSceneryInSlices, trailPostSpots } from './world/scenery.js';
 import { createSecrets } from './world/secrets.js';
-import { giveDepthShadows } from './world/shadows.js';
+import './world/shading.js';
+import { castIntoView, giveDepthShadows } from './world/shadows.js';
 import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
 import { createSurfaces } from './world/surfaces.js';
 import { updateTrample } from './world/trample.js';
@@ -146,7 +147,7 @@ function createLights(scene) {
   Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
   sun.shadow.normalBias = 0.06;
   sun.shadow.bias = -0.0002;
-  // The trees and rocks cast their shadows from copies that only the sun's shadow camera sees.
+  // Three.js asks the main camera about shadows too, so the copies of trees and rocks on this layer cast none (see scatter.js).
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(ambient, sun, sun.target);
   return { ambient, sun };
@@ -171,6 +172,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const hazed = [];
   const { ambient, sun } = createLights(scene);
   giveDepthShadows(renderer, sun, 2048);
+  castIntoView(renderer, sun);
 
   const journal = createJournal(readStorage());
   const sound = createAudio(audio);
@@ -1659,7 +1661,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     trampler.heading = state.heading;
     trampler.speed = state.speed;
     trampler.wheels = car.spec.wheels;
-    updateTrample(dt, [trampler, ...friends.tramplers()], landmarks.cropAt);
+    updateTrample(dt, [trampler, ...friends.tramplers()], landmarks.cropAt, renderer);
 
     if (mode === 'title') updateIntroShot(clock);
     chase.update(dt, carView(), cameraOptions());
