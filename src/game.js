@@ -233,6 +233,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       unhitch: () => towJobs.letDown() || letGoOfTrailer(trailers.set),
       unload: () => putLoadDown(),
       beacon: toggleBlue,
+      siren: toggleSiren,
       camp: stayTheNight,
       home: homeFromMenu,
       sound: toggleSound,
@@ -423,14 +424,35 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (action === 'unhitch' && !towJobs.letDown()) letGoOfTrailer(trailers.set);
     if (action === 'unload') putLoadDown();
     if (action === 'blue') toggleBlue();
+    if (action === 'siren') toggleSiren();
     return true;
   }
 
-  /** A first responder's blue lamps, on or off; other vehicles have none. */
+  /** A first responder's blue lamps and its siren with them, on or off; other vehicles have none. */
   function toggleBlue() {
     if (mode !== 'driving' || !car.spec.blue) return;
     car.setBlue(!car.blue);
-    ui.setBeacon(true, car.blue);
+    sirenOn = car.blue;
+    ui.setBeacon(true, car.blue, sirenOn);
+  }
+
+  /** The siren alone, quiet or back again, while the blue lamps go on flashing. */
+  function toggleSiren() {
+    if (mode !== 'driving' || !car.blue) return;
+    sirenOn = !sirenOn;
+    ui.setBeacon(true, true, sirenOn);
+  }
+
+  /** The first responder of the traffic nearest the car, for its siren: { kind, distance }, or null. */
+  function passingSiren() {
+    let near = null;
+    for (const road of roads) {
+      const other = road.emergency();
+      if (!other) continue;
+      const distance = Math.hypot(other.x - state.x, other.z - state.z);
+      if (!near || distance < near.distance) near = { kind: other.kind, distance };
+    }
+    return near;
   }
 
   function toggleSound() {
@@ -641,7 +663,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   function honk() {
     if (clock - lastHonk < 0.5) return;
     lastHonk = clock;
-    sound.horn(insideTunnel(state.x, state.z), car.spec.voice?.horn);
+    // While the siren sounds, the horn changes its tone for a few seconds instead.
+    if (!sound.sirenHorn()) sound.horn(insideTunnel(state.x, state.z), car.spec.voice?.horn);
     // Pop-up lamps flip up and back down with it.
     car.wink();
     wildlife.hearHorn(state.x, state.z);
@@ -663,8 +686,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     ui.toast({ title: 'Rainbow paint', detail: 'Unlocked. Find it under Car in the menu.' });
   }
 
-  /** The vehicle the player drives. */
+  /** The vehicle the player drives, and whether its siren sounds while its blue lamps flash. */
   let driven = null;
+  let sirenOn = false;
   function applyChoices() {
     const { color, decorations, vehicle } = journal.get();
     // Another vehicle can't keep a trailer that was hitched to the last one: it stays where it hangs.
@@ -675,7 +699,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (vehicle !== driven) car.setBlue(false);
     driven = vehicle;
     car.customize(color, decorations, vehicle);
-    ui.setBeacon(Boolean(car.spec.blue), car.blue);
+    ui.setBeacon(Boolean(car.spec.blue), car.blue, sirenOn);
     fitRide(ride, vehicle, car.spec.wheels, car.size);
     hasTent = decorations.includes('tent');
     sound.setEngine(car.spec.voice?.engine, car.spec.voice?.diesel);
@@ -1417,8 +1441,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       const parking = stepParkUp(parkUp, responder, state, dt, wanted);
       if (parking === 'parked') {
         Object.assign(greeting, { flash: LAST_FLASH, toot: TOOT_BACK });
+        // The siren stops as it does.
+        sirenOn = false;
         car.setBlue(true);
-        ui.setBeacon(true, true);
+        ui.setBeacon(true, true, false);
       }
       if (greeting.flash > 0 && ((greeting.flash -= dt) <= 0 || parking === 'left')) {
         greeting.flash = 0;
@@ -1580,6 +1606,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     scenery.update(dt, camera, sun);
     landmarks.show(camera);
 
+    const siren = driving && car.blue && sirenOn && !parkUp.parked;
     sound.update({
       speed: driving ? state.speed : 0,
       throttle: driving ? state.throttle : 0,
@@ -1593,6 +1620,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       x: state.x,
       z: state.z,
       day: sky.day,
+      siren: siren ? driven : null,
+      echoing: siren && insideTunnel(state.x, state.z),
+      passing: driving && !siren ? passingSiren() : null,
     });
     // The helicopters and the plane share one engine sound: whichever is loudest.
     const rotor = [
@@ -1716,6 +1746,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         // A first responder's blue lamps, the base it is parked at and the village fire station.
         responder: {
           blue: car.blue,
+          siren: car.blue && sirenOn && !parkUp.parked,
           parked: parkUp.parked ? driven : null,
           fireStation: landmarks.fireStation(),
           monitor: Boolean(car.monitor),
@@ -1769,6 +1800,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       setBlue(on) {
         if (Boolean(on) !== car.blue) toggleBlue();
         return car.blue;
+      },
+      /** Quiets the siren or brings it back while the blue lamps flash, as its button does. */
+      setSiren(on) {
+        if (Boolean(on) !== sirenOn) toggleSiren();
+        return car.blue && sirenOn;
       },
       /** Asks for the car on the tow truck's wheel-lift to be set down, as its button does. */
       letDown: () => towJobs.letDown(),

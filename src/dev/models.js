@@ -16,6 +16,7 @@ import {
   offRoader,
   pickup,
   policeCar,
+  rapidResponse,
   saloon,
   tanker,
 } from '../vehicles/traffic.js';
@@ -87,6 +88,7 @@ const NAMES = {
   police: 'Police car',
   ambulance: 'Ambulance',
   fireengine: 'Fire engine',
+  rv: 'Rapid-response car',
 };
 
 /** The garage's vehicles as the player drives them, in a paint, with roof items, and the lamps on at `night`. */
@@ -287,6 +289,7 @@ export const MODELS = [
     ['tanker', 'Fuel tanker', tanker],
     ['delivery', 'Delivery van', deliveryVan],
     ['ambulance', 'Ambulance', ambulance],
+    ['rapidresponse', 'Rapid-response car', rapidResponse],
     ['fire', 'Fire engine', fireEngine],
     ['police', 'Police car', policeCar],
     ['army', 'Army off-roader', armyCar],

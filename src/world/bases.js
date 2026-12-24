@@ -35,8 +35,9 @@ export const BASES = [
     door: { x: NEWTOWN.policeBay.x, z: NEWTOWN.police.building.z1 + 2 },
     ...NEWTOWN.policeBay,
   },
+  // The rapid-response car sets out from the hospital too, and shares its bay.
   {
-    vehicles: ['ambulance'],
+    vehicles: ['ambulance', 'rv'],
     place: 'newtown-hospital',
     arrow: NEWTOWN.hospital.canopy.height + 1.9,
     door: { x: NEWTOWN.hospital.canopy.x0, z: NEWTOWN.ambulanceBay.z },

@@ -21,9 +21,9 @@ function memoryStorage() {
   return { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };
 }
 
-test('the police car, the ambulance and the fire engine are in the garage, last, and can be chosen', () => {
-  assert.deepEqual(VEHICLES.slice(-3), ['police', 'ambulance', 'fireengine']);
-  assert.deepEqual(RESPONDERS, ['police', 'ambulance', 'fireengine']);
+test('the police car, the ambulance, the fire engine and the rapid-response car are in the garage, last, and can be chosen', () => {
+  assert.deepEqual(VEHICLES.slice(-4), ['police', 'ambulance', 'fireengine', 'rv']);
+  assert.deepEqual(RESPONDERS, ['police', 'ambulance', 'fireengine', 'rv']);
   const storage = memoryStorage();
   const journal = createJournal(storage);
   journal.save({ color: 'berry' });
@@ -327,8 +327,11 @@ test('stopped in the ring at its base, a first responder parks up, and driving o
     assert.deepEqual(hold(park, vehicle, { x: base.x, z: base.z, speed: 6 }, 3), [], `${vehicle} drives through`);
     // Another vehicle stopped in the ring does not park either.
     assert.deepEqual(hold(park, 'offroader', { x: base.x, z: base.z, speed: 0 }, 3), []);
-    // Some other responder's base is not its own.
-    const other = RESPONDERS.find(name => name !== vehicle);
+    // Some other responder's base is not its own; the ambulance and the rapid-response car share the hospital.
+    const other = RESPONDERS.find(name => {
+      const theirs = baseOf(park.bases, name);
+      return Math.hypot(theirs.x - base.x, theirs.z - base.z) > BASE_RING;
+    });
     assert.deepEqual(hold(park, other, { x: base.x, z: base.z, speed: 0 }, 3), []);
     // Rolling to a stop near the edge of the ring, it parks.
     const at = { x: base.x + BASE_RING - 0.5, z: base.z, speed: 0.4 };

@@ -69,7 +69,10 @@ function parkedResponder(parts, model, at) {
       color,
       matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)),
     );
-  for (const x of [-model.lampX, model.lampX]) lens([...model.lampSize, 0.06], '#e6e1cf', x, model.lampY, model.lampZ);
+  if (model.lampShape) parts.add(model.lampShape, '#e6e1cf', matrix);
+  else
+    for (const x of [-model.lampX, model.lampX])
+      lens([...model.lampSize, 0.06], '#e6e1cf', x, model.lampY, model.lampZ);
   for (const [x, y, z, width = 0.36, height = 0.18, depth = 0.3] of model.beacons ?? []) {
     lens([width, height, depth], '#2f5fc4', x, y, z);
   }

@@ -29,6 +29,7 @@ const OFF_ROADERS = [
   'towtruck',
   'police',
   'fireengine',
+  'rv',
 ];
 const STEP = 1 / 60;
 

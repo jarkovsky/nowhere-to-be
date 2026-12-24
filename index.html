@@ -46,6 +46,52 @@
       .title-screen .play-button {
         opacity: 0;
       }
+      /* Where the play button will be, a ring goes round while the world is built, and a disc in the
+         button's colour grows in it as far as the building has got (see stage in title.js). Both only
+         move by transforms, which the browser keeps going while the page's script is busy. */
+      .loading {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        transition: opacity 0.4s ease;
+      }
+      .loading i {
+        grid-area: 1 / 1;
+        box-sizing: border-box;
+        border-radius: 50%;
+        will-change: transform;
+      }
+      .loading .track {
+        width: 100%;
+        height: 100%;
+        background: rgba(255, 247, 228, 0.55);
+      }
+      .loading .grown {
+        width: 100%;
+        height: 100%;
+        background: #e8813a;
+        transform: scale(0.3);
+        /* Slowly to there while the files are on their way; the stages then take it on. */
+        transition: transform 9s cubic-bezier(0.2, 0.7, 0.5, 1);
+      }
+      @starting-style {
+        .loading .grown {
+          transform: scale(0.05);
+        }
+      }
+      .loading .ring {
+        width: calc(100% + 22px);
+        height: calc(100% + 22px);
+        border: 7px solid rgba(255, 247, 228, 0.7);
+        border-top-color: #e8813a;
+        animation: go-round 1.3s linear infinite;
+      }
+      @keyframes go-round {
+        to {
+          transform: rotate(1turn);
+        }
+      }
       @keyframes drift {
         from {
           transform: scale(1.07) translateX(-1%);
@@ -54,6 +100,9 @@
       @media (prefers-reduced-motion: reduce) {
         .stage {
           animation: none;
+        }
+        .loading .ring {
+          animation-duration: 5s;
         }
       }
     </style>
@@ -80,12 +129,17 @@
 
     <main id="title-screen" class="title-screen">
       <h1 class="logo">Nowhere <span>to Be</span></h1>
-      <!-- Shown once the world is built and fading in. -->
-      <button id="play" class="play-button big" aria-label="Play" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M8.6 6.3v11.4a1.1 1.1 0 0 0 1.7.95l8.9-5.7a1.1 1.1 0 0 0 0-1.9l-8.9-5.7a1.1 1.1 0 0 0-1.7.95Z" />
-        </svg>
-      </button>
+      <div class="play-spot">
+        <div id="loading" class="loading" role="progressbar" aria-label="Loading">
+          <i class="track"></i><i class="grown"></i><i class="ring"></i>
+        </div>
+        <!-- Shown once the world is built and fading in. -->
+        <button id="play" class="play-button big" aria-label="Play" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8.6 6.3v11.4a1.1 1.1 0 0 0 1.7.95l8.9-5.7a1.1 1.1 0 0 0 0-1.9l-8.9-5.7a1.1 1.1 0 0 0-1.7.95Z" />
+          </svg>
+        </button>
+      </div>
       <p
         id="title-hint"
         class="title-hint"
@@ -120,6 +174,15 @@
           <path class="lens" d="M7.5 18v-5a4.5 4.5 0 0 1 9 0v5Z" />
           <path d="M5.5 20.5h13M7.5 18h9M7.5 18v-5a4.5 4.5 0 0 1 9 0v5" />
           <path class="rays" d="M12 2.8v2.6M4.9 5.9l1.8 1.8M19.1 5.9l-1.8 1.8M2.6 12.5h2.6M18.8 12.5h2.6" />
+        </svg>
+      </button>
+      <!-- The siren that sounds with them, as a horn: a tap quiets it, another brings it back. -->
+      <button id="siren" class="unhitch siren" aria-label="Siren" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="bell" d="M2.8 9.6v4.2l11 4V5.6Z" />
+          <path d="M6 15v2.2a2.2 2.2 0 0 0 4.4.4v-1" />
+          <path class="waves" d="M17.2 11.7h3.6M16.8 7.4l2.8-1.8M16.8 16l2.8 1.8" />
+          <path class="cross" d="M16.9 9.4l4.6 4.6M21.5 9.4l-4.6 4.6" />
         </svg>
       </button>
       <button id="wake" class="round-button wake" aria-label="Wake up" hidden>
