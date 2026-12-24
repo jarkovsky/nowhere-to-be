@@ -79,6 +79,7 @@ import {
 import { SHADOW_LAYER } from './world/scatter.js';
 import { buildSceneryInSlices, trailPostSpots } from './world/scenery.js';
 import { createSecrets } from './world/secrets.js';
+import { giveDepthShadows } from './world/shadows.js';
 import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
 import { createSurfaces } from './world/surfaces.js';
 import { updateTrample } from './world/trample.js';
@@ -139,7 +140,6 @@ function createLights(scene) {
   const ambient = new THREE.HemisphereLight('#eef5ee', '#788567', 1.8);
   const sun = new THREE.DirectionalLight('#fff0cc', 2.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
   sun.shadow.normalBias = 0.06;
   sun.shadow.bias = -0.0002;
@@ -165,6 +165,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // What the haze hides, left out of each frame while it is drawn (see hideLostInHaze in world/sight.js).
   const hazed = [];
   const { ambient, sun } = createLights(scene);
+  giveDepthShadows(renderer, sun, 2048);
 
   const journal = createJournal(readStorage());
   const sound = createAudio(audio);
@@ -1224,9 +1225,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // raise it again when they recover. Only while driving: the title screen and the night
   // at camp run at a deliberately lower rate, which must not be mistaken for slowness
   // (resizing the canvas there made the title screen flicker).
-  const perf = { average: 16, slow: 0, fast: 0 };
+  // A resolution that has proved too much is only tried again after a while, and each time it
+  // proves so again after twice as long, so the picture doesn't keep changing sharpness.
+  const perf = { average: 16, slow: 0, fast: 0, wait: 8 };
   function adaptResolution(frameMs, dt, targetFps) {
-    if (mode !== 'driving') {
+    if (targetFps < 60) {
       Object.assign(perf, { average: 1000 / targetFps, slow: 0, fast: 0 });
       return;
     }
@@ -1238,12 +1241,30 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (perf.slow > 2 && pixelRatio > 0.75) {
       pixelRatio = Math.max(0.75, pixelRatio - 0.25);
       perf.slow = 0;
+      perf.wait = Math.min(600, perf.wait * 2);
       resize();
-    } else if (perf.fast > 8 && pixelRatio < best) {
+    } else if (perf.fast > perf.wait && pixelRatio < best) {
       pixelRatio = Math.min(best, pixelRatio + 0.25);
       perf.fast = 0;
       resize();
     }
+  }
+
+  // While driving, a view that has stood still for a few seconds with nobody touching anything is
+  // drawn at half the rate, which saves half of what it costs. It is back at the first touch.
+  const RESTING = 4;
+  const rest = { seconds: 0, eye: new THREE.Vector3(), facing: new THREE.Quaternion() };
+  const stir = () => (rest.seconds = 0);
+  for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel'])
+    window.addEventListener(type, stir, { capture: true, passive: true });
+  /** Called once the camera has been placed for a frame. */
+  function watchForRest(dt) {
+    const { eye, facing } = rest;
+    rest.seconds += dt;
+    if (eye.distanceTo(camera.position) < 0.002 && Math.abs(facing.dot(camera.quaternion)) > 1 - 1e-7) return;
+    stir();
+    eye.copy(camera.position);
+    facing.copy(camera.quaternion);
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1275,7 +1296,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     requestAnimationFrame(frame);
     const frameMs = now - lastFrame;
     // 60 fps is plenty; idle scenes run at 30. High refresh screens skip frames.
-    const targetFps = mode === 'driving' ? 60 : 30;
+    const targetFps = mode === 'driving' && rest.seconds < RESTING ? 60 : 30;
     if (!UNCAPPED && frameMs < 1000 / targetFps - 4) return;
     lastFrame = now;
     const dt = Math.min(frameMs / 1000, 0.05);
@@ -1288,9 +1309,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         car.animate(now / 1000);
         updateTent(dt, 1 - atmosphere.getState().day);
         chase.update(dt, carView(), cameraOptions());
+        scenery.update(0, camera, sun);
         landmarks.show(camera);
         renderer.render(scene, camera);
       } else if (needsRender) {
+        // The window may have changed its shape, and what is in view with it.
+        scenery.update(0, camera, sun);
         renderer.render(scene, camera);
       }
       needsRender = false;
@@ -1612,6 +1636,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
     if (mode === 'title') updateIntroShot(clock);
     chase.update(dt, carView(), cameraOptions());
+    watchForRest(dt);
     // A place far from the start that the camera has come near is built at once, if it is still waiting.
     if (later.count()) later.near(camera.position.x, camera.position.z);
     farLands.near(camera.position.x, camera.position.z);
@@ -1691,8 +1716,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const behindView = createChaseCamera(behind, { occluders: landmarks.occluders, groundHeight: aboveGround });
   behindView.setMode('chase');
   behindView.snap(carView(), cameraOptions());
+  scenery.update(0, behind, sun);
   landmarks.show(behind);
   renderer.render(scene, behind);
+  scenery.update(0, camera, sun);
   landmarks.show(camera);
   renderer.render(scene, camera);
   canPlay = true;
