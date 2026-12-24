@@ -223,6 +223,8 @@ export function createCargoWorld(scene, { sample = drivingHeight, onLand = () =>
   const world = {
     cargo,
     colliders,
+    /** The loads themselves (see core/cargo.js). */
+    set: cargo,
     get cap() {
       return cargo.cap;
     },
@@ -277,8 +279,8 @@ export function createCargoWorld(scene, { sample = drivingHeight, onLand = () =>
       if (cargo.transfer || cargo.unloading) return null;
       return carriers.find(carrier => carrier.load && carrier.place)?.load.kind ?? null;
     },
-    update(dt, car, carriers, { active = true, clear, others = [] } = {}) {
-      stepCargo(cargo, dt, car, carriers, { active, clear });
+    update(dt, car, carriers, { active = true, clear, others = [], eased = true } = {}) {
+      stepCargo(cargo, dt, car, carriers, { active, clear, eased });
       const transfer = cargo.transfer;
       const moving = transfer ? progress(transfer, transfer.time) : null;
       if (transfer !== landingOf) landedBefore = 0;

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createObstacleIndex, penetration } from '../src/core/collision.js';
+import { CRUISE_SPEEDS } from '../src/core/driving.js';
 import {
   ICE_HULL,
   allAboard,
@@ -15,16 +16,19 @@ import {
   walls,
 } from '../src/core/ferry.js';
 import { VEHICLES } from '../src/core/journal.js';
+import { easeDown } from '../src/core/hitch.js';
 import { createRide, fitRide, stepRide } from '../src/core/ride.js';
 import { runToEnd } from '../src/core/slices.js';
 import { createTrailerState, stepTrailer, swingClear } from '../src/core/trailer.js';
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld, surfaceUnder } from '../src/world/drivable.js';
 import { createFerry as createFerries, ferryRoutes } from '../src/world/ferry.js';
-import { behindIceCoast } from '../src/world/frozensea.js';
 import { hullAt, icebreakerModel } from '../src/world/icebreaker.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import { FROZENSEA, GRAVEL_HALF_WIDTH, ROCKTOWN, TRACKS, insideFence, winterness } from '../src/world/layout.js';
+import { lookOverHills } from '../src/world/hills.js';
+import { findLostInHaze, lookThroughHaze } from '../src/world/sight.js';
+import { createStops } from '../src/world/stops.js';
 import { createPath, headingOf } from '../src/world/path.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { FREEBOARD, placePlate, seaIceSlices } from '../src/world/seaice.js';
@@ -428,6 +432,50 @@ test('the icebreaker gives its deck as the other ferries do, with a place to sta
   }
 });
 
+test('on cruise with no pedal, every vehicle, with a trailer and without, comes to rest on the open foredeck by itself', () => {
+  const ferries = createFerries(new THREE.Scene(), { onHorn: () => {} });
+  for (const [at, quay] of [
+    [6, south.quay],
+    [7, north.quay],
+  ]) {
+    for (const name of VEHICLES) {
+      for (const towing of [false, true]) {
+        for (const speed of [CRUISE_SPEEDS[0], CRUISE_SPEEDS.at(-1)]) {
+          ferries.dock(at);
+          const p = inland(quay, 24);
+          const car = vehicleAt(name, p.x, p.z, quay.dock.heading, towing);
+          const stops = createStops(solid);
+          const { state } = car;
+          const size = { ...model.size };
+          const said = `${name} at ${speed} m/s${towing ? ' with a trailer' : ''} at ${at}`;
+          let [t, hit] = [0, 0];
+          for (; t < 40 && !ferries.holding(); t += STEP) {
+            car.dynamic.splice(0, car.dynamic.length, ...ferries.colliders);
+            const input = stops.guide({ cruise: true, cruiseSpeed: speed, steer: 0 }, state, STEP, {
+              deck: ferries.deck(),
+              length: towing ? TRAILER.length : 0,
+              size,
+              solids: ferries.colliders,
+              tows: towing,
+            });
+            stepRide(car.ride, input, STEP, car.world);
+            hit = Math.max(hit, state.impact);
+            easeDown(state, stops.cap(), STEP);
+            car.hang();
+            ferries.update(STEP, { player: state, corners: car.corners(), listener: state });
+          }
+          const { x, z, heading } = ferries.icebreaker;
+          const ahead = -((state.x - x) * Math.sin(heading) + (state.z - z) * Math.cos(heading));
+          assert.ok(ferries.holding(), `${said}: ${ahead.toFixed(1)} m ahead of the middle after ${t.toFixed(0)} s`);
+          assert.ok(Math.abs(ahead - 20) < 2.5, `${said}: stood ${ahead.toFixed(1)} m ahead of the middle`);
+          assert.ok(hit < 0.5, `${said}: ran into something at ${hit.toFixed(1)} m/s`);
+          assert.ok(ahead + size.front < ICE_HULL.halfLength, `${said}: its nose is inside the bow`);
+        }
+      }
+    }
+  }
+});
+
 test('the icebreaker sails bow first, turning only by the quays, and slowly enough to be gentle', () => {
   const ship = icebreaker();
   const from = inland(south.quay, 30);
@@ -535,70 +583,175 @@ test('cracks run ahead of the bow, the plates break loose, tip and are pushed as
   assert.ok(FREEBOARD < ICE_HULL.deck - 0.5, 'the deck well over the ice');
 });
 
-test('nothing of the frozen sea is in the picture at the start, nor from the harbour or the rock town’s square', () => {
-  const names = ['seaice', 'iceharbour', 'iceshore', 'glacier', 'arcticwild'];
-  for (const name of names) assert.ok(landmarks.places[name], `${name} is a landmark of its own`);
+const looking = new THREE.Frustum();
+const placed = new THREE.Matrix4();
+/** What of `objects` and the landmarks is drawn from `eye` looking at `at`, as the game leaves out what can't be seen. */
+function drawnFrom(eye, at, objects = []) {
   const camera = new THREE.PerspectiveCamera(58, 1180 / 820, 0.5, 6000);
-  for (const [x, z] of [
-    [0, 0],
-    [ROCKTOWN.square.x, ROCKTOWN.square.z],
-  ]) {
-    for (let k = 0; k < 8; k++) {
-      const angle = (k / 8) * Math.PI * 2;
-      const y = drivingHeight(x, z) + 6;
-      camera.position.set(x, y, z);
-      camera.lookAt(x + Math.sin(angle) * 100, y - 4, z + Math.cos(angle) * 100);
-      camera.updateMatrixWorld();
-      landmarks.show(camera);
-      for (const name of names) assert.equal(landmarks.places[name].shown, false, `${name} from ${x}, ${z}`);
-    }
-  }
-  // Nor is the ship, tied up at either quay, but it is from the quays, the way down to it and the lookout.
+  camera.position.set(eye.x, eye.y, eye.z);
+  camera.lookAt(at.x, at.y, at.z);
+  camera.updateMatrixWorld();
+  lookOverHills(eye);
+  lookThroughHaze(0.0012, camera);
+  landmarks.show(camera);
+  const lost = [];
+  for (const group of objects) if (group.isGroup && group.visible) findLostInHaze(group, lost);
+  landmarks.findLostInHaze(lost);
+  looking.setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+  );
+  return object => object.visible && !lost.includes(object) && looking.intersectsObject(object);
+}
+
+const ICY = ['seaice', 'farice', 'iceharbour', 'iceshore', 'glacier', 'arcticwild'];
+/** The ferries in a world of their own, with the model of the icebreaker as `ship`. */
+function shipInView(at) {
   const world = new THREE.Group();
   const ferries = createFerries(world, { onHorn: () => {} });
-  const ship = eye => {
-    ferries.update(STEP, { listener: { ...eye, y: 60 } });
-    const { x, z } = ferries.icebreaker;
-    return world.children.find(o => o.position.x === x && o.position.z === z).visible;
-  };
+  ferries.dock(at);
+  ferries.update(STEP, { listener: south.quay });
+  const hull = ferries.icebreaker;
+  return { ferries, hull, ship: world.children.find(o => o.position.x === hull.x && o.position.z === hull.z) };
+}
+/** Every mesh of the frozen sea and of the ship that may be in the picture, each with its name. */
+function* icyMeshes(ship) {
+  const meshes = [];
+  for (const name of ICY) landmarks.places[name].group.traverseVisible(o => o.isMesh && meshes.push([name, o]));
+  ship.traverseVisible(o => o.isMesh && meshes.push(['ship', o]));
+  yield* meshes;
+}
+
+test('nothing of the frozen sea is in the picture where the game starts', () => {
   for (const at of [6, 7]) {
-    ferries.dock(at);
-    for (const eye of [{ x: 0, z: 0 }, ROCKTOWN.square]) assert.equal(ship({ x: eye.x, z: eye.z }), false);
-    for (const { x, z } of [south.quay, north.quay]) assert.equal(ship({ x, z }), true, `at ${at}, from ${x}, ${z}`);
+    const { ship } = shipInView(at);
+    ship.updateMatrixWorld(true);
+    const eye = { x: 0, y: drivingHeight(0, 0) + 6, z: 0 };
+    for (let k = 0; k < 8; k++) {
+      const angle = (k / 8) * Math.PI * 2;
+      const drawn = drawnFrom(eye, { x: Math.sin(angle) * 100, y: eye.y - 4, z: Math.cos(angle) * 100 }, [ship]);
+      const seen = [...icyMeshes(ship)].filter(
+        ([name, mesh]) => (landmarks.places[name]?.shown ?? true) && drawn(mesh),
+      );
+      assert.deepEqual(
+        seen.map(([name]) => name),
+        [],
+        `way ${k}, the ship at ${at}`,
+      );
+    }
   }
-  ferries.dock(6);
-  for (const s of [0, south.descent.from]) {
-    const { x, z } = south.road.at(s);
-    assert.equal(ship({ x, z }), true, `from the road at ${s}`);
-  }
-  ferries.dock(7);
-  assert.equal(ship({ x: north.lookout.x, z: north.lookout.z }), true);
 });
 
-test('what the coast’s mountains hide from the northern shore is left out of the picture there, and only that', () => {
-  const height = (x, z) => Math.max(terrainHeight(x, z), waterLevel(x, z));
-  for (const [x, z] of [north.lookout, north.loop.at(120), north.loop.at(300), north.iceWay.at(80)].map(p => [
-    p.x,
-    p.z,
-  ])) {
-    const eye = { x, y: terrainHeight(x, z) + 7, z };
-    let hidden = 0;
-    for (let px = 500; px < 1500; px += 50) {
-      for (let pz = -1500; pz < 400; pz += 50) {
-        const top = height(px, pz) + 25;
-        if (!behindIceCoast(eye, { x: px, y: top - 20, z: pz }, 20)) continue;
-        hidden++;
-        // Somewhere along the way to it the ground stands higher than the line to its top.
-        const far = Math.hypot(px - x, pz - z);
-        let blocked = false;
-        for (let d = 20; d < far - 20 && !blocked; d += 10) {
-          const t = d / far;
-          blocked = terrainHeight(x + (px - x) * t, z + (pz - z) * t) > eye.y + (top - eye.y) * t;
+test('nothing of the ice, the ship or the animals is left out of the picture while it can be seen, from the deck or from up in the air', () => {
+  const point = new THREE.Vector3();
+  const up = (x, z, height) => ({ x, y: Math.max(drivingHeight(x, z), level) + height, z });
+  const middle = lane.at(lane.length / 2);
+  for (const [at, eyes] of [
+    [6, [up(south.quay.x, south.quay.z, 14), up(1210, -360, 9), up(1210, -360, 40), up(1180, 420, 40)]],
+    [7, [up(north.quay.x, north.quay.z, 14), up(north.lookout.x, north.lookout.z, 7), up(middle.x, middle.z, 30)]],
+    [7, [up(middle.x - 300, middle.z, 120), up(ROCKTOWN.square.x, ROCKTOWN.square.z, 25)]],
+  ]) {
+    const { ship } = shipInView(at);
+    ship.updateMatrixWorld(true);
+    for (const eye of eyes) {
+      let seen = 0;
+      for (let k = 0; k < 8; k++) {
+        const angle = (k / 8) * Math.PI * 2;
+        const drawn = drawnFrom(
+          eye,
+          { x: eye.x + Math.sin(angle) * 100, y: eye.y - 12, z: eye.z + Math.cos(angle) * 100 },
+          [ship],
+        );
+        for (const [name, mesh] of icyMeshes(ship)) {
+          // The animals are too small to be made out from as far as the rest.
+          const far = name === 'arcticwild' ? 380 : 850;
+          const place = landmarks.places[name];
+          if ((place?.shown ?? true) && drawn(mesh)) continue;
+          const { position } = mesh.geometry.attributes;
+          for (let i = 0; i < position.count; i += Math.ceil(position.count / 40)) {
+            if (mesh.isInstancedMesh) (mesh.getMatrixAt(i % mesh.count, placed), point.setFromMatrixPosition(placed));
+            else point.fromBufferAttribute(position, i);
+            point.applyMatrix4(mesh.matrixWorld);
+            const distance = point.distanceTo(eye);
+            if (distance > far || !looking.containsPoint(point)) continue;
+            let hidden = false;
+            for (let d = 4; d < distance - 4 && !hidden; d += 4) {
+              const t = d / distance;
+              const [x, z] = [eye.x + (point.x - eye.x) * t, eye.z + (point.z - eye.z) * t];
+              hidden = terrainHeight(x, z) > eye.y + (point.y - eye.y) * t;
+            }
+            assert.ok(
+              hidden,
+              `${name} left out from ${eye.x.toFixed(0)}, ${eye.z.toFixed(0)}, ${distance.toFixed(0)} m off`,
+            );
+          }
         }
-        assert.ok(blocked, `${px}, ${pz} can be seen from ${x.toFixed(0)}, ${z.toFixed(0)}`);
+        for (const [name, mesh] of icyMeshes(ship)) if ((landmarks.places[name]?.shown ?? true) && drawn(mesh)) seen++;
       }
+      assert.ok(seen > 0, `some of it is seen from ${eye.x.toFixed(0)}, ${eye.z.toFixed(0)}`);
     }
-    assert.ok(hidden > 100, `${hidden} places hidden`);
   }
-  assert.ok(!behindIceCoast({ x: 0, y: 50, z: 0 }, { x: 800, y: 40, z: -900 }, 10), 'and nothing from anywhere else');
+});
+
+test('while they can be seen from the deck or from far off, the ship, the ice round her and the animals move every frame', () => {
+  const { ferries, hull, ship } = shipInView(6);
+  const car = { x: 0, z: 0, heading: 0, speed: 0 };
+  // The car goes along, standing on the foredeck.
+  const aboard = () => Object.assign(car, toWorld(hull, 0, -20), { heading: hull.heading });
+  const camera = new THREE.PerspectiveCamera(58, 1180 / 820, 0.5, 6000);
+  const ice = () =>
+    landmarks.places.seaice.group.children
+      .filter(o => o.name === 'ice')
+      .map(o => o.geometry.attributes.position.version);
+  const heads = () => {
+    const list = [];
+    landmarks.places.arcticwild.group.traverse(o => o.isInstancedMesh && list.push(...o.instanceMatrix.array));
+    return list;
+  };
+  const broken = [];
+  let gone = 0;
+  let clock = 0;
+  const step = () => {
+    aboard();
+    clock += STEP;
+    ferries.update(STEP, { player: car, corners: [car], listener: camera.position });
+    landmarks.update(STEP, 0, {
+      player: car,
+      icebreaker: hull,
+      onIceBreak: (distance, size) => broken.push({ clock, distance, size }),
+    });
+  };
+  const looks = {
+    deck: () => [toWorld(hull, 0, 6), 16, toWorld(hull, 0, -60)],
+    air: () => [{ x: hull.x - 380, z: hull.z + 60 }, 70, hull],
+  };
+  while (hull.s < 150 && clock < 120) {
+    camera.position.set(hull.x, level + 20, hull.z);
+    landmarks.show(camera);
+    step();
+  }
+  assert.ok(hull.speed > 5, 'she is on her way');
+  for (const [name, look] of Object.entries(looks)) {
+    let [still, idle, asleep] = [0, 0, 0];
+    for (let k = 0; k < 120; k++) {
+      const [eye, height, at] = look();
+      camera.position.set(eye.x, level + height, eye.z);
+      camera.lookAt(at.x, level, at.z);
+      lookOverHills(camera.position);
+      landmarks.show(camera);
+      const [was, x, z, before] = [ice(), hull.x, hull.z, k % 10 ? null : heads()];
+      step();
+      if (Math.hypot(hull.x - x, hull.z - z) < 0.01 || ship.position.x !== hull.x) still++;
+      if (ice().every((version, i) => version === was[i])) idle++;
+      if (!landmarks.places.seaice.shown) gone++;
+      const { shown, awake } = landmarks.places.arcticwild;
+      if (before && shown && awake && heads().every((v, i) => v === before[i])) asleep++;
+    }
+    assert.deepEqual([name, still, idle, asleep], [name, 0, 0, 0]);
+  }
+  assert.equal(gone, 0);
+  // What is heard breaking is what broke by the bow just then.
+  assert.ok(broken.length > 20, `${broken.length} floes broke`);
+  // Turning by the quay, her sides break a few as well.
+  for (const { distance, size } of broken) assert.ok(distance < 52 && size > 1 && size < 16, `${distance}, ${size}`);
+  assert.ok(broken.filter(({ distance }) => distance < 25).length > broken.length * 0.8);
 });

@@ -66,6 +66,56 @@ test('nothing is in the picture from further off than can be seen', () => {
   assert.ok(back > 0 && back < grid().length, `${back} drawn`);
 });
 
+test('whatever way the camera moves and turns, nothing in its view is missing', () => {
+  const group = new THREE.Group();
+  const scatter = createScatter(group);
+  // Well above the hills, which would hide some of them.
+  const items = grid().map(({ matrix }) => ({
+    matrix: matrix.clone().setPosition(matrix.elements[12], 400, matrix.elements[14]),
+  }));
+  // More kinds than are refilled in one frame, so that some have to wait their turn.
+  for (let k = 0; k < 6; k++) {
+    scatter.add({
+      geometry: new THREE.BoxGeometry(),
+      far: new THREE.SphereGeometry(),
+      near: 120,
+      items,
+      shadows: false,
+    });
+  }
+  const camera = new THREE.PerspectiveCamera(50, 1.44, 0.1, 1900);
+  const [frustum, view, spot] = [new THREE.Frustum(), new THREE.Matrix4(), new THREE.Vector3()];
+  let [x, z, heading, most] = [0, 0, 0, 0];
+  for (let frame = 0; frame < 400; frame++) {
+    // Driving fast and turning, with a jump and a sudden look round now and then.
+    x += 0.6 * Math.sin(heading);
+    z += 0.6 * Math.cos(heading);
+    heading += 0.03 * Math.sin(frame / 40);
+    if (frame % 90 === 89) heading += 2;
+    if (frame % 150 === 149) x += 120;
+    camera.position.set(x, 404, z);
+    camera.lookAt(x + Math.sin(heading), 403.9, z + Math.cos(heading));
+    scatter.update(camera.position, null, camera);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const inView = items.filter(({ matrix }) => frustum.containsPoint(spot.setFromMatrixPosition(matrix)));
+    const count = new Map();
+    const there = drawn(group);
+    for (const at of there) count.set(`${at.x},${at.z}`, (count.get(`${at.x},${at.z}`) ?? 0) + 1);
+    for (const { matrix } of inView) {
+      const times = count.get(`${matrix.elements[12]},${matrix.elements[14]}`);
+      assert.equal(
+        times,
+        6,
+        `frame ${frame}: ${times} of 6 kinds drawn at ${matrix.elements[12]}, ${matrix.elements[14]}`,
+      );
+    }
+    most = Math.max(most, there.length / 6);
+  }
+  // And a good part of what is out of its view is left out.
+  assert.ok(most < items.length * 0.7, `${most} of ${items.length} drawn`);
+});
+
 test('small things are only drawn near the camera', () => {
   const group = new THREE.Group();
   const scatter = createScatter(group);

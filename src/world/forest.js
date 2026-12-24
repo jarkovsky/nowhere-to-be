@@ -3,6 +3,7 @@
 import { BRIDGES, FOREST, OUTER_ROAD, RIVERS, TRACKS, inForest } from './layout.js';
 import { FOREST_CANAL_CUT, forestHold } from './heightfield.js';
 import { AXIS, heightField, terrainHeight, waterLevel } from './terrain.js';
+import { compiled } from './compiled.js';
 
 /** The square the forest changed the land in. */
 const BOX = {
@@ -91,7 +92,7 @@ export const forestByWay = (x, z, reach) => WAYS.some(({ path }) => path.isNear(
  * trail's steep pitch). They run on a few metres past the steep ground at either end, and stop
  * short of the ways that join, the bridges and the canal's walls.
  */
-export const FOREST_RAILS = (() => {
+function traceRails() {
   const OUT = 4.8;
   const STEEP = 0.7;
   const FALL = 3;
@@ -137,7 +138,10 @@ export const FOREST_RAILS = (() => {
     }
   }
   return lines;
-})();
+}
+
+/** The rails (see traceRails). Loaded on a page, where they were worked out ahead of time (see compiled.js), or worked out here. */
+export const FOREST_RAILS = compiled?.forestRails ?? traceRails();
 const RAIL_POSTS = FOREST_RAILS.flat();
 
 /** True inside the forest's fence, `margin` in from it. */

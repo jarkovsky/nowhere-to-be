@@ -67,6 +67,7 @@ export function buildRockFalls(group) {
         transparent: true,
         opacity: 0.88,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
       }),
     ),
   );

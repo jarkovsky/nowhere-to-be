@@ -47,6 +47,7 @@ import { addedLine, forestHold, gorgeHold, harbourHold, rocktownHold } from './h
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
 import { inMountains } from './layout.js';
+import { BORDER } from './landsite.js';
 
 /** The ground's colours have random numbers of their own, for the specks of variation in them. */
 const GROUND_SEED = 5339;
@@ -315,12 +316,14 @@ const CRAG = { dark: new THREE.Color('#596170'), pale: new THREE.Color('#8b909a'
  * ground is too steep for snow to lie, in bands that follow the height as layered rock does, so
  * that a cliff isn't streaked from top to bottom, with snow lying along the odd ledge. How steep
  * it is goes by the slope over a few grid points either way, so that the snow fades into the rock
- * at the foot of a cliff rather than ending in a row of teeth.
+ * at the foot of a cliff rather than ending in a row of teeth. It looks no further than the border,
+ * past which a far land's ground would be worked out for it.
  */
 function mountainsCrag(x, z, h, winter, out) {
   const reach = 9;
   const dx = (terrainHeight(x + reach, z) - terrainHeight(x - reach, z)) / (2 * reach);
-  const dz = (terrainHeight(x, z + reach) - terrainHeight(x, z - reach)) / (2 * reach);
+  const [north, south] = [Math.max(z - reach, -BORDER), z + reach];
+  const dz = (terrainHeight(x, south) - terrainHeight(x, north)) / (south - north);
   const broad = 1 / Math.sqrt(1 + dx * dx + dz * dz);
   const steep = smoothstep(broad, 0.84, 0.64);
   if (steep <= 0) return;

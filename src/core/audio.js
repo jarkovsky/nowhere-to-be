@@ -1,8 +1,11 @@
 // Every sound is a recording: the music, the nature sounds under it (nature.js), and the engine,
 // horns, animal calls, rain, tyres, splashes, bumps, rotors and wind (recorded.js). Each of the
-// last plays a synthesised stand-in, made here with Web Audio, until its file has loaded.
+// last plays a synthesised stand-in, made here with Web Audio, until its file has loaded. Only the
+// first responders' sirens (siren.js) and the icebreaker (shipsound.js) are always synthesised.
 import { createMusic } from './music.js';
 import { createLibrary, createNature } from './nature.js';
+import { createShipSound } from './shipsound.js';
+import { createSiren, passingShare } from './siren.js';
 import {
   PROMPT_FILES,
   RAIN_FILE,
@@ -52,6 +55,9 @@ const SURFACE_BEDS = {
   crop: { cutoff: 2600, gain: 0.008, bubbles: 0 },
 };
 
+/** How far off a pitch or a loudness may be, as a part of it, without being heard: a few hundredths of a semitone. */
+const UNHEARD = 0.002;
+
 /** `woken` is the browser's sound, woken already while the game loaded (see main.js), or null. */
 export function createAudio(woken = null) {
   let context;
@@ -65,6 +71,9 @@ export function createAudio(woken = null) {
   let rotor;
   let music;
   let nature;
+  let siren;
+  let farSiren;
+  let ship;
   let recorded;
   let recordedEngine;
   let rainLoop;
@@ -90,12 +99,14 @@ export function createAudio(woken = null) {
 
   /**
    * Glides a parameter towards `value` from `start`, as setTargetAtTime does, unless it is already
-   * gliding there with the same time constant: starting that glide again would sound the same.
+   * gliding there, or so near there that nobody could hear the difference, with the same time constant.
+   * Every new glide is one more thing for the browser's sound to work through, sixty times a second.
    */
   function glide(param, value, start, timeConstant) {
     let last = gliding.get(param);
     if (!last) gliding.set(param, (last = { value: NaN, timeConstant: NaN }));
-    if (last.value === value && last.timeConstant === timeConstant) return;
+    const same = Math.abs(value - last.value) <= Math.abs(value) * UNHEARD;
+    if (same && last.timeConstant === timeConstant) return;
     last.value = value;
     last.timeConstant = timeConstant;
     param.setTargetAtTime(value, start, timeConstant);
@@ -132,6 +143,8 @@ export function createAudio(woken = null) {
     echoSend.gain.value = 0;
     echoSend.connect(delay).connect(feedback).connect(delay);
     delay.connect(master);
+    siren = createSiren(context, master, delay);
+    farSiren = createSiren(context, master);
 
     noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
     const data = noise.getChannelData(0);
@@ -144,6 +157,7 @@ export function createAudio(woken = null) {
       last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
       deep[i] = last * 3.5;
     }
+    ship = createShipSound(context, master, { deep: rumble, noise });
     const loop = buffer => {
       const source = context.createBufferSource();
       source.buffer = buffer;
@@ -360,6 +374,9 @@ export function createAudio(woken = null) {
       return true;
     },
 
+    /** The horn while the car's siren sounds changes the siren for a few seconds. False if it is silent. */
+    sirenHorn: () => Boolean(playable() && siren.press()),
+
     /**
      * Lower for the lorry's big engine, higher for the racing cars'. 1 is the little off-roader.
      * A `diesel` from 0 to 1 gives it a slow, muffled chug: its thumps stand out more, the
@@ -407,6 +424,11 @@ export function createAudio(woken = null) {
         tone(110, now + k * 1.6, 1.2, { type: 'sawtooth', volume: 0.05 * level });
         tone(165, now + k * 1.6, 1.2, { type: 'sawtooth', volume: 0.025 * level });
       }
+    },
+
+    /** A floe `size` metres across breaks under the icebreaker's bow, `distance` metres off. */
+    iceBreaks(distance, size) {
+      if (playable()) ship.breaks(distance, size);
     },
 
     /**
@@ -493,10 +515,35 @@ export function createAudio(woken = null) {
     /**
      * Called every frame. `throttle` is 0 to 1; `rpm`, the engine's revs, if the driving knows
      * them, or else they follow the speed; `engineOn` is false when the car is parked (paused, or
-     * the night at camp), which lets the engine fall silent.
+     * the night at camp), which lets the engine fall silent. `siren` is the vehicle whose siren the
+     * car sounds, if it does, and `echoing` whether that is in a tunnel; `passing` is another one
+     * about on the road with its siren on, { kind, distance }. `icebreaker` is the icebreaker's hull,
+     * where it is and how fast it goes.
      */
-    update({ speed, throttle = 0, rpm: revs, engineOn = true, active, rain, blizzard = 0, x = 0, z = 0, day = 1 }) {
+    update({
+      speed,
+      throttle = 0,
+      rpm: revs,
+      engineOn = true,
+      active,
+      rain,
+      blizzard = 0,
+      x = 0,
+      z = 0,
+      day = 1,
+      siren: sounding = null,
+      echoing = false,
+      passing = null,
+      icebreaker = null,
+    }) {
       if (!context) return;
+      const heard = enabled && active && context.state === 'running';
+      siren.update(heard ? sounding : null, { echoing });
+      // One passing is faint and dull, and only near; the car's own drowns it.
+      const near = heard && !sounding && passing ? passingShare(passing.distance) : 0;
+      if (near > 0) farSiren.update(passing.kind, { share: near, bright: 700 + 1600 * near });
+      else farSiren.update(null);
+      ship.update(heard ? icebreaker : null, x, z);
       const now = context.currentTime;
       glide(master.gain, enabled && active ? 0.6 : 0, now, 0.15);
       music.update(enabled && active && musicOn);

@@ -276,15 +276,6 @@ export function layFrozenSea({ level, quay, line, ferryQuay, polygonDistance, in
     return Math.max(cove, coast);
   }
 
-  /**
-   * True where the ice harbour and the ship may come into view: east of the hills that hide them from the
-   * rock town, in the snow, or on the rock town's loop by the near end of the road out to them.
-   */
-  const inSight = (x, z) => {
-    const { x: rx, z: rz } = south.road.samples[0];
-    return x > 1230 || winter(x, z) > 0 || Math.hypot(x - rx, z - rz) < 280;
-  };
-
   return {
     level,
     /** How high the top of the thick ice is. */
@@ -301,20 +292,7 @@ export function layFrozenSea({ level, quay, line, ferryQuay, polygonDistance, in
     glacierOut,
     shoreX,
     winter,
-    inSight,
   };
-}
-
-/**
- * True if the mountains along the coast hide all that lies in a sphere from an `eye` on the northern
- * shore: the rock town and the lands beyond it, west of a line down the coast and no higher than the
- * mountains' tops.
- */
-export function behindIceCoast(eye, center, radius) {
-  if (eye.z > -1262 || eye.z < -1500 || eye.x < 1450 || eye.x > 1800 || eye.y > 90) return false;
-  const [east, south] = [center.x + radius, center.z + radius];
-  if (east > 1300 || center.z - radius < -1250 || eye.x - east < 0.42 * (south - eye.z)) return false;
-  return center.y + radius - eye.y < 0.2 * (Math.hypot(center.x - eye.x, center.z - eye.z) - radius);
 }
 
 /** Distance from a point to a box { x0, x1, z0, z1 }: 0 inside it. */

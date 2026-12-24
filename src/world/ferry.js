@@ -30,8 +30,10 @@ import {
   walls,
 } from '../core/ferry.js';
 import { createRandom, damp, smoothstep } from '../core/math.js';
+import { createRest } from '../core/resting.js';
 import { steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
+import { canoeCamper, convertible } from '../vehicles/outings.js';
 import { camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon } from '../vehicles/traffic.js';
 import { PartsBuilder } from './build.js';
 import { canvasTexture } from './landmarks/signs.js';
@@ -76,6 +78,8 @@ const CRUISE = 6.5;
 const CLEAR_OF_QUAY = 34;
 /** Further than this from the player, a car that has driven away is gone. */
 const GONE = 160;
+/** Further than this from the player, a ferry and its cars are lost in the haze or too small to be seen moving. */
+const WATCHED = 1000;
 /** How far round the middles of the circles along a friend's outline the friend reaches, near enough. */
 export const OUTLINE = 1.2;
 /** How far a bow visor turns up to open, in radians. */
@@ -83,9 +87,9 @@ const VISOR_UP = 1.45;
 
 /** The cars that come over on the ferry, a few at a time. */
 const PASSENGERS = [
-  saloon,
+  convertible,
   offRoader('#3f6e9c', 'kayaks'),
-  camperVan,
+  canoeCamper,
   deliveryVan,
   pickup,
   offRoader('#c9a13e', 'cans'),
@@ -326,8 +330,6 @@ export function ferryRoutes() {
       // Out on the open deck before its upperworks, with a view over the bow, a trailer behind and all.
       stand: -20,
       model: icebreakerModel,
-      // Hidden by the coast's hills from everywhere else, and from one end of its lane to the other 800 m off.
-      inSight: (eye, distance) => distance < 1000 && FROZENSEA.inSight(eye.x, eye.z),
       road: FROZENSEA.south.road,
       cars: [],
     },
@@ -522,7 +524,7 @@ function createRoute(scene, spec, onHorn) {
       onHorn(distance, 2);
     }
 
-    model.root.visible = ferry.shown && (!spec.inSight || spec.inSight(listener, distance));
+    model.root.visible = ferry.shown;
     model.root.position.set(ferry.x, ferry.y, ferry.z);
     model.root.rotation.set(ferry.pitch, ferry.heading, ferry.roll, 'YXZ');
     // Down, a ramp rests on the end of the quay's.
@@ -729,6 +731,10 @@ function createRoute(scene, spec, onHorn) {
     from: () => base + (ferry.phase === 'lowering' ? 1 - ferry.at : ferry.at),
     /** How far the ferry is from a point. */
     distance: (x, z) => Math.hypot(x - ferry.x, z - ferry.z),
+    /** Whether it, or a car driving away from it, is near enough to (x, z) for its moves to be seen. */
+    watchedFrom: (x, z) =>
+      Math.hypot(x - ferry.x, z - ferry.z) < WATCHED ||
+      passengers.some(p => p.mode === 'leaving' && Math.hypot(x - p.x, z - p.z) < WATCHED),
     getState: () => ({
       phase: ferry.phase,
       at: ferry.at,
@@ -766,6 +772,7 @@ function createRoute(scene, spec, onHorn) {
 export function createFerry(scene, { onHorn }) {
   const ferries = ferryRoutes().map(spec => createRoute(scene, spec, onHorn));
   const [fjord, island, gorge, icebreaker] = ferries;
+  const rests = ferries.map(() => createRest());
   const colliders = [];
   const points = [];
   let nearest = fjord;
@@ -773,10 +780,17 @@ export function createFerry(scene, { onHorn }) {
   return {
     /** Moves both ferries and their cars on by `dt` seconds (see createRoute's update). */
     update(dt, options) {
-      const { player = null } = options;
-      for (const ferry of ferries) ferry.update(dt, options);
-      if (player)
-        nearest = ferries.reduce((a, b) => (b.distance(player.x, player.z) < a.distance(player.x, player.z) ? b : a));
+      const { player = null, listener } = options;
+      ferries.forEach((ferry, i) => {
+        // Far off, a ferry sails on a few times a second (see core/resting.js).
+        const near = ferry.watchedFrom(listener.x, listener.z) || (player && ferry.watchedFrom(player.x, player.z));
+        const step = rests[i](dt, near);
+        if (step !== null) ferry.update(step, options);
+      });
+      if (player) {
+        for (const ferry of ferries)
+          if (ferry.distance(player.x, player.z) < nearest.distance(player.x, player.z)) nearest = ferry;
+      }
       colliders.length = 0;
       points.length = 0;
       for (const ferry of ferries) {

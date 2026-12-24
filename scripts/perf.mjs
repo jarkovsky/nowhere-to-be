@@ -2,15 +2,39 @@
 // `npm run perf`, or `npm run perf -- --phone` for a phone-sized screen with the processor
 // slowed down four times. It starts its own dev server. Frames aren't capped at 60 here,
 // so the frame rate shows how much room there is; "script" is the time spent each frame
-// in the game and in preparing the drawing, and "calls" and "triangles" are for the view
-// (not the shadows). With `-- --far` it then stands three more copies of every landmark far
-// out of sight, as a world four times the size would have, and measures a few places before
-// and after: a frame should cost the same, since what is out of sight is left out of it.
+// in the game and in preparing the drawing, "gpu" the time the graphics chip takes over a frame
+// where the browser can tell, and "calls" and "triangles" are for the view, with the shadows'
+// beside them. `-- --quick` measures a dozen places for a second each, which takes under a
+// minute, and `-- --only=lake,farm` only the places named. With `-- --far` it then stands three
+// more copies of every landmark far out of sight, as a world four times the size would have,
+// and measures a few places before and after: a frame should cost the same, since what is out
+// of sight is left out of it.
 import { chromium } from '@playwright/test';
 import { startServer } from './server.mjs';
 
 const phone = process.argv.includes('--phone');
 const far = process.argv.includes('--far');
+const quick = process.argv.includes('--quick');
+const only = process.argv
+  .find(arg => arg.startsWith('--only='))
+  ?.slice('--only='.length)
+  .split(',')
+  .map(name => name.trim());
+/** The places `--quick` measures: the start, and the costliest or most unlike each other of the rest. */
+const QUICK = [
+  'start',
+  'lake',
+  'farm',
+  'summit',
+  'winter river',
+  'lookout',
+  'rock town square',
+  'foothills village',
+  'mountains plateau',
+  'forest gorge',
+  'new town',
+  'harbour cranes',
+];
 const PLACES = [
   ['start', ''],
   ['lake', 'g.teleport(60, 30, 0.6)'],
@@ -63,6 +87,10 @@ const PLACES = [
     'mountain tunnel portal',
     'const a = L.VALLAVIK.arms[0]; const p = a.path.at(8); g.teleport(p.x, p.z, Math.atan2(a.dx, a.dz))',
   ],
+  ...['SWAMP', 'RAINFOREST', 'NORTHWOODS'].map(land => [
+    land.toLowerCase(),
+    `const p = L.${land}.road.at(L.${land}.entry + 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))`,
+  ]),
   ['rough trail', 'const p = L.ROUGH.path.at(60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   [
     'lookout',
@@ -214,10 +242,25 @@ const PLACES = [
   ['island cone', 'const p = L.ISLAND.coneWay.at(360); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
 ];
 
+const unknown = (only ?? []).filter(name => !PLACES.some(([place]) => place === name));
+if (unknown.length) {
+  console.error(`No such place: ${unknown.join(', ')}. The places are: ${PLACES.map(([name]) => name).join(', ')}.`);
+  process.exit(1);
+}
+const chosen = only ?? (quick ? QUICK : null);
+const places = chosen ? PLACES.filter(([name]) => chosen.includes(name)) : PLACES;
+const seconds = quick ? 1 : 3;
+
 const server = await startServer();
 const browser = await chromium.launch({
   channel: 'chrome',
-  args: ['--disable-gpu-vsync', '--disable-frame-rate-limit'],
+  args: [
+    '--disable-gpu-vsync',
+    '--disable-frame-rate-limit',
+    // To be told how long the graphics chip takes.
+    '--enable-webgl-developer-extensions',
+    '--enable-privileged-webgl-extension',
+  ],
 });
 try {
   const context = await browser.newContext(
@@ -251,9 +294,39 @@ try {
   await page.getByRole('button', { name: 'Play' }).click();
   // Cruise control keeps the car moving, so the scenery around it changes as it would.
   await page.keyboard.press('KeyE');
+  // Count what the shadows draw, which the renderer leaves out of its own count, and time the
+  // graphics chip over each frame.
+  await page.evaluate(() => {
+    const { renderer } = window.__game.debug;
+    const { info, shadowMap } = renderer;
+    const [render, renderShadows] = [renderer.render, shadowMap.render];
+    const cost = (window.__cost = { shadowCalls: 0, shadowTriangles: 0, gpu: [] });
+    shadowMap.render = (...args) => {
+      info.reset();
+      renderShadows.apply(shadowMap, args);
+      cost.shadowCalls = info.render.calls;
+      cost.shadowTriangles = info.render.triangles;
+    };
+    const gl = renderer.getContext();
+    const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    if (!timer) return;
+    const asked = [];
+    renderer.render = (...args) => {
+      while (asked.length && gl.getQueryParameter(asked[0], gl.QUERY_RESULT_AVAILABLE)) {
+        const query = asked.shift();
+        if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) cost.gpu.push(gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6);
+        gl.deleteQuery(query);
+      }
+      const query = gl.createQuery();
+      gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+      render.apply(renderer, args);
+      gl.endQuery(timer.TIME_ELAPSED_EXT);
+      asked.push(query);
+    };
+  });
   /** Goes to each of `places` in turn and prints what a frame costs there. */
   const measure = async places => {
-    console.log('place          fps   script ms   calls   triangles');
+    console.log('place                    fps  script ms  gpu ms  calls  triangles  shadow calls  shadow triangles');
     for (const [name, move] of places) {
       await page.evaluate(`(async () => {
         const L = await import('/src/world/layout.js');
@@ -262,35 +335,45 @@ try {
       })()`);
       await page.waitForTimeout(1000);
       const result = await page.evaluate(
-        () =>
+        seconds =>
           new Promise(resolve => {
-            window.__frames.length = 0;
+            const cost = window.__cost;
+            window.__frames.length = cost.gpu.length = 0;
             const start = performance.now();
             setTimeout(() => {
               const frames = [...window.__frames];
-              const seconds = (performance.now() - start) / 1000;
+              const took = (performance.now() - start) / 1000;
               const { calls, triangles } = window.__game.getState();
+              const gpu = cost.gpu.toSorted((a, b) => a - b)[cost.gpu.length >> 1];
               resolve({
-                fps: frames.length / seconds,
+                fps: frames.length / took,
                 script: frames.reduce((a, b) => a + b, 0) / frames.length,
+                gpu,
                 calls,
                 triangles,
+                shadowCalls: cost.shadowCalls,
+                shadowTriangles: cost.shadowTriangles,
               });
-            }, 3000);
+            }, seconds * 1000);
           }),
+        seconds,
       );
+      const thousands = count => `${Math.round(count / 1000)}k`;
       console.log(
         [
-          name.padEnd(12),
+          name.padEnd(22),
           result.fps.toFixed(0).padStart(5),
-          result.script.toFixed(2).padStart(11),
-          String(result.calls).padStart(7),
-          `${Math.round(result.triangles / 1000)}k`.padStart(11),
+          result.script.toFixed(2).padStart(10),
+          (result.gpu?.toFixed(2) ?? '-').padStart(7),
+          String(result.calls).padStart(6),
+          thousands(result.triangles).padStart(10),
+          String(result.shadowCalls).padStart(13),
+          thousands(result.shadowTriangles).padStart(17),
         ].join(' '),
       );
     }
   };
-  await measure(PLACES);
+  await measure(places);
   if (far) {
     // A few places again, so the two sets of numbers are taken one straight after the other.
     const again = PLACES.slice(1, 5);

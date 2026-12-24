@@ -105,8 +105,8 @@ class Boulder {
 /**
  * The boulders that tyres can ride over. `groundAt(x, z)` is the bare ground. A boulder's `climb`
  * is how high its top stands above the ground at its middle; those no higher than `limit` are
- * kept, in a cell index, and the rest are left to be solid. Nothing stands further than `half`
- * from the middle of the world. A flag for each cell says at once whether any boulder reaches it.
+ * kept, in a cell index, and the rest are left to be solid. Within `half` of the middle of the
+ * world, where nearly all of them are, a flag for each cell says at once whether any boulder reaches it.
  */
 export class BoulderField {
   constructor(groundAt, limit, half) {
@@ -148,11 +148,10 @@ export class BoulderField {
     const { half, across } = this;
     for (let cx = Math.floor((boulder.x0 + half) / CELL); cx <= Math.floor((boulder.x1 + half) / CELL); cx++) {
       for (let cz = Math.floor((boulder.z0 + half) / CELL); cz <= Math.floor((boulder.z1 + half) / CELL); cz++) {
-        if (cx < 0 || cz < 0 || cx >= across || cz >= across) continue;
         const key = cellKey(cx, cz);
         if (!this.cells.has(key)) this.cells.set(key, []);
         this.cells.get(key).push(boulder);
-        this.reached[cx * across + cz] = 1;
+        if (cx >= 0 && cz >= 0 && cx < across && cz < across) this.reached[cx * across + cz] = 1;
       }
     }
     return climb;
@@ -162,9 +161,10 @@ export class BoulderField {
   topAt(x, z) {
     const cx = Math.floor((x + this.half) / CELL);
     const cz = Math.floor((z + this.half) / CELL);
-    if (cx < 0 || cz < 0 || cx >= this.across || cz >= this.across || this.reached[cx * this.across + cz] === 0)
-      return -Infinity;
+    const flagged = cx >= 0 && cz >= 0 && cx < this.across && cz < this.across;
+    if (flagged && this.reached[cx * this.across + cz] === 0) return -Infinity;
     const list = this.cells.get(cellKey(cx, cz));
+    if (!list) return -Infinity;
     let top = -Infinity;
     for (const boulder of list) {
       if (x < boulder.x0 || x > boulder.x1 || z < boulder.z0 || z > boulder.z1) continue;

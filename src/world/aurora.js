@@ -109,6 +109,7 @@ export function createAurora(scene) {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       fog: false,
     });
     const mesh = new THREE.Mesh(curtainGeometry(curtain), material);

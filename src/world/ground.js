@@ -10,6 +10,7 @@
 // narrow skirt hanging down from its edges to hide the gaps.
 import * as THREE from 'three';
 import { groundMaterial } from './detail.js';
+import { groundBehindHills } from './hills.js';
 import { gridNormal } from './groundcolor.js';
 import { SEA, coastAt } from './layout.js';
 import { SIGHT, haze, lostInHaze } from './sight.js';
@@ -32,8 +33,13 @@ const STEP = 4;
 /** A camera that has moved this far at once has jumped, and every tile is redrawn for it there and then. */
 const JUMP = 60;
 
-const CELLS = GRID - 1;
-const height = (ix, iz) => heights[iz * GRID + ix];
+/**
+ * A grid of ground to draw: where its lines run each way, `xs` and `zs`, how many `columns` it has,
+ * its `heights`, and which way it faces at a point, `normal(ix, iz, out)`. This is the world's own;
+ * each far land has one like it (see farfields.js).
+ */
+const WORLD = { xs: AXIS, zs: AXIS, columns: GRID, heights, normal: gridNormal };
+const heightOn = (grid, ix, iz) => grid.heights[iz * grid.columns + ix];
 
 /**
  * The corners of triangle `t` (0 or 1) of the cell at (ix, iz) that is `stride` grid lines
@@ -49,11 +55,11 @@ function corners(ix, iz, stride, t) {
  * Splits the cells along one axis into tile spans, each within a run of equal-sized cells and
  * within one band of the grid, so every span starts and ends on a multiple of four grid lines.
  */
-function tileSpans() {
+function tileSpans(lines, bands = []) {
   const runs = [];
-  const starts = new Set(GRID_BANDS.map(band => band.start));
-  for (let i = 0; i < CELLS; i++) {
-    const size = AXIS[i + 1] - AXIS[i];
+  const starts = new Set(bands.map(band => band.start));
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const size = lines[i + 1] - lines[i];
     const run = runs.at(-1);
     if (run && Math.abs(run.size - size) < 1e-6 && !starts.has(i)) run.end = i + 1;
     else runs.push({ start: i, end: i + 1, size });
@@ -92,8 +98,8 @@ function release() {
   this.array = null;
 }
 
-/** One version of a tile, with its cells `stride` grid lines across, and its skirts. */
-function tileGeometry(xs, zs, stride, shades, depths) {
+/** One version of a tile of `grid`, with its cells `stride` grid lines across, and its skirts. */
+function tileGeometry(grid, xs, zs, stride, shades, depths) {
   const columns = (xs.to - xs.from) / stride;
   const rows = (zs.to - zs.from) / stride;
   const vertices = (columns + 1) * (rows + 1) + 2 * (columns + 1) + 2 * (rows + 1);
@@ -106,11 +112,11 @@ function tileGeometry(xs, zs, stride, shades, depths) {
   let v = 0;
   /** Adds a vertex at grid point (ix, iz), lowered by `drop`, shaded like the point. */
   const vertex = (ix, iz, drop = 0) => {
-    const i = iz * GRID + ix;
-    positions[v * 3] = AXIS[ix];
-    positions[v * 3 + 1] = height(ix, iz) - drop;
-    positions[v * 3 + 2] = AXIS[iz];
-    gridNormal(ix, iz, normal);
+    const i = iz * grid.columns + ix;
+    positions[v * 3] = grid.xs[ix];
+    positions[v * 3 + 1] = heightOn(grid, ix, iz) - drop;
+    positions[v * 3 + 2] = grid.zs[iz];
+    grid.normal(ix, iz, normal);
     normals[v * 3] = Math.round(normal.x * 127);
     normals[v * 3 + 1] = Math.round(normal.y * 127);
     normals[v * 3 + 2] = Math.round(normal.z * 127);
@@ -138,7 +144,8 @@ function tileGeometry(xs, zs, stride, shades, depths) {
     const bottoms = points.map(([ix, iz]) => vertex(ix, iz, depth));
     for (let k = 0; k + 1 < points.length; k++) {
       const [a, b] = [at(...points[k]), at(...points[k + 1])];
-      const [ux, uz] = [AXIS[points[k + 1][0]] - AXIS[points[k][0]], AXIS[points[k + 1][1]] - AXIS[points[k][1]]];
+      const [p, q] = [points[k], points[k + 1]];
+      const [ux, uz] = [grid.xs[q[0]] - grid.xs[p[0]], grid.zs[q[1]] - grid.zs[p[1]]];
       const quad = [a, b, bottoms[k + 1], bottoms[k]];
       const order = ux * inward[1] - uz * inward[0] > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
       for (const k of order) indices[n++] = quad[k];
@@ -191,17 +198,18 @@ function drowned(xs, zs) {
   if (AXIS[xs.from] < EAST_EDGE) return false;
   for (let iz = zs.from; iz <= zs.to; iz++) {
     if (AXIS[xs.from] < coastAt(AXIS[iz]) - 30) return false;
-    for (let ix = xs.from; ix <= xs.to; ix++) if (height(ix, iz) > SEA.level - 0.5) return false;
+    for (let ix = xs.from; ix <= xs.to; ix++) if (heightOn(WORLD, ix, iz) > SEA.level - 0.5) return false;
   }
   return true;
 }
 
-/** Every tile: where it lies, how deep its skirts hang and the levels of detail it can be drawn at. */
-function layTiles() {
-  const spans = tileSpans();
+/** Every tile of `grid`: where it lies, how deep its skirts hang and the levels of detail it can be drawn at. */
+function layTiles(grid) {
+  const height = (ix, iz) => heightOn(grid, ix, iz);
+  const bands = grid === WORLD ? GRID_BANDS : [];
   const tiles = [];
-  for (const zs of spans) {
-    for (const xs of spans) {
+  for (const zs of tileSpans(grid.zs, bands)) {
+    for (const xs of tileSpans(grid.xs, bands)) {
       const depths = {
         north: skirtDepth(xs.from, xs.to, i => height(i, zs.from)),
         south: skirtDepth(xs.from, xs.to, i => height(i, zs.to)),
@@ -212,25 +220,48 @@ function layTiles() {
       const fits = stride => [xs.from, xs.to, zs.from, zs.to].every(i => i % stride === 0) && cell * stride <= MAX_CELL;
       const levels = LEVELS.filter(({ stride }) => stride === 1 || fits(stride));
       // `level` is the detail a tile should have, and `drawn` the one its triangles are made for.
-      const [x0, x1, z0, z1] = [AXIS[xs.from], AXIS[xs.to], AXIS[zs.from], AXIS[zs.to]];
-      tiles.push({ xs, zs, depths, levels, level: 0, drawn: -1, x0, x1, z0, z1, drowned: drowned(xs, zs) });
+      const [x0, x1, z0, z1] = [grid.xs[xs.from], grid.xs[xs.to], grid.zs[zs.from], grid.zs[zs.to]];
+      tiles.push({
+        xs,
+        zs,
+        depths,
+        levels,
+        level: 0,
+        drawn: -1,
+        x0,
+        x1,
+        z0,
+        z1,
+        drowned: grid === WORLD && drowned(xs, zs),
+      });
     }
   }
   return tiles;
 }
 
+function colorTexture(colors) {
+  const texture = new THREE.DataTexture(colors, GRID, GRID, THREE.RGBAFormat);
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /**
  * Builds the ground from `colors`, the colour of every grid point as RGBA bytes (see gridColors
  * in groundcolor.js). Every tile starts at its plainest, until update() is told where the camera is.
+ * It is the world's, or that of the far land whose `grid` is given, which can be let go of again
+ * (see drop).
  */
-export function createGround(colors) {
+export function createGround(colors, grid = WORLD) {
   const group = new THREE.Group();
   group.name = 'ground';
-  const material = groundMaterial();
-  const tiles = layTiles();
+  // A material of its own: the tiles' colours are four bytes a point, and a material shared with
+  // meshes that have three would have its shader looked up again each time the drawing went between them.
+  const material = groundMaterial({ name: 'ground tiles' });
+  const tiles = layTiles(grid);
   /** Draws a tile at one of its levels of detail, making its triangles and letting go of the ones it had. */
   const draw = (tile, level) => {
-    const geometry = tileGeometry(tile.xs, tile.zs, tile.levels[level].stride, colors, tile.depths);
+    const geometry = tileGeometry(grid, tile.xs, tile.zs, tile.levels[level].stride, colors, tile.depths);
     geometry.computeBoundingSphere();
     if (tile.mesh) {
       tile.mesh.geometry.dispose();
@@ -247,10 +278,12 @@ export function createGround(colors) {
   };
   for (const tile of tiles) draw(tile, tile.levels.length - 1);
   // The colours are kept, for the grass to take on (see grass.js).
-  const texture = new THREE.DataTexture(colors, GRID, GRID, THREE.RGBAFormat);
-  texture.magFilter = texture.minFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
+  const texture = grid === WORLD ? colorTexture(colors) : null;
   const last = { x: Infinity, z: Infinity };
+  const seen = tile =>
+    tile.inSight &&
+    !lostInHaze(tile.mesh.geometry.boundingSphere) &&
+    !groundBehindHills(tile.x0, tile.z0, tile.x1, tile.z1);
   // Whether any tile is still waiting to be drawn at the detail it should have.
   let waiting = false;
 
@@ -259,16 +292,19 @@ export function createGround(colors) {
     /** The colour of every grid point, with how grassy it is in the alpha, as a texture and as bytes. */
     colors,
     texture,
+    /** Lets go of every tile's triangles, here and on the graphics card. */
+    drop() {
+      for (const tile of tiles) tile.mesh.geometry.dispose();
+      group.clear();
+    },
     /**
      * Picks each tile's level of detail for a camera at `eye`. As the camera moves along, the
      * tiles that change are redrawn one a frame, so no one frame makes them all.
      */
     update(eye) {
       // The haze and the way the camera looks change as it goes, and with them which tiles are lost in
-      // the haze (see lostInHaze in sight.js): those are left out of the picture too.
-      if (haze.fresh) {
-        for (const tile of tiles) tile.mesh.visible = tile.inSight && !lostInHaze(tile.mesh.geometry.boundingSphere);
-      }
+      // the haze (see lostInHaze in sight.js) or behind the hills: those are left out of the picture too.
+      if (haze.fresh) for (const tile of tiles) tile.mesh.visible = seen(tile);
       const moved = Math.max(Math.abs(eye.x - last.x), Math.abs(eye.z - last.z));
       if (moved < STEP && !waiting) return;
       if (moved >= STEP) Object.assign(last, { x: eye.x, z: eye.z });
@@ -286,10 +322,11 @@ export function createGround(colors) {
         tile.level = level;
         // Too far off to be seen at all, or under the sea out at the edge, it is left out of the picture.
         tile.inSight = distance < SIGHT && !tile.drowned;
-        tile.mesh.visible = tile.inSight && !lostInHaze(tile.mesh.geometry.boundingSphere);
-        if (level === tile.drawn) continue;
-        if (room-- > 0) draw(tile, level);
-        else waiting = true;
+        if (level !== tile.drawn) {
+          if (room-- > 0) draw(tile, level);
+          else waiting = true;
+        }
+        tile.mesh.visible = seen(tile);
       }
     },
   };

@@ -64,6 +64,8 @@ import {
 } from './heightfield.js';
 import { compiled } from './compiled.js';
 import { MOUNTAINS } from './layout.js';
+import { farHeight, openFarFields } from './farfields.js';
+import { farLandAt, pastBorder } from './farlands.js';
 
 import { AXIS, GRID } from './heightfield.js';
 export { AXIS, GRID, GRID_BANDS, naturalHeight } from './heightfield.js';
@@ -85,6 +87,7 @@ const {
   east: eastBox,
   gorge: gorgeBox,
   newtown: newtownBox,
+  farRoads: farRoadBoxes,
   pondLevels,
   riverWater,
   creekBed,
@@ -104,11 +107,15 @@ export const OXBOW_LEVEL = heightField.oxbowLevel;
 const POOL_LEVEL = creekBed[0] + WATER_DEPTH;
 const SPRING_LEVEL = brookBed[0] + BROOK_DEPTH;
 const sampleGrid = heightSampler(heights);
+// Out past the border the far lands have ground of their own (see farfields.js).
+openFarFields(heights);
 
 // --- Queries -----------------------------------------------------------------
 
 /** Ground height at any point, matching the rendered ground exactly. */
-export const terrainHeight = sampleGrid;
+export function terrainHeight(x, z) {
+  return (pastBorder(x, z) ? farHeight(x, z) : null) ?? sampleGrid(x, z);
+}
 
 /** The grid was coarse before the lakeland beyond this on the positive side of either axis. */
 const LEGACY_FROM = 1060;
@@ -129,6 +136,7 @@ function gridBefore(ix, iz) {
     eastBox,
     gorgeBox,
     newtownBox,
+    ...farRoadBoxes,
   ]) {
     if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) return before[(iz - iz0) * columns + ix - ix0];
   }
@@ -171,6 +179,7 @@ export function placementHeight(x, z) {
     eastBox,
     gorgeBox,
     newtownBox,
+    ...farRoadBoxes,
   ]) {
     if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) continue;
     const u = gx - ix;
@@ -184,17 +193,45 @@ export function placementHeight(x, z) {
 
 /**
  * The height of the land at a point as it was before the harbour, the sea and the island were laid
- * (and the harbour's road cut into the valley's mountains): the lands round them place their woods
- * and rocks by it, as the valley does by placementHeight, so that none of them moves. Where the
- * east changed nothing it is the ground's height.
+ * (and the harbour's road cut into the valley's mountains), and before the roads to the far lands
+ * were: the lands round them place their woods and rocks by it, as the valley does by
+ * placementHeight, so that none of them moves. Where neither changed anything it is the ground's height.
  */
-export function heightBeforeEast(x, z) {
-  const { ix0, ix1, iz0, iz1, columns, before } = eastBox;
+export const heightBeforeEast = (x, z) =>
+  heightBeforeBox(eastBox, x, z) ?? heightBeforeFarRoads(x, z) ?? sampleGrid(x, z);
+
+/** The height of the land as it was before the roads to the far lands were cut, or null away from them. */
+function heightBeforeFarRoads(x, z) {
+  for (const box of farRoadBoxes) {
+    const h = heightBeforeBox(box, x, z);
+    if (h !== null) return h;
+  }
+  return null;
+}
+
+/** True where the ground was cut away or banked up for a road to a far land, and on the edges of that. */
+export function cutForFarRoad(x, z) {
+  if (heightBeforeFarRoads(x, z) === null) return false;
+  return EDGES.some(([dx, dz]) => {
+    const before = heightBeforeFarRoads(x + dx, z + dz);
+    return before !== null && Math.abs(before - sampleGrid(x + dx, z + dz)) > 1;
+  });
+}
+const EDGES = [
+  [0, 0],
+  [3, 0],
+  [-3, 0],
+  [0, 3],
+  [0, -3],
+];
+
+/** The height of the land at a point as a box kept it from before what is laid in it, or null outside the box. */
+function heightBeforeBox({ ix0, ix1, iz0, iz1, columns, before }, x, z) {
   const gx = gridCoordinate(x);
   const gz = gridCoordinate(z);
   const ix = Math.floor(gx);
   const iz = Math.floor(gz);
-  if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) return sampleGrid(x, z);
+  if (ix < ix0 || ix >= ix1 || iz < iz0 || iz >= iz1) return null;
   const [u, v] = [gx - ix, gz - iz];
   const i = (iz - iz0) * columns + ix - ix0;
   const [a, b, c, d] = [before[i], before[i + 1], before[i + columns], before[i + columns + 1]];
@@ -236,6 +273,11 @@ export function footRailLevel(s) {
 
 /** Height of the water surface at a point, or -Infinity where it's dry. */
 export function waterLevel(x, z) {
+  const land = farLandAt(x, z);
+  if (land) {
+    const water = land.water(x, z);
+    return water > -Infinity && terrainHeight(x, z) < water + 0.3 ? water : -Infinity;
+  }
   let level = -Infinity;
   if (lakeDistance(x, z) < 2) level = LAKE.level;
   if (Math.hypot(x - POOL.x, z - POOL.z) < WATERFALL.poolRadius + 6) level = Math.max(level, POOL.level);
@@ -312,6 +354,13 @@ export const SNOWLINE = 116;
 
 /** How snowy the ground is from its height alone: 0 below the snowline, 1 above it. The line wanders a little. */
 export function highSnow(x, z, h = terrainHeight(x, z)) {
+  // A warm land has none, but for what lies on the mountains between it and the rest of the world.
+  const warm = farLandAt(x, z);
+  if (warm && !warm.snowy) return highSnowAt(x, z, h) * (1 - smoothstep(warm.beyond(x, z), 80, 260));
+  return highSnowAt(x, z, h);
+}
+
+function highSnowAt(x, z, h) {
   const line = SNOWLINE + (valueNoise(x / 37, z / 37, 41) - 0.5) * 16;
   return smoothstep(h, line - 1.5, line + 1.5);
 }
@@ -373,8 +422,12 @@ const spanData = SPANS.map(({ deck, width }) => {
   const [first, last] = [deck.samples[0], deck.samples.at(-1)];
   const xs = deck.samples.map(p => p.x);
   const zs = deck.samples.map(p => p.z);
+  let ends = null;
   return {
-    ends: [terrainHeight(first.x, first.z), terrainHeight(last.x, last.z)],
+    // Worked out when first asked for, so that a far land's are left until something is near it.
+    get ends() {
+      return (ends ??= [terrainHeight(first.x, first.z), terrainHeight(last.x, last.z)]);
+    },
     x0: Math.min(...xs) - width,
     x1: Math.max(...xs) + width,
     z0: Math.min(...zs) - width,

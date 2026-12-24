@@ -60,6 +60,8 @@ import { NEWTOWN } from '../world/layout.js';
 import { FROZENSEA as ICE } from '../world/layout.js';
 import { towerSite } from '../world/landmarks/castle.js';
 import { MOUTHS } from '../world/landmarks/footline.js';
+import { FAR_LANDS } from '../world/farlands.js';
+import { turningOf } from '../world/landmarks/farways.js';
 
 const beckStart = RIVERS.at(-1).path.at(0);
 const headWall = { x: beckStart.x - beckStart.dx * 14, z: beckStart.z - beckStart.dz * 14 };
@@ -70,6 +72,15 @@ const [west, east] = DESERT.buttes;
 const canyon = { x: (west.x + east.x) / 2, z: (west.z + east.z) / 2 };
 
 export const PLACES = [
+  // The turnings to the far lands, each with its signs.
+  ...FAR_LANDS.map(land => ({
+    id: `farway.${land.id}`,
+    name: `Turning to the ${land.id}`,
+    landmark: `farway-${land.id}`,
+    x: turningOf(land).x,
+    z: turningOf(land).z,
+    radius: 16,
+  })),
   { id: 'airfield', name: 'Airfield', landmark: 'airfield', x: 560, z: 116, radius: 130 },
   { id: 'airfield.hangar', name: 'Hangar', landmark: 'airfield', ...AIRFIELD.hangar, radius: 16 },
   { id: 'airfield.tower', name: 'Control tower', landmark: 'airfield', ...AIRFIELD.tower, radius: 11 },

@@ -27,6 +27,7 @@ import {
   rockiness,
   winterness,
 } from '../world/layout.js';
+import { farLandAt } from '../world/farlands.js';
 import { terrainHeight } from '../world/terrain.js';
 
 /** The loops, each a recording cut to repeat without a seam. */
@@ -72,6 +73,13 @@ const ANY_PAUSE = 4;
  * the east sea), `coast` (near the fjord or the east sea), `high` (high open ground), `winter` and `desert`.
  */
 export function samplePlace(x, z) {
+  // The far lands say for themselves what they are like.
+  const far = farLandAt(x, z);
+  if (far) {
+    const plain = { woods: 0, river: 0, falls: 0, sea: 0, coast: 0, high: 0, winter: winterness(x, z), desert: 0 };
+    return { ...plain, ...far.nature(x, z) };
+  }
+
   const near = (distance, close, far) => 1 - smoothstep(distance, close, far);
 
   let river = 0;

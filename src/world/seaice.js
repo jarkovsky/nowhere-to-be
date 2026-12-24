@@ -254,6 +254,7 @@ function readyPlate(plate) {
 /**
  * Moves one plate on by `dt` seconds beside the hull at `ship` ({ x, z, sin, cos } and `s`, how far
  * along its way it is, `sense`, which way along it, 1 or -1, `go`, from 0 to 1 how fast) at `time`.
+ * Returns whether it has just broken loose.
  */
 export function stepPlate(plate, ship, dt, time) {
   const { x, z, luck, radius } = plate;
@@ -263,8 +264,10 @@ export function stepPlate(plate, ship, dt, time) {
   const beside = ahead < REACH.bow + 5 && ahead > -L - 1.5;
   const u = ahead - REACH.bow;
   const half = hullAt(clamp(ahead, -L, REACH.bow - 0.6));
+  let breaks = false;
   if (beside && u < 1.5 + 3 * luck && Math.abs(across) < half + radius * 0.75 + 0.5) {
     if (!plate.loose || plate.heal > 0.02) {
+      breaks = true;
       plate.side = across < 0 ? -1 : 1;
       plate.dives = Math.abs(across) < 2.6 + 2.2 * plate.tone;
     }
@@ -350,6 +353,7 @@ export function stepPlate(plate, ship, dt, time) {
     Math.abs(plate.y) + Math.abs(plate.vy) + Math.abs(plate.tx) + Math.abs(plate.tz) + Math.abs(plate.turn) < 0.01 &&
     Math.abs(plate.ox) + Math.abs(plate.oz) < 0.03;
   if (plate.still) Object.assign(plate, { ox: 0, oz: 0, y: 0, vy: 0, tx: 0, tz: 0, vtx: 0, vtz: 0, turn: 0, gap: 0 });
+  return breaks;
 }
 
 const spot = { x: 0, z: 0 };
@@ -524,7 +528,7 @@ function ridgeMeshes(plates, random) {
 }
 
 /** The ice beyond the plates, out to the haze: a plain sheet, white and blue in broad streaks. */
-function farSheet() {
+export function buildFarIce(group) {
   const steps = [0, 30, 70, 120, 190, 280, 390, 520, 680, 880, 1100, 1350];
   const zs = [-470, -500, -540, -600, -680, -780, -900, -1040, -1180, -1320, -1460, -1600, -1780, -2000, -2300, -2700];
   const positions = [];
@@ -556,7 +560,7 @@ function farSheet() {
   geometry.setIndex(index);
   const mesh = new THREE.Mesh(geometry, vertexColorMaterial);
   mesh.receiveShadow = false;
-  return mesh;
+  group.add(mesh);
 }
 
 /** How long the stretches of the ship's way are whose plates share a mesh, in metres. */
@@ -565,6 +569,8 @@ const STRETCH = 58;
 /**
  * Builds the ice in `group`, a slice at a time. `update(dt, hull, eye)` moves the plates round the
  * icebreaker (`hull`, its state as core/ferry.js keeps it), and `getState` counts them for the tests.
+ * `onBreak(distance, size)` is told of each that breaks loose as the ship drives into it, how far from
+ * the `eye` and how far across.
  */
 export function* seaIceSlices(group) {
   const random = createRandom(7410);
@@ -597,12 +603,11 @@ export function* seaIceSlices(group) {
   group.add(...ridgeMeshes(plates, random));
   yield 'ridges';
 
-  let far = null;
   let time = 0;
   let frame = 0;
   const ship = { x: 0, z: 0, sin: 0, cos: 1, s: 0, sense: 1, go: 0 };
 
-  function move(stretch, dt) {
+  function move(stretch, dt, broken) {
     const { plates: list, starts, position, origin } = stretch;
     let awake = false;
     let changed = false;
@@ -611,7 +616,7 @@ export function* seaIceSlices(group) {
     for (let k = 0; k < list.length; k++) {
       const plate = list[k];
       const was = plate.still;
-      for (let i = 0; i < steps; i++) stepPlate(plate, ship, dt / steps, time);
+      for (let i = 0; i < steps; i++) if (stepPlate(plate, ship, dt / steps, time)) broken?.(plate);
       if (plate.still && was) continue;
       placePlate(plate, position.array, starts[k], ship, origin);
       changed = true;
@@ -622,10 +627,7 @@ export function* seaIceSlices(group) {
   }
 
   return {
-    update(dt, hull, eye) {
-      // The ice out to the haze is not counted in how far this place reaches (see reachOf in
-      // landmarks/index.js), so it is added once that is known.
-      if (!far) group.add((far = farSheet()));
+    update(dt, hull, eye, onBreak = null) {
       time += dt;
       frame++;
       const p = lane.at(hull.s);
@@ -640,6 +642,10 @@ export function* seaIceSlices(group) {
         // Cracks run ahead only as it drives on into the ice.
         go: smoothstep(hull.speed * Math.sign(bowAlong), 0.4, 4) * smoothstep(Math.abs(bowAlong), 0.6, 0.95),
       });
+      const broken =
+        onBreak && ship.go > 0.05
+          ? plate => onBreak(Math.hypot(plate.x - eye.x, plate.z - eye.z), 2 * plate.radius)
+          : null;
       live.forEach((stretch, k) => {
         const off = Math.max(stretch.from - ship.s, ship.s - stretch.to, 0);
         if (off > AHEAD + L + 8 && !stretch.awake) return;
@@ -649,7 +655,7 @@ export function* seaIceSlices(group) {
         const seen = Math.hypot(stretch.origin.x - eye.x, stretch.origin.z - eye.z);
         const every = seen > 420 ? 10 : near ? 1 : off < 100 ? 2 : 4;
         if ((frame + k) % every) return;
-        move(stretch, Math.min(stretch.waited, 0.3));
+        move(stretch, Math.min(stretch.waited, 0.3), broken);
         stretch.waited = 0;
       });
     },

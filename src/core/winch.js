@@ -16,7 +16,7 @@ export const LAST_RESORT = 6;
 /** How close the car's nose is drawn to the trunk. */
 export const NOSE = 4;
 /** How long an offer stands before the car winches itself, in seconds. */
-export const WAIT = 20;
+export const WAIT = 12;
 /** A car is stalled when the driver asks it to go and it moves less than `move` metres in `time` seconds. */
 export const STALL = { time: 1.2, move: 0.3 };
 /** How far from where it stood the car can go before the offer is withdrawn. */
@@ -36,8 +36,8 @@ const CLEAR = 1;
 export const STRAP = 1.2;
 export const TREE = 11;
 /** How far from the trunk's axis a tap counts, and from the middle of the ring on the ground. */
-export const TAP_AXIS = 3.5;
-export const TAP_RING = 3.1;
+export const TAP_AXIS = 4.5;
+export const TAP_RING = 4.5;
 
 const facing = heading => ({ x: -Math.sin(heading), z: -Math.cos(heading) });
 const headingOf = (dx, dz) => Math.atan2(-dx, -dz);

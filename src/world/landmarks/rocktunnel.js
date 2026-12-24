@@ -21,6 +21,7 @@ const RIDGE = 7.6;
 
 /** True inside the roofed stretch, for the horn's echo. */
 export function insideRockTunnel(x, z) {
+  if (!LOOP.isNear(x, z, HALF)) return false;
   const near = LOOP.nearest(x, z);
   return Math.abs(near.s - TUNNEL_AT) < ROOFED && near.distance < HALF;
 }
@@ -34,8 +35,7 @@ const indoors = { cover: 0, color: new THREE.Color(0xd8c39c) };
  * ends, so it is never quite out of the daylight.
  */
 export function rockTunnelLight(x, z) {
-  const near = LOOP.nearest(x, z);
-  const depth = near.distance < HALF ? ROOFED - Math.abs(near.s - TUNNEL_AT) : 0;
+  const depth = LOOP.isNear(x, z, HALF) ? ROOFED - Math.abs(LOOP.nearest(x, z).s - TUNNEL_AT) : 0;
   indoors.cover = 0.9 * smoothstep(depth, 0, 4);
   return indoors;
 }

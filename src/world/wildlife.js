@@ -5,6 +5,7 @@
 // ground let the car come close, and run out of its way at the last moment (see dodge.js).
 import * as THREE from 'three';
 import { angleDelta, createRandom, smoothstep } from '../core/math.js';
+import { createRest } from '../core/resting.js';
 import { FARM, FJORD, HABITATS, LAKE } from './layout.js';
 import { terrainHeight } from './terrain.js';
 import { ANIMAL_BEVEL, PartsBuilder, limb, localFrame } from './build.js';
@@ -231,6 +232,19 @@ export function fish() {
   return root;
 }
 
+/** Beyond this the animals about the valley are too small to be watched walking, and rest (see core/resting.js). */
+const WATCHED = 280;
+/** The birds that circle high up are quicker and seen from much further off, and the fish leap all over the lake. */
+const BIRDS_WATCHED = 1500;
+const FISH_WATCHED = 500;
+
+/** Whether the player is within `range` metres of `place`. */
+const close = (place, player, range = WATCHED) => {
+  const dx = place.x - player.x;
+  const dz = place.z - player.z;
+  return dx * dx + dz * dz < range * range;
+};
+
 /** Where a walking group is in its back-and-forth cycle. */
 function walkCycle(time, wait, duration) {
   const cycle = 2 * (wait + duration);
@@ -339,6 +353,17 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
     scene.add(animal.root);
   }
 
+  for (const group of walkers) group.rest = createRest();
+  const rests = {
+    sheep: createRest(),
+    cows: createRest(),
+    rabbit: createRest(),
+    geese: createRest(),
+    eagle: createRest(),
+    fish: createRest(),
+    hunter: createRest(),
+  };
+
   let time = 0;
   let sheepLookUp = 0;
   const rabbitState = { progress: 0, wait: 0, returning: false };
@@ -350,50 +375,58 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
     return stepDodge(animal.dodge, x, z, player, dt);
   }
 
-  function placeWalkers(player, dt = 0) {
-    for (const group of walkers) {
-      const dx = group.end.x - group.start.x;
-      const dz = group.end.z - group.start.z;
-      group.animals.forEach((animal, i) => {
-        // Followers trail a little behind the leader.
-        const step = walkCycle(Math.max(0, time - i * 0.65), group.wait, group.duration);
-        const at = dodging(
-          animal,
-          group.start.x + dx * step.progress,
-          group.start.z + dz * step.progress + i * 0.65,
-          player,
-          dt,
-        );
-        const { x, z } = at;
-        const walking = step.walking || at.moving !== null;
-        const hop = Math.max(0, Math.sin(group.startle * 9)) * group.startle * 0.8;
-        // Ducks that start out on the lake swim until they reach the shore.
-        const ground = terrainHeight(x, z);
-        const swimming = group.kind === 'ducks' && ground < LAKE.level - 0.1;
-        const y = swimming
-          ? LAKE.level - 0.3 * animal.root.scale.y + Math.sin(time * 2 + i) * 0.03
-          : ground + (walking ? Math.abs(Math.sin(time * 5 - i)) * 0.065 : 0) + hop;
-        animal.root.position.set(x, y, z);
-        animal.root.rotation.y = at.facing ?? Math.atan2(-dz, dx) + (step.returning ? Math.PI : 0);
-        if (group.kind === 'deer' || group.kind === 'fox') {
-          const pace = (group.kind === 'fox' ? 11 : 7) * (at.moving === 'run' ? 2 : 1);
-          animal.legs.forEach(
-            (leg, j) =>
-              (leg.rotation.z = walking ? Math.sin(time * pace + (j === 0 || j === 3 ? 0 : Math.PI)) * 0.42 : 0),
-          );
-          const grazing = group.kind === 'deer' && !walking && group.startle === 0;
-          animal.body.rotation.z = grazing ? -0.1 + Math.sin(time * 0.8 + i) * 0.04 : 0;
-        } else {
-          const paddling = walking && !swimming;
-          animal.body.rotation.z = Math.sin(time * (paddling ? 7 : 1) + i) * (paddling ? 0.1 : 0.025);
-          animal.legs.forEach((leg, j) => (leg.rotation.z = paddling ? Math.sin(time * 12 + j * Math.PI) * 0.4 : 0));
-        }
-      });
+  /** Swings four legs by `reach` either way, `phase` through their stride: the opposite corners go together. */
+  function swingLegs(legs, reach, phase) {
+    for (let j = 0; j < legs.length; j++) {
+      legs[j].rotation.z = reach && Math.sin(phase + (j === 0 || j === 3 ? 0 : Math.PI)) * reach;
     }
   }
 
+  function placeWalkers(player, dt = 0) {
+    for (const group of walkers) {
+      const step = group.rest(dt, !player || close(group.animals[0].root.position, player));
+      if (step !== null) placeGroup(group, player, step);
+    }
+  }
+
+  function placeGroup(group, player, dt) {
+    const dx = group.end.x - group.start.x;
+    const dz = group.end.z - group.start.z;
+    group.animals.forEach((animal, i) => {
+      // Followers trail a little behind the leader.
+      const step = walkCycle(Math.max(0, time - i * 0.65), group.wait, group.duration);
+      const at = dodging(
+        animal,
+        group.start.x + dx * step.progress,
+        group.start.z + dz * step.progress + i * 0.65,
+        player,
+        dt,
+      );
+      const { x, z } = at;
+      const walking = step.walking || at.moving !== null;
+      const hop = Math.max(0, Math.sin(group.startle * 9)) * group.startle * 0.8;
+      // Ducks that start out on the lake swim until they reach the shore.
+      const ground = terrainHeight(x, z);
+      const swimming = group.kind === 'ducks' && ground < LAKE.level - 0.1;
+      const y = swimming
+        ? LAKE.level - 0.3 * animal.root.scale.y + Math.sin(time * 2 + i) * 0.03
+        : ground + (walking ? Math.abs(Math.sin(time * 5 - i)) * 0.065 : 0) + hop;
+      animal.root.position.set(x, y, z);
+      animal.root.rotation.y = at.facing ?? Math.atan2(-dz, dx) + (step.returning ? Math.PI : 0);
+      if (group.kind === 'deer' || group.kind === 'fox') {
+        const pace = (group.kind === 'fox' ? 11 : 7) * (at.moving === 'run' ? 2 : 1);
+        swingLegs(animal.legs, walking ? 0.42 : 0, time * pace);
+        const grazing = group.kind === 'deer' && !walking && group.startle === 0;
+        animal.body.rotation.z = grazing ? -0.1 + Math.sin(time * 0.8 + i) * 0.04 : 0;
+      } else {
+        const paddling = walking && !swimming;
+        animal.body.rotation.z = Math.sin(time * (paddling ? 7 : 1) + i) * (paddling ? 0.1 : 0.025);
+        animal.legs.forEach((leg, j) => (leg.rotation.z = paddling ? Math.sin(time * 12 + j * Math.PI) * 0.4 : 0));
+      }
+    });
+  }
+
   function updateHerd(dt, player) {
-    cowsLookUp = Math.max(0, cowsLookUp - dt);
     herd.forEach((animal, i) => {
       const dx = animal.target.x - animal.x;
       const dz = animal.target.z - animal.z;
@@ -419,6 +452,17 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       animal.body.rotation.z = walking ? Math.sin(time * (at.moving === 'run' ? 9 : 4) + i) * 0.03 : 0;
       animal.root.position.set(at.x, terrainHeight(at.x, at.z), at.z);
       animal.root.rotation.y = at.facing ?? animal.heading;
+    });
+  }
+
+  function updateSheep(dt, player) {
+    sheepFlock.forEach((animal, i) => {
+      const at = dodging(animal, animal.home.x, animal.home.z, player, dt);
+      const grazing = sheepLookUp > 0 || at.moving ? 0.25 : -0.3 + Math.sin(time * 1.2 + i) * 0.22;
+      animal.legs[0].rotation.z += (grazing - animal.legs[0].rotation.z) * Math.min(1, dt * 6);
+      const bob = at.moving ? Math.abs(Math.sin(time * 12 + i)) * 0.08 : Math.sin(time * 1.5 + i) * 0.025;
+      animal.root.position.set(at.x, terrainHeight(at.x, at.z) + bob, at.z);
+      if (at.facing !== null) animal.root.rotation.y = at.facing;
     });
   }
 
@@ -651,14 +695,10 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       sheepLookUp = Math.max(0, sheepLookUp - dt);
       for (const group of walkers) group.startle = Math.max(0, group.startle - dt * 0.9);
 
-      sheepFlock.forEach((animal, i) => {
-        const at = dodging(animal, animal.home.x, animal.home.z, player, dt);
-        const grazing = sheepLookUp > 0 || at.moving ? 0.25 : -0.3 + Math.sin(time * 1.2 + i) * 0.22;
-        animal.legs[0].rotation.z += (grazing - animal.legs[0].rotation.z) * Math.min(1, dt * 6);
-        const bob = at.moving ? Math.abs(Math.sin(time * 12 + i)) * 0.08 : Math.sin(time * 1.5 + i) * 0.025;
-        animal.root.position.set(at.x, terrainHeight(at.x, at.z) + bob, at.z);
-        if (at.facing !== null) animal.root.rotation.y = at.facing;
-      });
+      cowsLookUp = Math.max(0, cowsLookUp - dt);
+
+      const grazing = rests.sheep(dt, close(HABITATS.sheep, player));
+      if (grazing !== null) updateSheep(grazing, player);
 
       const distance = Math.hypot(player.x - burrow.x, player.z - burrow.z);
       if (distance < 25) {
@@ -670,22 +710,25 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
         if (distance > 32 && rabbitState.wait > 8) rabbitState.returning = true;
         if (rabbitState.returning) rabbitState.progress = Math.max(0, rabbitState.progress - dt * 0.25);
       }
-      placeRabbit(player, dt);
+      const running = rests.rabbit(dt, close(burrow, player));
+      if (running !== null) placeRabbit(player, running);
       placeWalkers(player, dt);
-      updateHerd(dt, player);
-      updateGeese();
-      updateEagle();
+      const wandering = rests.cows(dt, close(herd[0], player));
+      if (wandering !== null) updateHerd(wandering, player);
+      if (rests.geese(dt, close(leadGoose, player, BIRDS_WATCHED)) !== null) updateGeese();
+      if (rests.eagle(dt, close(eyrie, player, BIRDS_WATCHED)) !== null) updateEagle();
       updateSeaEagles(player);
       orcas.update(dt, player);
-      updateFish(dt, player);
-      updateHunter(dt, player);
+      const leaping = rests.fish(dt, close(LAKE, player, FISH_WATCHED));
+      if (leaping !== null) updateFish(leaping, player);
+      const hunting = rests.hunter(dt, close(hunt, player));
+      if (hunting !== null) updateHunter(hunting, player);
       wolves.update(dt, player, night);
       chickens.update(dt, player);
       herds.update(dt, player);
       critters.update(dt, player, night);
 
-      const close = (p, range) => Math.hypot(player.x - p.x, player.z - p.z) < range;
-      for (const group of foxGroups) group.animals[0].root.visible = close(group.animals[0].root.position, 230);
+      for (const { animals } of foxGroups) animals[0].root.visible = close(animals[0].root.position, player, 230);
     },
   };
 }
