@@ -213,7 +213,7 @@ class FarLand {
     const meets = onto ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
     group.add(...(yield* waySlices(road, { from: land.border - SHORT_OF_BORDER - road.path.spacing, meets })));
     for (const way of own) group.add(...(yield* waySlices(way)));
-    const water = waterSheet(land);
+    const water = land.ownWater ? null : waterSheet(land);
     if (water) group.add(water);
     yield 'water';
     const { posts, rails } = fenceRound(land);
