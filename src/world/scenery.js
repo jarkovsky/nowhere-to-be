@@ -789,7 +789,7 @@ function tierGeometry(radius, height, branches) {
  * its own face's, so the light runs round the whole tree while its tiers and clumps still show.
  * Faces turned down are darker, as little light gets under the branches. The trunk is left be.
  */
-function crownShading(geometry, middle, squash = 1) {
+export function crownShading(geometry, middle, squash = 1) {
   const { position, normal, color, tinted } = geometry.attributes;
   const out = new THREE.Vector3();
   const face = new THREE.Vector3();
