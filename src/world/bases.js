@@ -30,4 +30,11 @@ export const BASES = [
     arrow: NEWTOWN.hospital.canopy.height + 1.9,
     ...NEWTOWN.ambulanceBay,
   },
+  // The rapid-response car sets out from the hospital too, and shares its bay.
+  {
+    vehicle: 'rv',
+    place: 'newtown-hospital',
+    arrow: NEWTOWN.hospital.canopy.height + 1.9,
+    ...NEWTOWN.ambulanceBay,
+  },
 ];

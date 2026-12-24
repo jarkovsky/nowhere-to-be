@@ -444,6 +444,28 @@ body.live .title-screen .play-button {
   }
 }
 
+/* Its siren: a horn with its sound coming from it while it sounds, and a cross in the sound's stead while it is quiet. */
+.siren {
+  --badge: #7d8894;
+}
+
+.siren .bell {
+  fill: rgba(255, 253, 244, 0.2);
+}
+
+.siren[aria-pressed='true'] {
+  background: #3f74d6;
+}
+
+.siren[aria-pressed='true'] .bell {
+  fill: #fffdf4;
+}
+
+.siren[aria-pressed='true'] .cross,
+.siren[aria-pressed='false'] .waves {
+  display: none;
+}
+
 /* Nowhere to put the load down: the button shakes its head. */
 .unload.refused {
   animation: refuse 0.45s ease-in-out;

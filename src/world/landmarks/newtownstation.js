@@ -81,7 +81,10 @@ function parkedResponder(parts, model, at) {
       color,
       matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)),
     );
-  for (const x of [-model.lampX, model.lampX]) lens([...model.lampSize, 0.06], '#e6e1cf', x, model.lampY, model.lampZ);
+  if (model.lampShape) parts.add(model.lampShape, '#e6e1cf', matrix);
+  else
+    for (const x of [-model.lampX, model.lampX])
+      lens([...model.lampSize, 0.06], '#e6e1cf', x, model.lampY, model.lampZ);
   for (const [x, y, z, width = 0.36, height = 0.18, depth = 0.3] of model.beacons ?? []) {
     lens([width, height, depth], '#2f5fc4', x, y, z);
   }
@@ -439,9 +442,13 @@ function answering(group, answers) {
       waves.ambulance = towards(waves.ambulance, rise(walk.stood, 0.3, 5.5), dt * 3);
       ambulance.shoulder.rotation.z = waves.ambulance * (2.5 + 0.35 * Math.sin(clock * 7 + 1));
     },
-    /** Which of the garage's first responders is parked up in its bay here, if either: 'police', 'ambulance' or null. */
+    /**
+     * Which of the garage's first responders is parked up in its bay here, if any: 'police', 'ambulance'
+     * or 'rv', whom the hospital answers as it does the ambulance; or null.
+     */
     setResponder(vehicle) {
-      home = vehicle === 'police' || vehicle === 'ambulance' ? vehicle : null;
+      const answerer = vehicle === 'rv' ? 'ambulance' : vehicle;
+      home = answerer in lit ? answerer : null;
     },
     /** How far each lamp is on and each arm up, from 0 to 1, how far out the paramedic is, and where they stand. */
     getState: () => ({
