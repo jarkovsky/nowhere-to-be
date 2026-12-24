@@ -376,7 +376,7 @@ function supermarket(kit, parts, obstacles, random) {
   obstacles.push(...cars.solids.map(o => ({ ...o, halfX: o.halfX + 0.1, x: o.x - 0.1 })));
   // Someone pushing a trolley back to the shelter, in the empty bays beside it.
   place(parts, resident({ jacket: '#6f8a4a' }).geometry(), { x: x1 + 4, y: LEVEL, z: z0 + 7, ry: Math.PI });
-  box(0.6, 0.9, 0.9, '#c8ccd0', x1 + 4, 0.1, z0 + 6);
+  box(0.6, 1, 0.9, '#c8ccd0', x1 + 4, 0, z0 + 6);
   return random;
 }
 
