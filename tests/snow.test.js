@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { blizzardAt, createAtmosphere, skyConditions } from '../src/world/atmosphere.js';
-import { HALT, HERDS, LOFOTEN, OUTER_ROAD, RAILWAY, WINTER, insideFence, winterness } from '../src/world/layout.js';
+import {
+  FROZENSEA,
+  HALT,
+  HERDS,
+  LOFOTEN,
+  OUTER_ROAD,
+  RAILWAY,
+  WINTER,
+  insideFence,
+  winterness,
+} from '../src/world/layout.js';
 import { railLevel, waterDepth } from '../src/world/terrain.js';
 import { KINDS } from '../src/world/herds.js';
 import { buildMountainMine } from '../src/world/landmarks/mtnmine.js';
@@ -180,7 +190,8 @@ test('the snow animals stand inside the fence, on dry ground, close to a road bu
   for (const kind of SNOW_KINDS) assert.ok(kinds.has(kind), `${kind} in the winter`);
   const coast = HERDS.filter(h => h.kind === 'snowLeopard' && h.x < -700);
   assert.ok(coast.length >= 2, 'snow leopards in the Lofoten foothills');
-  const roads = [OUTER_ROAD, ...Object.values(LOFOTEN.roads)];
+  const { loop, lookoutWay, quayRoad, iceWay } = FROZENSEA.north;
+  const roads = [OUTER_ROAD, ...Object.values(LOFOTEN.roads), loop, lookoutWay, quayRoad, iceWay];
   for (const herd of [...winter, ...coast]) {
     assert.ok(insideFence(herd.x, herd.z, herd.radius), `${herd.kind} within the fence`);
     assert.equal(waterDepth(herd.x, herd.z), 0);

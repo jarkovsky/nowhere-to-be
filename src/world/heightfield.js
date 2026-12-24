@@ -80,6 +80,8 @@ import {
 import { MOUNTAINS } from './layout.js';
 import { GORGE, inGorge } from './layout.js';
 import { NEWTOWN, coastAt } from './layout.js';
+import { FROZENSEA } from './layout.js';
+import { frozenGround } from './frozensea.js';
 import { createPath } from './path.js';
 
 const HALF = WORLD_SIZE / 2;
@@ -4133,7 +4135,7 @@ export function buildHeightField() {
   }
   // Each ferry quay's land end is let down to the foot of its ramp, a little above the sea, and the
   // quay around eases down to it.
-  for (const spec of [HARBOUR_QUAY, ISLAND_QUAY]) {
+  const letDown = spec => {
     const level = spec.low - 0.03;
     const reach = 18;
     forEachVertexNear(spec.x, spec.z, reach + 8, (vertex, x, z) => {
@@ -4152,7 +4154,9 @@ export function buildHeightField() {
       const ramp = lerp(level, SEA.quay, smoothstep(back, 2, reach));
       heights[vertex] = lerp(ramp, heights[vertex], smoothstep(across, 6, 10));
     });
-  }
+  };
+  letDown(HARBOUR_QUAY);
+  letDown(ISLAND_QUAY);
 
   // --- The gorge -------------------------------------------------------------------------------
 
@@ -4466,6 +4470,107 @@ export function buildHeightField() {
         if (NEWTOWN.outside(AXIS[ix], AXIS[iz]) < -1) heights[iz * GRID + ix] = level;
       }
     }
+  }
+
+  // --- The frozen sea --------------------------------------------------------------------------
+
+  // The frozen sea's two shores are laid after the new town: the ice harbour's cove, cut into the
+  // cliffs, and the northern shore under its glacier (see frozensea.js), then the road from the rock
+  // town and the tracks. It all lies where the east changed the land, so what the scenery is placed by
+  // is kept with that (see placementHeight).
+  {
+    const { south, north, box, quay, ice, offIce, shoreX } = FROZENSEA;
+    const [ix0, iz1] = [Math.floor(gridCoordinate(box.x0)), Math.ceil(gridCoordinate(box.z1))];
+    for (let iz = 0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix < GRID; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        const i = iz * GRID + ix;
+        heights[i] = frozenGround(FROZENSEA, x, z, heights[i]);
+      }
+    }
+    // The road: off the rock town's loop, which is put back as it is once the road is laid, over the
+    // heath and down through the hills to the quay.
+    const { road, descent } = south;
+    const { loop, crawl } = ROCKTOWN.paths;
+    const join = p => {
+      const { s } = p.nearest(road.samples[0].x, road.samples[0].z);
+      return roadStretch(p, 3.4, s - 40, s + 40);
+    };
+    const joined = join(loop);
+    const crossed = road.samples.reduce((a, p) =>
+      crawl.nearest(p.x, p.z).distance < crawl.nearest(a.x, a.z).distance ? p : a,
+    );
+    levelAlong(road, GRAVEL_WIDTH, 9, {
+      banks: 1.4,
+      levels: heldProfile(
+        road,
+        groundAlong(road, 30),
+        [
+          { from: 0, to: GRAVEL_WIDTH(), level: sampleGrid(road.samples[0].x, road.samples[0].z) },
+          { from: crossed.s - 2, to: crossed.s + 2, level: sampleGrid(crossed.x, crossed.z) },
+          { from: descent.to, to: road.length + 1, level: quay },
+        ],
+        0.11,
+      ),
+    });
+    levelAlong(joined.stretch, () => joined.width, 0.5, { levels: joined.levels });
+    // The tracks on the northern shore: the loop first, then those that leave it, each level with it
+    // where it does.
+    const width = 3.6;
+    const loopLevels = levelAlong(north.loop, () => width, 9, {
+      banks: 1.2,
+      levels: heldProfile(north.loop, groundAlong(north.loop, 26), [], 0.09),
+    });
+    const levelBy = ({ x, z }) =>
+      loopLevels[Math.round(north.loop.nearest(x, z).s / north.loop.spacing) % loopLevels.length];
+    const lay = (path, half, holds, grade) =>
+      levelAlong(path, () => half, 7, { banks: 1, levels: heldProfile(path, groundAlong(path, 12), holds, grade) });
+    const [quayRoad, up, out] = [north.quayRoad, north.lookoutWay, north.iceWay];
+    const at = (path, end) => path.samples[end ? path.samples.length - 1 : 0];
+    lay(
+      quayRoad,
+      5,
+      [
+        { from: 0, to: 14, level: quay },
+        { from: quayRoad.length - 4, to: quayRoad.length, level: levelBy(at(quayRoad, 1)) },
+      ],
+      0.08,
+    );
+    lay(
+      up,
+      3.2,
+      [
+        { from: 0, to: 5, level: levelBy(at(up, 0)) },
+        { from: up.length - north.lookout.radius, to: up.length, level: sampleGrid(north.lookout.x, north.lookout.z) },
+      ],
+      0.13,
+    );
+    const onIce = out.samples.filter(p => p.x > shoreX(p.z) + 8);
+    lay(
+      out,
+      3.6,
+      [
+        { from: 0, to: 4.5, level: levelBy(at(out, 0)) },
+        { from: onIce[0].s, to: onIce.at(-1).s, level: ice },
+        { from: out.length - 4.5, to: out.length, level: levelBy(at(out, 1)) },
+      ],
+      0.1,
+    );
+    levelAlong(north.loop, () => width, 0.5, { levels: loopLevels });
+    flattenPads([
+      { x: north.lookout.x, z: north.lookout.z, radius: north.lookout.radius, falloff: 8, level: 'ground' },
+      { x: north.hut.x, z: north.hut.z, radius: 6, falloff: 5, level: 'ground' },
+    ]);
+    // The thick ice is level again wherever the tracks' banks reached it, and the quays' land ends
+    // are let down to their ramps.
+    for (let iz = 0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix < GRID; ix++) {
+        const [x, z] = [AXIS[ix], AXIS[iz]];
+        if (offIce(x, z) < 5 && x > shoreX(z) + 6) heights[iz * GRID + ix] = ice;
+      }
+    }
+    letDown(south.quay);
+    letDown(north.quay);
   }
 
   // --- The mountain tunnel ---------------------------------------------------------------------

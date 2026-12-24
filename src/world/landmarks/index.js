@@ -19,6 +19,8 @@ import { buildScrapyard } from './scrapyard.js';
 import { buildFootFarm } from './footfarm.js';
 import { buildForestCanal } from './forestcanal.js';
 import { buildForestSites } from './forestsites.js';
+import { arcticWildSlices } from './arcticwild.js';
+import { glacierSlices, iceHarbourSlices, iceShoreSlices } from './frozensea.js';
 import { buildGorgeCastle } from './gorgecastle.js';
 import { buildGorgeDam } from './gorgedam.js';
 import { buildGorgeSites } from './gorgesites.js';
@@ -58,6 +60,7 @@ import { islandSlices } from './island.js';
 import { islandTownSlices } from './islandtown.js';
 import { buildIslandWild } from './islandwild.js';
 import { buildVolcano } from './volcano.js';
+import { seaIceSlices } from '../seaice.js';
 import { castleSlices } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -108,7 +111,7 @@ import { waysideSlices } from './wayside.js';
 import { alpineWildSlices } from './alpinewild.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
-import { CAMP, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inRocktown, inVallavikTunnel } from '../layout.js';
+import { CAMP, FOOTHILLS, FROZENSEA, HELIPAD, KRYSTOF, SPANS, SPAWN, inRocktown, inVallavikTunnel } from '../layout.js';
 import { SIGHT, findLostInHaze, lostInHaze, partlyLostInHaze } from '../sight.js';
 import { inSlices, runInSlices, runToEnd } from '../../core/slices.js';
 import { compiled } from '../compiled.js';
@@ -196,6 +199,11 @@ const LATER = new Set([
   'port',
   'shipyard',
   'porttown',
+  'seaice',
+  'iceharbour',
+  'iceshore',
+  'glacier',
+  'arcticwild',
 ]);
 /** And so are the lakeland's and the rock town's long bridges, the foothills' level crossings and the rock town's districts. */
 const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.test(name);
@@ -504,6 +512,17 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const port = own('port', portSlices, 0, eye => (aboveHarbour(eye) ? 950 : 700));
   const shipyard = own('shipyard', shipyardSlices, 0, eye => (aboveHarbour(eye) ? 950 : 700));
   const portTown = own('porttown', portTownSlices, 0, eye => (aboveHarbour(eye) ? 950 : 600));
+  // The frozen sea in the north-east: its ice, which the icebreaker breaks, the ice harbour, the northern
+  // shore with its glacier, and the animals out on the ice. The coast's hills hide it from the rock town
+  // and the mountains from the valley, so it is drawn from the east of them.
+  const byTheIce = far => eye => (eye.x > 1230 || FROZENSEA.winter(eye.x, eye.z) > 0 ? far : -Infinity);
+  const seaIce = own('seaice', seaIceSlices, 0, byTheIce(700));
+  // The harbour with its road, and so from the rock town's loop by its near end as well.
+  const byTheRoad = eye => (FROZENSEA.inSight(eye.x, eye.z) ? 600 : -Infinity);
+  const iceHarbour = own('iceharbour', iceHarbourSlices, 0, byTheRoad);
+  const iceShore = own('iceshore', iceShoreSlices, 0, byTheIce(700));
+  own('glacier', glacierSlices, 0, byTheIce(900));
+  const arcticWild = own('arcticwild', arcticWildSlices, 20, byTheIce(400));
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -603,6 +622,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     /** True where the road crew's new tarmac lies. */
     tarmacAt: crew.tarmacAt,
     fields,
+    /** The frozen sea's ice, for the tests. */
+    seaIce,
     /**
      * Which vehicle the player drives, and the first responder's base it is parked at, or null (see
      * world/bases.js): while it is the fire engine, the village's own is out, and parked in its bay
@@ -633,6 +654,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         towed = [],
         cover = null,
         onWhistle,
+        icebreaker = null,
       } = {},
     ) {
       time += dt;
@@ -722,6 +744,11 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (near.port.near) port.update?.(dt, night);
       if (near.shipyard.near) shipyard.update?.(dt, night);
       if (near.porttown.near) portTown.update?.(dt, night, player);
+      // The ice goes on closing over behind the ship as long as it can be made out.
+      if (near.seaice.near && icebreaker) seaIce.update?.(dt, icebreaker, player ?? icebreaker);
+      if (near.iceharbour.near) iceHarbour.update?.(night);
+      if (near.iceshore.near) iceShore.update?.(time, night);
+      if (near.arcticwild.near) arcticWild.update?.(time, dt, player);
       if (player && near.signs.near) signs.update(player.x, player.z);
       if (near.mtnhut.near) mtnHut.update(dt, night, player);
       if (near.mtnrefuge.near) mtnRefuge.update(dt, night);

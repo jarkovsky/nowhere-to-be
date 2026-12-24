@@ -1,6 +1,7 @@
 // How far the world is drawn, and how far off anything in it is kept in the picture at all. What a
 // frame costs goes by what lies within these distances of the camera, however big the world is.
 import * as THREE from 'three';
+import { behindIceCoast } from './frozensea.js';
 
 /** Nothing further than this ahead of the camera is drawn: by then the haze has all but hidden it. */
 export const FAR = 1900;
@@ -56,11 +57,13 @@ const SKYLINE = 0.005;
  * none of it stands against the sky above the haze, so leaving it out of the picture changes nothing
  * that can be seen. The haze is worked out as the shader in sky.js works it out, from the depth of
  * the sphere's nearest point in front of the camera, as thin as the haze is at the height halfway to
- * the sphere's top; the morning mist, which only thickens it, is left out.
+ * the sphere's top; the morning mist, which only thickens it, is left out. What the mountains hide from
+ * the frozen sea's northern shore is left out in the same way.
  */
 export function lostInHaze({ center, radius }) {
   const { density, eye, ahead } = haze;
   if (!(density > 0)) return false;
+  if (behindIceCoast(eye, center, radius)) return true;
   const depth = (center.x - eye.x) * ahead.x + (center.y - eye.y) * ahead.y + (center.z - eye.z) * ahead.z - radius;
   if (depth <= 0) return false;
   const away = Math.hypot(center.x - eye.x, center.z - eye.z) - radius;

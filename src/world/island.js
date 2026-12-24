@@ -1,6 +1,6 @@
 // The island's rails and what it and the harbour clear away of the valley's scenery (see HARBOUR
 // and ISLAND in layout.js for the lie of the land, and heightfield.js for their ground).
-import { HARBOUR, ISLAND, TRACKS, inLakeland, inRocktown, polygonDistance } from './layout.js';
+import { FROZENSEA, HARBOUR, ISLAND, TRACKS, inLakeland, inRocktown, polygonDistance } from './layout.js';
 import { gridCoordinate, harbourHold } from './heightfield.js';
 import { AXIS, heightBeforeEast, heightField, terrainHeight } from './terrain.js';
 import { compiled } from './compiled.js';
@@ -35,6 +35,8 @@ export function eastTakes(x, z) {
  * the others moves.
  */
 export function eastTook(x, z) {
+  // Along the road to the ice harbour across the rock town's heath, and all along the frozen sea's snowy coast.
+  if (x > 1100 && z < -430 && (FROZENSEA.south.road.isNear(x, z, 9) || FROZENSEA.winter(x, z) > 0.4)) return true;
   if (inLakeland(x, z) || inRocktown(x, z)) return false;
   return eastTakes(x, z) || Math.abs(terrainHeight(x, z) - heightBeforeEast(x, z)) > 0.5;
 }

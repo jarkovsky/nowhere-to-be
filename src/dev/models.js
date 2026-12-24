@@ -33,6 +33,7 @@ import { AIR_AMBULANCE, VALLEY_RESCUE, buildHelicopter } from '../vehicles/helic
 import { railbus } from '../vehicles/train.js';
 import { RAMP_UP } from '../core/ferry.js';
 import { ferryModel } from '../world/ferry.js';
+import { icebreakerModel } from '../world/icebreaker.js';
 import { islandFerryModel } from '../world/islandferry.js';
 import { combineHarvester, farmTractor, stalkGeometry } from '../world/landmarks/fields.js';
 import { wreckedPlane } from '../world/landmarks/crash.js';
@@ -369,6 +370,16 @@ export const MODELS = [
       ferry.ramps[1].rotation.x = -RAMP_UP;
       ferry.visor.rotation.x = 1.45;
       return ferry.root;
+    },
+  },
+  {
+    id: 'boat.icebreaker',
+    name: 'Icebreaker, its stern plate down',
+    group: 'Aircraft and trains',
+    create: () => {
+      const ship = icebreakerModel();
+      ship.work({ ramps: [1, 0] }, 0.05);
+      return ship.root;
     },
   },
   {

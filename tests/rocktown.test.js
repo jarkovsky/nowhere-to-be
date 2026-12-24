@@ -11,6 +11,7 @@ import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import {
+  FROZENSEA,
   GRAVEL_HALF_WIDTH,
   LOOKOUTS,
   OUTER_ROAD,
@@ -303,8 +304,10 @@ test('the rock town lies beyond the valley in the north-east, joined to it where
   for (const [name, path] of ways) {
     for (const p of path.samples) assert.ok(insideFence(p.x, p.z, 8), `${name} at ${p.s.toFixed(0)} m`);
   }
-  // The only way between the valley and the land is where their fences overlap, which the road goes through.
+  // The only way between the valley and the land is where their fences overlap, which the road goes through,
+  // and the only other way out is the road down to the ice harbour.
   let closed = 0;
+  let open = 0;
   for (let k = 0; k < 720; k++) {
     const angle = (k / 720) * Math.PI * 2;
     const [x, z] = [
@@ -312,10 +315,16 @@ test('the rock town lies beyond the valley in the north-east, joined to it where
       ROCKTOWN.z + Math.sin(angle) * (ROCKTOWN.radius + 3),
     ];
     if (Math.hypot(x, z) < VALLEY_RADIUS) continue;
+    if (FROZENSEA.outSouth(x, z) < 0) {
+      assert.ok(FROZENSEA.south.road.isNear(x, z, 60), 'open only by the road to the ice harbour');
+      open++;
+      continue;
+    }
     assert.equal(isDriveable(x, z), false, `out past the fence at ${((angle * 180) / Math.PI).toFixed(1)}°`);
     closed++;
   }
-  assert.ok(closed > 600, 'the fence goes almost all the way round');
+  assert.ok(closed + open > 600, 'the fence goes almost all the way round');
+  assert.ok(open > 0 && open < 25, `open to the ice harbour for ${open} half degrees`);
   const into = ROCKTOWN.road.samples.find(p => Math.hypot(p.x, p.z) > VALLEY_RADIUS);
   assert.ok(inRocktown(into.x, into.z, 20), 'the road leaves the valley inside the land');
   for (const place of [ROCKTOWN.square, ROCKTOWN.castle, ROCKTOWN.falls, ROCKTOWN.lookout, ROCKTOWN.beach]) {
@@ -324,14 +333,18 @@ test('the rock town lies beyond the valley in the north-east, joined to it where
   assert.ok(Math.hypot(ROCKTOWN.square.x - ROCKTOWN.x, ROCKTOWN.square.z - ROCKTOWN.z) > ROCKTOWN.radius - 140);
 });
 
-test('it is autumn there: the winter stops at the valley fence', () => {
+test("it is autumn there: the winter stops at the valley fence, and the ice harbour's near the road down to it", () => {
   for (let a = 0; a < Math.PI * 2; a += 0.2) {
     for (const d of [0, 150, 300, 450]) {
       const [x, z] = [ROCKTOWN.x + Math.cos(a) * d, ROCKTOWN.z + Math.sin(a) * d];
-      if (Math.hypot(x, z) > VALLEY_RADIUS + 40)
-        assert.equal(winterness(x, z), 0, `snow at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+      if (Math.hypot(x, z) < VALLEY_RADIUS + 40) continue;
+      // The snow of the ice harbour's hills reaches in over the fence where its road goes out.
+      if (d === 450 && FROZENSEA.south.road.nearest(x, z).distance < 200) continue;
+      assert.equal(winterness(x, z), 0, `snow at ${x.toFixed(0)}, ${z.toFixed(0)}`);
     }
   }
+  for (const [name, { x, z }] of Object.entries({ square: ROCKTOWN.square, castle: ROCKTOWN.castle }))
+    assert.equal(winterness(x, z), 0, `snow at the ${name}`);
 });
 
 test('the lie of the land: a lake with a beach near the square, a scarp with clefts, a plateau, the castle rock and the spur', () => {
@@ -918,6 +931,16 @@ test('a rail along the edge of the plateau stops a car driven at the top of the 
   }
   // From the plateau, straight at the edge, at cruising speed and flat out: it stops at the rail. (The short
   // lines along the crests of the cleft walls and round the rib of rock are tried by the walls' own tests.)
+  const side = (a, b, p) => (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x);
+  /** True if a rail stands between two points. */
+  const railBetween = (a, b) =>
+    ROCK_RAILS.some(line =>
+      line.some((q, k) => {
+        const p = line[k - 1];
+        return p && side(a, b, p) * side(a, b, q) < 0 && side(p, q, a) * side(p, q, b) < 0;
+      }),
+    );
+  let tried = 0;
   for (const line of ROCK_RAILS.filter(line => line.length >= 100)) {
     for (let k = 6; k < line.length - 6; k += 37) {
       const [p, q] = [line[k - 1], line[k + 1]];
@@ -931,6 +954,9 @@ test('a rail along the edge of the plateau stops a car driven at the top of the 
         z: at.z + nz * 15 * high,
         heading: headingOf(-nx * high, -nz * high),
       };
+      // Where the line doubles back, fifteen metres in from it can be past the rail: no car gets there.
+      if (railBetween({ x: at.x + nx * 0.5 * high, z: at.z + nz * 0.5 * high }, spawn)) continue;
+      tried++;
       for (const input of [{ cruise: true }, { forward: true }]) {
         const { ride, drive } = standing('offroader', spawn);
         const top = ride.state.y;
@@ -945,6 +971,7 @@ test('a rail along the edge of the plateau stops a car driven at the top of the 
       }
     }
   }
+  assert.ok(tried >= 25, `tried at ${tried} places`);
 });
 
 test('a car driven at the walls of a cleft from its floor is stopped, not thrown, and can back away', () => {

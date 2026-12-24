@@ -80,6 +80,9 @@ import { buildForestSites } from '../world/landmarks/forestsites.js';
 import { buildGorgeCastle } from '../world/landmarks/gorgecastle.js';
 import { buildGorgeDam } from '../world/landmarks/gorgedam.js';
 import { buildGorgeSites } from '../world/landmarks/gorgesites.js';
+import { arcticWildSlices } from '../world/landmarks/arcticwild.js';
+import { glacierSlices, iceHarbourSlices, iceShoreSlices } from '../world/landmarks/frozensea.js';
+import { seaIceSlices } from '../world/seaice.js';
 import { buildNewtownStreets } from '../world/landmarks/newtownstreets.js';
 import { buildNewtownHouses } from '../world/landmarks/newtownhouses.js';
 import { buildNewtownSites } from '../world/landmarks/newtownsites.js';
@@ -199,6 +202,11 @@ export const LANDMARKS = {
   gorgecastle: buildGorgeCastle,
   gorgedam: buildGorgeDam,
   gorgesites: buildGorgeSites,
+  iceharbour: iceHarbourSlices,
+  iceshore: iceShoreSlices,
+  glacier: glacierSlices,
+  arcticwild: arcticWildSlices,
+  seaice: seaIceSlices,
   newtownstreets: buildNewtownStreets,
   newtownhouses: buildNewtownHouses,
   newtownsites: buildNewtownSites,

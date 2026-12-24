@@ -10,6 +10,7 @@ import {
   GORGE,
   NEWTOWN,
   HARBOUR,
+  FROZENSEA,
   HARBOUR_LANE,
   ISLAND,
   LAKELAND,
@@ -185,6 +186,9 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       { x: ISLAND.x, z: ISLAND.z, radius: ISLAND.radius },
       // The gorge's capsule, as a row of discs from west to east.
       ...[-1, -0.5, 0, 0.5, 1].map(k => ({ x: GORGE.x + k * GORGE.half, z: GORGE.z, radius: GORGE.radius })),
+      // The ice harbour, and the frozen sea's northern shore.
+      { x: FROZENSEA.south.x - 40, z: FROZENSEA.south.z, radius: 60 },
+      { x: FROZENSEA.north.x + 20, z: FROZENSEA.north.z, radius: 170 },
       // The new town's square, as one disc round it.
       { x: NEWTOWN.x, z: NEWTOWN.z, radius: NEWTOWN.half * 1.2 },
     ];
@@ -195,8 +199,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       const point = { x: x + ((camera.x - x) * radius) / reach, z: z + ((camera.z - z) * radius) / reach };
       if (!best || reach - radius < best.apart) best = { ...point, apart: reach - radius };
     }
-    // The ferries' routes, down the fjord and over to the island.
-    for (const lane of [FERRY_LANE, HARBOUR_LANE]) {
+    // The ferries' routes, down the fjord, over to the island and through the ice.
+    for (const lane of [FERRY_LANE, HARBOUR_LANE, FROZENSEA.lane]) {
       const { sample, distance } = lane.nearest(camera.x, camera.z);
       if (distance <= FJORD_REACH) return;
       if (distance - FJORD_REACH < best.apart) {

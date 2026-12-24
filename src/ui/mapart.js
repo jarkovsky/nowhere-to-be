@@ -2,7 +2,7 @@
 // full-screen map in the menu and the minimap in the corner, the roads and streams again as
 // lines for the full map to draw sharp at any zoom, and the pictures that mark the places.
 // Nothing is drawn until the map is first wanted, and then a little at a time.
-import { clamp, fractalNoise, lerp, smoothstep } from '../core/math.js';
+import { clamp, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import * as layout from '../world/layout.js';
 import { snowCover, terrainHeight, waterLevel } from '../world/terrain.js';
 import { ROCK_PIECES } from '../world/rockplan.js';
@@ -26,6 +26,7 @@ const {
   FOOT_TOWN,
   FOOTHILLS,
   FOREST,
+  FROZENSEA,
   GORGE,
   GRAVEL,
   inFjord,
@@ -102,6 +103,9 @@ MAP_INSETS.push(
   { id: 'island', x: ISLAND.x, z: ISLAND.z, half: ISLAND.radius + 44, px: 768 },
 );
 
+/** The frozen sea's, a square round both its shores. */
+MAP_INSETS.push({ id: 'frozensea', x: 1590, z: -1035, half: 510, px: 1024 });
+
 /**
  * The fences on the map, as circles: the valley's, round the Lofoten coast, the lakeland, the rock
  * town and the foothills; and round the forest, a rounded oblong given by its `outline` and
@@ -152,6 +156,16 @@ const [HARBOUR_FENCE, ISLAND_FENCE] = [
   };
 });
 FENCES.push(HARBOUR_FENCE, ISLAND_FENCE);
+
+/** The frozen sea's two: round the ice harbour, as far as the rock town's own, and round the northern shore. */
+const FROZEN_FENCES = [
+  [FROZENSEA.south.outline, FROZENSEA.outSouth],
+  [FROZENSEA.north.outline, FROZENSEA.outNorth],
+].map(([outline, out]) => ({
+  outline: turned(outline.map(([x, z]) => ({ x, z }))),
+  has: (x, z) => out(x, z) < 0,
+}));
+FENCES.push(...FROZEN_FENCES);
 
 /**
  * The mountains' fence, which is no circle: round their capsule and up either side of their
@@ -609,6 +623,17 @@ export const PLACE_ICONS = {
     name: 'Hospital',
     color: RED,
     d: 'M2.5 20.5h19M4.5 20.5v-12h15v12M12 10.5v7M8.5 14h7',
+  },
+  // The frozen sea: the icebreaker with its high bridge in the broken ice, and the old ship frozen in.
+  iceharbour: {
+    name: 'Icebreaker',
+    color: RED,
+    d: 'M3.5 12.5h17q-.5 4-3.5 6H6.5q-2.5-2-3-6ZM5.5 12.5V8h6v4.5M6.5 8V5h4v3M8.5 5V3M2 21.5l3-1.5 3 1.5 4-1.5 4 1.5 3-1.5 3 1.5',
+  },
+  iceshore: {
+    name: 'Ice shore',
+    color: SLATE,
+    d: 'M4 14.5h16l-2.5 4h-11ZM8 14.5v-10M12.5 14.5v-12M17 14.5v-9M6 7.5h4M10 6h5M15 8.5h4M2.5 18.5l2.5 2.5h14l2.5-2.5',
   },
   // The harbour: a ship on the water for its town, a stack of containers on the quay, a ship on
   // the slipway under its crane, and the lighthouse; the island's town, and its volcano.
@@ -1082,6 +1107,25 @@ function mountainsIce() {
   return shape;
 }
 
+/** The ice on the frozen sea, from the coast's waterline out to its ragged edge, with a few leads left open, as a Path2D in world metres. */
+function packIce() {
+  const shape = new Path2D();
+  const dry = (x, z) => waterLevel(x, z) - terrainHeight(x, z) < 0.5;
+  const points = [];
+  for (let z = -1490; z <= -480; z += 8) {
+    let x = 1300;
+    // Out from inland to the last dry ground before the open ice.
+    for (let k = 1300; k < 1795; k += 4) if (dry(k, z)) x = k;
+    points.push([x + 2, z]);
+  }
+  for (let z = -480; z >= -1490; z -= 30) {
+    points.push([1930 + 46 * (valueNoise(z / 70, 3.4, 7461) - 0.5) - 330 * smoothstep(z, -600, -480), z]);
+  }
+  points.forEach(([x, z], i) => (i ? shape.lineTo(x, z) : shape.moveTo(x, z)));
+  shape.closePath();
+  return shape;
+}
+
 function segment(x0, z0, x1, z1) {
   const shape = new Path2D();
   shape.moveTo(x0, z0);
@@ -1143,6 +1187,9 @@ function mapLines() {
       casing: 1.4,
       edge: '#7e7a6b',
     },
+    // The ice on the frozen sea, and the icebreaker's way through it.
+    { shape: packIce(), fill: '#e6eff6', edge: '#a9c9da', open: true },
+    { shape: shapeOf([FROZENSEA.lane], 4), color: '#5b94b1', width: 3, min: 2, dash: [14, 10], open: true },
     // The mountains' frozen lake, pale ice.
     { shape: mountainsIce(), fill: '#dde9f4', edge: '#8eb2cb' },
     // The tracks: brown dashes on a pale verge, so they show on the woods as well as the meadows.
@@ -1452,7 +1499,7 @@ function groundTint(x, z, h, slope, c) {
   if (pond > -Infinity) mix(c, TINT.sand, 1 - smoothstep(h, pond + 0.3, pond + 1.2));
   const crop = r < 400 ? cropAt(x, z) : foothillsField(x, z);
   if (crop) mix(c, crop, 0.9);
-  if (x > 1300) islandTint(x, z, h, c);
+  if (x > 1300 && z > -440) islandTint(x, z, h, c);
   if (x > NEWTOWN.x - NEWTOWN.half && x < NEWTOWN.x + NEWTOWN.half && NEWTOWN.outside(x, z) < 0) newtownTint(x, z, c);
 }
 
@@ -1575,6 +1622,26 @@ const newtownShows = (x, z) => {
   }
   return smoothstep(Math.hypot(x, z), VALLEY_RADIUS - 8, VALLEY_RADIUS + 2) * (1 - smoothstep(off, 2, 40));
 };
+
+/** And the frozen sea's, clear but for its two shores. */
+const frozenShows = (x, z) =>
+  smoothstep(Math.hypot(x - ROCKTOWN.x, z - ROCKTOWN.z), ROCKTOWN.radius - 8, ROCKTOWN.radius + 2) *
+  (1 - smoothstep(FROZENSEA.outside(x, z), 2, 40));
+
+/** The frozen sea's picture's place and how it is painted (see regions): its water is under the ice drawn on it. */
+function frozenRegion() {
+  const inset = MAP_INSETS.find(({ id }) => id === 'frozensea');
+  return {
+    x0: inset.x - inset.half,
+    z0: inset.z - inset.half,
+    size: 2 * inset.half,
+    px: inset.px,
+    fade: () => 0,
+    shows: frozenShows,
+    fences: FROZEN_FENCES,
+    boxes: [],
+  };
+}
 
 /** The new town's picture's place and how it is painted (see regions): it has no still water. */
 function newtownRegion() {
@@ -2040,6 +2107,14 @@ function* paintPicture() {
     z0: newtown.z0,
     size: newtown.size,
     canvas: yield* paintRegion(newtown),
+  });
+  const frozen = frozenRegion();
+  insets.push({
+    ...MAP_INSETS.find(({ id }) => id === 'frozensea'),
+    x0: frozen.x0,
+    z0: frozen.z0,
+    size: frozen.size,
+    canvas: yield* paintRegion(frozen),
   });
   // The mountains' last.
   const mountains = mountainsRegion();

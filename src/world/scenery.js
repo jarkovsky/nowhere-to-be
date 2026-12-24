@@ -66,6 +66,7 @@ import {
   FOREST,
   inForest,
   GORGE,
+  FROZENSEA,
   inGorge,
   inFjord,
   FARMS,
@@ -1853,7 +1854,9 @@ function buildPeaks(scene) {
       (Math.abs(cx - FOREST.x) > FOREST.half[0] + radius + 40 ||
         Math.abs(cz - FOREST.z) > FOREST.half[1] + radius + 40) &&
       GORGE.outside(cx, cz) > radius + 60 &&
-      NEWTOWN.outside(cx, cz) > radius + 60;
+      NEWTOWN.outside(cx, cz) > radius + 60 &&
+      // Nor on the frozen sea's northern shore.
+      Math.hypot(cx - FROZENSEA.north.x, cz - FROZENSEA.north.z) > radius + 230;
     const height = 140 + random() * 150;
     const base = naturalHeight(cx, cz) - 18;
     const ridges = 3 + Math.floor(random() * 3);
@@ -2107,7 +2110,8 @@ function buildRocktownScenery(scatter, obstacles) {
     if (thin < smoothstep(height, 150, 175) || steep(x, z) > 0.7) continue;
     const tree = { x, z, scale, rotation };
     if (inside) {
-      if (byFence(tree) || !roomy(x, z, 0.3 * scale)) continue;
+      // Nor on the road out to the ice harbour.
+      if (byFence(tree) || !roomy(x, z, 0.3 * scale) || eastTook(x, z)) continue;
       solid.push({ x, z, radius: 0.3 * scale });
     }
     const wet = ROCKTOWN.wet(x, z);
@@ -2156,7 +2160,8 @@ function buildRocktownScenery(scatter, obstacles) {
     const color = new THREE.Color().setHSL(0.09 + landRandom() * 0.03, 0.28, 0.62 + landRandom() * 0.1);
     if (!rocktownTakes(x, z) || !rocktownIsClear(x, z, 14) || steep(x, z) > 0.6 || rockTaken(x, z, size * 1.05 + 6.5))
       continue;
-    if (byFence(rock) || !roomy(x, z, size * 1.05)) continue;
+    // Nor where the way down to the ice harbour and its snow have taken the ground.
+    if (byFence(rock) || !roomy(x, z, size * 1.05) || eastTook(x, z)) continue;
     const matrix = placed(rock, 0.18);
     boulders.push({ matrix, color, shape });
     if (size > 0.9) {
@@ -3080,7 +3085,8 @@ function buildFences(scene, scatter) {
       x: land.x,
       z: land.z,
       radius: land.radius + 1.8,
-      kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4,
+      // The rock town's is open where the road goes out through the hills to the ice harbour.
+      kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4 && FROZENSEA.outSouth(x, z) > 1,
     })),
     // The forest's, round its rounded square, but not inside the valley's own.
     {
@@ -3149,6 +3155,17 @@ function buildFences(scene, scatter) {
     {
       outline: HARBOUR.outline,
       kept: (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 4 && terrainHeight(x, z) > SEA.level + 0.6,
+    },
+    // The ice harbour's, up its cove to the rock town's own, and the northern shore's, but not out on
+    // the ice, where a ridge of it goes round, nor along the foot of the glacier.
+    {
+      outline: FROZENSEA.south.outline,
+      kept: (x, z) => !inRocktown(x, z, -1.8) && x < FROZENSEA.south.x - 2,
+    },
+    {
+      outline: FROZENSEA.north.outline,
+      kept: (x, z) =>
+        terrainHeight(x, z) > FROZENSEA.quay - 0.4 && FROZENSEA.offIce(x, z) > 4 && FROZENSEA.glacierOut(x, z) > 9,
     },
   ];
   /** Points every 6 m or so round a ring, along its `point(t)` or round its outline where it has one. */
@@ -3473,9 +3490,11 @@ export function trackGeometries(track) {
 /** The gravel roads in the outlands: pale gravel worn darker in two wheel tracks. */
 function buildGravelRoads(scene) {
   // The island's are drawn with it, only where it can be seen (see buildIsland).
-  // The new town's gravel streets are drawn with the town (see landmarks/newtown.js).
+  // The new town's gravel streets are drawn with the town (see landmarks/newtown.js), and the road to
+  // the ice harbour with that.
   for (const path of GRAVEL) {
-    if (!ISLAND_ROADS.includes(path) && !NEWTOWN.gravel.includes(path)) scene.add(...gravelRoad(path));
+    if (ISLAND_ROADS.includes(path) || NEWTOWN.gravel.includes(path) || path === FROZENSEA.south.road) continue;
+    scene.add(...gravelRoad(path));
   }
 }
 
@@ -3560,10 +3579,10 @@ function* scenerySlices(parent, later = null) {
   buildPavedRoads(scene);
   yield 'paved';
   buildGravelRoads(scene);
-  // The harbour's and the island's tracks are drawn with them, only where they can be seen (see
-  // harbourRoads and buildIsland).
+  // The harbour's, the island's and the frozen sea's tracks are drawn with them, only where they can be
+  // seen (see harbourRoads and buildIsland, and landmarks/frozensea.js).
   for (const track of TRACKS) {
-    if (track.laid === 'harbour' || track.laid === 'island') continue;
+    if (['harbour', 'island', 'frozensea'].includes(track.laid)) continue;
     for (const geometry of trackGeometries(track)) scene.add(ribbonMesh(geometry));
   }
   // Concrete driveways out to the road, a little under the road where they meet it.
