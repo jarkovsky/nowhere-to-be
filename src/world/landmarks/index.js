@@ -20,6 +20,8 @@ import { buildScrapyard } from './scrapyard.js';
 import { buildFootFarm } from './footfarm.js';
 import { buildForestCanal } from './forestcanal.js';
 import { buildForestSites } from './forestsites.js';
+import { arcticWildSlices } from './arcticwild.js';
+import { glacierSlices, iceHarbourSlices, iceShoreSlices } from './frozensea.js';
 import { buildGorgeCastle } from './gorgecastle.js';
 import { buildGorgeDam } from './gorgedam.js';
 import { buildGorgeSites } from './gorgesites.js';
@@ -59,6 +61,7 @@ import { islandSlices } from './island.js';
 import { islandTownSlices } from './islandtown.js';
 import { buildIslandWild } from './islandwild.js';
 import { buildVolcano } from './volcano.js';
+import { buildFarIce, seaIceSlices } from '../seaice.js';
 import { castleSlices } from './castle.js';
 import { buildHamlet } from './hamlet.js';
 import { buildCampsites } from './camp.js';
@@ -208,6 +211,12 @@ const LATER = new Set([
   'port',
   'shipyard',
   'porttown',
+  'seaice',
+  'farice',
+  'iceharbour',
+  'iceshore',
+  'glacier',
+  'arcticwild',
 ]);
 /** And so are the lakeland's and the rock town's long bridges, the foothills' level crossings and the rock town's districts. */
 const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.test(name);
@@ -554,6 +563,14 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const port = own('port', portSlices, 0, eye => (aboveHarbour(eye) ? 950 : 700));
   const shipyard = own('shipyard', shipyardSlices, 0, eye => (aboveHarbour(eye) ? 950 : 700));
   const portTown = own('porttown', portTownSlices, 0, eye => (aboveHarbour(eye) ? 950 : 600));
+  // The frozen sea in the north-east: its ice, which the icebreaker breaks, the ice harbour, the northern
+  // shore with its glacier, and the animals out on the ice, too small to be made out from as far.
+  const seaIce = own('seaice', seaIceSlices, 0, 900);
+  own('farice', buildFarIce, 0, 900);
+  const iceHarbour = own('iceharbour', iceHarbourSlices, 0, 900);
+  const iceShore = own('iceshore', iceShoreSlices, 0, 900);
+  own('glacier', glacierSlices, 0, 900);
+  const arcticWild = own('arcticwild', arcticWildSlices, 20, 400);
   // The ways out through the mountains to the far lands, as far as the border; past it each land has its own (see farbuild.js).
   for (const land of FAR_LANDS) own(`farway-${land.id}`, farWaySlices(land), 0, 900);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
@@ -665,6 +682,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     /** True where the road crew's new tarmac lies. */
     tarmacAt: crew.tarmacAt,
     fields,
+    /** The frozen sea's ice, for the tests. */
+    seaIce,
     /**
      * Which vehicle the player drives, and the first responder's base it is parked at, or null (see
      * world/bases.js): while it is the fire engine, the village's own is out, and parked in its bay
@@ -696,6 +715,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         towed = [],
         cover = null,
         onWhistle,
+        onIceBreak,
+        icebreaker = null,
       } = {},
     ) {
       time += dt;
@@ -793,6 +814,11 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (due(near.port)) port.update?.(owed, night);
       if (due(near.shipyard)) shipyard.update?.(owed, night);
       if (due(near.porttown)) portTown.update?.(owed, night, player);
+      // The ice goes on closing over behind the ship as long as it can be made out.
+      if (icebreaker && due(near.seaice)) seaIce.update?.(owed, icebreaker, player ?? icebreaker, onIceBreak);
+      if (due(near.iceharbour)) iceHarbour.update?.(night);
+      if (due(near.iceshore)) iceShore.update?.(time, night);
+      if (due(near.arcticwild)) arcticWild.update?.(time, owed, player);
       if (player && near.signs.near) signs.update(player.x, player.z);
       if (due(near.mtnhut)) mtnHut.update(owed, night, player);
       if (due(near.mtnrefuge)) mtnRefuge.update(owed, night);

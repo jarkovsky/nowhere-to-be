@@ -1,9 +1,10 @@
 // Every sound is a recording: the music, the nature sounds under it (nature.js), and the engine,
 // horns, animal calls, rain, tyres, splashes, bumps, rotors and wind (recorded.js). Each of the
 // last plays a synthesised stand-in, made here with Web Audio, until its file has loaded. Only the
-// first responders' sirens are always synthesised (siren.js).
+// first responders' sirens (siren.js) and the icebreaker (shipsound.js) are always synthesised.
 import { createMusic } from './music.js';
 import { createLibrary, createNature } from './nature.js';
+import { createShipSound } from './shipsound.js';
 import { createSiren, passingShare } from './siren.js';
 import {
   PROMPT_FILES,
@@ -72,6 +73,7 @@ export function createAudio(woken = null) {
   let nature;
   let siren;
   let farSiren;
+  let ship;
   let recorded;
   let recordedEngine;
   let rainLoop;
@@ -155,6 +157,7 @@ export function createAudio(woken = null) {
       last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
       deep[i] = last * 3.5;
     }
+    ship = createShipSound(context, master, { deep: rumble, noise });
     const loop = buffer => {
       const source = context.createBufferSource();
       source.buffer = buffer;
@@ -423,6 +426,11 @@ export function createAudio(woken = null) {
       }
     },
 
+    /** A floe `size` metres across breaks under the icebreaker's bow, `distance` metres off. */
+    iceBreaks(distance, size) {
+      if (playable()) ship.breaks(distance, size);
+    },
+
     /**
      * The rotor of a helicopter, or the engine of the plane if `plane`: `level` 0 to 1 for how
      * loud, `rate` for how fast the blades beat. The recording plays faster as the blades do.
@@ -509,7 +517,8 @@ export function createAudio(woken = null) {
      * them, or else they follow the speed; `engineOn` is false when the car is parked (paused, or
      * the night at camp), which lets the engine fall silent. `siren` is the vehicle whose siren the
      * car sounds, if it does, and `echoing` whether that is in a tunnel; `passing` is another one
-     * about on the road with its siren on, { kind, distance }.
+     * about on the road with its siren on, { kind, distance }. `icebreaker` is the icebreaker's hull,
+     * where it is and how fast it goes.
      */
     update({
       speed,
@@ -525,6 +534,7 @@ export function createAudio(woken = null) {
       siren: sounding = null,
       echoing = false,
       passing = null,
+      icebreaker = null,
     }) {
       if (!context) return;
       const heard = enabled && active && context.state === 'running';
@@ -533,6 +543,7 @@ export function createAudio(woken = null) {
       const near = heard && !sounding && passing ? passingShare(passing.distance) : 0;
       if (near > 0) farSiren.update(passing.kind, { share: near, bright: 700 + 1600 * near });
       else farSiren.update(null);
+      ship.update(heard ? icebreaker : null, x, z);
       const now = context.currentTime;
       glide(master.gain, enabled && active ? 0.6 : 0, now, 0.15);
       music.update(enabled && active && musicOn);

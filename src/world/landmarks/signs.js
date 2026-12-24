@@ -22,6 +22,7 @@ import {
   ROCKTOWN,
   FOOTHILLS,
   FOREST,
+  FROZENSEA,
   GORGE,
   NEWTOWN,
   CHATA,
@@ -690,6 +691,47 @@ const paintCraneSign = paintVisit(ctx => {
   ctx.fillRect(-90, 52, 32, 16);
 });
 
+/** The icebreaker bow on, its high bridge over a broad hull, in ice cracked all round it: to the ice harbour. */
+const paintIceSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  // The hull, broad and round, and the superstructure up to the bridge with its wings and the mast.
+  ctx.beginPath();
+  ctx.moveTo(-58, -8);
+  ctx.lineTo(58, -8);
+  ctx.quadraticCurveTo(54, 34, 26, 46);
+  ctx.lineTo(-26, 46);
+  ctx.quadraticCurveTo(-54, 34, -58, -8);
+  ctx.fill();
+  ctx.fillRect(-40, -44, 80, 32);
+  ctx.fillRect(-56, -66, 112, 18);
+  ctx.fillRect(-4, -90, 8, 26);
+  // The ice either side, in broken plates.
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 60, 34);
+    ctx.lineTo(side * 112, 28);
+    ctx.lineTo(side * 112, 52);
+    ctx.lineTo(side * 46, 54);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(side * 6, 58);
+    ctx.lineTo(side * 74, 62);
+    ctx.lineTo(side * 58, 80);
+    ctx.lineTo(side * 12, 78);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(side * 84, 62);
+    ctx.lineTo(side * 112, 60);
+    ctx.lineTo(side * 112, 80);
+    ctx.lineTo(side * 68, 80);
+    ctx.fill();
+  }
+  // Its windows, in the sign's brown.
+  ctx.fillStyle = '#7a4d2e';
+  for (let k = 0; k < 5; k++) ctx.fillRect(-48 + k * 20, -62, 15, 9);
+  for (let k = 0; k < 4; k++) ctx.fillRect(-32 + k * 18, -34, 10, 9);
+});
+
 /** A small steam engine seen side on, with a puff of steam over its chimney, for the foothills. */
 /** A cargo ship with containers stacked on its deck and its bridge at the stern, on the water: to the harbour. */
 const paintShipSign = paintVisit(ctx => {
@@ -1316,6 +1358,14 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       place: NEWTOWN.pass,
     },
   ];
+  // And the road across the rock town's heath to the ice harbour, with the icebreaker on it.
+  visits.push({
+    path: FROZENSEA.south.road,
+    road: ROCKTOWN.paths.loop,
+    half: 1.7 + 2.6,
+    picture: paintIceSign,
+    place: FROZENSEA.south,
+  });
   // And the road up into the mountains, to the hut on the plateau, with a snowy peak on it.
   visits.push({
     path: MOUNTAINS.road,

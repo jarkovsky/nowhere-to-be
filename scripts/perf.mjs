@@ -78,6 +78,11 @@ const PLACES = [
   ['upland road', 'const p = L.RING_ROAD.at(1200); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   ['tunnel', 'const p = L.ROAD.at(L.TUNNEL.s - 40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   ['mountain tunnel', 'const V = L.VALLAVIK; g.teleport(V.x + 16, V.z + 2, 0)'],
+  ['ice harbour', 'const Q = L.FROZENSEA.south; g.dockFerry(6); g.teleport(Q.x - 40, Q.z, -Math.PI / 2)'],
+  [
+    'frozen sea shore',
+    'const p = L.FROZENSEA.north.loop.at(22); g.dockFerry(7); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
   [
     'mountain tunnel portal',
     'const a = L.VALLAVIK.arms[0]; const p = a.path.at(8); g.teleport(p.x, p.z, Math.atan2(a.dx, a.dz))',

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { createRandom, smoothstep } from '../core/math.js';
 import { terrainHeight } from './terrain.js';
-import { forestHollow, forestness, lofotenness, winterness } from './layout.js';
+import { FROZENSEA, forestHollow, forestness, lofotenness, winterness } from './layout.js';
 import { createAurora } from './aurora.js';
 import { WETNESS } from './detail.js';
 import { HAZE, createSkyDome } from './sky.js';
@@ -45,6 +45,9 @@ export function blizzardAt(time) {
   if (((spell % BLIZZARD_EVERY) + BLIZZARD_EVERY) % BLIZZARD_EVERY !== BLIZZARD_EVERY - 1) return 0;
   return smoothstep(Math.sin(wave), 0, 0.5);
 }
+
+/** How far a point is on to the frozen sea or its snowy shores (see FROZENSEA in layout.js), from 0 to 1. */
+const onIce = (x, z) => (x > 1180 && z < -430 ? FROZENSEA.winter(x, z) : 0);
 
 /** Target sky for a moment in the automatic cycle, or for a fixed preset. */
 export function skyConditions(time, preset = 'auto') {
@@ -175,6 +178,8 @@ export function createAtmosphere(scene, sun, ambient) {
   let winter = 0;
   // And how far into the Lofoten coast, the same way.
   let coast = 0;
+  // And how far on to the frozen sea and its shores.
+  let polar = 0;
   // And how far into the forest, and how far down in the low ground of its gorge or by its bog,
   // with the height its mist lies up to there.
   let forest = 0;
@@ -498,6 +503,7 @@ if (roofed > 0.5) {
       // The grey of a wet sky, which a blizzard brings too, only a little paler.
       const grey = Math.max(rain, storm * 0.6);
       coast += (lofotenness(centre.x, centre.z) - coast) * (1 - Math.exp(-dt * 2));
+      polar += (onIce(centre.x, centre.z) - polar) * (1 - Math.exp(-dt * 0.7));
       // By day only: at night the snow is lit by the moon and stars, and the sky stays dark.
       const cold = winter * day;
       // The pink and peach of the low sun, by day, over the cold blue.
@@ -626,8 +632,10 @@ if (roofed > 0.5) {
       stars.material.opacity = (1 - day) * 0.85 * (1 - grey);
       stars.visible = day < 0.9;
       updateShootingStar(running ? dt : 0, centre);
-      // The northern lights, on clear nights on the coast.
-      aurora.update(time, centre, coast * smoothstep(1 - day, 0.45, 0.8) * (1 - grey));
+      // The northern lights, on clear nights on the coast and over the frozen sea.
+      // There they hang to the north, ahead of the ship.
+      const lights = Math.max(coast, polar) * smoothstep(1 - day, 0.45, 0.8) * (1 - grey);
+      aurora.update(time, centre, lights, polar > coast ? 1.7 : 0);
 
       const open = 1 - shelter;
       // The roofs near enough to be over some of the rain or snow about the car. A roof built since the
