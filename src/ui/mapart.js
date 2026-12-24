@@ -3,6 +3,9 @@
 // lines for the full map to draw sharp at any zoom, and the pictures that mark the places.
 // Nothing is drawn until the map is first wanted, and then a little at a time.
 import { clamp, fractalNoise, lerp, smoothstep } from '../core/math.js';
+import * as THREE from 'three';
+import { loadFarFields } from '../world/farfields.js';
+import { FAR_LANDS, farLandAt } from '../world/farlands.js';
 import * as layout from '../world/layout.js';
 import { snowCover, terrainHeight, waterLevel } from '../world/terrain.js';
 import { ROCK_PIECES } from '../world/rockplan.js';
@@ -120,7 +123,7 @@ const FENCES = [
     has: (x, z) => FOREST.outside(x, z) < 0,
   },
 ];
-FENCES.push(...mountainFences(), ...newtownFences());
+FENCES.push(...mountainFences(), ...newtownFences(), ...FAR_LANDS.flatMap(farFences));
 /** The gorge's, round its capsule, but for where its road comes in from the valley. */
 FENCES.push({
   x: GORGE.x,
@@ -190,6 +193,34 @@ function newtownFences() {
       has: (x, z) => {
         const { s, distance } = road.nearest(x, z);
         return s > neck.from && s < neck.to && distance < neck.width;
+      },
+    },
+  ];
+}
+
+/** A far land's fences, in the same way: round the land, and either side of its road from the fence it goes out through. */
+function farFences(land) {
+  const { road, neck, outside } = land;
+  // From just inside the fence the road goes out through, so that the two leave each other open there.
+  const from = Math.max(0, road.samples.find(p => !layout.insideNearFence(p.x, p.z)).s - 10);
+  const strip = [];
+  for (let s = from; s < neck.to; s += 8) strip.push(road.offset(s, -neck.width));
+  strip.push(road.offset(neck.to, -neck.width), road.offset(neck.to, neck.width));
+  for (let s = neck.to - 8; s > from; s -= 8) strip.push(road.offset(s, neck.width));
+  strip.push(road.offset(from, neck.width));
+  return [
+    {
+      far: land.id,
+      outline: turned(land.outline(0).map(([x, z]) => ({ x, z }))),
+      has: (x, z) => outside(x, z) < 0,
+    },
+    {
+      far: land.id,
+      outline: turned(strip),
+      has: (x, z) => {
+        if (!road.isNear(x, z, neck.width)) return false;
+        const { s } = road.nearest(x, z);
+        return s > from && s < neck.to;
       },
     },
   ];
@@ -609,6 +640,22 @@ export const PLACE_ICONS = {
     name: 'Hospital',
     color: RED,
     d: 'M2.5 20.5h19M4.5 20.5v-12h15v12M12 10.5v7M8.5 14h7',
+  },
+  // The far lands: a tree standing in the swamp's water; a big ribbed leaf; and a spruce before a snowy peak.
+  swamp: {
+    name: 'Swamp',
+    color: GREEN,
+    d: 'M10.8 9v5l-2.3 3M13.2 9v5l2.3 3M4.5 9q-1-3 2-3.5Q8 3 12 3.5t5.5 2q3 .5 2 3.5ZM6 9v4M18 9v3M8 9v2.5M2.5 20.5q2.4-1.6 4.75 0t4.75 0 4.75 0 4.75 0',
+  },
+  rainforest: {
+    name: 'Rainforest',
+    color: GREEN,
+    d: 'M4.5 20C3.5 9.5 9 4 20 4c.5 11-5 16.5-13.5 14M4.5 20l9.5-10M10 13.9V9.5M8 16l5.5.3',
+  },
+  northwoods: {
+    name: 'Northwoods',
+    color: SLATE,
+    d: 'M2.5 20.5h19M6.5 20.5v-2.5M3 18l3.5-5 3.5 5ZM4 13.5l2.5-4.5 2.5 4.5M10.5 14.5l5-9.5 6 15.5M13.5 9.5l2 1.5 2-1.5',
   },
   // The harbour: a ship on the water for its town, a stack of containers on the quay, a ship on
   // the slipway under its crane, and the lighthouse; the island's town, and its volcano.
@@ -1101,7 +1148,8 @@ function segment(x0, z0, x1, z1) {
 let lines = null;
 function mapLines() {
   if (lines) return lines;
-  const tracks = TRACKS.map(track => track.path);
+  const farWays = kind => FAR_LANDS.flatMap(land => land.ways.filter(way => way.kind === kind).map(way => way.path));
+  const tracks = [...TRACKS.map(track => track.path), ...farWays('track')];
   const { apron } = AIRFIELD;
   const runway = {
     x0: AIRFIELD.x - AIRFIELD.width / 2,
@@ -1151,7 +1199,14 @@ function mapLines() {
     // The tracks: brown dashes on a pale verge, so they show on the woods as well as the meadows.
     { shape: shapeOf(tracks), color: '#f3ead0', width: 4.2, min: 3.4 },
     { shape: shapeOf(tracks), color: '#94704a', width: 2.6, min: 1.8, dash: [6, 4] },
-    { shape: shapeOf(GRAVEL), color: '#e6d9b4', width: 6.8, min: 3.2, casing: 1.6, edge: '#a08d6b' },
+    {
+      shape: shapeOf([...GRAVEL, ...farWays('gravel')]),
+      color: '#e6d9b4',
+      width: 6.8,
+      min: 3.2,
+      casing: 1.6,
+      edge: '#a08d6b',
+    },
     // The old line's tunnel, a band of brick over its track where it goes through the hill.
     {
       shape: (() => {
@@ -1405,6 +1460,8 @@ function mix(c, tint, t) {
  * in groundcolor.js) but paler, like a map: meadows, the woods, bare rock and snow higher up.
  */
 function groundTint(x, z, h, slope, c) {
+  const far = farLandAt(x, z);
+  if (far) return farTint(far, x, z, h, slope, c);
   const r = Math.hypot(x, z);
   c[0] = TINT.meadow[0];
   c[1] = TINT.meadow[1];
@@ -1477,6 +1534,17 @@ function newtownTint(x, z, c) {
   }
   if (NEWTOWN.yards.some(yard => NEWTOWN.inBox(yard, x, z))) mix(c, NEWTOWN_TINT.paving, 1);
 }
+
+/** A far land's ground on the map: as it is coloured there (see its own file), but paler, with its bare rock and its snow. */
+function farTint(land, x, z, h, slope, c) {
+  land.color(x, z, h, 1 / Math.hypot(slope, 1), farTone);
+  farTone.convertLinearToSRGB().toArray(c);
+  for (let k = 0; k < 3; k++) c[k] *= 255;
+  mix(c, TINT.paper, 0.42);
+  mix(c, TINT.rock, smoothstep(slope, 0.6, 1.05) * 0.85);
+  mix(c, TINT.snow, snowCover(x, z, h) * (1 - smoothstep(slope, 0.85, 1.3)));
+}
+const farTone = new THREE.Color();
 
 const ISLAND_TINT = { pasture: rgb('#c9d293'), cinders: rgb('#a8857a'), lava: rgb('#9c9a90'), sand: rgb('#8f8b86') };
 /** The island's ground: green pasture, the cone's red-brown cinders, the grey lava and the black sand. */
@@ -1612,6 +1680,40 @@ function gorgeRegion() {
     shows: gorgeShows,
     fences: FENCES.filter(fence => fence.gorge),
     boxes: [{ ...box, only: (x, z) => inGorge(x, z, 2) }],
+  };
+}
+
+/** A far land's picture's place and how it is painted (see regions): a square round the land and the road to it. */
+function farRegion(land) {
+  const { road, neck, outside, x, z, half } = land;
+  const [first] = road.samples;
+  const [x0, x1] = [Math.min(first.x, x - half.x) - 44, Math.max(first.x, x + half.x) + 44];
+  const [z0, z1] = [Math.min(first.z, z - half.z) - 44, Math.max(first.z, z + half.z) + 44];
+  const size = Math.max(x1 - x0, z1 - z0);
+  /** The box the road's neck lies in, with its faded edges. */
+  const along = {
+    x0: Math.min(...road.samples.map(p => p.x)) - neck.width - 40,
+    x1: Math.max(...road.samples.map(p => p.x)) + neck.width + 40,
+    z0: Math.min(...road.samples.map(p => p.z)) - neck.width - 40,
+    z1: Math.max(...road.samples.map(p => p.z)) + neck.width + 40,
+  };
+  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  return {
+    x0: cx - size / 2,
+    z0: cz - size / 2,
+    size,
+    px: 1024,
+    fade: () => 0,
+    // Clear but for the land and its road's neck, and over whatever the pictures on this side of the border show.
+    shows(px, pz) {
+      if (layout.insideNearFence(px, pz)) return 0;
+      let off = outside(px, pz);
+      if (off > 2 && Math.min(px - along.x0, along.x1 - px, pz - along.z0, along.z1 - pz) > 0)
+        off = Math.min(off, road.nearest(px, pz).distance - neck.width);
+      return 1 - smoothstep(off, 2, 40);
+    },
+    fences: FENCES.filter(fence => fence.far === land.id),
+    boxes: [{ x0, x1, z0, z1, only: (px, pz) => outside(px, pz) < 40 }],
   };
 }
 
@@ -2056,10 +2158,22 @@ function* paintPicture() {
   return { canvas, insets };
 }
 
+/** Paints the far lands' pictures, one after the other: gives back each as an inset. */
+function* paintFarLands() {
+  const insets = [];
+  for (const land of FAR_LANDS) {
+    const region = farRegion(land);
+    insets.push({ id: land.id, x0: region.x0, z0: region.z0, size: region.size, canvas: yield* paintRegion(region) });
+  }
+  return insets;
+}
+
 /**
  * The map's picture, `SIZE` pixels square, covering MAP_EXTENT metres each way from the middle.
  * `canvas` is null until it is painted. `prepare(ms)` paints it over the next frames, about `ms`
- * of each (the latest asked for), and resolves with the canvas.
+ * of each (the latest asked for), and resolves with the canvas. The far lands' pictures are
+ * painted apart from the rest, by `prepareFar(ms)`, once the full map is opened or the car is on
+ * the way to one, so a visit that does neither works none of their ground out.
  */
 export function createMapPicture() {
   let canvas = null;
@@ -2067,6 +2181,8 @@ export function createMapPicture() {
   let painting = null;
   let waiting = null;
   let budget = 0;
+  let far = [];
+  let waitingFar = null;
 
   function step(ms) {
     if (canvas) return true;
@@ -2089,7 +2205,7 @@ export function createMapPicture() {
     },
     /** The smaller pictures of places out past the fence, each { x0, z0, size, canvas }: empty until it is painted. */
     get insets() {
-      return insets;
+      return [...insets, ...far];
     },
     prepare(ms = 6) {
       budget = ms;
@@ -2098,6 +2214,27 @@ export function createMapPicture() {
         requestAnimationFrame(next);
       });
       return waiting;
+    },
+    /** Paints the far lands' pictures, about `ms` milliseconds a frame, once the rest is painted: resolves once they are there. */
+    prepareFar(ms = 6) {
+      waitingFar ??= Promise.all([this.prepare(budget || ms), loadFarFields()]).then(
+        () =>
+          new Promise(resolve => {
+            const painting = paintFarLands();
+            const next = () => {
+              const until = performance.now() + ms;
+              do {
+                const { done, value } = painting.next();
+                if (!done) continue;
+                far = value;
+                return resolve();
+              } while (performance.now() < until);
+              requestAnimationFrame(next);
+            };
+            next();
+          }),
+      );
+      return waitingFar;
     },
   };
 }

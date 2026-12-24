@@ -1,0 +1,241 @@
+// What every far land is laid out with: its site, a rounded oblong inside a fence, out past the
+// square the rest of the world lies in, and the road that comes to it through the mountains. A land
+// gives its own numbers and its own ground (see swamp.js, rainforest.js and northwoods.js), and this
+// works out from them what is asked of it: where its fence runs, how high its ways lie and how the
+// ground is cut away for them. It knows of nothing else in the world, so layout.js can be built on it.
+import { clamp, lerp, smoothstep, valueNoise } from '../core/math.js';
+import { createPath } from './path.js';
+
+/** The rest of the world lies this far each way from its middle, and every far land out past it. */
+export const BORDER = 1800;
+
+/** How far either side of a road's middle the ground lies level, and how far up its sides rise gently before the walls. */
+const SHOULDER = 1.6;
+const VERGE = 8;
+
+/** A path's levels, one to a sample, straight between `keys` of [distance along it, height] and rounded off where they meet. */
+function levelsThrough(path, keys) {
+  const at = keys.map(([s, height]) => ({ s, height })).sort((a, b) => a.s - b.s);
+  const straight = path.samples.map(({ s }) => {
+    const next = at.findIndex(key => key.s > s);
+    if (next === 0) return at[0].height;
+    if (next < 0) return at.at(-1).height;
+    const [a, b] = [at[next - 1], at[next]];
+    return lerp(a.height, b.height, (s - a.s) / (b.s - a.s));
+  });
+  const window = Math.round(24 / path.spacing);
+  return rounded(straight, window, path.closed);
+}
+
+/** `values` averaged over `window` of them either way: round a closed path, or with its ends drawn out level. */
+function rounded(values, window, closed) {
+  const n = values.length;
+  const at = i => values[closed ? (i + n) % n : clamp(i, 0, n - 1)];
+  let sum = 0;
+  for (let k = -window; k <= window; k++) sum += at(k);
+  return values.map((_, i) => {
+    const mean = sum / (2 * window + 1);
+    sum += at(i + window + 1) - at(i - window);
+    return mean;
+  });
+}
+
+/**
+ * Lays out a far land. `side` is the side of the world it lies out past: 'south', 'west' or 'north'.
+ *  - `x`, `z`: its middle; `half`: how far its fence runs from it each way, `{ x, z }`; `corner`: how
+ *    round the fence's corners are.
+ *  - `box`: the ground of its own, `{ x0, x1, z0, z1 }`, which meets the rest of the world's along
+ *    the border; the mountains round the land fill it out past the fence.
+ *  - `road`: the way in as points; `keys`: how high it lies along it, as [x, z, height], from
+ *    where it leaves the land it starts in; before that it lies as the ground does for `lies` metres.
+ *  - `ways`: its own ways, each `{ id, points, closed, kind: 'gravel' or 'track', lift }`, lying
+ *    as the ground does smoothed out, `lift` above it, and in colours of its own if it gives `tones`
+ *    (see waySlices in wayside.js).
+ *  - `neck`: how far either side of the road the fence runs on the way in.
+ *  - `level`: roughly how high its ground lies; `snowy`: whether snow lies high on its mountains.
+ *  - `ground(x, z)`: how high its ground lies inside its fence before any way is laid, and
+ *    `ring(x, z, out)`: how much higher the mountains round it stand `out` metres past the fence.
+ *  - `color(x, z, h, up, out)`: the ground's colour into `out`; it returns how grassy it is, 0 to 1.
+ *  - `water(x, z)`: how high the water stands there, wherever the ground is lower, or -Infinity.
+ *  - `surface(x, z)`: what the tyres are on off its ways, or null for plain grass.
+ *  - `spans`: its bridges, each `{ id, style, way, from, to, width, … }` on the way called `way` (see
+ *    SPANS in layout.js): the ground under one is left as it lies, and its deck runs straight between
+ *    the ground at its ends.
+ *  - `lookouts`, `stalls` and `anchors`: as LOOKOUTS, STALL_ZONES and WINCH_ANCHORS in layout.js have them,
+ *    a stretch that stalls cars with the way it lies on as `track`.
+ */
+export function layLand({
+  road: roadPoints,
+  keys,
+  ways: wayPlans = [],
+  neck = 12,
+  corner = 160,
+  lies = 12,
+  spans = [],
+  ...own
+}) {
+  const { x, z, half, box, side } = own;
+  const road = createPath(roadPoints);
+
+  /** How far a point is outside the fence round the land itself: negative inside it. */
+  const outside = (px, pz) => {
+    const dx = Math.abs(px - x) - (half.x - corner);
+    const dz = Math.abs(pz - z) - (half.z - corner);
+    return Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0) - corner;
+  };
+  /** The fence round the land, `extra` out from it, as points a few metres apart. */
+  const outline = (extra = 0) => {
+    const points = [];
+    for (const [sx, sz, from] of [
+      [1, 1, 0],
+      [-1, 1, 90],
+      [-1, -1, 180],
+      [1, -1, 270],
+    ]) {
+      for (let k = 0; k <= 15; k++) {
+        const angle = ((from + k * 6) * Math.PI) / 180;
+        points.push([
+          x + sx * (half.x - corner) + Math.cos(angle) * (corner + extra),
+          z + sz * (half.z - corner) + Math.sin(angle) * (corner + extra),
+        ]);
+      }
+    }
+    return points;
+  };
+
+  // Where along the road the border is, and where it comes in through the land's own fence.
+  const beyond = p => ({ south: p.z - BORDER, west: -BORDER - p.x, north: -BORDER - p.z })[side];
+  const border = road.samples.find(p => beyond(p) >= 0).s;
+  const entry = road.samples.find(p => p.s > border && outside(p.x, p.z) < 0).s;
+
+  const ways = [
+    { id: `${own.id}-road`, path: road, kind: 'gravel', half: 3.4 },
+    ...wayPlans.map(({ points, closed = false, ...way }) => ({
+      half: way.kind === 'track' ? 2 : 3.4,
+      lift: 0,
+      ...way,
+      path: createPath(points, { closed }),
+    })),
+  ];
+  for (const way of ways) way.spans = spans.filter(span => span.way === way.id);
+  /** How far onto a bridge a point `s` metres along a way is, from the nearer end of its deck, or 0 off them all. */
+  const onSpan = (way, s) => Math.max(0, ...way.spans.map(({ from, to }) => Math.min(s - from, to - s)));
+
+  /** The road's keys by how far along it they are. */
+  const along = keys.map(([kx, kz, height]) => [road.nearest(kx, kz).s, height]);
+
+  /** How high each way lies at each of its samples, worked out when it is first wanted. */
+  const levels = new Map();
+  const wayLevels = way => {
+    if (!levels.has(way)) {
+      const { path } = way;
+      if (way === ways[0]) {
+        // The road ends on whichever of the land's ways is nearest its end, level with it.
+        const end = path.samples.at(-1);
+        const onto = ways.slice(1).find(other => other.path.isNear(end.x, end.z, 8));
+        const last = onto ? levelOn(onto, onto.path.nearest(end.x, end.z).s) : keys.at(-1)[2];
+        levels.set(way, levelsThrough(path, [...along, [end.s, last]]));
+      } else {
+        const lie = path.samples.map(p => own.ground(p.x, p.z) + way.lift);
+        // Under a bridge it lies as its deck does, straight from end to end.
+        for (const { from, to } of way.spans) {
+          const [first, last] = [from, to].map(s => Math.round(s / path.spacing));
+          for (let i = first + 1; i < last; i++) lie[i] = lerp(lie[first], lie[last], (i - first) / (last - first));
+        }
+        levels.set(way, rounded(lie, Math.round(30 / path.spacing), path.closed));
+      }
+    }
+    return levels.get(way);
+  };
+  const levelOn = (way, s) => {
+    const profile = wayLevels(way);
+    return profile[clamp(Math.round(s / way.path.spacing), 0, profile.length - 1)];
+  };
+
+  /**
+   * The ground at a point cut away, or banked up, for a way whose middle is `distance` off at
+   * `level`: level under it, and no steeper than its verge and then its walls further out. Where the
+   * land lies within that it is left as it is.
+   */
+  const cut = (h, px, pz, distance, level, halfWidth) => {
+    const off = distance - halfWidth - SHOULDER;
+    if (off <= 0) return level;
+    // Crags along the walls: steeper in some places and laid back in others.
+    const steep = 1.35 + valueNoise(px / 34, pz / 34, 4021) * 1.1;
+    const up = Math.min(off, VERGE) * 0.3 + Math.max(0, off - VERGE) * steep;
+    const down = Math.min(off, 3) * 0.3 + Math.max(0, off - 3) * 0.62;
+    return clamp(h, level - down, level + up);
+  };
+
+  const land = {
+    ...own,
+    corner,
+    side,
+    road,
+    ways,
+    spans,
+    /** Where along the road it crosses the border, and where it comes in through the land's fence. */
+    border,
+    entry,
+    /**
+     * The road's levels in the land it leaves, given `lie`, how the ground lies at each of its
+     * samples: as the ground does for its first `lies` metres, and from there evenly to its first key.
+     */
+    levelsOut(lie) {
+      const from = lie[Math.round(lies / road.spacing)];
+      const on = levelsThrough(road, [[lies, from], ...along]);
+      return road.samples.map(({ s }, i) => lerp(lie[i], on[i], smoothstep(s, lies - 12, lies + 12)));
+    },
+    outside,
+    outline,
+    beyond: (px, pz) => beyond({ x: px, z: pz }),
+    neck: { width: neck, to: entry + 8 },
+    cut,
+    wayLevels,
+    levelOn,
+    /** True in the box of ground the land has of its own. */
+    has: (px, pz) => px >= box.x0 && px <= box.x1 && pz >= box.z0 && pz <= box.z1,
+    /**
+     * Inside the fence, `margin` in from it: round the land itself, or either side of the road
+     * where it comes to it through the mountains.
+     */
+    inside(px, pz, margin = 0) {
+      if (outside(px, pz) < -margin) return true;
+      const wide = neck - margin;
+      if (wide <= 0 || !road.isNear(px, pz, wide)) return false;
+      return road.nearest(px, pz).s < land.neck.to;
+    },
+    /** The land's way at a point, or null: `extra` metres more than its half width to either side. */
+    wayAt: (px, pz, extra = 0) => ways.find(way => way.path.isNear(px, pz, way.half + extra)) ?? null,
+    /** How high the ground lies in the land's own box, but for where it meets the rest of the world at the border. */
+    lie(px, pz) {
+      const out = outside(px, pz);
+      return own.ground(px, pz) + (out > 0 ? own.ring(px, pz, out) : 0);
+    },
+    /** The ground `h` at a point with every way of the land laid over it. */
+    laid(px, pz, h) {
+      for (const way of ways.toReversed()) {
+        const reach = way === ways[0] ? 290 : 40;
+        const { s, distance } = way.path.nearest(px, pz);
+        if (distance >= reach) continue;
+        const laid = cut(h, px, pz, distance, levelOn(way, s), way.half);
+        // Nothing is banked up under a bridge, but for the first few metres at its ends.
+        h = laid > h ? lerp(laid, h, smoothstep(onSpan(way, s), 0, 5)) : laid;
+      }
+      return h;
+    },
+  };
+  return land;
+}
+
+/**
+ * Mountains round a land, for its `ring`: up from the fence to about `height` some `reach` metres
+ * past it, in ridges and gaps, and a little lower beyond.
+ */
+export function mountainsRound({ height, reach = 190, seed }) {
+  return (x, z, out) => {
+    const ridges = valueNoise(x / 92, z / 92, seed) * 0.65 + valueNoise(x / 37, z / 37, seed + 1) * 0.35;
+    const up = smoothstep(out, 0, reach) ** 1.25;
+    return height * up * (0.55 + 0.75 * ridges) * (1 - 0.35 * smoothstep(out, reach, reach * 2));
+  };
+}

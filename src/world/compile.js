@@ -5,9 +5,10 @@
 // scripts/world.mjs), and a page loads what it gives (see compiled.js) rather than working it all
 // out again.
 import { packField } from './heightfield.js';
-import { shadeGround } from './groundcolor.js';
+import { groundColors, shadeGround } from './groundcolor.js';
 import { findLongGrass } from './longgrass.js';
-import { heightField } from './terrain.js';
+import { packFarFields } from './farfields.js';
+import { heightField, snowCover } from './terrain.js';
 import { ROCK_RAILS } from './rocktown.js';
 import { FOOT_RAILS } from './foothills.js';
 import { GRASS_AREAS, clearedGround, maskName } from './scenery.js';
@@ -28,3 +29,6 @@ export function compileWorld() {
     islandRails: ISLAND_RAILS,
   };
 }
+
+/** And the far lands' own ground, which goes in a file of its own that is only fetched once the rest is built (see farfields.js). */
+export const compileFarLands = () => packFarFields(groundColors, snowCover);
