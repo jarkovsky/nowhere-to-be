@@ -1623,11 +1623,13 @@ export function buildFields(scene, obstacles) {
             for (const w of machine.wheels) w.mesh.rotation.x -= (worker.speed * dt) / w.radius;
           } else worker.waiting = true;
         }
-        const pose = chassisPose(p.x, p.z, heading, terrainHeight);
-        machine.root.position.set(p.x, pose.height, p.z);
-        machine.root.rotation.set(pose.pitch, heading, pose.roll, 'YXZ');
-        // It steers round at the end of each lane, where it can be seen.
+        machine.root.position.x = p.x;
+        machine.root.position.z = p.z;
+        // It leans with the ground and steers round at the end of each lane, where it can be seen.
         if (inSight) {
+          const pose = chassisPose(p.x, p.z, heading, terrainHeight);
+          machine.root.position.y = pose.height;
+          machine.root.rotation.set(pose.pitch, heading, pose.roll, 'YXZ');
           const angle = steer(machine.steering, heading, worker.moving ? worker.speed : 0, dt);
           for (const w of machine.wheels) if (w.steers) w.pivot.rotation.y = angle;
         } else machine.steering.heading = null;
@@ -1662,6 +1664,7 @@ export function buildFields(scene, obstacles) {
         worker.facing = facing;
       }
 
+      if (!inSight) return;
       if (harvester.moving) harvester.machine.reel.rotation.x -= dt * 2.2;
       harvester.machine.intake.visible = harvester.moving && harvester.here.dx === 0;
       // Chaff blows out of the back of the combine while it works.

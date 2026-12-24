@@ -359,6 +359,7 @@ export function buildFootMill(group, obstacles) {
       transparent: true,
       opacity: 0.82,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     }),
   );
   group.add(water);

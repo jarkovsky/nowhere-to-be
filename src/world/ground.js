@@ -10,6 +10,7 @@
 // narrow skirt hanging down from its edges to hide the gaps.
 import * as THREE from 'three';
 import { groundMaterial } from './detail.js';
+import { groundBehindHills } from './hills.js';
 import { gridNormal } from './groundcolor.js';
 import { SEA, coastAt } from './layout.js';
 import { SIGHT, haze, lostInHaze } from './sight.js';
@@ -254,7 +255,9 @@ function colorTexture(colors) {
 export function createGround(colors, grid = WORLD) {
   const group = new THREE.Group();
   group.name = 'ground';
-  const material = groundMaterial();
+  // A material of its own: the tiles' colours are four bytes a point, and a material shared with
+  // meshes that have three would have its shader looked up again each time the drawing went between them.
+  const material = groundMaterial({ name: 'ground tiles' });
   const tiles = layTiles(grid);
   /** Draws a tile at one of its levels of detail, making its triangles and letting go of the ones it had. */
   const draw = (tile, level) => {
@@ -277,6 +280,10 @@ export function createGround(colors, grid = WORLD) {
   // The colours are kept, for the grass to take on (see grass.js).
   const texture = grid === WORLD ? colorTexture(colors) : null;
   const last = { x: Infinity, z: Infinity };
+  const seen = tile =>
+    tile.inSight &&
+    !lostInHaze(tile.mesh.geometry.boundingSphere) &&
+    !groundBehindHills(tile.x0, tile.z0, tile.x1, tile.z1);
   // Whether any tile is still waiting to be drawn at the detail it should have.
   let waiting = false;
 
@@ -296,10 +303,8 @@ export function createGround(colors, grid = WORLD) {
      */
     update(eye) {
       // The haze and the way the camera looks change as it goes, and with them which tiles are lost in
-      // the haze (see lostInHaze in sight.js): those are left out of the picture too.
-      if (haze.fresh) {
-        for (const tile of tiles) tile.mesh.visible = tile.inSight && !lostInHaze(tile.mesh.geometry.boundingSphere);
-      }
+      // the haze (see lostInHaze in sight.js) or behind the hills: those are left out of the picture too.
+      if (haze.fresh) for (const tile of tiles) tile.mesh.visible = seen(tile);
       const moved = Math.max(Math.abs(eye.x - last.x), Math.abs(eye.z - last.z));
       if (moved < STEP && !waiting) return;
       if (moved >= STEP) Object.assign(last, { x: eye.x, z: eye.z });
@@ -317,10 +322,11 @@ export function createGround(colors, grid = WORLD) {
         tile.level = level;
         // Too far off to be seen at all, or under the sea out at the edge, it is left out of the picture.
         tile.inSight = distance < SIGHT && !tile.drowned;
-        tile.mesh.visible = tile.inSight && !lostInHaze(tile.mesh.geometry.boundingSphere);
-        if (level === tile.drawn) continue;
-        if (room-- > 0) draw(tile, level);
-        else waiting = true;
+        if (level !== tile.drawn) {
+          if (room-- > 0) draw(tile, level);
+          else waiting = true;
+        }
+        tile.mesh.visible = seen(tile);
       }
     },
   };

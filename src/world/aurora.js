@@ -87,7 +87,8 @@ function curtainGeometry({ from, to }) {
 
 /**
  * The northern lights. `update(time, centre, amount)` moves them to hang round `centre`, the
- * camera or the car, and shows them by `amount` from 0 (not at all) to 1.
+ * camera or the car, and shows them by `amount` from 0 (not at all) to 1, the whole sky of them turned
+ * by `turn` about it.
  */
 export function createAurora(scene) {
   const group = new THREE.Group();
@@ -108,6 +109,7 @@ export function createAurora(scene) {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       fog: false,
     });
     const mesh = new THREE.Mesh(curtainGeometry(curtain), material);
@@ -120,10 +122,11 @@ export function createAurora(scene) {
   scene.add(group);
   return {
     group,
-    update(time, centre, amount) {
+    update(time, centre, amount, turn = 0) {
       group.visible = amount > 0.01;
       if (!group.visible) return;
       group.position.set(centre.x, 0, centre.z);
+      group.rotation.y = turn;
       uniforms.time.value = time;
       uniforms.amount.value = amount;
     },

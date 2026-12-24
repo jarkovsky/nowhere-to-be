@@ -1,8 +1,7 @@
 // How far the world is drawn, and how far off anything in it is kept in the picture at all. What a
 // frame costs goes by what lies within these distances of the camera, however big the world is.
 import * as THREE from 'three';
-import { farLandAt, pastBorder } from './farlands.js';
-import { BORDER } from './landsite.js';
+import { behindHills } from './hills.js';
 
 /** Nothing further than this ahead of the camera is drawn: by then the haze has all but hidden it. */
 export const FAR = 1900;
@@ -20,17 +19,6 @@ export const SIGHT = 2400;
  * to be worked out afresh this frame, `fresh` (see lookThroughHaze).
  */
 export const haze = { density: 0, eye: { x: 0, y: 0, z: 0 }, ahead: new THREE.Vector3(0, 0, -1), fresh: true };
-
-/**
- * How far off something at (x, z), other than the ground, is drawn from `eye`: as far as SIGHT, but from
- * a far land less and less of what is in the valley the further out the camera is, down to what is within
- * 650 m of it half a kilometre past the border, as the mountains between stand in front of the rest.
- */
-export function seenFrom(eye, x, z) {
-  if (pastBorder(x, z) || !farLandAt(eye.x, eye.z)) return SIGHT;
-  const out = Math.max(Math.abs(eye.x), Math.abs(eye.z)) - BORDER;
-  return SIGHT - (SIGHT - 650) * Math.min(1, out / 500);
-}
 
 /** What is lost in the haze is worked out afresh at least every this many frames. */
 const EVERY = 8;
@@ -69,12 +57,14 @@ const SKYLINE = 0.005;
  * none of it stands against the sky above the haze, so leaving it out of the picture changes nothing
  * that can be seen. The haze is worked out as the shader in sky.js works it out, from the depth of
  * the sphere's nearest point in front of the camera, as thin as the haze is at the height halfway to
- * the sphere's top; the morning mist, which only thickens it, is left out.
+ * the sphere's top; the morning mist, which only thickens it, is left out. With `room`, it is still true once the
+ * camera has come that much nearer.
  */
-export function lostInHaze({ center, radius }) {
+export function lostInHaze({ center, radius }, room = 0) {
   const { density, eye, ahead } = haze;
   if (!(density > 0)) return false;
-  const depth = (center.x - eye.x) * ahead.x + (center.y - eye.y) * ahead.y + (center.z - eye.z) * ahead.z - radius;
+  const depth =
+    (center.x - eye.x) * ahead.x + (center.y - eye.y) * ahead.y + (center.z - eye.z) * ahead.z - radius - room;
   if (depth <= 0) return false;
   const away = Math.hypot(center.x - eye.x, center.z - eye.z) - radius;
   if (center.y + radius - eye.y > SKYLINE * away) return false;
@@ -85,33 +75,44 @@ export function lostInHaze({ center, radius }) {
   return thickness * reach > -Math.log(LOST);
 }
 
-/**
- * True if any of what lies in `sphere` might be lost in the haze (see lostInHaze): if its furthest
- * point would be, in the haze at its thickest.
- */
-export function partlyLostInHaze({ center, radius }) {
-  const { density, eye, ahead } = haze;
-  if (!(density > 0)) return false;
-  const depth = (center.x - eye.x) * ahead.x + (center.y - eye.y) * ahead.y + (center.z - eye.z) * ahead.z + radius;
-  return depth > 0 && density * 1.6 * depth * (1 + depth / 1000) > -Math.log(LOST);
+const wide = new THREE.Sphere();
+
+/** Whether what lies in `sphere`, `distance` metres off, is in the view given by `frustum` or just outside its edge, and not lost in the haze. */
+export function comingIntoView(frustum, sphere, distance) {
+  wide.center.copy(sphere.center);
+  wide.radius = sphere.radius + 20 + Math.max(0, distance) * 0.2;
+  return frustum.intersectsSphere(wide) && !lostInHaze(sphere);
 }
 
 const sphere = new THREE.Sphere();
 
-/** Adds to `found` the meshes in `group` that are lost in the haze, as they stood when the last frame was drawn. */
+/** Nearer than this, what the hills hide is still drawn: its shadow may fall into view. */
+const SHADOWS = 150;
+
+/** True if the hills hide all of what lies in `sphere` (see hills.js), and its shadow can't be seen either. */
+function lostBehindHills({ center, radius }) {
+  if (Math.hypot(center.x - haze.eye.x, center.z - haze.eye.z) - radius < SHADOWS) return false;
+  return behindHills(center.x - radius, center.z - radius, center.x + radius, center.z + radius, center.y + radius);
+}
+
+/**
+ * Adds to `found` the meshes in `group` that are lost in the haze or behind the hills, as they stood
+ * when the last frame was drawn.
+ */
 export function findLostInHaze(group, found) {
   group.traverseVisible(object => {
     if (!object.isMesh || object.isInstancedMesh || !object.frustumCulled) return;
     if (!object.geometry.boundingSphere) object.geometry.computeBoundingSphere();
-    if (lostInHaze(sphere.copy(object.geometry.boundingSphere).applyMatrix4(object.matrixWorld))) found.push(object);
+    sphere.copy(object.geometry.boundingSphere).applyMatrix4(object.matrixWorld);
+    if (lostInHaze(sphere) || lostBehindHills(sphere)) found.push(object);
   });
 }
 
-/** The meshes found lost in the haze when it was last worked out (see hideLostInHaze). */
+/** The meshes found lost in the haze or behind the hills when it was last worked out (see hideLostInHaze). */
 const lost = [];
 
 /**
- * Leaves out of the frame about to be drawn the meshes lost in the haze in those of `objects` that
+ * Leaves out of the frame about to be drawn the meshes lost in the haze or behind the hills in those of `objects` that
  * are groups with no name, the cars, animals and people moving about, and in the landmarks (see
  * `findLostInHaze` in landmarks/index.js), adding them to `hidden` to be shown again once it is
  * drawn (see showAgain), so whatever else shows and hides them is left to do so. The scenery leaves

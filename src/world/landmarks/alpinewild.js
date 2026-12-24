@@ -37,13 +37,13 @@ const instanced = (group, build, count, bounds, name) => {
  * A herd of a kind from herds.js on its own ground, posed as the herds there are: `spot()` gives a
  * place to graze, `refuge(animal, from)` where to run to when frightened from (x, z), and `keep(animal)`
  * holds it to its ground. They lift their heads and turn to look at a car `watch` metres off, and run
- * from one `shy` metres off. It yields between its meshes, so it can be built a slice at a time
+ * from one `shy` metres off, and are drawn from `seen` metres. It yields between its meshes, so it can be built a slice at a time
  * (see core/slices.js).
  */
-function* createFlock(
+export function* createFlock(
   group,
   kind,
-  { name, count, young = 0, home, radius, spot, refuge, keep, height, random, watch, shy },
+  { name, count, young = 0, home, radius, spot, refuge, keep, height, random, watch, shy, seen = SEEN },
 ) {
   const bounds = new THREE.Sphere(new THREE.Vector3(home.x, height(home.x, home.z), home.z), radius * 1.6 + 6);
   const bodies = instanced(group, kind.body, count, bounds, `${name}-bodies`);
@@ -127,7 +127,7 @@ function* createFlock(
       return true;
     },
     update(dt, player) {
-      const near = Math.hypot(player.x - home.x, player.z - home.z) < SEEN + radius;
+      const near = Math.hypot(player.x - home.x, player.z - home.z) < seen + radius;
       for (const mesh of Object.values(meshes)) mesh.visible = near;
       if (!near) return;
       const moving = Math.abs(player.speed ?? 0) > 1;

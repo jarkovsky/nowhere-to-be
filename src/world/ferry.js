@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import {
   GORGE_HULL,
   HULL,
+  ICE_HULL,
   ISLAND_HULL,
   LANES,
   RAMP,
@@ -20,6 +21,7 @@ import {
   deckHeight,
   headEnd,
   isCarrying,
+  moor,
   onCarDeck,
   quayEnd,
   stepFerry,
@@ -28,8 +30,10 @@ import {
   walls,
 } from '../core/ferry.js';
 import { createRandom, damp, smoothstep } from '../core/math.js';
+import { createRest } from '../core/resting.js';
 import { steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
+import { canoeCamper, convertible } from '../vehicles/outings.js';
 import { camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon } from '../vehicles/traffic.js';
 import { PartsBuilder } from './build.js';
 import { canvasTexture } from './landmarks/signs.js';
@@ -38,11 +42,13 @@ import { createPath, headingOf } from './path.js';
 import { addFloatingDeck, drivingHeight } from './terrain.js';
 import { islandFerryModel } from './islandferry.js';
 import { chainFerryModel } from './chainferry.js';
+import { icebreakerModel } from './icebreaker.js';
 import { roofOverBox } from './roofs.js';
 
 const {
   FERRY_QUAY,
   FJORD,
+  FROZENSEA,
   GORGE,
   HARBOUR,
   HARBOUR_LANE,
@@ -72,6 +78,8 @@ const CRUISE = 6.5;
 const CLEAR_OF_QUAY = 34;
 /** Further than this from the player, a car that has driven away is gone. */
 const GONE = 160;
+/** Further than this from the player, a ferry and its cars are lost in the haze or too small to be seen moving. */
+const WATCHED = 1000;
 /** How far round the middles of the circles along a friend's outline the friend reaches, near enough. */
 export const OUTLINE = 1.2;
 /** How far a bow visor turns up to open, in radians. */
@@ -79,9 +87,9 @@ const VISOR_UP = 1.45;
 
 /** The cars that come over on the ferry, a few at a time. */
 const PASSENGERS = [
-  saloon,
+  convertible,
   offRoader('#3f6e9c', 'kayaks'),
-  camperVan,
+  canoeCamper,
   deliveryVan,
   pickup,
   offRoader('#c9a13e', 'cans'),
@@ -260,9 +268,13 @@ function lengthened(lane, extra) {
   };
 }
 
+/** How the camera looks down over the icebreaker's bow while it sails (see `frame` in core/camera.js). */
+const OVER_BOW = { zoom: 2, pitch: 0.33, toward: 0.28, turn: 1.2, ease: 0.6 };
+
 /**
  * The ferries' routes: the fjord's, the island's from the harbour, each with its own boat and
- * cars, and the gorge's chain ferry across the west arm of its reservoir, which brings nobody.
+ * cars, the gorge's chain ferry across the west arm of its reservoir, which brings nobody, and the
+ * icebreaker's across the frozen sea, which sails only with the car.
  */
 export function ferryRoutes() {
   const shorter = HULL.halfLength - ISLAND_HULL.halfLength;
@@ -306,6 +318,21 @@ export function ferryRoutes() {
       road: GORGE.tracks.ferry,
       cars: [],
     },
+    {
+      base: 6,
+      seed: 5504,
+      docks: [FROZENSEA.south.quay, FROZENSEA.north.quay].map(quay => ({ dock: quay.dock, quay })),
+      route: FROZENSEA.lane,
+      level: SEA.level,
+      hull: ICE_HULL,
+      speed: 8,
+      bowFirst: true,
+      // Out on the open deck before its upperworks, with a view over the bow, a trailer behind and all.
+      stand: -20,
+      model: icebreakerModel,
+      road: FROZENSEA.south.road,
+      cars: [],
+    },
   ];
 }
 
@@ -314,10 +341,10 @@ export function ferryRoutes() {
  * among FERRY_QUAYS, `road` the road up from its first quay, ending at the quay.
  */
 function createRoute(scene, spec, onHorn) {
-  const { hull, road, base } = spec;
+  const { hull, road, base, speed, bowFirst } = spec;
   const head = spec.docks[0].quay;
   const random = createRandom(spec.seed);
-  const ferry = createFerryState({ docks: spec.docks, route: spec.route, level: spec.level, hull });
+  const ferry = createFerryState({ docks: spec.docks, route: spec.route, level: spec.level, hull, speed, bowFirst });
   addFloatingDeck({ height: (x, z) => deckHeight(ferry, x, z) });
   const model = spec.model();
   scene.add(model.root);
@@ -478,7 +505,7 @@ function createRoute(scene, spec, onHorn) {
    * someone is driving, or null; `corners` the corners of its outline, `others` the outlines of
    * friends that come along, and `blockers` points the cars leaving must not run into.
    */
-  function update(dt, { player = null, corners = [], others = [], ready = true, blockers = [], listener }) {
+  function update(dt, { player = null, corners = [], others = [], ready = true, blockers = [], listener, night = 0 }) {
     time += dt;
     const busy = passengers.some(p => p.mode === 'aboard' || (p.mode === 'leaving' && anyOn(ferry, [p], p.length / 2)));
     stepFerry(ferry, dt, { car: player, corners, others, ready, busy });
@@ -500,10 +527,11 @@ function createRoute(scene, spec, onHorn) {
     model.root.visible = ferry.shown;
     model.root.position.set(ferry.x, ferry.y, ferry.z);
     model.root.rotation.set(ferry.pitch, ferry.heading, ferry.roll, 'YXZ');
-    model.ramps.forEach((pivot, i) => {
+    // Down, a ramp rests on the end of the quay's.
+    const rest = Math.atan2(hull.deck + ferry.y - ferry.quay.high, RAMP);
+    if (model.work) model.work(ferry, rest, night, dt);
+    model.ramps?.forEach((pivot, i) => {
       const end = i === 0 ? -1 : 1;
-      // Down, a ramp rests on the end of the quay's.
-      const rest = Math.atan2(hull.deck + ferry.y - ferry.quay.high, RAMP);
       const angle = -rest + (RAMP_UP + rest) * ferry.ramps[i];
       pivot.rotation.x = -end * angle;
     });
@@ -594,6 +622,10 @@ function createRoute(scene, spec, onHorn) {
       const fx = -Math.sin(state.heading);
       const fz = -Math.cos(state.heading);
       const side = isCarrying(ferry) ? 28 : 0;
+      // Aboard the icebreaker, from high up, down over one side of the bow at the ice breaking under it.
+      if (bowFirst && side) {
+        return { x: state.x + fx * 32 - fz * 19, z: state.z + fz * 32 + fx * 19, ...OVER_BOW };
+      }
       return {
         x: state.x + fx * 40 - fz * side,
         z: state.z + fz * 40 + fx * side,
@@ -632,13 +664,14 @@ function createRoute(scene, spec, onHorn) {
     },
     /**
      * The bow visor once it is lifted, as a roof over the bow for the camera to come in under as a
-     * car drives out beneath it (see core/camera.js), while (x, z) is near the ferry.
+     * car drives out beneath it (see core/camera.js), and the icebreaker's upperworks over its deck,
+     * while (x, z) is near the ferry.
      */
     lids(x, z) {
       lids.length = 0;
-      if (!ferry.shown || ferry.ramps[0] > 0.75 || Math.hypot(x - ferry.x, z - ferry.z) > 100) return lids;
+      if (!ferry.shown || Math.hypot(x - ferry.x, z - ferry.z) > 100) return lids;
       for (const box of model.blocks) {
-        if (box.under === undefined) continue;
+        if (box.under === undefined || (!box.always && ferry.ramps[0] > 0.75)) continue;
         const { x: bx, z: bz } = toWorld(ferry, box.x, box.z);
         const [floor, height] = [ferry.y + hull.deck, ferry.y + box.under];
         const { halfX, halfZ } = box;
@@ -653,7 +686,7 @@ function createRoute(scene, spec, onHorn) {
      * water past it, and further as the end opens. Infinity off the deck or facing an open end.
      */
     lampReach(state) {
-      if (!ferry.shown || !onCarDeck(ferry, state.x, state.z)) return Infinity;
+      if (!ferry.shown || model.open || !onCarDeck(ferry, state.x, state.z)) return Infinity;
       const facing = Math.cos(state.heading - ferry.heading);
       const front = facing > 0;
       const ramp = ferry.ramps[front ? 0 : 1];
@@ -671,7 +704,9 @@ function createRoute(scene, spec, onHorn) {
     /**
      * The deck while the ferry is tied up with its ramp down, for the friends coming aboard and
      * driving off: where it is ({ x, z, heading }), which `end` is at the quay, which dock it is
-     * at, and whether the car stands aboard, waiting to go (`loading`). Otherwise null.
+     * at, and whether the car stands aboard, waiting to go (`loading`). Otherwise null. Where the
+     * car had best stop somewhere other than just inside that end, `stand` is how far from the
+     * hull's middle towards it that is, less than 0 beyond the middle.
      */
     deck() {
       if (ferry.phase !== 'docked') return null;
@@ -684,17 +719,22 @@ function createRoute(scene, spec, onHorn) {
         hull,
         aboard,
         loading: aboard && ferry.settled > 0.3,
+        ...(spec.stand !== undefined && { stand: spec.stand }),
       };
     },
     /**
      * The dock the ferry is leaving or has left, while it carries the car, as its index among
      * FERRY_QUAYS: 0 at the head of the fjord, 1 on the Lofoten coast, 2 at the harbour, 3 on
-     * the island, and 4 and 5 the gorge's landings. Lowering its ramp, it is already tied up at the
-     * other one.
+     * the island, 4 and 5 the gorge's landings, and 6 and 7 the ice harbour and the northern
+     * shore. Lowering its ramp, it is already tied up at the other one.
      */
     from: () => base + (ferry.phase === 'lowering' ? 1 - ferry.at : ferry.at),
     /** How far the ferry is from a point. */
     distance: (x, z) => Math.hypot(x - ferry.x, z - ferry.z),
+    /** Whether it, or a car driving away from it, is near enough to (x, z) for its moves to be seen. */
+    watchedFrom: (x, z) =>
+      Math.hypot(x - ferry.x, z - ferry.z) < WATCHED ||
+      passengers.some(p => p.mode === 'leaving' && Math.hypot(x - p.x, z - p.z) < WATCHED),
     getState: () => ({
       phase: ferry.phase,
       at: ferry.at,
@@ -712,15 +752,10 @@ function createRoute(scene, spec, onHorn) {
     /** For tests and screenshots: ties the ferry up at a dock at once (0 the head of the fjord, 1 the far one), empty, with its ramp down. */
     dock(at = 0) {
       for (const p of passengers) Object.assign(p, { mode: 'gone' }).root.visible = false;
-      const { dock, quay } = ferry.docks[at];
-      Object.assign(ferry, { phase: 'docked', at, to: at, dock, quay, time: 0, speed: 0, carrying: null });
-      Object.assign(ferry, { x: dock.x, z: dock.z, s: at === 1 ? ferry.route.length : 0 });
-      ferry.heading = at === 0 ? dock.heading : dock.heading + Math.PI;
-      Object.assign(ferry.last, { x: ferry.x, z: ferry.z, heading: ferry.heading });
-      const end = quayEnd(ferry);
-      ferry.ramps[end < 0 ? 0 : 1] = 0;
-      ferry.ramps[end < 0 ? 1 : 0] = 1;
+      moor(ferry, at, at === 0 || bowFirst ? 1 : -1);
     },
+    /** Where the hull is and how it is going, for the ice it breaks (see seaice.js). */
+    pose: ferry,
     /** For tests and screenshots: sends the ferry over from the far side now, with cars aboard. */
     callIn() {
       this.dock(1);
@@ -730,13 +765,14 @@ function createRoute(scene, spec, onHorn) {
 }
 
 /**
- * The ferries, the fjord's, the island's and the gorge's, as one: everything the car and its
+ * The ferries, the fjord's, the island's, the gorge's and the icebreaker, as one: everything the car and its
  * friends ask of a ferry is asked of the one nearest the car, and what they bump into and wait for
  * is all the ferries'.
  */
 export function createFerry(scene, { onHorn }) {
   const ferries = ferryRoutes().map(spec => createRoute(scene, spec, onHorn));
-  const [fjord, island, gorge] = ferries;
+  const [fjord, island, gorge, icebreaker] = ferries;
+  const rests = ferries.map(() => createRest());
   const colliders = [];
   const points = [];
   let nearest = fjord;
@@ -744,10 +780,17 @@ export function createFerry(scene, { onHorn }) {
   return {
     /** Moves both ferries and their cars on by `dt` seconds (see createRoute's update). */
     update(dt, options) {
-      const { player = null } = options;
-      for (const ferry of ferries) ferry.update(dt, options);
-      if (player)
-        nearest = ferries.reduce((a, b) => (b.distance(player.x, player.z) < a.distance(player.x, player.z) ? b : a));
+      const { player = null, listener } = options;
+      ferries.forEach((ferry, i) => {
+        // Far off, a ferry sails on a few times a second (see core/resting.js).
+        const near = ferry.watchedFrom(listener.x, listener.z) || (player && ferry.watchedFrom(player.x, player.z));
+        const step = rests[i](dt, near);
+        if (step !== null) ferry.update(step, options);
+      });
+      if (player) {
+        for (const ferry of ferries)
+          if (ferry.distance(player.x, player.z) < nearest.distance(player.x, player.z)) nearest = ferry;
+      }
       colliders.length = 0;
       points.length = 0;
       for (const ferry of ferries) {
@@ -772,21 +815,30 @@ export function createFerry(scene, { onHorn }) {
     },
     deck: () => nearest.deck(),
     from: () => nearest.from(),
-    /** The fjord's ferry's state, the island's as `island` and the gorge's as `gorge`. */
-    getState: () => ({ ...fjord.getState(), island: island.getState(), gorge: gorge.getState() }),
+    /** The icebreaker's hull, for the ice (see seaice.js). */
+    icebreaker: icebreaker.pose,
+    /** The fjord's ferry's state, the island's as `island`, the gorge's as `gorge` and the icebreaker's as `icebreaker`. */
+    getState: () => ({
+      ...fjord.getState(),
+      island: island.getState(),
+      gorge: gorge.getState(),
+      icebreaker: icebreaker.getState(),
+    }),
     /**
      * For tests and screenshots: ties a ferry up at a dock at once, empty, with its ramp down: `at`
      * is the dock's index among FERRY_QUAYS (0 the head of the fjord, 1 the Lofoten coast, 2 the
-     * harbour, 3 the island, 4 the gorge's north landing and 5 its south one).
+     * harbour, 3 the island, 4 the gorge's north landing, 5 its south one, 6 the ice harbour and 7
+     * the northern shore).
      */
     dock(at = 0) {
-      if (at >= 4) gorge.dock(at - 4);
+      if (at >= 6) icebreaker.dock(at - 6);
+      else if (at >= 4) gorge.dock(at - 4);
       else if (at >= 2) island.dock(at - 2);
       else fjord.dock(at);
     },
     /**
      * For tests and screenshots: sends a ferry over from its far side now, with any cars aboard (0
-     * the fjord's, 1 the island's, 2 the gorge's).
+     * the fjord's, 1 the island's, 2 the gorge's, 3 the icebreaker, which comes only for the car).
      */
     callIn(route = 0) {
       ferries[route].callIn();

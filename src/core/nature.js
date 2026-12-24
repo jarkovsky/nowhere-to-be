@@ -11,6 +11,7 @@ import {
   LAKELAND,
   ROCKTOWN,
   FOOTHILLS,
+  FROZENSEA,
   FOREST,
   WATERFALL,
   desertness,
@@ -119,8 +120,8 @@ export function samplePlace(x, z) {
     coast = near(Math.max(0, distance - FJORD.widthAt(s, x, z)), 0, 190);
   }
   coast = Math.max(coast, lofotenness(x, z) * 0.5);
-  // The east sea's waves and gulls, along the harbour's quays and round the island.
-  coast = Math.max(coast, 0.85 * near(seaDistance(x, z), 10, 220));
+  // The east sea's waves and gulls, along the harbour's quays and round the island; the frozen sea is still.
+  coast = Math.max(coast, 0.85 * near(seaDistance(x, z), 10, 220) * (1 - FROZENSEA.winter(x, z)));
 
   // The same patchy noise that grows the woods, so the wind comes where the trees are.
   const winter = winterness(x, z);

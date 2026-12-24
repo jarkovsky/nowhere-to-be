@@ -57,6 +57,7 @@ import {
 } from '../world/layout.js';
 import { MOUNTAINS } from '../world/layout.js';
 import { NEWTOWN } from '../world/layout.js';
+import { FROZENSEA as ICE } from '../world/layout.js';
 import { towerSite } from '../world/landmarks/castle.js';
 import { MOUTHS } from '../world/landmarks/footline.js';
 import { FAR_LANDS } from '../world/farlands.js';
@@ -494,6 +495,15 @@ export const PLACES = [
   { id: 'gorge.ferry', name: 'Chain ferry', landmark: 'gorgesites', ...GORGE.ferry.north, radius: 50 },
   { id: 'gorge.beavers', name: "Beavers' lodge", landmark: 'gorgesites', ...GORGE.wild.beavers, radius: 20 },
   { id: 'gorge.lookout', name: 'Lookout over the bend', landmark: 'gorgesites', ...GORGE.lookout, radius: 14 },
+  // The frozen sea: the ice harbour, the northern shore with the ship frozen in and the trapper's hut, its glacier, the animals and the ice.
+  { id: 'ice.harbour', name: 'Ice harbour', landmark: 'iceharbour', ...ICE.south, radius: 60 },
+  { id: 'ice.ship', name: 'Ship frozen in', landmark: 'iceshore', ...ICE.north.ship, radius: 26 },
+  { id: 'ice.hut', name: "Trapper's hut", landmark: 'iceshore', ...ICE.north.hut, radius: 12 },
+  { id: 'ice.lookout', name: 'Lookout over the ice', landmark: 'iceshore', ...ICE.north.lookout, radius: 14 },
+  { id: 'ice.glacier', name: 'Glacier front', landmark: 'glacier', x: 1640, z: -1498, radius: 90 },
+  { id: 'ice.seals', name: 'Seals by their holes', landmark: 'arcticwild', ...ICE.north.wild.seals[1] },
+  { id: 'ice.walrus', name: 'Walruses', landmark: 'arcticwild', ...ICE.north.wild.walrus },
+  { id: 'ice.sea', name: 'Sea ice', landmark: 'seaice', x: 1762, z: -850, radius: 90 },
   // The new town: its streets and homes, its building sites and cranes, the police station and the hospital.
   { id: 'newtown', name: 'New town', landmark: 'newtownstreets', x: NEWTOWN.x, z: NEWTOWN.z, radius: 150 },
   { id: 'newtown.flats', name: 'Flats and their garden', landmark: 'newtownhouses', ...NEWTOWN.plots[7], radius: 45 },

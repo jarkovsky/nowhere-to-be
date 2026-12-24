@@ -110,7 +110,8 @@ export function placesFor(car, sets) {
   // Once the car is aboard, it is only still stopping there.
   if (deck && (!deck.aboard || sets.coming === `ferry ${deck.at}`)) {
     const { hull, end } = deck;
-    const inside = Math.max(0, hull.halfLength - ABOARD - car.size.back - (sets.length ?? 0));
+    // Just inside the end it drives in at, unless the ferry has a better place for it.
+    const inside = deck.stand ?? Math.max(0, hull.halfLength - ABOARD - car.size.back - (sets.length ?? 0));
     add({
       id: `ferry ${deck.at}`,
       ...toWorld(deck, 0, end * inside),
