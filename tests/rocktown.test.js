@@ -9,6 +9,7 @@ import { createRide, fitRide, stepRide } from '../src/core/ride.js';
 import { createTrailerState, stepTrailer, swingClear } from '../src/core/trailer.js';
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
+import { besideFarRoad } from '../src/world/farlands.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import {
   GRAVEL_HALF_WIDTH,
@@ -303,7 +304,8 @@ test('the rock town lies beyond the valley in the north-east, joined to it where
   for (const [name, path] of ways) {
     for (const p of path.samples) assert.ok(insideFence(p.x, p.z, 8), `${name} at ${p.s.toFixed(0)} m`);
   }
-  // The only way between the valley and the land is where their fences overlap, which the road goes through.
+  // The only way between the valley and the land is where their fences overlap, which the road goes through,
+  // and the only other way out of it is the road to the northwoods (see farlands.test.js).
   let closed = 0;
   for (let k = 0; k < 720; k++) {
     const angle = (k / 720) * Math.PI * 2;
@@ -311,7 +313,7 @@ test('the rock town lies beyond the valley in the north-east, joined to it where
       ROCKTOWN.x + Math.cos(angle) * (ROCKTOWN.radius + 3),
       ROCKTOWN.z + Math.sin(angle) * (ROCKTOWN.radius + 3),
     ];
-    if (Math.hypot(x, z) < VALLEY_RADIUS) continue;
+    if (Math.hypot(x, z) < VALLEY_RADIUS || besideFarRoad(x, z, 14)) continue;
     assert.equal(isDriveable(x, z), false, `out past the fence at ${((angle * 180) / Math.PI).toFixed(1)}°`);
     closed++;
   }
@@ -899,11 +901,12 @@ function standing(name, spawn) {
 
 test('a rail along the edge of the plateau stops a car driven at the top of the scarp or of a cleft, from end to end', () => {
   // It runs along the top of the scarp out to the land's fence at both ends, and in along the
-  // rims of the clefts to where their walls are low.
+  // rims of the clefts to where their walls are low. A short one along the top of the cutting that
+  // the road to the northwoods goes out through meets the fence as well.
   const posts = ROCK_RAILS.flat();
   assert.ok(posts.length > 900, `${posts.length} posts`);
   const atFence = ROCK_RAILS.flatMap(line => [line[0], line.at(-1)]).filter(
-    p => Math.hypot(p.x - ROCKTOWN.x, p.z - ROCKTOWN.z) > ROCKTOWN.radius - 1,
+    p => Math.hypot(p.x - ROCKTOWN.x, p.z - ROCKTOWN.z) > ROCKTOWN.radius - 1 && !besideFarRoad(p.x, p.z, 40),
   );
   assert.equal(atFence.length, 2, 'the rail meets the fence at both ends of the scarp');
   for (const line of ROCK_RAILS) {

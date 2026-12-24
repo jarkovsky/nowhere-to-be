@@ -1,6 +1,9 @@
 // Every landmark's builder by name, for the object viewer and the geometry checks.
 import { buildBridge } from '../world/landmarks/bridge.js';
 import { buildTunnel } from '../world/landmarks/tunnel.js';
+import { runToEnd } from '../core/slices.js';
+import { FAR_LANDS } from '../world/farlands.js';
+import { farWaySlices } from '../world/landmarks/farways.js';
 import { buildVallavik } from '../world/landmarks/vallavik.js';
 import { buildWaterfall } from '../world/landmarks/waterfall.js';
 import { buildCampsites } from '../world/landmarks/camp.js';
@@ -203,6 +206,8 @@ export const LANDMARKS = {
   newtownhouses: buildNewtownHouses,
   newtownsites: buildNewtownSites,
   newtownstation: buildNewtownStation,
+  // The roads out to the far lands, up to the border.
+  ...Object.fromEntries(FAR_LANDS.map(land => [`farway-${land.id}`, group => runToEnd(farWaySlices(land)(group))])),
   forestcanal: (scene, obstacles) => {
     // The logs take their places on the canal on the first update.
     const canal = buildForestCanal(scene, obstacles);

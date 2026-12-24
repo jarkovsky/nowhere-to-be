@@ -943,14 +943,14 @@ export function createFireWorld(scene, { marks = [], random = createRandom(9127)
      * Moves things on after the car has been driven and drawn for the frame. `state` is the car's
      * driving state and `car` the car (for its monitor). `duty` is true while it is the fire
      * engine, `free` false while it can't stop for a fire, `night` how dark it is and `eye` where
-     * the camera is.
+     * the camera is. `eased` is as for stepFires.
      */
-    update(dt, state, car, { duty: onDuty = false, free = true, night = 0, eye = state } = {}) {
+    update(dt, state, car, { duty: onDuty = false, free = true, night = 0, eye = state, eased = true } = {}) {
       clock += dt;
       darkness = night;
       const was = duty;
       duty = onDuty;
-      stepFires(set, dt, state, { duty, free, flight: jet.flight, random });
+      stepFires(set, dt, state, { duty, free, flight: jet.flight, random, eased });
       if (!duty) {
         if (was || root.visible) hideAll();
         // Off duty, a monitor turned towards a fire goes back to rest.

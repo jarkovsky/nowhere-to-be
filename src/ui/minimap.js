@@ -2,6 +2,7 @@
 // up. Places a little beyond its edge are pinned to the rim the way they lie. Each draw is one
 // turned copy of a piece of the map's picture and a few stamped badges, about thirty times a
 // second and only when the car has moved.
+import { FAR_LANDS, farFrom } from '../world/farlands.js';
 import {
   ARROW,
   FIRE_MARKS,
@@ -53,6 +54,8 @@ export function createMinimap(button, picture, car) {
   let last = null;
   let lastDraw = -Infinity;
   let draws = 0;
+  /** Whether the far lands' pictures have been asked for. */
+  let far = false;
 
   function measure() {
     size = button.clientWidth;
@@ -175,6 +178,11 @@ export function createMinimap(button, picture, car) {
     /** Called every frame; it draws when it's due and the car has moved or turned. */
     update(now) {
       if (!shown || !size || now - lastDraw < EVERY) return;
+      // On the way to a far land its picture is painted, before the edge of it comes on to the map.
+      if (!far && FAR_LANDS.some(land => farFrom(land, car.x, car.z) < AROUND)) {
+        far = true;
+        picture.prepareFar(3).then(() => (last = null));
+      }
       if (last && last.x === car.x && last.z === car.z && last.heading === car.heading) return;
       lastDraw = now;
       draw();

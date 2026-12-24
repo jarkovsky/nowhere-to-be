@@ -46,14 +46,24 @@ try {
       shown: getComputedStyle(document.getElementById('play')).opacity,
       world: getComputedStyle(document.getElementById('world')).opacity,
       picture: document.querySelector('.view img').getBoundingClientRect().width,
+      ring: document.querySelector('.loading .ring').getAnimations()[0]?.playState,
+      disc: document.querySelector('.loading .grown').getBoundingClientRect().width,
     }));
     assert.ok(waiting.disabled, 'the play button waits while the game is built');
     assert.equal(waiting.shown, '0', 'the play button is not shown yet');
     assert.equal(waiting.world, '0', 'the world is not shown yet');
     assert.ok(waiting.picture >= 1280, 'the picture covers the screen');
+    assert.equal(waiting.ring, 'running', 'a ring goes round while the game is built');
     step('shows the picture of the world behind the title before the game is built');
+    await early.waitForFunction(
+      width => document.querySelector('.loading .grown')?.getBoundingClientRect().width > width + 10,
+      waiting.disc,
+      { timeout: 60000 },
+    );
+    step('shows how far the building has got where the play button will be');
     await built(early);
     await early.locator('.view').waitFor({ state: 'detached', timeout: 10000 });
+    assert.equal(await early.locator('#loading').count(), 0, 'nothing goes on turning behind the game');
     assert.equal(await early.evaluate(() => getComputedStyle(document.getElementById('world')).opacity), '1');
     assert.equal(await early.evaluate(() => getComputedStyle(document.getElementById('play')).opacity), '1');
     step('fades the world in over it, and the play button with it');

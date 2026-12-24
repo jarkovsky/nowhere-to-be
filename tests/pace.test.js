@@ -29,6 +29,8 @@ const OFF_ROADERS = [
   'towtruck',
   'police',
   'fireengine',
+  'rv',
+  'dunebuggy',
 ];
 const STEP = 1 / 60;
 
@@ -57,9 +59,9 @@ function ground(surface, { slope = 0, side = 0, bumps = 0 } = {}) {
 }
 
 /** The vehicles made for the road, slower over a field than any made for rough ground. */
-const ROAD_CARS = ['van', 'saloon', 'lorry', 'flatbed', 'miata', 'mercedes'];
-/** The low two-seater and the racing car, the worst of all over a field. */
-const LOW_CARS = ['miata', 'mercedes'];
+const ROAD_CARS = ['van', 'saloon', 'lorry', 'flatbed', 'miata', 'mercedes', 'formula', 'gt', 'classic'];
+/** The low two-seater and the low racing cars, the worst of all over a field. */
+const LOW_CARS = ['miata', 'mercedes', 'formula', 'gt'];
 
 test('held flat out, each vehicle crosses open grass at a believable pace, the off-roaders nearly as fast as on a road', () => {
   const grass = Object.fromEntries(VEHICLES.map(name => [name, settled(name, ground('grass'))]));

@@ -4,6 +4,15 @@ import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../core/math.
 import { GORGE_HULL, HULL, RAMP } from '../core/ferry.js';
 import { createPath, headingOf } from './path.js';
 import { localFrame } from './build.js';
+import { BORDER } from './landsite.js';
+import { FAR_LANDS, NORTHWOODS, RAINFOREST, SWAMP, farLandAt, inFarLand } from './farlands.js';
+
+/**
+ * The far lands, out past the border of the square the rest of the world lies in: each has a file of
+ * its own for its site, its ways and its ground.
+ */
+export { FAR_LANDS } from './farlands.js';
+export { NORTHWOODS, RAINFOREST, SWAMP };
 
 export const WORLD_SIZE = 3600;
 /** The fence: the car can't drive further from the centre than this. */
@@ -1097,7 +1106,13 @@ export function inRocktown(x, z, margin = 0) {
 }
 
 /** The hard trail's pitches with half a car's length either side of each, where a car may be held up and need winching. */
-export const STALL_ZONES = ROCKTOWN.pitches.map(p => ({ ...p, half: 4.5 }));
+export const STALL_ZONES = [
+  ...ROCKTOWN.pitches.map(p => ({ ...p, half: 4.5 })),
+  // And the far lands' (their anchors' trees are planted with the land: see farbuild.js).
+  ...FAR_LANDS.flatMap(({ ways, stalls = [] }) =>
+    stalls.map(zone => ({ half: 4.5, ...zone, path: ways.find(way => way.id === zone.track).path })),
+  ),
+];
 
 /**
  * Where a winch line is made fast at each pitch: 6 m to the side of the trail towards the middle of
@@ -4626,21 +4641,21 @@ export const PUMPS = [
     id: 'desert',
     frame: DESERT.station,
     pump: { x: 2.2, z: 3, side: -1 },
-    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 5.2, halfWidth: 2.4 },
   },
   // The garage in the foothills' village, laid out as the station is: the bay on the far side of the pump island from the road.
   {
     id: 'foothills garage',
     frame: FOOTHILLS.garage,
     pump: { x: 2.2, z: 3, side: -1 },
-    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 5.2, halfWidth: 2.4 },
   },
   // The petrol station on the harbour's road in, laid out as the desert's.
   {
     id: 'harbour garage',
     frame: HARBOUR.garage,
     pump: { x: 2.2, z: 3, side: -1 },
-    bay: { x: 2.2, z: -0.5, halfLength: 4.2, halfWidth: 2.1 },
+    bay: { x: 2.2, z: -0.5, halfLength: 5.2, halfWidth: 2.4 },
   },
 ];
 
@@ -4688,6 +4703,12 @@ export const WINTER = (() => {
 
 /** How wintry it is at a point: 1 in the middle of the snow, 0 in autumn, with a ragged edge between. */
 export function winterness(x, z) {
+  // Out past the border the winter only lies over the mountains there, and is gone by the far lands.
+  const land = farLandAt(x, z);
+  if (land) {
+    const fading = 1 - smoothstep(land.beyond(x, z), 60, 300);
+    return fading > 0 ? fading * winterness(clamp(x, -BORDER, BORDER), clamp(z, -BORDER, BORDER)) : 0;
+  }
   const mountains = mountainsWinter(x, z);
   return mountains >= 1 ? 1 : Math.max(mountains, valleyWinterness(x, z));
 }
@@ -5135,11 +5156,14 @@ export const HARBOUR_LANE = (() => {
   return createPath([...points, ...[80, 40, 0].map(k => [to.x + back.x * k, to.z + back.z * k])]);
 })();
 
+/** True inside the fence, `margin` in from it: that round the lands on this side of the border, or a far land's or its road's. */
+export const insideFence = (x, z, margin = 0) => insideNearFence(x, z, margin) || inFarLand(x, z, margin);
+
 /**
- * True inside the fence, `margin` in from it: in the valley, in the lakeland, in the rock town, in the
+ * True inside the fence of the lands on this side of the border, `margin` in from it: in the valley, in the lakeland, in the rock town, in the
  * foothills, in the forest, on the Lofoten coast, in the harbour or on the island.
  */
-export function insideFence(x, z, margin = 0) {
+export function insideNearFence(x, z, margin = 0) {
   if (x * x + z * z < (VALLEY_RADIUS - margin) ** 2 || inLakeland(x, z, margin) || inRocktown(x, z, margin))
     return true;
   if (inFoothills(x, z, margin)) return true;
@@ -7039,6 +7063,14 @@ export const SPANS = (() => {
     ...FOOTHILLS.spans.map(({ id, style, path, from, to, ...more }) =>
       spanAlong(id, style, path, from, to, { ...more, laid: 'foothills' }),
     ),
+    // The far lands', each built with its land.
+    ...FAR_LANDS.flatMap(land =>
+      land.ways.flatMap(({ path, spans }) =>
+        spans.map(({ id, style, from, to, ...more }) =>
+          spanAlong(id, style, path, from, to, { ...more, laid: land.id }),
+        ),
+      ),
+    ),
   ];
 })();
 
@@ -7336,6 +7368,17 @@ PLACES.push(
     })(),
   },
 );
+
+// The far lands, each marked at its middle, with the car put on its road just inside.
+for (const land of [SWAMP, RAINFOREST, NORTHWOODS]) {
+  const p = land.road.at(land.entry + 30);
+  PLACES.push({
+    id: land.id,
+    x: land.x,
+    z: land.z,
+    arrive: { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz), reach: 320 },
+  });
+}
 
 // The mountains: the hut on the plateau, the summit with its weather station, the frozen lake in
 // the cirque and the old mines' yard (see MOUNTAINS). For the summit the car is put on its track
@@ -7922,6 +7965,7 @@ export const YARDS = [
 // along, as atan2(dx, dz) of a point out in that direction.
 
 export const LOOKOUTS = [
+  ...FAR_LANDS.flatMap(land => land.lookouts ?? []),
   // The levelled top of the rough trail, looking out over the outlands to the village.
   { id: 'rough', x: ROUGH.lookout.x, z: ROUGH.lookout.z, radius: 9, bearing: 0.5, zoom: 2, pitch: 0.12 },
   // The end of the summit track beside the tower, looking out over the lake.

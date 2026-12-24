@@ -82,6 +82,10 @@ const PLACES = [
     'mountain tunnel portal',
     'const a = L.VALLAVIK.arms[0]; const p = a.path.at(8); g.teleport(p.x, p.z, Math.atan2(a.dx, a.dz))',
   ],
+  ...['SWAMP', 'RAINFOREST', 'NORTHWOODS'].map(land => [
+    land.toLowerCase(),
+    `const p = L.${land}.road.at(L.${land}.entry + 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))`,
+  ]),
   ['rough trail', 'const p = L.ROUGH.path.at(60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   [
     'lookout',

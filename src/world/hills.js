@@ -22,6 +22,8 @@ const CORNER = CELL * 0.71;
 
 const FROM = AXIS[0];
 const ACROSS = Math.ceil((AXIS[GRID - 1] - FROM) / CELL);
+/** Whether a spot is on the square of ground the hills are surveyed on; the far lands (see farlands.js) lie past it. */
+const surveyed = (x, z) => x >= FROM && z >= FROM && x <= -FROM && z <= -FROM;
 const cellAt = value => Math.min(ACROSS - 1, Math.max(0, Math.floor((value - FROM) / CELL)));
 
 /** The lowest ground in each square and those round it, and the highest in each square; made when first wanted. */
@@ -97,7 +99,10 @@ function workOut(column, row) {
   // Along the way there, but not so near the camera or the spot itself that it might lie past them.
   // Further off the hills are looked at less closely: a crest missed only means more is drawn.
   for (let along = CELL * 1.5; along < distance - CELL * 1.5; along += CELL * (1 + along * 0.004)) {
-    const ground = low[cellAt(eye.z + (dz * along) / distance) * ACROSS + cellAt(eye.x + (dx * along) / distance)];
+    const [x, z] = [eye.x + (dx * along) / distance, eye.z + (dz * along) / distance];
+    // Past the edge of the square nothing is known of the ground, so nothing there hides anything.
+    if (!surveyed(x, z)) continue;
+    const ground = low[cellAt(z) * ACROSS + cellAt(x)];
     // The line over it, taken to where it passes lowest from anywhere the camera may be to anywhere in the square.
     const share =
       ground > top
@@ -111,6 +116,7 @@ function workOut(column, row) {
 
 /** The height below which nothing at (x, z) can be seen over the ground between it and the camera. */
 export function hiddenBelow(x, z) {
+  if (!surveyed(x, z)) return -Infinity;
   const [column, row] = [cellAt(x), cellAt(z)];
   const k = row * ACROSS + column;
   if (worked[k] !== round) {
@@ -122,8 +128,8 @@ export function hiddenBelow(x, z) {
 
 /** True if the hills hide everything up to `top` in the rectangle from (x0, z0) to (x1, z1). */
 export function behindHills(x0, z0, x1, z1, top) {
-  // Past the edge of the world there is no telling.
-  if (x0 < FROM || z0 < FROM || x1 > -FROM || z1 > -FROM) return false;
+  // Past the edge of the square there is no telling.
+  if (!surveyed(x0, z0) || !surveyed(x1, z1)) return false;
   for (let z = cellAt(z0); z <= cellAt(z1); z++) {
     for (let x = cellAt(x0); x <= cellAt(x1); x++) {
       if (hiddenBelow(FROM + (x + 0.5) * CELL, FROM + (z + 0.5) * CELL) <= top) return false;
@@ -135,7 +141,7 @@ export function behindHills(x0, z0, x1, z1, top) {
 /** True if the hills hide all the ground in the rectangle from (x0, z0) to (x1, z1), and whatever stands up to `lift` over it. */
 export function groundBehindHills(x0, z0, x1, z1, lift = 0) {
   // Before the camera has been anywhere, or while it is under the ground, nothing is hidden.
-  if (!eye.above) return false;
+  if (!eye.above || !surveyed(x0, z0) || !surveyed(x1, z1)) return false;
   for (let row = cellAt(z0); row <= cellAt(z1); row++) {
     for (let column = cellAt(x0); column <= cellAt(x1); column++) {
       if (hiddenBelow(FROM + (column + 0.5) * CELL, FROM + (row + 0.5) * CELL) <= high[row * ACROSS + column] + lift)

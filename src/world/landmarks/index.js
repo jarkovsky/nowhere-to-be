@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { farWaySlices } from './farways.js';
 import { buildBridge } from './bridge.js';
 import { bridgeLight, buildShallows, insideBridge, spanSlices } from './spans.js';
 import { buildTunnel, insideTunnel as insideEchoTunnel } from './tunnel.js';
@@ -108,7 +109,8 @@ import { waysideSlices } from './wayside.js';
 import { alpineWildSlices } from './alpinewild.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
-import { CAMP, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inRocktown, inVallavikTunnel } from '../layout.js';
+import { farLandAt } from '../farlands.js';
+import { CAMP, FAR_LANDS, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inRocktown, inVallavikTunnel } from '../layout.js';
 import { behindHills } from '../hills.js';
 import { SIGHT, findLostInHaze, lostInHaze } from '../sight.js';
 import { inSlices, runInSlices, runToEnd } from '../../core/slices.js';
@@ -368,6 +370,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   // Each of the lakeland's long bridges on its own, as they stand far apart.
   const spanOccluders = [];
   for (const span of SPANS) {
+    // A far land's are built with it (see farbuild.js).
+    if (farLandAt(span.x, span.z)) continue;
     const built = own(
       `span-${span.id}`,
       (group, list) => spanSlices(span, group, list),
@@ -512,6 +516,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const port = own('port', portSlices, 0, eye => (aboveHarbour(eye) ? 950 : 700));
   const shipyard = own('shipyard', shipyardSlices, 0, eye => (aboveHarbour(eye) ? 950 : 700));
   const portTown = own('porttown', portTownSlices, 0, eye => (aboveHarbour(eye) ? 950 : 600));
+  // The ways out through the mountains to the far lands, as far as the border; past it each land has its own (see farbuild.js).
+  for (const land of FAR_LANDS) own(`farway-${land.id}`, farWaySlices(land), 0, 900);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
@@ -618,11 +624,12 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     /**
      * Which vehicle the player drives, and the first responder's base it is parked at, or null (see
      * world/bases.js): while it is the fire engine, the village's own is out, and parked in its bay
-     * the fire station rolls its door up; the new town's police station and hospital answer theirs.
+     * the fire station rolls its door up; the new town's police station and hospital answer theirs,
+     * whichever of a base's vehicles it is.
      */
     setResponder: (vehicle, parked) => {
-      village.setResponder?.(vehicle === 'fireengine', parked?.vehicle === 'fireengine');
-      newtownStation.setResponder?.(parked?.vehicle ?? null);
+      village.setResponder?.(vehicle === 'fireengine', parked?.vehicles.includes('fireengine') ?? false);
+      newtownStation.setResponder?.(parked?.vehicles[0] ?? null);
     },
     /** The village fire station: whether its fire engine is on its apron, and how far its door is up. */
     fireStation: () => village.getState?.() ?? null,

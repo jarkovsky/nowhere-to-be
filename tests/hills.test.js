@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { behindHills, groundBehindHills, hiddenBelow, highestNear, lookOverHills } from '../src/world/hills.js';
+import { FAR_LANDS } from '../src/world/farlands.js';
 import { terrainHeight } from '../src/world/terrain.js';
 import { createRandom } from '../src/core/math.js';
 
@@ -56,4 +57,24 @@ test('the ground around the camera is never behind a hill, nor anything when the
 test('nothing past the edge of the world is taken to be behind a hill', () => {
   lookOverHills({ x: 0, y: terrainHeight(0, 0) + 4, z: 0 });
   assert.equal(behindHills(-2500, -100, -2300, 100, -1000), false);
+});
+
+test('from a far land nothing that can be seen is taken to be hidden, neither in the land nor back in the valley', () => {
+  const random = createRandom(9);
+  for (const land of FAR_LANDS) {
+    const { road } = land;
+    for (let along = 0; along <= road.length; along += road.length / 8) {
+      const { x, z } = road.at(along);
+      const eye = { x, z, y: terrainHeight(x, z) + 4 };
+      lookOverHills(eye);
+      for (let k = 0; k < 40; k++) {
+        const near = { x: land.x + (random() - 0.5) * 700, z: land.z + (random() - 0.5) * 700 };
+        assert.equal(hiddenBelow(near.x, near.z), -Infinity, `in the ${land.id}`);
+        assert.equal(groundBehindHills(near.x, near.z, near.x + 40, near.z + 40), false);
+        const [px, pz] = [(random() - 0.5) * 3400, (random() - 0.5) * 3400];
+        const reach = mustReach(eye, px, pz);
+        assert.ok(hiddenBelow(px, pz) <= reach + 0.01, `from the ${land.id}'s road, ${px}, ${pz}`);
+      }
+    }
+  }
 });

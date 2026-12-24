@@ -61,7 +61,7 @@ const headingOf = (dx, dz) => Math.atan2(-dx, -dz);
 
 /**
  * How strongly each vehicle in the garage pulls, from 0 to 1: the heavy ones and the four-wheel
- * drives well, the light ones, the racing car and the roadster, poorly. Any other goes by how big
+ * drives well, the light ones, the racing cars and the roadster, poorly. Any other goes by how big
  * a rock it climbs.
  */
 const HEFT = {
@@ -76,6 +76,10 @@ const HEFT = {
   hyundai: 0.5,
   mercedes: 0.35,
   miata: 0.3,
+  gt: 0.4,
+  formula: 0.3,
+  classic: 0.3,
+  dunebuggy: 0.55,
 };
 export const strengthOf = handling => HEFT[handling?.name] ?? clamp(0.4 + (handling?.climb ?? 0.3), 0.4, 1);
 

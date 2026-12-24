@@ -26,6 +26,8 @@ const corner = new THREE.Vector3();
 const normal = new THREE.Vector3();
 const edgeA = new THREE.Vector3();
 const edgeB = new THREE.Vector3();
+const edgeC = new THREE.Vector3();
+const facing = new THREE.Vector3();
 const a3 = new THREE.Vector3();
 const b3 = new THREE.Vector3();
 const c3 = new THREE.Vector3();
@@ -750,6 +752,53 @@ function gapsUnder(parts, ground) {
   return issues;
 }
 
+/** How far out from what it lies on a film may stand. */
+const FILM = 0.03;
+
+/**
+ * True if `part` is a film lying on something else: close behind it, but for a narrow edge or so,
+ * is another part facing much the same way (a car's livery, windows and lamps laid over its
+ * body), so its back can't be seen.
+ */
+function isFilm(part, parts) {
+  const around = part.box.clone().expandByScalar(FILM);
+  const near = parts.filter(other => other !== part && other.box.intersectsBox(around));
+  const inside = (p, q, r, x) =>
+    [
+      [p, q],
+      [q, r],
+      [r, p],
+    ].every(([a, b]) => edgeB.subVectors(b, a).cross(edgeC.subVectors(x, a)).dot(facing) > -1e-7);
+  const { positions } = part;
+  let [backedArea, wholeArea] = [0, 0];
+  for (let t = 0; t < positions.length; t += 9) {
+    a3.fromArray(positions, t);
+    b3.fromArray(positions, t + 3);
+    c3.fromArray(positions, t + 6);
+    normal.crossVectors(edgeA.subVectors(b3, a3), edgeB.subVectors(c3, a3));
+    const area = normal.length();
+    normal.normalize();
+    corner.copy(a3).add(b3).add(c3).divideScalar(3);
+    const backed = near.some(({ positions: others }) => {
+      for (let k = 0; k < others.length; k += 9) {
+        a3.fromArray(others, k);
+        const deep = Math.abs(a3.x - corner.x) + Math.abs(a3.y - corner.y) + Math.abs(a3.z - corner.z);
+        if (deep > 12) continue;
+        b3.fromArray(others, k + 3);
+        c3.fromArray(others, k + 6);
+        facing.crossVectors(edgeA.subVectors(b3, a3), edgeB.subVectors(c3, a3)).normalize();
+        if (facing.dot(normal) < 0.5) continue;
+        const out = edgeA.subVectors(corner, a3).dot(facing);
+        if (out > -0.001 && out < FILM && inside(a3, b3, c3, corner)) return true;
+      }
+      return false;
+    });
+    wholeArea += area;
+    if (backed) backedArea += area;
+  }
+  return backedArea > wholeArea * 0.8;
+}
+
 /** Surfaces with open edges and only one face: from behind they can't be seen at all. */
 function oneSided(parts, ground) {
   // Open along the bottom where it stands in the ground is fine: nobody sees in from there.
@@ -763,6 +812,7 @@ function oneSided(parts, ground) {
   const open = edge => seams.get(nameOf(edge)) === 1;
   return parts
     .filter(part => !part.both && part.openEdges.some(edge => open(edge) && (showing(edge[0]) || showing(edge[1]))))
+    .filter(part => !isFilm(part, parts))
     .map(part => ({
       kind: 'one-sided',
       message: `an open surface with only one face, see-through from behind (${describe(part.box)})`,

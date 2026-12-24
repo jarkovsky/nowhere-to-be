@@ -48,6 +48,7 @@ import {
   LINKS,
   AIRFIELD,
   PAVED,
+  FAR_LANDS,
   GRAVEL,
   GRAVEL_HALF_WIDTH,
   RIVERS,
@@ -93,6 +94,7 @@ import {
   terrainHeight,
   naturalHeight,
   placementHeight,
+  cutForFarRoad,
   heightBeforeEast,
   brookLevel,
   creekLevel,
@@ -1647,6 +1649,7 @@ export function clearedGround(area) {
     along(path, VALLAVIK.bore.radius + 0.6, 1.2, { skip: s => s < portalS - 7 || s > portalS + 2 });
   along(ROADWORKS.path, ROAD_HALF_WIDTH, 1.5);
   for (const path of GRAVEL) along(path, GRAVEL_HALF_WIDTH - 0.1, 1.1);
+  for (const { road, border } of FAR_LANDS) along(road, GRAVEL_HALF_WIDTH - 0.1, 1.1, { skip: s => s > border });
   for (const { path, halfWidth } of DRIVEWAYS) along(path, halfWidth, 0.8);
   along(RAILWAY, 1.7, 0.8);
   for (const track of TRACKS) {
@@ -2260,9 +2263,10 @@ function* buildFoothillsScenery(scatter, obstacles) {
     const [a, b, c] = [landRandom() - 0.5, landRandom() - 0.5, landRandom() - 0.5];
     return new THREE.Color().setHSL(h + a * 2 * dh, s + b * 2 * ds, l + c * 2 * dl);
   };
+  // By the land as it was before the road to the rainforest was cut (see heightBeforeEast).
   const steep = (x, z) => {
-    const h = terrainHeight(x, z);
-    return Math.hypot(terrainHeight(x + 1.5, z) - h, terrainHeight(x, z + 1.5) - h) / 1.5;
+    const h = heightBeforeEast(x, z);
+    return Math.hypot(heightBeforeEast(x + 1.5, z) - h, heightBeforeEast(x, z + 1.5) - h) / 1.5;
   };
   // What already stands inside the fence, so that nothing is put down a car's width from it.
   const solid = [];
@@ -2311,7 +2315,7 @@ function* buildFoothillsScenery(scatter, obstacles) {
     const { hill } = FOOTHILLS;
     const copse = 1 - smoothstep(Math.abs(Math.hypot(a - hill.a, c - hill.c) - 34), 6, 16);
     if (chance > 0.04 + woods * 0.55 + copse * 0.35) continue;
-    const height = terrainHeight(x, z);
+    const height = heightBeforeEast(x, z);
     if (thin < smoothstep(height, 120, 150) || steep(x, z) > 0.7) continue;
     const tree = { x, z, scale, rotation };
     if (inside) {
@@ -3201,7 +3205,11 @@ function buildFences(scene, scatter) {
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   for (const ring of rings) {
-    const points = around(ring).map(([x, z]) => ({ x, z, y: terrainHeight(x, z), on: ring.kept(x, z) }));
+    // Open wherever a road to a far land goes out through one, and fenced either side by itself (see farways.js).
+    const open = (x, z) => FAR_LANDS.some(({ road, neck }) => road.isNear(x, z, neck.width + 1.8));
+    const points = around(ring).map(([x, z]) => {
+      return { x, z, y: terrainHeight(x, z), on: ring.kept(x, z) && !open(x, z) };
+    });
     const count = points.length;
     points.forEach((p, i) => {
       const next = points[(i + 1) % count];
@@ -3740,7 +3748,11 @@ function* scenerySlices(parent, later = null) {
   }
   yield 'meadows';
   buildPeaks(scene);
-  buildFences(scene, own);
+  // The fences run on over the banks of the roads to the far lands, where nothing grows.
+  buildFences(
+    scene,
+    growing((x, z) => growsAnywhere(x, z) || cutForFarRoad(x, z)),
+  );
   yield 'fences';
   // The logs' obstacles are left out with them, by their middles.
   const kept = obstacles.filter(keptInValley);
