@@ -86,6 +86,10 @@ const PLACES = [
     land.toLowerCase(),
     `const p = L.${land}.road.at(L.${land}.entry + 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))`,
   ]),
+  [
+    'rainforest ford',
+    "const p = L.RAINFOREST.ways.find(w => w.id === 'rainforest-middle').path.at(212); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
   ['rough trail', 'const p = L.ROUGH.path.at(60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   [
     'lookout',

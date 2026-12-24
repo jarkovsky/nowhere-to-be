@@ -516,11 +516,13 @@ test('the hard trail has six slabs and three bogs, as the winch is built for', (
   const { pitches } = ROCKTOWN;
   assert.equal(pitches.filter(p => p.kind === 'slab').length, 6);
   assert.equal(pitches.filter(p => p.kind === 'bog').length, 3);
+  // The far lands may have ground of their own that stalls a car.
+  const zones = STALL_ZONES.filter(zone => zone.track === 'crawl');
   assert.deepEqual(
-    STALL_ZONES.map(zone => zone.id),
+    zones.map(zone => zone.id),
     pitches.map(p => p.id),
   );
-  assert.ok(STALL_ZONES.every(zone => zone.half === 4.5 && zone.track === 'crawl'));
+  assert.ok(zones.every(zone => zone.half === 4.5));
   assert.ok(pitches[0].from > 150, 'none in the first 150 m');
   for (let i = 1; i < pitches.length; i++) {
     assert.ok(pitches[i].from - pitches[i - 1].to > 120, `${pitches[i].id} is well clear of ${pitches[i - 1].id}`);

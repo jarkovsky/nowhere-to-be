@@ -17,11 +17,11 @@ import { steerTowards } from './helpers.js';
 /** The game's own step. */
 const STEP = 1 / 60;
 
-/** Puts `land` together: its scene, the lands' manager and everything solid in it. */
-export function buildLand(land) {
+/** Puts `land` together: its scene, the lands' manager and everything solid in it. `more` is for what else createFarLands takes. */
+export function buildLand(land, more = {}) {
   const scene = new THREE.Scene();
   const obstacles = [];
-  const lands = createFarLands(scene, { built: (_root, added) => obstacles.push(...added) });
+  const lands = createFarLands(scene, { ...more, built: (_root, added) => obstacles.push(...added) });
   const { x, z } = land.road.at(land.border);
   lands.near(x, z);
   assert.equal(lands.getState()[land.id], 'awake');
