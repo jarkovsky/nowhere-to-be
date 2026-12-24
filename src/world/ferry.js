@@ -30,6 +30,7 @@ import {
 import { createRandom, damp, smoothstep } from '../core/math.js';
 import { steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
+import { canoeCamper, convertible } from '../vehicles/outings.js';
 import { camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon } from '../vehicles/traffic.js';
 import { PartsBuilder } from './build.js';
 import { canvasTexture } from './landmarks/signs.js';
@@ -79,9 +80,9 @@ const VISOR_UP = 1.45;
 
 /** The cars that come over on the ferry, a few at a time. */
 const PASSENGERS = [
-  saloon,
+  convertible,
   offRoader('#3f6e9c', 'kayaks'),
-  camperVan,
+  canoeCamper,
   deliveryVan,
   pickup,
   offRoader('#c9a13e', 'cans'),

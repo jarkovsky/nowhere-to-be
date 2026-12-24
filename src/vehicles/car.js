@@ -8,7 +8,9 @@ import { PartsBuilder, flatMaterial, prism, profile } from '../world/build.js';
 import { detailMap } from '../world/detail.js';
 import { createLoadSpot } from './loads.js';
 import { createBikes } from './bikes.js';
-import { LAYER, SUV_WHEELS, buildSuv, onSuv } from './suv.js';
+import { classic, dunebuggy, formula, gt, racingWheel } from './racers.js';
+import { LAYER } from './shell.js';
+import { SUV_WHEELS, buildSuv, onSuv } from './suv.js';
 
 export const CAR_COLORS = {
   orange: '#d16b38',
@@ -45,16 +47,9 @@ export const paintMaterial = new THREE.MeshPhongMaterial({
   specular: '#2a2722',
 });
 
-/**
- * A wheel with a plain hub, or with `holes` an alloy one: a wider rim with a ring of holes round
- * it, or with `lugs` a tyre with a chunky tread. The tyre and the hub are one mesh, built along its own Y axis and turned on its side.
- */
-export function createWheel(radius = WHEEL_RADIUS, width = 0.4, hub = CREAM, holes = 0, lugs = 0) {
-  const pivot = new THREE.Group();
-  const spin = new THREE.Group();
-  pivot.add(spin);
+/** The parts of a wheel with a plain hub, an alloy one or a chunky tread (see createWheel), along Y. */
+function plainWheel(parts, radius, width, hub, holes, lugs) {
   const rim = holes ? 0.62 : 0.5;
-  const parts = new PartsBuilder();
   if (lugs) {
     // A chunky tread: each half of the tyre is a polygon of `lugs` sides, one turned half a side
     // from the other, so the edges zig-zag across it like blocks.
@@ -75,6 +70,20 @@ export function createWheel(radius = WHEEL_RADIUS, width = 0.4, hub = CREAM, hol
       z: Math.sin(a) * radius * 0.4,
     });
   }
+}
+
+/**
+ * A wheel with a plain hub, or with `holes` an alloy one: a wider rim with a ring of holes round
+ * it, or with `lugs` a tyre with a chunky tread, or with a `face` a racing car's (see racingWheel).
+ * The tyre and the hub are one mesh, built along its own Y axis and turned on its side.
+ */
+export function createWheel(radius = WHEEL_RADIUS, width = 0.4, hub = CREAM, holes = 0, lugs = 0, face = null) {
+  const pivot = new THREE.Group();
+  const spin = new THREE.Group();
+  pivot.add(spin);
+  const parts = new PartsBuilder();
+  if (face) racingWheel(parts, radius, width, face);
+  else plainWheel(parts, radius, width, hub, holes, lugs);
   const tire = parts.mesh();
   tire.rotation.z = Math.PI / 2;
   spin.add(tire);
@@ -100,7 +109,7 @@ function arches(painted, wheels) {
 }
 
 /** A top view, given as [x, z] corners in order round it, made solid from `bottom` up to `top`. */
-function plan(points, bottom, top) {
+export function plan(points, bottom, top) {
   const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
   return new THREE.ExtrudeGeometry(shape, { depth: top - bottom, bevelEnabled: false })
     .rotateX(-Math.PI / 2)
@@ -138,7 +147,7 @@ function archBand(wheel, inner, outer, bottom) {
  * sides that start at the corners numbered in `inside` are left out too: those against another
  * solid of another colour, where two faces in one place would flicker.
  */
-function loft(slices, inside = []) {
+export function loft(slices, inside = []) {
   const points = [];
   const add = (a, b, c) => {
     const apart = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]) > 1e-6;
@@ -686,7 +695,8 @@ const BAR_LENSES = [lens(-0.327, 1.868, 0.12, 0.49, 0.1, 0.27, 0), lens(0.327, 1
  * how high its `sides` are, if it has sides to hold a loose load, and the `load` it starts with, as
  * full as it will go. The roadster's lamps are `popups`: a lid, a box and a lamp, built standing up from their
  * `hinge` like the trailer from its hitch, which turn `down` to fold away. As an `openTop` it
- * carries the tent packed on a rack at `tent`, given as [x, y, z, length].
+ * carries the tent packed on a rack at `tent`, given as [x, y, z, length]. The silver racing cars'
+ * bodies are in a `coat` of a colour of its own, whatever the paint.
  */
 const VEHICLE_BUILDERS = {
   offroader(painted, trim, cargo) {
@@ -3641,6 +3651,12 @@ const VEHICLE_BUILDERS = {
       camera: 1.4,
     };
   },
+
+  // See racers.js.
+  formula,
+  gt,
+  classic,
+  dunebuggy,
 };
 
 /** A flat panel `width` by `height` with rounded corners, `depth` thick, facing along Z. */
@@ -3932,6 +3948,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     const shell = new THREE.Group();
     if (!painted.isEmpty) shell.add(painted.mesh({ material: paint }));
     shell.add(trim.mesh());
+    if (spec.coat) shell.add(spec.coat.mesh({ material: paintMaterial }));
     const cargo = cargoParts.isEmpty ? null : cargoParts.mesh();
     if (cargo) shell.add(cargo);
     const [tx, ty, tz, length, ladder] = spec.tent;
@@ -3997,8 +4014,8 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     if (trailer) towed.add(trailer.root);
 
     // Wheels hang from the root rather than the body, so they don't lean with it.
-    const wheels = spec.wheels.map(({ x, z, radius, width, hub, holes, lugs }) => {
-      const wheel = createWheel(radius, width, hub, holes, lugs);
+    const wheels = spec.wheels.map(({ x, z, radius, width, hub, holes, lugs, face }) => {
+      const wheel = createWheel(radius, width, hub, holes, lugs, face);
       // At rest each wheel sits a little above its own radius, leaving room to droop.
       wheel.rest = radius + 0.06;
       wheel.pivot.position.set(x, wheel.rest, z);
