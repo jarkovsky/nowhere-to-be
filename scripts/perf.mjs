@@ -92,6 +92,10 @@ const PLACES = [
     `const p = L.${land}.road.at(L.${land}.entry + 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))`,
   ]),
   [
+    'cypress track',
+    "const p = L.SWAMP.ways.find(w => w.id === 'swamp-ford').path.at(185); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
     'rainforest ford',
     "const p = L.RAINFOREST.ways.find(w => w.id === 'rainforest-middle').path.at(212); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],
@@ -151,6 +155,14 @@ const PLACES = [
   [
     'rock town bog',
     "const z = L.STALL_ZONES.find(z => z.id === 'bog-1'); const p = L.ROCKTOWN.paths.crawl.at(z.from - 14); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
+    'northwoods pass',
+    'const p = L.NORTHWOODS.road.at(L.NORTHWOODS.border); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'northwoods pond',
+    "const { path } = L.NORTHWOODS.ways.find(w => w.id === 'northwoods-loop'); const p = path.at(path.nearest(960, -2762).s); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],
   [
     'foothills village',

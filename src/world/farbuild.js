@@ -46,7 +46,7 @@ const SHEET = 24;
 
 /** Water wherever the land says it stands above the ground, laid in squares in one mesh, or null where there is none. */
 function waterSheet(land) {
-  const { box, waterColor = '#6fa8a6' } = land;
+  const { box, waterColor = '#6fa8a6', mirror = WATER_MIRROR } = land;
   const positions = [];
   for (let z = box.z0; z < box.z1; z += SHEET) {
     for (let x = box.x0; x < box.x1; x += SHEET) {
@@ -72,7 +72,7 @@ function waterSheet(land) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
   const material = flatMaterial(waterColor, { emissive: '#1d4c50', emissiveIntensity: 0.2 });
-  const sheet = new THREE.Mesh(geometry, reflectSky(material, WATER_MIRROR));
+  const sheet = new THREE.Mesh(geometry, reflectSky(material, mirror));
   sheet.receiveShadow = true;
   return sheet;
 }
@@ -213,7 +213,7 @@ class FarLand {
     const meets = onto ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
     group.add(...(yield* waySlices(road, { from: land.border - SHORT_OF_BORDER - road.path.spacing, meets })));
     for (const way of own) group.add(...(yield* waySlices(way)));
-    const water = waterSheet(land);
+    const water = land.ownWater ? null : waterSheet(land);
     if (water) group.add(water);
     yield 'water';
     const { posts, rails } = fenceRound(land);
@@ -354,7 +354,7 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;
         one.ground.update(eye);
-        one.parts.scatter.update(eye, sun, camera);
+        one.parts.scatter.update(eye, null, camera);
         for (const { group, sphere, sight, rest, result } of one.parts.places) {
           const distance = Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius;
           group.visible = distance < sight && !lostInHaze(sphere);
