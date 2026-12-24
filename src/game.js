@@ -1368,6 +1368,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       ready: friends.ready(),
       blockers: towed,
       listener: camera.position,
+      night: 1 - atmosphere.getState().day,
     });
     if (driving && ferry.holding()) {
       if (car.trailer && trailer.ready) ferry.carry(trailer);
@@ -1610,8 +1611,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       towed,
       // What the crossings' barriers wait for: the car, its trailer, and trailers and loads left standing.
       cover: driving ? { outline: footprint(), solids: [...trailers.colliders, ...cargo.colliders] } : null,
+      // The hull that breaks the frozen sea's ice.
+      icebreaker: ferry.icebreaker,
       // The steam train's whistle is the railbus's horn, heard from less far off.
       onWhistle: distance => sound.trainHorn(distance * 1.6),
+      onIceBreak: (distance, size) => sound.iceBreaks(distance, size),
     });
     wildlife.update(dt, state, night);
     secrets.update(dt, state, night);
@@ -1690,6 +1694,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       siren: siren ? driven : null,
       echoing: siren && insideTunnel(state.x, state.z),
       passing: driving && !siren ? passingSiren() : null,
+      icebreaker: ferry.icebreaker,
     });
     // The helicopters and the plane share one engine sound: whichever is loudest.
     const rotor = [

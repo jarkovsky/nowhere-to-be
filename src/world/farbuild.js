@@ -8,6 +8,7 @@ import { createRest } from '../core/resting.js';
 import { inSlices, runToEnd } from '../core/slices.js';
 import { flatMaterial, freeze, separateMeshKinds } from './build.js';
 import { farField, loadFarFields } from './farfields.js';
+import { hiddenBelow, lookOverHills } from './hills.js';
 import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
 import { SPANS } from './layout.js';
 import { spanSlices } from './landmarks/spans.js';
@@ -36,6 +37,8 @@ export const GONE = 1250;
 
 /** From inside the border a land shows only through the gap its road goes through: this near it, and this nearly in line with it. */
 const THROUGH = { distance: 1000, line: 0.55 };
+/** But not where the mountains hide the gap itself to more than this above its road, in metres, as they do from the frozen sea. */
+const OVER_GAP = 150;
 /** The fences are drawn within this of the camera, as the rest of the world's are. */
 const FENCE_RANGE = 450;
 /** The size of the squares a sheet of water is laid in, in metres. */
@@ -43,7 +46,7 @@ const SHEET = 24;
 
 /** Water wherever the land says it stands above the ground, laid in squares in one mesh, or null where there is none. */
 function waterSheet(land) {
-  const { box, waterColor = '#6fa8a6' } = land;
+  const { box, waterColor = '#6fa8a6', mirror = WATER_MIRROR } = land;
   const positions = [];
   for (let z = box.z0; z < box.z1; z += SHEET) {
     for (let x = box.x0; x < box.x1; x += SHEET) {
@@ -69,7 +72,7 @@ function waterSheet(land) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
   const material = flatMaterial(waterColor, { emissive: '#1d4c50', emissiveIntensity: 0.2 });
-  const sheet = new THREE.Mesh(geometry, reflectSky(material, WATER_MIRROR));
+  const sheet = new THREE.Mesh(geometry, reflectSky(material, mirror));
   sheet.receiveShadow = true;
   return sheet;
 }
@@ -210,7 +213,7 @@ class FarLand {
     const meets = onto ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
     group.add(...(yield* waySlices(road, { from: land.border - SHORT_OF_BORDER - road.path.spacing, meets })));
     for (const way of own) group.add(...(yield* waySlices(way)));
-    const water = waterSheet(land);
+    const water = land.ownWater ? null : waterSheet(land);
     if (water) group.add(water);
     yield 'water';
     const { posts, rails } = fenceRound(land);
@@ -274,7 +277,11 @@ class FarLand {
     const mouth = this.land.road.at(this.land.border);
     const [dx, dz] = [mouth.x - eye.x, mouth.z - eye.z];
     const distance = Math.hypot(dx, dz);
-    return distance < 60 || (distance < THROUGH.distance && (dx * mouth.dx + dz * mouth.dz) / distance > THROUGH.line);
+    if (distance < 60) return true;
+    if (distance > THROUGH.distance || (dx * mouth.dx + dz * mouth.dz) / distance < THROUGH.line) return false;
+    lookOverHills(eye);
+    const gap = this.land.road.at(this.land.border - 6);
+    return hiddenBelow(gap.x, gap.z) < terrainHeight(gap.x, gap.z) + OVER_GAP;
   }
 }
 

@@ -50,13 +50,17 @@ function rounded(values, window, closed) {
  *    where it leaves the land it starts in; before that it lies as the ground does for `lies` metres.
  *  - `ways`: its own ways, each `{ id, points, closed, kind: 'gravel' or 'track', lift }`, lying
  *    as the ground does smoothed out, `lift` above it, and in colours of its own if it gives `tones`
- *    (see waySlices in wayside.js).
+ *    (see waySlices in wayside.js). `ford(x, z)`, if it has one, says how far from 0 to 1 it lies just as
+ *    the ground does there, up and down, where it goes through water.
  *  - `neck`: how far either side of the road the fence runs on the way in.
  *  - `level`: roughly how high its ground lies; `snowy`: whether snow lies high on its mountains.
  *  - `ground(x, z)`: how high its ground lies inside its fence before any way is laid, and
  *    `ring(x, z, out)`: how much higher the mountains round it stand `out` metres past the fence.
  *  - `color(x, z, h, up, out)`: the ground's colour into `out`; it returns how grassy it is, 0 to 1.
- *  - `water(x, z)`: how high the water stands there, wherever the ground is lower, or -Infinity.
+ *  - `water(x, z)`: how high the water stands there, wherever the ground is lower, or -Infinity. It is
+ *    laid in one plain sheet, unless the land lays its own, with `ownWater`.
+ *  - `waterColor` is the water's own colour, and `mirror` how it mirrors the sky (see reflectSky), as
+ *    lakes do if it isn't given.
  *  - `surface(x, z)`: what the tyres are on off its ways, or null for plain grass.
  *  - `spans`: its bridges, each `{ id, style, way, from, to, width, … }` on the way called `way` (see
  *    SPANS in layout.js): the ground under one is left as it lies, and its deck runs straight between
@@ -142,7 +146,12 @@ export function layLand({
           const [first, last] = [from, to].map(s => Math.round(s / path.spacing));
           for (let i = first + 1; i < last; i++) lie[i] = lerp(lie[first], lie[last], (i - first) / (last - first));
         }
-        levels.set(way, rounded(lie, Math.round(30 / path.spacing), path.closed));
+        const smooth = rounded(lie, Math.round(30 / path.spacing), path.closed);
+        const { ford } = way;
+        levels.set(
+          way,
+          ford ? smooth.map((h, i) => lerp(h, lie[i], ford(path.samples[i].x, path.samples[i].z))) : smooth,
+        );
       }
     }
     return levels.get(way);

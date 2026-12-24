@@ -12,10 +12,19 @@ import { FAR_LANDS, farFrom, farLandAt } from '../src/world/farlands.js';
 import { packField, unpackField } from '../src/world/heightfield.js';
 import { layLand } from '../src/world/landsite.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
-import { GRAVEL, PLACES, TRACKS, insideFence, insideNearFence } from '../src/world/layout.js';
+import { FROZENSEA, GRAVEL, PLACES, TRACKS, insideFence, insideNearFence } from '../src/world/layout.js';
 import { pack, unpack } from '../src/world/pack.js';
 import { buildScenery } from '../src/world/scenery.js';
-import { AXIS, GRID, heightField, heights, isDriveable, terrainHeight, waterLevel } from '../src/world/terrain.js';
+import {
+  AXIS,
+  GRID,
+  drivingHeight,
+  heightField,
+  heights,
+  isDriveable,
+  terrainHeight,
+  waterLevel,
+} from '../src/world/terrain.js';
 import { everyVehicleDrives, stretch } from './farland.js';
 
 const ids = FAR_LANDS.map(land => land.id);
@@ -206,6 +215,30 @@ test('a far land is built as the camera comes, let go of when it has gone, and t
     assert.equal(solid, count, 'what is solid is only added once');
     look(0, 0);
   }
+});
+
+test('a far land shows from all along the road to it, and not from the frozen sea, where the mountains hide its gap', () => {
+  const page = new THREE.Scene();
+  const lands = createFarLands(page);
+  const camera = new THREE.PerspectiveCamera();
+  const sun = new THREE.DirectionalLight();
+  const shown = (land, { x, z }, up) => {
+    camera.position.set(x, drivingHeight(x, z) + up, z);
+    camera.updateMatrixWorld();
+    lands.update(1 / 60, camera, sun);
+    return page.children.some(child => child.name === `far ${land.id}`);
+  };
+  for (const land of FAR_LANDS) {
+    const { road, border } = land;
+    lands.near(road.at(border).x, road.at(border).z);
+    for (let s = Math.max(0, border - 700); s < border; s += 20)
+      for (const up of [2, 6, 20]) assert.ok(shown(land, road.at(s), up), `${land.id} from ${s.toFixed(0)} m along`);
+  }
+  const land = FAR_LANDS.find(({ id }) => id === 'northwoods');
+  const { quay, lookout, loop, iceWay } = FROZENSEA.north;
+  lands.near(land.road.at(land.border).x, land.road.at(land.border).z);
+  for (const spot of [quay, lookout, iceWay.at(80), ...[0, 100, 200, 300, 400, 500].map(s => loop.at(s))])
+    for (const up of [6, 40]) assert.ok(!shown(land, spot, up), `from ${spot.x.toFixed(0)}, ${spot.z.toFixed(0)}`);
 });
 
 test('every vehicle drives every road out on cruise and back again', () => {

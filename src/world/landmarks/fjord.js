@@ -179,7 +179,7 @@ export function ferryQuay(parts, obstacles, spec = FERRY_QUAY) {
     const girder = high + 0.25;
     parts.box(0.06, top - girder + 0.1, 0.06, '#2f3430', at(x, (top + girder) / 2, to - 0.4));
     // Piles along the berth, with a timber along their tops, a little out from the ferry's side.
-    const pile = side * (HULL.halfBeam + 0.65);
+    const pile = side * ((spec.halfBeam ?? HULL.halfBeam) + 0.65);
     for (let lz = to + 1.5; lz <= to + 10; lz += 2.8)
       parts.box(0.42, top - 5 - bed, 0.42, PILE, at(pile, (top - 5 + bed) / 2, lz));
     parts.box(0.3, 0.4, 9.2, PILE, at(pile - side * 0.36, top - 5.6, to + 5.7));
