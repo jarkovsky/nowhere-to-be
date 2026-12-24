@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { farWaySlices } from './farways.js';
 import { buildBridge } from './bridge.js';
 import { bridgeLight, buildShallows, insideBridge, spanSlices } from './spans.js';
 import { buildTunnel, insideTunnel as insideEchoTunnel } from './tunnel.js';
@@ -108,8 +109,10 @@ import { waysideSlices } from './wayside.js';
 import { alpineWildSlices } from './alpinewild.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
-import { CAMP, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inRocktown, inVallavikTunnel } from '../layout.js';
-import { SIGHT, findLostInHaze, lostInHaze, partlyLostInHaze } from '../sight.js';
+import { farLandAt } from '../farlands.js';
+import { CAMP, FAR_LANDS, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inRocktown, inVallavikTunnel } from '../layout.js';
+import { behindHills } from '../hills.js';
+import { SIGHT, comingIntoView, findLostInHaze } from '../sight.js';
 import { createRest } from '../../core/resting.js';
 import { inSlices, runInSlices, runToEnd } from '../../core/slices.js';
 import { compiled } from '../compiled.js';
@@ -214,7 +217,8 @@ export const fromStart = ({ x, z, radius }) =>
   Math.min(...[SPAWN, CAMP].map(start => Math.hypot(x - start.x, z - start.z))) - radius;
 
 /**
- * The sphere a group's meshes lie in, with `room` to spare for the parts of it that move about.
+ * The sphere a group's meshes lie in, with how high they reach as its `top`, and `room` to spare
+ * for the parts of it that move about.
  * Meshes drawn many times over count by where each stands now. What still lies at the middle of the
  * world, where everything is made, hasn't been put in its place yet, and is left out: counted, it
  * would stretch the reach of a landmark on the far side of the map across the whole of it. A group
@@ -248,8 +252,14 @@ export function reachOf(group, room = true) {
     }
   });
   const sphere = box.getBoundingSphere(new THREE.Sphere());
-  if (box.isEmpty() || !Number.isFinite(sphere.radius)) return new THREE.Sphere(new THREE.Vector3(), Infinity);
-  if (room) sphere.radius = sphere.radius * 1.15 + 25;
+  if (box.isEmpty() || !Number.isFinite(sphere.radius)) {
+    return Object.assign(new THREE.Sphere(new THREE.Vector3(), Infinity), { top: Infinity });
+  }
+  sphere.top = box.max.y;
+  if (room) {
+    sphere.radius = sphere.radius * 1.15 + 25;
+    sphere.top += 25;
+  }
   return sphere;
 }
 
@@ -392,6 +402,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   // Each of the lakeland's long bridges on its own, as they stand far apart.
   const spanOccluders = [];
   for (const span of SPANS) {
+    // A far land's are built with it (see farbuild.js).
+    if (farLandAt(span.x, span.z)) continue;
     const built = own(
       `span-${span.id}`,
       (group, list) => spanSlices(span, group, list),
@@ -542,19 +554,14 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const port = own('port', portSlices, 0, eye => (aboveHarbour(eye) ? 950 : 700));
   const shipyard = own('shipyard', shipyardSlices, 0, eye => (aboveHarbour(eye) ? 950 : 700));
   const portTown = own('porttown', portTownSlices, 0, eye => (aboveHarbour(eye) ? 950 : 600));
+  // The ways out through the mountains to the far lands, as far as the border; past it each land has its own (see farbuild.js).
+  for (const land of FAR_LANDS) own(`farway-${land.id}`, farWaySlices(land), 0, 900);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));
 
   let time = 0;
   const machines = [];
   const frustum = new THREE.Frustum();
   const view = new THREE.Matrix4();
-  const wide = new THREE.Sphere();
-  /** Whether what lies in `sphere`, `distance` metres off, is just outside the edge of the view. */
-  const comingIntoView = (sphere, distance) => {
-    wide.center.copy(sphere.center);
-    wide.radius = sphere.radius + 20 + Math.max(0, distance) * 0.2;
-    return frustum.intersectsSphere(wide) && !lostInHaze(sphere);
-  };
   occluders.push(
     ...tunnel.occluders,
     ...waterfall.occluders,
@@ -605,22 +612,26 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         place.near = distance < sight;
         // One with less `sight` than that is left out beyond it even when it is close.
         // And one too deep in the haze to be made out is left out of the picture, though it is kept moving.
-        const shown =
-          distance < Math.min(CLOSE, sight) ||
-          (place.near && frustum.intersectsSphere(place.sphere) && !lostInHaze(place.sphere));
+        // And so is one behind the hills.
+        const close = distance < Math.min(CLOSE, sight);
         // It moves while it is in the picture, and a little before it comes into it, so it is on its way already.
-        place.awake = shown || (place.near && comingIntoView(place.sphere, distance));
+        place.awake =
+          close ||
+          (place.near &&
+            comingIntoView(frustum, place.sphere, distance) &&
+            !behindHills(center.x - radius, center.z - radius, center.x + radius, center.z + radius, place.sphere.top));
+        const shown = close || (place.awake && frustum.intersectsSphere(place.sphere));
         if (shown === place.shown) continue;
         place.shown = shown;
         if (shown) scene.add(place.group);
         else scene.remove(place.group);
       }
     },
-    /** Adds to `found` the parts of the landmarks in the picture that are lost in the haze (see hideLostInHaze in world/sight.js). */
+    /** Adds to `found` the parts of the landmarks in the picture that are lost in the haze or behind the hills (see hideLostInHaze in world/sight.js). */
     findLostInHaze(found) {
       for (const name in places) {
         const place = places[name];
-        if (place.shown && place.group && partlyLostInHaze(place.sphere)) findLostInHaze(place.group, found);
+        if (place.shown && place.group) findLostInHaze(place.group, found);
       }
     },
     /** What the camera must not pass through; those of the landmarks built later are added as they are built. */
@@ -657,11 +668,12 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     /**
      * Which vehicle the player drives, and the first responder's base it is parked at, or null (see
      * world/bases.js): while it is the fire engine, the village's own is out, and parked in its bay
-     * the fire station rolls its door up; the new town's police station and hospital answer theirs.
+     * the fire station rolls its door up; the new town's police station and hospital answer theirs,
+     * whichever of a base's vehicles it is.
      */
     setResponder: (vehicle, parked) => {
-      village.setResponder?.(vehicle === 'fireengine', parked?.vehicle === 'fireengine');
-      newtownStation.setResponder?.(parked?.vehicle ?? null);
+      village.setResponder?.(vehicle === 'fireengine', parked?.vehicles.includes('fireengine') ?? false);
+      newtownStation.setResponder?.(parked?.vehicles[0] ?? null);
     },
     /** The village fire station: whether its fire engine is on its apron, and how far its door is up. */
     fireStation: () => village.getState?.() ?? null,

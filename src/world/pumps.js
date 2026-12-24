@@ -361,13 +361,14 @@ function createPump(scene, entry) {
 export function createPumps(scene, entries = PUMPS) {
   const pumps = entries.map(entry => createPump(scene, entry));
   return {
+    pumps,
     update(dt, view) {
       for (const pump of pumps) pump.update(dt, view);
     },
     /** What the car is driven with: held at a pump, the brake on and the pedals doing nothing; on cruise heading for a bay, slowed to stop in it. */
-    guide(input, player) {
+    guide(input, player, { eased = true } = {}) {
       let driven = input;
-      for (const { refuel, bay } of pumps) driven = guided(refuel, driven, player, bay);
+      for (const { refuel, bay } of pumps) driven = guided(refuel, driven, player, bay, eased);
       return driven;
     },
     /** True while a pump has the car. */

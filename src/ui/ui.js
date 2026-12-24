@@ -33,6 +33,11 @@ const LABELS = {
     police: 'Police car',
     ambulance: 'Ambulance',
     fireengine: 'Fire engine',
+    rv: 'Rapid-response car',
+    formula: 'Formula racing car',
+    gt: 'Silver racing coupe',
+    classic: 'Silver racing car from the 1930s',
+    dunebuggy: 'Dune buggy',
   },
   colors: { orange: 'Orange', sage: 'Sage', blue: 'Blue', berry: 'Berry', yellow: 'Yellow', rainbow: 'Rainbow' },
   decorations: { flag: 'Flag', teddy: 'Teddy', tent: 'Roof tent', bikes: 'Bikes' },
@@ -50,7 +55,7 @@ const LABELS = {
 };
 
 /** The round buttons at the bottom in the middle, in order from the left as they stand side by side. */
-const BADGES = ['beacon', 'unhitch', 'unload'];
+const BADGES = ['beacon', 'siren', 'unhitch', 'unload'];
 
 /** Stands the round buttons at the bottom that are showing side by side, in the middle together. */
 function placeBadges() {
@@ -88,6 +93,7 @@ export function createUI({ journal, pictures, on }) {
   $('unhitch').addEventListener('click', () => on.unhitch());
   $('unload').addEventListener('click', () => on.unload());
   $('beacon').addEventListener('click', () => on.beacon());
+  $('siren').addEventListener('click', () => on.siren());
   // Once it has shaken its head it is ready to again, and to pop in as usual when it next shows.
   $('unload').addEventListener('animationend', event => {
     if (event.animationName === 'refuse') event.currentTarget.classList.remove('refused');
@@ -340,11 +346,15 @@ export function createUI({ journal, pictures, on }) {
     setUnload(picture) {
       badgeButton($('unload'), picture);
     },
-    /** Shows the blue lamps' button while a first responder is driven (`shown`), lit while they flash (`on`). */
-    setBeacon(shown, on = false) {
-      const button = $('beacon');
-      button.hidden = !shown;
-      button.setAttribute('aria-pressed', String(on));
+    /**
+     * Shows the blue lamps' button while a first responder is driven (`shown`), lit while they flash
+     * (`on`), and beside it, only while they flash, the siren's, lit while it sounds (`sounding`).
+     */
+    setBeacon(shown, on = false, sounding = on) {
+      $('beacon').hidden = !shown;
+      $('beacon').setAttribute('aria-pressed', String(on));
+      $('siren').hidden = !(shown && on);
+      $('siren').setAttribute('aria-pressed', String(sounding));
       placeBadges();
     },
     /** The load's button shakes its head: there is nowhere beside the car to put the load down. */

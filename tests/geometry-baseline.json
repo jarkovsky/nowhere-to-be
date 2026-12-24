@@ -5,8 +5,7 @@
     "drive-in at 725.9, 49.7, 422.8": "The stone bridge's masonry runs on under the road at each end: its end faces lie buried below where the deck meets the ground, so the car drives over them onto the deck, and it is the parapets either side that stop it, with obstacles of their own."
   },
   "landmark.camp": {
-    "gap-under at 37.2, -1.0, -27.0": "The logs on the campfire are propped up across each other, each with one end on the ground and the other leaning up over the fire.",
-    "one-sided at 33.0, -0.5, -22.2": "The dark doorway, laid 2 cm in front of the tent's closed end: from behind it, the tent shows."
+    "gap-under at 37.2, -1.0, -27.0": "The logs on the campfire are propped up across each other, each with one end on the ground and the other leaning up over the fire."
   },
   "landmark.farm": {
     "one-sided at -66.4, 18.9, -1.7": "The silo's dome is open underneath, where it sits on the closed top of the silo."
@@ -46,9 +45,6 @@
   "landmark.rockgate": {
     "gap-under at 840.4, 87.2, -250.3": "A boulder on the rim of the causeway, perched over the drop: the rim keeps the car from going over the edge.",
     "one-sided at 712.2, 63.8, -243.5": "Over the arch, the fin's sides go down into the back of the arch and stop inside it, leaving the opening under it clear."
-  },
-  "landmark.depot": {
-    "one-sided at 26.0, 7.8, 84.2": "The painted face of the board over the doors, laid just in front of the board itself: from behind, the board shows."
   },
   "landmark.span-gate": {
     "drive-in at 694.9, 31.3, 948.8": "The stonework's foot is taken as one outline right across the gorge, and the middle of it is the open arch that the beck and the track run through. Either side of the opening, where the bank comes up to the stone, the bridge is solid from the ground to just under the road (see walls in spans.js)."
@@ -176,10 +172,21 @@
   "landmark.mtnwild": {
     "floating at -172.4, 212.6, -1349.4": "The golden eagle, circling high over the plateau on still wings: it flies, so it touches nothing."
   },
+  "landmark.farway-swamp": {
+    "sinks at 808.3, 45.7, 1684.2": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is."
+  },
+  "landmark.farway-rainforest": {
+    "sinks at -1600.8, 78.0, 1017.8": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is."
+  },
+  "landmark.farway-northwoods": {
+    "sinks at 1000.8, 113.1, -1417.8": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is.",
+    "sinks at 977.8, 123.1, -1669.1": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is."
+  },
   "model.nature.pine.far": {
     "floating at 0.0, 4.0, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "floating at 0.0, 5.8, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "floating at 0.0, 7.6, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
+    "one-sided at 0.0, 1.6, 0.0": "The trunk of the spruce drawn far off is open at its ends, which are in the ground and in the branches.",
     "one-sided at 0.0, 4.0, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "one-sided at 0.0, 5.8, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
     "one-sided at 0.0, 7.6, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close."

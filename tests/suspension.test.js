@@ -98,6 +98,8 @@ test('the off-road vehicles and the tractor have more wheel travel, and every ot
     'mountaintruck',
     'police',
     'fireengine',
+    'rv',
+    'dunebuggy',
   ];
   for (const vehicle of VEHICLES) {
     const { travel } = handlingOf(vehicle);

@@ -437,7 +437,7 @@ function paintFishingSign(arrow) {
  * A brown sign, the colour of the signs to places worth a visit, with a cream picture on it and
  * the arrow below. `draw(ctx, u)` paints the picture in a box 300 across, centred on (150, 110).
  */
-function paintVisit(draw) {
+export function paintVisit(draw) {
   return arrow => (ctx, w, h) => {
     ctx.fillStyle = '#f4f2ea';
     ctx.fillRect(0, 0, w, h);
@@ -919,7 +919,7 @@ function addSign(scene, parts, { x, z, yaw, text, destination, width = 3.6, heig
 }
 
 /** A square sign on a pole with `picture` on it, showing the way to `destination`, readable from both sides. */
-function pictureSign(scene, parts, { x, z, yaw }, picture, destination) {
+export function pictureSign(scene, parts, { x, z, yaw }, picture, destination) {
   const y = terrainHeight(x, z);
   const size = 1.3;
   // The pole stops at the bottom edge of the sign, so it covers none of the picture.

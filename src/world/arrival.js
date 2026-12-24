@@ -1,7 +1,18 @@
 // Where the car stands when it is taken to a place from the map: on the road or track beside the
 // place, a little way back along it, facing the way on towards the place. A place that needs a
 // different spot says so itself, with an `arrive` of { x, z, heading } in `PLACES`.
-import { GRAVEL, LOFOTEN, MUD_HOLE, OUTER_ROAD, PAVED, RING_ROAD, ROAD, TRACKS, surfaceAt } from './layout.js';
+import {
+  FAR_LANDS,
+  GRAVEL,
+  LOFOTEN,
+  MUD_HOLE,
+  OUTER_ROAD,
+  PAVED,
+  RING_ROAD,
+  ROAD,
+  TRACKS,
+  surfaceAt,
+} from './layout.js';
 import { headingOf } from './path.js';
 import { drivingHeight, onDeck, waterDepth } from './terrain.js';
 
@@ -22,6 +33,7 @@ const WAYS = [
     ...PAVED,
     ...TRACKS.map(track => track.path),
     ...Object.values(LOFOTEN.roads),
+    ...FAR_LANDS.flatMap(land => land.ways.map(way => way.path)),
   ]),
 ];
 
@@ -33,6 +45,17 @@ export function nearestWay(x, z) {
     if (!best || near.distance < best.distance - 0.5) best = { path, ...near };
   }
   return best;
+}
+
+/** Whether the way `path` joins another where it ends (or, with `end` false, where it begins), so that it goes on there. */
+const joining = new Map();
+export function joins(path, end) {
+  if (path.closed) return true;
+  if (!joining.has(path)) {
+    const meets = ({ x, z }) => WAYS.some(other => other !== path && other.nearest(x, z).distance < 6);
+    joining.set(path, { begin: meets(path.at(0)), end: meets(path.at(path.length)) });
+  }
+  return joining.get(path)[end ? 'end' : 'begin'];
 }
 
 /** The steepest ground, as rise over run, a car is put on. */

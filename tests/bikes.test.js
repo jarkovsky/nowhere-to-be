@@ -171,8 +171,9 @@ test('the garage has a picture of the bikes beside the roof items', () => {
   assert.ok(roofArt('bikes').match(/<circle/g).length >= 4, 'two bikes, each on two wheels');
 });
 
-test('every vehicle but the working ones, the racing car and the fire engine carries the bikes', () => {
-  assert.deepEqual(WITHOUT_BIKES, ['tractor', 'lorry', 'mercedes', 'flatbed', 'towtruck', 'fireengine']);
+test('every vehicle but the working ones, the racing cars and the fire engine carries the bikes', () => {
+  const working = ['tractor', 'lorry', 'mercedes', 'flatbed', 'towtruck', 'fireengine'];
+  assert.deepEqual(WITHOUT_BIKES, [...working, 'formula', 'gt', 'classic']);
   for (const vehicle of VEHICLES) {
     const car = carWith(vehicle);
     const { shown } = car.bikes.state;
@@ -305,6 +306,7 @@ test('with the roof tent on, or no roof, the bikes step aside while the back is 
     ['offroader', ['bikes', 'tent']],
     ['miata', ['bikes']],
     ['crawler', ['bikes', 'teddy']],
+    ['dunebuggy', ['bikes', 'teddy']],
   ]) {
     const car = carWith(vehicle, chosen);
     car.clearBack(true);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
 import './dom.js';
 import { png } from '../scripts/png.mjs';
-import { PLACES, VALLEY_RADIUS, insideFence } from '../src/world/layout.js';
+import { FAR_LANDS, PLACES, VALLEY_RADIUS, insideFence } from '../src/world/layout.js';
 import {
   MAP_EXTENT,
   MAP_INSETS,
@@ -28,7 +28,10 @@ test('the map marks every place with a picture', () => {
 
 test('the map has a piece for the valley and for each place out past its fence, painted without a page', () => {
   const pieces = mapPieces();
-  assert.deepEqual(pieces.map(piece => piece.id).sort(), ['valley', ...MAP_INSETS.map(inset => inset.id)].sort());
+  assert.deepEqual(
+    pieces.map(piece => piece.id).sort(),
+    ['valley', ...[...MAP_INSETS, ...FAR_LANDS].map(place => place.id)].sort(),
+  );
   // Painted at a sixteenth of its size, to be quick.
   const lakeland = { ...pieces.find(piece => piece.id === 'lakeland'), px: 64 };
   const work = regionPixels(lakeland);
@@ -106,7 +109,7 @@ test('only the pieces of the map near what is shown are fetched and held, howeve
     assert.equal(arrived, about.length);
     assert.ok(picture.shows(0, 0));
     // The full map, moved right out, shows them all, and they stay while it is open.
-    picture.want('map', round(0, 0, 3000));
+    picture.want('map', round(0, 0, 4000));
     picture.want('map', round(0, 0));
     await settled();
     assert.equal(picture.getState().length, mapPieces().length);
@@ -114,7 +117,7 @@ test('only the pieces of the map near what is shown are fetched and held, howeve
     picture.want('map', null);
     assert.ok(picture.getState().includes('valley'));
     assert.ok(picture.getState().length <= 5, picture.getState().join(', '));
-    for (const { id, x, z } of MAP_INSETS) {
+    for (const { id, x, z } of [...MAP_INSETS, ...FAR_LANDS]) {
       picture.want('minimap', round(x, z));
       await settled();
       const held = picture.getState();

@@ -2,7 +2,7 @@
 // place and an arrow for the car pointing the way it faces. It opens on the car and can be
 // dragged about and zoomed with a finger, a mouse or the keys. Tapping a place's picture takes
 // the car there: the map fades to paper, and `onTravel` is told which place.
-import { clamp } from '../core/math.js';
+import { clamp, smoothstep } from '../core/math.js';
 import {
   FERRY_LANE,
   FOOTHILLS,
@@ -17,6 +17,7 @@ import {
   MOUNTAINS,
   ROCKTOWN,
   VALLEY_RADIUS,
+  FAR_LANDS,
 } from '../world/layout.js';
 import {
   MAP_PLACES,
@@ -37,6 +38,9 @@ import {
 
 /** How many metres fit across the shorter side of the screen when the map opens. */
 const OPENING_SPAN = 600;
+/** And how many when it is zoomed out as far as it goes. */
+const FARTHEST_SPAN =
+  2 * Math.max(...FAR_LANDS.map(({ x, z, half }) => Math.max(Math.abs(x) + half.x, Math.abs(z) + half.z))) + 160;
 /** The closest it zooms in, in CSS pixels to a metre. */
 const CLOSEST = 2.6;
 /** How far a press of a zoom button or key zooms. */
@@ -160,18 +164,22 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
     }
   }
 
-  /** The whole valley fits on the screen at the farthest zoom. */
-  const farthest = () => Math.min(box.width, box.height) / (2 * VALLEY_RADIUS + 80);
+  /** The whole world fits on the screen at the farthest zoom, from the northwoods to the swamp. */
+  const farthest = () => Math.min(box.width, box.height) / FARTHEST_SPAN;
   const opening = () => Math.min(box.width, box.height) / OPENING_SPAN;
 
   /**
    * Keeps the zoom in range and the middle of the screen inside the fence: the valley's, the
    * lakeland's, the rock town's, the foothills', the mountains', the forest's, the Lofoten coast's,
-   * the harbour's or the island's, or the water on the way to the coast or the island, which it can
-   * be panned along.
+   * the harbour's, the island's or a far land's, or the water on the way to the coast or the island
+   * or the road to a far land, which it can be panned along.
    */
   function settle() {
     camera.scale = clamp(camera.scale, farthest(), CLOSEST);
+    // Zoomed out nearly to the whole world, it is drawn to the middle, so that none of it is off the screen.
+    const all = smoothstep(farthest() / camera.scale, 0.8, 1);
+    if (box.height < box.width) camera.z *= 1 - all;
+    else camera.x *= 1 - all;
     // The nearest point of each place the map may be centred on.
     const discs = [
       { x: 0, z: 0, radius: VALLEY_RADIUS },
@@ -193,6 +201,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       ...[-1, -0.5, 0, 0.5, 1].map(k => ({ x: GORGE.x + k * GORGE.half, z: GORGE.z, radius: GORGE.radius })),
       // The new town's square, as one disc round it.
       { x: NEWTOWN.x, z: NEWTOWN.z, radius: NEWTOWN.half * 1.2 },
+      // The far lands, a disc each, and the roads to them.
+      ...FAR_LANDS.map(({ x, z, half }) => ({ x, z, radius: Math.max(half.x, half.z) })),
     ];
     let best = null;
     for (const { x, z, radius } of discs) {
@@ -201,8 +211,8 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       const point = { x: x + ((camera.x - x) * radius) / reach, z: z + ((camera.z - z) * radius) / reach };
       if (!best || reach - radius < best.apart) best = { ...point, apart: reach - radius };
     }
-    // The ferries' routes, down the fjord and over to the island.
-    for (const lane of [FERRY_LANE, HARBOUR_LANE]) {
+    // The ferries' routes, down the fjord and over to the island, and the roads to the far lands.
+    for (const lane of [FERRY_LANE, HARBOUR_LANE, ...FAR_LANDS.map(land => land.road)]) {
       const { sample, distance } = lane.nearest(camera.x, camera.z);
       if (distance <= FJORD_REACH) return;
       if (distance - FJORD_REACH < best.apart) {

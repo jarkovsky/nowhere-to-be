@@ -1,8 +1,10 @@
 // Every sound is a recording: the music, the nature sounds under it (nature.js), and the engine,
 // horns, animal calls, rain, tyres, splashes, bumps, rotors and wind (recorded.js). Each of the
-// last plays a synthesised stand-in, made here with Web Audio, until its file has loaded.
+// last plays a synthesised stand-in, made here with Web Audio, until its file has loaded. Only the
+// first responders' sirens are always synthesised (siren.js).
 import { createMusic } from './music.js';
 import { createLibrary, createNature } from './nature.js';
+import { createSiren, passingShare } from './siren.js';
 import {
   PROMPT_FILES,
   RAIN_FILE,
@@ -68,6 +70,8 @@ export function createAudio(woken = null) {
   let rotor;
   let music;
   let nature;
+  let siren;
+  let farSiren;
   let recorded;
   let recordedEngine;
   let rainLoop;
@@ -137,6 +141,8 @@ export function createAudio(woken = null) {
     echoSend.gain.value = 0;
     echoSend.connect(delay).connect(feedback).connect(delay);
     delay.connect(master);
+    siren = createSiren(context, master, delay);
+    farSiren = createSiren(context, master);
 
     noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
     const data = noise.getChannelData(0);
@@ -365,6 +371,9 @@ export function createAudio(woken = null) {
       return true;
     },
 
+    /** The horn while the car's siren sounds changes the siren for a few seconds. False if it is silent. */
+    sirenHorn: () => Boolean(playable() && siren.press()),
+
     /**
      * Lower for the lorry's big engine, higher for the racing cars'. 1 is the little off-roader.
      * A `diesel` from 0 to 1 gives it a slow, muffled chug: its thumps stand out more, the
@@ -498,10 +507,32 @@ export function createAudio(woken = null) {
     /**
      * Called every frame. `throttle` is 0 to 1; `rpm`, the engine's revs, if the driving knows
      * them, or else they follow the speed; `engineOn` is false when the car is parked (paused, or
-     * the night at camp), which lets the engine fall silent.
+     * the night at camp), which lets the engine fall silent. `siren` is the vehicle whose siren the
+     * car sounds, if it does, and `echoing` whether that is in a tunnel; `passing` is another one
+     * about on the road with its siren on, { kind, distance }.
      */
-    update({ speed, throttle = 0, rpm: revs, engineOn = true, active, rain, blizzard = 0, x = 0, z = 0, day = 1 }) {
+    update({
+      speed,
+      throttle = 0,
+      rpm: revs,
+      engineOn = true,
+      active,
+      rain,
+      blizzard = 0,
+      x = 0,
+      z = 0,
+      day = 1,
+      siren: sounding = null,
+      echoing = false,
+      passing = null,
+    }) {
       if (!context) return;
+      const heard = enabled && active && context.state === 'running';
+      siren.update(heard ? sounding : null, { echoing });
+      // One passing is faint and dull, and only near; the car's own drowns it.
+      const near = heard && !sounding && passing ? passingShare(passing.distance) : 0;
+      if (near > 0) farSiren.update(passing.kind, { share: near, bright: 700 + 1600 * near });
+      else farSiren.update(null);
       const now = context.currentTime;
       glide(master.gain, enabled && active ? 0.6 : 0, now, 0.15);
       music.update(enabled && active && musicOn);

@@ -9,7 +9,7 @@ import { createObstacleIndex, penetration } from './core/collision.js';
 import { stepDirt } from './core/dirt.js';
 import { CRUISE_SPEEDS, rearSteerAngle, steerAngle } from './core/driving.js';
 import { RESPONDERS, createJournal } from './core/journal.js';
-import { baseOf, createParkUp, stepParkUp } from './core/parkup.js';
+import { baseOf, createParkUp, guided as guidedParked, stepParkUp } from './core/parkup.js';
 import { carriedHeight, unsettle } from './core/chassis.js';
 import { createRide, fitRide, placeRide, stepRide } from './core/ride.js';
 import { settleWheels } from './core/suspension.js';
@@ -79,6 +79,7 @@ import {
 import { SHADOW_LAYER } from './world/scatter.js';
 import { buildSceneryInSlices, trailPostSpots } from './world/scenery.js';
 import { createSecrets } from './world/secrets.js';
+import { giveDepthShadows } from './world/shadows.js';
 import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
 import { createSurfaces } from './world/surfaces.js';
 import { updateTrample } from './world/trample.js';
@@ -87,7 +88,9 @@ import { updateShown } from './world/matrices.js';
 import { insideMountainMine } from './world/mineplan.js';
 import { createWake } from './world/wake.js';
 import { createWildlife } from './world/wildlife.js';
+import { createFarLands } from './world/farbuild.js';
 import { createLater } from './world/later.js';
+import { createStops } from './world/stops.js';
 import { createTrailers } from './world/trailers.js';
 import { createCargoWorld } from './world/cargo.js';
 import { createDiagnostics } from './ui/diagnostics.js';
@@ -102,6 +105,9 @@ const CLEAR_OF_LANES = 3.6;
 const UNCAPPED = import.meta.env.DEV && new URLSearchParams(location.search).has('uncapped');
 /** How long each step of the driving is: one frame at the 60 a second the game is drawn at. */
 const STEP = 1 / 60;
+/** How long a first responder's blue lamps flash as it parks up at its base, and how soon the place toots back, in seconds. */
+const LAST_FLASH = 2.8;
+const TOOT_BACK = 1;
 
 function readStorage() {
   try {
@@ -137,7 +143,6 @@ function createLights(scene) {
   const ambient = new THREE.HemisphereLight('#eef5ee', '#788567', 1.8);
   const sun = new THREE.DirectionalLight('#fff0cc', 2.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
   sun.shadow.normalBias = 0.06;
   sun.shadow.bias = -0.0002;
@@ -165,6 +170,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // What the haze hides, left out of each frame while it is drawn (see hideLostInHaze in world/sight.js).
   const hazed = [];
   const { ambient, sun } = createLights(scene);
+  giveDepthShadows(renderer, sun, 2048);
 
   const journal = createJournal(readStorage());
   const sound = createAudio(audio);
@@ -181,6 +187,16 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const obstacles = [...scenery.obstacles];
   const landmarks = await buildLandmarksInSlices(scene, obstacles, stage, later);
   await stage('landmarks');
+  // The lands out past the mountains, each built only as the car comes near it (see world/farbuild.js).
+  const farLands = createFarLands(scene, {
+    built: (root, added, land) => {
+      builtLater(root, added, true);
+      land.anchors?.forEach(winch.addAnchor);
+    },
+    occluders: landmarks.occluders,
+    roofs: landmarks.roofs,
+    shelters: landmarks.shelters,
+  });
   const atmosphere = createAtmosphere(scene, sun, ambient);
   const surfaces = createSurfaces(scene, sound, {
     cropAt: landmarks.cropAt,
@@ -234,6 +250,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       unhitch: () => towJobs.letDown() || letGoOfTrailer(trailers.set),
       unload: () => putLoadDown(),
       beacon: toggleBlue,
+      siren: toggleSiren,
       camp: stayTheNight,
       home: homeFromMenu,
       sound: toggleSound,
@@ -315,6 +332,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // A first responder parks up at its base: stopped in the ring at its bay.
   const parkUp = createParkUp(BASES);
   const baseBay = createBaseBay(scene, drivingHeight);
+  // As it parks its blue lamps flash a last time, and the place toots back.
+  const greeting = { flash: 0, toot: 0 };
+  // Heading for any place where stopping makes something happen, the car is eased and drawn in.
+  const stops = createStops(world.obstacles);
   const winch = createWinchWorld(scene, { camera });
   const ferry = createFerry(scene, { onHorn: (distance, blasts) => sound.shipHorn(distance, blasts) });
   const pumps = createPumps(scene);
@@ -420,14 +441,35 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (action === 'unhitch' && !towJobs.letDown()) letGoOfTrailer(trailers.set);
     if (action === 'unload') putLoadDown();
     if (action === 'blue') toggleBlue();
+    if (action === 'siren') toggleSiren();
     return true;
   }
 
-  /** A first responder's blue lamps, on or off; other vehicles have none. */
+  /** A first responder's blue lamps and its siren with them, on or off; other vehicles have none. */
   function toggleBlue() {
     if (mode !== 'driving' || !car.spec.blue) return;
     car.setBlue(!car.blue);
-    ui.setBeacon(true, car.blue);
+    sirenOn = car.blue;
+    ui.setBeacon(true, car.blue, sirenOn);
+  }
+
+  /** The siren alone, quiet or back again, while the blue lamps go on flashing. */
+  function toggleSiren() {
+    if (mode !== 'driving' || !car.blue) return;
+    sirenOn = !sirenOn;
+    ui.setBeacon(true, true, sirenOn);
+  }
+
+  /** The first responder of the traffic nearest the car, for its siren: { kind, distance }, or null. */
+  function passingSiren() {
+    let near = null;
+    for (const road of roads) {
+      const other = road.emergency();
+      if (!other) continue;
+      const distance = Math.hypot(other.x - state.x, other.z - state.z);
+      if (!near || distance < near.distance) near = { kind: other.kind, distance };
+    }
+    return near;
   }
 
   function toggleSound() {
@@ -493,12 +535,14 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
    * every fourth frame, so that its frames keep coming, though the places take longer to be built.
    */
   function buildLater(began) {
-    if (!later.count() || performance.now() < playedAt + SETTLING) return;
+    if (performance.now() < playedAt + SETTLING) return;
+    if (!later.count() && !farLands.waiting(state.x, state.z)) return;
     const spent = performance.now() - began;
     if (mode === 'driving' && spent > 10 && ++unbuilt < 4) return;
     unbuilt = 0;
     const budget = mode === 'driving' ? clamp(12 - spent, 2, 6) : clamp(26 - spent, 4, 16);
-    later.step(state.x, state.z, budget);
+    if (later.count()) later.step(state.x, state.z, budget);
+    else farLands.step(state.x, state.z, budget);
   }
 
   /** The places built after the start whose shaders are still being compiled (see builtLater). */
@@ -510,13 +554,14 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
    * Puts a place built after the start into the game: what the car bumps into goes into the index
    * of obstacles, and a landmark is kept out of the picture until its shaders are compiled, side by
    * side where the browser allows, so that drawing it for the first time never holds up a frame
-   * while they compile. The scenery's are the valley's.
+   * while they compile. The scenery's are the valley's. What is let go of when the car is far off and
+   * sent to the graphics card again when it comes back, as a far land is, `returns`.
    */
-  function builtLater(root, added) {
+  function builtLater(root, added, returns = false) {
     if (added.length) world.obstacles.add(added);
     if (added.length) chase.addObstacles(added);
     if (!root) return;
-    letGoOfShades(root);
+    if (!returns) letGoOfShades(root);
     root.visible = false;
     const compiled = renderer
       .compileAsync(root, camera, scene)
@@ -585,6 +630,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     const arrival = arrivalAt(place);
     // Whatever far from the start is still to be built is built first, so it is all there on arrival.
     later.all(arrival.x, arrival.z);
+    farLands.near(arrival.x, arrival.z);
     moveCar(arrival);
     friends.moved();
     controls.clear();
@@ -639,7 +685,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   function honk() {
     if (clock - lastHonk < 0.5) return;
     lastHonk = clock;
-    sound.horn(insideTunnel(state.x, state.z), car.spec.voice?.horn);
+    // While the siren sounds, the horn changes its tone for a few seconds instead.
+    if (!sound.sirenHorn()) sound.horn(insideTunnel(state.x, state.z), car.spec.voice?.horn);
     // Pop-up lamps flip up and back down with it.
     car.wink();
     wildlife.hearHorn(state.x, state.z);
@@ -661,8 +708,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     ui.toast({ title: 'Rainbow paint', detail: 'Unlocked. Find it under Car in the menu.' });
   }
 
-  /** The vehicle the player drives. */
+  /** The vehicle the player drives, and whether its siren sounds while its blue lamps flash. */
   let driven = null;
+  let sirenOn = false;
   function applyChoices() {
     const { color, decorations, vehicle } = journal.get();
     // Another vehicle can't keep a trailer that was hitched to the last one: it stays where it hangs.
@@ -673,7 +721,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (vehicle !== driven) car.setBlue(false);
     driven = vehicle;
     car.customize(color, decorations, vehicle);
-    ui.setBeacon(Boolean(car.spec.blue), car.blue);
+    ui.setBeacon(Boolean(car.spec.blue), car.blue, sirenOn);
     fitRide(ride, vehicle, car.spec.wheels, car.size);
     hasTent = decorations.includes('tent');
     sound.setEngine(car.spec.voice?.engine, car.spec.voice?.diesel);
@@ -874,6 +922,56 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     back: car.mounts.hitch[2],
   });
 
+  /** Whether something holds the car still, or takes it along. */
+  const carHeld = () =>
+    Boolean(parkUp.parked) ||
+    pumps.holding() ||
+    cargo.holding() ||
+    towJobs.holding() ||
+    fires.holding() ||
+    mudHole.holding() ||
+    ferry.holding() ||
+    winch.holding();
+
+  /** What would have the car stop just now, for the help in world/stops.js. */
+  const stopSets = () => ({
+    trailers: trailers.set,
+    back: car.mounts.hitch[2],
+    lorry: Boolean(car.spec.trailer) || towJobs.busy(),
+    cargo: cargo.set,
+    carriers: gatherCarriers(),
+    jobs: towJobs.set,
+    tow: stranded.workshop.shown ? stranded.workshop : null,
+    fires: fires.set,
+    pumps: pumps.pumps,
+    park: parkUp,
+    vehicle: driven,
+    deck: ferry.deck(),
+    length: car.trailer ? car.trailer.spec.length : towJobs.lifted() ? 5 : 0,
+  });
+
+  /** What else stands about that the help steers clear of. */
+  const solidsAbout = [];
+  function standingSolids() {
+    solidsAbout.length = 0;
+    solidsAbout.push(...trailers.colliders, ...cargo.colliders, ...towJobs.colliders, ...stranded.colliders);
+    solidsAbout.push(...fires.colliders);
+    return solidsAbout;
+  }
+
+  /** The driver's `input` no faster on cruise than a trailer or a load being let go allows, so that cruise doesn't push against it. */
+  function paced(input) {
+    const cap = Math.min(trailers.set.cap, cargo.cap);
+    if (cap === Infinity || !input.cruise) return input;
+    return { ...input, cruiseSpeed: Math.min(input.cruiseSpeed ?? Infinity, cap) };
+  }
+
+  /** Parked up at a base, the camera turns to where the place answers from. */
+  function baseWatch() {
+    const door = parkUp.parked?.door;
+    return door ? { ...door, zoom: 1.05, pitch: 0.04, toward: 0.4, ease: 1.3 } : null;
+  }
+
   /** Takes up or puts down the trailer the trailers say the car has on its ball. */
   function syncTow() {
     const entity = trailers.towing;
@@ -1011,6 +1109,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       if (!clear) letGo();
     }
     cargo.settle();
+    stops.clear();
     placeRide(ride, pose);
     trailer.ready = false;
   }
@@ -1084,7 +1183,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     intro: introShot,
     camp: campShot,
     shot: debugShot,
-    watch: mudHole.watch() ?? ferry.watch(state) ?? lorries.watch(state) ?? lookoutWatch,
+    watch: mudHole.watch() ?? ferry.watch(state) ?? lorries.watch(state) ?? baseWatch() ?? lookoutWatch,
     // Aboard a ferry the view stays where it was dragged to, until the car drives on; the camera
     // keeps out of the ferry's sides and wheelhouse, and comes in under its lifted bow visor.
     hold: ferry.holding() || (ferry.aboard() && Math.abs(state.speed) < 0.3),
@@ -1128,6 +1227,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     updateShown(scene);
     renderer.render(scene, eye);
   }
+  /** Fills in the world as `eye` sees it, while it stands still. */
+  function lookAround(eye = camera) {
+    scenery.update(0, eye, sun);
+    landmarks.show(eye);
+    farLands.update(0, eye, sun, { player: state, night: 1 - atmosphere.getState().day });
+  }
   function resize() {
     compact = innerWidth < 700 || innerHeight > innerWidth;
     renderer.setPixelRatio(pixelRatio);
@@ -1144,9 +1249,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // raise it again when they recover. Only while driving: the title screen and the night
   // at camp run at a deliberately lower rate, which must not be mistaken for slowness
   // (resizing the canvas there made the title screen flicker).
-  const perf = { average: 16, slow: 0, fast: 0 };
+  // A resolution that has proved too much is only tried again after a while, and each time it
+  // proves so again after twice as long, so the picture doesn't keep changing sharpness.
+  const perf = { average: 16, slow: 0, fast: 0, wait: 8 };
   function adaptResolution(frameMs, dt, targetFps) {
-    if (mode !== 'driving') {
+    if (targetFps < 60) {
       Object.assign(perf, { average: 1000 / targetFps, slow: 0, fast: 0 });
       return;
     }
@@ -1158,12 +1265,30 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (perf.slow > 2 && pixelRatio > 0.75) {
       pixelRatio = Math.max(0.75, pixelRatio - 0.25);
       perf.slow = 0;
+      perf.wait = Math.min(600, perf.wait * 2);
       resize();
-    } else if (perf.fast > 8 && pixelRatio < best) {
+    } else if (perf.fast > perf.wait && pixelRatio < best) {
       pixelRatio = Math.min(best, pixelRatio + 0.25);
       perf.fast = 0;
       resize();
     }
+  }
+
+  // While driving, a view that has stood still for a few seconds with nobody touching anything is
+  // drawn at half the rate, which saves half of what it costs. It is back at the first touch.
+  const RESTING = 4;
+  const rest = { seconds: 0, eye: new THREE.Vector3(), facing: new THREE.Quaternion() };
+  const stir = () => (rest.seconds = 0);
+  for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel'])
+    window.addEventListener(type, stir, { capture: true, passive: true });
+  /** Called once the camera has been placed for a frame. */
+  function watchForRest(dt) {
+    const { eye, facing } = rest;
+    rest.seconds += dt;
+    if (eye.distanceTo(camera.position) < 0.002 && Math.abs(facing.dot(camera.quaternion)) > 1 - 1e-7) return;
+    stir();
+    eye.copy(camera.position);
+    facing.copy(camera.quaternion);
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1195,7 +1320,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     requestAnimationFrame(frame);
     const frameMs = now - lastFrame;
     // 60 fps is plenty; idle scenes run at 30. High refresh screens skip frames.
-    const targetFps = mode === 'driving' ? 60 : 30;
+    const targetFps = mode === 'driving' && rest.seconds < RESTING ? 60 : 30;
     if (!UNCAPPED && frameMs < 1000 / targetFps - 4) return;
     lastFrame = now;
     const dt = Math.min(frameMs / 1000, 0.05);
@@ -1208,9 +1333,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         car.animate(now / 1000);
         updateTent(dt, 1 - atmosphere.getState().day);
         chase.update(dt, carView(), cameraOptions());
-        landmarks.show(camera);
+        lookAround();
         draw();
       } else if (needsRender) {
+        // The window may have changed its shape, and what is in view with it.
+        lookAround();
         draw();
       }
       needsRender = false;
@@ -1258,7 +1385,19 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // While a load hops on or off, the car is held still.
       // The tow truck is held still while its wheel-lift takes a car up or sets it down.
       // The fire engine is held still while the water is on a fire, and slowed to stop in a fire's ring.
-      const input = fires.guide(towJobs.guide(cargo.guide(pumps.guide(controls.read(), state)), state), state);
+      // Parked up at its base a first responder is held while the place answers.
+      const wanted = controls.read();
+      const guided = fires.guide(
+        towJobs.guide(cargo.guide(pumps.guide(guidedParked(parkUp, wanted), state, { eased: false })), state),
+        state,
+      );
+      const input = stops.guide(paced(guided), state, dt, {
+        ...stopSets(),
+        size: car.size,
+        solids: standingSolids(),
+        held: carHeld(),
+        tows: Boolean(car.trailer) || towJobs.busy(),
+      });
       diagnostics.update(dt, { driving, steering: state.steering, held: input.left || input.right });
       moving.length = 0;
       moving.push(
@@ -1269,6 +1408,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         ...planes.colliders,
         ...landmarks.crossing.colliders(),
         ...landmarks.footline.colliders(),
+        ...farLands.colliders,
         ...landmarks.machines,
         ...mudHole.colliders,
         ...stranded.colliders,
@@ -1302,6 +1442,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // A tow truck with a car on its wheel-lift can't hitch a trailer, as the lorry can't.
       trailers.update(dt, hitchPose(), {
         lorry: Boolean(car.spec.trailer) || towJobs.busy(),
+        eased: false,
         night: 1 - atmosphere.getState().day,
       });
       syncTow();
@@ -1309,11 +1450,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       const happened = cargo.update(dt, state, gatherCarriers(), {
         clear: roomForPile,
         others: trailers.set.entities,
+        eased: false,
       });
       if (happened.some(event => event.type === 'blocked')) ui.refuseUnload();
       // Parked up at its base with the pedals up, a first responder settles to a stop.
       const settle = parkUp.parked ? 0 : Infinity;
-      easeDown(state, Math.min(trailers.set.cap, cargo.cap, towJobs.cap(), fires.cap(), settle), dt);
+      easeDown(state, Math.min(trailers.set.cap, cargo.cap, towJobs.cap(), fires.cap(), stops.cap(), settle), dt);
       markDestination();
       showUnhitch();
       showUnload();
@@ -1336,6 +1478,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
           stranded.getState().rope !== true &&
           stranded.rig().lift === 0,
         obstacles: world.obstacles,
+        eased: false,
       });
       const toWorkshop = towJobs.workshop;
       if (toWorkshop.shown) {
@@ -1354,17 +1497,26 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         night: 1 - atmosphere.getState().day,
       });
       lorries.marks.forEach((mark, index) => Object.assign(LORRY_MARKS[index], mark));
-      // A first responder stopped in the ring at its base parks up there: its blue lamps go out, its
-      // engine goes quiet and the place answers. Driving off undoes it.
+      // A first responder stopped in the ring at its base parks up there: its engine goes quiet, its
+      // blue lamps flash a last time and the place answers. Driving off undoes it.
       const responder = RESPONDERS.includes(driven) ? driven : null;
-      const going = input.forward || input.backward || input.cruise;
-      if (stepParkUp(parkUp, responder, state, dt, going) === 'parked') {
-        car.setBlue(false);
-        ui.setBeacon(true, false);
+      const parking = stepParkUp(parkUp, responder, state, dt, wanted);
+      if (parking === 'parked') {
+        Object.assign(greeting, { flash: LAST_FLASH, toot: TOOT_BACK });
+        // The siren stops as it does.
+        sirenOn = false;
+        car.setBlue(true);
+        ui.setBeacon(true, true, false);
       }
+      if (greeting.flash > 0 && ((greeting.flash -= dt) <= 0 || parking === 'left')) {
+        greeting.flash = 0;
+        car.setBlue(false);
+        ui.setBeacon(Boolean(car.spec.blue), false);
+      }
+      if (greeting.toot > 0 && (greeting.toot -= dt) <= 0 && parkUp.parked) sound.otherHorn();
       baseBay.update(dt, baseOf(BASES, responder), Boolean(parkUp.parked));
       landmarks.setResponder(driven, parkUp.parked);
-      for (const mark of BASE_MARKS) mark.shown = mark.vehicle === responder;
+      for (const mark of BASE_MARKS) mark.shown = mark.vehicles.includes(responder);
       // A tow truck lets its wheel-lift down for a car it tows, and turns its beacons while it does.
       const rescueRig = stranded.rig();
       const rig = towJobs.rig().lift > 0 ? towJobs.rig() : rescueRig;
@@ -1391,6 +1543,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         free: !mudHole.holding() && !ferry.holding() && !winch.holding() && !towJobs.busy(),
         night: 1 - atmosphere.getState().day,
         eye: camera.position,
+        eased: false,
       });
       // Cruise easing the car down on a hill lights the brake lamps too.
       if (dt > 0) slowing += ((state.speed - lastSpeed) / dt - slowing) * Math.min(1, dt * 4);
@@ -1506,15 +1659,19 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
     if (mode === 'title') updateIntroShot(clock);
     chase.update(dt, carView(), cameraOptions());
+    watchForRest(dt);
     // A place far from the start that the camera has come near is built at once, if it is still waiting.
     if (later.count()) later.near(camera.position.x, camera.position.z);
+    farLands.near(camera.position.x, camera.position.z);
     minimap.update(now);
     // After the camera has moved, so the scenery around it is filled in for where it is now, and
     // the landmarks out of its view are left out of the frame, as is what the haze hides.
     lookThroughHaze(scene.fog.density, camera);
     scenery.update(dt, camera, sun);
     landmarks.show(camera);
+    farLands.update(dt, camera, sun, { player: driving ? state : null, night });
 
+    const siren = driving && car.blue && sirenOn && !parkUp.parked;
     sound.update({
       speed: driving ? state.speed : 0,
       throttle: driving ? state.throttle : 0,
@@ -1528,6 +1685,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       x: state.x,
       z: state.z,
       day: sky.day,
+      siren: siren ? driven : null,
+      echoing: siren && insideTunnel(state.x, state.z),
+      passing: driving && !siren ? passingSiren() : null,
     });
     // The helicopters and the plane share one engine sound: whichever is loudest.
     const rotor = [
@@ -1582,9 +1742,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const behindView = createChaseCamera(behind, { occluders: landmarks.occluders, groundHeight: aboveGround });
   behindView.setMode('chase');
   behindView.snap(carView(), cameraOptions());
-  landmarks.show(behind);
+  lookAround(behind);
   draw(behind);
-  landmarks.show(camera);
+  lookAround();
   draw();
   canPlay = true;
   touchScreen = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
@@ -1625,6 +1785,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         ferry: ferry.getState(),
         pumps: pumps.getState(),
         winch: winch.getState(),
+        farLands: farLands.getState(),
         map: mapView.getState(),
         minimap: minimap.getState(),
         tilt: tilt.getState(),
@@ -1654,10 +1815,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         // A first responder's blue lamps, the base it is parked at and the village fire station.
         responder: {
           blue: car.blue,
-          parked: parkUp.parked?.vehicle ?? null,
+          siren: car.blue && sirenOn && !parkUp.parked,
+          parked: parkUp.parked ? driven : null,
           fireStation: landmarks.fireStation(),
           monitor: Boolean(car.monitor),
         },
+        // What the car is being eased and drawn in to.
+        stops: stops.getState(),
         calls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
       }),
@@ -1670,7 +1834,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       },
       teleport(x, z, heading = state.heading) {
         later.all(x, z);
+        farLands.near(x, z);
         cargo.settle();
+        stops.clear();
         placeRide(ride, { x, z, heading });
         updateCarModel(0);
         chase.snap(carView(), cameraOptions());
@@ -1704,6 +1870,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       setBlue(on) {
         if (Boolean(on) !== car.blue) toggleBlue();
         return car.blue;
+      },
+      /** Quiets the siren or brings it back while the blue lamps flash, as its button does. */
+      setSiren(on) {
+        if (Boolean(on) !== sirenOn) toggleSiren();
+        return car.blue && sirenOn;
       },
       /** Asks for the car on the tow truck's wheel-lift to be set down, as its button does. */
       letDown: () => towJobs.letDown(),

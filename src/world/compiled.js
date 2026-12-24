@@ -8,9 +8,8 @@ import { unpack } from './pack.js';
 
 /* global __WORLD_PACK__ */
 
-async function load() {
-  // The address of the file is set when the page is built or served (see scripts/world.mjs).
-  const address = typeof __WORLD_PACK__ === 'undefined' ? null : __WORLD_PACK__;
+/** What the packed file at `address` holds, or null where there is none or it can't be read. */
+export async function loadPack(address) {
   if (!address || typeof document === 'undefined') return null;
   try {
     const response = await fetch(new URL(address, document.baseURI));
@@ -29,4 +28,5 @@ async function load() {
 }
 
 /** The parts of the world worked out ahead of time, by name, or null where there are none. */
-export const compiled = await load();
+// The address of the file is set when the page is built or served (see scripts/world.mjs).
+export const compiled = await loadPack(typeof __WORLD_PACK__ === 'undefined' ? null : __WORLD_PACK__);

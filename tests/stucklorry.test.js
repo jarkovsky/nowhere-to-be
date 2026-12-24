@@ -41,6 +41,10 @@ const GARAGE = [
   'hyundai',
   'mercedes',
   'miata',
+  'formula',
+  'gt',
+  'classic',
+  'dunebuggy',
 ];
 /** The traffic's lanes and the verge it pulls over onto, from the middle of the road, and how wide its cars are. */
 const LANE = 2.3;

@@ -235,6 +235,31 @@ function triangles(geometry, matrix) {
   return part;
 }
 
+const corner = new THREE.Vector3();
+
+/** The planes of the faces of a closed, convex geometry, or null for one that is neither. */
+function facesOf(geometry) {
+  const { position } = geometry.attributes;
+  const faces = [];
+  // The faces of a closed shape, each as large as it is, turn every way alike.
+  const sum = new THREE.Vector3();
+  let area = 0;
+  for (let i = 0; i < position.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(position, i + k));
+    const across = b.clone().sub(a).cross(c.clone().sub(a));
+    if (across.length() < 1e-9) continue;
+    area += across.length();
+    sum.add(across);
+    faces.push(new THREE.Plane().setFromNormalAndCoplanarPoint(across.normalize(), a));
+  }
+  if (sum.length() > area * 1e-3) return null;
+  for (let i = 0; i < position.count; i++) {
+    corner.fromBufferAttribute(position, i);
+    if (faces.some(face => face.distanceToPoint(corner) > 1e-4)) return null;
+  }
+  return faces;
+}
+
 /** Collects coloured geometry pieces and merges them into one mesh. */
 export class PartsBuilder {
   /** With `bevel`, its boxes have their edges and corners cut off that far, or a third of their thinnest side. */
@@ -301,6 +326,39 @@ export class PartsBuilder {
 
   get isEmpty() {
     return this.parts.length === 0;
+  }
+
+  /**
+   * Leaves out the triangles that lie wholly inside another of the parts, which are never seen: a
+   * crown of clumps grown into each other loses a good part of its faces. Only the closed, convex
+   * parts hide anything.
+   */
+  dropBuried() {
+    const planes = this.parts.map(facesOf);
+    this.parts = this.parts.map((part, own) => {
+      const { position, ...rest } = part.attributes;
+      const kept = [];
+      for (let i = 0; i < position.count; i += 3) {
+        const buried = planes.some(
+          (faces, other) =>
+            other !== own &&
+            faces &&
+            [0, 1, 2].every(k => {
+              corner.fromBufferAttribute(position, i + k);
+              return faces.every(face => face.distanceToPoint(corner) < -1e-4);
+            }),
+        );
+        if (!buried) kept.push(i, i + 1, i + 2);
+      }
+      const left = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries({ position, ...rest })) {
+        const { array, itemSize } = attribute;
+        const values = kept.flatMap(i => Array.from(array.subarray(i * itemSize, (i + 1) * itemSize)));
+        left.setAttribute(name, new THREE.Float32BufferAttribute(values, itemSize));
+      }
+      return left;
+    });
+    return this;
   }
 
   geometry() {
