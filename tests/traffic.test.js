@@ -3,7 +3,18 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { LOCK, createLine, stepLine } from '../src/core/roadline.js';
 import { FOOTHILLS, GRAVEL_HALF_WIDTH, OUTER_ROAD, ROAD, ROAD_HALF_WIDTH } from '../src/world/layout.js';
-import { FOOT, LANE, OUTER, RING, VALLEY, bus, camperVan, createTraffic, saloon } from '../src/vehicles/traffic.js';
+import {
+  FOOT,
+  LANE,
+  OUTER,
+  RING,
+  VALLEY,
+  bus,
+  camperVan,
+  createTraffic,
+  createVehicle,
+  saloon,
+} from '../src/vehicles/traffic.js';
 import { tractor } from '../src/vehicles/travellers.js';
 
 const STEP = 1 / 60;
@@ -497,4 +508,29 @@ test('the kinds that share a place on the road take turns, only ever out of sigh
       assert.equal(met[i].size, kinds, `place ${i} on the road showed ${met[i].size} of its ${kinds} kinds`);
     });
   }
+});
+
+test('a car far off is one mesh with its wheels where they were, and comes apart again as it nears', () => {
+  const car = createVehicle(saloon());
+  /** What is drawn of the car: its meshes, their triangles, and the space it takes up. */
+  const seen = () => {
+    const box = new THREE.Box3();
+    let [meshes, triangles] = [0, 0];
+    car.root.updateMatrixWorld(true);
+    car.root.traverseVisible(mesh => {
+      if (!mesh.isMesh) return;
+      meshes++;
+      triangles += (mesh.geometry.index ?? mesh.geometry.attributes.position).count / 3;
+      box.expandByObject(mesh);
+    });
+    return { meshes, triangles, size: box.getSize(new THREE.Vector3()).length() };
+  };
+  const apart = seen();
+  car.join(true);
+  const joined = seen();
+  assert.equal(joined.meshes, apart.meshes - 4);
+  assert.equal(joined.triangles, apart.triangles);
+  assert.ok(Math.abs(joined.size - apart.size) < 0.05, `${joined.size} m across, not ${apart.size} m`);
+  car.join(false);
+  assert.deepEqual(seen(), apart);
 });

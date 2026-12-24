@@ -34,14 +34,18 @@ const HAZE_COLOR = /* glsl */ `
 
 THREE.ShaderChunk.fog_pars_vertex = /* glsl */ `
   #ifdef USE_FOG
-    varying float vFogDepth;
+    #ifndef MANY_CORNERS
+      varying float vFogDepth;
+    #endif
     varying vec3 vFogOffset;
   #endif
 `;
 
 THREE.ShaderChunk.fog_vertex = /* glsl */ `
   #ifdef USE_FOG
-    vFogDepth = - mvPosition.z;
+    #ifndef MANY_CORNERS
+      vFogDepth = - mvPosition.z;
+    #endif
     // From the camera to the point, turned back into world space.
     vFogOffset = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;
   #endif
@@ -54,7 +58,10 @@ THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
     uniform vec3 hazeSunDirection;
     uniform vec3 hazeCoolColor;
     uniform vec3 hazeMist;
-    varying float vFogDepth;
+    // Not handed on for shapes with many corners, but worked out (see shading.js).
+    #ifndef MANY_CORNERS
+      varying float vFogDepth;
+    #endif
     varying vec3 vFogOffset;
     #ifdef FOG_EXP2
       uniform float fogDensity;
@@ -68,6 +75,9 @@ THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
 
 THREE.ShaderChunk.fog_fragment = /* glsl */ `
   #ifdef USE_FOG
+    #ifdef MANY_CORNERS
+      float vFogDepth = vViewPosition.z;
+    #endif
     #ifdef FOG_EXP2
       // The scene's density is used for haze that thickens steadily with distance rather
       // than with its square, so nearby slopes soften a little and the far hills still show.

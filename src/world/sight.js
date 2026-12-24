@@ -15,10 +15,17 @@ export const SIGHT = 2400;
 
 /**
  * The haze as it is now, for working out what is lost in it (see lostInHaze): the scene's fog
- * `density`, where the camera is, `eye`, and the way it looks, `ahead`, and whether what is lost is
- * to be worked out afresh this frame, `fresh` (see lookThroughHaze).
+ * `density`, where the camera is, `eye`, the way it looks, `ahead`, and how large it shows things,
+ * `lens` (see tooSmall), and whether what is lost is to be worked out afresh this frame, `fresh`
+ * (see lookThroughHaze).
  */
-export const haze = { density: 0, eye: { x: 0, y: 0, z: 0 }, ahead: new THREE.Vector3(0, 0, -1), fresh: true };
+export const haze = {
+  density: 0,
+  eye: { x: 0, y: 0, z: 0 },
+  ahead: new THREE.Vector3(0, 0, -1),
+  lens: 2,
+  fresh: true,
+};
 
 /** What is lost in the haze is worked out afresh at least every this many frames. */
 const EVERY = 8;
@@ -32,6 +39,7 @@ const last = { frames: 0, x: Infinity, y: 0, z: 0, ahead: new THREE.Vector3(), d
 export function lookThroughHaze(density, camera) {
   haze.density = density;
   haze.eye = camera.position;
+  haze.lens = camera.projectionMatrix.elements[5];
   camera.getWorldDirection(haze.ahead);
   const { x, y, z } = camera.position;
   haze.fresh =
@@ -53,26 +61,47 @@ const LOST = 1 / 50;
 const SKYLINE = 0.005;
 
 /**
- * True if all of what lies in `sphere` shows less than LOST of its own colour through the haze, and
- * none of it stands against the sky above the haze, so leaving it out of the picture changes nothing
- * that can be seen. The haze is worked out as the shader in sky.js works it out, from the depth of
- * the sphere's nearest point in front of the camera, as thin as the haze is at the height halfway to
- * the sphere's top; the morning mist, which only thickens it, is left out. With `room`, it is still true once the
- * camera has come that much nearer.
+ * How thick the haze is before all of what lies in `sphere`, as the power of e its own colour is
+ * faded by, or 0 where some of it is beside the camera or stands against the sky above the haze.
+ * The haze is worked out as the shader in sky.js works it out, from the depth of the sphere's nearest
+ * point in front of the camera, as thin as the haze is at the height halfway to the sphere's top; the
+ * morning mist, which only thickens it, is left out. With `room`, it is what it will be at the least
+ * once the camera has come that much nearer.
  */
-export function lostInHaze({ center, radius }, room = 0) {
+function hazeBefore({ center, radius }, room = 0) {
   const { density, eye, ahead } = haze;
-  if (!(density > 0)) return false;
+  if (!(density > 0)) return 0;
   const depth =
     (center.x - eye.x) * ahead.x + (center.y - eye.y) * ahead.y + (center.z - eye.z) * ahead.z - radius - room;
-  if (depth <= 0) return false;
+  if (depth <= 0) return 0;
   const away = Math.hypot(center.x - eye.x, center.z - eye.z) - radius;
-  if (center.y + radius - eye.y > SKYLINE * away) return false;
+  if (center.y + radius - eye.y > SKYLINE * away) return 0;
   const height = Math.min(1, Math.max(0, ((eye.y + center.y + radius) / 2 + 5) / 135));
   const thickness = density * (1.6 - height * height * (3 - 2 * height));
   const steady = Math.min(1, Math.max(0, (density - 0.0012) / 0.002));
-  const reach = depth * (1 + (depth * (1 - steady * steady * (3 - 2 * steady))) / 1000);
-  return thickness * reach > -Math.log(LOST);
+  return thickness * depth * (1 + (depth * (1 - steady * steady * (3 - 2 * steady))) / 1000);
+}
+
+/**
+ * True if all of what lies in `sphere` shows less than LOST of its own colour through the haze, and
+ * none of it stands against the sky above the haze, so leaving it out of the picture changes nothing
+ * that can be seen. With `room`, it is still true once the camera has come that much nearer.
+ */
+export const lostInHaze = (sphere, room = 0) => hazeBefore(sphere, room) > -Math.log(LOST);
+
+/** The least of something that can be made out, squared: a little over a dot across, on a screen 1536 dots high. */
+const SPECK = (0.6 / 768) ** 2;
+
+/**
+ * True if what lies in `sphere` is too small to be made out this far off: less than a speck, or a
+ * little more than one where the haze has faded it, as a duck is most of the way across the valley.
+ * Its size is in halves of the picture's height.
+ */
+export function tooSmall(sphere) {
+  const { center, radius } = sphere;
+  const { eye, lens } = haze;
+  const size = (lens * radius) / Math.hypot(center.x - eye.x, center.y - eye.y, center.z - eye.z);
+  return size * size * Math.exp(-hazeBefore(sphere)) < SPECK;
 }
 
 const wide = new THREE.Sphere();
@@ -96,15 +125,15 @@ function lostBehindHills({ center, radius }) {
 }
 
 /**
- * Adds to `found` the meshes in `group` that are lost in the haze or behind the hills, as they stood
- * when the last frame was drawn.
+ * Adds to `found` the meshes in `group` that are lost in the haze or behind the hills, or too small to
+ * be made out, as they stood when the last frame was drawn.
  */
 export function findLostInHaze(group, found) {
   group.traverseVisible(object => {
     if (!object.isMesh || object.isInstancedMesh || !object.frustumCulled) return;
     if (!object.geometry.boundingSphere) object.geometry.computeBoundingSphere();
     sphere.copy(object.geometry.boundingSphere).applyMatrix4(object.matrixWorld);
-    if (lostInHaze(sphere) || lostBehindHills(sphere)) found.push(object);
+    if (tooSmall(sphere) || lostInHaze(sphere) || lostBehindHills(sphere)) found.push(object);
   });
 }
 

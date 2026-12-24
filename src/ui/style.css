@@ -130,9 +130,8 @@ body.playing .shade {
   height: 58px;
   border-radius: 50%;
   border: 0;
-  background: rgba(248, 245, 233, 0.88);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  /* Not blurring what is behind it: over the moving picture, that would be worked out every frame. */
+  background: rgba(248, 245, 233, 0.92);
   box-shadow:
     0 4px 0 rgba(40, 62, 53, 0.18),
     0 8px 18px rgba(30, 50, 40, 0.12);
@@ -575,9 +574,7 @@ body.camping .corner-map {
   height: 66px;
   border-radius: 50%;
   border: 1px solid rgba(248, 245, 233, 0.6);
-  background: rgba(248, 245, 233, 0.8);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(248, 245, 233, 0.86);
   box-shadow: 0 5px 14px rgba(30, 50, 40, 0.12);
 }
 

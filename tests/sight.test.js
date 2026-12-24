@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FAR, haze, lostInHaze } from '../src/world/sight.js';
+import { FAR, haze, lostInHaze, tooSmall } from '../src/world/sight.js';
 
 /** A sphere `radius` round, `depth` metres straight ahead of an eye at (0, `eye`, 0) looking north, its middle `y` up. */
 const ahead = (depth, y = 5, radius = 10, eye = 40) => {
@@ -63,4 +63,27 @@ test('nothing beside or behind the camera, or around it, is ever lost, nor anyth
   assert.ok(!lostInHaze({ center: { x: 3000, y: 20, z: 0 }, radius: 30 }), 'off to the side, level with the camera');
   haze.density = 0;
   assert.ok(!lostInHaze(ahead(5000)), 'before the first frame');
+});
+
+test('only what is smaller than a dot of the picture, or than two faded by the haze, is too small to be made out', () => {
+  haze.density = 0.0011;
+  // The camera's own lens, and the dots of half the height of a sharp screen.
+  haze.lens = 1 / Math.tan((25 * Math.PI) / 180);
+  const dots = (radius, depth) => ((haze.lens * radius) / (depth + radius)) * 768;
+  let left = 0;
+  for (const radius of [0.1, 0.25, 0.5, 1, 2, 5, 20]) {
+    for (let depth = 5; depth < FAR; depth += 25) {
+      if (!tooSmall(ahead(depth, 5, radius))) continue;
+      left++;
+      const seen = dots(radius, depth) * Math.sqrt(shows(depth, 40, 5 + radius, haze.density));
+      assert.ok(seen < 0.62, `${radius} m of something ${depth} m off would be ${seen.toFixed(2)} dots across`);
+    }
+  }
+  assert.ok(left > 50);
+  // A duck a hundred metres off is seen, but not one across the valley; a house is, however far.
+  assert.ok(!tooSmall(ahead(100, 5, 0.3)));
+  assert.ok(tooSmall(ahead(900, 5, 0.3)));
+  assert.ok(!tooSmall(ahead(1000, 5, 8)));
+  // Against the sky there is no haze to fade it.
+  assert.ok(!tooSmall(ahead(500, 90, 0.5)));
 });

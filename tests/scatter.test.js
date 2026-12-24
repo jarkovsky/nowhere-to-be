@@ -203,3 +203,35 @@ test('a kind that comes in patches is only worked out near the camera, and let g
   scatter.update({ x: 0, z: 0 }, null);
   assert.ok(grown.length > before);
 });
+
+test('shapes drawn flat share the corners their triangles have in common, and look as they did', () => {
+  const group = new THREE.Group();
+  const scatter = createScatter(group);
+  const shape = new THREE.IcosahedronGeometry(2, 1);
+  const { count } = shape.attributes.position;
+  const colors = new Float32Array(count * 3);
+  // One half of its triangles is of one colour and one of another.
+  for (let i = 0; i < count; i++) colors.set(Math.floor(i / 3) % 2 ? [1, 0, 0] : [0, 1, 0], i * 3);
+  shape.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const items = [{ matrix: new THREE.Matrix4() }];
+  const flat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  flat.defines = { MANY_CORNERS: '' };
+  const smooth = new THREE.MeshLambertMaterial({ vertexColors: true });
+  for (const material of [flat, smooth]) scatter.add({ geometry: shape, near: 50, shadows: false, material, items });
+  const [drawnFlat, drawnSmooth] = group.children.map(mesh => mesh.geometry);
+  for (const geometry of [drawnFlat, drawnSmooth]) {
+    const { index, attributes } = geometry;
+    assert.ok(attributes.position.count < count, 'no corners are shared');
+    assert.equal(index.count, count);
+    for (const [name, attribute] of Object.entries(attributes)) {
+      for (let i = 0; i < count; i++) {
+        for (let k = 0; k < attribute.itemSize; k++) {
+          const [now, was] = [attribute.getComponent(index.getX(i), k), shape.attributes[name].getComponent(i, k)];
+          assert.equal(now, was, `${name} of corner ${i}`);
+        }
+      }
+    }
+  }
+  assert.ok(!drawnFlat.attributes.normal, 'a flat face goes by its own slope');
+  assert.ok(drawnSmooth.attributes.normal, 'a smooth one goes by its corners');
+});
