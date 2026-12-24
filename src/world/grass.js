@@ -270,6 +270,7 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
   const viewProjection = new THREE.Matrix4();
   const sphere = new THREE.Sphere();
   const counts = [0, 0];
+  const arrays = lods.map(mesh => mesh.geometry.attributes.tile.array);
 
   return {
     group,
@@ -316,7 +317,6 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
       const eye = camera.position;
       const cx = Math.floor((eye.x - area.x0) / TILE);
       const cz = Math.floor((eye.z - area.z0) / TILE);
-      const arrays = lods.map(mesh => mesh.geometry.attributes.tile.array);
       counts[0] = counts[1] = 0;
       let changed = false;
       for (let tz = Math.max(0, cz - reach); tz <= Math.min(across - 1, cz + reach); tz++) {
@@ -324,10 +324,9 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
           if (!grassy[tz * across + tx]) continue;
           const x0 = area.x0 + tx * TILE;
           const z0 = area.z0 + tz * TILE;
-          const distance = Math.hypot(
-            Math.max(0, x0 - eye.x, eye.x - x0 - TILE),
-            Math.max(0, z0 - eye.z, eye.z - z0 - TILE),
-          );
+          const dx = Math.max(0, x0 - eye.x, eye.x - x0 - TILE);
+          const dz = Math.max(0, z0 - eye.z, eye.z - z0 - TILE);
+          const distance = Math.sqrt(dx * dx + dz * dz);
           if (distance > FAR) continue;
           sphere.center.set(x0 + TILE / 2, middles[tz * across + tx], z0 + TILE / 2);
           sphere.radius = TILE * 0.71 + 4;

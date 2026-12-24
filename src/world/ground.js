@@ -226,7 +226,9 @@ function layTiles() {
 export function createGround(colors) {
   const group = new THREE.Group();
   group.name = 'ground';
-  const material = groundMaterial();
+  // A material of its own: the tiles' colours are four bytes a point, and a material shared with
+  // meshes that have three would have its shader looked up again each time the drawing went between them.
+  const material = groundMaterial({ name: 'ground tiles' });
   const tiles = layTiles();
   /** Draws a tile at one of its levels of detail, making its triangles and letting go of the ones it had. */
   const draw = (tile, level) => {

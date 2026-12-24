@@ -360,10 +360,22 @@ function riverStrip(river, skip) {
   return geometry;
 }
 
+/** Further off than this, streaks and flecks a hand wide on the water can't be made out. */
+const FLECKS_SEEN = 300;
+
+/** Draws the first `count` of an instanced mesh, just laid down, and hands only those to the graphics card. */
+function drawFirst(mesh, count) {
+  mesh.count = count;
+  mesh.visible = count > 0;
+  mesh.instanceMatrix.clearUpdateRanges();
+  mesh.instanceMatrix.addUpdateRange(0, count * 16);
+  mesh.instanceMatrix.needsUpdate = count > 0;
+}
+
 /**
  * Pale streaks on the rivers that drift downstream with the current: long and quick where the
  * water runs fast, short and slow where it is still, and most of them over the riffles. Only
- * those near the camera are moved, since the rest can't be seen.
+ * those near the camera are moved and drawn, since the rest can't be seen.
  */
 /** True in one of the lands beyond the valley that has its own rivers, `margin` in from its fence. */
 const inOwnLand = (x, z, margin = 0) =>
@@ -414,14 +426,18 @@ function buildRipples(scene) {
     ripples.length,
   );
   mesh.frustumCulled = false;
+  // What is see-through is drawn in the order of how far off its middle is. That of the ripples is the
+  // valley's, wherever those near the camera are, so the rivers' own water is drawn over them out there.
+  mesh.boundingSphere = new THREE.Sphere();
   scene.add(mesh);
   const dummy = new THREE.Object3D();
   let time = 0;
   return {
     update(dt, eye) {
       time += dt;
-      ripples.forEach((ripple, i) => {
-        if ((ripple.x - eye.x) ** 2 + (ripple.z - eye.z) ** 2 > 300 * 300) return;
+      let near = 0;
+      for (const ripple of ripples) {
+        if ((ripple.x - eye.x) ** 2 + (ripple.z - eye.z) ** 2 > FLECKS_SEEN * FLECKS_SEEN) continue;
         const k = Math.round(ripple.s / ripple.spacing);
         const flow = ripple.flows[Math.min(k, ripple.flows.length - 1)];
         ripple.s = (ripple.s + dt * flow * 0.8) % ripple.length;
@@ -434,9 +450,9 @@ function buildRipples(scene) {
         dummy.rotation.set(-Math.PI / 2, 0, Math.atan2(p.dx, p.dz) + Math.PI / 2);
         dummy.scale.set(((0.6 + flow * 1.1) * ripple.size * swell * ripple.faint) / 0.6, 1, 1);
         dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
+        mesh.setMatrixAt(near++, dummy.matrix);
+      }
+      drawFirst(mesh, near);
     },
   };
 }
@@ -665,6 +681,8 @@ function buildWater(scene) {
   glintMesh.frustumCulled = false;
   scene.add(glintMesh);
 
+  // Where the streams the foam drifts down are.
+  const streams = new THREE.Sphere().setFromPoints([...BROOK.samples, ...CREEK.samples].map(p => ({ ...p, y: 0 })));
   const dummy = new THREE.Object3D();
   let time = 0;
   return {
@@ -672,29 +690,39 @@ function buildWater(scene) {
       time += dt;
       ripples.update(dt, eye);
       ice.update(dt, eye);
-      glints.forEach((glint, i) => {
-        dummy.position.set(glint.x, LAKE.level + 0.04, glint.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(glint.length * (1 + Math.sin(time * 0.35 + i) * 0.14), 1, glint.width);
-        dummy.updateMatrix();
-        glintMesh.setMatrixAt(i, dummy.matrix);
-      });
-      glintMesh.instanceMatrix.needsUpdate = true;
-      const usable = CREEK.length * 0.72;
-      const brookReach = BROOK.length * 0.86;
-      foamSeeds.forEach((seed, i) => {
-        // Every third fleck drifts down the brook instead of the creek.
-        const inBrook = i % 3 === 0;
-        const s = ((seed.offset + time * seed.speed) % 1) * (inBrook ? brookReach : usable);
-        const p = (inBrook ? BROOK : CREEK).offset(s, seed.side * (inBrook ? 0.6 : 1));
-        dummy.position.set(p.x, (inBrook ? brookLevel(s) : creekLevel(s)) + 0.03, p.z);
-        dummy.rotation.set(-Math.PI / 2, 0, Math.atan2(p.dx, p.dz) + Math.PI / 2);
-        dummy.updateMatrix();
-        foam.setMatrixAt(i, dummy.matrix);
-      });
-      foam.instanceMatrix.needsUpdate = true;
+      glintMesh.visible = Math.hypot(eye.x - LAKE.x, eye.z - LAKE.z) < LAKE.rx + LAKE.rz + FLECKS_SEEN;
+      if (glintMesh.visible) moveGlints();
+      foam.visible = Math.hypot(eye.x - streams.center.x, eye.z - streams.center.z) < streams.radius + FLECKS_SEEN;
+      if (foam.visible) moveFoam();
     },
   };
+
+  function moveGlints() {
+    glints.forEach((glint, i) => {
+      dummy.position.set(glint.x, LAKE.level + 0.04, glint.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(glint.length * (1 + Math.sin(time * 0.35 + i) * 0.14), 1, glint.width);
+      dummy.updateMatrix();
+      glintMesh.setMatrixAt(i, dummy.matrix);
+    });
+    glintMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function moveFoam() {
+    const usable = CREEK.length * 0.72;
+    const brookReach = BROOK.length * 0.86;
+    foamSeeds.forEach((seed, i) => {
+      // Every third fleck drifts down the brook instead of the creek.
+      const inBrook = i % 3 === 0;
+      const s = ((seed.offset + time * seed.speed) % 1) * (inBrook ? brookReach : usable);
+      const p = (inBrook ? BROOK : CREEK).offset(s, seed.side * (inBrook ? 0.6 : 1));
+      dummy.position.set(p.x, (inBrook ? brookLevel(s) : creekLevel(s)) + 0.03, p.z);
+      dummy.rotation.set(-Math.PI / 2, 0, Math.atan2(p.dx, p.dz) + Math.PI / 2);
+      dummy.updateMatrix();
+      foam.setMatrixAt(i, dummy.matrix);
+    });
+    foam.instanceMatrix.needsUpdate = true;
+  }
 }
 
 /** How far away flowers and grass can still be made out. */

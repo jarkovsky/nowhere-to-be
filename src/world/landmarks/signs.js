@@ -1433,9 +1433,13 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
   const faces = scene.children
     .filter(o => o.material?.map)
     .map(face => ({ face, reach: Math.max(90, 50 * face.geometry.parameters.width) }));
+  const last = { x: Infinity, z: Infinity };
   return {
-    /** Every frame, with where the car is. */
+    /** Every frame, with where the car is. They are looked at again once it has moved a metre. */
     update(x, z) {
+      if ((x - last.x) ** 2 + (z - last.z) ** 2 < 1) return;
+      last.x = x;
+      last.z = z;
       for (const { face, reach } of faces) {
         face.visible = (face.position.x - x) ** 2 + (face.position.z - z) ** 2 < reach * reach;
       }

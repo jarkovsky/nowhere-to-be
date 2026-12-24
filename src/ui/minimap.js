@@ -13,7 +13,6 @@ import {
   JOB_PICTURES,
   LORRY_MARKS,
   LORRY_PICTURE,
-  MAP_EXTENT,
   MAP_PLACES,
   PAPER,
   SCRAPYARD_PICTURE,
@@ -87,7 +86,11 @@ export function createMinimap(button, picture, car) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, size, size);
-    if (picture.canvas) {
+    const reach = REACH * (1 + BEHIND);
+    const seen = { x0: x - reach, x1: x + reach, z0: z - reach, z1: z + reach };
+    picture.want('minimap', seen, () => shown && draw());
+    const painted = picture.shows(x, z);
+    if (painted) {
       // Turned by the heading, the car's forward, (-sin, -cos), comes out straight up.
       ctx.save();
       ctx.translate(cx, cy);
@@ -95,8 +98,7 @@ export function createMinimap(button, picture, car) {
       ctx.scale(s, s);
       ctx.translate(-x, -z);
       drawOpenSea(ctx, s);
-      ctx.drawImage(picture.canvas, -MAP_EXTENT, -MAP_EXTENT, 2 * MAP_EXTENT, 2 * MAP_EXTENT);
-      for (const inset of picture.insets) ctx.drawImage(inset.canvas, inset.x0, inset.z0, inset.size, inset.size);
+      picture.draw(ctx, seen);
       ctx.restore();
       // The badges stay upright as the map turns under them. Where they would crowd each
       // other, the more important ones show.
@@ -152,7 +154,7 @@ export function createMinimap(button, picture, car) {
     ctx.shadowColor = 'transparent';
     ctx.fill(arrow);
     ctx.restore();
-    last = picture.canvas ? { x, z, heading } : null;
+    last = painted ? { x, z, heading } : null;
     draws++;
   }
 
@@ -163,14 +165,13 @@ export function createMinimap(button, picture, car) {
   }).observe(button);
 
   return {
-    /** Shows or hides it. The map's picture is painted, a little each frame, the first time it shows. */
+    /** Shows or hides it. */
     setVisible(on) {
       shown = on;
       button.hidden = !on;
-      if (!on) return;
+      if (!on) return picture.want('minimap', null);
       measure();
       draw();
-      if (!picture.canvas) picture.prepare(4).then(() => shown && draw());
     },
     /** Called every frame; it draws when it's due and the car has moved or turned. */
     update(now) {
@@ -179,6 +180,6 @@ export function createMinimap(button, picture, car) {
       lastDraw = now;
       draw();
     },
-    getState: () => ({ shown, ready: Boolean(picture.canvas), draws, size }),
+    getState: () => ({ shown, ready: Boolean(last), draws, size }),
   };
 }

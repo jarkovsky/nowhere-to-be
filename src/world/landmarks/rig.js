@@ -5,10 +5,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { vertexColorMaterial } from '../build.js';
+import { moveVertices } from '../posed.js';
 
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const quaternion = new THREE.Quaternion();
 const point = new THREE.Vector3();
+const size = new THREE.Vector3();
+const hung = new THREE.Matrix4();
 
 /** A matrix from a position, turns about the vertical, the lean and the roll (in that order of use), and a scale. */
 export function pose(
@@ -16,7 +19,7 @@ export function pose(
   out = new THREE.Matrix4(),
 ) {
   quaternion.setFromEuler(euler.set(rx, ry, rz));
-  return out.compose(point.set(x, y, z), quaternion, new THREE.Vector3(sx, sy, sz));
+  return out.compose(point.set(x, y, z), quaternion, size.set(sx, sy, sz));
 }
 
 /** The matrix that squashes a part to nothing, to leave it out of the picture. */
@@ -47,7 +50,7 @@ export function createRig(
   const result = {
     mesh,
     set(part, matrix, parent) {
-      const next = parent ? new THREE.Matrix4().multiplyMatrices(parent, matrix) : matrix;
+      const next = parent ? hung.multiplyMatrices(parent, matrix) : matrix;
       if (matrices[part].equals(next) && !changed.has(part)) return;
       matrices[part].copy(next);
       changed.add(part);
@@ -58,12 +61,7 @@ export function createRig(
     flush() {
       if (!changed.size) return;
       for (const part of changed) {
-        const matrix = matrices[part];
-        for (let k = 0; k < counts[part]; k++) {
-          const at = (starts[part] + k) * 3;
-          point.set(base[at], base[at + 1], base[at + 2]).applyMatrix4(matrix);
-          positions.setXYZ(starts[part] + k, point.x, point.y, point.z);
-        }
+        moveVertices(base, positions.array, starts[part], starts[part] + counts[part], matrices[part].elements);
       }
       changed.clear();
       positions.needsUpdate = true;

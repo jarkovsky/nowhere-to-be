@@ -32,7 +32,7 @@ async function sources(folder) {
 }
 
 /** A name for the world as it stands: it changes when anything the file is worked out from does. */
-async function fingerprint(root) {
+export async function fingerprint(root) {
   const files = [
     ...(await sources(join(root, 'src/world'))),
     ...(await sources(join(root, 'src/core'))),
