@@ -208,7 +208,7 @@ class FarLand {
     const meets = onto ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
     group.add(...(yield* waySlices(road, { from: land.border - SHORT_OF_BORDER - road.path.spacing, meets })));
     for (const way of own) group.add(...(yield* waySlices(way)));
-    const water = waterSheet(land);
+    const water = land.ownWater ? null : waterSheet(land);
     if (water) group.add(water);
     yield 'water';
     const { posts, rails } = fenceRound(land);
@@ -339,7 +339,7 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;
         one.ground.update(eye);
-        one.parts.scatter.update(eye, sun);
+        one.parts.scatter.update(eye, sun, camera);
         for (const { group, sphere, sight, result } of one.parts.places) {
           const distance = Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius;
           group.visible = distance < sight && !lostInHaze(sphere);

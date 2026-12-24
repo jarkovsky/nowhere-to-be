@@ -144,6 +144,14 @@ const PLACES = [
     "const z = L.STALL_ZONES.find(z => z.id === 'bog-1'); const p = L.ROCKTOWN.paths.crawl.at(z.from - 14); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],
   [
+    'northwoods pass',
+    'const p = L.NORTHWOODS.road.at(L.NORTHWOODS.border); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
+  ],
+  [
+    'northwoods pond',
+    "const { path } = L.NORTHWOODS.ways.find(w => w.id === 'northwoods-loop'); const p = path.at(path.nearest(960, -2762).s); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
+  [
     'foothills village',
     'const p = L.FOOTHILLS.road.at(L.FOOTHILLS.road.length - 60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
   ],
