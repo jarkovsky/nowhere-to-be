@@ -49,9 +49,9 @@ export const CROWN = 0.3;
  * round its `cycle`, and goes back into the heap. A bucket holds `bucket` cubic metres, and the
  * shovelfuls of one bucketful leave it `trickle` seconds apart.
  */
-export const MACHINE = { reach: 1.8, cycle: 3.4, tip: 0.5, bucket: 1.4, trickle: 0.05, drop: 0.5 };
-/** The most bucketfuls a machine puts on one carrier: a big one has fuller buckets. */
-const SCOOPS = 5;
+export const MACHINE = { reach: 2.8, cycle: 6, tip: 0.48, bucket: 1.4, trickle: 0.05, drop: 0.5 };
+/** The most bucketfuls a machine puts on one carrier, so the car isn't held long: a big one has fuller buckets. */
+const SCOOPS = 3;
 /** How far off the car is when a ring first shows, and the ring's radius, in metres. */
 export const SEEN = 30;
 export const RING = 4.2;

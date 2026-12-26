@@ -1,14 +1,14 @@
-// Boulders: blocks of stone with rounded edges and a few flat faces where they have split,
-// smooth-shaded, cool grey with grass and moss on their tops. Each is a sphere pushed out
-// towards a box, cut flat here and there and lumped a little, so the light runs smoothly over
-// it and catches its edges, and it reads as stone from far off.
+// Boulders: blocks of stone with rounded edges, a flat top and a few flat faces where they have
+// split, each shaded smoothly, with a crisp edge where two of them meet. They are warm grey, paler
+// on top and darker towards the ground, with grass and moss on their tops. Each is a sphere pushed
+// out towards a box, cut flat here and there and lumped a little, so it reads as stone from far off.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom, smoothstep, valueNoise } from '../core/math.js';
 import { flatMaterial } from './build.js';
 import { wetsWithGround } from './detail.js';
 
-const STONE = ['#8d91a0', '#878b99', '#9598a4', '#898c97'];
+const STONE = ['#a3a09a', '#9b9892', '#a9a69f', '#979490'];
 /** What grows on the tops: grass gone gold, and moss. */
 const MOSS = [new THREE.Color('#a08c4e'), new THREE.Color('#87864c')];
 /** In the winter, the snow lying on their tops and the cold shade on their sides. */
@@ -58,13 +58,22 @@ export function splitCovered(geometry, covered) {
   });
 }
 
+/** How much of a boulder's height above its middle is left under its flat top, and how much of the rise above that is left in the top. */
+const [TOP, DOME] = [0.84, 0.1];
+/** How far under its middle a boulder is cut off flat. */
+const FOOT = -0.32;
+/** Faces of a boulder that meet at more than this many degrees have a crisp edge between them; under snow the edges are softer. */
+const [EDGE, SNOWY_EDGE] = [24, 50];
+
 /**
- * A boulder roughly 2 m across, flat underneath, with vertex colours and smooth normals.
+ * A boulder roughly 2 m across, flat underneath and on top, with vertex colours and smooth normals.
  * `detail` 2 is for big boulders near the camera, 1 for small stones and 0 for far off.
  * `moss` is how much grows on its top, from 0 to 1, and `snow` how much snow lies on it: a deep
- * cap over every face that looks up, with a ragged edge, and the stone below it cooled.
+ * cap over every face that looks up, with a ragged edge, and the stone below it cooled. `root` is
+ * how much further its foot goes down, for one that may stand on a slope, where the ground falls
+ * away from under its lower side.
  */
-export function boulderGeometry(seed, { detail = 1, moss = 0.35, snow = 0 } = {}) {
+export function boulderGeometry(seed, { detail = 1, moss = 0.35, snow = 0, root = 0 } = {}) {
   const random = createRandom(seed * 7919 + 13);
   let geometry = new THREE.IcosahedronGeometry(1, detail);
   geometry.deleteAttribute('normal');
@@ -94,7 +103,20 @@ export function boulderGeometry(seed, { detail = 1, moss = 0.35, snow = 0 } = {}
       const beyond = p.dot(normal) - depth;
       if (beyond > 0) p.addScaledVector(normal, -beyond * 0.9);
     }
-    position.setXYZ(i, p.x * stretch[0], Math.max(p.y * stretch[1], -0.32), p.z * stretch[2]);
+    position.setXYZ(i, p.x * stretch[0], Math.max(p.y * stretch[1], FOOT), p.z * stretch[2]);
+  }
+  // Its top is pressed nearly level, a slab's, and what is left drawn up to the height it had: not
+  // quite flat, or the tops of two stones set at one height would lie in each other and flicker.
+  // Nothing else of its shape is touched: the tyres ride over the stones as they are drawn, and
+  // the rough stretches are laid out for stones this wide and this high.
+  geometry.computeBoundingBox();
+  const [low, high] = [geometry.boundingBox.min.y, geometry.boundingBox.max.y];
+  const knee = high * TOP;
+  const drawn = high / (knee + (high - knee) * DOME);
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y > 0) position.setY(i, (y > knee ? knee + (y - knee) * DOME : y) * drawn);
+    else if (y < FOOT + 1e-4) position.setY(i, FOOT - root);
   }
   geometry.computeVertexNormals();
 
@@ -109,7 +131,9 @@ export function boulderGeometry(seed, { detail = 1, moss = 0.35, snow = 0 } = {}
   for (let i = 0; i < normal.count; i++) {
     const up = normal.getY(i);
     const patch = valueNoise(position.getX(i) * 2.3 + offset, position.getZ(i) * 2.3 - position.getY(i), 31);
-    color.copy(base).multiplyScalar(0.9 + patch * 0.16);
+    // Paler above and darker towards the ground, as the light from the sky falls off.
+    const height = smoothstep((position.getY(i) - low) / (high - low), 0.2, 0.85);
+    color.copy(base).multiplyScalar((0.93 + patch * 0.1) * (0.8 + 0.2 * height) * (1 + 0.08 * Math.max(0, up)));
     color.lerp(growth, smoothstep(up, 0.5, 0.82) * mossy * smoothstep(patch, 0.25, 0.55));
     if (up < 0) color.multiplyScalar(1 + up * 0.25);
     if (snow > 0) {
@@ -120,6 +144,8 @@ export function boulderGeometry(seed, { detail = 1, moss = 0.35, snow = 0 } = {}
     color.toArray(colors, i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  // Smooth over each face it has split along, with an edge where two of them meet.
+  geometry = mergeVertices(softenRock(geometry.toNonIndexed(), snow > 0 ? SNOWY_EDGE : EDGE));
   geometry.computeBoundingSphere();
   return geometry;
 }

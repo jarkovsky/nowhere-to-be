@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { vertexColorMaterial } from '../build.js';
 import { BEAVERS, FALCONS, LIZARDS, LYNX, MARMOTS, SEALS, SQUIRRELS, STORKS, rockBase } from '../critterplaces.js';
 import {
+  SQUIRREL_LEAVES,
   beaverDam,
   beaverLodge,
   falconSitting,
@@ -15,6 +16,7 @@ import {
   storkNest,
 } from '../critterparts.js';
 import { PartsBuilder } from '../build.js';
+import { foliageMaterial } from '../detail.js';
 import { ROCK_PIECES, TOWER_HEIGHT, TOWER_RADIUS } from '../rockplan.js';
 import { rockMaterial } from '../rocks.js';
 import { OXBOW_LEVEL, placeBoulder, terrainHeight, waterLevel } from '../terrain.js';
@@ -59,8 +61,15 @@ function buildBeaverPond(group, obstacles) {
 
 /** The two trees the squirrels live on, each with a thick trunk to run round. */
 function buildSquirrelTrees(group, obstacles) {
+  const geometry = squirrelTree();
   for (const tree of SQUIRRELS) {
-    standOn(group, squirrelTree(tree.seed), tree.x, tree.z);
+    // Foliage is drawn as instances, each with the colour of its own leaves.
+    const mesh = new THREE.InstancedMesh(geometry, foliageMaterial('boughs'), 1);
+    const at = new THREE.Vector3(tree.x, terrainHeight(tree.x, tree.z), tree.z);
+    mesh.setMatrixAt(0, new THREE.Matrix4().makeRotationY(tree.seed * 2.2).setPosition(at));
+    mesh.setColorAt(0, new THREE.Color(SQUIRREL_LEAVES[tree.seed]));
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
     obstacles.push({ x: tree.x, z: tree.z, radius: tree.radius + 0.1 });
   }
 }

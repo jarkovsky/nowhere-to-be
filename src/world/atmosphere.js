@@ -6,7 +6,10 @@ import { terrainHeight } from './terrain.js';
 import { FROZENSEA, forestHollow, forestness, lofotenness, winterness } from './layout.js';
 import { createAurora } from './aurora.js';
 import { WETNESS } from './detail.js';
+import { GLOW, glowMaterial, glowPoints, setGlow } from './glow.js';
+import { SHADE, SHADE_DAY } from './shading.js';
 import { HAZE, createSkyDome } from './sky.js';
+import { lightShowing } from './tones.js';
 
 const SKY_PRESETS = ['auto', 'sunset', 'night', 'rain', 'day', 'blizzard'];
 const DAY_LENGTH = 360;
@@ -96,56 +99,75 @@ function dryMorning(first, hour, dryFor = 0) {
 
 const COLORS = Object.fromEntries(
   Object.entries({
-    // The haze away from the sun, which is also the colour of the sky at the horizon.
-    nightHaze: '#22385a',
-    dayHaze: '#d6d9cf',
-    sunsetHaze: '#ebb59e',
-    // The haze away from the low sun, cooler than the sky round it.
-    sunsetCool: '#8c9bc8',
-    rainHaze: '#aebfc0',
+    // The haze far off, which is also the colour of the sky at the horizon: pale and bright by day.
+    nightHaze: '#304f9a',
+    dayHaze: '#f8e9cf',
+    sunsetHaze: '#f7c7a8',
+    rainHaze: '#93a9c6',
+    // Rain at night keeps the night's blue, only a little paler.
+    wetNightHaze: '#2c4f96',
+    // The haze away from the sun: a little cooler by day, and violet away from the low sun.
+    dayCool: '#efe9e2',
+    sunsetCool: '#ecbcbf',
+    // The air nearer by, between the camera and what is not yet far off: a richer colour of its own.
+    nightAir: '#162a5e',
+    dayAir: '#f3c8a9',
+    sunsetAir: '#d97c7c',
+    rainAir: '#7b97be',
+    wetNightAir: '#1e3b80',
     // The sky overhead.
-    nightZenith: '#0d1a31',
-    dayZenith: '#78b2d6',
-    sunsetZenith: '#6678ae',
-    rainZenith: '#8c9da5',
+    nightZenith: '#0d1d52',
+    dayZenith: '#5f9fdc',
+    sunsetZenith: '#7488d2',
+    rainZenith: '#7087a8',
+    wetNightZenith: '#152a62',
     // The haze and the sky around the sun (or the moon, at night).
-    nightGlow: '#3b5781',
-    dayGlow: '#f7ead0',
-    sunsetGlow: '#f8b884',
-    rainGlow: '#c3cdca',
-    sunDay: '#ffe4be',
-    sunEvening: '#f8c498',
-    sunNight: '#9abadd',
-    skyNight: '#9ebbd0',
-    skyDay: '#e2e3dc',
-    groundNight: '#526477',
-    groundDay: '#86704e',
-    skyEvening: '#f4c7a0',
-    discDay: '#fff4d8',
-    discEvening: '#ffcf8e',
-    nightCloud: '#2c3d5e',
-    dayCloud: '#f6f6f2',
-    sunsetCloud: '#f3b9a6',
-    rainCloud: '#b9c2c3',
-    // In the winter, by day: a cold, pale, hazy blue, and the blue shade the snow lies in.
-    winterHaze: '#aecbf0',
-    winterZenith: '#8fb3d8',
-    winterGlow: '#e6eefb',
+    nightGlow: '#4063ae',
+    dayGlow: '#fff4d9',
+    sunsetGlow: '#ffc68e',
+    rainGlow: '#c1cdd9',
+    sunDay: '#ffe6c2',
+    sunEvening: '#ffbf8c',
+    sunNight: '#8fb0f2',
+    sunRain: '#dfe5f2',
+    // The sky's own light, from above and thrown back from the ground.
+    skyNight: '#7fa0ea',
+    skyDay: '#cdd8fb',
+    groundNight: '#3f5a94',
+    groundDay: '#96826a',
+    skyEvening: '#e9bfc6',
+    // The light in the shade (see SHADE in shading.js).
+    shadeNight: '#3a62c8',
+    shadeDay: SHADE_DAY,
+    shadeEvening: '#7a7add',
+    shadeRain: '#86a2d6',
+    discDay: '#fff6de',
+    discEvening: '#ffd596',
+    nightCloud: '#34508f',
+    dayCloud: '#ffffff',
+    sunsetCloud: '#f9c3b4',
+    rainCloud: '#b6c2cf',
+    // In the winter, by day: a cold, pale blue-white, and the blue shade the snow lies in.
+    winterHaze: '#e3edf9',
+    winterAir: '#c3d7f3',
+    winterZenith: '#7dabe0',
+    winterGlow: '#f4f8ff',
     winterSky: '#9dbcf6',
     winterGround: '#5a7cc8',
-    winterSun: '#e8f0ff',
-    winterCloud: '#e3ecf7',
+    winterSun: '#eef2ff',
+    winterCloud: '#eef3fb',
     // On the Lofoten coast by day the sun stays low: pink haze, peach glow and light, soft blue sky.
-    coastHaze: '#e8bfc9',
+    coastHaze: '#f0c9d0',
+    coastAir: '#e6b2c4',
     coastZenith: '#7f9bd8',
-    coastGlow: '#f8c4b4',
+    coastGlow: '#fbcab8',
     coastSky: '#b4c1f0',
     coastGround: '#8fa3c4',
     coastSun: '#dfe3f0',
-    coastCloud: '#f5cdd2',
+    coastCloud: '#f7d2d6',
     // In a blizzard the air is full of snow: a bright, white-grey haze, never dark.
-    stormHaze: '#e1e7ee',
-    stormGlow: '#eef2f6',
+    stormHaze: '#e3e9f0',
+    stormGlow: '#eff3f7',
   }).map(([name, hex]) => [name, new THREE.Color(hex)]),
 );
 
@@ -188,11 +210,17 @@ export function createAtmosphere(scene, sun, ambient) {
   // The sky starts as it is at that time, so the title shows from its first frame what it goes on showing.
   ({ day, sunset, rain, blizzard, mist } = skyConditions(time));
 
-  const dome = createSkyDome(scene.fog.color);
+  const dome = createSkyDome();
   scene.add(dome);
   const sky = dome.material.uniforms;
   const glow = new THREE.Color();
   const cool = new THREE.Color();
+  const air = new THREE.Color();
+  const shade = new THREE.Color();
+  const wet = new THREE.Color();
+  const shown = new THREE.Color();
+  /** Writes `color` into `array` as it shows on the screen, which is how the haze and the sky take their colours (see sky.js). */
+  const show = (color, array) => shown.copy(color).convertLinearToSRGB().toArray(array);
   const glowDirection = new THREE.Vector3();
 
   const sphere = new THREE.SphereGeometry(1, 16, 12);
@@ -200,12 +228,14 @@ export function createAtmosphere(scene, sun, ambient) {
   moon.scale.setScalar(11);
   scene.add(moon);
 
+  // Behind the far ranges, just short of the sky's dome.
+  const STARS = 1840;
   const starPositions = [];
   for (let i = 0; i < 450; i++) {
     const angle = random() * Math.PI * 2;
     const y = 0.1 + random() * 0.9;
     const r = Math.sqrt(1 - y * y);
-    starPositions.push(Math.sin(angle) * r * 1100, y * 1100, Math.cos(angle) * r * 1100);
+    starPositions.push(Math.sin(angle) * r * STARS, y * STARS, Math.cos(angle) * r * STARS);
   }
   const stars = new THREE.Points(
     new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3)),
@@ -245,19 +275,20 @@ export function createAtmosphere(scene, sun, ambient) {
   rainLines.frustumCulled = false;
   scene.add(rainLines);
 
+  // The fireflies are small glows (see glow.js), moved about the car each frame.
   const FLY_COUNT = 55;
-  const flyPositions = new Float32Array(FLY_COUNT * 3);
   const flySeeds = Array.from({ length: FLY_COUNT }, () => ({
     x: (random() - 0.5) * 100,
     z: (random() - 0.5) * 100,
     y: 1 + random() * 3,
     phase: random() * 7,
   }));
-  const flyGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(flyPositions, 3));
-  const flies = new THREE.Points(
-    flyGeometry,
-    new THREE.PointsMaterial({ color: '#f5e5a2', size: 0.15, transparent: true, opacity: 0, depthWrite: false }),
+  const flies = glowPoints(
+    flySeeds.map(() => ({ at: [0, 0, 0], size: 0.36 })),
+    glowMaterial('#f5e5a2'),
   );
+  const flyGeometry = flies.geometry;
+  const flyPositions = flyGeometry.attributes.position.array;
   flies.frustumCulled = false;
   scene.add(flies);
 
@@ -512,37 +543,57 @@ if (roofed > 0.5) {
       const haze = scene.fog.color
         .copy(COLORS.nightHaze)
         .lerp(COLORS.dayHaze, day)
-        .lerp(COLORS.sunsetHaze, sunset * 0.8)
-        .lerp(COLORS.rainHaze, grey * 0.65)
-        .lerp(COLORS.winterHaze, cold * 0.8)
+        .lerp(COLORS.sunsetHaze, sunset * 0.85)
+        .lerp(wet.copy(COLORS.wetNightHaze).lerp(COLORS.rainHaze, day), grey * 0.8)
+        .lerp(COLORS.winterHaze, cold * 0.85)
         .lerp(COLORS.coastHaze, low * 0.7 * (1 - storm * 0.6))
         .lerp(COLORS.stormHaze, storm * 0.9 * (0.3 + 0.7 * day));
       scene.background.copy(haze);
+      show(haze, HAZE.color);
       cool
         .copy(haze)
-        .lerp(COLORS.sunsetCool, sunset * 0.85)
-        .toArray(HAZE.coolColor);
+        .lerp(COLORS.dayCool, day * (1 - sunset) * (1 - grey) * (1 - cold) * (1 - low) * 0.8)
+        .lerp(COLORS.sunsetCool, sunset * 0.85);
+      show(cool, HAZE.coolColor);
+      air
+        .copy(COLORS.nightAir)
+        .lerp(COLORS.dayAir, day)
+        .lerp(COLORS.sunsetAir, sunset * 0.85)
+        .lerp(wet.copy(COLORS.wetNightAir).lerp(COLORS.rainAir, day), grey * 0.8)
+        .lerp(COLORS.winterAir, cold * 0.85)
+        .lerp(COLORS.coastAir, low * 0.7 * (1 - storm * 0.6))
+        .lerp(haze, storm * 0.9);
+      show(air, HAZE.airColor);
       // A blizzard thickens the air more than rain does, but the road stays clear some 60 m ahead. The coast's
       // low sun lights the haze round it, so there the haze is kept thin: the mountains stay dark grey in it.
       scene.fog.density = (0.0011 + winter * 0.0007 + Math.max(rain * 0.0035, storm * 0.0042)) * (1 - low * 0.3);
+      GLOW.air.value = scene.fog.density;
       sky.zenith.value
         .copy(COLORS.nightZenith)
         .lerp(COLORS.dayZenith, day)
         .lerp(COLORS.sunsetZenith, sunset * 0.7)
-        .lerp(COLORS.rainZenith, grey * 0.7)
+        .lerp(wet.copy(COLORS.wetNightZenith).lerp(COLORS.rainZenith, day), grey * 0.8)
         .lerp(COLORS.winterZenith, cold * 0.7)
-        .lerp(COLORS.coastZenith, low * 0.65);
+        .lerp(COLORS.coastZenith, low * 0.65)
+        .convertLinearToSRGB();
+      sky.zenith.value.toArray(HAZE.mirror);
+      HAZE.mirror[3] = 0.1 + day * 0.36 - sunset * 0.25;
+      // What mirrors the sky is given the light that shows as that colour.
+      HAZE.zenith[0] = lightShowing(sky.zenith.value.r);
+      HAZE.zenith[1] = lightShowing(sky.zenith.value.g);
+      HAZE.zenith[2] = lightShowing(sky.zenith.value.b);
       glow
         .copy(COLORS.nightGlow)
         .lerp(COLORS.dayGlow, day)
         .lerp(COLORS.sunsetGlow, sunset)
-        .lerp(COLORS.rainGlow, grey * 0.8)
+        .lerp(COLORS.rainGlow, grey * 0.8 * day)
         .lerp(COLORS.winterGlow, cold * 0.7)
         .lerp(COLORS.coastGlow, low * 0.6)
-        .lerp(COLORS.stormGlow, storm * 0.5 * day)
-        .toArray(HAZE.sunColor);
+        .lerp(COLORS.stormGlow, storm * 0.5 * day);
+      show(glow, HAZE.sunColor);
       // Never so dark that nothing can be seen: the snow gives back a little of the stars at night.
-      ambient.intensity = 0.85 + day * 0.4 + sunset * 0.3 + cold * 0.15 + coast * (1 - day) * 0.15;
+      // By day the sky's own light is kept low, and the shade has a light of its own (see below).
+      ambient.intensity = 0.34 + day * 0.21 + sunset * 0.1 + grey * 0.45 * day + cold * 0.7 + coast * (1 - day) * 0.15;
       // It is a little darker under the forest's trees.
       ambient.intensity *= 1 - 0.1 * forest;
       ambient.color
@@ -556,10 +607,22 @@ if (roofed > 0.5) {
         .lerp(COLORS.groundDay, day)
         .lerp(COLORS.winterGround, winter * 0.8 * day)
         .lerp(COLORS.coastGround, low * 0.6);
+      // The light in the shade: blue-violet by day, deeper at dusk, greyer under cloud, and at night
+      // a deep blue that falls on everything. The snow has its blue shade from the sky already.
+      shade
+        .copy(COLORS.shadeNight)
+        .lerp(COLORS.shadeDay, day)
+        .lerp(COLORS.shadeEvening, sunset * 0.8)
+        .lerp(COLORS.shadeRain, grey * 0.7 * day)
+        .multiplyScalar((1.5 - day * 0.2 + sunset * 0.2 - grey * 0.4 * day) * (1 - 0.6 * winter) * (1 - 0.1 * forest));
+      shade.toArray(SHADE.light);
+      SHADE.light[3] = 1 - smoothstep(day, 0.05, 0.5);
       if (shelter > 0) {
         ambient.intensity += (INDOORS - ambient.intensity) * shelter;
         ambient.color.lerp(indoors.color, shelter);
         ambient.groundColor.lerp(indoors.color, shelter * 0.85);
+        // Under cover the lamps light the car, and there is none of the sky's shade.
+        for (let i = 0; i < 4; i++) SHADE.light[i] *= 1 - shelter;
       }
 
       // The sun is never high, and low on the horizon in the evening, where the haze glows round it.
@@ -574,18 +637,21 @@ if (roofed > 0.5) {
         .lerp(sunDirection, smoothstep(day, 0.12, 0.4))
         .normalize()
         .toArray(HAZE.sunDirection);
+      // The sun's disc, when it is out.
+      const shining = smoothstep(day, 0.08, 0.2) * (1 - smoothstep(grey, 0.3, 0.6));
       sky.sunColor.value
         .copy(COLORS.discDay)
         .lerp(COLORS.discEvening, sunset)
-        .multiplyScalar(smoothstep(day, 0.08, 0.2) * (1 - smoothstep(grey, 0.3, 0.6)));
+        .convertLinearToSRGB()
+        .multiplyScalar(shining);
       sky.cloudColor.value
         .copy(COLORS.nightCloud)
         .lerp(COLORS.dayCloud, day)
         .lerp(COLORS.sunsetCloud, sunset * 0.8)
-        .lerp(COLORS.rainCloud, grey)
+        .lerp(COLORS.rainCloud, grey * day)
         .lerp(COLORS.winterCloud, cold * 0.6)
-        .lerp(COLORS.coastCloud, low * 0.7);
-      sky.zenith.value.toArray(HAZE.zenith);
+        .lerp(COLORS.coastCloud, low * 0.7)
+        .convertLinearToSRGB();
       // The morning mist lies up to a few metres above the lake's shore, and not at all in snow.
       HAZE.mist[0] = mist * (1 - cold * 0.5);
       HAZE.mist[1] = 3.5;
@@ -602,20 +668,23 @@ if (roofed > 0.5) {
         HAZE.mist[0] *= hollow < 0.5 ? 1 - hollow * 2 : (hollow * 2 - 1) * 2.6;
         if (hollow >= 0.5) HAZE.mist[1] = mistTop;
       }
-      // The glow round the sun grows wider and warmer as it sinks.
-      const shining = smoothstep(day, 0.08, 0.2) * (1 - smoothstep(grey, 0.3, 0.6));
-      sky.sunGlow.value.set(shining * (0.2 + sunset * 0.5), 70 - sunset * 45);
+      // The haze glows round the sun, wider and stronger as it sinks, and that whole side of the sky leans
+      // to its colour; under cloud there is only the lean, and at night a faint one towards the moon.
+      HAZE.glow[0] = shining * (0.55 + sunset * 0.3) + (1 - day) * 0.3;
+      HAZE.glow[1] = 26 - sunset * 16;
+      HAZE.glow[2] = 0.3 + sunset * 0.25;
       sky.cloudCover.value = 0.3 + grey * 0.7;
       sky.time.value = time;
 
       // The light comes from the same side, a little higher, so the evening shadows are long.
       const ground = terrainHeight(centre.x, centre.z);
       const light = 0.32 + day * 0.58 * (1 - 0.5 * coast) - sunset * 0.22;
-      sun.intensity = Math.max(0.25, 0.4 + day * 2.7 + sunset * 0.9 - grey * 1.6) * (1 - 0.12 * forest);
+      sun.intensity = Math.max(0.25, 0.3 + day * 3.5 + sunset * 1.5 - grey * 2.5) * (1 - 0.12 * forest);
       sun.color
         .copy(COLORS.sunNight)
         .lerp(COLORS.sunDay, day)
         .lerp(COLORS.sunEvening, sunset)
+        .lerp(COLORS.sunRain, grey * 0.7 * day)
         .lerp(COLORS.winterSun, cold * 0.7)
         .lerp(COLORS.coastSun, low * 0.8);
       sun.target.position.set(centre.x, ground, centre.z);
@@ -629,7 +698,7 @@ if (roofed > 0.5) {
       moon.position.set(centre.x + 340, 420, centre.z - 820);
       moon.visible = day < 0.45;
       stars.position.set(centre.x, 0, centre.z);
-      stars.material.opacity = (1 - day) * 0.85 * (1 - grey);
+      stars.material.opacity = (1 - smoothstep(day, 0.05, 0.4)) * 0.85 * (1 - grey);
       stars.visible = day < 0.9;
       updateShootingStar(running ? dt : 0, centre);
       // The northern lights, on clear nights on the coast and over the frozen sea.
@@ -703,8 +772,10 @@ if (roofed > 0.5) {
         }
       }
 
-      flies.visible = day < 0.5 && open > 0.02;
-      flies.material.opacity = (1 - day) * (1 - grey) * 0.85 * open;
+      // There are none out over snow.
+      const flying = (1 - day) * (1 - grey) * open * (1 - Math.max(winter, coast, polar));
+      flies.visible = day < 0.5 && flying > 0.02;
+      setGlow(flies.material, flying * 0.85);
       if (flies.visible) {
         flySeeds.forEach((fly, i) => {
           const x = around(fly.x, centre.x, 100) + Math.sin(time * 0.3 + fly.phase) * 1.4;

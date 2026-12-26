@@ -85,6 +85,7 @@ import { BEACH } from './layout.js';
 import { FROZENSEA } from './layout.js';
 import { frozenGround } from './frozensea.js';
 import { createPath } from './path.js';
+import { shapeRidges } from './ridges.js';
 import { BEACH_BOX, beachHeight, cleftHeight } from './beachground.js';
 
 const HALF = WORLD_SIZE / 2;
@@ -4697,6 +4698,15 @@ export function buildHeightField() {
       }
     }
     return { ix0, ix1, iz0, iz1, columns, before };
+  });
+
+  // And the mountains between the lands are given their shape (see ridges.js), as they were before
+  // the roads to the far lands were cut too, so that where those were cut is still known.
+  shapeRidges(heights, AXIS, sampleGrid, (index, by) => {
+    const [ix, iz] = [index % GRID, Math.floor(index / GRID)];
+    for (const { ix0, ix1, iz0, iz1, columns, before } of farRoadBoxes) {
+      if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) before[(iz - iz0) * columns + ix - ix0] += by;
+    }
   });
 
   return {

@@ -238,22 +238,55 @@ export const sample = (context, url) =>
 
 /**
  * The recordings loaded so far, shared by everything that plays one. `want(name)` starts fetching
- * public/sounds/<name>.mp3 if it isn't there yet, `get(name)` gives the decoded buffer once it
- * is. One that won't load is left out.
+ * public/sounds/<name>.mp3 if it isn't there yet, and calls `then` with it, if given, once it is;
+ * `get(name)` gives the decoded buffer once it is there. `keep(name)` fetches a file ahead of its
+ * being wanted and holds it as it came, small, so that it only has to be decoded when it is;
+ * `forget(name)` lets a decoded one go. One that won't load is left out.
  */
 export function createLibrary(context) {
   const buffers = new Map();
-  const loading = new Set();
+  const loading = new Map();
+  const kept = new Map();
+  const fetched = name =>
+    fetch(`sounds/${name}.mp3`).then(response => {
+      if (!response.ok) throw new Error(name);
+      return response.arrayBuffer();
+    });
+  // The callback form, which older Safari needs.
+  const decoded = data => new Promise((resolve, reject) => context.decodeAudioData(data, resolve, reject));
   return {
     get: name => buffers.get(name),
-    want(name) {
-      if (buffers.has(name) || loading.has(name)) return;
-      loading.add(name);
-      sample(context, `sounds/${name}.mp3`)
-        .then(buffer => buffers.set(name, buffer))
+    want(name, then = null) {
+      const buffer = buffers.get(name);
+      if (buffer) {
+        then?.(buffer);
+        return;
+      }
+      const waiting = loading.get(name);
+      if (waiting) {
+        if (then) waiting.push(then);
+        return;
+      }
+      const calls = then ? [then] : [];
+      loading.set(name, calls);
+      // Decoding empties what it is given, so a kept file is decoded from a copy.
+      const data = kept.has(name) ? kept.get(name).then(bytes => bytes.slice(0)) : fetched(name);
+      data
+        .then(decoded)
+        .then(made => {
+          buffers.set(name, made);
+          for (const call of calls) call(made);
+        })
         .catch(() => {})
         .finally(() => loading.delete(name));
     },
+    keep(name) {
+      if (buffers.has(name) || kept.has(name) || loading.has(name)) return;
+      const bytes = fetched(name);
+      kept.set(name, bytes);
+      bytes.catch(() => kept.delete(name));
+    },
+    forget: name => buffers.delete(name),
   };
 }
 
@@ -336,6 +369,8 @@ export function createNature(context, destination, { random = Math.random, libra
     start() {
       started = true;
     },
+    /** What kind of place the car was in when last looked (see `samplePlace`), or null before the first look. */
+    place: () => place,
 
     /**
      * Every frame. `x` and `z` are where the car is, `day` is 1 in daylight and 0 at night, `rain`

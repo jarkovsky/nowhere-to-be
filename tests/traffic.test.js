@@ -528,9 +528,12 @@ test('a car far off is one mesh with its wheels where they were, and comes apart
   const apart = seen();
   car.join(true);
   const joined = seen();
-  assert.equal(joined.meshes, apart.meshes - 4);
-  assert.equal(joined.triangles, apart.triangles);
-  assert.ok(Math.abs(joined.size - apart.size) < 0.05, `${joined.size} m across, not ${apart.size} m`);
+  // The body with its glass, and the lamps.
+  assert.equal(joined.meshes, 2);
+  // A model has a far shape of its own, and one built in code is the same parts joined.
+  assert.ok(joined.triangles < apart.triangles / 3, `${joined.triangles} triangles, not ${apart.triangles}`);
+  // As long and as wide as it was, to within a mirror.
+  assert.ok(Math.abs(joined.size - apart.size) < 0.1, `${joined.size} m across, not ${apart.size} m`);
   car.join(false);
   assert.deepEqual(seen(), apart);
 });

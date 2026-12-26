@@ -20,13 +20,13 @@ const ROOT = resolve(dirname(here), '..');
 const DEV_ADDRESS = '__world.bin';
 const DEV_LANDS = '__lands.bin';
 
-/** Every file under `folder` whose name ends in .js, in a settled order. */
-async function sources(folder) {
+/** Every file under `folder` whose name ends in `ending`, in a settled order. */
+async function sources(folder, ending = '.js') {
   const entries = await readdir(folder, { withFileTypes: true });
   const found = await Promise.all(
     entries.map(entry => {
       const path = join(folder, entry.name);
-      return entry.isDirectory() ? sources(path) : entry.name.endsWith('.js') ? [path] : [];
+      return entry.isDirectory() ? sources(path, ending) : entry.name.endsWith(ending) ? [path] : [];
     }),
   );
   return found.flat().sort();
@@ -39,6 +39,8 @@ export async function fingerprint(root) {
     ...(await sources(join(root, 'src/core'))),
     // The landmarks' machines and trains, which count towards how far each landmark reaches.
     ...(await sources(join(root, 'src/vehicles'))),
+    // And the models made in Blender that any of them is built from (see src/world/models.js).
+    ...(await sources(join(root, 'models'), '.glb')),
     join(root, 'tests/dom.js'),
     join(root, 'package-lock.json'),
     here,

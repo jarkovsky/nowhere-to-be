@@ -176,6 +176,22 @@ async function towing(solids, height = () => 0) {
   };
 }
 
+test('wherever along the lorry trailer a trunk stands, the side as drawn swings clear of it', async () => {
+  const { createObstacleIndex } = await import('../src/core/collision.js');
+  const { swingClear } = await import('../src/core/trailer.js');
+  // Its boards are 1.27 m out from its middle, and it hangs from the hitch at 0, 0.
+  const [half, trunk] = [1.27, 0.3];
+  for (let back = 2.6; back <= 7.5; back += 0.1) {
+    const trailer = { ...createTrailerState(), ready: true };
+    const obstacles = createObstacleIndex([{ x: half + trunk - 0.4, z: back, radius: trunk }]);
+    swingClear(trailer, 0, obstacles);
+    // How far out from the trailer's middle line the trunk stands now, square to it.
+    const out = (half + trunk - 0.4) * Math.cos(trailer.heading) - back * Math.sin(trailer.heading);
+    const sunk = half + trunk - out;
+    assert.ok(sunk < 0.12, `a trunk ${back.toFixed(1)} m back is ${sunk.toFixed(2)} m into the side`);
+  }
+});
+
 test('backing a trailer into a wall stops the car with the trailer no more than a few centimetres in, and it pulls away forwards', async () => {
   // A wall across the way behind, 1.7 m beyond the back of the trailer.
   const rig = await towing([{ x: 0, z: 9.5, halfX: 6, halfZ: 0.5, rotation: 0, radius: 0 }]);

@@ -10,7 +10,7 @@ import { clamp, createRandom, smoothstep } from '../core/math.js';
 import { REACH, RING, STEAM, createFires, douse, guided, stepFires } from '../core/fires.js';
 import { createVehicle, deliveryVan, pickup, saloon } from '../vehicles/traffic.js';
 import { addBonnet, buildBayMarks, openBonnet } from './breakdown.js';
-import { PartsBuilder, localFrame } from './build.js';
+import { PartsBuilder, baseColorAt, localFrame, paintBaseAt } from './build.js';
 import { FIRE_SPOTS } from './firespots.js';
 import { arm, person } from './landmarks/footfolk.js';
 import { drivingHeight, terrainHeight } from './terrain.js';
@@ -473,12 +473,13 @@ function buildCar(spot) {
   const model = entry.build();
   const swap = new THREE.Color(entry.paint);
   const to = new THREE.Color(spot.paint);
-  for (const part of model.parts.parts) {
+  for (const part of [...model.parts.parts, ...(model.far ? [model.far] : [])]) {
     const colors = part.attributes.color;
     for (let i = 0; i < colors.count; i++) {
-      tint.fromArray(colors.array, i * 3);
+      // By the colour it was painted: a part of a model has its shade baked in on top, and keeps it.
+      baseColorAt(part, i, tint);
       if (Math.abs(tint.r - swap.r) + Math.abs(tint.g - swap.g) + Math.abs(tint.b - swap.b) < 0.01)
-        to.toArray(colors.array, i * 3);
+        paintBaseAt(part, i, to);
     }
   }
   const vehicle = createVehicle(model);

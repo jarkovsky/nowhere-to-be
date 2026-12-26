@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { FORECOURTS, VILLAGE } from '../layout.js';
 import { terrainHeight, pondLevel } from '../terrain.js';
 import { PartsBuilder, hipRoof } from '../build.js';
-import { gabledHouse } from './house.js';
+import { WINDOWS, addBench, addWindow, blockGeometry, gabledHouse, wallsOf } from './house.js';
 import { parkedFireEngine } from '../../vehicles/traffic.js';
 import { FIRE_STATION_BAY } from '../bases.js';
 import { createBaseAnswer } from './baseanswer.js';
@@ -35,7 +35,6 @@ const FIREFIGHTER = '#33394a';
 function fireStation(parts, obstacles, frame, door, lamp) {
   const { at, local, rotation } = frame;
   const [width, depth, eave, ridge] = [11, 8, 4.4, 7.4];
-  parts.box(width + 0.4, 0.4, depth + 0.4, '#9a978a', at(0, 0, -3));
   obstacles.push(
     gabledHouse(parts, frame, {
       z: -3,
@@ -48,8 +47,16 @@ function fireStation(parts, obstacles, frame, door, lamp) {
       ridgeAlong: 'x',
       walls: CREAM,
       roof: TILES,
+      footing: { height: 0.2, out: 0.2 },
     }),
   );
+  // Tall windows along the back and in the ends, and a small one up in the gable away from the tower.
+  const on = wallsOf(frame, { z: -3, width, depth });
+  const tall = { width: 1, height: 1.5, style: WINDOWS.town };
+  for (const lx of [-3.5, 0, 3.5]) addWindow(parts, on.back(lx, 2.3), tall);
+  for (const lz of [-1.8, 1.8]) addWindow(parts, on.left(lz, 2.3), tall);
+  addWindow(parts, on.left(0, 5.7), { width: 0.8, height: 0.9, style: WINDOWS.town });
+  addWindow(parts, on.right(-1.8, 2.3), tall);
   parts.box(width + 0.02, 0.35, depth + 0.02, RED, at(0, eave - 0.3, -3)); // red band under the eaves
   // Two big red doors onto the apron.
   parts.box(3.4, 3.4, 0.12, RED, at(2.2, 1.8, 1.02));
@@ -68,7 +75,7 @@ function fireStation(parts, obstacles, frame, door, lamp) {
   // The walls go up to where the roof, hanging out past them from its eaves at 13 m, crosses them.
   const [eaves, peak, reach] = [13, 15.2, 1.9];
   const top = eaves + ((peak - eaves) * (reach - 1.5)) / reach;
-  parts.box(3, top, 3, CREAM, at(tower.x, top / 2, tower.z));
+  parts.add(blockGeometry(3, 3, 0, top, { under: 1 }), CREAM, at(tower.x, 0, tower.z));
   parts.box(3.04, 0.35, 3.04, RED, at(tower.x, 10.6, tower.z));
   for (const [lx, lz, ry] of [
     [0, 1.53, 0],
@@ -143,8 +150,7 @@ function pond(scene, parts, obstacles) {
   }
   // Facing the water.
   const bench = framer({ x: x + radius + 4, z, rotation: -Math.PI / 2 });
-  parts.box(1.8, 0.1, 0.45, '#8a6446', bench.at(0, 0.5, 0));
-  for (const lx of [-0.7, 0.7]) parts.box(0.1, 0.45, 0.4, '#5f4532', bench.at(lx, 0.25, 0));
+  addBench(parts, bench.at(0, 0, -0.25), { width: 1.8 });
   const [left, right] = [bench.local(-0.8, 0), bench.local(0.8, 0)];
   obstacles.push({ x, z, radius: radius + 0.4 }, { ax: left.x, az: left.z, bx: right.x, bz: right.z, radius: 0.3 });
 }

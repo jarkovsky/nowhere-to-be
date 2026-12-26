@@ -1748,29 +1748,6 @@ export const FOOTWORK = (() => {
   const Q = (u, v) => F.spot(...q.point(u, v));
   /** The heading (as the car's) of something facing along (du, dv) in the quarry's frame. */
   const heading = (du, dv) => F.facing(q.into[0] * du + q.across[0] * dv, q.into[1] * du + q.across[1] * dv);
-  /** Points of an arc of `radius` about (u, v) from angle `from` to `to` (degrees, in the quarry's frame). */
-  const arc = (u, v, radius, from, to) => {
-    const steps = Math.ceil(Math.abs(to - from) / 10);
-    return Array.from({ length: steps + 1 }, (_, k) => {
-      const a = ((from + ((to - from) * k) / steps) * Math.PI) / 180;
-      return [u + Math.cos(a) * radius, v + Math.sin(a) * radius];
-    });
-  };
-  /**
-   * The dump truck's round on the floor and in the yard, from where it is loaded and back: out
-   * west, round to face east, back (`reverse`) to the hopper, east again, and round to the digger.
-   */
-  const loop = [
-    { points: [[22, 16.2], ...arc(12, 10.2, 6, 90, 270)], reverse: false },
-    {
-      points: [
-        [12, 4.2],
-        [4.6, 4.2],
-      ],
-      reverse: true,
-    },
-    { points: [[4.6, 4.2], [22, 4.2], ...arc(22, 10.2, 6, -90, 90).slice(1)], reverse: false },
-  ].map(leg => ({ ...leg, points: leg.points.map(([u, v]) => Q(u, v)) }));
   const [dig, pile] = [Q(30.75, 17.5), Q(30.75, 25)];
   // The old line's last rails end in the yard; the flat wagon stands beside them with the crane
   // and the stack of blocks it lifts from.
@@ -1794,7 +1771,9 @@ export const FOOTWORK = (() => {
   // The farm: hens in the yard, horses and a foal in the paddock and three pigs in a sty by the barn.
   const farm = F.farm;
   const farmAt = (lx, lz) => localFrame(farm.x, farm.z, farm.rotation)(lx, lz);
+  // The pigs keep to the front of the sty, clear of the shelter at its back.
   const sty = { ...farmAt(33, 2), radius: 4.6 };
+  const pigs = { ...farmAt(33, 2.6), radius: 2.2 };
   const paddock = { ...farm.paddock, radius: 12 };
   // Sheep on the pasture, a dog that circles them and the shepherd.
   const pasture = F.plots.find(plot => plot.id === 'pasture');
@@ -1821,7 +1800,6 @@ export const FOOTWORK = (() => {
     quarry: {
       Q,
       heading,
-      loop,
       digger: { ...dig, heading: heading(0, 1) },
       pile: { ...pile, radius: 3.2 },
       hopper: { ...Q(-1.4, 4.2), heading: heading(1, 0) },
@@ -1841,7 +1819,7 @@ export const FOOTWORK = (() => {
     orchard: { ...orchard, trees },
     herds: [
       { kind: 'horse', ...paddock, count: 4, young: 1 },
-      { kind: 'pig', ...sty, radius: sty.radius - 2.2, count: 3, young: 1 },
+      { kind: 'pig', ...pigs, count: 3, young: 1 },
       { kind: 'sheep', ...flock, count: 8, young: 2 },
     ],
     yards: [{ x: farm.x, z: farm.z, rotation: farm.rotation, x0: -7, x1: 7, z0: -6, z1: 8, hens: 6 }],
@@ -5278,7 +5256,7 @@ function hairpins(place, legs) {
  * Farms in the outlands, each down a short track from the outer road. In a farm's own frame
  * the yard is at the middle, the track comes in from +Z, which faces out towards the road,
  * the house and the barn stand behind the yard, and the animals' paddock is off to -X.
- * `sty` adds a pen for pigs to +X.
+ * `sty` adds a pen for pigs to +X: its shelter stands at the back, and `pigs` is the ground they have in front of it.
  */
 export const FARMS = [
   farm('horses', 40, 770, { paddock: 24, walls: '#efe3c6', roof: '#a5503c' }),
@@ -5290,7 +5268,7 @@ function farm(id, degrees, r, options) {
   const rotation = Math.PI / 2 - (degrees * Math.PI) / 180;
   const local = localFrame(x, z, rotation);
   const paddock = { ...local(-(options.paddock + 12), 4), radius: options.paddock };
-  const sty = options.sty ? { ...local(17, 6), radius: 6 } : null;
+  const sty = options.sty ? { ...local(17, 6), radius: 6, pigs: { ...local(17, 7.8), radius: 2.6 } } : null;
   return { id, x, z, rotation, ...options, paddock, sty, gate: local(0, 20) };
 }
 
@@ -5339,7 +5317,7 @@ export const PONDS = [VILLAGE.pond, DESERT.oasis];
 export const HERDS = [
   { kind: 'horse', ...FARMS[0].paddock, radius: FARMS[0].paddock.radius - 3, count: 4, young: 1 },
   { kind: 'goat', ...FARMS[1].paddock, radius: FARMS[1].paddock.radius - 2, count: 5, young: 2 },
-  { kind: 'pig', ...FARMS[1].sty, radius: FARMS[1].sty.radius - 1.5, count: 3, young: 1 },
+  { kind: 'pig', ...FARMS[1].sty.pigs, count: 3, young: 1 },
   { kind: 'sheep', ...FJORD_VILLAGE.pasture, radius: 20, count: 6, young: 2 },
   { kind: 'moose', ...spot(238, 735), radius: 45, count: 2, young: 1 },
   { kind: 'boar', ...spot(262, 760), radius: 40, count: 5, young: 3 },
@@ -6731,11 +6709,15 @@ export const ROADWORKS = (() => {
     const over = Math.max(0, along - path.length);
     return { x: p.x + p.dx * over, z: p.z + p.dz * over };
   };
-  // A pile of gravel for the skid steer to fetch from, a heap of sand and the earth the excavator digs.
+  // A pile of gravel for the skid steer to fetch from and the little it has laid at the head of the
+  // gravel, a heap of sand, the ground the excavator has broken out beside it, and the spoil the
+  // lorry tips, off the low side of the road.
   const heaps = [
     { ...roadside(gravel - 4, 10.5), radius: 4.6, height: 2, color: '#a9a395', id: 'gravel' },
+    { ...roadside(gravel + 1.2, 3.35), radius: 1.7, height: 0.4, color: '#8f897b', id: 'laid' },
     { ...roadside(asphalt + 6, 9.5), radius: 3.8, height: 1.3, color: '#d1b98a', id: 'sand' },
-    { ...roadside(path.length + 2, -9.5), radius: 4.4, height: 1.8, color: '#8c7457', id: 'earth' },
+    { ...roadside(path.length + 5, 8.8), radius: 3.2, height: 0.9, color: '#8c7457', id: 'cut' },
+    { ...roadside(path.length - 11, -15.8), radius: 3.8, height: 1.6, color: '#8c7457', id: 'earth' },
   ];
   return { path, asphalt, gravel, site: path.at(path.length), finished, heaps };
 })();
@@ -7768,7 +7750,8 @@ export const TRAILERS = (() => {
  * a ring on the ground beside it for a car with room for that kind. `stop` is where the car's middle
  * stands, off the way, and `stock` where the middle of the stack stands, facing along it (its length
  * along the way). By a heap of a loose load an excavator (`machine`) stands between the ring and the
- * heap, facing the heap, to load the car.
+ * heap, facing the heap, to load the car. What else stands within its reach, if anything, is
+ * `beside` it: the arm goes over that.
  */
 export const CARGO_SITES = [
   { id: 'logging-logs', kind: 'logs', stop: { x: -730, z: 194 }, stock: { x: -727, z: 192.9, heading: -1.4 } },
@@ -7857,6 +7840,8 @@ export const CARGO_SITES = [
     stop: { x: -66, z: 46 },
     stock: { x: -75.3, z: 50.6, heading: -2.71 },
     machine: { x: -70.3, z: 48.1, heading: 2.03 },
+    // The farm's tractor is parked by the heap (see MUD_HOLE).
+    beside: { x: MUD_HOLE.tractor.x, z: MUD_HOLE.tractor.z, radius: 2.2, height: 3 },
   },
 ];
 

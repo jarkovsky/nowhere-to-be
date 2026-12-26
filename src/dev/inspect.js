@@ -51,8 +51,8 @@ export function partsOf(root, { instances = 64 } = {}) {
   // Only what shows: a hidden group (a folded-away tent, say) hides everything in it.
   root.traverseVisible(mesh => {
     if (!mesh.isMesh || !mesh.geometry?.attributes.position) return;
-    // See-through effects (spray, foam, a wake) aren't solid things.
-    if (mesh.material?.transparent) return;
+    // See-through effects (spray, foam, a wake) aren't solid things, and what only casts a shadow shows nothing.
+    if (mesh.material?.transparent || mesh.material?.colorWrite === false) return;
     // Of copies of the same thing (trees), a few are enough; copies that make up one thing (a fence) all count.
     const copies = mesh.isInstancedMesh ? (mesh.userData.whole ? mesh.count : Math.min(mesh.count, instances)) : 1;
     for (let k = 0; k < copies; k++) {
@@ -68,6 +68,8 @@ function piecesOf(mesh, matrix) {
   const { geometry, material } = mesh;
   const position = geometry.attributes.position;
   const color = geometry.attributes.color;
+  // A model made in Blender has a shade baked into its colours, corner by corner (see world/models.js).
+  const baked = geometry.userData.shade;
   const index = geometry.index;
   const start = geometry.drawRange.start;
   const count = Math.min(index ? index.count : position.count, geometry.drawRange.count) - start;
@@ -81,6 +83,7 @@ function piecesOf(mesh, matrix) {
   // which triangles meet along each edge (an edge is the pair of its corners' ids).
   const world = new Float32Array(triangles * 9);
   const colors = new Float32Array(triangles * 3);
+  const dims = baked ? new Float32Array(triangles) : null;
   const ids = new Int32Array(triangles * 3);
   const points = [];
   const welded = new Map();
@@ -115,6 +118,7 @@ function piecesOf(mesh, matrix) {
       if (color) tint.r += color.getX(v) / 3;
       if (color) tint.g += color.getY(v) / 3;
       if (color) tint.b += color.getZ(v) / 3;
+      if (dims) dims[t] += baked[v] / 3;
     }
     if (!color) tint.setRGB(1, 1, 1);
     colors[t * 3] = tint.r * base.r;
@@ -139,6 +143,7 @@ function piecesOf(mesh, matrix) {
   for (const list of groups.values()) {
     const positions = new Float32Array(list.length * 9);
     const shades = new Float32Array(list.length * 3);
+    const baking = dims ? Float32Array.from(list, t => dims[t]) : null;
     const box = new THREE.Box3();
     const edges = new Map();
     // A surface made to be seen from both sides (bothSides, hipRoof) has every triangle twice,
@@ -176,6 +181,8 @@ function piecesOf(mesh, matrix) {
       mesh,
       positions,
       colors: shades,
+      // The baked shade within each triangle's colour, where its mesh has one.
+      dims: baking,
       box,
       open: openEdges.length,
       openEdges,
@@ -221,7 +228,7 @@ function triangleBoxes(part) {
 }
 
 /** The triangles of `part` whose boxes reach into the box `region`. */
-function trianglesIn(part, region) {
+export function trianglesIn(part, region) {
   const boxes = triangleBoxes(part);
   const { min, max } = region;
   const found = [];
@@ -248,7 +255,7 @@ function crossing(ray, triangle, target) {
 const triA = new THREE.Triangle();
 const triB = new THREE.Triangle();
 /** Sets `triangle` to the one whose nine numbers start at `offset` in `positions`. */
-function triangleAt(triangle, positions, offset) {
+export function triangleAt(triangle, positions, offset) {
   triangle.a.fromArray(positions, offset);
   triangle.b.fromArray(positions, offset + 3);
   triangle.c.fromArray(positions, offset + 6);
@@ -292,7 +299,7 @@ function segmentGap(p1, q1, p2, q2) {
 const clamp01 = v => Math.max(0, Math.min(1, v));
 
 /** True if two triangles come within `within` of each other, or cross. */
-function trianglesMeet(p, q, within = TOUCH) {
+export function trianglesMeet(p, q, within = TOUCH) {
   for (const v of [p.a, p.b, p.c]) if (q.closestPointToPoint(v, closest).distanceTo(v) < within) return true;
   for (const v of [q.a, q.b, q.c]) if (p.closestPointToPoint(v, closest).distanceTo(v) < within) return true;
   for (const [s, other] of [
@@ -874,6 +881,14 @@ function hidden(parts, part, face) {
  * away, and by then they are too small to see.
  */
 const SAME_PLANE = 0.002;
+/**
+ * How far apart the shade baked into two faces of the same colour must be for them to flicker.
+ * A model's faces each carry a shade of their own from 1 down to about a half, so two of its
+ * solids that run flush are seldom shaded quite alike. Less than this apart, the two are within
+ * about a hundredth of each other in brightness on the screen in sunlight, which hardly shows as
+ * they flicker; nearer a tenth apart, the patch where they overlap is plain to see from close by.
+ */
+const SHADE_APART = 0.05;
 /** How far apart, measured from the origin, faces in the same plane can seem to be. */
 const NEARBY = 0.1;
 
@@ -922,7 +937,11 @@ function flicker(parts, ground) {
         const [pa, pb] = [parts[f.p], parts[g.p]];
         const shade = (part, t) => part.colors.subarray(t * 3, t * 3 + 3);
         const [ca, cb] = [shade(pa, f.t), shade(pb, g.t)];
-        if (Math.abs(ca[0] - cb[0]) + Math.abs(ca[1] - cb[1]) + Math.abs(ca[2] - cb[2]) < 0.03) continue;
+        // What each was painted, without the shade baked into a model's colours.
+        const [da, db] = [pa.dims?.[f.t] || 1, pb.dims?.[g.t] || 1];
+        const apart =
+          Math.abs(ca[0] / da - cb[0] / db) + Math.abs(ca[1] / da - cb[1] / db) + Math.abs(ca[2] / da - cb[2] / db);
+        if (apart < 0.03 && Math.abs(da - db) < SHADE_APART) continue;
         // Flatten both onto the plane, dropping the axis it faces most along.
         const axis =
           Math.abs(f.n.x) > Math.abs(f.n.y)

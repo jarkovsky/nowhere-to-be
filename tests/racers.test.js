@@ -7,7 +7,8 @@ import { createCarState, stepDriving } from '../src/core/driving.js';
 import { handlingOf } from '../src/core/handling.js';
 import { settleWheels } from '../src/core/suspension.js';
 import { strengthOf } from '../src/core/stucklorry.js';
-import { createCar, paintMaterial } from '../src/vehicles/car.js';
+import { createCar } from '../src/vehicles/car.js';
+import { glassMaterial, satinMaterial } from '../src/vehicles/modelled.js';
 import { flatWorld } from './helpers.js';
 
 const RACERS = ['formula', 'gt', 'classic', 'dunebuggy'];
@@ -20,7 +21,8 @@ const dress = (vehicle, color = 'orange', decorations = []) => {
 /** The meshes of its body that show, with the material of each. */
 function bodyMeshes() {
   const found = [];
-  car.body.traverseVisible(object => object.isMesh && found.push(object));
+  // What only casts its shadow is not seen.
+  car.body.traverseVisible(object => object.isMesh && object.material.colorWrite && found.push(object));
   return found;
 }
 
@@ -32,13 +34,15 @@ test('the racing coupe and the racing car from the 1930s stay silver whatever th
   for (const vehicle of ['gt', 'classic']) {
     const looks = ['orange', 'blue'].map(color => {
       dress(vehicle, color);
-      const coat = bodyMeshes().filter(mesh => mesh.material === paintMaterial);
+      const coat = bodyMeshes().filter(mesh => mesh.material === satinMaterial);
       assert.equal(coat.length, 1, `${vehicle}: one coat`);
       const colors = coat[0].geometry.attributes.color;
       const [r, g, b] = [colors.getX(0), colors.getY(0), colors.getZ(0)];
       assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 0.08, `${vehicle}: silver`);
       return bodyMeshes()
-        .filter(mesh => mesh.material !== paintMaterial && mesh.material.isMeshPhongMaterial)
+        .filter(
+          ({ material }) => material !== satinMaterial && material !== glassMaterial && material.isMeshPhongMaterial,
+        )
         .map(mesh => mesh.material.color.getHexString());
     });
     assert.ok(looks[0].length, `${vehicle}: painted parts`);
@@ -46,7 +50,7 @@ test('the racing coupe and the racing car from the 1930s stay silver whatever th
   }
   for (const vehicle of ['formula', 'dunebuggy']) {
     dress(vehicle);
-    assert.ok(!bodyMeshes().some(mesh => mesh.material === paintMaterial), `${vehicle}: all in the paint`);
+    assert.ok(!bodyMeshes().some(mesh => mesh.material === satinMaterial), `${vehicle}: all in the paint`);
   }
 });
 

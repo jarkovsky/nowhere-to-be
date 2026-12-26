@@ -67,11 +67,15 @@ function rimPoints(tire) {
 /** Where the points round the rim of the wheel being settled are in the world, x, y and z by turns. */
 const rim = [];
 
-/** Works out where the rim of a wheel's tyre is. */
+/**
+ * Works out where the rim of a wheel's tyre is. A wheel that is a model comes with a `rim` of
+ * its own, round its `contact`, which does not turn with the tyre (see vehicles/modelled.js).
+ */
 function placeRim(wheel) {
-  wheel.tire.updateWorldMatrix(true, false);
+  const frame = wheel.contact ?? wheel.tire;
+  frame.updateWorldMatrix(true, false);
   wheel.rim.forEach((point, i) => {
-    vertex.copy(point).applyMatrix4(wheel.tire.matrixWorld);
+    vertex.copy(point).applyMatrix4(frame.matrixWorld);
     rim[i * 3] = vertex.x;
     rim[i * 3 + 1] = vertex.y;
     rim[i * 3 + 2] = vertex.z;

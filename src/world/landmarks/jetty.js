@@ -4,10 +4,12 @@ import * as THREE from 'three';
 import { JETTY, LAKE } from '../layout.js';
 import { JETTY_DECK, terrainHeight } from '../terrain.js';
 import { PartsBuilder, localFrame } from '../build.js';
-import { gabledHouse } from './house.js';
+import { WINDOWS, addBarnDoors, addDoor, addWallLamp, addWindow, gabledHouse, wallsOf } from './house.js';
 
 const PLANK = '#a8875f';
 const POST = '#6f5843';
+/** The pale boards round the boathouse's roof, its doors and its windows. */
+const BOARD = '#e4dccb';
 
 function rowingBoat(withFisher) {
   const parts = new PartsBuilder();
@@ -74,14 +76,17 @@ export function buildJetty(scene, obstacles) {
   const floor = Math.max(deck, terrainHeight(house.x, house.z) + 0.2);
   const at = (lx, ly, lz, extra = {}) => ({ ...local(-10 + lx, -1 + lz), y: floor + ly, ry: JETTY.heading, ...extra });
   parts.box(5, 0.25, 6.5, PLANK, at(0, 0, 0));
-  const walls = gabledHouse(
-    parts,
-    { at, local: (lx, lz) => local(-10 + lx, -1 + lz), rotation: JETTY.heading },
-    { width: 4.6, depth: 6, base: 0.1, eave: 2.7, ridge: 4.5, walls: '#93714f', roof: '#5d6b62' },
-  );
-  parts.box(3, 2.1, 0.1, '#6a5340', at(0, 1.2, -3.02)); // doors to the water
-  parts.box(1, 2, 0.1, '#5b6f62', at(0, 1.1, 3.02)); // door to the shore
-  parts.box(0.9, 0.8, 0.1, '#e8cf8a', at(-1.5, 1.8, 3.02));
+  const frame = { at, local: (lx, lz) => local(-10 + lx, -1 + lz), rotation: JETTY.heading };
+  const shape = { width: 4.6, depth: 6, base: 0.1, eave: 2.7, ridge: 4.5 };
+  const walls = gabledHouse(parts, frame, { ...shape, walls: '#93714f', roof: '#5d6b62', trim: BOARD });
+  // Doors to the water, a door and a window to the shore with a lamp between them, and a window in each side.
+  const on = wallsOf(frame, shape);
+  const style = { ...WINDOWS.cabin, frame: BOARD, sill: BOARD };
+  addBarnDoors(parts, on.back(0, 0.12), { width: 3, height: 2.1, color: '#6a5340', trim: BOARD });
+  addDoor(parts, on.front(0.55, 0.12), { width: 0.95, height: 2, color: '#5b6f62', frame: BOARD, step: null });
+  addWindow(parts, on.front(-1.25, 1.7), { width: 0.85, height: 0.9, style, lit: true });
+  addWallLamp(parts, on.front(-0.3, 2.3));
+  for (const side of ['left', 'right']) addWindow(parts, on[side](0.6, 1.7), { width: 0.85, height: 0.9, style });
   for (const [lx, lz] of [
     [-2.37, -3.12],
     [2.37, -3.12],
@@ -92,8 +97,8 @@ export function buildJetty(scene, obstacles) {
     const bottom = terrainHeight(p.x, p.z) - 0.4;
     if (bottom < floor) parts.box(0.25, floor - bottom, 0.25, POST, { x: p.x, y: (floor + bottom) / 2, z: p.z });
   }
-  // Oars and a life ring on the wall.
-  parts.add(new THREE.TorusGeometry(0.42, 0.11, 6, 12), '#e9e3d3', { ...at(1.4, 1.6, 3.08) });
+  // A life ring on the wall, by the door.
+  parts.add(new THREE.TorusGeometry(0.36, 0.1, 6, 12), '#e9e3d3', { ...at(1.7, 1.55, 3.08) });
   scene.add(parts.mesh());
   obstacles.push(walls);
 

@@ -245,7 +245,8 @@ test('no gap of 1 to 5.7 m is left between two solid things of these that a car 
 test('the dam, the mill and the ponds each have their own landmark, and the whole of it is a handful of meshes', () => {
   const meshes = name => {
     let count = 0;
-    place(name).traverse(m => m.isMesh && count++);
+    // Those that are drawn: the ducks on the reservoir have a mesh for near by and one for far off, and show one of them.
+    place(name).traverse(m => m.isMesh && m.visible && count++);
     return count;
   };
   const counts = Object.fromEntries(
@@ -425,10 +426,14 @@ test('flat out at the tunnel walls from inside, and at its portals and wings fro
         heading: headingOf(aim.x - start.x, aim.z - start.z),
       });
       let deepest = -Infinity;
+      let entered = false;
       go({ forward: true }, 8, ({ state }) => {
         const at = inTunnel(state.x, state.z);
+        // Met with a corner, the edge of the mouth lets the car round it and in: from then on it is
+        // driving through the tunnel, and out of the far end, not into this face.
+        if (Math.abs(at.across) <= 3.5 && -end * at.d > -23.4) entered = true;
         // How far on towards the face, as a distance along the line from the middle (the face is at -23.4).
-        if (Math.abs(at.across) > 3.5) deepest = Math.max(deepest, -end * at.d);
+        if (!entered && Math.abs(at.across) > 3.5) deepest = Math.max(deepest, -end * at.d);
       });
       assert.ok(deepest < -23.3, `end ${end}, ${across} m out got to ${deepest.toFixed(1)} m (the face is at -23.4)`);
     }

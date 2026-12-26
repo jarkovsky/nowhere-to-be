@@ -4,11 +4,15 @@
 // change; everything else on each vehicle is one merged mesh.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PartsBuilder, flatMaterial, prism, profile } from '../world/build.js';
+import { PartsBuilder, flatMaterial, prism, profile, smoothColorMaterial } from '../world/build.js';
 import { detailMap } from '../world/detail.js';
+import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
+import { shadowOnly } from '../world/shadows.js';
 import { createLoadSpot } from './loads.js';
 import { createBikes } from './bikes.js';
 import { classic, dunebuggy, formula, gt, racingWheel } from './racers.js';
+import { cradleOf, glassMaterial, modelOf, modelled, modelledWheel, satinMaterial, satinPaint } from './modelled.js';
+import { planOf } from './plan.js';
 import { LAYER } from './shell.js';
 import { SUV_WHEELS, buildSuv, onSuv } from './suv.js';
 
@@ -262,7 +266,7 @@ const PLATE = [0.275, 0.0725];
  * or the back (1), `x` across from the middle: white in a dark rim, with the blue strip of a
  * European plate at its left end, and no number on it.
  */
-function plate(parts, y, z, out, x = 0) {
+export function plate(parts, y, z, out, x = 0) {
   parts.box(PLATE[0] * 2, PLATE[1] * 2, 0.02, '#33383a', { x, y, z: z + out * 0.008 });
   parts.box(0.52, 0.12, 0.02, '#f4f2ea', { x, y, z: z + out * 0.016 });
   // The left end as you face it: the car's right at the front, its left at the back.
@@ -1181,6 +1185,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.645, 2.46],
       },
       tent: [0, 1.82, 0.24, 2, 0.98],
+      voice: { engine: 1, set: 'petrol' },
     };
   },
 
@@ -1263,6 +1268,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.86, 2.1],
       },
       tent: [0, 2.9, 0.85, 1.8, 1.2],
+      voice: { engine: 1, set: 'tractor' },
     };
   },
 
@@ -1335,7 +1341,7 @@ const VEHICLE_BUILDERS = {
       },
       tent: [0, 3.88, -1.05, 1.9, 1.42],
       plateEnds: [-1], // the rear plate is fixed to the panel by hand, as the front bumper's back face would take it
-      voice: { engine: 0.7, horn: 'air' },
+      voice: { engine: 1, set: 'heavy', horn: 'air' },
       camera: 1.6,
       trailer: {
         painted: trailerPaint,
@@ -1461,7 +1467,7 @@ const VEHICLE_BUILDERS = {
       tent: shift([0, 3.88, -1.05, 1.9, 1.42]),
       // The deck between the headboard and the ramps, which carries the digger to begin with.
       bed: { at: shift([0, deck, 3.45]), width: 2.3, length: 6.3, height: 2.3, load: 'digger' },
-      voice: { engine: 0.7, horn: 'air' },
+      voice: { engine: 1, set: 'heavy', horn: 'air' },
       camera: 1.6,
     };
   },
@@ -1639,7 +1645,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.91, 3.69],
       },
       tent: [0, 3.7, 2.5, 1.9, 1.2],
-      voice: { engine: 0.84, diesel: 0.6 },
+      voice: { engine: 0.94, set: 'heavy', diesel: 0.3 },
       camera: 1.25,
     };
   },
@@ -1778,7 +1784,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.33, 2.3],
       },
       tent: [0, 1.5, 0.6, 1.8, 0.98],
-      voice: { engine: 1.25 },
+      voice: { engine: 1, set: 'sports' },
     };
   },
 
@@ -1912,7 +1918,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.3, 2.55],
       },
       tent: [0, 1.34, 0.3, 1.6, 1.0],
-      voice: { engine: 1.3 },
+      voice: { engine: 1.06, set: 'sports' },
     };
   },
 
@@ -2129,7 +2135,7 @@ const VEHICLE_BUILDERS = {
       },
       tent: [0, 1.0, 1.38, 0.62],
       openTop: true,
-      voice: { engine: 1.2 },
+      voice: { engine: 1.12, set: 'petrol' },
     };
   },
   towtruck(painted, trim) {
@@ -2301,12 +2307,7 @@ const VEHICLE_BUILDERS = {
     // tops of the two in the slide's own frame, and how far apart they are; and the same in the
     // truck's frame with the lift out and up.
     lift.fork = [0.04, 1.32, Math.hypot(0.02, 0.52)];
-    const out = (y, z) => {
-      const [, hy, hz] = lift.hinge;
-      const [c, s] = [Math.cos(lift.up), Math.sin(lift.up)];
-      return [hy + y * c - (z + lift.reach) * s, hz + y * s + (z + lift.reach) * c];
-    };
-    lift.cradle = [...out(lift.fork[0], lift.fork[1]), lift.fork[2]];
+    lift.cradle = cradleOf(lift);
 
     return {
       wheels,
@@ -2457,7 +2458,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.74, 2.12],
       },
       tent: [0, 2.19, 0.64, 1.8, 1.0],
-      voice: { engine: 1.12 },
+      voice: { engine: 1.04, set: 'petrol' },
     };
   },
 
@@ -2585,7 +2586,7 @@ const VEHICLE_BUILDERS = {
       },
       tent: [0, 2.87, -0.48, 2.0, 1.3],
       bed: { at: [0, floor, bedMiddle], width: 2.16, length: bedLength - 0.16, height: 1.3, sides: 0.5 },
-      voice: { engine: 0.74, diesel: 0.65, horn: 'air' },
+      voice: { engine: 1.05, set: 'heavy', diesel: 0.3, horn: 'air' },
       camera: 1.4,
     };
   },
@@ -2953,6 +2954,7 @@ const VEHICLE_BUILDERS = {
         winch: [0, 0.4, -2.58],
         hitch: [0, 0.5, 2.55],
       },
+      voice: { engine: 1.05, set: 'petrol' },
       blue: [
         ...BAR_LENSES,
         lens(-0.52, 0.695, -2.395, 0.14, 0.05, 0.03, 1),
@@ -3647,7 +3649,7 @@ const VEHICLE_BUILDERS = {
         lens(0.62, 1.69, -3.58, 0.14, 0.05, 0.03, 0),
       ],
       monitor: { at: [0, deck + 0.05, -0.42], base, barrel, pivot: [0.37, 0], tip: [0, -0.96] },
-      voice: { engine: 0.7, diesel: 0.72, horn: 'air' },
+      voice: { engine: 0.96, set: 'heavy', diesel: 0.35, horn: 'air' },
       camera: 1.4,
     };
   },
@@ -3670,12 +3672,40 @@ function roundedPanel(width, height, depth, radius) {
   return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 2 }).translate(0, 0, -depth / 2);
 }
 
-/** The parts of one of the garage's vehicles, for building a copy of it elsewhere (the farm's tractors). */
-export function vehicleParts(name) {
+/**
+ * The parts of one of the garage's vehicles, for building it here or a copy of it elsewhere (the
+ * farm's tractors, the traffic): from its model if it has one (see modelled.js), whose number
+ * plates go where the file says, and from its boxes if it has none. A copy of a modelled one
+ * that no material paints has its body in the colour `paint`.
+ */
+export function vehicleParts(name, paint = null) {
   const painted = new PartsBuilder({ bevel: BEVEL });
   const trim = new PartsBuilder({ bevel: BEVEL });
-  const spec = VEHICLE_BUILDERS[name](painted, trim, new PartsBuilder({ bevel: BEVEL }));
-  return { painted, trim, spec };
+  const cargo = new PartsBuilder({ bevel: BEVEL });
+  // A vehicle that is only a model has no boxes to fall back on: it is the off-roader's, then.
+  const build = VEHICLE_BUILDERS[name] ?? VEHICLE_BUILDERS.offroader;
+  const spec = modelled(name, painted, trim, cargo, paint) ?? build(painted, trim, cargo);
+  for (const [x, y, z, out] of spec.platesAt ?? []) plate(trim, y, z, out, x);
+  if (spec.trailer?.platesAt) {
+    for (const [x, y, z, out] of spec.trailer.platesAt) plate(spec.trailer.parts, y, z, out, x);
+    hitchParts(spec.trailer.parts, spec.trailer.tow);
+  }
+  return { painted, trim, cargo, spec };
+}
+
+/**
+ * The garage's tractor at work on a farm, in the paint `color`: its body as `root`, without its
+ * wheels, and its description. `fit(trim)` may add to its fittings. Its lamps are never lit.
+ */
+export function tractorAtWork(color, fit = null) {
+  const { painted, trim, spec } = vehicleParts('tractor', color);
+  fit?.(trim);
+  // A model has room left in it for its lamps, which the one built in code does not.
+  if (spec.model) for (const { shape } of [spec.headlamps, spec.brakeLights, spec.reverseLights]) trim.add(shape, null);
+  const root = new THREE.Group();
+  root.add(painted.mesh({ material: painted.smooth ? satinMaterial : flatMaterial(color) }), trim.mesh());
+  if (spec.glass) root.add(new THREE.Mesh(spec.glass, glassMaterial));
+  return { root, spec };
 }
 
 /**
@@ -3699,12 +3729,18 @@ const MUD_FRAGMENT = /* glsl */ `
     mud = max( mud, smoothstep( 0.58, 0.66, spots ) * ( 1.0 - smoothstep( reach, reach + 0.6, vMud.y ) ) );
     mud *= smoothstep( 0.0, 0.08, mudAmount );
     diffuseColor.rgb = mix( diffuseColor.rgb, mudColor * ( 0.8 + 0.4 * splash ), mud * 0.85 );
+    mudCover = mud;
   }
 `;
 
-/** Lets `material` show the mud. */
+/**
+ * Lets `material` show the mud. What the material already does to its shader goes on after the
+ * mud, and can tell how much of it there is at each point (`mudCover`, where `MUDDY` is defined).
+ */
 function addMud(material) {
-  material.onBeforeCompile = shader => {
+  const rest = material.onBeforeCompile;
+  material.defines = { ...material.defines, MUDDY: '' };
+  material.onBeforeCompile = (shader, renderer) => {
     Object.assign(shader.uniforms, {
       mudAmount: MUD.amount,
       mudColor: MUD.color,
@@ -3722,7 +3758,8 @@ function addMud(material) {
         '#include <common>',
         '#include <common>\nuniform float mudAmount;\nuniform vec3 mudColor;\nuniform sampler2D mudDetail;\nvarying vec3 vMud;',
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${MUD_FRAGMENT}`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat mudCover = 0.0;\n${MUD_FRAGMENT}`);
+    rest.call(material, shader, renderer);
   };
   return material;
 }
@@ -3738,8 +3775,20 @@ const WINK = 1.1;
 const LATCH = 0.6;
 const WINK_AFTER = 4;
 
-/** A pair of pop-up lamps from their spec, each turning on its own hinge, both built alike. */
-function createPopups({ painted, parts, lenses, hinge: [x, y, z] }, paint, glow) {
+/**
+ * A pair of pop-up lamps from their spec, each turning on its own hinge: both built alike, or, for
+ * a model, each from its own shapes (`pods`), whose lids are in the paint `satin`.
+ */
+function createPopups({ pods, painted, parts, lenses, hinge }, paint, satin, glow) {
+  if (pods) {
+    return pods.map(({ hinge, painted, parts, lens }) => {
+      const pod = new THREE.Group();
+      pod.position.set(...hinge);
+      pod.add(painted.mesh({ material: satin }), parts.mesh(), new THREE.Mesh(lens, glow));
+      return pod;
+    });
+  }
+  const [x, y, z] = hinge;
   return [-1, 1].map(side => {
     const pod = new THREE.Group();
     pod.position.set(side * x, y, z);
@@ -3786,15 +3835,16 @@ function haloSpot() {
 
 /**
  * The blue lenses of a first responder (see lens), as one mesh for each bank, and for each bank
- * the glows round its lenses, as points drawn in `halos`.
+ * the glows round its lenses, as points drawn in `halos`. A model's lenses have `shapes` of their
+ * own, one for each bank.
  */
-function createBlueLights(lenses, materials, halos) {
+function createBlueLights(lenses, materials, halos, shapes) {
   return materials.flatMap((material, bank) => {
     const own = lenses.filter(l => l[6] === bank);
     const pieces = own.map(([x, y, z, width, height, depth]) =>
       new THREE.BoxGeometry(width, height, depth).translate(x, y, z),
     );
-    const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
+    const mesh = new THREE.Mesh(shapes?.[bank] ?? mergeGeometries(pieces), material);
     mesh.castShadow = false;
     const spots = new THREE.BufferGeometry().setFromPoints(own.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
     return [mesh, new THREE.Points(spots, halos[bank])];
@@ -3823,11 +3873,11 @@ function createMonitor({ at, base, barrel, pivot, tip }) {
  * The tow truck's wheel-lift from its spec: the arm on its hinge, folded up, and the slide in it.
  * `meshes` are all of its meshes, for the mud.
  */
-function createLift({ painted, parts, slide, hinge, folded }, paint) {
+function createLift({ painted, parts, slide, hinge, folded }, paint, satin) {
   const root = new THREE.Group();
   root.position.set(...hinge);
   root.rotation.x = folded;
-  const arm = [painted.mesh({ material: paint }), parts.mesh()];
+  const arm = [painted.mesh({ material: painted.smooth ? satin : paint }), parts.mesh()];
   const sliding = new THREE.Group();
   const inner = slide.mesh();
   sliding.add(inner);
@@ -3842,10 +3892,23 @@ function createLift({ painted, parts, slide, hinge, folded }, paint) {
 /**
  * A beacon standing `at` [x, y, z]: an amber lens on a dark base with a cap, and two reflectors
  * just proud of the lens on opposite sides, which glow and sweep round as the lens turns.
+ * A model's lens has a `shape` of its own, and stands on the model's own base.
  */
-function createBeacon(at, lens, glow) {
+function createBeacon(at, lens, glow, shape) {
   const root = new THREE.Group();
   root.position.set(...at);
+  if (shape) {
+    shape.computeBoundingBox();
+    const { min, max } = shape.boundingBox;
+    const [height, middle] = [(max.y - min.y) * 0.8, (max.y + min.y) / 2];
+    const reflectors = new PartsBuilder();
+    for (const end of [-1, 1])
+      reflectors.box(max.x * 0.7, height, 0.012, '#ffffff', { y: middle, z: end * (max.z + 0.002) });
+    const spin = new THREE.Group();
+    spin.add(new THREE.Mesh(shape, lens), reflectors.mesh({ material: glow, castShadow: false }));
+    root.add(spin);
+    return { root, spin };
+  }
   root.add(
     new PartsBuilder()
       .add(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 10), DARK, { y: 0.02 })
@@ -3884,6 +3947,11 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     shininess: 28,
     specular: '#2a2722',
   });
+  // A body that is a model is round where the boxes are flat, and has satin paint in the same colour.
+  const satin = satinPaint();
+  satin.color = paint.color;
+  // A modelled one that wears its own colours has them in the same paint, its black trim matt.
+  const livery = satinPaint('#ffffff', { own: true });
   // Lamps glow brighter at night; brake lights glow when braking.
   const headlampMaterial = new THREE.MeshLambertMaterial({
     color: '#fff3ce',
@@ -3922,33 +3990,72 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       }),
   );
 
-  const lampMaterials = [headlampMaterial, brakeMaterial, reverseMaterial, beaconLens, beaconGlow, ...blueMaterials];
+  // The lamps, and the glass with them, as what stays clean of the mud.
+  const lampMaterials = [
+    headlampMaterial,
+    brakeMaterial,
+    reverseMaterial,
+    beaconLens,
+    beaconGlow,
+    ...blueMaterials,
+    glassMaterial,
+  ];
+  // The soft glow round the lit lamps in the dark, ahead and behind (see world/glow.js).
+  const headGlow = glowMaterial('#ffd088');
+  const tailGlow = glowMaterial('#ff4326');
 
   // The lorry's trailer isn't fixed to the lorry, so it lives beside it in the scene.
   const towed = new THREE.Group();
 
   // The mud goes on the body, the wheels and the trailers, but not on the lamps or what rides
   // on the roof. Materials shared with the rest of the world get copies of their own.
-  const muddied = new Map([[paint, mud ? addMud(paint) : paint]]);
+  const muddied = new Map([paint, satin, livery].map(material => [material, mud ? addMud(material) : material]));
   const muddy = mesh => {
     if (!mud) return;
     if (!muddied.has(mesh.material)) muddied.set(mesh.material, addMud(mesh.material.clone()));
     mesh.material = muddied.get(mesh.material);
   };
 
+  /**
+   * What a modelled vehicle is from far off, and to the sun: its far shape, twice. One copy draws
+   * nothing and only casts the vehicle's shadow, in place of its body and wheels, which then cast
+   * none: the shadows are too coarse to show the difference, and it is a tenth of the triangles.
+   * The other, in the body's own paint, is drawn in place of the body and wheels while it is far
+   * away (see setFar).
+   */
+  function createDistant(spec) {
+    const root = new THREE.Group();
+    const shadow = new THREE.Mesh(spec.far(), shadowOnly);
+    shadow.castShadow = true;
+    const shape = new THREE.Group();
+    for (const { shape: geometry, painted, at } of spec.farParts) {
+      const part = new THREE.Mesh(geometry, painted ? satin : spec.livery ? livery : smoothColorMaterial);
+      part.applyMatrix4(at);
+      part.receiveShadow = true;
+      shape.add(part);
+    }
+    shape.visible = false;
+    root.add(shadow, shape);
+    return { root, shape };
+  }
+
   /** Each vehicle is built the first time it is chosen. */
   const vehicles = {};
   function build(name) {
-    const painted = new PartsBuilder({ bevel: BEVEL });
-    const trim = new PartsBuilder({ bevel: BEVEL });
-    const cargoParts = new PartsBuilder({ bevel: BEVEL });
-    const spec = VEHICLE_BUILDERS[name](painted, trim, cargoParts);
+    const { painted, trim, cargo: cargoParts, spec } = vehicleParts(name);
     // A race car has none, and the flatbed fits its own at the back (`plateEnds` are the ends left to this).
     if (spec.plates !== false) numberPlates([trim, painted], { ends: spec.plateEnds });
     const shell = new THREE.Group();
-    if (!painted.isEmpty) shell.add(painted.mesh({ material: paint }));
-    shell.add(trim.mesh());
-    if (spec.coat) shell.add(spec.coat.mesh({ material: paintMaterial }));
+    if (!painted.isEmpty) shell.add(painted.mesh({ material: painted.smooth ? satin : paint }));
+    shell.add(trim.mesh(trim.smooth && spec.livery ? { material: livery } : {}));
+    if (spec.coat) shell.add(spec.coat.mesh({ material: spec.coat.smooth ? satinMaterial : paintMaterial }));
+    // What a far shape stands in for: the body, and the wheels and the fittings further down.
+    const bodywork = [...shell.children];
+    if (spec.glass) {
+      const glass = new THREE.Mesh(spec.glass, glassMaterial);
+      glass.receiveShadow = true;
+      shell.add(glass);
+    }
     const cargo = cargoParts.isEmpty ? null : cargoParts.mesh();
     if (cargo) shell.add(cargo);
     const [tx, ty, tz, length, ladder] = spec.tent;
@@ -3958,7 +4065,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     tent.root.visible = false;
     shell.add(tent.root);
     // Pop-up lamps have the lamps in them.
-    const popups = spec.popups ? createPopups(spec.popups, paint, headlampMaterial) : [];
+    const popups = spec.popups ? createPopups(spec.popups, paint, satin, headlampMaterial) : [];
     for (const pod of popups) shell.add(pod);
     // Each pair of lamps is one mesh: two boxes or discs, or its own `shape` lying on the body.
     const pair = (geometry, { x, y, z, shape }) =>
@@ -3986,36 +4093,40 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     if (!spec.popups) shell.add(lamps);
     // The tow truck's wheel-lift, folded up, and the beacons on its roof, the second turned a
     // quarter of the way round from the first.
-    const lift = spec.lift ? createLift(spec.lift, paint) : null;
+    const lift = spec.lift ? createLift(spec.lift, paint, satin) : null;
     if (lift) shell.add(lift.root);
     const beacons = (spec.beacons ?? []).map((at, i) => {
-      const beacon = createBeacon(at, beaconLens, beaconGlow);
+      const beacon = createBeacon(at, beaconLens, beaconGlow, spec.beaconShapes?.[i]);
       beacon.spin.rotation.y = (i * Math.PI) / 2;
       shell.add(beacon.root);
       return beacon;
     });
-    const blue = spec.blue ? createBlueLights(spec.blue, blueMaterials, blueHalos) : [];
+    const blue = spec.blue ? createBlueLights(spec.blue, blueMaterials, blueHalos, spec.blueShapes) : [];
     if (blue.length) shell.add(...blue);
     const monitor = spec.monitor ? createMonitor(spec.monitor) : null;
     if (monitor) shell.add(monitor.yaw);
     // Measured before it goes on the car, so where the car is doesn't come into it.
     const reach = sizeOf(shell, spec);
+    const drawn = planOf(shell, spec.wheels, reach);
+    // Nor do the glows round the lamps come into it.
+    shell.add(lampGlow(spec.headlamps, -1, headGlow), lampGlow(spec.brakeLights, 1, tailGlow, 1.4));
     // The winch and the tow ball are fixed to every vehicle but stay out of its size, which the
     // collisions use. The lorry's ball is on the back of its trailer.
     const fittings = new PartsBuilder();
     winchParts(fittings, spec.mounts.winch);
     if (!spec.trailer) hitchParts(fittings, spec.mounts.hitch);
-    shell.add(fittings.mesh());
+    bodywork.push(fittings.mesh());
+    shell.add(bodywork.at(-1));
     body.add(shell);
     // What the bed carries rides on it, clean of the mud and out of the size, like the fittings.
     const load = spec.bed ? createLoadSpot(shell, spec.bed, spec.bed.at) : null;
     if (load && spec.bed.load) load.show(spec.bed.load, load.slotsOf(spec.bed.load).length);
-    const trailer = spec.trailer ? createTrailer(spec.trailer, paint, brakeMaterial, reverseMaterial) : null;
+    const trailer = spec.trailer ? createTrailer(spec.trailer, paint, satin, brakeMaterial, reverseMaterial) : null;
     if (trailer) towed.add(trailer.root);
 
     // Wheels hang from the root rather than the body, so they don't lean with it.
-    const wheels = spec.wheels.map(({ x, z, radius, width, hub, holes, lugs, face }) => {
-      const wheel = createWheel(radius, width, hub, holes, lugs, face);
+    const wheels = spec.wheels.map(({ x, z, radius, width, hub, holes, lugs, face, shape }) => {
+      const wheel = shape ? modelledWheel(shape, radius) : createWheel(radius, width, hub, holes, lugs, face);
       // At rest each wheel sits a little above its own radius, leaving room to droop.
       wheel.rest = radius + 0.06;
       wheel.pivot.position.set(x, wheel.rest, z);
@@ -4028,8 +4139,16 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     }
     for (const wheel of wheels) wheel.spin.children.forEach(muddy);
     trailer?.root.traverse(part => part.isMesh && !lampMaterials.includes(part.material) && muddy(part));
+    // The far shape casts the shadow of a modelled vehicle's body and wheels. What it carries casts its own.
+    const distant = spec.far ? createDistant(spec) : null;
+    if (distant) {
+      for (const part of bodywork) part.castShadow = false;
+      for (const wheel of wheels) wheel.tire.castShadow = false;
+    }
     return (vehicles[name] = {
       shell,
+      bodywork,
+      distant,
       wheels,
       spec,
       cargo,
@@ -4042,6 +4161,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       monitor,
       load,
       size: reach,
+      plan: drawn,
     });
   }
 
@@ -4094,13 +4214,20 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       lamp.at += THREE.MathUtils.clamp(lamp.to - lamp.at, -part * full, part * full);
       lampMaterial[name].emissiveIntensity = lamp.at;
     }
+    // The lamps behind glow a little in the dark, and brightly under braking.
+    setGlow(tailGlow, Math.min(1, (glow.brake.at / BRAKE_GLOW) * (0.3 + 0.7 * Math.min(1, lamps)) * 1.6));
   }
 
   /** Turns the pop-up lamps as far up as they have got, easing in and out like a motor, and the beam with them. */
   function poseLamps() {
     const ease = lift => (1 - Math.cos(lift * Math.PI)) / 2;
-    current.popups.forEach((pod, i) => (pod.rotation.x = current.spec.popups.down * (1 - ease(lifts[i]))));
-    if (headlight) headlight.intensity = lamps * 55 * (current.popups.length ? ease(Math.min(...lifts)) : 1);
+    current.popups.forEach((pod, i) => {
+      const { down, up = 0 } = current.spec.popups;
+      pod.rotation.x = THREE.MathUtils.lerp(down, up, ease(lifts[i]));
+    });
+    const up = current.popups.length ? ease(Math.min(...lifts)) : 1;
+    if (headlight) headlight.intensity = lamps * 55 * up;
+    setGlow(headGlow, THREE.MathUtils.smoothstep(lamps, 0.25, 0.8) * up);
   }
 
   /** Moves the pop-up lamps on by `dt` seconds, towards standing up or lying down. */
@@ -4130,7 +4257,8 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
      * Where the current vehicle's fixed fittings are, in its own frame (x right, y up, z back):
      * `winch`, where the rope leaves the fairlead at the front, and `hitch`, the top of the tow
      * ball at the back (the lorry's, on the back of its trailer when that is straight behind).
-     * `flag` and `teddy` are the roof item mounts.
+     * `flag` and `teddy` are the roof item mounts. A modelled vehicle also has `seat`, where its
+     * driver sits, for a camera inside.
      */
     mounts: current.spec.mounts,
     /** How far it reaches ahead of its middle and behind (its trailer left out), and half its width. */
@@ -4149,12 +4277,15 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
      * once. With the tent, the roof ones ride on it.
      */
     customize(color, chosen = [], vehicle = 'offroader') {
-      const name = VEHICLE_BUILDERS[vehicle] ? vehicle : 'offroader';
+      const name = VEHICLE_BUILDERS[vehicle] || modelOf(vehicle) ? vehicle : 'offroader';
+      // Whatever it was is whole again by the time it is next chosen.
+      car.setFar(false);
       current = vehicles[name] ?? build(name);
       car.wheels = current.wheels;
       car.spec = current.spec;
       car.mounts = current.spec.mounts;
       car.size = current.size;
+      car.plan = current.plan;
       car.trailer = current.trailer;
       car.load = current.load;
       car.monitor = current.monitor;
@@ -4162,12 +4293,15 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       for (const v of Object.values(vehicles)) {
         const attach = (parent, object) => (v === current ? parent.add(object) : parent.remove(object));
         attach(body, v.shell);
+        if (v.distant) attach(body, v.distant.root);
         for (const wheel of v.wheels) attach(root, wheel.pivot);
         if (v.trailer) attach(towed, v.trailer.root);
       }
       const { headlamps, mounts } = current.spec;
-      headlight?.position.set(0, headlamps.y + 0.07, headlamps.z + 0.07);
-      headlight?.target.position.set(0, -1, headlamps.z - 20);
+      // The beam starts between the lamps, or where a model says it does.
+      const [beamX, beamY, beamZ] = current.spec.beam ?? [0, headlamps.y + 0.07, headlamps.z + 0.07];
+      headlight?.position.set(beamX, beamY, beamZ);
+      headlight?.target.position.set(beamX, -1, headlamps.z - 20);
       // A first responder wears its own colours whatever paint is chosen: they are in its corners.
       rainbow = color === 'rainbow' && !current.spec.livery;
       if (current.spec.livery) paint.color.set('#ffffff');
@@ -4231,6 +4365,22 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       // Before the first frame has been drawn there is no time to ease in.
       if (!glow.eased) fadeLamps(1);
       poseLamps();
+    },
+    /**
+     * Draws a modelled vehicle's body and wheels as its far shape (`far` true) or whole. Far away
+     * the two look the same, and the far shape is a tenth of the triangles. Its glass, its lamps
+     * and what it carries are drawn either way. A vehicle built in code has no far shape.
+     */
+    setFar(far) {
+      const { distant } = current;
+      if (!distant || distant.shape.visible === far) return;
+      distant.shape.visible = far;
+      for (const part of current.bodywork) part.visible = !far;
+      for (const wheel of current.wheels) wheel.pivot.visible = !far;
+      if (current.trailer?.far) {
+        current.trailer.far.visible = far;
+        for (const part of current.trailer.near) part.visible = !far;
+      }
     },
     /** Stops the headlamps' beam `reach` metres out, as at a ferry's closed bow just ahead; Infinity for all of it. */
     setLampReach(reach = Infinity) {
@@ -4355,9 +4505,29 @@ function sizeOf(shell, spec) {
 }
 
 /** A trailer built from its spec, with its own wheels and brake lamps. Its origin is the hitch point. */
-function createTrailer(spec, paint, brakeMaterial, reverseMaterial) {
+function createTrailer(spec, paint, satin, brakeMaterial, reverseMaterial) {
   const root = new THREE.Group();
-  root.add(spec.painted.mesh({ material: paint }), spec.parts.mesh());
+  root.add(spec.painted.mesh({ material: spec.painted.smooth ? satin : paint }), spec.parts.mesh());
+  if (spec.pair) {
+    // A model's lamps and wheels are its own, and its far shape casts the shadow of the whole.
+    for (const [shape, material] of [
+      [spec.lampShape, brakeMaterial],
+      [spec.reverseShape, reverseMaterial],
+    ])
+      root.add(new THREE.Mesh(shape, material));
+    const axles = trailerAxles(root, spec, spec.pair);
+    root.traverse(part => (part.castShadow = false));
+    const near = [...root.children];
+    const shadow = new THREE.Mesh(spec.far, shadowOnly);
+    shadow.castShadow = true;
+    // Far away it is drawn as that shape, as the lorry is (see setFar).
+    const far = new THREE.Group();
+    for (const { shape, painted } of spec.farParts)
+      far.add(new THREE.Mesh(shape, painted ? satin : smoothColorMaterial));
+    far.visible = false;
+    root.add(shadow, far);
+    return { root, axles, spec, near, far };
+  }
   const lamps = new PartsBuilder();
   for (const [x, y, z] of spec.lamps) lamps.box(0.3, 0.14, 0.05, '#ffffff', { x, y, z });
   root.add(lamps.mesh({ material: brakeMaterial, castShadow: false }));
@@ -4374,7 +4544,12 @@ function createTrailer(spec, paint, brakeMaterial, reverseMaterial) {
     pair.add(new THREE.CylinderGeometry(radius, radius, width, 12), RUBBER, { x, rz: Math.PI / 2 });
     pair.add(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, width + 0.02, 10), hub, { x, rz: Math.PI / 2 });
   }
-  const axles = spec.axles.map(z => {
+  return { root, axles: trailerAxles(root, spec, pair), spec };
+}
+
+/** The axles of a trailer built from `spec`, each turning the `pair` of wheels it has. */
+function trailerAxles(root, spec, pair) {
+  return spec.axles.map(z => {
     const pivot = new THREE.Group();
     const spin = pair.mesh();
     pivot.add(spin);
@@ -4382,7 +4557,6 @@ function createTrailer(spec, paint, brakeMaterial, reverseMaterial) {
     root.add(pivot);
     return { pivot, spin, z };
   });
-  return { root, axles, spec };
 }
 
 const TENT_WIDTH = 1.5;

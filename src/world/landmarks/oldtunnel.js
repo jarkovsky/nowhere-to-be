@@ -432,7 +432,7 @@ function addWagon(parts, obstacles, random, d, across, colorBody) {
   for (const end of [-1, 1])
     for (const v of [-0.8, 0.8]) parts.box(0.3, 0.16, 0.34, '#2e2926', { ...at(end * 2.47, v, rail + 0.62), ry: yaw });
   void random;
-  obstacles.push({ x: p.x, z: p.z, halfX: 1.2, halfZ: 3.3, rotation: yaw, radius: 0.2 });
+  obstacles.push({ x: p.x, z: p.z, halfX: 1.3, halfZ: 3.7, rotation: yaw, radius: 0.1 });
 }
 
 /** The bricks of one portal, `end` -1 at the end the line comes in by and 1 at the far end, its face looking out along the line. */

@@ -4,14 +4,24 @@ import * as THREE from 'three';
 import { FARMS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke } from '../build.js';
-import { gabledHouse } from './house.js';
+import {
+  WINDOWS,
+  addBarnDoors,
+  addChimney,
+  addDoor,
+  addFlowerBox,
+  addWallLamp,
+  addWindow,
+  gabledHouse,
+  wallsOf,
+} from './house.js';
 import { createFences } from '../fences.js';
 import { framer } from './frame.js';
 import { mudGeometry, wet } from '../mudhole.js';
 
 const WHITE = '#eee7d3';
-const GLASS = '#4f6466';
-const STONE = '#9a978a';
+/** The pale boards of a barn: round its roof, its doors and its windows. */
+const BOARD = '#d9d0bb';
 const WOOD = '#8d7a5c';
 
 /**
@@ -22,7 +32,6 @@ const WOOD = '#8d7a5c';
 export function cottage(parts, obstacles, frame, lx, lz, { walls, roof }) {
   const { at } = frame;
   const [width, depth, eave, ridge] = [9, 6.5, 3, 6.6];
-  parts.box(width + 0.4, 0.5, depth + 0.4, STONE, at(lx, 0.05, lz));
   obstacles.push(
     gabledHouse(parts, frame, {
       x: lx,
@@ -36,15 +45,25 @@ export function cottage(parts, obstacles, frame, lx, lz, { walls, roof }) {
       ridgeAlong: 'x',
       walls,
       roof,
+      trim: WHITE,
+      footing: { height: 0.3, out: 0.2 },
     }),
   );
-  parts.box(1.1, 2.1, 0.12, '#5b4636', at(lx - 2.2, 1.15, lz + depth / 2 + 0.02)); // door
+  // The door, up two steps, with a lamp beside it; windows front and back, one with a box of
+  // flowers under it, and a small one in each gable.
+  const on = wallsOf(frame, { x: lx, z: lz, width, depth });
+  addDoor(parts, on.front(-2.2, 0.3), { width: 1.1, height: 2.05, color: '#5b4636', frame: WHITE, rise: 0.3 });
+  addWallLamp(parts, on.front(-1.2, 2.3));
   for (const wx of [-0.2, 1.7, 3.4]) {
-    parts.box(1, 1.1, 0.12, GLASS, at(lx + wx, 1.75, lz + depth / 2 + 0.02));
-    parts.box(1.2, 0.12, 0.18, WHITE, at(lx + wx, 1.15, lz + depth / 2 + 0.06));
+    // The one with the flowers is always lit at night, and of the others some are.
+    addWindow(parts, on.front(wx, 1.75), { width: 1, height: 1.1, lit: wx === 1.7 || undefined });
   }
-  for (const end of [-1, 1]) parts.box(0.12, 0.8, 0.7, GLASS, at(lx + end * (width / 2 + 0.02), 4.2, lz));
-  parts.box(0.7, 1.8, 0.7, '#8e8b7f', at(lx + 2.4, ridge, lz - 0.8)); // chimney
+  addFlowerBox(parts, on.front(1.7, 1.75), { width: 1.1 });
+  for (const wx of [-2.3, 2.3]) addWindow(parts, on.back(wx, 1.75), { width: 1, height: 1.1 });
+  for (const end of ['left', 'right']) addWindow(parts, on[end](0, 4.2), { width: 0.7, height: 0.8 });
+  // The chimney stands through the back slope of the roof.
+  const slope = ridge + 0.05 - (0.8 * (ridge - eave - 0.05)) / (depth / 2);
+  addChimney(parts, at(lx + 2.4, slope, lz - 0.8), { size: 0.7, from: 0.6, top: ridge + 0.9 - slope });
   return at(lx + 2.4, ridge + 1, lz - 0.8);
 }
 
@@ -66,20 +85,30 @@ function buildOne(scene, obstacles, fences, farm) {
   const chimney = cottage(parts, obstacles, frame, -8, -10, farm);
 
   // A wooden barn with big doors onto the yard.
-  const barn = { x: 9, z: -9 };
+  const barn = { x: 9, z: -9, width: 8, depth: 9 };
   obstacles.push(
     gabledHouse(parts, frame, {
       ...barn,
-      width: 8,
-      depth: 9,
       eave: 4.4,
       ridge: 7.7,
       walls: '#8a6a4a',
       roof: '#5f5b54',
+      trim: BOARD,
+      footing: { height: 0.12 },
     }),
   );
-  parts.box(3.6, 3.4, 0.12, '#6e533a', at(barn.x, 1.7, barn.z + 4.53));
-  parts.box(1.2, 1, 0.12, '#d9c071', at(barn.x, 5.4, barn.z + 4.53)); // hay in the loft
+  // Its doors, the hay in the loft over them, and a small window in each side.
+  const sides = wallsOf(frame, barn);
+  const plain = { ...WINDOWS.shed, frame: BOARD };
+  addBarnDoors(parts, sides.front(0, 0.12), { width: 3.6, height: 3.3, color: '#6e533a', trim: BOARD });
+  addWindow(parts, sides.front(0, 5.4), {
+    width: 1.1,
+    height: 0.95,
+    style: { ...plain, glass: '#d9c071' },
+    lit: false,
+  });
+  for (const side of ['left', 'right'])
+    addWindow(parts, sides[side](1.5, 2.5), { width: 0.9, height: 0.7, style: plain });
 
   // Round bales by the barn.
   for (const [lx, lz, turn] of [

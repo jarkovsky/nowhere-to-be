@@ -3,6 +3,7 @@
 // gap a car could be caught in.
 import * as THREE from 'three';
 import { segmentDistance } from '../../core/math.js';
+import { bakeModel } from '../../vehicles/modelledtraveller.js';
 import { NEWTOWN } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 
@@ -203,6 +204,7 @@ export function bakeCar(parts, model, { x, y, z, heading }) {
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading),
     new THREE.Vector3(1, 1, 1),
   );
+  if (model.wheelShapes) return bakeModel(parts, model, matrix);
   for (const part of model.parts.parts) parts.parts.push(part.clone().applyMatrix4(matrix));
   const pairs = () =>
     [-1, 1].flatMap(side =>

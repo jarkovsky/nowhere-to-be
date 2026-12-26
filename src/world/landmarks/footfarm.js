@@ -13,7 +13,7 @@ import { mudGeometry, wet } from '../mudhole.js';
 import { framer } from './frame.js';
 import { gabledHouse } from './house.js';
 import { cottage } from './farms.js';
-import { catSitting, person, place, standingAnimal } from './footfolk.js';
+import { catSitting, modelledAnimal, person, place, standingAnimal } from './footfolk.js';
 
 const STONE = '#9a978a';
 const WOOD = '#8d7a5c';
@@ -72,12 +72,10 @@ export function buildFootFarm(group, obstacles) {
   for (const x of [-3.2, 0.8]) parts.box(1.5, 1.9, 0.12, '#6e533a', shed.at(x, 1, 2.63));
   parts.box(1.1, 0.8, 0.12, '#4f6466', shed.at(3.8, 1.6, 2.63));
   const roof = shed.at(2.6, 4.28, 0);
-  standingAnimal(parts, 'goat', {
-    x: roof.x,
-    y: roof.y,
-    z: roof.z,
-    facing: [Math.cos(shed.rotation), -Math.sin(shed.rotation)],
-  });
+  const goat = { x: roof.x, y: roof.y, z: roof.z, facing: [Math.cos(shed.rotation), -Math.sin(shed.rotation)] };
+  const modelled = modelledAnimal('goat', '#e8e2d4', goat);
+  if (modelled) group.add(modelled);
+  else standingAnimal(parts, 'goat', goat);
 
   // The gate arch in front: two stone pillars and a beam with a little roof, wide enough for the lorry.
   const arch = turned(yard, 0, 13.5, rotation);

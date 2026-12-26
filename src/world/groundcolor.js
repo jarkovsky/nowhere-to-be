@@ -44,7 +44,7 @@ import {
   SEA,
 } from './layout.js';
 import { AXIS, GRID, heights, highSnow, terrainHeight, waterLevel } from './terrain.js';
-import { addedLine, forestHold, gorgeHold, harbourHold, rocktownHold } from './heightfield.js';
+import { addedLine, forestHold, gorgeHold, gridCoordinate, harbourHold, rocktownHold } from './heightfield.js';
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
 import { inMountains } from './layout.js';
@@ -53,29 +53,31 @@ import { BORDER } from './landsite.js';
 /** The ground's colours have random numbers of their own, for the specks of variation in them. */
 const GROUND_SEED = 5339;
 
-// Autumn: golden meadows with olive-green and russet patches, browner high up, and cool grey rock.
+// Autumn: golden meadows with broad patches of green and of amber, paler straw high up, and warm
+// grey rock. The colours are few and clear, and the patches large, so that where two of them meet
+// there is little of the dull tone between them.
 const GROUND = {
-  meadow: new THREE.Color('#b08e48'),
-  lush: new THREE.Color('#7b8946'),
-  dry: new THREE.Color('#c49850'),
-  russet: new THREE.Color('#a4673a'),
-  high: new THREE.Color('#978359'),
-  rock: new THREE.Color('#8f9097'),
-  alpine: new THREE.Color('#a4a1a0'),
-  shore: new THREE.Color('#d8c996'),
-  bank: new THREE.Color('#a6a387'),
+  meadow: new THREE.Color('#cda656'),
+  lush: new THREE.Color('#7b9a4a'),
+  dry: new THREE.Color('#dfbb6e'),
+  russet: new THREE.Color('#bd9052'),
+  high: new THREE.Color('#bb9d58'),
+  rock: new THREE.Color('#9c958b'),
+  alpine: new THREE.Color('#aca69c'),
+  shore: new THREE.Color('#e0d09c'),
+  bank: new THREE.Color('#b9ad8c'),
   snow: new THREE.Color('#eef1ea'),
-  leaves: new THREE.Color('#c4873f'),
+  leaves: new THREE.Color('#bd8d4e'),
   mud: new THREE.Color('#7a6446'),
   stone: new THREE.Color('#b3a891'),
   gravel: new THREE.Color('#c3b9a0'),
   // The rock town: pale sand under thin pale grass, heather and bilberry gone brown and purple,
   // ochre-grey sandstone, a sandy beach and dark peat round the marsh pond and in the bogs.
-  sand: new THREE.Color('#cdbb8c'),
-  thin: new THREE.Color('#8f8a56'),
+  sand: new THREE.Color('#d6c28e'),
+  thin: new THREE.Color('#a59f58'),
   litter: new THREE.Color('#6e6542'),
-  heather: new THREE.Color('#7a5a5c'),
-  bilberry: new THREE.Color('#844b36'),
+  heather: new THREE.Color('#93727a'),
+  bilberry: new THREE.Color('#a05a3a'),
   lichen: new THREE.Color('#9c9a7c'),
   sandstone: new THREE.Color('#a99d86'),
   ochre: new THREE.Color('#9e8160'),
@@ -83,8 +85,8 @@ const GROUND = {
   peat: new THREE.Color('#5f4c36'),
   // The forest: moss and fallen needles under the spruces, dark peat and pale sphagnum on the bog
   // with heather, granite where it is steep, and the dark silt under the canal's water.
-  moss: new THREE.Color('#566637'),
-  needles: new THREE.Color('#6a5539'),
+  moss: new THREE.Color('#4d6b33'),
+  needles: new THREE.Color('#6b5638'),
   bogMoss: new THREE.Color('#8d8a4c'),
   silt: new THREE.Color('#3b3627'),
   granite: new THREE.Color('#8a8a86'),
@@ -129,13 +131,13 @@ function rocktownGround(x, z, h, out) {
   // Thin pale grass, with bare sand showing through in patches, and pine needles under the woods.
   out
     .copy(GROUND.thin)
-    .lerp(GROUND.sand, 0.15 + 0.6 * smoothstep(fractalNoise(x / 31 + 2.2, z / 31 + 5.1, 2, 557), 0.5, 0.75));
+    .lerp(GROUND.sand, 0.12 + 0.6 * smoothstep(fractalNoise(x / 62 + 2.2, z / 62 + 5.1, 2, 557), 0.52, 0.66));
   const woods = smoothstep(fractalNoise(x / 130 + 4.1, z / 130 + 8.6, 2, 547), 0.4, 0.66);
   out.lerp(GROUND.litter, woods * 0.55);
-  const heather = smoothstep(fractalNoise(x / 44 + 6.3, z / 44 + 1.9, 2, 559), 0.5, 0.7);
-  out.lerp(GROUND.heather, heather * 0.7);
-  const bilberry = smoothstep(fractalNoise(x / 23 + 0.4, z / 23 + 7.7, 2, 563), 0.56, 0.74);
-  out.lerp(GROUND.bilberry, bilberry * 0.55);
+  const heather = smoothstep(fractalNoise(x / 78 + 6.3, z / 78 + 1.9, 2, 559), 0.56, 0.67);
+  out.lerp(GROUND.heather, heather * 0.55);
+  const bilberry = smoothstep(fractalNoise(x / 46 + 0.4, z / 46 + 7.7, 2, 563), 0.62, 0.72);
+  out.lerp(GROUND.bilberry, bilberry * 0.35);
   // The plateau is barer than the heath below it, with lichen on the sand.
   const high = smoothstep(h, ROCKTOWN.heath + 12, ROCKTOWN.heath + 30);
   out.lerp(GROUND.lichen, high * 0.3);
@@ -171,7 +173,7 @@ function forestColor(x, z, h, out) {
     0,
   );
   if (open > 0) {
-    out.lerp(GROUND.lush, open * 0.6);
+    out.lerp(GROUND.lush, open * 0.6).lerp(GROUND.meadow, open * 0.18);
     grass = Math.max(grass, open * 0.9);
   }
   const bog = FOREST.bogOut(x, z);
@@ -183,10 +185,11 @@ function forestColor(x, z, h, out) {
     grass *= 1 - wet;
   }
   // Nothing grows on the road and the tracks, worn to bare earth, nor on the rough stretches.
-  // The ground's grid is coarse out here, its cells about 4.5 m across, so no grass is left within a
-  // cell's width of a way or a rough stretch either, or it would show between the cells on them.
+  // The grass has a finer mask of the ways of its own (see clearedGround in scenery.js), but none of
+  // the rough stretches: the ground's grid is coarse out here, its cells about 4.5 m across, so none
+  // is left within a cell's width of those, or it would show between the cells on them.
   for (const { path, half } of FOREST_WAYS) {
-    if (path.isNear(x, z, half + 5)) grass *= smoothstep(path.nearest(x, z).distance, half + 4.5, half + 5);
+    if (path.isNear(x, z, half + 2)) grass *= smoothstep(path.nearest(x, z).distance, half, half + 2);
   }
   for (const { path, half, from, to } of FOREST_ROUGH) {
     if (!path.isNear(x, z, half + 6)) continue;
@@ -234,17 +237,17 @@ function gorgeColor(x, z, h, out) {
     out.lerp(GROUND.stone, court * 0.85).lerp(GROUND.granite, court * 0.3 * valueNoise(x / 1.6, z / 1.6, 6469));
     grass *= 1 - court;
   }
-  // Nothing grows on the road and the tracks, nor within a cell of the ground's grid of them.
+  // Nothing grows on the road and the tracks (see clearedGround in scenery.js, whose mask is finer).
   for (const { path, half } of GORGE_WAYS) {
-    if (path.isNear(x, z, half + 5)) grass *= smoothstep(path.nearest(x, z).distance, half + 4.5, half + 5);
+    if (path.isNear(x, z, half + 2)) grass *= smoothstep(path.nearest(x, z).distance, half, half + 2);
   }
   return grass;
 }
 
 /** The new town's ground: new lawns in its gardens, bare earth on its building plots, and rough ground between. */
 const TOWN = {
-  lawn: new THREE.Color('#87a04e'),
-  rough: new THREE.Color('#9b9a5c'),
+  lawn: new THREE.Color('#7da345'),
+  rough: new THREE.Color('#a5a454'),
   earth: new THREE.Color('#8c7457'),
   dug: new THREE.Color('#77614a'),
 };
@@ -470,10 +473,13 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   if (!standing && insideVallavik(x, z) > 0) grass = 0;
   out
     .copy(GROUND.meadow)
-    .lerp(GROUND.dry, Math.min(1, 0.3 + 0.25 * Math.sin(x * 0.009 + z * 0.017) + Math.max(0, h - 15) * 0.006));
-  // Patches of greener grass and of grass gone russet, so the meadows aren't one flat colour.
-  out.lerp(GROUND.lush, smoothstep(fractalNoise(x / 70 + 4.1, z / 70 + 1.7, 2, 31), 0.5, 0.72) * 0.8);
-  out.lerp(GROUND.russet, smoothstep(fractalNoise(x / 52 + 9.2, z / 52 + 3.4, 2, 47), 0.56, 0.76) * 0.6);
+    .lerp(GROUND.dry, Math.min(1, 0.22 + 0.2 * Math.sin(x * 0.009 + z * 0.017) + Math.max(0, h - 15) * 0.006));
+  // Broad sweeps of paler grass, bleached by the sun, and large patches of grass still green and of
+  // grass gone amber, so the meadows aren't one flat colour. Each has a short edge, so little of
+  // the ground is a tone between two of them.
+  out.lerp(GROUND.dry, smoothstep(fractalNoise(x / 190 + 0.3, z / 190 + 2.6, 2, 53), 0.5, 0.64) * 0.6);
+  out.lerp(GROUND.lush, smoothstep(fractalNoise(x / 125 + 4.1, z / 125 + 1.7, 2, 31), 0.51, 0.6) * 0.88);
+  out.lerp(GROUND.russet, smoothstep(fractalNoise(x / 90 + 9.2, z / 90 + 3.4, 2, 47), 0.6, 0.72) * 0.5);
   // The rock town's ground, and its mountains', which are sandstone like its rocks.
   const rocktown = inRocktown(x, z, 3);
   // The harbour's ground is the coast's, where the rock town's mountains come down to it.
@@ -525,6 +531,8 @@ function groundColor(x, z, h, up, out, random, standing = false) {
     const sand = 1 - smoothstep(h, LAKE.level + 0.35, LAKE.level + 0.9);
     out.lerp(GROUND.shore, sand);
     grass *= 1 - sand;
+    // Darker where the sand is wet, just above the water.
+    out.multiplyScalar(1 - 0.16 * (1 - smoothstep(h, LAKE.level + 0.08, LAKE.level + 0.5)));
   }
   if (lakeland && h < LAKELAND.level + 1) {
     // Pale shingle round the lakeland's lake and tarn, and under their water.
@@ -608,7 +616,8 @@ function groundColor(x, z, h, up, out, random, standing = false) {
     if (inMountains(x, z, -200)) mountainsCrag(x, z, h, winter, out);
     if (x > 1330 && z < -430) grass *= polarGround(x, z, h, winter, out);
   }
-  out.multiplyScalar(0.96 + random() * 0.08);
+  // A speck of its own at each point, too faint to mottle the ground.
+  out.multiplyScalar(0.985 + random() * 0.03);
   return grass;
 }
 
@@ -632,6 +641,67 @@ export function gridNormal(ix, iz, out) {
   const dx = (height(x1, iz) - height(x0, iz)) / (AXIS[x1] - AXIS[x0]);
   const dz = (height(ix, z1) - height(ix, z0)) / (AXIS[z1] - AXIS[z0]);
   return out.set(-dx, 1, -dz).normalize();
+}
+
+/**
+ * About how far across the faces of steep rock are, how far out of true each may stand, and over
+ * how far one turns into the next: the ground's grid is too coarse for a sharper edge, which would
+ * run in steps.
+ */
+const FACET = 34;
+const TILT = 0.55;
+const EDGE = 6;
+/** The faces lie one to each square of a plan, this many squares out from the middle of the world. */
+const FACETS = Math.ceil(BORDER / FACET) + 2;
+const FACET_ROW = 2 * FACETS + 1;
+/** Of each face, where its middle is (x, z) and which way it faces (x, y, z), worked out when it is first wanted. */
+const facets = new Float32Array(FACET_ROW ** 2 * 5);
+/** The grid line nearest to `value`. */
+const lineAt = value => Math.max(0, Math.min(CELLS, Math.round(gridCoordinate(value))));
+
+/** Works out the face in square (i, j) of the plan, kept from `at` on in `facets`: it faces as the ground at its middle does, a little out of true. */
+function makeFacet(i, j, at) {
+  const chance = createRandom((i + FACETS) * FACET_ROW + j + FACETS + 7001);
+  const [x, z] = [(i + 0.1 + chance() * 0.8) * FACET, (j + 0.1 + chance() * 0.8) * FACET];
+  const facing = gridNormal(lineAt(x), lineAt(z), new THREE.Vector3());
+  // One with its middle on level ground, at the foot or the top of a cliff, has no way of its own to face.
+  const own = 1 - smoothstep(facing.y, 0.82, 0.95);
+  facing.x += (chance() - 0.5) * TILT;
+  facing.y += (chance() - 0.4) * TILT;
+  facing.z += (chance() - 0.5) * TILT;
+  facing.normalize().multiplyScalar(own);
+  facets.set([x, z, facing.x, facing.y, facing.z], at);
+}
+
+/**
+ * Which way the ground is drawn as facing at a grid point: as gridNormal has it, but steep rock is
+ * drawn as large flat faces with the light turning over the edges between them, so that a
+ * mountainside breaks up into buttresses and slabs rather than being one smooth sheet. Only how it
+ * takes the light changes: the ground itself stays as it is.
+ */
+export function drawnNormal(ix, iz, out) {
+  gridNormal(ix, iz, out);
+  const steep = 1 - smoothstep(out.y, 0.66, 0.84);
+  if (steep <= 0) return out;
+  const [x, z] = [AXIS[ix], AXIS[iz]];
+  const [ci, cj] = [Math.floor(x / FACET), Math.floor(z / FACET)];
+  // Each of the faces round the point counts for less the further its middle is, most of all the nearest.
+  let [fx, fy, fz, all] = [0, 0, 0, 0];
+  for (let j = cj - 1; j <= cj + 1; j++) {
+    for (let i = ci - 1; i <= ci + 1; i++) {
+      const at = ((j + FACETS) * FACET_ROW + i + FACETS) * 5;
+      if (facets[at] === 0) makeFacet(i, j, at);
+      const weight = Math.exp(-Math.sqrt((facets[at] - x) ** 2 + (facets[at + 1] - z) ** 2) / EDGE);
+      fx += facets[at + 2] * weight;
+      fy += facets[at + 3] * weight;
+      fz += facets[at + 4] * weight;
+      all += weight;
+    }
+  }
+  // What the faces leave, where they are on level ground, is the point's own.
+  const own = 1 - (steep * Math.hypot(fx, fy, fz)) / all;
+  const share = steep / all;
+  return out.set(out.x * own + fx * share, out.y * own + fy * share, out.z * own + fz * share).normalize();
 }
 
 /**
@@ -666,7 +736,32 @@ export function shadeGround(random = createRandom(GROUND_SEED)) {
   return gridColors((x, z, h, up, out) => groundColor(x, z, h, up, out, addedLine(x) || addedLine(z) ? added : random));
 }
 
-/** The ground's colours: loaded on a page, where they were worked out ahead of time (see compiled.js), or worked out here. */
+let shaded = null;
+
+/**
+ * The ground's colours: loaded on a page, where they were worked out ahead of time (see
+ * compiled.js), or worked out here, once.
+ */
 export function groundColors() {
-  return compiled?.ground.colors ?? shadeGround();
+  shaded ??= compiled?.ground.colors ?? shadeGround();
+  return shaded;
+}
+
+/**
+ * The ground's colour at any point of the world's own grid, into `out`, from `colors` (see
+ * groundColors): between the grid points just as the ground's triangles are drawn, so that what
+ * takes it lies on the ground unseen. Returns how grassy the ground is there, from 0 to 1.
+ */
+export function groundColorAt(colors, x, z, out) {
+  const [gx, gz] = [gridCoordinate(x), gridCoordinate(z)];
+  const [ix, iz] = [gx, gz].map(g => Math.max(0, Math.min(GRID - 2, Math.floor(g))));
+  const [u, v] = [gx - ix, gz - iz];
+  // The same split of each cell into two triangles as the ground's (see heightSampler in heightfield.js).
+  const lower = u + v <= 1;
+  const corner = (lower ? iz * GRID + ix : (iz + 1) * GRID + ix + 1) * 4;
+  const [east, south] = [(iz * GRID + ix + 1) * 4, ((iz + 1) * GRID + ix) * 4];
+  const [a, b] = lower ? [u, v] : [1 - v, 1 - u];
+  const at = k => (colors[corner + k] * (1 - a - b) + colors[east + k] * a + colors[south + k] * b) / 255;
+  out.setRGB(at(0), at(1), at(2));
+  return at(3);
 }

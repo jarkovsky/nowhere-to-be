@@ -21,6 +21,7 @@ import { swampSlices } from './landmarks/swamp.js';
 import { SHORT_OF_BORDER } from './landmarks/farways.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
 import { createScatter } from './scatter.js';
+import { worldGround } from './scenery.js';
 import { SIGHT, comingIntoView, lostInHaze } from './sight.js';
 import { snowCover, terrainHeight } from './terrain.js';
 import { fenceLine, neckLines, postGeometry, postsAndRails, railGeometry, waySlices } from './wayside.js';
@@ -211,8 +212,17 @@ class FarLand {
     const end = road.path.samples.at(-1);
     const onto = own.find(way => way.path.isNear(end.x, end.z, 8));
     const meets = onto ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
-    group.add(...(yield* waySlices(road, { from: land.border - SHORT_OF_BORDER - road.path.spacing, meets })));
-    for (const way of own) group.add(...(yield* waySlices(way)));
+    // The ground beside the ways, for their soft edges: the land's own past the border, and none where
+    // another of its ways lies.
+    const field = farField(land);
+    const colors = field.colors(groundColors, snowCover);
+    const beside = way => (x, z, out) => {
+      if (land.ways.some(({ path, half = 1.2 }) => path !== way.path && path.isNear(x, z, half + 0.1))) return null;
+      return pastBorder(x, z) ? field.colorAt(colors, x, z, out) : worldGround(x, z, out);
+    };
+    const from = land.border - SHORT_OF_BORDER - road.path.spacing;
+    group.add(...(yield* waySlices(road, { from, meets, groundAt: beside(road) })));
+    for (const way of own) group.add(...(yield* waySlices(way, { groundAt: beside(way) })));
     const water = land.ownWater ? null : waterSheet(land);
     if (water) group.add(water);
     yield 'water';
@@ -354,7 +364,7 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;
         one.ground.update(eye);
-        one.parts.scatter.update(eye, null, camera);
+        one.parts.scatter.update(eye, sun, camera);
         for (const { group, sphere, sight, rest, result } of one.parts.places) {
           const distance = Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius;
           group.visible = distance < sight && !lostInHaze(sphere);

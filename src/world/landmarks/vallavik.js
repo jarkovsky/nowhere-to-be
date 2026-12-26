@@ -679,10 +679,13 @@ export function buildVallavik(scene, obstacles) {
         0.25,
       );
       segment(along(arm, arm.portal, side * wall), along(arm, arm.portal, side * face), 0.6);
+      // The arch's stones stand out in front of it.
+      segment(along(arm, arm.portal, side * (wall + 0.45)), along(arm, arm.portal + 1.3, side * (wall + 0.45)), 0.45);
     }
   }
-  // The hall's wall runs from the side of one bore round to the side of the next.
-  const rim = hall.radius + 0.25;
+  // The hall's wall runs from the side of one bore round to the side of the next, a little inside
+  // its circle, as the rock stands in from that by up to 0.4 m where it is roughest.
+  const rim = hall.radius;
   const opening = Math.asin(wall / rim);
   const onRim = angle => [CX + Math.cos(angle) * rim, CZ + Math.sin(angle) * rim];
   const inOrder = [...arms].sort((a, b) => a.angle - b.angle);

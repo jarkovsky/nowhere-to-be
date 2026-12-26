@@ -9,6 +9,7 @@ import { runToEnd } from '../../core/slices.js';
 import { BEACH, SEA } from '../layout.js';
 import { PartsBuilder, createSmoke, gableEnds, gableRoof } from '../build.js';
 import { terrainHeight } from '../terrain.js';
+import { bakeModel } from '../../vehicles/modelledtraveller.js';
 import { camperVan } from '../../vehicles/traffic.js';
 import { addCampfire } from './camp.js';
 import { framer } from './frame.js';
@@ -158,8 +159,9 @@ function camper(parts, obstacles, spot) {
   const van = camperVan();
   const y = terrainHeight(spot.x, spot.z);
   const matrix = pose({ x: spot.x, y, z: spot.z, ry: spot.rotation });
-  for (const part of van.parts.parts) parts.parts.push(part.clone().applyMatrix4(matrix));
-  for (const lz of van.wheelZ) {
+  if (van.wheelShapes) bakeModel(parts, van, matrix);
+  else for (const part of van.parts.parts) parts.parts.push(part.clone().applyMatrix4(matrix));
+  for (const lz of van.wheelShapes ? [] : van.wheelZ) {
     for (const side of [-1, 1]) {
       const turned = { rz: Math.PI / 2 };
       parts.add(new THREE.CylinderGeometry(0.46, 0.46, 0.26, 12), '#2f3430', at(side * 0.95, 0.46, lz, turned));

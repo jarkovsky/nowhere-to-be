@@ -50,7 +50,7 @@ import {
 import { headingOf } from '../src/world/path.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { drivingHeight, onDeck, waterDepth } from '../src/world/terrain.js';
-import { createModel } from '../src/world/trailers.js';
+import { createModel, createTrailers } from '../src/world/trailers.js';
 import { steerTowards } from './helpers.js';
 
 const STEP = 1 / 60;
@@ -153,6 +153,36 @@ test('a tap on a trailer hitches it from within reach if the car is ahead of it,
   const lorry = fresh();
   assert.equal(tapTrailer(lorry, lorry.entities[0], pose(0, -5), { lorry: true }), false);
   assert.equal(entity.status, 'standing');
+});
+
+test('hitched by a tap, which comes between two steps, its drawbar swings on from where it stood in every frame', () => {
+  const trailers = createTrailers(new THREE.Scene());
+  const entity = trailers.set.entities.find(({ kind, status }) => kind === 'caravan' && status === 'standing');
+  const { x, z, heading } = entity.state;
+  const back = 2.4;
+  const pose = { x: x - Math.sin(heading) * 3.2, z: z - Math.cos(heading) * 3.2, heading, speed: 0, back };
+  trailers.update(1 / 60, { ...pose, x: x + 40 });
+  assert.equal(entity.status, 'standing');
+  assert.ok(trailers.tap(entity, pose));
+  assert.equal(entity.status, 'hitched');
+  const root = new THREE.Group();
+  root.position.set(pose.x, drivingHeight(pose.x, pose.z), pose.z);
+  root.rotation.y = heading;
+  root.updateMatrixWorld();
+  const car = { root, mounts: { hitch: [0, 0.6, back] }, trailer: entity.model };
+  const args = { car, trailer: entity.state, hitch: new THREE.Vector3(), point: new THREE.Vector3() };
+  let last = new THREE.Vector3(x, 0, z);
+  for (let frame = 0; frame < 240; frame++) {
+    trailers.update(1 / 60, pose);
+    trailers.hang(args, heading, 0, drivingHeight);
+    const { position } = entity.model.root;
+    const moved = Math.hypot(position.x - last.x, position.z - last.z);
+    assert.ok(moved < 0.12, `it moved ${moved.toFixed(2)} m in frame ${frame}`);
+    last = position.clone();
+  }
+  assert.equal(entity.link, 1);
+  const ball = root.localToWorld(new THREE.Vector3(...car.mounts.hitch));
+  assert.ok(Math.hypot(last.x - ball.x, last.z - ball.z) < 0.01, 'it hangs on the ball');
 });
 
 test('the drawbar swings onto the ball, and the trailer is hitched for good once it has', () => {

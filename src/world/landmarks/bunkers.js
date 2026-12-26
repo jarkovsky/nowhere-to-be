@@ -67,12 +67,11 @@ export function buildBunkers(scene, obstacles) {
       at(0, -0.2, -DEPTH / 2, { sx: WIDTH / 2 + 1.6, sy: HEIGHT - 0.6, sz: 2.6 }),
     );
 
-    const a = local(-WIDTH / 2 + 2.3, 0);
-    const b = local(WIDTH / 2 - 2.3, 0);
-    obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: DEPTH / 2 + 0.1 });
+    obstacles.push({ ...local(0, 0), halfX: WIDTH / 2 - 0.45, halfZ: DEPTH / 2 - 0.45, rotation: ry, radius: 0.45 });
     for (const side of [-1, 1])
       obstacles.push({ ...local(side * (WIDTH / 2 + 0.35), -DEPTH / 2 + 0.85), radius: 0.85 });
-    obstacles.push({ ...local(0, -DEPTH / 2 - 1.2), radius: 2.4 });
+    const [bankFrom, bankTo] = [local(-1.65, -DEPTH / 2 - 0.2), local(1.65, -DEPTH / 2 - 0.2)];
+    obstacles.push({ ax: bankFrom.x, az: bankFrom.z, bx: bankTo.x, bz: bankTo.z, radius: 2 });
   }
   scene.add(parts.mesh());
 }

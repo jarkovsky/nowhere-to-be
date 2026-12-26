@@ -4,6 +4,7 @@
 // kept, in 16 bits, and the chip itself compares four of them at a time with the depth asked
 // about: four such reads make as soft an edge, and a smoother one.
 import * as THREE from 'three';
+import { SHADOW_LAYER } from './scatter.js';
 
 /** How far from the middle the four reads are, in dots of the shadow map, for an edge as soft as the seventeen gave. */
 const SPREAD = 0.6;
@@ -96,7 +97,18 @@ class ShadowBox extends THREE.Frustum {
   }
 }
 
-/** Has only those things drawn into the shadow map of `sun` whose shadow may fall into the picture. */
+/**
+ * The material of a shape that only casts a shadow: a vehicle's far shape, standing in for the
+ * whole of it in the shadow map. It writes neither colour nor depth, and where castIntoView has
+ * been called it is left out of the picture altogether and drawn into the shadow map alone.
+ */
+export const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+
+/**
+ * Has only those things drawn into the shadow map of `sun` whose shadow may fall into the picture,
+ * and with them what only casts a shadow: the scattered scenery's shadow shapes, which the camera
+ * doesn't otherwise see, and whatever is made of shadowOnly.
+ */
 export function castIntoView(renderer, sun) {
   const { shadow } = sun;
   const { shadowMap } = renderer;
@@ -104,8 +116,19 @@ export function castIntoView(renderer, sun) {
   // Worked out by three.js, from where the sun is, in the frustum it asks for here.
   shadow._frustum = box;
   const draw = shadowMap.render;
+  // Three.js lists what goes into the picture before it draws the shadows, and asks the material both times.
+  shadowOnly.visible = false;
   shadowMap.render = function (lights, scene, camera) {
     box.lookFrom(camera);
-    return draw.call(this, lights, scene, camera);
+    // Three.js draws into the shadow map only what the camera of the picture is shown.
+    const shown = camera.layers.mask;
+    camera.layers.enable(SHADOW_LAYER);
+    shadowOnly.visible = true;
+    try {
+      return draw.call(this, lights, scene, camera);
+    } finally {
+      camera.layers.mask = shown;
+      shadowOnly.visible = false;
+    }
   };
 }

@@ -18,10 +18,21 @@ import {
   stepJobs,
 } from '../core/wheellift.js';
 import { createSteering } from '../core/steering.js';
-import { bus, camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon, tanker } from '../vehicles/traffic.js';
+import {
+  JOINED,
+  bus,
+  camperVan,
+  createVehicle,
+  deliveryVan,
+  offRoader,
+  pickup,
+  saloon,
+  tanker,
+} from '../vehicles/traffic.js';
 import { countryBus, timberLorry, tractor } from '../vehicles/travellers.js';
 import { nearestWay } from './arrival.js';
 import { addBonnet, buildBayMarks, openBonnet } from './breakdown.js';
+import { baseColorAt, paintBaseAt } from './build.js';
 import { tipper } from './landmarks/crew.js';
 import { createRope } from './mudhole.js';
 import { createPath } from './path.js';
@@ -99,9 +110,10 @@ const same = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b 
 function repaintGeometry(geometry, pairs) {
   const colors = geometry.attributes.color;
   for (let i = 0; i < colors.count; i++) {
-    tint.fromArray(colors.array, i * 3);
+    // By the colour it was painted: a part of a model has its shade baked in on top, and keeps it.
+    baseColorAt(geometry, i, tint);
     const pair = pairs.find(([from]) => same(from, tint));
-    if (pair) pair[1].toArray(colors.array, i * 3);
+    if (pair) paintBaseAt(geometry, i, pair[1]);
   }
 }
 
@@ -109,7 +121,7 @@ function repaintGeometry(geometry, pairs) {
 function repaint(parts, pairs, drop = []) {
   const dropped = drop.map(hex => new THREE.Color(hex));
   parts.parts = parts.parts.filter(part => {
-    tint.fromArray(part.attributes.color.array, 0);
+    baseColorAt(part, 0, tint);
     if (dropped.some(color => same(color, tint))) return false;
     repaintGeometry(part, pairs);
     return true;
@@ -131,6 +143,7 @@ function buildVehicle(spec) {
   } else {
     const model = entry.build ? entry.build() : offRoader(spec.paint)();
     repaint(model.parts, pairs, spec.kind === 'scrap' ? (entry.wreck ?? []) : []);
+    if (model.far) repaintGeometry(model.far, pairs);
     vehicle = createVehicle(model);
   }
   if (spec.bonnet) {
@@ -168,7 +181,7 @@ function sizeOf(vehicle, heavy) {
 }
 
 /**
- * `onToot` plays a car's horn once it is mended, and `onDown` a soft bump as a car's wheels are set
+ * `onToot(x, z)` plays a car's horn once it is mended, and `onDown` a soft bump as a car's wheels are set
  * down. `marks` are the places for the maps, one for each vehicle, which this keeps up to date.
  */
 export function createTowJobs(scene, { onToot, onDown, marks = [], random = createRandom(4417) } = {}) {
@@ -295,7 +308,10 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
         random,
       });
       for (const event of set.events) {
-        if (event === 'toot') onToot?.();
+        if (event === 'toot') {
+          const mended = set.jobs.find(job => job.status === 'mending');
+          onToot?.(mended?.x, mended?.z);
+        }
         if (event === 'down') onDown?.();
       }
       // The places of the cars that stand about, on the maps, only while the tow truck is driven.
@@ -370,9 +386,11 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
     draw(car, player, dt) {
       set.jobs.forEach((job, index) => {
         const vehicle = vehicles[index];
-        const near = job.status !== 'away' && Math.hypot(job.x - player.x, job.z - player.z) < DRAW_DISTANCE;
+        const distance = Math.hypot(job.x - player.x, job.z - player.z);
+        const near = job.status !== 'away' && distance < DRAW_DISTANCE;
         vehicle.root.visible = near;
         if (!near) return;
+        vehicle.join?.(distance > JOINED);
         const up = job === set.busy && ['lifting', 'carried', 'lowering'].includes(job.status);
         if (up) drawLifted(job, vehicle, car);
         else drawStanding(job, vehicle);

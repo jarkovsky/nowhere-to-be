@@ -10,6 +10,8 @@ import { MOUNTAINS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { createFences, fenceLengths, sectorOf } from '../fences.js';
+// The light as the whole game works it out, which the wall's own copy below starts from.
+import '../shading.js';
 import { MOUNTAIN_RAILS } from '../mountains.js';
 
 const SNOW = new THREE.Color('#eef4fb');

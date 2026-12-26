@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, loft, wipers } from './car.js';
+import { traveller } from './modelledtraveller.js';
 
 const GLASS = '#4b6a6c';
 const DARK = '#2f3430';
@@ -51,6 +52,8 @@ function sitter(parts, x, y, z, { coat, hair, cap = null, reach = 0.4 }) {
 
 /** A motorhome: a small van's cab under a big pale box with a sage band, a canoe upside down on its roof and a bench of windows. */
 export function canoeCamper() {
+  const made = traveller('canoecamper');
+  if (made) return made;
   const parts = new Parts();
   const pale = '#ece7d8';
   const band = '#7f9f86';
@@ -80,6 +83,8 @@ export function canoeCamper() {
 
 /** An old coach, its bonnet out in front between round wings, cream over deep red, with a rack of cases on the roof. */
 export function oldCoach() {
+  const made = traveller('oldcoach');
+  if (made) return made;
   const parts = new Parts();
   const red = '#8f3b35';
   // The body, red below a bright strip and cream above, drawn in to the roof and rounded at the back.
@@ -159,6 +164,8 @@ export function oldCoach() {
 
 /** A small open car from the 1960s in pale yellow, two people in it unless it is `parked`, and a picnic basket behind them. */
 export function convertible({ parked = false } = {}) {
+  const made = traveller('convertible', { without: parked ? ['people'] : [] });
+  if (made) return made;
   const parts = new Parts();
   const paint = '#e3cd82';
   // One body from nose to tail, dipping at the doors, the cockpit let down into it.
@@ -226,6 +233,8 @@ export function convertible({ parked = false } = {}) {
 
 /** A rounded old pickup in faded blue, its bed stacked with bales of hay. */
 export function hayPickup() {
+  const made = traveller('haypickup');
+  if (made) return made;
   const parts = new Parts();
   const paint = '#7d9cab';
   const wood = '#9a7a52';
@@ -359,6 +368,8 @@ function rider(parts, x, front) {
  * and a dog sitting up in the sidecar.
  */
 export function sidecar({ parked = false } = {}) {
+  const made = traveller('sidecar', { without: parked ? ['rider'] : [] });
+  if (made) return made;
   const parts = new Parts(0.02);
   const green = '#456353';
   const x = -0.42;
@@ -525,6 +536,8 @@ function carriedRacer(parts, deck, z, paint) {
 
 /** A lorry in deep blue with a pale stripe, taking a red racing car somewhere on its low bed. */
 export function racingTransporter() {
+  const made = traveller('racingtransporter');
+  if (made) return made;
   const parts = new Parts();
   const paint = '#3e5f7d';
   const deck = 1.12;

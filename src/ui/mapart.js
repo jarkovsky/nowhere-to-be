@@ -317,7 +317,7 @@ function mountainFences() {
 const within = (fence, x, z) => (fence.has ? fence.has(x, z) : Math.hypot(x - fence.x, z - fence.z) < fence.radius);
 
 export const PAPER = '#efe9d6';
-const WATER = '#8cc3d3';
+const WATER = '#86c8d2';
 
 // --- The places ------------------------------------------------------------------------
 
@@ -1494,9 +1494,9 @@ function drawLines(ctx, px, list) {
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const TINT = {
-  meadow: rgb('#d9c48f'),
-  dry: rgb('#e3cf9a'),
-  high: rgb('#c8b88f'),
+  meadow: rgb('#dfc682'),
+  dry: rgb('#e8d190'),
+  high: rgb('#cdb987'),
   woods: rgb('#93b07a'),
   rock: rgb('#bab4a6'),
   stone: rgb('#cdc3ab'),
@@ -1510,7 +1510,7 @@ const TINT = {
   heather: rgb('#c9aeae'),
   sandstone: rgb('#cdb08a'),
   paper: rgb(PAPER),
-  shallow: rgb('#a4d2de'),
+  shallow: rgb('#a9dbdc'),
   deep: rgb(WATER),
 };
 /** The crop fields in their colours, in the frames inCrop() uses. */
@@ -1562,7 +1562,7 @@ function groundTint(x, z, h, slope, c) {
   // The rock town's heath is pale sand with heather on it.
   if (inRocktown(x, z)) {
     mix(c, TINT.heath, 0.8);
-    mix(c, TINT.heather, smoothstep(fractalNoise(x / 44 + 6.3, z / 44 + 1.9, 2, 559), 0.5, 0.7) * 0.5);
+    mix(c, TINT.heather, smoothstep(fractalNoise(x / 78 + 6.3, z / 78 + 1.9, 2, 559), 0.56, 0.67) * 0.5);
   }
   // The woods, with a clean edge where the trees grow thick: the same noise that decides where
   // they grow (buildTrees in scenery.js).

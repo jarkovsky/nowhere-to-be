@@ -1,9 +1,68 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { engineRpm } from '../src/core/audio.js';
+import { createAudio, engineRpm } from '../src/core/audio.js';
 import { TRACKS, shuffleOrder } from '../src/core/music.js';
 import { createRandom } from '../src/core/math.js';
+import { ANIMAL_FILES, EARLY_FILES, PROMPT_FILES, engineFiles } from '../src/core/recorded.js';
+import { fakeAudio } from './fakeaudio.js';
+
+/**
+ * The game's sound on a fake Web Audio, with every file it fetches noted in `fetched`. With `late`
+ * no file ever arrives. `drive(seconds, more)` lets time go by with the car driving, and
+ * `settle()` lets what was fetched be decoded.
+ */
+async function fakeGame({ late = false } = {}) {
+  const audio = fakeAudio();
+  const fetched = [];
+  globalThis.window = { AudioContext: class {} };
+  globalThis.Audio = class {
+    addEventListener() {}
+    play() {
+      return Promise.resolve();
+    }
+    pause() {}
+  };
+  globalThis.fetch = url => {
+    fetched.push(url.replace('sounds/', '').replace('.mp3', ''));
+    return late ? new Promise(() => {}) : Promise.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+  };
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve));
+  };
+  const sound = createAudio(audio.context);
+  await sound.start();
+  const frame = { speed: 9, throttle: 0.4, rpm: 2600, active: true, rain: 0, listener: { x: 0, y: 2, z: 0, yaw: 0 } };
+  const drive = async (seconds, more = {}) => {
+    for (let second = 0; second < seconds; second += 0.5) {
+      audio.run(0.5, () => {
+        sound.surface('grass', 9, 'gravel');
+        sound.update({ ...frame, ...more });
+      });
+      await settle();
+    }
+  };
+  return { audio, sound, fetched, drive, settle };
+}
+
+/** Everything in play that could make a sound that has a file. */
+function everySound(sound) {
+  sound.horn(false, 'beep');
+  sound.horn(true, 'air');
+  sound.horn(false, 'air', 30, -40);
+  sound.otherHorn();
+  sound.otherHorn(-20, 10);
+  sound.trainHorn(80);
+  sound.trainHorn(80, 60, -50);
+  sound.shipHorn(120, 2);
+  for (const kind of Object.keys(ANIMAL_FILES)) sound.animal(kind, 15, -25);
+  sound.animal('moo');
+  sound.bump(4);
+  sound.surface('water', 6, 'grass');
+  sound.surface('mud', 6, 'grass');
+  sound.rotor(0.6, 12, false);
+  sound.rotor(0.6, 30, true);
+}
 
 test('the engine idles, revs through the gears and drops at each shift', () => {
   assert.equal(engineRpm(0, 0), 850);
@@ -37,4 +96,129 @@ test('the music plays every track once a round, never the same one twice running
 
 test('every music track has its file', () => {
   for (const track of TRACKS) assert.ok(existsSync(new URL(`../public/music/${track}.mp3`, import.meta.url)), track);
+});
+
+test('no oscillator is ever started for a sound that has a file, loaded or not', async () => {
+  for (const late of [true, false]) {
+    const { audio, sound, drive } = await fakeGame({ late });
+    await drive(2);
+    for (let round = 0; round < 3; round++) {
+      everySound(sound);
+      await drive(1, { rain: 0.8, blizzard: 0.6, tunnel: round === 1, changing: round === 2 ? 0.2 : 0 });
+    }
+    const others = [
+      { id: 1, kind: 'car', x: 5, z: -30 },
+      { id: 'saw', kind: 'saw', x: -20, z: 10 },
+      { id: 'steam', kind: 'steam', x: 40, z: 40 },
+    ];
+    await drive(3, { others });
+    assert.equal(audio.of('oscillator').length, 0, late ? 'while the files are on their way' : 'with the files there');
+    if (late) assert.equal(audio.live.size, 0, 'what has no file yet waits in silence');
+    else assert.ok(audio.live.size > 4, 'the recordings play');
+    // Only a siren is synthesised.
+    await drive(1, { siren: 'police' });
+    assert.ok(audio.of('oscillator').length > 0);
+  }
+});
+
+test('a call or a horn before the game has said where it is listened from still sounds', async () => {
+  const { audio, sound, drive } = await fakeGame();
+  await drive(3, { listener: null });
+  const before = audio.of('source').length;
+  sound.horn(false, 'air', 30, -40);
+  sound.otherHorn(30, -40);
+  await drive(1, { listener: null });
+  assert.ok(audio.of('source').length >= before + 2);
+  for (const filter of audio.of('filter')) assert.ok(Number.isFinite(filter.frequency.value));
+});
+
+test('a horn, a rotor and a passing siren are heard from the side they are on', async () => {
+  const { audio, sound, drive } = await fakeGame();
+  await drive(40);
+  sound.shipHorn(90, 1, 1, 1);
+  sound.trainHorn(90, 1, 1);
+  sound.rotor(0.6, 12);
+  await drive(8);
+  for (const side of [-1, 1]) {
+    // Each makes its own way out as it starts; the listener looks along -z, so x is to the right.
+    const newest = make => {
+      const before = audio.of('panner').length;
+      make();
+      return audio.of('panner').slice(before);
+    };
+    const ship = newest(() => sound.shipHorn(90, 1, side * 60, -60));
+    const train = newest(() => sound.trainHorn(90, side * 60, -60));
+    const toot = newest(() => sound.otherHorn(side * 20, -20));
+    for (const made of [ship, train, toot]) {
+      assert.equal(made.length, 1);
+      assert.ok(made[0].pan.value * side > 0.3, 'to its side');
+    }
+    const passing = { kind: 'police', distance: 50, x: side * 40, z: -30 };
+    const before = audio.of('panner').length;
+    await drive(2, { passing });
+    const [siren] = audio.of('panner').slice(before);
+    assert.ok(siren.pan.value * side > 0.3, 'the siren too');
+    await drive(1, { passing: { ...passing, x: -passing.x } });
+    assert.ok(siren.pan.value * side < -0.3, 'and it follows as it goes by');
+    await drive(6);
+    assert.equal(audio.of('oscillator').filter(source => audio.live.has(source)).length, 0);
+
+    // The rotor's one way out is there from the start, and moves.
+    const [sky] = audio.of('panner');
+    const at = { x: side * 80, y: 30, z: 0 };
+    sound.rotor(0.6, 12, false, at);
+    assert.ok(sky.pan.value * side > 0.5, 'and the helicopter');
+    sound.rotor(0.6, 12, false, { x: side * 2, y: 60, z: 0 });
+    assert.ok(Math.abs(sky.pan.value) < 0.1, 'which is in the middle overhead');
+    sound.rotor(0, 0);
+  }
+});
+
+test('an engine set is loaded when its vehicle is chosen and let go when it is left', async () => {
+  const { audio, sound, fetched, drive } = await fakeGame();
+  await drive(2);
+  const count = file => fetched.filter(name => name === file).length;
+  for (const file of engineFiles('diesel')) assert.equal(count(file), 1, `${file} is the start car's`);
+  for (const file of engineFiles('tractor')) assert.equal(count(file), 0, `${file} is not wanted yet`);
+  // The loops alone: a bird may be calling as well.
+  const loops = () => [...audio.live].filter(source => source.loop).length;
+  const idling = loops();
+
+  sound.setEngine(1, 0, 'tractor');
+  await drive(3);
+  for (const file of engineFiles('tractor')) assert.equal(count(file), 1);
+  assert.equal(loops(), idling, 'the old loops have stopped: as many play as before');
+  // Back in the start car, its recordings have to be fetched again: they were let go.
+  sound.setEngine(1, 0, 'diesel');
+  await drive(3);
+  for (const file of engineFiles('diesel')) assert.equal(count(file), 2, `${file} was let go`);
+  assert.equal(loops(), idling);
+  // A set that is no set is the start car's, and choosing the same again changes nothing.
+  sound.setEngine(1, 0, 'nothing of the kind');
+  sound.setEngine(0.9, 0.3, 'diesel');
+  await drive(1);
+  for (const file of engineFiles('diesel')) assert.equal(count(file), 2);
+});
+
+test('the game starts with a few small files, fetches the rest one at a time, and nothing new runs when silent', async () => {
+  const { audio, sound, fetched, drive } = await fakeGame();
+  await drive(1);
+  for (const file of [...PROMPT_FILES, ...engineFiles('diesel'), 'breeze']) assert.ok(fetched.includes(file), file);
+  assert.ok(!fetched.some(file => EARLY_FILES.includes(file)), 'nothing else in the first second');
+  await drive(60);
+  for (const file of EARLY_FILES) assert.equal(fetched.filter(name => name === file).length, 1, file);
+  assert.equal(audio.of('convolver').length, 0, 'no echo was made: nothing called out');
+  assert.equal(audio.of('compressor').length, 1, 'one limiter');
+
+  // Rolling on gravel, then standing: the loop under the tyres stops once it has faded.
+  const loops = () => [...audio.live].filter(source => source.loop).length;
+  const rolling = loops();
+  for (let second = 0; second < 8; second += 0.5) {
+    audio.run(0.5, () => {
+      sound.surface('grass', 0, 'gravel');
+      sound.update({ speed: 0, engineOn: true, active: true, rain: 0 });
+    });
+  }
+  assert.equal(loops(), rolling - 1, "the tyres' loop has stopped");
+  assert.equal(audio.of('oscillator').length + audio.of('convolver').length, 0, 'and standing still starts nothing');
 });

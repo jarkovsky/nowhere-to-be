@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { createCar } from '../vehicles/car.js';
 import { RESPONDERS } from '../core/journal.js';
+import { SHADE } from '../world/shading.js';
+import '../world/tones.js';
 
 /** A picture's size in CSS pixels: a little larger than the tiles show it, and their shape. */
 const WIDTH = 112;
@@ -122,7 +124,7 @@ function createStudio(renderer) {
           vec4 color = texture2D(picture, vec2(vUv.x, 1.0 - vUv.y));
           // The edges are blended with the empty background: tone map the car's own colour.
           if (color.a > 0.0) color.rgb /= color.a;
-          gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(color.rgb), color.a));
+          gl_FragColor = sRGBTransferOETF(vec4(CustomToneMapping(color.rgb), color.a));
         }`,
       depthTest: false,
       depthWrite: false,
@@ -223,6 +225,9 @@ function createStudio(renderer) {
       const clearAlpha = renderer.getClearAlpha();
       const shadows = renderer.shadowMap.enabled;
       renderer.shadowMap.enabled = false;
+      // The studio has its own two lights, and none of the light the world's shade has at that hour.
+      const shade = [...SHADE.light];
+      SHADE.light.fill(0);
       renderer.setClearColor(0x000000, 0);
       renderer.setRenderTarget(lit);
       renderer.render(scene, camera);
@@ -232,12 +237,14 @@ function createStudio(renderer) {
       renderer.setRenderTarget(target, face, level); // which puts back its viewport too
       renderer.setClearColor(clearColor, clearAlpha);
       renderer.shadowMap.enabled = shadows;
+      SHADE.light.set(shade);
 
       context.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), width, height), 0, 0);
       return canvas;
     },
     dispose() {
-      for (const geometry of geometries) geometry.dispose();
+      // All but a model's shapes, which the game goes on drawing (see world/models.js).
+      for (const geometry of geometries) if (!geometry.userData.shared) geometry.dispose();
       for (const material of materials) material.dispose();
       lit.dispose();
       finished.dispose();

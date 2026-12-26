@@ -18,13 +18,16 @@ import baseline from '../../tests/geometry-baseline.json';
 import { findingKey, inspect } from './inspect.js';
 import { MODELS } from './models.js';
 import { PLACES } from './places.js';
+import { SHADE, SHADE_DAY } from '../world/shading.js';
+import { giveDepthShadows } from '../world/shadows.js';
+import { HAZE } from '../world/sky.js';
+import { setTones } from '../world/tones.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+setTones(renderer);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -35,11 +38,20 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.495;
 
+// There is no atmosphere here, so the light is set once, as it is on a clear day in the game (see
+// atmosphere.js): the sun, a little of the sky's own light, the blue light in the shade, and a haze
+// of one colour all round.
+const HAZY = '#dce5da';
+new THREE.Color(SHADE_DAY).multiplyScalar(1.3).toArray(SHADE.light);
+for (const name of ['color', 'sunColor', 'coolColor', 'airColor']) {
+  new THREE.Color(HAZY).convertLinearToSRGB().toArray(HAZE[name]);
+}
+
 function lights(scene) {
-  const ambient = new THREE.HemisphereLight('#eef5ee', '#788567', 1.8);
-  const sun = new THREE.DirectionalLight('#fff0cc', 2.4);
+  const ambient = new THREE.HemisphereLight('#cdd8fb', '#96826a', 0.55);
+  const sun = new THREE.DirectionalLight('#ffe6c2', 3.8);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  giveDepthShadows(renderer, sun, 2048);
   sun.shadow.normalBias = 0.06;
   sun.shadow.bias = -0.0002;
   scene.add(ambient, sun, sun.target);
@@ -80,8 +92,8 @@ async function buildWorld() {
       import('../world/build.js'),
     ]);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#dce5da');
-  scene.fog = new THREE.FogExp2('#dce5da', 0.0011);
+  scene.background = new THREE.Color(HAZY);
+  scene.fog = new THREE.FogExp2(HAZY, 0.0011);
   const own = lights(scene);
   const scenery = buildScenery(scene);
   const obstacles = [...scenery.obstacles];
@@ -178,9 +190,14 @@ let overlays = new THREE.Group();
 let found = [];
 const target = new THREE.Vector3();
 
-/** Lets the graphics card forget the geometry under `root`, once it is no longer shown. */
+/**
+ * Lets the graphics card forget the geometry under `root`, once it is no longer shown: all but a
+ * model file's shapes, which the next thing made from the same file draws too (see world/models.js).
+ */
 function dispose(root) {
-  root.traverse(object => object.geometry?.dispose());
+  root.traverse(({ geometry }) => {
+    if (geometry && !geometry.userData.shared) geometry.dispose();
+  });
 }
 
 async function select(id, view) {
@@ -198,7 +215,8 @@ async function select(id, view) {
     subject = entry.create();
     subject.userData.model = true;
     subject.traverse(child => {
-      if (child.isMesh) child.castShadow = child.receiveShadow = true;
+      // All but the dots that mark a model file's points.
+      if (child.isMesh && !child.userData.marker) child.castShadow = child.receiveShadow = true;
     });
     stage.add(subject);
     const box = new THREE.Box3().setFromObject(subject);
@@ -590,6 +608,31 @@ window.__viewer = {
     frame(distance ?? camera.position.distanceTo(target), yaw, pitch);
   },
   problems: () => found.map(({ kind, message }) => ({ kind, message })),
+  /**
+   * The colour drawn where the point (x, y, z) shows, as red, green and blue from 0 to 255, or
+   * null if something stands between it and the camera: for measuring a model's colours. Give
+   * a point just clear of the surface that is meant, on its outer side.
+   */
+  colourAt(x, y, z) {
+    renderer.render(current?.kind === 'place' ? world.scene : stage, camera);
+    const at = new THREE.Vector3(x, y, z);
+    const away = at.distanceTo(camera.position);
+    const sight = new THREE.Raycaster(camera.position, at.clone().sub(camera.position).normalize(), 0, away);
+    if (sight.intersectObject(subject, true).some(hit => hit.object.isMesh && !hit.object.userData.marker)) return null;
+    at.project(camera);
+    const gl = renderer.getContext();
+    const pixel = new Uint8Array(4);
+    gl.readPixels(
+      Math.round(((at.x + 1) / 2) * gl.drawingBufferWidth),
+      Math.round(((at.y + 1) / 2) * gl.drawingBufferHeight),
+      1,
+      1,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      pixel,
+    );
+    return [...pixel.subarray(0, 3)];
+  },
   /** What a line straight down through (x, z) passes through, top first. */
   pick(x, z) {
     const ray = new THREE.Raycaster(new THREE.Vector3(x, 1000, z), new THREE.Vector3(0, -1, 0));

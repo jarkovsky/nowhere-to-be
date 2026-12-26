@@ -138,10 +138,10 @@ const tones = {
   shade: new THREE.Color('#d6bf8c'),
   wet: new THREE.Color('#978a73'),
   under: new THREE.Color('#8f8a68'),
-  deep: new THREE.Color('#4f6b66'),
+  deep: new THREE.Color('#4a7272'),
   marram: new THREE.Color('#a9ab6c'),
-  floor: new THREE.Color('#807b5c'),
-  turf: new THREE.Color('#8d9f58'),
+  floor: new THREE.Color('#877f54'),
+  turf: new THREE.Color('#85a04c'),
   rock: new THREE.Color('#8b8478'),
   rockDark: new THREE.Color('#6f6a62'),
 };

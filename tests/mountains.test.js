@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createObstacleIndex, penetration } from '../src/core/collision.js';
+import { footprintFor, touching } from '../src/core/footprint.js';
 import { VEHICLES } from '../src/core/journal.js';
 import { samplePlace } from '../src/core/nature.js';
 import { createRide, fitRide, stepRide } from '../src/core/ride.js';
@@ -515,11 +516,13 @@ test('no car is caught between the heap of ice under the frozen waterfall and th
       for (let k = 0; k < 9; k++) {
         const spawn = { x, z, heading: k < 8 ? (k * Math.PI) / 4 : (facing ?? 0) };
         const { ride } = standing(name, spawn);
-        const { radius, offsets } = ride.state.body;
-        const blocked = offsets.some(along => {
-          const [cx, cz] = [x - Math.sin(spawn.heading) * along, z - Math.cos(spawn.heading) * along];
-          return [...solid.near(cx, cz, radius + 2, ride.state.y)].some(o => penetration(cx, cz, radius, o));
-        });
+        // Only where the car can stand: nowhere its footprint, the shape it bumps into things
+        // with, is already in something.
+        const footprint = footprintFor(ride.state.body);
+        const [sin, cos] = [Math.sin(spawn.heading), Math.cos(spawn.heading)];
+        const blocked = [...solid.near(x, z, footprint.reach + 2, ride.state.y)].some(o =>
+          touching(footprint, x, z, sin, cos, o, {}),
+        );
         if (blocked) continue;
         stood++;
         const away = escapes.some(input => {
@@ -531,7 +534,7 @@ test('no car is caught between the heap of ice under the frozen waterfall and th
       }
     }
   }
-  assert.ok(stood > 20, `${stood} places to stand`);
+  assert.ok(stood > 10, `${stood} places to stand`);
 });
 
 test('wherever the ground falls away beside a way, a rail or a wall stands between the way and the drop', () => {

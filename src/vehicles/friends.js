@@ -40,7 +40,9 @@ import {
 import { vertexColorMaterial } from '../world/build.js';
 import { DEPOT } from '../world/layout.js';
 import { drivingHeight, isDriveable } from '../world/terrain.js';
+import { shadowOnly } from '../world/shadows.js';
 import { createCopies, poseCopy } from './copies.js';
+import { FAR_SHAPE, glassMaterial, satinMaterial } from './modelled.js';
 
 /**
  * Who waits at the depot, first come first served, in this order along the bays. The lorries
@@ -178,7 +180,7 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
   const friends = waiting.map(({ vehicle }, bay) => {
     const color = colors[bay];
     const statue = new THREE.Mesh(statueOf(vehicle, color), vertexColorMaterial);
-    statue.castShadow = true;
+    dressStatue(statue, vehicle, color, false);
     statue.receiveShadow = true;
     const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
     const ripple = new THREE.Mesh(rippleGeometry, rippleMaterial);
@@ -243,6 +245,29 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
     Array.from({ length: 8 }, () => ({ x: 0, z: 0, radius: 1 })),
     { used: 0 },
   );
+
+  /**
+   * Gives a friend's statue the shape of `vehicle` in `color`: the whole of it, or with `far` the
+   * far shape of a modelled one, which is lit by its own normals, in the traffic's satin paint.
+   * Near to, a modelled one has its windows on it as well, and its far shape casts its shadow.
+   */
+  function dressStatue(statue, vehicle, color, far) {
+    statue.geometry = statueOf(vehicle, color, far);
+    const { smooth, glass } = statue.geometry.userData;
+    statue.material = smooth ? satinMaterial : vertexColorMaterial;
+    const distant = statueOf(vehicle, color, true);
+    const stands = distant !== statue.geometry;
+    statue.castShadow = !stands;
+    statue.clear();
+    if (glass) statue.add(new THREE.Mesh(glass, glassMaterial));
+    if (stands) {
+      const shadow = new THREE.Mesh(distant, shadowOnly);
+      shadow.castShadow = true;
+      statue.add(shadow);
+    }
+    for (const part of statue.children) part.matrixAutoUpdate = false;
+    statue.userData.far = far;
+  }
 
   function placeStatue(friend) {
     bayPose(friend.bay, friend.size.front, friend);
@@ -928,10 +953,13 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
           const reversing = friend.mode === 'following' && friend.follower.speed < -0.3;
           // Coming along, its lamps are on, day and night.
           car.setLights(lit ? 1 : friend.mode === 'following' ? Math.max(night, 0.3) : 0, lit || braking, reversing);
+          car.setFar(distance > FAR_SHAPE);
           car.animate(time);
         }
       } else {
         friend.statue.visible = distance < DRAW_DISTANCE;
+        const far = distance > FAR_SHAPE;
+        if (far !== friend.statue.userData.far) dressStatue(friend.statue, friend.vehicle, friend.color, far);
       }
 
       // The arrow and the ripple over a friend that can be asked along.
@@ -1012,7 +1040,7 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
     friend.vehicle = vehicle;
     friend.color = color;
     friend.size = sizeOf(vehicle);
-    friend.statue.geometry = statueOf(vehicle, color);
+    dressStatue(friend.statue, vehicle, color, false);
     if (friend.copy) {
       copies.dress(friend.copy, vehicle, color);
       poseCopy(friend.copy, friend, 0, true);

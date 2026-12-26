@@ -1,10 +1,12 @@
 // Every vehicle, machine, animal and plant in the game that is built on its own and then put
 // in the world, each made at the origin on flat ground, front to -Z, for the object viewer
-// and the geometry checks.
+// and the geometry checks; and every model made in Blender as its own file has it (see
+// world/models.js), whatever the game goes on to build from it.
 import * as THREE from 'three';
 import { COLORS, RESPONDERS, VEHICLES } from '../core/journal.js';
 import { carriesBikes } from '../vehicles/bikes.js';
 import { createCar } from '../vehicles/car.js';
+import { MODELLED, modelOf } from '../vehicles/modelled.js';
 import {
   ambulance,
   armyCar,
@@ -67,8 +69,9 @@ import {
   saguaroGeometry,
 } from '../world/sand.js';
 import { palmGeometry, tumbleweedGeometry } from '../world/landmarks/desert.js';
-import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from '../world/build.js';
+import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial, vertexColorMaterial } from '../world/build.js';
 import { foliageMaterial } from '../world/detail.js';
+import { model, modelNames } from '../world/models.js';
 
 const NAMES = {
   offroader: 'Off-roader',
@@ -116,7 +119,8 @@ function garageVehicle(vehicle, color, decorations = [], night = 0, pose = null)
 
 /** A plain mesh of a geometry painted by its vertices, or by tints like the foliage. */
 function plant(geometry, tint, material = vertexColorMaterial) {
-  const foliage = tint && foliageMaterial(geometry.userData.crown ? 'crowns' : 'trees');
+  const { crown, sheets } = geometry.userData;
+  const foliage = tint && foliageMaterial(sheets ? 'boughs' : crown ? 'crowns' : 'trees');
   const mesh = new THREE.InstancedMesh(geometry, foliage || material, 1);
   mesh.setMatrixAt(0, new THREE.Matrix4());
   if (tint) mesh.setColorAt(0, new THREE.Color(tint));
@@ -162,6 +166,88 @@ const facingBack = object => {
 };
 
 const traffic = model => () => createVehicle(model).root;
+
+/** The paint the panels of a model file are shown in, where they take a vehicle's paint. */
+const filePaint = new THREE.MeshLambertMaterial({ color: '#d16b38', vertexColors: true, name: 'model paint' });
+const marker = new THREE.MeshBasicMaterial({ color: '#ff2d8a', transparent: true, depthTest: false });
+const markerShape = new THREE.OctahedronGeometry(0.035);
+
+/**
+ * A model file as it is, standing at rest: its meshes on the smooth material, the panels that
+ * take paint in a paint, and each of its points marked with a dot and three short lines along
+ * its own axes (red x, green y, blue z). With `far`, its far shape alone.
+ */
+function modelFile(name, far = false) {
+  const file = model(name);
+  const root = file.group(node => (node.name.endsWith('painted') ? filePaint : smoothColorMaterial), { far });
+  for (const point of far ? [] : file.points) {
+    const dot = new THREE.Mesh(markerShape, marker);
+    dot.userData.marker = true;
+    dot.renderOrder = 1;
+    const axes = new THREE.AxesHelper(0.22);
+    axes.material.depthTest = false;
+    axes.renderOrder = 1;
+    root.getObjectByName(point.name).add(dot, axes);
+  }
+  return root;
+}
+
+/** The swatch with its arm lifted and its wheels turned, each about its own hinge. */
+function posedSwatch(time = 0) {
+  const root = modelFile('swatch');
+  poseSwatch(root, time);
+  return root;
+}
+
+function poseSwatch(root, time) {
+  root.getObjectByName('arm.upper').rotation.x = 0.45 + Math.sin(time * 0.8) * 0.35;
+  root.getObjectByName('arm.fore').rotation.x = -0.7 + Math.sin(time * 1.3) * 0.5;
+  root.getObjectByName('wheel.left').rotation.x = 0.9 + time;
+  root.getObjectByName('wheel.right').rotation.x = -0.4 - time * 0.5;
+}
+
+/** The colours of the swatch's tiles, in their order (see models/swatch.py). */
+const SWATCH_PALETTE = [
+  '#d16b38',
+  '#72947d',
+  '#5f97ab',
+  '#ac6075',
+  '#dfbb57',
+  '#eee4c8',
+  '#303a35',
+  '#4f6f73',
+  '#c9cdc6',
+  '#2a2e33',
+  '#ffffff',
+  '#808080',
+];
+
+/**
+ * Parts of the swatch in one mesh with parts built in code: its sphere, box, crease and palette
+ * where they stand, a box and a cylinder built in code behind them, and in front of each tile
+ * of the palette a tile built in code in the same colour, to measure one against the other.
+ * Further back, the same box and cylinder in a mesh of their own on the flat material, which
+ * they must look no different from.
+ */
+function swatchParts() {
+  const file = model('swatch');
+  const cream = '#eee4c8';
+  const codeBuilt = (parts, z) =>
+    parts
+      .box(0.9, 0.9, 0.9, cream, { x: -0.5, y: 0.45, z })
+      .add(new THREE.CylinderGeometry(0.45, 0.45, 0.9, 20), cream, { x: -1.6, y: 0.45, z });
+  const mixed = codeBuilt(new PartsBuilder(), 0.9);
+  for (const name of ['sphere', 'box', 'crease', 'palette']) {
+    const node = file.node(name);
+    mixed.add(node.geometry, null, node.modelMatrix);
+  }
+  SWATCH_PALETTE.forEach((color, i) => {
+    mixed.box(0.4, 0.08, 0.4, color, { x: ((i % 6) - 2.5) * 0.5, y: 0.04, z: -2.1 - Math.floor(i / 6) });
+  });
+  const root = new THREE.Group();
+  root.add(mixed.mesh(), codeBuilt(new PartsBuilder(), 2.2).mesh());
+  return root;
+}
 
 /** A traveller with what it pulls, the drawbar on the hitch and the two in line. */
 const rig = model => () => {
@@ -291,6 +377,16 @@ export const MODELS = [
     group: 'Garage',
     create: () => garageVehicle('towtruck', 'orange', [], 0, car => car.setLift(1, 1)),
   },
+  // Each vehicle made from a model file as a friend's is drawn from far off: its far shape, with
+  // its lamps and what it carries.
+  ...Object.keys(MODELLED)
+    .filter(vehicle => modelOf(vehicle)?.far.length)
+    .map(vehicle => ({
+      id: `garage.${vehicle}.far`,
+      name: `${NAMES[vehicle] ?? vehicle} from far off, as its far shape`,
+      group: 'Garage',
+      create: () => garageVehicle(vehicle, 'orange', [], 0, car => car.setFar(true)),
+    })),
   ...[
     ['camper', 'Camper van', camperVan],
     ['pickup', 'Pickup', pickup],
@@ -335,6 +431,20 @@ export const MODELS = [
     name: `Convoy off-roader (${load})`,
     group: 'Traffic',
     create: traffic(offRoader(paint, load)()),
+  })),
+  // The modelled travellers as they are drawn from far off.
+  ...[
+    ['convoy.kayaks', 'Convoy off-roader (kayaks)', offRoader('#d2a540', 'kayaks')],
+    ['rapidresponse', 'Rapid-response car', rapidResponse],
+  ].map(([id, name, make]) => ({
+    id: `traffic.${id}.far`,
+    name: `${name} from far off`,
+    group: 'Traffic',
+    create: () => {
+      const vehicle = createVehicle(make());
+      vehicle.join(true);
+      return vehicle.root;
+    },
   })),
   {
     id: 'traffic.stuck-lorry',
@@ -418,13 +528,9 @@ export const MODELS = [
     id: 'works.excavator',
     name: 'Excavator',
     group: 'Machines',
-    create: () => {
-      const digger = excavator();
-      digger.update?.(0);
-      return digger.root;
-    },
+    create: () => excavator().root,
   },
-  { id: 'works.truck', name: 'Dump truck', group: 'Machines', create: () => dumpTruck() },
+  { id: 'works.truck', name: 'Dump truck', group: 'Machines', create: () => dumpTruck().root },
   { id: 'works.roller', name: 'Road roller', group: 'Machines', create: () => roller().root },
   { id: 'works.grader', name: 'Grader', group: 'Machines', create: () => grader().root },
   { id: 'works.loader', name: 'Skid steer loader', group: 'Machines', create: () => skidSteer().root },
@@ -487,4 +593,35 @@ export const MODELS = [
     group: 'Nature',
     create,
   })),
+  // Every model made in Blender, as its file has it, and its far shape on its own.
+  ...modelNames().flatMap(name => [
+    { id: `file.${name}`, name: `${name} (model file)`, group: 'Model files', create: () => modelFile(name) },
+    ...(model(name).far.length
+      ? [
+          {
+            id: `file.${name}.far`,
+            name: `${name} (model file, far off)`,
+            group: 'Model files',
+            create: () => modelFile(name, true),
+          },
+        ]
+      : []),
+  ]),
+  ...(model('swatch')
+    ? [
+        {
+          id: 'file.swatch.posed',
+          name: 'swatch, its arm lifted and its wheels turned',
+          group: 'Model files',
+          create: () => posedSwatch(),
+          animate: poseSwatch,
+        },
+        {
+          id: 'file.swatch.parts',
+          name: 'swatch parts in one mesh with parts built in code',
+          group: 'Model files',
+          create: swatchParts,
+        },
+      ]
+    : []),
 ];

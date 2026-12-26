@@ -29,7 +29,10 @@ test('herds run from a car that comes close, and from a honk, and settle within 
   for (let t = 0; t < 20; t += 0.1) herds.update(0.1, car);
   for (const animal of animals())
     assert.ok(Math.hypot(animal.x - x, animal.z - z) <= radius + 0.01, 'inside the fence');
-  assert.deepEqual(herds.hearHorn(x, z), ['neigh']);
+  const [neigh, ...more] = herds.hearHorn(x, z);
+  assert.equal(more.length, 0);
+  assert.equal(neigh.call, 'neigh');
+  assert.ok(Math.hypot(neigh.x - x, neigh.z - z) <= radius + 0.01, 'from where one of them stands');
   assert.deepEqual(herds.hearHorn(x + 900, z), []);
 });
 

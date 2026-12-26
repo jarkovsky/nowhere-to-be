@@ -129,7 +129,7 @@ test('small things are only drawn near the camera', () => {
 test('everything standing in the sun’s shadow box casts a shadow', () => {
   const group = new THREE.Group();
   const scatter = createScatter(group);
-  scatter.add({ geometry: new THREE.BoxGeometry(), far: new THREE.BoxGeometry(), items: grid() });
+  scatter.add({ geometry: new THREE.BoxGeometry(), far: new THREE.BoxGeometry(), shadows: true, items: grid() });
   const sun = new THREE.DirectionalLight();
   Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75 });
   for (const [x, z, height] of [

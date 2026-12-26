@@ -108,7 +108,7 @@ const steepness = (x, z) => {
 
 /**
  * Scatters all of it over the beach, a slice at a time (see core/slices.js), with the trunks a car
- * can reach added to `obstacles`. `pines` makes the shape of a pine near by (true) and far off.
+ * can reach added to `obstacles`. `pines` makes the shape of a pine 'near' by and 'far' off.
  */
 export function* buildBeachScenery(scatter, obstacles, pines) {
   const random = createRandom(7401);
@@ -148,13 +148,13 @@ export function* buildBeachScenery(scatter, obstacles, pines) {
     if (Math.round(gx / 6.5) % 12 === 0) yield 'pines';
   }
   scatter.add({
-    geometry: pines(true),
-    far: pines(false),
+    geometry: pines('near'),
+    far: pines('far'),
     near: 130,
     // The hills hide it from further off than this.
     range: 1000,
     cell: 480,
-    material: foliageMaterial('crowns'),
+    material: foliageMaterial('boughs'),
     items: wood,
   });
   yield 'wood';

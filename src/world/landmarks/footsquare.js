@@ -16,7 +16,7 @@ import { PartsBuilder, flatMaterial } from '../build.js';
 import { terrainHeight } from '../terrain.js';
 import { roofOverBox } from '../roofs.js';
 import { framer } from './frame.js';
-import { createGlowMaterial, roundTree, STONE, WOOD, DARK_WOOD } from './footkit.js';
+import { createGlowMaterial, STONE, WOOD, DARK_WOOD } from './footkit.js';
 import { createRig, pose } from './rig.js';
 import { JOINTS, LIMBS, personGeometries, pictureBoard } from './rockcamp.js';
 
@@ -211,12 +211,11 @@ function noticeBoard(parts, glow, frame) {
   return { ax: local(-1.6, 0).x, az: local(-1.6, 0).z, bx: local(1.6, 0).x, bz: local(1.6, 0).z, radius: 0.4 };
 }
 
-/** The old lime tree and the bench right round it. */
-function limeTree(parts, frame) {
+/** The bench right round the old lime tree, which is planted with the village's other trees (see foothouses.js). */
+function limeBench(parts, frame) {
   const { local } = frame;
   const { x, z } = local(0, 0);
   const y = terrainHeight(x, z);
-  roundTree(parts, x, y, z, { height: 8.5, crown: 3.5, leaves: '#d2ae3a', bark: '#5f4a38' });
   const segments = 8;
   for (let k = 0; k < segments; k++) {
     const a = (k / segments) * Math.PI * 2;
@@ -363,7 +362,7 @@ export function* footSquareSlices(group, obstacles) {
 
   obstacles.push(pumpAndTrough(parts, frames.pump));
   obstacles.push(noticeBoard(parts, glow, frames.notice));
-  obstacles.push(limeTree(parts, frames.lime));
+  obstacles.push(limeBench(parts, frames.lime));
   obstacles.push(maypole(parts, frames.maypole));
   yield 'furniture';
   lamp(parts, glow, frames.maypole.at, 1.4, 0.9);
@@ -527,6 +526,8 @@ export function* footSquareSlices(group, obstacles) {
     hen: gooseGeometry(),
     rooster: null,
     seed: 6151,
+    models: { hen: 'goose' },
+    scale: GOOSE_SCALE,
   });
   // The geese are put where they start, with nobody near enough to frighten them, for the square's reach to be measured from.
   geese.update(0, { x: FOOT_TOWN.geese.x + 100, z: FOOT_TOWN.geese.z });
@@ -547,7 +548,10 @@ export function* footSquareSlices(group, obstacles) {
   };
 }
 
-/** A goose facing +X: a long neck and a flat orange bill, built as the hens are. */
+/** How much smaller than its model a goose on the square is: as tall as the one built here. */
+const GOOSE_SCALE = 0.7;
+
+/** A goose facing +X: a long neck and a flat orange bill, built as the hens are: drawn if the model can't be had. */
 function gooseGeometry() {
   const parts = new PartsBuilder({ bevel: 0.07 })
     .add(new THREE.IcosahedronGeometry(0.34, 0), '#ffffff', { y: 0.5, sx: 1.4, sy: 0.9, sz: 0.85 })

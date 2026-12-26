@@ -125,6 +125,7 @@ import { createRest } from '../../core/resting.js';
 import { inSlices, runInSlices, runToEnd } from '../../core/slices.js';
 import { compiled } from '../compiled.js';
 import { separateMeshKinds } from '../build.js';
+import { setWindowNight } from '../windowlight.js';
 import { FAR, NEAR } from '../later.js';
 
 /** The light on whatever is driving through a tunnel at (x, z), and how far under cover it is: the mountain tunnel's, the rock town's, the old line's, the mine's or the roofed bridge's. */
@@ -691,6 +692,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     crew,
     hay,
     quarry,
+    roadworks,
     sawmill,
     footFields,
     /** The road crew's stretch of the outer road, for the traffic there to keep to the half they leave open. */
@@ -736,6 +738,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       } = {},
     ) {
       time += dt;
+      setWindowNight(night);
       if (onWhistle) trainHooks.whistle = onWhistle;
       // Only those near enough to be made out are kept moving (see show), and of those the ones out of
       // the picture only now and then, by all the time gone by since they last were (see resting.js).
@@ -762,7 +765,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       footFields.update(dt, player, name => (due(near[name]) ? owed : null));
       if (due(near.footflock)) footFlock.update(owed, player);
       if (due(near.oldtunnel)) oldTunnel.update(owed, night, player);
-      if (due(near.footdam)) footDam.update(time, night);
+      if (due(near.footdam)) footDam.update(time, night, player);
       if (due(near.footmill)) footMill.update(time);
       if (due(near.footponds)) footPonds.update(time);
       if (due(near.mtnmine)) mtnMine.update(owed, player);
@@ -815,13 +818,12 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (due(near.footsquare)) footSquare.update(owed, night, player);
       if (due(near.footgarage)) footGarage.update(night);
       if (due(near.footchateau)) footChateau.update(owed, night, player);
-      if (due(near.depot)) depot.update(night);
       if (due(near.desert)) desert.update(owed, night, player);
       if (due(near.forestcanal)) forestCanal.update(owed);
       if (due(near.forestsites)) forestSites.update(time, night);
       if (due(near.gorgesites)) gorgeSites.update(time);
       if (due(near.newtownstreets)) newtownStreets.update?.(night);
-      if (due(near.newtownhouses)) newtownHouses.update?.(time, night);
+      if (due(near.newtownhouses)) newtownHouses.update?.(time, night, player);
       if (due(near.newtownsites)) newtownSites.update?.(owed, night);
       if (due(near.newtownstation)) newtownStation.update?.(owed, night);
       if (due(near.beachshore)) beachShore.update?.(owed);

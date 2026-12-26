@@ -4,27 +4,41 @@ import * as THREE from 'three';
 import { FARM } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke } from '../build.js';
-import { gabledHouse } from './house.js';
+import {
+  Faces,
+  WINDOWS,
+  addBarnDoors,
+  addChimney,
+  addCornerBoards,
+  addDoor,
+  addPorch,
+  addWallLamp,
+  addWaterButt,
+  addWeathervane,
+  addWindow,
+  gabledHouse,
+  shadeByHeight,
+  wallsOf,
+} from './house.js';
 import { wheatField } from './fields.js';
 import { createFences } from '../fences.js';
 import { framer } from './frame.js';
 
 const WHITE = '#eee7d3';
+const GREEN = '#5b6f62';
 
 export function buildFarm(scene, obstacles) {
   const parts = new PartsBuilder();
   const y = terrainHeight(FARM.x, FARM.z);
   const { at, local, ground, rotation } = framer(FARM, y);
 
-  // Farmhouse.
-  const house = { x: -8, z: -6 };
+  // Farmhouse: cream walls under red tiles, green shutters and a porch over the door.
+  const house = { x: -8, z: -6, width: 7, depth: 6 };
   const frame = { at, local, rotation };
   const walls = [];
   walls.push(
     gabledHouse(parts, frame, {
       ...house,
-      width: 7,
-      depth: 6,
       base: -0.1,
       eave: 3.3,
       ridge: 5.7,
@@ -32,43 +46,82 @@ export function buildFarm(scene, obstacles) {
       ridgeAlong: 'x',
       walls: '#e8dcbc',
       roof: '#a5503c',
+      trim: WHITE,
+      footing: { height: 0.3 },
     }),
   );
-  parts.box(7.4, 0.5, 6.4, '#9a978a', at(house.x, 0.05, house.z));
-  parts.box(1.1, 2, 0.12, '#5b6f62', at(house.x - 1.6, 1.15, house.z + 3.03)); // door
-  for (const lx of [0.4, 2.3]) {
-    parts.box(1, 1, 0.12, '#e8cf8a', at(house.x + lx, 1.9, house.z + 3.03)); // windows
-    parts.box(1.25, 0.14, 0.16, WHITE, at(house.x + lx, 1.36, house.z + 3.06));
+  const on = wallsOf(frame, house);
+  const pane = { width: 0.95, height: 1.15, shutters: GREEN };
+  addDoor(parts, on.front(-1.6, 0.3), { color: GREEN, rise: 0.02, step: null, pane: true, lit: true });
+  for (const lx of [0.5, 2.3]) addWindow(parts, on.front(lx, 1.75), { ...pane, lit: lx < 1 });
+  for (const lx of [-1.9, 0.1, 2]) addWindow(parts, on.back(lx, 1.75), pane);
+  for (const side of ['left', 'right']) {
+    addWindow(parts, on[side](0, 1.75), pane);
+    addWindow(parts, on[side](0, 4.15), { width: 0.7, height: 0.8, lit: side === 'left' });
   }
-  parts.box(2.6, 0.18, 1.6, '#bca57d', at(house.x - 1.6, 0.25, house.z + 3.9)); // porch
-  parts.box(0.8, 2.2, 0.8, '#8e8b7f', at(house.x + 2, 5.4, house.z - 1.2)); // chimney
+  const porch = addPorch(parts, on.front(-1.6, 0.3), {
+    width: 2.6,
+    depth: 1.5,
+    rise: 0.3,
+    height: 2.5,
+    roof: '#a5503c',
+  });
+  addWallLamp(parts, on.front(-0.55, 2.3));
+  addChimney(parts, at(house.x + 2, 4.9, house.z - 1.2), { size: 0.8, top: 1.6 });
+  const butt = addWaterButt(parts, on.front(3.05, 0), { pipe: 3.25 });
 
-  // Barn: red boards, white trim and a steep roof.
-  const barn = { x: 8, z: -3 };
+  // Barn: red boards, white trim and a steep roof, with a weathervane on the ridge.
+  const barn = { x: 8, z: -3, width: 9, depth: 12 };
   walls.push(
     gabledHouse(parts, frame, {
       ...barn,
-      width: 9,
-      depth: 12,
       eave: 4.6,
       ridge: 8.3,
       walls: '#b0503a',
       roof: '#6f6b63',
+      trim: WHITE,
+      footing: { height: 0.12, out: 0.1 },
     }),
   );
-  for (const end of [-1, 1]) {
-    const lz = barn.z + end * 6.03;
-    parts.box(4, 3.6, 0.12, '#9b4533', at(barn.x, 1.8, lz)); // doors
-    parts.beam({ ...local(barn.x - 2, lz), y: y + 0.1 }, { ...local(barn.x + 2, lz), y: y + 3.5 }, 0.2, WHITE, 0.2);
-    parts.beam({ ...local(barn.x + 2, lz), y: y + 0.1 }, { ...local(barn.x - 2, lz), y: y + 3.5 }, 0.2, WHITE, 0.2);
-    parts.box(4.3, 0.22, 0.2, WHITE, at(barn.x, 3.65, lz + end * 0.02));
-    parts.box(1.3, 1.1, 0.12, '#e8cf8a', at(barn.x, 6, lz)); // hayloft
+  addCornerBoards(parts, frame, { ...barn, top: 4.6, color: WHITE });
+  const sides = wallsOf(frame, barn);
+  for (const end of ['front', 'back']) {
+    // The doors, each braced with a white board, under the hatch of the hayloft and the beam its hoist hangs from.
+    addBarnDoors(parts, sides[end](0, 0.12), { width: 4, height: 3.5, color: '#9b4533', trim: WHITE });
+    addWindow(parts, sides[end](0, 6), {
+      width: 1.2,
+      height: 1.1,
+      style: { ...WINDOWS.shed, frame: WHITE, glass: '#5a4636' },
+      lit: false,
+    });
+    const hoist = new Faces().box([-0.09, 7.35, -0.3], [0.09, 7.55, 0.95], '#5d4a39', { shade: () => 0.8 });
+    parts.add(hoist.geometry(), null, sides[end](0, 0));
   }
+  for (const side of ['left', 'right']) {
+    for (const lz of [-3.6, 0, 3.6]) {
+      addWindow(parts, sides[side](lz, 2.6), {
+        width: 0.9,
+        height: 0.7,
+        style: { ...WINDOWS.shed, frame: WHITE },
+        lit: lz === 0 && side === 'left',
+      });
+    }
+  }
+  addWeathervane(parts, at(barn.x, 8.45, barn.z + 5.2), { height: 1.3 });
 
-  // Silo.
+  // Silo, darker towards the ground.
   const silo = { x: 15.5, z: -10 };
-  parts.add(new THREE.CylinderGeometry(2, 2, 9, 12), '#cfc8b6', at(silo.x, 4.5, silo.z));
-  parts.add(new THREE.SphereGeometry(2.05, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#86938d', at(silo.x, 9, silo.z));
+  const tank = shadeByHeight(new THREE.CylinderGeometry(2, 2, 9, 12, 2), [
+    [-4.5, 0.7],
+    [0, 0.97],
+    [4.5, 1],
+  ]);
+  parts.add(tank, '#cfc8b6', at(silo.x, 4.5, silo.z));
+  const dome = shadeByHeight(new THREE.SphereGeometry(2.05, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), [
+    [0, 0.82],
+    [2.05, 1.08],
+  ]);
+  parts.add(dome, '#86938d', at(silo.x, 9, silo.z));
   for (const ly of [2.5, 5, 7.5]) {
     parts.add(new THREE.CylinderGeometry(2.04, 2.04, 0.14, 12), '#a9a291', at(silo.x, ly, silo.z));
   }
@@ -123,11 +176,17 @@ export function buildFarm(scene, obstacles) {
 
   scene.add(parts.mesh());
   // The walls, and the porch in front of the door, which a car would sink into.
-  const porch = { ...local(house.x - 1.6, house.z + 3.9), halfX: 1.4, halfZ: 0.9, rotation, radius: 0 };
-  obstacles.push(...walls, porch);
+  obstacles.push(...walls, butt, {
+    ...local(house.x - 1.6, house.z + house.depth / 2 + porch.out),
+    halfX: porch.halfX,
+    halfZ: porch.halfZ,
+    rotation,
+    radius: 0,
+  });
   for (const [spot, radius] of [
     [silo, 2.2],
-    [{ x: 16, z: 4.6 }, 2],
+    ...bales.map(([x, z]) => [{ x, z }, 0.9]),
+    [{ x: 16, z: 4.9 }, 1.3],
     [{ x: x0 + 3, z: z1 - 2 }, 1.2],
   ]) {
     obstacles.push({ ...local(spot.x, spot.z), radius });

@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { TOWER } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
+import { glowOf } from '../windowlight.js';
+import { framer } from './frame.js';
+import { Faces, GLASS, addFooting, blockGeometry, shadeByHeight } from './house.js';
 
 const TIMBER = '#8d6a48';
 const HEIGHT = 12;
@@ -11,6 +14,7 @@ export function buildTower(scene, obstacles) {
   const parts = new PartsBuilder();
   const { x, z } = TOWER;
   const y = terrainHeight(x, z);
+  const frame = framer({ x, z, rotation: 0 }, y);
   const leg = (sx, sz, h) => {
     const spread = 2.6 - (h / HEIGHT) * 1.1;
     return { x: x + sx * spread, y: y + h, z: z + sz * spread };
@@ -25,7 +29,16 @@ export function buildTower(scene, obstacles) {
   ];
   for (const [sx, sz] of corners) {
     parts.beam(leg(sx, sz, -0.6), leg(sx, sz, HEIGHT), 0.32, TIMBER);
-    parts.box(0.9, 0.5, 0.9, '#9a978a', { ...leg(sx, sz, 0), y: y + 0.1 }); // footings
+    // Each leg stands on a block of stone, set into the knoll.
+    const foot = { x: sx * 2.6, z: sz * 2.6 };
+    addFooting(parts, frame, {
+      ...foot,
+      width: 0.9,
+      depth: 0.9,
+      height: 0.35,
+      out: 0,
+      base: frame.ground(foot.x, foot.z) - y,
+    });
   }
   for (const [h0, h1] of [
     [0.4, 4],
@@ -57,12 +70,31 @@ export function buildTower(scene, obstacles) {
   // The cab: a platform, low walls, windows all round and a hipped roof.
   const cab = y + HEIGHT;
   parts.box(4.6, 0.3, 4.6, '#a7835c', { x, y: cab + 0.1, z });
-  parts.box(3.6, 1.1, 3.6, '#b9874f', { x, y: cab + 0.8, z });
-  parts.box(3.5, 1.1, 3.5, '#596f6c', { x, y: cab + 1.9, z });
+  parts.add(blockGeometry(3.6, 3.6, 0.25, 1.35, { eaves: false }), '#b9874f', { x, y: cab, z });
+  // The glass is dark by day, with more of the sky in it higher up, and the watcher's lamp shows in it at night.
+  const glazing = new Faces();
+  glazing.box([-1.75, 1.35, -1.75], [1.75, 2.45, 1.75], GLASS, {
+    shade: h => (h < 2 ? 0.55 : 1),
+    glow: glowOf(0.3, 2),
+  });
+  parts.add(glazing.geometry(), null, { x, y: cab, z });
   for (const [sx, sz] of corners)
     parts.box(0.18, 1.2, 0.18, '#e6dcc2', { x: x + sx * 1.75, y: cab + 1.9, z: z + sz * 1.75 });
+  for (const [sx, sz] of [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ]) {
+    parts.box(0.1, 1.1, 0.1, '#e6dcc2', { x: x + sx * 1.74, y: cab + 1.9, z: z + sz * 1.74 });
+  }
   parts.box(3.9, 0.16, 3.9, '#e6dcc2', { x, y: cab + 2.5, z });
-  parts.add(new THREE.ConeGeometry(3.3, 1.7, 4), '#5d6b62', { x, y: cab + 3.4, z, ry: Math.PI / 4 });
+  // The roof is lighter towards its point.
+  const roof = shadeByHeight(new THREE.ConeGeometry(3.3, 1.7, 4), [
+    [-0.85, 0.8],
+    [0.85, 1.06],
+  ]);
+  parts.add(roof, '#5d6b62', { x, y: cab + 3.4, z, ry: Math.PI / 4 });
   // Railing around the platform.
   for (const [sx, sz] of corners) parts.box(0.12, 1, 0.12, TIMBER, { x: x + sx * 2.2, y: cab + 0.7, z: z + sz * 2.2 });
   for (const [dx, dz, w, d] of [

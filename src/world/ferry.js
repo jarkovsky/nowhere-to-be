@@ -31,10 +31,11 @@ import {
 } from '../core/ferry.js';
 import { createRandom, damp, smoothstep } from '../core/math.js';
 import { createRest } from '../core/resting.js';
+import { turnWheel } from '../core/standing.js';
 import { steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import { canoeCamper, convertible } from '../vehicles/outings.js';
-import { camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon } from '../vehicles/traffic.js';
+import { JOINED, camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon } from '../vehicles/traffic.js';
 import { PartsBuilder } from './build.js';
 import { canvasTexture } from './landmarks/signs.js';
 import * as layout from './layout.js';
@@ -430,7 +431,7 @@ function createRoute(scene, spec, onHorn) {
     const angle = steer(p.steering, heading, p.speed, dt);
     for (const wheel of p.wheels) {
       if (wheel.front) wheel.pivot.rotation.y = angle;
-      wheel.spin.rotation.x -= (p.speed * dt) / p.radius;
+      turnWheel(wheel.spin, p.speed * dt, p.radius);
     }
     Object.assign(p, { x, z, heading });
   }
@@ -514,14 +515,14 @@ function createRoute(scene, spec, onHorn) {
     crowded = ferry.phase === 'docked' && aboard && Math.abs(player.speed) < 0.3;
     const distance = Math.hypot(ferry.x - listener.x, ferry.z - listener.z);
     for (const event of ferry.events) {
-      if (event === 'toot') onHorn(distance, 1);
+      if (event === 'toot') onHorn(distance, 1, ferry.x, ferry.z);
       if (event === 'loading') load();
       if (event === 'arrived') unload();
     }
     // Answering a honk, it toots twice.
     if (answerAt !== null && (answerAt -= dt) <= 0) {
       answerAt = null;
-      onHorn(distance, 2);
+      onHorn(distance, 2, ferry.x, ferry.z);
     }
 
     model.root.visible = ferry.shown;
@@ -554,6 +555,7 @@ function createRoute(scene, spec, onHorn) {
       } else if (p.mode === 'leaving') {
         drive(p, dt, player, player ? [player, ...blockers] : blockers);
       }
+      if (p.root.visible) p.join(Math.hypot(p.x - listener.x, p.z - listener.z) > JOINED);
     }
 
     // The arrow over the deck while the ferry waits for a car.

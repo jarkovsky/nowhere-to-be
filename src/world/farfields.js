@@ -156,6 +156,24 @@ class FarField {
     return this.shades;
   }
 
+  /**
+   * The colour of the ground at a point of it, into `out`, from its `colors`: between the grid points
+   * just as its triangles are drawn (see height). Returns how grassy the ground is there, from 0 to 1.
+   */
+  colorAt(colors, x, z, out) {
+    const [gx, gz] = [this.atX(x), this.atZ(z)];
+    const [ix, iz] = [Math.floor(gx), Math.floor(gz)];
+    const [u, v] = [gx - ix, gz - iz];
+    const i = iz * this.columns + ix;
+    const lower = u + v <= 1;
+    const corner = (lower ? i : i + this.columns + 1) * 4;
+    const [east, south] = [(i + 1) * 4, (i + this.columns) * 4];
+    const [a, b] = lower ? [u, v] : [1 - v, 1 - u];
+    const at = k => (colors[corner + k] * (1 - a - b) + colors[east + k] * a + colors[south + k] * b) / 255;
+    out.setRGB(at(0), at(1), at(2));
+    return at(3);
+  }
+
   shade(world, snowAt) {
     const { land, xs, zs, columns, rows, heights } = this;
     const colors = new Uint8Array(columns * rows * 4);

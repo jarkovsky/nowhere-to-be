@@ -91,7 +91,7 @@ export function createSecrets(scene, { onCall = () => {} } = {}) {
   let time = 0;
   return {
     hearHorn(x, z) {
-      if (dark && Math.hypot(x - perch.x, z - perch.z) < 70) onCall('hoot');
+      if (dark && Math.hypot(x - perch.x, z - perch.z) < 70) onCall('hoot', perch.x, perch.z);
     },
     update(dt, player, night = 0) {
       time += dt;

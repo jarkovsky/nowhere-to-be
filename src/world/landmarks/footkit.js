@@ -1,8 +1,10 @@
 // What the foothills' village, its garage and its chateau are all built from: plastered walls under
-// half-hipped roofs of red tile, round trees, sets of windows that light up at night, and one
+// half-hipped roofs of red tile, leafy trees, sets of windows that light up at night, and one
 // smoke for several chimneys.
 import * as THREE from 'three';
 import { PartsBuilder, prism } from '../build.js';
+import { foliageMaterial } from '../detail.js';
+import { broadleafGeometry } from '../trees.js';
 
 export const TILE = '#b04a32';
 export const TILE_DARK = '#8f3c2a';
@@ -97,17 +99,23 @@ export function halfHipRoof(width, depth, eave, ridge, overhang = 0.5, hip = 0.9
   return { roof, ends };
 }
 
-/** A tree with a round crown: a trunk and a lumpy ball of leaves on it, `height` to the top of the crown. */
-export function roundTree(parts, x, y, z, { height = 7, crown = 3, leaves = '#c9a63c', bark = '#6b4f3a' } = {}) {
-  const trunk = height - crown * 1.5;
-  parts.add(new THREE.CylinderGeometry(0.22, 0.34, trunk + 0.6, 7), bark, { x, y: y + trunk / 2 - 0.1, z });
-  parts.add(new THREE.IcosahedronGeometry(crown, 1), leaves, { x, y: y + trunk + crown * 0.55, z, sy: 0.85 });
-  parts.add(new THREE.IcosahedronGeometry(crown * 0.7, 1), leaves, {
-    x: x + crown * 0.5,
-    y: y + trunk + crown * 0.15,
-    z: z - crown * 0.2,
+/**
+ * Broadleaved trees that stand by themselves in a place rather than in a wood, each { x, y, z } with
+ * its `height` to the top of the crown and the colour of its `leaves`, added to `group` as one mesh.
+ */
+export function plantTrees(group, trees) {
+  const geometry = broadleafGeometry();
+  geometry.computeBoundingBox();
+  const mesh = new THREE.InstancedMesh(geometry, foliageMaterial('boughs'), trees.length);
+  const matrix = new THREE.Matrix4();
+  trees.forEach(({ x, y, z, height, leaves }, i) => {
+    matrix.makeRotationY(i * 2.4 + x);
+    matrix.scale(new THREE.Vector3().setScalar(height / geometry.boundingBox.max.y));
+    mesh.setMatrixAt(i, matrix.setPosition(x, y - 0.1, z));
+    mesh.setColorAt(i, new THREE.Color(leaves));
   });
-  return parts;
+  mesh.castShadow = mesh.receiveShadow = true;
+  group.add(mesh);
 }
 
 /**

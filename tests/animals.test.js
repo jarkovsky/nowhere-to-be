@@ -1,0 +1,287 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import './dom.js';
+import { animalKit, createFlock, standingShape } from '../src/world/animals.js';
+import { HERDS } from '../src/world/layout.js';
+import { terrainHeight } from '../src/world/terrain.js';
+import { KINDS, createHerds } from '../src/world/herds.js';
+import { createWildlife } from '../src/world/wildlife.js';
+
+const BEASTS = ['sheep', 'cow', 'deer', 'fox', 'horse', 'rabbit', 'goat', 'pig', 'wolf', 'dog'];
+const BIRDS = ['hen', 'rooster', 'duck', 'goose'];
+const GRAVITY = 9.81;
+
+/** One animal of a kind in a flock of its own, told where it is by `at`, with where its joints have been put. */
+function one(kind, at) {
+  const kit = animalKit(kind);
+  const flock = createFlock(new THREE.Scene(), kit, 1);
+  const [near, far] = flock.meshes;
+  const matrix = new THREE.Matrix4();
+  const joint = (kind, index = 0) => {
+    const which = kit.joints.findIndex(j => j.kind === kind && j.index === index);
+    return matrix.fromArray(near.userData.joints.image.data, which * 16);
+  };
+  return {
+    kit,
+    near,
+    far,
+    /** Draws it, looked at from `away` metres off. */
+    step(dt, away = 5) {
+      flock.begin({ x: at.x + away, z: at.z });
+      flock.place(0, at, dt);
+      flock.end();
+    },
+    body: () => joint('body').clone(),
+    /** Where each foot is, and how far above the ground under it. */
+    feet: () =>
+      kit.legs.map((leg, i) => {
+        const foot = new THREE.Vector3(0, -leg.h, 0).applyMatrix4(joint('leg', i));
+        return { x: foot.x, y: foot.y, z: foot.z, above: foot.y - terrainHeight(foot.x, foot.z) };
+      }),
+  };
+}
+
+/** The ground's slope at a place, in radians. */
+const slopeAt = (x, z) =>
+  Math.atan(
+    Math.hypot(terrainHeight(x + 1, z) - terrainHeight(x - 1, z), terrainHeight(x, z + 1) - terrainHeight(x, z - 1)) /
+      2,
+  );
+
+test('each of the fourteen animals is a body, a head and legs that turn at the hip, standing on its feet and facing +X', () => {
+  for (const kind of [...BEASTS, ...BIRDS]) {
+    const kit = animalKit(kind);
+    assert.ok(kit, kind);
+    assert.equal(kit.legs.length, BIRDS.includes(kind) ? 2 : 4, `${kind}'s legs`);
+    for (const part of ['body', 'head'])
+      assert.ok(
+        kit.joints.some(joint => joint.kind === part),
+        `${kind}'s ${part}`,
+      );
+    for (const leg of kit.legs) assert.ok(leg.h > 0.1, `${kind}'s hip is ${leg.h} up`);
+    assert.ok(kit.neck.a > 0, `${kind}'s head is in front`);
+    const far = kit.far.attributes.position.count / 3;
+    assert.ok(far > 0 && far <= 150, `${kind} far off is ${far} triangles`);
+    const standing = standingShape(kit);
+    standing.computeBoundingBox();
+    assert.ok(
+      Math.abs(standing.boundingBox.min.y) < 0.02,
+      `${kind} stands ${standing.boundingBox.min.y} off the ground`,
+    );
+    assert.ok(
+      standing.attributes.position.count / 3 <= 1200,
+      `${kind} is ${standing.attributes.position.count / 3} triangles`,
+    );
+  }
+  assert.equal(animalKit('unicorn'), null, 'no model, no kit: whoever asked draws its own');
+  // A hind is the deer without its antlers.
+  const [stag, hind] = [animalKit('deer'), animalKit('deer', { without: ['antlers'] })];
+  assert.ok(standingShape(hind).attributes.position.count < standingShape(stag).attributes.position.count);
+});
+
+test('a flock is two meshes however many animals it has: the animals near by, and their simple shapes far off', () => {
+  const scene = new THREE.Scene();
+  const flock = createFlock(scene, animalKit('horse'), 12);
+  assert.equal(scene.children.length, 2);
+  flock.begin({ x: 0, z: 0 });
+  for (let i = 0; i < 12; i++) flock.place(i, { x: i * 30, z: 0, heading: 0 }, 1 / 60);
+  flock.end();
+  const [near, far] = flock.meshes;
+  assert.equal(near.count + far.count, 12);
+  assert.ok(near.count >= 3 && far.count >= 3, `${near.count} near and ${far.count} far`);
+  // Every herd of a kind there is a model of is such a flock.
+  const world = new THREE.Scene();
+  createHerds(world);
+  const modelled = HERDS.filter(herd => ['horse', 'pony', 'goat', 'pig', 'sheep', 'deer', 'hind'].includes(herd.kind));
+  assert.ok(modelled.length >= 10, `${modelled.length} herds`);
+  let meshes = 0;
+  world.traverse(mesh => mesh.isInstancedMesh && mesh.userData.joints && meshes++);
+  assert.equal(meshes, modelled.length);
+});
+
+test('walking, a foot that is down stays where it was put, and every foot takes its turn', () => {
+  const herd = HERDS.find(h => h.kind === 'horse');
+  // At a walk, a trot and a gallop for its size: the pace is the speed over the root of gravity times leg length.
+  for (const [kind, pace] of [
+    ['horse', 0.25],
+    ['cow', 0.25],
+    ['sheep', 0.25],
+    ['pig', 0.25],
+    ['goat', 0.25],
+    ['deer', 0.25],
+    ['hen', 0.25],
+    ['goose', 0.25],
+    ['horse', 0.6],
+    ['horse', 1.5],
+    ['fox', 1.5],
+  ]) {
+    const at = { x: herd.x, z: herd.z, heading: 0.4 };
+    const animal = one(kind, at);
+    const speed = pace * Math.sqrt(GRAVITY * animal.kit.reach);
+    const dt = 1 / 60;
+    let last = null;
+    const down = animal.kit.legs.map(() => 0);
+    const up = animal.kit.legs.map(() => 0);
+    const slid = animal.kit.legs.map(() => 0);
+    let walked = 0;
+    for (let frame = 0; frame < 480; frame++) {
+      at.x += Math.cos(at.heading) * speed * dt;
+      at.z -= Math.sin(at.heading) * speed * dt;
+      animal.step(dt);
+      const feet = animal.feet();
+      if (frame > 120) {
+        walked += speed * dt;
+        feet.forEach((foot, i) => {
+          assert.ok(foot.above > -0.03, `${kind}'s foot is ${foot.above} under the ground`);
+          if (foot.above > 0.01) return up[i]++;
+          down[i]++;
+          if (foot.above < 0.003 && last[i].above < 0.003)
+            slid[i] += Math.hypot(foot.x - last[i].x, foot.z - last[i].z);
+        });
+      }
+      last = feet;
+    }
+    for (let i = 0; i < down.length; i++) {
+      // A foot dragged along with the body would slide for as far as it is down: half the way or more.
+      assert.ok(slid[i] < walked * 0.03, `${kind}'s leg ${i} slides ${slid[i].toFixed(3)} m in ${walked.toFixed(1)} m`);
+      assert.ok(up[i] > 20, `${kind}'s leg ${i} is lifted for ${up[i]} frames`);
+      if (pace < 0.5)
+        assert.ok(down[i] > up[i], `${kind}'s leg ${i} is down for ${down[i]} frames and up for ${up[i]}`);
+    }
+  }
+});
+
+test('on a slope an animal has its feet on the ground, follows the ground from fore feet to hind, and does not lean to the side', () => {
+  // Every place a herd of these kinds can stand that is steep, up to the steepest the solver follows with its body.
+  const spots = [];
+  for (const herd of HERDS) {
+    if (!['horse', 'goat', 'pig', 'sheep', 'deer', 'hind'].includes(herd.kind)) continue;
+    for (let k = 0; k < 40; k++) {
+      const out = Math.sqrt((k + 0.5) / 40) * herd.radius;
+      const spot = { x: herd.x + Math.cos(k * 2.4) * out, z: herd.z + Math.sin(k * 2.4) * out, heading: k * 1.7 };
+      const slope = slopeAt(spot.x, spot.z);
+      if (slope > 0.2 && slope < 0.5) spots.push({ ...spot, slope });
+    }
+  }
+  assert.ok(spots.length >= 20, `${spots.length} steep places`);
+  let steepest = 0;
+  for (const kind of ['sheep', 'cow', 'horse', 'deer', 'fox']) {
+    for (const { slope, ...at } of spots) {
+      steepest = Math.max(steepest, slope);
+      const animal = one(kind, at);
+      for (let frame = 0; frame < 90; frame++) animal.step(1 / 60);
+      for (const foot of animal.feet()) {
+        assert.ok(
+          Math.abs(foot.above) < 0.05,
+          `${kind}'s foot is ${foot.above.toFixed(3)} off a slope of ${slope.toFixed(2)}`,
+        );
+      }
+      const body = animal.body().elements;
+      // Its side stays level, and its back is tipped the way the ground runs under it.
+      assert.ok(Math.abs(body[9]) < 1e-6, `${kind} leans ${body[9]} to the side`);
+      const [ch, sh] = [Math.cos(at.heading), Math.sin(at.heading)];
+      const rise = terrainHeight(at.x + ch, at.z - sh) - terrainHeight(at.x - ch, at.z + sh);
+      if (Math.abs(rise) > 0.3) assert.equal(Math.sign(body[1]), Math.sign(rise), `${kind}'s back against the slope`);
+    }
+  }
+  assert.ok(steepest > 0.4, `the steepest ground tried was ${steepest.toFixed(2)}`);
+});
+
+test('standing still an animal stands still, shifting a foot only now and then', () => {
+  const herd = HERDS.find(h => h.kind === 'horse');
+  const at = { x: herd.x, z: herd.z, heading: 1 };
+  const animal = one('horse', at);
+  for (let frame = 0; frame < 120; frame++) animal.step(1 / 60);
+  let last = animal.feet();
+  let moving = 0;
+  const frames = 60 * 60;
+  for (let frame = 0; frame < frames; frame++) {
+    animal.step(1 / 60);
+    const feet = animal.feet();
+    if (feet.some((foot, i) => Math.hypot(foot.x - last[i].x, foot.y - last[i].y, foot.z - last[i].z) > 1e-4)) moving++;
+    last = feet;
+  }
+  assert.ok(moving > 0, 'it shifts a foot in a minute');
+  assert.ok(moving < frames * 0.2, `a foot moves in ${moving} of ${frames} frames`);
+});
+
+test('far off an animal is its simple shape, in its own coat, and at the edge it does not flicker between the two', () => {
+  const herd = HERDS.find(h => h.kind === 'horse');
+  const coat = new THREE.Color('#8a5532');
+  const at = { x: herd.x, z: herd.z, heading: 0, coat };
+  const animal = one('sheep', at);
+  // A sheep turns simple at fifty times its height.
+  const edge = animal.kit.height * 50;
+  const shown = away => {
+    animal.step(1 / 60, away);
+    return animal.near.count ? 'near' : 'far';
+  };
+  assert.equal(shown(edge * 0.5), 'near');
+  const painted = mesh => [...mesh.instanceColor.array.slice(0, 3)].map(part => +part.toFixed(5));
+  const asked = coat.toArray().map(part => +part.toFixed(5));
+  assert.deepEqual(painted(animal.near), asked);
+  assert.equal(shown(edge * 1.03), 'near');
+  assert.equal(shown(edge * 1.07), 'far');
+  assert.deepEqual(painted(animal.far), asked);
+  assert.equal(shown(edge * 0.97), 'far');
+  assert.equal(shown(edge * 0.93), 'near');
+  assert.equal(animal.near.count + animal.far.count, 1);
+  // What it is seen by is where it stands, whichever it is drawn as.
+  assert.ok(animal.near.boundingSphere.center.distanceTo(new THREE.Vector3(at.x, terrainHeight(at.x, at.z), at.z)) < 3);
+  assert.ok(animal.near.boundingSphere.radius > 1 && animal.near.boundingSphere.radius < 6);
+});
+
+test('the animals of a herd walk round each other and do not stand in one another, in the smallest pen too', () => {
+  const herds = createHerds(new THREE.Scene());
+  for (const kind of ['pig', 'sheep', 'pony']) {
+    const smallest = HERDS.filter(herd => herd.kind === kind).sort((one, other) => one.radius - other.radius)[0];
+    const index = HERDS.indexOf(smallest);
+    const { span, reach } = animalKit(kind === 'pony' ? 'horse' : kind);
+    const size = (KINDS[kind].hip / reach) * 0.9;
+    const player = { x: smallest.x + smallest.radius + 45, z: smallest.z, vx: 0, vz: 0, speed: 0 };
+    // The places along the middle of an animal's back.
+    const back = ({ x, z, heading }) =>
+      Array.from({ length: 9 }, (_, i) => {
+        const along = (span.side - span.hind + ((span.fore + span.hind - span.side * 2) * i) / 8) * size;
+        return { x: x + Math.cos(heading) * along, z: z - Math.sin(heading) * along };
+      });
+    let into = 0;
+    let looks = 0;
+    for (let frame = 0; frame < 60 * 240; frame++) {
+      herds.update(1 / 60, player);
+      if (frame < 600 || frame % 30) continue;
+      looks++;
+      // The grown ones: the young are smaller than this has them.
+      const backs = herds
+        .getState()
+        [index].animals.slice(smallest.young ?? 0)
+        .map(back);
+      const touching = backs.some((one, i) =>
+        backs.some(
+          (other, j) =>
+            j > i && one.some(a => other.some(b => Math.hypot(a.x - b.x, a.z - b.z) < span.side * size * 1.3)),
+        ),
+      );
+      if (touching) into++;
+    }
+    assert.ok(into < looks * 0.02, `${kind}s stand in one another in ${into} of ${looks} looks`);
+  }
+});
+
+test('the ducklings stand beside the duck when it stops, not in it', () => {
+  const wildlife = createWildlife(new THREE.Scene());
+  const first = wildlife.getState().places.ducks[0];
+  const player = { x: first.x + 40, z: first.z, vx: 0, vz: 0, speed: 0 };
+  for (let frame = 0; frame < 60 * 60; frame++) {
+    wildlife.update(1 / 60, player, 0);
+    if (frame % 30) continue;
+    const { ducks } = wildlife.getState().places;
+    for (let i = 0; i < ducks.length; i++) {
+      for (let j = i + 1; j < ducks.length; j++) {
+        const apart = Math.hypot(ducks[i].x - ducks[j].x, ducks[i].z - ducks[j].z);
+        assert.ok(apart > (i ? 0.6 : 0.75), `ducks ${i} and ${j} are ${apart.toFixed(2)} m apart`);
+      }
+    }
+  }
+});

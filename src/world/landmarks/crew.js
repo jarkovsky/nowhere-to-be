@@ -9,6 +9,7 @@
 // and the machines stop when the car comes near.
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../../core/math.js';
+import { turnWheel } from '../../core/standing.js';
 import { chassisPose } from '../../core/suspension.js';
 import { OUTER_ROAD, ROAD_CREW } from '../layout.js';
 import { headingOf } from '../path.js';
@@ -465,7 +466,7 @@ export function buildRoadCrew(scene) {
       else if (high - low <= 6) rolled.p = damp(rolled.p, low - 3, 1, dt);
       else if (!rolled.held) {
         rolled.p = clamp(rolled.p + rolled.way * ROLLING * dt, low, high);
-        rolling.drum.rotation.x -= (rolled.way * ROLLING * dt) / 0.75;
+        for (const each of rolling.wheels) turnWheel(each.node, rolled.way * ROLLING * dt, each.radius);
         if (rolled.p >= high || rolled.p <= low) {
           rolled.way = -rolled.way;
           rolled.wait = 1.5;
@@ -586,7 +587,7 @@ export function buildRoadCrew(scene) {
       place();
       lorry.bed.rotation.x = wagon.bed;
       // The wheels turn as far as the lorry has gone.
-      for (const axle of lorry.axles) axle.spin.rotation.x -= (wagon.speed * dt) / lorry.radius;
+      for (const axle of lorry.axles) turnWheel(axle.spin, wagon.speed * dt, lorry.radius);
       colliders.length = 0;
       colliders.push(
         ...circles(machine.hits, poses.paver),

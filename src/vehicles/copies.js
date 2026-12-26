@@ -4,11 +4,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { angleDelta, clamp, damp } from '../core/math.js';
+import { turnWheel } from '../core/standing.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose, layoutOf, settleWheels } from '../core/suspension.js';
 import { createTrailerState, hangTrailer } from '../core/trailer.js';
 import { drivingHeight } from '../world/terrain.js';
 import { createCar } from './car.js';
+import { FAR_GLASS, farPanes, glassMaterial } from './modelled.js';
 
 const flat = () => 0;
 const box = new THREE.Box3();
@@ -65,7 +67,7 @@ export function poseCopy(copy, { x, z, heading, speed }, dt, settle) {
   const angle = steer(copy.steering, heading, speed, dt);
   for (const wheel of car.wheels) {
     wheel.pivot.rotation.y = wheel.front ? angle : 0;
-    wheel.spin.rotation.x -= (speed * dt) / wheel.radius;
+    turnWheel(wheel.spin, speed * dt, wheel.radius);
   }
   if (settle) settleWheels(car, surface);
   else car.root.updateMatrixWorld();
@@ -108,6 +110,55 @@ export function createCopies(scene) {
     car.towed.updateMatrixWorld(true);
   }
 
+  /**
+   * A vehicle as one merged geometry, standing as it parks, its origin under its middle; with `far`
+   * its far shape, or null for a vehicle that has none. A model's windows are a geometry of their
+   * own near to, as the sky shows in them, and part of the far shape in the colour they then have.
+   */
+  function statue(vehicle, color, far) {
+    const copy = idle();
+    dress(copy, vehicle, color);
+    if (far && !copy.car.spec.far) return null;
+    standStill(copy);
+    copy.car.setFar(far);
+    const pieces = [];
+    const windows = [];
+    const add = mesh => {
+      // What only casts a shadow is no part of what is seen.
+      if (!mesh.isMesh || !mesh.material.colorWrite) return;
+      const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      for (const name of Object.keys(geometry.attributes)) {
+        if (name !== 'position' && name !== 'normal' && name !== 'color') geometry.deleteAttribute(name);
+      }
+      // Parts painted with a material's colour take it on as theirs, shaded by their own if they have one.
+      const isGlass = mesh.material === glassMaterial;
+      if (isGlass && far) geometry.setAttribute('position', farPanes(geometry).attributes.position);
+      const { r, g, b } = isGlass && far ? FAR_GLASS : mesh.material.color;
+      if (!mesh.material.vertexColors || !geometry.attributes.color || (isGlass && far)) {
+        const colors = new Float32Array(geometry.attributes.position.count * 3);
+        for (let i = 0; i < colors.length; i += 3) colors.set([r, g, b], i);
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      } else if (r !== 1 || g !== 1 || b !== 1) {
+        const colors = geometry.attributes.color;
+        for (let i = 0; i < colors.count; i++) {
+          colors.setXYZ(i, colors.getX(i) * r, colors.getY(i) * g, colors.getZ(i) * b);
+        }
+      }
+      (isGlass && !far ? windows : pieces).push(geometry.applyMatrix4(mesh.matrixWorld));
+    };
+    copy.car.root.traverseVisible(add);
+    copy.car.towed.traverseVisible(add);
+    copy.car.setFar(false);
+    const geometry = mergeGeometries(pieces);
+    geometry.computeBoundingSphere();
+    // A model is lit by the normals it carries, and whatever draws it needs to know.
+    geometry.userData = {
+      smooth: Boolean(copy.car.spec.model),
+      glass: windows.length ? mergeGeometries(windows) : null,
+    };
+    return geometry;
+  }
+
   return {
     /**
      * How big a vehicle is: from its middle to its nose and to its tail (the trailer's), half
@@ -121,7 +172,8 @@ export function createCopies(scene) {
       standStill(copy);
       box.makeEmpty();
       const add = mesh => {
-        if (!mesh.isMesh) return;
+        // What only casts a shadow is no part of what is seen.
+        if (!mesh.isMesh || !mesh.material.colorWrite) return;
         mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
         box.union(part.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld));
       };
@@ -141,40 +193,17 @@ export function createCopies(scene) {
       return size;
     },
 
-    /** The vehicle as one merged geometry, standing as it parks, its origin under its middle. */
-    statueOf(vehicle, color) {
+    /**
+     * The vehicle as one merged geometry, standing as it parks, its origin under its middle. A
+     * modelled vehicle's is `smooth` (in its `userData`), to be lit by its own normals, its
+     * windows apart from it as `glass`, and with `far` it is the far shape of one, windows and
+     * all, for when it is a long way off; any other has the one.
+     */
+    statueOf(vehicle, color, far = false) {
       const key = `${vehicle}|${color}`;
-      if (statues.has(key)) return statues.get(key);
-      const copy = idle();
-      dress(copy, vehicle, color);
-      standStill(copy);
-      const pieces = [];
-      const add = mesh => {
-        if (!mesh.isMesh) return;
-        const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-        for (const name of Object.keys(geometry.attributes)) {
-          if (name !== 'position' && name !== 'normal' && name !== 'color') geometry.deleteAttribute(name);
-        }
-        // Parts painted with a material's colour take it on as theirs, shaded by their own if they have one.
-        const { r, g, b } = mesh.material.color;
-        if (!mesh.material.vertexColors || !geometry.attributes.color) {
-          const colors = new Float32Array(geometry.attributes.position.count * 3);
-          for (let i = 0; i < colors.length; i += 3) colors.set([r, g, b], i);
-          geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        } else if (r !== 1 || g !== 1 || b !== 1) {
-          const colors = geometry.attributes.color;
-          for (let i = 0; i < colors.count; i++) {
-            colors.setXYZ(i, colors.getX(i) * r, colors.getY(i) * g, colors.getZ(i) * b);
-          }
-        }
-        pieces.push(geometry.applyMatrix4(mesh.matrixWorld));
-      };
-      copy.car.root.traverseVisible(add);
-      copy.car.towed.traverseVisible(add);
-      const geometry = mergeGeometries(pieces);
-      geometry.computeBoundingSphere();
-      statues.set(key, geometry);
-      return geometry;
+      if (!statues.has(key)) statues.set(key, [statue(vehicle, color, false), statue(vehicle, color, true)]);
+      const [whole, distant] = statues.get(key);
+      return far ? (distant ?? whole) : whole;
     },
 
     /** A full copy dressed as `vehicle`, in the scene, to drive. */

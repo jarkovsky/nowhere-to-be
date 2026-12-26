@@ -2,7 +2,21 @@
 import * as THREE from 'three';
 import { WINDMILL } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder } from '../build.js';
+import { PartsBuilder, localFrame } from '../build.js';
+import {
+  Faces,
+  STONE,
+  WINDOWS,
+  addDoor,
+  addRoundFooting,
+  addWallLamp,
+  addWindow,
+  drumGeometry,
+  shadeByHeight,
+} from './house.js';
+
+const WALL = '#ece4d0';
+const GREEN = '#5b6f62';
 
 // The sails face the middle of the valley.
 const FACING = Math.atan2(-WINDMILL.x, -WINDMILL.z);
@@ -16,17 +30,42 @@ export function buildWindmill(scene, obstacles) {
   scene.add(root);
 
   const body = new PartsBuilder();
-  body.add(new THREE.CylinderGeometry(2.3, 3.4, 9.5, 8), '#ece4d0', { y: 4.6 });
-  body.add(new THREE.CylinderGeometry(3.6, 3.6, 0.5, 8), '#9a978a', { y: 0.1 });
-  body.add(new THREE.CylinderGeometry(2.55, 2.55, 0.35, 8), '#7c5a44', { y: 9.4 });
-  body.add(new THREE.ConeGeometry(2.6, 2.8, 8), '#7c5a44', { y: 10.9 });
-  body.box(1.2, 2.1, 0.3, '#5b6f62', { y: 1.05, z: 3.3 }); // door
-  for (const [ly, lz] of [
-    [4.2, 2.95],
-    [7, 2.55],
-  ]) {
-    body.box(0.8, 0.9, 0.2, '#e8cf8a', { y: ly, z: lz }); // windows
-  }
+  // The tower has eight flat sides, one of them under the sails, and leans in as it rises. It is
+  // darker towards the ground and under the cap, and stands on a course of stone.
+  const TOP = 9.35;
+  const [FOOT, HEAD] = [3.4, 2.3];
+  body.add(drumGeometry(HEAD, FOOT, 0, TOP, 8), WALL);
+  addRoundFooting(
+    body,
+    { at: (lx, ly, lz) => ({ x: lx, y: ly, z: lz }), local: localFrame(x, z, FACING) },
+    { radius: 3.62, height: 0.35 },
+  );
+  const turned = { ry: Math.PI / 8 };
+  body.add(new THREE.CylinderGeometry(2.55, 2.55, 0.35, 8), '#7c5a44', { y: 9.4, ...turned });
+  const cap = shadeByHeight(new THREE.ConeGeometry(2.6, 2.8, 8), [
+    [-1.4, 0.78],
+    [1.4, 1.06],
+  ]);
+  body.add(cap, '#7c5a44', { y: 10.9, ...turned });
+  /** A place on the side of the tower that faces `turn` round from the sails, `h` up it, leaning as the wall does. */
+  const flat = Math.cos(Math.PI / 8);
+  const lean = Math.atan2((FOOT - HEAD) * flat, TOP);
+  const on = (turn, h) => {
+    const reach = (FOOT + ((HEAD - FOOT) * h) / TOP) * flat;
+    return { x: Math.sin(turn) * reach, y: h, z: Math.cos(turn) * reach, ry: turn, rx: -lean };
+  };
+  // The door, up two steps, and a window on each floor above it and at the back.
+  addDoor(body, on(0, 0.35), { width: 1.1, height: 2.05, color: GREEN, frame: GREEN, step: null });
+  const steps = new Faces();
+  steps.box([-0.89, -0.3, 3.5], [0.89, 0.17, 3.95], STONE, { shade: h => (h < 0 ? 0.7 : 1) });
+  steps.box([-0.85, -0.3, 3.2], [0.85, 0.33, 3.65], STONE, { shade: h => (h < 0 ? 0.7 : 1) });
+  body.add(steps.geometry(), null);
+  const style = { ...WINDOWS.farmhouse, frame: GREEN, sill: GREEN };
+  addWindow(body, on(0, 4.3), { width: 0.8, height: 0.95, style, lit: true });
+  addWindow(body, on(0, 7.1), { width: 0.7, height: 0.85, style });
+  addWindow(body, on(Math.PI, 2.6), { width: 0.8, height: 0.95, style });
+  addWindow(body, on(Math.PI, 5.8), { width: 0.7, height: 0.85, style });
+  addWallLamp(body, on(0, 2.75));
   body.add(new THREE.CylinderGeometry(0.35, 0.35, 1.4, 8), '#5d4a39', { y: 9.8, z: 2.6, rx: Math.PI / 2 }); // axle
   root.add(body.mesh());
 

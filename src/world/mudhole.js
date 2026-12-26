@@ -7,8 +7,8 @@ import { createRandom, valueNoise } from '../core/math.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import { HITCH, ROPE, createTow, helping, isTowed, stepTow } from '../core/tow.js';
-import { vehicleParts } from '../vehicles/car.js';
-import { PartsBuilder, flatMaterial } from './build.js';
+import { tractorAtWork } from '../vehicles/car.js';
+import { PartsBuilder } from './build.js';
 import { wetsWithGround } from './detail.js';
 import { FARM, MUD_HOLE, ROAD, ROAD_HALF_WIDTH, TRACKS } from './layout.js';
 import { drivingHeight, isDriveable, terrainHeight } from './terrain.js';
@@ -159,7 +159,11 @@ function splashGeometry() {
 /** The tractor's wheels on one axle, which turn together, or one wheel on its own. */
 function axle(wheels) {
   const parts = new PartsBuilder();
-  for (const { x, radius, width = 0.4 } of wheels) {
+  for (const { x, radius, width = 0.4, shape } of wheels) {
+    if (shape) {
+      parts.add(shape, null, { x });
+      continue;
+    }
     parts.add(new THREE.CylinderGeometry(radius, radius, width, 12), RUBBER, { x, rz: Math.PI / 2 });
     parts.add(new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width + 0.02, 10), '#e8e2d2', {
       x,
@@ -183,11 +187,10 @@ function axle(wheels) {
 
 /** The farm's tractor: the garage's tractor in red, with a drawbar for the rope behind. */
 export function buildTractor() {
-  const { painted, trim, spec } = vehicleParts('tractor');
-  trim.box(0.2, 0.15, 1.18, '#6b706b', { y: HITCH_HEIGHT - 0.05, z: HITCH - 0.51 }); // drawbar, its end in the hook
-  trim.box(0.34, 0.2, 0.2, '#3a3f3a', { y: HITCH_HEIGHT, z: HITCH }); // the hook
-  const root = new THREE.Group();
-  root.add(painted.mesh({ material: flatMaterial(PAINT) }), trim.mesh());
+  const { root, spec } = tractorAtWork(PAINT, trim => {
+    trim.box(0.2, 0.15, 1.18, '#6b706b', { y: HITCH_HEIGHT - 0.05, z: HITCH - 0.51 }); // drawbar, its end in the hook
+    trim.box(0.34, 0.2, 0.2, '#3a3f3a', { y: HITCH_HEIGHT, z: HITCH }); // the hook
+  });
   const axles = [];
   const steered = [];
   for (const z of new Set(spec.wheels.map(wheel => wheel.z))) {
@@ -257,7 +260,7 @@ export function createRope(scene, color = '#f2b233', thickness = 0.13) {
 
 /**
  * `obstacles` is the index of things the car bumps into, which the tractor drives round too.
- * `onToot` plays the tractor's horn.
+ * `onToot(x, z)` plays the tractor's horn.
  */
 export function createMudHole(scene, { obstacles, onToot }) {
   const tow = createTow({
@@ -436,7 +439,7 @@ export function createMudHole(scene, { obstacles, onToot }) {
       if (body.trailer) Object.assign(trailer, { x: body.trailer.x, z: body.trailer.z, heading: body.trailer.heading });
       for (const event of tow.events) {
         if (event !== 'toot') continue;
-        onToot?.();
+        onToot?.(tractor.root.position.x, tractor.root.position.z);
         puff(2.2);
       }
       if (!near) {

@@ -32,6 +32,7 @@ import { desertTakes } from './sand.js';
 import { WINTER_TINTS } from './snow.js';
 import { PartsBuilder, tintable } from './build.js';
 import { foliageMaterial } from './detail.js';
+import { groundColorAt, groundColors } from './groundcolor.js';
 import { growsTall } from './trample.js';
 import { compiled } from './compiled.js';
 import { mostWithin } from './scatter.js';
@@ -64,9 +65,10 @@ const PATCH = 8;
  * Grows the clumps of one patch, drawing its numbers from `random`: calls `add(matrix, color)`
  * for each clump that stands, and `stands(x, z)` wherever one is tall enough to be laid over.
  * `data` holds the patch at `at`: its middle (x, z), its hue, radius, stretch, turn and ragged
- * edge, and how many clumps are tried.
+ * edge, and how many clumps are tried. `ground` is the ground's colours (see groundColors), which
+ * the clumps take on; without it they are left uncoloured, for when only their places are wanted.
  */
-function growClumps(data, at, random, add, stands) {
+function growClumps(data, at, random, add, stands, ground = null) {
   const [cx, cz, hue, radius, stretch, turn, ragged, count] = data.subarray(at, at + PATCH);
   for (let k = 0; k < count; k++) {
     // Thicker and taller towards the middle, with a ragged edge.
@@ -84,20 +86,30 @@ function growClumps(data, at, random, add, stands) {
     dummy.rotation.set(0, random() * 6.3, 0);
     const width = 1 + random() * 0.5;
     dummy.scale.set(width, height * (0.8 + random() * 0.4), width);
+    if (ground) {
+      // It leans with the slope it stands on, so that the light falls on it as on the ground there.
+      slope.set(
+        terrainHeight(x - 1, z) - terrainHeight(x + 1, z),
+        2,
+        terrainHeight(x, z - 1) - terrainHeight(x, z + 1),
+      );
+      dummy.quaternion.premultiply(leaning.setFromUnitVectors(UP, slope.normalize()));
+    }
     dummy.updateMatrix();
-    // Most clumps have gone over to seed, golden, among a few still olive green.
+    // A clump is the colour of the ground it stands on, so that it is the same meadow grown
+    // taller. Most have gone over to seed, paler and more golden, among a few still green.
     const golden = random() < 0.6 + hue;
-    color.setHSL(
-      golden ? 0.09 + random() * 0.03 : 0.17 - hue * 0.05 + random() * 0.03,
-      golden ? 0.55 : 0.36 + random() * 0.1,
-      golden ? 0.44 + random() * 0.08 : 0.3 + random() * 0.08,
-    );
-    // In the winter the clumps are frosted pale blue.
+    const [shift, , light] = [random(), golden ? 0 : random(), random()];
+    if (ground) {
+      groundColorAt(ground, x, z, color);
+      color.lerp(golden ? SEED : GREEN, 0.14 + 0.14 * shift).multiplyScalar(0.94 + 0.12 * light);
+    }
+    // In the winter the clumps are frosted, a little bluer than the snow they stand in.
     const winter = winterness(x, z);
     if (winter > 0) {
       const [h, s, l, dh, ds, dl] = WINTER_TINTS.grass;
       const spread = (hue - 0.2) * 5;
-      color.lerp(frost.setHSL(h + spread * dh, s + spread * ds, l + spread * dl), winter);
+      color.lerp(frost.setHSL(h + spread * dh, s + spread * ds, l + spread * dl), winter * 0.25);
     }
     // None grows in the crops or the desert. It is left out once its numbers are drawn, so leaving
     // it out moves nothing placed after it.
@@ -107,7 +119,13 @@ function growClumps(data, at, random, add, stands) {
 
 const dummy = new THREE.Object3D();
 const color = new THREE.Color();
+const UP = new THREE.Vector3(0, 1, 0);
+const slope = new THREE.Vector3();
+const leaning = new THREE.Quaternion();
 const frost = new THREE.Color();
+/** What a clump gone to seed leans towards, and one still green. */
+const SEED = new THREE.Color('#e3ca6e');
+const GREEN = new THREE.Color('#7a9c44');
 
 /**
  * Finds the patches of long grass: a few metres to ten across, in some meadows and along the
@@ -184,6 +202,7 @@ function growPatch({ data, seeds }, index) {
       colors.push(tint.r, tint.g, tint.b);
     },
     (x, z) => growsTall(x, z, 1),
+    groundColors(),
   );
   return { matrices: Float32Array.from(matrices), colors: Float32Array.from(colors) };
 }
@@ -196,9 +215,9 @@ function growPatch({ data, seeds }, index) {
 export function addLongGrass(scatter, found = compiled?.longGrass ?? findLongGrass()) {
   const { data } = found;
   scatter.addPatches({
-    geometry: tintable(grassClumpGeometry()),
+    geometry: tintable(grassClumpGeometry(0.8)),
     near: LONG_GRASS_RANGE,
-    material: foliageMaterial('grass', LONG_GRASS_RANGE),
+    material: foliageMaterial('meadow', LONG_GRASS_RANGE),
     count: data.length / PATCH,
     most: found.most,
     // A clump is at most half as wide again as its shape.
@@ -213,8 +232,13 @@ export function addLongGrass(scatter, found = compiled?.longGrass ?? findLongGra
   });
 }
 
-/** One clump of long grass: seven flat blades leaning out from the middle, each with a face on both sides. */
-export function grassClumpGeometry() {
+/**
+ * One clump of long grass: seven flat blades leaning out from the middle, each with a face on both
+ * sides. With `level` more than 0, the blades are lit less by the way each faces and more as the
+ * ground they stand on is (wholly so at 1), as the meadow's grass is (see grass.js), so that a
+ * clump is as bright as the grass round it.
+ */
+export function grassClumpGeometry(level = 0) {
   const blades = new PartsBuilder();
   for (let k = 0; k < 7; k++) {
     const height = 0.7 + ((k * 0.37) % 1) * 0.5;
@@ -234,5 +258,16 @@ export function grassClumpGeometry() {
       });
     }
   }
-  return blades.geometry();
+  const geometry = blades.geometry();
+  if (level > 0) {
+    const { normal } = geometry.attributes;
+    const faces = new THREE.Vector3();
+    for (let i = 0; i < normal.count; i++) {
+      faces.fromBufferAttribute(normal, i).multiplyScalar(1 - level);
+      faces.y += level;
+      faces.normalize();
+      normal.setXYZ(i, faces.x, faces.y, faces.z);
+    }
+  }
+  return geometry;
 }

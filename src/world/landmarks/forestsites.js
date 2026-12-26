@@ -13,6 +13,7 @@ import { FOREST_RAILS } from '../forest.js';
 import { PartsBuilder, createSmoke, gableEnds, gableRoof, vertexColorMaterial } from '../build.js';
 import { BEVEL, wipers } from '../../vehicles/car.js';
 import { createVehicle } from '../../vehicles/traffic.js';
+import { traveller } from '../../vehicles/modelledtraveller.js';
 import { buildLog, layLog, logCircles } from '../fallentree.js';
 import { rockOf } from '../critterparts.js';
 import { rockBase } from '../critterplaces.js';
@@ -38,6 +39,8 @@ const inYard = (degrees, r) => {
 
 /** The forester's pickup: dark green, with a load of firewood in its bed. */
 function foresterPickup() {
+  const made = traveller('pickup', { paint: '#3f5a44' });
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const paint = '#3f5a44';
   const dark = '#2f4434';

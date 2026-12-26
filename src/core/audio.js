@@ -1,21 +1,31 @@
-// Every sound is a recording: the music, the nature sounds under it (nature.js), and the engine,
-// horns, animal calls, rain, tyres, splashes, bumps, rotors and wind (recorded.js). Each of the
-// last plays a synthesised stand-in, made here with Web Audio, until its file has loaded. Only the
-// first responders' sirens (siren.js) and the icebreaker (shipsound.js) are always synthesised.
+// Every sound is a recording: the music, the nature sounds under it (nature.js), the engines,
+// horns, animal calls, rain, tyres, splashes, bumps, rotors and wind (recorded.js), and what works
+// or passes in the world (placed.js). One whose file has not loaded yet waits for it in silence.
+// Only the first responders' sirens (siren.js) and the icebreaker (shipsound.js) are synthesised.
+// Everything is heard in the place the car is in and leaves through a limiter (space.js).
 import { createMusic } from './music.js';
 import { createLibrary, createNature } from './nature.js';
+import { createPlaced } from './placed.js';
 import { createShipSound } from './shipsound.js';
 import { createSiren, passingShare } from './siren.js';
+import { createLimiter, createSpace, echoPlace, echoSend, placeSound } from './space.js';
 import {
+  EARLY_FILES,
+  ENGINE_LIFT,
+  ENGINE_SET,
   PROMPT_FILES,
   RAIN_FILE,
   ROTOR_FILES,
   TYRE_FILES,
   WIND_FILES,
   createRecordings,
+  engineBody,
   engineCutoff,
+  engineFiles,
+  engineLoad,
   engineLoudness,
   engineMix,
+  engineSet,
   engineVolume,
   rainVolume,
   rotorGain,
@@ -39,21 +49,19 @@ export function engineRpm(speed, throttle) {
   return (gear === 0 ? 1000 : 1500) + t * 2300 + throttle * 250;
 }
 
-/**
- * The soft sound under the tyres on each surface until its recorded loop has loaded: muffled noise,
- * plus bubbles in water and an occasional crunch on leaves. Snow only hushes: it lies over the whole
- * of the winter, and a crunch every moment there would never let up.
- */
-const SURFACE_BEDS = {
-  water: { cutoff: 700, gain: 0.035, bubbles: 1 },
-  puddle: { cutoff: 900, gain: 0.02, bubbles: 0.5 },
-  mud: { cutoff: 420, gain: 0.03, bubbles: 0.8 },
-  snow: { cutoff: 1200, gain: 0.005, bubbles: 0 },
-  leaves: { cutoff: 2400, gain: 0.004, bubbles: 0 },
-  sand: { cutoff: 1400, gain: 0.005, bubbles: 0 },
-  // Stalks brushing along the car, a soft hush.
-  crop: { cutoff: 2600, gain: 0.008, bubbles: 0 },
-};
+/** How long after the game starts the first of the `EARLY_FILES` is fetched, and how long after each the next, in seconds. */
+const EARLY_AFTER = 1.5;
+const EARLY_EVERY = 0.9;
+/** How far off, and to which side, a call or a toot is heard when nobody says where it came from. */
+const SOMEWHERE = { gain: 1, cutoff: Infinity };
+/** How far off the other travellers' toots and the animals' calls can be heard, in metres. */
+const CALL_REACH = 160;
+/** The distance their loudness was set to be heard from, and how much louder they may be from nearer. */
+const CALL_FROM = 25;
+const CLOSER = 1.3;
+/** How bright a rotor is with nothing said of where it is, as a low-pass cutoff in hertz. */
+const SKY_BRIGHT = 9900;
+const HERE = { x: 0, z: 0, yaw: 0 };
 
 /** How far off a pitch or a loudness may be, as a part of it, without being heard: a few hundredths of a semitone. */
 const UNHEARD = 0.002;
@@ -62,40 +70,43 @@ const UNHEARD = 0.002;
 export function createAudio(woken = null) {
   let context;
   let master;
-  let echoSend;
-  let engine;
-  let windGain;
-  let rainGain;
-  let stormGain;
-  let bed;
-  let rotor;
+  let space;
+  let placed;
+  let library;
   let music;
   let nature;
   let siren;
   let farSiren;
   let ship;
   let recorded;
-  let recordedEngine;
+  // The engine that is sounding, and the one that was, fading out.
+  let recordedEngine = null;
+  let oldEngine = null;
+  let engineSend;
   let rainLoop;
   let tyreLoops;
   let rotorLoops;
+  // The rotor's way out, which places it in the sky.
+  let rotorTone;
+  let rotorPan = null;
   let breezeLoop;
   let blizzardLoop;
   let tyreName = null;
-  // Whether the recorded loop under the tyres was playing last frame, which silences the bubbles and crackles.
-  let rolling = false;
-  let noise;
   let enabled = true;
   // The music can be turned off on its own, leaving every other sound on.
   let musicOn = true;
   let enginePitch = 1;
   let engineDiesel = 0;
+  let engineKind = ENGINE_SET;
   let surface = 'grass';
   let surfacePace = 0;
-  let nextCrackle = 0;
-  let nextBubble = 0;
+  // Where the world's sounds are heard from, the last the game said: the camera.
+  let listener = null;
+  // The files still to fetch ahead, and when the next goes.
+  let early = [];
+  let earlyAt = Infinity;
   // Where each parameter was last sent gliding to, and with what time constant.
-  const gliding = new Map();
+  const gliding = new WeakMap();
 
   /**
    * Glides a parameter towards `value` from `start`, as setTargetAtTime does, unless it is already
@@ -112,44 +123,24 @@ export function createAudio(woken = null) {
     param.setTargetAtTime(value, start, timeConstant);
   }
 
-  function noiseSource(filterType, frequency, gainValue) {
-    const source = context.createBufferSource();
-    source.buffer = noise;
-    source.loop = true;
-    const filter = context.createBiquadFilter();
-    filter.type = filterType;
-    filter.frequency.value = frequency;
-    const gain = context.createGain();
-    gain.gain.value = gainValue;
-    source.connect(filter).connect(gain).connect(master);
-    source.start();
-    return gain;
-  }
-
   function initialise() {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) throw new Error('Web Audio is not available');
     context = woken ?? new AudioContext();
     master = context.createGain();
     master.gain.value = 0;
-    master.connect(context.destination);
-
-    // A feedback delay gives the horn its echo inside the tunnel.
-    const delay = context.createDelay(1);
-    delay.delayTime.value = 0.23;
-    const feedback = context.createGain();
-    feedback.gain.value = 0.42;
-    echoSend = context.createGain();
-    echoSend.gain.value = 0;
-    echoSend.connect(delay).connect(feedback).connect(delay);
-    delay.connect(master);
-    siren = createSiren(context, master, delay);
+    // Everything leaves through the limiter: the loudest moment never clips.
+    master.connect(createLimiter(context, context.destination).input);
+    // The echo of the place: the tunnel's ring, a wood's soft scatter, the valley's faint return.
+    space = createSpace(context, master);
+    space.prepare();
+    siren = createSiren(context, master, space.bus);
     farSiren = createSiren(context, master);
 
-    noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+    const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    // Brown noise: deep and soft, the raw material for the engine and the water.
+    // Brown noise: deep and soft, the raw material for the ice and the hull.
     const rumble = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
     const deep = rumble.getChannelData(0);
     let last = 0;
@@ -158,164 +149,71 @@ export function createAudio(woken = null) {
       deep[i] = last * 3.5;
     }
     ship = createShipSound(context, master, { deep: rumble, noise });
-    const loop = buffer => {
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-      source.start(0, Math.random() * 2);
-      return source;
-    };
 
-    // The engine. Combustion is a train of noisy thumps, so deep noise is
-    // pulsed at the firing frequency and muffled by the exhaust, with a soft
-    // low tone underneath for body. Nothing in it is a bright, steady pitch.
-    const pulses = context.createOscillator();
-    const thump = Float32Array.from([0, 1, 0.8, 0.55, 0.35, 0.2, 0.1]);
-    pulses.setPeriodicWave(context.createPeriodicWave(thump, new Float32Array(thump.length)));
-    const combustion = context.createGain();
-    combustion.gain.value = 0.45;
-    const pulseDepth = context.createGain();
-    pulseDepth.gain.value = 0.16;
-    pulses.connect(pulseDepth).connect(combustion.gain);
-    const exhaust = context.createBiquadFilter();
-    exhaust.type = 'lowpass';
-    exhaust.Q.value = 0.5;
-    const muffler = context.createBiquadFilter();
-    muffler.type = 'lowpass';
-    muffler.frequency.value = 1000;
-    muffler.Q.value = 0.3;
-    // Laptop and phone speakers can't play the deepest rumble; cutting it keeps the growl audible without a boom.
-    const trim = context.createBiquadFilter();
-    trim.type = 'highpass';
-    trim.frequency.value = 75;
-    loop(rumble).connect(combustion).connect(exhaust).connect(muffler).connect(trim);
-    const body = context.createOscillator();
-    body.type = 'triangle';
-    const bodyGain = context.createGain();
-    bodyGain.gain.value = 0.22;
-    body.connect(bodyGain).connect(muffler);
-    const volume = context.createGain();
-    volume.gain.value = 0;
-    trim.connect(volume).connect(master);
-    pulses.start();
-    body.start();
-    engine = { pulses, body, exhaust, muffler, pulseDepth, volume };
-
-    // The tyres in water, snow and leaves: muffled noise whose level and tone follow the surface.
-    const bedFilter = context.createBiquadFilter();
-    bedFilter.type = 'lowpass';
-    bedFilter.Q.value = 0.4;
-    const bedTrim = context.createBiquadFilter();
-    bedTrim.type = 'highpass';
-    bedTrim.frequency.value = 120;
-    const bedGain = context.createGain();
-    bedGain.gain.value = 0;
-    loop(rumble).connect(bedFilter).connect(bedTrim).connect(bedGain).connect(master);
-    bed = { filter: bedFilter, gain: bedGain };
-
-    // The helicopter: deep noise chopped into thumps at the blade rate.
-    const beat = context.createOscillator();
-    beat.setPeriodicWave(context.createPeriodicWave(thump, new Float32Array(thump.length)));
-    const chop = context.createGain();
-    chop.gain.value = 0;
-    const chopDepth = context.createGain();
-    chopDepth.gain.value = 0.5;
-    beat.connect(chopDepth).connect(chop.gain);
-    const rotorFilter = context.createBiquadFilter();
-    rotorFilter.type = 'lowpass';
-    rotorFilter.frequency.value = 420;
-    const rotorTrim = context.createBiquadFilter();
-    rotorTrim.type = 'highpass';
-    rotorTrim.frequency.value = 70;
-    const rotorGain = context.createGain();
-    rotorGain.gain.value = 0;
-    loop(rumble).connect(chop).connect(rotorFilter).connect(rotorTrim).connect(rotorGain).connect(master);
-    beat.start();
-    rotor = { beat, gain: rotorGain };
-
-    windGain = noiseSource('lowpass', 260, 0);
-    rainGain = noiseSource('highpass', 2400, 0);
-    stormGain = noiseSource('lowpass', 520, 0);
     music = createMusic(context, master);
-    const library = createLibrary(context);
+    library = createLibrary(context);
     nature = createNature(context, master, { library });
     recorded = createRecordings(context, master, library);
+    placed = createPlaced(context, master, library);
     for (const name of PROMPT_FILES) library.want(name);
-    recordedEngine = recorded.engine();
+    // The engine's part in the echo of the place.
+    engineSend = context.createGain();
+    engineSend.gain.value = 0;
+    engineSend.connect(space.bus);
+    startEngine();
     breezeLoop = recorded.loop(WIND_FILES.breeze);
     blizzardLoop = recorded.loop(WIND_FILES.blizzard);
     rainLoop = recorded.loop(RAIN_FILE);
     tyreLoops = Object.fromEntries(Object.entries(TYRE_FILES).map(([name, file]) => [name, recorded.loop(file)]));
-    rotorLoops = Object.fromEntries(Object.entries(ROTOR_FILES).map(([name, file]) => [name, recorded.loop(file)]));
+    rotorTone = context.createBiquadFilter();
+    rotorTone.type = 'lowpass';
+    rotorTone.Q.value = 0.5;
+    rotorTone.frequency.value = SKY_BRIGHT;
+    if (context.createStereoPanner) {
+      rotorPan = context.createStereoPanner();
+      rotorTone.connect(rotorPan).connect(master);
+    } else rotorTone.connect(master);
+    rotorLoops = Object.fromEntries(
+      Object.entries(ROTOR_FILES).map(([name, file]) => [name, recorded.loop(file, rotorTone)]),
+    );
+  }
+
+  /** The engine of the vehicle chosen, in place of the one that was: that one fades and lets its recordings go. */
+  function startEngine() {
+    if (recordedEngine?.set === engineKind) return;
+    if (recordedEngine) {
+      oldEngine?.engine.stop(engineFiles(engineKind));
+      oldEngine = { engine: recordedEngine, until: context.currentTime + 0.6 };
+      glide(recordedEngine.volume, 0, context.currentTime, 0.12);
+    }
+    recordedEngine = recorded.engine(engineKind);
+    recordedEngine.out.connect(engineSend);
+  }
+
+  /**
+   * How a sound at (x, z) sits for the listener, or somewhere off to one side if nobody knows
+   * where it is. With `from`, its loudness is against the distance it was set to be heard from:
+   * as loud as ever from there, a little louder from nearer and quieter from further.
+   */
+  function whereabouts(x, z, reach, from = 0) {
+    if (!listener || !Number.isFinite(x) || !Number.isFinite(z))
+      return { ...SOMEWHERE, pan: (Math.random() - 0.5) * 0.9 };
+    const where = placeSound(listener, x, z, reach);
+    if (from > 0) where.gain = Math.min(CLOSER, where.gain / placeSound(HERE, 0, from, reach).gain);
+    return where;
+  }
+
+  /** The echo of the place for a `kind` of sound that is about to play: { node, level }, or null where there is none. */
+  function echo(kind, place = space.place) {
+    const level = echoSend(place, kind);
+    if (level <= 0) return null;
+    space.touch(context.currentTime, 4);
+    return { node: space.bus, level };
   }
 
   async function ready() {
     if (!context) initialise();
     if (context.state !== 'running') await context.resume();
-  }
-
-  /** A short enveloped tone. `end` slides the pitch. */
-  function tone(frequency, start, duration, { type = 'sine', end = frequency, volume = 0.11, echo = 0 } = {}) {
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, start);
-    oscillator.frequency.exponentialRampToValueAtTime(end, start + duration);
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(volume, start + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-    oscillator.connect(gain).connect(master);
-    if (echo) gain.connect(echoSend);
-    oscillator.start(start);
-    oscillator.stop(start + duration + 0.05);
-    oscillator.onended = () => gain.disconnect();
-  }
-
-  function burst(filterType, frequency, duration, volume) {
-    const source = context.createBufferSource();
-    const filter = context.createBiquadFilter();
-    const gain = context.createGain();
-    source.buffer = noise;
-    filter.type = filterType;
-    filter.frequency.value = frequency;
-    gain.gain.setValueAtTime(volume, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + duration);
-    source.connect(filter).connect(gain).connect(master);
-    source.start(0, Math.random());
-    source.stop(context.currentTime + duration + 0.02);
-    source.onended = () => gain.disconnect();
-  }
-
-  /** A single bubble: a quiet sine that rises quickly in pitch, the way water does. */
-  function bubble(volume) {
-    const start = context.currentTime;
-    const from = 260 + Math.random() * 420;
-    tone(from, start, 0.05 + Math.random() * 0.06, { end: from * (1.8 + Math.random()), volume });
-  }
-
-  /** A long rising and falling wolf howl, with a slight waver. */
-  function howl(start, pitch, volume) {
-    const oscillator = context.createOscillator();
-    const wobble = context.createOscillator();
-    const depth = context.createGain();
-    const gain = context.createGain();
-    oscillator.frequency.setValueAtTime(300 * pitch, start);
-    oscillator.frequency.linearRampToValueAtTime(560 * pitch, start + 0.7);
-    oscillator.frequency.linearRampToValueAtTime(500 * pitch, start + 2);
-    oscillator.frequency.linearRampToValueAtTime(380 * pitch, start + 2.7);
-    wobble.frequency.value = 5;
-    depth.gain.value = 6;
-    wobble.connect(depth).connect(oscillator.frequency);
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(volume, start + 0.35);
-    gain.gain.setValueAtTime(volume, start + 2);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + 2.8);
-    oscillator.connect(gain).connect(master);
-    for (const node of [oscillator, wobble]) {
-      node.start(start);
-      node.stop(start + 2.9);
-    }
-    oscillator.onended = () => gain.disconnect();
   }
 
   const playable = () => enabled && context && context.state === 'running';
@@ -340,6 +238,8 @@ export function createAudio(woken = null) {
         if (!context) initialise();
         if (musicOn) music.start();
         nature.start();
+        early = [...EARLY_FILES];
+        earlyAt = context.currentTime + EARLY_AFTER;
         await ready();
       } catch {
         enabled = false;
@@ -358,19 +258,21 @@ export function createAudio(woken = null) {
       if (value && context) ready().catch(() => {});
     },
 
-    /** A friendly two-note beep, or the lorry's deep air horn, echoing in the tunnel. */
-    horn(inTunnel = false, kind = 'beep') {
+    /**
+     * A friendly two-note beep, or the lorry's deep air horn, ringing in the tunnel. Another's horn
+     * is heard from where it is, (x, z); the car's own, with no place given, from the middle.
+     */
+    horn(inTunnel = false, kind = 'beep', x = null, z = null) {
       if (!playable()) return false;
-      const now = context.currentTime;
-      echoSend.gain.setValueAtTime(inTunnel ? 0.6 : 0, now);
-      if (recorded.horn(kind === 'air' ? 'air' : 'beep', 1, echoSend)) return true;
-      if (kind === 'air') {
-        tone(185, now, 0.75, { type: 'sawtooth', volume: 0.05, echo: 1 });
-        tone(233, now, 0.75, { type: 'sawtooth', volume: 0.05, echo: 1 });
-        return true;
-      }
-      tone(523, now, 0.24, { type: 'triangle', echo: 1 });
-      tone(659, now, 0.24, { type: 'triangle', echo: 1 });
+      const own = x === null;
+      const send = echo('horn', inTunnel ? 'tunnel' : space.place);
+      recorded.horn(
+        kind === 'air' ? 'air' : 'beep',
+        1,
+        send,
+        context.currentTime,
+        own ? null : whereabouts(x, z, CALL_REACH),
+      );
       return true;
     },
 
@@ -378,52 +280,39 @@ export function createAudio(woken = null) {
     sirenHorn: () => Boolean(playable() && siren.press()),
 
     /**
-     * Lower for the lorry's big engine, higher for the racing cars'. 1 is the little off-roader.
-     * A `diesel` from 0 to 1 gives it a slow, muffled chug: its thumps stand out more, the
-     * exhaust is damped further and it is a little quieter.
+     * The engine of the vehicle chosen: `set` names its recordings (see `ENGINE_SETS`), `pitch` is
+     * lower for a bigger engine of the kind and higher for a smaller, and a `diesel` from 0 to 1
+     * damps it further and makes it a little quieter.
      */
-    setEngine(pitch = 1, diesel = 0) {
+    setEngine(pitch = 1, diesel = 0, set = ENGINE_SET) {
       enginePitch = pitch;
       engineDiesel = diesel;
+      engineKind = engineSet(set);
+      if (context) startEngine();
     },
 
-    /** The other travellers' reply: another car's horn, a little way off. */
-    otherHorn() {
-      if (!playable() || recorded.toot()) return;
-      const now = context.currentTime;
-      tone(330, now, 0.18, { type: 'square', volume: 0.04 });
-      tone(294, now + 0.22, 0.26, { type: 'square', volume: 0.04 });
+    /** The other travellers' reply: another car's horn, a little way off, from (x, z) if given. */
+    otherHorn(x, z) {
+      if (playable()) recorded.toot(context.currentTime, whereabouts(x, z, CALL_REACH, CALL_FROM), echo('horn'));
     },
 
-    /** The railbus's two-note horn, quieter the further away it is. */
-    trainHorn(distance) {
+    /** The railbus's two-note horn, quieter the further away it is, from (x, z) if given. */
+    trainHorn(distance, x, z) {
       const level = Math.max(0, 1 - distance / 260);
       if (!playable() || level <= 0) return;
-      if (recorded.horn('rail', level)) return;
-      const now = context.currentTime;
-      for (const [start, length] of [
-        [0, 0.55],
-        [0.7, 0.9],
-      ]) {
-        tone(311, now + start, length, { type: 'sawtooth', volume: 0.035 * level });
-        tone(370, now + start, length, { type: 'sawtooth', volume: 0.03 * level });
-      }
+      // How loud it is has been said: only the side and the dullness come from where it is.
+      const where = Number.isFinite(x) ? { ...whereabouts(x, z, 400), gain: 1 } : null;
+      recorded.horn('rail', level, echo('horn'), context.currentTime, where);
     },
 
-    /** The ferry's deep horn: `blasts` long low notes, quieter the further away it is. */
-    shipHorn(distance, blasts = 1) {
+    /** The ferry's deep horn: `blasts` long low notes, quieter the further away it is, from (x, z) if given. */
+    shipHorn(distance, blasts = 1, x, z) {
       const level = Math.max(0, 1 - distance / 400);
       if (!playable() || level <= 0) return;
       const now = context.currentTime;
+      const where = Number.isFinite(x) ? { ...whereabouts(x, z, 400), gain: 1 } : null;
       // The recording is one long blast; a second one follows it.
-      if (recorded.horn('ship', level, null, now)) {
-        for (let k = 1; k < blasts; k++) recorded.horn('ship', level, null, now + k * 6);
-        return;
-      }
-      for (let k = 0; k < blasts; k++) {
-        tone(110, now + k * 1.6, 1.2, { type: 'sawtooth', volume: 0.05 * level });
-        tone(165, now + k * 1.6, 1.2, { type: 'sawtooth', volume: 0.025 * level });
-      }
+      for (let k = 0; k < blasts; k++) recorded.horn('ship', level, echo('horn'), now + k * 6, where);
     },
 
     /** A floe `size` metres across breaks under the icebreaker's bow, `distance` metres off. */
@@ -433,59 +322,36 @@ export function createAudio(woken = null) {
 
     /**
      * The rotor of a helicopter, or the engine of the plane if `plane`: `level` 0 to 1 for how
-     * loud, `rate` for how fast the blades beat. The recording plays faster as the blades do.
+     * loud, `rate` for how fast the blades beat. The recording plays faster as the blades do. `at`, { x, y, z },
+     * is where it is in the sky: duller far off, and to the side it is on.
      */
-    rotor(level, rate, plane = false) {
+    rotor(level, rate, plane = false, at = null) {
       if (!context) return;
       const now = context.currentTime;
       const kind = plane ? 'plane' : 'helicopter';
       const loop = rotorLoops[kind];
       const live = level > 0.01 && loop.ready();
       for (const [name, other] of Object.entries(rotorLoops)) {
-        glide(other.gain, name === kind && live ? rotorGain(plane, level) : 0, now, 0.2);
+        const sounding = name === kind && live;
+        glide(other.gain, sounding ? rotorGain(plane, level) : 0, now, 0.2);
+        if (!sounding) other.rest(now);
       }
-      if (live) glide(loop.rate, rotorRate(plane, rate), now, 0.3);
-      glide(rotor.beat.frequency, rate, now, 0.3);
-      glide(rotor.gain.gain, live ? 0 : level * 0.32, now, 0.2);
+      if (!live) return;
+      glide(loop.rate, rotorRate(plane, rate), now, 0.3);
+      if (!at || !listener) return;
+      const { cutoff, pan } = placeSound(listener, at.x, at.z, 400, at.y - (listener.y ?? at.y));
+      glide(rotorTone.frequency, cutoff, now, 0.3);
+      if (rotorPan) glide(rotorPan.pan, pan, now, 0.3);
     },
 
-    animal(kind) {
+    /** An animal's call, a moment after what set it off, from (x, z) if given. */
+    animal(kind, x, z) {
       if (!playable()) return;
-      const now = context.currentTime + 0.25;
-      if (recorded.animal(kind, now)) return;
-      if (kind === 'quack') {
-        [0, 0.24, 0.42].forEach(t => tone(480, now + t, 0.14, { type: 'sawtooth', end: 260, volume: 0.05 }));
-      } else if (kind === 'baa') {
-        for (let i = 0; i < 6; i++) tone(310 + (i % 2) * 18, now + i * 0.07, 0.09, { type: 'sawtooth', volume: 0.035 });
-      } else if (kind === 'moo') {
-        tone(118, now, 0.35, { type: 'sawtooth', end: 150, volume: 0.06 });
-        tone(150, now + 0.35, 0.75, { type: 'sawtooth', end: 104, volume: 0.06 });
-      } else if (kind === 'neigh') {
-        // A whinny: a high call that shakes as it falls away.
-        for (let i = 0; i < 8; i++)
-          tone(860 - i * 60, now + i * 0.07, 0.09, { type: 'sawtooth', end: 800 - i * 60, volume: 0.03 });
-      } else if (kind === 'oink') {
-        [0, 0.22].forEach(t => tone(180, now + t, 0.14, { type: 'sawtooth', end: 120, volume: 0.06 }));
-      } else if (kind === 'hoot') {
-        tone(392, now, 0.35, { end: 330, volume: 0.05 });
-        tone(392, now + 0.5, 0.6, { end: 311, volume: 0.05 });
-      } else if (kind === 'honk') {
-        [0, 0.3].forEach(t => tone(560, now + t, 0.16, { type: 'square', end: 470, volume: 0.03 }));
-      } else if (kind === 'cluck') {
-        [0, 0.13, 0.26].forEach(t => tone(620, now + t, 0.07, { type: 'triangle', end: 480, volume: 0.05 }));
-        tone(520, now + 0.42, 0.22, { type: 'triangle', end: 900, volume: 0.05 });
-      } else if (kind === 'howl') {
-        // Two wolves, the second joining in a little later and a little higher.
-        howl(now, 1, 0.045);
-        howl(now + 0.9, 1.12, 0.03);
-      }
+      recorded.animal(kind, context.currentTime + 0.25, whereabouts(x, z, CALL_REACH, CALL_FROM), echo('call'));
     },
 
     bump(strength) {
-      if (!playable()) return;
-      const level = Math.min(1, strength / 5.6);
-      if (recorded.bump(level)) return;
-      tone(90, context.currentTime, 0.18, { end: 45, volume: 0.14 * level });
+      if (playable()) recorded.bump(Math.min(1, strength / 5.6));
     },
 
     /** What the tyres are on and how fast they're turning, every frame while driving. */
@@ -495,20 +361,8 @@ export function createAudio(woken = null) {
       tyreName = tyreBed(kind, ground);
       surfacePace = Math.min(1, speed / 8);
       if (!playable() || speed < 0.6) return;
-      const now = context.currentTime;
-      const profile = SURFACE_BEDS[kind];
       if (entering && (kind === 'water' || kind === 'puddle' || kind === 'mud') && speed > 2.5) {
-        if (!recorded.splash(surfacePace, kind === 'mud')) burst('lowpass', 500, 0.5, 0.05 * surfacePace);
-      }
-      // The recorded loops have their own splashes and crackles.
-      if (rolling) return;
-      if (profile?.bubbles && now > nextBubble) {
-        bubble(0.012 + 0.012 * surfacePace);
-        nextBubble = now + (0.05 + Math.random() * 0.2) / (profile.bubbles * (0.4 + surfacePace));
-      }
-      if (kind === 'leaves' && now > nextCrackle) {
-        burst('highpass', 3200, 0.04, 0.02 * surfacePace);
-        nextCrackle = now + (0.14 + Math.random() * 0.25) / (0.4 + surfacePace);
+        recorded.splash(surfacePace, kind === 'mud');
       }
     },
 
@@ -517,8 +371,11 @@ export function createAudio(woken = null) {
      * them, or else they follow the speed; `engineOn` is false when the car is parked (paused, or
      * the night at camp), which lets the engine fall silent. `siren` is the vehicle whose siren the
      * car sounds, if it does, and `echoing` whether that is in a tunnel; `passing` is another one
-     * about on the road with its siren on, { kind, distance }. `icebreaker` is the icebreaker's hull,
-     * where it is and how fast it goes.
+     * about on the road with its siren on, { kind, distance, x, z }. `icebreaker` is the icebreaker's hull,
+     * where it is and how fast it goes. `changing` is the seconds left of a gear change, through
+     * which the engine eases off; `tunnel` whether the car is in one; `listener` where the world is
+     * heard from, { x, y, z, yaw } of the camera; and `others` what is working or passing near, as
+     * [{ id, kind, x, z }] (see placed.js).
      */
     update({
       speed,
@@ -535,70 +392,91 @@ export function createAudio(woken = null) {
       echoing = false,
       passing = null,
       icebreaker = null,
+      changing = 0,
+      tunnel = false,
+      listener: from = null,
+      others = [],
     }) {
       if (!context) return;
+      listener = from;
       const heard = enabled && active && context.state === 'running';
       siren.update(heard ? sounding : null, { echoing });
+      if (heard && sounding && echoing) space.touch(context.currentTime);
       // One passing is faint and dull, and only near; the car's own drowns it.
       const near = heard && !sounding && passing ? passingShare(passing.distance) : 0;
-      if (near > 0) farSiren.update(passing.kind, { share: near, bright: 700 + 1600 * near });
-      else farSiren.update(null);
+      if (near > 0) {
+        const { pan = 0 } = listener && Number.isFinite(passing.x) ? placeSound(listener, passing.x, passing.z) : {};
+        farSiren.update(passing.kind, { share: near, bright: 700 + 1600 * near, pan });
+      } else farSiren.update(null);
       ship.update(heard ? icebreaker : null, x, z);
       const now = context.currentTime;
       glide(master.gain, enabled && active ? 0.6 : 0, now, 0.15);
       music.update(enabled && active && musicOn);
       nature.update({ x, z, day, rain, on: enabled && active });
 
+      space.set(echoPlace(tunnel, nature.place()), now);
+      space.update(now);
+      placed.update(listener, others, now, heard);
+      // The files fetched ahead, one at a time, so none is late when it is wanted.
+      if (now > earlyAt && early.length) {
+        library.keep(early.shift());
+        earlyAt = now + EARLY_EVERY;
+      }
+
       const rpm = revs ?? engineRpm(speed, throttle);
-      const loudness = engineLoudness(rpm, throttle, engineDiesel);
+      const load = engineLoad(throttle, changing);
+      const loudness = engineLoudness(rpm, load, engineDiesel) * (changing > 0 ? ENGINE_LIFT : 1);
       const fade = engineOn ? 0.15 : 0.4;
-      // The recorded engine once its files have loaded, and the synthesised one until then.
+      // The engine plays once its files have loaded; until then there is none.
       const recordedOn = recordedEngine.ready();
       if (recordedOn) {
-        engineMix(rpm, enginePitch).forEach(({ gain, rate }, i) => {
+        // Through a gear change the revs fall to the next gear's rather than jump there.
+        const slide = changing > 0 ? 0.14 : 0.08;
+        engineMix(rpm, enginePitch, recordedEngine.set).forEach(({ gain, rate }, i) => {
           const layer = recordedEngine.layers[i];
-          glide(layer.gain, gain, now, 0.08);
-          glide(layer.rate, rate, now, 0.08);
+          glide(layer.gain, gain, now, slide);
+          glide(layer.rate, rate, now, slide);
         });
-        glide(recordedEngine.tone, engineCutoff(rpm, throttle, engineDiesel), now, 0.1);
+        glide(recordedEngine.tone, engineCutoff(rpm, load, engineDiesel), now, 0.1);
+        glide(recordedEngine.body, engineBody(load, recordedEngine.set), now, 0.12);
       }
-      glide(recordedEngine.volume, engineOn && recordedOn ? engineVolume(loudness) : 0, now, fade);
-      const firing = (rpm / 30) * enginePitch; // four cylinders, two firings per turn
-      glide(engine.pulses.frequency, firing, now, 0.08);
-      glide(engine.body.frequency, firing, now, 0.08);
-      glide(engine.exhaust.frequency, (220 + rpm * 0.09 + throttle * 200) * enginePitch, now, 0.1);
-      glide(engine.muffler.frequency, 1000 - engineDiesel * 380, now, 0.3);
-      glide(engine.pulseDepth.gain, 0.16 + engineDiesel * 0.1, now, 0.3);
-      glide(engine.volume.gain, engineOn && !recordedOn ? loudness : 0, now, fade);
+      const engineHeard = engineOn && recordedOn;
+      glide(
+        recordedEngine.volume,
+        engineHeard ? engineVolume(loudness, recordedEngine.set) : 0,
+        now,
+        changing > 0 ? 0.08 : fade,
+      );
+      const ring = engineHeard && heard ? echoSend(space.place, 'engine') : 0;
+      glide(engineSend.gain, ring, now, 0.3);
+      if (ring > 0) space.touch(now);
+      if (oldEngine && now > oldEngine.until) {
+        oldEngine.engine.stop(engineFiles(recordedEngine.set));
+        oldEngine = null;
+      }
 
-      const profile = SURFACE_BEDS[surface];
       const pace = engineOn ? surfacePace : 0;
-      // The recorded loop of the ground under the tyres, once it has loaded; until then the noise.
-      rolling = false;
+      // The recorded loop of the ground under the tyres, once it has loaded.
       for (const [name, loop] of Object.entries(tyreLoops)) {
         const wanted = name === tyreName && pace > 0.01;
         const live = wanted && loop.ready();
-        if (live) rolling = true;
         glide(loop.gain, live ? tyreGain(name, pace) : 0, now, 0.25);
         if (live) glide(loop.rate, tyreRate(pace), now, 0.2);
+        else loop.rest(now);
       }
-      glide(bed.gain.gain, profile && !rolling ? profile.gain * pace : 0, now, 0.2);
-      if (profile) glide(bed.filter.frequency, profile.cutoff, now, 0.1);
       // A breeze that comes and goes on its own, rather than a rush that follows the speed.
       const gust = (0.5 + 0.5 * Math.sin(now * 0.11) * Math.sin(now * 0.047 + 1.3)) ** 2;
       const breeze = 0.003 + gust * 0.007 + Math.min(8, Math.abs(speed)) * 0.0003;
-      const breezeOn = breezeLoop.ready();
-      glide(breezeLoop.gain, breezeOn ? windVolume('breeze', breeze) : 0, now, 0.8);
-      glide(windGain.gain, breezeOn ? 0 : breeze, now, 0.8);
+      glide(breezeLoop.gain, breezeLoop.ready() ? windVolume('breeze', breeze) : 0, now, 0.8);
       const rainFalls = rain > 0.01 && rainLoop.ready();
       glide(rainLoop.gain, rainFalls ? rainVolume(rain) : 0, now, 0.8);
-      glide(rainGain.gain, rainFalls ? 0 : rain * 0.028, now, 0.5);
+      if (!rainFalls) rainLoop.rest(now, 6);
       // The wind of a blizzard: a soft, low rush that swells and eases off, never loud.
       const squall = 0.5 + 0.5 * Math.sin(now * 0.31) * Math.sin(now * 0.13 + 0.7);
       const storm = blizzard * (0.008 + squall * 0.014);
       const stormOn = blizzard > 0.01 && blizzardLoop.ready();
       glide(blizzardLoop.gain, stormOn ? windVolume('blizzard', storm) : 0, now, 1.2);
-      glide(stormGain.gain, stormOn ? 0 : storm, now, 1.2);
+      if (!stormOn) blizzardLoop.rest(now, 8);
     },
   };
 }

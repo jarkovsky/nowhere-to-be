@@ -1,6 +1,9 @@
 // The shepherd on the pasture, with his crook, standing at the edge of the flock, and his dog, which
 // walks slowly round the sheep (the sheep themselves are a herd: see herds.js) and stops where it
-// is when a car comes near. It never runs, and never at the car.
+// is when a car comes near. It never runs, and never at the car. The dog is drawn from its model
+// (see animals.js), or as the one built in footfolk.js if the model can't be had.
+import * as THREE from 'three';
+import { animalKit, createFlock } from '../animals.js';
 import { FOOTHILLS, FOOTWORK } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
@@ -9,6 +12,10 @@ import { person, place, sheepdog } from './footfolk.js';
 /** Radius of the dog's round about the flock's middle, and its pace in metres a second. */
 const ROUND = 24;
 const PACE = 0.9;
+/** The modelled dog's coat, and how much smaller than its model it is: the size of the one built in code. */
+const COAT = '#5c544c';
+const AWAY = { x: Infinity, z: Infinity };
+const DOG_SCALE = 0.68;
 
 export function buildFootFlock(group, obstacles) {
   const { flock } = FOOTWORK;
@@ -34,8 +41,11 @@ export function buildFootFlock(group, obstacles) {
   group.add(parts.mesh());
   obstacles.push({ ...stand, radius: 0.5 });
 
-  const dog = sheepdog();
-  group.add(dog.root);
+  const kit = animalKit('dog');
+  const drawn = kit && createFlock(group, kit, 1, { seed: 733 });
+  const pose = { x: 0, z: 0, heading: 0, scale: DOG_SCALE, coat: new THREE.Color(COAT) };
+  const dog = drawn ? null : sheepdog();
+  if (dog) group.add(dog.root);
   const state = { a: 0.6, rest: 0, trot: 0, x: 0, z: 0, heading: 0 };
   const point = a => ({ x: flock.x + Math.cos(a) * ROUND, z: flock.z + Math.sin(a) * ROUND });
 
@@ -58,6 +68,14 @@ export function buildFootFlock(group, obstacles) {
       state.heading +=
         Math.atan2(Math.sin(heading - state.heading), Math.cos(heading - state.heading)) * Math.min(1, dt * 4);
       Object.assign(state, spot);
+      if (drawn) {
+        // The model faces +X where the dog built here faces -Z, and walks on its own legs.
+        // With nobody about it is its simple shape, which stands where the dog is (see createFlock).
+        drawn.begin(player ?? AWAY);
+        drawn.place(0, Object.assign(pose, { x: spot.x, z: spot.z, heading: state.heading + Math.PI / 2 }), dt);
+        drawn.end();
+        return;
+      }
       dog.root.position.set(spot.x, terrainHeight(spot.x, spot.z), spot.z);
       dog.root.rotation.y = state.heading;
       dog.trot(state.trot, waiting || state.rest > 0 ? 0 : 1.4);

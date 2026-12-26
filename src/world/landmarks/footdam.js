@@ -8,6 +8,7 @@
 // the crest, off the road, looks down the gorge.
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
+import { animalKit, createFlock } from '../animals.js';
 import { FOOTHILLS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, gableEnds, gableRoof, localFrame, vertexColorMaterial } from '../build.js';
@@ -15,6 +16,10 @@ import { PartsBuilder, gableEnds, gableRoof, localFrame, vertexColorMaterial } f
 const { dam, level, crest } = FOOTHILLS;
 const STONE = ['#a49f8d', '#9a9684', '#aaa592', '#8f8b7b'];
 const DARK = '#2b2a28';
+/** How much smaller than its model a duck on the reservoir is, and how far up it the water comes, in metres. */
+const DUCK_SCALE = 0.6;
+const DUCK_DRAUGHT = 0.22;
+const AWAY = { x: Infinity, z: Infinity };
 const COPING = '#b9b4a1';
 const TIMBER = '#7a5a3f';
 const BEAM = '#5f4532';
@@ -565,41 +570,57 @@ export function buildFootDam(group, obstacles) {
   const lampMaterial = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0 });
   group.add(lamps.mesh({ material: lampMaterial, castShadow: false }));
 
-  // Two ducks on the open water, going round a slow oval well off the shore.
-  // Round all over, so nothing on it is a flat top.
-  const duck = new PartsBuilder()
-    .add(new THREE.IcosahedronGeometry(0.2, 1), '#6b5a45', { y: 0.14, sx: 1.0, sy: 1.0, sz: 1.6 })
-    .add(new THREE.IcosahedronGeometry(0.11, 0), '#2f6a4f', { y: 0.32, z: 0.26 })
-    .add(new THREE.ConeGeometry(0.05, 0.16, 4), '#e3a43b', { y: 0.31, z: 0.4, rx: Math.PI / 2 })
-    .add(new THREE.IcosahedronGeometry(0.1, 0), '#f1ede0', { y: 0.16, z: -0.3 });
-  const ducks = new THREE.InstancedMesh(duck.geometry(), vertexColorMaterial, 2);
-  ducks.castShadow = false;
-  ducks.frustumCulled = false;
-  ducks.name = 'dam-ducks';
-  group.add(ducks);
+  // Two ducks on the open water, going round a slow oval well off the shore, drawn from the duck's
+  // model (see animals.js), or built here if it can't be had.
+  const kit = animalKit('duck');
+  const raft = kit && createFlock(group, kit, 2, { seed: 285, shadows: false });
+  const swimming = [0, 1].map(() => ({ x: 0, z: 0, heading: 0, scale: DUCK_SCALE, afloat: level, look: 0 }));
+  const ducks = raft ? null : new THREE.InstancedMesh(blockDuck(), vertexColorMaterial, 2);
+  if (ducks) {
+    ducks.castShadow = false;
+    ducks.frustumCulled = false;
+    ducks.name = 'dam-ducks';
+    group.add(ducks);
+  }
   const drift = [
     { a: 285, c: -10, ra: 14, rc: 9, speed: 0.07, phase: 0 },
     { a: 285, c: -10, ra: 14, rc: 9, speed: 0.07, phase: 0.28 },
   ];
-  const place = (i, time) => {
+  const place = (i, time, dt) => {
     const duckAt = drift[i];
     const angle = duckAt.phase * Math.PI * 2 + time * duckAt.speed;
     const [a, c] = [duckAt.a + Math.cos(angle) * duckAt.ra, duckAt.c + Math.sin(angle) * duckAt.rc];
     const [da, dc] = [-Math.sin(angle) * duckAt.ra, Math.cos(angle) * duckAt.rc];
     const [dx, dz] = FOOTHILLS.along(da, dc);
     const p = spot(a, c);
+    if (raft) {
+      const afloat = level - DUCK_DRAUGHT + Math.sin(time * 1.3 + i) * 0.015;
+      const look = Math.sin(time * 0.23 + i * 2) * 0.3;
+      raft.place(i, Object.assign(swimming[i], { x: p.x, z: p.z, heading: Math.atan2(-dz, dx), afloat, look }), dt);
+      return;
+    }
     dummy.position.set(p.x, level - 0.08 + Math.sin(time * 1.3 + i) * 0.02, p.z);
     dummy.rotation.set(0, Math.atan2(dx, dz), 0);
     dummy.scale.setScalar(1.2);
     dummy.updateMatrix();
     ducks.setMatrixAt(i, dummy.matrix);
   };
-  place(0, 0);
-  place(1, 0);
+  let last = 0;
+  /** Puts both ducks where they are at `time`, looked at from `eye`. */
+  const swim = (time, eye) => {
+    const dt = Math.max(0, time - last);
+    last = time;
+    raft?.begin(eye);
+    place(0, time, dt);
+    place(1, time, dt);
+    raft?.end();
+    if (ducks) ducks.instanceMatrix.needsUpdate = true;
+  };
+  swim(0, AWAY);
 
   return {
     occluders: [],
-    update(time, night) {
+    update(time, night, player) {
       streaks.forEach(({ offset, lateral, speed }, i) => {
         const t = (offset + time * speed) % 1;
         const point = pointOnFlow(t);
@@ -611,10 +632,18 @@ export function buildFootDam(group, obstacles) {
         streakMesh.setMatrixAt(i, dummy.matrix);
       });
       streakMesh.instanceMatrix.needsUpdate = true;
-      place(0, time);
-      place(1, time);
-      ducks.instanceMatrix.needsUpdate = true;
+      swim(time, player ?? AWAY);
       lampMaterial.emissiveIntensity = night * 1.6;
     },
   };
+}
+
+/** A duck facing +Z, afloat, round all over so that nothing on it is a flat top: drawn if the model can't be had. */
+function blockDuck() {
+  return new PartsBuilder()
+    .add(new THREE.IcosahedronGeometry(0.2, 1), '#6b5a45', { y: 0.14, sx: 1.0, sy: 1.0, sz: 1.6 })
+    .add(new THREE.IcosahedronGeometry(0.11, 0), '#2f6a4f', { y: 0.32, z: 0.26 })
+    .add(new THREE.ConeGeometry(0.05, 0.16, 4), '#e3a43b', { y: 0.31, z: 0.4, rx: Math.PI / 2 })
+    .add(new THREE.IcosahedronGeometry(0.1, 0), '#f1ede0', { y: 0.16, z: -0.3 })
+    .geometry();
 }

@@ -68,7 +68,7 @@ export function buildSea(group) {
   outline.lineTo(edge(FAR), -FAR);
   outline.lineTo(FAR, -FAR);
   const geometry = new THREE.ShapeGeometry(outline).rotateX(-Math.PI / 2);
-  const material = reflectSky(flatMaterial('#4d8590', { emissive: '#163f45', emissiveIntensity: 0.3 }), WATER_MIRROR);
+  const material = reflectSky(flatMaterial('#3f8ea6', { emissive: '#1d5560', emissiveIntensity: 0.22 }), WATER_MIRROR);
   const sea = new THREE.Mesh(geometry, material);
   sea.position.y = SEA.level;
   sea.receiveShadow = true;

@@ -54,7 +54,7 @@ function worldKit(parts, fine, glow) {
 }
 
 /**
- * Bakes a responder's model into `parts` with its headlamps and its blue lenses, unlit, each the
+ * Bakes a responder into `parts` with its headlamps and its blue lenses, unlit, each the
  * size the traveller's are (see createVehicle), and returns the lenses a little bigger, for when
  * they flash (see baseanswer.js).
  */
@@ -71,12 +71,13 @@ function parkedResponder(parts, model, at) {
       color,
       matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)),
     );
-  if (model.lampShape) parts.add(model.lampShape, '#e6e1cf', matrix);
-  else
+  // A model is baked with its lamps.
+  if (!model.wheelShapes) {
     for (const x of [-model.lampX, model.lampX])
       lens([...model.lampSize, 0.06], '#e6e1cf', x, model.lampY, model.lampZ);
-  for (const [x, y, z, width = 0.36, height = 0.18, depth = 0.3] of model.beacons ?? []) {
-    lens([width, height, depth], '#2f5fc4', x, y, z);
+    for (const [x, y, z, width = 0.36, height = 0.18, depth = 0.3] of model.beacons ?? []) {
+      lens([width, height, depth], '#2f5fc4', x, y, z);
+    }
   }
   return (model.beacons ?? []).map(([x, y, z, width = 0.36, height = 0.18, depth = 0.3]) =>
     new THREE.BoxGeometry(width + 0.06, height + 0.06, depth + 0.06).translate(x, y, z).applyMatrix4(matrix),
@@ -139,7 +140,8 @@ function policeStation(kit, parts, obstacles, random) {
   for (const x of [yard.x0 + 0.3, yard.x1 - 0.3]) {
     for (let z = yard.z0; z < yard.z1 - 0.1; z += 2.5) {
       parts.add(new THREE.CylinderGeometry(0.05, 0.05, 2, 5), '#3d6b4a', { x, y: LEVEL + 1, z });
-      box(0.04, 1.9, 2.5, '#5d8a68', x, 0.05, z + 1.25);
+      const long = Math.min(2.5, yard.z1 - 0.3 - z);
+      box(0.04, 1.9, long, '#5d8a68', x, 0.05, z + long / 2);
     }
     obstacles.push({ ax: x, az: yard.z0, bx: x, bz: yard.z1 - 0.3, radius: 0.1 });
   }
@@ -328,6 +330,8 @@ const OUTINGS = { 3: () => convertible({ parked: true }), 8: () => sidecar({ par
 /** One of those as it stands parked, its lamps, unlit, among its parts. */
 function parkedOuting(build) {
   const model = build();
+  // A model's are baked with the rest of it.
+  if (model.wheelShapes) return model;
   const { lampX, lampY, lampZ, lampSize, lampShape } = model;
   if (lampShape) model.parts.add(lampShape, '#e8e2cc');
   else for (const x of [-lampX, lampX]) model.parts.box(...lampSize, 0.06, '#e8e2cc', { x, y: lampY, z: lampZ });
@@ -351,6 +355,7 @@ function supermarket(kit, parts, obstacles, random) {
   for (let k = 0; k < 5; k++)
     box(1.4, 1.6, 1.4, ['#3f7a4a', '#3f6ea8', '#d4b23a', '#3f7a4a', '#8a8f93'][k], x1 - 2 - k * 1.6, 0, z0 - 0.3);
   obstacles.push(boxSolid(building));
+  obstacles.push(boxSolid({ x0: x1 - 9.1, x1: x1 - 1.3, z0: z0 - 1, z1: z0 }));
   obstacles.push(boxSolid({ x0: x1, x1: x1 + 2.4, z0: z0 + 0.5, z1: z0 + 5.5 }));
   const cars = parkedRow({
     x0: parked.x0 + 2.3 + 0.2,

@@ -2,6 +2,7 @@
 // frame costs goes by what lies within these distances of the camera, however big the world is.
 import * as THREE from 'three';
 import { behindHills } from './hills.js';
+import { HAZE_FAR, HAZE_NEAR, skyRise } from './sky.js';
 
 /** Nothing further than this ahead of the camera is drawn: by then the haze has all but hidden it. */
 export const FAR = 1900;
@@ -58,7 +59,11 @@ const LOST = 1 / 50;
  * colour, to within LOST (see the sky in sky.js): higher up it is bluer, and something however deep
  * in the haze stands out against it.
  */
-const SKYLINE = 0.005;
+const SKYLINE = (() => {
+  let up = 0.05;
+  while (skyRise(up) > LOST) up -= 0.0005;
+  return up;
+})();
 
 /**
  * How thick the haze is before all of what lies in `sphere`, as the power of e its own colour is
@@ -79,7 +84,8 @@ function hazeBefore({ center, radius }, room = 0) {
   const height = Math.min(1, Math.max(0, ((eye.y + center.y + radius) / 2 + 5) / 135));
   const thickness = density * (1.6 - height * height * (3 - 2 * height));
   const steady = Math.min(1, Math.max(0, (density - 0.0012) / 0.002));
-  return thickness * depth * (1 + (depth * (1 - steady * steady * (3 - 2 * steady))) / 1000);
+  const clear = 1 - steady * steady * (3 - 2 * steady);
+  return thickness * depth * (1 + clear * ((depth * HAZE_FAR) / 1000 - HAZE_NEAR));
 }
 
 /**

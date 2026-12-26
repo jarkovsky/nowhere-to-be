@@ -1,6 +1,7 @@
 // Plain data, with the long runs of numbers in it kept as typed arrays, as one block of bytes and
 // back again: how the parts of the world worked out ahead of time (see compile.js) are stored in a
-// file and read by the page (see compiled.js). The block starts with its size and a description
+// file and read by the page (see compiled.js), and the models made in Blender likewise (see
+// modelpack.js). The block starts with its size and a description
 // in JSON, in which each typed array is a note of its kind and where its bytes lie further on.
 
 const KINDS = { Float32Array, Float64Array, Int8Array, Uint8Array, Int16Array, Uint16Array, Int32Array, Uint32Array };
@@ -54,7 +55,10 @@ export function pack(value) {
 
 /** What pack() was given, from its bytes (an ArrayBuffer or a Uint8Array). */
 export function unpack(data) {
-  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  // Looked at as plain bytes whatever they came in: a slice of one of Node's buffers is not a copy.
+  const bytes = ArrayBuffer.isView(data)
+    ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    : new Uint8Array(data);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length < 8 || view.getUint32(0, true) !== MAGIC) throw new Error('Not packed world data');
   const size = view.getUint32(4, true);
@@ -68,4 +72,17 @@ export function unpack(data) {
     const own = width > 1 ? gather(block, width, true) : block.slice();
     return new Kind(own.buffer, 0, item.length);
   });
+}
+
+/** What the packed file at `address` holds, fetched by a page. Throws if it can't be had or read. */
+export async function fetchPacked(address) {
+  const response = await fetch(new URL(address, document.baseURI));
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  let bytes = new Uint8Array(await response.arrayBuffer());
+  // The file is gzipped, unless whatever served it has unzipped it already.
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    const unzipped = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    bytes = new Uint8Array(await new Response(unzipped).arrayBuffer());
+  }
+  return unpack(bytes);
 }

@@ -12,7 +12,19 @@ import { PartsBuilder, createSmoke, localFrame } from '../build.js';
 import { ribbonGeometry, ribbonMesh } from '../scenery.js';
 import { snowOver } from '../snow.js';
 import { ferryQuay } from './fjord.js';
-import { gabledHouse } from './house.js';
+import {
+  WINDOWS,
+  addChimney,
+  addDoor,
+  addFooting,
+  addWallLamp,
+  addWindow,
+  blockGeometry,
+  drumGeometry,
+  gabledHouse,
+  litAtNight,
+  wallsOf,
+} from './house.js';
 import { framer } from './frame.js';
 
 const WHITE = '#f1ede2';
@@ -24,11 +36,9 @@ const TURF = '#7d8c5a';
 const STONE = '#8e8f86';
 const FISH = '#eadfc6';
 
-/** A window with a white frame, in a wall facing +Z. */
-function framedWindow(parts, at, lx, ly, lz) {
-  parts.box(1, 1.1, 0.1, WHITE, at(lx, ly, lz));
-  parts.box(0.76, 0.86, 0.1, GLASS, at(lx, ly, lz + 0.03));
-}
+/** The windows and doors here, in broad white frames. */
+const PANE = { width: 0.8, height: 0.95, style: { ...WINDOWS.farmhouse, frame: WHITE, border: 0.12, sill: WHITE } };
+const DOOR = { width: 1, height: 2, color: '#3d5b6b', frame: WHITE, step: null };
 
 /**
  * A fisherman's cabin on stilts at the water's edge, its long side to the shore: boards painted
@@ -65,14 +75,16 @@ function cabin(parts, obstacles, spot, index) {
   for (const sx of [-0.38, 0.38]) stilt(sx * width, depth / 2 + 1.55);
   parts.box(width * 0.8, 0.08, 0.08, WHITE, at(0, lift + 0.95, depth / 2 + 1.65));
   for (const sx of [-0.4, 0, 0.4]) parts.box(0.09, 0.95, 0.09, WHITE, at(sx * width, lift + 0.48, depth / 2 + 1.65));
-  parts.box(1.1, 2, 0.12, '#3d5b6b', at(-width * 0.3, lift + 1.1, depth / 2 + 0.02)); // door
-  for (const sx of [0.05, 0.32]) framedWindow(parts, at, sx * width, lift + 1.45, depth / 2 + 0.03);
-  framedWindow(parts, at, -width * 0.46, lift + 1.45, depth / 2 + 0.03);
+  const on = wallsOf(frame, { width, depth });
+  addDoor(parts, on.front(-width * 0.28, lift), { ...DOOR, pane: true, lit: true });
+  for (const sx of [0.06, 0.33]) addWindow(parts, on.front(sx * width, lift + 1.35), PANE);
+  for (const end of ['left', 'right']) addWindow(parts, on[end](0, lift + 1.35), PANE);
+  for (const sx of [-0.25, 0.25]) addWindow(parts, on.back(sx * width, lift + 1.35), PANE);
   // A pole of stockfish under the eaves.
   parts.box(width * 0.8, 0.07, 0.07, PLANK, at(0, eave - 0.3, depth / 2 + 0.28));
   for (let k = -Math.floor(width * 1.7) / 2; k <= Math.floor(width * 1.7) / 2; k++)
     parts.box(0.1, 0.5, 0.05, FISH, at(k * 0.3, eave - 0.6, depth / 2 + 0.28));
-  parts.box(0.5, 1.2, 0.5, STONE, at(width * 0.3, ridge + 0.1, -0.8)); // chimney
+  addChimney(parts, at(width * 0.3, ridge - 0.5, -0.8), { size: 0.5, from: 0.3, top: 1.2, color: STONE });
   return at(width * 0.3, ridge + 0.9, -0.8);
 }
 
@@ -83,7 +95,7 @@ function house(parts, obstacles, spot) {
   const [width, depth, eave, ridge] = [7.2, 5.4, 3.4, 5.5];
   const corners = [-1, 1].flatMap(sx => [-1, 1].map(sz => ground((sx * width) / 2, (sz * depth) / 2)));
   const drop = ground(0, 0) - Math.min(...corners);
-  parts.box(width + 0.4, 0.6 + drop, depth + 0.4, STONE, at(0, -drop / 2, 0));
+  addFooting(parts, frame, { width, depth, height: 0.3, out: 0.2, sink: 0.3 + drop, color: STONE });
   obstacles.push(
     gabledHouse(parts, frame, {
       width,
@@ -97,10 +109,13 @@ function house(parts, obstacles, spot) {
       roof: spot.roof,
     }),
   );
-  parts.box(1.1, 2.1, 0.12, '#3d5b6b', at(-1.6, 1.25, depth / 2 + 0.02)); // door
-  parts.box(1.4, 0.16, 0.16, WHITE, at(-1.6, 2.4, depth / 2 + 0.05));
-  for (const lx of [0.6, 2.4]) framedWindow(parts, at, lx, 2, depth / 2 + 0.03);
-  parts.box(0.7, 1.6, 0.7, STONE, at(2, ridge + 0.2, -0.8)); // chimney
+  const on = wallsOf(frame, { width, depth });
+  addDoor(parts, on.front(-1.6, 0.3), { ...DOOR, step: STONE, rise: 0.3 });
+  addWallLamp(parts, on.front(-0.7, 2.25));
+  for (const lx of [0.6, 2.4]) addWindow(parts, on.front(lx, 1.9), PANE);
+  for (const lx of [-1.9, 0.4]) addWindow(parts, on.back(lx, 1.9), PANE);
+  for (const end of ['left', 'right']) addWindow(parts, on[end](0, 3.9), { ...PANE, width: 0.7, height: 0.8 });
+  addChimney(parts, at(2, ridge - 0.45, -0.8), { size: 0.7, from: 0.4, top: 1.45, color: STONE });
   return at(2, ridge + 1.2, -0.8);
 }
 
@@ -110,10 +125,10 @@ function church(parts, obstacles, spot) {
   const { at, local, ground } = frame;
   const [width, depth] = [6.4, 10];
   const drop = ground(0, 0) - Math.min(ground(-3.5, -5.5), ground(3.5, 5.5), ground(-3.5, 5.5), ground(3.5, -5.5));
-  parts.box(width + 0.5, 0.7 + drop, depth + 0.5, STONE, at(0, -drop / 2, 0));
+  addFooting(parts, frame, { width, depth, height: 0.35, out: 0.25, sink: 0.35 + drop, color: STONE });
   gabledHouse(parts, frame, { width, depth, base: 0.3, eave: 4.4, ridge: 8, overhang: 0.4, walls: WHITE, roof: TAR });
   // The tower stands over the end with the door, a little wider than the nave is.
-  parts.box(3.4, 9, 3.4, WHITE, at(0, 4.5, depth / 2 - 1.2));
+  parts.add(blockGeometry(3.4, 3.4, -0.2 - drop, 9, { under: 0.8 }), WHITE, at(0, 0, depth / 2 - 1.2));
   parts.box(3.9, 0.3, 3.9, TAR, at(0, 9.1, depth / 2 - 1.2));
   parts.add(
     new THREE.ConeGeometry(2.4, 4.6, 4),
@@ -124,11 +139,19 @@ function church(parts, obstacles, spot) {
   parts.box(0.7, 0.12, 0.12, '#c9c4b4', at(0, 14.8, depth / 2 - 1.2));
   parts.box(1.5, 2.5, 0.14, '#7d2a20', at(0, 1.55, depth / 2 + 0.55)); // door
   parts.box(1.9, 0.18, 0.18, WHITE, at(0, 2.9, depth / 2 + 0.6));
+  addWallLamp(parts, at(1.2, 2.6, depth / 2 + 0.5));
+  const on = wallsOf(frame, { width, depth });
+  const tall = {
+    width: 0.75,
+    height: 1.6,
+    style: { ...WINDOWS.town, frame: WHITE, border: 0.12, sill: WHITE },
+    lit: true,
+  };
+  for (const along of [-3, -0.2]) {
+    addWindow(parts, on.right(-along, 2.8), tall);
+    addWindow(parts, on.left(along, 2.8), tall);
+  }
   for (const side of [-1, 1]) {
-    for (const lz of [-3, -0.2]) {
-      parts.box(0.12, 1.9, 1, WHITE, at(side * (width / 2 + 0.02), 2.9, lz));
-      parts.box(0.1, 1.5, 0.7, GLASS, at(side * (width / 2 + 0.05), 2.9, lz));
-    }
     parts.box(0.1, 1.2, 0.6, GLASS, at(side * 1.72, 6.4, depth / 2 - 1.2)); // belfry slits
   }
   obstacles.push({ ...local(0, 0), halfX: 3.8, halfZ: 5.7, rotation: spot.rotation, radius: 0 });
@@ -249,16 +272,27 @@ function lighthouse(parts, obstacles) {
   const { at } = frame;
   const low = Math.min(...[-1, 1].flatMap(sx => [-1, 1].map(sz => frame.ground(sx * 2.6, sz * 2.6)))) - y;
   parts.box(5.2, 0.9 - low, 5.2, STONE, at(0, (0.1 + 0.55 + low) / 2, 0));
-  parts.add(new THREE.CylinderGeometry(1.35, 2, 9.6, 8), WHITE, at(0, 5.6, 0));
-  parts.add(new THREE.CylinderGeometry(1.43, 1.9, 1.5, 8), '#b8352a', at(0, 6.1, 0));
-  parts.add(new THREE.CylinderGeometry(1.95, 1.45, 0.4, 8), '#3b3a38', at(0, 10.6, 0));
-  parts.add(new THREE.CylinderGeometry(1.0, 1.0, 1.5, 8), '#f4dd96', at(0, 11.6, 0));
+  // Eight flat sides that lean in from the plinth up to the gallery, one of them facing +Z, with a red band round them.
+  const [foot, head, wide, narrow] = [0.7, 10.4, 2, 1.35];
+  const radius = up => wide + ((narrow - wide) * (up - foot)) / (head - foot);
+  parts.add(drumGeometry(narrow, wide, foot, head, 8, { under: 1 }), WHITE, at(0, 0, 0));
+  const band = drumGeometry(radius(6.8) + 0.04, radius(5.4) + 0.04, 5.4, 6.8, 8, { ground: false, eaves: false });
+  parts.add(band, '#b8352a', at(0, 0, 0));
+  parts.add(new THREE.CylinderGeometry(1.95, 1.45, 0.4, 8), '#3b3a38', at(0, 10.6, 0, { ry: rotation + Math.PI / 8 }));
+  // The lamp room's glass, lit at night.
+  parts.add(litAtNight(new THREE.CylinderGeometry(1.0, 1.0, 1.5, 8), 0.9), '#93a5a6', at(0, 11.6, 0));
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
     parts.box(0.12, 1.5, 0.12, '#b8352a', at(Math.cos(a) * 1.02, 11.6, Math.sin(a) * 1.02));
   }
   parts.add(new THREE.ConeGeometry(1.3, 1.2, 8), '#b8352a', at(0, 12.9, 0));
-  parts.box(0.8, 1.5, 0.1, '#7d2a20', at(0, 1.05, 1.8)); // door
+  // The door, and a small window on the stairs below the band and above it, leaning with the side they are in.
+  const flat = Math.cos(Math.PI / 8);
+  const lean = Math.atan(((wide - narrow) * flat) / (head - foot));
+  const side = up => at(0, up, radius(up) * flat, { rx: -lean });
+  addDoor(parts, side(0.8), { width: 0.85, height: 1.8, color: '#7d2a20', frame: '#b8352a', step: null });
+  for (const up of [4.2, 8.6])
+    addWindow(parts, side(up), { width: 0.4, height: 0.7, style: { ...WINDOWS.shed, frame: '#b8352a' }, lit: true });
   obstacles.push({ x, z, radius: 2.7 });
   return y;
 }

@@ -1,16 +1,21 @@
 // The sound board: every sound that a recording replaced, with the old synthesised version beside
-// the new one, for judging by ear. Open sounds.html while developing (npm run dev). The old
-// versions live in oldsounds.js; the new ones are played by the same code the game uses.
+// the new one, for judging by ear, and every engine by kind beside the one engine there was
+// before. Open sounds.html while developing (npm run dev). The old versions live in oldsounds.js;
+// the new ones are played by the same code the game uses.
 import './sounds.css';
 import { createLibrary } from '../core/nature.js';
+import { EMITTERS, emitterLoop } from '../core/placed.js';
+import { PLACES, createSpace, echoSend, placeSound } from '../core/space.js';
 import {
   ANIMAL_FILES,
+  ENGINE_SETS,
   RAIN_FILE,
   RECORDED_FILES,
   ROTOR_FILES,
   TYRE_FILES,
   WIND_FILES,
   createRecordings,
+  engineBody,
   engineCutoff,
   engineLoudness,
   engineMix,
@@ -34,6 +39,21 @@ import {
   oldStorm,
 } from './oldsounds.js';
 
+/**
+ * The pitch the one engine there was had for a vehicle of each kind, and its mix: the first three
+ * loops of the start car's, the fastest sped up past its own speed.
+ */
+const FORMER_PITCH = { diesel: 1, petrol: 1.12, heavy: 0.7, tractor: 1, sports: 1.25 };
+function formerMix(rpm, pitch) {
+  const layers = ENGINE_SETS.diesel.layers;
+  const top = layers[2].hz;
+  const line = (rpm / 30) * pitch;
+  const mix = engineMix(Math.min(line, top) * 30, 1, 'diesel');
+  // Past its fastest recording the old engine only played that one faster.
+  if (line > top) mix[2].rate = Math.min(2, line / top);
+  return mix;
+}
+
 /** A looping recording whose gain and speed follow `value` through the game's own formulas. */
 function recordedLoop(rec, file, follow) {
   const loop = rec.loop(file);
@@ -55,29 +75,97 @@ function recordedLoop(rec, file, follow) {
  */
 export function rows() {
   const list = [];
-  list.push({
-    group: 'Engine',
-    id: 'engine',
-    label: 'engine at half throttle',
-    type: 'loop',
-    slider: { label: 'revs (idle 850; cruise about 2400)', min: 850, max: 4000, value: 2400, measure: 2400 },
-    old: (k, context) => OLD_LOOPS.engine(k, context),
-    new: rec => {
-      const engine = rec.engine();
-      return {
-        set(rpm) {
-          if (!engine.ready()) return;
-          engineMix(rpm).forEach(({ gain, rate }, i) => {
-            engine.layers[i].gain.value = gain;
-            engine.layers[i].rate.value = rate;
-          });
-          engine.tone.value = engineCutoff(rpm, 0.5);
-          engine.volume.value = engineVolume(engineLoudness(rpm, 0.5));
+  // Each kind of engine at three loads, through the game's own mix. The old one beside it is the
+  // one recording there was, at the pitch a vehicle of the kind had it at, deaf to the load but
+  // for its loudness and brightness.
+  for (const [set, pitch] of Object.entries(FORMER_PITCH)) {
+    for (const [load, label] of [
+      [0, 'foot off'],
+      [0.3, 'cruising'],
+      [1, 'pulling hard'],
+    ]) {
+      list.push({
+        group: `Engine: ${set}`,
+        id: `engine-${set}-${load}`,
+        label,
+        type: 'loop',
+        slider: { label: 'revs (idle 850; cruise about 2700)', min: 850, max: 4000, value: 2700, measure: 2700 },
+        old: (k, context, rec) => {
+          const engine = rec.engine('diesel');
+          return {
+            set(rpm) {
+              if (!engine.ready()) return;
+              formerMix(rpm, pitch).forEach(({ gain, rate }, i) => {
+                engine.layers[i].gain.value = gain;
+                engine.layers[i].rate.value = rate;
+              });
+              engine.tone.value = engineCutoff(rpm, load);
+              engine.volume.value = engineVolume(engineLoudness(rpm, load));
+            },
+            stop: () => (engine.volume.value = 0),
+          };
         },
-        stop: () => (engine.volume.value = 0),
-      };
-    },
-  });
+        new: rec => {
+          const engine = rec.engine(set);
+          return {
+            set(rpm) {
+              if (!engine.ready()) return;
+              engineMix(rpm, 1, set).forEach(({ gain, rate }, i) => {
+                engine.layers[i].gain.value = gain;
+                engine.layers[i].rate.value = rate;
+              });
+              engine.tone.value = engineCutoff(rpm, load);
+              engine.body.value = engineBody(load, set);
+              engine.volume.value = engineVolume(engineLoudness(rpm, load), set);
+            },
+            stop: () => (engine.volume.value = 0),
+          };
+        },
+      });
+    }
+  }
+  // What works or passes in the world, as loud and as fast as from so far off (not placed to a side).
+  for (const [kind, emitter] of Object.entries(EMITTERS)) {
+    list.push({
+      group: 'In the world',
+      id: `world-${kind}`,
+      label: `${kind}, passing at 12 m/s`,
+      type: 'loop',
+      slider: { label: 'metres away', min: 2, max: emitter.reach, value: 10, measure: 10 },
+      old: null,
+      new: rec => {
+        const loops = emitter.loops.map(loop => rec.loop(loop.file));
+        return {
+          set(distance) {
+            const where = placeSound({ x: 0, z: 0, yaw: 0 }, 0, -distance, emitter.reach);
+            emitter.loops.forEach((loop, i) => {
+              if (!loops[i].ready()) return;
+              const { gain, rate } = emitterLoop(loop, where, 12);
+              loops[i].gain.value = gain;
+              loops[i].rate.value = rate;
+            });
+          },
+          stop: () => loops.forEach(loop => (loop.gain.value = 0)),
+        };
+      },
+    });
+  }
+  // The car's beep in the echo of each place.
+  for (const place of Object.keys(PLACES)) {
+    list.push({
+      group: 'Echoes',
+      id: `echo-${place}`,
+      label: `the car's beep: ${place}`,
+      type: 'shot',
+      old: null,
+      new: (rec, now, space) => {
+        space.update(now);
+        space.set(place, now);
+        space.touch(now, 4);
+        return rec.horn('beep', 1, { node: space.bus, level: echoSend(place, 'horn') }, now);
+      },
+    });
+  }
   for (const kind of Object.keys(ANIMAL_FILES)) {
     list.push({
       group: 'Animal calls',
@@ -205,6 +293,7 @@ function build() {
   let context = null;
   let master = null;
   let rec = null;
+  let space = null;
   let k = null;
   const library = { current: null };
 
@@ -216,6 +305,7 @@ function build() {
     master.connect(context.destination);
     library.current = createLibrary(context);
     rec = createRecordings(context, master, library.current);
+    space = createSpace(context, master);
     k = kit(context, master);
     for (const name of RECORDED_FILES) library.current.want(name);
   }
@@ -251,7 +341,7 @@ function build() {
         if (row.type === 'shot') {
           const now = context.currentTime + 0.05;
           if (version === 'old') row.old(k, now);
-          else if (!row.new(rec, now)) button.textContent = 'New (loading, press again)';
+          else if (!row.new(rec, now, space)) button.textContent = 'New (loading, press again)';
           else button.textContent = 'New';
           return;
         }
@@ -261,7 +351,7 @@ function build() {
           button.setAttribute('aria-pressed', 'false');
           return;
         }
-        live[version] = version === 'old' ? row.old(k, context) : row.new(rec, context);
+        live[version] = version === 'old' ? row.old(k, context, rec) : row.new(rec, context);
         live[version].set(slider ? Number(slider.value) : 0);
         button.setAttribute('aria-pressed', 'true');
       });

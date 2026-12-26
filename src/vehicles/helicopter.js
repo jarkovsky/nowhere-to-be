@@ -197,10 +197,10 @@ export function createHelicopter(scene, { pad: spot, livery, route: points, ever
       [phase, timer] = ['starting', 0];
       return true;
     },
-    /** How loud the rotor is from a point, 0 to 1, and how fast the blades beat. */
+    /** How loud the rotor is from a point, 0 to 1, how fast the blades beat, and `at`, where it is. */
     rotorSound(point) {
       const distance = root.position.distanceTo(point);
-      return { level: spin * Math.max(0, 1 - distance / 320), rate: 4 + spin * 14 };
+      return { level: spin * Math.max(0, 1 - distance / 320), rate: 4 + spin * 14, at: root.position };
     },
     getState: () => ({ phase, x: root.position.x, y: root.position.y, z: root.position.z }),
   };

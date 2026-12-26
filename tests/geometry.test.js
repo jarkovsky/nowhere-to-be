@@ -36,6 +36,51 @@ test('every model has an id of its own', async () => {
   );
 });
 
+test('every model made in Blender is among those checked, as its file has it and far off, its points left out', async () => {
+  const { MODELS } = await import('../src/dev/models.js');
+  const { partsOf } = await import('../src/dev/inspect.js');
+  const { model } = await import('../src/world/models.js');
+  const manifest = JSON.parse(readFileSync(new URL('../models/manifest.json', import.meta.url), 'utf8'));
+  const entries = new Map(MODELS.map(entry => [entry.id, entry]));
+  for (const [name, row] of Object.entries(manifest.models)) {
+    assert.ok(entries.has(`file.${name}`), name);
+    assert.equal(entries.has(`file.${name}.far`), row.far > 0, `${name}, far off`);
+    // The marks on its points are no part of what is checked.
+    const shown = entries.get(`file.${name}`).create();
+    for (const point of model(name).points) assert.ok(shown.getObjectByName(point.name).children.length, point.name);
+    assert.equal(
+      partsOf(shown).reduce((sum, part) => sum + part.triangles, 0),
+      row.triangles,
+    );
+  }
+});
+
+test('faces of one colour that differ only a little in the shade baked into a model do not count as flickering', async () => {
+  const THREE = await import('three');
+  const { inspect } = await import('../src/dev/inspect.js');
+  const { PartsBuilder, smoothColorMaterial } = await import('../src/world/build.js');
+  // Two blocks of one colour running flush along their tops, the second as a model's part with this shade baked in.
+  const kinds = (shade, color = '#ffffff') => {
+    const block = new PartsBuilder().box(1, 1, 1, color).geometry();
+    block.userData.shade = new Float32Array(block.attributes.position.count).fill(shade);
+    const colours = block.attributes.color.array;
+    colours.forEach((value, i) => (colours[i] = value * shade));
+    const mesh = new PartsBuilder()
+      .box(1, 1, 1, '#ffffff', { y: 0.5 })
+      .add(block, null, { x: 0.5, y: 0.5, z: 0.3 })
+      .mesh();
+    assert.equal(mesh.material, smoothColorMaterial);
+    return inspect(new THREE.Group().add(mesh), { ground: () => 0 }).map(i => i.kind);
+  };
+  assert.deepEqual(kinds(1), []);
+  assert.deepEqual(kinds(0.97), []);
+  assert.deepEqual(kinds(0.93), ['flicker']);
+  assert.deepEqual(kinds(0.8), ['flicker']);
+  // A different colour flickers whatever its shade.
+  assert.deepEqual(kinds(1, '#ff0000'), ['flicker']);
+  assert.deepEqual(kinds(0.95, '#eeeeee'), ['flicker']);
+});
+
 test('the checks find a floating part, an open plane, two faces that flicker and a floor the car sinks into', async () => {
   const THREE = await import('three');
   const { inspect } = await import('../src/dev/inspect.js');

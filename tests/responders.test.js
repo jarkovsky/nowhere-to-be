@@ -39,26 +39,23 @@ test('the police car, the ambulance, the fire engine and the rapid-response car 
 
 test('they wear their own colours whatever the paint, and the paint comes back on the others', () => {
   const car = createCar({ mud: false, headlight: false });
-  const paint = () => {
-    let found = null;
-    car.body.traverse(
-      object =>
-        object.isMesh &&
-        object.material.vertexColors &&
-        object.material.shininess === 28 &&
-        (found ??= object.material),
+  // What tints the body: the colour of each material that draws shapes carrying colours of their own.
+  const tints = () => {
+    const found = new Set();
+    car.body.traverseVisible(
+      object => object.isMesh && object.material.vertexColors && found.add(object.material.color.getHexString()),
     );
-    return found.color.getHexString();
+    return [...found];
   };
   for (const vehicle of RESPONDERS) {
     car.customize('berry', [], vehicle);
-    assert.equal(paint(), 'ffffff', `${vehicle} keeps its livery`);
+    assert.deepEqual(tints(), ['ffffff'], `${vehicle} keeps its livery`);
     car.customize('rainbow', [], vehicle);
     car.animate(1);
-    assert.equal(paint(), 'ffffff', `${vehicle} is not painted in rainbow colours`);
+    assert.deepEqual(tints(), ['ffffff'], `${vehicle} is not painted in rainbow colours`);
   }
   car.customize('berry', [], 'offroader');
-  assert.notEqual(paint(), 'ffffff');
+  assert.ok(tints().includes('ac6075'), 'the off-roader is berry again');
 });
 
 test('only the fire engine has a water monitor, parked pointing ahead and level, and it turns and tilts', () => {
@@ -102,7 +99,8 @@ function blueLamps(car) {
   const halos = new Set();
   car.body.traverse(object => {
     if (object.isMesh && object.material.emissive?.getHexString() === '2563ff') lenses.add(object.material);
-    if (object.isPoints) halos.add(object.material);
+    // The glows round the head and tail lamps are points too, drawn by a shader of their own (see world/glow.js).
+    if (object.isPoints && object.material.isPointsMaterial) halos.add(object.material);
   });
   return { lenses: [...lenses], halos: [...halos] };
 }

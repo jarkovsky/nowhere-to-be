@@ -4,6 +4,7 @@
 // probes all step a car through here, so they drive the same car.
 import { createChassis, springLayout, stepChassis, unsettle } from './chassis.js';
 import { bodyOf, createCarState, placeCar, stepDriving } from './driving.js';
+import { footprintOf, giveFootprint } from './footprint.js';
 import { handlingOf } from './handling.js';
 import { valueNoise } from './math.js';
 
@@ -37,12 +38,14 @@ export function createRide(spawn) {
 
 /**
  * Fits the ride to the vehicle called `name` (see handling.js) with its `wheels` ({ x, z, radius }
- * each) and, if given, its `size` ({ front, back, half }, for what it bumps into). Its body starts
- * at rest where it stands.
+ * each) and, if given, its `size` ({ front, back, half }, for what it bumps into), which gives it a
+ * footprint that long and wide: or as wide and as round at the corners as the `plan` its body is
+ * drawn to (see vehicles/plan.js). Its body starts at rest where it stands.
  */
-export function fitRide(ride, name, wheels, size) {
+export function fitRide(ride, name, wheels, size, plan) {
   ride.state.handling = handlingOf(name, wheels);
   if (size) ride.state.body = bodyOf(size);
+  if (size) giveFootprint(ride.state.body, footprintOf(size, plan));
   ride.layout = springLayout(wheels);
   unsettle(ride.chassis);
   return ride;
@@ -67,7 +70,8 @@ const from = { x: 0, z: 0, heading: 0 };
  */
 export function stepRide(ride, input, dt, world, { held = false, holds = null } = {}) {
   const { state, chassis, layout } = ride;
-  if (held) Object.assign(state, { yawRate: 0, throttle: 0, ahead: 0, aside: 0, vy: 0, shake: 0 });
+  if (held)
+    Object.assign(state, { yawRate: 0, throttle: 0, ahead: 0, aside: 0, joltAhead: 0, joltAside: 0, vy: 0, shake: 0 });
   else {
     Object.assign(from, { x: state.x, z: state.z, heading: state.heading });
     stepDriving(state, input, dt, world);

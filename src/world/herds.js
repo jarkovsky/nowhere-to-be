@@ -3,13 +3,15 @@
 // arctic foxes and snow leopards in the snowy places; hinds, piglets and a brown bear in the forest. Each animal
 // wanders round its herd's patch of ground, stopping to graze, and now and then breaks into a
 // run just for the fun of it. When a car comes close, or honks, they all run off and settle again further away.
-// A herd is drawn with one instanced mesh each for bodies, heads and legs, and only when the
-// player is near enough to see it.
+// A herd is drawn only when the player is near enough to see it. The kinds that have a model made
+// in Blender are drawn from it, each animal with a coat of its own (see animals.js); the others
+// are built here, with one instanced mesh each for bodies, heads and legs.
 import * as THREE from 'three';
 import { angleDelta, createRandom } from '../core/math.js';
 import { HERDS } from './layout.js';
 import { terrainHeight, waterDepth } from './terrain.js';
 import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from './build.js';
+import { animalKit, createFlock, giveWay } from './animals.js';
 
 const DARK = '#2f2b26';
 const CREAM = '#eee4c9';
@@ -504,6 +506,21 @@ export const KINDS = {
   },
 };
 
+/**
+ * The kinds that have a model: the file it is in, what of the model a kind goes `without`, and
+ * the `coats` its animals come in, the commoner ones more than once. A kind's `hip` still says
+ * how tall its animals stand.
+ */
+const MODELLED = {
+  horse: { model: 'horse', coats: ['#8a5532', '#8a5532', '#6b4129', '#a5693c', '#3f2e24', '#b8ada0', '#c79a5e'] },
+  pony: { model: 'horse', coats: ['#9a7a52', '#9a7a52', '#86643f', '#b39468'] },
+  goat: { model: 'goat', coats: ['#e8e2d4', '#e8e2d4', '#d8c7a8', '#b79f80', '#8f8a82'] },
+  pig: { model: 'pig', coats: ['#e9aaa0', '#e9aaa0', '#e2a094', '#edb9ad'] },
+  sheep: { model: 'sheep', coats: [CREAM, CREAM, '#e6dcc2', '#f2ead4', '#d9cdb2'] },
+  deer: { model: 'deer' },
+  hind: { model: 'deer', without: ['antlers'] },
+};
+
 /** Builds a herd's three instanced meshes from its kind's parts. */
 function herdMeshes(scene, kind, herd) {
   // The whole of the herd's patch, up and down its slopes, so it isn't drawn while the patch is out of view.
@@ -532,7 +549,12 @@ function herdMeshes(scene, kind, herd) {
 function createHerd(scene, herd, random) {
   // A herd may have its own manner: how shy it is, how fast it goes.
   const kind = { ...KINDS[herd.kind], ...herd.manner };
-  const meshes = herdMeshes(scene, kind, herd);
+  const modelled = MODELLED[herd.kind];
+  const kit = modelled ? animalKit(modelled.model, { without: modelled.without }) : null;
+  // Numbers of the herd's own for how its animals look and stand, which change nothing of where they go.
+  const looks = createRandom(Math.round(herd.x * 7 + herd.z * 13) + herd.count);
+  const flock = kit && createFlock(scene, kit, herd.count, { seed: looks.state() });
+  const meshes = flock ? {} : herdMeshes(scene, kind, herd);
   /** A random spot in the herd's patch, on dry ground. */
   const pasture = () => {
     for (let tries = 0; ; tries++) {
@@ -554,6 +576,18 @@ function createHerd(scene, herd, random) {
     nod: kind.graze,
     scale: (i < (herd.young ?? 0) ? 0.6 : 0.9 + random() * 0.2) * (kind.size ?? 1),
   }));
+  // How much larger than its model each one is.
+  if (kit)
+    for (const animal of animals) Object.assign(animal, { size: (animal.scale * kind.hip) / kit.reach, held: 0 });
+  // A model stands as tall as the kind does, and each animal has its coat.
+  const drawn = animals.map(animal => ({
+    x: 0,
+    z: 0,
+    heading: 0,
+    nod: 0,
+    scale: animal.size ?? 1,
+    coat: modelled?.coats ? new THREE.Color(modelled.coats[Math.floor(looks() * modelled.coats.length)]) : undefined,
+  }));
 
   // One animal's pose is built on these, then copied into the instanced meshes.
   const root = new THREE.Object3D();
@@ -567,6 +601,22 @@ function createHerd(scene, herd, random) {
     }),
   );
   root.add(neck, ...hips);
+
+  /** A spot in the patch with room to stand, for the kinds that know how much they take up. */
+  const clearSpot = animal => {
+    let spot = pasture();
+    if (!kit) return spot;
+    for (let tries = 0; tries < 8; tries++) {
+      const taken = animals.some(
+        other =>
+          other !== animal &&
+          Math.hypot(other.x - spot.x, other.z - spot.z) < kit.span.fore * other.size + kit.span.side * animal.size,
+      );
+      if (!taken) break;
+      spot = pasture();
+    }
+    return spot;
+  };
 
   /** Sends an animal off towards a spot in its patch, walking or running. */
   function goTo(animal, spot, running) {
@@ -614,14 +664,15 @@ function createHerd(scene, herd, random) {
       }
     },
     hearHorn(x, z) {
-      if (Math.hypot(herd.x - x, herd.z - z) > herd.radius + 40) return false;
+      if (Math.hypot(herd.x - x, herd.z - z) > herd.radius + 40) return null;
       for (const animal of animals) flee(animal, x, z);
-      return true;
+      return animals[0];
     },
     update(dt, player) {
       const near = Math.hypot(player.x - herd.x, player.z - herd.z) < DRAW_DISTANCE + herd.radius;
       for (const mesh of Object.values(meshes)) mesh.visible = near;
-      if (!near) return;
+      if (!near) return flock?.hide();
+      flock?.begin(player);
       time += dt;
       const moving = Math.abs(player.speed ?? 0) > 1;
       animals.forEach((animal, i) => {
@@ -642,13 +693,20 @@ function createHerd(scene, herd, random) {
           }
         } else {
           animal.speed = Math.max(0, animal.speed - dt * 4);
-          if ((animal.rest -= dt) <= 0) goTo(animal, lure ? luredSpot() : pasture(), !lure && random() < kind.frisky);
+          if ((animal.rest -= dt) <= 0)
+            goTo(animal, lure ? luredSpot() : clearSpot(animal), !lure && random() < kind.frisky);
         }
         animal.x += Math.cos(animal.heading) * animal.speed * dt;
         animal.z -= Math.sin(animal.heading) * animal.speed * dt;
         // Keep a little apart from each other.
         for (let j = i + 1; j < animals.length; j++) {
           const other = animals[j];
+          if (kit) {
+            if (!giveWay(kit, animal, other, dt)) continue;
+            animal.held += dt;
+            other.held += dt;
+            continue;
+          }
           const dx = other.x - animal.x;
           const dz = other.z - animal.z;
           const gap = Math.hypot(dx, dz);
@@ -669,10 +727,24 @@ function createHerd(scene, herd, random) {
           animal.z = herd.z + ((animal.z - herd.z) * herd.radius) / out;
         }
 
+        // One that others have kept from getting where it was going stops where it is.
+        if (animal.held > 1.5 && animal.target && animal.pace !== kind.run) {
+          animal.target = null;
+          animal.rest = 3 + (i % 4);
+        }
+        if (animal.held > 0) animal.held = Math.max(0, animal.target ? animal.held - dt * 0.4 : 0);
+
         // Grazing nods down to the grass; moving, or with a car close by, the head comes up.
         const watching = car < kind.shy * 2;
-        const nod = animal.speed > 0.2 || watching ? -0.1 : kind.graze + Math.sin(time * 0.9 + i) * 0.08;
+        const graze = kit ? kit.graze : kind.graze;
+        const nod = animal.speed > 0.2 || watching ? -0.1 : graze + Math.sin(time * 0.9 + i) * 0.08;
         animal.nod += (nod - animal.nod) * Math.min(1, dt * 4);
+        if (flock) {
+          // The model takes its stride from the ground it covers and stands on its own feet.
+          const { x, z, heading } = animal;
+          flock.place(i, Object.assign(drawn[i], { x, z, heading, nod: animal.nod }), dt);
+          return;
+        }
         animal.stride += (animal.speed / (animal.scale * kind.hip)) * dt * 2.4;
         const swing = Math.min(0.6, animal.speed * 0.15);
         const bounce = animal.pace === kind.run ? Math.abs(Math.sin(animal.stride)) * 0.12 * animal.scale : 0;
@@ -690,8 +762,9 @@ function createHerd(scene, herd, random) {
         hips.forEach((hip, k) => meshes.legs.setMatrixAt(i * 4 + k, hip.matrixWorld));
       });
       for (const mesh of Object.values(meshes)) mesh.instanceMatrix.needsUpdate = true;
+      flock?.end();
     },
-    getState: () => animals.map(({ x, z, speed }) => ({ x, z, speed })),
+    getState: () => animals.map(({ x, z, speed, heading }) => ({ x, z, speed, heading })),
   };
 }
 
@@ -699,9 +772,12 @@ export function createHerds(scene) {
   const random = createRandom(6113);
   const herds = HERDS.map(herd => createHerd(scene, herd, random));
   return {
-    /** Herds near a honk run from it. Returns the sounds they make back. */
+    /** Herds near a honk run from it. Returns the sounds they make back, as { call, x, z } of one that made it. */
     hearHorn(x, z) {
-      return herds.filter(herd => herd.hearHorn(x, z) && herd.kind.call).map(herd => herd.kind.call);
+      return herds.flatMap(herd => {
+        const caller = herd.hearHorn(x, z);
+        return caller && herd.kind.call ? [{ call: herd.kind.call, x: caller.x, z: caller.z }] : [];
+      });
     },
     /** Calls the herds of `kind` that live within reach of a point to it, or sends them back to wandering with null. */
     callTo(kind, point, reach = 60) {

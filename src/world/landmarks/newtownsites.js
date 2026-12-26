@@ -302,7 +302,7 @@ function site(plot, parts, fine, glow, cranes) {
       box(x1 - x0 + 1, 0.04, z0 - z1 + 1, '#6e5640', (x0 + x1) / 2, 0, (z0 + z1) / 2);
       heap(kit, x1 + 3, (z0 + z1) / 2 - 3, 3, 1.8, EARTH);
       bakeMachine(parts, posedExcavator(), kit.frame.at(x0 + 1.5, 0, z1 - 4, { ry: plot.rotation + 2.6 }));
-      bakeMachine(parts, dumpTruck(), kit.frame.at(x1 + 2.5, -0.035, back + 8, { ry: plot.rotation + 0.2 }));
+      bakeMachine(parts, dumpTruck().root, kit.frame.at(x1 + 2.5, -0.035, back + 8, { ry: plot.rotation + 0.2 }));
       kit.builder(x0 - 1.5, z0 + 1.5, 2.4, 1);
       break;
     }

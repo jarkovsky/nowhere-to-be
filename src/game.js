@@ -46,6 +46,7 @@ import { createCar } from './vehicles/car.js';
 import { createFriends } from './vehicles/friends.js';
 import { FOOT, OUTER, RING, createTraffic } from './vehicles/traffic.js';
 import { createTrain } from './vehicles/train.js';
+import { createSoundscape } from './world/soundscape.js';
 import { AIR_AMBULANCE, VALLEY_RESCUE, createHelicopter } from './vehicles/helicopter.js';
 import { createPlanes } from './vehicles/plane.js';
 import { arrivalAt, nearestWay } from './world/arrival.js';
@@ -82,7 +83,9 @@ import { createSecrets } from './world/secrets.js';
 import './world/shading.js';
 import { castIntoView, giveDepthShadows } from './world/shadows.js';
 import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
+import { setTones } from './world/tones.js';
 import { createSurfaces } from './world/surfaces.js';
+import { setGrassShare } from './world/grass.js';
 import { updateTrample } from './world/trample.js';
 import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './world/terrain.js';
 import { updateShown } from './world/matrices.js';
@@ -131,8 +134,7 @@ function groundSound(x, z) {
 function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  setTones(renderer);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Asking after every shader's mistakes makes the browser wait for each in turn, so only while developing.
@@ -147,7 +149,7 @@ function createLights(scene) {
   Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
   sun.shadow.normalBias = 0.06;
   sun.shadow.bias = -0.0002;
-  // Three.js asks the main camera about shadows too, so the copies of trees and rocks on this layer cast none (see scatter.js).
+  // The plain copies of trees that cast their shadows are on this layer (see scatter.js).
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(ambient, sun, sun.target);
   return { ambient, sun };
@@ -213,7 +215,19 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const roads = [traffic, ringTraffic, outerTraffic, footTraffic];
   // The roads where nothing else needs to be waited for.
   const openRoads = roads.slice(1);
-  const train = createTrain(scene, { onHorn: distance => sound.trainHorn(distance) });
+  const train = createTrain(scene, {
+    onHorn: distance => sound.trainHorn(distance, train.colliders[0]?.x, train.colliders[0]?.z),
+  });
+  // What is heard working or passing near the car: the traffic, the trains and the machines.
+  const soundscape = createSoundscape({
+    roads,
+    trains: [
+      { kind: 'railbus', train },
+      { kind: 'steam', train: landmarks.footline.train },
+    ],
+    fields: [() => landmarks.fields.colliders, () => landmarks.footFields.colliders],
+    crews: [() => landmarks.crew.colliders, () => landmarks.plough.colliders],
+  });
   const car = createCar();
   scene.add(car.root, car.towed);
   await stage('traffic');
@@ -279,12 +293,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   });
 
   await stage('interface');
-  const wildlife = createWildlife(scene, { onCall: kind => sound.animal(kind) });
+  const wildlife = createWildlife(scene, { onCall: (kind, x, z) => sound.animal(kind, x, z) });
   // The trailers that stand about the map, to hitch and take somewhere.
   const trailers = createTrailers(scene, { callAnimals: wildlife.callAnimals });
   // The loads to be had about the map, the piles left about it and the pieces hopping between.
   const cargo = createCargoWorld(scene, { sample: (x, z) => drivingHeight(x, z), onLand: kind => landed(kind) });
-  const secrets = createSecrets(scene, { onCall: kind => sound.animal(kind) });
+  const secrets = createSecrets(scene, { onCall: (kind, x, z) => sound.animal(kind, x, z) });
   const helicopters = [VALLEY_RESCUE, AIR_AMBULANCE].map(spec => createHelicopter(scene, spec));
   const planes = createPlanes(scene, obstacles);
   await stage('animals');
@@ -316,11 +330,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const views = createViews(LOOKOUTS);
   // The view from a lookout, worked out once a frame in the loop; null when there is none.
   let lookoutWatch = null;
-  const mudHole = createMudHole(scene, { obstacles: world.obstacles, onToot: () => sound.otherHorn() });
-  const stranded = createStranded(scene, { onToot: () => sound.otherHorn() });
+  const mudHole = createMudHole(scene, { obstacles: world.obstacles, onToot: (x, z) => sound.otherHorn(x, z) });
+  const stranded = createStranded(scene, { onToot: (x, z) => sound.otherHorn(x, z) });
   // Broken-down and old vehicles standing about for the tow truck to take away on its wheel-lift.
   const towJobs = createTowJobs(scene, {
-    onToot: () => sound.otherHorn(),
+    onToot: (x, z) => sound.otherHorn(x, z),
     onDown: () => sound.bump(1.4),
     marks: JOB_MARKS,
   });
@@ -330,7 +344,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   let fireDuty = false;
   const onFireDuty = () => fireDuty || journal.get().vehicle === 'fireengine';
   // Lorries stuck in the snow, for any car to pull out; one toots its air horn once it is out.
-  const lorries = createStuckLorries(scene, { onToot: (x, z) => sound.horn(insideTunnel(x, z), 'air') });
+  const lorries = createStuckLorries(scene, { onToot: (x, z) => sound.horn(insideTunnel(x, z), 'air', x, z) });
   // A first responder parks up at its base: stopped in the ring at its bay.
   const parkUp = createParkUp(BASES);
   const baseBay = createBaseBay(scene, drivingHeight);
@@ -339,7 +353,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // Heading for any place where stopping makes something happen, the car is eased and drawn in.
   const stops = createStops(world.obstacles);
   const winch = createWinchWorld(scene, { camera });
-  const ferry = createFerry(scene, { onHorn: (distance, blasts) => sound.shipHorn(distance, blasts) });
+  const ferry = createFerry(scene, { onHorn: (distance, blasts, x, z) => sound.shipHorn(distance, blasts, x, z) });
   const pumps = createPumps(scene);
 
   // Friends wait at the depot to come along for the ride.
@@ -347,7 +361,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     obstacles: world.obstacles,
     vehicle: journal.get().vehicle,
     color: journal.get().color,
-    onHorn: (kind, x, z) => (kind === 'air' ? sound.horn(insideTunnel(x, z), 'air') : sound.otherHorn()),
+    onHorn: (kind, x, z) => (kind === 'air' ? sound.horn(insideTunnel(x, z), 'air', x, z) : sound.otherHorn(x, z)),
   });
 
   await stage('friends');
@@ -469,7 +483,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       const other = road.emergency();
       if (!other) continue;
       const distance = Math.hypot(other.x - state.x, other.z - state.z);
-      if (!near || distance < near.distance) near = { kind: other.kind, distance };
+      if (!near || distance < near.distance) near = { kind: other.kind, distance, x: other.x, z: other.z };
     }
     return near;
   }
@@ -693,7 +707,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     car.wink();
     wildlife.hearHorn(state.x, state.z);
     secrets.hearHorn(state.x, state.z);
-    for (const road of roads) road.answerHonk(state.x, state.z, () => sound.otherHorn());
+    for (const road of roads) road.answerHonk(state.x, state.z, (x, z) => sound.otherHorn(x, z));
     train.answerHonk(state);
     landmarks.footline.answerHonk(state);
     for (const helicopter of helicopters) helicopter.hearHorn(state);
@@ -724,9 +738,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     driven = vehicle;
     car.customize(color, decorations, vehicle);
     ui.setBeacon(Boolean(car.spec.blue), car.blue, sirenOn);
-    fitRide(ride, vehicle, car.spec.wheels, car.size);
+    fitRide(ride, vehicle, car.spec.wheels, car.size, car.plan);
     hasTent = decorations.includes('tent');
-    sound.setEngine(car.spec.voice?.engine, car.spec.voice?.diesel);
+    sound.setEngine(car.spec.voice?.engine, car.spec.voice?.diesel, car.spec.voice?.set);
     friends.choose(vehicle, color);
     // The same vehicle, in new paint, keeps its trailer's weight to pull.
     if (towing) {
@@ -1253,6 +1267,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // (resizing the canvas there made the title screen flicker).
   // A resolution that has proved too much is only tried again after a while, and each time it
   // proves so again after twice as long, so the picture doesn't keep changing sharpness.
+  // The meadows' grass is thinned with each step down and filled in again with each step up, as
+  // drawing fewer dots does nothing for what its blades cost.
   const perf = { average: 16, slow: 0, fast: 0, wait: 8 };
   function adaptResolution(frameMs, dt, targetFps) {
     if (targetFps < 60) {
@@ -1268,10 +1284,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       pixelRatio = Math.max(0.75, pixelRatio - 0.25);
       perf.slow = 0;
       perf.wait = Math.min(600, perf.wait * 2);
+      setGrassShare(Math.ceil((best - pixelRatio) / 0.25));
       resize();
     } else if (perf.fast > perf.wait && pixelRatio < best) {
       pixelRatio = Math.min(best, pixelRatio + 0.25);
       perf.fast = 0;
+      setGrassShare(Math.ceil((best - pixelRatio) / 0.25));
       resize();
     }
   }
@@ -1401,7 +1419,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         held: carHeld(),
         tows: Boolean(car.trailer) || towJobs.busy(),
       });
-      diagnostics.update(dt, { driving, steering: state.steering, held: input.left || input.right });
+      diagnostics.update(dt, {
+        driving,
+        steering: state.steering,
+        held: input.left || input.right,
+        frameMs,
+        pixelRatio,
+      });
       moving.length = 0;
       moving.push(
         ...traffic.colliders,
@@ -1516,7 +1540,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         car.setBlue(false);
         ui.setBeacon(Boolean(car.spec.blue), false);
       }
-      if (greeting.toot > 0 && (greeting.toot -= dt) <= 0 && parkUp.parked) sound.otherHorn();
+      if (greeting.toot > 0 && (greeting.toot -= dt) <= 0 && parkUp.parked) {
+        sound.otherHorn(parkUp.parked.door?.x, parkUp.parked.door?.z);
+      }
       baseBay.update(dt, baseOf(BASES, responder), Boolean(parkUp.parked));
       landmarks.setResponder(driven, parkUp.parked);
       for (const mark of BASE_MARKS) mark.shown = mark.vehicles.includes(responder);
@@ -1614,7 +1640,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // The hull that breaks the frozen sea's ice.
       icebreaker: ferry.icebreaker,
       // The steam train's whistle is the railbus's horn, heard from less far off.
-      onWhistle: distance => sound.trainHorn(distance * 1.6),
+      onWhistle: distance => {
+        const engine = landmarks.footline.train.colliders[0];
+        sound.trainHorn(distance * 1.6, engine?.x, engine?.z);
+      },
       onIceBreak: (distance, size) => sound.iceBreaks(distance, size),
     });
     wildlife.update(dt, state, night);
@@ -1639,7 +1668,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       ...stranded.colliders,
     );
     // A traveller that has had to wait for the car gives a soft toot now and then.
-    const onToot = () => sound.otherHorn();
+    const onToot = (x, z) => sound.otherHorn(x, z);
     traffic.update(dt, { player: state, blue: car.blue, blockers, night, onToot, rests: true });
     // In the foothills the traffic also waits at the level crossings while the barriers are down.
     const footCrossings = FOOT.crossings.flatMap(crossing =>
@@ -1695,13 +1724,24 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       echoing: siren && insideTunnel(state.x, state.z),
       passing: driving && !siren ? passingSiren() : null,
       icebreaker: ferry.icebreaker,
+      // The engine eases off through a gear change, and rings in a tunnel.
+      changing: driving ? state.changing : 0,
+      tunnel: insideTunnel(state.x, state.z),
+      // The world's sounds are heard from the camera, the way it looks.
+      listener: {
+        x: camera.position.x,
+        y: camera.position.y,
+        z: camera.position.z,
+        yaw: Math.atan2(camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]),
+      },
+      others: driving ? soundscape.near(camera.position.x, camera.position.z, night) : [],
     });
     // The helicopters and the plane share one engine sound: whichever is loudest.
     const rotor = [
       ...helicopters.map(helicopter => helicopter.rotorSound(camera.position)),
       planes.engineSound(camera.position),
     ].reduce((a, b) => (b.level > a.level ? b : a));
-    sound.rotor(mode === 'title' ? 0 : rotor.level, rotor.rate, rotor.plane);
+    sound.rotor(mode === 'title' ? 0 : rotor.level, rotor.rate, rotor.plane, rotor.at);
     // The cars, animals and people far off in the haze, and the parts of landmarks, are left out
     // while the frame is drawn.
     updateShown(scene);

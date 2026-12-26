@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PartsBuilder } from './build.js';
-import { ribbonGeometry, ribbonMesh } from './scenery.js';
+import { NARROW_VERGE, RUT_VERGE, VERGE, ribbonGeometry, ribbonMesh, wornColumns } from './scenery.js';
 import { terrainHeight } from './terrain.js';
 
 /** The colours of a way's strip and of the wheel tracks worn in it, where the land gives none of its own. */
@@ -13,9 +13,10 @@ const PIECE = 300;
 
 /**
  * Lays a far land's `way` from `from` to `to` metres along it, a piece at a time: gives back their
- * meshes. `meets` are the ways it runs onto at its ends (see slideToEdge in scenery.js).
+ * meshes. `meets` are the ways it runs onto at its ends (see slideToEdge in scenery.js), and
+ * `groundAt` gives the colour of the ground beside it (see ribbonGeometry).
  */
-export function* waySlices(way, { from = 0, to = way.path.length, meets = [] } = {}) {
+export function* waySlices(way, { from = 0, to = way.path.length, meets = [], groundAt } = {}) {
   const { path, kind, tones = LAID[kind], spans = [] } = way;
   const pieces = Math.max(1, Math.round((to - from) / PIECE));
   const meshes = [];
@@ -27,13 +28,25 @@ export function* waySlices(way, { from = 0, to = way.path.length, meets = [] } =
     const strips =
       kind === 'track'
         ? [-0.85, 0.85].map(offset =>
-            ribbonGeometry(path, 0.32, tones.worn, { lift: 0.05, offset, across: 2, skip, meets }),
+            ribbonGeometry(path, 0.16, tones.worn, {
+              lift: 0.05,
+              offset,
+              across: 1,
+              verge: RUT_VERGE,
+              skip,
+              meets,
+              groundAt,
+            }),
           )
         : [
-            ribbonGeometry(path, way.half, tones.strip, { lift: 0.06, across: 8, skip, meets }),
-            ...[-1.15, 1.15].map(offset =>
-              ribbonGeometry(path, 0.4, tones.worn, { lift: 0.075, offset, across: 1, skip, meets }),
-            ),
+            ribbonGeometry(path, way.half, tones.strip, {
+              lift: 0.04,
+              columns: wornColumns(way.half, tones.strip, tones.worn),
+              verge: way.half > 2.5 ? VERGE : NARROW_VERGE,
+              skip,
+              meets,
+              groundAt,
+            }),
           ];
     meshes.push(ribbonMesh(mergeGeometries(strips)));
     yield 'way';

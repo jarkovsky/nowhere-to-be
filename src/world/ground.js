@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { groundMaterial } from './detail.js';
 import { groundBehindHills } from './hills.js';
-import { gridNormal } from './groundcolor.js';
+import { drawnNormal } from './groundcolor.js';
 import { SEA, coastAt } from './layout.js';
 import { SIGHT, haze, lostInHaze } from './sight.js';
 import { AXIS, GRID, GRID_BANDS, heights } from './terrain.js';
@@ -38,7 +38,7 @@ const JUMP = 60;
  * its `heights`, and which way it faces at a point, `normal(ix, iz, out)`. This is the world's own;
  * each far land has one like it (see farfields.js).
  */
-const WORLD = { xs: AXIS, zs: AXIS, columns: GRID, heights, normal: gridNormal };
+const WORLD = { xs: AXIS, zs: AXIS, columns: GRID, heights, normal: drawnNormal };
 const heightOn = (grid, ix, iz) => grid.heights[iz * grid.columns + ix];
 
 /**
