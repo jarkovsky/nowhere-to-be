@@ -59,9 +59,9 @@ function* sunkStones(items, shapes, path, from, to, count, random) {
     const wide = 0.42 + random() * 0.5;
     const shape = Math.floor(random() * shapes.length);
     const top = shapes[shape].boundingBox.max.y;
-    // Low domes, showing five to ten centimetres.
+    // Low domes, showing four to nine centimetres.
     const tall = 0.26;
-    dummy.position.set(p.x, terrainHeight(p.x, p.z) + 0.055 + random() * 0.045 - top * tall, p.z);
+    dummy.position.set(p.x, terrainHeight(p.x, p.z) + 0.045 + random() * 0.045 - top * tall, p.z);
     dummy.rotation.set(0, random() * 6.3, 0);
     dummy.scale.set(wide * 1.3, tall, wide);
     dummy.updateMatrix();

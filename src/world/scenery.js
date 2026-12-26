@@ -152,6 +152,21 @@ import { PAD_RADIUS } from './landmarks/helipad.js';
 import { placeCrags } from './crags.js';
 import { buildRanges } from './ranges.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
+import {
+  LEAVES,
+  Shape,
+  TRUNK,
+  addBough,
+  addFruit,
+  addTrunk,
+  addLeafyCrown,
+  birchGeometry,
+  broadleafGeometry,
+  bushGeometry,
+  coniferGeometry,
+  fernGeometry,
+  pineGeometry as oldPineGeometry,
+} from './trees.js';
 import { groundBehindHills, highestNear, lookOverHills } from './hills.js';
 import { createScatter } from './scatter.js';
 import { haze, lostInHaze } from './sight.js';
@@ -764,30 +779,6 @@ const FENCE_RANGE = 450;
 /** Trees and rocks far off are looked for in the camera's view a square of this side at a time. */
 const FAR_CELL = 120;
 
-const TRUNK = '#7a6d52';
-const BIRCH_BARK = '#ece8dc';
-const BIRCH_MARKS = '#3f4440';
-/** Leaves are painted pale, and each tree's own tint gives them their colour. */
-const LEAVES = '#e8eae0';
-
-/** A tier of a pine's branches: a cone with a ragged rim, drooping at the tips of the branches. */
-function tierGeometry(radius, height, branches) {
-  const rim = Array.from({ length: branches * 2 }, (_, i) => {
-    const a = (i / (branches * 2)) * Math.PI * 2;
-    const tip = i % 2 === 0;
-    const r = tip ? radius : radius * 0.62;
-    return [Math.cos(a) * r, tip ? -0.3 : 0.14, Math.sin(a) * r];
-  });
-  const apex = [0, height, 0];
-  const under = [0, 0.4, 0];
-  const points = [];
-  rim.forEach((a, i) => {
-    const b = rim[(i + 1) % rim.length];
-    points.push(apex, b, a, under, a, b);
-  });
-  return prism(points);
-}
-
 /**
  * Shades a tree's leaves as one soft crown: each corner's normal points out from the middle of
  * the crown, round (x, `middle`, z) and squashed by `squash` up and down, mixed with a little of
@@ -812,175 +803,71 @@ export function crownShading(geometry, middle, squash = 1) {
   return geometry;
 }
 
-/** Near the camera, a pine has five ragged tiers of branches; 'far' off, three plain cones, and 'furthest' off two. */
+/** A spruce (see coniferGeometry in trees.js), for seeing from `distance`: 'near', 'far' off or 'furthest' off. */
 export function pineGeometry(distance = 'near') {
-  const parts = new PartsBuilder();
-  const near = distance === 'near';
-  const furthest = distance === 'furthest';
-  // Far off its trunk is open at the ends, which are in the ground and in the branches.
-  parts.add(new THREE.CylinderGeometry(0.17, 0.27, 3.2, furthest ? 3 : 5, 1, !near), TRUNK, { y: 1.6 });
-  if (near) {
-    [
-      [2.35, 2.9, 1.9],
-      [1.95, 2.7, 3.4],
-      [1.55, 2.5, 4.9],
-      [1.1, 2.3, 6.3],
-      [0.62, 2.0, 7.6],
-    ].forEach(([radius, height, y], k) => parts.add(tierGeometry(radius, height, 6), LEAVES, { y, ry: k * 0.9 }));
-  } else {
-    const tiers = furthest
-      ? [
-          [2.25, 6.6, 4.4],
-          [1.6, 5, 6.9],
-        ]
-      : [
-          [2.2, 5.5, 4],
-          [1.75, 4.7, 5.8],
-          [1.25, 3.6, 7.6],
-        ];
-    for (const [radius, height, y] of tiers)
-      parts.add(new THREE.ConeGeometry(radius, height, furthest ? 5 : 6, 1, true), LEAVES, { y, ry: y });
-  }
-  return crownShading(tintable(parts.geometry(), [TRUNK]), 5, 0.55);
+  return coniferGeometry('spruce', distance);
 }
 
-/**
- * The leafy clumps of a crown, each [radius, x, y, z, how much taller than wide], added to `parts`:
- * with twenty faces each `near`; with eight, a little larger to fill the same room, seen from
- * 'far'; and as a single clump reaching as far out as they do for the 'furthest'. The faces
- * buried in other clumps are left out of the plainer ones.
- */
-function addCrown(parts, clumps, distance) {
-  if (distance === 'near') {
-    for (const [r, x, y, z, sy = 1] of clumps)
-      parts.add(new THREE.IcosahedronGeometry(r, 0), LEAVES, { x, y, z, sy, ry: x * 2 });
-  } else if (distance === 'far') {
-    for (const [r, x, y, z, sy = 1] of clumps)
-      parts.add(new THREE.OctahedronGeometry(r * 1.22, 0), LEAVES, { x, y, z, sy, ry: x * 2 + y, rx: 0.35 });
-    parts.dropBuried();
-  } else {
-    // From the middle of the first clump, which is the main one, out to the last clump in the way.
-    const [, mx, my, mz] = clumps[0];
-    const geometry = new THREE.IcosahedronGeometry(1, 0);
-    const { position } = geometry.attributes;
-    const way = new THREE.Vector3();
-    for (let i = 0; i < position.count; i++) {
-      way.fromBufferAttribute(position, i).normalize();
-      const reach = clumps.map(([r, x, y, z, sy = 1]) => {
-        // Where the way leaves the clump, taken as round.
-        const along = (x - mx) * way.x + (y - my) * way.y + (z - mz) * way.z;
-        const off = (x - mx) ** 2 + (y - my) ** 2 + (z - mz) ** 2 - along ** 2;
-        const radius = r * (1 + (sy - 1) * Math.abs(way.y));
-        return off < radius ** 2 ? along + Math.sqrt(radius ** 2 - off) : 0;
-      });
-      way.multiplyScalar(Math.max(...reach));
-      position.setXYZ(i, mx + way.x, my + way.y, mz + way.z);
-    }
-    parts.add(geometry, LEAVES);
-  }
-}
-
-const ROUND_CROWN = [
-  [2.2, 0, 4.8, 0, 1.1],
-  [1.6, 0.9, 5.9, 0.4],
-  [1.3, -1.2, 4.3, -0.6],
-  [1.35, -0.4, 6.2, -1],
-  [1.2, 1.3, 4.1, -0.9],
-  [1.15, 0.1, 3.9, 1.4],
-  [1.0, -1.3, 5.6, 1],
-];
-
-/** A broadleaved tree: a crown of leafy clumps round a big one, on a short trunk, for seeing from `distance` (see addCrown). */
+/** A broadleaved tree (see broadleafGeometry in trees.js), for seeing from `distance`. */
 export function roundTreeGeometry(distance = 'near') {
-  const parts = new PartsBuilder();
-  const near = distance === 'near';
-  parts.add(new THREE.CylinderGeometry(0.2, 0.3, 3.4, near ? 5 : 3, 1, !near), TRUNK, { y: 1.7 });
-  addCrown(parts, ROUND_CROWN, distance);
-  return crownShading(tintable(parts.geometry(), [TRUNK]), 4.9);
+  return broadleafGeometry(distance);
 }
+
+export { birchGeometry, bushGeometry };
 
 /** The colours of ripe apples and pears, and of the leaves that turn on fruit trees. */
 export const FRUIT = { apple: '#c4382a', pear: '#d6bf4a', plum: '#5d3f78' };
 
 /**
  * An apple or pear tree, pruned low and wide: a short trunk forking into boughs, a broad crown
- * of leafy clumps, and the fruit hanging round the outside of them.
+ * of leafy clumps, and the fruit hanging low round the outside of it, where it is in view.
  */
 export function fruitTreeGeometry(fruit = 'apple', light = false) {
-  const parts = new PartsBuilder();
-  parts.add(new THREE.CylinderGeometry(0.15, 0.21, 1.6, 5), TRUNK, { y: 0.8 });
-  for (const [x, z, rz, rx] of [
-    [0.32, 0.05, -0.55, 0],
-    [-0.3, 0.12, 0.55, 0.15],
-    [0.02, -0.32, 0.05, -0.6],
-  ]) {
-    parts.add(new THREE.CylinderGeometry(0.07, 0.11, 1.2, 5), TRUNK, { x, y: 1.95, z, rz, rx });
+  const shape = new Shape();
+  const random = createRandom(53);
+  const bark = new THREE.Color(TRUNK).toArray();
+  addTrunk(
+    shape,
+    [
+      [0, 0.21, bark],
+      [1.5, 0.15, bark],
+    ],
+    [2.6, bark],
+  );
+  for (const [x, y, z] of [
+    [0.95, 2.5, 0.2],
+    [-0.9, 2.45, 0.4],
+    [0.05, 2.55, -0.95],
+  ])
+    addBough(shape, [0, 1.45, 0], [x, y, z], 0.09, bark);
+  const middle = [0, 3.0, 0];
+  const lobes = [
+    [1.55, 0, 3.15, 0, 0.9],
+    [1.1, 1.1, 2.75, 0.35, 0.95],
+    [1.1, -1.1, 2.7, -0.4, 0.95],
+    [1.0, 0.25, 3.0, -1.1, 1],
+    [1.0, -0.35, 2.85, 1.1, 1],
+    [0.95, 0.35, 3.85, 0.2, 0.9],
+  ].map(([r, x, y, z, tall]) => ({ r, x, y, z, tall, plain: light }));
+  const leaves = shape.count;
+  // A lighter tree, for a whole orchard of them, has plainer lobes, fewer leaves and a third of the fruit.
+  addLeafyCrown(shape, random, lobes, middle, { count: light ? 110 : 220, size: light ? 0.72 : 0.6 });
+  // Each fruit sits a little into the faces of the crown, wherever they are that way out.
+  for (let n = 0; n < (light ? 6 : 17); n++) {
+    const a = n * 2.39996 + 0.6;
+    const down = -0.1 - ((n * 0.37) % 0.45);
+    const flat = Math.sqrt(1 - down * down);
+    const way = [Math.cos(a) * flat, down, Math.sin(a) * flat];
+    const out = shape.reach(middle, way, leaves) - 0.04;
+    addFruit(
+      shape,
+      middle.map((v, k) => v + way[k] * out),
+      0.11,
+      FRUIT[fruit],
+      fruit === 'pear' ? 1.35 : 1,
+    );
   }
-  const clumps = [
-    [1.6, 0, 3.0, 0, 0.85],
-    [1.15, 1.2, 2.65, 0.35, 1],
-    [1.1, -1.15, 2.6, -0.45, 1],
-    [1.05, 0.25, 3.55, -1.05, 1],
-    [1.0, -0.45, 3.5, 1.0, 1],
-    [0.95, 0.95, 2.5, -1.05, 1],
-    [0.9, -0.95, 2.35, 1.05, 1],
-  ];
-  // A lighter tree, for a whole orchard of them, has five clumps and a third of the fruit.
-  if (light) clumps.length = 5;
-  for (const [r, x, y, z, sy] of clumps)
-    parts.add(new THREE.IcosahedronGeometry(r, 0), LEAVES, { x, y, z, sy, ry: x * 2 });
-  // Two or three fruit on each clump, low on its outside where they hang in view, set a little
-  // into it so they sit on its faces.
-  const shape = fruit === 'pear' ? { sy: 1.35 } : {};
-  clumps.forEach(([r, x, y, z, sy], k) => {
-    const out = Math.atan2(z, x) || k;
-    for (let n = 0; n < (k === 0 ? 4 : 2 + (k % 2)) / (light ? 2 : 1) - (light ? 0.5 : 0); n++) {
-      const a = out + (n - 1) * 0.9 + k;
-      const down = -0.15 - ((n * 0.37 + k * 0.23) % 0.5);
-      const flat = Math.sqrt(1 - down * down);
-      const reach = r * 0.84;
-      parts.add(new THREE.IcosahedronGeometry(0.11, 0), FRUIT[fruit], {
-        x: x + Math.cos(a) * flat * reach,
-        y: y + down * reach * sy,
-        z: z + Math.sin(a) * flat * reach,
-        ...shape,
-      });
-    }
-  });
-  return crownShading(tintable(parts.geometry(), [TRUNK, FRUIT[fruit]]), 3, 0.8);
-}
-
-const BIRCH_CROWN = [
-  [1.5, 0, 5.4, 0, 1.5],
-  [1.05, 0.7, 4.4, -0.3, 1.3],
-  [0.9, -0.6, 6.6, 0.3],
-  [0.8, -0.7, 4.8, 0.6, 1.2],
-  [0.75, 0.5, 6.1, 0.7],
-];
-
-/** A birch: a tall crown of small clumps on a white trunk with dark marks, for seeing from `distance` (see addCrown). */
-export function birchGeometry(distance = 'near') {
-  const parts = new PartsBuilder();
-  const near = distance === 'near';
-  parts.add(new THREE.CylinderGeometry(0.13, 0.18, 5.2, near ? 5 : 3, 1, !near), BIRCH_BARK, { y: 2.6 });
-  for (const [y, ry] of [
-    [1.2, 0],
-    [2.3, 2],
-    [3.4, 4],
-  ]) {
-    // The marks can't be made out from far off.
-    if (near) parts.box(0.2, 0.09, 0.2, BIRCH_MARKS, { y, ry });
-  }
-  addCrown(parts, BIRCH_CROWN, distance);
-  return crownShading(tintable(parts.geometry(), [BIRCH_BARK, BIRCH_MARKS]), 5.4, 0.7);
-}
-
-export function bushGeometry() {
-  const parts = new PartsBuilder();
-  parts.add(new THREE.IcosahedronGeometry(0.9, 0), LEAVES, { y: 0.55, sy: 0.75 });
-  parts.add(new THREE.IcosahedronGeometry(0.65, 0), LEAVES, { x: 0.75, y: 0.45, z: 0.2, sy: 0.8 });
-  parts.add(new THREE.IcosahedronGeometry(0.55, 0), LEAVES, { x: -0.6, y: 0.4, z: -0.3, sy: 0.8 });
-  return crownShading(tintable(parts.geometry()), 0.4);
+  return shape.geometry(true);
 }
 
 export function stumpGeometry() {
@@ -1013,17 +900,76 @@ function placed(item, sink = 0.2) {
 /** Pines are drawn in full this close to the camera, and as plain cones beyond. */
 const PINE_DETAIL = 150;
 /** Broadleaved trees and birches are drawn in full this close to the camera, with plainer clumps beyond it, and far beyond it with one. */
-const CROWN_DETAIL = 450;
+const CROWN_DETAIL = 170;
 
 /** The options scatter.add wants for a kind of tree, drawn in full within `near` metres of the camera, in its plainer shape far off and its plainest furthest off; the shapes are made once. */
 function inThreeShapes(shape, near = CROWN_DETAIL) {
   if (!threeShapes.has(shape)) {
     const [geometry, far, furthest] = ['near', 'far', 'furthest'].map(distance => shape(distance));
-    threeShapes.set(shape, { geometry, far, furthest, near, cell: FAR_CELL });
+    // Its shadow is that of its plainer shape, which costs a tenth as much to draw.
+    threeShapes.set(shape, { geometry, far, furthest, shadow: far, near, cell: FAR_CELL });
   }
   return threeShapes.get(shape);
 }
 const threeShapes = new Map();
+
+/** Spruces and firs are one kind of scenery: two shapes near the camera, alike enough to share those drawn far off. */
+const slimConifers = () =>
+  (slimShapes ??= {
+    geometry: [coniferGeometry('spruce'), coniferGeometry('fir')],
+    far: coniferGeometry('spruce', 'far'),
+    furthest: coniferGeometry('spruce', 'furthest'),
+    shadow: coniferGeometry('spruce', 'far'),
+    near: PINE_DETAIL,
+    cell: FAR_CELL,
+  });
+let slimShapes = null;
+
+/** A number from 0 to 1 that depends only on where a thing stands, so that choosing by it draws none of a land's own numbers. */
+const lot = (x, z, salt) => Math.abs(Math.sin(x * 12.9898 + z * 78.233 + salt) * 43758.5453) % 1;
+
+/**
+ * Adds a land's conifers to the scatter: spruces and firs as one kind and old pines, which look
+ * quite unlike them from far off, as another. An item is a pine if its `pine` says so; of the
+ * others, `pines` of them are by lot, though none that has turned gold, which is a larch. The
+ * rest of `options` are scatter.add's own.
+ */
+function addConifers(scatter, items, material, { pines = 0.1, ...options } = {}) {
+  const [slim, old] = [[], []];
+  for (const item of items) {
+    const [x, z] = [item.matrix.elements[12], item.matrix.elements[14]];
+    const gold = item.color.r > item.color.g;
+    if (item.pine ?? (!gold && lot(x, z, 1.7) < pines)) old.push(item);
+    else slim.push({ ...item, shape: lot(x, z, 4.1) < 0.4 ? 1 : 0 });
+  }
+  scatter.add({ ...slimConifers(), ...options, material, items: slim });
+  scatter.add({ ...inThreeShapes(oldPineGeometry, PINE_DETAIL), ...options, material, items: old });
+}
+
+/**
+ * Turns the lone conifers beyond a land's fence, which no car can reach, into groups, as a wood on a
+ * hillside is seen from a distance: each of `trees` for which `beyond(x, z)` is true gets two or
+ * three smaller ones close by, in its own colour, wherever `clear(x, z)` says there is room. `items`
+ * are those of the trees, one for one. Inside the fence the trees stand apart, to drive between.
+ * Where each goes depends only on where its tree stands, so none of a land's own numbers are drawn.
+ */
+function thickets(trees, items, beyond, clear) {
+  return trees.flatMap(({ x, z, scale }, i) => {
+    if (!beyond(x, z)) return [];
+    return Array.from({ length: 2 + Math.floor(lot(x, z, 11.7) * 2) }, (_, k) => {
+      const a = lot(x, z, 12.3) * 6.3 + k * 2.2;
+      const out = scale * (2 + lot(x, z, 13.9 + k) * 1.8);
+      return {
+        x: x + Math.cos(a) * out,
+        z: z + Math.sin(a) * out,
+        scale: scale * (0.55 + lot(z, x, 14.1 + k) * 0.4),
+        rotation: a,
+      };
+    })
+      .filter(tree => beyond(tree.x, tree.z) && clear(tree.x, tree.z))
+      .map(tree => ({ matrix: placed(tree), color: items[i].color }));
+  });
+}
 
 /**
  * Tints for the leaves, as [hue, saturation, lightness] and how far each may vary. The woods
@@ -1034,28 +980,31 @@ const TINTS = {
   spruce: [0.3, 0.33, 0.25, 0.035, 0.08, 0.05],
   larch: [0.11, 0.78, 0.47, 0.012, 0.08, 0.05],
   green: [0.2, 0.38, 0.36, 0.04, 0.1, 0.06],
-  yellow: [0.125, 0.76, 0.47, 0.012, 0.08, 0.05],
-  orange: [0.07, 0.76, 0.45, 0.015, 0.08, 0.05],
-  red: [0.015, 0.66, 0.38, 0.012, 0.08, 0.04],
+  yellow: [0.13, 0.86, 0.5, 0.012, 0.08, 0.05],
+  orange: [0.06, 0.88, 0.47, 0.015, 0.08, 0.05],
+  red: [0.01, 0.76, 0.41, 0.012, 0.08, 0.04],
   birch: [0.19, 0.45, 0.47, 0.03, 0.1, 0.06],
   bush: [0.09, 0.45, 0.33, 0.04, 0.1, 0.06],
   pine: [0.25, 0.3, 0.3, 0.03, 0.08, 0.05],
-  // The forest's: dark spruces, beeches turned copper and gold, bracken gone rusty, bilberry and
+  // The forest's: dark spruces, beeches turned copper and gold, bracken gone rusty and
+  // some still green, bilberry and
   // the dwarf pines of the bog.
   fir: [0.33, 0.3, 0.2, 0.03, 0.06, 0.04],
-  beech: [0.08, 0.62, 0.4, 0.02, 0.1, 0.06],
+  beech: [0.075, 0.74, 0.42, 0.02, 0.1, 0.06],
   bracken: [0.09, 0.5, 0.36, 0.03, 0.1, 0.05],
+  fern: [0.2, 0.42, 0.33, 0.03, 0.08, 0.05],
   bilberry: [0.28, 0.32, 0.27, 0.04, 0.08, 0.04],
   dwarf: [0.3, 0.28, 0.24, 0.02, 0.05, 0.03],
 };
 
 /**
  * A tint for the leaves. In the winter (`winter` from 0 to 1) it turns to the `snowy` one, which
- * is worked out from the same random numbers, so the winter doesn't move anything else.
+ * is worked out from the same random numbers, so the winter doesn't move anything else. The
+ * numbers are the valley's, or come from `source`.
  */
-function tint(name, winter = 0, snowy = name) {
+function tint(name, winter = 0, snowy = name, source = random) {
   const [h, s, l, dh, ds, dl] = TINTS[name];
-  const [a, b, c] = [random() - 0.5, random() - 0.5, random() - 0.5];
+  const [a, b, c] = [source() - 0.5, source() - 0.5, source() - 0.5];
   const color = new THREE.Color().setHSL(h + a * 2 * dh, s + b * 2 * ds, l + c * 2 * dl);
   if (winter <= 0) return color;
   const [wh, ws, wl, wdh, wds, wdl] = WINTER_TINTS[snowy];
@@ -1066,6 +1015,51 @@ function tint(name, winter = 0, snowy = name) {
 function turned() {
   const roll = random();
   return roll < 0.2 ? 'green' : roll < 0.52 ? 'yellow' : roll < 0.8 ? 'orange' : 'red';
+}
+
+/** The tint of the bracken at a place: most patches of it have gone rusty, and some are still green. */
+const brackenAt = (x, z) => (lot(Math.round(x / 14), Math.round(z / 14), 15.1) < 0.4 ? 'fern' : 'bracken');
+
+/** Ferns are small, and only drawn this close to the camera. */
+const FERN_RANGE = 110;
+
+/**
+ * More undergrowth for the feet of `trees` ({ x, z }): by one tree a bush, by another a few
+ * ferns, wherever `clear(x, z)` says there is room. Where each goes, and its colour, depend only
+ * on where the trees stand, so none of a land's own numbers are drawn for them. `bush` names the
+ * bushes' tint, `share` is how many of the trees have each, and `winter(x, z)` is how deep in the
+ * winter a place is: the ferns have died back where it is deep. Gives back the items of each, for
+ * scatter.add.
+ */
+function undergrowthRound(trees, clear, { bush = 'bush', share = [0.3, 0.45], winter = () => 0 } = {}) {
+  const source = createRandom(40961);
+  const found = { bushes: [], ferns: [] };
+  const grow = (into, name, x, z, scale, rotation, sink) => {
+    if (!clear(x, z)) return;
+    into.push({ matrix: placed({ x, z, scale, rotation }, sink), color: tint(name, winter(x, z), 'grass', source) });
+  };
+  for (const { x, z } of trees) {
+    if (lot(x, z, 7.3) < share[0]) {
+      const a = lot(x, z, 2.9) * 6.3;
+      const out = 2.2 + lot(x, z, 5.1) * 2.6;
+      grow(found.bushes, bush, x + Math.cos(a) * out, z + Math.sin(a) * out, 0.6 + lot(z, x, 1.3) * 0.7, a, 0.1);
+    }
+    if (lot(x, z, 9.1) >= share[1] || winter(x, z) > 0.5) continue;
+    for (let k = 2 + Math.floor(lot(x, z, 6.7) * 3); k > 0; k--) {
+      const a = lot(x, z, 3.3 + k) * 6.3;
+      const out = 1.6 + lot(x, z, 8.2 + k) * 3.4;
+      grow(
+        found.ferns,
+        brackenAt(x, z),
+        x + Math.cos(a) * out,
+        z + Math.sin(a) * out,
+        0.7 + lot(z, x, 4.4 + k) * 0.7,
+        a * 3,
+        0.05,
+      );
+    }
+  }
+  return found;
 }
 
 function buildTrees(scatter, obstacles) {
@@ -1127,12 +1121,11 @@ function buildTrees(scatter, obstacles) {
   // Larches grow among the spruces on the lower slopes.
   const conifer = tree =>
     random() < 0.38 * (1 - smoothstep(terrainHeight(tree.x, tree.z), 60, 90)) ? 'larch' : 'spruce';
-  const trees = foliageMaterial('crowns');
-  scatter.add({
-    ...inThreeShapes(pineGeometry, PINE_DETAIL),
-    material: trees,
-    items: standing(pines).map(tinted(conifer, 'fir')),
-  });
+  const trees = foliageMaterial('boughs');
+  const conifers = standing(pines);
+  const coniferItems = conifers.map(tinted(conifer, 'fir'));
+  const outside = (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 10;
+  addConifers(scatter, [...coniferItems, ...thickets(conifers, coniferItems, outside, isClearGround)], trees);
   scatter.add({
     ...inThreeShapes(roundTreeGeometry),
     material: trees,
@@ -1143,13 +1136,20 @@ function buildTrees(scatter, obstacles) {
     material: trees,
     items: [...birches, ...turnedBirches].map(tinted(() => (random() < 0.75 ? 'yellow' : 'birch'), 'birch')),
   });
+  // And more of them, and ferns, under the trees.
+  const more = undergrowthRound(
+    [...pines, ...rounds, ...birches].filter(tree => Math.hypot(tree.x, tree.z) < VALLEY_RADIUS - 6),
+    (x, z) => isClearGround(x, z, { road: 6 }),
+    { winter: winterness },
+  );
   scatter.add({
     geometry: bushGeometry(),
     near: UNDERGROWTH_RANGE,
     shadows: false,
     material: trees,
-    items: bushes.map(tinted('bush', 'grass', 0.1)),
+    items: [...bushes.map(tinted('bush', 'grass', 0.1)), ...more.bushes],
   });
+  scatter.add({ geometry: fernGeometry(), near: FERN_RANGE, material: foliageMaterial('boughs'), items: more.ferns });
   for (const tree of [...pines, ...rounds, ...birches]) {
     if (Math.hypot(tree.x, tree.z) < VALLEY_RADIUS + 5)
       obstacles.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
@@ -1184,13 +1184,17 @@ function buildTrees(scatter, obstacles) {
   }
 }
 
+/** How much deeper in the ground boulders go than their shape alone (see boulderGeometry): they stand on slopes too. */
+const ROOT = 0.7;
+
 /** The mossy stones by the brook and the rivers, made the first time they are wanted. */
 let mossy = null;
-const mossyStones = () => (mossy ??= [0, 1, 2, 3].map(seed => boulderGeometry(seed + 11, { moss: 0.5 })));
+const mossyStones = () => (mossy ??= [0, 1, 2, 3].map(seed => boulderGeometry(seed + 11, { moss: 0.5, root: ROOT })));
 
 /** The same stones with snow lying on them, made the first time they are wanted. */
 let cappedStones = null;
-const snowyStones = () => (cappedStones ??= [0, 1, 2, 3].map(seed => boulderGeometry(seed + 11, { moss: 0, snow: 1 })));
+const snowyStones = () =>
+  (cappedStones ??= [0, 1, 2, 3].map(seed => boulderGeometry(seed + 11, { moss: 0, snow: 1, root: ROOT })));
 
 /** Where a stone `size` across and `height` high stands at (x, z), sunk a little, turned by `turn`. */
 function stoneMatrix(x, z, size, height, turn) {
@@ -1334,7 +1338,7 @@ function buildRiverStones(scatter, obstacles) {
  */
 function buildRoughRocks(scatter, obstacles) {
   const random = createRandom(8123);
-  const shapes = [0, 1, 2, 3, 4].map(seed => boulderGeometry(seed, { detail: 2 }));
+  const shapes = [0, 1, 2, 3, 4].map(seed => boulderGeometry(seed, { detail: 2, root: ROOT }));
   const lists = shapes.map(() => []);
   // None of the solid ones stands within the trail's drivable width: 2 m and 1.2 m more either side.
   const clear = ({ x, z, size }) => ROUGH.path.nearest(x, z).distance - size * 1.05 >= 3.6;
@@ -1394,8 +1398,9 @@ function buildRoughRocks(scatter, obstacles) {
   });
   scatter.add({
     geometry: shapes,
-    far: boulderGeometry(5, { detail: 0 }),
+    far: boulderGeometry(5, { detail: 0, root: ROOT }),
     near: ROCK_DETAIL,
+    shadows: true,
     cell: FAR_CELL,
     material: rockMaterial,
     items,
@@ -1404,8 +1409,8 @@ function buildRoughRocks(scatter, obstacles) {
 }
 
 function buildRocks(scatter, obstacles) {
-  const shapes = [0, 1, 2, 3, 4].map(seed => boulderGeometry(seed, { detail: 2 }));
-  const snowShapes = [0, 1, 2, 3, 4].map(seed => boulderGeometry(seed, { detail: 2, snow: 1 }));
+  const shapes = [0, 1, 2, 3, 4].map(seed => boulderGeometry(seed, { detail: 2, root: ROOT }));
+  const snowShapes = [0, 1, 2, 3, 4].map(seed => boulderGeometry(seed, { detail: 2, snow: 1, root: ROOT }));
   const lists = shapes.map(() => []);
   // A rock that would stand within the rough trail's drivable width is moved back out of it, so
   // nothing solid can hold the car there, and one big enough to be solid is moved a car's width
@@ -1504,8 +1509,9 @@ function buildRocks(scatter, obstacles) {
   // Far off, one plainer shape stands in for all five.
   scatter.add({
     geometry: shapes,
-    far: boulderGeometry(5, { detail: 0 }),
+    far: boulderGeometry(5, { detail: 0, root: ROOT }),
     near: ROCK_DETAIL,
+    shadows: true,
     cell: FAR_CELL,
     material: rockMaterial,
     items,
@@ -1513,8 +1519,9 @@ function buildRocks(scatter, obstacles) {
   });
   scatter.add({
     geometry: snowShapes,
-    far: boulderGeometry(5, { detail: 0, snow: 1 }),
+    far: boulderGeometry(5, { detail: 0, snow: 1, root: ROOT }),
     near: ROCK_DETAIL,
+    shadows: true,
     cell: FAR_CELL,
     material: rockMaterial,
     items: snowItems,
@@ -1847,6 +1854,7 @@ function* buildCoastScenery(scatter, obstacles) {
     geometry: capped,
     far: capped[0],
     near: ROCK_DETAIL,
+    shadows: true,
     cell: FAR_CELL,
     material: rockMaterial,
     items: boulders,
@@ -1878,7 +1886,7 @@ function* buildCoastScenery(scatter, obstacles) {
   }
   scatter.add({
     ...inThreeShapes(birchGeometry),
-    material: foliageMaterial('crowns'),
+    material: foliageMaterial('boughs'),
     items: trees,
   });
   yield 'birches';
@@ -2086,7 +2094,7 @@ function* buildLakelandScenery(scatter, obstacles) {
     }
   }
   yield 'trees';
-  const leaves = foliageMaterial('crowns');
+  const leaves = foliageMaterial('boughs');
   const item =
     (name, sink = 0.2) =>
     tree => ({
@@ -2108,11 +2116,11 @@ function* buildLakelandScenery(scatter, obstacles) {
   };
   const standing = (trees, name) => trees.map(item(name)).filter((_, i) => !byFence(trees[i]));
   yield 'shapes';
-  scatter.add({
-    ...inThreeShapes(pineGeometry, PINE_DETAIL),
-    material: leaves,
-    items: standing(pines, conifer),
-  });
+  const conifers = standing(pines, conifer);
+  const kept = pines.filter(tree => !byFence(tree));
+  const outside = (x, z) => lakelandTakes(x, z) && !inLakeland(x, z, -8) && !LAKELAND.road.isNear(x, z, 12);
+  const clear = (x, z) => lakelandIsClear(x, z, 7);
+  addConifers(scatter, [...conifers, ...thickets(kept, conifers, outside, clear)], leaves);
   yield 'pines';
   scatter.add({
     ...inThreeShapes(roundTreeGeometry),
@@ -2162,6 +2170,7 @@ function* buildLakelandScenery(scatter, obstacles) {
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
+    shadows: true,
     cell: FAR_CELL,
     material: rockMaterial,
     items: boulders,
@@ -2229,17 +2238,13 @@ function buildRocktownScenery(scatter, obstacles) {
       birches.push({ ...tree, scale: 0.8 + (scale - 0.7) * 0.5 });
     else pines.push(tree);
   }
-  const leaves = foliageMaterial('crowns');
+  const leaves = foliageMaterial('boughs');
   const item = name => tree => ({
     matrix: placed(tree, 0.2),
     color: tinted(typeof name === 'function' ? name() : name),
   });
   const outside = trees => trees.filter(tree => !byFence(tree));
-  scatter.add({
-    ...inThreeShapes(pineGeometry, PINE_DETAIL),
-    material: leaves,
-    items: outside(pines).map(item('pine')),
-  });
+  addConifers(scatter, outside(pines).map(item('pine')), leaves, { pines: 0.7 });
   scatter.add({
     ...inThreeShapes(birchGeometry),
     material: leaves,
@@ -2277,6 +2282,7 @@ function buildRocktownScenery(scatter, obstacles) {
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
+    shadows: true,
     cell: FAR_CELL,
     material: rockMaterial,
     items: boulders,
@@ -2381,7 +2387,7 @@ function* buildFoothillsScenery(scatter, obstacles) {
     solid.push({ x, z, radius: 0.3 * scale });
     alders.push({ x, z, scale, rotation });
   }
-  const leaves = foliageMaterial('crowns');
+  const leaves = foliageMaterial('boughs');
   const item = name => tree => ({
     matrix: placed(tree, 0.2),
     color: tinted(typeof name === 'function' ? name() : name),
@@ -2392,11 +2398,10 @@ function* buildFoothillsScenery(scatter, obstacles) {
   };
   const conifer = () => (landRandom() < 0.35 ? 'larch' : 'spruce');
   const outside = trees => trees.filter(tree => !byFence(tree));
-  scatter.add({
-    ...inThreeShapes(pineGeometry, PINE_DETAIL),
-    material: leaves,
-    items: outside(pines).map(item(conifer)),
-  });
+  const conifers = outside(pines);
+  const coniferItems = conifers.map(item(conifer));
+  const beyond = (x, z) => foothillsTakes(x, z) && !inFoothills(x, z, -8) && !FOOTHILLS.road.isNear(x, z, 12);
+  addConifers(scatter, [...coniferItems, ...thickets(conifers, coniferItems, beyond, () => true)], leaves);
   scatter.add({
     ...inThreeShapes(roundTreeGeometry),
     material: leaves,
@@ -2457,6 +2462,7 @@ function* buildFoothillsScenery(scatter, obstacles) {
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
+    shadows: true,
     cell: FAR_CELL,
     material: rockMaterial,
     items: boulders,
@@ -2551,16 +2557,16 @@ function* buildMountainsScenery(scatter, obstacles) {
     }
   }
   yield 'trees';
-  const leaves = foliageMaterial('crowns');
+  const leaves = foliageMaterial('boughs');
   // The spruces and the boulders far off are drawn from anywhere in the land and from the end of
   // the valley nearest it, but not from further in, where the valley's wall hides them.
   const far = 900;
-  scatter.add({
-    ...inThreeShapes(pineGeometry, PINE_DETAIL),
-    range: far,
-    material: leaves,
-    items: spruces.map(tree => ({ matrix: placed(tree, 0.2), color: wintry('spruce', 'fir') })),
-  });
+  addConifers(
+    scatter,
+    spruces.map(tree => ({ matrix: placed(tree, 0.2), color: wintry('spruce', 'fir') })),
+    leaves,
+    { pines: 0, range: far },
+  );
   yield 'spruces';
   // The rock steps across the hard trail, frozen and capped with snow (see rockHeight in terrain.js).
   const capped = snowyStones();
@@ -2611,6 +2617,7 @@ function* buildMountainsScenery(scatter, obstacles) {
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
+    shadows: true,
     range: far,
     cell: FAR_CELL,
     material: rockMaterial,
@@ -2685,7 +2692,7 @@ function* buildForestScenery(scatter, obstacles) {
       // Out on the bog only dwarf pines grow, scattered, and heather between them.
       if (inside && bog < 4) {
         if (chance < 0.22 && forestIsClear(x, z, 1)) {
-          dwarfs.push({ x, z, scale: 0.28 + size * 0.22, rotation: turn * 6.3, sy: 0.7 + more * 0.3 });
+          dwarfs.push({ x, z, scale: 0.28 + size * 0.22, rotation: turn * 6.3, sy: 0.5 + more * 0.22 });
         } else if (chance < 0.5 && forestIsClear(x, z, 0.5)) {
           under.push({ x, z, scale: 0.35 + size * 0.3, rotation: turn * 6.3, tint: 'dwarf' });
         }
@@ -2713,7 +2720,7 @@ function* buildForestScenery(scatter, obstacles) {
         stand(x, z, 0.3 * scale);
       }
       if (kind < Math.min(0.85, beechy)) beeches.push({ ...tree, scale: scale * 0.95 });
-      else spruces.push({ ...tree, sx: 0.85, sy: 1.2 + more * 0.25 });
+      else spruces.push({ ...tree, sx: 0.85, sy: 0.9 + more * 0.2 });
       // Bracken and bilberry under the trees.
       if (inside && more < 0.55) {
         const [ux, uz] = [x + (landRandom() - 0.5) * 5, z + (landRandom() - 0.5) * 5];
@@ -2728,7 +2735,7 @@ function* buildForestScenery(scatter, obstacles) {
       }
     }
   }
-  const leaves = foliageMaterial('crowns');
+  const leaves = foliageMaterial('boughs');
   const item = name => tree => ({ matrix: placed(tree, 0.2), color: tinted(name) });
   // The spruces are placed a few hundred at a time, there being thousands of them.
   const firs = [];
@@ -2737,11 +2744,7 @@ function* buildForestScenery(scatter, obstacles) {
     if (i % 600 === 599) yield 'forest';
   }
   yield 'forest';
-  scatter.add({
-    ...inThreeShapes(pineGeometry, PINE_DETAIL),
-    material: leaves,
-    items: firs,
-  });
+  addConifers(scatter, firs, leaves, { pines: 0.06 });
   yield 'forest';
   scatter.add({
     ...inThreeShapes(roundTreeGeometry),
@@ -2750,18 +2753,35 @@ function* buildForestScenery(scatter, obstacles) {
   });
   yield 'forest';
   // The dwarf pines are low and bushy, and a car brushes past them.
-  scatter.add({
-    ...inThreeShapes(pineGeometry, PINE_DETAIL),
-    material: leaves,
-    items: dwarfs.map(tree => ({ matrix: placed({ ...tree, sx: 1.5 }, 0.1), color: tinted('dwarf') })),
-  });
+  addConifers(
+    scatter,
+    dwarfs.map(tree => ({ matrix: placed({ ...tree, sx: 1.5 }, 0.1), color: tinted('dwarf') })),
+    leaves,
+    { pines: 0 },
+  );
   yield 'forest';
+  // The bracken is ferns, and the rest low bushes; and there is more of both under the trees.
+  const more = undergrowthRound([...spruces, ...beeches], (x, z) => inForest(x, z, 4) && forestIsClear(x, z, 0.5), {
+    bush: 'bilberry',
+    share: [0.12, 0.4],
+  });
+  const low = under.map(bush => ({
+    bracken: bush.tint === 'bracken',
+    matrix: placed(bush.tint === 'bracken' ? { ...bush, scale: bush.scale * 1.5 } : { ...bush, sy: 0.6 }, 0.15),
+    color: tinted(bush.tint === 'bracken' ? brackenAt(bush.x, bush.z) : bush.tint),
+  }));
   scatter.add({
     geometry: bushGeometry(),
     near: UNDERGROWTH_RANGE,
     shadows: false,
     material: leaves,
-    items: under.map(bush => ({ matrix: placed({ ...bush, sy: 0.6 }, 0.15), color: tinted(bush.tint) })),
+    items: [...low.filter(bush => !bush.bracken), ...more.bushes],
+  });
+  scatter.add({
+    geometry: fernGeometry(),
+    near: FERN_RANGE,
+    material: foliageMaterial('boughs'),
+    items: [...low.filter(bush => bush.bracken), ...more.ferns],
   });
   yield 'forest';
   for (const tree of [...spruces, ...beeches]) {
@@ -2796,6 +2816,7 @@ function* buildForestScenery(scatter, obstacles) {
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
+    shadows: true,
     cell: FAR_CELL,
     material: rockMaterial,
     items: boulders,
@@ -2878,11 +2899,7 @@ function* buildHarbourScenery(scatter, obstacles) {
     return { matrix: matrix.clone(), color };
   });
   yield 'items';
-  scatter.add({
-    ...inThreeShapes(pineGeometry, PINE_DETAIL),
-    material: foliageMaterial('crowns'),
-    items,
-  });
+  addConifers(scatter, items, foliageMaterial('boughs'), { pines: 1 });
   obstacles.push(...solid);
 }
 
@@ -2984,8 +3001,8 @@ function buildGorgeScenery(scatter, obstacles) {
       const tree = { x, z, scale, rotation: turn * 6.3, solid: inside && !wall };
       // Pines on the rocky faces, spruces in the hollows, and broadleaves turned for the autumn.
       const rocky = smoothstep(slope, 0.6, 1.1);
-      if (kind < 0.12 + 0.5 * rocky) pines.push({ ...tree, sx: 0.9, sy: 0.95 + more * 0.3, tint: 'pine' });
-      else if (kind < 0.3 + 0.3 * rocky) pines.push({ ...tree, sx: 0.85, sy: 1.15 + more * 0.25, tint: 'spruce' });
+      if (kind < 0.12 + 0.5 * rocky) pines.push({ ...tree, sx: 0.9, sy: 0.8 + more * 0.2, tint: 'pine' });
+      else if (kind < 0.3 + 0.3 * rocky) pines.push({ ...tree, sx: 0.85, sy: 0.85 + more * 0.2, tint: 'spruce' });
       else if (kind < 0.4) birches.push({ ...tree, scale: scale * 0.9 });
       else {
         const roll = landRandom();
@@ -3007,12 +3024,12 @@ function buildGorgeScenery(scatter, obstacles) {
       }
     }
   }
-  const leaves = foliageMaterial('crowns');
-  scatter.add({
-    ...inThreeShapes(pineGeometry, PINE_DETAIL),
-    material: leaves,
-    items: pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
-  });
+  const leaves = foliageMaterial('boughs');
+  addConifers(
+    scatter,
+    pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint), pine: tree.tint === 'pine' })),
+    leaves,
+  );
   scatter.add({
     ...inThreeShapes(roundTreeGeometry),
     material: leaves,
@@ -3023,12 +3040,29 @@ function buildGorgeScenery(scatter, obstacles) {
     material: leaves,
     items: birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.6 ? 'yellow' : 'birch') })),
   });
+  // The bracken is ferns, and the rest low bushes; and there is more of both under the trees.
+  const more = undergrowthRound(
+    [...pines, ...rounds, ...birches],
+    (x, z) => inGorge(x, z, 4) && gorgeIsClear(x, z, 0.5),
+    { share: [0.12, 0.4] },
+  );
+  const low = under.map(bush => ({
+    bracken: bush.tint === 'bracken',
+    matrix: placed(bush.tint === 'bracken' ? { ...bush, scale: bush.scale * 1.5 } : { ...bush, sy: 0.6 }, 0.15),
+    color: tinted(bush.tint === 'bracken' ? brackenAt(bush.x, bush.z) : bush.tint),
+  }));
   scatter.add({
     geometry: bushGeometry(),
     near: UNDERGROWTH_RANGE,
     shadows: false,
     material: leaves,
-    items: under.map(bush => ({ matrix: placed({ ...bush, sy: 0.6 }, 0.15), color: tinted(bush.tint) })),
+    items: [...low.filter(bush => !bush.bracken), ...more.bushes],
+  });
+  scatter.add({
+    geometry: fernGeometry(),
+    near: FERN_RANGE,
+    material: foliageMaterial('boughs'),
+    items: [...low.filter(bush => bush.bracken), ...more.ferns],
   });
   for (const tree of [...pines, ...rounds, ...birches]) {
     if (tree.solid) solid.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
@@ -3060,6 +3094,7 @@ function buildGorgeScenery(scatter, obstacles) {
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
+    shadows: true,
     cell: FAR_CELL,
     material: rockMaterial,
     items: boulders,
@@ -3097,18 +3132,18 @@ function buildNewtownScenery(scatter) {
       const glade = smoothstep(fractalNoise(x / 90 + 6.1, z / 90 + 2.2, 2, 6533), 0.55, 0.7);
       if (chance < glade * 0.8 + smoothstep(h, 140, 190) + 0.15 || steep(x, z) > 1.5) continue;
       const tree = { x, z, scale: 1 + size * 0.7, rotation: turn * 6.3 };
-      if (kind < 0.3) pines.push({ ...tree, sx: 0.85, sy: 1.1 + more * 0.3, tint: 'spruce' });
-      else if (kind < 0.45) pines.push({ ...tree, sx: 0.9, sy: 0.95 + more * 0.3, tint: 'pine' });
+      if (kind < 0.3) pines.push({ ...tree, sx: 0.85, sy: 0.85 + more * 0.2, tint: 'spruce' });
+      else if (kind < 0.45) pines.push({ ...tree, sx: 0.9, sy: 0.8 + more * 0.2, tint: 'pine' });
       else if (kind < 0.58) birches.push({ ...tree, scale: tree.scale * 0.9 });
       else rounds.push({ ...tree, tint: more < 0.55 ? 'green' : more < 0.8 ? 'beech' : 'yellow' });
     }
   }
-  const leaves = foliageMaterial('crowns');
-  scatter.add({
-    ...inThreeShapes(pineGeometry, PINE_DETAIL),
-    material: leaves,
-    items: pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
-  });
+  const leaves = foliageMaterial('boughs');
+  addConifers(
+    scatter,
+    pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint), pine: tree.tint === 'pine' })),
+    leaves,
+  );
   scatter.add({
     ...inThreeShapes(roundTreeGeometry),
     material: leaves,
@@ -3752,7 +3787,7 @@ function* scenerySlices(parent, later = null) {
   const newtownReach = { x: NEWTOWN.x, z: NEWTOWN.z, radius: NEWTOWN.half * 1.42, beyond: NEWTOWN.outside };
   far('newtown', newtownReach, ownObstacles, anywhere, () => buildNewtownScenery(own));
   // The beach's wood, its dunes' grass and what the sea has left on its sand.
-  far('beach', BEACH_REACH, ownObstacles, anywhere, list => buildBeachScenery(own, list, pineGeometry));
+  far('beach', BEACH_REACH, ownObstacles, anywhere, list => buildBeachScenery(own, list, oldPineGeometry));
   // The harbour's lies in a box on the coast, beyond the valley's mountains.
   const [hx0, hx1, hz0, hz1] = HARBOUR_SCENERY;
   const harbourReach = {
@@ -3839,8 +3874,7 @@ function* scenerySlices(parent, later = null) {
       lookOverHills(eye);
       water.update(dt, eye);
       ground.update(eye);
-      // Trees and rocks cast no shadows (see SHADOW_LAYER in scatter.js), so no light is given.
-      scatter.update(eye, null, camera);
+      scatter.update(eye, sun, camera);
       ranges.update();
       // The roads and tracks behind the hills or lost in the haze are left out, as the ground is.
       if (haze.fresh) {

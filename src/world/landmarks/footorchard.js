@@ -34,7 +34,7 @@ export function* footOrchardSlices(group, obstacles) {
   const random = createRandom(7743);
   for (const fruit of ['apple', 'plum']) {
     const own = trees.filter(tree => tree.fruit === fruit);
-    const mesh = new THREE.InstancedMesh(fruitTreeGeometry(fruit, true), foliageMaterial('crowns'), own.length);
+    const mesh = new THREE.InstancedMesh(fruitTreeGeometry(fruit, true), foliageMaterial('boughs'), own.length);
     own.forEach((tree, i) => {
       dummy.position.set(tree.x, terrainHeight(tree.x, tree.z) - 0.1, tree.z);
       dummy.rotation.set(0, tree.rotation, 0);

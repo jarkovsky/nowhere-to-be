@@ -10,7 +10,8 @@
 //   missing at the edge of the picture. What is too far off to be seen at all, or lost in the
 //   haze, or behind a hill is left out too.
 // - Shadows come from separate meshes holding only what stands in the sun's shadow
-//   box, and the meshes that are seen cast none.
+//   box, and the meshes that are seen cast none. A kind's shadows can come from a plainer
+//   shape than it is drawn with.
 // - A kind there is a great deal of, and which is only drawn near the camera, can be added
 //   as patches instead: the items of each are only worked out when the camera comes near it
 //   and are let go of when it has gone, so it costs nothing to have more of them far away.
@@ -21,7 +22,8 @@ import { SIGHT, haze, lostInHaze } from './sight.js';
 
 /**
  * The shadow-only meshes are on their own layer, which the main camera doesn't see. Three.js asks the
- * main camera about the shadows too, so the game never draws them, and gives update no light to fill them for.
+ * main camera about the shadows too, so the camera is shown the layer while they are drawn (see
+ * castIntoView in shadows.js).
  */
 export const SHADOW_LAYER = 1;
 
@@ -419,6 +421,9 @@ export function createScatter(parent) {
     const ty = sun.target.position.y;
     const tz = sun.target.position.z;
     const counts = kind.shadowMeshes.map(() => 0);
+    // One plain shape casts for every shape of the kind, or each shape for itself.
+    const each = kind.shapes && kind.shadowMeshes.length > 1;
+    const lists = each ? kind.scratch : [kind.list];
     forEachNear(kind, tx, tz, radius, i => {
       const dx = kind.matrices[i * 16 + 12] - tx;
       const dy = kind.matrices[i * 16 + 13] - ty;
@@ -426,10 +431,10 @@ export function createScatter(parent) {
       const lx = dx * axisX.x + dy * axisX.y + dz * axisX.z;
       const ly = dx * axisY.x + dy * axisY.y + dz * axisY.z;
       if (lx < left - margin || lx > right + margin || ly < bottom - margin || ly > top + margin) return;
-      const shape = kind.shapes ? kind.shapes[i] : 0;
-      kind.scratch[shape][counts[shape]++] = i;
+      const shape = each ? kind.shapes[i] : 0;
+      lists[shape][counts[shape]++] = i;
     });
-    kind.shadowMeshes.forEach((mesh, shape) => fill(mesh, kind, kind.scratch[shape], counts[shape]));
+    kind.shadowMeshes.forEach((mesh, shape) => fill(mesh, kind, lists[shape], counts[shape]));
   }
 
   return {
@@ -439,7 +444,9 @@ export function createScatter(parent) {
      * instead, as `matrices`, 16 numbers to an item, and `colors`, 3 to an item (if any).
      * `far` is the shape drawn beyond `near` metres from the camera (none: nothing is), with
      * `furthest` in its place beyond FURTHEST metres if it is given, and nothing is drawn beyond
-     * `range`. `material` is for the near and far meshes.
+     * `range`. `material` is for the near and far meshes. The kind casts shadows if it is given a
+     * `shadow`, a plain shape that casts for every one of its shapes, or if `shadows` is set, when
+     * each shape casts its own.
      */
     add({
       geometry,
@@ -451,7 +458,8 @@ export function createScatter(parent) {
       furthest = null,
       range = SIGHT,
       cell = 175,
-      shadows = true,
+      shadow = null,
+      shadows = false,
       material,
     }) {
       material ??= vertexColorMaterial;
@@ -555,9 +563,9 @@ export function createScatter(parent) {
           parent.add(kind.furthestMesh);
         }
       }
-      if (shadows) {
-        kind.shadowMeshes = shapes.map((shape, index) => {
-          const mesh = emptyMesh(shape, vertexColorMaterial, perShape[index], colors);
+      if (shadow || shadows) {
+        kind.shadowMeshes = (shadow ? [shadow] : shapes).map((shape, index) => {
+          const mesh = emptyMesh(shape, vertexColorMaterial, shadow ? count : perShape[index], false);
           mesh.castShadow = true;
           mesh.layers.set(SHADOW_LAYER);
           parent.add(mesh);

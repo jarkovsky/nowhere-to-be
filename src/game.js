@@ -147,7 +147,7 @@ function createLights(scene) {
   Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
   sun.shadow.normalBias = 0.06;
   sun.shadow.bias = -0.0002;
-  // Three.js asks the main camera about shadows too, so the copies of trees and rocks on this layer cast none (see scatter.js).
+  // The plain copies of trees that cast their shadows are on this layer (see scatter.js).
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(ambient, sun, sun.target);
   return { ambient, sun };

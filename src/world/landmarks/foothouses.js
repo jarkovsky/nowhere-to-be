@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
-import { FOOTHILLS } from '../layout.js';
+import { FOOTHILLS, FOOT_TOWN } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
 import {
@@ -21,7 +21,7 @@ import {
   createGlowMaterial,
   createSmokes,
   halfHipRoof,
-  roundTree,
+  plantTrees,
   window,
 } from './footkit.js';
 
@@ -297,7 +297,9 @@ function bicycle(parts, base, ry) {
   parts.box(0.1, 0.05, 0.4, '#3b3f3c', { ...spot(0.45, 0.78), ry });
 }
 
-function pubBuilding(parts, glow, frame, obstacles, trees) {
+/** The pub, with its solid parts added to `obstacles`. Gives back the two trees over its tables. */
+function pubBuilding(parts, glow, frame, obstacles) {
+  const trees = [];
   const { at, local, rotation } = frame;
   const [width, depth, eave, ridge] = [12.5, 5.2, 2.9, 5.1];
   const z = -3.4;
@@ -335,12 +337,7 @@ function pubBuilding(parts, glow, frame, obstacles, trees) {
   for (const tx of [-5.6, 5.6]) {
     const tz = front + 2.4;
     const tree = local(tx, tz);
-    trees.push(tree);
-    roundTree(parts, tree.x, at(0, 0, 0).y, tree.z, {
-      height: 6.6,
-      crown: 2.5,
-      leaves: tx < 0 ? '#c0702c' : '#b25a26',
-    });
+    trees.push({ x: tree.x, y: at(0, 0, 0).y, z: tree.z, height: 6.6, leaves: tx < 0 ? '#c0702c' : '#b25a26' });
     parts.box(0.8, 0.07, 1.6, WOOD, at(tx, 0.8, tz + 0.4));
     for (const lz of [-0.6, 0.6]) parts.box(0.7, 0.8, 0.08, DARK_WOOD, at(tx, 0.4, tz + 0.4 + lz));
     for (const lx of [-0.75, 0.75]) {
@@ -349,7 +346,8 @@ function pubBuilding(parts, glow, frame, obstacles, trees) {
     }
   }
   obstacles.push({ ...local(0, z), halfX: width / 2 + 0.4, halfZ: depth / 2 + 0.4, rotation, radius: 0 });
-  for (const tree of trees) obstacles.push({ ...tree, radius: 1.7 });
+  for (const { x, z } of trees) obstacles.push({ x, z, radius: 1.7 });
+  return trees;
 }
 
 export const buildFootHouses = (group, obstacles) => runToEnd(footHousesSlices(group, obstacles));
@@ -369,7 +367,10 @@ export function* footHousesSlices(group, obstacles) {
   churchBuilding(parts, glow, churchFrame);
   obstacles.push(churchyard(parts, churchFrame));
   yield 'church';
-  pubBuilding(parts, glow, framer(pub), obstacles, []);
+  const trees = pubBuilding(parts, glow, framer(pub), obstacles);
+  // And the old lime on the square, with the bench round it (see footsquare.js).
+  const lime = framer(FOOT_TOWN.lime).at(0, 0, 0);
+  plantTrees(group, [...trees, { x: lime.x, y: lime.y, z: lime.z, height: 8.5, leaves: '#d2ae3a' }]);
   yield 'pub';
   group.add(parts.mesh());
   const lit = createGlowMaterial();

@@ -38,7 +38,7 @@ export function winterGround(x, z, up, winter, out, grass) {
  * are painted pale, so these come out powdery blue-white. Firs have their boughs loaded with snow.
  */
 export const WINTER_TINTS = {
-  birch: [0.61, 0.8, 0.82, 0.03, 0.1, 0.05],
+  birch: [0.6, 0.5, 0.88, 0.03, 0.1, 0.04],
   fir: [0.6, 0.65, 0.86, 0.03, 0.08, 0.06],
   grass: [0.62, 0.6, 0.66, 0.025, 0.08, 0.05],
 };

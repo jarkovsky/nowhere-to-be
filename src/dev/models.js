@@ -118,7 +118,8 @@ function garageVehicle(vehicle, color, decorations = [], night = 0, pose = null)
 
 /** A plain mesh of a geometry painted by its vertices, or by tints like the foliage. */
 function plant(geometry, tint, material = vertexColorMaterial) {
-  const foliage = tint && foliageMaterial(geometry.userData.crown ? 'crowns' : 'trees');
+  const { crown, sheets } = geometry.userData;
+  const foliage = tint && foliageMaterial(sheets ? 'boughs' : crown ? 'crowns' : 'trees');
   const mesh = new THREE.InstancedMesh(geometry, foliage || material, 1);
   mesh.setMatrixAt(0, new THREE.Matrix4());
   if (tint) mesh.setColorAt(0, new THREE.Color(tint));

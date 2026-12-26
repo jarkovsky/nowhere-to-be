@@ -240,7 +240,8 @@ const GROUND_DETAIL = /* glsl */ `
 
 /**
  * The material for scattered trees (`kind` 'trees', or 'crowns' for trees shaded as one soft
- * crown, see crownShading in scenery.js) or grass ('grass'): coloured by its
+ * crown, see crownShading in scenery.js, or 'boughs' for a crown of single sheets seen from both
+ * sides, see addBoughs in trees.js) or grass ('grass'): coloured by its
  * vertices, and by each one's own tint where the geometry's `tinted` attribute is 1 (the
  * leaves, but not the trunks), swaying in the wind, and with some grain in the leaves.
  * Grass also lies down where a car has driven through it and bends ahead of one pushing
@@ -257,8 +258,9 @@ export function foliageMaterial(kind, range = 0, crop = null) {
   if (!crop && materials.has(key)) return materials.get(key);
   const groundDetail = detailMap();
   const grass = kind === 'grass';
-  const smooth = grass || kind === 'crowns';
+  const smooth = grass || kind === 'crowns' || kind === 'boughs';
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !smooth, name: kind });
+  if (kind === 'boughs') material.side = THREE.DoubleSide;
   material.defines = { [grass ? 'SWAY_GRASS' : 'SWAY_TREES']: '' };
   // Trees have more corners in the picture than anything else (see shading.js).
   if (!grass) material.defines.MANY_CORNERS = '';
@@ -277,7 +279,8 @@ export function foliageMaterial(kind, range = 0, crop = null) {
         '#include <common>',
         `#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\n${FOLIAGE_AT}\nvarying float vFoliageHeight;`,
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${FOLIAGE_DETAIL}`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${FOLIAGE_DETAIL}`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${LEAF_BACKS}`);
   };
   return material;
 }
@@ -351,6 +354,18 @@ const SWAY_VERTEX = /* glsl */ `
   vFoliageHeight = position.y;
   mvPosition = modelViewMatrix * mvPosition;
   gl_Position = projectionMatrix * mvPosition;
+`;
+
+/**
+ * The back of a leaf or a bough takes the light its front does, as the crown there does, and is only
+ * darker: it is not lit as a face turned the other way, which would leave dark bits round a sunlit crown.
+ */
+const LEAF_BACKS = /* glsl */ `
+  #ifdef DOUBLE_SIDED
+    normal *= faceDirection;
+    diffuseColor.rgb *= gl_FrontFacing ? 1.0 : 0.5;
+    faceDirection = 1.0;
+  #endif
 `;
 
 const FOLIAGE_DETAIL = /* glsl */ `

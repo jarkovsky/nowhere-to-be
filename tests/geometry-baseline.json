@@ -230,12 +230,8 @@
     "sinks at 977.7, 123.1, -1669.9": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is."
   },
   "model.nature.pine.far": {
-    "floating at 0.0, 4.0, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
-    "floating at 0.0, 5.8, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
-    "floating at 0.0, 7.6, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
-    "one-sided at 0.0, 1.6, 0.0": "The trunk of the spruce drawn far off is open at its ends, which are in the ground and in the branches.",
-    "one-sided at 0.0, 4.0, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
-    "one-sided at 0.0, 5.8, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close.",
-    "one-sided at 0.0, 7.6, 0.0": "The spruce as it is drawn far off: three cones and no trunk, never seen up close."
+    "floating at 0.2, 3.9, 0.0": "The conifer as it is drawn far off: a stack of open cones, each hanging over the one below without touching it, never seen up close.",
+    "floating at 0.1, 6.2, -0.1": "The conifer as it is drawn far off: a stack of open cones, each hanging over the one below without touching it, never seen up close.",
+    "floating at 0.0, 8.5, -0.1": "The conifer as it is drawn far off: a stack of open cones, each hanging over the one below without touching it, never seen up close."
   }
 }

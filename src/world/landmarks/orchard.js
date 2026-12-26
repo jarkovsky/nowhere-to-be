@@ -31,7 +31,7 @@ function buildTrees(scene, obstacles) {
   const random = createRandom(4447);
   for (const fruit of ['apple', 'pear']) {
     const trees = ORCHARD.trees.filter(tree => tree.fruit === fruit);
-    const mesh = new THREE.InstancedMesh(fruitTreeGeometry(fruit), foliageMaterial('crowns'), trees.length);
+    const mesh = new THREE.InstancedMesh(fruitTreeGeometry(fruit), foliageMaterial('boughs'), trees.length);
     trees.forEach((tree, i) => {
       dummy.position.set(tree.x, terrainHeight(tree.x, tree.z) - 0.1, tree.z);
       dummy.rotation.set(0, tree.rotation, 0);

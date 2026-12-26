@@ -5,7 +5,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ANIMAL_BEVEL, PartsBuilder, flatMaterial, vertexColorMaterial } from './build.js';
+import { createRandom } from '../core/math.js';
 import { boulderGeometry } from './rocks.js';
+import { Shape, addBough, addLeafyCrown, addTrunk } from './trees.js';
 
 const DARK = '#2f2b26';
 
@@ -313,30 +315,48 @@ export function squirrelClinging() {
   return p.geometry();
 }
 
-/** The tree a squirrel lives on, as a trunk and a crown of autumn leaves, `height` metres to the top of the trunk. */
-export function squirrelTree(seed) {
-  const leaves = [
-    ['#d9a53b', '#c98a2f', '#e0b447'],
-    ['#c4602f', '#b4532a', '#d27438'],
-  ][seed % 2];
-  // An eight-sided trunk, a little thicker at the foot, flaring into its roots.
-  const p = new PartsBuilder()
-    .add(new THREE.CylinderGeometry(0.37, 0.45, 6.4, 8), '#7a5c40', { y: 3.2 })
-    .add(new THREE.CylinderGeometry(0.47, 0.8, 0.9, 8), '#6b5039', { y: 0.4 })
-    .box(0.28, 2.2, 0.28, '#7a5c40', { x: 0.9, y: 5.6, rz: -0.8 })
-    .box(0.28, 2.2, 0.28, '#7a5c40', { x: -0.8, y: 5.4, rz: 0.7 });
-  const clumps = [
-    [0, 7.2, 0, 2.4],
-    [1.9, 6.4, 0.4, 1.7],
-    [-1.8, 6.2, -0.5, 1.8],
-    [0.4, 6.6, 1.9, 1.6],
-    [-0.3, 6.5, -1.9, 1.7],
-    [0.3, 8.6, 0.2, 1.5],
-  ];
-  clumps.forEach(([x, y, z, r], k) =>
-    p.add(new THREE.IcosahedronGeometry(r, 0), leaves[k % 3], { x, y, z, sy: 0.8, ry: k }),
+/** The colours of the leaves of the squirrels' trees, golden and copper. */
+export const SQUIRREL_LEAVES = ['#f2b526', '#d95a22'];
+
+/**
+ * The tree a squirrel lives on: an old broadleaved tree with a thick eight-sided trunk for it to run
+ * round, a little thicker at the foot and flaring into its roots, and a wide leafy crown that starts
+ * above the highest it climbs. Drawn with the 'boughs' foliage material, which gives it its leaves' colour.
+ */
+export function squirrelTree() {
+  const shape = new Shape();
+  const random = createRandom(139);
+  const [bark, roots] = ['#7a5c40', '#6b5039'].map(color => new THREE.Color(color).toArray());
+  const side = { sides: 8, twist: 0 };
+  addTrunk(
+    shape,
+    [
+      [-0.1, 0.78, roots],
+      [0.45, 0.52, roots],
+      [1.0, 0.44, bark],
+      [6.4, 0.37, bark],
+    ],
+    [7.6, bark],
+    side,
   );
-  return p.geometry();
+  for (const [x, y, z] of [
+    [1.7, 6.3, 0.3],
+    [-1.6, 6.2, -0.5],
+    [0.3, 6.5, 1.7],
+    [-0.2, 6.4, -1.7],
+  ])
+    addBough(shape, [0, 4.7, 0], [x, y, z], 0.17, bark);
+  const lobes = [
+    [2.3, 0, 7.5, 0, 0.95],
+    [1.7, 1.9, 6.7, 0.4, 0.92],
+    [1.75, -1.85, 6.7, -0.5, 0.92],
+    [1.65, 0.4, 6.7, 1.95, 0.92],
+    [1.7, -0.3, 6.75, -1.95, 0.92],
+    [1.5, 1.0, 8.5, -0.6, 0.95],
+    [1.5, -0.9, 8.6, 0.5, 0.95],
+    [1.2, 0.1, 9.5, 0, 0.9],
+  ].map(([r, x, y, z, tall]) => ({ r, x, y, z, tall }));
+  return addLeafyCrown(shape, random, lobes, [0, 7.3, 0], { count: 480, size: 0.92 }).geometry(true);
 }
 
 // --- Marmots ----------------------------------------------------------------------------------

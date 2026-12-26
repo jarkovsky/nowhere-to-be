@@ -84,8 +84,11 @@ function* trees(kit, { every, beyond, thick, scale, color, highest, solid, seed,
   yield 'trees';
 }
 
-/** The three shapes of a tree by how far off it is. */
-const shapes = make => ({ geometry: make('near'), far: make('far'), furthest: make('furthest') });
+/** The three shapes of a tree by how far off it is, the plainer one casting its shadow too. */
+function shapes(make) {
+  const far = make('far');
+  return { geometry: make('near'), far, furthest: make('furthest'), shadow: far };
+}
 
 export function* plantSlices(kit) {
   yield* trees(kit, {
@@ -94,7 +97,7 @@ export function* plantSlices(kit) {
     every: 62,
     beyond: 165,
     seed: 7601,
-    material: foliageMaterial('crowns'),
+    material: foliageMaterial('boughs'),
     thick: (x, z) => Math.max(spruces(x, z) * 0.62, 0.022),
     highest: 106,
     solid: 0.4,
@@ -108,7 +111,7 @@ export function* plantSlices(kit) {
     every: 105,
     beyond: 60,
     seed: 7603,
-    material: foliageMaterial('crowns'),
+    material: foliageMaterial('boughs'),
     thick: (x, z) => Math.max(birches(x, z) * 0.75, 0.004),
     highest: 92,
     solid: 0.35,

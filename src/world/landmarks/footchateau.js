@@ -14,7 +14,7 @@ import { PartsBuilder, hipRoof } from '../build.js';
 import { terrainHeight } from '../terrain.js';
 import { framer } from './frame.js';
 import { archAt, roofOverBox } from '../roofs.js';
-import { STONE, createGlowMaterial, roundTree, window } from './footkit.js';
+import { STONE, createGlowMaterial, plantTrees, window } from './footkit.js';
 import { createRig, pose } from './rig.js';
 
 const OCHRE = '#dcb86e';
@@ -404,17 +404,18 @@ export function* footChateauSlices(group, obstacles) {
   }
   yield 'walls';
   // Trees on the lawns either side of the house.
-  [
+  const lawnTrees = [
     [-21.5, 8, '#d2ae3a'],
     [-22, -5, '#c0702c'],
     [21.5, 9, '#c0702c'],
     [22, -4, '#d2ae3a'],
     [-22, -20, '#b8452e'],
     [22.5, -21, '#d2ae3a'],
-  ].forEach(([tx, tz, leaves]) => {
-    const p = local(tx, tz);
-    roundTree(parts, p.x, terrainHeight(p.x, p.z), p.z, { height: 6.5, crown: 2.4, leaves });
+  ].map(([tx, tz, leaves]) => {
+    const { x, z } = local(tx, tz);
+    return { x, y: terrainHeight(x, z), z, height: 6.5, leaves };
   });
+  plantTrees(group, lawnTrees);
   yield 'trees';
 
   group.add(parts.mesh());
