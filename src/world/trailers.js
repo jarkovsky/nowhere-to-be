@@ -610,6 +610,13 @@ export function createTrailers(scene, { callAnimals = () => {}, sample = driving
     }
   }
 
+  /** Has the drawbar of a trailer that has just been hitched swing onto the ball from where it stands. */
+  function swingOn(entity) {
+    const { root } = entity.model;
+    entity.tip0 = { x: entity.state.x, y: root.position.y, z: entity.state.z };
+    root.visible = true;
+  }
+
   return {
     set,
     colliders,
@@ -628,7 +635,10 @@ export function createTrailers(scene, { callAnimals = () => {}, sample = driving
     },
     /** A tap on a trailer, with the car's pose: hitches it or lets it go. True if it did either. */
     tap(entity, car, options) {
-      return tapTrailer(set, entity, car, options);
+      const took = tapTrailer(set, entity, car, options);
+      // A tap comes between two steps, and the next one is drawn before anyone hears of it.
+      if (set.towing === entity && entity.link === 0) swingOn(entity);
+      return took;
     },
     /**
      * Hangs the trailer on the car's ball as it swings onto it, then as it follows. Takes what
@@ -665,11 +675,7 @@ export function createTrailers(scene, { callAnimals = () => {}, sample = driving
       stepTrailers(set, dt, car, { active, lorry, eased });
       for (const event of set.events) {
         const { entity } = event;
-        if (event.type === 'hitched') {
-          const { root } = entity.model;
-          entity.tip0 = { x: entity.state.x, y: root.position.y, z: entity.state.z };
-          entity.model.root.visible = true;
-        }
+        if (event.type === 'hitched') swingOn(entity);
         if (event.type === 'delivered') delivered(entity);
         if (event.type === 'left') entity.placed = false;
       }

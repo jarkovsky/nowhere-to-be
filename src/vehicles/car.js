@@ -4,12 +4,14 @@
 // change; everything else on each vehicle is one merged mesh.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PartsBuilder, flatMaterial, prism, profile } from '../world/build.js';
+import { PartsBuilder, flatMaterial, prism, profile, smoothColorMaterial } from '../world/build.js';
 import { detailMap } from '../world/detail.js';
 import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
+import { shadowOnly } from '../world/shadows.js';
 import { createLoadSpot } from './loads.js';
 import { createBikes } from './bikes.js';
 import { classic, dunebuggy, formula, gt, racingWheel } from './racers.js';
+import { glassMaterial, modelOf, modelled, modelledWheel, satinPaint } from './modelled.js';
 import { LAYER } from './shell.js';
 import { SUV_WHEELS, buildSuv, onSuv } from './suv.js';
 
@@ -3674,12 +3676,21 @@ function roundedPanel(width, height, depth, radius) {
   return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 2 }).translate(0, 0, -depth / 2);
 }
 
-/** The parts of one of the garage's vehicles, for building a copy of it elsewhere (the farm's tractors). */
-export function vehicleParts(name) {
+/**
+ * The parts of one of the garage's vehicles, for building it here or a copy of it elsewhere (the
+ * farm's tractors, the traffic): from its model if it has one (see modelled.js), whose number
+ * plates go where the file says, and from its boxes if it has none. A copy of a modelled one
+ * that no material paints has its body in the colour `paint`.
+ */
+export function vehicleParts(name, paint = null) {
   const painted = new PartsBuilder({ bevel: BEVEL });
   const trim = new PartsBuilder({ bevel: BEVEL });
-  const spec = VEHICLE_BUILDERS[name](painted, trim, new PartsBuilder({ bevel: BEVEL }));
-  return { painted, trim, spec };
+  const cargo = new PartsBuilder({ bevel: BEVEL });
+  // A vehicle that is only a model has no boxes to fall back on: it is the off-roader's, then.
+  const build = VEHICLE_BUILDERS[name] ?? VEHICLE_BUILDERS.offroader;
+  const spec = modelled(name, painted, trim, cargo, paint) ?? build(painted, trim, cargo);
+  for (const [x, y, z, out] of spec.platesAt ?? []) plate(trim, y, z, out, x);
+  return { painted, trim, cargo, spec };
 }
 
 /**
@@ -3703,12 +3714,18 @@ const MUD_FRAGMENT = /* glsl */ `
     mud = max( mud, smoothstep( 0.58, 0.66, spots ) * ( 1.0 - smoothstep( reach, reach + 0.6, vMud.y ) ) );
     mud *= smoothstep( 0.0, 0.08, mudAmount );
     diffuseColor.rgb = mix( diffuseColor.rgb, mudColor * ( 0.8 + 0.4 * splash ), mud * 0.85 );
+    mudCover = mud;
   }
 `;
 
-/** Lets `material` show the mud. */
+/**
+ * Lets `material` show the mud. What the material already does to its shader goes on after the
+ * mud, and can tell how much of it there is at each point (`mudCover`, where `MUDDY` is defined).
+ */
 function addMud(material) {
-  material.onBeforeCompile = shader => {
+  const rest = material.onBeforeCompile;
+  material.defines = { ...material.defines, MUDDY: '' };
+  material.onBeforeCompile = (shader, renderer) => {
     Object.assign(shader.uniforms, {
       mudAmount: MUD.amount,
       mudColor: MUD.color,
@@ -3726,7 +3743,8 @@ function addMud(material) {
         '#include <common>',
         '#include <common>\nuniform float mudAmount;\nuniform vec3 mudColor;\nuniform sampler2D mudDetail;\nvarying vec3 vMud;',
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${MUD_FRAGMENT}`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat mudCover = 0.0;\n${MUD_FRAGMENT}`);
+    rest.call(material, shader, renderer);
   };
   return material;
 }
@@ -3790,15 +3808,16 @@ function haloSpot() {
 
 /**
  * The blue lenses of a first responder (see lens), as one mesh for each bank, and for each bank
- * the glows round its lenses, as points drawn in `halos`.
+ * the glows round its lenses, as points drawn in `halos`. A model's lenses have `shapes` of their
+ * own, one for each bank.
  */
-function createBlueLights(lenses, materials, halos) {
+function createBlueLights(lenses, materials, halos, shapes) {
   return materials.flatMap((material, bank) => {
     const own = lenses.filter(l => l[6] === bank);
     const pieces = own.map(([x, y, z, width, height, depth]) =>
       new THREE.BoxGeometry(width, height, depth).translate(x, y, z),
     );
-    const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
+    const mesh = new THREE.Mesh(shapes?.[bank] ?? mergeGeometries(pieces), material);
     mesh.castShadow = false;
     const spots = new THREE.BufferGeometry().setFromPoints(own.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
     return [mesh, new THREE.Points(spots, halos[bank])];
@@ -3888,6 +3907,11 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     shininess: 28,
     specular: '#2a2722',
   });
+  // A body that is a model is round where the boxes are flat, and has satin paint in the same colour.
+  const satin = satinPaint();
+  satin.color = paint.color;
+  // A modelled one that wears its own colours has them in the same paint, its black trim matt.
+  const livery = satinPaint('#ffffff', { own: true });
   // Lamps glow brighter at night; brake lights glow when braking.
   const headlampMaterial = new THREE.MeshLambertMaterial({
     color: '#fff3ce',
@@ -3926,7 +3950,16 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       }),
   );
 
-  const lampMaterials = [headlampMaterial, brakeMaterial, reverseMaterial, beaconLens, beaconGlow, ...blueMaterials];
+  // The lamps, and the glass with them, as what stays clean of the mud.
+  const lampMaterials = [
+    headlampMaterial,
+    brakeMaterial,
+    reverseMaterial,
+    beaconLens,
+    beaconGlow,
+    ...blueMaterials,
+    glassMaterial,
+  ];
   // The soft glow round the lit lamps in the dark, ahead and behind (see world/glow.js).
   const headGlow = glowMaterial('#ffd088');
   const tailGlow = glowMaterial('#ff4326');
@@ -3936,25 +3969,52 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
 
   // The mud goes on the body, the wheels and the trailers, but not on the lamps or what rides
   // on the roof. Materials shared with the rest of the world get copies of their own.
-  const muddied = new Map([[paint, mud ? addMud(paint) : paint]]);
+  const muddied = new Map([paint, satin, livery].map(material => [material, mud ? addMud(material) : material]));
   const muddy = mesh => {
     if (!mud) return;
     if (!muddied.has(mesh.material)) muddied.set(mesh.material, addMud(mesh.material.clone()));
     mesh.material = muddied.get(mesh.material);
   };
 
+  /**
+   * What a modelled vehicle is from far off, and to the sun: its far shape, twice. One copy draws
+   * nothing and only casts the vehicle's shadow, in place of its body and wheels, which then cast
+   * none: the shadows are too coarse to show the difference, and it is a tenth of the triangles.
+   * The other, in the body's own paint, is drawn in place of the body and wheels while it is far
+   * away (see setFar).
+   */
+  function createDistant(spec) {
+    const root = new THREE.Group();
+    const shadow = new THREE.Mesh(spec.far(), shadowOnly);
+    shadow.castShadow = true;
+    const shape = new THREE.Group();
+    for (const { shape: geometry, painted, at } of spec.farParts) {
+      const part = new THREE.Mesh(geometry, painted ? satin : spec.livery ? livery : smoothColorMaterial);
+      part.applyMatrix4(at);
+      part.receiveShadow = true;
+      shape.add(part);
+    }
+    shape.visible = false;
+    root.add(shadow, shape);
+    return { root, shape };
+  }
+
   /** Each vehicle is built the first time it is chosen. */
   const vehicles = {};
   function build(name) {
-    const painted = new PartsBuilder({ bevel: BEVEL });
-    const trim = new PartsBuilder({ bevel: BEVEL });
-    const cargoParts = new PartsBuilder({ bevel: BEVEL });
-    const spec = VEHICLE_BUILDERS[name](painted, trim, cargoParts);
+    const { painted, trim, cargo: cargoParts, spec } = vehicleParts(name);
     // A race car has none, and the flatbed fits its own at the back (`plateEnds` are the ends left to this).
     if (spec.plates !== false) numberPlates([trim, painted], { ends: spec.plateEnds });
     const shell = new THREE.Group();
-    if (!painted.isEmpty) shell.add(painted.mesh({ material: paint }));
-    shell.add(trim.mesh());
+    if (!painted.isEmpty) shell.add(painted.mesh({ material: painted.smooth ? satin : paint }));
+    shell.add(trim.mesh(trim.smooth && spec.livery ? { material: livery } : {}));
+    // What a far shape stands in for: the body, and the wheels and the fittings further down.
+    const bodywork = [...shell.children];
+    if (spec.glass) {
+      const glass = new THREE.Mesh(spec.glass, glassMaterial);
+      glass.receiveShadow = true;
+      shell.add(glass);
+    }
     if (spec.coat) shell.add(spec.coat.mesh({ material: paintMaterial }));
     const cargo = cargoParts.isEmpty ? null : cargoParts.mesh();
     if (cargo) shell.add(cargo);
@@ -4001,7 +4061,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       shell.add(beacon.root);
       return beacon;
     });
-    const blue = spec.blue ? createBlueLights(spec.blue, blueMaterials, blueHalos) : [];
+    const blue = spec.blue ? createBlueLights(spec.blue, blueMaterials, blueHalos, spec.blueShapes) : [];
     if (blue.length) shell.add(...blue);
     const monitor = spec.monitor ? createMonitor(spec.monitor) : null;
     if (monitor) shell.add(monitor.yaw);
@@ -4014,7 +4074,8 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     const fittings = new PartsBuilder();
     winchParts(fittings, spec.mounts.winch);
     if (!spec.trailer) hitchParts(fittings, spec.mounts.hitch);
-    shell.add(fittings.mesh());
+    bodywork.push(fittings.mesh());
+    shell.add(bodywork.at(-1));
     body.add(shell);
     // What the bed carries rides on it, clean of the mud and out of the size, like the fittings.
     const load = spec.bed ? createLoadSpot(shell, spec.bed, spec.bed.at) : null;
@@ -4023,8 +4084,8 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     if (trailer) towed.add(trailer.root);
 
     // Wheels hang from the root rather than the body, so they don't lean with it.
-    const wheels = spec.wheels.map(({ x, z, radius, width, hub, holes, lugs, face }) => {
-      const wheel = createWheel(radius, width, hub, holes, lugs, face);
+    const wheels = spec.wheels.map(({ x, z, radius, width, hub, holes, lugs, face, shape }) => {
+      const wheel = shape ? modelledWheel(shape, radius) : createWheel(radius, width, hub, holes, lugs, face);
       // At rest each wheel sits a little above its own radius, leaving room to droop.
       wheel.rest = radius + 0.06;
       wheel.pivot.position.set(x, wheel.rest, z);
@@ -4037,8 +4098,16 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     }
     for (const wheel of wheels) wheel.spin.children.forEach(muddy);
     trailer?.root.traverse(part => part.isMesh && !lampMaterials.includes(part.material) && muddy(part));
+    // The far shape casts the shadow of a modelled vehicle's body and wheels. What it carries casts its own.
+    const distant = spec.far ? createDistant(spec) : null;
+    if (distant) {
+      for (const part of bodywork) part.castShadow = false;
+      for (const wheel of wheels) wheel.tire.castShadow = false;
+    }
     return (vehicles[name] = {
       shell,
+      bodywork,
+      distant,
       wheels,
       spec,
       cargo,
@@ -4143,7 +4212,8 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
      * Where the current vehicle's fixed fittings are, in its own frame (x right, y up, z back):
      * `winch`, where the rope leaves the fairlead at the front, and `hitch`, the top of the tow
      * ball at the back (the lorry's, on the back of its trailer when that is straight behind).
-     * `flag` and `teddy` are the roof item mounts.
+     * `flag` and `teddy` are the roof item mounts. A modelled vehicle also has `seat`, where its
+     * driver sits, for a camera inside.
      */
     mounts: current.spec.mounts,
     /** How far it reaches ahead of its middle and behind (its trailer left out), and half its width. */
@@ -4162,7 +4232,9 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
      * once. With the tent, the roof ones ride on it.
      */
     customize(color, chosen = [], vehicle = 'offroader') {
-      const name = VEHICLE_BUILDERS[vehicle] ? vehicle : 'offroader';
+      const name = VEHICLE_BUILDERS[vehicle] || modelOf(vehicle) ? vehicle : 'offroader';
+      // Whatever it was is whole again by the time it is next chosen.
+      car.setFar(false);
       current = vehicles[name] ?? build(name);
       car.wheels = current.wheels;
       car.spec = current.spec;
@@ -4175,12 +4247,15 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       for (const v of Object.values(vehicles)) {
         const attach = (parent, object) => (v === current ? parent.add(object) : parent.remove(object));
         attach(body, v.shell);
+        if (v.distant) attach(body, v.distant.root);
         for (const wheel of v.wheels) attach(root, wheel.pivot);
         if (v.trailer) attach(towed, v.trailer.root);
       }
       const { headlamps, mounts } = current.spec;
-      headlight?.position.set(0, headlamps.y + 0.07, headlamps.z + 0.07);
-      headlight?.target.position.set(0, -1, headlamps.z - 20);
+      // The beam starts between the lamps, or where a model says it does.
+      const [beamX, beamY, beamZ] = current.spec.beam ?? [0, headlamps.y + 0.07, headlamps.z + 0.07];
+      headlight?.position.set(beamX, beamY, beamZ);
+      headlight?.target.position.set(beamX, -1, headlamps.z - 20);
       // A first responder wears its own colours whatever paint is chosen: they are in its corners.
       rainbow = color === 'rainbow' && !current.spec.livery;
       if (current.spec.livery) paint.color.set('#ffffff');
@@ -4244,6 +4319,18 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       // Before the first frame has been drawn there is no time to ease in.
       if (!glow.eased) fadeLamps(1);
       poseLamps();
+    },
+    /**
+     * Draws a modelled vehicle's body and wheels as its far shape (`far` true) or whole. Far away
+     * the two look the same, and the far shape is a tenth of the triangles. Its glass, its lamps
+     * and what it carries are drawn either way. A vehicle built in code has no far shape.
+     */
+    setFar(far) {
+      const { distant } = current;
+      if (!distant || distant.shape.visible === far) return;
+      distant.shape.visible = far;
+      for (const part of current.bodywork) part.visible = !far;
+      for (const wheel of current.wheels) wheel.pivot.visible = !far;
     },
     /** Stops the headlamps' beam `reach` metres out, as at a ferry's closed bow just ahead; Infinity for all of it. */
     setLampReach(reach = Infinity) {

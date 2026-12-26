@@ -35,7 +35,7 @@ import { turnWheel } from '../core/standing.js';
 import { steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import { canoeCamper, convertible } from '../vehicles/outings.js';
-import { camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon } from '../vehicles/traffic.js';
+import { JOINED, camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon } from '../vehicles/traffic.js';
 import { PartsBuilder } from './build.js';
 import { canvasTexture } from './landmarks/signs.js';
 import * as layout from './layout.js';
@@ -555,6 +555,7 @@ function createRoute(scene, spec, onHorn) {
       } else if (p.mode === 'leaving') {
         drive(p, dt, player, player ? [player, ...blockers] : blockers);
       }
+      if (p.root.visible) p.join(Math.hypot(p.x - listener.x, p.z - listener.z) > JOINED);
     }
 
     // The arrow over the deck while the ferry waits for a car.

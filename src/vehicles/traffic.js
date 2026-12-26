@@ -23,7 +23,9 @@ import { createPath, headingOf } from '../world/path.js';
 import { drivingHeight, isDriveable, onDeck, waterDepth } from '../world/terrain.js';
 import { PartsBuilder } from '../world/build.js';
 import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
+import { shadowOnly } from '../world/shadows.js';
 import { BEVEL, createWheel, numberPlates, paintMaterial, vehicleParts, wipers } from './car.js';
+import { FAR_GLASS, glassMaterial, modelOf, modelledWheel, satinMaterial } from './modelled.js';
 import { canoeCamper, convertible, hayPickup, oldCoach, racingTransporter, sidecar } from './outings.js';
 import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, tractor } from './travellers.js';
 
@@ -32,7 +34,7 @@ export const LANE = 2.3;
 /** Vehicles further than this from the player aren't drawn. */
 const DRAW_DISTANCE = 330;
 /** And further than this their wheels, too small by then to be seen turning, are drawn as one with the body. */
-const JOINED = 150;
+export const JOINED = 150;
 /**
  * While nobody can see a road or hear it, its traffic is moved on this often, in seconds, rather
  * than every frame: short enough for a driver to stop in good time for whatever is ahead.
@@ -121,20 +123,25 @@ export function bus() {
 }
 
 /**
- * One of the garage's first responders as a traveller: built as the player's is, its paint and the
- * rest in one, its brake and reversing lamps unlit, the fire engine's monitor fixed pointing ahead,
- * and its blue lenses in their two banks (see createVehicle).
+ * One of the garage's vehicles as a traveller, a first responder or, in a `paint` of its own, a
+ * modelled one: built as the player's is, its paint and the rest in one, its brake and
+ * reversing lamps unlit, the fire engine's monitor fixed pointing ahead, and its blue lenses in
+ * their two banks (see createVehicle). A modelled one comes with its wheels, its glass and its far
+ * shape, and without the luggage on its roof: `load(parts, rack)` puts this one's own there,
+ * `rack` being the middle of the floor of its roof rack.
  */
-function responder(name) {
-  const { painted, trim, spec } = vehicleParts(name);
+function responder(name, paint = null, load = null) {
+  const { painted, trim, spec } = vehicleParts(name, paint);
   numberPlates([trim, painted], { ends: spec.plateEnds });
   const parts = new PartsBuilder({ bevel: BEVEL });
   parts.parts.push(...painted.parts, ...trim.parts);
+  parts.smooth = painted.smooth || trim.smooth;
   for (const [lamps, color] of [
     [spec.brakeLights, '#ad3f28'],
     [spec.reverseLights, '#d9d8cc'],
   ]) {
-    if (lamps.shape) parts.add(lamps.shape, color);
+    // A model's lamps are in their own colours.
+    if (lamps.shape) parts.add(lamps.shape, lamps.shape.userData.shade ? null : color);
     else
       for (const side of [-1, 1])
         parts.add(new THREE.BoxGeometry(...lamps.size, 0.06), color, { ...lamps, x: side * lamps.x });
@@ -156,8 +163,34 @@ function responder(name) {
   for (const piece of parts.parts) piece.translate(0, -0.06, -middle);
   const [front, back] = [spec.wheels.find(w => w.z < 0), spec.wheels.find(w => w.z > 0)];
   const { headlamps } = spec;
+  /** A copy of a shape of the model's where it is on a traveller. */
+  const moved = shape => shape.clone().translate(0, -0.06, -middle);
+  // What it carries goes on the whole of it and on its far shape alike, and adds nothing to its length.
+  const [rackX, rackY, rackZ] = spec.tent;
+  const rack = [rackX, rackY - 0.06, rackZ - middle];
+  if (spec.model && load) load(parts, rack);
+  const glass = spec.glass && moved(spec.glass);
+  /** Its far shape with its windows on it, which the file's may lack, and its load. */
+  const farShape = () => {
+    const whole = new PartsBuilder({ bevel: BEVEL }).add(spec.far(paint), null, { y: -0.06, z: -middle });
+    // Its own colours left off, the windows are in the one they have from there.
+    if (glass) whole.add(new THREE.BufferGeometry().setAttribute('position', glass.attributes.position), FAR_GLASS);
+    load?.(whole, rack);
+    return whole.geometry();
+  };
+  const modelled = spec.model
+    ? {
+        wheelShapes: spec.wheels.map(wheel => wheel.shape),
+        glass,
+        far: spec.far && farShape(),
+        beaconShapes: spec.blueShapes?.map(moved),
+        // Its mirrors stand out further than its wheels, but it is its wheels that need the road.
+        half: Math.abs(front.x) + front.width / 2,
+      }
+    : null;
   return {
     parts,
+    ...modelled,
     plated: true,
     wheelX: Math.abs(front.x),
     wheelZ: [front.z - middle, back.z - middle],
@@ -171,7 +204,7 @@ function responder(name) {
     lampSize: headlamps.square ? headlamps.size : [headlamps.radius * 2, headlamps.radius * 2],
     // Lamps that lie on the body in a shape of their own.
     lampShape: headlamps.shape?.clone().translate(0, -0.06, -middle),
-    beacons: spec.blue.map(([x, y, z, ...rest]) => [x, y - 0.06, z - middle, ...rest]),
+    beacons: spec.blue?.map(([x, y, z, ...rest]) => [x, y - 0.06, z - middle, ...rest]),
   };
 }
 
@@ -221,11 +254,47 @@ export function armyCar() {
 }
 
 /**
+ * What a modelled off-roader out exploring carries on its roof rack, the middle of whose floor
+ * is at `[x, y, z]`: two kayaks lying across its rails, or jerrycans and a rolled-up tent
+ * inside them.
+ */
+function roofLoad(parts, load, [x, y, z]) {
+  if (load === 'kayaks') {
+    for (const [side, color] of [
+      [-0.42, '#e2632e'],
+      [0.42, '#3f8fc0'],
+    ])
+      parts.add(new THREE.SphereGeometry(1, 10, 5), color, {
+        x: x + side,
+        y: y + 0.27,
+        z: z - 0.1,
+        sx: 0.3,
+        sy: 0.18,
+        sz: 2.1,
+      });
+    return;
+  }
+  for (const [side, color] of [
+    [-0.5, '#4c6b3a'],
+    [-0.06, '#b5402f'],
+  ])
+    parts.box(0.36, 0.5, 0.6, color, { x: x + side, y: y + 0.25, z: z + 0.7 });
+  parts.add(new THREE.CylinderGeometry(0.26, 0.26, 1.4, 10), '#6d7d4a', {
+    x,
+    y: y + 0.26,
+    z: z - 0.4,
+    rz: Math.PI / 2,
+  });
+}
+
+/**
  * A boxy four-by-four out exploring, with a roof rack: two kayaks on it, or jerrycans and a
  * rolled-up tent.
  */
 export function offRoader(paint, load) {
   return () => {
+    // The player's own off-roader in another paint, where there is a model of it.
+    if (modelOf('offroader')) return responder('offroader', paint, (rack, at) => roofLoad(rack, load, at));
     const parts = new PartsBuilder({ bevel: BEVEL });
     const dark = '#2f3430';
     parts.box(2, 0.8, 4.4, paint, { y: 1.15 });
@@ -293,15 +362,17 @@ export function deliveryVan() {
 
 /**
  * Returns what draws `body` and its `wheels` as one mesh, when called with true, or as the body and
- * each wheel on its own. The one mesh is made when it is first wanted.
+ * each wheel on its own. The one mesh is made when it is first wanted, or is the `far` shape of a
+ * model, which also stands in for the `rest` of what is drawn only from near.
  */
-function joining(body, wheels) {
+function joining(body, wheels, far = null, rest = []) {
   const apart = body.geometry;
-  let whole = null;
+  let whole = far;
   let joined = false;
   return join => {
     if (join === joined) return;
     joined = join;
+    for (const part of rest) part.visible = !join;
     if (join && !whole) {
       const placed = wheels.map(({ pivot, tire }) => {
         tire.updateMatrix();
@@ -323,7 +394,8 @@ export function createVehicle(model) {
   const root = new THREE.Group();
   if (!model.plated) numberPlates([model.parts]);
   model.plated = true;
-  const body = model.parts.mesh({ material: paintMaterial });
+  // A body that is a model is lit by its own normals, in satin paint.
+  const body = model.parts.mesh({ material: model.parts.smooth ? satinMaterial : paintMaterial });
   root.add(body);
   // Only the front axle steers. Behind it the wheelbase reaches to the back axle, or to the
   // middle of the two at the back of a lorry.
@@ -340,9 +412,10 @@ export function createVehicle(model) {
         width: model.wheelWidths?.[i] ?? 0.36,
       })),
     );
-  for (const { x, z, radius, width } of model.wheelsAt ?? pairs()) {
+  for (const [i, { x, z, radius, width }] of (model.wheelsAt ?? pairs()).entries()) {
     const { hub, holes, lugs } = model.wheel ?? {};
-    const wheel = createWheel(radius, width, hub, holes, lugs);
+    const shape = model.wheelShapes?.[i];
+    const wheel = shape ? modelledWheel(shape, radius) : createWheel(radius, width, hub, holes, lugs);
     wheel.pivot.position.set(x, radius, z);
     root.add(wheel.pivot);
     wheels.push({ ...wheel, front: z === front });
@@ -382,11 +455,22 @@ export function createVehicle(model) {
       .map(([x, y, z, width = 0.36, height = 0.18, depth = 0.3]) =>
         new THREE.BoxGeometry(width, height, depth).translate(x, y, z),
       );
-    if (lenses.length) body.add(new THREE.Mesh(mergeGeometries(lenses), material));
+    if (lenses.length) body.add(new THREE.Mesh(model.beaconShapes?.[bank] ?? mergeGeometries(lenses), material));
   });
   root.traverse(child => {
     if (child.isMesh) child.castShadow = true;
   });
+  // What of a model is there only from near: its glass, which far off is part of its far shape,
+  // and that far shape drawing nothing and casting the shadow of all of it, which is a tenth of
+  // the triangles (see createDistant in car.js).
+  const near = [];
+  if (model.glass) near.push(new THREE.Mesh(model.glass, glassMaterial));
+  if (model.far) {
+    root.traverse(child => (child.castShadow = false));
+    near.push(new THREE.Mesh(model.far, shadowOnly));
+    near.at(-1).castShadow = true;
+  }
+  for (const part of near) body.add(part);
   // How far its sides reach from its middle, whatever sticks out of them.
   body.geometry.computeBoundingBox();
   const { min, max } = body.geometry.boundingBox;
@@ -405,7 +489,7 @@ export function createVehicle(model) {
     layout: { track: 2 * model.wheelX, front, rear: Math.max(...back) },
     along: alongBody(model.length),
     steering: createSteering(wheelbase),
-    join: joining(body, wheels),
+    join: joining(body, wheels, model.far, near),
     trailer: model.trailer ? createTrailer(model.trailer, model.hitch) : null,
   };
 }

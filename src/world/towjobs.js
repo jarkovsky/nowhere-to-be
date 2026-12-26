@@ -18,7 +18,17 @@ import {
   stepJobs,
 } from '../core/wheellift.js';
 import { createSteering } from '../core/steering.js';
-import { bus, camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon, tanker } from '../vehicles/traffic.js';
+import {
+  JOINED,
+  bus,
+  camperVan,
+  createVehicle,
+  deliveryVan,
+  offRoader,
+  pickup,
+  saloon,
+  tanker,
+} from '../vehicles/traffic.js';
 import { countryBus, timberLorry, tractor } from '../vehicles/travellers.js';
 import { nearestWay } from './arrival.js';
 import { addBonnet, buildBayMarks, openBonnet } from './breakdown.js';
@@ -375,9 +385,11 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
     draw(car, player, dt) {
       set.jobs.forEach((job, index) => {
         const vehicle = vehicles[index];
-        const near = job.status !== 'away' && Math.hypot(job.x - player.x, job.z - player.z) < DRAW_DISTANCE;
+        const distance = Math.hypot(job.x - player.x, job.z - player.z);
+        const near = job.status !== 'away' && distance < DRAW_DISTANCE;
         vehicle.root.visible = near;
         if (!near) return;
+        vehicle.join?.(distance > JOINED);
         const up = job === set.busy && ['lifting', 'carried', 'lowering'].includes(job.status);
         if (up) drawLifted(job, vehicle, car);
         else drawStanding(job, vehicle);

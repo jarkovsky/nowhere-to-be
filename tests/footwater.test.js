@@ -428,7 +428,9 @@ test('flat out at the tunnel walls from inside, and at its portals and wings fro
       go({ forward: true }, 8, ({ state }) => {
         const at = inTunnel(state.x, state.z);
         // How far on towards the face, as a distance along the line from the middle (the face is at -23.4).
-        if (Math.abs(at.across) > 3.5) deepest = Math.max(deepest, -end * at.d);
+        // One that glances off the face into the bore drives on through it, and out on to the open road beyond.
+        const along = -end * at.d;
+        if (Math.abs(at.across) > 3.5 && along < 23.4) deepest = Math.max(deepest, along);
       });
       assert.ok(deepest < -23.3, `end ${end}, ${across} m out got to ${deepest.toFixed(1)} m (the face is at -23.4)`);
     }

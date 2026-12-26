@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { COLORS, RESPONDERS, VEHICLES } from '../core/journal.js';
 import { carriesBikes } from '../vehicles/bikes.js';
 import { createCar } from '../vehicles/car.js';
+import { MODELLED, modelOf } from '../vehicles/modelled.js';
 import {
   ambulance,
   armyCar,
@@ -376,6 +377,16 @@ export const MODELS = [
     group: 'Garage',
     create: () => garageVehicle('towtruck', 'orange', [], 0, car => car.setLift(1, 1)),
   },
+  // Each vehicle made from a model file as a friend's is drawn from far off: its far shape, with
+  // its lamps and what it carries.
+  ...Object.keys(MODELLED)
+    .filter(vehicle => modelOf(vehicle)?.far.length)
+    .map(vehicle => ({
+      id: `garage.${vehicle}.far`,
+      name: `${NAMES[vehicle] ?? vehicle} from far off, as its far shape`,
+      group: 'Garage',
+      create: () => garageVehicle(vehicle, 'orange', [], 0, car => car.setFar(true)),
+    })),
   ...[
     ['camper', 'Camper van', camperVan],
     ['pickup', 'Pickup', pickup],
@@ -420,6 +431,20 @@ export const MODELS = [
     name: `Convoy off-roader (${load})`,
     group: 'Traffic',
     create: traffic(offRoader(paint, load)()),
+  })),
+  // The modelled travellers as they are drawn from far off.
+  ...[
+    ['convoy.kayaks', 'Convoy off-roader (kayaks)', offRoader('#d2a540', 'kayaks')],
+    ['rapidresponse', 'Rapid-response car', rapidResponse],
+  ].map(([id, name, make]) => ({
+    id: `traffic.${id}.far`,
+    name: `${name} from far off`,
+    group: 'Traffic',
+    create: () => {
+      const vehicle = createVehicle(make());
+      vehicle.join(true);
+      return vehicle.root;
+    },
   })),
   {
     id: 'traffic.stuck-lorry',

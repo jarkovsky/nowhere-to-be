@@ -51,8 +51,8 @@ export function partsOf(root, { instances = 64 } = {}) {
   // Only what shows: a hidden group (a folded-away tent, say) hides everything in it.
   root.traverseVisible(mesh => {
     if (!mesh.isMesh || !mesh.geometry?.attributes.position) return;
-    // See-through effects (spray, foam, a wake) aren't solid things.
-    if (mesh.material?.transparent) return;
+    // See-through effects (spray, foam, a wake) aren't solid things, and what only casts a shadow shows nothing.
+    if (mesh.material?.transparent || mesh.material?.colorWrite === false) return;
     // Of copies of the same thing (trees), a few are enough; copies that make up one thing (a fence) all count.
     const copies = mesh.isInstancedMesh ? (mesh.userData.whole ? mesh.count : Math.min(mesh.count, instances)) : 1;
     for (let k = 0; k < copies; k++) {
