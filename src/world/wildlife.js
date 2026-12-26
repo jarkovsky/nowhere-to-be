@@ -3,8 +3,12 @@
 // foxes, fish in the lake and geese overhead. Out in the uplands there are
 // wolves, both farms keep chickens, and herds roam the outlands. The ones on the
 // ground let the car come close, and run out of its way at the last moment (see dodge.js).
+//
+// The deer, ducks, sheep, rabbit, cows and foxes are drawn from their models made in Blender, and
+// step and stand as animals.js has them. Each is still built here from blocks as well, which is
+// what is drawn if its model can't be had.
 import * as THREE from 'three';
-import { angleDelta, createRandom, smoothstep } from '../core/math.js';
+import { angleDelta, createRandom, damp, smoothstep } from '../core/math.js';
 import { createRest } from '../core/resting.js';
 import { FARM, FJORD, HABITATS, LAKE } from './layout.js';
 import { terrainHeight } from './terrain.js';
@@ -15,6 +19,7 @@ import { createHerds } from './herds.js';
 import { createOrcas } from './orcas.js';
 import { createDodge, stepDodge } from './dodge.js';
 import { createCritters } from './critters.js';
+import { animalKit, createFlock, giveWay, standIn } from './animals.js';
 
 const DARK = '#394439';
 const CREAM = '#eee4c9';
@@ -232,6 +237,13 @@ export function fish() {
   return root;
 }
 
+/** The coats of the cows in the paddock: two black and white, and a brown one. */
+const COW_COATS = ['#f1ece0', '#b98a5e', '#f1ece0'];
+/** How far up a swimming duck the water comes, in metres, for one as large as its model. */
+const DUCK_DRAUGHT = 0.36;
+/** How far to the side of their leader's path those that follow walk, in metres, so that they stand beside it when it stops. */
+const BESIDE = { deer: [0, 0.95], ducks: [0, 0.8, -0.8, 1.45], fox: [0] };
+
 /** Beyond this the animals about the valley are too small to be watched walking, and rest (see core/resting.js). */
 const WATCHED = 280;
 /** The birds that circle high up are quicker and seen from much further off, and the fish leap all over the lake. */
@@ -256,17 +268,71 @@ function walkCycle(time, wait, duration) {
 }
 
 export function createWildlife(scene, { onCall = () => {} } = {}) {
-  const deerGroup = { ...HABITATS.deer, animals: [deer(), deer()], kind: 'deer', startle: 0 };
+  // The kinds that have a model, and the flock each group of them is drawn as. The smaller deer is a hind, without antlers.
+  const kits = {
+    stag: animalKit('deer'),
+    hind: animalKit('deer', { without: ['antlers'] }),
+    duck: animalKit('duck'),
+    sheep: animalKit('sheep'),
+    cow: animalKit('cow'),
+    fox: animalKit('fox'),
+    rabbit: animalKit('rabbit'),
+  };
+  const flockOf = (kit, count, seed) => kit && createFlock(scene, kit, count, { seed });
+  const flocks = {
+    stag: flockOf(kits.stag, 1, 41),
+    hind: flockOf(kits.hind, 1, 42),
+    ducks: flockOf(kits.duck, 4, 43),
+    sheep: flockOf(kits.sheep, HABITATS.sheep.count, 44),
+    cows: flockOf(kits.cow, HABITATS.cows.count, 45),
+    foxes: [flockOf(kits.fox, 1, 46), flockOf(kits.fox, 1, 47)],
+    hunter: flockOf(kits.fox, 1, 48),
+    rabbit: flockOf(kits.rabbit, 1, 49),
+  };
+  /** One of a kind: from its model if there is one, or else built here. */
+  const one = (kit, build) => (kit ? standIn() : build());
+
+  /**
+   * Draws the animals of a flock where their routine has put them. `each(drawn, animal, i)` adds
+   * what else the model is told of each one. `player` is where they are looked at from.
+   */
+  function draw(flock, animals, player, dt, each) {
+    if (!flock) return;
+    flock.begin(player ?? animals[0].root.position);
+    animals.forEach((animal, i) => {
+      const { root, drawn } = animal;
+      if (!root.visible) return;
+      drawn.x = root.position.x;
+      drawn.z = root.position.z;
+      drawn.heading = root.rotation.y;
+      drawn.scale = root.scale.x;
+      each?.(drawn, animal, i);
+      flock.place(i, drawn, dt);
+    });
+    flock.end();
+  }
+
+  const deerGroup = {
+    ...HABITATS.deer,
+    animals: [one(kits.stag, deer), one(kits.hind, deer)],
+    kind: 'deer',
+    startle: 0,
+  };
   deerGroup.animals[1].root.scale.setScalar(0.78);
+  const duckling = () => {
+    const small = one(kits.duck, () => duck(0.55));
+    small.root.scale.setScalar(0.55);
+    return small;
+  };
   const duckGroup = {
     ...HABITATS.ducks,
-    animals: [duck(1), duck(0.55), duck(0.55), duck(0.55)],
+    animals: [one(kits.duck, () => duck(1)), duckling(), duckling(), duckling()],
     kind: 'ducks',
     startle: 0,
   };
   const walkers = [deerGroup, duckGroup];
   const sheepFlock = Array.from({ length: HABITATS.sheep.count }, (_, i) => {
-    const animal = sheep();
+    const animal = one(kits.sheep, sheep);
     const angle = i * 2.4;
     animal.home = {
       x: HABITATS.sheep.x + Math.cos(angle) * (3 + i * 1.6),
@@ -278,14 +344,14 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
   });
   const foxGroups = [HABITATS.fox, HABITATS.woodFox].map(home => ({
     ...home,
-    animals: [fox()],
+    animals: [one(kits.fox, fox)],
     kind: 'fox',
     startle: 0,
   }));
   walkers.push(...foxGroups);
 
   // A fox hunting in the long grass: it listens, crouches and pounces, then trots to a new spot.
-  const hunter = fox();
+  const hunter = one(kits.fox, fox);
   const huntGround = HABITATS.mousingFox;
   const hunt = { x: huntGround.x, z: huntGround.z, heading: 0, state: 'listen', timer: 2, from: null, to: null };
 
@@ -299,7 +365,8 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       paddock.z0 + 2 + random() * (paddock.z1 - paddock.z0 - 4),
     );
   const herd = Array.from({ length: HABITATS.cows.count }, (_, i) => {
-    const animal = cow();
+    const animal = one(kits.cow, cow);
+    if (animal.drawn) animal.drawn.coat = new THREE.Color(COW_COATS[i % COW_COATS.length]);
     const spot = pasture();
     Object.assign(animal, { x: spot.x, z: spot.z, target: pasture(), heading: i * 2, rest: i * 3 });
     return animal;
@@ -332,7 +399,7 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
   scene.add(jumper, splash);
   const leap = { x: LAKE.x, z: LAKE.z, heading: 0, start: -10, next: 3 };
 
-  const bunny = rabbit();
+  const bunny = one(kits.rabbit, rabbit);
   const burrow = HABITATS.burrow;
   const hole = new THREE.Mesh(new THREE.CircleGeometry(1.05, 18), new THREE.MeshLambertMaterial({ color: '#3e3b30' }));
   hole.rotation.x = -Math.PI / 2;
@@ -347,6 +414,7 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
     ...herd,
     bunny,
   ]) {
+    if (animal.drawn) continue;
     animal.root.traverse(child => {
       if (child.isMesh) child.castShadow = true;
     });
@@ -367,6 +435,9 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
   let time = 0;
   let sheepLookUp = 0;
   const rabbitState = { progress: 0, wait: 0, returning: false };
+
+  /** How far forward each leg of a leaping fox is swung: fore left, fore right, hind left, hind right. */
+  const LEAPING = [0.6, 0.6, -0.6, -0.6];
 
   /** Where an animal is, given where its routine puts it: out of the car's way if it must be. */
   function dodging(animal, x, z, player, dt) {
@@ -392,13 +463,15 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
   function placeGroup(group, player, dt) {
     const dx = group.end.x - group.start.x;
     const dz = group.end.z - group.start.z;
+    const length = Math.hypot(dx, dz);
     group.animals.forEach((animal, i) => {
-      // Followers trail a little behind the leader.
+      // Followers trail a little behind the leader, and to one side of it.
+      const beside = BESIDE[group.kind][i] / length;
       const step = walkCycle(Math.max(0, time - i * 0.65), group.wait, group.duration);
       const at = dodging(
         animal,
-        group.start.x + dx * step.progress,
-        group.start.z + dz * step.progress + i * 0.65,
+        group.start.x + dx * step.progress - dz * beside,
+        group.start.z + dz * step.progress + dx * beside,
         player,
         dt,
       );
@@ -413,6 +486,18 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
         : ground + (walking ? Math.abs(Math.sin(time * 5 - i)) * 0.065 : 0) + hop;
       animal.root.position.set(x, y, z);
       animal.root.rotation.y = at.facing ?? Math.atan2(-dz, dx) + (step.returning ? Math.PI : 0);
+      if (animal.drawn) {
+        // The model steps for itself: it is told only what its body and its head are doing.
+        const grazing = group.kind === 'deer' && !walking && group.startle === 0;
+        const { drawn } = animal;
+        drawn.nod = damp(drawn.nod, grazing ? kits.stag.graze : 0, 3, dt);
+        drawn.lift = hop;
+        drawn.afloat = swimming
+          ? LAKE.level - DUCK_DRAUGHT * animal.root.scale.y + Math.sin(time * 2 + i) * 0.03
+          : undefined;
+        drawn.pitch = swimming ? Math.sin(time + i) * 0.025 : 0;
+        return;
+      }
       if (group.kind === 'deer' || group.kind === 'fox') {
         const pace = (group.kind === 'fox' ? 11 : 7) * (at.moving === 'run' ? 2 : 1);
         swingLegs(animal.legs, walking ? 0.42 : 0, time * pace);
@@ -424,6 +509,11 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
         animal.legs.forEach((leg, j) => (leg.rotation.z = paddling ? Math.sin(time * 12 + j * Math.PI) * 0.4 : 0));
       }
     });
+    if (group === deerGroup) {
+      draw(flocks.stag, [group.animals[0]], player, dt);
+      draw(flocks.hind, [group.animals[1]], player, dt);
+    } else if (group === duckGroup) draw(flocks.ducks, group.animals, player, dt);
+    else draw(flocks.foxes[foxGroups.indexOf(group)], group.animals, player, dt);
   }
 
   function updateHerd(dt, player) {
@@ -445,6 +535,18 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
           walking = true;
         }
       }
+      // They walk round each other, and one that can't get by stops where it is for a while.
+      let held = false;
+      for (let j = i + 1; kits.cow && j < herd.length; j++) {
+        if (!giveWay(kits.cow, animal, herd[j], dt)) continue;
+        held = true;
+        herd[j].held = (herd[j].held ?? 0) + dt;
+      }
+      animal.held = animal.rest > 0 ? 0 : Math.max(0, (animal.held ?? 0) + (held ? dt : -dt * 0.4));
+      if (animal.held > 1.5) {
+        animal.target = pasture();
+        animal.rest = 4 + i * 2;
+      }
       const at = dodging(animal, animal.x, animal.z, player, dt);
       if (at.moving) walking = true;
       const head = cowsLookUp > 0 || walking ? 0.1 : -0.55 + Math.sin(time * 0.9 + i) * 0.08;
@@ -452,7 +554,12 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       animal.body.rotation.z = walking ? Math.sin(time * (at.moving === 'run' ? 9 : 4) + i) * 0.03 : 0;
       animal.root.position.set(at.x, terrainHeight(at.x, at.z), at.z);
       animal.root.rotation.y = at.facing ?? animal.heading;
+      if (animal.drawn) {
+        const nod = cowsLookUp > 0 || walking ? -0.05 : kits.cow.graze * (0.9 + Math.sin(time * 0.5 + i * 2) * 0.1);
+        animal.drawn.nod = damp(animal.drawn.nod, nod, 3, dt);
+      }
     });
+    draw(flocks.cows, herd, player, dt);
   }
 
   function updateSheep(dt, player) {
@@ -463,7 +570,14 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       const bob = at.moving ? Math.abs(Math.sin(time * 12 + i)) * 0.08 : Math.sin(time * 1.5 + i) * 0.025;
       animal.root.position.set(at.x, terrainHeight(at.x, at.z) + bob, at.z);
       if (at.facing !== null) animal.root.rotation.y = at.facing;
+      if (animal.drawn) {
+        const nod =
+          sheepLookUp > 0 || at.moving ? -0.05 : kits.sheep.graze * (0.88 + Math.sin(time * 0.6 + i * 2) * 0.12);
+        animal.drawn.nod = damp(animal.drawn.nod, nod, 3.5, dt);
+        animal.drawn.coat ??= new THREE.Color(CREAM);
+      }
     });
+    draw(flocks.sheep, sheepFlock, player, dt);
   }
 
   /** The eagle circles over the hut on the hill, banking into the turn. */
@@ -568,6 +682,11 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
     bunny.root.rotation.y = at.facing ?? Math.atan2(2, 7) + (rabbitState.returning ? Math.PI : 0);
     bunny.body.rotation.z = -Math.sin(underground * Math.PI) * 0.3;
     bunny.root.visible = underground < 0.99;
+    // Going down its hole, the model dips its nose and sinks through the ground, its feet left to hang.
+    draw(flocks.rabbit, [bunny], player, dt ?? 0, drawn => {
+      drawn.pitch = bunny.body.rotation.z;
+      drawn.afloat = underground > 0 ? terrainHeight(x, z) - underground * 1.9 : undefined;
+    });
   }
 
   /** The hunting fox's next move: a short trot to a fresh patch of grass near its home. */
@@ -638,6 +757,15 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
           ? 0.6 * (j < 2 ? -1 : 1)
           : 0;
     });
+    draw(flocks.hunter, [hunter], player, dt, drawn => {
+      // Leaping, its fore legs reach out ahead and its hind legs trail; crouched, it is low on all four.
+      drawn.lift = Math.max(0, lift);
+      drawn.drop = Math.max(0, -lift);
+      drawn.pitch = pitch;
+      drawn.legs = LEAPING;
+      drawn.tilt = hunt.state === 'listen' ? Math.sin(time * 1.7) * 0.22 : 0;
+      drawn.nod = damp(drawn.nod, hunt.state === 'dig' ? 0.5 : hunt.state === 'listen' ? 0.15 : 0, 6, dt);
+    });
   }
 
   const wolves = createWolves(scene, { onCall });
@@ -654,6 +782,8 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
     const step = walkCycle(time, duckGroup.wait, duckGroup.duration);
     return step.walking ? [{ x: leader.x, z: leader.z }] : [];
   }
+
+  const placeOf = ({ root }) => ({ x: root.position.x, y: root.position.y, z: root.position.z });
 
   return {
     crossingDucks,
@@ -691,6 +821,16 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       time,
       rabbitHidden: rabbitState.progress >= 1,
       deer: deerGroup.animals[0].root.position.clone(),
+      // Where the animals of each kind stand, for whoever wants to look at them.
+      places: {
+        deer: deerGroup.animals.map(placeOf),
+        ducks: duckGroup.animals.map(placeOf),
+        sheep: sheepFlock.map(placeOf),
+        cows: herd.map(placeOf),
+        foxes: [...foxGroups.flatMap(group => group.animals), hunter].map(placeOf),
+        rabbit: [bunny].map(placeOf),
+        hens: chickens.getState(),
+      },
       geese: leadGoose.clone(),
       wolves: wolves.getState(),
       herds: herds.getState(),
@@ -735,7 +875,10 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       herds.update(dt, player);
       critters.update(dt, player, night);
 
-      for (const { animals } of foxGroups) animals[0].root.visible = close(animals[0].root.position, player, 230);
+      foxGroups.forEach(({ animals }, i) => {
+        animals[0].root.visible = close(animals[0].root.position, player, 230);
+        if (!animals[0].root.visible) flocks.foxes[i]?.hide();
+      });
     },
   };
 }

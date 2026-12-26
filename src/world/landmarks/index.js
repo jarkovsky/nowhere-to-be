@@ -765,7 +765,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       footFields.update(dt, player, name => (due(near[name]) ? owed : null));
       if (due(near.footflock)) footFlock.update(owed, player);
       if (due(near.oldtunnel)) oldTunnel.update(owed, night, player);
-      if (due(near.footdam)) footDam.update(time, night);
+      if (due(near.footdam)) footDam.update(time, night, player);
       if (due(near.footmill)) footMill.update(time);
       if (due(near.footponds)) footPonds.update(time);
       if (due(near.mtnmine)) mtnMine.update(owed, player);
@@ -823,7 +823,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (due(near.forestsites)) forestSites.update(time, night);
       if (due(near.gorgesites)) gorgeSites.update(time);
       if (due(near.newtownstreets)) newtownStreets.update?.(night);
-      if (due(near.newtownhouses)) newtownHouses.update?.(time, night);
+      if (due(near.newtownhouses)) newtownHouses.update?.(time, night, player);
       if (due(near.newtownsites)) newtownSites.update?.(owed, night);
       if (due(near.newtownstation)) newtownStation.update?.(owed, night);
       if (due(near.beachshore)) beachShore.update?.(owed);

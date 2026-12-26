@@ -245,7 +245,8 @@ test('no gap of 1 to 5.7 m is left between two solid things of these that a car 
 test('the dam, the mill and the ponds each have their own landmark, and the whole of it is a handful of meshes', () => {
   const meshes = name => {
     let count = 0;
-    place(name).traverse(m => m.isMesh && count++);
+    // Those that are drawn: the ducks on the reservoir have a mesh for near by and one for far off, and show one of them.
+    place(name).traverse(m => m.isMesh && m.visible && count++);
     return count;
   };
   const counts = Object.fromEntries(

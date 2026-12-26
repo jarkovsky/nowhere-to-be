@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { angleDelta, clamp, createRandom, damp } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { terrainHeight } from '../terrain.js';
+import { animalKit, createFlock as createModelled } from '../animals.js';
 import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from '../build.js';
 import { KINDS } from '../herds.js';
 import { eagle } from '../wildlife.js';
@@ -18,6 +19,8 @@ import { ALPINE_WILD, chamoisLedge } from '../alpine.js';
 /** Animals further than this from the car aren't drawn or moved; the eagle, high and large, further. */
 const SEEN = 230;
 const EAGLE_SEEN = 650;
+/** How much smaller than its model the fox in the snow is. */
+const FOX_SCALE = 0.85;
 
 const instanced = (group, build, count, bounds, name) => {
   const mesh = new THREE.InstancedMesh(
@@ -224,7 +227,7 @@ function ptarmigan(p) {
   return p;
 }
 
-/** The fox's body and its four legs, round their joints, facing +X, for a rig. */
+/** The fox's body and its four legs, round their joints, facing +X, for a rig: drawn if its model can't be had. */
 function foxGeometries() {
   const FUR = '#d0773b';
   const CREAM = '#efe6d2';
@@ -326,10 +329,16 @@ function createDarters(group, { name, build, homes, radius, shy, run, zigzag, ho
 
 /** The fox: it walks about its ground with its nose down, stops, and pounces; from a car it trots off. */
 function createFox(group, { x, z, reach }, random) {
-  const rig = createRig(foxGeometries(), { reach: { x, y: terrainHeight(x, z), z, radius: reach + 4 } });
-  rig.mesh.name = 'alpine-fox';
-  rig.mesh.visible = false;
-  group.add(rig.mesh);
+  // Drawn from its model (see animals.js), which walks on its own legs, or built from blocks as a rig.
+  const kit = animalKit('fox');
+  const flock = kit && createModelled(group, kit, 1, { seed: 341 });
+  const drawn = { x, z, heading: 0, scale: FOX_SCALE, nod: 0, lift: 0, pitch: 0, legs: [0.6, 0.6, -0.6, -0.6] };
+  const rig = flock ? null : createRig(foxGeometries(), { reach: { x, y: terrainHeight(x, z), z, radius: reach + 4 } });
+  if (rig) {
+    rig.mesh.name = 'alpine-fox';
+    rig.mesh.visible = false;
+    group.add(rig.mesh);
+  }
   const fox = { x, z, heading: random() * 6, target: null, speed: 0, stride: 0, pounce: 0, rest: 2, fleeing: false };
   const spot = () => {
     const a = random() * Math.PI * 2;
@@ -337,12 +346,22 @@ function createFox(group, { x, z, reach }, random) {
     return { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r };
   };
   const body = new THREE.Matrix4();
-  const place = () => {
+  const place = (dt = 0, player = fox) => {
     const y = terrainHeight(fox.x, fox.z);
     // A pounce: up in an arc and down nose first into the snow.
     const t = fox.pounce > 0 ? 1 - fox.pounce / 0.9 : 0;
     const leap = fox.pounce > 0 ? Math.sin(t * Math.PI) * 0.7 : 0;
     const dive = fox.pounce > 0 ? (t - 0.5) * 1.2 : 0;
+    if (flock) {
+      // It walks with its nose down, and stands listening with its head cocked at the snow.
+      const nod = fox.pounce > 0 ? 0 : fox.fleeing ? -0.05 : fox.target ? 0.4 : 0.2;
+      drawn.nod = damp(drawn.nod, nod, 4, dt);
+      Object.assign(drawn, { x: fox.x, z: fox.z, heading: fox.heading, lift: leap, pitch: -dive });
+      flock.begin(player);
+      flock.place(0, drawn, dt);
+      flock.end();
+      return;
+    }
     pose({ x: fox.x, y: y + leap, z: fox.z, ry: fox.heading, rz: -dive }, body);
     rig.set(0, body);
     const swing = Math.min(0.7, fox.speed * 0.25);
@@ -367,7 +386,8 @@ function createFox(group, { x, z, reach }, random) {
     rig.flush();
   };
   place();
-  rig.settle();
+  rig?.settle();
+  flock?.hide();
   const keep = () => {
     const out = Math.hypot(fox.x - x, fox.z - z);
     if (out > reach) {
@@ -393,8 +413,8 @@ function createFox(group, { x, z, reach }, random) {
     },
     update(dt, player) {
       const near = Math.hypot(player.x - x, player.z - z) < SEEN;
-      rig.mesh.visible = near;
-      if (!near) return;
+      if (rig) rig.mesh.visible = near;
+      if (!near) return flock?.hide();
       if (!fox.fleeing && Math.hypot(fox.x - player.x, fox.z - player.z) < 22 && Math.abs(player.speed ?? 0) > 1) {
         frighten(player.x, player.z);
       }
@@ -426,7 +446,7 @@ function createFox(group, { x, z, reach }, random) {
       fox.z -= Math.sin(fox.heading) * fox.speed * dt;
       fox.stride += fox.speed * dt * 5;
       keep();
-      place();
+      place(dt, player);
     },
   };
 }

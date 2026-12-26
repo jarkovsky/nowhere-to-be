@@ -34,6 +34,7 @@ const depthMaterials = {
   instanced: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
   tinted: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
 };
+const sharedDepth = new Set(Object.values(depthMaterials));
 const meshKind = mesh => (!mesh.isInstancedMesh ? 'plain' : mesh.instanceColor ? 'tinted' : 'instanced');
 
 /** For each material shared by meshes of different kinds (see above): the kinds it is drawn as, and its instanced meshes. */
@@ -59,7 +60,10 @@ export function separateMeshKinds(root) {
     entry.kinds.add(meshKind(mesh));
     touched.add(material);
     if (!mesh.isInstancedMesh) return;
-    mesh.customDepthMaterial = depthMaterials[meshKind(mesh)];
+    // One that moves its points in a way of its own brings the material that draws its shadow, and keeps it.
+    if (!mesh.customDepthMaterial || sharedDepth.has(mesh.customDepthMaterial)) {
+      mesh.customDepthMaterial = depthMaterials[meshKind(mesh)];
+    }
     entry.instanced.add(mesh);
   });
   for (const material of touched) {

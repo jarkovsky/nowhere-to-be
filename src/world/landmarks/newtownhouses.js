@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { createRandom } from '../../core/math.js';
+import { animalKit, createFlock } from '../animals.js';
 import { NEWTOWN } from '../layout.js';
 import { PartsBuilder, gableEnds, gableRoof, hipRoof, profile, vertexColorMaterial } from '../build.js';
 import { framer } from './frame.js';
@@ -35,6 +36,10 @@ const SILL = '#d8d6cf';
 const FENCE = '#5d6368';
 const PAVERS = '#b7b1a5';
 const BALCONIES = ['#9db08a', '#d3a65c', '#c07d5e', '#7f97a8', '#b9a98c'];
+/** The walked dog's coat, and how much smaller than its model it is. */
+const DOG_COAT = '#a87b50';
+const DOG_SCALE = 0.52;
+const AWAY = { x: Infinity, z: Infinity };
 const PAINTS = ['#c8ccd0', '#2f3a48', '#8e2f2b', '#e9e7e1', '#4a5b4a', '#6d7378', '#1f2328'];
 const JACKETS = ['#c4553f', '#3f6688', '#6f8a4a', '#d6a64a', '#7a5a8a', '#2f3a44', '#b8b0a0'];
 const THUJA = new THREE.ConeGeometry(0.42, 1.8, 5);
@@ -485,31 +490,37 @@ function playground(parts) {
   ].map(([x, z]) => ({ x, z }));
 }
 
-/** Someone walking round a closed `round` of points at a slow pace, as one mesh, gently bobbing. */
-function walker(geometry, round, speed, start = 0) {
-  const mesh = new THREE.Mesh(geometry, vertexColorMaterial);
-  mesh.castShadow = true;
+/** Where someone going round a closed `round` of points at `speed` is at a time, and which way they are going: { x, z, dx, dz }. */
+function walk(round, speed, start = 0) {
   const legs = round.map((p, i) => {
     const q = round[(i + 1) % round.length];
     return { p, q, length: Math.hypot(q.x - p.x, q.z - p.z) };
   });
   const total = legs.reduce((sum, leg) => sum + leg.length, 0);
-  const set = time => {
+  const at = { x: 0, z: 0, dx: 0, dz: 0 };
+  return time => {
     let d = (start + time * speed) % total;
     for (const leg of legs) {
       if (d > leg.length) {
         d -= leg.length;
         continue;
       }
-      const t = d / leg.length;
-      mesh.position.set(
-        leg.p.x + (leg.q.x - leg.p.x) * t,
-        LEVEL + Math.abs(Math.sin(time * speed * 3.2)) * 0.05,
-        leg.p.z + (leg.q.z - leg.p.z) * t,
-      );
-      mesh.rotation.y = Math.atan2(leg.q.x - leg.p.x, leg.q.z - leg.p.z);
-      return;
+      const [dx, dz] = [leg.q.x - leg.p.x, leg.q.z - leg.p.z];
+      return Object.assign(at, { x: leg.p.x + (dx * d) / leg.length, z: leg.p.z + (dz * d) / leg.length, dx, dz });
     }
+    return at;
+  };
+}
+
+/** Someone walking round a closed `round` of points at a slow pace, as one mesh, gently bobbing. */
+function walker(geometry, round, speed, start = 0) {
+  const mesh = new THREE.Mesh(geometry, vertexColorMaterial);
+  mesh.castShadow = true;
+  const way = walk(round, speed, start);
+  const set = time => {
+    const { x, z, dx, dz } = way(time);
+    mesh.position.set(x, LEVEL + Math.abs(Math.sin(time * speed * 3.2)) * 0.05, z);
+    mesh.rotation.y = Math.atan2(dx, dz);
   };
   set(0);
   return { mesh, set };
@@ -560,23 +571,43 @@ export function* newtownHouseSlices(group, obstacles) {
   const bouncing = bounce.isEmpty ? null : bounce.mesh();
   if (bouncing) group.add(bouncing);
   const man = walker(resident({ jacket: '#3f6688', trousers: '#4a4f55', hair: '#9a9a96' }).geometry(), round, 0.9);
-  const dog = walker(dogGeometry(), round, 0.9, 1.4);
+  const dog = walkedDog(group, round) ?? walker(dogGeometry(), round, 0.9, 1.4);
   const scooter = walker(scooterRider(), scooterRound, 1.8);
-  for (const w of [man, dog, scooter]) group.add(w.mesh);
+  for (const w of [man, dog, scooter]) if (w.mesh) group.add(w.mesh);
   yield 'people';
   return {
-    update(time, night) {
+    update(time, night, player) {
       windows.emissiveIntensity = night * 1.35;
       smoke.update(time);
       man.set(time);
-      dog.set(time);
+      dog.set(time, player);
       scooter.set(time);
       if (bouncing) bouncing.position.y = Math.abs(Math.sin(time * 2.6)) * 0.7;
     },
   };
 }
 
-/** A small brown dog, facing +Z. */
+/** The dog on its walk ahead of the man, drawn from the dog's model (see animals.js) and walking on its own legs. Null if it can't be had. */
+function walkedDog(group, round) {
+  const kit = animalKit('dog');
+  if (!kit) return null;
+  const flock = createFlock(group, kit, 1, { seed: 563 });
+  const drawn = { x: 0, z: 0, heading: 0, scale: DOG_SCALE, coat: new THREE.Color(DOG_COAT) };
+  const way = walk(round, 0.9, 1.4);
+  let last = 0;
+  const set = (time, eye) => {
+    const dt = Math.max(0, time - last);
+    last = time;
+    const { x, z, dx, dz } = way(time);
+    flock.begin(eye ?? AWAY);
+    flock.place(0, Object.assign(drawn, { x, z, heading: Math.atan2(-dz, dx) }), dt);
+    flock.end();
+  };
+  set(0);
+  return { set };
+}
+
+/** A small brown dog, facing +Z: drawn if the model can't be had. */
 function dogGeometry() {
   const fur = '#8a6440';
   return new PartsBuilder({ bevel: 0.03 })

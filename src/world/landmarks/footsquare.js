@@ -526,6 +526,8 @@ export function* footSquareSlices(group, obstacles) {
     hen: gooseGeometry(),
     rooster: null,
     seed: 6151,
+    models: { hen: 'goose' },
+    scale: GOOSE_SCALE,
   });
   // The geese are put where they start, with nobody near enough to frighten them, for the square's reach to be measured from.
   geese.update(0, { x: FOOT_TOWN.geese.x + 100, z: FOOT_TOWN.geese.z });
@@ -546,7 +548,10 @@ export function* footSquareSlices(group, obstacles) {
   };
 }
 
-/** A goose facing +X: a long neck and a flat orange bill, built as the hens are. */
+/** How much smaller than its model a goose on the square is: as tall as the one built here. */
+const GOOSE_SCALE = 0.7;
+
+/** A goose facing +X: a long neck and a flat orange bill, built as the hens are: drawn if the model can't be had. */
 function gooseGeometry() {
   const parts = new PartsBuilder({ bevel: 0.07 })
     .add(new THREE.IcosahedronGeometry(0.34, 0), '#ffffff', { y: 0.5, sx: 1.4, sy: 0.9, sz: 0.85 })

@@ -144,3 +144,22 @@ test('the northwoods costs little to draw', () => {
   assert.ok(triangles > 100_000, 'all of it is there');
   assert.ok(triangles < 400_000, `${triangles} triangles before anything is drawn many times over`);
 });
+
+test('the wolves are there all the way round, for someone who follows them', () => {
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 3000);
+  const player = { x: 560, z: -2550 };
+  const pack = new THREE.Vector3(560, 80, -2618);
+  let furthest = 0;
+  for (let t = 0; t < 420; t += 0.5) {
+    camera.position.set(pack.x, pack.y + 20, pack.z + 90);
+    camera.lookAt(pack);
+    Object.assign(player, { x: pack.x, z: pack.z + 90 });
+    built.lands.update(0.5, camera, null, { player });
+    const group = built.scene.getObjectByName('wolves');
+    assert.ok(group.visible, `gone ${t} s into their round, ${furthest.toFixed(0)} m from where they began`);
+    const mesh = group.children.find(one => one.visible);
+    pack.copy(mesh.boundingSphere.center);
+    furthest = Math.max(furthest, Math.hypot(pack.x - 560, pack.z + 2618));
+  }
+  assert.ok(furthest > 250, `they went ${furthest.toFixed(0)} m`);
+});

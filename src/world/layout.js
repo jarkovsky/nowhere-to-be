@@ -1771,7 +1771,9 @@ export const FOOTWORK = (() => {
   // The farm: hens in the yard, horses and a foal in the paddock and three pigs in a sty by the barn.
   const farm = F.farm;
   const farmAt = (lx, lz) => localFrame(farm.x, farm.z, farm.rotation)(lx, lz);
+  // The pigs keep to the front of the sty, clear of the shelter at its back.
   const sty = { ...farmAt(33, 2), radius: 4.6 };
+  const pigs = { ...farmAt(33, 2.6), radius: 2.2 };
   const paddock = { ...farm.paddock, radius: 12 };
   // Sheep on the pasture, a dog that circles them and the shepherd.
   const pasture = F.plots.find(plot => plot.id === 'pasture');
@@ -1817,7 +1819,7 @@ export const FOOTWORK = (() => {
     orchard: { ...orchard, trees },
     herds: [
       { kind: 'horse', ...paddock, count: 4, young: 1 },
-      { kind: 'pig', ...sty, radius: sty.radius - 2.2, count: 3, young: 1 },
+      { kind: 'pig', ...pigs, count: 3, young: 1 },
       { kind: 'sheep', ...flock, count: 8, young: 2 },
     ],
     yards: [{ x: farm.x, z: farm.z, rotation: farm.rotation, x0: -7, x1: 7, z0: -6, z1: 8, hens: 6 }],
@@ -5254,7 +5256,7 @@ function hairpins(place, legs) {
  * Farms in the outlands, each down a short track from the outer road. In a farm's own frame
  * the yard is at the middle, the track comes in from +Z, which faces out towards the road,
  * the house and the barn stand behind the yard, and the animals' paddock is off to -X.
- * `sty` adds a pen for pigs to +X.
+ * `sty` adds a pen for pigs to +X: its shelter stands at the back, and `pigs` is the ground they have in front of it.
  */
 export const FARMS = [
   farm('horses', 40, 770, { paddock: 24, walls: '#efe3c6', roof: '#a5503c' }),
@@ -5266,7 +5268,7 @@ function farm(id, degrees, r, options) {
   const rotation = Math.PI / 2 - (degrees * Math.PI) / 180;
   const local = localFrame(x, z, rotation);
   const paddock = { ...local(-(options.paddock + 12), 4), radius: options.paddock };
-  const sty = options.sty ? { ...local(17, 6), radius: 6 } : null;
+  const sty = options.sty ? { ...local(17, 6), radius: 6, pigs: { ...local(17, 7.8), radius: 2.6 } } : null;
   return { id, x, z, rotation, ...options, paddock, sty, gate: local(0, 20) };
 }
 
@@ -5315,7 +5317,7 @@ export const PONDS = [VILLAGE.pond, DESERT.oasis];
 export const HERDS = [
   { kind: 'horse', ...FARMS[0].paddock, radius: FARMS[0].paddock.radius - 3, count: 4, young: 1 },
   { kind: 'goat', ...FARMS[1].paddock, radius: FARMS[1].paddock.radius - 2, count: 5, young: 2 },
-  { kind: 'pig', ...FARMS[1].sty, radius: FARMS[1].sty.radius - 1.5, count: 3, young: 1 },
+  { kind: 'pig', ...FARMS[1].sty.pigs, count: 3, young: 1 },
   { kind: 'sheep', ...FJORD_VILLAGE.pasture, radius: 20, count: 6, young: 2 },
   { kind: 'moose', ...spot(238, 735), radius: 45, count: 2, young: 1 },
   { kind: 'boar', ...spot(262, 760), radius: 40, count: 5, young: 3 },

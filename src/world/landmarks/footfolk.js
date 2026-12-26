@@ -2,7 +2,8 @@
 // pickers in the orchard, a shepherd, and a dog, a cat and a goat. Blocky, with bevelled edges, as
 // the game's others are.
 import * as THREE from 'three';
-import { ANIMAL_BEVEL, PartsBuilder } from '../build.js';
+import { animalKit, standingShape } from '../animals.js';
+import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial } from '../build.js';
 import { KINDS } from '../herds.js';
 
 const SKIN = '#dcae86';
@@ -76,6 +77,20 @@ export function standingAnimal(parts, kind, { x, y, z, facing = [0, 1], s = 1 })
   place(parts, head, at(k.neck[0], k.neck[1], 0));
   for (const lx of [-1, 1]) for (const lz of [-1, 1]) place(parts, leg, at(lx * k.feet[0], k.hip, lz * k.feet[1]));
   return parts;
+}
+
+/**
+ * The same animal standing in the same place as its model has it (see animals.js), its coat
+ * painted `coat`: a mesh of its own, lit by the model's normals. Null if there is no model of it.
+ */
+export function modelledAnimal(kind, coat, { x, y, z, facing = [0, 1], s = 1 }) {
+  const kit = animalKit(kind);
+  if (!kit) return null;
+  const heading = Math.atan2(-facing[1], facing[0]);
+  const shape = standingShape(kit, { coat, x, z, heading, scale: (s * KINDS[kind].hip) / kit.reach });
+  const mesh = new THREE.Mesh(shape.translate(0, y, 0), smoothColorMaterial);
+  mesh.castShadow = true;
+  return mesh;
 }
 
 /**

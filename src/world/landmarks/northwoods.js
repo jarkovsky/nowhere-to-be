@@ -60,7 +60,8 @@ export function* northwoodsSlices(kit) {
   yield* kit.stand('pond', begun(buildPond), { sight: 190, roams: 30 });
   yield* kit.stand('rapids', begun(buildRapids), { sight: 170, roams: 10 });
   yield* kit.stand('lynx', begun(buildLynx), { sight: 170, roams: 30 });
-  yield* kit.stand('wolves', begun(buildWolves), { sight: 170, roams: 20 });
+  // The pack starts at one end of its round, which goes three hundred metres on from there.
+  yield* kit.stand('wolves', begun(buildWolves), { sight: 170, roams: 330 });
   yield* kit.stand('eagle', begun(buildEagle), { sight: 340, roams: 80 });
   yield* kit.stand('swans', begun(buildSwans), { sight: 200, roams: 12 });
 }

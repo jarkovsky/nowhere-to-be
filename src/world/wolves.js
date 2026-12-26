@@ -6,6 +6,7 @@ import { angleDelta, createRandom } from '../core/math.js';
 import { WOLF_ROUTE } from './layout.js';
 import { terrainHeight } from './terrain.js';
 import { ANIMAL_BEVEL, PartsBuilder, limb } from './build.js';
+import { animalKit, createFlock, standIn } from './animals.js';
 
 const FUR = '#7d7f7a';
 const PALE = '#d9d6cc';
@@ -52,8 +53,17 @@ export function wolf(scale) {
 
 export function createWolves(scene, { onCall = () => {} } = {}) {
   const random = createRandom(5150);
-  const pack = [wolf(1.05), wolf(0.92), wolf(0.85)];
-  for (const member of pack) scene.add(member.root);
+  // The pack is drawn from the wolf's model made in Blender if it can be had (see animals.js), and is built here if not.
+  const kit = animalKit('wolf');
+  const flock = kit && createFlock(scene, kit, 3, { seed: 5151 });
+  const pack = kit
+    ? [1, 0.88, 0.8].map(scale => {
+        const member = standIn();
+        member.root.scale.setScalar(scale);
+        return member;
+      })
+    : [wolf(1.05), wolf(0.92), wolf(0.85)];
+  if (!kit) for (const member of pack) scene.add(member.root);
   let s = 0; // how far the leader has trotted round the loop
   let watching = 0; // seconds left standing to watch a car
   let howling = 0;
@@ -89,8 +99,9 @@ export function createWolves(scene, { onCall = () => {} } = {}) {
       }
       const moving = watching === 0 && howling === 0;
       if (moving) s = WOLF_ROUTE.wrap(s + TROT * dt);
-      if (!visible) return;
+      if (!visible) return flock?.hide();
 
+      flock?.begin(player);
       pack.forEach((member, i) => {
         const p = WOLF_ROUTE.offset(s - i * SPACING, (i % 2 ? 1 : -1) * 0.8 * Math.min(1, i));
         const facing = Math.atan2(-p.dz, p.dx);
@@ -109,7 +120,21 @@ export function createWolves(scene, { onCall = () => {} } = {}) {
         member.head.rotation.z = sit * 0.75;
         const look = watching > 0 ? angleDelta(facing, Math.atan2(-(player.z - p.z), player.x - p.x)) : 0;
         member.head.rotation.y += (Math.max(-1.1, Math.min(1.1, look)) - member.head.rotation.y) * Math.min(1, dt * 4);
+        if (!flock) return;
+        // The model trots for itself, on its own feet; it is told when to sit back and where to look.
+        const { drawn, root, head } = member;
+        Object.assign(drawn, {
+          x: p.x,
+          z: p.z,
+          heading: facing,
+          scale: root.scale.x,
+          sit,
+          nod: -sit * 0.6,
+          look: head.rotation.y,
+        });
+        flock.place(i, drawn, dt);
       });
+      flock?.end();
     },
   };
 }

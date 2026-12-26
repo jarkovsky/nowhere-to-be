@@ -5,6 +5,7 @@
 // the water, a beaver swims its round and swans rest on a lake. Each kind is drawn in at most three calls.
 import * as THREE from 'three';
 import { angleDelta, clamp, createRandom, damp, smoothstep } from '../../core/math.js';
+import { animalKit, createFlock } from '../animals.js';
 import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from '../build.js';
 import { beaverSwimming, lynxSitting, lynxWalking, rockOf, swan } from '../critterparts.js';
 import { createDodge, stepDodge } from '../dodge.js';
@@ -49,6 +50,7 @@ const CARIBOU = {
   neck: [0.86, 1.5],
 };
 
+/** A wolf built from blocks: drawn if its model can't be had. */
 const WOLF = {
   body: p =>
     p
@@ -131,6 +133,7 @@ const BEARS = {
 };
 
 const facing = (dx, dz) => Math.atan2(-dz, dx);
+const AWAY = { x: Infinity, z: Infinity };
 
 // --- The caribou --------------------------------------------------------------------------
 
@@ -480,7 +483,11 @@ export function buildWolves(group) {
     { closed: true, spacing: 2 },
   );
   const PACK = 4;
-  const troop = createTroop(group, WOLF, PACK, { x: 705, z: -2630 }, 170);
+  // Drawn from the wolf's model (see animals.js), and trotting on their own legs.
+  const kit = animalKit('wolf');
+  const flock = kit && createFlock(group, kit, PACK, { seed: 7057 });
+  const drawn = Array.from({ length: PACK }, () => ({ x: 0, z: 0, heading: 0, scale: 1, nod: 0, look: 0 }));
+  const troop = flock ? null : createTroop(group, WOLF, PACK, { x: 705, z: -2630 }, 170);
   let s = 0;
   let time = 0;
   let pace = 1.9;
@@ -493,11 +500,20 @@ export function buildWolves(group) {
       const halt = Math.sin(time * 0.11) > 0.86 && from > 60;
       pace = damp(pace, halt ? 0 : from < 60 ? 5.2 : 1.9, 1.2, dt);
       s += pace * dt;
+      flock?.begin(player ?? AWAY);
       for (let i = 0; i < PACK; i++) {
         const p = round.offset(
           (((s - i * 4.2 - (i % 2)) % round.length) + round.length) % round.length,
           ((i * 7) % 3) - 1,
         );
+        if (flock) {
+          const one = drawn[i];
+          Object.assign(one, { x: p.x, z: p.z, heading: facing(p.dx, p.dz), scale: i ? 0.92 : 1.02 });
+          one.look = damp(one.look, halt ? 0.8 : 0, 2.5, dt);
+          one.nod = damp(one.nod, halt ? 0 : 0.18, 2.5, dt);
+          flock.place(i, one, dt);
+          continue;
+        }
         troop.pose(i, {
           x: p.x,
           y: terrainHeight(p.x, p.z),
@@ -510,7 +526,8 @@ export function buildWolves(group) {
           pace: clamp(pace / 2, 0, 1.2),
         });
       }
-      troop.flush();
+      flock?.end();
+      troop?.flush();
     },
   };
 }
