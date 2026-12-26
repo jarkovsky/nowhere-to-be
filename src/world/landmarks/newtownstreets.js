@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createRandom } from '../../core/math.js';
 import { BEACH, NEWTOWN, ROAD_HALF_WIDTH } from '../layout.js';
 import { PartsBuilder } from '../build.js';
-import { ASPHALT, NEWTOWN_ROAD_SPLIT, newtownRoadGeometry, ribbonGeometry, ribbonMesh } from '../scenery.js';
+import { ASPHALT, NEWTOWN_ROAD_SPLIT, newtownRoadGeometry, ribbonGeometry, ribbonMesh, unverged } from '../scenery.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
 import { KERB, LAWN, LEVEL, PAVING, WHOLE_PLOTS, boxSolid, roomy } from './newtownkit.js';
 
@@ -43,8 +43,13 @@ function slab({ x0, x1, z0, z1 }, color, lift) {
     new THREE.BufferAttribute(new Float32Array([x0, y, z0, x1, y, z0, x0, y, z1, x1, y, z1]), 3),
   );
   geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+  // With a fourth number that is none, as the ribbons' colours it is merged with have (see ribbonGeometry).
   const c = new THREE.Color(color);
-  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Array(4).fill([c.r, c.g, c.b]).flat()), 3));
+  geometry.setAttribute(
+    'color',
+    new THREE.BufferAttribute(new Float32Array(Array(4).fill([c.r, c.g, c.b, 0]).flat()), 4),
+  );
+  geometry.setAttribute('verge', unverged(4));
   geometry.setIndex([0, 2, 1, 1, 2, 3]);
   return geometry;
 }
@@ -134,14 +139,12 @@ export function* newtownStreetSlices(group, obstacles) {
   const island = new THREE.CircleGeometry(circus.radius - ROAD_HALF_WIDTH, 40).rotateX(-Math.PI / 2);
   island.translate(circus.x, LEVEL + 0.09, circus.z);
   island.deleteAttribute('uv');
+  // As the ribbons it is merged with are (see ribbonGeometry), one that has given way to grass all over.
   const green = new THREE.Color(LAWN);
-  island.setAttribute(
-    'color',
-    new THREE.BufferAttribute(
-      new Float32Array(Array(island.attributes.position.count).fill([green.r, green.g, green.b]).flat()),
-      3,
-    ),
-  );
+  const everywhere = numbers => Array(island.attributes.position.count).fill(numbers).flat();
+  island.setAttribute('color', new THREE.Float32BufferAttribute(everywhere([green.r, green.g, green.b, 1]), 4));
+  const verge = everywhere([green.r, green.g, green.b, 0].map(value => Math.round(value * 65535)));
+  island.setAttribute('verge', new THREE.Uint16BufferAttribute(verge, 4, true));
   geometries.push(island);
   group.add(ribbonMesh(mergeGeometries(geometries)));
   yield 'yards';

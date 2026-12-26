@@ -17,7 +17,7 @@ import { headingOf } from '../path.js';
 import { heapHeight, terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { WINDOWS, addDoor, addWindow, blockGeometry } from './house.js';
-import { ASPHALT, ribbonGeometry, ribbonMesh } from '../scenery.js';
+import { ASPHALT, ribbonGeometry, ribbonMesh, unverged } from '../scenery.js';
 
 const YELLOW = '#e3b23c';
 const DARK = '#3b3f3c';
@@ -308,10 +308,10 @@ function buildSurfaces(scene) {
   const dashes = s => s % 9 > 4.5;
   const line = stretch(HALF_WIDTH + 1, asphalt - 2);
   const surfaces = [
-    ribbonGeometry(path, HALF_WIDTH, ASPHALT, { lift: 0.06, skip: stretch(HALF_WIDTH - 1.5, asphalt) }),
+    ribbonGeometry(path, HALF_WIDTH, ASPHALT, { lift: 0.06, verge: 0.6, skip: stretch(HALF_WIDTH - 1.5, asphalt) }),
     ribbonGeometry(path, 0.1, '#eeece2', { lift: 0.1, across: 1, skip: s => line(s) || dashes(s) }),
-    ribbonGeometry(path, HALF_WIDTH, '#a9a395', { lift: 0.05, skip: stretch(asphalt - 1, gravel) }),
-    ribbonGeometry(path, HALF_WIDTH + 0.8, '#9c8466', { lift: 0.04, skip: stretch(gravel - 1, end) }),
+    ribbonGeometry(path, HALF_WIDTH, '#a9a395', { lift: 0.05, verge: 0.8, skip: stretch(asphalt - 1, gravel) }),
+    ribbonGeometry(path, HALF_WIDTH + 0.8, '#9c8466', { lift: 0.04, verge: 1, skip: stretch(gravel - 1, end) }),
     junctionCorners(7),
   ];
   scene.add(ribbonMesh(mergeGeometries(surfaces)));
@@ -329,7 +329,8 @@ function junctionCorners(radius) {
   // quite square to the road in this frame.
   const at = (u, v) => path.offset(v, u);
   const under = 0.3;
-  const color = new THREE.Color(ASPHALT).toArray();
+  // With a fourth number that is none, as the ribbons' colours have (see ribbonGeometry).
+  const color = [...new THREE.Color(ASPHALT).toArray(), 0];
   const positions = [];
   const normals = [];
   const colors = [];
@@ -369,7 +370,8 @@ function junctionCorners(radius) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  geometry.setAttribute('verge', unverged(positions.length / 3));
   // Indexed like the ribbons it is merged with.
   geometry.setIndex(Array.from({ length: positions.length / 3 }, (_, i) => i));
   return geometry;

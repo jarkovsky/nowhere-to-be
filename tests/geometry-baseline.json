@@ -218,17 +218,6 @@
     "sinks at 1456.8, 45.1, 1705.4": "The turtle: it moves, so what the car bumps into goes with it (see colliders in beachwild.js) rather than standing where it was built.",
     "sinks at 1456.8, 45.1, 1706.6": "The turtle: it moves, so what the car bumps into goes with it (see colliders in beachwild.js) rather than standing where it was built."
   },
-  "landmark.farway-swamp": {
-    "sinks at 808.3, 45.7, 1684.2": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is."
-  },
-  "landmark.farway-rainforest": {
-    "sinks at -1601.2, 78.0, 1017.8": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is."
-  },
-  "landmark.farway-northwoods": {
-    "sinks at 1021.0, 100.5, -1167.8": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is.",
-    "sinks at 1000.8, 113.1, -1418.1": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is.",
-    "sinks at 977.7, 123.1, -1669.9": "The strip of gravel the road is laid as, drawn a few centimetres above the ground the car drives on, as every road's is."
-  },
   "model.nature.pine.far": {
     "floating at 0.2, 3.9, 0.0": "The conifer as it is drawn far off: a stack of open cones, each hanging over the one below without touching it, never seen up close.",
     "floating at 0.1, 6.2, -0.1": "The conifer as it is drawn far off: a stack of open cones, each hanging over the one below without touching it, never seen up close.",

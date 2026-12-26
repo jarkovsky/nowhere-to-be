@@ -261,8 +261,8 @@ function water(scene) {
   const positions = [];
   const colors = [];
   const tone = new THREE.Color();
-  const warm = new THREE.Color('#4f8a91');
-  const cold = new THREE.Color('#3b6d92');
+  const warm = new THREE.Color('#4192a4');
+  const cold = new THREE.Color('#35709c');
   const paint = (x, z) => tone.copy(warm).lerp(cold, winterness(x, z)).toArray();
   let previous = null;
   for (const { x, z, dx, dz, s } of FJORD.path.samples) {
@@ -281,7 +281,7 @@ function water(scene) {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   const material = reflectSky(
-    flatMaterial('#ffffff', { emissive: '#163f45', emissiveIntensity: 0.3, vertexColors: true }),
+    flatMaterial('#ffffff', { emissive: '#1d5560', emissiveIntensity: 0.3, vertexColors: true }),
     WATER_MIRROR,
   );
   const strip = new THREE.Mesh(geometry, material);
@@ -290,7 +290,7 @@ function water(scene) {
       new THREE.CircleGeometry(radius + 8, 40).rotateX(-Math.PI / 2),
       reflectSky(
         flatMaterial(`#${warm.clone().lerp(cold, winterness(centre.x, centre.z)).getHexString()}`, {
-          emissive: '#163f45',
+          emissive: '#1d5560',
           emissiveIntensity: 0.3,
         }),
         WATER_MIRROR,

@@ -85,6 +85,7 @@ import { castIntoView, giveDepthShadows } from './world/shadows.js';
 import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
 import { setTones } from './world/tones.js';
 import { createSurfaces } from './world/surfaces.js';
+import { setGrassShare } from './world/grass.js';
 import { updateTrample } from './world/trample.js';
 import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './world/terrain.js';
 import { updateShown } from './world/matrices.js';
@@ -1266,6 +1267,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // (resizing the canvas there made the title screen flicker).
   // A resolution that has proved too much is only tried again after a while, and each time it
   // proves so again after twice as long, so the picture doesn't keep changing sharpness.
+  // The meadows' grass is thinned with each step down and filled in again with each step up, as
+  // drawing fewer dots does nothing for what its blades cost.
   const perf = { average: 16, slow: 0, fast: 0, wait: 8 };
   function adaptResolution(frameMs, dt, targetFps) {
     if (targetFps < 60) {
@@ -1281,10 +1284,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       pixelRatio = Math.max(0.75, pixelRatio - 0.25);
       perf.slow = 0;
       perf.wait = Math.min(600, perf.wait * 2);
+      setGrassShare(Math.ceil((best - pixelRatio) / 0.25));
       resize();
     } else if (perf.fast > perf.wait && pixelRatio < best) {
       pixelRatio = Math.min(best, pixelRatio + 0.25);
       perf.fast = 0;
+      setGrassShare(Math.ceil((best - pixelRatio) / 0.25));
       resize();
     }
   }

@@ -1,60 +1,61 @@
 // Grass over the meadows, drawn by the graphics card around the camera. The ground near the
 // camera is split into square tiles, and every tile in view is drawn from one shared set of
-// blades, so it costs the same wherever the car is. Each blade finds its place in the shader:
+// tufts, so it costs the same wherever the car is. Each tuft finds its place in the shader:
 // how high the ground is there, from the same triangles as the ground, so it stands on it;
-// the ground's colour, which it takes on; and how grassy the ground is, from the ground's own
-// colouring and a mask of the roads, tracks and yards, where none grows. It is shorter where
-// the grass thins out, sways and ripples in the wind and lies down where a car has driven
-// through it (see trample.js). Tiles near the camera have more blades, each bent in two;
-// further off, fewer and wider ones. The extra blades shrink away before a tile changes over,
-// so nothing pops.
+// the ground's colour, which it has at its root exactly as the ground is drawn, so that the
+// ground between the blades is not seen for what it is, and which lightens to its tips; and how
+// grassy the ground is, from the ground's own colouring and a mask of the roads, tracks and
+// yards, where none grows. It is shorter where the grass thins out, sways and ripples in the
+// wind and lies down where a car has driven through it (see trample.js). A tuft near the camera
+// is two thin blades leaning apart; further off there are fewer tufts and each is one wider
+// blade, and by the time the grass ends it is the colour of the ground all the way up. The two
+// blades draw together and the extra tufts shrink away before a tile changes over, so nothing
+// pops.
 //
 // The blades are solid triangles rather than pictures of grass with see-through edges: the
 // graphics chips in phones and tablets lose much of their speed over see-through edges.
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
-import { SWAY, detailMap } from './detail.js';
+import { SWAY, UNDER_GRASS, WETNESS, detailMap } from './detail.js';
 import { GRID, GRID_BANDS, heights } from './terrain.js';
 import { TRAMPLE_PARS, trampleUniforms } from './trample.js';
 
 /** Side of a tile, in metres. */
 const TILE = 8;
-/** Blades to a square metre near the camera, and the share of them that further off tiles keep. */
-const DENSITY = 18;
+/** Tufts to a square metre near the camera, and the share of them that further off tiles keep. */
+const DENSITY = 16;
 const FAR_SHARE = 0.3;
-/** Tiles with any part nearer than this have every blade; the grass ends at FAR. */
+/** Tiles with any part nearer than this have every tuft; the grass ends at FAR. */
 export const NEAR = 34;
-export const FAR = 82;
+export const FAR = 72;
+/** How much lighter than the ground's own colour the tips of the blades are near the camera. */
+const TIP = 1.27;
+/** The shares of its tufts the grass can be drawn with (see setGrassShare), from all of them down. */
+const SHARES = [1, 0.7, 0.5];
 
 /**
- * One tile's blades, each `segments` long, as a geometry: `position` is where a corner lies on
- * its blade (x across it from -1 to 1, y up it from 0 to 1) and `blade` the blade's place in the
- * tile, which way it faces and a number of its own from 0 to 1, plus 1 on the blades that only
- * the near tiles have.
+ * One tile's tufts as a geometry. `position` is where a corner lies on its tuft: x across it
+ * from -1 to 1, y up it from 0 to 1 and z 1 on the tip of a tuft's second blade. `blade` is the
+ * tuft's place in the tile, which way it faces and a number of its own from 0 to 1, plus 1 on the
+ * tufts that only the near tiles have. With `paired`, a tuft is two blades side by side that
+ * share the corner between their feet; without, one blade.
  */
-function tileGeometry(blades, segments, keep) {
-  const corners = segments * 2 + 1;
-  const position = new Float32Array(blades.length * corners * 3);
-  const shape = new Float32Array(blades.length * corners * 4);
+function tileGeometry(tufts, paired, keep) {
+  const corners = paired ? 5 : 3;
+  const shape = paired ? [-1, 0, 0, 0, 0, 0, 1, 0, 0, -0.5, 1, 0, 0.5, 1, 1] : [-1, 0, 0, 1, 0, 0, 0, 1, 0];
+  const position = new Float32Array(tufts.length * corners * 3);
+  const blade = new Float32Array(tufts.length * corners * 4);
   const index = [];
-  blades.forEach(({ x, z, angle, seed }, n) => {
+  tufts.forEach(({ x, z, angle, seed }, n) => {
     const first = n * corners;
-    for (let k = 0; k < corners; k++) {
-      const tip = k === corners - 1;
-      const i = first + k;
-      position.set([tip ? 0 : k % 2 ? 1 : -1, tip ? 1 : Math.floor(k / 2) / segments, 0], i * 3);
-      shape.set([x, z, angle, seed + (n >= keep ? 1 : 0)], i * 4);
-    }
-    for (let s = 0; s < segments - 1; s++) {
-      const [a, b, c, d] = [first + s * 2, first + s * 2 + 1, first + s * 2 + 2, first + s * 2 + 3];
-      index.push(a, b, c, b, d, c);
-    }
-    const last = first + (segments - 1) * 2;
-    index.push(last, last + 1, first + corners - 1);
+    position.set(shape, first * 3);
+    for (let k = 0; k < corners; k++) blade.set([x, z, angle, seed + (n >= keep ? 1 : 0)], (first + k) * 4);
+    if (paired) index.push(first, first + 1, first + 3, first + 1, first + 2, first + 4);
+    else index.push(first, first + 1, first + 2);
   });
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geometry.setAttribute('blade', new THREE.BufferAttribute(shape, 4));
+  geometry.setAttribute('blade', new THREE.BufferAttribute(blade, 4));
   geometry.setIndex(index);
   return geometry;
 }
@@ -66,11 +67,12 @@ const GRASS_PARS = /* glsl */ `
   uniform sampler2D groundDetail;
   uniform vec4 grassBands[ ${GRID_BANDS.length} ];
   uniform vec3 grassClearArea;
+  uniform float grassWiden;
   uniform float swayTime;
+  uniform float wetness;
   attribute vec2 tile;
   attribute vec4 blade;
   varying vec3 vGrassColor;
-  varying float vGrassTip;
 
   // Where a point lies on the ground's grid along one axis, and the size of the cells there.
   vec2 grassGrid( float value ) {
@@ -113,30 +115,37 @@ const GRASS_VERTEX = /* glsl */ `
   float seed = fract( blade.w );
   float extra = step( 1.0, blade.w );
   float dist = distance( root, cameraPosition.xz );
-  // Towards the far tiles, the blades only the near ones have shrink away and the others widen.
+  // Towards the far tiles, the tufts only the near ones have shrink away, the others widen and
+  // the two blades of each draw together into one.
   float thinning = smoothstep( ${NEAR - 13}.0, ${NEAR - 2}.0, dist );
   float thin = extra * thinning;
-  float fade = 1.0 - smoothstep( ${FAR - 20}.0, ${FAR}.0, dist );
-  // Taller in some patches than others, and shorter where the grass thins out.
-  float patches = texture2D( groundDetail, root / 41.0 ).g;
-  float height = ( 0.2 + 0.3 * fract( seed * 7.13 ) ) * mix( 0.55, 1.4, smoothstep( 0.3, 0.75, patches ) );
+  float fade = 1.0 - smoothstep( ${FAR - 18}.0, ${FAR}.0, dist );
+  // The ground's own soft blotches (see detail.js), which the blades take on with its colour, and
+  // patches where the grass is taller than in others. It is shorter where it thins out.
+  vec4 detail = texture2D( groundDetail, root / 53.0 );
+  // How far a tuft's second blade is its own: wholly near the camera, and not at all once the two are one.
+  float second = position.z * ( 1.0 - thinning );
+  float height = ( 0.3 + 0.3 * fract( seed * 7.13 ) ) * mix( 0.7, 1.35, smoothstep( 0.3, 0.75, detail.g ) );
   height *= smoothstep( 0.08, 0.6, amount ) * fade * ( 1.0 - thin );
-  float width = 0.05 * ( 1.0 + 1.1 * thinning * ( 1.0 - extra ) ) * ( 0.75 + 0.5 * fract( seed * 3.71 ) );
+  height *= mix( 1.0, 0.55 + 0.4 * fract( seed * 9.7 ), second );
+  float width = 0.05 * mix( grassWiden, 2.1, thinning * ( 1.0 - extra ) ) * ( 0.75 + 0.5 * fract( seed * 3.71 ) );
   width *= step( 0.02, height );
 
   float along = position.y;
   vec2 across = vec2( cos( blade.z ), sin( blade.z ) );
-  // Each blade leans its own way and curves over towards its tip.
-  float leanAngle = blade.z + 1.3 + fract( seed * 11.3 ) * 2.0;
+  // Each blade leans its own way, the two of a tuft apart from each other.
+  float leanAngle = blade.z + 1.3 + fract( seed * 11.3 ) * 2.0 + 2.4 * second;
   vec2 lean = vec2( cos( leanAngle ), sin( leanAngle ) ) * ( 0.15 + 0.3 * fract( seed * 5.9 ) );
   // Swaying out of step with its neighbours, with slow waves rolling across the meadow.
   float phase = swayTime * 1.4 + root.x * 0.31 + root.y * 0.23;
   float wave = sin( swayTime * 0.7 - dot( root, vec2( 0.09, 0.05 ) ) );
   lean += vec2( sin( phase ), cos( phase * 0.8 ) ) * 0.1 + vec2( 0.87, 0.48 ) * ( 0.12 + 0.1 * wave );
+  // The tip of each of a tuft's blades stands over the middle of its own foot.
+  float side = position.x * mix( 1.0, 1.0 - thinning, along ) * width;
   vec3 rel = vec3(
-    across.x * position.x * width * ( 1.0 - 0.6 * along ) + lean.x * height * along * along,
+    across.x * side + lean.x * height * along,
     height * along,
-    across.y * position.x * width * ( 1.0 - 0.6 * along ) + lean.y * height * along * along
+    across.y * side + lean.y * height * along
   );
   // Laid over where a car has driven through, or bent ahead of one pushing through.
   vec3 lay = trampled( vec3( root.x, groundY, root.y ), 0.7 );
@@ -145,34 +154,61 @@ const GRASS_VERTEX = /* glsl */ `
   rel.y *= cos( fall );
   vec3 grassPosition = vec3( root.x, groundY - 0.04, root.y ) + rel;
 
+  // Far from the camera a blade is the ground's colour all the way up and lit just as the ground
+  // is, so that where the grass ends there is nothing to see.
+  float level = smoothstep( 16.0, ${FAR - 16}.0, dist );
   // Lit much as the ground under it is, so a meadow reads as one surface; a little of each
   // blade's own facing gives it some sparkle.
   vec3 facing = vec3( -across.y, 0.0, across.x ) * ( fract( seed * 13.7 ) - 0.5 );
-  vec3 grassNormal = normalize( slope + facing * 0.7 );
+  vec3 grassNormal = normalize( slope + facing * 0.7 * ( 1.0 - level ) );
 
-  // A little greener or more golden than the ground round it, here and there.
+  // The ground's colour as it is drawn under the grass, at the root, lightening to the tip, which
+  // is a little greener or more golden than the ground round it here and there.
+  vec3 own = ground.rgb * ( 1.0 + ( detail.r - 0.5 ) * 0.14 ) * ( 1.0 - 0.03 * wetness );
+  float under = 1.0 - ${UNDER_GRASS.toFixed(2)} * ground.a;
   float hue = fract( seed * 5.31 );
-  vec3 tint = hue < 0.3 ? vec3( 0.9, 1.04, 0.84 ) : hue < 0.62 ? vec3( 1.1, 1.0, 0.8 ) : vec3( 1.0 );
-  // Where the ground is snow (only the winter's has grass on it) the blades are frosted pale
-  // blue, a little darker than the snow round them so the tufts show.
+  vec3 tint = hue < 0.3 ? vec3( 0.9, 1.0, 0.84 ) : hue < 0.62 ? vec3( 1.06, 1.0, 0.86 ) : vec3( 1.0 );
+  vec3 tip = mix( tint * ${TIP.toFixed(2)}, vec3( under ), level );
+  vec3 color = own * mix( vec3( under ), tip, along );
+  // Where the ground is snow (only the winter's has grass on it) the blades are frosted, a little
+  // bluer than the snow round them so the tufts show.
   float snowy = smoothstep( 0.3, 0.5, min( ground.r, ground.b ) );
-  vGrassColor = mix( ground.rgb * tint, vec3( 0.27, 0.42, 0.86 ) * ( 0.92 + 0.16 * fract( seed * 3.3 ) ), snowy );
-  vGrassTip = along;
+  vec3 frosted = vec3( 0.8, 0.9, 1.06 ) * ( 0.92 + 0.16 * fract( seed * 3.3 ) );
+  vec3 frost = own * mix( vec3( under ), frosted, along * ( 1.0 - level ) );
+  vGrassColor = mix( color, frost, snowy );
 `;
+
+/** How wide the blades are drawn, in every stretch of grass: wider when fewer tufts are (see setGrassShare). */
+const WIDEN = { value: 1 };
+let share = 0;
+
+/**
+ * Draws the grass with fewer of its tufts, each a little wider, or with all of them again: `step`
+ * is 0 for all, and each step up leaves more out. For when frames are slow: what the grass
+ * costs is its corners, so drawing the picture smaller does nothing for it.
+ */
+export function setGrassShare(step) {
+  share = Math.max(0, Math.min(SHARES.length - 1, step));
+  WIDEN.value = 1 / Math.sqrt(SHARES[share]);
+}
 
 /** The grass's material: three's cheap Lambert lighting, with the blades placed as above. */
 function grassMaterial(uniforms) {
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, name: 'grass blades' });
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms, trampleUniforms(), { swayTime: SWAY.time, groundDetail: detailMap() });
+    Object.assign(shader.uniforms, uniforms, trampleUniforms(), {
+      swayTime: SWAY.time,
+      groundDetail: detailMap(),
+      grassWiden: WIDEN,
+      wetness: WETNESS,
+    });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${GRASS_PARS}`)
       .replace('#include <beginnormal_vertex>', `${GRASS_VERTEX}\nvec3 objectNormal = grassNormal;`)
       .replace('#include <begin_vertex>', 'vec3 transformed = grassPosition;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGrassColor;\nvarying float vGrassTip;')
-      // Darker at the roots, where the light doesn't reach, than at the tips.
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vGrassColor * ( 0.52 + 0.62 * vGrassTip );')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGrassColor;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = vGrassColor;')
       // Both sides of a blade are lit alike, by its own normal rather than one turned away.
       .replace(
         '#include <normal_fragment_begin>',
@@ -182,8 +218,7 @@ function grassMaterial(uniforms) {
   return material;
 }
 
-/** A float texture of the ground's heights, one texel to a grid point. */
-/** The ground's heights as a texture, made once and shared by every stretch of grass. */
+/** The ground's heights as a float texture, one texel to a grid point, made once and shared by every stretch of grass. */
 let heightMap = null;
 function heightTexture() {
   if (!heightMap) {
@@ -221,17 +256,19 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
   const grassy = new Uint8Array(across * across);
   const middles = new Float32Array(across * across);
   const clearSize = Math.sqrt(clearBytes.length);
-  // The nearest grid line to every other metre across the area, and the mask's texel there.
+  // The nearest grid line to every other metre across the area, each way, and the mask's texel there.
   const STEP = 2;
   const spots = Math.floor(area.size / STEP) + 1;
-  const gridLine = new Int32Array(spots);
-  const texel = new Int32Array(spots);
-  for (let k = 0; k < spots; k++) {
-    const value = Math.min(area.x0 + k * STEP, area.x0 + area.size - 0.01);
-    const band = GRID_BANDS.find(b => value <= b.to) ?? GRID_BANDS.at(-1);
-    gridLine[k] = Math.round(Math.min(GRID - 1, Math.max(0, band.start + (value - band.from) / band.size)));
-    texel[k] = Math.min(clearSize - 1, Math.floor(((value - area.x0) / area.size) * clearSize));
-  }
+  const linesFrom = start =>
+    Int32Array.from({ length: spots }, (_, k) => {
+      const value = start + Math.min(k * STEP, area.size - 0.01);
+      const band = GRID_BANDS.find(b => value <= b.to) ?? GRID_BANDS.at(-1);
+      return Math.round(Math.min(GRID - 1, Math.max(0, band.start + (value - band.from) / band.size)));
+    });
+  const [linesX, linesZ] = [linesFrom(area.x0), linesFrom(area.z0)];
+  const texel = Int32Array.from({ length: spots }, (_, k) =>
+    Math.min(clearSize - 1, Math.floor((Math.min(k * STEP, area.size - 0.01) / area.size) * clearSize)),
+  );
   const per = TILE / STEP;
   for (let tz = 0; tz < across; tz++) {
     for (let tx = 0; tx < across; tx++) {
@@ -239,19 +276,19 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
       for (let k = tz * per; k <= Math.min(spots - 1, (tz + 1) * per); k++) {
         for (let j = tx * per; j <= Math.min(spots - 1, (tx + 1) * per); j++) {
           const grass =
-            colors[(gridLine[k] * GRID + gridLine[j]) * 4 + 3] * (255 - clearBytes[texel[k] * clearSize + texel[j]]);
+            colors[(linesZ[k] * GRID + linesX[j]) * 4 + 3] * (255 - clearBytes[texel[k] * clearSize + texel[j]]);
           if (grass > most) most = grass;
         }
       }
       grassy[tz * across + tx] = most > 0.05 * 255 * 255 ? 1 : 0;
       const middle = Math.min(spots - 1, tz * per + per / 2);
-      middles[tz * across + tx] = heights[gridLine[middle] * GRID + gridLine[Math.min(spots - 1, tx * per + per / 2)]];
+      middles[tz * across + tx] = heights[linesZ[middle] * GRID + linesX[Math.min(spots - 1, tx * per + per / 2)]];
     }
   }
 
   const reach = Math.ceil(FAR / TILE) + 1;
   const capacity = (reach * 2 + 1) ** 2;
-  const lods = [tileGeometry(blades, 2, keep), tileGeometry(blades.slice(0, keep), 1, keep)].map(geometry => {
+  const lods = [tileGeometry(blades, true, keep), tileGeometry(blades.slice(0, keep), false, keep)].map(geometry => {
     const tiles = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
     tiles.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('tile', tiles);
@@ -271,12 +308,16 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
   const sphere = new THREE.Sphere();
   const counts = [0, 0];
   const arrays = lods.map(mesh => mesh.geometry.attributes.tile.array);
+  // The tufts are in no order, so drawing the first of them thins the grass evenly (see setGrassShare).
+  const whole = lods.map(mesh => mesh.geometry.index.count);
+  let drawn = 0;
 
   return {
     group,
     getState: () => ({ near: lods[0].geometry.instanceCount, far: lods[1].geometry.instanceCount }),
     /** How grassy the ground is at (x, z), from 0 to 1, as the shader works it out. */
     amountAt(x, z) {
+      if (x < area.x0 || z < area.z0 || x > area.x0 + area.size || z > area.z0 + area.size) return 0;
       const bands = GRID_BANDS;
       const grid = value => {
         const band = bands.find(b => value <= b.to) ?? bands.at(-1);
@@ -340,6 +381,12 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
             changed = true;
           }
         }
+      }
+      if (drawn !== share) {
+        drawn = share;
+        // The near tiles lose the tufts that only they have first, so the far ones keep theirs.
+        const kept = [Math.max(SHARES[share], FAR_SHARE), Math.min(1, SHARES[share] / FAR_SHARE)];
+        lods.forEach((mesh, lod) => mesh.geometry.setDrawRange(0, Math.round((whole[lod] * kept[lod]) / 6) * 6));
       }
       lods.forEach((mesh, lod) => {
         const geometry = mesh.geometry;

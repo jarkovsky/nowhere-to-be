@@ -20,7 +20,7 @@ const EVERY = 5;
 const POOL_EVERY = 2.4;
 
 /** The colours of the water: over the wet sand, in the shallows, and out at sea (as the sea's own, see buildSea). */
-const COLORS = { sand: '#a3916d', shallow: '#74a69c', deep: '#4d8590', foam: '#f2f5ef' };
+const COLORS = { sand: '#a3916d', shallow: '#7cc4b6', deep: '#3f8ea6', foam: '#f2f5ef' };
 
 const PARS = /* glsl */ `
   uniform float surfTime;
@@ -189,8 +189,8 @@ export function createSurf() {
   // Lit, and mirroring the sky, just as the open sea is, so there is no telling where it ends.
   const material = reflectSky(
     new THREE.MeshLambertMaterial({
-      emissive: '#163f45',
-      emissiveIntensity: 0.3,
+      emissive: '#1d5560',
+      emissiveIntensity: 0.22,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,

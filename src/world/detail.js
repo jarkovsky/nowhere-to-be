@@ -1,7 +1,7 @@
 // Fine detail drawn over the ground in its shader, so it doesn't look like it was painted
-// with a roller: blotches and grain in the grass, drier patches, streaks where the wind
-// combs it, and bands in the rock on steep slopes. It all comes from one small tiling noise
-// texture made here, sampled in world space at a few different sizes.
+// with a roller: soft blotches in the grass, grain and grit in bare earth, gravel and rock, and
+// bands in the rock on steep slopes. It all comes from one small tiling noise texture made
+// here, sampled in world space at a few different sizes.
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
 import { TRAMPLE_PARS, trampleUniforms } from './trample.js';
@@ -93,12 +93,23 @@ export function groundMaterial(options = {}) {
     shader.uniforms.groundDetail = groundDetail;
     shader.uniforms.wetness = WETNESS;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position;\nvGroundNormal = normal;');
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;\n${VERGE_PARS}`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vGround = position;
+vGroundNormal = normal;
+#ifdef VERGES
+  vVerge = verge;
+#endif`,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;',
+        '#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;\n#ifdef VERGES\n  varying vec4 vVerge;\n#endif',
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat wetGloss = 0.0;\n${GROUND_DETAIL}`)
       .replace('#include <opaque_fragment>', `${GROUND_SHEEN}\n#include <opaque_fragment>`);
@@ -190,23 +201,46 @@ const GROUND_SHEEN = /* glsl */ `
   ${WET_SHEEN}
 `;
 
+/**
+ * How much darker than its own colour the ground is drawn under grass, as the roots of the blades
+ * are (see grass.js), so that a blade leaves the ground unseen.
+ */
+export const UNDER_GRASS = 0.1;
+
+/** What a strip laid over the ground gives way to along its edges, and how much of the strip is left (see ribbonGeometry in scenery.js). */
+const VERGE_PARS = /* glsl */ `
+  #ifdef VERGES
+    attribute vec4 verge;
+    varying vec4 vVerge;
+  #endif
+`;
+
 const GROUND_DETAIL = /* glsl */ `
   {
     vec2 p = vGround.xz;
     float up = normalize( vGroundNormal ).y;
+    float away = distance( vGround, cameraPosition );
     // Fine grain only up close, where it can be made out.
-    float near = 1.0 - smoothstep( 60.0, 260.0, distance( vGround, cameraPosition ) );
+    float near = 1.0 - smoothstep( 60.0, 260.0, away );
     float blotch = texture2D( groundDetail, p / 53.0 ).r;
-    float patches = texture2D( groundDetail, p / 190.0 + 0.31 ).g;
     float grain = texture2D( groundDetail, p / 9.0 ).a;
-    // Streaks in the grass, combed one way by the wind.
-    vec2 combed = vec2( p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6 );
-    float streak = texture2D( groundDetail, combed / vec2( 31.0, 5.0 ) ).b;
-    // Green is grass: it gets drier patches. Grey rock and white snow don't.
-    float grassy = smoothstep( 0.02, 0.09, diffuseColor.g - diffuseColor.b ) * smoothstep( 0.7, 0.88, up );
-    vec3 dry = diffuseColor.rgb * vec3( 1.13, 1.03, 0.78 );
-    diffuseColor.rgb = mix( diffuseColor.rgb, dry, smoothstep( 0.5, 0.72, patches ) * 0.75 * grassy );
-    float shade = ( blotch - 0.5 ) * 0.3 + ( grain - 0.5 ) * 0.3 * near + ( streak - 0.5 ) * 0.2 * grassy * near;
+    // Grit, as small as gravel, from nearer still.
+    float grit = texture2D( groundDetail, p / 1.9 ).a;
+    // How grassy the ground is comes in the alpha; roads and tracks, which have none, count as bare.
+    float grown = 0.0;
+    #ifdef USE_COLOR_ALPHA
+      grown = vColor.a;
+    #endif
+    #ifdef VERGES
+      // A way gives way to the ground in tufts and crumbs rather than in a blur.
+      float ragged = clamp( ( grain - 0.5 ) * 0.8 + ( grit - 0.5 ) * 0.7, - 0.22, 0.22 );
+      float left = smoothstep( 0.22, 0.78, vVerge.a + ragged );
+      diffuseColor.rgb = mix( vVerge.rgb, diffuseColor.rgb, left );
+      grown *= 1.0 - left;
+    #endif
+    // Under grass the ground is smooth, with only soft blotches; bare earth, gravel and rock have grain.
+    float shade = ( blotch - 0.5 ) * 0.14 + ( grain - 0.5 ) * mix( 0.26, 0.05, grown ) * near;
+    shade += ( grit - 0.5 ) * 0.14 * ( 1.0 - grown ) * ( 1.0 - smoothstep( 8.0, 34.0, away ) );
     // Bands in the rock where the ground is steep, roughly level like layers of stone.
     float steep = 1.0 - smoothstep( 0.6, 0.84, up );
     float band = texture2D( groundDetail, vec2( ( p.x - p.y ) / 47.0, vGround.y / 5.0 ) ).g;
@@ -214,34 +248,31 @@ const GROUND_DETAIL = /* glsl */ `
     shade += steep * ( band - 0.5 ) * 0.45 * ( 1.0 - 0.85 * smoothstep( 70.0, 320.0, distance( vGround, cameraPosition ) ) );
     // Far away, larger blotches, and streaks running down the steep slopes like gullies and
     // scree, so the distant hills and mountains have some grain too.
-    float far = smoothstep( 150.0, 600.0, distance( vGround, cameraPosition ) );
+    float far = smoothstep( 150.0, 600.0, away );
     float blotchFar = texture2D( groundDetail, p / 470.0 + 0.17 ).r;
     float gullies = texture2D( groundDetail, vec2( ( p.x - p.y ) / 240.0, vGround.y / 900.0 ) ).r;
-    shade += far * ( ( blotchFar - 0.5 ) * 0.3 + steep * ( gullies - 0.5 ) * 0.45 );
+    shade += far * ( ( blotchFar - 0.5 ) * 0.2 + steep * ( gullies - 0.5 ) * 0.45 );
     // Snow keeps most of its brightness.
     float snowy = smoothstep( 0.45, 0.75, min( diffuseColor.r, diffuseColor.b ) );
     diffuseColor.rgb *= 1.0 + shade * ( 1.0 - 0.7 * snowy );
-    // Wet: grass darkens a little, and bare earth, gravel and tarmac (the roads, which have no
-    // grassiness of their own, count as bare) a good deal more, with a sheen. Snow stays white.
-    float hard = 1.0;
-    #ifdef USE_COLOR_ALPHA
-      hard = 1.0 - vColor.a;
-    #endif
+    // Wet: grass darkens a little, and bare earth, gravel and tarmac a good deal more, with a
+    // sheen. Snow stays white.
+    float hard = 1.0 - grown;
     float wetDarken = 0.03 + 0.66 * hard;
     float wetShine = 0.4 * hard;
     ${WET_COLOR}
-    #ifdef USE_COLOR_ALPHA
-      // Under the grass (how grassy it is comes in the alpha) the ground is a little darker, as
-      // the roots are, and so is the grass seen from further off than it is drawn.
-      diffuseColor.rgb *= 1.0 - 0.14 * vColor.a;
-    #endif
+    // Under the grass the ground is a little darker, as the roots are, and so is the grass seen
+    // from further off than it is drawn.
+    diffuseColor.rgb *= 1.0 - ${UNDER_GRASS.toFixed(2)} * grown;
   }
 `;
 
 /**
  * The material for scattered trees (`kind` 'trees', or 'crowns' for trees shaded as one soft
  * crown, see crownShading in scenery.js, or 'boughs' for a crown of single sheets seen from both
- * sides, see addBoughs in trees.js) or grass ('grass'): coloured by its
+ * sides, see addBoughs in trees.js) or grass ('grass', or 'meadow' for grass tinted with the
+ * colour of the ground it stands on, which it keeps at its roots as the meadow's blades do, see
+ * grass.js): coloured by its
  * vertices, and by each one's own tint where the geometry's `tinted` attribute is 1 (the
  * leaves, but not the trunks), swaying in the wind, and with some grain in the leaves.
  * Grass also lies down where a car has driven through it and bends ahead of one pushing
@@ -257,13 +288,14 @@ export function foliageMaterial(kind, range = 0, crop = null) {
   const key = `foliage|${kind}|${range}`;
   if (!crop && materials.has(key)) return materials.get(key);
   const groundDetail = detailMap();
-  const grass = kind === 'grass';
+  const grass = kind === 'grass' || kind === 'meadow';
   const smooth = grass || kind === 'crowns' || kind === 'boughs';
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !smooth, name: kind });
   if (kind === 'boughs') material.side = THREE.DoubleSide;
   material.defines = { [grass ? 'SWAY_GRASS' : 'SWAY_TREES']: '' };
   // Trees have more corners in the picture than anything else (see shading.js).
   if (!grass) material.defines.MANY_CORNERS = '';
+  if (kind === 'meadow') material.defines.GROUND_ROOTS = '';
   if (range) material.defines.GRASS_RANGE = range.toFixed(1);
   if (crop) material.defines.CROP_SPAN = '';
   else materials.set(key, material);
@@ -375,8 +407,15 @@ const FOLIAGE_DETAIL = /* glsl */ `
     float tufts = texture2D( groundDetail, vec2( vFoliage.x + vFoliage.z, vFoliage.y ) / 1.7 ).r;
     diffuseColor.rgb *= ( 0.84 + 0.32 * mix( clumps, tufts, 0.5 ) ) * ( 0.8 + 0.2 * smoothstep( 1.0, 7.0, vFoliageHeight ) );
   #else
-    // Darker at the roots than at the tips.
-    diffuseColor.rgb *= 0.62 + 0.45 * smoothstep( 0.0, 1.0, vFoliageHeight );
+    #ifdef GROUND_ROOTS
+      // The ground's colour at the roots, as it is drawn under grass, and lighter at the tips: less
+      // so further off, where the meadow is one colour.
+      float tipped = mix( ${(0.28 + UNDER_GRASS).toFixed(2)}, ${UNDER_GRASS.toFixed(2)}, smoothstep( 20.0, 90.0, distance( vFoliage, cameraPosition ) ) );
+      diffuseColor.rgb *= ${(1 - UNDER_GRASS).toFixed(2)} + tipped * smoothstep( 0.0, 1.0, vFoliageHeight );
+    #else
+      // Darker at the roots than at the tips.
+      diffuseColor.rgb *= 0.62 + 0.45 * smoothstep( 0.0, 1.0, vFoliageHeight );
+    #endif
     // And a little darker when wet.
     diffuseColor.rgb *= 1.0 - 0.04 * wetness;
   #endif
