@@ -11,7 +11,7 @@ import { shadowOnly } from '../world/shadows.js';
 import { createLoadSpot } from './loads.js';
 import { createBikes } from './bikes.js';
 import { classic, dunebuggy, formula, gt, racingWheel } from './racers.js';
-import { glassMaterial, modelOf, modelled, modelledWheel, satinPaint } from './modelled.js';
+import { cradleOf, glassMaterial, modelOf, modelled, modelledWheel, satinMaterial, satinPaint } from './modelled.js';
 import { LAYER } from './shell.js';
 import { SUV_WHEELS, buildSuv, onSuv } from './suv.js';
 
@@ -2306,12 +2306,7 @@ const VEHICLE_BUILDERS = {
     // tops of the two in the slide's own frame, and how far apart they are; and the same in the
     // truck's frame with the lift out and up.
     lift.fork = [0.04, 1.32, Math.hypot(0.02, 0.52)];
-    const out = (y, z) => {
-      const [, hy, hz] = lift.hinge;
-      const [c, s] = [Math.cos(lift.up), Math.sin(lift.up)];
-      return [hy + y * c - (z + lift.reach) * s, hz + y * s + (z + lift.reach) * c];
-    };
-    lift.cradle = [...out(lift.fork[0], lift.fork[1]), lift.fork[2]];
+    lift.cradle = cradleOf(lift);
 
     return {
       wheels,
@@ -3690,7 +3685,26 @@ export function vehicleParts(name, paint = null) {
   const build = VEHICLE_BUILDERS[name] ?? VEHICLE_BUILDERS.offroader;
   const spec = modelled(name, painted, trim, cargo, paint) ?? build(painted, trim, cargo);
   for (const [x, y, z, out] of spec.platesAt ?? []) plate(trim, y, z, out, x);
+  if (spec.trailer?.platesAt) {
+    for (const [x, y, z, out] of spec.trailer.platesAt) plate(spec.trailer.parts, y, z, out, x);
+    hitchParts(spec.trailer.parts, spec.trailer.tow);
+  }
   return { painted, trim, cargo, spec };
+}
+
+/**
+ * The garage's tractor at work on a farm, in the paint `color`: its body as `root`, without its
+ * wheels, and its description. `fit(trim)` may add to its fittings. Its lamps are never lit.
+ */
+export function tractorAtWork(color, fit = null) {
+  const { painted, trim, spec } = vehicleParts('tractor', color);
+  fit?.(trim);
+  // A model has room left in it for its lamps, which the one built in code does not.
+  if (spec.model) for (const { shape } of [spec.headlamps, spec.brakeLights, spec.reverseLights]) trim.add(shape, null);
+  const root = new THREE.Group();
+  root.add(painted.mesh({ material: painted.smooth ? satinMaterial : flatMaterial(color) }), trim.mesh());
+  if (spec.glass) root.add(new THREE.Mesh(spec.glass, glassMaterial));
+  return { root, spec };
 }
 
 /**
@@ -3760,8 +3774,20 @@ const WINK = 1.1;
 const LATCH = 0.6;
 const WINK_AFTER = 4;
 
-/** A pair of pop-up lamps from their spec, each turning on its own hinge, both built alike. */
-function createPopups({ painted, parts, lenses, hinge: [x, y, z] }, paint, glow) {
+/**
+ * A pair of pop-up lamps from their spec, each turning on its own hinge: both built alike, or, for
+ * a model, each from its own shapes (`pods`), whose lids are in the paint `satin`.
+ */
+function createPopups({ pods, painted, parts, lenses, hinge }, paint, satin, glow) {
+  if (pods) {
+    return pods.map(({ hinge, painted, parts, lens }) => {
+      const pod = new THREE.Group();
+      pod.position.set(...hinge);
+      pod.add(painted.mesh({ material: satin }), parts.mesh(), new THREE.Mesh(lens, glow));
+      return pod;
+    });
+  }
+  const [x, y, z] = hinge;
   return [-1, 1].map(side => {
     const pod = new THREE.Group();
     pod.position.set(side * x, y, z);
@@ -3846,11 +3872,11 @@ function createMonitor({ at, base, barrel, pivot, tip }) {
  * The tow truck's wheel-lift from its spec: the arm on its hinge, folded up, and the slide in it.
  * `meshes` are all of its meshes, for the mud.
  */
-function createLift({ painted, parts, slide, hinge, folded }, paint) {
+function createLift({ painted, parts, slide, hinge, folded }, paint, satin) {
   const root = new THREE.Group();
   root.position.set(...hinge);
   root.rotation.x = folded;
-  const arm = [painted.mesh({ material: paint }), parts.mesh()];
+  const arm = [painted.mesh({ material: painted.smooth ? satin : paint }), parts.mesh()];
   const sliding = new THREE.Group();
   const inner = slide.mesh();
   sliding.add(inner);
@@ -3865,10 +3891,23 @@ function createLift({ painted, parts, slide, hinge, folded }, paint) {
 /**
  * A beacon standing `at` [x, y, z]: an amber lens on a dark base with a cap, and two reflectors
  * just proud of the lens on opposite sides, which glow and sweep round as the lens turns.
+ * A model's lens has a `shape` of its own, and stands on the model's own base.
  */
-function createBeacon(at, lens, glow) {
+function createBeacon(at, lens, glow, shape) {
   const root = new THREE.Group();
   root.position.set(...at);
+  if (shape) {
+    shape.computeBoundingBox();
+    const { min, max } = shape.boundingBox;
+    const [height, middle] = [(max.y - min.y) * 0.8, (max.y + min.y) / 2];
+    const reflectors = new PartsBuilder();
+    for (const end of [-1, 1])
+      reflectors.box(max.x * 0.7, height, 0.012, '#ffffff', { y: middle, z: end * (max.z + 0.002) });
+    const spin = new THREE.Group();
+    spin.add(new THREE.Mesh(shape, lens), reflectors.mesh({ material: glow, castShadow: false }));
+    root.add(spin);
+    return { root, spin };
+  }
   root.add(
     new PartsBuilder()
       .add(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 10), DARK, { y: 0.02 })
@@ -4008,6 +4047,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     const shell = new THREE.Group();
     if (!painted.isEmpty) shell.add(painted.mesh({ material: painted.smooth ? satin : paint }));
     shell.add(trim.mesh(trim.smooth && spec.livery ? { material: livery } : {}));
+    if (spec.coat) shell.add(spec.coat.mesh({ material: spec.coat.smooth ? satinMaterial : paintMaterial }));
     // What a far shape stands in for: the body, and the wheels and the fittings further down.
     const bodywork = [...shell.children];
     if (spec.glass) {
@@ -4015,7 +4055,6 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       glass.receiveShadow = true;
       shell.add(glass);
     }
-    if (spec.coat) shell.add(spec.coat.mesh({ material: paintMaterial }));
     const cargo = cargoParts.isEmpty ? null : cargoParts.mesh();
     if (cargo) shell.add(cargo);
     const [tx, ty, tz, length, ladder] = spec.tent;
@@ -4025,7 +4064,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     tent.root.visible = false;
     shell.add(tent.root);
     // Pop-up lamps have the lamps in them.
-    const popups = spec.popups ? createPopups(spec.popups, paint, headlampMaterial) : [];
+    const popups = spec.popups ? createPopups(spec.popups, paint, satin, headlampMaterial) : [];
     for (const pod of popups) shell.add(pod);
     // Each pair of lamps is one mesh: two boxes or discs, or its own `shape` lying on the body.
     const pair = (geometry, { x, y, z, shape }) =>
@@ -4053,10 +4092,10 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     if (!spec.popups) shell.add(lamps);
     // The tow truck's wheel-lift, folded up, and the beacons on its roof, the second turned a
     // quarter of the way round from the first.
-    const lift = spec.lift ? createLift(spec.lift, paint) : null;
+    const lift = spec.lift ? createLift(spec.lift, paint, satin) : null;
     if (lift) shell.add(lift.root);
     const beacons = (spec.beacons ?? []).map((at, i) => {
-      const beacon = createBeacon(at, beaconLens, beaconGlow);
+      const beacon = createBeacon(at, beaconLens, beaconGlow, spec.beaconShapes?.[i]);
       beacon.spin.rotation.y = (i * Math.PI) / 2;
       shell.add(beacon.root);
       return beacon;
@@ -4080,7 +4119,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     // What the bed carries rides on it, clean of the mud and out of the size, like the fittings.
     const load = spec.bed ? createLoadSpot(shell, spec.bed, spec.bed.at) : null;
     if (load && spec.bed.load) load.show(spec.bed.load, load.slotsOf(spec.bed.load).length);
-    const trailer = spec.trailer ? createTrailer(spec.trailer, paint, brakeMaterial, reverseMaterial) : null;
+    const trailer = spec.trailer ? createTrailer(spec.trailer, paint, satin, brakeMaterial, reverseMaterial) : null;
     if (trailer) towed.add(trailer.root);
 
     // Wheels hang from the root rather than the body, so they don't lean with it.
@@ -4179,7 +4218,10 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   /** Turns the pop-up lamps as far up as they have got, easing in and out like a motor, and the beam with them. */
   function poseLamps() {
     const ease = lift => (1 - Math.cos(lift * Math.PI)) / 2;
-    current.popups.forEach((pod, i) => (pod.rotation.x = current.spec.popups.down * (1 - ease(lifts[i]))));
+    current.popups.forEach((pod, i) => {
+      const { down, up = 0 } = current.spec.popups;
+      pod.rotation.x = THREE.MathUtils.lerp(down, up, ease(lifts[i]));
+    });
     const up = current.popups.length ? ease(Math.min(...lifts)) : 1;
     if (headlight) headlight.intensity = lamps * 55 * up;
     setGlow(headGlow, THREE.MathUtils.smoothstep(lamps, 0.25, 0.8) * up);
@@ -4331,6 +4373,10 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       distant.shape.visible = far;
       for (const part of current.bodywork) part.visible = !far;
       for (const wheel of current.wheels) wheel.pivot.visible = !far;
+      if (current.trailer?.far) {
+        current.trailer.far.visible = far;
+        for (const part of current.trailer.near) part.visible = !far;
+      }
     },
     /** Stops the headlamps' beam `reach` metres out, as at a ferry's closed bow just ahead; Infinity for all of it. */
     setLampReach(reach = Infinity) {
@@ -4455,9 +4501,29 @@ function sizeOf(shell, spec) {
 }
 
 /** A trailer built from its spec, with its own wheels and brake lamps. Its origin is the hitch point. */
-function createTrailer(spec, paint, brakeMaterial, reverseMaterial) {
+function createTrailer(spec, paint, satin, brakeMaterial, reverseMaterial) {
   const root = new THREE.Group();
-  root.add(spec.painted.mesh({ material: paint }), spec.parts.mesh());
+  root.add(spec.painted.mesh({ material: spec.painted.smooth ? satin : paint }), spec.parts.mesh());
+  if (spec.pair) {
+    // A model's lamps and wheels are its own, and its far shape casts the shadow of the whole.
+    for (const [shape, material] of [
+      [spec.lampShape, brakeMaterial],
+      [spec.reverseShape, reverseMaterial],
+    ])
+      root.add(new THREE.Mesh(shape, material));
+    const axles = trailerAxles(root, spec, spec.pair);
+    root.traverse(part => (part.castShadow = false));
+    const near = [...root.children];
+    const shadow = new THREE.Mesh(spec.far, shadowOnly);
+    shadow.castShadow = true;
+    // Far away it is drawn as that shape, as the lorry is (see setFar).
+    const far = new THREE.Group();
+    for (const { shape, painted } of spec.farParts)
+      far.add(new THREE.Mesh(shape, painted ? satin : smoothColorMaterial));
+    far.visible = false;
+    root.add(shadow, far);
+    return { root, axles, spec, near, far };
+  }
   const lamps = new PartsBuilder();
   for (const [x, y, z] of spec.lamps) lamps.box(0.3, 0.14, 0.05, '#ffffff', { x, y, z });
   root.add(lamps.mesh({ material: brakeMaterial, castShadow: false }));
@@ -4474,7 +4540,12 @@ function createTrailer(spec, paint, brakeMaterial, reverseMaterial) {
     pair.add(new THREE.CylinderGeometry(radius, radius, width, 12), RUBBER, { x, rz: Math.PI / 2 });
     pair.add(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, width + 0.02, 10), hub, { x, rz: Math.PI / 2 });
   }
-  const axles = spec.axles.map(z => {
+  return { root, axles: trailerAxles(root, spec, pair), spec };
+}
+
+/** The axles of a trailer built from `spec`, each turning the `pair` of wheels it has. */
+function trailerAxles(root, spec, pair) {
+  return spec.axles.map(z => {
     const pivot = new THREE.Group();
     const spin = pair.mesh();
     pivot.add(spin);
@@ -4482,7 +4553,6 @@ function createTrailer(spec, paint, brakeMaterial, reverseMaterial) {
     root.add(pivot);
     return { pivot, spin, z };
   });
-  return { root, axles, spec };
 }
 
 const TENT_WIDTH = 1.5;

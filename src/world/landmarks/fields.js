@@ -11,13 +11,13 @@ import { runToEnd } from '../../core/slices.js';
 import { turnWheel } from '../../core/standing.js';
 import { createSteering, steer } from '../../core/steering.js';
 import { chassisPose } from '../../core/suspension.js';
-import { vehicleParts } from '../../vehicles/car.js';
+import { tractorAtWork } from '../../vehicles/car.js';
 import { FARMSTEAD, FIELDS, FIELD_PLOTS, fieldPoint } from '../layout.js';
 import { headingOf } from '../path.js';
 import { terrainHeight } from '../terrain.js';
 import { SWAY, detailMap, foliageMaterial, groundMaterial } from '../detail.js';
 import { TRAMPLE_PARS, cutTrample, growsTall, pressTrample, trampleUniforms } from '../trample.js';
-import { PartsBuilder, flatMaterial, createSmoke, tintable } from '../build.js';
+import { PartsBuilder, flatMaterial, smoothColorMaterial, createSmoke, tintable } from '../build.js';
 import {
   Faces,
   addBench,
@@ -1208,10 +1208,10 @@ function wheel(radius, width) {
 }
 
 /** Puts a wheel on a machine, on a pivot that turns it if it `steers`. The wheel itself spins. */
-function addWheel(root, { x, z, radius, width = 0.4 }, steers) {
+function addWheel(root, { x, z, radius, width = 0.4, shape }, steers) {
   const pivot = new THREE.Group();
   pivot.position.set(x, radius + 0.06, z);
-  const mesh = wheel(radius, width);
+  const mesh = shape ? new THREE.Mesh(shape, smoothColorMaterial) : wheel(radius, width);
   pivot.add(mesh);
   root.add(pivot);
   return { pivot, mesh, radius, steers };
@@ -1219,9 +1219,7 @@ function addWheel(root, { x, z, radius, width = 0.4 }, steers) {
 
 /** A copy of the garage's tractor in the farm's own colour, with something hitched behind. */
 export function farmTractor(color, implement) {
-  const { painted, trim, spec } = vehicleParts('tractor');
-  const root = new THREE.Group();
-  root.add(painted.mesh({ material: flatMaterial(color) }), trim.mesh());
+  const { root, spec } = tractorAtWork(color);
   // The small front wheels steer.
   // A trailer's tractor has its wheels in one mesh with the rest, to save drawing each.
   const fixed = implement === 'trailer';
@@ -1257,7 +1255,11 @@ export function farmTractor(color, implement) {
       tool.add(new THREE.CylinderGeometry(0.2, 0.2, 0.15, 8), RUBBER, { x, y: 0.2, z: 4.3, rz: Math.PI / 2 });
   }
   if (fixed) {
-    for (const { x, z, radius, width = 0.4 } of spec.wheels) {
+    for (const { x, z, radius, width = 0.4, shape } of spec.wheels) {
+      if (shape) {
+        tool.add(shape, null, { x, y: radius + 0.06, z });
+        continue;
+      }
       tool.add(new THREE.CylinderGeometry(radius, radius, width, 12), RUBBER, {
         x,
         y: radius + 0.06,

@@ -10,14 +10,95 @@ import { sheenOfSky } from '../world/reflection.js';
 /**
  * Each modelled vehicle by its id in the garage: the `file` it is (models/<file>.glb) and the few
  * things a file cannot say. `tent` is how long a roof tent it carries and how far out from its
- * middle the tent's `ladder` hangs, clear of its side; `voice` is its engine and horn, as the
+ * middle the tent's `ladder` hangs, clear of its side, or no ladder for an open car, which carries
+ * its tent packed (`at` where the file has no rack for it); `voice` is its engine and horn, as the
  * builders in car.js give them, and `camera` how many times further back than usual the camera
- * stands, for a big one. Where its wheels, lamps, plates and fittings are, how big it is and its
- * colours all come from the file. How it drives is in core/handling.js, under the same id.
+ * stands, for a big one. `bed` is the room on its bed and what rides there, `trailer` the file of
+ * the trailer it draws, `popups` how far its pop-up lamps turn to stand up, in radians, and `lift`
+ * how its wheel-lift turns and slides (see setLift in car.js). `reverse` is a pair of reversing
+ * lamps the file has not got, as a builder describes one. Where its wheels, lamps, plates
+ * and fittings are, how big it is and its colours all come from the file. How it drives is in
+ * core/handling.js, under the same id.
  */
 export const MODELLED = {
   offroader: { file: 'offroader', tent: { length: 2, ladder: 1.14 } },
+  pickup: {
+    file: 'pickup',
+    tent: { length: 1.5, ladder: 1.1 },
+    bed: { width: 1.8, length: 1.85, height: 1, sides: 0.36, load: 'logs' },
+  },
+  van: { file: 'van', tent: { length: 2.4, ladder: 1.12 } },
+  saloon: { file: 'saloon', tent: { length: 2, ladder: 0.98 }, voice: { engine: 1, set: 'petrol' } },
+  tractor: { file: 'tractor', tent: { length: 1.8, ladder: 1.2 }, voice: { engine: 1, set: 'tractor' } },
+  lorry: {
+    file: 'lorry',
+    tent: { length: 1.9, ladder: 1.42 },
+    trailer: 'lorrytrailer',
+    voice: { engine: 1, set: 'heavy', horn: 'air' },
+    camera: 1.6,
+  },
+  hyundai: { file: 'rallycar', tent: { length: 1.8, ladder: 0.98 }, voice: { engine: 1, set: 'sports' } },
+  mercedes: { file: 'racingcar', tent: { length: 1.6, ladder: 1 }, voice: { engine: 1.06, set: 'sports' } },
+  miata: {
+    file: 'roadster',
+    tent: { length: 0.62 },
+    popups: THREE.MathUtils.degToRad(41.5),
+    voice: { engine: 1.12, set: 'petrol' },
+  },
+  flatbed: {
+    file: 'flatbed',
+    tent: { length: 1.9, ladder: 1.42 },
+    bed: { width: 2.3, length: 6.3, height: 2.3, load: 'digger' },
+    voice: { engine: 1, set: 'heavy', horn: 'air' },
+    camera: 1.6,
+  },
+  expedition: {
+    file: 'expedition',
+    tent: { length: 1.9, ladder: 1.2 },
+    voice: { engine: 0.94, set: 'heavy', diesel: 0.3 },
+    camera: 1.25,
+  },
+  towtruck: {
+    file: 'towtruck',
+    tent: { length: 1.3, ladder: 1.1 },
+    lift: { folded: -1.4, down: 0.33, up: 0.12, reach: 0.75, gap: 0.52 },
+    voice: { engine: 0.82, diesel: 0.5 },
+    camera: 1.2,
+  },
+  shorty: { file: 'shorty', tent: { length: 1.8, ladder: 1 }, voice: { engine: 1.04, set: 'petrol' } },
+  sixwheeler: {
+    file: 'sixwheeler',
+    tent: { length: 2, ladder: 1.3 },
+    bed: { width: 2.16, length: 3, height: 1.3, sides: 0.5 },
+    voice: { engine: 1.05, set: 'heavy', diesel: 0.3, horn: 'air' },
+    camera: 1.4,
+  },
+  crawler: { file: 'crawler', tent: { length: 1.08 }, voice: { engine: 0.92 } },
+  mountaintruck: {
+    file: 'mountaintruck',
+    tent: { length: 1.4, ladder: 1 },
+    bed: { width: 1.76, length: 2.41, height: 1, sides: 0.31 },
+    voice: { engine: 0.95, diesel: 0.45 },
+    camera: 1.05,
+  },
+  police: { file: 'police', tent: { length: 2, ladder: 1.12 }, voice: { engine: 1.05, set: 'petrol' } },
+  ambulance: { file: 'ambulance', tent: { length: 2.6, ladder: 1.14 }, voice: { engine: 0.92, diesel: 0.6 } },
+  fireengine: {
+    file: 'fireengine',
+    tent: { length: 1.8, ladder: 1.3 },
+    voice: { engine: 0.96, set: 'heavy', diesel: 0.35, horn: 'air' },
+    camera: 1.4,
+  },
   rv: { file: 'rv', tent: { length: 2, ladder: 1.12 }, voice: { engine: 1.05, diesel: 0.35 } },
+  formula: { file: 'formula', tent: { length: 0.34 }, voice: { engine: 1.16, set: 'sports' } },
+  gt: { file: 'gt', tent: { length: 1.5, ladder: 1.04 }, voice: { engine: 0.98, set: 'sports' } },
+  classic: {
+    file: 'classic',
+    tent: { length: 0.4, at: [0, 1, 1.62] },
+    reverse: { x: 0.095, y: 0.5, z: 2.0, size: [0.06, 0.04] },
+    voice: { engine: 0.9, set: 'petrol' },
+  },
+  dunebuggy: { file: 'dunebuggy', tent: { length: 0.66 }, voice: { engine: 1.14, set: 'petrol' } },
 };
 
 /** A garage vehicle stands with the ground this far below its origin; a model has it at its origin. */
@@ -200,6 +281,121 @@ function lensesOf(shape, bank) {
   });
 }
 
+/** A copy of a node's shape about its own origin, with its own colours: a part that turns or slides. */
+const partOf = node => new PartsBuilder().add(node.geometry, null);
+
+/**
+ * The seat of a wheel-lift (`hinge`, `up`, `reach` and `fork`, see createLift in car.js) in the
+ * truck's own frame with the lift out and up: how high and how far back a tyre sits, and how far
+ * apart the bars are that hold it.
+ */
+export function cradleOf({ hinge: [, hy, hz], up, reach, fork: [y, z, gap] }) {
+  const [c, s] = [Math.cos(up), Math.sin(up)];
+  return [hy + y * c - (z + reach) * s, hz + y * s + (z + reach) * c, gap];
+}
+
+/** The tow truck's wheel-lift, the hook on its boom and its two beacons, for a model that has them. */
+function recoveryOf(found, row) {
+  const at = found.node('lift.fork').position;
+  const lift = {
+    painted: partOf(found.node('lift.painted')),
+    parts: partOf(found.node('lift')),
+    slide: partOf(found.node('lift.slide')),
+    hinge: pointOf(found, 'lift'),
+    ...row.lift,
+    fork: [at.y, at.z, row.lift.gap],
+  };
+  lift.cradle = cradleOf(lift);
+  const beacons = ['lamp.amber.a', 'lamp.amber.b'];
+  return {
+    lift,
+    boom: { hook: pointOf(found, 'boom.hook') },
+    beacons: beacons.map(name => pointOf(found, name)),
+    beaconShapes: beacons.map(name => found.node(name).geometry),
+  };
+}
+
+/** A fire engine's water monitor (see createMonitor in car.js), for a model that has one. */
+function monitorOf(found) {
+  const [pivot, tip] = ['monitor.barrel', 'monitor.nozzle'].map(name => found.node(name).position);
+  return {
+    at: pointOf(found, 'monitor'),
+    base: partOf(found.node('monitor')),
+    barrel: partOf(found.node('monitor.barrel')),
+    pivot: [pivot.y, pivot.z],
+    tip: [tip.y, tip.z],
+  };
+}
+
+/**
+ * Pop-up lamps (see createPopups in car.js), for a model that has them: each side's own shapes,
+ * lying down as the file has them and standing `up` radians further round. With them, where the
+ * lenses are once up, as a pair of headlamps.
+ */
+function popupsOf(found, up) {
+  const pods = ['left', 'right'].map(side => ({
+    hinge: pointOf(found, `popup.${side}`),
+    painted: partOf(found.node(`popup.${side}.painted`)),
+    parts: partOf(found.node(`popup.${side}`)),
+    lens: found.node(`lamp.head.${side}`).geometry,
+  }));
+  const { hinge, lens } = pods[1];
+  const box = new THREE.Box3().setFromBufferAttribute(lens.attributes.position);
+  const at = box
+    .getCenter(new THREE.Vector3())
+    .applyAxisAngle(new THREE.Vector3(1, 0, 0), up)
+    .add(new THREE.Vector3(...hinge));
+  return { popups: { pods, down: 0, up }, headlamps: { x: at.x, y: at.y, z: at.z } };
+}
+
+/**
+ * The trailer in the file called `name` as createTrailer in car.js wants one, coupled at `hitch`.
+ * Its shapes are moved so that its kingpin is their origin.
+ */
+function trailerOf(name, hitch) {
+  const found = model(name);
+  const pin = found.node('kingpin').modelPosition;
+  const at = node => new THREE.Matrix4().makeTranslation(-pin.x, -pin.y, -pin.z).multiply(node.modelMatrix);
+  const shape = node => new PartsBuilder().add(node.geometry, null, at(node));
+  const place = node => new THREE.Vector3().setFromMatrixPosition(at(node));
+  const wheels = found.parts.filter(node => node.name.startsWith('wheel.'));
+  const axles = [...new Set(wheels.map(node => place(node).z))].sort((a, b) => a - b);
+  // Each axle's pair of wheels turns as one, and they are all alike.
+  const pair = new PartsBuilder();
+  for (const node of wheels.filter(node => place(node).z === axles[0]))
+    pair.add(node.geometry, null, { x: place(node).x });
+  const [first] = wheels;
+  const lamps = shape(found.node('lamp.tail')).geometry();
+  lamps.computeBoundingBox();
+  const { min, max } = lamps.boundingBox;
+  const tow = place(found.node('hitch'));
+  const plate = place(found.node('plate.rear'));
+  const far = new PartsBuilder();
+  for (const node of found.far) far.add(node.geometry, null, at(node));
+  return {
+    painted: shape(found.node('painted')),
+    parts: shape(found.node('trim')),
+    pair,
+    wheel: {
+      radius: first.modelPosition.y,
+      width: first.geometry.boundingBox.max.x - first.geometry.boundingBox.min.x,
+    },
+    axles,
+    lamps: [-1, 1].map(side => [side * max.x, (min.y + max.y) / 2, max.z]),
+    lampShape: lamps,
+    reverseShape: shape(found.node('lamp.reverse')).geometry(),
+    far: far.geometry(),
+    farParts: found.far.map(node => ({ shape: shape(node).geometry(), painted: node.name === 'far.painted' })),
+    tow: [tow.x, tow.y, tow.z],
+    platesAt: [[plate.x, plate.y, plate.z, 1]],
+    // Where the wheels hang below the hitch, with the same room to droop as the lorry's own.
+    rest: place(first).y + STAND,
+    hitch,
+    axle: axles[Math.floor(axles.length / 2)],
+    track: 2 * Math.abs(place(first).x),
+  };
+}
+
 /**
  * Builds the vehicle called `id` from its model as one of the builders in car.js does from
  * boxes, or returns null if it has none: its body into `painted` (white takes the chosen
@@ -210,7 +406,7 @@ function lensesOf(shape, bank) {
  * `platesAt` (each number plate as [x, y, z, out], `out` -1 facing forward and 1 back), the
  * `seat` among the mounts (the driver's, for a camera inside), `blueShapes` (the lenses of each
  * bank of blue lamps) and `far(paint)`, which makes its far shape as one shape, its body in
- * the colour `paint`.
+ * the colour `paint`. A `coat` is bodywork in a colour of its own whatever the paint.
  */
 export function modelled(id, painted, trim, cargo, paint = null) {
   const found = modelOf(id);
@@ -221,8 +417,9 @@ export function modelled(id, painted, trim, cargo, paint = null) {
     if (node) parts.add(node.geometry, color, placeOf(node));
   };
   add(painted, 'painted', paint);
-  add(trim, 'trim');
-  add(trim, 'wheel.spare');
+  add(painted, 'driver.painted', paint);
+  // Amber lamps that never light, and a boom that never moves, are part of the rest.
+  for (const name of ['trim', 'wheel.spare', 'lamp.amber', 'driver', 'boom']) add(trim, name);
   add(cargo, 'cargo');
 
   const platesAt = ['plate.front', 'plate.rear'].flatMap(name => {
@@ -235,7 +432,12 @@ export function modelled(id, painted, trim, cargo, paint = null) {
   const blue = banks.every(Boolean)
     ? { blue: banks.flatMap((shape, bank) => lensesOf(shape, bank)), blueShapes: banks }
     : {};
-  const [rackX, rackY, rackZ] = pointOf(found, 'rack');
+  const [rackX, rackY, rackZ] = row.tent.at ?? pointOf(found, 'rack');
+  const coat =
+    found.node('coat') && new PartsBuilder().add(found.node('coat').geometry, null, placeOf(found.node('coat')));
+  const hitch = pointOf(found, 'hitch');
+  // A lorry's own hitch is the plate its trailer sits on; what follows it is towed by the trailer.
+  const trailer = row.trailer ? trailerOf(row.trailer, hitch) : null;
   const far = found.far.length
     ? color => {
         const whole = new PartsBuilder();
@@ -250,17 +452,24 @@ export function modelled(id, painted, trim, cargo, paint = null) {
     wheels: wheelsOf(found),
     headlamps: lampsOf(found.node('lamp.head')),
     brakeLights: lampsOf(found.node('lamp.tail')),
-    reverseLights: lampsOf(found.node('lamp.reverse')),
+    reverseLights: lampsOf(found.node('lamp.reverse')) ?? row.reverse ?? null,
     beam: pointOf(found, 'lamp.beam'),
     glass: shapeOf(found.node('glass')),
     mounts: {
       flag: pointOf(found, 'flag'),
       teddy: pointOf(found, 'teddy'),
       winch: pointOf(found, 'winch'),
-      hitch: pointOf(found, 'hitch'),
+      hitch: trailer ? hitch.map((value, k) => value + trailer.tow[k]) : hitch,
       seat: pointOf(found, 'seat'),
     },
     tent: [rackX, rackY, rackZ, row.tent.length, row.tent.ladder],
+    openTop: !row.tent.ladder,
+    ...(coat && { coat }),
+    ...(trailer && { trailer }),
+    ...(row.bed && { bed: { at: pointOf(found, 'bed.middle'), ...row.bed } }),
+    ...(row.lift && recoveryOf(found, row)),
+    ...(row.popups && popupsOf(found, row.popups)),
+    ...(found.node('monitor') && { monitor: monitorOf(found) }),
     // The file says where its plates go.
     plates: false,
     plateEnds: [],

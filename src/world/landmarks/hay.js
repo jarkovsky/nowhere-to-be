@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { angleDelta, clamp, smoothstep } from '../../core/math.js';
 import { turnWheel } from '../../core/standing.js';
 import { chassisPose } from '../../core/suspension.js';
-import { vehicleParts } from '../../vehicles/car.js';
+import { tractorAtWork } from '../../vehicles/car.js';
 import { HAYMAKING } from '../layout.js';
 import { headingOf } from '../path.js';
 import { drivingHeight, terrainHeight } from '../terrain.js';
@@ -78,9 +78,14 @@ const TOTAL = rows * DROPS.length;
 
 // --- Machines. Each faces local -Z. ------------------------------------------------------------
 
-function axle(radius, width, x, hub) {
+/** A pair of wheels on one axle, `x` out on each side: the `shapes` of a model's, left and right, or discs. */
+function axle(radius, width, x, hub, shapes = null) {
   const parts = new PartsBuilder();
   for (const side of [-1, 1]) {
+    if (shapes) {
+      parts.add(shapes[side < 0 ? 0 : 1], null, { x: side * x });
+      continue;
+    }
     parts.add(new THREE.CylinderGeometry(radius, radius, width, 12), RUBBER, { x: side * x, rz: Math.PI / 2 });
     parts.add(new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width + 0.02, 10), hub, {
       x: side * x,
@@ -95,12 +100,12 @@ function axle(radius, width, x, hub) {
 
 /** A copy of the garage's tractor in a colour of its own, its wheels turning on two axles. */
 function tractor(color) {
-  const { painted, trim, spec } = vehicleParts('tractor');
-  const root = new THREE.Group();
-  root.add(painted.mesh({ material: flatMaterial(color) }), trim.mesh());
+  const { root, spec } = tractorAtWork(color);
   const axles = [...new Set(spec.wheels.map(w => w.z))].map(z => {
-    const wheel = spec.wheels.find(w => w.z === z);
-    const turning = axle(wheel.radius, wheel.width ?? 0.4, Math.abs(wheel.x), '#e0c46a');
+    const pair = spec.wheels.filter(w => w.z === z).sort((a, b) => a.x - b.x);
+    const [wheel] = pair;
+    const shapes = wheel.shape ? pair.map(w => w.shape) : null;
+    const turning = axle(wheel.radius, wheel.width ?? 0.4, Math.abs(wheel.x), '#e0c46a', shapes);
     turning.pivot.position.set(0, wheel.radius + 0.06, z);
     turning.steers = z < 0;
     root.add(turning.pivot);

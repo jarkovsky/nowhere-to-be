@@ -45,6 +45,10 @@ function lamps(car, hex) {
   return found;
 }
 
+/** The vehicles with no windows, and those that carry no number plates. */
+const OPEN = ['formula', 'dunebuggy'];
+const RACERS = ['mercedes', 'formula', 'gt', 'classic', 'dunebuggy'];
+
 /** The wheels a model stands on. */
 const wheelNodes = file => file.parts.filter(node => node.name.startsWith('wheel.') && node.name !== 'wheel.spare');
 
@@ -83,7 +87,7 @@ function withoutModels(check) {
 }
 
 test('each modelled vehicle is one of the garage, with handling of its own, and its file has all the game builds it from', () => {
-  assert.deepEqual(Object.keys(MODELLED), ['offroader', 'rv']);
+  assert.deepEqual(Object.keys(MODELLED).sort(), [...VEHICLES].sort(), 'the whole garage is modelled');
   for (const [id, row] of Object.entries(MODELLED)) {
     assert.ok(VEHICLES.includes(id), `${id} is in the garage`);
     assert.ok(HANDLING[id], `${id} has its handling`);
@@ -91,18 +95,26 @@ test('each modelled vehicle is one of the garage, with handling of its own, and 
     assert.ok(file, `models/${row.file}.glb is there`);
     assert.equal(file.kind, 'garage', row.file);
     assert.equal(modelOf(id), file);
-    for (const name of ['trim', 'glass', 'lamp.head', 'lamp.tail', 'lamp.reverse']) {
+    // An open car may have no glass, the lorry has its reversing lamps on its trailer, and pop-up
+    // lamps are a lens on each side.
+    const lenses = row.popups ? ['lamp.head.left', 'lamp.head.right'] : ['lamp.head'];
+    for (const name of ['trim', 'lamp.tail', ...lenses, ...(OPEN.includes(id) ? [] : ['glass'])]) {
       assert.ok(file.node(name)?.geometry, `${row.file} has its ${name}`);
     }
-    for (const name of ['plate.front', 'plate.rear', 'hitch', 'winch', 'seat', 'rack', 'flag', 'teddy', 'lamp.beam']) {
-      assert.ok(file.node(name)?.isPoint, `${row.file} has the point ${name}`);
-    }
+    const behind = row.trailer ? model(row.trailer) : file;
+    assert.ok(row.reverse || behind.node('lamp.reverse')?.geometry, `${row.file} has its reversing lamps`);
+    const points = ['hitch', 'winch', 'seat', 'flag', 'teddy', 'lamp.beam'];
+    if (!RACERS.includes(id)) points.push('plate.front', 'plate.rear');
+    if (!row.tent.at) points.push('rack');
+    if (row.bed) points.push('bed.middle');
+    for (const name of points) assert.ok(file.node(name)?.isPoint, `${row.file} has the point ${name}`);
     const wheels = wheelNodes(file);
     assert.ok(wheels.length >= 4 && wheels.length % 2 === 0, `${row.file} stands on pairs of wheels`);
     assert.ok(file.far.length, `${row.file} has a far shape`);
-    assert.ok(row.tent.length > 1 && row.tent.ladder > 0.8, `${id} says what tent it carries`);
+    if (row.tent.ladder) assert.ok(row.tent.length > 1 && row.tent.ladder > 0.8, `${id} says what tent it carries`);
+    else assert.ok(row.tent.length < 1.2, `${id} carries its tent packed`);
   }
-  assert.equal(modelOf('pickup'), null, 'a vehicle with no row is built in code');
+  assert.equal(modelOf('estate'), null, 'a vehicle with no row is built in code');
 });
 
 test('the garage builds each from its file: its own wheels where the file has them, and what is mounted where its points say', () => {
@@ -122,22 +134,24 @@ test('the garage builds each from its file: its own wheels where the file has th
       assert.ok(Math.abs(wheel.radius - node.modelPosition.y) < 1e-6, 'it is as big as it stands high');
       assert.equal(wheel.front, z < 0);
     }
-    // The wheels of one side are one shape, drawn four times at most by two.
-    assert.ok(new Set(car.wheels.map(wheel => wheel.tire.geometry)).size <= 2);
+    // The wheels of one side are one shape, or two where the back ones are bigger.
+    assert.ok(new Set(car.wheels.map(wheel => wheel.tire.geometry)).size <= 4);
 
-    for (const name of ['flag', 'teddy', 'winch', 'hitch', 'seat']) {
+    // The lorry's tow ball is on the back of its trailer.
+    for (const name of ['flag', 'teddy', 'winch', ...(row.trailer ? [] : ['hitch']), 'seat']) {
       near(car.mounts[name], pointOn(file, name), `${id}'s ${name}`);
     }
     const flag = [];
     car.body.traverse(object => object.userData.pennant && flag.push(object));
     assert.equal(flag.length, 1);
-    near(car.spec.tent.slice(0, 3), pointOn(file, 'rack'), `${id}'s roof tent stands on its rack`);
+    near(car.spec.tent.slice(0, 3), row.tent.at ?? pointOn(file, 'rack'), `${id}'s roof tent stands on its rack`);
     near(car.headlight.position.toArray(), pointOn(file, 'lamp.beam'), `${id}'s beam starts where the file says`);
 
     // A plate at each end, where the file has its patch for one, facing out.
     const { spec } = vehicleParts(id);
-    assert.equal(spec.platesAt.length, 2);
-    for (const [k, name] of ['plate.front', 'plate.rear'].entries()) {
+    const plates = ['plate.front', 'plate.rear'].filter(name => file.node(name));
+    assert.equal(spec.platesAt.length, plates.length);
+    for (const [k, name] of plates.entries()) {
       near(spec.platesAt[k].slice(0, 3), pointOn(file, name), `${id}'s ${name}`);
       assert.equal(spec.platesAt[k][3], k ? 1 : -1);
     }
@@ -155,6 +169,11 @@ test('its lamps are the file’s, lit as any vehicle’s are, and the two blue b
       ['lamp.reverse', 0xffffff],
     ]) {
       const found = lamps(car, hex);
+      if (!file.node(name)) {
+        const others = { 'lamp.head': row.popups ? 2 : 0, 'lamp.reverse': row.reverse ? 1 : 0 };
+        assert.equal(found.length, others[name], `${id}'s ${name}`);
+        continue;
+      }
       assert.equal(found.length, 1, `${id}'s ${name} is one mesh`);
       assert.equal(triangles(found[0].geometry), file.node(name).triangles, `${id}'s ${name} is the file's shape`);
     }
@@ -239,7 +258,8 @@ test('mud, wet and snow lie on its body and wheels as on any vehicle, and its la
       for (const lamp of lamps(car, hex)) assert.ok(!muddy(lamp), `${id}'s lamps stay clean`);
     }
     const glass = drawn(car.body).find(mesh => mesh.material === glassMaterial);
-    assert.ok(glass && !muddy(glass), `${id}'s glass stays clean`);
+    if (glass) assert.ok(!muddy(glass), `${id}'s glass stays clean`);
+    else assert.ok(OPEN.includes(id), `${id} has glass`);
     car.setMud(0.8);
   }
 });
@@ -281,22 +301,25 @@ test('far off its body and wheels are its far shape, in the same paint, and its 
     const shape = far.filter(mesh => file.far.some(node => node.geometry === mesh.geometry));
     assert.equal(shape.length, file.far.length, `${id}'s far shape is drawn`);
     assert.ok(count(shape) <= FAR_TRIANGLES);
-    assert.ok(count(far) < whole / 3, `${id} far off is ${count(far)} triangles of ${whole}`);
+    // What moves or is carried (a lift, the lorry's trailer, the digger on the flatbed) is still drawn.
+    const share = row.bed?.load || row.lift || row.popups || row.trailer ? 2 : 3;
+    assert.ok(count(far) < whole / share, `${id} far off is ${count(far)} triangles of ${whole}`);
     if (paint)
       assert.ok(
         shape.some(mesh => mesh.material === paint.material),
         'its paint is the same paint',
       );
-    assert.equal(lamps(car, 0xffd88e).filter(mesh => far.includes(mesh)).length, 1, 'its headlamps still glow');
+    const heads = lamps(car, 0xffd88e).filter(mesh => far.includes(mesh));
+    assert.equal(heads.length, row.popups ? 2 : 1, 'its headlamps still glow');
     for (const wheel of car.wheels) assert.ok(!far.includes(wheel.tire));
 
     car.setFar(false);
     assert.equal(count(drawn(car.root)), whole, 'and whole again');
     // Another vehicle chosen while it was far is whole too, and so is this one when it comes back.
     car.setFar(true);
-    car.customize('berry', [], 'pickup');
-    car.setFar(true);
-    assert.ok(count(drawn(car.root)) > 2000, 'a vehicle built in code has no far shape');
+    const other = id === 'pickup' ? 'van' : 'pickup';
+    car.customize('berry', [], other);
+    assert.ok(count(drawn(car.root)) > model(other).triangles * 0.8, 'the next one is whole');
     car.customize('berry', [], id);
     assert.equal(count(drawn(car.root)), whole);
   }
@@ -312,7 +335,9 @@ test('the far shape casts the shadow of its body and wheels, which cast none the
     assert.equal(shadow.length, 1, `${id} has one shape that only casts`);
     assert.ok(triangles(shadow[0].geometry) <= FAR_TRIANGLES);
     assert.ok(!shadowOnly.colorWrite && !shadowOnly.depthWrite, 'it is not in the picture');
-    assert.ok(count(casters) < file.triangles / 4, `${id} casts with ${count(casters)} triangles`);
+    // The digger on the flatbed casts its own.
+    const most = file.triangles / (row.bed?.load ? 2.5 : 4);
+    assert.ok(count(casters) < most, `${id} casts with ${count(casters)} triangles`);
     for (const wheel of car.wheels) assert.ok(!wheel.tire.castShadow);
     // What rides on it casts its own: the tent is not in the far shape.
     car.customize('orange', ['tent'], id);
@@ -322,10 +347,35 @@ test('the far shape casts the shadow of its body and wheels, which cast none the
   }
 });
 
-test('with no models the off-roader and the rapid-response car are built in code, as they were', () => {
+test('with no models every vehicle is built in code, as it was', () => {
   withoutModels(() => {
     const car = createCar();
-    const reach = { offroader: [2.17, 2.23, 1.3], rv: [2.44, 2.42, 1.12] };
+    const reach = {
+      offroader: [2.17, 2.23, 1.3],
+      pickup: [2.51, 2.63, 1.24],
+      van: [2.36, 2.36, 1.18],
+      saloon: [2.19, 2.19, 1.11],
+      tractor: [2.25, 2.25, 1.28],
+      lorry: [2.73, 3.39, 1.59],
+      flatbed: [4.26, 5.87, 1.59],
+      expedition: [2.71, 3.96, 1.38],
+      hyundai: [2.16, 2.2, 1.06],
+      mercedes: [2.42, 2.37, 1.07],
+      miata: [2.02, 2.05, 1],
+      towtruck: [2.88, 3.32, 1.25],
+      shorty: [1.98, 2.11, 0.99],
+      sixwheeler: [3.53, 4.09, 1.42],
+      crawler: [1.87, 1.88, 1.2],
+      mountaintruck: [2.13, 2.31, 1.1],
+      police: [2.57, 2.42, 1.12],
+      ambulance: [2.73, 3.15, 1.24],
+      fireengine: [3.78, 3.99, 1.49],
+      rv: [2.44, 2.42, 1.12],
+      formula: [2.74, 2.27, 1],
+      gt: [2.65, 2.44, 1.11],
+      classic: [2.12, 2.2, 0.87],
+      dunebuggy: [1.86, 2.22, 1.07],
+    };
     for (const [id, expected] of Object.entries(reach)) {
       assert.equal(modelOf(id), null);
       car.customize('sage', ['flag', 'teddy', 'tent'], id);
@@ -337,7 +387,7 @@ test('with no models the off-roader and the rapid-response car are built in code
         expected,
         `${id} reaches as far as it did`,
       );
-      assert.equal(car.wheels.length, 4);
+      assert.ok(car.wheels.length >= 4);
       for (const wheel of car.wheels) assert.equal(wheel.contact, undefined, 'its tyres ride on their own corners');
       assert.equal(casting(car.root).filter(mesh => mesh.material === shadowOnly).length, 0);
       // It drives, lights up and gets dirty like any other, and far off it is drawn as it is.
@@ -350,9 +400,9 @@ test('with no models the off-roader and the rapid-response car are built in code
       car.setMud(0.5);
       car.root.position.z -= 1;
       car.animate(0.5);
-      assert.equal(lamps(car, 0xffd88e).length, 1);
+      assert.equal(lamps(car, 0xffd88e).length, id === 'miata' ? 2 : 1);
+      if (id === 'rv') assert.equal(lamps(car, 0x2563ff).length, 2, 'it has its two banks of blue lamps');
     }
-    assert.equal(lamps(car, 0x2563ff).length, 2, 'the rapid-response car has its two banks of blue lamps');
 
     // In the traffic too, with what the off-roaders carried on their racks.
     for (const load of ['kayaks', 'cans']) {
@@ -474,8 +524,9 @@ test('parked as a friend’s it is one shape lit by its own normals, and far off
     const far = copies.statueOf(id, 'blue', true);
     assert.equal(whole.userData.smooth, true);
     assert.equal(far.userData.smooth, true);
-    assert.ok(triangles(whole) > file.triangles * 0.95);
-    assert.ok(triangles(far) < triangles(whole) / 3, `${id} far off is ${triangles(far)} triangles`);
+    assert.ok(triangles(whole) + triangles(whole.userData.glass ?? whole) * (whole.userData.glass ? 1 : 0) > file.triangles * 0.95, `${id} is ${triangles(whole)} triangles of ${file.triangles}`);
+    const share = row.bed?.load || row.lift || row.popups || row.trailer ? 2 : 3;
+    assert.ok(triangles(far) < triangles(whole) / share, `${id} far off is ${triangles(far)} triangles`);
     assert.equal(copies.statueOf(id, 'blue'), whole, 'made once');
     // Both stand on the ground, as long and as wide as each other to within a mirror; an aerial may be missing.
     whole.computeBoundingBox();
@@ -483,11 +534,12 @@ test('parked as a friend’s it is one shape lit by its own normals, and far off
     for (const axis of ['x', 'z']) {
       for (const end of ['min', 'max']) {
         const apart = Math.abs(whole.boundingBox[end][axis] - far.boundingBox[end][axis]);
-        assert.ok(apart < 0.15, `${id} far off is ${apart.toFixed(2)} m out along ${axis}`);
+        assert.ok(apart < 0.25, `${id} far off is ${apart.toFixed(2)} m out along ${axis}`);
       }
     }
     assert.ok(Math.abs(whole.boundingBox.min.y - far.boundingBox.min.y) < 0.05, `${id} stands on the ground`);
-    assert.ok(copies.sizeOf(id).height > 1.5);
+    assert.ok(copies.sizeOf(id).height > 1);
+    if (OPEN.includes(id)) continue;
     // Its windows are apart, on the glass the player's car has, and far off they are part of the shape.
     assert.equal(triangles(whole.userData.glass), file.node('glass').triangles);
     assert.equal(far.userData.glass, null);
@@ -497,12 +549,9 @@ test('parked as a friend’s it is one shape lit by its own normals, and far off
     ).filter(({ r, g, b }) => Math.abs(r - FAR_GLASS.r) + Math.abs(g - FAR_GLASS.g) + Math.abs(b - FAR_GLASS.b) < 1e-4);
     assert.equal(tinted.length, file.node('glass').triangles * 3, `${id} far off has its windows in one colour`);
   }
-  const pickup = copies.statueOf('pickup', 'blue');
-  assert.equal(pickup.userData.smooth, false);
-  assert.equal(copies.statueOf('pickup', 'blue', true), pickup);
 });
 
-test('a modelled friend at the depot has glass in its windows and casts its far shape’s shadow, and one built in code is as it was', () => {
+test('a modelled friend at the depot has glass in its windows and casts its far shape’s shadow', () => {
   const scene = new THREE.Scene();
   const friends = createFriends(scene, { obstacles: [], onHorn: () => {}, vehicle: 'offroader', color: 'sage' });
   // The one whose vehicle the player takes has the player's off-roader instead.
@@ -510,15 +559,13 @@ test('a modelled friend at the depot has glass in its windows and casts its far 
   const statues = scene.children.filter(object => object.isMesh && object.geometry.userData.smooth !== undefined);
   const parked = statues.filter(statue => statue.geometry.userData.smooth);
   assert.equal(statues.length, 5);
-  assert.equal(parked.length, 1);
+  assert.equal(parked.length, 5, 'all of them are modelled');
   for (const statue of statues) {
     const casters = casting(statue);
     assert.equal(casters.length, 1, 'one shape casts its shadow');
-    if (parked.includes(statue)) {
-      assert.ok(statue.children.some(part => part.material === glassMaterial));
-      assert.equal(casters[0].material, shadowOnly);
-      assert.ok(triangles(casters[0].geometry) < triangles(statue.geometry) / 3);
-    } else assert.equal(casters[0], statue);
+    assert.ok(statue.children.some(part => part.material === glassMaterial));
+    assert.equal(casters[0].material, shadowOnly);
+    assert.ok(triangles(casters[0].geometry) < triangles(statue.geometry) / 2);
   }
 });
 

@@ -113,7 +113,7 @@ test('the flatbed and the expedition truck take the paint on their cabs only', (
     const car = createCar();
     car.customize('blue', [], vehicle);
     const painted = [];
-    car.body.traverse(object => {
+    car.body.traverseVisible(object => {
       if (object.isMesh && object.material.vertexColors && object.material.color.getHexString() !== 'ffffff')
         painted.push(object);
     });
@@ -430,29 +430,29 @@ test("the extra fittings of the second look don't change how far any vehicle rea
   // The reach ahead of its middle, behind it and half its width, to the nearest centimetre.
   const reach = {
     offroader: [2.13, 2.34, 1.3],
-    pickup: [2.51, 2.63, 1.24],
-    van: [2.36, 2.36, 1.18],
-    saloon: [2.19, 2.19, 1.11],
-    tractor: [2.25, 2.25, 1.28],
-    lorry: [2.73, 3.39, 1.59],
-    flatbed: [4.26, 5.87, 1.59],
-    expedition: [2.71, 3.96, 1.38],
-    hyundai: [2.16, 2.2, 1.06],
-    mercedes: [2.42, 2.37, 1.07],
-    miata: [2.02, 2.05, 1],
-    towtruck: [2.88, 3.32, 1.25],
-    shorty: [1.98, 2.11, 0.99],
-    sixwheeler: [3.53, 4.09, 1.42],
-    crawler: [1.87, 1.88, 1.2],
-    mountaintruck: [2.13, 2.31, 1.1],
-    police: [2.57, 2.42, 1.12],
-    ambulance: [2.73, 3.15, 1.24],
-    fireengine: [3.78, 3.99, 1.49],
+    pickup: [2.53, 2.67, 1.24],
+    van: [2.35, 2.32, 1.28],
+    saloon: [2.18, 2.3, 1.1],
+    tractor: [1.92, 2.57, 1.27],
+    lorry: [2.79, 3.07, 1.55],
+    hyundai: [2.12, 2.12, 1.06],
+    mercedes: [2.38, 2.41, 1.1],
+    miata: [2.02, 2.08, 0.95],
+    flatbed: [4.15, 5.87, 1.59],
+    expedition: [2.53, 4.16, 1.31],
+    towtruck: [2.86, 3.32, 1.25],
+    shorty: [1.96, 2.16, 1],
+    sixwheeler: [3.81, 3.71, 1.39],
+    crawler: [2.04, 2.06, 1.21],
+    mountaintruck: [2.23, 2.42, 1.14],
+    police: [2.61, 2.47, 1.13],
+    ambulance: [2.91, 3.05, 1.27],
+    fireengine: [3.37, 4.4, 1.51],
     rv: [2.5, 2.47, 1.13],
-    formula: [2.74, 2.27, 1],
-    gt: [2.65, 2.44, 1.11],
-    classic: [2.12, 2.2, 0.87],
-    dunebuggy: [1.86, 2.22, 1.07],
+    formula: [2.67, 2.34, 1],
+    gt: [2.4, 2.51, 1.02],
+    classic: [2.06, 2.23, 0.88],
+    dunebuggy: [1.92, 2.07, 1.07],
   };
   for (const [vehicle, expected] of Object.entries(reach)) {
     const car = createCar({ mud: false, headlight: false });

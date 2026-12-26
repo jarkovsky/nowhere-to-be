@@ -133,7 +133,8 @@ def build(m):
     m.point('lamp.beam', (0, 1.66, 0.8))
     m.point('seat', (-0.27, -0.28, 0.6))
     m.point('rack', (0, -0.27, ROOF + 0.04))
-    m.point('flag', (-0.4, CAGE, 0.86))
+    # A quarter of the way up the rail from the tail to the hoop, so its pennant clears what is carried behind.
+    m.point('flag', (-(0.4 + (WIDE - 0.4) / 4), CAGE + (HOOP - CAGE) / 4, 0.84 + (SIDES + 0.04 - 0.82) / 4))
     m.point('teddy', (0.27, -0.24, FLOOR + 0.15))
 
 
