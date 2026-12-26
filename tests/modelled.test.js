@@ -8,7 +8,16 @@ import { COLORS, VEHICLES } from '../src/core/journal.js';
 import { settleWheels } from '../src/core/suspension.js';
 import { CAR_COLORS, createCar, vehicleParts } from '../src/vehicles/car.js';
 import { createCopies } from '../src/vehicles/copies.js';
-import { FAR_GLASS, MODELLED, glassMaterial, modelOf, satinMaterial, useModels } from '../src/vehicles/modelled.js';
+import {
+  FAR_GLASS,
+  hasFarPanes,
+  FLASHERS,
+  MODELLED,
+  glassMaterial,
+  modelOf,
+  satinMaterial,
+  useModels,
+} from '../src/vehicles/modelled.js';
 import { createFriends } from '../src/vehicles/friends.js';
 import { createVehicle, offRoader, rapidResponse } from '../src/vehicles/traffic.js';
 import { baseColorAt } from '../src/world/build.js';
@@ -44,6 +53,9 @@ function lamps(car, hex) {
   car.body.traverse(object => object.isMesh && object.material.emissive?.getHex() === hex && found.push(object));
   return found;
 }
+
+/** What the first responders' lamps flash with, blue or red. */
+const FLASHING = Object.values(FLASHERS).map(({ lit }) => new THREE.Color(lit).getHex());
 
 /** The vehicles with no windows, and those that carry no number plates. */
 const OPEN = ['formula', 'dunebuggy'];
@@ -93,7 +105,7 @@ test('each modelled vehicle is one of the garage, with handling of its own, and 
     assert.ok(HANDLING[id], `${id} has its handling`);
     const file = model(row.file);
     assert.ok(file, `models/${row.file}.glb is there`);
-    assert.equal(file.kind, 'garage', row.file);
+    assert.ok(['garage', 'livery'].includes(file.kind), row.file);
     assert.equal(modelOf(id), file);
     // An open car may have no glass, the lorry has its reversing lamps on its trailer, and pop-up
     // lamps are a lens on each side.
@@ -183,7 +195,7 @@ test('its lamps are the file’s, lit as any vehicle’s are, and the two blue b
     car.setLights(1, true, true);
     assert.ok(head.material.emissiveIntensity > day * 3, 'the headlamps come on at night');
 
-    const blue = lamps(car, 0x2563ff);
+    const blue = drawn(car.body).filter(mesh => FLASHING.includes(mesh.material.emissive?.getHex()));
     if (!file.node('lamp.blue.a')) {
       assert.equal(blue.length, 0, `${id} has no blue lamps`);
       continue;
@@ -251,10 +263,10 @@ test('mud, wet and snow lie on its body and wheels as on any vehicle, and its la
     car.customize('orange', [], id);
     const muddy = mesh => 'MUDDY' in (mesh.material.defines ?? {});
     for (const wheel of car.wheels) assert.ok(muddy(wheel.tire), `${id}'s tyres take the mud`);
-    const body = drawn(car.body).filter(mesh => triangles(mesh.geometry) > 1500);
+    const body = drawn(car.body).filter(mesh => triangles(mesh.geometry) > 1500 && mesh.material !== glassMaterial);
     assert.ok(body.length >= 1);
     for (const mesh of body) assert.ok(muddy(mesh), `${id}'s body takes the mud`);
-    for (const hex of [0xffd88e, 0xff3a1c, 0xffffff, 0x2563ff]) {
+    for (const hex of [0xffd88e, 0xff3a1c, 0xffffff, ...FLASHING]) {
       for (const lamp of lamps(car, hex)) assert.ok(!muddy(lamp), `${id}'s lamps stay clean`);
     }
     const glass = drawn(car.body).find(mesh => mesh.material === glassMaterial);
@@ -551,7 +563,10 @@ test('parked as a friend’s it is one shape lit by its own normals, and far off
     const tinted = Array.from({ length: color.count }, (_, i) =>
       new THREE.Color().fromBufferAttribute(color, i),
     ).filter(({ r, g, b }) => Math.abs(r - FAR_GLASS.r) + Math.abs(g - FAR_GLASS.g) + Math.abs(b - FAR_GLASS.b) < 1e-4);
-    assert.equal(tinted.length, file.node('glass').triangles * 3, `${id} far off has its windows in one colour`);
+    // One with its windows painted on already gets no panes on top of them.
+    const own = file.far.reduce((sum, node) => sum + node.triangles, 0);
+    if (hasFarPanes(file)) assert.ok(triangles(far) < own + 1350, `${id} far off is ${triangles(far)} triangles`);
+    else assert.equal(tinted.length, file.node('glass').triangles * 3, `${id} far off has its windows in one colour`);
   }
 });
 

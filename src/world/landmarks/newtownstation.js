@@ -53,13 +53,45 @@ function worldKit(parts, fine, glow) {
   return { box, windows };
 }
 
+/** From how far off the responders parked at a base are drawn as their far shapes. */
+const WHOLE_WITHIN = 90;
+
 /**
- * Bakes a responder into `parts` with its headlamps and its blue lenses, unlit, each the
- * size the traveller's are (see createVehicle), and returns the lenses a little bigger, for when
- * they flash (see baseanswer.js).
+ * The responders parked at a base, `row` of { model, x, y, z, heading }, as one thing to add to
+ * the scene: whole near to, and from further off their far shapes, a twentieth of the triangles.
+ * Any without a far shape (one built in code) goes into `parts` with the rest of the base instead.
  */
-function parkedResponder(parts, model, at) {
-  bakeCar(parts, model, at);
+function parkedResponders(parts, row) {
+  if (!row.every(({ model }) => model.far)) {
+    for (const { model, ...at } of row) bakeCar(parts, model, at);
+    return null;
+  }
+  const middle = new THREE.Vector3();
+  for (const at of row) middle.addScaledVector(at, 1 / row.length);
+  const [near, far] = [new PartsBuilder(), new PartsBuilder()];
+  for (const { model, x, y, z, heading } of row) {
+    const at = { x: x - middle.x, y: y - middle.y, z: z - middle.z };
+    bakeCar(near, model, { ...at, heading });
+    // It has its colours, shaded already, and goes in as it is.
+    far.parts.push(model.far.clone().rotateY(heading).translate(at.x, at.y, at.z));
+  }
+  far.smooth = near.smooth;
+  const shown = new THREE.LOD();
+  shown.position.copy(middle);
+  shown.addLevel(near.mesh(), 0);
+  shown.addLevel(far.mesh(), WHOLE_WITHIN, 0.05);
+  shown.levels[1].object.visible = false;
+  // The one not drawn is left alone each frame, so both have their place from the start.
+  shown.updateMatrixWorld(true);
+  return shown;
+}
+
+/**
+ * Bakes the headlamps and the blue lenses of a responder parked for good into `parts`, unlit,
+ * each the size the traveller's are (see createVehicle), and returns the lenses a little bigger,
+ * for when they flash (see baseanswer.js).
+ */
+function lensesOf(parts, model, at) {
   const matrix = new THREE.Matrix4().compose(
     new THREE.Vector3(at.x, at.y, at.z),
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), at.heading),
@@ -160,7 +192,10 @@ function policeStation(kit, parts, obstacles, random) {
     width: 1.95,
     rotation: 0,
   });
-  const lenses = row.cars.flatMap(c => parkedResponder(parts, policeCar(), { x: c.x, y: LEVEL, z: c.z, heading: 0 }));
+  const cars = row.cars.map(({ x, z }) => ({ model: policeCar(), x, y: LEVEL, z, heading: 0 }));
+  const shown = parkedResponders(parts, cars);
+  if (shown) kit.group.add(shown);
+  const lenses = cars.flatMap(({ model, ...at }) => lensesOf(parts, model, at));
   obstacles.push(...row.solids.map(o => ({ ...o, halfZ: o.halfZ + 0.1, z: o.z - 0.1 })));
   // An officer by the door, facing the yard, who walks out to a police car parked up in the bay
   // and waves, and the lamp under the canopy over the door.
@@ -285,9 +320,10 @@ function hospital(kit, parts, fine, obstacles, random) {
     width: 2.4,
     rotation: 0,
   });
-  kit.answers.ambulance.scene.lenses = row.cars.flatMap(c =>
-    parkedResponder(parts, ambulance(), { x: c.x, y: LEVEL, z: c.z, heading: Math.PI / 2 }),
-  );
+  const responders = row.cars.map(({ x, z }) => ({ model: ambulance(), x, y: LEVEL, z, heading: Math.PI / 2 }));
+  const shown = parkedResponders(parts, responders);
+  if (shown) kit.group.add(shown);
+  kit.answers.ambulance.scene.lenses = responders.flatMap(({ model, ...at }) => lensesOf(parts, model, at));
   obstacles.push(...row.solids.map(o => ({ ...o, halfX: o.halfX + 0.1, x: o.x - 0.1 })));
   const cars = parkedRow({
     x0: visitors.x0,

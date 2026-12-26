@@ -480,7 +480,17 @@ def cut(solid, cutter, colour=None, operation='DIFFERENCE'):
     modifier.solver = 'EXACT'
     modifier.material_mode = 'INDEX'
     modifier.object = tool
-    result = bpy.data.meshes.new_from_object(target.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    # On a body with much printed on it the solver now and then gives up and hands back a scrap;
+    # its slower, more careful ways are for those.
+    for careful in (None, 'use_hole_tolerant', 'use_self'):
+        if careful:
+            setattr(modifier, careful, True)
+        result = bpy.data.meshes.new_from_object(target.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        if len(result.polygons) > len(target.data.polygons) / 4 or operation == 'INTERSECT':
+            break
+        bpy.data.meshes.remove(result)
+    else:
+        raise ValueError('a cut left next to nothing')
     solid.clear()
     solid.from_mesh(result)
     for made in (target, tool):
@@ -537,6 +547,11 @@ def settled(solid):
         rows.append((places[first:] + places[:first], face, first))
     for _, face, first in sorted(rows, key=lambda row: row[0]):
         corners = [new[vert] for vert in face.verts]
+        # Two faces back to back on the same corners are a fold of no thickness, and neither is kept.
+        folded = made.faces.get(corners)
+        if folded:
+            made.faces.remove(folded)
+            continue
         made.faces.new(corners[first:] + corners[:first]).material_index = face.material_index
     data = bpy.data.meshes.new('settled')
     made.to_mesh(data)

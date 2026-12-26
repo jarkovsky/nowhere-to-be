@@ -164,6 +164,22 @@ export function farPanes(glass) {
   return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(out, 3));
 }
 
+const glazed = new WeakMap();
+
+/** Whether the far shape of a file has windows of its own already, painted FAR_GLASS, and needs no panes laid on it. */
+export function hasFarPanes(file) {
+  if (!glazed.has(file)) {
+    const { r, g, b } = FAR_GLASS;
+    const isPane = (value, i, base) =>
+      i % 3 === 0 && Math.abs(value - r) + Math.abs(base[i + 1] - g) + Math.abs(base[i + 2] - b) < 1e-4;
+    glazed.set(
+      file,
+      file.far.some(node => node.base.some(isPane)),
+    );
+  }
+  return glazed.get(file);
+}
+
 /** Where a node stands on a garage vehicle: as in its model, lifted clear of the ground under the origin. */
 const placeOf = node => new THREE.Matrix4().makeTranslation(0, STAND, 0).multiply(node.modelMatrix);
 
@@ -267,7 +283,22 @@ function lampsOf(node) {
 }
 
 /**
- * The lenses in the shape of one bank of blue lamps, as [x, y, z, width, height, depth, bank]
+ * The two colours a first responder's flashing lamps come in: the lens while it is out, what it
+ * glows with at the top of a flash, and the soft glow round it.
+ */
+export const FLASHERS = {
+  blue: { lens: '#28449a', lit: '#2563ff', halo: '#4a7dff' },
+  red: { lens: '#a3261f', lit: '#ff2414', halo: '#ff5b46' },
+};
+
+/** Which of the two colours a bank of flashing lamps has in the file: that of its first corner. */
+function flasherOf(shape) {
+  const color = shape.attributes.color;
+  return color && color.getX(0) > color.getZ(0) ? 'red' : 'blue';
+}
+
+/**
+ * The lenses in the shape of one bank of flashing lamps, as [x, y, z, width, height, depth, bank]
  * each (see lens in car.js): the pieces of it that do not touch one another.
  */
 function lensesOf(shape, bank) {
@@ -426,7 +457,7 @@ function trailerOf(name, hitch) {
  * `shape`, the `glass` as a shape of its own, `beam` (where the headlamps' beam starts),
  * `platesAt` (each number plate as [x, y, z, out], `out` -1 facing forward and 1 back), the
  * `seat` among the mounts (the driver's, for a camera inside), `blueShapes` (the lenses of each
- * bank of blue lamps) and `far(paint)`, which makes its far shape as one shape, its body in
+ * bank of flashing lamps), `flashers` (the colour of each bank, see FLASHERS) and `far(paint)`, which makes its far shape as one shape, its body in
  * the colour `paint`. A `coat` is bodywork in a colour of its own whatever the paint.
  */
 export function modelled(id, painted, trim, cargo, paint = null) {
@@ -451,7 +482,11 @@ export function modelled(id, painted, trim, cargo, paint = null) {
   });
   const banks = ['lamp.blue.a', 'lamp.blue.b'].map(name => shapeOf(found.node(name)));
   const blue = banks.every(Boolean)
-    ? { blue: banks.flatMap((shape, bank) => lensesOf(shape, bank)), blueShapes: banks }
+    ? {
+        blue: banks.flatMap((shape, bank) => lensesOf(shape, bank)),
+        blueShapes: banks,
+        flashers: banks.map(flasherOf),
+      }
     : {};
   const [rackX, rackY, rackZ] = row.tent.at ?? pointOf(found, 'rack');
   const coat =
@@ -476,6 +511,8 @@ export function modelled(id, painted, trim, cargo, paint = null) {
     reverseLights: lampsOf(found.node('lamp.reverse')) ?? row.reverse ?? null,
     beam: pointOf(found, 'lamp.beam'),
     glass: shapeOf(found.node('glass')),
+    /** Whether its far shape has its windows painted on already. */
+    farGlazed: hasFarPanes(found),
     mounts: {
       flag: pointOf(found, 'flag'),
       teddy: pointOf(found, 'teddy'),

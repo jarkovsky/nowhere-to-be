@@ -51,10 +51,10 @@ def fit_spare(m, at, radius, width, rim, tyre_like=None, rim_like=None):
 
 def make(kind, build, source, paintable=True):
     """Builds a vehicle and writes its model file beside its script (or where the command line
-    says). `kind` is 'garage' for a vehicle the player drives and 'traffic' for one only ever
-    seen on the roads (see ../../README.md for what each may take); `build(m)` describes the
-    vehicle; `source` is the script's own `__file__`. A vehicle in a livery of its own is not
-    `paintable`: it has no painted part."""
+    says). `kind` is 'garage' for a vehicle the player drives, 'livery' for one of those with
+    words painted on it and 'traffic' for one only ever seen on the roads (see ../../README.md
+    for what each may take); `build(m)` describes the vehicle; `source` is the script's own
+    `__file__`. A vehicle in a livery of its own is not `paintable`: it has no painted part."""
     started = time.time()
     start()
     PALETTE.clear()

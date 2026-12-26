@@ -11,7 +11,16 @@ import { shadowOnly } from '../world/shadows.js';
 import { createLoadSpot } from './loads.js';
 import { createBikes } from './bikes.js';
 import { classic, dunebuggy, formula, gt, racingWheel } from './racers.js';
-import { cradleOf, glassMaterial, modelOf, modelled, modelledWheel, satinMaterial, satinPaint } from './modelled.js';
+import {
+  FLASHERS,
+  cradleOf,
+  glassMaterial,
+  modelOf,
+  modelled,
+  modelledWheel,
+  satinMaterial,
+  satinPaint,
+} from './modelled.js';
 import { planOf } from './plan.js';
 import { LAYER } from './shell.js';
 import { SUV_WHEELS, buildSuv, onSuv } from './suv.js';
@@ -496,14 +505,14 @@ function lorryCab(painted, trim, frontWheel) {
 
 /** The colours of the first responders' liveries, which the garage's paints don't change. */
 const LIVERY = {
-  silver: '#c3c7c6',
-  police: '#2a56a8',
-  fluo: '#d6e83c',
-  sulphur: '#f6d83c',
-  green: '#25883f',
+  silver: '#c6cacb',
+  police: '#1f5fae',
+  fluo: '#dcea2a',
+  sulphur: '#f3ea22',
+  green: '#08875a',
   lime: '#d2ea3c',
-  signal: '#e0532c',
-  life: '#2f62bc',
+  signal: '#d8301f',
+  life: '#1d57a8',
   red: '#c0281f',
   white: '#f1f0ea',
   alloy: '#bdc1c0',
@@ -2967,7 +2976,7 @@ const VEHICLE_BUILDERS = {
 
   rv(painted, trim) {
     // The rapid-response car of the Czech emergency service, which brings the doctor to meet the
-    // ambulance: the same SUV as the police car's (see suv.js), in sulphur yellow with green
+    // ambulance: the same SUV as the police car's (see suv.js), in lemon yellow with green
     // chequers along its sides and across its back, a red-orange line over them, green chevrons
     // on the bonnet and the blue star of life on the front doors, the bonnet and the back, under a
     // light bar with blue lenses all the way across. Its paint is its own (`livery`) too.
@@ -3117,7 +3126,7 @@ const VEHICLE_BUILDERS = {
   },
 
   ambulance(painted, trim) {
-    // An ambulance of the Czech emergency service, a high-roofed van of today in sulphur yellow:
+    // An ambulance of the Czech emergency service, a high-roofed van of today in lemon yellow:
     // two rows of green and fluorescent yellow-green chequers along its lower sides and across its
     // back, red-orange chevrons on the back doors and on the front of the bonnet, a red-orange band
     // round the edge of the roof, the blue star of life on the sides and the back, black bumpers
@@ -3814,6 +3823,8 @@ const BLUE_GLOW = 1.4;
 const BLUE_FADE = 4;
 const BLUE_HALO = 3.6;
 const BLUE_HALO_DAY = 0.35;
+/** The glow is held to lie this much nearer the camera than its lamp, in metres, so that the panel a lamp is set in doesn't cut it in half. */
+const BLUE_HALO_AHEAD = 0.6;
 
 /** A soft round spot, white and fading out from its middle, for the glow round a lit lamp. */
 let haloTexture = null;
@@ -3831,6 +3842,22 @@ function haloSpot() {
   haloTexture.magFilter = haloTexture.minFilter = THREE.LinearFilter;
   haloTexture.needsUpdate = true;
   return haloTexture;
+}
+
+/** Has points drawn as big and where they are, but hidden only by what is `BLUE_HALO_AHEAD` in front of them. */
+function drawnAhead(material) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.haloAhead = { value: BLUE_HALO_AHEAD };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float haloAhead;')
+      .replace(
+        '#include <project_vertex>',
+        /* glsl */ `#include <project_vertex>
+        vec4 nearer = projectionMatrix * vec4( mvPosition.xy, min( mvPosition.z + haloAhead, -0.2 ), 1.0 );
+        gl_Position.z = nearer.z / nearer.w * gl_Position.w;`,
+      );
+  };
+  return material;
 }
 
 /**
@@ -3970,15 +3997,12 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   const beaconLens = new THREE.MeshLambertMaterial({ color: '#d58a32', emissive: '#ffae42', emissiveIntensity: 0 });
   const beaconGlow = new THREE.MeshLambertMaterial({ color: '#d58a32', emissive: '#ffb84d', emissiveIntensity: 0 });
 
-  // The first responders' blue lamps, in two banks that flash by turns, dark blue while they're
-  // out and a deep bright blue at the top of a flash, and the glow round each lit one.
-  const blueMaterials = [0, 1].map(
-    () => new THREE.MeshLambertMaterial({ color: '#28375f', emissive: '#2563ff', emissiveIntensity: 0 }),
-  );
-  const blueHalos = [0, 1].map(
-    () =>
+  // The first responders' flashing lamps, in two banks that take turns, each blue or red (see
+  // `tintFlashers`), and the glow round each lit one.
+  const blueMaterials = [0, 1].map(() => new THREE.MeshLambertMaterial({ emissiveIntensity: 0 }));
+  const blueHalos = [0, 1].map(() =>
+    drawnAhead(
       new THREE.PointsMaterial({
-        color: '#4a7dff',
         map: haloSpot(),
         size: BLUE_HALO,
         transparent: true,
@@ -3988,7 +4012,17 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
         depthWrite: false,
         fog: false,
       }),
+    ),
   );
+  /** Gives the two banks the colours of the vehicle that is out, blue unless it says otherwise. */
+  function tintFlashers(colours = ['blue', 'blue']) {
+    colours.forEach((colour, bank) => {
+      const { lens, lit, halo } = FLASHERS[colour];
+      blueMaterials[bank].color.set(lens);
+      blueMaterials[bank].emissive.set(lit);
+      blueHalos[bank].color.set(halo);
+    });
+  }
 
   // The lamps, and the glass with them, as what stays clean of the mud.
   const lampMaterials = [
@@ -4306,7 +4340,8 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       rainbow = color === 'rainbow' && !current.spec.livery;
       if (current.spec.livery) paint.color.set('#ffffff');
       else if (!rainbow) paint.color.set(CAR_COLORS[color] ?? CAR_COLORS.orange);
-      if (!current.blue.length) car.setBlue(false);
+      if (current.blue.length) tintFlashers(current.spec.flashers);
+      else car.setBlue(false);
       const withTent = chosen.includes('tent');
       for (const v of Object.values(vehicles)) {
         v.tent.root.visible = withTent && v === current;

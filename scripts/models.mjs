@@ -29,6 +29,8 @@ const ROOT = resolve(dirname(here), '..');
 export const BUDGETS = {
   // A vehicle from the garage, which the player drives and sees closest.
   garage: { triangles: 12000, bytes: 450e3 },
+  // One of those whose words and signs are painted on it as triangles: the first responders.
+  livery: { triangles: 30000, bytes: 1150e3, wheel: 1300 },
   // A vehicle only ever seen in traffic.
   traffic: { triangles: 7000, bytes: 300e3 },
   // A works or farm machine.
@@ -37,7 +39,7 @@ export const BUDGETS = {
   // Anything else small, the swatch among them.
   prop: { triangles: 3000, bytes: 150e3 },
 };
-/** The most the far shape may take, and one wheel. */
+/** The most the far shape may take, and one wheel unless its kind says otherwise. */
 export const FAR_TRIANGLES = 1500;
 export const WHEEL_TRIANGLES = 700;
 

@@ -15,8 +15,8 @@ NAME = re.compile(r'^[a-z0-9]+(\.[a-z0-9]+)*$')
 def export(kind, source):
     """Checks the scene against the contract and writes it as a .glb beside the script that
     built it. `kind` says what the model is, which sets its budget (see ../README.md): 'garage',
-    'traffic', 'machine', 'animal' or 'prop'. `source` is the script's own `__file__`. The
-    generator can name another file to write after `--` on the command line."""
+    'livery', 'traffic', 'machine', 'animal' or 'prop'. `source` is the script's own `__file__`.
+    The generator can name another file to write after `--` on the command line."""
     scene = bpy.context.scene
     after = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     path = after[0] if after else os.path.splitext(os.path.abspath(source))[0] + '.glb'

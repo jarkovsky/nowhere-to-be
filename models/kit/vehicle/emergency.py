@@ -17,8 +17,8 @@ from .wheel import SHADOW, facing_left, tyre, wheel
 
 __all__ = [
     'CHROME', 'GLASS', 'PLASTIC', 'ROUND', 'arm_mirror', 'axle', 'beacon_bar', 'blocks', 'camper',
-    'canoe', 'capped_wheel', 'chequers_across', 'clean', 'disc', 'drum', 'fit_capped_wheels',
-    'grown', 'ladder', 'pane', 'panel_van', 'plain_lamp', 'pointed_star', 'push_bar', 'road_wheels',
+    'canoe', 'capped_wheel', 'clean', 'disc', 'drum', 'fit_capped_wheels',
+    'grown', 'ladder', 'pane', 'panel_van', 'plain_lamp', 'push_bar', 'road_wheels',
     'shutter', 'slanted',
 ]
 
@@ -60,41 +60,6 @@ def blocks(solid, pieces, frame, origin, depth=0.003, both=True):
     return solid
 
 
-def chequers_across(solid, y, rows, columns, colours, start=0):
-    """Paints chequers on an upright end of a straight panel, the flat face at `y`: `rows` are the
-    heights and `columns` the places across the vehicle of the lines between them, which are cut
-    in first (the rows all round the panel, the columns into the end alone). The blocks take
-    `colours` by turns. Blocks cut in one by one would meet at their corners and leave the panel
-    open there."""
-
-    def on_end(face):
-        return abs(face.normal.y) > 0.99 and abs(face.calc_center_median().y - y) < 1e-3
-
-    slice_at(solid, 2, rows)
-    slice_at(solid, 0, columns, on_end)
-    numbers = [ink(colour) for colour in colours]
-    columns = sorted(columns)
-    for face in solid.faces:
-        if not on_end(face):
-            continue
-        at = face.calc_center_median()
-        row = sum(1 for z in rows if z < at.z) - 1
-        column = sum(1 for x in columns if x < at.x) - 1
-        if 0 <= row < len(rows) - 1 and 0 <= column < len(columns) - 1:
-            face.material_index = numbers[(row + column + start) % len(numbers)]
-    return solid
-
-
-def pointed_star(points, outer, inner, turn=0.0):
-    """The outline of a star of `points` points reaching `outer`, with its notches at `inner`."""
-    outline = []
-    for k in range(points * 2):
-        a = turn + math.pi * k / points
-        r = inner if k % 2 else outer
-        outline.append((math.cos(a) * r, math.sin(a) * r))
-    return outline
-
-
 def disc(radius, sides=16):
     """The outline of a disc, as a polygon of `sides` sides."""
     return [(math.cos(2 * math.pi * k / sides) * radius, math.sin(2 * math.pi * k / sides) * radius) for k in range(sides)]
@@ -103,7 +68,8 @@ def disc(radius, sides=16):
 def beacon_bar(m, at, half, depth=0.27, height=0.1, middle=DARK, lens=BLUE, feet=0.62, drop=0.02, pieces=2):
     """A light bar across a roof, its foot's middle `at`: a dark foot and ends, a middle piece of
     its own colour and a blue lens either side of it. The lenses are the two banks that flash
-    by turns, `lamp.blue.a` on the left and `lamp.blue.b` on the right. `feet` is how far out its
+    by turns, `lamp.blue.a` on the left and `lamp.blue.b` on the right; `lens` is their colour, or
+    a pair of colours, the left one's first. `feet` is how far out its
     clamps stand, as a share of `half`, and `drop` how far they reach down to the roof. `pieces`
     is how finely its edges are rounded."""
     x, y, z = at
@@ -118,8 +84,9 @@ def beacon_bar(m, at, half, depth=0.27, height=0.1, middle=DARK, lens=BLUE, feet
         soften(core, 0.018, pieces)
     m.add('trim', core)
     wide = half * 0.84 - 0.04
-    for side, name in ((-1, 'lamp.blue.a'), (1, 'lamp.blue.b')):
-        bank = box((wide, depth, height), (x + side * (half * 0.16 + wide / 2), y, z + 0.03 + height / 2), lens)
+    left, right = (lens, lens) if isinstance(lens, str) else lens
+    for side, name, tint in ((-1, 'lamp.blue.a', left), (1, 'lamp.blue.b', right)):
+        bank = box((wide, depth, height), (x + side * (half * 0.16 + wide / 2), y, z + 0.03 + height / 2), tint)
         if not m.far:
             soften(bank, 0.028, pieces)
         m.add(name, bank)

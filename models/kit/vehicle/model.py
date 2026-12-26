@@ -16,6 +16,7 @@ from mathutils.bvhtree import BVHTree
 from ..scene import add_copy, add_mesh, add_point, model_matrix
 from ..surface import _set_shade, _shade_of
 from ..surface import paint as paint_node
+from .skin import without_slivers
 from .solids import PALETTE, crisp, join
 
 __all__ = ['Model']
@@ -59,6 +60,8 @@ class Model:
         self.points = {}
         #: Everything that shades what is near it, as one solid.
         self.shadow = bmesh.new()
+        #: The smooth skins the body was printed on (see .skin), whose light it takes.
+        self.skins = []
         #: How many edges were found that do not join exactly two faces: a closed solid has none.
         self.open = 0
 
@@ -182,7 +185,7 @@ def _hung(node, place, parent):
     return node
 
 
-def _node(part, solid):
+def _node(part, solid, skins=()):
     """A solid as a node of the model, in its own frame: triangles, smooth but for its creases, with normals that
     keep a panel flat and let its rounded edges carry the turn, and its colours."""
     solid = _ordered(solid)
@@ -217,6 +220,8 @@ def _node(part, solid):
         loose = [vert for vert in solid.verts if not vert.link_edges]
         if loose:
             bmesh.ops.delete(solid, geom=loose, context='VERTS')
+    if skins:
+        without_slivers(solid, 1e-9)
     # The export refuses a part that is not closed; say where, which it cannot.
     for edge in solid.edges:
         if len(edge.link_faces) != 2:
@@ -231,8 +236,26 @@ def _node(part, solid):
     weigh.mode = 'FACE_AREA'
     with bpy.context.temp_override(object=node, active_object=node, selected_objects=[node]):
         bpy.ops.object.modifier_apply(modifier=weigh.name)
+    if skins:
+        _as_smooth(mesh, skins)
     paint_node(node, PALETTE)
     return node
+
+
+def _as_smooth(mesh, skins):
+    """Gives the faces that lie on a smooth skin the skin's own normals, so that they are lit as it is."""
+    normals = [corner.vector.copy() for corner in mesh.corner_normals]
+    for face in mesh.polygons:
+        for skin in skins:
+            middle = skin.normal(face.center, 0.03)
+            if middle is None or middle.dot(face.normal) < 0.86:
+                continue
+            for index in face.loop_indices:
+                way = skin.normal(mesh.vertices[mesh.loops[index].vertex_index].co)
+                if way is not None and way.dot(face.normal) > 0.7:
+                    normals[index] = way
+            break
+    mesh.normals_split_custom_set(normals)
 
 
 def _looks(count):
@@ -345,7 +368,7 @@ def write(model, far=None):
         if part not in nodes:
             above = model.parents.get(part)
             above = made(above) if above else None
-            node = add_copy(part, made(model.borrowed[part]), (0, 0, 0)) if part in model.borrowed else _node(part, parts[part])
+            node = add_copy(part, made(model.borrowed[part]), (0, 0, 0)) if part in model.borrowed else _node(part, parts[part], model.skins + (far.skins if far else []))
             nodes[part] = _hung(node, model.places.get(part, Matrix.Identity(4)), above)
         return nodes[part]
 

@@ -88,13 +88,14 @@ would flicker: leave 3 mm between them, or cut the face.
 
 The file also says what kind of thing it is, which sets its budget:
 
-| Kind                                           | Triangles drawn near            | File   |
-| ---------------------------------------------- | ------------------------------- | ------ |
-| `garage`: a vehicle the player drives          | 12,000 at most, 9,000 is better | 450 kB |
-| `traffic`: a vehicle only ever seen in traffic | 7,000                           | 300 kB |
-| `machine`: a works or farm machine             | 10,000                          | 400 kB |
-| `animal`                                       | 2,500                           | 100 kB |
-| `prop`: anything else small                    | 3,000                           | 150 kB |
+| Kind                                              | Triangles drawn near            | File     |
+| ------------------------------------------------- | ------------------------------- | -------- |
+| `garage`: a vehicle the player drives             | 12,000 at most, 9,000 is better | 450 kB   |
+| `livery`: a first responder, its signs painted on | 30,000 at most                  | 1,150 kB |
+| `traffic`: a vehicle only ever seen in traffic    | 7,000                           | 300 kB   |
+| `machine`: a works or farm machine                | 10,000                          | 400 kB   |
+| `animal`                                          | 2,500                           | 100 kB   |
+| `prop`: anything else small                       | 3,000                           | 150 kB   |
 
 One wheel takes 700 triangles at most, and the far shape 1,500 on top of the rest. The vehicles
 built in code take 3,200 to 8,200 triangles. Spend triangles where the eye goes: the outline,

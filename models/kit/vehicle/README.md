@@ -6,9 +6,9 @@ solids, their colours, the shade, the far shape, the checks and the export. Read
 [`models/README.md`](../../README.md) first for what a model file holds and how it is built;
 this page is what you need to write a vehicle.
 
-`models/offroader.py` and `models/rv.py` are two finished vehicles. The first is a plain body
-with many fittings, the second a shaped body in a livery. A short whole script is
-[further down](#a-whole-script).
+`models/offroader.py` and `models/ambulance.py` are two finished vehicles. The first is a plain
+body of panels with many fittings, the second a rounded body made as [a smooth skin](#a-body-as-a-smooth-skin),
+in a livery. A short whole script is [further down](#a-whole-script).
 
 ## How a vehicle is described
 
@@ -63,6 +63,28 @@ two ends of the edge. A model with such an edge is refused. Then run `npm run mo
 `npm run check -- file.<name>` and `npm test`: two faces of different colours within 2 mm of
 the same plane are a fault (they flicker), so stand a fitting 3 mm or more proud of what it
 lies on, or sink it in.
+
+## A body as a smooth skin
+
+A rounded car of today is not a box with soft edges, and panels do not make it. Its body is one
+**skin**, drawn through curves (`skin.py`; `suv.py` and `models/ambulance.py` use it):
+
+1. **Choose one real vehicle** and find photographs of it taken square from the side, the front
+   and the back. Read its measurements off them, in metres: the wheelbase is the scale. The
+   photographs stay out of the repository, and no maker's badge goes on the model.
+2. **Lay belts round it**, from the sill up: each a line of points `(x, y, z)` on the right half,
+   from the middle of the nose to the middle of the tail. `shell()` joins them into a cage with a
+   lid on top, and the body is the smooth surface that cage pulls into shape. A belt marked
+   sharp makes a fold.
+3. **Look at it bare**, in one colour, from where the photographs were taken, before anything is
+   printed on it. If the bare shape does not look like the car, no livery will help.
+4. **Print on it**: `print()`, `seam()` and `region()` take an outline as it is seen from the side,
+   the front, the back or the top. Do all the flat printing first, then cut the `arches()`, and only then
+   `sink()` or `glaze()` the windows and the grille and `lift()` the lamps and trims. What wraps round a
+   corner is drawn in two views and found with `corner()`.
+
+Add each skin to `m.skins`: its faces are then lit as the fine smooth surface, not as the few
+flat triangles that stand for it. `thinned()` makes the far shape.
 
 ## A whole script
 
@@ -167,19 +189,19 @@ make('traffic', build, __file__)
 `m.add(part, solid)` puts a solid into the part of that name. Each part becomes one node of the
 file.
 
-| Part                         | What goes in it                                                                                                                                                                                                   |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `painted`                    | The panels that take the paint. A vehicle in a livery of its own has none: say `make(..., paintable=False)` and what the script adds to `painted` joins `trim`.                                                   |
-| `trim`                       | Everything with a colour of its own: bumpers, arches, grille, underside, mirrors, racks, the housings of lamps.                                                                                                   |
-| `glass`                      | The windows. Dark, and solid: nothing shows through.                                                                                                                                                              |
-| `lamp.head`                  | The lit faces of the head lamps, and of spot lamps.                                                                                                                                                               |
-| `lamp.tail`                  | The lit faces of the tail lamps.                                                                                                                                                                                  |
-| `lamp.reverse`               | The lit faces of the reversing lamps.                                                                                                                                                                             |
-| `lamp.amber`                 | Beacons and indicators that the game lights.                                                                                                                                                                      |
-| `lamp.blue.a`, `lamp.blue.b` | Blue lamps, in two banks that flash by turns. On a light bar the left lens is `a` and the right `b`; small lamps elsewhere are shared out so that each end of the vehicle shows both (see the grille in `rv.py`). |
-| `cargo`                      | Luggage on a rack, which the game can leave off.                                                                                                                                                                  |
-| `wheel.fl`, `wheel.fr`, …    | Made by `fit_wheels`: front, middle (`ml`, `mr`) and rear, left and right. Each node's origin is the middle of the wheel. `wheel.spare` is made by `fit_spare`.                                                   |
-| `far`, `far.painted`         | Made by the kit from the second run of `build`.                                                                                                                                                                   |
+| Part                         | What goes in it                                                                                                                                                                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `painted`                    | The panels that take the paint. A vehicle in a livery of its own has none: say `make(..., paintable=False)` and what the script adds to `painted` joins `trim`.                                                                                                              |
+| `trim`                       | Everything with a colour of its own: bumpers, arches, grille, underside, mirrors, racks, the housings of lamps.                                                                                                                                                              |
+| `glass`                      | The windows. Dark, and solid: nothing shows through.                                                                                                                                                                                                                         |
+| `lamp.head`                  | The lit faces of the head lamps, and of spot lamps.                                                                                                                                                                                                                          |
+| `lamp.tail`                  | The lit faces of the tail lamps.                                                                                                                                                                                                                                             |
+| `lamp.reverse`               | The lit faces of the reversing lamps.                                                                                                                                                                                                                                        |
+| `lamp.amber`                 | Beacons and indicators that the game lights.                                                                                                                                                                                                                                 |
+| `lamp.blue.a`, `lamp.blue.b` | Flashing lamps, in two banks that take turns. Each bank is all blue or all red, and the game lights it in its colour. On a light bar the left lens is `a` and the right `b`; small lamps elsewhere are shared out so that each end of the vehicle shows both (see `suv.py`). |
+| `cargo`                      | Luggage on a rack, which the game can leave off.                                                                                                                                                                                                                             |
+| `wheel.fl`, `wheel.fr`, …    | Made by `fit_wheels`: front, middle (`ml`, `mr`) and rear, left and right. Each node's origin is the middle of the wheel. `wheel.spare` is made by `fit_spare`.                                                                                                              |
+| `far`, `far.painted`         | Made by the kit from the second run of `build`.                                                                                                                                                                                                                              |
 
 Only the lit face of a lamp goes in a `lamp.` part; its housing is `trim`. The kit's lamps do
 this by themselves.
@@ -229,7 +251,7 @@ left out.
 
 | Function                                                                       | What it does                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `make(kind, build, source, paintable=True)`                                    | Builds the vehicle and writes its file. `kind` is `'garage'` or `'traffic'`; `source` is `__file__`.                                                                                                                                                                                                                                                                                         |
+| `make(kind, build, source, paintable=True)`                                    | Builds the vehicle and writes its file. `kind` is `'garage'`, `'livery'` or `'traffic'`; `source` is `__file__`.                                                                                                                                                                                                                                                                             |
 | `m.far`                                                                        | True on the second run of `build`, for the far shape.                                                                                                                                                                                                                                                                                                                                        |
 | `m.add(part, solid, sharper=40, casts=True)`                                   | Adds a solid to a part. Edges sharper than `sharper` degrees shade as creases; the rest shade smooth. A thin piece lying on a panel (a stripe, a badge) is added with `casts=False`, so that it does not darken the panel round it.                                                                                                                                                          |
 | `m.stand(part, solid, at, sharper=40, like=None, turn=(0, 0, 0), parent=None)` | A part with a place of its own, which the game turns: the solid is made round the origin and stands `at`, turned by `turn` degrees about X, Y and Z. With `like`, the name of a part already standing, it shares that part's mesh and `solid` is `None`. With `parent`, the name of a standing part, it hangs from that and moves with it, and `at` and `turn` are in that part's own frame. |
@@ -326,18 +348,19 @@ an arch and a window's edge.
 | `dict(lugs=14, depth=0.035, land=0.56, bulge=True, shoulder=0.06)`     | An off-road tyre: `lugs` blocks round the tread, `depth` deep, each `land` of the way to the next. The outline shows them. |
 | `dict(tread='road', grooves=2, sides=20, shoulder=0.03, groove=0.012)` | A road tyre: a smooth tread with dark grooves running round it. For cars, vans and lorries.                                |
 
-| `rim_like`                                                                         | What it gives                                                |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `dict(style='steel', colour, windows=8, dish=0.085, hub=0.1, sunk=0.04, slot=0.4)` | A pressed steel wheel: a deep dish with a ring of windows.   |
-| `dict(style='spoked', colour, spokes=5, twin=True, dish=0.07, hub=0.07)`           | An alloy wheel: spokes over a dark dish, single or in pairs. |
+| `rim_like`                                                                         | What it gives                                                                     |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `dict(style='steel', colour, windows=8, dish=0.085, hub=0.1, sunk=0.04, slot=0.4)` | A pressed steel wheel: a deep dish with a ring of windows.                        |
+| `dict(style='spoked', colour, spokes=5, twin=True, dish=0.07, hub=0.07)`           | An alloy wheel: spokes over a dark dish, single or in pairs.                      |
+| `dict(style='alloy', colour, spokes=5)`                                            | A broad-armed alloy wheel of today, with forked spokes and the brake behind them. |
 
 `radius` is how high the middle of the wheel stands: the tyre rests on the ground on its lowest
-corner. `width` is the tyre's, `rim` the radius of the rim. One wheel may take 700 triangles;
-the choices above stay inside that.
+corner. `width` is the tyre's, `rim` the radius of the rim. One wheel may take 700 triangles,
+and all but `'alloy'` stay inside that; it is for the first responders, whose wheels may take 1,300.
 
 ## The families' helpers
 
-Six more files hold what a family of vehicles shares. They are not part of
+More files hold what a family of vehicles shares, and `skin.py` makes [a body as a smooth skin](#a-body-as-a-smooth-skin). They are not part of
 `from kit.vehicle import *`: a script asks for the one it wants, as in
 `from kit.vehicle.lorries import *`. Each function says in its own note what it makes and what its
 numbers are. Look here before you write a cab, a load bed or an unusual wheel, and add to these
@@ -349,6 +372,8 @@ different things in different files, so when you take from two, name what you ta
 | `fourbyfour.py` | Four-wheel-drive vehicles: the ladder frame and axles, separate wings, load beds, tube frames, what an expedition carries.                                                                   | `armycar`, `crawler`, `dunebuggy`, `expedition`, `mountaintruck`, `shorty`, `sixwheeler`               |
 | `cars.py`       | Road and racing cars: hub-capped and wire wheels, road tyres, fittings that ride on a shaped body, round bodies, open cars' seats and people, wings, seams over a rounded shoulder, stripes. | `classic`, `convertible`, `gt`, `racingcar`, `rallycar`, `roadster`, `saloon`                          |
 | `emergency.py`  | Emergency vehicles and vans: light bars, liveries of blocks and chequers, roller shutters, and three whole builders: `camper`, `panel_van` and `canoe`.                                      | `ambulance`, `campervan`, `canoecamper`, `deliveryvan`, `fireengine`, `police`, `postvan`, `van`       |
+| `suv.py`        | The family SUV of the police and the rescue service, whole but for its livery: `suv(m, colour, livery, lenses, guard)`.                                                                      | `police`, `rv`                                                                                         |
+| `livery.py`     | What a livery is made of: words (`word`), the star of life, a crest's rays, and `on_side` for what must read the right way on both sides.                                                    | `ambulance`, `police`, `rv`                                                                            |
 | `lorries.py`    | Lorries and buses: twinned wheels, the cab over the front wheels, the frame and all that hangs on it, the body of a bus.                                                                     | `bus`, `countrybus`, `lorry`, `lorrytrailer`, `oldcoach`, `racingtransporter`, `tanker`, `timberlorry` |
 | `odd.py`        | Tractor, racing and motorcycle wheels, mudguards, bodies drawn as a row of cross-sections, wings, balls for figures.                                                                         | `formula`, `haytrailer`, `sidecar`, `tractor`                                                          |
 | `pickups.py`    | Pickups and small lorries: the load bed and what lines it, roll bars, the front of a truck of the fifties (`old_front`), a plain cab over the wheels (`cab_over`), bales, churns.            | `farmpickup`, `flatbed`, `haypickup`, `horsebox`, `pickup`, `recoverytruck`, `towtruck`                |
@@ -364,5 +389,7 @@ ride on a panel and are sliced with it, rounded edges on small fittings.
   the sides or the top need.
 - A slice that crosses a window, a groove or a livery line cuts that too. Keep slices clear of
   them where you can.
+- On a skin, lay large plain blocks before small letters, and keep outlines from almost touching:
+  each parts the faces under it, and near misses leave slivers.
 - Leave out of the far shape whatever is smaller than a hand.
 - `m.triangles()` gives the count of each part so far.

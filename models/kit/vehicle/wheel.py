@@ -10,7 +10,7 @@ import bmesh
 from .solids import closed, ink, join, lathe, paint, prism, turn
 
 __all__ = [
-    'GROOVE', 'RUBBER', 'SHADOW', 'TREAD', 'facing_left', 'road_tyre', 'spoked_rim', 'steel_rim',
+    'GROOVE', 'RUBBER', 'SHADOW', 'TREAD', 'alloy_rim', 'facing_left', 'road_tyre', 'spoked_rim', 'steel_rim',
     'tyre', 'wheel',
 ]
 
@@ -203,10 +203,42 @@ def spoked_rim(rim, width, colour, spokes=5, twin=True, dish=0.07, hub=0.07, seg
     return solid
 
 
+def alloy_rim(rim, width, colour, spokes=5, segments=24, dark='#2b3033'):
+    """A present-day alloy wheel: a bright lip, and `spokes` broad arms that fork on their way out to
+    it, flush with its face at the lip and sunk at the hub, over a dark drum with the brake in it."""
+    lip = width / 2 - 0.02
+    back = lip - 0.11
+    solid = lathe(
+        [(0, back - 0.02), (rim - 0.01, back - 0.02), (rim + 0.014, lip - 0.004), (rim + 0.004, lip + 0.006), (rim - 0.012, lip + 0.002), (rim - 0.022, lip - 0.03), (rim - 0.026, back), (0, back)],
+        segments,
+        dark,
+    )
+    paint(solid, colour, lambda at: at.x > lip - 0.02)
+    join(solid, lathe([(0, back - 0.01), (0.15, back - 0.01), (0.15, back + 0.02), (0, back + 0.02)], 20, '#7f8688'))
+    reach, hub = rim - 0.014, 0.062
+    face = lip - 0.004
+    # An arm seen face on, half of it: its edge from the hub to the lip, and the notch where it forks.
+    fork = math.pi / spokes
+    for k in range(spokes):
+        for way in (1, -1):
+            outer = [(way * 0.002, 0.045), (way * 0.030, 0.055), (way * 0.034, 0.12), (way * math.sin(fork * 0.60) * reach, math.cos(fork * 0.60) * reach), (way * math.sin(fork * 0.36) * reach, math.cos(fork * 0.36) * reach), (way * 0.002, 0.115)]
+            arm = prism(outer, back, face, colour)
+            for vert in arm.verts:
+                away = math.hypot(vert.co.y, vert.co.z)
+                if vert.co.x > back + 1e-4:
+                    vert.co.x = face - 0.022 * (1 - away / reach) - (0.0 if away > 0.1 else 0.004)
+                else:
+                    vert.co.x = face - 0.045
+            join(solid, turn(arm, 'X', 360 * k / spokes))
+    join(solid, lathe([(0, back), (hub, back), (hub, face - 0.02), (hub * 0.55, face - 0.012), (0, face - 0.012)], 15, colour))
+    join(solid, lathe([(0, back), (hub * 0.5, back), (hub * 0.46, face - 0.006), (0, face - 0.006)], 12, dark))
+    return solid
+
+
 def wheel(radius, width, rim, tyre_like=None, rim_like=None, plain=False):
     """A whole wheel. `tyre_like` and `rim_like` are the choices handed on to the tyre and to
     the rim: `tread` 'lugs' (see `tyre`) or 'road' (see `road_tyre`) and the rest for the tyre,
-    `style` 'steel' or 'spoked', `colour` and the rest for the rim. `plain` gives the far
+    `style` 'steel', 'spoked' or 'alloy', `colour` and the rest for the rim. `plain` gives the far
     shape."""
     tyre_like = dict(tyre_like or {})
     rim_like = dict(rim_like or {})
@@ -218,7 +250,7 @@ def wheel(radius, width, rim, tyre_like=None, rim_like=None, plain=False):
         join(solid, lathe([(0, 0), (rim, 0), (rim, width / 2 + 0.01), (0, width / 2 + 0.01)], 8, colour))
         return solid
     solid = (road_tyre if tread == 'road' else tyre)(radius, width, rim, **tyre_like)
-    return join(solid, (steel_rim if style == 'steel' else spoked_rim)(rim, width, colour, **rim_like))
+    return join(solid, {'steel': steel_rim, 'spoked': spoked_rim, 'alloy': alloy_rim}[style](rim, width, colour, **rim_like))
 
 
 def facing_left(solid):
