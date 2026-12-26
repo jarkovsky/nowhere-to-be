@@ -206,8 +206,22 @@ function buildPortal(parts, obstacles) {
     parts.box(5, 11.5, depth, STONE, at(side * (span + 2.5), 4.75, depth / 2));
     parts.box(3, 7, 1.6, STONE, at(side * (span + 6.4), 2.5, 0.4, { ry: mouth.ry - side * 0.55 }));
     walls.push(
-      { ...local(side * (span + 2.5), depth / 2), halfX: 2.7, halfZ: depth / 2 + 0.2, rotation: mouth.ry, radius: 0 },
-      { ...local(side * (span + 6.4), 0.4), halfX: 1.7, halfZ: 1, rotation: mouth.ry - side * 0.55, radius: 0 },
+      {
+        ...local(side * (span + 2.5), depth / 2),
+        halfX: 2.7,
+        halfZ: depth / 2 + 0.2,
+        rotation: mouth.ry,
+        radius: 0,
+        tall: 10,
+      },
+      {
+        ...local(side * (span + 6.4), 0.4),
+        halfX: 1.7,
+        halfZ: 1,
+        rotation: mouth.ry - side * 0.55,
+        radius: 0,
+        tall: 6,
+      },
     );
   }
   parts.box(span * 2, 4.6, depth, STONE, at(0, 8.2, depth / 2));

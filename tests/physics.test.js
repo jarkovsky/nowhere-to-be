@@ -174,7 +174,9 @@ test('a long lorry driven at a slant between posts too close for it is never lef
       assert.ok(car.speed < -1, `heading ${heading}, steer ${steer}: it backs away, at ${car.speed.toFixed(1)} m/s`);
     }
   }
-  assert.ok(caught >= 4, `the posts held it ${caught} times`);
+  // Turned along the posts steadily it finds the way it fits through more often than it did, when
+  // each post it glanced off swung it round at once; some slants still leave it held.
+  assert.ok(caught >= 2, `the posts held it ${caught} times`);
 });
 
 test('something put down on top of the car is pushed out of step by step, not held in', () => {

@@ -135,7 +135,7 @@ function yard(parts, glow, frame) {
   [BLUE, RED, '#d9a73a'].forEach((paint, k) => {
     parts.add(new THREE.CylinderGeometry(0.3, 0.3, 0.92, 10), paint, at(-7.1 + (k % 2) * 0.66, 0.46, -6.5 + k * 0.55));
   });
-  solids.push({ ...local(-6.8, -6.2), radius: 0.95 });
+  solids.push({ ...local(-6.8, -5.95), radius: 0.95 });
   // The air stand: a post with a dial and a hose looped on a hook, by the workshop wall.
   const [sx, sz] = [-5.1, -4.7];
   parts.box(0.14, 1.2, 0.14, IRON, at(sx, 0.6, sz));

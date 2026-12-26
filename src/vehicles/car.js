@@ -12,6 +12,7 @@ import { createLoadSpot } from './loads.js';
 import { createBikes } from './bikes.js';
 import { classic, dunebuggy, formula, gt, racingWheel } from './racers.js';
 import { cradleOf, glassMaterial, modelOf, modelled, modelledWheel, satinMaterial, satinPaint } from './modelled.js';
+import { planOf } from './plan.js';
 import { LAYER } from './shell.js';
 import { SUV_WHEELS, buildSuv, onSuv } from './suv.js';
 
@@ -4106,6 +4107,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     if (monitor) shell.add(monitor.yaw);
     // Measured before it goes on the car, so where the car is doesn't come into it.
     const reach = sizeOf(shell, spec);
+    const drawn = planOf(shell, spec.wheels, reach);
     // Nor do the glows round the lamps come into it.
     shell.add(lampGlow(spec.headlamps, -1, headGlow), lampGlow(spec.brakeLights, 1, tailGlow, 1.4));
     // The winch and the tow ball are fixed to every vehicle but stay out of its size, which the
@@ -4159,6 +4161,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       monitor,
       load,
       size: reach,
+      plan: drawn,
     });
   }
 
@@ -4282,6 +4285,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       car.spec = current.spec;
       car.mounts = current.spec.mounts;
       car.size = current.size;
+      car.plan = current.plan;
       car.trailer = current.trailer;
       car.load = current.load;
       car.monitor = current.monitor;

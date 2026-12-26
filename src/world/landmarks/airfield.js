@@ -185,7 +185,7 @@ export function buildAirfield(scene, obstacles) {
   }
   parts.add(new THREE.CylinderGeometry(2.9, 2.9, 0.3, 8), '#c8432f', { x: tx, y: ty + 12.15, z: tz });
   parts.add(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 6), '#5d5f5a', { x: tx, y: ty + 12.9, z: tz });
-  obstacles.push({ x: tx, z: tz, radius: 4.4 });
+  obstacles.push({ x: tx, z: tz, halfX: 3.6, halfZ: 3.1, rotation: 0, radius: 0, tall: 12.3 });
 
   // Edge lights along the runway, green at its ends.
   const lit = new THREE.MeshLambertMaterial({ color: '#f4f1df', emissive: '#fff2c0', emissiveIntensity: 0.1 });

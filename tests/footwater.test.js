@@ -426,12 +426,14 @@ test('flat out at the tunnel walls from inside, and at its portals and wings fro
         heading: headingOf(aim.x - start.x, aim.z - start.z),
       });
       let deepest = -Infinity;
+      let entered = false;
       go({ forward: true }, 8, ({ state }) => {
         const at = inTunnel(state.x, state.z);
+        // Met with a corner, the edge of the mouth lets the car round it and in: from then on it is
+        // driving through the tunnel, and out of the far end, not into this face.
+        if (Math.abs(at.across) <= 3.5 && -end * at.d > -23.4) entered = true;
         // How far on towards the face, as a distance along the line from the middle (the face is at -23.4).
-        // One that glances off the face into the bore drives on through it, and out on to the open road beyond.
-        const along = -end * at.d;
-        if (Math.abs(at.across) > 3.5 && along < 23.4) deepest = Math.max(deepest, along);
+        if (!entered && Math.abs(at.across) > 3.5) deepest = Math.max(deepest, -end * at.d);
       });
       assert.ok(deepest < -23.3, `end ${end}, ${across} m out got to ${deepest.toFixed(1)} m (the face is at -23.4)`);
     }

@@ -244,8 +244,9 @@ export function stepChassis(chassis, state, handling, layout, dt, sample) {
     pushing[i] = squeezed[i] >= -down && stiff * squeezed[i] + damp * closing + GRAVITY > 0;
     if (pushing[i]) pressed++;
   }
-  const squat = clamp(handling.squat * (state.ahead ?? 0), -TRAVEL.pitch, TRAVEL.pitch);
-  const lean = clamp(-handling.lean * (state.aside ?? 0), -TRAVEL.roll, TRAVEL.roll);
+  // What the car runs into rocks it as speeding up, slowing and cornering do (`joltAhead`, `joltAside`).
+  const squat = clamp(handling.squat * ((state.ahead ?? 0) + (state.joltAhead ?? 0)), -TRAVEL.pitch, TRAVEL.pitch);
+  const lean = clamp(-handling.lean * ((state.aside ?? 0) + (state.joltAside ?? 0)), -TRAVEL.roll, TRAVEL.roll);
   // A spring that would be pulling by the end of the step has let go during it: it is left out
   // and the step worked out again, at most once for each wheel.
   for (let round = 0; round <= 4; round++) {

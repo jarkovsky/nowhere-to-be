@@ -204,7 +204,7 @@ function buildCamp(scene, obstacles) {
 
   scene.add(parts.mesh());
   obstacles.push(
-    { x: tent.x, z: tent.z, radius: 2.4 },
+    { x: tent.x, z: tent.z, halfX: 1.8, halfZ: 2.2, rotation: CAMP.heading + 0.9, radius: 0.1 },
     { x: fireSpot.x, z: fireSpot.z, radius: 1.6 },
     { x: wood.x, z: wood.z, radius: 0.9 },
     { x: lanternSpot.x, z: lanternSpot.z, radius: 0.2 },
@@ -276,6 +276,8 @@ function buildCabin(scene, obstacles) {
   scene.add(parts.mesh());
   obstacles.push(
     { ...local(0, 0), halfX: 4.8, halfZ: 4.8, rotation: CABIN.rotation, radius: 0 },
+    // For the camera, the cabin is only as tall as its ridge along the middle of it.
+    { ...local(0, 0), halfX: 0.8, halfZ: 4.4, rotation: CABIN.rotation, radius: 0, tall: ridge },
     { ...local(0, 5.8), halfX: 3.6, halfZ: 1.2, rotation: CABIN.rotation, radius: 0 },
   );
 

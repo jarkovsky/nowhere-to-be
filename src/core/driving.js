@@ -11,7 +11,8 @@
 // In the air nothing drives, brakes or steers it, and it goes on as it was going until it lands;
 // what it lands on, or runs into, takes away the speed it had into it and leaves the rest.
 import { angleDelta, clamp, damp, lerp, smoothstep } from './math.js';
-import { mayTouch, penetration } from './collision.js';
+import { mayTouch } from './collision.js';
+import { footprintFor, touching } from './footprint.js';
 import { DEFAULT_HANDLING } from './handling.js';
 
 export const CAR = {
@@ -175,9 +176,11 @@ const BANK = [0.5, 0.9];
 const HOLD = 1.5;
 
 /**
- * The car's footprint for bumping into things: circles of `radius` at `offsets`, how far each is
+ * The car's body for bumping into things: circles of `radius` at `offsets`, how far each is
  * ahead of the car's middle, the farthest of them `reach` from it. The default is that of the
- * offroader the game starts with.
+ * offroader the game starts with. The car itself bumps into things with the footprint that goes
+ * with these (see footprint.js): its body as it is drawn, where it was given one, and otherwise the
+ * shape the circles make.
  */
 export const DEFAULT_BODY = {
   radius: CAR.bodyRadius,
@@ -210,10 +213,71 @@ const PASSES = 4;
 /** Left further than this into something once the pushes are done, in metres, the car is wedged. */
 const WEDGED = 0.02;
 
-/** How far a push can move the car in one step before every moving collider is tried, in metres. */
+/** How far a push can move the car in one step before what stands about it is looked for again, in metres. */
 const SHOVE = 2;
-// The moving colliders near enough to the car to be bumped into this step.
-const nearbyDynamic = [];
+// What stands near enough to the car to be bumped into this step, and where it was looked for.
+const within = [];
+const looked = { x: 0, z: 0 };
+// How the car stands in one of them (see touching in footprint.js).
+const hit = { nx: 0, nz: 0, depth: 0, along: 0, round: 0, sx: 0, sz: 0, sdepth: 0 };
+// The way out of it for the car and how far, as its own shape or as a car with round ends.
+const out = { x: 0, z: 0, depth: 0, round: 0 };
+/**
+ * How squarely the car meets something, from sliding along it (0) to straight into it (1), as the
+ * share of its speed that goes into it: glancing off below `from`, square on over `to`. Standing
+ * against a wall, a rail or a fence it stays there, however it meets it; but against something
+ * it slides round (see standsIn) it only stays if that is squarer than `held`: less square, it
+ * comes round it.
+ */
+const GLANCE = { from: 0.55, to: 0.85, held: 0.97 };
+/** How much of the speed it hits something with it loses along it too, rubbing on it: glancing off, and square on. */
+const RUB = { glancing: 0.05, square: 0.6 };
+/**
+ * Glancing off something, the car is turned along it: most of the way in `time` seconds of leaning
+ * on it, and never faster than `rate` radians a second, so that it comes round steadily.
+ */
+const ALONG = { time: 0.25, rate: 1.6 };
+/**
+ * What it runs into rocks the body on its springs, as braking and cornering do: for each m/s it
+ * loses along itself, or is pushed aside, the springs feel this many m/s² (`along`, `across`), no
+ * more than `most`, fading at `fade` a second.
+ */
+const KNOCK = { along: 2.5, across: 1.5, most: 14, fade: 5 };
+
+/**
+ * How far the car, its footprint at (x, z) facing the heading whose sine and cosine are `sin` and
+ * `cos`, stands in the obstacle (0 if it doesn't), filling in `out`. A wall, a fence or the side
+ * of another vehicle is met by the car's own shape, square corners and all. A trunk, a post or the
+ * end of a wall is met as by a car with round ends, which slides round it and on its way, where
+ * its own corner would stop it dead: its corner may brush through the edge of one for a moment.
+ */
+function standsIn(footprint, x, z, sin, cos, obstacle) {
+  if (!touching(footprint, x, z, sin, cos, obstacle, hit)) return 0;
+  const { round } = hit;
+  const wayX = lerp(hit.nx, hit.sx, round);
+  const wayZ = lerp(hit.nz, hit.sz, round);
+  const length = Math.hypot(wayX, wayZ);
+  out.x = wayX / length;
+  out.z = wayZ / length;
+  out.depth = Math.max(0, lerp(hit.depth, hit.sdepth, round));
+  out.round = round;
+  return out.depth;
+}
+
+/** Finds what the car, its footprint reaching `reach` metres from (x, z), could bump into there (see `within`). */
+function lookAbout(world, x, z, reach, y, climb) {
+  within.length = 0;
+  looked.x = x;
+  looked.z = z;
+  // A rock it can climb is driven over.
+  const solid = obstacle => obstacle.climb === undefined || obstacle.climb > climb;
+  for (const obstacle of world.obstacles.near(x, z, reach, y)) {
+    if (solid(obstacle) && mayTouch(obstacle, x, z, reach)) within.push(obstacle);
+  }
+  for (const obstacle of world.dynamic ?? []) {
+    if (solid(obstacle) && mayTouch(obstacle, x, z, reach)) within.push(obstacle);
+  }
+}
 
 /** Front-wheel angle: plenty of lock when slow, gentle at speed. */
 export function steerAngle(steering, speed, handling = DEFAULT_HANDLING) {
@@ -250,7 +314,8 @@ export function createCarState(spawn) {
 /**
  * A car standing still on the ground: not turning, in first gear, the engine ticking over; not
  * rising or falling (`vy`, m/s), all of its speed over the ground rather than up or down a hill
- * (`overAhead` and `overAside`, the share of its speed along itself and across that is), its
+ * (`overAhead` and `overAside`, the share of its speed along itself and across that is), not
+ * rocked by anything it ran into (`joltAhead` and `joltAside`, m/s², as `ahead` and `aside`), its
  * wheels firmly down (`frontContact` and `backContact`, from 0 in the air to 1), its underside
  * resting on nothing (`beached`), and no time in the air (`air`, seconds, and `flying`). `pace`,
  * the speed the ground lets it go at, is worked out afresh at its first step, and nothing shakes
@@ -261,6 +326,8 @@ function still() {
     yawRate: 0,
     ahead: 0,
     aside: 0,
+    joltAhead: 0,
+    joltAside: 0,
     gear: 0,
     rpm: IDLE,
     throttle: 0,
@@ -723,90 +790,85 @@ export function stepDriving(state, input, dt, world) {
   state.impact = state.landing > THUD ? state.landing : 0;
   state.landing = 0;
 
-  // Of the moving colliders, only those within reach of the car's circles can be bumped into,
-  // unless pushes move the car further than SHOVE, when they are all tried.
-  const fromX = x;
-  const fromZ = z;
-  const { radius, offsets, reach: farthest } = state.body ?? DEFAULT_BODY;
-  const dynamic = world.dynamic ?? [];
-  nearbyDynamic.length = 0;
-  for (const obstacle of dynamic) {
-    if (mayTouch(obstacle, x, z, farthest + radius + SHOVE)) nearbyDynamic.push(obstacle);
-  }
-  let cx = 0;
-  let cz = 0;
-  let offset = 0;
-  let turningAlong = true;
+  // What it could bump into is looked for once, about where it is going, as far out as its
+  // footprint reaches and a little further for the pushes; and again only if they move it far.
+  const body = state.body ?? DEFAULT_BODY;
+  const { radius, offsets } = body;
+  const footprint = footprintFor(body);
+  const about = footprint.reach + SHOVE;
+  lookAbout(world, x, z, about, state.y, car.climb);
+  const hitX = state.vx;
+  const hitZ = state.vz;
+  let hsin = Math.sin(state.heading);
+  let hcos = Math.cos(state.heading);
+  let turned = false;
   let pushed = false;
   /**
-   * Pushes the circle at (cx, cz), `offset` ahead of the car's middle, out of the obstacle, taking
-   * away the speed it hit it with. Hit off its middle, the car is turned a little, and while
-   * `turningAlong`, it is turned along what it only glanced off. A rock it can climb is driven over.
+   * Pushes the car out of the obstacle, which takes away the speed it hit it with and rubs off a
+   * little more. Hit off its middle, the car is turned a little; and glancing off, or leaning
+   * on something it can slide off, it is turned along that, steadily, once a step.
    */
   const resolve = obstacle => {
-    if (obstacle.climb !== undefined && obstacle.climb <= car.climb) return;
-    const hit = penetration(cx, cz, radius, obstacle);
-    if (!hit) return;
+    if (!standsIn(footprint, x, z, hsin, hcos, obstacle)) return;
     pushed = true;
-    // The circle goes with the car, so the next obstacle is tried where it is now.
-    x += hit.nx * hit.depth;
-    z += hit.nz * hit.depth;
-    cx += hit.nx * hit.depth;
-    cz += hit.nz * hit.depth;
-    const into = state.vx * hit.nx + state.vz * hit.nz;
-    if (into < 0) {
-      state.impact = Math.max(state.impact, -into);
-      const speed = Math.hypot(state.vx, state.vz);
-      const glancing = speed > 0.5 && -into / speed < 0.7;
-      // Cancel the velocity into the obstacle. Glancing contact slides
-      // along it and turns the car parallel; head-on contact stops it.
-      state.vx -= hit.nx * into * 1.1;
-      state.vz -= hit.nz * into * 1.1;
-      const tangent = Math.hypot(state.vx, state.vz);
-      const keep = tangent > 1e-6 ? Math.max(0, tangent + (glancing ? 0.05 : 0.6) * into) / tangent : 0;
-      state.vx *= keep;
-      state.vz *= keep;
-      // A knock to one end pushes that end aside: the push across the car, times how far along it lands.
-      const across = -into * (hit.nx * Math.cos(state.heading) - hit.nz * Math.sin(state.heading));
-      state.yawRate = clamp(state.yawRate - (0.5 * offset * across) / turning, -1, 1);
-      if (glancing && turningAlong) {
-        const along = Math.atan2(-state.vx * Math.sign(forward || 1), -state.vz * Math.sign(forward || 1));
-        state.heading += angleDelta(state.heading, along) * 0.2;
-      }
+    x += out.x * out.depth;
+    z += out.z * out.depth;
+    const into = state.vx * out.x + state.vz * out.z;
+    if (into >= 0) return;
+    state.impact = Math.max(state.impact, -into);
+    // The way it is going, or is driven while it stands against something, which is where its
+    // front wheels point; and how squarely that meets what it slides off.
+    const speed = Math.hypot(state.vx, state.vz);
+    const way = Math.sign(target ?? forward) || 1;
+    const driven = state.heading + (way > 0 ? wheels : 0);
+    const goingX = speed > 0.5 ? state.vx / speed : -Math.sin(driven) * way;
+    const goingZ = speed > 0.5 ? state.vz / speed : -Math.cos(driven) * way;
+    const meeting = -(goingX * out.x + goingZ * out.z);
+    const square = smoothstep(meeting, GLANCE.from, GLANCE.to);
+    // It keeps none of its speed into the obstacle: it comes to rest against it, and slides along
+    // it from there.
+    state.vx -= out.x * into;
+    state.vz -= out.z * into;
+    const tangent = Math.hypot(state.vx, state.vz);
+    const keep = tangent > 1e-6 ? Math.max(0, tangent + lerp(RUB.glancing, RUB.square, square) * into) / tangent : 0;
+    state.vx *= keep;
+    state.vz *= keep;
+    // A knock to one end pushes that end aside: the push across the car, times how far along it lands.
+    const across = -into * (out.x * hcos - out.z * hsin);
+    state.yawRate = clamp(state.yawRate - (0.5 * hit.along * across) / turning, -1, 1);
+    const yielding = speed > 0.5 ? 1 - square : out.round * (1 - smoothstep(meeting, GLANCE.from, GLANCE.held));
+    if (yielding > 0 && !turned) {
+      // Along it, the way it was going: what is left of that once the part into it is taken away.
+      const alongX = goingX + meeting * out.x;
+      const alongZ = goingZ + meeting * out.z;
+      const turn =
+        angleDelta(state.heading, Math.atan2(-alongX * way, -alongZ * way)) *
+        (1 - Math.exp(-dt / ALONG.time)) *
+        yielding;
+      state.heading += clamp(turn, -ALONG.rate * dt, ALONG.rate * dt);
+      hsin = Math.sin(state.heading);
+      hcos = Math.cos(state.heading);
+      turned = true;
     }
   };
-  // The first pass may turn the car along what it glanced off; the next ones only push it out, from
-  // where its circles are once turned, so it never ends a step turned into a wall. Caught between
-  // two things, pushing one end out can push the other back in, so it goes on until nothing
-  // pushes, a few passes at most.
+  // Caught between two things, pushing it out of one can push it back into the other, so it goes
+  // on until nothing pushes, a few passes at most.
   for (let pass = 0; pass < PASSES && (pass === 0 || pushed); pass++) {
-    turningAlong = pass === 0;
     pushed = false;
-    for (const along of offsets) {
-      offset = along;
-      cx = x - Math.sin(state.heading) * along;
-      cz = z - Math.cos(state.heading) * along;
-      const moving = Math.hypot(x - fromX, z - fromZ) > SHOVE ? dynamic : nearbyDynamic;
-      for (const obstacle of world.obstacles.near(cx, cz, radius + 2, state.y)) resolve(obstacle);
-      for (const obstacle of moving) resolve(obstacle);
-    }
+    if (Math.hypot(x - looked.x, z - looked.z) > SHOVE) lookAbout(world, x, z, about, state.y, car.climb);
+    for (let i = 0; i < within.length; i++) resolve(within[i]);
   }
   // Still being pushed after the last pass, it may be caught where no push gets it clear: between
   // two things too close together for it, say. Then it goes back to where it stood a step ago,
   // which was clear, and stops there: it can't be driven into them. Where it stood was no better,
   // as when something has been put down on top of it, it keeps what the pushes gained.
   if (pushed) {
-    /** How far into anything solid that stands still the car is, standing at (px, pz) facing `heading`. */
+    /** How far into anything solid the car is, standing at (px, pz) facing `heading`. */
     const sunk = (px, pz, heading) => {
+      const sin = Math.sin(heading);
+      const cos = Math.cos(heading);
       let deepest = 0;
-      for (const along of offsets) {
-        const ox = px - Math.sin(heading) * along;
-        const oz = pz - Math.cos(heading) * along;
-        for (const obstacle of world.obstacles.near(ox, oz, radius + 2, state.y)) {
-          if (obstacle.climb !== undefined && obstacle.climb <= car.climb) continue;
-          deepest = Math.max(deepest, penetration(ox, oz, radius, obstacle)?.depth ?? 0);
-        }
-      }
+      for (const obstacle of within) deepest = Math.max(deepest, standsIn(footprint, px, pz, sin, cos, obstacle));
       return deepest;
     };
     const now = sunk(x, z, state.heading);
@@ -847,6 +909,12 @@ export function stepDriving(state, input, dt, world) {
 
   state.x = x;
   state.z = z;
+  // What it ran into, or was stopped by, rocks it on its springs for a moment (see KNOCK).
+  const fade = Math.exp(-KNOCK.fade * dt);
+  const lostAhead = -(state.vx - hitX) * fsin - (state.vz - hitZ) * fcos;
+  const lostAside = (state.vx - hitX) * fcos - (state.vz - hitZ) * fsin;
+  state.joltAhead = clamp((state.joltAhead ?? 0) * fade + KNOCK.along * lostAhead, -KNOCK.most, KNOCK.most);
+  state.joltAside = clamp((state.joltAside ?? 0) * fade - KNOCK.across * lostAside, -KNOCK.most, KNOCK.most);
   // Its speed along the ground, as its wheels turn. Plus nothing, so a car at a standstill has a
   // speed of 0, not -0.
   state.speed = (-state.vx * fsin - state.vz * fcos) / overAhead + 0;

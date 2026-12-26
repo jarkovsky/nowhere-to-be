@@ -47,9 +47,10 @@ export function stepTrailer(trailer, hitch, heading, length) {
 
 /**
  * The trailer's sides as circles: how far back from the hitch each is, clear of the lorry's own
- * back, and how big. They reach from just behind the lorry to the trailer's back.
+ * back, and how big. They reach from just behind the lorry to the trailer's back, close enough
+ * together that a trunk never sinks more than a hand's breadth into the side between two of them.
  */
-const SIDES = { along: [2.6, 4.25, 5.9, 7.55], radius: 1.25 };
+const SIDES = { along: [2.6, 3.425, 4.25, 5.075, 5.9, 6.725, 7.55], radius: 1.25 };
 
 /**
  * Swings the trailer away from whatever its sides would go into, no further than it can swing

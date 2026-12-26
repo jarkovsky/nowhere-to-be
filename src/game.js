@@ -738,7 +738,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     driven = vehicle;
     car.customize(color, decorations, vehicle);
     ui.setBeacon(Boolean(car.spec.blue), car.blue, sirenOn);
-    fitRide(ride, vehicle, car.spec.wheels, car.size);
+    fitRide(ride, vehicle, car.spec.wheels, car.size, car.plan);
     hasTent = decorations.includes('tent');
     sound.setEngine(car.spec.voice?.engine, car.spec.voice?.diesel, car.spec.voice?.set);
     friends.choose(vehicle, color);

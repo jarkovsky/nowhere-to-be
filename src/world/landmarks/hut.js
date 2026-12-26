@@ -253,8 +253,22 @@ export function buildHut(scene, obstacles) {
 
   // The walls of the hut and of its wing, round their plinths.
   obstacles.push(
-    { ...local(0, 0), halfX: ground.length / 2 + 0.3, halfZ: ground.depth / 2 + 0.3, rotation, radius: 0 },
-    { ...local(wing.x, -0.5), halfX: wing.length / 2 + 0.2, halfZ: wing.depth / 2 + 0.2, rotation, radius: 0 },
+    {
+      ...local(0, 0),
+      halfX: ground.length / 2 + 0.3,
+      halfZ: ground.depth / 2 + 0.3,
+      rotation,
+      radius: 0,
+      tall: eave + 6,
+    },
+    {
+      ...local(wing.x, -0.5),
+      halfX: wing.length / 2 + 0.2,
+      halfZ: wing.depth / 2 + 0.2,
+      rotation,
+      radius: 0,
+      tall: 5.3,
+    },
     // The step stands up out of the slope in front of the door.
     { ...local(5.6, door + 1.1), halfX: 1.6, halfZ: 1.1, rotation, radius: 0 },
   );

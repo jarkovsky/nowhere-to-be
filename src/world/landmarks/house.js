@@ -615,7 +615,7 @@ export function gabledHouse(
     cap,
     footing = null,
     ridgeAlong = 'z',
-    margin = 0.3,
+    margin = 0.1,
   },
 ) {
   // The roof and the gables are built with their ridge along Z, and turned to run along X.

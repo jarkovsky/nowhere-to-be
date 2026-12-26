@@ -185,7 +185,8 @@ export function buildFarm(scene, obstacles) {
   });
   for (const [spot, radius] of [
     [silo, 2.2],
-    [{ x: 16, z: 4.6 }, 2],
+    ...bales.map(([x, z]) => [{ x, z }, 0.9]),
+    [{ x: 16, z: 4.9 }, 1.3],
     [{ x: x0 + 3, z: z1 - 2 }, 1.2],
   ]) {
     obstacles.push({ ...local(spot.x, spot.z), radius });

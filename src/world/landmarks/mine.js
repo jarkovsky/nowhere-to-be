@@ -108,9 +108,9 @@ function portal(parts) {
     { ...local(0, (front + BOARDS) / 2 - 0.3), halfX: open / 2 + 0.6, halfZ: 1.3, rotation, radius: 0 },
     { ...local(0, centre), halfX: open / 2 + 2.3, halfZ: depth / 2, rotation, radius: 0 },
     ...[-1, 1].map(side => ({
-      ...local(side * 4.7, front - 0.5),
-      halfX: 1.1,
-      halfZ: 1.3,
+      ...local(side * 4.3, front - 0.7),
+      halfX: 0.7,
+      halfZ: 1.7,
       rotation: rotation - side * 0.55,
       radius: 0,
     })),
