@@ -210,7 +210,8 @@ const GROUND_DETAIL = /* glsl */ `
     // Bands in the rock where the ground is steep, roughly level like layers of stone.
     float steep = 1.0 - smoothstep( 0.6, 0.84, up );
     float band = texture2D( groundDetail, vec2( ( p.x - p.y ) / 47.0, vGround.y / 5.0 ) ).g;
-    shade += steep * ( band - 0.5 ) * 0.45;
+    // They fade out further off, where they would only be fine level lines across a whole mountain.
+    shade += steep * ( band - 0.5 ) * 0.45 * ( 1.0 - 0.85 * smoothstep( 70.0, 320.0, distance( vGround, cameraPosition ) ) );
     // Far away, larger blotches, and streaks running down the steep slopes like gullies and
     // scree, so the distant hills and mountains have some grain too.
     float far = smoothstep( 150.0, 600.0, distance( vGround, cameraPosition ) );

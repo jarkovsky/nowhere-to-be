@@ -228,12 +228,14 @@ export function createAtmosphere(scene, sun, ambient) {
   moon.scale.setScalar(11);
   scene.add(moon);
 
+  // Behind the far ranges, just short of the sky's dome.
+  const STARS = 1840;
   const starPositions = [];
   for (let i = 0; i < 450; i++) {
     const angle = random() * Math.PI * 2;
     const y = 0.1 + random() * 0.9;
     const r = Math.sqrt(1 - y * y);
-    starPositions.push(Math.sin(angle) * r * 1100, y * 1100, Math.cos(angle) * r * 1100);
+    starPositions.push(Math.sin(angle) * r * STARS, y * STARS, Math.cos(angle) * r * STARS);
   }
   const stars = new THREE.Points(
     new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3)),

@@ -149,6 +149,8 @@ import { BEACH_REACH, buildBeachScenery } from './beachscenery.js';
 import { BEACH, polygonDistance } from './layout.js';
 import { NEWTOWN, inNewtown } from './layout.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
+import { placeCrags } from './crags.js';
+import { buildRanges } from './ranges.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
 import { groundBehindHills, highestNear, lookOverHills } from './hills.js';
 import { createScatter } from './scatter.js';
@@ -3686,6 +3688,8 @@ function* scenerySlices(parent, later = null) {
   buildBrookStones(scene);
   buildTrackRocks(scatter);
   buildRoughRocks(scatter, obstacles);
+  // The crags are set clear of the trees and rocks placed so far, and of every way (see crags.js).
+  const crags = placeCrags(everything, obstacles);
   buildRiverStones(own, ownObstacles);
   yield 'rocks';
   buildGroundCover(scatter);
@@ -3806,6 +3810,8 @@ function* scenerySlices(parent, later = null) {
   }
   yield 'meadows';
   buildPeaks(scene);
+  // The far ranges stand beyond all the ground there is (see ranges.js).
+  const ranges = buildRanges(scene);
   // The fences run on over the banks of the roads to the far lands, where nothing grows.
   buildFences(
     scene,
@@ -3824,6 +3830,8 @@ function* scenerySlices(parent, later = null) {
   return {
     obstacles: kept,
     grass,
+    /** Where the crags stand (see placeCrags in crags.js). */
+    crags,
     /** `camera` is the camera, and `sun` the light whose shadows are drawn (if any). */
     update(dt, camera, sun) {
       const eye = camera.position;
@@ -3833,6 +3841,7 @@ function* scenerySlices(parent, later = null) {
       ground.update(eye);
       // Trees and rocks cast no shadows (see SHADOW_LAYER in scatter.js), so no light is given.
       scatter.update(eye, null, camera);
+      ranges.update();
       // The roads and tracks behind the hills or lost in the haze are left out, as the ground is.
       if (haze.fresh) {
         for (const { mesh, x0, z0, x1, z1, lift } of ribbons)

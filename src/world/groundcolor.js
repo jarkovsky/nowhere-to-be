@@ -44,7 +44,7 @@ import {
   SEA,
 } from './layout.js';
 import { AXIS, GRID, heights, highSnow, terrainHeight, waterLevel } from './terrain.js';
-import { addedLine, forestHold, gorgeHold, harbourHold, rocktownHold } from './heightfield.js';
+import { addedLine, forestHold, gorgeHold, gridCoordinate, harbourHold, rocktownHold } from './heightfield.js';
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
 import { inMountains } from './layout.js';
@@ -632,6 +632,67 @@ export function gridNormal(ix, iz, out) {
   const dx = (height(x1, iz) - height(x0, iz)) / (AXIS[x1] - AXIS[x0]);
   const dz = (height(ix, z1) - height(ix, z0)) / (AXIS[z1] - AXIS[z0]);
   return out.set(-dx, 1, -dz).normalize();
+}
+
+/**
+ * About how far across the faces of steep rock are, how far out of true each may stand, and over
+ * how far one turns into the next: the ground's grid is too coarse for a sharper edge, which would
+ * run in steps.
+ */
+const FACET = 34;
+const TILT = 0.55;
+const EDGE = 6;
+/** The faces lie one to each square of a plan, this many squares out from the middle of the world. */
+const FACETS = Math.ceil(BORDER / FACET) + 2;
+const FACET_ROW = 2 * FACETS + 1;
+/** Of each face, where its middle is (x, z) and which way it faces (x, y, z), worked out when it is first wanted. */
+const facets = new Float32Array(FACET_ROW ** 2 * 5);
+/** The grid line nearest to `value`. */
+const lineAt = value => Math.max(0, Math.min(CELLS, Math.round(gridCoordinate(value))));
+
+/** Works out the face in square (i, j) of the plan, kept from `at` on in `facets`: it faces as the ground at its middle does, a little out of true. */
+function makeFacet(i, j, at) {
+  const chance = createRandom((i + FACETS) * FACET_ROW + j + FACETS + 7001);
+  const [x, z] = [(i + 0.1 + chance() * 0.8) * FACET, (j + 0.1 + chance() * 0.8) * FACET];
+  const facing = gridNormal(lineAt(x), lineAt(z), new THREE.Vector3());
+  // One with its middle on level ground, at the foot or the top of a cliff, has no way of its own to face.
+  const own = 1 - smoothstep(facing.y, 0.82, 0.95);
+  facing.x += (chance() - 0.5) * TILT;
+  facing.y += (chance() - 0.4) * TILT;
+  facing.z += (chance() - 0.5) * TILT;
+  facing.normalize().multiplyScalar(own);
+  facets.set([x, z, facing.x, facing.y, facing.z], at);
+}
+
+/**
+ * Which way the ground is drawn as facing at a grid point: as gridNormal has it, but steep rock is
+ * drawn as large flat faces with the light turning over the edges between them, so that a
+ * mountainside breaks up into buttresses and slabs rather than being one smooth sheet. Only how it
+ * takes the light changes: the ground itself stays as it is.
+ */
+export function drawnNormal(ix, iz, out) {
+  gridNormal(ix, iz, out);
+  const steep = 1 - smoothstep(out.y, 0.66, 0.84);
+  if (steep <= 0) return out;
+  const [x, z] = [AXIS[ix], AXIS[iz]];
+  const [ci, cj] = [Math.floor(x / FACET), Math.floor(z / FACET)];
+  // Each of the faces round the point counts for less the further its middle is, most of all the nearest.
+  let [fx, fy, fz, all] = [0, 0, 0, 0];
+  for (let j = cj - 1; j <= cj + 1; j++) {
+    for (let i = ci - 1; i <= ci + 1; i++) {
+      const at = ((j + FACETS) * FACET_ROW + i + FACETS) * 5;
+      if (facets[at] === 0) makeFacet(i, j, at);
+      const weight = Math.exp(-Math.sqrt((facets[at] - x) ** 2 + (facets[at + 1] - z) ** 2) / EDGE);
+      fx += facets[at + 2] * weight;
+      fy += facets[at + 3] * weight;
+      fz += facets[at + 4] * weight;
+      all += weight;
+    }
+  }
+  // What the faces leave, where they are on level ground, is the point's own.
+  const own = 1 - (steep * Math.hypot(fx, fy, fz)) / all;
+  const share = steep / all;
+  return out.set(out.x * own + fx * share, out.y * own + fy * share, out.z * own + fz * share).normalize();
 }
 
 /**
