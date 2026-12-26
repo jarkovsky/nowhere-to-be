@@ -212,7 +212,7 @@ const far = { x: F.x + 300, z: F.z - 300, speed: 0 };
 
 /** Runs the quarry for `seconds`, noting what the truck does. */
 function runQuarry(seconds, player = far, night = 0) {
-  const seen = { modes: new Set(), tips: 0, loads: 0, slowest: Infinity, nearest: Infinity, fastest: 0 };
+  const seen = { modes: new Set(), tips: 0, loads: 0, slowest: Infinity, nearest: Infinity, fastest: 0, places: [] };
   let last = null;
   for (let t = 0; t < seconds; t += 0.1) {
     quarry.update(0.1, night, player);
@@ -222,6 +222,7 @@ function runQuarry(seconds, player = far, night = 0) {
     const truck = quarry.colliders.find(c => c.kind === 'truck');
     if (last) seen.fastest = Math.max(seen.fastest, Math.hypot(truck.x - last.x, truck.z - last.z) / 0.1);
     last = truck;
+    seen.places.push(...quarry.colliders.filter(c => c.kind === 'truck').map(({ x, z }) => ({ x, z })));
     for (const p of F.tracks.quarry.samples)
       seen.nearest = Math.min(seen.nearest, Math.hypot(truck.x - p.x, truck.z - p.z));
   }
@@ -236,14 +237,16 @@ test('the dump truck goes its round of loading, driving, tipping and coming back
   );
   assert.ok(seen.tips >= 3, `${seen.tips} loads tipped`);
   assert.ok(seen.fastest < 3.6, `the truck's fastest ${seen.fastest.toFixed(1)} m/s`);
-  // Every point of its round, with the truck's own half width, is clear of the track and the old line.
-  for (const leg of Q.loop) {
-    for (const p of leg.points) {
-      assert.ok(F.tracks.quarry.nearest(p.x, p.z).distance > 6 + 1.3, 'clear of the quarry track');
-      assert.ok(F.oldLine.nearest(p.x, p.z).distance > 6 + 1.3, 'clear of the old line');
-      assert.ok(F.quarry.on(...Object.values(F.local(p.x, p.z)), 0), 'on the quarry floor or the yard');
-    }
-  }
+  // Everywhere it stands on its round, from nose to tail and with its own half width, is clear of the track and the old line.
+  const [track, line] = [F.tracks.quarry, F.oldLine].map(way =>
+    Math.min(...seen.places.map(p => way.nearest(p.x, p.z).distance)),
+  );
+  assert.ok(track > 6 + 1.3, `${track.toFixed(1)} m from the middle of the quarry track`);
+  assert.ok(line > 6 + 1.3, `${line.toFixed(1)} m from the middle of the old line`);
+  assert.ok(
+    seen.places.every(p => F.quarry.on(...Object.values(F.local(p.x, p.z)), 0)),
+    'on the quarry floor or the yard',
+  );
 });
 
 test('the truck stops for a car in its way and goes on when it has gone, and everything stands still at night', () => {
@@ -257,10 +260,18 @@ test('the truck stops for a car in its way and goes on when it has gone, and eve
   const ahead = { x: truck.x - Math.sin(s.heading) * 9, z: truck.z - Math.cos(s.heading) * 9, speed: 0 };
   const before = quarry.getState();
   for (let t = 0; t < 5; t += 0.1) quarry.update(0.1, 0, ahead);
-  assert.equal(quarry.getState().s, before.s, 'it waited');
+  const stopped = quarry.getState();
+  assert.equal(stopped.speed, 0, 'it braked to a stop');
+  assert.ok(stopped.s - before.s < 3, `within ${(stopped.s - before.s).toFixed(1)} m`);
+  for (let t = 0; t < 3; t += 0.1) quarry.update(0.1, 0, ahead);
+  assert.equal(quarry.getState().s, stopped.s, 'it waited');
   for (let t = 0; t < 5; t += 0.1) quarry.update(0.1, 0, far);
-  assert.ok(quarry.getState().s > before.s || quarry.getState().leg !== before.leg, 'it went on');
+  assert.ok(quarry.getState().s > stopped.s || quarry.getState().leg !== before.leg, 'it went on');
+  // As night falls the truck brakes to a stop and the excavator sets its bucket down; then nothing moves.
+  for (let t = 0; t < 40; t += 0.1) quarry.update(0.1, 1, far);
   const still = quarry.getState();
+  assert.equal(still.speed, 0);
+  assert.equal(still.task, 'resting');
   for (let t = 0; t < 20; t += 0.1) quarry.update(0.1, 1, far);
   const night = quarry.getState();
   assert.equal(night.s, still.s);

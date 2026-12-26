@@ -692,6 +692,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     crew,
     hay,
     quarry,
+    roadworks,
     sawmill,
     footFields,
     /** The road crew's stretch of the outer road, for the traffic there to keep to the half they leave open. */

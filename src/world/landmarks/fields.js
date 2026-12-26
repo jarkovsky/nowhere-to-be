@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { clamp, createRandom, fractalNoise, valueNoise } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
+import { turnWheel } from '../../core/standing.js';
 import { createSteering, steer } from '../../core/steering.js';
 import { chassisPose } from '../../core/suspension.js';
 import { vehicleParts } from '../../vehicles/car.js';
@@ -1656,7 +1657,7 @@ export function buildFields(scene, obstacles) {
           if (mayGo(worker, next)) {
             worker.d = next;
             worker.moving = true;
-            for (const w of machine.wheels) w.mesh.rotation.x -= (worker.speed * dt) / w.radius;
+            for (const w of machine.wheels) turnWheel(w.mesh, worker.speed * dt, w.radius);
           } else worker.waiting = true;
         }
         machine.root.position.x = p.x;

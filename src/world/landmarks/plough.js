@@ -6,6 +6,7 @@
 // car and for them, and never pushes anything.
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../../core/math.js';
+import { turnWheel } from '../../core/standing.js';
 import { createSteering, steer } from '../../core/steering.js';
 import { chassisPose } from '../../core/suspension.js';
 import { BRIDGES, GRAVEL_HALF_WIDTH, OUTER_ROAD, SNOW_PLOUGH } from '../layout.js';
@@ -414,7 +415,7 @@ export function buildSnowPlough(scene) {
       const angle = steer(steering, pose.heading, moved / dt, dt);
       for (const axle of lorry.axles) {
         if (axle.steers) axle.pivot.rotation.y = angle;
-        axle.spin.rotation.x -= moved / lorry.radius;
+        turnWheel(axle.spin, moved, lorry.radius);
       }
       // The beacon swells and fades, a breath every two seconds.
       lorry.light.emissiveIntensity = 0.15 + 0.85 * (0.5 + 0.5 * Math.sin(time * Math.PI));

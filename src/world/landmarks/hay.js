@@ -8,6 +8,7 @@
 // comes near; the bales are solid, round and big enough to go round, and the field can be driven over.
 import * as THREE from 'three';
 import { angleDelta, clamp, smoothstep } from '../../core/math.js';
+import { turnWheel } from '../../core/standing.js';
 import { chassisPose } from '../../core/suspension.js';
 import { vehicleParts } from '../../vehicles/car.js';
 import { HAYMAKING } from '../layout.js';
@@ -817,9 +818,9 @@ export function buildHaymaking(scene) {
       baler.gate.rotation.x = -driver.gate;
       for (const rig of [baler, loader]) {
         for (const wheel of rig.axles)
-          wheel.mesh.rotation.x -= ((rig === baler ? driver.speed : fetcher.speed) * dt) / wheel.radius;
+          turnWheel(wheel.mesh, (rig === baler ? driver.speed : fetcher.speed) * dt, wheel.radius);
       }
-      for (const wheel of lorry.axles) wheel.mesh.rotation.x -= (hauler.speed * dt) / lorry.radius;
+      for (const wheel of lorry.axles) turnWheel(wheel.mesh, hauler.speed * dt, lorry.radius);
       putBales(dt);
       colliders.length = 0;
       colliders.push(

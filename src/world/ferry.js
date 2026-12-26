@@ -31,6 +31,7 @@ import {
 } from '../core/ferry.js';
 import { createRandom, damp, smoothstep } from '../core/math.js';
 import { createRest } from '../core/resting.js';
+import { turnWheel } from '../core/standing.js';
 import { steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import { canoeCamper, convertible } from '../vehicles/outings.js';
@@ -430,7 +431,7 @@ function createRoute(scene, spec, onHorn) {
     const angle = steer(p.steering, heading, p.speed, dt);
     for (const wheel of p.wheels) {
       if (wheel.front) wheel.pivot.rotation.y = angle;
-      wheel.spin.rotation.x -= (p.speed * dt) / p.radius;
+      turnWheel(wheel.spin, p.speed * dt, p.radius);
     }
     Object.assign(p, { x, z, heading });
   }

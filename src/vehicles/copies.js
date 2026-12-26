@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { angleDelta, clamp, damp } from '../core/math.js';
+import { turnWheel } from '../core/standing.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose, layoutOf, settleWheels } from '../core/suspension.js';
 import { createTrailerState, hangTrailer } from '../core/trailer.js';
@@ -65,7 +66,7 @@ export function poseCopy(copy, { x, z, heading, speed }, dt, settle) {
   const angle = steer(copy.steering, heading, speed, dt);
   for (const wheel of car.wheels) {
     wheel.pivot.rotation.y = wheel.front ? angle : 0;
-    wheel.spin.rotation.x -= (speed * dt) / wheel.radius;
+    turnWheel(wheel.spin, speed * dt, wheel.radius);
   }
   if (settle) settleWheels(car, surface);
   else car.root.updateMatrixWorld();

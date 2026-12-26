@@ -503,13 +503,9 @@ export const MODELS = [
     id: 'works.excavator',
     name: 'Excavator',
     group: 'Machines',
-    create: () => {
-      const digger = excavator();
-      digger.update?.(0);
-      return digger.root;
-    },
+    create: () => excavator().root,
   },
-  { id: 'works.truck', name: 'Dump truck', group: 'Machines', create: () => dumpTruck() },
+  { id: 'works.truck', name: 'Dump truck', group: 'Machines', create: () => dumpTruck().root },
   { id: 'works.roller', name: 'Road roller', group: 'Machines', create: () => roller().root },
   { id: 'works.grader', name: 'Grader', group: 'Machines', create: () => grader().root },
   { id: 'works.loader', name: 'Skid steer loader', group: 'Machines', create: () => skidSteer().root },

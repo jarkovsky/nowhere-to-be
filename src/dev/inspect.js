@@ -228,7 +228,7 @@ function triangleBoxes(part) {
 }
 
 /** The triangles of `part` whose boxes reach into the box `region`. */
-function trianglesIn(part, region) {
+export function trianglesIn(part, region) {
   const boxes = triangleBoxes(part);
   const { min, max } = region;
   const found = [];
@@ -255,7 +255,7 @@ function crossing(ray, triangle, target) {
 const triA = new THREE.Triangle();
 const triB = new THREE.Triangle();
 /** Sets `triangle` to the one whose nine numbers start at `offset` in `positions`. */
-function triangleAt(triangle, positions, offset) {
+export function triangleAt(triangle, positions, offset) {
   triangle.a.fromArray(positions, offset);
   triangle.b.fromArray(positions, offset + 3);
   triangle.c.fromArray(positions, offset + 6);
@@ -299,7 +299,7 @@ function segmentGap(p1, q1, p2, q2) {
 const clamp01 = v => Math.max(0, Math.min(1, v));
 
 /** True if two triangles come within `within` of each other, or cross. */
-function trianglesMeet(p, q, within = TOUCH) {
+export function trianglesMeet(p, q, within = TOUCH) {
   for (const v of [p.a, p.b, p.c]) if (q.closestPointToPoint(v, closest).distanceTo(v) < within) return true;
   for (const v of [q.a, q.b, q.c]) if (p.closestPointToPoint(v, closest).distanceTo(v) < within) return true;
   for (const [s, other] of [

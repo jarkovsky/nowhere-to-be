@@ -1744,7 +1744,8 @@ export function clearedGround(area) {
     [VILLAGE.fireStation, 11],
   ];
   for (const [{ x, z }, r] of yards) disc(x, z, r, 3, 0.8);
-  // Nothing at all on the concrete: the hangar's floor and the helipads.
+  // None through the heaps, nor on the concrete: the hangar's floor and the helipads.
+  for (const { x, z, radius } of ROADWORKS.heaps) disc(x, z, radius, 0.8);
   disc(AIRFIELD.hangar.x, AIRFIELD.hangar.z, 14, 1);
   for (const pad of [HELIPAD, KRYSTOF.pad]) disc(pad.x, pad.z, PAD_RADIUS + 0.4, 0.8);
   const { ground } = AIRFIELD;

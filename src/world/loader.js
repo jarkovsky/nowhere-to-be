@@ -1,47 +1,50 @@
 // The excavators that load a car at the sites with a heap of something loose (see core/cargo.js):
 // each stands by its heap with its bucket resting on the ground before it, and while a load is put
-// on from its site it reaches into the heap, swings round over the carrier, tips its bucket there
-// and swings back for the next, a bucketful at a time, and then settles back to rest. The roadworks'
-// own model, drawn in one call, its arm put where it must be by working back from where its bucket
-// is to go.
+// on from its site it reaches into the heap, lifts clear, swings round over the carrier, tips its
+// bucket there and swings back for the next, a bucketful at a time, and then settles back to rest.
+// The roadworks' own model, drawn in one call, its bucket aimed at the heap and at the carrier (see
+// core/arm.js): it works to the load's clock, faster than the roadworks' own as the car waits for it.
 import * as THREE from 'three';
+import { createArm } from '../core/arm.js';
 import { MACHINE } from '../core/cargo.js';
-import { angleDelta, clamp, damp, lerp, smoothstep } from '../core/math.js';
+import { clamp } from '../core/math.js';
+import { stand } from '../core/standing.js';
 import { excavator } from './landmarks/roadworks.js';
 import { createRig } from './landmarks/rig.js';
 
 /** How big it is beside the model at the roadworks. */
 export const SCALE = 0.85;
-/** Where the boom is hinged, in the model's own frame (forwards is -Z), and how long the boom and the stick are. */
-const HINGE = { y: 2.15, z: -1 };
-const BOOM = 4.6;
-const STICK = 3;
-/** How high over the top of what it loads the stick's end is when it tips, in metres. */
-const OVER = 1.5;
 /**
- * The bucket's lean, measured against the level (its teeth forward and down at 0): resting flat on
- * the ground, opened to dig, curled shut to carry and turned out to tip.
+ * How high over the sides of what it loads the bucket's hinge is when it tips, in metres: high
+ * enough to clear a pickup's cab, close by its bed.
  */
-const BUCKET = { rest: -0.3, open: 0.1, carry: -1.7, tip: 0.75 };
-/** How the moves of a bucketful take up its cycle: to the carrier, tipping, and back to the heap. */
-const SWING_OVER = 0.42;
-const TIPPED = 0.62;
-/** The circles it stands in, for the car to bump into: its tracks and the swing of its body. */
+const OVER = 2;
+/**
+ * The bucket's lean, measured against the level (see core/arm.js): set down on the ground, its
+ * teeth into the heap, curled up to carry and turned out to tip.
+ */
+export const BUCKET = { rest: -1.4, dig: -1, carry: -2.5, tip: -0.3 };
+/** How the moves of a bucketful take up its cycle: over the carrier, turned out there, and back at the heap. */
+const SWING_OVER = 0.4;
+const TIPPED = 0.54;
+const BACK = 0.87;
+/** How much of the time it takes to reach into the heap is spent getting there. */
+const THERE = 0.75;
+/**
+ * How fast its joints move beside each other (see core/arm.js): the swing is the slowest, so it takes
+ * up nearly all of each move and goes round no faster than it must.
+ */
+const PACE = { swing: 1, boom: 2, stick: 2.5, bucket: 5, reach: 4, lift: 4, curl: 5 };
+/** The longest it takes to settle back to rest once a load is on, in seconds. */
+const SETTLE = 3.8;
+/** The circles it stands in, for the car to bump into: its tracks, and as far as the back of its body swings out. */
 const CIRCLES = [
   { along: -1.0, radius: 1.5 },
-  { along: 0, radius: 1.9 },
+  { along: 0, radius: 2.3 },
   { along: 1.0, radius: 1.5 },
 ];
 
 const point = new THREE.Vector3();
-
-/** The angles of the boom and the stick (against the level, and against the boom) that put the stick's end `forward` and `up` from the hinge. */
-function reachFor(forward, up) {
-  const distance = clamp(Math.hypot(forward, up), BOOM - STICK + 0.3, BOOM + STICK - 0.05);
-  const bend = -Math.acos(clamp((distance * distance - BOOM * BOOM - STICK * STICK) / (2 * BOOM * STICK), -1, 1));
-  const boom = Math.atan2(up, forward) - Math.atan2(STICK * Math.sin(bend), BOOM + STICK * Math.cos(bend));
-  return { boom, stick: bend };
-}
 
 /**
  * An excavator for `site` ({ machine: { x, z, heading }, stock }) in `scene`, standing on the
@@ -52,8 +55,8 @@ export function createLoader(scene, site, { sample, top }) {
   const ground = sample(x, z);
   const digger = excavator();
   digger.root.scale.setScalar(SCALE);
-  digger.root.position.set(x, ground, z);
-  digger.root.rotation.y = heading;
+  stand(digger, x, z, heading, sample);
+  digger.root.updateMatrixWorld(true);
   const meshes = [];
   digger.root.traverse(part => part.isMesh && meshes.push(part));
   const rig = createRig(
@@ -61,14 +64,7 @@ export function createLoader(scene, site, { sample, top }) {
     { reach: { x, y: ground + 3, z, radius: 10 } },
   );
   scene.add(rig.mesh);
-
-  /** The pose that puts the stick's end at the world point `at`, with the bucket leaning `lean`. */
-  function aim(at, lean) {
-    const yaw = Math.atan2(-(at.x - x), -(at.z - z));
-    const away = Math.hypot(at.x - x, at.z - z) / SCALE;
-    const { boom, stick } = reachFor(away + HINGE.z, (at.y - ground) / SCALE - HINGE.y);
-    return { swing: angleDelta(heading, yaw), boom, stick, lean };
-  }
+  const arm = createArm({ ...digger, rates: PACE });
 
   const heap = site.stock;
   const heapY = sample(heap.x, heap.z);
@@ -76,44 +72,49 @@ export function createLoader(scene, site, { sample, top }) {
   const towards = { x: heap.x - x, z: heap.z - z };
   const apart = Math.hypot(towards.x, towards.z);
   const near = (d, y) => ({ x: x + (towards.x / apart) * d, y, z: z + (towards.z / apart) * d });
-  const rest = aim(near(Math.min(apart - 1, 5.2), ground + 0.55), BUCKET.rest);
-  const dig = (lean, deep = 0) => aim(near(apart - 0.6, heapY + top * (0.55 - deep) + 0.5), lean);
+  const set = near(Math.min(apart - 1.6, 4.6), 0);
+  const rest = arm.aim({ ...set, y: sample(set.x, set.z) + 0.08 }, BUCKET.rest);
+  const into = arm.aim(near(apart - 0.3, heapY + top * 0.3), BUCKET.dig);
+  const full = arm.aim(near(apart - 1.2, heapY + top * 0.55 + 0.3), BUCKET.carry);
+  // What stands in the bucket's way: the heap, its own tracks, and whatever it loads.
+  const pile = { x: heap.x, z: heap.z, radius: 2.4, top: heapY + top };
+  const tracks = { x, z, halfX: 1.63 * SCALE, halfZ: 2.1 * SCALE, rotation: heading, top: ground + 1.05 * SCALE };
+  const carried = { x: 0, z: 0, radius: 2.8, top: 0 };
+  const things = [pile, tracks, carried];
+  if (site.beside) things.push({ ...site.beside, top: sample(site.beside.x, site.beside.z) + site.beside.height });
+  const clear = { things, enter: pile };
 
-  /** Where it is just now, the load it was last putting on and the pose it was in as it began. */
+  /** Where it is just now and the angles of its joints, and the moves of the load it is putting on. */
   const now = { ...rest };
+  const joints = { swing: 0, boom: 0, stick: 0, bucket: 0 };
   const carrier = new THREE.Vector3();
+  const planned = new THREE.Vector3(Infinity, 0, 0);
   let dropping = false;
   // Whether it stands settled at rest, with nothing left to move.
   let resting = true;
   let loading = null;
-  let start = rest;
+  let moves = null;
+  let home = null;
+  let homing = 0;
 
   function put(pose) {
     Object.assign(now, pose);
-    digger.upper.rotation.y = pose.swing;
-    digger.boom.rotation.x = pose.boom;
-    digger.stick.rotation.x = pose.stick;
-    // The bucket's lean is against the level: take off what the boom and the stick lean.
-    digger.bucket.rotation.x = pose.lean - pose.boom - pose.stick;
+    Object.assign(joints, arm.put(pose));
     digger.root.updateMatrixWorld(true);
     meshes.forEach((mesh, i) => rig.set(i, mesh.matrixWorld));
     rig.flush();
   }
-  const blend = (a, b, u) => ({
-    swing: a.swing + angleDelta(a.swing, b.swing) * u,
-    boom: lerp(a.boom, b.boom, u),
-    stick: lerp(a.stick, b.stick, u),
-    lean: lerp(a.lean, b.lean, u),
-  });
+  /** Puts it as far through `move` as `time` is from `from` to `to`. */
+  const along = (move, time, from, to) => put(move.at(clamp((time - from) / (to - from), 0, 1) * move.duration, now));
   put(rest);
 
   return {
     site,
     mesh: rig.mesh,
     /** The circles it stands in, in the world, for the car to bump into. */
-    circles: CIRCLES.map(({ along, radius }) => ({
-      x: x + Math.sin(heading) * along,
-      z: z + Math.cos(heading) * along,
+    circles: CIRCLES.map(({ along: back, radius }) => ({
+      x: x + Math.sin(heading) * back,
+      z: z + Math.cos(heading) * back,
       radius,
     })),
     /** Where a bucketful leaves the bucket over the carrier it loads, in the world. */
@@ -125,56 +126,54 @@ export function createLoader(scene, site, { sample, top }) {
      * the top of the middle of what it is put on, in the world.
      */
     update(dt, transfer, over) {
-      if (transfer !== loading) {
-        loading = transfer;
-        start = { ...now };
-      }
       if (!transfer) {
         dropping = false;
+        loading = null;
         if (resting) return;
-        // Back to rest from wherever it was, as a driver would.
-        const rate = 2.2;
-        put({
-          swing: now.swing + angleDelta(now.swing, rest.swing) * (1 - Math.exp(-rate * dt)),
-          boom: damp(now.boom, rest.boom, rate, dt),
-          stick: damp(now.stick, rest.stick, rate, dt),
-          lean: damp(now.lean, rest.lean, rate, dt),
-        });
-        resting = ['swing', 'boom', 'stick', 'lean'].every(part => Math.abs(now[part] - rest[part]) < 1e-4);
+        // Back to rest from wherever it was, clear of everything on the way.
+        home ??= arm.plan({ ...now }, rest, clear);
+        homing += dt;
+        along(home, homing, 0, Math.min(home.duration, SETTLE));
+        resting = homing >= Math.min(home.duration, SETTLE);
         return;
       }
       carrier.set(over.x, over.y + OVER - 0.6, over.z);
       dropping = true;
       resting = false;
-      const above = aim({ x: over.x, y: over.y + OVER, z: over.z }, BUCKET.carry);
-      const tipped = { ...above, lean: BUCKET.tip };
+      home = null;
+      homing = 0;
+      if (transfer !== loading || planned.distanceTo(over) > 0.2) {
+        // Over the middle of the carrier, as low as clears its sides; the way there and back is
+        // planned once for the load, from wherever the bucket is as it begins.
+        const begins = transfer !== loading;
+        loading = transfer;
+        planned.copy(over);
+        Object.assign(carried, { x: over.x, z: over.z, top: over.y + 1 });
+        const above = arm.aim({ x: over.x, y: over.y + OVER, z: over.z }, BUCKET.carry, now.swing, true);
+        const tipped = { ...above, lean: BUCKET.tip };
+        moves = {
+          reach: begins ? arm.plan({ ...now }, into, clear) : moves.reach,
+          stroke: arm.plan(into, full, { straight: true }),
+          carry: arm.plan(full, above, clear),
+          tip: arm.plan(above, tipped, { straight: true }),
+          back: arm.plan(tipped, into, clear),
+        };
+      }
       const { time, cycle, scoops } = transfer;
       const { reach } = MACHINE;
-      if (time < reach) {
-        // From rest into the heap, opened, and curled shut through it.
-        const u = smoothstep(time, 0, reach * 0.7);
-        const into = blend(start, dig(BUCKET.open, 0.25), u);
-        put(blend(into, dig(BUCKET.carry), smoothstep(time, reach * 0.65, reach)));
-        return;
-      }
+      // From rest into the heap, its teeth down, and curled up through it.
+      if (time < reach * THERE) return along(moves.reach, time, 0, reach * THERE);
+      if (time < reach) return along(moves.stroke, time, reach * THERE, reach);
       const since = time - reach;
       const round = Math.min(Math.floor(since / cycle), scoops - 1);
-      const t = since - round * cycle;
-      if (t < cycle * SWING_OVER) {
-        // Up out of the heap and round over the carrier.
-        put(blend(dig(BUCKET.carry), above, smoothstep(t, 0, cycle * SWING_OVER)));
-      } else if (t < cycle * TIPPED) {
-        put(blend(above, tipped, smoothstep(t, cycle * SWING_OVER, cycle * (MACHINE.tip + 0.04))));
-      } else if (round < scoops - 1) {
-        // Back round into the heap, opened, and curled shut through it for the next.
-        const u = smoothstep(t, cycle * TIPPED, cycle * 0.9);
-        const into = blend(tipped, dig(BUCKET.open, 0.25), u);
-        put(blend(into, dig(BUCKET.carry), smoothstep(t, cycle * 0.86, cycle)));
-      } else {
-        // The last tipped: back to rest.
-        put(blend(tipped, rest, smoothstep(t, cycle * TIPPED, cycle * 1.2)));
-      }
+      const t = (since - round * cycle) / cycle;
+      // Up out of the heap and round over the carrier, turned out there, and back for the next. The last
+      // time it stays there until the load is on, and settles back to rest from there (above).
+      if (t < SWING_OVER) return along(moves.carry, t, 0, SWING_OVER);
+      if (t < TIPPED || round === scoops - 1) return along(moves.tip, t, SWING_OVER, TIPPED);
+      if (t < BACK) return along(moves.back, t, TIPPED, BACK);
+      return along(moves.stroke, t, BACK, 1);
     },
-    getState: () => ({ ...now }),
+    getState: () => ({ swing: now.swing, boom: joints.boom, stick: joints.stick, lean: now.lean }),
   };
 }

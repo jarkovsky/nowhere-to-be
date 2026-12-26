@@ -259,6 +259,11 @@ const PLACES = [
   ['harbour cranes', 'g.teleport(L.HARBOUR.front - 22, L.HARBOUR.berths[0].z - 10, Math.atan2(-1, 0.3))'],
   ['harbour shipyard', 'g.teleport(L.HARBOUR.dock.x0 - 6, -300, Math.atan2(-1, -0.4))'],
   ['island cone', 'const p = L.ISLAND.coneWay.at(360); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
+  ['roadworks', 'const p = L.ROADWORKS.path.at(30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
+  [
+    'sand pit',
+    'const P = L.ROCKCAMP.pit; const [sin, cos] = [Math.sin(P.rotation), Math.cos(P.rotation)]; const x = P.x + 30 * cos + 8 * sin; const z = P.z - 30 * sin + 8 * cos; g.teleport(x, z, Math.atan2(x - P.x, z - P.z))',
+  ],
 ];
 
 const unknown = (only ?? []).filter(name => !PLACES.some(([place]) => place === name));

@@ -1748,29 +1748,6 @@ export const FOOTWORK = (() => {
   const Q = (u, v) => F.spot(...q.point(u, v));
   /** The heading (as the car's) of something facing along (du, dv) in the quarry's frame. */
   const heading = (du, dv) => F.facing(q.into[0] * du + q.across[0] * dv, q.into[1] * du + q.across[1] * dv);
-  /** Points of an arc of `radius` about (u, v) from angle `from` to `to` (degrees, in the quarry's frame). */
-  const arc = (u, v, radius, from, to) => {
-    const steps = Math.ceil(Math.abs(to - from) / 10);
-    return Array.from({ length: steps + 1 }, (_, k) => {
-      const a = ((from + ((to - from) * k) / steps) * Math.PI) / 180;
-      return [u + Math.cos(a) * radius, v + Math.sin(a) * radius];
-    });
-  };
-  /**
-   * The dump truck's round on the floor and in the yard, from where it is loaded and back: out
-   * west, round to face east, back (`reverse`) to the hopper, east again, and round to the digger.
-   */
-  const loop = [
-    { points: [[22, 16.2], ...arc(12, 10.2, 6, 90, 270)], reverse: false },
-    {
-      points: [
-        [12, 4.2],
-        [4.6, 4.2],
-      ],
-      reverse: true,
-    },
-    { points: [[4.6, 4.2], [22, 4.2], ...arc(22, 10.2, 6, -90, 90).slice(1)], reverse: false },
-  ].map(leg => ({ ...leg, points: leg.points.map(([u, v]) => Q(u, v)) }));
   const [dig, pile] = [Q(30.75, 17.5), Q(30.75, 25)];
   // The old line's last rails end in the yard; the flat wagon stands beside them with the crane
   // and the stack of blocks it lifts from.
@@ -1821,7 +1798,6 @@ export const FOOTWORK = (() => {
     quarry: {
       Q,
       heading,
-      loop,
       digger: { ...dig, heading: heading(0, 1) },
       pile: { ...pile, radius: 3.2 },
       hopper: { ...Q(-1.4, 4.2), heading: heading(1, 0) },
@@ -6731,11 +6707,15 @@ export const ROADWORKS = (() => {
     const over = Math.max(0, along - path.length);
     return { x: p.x + p.dx * over, z: p.z + p.dz * over };
   };
-  // A pile of gravel for the skid steer to fetch from, a heap of sand and the earth the excavator digs.
+  // A pile of gravel for the skid steer to fetch from and the little it has laid at the head of the
+  // gravel, a heap of sand, the ground the excavator has broken out beside it, and the spoil the
+  // lorry tips, off the low side of the road.
   const heaps = [
     { ...roadside(gravel - 4, 10.5), radius: 4.6, height: 2, color: '#a9a395', id: 'gravel' },
+    { ...roadside(gravel + 1.2, 3.35), radius: 1.7, height: 0.4, color: '#8f897b', id: 'laid' },
     { ...roadside(asphalt + 6, 9.5), radius: 3.8, height: 1.3, color: '#d1b98a', id: 'sand' },
-    { ...roadside(path.length + 2, -9.5), radius: 4.4, height: 1.8, color: '#8c7457', id: 'earth' },
+    { ...roadside(path.length + 5, 8.8), radius: 3.2, height: 0.9, color: '#8c7457', id: 'cut' },
+    { ...roadside(path.length - 11, -15.8), radius: 3.8, height: 1.6, color: '#8c7457', id: 'earth' },
   ];
   return { path, asphalt, gravel, site: path.at(path.length), finished, heaps };
 })();
@@ -7768,7 +7748,8 @@ export const TRAILERS = (() => {
  * a ring on the ground beside it for a car with room for that kind. `stop` is where the car's middle
  * stands, off the way, and `stock` where the middle of the stack stands, facing along it (its length
  * along the way). By a heap of a loose load an excavator (`machine`) stands between the ring and the
- * heap, facing the heap, to load the car.
+ * heap, facing the heap, to load the car. What else stands within its reach, if anything, is
+ * `beside` it: the arm goes over that.
  */
 export const CARGO_SITES = [
   { id: 'logging-logs', kind: 'logs', stop: { x: -730, z: 194 }, stock: { x: -727, z: 192.9, heading: -1.4 } },
@@ -7857,6 +7838,8 @@ export const CARGO_SITES = [
     stop: { x: -66, z: 46 },
     stock: { x: -75.3, z: 50.6, heading: -2.71 },
     machine: { x: -70.3, z: 48.1, heading: 2.03 },
+    // The farm's tractor is parked by the heap (see MUD_HOLE).
+    beside: { x: MUD_HOLE.tractor.x, z: MUD_HOLE.tractor.z, radius: 2.2, height: 3 },
   },
 ];
 

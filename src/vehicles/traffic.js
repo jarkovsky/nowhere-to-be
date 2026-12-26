@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../core/math.js';
+import { turnWheel } from '../core/standing.js';
 import { penetration } from '../core/collision.js';
 import { DEFAULT_BODY } from '../core/driving.js';
 import { EASY, HARD, createLine, foresee, lookahead, stepLine } from '../core/roadline.js';
@@ -1647,7 +1648,7 @@ export function createTraffic(scene, network = VALLEY) {
     const angle = steer(t.steering, heading, speed, dt);
     for (const wheel of t.wheels) {
       if (wheel.front) wheel.pivot.rotation.y = angle;
-      wheel.spin.rotation.x -= ((speed - t.reverse) * dt) / wheel.radius;
+      turnWheel(wheel.spin, (speed - t.reverse) * dt, wheel.radius);
     }
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
@@ -1668,7 +1669,7 @@ export function createTraffic(scene, network = VALLEY) {
     const towed = chassisPose(x, z, trailer.heading, drivingHeight, trailer.layout);
     trailer.root.position.set(x, towed.height + 0.06, z);
     trailer.root.rotation.set(towed.pitch, trailer.heading, towed.roll, 'YXZ');
-    for (const wheel of trailer.wheels) wheel.spin.rotation.x -= ((speed - t.reverse) * dt) / wheel.radius;
+    for (const wheel of trailer.wheels) turnWheel(wheel.spin, (speed - t.reverse) * dt, wheel.radius);
     const ts = Math.sin(trailer.heading);
     const tc = Math.cos(trailer.heading);
     for (const offset of trailer.along) colliders.push({ x: x - ts * offset, z: z - tc * offset, radius: 1.1 });

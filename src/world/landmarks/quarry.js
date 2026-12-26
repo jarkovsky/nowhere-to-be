@@ -6,16 +6,16 @@
 // stack of cut blocks, and in the yard, beside the end of the old line, a crane lifts blocks between
 // a stack and a flat wagon. Everything stands still at night, and stops for the car.
 import * as THREE from 'three';
+import { RATES, createArm, createDigging } from '../../core/arm.js';
 import { clamp, createRandom, smoothstep, valueNoise } from '../../core/math.js';
-import { chassisPose } from '../../core/suspension.js';
 import { runToEnd } from '../../core/slices.js';
+import { createCourse, moveAlong, ride, stand, wheelOf } from '../../core/standing.js';
 import { FOOTWORK } from '../layout.js';
-import { createPath, headingOf } from '../path.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { wetsWithGround } from '../detail.js';
 import { framer } from './frame.js';
-import { excavator } from './roadworks.js';
+import { excavator, showBucketful, showLoad } from './roadworks.js';
 
 const STEEL = '#8e918c';
 const DARK = '#3b3f3c';
@@ -23,6 +23,8 @@ const RUBBER = '#2c302e';
 const YELLOW = '#d6a53a';
 const ORANGE = '#d9752e';
 const GLASS = '#4f6f73';
+/** The broken stone in the heap of blasted rock: how high and wide it is, and how far out from the heap's middle, under the face, it lies. */
+const HEAP = { height: 1.9, radius: 2.5, out: 0.6 };
 const STONE = ['#a39b8a', '#9a9384', '#aaa291', '#8f8979'];
 const CUT = '#b9b09b';
 const { Q } = FOOTWORK.quarry;
@@ -201,7 +203,7 @@ function* buildPlant(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.07 });
   // The blasted rock and the cut blocks, apart from the machines so that they get wet.
   const stone = new PartsBuilder({ bevel: 0.07 });
-  const { hopper, crusher, belt, hut, siren, rig, blocks, wagon, crane, stack, cone, pile } = FOOTWORK.quarry;
+  const { hopper, crusher, belt, hut, siren, rig, blocks, wagon, crane, stack, cone, digger, pile } = FOOTWORK.quarry;
 
   // The hopper: a steel box with a dark mouth and a rim, and a chute down to the crusher beside it.
   const hop = frameAt(hopper);
@@ -259,22 +261,32 @@ function* buildPlant(group, obstacles) {
   obstacles.push({ x: cone.x, z: cone.z, radius: 3 });
   obstacles.push({ x: pile.x, z: pile.z, radius: pile.radius - 0.2 });
   yield 'belt';
-  // The heap of blasted rock under the face.
+  // The heap of blasted rock against the foot of the face: broken stone on the quarry's floor where
+  // the excavator digs, with blocks lying on either side of it and up against the face behind.
   const heap = frameAt({ ...pile, heading: 0 });
+  const away = Math.hypot(digger.x - pile.x, digger.z - pile.z);
+  const [nearX, nearZ] = [(digger.x - pile.x) / away, (digger.z - pile.z) / away];
+  const middle = terrainHeight(pile.x, pile.z);
+  const floor = terrainHeight(digger.x, digger.z) - middle;
+  /** A point `out` from the heap's middle towards the excavator and `aside` across, `up` above the stone or the ground there. */
+  const onHeap = (out, aside, up, turn) => {
+    const [px, pz] = [nearX * out - nearZ * aside, nearZ * out + nearX * aside];
+    const stoneTop = floor + HEAP.height * Math.max(0, 1 - Math.hypot(out - HEAP.out, aside) / HEAP.radius);
+    return heap.at(px, Math.max(stoneTop, terrainHeight(pile.x + px, pile.z + pz) - middle) + up, pz, turn);
+  };
+  stone.add(
+    new THREE.CylinderGeometry(0.4, HEAP.radius, HEAP.height + 0.3, 11, 2),
+    '#96907f',
+    heap.at(nearX * HEAP.out, floor + HEAP.height / 2 - 0.15, nearZ * HEAP.out),
+  );
   const heapRandom = createRandom(5);
-  for (let k = 0; k < 14; k++) {
-    const a = heapRandom() * Math.PI * 2;
-    const r = Math.sqrt(heapRandom()) * (pile.radius - 0.6);
-    const size = 0.8 + heapRandom() * 1.1;
-    const [px, pz] = [Math.cos(a) * r, Math.sin(a) * r];
-    const high = 1.4 * (1 - r / pile.radius) + 0.2;
-    stone.box(
-      size,
-      size * 0.8,
-      size * 0.9,
-      STONE[k % 4],
-      heap.at(px, high + size * 0.2, pz, { ry: a, rx: heapRandom() - 0.5 }),
-    );
+  for (let k = 0; k < 11; k++) {
+    const behind = k < 5;
+    const size = (behind ? 0.9 : 0.7) + heapRandom() * 0.6;
+    const out = behind ? -0.3 - heapRandom() * 0.4 : 0.3 + heapRandom() * 1.1;
+    const aside = behind ? (k - 2) * 0.95 : (k % 2 ? 1 : -1) * (2.1 + heapRandom() * 0.4);
+    const turn = { ry: heapRandom() * Math.PI * 2, rx: (heapRandom() - 0.5) * 0.6 };
+    stone.box(size, size * 0.8, size * 0.9, STONE[k % 4], onHeap(out, aside, size * 0.22, turn));
   }
   yield 'heap';
 
@@ -365,7 +377,10 @@ function* buildPlant(group, obstacles) {
 
 // --- The machines ---------------------------------------------------------------------------------
 
-/** The dump truck: one mesh for chassis and cab, one for the bed that tips, one for its load, and one for its wheels. */
+/**
+ * The dump truck: one mesh for chassis and cab, one for the bed that tips, one for its load, and one
+ * for its wheels, each of which stands on the ground and turns on its own (see core/standing.js).
+ */
 function haulTruck() {
   const root = new THREE.Group();
   const parts = new PartsBuilder({ bevel: 0.06 });
@@ -379,35 +394,47 @@ function haulTruck() {
   root.add(parts.mesh());
   // The bed hinges at its rear, over the back axle, and its front rises to tip.
   const bed = new THREE.Group();
+  bed.name = 'bed';
   bed.position.set(0, 1.3, 3.3);
   bed.add(new PartsBuilder({ bevel: 0.06 }).box(2.5, 1.3, 4.6, STEEL, { y: 0.6, z: -2.3 }).mesh());
   const load = new PartsBuilder()
-    .box(2.3, 0.35, 4.3, '#8f8a7e', { y: 1.4, z: -2.3 })
-    .add(new THREE.ConeGeometry(1.3, 0.8, 7), '#9a9488', { y: 1.9, z: -2.0, sx: 0.9, sz: 1.6 })
+    .box(2.3, 0.35, 4.3, '#8f8a7e', { y: 0.175 })
+    .add(new THREE.ConeGeometry(1.3, 0.8, 7), '#9a9488', { y: 0.675, z: 0.3, sx: 0.9, sz: 1.6 })
     .mesh();
+  load.name = 'load';
+  load.position.set(0, 1.225, -2.3);
   bed.add(load);
   root.add(bed);
+  // A bar across each hub shows the wheel turning.
   const wheel = new PartsBuilder()
     .add(new THREE.CylinderGeometry(0.62, 0.62, 0.45, 10), RUBBER, { rz: Math.PI / 2 })
     .add(new THREE.CylinderGeometry(0.31, 0.31, 0.47, 8), YELLOW, { rz: Math.PI / 2 })
+    .box(0.49, 0.1, 0.46, DARK)
     .geometry();
   const places = [-2.6, 1, 2.4].flatMap(z => [-1.05, 1.05].map(x => [x, z]));
-  const wheels = new THREE.InstancedMesh(wheel, vertexColorMaterial, places.length);
-  wheels.castShadow = true;
-  root.add(wheels);
-  const matrix = new THREE.Matrix4();
-  const spin = new THREE.Matrix4();
+  const drawn = new THREE.InstancedMesh(wheel, vertexColorMaterial, places.length);
+  drawn.castShadow = true;
+  root.add(drawn);
+  const wheels = places.map(([x, z]) => {
+    const node = new THREE.Object3D();
+    node.position.set(x, 0.62, z);
+    root.add(node);
+    return wheelOf(node, 0.62, z < 0);
+  });
   return {
     root,
     bed,
     load,
-    /** Turns the wheels to `angle`. */
-    roll(angle) {
-      places.forEach(([x, z], i) => {
-        matrix.makeTranslation(x, 0.62, z);
-        wheels.setMatrixAt(i, matrix.multiply(spin.makeRotationX(angle)));
+    wheels,
+    /** The middle of its back axles, which don't steer. */
+    pivot: 1.7,
+    /** Draws the wheels where they stand. */
+    draw() {
+      wheels.forEach(({ node }, i) => {
+        node.updateMatrix();
+        drawn.setMatrixAt(i, node.matrix);
       });
-      wheels.instanceMatrix.needsUpdate = true;
+      drawn.instanceMatrix.needsUpdate = true;
     },
   };
 }
@@ -427,6 +454,29 @@ function craneJib() {
   return jib;
 }
 
+/**
+ * How big the excavator is beside the roadworks' own, how many of its bucketfuls fill the truck, and
+ * how fast the load is seen to rise under one, in truckfuls a second.
+ */
+const SCALE = 1.25;
+const BUCKETS = 3;
+const RISE = 0.25;
+/** Its bucket against the level (see core/arm.js): set down, its teeth in, curled up to carry, and turned out. */
+const BUCKET = { rest: -1.4, dig: -1, carry: -2.5, tip: -0.3 };
+/** How the truck drives, forwards and backwards, how tightly it turns and how long it stands between the two. */
+const TRUCK = {
+  forward: { cruise: 2.8, pull: 0.7, brake: 1 },
+  reverse: { cruise: 1.6, pull: 0.5, brake: 0.8 },
+};
+const TURN = 6;
+const PAUSE = 0.8;
+/**
+ * Where the middle of the truck's back axles stands along the quarry's floor (its frame's first
+ * measure) to be loaded, where it comes round to before it backs up to there, where it turns round
+ * in the yard, and where it stands to tip.
+ */
+const ROUND = { loading: 23.7, back: 19.5, turn: 13, tip: 3.35 };
+
 /** Builds it all at once (see quarrySlices). */
 export const buildQuarry = (group, obstacles) => runToEnd(quarrySlices(group, obstacles));
 
@@ -436,19 +486,99 @@ export function* quarrySlices(group, obstacles) {
   yield 'faces';
   yield* buildPlant(group, obstacles);
   yield 'plant';
-  const { digger: diggerAt, loop, cone: coneAt, rig, crane, wagon, stack } = FOOTWORK.quarry;
+  const { digger: diggerAt, pile, heading: facing, cone: coneAt, rig, crane, wagon, stack } = FOOTWORK.quarry;
+  /** What stood here before the machines came, for the check that they pass through none of it (see dev/motion.js). */
+  const plant = [...group.children];
 
-  // The excavator, scaled up a little, digging at the heap and swinging round to the truck on its left.
-  const dig = excavator();
-  dig.root.scale.setScalar(1.25);
-  dig.root.position.set(diggerAt.x, terrainHeight(diggerAt.x, diggerAt.z), diggerAt.z);
-  dig.root.rotation.y = diggerAt.heading;
-  group.add(dig.root);
-  yield 'digger';
-
+  // The truck's round, as the middle of its back axles goes: west from where it is loaded and round
+  // to face east, backwards to the hopper, east again and round, and backwards up to the digger.
   const truck = haulTruck();
+  const place = (u, v, du, dv) => ({ ...Q(u, v), heading: facing(du, dv) });
+  /** A course that ends at (u, v): of the two ways round, the one that gets there. */
+  const course = (start, straight, [u, v]) => {
+    const end = Q(u, v);
+    const ways = [1, -1].map(side =>
+      createCourse(start, [{ ahead: straight }, { turn: side * Math.PI, radius: TURN }]),
+    );
+    const off = way => Math.hypot(way.at(way.length).x - end.x, way.at(way.length).z - end.z);
+    return off(ways[0]) < off(ways[1]) ? ways[0] : ways[1];
+  };
+  const { loading, back, turn, tip } = ROUND;
+  const [forwards, backwards] = [
+    { faces: 0, drive: TRUCK.forward },
+    { faces: Math.PI, drive: TRUCK.reverse },
+  ];
+  const legs = [
+    { course: course(place(loading, 16.2, -1, 0), loading - turn, [turn, 4.2]), ...forwards },
+    { course: createCourse(place(turn, 4.2, -1, 0), [{ ahead: turn - tip }]), ...backwards },
+    { course: course(place(tip, 4.2, 1, 0), back - tip, [back, 16.2]), ...forwards },
+    { course: createCourse(place(back, 16.2, 1, 0), [{ ahead: loading - back }]), ...backwards },
+  ];
+  const spot = { x: 0, z: 0, heading: 0 };
+  /** Where the truck's back axles are `s` metres along a leg, and the way it faces. */
+  const pointOnLeg = (index, s, out = spot) => {
+    const leg = legs[index];
+    leg.course.at(s, out);
+    out.heading += leg.faces;
+    return out;
+  };
+
+  // The excavator, scaled up a little, digging at the heap ahead of it and swinging round to the
+  // truck on its left: its bucket is aimed at the heap and at the middle of the truck's bed.
+  const dig = excavator({ fill: '#8f8a7e' });
+  dig.root.scale.setScalar(SCALE);
+  stand(dig, diggerAt.x, diggerAt.z, diggerAt.heading, terrainHeight);
+  group.add(dig.root);
+  dig.root.updateMatrixWorld(true);
+  const arm = createArm(dig);
+  const parked = { ...pointOnLeg(3, legs[3].course.length) };
+  ride(truck, parked, terrainHeight, 0);
+  truck.root.updateMatrixWorld(true);
+  const onTruck = (y, z) => new THREE.Vector3(0, y, z).applyMatrix4(truck.root.matrixWorld);
+  const [bedAt, cabAt] = [onTruck(0, 1), onTruck(0, -2.9)];
+  const level = terrainHeight(bedAt.x, bedAt.z);
+  const away = Math.hypot(pile.x - diggerAt.x, pile.z - diggerAt.z);
+  /** A point `out` metres from the excavator towards the heap and `aside` across, `y` above the ground. */
+  const towardsHeap = (out, aside, y) => {
+    const [dx, dz] = [(pile.x - diggerAt.x) / away, (pile.z - diggerAt.z) / away];
+    const [x, z] = [diggerAt.x + dx * out - dz * aside, diggerAt.z + dz * out + dx * aside];
+    return { x, y: terrainHeight(x, z) + y, z };
+  };
+  const heap = { x: pile.x, z: pile.z, radius: pile.radius, top: (x, z) => terrainHeight(x, z) + HEAP.height + 0.7 };
+  const things = [
+    heap,
+    { x: bedAt.x, z: bedAt.z, halfX: 1.25, halfZ: 2.3, rotation: parked.heading, top: level + 3.7 },
+    { x: cabAt.x, z: cabAt.z, halfX: 1.25, halfZ: 0.95, rotation: parked.heading, top: level + 2.8 },
+    {
+      x: diggerAt.x,
+      z: diggerAt.z,
+      halfX: 1.63 * SCALE,
+      halfZ: 2.1 * SCALE,
+      rotation: diggerAt.heading,
+      top: dig.root.position.y + 1.05 * SCALE,
+    },
+  ];
+  const rest = arm.aim(towardsHeap(away - pile.radius - 0.5, 0, 0.1), BUCKET.rest);
+  const over = arm.aim(
+    { x: bedAt.x, y: level + 3.7 + (arm.sweep + 0.36) * SCALE, z: bedAt.z },
+    BUCKET.carry,
+    Math.PI / 2,
+    true,
+  );
+  const digging = createDigging(arm, {
+    rest,
+    digs: [-0.9, 0.2, 1.1].map(aside => ({
+      into: arm.aim(towardsHeap(away - pile.radius * 0.45, aside, 0.5), BUCKET.dig),
+      full: arm.aim(towardsHeap(away - pile.radius * 0.95, aside, 1.3), BUCKET.carry),
+    })),
+    over,
+    tipped: { ...over, lean: BUCKET.tip },
+    things,
+    heap,
+    hold: { up: 5.4, out: 6 },
+  });
+  yield 'digger';
   group.add(truck.root);
-  const legs = loop.map(leg => ({ ...leg, path: createPath(leg.points.map(p => [p.x, p.z])) }));
 
   // The gravel cone, growing as loads are tipped, and the drill rod.
   const gravel = new THREE.Mesh(
@@ -505,16 +635,18 @@ export function* quarrySlices(group, obstacles) {
     time: 0,
     // The truck: which leg of its round it is on, how far along, and what it is doing: loading at
     // the digger, driving, or tipping into the hopper.
-    leg: 2,
-    s: legs[2].path.length,
+    leg: 3,
+    s: legs[3].course.length,
+    speed: 0,
+    pause: 0,
     mode: 'load',
     modeTime: 0,
     diggerTime: 0,
-    idleTime: 0,
-    fill: 0,
+    fill: 1 / BUCKETS,
+    /** How full it looks: a bucketful takes a moment to settle in. */
+    heaped: 1 / BUCKETS,
     tips: 0,
-    wheel: 0,
-    heading: 0,
+    heading: parked.heading,
     // The crane's step in its round, its slew and how far the hook has come down, and what it carries.
     craneStep: 0,
     craneTime: 0,
@@ -539,34 +671,30 @@ export function* quarrySlices(group, obstacles) {
     ['wait', 5],
   ];
 
-  const pointOnLeg = (index, s) => {
-    const leg = legs[index];
-    const p = leg.path.at(clamp(s, 0, leg.path.length));
-    const forward = headingOf(p.dx, p.dz);
-    return { x: p.x, z: p.z, heading: leg.reverse ? forward + Math.PI : forward };
-  };
-  state.heading = pointOnLeg(2, legs[2].path.length).heading;
-
-  /** Drives the truck along its round for `dt` seconds, unless the car is in the way. */
-  function driveTruck(dt, player) {
+  /** Drives the truck along its round for `dt` seconds: it waits for the car in its way, and through the night. */
+  function driveTruck(dt, player, working) {
     const leg = legs[state.leg];
-    const speed = leg.reverse ? 1.6 : 3;
+    if (state.pause > 0 && working) {
+      state.pause -= dt;
+      return;
+    }
     // It waits while the car is within 12 m of the way ahead of it.
-    const ahead = [3, 8, 13].map(d => leg.path.at(clamp(state.s + d, 0, leg.path.length)));
-    if (player && ahead.some(p => Math.hypot(player.x - p.x, player.z - p.z) < 12)) return;
-    state.s += speed * dt;
-    state.wheel += ((leg.reverse ? -1 : 1) * speed * dt) / 0.62;
-    if (state.s < leg.path.length) return;
-    state.s = 0;
-    if (state.leg === 0) state.leg = 1;
-    else if (state.leg === 1) {
-      state.s = leg.path.length;
+    const waits =
+      !working ||
+      (Boolean(player) &&
+        [3, 8, 13].some(d => {
+          const p = leg.course.at(state.s + d, spot);
+          return Math.hypot(player.x - p.x, player.z - p.z) < 12;
+        }));
+    if (!moveAlong(state, leg.course.length, leg.drive, dt, waits)) return;
+    state.pause = PAUSE;
+    if (state.leg === 1) {
       state.mode = 'tip';
       state.modeTime = 0;
-    } else {
-      state.s = leg.path.length;
-      state.mode = 'load';
-      state.diggerTime = 0;
+    } else if (state.leg === 3) state.mode = 'load';
+    else {
+      state.leg += 1;
+      state.s = 0;
     }
   }
 
@@ -578,47 +706,44 @@ export function* quarrySlices(group, obstacles) {
     state.time += dt;
     colliders.length = 0;
 
+    // The excavator: a bucketful after another into the truck while it stands there, and at rest
+    // otherwise, with its arm held up out of the way while the car is by it.
+    const loading = state.mode === 'load';
+    const more = working && loading && state.fill < 1 - 1e-6;
+    if (working && loading) state.diggerTime += dt;
+    if (digging.step(dt, near(player, diggerAt, 9), more)) state.fill = Math.min(1, state.fill + 1 / BUCKETS);
+    showBucketful(dig.load, digging.full);
+    colliders.push({ x: diggerAt.x, z: diggerAt.z, radius: 2.6, kind: 'excavator' });
+
     // The truck: loaded by the digger, driven to the hopper, tipped, and back.
-    const diggerBusy = near(player, diggerAt, 9);
-    if (working) {
-      if (state.mode === 'load' && !diggerBusy) {
-        state.diggerTime += dt;
-        state.fill = clamp(state.diggerTime / 42, 0, 1);
-        if (state.diggerTime >= 42) {
-          Object.assign(state, { mode: 'drive', leg: 0, s: 0 });
-        }
-      } else if (state.mode === 'tip') {
-        state.modeTime += dt;
-        state.fill = clamp(1 - (state.modeTime - 3) / 3, 0, 1);
-        if (state.modeTime > 11) {
-          Object.assign(state, { mode: 'drive', leg: 2, s: 0 });
-          state.tips = Math.min(7, state.tips + 1);
-        }
-      } else if (state.mode === 'drive') driveTruck(dt, player);
-      if (!diggerBusy) state.idleTime += dt;
-    }
-    const spot = pointOnLeg(state.leg, state.s);
-    const turn = Math.atan2(Math.sin(spot.heading - state.heading), Math.cos(spot.heading - state.heading));
-    state.heading += turn * Math.min(1, dt * 4);
-    const pose = chassisPose(spot.x, spot.z, state.heading, terrainHeight);
-    truck.root.position.set(spot.x, pose.height, spot.z);
-    truck.root.rotation.set(pose.pitch, state.heading, pose.roll, 'YXZ');
-    truck.roll(state.wheel);
+    if (loading) {
+      // Full, and the bucket out of its way.
+      const clear = digging.task === 'resting' || (digging.task === 'homing' && digging.work.progress > 0.5);
+      if (working && state.fill >= 1 - 1e-6 && clear) {
+        Object.assign(state, { mode: 'drive', leg: 0, s: 0, pause: PAUSE });
+      }
+    } else if (state.mode === 'tip') {
+      if (working) state.modeTime += dt;
+      state.fill = Math.min(state.fill, clamp(1 - (state.modeTime - 3) / 3, 0, 1));
+      if (state.modeTime > 11) {
+        Object.assign(state, { mode: 'drive', leg: 2, s: 0, pause: PAUSE, diggerTime: 0 });
+        state.tips = Math.min(7, state.tips + 1);
+      }
+    } else driveTruck(dt, player, working);
+    const at = pointOnLeg(state.leg, state.s);
+    state.heading = at.heading;
+    ride(truck, at, terrainHeight, dt);
+    truck.draw();
     const tipping =
       state.mode === 'tip' ? smoothstep(state.modeTime, 0, 4) * (1 - smoothstep(state.modeTime, 7, 11)) : 0;
     truck.bed.rotation.x = 0.72 * tipping;
-    truck.load.visible = state.fill > 0.02;
-    truck.load.scale.set(1, 0.3 + state.fill * 0.7, 1);
+    state.heaped = Math.min(state.fill, state.heaped + RISE * dt);
+    showLoad(truck.load, state.heaped, BUCKETS, 0.3);
     const forward = [-Math.sin(state.heading), -Math.cos(state.heading)];
-    for (const z of [-2.6, 1, 2.4]) {
-      colliders.push({ x: spot.x - forward[0] * z, z: spot.z - forward[1] * z, radius: 1.4, kind: 'truck' });
+    const { x, z } = truck.root.position;
+    for (const along of [-2.6, 1, 2.4]) {
+      colliders.push({ x: x - forward[0] * along, z: z - forward[1] * along, radius: 1.4, kind: 'truck' });
     }
-
-    // The excavator: loading the truck while it is there, heaping the rock up on its own otherwise.
-    const loading = state.mode === 'load';
-    dig.update(loading ? state.diggerTime : state.idleTime);
-    if (!loading) dig.upper.rotation.y *= 0.2;
-    colliders.push({ x: diggerAt.x, z: diggerAt.z, radius: 2.6, kind: 'excavator' });
 
     // The gravel cone grows with each load, and starts again once nobody is near to see it go.
     if (state.tips >= 7 && !near(player, coneAt, 200)) state.tips = 0;
@@ -678,5 +803,35 @@ export function* quarrySlices(group, obstacles) {
 
   // Everything is put in its place now, so the landmark's reach is where it stands and not the world's origin.
   update(0.001, 0, null);
-  return { colliders, update, getState: () => ({ ...state }) };
+  const hinges = (...list) => list.map(([name, node, axis, limit]) => ({ name, node, axis, limit }));
+  return {
+    colliders,
+    update,
+    getState: () => ({ ...state, task: digging.task, held: digging.work.held }),
+    /** What moves here and what it may do, for the check that it moves as machines do (see dev/motion.js). */
+    statics: plant.map(object => ({ name: 'quarry', object })),
+    machines: [
+      {
+        name: 'excavator',
+        root: dig.root,
+        joints: hinges(
+          ['swing', dig.upper, 'y', RATES.swing],
+          ['boom', dig.boom, 'x', RATES.boom],
+          ['stick', dig.stick, 'x', RATES.stick],
+          ['bucket', dig.bucket, 'x', RATES.bucket],
+        ),
+        digs: [{ ...towardsHeap(away - HEAP.out, 0, 0), radius: pile.radius, heap: 0.3 }],
+      },
+      {
+        name: 'lorry',
+        root: truck.root,
+        wheels: truck.wheels,
+        pivot: truck.pivot,
+        joints: hinges(['bed', truck.bed, 'x', 0.4]),
+        speed: 3.3,
+        turn: 0.6,
+        pull: 1.8,
+      },
+    ],
+  };
 }

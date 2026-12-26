@@ -1,15 +1,21 @@
-// Roadworks on a new road off the upland road. The first stretch is finished
-// asphalt, like the road it joins; a road roller and a grader work the gravel
-// base after it; at the far end an excavator digs and loads a dump truck, while
-// a skid steer loader fetches gravel from a pile. A site cabin, piles, pipes and
-// cones lie around.
+// Roadworks on a new road off the upland road. The first stretch is finished asphalt, like the
+// road it joins; a road roller and a grader work the gravel base after it, and a skid steer loader
+// carries gravel from a pile to the head of it; at the far end an excavator digs and loads a
+// lorry, which takes each load down the road, backs up to the spoil heap, tips and comes back
+// empty. A site cabin, piles, pipes and cones lie around.
+//
+// The machines are told where to go, not how to hold themselves: the excavator's arm is aimed at
+// the ground it digs and at the middle of the lorry's bed (see core/arm.js), and everything on
+// wheels stands on the ground under them and drives along a course (see core/standing.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { lerp, smoothstep } from '../../core/math.js';
+import { RATES, createArm, createDigging } from '../../core/arm.js';
+import { angleDelta, clamp, lerp, smoothstep } from '../../core/math.js';
+import { createCourse, moveAlong, ride, stand, wheelOf } from '../../core/standing.js';
 import { ROADWORKS, ROAD_HALF_WIDTH } from '../layout.js';
 import { headingOf } from '../path.js';
-import { drivingHeight, terrainHeight } from '../terrain.js';
-import { PartsBuilder } from '../build.js';
+import { heapHeight, terrainHeight } from '../terrain.js';
+import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { WINDOWS, addDoor, addWindow, blockGeometry } from './house.js';
 import { ASPHALT, ribbonGeometry, ribbonMesh } from '../scenery.js';
 
@@ -18,11 +24,14 @@ const DARK = '#3b3f3c';
 const RUBBER = '#2c302e';
 const GLASS = '#4f6f73';
 const ORANGE = '#d9752e';
+const EARTH = '#8c7457';
 const HALF_WIDTH = ROAD_HALF_WIDTH;
 
 const { path, asphalt, gravel, heaps } = ROADWORKS;
-/** The heap the skid steer fetches gravel from. */
-const GRAVEL_HEAP = heaps.find(heap => heap.id === 'gravel');
+const heapOf = id => heaps.find(heap => heap.id === id);
+
+/** What the machines stand on: nothing lies on the site but the land and the heaps on it. */
+const ground = (x, z) => terrainHeight(x, z) + heapHeight(x, z);
 
 /** A point beside the new road: `along` metres along it and `side` metres to its right, on the ground. Past the end it runs straight on. */
 function roadside(along, side = 0) {
@@ -33,36 +42,38 @@ function roadside(along, side = 0) {
   return { x, y: terrainHeight(x, z), z, heading: headingOf(p.dx, p.dz) };
 }
 
-/** Puts a group on the ground (or up on a heap) at a spot, facing `heading`. */
-function place(object, spot, heading = spot.heading) {
-  object.position.set(spot.x, drivingHeight(spot.x, spot.z), spot.z);
-  object.rotation.y = heading;
-}
-
-function wheel(parts, x, y, z, radius, width) {
-  parts.add(new THREE.CylinderGeometry(radius, radius, width, 10), RUBBER, { x, y, z, rz: Math.PI / 2 });
-  parts.add(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, width + 0.02, 8), YELLOW, {
-    x,
-    y,
-    z,
-    rz: Math.PI / 2,
-  });
-}
-
-/** Steps through `keys` ([time, ...values]) in a loop of `length` seconds, easing between them. */
-function keyframes(keys, length, time) {
-  const t = time % length;
-  let i = keys.length - 1;
-  while (keys[i][0] > t) i--;
-  const [t0, ...a] = keys[i];
-  const [t1, ...b] = i + 1 < keys.length ? keys[i + 1] : [length, ...keys[0].slice(1)];
-  const k = smoothstep(t, t0, t1);
-  return a.map((value, j) => value + (b[j] - value) * k);
-}
-
 // --- Machines. Each faces local -Z. ------------------------------------------
 
-export function excavator() {
+/**
+ * The shape every wheel here has: a metre across the half and a metre wide with its axle along X,
+ * drawn as big as each wheel is. The bar across its hub shows it turning. Each machine has its own,
+ * as nothing drawn once is looked at again (see build.js).
+ */
+function wheelShape() {
+  return new PartsBuilder()
+    .add(new THREE.CylinderGeometry(1, 1, 1, 12), RUBBER, { rz: Math.PI / 2 })
+    .add(new THREE.CylinderGeometry(0.5, 0.5, 1.04, 6), YELLOW, { rz: Math.PI / 2 })
+    .box(1.08, 0.16, 0.74, DARK)
+    .geometry();
+}
+
+/** A wheel of `shape` hung from `root` at (x, z), a part of its own that turns. */
+function wheel(root, shape, x, z, radius, width, steers = false) {
+  const node = new THREE.Mesh(shape, vertexColorMaterial);
+  node.name = 'wheel';
+  node.castShadow = true;
+  node.scale.set(width, radius, radius);
+  node.position.set(x, radius, z);
+  root.add(node);
+  return wheelOf(node, radius, steers);
+}
+
+/**
+ * The excavator: its upper body swings on its tracks, and the boom, the stick and the bucket hang
+ * one from the next, each from its own hinge (see core/arm.js for how they are moved). With `fill`,
+ * a colour, it has a bucketful of that to show in its bucket.
+ */
+export function excavator({ fill = null } = {}) {
   const root = new THREE.Group();
   const base = new PartsBuilder();
   for (const x of [-1.25, 1.25]) {
@@ -73,6 +84,7 @@ export function excavator() {
   root.add(base.mesh());
 
   const upper = new THREE.Group();
+  upper.name = 'upper';
   upper.position.y = 1.15;
   root.add(upper);
   const body = new PartsBuilder();
@@ -86,47 +98,74 @@ export function excavator() {
 
   // The arm: boom, stick and bucket, each on its own hinge.
   const boom = new THREE.Group();
+  boom.name = 'boom';
   boom.position.set(0.35, 1, -1);
   upper.add(boom);
   boom.add(new PartsBuilder().box(0.45, 0.55, 4.6, YELLOW, { z: -2.3 }).mesh());
   const stick = new THREE.Group();
+  stick.name = 'stick';
   stick.position.z = -4.6;
   boom.add(stick);
   stick.add(new PartsBuilder().box(0.36, 0.45, 3, YELLOW, { z: -1.5 }).mesh());
   const bucket = new THREE.Group();
+  bucket.name = 'bucket';
   bucket.position.z = -3;
   stick.add(bucket);
   const scoop = new PartsBuilder().box(1, 0.7, 0.8, '#c99a2e', { y: -0.2, z: -0.35 });
   for (let i = -2; i <= 2; i++) scoop.box(0.1, 0.12, 0.25, DARK, { x: i * 0.2, y: -0.5, z: -0.8 });
   bucket.add(scoop.mesh());
-
-  // Dig in front, swing round to the truck on the left, tip the load, swing back.
-  const cycle = [
-    // time, swing, boom, stick, bucket
-    [0, 0, 0.5, -1.2, 0.7],
-    [3, 0, 0.05, -2, 0.7],
-    [5, 0, 0.1, -1.5, -0.8],
-    [8, 1.75, 0.75, -1.4, -0.8],
-    [10, 1.75, 0.7, -1.2, 1],
-    [11, 1.75, 0.7, -1.2, 1],
-  ];
+  // What it has dug stands proud of the bucket's open side, which is underneath until it is curled up.
+  let load = null;
+  if (fill) {
+    load = new PartsBuilder().box(0.86, 0.3, 0.62, fill, { y: -0.5, z: -0.35 }).mesh();
+    load.name = 'bucketful';
+    load.visible = false;
+    /** How high in the bucket's frame its open side is, near enough. */
+    load.userData.brim = -0.36;
+    bucket.add(load);
+  }
+  // As it stands when nothing moves it: its arm held out, half folded.
+  boom.rotation.x = 0.5;
+  stick.rotation.x = -1.2;
+  bucket.rotation.x = 0.7;
   return {
     root,
     upper,
     boom,
     stick,
     bucket,
-    update(time) {
-      const [swing, lift, reach, curl] = keyframes(cycle, 14, time);
-      upper.rotation.y = swing;
-      boom.rotation.x = lift;
-      stick.rotation.x = reach;
-      bucket.rotation.x = curl;
-    },
+    load,
+    /** Where the bucket's teeth are, in the bucket's frame. */
+    tip: [0, -0.5, -0.92],
+    /** The corners of its tracks, which it stands on. */
+    layout: { track: 2.5, front: -2.1, rear: 2.1 },
+    /** How far from its middle its tracks and the back of its body reach, as the body swings. */
+    sweep: 2.75,
   };
 }
 
+/** Shows the bucketful `load` of an excavator or a skid steer as `full` as it is, from 0 to 1: it rises out of the bucket and sinks back into it. */
+export function showBucketful(load, full) {
+  load.visible = full > 0.02;
+  load.scale.y = Math.max(full, 0.02);
+  load.position.y = load.userData.brim * (1 - load.scale.y);
+}
+
+/**
+ * Shows a lorry's `load` as high as `amount` of a full one, from 0 to 1: the first of its `buckets`
+ * covers the bed, `least` of a full load high beyond its share, and each one after raises it.
+ */
+export function showLoad(load, amount, buckets, least) {
+  load.visible = amount > 0.02;
+  load.scale.y = (1 - least) * amount + least * Math.min(1, amount * buckets);
+}
+
+/**
+ * The lorry: its bed hinges over the back axle and its front rises to tip, and its load lies on
+ * top, `load.scale.y` of a full one.
+ */
 export function dumpTruck() {
+  const root = new THREE.Group();
   const parts = new PartsBuilder();
   parts.box(1.2, 0.45, 7.2, DARK, { y: 0.95 }); // chassis
   parts.box(2.45, 1.5, 1.8, ORANGE, { y: 2, z: -2.9 }); // cab
@@ -134,15 +173,35 @@ export function dumpTruck() {
   for (const x of [-1.23, 1.23]) parts.box(0.06, 0.6, 1.1, GLASS, { x, y: 2.35, z: -2.95 });
   parts.box(2.5, 0.3, 0.3, DARK, { y: 0.9, z: -3.75 }); // bumper, on the end of the chassis
   for (const x of [-0.85, 0.85]) parts.box(0.32, 0.2, 0.06, '#fff3ce', { x, y: 1.4, z: -3.82 });
-  // The tipper rests on the chassis, with its load heaped up in it.
-  parts.box(2.5, 1.3, 4.6, '#8e918c', { y: 1.9, z: 1 }); // tipper
-  parts.box(2.3, 0.35, 4.3, '#8c7457', { y: 2.7, z: 1 }); // a load of earth
-  parts.add(new THREE.ConeGeometry(1.3, 0.7, 7), '#8c7457', { y: 3.15, z: 1.3, sx: 0.9, sz: 1.6 });
-  for (const z of [-2.6, 1, 2.4]) {
-    for (const x of [-1.05, 1.05]) wheel(parts, x, 0.62, z, 0.62, 0.45);
-    parts.box(2.1, 0.16, 0.16, DARK, { y: 0.62, z }); // the axle
-  }
-  return parts.mesh();
+  for (const z of [-2.6, 1, 2.4]) parts.box(2.1, 0.16, 0.16, DARK, { y: 0.62, z }); // the axles
+  root.add(parts.mesh());
+  const bed = new THREE.Group();
+  bed.name = 'bed';
+  bed.position.set(0, 1.25, 3.3);
+  bed.add(new PartsBuilder().box(2.5, 1.3, 4.6, '#8e918c', { y: 0.65, z: -2.3 }).mesh());
+  // A load of earth, heaped up, standing a little way into the top of the bed.
+  const load = new PartsBuilder()
+    .box(2.3, 0.35, 4.3, EARTH, { y: 0.175 })
+    .add(new THREE.ConeGeometry(1.3, 0.7, 7), EARTH, { y: 0.625, z: 0.3, sx: 0.9, sz: 1.6 })
+    .mesh();
+  load.name = 'load';
+  load.position.set(0, 1.275, -2.3);
+  bed.add(load);
+  root.add(bed);
+  const shape = wheelShape();
+  const wheels = [-2.6, 1, 2.4].flatMap(z => [-1.05, 1.05].map(x => wheel(root, shape, x, z, 0.62, 0.45, z < 0)));
+  return {
+    root,
+    bed,
+    load,
+    wheels,
+    /** The middle of its back axles, which don't steer. */
+    pivot: 1.7,
+    /** Its nose and its tail, along Z, and half its width. */
+    front: -3.9,
+    rear: 3.6,
+    half: 1.25,
+  };
 }
 
 export function roller() {
@@ -152,9 +211,6 @@ export function roller() {
   parts.box(2.45, 0.2, 1.7, YELLOW, { y: 1.55, z: -1.5 });
   parts.box(0.6, 0.45, 0.9, DARK, { y: 1.1, z: -0.3 }); // articulation
   parts.box(1.9, 1.1, 2.3, YELLOW, { y: 1.35, z: 0.95 });
-  for (const x of [-0.78, 0.78]) {
-    parts.add(new THREE.CylinderGeometry(0.62, 0.62, 0.5, 10), RUBBER, { x, y: 0.62, z: 1.25, rz: Math.PI / 2 });
-  }
   // Seat under a canopy.
   parts.box(0.6, 0.5, 0.6, DARK, { y: 2.1, z: 0.7 });
   for (const x of [-0.85, 0.85]) {
@@ -166,12 +222,17 @@ export function roller() {
     .add(new THREE.CylinderGeometry(0.75, 0.75, 2.1, 12), '#6a6f6b', { rz: Math.PI / 2 })
     .box(2.12, 0.1, 0.12, '#565b57', { y: 0.7 })
     .mesh();
+  drum.name = 'drum';
   drum.position.set(0, 0.75, -1.5);
   root.add(drum);
-  return { root, drum, length: 4.6 };
+  // The drum is a wheel like the two at the back.
+  const shape = wheelShape();
+  const wheels = [wheelOf(drum, 0.75), ...[-0.78, 0.78].map(x => wheel(root, shape, x, 1.25, 0.62, 0.5))];
+  return { root, drum, wheels, length: 4.6 };
 }
 
 export function grader() {
+  const root = new THREE.Group();
   const parts = new PartsBuilder();
   // A long arched frame from the front axle back to the cab, with the blade slung under it.
   parts.box(0.5, 0.55, 4.6, YELLOW, { y: 1.75, z: -1.6 });
@@ -188,35 +249,53 @@ export function grader() {
   parts.box(1.9, 0.12, 1.9, YELLOW, { y: 3.35, z: 1 });
   parts.box(1.8, 1.2, 2.1, YELLOW, { y: 1.6, z: 2.95 }); // engine
   parts.add(new THREE.CylinderGeometry(0.07, 0.07, 0.8, 6), DARK, { x: 0.6, y: 2.5, z: 3.4 });
-  for (const x of [-0.95, 0.95]) {
-    wheel(parts, x, 0.55, -4.1, 0.55, 0.4);
-    for (const z of [1.9, 3.3]) wheel(parts, x, 0.6, z, 0.6, 0.45);
-  }
-  return { root: parts.mesh(), length: 8.4 };
+  root.add(parts.mesh());
+  const shape = wheelShape();
+  const wheels = [-0.95, 0.95].flatMap(x => [
+    wheel(root, shape, x, -4.1, 0.55, 0.4, true),
+    wheel(root, shape, x, 1.9, 0.6, 0.45),
+    wheel(root, shape, x, 3.3, 0.6, 0.45),
+  ]);
+  /** The middle of its four back wheels, which don't steer. */
+  return { root, wheels, pivot: 2.6, length: 8.4 };
 }
 
-export function skidSteer() {
+/**
+ * The skid steer loader: its lifting arms pivot at the back, and the bucket tilts on their front
+ * ends. With `fill`, a colour, it has a bucketful of that to show.
+ */
+export function skidSteer({ fill = null } = {}) {
   const root = new THREE.Group();
   const parts = new PartsBuilder();
   parts.box(1.4, 0.9, 2.2, '#ece7da', { y: 0.85 });
   parts.box(1.1, 1, 1.2, '#2f3430', { y: 1.75, z: -0.1 }); // cab cage
   parts.box(0.9, 0.8, 0.06, GLASS, { y: 1.75, z: -0.72 });
   parts.box(1.2, 0.1, 1.3, '#ece7da', { y: 2.3, z: -0.1 });
-  for (const x of [-0.85, 0.85]) {
-    for (const z of [-0.72, 0.72]) {
-      parts.add(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 10), RUBBER, { x, y: 0.38, z, rz: Math.PI / 2 });
-    }
-  }
   root.add(parts.mesh());
   // Lifting arms along the sides, pivoting at the back, with the bucket on the front.
   const arms = new THREE.Group();
+  arms.name = 'arms';
   arms.position.set(0, 1.9, 0.9);
   root.add(arms);
   const lift = new PartsBuilder();
   for (const x of [-0.82, 0.82]) lift.beam({ x, y: 0, z: 0 }, { x, y: -1.25, z: -2.3 }, 0.14, ORANGE, 0.26);
-  lift.box(1.75, 0.55, 0.6, '#55585a', { y: -1.35, z: -2.55 });
   arms.add(lift.mesh());
-  return { root, arms, length: 3.4 };
+  const bucket = new THREE.Group();
+  bucket.name = 'bucket';
+  bucket.position.set(0, -1.25, -2.3);
+  arms.add(bucket);
+  bucket.add(new PartsBuilder().box(1.75, 0.55, 0.6, '#55585a', { y: -0.1, z: -0.25 }).mesh());
+  let load = null;
+  if (fill) {
+    load = new PartsBuilder().box(1.55, 0.2, 0.42, fill, { y: 0.24, z: -0.25 }).mesh();
+    load.name = 'bucketful';
+    load.visible = false;
+    load.userData.brim = 0.15;
+    bucket.add(load);
+  }
+  const shape = wheelShape();
+  const wheels = [-0.85, 0.85].flatMap(x => [-0.72, 0.72].map(z => wheel(root, shape, x, z, 0.38, 0.3)));
+  return { root, arms, bucket, load, wheels, length: 3.4 };
 }
 
 // --- The site ---------------------------------------------------------------
@@ -296,7 +375,8 @@ function junctionCorners(radius) {
   return geometry;
 }
 
-function buildClutter(parts, obstacles) {
+/** The cabin, the pipes, the cones and the boards. `inTheWay(x, z)` is true where a machine drives or a heap lies, and no cone stands. */
+function buildClutter(parts, obstacles, inTheWay) {
   const add = (geometry, color, spot, extra = {}) =>
     parts.add(geometry, color, {
       x: spot.x,
@@ -357,11 +437,11 @@ function buildClutter(parts, obstacles) {
   }
   obstacles.push({ x: pipes.x, z: pipes.z, radius: 1.6 });
 
-  // Cones along both edges of the unfinished stretch, with a gap where the skid steer comes and goes.
+  // Cones along both edges of the unfinished stretch, with gaps where the machines come and go or a heap lies.
   for (let s = asphalt + 2; s < path.length; s += 6) {
     for (const side of [-1, 1]) {
-      if (side > 0 && Math.abs(s - path.nearest(GRAVEL_HEAP.x, GRAVEL_HEAP.z).s) < 3) continue;
       const spot = roadside(s, side * (HALF_WIDTH + 0.5));
+      if (inTheWay(spot.x, spot.z)) continue;
       add(new THREE.ConeGeometry(0.25, 0.75, 8), '#e2672f', spot, { y: 0.37 });
       add(new THREE.CylinderGeometry(0.16, 0.19, 0.12, 8), '#f1ede2', spot, { y: 0.42 });
     }
@@ -385,107 +465,494 @@ function buildClutter(parts, obstacles) {
   }
 }
 
+/** How the lorry drives: forwards down the road and back from the tip, and in reverse. */
+const LORRY = {
+  forward: { cruise: 3.2, pull: 0.6, brake: 0.8 },
+  reverse: { cruise: 1.5, pull: 0.5, brake: 0.8 },
+};
+/** How many bucketfuls fill the lorry, and how fast its load is seen to rise under one, in lorryfuls a second. */
+const BUCKETS = 5;
+const RISE = 0.16;
+/** How far the lorry's bed tips, how long it takes to go up, stays up and comes down, in seconds. */
+const TIP = { angle: 0.85, up: 4, held: 3, down: 4 };
+/**
+ * The excavator's bucket against the level (see core/arm.js): flat on the ground at rest, its
+ * teeth down to dig, curled up to carry, and turned out over the lorry.
+ */
+const BUCKET = { rest: -1.4, dig: -1, carry: -2.5, tip: -0.3 };
+/** How the roller, the grader and the skid steer drive. */
+const SHUTTLE = { pull: 0.5, brake: 0.6 };
+const SKID = {
+  forward: { cruise: 1.6, pull: 1.1, brake: 1.3 },
+  reverse: { cruise: 1.2, pull: 0.9, brake: 1.3 },
+  creep: { cruise: 0.45, pull: 0.6, brake: 1.3 },
+  /** How far from the heap's middle it stops, how far it creeps in with its bucket down, and how tightly it turns. */
+  stop: 5.25,
+  push: 1.2,
+  turn: 1.9,
+  /** How fast its arms and its bucket turn, in radians a second. */
+  arms: 0.6,
+  bucket: 1.2,
+};
+/** The skid steer's arms and its bucket against the level: carrying, flat on the ground, and tipping. */
+const CARRY = { arms: 0.1, bucket: 0.1 };
+const LOADED = { arms: 0.1, bucket: 0.5 };
+const DOWN = { arms: -0.115, bucket: 0 };
+const TIPPING = { arms: 0.22, bucket: -0.8 };
+/** How long a machine stands between going one way and going the other, in seconds. */
+const PAUSE = 0.8;
+/** How near the car is to a machine's way for the machine to wait for it, in metres. */
+const WAIT = 4.5;
+
+const ease = u => smoothstep(u, 0, 1);
+
+/** A turning part eased from where it is to an angle: `send` it somewhere, and `move` it on until it is there. */
+function hinge(node) {
+  return { node, from: 0, to: 0, time: 0, length: 0 };
+}
+function send(part, to, rate) {
+  part.from = part.node.rotation.x;
+  part.to = to;
+  part.time = 0;
+  part.length = (1.5 * Math.abs(to - part.from)) / rate;
+}
+function move(part, dt) {
+  if (part.time >= part.length) return true;
+  part.time = Math.min(part.length, part.time + dt);
+  part.node.rotation.x = lerp(part.from, part.to, ease(part.time / part.length));
+  return part.time >= part.length;
+}
+
+/** Where a point (lx across, lz back) of something at `at` ({ x, z, heading }) is on the ground. */
+function beside(at, lx, lz) {
+  const sin = Math.sin(at.heading);
+  const cos = Math.cos(at.heading);
+  return { x: at.x + lx * cos + lz * sin, z: at.z - lx * sin + lz * cos };
+}
+
 export function buildRoadworks(scene, obstacles) {
   buildSurfaces(scene);
-  const parts = new PartsBuilder();
-  buildClutter(parts, obstacles);
-  scene.add(parts.mesh());
 
-  // The excavator stands just past the end of the road, digging on. The truck waits on its left.
-  const end = roadside(path.length + 5);
-  const digger = excavator();
-  place(digger.root, end);
-  scene.add(digger.root);
-  obstacles.push({ x: end.x, z: end.z, radius: 2.4 });
-  const left = { x: -Math.cos(end.heading), z: Math.sin(end.heading) };
-  const back = { x: Math.sin(end.heading), z: Math.cos(end.heading) };
-  const truckSpot = { x: end.x + left.x * 6.5 + back.x, z: end.z + left.z * 6.5 + back.z };
+  // --- The lorry's way: down the road from beside the excavator, and backwards round to the tip. ---
   const truck = dumpTruck();
-  place(truck, truckSpot, end.heading);
-  scene.add(truck);
-  for (const along of [-2.5, 0, 2.5]) {
-    obstacles.push({ x: truckSpot.x + back.x * along, z: truckSpot.z + back.z * along, radius: 1.4 });
-  }
+  const loading = roadside(path.length, -2.6);
+  const turning = roadside(path.length - 19.2, -2.6);
+  const down = headingOf(turning.x - loading.x, turning.z - loading.z);
+  const road = createCourse({ x: loading.x, z: loading.z, heading: down }, [
+    { ahead: Math.hypot(turning.x - loading.x, turning.z - loading.z) },
+  ]);
+  // It backs out of the road to its left as it faces, tail first, a quarter of the way round.
+  const bay = createCourse({ ...road.at(road.length), heading: down + Math.PI }, [{ turn: Math.PI / 2, radius: 8 }]);
+  /** Each stretch of its round: the course, which way along it, which way it faces on it and how it drives. */
+  const legs = {
+    away: { course: road, back: false, faces: 0, drive: LORRY.forward, next: 'backing' },
+    backing: { course: bay, back: false, faces: Math.PI, drive: LORRY.reverse, next: 'tipping' },
+    returning: { course: bay, back: true, faces: Math.PI, drive: LORRY.forward, next: 'reversing' },
+    reversing: { course: road, back: true, faces: 0, drive: LORRY.reverse, next: 'loading' },
+  };
+  const spot = { x: 0, z: 0, heading: 0 };
+  /** Where the lorry's back axles are, `s` metres along a leg. */
+  const onLeg = (leg, s) => {
+    leg.course.at(leg.back ? leg.course.length - s : s, spot);
+    spot.heading += leg.faces;
+    return spot;
+  };
+  /** Where the lorry stands to be loaded: its middle, the middle of its bed and of its cab. */
+  const parked = {
+    x: loading.x - Math.sin(down) * truck.pivot,
+    z: loading.z - Math.cos(down) * truck.pivot,
+    heading: down,
+  };
+  const bedAt = beside(parked, 0, 1);
+  const cabAt = beside(parked, 0, -2.9);
 
-  // Machines that go back and forth: along the gravel, or between the gravel pile and the road.
+  // --- The skid steer's way: into the gravel heap, back out, across to where it tips, and back. ---
+  const pile = heapOf('gravel');
+  const near = path.nearest(pile.x, pile.z).sample;
+  const far = Math.hypot(near.x - pile.x, near.z - pile.z);
+  /** From the heap towards the road, and square to that the way the road runs on, as headings. */
+  const inward = headingOf(near.x - pile.x, near.z - pile.z);
+  const onward = inward - Math.PI / 2;
+  const foot = { x: pile.x + ((near.x - pile.x) / far) * SKID.stop, z: pile.z + ((near.z - pile.z) / far) * SKID.stop };
+  const span = 2 * SKID.turn;
+  const outOfHeap = createCourse({ ...foot, heading: inward }, [{ turn: Math.PI / 2, radius: SKID.turn }]);
+  const toTip = createCourse({ ...outOfHeap.at(outOfHeap.length), heading: onward }, [{ ahead: span }]);
+  const awayFromTip = createCourse({ ...toTip.at(span), heading: onward + Math.PI }, [
+    { turn: -Math.PI / 2, radius: SKID.turn },
+  ]);
+  const toHeap = createCourse({ ...awayFromTip.at(awayFromTip.length), heading: inward + Math.PI }, [{ ahead: span }]);
+
+  // Cones stand clear of where the lorry and the skid steer go.
+  const swept = [];
+  for (const leg of [legs.away, legs.backing]) {
+    for (let s = 0; s <= leg.course.length; s += 0.5) {
+      const at = onLeg(leg, s);
+      swept.push({
+        x: at.x,
+        z: at.z,
+        heading: at.heading,
+        back: truck.pivot,
+        front: truck.front,
+        rear: truck.rear,
+        half: truck.half,
+      });
+    }
+  }
+  for (const course of [outOfHeap, toTip, awayFromTip, toHeap]) {
+    for (let s = 0; s <= course.length; s += 0.5)
+      swept.push({ ...course.at(s), back: 0, front: -2, rear: 1.2, half: 0.95 });
+  }
+  const inTheWay = (x, z) =>
+    heaps.some(heap => Math.hypot(x - heap.x, z - heap.z) < heap.radius + 0.4) ||
+    swept.some(at => {
+      const dx = x - at.x;
+      const dz = z - at.z;
+      const across = dx * Math.cos(at.heading) - dz * Math.sin(at.heading);
+      const behind = dx * Math.sin(at.heading) + dz * Math.cos(at.heading) + at.back;
+      return Math.abs(across) < at.half + 0.9 && behind > at.front - 0.9 && behind < at.rear + 0.9;
+    });
+  const parts = new PartsBuilder();
+  buildClutter(parts, obstacles, inTheWay);
+  const clutter = parts.mesh();
+  scene.add(clutter);
+
+  // --- The excavator, just past the end of the road, with the ground it has broken out on its right. ---
+  const end = roadside(path.length + 5);
+  const digger = excavator({ fill: EARTH });
+  stand(digger, end.x, end.z, end.heading, ground);
+  scene.add(digger.root);
+  obstacles.push({ x: end.x, z: end.z, radius: digger.sweep });
+  const arm = createArm({ ...digger, near: 3.2 });
+  const cut = heapOf('cut');
+  const towards = headingOf(cut.x - end.x, cut.z - end.z);
+  const apart = Math.hypot(cut.x - end.x, cut.z - end.z);
+  /** A point `out` metres from the excavator towards the heap, `aside` radians round, `y` above the ground there. */
+  const reachTo = (out, aside, y) => {
+    const x = end.x - Math.sin(towards + aside) * out;
+    const z = end.z - Math.cos(towards + aside) * out;
+    return { x, y: ground(x, z) + y, z };
+  };
+  const swing = angleDelta(end.heading, towards);
+  const rest = arm.aim(reachTo(apart - cut.radius - 0.2, 0, 0.08), BUCKET.rest, swing);
+  // What stands in the bucket's way: the lorry where it is loaded, the heap, and its own tracks.
+  const level = ground(parked.x, parked.z);
+  const bed = { x: bedAt.x, z: bedAt.z, halfX: truck.half, halfZ: 2.3, rotation: down, top: level + 3.5 };
+  const cab = { x: cabAt.x, z: cabAt.z, halfX: truck.half, halfZ: 0.95, rotation: down, top: level + 2.75 };
+  const heap = { x: cut.x, z: cut.z, radius: cut.radius, top: ground };
+  const tracks = { x: end.x, z: end.z, halfX: 1.63, halfZ: 2.1, rotation: end.heading, top: end.y + 1.05 };
+  const things = [bed, cab, heap, tracks];
+  // Over the middle of the bed, as low as clears a full load, curled to carry and then turned out.
+  const over = arm.aim({ x: bedAt.x, y: bed.top + arm.sweep + 0.36, z: bedAt.z }, BUCKET.carry, swing - 2, true);
+  const tipped = { ...over, lean: BUCKET.tip };
+  // Three places to dig, side by side: into the heap with the teeth down, and curled up through it.
+  const digs = [-0.15, 0, 0.15].map(aside => ({
+    into: arm.aim(reachTo(apart - cut.radius * 0.55, aside, -0.15), BUCKET.dig, swing),
+    full: arm.aim(reachTo(apart - cut.radius * 1.02, aside, 0.45), BUCKET.carry, swing),
+  }));
+  // Held up while the car is under it: clear of the car's roof, and drawn in.
+  const digging = createDigging(arm, { rest, digs, over, tipped, things, heap, hold: { up: 5.2, out: 6 } });
+  const { work } = digging;
+  const sector = { middle: (over.swing + swing) / 2, half: Math.abs(over.swing - swing) / 2 + 0.6, far: apart + 2.6 };
+  /** Whether the car is where the arm goes: near the machine, or further out between the heap and the lorry. */
+  const inReach = player => {
+    if (!player) return false;
+    const off = Math.hypot(player.x - end.x, player.z - end.z);
+    if (off < 5) return true;
+    const round = angleDelta(end.heading + sector.middle, headingOf(player.x - end.x, player.z - end.z));
+    return off < sector.far && Math.abs(round) < sector.half;
+  };
+
+  // --- The machines that go to and fro. ---
   const roll = roller();
   const grade = grader();
-  const loader = skidSteer();
-  for (const machine of [roll, grade, loader]) scene.add(machine.root);
-  const machines = [digger.root, truck, roll.root, grade.root, loader.root];
+  const loader = skidSteer({ fill: pile.color });
+  for (const machine of [truck, roll, grade, loader]) scene.add(machine.root);
   const shuttles = [
-    { machine: roll, side: 1.1, from: asphalt + 3, to: gravel - 3, speed: 1.6, wait: 1.5, at: asphalt + 3, way: 1 },
-    { machine: grade, side: -1.5, from: asphalt + 5, to: gravel - 4, speed: 1.1, wait: 3, at: gravel - 4, way: -1 },
+    { machine: roll, side: 1.1, from: asphalt + 3, to: gravel - 11.5, cruise: 1.5, wait: 1.5, way: 1 },
+    { machine: grade, side: -2.4, from: asphalt + 2.4, to: gravel - 7.1, cruise: 1.1, wait: 3, way: -1 },
   ];
-  // It drives from the edge of the road up to the foot of the heap.
-  const roadEdge = roadside(path.nearest(GRAVEL_HEAP.x, GRAVEL_HEAP.z).s, 3);
-  const reach = Math.hypot(GRAVEL_HEAP.x - roadEdge.x, GRAVEL_HEAP.z - roadEdge.z);
-  const toFoot = (reach - GRAVEL_HEAP.radius * 0.45) / reach;
-  const pile = {
-    x: roadEdge.x + (GRAVEL_HEAP.x - roadEdge.x) * toFoot,
-    z: roadEdge.z + (GRAVEL_HEAP.z - roadEdge.z) * toFoot,
+  for (const each of shuttles) {
+    Object.assign(each, { run: { s: 0, speed: 0 }, pause: 0, drive: { ...SHUTTLE, cruise: each.cruise } });
+  }
+  const lifting = { arms: hinge(loader.arms), bucket: hinge(loader.bucket) };
+  /** Sends the skid steer's arms and bucket to a pose: the bucket's angle is against the level. */
+  const pose = ({ arms, bucket }) => {
+    send(lifting.arms, arms, SKID.arms);
+    send(lifting.bucket, bucket - arms, SKID.bucket);
   };
-  let loaderAt = 0; // 0 at the road, 1 at the pile
-  let loaderWay = 1;
-  let loaderWait = 0;
-  let time = 0;
-  const colliders = [];
+  /**
+   * The skid steer's round, a step at a time: a stretch to drive (a course, the way it faces on it,
+   * how it drives and how far along it stops) or a pose for its arms and bucket, or both.
+   */
+  const round = [
+    { course: toHeap, faces: 0, drive: SKID.forward, to: span - SKID.push },
+    { pose: DOWN },
+    { course: toHeap, faces: 0, drive: SKID.creep, to: span, from: span - SKID.push },
+    { pose: LOADED, load: true },
+    { course: outOfHeap, faces: Math.PI, drive: SKID.reverse, to: outOfHeap.length },
+    { course: toTip, faces: 0, drive: SKID.forward, to: span },
+    { pose: TIPPING, load: false },
+    { pose: CARRY },
+    { course: awayFromTip, faces: Math.PI, drive: SKID.reverse, to: awayFromTip.length },
+  ];
+  loader.arms.rotation.x = CARRY.arms;
+  loader.bucket.rotation.x = CARRY.bucket - CARRY.arms;
 
-  function blocked(x, z, player) {
-    return player && Math.hypot(player.x - x, player.z - z) < 4.5;
+  // Every wheel is drawn in one call: each machine's own are hidden, and copied into this as they stand.
+  const machines = [truck, roll, grade, loader];
+  const wheels = machines.flatMap(machine => machine.wheels.filter(each => each.node.name === 'wheel'));
+  for (const each of wheels) each.node.visible = false;
+  const rolling = new THREE.InstancedMesh(wheelShape(), vertexColorMaterial, wheels.length);
+  rolling.castShadow = true;
+  rolling.userData.whole = true;
+  rolling.frustumCulled = false;
+  scene.add(rolling);
+  const drawn = [digger.root, ...machines.map(machine => machine.root), rolling];
+
+  const state = {
+    /** What the lorry is doing, how far along that stretch, how full it is and how long it has been tipping. */
+    lorry: 'loading',
+    run: { s: 0, speed: 0 },
+    fill: 2 / BUCKETS,
+    /** How full it looks: a bucketful takes a moment to settle in. */
+    heaped: 2 / BUCKETS,
+    tipping: 0,
+    pause: 0,
+    /** The skid steer's step, and how far along its stretch. */
+    step: 0,
+    on: 0,
+    still: 0,
+    drive: { s: 0, speed: 0 },
+    /** Whether the skid steer has a bucketful, and how full its bucket looks. */
+    scooped: false,
+    scoop: 0,
+  };
+  const colliders = [];
+  /** The circles the machines stand in, made once and put where each machine is. */
+  const rows = {
+    lorry: [-2.7, -0.9, 0.9, 2.7].map(along => ({ x: 0, z: 0, radius: 1.35, along })),
+    roller: [-1.5, 0.2, 1.6].map(along => ({ x: 0, z: 0, radius: 1.25, along })),
+    grader: [-3.6, -1.2, 1.2, 3.2].map(along => ({ x: 0, z: 0, radius: 1.25, along })),
+    loader: [-1.2, 0.3].map(along => ({ x: 0, z: 0, radius: 1.05, along })),
+    arm: [
+      { x: 0, z: 0, radius: 1 },
+      { x: 0, z: 0, radius: 1 },
+    ],
+  };
+  const hingeAt = new THREE.Vector3();
+  /** Puts a machine's circles along its length and counts them in. */
+  const solid = (list, root) => {
+    const sin = Math.sin(root.rotation.y);
+    const cos = Math.cos(root.rotation.y);
+    for (const row of list) {
+      row.x = root.position.x + sin * row.along;
+      row.z = root.position.z + cos * row.along;
+      colliders.push(row);
+    }
+  };
+  /** Whether the car is in a machine's way: within `reach` of a point `ahead` metres along the way it is going. */
+  const blocked = (player, at, ahead, reach = WAIT) => {
+    if (!player) return false;
+    const x = at.x - Math.sin(at.heading) * ahead;
+    const z = at.z - Math.cos(at.heading) * ahead;
+    return Math.hypot(player.x - x, player.z - z) < reach;
+  };
+
+  /** The excavator: a bucketful after another into the lorry while it stands there, then to rest. */
+  function dig(dt, player) {
+    const more = state.lorry === 'loading' && state.fill < 1 - 1e-6;
+    if (digging.step(dt, inReach(player), more)) state.fill = Math.min(1, state.fill + 1 / BUCKETS);
+    showBucketful(digger.load, digging.full);
   }
 
+  /** The lorry: loaded, down the road, backwards to the tip, tipped, and back the way it came. */
+  function haul(dt, player) {
+    const leg = legs[state.lorry];
+    if (leg) {
+      // It waits for the car in front of its nose, or behind its tail when it is backing.
+      const at = onLeg(leg, state.run.s);
+      const reversing = leg.drive === LORRY.reverse;
+      const ahead = reversing ? -(truck.rear - truck.pivot + 3) : truck.pivot - truck.front + 3;
+      if (state.pause > 0) state.pause -= dt;
+      else if (moveAlong(state.run, leg.course.length, leg.drive, dt, blocked(player, at, ahead))) {
+        state.lorry = leg.next;
+        state.run.s = 0;
+        state.tipping = 0;
+        state.pause = PAUSE;
+      }
+    } else if (state.lorry === 'tipping') {
+      state.tipping += dt;
+      const { up, held, down: lowering } = TIP;
+      const raised = ease(state.tipping / up) * (1 - ease((state.tipping - up - held) / lowering));
+      truck.bed.rotation.x = TIP.angle * raised;
+      // The load slides out once the bed is most of the way up.
+      state.fill = Math.min(state.fill, clamp(1 - (state.tipping - up * 0.7) / (held + up * 0.3), 0, 1));
+      if (state.tipping >= up + held + lowering) {
+        state.lorry = 'returning';
+        state.pause = PAUSE;
+      }
+    } else if (
+      state.fill >= 1 - 1e-6 &&
+      (digging.task === 'resting' || (digging.task === 'homing' && work.progress > 0.5))
+    ) {
+      // Full, and the bucket out of the way.
+      state.lorry = 'away';
+      state.pause = PAUSE;
+    }
+    const now = legs[state.lorry];
+    const at = now
+      ? onLeg(now, state.run.s)
+      : state.lorry === 'tipping'
+        ? onLeg(legs.backing, bay.length)
+        : onLeg(legs.away, 0);
+    ride(truck, at, ground, dt);
+    state.heaped = Math.min(state.fill, state.heaped + RISE * dt);
+    showLoad(truck.load, state.heaped, BUCKETS, 0.2);
+  }
+
+  /** The roller and the grader: forwards to the far end of their stretch and backwards to the near one. */
+  function shuttle(each, dt, player) {
+    const { machine, run } = each;
+    /** Where it is on the road, facing the far end whichever way it goes. */
+    const here = () => {
+      const p = path.offset(each.way > 0 ? each.from + run.s : each.to - run.s, each.side);
+      spot.x = p.x;
+      spot.z = p.z;
+      spot.heading = headingOf(p.dx, p.dz);
+      return spot;
+    };
+    const waits = blocked(player, here(), each.way * (machine.length / 2 + 2));
+    if (each.pause > 0) each.pause -= dt;
+    else if (moveAlong(run, each.to - each.from, each.drive, dt, waits)) {
+      each.way = -each.way;
+      run.s = 0;
+      each.pause = each.wait;
+    }
+    ride(machine, here(), ground, dt);
+  }
+
+  /** The skid steer: one step of its round after another. */
+  function fetch(dt, player) {
+    const step = round[state.step];
+    let done = true;
+    if (step.pose) {
+      if (step !== lifting.step) {
+        lifting.step = step;
+        pose(step.pose);
+      }
+      const arms = move(lifting.arms, dt);
+      const bucket = move(lifting.bucket, dt);
+      done = arms && bucket;
+      const through = lifting.bucket.length > 0 ? lifting.bucket.time / lifting.bucket.length : 1;
+      if (step.load !== undefined && through > 0.55) state.scooped = step.load;
+    }
+    if (step.course) {
+      const at = step.course.at(state.drive.s, spot);
+      at.heading += step.faces;
+      const ahead = step.drive === SKID.reverse ? -2.5 : 3;
+      if (state.still > 0) {
+        state.still -= dt;
+        done = false;
+      } else done = moveAlong(state.drive, step.to, step.drive, dt, blocked(player, at, ahead, 3.5));
+    }
+    if (done) {
+      state.step = (state.step + 1) % round.length;
+      const next = round[state.step];
+      if (next.course) {
+        state.on = state.step;
+        state.drive.s = next.from ?? 0;
+        state.still = PAUSE / 2;
+      }
+    }
+    state.scoop = clamp(state.scoop + (state.scooped ? 1 : -1) * 2.5 * dt, 0, 1);
+    showBucketful(loader.load, state.scoop);
+    // It stands on the stretch it last drove, as far along it as it got.
+    const on = round[state.on];
+    const at = on.course.at(state.drive.s, spot);
+    at.heading += on.faces;
+    ride(loader, at, ground, dt);
+  }
+
+  const update = (dt, player) => {
+    // From further off the machines are specks; skip drawing them.
+    const inSight = !player || Math.hypot(player.x - ROADWORKS.site.x, player.z - ROADWORKS.site.z) < 330;
+    for (const each of drawn) each.visible = inSight;
+    dig(dt, player);
+    haul(dt, player);
+    for (const each of shuttles) shuttle(each, dt, player);
+    fetch(dt, player);
+    wheels.forEach((each, i) => {
+      each.node.updateMatrixWorld();
+      rolling.setMatrixAt(i, each.node.matrixWorld);
+    });
+    rolling.instanceMatrix.needsUpdate = true;
+    colliders.length = 0;
+    solid(rows.lorry, truck.root);
+    solid(rows.roller, roll.root);
+    solid(rows.grader, grade.root);
+    solid(rows.loader, loader.root);
+    // The bucket is solid too while it is low enough to be driven into, and so is the way under the arm to it.
+    arm.hingeAt(work.pose, hingeAt);
+    if (hingeAt.y - end.y < 3.4) {
+      const [bucket, under] = rows.arm;
+      bucket.x = hingeAt.x;
+      bucket.z = hingeAt.z;
+      under.x = (hingeAt.x + end.x) / 2;
+      under.z = (hingeAt.z + end.z) / 2;
+      colliders.push(bucket, under);
+    }
+  };
+  // Everything is put in its place now, so the landmark's reach is where it stands and not the world's origin.
+  update(0, null);
+
+  const hinges = (...list) => list.map(([name, node, axis, limit]) => ({ name, node, axis, limit }));
   return {
     /** Circles round the moving machines, for collisions. */
     colliders,
-    update(dt, player) {
-      time += dt;
-      // From further off the machines are specks; skip drawing them.
-      const inSight = !player || Math.hypot(player.x - ROADWORKS.site.x, player.z - ROADWORKS.site.z) < 330;
-      for (const machine of machines) machine.visible = inSight;
-      digger.update(time);
-      colliders.length = 0;
-      for (const shuttle of shuttles) {
-        const { machine } = shuttle;
-        const front = path.offset(shuttle.at + shuttle.way * (machine.length / 2 + 1), shuttle.side);
-        if (shuttle.pause > 0) shuttle.pause -= dt;
-        else if (!blocked(front.x, front.z, player)) {
-          shuttle.at += shuttle.way * shuttle.speed * dt;
-          if (machine.drum) machine.drum.rotation.x -= (shuttle.speed * dt) / 0.75;
-          if (shuttle.at > shuttle.to || shuttle.at < shuttle.from) {
-            shuttle.way = -shuttle.way;
-            shuttle.at = Math.min(shuttle.to, Math.max(shuttle.from, shuttle.at));
-            shuttle.pause = shuttle.wait;
-          }
-        }
-        const spot = roadside(shuttle.at, shuttle.side);
-        // Both machines drive forwards towards the far end and reverse back.
-        place(machine.root, spot);
-        for (const k of [-1, 0, 1]) {
-          const p = path.offset(shuttle.at + (k * machine.length) / 3, shuttle.side);
-          colliders.push({ x: p.x, z: p.z, radius: 1.25 });
-        }
-      }
-
-      // The skid steer: forwards to the pile, scoop, back out to the road, tip, and again.
-      const heading = Math.atan2(roadEdge.x - pile.x, roadEdge.z - pile.z);
-      const x = roadEdge.x + (pile.x - roadEdge.x) * loaderAt;
-      const z = roadEdge.z + (pile.z - roadEdge.z) * loaderAt;
-      if (loaderWait > 0) loaderWait -= dt;
-      else if (!blocked(x, z, player)) {
-        loaderAt += (loaderWay * 1.6 * dt) / Math.hypot(pile.x - roadEdge.x, pile.z - roadEdge.z);
-        if (loaderAt > 1 || loaderAt < 0) {
-          loaderWay = -loaderWay;
-          loaderAt = Math.min(1, Math.max(0, loaderAt));
-          loaderWait = 2;
-        }
-      }
-      place(loader.root, { x, z }, heading);
-      // The bucket rides low on the way to the pile and lifts when it has a load.
-      const lifting = loaderWay < 0 ? 1 : 0;
-      loader.arms.rotation.x +=
-        ((loaderWait > 0 ? 0.9 - lifting * 0.9 : lifting * 0.35) - loader.arms.rotation.x) * Math.min(1, dt * 2);
-      colliders.push({ x, z, radius: 1.4 });
-    },
+    update,
+    getState: () => ({
+      ...state,
+      /** What the excavator is doing, whether it is held up for the car, and where its bucket's hinge is. */
+      task: digging.task,
+      held: work.held,
+      bucket: arm.hingeAt(work.pose, new THREE.Vector3()),
+    }),
+    /** What moves here and what it may do, for the check that it moves as machines do (see dev/motion.js). */
+    statics: [{ name: 'cabin, pipes and cones', object: clutter }],
+    machines: [
+      {
+        name: 'excavator',
+        root: digger.root,
+        joints: hinges(
+          ['swing', digger.upper, 'y', RATES.swing],
+          ['boom', digger.boom, 'x', RATES.boom],
+          ['stick', digger.stick, 'x', RATES.stick],
+          ['bucket', digger.bucket, 'x', RATES.bucket],
+        ),
+        digs: [{ x: cut.x, z: cut.z, radius: cut.radius + 0.8 }],
+      },
+      {
+        name: 'lorry',
+        root: truck.root,
+        wheels: truck.wheels,
+        pivot: truck.pivot,
+        joints: hinges(['bed', truck.bed, 'x', 0.4]),
+        speed: 3.5,
+        turn: 0.6,
+        pull: 1.8,
+      },
+      { name: 'roller', root: roll.root, wheels: roll.wheels, speed: 1.8, turn: 0.3, pull: 1.4 },
+      { name: 'grader', root: grade.root, wheels: grade.wheels, pivot: grade.pivot, speed: 1.4, turn: 0.3, pull: 1.4 },
+      {
+        name: 'skid steer',
+        root: loader.root,
+        wheels: loader.wheels,
+        joints: hinges(['arms', loader.arms, 'x', SKID.arms], ['bucket', loader.bucket, 'x', SKID.bucket + SKID.arms]),
+        speed: 1.9,
+        turn: 1,
+        pull: 2.8,
+        digs: [pile, heapOf('laid')].map(each => ({ x: each.x, z: each.z, radius: each.radius + 0.6 })),
+      },
+    ],
   };
 }
