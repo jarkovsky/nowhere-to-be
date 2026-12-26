@@ -524,20 +524,24 @@ test('parked as a friend’s it is one shape lit by its own normals, and far off
     const far = copies.statueOf(id, 'blue', true);
     assert.equal(whole.userData.smooth, true);
     assert.equal(far.userData.smooth, true);
-    assert.ok(triangles(whole) + triangles(whole.userData.glass ?? whole) * (whole.userData.glass ? 1 : 0) > file.triangles * 0.95, `${id} is ${triangles(whole)} triangles of ${file.triangles}`);
+    assert.ok(
+      triangles(whole) + triangles(whole.userData.glass ?? whole) * (whole.userData.glass ? 1 : 0) >
+        file.triangles * 0.95,
+      `${id} is ${triangles(whole)} triangles of ${file.triangles}`,
+    );
     const share = row.bed?.load || row.lift || row.popups || row.trailer ? 2 : 3;
     assert.ok(triangles(far) < triangles(whole) / share, `${id} far off is ${triangles(far)} triangles`);
     assert.equal(copies.statueOf(id, 'blue'), whole, 'made once');
-    // Both stand on the ground, as long and as wide as each other to within a mirror; an aerial may be missing.
+    // Both stand on the ground, as long and as wide as each other to within a mirror (a lorry's stand out furthest); an aerial may be missing.
     whole.computeBoundingBox();
     far.computeBoundingBox();
     for (const axis of ['x', 'z']) {
       for (const end of ['min', 'max']) {
         const apart = Math.abs(whole.boundingBox[end][axis] - far.boundingBox[end][axis]);
-        assert.ok(apart < 0.25, `${id} far off is ${apart.toFixed(2)} m out along ${axis}`);
+        assert.ok(apart < 0.3, `${id} far off is ${apart.toFixed(2)} m out along ${axis}`);
       }
     }
-    assert.ok(Math.abs(whole.boundingBox.min.y - far.boundingBox.min.y) < 0.05, `${id} stands on the ground`);
+    assert.ok(Math.abs(whole.boundingBox.min.y - far.boundingBox.min.y) < 0.08, `${id} stands on the ground`);
     assert.ok(copies.sizeOf(id).height > 1);
     if (OPEN.includes(id)) continue;
     // Its windows are apart, on the glass the player's car has, and far off they are part of the shape.

@@ -1343,6 +1343,10 @@ export function createTraffic(scene, network = VALLEY) {
     let reach = 0;
     for (let i = 0; i < count; i++) reach = Math.max(reach, Math.max(0, nearby[i].a1) + rig + 4);
     const v = Math.max(t.line.speed, 1.5);
+    // How far out its corners may go: over the open verge once it has taken to that, and only to
+    // the road's edge while the car leaves no way by on it, or it would set off on a line that
+    // looks to swing round the car off the road, and stop askew too close behind it to go round.
+    const kerb = !t.verge && player.near && car.a1 > -rig && carBlocks(t) ? edge(player.s) : Infinity;
     const look = line => {
       still = Infinity;
       moving = Infinity;
@@ -1352,12 +1356,12 @@ export function createTraffic(scene, network = VALLEY) {
         v,
         x => bendAt(t.s + (x + t.front) * t.direction, t.direction),
         (x, n, psi) => {
-          // On the verge, its corners keep to the open ground beside the road, as if it were a wall.
-          if (t.verge && still === Infinity && x > 1) {
+          // Its corners keep inside those limits as if they were walls.
+          if ((t.verge || kerb < Infinity) && still === Infinity && x > 1) {
             const [ahead, behind, across] = [t.front * Math.sin(psi), -t.back * Math.sin(psi), t.half * Math.cos(psi)];
             if (
-              n + across + Math.max(ahead, behind) > t.reaches[1] ||
-              n - across + Math.min(ahead, behind) < -t.reaches[0]
+              n + across + Math.max(ahead, behind) > (t.verge ? t.reaches[1] : kerb) ||
+              n - across + Math.min(ahead, behind) < -(t.verge ? t.reaches[0] : kerb)
             )
               still = x;
           }
