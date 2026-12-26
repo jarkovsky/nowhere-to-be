@@ -143,6 +143,7 @@ function buildVehicle(spec) {
   } else {
     const model = entry.build ? entry.build() : offRoader(spec.paint)();
     repaint(model.parts, pairs, spec.kind === 'scrap' ? (entry.wreck ?? []) : []);
+    if (model.far) repaintGeometry(model.far, pairs);
     vehicle = createVehicle(model);
   }
   if (spec.bonnet) {

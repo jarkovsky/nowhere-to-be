@@ -266,7 +266,7 @@ const PLATE = [0.275, 0.0725];
  * or the back (1), `x` across from the middle: white in a dark rim, with the blue strip of a
  * European plate at its left end, and no number on it.
  */
-function plate(parts, y, z, out, x = 0) {
+export function plate(parts, y, z, out, x = 0) {
   parts.box(PLATE[0] * 2, PLATE[1] * 2, 0.02, '#33383a', { x, y, z: z + out * 0.008 });
   parts.box(0.52, 0.12, 0.02, '#f4f2ea', { x, y, z: z + out * 0.016 });
   // The left end as you face it: the car's right at the front, its left at the back.

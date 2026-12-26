@@ -472,6 +472,8 @@ export class PartsBuilder {
         part.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(part.attributes.position.count), 1));
       }
     }
+    // Parts put straight in among a model's, not through add, have their faces' normals too.
+    if (this.smooth) for (const part of this.parts) if (!part.attributes.normal) facet(part);
     const merged = mergeGeometries(this.parts);
     merged.computeBoundingSphere();
     if (this.smooth) {

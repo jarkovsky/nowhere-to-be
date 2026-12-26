@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, wipers } from './car.js';
+import { trailerModel, traveller } from './modelledtraveller.js';
 
 const GLASS = '#4b6a6c';
 const DARK = '#2f3430';
@@ -39,6 +40,8 @@ function carriedCar(parts, deck, z) {
 
 /** A recovery truck: a cab-over in mustard with an amber lamp on its roof, carrying a car on its flat steel bed. */
 export function recoveryTruck() {
+  const made = traveller('recoverytruck', { amber: true });
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const paint = '#d9a63a';
   parts.box(1.2, 0.35, 7.8, DARK, { y: 0.88, z: 0.15 }); // chassis
@@ -84,6 +87,8 @@ function log(parts, x, y, z, length, radius, bark) {
 
 /** A timber lorry in forest green: three axles, a folded crane behind the cab and a stack of logs between the stakes of its bunks. */
 export function timberLorry() {
+  const made = traveller('timberlorry');
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const paint = '#3f6b4a';
   const red = '#8e3a2e';
@@ -124,6 +129,8 @@ const HITCH = { z: 2.1, y: 0.75 };
  * the hay trailer (see hayTrailer) on its hitch.
  */
 export function tractor() {
+  const made = traveller('tractor', { paint: '#b8452f', trailer: trailerModel('haytrailer') });
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const paint = '#b8452f';
   parts.box(0.62, 0.36, 2.9, DARK, { y: 0.72, z: -0.4 }); // frame
@@ -184,6 +191,8 @@ export function hayTrailer() {
 
 /** A small post van in yellow with a dark blue band along its sides. */
 export function postVan() {
+  const made = traveller('postvan');
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const yellow = '#e8c547';
   parts.box(1.85, 0.7, 4.2, yellow, { y: 0.85 });
@@ -212,6 +221,8 @@ function horseHead(parts, side, wall, y, z, coat) {
 
 /** A horse box: a small lorry with a cream cab and a maroon box, a horse looking out of a hatch on either side. */
 export function horseBox() {
+  const made = traveller('horsebox');
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const maroon = '#6e3b33';
   parts.box(1.1, 0.35, 6.9, DARK, { y: 0.82, z: 0.2 }); // chassis
@@ -231,6 +242,8 @@ export function horseBox() {
 
 /** A little country bus for the foothills, red below and cream above. */
 export function countryBus() {
+  const made = traveller('countrybus');
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const red = '#a8442f';
   parts.box(2.2, 1.0, 7.0, red, { y: 1.05 });
@@ -258,6 +271,8 @@ function sheepdog(parts, x, y, z) {
 
 /** An old farm pickup in muted green, with milk churns and a sheepdog in the back. */
 export function farmPickup() {
+  const made = traveller('farmpickup');
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const paint = '#6b8a5a';
   const bed = '#566f48';

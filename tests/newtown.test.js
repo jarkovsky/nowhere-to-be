@@ -408,9 +408,10 @@ test('the town is a few draw calls and its buildings are left for after the star
   }
   // The police station's and the hospital's lamps and the officer with an arm are four of the
   // meshes; and two each of the garage's own police cars and ambulances, parked
-  // there, some 6,000 and 10,000 triangles each, about 31,000 of the triangles.
+  // there, some 6,000 and 10,000 triangles each, about 31,000 of the triangles; and the open car,
+  // the sidecar and the hay pickup among those parked at the shop, some 7,000 each.
   assert.ok(calls <= 28, `${calls} meshes`);
-  assert.ok(triangles < 230000, `${Math.round(triangles)} triangles`);
+  assert.ok(triangles < 250000, `${Math.round(triangles)} triangles`);
   // A roof over the emergency entrance's bay, for the camera.
   const { canopy } = NEWTOWN.hospital;
   const under = landmarks.roofs.some(roof => {

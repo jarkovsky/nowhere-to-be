@@ -26,6 +26,7 @@ import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { shadowOnly } from '../world/shadows.js';
 import { BEVEL, createWheel, numberPlates, paintMaterial, vehicleParts, wipers } from './car.js';
 import { FAR_GLASS, farPanes, glassMaterial, modelOf, modelledWheel, satinMaterial } from './modelled.js';
+import { traveller } from './modelledtraveller.js';
 import { canoeCamper, convertible, hayPickup, oldCoach, racingTransporter, sidecar } from './outings.js';
 import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, tractor } from './travellers.js';
 
@@ -43,6 +44,8 @@ const UNSEEN_STEP = 0.1;
 const GLASS = '#4b6a6c';
 
 export function camperVan() {
+  const made = traveller('campervan');
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   parts.box(2.05, 1.05, 4.5, '#5c9a96', { y: 1.15 });
   parts.box(2.05, 0.95, 4.3, '#efe6cc', { y: 2.15, z: 0.1 });
@@ -57,6 +60,8 @@ export function camperVan() {
 }
 
 export function pickup() {
+  const made = traveller('pickup', { paint: '#b5533c', bonnet: { y: 1.7, z: -0.9, tilt: 0.09 } });
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const paint = '#b5533c';
   const glass = '#4b6a6c';
@@ -85,6 +90,8 @@ export function pickup() {
 }
 
 export function saloon() {
+  const made = traveller('saloon', { paint: '#e9e2cf', bonnet: { y: 1.085, z: -0.88, tilt: 0.06 } });
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const paint = '#e9e2cf';
   parts.box(1.76, 0.56, 4.1, paint, { y: 0.86 });
@@ -104,6 +111,8 @@ export function saloon() {
 
 /** A country bus, cream with an orange stripe. */
 export function bus() {
+  const made = traveller('bus');
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const cream = '#efe6cc';
   const stripe = '#d0773b';
@@ -181,6 +190,7 @@ function responder(name, paint = null, load = null) {
   const modelled = spec.model
     ? {
         wheelShapes: spec.wheels.map(wheel => wheel.shape),
+        wheelsAt: spec.wheels.map(({ x, z, radius, width }) => ({ x, z: z - middle, radius, width })),
         glass,
         far: spec.far && farShape(),
         beaconShapes: spec.blueShapes?.map(moved),
@@ -233,6 +243,8 @@ export function rapidResponse() {
 
 /** A wide, low army off-roader in olive green, with a canvas cover over the back. */
 export function armyCar() {
+  const made = traveller('armycar');
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const olive = '#5d6a45';
   const dark = '#2f3529';
@@ -333,6 +345,8 @@ export function offRoader(paint, load) {
 
 /** A fuel tanker for the airfield. */
 export function tanker() {
+  const made = traveller('tanker');
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   parts.box(2.3, 0.4, 8, '#2f3430', { y: 0.85 }); // chassis
   parts.box(2.35, 1.9, 1.9, '#2f6f9a', { y: 1.95, z: -3 }); // cab
@@ -347,6 +361,8 @@ export function tanker() {
 
 /** A little white delivery van. */
 export function deliveryVan() {
+  const made = traveller('deliveryvan');
+  if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const white = '#eeece4';
   parts.box(1.95, 1.9, 3.4, white, { y: 1.55, z: 0.5 }); // box body
@@ -491,6 +507,7 @@ export function createVehicle(model) {
     steering: createSteering(wheelbase),
     join: joining(body, wheels, model.far, near),
     trailer: model.trailer ? createTrailer(model.trailer, model.hitch) : null,
+    bonnet: model.bonnet,
   };
 }
 
@@ -502,14 +519,16 @@ function alongBody(length) {
 
 /** A trailer on one axle, pulled by the vehicle whose hitch is `hitch` metres behind its middle. */
 function createTrailer(model, hitch) {
-  numberPlates([model.parts], { ends: [1] });
+  if (!model.plated) numberPlates([model.parts], { ends: [1] });
   const root = new THREE.Group();
-  const body = model.parts.mesh({ material: paintMaterial });
+  const body = model.parts.mesh({ material: model.parts.smooth ? satinMaterial : paintMaterial });
   root.add(body);
   const wheels = [];
+  const shapes = [...(model.wheelShapes ?? [])];
   for (const x of [-model.wheelX, model.wheelX]) {
     for (const z of model.wheelZ) {
-      const wheel = createWheel(model.wheelRadius, 0.32);
+      const shape = shapes.shift();
+      const wheel = shape ? modelledWheel(shape, model.wheelRadius) : createWheel(model.wheelRadius, 0.32);
       wheel.pivot.position.set(x, model.wheelRadius, z);
       root.add(wheel.pivot);
       wheels.push(wheel);
@@ -522,7 +541,7 @@ function createTrailer(model, hitch) {
   return {
     root,
     wheels,
-    join: joining(body, wheels),
+    join: joining(body, wheels, model.far),
     hitch,
     tongue: model.tongue,
     tail: model.tail,

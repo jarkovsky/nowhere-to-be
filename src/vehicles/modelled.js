@@ -116,6 +116,9 @@ export function useModels(on) {
   asked = on;
 }
 
+/** The model in the file called `file`, or null if it is missing or models are not asked for. */
+export const fileOf = file => (asked ? model(file) : null);
+
 /** The model of the vehicle called `id`, or null if it is not one of the modelled ones or its file is missing. */
 export function modelOf(id) {
   return asked && Object.hasOwn(MODELLED, id) ? model(MODELLED[id].file) : null;
@@ -226,17 +229,19 @@ export function modelledWheel(shape, radius, material = smoothColorMaterial) {
   return { pivot, spin, tire, radius, contact, rim: rings.get(shape) };
 }
 
-/** The wheels a model stands on, the left ones first and each side front to back, as a builder's spec lists them. */
-function wheelsOf(found) {
-  return found.parts
+/** The nodes of the wheels a model stands on, the left ones first and each side front to back. */
+export const wheelNodesOf = found =>
+  found.parts
     .filter(node => node.name.startsWith('wheel.') && node.name !== 'wheel.spare')
-    .map(node => {
-      const { min, max } = node.geometry.boundingBox;
-      const { x, y, z } = node.modelPosition;
-      return { x, z, radius: y, width: max.x - min.x, shape: node.geometry };
-    })
-    .sort((a, b) => Math.sign(a.x) - Math.sign(b.x) || a.z - b.z);
-}
+    .sort(({ modelPosition: a }, { modelPosition: b }) => Math.sign(a.x) - Math.sign(b.x) || a.z - b.z);
+
+/** The wheels a model stands on, as a builder's spec lists them. */
+const wheelsOf = found =>
+  wheelNodesOf(found).map(node => {
+    const { min, max } = node.geometry.boundingBox;
+    const { x, y, z } = node.modelPosition;
+    return { x, z, radius: y, width: max.x - min.x, shape: node.geometry };
+  });
 
 /**
  * A pair of lamps as a builder's spec describes one, from the node that holds them: the
