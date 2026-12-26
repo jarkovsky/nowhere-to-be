@@ -18,13 +18,16 @@ import baseline from '../../tests/geometry-baseline.json';
 import { findingKey, inspect } from './inspect.js';
 import { MODELS } from './models.js';
 import { PLACES } from './places.js';
+import { SHADE, SHADE_DAY } from '../world/shading.js';
+import { giveDepthShadows } from '../world/shadows.js';
+import { HAZE } from '../world/sky.js';
+import { setTones } from '../world/tones.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+setTones(renderer);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -35,11 +38,20 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.495;
 
+// There is no atmosphere here, so the light is set once, as it is on a clear day in the game (see
+// atmosphere.js): the sun, a little of the sky's own light, the blue light in the shade, and a haze
+// of one colour all round.
+const HAZY = '#dce5da';
+new THREE.Color(SHADE_DAY).multiplyScalar(1.3).toArray(SHADE.light);
+for (const name of ['color', 'sunColor', 'coolColor', 'airColor']) {
+  new THREE.Color(HAZY).convertLinearToSRGB().toArray(HAZE[name]);
+}
+
 function lights(scene) {
-  const ambient = new THREE.HemisphereLight('#eef5ee', '#788567', 1.8);
-  const sun = new THREE.DirectionalLight('#fff0cc', 2.4);
+  const ambient = new THREE.HemisphereLight('#cdd8fb', '#96826a', 0.55);
+  const sun = new THREE.DirectionalLight('#ffe6c2', 3.8);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  giveDepthShadows(renderer, sun, 2048);
   sun.shadow.normalBias = 0.06;
   sun.shadow.bias = -0.0002;
   scene.add(ambient, sun, sun.target);
@@ -80,8 +92,8 @@ async function buildWorld() {
       import('../world/build.js'),
     ]);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#dce5da');
-  scene.fog = new THREE.FogExp2('#dce5da', 0.0011);
+  scene.background = new THREE.Color(HAZY);
+  scene.fog = new THREE.FogExp2(HAZY, 0.0011);
   const own = lights(scene);
   const scenery = buildScenery(scene);
   const obstacles = [...scenery.obstacles];

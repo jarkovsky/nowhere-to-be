@@ -34,7 +34,7 @@ const FRAGMENT = /* glsl */ `
     // Straight back off a flat surface.
     vec3 mirrored = vec3( - toEye.x, abs( toEye.y ), - toEye.z );
     float fresnel = 0.02 + 0.98 * pow( 1.0 - clamp( toEye.y, 0.0, 1.0 ), 5.0 );
-    vec3 sky = mix( hazeColor( mirrored ), hazeZenith, smoothstep( 0.0, 0.75, sqrt( mirrored.y ) ) * 0.85 );
+    vec3 sky = mix( hazeColor( mirrored ), hazeZenith, skyRise( mirrored.y ) );
     // Water shows the sky darker than it is, and richer or greyer than it, as the material says.
     float grey = dot( sky, vec3( 0.3, 0.59, 0.11 ) );
     sky = mix( vec3( grey ), sky, skySaturation ) * skyDark;

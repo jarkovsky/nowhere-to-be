@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PartsBuilder, flatMaterial, prism, profile } from '../world/build.js';
 import { detailMap } from '../world/detail.js';
+import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { createLoadSpot } from './loads.js';
 import { createBikes } from './bikes.js';
 import { classic, dunebuggy, formula, gt, racingWheel } from './racers.js';
@@ -3923,6 +3924,9 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   );
 
   const lampMaterials = [headlampMaterial, brakeMaterial, reverseMaterial, beaconLens, beaconGlow, ...blueMaterials];
+  // The soft glow round the lit lamps in the dark, ahead and behind (see world/glow.js).
+  const headGlow = glowMaterial('#ffd088');
+  const tailGlow = glowMaterial('#ff4326');
 
   // The lorry's trailer isn't fixed to the lorry, so it lives beside it in the scene.
   const towed = new THREE.Group();
@@ -4000,6 +4004,8 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     if (monitor) shell.add(monitor.yaw);
     // Measured before it goes on the car, so where the car is doesn't come into it.
     const reach = sizeOf(shell, spec);
+    // Nor do the glows round the lamps come into it.
+    shell.add(lampGlow(spec.headlamps, -1, headGlow), lampGlow(spec.brakeLights, 1, tailGlow, 1.4));
     // The winch and the tow ball are fixed to every vehicle but stay out of its size, which the
     // collisions use. The lorry's ball is on the back of its trailer.
     const fittings = new PartsBuilder();
@@ -4094,13 +4100,17 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       lamp.at += THREE.MathUtils.clamp(lamp.to - lamp.at, -part * full, part * full);
       lampMaterial[name].emissiveIntensity = lamp.at;
     }
+    // The lamps behind glow a little in the dark, and brightly under braking.
+    setGlow(tailGlow, Math.min(1, (glow.brake.at / BRAKE_GLOW) * (0.3 + 0.7 * Math.min(1, lamps)) * 1.6));
   }
 
   /** Turns the pop-up lamps as far up as they have got, easing in and out like a motor, and the beam with them. */
   function poseLamps() {
     const ease = lift => (1 - Math.cos(lift * Math.PI)) / 2;
     current.popups.forEach((pod, i) => (pod.rotation.x = current.spec.popups.down * (1 - ease(lifts[i]))));
-    if (headlight) headlight.intensity = lamps * 55 * (current.popups.length ? ease(Math.min(...lifts)) : 1);
+    const up = current.popups.length ? ease(Math.min(...lifts)) : 1;
+    if (headlight) headlight.intensity = lamps * 55 * up;
+    setGlow(headGlow, THREE.MathUtils.smoothstep(lamps, 0.25, 0.8) * up);
   }
 
   /** Moves the pop-up lamps on by `dt` seconds, towards standing up or lying down. */

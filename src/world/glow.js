@@ -1,0 +1,136 @@
+// The soft glow round a small light in the dark: a lamp's halo in the haze, a firefly. Each is a
+// point drawn as a round spot that fades out from its middle and is added to what is behind it, so
+// it lights nothing and costs next to nothing; every glow in the game is drawn by the one shader.
+//
+// A lamp shines one way, and its glow is seen only from in front of it. The thicker the air, the
+// wider the glow spreads, and far off it is lost in the haze as everything else is.
+import * as THREE from 'three';
+
+/**
+ * What every glow shares: `air` is how thick the air is, which the atmosphere sets (the haze's
+ * density), and `height` how many dots high the picture being drawn is, which sizes the points.
+ */
+export const GLOW = { air: { value: 0.0011 }, height: { value: 800 } };
+
+/** The widest a glow is drawn, in dots: a point much larger is costly, and some devices draw none larger. */
+const WIDEST = 256;
+
+const vertexShader = /* glsl */ `
+  uniform float lit;
+  uniform float air;
+  uniform float height;
+  attribute vec3 facing;
+  attribute float size;
+  varying float vShown;
+  void main() {
+    vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
+    gl_Position = projectionMatrix * mvPosition;
+    float away = max( - mvPosition.z, 0.01 );
+    // It is judged a little nearer than it is, so that the wall or the bodywork the lamp is on, seen
+    // at an angle, does not cut the glow in two.
+    vec4 nearer = projectionMatrix * ( mvPosition + vec4( 0.0, 0.0, min( size * 0.3, away * 0.5 ), 0.0 ) );
+    gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+    // A lamp is seen from in front; a light with no facing, from all round.
+    float faced = 1.0;
+    if ( dot( facing, facing ) > 0.0 ) {
+      faced = smoothstep( - 0.15, 0.45, dot( normalize( normalMatrix * facing ), normalize( - mvPosition.xyz ) ) );
+    }
+    // A point is dropped whole as its middle leaves the picture, so it fades out before it gets there.
+    vec2 across = abs( gl_Position.xy ) / max( gl_Position.w, 0.0001 );
+    float inside = 1.0 - smoothstep( 0.86, 1.0, max( across.x, across.y ) );
+    float thick = clamp( ( air - 0.0011 ) / 0.0035, 0.0, 1.0 );
+    vShown = lit * faced * inside * exp( - air * away * 1.3 );
+    gl_PointSize = min( size * ( 1.0 + 0.8 * thick ) * projectionMatrix[ 1 ][ 1 ] * height * 0.5 / away, ${WIDEST}.0 );
+  }
+`;
+
+const fragmentShader = /* glsl */ `
+  uniform vec3 glowColor;
+  varying float vShown;
+  void main() {
+    float from = min( 1.0, length( gl_PointCoord - 0.5 ) * 2.0 );
+    // A small bright heart in a wide, faint skirt that is gone at the edge.
+    float glow = 0.65 * exp( - from * from * 22.0 ) + 0.35 * ( 1.0 - from ) * ( 1.0 - from );
+    // Added to the picture as it is, leaving alone how solid the picture is there.
+    gl_FragColor = vec4( glowColor * glow * ( 1.0 - from * from * from ) * vShown, 0.0 );
+  }
+`;
+
+/**
+ * A glow of the colour given, as it shows on the screen, out until it is lit (see setGlow); one
+ * material can draw any number of sets of points.
+ */
+export function glowMaterial(color) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      glowColor: { value: new THREE.Color(color).convertLinearToSRGB() },
+      lit: { value: 0 },
+      air: GLOW.air,
+      height: GLOW.height,
+    },
+    vertexShader,
+    fragmentShader,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    premultipliedAlpha: true,
+    depthWrite: false,
+    toneMapped: false,
+    visible: false,
+  });
+}
+
+/** Sets how bright a glow is, from 0 to 1; one that is out is not drawn at all. */
+export function setGlow(material, lit) {
+  material.uniforms.lit.value = lit;
+  material.visible = lit > 0.004;
+}
+
+const picture = new THREE.Vector2();
+/** Before each is drawn: how high the picture is, on the screen or in whatever else is being drawn to. */
+function fit(renderer) {
+  GLOW.height.value = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(picture).y;
+}
+
+/**
+ * Glows at the `spots` given, each `{ at: [x, y, z], size, facing }`: `size` is how many metres
+ * across it is in clear air, and `facing` the way a lamp shines (left out for a light seen from
+ * all round).
+ */
+export function glowPoints(spots, material) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(
+      spots.flatMap(spot => spot.at),
+      3,
+    ),
+  );
+  geometry.setAttribute(
+    'facing',
+    new THREE.Float32BufferAttribute(
+      spots.flatMap(spot => spot.facing ?? [0, 0, 0]),
+      3,
+    ),
+  );
+  geometry.setAttribute(
+    'size',
+    new THREE.Float32BufferAttribute(
+      spots.map(spot => spot.size),
+      1,
+    ),
+  );
+  const points = new THREE.Points(geometry, material);
+  points.onBeforeRender = fit;
+  return points;
+}
+
+/**
+ * The glow round a pair of lamps, `x` either side of a vehicle's middle at `y` and `z`, shining
+ * along z the `way` given (-1 ahead, 1 behind), each `size` metres across.
+ */
+export function lampGlow({ x, y, z }, way, material, size = 2) {
+  return glowPoints(
+    [-x, x].map(side => ({ at: [side, y, z + way * 0.1], facing: [0, 0, way], size })),
+    material,
+  );
+}

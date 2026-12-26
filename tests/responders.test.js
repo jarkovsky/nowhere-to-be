@@ -102,7 +102,8 @@ function blueLamps(car) {
   const halos = new Set();
   car.body.traverse(object => {
     if (object.isMesh && object.material.emissive?.getHexString() === '2563ff') lenses.add(object.material);
-    if (object.isPoints) halos.add(object.material);
+    // The glows round the head and tail lamps are points too, drawn by a shader of their own (see world/glow.js).
+    if (object.isPoints && object.material.isPointsMaterial) halos.add(object.material);
   });
   return { lenses: [...lenses], halos: [...halos] };
 }

@@ -82,6 +82,7 @@ import { createSecrets } from './world/secrets.js';
 import './world/shading.js';
 import { castIntoView, giveDepthShadows } from './world/shadows.js';
 import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
+import { setTones } from './world/tones.js';
 import { createSurfaces } from './world/surfaces.js';
 import { updateTrample } from './world/trample.js';
 import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './world/terrain.js';
@@ -131,8 +132,7 @@ function groundSound(x, z) {
 function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  setTones(renderer);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Asking after every shader's mistakes makes the browser wait for each in turn, so only while developing.

@@ -108,8 +108,8 @@ const UNIFORMS = {
 /** The haze thins over what glows, so the lava shows through it from across the water: lowers the fog by `pierce`. */
 const piercingFog = pierce =>
   THREE.ShaderChunk.fog_fragment.replace(
-    'gl_FragColor.rgb = mix( gl_FragColor.rgb, hazeColor',
-    `fogFactor *= 1.0 - ${pierce};\n    gl_FragColor.rgb = mix( gl_FragColor.rgb, hazeColor`,
+    'gl_FragColor.rgb = mix( gl_FragColor.rgb, hazeAt',
+    `fogFactor *= 1.0 - ${pierce};\n    gl_FragColor.rgb = mix( gl_FragColor.rgb, hazeAt`,
   );
 
 const LAVA_PARS = /* glsl */ `

@@ -21,6 +21,7 @@ import { BRIDGE, FOOTHILLS, GRAVEL_HALF_WIDTH, OUTER_ROAD, RING_ROAD, ROAD, ROAD
 import { createPath, headingOf } from '../world/path.js';
 import { drivingHeight, isDriveable, onDeck, waterDepth } from '../world/terrain.js';
 import { PartsBuilder } from '../world/build.js';
+import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { BEVEL, createWheel, numberPlates, paintMaterial, vehicleParts, wipers } from './car.js';
 import { canoeCamper, convertible, hayPickup, oldCoach, racingTransporter, sidecar } from './outings.js';
 import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, tractor } from './travellers.js';
@@ -314,6 +315,9 @@ function joining(body, wheels) {
   };
 }
 
+/** The glow round every traveller's lamps in the dark, ahead and behind (see world/glow.js). */
+const LAMP_GLOW = { head: glowMaterial('#ffd088'), tail: glowMaterial('#ff4326') };
+
 export function createVehicle(model) {
   const root = new THREE.Group();
   if (!model.plated) numberPlates([model.parts]);
@@ -352,6 +356,14 @@ export function createVehicle(model) {
       new THREE.BoxGeometry(...(model.lampSize ?? [0.3, 0.22]), 0.06).translate(x, lampY, lampZ),
     );
   body.add(new THREE.Mesh(model.lampShape ?? mergeGeometries(pair()), lamps));
+  // Their glow is drawn only in the dark (see honkBack), and one parked and unlit has none.
+  const glows = new THREE.Group();
+  glows.add(
+    lampGlow({ x: lampX, y: lampY, z: lampZ }, -1, LAMP_GLOW.head),
+    lampGlow({ x: lampX, y: lampY, z: model.length / 2 }, 1, LAMP_GLOW.tail, 1.4),
+  );
+  glows.visible = false;
+  body.add(glows);
   // Blue lights in two banks that flash in turn, or amber ones that turn slowly.
   const lights = model.beacons ?? model.amber;
   const beacons = lights
@@ -382,6 +394,7 @@ export function createVehicle(model) {
     body,
     wheels,
     lamps,
+    glows,
     beacons,
     amber: Boolean(model.amber),
     radius: model.wheelRadius,
@@ -1669,6 +1682,9 @@ export function createTraffic(scene, network = VALLEY) {
     }
     t.flash = Math.max(0, t.flash - dt);
     t.lamps.emissiveIntensity = 0.2 + night * 1.4 + (t.flash > 0 && Math.sin(t.flash * 30) > 0 ? 2 : 0);
+    t.glows.visible = night > 0.25;
+    setGlow(LAMP_GLOW.head, THREE.MathUtils.smoothstep(night, 0.25, 0.8));
+    setGlow(LAMP_GLOW.tail, LAMP_GLOW.head.uniforms.lit.value * 0.6);
   }
 
   /** One step along the road for `t`, as planned. */

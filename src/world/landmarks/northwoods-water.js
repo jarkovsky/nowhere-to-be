@@ -49,7 +49,7 @@ const FRAGMENT = /* glsl */ `
     vec3 back = vec3( - toEye.x, up + stir * ( 0.02 + 0.05 * weather + 0.09 * moving ) * ( 0.35 + up * 2.0 ), - toEye.z );
     back.y = abs( back.y );
     float fresnel = 0.02 + 0.98 * pow( 1.0 - up, 5.0 );
-    vec3 sky = mix( hazeColor( normalize( back ) ), hazeZenith, smoothstep( 0.0, 0.75, sqrt( back.y ) ) * 0.85 );
+    vec3 sky = mix( hazeColor( normalize( back ) ), hazeZenith, skyRise( back.y ) );
 
     // Where that way would meet the range, as if all of it stood the same distance from the middle of the land.
     vec2 from = vWater.xz - skylineAt.xy;

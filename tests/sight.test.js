@@ -14,7 +14,8 @@ function shows(depth, eye, top, density) {
   const height = Math.min(1, Math.max(0, ((eye + top) / 2 + 5) / 135));
   const thickness = density * (1.6 - height * height * (3 - 2 * height));
   const steady = Math.min(1, Math.max(0, (density - 0.0012) / 0.002));
-  return Math.exp(-thickness * depth * (1 + (depth * (1 - steady * steady * (3 - 2 * steady))) / 1000));
+  const clear = 1 - steady * steady * (3 - 2 * steady);
+  return Math.exp(-thickness * depth * (1 + clear * (depth * 0.001 - 0.65)));
 }
 
 test('only what the haze all but hides is left out of the picture', () => {
@@ -49,7 +50,7 @@ test('nothing standing against the sky above the haze is lost, however deep in t
   haze.density = 0.0046;
   // A ridge rising above the camera, and a house on a hill just above it, far off in the rain.
   assert.ok(!lostInHaze(ahead(1200, 150, 100, 20)));
-  assert.ok(!lostInHaze(ahead(1200, 45, 10, 40)));
+  assert.ok(!lostInHaze(ahead(1200, 60, 10, 40)));
   // The same house a little lower, where the sky behind it is all haze.
   assert.ok(lostInHaze(ahead(1200, 30, 10, 40)));
 });
@@ -86,4 +87,24 @@ test('only what is smaller than a dot of the picture, or than two faded by the h
   assert.ok(!tooSmall(ahead(1000, 5, 8)));
   // Against the sky there is no haze to fade it.
   assert.ok(!tooSmall(ahead(500, 90, 0.5)));
+});
+
+test('what the haze hides has taken the colour of the sky behind it, so nothing shows as it is dropped', async () => {
+  const THREE = await import('three');
+  const { HAZE_FAR, HAZE_NEAR, skyRise } = await import('../src/world/sky.js');
+  // The shader thickens the haze by the numbers sight.js reads.
+  const fog = THREE.ShaderChunk.fog_fragment;
+  assert.ok(fog.includes(`vFogDepth * ${(HAZE_FAR / 1000).toFixed(5)} - ${HAZE_NEAR.toFixed(2)}`));
+  // It mixes in the haze of the depth the thing is at; the volcano's cloud looks for this line.
+  assert.ok(
+    fog.includes('gl_FragColor.rgb = mix( gl_FragColor.rgb, hazeAt( normalize( vFogOffset ), fogFactor, hazeMisty )'),
+  );
+  // Nearer by the haze has the air's colour, but well before a thing is dropped (98% haze) it is
+  // all the far haze's, which is the sky's own at the horizon.
+  const depth = THREE.ShaderChunk.fog_pars_fragment.match(/clamp\( \( amount - ([\d.]+) \) \/ ([\d.]+), 0\.0, 1\.0 \)/);
+  assert.ok(depth, 'the haze takes its far colour by how much of it there is');
+  assert.ok(Number(depth[1]) + Number(depth[2]) <= 0.96);
+  // The sky rises from that colour slowly, so just above the horizon it is still it.
+  assert.equal(skyRise(0), 0);
+  assert.ok(skyRise(0.017) < 1 / 50 && skyRise(0.03) > 1 / 50);
 });
