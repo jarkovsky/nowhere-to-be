@@ -7,8 +7,8 @@
 // and its saddles do not; round a far land, which looks at it from close by, it stays low.
 //
 // They are one shape, drawn after the sky and in front of it. The sky is a dome a little short of
-// the end of the camera's view, and the ranges are mostly far beyond both, so each dot of them is
-// given a depth of its own: its true one close by, and further off a depth that goes on growing
+// the end of the camera's view, and the ranges are mostly far beyond both, so each corner of them
+// is given a depth of its own: its true one close by, and further off a depth that goes on growing
 // with the distance but never reaches the dome, so the ground hides the ranges, each hides the
 // ones behind it and none is cut off. The haze takes them a range at a time, as if each stood a
 // few hundred metres behind the last, and wholly at their feet, and the sky shows through each a
@@ -434,8 +434,9 @@ export function buildRanges(scene) {
  * by, a few hundred metres more for each range further off, as mountains stand out of the haze in
  * the clear air high up, and at a range's foot and low on the horizon so far that nothing of it
  * is left. Each range shows only so much of itself against the sky (see `shows` in RANGES), and
- * as the air thickens to rain or snow they all fade into it. The depth is worked out for each dot
- * (see KEPT and SKY). `coloured` is for the mesh that is seen, and not for the one that only says
+ * as the air thickens to rain or snow they all fade into it. The depth is worked out at each corner
+ * (see KEPT and SKY) and not for each dot, which would have the graphics chip work out all of them,
+ * the many behind the hills too. `coloured` is for the mesh that is seen, and not for the one that only says
  * how deep each dot is.
  */
 function farAir(coloured) {
@@ -463,8 +464,6 @@ function airShader(shader) {
         attribute float rise;
         attribute float shows;
         varying float vRangeShows;
-        // How the camera turns distance into depth.
-        flat varying vec2 vRangeLens;
         `,
     )
     .replace(
@@ -477,10 +476,12 @@ function airShader(shader) {
           float rangeAir = min( rangeAway, 420.0 + 1150.0 * ( 1.0 - exp( - rangeAway / 3200.0 ) ) );
           vFogDepth = mix( rangeAir, 2600.0, pow( 1.0 - rangeClear, 1.5 ) * smoothstep( 700.0, 1800.0, rangeAway ) );
         #endif
-        vRangeLens = vec2( - projectionMatrix[2][2], - projectionMatrix[3][2] );
         vRangeShows = shows;
-        // Never cut off at the end of the view: the depth is set for each dot instead.
-        gl_Position.z = 0.0;
+        // As deep as if it stood no further off than the sky, so it is never cut off at the end of the view.
+        float rangeFar = length( mvPosition.xyz );
+        float rangePast = max( rangeFar - ${KEPT.toFixed(1)}, 0.0 );
+        float rangeNear = min( rangeFar, ${KEPT.toFixed(1)} ) + ${(SKY - KEPT).toFixed(1)} * rangePast / ( rangePast + 700.0 );
+        gl_Position.z = - projectionMatrix[2][2] * gl_Position.w + projectionMatrix[3][2] * rangeFar / rangeNear;
         `,
     );
   shader.fragmentShader = shader.fragmentShader
@@ -489,7 +490,6 @@ function airShader(shader) {
       /* glsl */ `
         #include <common>
         varying float vRangeShows;
-        flat varying vec2 vRangeLens;
         `,
     )
     .replace(
@@ -500,10 +500,6 @@ function airShader(shader) {
         #ifdef FOG_EXP2
           gl_FragColor.a *= 1.0 - smoothstep( 0.0016, ${HIDDEN.toFixed(4)}, fogDensity );
         #endif
-        float rangeFar = length( vViewPosition );
-        float rangePast = max( rangeFar - ${KEPT.toFixed(1)}, 0.0 );
-        float rangeNear = min( rangeFar, ${KEPT.toFixed(1)} ) + ${(SKY - KEPT).toFixed(1)} * rangePast / ( rangePast + 700.0 );
-        gl_FragDepth = 0.5 * ( vRangeLens.x - vRangeLens.y / ( vViewPosition.z * rangeNear / rangeFar ) ) + 0.5;
         `,
     );
 }

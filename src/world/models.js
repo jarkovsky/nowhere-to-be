@@ -88,22 +88,25 @@ class ModelNode {
    * Its shape in its own frame: every triangle with corners of its own, each with a position, a
    * normal and a colour, the colour being its base colour times its baked shade. Shared: see the
    * top of this file. `geometry.userData.shade` is the shade of each corner. Null for a point.
+   * It is kept only for as long as something draws it: many are wanted just once, to be made part
+   * of a bigger shape, and spread out they take several times the room they do in the file.
    */
   get geometry() {
     const { shape } = this;
     if (!shape) return null;
-    if (!shape.geometry) {
+    let geometry = shape.geometry?.deref();
+    if (!geometry) {
       const spread = expandMesh(shape.kept, LINEAR);
-      const geometry = new THREE.BufferGeometry();
+      geometry = new THREE.BufferGeometry();
       for (const name of ['position', 'normal', 'color']) {
         geometry.setAttribute(name, new THREE.BufferAttribute(spread[name], 3));
       }
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();
       geometry.userData = { shared: true, shade: spread.shade };
-      shape.geometry = geometry;
+      shape.geometry = new WeakRef(geometry);
     }
-    return shape.geometry;
+    return geometry;
   }
 
   /** The base colour of each corner of its shape on its own, three numbers a corner, as the geometry orders them. */

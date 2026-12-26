@@ -23,8 +23,8 @@ import { TRAMPLE_PARS, trampleUniforms } from './trample.js';
 /** Side of a tile, in metres. */
 const TILE = 8;
 /** Tufts to a square metre near the camera, and the share of them that further off tiles keep. */
-const DENSITY = 16;
-const FAR_SHARE = 0.3;
+const DENSITY = 13;
+const FAR_SHARE = 0.36;
 /** Tiles with any part nearer than this have every tuft; the grass ends at FAR. */
 export const NEAR = 34;
 export const FAR = 72;
@@ -128,7 +128,7 @@ const GRASS_VERTEX = /* glsl */ `
   float height = ( 0.3 + 0.3 * fract( seed * 7.13 ) ) * mix( 0.7, 1.35, smoothstep( 0.3, 0.75, detail.g ) );
   height *= smoothstep( 0.08, 0.6, amount ) * fade * ( 1.0 - thin );
   height *= mix( 1.0, 0.55 + 0.4 * fract( seed * 9.7 ), second );
-  float width = 0.05 * mix( grassWiden, 2.1, thinning * ( 1.0 - extra ) ) * ( 0.75 + 0.5 * fract( seed * 3.71 ) );
+  float width = 0.055 * mix( grassWiden, 1.95, thinning * ( 1.0 - extra ) ) * ( 0.75 + 0.5 * fract( seed * 3.71 ) );
   width *= step( 0.02, height );
 
   float along = position.y;
