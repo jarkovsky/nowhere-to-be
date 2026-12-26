@@ -104,11 +104,12 @@ def build(m):
         m.add('driver.painted', move(lathe([(0, 0), (0.085, 0), (0.09, 0.03), (0.085, 0.06), (0, 0.06)], 8, PAINT, axis=2), (0, hips[1], hips[2] + 0.5)))
         m.add('driver.painted', bar((0.05, hips[1] - 0.06, hips[2] + 0.54), (0.1, hips[1] - 0.42, hips[2] + 0.6), 0.09, 0.02, PAINT))
 
-        # The exhaust: four stubs out of the bonnet into one long pipe down the left side.
-        run = [(-0.44, 1.5, 0.6), (-0.5, 0.9, 0.57), (-0.52, -0.6, 0.55), (-0.48, -1.55, 0.56), (-0.44, -1.75, 0.56)]
+        # The exhaust: four stubs out of the bonnet into one long pipe down the left side, from behind
+        # the front wheel, which turns in to where it starts.
+        run = [(-0.45, 0.9, 0.6), (-0.5, 0.5, 0.57), (-0.52, -0.6, 0.55), (-0.48, -1.55, 0.56), (-0.44, -1.75, 0.56)]
         m.add('trim', pipe(run, 0.042, PIPE, 8), 70)
         for k in range(4):
-            y = 1.42 - 0.16 * k
+            y = 0.88 - 0.14 * k
             m.add('trim', pipe([tuple(skin(y, 0.5) + Vector((0.03, 0, 0.02))), (-0.47 - 0.01 * k, y - 0.06, 0.6)], 0.024, PIPE, 6), 70)
 
         # The axles and what holds them: a beam across at the front with a spring and a rod back
@@ -116,9 +117,11 @@ def build(m):
         for axle, wheels, back in ((FRONT_AXLE, FRONT_WHEELS, -1), (REAR_AXLE, REAR_WHEELS, 1)):
             reach, height = wheels['x'] - 0.04, wheels['radius']
             m.add('trim', pipe([(-reach, axle, height), (reach, axle, height)], 0.028, IRON, 6), 70)
+            # At the front the rod runs close in, clear of the wheel at full lock.
+            hold = 0.36 if back < 0 else 0.5
             for sign in (-1, 1):
                 inner = section(axle + back * 0.62)[0]
-                m.add('trim', bar((sign * 0.5, axle - back * 0.1, height - 0.03), (sign * (inner - 0.02), axle + back * 0.62, height + 0.02), 0.045, 0.02, IRON))
+                m.add('trim', bar((sign * hold, axle - back * 0.1, height - 0.03), (sign * (inner - 0.02), axle + back * 0.62, height + 0.02), 0.045, 0.02, IRON))
                 m.add('trim', pipe([(sign * (reach - 0.06), axle, height + 0.02), (sign * (section(axle)[0] - 0.03), axle + back * 0.05, height + 0.2)], 0.016, IRON, 5), 70)
                 drum = lathe([(0, -0.03), (0.13, -0.03), (0.13, 0.03), (0, 0.03)], 10, IRON, axis=0)
                 m.add('trim', move(drum, (sign * (wheels['x'] - wheels['width'] / 2 - 0.02), axle, height)))

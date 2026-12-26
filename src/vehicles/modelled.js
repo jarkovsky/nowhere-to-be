@@ -145,6 +145,22 @@ export const glassMaterial = sheenOfSky(
 /** The windows of a far shape, which has no glass of its own: about the colour the sky gives the glass near to. */
 export const FAR_GLASS = new THREE.Color('#4b5964');
 
+/**
+ * The panes of `glass` as they go on a far shape, only their positions, to be painted FAR_GLASS:
+ * a little proud of where they are, as the far shape's cab, thinned down, comes out flush with
+ * them in places and would flicker through.
+ */
+export function farPanes(glass) {
+  const { position, normal } = glass.attributes;
+  const out = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    out[i * 3] = position.getX(i) + normal.getX(i) * 0.03;
+    out[i * 3 + 1] = position.getY(i) + normal.getY(i) * 0.03;
+    out[i * 3 + 2] = position.getZ(i) + normal.getZ(i) * 0.03;
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(out, 3));
+}
+
 /** Where a node stands on a garage vehicle: as in its model, lifted clear of the ground under the origin. */
 const placeOf = node => new THREE.Matrix4().makeTranslation(0, STAND, 0).multiply(node.modelMatrix);
 

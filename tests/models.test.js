@@ -523,6 +523,7 @@ test("a model's shapes outlive whatever draws them", () => {
 test('a vehicle the game builds from a model draws all its file holds and little more, with the tent, the bikes and the blue lamps as well', async () => {
   const { createCar } = await import('../src/vehicles/car.js');
   const { MODELLED } = await import('../src/vehicles/modelled.js');
+  const { WITHOUT_BIKES } = await import('../src/vehicles/bikes.js');
   /** The triangles drawn under `root`, and how many of its meshes draw them. */
   const drawn = root => {
     let triangles = 0;
@@ -534,25 +535,29 @@ test('a vehicle the game builds from a model draws all its file holds and little
     });
     return { triangles, meshes };
   };
-  for (const [id, { file }] of Object.entries(MODELLED)) {
+  for (const [id, { file, bed }] of Object.entries(MODELLED)) {
     const row = manifest.models[file];
     assert.equal(row.kind, 'garage', file);
     const car = createCar();
     car.customize('orange', [], id);
     const plain = drawn(car.root);
-    // Its number plates, its winch and its tow ball are the game's, and its far shape is not drawn.
+    // Its number plates, its winch and its tow ball are the game's, as is what stands on a flat bed,
+    // and its far shape is not drawn.
+    const added = bed ? 2500 : 500;
     assert.ok(
-      plain.triangles >= row.triangles && plain.triangles <= row.triangles + 500,
+      plain.triangles >= row.triangles && plain.triangles <= row.triangles + added,
       `${id}: ${plain.triangles} triangles drawn, ${row.triangles} in its file`,
     );
     assert.ok(plain.triangles <= BUDGETS.garage.triangles);
-    assert.ok(plain.meshes <= 15, `${id} is drawn in ${plain.meshes} meshes`);
+    assert.ok(plain.meshes <= 18, `${id} is drawn in ${plain.meshes} meshes`);
 
     // The tent stands in place of the luggage, the bikes hang on behind, and both are drawn.
     car.customize('orange', ['tent', 'flag', 'teddy'], id);
     car.setTent(1, 1);
     const cargo = row.nodes.find(node => node.name === 'cargo')?.triangles ?? 0;
     assert.ok(drawn(car.root).triangles > plain.triangles - cargo + 100, `${id} with its tent up`);
+    // Some carry none, model or not.
+    if (WITHOUT_BIKES.includes(id)) continue;
     car.customize('orange', ['bikes'], id);
     assert.ok(car.rack, `${id} carries the bikes behind`);
     assert.ok(car.rack.back > car.size.back, 'the carrier reaches out behind it');

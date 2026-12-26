@@ -25,7 +25,7 @@ import { PartsBuilder } from '../world/build.js';
 import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { shadowOnly } from '../world/shadows.js';
 import { BEVEL, createWheel, numberPlates, paintMaterial, vehicleParts, wipers } from './car.js';
-import { FAR_GLASS, glassMaterial, modelOf, modelledWheel, satinMaterial } from './modelled.js';
+import { FAR_GLASS, farPanes, glassMaterial, modelOf, modelledWheel, satinMaterial } from './modelled.js';
 import { canoeCamper, convertible, hayPickup, oldCoach, racingTransporter, sidecar } from './outings.js';
 import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, tractor } from './travellers.js';
 
@@ -174,7 +174,7 @@ function responder(name, paint = null, load = null) {
   const farShape = () => {
     const whole = new PartsBuilder({ bevel: BEVEL }).add(spec.far(paint), null, { y: -0.06, z: -middle });
     // Its own colours left off, the windows are in the one they have from there.
-    if (glass) whole.add(new THREE.BufferGeometry().setAttribute('position', glass.attributes.position), FAR_GLASS);
+    if (glass) whole.add(farPanes(glass), FAR_GLASS);
     load?.(whole, rack);
     return whole.geometry();
   };
