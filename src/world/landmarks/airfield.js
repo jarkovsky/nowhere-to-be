@@ -7,6 +7,18 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { buildWindsock } from './windsock.js';
 import { archAt, roofOverBox } from '../roofs.js';
+import { framer } from './frame.js';
+import {
+  WINDOWS,
+  addDoor,
+  addFooting,
+  addWallLamp,
+  addWindow,
+  blockGeometry,
+  litAtNight,
+  shadeByHeight,
+  wallsOf,
+} from './house.js';
 
 const ASPHALT = '#6c6e69';
 /** Lamps, the beacon and the windsock are too small to make out from further away than this. */
@@ -141,13 +153,32 @@ export function buildAirfield(scene, obstacles) {
   // The control tower: an office at the bottom, a slim stem and a glass cab on top.
   const { x: tx, z: tz } = tower;
   const ty = terrainHeight(tx, tz);
-  parts.box(7, 3.6, 6, '#e9e4d4', { x: tx, y: ty + 1.8, z: tz });
+  // Its walls are darker towards the ground and under the roof, and it stands on a low footing.
+  const frame = framer({ x: tx, z: tz, rotation: 0 }, ty);
+  const office = { width: 7, depth: 6 };
+  parts.add(blockGeometry(office.width, office.depth, 0, 3.6, { under: 0.45 }), '#e9e4d4', frame.at(0, 0, 0));
+  addFooting(parts, frame, { ...office, height: 0.18, out: 0.1, color: '#a7a397' });
   parts.box(7.3, 0.3, 6.3, '#8f8a7c', { x: tx, y: ty + 3.75, z: tz });
-  for (const lx of [-2, 0.2, 2.2]) parts.box(1.2, 1, 0.06, '#4f6f73', { x: tx + lx, y: ty + 2.2, z: tz + 3.01 });
-  parts.box(0.06, 2.2, 1, '#6d5a45', { x: tx - 3.51, y: ty + 1.1, z: tz + 1 }); // door
-  parts.box(2.6, 6, 2.6, '#e9e4d4', { x: tx, y: ty + 6.6, z: tz });
+  // Windows on three sides, the door in the fourth, and a narrow one half way up the stem.
+  const on = wallsOf(frame, office);
+  const pane = { width: 1.2, height: 1, style: { ...WINDOWS.town, bars: [1, 0] } };
+  for (const lx of [-2, 0.2, 2.2]) addWindow(parts, on.front(lx, 2.2), pane);
+  for (const lx of [-1.8, 1.8]) addWindow(parts, on.back(lx, 2.2), pane);
+  addWindow(parts, on.right(0, 2.2), pane);
+  addDoor(parts, on.left(1, 0.18), { width: 1, height: 2.1, color: '#6d5a45', frame: '#f4f0e6', pane: true });
+  addWallLamp(parts, on.left(0.1, 2.5));
+  parts.add(blockGeometry(2.6, 2.6, 3.6, 9.6), '#e9e4d4', frame.at(0, 0, 0));
+  const stem = wallsOf(frame, { width: 2.6, depth: 2.6 });
+  for (const side of ['front', 'back']) {
+    addWindow(parts, stem[side](0, 6.8), { width: 0.5, height: 1, style: { ...WINDOWS.shed, frame: '#f4f0e6' } });
+  }
   parts.add(new THREE.CylinderGeometry(2.6, 2.2, 0.5, 8), '#e9e4d4', { x: tx, y: ty + 9.8, z: tz });
-  parts.add(new THREE.CylinderGeometry(2.5, 2.5, 2, 8), '#4f6f73', { x: tx, y: ty + 11, z: tz });
+  // The glass of the cab: dark by day, with more of the sky in it higher up, and a low light in it at night.
+  const glass = shadeByHeight(new THREE.CylinderGeometry(2.5, 2.5, 2, 8), [
+    [-1, 0.55],
+    [1, 1],
+  ]);
+  parts.add(litAtNight(glass, 0.22, 1), '#4f6f73', { x: tx, y: ty + 11, z: tz });
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
     parts.box(0.12, 2, 0.12, '#e9e4d4', { x: tx + Math.sin(a) * 2.45, y: ty + 11, z: tz + Math.cos(a) * 2.45 });

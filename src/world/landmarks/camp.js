@@ -3,8 +3,25 @@
 import * as THREE from 'three';
 import { CAMP, CABIN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder, localFrame as frame, prism, createSmoke, gableRoof, gableEnds } from '../build.js';
+import { PartsBuilder, localFrame as frame, prism, createSmoke } from '../build.js';
 import { framer } from './frame.js';
+import {
+  Faces,
+  WINDOWS,
+  addBench,
+  addChimney,
+  addDoor,
+  addFooting,
+  addGableRoof,
+  addLogStack,
+  addWallLamp,
+  addWindow,
+  atticGeometry,
+  wallsOf,
+} from './house.js';
+
+/** The pale boards of the cabin: its fascias, its frames and its sills. */
+const BOARD = '#e2d1a9';
 
 /** A ridge tent standing at (x, z) with its door towards `rotation`, its canvas in `colors` (the two slopes and the ends) if given. */
 export function addTent(parts, x, z, rotation, colors = ['#d08d55', '#c47f4a', '#c98650']) {
@@ -205,12 +222,21 @@ function buildCabin(scene, obstacles) {
   const eave = 4.4;
   const ridge = 7.2;
   const roofTop = h => 0.35 + (1 - Math.abs(h) / eave) * (ridge - 0.35);
-  parts.box(9.2, 0.7, 8.6, '#9a978a', at(0, 0.05, 0));
-  parts.add(gableRoof(eave * 2, 9.2, 0.35, ridge, 0), '#6e7b6e', at(0, 0, 0));
+  const frame = { at, local, rotation: CABIN.rotation };
+  addFooting(parts, frame, { width: 9, depth: 8.4, height: 0.4 });
+  addGableRoof(parts, at(0, 0, 0), {
+    width: eave * 2,
+    depth: 9.2,
+    eave: 0.35,
+    ridge,
+    overhang: 0,
+    roof: '#6e7b6e',
+    trim: BOARD,
+  });
   // Front and back walls sit just inside the roofline, and up to it: the gables and the loft
   // between them, under the roof from where it meets the footing.
   const foot = eave * (1 - 0.05 / (ridge - 0.35));
-  parts.add(gableEnds(foot * 2, 8, 0.4, ridge), '#b4855b', at(0, 0, 0));
+  parts.add(atticGeometry(foot * 2, 8, 0.4, ridge), '#b4855b', at(0, 0, 0));
   // Fascia boards along the roof edges.
   for (const end of [-4.62, 4.62]) {
     for (const side of [-1, 1]) {
@@ -218,19 +244,35 @@ function buildCabin(scene, obstacles) {
         { ...local(side * eave, end), y: y + 0.35 },
         { ...local(0, end), y: y + ridge + 0.05 },
         0.22,
-        '#e2d1a9',
+        BOARD,
         0.3,
       );
     }
   }
-  parts.box(1.2, 2.1, 0.12, '#4c6659', at(-1.1, 1.45, 4.06)); // door
-  parts.box(1.3, 1.1, 0.12, '#e8cf8a', at(1.2, 1.9, 4.06)); // window
-  parts.box(1.5, 0.12, 0.16, '#e2d1a9', at(1.2, 2.5, 4.1));
-  parts.box(1.5, 0.12, 0.16, '#e2d1a9', at(1.2, 1.32, 4.1));
-  parts.box(1, 1, 0.12, '#e8cf8a', at(0, 4.3, 4.06)); // loft window
-  parts.box(7.2, 0.22, 2.4, '#bca57d', at(0, 0.38, 5.6)); // porch
-  parts.box(2, 0.2, 0.7, '#bca57d', at(-1.1, 0.12, 7.1)); // step
-  parts.box(0.8, 3.4, 0.8, '#8e8b7f', at(1.7, roofTop(1.7) + 0.8, -1.6)); // chimney
+  // The door and the windows of the front, the loft's window over them, and one at the back.
+  const on = wallsOf(frame, { width: foot * 2, depth: 8 });
+  const style = { ...WINDOWS.farmhouse, frame: BOARD, sill: BOARD };
+  addDoor(parts, on.front(-1.1, 0.5), {
+    width: 1.2,
+    height: 2.05,
+    color: '#4c6659',
+    frame: BOARD,
+    step: null,
+    pane: true,
+  });
+  addWindow(parts, on.front(1.25, 1.95), { width: 1.3, height: 1.1, style, lit: true });
+  addWindow(parts, on.front(0, 4.3), { width: 0.95, height: 1, style });
+  addWindow(parts, on.back(0, 2), { width: 1.3, height: 1.1, style });
+  addWindow(parts, on.back(0, 4.3), { width: 0.95, height: 1, style, lit: false });
+  addWallLamp(parts, on.front(-0.2, 2.45));
+  // The porch, a step up to it, a bench under the window and the firewood by the door.
+  const deck = new Faces();
+  deck.box([-3.6, 0.1, 4.4], [3.6, 0.49, 6.8], '#bca57d', { shade: h => (h < 0.3 ? 0.62 : 1) });
+  deck.box([-2.1, -0.2, 6.75], [-0.1, 0.22, 7.45], '#bca57d', { shade: h => (h < 0 ? 0.62 : 1) });
+  parts.add(deck.geometry(), null, at(0, 0, 0));
+  addBench(parts, on.front(2.2, 0.49), { width: 1.5 });
+  addLogStack(parts, on.front(-2.75, 0.49), { width: 1.1, rows: 3 });
+  addChimney(parts, at(1.7, roofTop(1.7), -1.6), { size: 0.8, from: 1.2, top: 2.5 });
   scene.add(parts.mesh());
   obstacles.push(
     { ...local(0, 0), halfX: 4.8, halfZ: 4.8, rotation: CABIN.rotation, radius: 0 },

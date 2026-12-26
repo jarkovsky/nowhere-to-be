@@ -1,12 +1,14 @@
 // The depot by the trail: a long, low garage with four open doors, a concrete yard in
 // front with painted bays, and a picture of a lorry over the doors. The friends who can
 // come along wait in the bays (see vehicles/friends.js); the lorry's trailer stands back
-// inside the doors. A lamp over each door comes on at dusk.
+// inside the doors. A lamp over each door comes on at dusk, and some of the workshop's windows.
 import * as THREE from 'three';
 import { DEPOT, FORECOURTS } from '../layout.js';
-import { PartsBuilder, gableEnds, gableRoof } from '../build.js';
+import { PartsBuilder } from '../build.js';
+import { glowOf } from '../windowlight.js';
 import { canvasTexture } from './signs.js';
 import { framer } from './frame.js';
+import { Faces, WINDOWS, addFooting, addGableRoof, addWindow, atticGeometry, blockGeometry, wallsOf } from './house.js';
 
 const WALL = '#efe3c4';
 const BAND = '#3f78a8';
@@ -65,19 +67,37 @@ export function buildDepot(scene, obstacles) {
   const frame = framer(DEPOT);
   const { at, local, rotation } = frame;
 
-  // The walls, with an opening for each door along the front.
-  parts.box(WIDTH + 0.4, 0.3, DEPTH + 0.4, '#a9a597', at(0, -0.07, -DEPTH / 2));
-  parts.box(WIDTH, EAVE, 0.3, WALL, at(0, EAVE / 2, -DEPTH + 0.15));
-  for (const side of [-1, 1]) parts.box(0.3, EAVE, DEPTH, WALL, at(side * (WIDTH / 2 - 0.15), EAVE / 2, -DEPTH / 2));
+  // The walls, with an opening for each door along the front, darker towards the ground and under the eaves.
+  addFooting(parts, frame, { z: -DEPTH / 2, width: WIDTH, depth: DEPTH, height: 0.08, out: 0.2, color: '#a9a597' });
+  parts.add(blockGeometry(WIDTH, 0.3, 0, EAVE), WALL, at(0, 0, -DEPTH + 0.15));
+  for (const side of [-1, 1])
+    parts.add(blockGeometry(0.3, DEPTH, 0, EAVE), WALL, at(side * (WIDTH / 2 - 0.15), 0, -DEPTH / 2));
   const edges = [-WIDTH / 2, ...DEPOT.bays.flatMap(x => [x - DOOR_WIDTH / 2, x + DOOR_WIDTH / 2]), WIDTH / 2];
   for (let i = 0; i < edges.length; i += 2) {
     const [x0, x1] = [edges[i], edges[i + 1]];
-    parts.box(x1 - x0, DOOR_HEIGHT, 0.3, WALL, at((x0 + x1) / 2, DOOR_HEIGHT / 2, -0.15));
+    parts.add(blockGeometry(x1 - x0, 0.3, 0, DOOR_HEIGHT, { eaves: false }), WALL, at((x0 + x1) / 2, 0, -0.15));
   }
-  parts.box(WIDTH, EAVE - DOOR_HEIGHT, 0.3, WALL, at(0, (EAVE + DOOR_HEIGHT) / 2, -0.15));
+  parts.add(blockGeometry(WIDTH, 0.3, DOOR_HEIGHT, EAVE, { ground: false, under: 0.4 }), WALL, at(0, 0, -0.15));
   parts.box(WIDTH + 0.04, 0.32, DEPTH + 0.04, BAND, at(0, EAVE - 0.2, -DEPTH / 2)); // a band under the eaves
-  parts.add(gableEnds(DEPTH, WIDTH, EAVE, RIDGE), WALL, at(0, 0, -DEPTH / 2, { ry: rotation + Math.PI / 2 }));
-  parts.add(gableRoof(DEPTH, WIDTH, EAVE, RIDGE, 0.6), ROOF, at(0, 0, -DEPTH / 2, { ry: rotation + Math.PI / 2 }));
+  const turned = at(0, 0, -DEPTH / 2, { ry: rotation + Math.PI / 2 });
+  parts.add(atticGeometry(DEPTH, WIDTH, EAVE, RIDGE), WALL, turned);
+  addGableRoof(parts, turned, {
+    width: DEPTH,
+    depth: WIDTH,
+    eave: EAVE,
+    ridge: RIDGE,
+    overhang: 0.6,
+    roof: ROOF,
+    trim: TRIM,
+  });
+  // Workshop windows along the back and in both ends, and a small one high in each gable.
+  const on = wallsOf(frame, { z: -DEPTH / 2, width: WIDTH, depth: DEPTH });
+  const workshop = { width: 1.5, height: 1.3, style: { ...WINDOWS.town, frame: TRIM, bars: [2, 1] } };
+  for (const lx of [-8.25, -2.75, 2.75, 8.25]) addWindow(parts, on.back(lx, 2.9), workshop);
+  for (const side of ['left', 'right']) {
+    for (const lz of [-3, 3]) addWindow(parts, on[side](lz, 2.9), workshop);
+    addWindow(parts, on[side](0, 6.05), { width: 0.8, height: 0.8, style: { ...WINDOWS.shed, frame: TRIM } });
+  }
 
   // Inside, in shadow: a floor, a ceiling, and a wall between each bay and the next.
   parts.box(WIDTH - 0.6, 0.06, DEPTH - 0.6, INSIDE, at(0, 0.06, -DEPTH / 2));
@@ -155,9 +175,13 @@ export function buildDepot(scene, obstacles) {
   // The building itself, round its walls.
   obstacles.push({ ...local(0, -DEPTH / 2), halfX: WIDTH / 2 + 0.2, halfZ: DEPTH / 2 + 0.2, rotation, radius: 0 });
 
-  // The board stands on the roof above the doors, and a lamp hangs over each door.
+  // The board stands on the roof above the doors, and a lamp hangs over each door, lit at night.
   for (const x of [-2.6, 2.6]) parts.box(0.14, 1.2, 0.14, '#5b4636', at(x, 6.2, -0.78));
   parts.box(6.6, 1.8, 0.1, BAND, at(0, 6.75, -0.76));
+  const lamp = new Faces();
+  lamp.box([-0.39, 0.09, -0.02], [0.39, 0.16, 0.42], '#5b6a72');
+  lamp.box([-0.35, -0.09, 0], [0.35, 0.09, 0.4], '#e9e2c6', { glow: glowOf(1, 0) });
+  for (const x of DEPOT.bays) parts.add(lamp.geometry(), null, at(x, DOOR_HEIGHT + 0.12, 0));
   scene.add(parts.mesh());
   const board = new THREE.Mesh(
     new THREE.PlaneGeometry(6.4, 1.6),
@@ -167,10 +191,6 @@ export function buildDepot(scene, obstacles) {
   board.position.set(boardAt.x, boardAt.y, boardAt.z);
   board.rotation.y = rotation;
   scene.add(board);
-  const lamp = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0 });
-  const lamps = new PartsBuilder();
-  for (const x of DEPOT.bays) lamps.box(0.7, 0.18, 0.4, '#ffffff', at(x, DOOR_HEIGHT + 0.12, 0.2));
-  scene.add(lamps.mesh({ material: lamp, castShadow: false }));
 
   // The camera pulls in rather than end up inside the building.
   const shell = new THREE.Mesh(new THREE.BoxGeometry(WIDTH, RIDGE, DEPTH));
@@ -179,10 +199,5 @@ export function buildDepot(scene, obstacles) {
   shell.rotation.y = rotation;
   shell.updateMatrixWorld();
 
-  return {
-    occluders: [shell],
-    update(night) {
-      lamp.emissiveIntensity = night * 1.6;
-    },
-  };
+  return { occluders: [shell] };
 }

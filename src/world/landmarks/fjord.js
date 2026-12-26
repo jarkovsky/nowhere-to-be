@@ -9,7 +9,17 @@ import { HULL } from '../../core/ferry.js';
 import { FERRY_QUAY, FJORD, FJORD_VILLAGE, TRACKS, winterness } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, hipRoof, createSmoke, flatMaterial, prism } from '../build.js';
-import { gabledHouse } from './house.js';
+import {
+  WINDOWS,
+  addChimney,
+  addDoor,
+  addFooting,
+  addRoundWindow,
+  addWallLamp,
+  addWindow,
+  gabledHouse,
+  wallsOf,
+} from './house.js';
 import { canvasTexture } from './signs.js';
 import { framer } from './frame.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
@@ -18,7 +28,6 @@ const WHITE = '#f1ede2';
 const TURF = '#6f8a46';
 const TAR = '#4a3526';
 const SHINGLE = '#3b2b21';
-const GLASS = '#3f5559';
 const STONE = '#8e8f86';
 const CONCRETE = '#a7a59b';
 const STEEL = '#5e676b';
@@ -26,11 +35,8 @@ const DECK = '#7d817d';
 const RAIL = '#d8b23c';
 const PILE = '#5d4a39';
 
-/** A window with a white frame, in a wall facing +Z. */
-function framedWindow(parts, at, lx, ly, lz, extra) {
-  parts.box(1.05, 1.15, 0.1, WHITE, at(lx, ly, lz, extra));
-  parts.box(0.8, 0.9, 0.1, GLASS, at(lx, ly, lz + 0.03, extra));
-}
+/** The windows of the houses, in white frames and on white sills. */
+const PANE = { width: 0.85, height: 0.95, style: { ...WINDOWS.farmhouse, frame: WHITE, border: 0.12, sill: WHITE } };
 
 let tufted = null;
 
@@ -54,13 +60,14 @@ function tuft() {
 }
 
 /**
- * A stone footing `width` by `depth` round the middle of the frame, from 0.3 m up down to the
- * ground at the lowest corner, where the slope falls away.
+ * A stone footing round walls `width` by `depth` in the middle of the frame, from 0.3 m up down to
+ * the ground at the lowest corner, where the slope falls away.
  */
-function footing(parts, { at, ground }, width, depth) {
+function footing(parts, frame, width, depth) {
+  const { ground } = frame;
   const corners = [-1, 1].flatMap(sx => [-1, 1].map(sz => ground((sx * width) / 2, (sz * depth) / 2)));
   const drop = ground(0, 0) - Math.min(...corners);
-  parts.box(width, 0.6 + drop, depth, STONE, at(0, -drop / 2, 0));
+  addFooting(parts, frame, { width, depth, height: 0.3, out: 0.2, sink: 0.3 + drop, color: STONE });
 }
 
 /** A wooden house with its long side to the water, white trim and a grass roof. */
@@ -68,7 +75,7 @@ function house(parts, obstacles, spot) {
   const frame = framer(spot);
   const { at } = frame;
   const [width, depth, eave, ridge] = [7.5, 5.6, 3.3, 5.6];
-  footing(parts, frame, width + 0.4, depth + 0.4);
+  footing(parts, frame, width, depth);
   obstacles.push(
     gabledHouse(parts, frame, {
       width,
@@ -88,10 +95,13 @@ function house(parts, obstacles, spot) {
     for (const end of [-1, 1])
       parts.box(0.18, eave, 0.18, WHITE, at(side * (width / 2), eave / 2 + 0.2, end * (depth / 2)));
   }
-  parts.box(1.1, 2.1, 0.12, '#3d5b6b', at(-1.6, 1.25, depth / 2 + 0.02)); // door
-  parts.box(1.4, 0.16, 0.16, WHITE, at(-1.6, 2.4, depth / 2 + 0.05));
-  for (const lx of [0.6, 2.4]) framedWindow(parts, at, lx, 2, depth / 2 + 0.03);
-  parts.box(0.7, 1.6, 0.7, STONE, at(2, ridge + 0.2, -0.8)); // chimney
+  const on = wallsOf(frame, { width, depth });
+  addDoor(parts, on.front(-1.6, 0.3), { width: 1.05, color: '#3d5b6b', frame: WHITE, rise: 0.3 });
+  addWallLamp(parts, on.front(-0.65, 2.25));
+  for (const lx of [0.6, 2.4]) addWindow(parts, on.front(lx, 1.9), PANE);
+  for (const lx of [-2, 0.4]) addWindow(parts, on.back(lx, 1.9), PANE);
+  for (const end of ['left', 'right']) addWindow(parts, on[end](0, 3.9), { ...PANE, width: 0.7, height: 0.8 });
+  addChimney(parts, at(2, ridge - 0.45, -0.8), { size: 0.7, from: 0.4, top: 1.45, color: STONE });
   return at(2, ridge + 1.2, -0.8);
 }
 
@@ -124,7 +134,7 @@ function staveChurch(parts, obstacles, spot) {
   // A low covered gallery all round, under a skirt roof that rises as steeply as it runs in: from
   // its eaves 0.7 m out from the gallery's walls, it meets them 0.7 m up and goes on up to the
   // walls of the tall nave inside. All on a stone footing.
-  footing(parts, frame, 7.8, 9.8);
+  footing(parts, frame, 7.4, 9.4);
   parts.box(7.4, 2.9, 9.4, TAR, at(0, 1.45, 0));
   parts.add(hipRoof(8.8, 10.8, 2.2, 5.6, 7.6, 3.8), SHINGLE, at(0, 0, 0));
   gabledHouse(parts, frame, { width: 5.6, depth: 7.6, base: 1, eave: 5.8, ridge: 9.25, walls: TAR, roof: SHINGLE });
@@ -142,6 +152,11 @@ function staveChurch(parts, obstacles, spot) {
     parts.box(0.26, 0.4, 0.4, TAR, at(0, 10.3, end * 5, { rx: end * -0.2 }));
   }
   parts.box(1.4, 2.2, 0.12, '#6b3a24', at(0, 1.4, 4.72)); // door, under the gallery roof
+  // A lamp beside the door, and a round window high in the gable at each end.
+  addWallLamp(parts, at(1.05, 2.1, 4.7));
+  const nave = wallsOf(frame, { width: 5.6, depth: 7.6 });
+  for (const end of ['front', 'back'])
+    addRoundWindow(parts, nave[end](0, 6.7), { radius: 0.42, frame: '#8a6a49', lit: true });
   obstacles.push({ ...local(0, 0), halfX: 4, halfZ: 5, rotation: spot.rotation, radius: 0 });
 }
 

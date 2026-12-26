@@ -2,6 +2,7 @@
 // vertex-coloured mesh, which keeps the draw-call count low.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { windowMaterial } from './windowlight.js';
 
 const materials = new Map();
 
@@ -97,7 +98,7 @@ export function letGoOfShades(root) {
     const { normal, color, ...rest } = geometry.attributes;
     const still = attribute => !attribute || attribute.usage === THREE.StaticDrawUsage;
     if (![normal, color, ...Object.values(rest)].every(still)) return;
-    for (const attribute of [normal, color]) if (attribute?.isBufferAttribute) attribute.onUpload(letGo);
+    for (const attribute of [normal, color, rest.glow]) if (attribute?.isBufferAttribute) attribute.onUpload(letGo);
     // The shade of each corner is only of use beside the colours.
     delete geometry.userData.shade;
   });
@@ -210,6 +211,9 @@ const scale = new THREE.Vector3();
 const tint = new THREE.Color();
 
 const normalMatrix = new THREE.Matrix3();
+
+/** How much of its blue a colour keeps where it is shaded (see PartsBuilder.add): shade is a little blue, never grey. */
+const SHADE_BLUE = 0.3;
 
 /**
  * A copy of `geometry` moved by `matrix`, every triangle with corners of its own, and with only their
@@ -327,6 +331,10 @@ export class PartsBuilder {
    * with `color(x, y, z)` called for the middle of each triangle (for patterns).
    * Transform: { x, y, z, rx, ry, rz, sx, sy, sz } (all optional), or a Matrix4.
    *
+   * A geometry may carry a `shade` for each corner (1 in the open, less in a crease or under an
+   * eave), which darkens the colour there, and a `glow` (see windowlight.js) for the panes that
+   * are lit at night. With `null` for a colour, its own colours are used, a corner at a time.
+   *
    * A part of a model made in Blender (the `geometry` of one of its nodes, see models.js) keeps
    * its own normals and colours: `color` then tints them, as paint does a white panel, and can
    * be left out.
@@ -362,18 +370,29 @@ export class PartsBuilder {
     const count = corners.count;
     const colors = new Float32Array(count * 3);
     const patterned = typeof color === 'function';
-    if (!patterned) tint.set(color);
+    const { shade, glow } = geometry.attributes;
+    const own = color === null ? geometry.attributes.color : null;
+    if (!patterned && !own) tint.set(color);
     const at = corners.array;
     const mid = k => (at[k] + at[k + 3] + at[k + 6]) / 3;
+    const order = geometry.index?.array;
     for (let i = 0; i < count * 3; i += 9) {
       if (patterned) tint.set(color(mid(i), mid(i + 1), mid(i + 2)));
       for (let k = i; k < i + 9; k += 3) {
-        colors[k] = tint.r;
-        colors[k + 1] = tint.g;
-        colors[k + 2] = tint.b;
+        const from = order ? order[k / 3] : k / 3;
+        if (own) tint.fromBufferAttribute(own, from);
+        const open = shade ? shade.array[from] : 1;
+        colors[k] = tint.r * open;
+        colors[k + 1] = tint.g * open;
+        colors[k + 2] = tint.b * (open + (1 - open) * SHADE_BLUE);
       }
     }
     part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    if (glow) {
+      const lit = new Float32Array(count);
+      for (let i = 0; i < count; i++) lit[i] = glow.array[order ? order[i] : i];
+      part.setAttribute('glow', new THREE.BufferAttribute(lit, 1));
+    }
     if (this.smooth) facet(part);
     this.parts.push(part);
     return this;
@@ -442,6 +461,13 @@ export class PartsBuilder {
   }
 
   geometry() {
+    // Where some parts have panes that light up, the rest are given none, so that all can be merged.
+    if (this.parts.some(part => part.attributes.glow)) {
+      for (const part of this.parts) {
+        if (part.attributes.glow) continue;
+        part.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(part.attributes.position.count), 1));
+      }
+    }
     const merged = mergeGeometries(this.parts);
     merged.computeBoundingSphere();
     if (this.smooth) {
@@ -459,19 +485,19 @@ export class PartsBuilder {
   }
 
   /**
-   * One mesh of all the parts, on the flat material, or on the smooth one once a model's part
-   * is among them. A material of the caller's own must then be one that lights by normals
-   * (`flatShading: !parts.smooth`): a flat-shaded one would draw the model in facets.
+   * One mesh of all the parts, on the flat material (the one that lights the panes, if there are
+   * any), or on the smooth one once a model's part is among them. A material of the caller's own
+   * must then be one that lights by normals (`flatShading: !parts.smooth`): a flat-shaded one
+   * would draw the model in facets.
    */
-  mesh({
-    material = this.smooth ? smoothColorMaterial : vertexColorMaterial,
-    castShadow = true,
-    receiveShadow = true,
-  } = {}) {
-    if (this.smooth && material.flatShading) {
+  mesh({ material, castShadow = true, receiveShadow = true } = {}) {
+    const geometry = this.geometry();
+    const flat = geometry.attributes.glow ? windowMaterial : vertexColorMaterial;
+    const chosen = material ?? (this.smooth ? smoothColorMaterial : flat);
+    if (this.smooth && chosen.flatShading) {
       throw new Error("A mesh holding a model's part needs a material that is not flat-shaded");
     }
-    const mesh = new THREE.Mesh(this.geometry(), material);
+    const mesh = new THREE.Mesh(geometry, chosen);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = receiveShadow;
     return mesh;

@@ -10,6 +10,7 @@ import { ROADWORKS, ROAD_HALF_WIDTH } from '../layout.js';
 import { headingOf } from '../path.js';
 import { drivingHeight, terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
+import { WINDOWS, addDoor, addWindow, blockGeometry } from './house.js';
 import { ASPHALT, ribbonGeometry, ribbonMesh } from '../scenery.js';
 
 const YELLOW = '#e3b23c';
@@ -311,12 +312,27 @@ function buildClutter(parts, obstacles) {
   const cos = Math.cos(turn);
   const sin = Math.sin(turn);
   const near = (lx, lz) => ({ x: cabin.x + lx * cos + lz * sin, y: cabin.y, z: cabin.z - lx * sin + lz * cos });
-  add(new THREE.BoxGeometry(2.4, 2.6, 6), '#4e7fa8', cabin, { y: 1.6 });
+  add(blockGeometry(2.4, 6, 0, 2.6, { ground: false, under: 0.35 }), '#4e7fa8', cabin, { y: 0.3 });
   add(new THREE.BoxGeometry(2.5, 0.12, 6.1), '#e8e4da', cabin, { y: 2.95 });
-  add(new THREE.BoxGeometry(0.06, 0.9, 1.4), GLASS, near(1.22, -1.2), { y: 1.9 });
-  add(new THREE.BoxGeometry(0.06, 1.9, 0.9), '#e8e4da', near(1.22, 1.4), { y: 1.28 });
-  for (const lz of [-2.6, 2.6]) add(new THREE.BoxGeometry(2.2, 0.3, 0.4), '#8e8b80', near(0, lz), { y: 0.15 });
-  const toilet = near(0, 4.2);
+  // Steel posts up its corners and a rail along the foot of each long side.
+  for (const lx of [-1.18, 1.18]) {
+    for (const lz of [-2.98, 2.98])
+      add(new THREE.BoxGeometry(0.14, 2.62, 0.14), '#e8e4da', near(lx, lz), { y: 1.59, ry: turn });
+    add(new THREE.BoxGeometry(0.1, 0.16, 5.86), '#e8e4da', near(lx, 0), { y: 0.37, ry: turn });
+  }
+  // Its window, lit after dark, and its door up two steps, in the side that faces the road.
+  const side = (lz, up) => ({ ...near(1.2, lz), y: cabin.y + up, ry: turn + Math.PI / 2 });
+  const plain = { ...WINDOWS.shed, frame: '#e8e4da', bars: [1, 0] };
+  addWindow(parts, side(-1.2, 1.9), { width: 1.3, height: 0.8, style: plain, lit: true });
+  // And two in the side that faces the fields, one of them lit.
+  for (const lz of [-1.4, 1.4]) {
+    const back = { ...near(-1.2, lz), y: cabin.y + 1.9, ry: turn - Math.PI / 2 };
+    addWindow(parts, back, { width: 1.3, height: 0.8, style: plain, lit: lz < 0 });
+  }
+  addDoor(parts, side(1.4, 0.33), { width: 0.85, height: 1.9, color: '#e8e4da', frame: '#3f6a8e', rise: 0.33 });
+  for (const lz of [-2.6, 2.6])
+    add(new THREE.BoxGeometry(2.2, 0.3, 0.4), '#8e8b80', near(0, lz), { y: 0.15, ry: turn });
+  const toilet = { ...near(0, 4.2), heading: turn };
   add(new THREE.BoxGeometry(1.1, 2.2, 1.1), '#3d6fa8', toilet, { y: 1.1 });
   add(new THREE.BoxGeometry(1.2, 0.1, 1.2), '#e8e4da', toilet, { y: 2.25 });
   obstacles.push({ ...near(0, -0.5), radius: 2.4 }, { ...near(0, 2), radius: 2 }, { ...toilet, radius: 0.8 });

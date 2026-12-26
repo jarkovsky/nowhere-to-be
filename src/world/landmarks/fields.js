@@ -16,8 +16,21 @@ import { headingOf } from '../path.js';
 import { terrainHeight } from '../terrain.js';
 import { SWAY, detailMap, foliageMaterial, groundMaterial } from '../detail.js';
 import { TRAMPLE_PARS, cutTrample, growsTall, pressTrample, trampleUniforms } from '../trample.js';
-import { PartsBuilder, flatMaterial, gableRoof, createSmoke, tintable } from '../build.js';
-import { gabledHouse } from './house.js';
+import { PartsBuilder, flatMaterial, createSmoke, tintable } from '../build.js';
+import {
+  Faces,
+  addBench,
+  addChimney,
+  addDoor,
+  addFlowerBox,
+  addGableRoof,
+  addLogStack,
+  addWallLamp,
+  addWindow,
+  gabledHouse,
+  wallShadeAt,
+  wallsOf,
+} from './house.js';
 import { framer } from './frame.js';
 
 /** Width of one pass of the plough or the mower. */
@@ -1425,6 +1438,9 @@ export function gullFlock(scene, count) {
   return mesh;
 }
 
+/** The white between the logs of the cottage, and the boards round its roof. */
+const CHINKING = '#efe8d8';
+
 /** The cottage, the shed and the bales where the track ends. */
 function buildFarmstead(scene, parts, obstacles) {
   const frame = framer(FARMSTEAD);
@@ -1432,32 +1448,45 @@ function buildFarmstead(scene, parts, obstacles) {
   const turned = rotation + Math.PI / 2;
 
   // A log cottage: dark timber with white chinking between the logs, on a stone footing.
-  const cottage = { x: -4, z: -2 };
-  parts.box(7.6, 0.5, 5.6, '#9a978a', at(cottage.x, 0.05, cottage.z));
+  const cottage = { x: -4, z: -2, width: 7, depth: 5 };
+  const [base, eave] = [0.2, 3];
   const walls = gabledHouse(parts, frame, {
     ...cottage,
-    width: 7,
-    depth: 5,
-    base: 0.2,
-    eave: 3,
+    base,
+    eave,
     ridge: 5.5,
     overhang: 0.5,
     ridgeAlong: 'x',
     walls: '#6e4d34',
     gables: '#7d5a3d',
     roof: '#58514b',
+    trim: CHINKING,
+    footing: { height: 0.3, out: 0.3 },
   });
-  for (let k = 0; k < 6; k++) parts.box(7.04, 0.07, 5.04, '#efe8d8', at(cottage.x, 0.6 + k * 0.42, cottage.z));
-  parts.box(0.7, 1.9, 0.7, '#8e8b7f', at(cottage.x + 2, 5.1, cottage.z - 0.8)); // chimney
-  parts.box(1, 1.9, 0.12, '#4f5e52', at(cottage.x - 1.6, 1.15, cottage.z + 2.53)); // door
-  for (const lx of [0.4, 2.2]) {
-    parts.box(1.05, 0.95, 0.12, '#f1ede2', at(cottage.x + lx, 1.75, cottage.z + 2.53));
-    parts.box(0.8, 0.7, 0.14, '#e8cf8a', at(cottage.x + lx, 1.75, cottage.z + 2.54));
+  // The chinking is shaded as the logs are: darker towards the ground and under the eaves.
+  const chinking = new Faces();
+  for (let k = 0; k < 6; k++) {
+    const h = 0.6 + k * 0.42;
+    const shade = wallShadeAt(base, eave, h);
+    chinking.box([-3.52, h - 0.035, -2.52], [3.52, h + 0.035, 2.52], CHINKING, { shade: () => shade });
   }
-  parts.box(1.6, 0.12, 0.25, '#7a5436', at(cottage.x - 1.6, 0.55, cottage.z + 2.9)); // bench
-  for (const side of [-0.65, 0.65])
-    parts.box(0.1, 0.5, 0.22, '#5f4532', at(cottage.x - 1.6 + side, 0.24, cottage.z + 2.9));
-  obstacles.push(walls);
+  parts.add(chinking.geometry(), null, at(cottage.x, 0, cottage.z));
+  // The door and its step, windows with boxes of flowers, a bench by the door and the firewood behind the house.
+  const on = wallsOf(frame, cottage);
+  addChimney(parts, at(cottage.x + 2, 4.7, cottage.z - 0.8), { size: 0.7, from: 0.6, top: 1.35 });
+  addDoor(parts, on.front(-1.6, 0.3), { width: 1, height: 1.95, color: '#4f5e52', frame: '#f1ede2', rise: 0.3 });
+  addWallLamp(parts, on.front(-0.75, 2.2));
+  for (const lx of [0.4, 2.2]) {
+    addWindow(parts, on.front(lx, 1.75), { width: 0.85, height: 0.9 });
+    addFlowerBox(parts, on.front(lx, 1.75), { width: 0.95, drop: 0.65 });
+  }
+  for (const lx of [-1.8, 1.8]) addWindow(parts, on.back(lx, 1.75), { width: 0.85, height: 0.9 });
+  for (const end of ['left', 'right']) addWindow(parts, on[end](0, 4), { width: 0.65, height: 0.7 });
+  obstacles.push(
+    walls,
+    addBench(parts, on.front(-2.8, 0), { width: 1.2 }),
+    addLogStack(parts, on.back(0, 0), { width: 1.8, rows: 3 }),
+  );
 
   // An open shed for the tractors, with bales stacked at the back.
   const shed = { x: 7, z: -3 };
@@ -1467,7 +1496,14 @@ function buildFarmstead(scene, parts, obstacles) {
       obstacles.push({ ...local(shed.x + lx, shed.z + lz), radius: 0.3 });
     }
   }
-  parts.add(gableRoof(5.4, 4.6, 3.1, 4.3, 0.35), '#6f6b63', at(shed.x, 0, shed.z, { ry: turned }));
+  addGableRoof(parts, at(shed.x, 0, shed.z, { ry: turned }), {
+    width: 5.4,
+    depth: 4.6,
+    eave: 3.1,
+    ridge: 4.3,
+    overhang: 0.35,
+    roof: '#6f6b63',
+  });
   // Two bales resting in the hollows between three, as low as they go between them.
   for (const [lx, ly] of [
     [-1.4, 0.6],

@@ -5,10 +5,22 @@ import * as THREE from 'three';
 import { CHAPEL } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, localFrame } from '../build.js';
-import { gabledHouse } from './house.js';
+import {
+  WINDOWS,
+  addBench,
+  addDoor,
+  addRoundWindow,
+  addWindow,
+  blockGeometry,
+  gabledHouse,
+  shadeByHeight,
+  wallsOf,
+} from './house.js';
 
 const WHITE = '#f1ede2';
 const ROOF = '#5d4a3e';
+/** The grey stone round the door and the windows. */
+const SURROUND = '#b9b4a6';
 
 export function buildChapel(scene, obstacles) {
   const parts = new PartsBuilder();
@@ -22,21 +34,38 @@ export function buildChapel(scene, obstacles) {
   const eave = 3.2;
   const ridge = 5.6;
 
-  parts.box(width + 0.4, 0.5, length + 0.8, '#a39f92', at(0, 0, 0)); // plinth
-  const walls = gabledHouse(
-    parts,
-    { at, local, rotation },
-    { width, depth: length, base: 0.1, eave: eave - 0.1, ridge: ridge + 0.05, overhang: 0.3, walls: WHITE, roof: ROOF },
-  );
-  // The rounded apse at the back, under a half cone.
-  parts.add(
-    new THREE.CylinderGeometry(1.5, 1.5, eave - 0.2, 10, 1, false, Math.PI / 2, Math.PI),
-    WHITE,
-    at(0, 0.1 + (eave - 0.2) / 2, -length / 2),
-  );
-  parts.add(new THREE.ConeGeometry(1.8, 1.5, 10, 1, false, Math.PI / 2, Math.PI), ROOF, at(0, eave + 0.7, -length / 2));
+  const frame = { at, local, rotation };
+  const walls = gabledHouse(parts, frame, {
+    width,
+    depth: length,
+    base: 0.1,
+    eave: eave - 0.1,
+    ridge: ridge + 0.05,
+    overhang: 0.3,
+    walls: WHITE,
+    roof: ROOF,
+    footing: { height: 0.3, out: 0.2, color: '#a39f92' },
+  });
+  // The rounded apse at the back, under a half cone: darker towards the ground and under its roof.
+  const tall = eave - 0.2;
+  const apse = shadeByHeight(new THREE.CylinderGeometry(1.5, 1.5, tall, 10, 1, false, Math.PI / 2, Math.PI), [
+    [-tall / 2, 0.76],
+    [-tall / 2 + 0.75, 1],
+    [tall / 2 - 0.6, 1],
+    [tall / 2, 0.6],
+  ]);
+  parts.add(apse, WHITE, at(0, 0.1 + tall / 2, -length / 2));
+  const halfCone = shadeByHeight(new THREE.ConeGeometry(1.8, 1.5, 10, 1, false, Math.PI / 2, Math.PI), [
+    [-0.75, 0.8],
+    [0.75, 1.06],
+  ]);
+  parts.add(halfCone, ROOF, at(0, eave + 0.7, -length / 2));
   // The bell turret over the front gable, with a spire and a cross.
-  parts.box(0.8, 1.4, 0.8, WHITE, at(0, ridge + 0.4, length / 2 - 0.6));
+  parts.add(
+    blockGeometry(0.8, 0.8, ridge - 0.3, ridge + 1.1, { ground: false, under: 0.35 }),
+    WHITE,
+    at(0, 0, length / 2 - 0.6),
+  );
   for (const [lx, lz] of [
     [0, 0.41],
     [0, -0.41],
@@ -45,24 +74,23 @@ export function buildChapel(scene, obstacles) {
   ]) {
     parts.box(lz ? 0.3 : 0.04, 0.45, lz ? 0.04 : 0.3, '#3a3a34', at(lx, ridge + 0.6, length / 2 - 0.6 + lz));
   }
-  parts.add(
-    new THREE.ConeGeometry(0.62, 1.6, 4),
-    ROOF,
-    at(0, ridge + 1.9, length / 2 - 0.6, { ry: rotation + Math.PI / 4 }),
-  );
+  const spire = shadeByHeight(new THREE.ConeGeometry(0.62, 1.6, 4), [
+    [-0.8, 0.8],
+    [0.8, 1.06],
+  ]);
+  parts.add(spire, ROOF, at(0, ridge + 1.9, length / 2 - 0.6, { ry: rotation + Math.PI / 4 }));
   parts.box(0.06, 0.7, 0.06, '#6b6a5f', at(0, ridge + 3, length / 2 - 0.6));
   parts.box(0.36, 0.06, 0.06, '#6b6a5f', at(0, ridge + 3.15, length / 2 - 0.6));
-  // Door, a round window over it, and tall windows down each side.
-  parts.box(1.1, 2.1, 0.1, '#5a3e2b', at(0, 1.15, length / 2 + 0.01));
-  parts.add(
-    new THREE.CylinderGeometry(0.28, 0.28, 0.08, 10),
-    '#4f6f73',
-    at(0, 3.9, length / 2 + 0.01, { rx: Math.PI / 2 }),
-  );
-  for (const side of [-1, 1]) parts.box(0.08, 1.1, 0.5, '#4f6f73', at(side * (width / 2 + 0.01), 1.9, 0.2));
-  // A bench in front.
-  parts.box(1.8, 0.1, 0.45, '#8a6446', at(0, 0.5, length / 2 + 2.2));
-  for (const side of [-0.7, 0.7]) parts.box(0.1, 0.45, 0.4, '#5f4532', at(side, 0.25, length / 2 + 2.2));
+  // The door, up two steps, a round window over it, and two tall windows down each side.
+  const on = wallsOf(frame, { width, depth: length });
+  addDoor(parts, on.front(0, 0.3), { width: 1.1, height: 2.1, color: '#5a3e2b', frame: SURROUND, rise: 0.3 });
+  addRoundWindow(parts, on.front(0, 3.9), { radius: 0.3, frame: SURROUND });
+  const tallWindow = { width: 0.5, height: 1.35, style: { ...WINDOWS.shed, frame: SURROUND, bars: [0, 2] } };
+  for (const side of ['left', 'right']) {
+    for (const lz of [-1, 1]) addWindow(parts, on[side](lz, 1.95), tallWindow);
+  }
+  // A bench in front, looking down the valley.
+  addBench(parts, at(0, 0, length / 2 + 2), { width: 1.8 });
   scene.add(parts.mesh());
 
   // The walls, the rounded apse at the back and the bench.

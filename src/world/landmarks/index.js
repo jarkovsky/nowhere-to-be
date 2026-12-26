@@ -125,6 +125,7 @@ import { createRest } from '../../core/resting.js';
 import { inSlices, runInSlices, runToEnd } from '../../core/slices.js';
 import { compiled } from '../compiled.js';
 import { separateMeshKinds } from '../build.js';
+import { setWindowNight } from '../windowlight.js';
 import { FAR, NEAR } from '../later.js';
 
 /** The light on whatever is driving through a tunnel at (x, z), and how far under cover it is: the mountain tunnel's, the rock town's, the old line's, the mine's or the roofed bridge's. */
@@ -736,6 +737,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       } = {},
     ) {
       time += dt;
+      setWindowNight(night);
       if (onWhistle) trainHooks.whistle = onWhistle;
       // Only those near enough to be made out are kept moving (see show), and of those the ones out of
       // the picture only now and then, by all the time gone by since they last were (see resting.js).
@@ -815,7 +817,6 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (due(near.footsquare)) footSquare.update(owed, night, player);
       if (due(near.footgarage)) footGarage.update(night);
       if (due(near.footchateau)) footChateau.update(owed, night, player);
-      if (due(near.depot)) depot.update(night);
       if (due(near.desert)) desert.update(owed, night, player);
       if (due(near.forestcanal)) forestCanal.update(owed);
       if (due(near.forestsites)) forestSites.update(time, night);

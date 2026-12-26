@@ -11,6 +11,19 @@ import { createRandom } from '../../core/math.js';
 import { LAKELAND } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke, gableEnds, gableRoof, localFrame } from '../build.js';
+import {
+  WINDOWS,
+  addChimney,
+  addDoor,
+  addFooting,
+  addGableRoof,
+  addWallLamp,
+  addWindow,
+  atticGeometry,
+  blockGeometry,
+  toned,
+  wallShadeAt,
+} from './house.js';
 
 const CHINK = '#cfc4a6';
 const LOGS = ['#7d5a3d', '#6e4d35', '#8a6542', '#76543b'];
@@ -19,7 +32,6 @@ const STONE_LOW = '#75726a';
 const BOARDS = '#a08460';
 const BATTEN = '#7a5d41';
 const FRAME = '#f1ede2';
-const GLASS = '#4a5b68';
 const SEAT = '#8a6a49';
 const POST = '#5f4532';
 const TAN = '#c9a875';
@@ -116,18 +128,8 @@ function shingles(parts, place, { length, half, rise, ridge, overhang, color, ri
   parts.box(length + overhang * 2 - 0.04, 0.14, 0.3, ridgeColor, place(0, ridge + 0.17));
 }
 
-/** A small window, with its frame, glazing bars and sill, on the wall `side` of a cottage. */
-function window(parts, wall, along, y, w, h, shutters) {
-  parts.box(w + 0.24, h + 0.24, 0.1, FRAME, wall(along, y, 0.02));
-  parts.box(w, h, 0.12, GLASS, wall(along, y, 0.02));
-  parts.box(0.05, h, 0.14, FRAME, wall(along, y, 0.02));
-  parts.box(w, 0.05, 0.14, FRAME, wall(along, y, 0.02));
-  parts.box(w + 0.4, 0.07, 0.24, FRAME, wall(along, y - h / 2 - 0.15, 0.1));
-  if (!shutters) return;
-  for (const side of [-1, 1]) {
-    parts.box(0.3, h + 0.2, 0.05, shutters, wall(along + side * (w / 2 + 0.29), y, 0.03));
-  }
-}
+/** The windows of the cottages: small, in white frames on white sills. */
+const PANE = { ...WINDOWS.farmhouse, frame: FRAME, border: 0.12, sill: FRAME };
 
 /** A cottage, standing at `site` with its door towards (+Z of its own frame) the square. */
 function cottage(scene, parts, obstacles, spec, site, random) {
@@ -141,16 +143,18 @@ function cottage(scene, parts, obstacles, spec, site, random) {
   const ridge = eave + rise;
 
   // The footing: a darker course under a lighter one, standing out from the logs all round.
-  parts.box(L + 0.3, 0.7, D + 0.3, STONE_LOW, at(0, -0.05, 0));
+  addFooting(parts, frame, { width: L, depth: D, height: 0.3, out: 0.15, sink: 0.4, color: STONE_LOW });
   parts.box(L + 0.22, 0.24, D + 0.22, STONE, at(0, 0.38, 0));
 
   // The logs, a course at a time: in one the long walls run through to cross past the corners,
-  // in the next the end walls do. Between them the chinking shows as a pale stripe.
-  parts.box(L - 0.12, eave - SILL - 0.04, D - 0.12, CHINK, at(0, (eave + SILL - 0.04) / 2, 0));
+  // in the next the end walls do. Between them the chinking shows as a pale stripe. Both are
+  // darker towards the ground and up under the eaves.
+  parts.add(blockGeometry(L - 0.12, D - 0.12, SILL, eave - 0.04), CHINK, at(0, 0, 0));
   for (let k = 0; k < courses; k++) {
     const y = SILL + k * PITCH + LOG / 2;
     const long = k % 2 === 0;
-    const colour = () => LOGS[Math.floor(random() * LOGS.length)];
+    const shade = wallShadeAt(SILL, eave, y);
+    const colour = () => toned(LOGS[Math.floor(random() * LOGS.length)], shade);
     for (const side of [-1, 1]) {
       const lz = side * (D / 2 - THICK / 2);
       const lx = side * (L / 2 - THICK / 2);
@@ -171,8 +175,17 @@ function cottage(scene, parts, obstacles, spec, site, random) {
 
   // The roof, its shingles, and the gable ends boarded upright under it.
   const turn = { ry: frame.rotation + Math.PI / 2 };
-  parts.add(gableEnds(D, L - 0.04, eave - 0.03, ridge), BOARDS, at(0, 0, 0, turn));
-  parts.add(gableRoof(D, L, eave, ridge, 0.5), spec.roof, at(0, 0, 0, turn));
+  parts.add(atticGeometry(D, L - 0.04, eave - 0.03, ridge), BOARDS, at(0, 0, 0, turn));
+  addGableRoof(parts, at(0, 0, 0, turn), {
+    width: D,
+    depth: L,
+    eave,
+    ridge,
+    overhang: 0.5,
+    roof: spec.roof,
+    trim: BATTEN,
+    cap: null,
+  });
   shingles(parts, (c, y, extra = {}) => at(0, y, c, extra), {
     length: L,
     half,
@@ -191,22 +204,25 @@ function cottage(scene, parts, obstacles, spec, site, random) {
 
   // The chimney, in stone, up through the roof near one end.
   const chimney = { lx: spec.chimney + (spec.chimney > 0 ? L / 2 - 2.5 : 0), top: ridge + 1 };
-  parts.box(0.8, chimney.top - ridge + 1.2, 0.8, STONE, at(chimney.lx, (chimney.top + ridge - 1.2) / 2, 0));
-  parts.box(1, 0.14, 1, STONE_LOW, at(chimney.lx, chimney.top + 0.07, 0));
+  addChimney(parts, at(chimney.lx, ridge, 0), { size: 0.8, from: 1.2, top: 1, color: STONE, cap: STONE_LOW });
 
-  // The door, with its stone step or porch, and the windows.
+  // The door, with its stone step or porch and a lamp beside it, and the windows.
   const door = spec.door;
   const front = onWall('front');
-  parts.box(1.3, 2.25, 0.08, FRAME, front(door.along, SILL + 1.1, 0.0));
-  parts.box(1, 2.05, 0.1, door.color, front(door.along, SILL + 1.04, 0.02));
-  parts.box(0.1, 0.1, 0.1, '#c9b38a', front(door.along + 0.34, SILL + 1, 0.1));
+  addDoor(parts, front(door.along, SILL, 0), { color: door.color, frame: FRAME, step: null });
+  addWallLamp(parts, front(door.along - 0.85, SILL + 1.85, 0));
   const step = spec.porch ? { w: 3, d: 1.7 } : { w: 1.5, d: 0.9 };
   parts.box(step.w, 0.56, step.d, STONE, front(door.along, 0.18, step.d / 2 + 0.05));
   const shutters = [null, '#5d6f5e', null, '#6c4a40'][COTTAGES.indexOf(spec)];
-  for (const along of spec.windows) window(parts, front, along, 1.55 + SILL, 0.8, 0.9, shutters);
-  for (const along of spec.back) window(parts, onWall('back'), along, 1.55 + SILL, 0.8, 0.9, null);
-  for (const along of spec.end) window(parts, onWall('east'), along, 1.55 + SILL, 0.7, 0.8, null);
-  for (const along of spec.westEnd ?? []) window(parts, onWall('west'), along, 1.55 + SILL, 0.7, 0.8, null);
+  const large = { width: 0.8, height: 0.9, style: PANE };
+  const small = { width: 0.7, height: 0.8, style: PANE };
+  // One by the door is always lit at night, and of the others some are.
+  spec.windows.forEach((along, i) =>
+    addWindow(parts, front(along, 1.55 + SILL, 0), { ...large, shutters, lit: i ? undefined : true }),
+  );
+  for (const along of spec.back) addWindow(parts, onWall('back')(along, 1.55 + SILL, 0), large);
+  for (const along of spec.end) addWindow(parts, onWall('east')(along, 1.55 + SILL, 0), small);
+  for (const along of spec.westEnd ?? []) addWindow(parts, onWall('west')(along, 1.55 + SILL, 0), small);
 
   obstacles.push({ ...block(frame, 0, 0, L / 2 + 0.15, D / 2 + 0.15), tall: ridge });
 

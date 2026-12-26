@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { CHATA, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, localFrame, hipRoof, createSmoke } from '../build.js';
+import { Faces, WINDOWS, addDoor, addFooting, addWallLamp, addWindow, blockGeometry, shadeByHeight } from './house.js';
 
 const MINT = '#b8e2cd';
 const SALMON = '#d6a190';
@@ -16,7 +17,6 @@ const SURROUND = '#a5574a';
 const BRICK = '#b04a3a';
 const STONE = '#8f8b80';
 const FRAME = '#f1ede2';
-const LIT = '#e8cf8a';
 
 /** The three storeys, each set back from the one below. `wall` is where the wall shows above the skirt roof below it. */
 const TIERS = [
@@ -87,7 +87,15 @@ export function buildHut(scene, obstacles) {
   const at = (lx, ly, lz, extra = {}) => ({ ...local(lx, lz), y: y + ly, ry: rotation, ...extra });
   const [ground, first, top] = TIERS;
 
-  parts.box(ground.length + 0.6, 0.8, ground.depth + 0.6, STONE, at(0, 0, 0)); // plinth
+  const frame = { at, local, rotation };
+  addFooting(parts, frame, {
+    width: ground.length,
+    depth: ground.depth,
+    height: 0.4,
+    out: 0.3,
+    sink: 0.4,
+    color: STONE,
+  });
   // A green skirt roof round the top of each of the lower two storeys, from eaves a metre out
   // past its walls up to the walls of the storey above; and the main roof, which flares out at
   // the eaves before rising steeply to a short ridge.
@@ -102,20 +110,52 @@ export function buildHut(scene, obstacles) {
     // Each storey's walls go up to where its roof crosses them, `out` in from the eaves: a wall
     // stopping at the eaves would leave a gap under the roof all round.
     const wall = low + ((rise - low) * out) / ((below.length + out * 2 - rim[0]) / 2);
-    parts.box(below.length, wall - below.base, below.depth, below.color, at(0, (below.base + wall) / 2, 0));
-    parts.add(hipRoof(below.length + out * 2, below.depth + out * 2, low, ...rim, rise), ROOF, at(0, 0, 0));
+    // They are darker under the eaves, and the ground floor towards the ground; each roof is lighter higher up.
+    const shading = { ground: below === ground, under: 0.9 };
+    parts.add(blockGeometry(below.length, below.depth, below.base, wall, shading), below.color, at(0, 0, 0));
+    const skirt = hipRoof(below.length + out * 2, below.depth + out * 2, low, ...rim, rise);
+    parts.add(
+      shadeByHeight(skirt, [
+        [low, 0.84],
+        [rise, 1.04],
+      ]),
+      ROOF,
+      at(0, 0, 0),
+    );
   }
-  parts.add(hipRoof(top.length - 0.6, top.depth - 0.6, eave + 1, 6.4, 0.4, eave + 6.2), ROOF, at(0, 0, 0));
+  const main = hipRoof(top.length - 0.6, top.depth - 0.6, eave + 1, 6.4, 0.4, eave + 6.2);
+  parts.add(
+    shadeByHeight(main, [
+      [eave + 1, 0.88],
+      [eave + 6.2, 1.06],
+    ]),
+    ROOF,
+    at(0, 0, 0),
+  );
   parts.box(6.6, 0.22, 0.5, '#44735a', at(0, eave + 6.25, 0)); // ridge
 
   // Windows: tall white ones on the ground floor, small ones with red-brown surrounds above.
+  // Each is given 3 cm out from its wall, and faces away from the middle of the hut. The glass is
+  // dark by day, and about half of them are lit at night.
+  const style = { ...WINDOWS.farmhouse, frame: FRAME, border: 0.08, sill: null };
   const window = (lx, ly, lz, { w = 0.9, h = 0.9, surround = SURROUND, end = false } = {}) => {
-    const turn = end ? { ry: rotation + Math.PI / 2 } : {};
-    if (surround) parts.box(w + 0.5, h + 0.5, 0.1, surround, at(lx, ly, lz, turn));
-    parts.box(w + 0.16, h + 0.16, 0.13, FRAME, at(lx, ly, lz, turn));
-    parts.box(w, h, 0.16, LIT, at(lx, ly, lz, turn));
-    parts.box(0.07, h, 0.19, FRAME, at(lx, ly, lz, turn)); // glazing bars
-    parts.box(w, 0.07, 0.19, FRAME, at(lx, ly + h * 0.15, lz, turn));
+    const out = Math.sign(end ? lx : lz);
+    const place = end
+      ? at(lx - out * 0.03, ly, lz, { ry: rotation + (out * Math.PI) / 2 })
+      : at(lx, ly, lz - out * 0.03, { ry: rotation + (out < 0 ? Math.PI : 0) });
+    if (surround) {
+      const board = new Faces().box(
+        [-w / 2 - 0.25, -h / 2 - 0.25, -0.03],
+        [w / 2 + 0.25, h / 2 + 0.25, 0.03],
+        surround,
+      );
+      parts.add(board.geometry(), null, place);
+    }
+    // On its surround, where there is one.
+    const on = surround
+      ? { ...place, x: place.x + Math.sin(place.ry) * 0.03, z: place.z + Math.cos(place.ry) * 0.03 }
+      : place;
+    addWindow(parts, on, { width: w, height: h, style, share: 0.5 });
   };
   for (const side of [1, -1]) {
     const front = side * (ground.depth / 2 + 0.03);
@@ -131,18 +171,39 @@ export function buildHut(scene, obstacles) {
 
   // The front door, under a little green canopy.
   const door = ground.depth / 2;
-  parts.box(1.4, 2.3, 0.14, '#3f5f50', at(5.6, 1.45, door + 0.05));
+  addDoor(parts, at(5.6, 0.44, door), {
+    width: 1.4,
+    height: 2.2,
+    color: '#3f5f50',
+    frame: FRAME,
+    step: null,
+    pane: true,
+  });
+  addWallLamp(parts, at(4.4, 2.7, door));
   parts.box(2.4, 0.14, 1.3, ROOF, at(5.6, 2.95, door + 0.6, { rx: 0.2 }));
   parts.box(3.2, 0.24, 2.2, '#a39f92', at(5.6, 0.32, door + 1.1)); // step
 
   // A lower wing at the west end.
   const wing = { x: -ground.length / 2 - 3, length: 6, depth: 8 };
-  parts.box(wing.length + 0.4, 0.8, wing.depth + 0.4, STONE, at(wing.x, 0, -0.5));
+  addFooting(parts, frame, {
+    x: wing.x,
+    z: -0.5,
+    width: wing.length,
+    depth: wing.depth,
+    height: 0.4,
+    out: 0.2,
+    sink: 0.4,
+    color: STONE,
+  });
   // Its roof rises 2 m over the 3.8 m from its eaves to the ridge, and its walls go up to meet it, 0.8 m in.
   const wingWall = 3.3 + (2 * 0.8) / 3.8;
-  parts.box(wing.length, wingWall - 0.3, wing.depth, MINT, at(wing.x, (wingWall + 0.3) / 2, -0.5));
+  parts.add(blockGeometry(wing.length, wing.depth, 0.3, wingWall, { under: 0.9 }), MINT, at(wing.x, 0, -0.5));
+  const wingRoof = hipRoof(wing.length + 1.6, wing.depth + 1.6, 3.3, 0, wing.depth - wing.length, 5.3);
   parts.add(
-    hipRoof(wing.length + 1.6, wing.depth + 1.6, 3.3, 0, wing.depth - wing.length, 5.3),
+    shadeByHeight(wingRoof, [
+      [3.3, 0.84],
+      [5.3, 1.04],
+    ]),
     ROOF,
     at(wing.x, 0, -0.5),
   );
