@@ -1,5 +1,6 @@
 // Builds the models made in Blender: `npm run models` runs Blender, without its window, on every
-// models/<name>.py whose source (the script itself, with the shared helpers in models/kit/) has
+// models/<name>.py whose source (the script itself, with the shared helpers in models/kit/ and
+// those of any package there that the script names, as the vehicles name kit.vehicle) has
 // changed since models/manifest.json was written, checks each file it writes against the
 // contract (see models/README.md and src/world/glb.js) and writes the manifest again: for each
 // model the hash of its source, the Blender that built it, its size and its nodes.
@@ -53,14 +54,22 @@ export async function modelSources(root = ROOT) {
     .sort();
 }
 
-/** The hash of everything the model called `name` is built from: its script and the shared helpers. */
+/**
+ * The hash of everything the model called `name` is built from: its script, the shared helpers,
+ * and the helpers of each package of the kit that its script names (`from kit.vehicle import`).
+ */
 export async function sourceHash(name, root = ROOT) {
-  const kit = (await readdir(join(root, 'models/kit'))).filter(file => file.endsWith('.py')).sort();
+  const script = await text(join(root, 'models', `${name}.py`));
+  const packages = (await readdir(join(root, 'models/kit'), { withFileTypes: true }))
+    .filter(entry => entry.isDirectory() && new RegExp(`\\bkit\\.${entry.name}\\b`).test(script))
+    .map(entry => `kit/${entry.name}`)
+    .sort();
   const hash = createHash('sha256');
-  for (const file of [...kit.map(file => `kit/${file}`), `${name}.py`]) {
-    hash.update(file).update(await text(join(root, 'models', file)));
+  for (const folder of ['kit', ...packages]) {
+    const helpers = (await readdir(join(root, 'models', folder))).filter(file => file.endsWith('.py')).sort();
+    for (const file of helpers) hash.update(`${folder}/${file}`).update(await text(join(root, 'models', folder, file)));
   }
-  return hash.digest('hex').slice(0, 16);
+  return hash.update(`${name}.py`).update(script).digest('hex').slice(0, 16);
 }
 
 /** What the manifest says of a model file: its kind, its size and its nodes, each with its parent and its triangles. */
@@ -154,8 +163,14 @@ async function main(words) {
     // Each is written aside first, so a build that fails leaves the model that was there.
     const scratch = join(ROOT, 'node_modules/.cache/models');
     await mkdir(scratch, { recursive: true });
+    // One that fails stops the run, but those built before it keep their rows.
+    const fail = (name, said) => {
+      console.error(said);
+      process.exitCode = 1;
+      for (const left of stale.splice(stale.indexOf(name))) if (old.models[left]) models[left] = old.models[left];
+    };
     try {
-      for (const name of stale) {
+      for (const name of [...stale]) {
         const started = performance.now();
         const made = join(scratch, `${name}.glb`);
         const script = join(ROOT, 'models', `${name}.py`);
@@ -168,8 +183,8 @@ async function main(words) {
           );
         } catch (error) {
           const said = `${error.stdout ?? ''}${error.stderr ?? ''}`.trim().split('\n').slice(-25).join('\n');
-          console.error(`models/${name}.py failed:\n${said || error.message}`);
-          process.exit(1);
+          fail(name, `models/${name}.py failed:\n${said || error.message}`);
+          break;
         }
         const bytes = await readFile(made);
         // Refused here, with the reason, if it is not to the contract.
@@ -177,10 +192,11 @@ async function main(words) {
         const { kind, file, ...sizes } = row;
         const budget = BUDGETS[kind];
         if (!budget) {
-          console.error(
+          fail(
+            name,
             `models/${name}.py says its model is a ${kind}: export(kind, __file__) takes one of ${Object.keys(BUDGETS).join(', ')}.`,
           );
-          process.exit(1);
+          break;
         }
         models[name] = { kind, source: hashes[name], file, blender: version, ...sizes };
         await rename(made, join(ROOT, 'models', `${name}.glb`));
@@ -207,7 +223,8 @@ async function main(words) {
     filepath: manifestFile,
   });
   if (written !== (await readFile(manifestFile, 'utf8').catch(() => ''))) await writeFile(manifestFile, written);
-  console.log(stale.length ? `Built ${stale.join(', ')}.` : 'Every model is up to date.');
+  if (stale.length) console.log(`Built ${stale.join(', ')}.`);
+  else if (!process.exitCode) console.log('Every model is up to date.');
 }
 
 // Run by itself: node scripts/models.mjs [names...] [--all].

@@ -10,6 +10,7 @@ modelled in Blender instead, by a Python script, and this folder holds those mod
 | `<name>.glb`    | What the script writes and the game loads. Committed, so that nobody needs Blender to run, test or build the game.     |
 | `manifest.json` | Written by `npm run models`: for each model the hash of its source, the Blender that built it, its size and its nodes. |
 | `kit/`          | The helpers every script is built with.                                                                                |
+| `kit/vehicle/`  | The kit vehicles are written with, on top of those helpers. [Its page](kit/vehicle/README.md) says how.                |
 | `swatch.py`     | A calibration model, and a complete example of a script. It is not in the game.                                        |
 
 There are no `.blend` files, no textures and no materials: a model is its shapes, a colour and a
@@ -142,6 +143,10 @@ export('garage', __file__)
 | `far_shape(nodes, name, triangles)`        | The simple shape for far away, thinned from copies of the nodes.                                                                              |
 | `check_solid(nodes)`, `faults(node)`       | Whether meshes are closed solids, and what is wrong where they are not.                                                                       |
 | `export(kind, __file__)`                   | Checks the scene against the contract and writes the `.glb`. The one way a model leaves Blender.                                              |
+
+A vehicle is written with [`kit/vehicle/`](kit/vehicle/README.md) instead, which does all of that
+and has the wheels, arches, windows, lamps and bumpers ready: `offroader.py` and `rv.py` are the
+two to read first.
 
 Keep to the palette of the vehicles in `src/vehicles/car.js`, and draw no badges or lettering.
 
