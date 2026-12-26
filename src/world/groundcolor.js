@@ -57,17 +57,17 @@ const GROUND_SEED = 5339;
 // grey rock. The colours are few and clear, and the patches large, so that where two of them meet
 // there is little of the dull tone between them.
 const GROUND = {
-  meadow: new THREE.Color('#cc983e'),
-  lush: new THREE.Color('#6c963e'),
-  dry: new THREE.Color('#dfae50'),
-  russet: new THREE.Color('#c67f38'),
+  meadow: new THREE.Color('#cda656'),
+  lush: new THREE.Color('#7b9a4a'),
+  dry: new THREE.Color('#dfbb6e'),
+  russet: new THREE.Color('#bd9052'),
   high: new THREE.Color('#bb9d58'),
   rock: new THREE.Color('#9c958b'),
   alpine: new THREE.Color('#aca69c'),
   shore: new THREE.Color('#e0d09c'),
   bank: new THREE.Color('#b9ad8c'),
   snow: new THREE.Color('#eef1ea'),
-  leaves: new THREE.Color('#c4873f'),
+  leaves: new THREE.Color('#bd8d4e'),
   mud: new THREE.Color('#7a6446'),
   stone: new THREE.Color('#b3a891'),
   gravel: new THREE.Color('#c3b9a0'),

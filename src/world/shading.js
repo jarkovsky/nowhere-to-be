@@ -89,10 +89,10 @@ ShaderChunk.shadowmap_pars_fragment += /* glsl */ `
 export const SHADE = { light: new Float32Array(4) };
 
 /** The colour of that light on a clear day, for the atmosphere and for what is lit on its own, away from the world. */
-export const SHADE_DAY = '#8a99e4';
+export const SHADE_DAY = '#97a3da';
 
 /** How much of its own colour a thing loses in the shade's light: by day, and at night. */
-const GREYED = [0.38, 0.34];
+const GREYED = [0.1, 0.34];
 /**
  * A face is out of the shade once it has this share of the sun's light, straight on being all of it:
  * low enough that level ground is, when the sun is low, and keeps its gold at sunset.

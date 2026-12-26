@@ -3,6 +3,7 @@
 // comes on, and one value shared by every building says how far the night has come. So no
 // building needs a second mesh, or anything done each frame, to light its windows.
 import * as THREE from 'three';
+import { WINDOW_GLOW, setGlow } from './glow.js';
 
 /** The colour of the light (red, green, blue), and how far the night has come, from 0 to 1. */
 export const WINDOW_LIGHT = { value: new THREE.Vector4(1.2, 0.5, 0.06, 0) };
@@ -39,4 +40,6 @@ windowMaterial.onBeforeCompile = shader => {
 /** Sets how far the night has come, from 0 (day) to 1, for every lit pane at once. */
 export function setWindowNight(night) {
   WINDOW_LIGHT.value.w = night;
+  // The soft glow round them comes up once the last of them are on.
+  setGlow(WINDOW_GLOW, THREE.MathUtils.smoothstep(night, 0.55, 0.85) * 1.7);
 }

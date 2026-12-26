@@ -2,6 +2,7 @@
 // vertex-coloured mesh, which keeps the draw-call count low.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { windowGlow } from './glow.js';
 import { windowMaterial } from './windowlight.js';
 
 const materials = new Map();
@@ -506,6 +507,7 @@ export class PartsBuilder {
     const mesh = new THREE.Mesh(geometry, chosen);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = receiveShadow;
+    if (mesh.material === windowMaterial) mesh.add(windowGlow(geometry));
     return mesh;
   }
 }

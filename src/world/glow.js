@@ -46,11 +46,12 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform vec3 glowColor;
+  uniform float heart;
   varying float vShown;
   void main() {
     float from = min( 1.0, length( gl_PointCoord - 0.5 ) * 2.0 );
     // A small bright heart in a wide, faint skirt that is gone at the edge.
-    float glow = 0.65 * exp( - from * from * 22.0 ) + 0.35 * ( 1.0 - from ) * ( 1.0 - from );
+    float glow = heart * exp( - from * from * 22.0 ) + 0.35 * ( 1.0 - from ) * ( 1.0 - from );
     // Added to the picture as it is, leaving alone how solid the picture is there.
     gl_FragColor = vec4( glowColor * glow * ( 1.0 - from * from * from ) * vShown, 0.0 );
   }
@@ -58,13 +59,14 @@ const fragmentShader = /* glsl */ `
 
 /**
  * A glow of the colour given, as it shows on the screen, out until it is lit (see setGlow); one
- * material can draw any number of sets of points.
+ * material can draw any number of sets of points. `heart` is how bright its middle is over the rest.
  */
-export function glowMaterial(color) {
+export function glowMaterial(color, heart = 0.65) {
   return new THREE.ShaderMaterial({
     uniforms: {
       glowColor: { value: new THREE.Color(color).convertLinearToSRGB() },
       lit: { value: 0 },
+      heart: { value: heart },
       air: GLOW.air,
       height: GLOW.height,
     },
@@ -133,4 +135,41 @@ export function lampGlow({ x, y, z }, way, material, size = 2) {
     [-x, x].map(side => ({ at: [side, y, z + way * 0.1], facing: [0, 0, way], size })),
     material,
   );
+}
+
+/** The glow round every lit window (see windowlight.js): only the soft skirt, as the pane is its own bright middle. */
+export const WINDOW_GLOW = glowMaterial('#ff9c3c', 0.05);
+
+const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+
+/**
+ * The glows of the lit panes in `geometry`, each in front of its pane and a good deal wider: the
+ * triangles that follow one another, carry the same `glow` and face the same way are one pane.
+ */
+export function windowGlow(geometry) {
+  const { position, glow } = geometry.attributes;
+  const panes = [];
+  let last = null;
+  for (let i = 0; i < position.count; i += 3) {
+    const lit = glow.getX(i);
+    if (lit <= 0) {
+      last = null;
+      continue;
+    }
+    a.fromBufferAttribute(position, i);
+    b.fromBufferAttribute(position, i + 1);
+    c.fromBufferAttribute(position, i + 2);
+    const facing = new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+    if (!last || last.lit !== lit || last.facing.dot(facing) < 0.99 || last.box.distanceToPoint(a) > 0.05) {
+      last = { lit, facing, box: new THREE.Box3() };
+      panes.push(last);
+    }
+    for (const corner of [a, b, c]) last.box.expandByPoint(corner);
+  }
+  const spots = panes.map(({ facing, box }) => ({
+    at: box.getCenter(new THREE.Vector3()).addScaledVector(facing, 0.12).toArray(),
+    facing: facing.toArray(),
+    size: 1.2 + box.getSize(new THREE.Vector3()).length() * 1.3,
+  }));
+  return glowPoints(spots, WINDOW_GLOW);
 }
