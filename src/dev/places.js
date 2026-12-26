@@ -191,7 +191,8 @@ export const PLACES = [
     radius: 10,
   })),
   ...FARMS.flatMap(farm => [
-    { id: `farms.${farm.id}`, name: `Farm with ${farm.id}`, landmark: 'farms', ...farm, radius: 45 },
+    // Only where it is: a farm has an id of its own, which would take the place of this one.
+    { id: `farms.${farm.id}`, name: `Farm with ${farm.id}`, landmark: 'farms', x: farm.x, z: farm.z, radius: 45 },
     ...(farm.sty ? [{ id: `farms.${farm.id}.sty`, name: 'Pigsty', landmark: 'farms', ...farm.sty, radius: 10 }] : []),
   ]),
   { id: 'village', name: 'Village', landmark: 'village', ...VILLAGE.fireStation, radius: 55 },
@@ -507,7 +508,14 @@ export const PLACES = [
   { id: 'ice.sea', name: 'Sea ice', landmark: 'seaice', x: 1762, z: -850, radius: 90 },
   // The new town: its streets and homes, its building sites and cranes, the police station and the hospital.
   { id: 'newtown', name: 'New town', landmark: 'newtownstreets', x: NEWTOWN.x, z: NEWTOWN.z, radius: 150 },
-  { id: 'newtown.flats', name: 'Flats and their garden', landmark: 'newtownhouses', ...NEWTOWN.plots[7], radius: 45 },
+  {
+    id: 'newtown.flats',
+    name: 'Flats and their garden',
+    landmark: 'newtownhouses',
+    x: NEWTOWN.plots[7].x,
+    z: NEWTOWN.plots[7].z,
+    radius: 45,
+  },
   { id: 'newtown.sites', name: 'Building sites', landmark: 'newtownsites', x: NEWTOWN.x, z: 630, radius: 90 },
   { id: 'newtown.police', name: 'Police station', landmark: 'newtownstation', ...NEWTOWN.policeBay, radius: 35 },
   { id: 'newtown.hospital', name: 'Hospital', landmark: 'newtownstation', ...NEWTOWN.ambulanceBay, radius: 50 },

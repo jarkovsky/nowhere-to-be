@@ -1,9 +1,10 @@
 import './ui/style.css';
 import { pictureShown, showWorld, stage } from './ui/title.js';
 
-// Both are asked for at once, so the world worked out ahead of time is being fetched while the
-// rest of the game loads. The picture of the world is on the screen already, behind the title.
-const loaded = Promise.all([import('./game.js'), import('./world/compiled.js')]);
+// All are asked for at once, so the world worked out ahead of time and the models made in Blender
+// are being fetched while the rest of the game loads. The picture of the world is on the screen
+// already, behind the title.
+const loaded = Promise.all([import('./game.js'), import('./world/compiled.js'), import('./world/models.js')]);
 
 /**
  * The browser's sound, which can take a moment to wake the first time, with the page able to do

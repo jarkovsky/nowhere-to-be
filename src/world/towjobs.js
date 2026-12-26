@@ -22,6 +22,7 @@ import { bus, camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon, 
 import { countryBus, timberLorry, tractor } from '../vehicles/travellers.js';
 import { nearestWay } from './arrival.js';
 import { addBonnet, buildBayMarks, openBonnet } from './breakdown.js';
+import { baseColorAt, paintBaseAt } from './build.js';
 import { tipper } from './landmarks/crew.js';
 import { createRope } from './mudhole.js';
 import { createPath } from './path.js';
@@ -99,9 +100,10 @@ const same = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b 
 function repaintGeometry(geometry, pairs) {
   const colors = geometry.attributes.color;
   for (let i = 0; i < colors.count; i++) {
-    tint.fromArray(colors.array, i * 3);
+    // By the colour it was painted: a part of a model has its shade baked in on top, and keeps it.
+    baseColorAt(geometry, i, tint);
     const pair = pairs.find(([from]) => same(from, tint));
-    if (pair) pair[1].toArray(colors.array, i * 3);
+    if (pair) paintBaseAt(geometry, i, pair[1]);
   }
 }
 
@@ -109,7 +111,7 @@ function repaintGeometry(geometry, pairs) {
 function repaint(parts, pairs, drop = []) {
   const dropped = drop.map(hex => new THREE.Color(hex));
   parts.parts = parts.parts.filter(part => {
-    tint.fromArray(part.attributes.color.array, 0);
+    baseColorAt(part, 0, tint);
     if (dropped.some(color => same(color, tint))) return false;
     repaintGeometry(part, pairs);
     return true;

@@ -4,7 +4,8 @@
 // so the frame rate shows how much room there is; "script" is the time spent each frame
 // in the game and in preparing the drawing, "gpu" the time the graphics chip takes over a frame
 // where the browser can tell, and "calls" and "triangles" are for the view, with the shadows'
-// beside them. `-- --quick` measures a dozen places for a second each, which takes under a
+// beside them; "programs" is how many shaders the renderer has built so far, each of which
+// held a frame up while it was made. `-- --quick` measures a dozen places for a second each, which takes under a
 // minute, and `-- --only=lake,farm` only the places named. With `-- --far` it then stands three
 // more copies of every landmark far out of sight, as a world four times the size would have,
 // and measures a few places before and after: a frame should cost the same, since what is out
@@ -344,7 +345,9 @@ try {
   });
   /** Goes to each of `places` in turn and prints what a frame costs there. */
   const measure = async places => {
-    console.log('place                    fps  script ms  gpu ms  calls  triangles  shadow calls  shadow triangles');
+    console.log(
+      'place                    fps  script ms  gpu ms  calls  triangles  shadow calls  shadow triangles  programs',
+    );
     for (const [name, move] of places) {
       await page.evaluate(`(async () => {
         const L = await import('/src/world/layout.js');
@@ -371,6 +374,7 @@ try {
                 triangles,
                 shadowCalls: cost.shadowCalls,
                 shadowTriangles: cost.shadowTriangles,
+                programs: window.__game.debug.renderer.info.programs?.length ?? 0,
               });
             }, seconds * 1000);
           }),
@@ -387,6 +391,7 @@ try {
           thousands(result.triangles).padStart(10),
           String(result.shadowCalls).padStart(13),
           thousands(result.shadowTriangles).padStart(17),
+          String(result.programs).padStart(9),
         ].join(' '),
       );
     }

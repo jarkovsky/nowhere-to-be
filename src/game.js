@@ -1401,7 +1401,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         held: carHeld(),
         tows: Boolean(car.trailer) || towJobs.busy(),
       });
-      diagnostics.update(dt, { driving, steering: state.steering, held: input.left || input.right });
+      diagnostics.update(dt, {
+        driving,
+        steering: state.steering,
+        held: input.left || input.right,
+        frameMs,
+        pixelRatio,
+      });
       moving.length = 0;
       moving.push(
         ...traffic.colliders,

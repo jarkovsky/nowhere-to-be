@@ -237,7 +237,8 @@ function createStudio(renderer) {
       return canvas;
     },
     dispose() {
-      for (const geometry of geometries) geometry.dispose();
+      // All but a model's shapes, which the game goes on drawing (see world/models.js).
+      for (const geometry of geometries) if (!geometry.userData.shared) geometry.dispose();
       for (const material of materials) material.dispose();
       lit.dispose();
       finished.dispose();

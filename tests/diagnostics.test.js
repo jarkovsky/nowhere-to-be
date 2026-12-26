@@ -56,3 +56,26 @@ test('tilt readings are written down now and then while driving, with the steeri
   assert.deepEqual([readings[0].roll, readings[0].tilt, readings[0].car], [6, 0.11, 0.1]);
   assert.equal(saved(h).at(-1).what, 'tilt ready', 'and when tilt changes what it is doing');
 });
+
+test('with #debug the panel shows how long a frame takes, evened out, and how sharp the picture is drawn', () => {
+  const h = host();
+  h.location.hash = '#debug';
+  const panel = { className: '', textContent: '' };
+  h.document = { createElement: () => panel, body: { append: () => {} }, addEventListener: () => {} };
+  h.innerWidth = 800;
+  h.innerHeight = 600;
+  const diagnostics = createDiagnostics({ tilt: tiltAt(), host: h });
+  const drawn = () => panel.textContent.split('\n').find(line => line.startsWith('frame'));
+  for (let i = 0; i < 20; i++) diagnostics.update(0.016, { driving: true, steering: 0, frameMs: 16, pixelRatio: 2 });
+  assert.equal(drawn(), 'frame 16 ms  pixel ratio 2');
+  // One slow frame barely moves it; a run of them does, and the picture has been made coarser.
+  diagnostics.update(0.3, { driving: true, steering: 0, frameMs: 96, pixelRatio: 2 });
+  assert.equal(drawn(), 'frame 20 ms  pixel ratio 2');
+  for (let i = 0; i < 200; i++)
+    diagnostics.update(0.033, { driving: true, steering: 0, frameMs: 33.3, pixelRatio: 1.75 });
+  assert.equal(drawn(), 'frame 33.3 ms  pixel ratio 1.75');
+  // Nothing is said of them where they are not given.
+  const bare = createDiagnostics({ tilt: tiltAt(), host: h });
+  bare.update(0.3, { driving: false, steering: 0 });
+  assert.equal(drawn(), 'frame ? ms  pixel ratio ?');
+});

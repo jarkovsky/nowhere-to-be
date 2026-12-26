@@ -1,0 +1,30 @@
+{
+  "models": {
+    "swatch": {
+      "kind": "prop",
+      "source": "b6eddc52d00f56d9",
+      "file": "0e536b207c051a32",
+      "blender": "5.2.1",
+      "bytes": 120124,
+      "triangles": 1704,
+      "far": 1020,
+      "nodes": [
+        { "name": "arm", "parent": null, "triangles": 56 },
+        { "name": "arm.upper", "parent": "arm", "triangles": 56 },
+        { "name": "arm.fore", "parent": "arm.upper", "triangles": 12 },
+        { "name": "arm.tip", "parent": "arm.fore", "triangles": 0 },
+        { "name": "box", "parent": null, "triangles": 12 },
+        { "name": "crease", "parent": null, "triangles": 28 },
+        { "name": "far", "parent": null, "triangles": 900 },
+        { "name": "far.painted", "parent": null, "triangles": 120 },
+        { "name": "front", "parent": null, "triangles": 0 },
+        { "name": "glass", "parent": null, "triangles": 12 },
+        { "name": "painted", "parent": null, "triangles": 528 },
+        { "name": "palette", "parent": null, "triangles": 144 },
+        { "name": "sphere", "parent": null, "triangles": 528 },
+        { "name": "wheel.left", "parent": null, "triangles": 164 },
+        { "name": "wheel.right", "parent": null, "triangles": 164 }
+      ]
+    }
+  }
+}

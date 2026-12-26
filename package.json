@@ -15,6 +15,7 @@
     "titleview": "node scripts/titleview.mjs",
     "geometry": "node scripts/geometry.mjs",
     "check": "node scripts/check.mjs",
+    "models": "node scripts/models.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
