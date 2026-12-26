@@ -28,21 +28,21 @@ export const VOICES = {
   rv: { pattern: 'wail', horn: 'yelp', pitch: 1.06, pace: 1 },
 };
 
-/** How loud each harmonic of the horn is: full enough to be known at once, with little up high to grate. */
-const HARMONICS = [0, 1, 0.42, 0.26, 0.11, 0.05];
+/** How loud each harmonic of the horn is: a round voice, enough above the first to be known, and almost nothing up high. */
+const HARMONICS = [0, 1, 0.3, 0.14, 0.05, 0.02];
 /** How loud a siren is before the master volume, and the level it settles to once it has been noticed. */
 const LEVEL = 0.065;
 const SETTLED = 0.62;
 /** It holds its first level for so long, in seconds, then settles slowly. */
 const HOLD = 5;
 /** How gently it comes on and goes off: the time constants, in seconds. */
-const FADE_IN = 0.14;
-const FADE_OUT = 0.16;
+const FADE_IN = 0.3;
+const FADE_OUT = 0.35;
 /** How long the horn changes its pattern for, in seconds, and how long the change takes. */
 const HORN_TIME = 3.6;
 const CHANGE = 0.09;
 /** The top of what it plays, in hertz, close by. */
-const BRIGHT = 2300;
+const BRIGHT = 1700;
 
 /** How far off the siren of another first responder passing on the road is heard, in metres, and how loud it is at its nearest. */
 const HEARD = 170;
@@ -112,7 +112,7 @@ export function createSiren(context, out, echo = null) {
     playing.sweep = next;
   }
 
-  function start(kind, level, bright) {
+  function start(kind, level, bright, pan) {
     const now = context.currentTime;
     const voice = VOICES[kind];
     tone ??= context.createPeriodicWave(new Float32Array(HARMONICS.length), Float32Array.from(HARMONICS));
@@ -136,7 +136,12 @@ export function createSiren(context, out, echo = null) {
     gain.gain.setTargetAtTime(level, now, FADE_IN);
     const wet = context.createGain();
     wet.gain.value = 0;
-    horn.connect(low).connect(high).connect(gain).connect(out);
+    horn.connect(low).connect(high).connect(gain);
+    // Another's is heard from the side it is on.
+    const side = pan !== null && context.createStereoPanner ? context.createStereoPanner() : null;
+    if (side) side.pan.value = pan;
+    const last = side ? gain.connect(side) : gain;
+    last.connect(out);
     if (echo) gain.connect(wet).connect(echo);
     horn.start(now);
     playing = {
@@ -147,6 +152,8 @@ export function createSiren(context, out, echo = null) {
       high,
       gain,
       wet,
+      side,
+      pan,
       level,
       since: now,
       settled: false,
@@ -157,16 +164,17 @@ export function createSiren(context, out, echo = null) {
 
   function stop() {
     const now = context.currentTime;
-    const { horn, sweep: last, gain, wet } = playing;
+    const { horn, sweep: last, gain, wet, side } = playing;
     gain.gain.cancelScheduledValues(now);
     gain.gain.setTargetAtTime(0, now, FADE_OUT);
-    // By then it is a thousandth of a thousandth as loud, so stopping it can't be heard.
-    const end = now + FADE_OUT * 14;
+    // By then it is a thousandth as loud, so stopping it can't be heard.
+    const end = now + FADE_OUT * 7;
     horn.stop(end);
     last.oscillator.stop(end);
     horn.onended = () => {
       gain.disconnect();
       wet.disconnect();
+      side?.disconnect();
     };
     playing = null;
   }
@@ -179,13 +187,14 @@ export function createSiren(context, out, echo = null) {
     /**
      * Called every frame: sounds as the vehicle called `kind`'s, or fades out with null. `share`, from
      * 0 to 1, is how much of its full level it has, less for one far off, which is duller too
-     * (`bright`, the top of what is heard of it in hertz); `echoing` is whether it is in a tunnel.
+     * (`bright`, the top of what is heard of it in hertz); `echoing` is whether it is in a tunnel, and
+     * `pan`, -1 to 1, the side it is on, or null for the car's own.
      */
-    update(kind, { share = 1, bright = BRIGHT, echoing = false } = {}) {
+    update(kind, { share = 1, bright = BRIGHT, echoing = false, pan = null } = {}) {
       if (playing && playing.kind !== kind) stop();
       if (!kind) return;
       const now = context.currentTime;
-      if (!playing) start(kind, LEVEL * share, bright);
+      if (!playing) start(kind, LEVEL * share, bright, pan);
       const p = playing;
       p.settled ||= now - p.since > HOLD;
       // In a tunnel its own sound makes room for the echo.
@@ -194,6 +203,10 @@ export function createSiren(context, out, echo = null) {
         p.gain.gain.setTargetAtTime(level, now, p.settled ? 1.2 : 0.3);
         p.high.frequency.setTargetAtTime(bright, now, 0.5);
         p.level = level;
+      }
+      if (p.side && pan !== null && Math.abs(pan - p.pan) > 0.02) {
+        p.side.pan.setTargetAtTime(pan, now, 0.3);
+        p.pan = pan;
       }
       if (echoing !== p.echoing) {
         p.wet.gain.setTargetAtTime(echoing ? 0.45 : 0, now, 0.3);

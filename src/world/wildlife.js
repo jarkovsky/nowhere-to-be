@@ -662,23 +662,30 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
     /** The animals' reply when the player honks nearby. */
     hearHorn(x, z) {
       const near = p => Math.hypot(p.x - x, p.z - z);
+      // Each kind answers once, from the first of it that does.
+      const answer = calls => {
+        for (const [i, { call, x: cx, z: cz }] of calls.entries())
+          if (calls.findIndex(other => other.call === call) === i) onCall(call, cx, cz);
+      };
       if (near(deerGroup.animals[0].root.position) < 35) deerGroup.startle = 1;
-      if (near(duckGroup.animals[0].root.position) < 30) onCall('quack');
+      const ducks = duckGroup.animals[0].root.position;
+      if (near(ducks) < 30) onCall('quack', ducks.x, ducks.z);
       if (near(HABITATS.sheep) < 30) {
         sheepLookUp = 2.5;
-        onCall('baa');
+        onCall('baa', HABITATS.sheep.x, HABITATS.sheep.z);
       }
       if (near(burrow) < 30) rabbitState.progress = Math.max(rabbitState.progress, 0.75);
       if (near(herd[0]) < 35) {
         cowsLookUp = 3;
-        onCall('moo');
+        onCall('moo', herd[0].x, herd[0].z);
       }
       for (const group of foxGroups) if (near(group.animals[0].root.position) < 30) group.startle = 1;
       wolves.hearHorn(x, z);
-      for (const call of new Set(critters.hearHorn(x, z))) onCall(call);
-      if (chickens.hearHorn(x, z)) onCall('cluck');
-      if (near(leadGoose) < 90) onCall('honk');
-      for (const call of new Set(herds.hearHorn(x, z))) onCall(call);
+      answer(critters.hearHorn(x, z));
+      const hen = chickens.hearHorn(x, z);
+      if (hen) onCall('cluck', hen.x, hen.z);
+      if (near(leadGoose) < 90) onCall('honk', leadGoose.x, leadGoose.z);
+      answer(herds.hearHorn(x, z));
     },
     getState: () => ({
       time,

@@ -170,7 +170,7 @@ function sizeOf(vehicle, heavy) {
 }
 
 /**
- * `onToot` plays a car's horn once it is mended, and `onDown` a soft bump as a car's wheels are set
+ * `onToot(x, z)` plays a car's horn once it is mended, and `onDown` a soft bump as a car's wheels are set
  * down. `marks` are the places for the maps, one for each vehicle, which this keeps up to date.
  */
 export function createTowJobs(scene, { onToot, onDown, marks = [], random = createRandom(4417) } = {}) {
@@ -297,7 +297,10 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
         random,
       });
       for (const event of set.events) {
-        if (event === 'toot') onToot?.();
+        if (event === 'toot') {
+          const mended = set.jobs.find(job => job.status === 'mending');
+          onToot?.(mended?.x, mended?.z);
+        }
         if (event === 'down') onDown?.();
       }
       // The places of the cars that stand about, on the maps, only while the tow truck is driven.

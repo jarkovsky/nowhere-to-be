@@ -1599,7 +1599,7 @@ export function createTraffic(scene, network = VALLEY) {
       if (t.waited > TOOT.after && time - t.tooted > TOOT.between && !leading) {
         t.tooted = time;
         t.flash = 0.8;
-        toot?.();
+        toot?.(t.root.position.x, t.root.position.z);
       }
     } else if (t.line.speed > 1) t.waited = 0;
   }
@@ -1679,7 +1679,7 @@ export function createTraffic(scene, network = VALLEY) {
     if (t.honkAt !== null && (t.honkAt -= dt) <= 0) {
       t.honkAt = null;
       t.flash = 0.8;
-      t.onHonk?.();
+      t.onHonk?.(t.root.position.x, t.root.position.z);
     }
     t.flash = Math.max(0, t.flash - dt);
     t.lamps.emissiveIntensity = 0.2 + night * 1.4 + (t.flash > 0 && Math.sin(t.flash * 30) > 0 ? 2 : 0);

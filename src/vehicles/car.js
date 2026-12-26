@@ -1182,6 +1182,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.645, 2.46],
       },
       tent: [0, 1.82, 0.24, 2, 0.98],
+      voice: { engine: 1, set: 'petrol' },
     };
   },
 
@@ -1264,6 +1265,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.86, 2.1],
       },
       tent: [0, 2.9, 0.85, 1.8, 1.2],
+      voice: { engine: 1, set: 'tractor' },
     };
   },
 
@@ -1336,7 +1338,7 @@ const VEHICLE_BUILDERS = {
       },
       tent: [0, 3.88, -1.05, 1.9, 1.42],
       plateEnds: [-1], // the rear plate is fixed to the panel by hand, as the front bumper's back face would take it
-      voice: { engine: 0.7, horn: 'air' },
+      voice: { engine: 1, set: 'heavy', horn: 'air' },
       camera: 1.6,
       trailer: {
         painted: trailerPaint,
@@ -1462,7 +1464,7 @@ const VEHICLE_BUILDERS = {
       tent: shift([0, 3.88, -1.05, 1.9, 1.42]),
       // The deck between the headboard and the ramps, which carries the digger to begin with.
       bed: { at: shift([0, deck, 3.45]), width: 2.3, length: 6.3, height: 2.3, load: 'digger' },
-      voice: { engine: 0.7, horn: 'air' },
+      voice: { engine: 1, set: 'heavy', horn: 'air' },
       camera: 1.6,
     };
   },
@@ -1640,7 +1642,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.91, 3.69],
       },
       tent: [0, 3.7, 2.5, 1.9, 1.2],
-      voice: { engine: 0.84, diesel: 0.6 },
+      voice: { engine: 0.94, set: 'heavy', diesel: 0.3 },
       camera: 1.25,
     };
   },
@@ -1779,7 +1781,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.33, 2.3],
       },
       tent: [0, 1.5, 0.6, 1.8, 0.98],
-      voice: { engine: 1.25 },
+      voice: { engine: 1, set: 'sports' },
     };
   },
 
@@ -1913,7 +1915,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.3, 2.55],
       },
       tent: [0, 1.34, 0.3, 1.6, 1.0],
-      voice: { engine: 1.3 },
+      voice: { engine: 1.06, set: 'sports' },
     };
   },
 
@@ -2130,7 +2132,7 @@ const VEHICLE_BUILDERS = {
       },
       tent: [0, 1.0, 1.38, 0.62],
       openTop: true,
-      voice: { engine: 1.2 },
+      voice: { engine: 1.12, set: 'petrol' },
     };
   },
   towtruck(painted, trim) {
@@ -2458,7 +2460,7 @@ const VEHICLE_BUILDERS = {
         hitch: [0, 0.74, 2.12],
       },
       tent: [0, 2.19, 0.64, 1.8, 1.0],
-      voice: { engine: 1.12 },
+      voice: { engine: 1.04, set: 'petrol' },
     };
   },
 
@@ -2586,7 +2588,7 @@ const VEHICLE_BUILDERS = {
       },
       tent: [0, 2.87, -0.48, 2.0, 1.3],
       bed: { at: [0, floor, bedMiddle], width: 2.16, length: bedLength - 0.16, height: 1.3, sides: 0.5 },
-      voice: { engine: 0.74, diesel: 0.65, horn: 'air' },
+      voice: { engine: 1.05, set: 'heavy', diesel: 0.3, horn: 'air' },
       camera: 1.4,
     };
   },
@@ -2954,6 +2956,7 @@ const VEHICLE_BUILDERS = {
         winch: [0, 0.4, -2.58],
         hitch: [0, 0.5, 2.55],
       },
+      voice: { engine: 1.05, set: 'petrol' },
       blue: [
         ...BAR_LENSES,
         lens(-0.52, 0.695, -2.395, 0.14, 0.05, 0.03, 1),
@@ -3648,7 +3651,7 @@ const VEHICLE_BUILDERS = {
         lens(0.62, 1.69, -3.58, 0.14, 0.05, 0.03, 0),
       ],
       monitor: { at: [0, deck + 0.05, -0.42], base, barrel, pivot: [0.37, 0], tip: [0, -0.96] },
-      voice: { engine: 0.7, diesel: 0.72, horn: 'air' },
+      voice: { engine: 0.96, set: 'heavy', diesel: 0.35, horn: 'air' },
       camera: 1.4,
     };
   },

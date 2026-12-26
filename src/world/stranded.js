@@ -164,7 +164,7 @@ export function glowTexture() {
 }
 
 /**
- * `onToot` plays the traveller's horn. The car's rope point and size come from `update`'s
+ * `onToot(x, z)` plays the traveller's horn. The car's rope point and size come from `update`'s
  * arguments, as the mud hole's do.
  */
 export function createStranded(scene, { onToot, random = createRandom(5151) } = {}) {
@@ -474,7 +474,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
       state.vz *= k;
     }
     for (const event of tow.events) {
-      if (event === 'toot') onToot?.();
+      if (event === 'toot') onToot?.(tow.x, tow.z);
       if (event === 'hook') triangle.visible = false;
     }
     const towing = tow.phase === 'towed' || tow.phase === 'arriving';
@@ -697,7 +697,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
         }
         stepRescue(helper, state, hook, dt, { others, busy: true });
       }
-      for (const event of (helper ?? r).events) if (event === 'toot') onToot?.();
+      for (const event of (helper ?? r).events) if (event === 'toot') onToot?.((helper ?? r).x, (helper ?? r).z);
       // The tree stays on the verge till the player has gone well away from it.
       const gone = helper ? helper.phase === 'gone' : r.phase === 'gone';
       if (gone && helper) active.after += dt;

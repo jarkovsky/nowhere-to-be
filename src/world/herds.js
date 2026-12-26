@@ -614,9 +614,9 @@ function createHerd(scene, herd, random) {
       }
     },
     hearHorn(x, z) {
-      if (Math.hypot(herd.x - x, herd.z - z) > herd.radius + 40) return false;
+      if (Math.hypot(herd.x - x, herd.z - z) > herd.radius + 40) return null;
       for (const animal of animals) flee(animal, x, z);
-      return true;
+      return animals[0];
     },
     update(dt, player) {
       const near = Math.hypot(player.x - herd.x, player.z - herd.z) < DRAW_DISTANCE + herd.radius;
@@ -699,9 +699,12 @@ export function createHerds(scene) {
   const random = createRandom(6113);
   const herds = HERDS.map(herd => createHerd(scene, herd, random));
   return {
-    /** Herds near a honk run from it. Returns the sounds they make back. */
+    /** Herds near a honk run from it. Returns the sounds they make back, as { call, x, z } of one that made it. */
     hearHorn(x, z) {
-      return herds.filter(herd => herd.hearHorn(x, z) && herd.kind.call).map(herd => herd.kind.call);
+      return herds.flatMap(herd => {
+        const caller = herd.hearHorn(x, z);
+        return caller && herd.kind.call ? [{ call: herd.kind.call, x: caller.x, z: caller.z }] : [];
+      });
     },
     /** Calls the herds of `kind` that live within reach of a point to it, or sends them back to wandering with null. */
     callTo(kind, point, reach = 60) {

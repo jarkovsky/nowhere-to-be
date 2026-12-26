@@ -145,12 +145,12 @@ export function createChickens(
   return {
     /** A honk sends the nearby ones running. Returns true if any heard it. */
     hearHorn(x, z) {
-      let heard = false;
+      let heard = null;
       for (const bird of birds) {
         if (Math.hypot(bird.x - x, bird.z - z) > 30) continue;
         bird.flee = 1.5;
         bird.target = { x: bird.x + (bird.x - x) * 0.3, z: bird.z + (bird.z - z) * 0.3 };
-        heard = true;
+        heard ??= bird;
       }
       return heard;
     },

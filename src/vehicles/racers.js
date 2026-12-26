@@ -431,7 +431,7 @@ export function formula(painted, trim) {
     },
     tent: [0, 1.19, 2.07, 0.34],
     openTop: true,
-    voice: { engine: 1.5 },
+    voice: { engine: 1.16, set: 'sports' },
   };
 }
 
@@ -1078,7 +1078,7 @@ export function gt(painted, trim) {
       hitch: [0, 0.34, 2.56],
     },
     tent: [0, 1.31, 0.42, 1.5, 1.04],
-    voice: { engine: 1.18 },
+    voice: { engine: 0.98, set: 'sports' },
   };
 }
 
@@ -1296,7 +1296,7 @@ export function classic(painted, trim) {
     },
     tent: [0, 1.0, 1.62, 0.4],
     openTop: true,
-    voice: { engine: 0.95 },
+    voice: { engine: 0.9, set: 'petrol' },
   };
 }
 
@@ -1484,6 +1484,6 @@ export function dunebuggy(painted, trim) {
     },
     tent: [0, 1.76, 0.24, 0.66],
     openTop: true,
-    voice: { engine: 1.12 },
+    voice: { engine: 1.14, set: 'petrol' },
   };
 }

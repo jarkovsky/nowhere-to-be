@@ -515,14 +515,14 @@ function createRoute(scene, spec, onHorn) {
     crowded = ferry.phase === 'docked' && aboard && Math.abs(player.speed) < 0.3;
     const distance = Math.hypot(ferry.x - listener.x, ferry.z - listener.z);
     for (const event of ferry.events) {
-      if (event === 'toot') onHorn(distance, 1);
+      if (event === 'toot') onHorn(distance, 1, ferry.x, ferry.z);
       if (event === 'loading') load();
       if (event === 'arrived') unload();
     }
     // Answering a honk, it toots twice.
     if (answerAt !== null && (answerAt -= dt) <= 0) {
       answerAt = null;
-      onHorn(distance, 2);
+      onHorn(distance, 2, ferry.x, ferry.z);
     }
 
     model.root.visible = ferry.shown;

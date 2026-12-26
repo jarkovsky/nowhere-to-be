@@ -297,7 +297,7 @@ function createSwans(scene) {
       if (Math.hypot(x - lead.x, z - lead.z) > 70) return [];
       state.station =
         Math.hypot(stations[0].x - x, stations[0].z - z) > Math.hypot(stations[1].x - x, stations[1].z - z) ? 0 : 1;
-      return ['honk'];
+      return [{ call: 'honk', x: lead.x, z: lead.z }];
     },
     update(dt, player) {
       const close = near(player, stations[0], DRAW_DISTANCE + 90);
@@ -1055,7 +1055,7 @@ export function createCritters(scene) {
     gorge,
   ];
   return {
-    /** What the animals do at a honk. Returns the calls they make back. */
+    /** What the animals do at a honk. Returns the calls they make back, as { call, x, z }. */
     hearHorn(x, z) {
       return kinds.flatMap(kind => kind.hearHorn?.(x, z) ?? []);
     },

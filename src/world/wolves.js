@@ -64,7 +64,7 @@ export function createWolves(scene, { onCall = () => {} } = {}) {
   function howl() {
     if (howling > 0) return;
     howling = HOWL;
-    onCall('howl');
+    onCall('howl', leader.x, leader.z);
   }
 
   return {

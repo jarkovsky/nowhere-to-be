@@ -24,7 +24,7 @@ const FADE = 0.5;
 /** The least time from one sound of the ice to the next, in seconds, and how much longer it may be. */
 export const APART = { least: 0.32, more: 0.55 };
 /** The quickest any sound of the ice swells to its loudest, in seconds. */
-export const SWELL = 0.03;
+export const SWELL = 0.05;
 
 /** How much of a sound's level is left `distance` metres off, heard from up to `heard`. */
 const near = (distance, heard) => Math.max(0, 1 - distance / heard) ** 2;
@@ -132,7 +132,7 @@ export function createShipSound(context, out, { deep, noise }) {
 
   /** Ice giving way: a dull knock with a few small ones after it. */
   function crack(level, at) {
-    const pitch = 380 + random() * 420;
+    const pitch = 320 + random() * 320;
     for (let k = 0, t = at; k < 2 + random() * 2; k++, t += 0.05 + random() * 0.09) {
       const source = loopOf(noise, 1);
       const band = filterOf('bandpass', pitch * (1 + k * 0.25), 1.1);
@@ -147,7 +147,7 @@ export function createShipSound(context, out, { deep, noise }) {
   function creak(level, at) {
     const pitch = 150 + random() * 110;
     const length = 0.6 + random() * 0.6;
-    const voice = oscillatorOf('triangle', pitch);
+    const voice = oscillatorOf('sine', pitch);
     voice.frequency.setTargetAtTime(pitch * (0.78 + random() * 0.5), at, length * 0.4);
     const tremble = gainOf(0.65);
     const shake = oscillatorOf('sine', 13 + random() * 8);

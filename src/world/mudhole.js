@@ -257,7 +257,7 @@ export function createRope(scene, color = '#f2b233', thickness = 0.13) {
 
 /**
  * `obstacles` is the index of things the car bumps into, which the tractor drives round too.
- * `onToot` plays the tractor's horn.
+ * `onToot(x, z)` plays the tractor's horn.
  */
 export function createMudHole(scene, { obstacles, onToot }) {
   const tow = createTow({
@@ -436,7 +436,7 @@ export function createMudHole(scene, { obstacles, onToot }) {
       if (body.trailer) Object.assign(trailer, { x: body.trailer.x, z: body.trailer.z, heading: body.trailer.heading });
       for (const event of tow.events) {
         if (event !== 'toot') continue;
-        onToot?.();
+        onToot?.(tractor.root.position.x, tractor.root.position.z);
         puff(2.2);
       }
       if (!near) {
