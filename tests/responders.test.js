@@ -10,11 +10,15 @@ import { buildVillage } from '../src/world/landmarks/village.js';
 import { ROAD } from '../src/world/layout.js';
 import { headingOf } from '../src/world/path.js';
 import { createCar } from '../src/vehicles/car.js';
+import { FLASHERS } from '../src/vehicles/modelled.js';
 import { LANE, VALLEY, createTraffic } from '../src/vehicles/traffic.js';
 import { BASE_MARKS } from '../src/ui/mapart.js';
 
 /** The valley's traffic with none of its own emergency vehicles called out, so only the car's lamps count. */
 const CALM = { ...VALLEY, firstCall: [Infinity, Infinity], betweenCalls: [Infinity, Infinity] };
+
+/** What the lamps flash with, blue or red. */
+const FLASHING = Object.values(FLASHERS).map(({ lit }) => new THREE.Color(lit).getHex());
 
 function memoryStorage() {
   const map = new Map();
@@ -93,19 +97,19 @@ test('only the fire engine has a water monitor, parked pointing ahead and level,
   }
 });
 
-/** The materials of the blue lenses on what `car` is now, one for each bank, and those of the glows round them. */
+/** The materials of the flashing lenses, blue or red, on what `car` is now, one for each bank, and those of the glows round them. */
 function blueLamps(car) {
   const lenses = new Set();
   const halos = new Set();
   car.body.traverse(object => {
-    if (object.isMesh && object.material.emissive?.getHexString() === '2563ff') lenses.add(object.material);
+    if (object.isMesh && FLASHING.includes(object.material.emissive?.getHex())) lenses.add(object.material);
     // The glows round the head and tail lamps are points too, drawn by a shader of their own (see world/glow.js).
     if (object.isPoints && object.material.isPointsMaterial) halos.add(object.material);
   });
   return { lenses: [...lenses], halos: [...halos] };
 }
 
-test('their blue lamps are off to start with, flash in two banks once on, and no other vehicle has any', () => {
+test('their flashing lamps are off to start with, flash in two banks once on, and no other vehicle has any', () => {
   const car = createCar({ mud: false, headlight: false });
   for (const vehicle of RESPONDERS) {
     car.customize('orange', [], vehicle);

@@ -187,7 +187,10 @@ test('every model is within the budget of its kind', () => {
     assert.ok(row.far <= FAR_TRIANGLES, `${name}: its far shape has ${row.far} triangles`);
     for (const node of row.nodes) {
       if (node.name.startsWith('wheel.')) {
-        assert.ok(node.triangles <= WHEEL_TRIANGLES, `${name}: ${node.name} has ${node.triangles} triangles`);
+        assert.ok(
+          node.triangles <= (budget.wheel ?? WHEEL_TRIANGLES),
+          `${name}: ${node.name} has ${node.triangles} triangles`,
+        );
       }
     }
   }
@@ -522,7 +525,7 @@ test("a model's shapes outlive whatever draws them", () => {
 
 test('a vehicle the game builds from a model draws all its file holds and little more, with the tent, the bikes and the blue lamps as well', async () => {
   const { createCar } = await import('../src/vehicles/car.js');
-  const { MODELLED } = await import('../src/vehicles/modelled.js');
+  const { FLASHERS, MODELLED } = await import('../src/vehicles/modelled.js');
   const { WITHOUT_BIKES } = await import('../src/vehicles/bikes.js');
   /** The triangles drawn under `root`, and how many of its meshes draw them. */
   const drawn = root => {
@@ -537,7 +540,7 @@ test('a vehicle the game builds from a model draws all its file holds and little
   };
   for (const [id, { file, bed }] of Object.entries(MODELLED)) {
     const row = manifest.models[file];
-    assert.equal(row.kind, 'garage', file);
+    assert.ok(['garage', 'livery'].includes(row.kind), file);
     const car = createCar();
     car.customize('orange', [], id);
     const plain = drawn(car.root);
@@ -548,7 +551,7 @@ test('a vehicle the game builds from a model draws all its file holds and little
       plain.triangles >= row.triangles && plain.triangles <= row.triangles + added,
       `${id}: ${plain.triangles} triangles drawn, ${row.triangles} in its file`,
     );
-    assert.ok(plain.triangles <= BUDGETS.garage.triangles);
+    assert.ok(plain.triangles <= BUDGETS[row.kind].triangles);
     assert.ok(plain.meshes <= 18, `${id} is drawn in ${plain.meshes} meshes`);
 
     // The tent stands in place of the luggage, the bikes hang on behind, and both are drawn.
@@ -563,9 +566,12 @@ test('a vehicle the game builds from a model draws all its file holds and little
     assert.ok(car.rack.back > car.size.back, 'the carrier reaches out behind it');
     assert.ok(drawn(car.root).triangles > plain.triangles + 500, `${id} with its bikes`);
 
-    // The blue lamps of one that has them: both banks dark, then one of them lit.
+    // The flashing lamps, blue or red, of one that has them: both banks dark, then one of them lit.
     const banks = [];
-    car.root.traverse(object => object.isMesh && object.material.emissive?.getHex() === 0x2563ff && banks.push(object));
+    const flashing = Object.values(FLASHERS).map(({ lit }) => new THREE.Color(lit).getHex());
+    car.root.traverse(object => {
+      if (object.isMesh && flashing.includes(object.material.emissive?.getHex())) banks.push(object);
+    });
     assert.equal(banks.length, row.nodes.filter(node => node.name.startsWith('lamp.blue.')).length);
     if (!banks.length) continue;
     car.customize('orange', [], id);

@@ -125,7 +125,7 @@ class ModelNode {
 class Model {
   constructor(name, kept) {
     this.name = name;
-    /** What the file says it is, which sets its budget: 'garage', 'traffic', 'machine', 'animal', 'prop'. */
+    /** What the file says it is, which sets its budget: 'garage', 'livery', 'traffic', 'machine', 'animal', 'prop'. */
     this.kind = kept.kind;
     // Nodes that draw the same mesh (the four wheels) share one shape, and so one geometry.
     const shapes = kept.meshes.map(mesh => ({ kept: mesh, geometry: null, base: null }));

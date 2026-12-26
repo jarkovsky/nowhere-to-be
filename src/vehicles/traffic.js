@@ -25,7 +25,7 @@ import { PartsBuilder } from '../world/build.js';
 import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { shadowOnly } from '../world/shadows.js';
 import { BEVEL, createWheel, numberPlates, paintMaterial, vehicleParts, wipers } from './car.js';
-import { FAR_GLASS, farPanes, glassMaterial, modelOf, modelledWheel, satinMaterial } from './modelled.js';
+import { FAR_GLASS, FLASHERS, farPanes, glassMaterial, modelOf, modelledWheel, satinMaterial } from './modelled.js';
 import { traveller } from './modelledtraveller.js';
 import { canoeCamper, convertible, hayPickup, oldCoach, racingTransporter, sidecar } from './outings.js';
 import { countryBus, farmPickup, horseBox, postVan, recoveryTruck, timberLorry, tractor } from './travellers.js';
@@ -183,7 +183,7 @@ function responder(name, paint = null, load = null) {
   const farShape = () => {
     const whole = new PartsBuilder({ bevel: BEVEL }).add(spec.far(paint), null, { y: -0.06, z: -middle });
     // Its own colours left off, the windows are in the one they have from there.
-    if (glass) whole.add(farPanes(glass), FAR_GLASS);
+    if (glass && !spec.farGlazed) whole.add(farPanes(glass), FAR_GLASS);
     load?.(whole, rack);
     return whole.geometry();
   };
@@ -194,6 +194,7 @@ function responder(name, paint = null, load = null) {
         glass,
         far: spec.far && farShape(),
         beaconShapes: spec.blueShapes?.map(moved),
+        flashers: spec.flashers,
         // Its mirrors stand out further than its wheels, but it is its wheels that need the road.
         half: Math.abs(front.x) + front.width / 2,
       }
@@ -219,8 +220,8 @@ function responder(name, paint = null, load = null) {
 }
 
 /**
- * An ambulance of the Czech emergency service, as the garage's: a high-roofed van in sulphur
- * yellow with green and yellow-green chequers along its sides.
+ * An ambulance of the Czech emergency service, as the garage's: a high-roofed van in lemon
+ * yellow with green chequers along its sides.
  */
 export function ambulance() {
   return responder('ambulance');
@@ -236,7 +237,7 @@ export function policeCar() {
   return responder('police');
 }
 
-/** A rapid-response car of the Czech emergency service, as the garage's: the same SUV in sulphur yellow with green chequers. */
+/** A rapid-response car of the Czech emergency service, as the garage's: the same SUV in lemon yellow with green chequers. */
 export function rapidResponse() {
   return responder('rv');
 }
@@ -406,6 +407,12 @@ function joining(body, wheels, far = null, rest = []) {
 /** The glow round every traveller's lamps in the dark, ahead and behind (see world/glow.js). */
 const LAMP_GLOW = { head: glowMaterial('#ffd088'), tail: glowMaterial('#ff4326') };
 
+/** What a bank of flashing lamps is made of, blue unless it says it is red. */
+function flasher(colour = 'blue') {
+  const { lens, lit } = FLASHERS[colour];
+  return new THREE.MeshLambertMaterial({ color: lens, emissive: lit, emissiveIntensity: 0 });
+}
+
 export function createVehicle(model) {
   const root = new THREE.Group();
   if (!model.plated) numberPlates([model.parts]);
@@ -454,13 +461,13 @@ export function createVehicle(model) {
   );
   glows.visible = false;
   body.add(glows);
-  // Blue lights in two banks that flash in turn, or amber ones that turn slowly.
+  // Blue or red lights in two banks that flash in turn, or amber ones that turn slowly.
   const lights = model.beacons ?? model.amber;
   const beacons = lights
-    ? [0, 1].map(() =>
+    ? [0, 1].map(bank =>
         model.amber
           ? new THREE.MeshLambertMaterial({ color: '#c98a2a', emissive: '#ffb347', emissiveIntensity: 0 })
-          : new THREE.MeshLambertMaterial({ color: '#28375f', emissive: '#2563ff', emissiveIntensity: 0 }),
+          : flasher(model.flashers?.[bank]),
       )
     : null;
   // Each is [x, y, z], or with its size and its bank, [x, y, z, width, height, depth, bank]: the

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, plate } from './car.js';
-import { FAR_GLASS, farPanes, fileOf, wheelNodesOf } from './modelled.js';
+import { FAR_GLASS, FLASHERS, farPanes, fileOf, hasFarPanes, wheelNodesOf } from './modelled.js';
 
 /** What of a file is part of a traveller's body, if it has it. Its luggage and its people go with it. */
 const BODY = [
@@ -74,7 +74,7 @@ export function traveller(file, { paint = null, without = [], amber = false, tra
   // Its far shape, with its windows in the one colour they have from there.
   const far = new PartsBuilder({ bevel: BEVEL });
   for (const node of found.far) far.add(node.geometry, node.name === 'far.painted' ? paint : null, place(node));
-  if (glass) far.add(farPanes(glass), FAR_GLASS);
+  if (glass && !hasFarPanes(found)) far.add(farPanes(glass), FAR_GLASS);
 
   const wheels = wheelNodesOf(found);
   const wheelsAt = wheels.map(node => {
@@ -160,9 +160,11 @@ export function bakeModel(parts, model, matrix) {
     if (part.userData.shade) parts.add(part, null, matrix);
     else parts.parts.push(part.clone().applyMatrix4(matrix));
   }
-  if (model.glass) parts.add(farPanes(model.glass), FAR_GLASS, matrix);
+  if (model.glass) parts.add(bare(model.glass), FAR_GLASS, matrix);
   if (model.lampShape) parts.add(bare(model.lampShape), '#e8e2cc', matrix);
-  model.beaconShapes?.forEach(shape => parts.add(bare(shape), '#28375f', matrix));
+  model.beaconShapes?.forEach((shape, bank) =>
+    parts.add(bare(shape), model.amber ? '#c98a2a' : FLASHERS[model.flashers?.[bank] ?? 'blue'].lens, matrix),
+  );
   model.wheelShapes.forEach((shape, i) => {
     const { x, z, radius } = model.wheelsAt[i];
     parts.add(shape, null, matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x, radius, z)));

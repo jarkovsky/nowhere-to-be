@@ -132,6 +132,7 @@ export function createCopies(scene) {
       }
       // Parts painted with a material's colour take it on as theirs, shaded by their own if they have one.
       const isGlass = mesh.material === glassMaterial;
+      if (isGlass && far && copy.car.spec.farGlazed) return;
       if (isGlass && far) geometry.setAttribute('position', farPanes(geometry).attributes.position);
       const { r, g, b } = isGlass && far ? FAR_GLASS : mesh.material.color;
       if (!mesh.material.vertexColors || !geometry.attributes.color || (isGlass && far)) {
