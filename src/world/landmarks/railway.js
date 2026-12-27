@@ -8,7 +8,9 @@ import { RAILWAY, HALT, LEVEL_CROSSING, ROAD, ROAD_HALF_WIDTH } from '../layout.
 import { CROSSING_REACH, railLevel, terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { LANE } from '../../vehicles/traffic.js';
+import { fileOf } from '../../vehicles/modelled.js';
 import { framer } from './frame.js';
+import { placeMesh, raise } from './raised.js';
 import { Faces, WINDOWS, addBench, addWallLamp, addWindow, blockGeometry } from './house.js';
 import { glowOf } from '../windowlight.js';
 import { roofOverBox } from '../roofs.js';
@@ -127,9 +129,35 @@ function buildBufferStop(parts, obstacles) {
   obstacles.push({ x: p.x, z: p.z, radius: 1.3 });
 }
 
-function buildHalt(parts, obstacles) {
+/**
+ * The halt where its model is there (models/halt.py): the platform laid in lengths of two metres,
+ * the shelter and the two lamps. False where it is not, and the halt is built in code.
+ */
+function modelledHalt(parts, shelter, edge) {
+  const found = fileOf('halt');
+  if (!found) return false;
   const { from, to, side } = HALT;
-  const edge = side * 1.75; // the platform edge, just clear of the train
+  // Everything looks across the platform at the line.
+  const stand = (place, only) =>
+    raise(
+      found,
+      { parts },
+      { ...place, ry: place.ry + (side * Math.PI) / 2 },
+      { only, bright: name => (name === 'glow.pane' ? 0.7 : 1) },
+    );
+  for (let s = from + 1; s < to; s += 2) {
+    // Each length climbs as the line does.
+    const climb = railLevel(s + 1) - railLevel(s - 1);
+    stand({ ...trackside(s, edge, 0.755), rz: Math.atan((-side * climb) / 2) }, ['platform']);
+  }
+  stand(shelter, ['walls', 'glow', 'glow.pane']);
+  for (const s of [from + 3, to - 3]) stand(trackside(s, side * 3.9, 0.75), ['post', 'glow.post']);
+  return true;
+}
+
+/** The halt built in code, for where there is no model. */
+function plainHalt(parts, { at }, shelter, edge) {
+  const { from, to, side } = HALT;
   const width = 3;
   const middle = side * (1.75 + width / 2);
   for (let s = from; s < to; s += 2) {
@@ -144,9 +172,7 @@ function buildHalt(parts, obstacles) {
       0.03,
     );
   }
-  // A brick shelter at the back of the platform, with a bench and a timetable.
-  const shelter = trackside((from + to) / 2, side * 4.3, 0.75);
-  const { at, local } = framer({ x: shelter.x, z: shelter.z, rotation: shelter.ry }, shelter.y);
+  // The shelter, of brick.
   // Local Z runs along the line and local X points to its left, so `out` points away from the track.
   const out = -side;
   const back = out * 0.9;
@@ -176,6 +202,21 @@ function buildHalt(parts, obstacles) {
     parts.add(new THREE.CylinderGeometry(0.07, 0.09, 3.6, 6), '#4f5a55', { ...lamp, y: lamp.y + 1.8 });
     parts.add(head.geometry(), null, { ...lamp, y: lamp.y + 3.54 });
   }
+}
+
+function buildHalt(parts, obstacles) {
+  const { from, to, side } = HALT;
+  const edge = side * 1.75; // the platform edge, just clear of the train
+  // The shelter at the back of the platform, with a bench and a timetable.
+  const shelter = trackside((from + to) / 2, side * 4.3, 0.75);
+  const frame = framer({ x: shelter.x, z: shelter.z, rotation: shelter.ry }, shelter.y);
+  if (!modelledHalt(parts, shelter, edge)) plainHalt(parts, frame, shelter, edge);
+  const { local } = frame;
+  const width = 3;
+  const middle = side * (1.75 + width / 2);
+  // Local Z runs along the line and local X points to its left, so `out` points away from the track.
+  const out = -side;
+  const back = out * 0.9;
   // The platform and shelter are solid.
   const a = trackside(from, middle);
   const b = trackside(to, middle);
@@ -431,7 +472,7 @@ export function buildRailway(scene, obstacles) {
   const halt = buildHalt(parts, obstacles);
   buildPortal(parts, obstacles);
   const crossing = buildCrossing(scene, parts, obstacles);
-  scene.add(parts.mesh());
+  scene.add(placeMesh(parts));
   /** The halt's shelter, which keeps off the rain and snow only (see landmarks/index.js). */
   crossing.shelters = [halt];
   return crossing;

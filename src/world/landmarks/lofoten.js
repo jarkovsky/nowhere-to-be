@@ -10,6 +10,7 @@ import { FJORD, LOFOTEN, LOFOTEN_QUAY } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke, localFrame } from '../build.js';
 import { ribbonGeometry, ribbonMesh } from '../scenery.js';
+import { FISHING_BOAT, fishingBoat } from '../ships.js';
 import { snowOver } from '../snow.js';
 import { ferryQuay } from './fjord.js';
 import {
@@ -191,9 +192,15 @@ function rack(parts, obstacles, spot) {
 
 /**
  * A small fishing boat with a white wheelhouse, at (x, z) afloat or aground, turned by `ry`,
- * `y` high at the waterline. Its length lies along local Z, bow to +Z.
+ * `y` high at the waterline. Its length lies along local Z, bow to +Z. `length` is that of the hull
+ * without its bow. Boats this small are the island's drawn smaller (see ships.js); they are boxes
+ * if the model could not be had.
  */
-function boat(parts, { x, z, y, ry }, { hull, cabin = WHITE, length = 5.4 }) {
+function boat(parts, { x, z, y, ry, ashore = false }, { hull, cabin = WHITE, length = 5.4 }) {
+  const size = (length + 1) / FISHING_BOAT.length;
+  // Ashore it stands on its keel, let into the snow a little.
+  const lift = ashore ? FISHING_BOAT.keel * size - 0.2 : 0;
+  if (fishingBoat(parts, { x, z, y: y + lift, ry: ry + Math.PI }, { hull, size })) return;
   const frame = localFrame(x, z, ry);
   const at = (lx, ly, lz, extra = {}) => ({ ...frame(lx, lz), y: y + ly, ry, ...extra });
   // The hull stands a full metre out of the water, as a working boat's does.
@@ -242,13 +249,19 @@ function jetty(parts, obstacles) {
   }
   // Boats along both sides: red, blue and green hulls, bows to the shore.
   const hulls = ['#a5382b', '#3f6f8f', '#4f7a5a', '#d8a43f'];
+  // Each is solid from its stern to its stem: a car can wade out in the shallows as far as the first of them.
+  const moor = (lx, along, ry, looks) => {
+    const p = frame(lx, along);
+    boat(parts, { x: p.x, z: p.z, y: FJORD.level - 0.05, ry }, looks);
+    const reach = looks.length / 2 - 0.35;
+    const [a, b] = [frame(lx, along - reach), frame(lx, along + reach)];
+    obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.85 });
+  };
   [10, 19, 28].forEach((along, i) => {
     const side = i % 2 ? 1 : -1;
-    const p = frame(side * 2.4, Math.min(along, length - 3));
-    boat(parts, { x: p.x, z: p.z, y: FJORD.level - 0.05, ry: heading + Math.PI }, { hull: hulls[i % hulls.length] });
+    moor(side * 2.4, Math.min(along, length - 3), heading + Math.PI, { hull: hulls[i], length: 5.4 });
   });
-  const p = frame(2.4, 5);
-  boat(parts, { x: p.x, z: p.z, y: FJORD.level - 0.05, ry: heading }, { hull: hulls[3], length: 4.6 });
+  moor(2.4, 5, heading, { hull: hulls[3], length: 4.6 });
 }
 
 /** A fishing boat pulled up on the beach, its bow to the water: nobody drives into it. */
@@ -259,9 +272,16 @@ function aground(parts, obstacles, bearing, hull) {
   const low = Math.min(
     ...[-2.4, 0, 2.4].flatMap(lz => [-0.95, 0.95].map(lx => terrainHeight(frame(lx, lz).x, frame(lx, lz).z))),
   );
-  boat(parts, { x: spot.x, z: spot.z, y: low + 0.1, ry: spot.rotation }, { hull, length: 4.6 });
+  boat(parts, { x: spot.x, z: spot.z, y: low + 0.1, ry: spot.rotation, ashore: true }, { hull, length: 4.6 });
+  // Timbers from the ground to its sides hold it upright.
+  for (const side of [-1, 1]) {
+    for (const lz of [-1.2, 1]) {
+      const [foot, top] = [frame(side * 1.3, lz * 1.15), frame(side * 0.68, lz)];
+      parts.beam({ ...foot, y: terrainHeight(foot.x, foot.z) - 0.1 }, { ...top, y: low + 0.72 }, 0.11, PILE);
+    }
+  }
   const [a, b] = [frame(0, -2.2), frame(0, 2.4)];
-  obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 1 });
+  obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 1.15 });
 }
 
 /** The lighthouse on the knoll at the end of the shore: a white tower with a red lantern. */

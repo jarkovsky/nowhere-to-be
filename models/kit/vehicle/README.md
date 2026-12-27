@@ -387,6 +387,7 @@ different things in different files, so when you take from two, name what you ta
 | `vans.py`       | Vans as smooth skins: `one_box`, a rounded camper of the sixties, and `LoadVan`, a high-roofed panel van of today.                                                                 | `campervan`, `canoecamper`, `deliveryvan`, `postvan`, `van`                                                       |
 | `singles.py`    | Single-seaters and the motorcycle with its sidecar: a skin drawn as a row of cross-sections, rows of slits, grooved racing wheels and wire wheels with drums.                      | `classic`, `formula`, `sidecar`                                                                                   |
 | `opentop.py`    | Open cars for rough ground: sheet metal with an opening through it, leaf springs, and a moulded shell drawn by the lines that run along it.                                        | `crawler`, `dunebuggy`                                                                                            |
+| `field.py`      | Machines of field and forest, for the works kit's shapes: tyres with deep swept bars, thin curved plates, arms welded from sheet, rivets, ladders, warning boards.                 | `combine`, `mower`, `orecart`, `plough`, `skidder`                                                                |
 
 ## Keeping the count down
 

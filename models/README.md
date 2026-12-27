@@ -11,6 +11,7 @@ modelled in Blender instead, by a Python script, and this folder holds those mod
 | `manifest.json` | Written by `npm run models`: for each model the hash of its source, the Blender that built it, its size and its nodes. |
 | `kit/`          | The helpers every script is built with.                                                                                |
 | `kit/vehicle/`  | The kit vehicles are written with, on top of those helpers. [Its page](kit/vehicle/README.md) says how.                |
+| `kit/house/`    | The kit buildings are written with: walls with openings, roofs in courses, windows that light up at night.             |
 | `swatch.py`     | A calibration model, and a complete example of a script. It is not in the game.                                        |
 
 There are no `.blend` files, no textures and no materials: a model is its shapes, a colour and a

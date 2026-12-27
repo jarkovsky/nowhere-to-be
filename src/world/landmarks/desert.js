@@ -8,15 +8,19 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createRandom, smoothstep, valueNoise } from '../../core/math.js';
 import { DESERT, PUMPS } from '../layout.js';
 import { placeBoulder, pondLevel, terrainHeight } from '../terrain.js';
-import { PartsBuilder, prism, tintable, vertexColorMaterial } from '../build.js';
+import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { foliageMaterial } from '../detail.js';
 import { boulderGeometry } from '../rocks.js';
 import { ribbonGeometry, ribbonMesh } from '../scenery.js';
 import { dryTuftGeometry } from '../sand.js';
+import { palmGeometry } from '../desertplants.js';
 import { createPath, headingOf } from '../path.js';
 import { roofOverBox } from '../roofs.js';
 import { camperVan, createVehicle } from '../../vehicles/traffic.js';
+import { fileOf } from '../../vehicles/modelled.js';
+import { standPump } from '../pumps.js';
 import { framer } from './frame.js';
+import { lampMaterial, lampMesh, paneMesh, raise } from './raised.js';
 
 /** The way the wind blows across the desert, from the west-south-west (see the dunes in heightfield.js). */
 const WIND = new THREE.Vector2(0.89, -0.45);
@@ -142,79 +146,6 @@ function buildButtes(obstacles) {
 
 // --- The oasis -------------------------------------------------------------------------------
 
-const TRUNK = '#b39d7b';
-const RINGS = '#91795a';
-const COCONUT = '#5c4632';
-const FROND = '#9ebd7e';
-
-/**
- * A date palm about seven metres tall: a trunk leaning over in a gentle curve, ringed where the
- * old leaves fell, under a crown of long arching fronds, each folded along its middle and drooping
- * at its tip, with coconuts hanging under them. The fronds take the tree's own tint.
- */
-export function palmGeometry() {
-  const parts = new PartsBuilder();
-  const segments = 6;
-  const height = 6.6;
-  const lean = 1.4;
-  const at = t => [lean * t * t, t * height];
-  for (let i = 0; i < segments; i++) {
-    const [x0, y0] = at(i / segments);
-    const [x1, y1] = at((i + 1) / segments);
-    const length = Math.hypot(x1 - x0, y1 - y0) + 0.12;
-    const radius = 0.25 - i * 0.018;
-    const tilt = -Math.atan2(x1 - x0, y1 - y0);
-    parts.add(new THREE.CylinderGeometry(radius - 0.015, radius, length, 7), TRUNK, {
-      x: (x0 + x1) / 2,
-      y: (y0 + y1) / 2 - (i === 0 ? 0.3 : 0),
-      rz: tilt,
-      sy: i === 0 ? 1 + 0.6 / length : 1,
-    });
-    parts.add(new THREE.CylinderGeometry(radius + 0.03, radius + 0.03, 0.16, 7), RINGS, { x: x1, y: y1, rz: tilt });
-  }
-  const [cx, cy] = at(1);
-  parts.add(new THREE.IcosahedronGeometry(0.34, 0), RINGS, { x: cx, y: cy + 0.05 });
-  for (let k = 0; k < 3; k++) {
-    const a = k * 2.1;
-    parts.add(new THREE.SphereGeometry(0.15, 6, 4), COCONUT, {
-      x: cx + Math.cos(a) * 0.3,
-      y: cy - 0.22,
-      z: Math.sin(a) * 0.3,
-    });
-  }
-  // The fronds: along each, points [how far out, how high] and how wide either side of the middle.
-  const spine = [
-    [0, 0.1, 0.05],
-    [0.9, 0.55, 0.42],
-    [1.9, 0.6, 0.5],
-    [2.8, 0.2, 0.38],
-    [3.5, -0.55, 0.05],
-  ];
-  const points = [];
-  for (let f = 0; f < 9; f++) {
-    const a = (f / 9) * Math.PI * 2 + (f % 2) * 0.2;
-    const droop = f % 2 ? 0.3 : 0;
-    const [dx, dz] = [Math.cos(a), Math.sin(a)];
-    const along = ([out, rise]) => [cx + dx * out, cy + rise - droop * (out / 3.5), dz * out];
-    for (let i = 0; i + 1 < spine.length; i++) {
-      const [p, q] = [spine[i], spine[i + 1]];
-      const [m0, m1] = [along(p), along(q)];
-      // Each side of the frond hangs a little below its middle.
-      for (const side of [-1, 1]) {
-        const edge = ([out, rise, wide]) => {
-          const [x, y, z] = along([out, rise]);
-          return [x - dz * side * wide, y - wide * 0.45, z + dx * side * wide];
-        };
-        const [e0, e1] = [edge(p), edge(q)];
-        // Both faces, so it shows from below as well as above.
-        points.push(m0, e0, m1, m1, e0, e1, m0, m1, e0, m1, e1, e0);
-      }
-    }
-  }
-  parts.add(prism(points), FROND);
-  return tintable(parts.geometry(), [TRUNK, RINGS, COCONUT]);
-}
-
 /** The palms round the pool, leaving the side where the track comes in open. */
 function palmSpots() {
   const { x, z, radius } = DESERT.oasis;
@@ -251,7 +182,10 @@ function reedSpots() {
   return spots;
 }
 
-/** The oasis: the pool, the palms round it and boulders on its shore. Returns the reeds round its edge. */
+/**
+ * The oasis: the pool, the palms round it and boulders on its shore. Returns the reeds round its
+ * edge, and the palms as they are drawn near to and far off, one of which is shown at a time.
+ */
 function buildOasis(scene, parts, obstacles) {
   const { x, z, radius } = DESERT.oasis;
   const level = pondLevel(DESERT.oasis);
@@ -266,21 +200,28 @@ function buildOasis(scene, parts, obstacles) {
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
   const palms = palmSpots();
-  const palmMesh = new THREE.InstancedMesh(palmGeometry(), foliageMaterial('trees'), palms.length);
+  // Their fronds are single sheets, seen from both sides.
+  const [nearPalms, farPalms] = ['near', 'far'].map(
+    distance => new THREE.InstancedMesh(palmGeometry(distance), foliageMaterial('boughs'), palms.length),
+  );
   palms.forEach((palm, i) => {
     dummy.position.set(palm.x, terrainHeight(palm.x, palm.z) - 0.05, palm.z);
     // Leaning out over the water.
     dummy.rotation.set(0, -palm.turn + Math.PI, 0);
     dummy.scale.setScalar(palm.scale);
     dummy.updateMatrix();
-    palmMesh.setMatrixAt(i, dummy.matrix);
-    // Only lightly, as each palm's tint lands on its trunk as well as its fronds.
-    palmMesh.setColorAt(i, tint.setHSL(0.18 + (i % 3) * 0.03, 0.3, 0.84 + (i % 4) * 0.04));
+    // Only lightly, as the fronds are painted their own greens.
+    tint.setHSL(0.18 + (i % 3) * 0.03, 0.3, 0.84 + (i % 4) * 0.04);
+    for (const mesh of [nearPalms, farPalms]) {
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, tint);
+    }
     obstacles.push({ x: palm.x, z: palm.z, radius: 0.35 * palm.scale });
   });
   // Under their broad crowns, the trunks would otherwise stand in their own shade all day.
-  palmMesh.castShadow = true;
-  scene.add(palmMesh);
+  nearPalms.castShadow = farPalms.castShadow = true;
+  farPalms.visible = false;
+  scene.add(nearPalms, farPalms);
 
   const reeds = reedSpots();
   const reedMesh = new THREE.InstancedMesh(dryTuftGeometry(), foliageMaterial('grass'), reeds.length);
@@ -309,7 +250,7 @@ function buildOasis(scene, parts, obstacles) {
     obstacles.push({ x: sx, z: sz, radius: size * 1.1, climb: placeBoulder(stone, matrix.elements) });
     parts.add(stone, () => SCREE.clone().multiplyScalar(0.85 + random() * 0.15), matrix);
   }
-  return reedMesh;
+  return { reeds: reedMesh, nearPalms, farPalms };
 }
 
 // --- The wind pump ---------------------------------------------------------------------------
@@ -459,17 +400,52 @@ const WHITE = '#f2efe6';
  * lights come on at night (`glow`). Its canopy goes in `shelters` (see world/roofs.js). Returns the
  * camper van parked at the pump.
  */
-function petrolStation(scene, parts, glow, obstacles, shelters) {
-  const { station } = DESERT;
-  const frame = framer(station);
-  const { at, local, rotation } = frame;
-  const { forecourt: f } = station;
-  const middle = (f.z0 + f.z1) / 2;
-  const across = createPath([local(f.x0, middle), local(f.x1, middle)].map(p => [p.x, p.z]));
-  scene.add(ribbonMesh(ribbonGeometry(across, (f.z1 - f.z0) / 2, '#cdc8ba', { lift: 0.05, across: 12 })));
+/** Where the station's sign stands on its forecourt. */
+const signOf = ({ x1, z1 }) => ({ x: x1 - 0.5, z: z1 - 3 });
 
+/**
+ * The station as it is where its models are there (models/fuelcanopy.py, kiosk.py and fuelpump.py):
+ * the canopy and the island, the shop with its room behind the glass, the pumps, the sign by the road
+ * and the small things about. False where they are not, and the station is built in code.
+ */
+function modelledStation({ at }, parts, glow, panes) {
+  const [canopy, kiosk, pump] = ['fuelcanopy', 'kiosk', 'fuelpump'].map(fileOf);
+  if (!canopy || !kiosk || !pump) return false;
+  const into = { parts, glow, panes };
+  raise(canopy, into, at(0, 0, ISLAND), { only: ['canopy', 'column', 'lamp', 'glow.lamp'] });
+  const sign = signOf(DESERT.station.forecourt);
+  raise(canopy, into, at(sign.x, 0, sign.z), { only: ['sign', 'face', 'glow.price'] });
+  // The back of the shop shines less than its lamps, so what stands before it shows.
+  raise(kiosk, into, at(0, 0, SHOP), { bright: name => (name === 'glow.room' ? 0.5 : 1) });
+  for (const lx of [-2.2, 2.2]) {
+    // The face with a bay has its own nozzle and hose (see world/pumps.js), which is the one towards the shop.
+    standPump(parts, at(lx, 0, ISLAND));
+    if (!PUMPS.some(({ frame, pump: { x } }) => frame === DESERT.station && x === lx)) {
+      raise(pump, into, at(lx, 0, ISLAND, { ry: at(0, 0, 0).ry + Math.PI }), { only: ['hung'] });
+    }
+  }
+  for (const lx of [-3.72, 3.72]) {
+    raise(pump, into, at(lx, 0.33, ISLAND, { ry: at(0, 0, 0).ry + Math.PI / 2 }), { only: ['bollard'] });
+  }
+  raise(pump, into, at(0.75, 0.19, ISLAND), { only: ['bin'] });
+  raise(pump, into, at(...AIR), { only: ['air'] });
+  DRUMS.forEach((tint, k) => raise(pump, into, at(...drumAt(k)), { only: ['drum'], tint }));
+  return true;
+}
+
+/** How far in front of the station's middle its pump island is, and its shop behind. */
+const ISLAND = 3;
+const SHOP = -8;
+/** The post with air and water, by the shop's other corner from the oil drums. */
+const AIR = [-5.6, 0, -5.9];
+const DRUMS = ['#3f6e96', RED, '#d9a73a'];
+const drumAt = k => [5.4 + (k % 2) * 0.66, 0.02, SHOP + 1.2 + k * 0.5];
+
+/** The station built in code, for where there are no models. */
+function plainStation({ at }, parts, glow) {
+  const { station } = DESERT;
   // The pump island under the canopy.
-  const island = 3;
+  const island = ISLAND;
   parts.box(8, 0.25, 1.5, '#d9d5c9', at(0, 0.07, island));
   for (const lx of [-2.2, 2.2]) {
     parts.box(0.8, 1.7, 0.5, RED, at(lx, 1.04, island));
@@ -479,12 +455,7 @@ function petrolStation(scene, parts, glow, obstacles, shelters) {
       if (PUMPS.some(({ frame, pump }) => frame === station && pump.x === lx && pump.side === side)) continue;
       parts.box(0.48, 0.24, 0.04, '#2c3a3f', at(lx, 1.38, island + side * 0.27));
       // A hose looping down to the nozzle in its holster.
-      parts.beam(
-        frame.at(lx + 0.42, 1.5, island + side * 0.1),
-        frame.at(lx + 0.5, 0.9, island + side * 0.18),
-        0.05,
-        '#2c2c2a',
-      );
+      parts.beam(at(lx + 0.42, 1.5, island + side * 0.1), at(lx + 0.5, 0.9, island + side * 0.18), 0.05, '#2c2c2a');
       parts.box(0.1, 0.3, 0.12, '#2c2c2a', at(lx + 0.46, 0.8, island + side * 0.2));
     }
   }
@@ -492,37 +463,25 @@ function petrolStation(scene, parts, glow, obstacles, shelters) {
   parts.box(13, 0.5, 8, WHITE, at(0, 5.1, island));
   parts.box(13.1, 0.22, 8.1, RED, at(0, 5.0, island));
   for (const lx of [-4, 0, 4]) glow.box(1.4, 0.05, 0.5, '#ffffff', at(lx, 4.83, island));
-  obstacles.push(
-    { ...local(-3.6, island), radius: 1 },
-    { ...local(3.6, island), radius: 1 },
-    { ...local(0, island), radius: 1 },
-  );
-  for (const lx of [-4.6, 4.6]) obstacles.push({ ...local(lx, island), radius: 0.4 });
-  // The canopy keeps the rain off the island and the cars at it.
-  const floor = at(0, 0, 0).y;
-  shelters.push(
-    roofOverBox({ ...local(0, island), halfX: 6.55, halfZ: 4.05, rotation, floor, height: () => floor + 4.85 }),
-  );
 
   // The shop behind, with a big window onto the forecourt.
-  const shop = -8;
+  const shop = SHOP;
   parts.box(9, 3.6, 5, WHITE, at(0, 1.6, shop));
   parts.box(9.6, 0.3, 5.6, RED, at(0, 3.45, shop));
   glow.box(4.6, 1.5, 0.08, '#ffffff', at(-1.2, 1.6, shop + 2.52));
   parts.box(1.1, 2.15, 0.08, '#5b6f78', at(2.8, 1.02, shop + 2.52));
-  // Oil drums by its corner.
-  ['#3f6e96', RED, '#d9a73a'].forEach((paint, k) => {
+  // The air and water for tyres, by one of its corners, and oil drums by the other.
+  parts.box(0.4, 1.4, 0.28, '#2f6bb8', at(AIR[0], 0.7, AIR[2]));
+  DRUMS.forEach((paint, k) => {
     parts.add(
       new THREE.CylinderGeometry(0.3, 0.3, 0.92, 10),
       paint,
       at(5.4 + (k % 2) * 0.66, 0.42, shop + 1.2 + k * 0.5),
     );
   });
-  obstacles.push({ ...local(0, shop), halfX: 4.7, halfZ: 2.7, rotation, radius: 0 });
-  obstacles.push({ ...local(5.8, shop + 1.7), radius: 1 });
 
   // The sign by the road, square on to it so it is seen coming both ways: a pump in white on red.
-  const sign = { x: f.x1 - 0.5, z: f.z1 - 3 };
+  const sign = signOf(station.forecourt);
   parts.add(new THREE.CylinderGeometry(0.12, 0.14, 6.4, 8), '#7d7f79', at(sign.x, 3, sign.z));
   parts.box(0.16, 1.9, 1.9, RED, at(sign.x, 6.3, sign.z));
   for (const side of [-1, 1]) {
@@ -534,13 +493,43 @@ function petrolStation(scene, parts, glow, obstacles, shelters) {
     face(0.36, 6.05, 0.12, 0.7, WHITE);
     face(0.28, 6.45, 0.28, 0.1, WHITE);
   }
+}
+
+function petrolStation(scene, parts, glow, panes, obstacles, shelters) {
+  const { station } = DESERT;
+  const frame = framer(station);
+  const { at, local, rotation } = frame;
+  const { forecourt: f } = station;
+  const middle = (f.z0 + f.z1) / 2;
+  const across = createPath([local(f.x0, middle), local(f.x1, middle)].map(p => [p.x, p.z]));
+  scene.add(ribbonMesh(ribbonGeometry(across, (f.z1 - f.z0) / 2, '#cdc8ba', { lift: 0.05, across: 12 })));
+
+  // The canopy with its island and pumps, the shop behind and the sign by the road.
+  if (!modelledStation(frame, parts, glow, panes)) plainStation(frame, parts, glow);
+  obstacles.push(
+    { ...local(-3.6, ISLAND), radius: 1 },
+    { ...local(3.6, ISLAND), radius: 1 },
+    { ...local(0, ISLAND), radius: 1 },
+  );
+  for (const lx of [-4.6, 4.6]) obstacles.push({ ...local(lx, ISLAND), radius: 0.4 });
+  // The canopy keeps the rain off the island and the cars at it.
+  const floor = at(0, 0, 0).y;
+  shelters.push(
+    roofOverBox({ ...local(0, ISLAND), halfX: 6.55, halfZ: 4.05, rotation, floor, height: () => floor + 4.85 }),
+  );
+
+  obstacles.push({ ...local(0, SHOP), halfX: 4.7, halfZ: 2.7, rotation, radius: 0 });
+  obstacles.push({ ...local(5.8, SHOP + 1.7), radius: 1 });
+  obstacles.push({ ...local(AIR[0], AIR[2]), radius: 0.35 });
+
+  const sign = signOf(f);
   obstacles.push({ ...local(sign.x, sign.z), radius: 0.4 });
 
   // A camper van filling up, alongside the pumps. It stands square to the compass, a degree or two
   // off the line of the pumps, so the hubs of its wheels, which stand only just proud of the
   // tyres, never look to lie in the same plane as them and flicker.
   const camper = createVehicle(camperVan());
-  const parked = local(-0.6, island + 2.1);
+  const parked = local(-0.6, ISLAND + 2.1);
   const quarter = Math.PI / 2;
   const heading = Math.round(headingOf(Math.cos(rotation), -Math.sin(rotation)) / quarter) * quarter;
   camper.root.position.set(parked.x, terrainHeight(parked.x, parked.z) + 0.06, parked.z);
@@ -663,18 +652,22 @@ function createTumbleweeds(scene) {
 
 /** The reeds, the wind pump's wheel and the camper van are too small to make out from further off than this. */
 const DETAIL_RANGE = 420;
+/** And how near the oasis its palms are drawn with every leaflet. */
+const PALM_RANGE = 130;
 
 export function buildDesert(scene, obstacles) {
   const parts = new PartsBuilder();
   // The windows and lamps, which light up at night.
   const glow = new PartsBuilder();
-  const lit = new THREE.MeshLambertMaterial({ color: '#d7dcd6', emissive: '#ffd890', emissiveIntensity: 0 });
+  const lit = lampMaterial({ color: '#d7dcd6', emissive: '#ffd890' });
+  // The glass one can see a room through.
+  const panes = new PartsBuilder();
   const buttes = buildButtes(obstacles);
   scene.add(buttes.mesh);
   // The small things, which are only drawn from close enough to make them out.
   const details = new THREE.Group();
   scene.add(details);
-  const reeds = buildOasis(scene, parts, obstacles);
+  const { reeds, nearPalms, farPalms } = buildOasis(scene, parts, obstacles);
   const wheel = windPump(parts, obstacles);
   details.add(reeds, wheel);
   DESERT.houses.forEach((house, i) =>
@@ -687,8 +680,10 @@ export function buildDesert(scene, obstacles) {
     ),
   );
   const shelters = [];
-  details.add(petrolStation(scene, parts, glow, obstacles, shelters).root);
-  scene.add(parts.mesh(), glow.mesh({ material: lit, castShadow: false }));
+  details.add(petrolStation(scene, parts, glow, panes, obstacles, shelters).root);
+  scene.add(parts.mesh(), lampMesh(glow, lit));
+  const glass = paneMesh(panes);
+  if (glass) details.add(glass);
   const tumbleweeds = createTumbleweeds(scene);
 
   let time = 0;
@@ -698,6 +693,9 @@ export function buildDesert(scene, obstacles) {
     update(dt, night, player) {
       time += dt;
       details.visible = !player || Math.hypot(player.x - DESERT.x, player.z - DESERT.z) < DETAIL_RANGE;
+      const { oasis } = DESERT;
+      nearPalms.visible = !player || Math.hypot(player.x - oasis.x, player.z - oasis.z) < PALM_RANGE;
+      farPalms.visible = !nearPalms.visible;
       // The wheel turns faster in the gusts.
       wheel.rotateZ(dt * (1.6 + Math.sin(time * 0.3) * 0.5));
       lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.4;

@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { ICE_HULL, RAMP } from '../core/ferry.js';
 import { clamp, lerp, smoothstep } from '../core/math.js';
 import { PartsBuilder, triangleGeometry, vertexColorMaterial } from './build.js';
+import { laneMarks, modelledShip, railing } from './ships.js';
 
 const RED = '#b5382b';
 const RED_DARK = '#8f2c23';
@@ -303,12 +304,56 @@ function deckMarks(parts) {
   for (const sx of [-1, 1]) parts.box(0.16, 0.02, 2 * L, YELLOW, { x: sx * (lanes - 0.14), y: deck + 0.005 });
 }
 
-/**
- * The icebreaker, in its own frame (front to -Z), as ferryModel's in ferry.js: { root, flag, blocks },
- * and `work(ferry, rest, night)`, which moves its gates and plates as its ramps go up and down (`rest`
- * is how far down a plate slopes on to the quay) and lights its windows at night.
- */
-export function icebreakerModel() {
+/** The icebreaker from its model (see models/icebreaker.py), with its railings and the marks on its deck, or null if there is none. */
+function modelledIcebreaker() {
+  const top = deck + RAIL;
+  const ship = modelledShip('icebreaker', parts => {
+    laneMarks(parts, [-lanes / 3, lanes / 3], L, deck);
+    const rail = (points, y, rails = 2) =>
+      railing(
+        parts,
+        points.map(([x, z]) => ({ x, y, z })),
+        { every: 1.9, rails },
+      );
+    for (const side of [-1, 1]) {
+      const [out, boats, roof] = [side * (B - 0.2), deck + 7.94, deck + 10.2];
+      // Along the outside of the bulwarks forward and round the stern, and along the edges of the decks aft.
+      rail([[out, 4.2], [out, -17]], top); // prettier-ignore
+      rail([[out, 18.2], [out, 22], [side * 7.8, L - 0.3], [side * (lanes + 0.35), L - 0.3]], top); // prettier-ignore
+      rail([[side * 7.95, 10.2], [side * 7.95, 17.55], [side * 0.05, 17.55]], boats, 3); // prettier-ignore
+      rail([[side * 6.1, 9.6], [side * 6.1, 16.75], [side * 0.05, 16.75]], roof); // prettier-ignore
+    }
+    for (const [side, z] of [
+      [-1, -3.4],
+      [1, -2.6],
+    ]) {
+      // prettier-ignore
+      const ring = new THREE.TorusGeometry(0.32, 0.08, 7, 16);
+      parts.add(ring, ORANGE, { x: side * (lanes - 0.09), y: deck + 0.78, z, ry: Math.PI / 2 });
+    }
+  });
+  if (!ship) return null;
+  const gates = ['gate.bow', 'gate.stern'].map(name => {
+    const gate = ship.part(name);
+    gate.position.copy(ship.at(name));
+    return gate;
+  });
+  const plates = [-1, 1].map(end => {
+    const plate = ship.part('plate');
+    if (end > 0) plate.rotation.y = Math.PI;
+    const pivot = new THREE.Group();
+    pivot.add(plate);
+    return pivot;
+  });
+  const radar = ship.part('radar');
+  radar.position.copy(ship.at('radar'));
+  ship.root.add(...gates, ...plates, radar);
+  // Clear of the lookout's cabin.
+  return { root: ship.root, gates, plates, radar, pennant: [0, 19.7, 8.15], light: ship.light };
+}
+
+/** The same built from boxes, for when the file of models could not be had. */
+function codeBuiltIcebreaker() {
   const root = new THREE.Group();
   const hull = new THREE.Mesh(hullGeometry(), vertexColorMaterial);
   hull.castShadow = hull.receiveShadow = true;
@@ -344,21 +389,36 @@ export function icebreakerModel() {
   });
   root.add(...gates, ...plates);
 
-  // The radar turning on the mast, and a long pennant flying from it.
+  // The radar turning on the mast.
   const bar = new PartsBuilder();
   bar.box(3, 0.24, 0.2, WHITE, {});
   const radar = bar.mesh({ castShadow: false });
   radar.position.set(0, deck + 14.6, 5.9);
   const post = new PartsBuilder();
   post.box(0.3, 1.3, 0.3, WHITE, { y: deck + 13.8, z: 5.9 });
+  root.add(radar, post.mesh({ castShadow: false }));
+  const light = night => {
+    lit.emissiveIntensity = clamp(smoothstep(night, 0.3, 0.7), 0, 1) * 0.95;
+  };
+  return { root, gates, plates, radar, pennant: [0, deck + 18.4, 8.1], light };
+}
+
+/**
+ * The icebreaker, in its own frame (front to -Z), as ferryModel's in ferry.js: { root, flag, blocks },
+ * and `work(ferry, rest, night)`, which moves its gates and plates as its ramps go up and down (`rest`
+ * is how far down a plate slopes on to the quay) and lights its windows at night.
+ */
+export function icebreakerModel() {
+  const { root, gates, plates, radar, pennant, light } = modelledIcebreaker() ?? codeBuiltIcebreaker();
+  // A long pennant flying from the mast.
   const flag = new THREE.Group();
-  flag.position.set(0, deck + 18.4, 8.1);
+  flag.position.set(...pennant);
   const cloth = triangleGeometry(
     [0, 0.35, 0, 0, -0.35, 0, 2.4, 0, 0, 0, 0.35, 0, 2.4, 0, 0, 0, -0.35, 0],
     Array(6).fill([0.72, 0.16, 0.1]).flat(),
   );
   flag.add(new THREE.Mesh(cloth, vertexColorMaterial));
-  root.add(radar, post.mesh({ castShadow: false }), flag);
+  root.add(flag);
 
   const top = deck + RAIL;
   const blocks = [
@@ -389,7 +449,7 @@ export function icebreakerModel() {
         plates[i].rotation.x = end * rest * flush;
         plates[i].visible = out > 0.01;
       });
-      lit.emissiveIntensity = clamp(smoothstep(night, 0.3, 0.7), 0, 1) * 0.95;
+      light(night);
       turned = (turned + dt * 0.9) % (Math.PI * 2);
       radar.rotation.y = turned;
     },

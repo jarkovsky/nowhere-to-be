@@ -15,12 +15,20 @@ import {
 } from '../src/world/layout.js';
 import { isDriveable, placementHeight, terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { buildDesert } from '../src/world/landmarks/desert.js';
+import {
+  barrelCactusGeometry,
+  dryBushGeometry,
+  palmGeometry,
+  pricklyPearGeometry,
+  saguaroGeometry,
+} from '../src/world/desertplants.js';
 import { createCarState } from '../src/core/driving.js';
 import { stepDirt } from '../src/core/dirt.js';
 import { drive, flatWorld } from './helpers.js';
 
 const obstacles = [];
-buildDesert(new THREE.Group(), obstacles);
+const scene = new THREE.Group();
+const desert = buildDesert(scene, obstacles);
 const blocked = (x, z, margin) =>
   obstacles.some(o => o.x !== undefined && Math.hypot(x - o.x, z - o.z) < o.radius + margin);
 const { path: track } = TRACKS.find(t => t.id === 'desert');
@@ -135,4 +143,45 @@ test('the camels wander on open sand, away from the buttes and the water', () =>
       assert.ok(!DESERT.buttes.some(b => Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1.3), 'clear of the buttes');
     }
   }
+});
+
+test('the plants of the desert are plainer far off, and about as tall and as wide as they are near by', () => {
+  // There are hundreds of them, so the most triangles each may have, near to and far off, is set here.
+  for (const [name, shape, most, mostFar] of [
+    ['date palm', palmGeometry, 977, 250],
+    ['saguaro with one arm', distance => saguaroGeometry(1, distance), 473, 68],
+    ['saguaro with two', distance => saguaroGeometry(2, distance), 764, 68],
+    ['saguaro with three', distance => saguaroGeometry(3, distance), 1055, 68],
+    ['prickly pear', pricklyPearGeometry, 858, 160],
+    ['barrel cactus', barrelCactusGeometry, 343, 40],
+    ['dry bush', dryBushGeometry, 291, 90],
+  ]) {
+    const [near, far] = [shape('near'), shape('far')];
+    const count = geometry => geometry.attributes.position.count / 3;
+    assert.ok(count(near) <= most, `${name}: ${count(near)} triangles`);
+    assert.ok(count(far) <= mostFar, `${name} far off: ${count(far)} triangles`);
+    const [size, plain] = [near, far].map(geometry => {
+      geometry.computeBoundingBox();
+      assert.ok(geometry.boundingBox.min.y < -0.05, `${name} stands with its foot in the sand`);
+      return geometry.boundingBox.getSize(new THREE.Vector3());
+    });
+    // Whichever saguaro it is, the far one has two arms, so only its height is the same.
+    for (const axis of name.startsWith('saguaro') ? ['y'] : ['x', 'y', 'z']) {
+      const ratio = plain[axis] / size[axis];
+      assert.ok(ratio > 0.8 && ratio < 1.25, `${name} is ${ratio.toFixed(2)} times its size along ${axis}`);
+    }
+  }
+});
+
+test('the palms of the oasis are drawn with every leaflet from near it, and plainer from further off', () => {
+  const palms = scene.children.filter(child => child.isInstancedMesh && child.material.name === 'boughs');
+  assert.equal(palms.length, 2);
+  const shown = (x, z) => {
+    desert.update(0.1, 0, { x, z });
+    const seen = palms.filter(mesh => mesh.visible);
+    assert.equal(seen.length, 1);
+    return seen[0].geometry.attributes.position.count;
+  };
+  const { x, z } = DESERT.oasis;
+  assert.ok(shown(x, z) > shown(x + 200, z) * 3);
 });

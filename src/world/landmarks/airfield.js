@@ -1,13 +1,14 @@
 // A small airfield on the eastern plateau: a runway with white markings and edge
-// lights, an apron joined to it by a short taxiway, a hangar with a curved roof you
-// can drive into, a little control tower whose beacon turns at night, and a windsock.
+// lights, an apron joined to it by a short taxiway, a hangar you can drive into, a little control tower whose beacon turns at night, and a windsock.
 import * as THREE from 'three';
 import { AIRFIELD } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { buildWindsock } from './windsock.js';
 import { archAt, roofOverBox } from '../roofs.js';
+import { fileOf } from '../../vehicles/modelled.js';
 import { framer } from './frame.js';
+import { paneMesh, placeMesh, raise } from './raised.js';
 import {
   WINDOWS,
   addDoor,
@@ -27,49 +28,20 @@ const CONCRETE = '#b9b6ab';
 const WHITE = '#f1efe7';
 const YELLOW = '#e3b83c';
 
-export function buildAirfield(scene, obstacles) {
-  const { x: rx, z0, z1, width, apron, taxiZ, hangar, tower } = AIRFIELD;
-  const y = terrainHeight(rx, (z0 + z1) / 2);
-  const flat = new PartsBuilder();
-  /** A flat patch from x0..x1, za..zb, `top` metres above the ground. */
-  const patch = (x0, x1, za, zb, color, top) =>
-    flat.box(x1 - x0, 0.1, zb - za, color, { x: (x0 + x1) / 2, y: y + top - 0.05, z: (za + zb) / 2 });
+/** The hangar: how long it is, half how wide, and its door, across and up. */
+const HANGAR = { length: 18, half: 9, door: { half: 6.5, height: 5.6 } };
+/** The model's roof (models/hangar.py): how high it is under its frames along the ridge, and how it falls to the walls. */
+const HALL = { ridge: 8, fall: 0.25 };
 
-  // The runway, with white edge lines, a dashed centre line and striped thresholds at both ends.
-  const half = width / 2;
-  patch(rx - half, rx + half, z0, z1, ASPHALT, 0.06);
-  for (const side of [-1, 1]) patch(rx + side * (half - 0.7), rx + side * (half - 0.4), z0 + 2, z1 - 2, WHITE, 0.08);
-  for (let z = z0 + 26; z < z1 - 30; z += 12) patch(rx - 0.2, rx + 0.2, z, z + 6, WHITE, 0.08);
-  for (const [from, to] of [
-    [z0 + 3, z0 + 15],
-    [z1 - 15, z1 - 3],
-  ]) {
-    for (let k = -2.5; k <= 2.5; k++) patch(rx + k * 2 - 0.5, rx + k * 2 + 0.5, from, to, WHITE, 0.08);
-  }
-  // Aiming points a little way in from each threshold.
-  for (const z of [z0 + 42, z1 - 56]) {
-    for (const side of [-1, 1]) patch(rx + side * 3.2 - 0.9, rx + side * 3.2 + 0.9, z, z + 14, WHITE, 0.08);
-  }
-
-  // The apron and the taxiway, with yellow lines to follow.
-  patch(apron.x0, apron.x1, apron.z0, apron.z1, CONCRETE, 0.05);
-  patch(apron.x1 - 0.5, rx - half + 0.2, taxiZ - 5, taxiZ + 5, CONCRETE, 0.05);
-  patch(548, rx - 2, taxiZ - 0.15, taxiZ + 0.15, YELLOW, 0.07);
-  patch(560, 560.3, 168, taxiZ, YELLOW, 0.07);
-  patch(540, 540.3, 152, 172, YELLOW, 0.07);
-
-  const parts = new PartsBuilder();
-
-  const shed = new PartsBuilder();
-  // The hangar: a curved metal roof on low concrete kerbs, with a floor level with the apron
-  // and a wide door in the arched end facing it. The roof, its ribs and the end walls are
-  // solid shapes swept along the hangar, so they have both faces and no edges to see through.
-  const length = 18;
-  const radius = 9;
-  const hx = hangar.x;
-  const hz = hangar.z;
+/**
+ * The hangar built in code, for where there is no model: a curved metal roof on low concrete kerbs,
+ * and a wide door in the arched end facing the apron. The roof, its ribs and the end walls are solid
+ * shapes swept along the hangar, so they have both faces and no edges to see through.
+ */
+function plainHangar(shed, y) {
+  const { x: hx, z: hz } = AIRFIELD.hangar;
+  const { length, half: radius, door } = HANGAR;
   const base = y + 0.3; // where the arch springs from, on top of the kerbs
-  const door = { half: 6.5, height: 5.6 };
   /** An arch between two radii (or a half disc, with no inner one) in the hangar's cross-section, `depth` thick along it. */
   const arch = (outer, inner, depth, opening) => {
     const shape = new THREE.Shape();
@@ -119,9 +91,8 @@ export function buildAirfield(scene, obstacles) {
     });
   }
   shed.box(0.6, 0.4, radius * 2 + 0.6, '#a7a397', { x: hx - length / 2, y: y + 0.1, z: hz });
-  // The floor, level with the apron and joined to it by a strip of concrete.
+  // The floor.
   shed.box(length, 0.1, radius * 2 - 0.6, '#a7a397', { x: hx, y: y + 0.01, z: hz });
-  patch(hx + length / 2, apron.x0 + 0.5, hz - door.half - 1.5, hz + door.half + 1.5, CONCRETE, 0.05);
   // Inside: a workbench and an oil drum.
   shed.box(1, 1, 4, '#8a6c4c', { x: hx - length / 2 + 1.2, y: y + 0.56, z: hz + 4 });
   shed.add(new THREE.CylinderGeometry(0.35, 0.35, 0.9, 10), '#3f6aa1', {
@@ -129,30 +100,10 @@ export function buildAirfield(scene, obstacles) {
     y: y + 0.51,
     z: hz - 5,
   });
-  // Walls to bump into: the back, both sides and the front either side of the door.
-  for (const side of [-1, 1]) {
-    obstacles.push({
-      ax: hx - length / 2,
-      az: hz + side * (radius - 0.4),
-      bx: hx + length / 2,
-      bz: hz + side * (radius - 0.4),
-      radius: 0.5,
-    });
-    obstacles.push({
-      ax: hx + length / 2 - 0.2,
-      az: hz + side * (door.half + 0.5),
-      bx: hx + length / 2 - 0.2,
-      bz: hz + side * (radius - 0.4),
-      radius: 0.45,
-    });
-  }
-  obstacles.push({ ax: hx - length / 2, az: hz - radius, bx: hx - length / 2, bz: hz + radius, radius: 0.5 });
+}
 
-  scene.add(flat.mesh({ castShadow: false }));
-
-  // The control tower: an office at the bottom, a slim stem and a glass cab on top.
-  const { x: tx, z: tz } = tower;
-  const ty = terrainHeight(tx, tz);
+/** The control tower built in code, for where there is no model. */
+function plainTower(parts, tx, ty, tz) {
   // Its walls are darker towards the ground and under the roof, and it stands on a low footing.
   const frame = framer({ x: tx, z: tz, rotation: 0 }, ty);
   const office = { width: 7, depth: 6 };
@@ -185,6 +136,86 @@ export function buildAirfield(scene, obstacles) {
   }
   parts.add(new THREE.CylinderGeometry(2.9, 2.9, 0.3, 8), '#c8432f', { x: tx, y: ty + 12.15, z: tz });
   parts.add(new THREE.CylinderGeometry(0.1, 0.1, 1.2, 6), '#5d5f5a', { x: tx, y: ty + 12.9, z: tz });
+}
+
+export function buildAirfield(scene, obstacles) {
+  const { x: rx, z0, z1, width, apron, taxiZ, hangar, tower } = AIRFIELD;
+  const y = terrainHeight(rx, (z0 + z1) / 2);
+  const flat = new PartsBuilder();
+  /** A flat patch from x0..x1, za..zb, `top` metres above the ground. */
+  const patch = (x0, x1, za, zb, color, top) =>
+    flat.box(x1 - x0, 0.1, zb - za, color, { x: (x0 + x1) / 2, y: y + top - 0.05, z: (za + zb) / 2 });
+
+  // The runway, with white edge lines, a dashed centre line and striped thresholds at both ends.
+  const half = width / 2;
+  patch(rx - half, rx + half, z0, z1, ASPHALT, 0.06);
+  for (const side of [-1, 1]) patch(rx + side * (half - 0.7), rx + side * (half - 0.4), z0 + 2, z1 - 2, WHITE, 0.08);
+  for (let z = z0 + 26; z < z1 - 30; z += 12) patch(rx - 0.2, rx + 0.2, z, z + 6, WHITE, 0.08);
+  for (const [from, to] of [
+    [z0 + 3, z0 + 15],
+    [z1 - 15, z1 - 3],
+  ]) {
+    for (let k = -2.5; k <= 2.5; k++) patch(rx + k * 2 - 0.5, rx + k * 2 + 0.5, from, to, WHITE, 0.08);
+  }
+  // Aiming points a little way in from each threshold.
+  for (const z of [z0 + 42, z1 - 56]) {
+    for (const side of [-1, 1]) patch(rx + side * 3.2 - 0.9, rx + side * 3.2 + 0.9, z, z + 14, WHITE, 0.08);
+  }
+
+  // The apron and the taxiway, with yellow lines to follow.
+  patch(apron.x0, apron.x1, apron.z0, apron.z1, CONCRETE, 0.05);
+  patch(apron.x1 - 0.5, rx - half + 0.2, taxiZ - 5, taxiZ + 5, CONCRETE, 0.05);
+  patch(548, rx - 2, taxiZ - 0.15, taxiZ + 0.15, YELLOW, 0.07);
+  patch(560, 560.3, 168, taxiZ, YELLOW, 0.07);
+  patch(540, 540.3, 152, 172, YELLOW, 0.07);
+
+  const parts = new PartsBuilder();
+  // The clear glass of the hangar and the tower.
+  const panes = new PartsBuilder();
+
+  // The hangar, which you can drive into.
+  const shed = new PartsBuilder();
+  const length = HANGAR.length;
+  const radius = HANGAR.half;
+  const hx = hangar.x;
+  const hz = hangar.z;
+  const door = HANGAR.door;
+  const hall = fileOf('hangar');
+  // Its front, with the door, looks along +X.
+  if (hall)
+    raise(hall, { parts: shed, panes, lamps: parts }, { x: hx, y, z: hz, ry: Math.PI / 2 }, { bright: () => 0.8 });
+  else plainHangar(shed, y);
+  // The floor is level with the apron and joined to it by a strip of concrete.
+  patch(hx + length / 2, apron.x0 + 0.5, hz - door.half - 1.5, hz + door.half + 1.5, CONCRETE, 0.05);
+  // Walls to bump into: the back, both sides and the front either side of the door.
+  for (const side of [-1, 1]) {
+    obstacles.push({
+      ax: hx - length / 2,
+      az: hz + side * (radius - 0.4),
+      bx: hx + length / 2,
+      bz: hz + side * (radius - 0.4),
+      radius: 0.5,
+    });
+    obstacles.push({
+      ax: hx + length / 2 - 0.2,
+      az: hz + side * (door.half + 0.5),
+      bx: hx + length / 2 - 0.2,
+      bz: hz + side * (radius - 0.4),
+      radius: 0.45,
+    });
+  }
+  obstacles.push({ ax: hx - length / 2, az: hz - radius, bx: hx - length / 2, bz: hz + radius, radius: 0.5 });
+
+  scene.add(flat.mesh({ castShadow: false }));
+
+  // The control tower: an office at the bottom, a slim stem and a glass cab on top.
+  const { x: tx, z: tz } = tower;
+  const ty = terrainHeight(tx, tz);
+  const high = fileOf('controltower');
+  // The panes of the office are lit as rooms are and the stem is dark; the cab stays dim, as they see out of it then.
+  const bright = name => (name === 'glow.cab' ? 0.22 : name.startsWith('glow.tall') ? 0 : 0.75);
+  if (high) raise(high, { parts, panes }, { x: tx, y: ty, z: tz }, { bright });
+  else plainTower(parts, tx, ty, tz);
   obstacles.push({ x: tx, z: tz, halfX: 3.6, halfZ: 3.1, rotation: 0, radius: 0, tall: 12.3 });
 
   // Edge lights along the runway, green at its ends.
@@ -212,7 +243,9 @@ export function buildAirfield(scene, obstacles) {
   }
 
   const windsock = buildWindsock(details, parts, obstacles, { x: rx - half - 6, z: 118 });
-  scene.add(parts.mesh());
+  scene.add(placeMesh(parts));
+  const glass = paneMesh(panes);
+  if (glass) scene.add(glass);
   const hangarMesh = shed.mesh();
   scene.add(hangarMesh);
 
@@ -222,22 +255,28 @@ export function buildAirfield(scene, obstacles) {
   const beams = new PartsBuilder()
     .add(new THREE.CylinderGeometry(0.3, 0.3, 0.5, 8), '#e0e3dc')
     .mesh({ castShadow: false });
-  const glowGreen = new THREE.MeshLambertMaterial({ color: '#bfe8c4', emissive: '#6dff8e', emissiveIntensity: 0 });
-  const glowWhite = new THREE.MeshLambertMaterial({ color: '#f6f3e6', emissive: '#fff6d6', emissiveIntensity: 0 });
-  for (const [side, material] of [
-    [-1, glowGreen],
-    [1, glowWhite],
+  // The two lenses shine each in its own colour, which one material does by taking it from their corners.
+  const lenses = new PartsBuilder();
+  for (const [side, color] of [
+    [-1, '#a5f2b4'],
+    [1, '#fbf5dc'],
   ]) {
-    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.32, 0.4), material);
-    lens.position.x = side * 0.3;
-    beacon.add(lens);
+    lenses.box(0.16, 0.32, 0.4, color, { x: side * 0.3 });
   }
+  const shining = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffffff', emissiveIntensity: 0 });
+  shining.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;',
+    );
+  };
+  beacon.add(lenses.mesh({ material: shining, castShadow: false }));
   beacon.add(beams);
   details.add(beacon);
 
-  // The roofs the camera keeps under: the curve of the hangar's roof inside the frame round its
+  // The roofs the camera keeps under: the hangar's inside the frame round its
   // front, and the top of the door in the front wall, where it comes in.
-  const vaultAt = archAt(radius - 0.3, base);
+  const vaultAt = hall ? lz => y + HALL.ridge - Math.abs(lz) * HALL.fall : archAt(radius - 0.3, y + 0.3);
   const vault = roofOverBox({
     x: hx,
     z: hz,
@@ -265,7 +304,7 @@ export function buildAirfield(scene, obstacles) {
       windsock(time);
       lit.emissiveIntensity = green.emissiveIntensity = 0.1 + night * 1.4;
       beacon.rotation.y = time * 1.6;
-      glowGreen.emissiveIntensity = glowWhite.emissiveIntensity = night * 2.2;
+      shining.emissiveIntensity = night * 2.2;
     },
   };
 }

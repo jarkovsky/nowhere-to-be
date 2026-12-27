@@ -17,9 +17,7 @@ export const WINDOW_TURNS = 4;
  */
 export const glowOf = (bright, turn = 0) => (bright > 0 ? turn + 0.1 + Math.min(1, bright) * 0.8 : 0);
 
-/** What the buildings with lit panes are drawn with: as everything else built of parts, and the light of the panes at night. */
-export const windowMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-windowMaterial.onBeforeCompile = shader => {
+const lightPanes = shader => {
   shader.uniforms.windowLight = WINDOW_LIGHT;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
@@ -36,6 +34,14 @@ windowMaterial.onBeforeCompile = shader => {
 	totalEmissiveRadiance += windowLight.rgb * ( max( vGlow - windowTurn - 0.1, 0.0 ) * 1.25 * windowOn );`,
     );
 };
+
+/** What the buildings with lit panes are drawn with: as everything else built of parts, and the light of the panes at night. */
+export const windowMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+windowMaterial.onBeforeCompile = lightPanes;
+
+/** The same for a building that has a model's parts in it, lit by the normals they carry (see smoothColorMaterial in build.js). */
+export const smoothWindowMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, name: 'models with windows' });
+smoothWindowMaterial.onBeforeCompile = lightPanes;
 
 /** Sets how far the night has come, from 0 (day) to 1, for every lit pane at once. */
 export function setWindowNight(night) {

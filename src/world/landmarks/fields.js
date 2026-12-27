@@ -12,6 +12,7 @@ import { turnWheel } from '../../core/standing.js';
 import { createSteering, steer } from '../../core/steering.js';
 import { chassisPose } from '../../core/suspension.js';
 import { tractorAtWork } from '../../vehicles/car.js';
+import { fileOf, satinMaterial } from '../../vehicles/modelled.js';
 import { FARMSTEAD, FIELDS, FIELD_PLOTS, fieldPoint } from '../layout.js';
 import { headingOf } from '../path.js';
 import { terrainHeight } from '../terrain.js';
@@ -33,6 +34,7 @@ import {
   wallsOf,
 } from './house.js';
 import { framer } from './frame.js';
+import { drawModel } from './onemodel.js';
 
 /** Width of one pass of the plough or the mower. */
 export const LANE = 3.6;
@@ -49,8 +51,9 @@ const DARK = '#3a3f3a';
 const COMBINE = '#7ea33b';
 const WHITE = '#f1efe6';
 const GLASS = '#4f6f73';
-/** Puffs of chaff behind the combine. */
+/** Puffs of chaff behind the combine, and how far behind its middle they come out, at the end of its tail. */
 const CHAFF = 10;
+export const TAIL = 5.6;
 /** Length of the cells a standing crop is built in along the lanes. */
 const CROP_CELL = 4;
 /** Radius of a standing crop's rounded corners. */
@@ -59,6 +62,9 @@ const CORNER = 1.4;
 const INSET = 0.3;
 /** Furrows the plough turns over in each pass. */
 const FURROWS = 7;
+/** A machine here stands with the ground this far below its origin; a model made in Blender has it at its origin. */
+const STAND = 0.06;
+const LIFTED = new THREE.Matrix4().makeTranslation(0, STAND, 0);
 
 /** Ground colours: [base, stripe] for each crop. */
 export const CROPS = {
@@ -1208,10 +1214,10 @@ function wheel(radius, width) {
 }
 
 /** Puts a wheel on a machine, on a pivot that turns it if it `steers`. The wheel itself spins. */
-function addWheel(root, { x, z, radius, width = 0.4, shape }, steers) {
+function addWheel(root, { x, z, radius, width = 0.4, shape, material = smoothColorMaterial }, steers) {
   const pivot = new THREE.Group();
-  pivot.position.set(x, radius + 0.06, z);
-  const mesh = shape ? new THREE.Mesh(shape, smoothColorMaterial) : wheel(radius, width);
+  pivot.position.set(x, radius + STAND, z);
+  const mesh = shape ? new THREE.Mesh(shape, material) : wheel(radius, width);
   pivot.add(mesh);
   root.add(pivot);
   return { pivot, mesh, radius, steers };
@@ -1225,10 +1231,14 @@ export function farmTractor(color, implement) {
   const fixed = implement === 'trailer';
   const wheels = fixed ? [] : spec.wheels.map(w => addWheel(root, w, w.z < 0));
   const axles = spec.wheels.map(w => w.z);
+  // The plough and the mower are models, each hung on the arms at the back of the tractor.
+  const hung = fixed ? null : fileOf(implement);
   const tool = new PartsBuilder();
-  tool.box(0.2, 0.15, 1.2, STEEL, { y: 0.75, z: 2.6 }); // drawbar
+  if (!hung) tool.box(0.2, 0.15, 1.2, STEEL, { y: 0.75, z: 2.6 }); // drawbar
   // Each as wide as a pass, so the worked ground comes out of it from one side of the pass to the other.
-  if (implement === 'plough') {
+  if (hung) {
+    root.add(drawModel(hung, { at: LIFTED }));
+  } else if (implement === 'plough') {
     tool.box(3.4, 0.18, 0.2, STEEL, { y: 0.8, z: 3.2, ry: 0.35 });
     for (let k = 0; k < 6; k++) {
       tool.box(0.1, 0.65, 0.1, STEEL, { x: -1.5 + k * 0.6, y: 0.45, z: 3.75 - k * 0.22 });
@@ -1274,7 +1284,7 @@ export function farmTractor(color, implement) {
       });
     }
   }
-  root.add(tool.mesh());
+  if (!tool.isEmpty) root.add(tool.mesh());
   root.traverse(child => {
     if (child.isMesh) child.castShadow = true;
   });
@@ -1299,12 +1309,35 @@ export function farmTractor(color, implement) {
   };
 }
 
-/**
- * A combine harvester, front to -Z like the tractors: a wide cutting table with a
- * turning reel, the cab up high at the front and the grain tank behind it.
- */
-export function combineHarvester() {
-  const root = new THREE.Group();
+/** Where the wheels of the combine's model are: the big front pair drives, the small back pair steers. */
+const COMBINE_WHEELS = ['wheel.fl', 'wheel.fr', 'wheel.rl', 'wheel.rr'];
+
+/** The combine from its model, put in `root`: its `wheels`, its `reel` and the mesh of its cut wheat. */
+function modelledCombine(root, found) {
+  // The reel is one mesh, about its own shaft, which lies along X.
+  const shaft = found.node('reel');
+  const about = shaft.modelMatrix.clone().invert();
+  const bats = new PartsBuilder();
+  for (const node of [shaft, ...shaft.children])
+    bats.add(node.geometry, null, about.clone().multiply(node.modelMatrix));
+  const reel = new THREE.Group();
+  reel.position.copy(shaft.modelPosition).applyMatrix4(LIFTED);
+  reel.add(bats.mesh({ material: satinMaterial }));
+  const intake = cutWheat(0.5, 0.36);
+  const running = new THREE.Group();
+  const wheels = COMBINE_WHEELS.map(name => {
+    const { geometry, modelPosition: at } = found.node(name);
+    return addWheel(running, { x: at.x, z: at.z, radius: at.y, shape: geometry, material: satinMaterial }, at.z > 0);
+  });
+  running.traverse(child => {
+    if (child.isMesh) child.castShadow = child.receiveShadow = true;
+  });
+  root.add(drawModel(found, { at: LIFTED, without: ['reel', 'wheel'], also: [reel, intake, running] }));
+  return { wheels, reel, intake };
+}
+
+/** The combine built in code, for when the file of models could not be had. */
+function builtCombine(root) {
   const parts = new PartsBuilder();
   parts.box(2.6, 2, 5.2, COMBINE, { y: 1.9, z: 1 }); // body
   parts.box(2.4, 0.7, 1.6, COMBINE, { y: 3.25, z: 2.9 }); // engine
@@ -1365,22 +1398,7 @@ export function combineHarvester() {
   }
   reel.add(bats.mesh());
   root.add(reel);
-
-  // Wheat just cut, lying back across the table on its way to the auger, while it cuts.
-  const cutting = new PartsBuilder();
-  for (let k = 0; k < 40; k++) {
-    const x = -HEADER / 2 + 0.25 + ((k * 0.618) % 1) * (HEADER - 0.5);
-    const lean = ((k * 0.377) % 1) - 0.5;
-    const color = ['#e2c462', '#d5b552', '#ecd585'][k % 3];
-    cutting.box(0.07, 0.05, 1.05, color, { x, y: 0.76 + (k % 4) * 0.025, z: -3.75, rx: -0.1, ry: lean * 0.5 });
-    cutting.add(new THREE.ConeGeometry(0.05, 0.22, 3), '#f2dd96', {
-      x: x + lean * 0.25,
-      y: 0.8 + (k % 4) * 0.025,
-      z: -3.15,
-      rx: Math.PI / 2 - 0.1,
-    });
-  }
-  const intake = cutting.mesh({ castShadow: false });
+  const intake = cutWheat(0.76, 0.1);
   root.add(intake);
 
   // Big drive wheels under the cab, small steering wheels at the back.
@@ -1389,8 +1407,40 @@ export function combineHarvester() {
     ...[-1.2, 1.2].map(x => addWheel(root, { x, z: 3, radius: 0.55, width: 0.42 }, true)),
   ];
   root.traverse(child => {
-    if (child.isMesh) child.castShadow = true;
+    if (child.isMesh) child.castShadow = child !== intake;
   });
+  return { wheels, reel, intake };
+}
+
+/**
+ * Wheat just cut, lying back across the table on its way to the auger, while it cuts: its middle at
+ * `height`, rising to the back by the angle `slope`.
+ */
+function cutWheat(height, slope) {
+  const cutting = new PartsBuilder();
+  for (let k = 0; k < 40; k++) {
+    const x = -HEADER / 2 + 0.25 + ((k * 0.618) % 1) * (HEADER - 0.5);
+    const lean = ((k * 0.377) % 1) - 0.5;
+    const color = ['#e2c462', '#d5b552', '#ecd585'][k % 3];
+    cutting.box(0.07, 0.05, 1.05, color, { x, y: height + (k % 4) * 0.025, z: -3.75, rx: -slope, ry: lean * 0.5 });
+    cutting.add(new THREE.ConeGeometry(0.05, 0.22, 3), '#f2dd96', {
+      x: x + lean * 0.25,
+      y: height + 0.6 * Math.tan(slope) - 0.02 + (k % 4) * 0.025,
+      z: -3.15,
+      rx: Math.PI / 2 - slope,
+    });
+  }
+  return cutting.mesh({ castShadow: false });
+}
+
+/**
+ * A combine harvester, front to -Z like the tractors: a wide cutting table with a
+ * turning reel, the cab up high at the front and the grain tank behind it.
+ */
+export function combineHarvester() {
+  const root = new THREE.Group();
+  const found = fileOf('combine');
+  const { wheels, reel, intake } = found ? modelledCombine(root, found) : builtCombine(root);
   return {
     kind: 'combine',
     root,
@@ -1405,6 +1455,7 @@ export function combineHarvester() {
       [2.2, -3.7, 1.1],
       [0, -0.6, 1.8],
       [0, 2.4, 1.7],
+      [0, 4.5, 1.35],
     ],
     reach: [6, 5],
     /** Where the cutting table cuts, as for the mower. */
@@ -1558,7 +1609,7 @@ export function buildFields(scene, obstacles) {
   // out of the way of the mower turning at the bottom of the meadow.
   const workers = [
     { plot: plough, machine: farmTractor('#b5402f', 'plough'), speed: 1.7, start: 0.38, lead: -3.3, trail: -3.3 },
-    { plot: mow, machine: farmTractor('#4f8a4b', 'mower'), speed: 2.1, start: 0.62, lead: -3, trail: -3.3 },
+    { plot: mow, machine: farmTractor('#4f8a4b', 'mower'), speed: 2.1, start: 0.62, lead: -2.9, trail: -3.3 },
     {
       plot: wheat,
       machine: combineHarvester(),
@@ -1709,7 +1760,7 @@ export function buildFields(scene, obstacles) {
       // Chaff blows out of the back of the combine while it works.
       for (let i = 0; i < CHAFF; i++) {
         const t = (time * 0.7 + i / CHAFF) % 1;
-        const behind = 4.2 + t * 4.5;
+        const behind = TAIL + t * 4.5;
         const drift = Math.sin(i * 2.3) * t * 2.6;
         const x = harvester.position.x - harvester.facing.x * behind - harvester.facing.z * drift;
         const z = harvester.position.z - harvester.facing.z * behind + harvester.facing.x * drift;

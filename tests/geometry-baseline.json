@@ -7,9 +7,6 @@
   "landmark.camp": {
     "gap-under at 37.2, -1.0, -27.0": "The logs on the campfire are propped up across each other, each with one end on the ground and the other leaning up over the fire."
   },
-  "landmark.farm": {
-    "one-sided at -66.4, 18.9, -1.7": "The silo's dome is open underneath, where it sits on the closed top of the silo."
-  },
   "landmark.jetty": {
     "gap-under at 84.0, -1.4, -22.0": "A deck plank where the beach drops into the lake: its ends reach out past the joists it lies on, as on a real jetty.",
     "sinks at 87.6, -2.1, -19.0": "The rowing boat tied up at the end of the jetty floats on deep water, where the car can't go.",
@@ -31,6 +28,10 @@
     "one-sided at 247.3, 35.5, 145.2": "The apse is half a round tower, open on its flat side, which stands against the chapel's back wall.",
     "one-sided at 247.3, 37.8, 145.2": "The roof over the apse is half a cone, open on its flat side, which stands against the back gable."
   },
+  "landmark.lofoten": {
+    "gap-under at -1070.6, 30.7, -1044.1": "A boat pulled up on the beach stands on its keel, its sides held up by timbers.",
+    "gap-under at -1103.4, 30.7, -1001.2": "A boat pulled up on the beach stands on its keel, its sides held up by timbers."
+  },
   "landmark.fields": {
     "sinks at 294.2, 41.2, 329.8": "A bed of crops: the car drives into it and lays the crop down.",
     "sinks at 299.0, 41.1, 324.4": "A bed of crops: the car drives into it and lays the crop down.",
@@ -38,9 +39,6 @@
     "sinks at 308.5, 41.1, 313.6": "A bed of crops: the car drives into it and lays the crop down.",
     "sinks at 334.2, 41.4, 326.6": "A bed of crops: the car drives into it and lays the crop down.",
     "sinks at 251.6, 41.1, 276.9": "A bed of crops: the car drives into it and lays the crop down."
-  },
-  "landmark.airfield": {
-    "drive-in at 514.0, 73.3, 160.0": "The hangar is open at the front, for the car to drive into."
   },
   "landmark.rockgate": {
     "gap-under at 840.4, 87.2, -250.3": "A boulder on the rim of the causeway, perched over the drop: the rim keeps the car from going over the edge.",
@@ -359,12 +357,31 @@
     "floating at 0.1, 6.2, -0.1": "The conifer as it is drawn far off: a stack of open cones, each hanging over the one below without touching it, never seen up close.",
     "floating at 0.0, 8.5, -0.1": "The conifer as it is drawn far off: a stack of open cones, each hanging over the one below without touching it, never seen up close."
   },
+  "model.file.combine.far": {
+    "floating at 1.4, 0.9, -0.9": "What holds it is left out of the far shape, which is only seen from far off.",
+    "floating at -1.4, 0.9, -0.9": "What holds it is left out of the far shape, which is only seen from far off.",
+    "floating at -1.2, 3.9, 3.6": "What holds it is left out of the far shape, which is only seen from far off.",
+    "flicker at 0.0, 2.3, 0.7": "Two flush parts of the far shape, which is only seen from far off."
+  },
   "model.file.excavator.far": {
     "flicker at 0.0, 1.8, 0.1": "Two parts of the far shape lie in one face, much alike in colour, and are only seen from far off.",
     "flicker at 0.0, 1.6, 0.1": "Two parts of the far shape lie in one face, much alike in colour, and are only seen from far off."
   },
+  "model.file.icebreaker.far": {
+    "floating at -7.2, 10.9, 12.9": "What holds it is left out of the far shape, which is only seen from far off.",
+    "floating at 7.2, 10.9, 12.9": "What holds it is left out of the far shape, which is only seen from far off."
+  },
+  "model.file.islandferry.far": {
+    "floating at -5.8, 5.6, 8.9": "What holds it is left out of the far shape, which is only seen from far off."
+  },
   "model.file.logtrailer.far": {
     "flicker at 0.0, 1.1, -0.2": "The far shape's own lamps, windows and lettering lie under the vehicle's, much alike in colour, and are only seen from far off."
+  },
+  "model.file.skidder.far": {
+    "floating at -0.9, 0.8, 1.4": "What holds it is left out of the far shape, which is only seen from far off.",
+    "floating at -0.9, 0.8, -1.4": "What holds it is left out of the far shape, which is only seen from far off.",
+    "floating at 0.9, 0.8, 1.4": "What holds it is left out of the far shape, which is only seen from far off.",
+    "floating at 0.9, 0.8, -1.4": "What holds it is left out of the far shape, which is only seen from far off."
   },
   "model.file.steamengine.far": {
     "floating at 0.0, 2.9, -3.3": "The head lamp's stand is left out of the far shape, which is only seen from far off."

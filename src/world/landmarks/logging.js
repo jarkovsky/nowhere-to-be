@@ -5,9 +5,11 @@ import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
 import { LOGGING, TRAILERS } from '../layout.js';
 import { placeDrawn, terrainHeight } from '../terrain.js';
+import { fileOf } from '../../vehicles/modelled.js';
 import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
 import { gabledHouse } from './house.js';
+import { ABOUT, drawModel } from './onemodel.js';
 
 const BARKS = ['#6e4f35', '#7b5a3c', '#5f4630', '#84613f'];
 /** The wood showing at the cut end of a log or stump, a little different from log to log. */
@@ -269,7 +271,7 @@ function plankStack(parts, obstacles) {
   obstacles.push({ ...local(0, 0), halfX: length / 2 + 0.2, halfZ: width / 2 + 0.2, rotation, radius: 0 });
 }
 
-/** The skidder: an old articulated machine on four big tyres, its dozer blade raised, its grapple crane folded over the back. */
+/** The skidder built in code, for when the file of models could not be had: an old articulated machine on four big tyres, its dozer blade raised, its grapple crane folded over the back. */
 export function skidder(parts, at) {
   // The frame, the engine under its hood at the front and the cab behind it.
   parts.box(1.5, 0.5, 3.4, SKIDDER_DARK, at(0, 0.95, 0));
@@ -307,15 +309,38 @@ export function skidder(parts, at) {
 
 /** The skidder on its own at the origin, for the viewer. */
 export function skidderModel() {
+  const found = fileOf('skidder');
+  if (found) return drawModel(found, { at: ABOUT });
   const parts = new PartsBuilder();
   skidder(parts, (x, y, z, extra) => ({ x, y, z, ...extra }));
   return parts.mesh();
 }
 
-function skidderLandmark(parts, obstacles) {
+/** The skidder where it is parked, leaning as the ground does under its wheels. */
+function skidderLandmark(scene, parts, obstacles) {
   const frame = framer(LOGGING.skidder);
-  skidder(parts, frame.at);
-  obstacles.push({ ...frame.local(0, 0), halfX: 1.5, halfZ: 2.3, rotation: frame.rotation, radius: 0 });
+  const { local, ground, rotation } = frame;
+  const found = fileOf('skidder');
+  if (!found) {
+    skidder(parts, frame.at);
+    obstacles.push({ ...local(0, 0), halfX: 1.5, halfZ: 2.3, rotation, radius: 0 });
+    return;
+  }
+  const { x: across, z: along } = found.node('wheel.fr').modelPosition;
+  const wheels = [-1, 1].map(end => [-1, 1].map(side => ground(side * across, end * -along)));
+  const [[backLeft, backRight], [frontLeft, frontRight]] = wheels;
+  const machine = drawModel(found, { at: ABOUT });
+  const { x, z } = local(0, 0);
+  machine.position.set(x, (backLeft + backRight + frontLeft + frontRight) / 4 - 0.03, z);
+  machine.rotation.set(
+    Math.atan2(backLeft + backRight - frontLeft - frontRight, 4 * -along),
+    rotation,
+    Math.atan2(frontRight + backRight - frontLeft - backLeft, 4 * across),
+    'YXZ',
+  );
+  scene.add(machine);
+  // From the log shield at its back to the blade: more of it before the hinge than behind.
+  obstacles.push({ ...local(0, 0.52), halfX: 1.18, halfZ: 3.1, rotation, radius: 0 });
 }
 
 /** The chopping block with an axe stuck in it, and chips of wood round its foot. */
@@ -359,7 +384,7 @@ export function buildLogging(scene, obstacles) {
   cabin(parts, obstacles);
   sawmill(parts, obstacles);
   plankStack(parts, obstacles);
-  skidderLandmark(parts, obstacles);
+  skidderLandmark(scene, parts, obstacles);
   choppingBlock(parts, obstacles);
   scene.add(parts.mesh());
 }
