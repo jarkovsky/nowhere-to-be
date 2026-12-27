@@ -2,8 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { SWAMP, WATER } from '../src/world/swamp.js';
-import { AIRBOAT, GIANT, addAirboat } from '../src/world/landmarks/swampsites.js';
-import { PANTHER, addFlock, addGator, addPanther, addTurtles, bankNear } from '../src/world/landmarks/swampwild.js';
+import { AIRBOAT, GIANT, addAirboat, cabinSlices } from '../src/world/landmarks/swampsites.js';
+import {
+  PANTHER,
+  addCircling,
+  addFlock,
+  addGator,
+  addOtter,
+  addPanther,
+  addTurtles,
+  bankNear,
+} from '../src/world/landmarks/swampwild.js';
 import { isDriveable, terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { buildLand, checkGround, everyVehicleDrives, stretch } from './farland.js';
 
@@ -131,6 +140,43 @@ test('birds fly from one shallow to the other, and turtles slip off their log an
   assert.ok(turtles.getState().gone.every(gone => gone === 0));
 });
 
+test('the animals of the swamp move in one piece, and no further than they are looked for', () => {
+  const roosts = [[{ x: 700, z: 2700 }], [{ x: 730, z: 2700 }]];
+  const cast = {
+    alligator: group => addGator(group, bankNear(1052, 2470)),
+    otter: group => addOtter(group, { x: 700, z: 2700, radius: 5 }),
+    turtles: group => addTurtles(group, { x: 700, z: 2700, yaw: 0, obstacles: [] }),
+    kite: group =>
+      addCircling(group, { kind: 'kite', x: 700, z: 2700, rx: 30, rz: 40, high: 20, lap: 30, soars: true }),
+  };
+  for (const kind of ['heron', 'egret', 'spoonbill', 'pelican'])
+    cast[kind] = group => addFlock(group, { kind, roosts, mirrored: kind !== 'pelican' });
+  for (const [name, make] of Object.entries(cast)) {
+    const group = new THREE.Group();
+    const animal = make(group);
+    let mesh = null;
+    group.traverse(object => {
+      if (!mesh && object.geometry?.attributes.position.usage === THREE.DynamicDrawUsage) mesh = object;
+    });
+    assert.ok(mesh, `there is no ${name}`);
+    const { array } = mesh.geometry.attributes.position;
+    const before = array.slice();
+    const middle = mesh.getWorldPosition(new THREE.Vector3());
+    let most = 0;
+    for (let t = 0; t < 14; t += STEP) {
+      animal.update(STEP, 0, { x: middle.x + 12, z: middle.z + 6 });
+      for (let i = 0; i < array.length; i += 31) most = Math.max(most, Math.abs(array[i] - before[i]));
+    }
+    assert.ok(array.every(Number.isFinite), `the ${name} has come apart`);
+    assert.ok(most > 0.05, `the ${name} never moves`);
+    const { center, radius } = mesh.geometry.boundingSphere;
+    for (let i = 0; i < array.length; i += 3) {
+      const out = Math.hypot(array[i] - center.x, array[i + 1] - center.y, array[i + 2] - center.z);
+      assert.ok(out < radius + 0.5, `the ${name} has wandered off by ${out.toFixed(1)}`);
+    }
+  }
+});
+
 test('the panther crosses its clearing once a visit, and never beside the car', () => {
   const { from, to } = PANTHER;
   for (let t = 0; t <= 1; t += 0.05) {
@@ -178,6 +224,29 @@ test('the airboat goes once round the island on open water, clear of everything,
 test('the giant cypress stands in sight of the track and out of its way', () => {
   const { distance } = FORD.path.nearest(GIANT.x, GIANT.z);
   assert.ok(distance > 10 && distance < 30);
+});
+
+test('everything on the cabin’s site is built in one piece with its image, and whole', () => {
+  const cabin = new THREE.Group();
+  const building = cabinSlices(cabin, []);
+  while (!building.next().done);
+  const shapes = new Set();
+  cabin.traverse(object => {
+    const { position, color } = object.geometry?.attributes ?? {};
+    if (!position) return;
+    shapes.add(object.geometry);
+    assert.ok(position.array.every(Number.isFinite), 'a corner is nowhere');
+    if (color)
+      assert.ok(
+        color.array.every(value => value >= 0 && value < 1.6),
+        'a colour is out of all bounds',
+      );
+  });
+  const triangles = [...shapes].reduce(
+    (sum, { index, attributes }) => sum + (index ?? attributes.position).count / 3,
+    0,
+  );
+  assert.ok(triangles < 24_000, `the cabin, its jetty and its boat take ${triangles} triangles`);
 });
 
 test('the swamp costs little to draw', () => {

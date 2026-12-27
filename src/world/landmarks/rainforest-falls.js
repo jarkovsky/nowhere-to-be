@@ -19,6 +19,8 @@ const BRIGHT_MOSS = new THREE.Color('#7a9540');
 
 /** How far to either side of the falls the cliff runs. */
 const WIDTH = 130;
+/** The ferns and creepers on it are drawn this near to its middle. */
+const GARDEN_RANGE = 200;
 /** The cave runs this far to either side, and has gone a little further on. */
 const CAVE = [17, 28];
 /** How high the cave's roof is over the loop, over its middle. */
@@ -215,7 +217,13 @@ export function* fallsSlices(kit) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
-    group.add(yield* cliffGarden({ falls, fine, rows, shaped, beds }));
+    // What grows on it is only drawn from where its leaves can be told from the moss.
+    const garden = yield* cliffGarden({ falls, fine, rows, shaped, beds });
+    const from = falls.at(0, 0);
+    garden.position.set(-from.x, -riverLevel, -from.z);
+    const seen = new THREE.LOD().addLevel(garden, 0).addLevel(new THREE.Group(), GARDEN_RANGE);
+    seen.position.set(from.x, riverLevel, from.z);
+    group.add(seen);
     // All along its foot, so nothing drives up behind it: right out to the land's fence at either end.
     for (let i = 0; i + 1 < columns.length; i++) {
       const [p, q] = [columns[i], columns[i + 1]].map(u => falls.at(u, footAt(u) + 1));

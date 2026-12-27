@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { angleDelta, createRandom, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import {
+  CAMP,
   LAKE,
   ROAD,
   ROAD_HALF_WIDTH,
@@ -1665,6 +1666,9 @@ function buildRoughRocks(scatter, obstacles) {
   });
 }
 
+/** True for a rock so big and so near the campsite by the lake that it would stand out of the bank behind it like a wall. */
+const overCamp = ({ x, z, size }) => size > 1.5 && Math.hypot(x - CAMP.x, z - CAMP.z) < 36;
+
 function buildRocks(scatter, obstacles) {
   const shapes = [0, 1, 2, 3, 4].map(seed => boulderGeometry(seed, { detail: 2, root: ROOT }));
   const snowShapes = [0, 1, 2, 3, 4].map(seed => boulderGeometry(seed, { detail: 2, snow: 1, root: ROOT }));
@@ -1754,13 +1758,15 @@ function buildRocks(scatter, obstacles) {
         sy: rock.tall ?? 1,
       };
       const color = new THREE.Color().setScalar(0.92 + random() * 0.14);
+      if (overCamp(rock)) continue;
       const matrix = placed(item, 0.18);
       const snowy = winterness(rock.x, rock.z) > 0.5;
       (snowy ? snowItems : items).push({ matrix, color, shape });
       rock.climb = boulderClimb((snowy ? snowShapes : shapes)[shape], matrix.elements);
     }
     for (const rock of list) {
-      if (rock.size > 0.9) obstacles.push({ x: rock.x, z: rock.z, radius: rock.size * 1.05, climb: rock.climb });
+      if (rock.size > 0.9 && !overCamp(rock))
+        obstacles.push({ x: rock.x, z: rock.z, radius: rock.size * 1.05, climb: rock.climb });
     }
   });
   // Far off, one plainer shape stands in for all five.

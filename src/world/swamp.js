@@ -12,15 +12,18 @@ import { createPath } from './path.js';
 export const WATER = 13.6;
 
 const TONES = {
-  grass: new THREE.Color('#7d8247'),
-  sedge: new THREE.Color('#a8965a'),
-  moss: new THREE.Color('#5c6a38'),
-  leaves: new THREE.Color('#7a6442'),
-  mud: new THREE.Color('#51452f'),
-  silt: new THREE.Color('#35382a'),
+  grass: new THREE.Color('#646f3d'),
+  fresh: new THREE.Color('#7a8446'),
+  sedge: new THREE.Color('#978452'),
+  moss: new THREE.Color('#586334'),
+  leaves: new THREE.Color('#735434'),
+  earth: new THREE.Color('#5d4a31'),
+  mud: new THREE.Color('#3f3324'),
+  silt: new THREE.Color('#2a281d'),
   sand: new THREE.Color('#c9b98f'),
-  woods: new THREE.Color('#56683f'),
+  woods: new THREE.Color('#4f5a34'),
 };
+const tone = new THREE.Color();
 
 /** The causeway, the wet track through the middle, and the two dry ones off to the sides. */
 const POINTS = {
@@ -218,9 +221,11 @@ export const SWAMP = layLand({
   z: 2560,
   half: { x: 360, z: 320 },
   level: WATER + 1,
-  waterColor: '#3b4636',
-  // Dark, still water, which shows more of the sky than a lake with the wind on it.
-  mirror: { strength: 0.8, saturation: 1.25, dark: 0.86, band: 0.25 },
+  // The colour of tea, from all the leaves that have steeped in it.
+  waterColor: '#2e2115',
+  // Dark, still water, which shows more of the sky than a lake with the wind on it, only softer, and the
+  // woods along the far shore as a dark band.
+  mirror: { strength: 0.86, saturation: 0.72, dark: 0.9, band: 0.62 },
   box: { x0: 180, x1: 1420, z0: 1800, z1: 3130 },
   // From the southernmost bend of the lakeland's shore, up to the gap in its mountains, and down
   // the winding valley beyond to the water.
@@ -241,6 +246,8 @@ export const SWAMP = layLand({
     [815, 2260],
     [800, 2318],
   ],
+  // Not before it is clear of the lakeland's gorge, whose walls would be too steep for it.
+  opens: 205,
   keys: [
     [792, 1600, 46],
     [826, 1750, 48],
@@ -248,7 +255,15 @@ export const SWAMP = layLand({
     [815, 2240, WATER + 1.3],
   ],
   ways: [
-    { id: 'swamp-loop', kind: 'gravel', closed: true, lift: 0.95, points: POINTS.loop },
+    {
+      id: 'swamp-loop',
+      kind: 'gravel',
+      closed: true,
+      lift: 0.95,
+      points: POINTS.loop,
+      // Grey-brown marl, dug up out of the swamp itself.
+      tones: { strip: '#b3a384', worn: '#998769' },
+    },
     { id: 'swamp-ford', kind: 'track', lift: 0, points: POINTS.ford, tones: DIRT, wet: true },
     { id: 'swamp-hammock', kind: 'track', lift: 0.15, points: POINTS.hammock, tones: DIRT },
     { id: 'swamp-mound', kind: 'track', lift: 0.1, points: POINTS.mound, tones: { worn: '#cfc4a4' } },
@@ -265,29 +280,37 @@ export const SWAMP = layLand({
   },
   color(x, z, h, up, out) {
     const over = h - WATER;
-    const sedge = smoothstep(fractalNoise(x / 33 + 6.1, z / 33 + 2.4, 2, 7127), 0.36, 0.6);
-    out.copy(TONES.grass).lerp(TONES.sedge, sedge * 0.8);
+    // Green, going over to straw where the sedge on it has dried, with paler and darker drifts in both.
+    const sedge = smoothstep(fractalNoise(x / 33 + 6.1, z / 33 + 2.4, 2, 7127), 0.44, 0.68);
+    const drift = smoothstep(fractalNoise(x / 15 + 1.6, z / 15 + 8.8, 2, 7157), 0.34, 0.66);
+    out
+      .copy(TONES.grass)
+      .lerp(TONES.fresh, drift * 0.7)
+      .lerp(TONES.sedge, sedge * (0.5 + 0.4 * drift));
     // Dead leaves and moss under the trees, and the shells of the mound showing through its grass.
     let shade = 0;
     for (const oval of Object.values(HAMMOCKS)) {
       const d = outOf(oval, x, z, 0.35);
       if (d < 1.2) shade = Math.max(shade, 1 - smoothstep(d, 0.7, 1.15));
     }
-    const litter = smoothstep(fractalNoise(x / 13 + 2.2, z / 13 + 4.9, 2, 7151), 0.4, 0.62);
-    out.lerp(TONES.moss, shade * 0.8).lerp(TONES.leaves, shade * litter * 0.75);
+    const litter = smoothstep(fractalNoise(x / 13 + 2.2, z / 13 + 4.9, 2, 7151), 0.36, 0.62);
+    out.lerp(TONES.moss, shade * 0.85).lerp(TONES.leaves, shade * litter * 0.7);
     const mound = outOf(MOUND, x, z, 0.1);
     if (mound < 1) {
       const bare = smoothstep(valueNoise(x / 8, z / 8, 7163), 0.45, 0.75);
-      out.lerp(TONES.sand, (1 - smoothstep(mound, 0.6, 1)) * bare * 0.6);
+      out.lerp(TONES.sand, (1 - smoothstep(mound, 0.6, 1)) * bare * 0.5);
     }
     // Woods on the hills round it, dark from down here.
-    out.lerp(TONES.woods, smoothstep(over, 3, 14) * smoothstep(outsideOf(x, z), 0, 40));
-    const wet = 1 - smoothstep(over, 0.02, 0.5);
-    out.lerp(TONES.mud, wet * 0.85).lerp(TONES.silt, 1 - smoothstep(over, -0.35, 0));
+    out.lerp(TONES.woods, smoothstep(over, 1.5, 9) * smoothstep(outsideOf(x, z), 0, 30));
+    // Bare damp earth in patches further up the banks, wet and dark by the water, and nearly black under it.
+    const damp = 1 - smoothstep(over + (litter - 0.5) * 0.4, 0.15, 0.75);
+    const wet = 1 - smoothstep(over + (drift - 0.5) * 0.14, 0.04, 0.32);
+    tone.copy(TONES.earth).lerp(TONES.mud, wet);
+    out.lerp(tone, Math.max(damp * 0.5, wet * 0.95)).lerp(TONES.silt, 1 - smoothstep(over, -0.3, 0.02));
     // White sand all round the spring.
     const spring = Math.hypot(x - SPRING.x, z - SPRING.z) / SPRING.radius;
     if (spring < 1.6) out.lerp(TONES.sand, 0.8 * (1 - smoothstep(spring, 1.15, 1.55)));
-    return (1 - wet) * (1 - shade * litter);
+    return (1 - Math.max(wet, damp * 0.5)) * (1 - shade * litter);
   },
   /** What the place sounds like, in place of what the rest of the world would make of it (see samplePlace in nature.js). */
   nature: () => ({ woods: 0.35, sea: 0.25, high: 0 }),

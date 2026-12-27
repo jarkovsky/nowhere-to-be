@@ -3,17 +3,21 @@
 // heron, egrets and spoonbills wading, that fly off to another shallow; pelicans on the cabin's posts,
 // one of them going round the lagoon, and a kite high over it; turtles on a log; an otter; and a panther
 // that crosses a clearing once, a long way off. None of them minds the car for long, and each costs
-// nothing until the camera is near (see `stand` in farbuild.js).
+// nothing until the camera is near (see `stand` in farbuild.js). They are models made in Blender, whose
+// pieces turn on each other: all of one place's are one mesh (see rainforest-troupe.js).
 import * as THREE from 'three';
-import { clamp, lerp, smoothstep } from '../../core/math.js';
-import { PartsBuilder, prism, vertexColorMaterial } from '../build.js';
+import { clamp, createRandom, lerp, smoothstep } from '../../core/math.js';
+import { prism } from '../build.js';
 import { terrainHeight } from '../terrain.js';
 import { SWAMP, WATER } from '../swamp.js';
-import { BIRDS, gatorBody, gatorTail, otter, pantherBody, pantherLeg, turtle } from './swampparts.js';
-import { MOSS, keepOpen, overWater } from './swampplants.js';
-import { imageOf, instancedImage } from './swampwater.js';
+import { addModel, createTroupe } from './rainforest-troupe.js';
+import { keepOpen, overWater } from './swampplants.js';
+import { driftLog } from './swamptimber.js';
+import { imageOf } from './swampwater.js';
 
-/** The yaw that faces a model (built facing +X) along (dx, dz). */
+/** Turned this way, a model faces along +X, its right side to +Z. */
+const ALONG_X = { turn: -Math.PI / 2 };
+/** The yaw that then faces it along (dx, dz). */
 const facing = (dx, dz) => Math.atan2(-dz, dx);
 const gapTo = (player, { x, z }) => (player ? Math.hypot(player.x - x, player.z - z) : Infinity);
 /** How far (x, z) is from the middle of the nearest of the swamp's ways. */
@@ -26,53 +30,37 @@ const wakeMaterial = new THREE.MeshLambertMaterial({
   depthWrite: false,
 });
 
-function makeMesh(group, geometry, count) {
-  const mesh = count
-    ? new THREE.InstancedMesh(geometry, vertexColorMaterial, count)
-    : new THREE.Mesh(geometry, vertexColorMaterial);
-  mesh.castShadow = false;
-  group.add(mesh);
-  return mesh;
-}
-
+/** Puts a mesh, or a piece of a troupe, at (x, y, z), facing `yaw`, its nose up by `pitch` and over to its right by `roll`. */
 function place(object, x, y, z, yaw, pitch = 0, roll = 0) {
-  object.position.set(x, y, z);
-  object.rotation.set(roll, yaw, pitch, 'YXZ');
+  (object.at ?? object.position).set(x, y, z);
+  (object.turn ?? object.rotation).set(roll, yaw, pitch, 'YXZ');
 }
 
-const dummy = new THREE.Object3D();
-dummy.rotation.order = 'YXZ';
-const hinge = new THREE.Object3D();
-dummy.add(hinge);
-
-function setInstance(mesh, i, x, y, z, yaw, scale = 1, pitch = 0, roll = 0) {
-  dummy.position.set(x, y, z);
-  dummy.rotation.set(roll, yaw, pitch);
-  dummy.scale.setScalar(scale);
-  dummy.updateMatrix();
-  mesh.setMatrixAt(i, dummy.matrix);
+/** A troupe in a group of its own at `middle`, so that whatever else stands in `group` stays where it is in the world. */
+function troupeIn(group, middle) {
+  const own = new THREE.Group();
+  group.add(own);
+  return Object.assign(createTroupe(own, middle), { group: own });
 }
 
-/** Puts the two wings of the bird that `dummy` was last set to, the `i`th of `wings`, raised `flap`. */
-function setWings(wings, i, { hinge: out, up }, flap) {
-  for (const side of [-1, 1]) {
-    hinge.position.set(0, up, side * out);
-    hinge.rotation.set(side > 0 ? flap : Math.PI - flap, 0, 0);
-    dummy.updateMatrixWorld(true);
-    wings.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), hinge.matrixWorld);
-  }
-}
-
-/** The V that something swimming along +X leaves behind it on the water, `long` metres of it, from its nose at the origin. */
+/** The V that something swimming along +X leaves behind it on the water, `long` metres of it, from its nose at the origin: two thin arms bending in at their ends, drawn out to nothing. */
 function wakeGeometry(long, wide) {
   const points = [];
+  const COUNT = 5;
   for (const side of [-1, 1]) {
-    const arm = [
-      [0, 0, side * wide * 0.18],
-      [-long, 0, side * wide],
-      [-long * 0.96, 0, side * (wide + 0.12)],
-    ];
-    points.push(...(side > 0 ? arm : arm.toReversed()));
+    const edge = (t, way) => {
+      const thick = 0.034 * long * Math.sin(Math.PI * Math.min(1, t * 1.02)) * (0.5 + t * 0.5);
+      return [-long * t, 0, side * (wide * (0.12 + 0.88 * t ** 0.8) + way * thick * 0.5)];
+    };
+    for (let k = 0; k < COUNT; k++) {
+      const [a, b, c, d] = [
+        edge(k / COUNT, -1),
+        edge(k / COUNT, 1),
+        edge((k + 1) / COUNT, 1),
+        edge((k + 1) / COUNT, -1),
+      ];
+      points.push(...(side > 0 ? [a, d, c, a, c, b] : [a, c, d, a, b, c]));
+    }
   }
   return prism(points);
 }
@@ -121,11 +109,22 @@ export function bankNear(x, z, reach = 26) {
   return null;
 }
 
+/** How deep an alligator lies in the water, up to its back and its eyes. */
+const AFLOAT = 0.33;
+
 /** Where the alligators lie, each near a place where the causeway or a track comes by the water. */
 const GATORS = [
   { x: 1052, z: 2470 },
   { x: 560, z: 2660 },
   { x: 1020, z: 2835 },
+];
+
+/** Its legs: [name, which side it is on, where in its step it is]. */
+const LEGS = [
+  ['leg.fr', 1, 0],
+  ['leg.fl', -1, Math.PI],
+  ['leg.rr', 1, Math.PI],
+  ['leg.rl', -1, 0],
 ];
 
 /**
@@ -135,11 +134,13 @@ const GATORS = [
  */
 export function addGator(group, bank) {
   const { x, z, dx, dz } = bank;
-  const [body, tail] = [makeMesh(group, gatorBody()), makeMesh(group, gatorTail())];
+  const LENGTH = 24;
+  const middle = { x: x + dx * LENGTH * 0.5, y: WATER, z: z + dz * LENGTH * 0.5 };
+  const troupe = troupeIn(group, middle);
+  const gator = addModel(troupe, 'alligator', null, ALONG_X);
   const wake = new THREE.Mesh(wakeGeometry(5, 1.3), wakeMaterial);
   group.add(wake);
-  const LENGTH = 24;
-  let [along, speed, time, sunk, awake] = [0, 0, 0, 0, false];
+  let [along, speed, time, sunk, awake, alert] = [0, 0, 0, 0, false, 0];
   // It lies along the bank rather than nose to the water, and turns as it goes in.
   const rest = facing(dx, dz) + 0.85;
   const position = { x, z };
@@ -152,26 +153,63 @@ export function addGator(group, bank) {
     position.z = z + dz * along + dx * bend;
     const yaw = lerp(rest, facing(dx, dz) - 0.18 * Math.sin((along / LENGTH) * Math.PI), smoothstep(along, 0, 3.5));
     const ground = terrainHeight(position.x, position.z);
-    const floats = WATER - 0.27 + Math.sin(time * 1.1) * 0.012;
-    const y = Math.max(ground - 0.02, floats) - sunk * 0.55;
+    const floats = WATER - AFLOAT + Math.sin(time * 1.1) * 0.012;
+    // Its belly is well down in the grass.
+    const y = Math.max(ground - 0.14, floats) - sunk * 0.55;
     const [fx, fz] = [Math.cos(yaw), -Math.sin(yaw)];
-    const nose = Math.max(terrainHeight(position.x + fx * 1.2, position.z + fz * 1.2), WATER - 0.27);
-    const back = Math.max(terrainHeight(position.x - fx * 1.2, position.z - fz * 1.2), WATER - 0.27);
+    const nose = Math.max(terrainHeight(position.x + fx * 1.2, position.z + fz * 1.2), WATER - AFLOAT);
+    const back = Math.max(terrainHeight(position.x - fx * 1.2, position.z - fz * 1.2), WATER - AFLOAT);
     const pitch = sunk ? 0 : Math.atan2(nose - back, 2.4);
-    const sway = Math.sin(time * 3.2) * Math.min(1, speed) * 0.32;
-    place(body, position.x, y, position.z, yaw - sway * 0.18, pitch);
-    const bent = yaw + sway + (along === 0 ? 0.35 : 0) * (1 - Math.min(1, speed));
-    const tip = Math.cos(pitch) * 0.72;
-    place(tail, position.x - fx * tip, y - Math.sin(pitch) * 0.72, position.z - fz * tip, bent, pitch * 0.8);
+    // It lies as the bank slopes across it, too.
+    const beside = side => Math.max(terrainHeight(position.x - fz * side, position.z + fx * side), WATER - AFLOAT);
+    const roll = sunk ? 0 : Math.atan2(beside(-0.5) - beside(0.5), 1);
+    const going = Math.min(1, speed);
+    if (gator) {
+      const { body, head } = gator;
+      const beat = time * 3.2;
+      place(
+        body,
+        position.x - middle.x,
+        y - WATER,
+        position.z - middle.z,
+        yaw - Math.sin(beat) * going * 0.06,
+        pitch,
+        roll,
+      );
+      // Asleep it lies with its tail in a bend. When it goes, a wave runs down it from its hips.
+      const bent = along === 0 ? 0.17 * (1 - going) : 0;
+      ['tail', 'tail.mid', 'tail.tip'].forEach((part, k) => {
+        gator[part].turn.set(
+          0,
+          bent * (1 + k * 0.5) + Math.sin(beat - k * 1.05) * going * (0.15 + k * 0.05),
+          -pitch * 0.3,
+        );
+      });
+      head.turn.set(0, Math.sin(beat + 0.7) * going * 0.05, lerp(-0.03, 0.09, alert));
+      // On land it walks, a leg and the one across from it together, and in the water its legs lie back along its sides.
+      const swims = smoothstep(floats - ground, -0.12, 0.12);
+      for (const [part, side, phase] of LEGS) {
+        const step = Math.sin(along * 4.2 + phase) * going * (1 - swims);
+        gator[part].turn.set(
+          0,
+          side * (swims * going * 1.15) + step * 0.42,
+          Math.max(0, Math.cos(along * 4.2 + phase)) * going * (1 - swims) * 0.2,
+        );
+      }
+      troupe.pose();
+    }
     wake.visible = speed > 0.12 && floats > ground && sunk < 0.6;
     place(wake, position.x + fx * 1.9, WATER + 0.05, position.z + fz * 1.9, yaw);
     wake.scale.set(0.35 + speed * 0.6, 1, 0.5 + speed * 0.45);
   };
   settle();
+  troupe.done(LENGTH * 0.5 + 4);
   return {
     update(dt, _night, player) {
       time += dt;
       const gap = gapTo(player, position);
+      // It lifts its head a moment before it moves.
+      alert = clamp(alert + (awake ? dt * 1.4 : -dt), 0, 1);
       if (gap < 30) awake = true;
       if (gap > 110 && awake) [awake, along, speed, sunk] = [false, 0, 0, 0];
       const left = LENGTH - along;
@@ -192,6 +230,67 @@ export function addGator(group, bank) {
 
 // --- Birds --------------------------------------------------------------------------------------
 
+/** How each kind of bird is drawn: how big, how high up its own model its middle is, how fast it beats its wings, and how it holds itself. */
+const BIRDS = {
+  heron: { scale: 1.26, high: 1, beat: 5.6, wades: true, tucks: true },
+  egret: { scale: 1.06, high: 1, beat: 6.4, wades: true, tucks: true },
+  spoonbill: { scale: 1.02, high: 1, beat: 7.4, wades: true },
+  pelican: { scale: 1.12, high: 0.5, beat: 5 },
+  kite: { scale: 1.35, high: 1, beat: 5 },
+};
+
+/** Takes a bird's piece out of sight, or puts it back. */
+const show = (piece, on) => piece.size.setScalar(on ? 1 : 0.001);
+
+/** Puts a bird of the troupe down on its feet: `dip` of the way down to feed or to look at its feet, its head turned by `look`. */
+function stands(bird, look, { dip, head }) {
+  const { neck, crook, fold } = bird;
+  show(fold, true);
+  for (const side of ['l', 'r']) show(bird[`wing.${side}`], false);
+  if (look.wades) {
+    // Down on its long neck, the bill following it into the water, while its body only tips a little.
+    neck.turn.set(0, head * 0.35 * (1 - dip), -1.35 * dip);
+    crook.turn.set(0, head * 0.35 * (1 - dip), -1.6 * dip + 0.06 * (1 - dip));
+    bird.head.turn.set(0, head * 0.5 * (1 - dip), 1.75 * dip - 0.06);
+    // Not altogether straight on its legs: they hang from a body that leans.
+    for (const side of ['l', 'r']) bird[`leg.${side}`].turn.set(0, 0, 0.12 * dip);
+    bird.body.turn.z = -0.12 * dip;
+  } else {
+    neck.turn.set(0, head * 0.6, -0.16 * dip);
+    bird.head.turn.set(0, head * 0.6, -0.22 * dip);
+    show(bird.feet, true);
+  }
+}
+
+/** And in the air: its wings raised by `flap` and their outer halves by `tip` more, its legs out behind it and its neck as its kind holds it. */
+function flies(bird, look, { flap, tip, pitch }) {
+  const { neck, crook, fold } = bird;
+  if (fold) show(fold, false);
+  for (const [side, way] of [
+    ['l', 1],
+    ['r', -1],
+  ]) {
+    show(bird[`wing.${side}`], true);
+    bird[`wing.${side}`].turn.set(way * flap, 0, 0);
+    bird[`hand.${side}`].turn.set(way * tip, 0, 0);
+  }
+  if (look.wades) {
+    bird.body.turn.z = pitch - 0.34;
+    for (const side of ['l', 'r']) bird[`leg.${side}`].turn.set(0, 0, -1.2);
+    // Herons fold their necks back on their shoulders; a spoonbill holds its out before it.
+    const [low, high] = look.tucks ? [-0.95, 1.72] : [-0.42, -1.1];
+    neck.turn.set(0, 0, low + 0.2);
+    crook.turn.set(0, 0, high);
+    bird.head.turn.set(0, 0, 0.14 - low - high);
+  } else if (neck) {
+    // A pelican lies level, its head drawn back on its shoulders and its bill out before it, its feet up out of sight.
+    bird.body.turn.z = pitch - 0.45;
+    neck.turn.set(0, 0, 1.32);
+    bird.head.turn.set(0, 0, -0.2);
+    show(bird.feet, false);
+  }
+}
+
 /**
  * Birds of one `kind` wading or sitting at the first of two `roosts`, each a list of `{ x, z }`, with a `y`
  * for a post or a roof. When the car comes within `shy` metres they go up one after another and fly over to
@@ -200,37 +299,43 @@ export function addGator(group, bank) {
 export function addFlock(group, { kind, roosts, shy = 25, mirrored = true }) {
   const look = BIRDS[kind];
   const count = roosts[0].length;
-  const standing = makeMesh(group, look.standing(), count);
-  const flying = makeMesh(group, look.flying(), count);
-  const wings = makeMesh(group, look.wing(), count * 2);
-  if (mirrored) group.add(instancedImage(standing));
-  for (const mesh of [standing, flying, wings]) mesh.frustumCulled = false;
   const footing = p => p.y ?? Math.max(terrainHeight(p.x, p.z), WATER - 0.55) - 0.02;
-  const birds = roosts[0].map((_, k) => ({ wait: 0, t: 1, yaw: k * 2.1 + 0.4 }));
-  let [at, time, cool, away] = [0, 0, 0, false];
   const middle = [0, 1].map(k => ({
     x: roosts[k].reduce((sum, p) => sum + p.x, 0) / count,
     z: roosts[k].reduce((sum, p) => sum + p.z, 0) / count,
   }));
   const long = Math.hypot(middle[1].x - middle[0].x, middle[1].z - middle[0].z);
   const [sideX, sideZ] = [-(middle[1].z - middle[0].z) / long, (middle[1].x - middle[0].x) / long];
+  const heart = { x: (middle[0].x + middle[1].x) / 2, y: WATER, z: (middle[0].z + middle[1].z) / 2 };
+  const troupe = troupeIn(group, heart);
+  const birds = roosts[0].map((_, k) => ({
+    wait: 0,
+    t: 1,
+    yaw: k * 2.1 + 0.4,
+    size: look.scale * (0.94 + (k % 3) * 0.05),
+    pieces: addModel(troupe, kind, null, { ...ALONG_X, high: look.high }),
+  }));
+  let [at, time, cool, away] = [0, 0, 0, false];
   const settle = () => {
     birds.forEach((bird, k) => {
+      const { pieces, size } = bird;
+      if (!pieces) return;
+      const { body } = pieces;
+      body.size.setScalar(size);
       const [from, to] = [roosts[1 - at][k], roosts[at][k]];
       if (bird.t >= 1 || bird.wait > 0) {
         const here = bird.wait > 0 ? from : to;
-        // Now and then it leans over to feed, or to look at its feet.
+        // Now and then it leans over to feed, or to look at its feet, and it is always turning its head.
         const pace = 11 + k * 2.3;
-        const dip = Math.sin(clamp((time + k * 4.7) % pace, 0, 1.6) * (Math.PI / 1.6)) * look.dip;
+        const own = (time + k * 4.7) % pace;
+        const dip = smoothstep(own, 0, 0.8) * (1 - smoothstep(own, 1.5, 2.6));
         const yaw = (here.yaw ?? bird.yaw) + Math.sin(time * 0.16 + k * 2) * 0.55;
-        setInstance(standing, k, here.x, footing(here), here.z, yaw, look.scale * (0.94 + (k % 3) * 0.05), -dip);
-        // The ones for flying are kept where it stands, too small to be seen.
-        setInstance(flying, k, here.x, footing(here), here.z, 0, 0.001);
-        setInstance(wings, k * 2, here.x, footing(here), here.z, 0, 0.001);
-        setInstance(wings, k * 2 + 1, here.x, footing(here), here.z, 0, 0.001);
+        place(body, here.x - heart.x, footing(here) + look.high * size - WATER, here.z - heart.z, yaw);
+        stands(pieces, look, { dip, head: Math.round(Math.sin(time * 0.37 + k * 3.1) * 1.6) * 0.45 * bird.calm });
+        bird.calm = Math.min(1, bird.calm + 0.02);
         return;
       }
-      setInstance(standing, k, from.x, footing(from), from.z, 0, 0.001);
+      bird.calm = 0;
       // Up and round in a wide curve, all of them to the same side.
       const t = smoothstep(bird.t, -0.12, 1.12) * 1.18 - 0.09;
       const e = clamp(t, 0, 1);
@@ -240,19 +345,29 @@ export function addFlock(group, { kind, roosts, shy = 25, mirrored = true }) {
       const pz = lerp(from.z, to.z, e) + sideZ * bow * out;
       const turn = Math.cos(e * Math.PI) * Math.PI * out;
       const yaw = facing(to.x - from.x + sideX * turn, to.z - from.z + sideZ * turn);
-      const low = lerp(footing(from), footing(to), e) + 0.9 * look.scale;
+      const low = lerp(footing(from), footing(to), e) + look.high * size;
       const y = low + bow * (6.5 + k * 0.7);
       const pitch = 0.3 * Math.cos(e * Math.PI) * (1 - 0.6 * bow);
-      setInstance(flying, k, px, y, pz, yaw, look.scale, pitch, 0.18 * bow * (at ? 1 : -1));
+      place(body, px - heart.x, y - WATER, pz - heart.z, yaw, pitch, 0.18 * bow * (at ? 1 : -1));
       // Hard beats going up, then a few and a glide.
       const glide =
         smoothstep(e, 0.45, 0.6) * (Math.sin(time * 1.3 + k) > 0.2 ? 0.75 : 0) * (1 - smoothstep(e, 0.88, 0.96));
-      setWings(wings, k, look, 0.12 + Math.sin(time * look.beat + k * 1.7) * 0.62 * (1 - glide));
+      bird.glide += clamp(glide - bird.glide, -0.05, 0.05);
+      const beat = time * look.beat + k * 1.7;
+      flies(pieces, look, {
+        flap: 0.12 + Math.sin(beat) * 0.62 * (1 - bird.glide),
+        tip: -0.06 + Math.sin(beat - 0.9) * 0.45 * (1 - bird.glide),
+        pitch,
+      });
     });
-    flying.visible = wings.visible = birds.some(bird => bird.t < 1);
-    for (const mesh of [standing, flying, wings]) mesh.instanceMatrix.needsUpdate = true;
+    troupe.pose();
   };
+  for (const bird of birds) Object.assign(bird, { calm: 1, glide: 0 });
   settle();
+  // They swing out to the side by up to a third of the way they fly.
+  const mesh = troupe.done(long * 0.62 + count * 2 + 8);
+  mesh.castShadow = false;
+  if (mirrored) troupe.group.add(imageOf(mesh));
   return {
     update(dt, _night, player) {
       time += dt;
@@ -279,25 +394,30 @@ export function addFlock(group, { kind, roosts, shy = 25, mirrored = true }) {
 /** One bird going round and round an oval about (x, z), `high` over the water: beating a few times and gliding on, or, with `soars`, hardly beating at all. */
 export function addCircling(group, { kind, x, z, rx, rz, high, lap, soars = false }) {
   const look = BIRDS[kind];
-  const [body, wings] = [makeMesh(group, look.flying()), makeMesh(group, look.wing(), 2)];
-  wings.frustumCulled = false;
+  const heart = { x, y: WATER + high, z };
+  const troupe = troupeIn(group, heart);
+  const bird = addModel(troupe, kind, null, { ...ALONG_X, high: look.high });
   let time = 0;
   const settle = () => {
+    if (!bird) return;
     const a = (time / lap) * Math.PI * 2;
-    const [px, pz] = [x + Math.cos(a) * rx, z + Math.sin(a) * rz];
     const yaw = facing(-Math.sin(a) * rx, Math.cos(a) * rz);
-    const y = WATER + high * (1 + 0.16 * Math.sin(a * 3));
-    const roll = soars ? 0.34 : 0.14;
-    dummy.position.set(px, y, pz);
-    dummy.rotation.set(roll, yaw, 0);
-    dummy.scale.setScalar(look.scale);
-    place(body, px, y, pz, yaw, 0, roll);
-    body.scale.setScalar(look.scale);
+    const { body, tail } = bird;
+    body.size.setScalar(look.scale);
+    place(body, Math.cos(a) * rx, high * 0.16 * Math.sin(a * 3), Math.sin(a) * rz, yaw, 0, soars ? 0.34 : 0.14);
     const beats = soars ? smoothstep(Math.sin(time * 0.31), 0.93, 1) : smoothstep(Math.sin(time * 0.9), -0.1, 0.35);
-    setWings(wings, 0, look, 0.1 + Math.sin(time * look.beat) * 0.45 * beats);
-    wings.instanceMatrix.needsUpdate = true;
+    const beat = time * look.beat;
+    flies(bird, look, {
+      flap: 0.1 + Math.sin(beat) * 0.45 * beats,
+      tip: -0.05 + Math.sin(beat - 0.9) * 0.4 * beats,
+      pitch: 0,
+    });
+    // It steers with its tail, twisting it this way and that.
+    tail?.turn.set(Math.sin(time * 0.7) * 0.35, Math.sin(time * 0.43 + 1) * 0.12, 0);
+    troupe.pose();
   };
   settle();
+  troupe.done(Math.max(rx, rz) + 4).castShadow = false;
   return {
     update(dt) {
       time += dt;
@@ -310,53 +430,53 @@ export function addCircling(group, { kind, x, z, rx, rz, high, lap, soars = fals
 
 /** A fallen cypress lying in the shallows with turtles in a row along it, which slip off one by one as the car comes up and climb out again when it is quiet. */
 export function addTurtles(group, { x, z, yaw, obstacles }) {
-  const parts = new PartsBuilder();
-  const long = 5.2;
-  parts.add(new THREE.CylinderGeometry(0.2, 0.32, long, 8), '#8c8273', { rz: Math.PI / 2 - 0.05 });
-  parts.add(new THREE.CylinderGeometry(0.06, 0.12, 1.3, 5), '#8c8273', { x: 1.2, y: 0.55, z: 0.25, rx: 0.5, rz: -0.5 });
-  parts.add(new THREE.CylinderGeometry(0.205, 0.31, long * 0.4, 8, 1, false, 1.2, 1.6), MOSS, {
-    x: -0.9,
-    y: 0.02,
-    rz: Math.PI / 2 - 0.05,
-  });
-  const log = parts.mesh();
+  const random = createRandom(7561);
+  const log = driftLog(random);
   place(log, x, WATER + 0.06, z, yaw);
   group.add(log, imageOf(log));
   const [c, s] = [Math.cos(yaw), -Math.sin(yaw)];
   obstacles.push({ ax: x - c * 2.4, az: z - s * 2.4, bx: x + c * 2.4, bz: z + s * 2.4, radius: 0.35 });
   const COUNT = 5;
-  const row = makeMesh(group, turtle(), COUNT);
-  row.frustumCulled = false;
+  const troupe = troupeIn(group, { x, y: WATER, z });
   const all = Array.from({ length: COUNT }, (_, k) => ({
     along: -1.95 + k * 0.72 + (k > 2 ? 0.45 : 0),
     gone: 0,
     wait: 0,
     ripple: createRipple(group, { x, z }, 1.1),
+    pieces: addModel(troupe, 'slider', null, ALONG_X),
   }));
-  let [shy, quiet] = [false, 0];
+  let [shy, quiet, time] = [false, 0, 0];
   const settle = () => {
-    all.forEach(({ along, gone }, k) => {
+    all.forEach(({ along, gone, pieces }, k) => {
+      if (!pieces) return;
       const side = k % 2 ? 1 : -1;
       const slide = smoothstep(gone, 0, 1);
       const out = side * slide * 0.75;
       const y = WATER + 0.27 + along * 0.05 - slide * slide * 0.75;
-      setInstance(
-        row,
-        k,
-        x + c * along - s * out,
-        y,
-        z + s * along + c * out,
+      const { body, head } = pieces;
+      body.size.setScalar(1 + (k % 3) * 0.14);
+      place(
+        body,
+        c * along - s * out,
+        y - WATER,
+        s * along + c * out,
         yaw + (k % 3) * 0.5 - 0.5,
-        0.95 + (k % 3) * 0.14,
         -slide * 0.3,
         -side * slide * 0.8,
       );
+      // Its head goes from side to side, a look at a time, and is drawn in when it is afraid.
+      const look = Math.round(Math.sin(time * 0.31 + k * 2.4) * 1.5) * 0.5;
+      all[k].look = (all[k].look ?? 0) + clamp(look - (all[k].look ?? 0), -0.03, 0.03);
+      head.turn.set(0, all[k].look, 0.1 * Math.sin(time * 0.23 + k));
+      head.at.copy(head.rest).x -= 0.13 * smoothstep(gone, 0, 0.2);
     });
-    row.instanceMatrix.needsUpdate = true;
+    troupe.pose();
   };
   settle();
+  troupe.done(4).castShadow = false;
   return {
     update(dt, _night, player) {
+      time += dt;
       const gap = gapTo(player, { x, z });
       if (gap < 17 && !shy) {
         shy = true;
@@ -385,24 +505,38 @@ export function addTurtles(group, { x, z, yaw, obstacles }) {
 
 /** An otter at play: round a little pool it goes, over and under the water, and lies still a while to look about; it goes under when the car is close and is up again further on. */
 export function addOtter(group, { x, z, radius }) {
-  const body = makeMesh(group, otter());
-  body.scale.setScalar(1.25);
+  const troupe = troupeIn(group, { x, y: WATER, z });
+  const otter = addModel(troupe, 'otter', null, { ...ALONG_X, high: 0.5 });
+  otter?.body.size.setScalar(1.22);
   const wake = new THREE.Mesh(wakeGeometry(2.6, 0.75), wakeMaterial);
   group.add(wake);
   const ripple = createRipple(group, { x, z }, 1.7);
-  let [a, time, speed, under, was] = [0, 0, 1, 0, 0];
+  let [a, time, speed, under, was, turned] = [0, 0, 1, 0, 0, 0];
   const settle = () => {
     const [px, pz] = [x + Math.cos(a) * radius, z + Math.sin(a) * radius * 0.7];
     const yaw = facing(-Math.sin(a) * radius, Math.cos(a) * radius * 0.7);
     // It goes along in shallow hoops, its back showing and then not.
     const hoop = Math.sin(time * 2.4) * Math.min(1, speed);
     const y = WATER + 0.02 + hoop * 0.13 - under * 0.6;
-    place(body, px, y, pz, yaw, Math.cos(time * 2.4) * 0.32 * Math.min(1, speed) - under * 0.7);
+    if (otter) {
+      const { body, head, hips, tail } = otter;
+      const going = Math.min(1, speed);
+      const bend = k => Math.cos(time * 2.4 - k * 0.8) * going;
+      place(body, px - x, y - WATER, pz - z, yaw, bend(0) * 0.26 - under * 0.7);
+      // Its back bends as it goes, and what is behind follows what is in front. Lying still it looks about it.
+      hips.turn.set(0, 0, (bend(1) - bend(0)) * 0.3);
+      tail.turn.set(0, Math.sin(time * 1.7) * 0.22, (bend(2) - bend(1)) * 0.45);
+      const look = Math.round(Math.sin(time * 0.9) * 1.4) * 0.6 * (1 - going);
+      turned += clamp(look - turned, -0.05, 0.05);
+      head.turn.set(0, turned, -bend(0) * 0.2 + 0.3 * (1 - going));
+      troupe.pose();
+    }
     wake.visible = under < 0.3 && speed > 0.4;
     place(wake, px + Math.cos(yaw) * 0.7, WATER + 0.05, pz - Math.sin(yaw) * 0.7, yaw);
     return [px, pz];
   };
   settle();
+  troupe.done(radius + 2).castShadow = false;
   return {
     update(dt, _night, player) {
       time += dt;
@@ -425,6 +559,14 @@ export function addOtter(group, { x, z, radius }) {
 /** From one thicket to the other, across the clearing in the north-east. */
 export const PANTHER = { from: { x: 1040, z: 2328 }, to: { x: 1094, z: 2284 } };
 
+/** Its legs: [name, where in its stride it is, whether it is a hind leg]. */
+const PAWS = [
+  ['leg.fr', 0, false],
+  ['leg.fl', Math.PI, false],
+  ['leg.rr', Math.PI * 0.5, true],
+  ['leg.rl', Math.PI * 1.5, true],
+];
+
 /**
  * A panther, once a visit: when the car is on that side of the swamp but still a good way off, it steps out
  * of one thicket, walks across the clearing, stops half way to look at the car, and goes in at the other.
@@ -435,38 +577,43 @@ export function addPanther(group) {
   const SCALE = 1.25;
   const long = Math.hypot(to.x - from.x, to.z - from.z);
   const [ux, uz] = [(to.x - from.x) / long, (to.z - from.z) / long];
-  const body = makeMesh(group, pantherBody());
-  const legs = makeMesh(group, pantherLeg(), 4);
-  legs.frustumCulled = false;
-  body.visible = legs.visible = false;
-  let [along, looked, seen, stride] = [0, 0, false, 0];
-  body.scale.setScalar(SCALE);
-  const settle = pace => {
+  const middle = { x: (from.x + to.x) / 2, y: WATER, z: (from.z + to.z) / 2 };
+  const troupe = troupeIn(group, middle);
+  const panther = addModel(troupe, 'panther', null, ALONG_X);
+  let [along, looked, seen, stride, turned, going] = [0, 0, false, 0, 0, 0];
+  panther?.body.size.setScalar(SCALE);
+  const settle = (pace, player = null, dt = 0) => {
+    if (!panther) return;
+    const { body, head, tail } = panther;
     const [x, z] = [from.x + ux * along, from.z + uz * along];
     const yaw = facing(ux, uz) + 0.06 * Math.sin(along * 0.2);
     const y = terrainHeight(x, z);
-    place(body, x, y + Math.sin(stride * 2) * 0.015, z, yaw);
-    [
-      [0.42, 0.13, 0],
-      [0.42, -0.13, Math.PI],
-      [-0.44, 0.13, Math.PI * 0.5],
-      [-0.44, -0.13, Math.PI * 1.5],
-    ].forEach(([lx, lz, phase], k) => {
-      const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
-      setInstance(
-        legs,
-        k,
-        x + (lx * cy + lz * sy) * SCALE,
-        y + 0.63 * SCALE,
-        z + (lz * cy - lx * sy) * SCALE,
-        yaw,
-        SCALE,
-        Math.sin(stride + phase) * 0.42 * pace,
-      );
-    });
-    legs.instanceMatrix.needsUpdate = true;
+    going += clamp(pace - going, -dt * 3, dt * 3);
+    place(
+      body,
+      x - middle.x,
+      y - WATER + Math.sin(stride * 2) * 0.015 * going,
+      z - middle.z,
+      yaw,
+      Math.sin(stride * 2 + 1) * 0.012 * going,
+    );
+    for (const [part, phase, hind] of PAWS) {
+      // Each leg swings from its shoulder or its hip, and folds as it comes forward.
+      panther[part].turn.z = Math.sin(stride + phase) * 0.36 * going;
+      panther[`${part}.low`].turn.z = -(hind ? 0.55 : 0.75) * Math.max(0, Math.cos(stride + phase)) ** 1.5 * going;
+    }
+    // It carries its head low and level, and when it stops lifts it and turns it to the car.
+    const to = pace || !player ? 0 : Math.atan2(-(player.z - z), player.x - x) - yaw;
+    const round = clamp(Math.atan2(Math.sin(to), Math.cos(to)), -1.35, 1.35);
+    turned += clamp(round - turned, -dt * 2.2, dt * 2.2);
+    head.turn.set(0, turned, lerp(0.05, -0.14, going) + Math.sin(stride * 2) * 0.03 * going);
+    tail.turn.set(0, Math.sin(stride * 0.5) * 0.16, 0);
+    panther['tail.tip'].turn.set(0, Math.sin(stride * 0.5 - 1) * 0.3, 0.12 * Math.sin(stride * 0.37));
+    troupe.pose();
   };
   settle(0);
+  const mesh = troupe.done(long * 0.5 + 3);
+  mesh.visible = false;
   along = -1;
   return {
     update(dt, _night, player) {
@@ -480,8 +627,8 @@ export function addPanther(group) {
       along += speed * dt;
       stride += speed * dt * 3.6;
       if (along >= long) along = -1;
-      body.visible = legs.visible = along >= 0;
-      if (along >= 0) settle(looking ? 0 : 1);
+      mesh.visible = along >= 0;
+      if (along >= 0) settle(looking ? 0 : 1, player, dt);
     },
     getState: () => ({ along, seen, looked }),
   };

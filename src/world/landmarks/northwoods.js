@@ -21,7 +21,7 @@ import {
   buildSpring,
 } from './northwoods-places.js';
 import { plantSlices } from './northwoods-plants.js';
-import { ROUND, buildAurora, fellSlices, passSlices, rangeSlices } from './northwoods-range.js';
+import { ROUND, buildAurora, rangeSlices } from './northwoods-range.js';
 import { layCorduroy, layStones } from './northwoods-trail.js';
 import { waterSlices } from './northwoods-water.js';
 
@@ -39,8 +39,6 @@ const begun = build => (group, obstacles) => {
 export function* northwoodsSlices(kit) {
   // The range is only drawn from over the land itself and the pass on the way to it.
   yield* kit.stand('range', rangeSlices, { sight: RANGE_FROM - ROUND.to });
-  yield* kit.stand('fells', fellSlices, { sight: 500 });
-  yield* kit.stand('pass', passSlices, { sight: 260 });
   yield* kit.stand('water', waterSlices, { sight: 900 });
   yield* kit.stand('aurora', buildAurora, { sight: 900, roams: 900 });
   yield* plantSlices(kit);

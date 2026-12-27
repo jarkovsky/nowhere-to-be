@@ -350,6 +350,9 @@ const SWAY_PARS = /* glsl */ `
   #endif
 `;
 
+/** How near the camera a tree's boughs and leaves may come, in metres. */
+const CLEAR_VIEW = 5;
+
 const SWAY_VERTEX = /* glsl */ `
   vec4 mvPosition = vec4( transformed, 1.0 );
   #ifdef USE_INSTANCING
@@ -390,6 +393,11 @@ const SWAY_VERTEX = /* glsl */ `
   vFoliageHeight = position.y;
   mvPosition = modelViewMatrix * mvPosition;
   gl_Position = projectionMatrix * mvPosition;
+  #ifdef SWAY_TREES
+    // A bough that comes between the camera and the car is left out, rather than filling the picture:
+    // whatever is this near is put in front of the camera's near plane, where nothing is drawn.
+    if ( isPerspectiveMatrix( projectionMatrix ) && gl_Position.w < ${CLEAR_VIEW.toFixed(1)} ) gl_Position.z = - gl_Position.w - 1.0;
+  #endif
 `;
 
 /**

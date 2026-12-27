@@ -10,8 +10,8 @@ import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { foliageMaterial } from '../detail.js';
 import { Shape, addCrown } from '../trees.js';
 
-const paint = (color, shade = 1) => new THREE.Color(color).multiplyScalar(shade).toArray();
-const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
+export const paint = (color, shade = 1) => new THREE.Color(color).multiplyScalar(shade).toArray();
+export const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
 
 /** Bark: pale and warm, as it is where little moss grows on it, greener towards the ground. */
 const BARK = {
@@ -33,12 +33,12 @@ const LEAF = {
   under: [0.42, 0.47, 0.46],
 };
 /** How light a leaf is that faces `up` by so much, from -1 to 1. */
-const leafLight = up =>
+export const leafLight = up =>
   up > 0 ? mix(LEAF.side, LEAF.top, Math.min(1, up * 1.3)) : mix(LEAF.side, LEAF.under, Math.min(1, -up * 1.5));
-const times = (color, shade) => color.map(v => v * shade);
+export const times = (color, shade) => color.map(v => v * shade);
 
 /** A tree or a plant being put together, corner by corner (see Shape in trees.js), out of stems, crowns and leaves. */
-class Growth extends Shape {
+export class Growth extends Shape {
   /** A round stem through `points`, each { x, y, z, r, color }, with `sides` sides, each corner of it a little lighter or darker than the next. */
   stem(points, sides, random = () => 0.5) {
     const along = new THREE.Vector3();
@@ -328,10 +328,10 @@ const heights = lobes => [
 ];
 
 /** Lobes of a crown from a table of [radius, x, y, z, how much taller than wide], `plain` ones of eight faces. */
-const lobesOf = (table, plain = false) => table.map(([r, x, y, z, tall = 1]) => ({ r, x, y, z, tall, plain }));
+export const lobesOf = (table, plain = false) => table.map(([r, x, y, z, tall = 1]) => ({ r, x, y, z, tall, plain }));
 
 /** `count` lobes in a ring `reach` out from the middle, round about `y` high and `r` across, no two quite alike. */
-const ringOf = (random, count, reach, y, r, { tall = 0.7, stray = 0.5, turn = 0 } = {}) =>
+export const ringOf = (random, count, reach, y, r, { tall = 0.7, stray = 0.5, turn = 0 } = {}) =>
   Array.from({ length: count }, (_, k) => {
     const a = turn + ((k + (random() - 0.5) * 0.5) / count) * Math.PI * 2;
     const out = reach * (0.86 + random() * 0.28);
@@ -1077,32 +1077,35 @@ export const TINTS = {
   white: [0.11, 0.45, 0.85, 0.02, 0.06, 0.03],
 };
 
-let kinds = null;
+const kinds = new Map();
 /**
  * The materials: `trees` for the trees and `floor` for what grows within `range` metres of the camera on
  * the floor, which bends as a car pushes through it. Leaves are single sheets seen from both sides, and
  * the light comes through them, so the back of one is only a little darker than its front.
  */
-export function leafMaterials(range) {
-  kinds ??= Object.fromEntries(
-    [
-      ['trees', foliageMaterial('boughs'), 0.74],
-      ['floor', foliageMaterial('grass', range), 0.86],
-    ].map(([name, made, back]) => {
-      const material = made.clone();
-      material.side = THREE.DoubleSide;
-      material.defines = { ...made.defines };
-      material.onBeforeCompile = shader => {
-        made.onBeforeCompile(shader);
-        shader.fragmentShader = shader.fragmentShader.replace(
-          'gl_FrontFacing ? 1.0 : 0.5',
-          `gl_FrontFacing ? 1.0 : ${back.toFixed(2)}`,
-        );
-      };
-      return [name, material];
-    }),
-  );
-  return kinds;
+export const leafMaterials = range => ({
+  trees: leafMaterial('boughs', 0, 0.74),
+  floor: leafMaterial('grass', range, 0.86),
+});
+
+/** One of those, made once for each `range`: `back` is how light the back of a leaf is beside its front. */
+function leafMaterial(kind, range, back) {
+  const key = `${kind} ${range}`;
+  if (!kinds.has(key)) {
+    const made = foliageMaterial(kind, range);
+    const material = made.clone();
+    material.side = THREE.DoubleSide;
+    material.defines = { ...made.defines };
+    material.onBeforeCompile = shader => {
+      made.onBeforeCompile(shader);
+      shader.fragmentShader = shader.fragmentShader.replace(
+        'gl_FrontFacing ? 1.0 : 0.5',
+        `gl_FrontFacing ? 1.0 : ${back.toFixed(2)}`,
+      );
+    };
+    kinds.set(key, material);
+  }
+  return kinds.get(key);
 }
 
 /**

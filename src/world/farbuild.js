@@ -8,17 +8,21 @@ import { createRest } from '../core/resting.js';
 import { inSlices, runToEnd } from '../core/slices.js';
 import { flatMaterial, freeze, separateMeshKinds } from './build.js';
 import { farField, loadFarFields } from './farfields.js';
-import { hiddenBelow, lookOverHills } from './hills.js';
+import { hiddenBelow, lookOverHills, outlookOver } from './hills.js';
 import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
 import { SPANS } from './layout.js';
 import { spanSlices } from './landmarks/spans.js';
 import { createGround } from './ground.js';
 import { groundColors } from './groundcolor.js';
 import { reachOf } from './landmarks/index.js';
+import { CLEARINGS } from './landmarks/northwoods-plants.js';
 import { northwoodsSlices } from './landmarks/northwoods.js';
+import { passSlices } from './landmarks/passes.js';
 import { rainforestSlices } from './landmarks/rainforest.js';
 import { swampSlices } from './landmarks/swamp.js';
 import { SHORT_OF_BORDER } from './landmarks/farways.js';
+import { landGrass } from './landgrass.js';
+import { PASSES, PLANTED } from './passes.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
 import { createScatter } from './scatter.js';
 import { worldGround } from './scenery.js';
@@ -28,6 +32,9 @@ import { fenceLine, neckLines, postGeometry, postsAndRails, railGeometry, waySli
 
 /** What stands and grows in each land. */
 const FILLED = { swamp: swampSlices, rainforest: rainforestSlices, northwoods: northwoodsSlices };
+
+/** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
+const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
 
 /** A land is put together a slice at a time once the camera is this near it (see farFrom in farlands.js). */
 export const COMING = 1000;
@@ -40,6 +47,12 @@ export const GONE = 1250;
 const THROUGH = { distance: 1000, line: 0.55 };
 /** But not where the mountains hide the gap itself to more than this above its road, in metres, as they do from the frozen sea. */
 const OVER_GAP = 150;
+/** From outside its fence, the trees of a wooded land hide whatever stands among them further off than this. */
+const WOODED = { rainforest: 110 };
+/** Whatever is scattered at more than this many times its own size is a stand of trees seen from afar, not a plant (see jungleMound in landmarks/rainforest-plants.js). */
+const BROAD = 4.6;
+/** Leafy things further off than this are drawn more plainly still than from near by, in metres, in the land with the most of them. */
+const PLAIN = { rainforest: 330 };
 /** The fences are drawn within this of the camera, as the rest of the world's are. */
 const FENCE_RANGE = 450;
 /** The size of the squares a sheet of water is laid in, in metres. */
@@ -93,12 +106,24 @@ function fenceRound(land) {
  * `group` is the land's group, `added` the obstacles it has added and `places` what it has stood.
  */
 function kitFor(land, group, scatter, added, places) {
+  const offPass = ({ matrix }) => {
+    const [x, z] = [matrix.elements[12], matrix.elements[14]];
+    const size = Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]);
+    return size < BROAD || land.outside(x, z) < 6 || land.road.nearest(x, z).distance > PLANTED;
+  };
   return {
     land,
     /** Everything solid goes in here, as anywhere in the world (see createObstacleIndex in core/collision.js). */
     obstacles: added,
-    /** The land's own scatter: `scatter.add({ geometry, items, near, far, range, … })` and `addPatches` (see scatter.js). */
-    scatter,
+    /**
+     * The land's own scatter: `scatter.add({ geometry, items, near, far, range, … })` and `addPatches` (see
+     * scatter.js). The slopes over the road in are planted by themselves (see landmarks/passes.js), so
+     * nothing that is made for a mountainside further off is stood there.
+     */
+    scatter: {
+      ...scatter,
+      add: kind => scatter.add(kind.items ? { ...kind, items: kind.items.filter(offPass) } : kind),
+    },
     /** Random numbers of the land's own, the same on every visit. */
     random: createRandom(land.x * 7 + land.z),
     /**
@@ -207,7 +232,15 @@ class FarLand {
   *fill() {
     const { land } = this;
     const group = new THREE.Group();
-    const scatter = createScatter(group);
+    // From down in the pass its walls hide most of the land beyond.
+    const pass = PASSES.find(one => one.land === land).box;
+    const hills = yield* outlookOver({
+      x0: Math.min(land.box.x0, pass[0]),
+      x1: Math.max(land.box.x1, pass[1]),
+      z0: Math.min(land.box.z0, pass[2]),
+      z1: Math.max(land.box.z1, pass[3]),
+    });
+    const scatter = createScatter(group, hills, PLAIN[land.id]);
     const [road, ...own] = land.ways;
     const end = road.path.samples.at(-1);
     const onto = own.find(way => way.path.isNear(end.x, end.z, 8));
@@ -241,7 +274,11 @@ class FarLand {
     }
     const filled = FILLED[land.id](kit);
     if (inSlices(filled)) yield* filled;
+    yield* passSlices(kit);
+    const grass = yield* landGrass(land, colors, GRASSED[land.id]);
+    yield 'grass';
     separateMeshKinds(group);
+    group.add(grass.group);
     group.traverse(part => {
       part.updateMatrix();
       part.updateMatrixWorld(true);
@@ -251,7 +288,7 @@ class FarLand {
     const holder = new THREE.Group();
     holder.add(group);
     this.group.add(holder);
-    return { scatter, places, holder };
+    return { scatter, places, holder, grass, hills };
   }
 
   /** Builds for about `budget` milliseconds. */
@@ -274,6 +311,7 @@ class FarLand {
     this.group.remove(this.ground.group);
     this.ground.drop();
     this.ground = null;
+    this.parts.grass.drop();
     this.parts.holder.traverse(object => {
       if (!object.isMesh) return;
       object.geometry.dispose();
@@ -365,9 +403,15 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
         if (!shows) continue;
         one.ground.update(eye);
         one.parts.scatter.update(eye, sun, camera);
-        for (const { group, sphere, sight, rest, result } of one.parts.places) {
+        one.parts.grass.update(camera);
+        const wooded = WOODED[one.land.id] && one.land.outside(eye.x, eye.z) > 0;
+        const within = sight => (wooded ? Math.min(sight, WOODED[one.land.id]) : sight);
+        for (const { name, group, sphere, sight, rest, result } of one.parts.places) {
           const distance = Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius;
-          group.visible = distance < sight && !lostInHaze(sphere);
+          group.visible =
+            distance < (name.startsWith('pass') ? sight : within(sight)) &&
+            !lostInHaze(sphere) &&
+            !one.parts.hills.behind(sphere);
           if (distance < sight && result.update) {
             const owed = rest(dt, group.visible && comingIntoView(frustum, sphere, distance));
             if (owed !== null) result.update(owed, night, player);

@@ -3,243 +3,587 @@
 // sunk in the shallows with things growing out of it, a skiff that some flood hung up in a tree, the
 // oldest cypress of all in its glade, and the blue spring.
 import * as THREE from 'three';
-import { createRandom, smoothstep } from '../../core/math.js';
-import { ANIMAL_BEVEL, PartsBuilder, bothSides, localFrame, prism, profile, vertexColorMaterial } from '../build.js';
+import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { bothSides, localFrame, prism, smoothColorMaterial } from '../build.js';
+import { model } from '../models.js';
 import { reflectSky } from '../reflection.js';
 import { terrainHeight } from '../terrain.js';
 import { LAGOON, SPRING, SWAMP, WATER } from '../swamp.js';
-import { gabledHouse } from './house.js';
-import { framer } from './frame.js';
-import { BARK, MOSS, addLimb, addMoss, addSpray, trunkGeometry } from './swampplants.js';
+import { toneOf } from './rainforest-craft.js';
+import { GREYED, HEAVY, Timber, flaking } from './swamptimber.js';
+import { boatOakSlices, giantTreeSlices, youngTree } from './swamptrees.js';
 import { imageOf } from './swampwater.js';
 
 const loop = SWAMP.ways.find(way => way.id === 'swamp-loop').path;
 
 // --- The cabin on stilts ------------------------------------------------------------------------
 
-const WOOD = '#8f8371';
-const OLD_BOARDS = ['#968a77', '#8a7f6d', '#9f927e', '#857a69'];
-const PILE = '#5d5347';
-const TIN = '#a3aaa5';
-const RUST = '#a4654a';
 const TEAL = '#4f8a86';
 const PAINT = '#d9d2bd';
 const DARK = '#2b2a26';
+const IRON = '#4d4c48';
+const ROPE = '#c2ab7c';
+
+/** The matrix of a thing that stands at (x, z) with its foot at `y`, turned by `rotation`. */
+const standing = (x, y, z, rotation) => new THREE.Matrix4().makeRotationY(rotation).setPosition(x, y, z);
 
 /** The cabin: its middle, the way its porch looks (local +Z), and its floor over the water. */
 export const CABIN = { x: 1006, z: 2541, rotation: 2.2, floor: 1.35 };
 
-/** A row of boards `long` metres along local X from (x0, z), each a little different. */
-function boards(parts, at, random, { x0, x1, z, y, deep, pitch = 0.42 }) {
-  for (let x = x0 + pitch / 2; x < x1; x += pitch)
-    parts.box(pitch - 0.04, 0.09, deep + random() * 0.12, OLD_BOARDS[Math.floor(random() * 4)], at(x, y, z));
+/**
+ * A wall of upright boards, no two quite alike, with dark gaps between them: from (x0, z0) to (x1, z1) on the plan and from
+ * `low` up to `top(t)`, `t` of the way along, facing `out` ([x, z]). `holes` are left open in it for windows and doors: each
+ * { from, to, low, high }, in metres along it and up.
+ */
+function boarded(timber, [x0, z0], [x1, z1], low, top, out, holes = []) {
+  const { random } = timber;
+  const long = Math.hypot(x1 - x0, z1 - z0);
+  const count = Math.round(long / 0.235);
+  const [ux, uz] = [(x1 - x0) / long, (z1 - z0) / long];
+  const at = (u, y, away) => [x0 + ux * u + out[0] * away, y, z0 + uz * u + out[1] * away];
+  const facing = [out[0], 0, out[1]];
+  // What is seen through the gaps.
+  for (let k = 0; k < 2; k++) {
+    const [a, b] = [(long * k) / 2, (long * (k + 1)) / 2];
+    timber.face([at(a, low, 0), at(b, low, 0), at(b, top(b / long), 0), at(a, top(a / long), 0)], facing, '#3a332a');
+  }
+  const [damp, grey] = [toneOf('#5c5a40'), new THREE.Color()];
+  for (let k = 0; k < count; k++) {
+    const [a, b] = [(k * long) / count + 0.008, ((k + 1) * long) / count - 0.008];
+    grey.copy(toneOf(GREYED[Math.floor(random() * GREYED.length)])).multiplyScalar(0.86 + random() * 0.24);
+    const thick = 0.035 + random() * 0.012;
+    const foot = low - random() * 0.05;
+    const tone = (paint, _x, y) => {
+      paint.copy(grey).lerp(damp, (1 - smoothstep(y - low, 0, 0.6)) * 0.6);
+      return paint.multiplyScalar(0.7 + 0.3 * smoothstep(top((a + b) / 2 / long) - y, -0.05, 0.5));
+    };
+    // From its foot up, stopping at any hole it meets.
+    let from = foot;
+    const pieces = [];
+    for (const hole of holes.filter(h => h.from < b && h.to > a).sort((p, q) => p.low - q.low)) {
+      if (hole.low > from) pieces.push([from, hole.low, hole.low]);
+      from = hole.high;
+    }
+    pieces.push([from, top(a / long), top(b / long)]);
+    for (const [y0, ya, yb] of pieces) {
+      const rows = [y0, ...[low + 0.6, top(0.5) - 0.45].filter(y => y > y0 + 0.1 && y < Math.min(ya, yb) - 0.1)];
+      rows.forEach((y, i) => {
+        const [ta, tb] = i + 1 < rows.length ? [rows[i + 1], rows[i + 1]] : [ya, yb];
+        const [p, q, r, m] = [at(a, y, thick), at(b, y, thick), at(b, tb, thick), at(a, ta, thick)];
+        timber.face([p, q, r, m], facing, tone);
+        timber.face([p, m, at(a, ta, 0), at(a, y, 0)], [-ux, 0, -uz], tone);
+        timber.face([q, r, at(b, tb, 0), at(b, y, 0)], [ux, 0, uz], tone);
+      });
+    }
+  }
+  return at;
 }
 
-/** Piles in the water under (x, z), from the bed up to `top` over the water. */
-function pile(parts, x, z, top, thick = 0.24, turn = 0) {
-  const bed = terrainHeight(x, z) - 0.6;
-  parts.box(thick, WATER + top - bed, thick, PILE, { x, y: (WATER + top + bed) / 2, z, ry: turn });
+/** A window `w` by `h` with its middle at `at(u, y, 0)` in a wall of boards: casing, sill, a cross of glazing bars, and its pane among the `panes`. */
+function casement(timber, panes, at, u, y, [w, h], out, { frame = PAINT, shutters = null } = {}) {
+  const turn = Math.atan2(out[0], out[1]);
+  const spot = (du, dy, away) => {
+    const [px, py, pz] = at(u + du, y + dy, away);
+    return { x: px, y: py, z: pz, ry: turn };
+  };
+  panes.box(w, h, 0.012, spot(0, 0, 0.01), '#5d6f70');
+  for (const side of [-1, 1]) timber.box(0.09, h + 0.2, 0.05, spot(side * (w / 2 + 0.04), 0, 0.055), frame);
+  timber.box(w + 0.2, 0.11, 0.055, spot(0, h / 2 + 0.05, 0.06), frame);
+  timber.box(w + 0.26, 0.055, 0.12, spot(0, -h / 2 - 0.03, 0.08), frame);
+  timber.box(0.035, h, 0.03, spot(0, 0, 0.03), frame);
+  timber.box(w, 0.035, 0.03, spot(0, 0.02, 0.03), frame);
+  if (!shutters) return;
+  // Folded back flat against the wall on either side, each three boards and two ledges.
+  for (const side of [-1, 1]) {
+    const middle = side * (w / 2 + 0.09 + w * 0.25);
+    for (const k of [-1, 0, 1])
+      timber.board(w * 0.155, h + 0.12, 0.03, spot(middle + k * w * 0.165, 0, 0.065), { tones: shutters });
+    for (const up of [-0.3, 0.3]) timber.board(w * 0.46, 0.08, 0.025, spot(middle, up * h, 0.092), { tones: shutters });
+  }
 }
+
+const TEALS = ['#4f8a86', '#467e7b', '#5a9590'];
 
 /** The cabin, its porch, the jetty to it from the causeway, and its lamps, which are lit at night. */
 export function* cabinSlices(group, obstacles) {
   const random = createRandom(7501);
-  const parts = new PartsBuilder({ bevel: 0.03 });
+  const timber = new Timber(random);
+  const panes = new Timber(random);
   const { floor } = CABIN;
-  const frame = framer(CABIN, WATER);
-  const { at, local } = frame;
+  // Everything is built with the water's face at 0 and the porch towards +Z, and then put where it stands.
+  const local = localFrame(CABIN.x, CABIN.z, CABIN.rotation);
+  const stands = standing(CABIN.x, WATER, CABIN.z, CABIN.rotation);
+  const bedAt = (lx, lz) => {
+    const p = local(lx, lz);
+    return terrainHeight(p.x, p.z) - WATER - 0.4;
+  };
   const [width, depth] = [5.4, 4];
   const front = depth / 2;
 
-  // The deck it stands on, out to a porch in front, on its piles.
-  boards(parts, at, random, { x0: -3.4, x1: 3.4, z: 0.95, y: floor - 0.05, deep: depth + 2.6 });
-  for (const lx of [-3.1, 0, 3.1])
-    for (const lz of [-2.1, 0.9, 4]) {
-      const p = local(lx, lz);
-      pile(parts, p.x, p.z, floor - 0.1, 0.26, CABIN.rotation);
-    }
-  for (const lz of [-2.1, 0.9, 4]) parts.box(6.7, 0.2, 0.18, PILE, at(0, floor - 0.2, lz));
+  // The deck it stands on, out to a porch in front: boards with gaps between them, across joists on beams on round piles.
+  for (let k = 0, lx = -3.32; lx < 3.4; k++, lx += 0.222) {
+    const end = random() * 0.09;
+    timber.board(0.2, 0.05, 2.35, { x: lx, y: floor - 0.03, z: 3.12 + end - 0.02 });
+    // Under the house itself only the ends show, at the back and the sides.
+    if (Math.abs(lx) > width / 2) timber.board(0.2, 0.05, 4.3, { x: lx, y: floor - 0.03, z: -0.2 });
+    else timber.board(0.2, 0.05, 0.42, { x: lx, y: floor - 0.03, z: -2.14 - end * 0.6 });
+  }
+  timber.box(width, 0.06, depth, { x: 0, y: floor - 0.04, z: 0 }, '#4c4337', { skip: ['+y'] });
+  for (const lz of [-2.1, 0.9, 4]) {
+    timber.beam([-3.4, floor - 0.2, lz], [3.42, floor - 0.2, lz], 0.15, 0.22, { tones: HEAVY });
+    for (const lx of [-3.1, 0, 3.1]) timber.pile(lx, lz, bedAt(lx, lz), floor - 0.3, 0.155);
+    // Braces from pile to pile.
+    timber.beam([-3.1, 0.2, lz + 0.14], [0, floor - 0.35, lz + 0.14], 0.045, 0.13, { tones: HEAVY });
+    timber.beam([3.1, 0.2, lz + 0.14], [0, floor - 0.35, lz + 0.14], 0.045, 0.13, { tones: HEAVY });
+  }
+  for (const lx of [-3.1, -1.05, 1.05, 3.1])
+    timber.beam([lx, floor - 0.1, -2.25], [lx, floor - 0.1, 4.2], 0.08, 0.12, { tones: HEAVY });
   yield 'deck';
 
   const eave = floor + 2.35;
   const ridge = floor + 3.75;
-  gabledHouse(parts, frame, {
-    width,
-    depth,
-    base: floor - 0.02,
-    eave,
-    ridge,
-    walls: WOOD,
-    roof: TIN,
-    overhang: 0.45,
-    ridgeAlong: 'x',
-    margin: 0,
-  });
-  // Upright boards over the walls, no two quite alike.
-  for (let k = 0; k < 13; k++) {
-    const lx = -width / 2 + 0.21 + k * ((width - 0.42) / 12);
-    for (const side of [-1, 1])
-      parts.box(
-        0.3,
-        2.3,
-        0.05,
-        OLD_BOARDS[(k * 3 + (side > 0 ? 1 : 0)) % 4],
-        at(lx, floor + 1.16, side * (front + 0.01)),
+  const [hw, hd] = [width / 2, depth / 2];
+  const flat = () => eave + 0.02;
+  const gable = t => eave + (ridge - eave) * (1 - Math.abs(t * 2 - 1)) - 0.03;
+  // The door is right of the middle of the front, one window left of it and one in either end.
+  const door = { from: hw - 0.12, to: hw + 0.82, low: floor - 0.1, high: floor + 1.95 };
+  const light = { from: hw - 1.71, to: hw - 0.99, low: floor + 1.0, high: floor + 1.69 };
+  const side = { from: hd - 0.45, to: hd + 0.45, low: floor + 1.0, high: floor + 1.75 };
+  const fore = boarded(timber, [-hw, hd], [hw, hd], floor, flat, [0, 1], [door, light]);
+  boarded(timber, [hw, -hd], [-hw, -hd], floor, flat, [0, -1]);
+  const east = boarded(timber, [hw, hd], [hw, -hd], floor, gable, [1, 0], [side]);
+  const west = boarded(timber, [-hw, -hd], [-hw, hd], floor, gable, [-1, 0], [side]);
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      timber.board(
+        0.13,
+        eave - floor + 0.06,
+        0.13,
+        { x: sx * (hw + 0.012), y: (floor + eave) / 2, z: sz * (hd + 0.012) },
+        {
+          light: 0.94,
+        },
       );
-  }
-  for (let k = 0; k < 9; k++) {
-    const lz = -front + 0.24 + k * ((depth - 0.48) / 8);
-    for (const side of [-1, 1])
-      parts.box(
-        0.05,
-        2.3,
-        0.34,
-        OLD_BOARDS[(k * 5 + (side > 0 ? 2 : 0)) % 4],
-        at(side * (width / 2 + 0.01), floor + 1.16, lz),
-      );
-  }
+  casement(timber, panes, fore, hw - 1.35, floor + 1.345, [0.72, 0.69], [0, 1], { shutters: TEALS });
+  casement(timber, panes, east, hd, floor + 1.375, [0.9, 0.75], [1, 0]);
+  casement(timber, panes, west, hd, floor + 1.375, [0.9, 0.75], [-1, 0]);
   yield 'walls';
-  // The tin on the roof, in sheets, some of them rusty; and the porch's own roof running on from it.
-  const pitch = Math.atan2(ridge - eave, front);
-  const slope = Math.hypot(front + 0.45, (ridge - eave) * (1 + 0.45 / front));
-  for (let k = 0; k < 8; k++) {
-    const lx = -width / 2 - 0.12 + k * ((width + 0.24) / 7);
-    for (const side of [-1, 1]) {
-      const rusty = (k * 7 + (side > 0 ? 3 : 0)) % 5 < 2;
-      const middle = (front + 0.45) / 2;
-      parts.box(0.66, 0.05, slope, rusty ? RUST : k % 2 ? '#969d98' : TIN, {
-        ...at(lx, eave + (ridge - eave) * (1 - middle / front) + 0.2, side * middle),
-        rx: side * pitch,
+
+  // The roof: corrugated sheets, some gone to rust, on rafters whose ends show under the eaves, and the porch's own running on from it.
+  const over = 0.45;
+  const drop = ((ridge - eave) * over) / hd;
+  const [gx, lift] = [hw + 0.38, 0.13];
+  for (const sz of [1, -1]) {
+    const [out, eaveZ] = [[0, 1, sz], sz * (hd + over)];
+    timber.tin(
+      [-gx, eave - drop + lift, eaveZ],
+      [gx, eave - drop + lift, eaveZ],
+      [-gx, ridge + lift, 0],
+      [gx, ridge + lift, 0],
+      out,
+      { seed: sz * 3 + 5, rust: 0.42 },
+    );
+    for (const sx of [-1, 1])
+      timber.beam(
+        [sx * (gx - 0.03), eave - drop + lift - 0.13, eaveZ],
+        [sx * (gx - 0.03), ridge + lift - 0.13, 0],
+        0.05,
+        0.17,
+        { light: 0.92 },
+      );
+    for (let k = 0; k < 7; k++) {
+      const lx = -hw + 0.1 + k * ((width - 0.2) / 6);
+      timber.beam([lx, eave - drop + 0.0, eaveZ - sz * 0.03], [lx, eave + 0.02, sz * hd * 0.98], 0.06, 0.1, {
+        tones: HEAVY,
       });
     }
   }
-  parts.box(width + 0.95, 0.09, 0.4, '#8b918c', at(0, ridge + 0.21, 0));
-  const porch = { from: front + 0.35, to: 4.35 };
-  for (let k = 0; k < 9; k++) {
-    const lx = -3.25 + k * 0.8125;
-    parts.box(0.83, 0.05, porch.to - porch.from + 0.1, (k * 5) % 7 < 2 ? RUST : k % 2 ? '#969d98' : TIN, {
-      ...at(lx, eave - 0.2 + (k % 2) * 0.012, (porch.from + porch.to) / 2),
-      rx: 0.16,
+  // Its ridge, a sheet bent over both slopes.
+  const pitch = Math.atan2(ridge - eave, hd);
+  for (const sz of [1, -1])
+    timber.box(gx * 2 + 0.04, 0.02, 0.26, { x: 0, y: ridge + lift + 0.0, z: sz * 0.105, rx: sz * pitch }, '#8b918a');
+  const porch = { from: hd + 0.1, to: 4.45, high: eave - 0.02, low: eave - 0.47 };
+  timber.tin(
+    [-3.42, porch.low + 0.1, porch.to],
+    [3.42, porch.low + 0.1, porch.to],
+    [-3.42, porch.high + 0.02, porch.from],
+    [3.42, porch.high + 0.02, porch.from],
+    [0, 1, 0.2],
+    { seed: 11, rust: 0.62 },
+  );
+  for (let k = 0; k < 8; k++) {
+    const lx = -3.3 + k * (6.6 / 7);
+    timber.beam([lx, porch.low + 0.0, porch.to - 0.06], [lx, porch.high - 0.08, porch.from], 0.06, 0.1, {
+      tones: HEAVY,
     });
   }
-  for (const lx of [-3.1, -1.1, 1.1, 3.1]) parts.box(0.14, 2.05, 0.14, WOOD, at(lx, floor + 1.0, 4.02));
-  parts.box(6.5, 0.16, 0.14, WOOD, at(0, eave - 0.42, 4.02));
+  timber.beam([-3.38, porch.low - 0.1, 4.02], [3.38, porch.low - 0.1, 4.02], 0.11, 0.16);
+  for (const lx of [-3.1, -1.1, 1.1, 3.1]) {
+    timber.board(0.12, porch.low - 0.16 - floor, 0.12, { x: lx, y: (floor + porch.low - 0.16) / 2, z: 4.02 });
+    for (const sx of [-1, 1])
+      if (Math.abs(lx + sx * 0.4) < 3.3)
+        timber.beam([lx, porch.low - 0.6, 4.02], [lx + sx * 0.42, porch.low - 0.17, 4.02], 0.05, 0.08);
+  }
   // Its rail, with a way through it on to the jetty.
   for (const [a, b] of [
     [-3.1, -1.1],
     [1.1, 3.1],
   ]) {
-    parts.box(b - a, 0.08, 0.1, WOOD, at((a + b) / 2, floor + 0.85, 4.02));
-    for (let lx = a + 0.33; lx < b - 0.1; lx += 0.33) parts.box(0.05, 0.8, 0.05, WOOD, at(lx, floor + 0.42, 4.02));
+    timber.board(b - a + 0.1, 0.05, 0.14, { x: (a + b) / 2, y: floor + 0.92, z: 4.02 });
+    timber.board(b - a, 0.07, 0.05, { x: (a + b) / 2, y: floor + 0.16, z: 4.02 });
+    for (let lx = a + 0.2; lx < b - 0.1; lx += 0.2)
+      timber.board(0.045, 0.74, 0.04, { x: lx, y: floor + 0.54, z: 4.02 });
   }
-  for (const side of [-1, 1]) parts.box(0.1, 0.08, 1.9, WOOD, at(side * 3.1, floor + 0.85, 3.05));
+  for (const sx of [-1, 1]) {
+    timber.board(0.14, 0.05, 1.95, { x: sx * 3.1, y: floor + 0.92, z: 3.05 });
+    timber.board(0.05, 0.07, 1.9, { x: sx * 3.1, y: floor + 0.5, z: 3.05 });
+    timber.board(0.1, 0.95, 0.1, { x: sx * 3.1, y: floor + 0.46, z: 2.12 });
+  }
   yield 'roof';
 
-  // The door, standing a little open on the dark inside, the shutters, and what hangs about the place.
-  parts.box(0.95, 1.95, 0.08, DARK, at(0.35, floor + 0.98, front + 0.03));
-  parts.box(0.92, 1.9, 0.07, TEAL, { ...at(0.95, floor + 0.98, front + 0.32), ry: CABIN.rotation - 0.95 });
-  for (const lx of [-1.95, -0.75]) parts.box(0.32, 0.95, 0.07, TEAL, at(lx, floor + 1.35, front + 0.07));
-  parts.box(1.0, 0.95, 0.07, PAINT, at(-1.35, floor + 1.35, front + 0.035));
-  for (const [k, color] of ['#c2553f', PAINT, '#d8a83f'].entries())
-    parts.add(
-      new THREE.CapsuleGeometry(0.1, 0.16, 2, 7),
-      color,
-      at(1.7 + k * 0.32, floor + 1.35 - (k % 2) * 0.18, front + 0.12),
+  // The door, in a painted frame, standing open on the dark inside: four boards, ledged and braced.
+  const jamb = u => fore(u, 0, 0)[0];
+  timber.box(0.94, 2.0, 0.02, { x: jamb(hw + 0.35), y: floor + 0.95, z: hd + 0.012 }, '#1f1d1a');
+  for (const u of [door.from - 0.04, door.to + 0.04])
+    timber.box(0.1, 2.06, 0.07, { x: jamb(u), y: floor + 1.0, z: hd + 0.055 }, PAINT);
+  timber.box(1.2, 0.12, 0.075, { x: jamb(hw + 0.35), y: floor + 2.01, z: hd + 0.06 }, PAINT);
+  timber.board(1.0, 0.05, 0.3, { x: jamb(hw + 0.35), y: floor + 0.02, z: hd + 0.12 });
+  const leaf = new Timber(random);
+  for (let k = 0; k < 4; k++) leaf.board(0.215, 1.9, 0.035, { x: 0.12 + k * 0.223, y: 0.97 }, { tones: TEALS });
+  for (const y of [0.3, 1.62]) leaf.board(0.84, 0.13, 0.03, { x: 0.45, y, z: 0.03 }, { tones: TEALS });
+  leaf.beam([0.1, 0.36, 0.032], [0.82, 1.56, 0.032], 0.03, 0.12, { tones: TEALS });
+  leaf.box(0.05, 0.13, 0.06, { x: 0.8, y: 0.95, z: 0.05 }, IRON);
+  timber.take(leaf.geometry(), standing(jamb(door.to - 0.02), floor + 0.01, hd + 0.08, 1.95 - Math.PI));
+
+  // The stovepipe, with a collar where it comes through the tin and a cap on stays.
+  const smoke = [-1.6, ridge - 0.63, -0.9];
+  timber.line([smoke, [smoke[0], ridge + 0.75, smoke[2]]], 0.085, '#5b5a55', 8);
+  timber.line(
+    [
+      [smoke[0], ridge - 0.62, smoke[2]],
+      [smoke[0], ridge - 0.42, smoke[2], 0.1],
+    ],
+    0.19,
+    '#7b5a45',
+    8,
+  );
+  timber.line(
+    [
+      [smoke[0], ridge + 0.84, smoke[2], 0.21],
+      [smoke[0], ridge + 0.97, smoke[2], 0.02],
+    ],
+    0.2,
+    '#4c4a46',
+    8,
+  );
+
+  // What hangs on the wall by the door: floats in a bunch, a lifebelt, a pair of oars standing under the eave.
+  for (const [k, color] of ['#c2553f', PAINT, '#d8a83f', '#4f8a86'].entries()) {
+    const [fx, fy, fz] = [1.62 + k * 0.17, floor + 1.42 - (k % 2) * 0.24, hd + 0.17];
+    timber.egg([fx, fy, fz], [0.085, 0.155, 0.085], color, { detail: 1 });
+    timber.egg([fx, fy - 0.04, fz], [0.089, 0.045, 0.089], k % 2 ? '#b34a36' : PAINT, { detail: 1 });
+    timber.line(
+      [
+        [fx, fy + 0.14, fz],
+        [1.86, floor + 1.86, hd + 0.08],
+      ],
+      0.011,
+      ROPE,
+      3,
     );
-  // A rocking chair, a barrel for the rain, and a rod leaning on the rail.
-  const chair = (dx, y, dz, w, h, d, rx = 0) => {
-    const p = local(-2.1 + dx, 3 + dz);
-    parts.box(w, h, d, '#7a5f45', { ...p, y: WATER + floor + y, ry: CABIN.rotation + 0.25, rx });
-  };
-  chair(0, 0.42, 0, 0.56, 0.06, 0.52);
-  chair(0.05, 0.82, -0.3, 0.54, 0.8, 0.06, -0.22);
-  for (const side of [-0.27, 0.27]) {
-    chair(side, 0.06, 0, 0.06, 0.06, 0.95);
-    chair(side, 0.24, 0.2, 0.05, 0.36, 0.05);
-    chair(side, 0.24, -0.2, 0.05, 0.36, 0.05);
-    chair(side, 0.64, 0.05, 0.07, 0.05, 0.5);
   }
-  parts.add(new THREE.CylinderGeometry(0.4, 0.36, 1.0, 9), '#6f7f86', at(3.02, floor + 0.5, 0.9));
-  parts.add(new THREE.CylinderGeometry(0.09, 0.09, 1.5, 6), '#4d4c48', at(-1.6, ridge + 0.1, -0.9));
-  parts.add(new THREE.ConeGeometry(0.2, 0.16, 6), '#4d4c48', at(-1.6, ridge + 0.92, -0.9));
-  const [rod, tip] = [local(2.4, 3.7), local(2.7, 4.6)];
-  parts.beam({ ...rod, y: WATER + floor }, { ...tip, y: WATER + floor + 2.3 }, 0.035, '#4a3a2a');
+  timber.box(0.3, 0.06, 0.06, { x: 1.87, y: floor + 1.88, z: hd + 0.06 }, '#7a6a55');
+  const belt = [2.42, floor + 1.42, hd + 0.09];
+  timber.line(
+    Array.from({ length: 13 }, (_, k) => {
+      const a = (k / 12) * Math.PI * 2;
+      return [belt[0] + Math.cos(a) * 0.21, belt[1] + Math.sin(a) * 0.21, belt[2]];
+    }),
+    0.055,
+    '#ead9c0',
+    6,
+  );
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.571 + 0.78;
+    timber.box(
+      0.1,
+      0.13,
+      0.13,
+      { x: belt[0] + Math.cos(a) * 0.21, y: belt[1] + Math.sin(a) * 0.21, z: belt[2], rz: a },
+      '#c2553f',
+    );
+  }
+  for (const [ox, lean] of [
+    [-2.5, 0.05],
+    [-2.32, -0.03],
+  ]) {
+    timber.line(
+      [
+        [ox, floor + 0.04, hd + 0.34],
+        [ox + lean, floor + 1.75, hd + 0.13],
+      ],
+      0.024,
+      '#b59a6e',
+      5,
+    );
+    timber.board(
+      0.15,
+      0.62,
+      0.025,
+      { x: ox + lean * 1.2, y: floor + 1.98, z: hd + 0.1, rx: -0.11 },
+      { tones: ['#b59a6e', '#a58c62'] },
+    );
+  }
+  yield 'door';
+
+  // On the porch: a rocking chair looking out over the water, traps stacked by the rail with a net hung over it, a barrel for the rain, a box for the catch and a rod.
+  const rocker = new Timber(random);
+  const CANE = ['#8a6b4b', '#7b5e41', '#967555'];
+  for (const sx of [-0.27, 0.27]) {
+    rocker.line(
+      [
+        [sx, 0.13, -0.52],
+        [sx, 0.035, -0.2],
+        [sx, 0.03, 0.12],
+        [sx, 0.11, 0.48],
+      ],
+      0.026,
+      CANE[1],
+      4,
+    );
+    rocker.beam([sx, 0.05, 0.22], [sx, 0.68, 0.25], 0.05, 0.05, { tones: CANE });
+    rocker.beam([sx, 0.05, -0.22], [sx, 1.22, -0.42], 0.05, 0.05, { tones: CANE });
+    rocker.board(0.09, 0.03, 0.62, { x: sx * 1.04, y: 0.69, z: -0.02 }, { tones: CANE });
+  }
+  for (let k = 0; k < 5; k++)
+    rocker.board(0.54, 0.028, 0.095, { x: 0, y: 0.41 + (k === 0 ? 0.012 : 0), z: 0.23 - k * 0.108 }, { tones: CANE });
+  for (let k = 0; k < 5; k++)
+    rocker.beam([-0.19 + k * 0.095, 0.43, -0.25], [-0.19 + k * 0.095, 1.14, -0.4], 0.055, 0.02, { tones: CANE });
+  rocker.beam([-0.3, 1.17, -0.41], [0.3, 1.17, -0.41], 0.035, 0.11, { tones: CANE });
+  rocker.box(0.44, 0.07, 0.42, { x: 0, y: 0.46, z: 0.01 }, '#b8604a');
+  timber.take(rocker.geometry(), standing(-2.15, floor, 3.05, 0.25));
+  timber.trap([1.72, floor, 3.5], [0.62, 0.42, 0.62], 0.12);
+  timber.trap([1.78, floor + 0.44, 3.48], [0.62, 0.42, 0.62], -0.1, '#8b7a5e');
+  timber.egg([1.75, floor + 0.98, 3.42], [0.1, 0.17, 0.1], '#d9a23f', { detail: 1, turn: [0, 0.4, 1.3] });
+  timber.coil([1.62, floor + 0.88, 3.62], 0.17, ROPE, 2);
+  timber.net([1.25, floor + 0.97, 4.1], [2.95, floor + 0.97, 4.1], 0.72, [0, 0, 1]);
+  timber.line(
+    [
+      [2.78, floor, 2.6, 0.27],
+      [2.78, floor + 0.3, 2.6, 0.32],
+      [2.78, floor + 0.62, 2.6, 0.32],
+      [2.78, floor + 0.92, 2.6, 0.27],
+    ],
+    0.3,
+    '#7b6144',
+    10,
+  );
+  for (const y of [0.16, 0.72])
+    timber.ring([2.78, floor + y, 2.6], 0.305, 0.018, IRON, { count: 10, sides: 3, flat: true });
+  timber.ring([2.78, floor + 0.9, 2.6], 0.24, 0.03, '#4a5b60', { count: 10, sides: 3, flat: true });
+  timber.box(0.62, 0.34, 0.4, { x: 0.62 + 1.55, y: floor + 0.17, z: 2.45, ry: 0.06 }, '#d9ddd8');
+  timber.box(0.64, 0.09, 0.42, { x: 0.62 + 1.55, y: floor + 0.38, z: 2.45, ry: 0.06 }, '#b8503c');
+  timber.line(
+    [
+      [-0.98, floor + 0.05, 3.9],
+      [-1.18, floor + 1.4, 4.1, 0.011],
+      [-1.5, floor + 2.75, 4.9, 0.004],
+    ],
+    0.017,
+    '#4a3a2a',
+    4,
+  );
+  timber.line(
+    [
+      [-1.5, floor + 2.75, 4.9],
+      [-1.52, floor + 1.2, 5.0],
+    ],
+    0.0045,
+    '#cfcabb',
+    3,
+  );
+  timber.box(0.34, 0.3, 0.3, { x: -2.95, y: floor + 0.15, z: 2.5 }, '#a03f33');
+  timber.line(
+    [
+      [-2.95, floor + 0.3, 2.5],
+      [-2.95, floor + 0.4, 2.44],
+    ],
+    0.04,
+    IRON,
+    5,
+  );
+  // A ladder down into the water from the end of the porch.
+  for (const lz of [2.55, 3.0]) timber.beam([3.42, -0.5, lz], [3.46, floor + 0.55, lz], 0.05, 0.07);
+  for (let k = 0; k < 6; k++) timber.board(0.05, 0.05, 0.44, { x: 3.44, y: -0.25 + k * 0.29, z: 2.775 });
+  timber.moved(stands);
   yield 'porch';
 
   // The jetty: a run of boards on pairs of piles from the causeway's bank to the porch.
   const start = local(0, 4.3);
   const { s } = loop.nearest(start.x + 26, start.z + 6);
   const middle = loop.at(s);
-  const side = Math.sign((start.x - middle.x) * -middle.dz + (start.z - middle.z) * middle.dx);
-  const bank = loop.offset(s, side * 5.6);
+  const flank = Math.sign((start.x - middle.x) * -middle.dz + (start.z - middle.z) * middle.dx);
+  const bank = loop.offset(s, flank * 5.6);
   const long = Math.hypot(bank.x - start.x, bank.z - start.z);
   const [ux, uz] = [(bank.x - start.x) / long, (bank.z - start.z) / long];
   const yaw = Math.atan2(ux, uz);
-  const deck = WATER + floor - 0.1;
-  for (let d = 0.2, k = 0; d < long; d += 0.4, k++)
-    parts.box(1.45 + random() * 0.16, 0.08, 0.35, OLD_BOARDS[Math.floor(random() * 4)], {
-      x: start.x + ux * d,
-      y: deck - 0.02 + (k % 2) * 0.006,
-      z: start.z + uz * d,
-      ry: yaw + (random() - 0.5) * 0.05,
+  const deck = floor - 0.1;
+  const from = timber.triangles;
+  // It runs along +Z from the porch, with its right-hand side to -X.
+  for (let d = 0.02, k = 0; d < long; k++) {
+    const wide = 0.2 + random() * 0.05;
+    timber.board(1.5 + random() * 0.14, 0.05, wide, {
+      x: (random() - 0.5) * 0.06,
+      y: deck - 0.01 + (k % 3) * 0.004,
+      z: d + wide / 2,
+      ry: (random() - 0.5) * 0.035,
+      rz: (random() - 0.5) * 0.012,
     });
-  for (const edge of [-0.55, 0.55])
-    parts.beam(
-      { x: start.x - uz * edge, y: deck - 0.14, z: start.z + ux * edge },
-      { x: bank.x - uz * edge, y: deck - 0.14, z: bank.z + ux * edge },
-      0.14,
-      PILE,
-    );
+    d += wide + 0.022;
+  }
+  for (const edge of [-0.55, 0.55]) {
+    const joints = Math.ceil(long / 3.6);
+    for (let k = 0; k < joints; k++) {
+      const [a, b] = [(k * long) / joints, ((k + 1) * long) / joints + 0.12];
+      timber.beam([edge, deck - 0.12, a], [edge, deck - 0.12, Math.min(long, b)], 0.09, 0.17, { tones: HEAVY });
+    }
+  }
+  const jetty = localFrame(start.x, start.z, yaw);
+  const depthAt = (lx, lz) => {
+    const p = jetty(lx, lz);
+    return terrainHeight(p.x, p.z) - WATER - 0.4;
+  };
   // Every other pile on one side stands up over the boards, for tying up at and for pelicans.
   const posts = [];
-  for (let d = 2.4, k = 0; d < long - 1; d += 3.6, k++)
+  for (let d = 2.4, k = 0; d < long - 1; d += 3.6, k++) {
+    timber.beam([-0.95, deck - 0.27, d], [0.95, deck - 0.27, d], 0.11, 0.15, { tones: HEAVY });
     for (const edge of [-0.72, 0.72]) {
-      const [px, pz] = [start.x + ux * d - uz * edge, start.z + uz * d + ux * edge];
       const top = floor + (k % 2 && edge > 0 ? 0.75 : -0.1);
-      pile(parts, px, pz, top, 0.18, yaw);
-      if (top > floor) posts.push({ x: px, y: WATER + top, z: pz });
+      const [lx, tall] = [-edge * (top > floor ? 1.16 : 1.0), top > floor];
+      timber.pile(lx, d, depthAt(lx, d), tall ? top : deck - 0.05, tall ? 0.14 : 0.12, { lean: 0 });
+      if (!tall) continue;
+      // The place on top of it is in the world, as the jetty is.
+      posts.push({ ...jetty(lx, d), y: WATER + top });
+      // A line round it, and the end of it let down.
+      for (const y of [0.34, 0.4, 0.46])
+        timber.ring([lx, floor + y, d], 0.15, 0.02, ROPE, { count: 8, sides: 3, flat: true });
+      timber.line(
+        [
+          [lx - 0.14, floor + 0.36, d],
+          [lx - 0.2, floor + 0.05, d + 0.1],
+          [lx - 0.06, deck + 0.04, d + 0.3],
+        ],
+        0.018,
+        ROPE,
+        3,
+      );
     }
-  // A post with a lamp where it leaves the bank.
-  const post = { x: bank.x - ux * 0.6 - uz * 0.95, z: bank.z - uz * 0.6 + ux * 0.95 };
-  pile(parts, post.x, post.z, floor + 1.9, 0.14, yaw);
+    if (k % 2 === 0) timber.beam([-0.7, deck - 0.36, d + 0.09], [0.7, 0.12, d + 0.09], 0.04, 0.11, { tones: HEAVY });
+    else timber.beam([0.7, deck - 0.36, d + 0.09], [-0.7, 0.12, d + 0.09], 0.04, 0.11, { tones: HEAVY });
+  }
+  // Gear left along it: a trap, a coil of rope and a bucket, all to one side.
+  timber.trap([-0.44, deck + 0.02, long * 0.36], [0.56, 0.38, 0.56], 0.3);
+  timber.coil([-0.42, deck + 0.02, long * 0.36 + 0.78], 0.2);
+  timber.line(
+    [
+      [0.5, deck + 0.02, long * 0.62, 0.115],
+      [0.5, deck + 0.3, long * 0.62, 0.15],
+    ],
+    0.14,
+    '#6f8f9a',
+    9,
+  );
+  timber.ring([0.5, deck + 0.3, long * 0.62], 0.15, 0.014, '#b9bcb4', { count: 9, sides: 3, flat: true });
+  // A post with a lamp where it leaves the bank, on an arm with a brace under it.
+  const post = jetty(-0.95, long - 0.6);
+  timber.pile(-0.95, long - 0.6, depthAt(-0.95, long - 0.6), floor + 2.32, 0.085, { lean: 0 });
+  timber.moved(standing(start.x, WATER, start.z, yaw), from);
   yield 'jetty';
 
-  const mesh = parts.mesh();
+  const mesh = timber.mesh();
   group.add(mesh, imageOf(mesh));
   yield 'cabin';
 
-  // The lamps: a lantern hung under the porch's roof, one on the jetty's post, and the window.
-  const lit = new THREE.MeshLambertMaterial({ color: '#f1d9a0', emissive: '#ffb84a', emissiveIntensity: 0 });
-  const lamps = new PartsBuilder();
+  // The lamps: a lantern hung under the porch's roof, one on the jetty's post, and the windows.
+  const lit = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffb84a', emissiveIntensity: 0 });
   const hung = local(0, 3.75);
   const spots = [
     { ...hung, y: WATER + eave - 0.85 },
-    { ...post, y: WATER + floor + 2.05 },
+    { ...post, y: WATER + floor + 2.5 },
   ];
-  for (const { x, y, z } of spots) {
-    lamps.add(new THREE.CylinderGeometry(0.11, 0.13, 0.26, 6), '#ffffff', { x, y, z });
+  panes.moved(stands);
+  const caps = new Timber(random);
+  for (const [k, { x, y, z }] of spots.entries()) {
+    panes.line(
+      [
+        [x, y - 0.12, z, 0.085],
+        [x, y, z, 0.105],
+        [x, y + 0.12, z, 0.08],
+      ],
+      0.1,
+      '#f1d9a0',
+      8,
+    );
+    // Its foot, its hood and the wires of its guard.
+    caps.line(
+      [
+        [x, y - 0.2, z],
+        [x, y - 0.12, z, 0.12],
+      ],
+      0.13,
+      DARK,
+      8,
+    );
+    caps.line(
+      [
+        [x, y + 0.12, z, 0.15],
+        [x, y + 0.2, z, 0.1],
+        [x, y + 0.27, z, 0.035],
+      ],
+      0.1,
+      DARK,
+      8,
+    );
+    for (let j = 0; j < 4; j++) {
+      const a = j * 1.571 + 0.4;
+      const [c, d] = [Math.cos(a) * 0.125, Math.sin(a) * 0.125];
+      caps.line(
+        [
+          [x + c, y - 0.14, z + d],
+          [x + c, y + 0.14, z + d],
+        ],
+        0.009,
+        DARK,
+        3,
+      );
+    }
+    // The one on the porch hangs by its handle.
+    if (k === 0)
+      caps.line(
+        [
+          [x, y + 0.27, z],
+          [x, y + 0.52, z],
+        ],
+        0.012,
+        IRON,
+        3,
+      );
   }
-  lamps.box(0.72, 0.68, 0.09, '#ffffff', at(-1.35, floor + 1.35, front + 0.045));
-  const lights = new THREE.Mesh(lamps.geometry(), lit);
-  const caps = new PartsBuilder();
-  for (const { x, y, z } of spots) {
-    caps.add(new THREE.ConeGeometry(0.17, 0.12, 6), DARK, { x, y: y + 0.19, z });
-    caps.add(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 6), DARK, { x, y: y - 0.15, z });
-  }
-  caps.box(0.05, 0.75, 0.04, WOOD, at(-1.35, floor + 1.35, front + 0.1));
-  caps.box(0.78, 0.05, 0.04, WOOD, at(-1.35, floor + 1.35, front + 0.1));
-  group.add(caps.mesh({ castShadow: false }), lights);
+  const lights = new THREE.Mesh(panes.geometry(), lit);
+  const frames = caps.mesh();
+  frames.castShadow = false;
+  group.add(frames, lights);
   const glows = addGlows(group, spots);
 
   const house = { ...local(0, 1), halfX: 3.4, halfZ: 3.4, rotation: CABIN.rotation, radius: 0, tall: ridge };
   obstacles.push(house, { ax: start.x, az: start.z, bx: bank.x - ux * 0.5, bz: bank.z - uz * 0.5, radius: 0.85 });
   // An airboat tied up along the jetty, on the side without the tall posts, lifting a little on the water.
-  const moored = new THREE.Mesh(airboat(false), vertexColorMaterial);
+  const moored = new THREE.Mesh(airboat(false), smoothColorMaterial);
   const [bx, bz] = [start.x + ux * 9 + uz * 2.15, start.z + uz * 9 - ux * 2.15];
   moored.position.set(bx, WATER, bz);
   moored.rotation.y = yaw + Math.PI / 2;
   moored.castShadow = true;
-  const still = new THREE.Mesh(propeller(), vertexColorMaterial);
+  const still = new THREE.Mesh(propeller(), smoothColorMaterial);
   still.position.set(...PROPELLER_AT);
   still.rotation.x = 0.4;
   moored.add(still);
@@ -339,73 +683,587 @@ function addGlows(group, spots) {
 
 // --- Airboats -----------------------------------------------------------------------------------
 
-/** An airboat, facing +X with the water at its origin: a flat hull, a high seat and a big caged propeller behind it. */
+/** The sections of an airboat's hull, from its stern to its bow: [along, half its width at the bottom, the bottom's height, half its width at the rail, the rail's height]. */
+const HULL = [
+  [-2.55, 0.9, -0.13, 1.0, 0.4],
+  [0.2, 0.92, -0.13, 1.03, 0.4],
+  [1.45, 0.91, -0.1, 1.03, 0.41],
+  [2.2, 0.86, 0.1, 0.99, 0.46],
+  [2.78, 0.76, 0.42, 0.9, 0.56],
+];
+
+/** An airboat, facing +X with the water at its origin: a flat punt of a hull with a raked bow, a high seat on a frame of pipe, and an engine with a big caged propeller behind it. */
 export function airboat(driver) {
-  const p = new PartsBuilder({ bevel: 0.03 });
-  const hull = profile(
+  const random = createRandom(7511);
+  const t = new Timber(random);
+  const ALLOY = '#a5afad';
+  const PIPE = '#8f9998';
+  const SEAT = '#a85f45';
+  // The hull, in worn paint with a stripe along it and bare metal below, open inside down to its deck.
+  const coat = flaking('#4f8783', '#97a3a0', { gone: 0.3, fine: 1.9 });
+  for (let k = 0; k + 1 < HULL.length; k++) {
+    const [[xa, ba, la, wa, ha], [xb, bb, lb, wb, hb]] = [HULL[k], HULL[k + 1]];
+    const mid = (w, b, h, l, u) => [lerp(b, w, u), lerp(l, h, u)];
+    t.face(
+      [
+        [xa, la, -ba],
+        [xb, lb, -bb],
+        [xb, lb, bb],
+        [xa, la, ba],
+      ],
+      [0.3, -1, 0],
+      '#7d8784',
+    );
+    for (const sz of [-1, 1]) {
+      const rows = [0, 0.3, 0.66, 0.84, 1].map(u => [mid(wa, ba, ha, la, u), mid(wb, bb, hb, lb, u)]);
+      for (let r = 0; r + 1 < rows.length; r++) {
+        const [[pa, pb], [qa, qb]] = [rows[r], rows[r + 1]];
+        t.face(
+          [
+            [xa, pa[1], sz * pa[0]],
+            [xb, pb[1], sz * pb[0]],
+            [xb, qb[1], sz * qb[0]],
+            [xa, qa[1], sz * qa[0]],
+          ],
+          [0, -0.1, sz],
+          r === 0 ? '#8b9693' : r === 2 ? '#e2dac3' : coat,
+        );
+      }
+      t.face(
+        [
+          [xa, ha, sz * (wa - 0.05)],
+          [xb, hb, sz * (wb - 0.05)],
+          [xb, Math.max(0.12, lb + 0.05), sz * (wb - 0.07)],
+          [xa, 0.12, sz * (wa - 0.07)],
+        ],
+        [0, 0, -sz],
+        '#7c8b88',
+      );
+    }
+    if (k < 3)
+      t.face(
+        [
+          [xa, 0.12, -wa + 0.06],
+          [xb, 0.12 + (k > 1 ? 0.06 : 0), -wb + 0.06],
+          [xb, 0.12 + (k > 1 ? 0.06 : 0), wb - 0.06],
+          [xa, 0.12, wa - 0.06],
+        ],
+        [0, 1, 0],
+        '#97a19c',
+      );
+  }
+  const [bow, stern] = [HULL.at(-1), HULL[0]];
+  t.face(
     [
-      [-2.5, -0.12],
-      [1.7, -0.12],
-      [2.75, 0.42],
-      [2.7, 0.52],
-      [1.6, 0.34],
-      [-2.5, 0.34],
+      [2.2, 0.18, -0.93],
+      [2.2, 0.18, 0.93],
+      [bow[0], bow[4] - 0.03, bow[3] - 0.05],
+      [bow[0], bow[4] - 0.03, -bow[3] + 0.05],
     ],
-    2.05,
-  ).rotateY(Math.PI / 2);
-  p.add(hull, (_x, y) => (y > 0.33 ? '#8d9896' : '#5f8f8c'));
-  for (const side of [-1, 1]) p.box(4.2, 0.07, 0.09, '#dcd6c4', { x: -0.42, y: 0.37, z: side * 0.99 });
-  // The stand, two seats one before the other, and the engine behind them.
-  for (const [x, z] of [
-    [-0.75, -0.5],
-    [-0.75, 0.5],
-    [0.1, -0.5],
-    [0.1, 0.5],
+    [-0.4, 1, 0],
+    '#8f9a96',
+  );
+  t.face(
+    [
+      [bow[0], bow[2], -bow[1]],
+      [bow[0], bow[2], bow[1]],
+      [bow[0], bow[4], bow[3]],
+      [bow[0], bow[4], -bow[3]],
+    ],
+    [1, 0, 0],
+    coat,
+  );
+  t.face(
+    [
+      [stern[0], stern[2], -stern[1]],
+      [stern[0], stern[2], stern[1]],
+      [stern[0], stern[4], stern[3]],
+      [stern[0], stern[4], -stern[3]],
+    ],
+    [-1, 0, 0],
+    coat,
+  );
+  // A rail of pipe all round it, and rubber on its nose.
+  for (const sz of [-1, 1])
+    t.line(
+      HULL.map(([x, , , w, h]) => [x, h + 0.015, sz * w]),
+      0.034,
+      '#dcd6c4',
+      5,
+    );
+  t.line(
+    [
+      [bow[0] + 0.01, bow[4] + 0.01, -bow[3]],
+      [bow[0] + 0.01, bow[4] + 0.01, bow[3]],
+    ],
+    0.045,
+    '#3a3a37',
+    5,
+  );
+  t.line(
+    [
+      [stern[0], stern[4] + 0.015, -1],
+      [stern[0], stern[4] + 0.015, 1],
+    ],
+    0.034,
+    '#dcd6c4',
+    5,
+  );
+  // Strips on its deck to keep a foot from slipping.
+  for (let k = 0; k < 7; k++) t.box(0.05, 0.016, 1.5, { x: 0.25 + k * 0.22, y: 0.13, z: 0 }, '#6d7774');
+  // The stand: four legs of pipe leaning in, braced, with the driver's bench up on it, and a lower one before it.
+  for (const sz of [-1, 1]) {
+    t.line(
+      [
+        [-0.85, 0.12, sz * 0.6],
+        [-0.66, 1.26, sz * 0.5],
+      ],
+      0.028,
+      PIPE,
+      5,
+    );
+    t.line(
+      [
+        [0.2, 0.12, sz * 0.6],
+        [0.02, 1.26, sz * 0.5],
+      ],
+      0.028,
+      PIPE,
+      5,
+    );
+    t.line(
+      [
+        [-0.8, 0.42, sz * 0.575],
+        [0.14, 0.86, sz * 0.545],
+      ],
+      0.02,
+      PIPE,
+      4,
+    );
+    t.line(
+      [
+        [-0.66, 1.26, sz * 0.5],
+        [0.02, 1.26, sz * 0.5],
+      ],
+      0.028,
+      PIPE,
+      5,
+    );
+    t.line(
+      [
+        [0.72, 0.12, sz * 0.52],
+        [0.72, 0.62, sz * 0.5],
+        [0.52, 1.02, sz * 0.5],
+      ],
+      0.024,
+      PIPE,
+      5,
+    );
+    t.line(
+      [
+        [1.08, 0.12, sz * 0.52],
+        [1.08, 0.62, sz * 0.5],
+      ],
+      0.024,
+      PIPE,
+      5,
+    );
+    // Arms to the high seat.
+    t.line(
+      [
+        [-0.6, 1.3, sz * 0.57],
+        [-0.56, 1.62, sz * 0.58],
+        [-0.14, 1.62, sz * 0.58],
+        [-0.1, 1.32, sz * 0.57],
+      ],
+      0.02,
+      PIPE,
+      4,
+    );
+  }
+  for (const [x, y] of [
+    [-0.66, 1.26],
+    [0.02, 1.26],
+    [-0.8, 0.42],
+    [0.14, 0.42],
   ])
-    p.box(0.07, 0.95, 0.07, DARK, { x, y: 0.78, z });
-  p.box(1.0, 0.07, 1.15, DARK, { x: -0.33, y: 1.25 });
-  p.box(0.46, 0.1, 1.05, '#b5674a', { x: -0.35, y: 1.36 });
-  p.box(0.1, 0.55, 1.05, '#b5674a', { x: -0.62, y: 1.66, rz: 0.12 });
-  p.box(0.42, 0.1, 1.1, '#b5674a', { x: 0.85, y: 0.62 });
-  p.box(0.09, 0.4, 1.1, '#b5674a', { x: 0.62, y: 0.86, rz: 0.12 });
-  p.box(0.7, 0.55, 0.62, '#47494a', { x: -1.25, y: 1.12 });
-  p.box(0.8, 0.12, 0.85, '#6b6e6e', { x: -1.25, y: 1.42 });
-  p.box(0.12, 0.75, 0.12, DARK, { x: -1.3, y: 0.6, z: -0.3 });
-  p.box(0.12, 0.75, 0.12, DARK, { x: -1.3, y: 0.6, z: 0.3 });
-  // The cage: two rings and the bars between them.
-  for (const x of [-1.62, -2.12])
-    p.add(new THREE.TorusGeometry(1.02, 0.035, 3, 18), '#c9cfca', { x, y: 1.42, ry: Math.PI / 2 });
-  for (let k = 0; k < 9; k++) {
-    const a = (k / 9) * Math.PI * 2;
-    p.box(0.52, 0.035, 0.035, '#c9cfca', { x: -1.87, y: 1.42 + Math.sin(a) * 1.02, z: Math.cos(a) * 1.02 });
+    t.line(
+      [
+        [x, y, -0.55],
+        [x, y, 0.55],
+      ],
+      0.024,
+      PIPE,
+      4,
+    );
+  t.block({ x: -0.34, y: 1.36, z: 0 }, 0.52, 0.13, 1.06, out => out.copy(toneOf(SEAT)), random, { worn: 0.05 });
+  t.block({ x: -0.65, y: 1.7, z: 0, rz: 0.14 }, 0.12, 0.56, 1.04, out => out.copy(toneOf(SEAT)), random, {
+    worn: 0.05,
+  });
+  t.block({ x: 0.88, y: 0.68, z: 0 }, 0.46, 0.12, 1.12, out => out.copy(toneOf(SEAT)), random, { worn: 0.05 });
+  t.block({ x: 0.61, y: 0.95, z: 0, rz: 0.14 }, 0.1, 0.42, 1.1, out => out.copy(toneOf(SEAT)), random, { worn: 0.05 });
+  // The engine on its own stand: a block with finned cylinders lying out to either side, pipes from them, and the air filter on top.
+  for (const sz of [-1, 1]) {
+    t.line(
+      [
+        [-1.62, 0.12, sz * 0.5],
+        [-1.45, 1.05, sz * 0.26],
+      ],
+      0.03,
+      PIPE,
+      5,
+    );
+    t.line(
+      [
+        [-0.98, 0.12, sz * 0.5],
+        [-1.1, 1.05, sz * 0.26],
+      ],
+      0.03,
+      PIPE,
+      5,
+    );
+    t.line(
+      [
+        [-1.62, 0.12, sz * 0.5],
+        [-1.1, 1.05, sz * 0.26],
+      ],
+      0.02,
+      PIPE,
+      4,
+    );
+    for (const x of [-1.42, -1.18, -0.94])
+      for (let k = 0; k < 4; k++)
+        t.box(
+          0.19 - (k === 3 ? 0.05 : 0),
+          0.2,
+          0.035,
+          { x, y: 1.24, z: sz * (0.25 + k * 0.062) },
+          k % 2 ? '#8a8d8a' : '#6b6e6d',
+        );
+    t.line(
+      [
+        [-1.42, 1.12, sz * 0.42],
+        [-1.4, 0.98, sz * 0.52],
+        [-1.0, 0.94, sz * 0.54],
+        [-0.72, 0.9, sz * 0.52],
+      ],
+      0.042,
+      '#6e5647',
+      6,
+    );
+    t.line(
+      [
+        [-0.94, 1.12, sz * 0.42],
+        [-0.93, 0.96, sz * 0.52],
+      ],
+      0.036,
+      '#6e5647',
+      5,
+    );
   }
-  for (const turn of [0, Math.PI / 3, -Math.PI / 3])
-    p.box(0.03, 2.04, 0.03, '#c9cfca', { x: -2.14, y: 1.42, rx: turn });
-  for (const z of [-0.42, 0.42]) p.box(0.5, 1.5, 0.05, '#dcd6c4', { x: -2.5, y: 1.15, z });
+  t.block({ x: -1.2, y: 1.22, z: 0 }, 0.82, 0.42, 0.42, out => out.copy(toneOf('#4b4e4e')), random, { worn: 0.05 });
+  t.line(
+    [
+      [-1.62, 1.42, 0],
+      [-1.72, 1.42, 0, 0.14],
+      [-1.84, 1.42, 0, 0.07],
+    ],
+    0.13,
+    '#7c807e',
+    8,
+  );
+  t.line(
+    [
+      [-1.12, 1.42, 0, 0.1],
+      [-1.12, 1.5, 0, 0.19],
+      [-1.12, 1.6, 0, 0.19],
+      [-1.12, 1.63, 0, 0.12],
+    ],
+    0.1,
+    '#b9b2a0',
+    9,
+  );
+  t.block({ x: -0.34, y: 0.34, z: 0 }, 0.72, 0.36, 0.62, out => out.copy(toneOf('#a8402f')), random, { worn: 0.06 });
+  t.line(
+    [
+      [-0.34, 0.5, 0.12],
+      [-0.34, 0.58, 0.12],
+    ],
+    0.05,
+    IRON,
+    6,
+  );
+  // The cage: hoops one behind another, bars along it, and a web of wire over the back.
+  for (const [x, r, thick] of [
+    [-1.6, 1.05, 0.028],
+    [-1.95, 1.09, 0.02],
+    [-2.28, 1.05, 0.028],
+  ])
+    t.ring([x, 1.42, 0], r, thick, '#c5ccc7', { count: 20, sides: 4 });
+  const wire = toneOf('#aab3ae');
+  const strand = (p, q, wide = 0.008) => {
+    const side = [0, -(q[2] - p[2]), q[1] - p[1]];
+    const size = Math.hypot(...side) || 1;
+    const [oy, oz] = [(side[1] / size) * wide, (side[2] / size) * wide];
+    t.leaf(
+      [
+        [p[0], p[1] - oy, p[2] - oz],
+        [p[0], p[1] + oy, p[2] + oz],
+        [q[0], q[1] + oy, q[2] + oz],
+      ],
+      [-1, 0.3, 0],
+      wire,
+    );
+    t.leaf(
+      [
+        [p[0], p[1] - oy, p[2] - oz],
+        [q[0], q[1] + oy, q[2] + oz],
+        [q[0], q[1] - oy, q[2] - oz],
+      ],
+      [-1, 0.3, 0],
+      wire,
+    );
+  };
+  for (let k = 0; k < 16; k++) {
+    const [a, b] = [(k / 16) * Math.PI * 2, ((k + 1) / 16) * Math.PI * 2];
+    const at = (x, r, turn) => [x, 1.42 + Math.sin(turn) * r, Math.cos(turn) * r];
+    t.line([at(-1.6, 1.05, a), at(-1.95, 1.09, a), at(-2.28, 1.05, a)], 0.012, '#c5ccc7', 3);
+    strand(at(-2.29, 0.1, a), at(-2.29, 1.05, a));
+    for (const r of [0.3, 0.55, 0.8]) strand(at(-2.29, r, a), at(-2.29, r, b));
+  }
+  t.line(
+    [
+      [-2.28, 0.4, -0.75],
+      [-2.4, 0.4, -0.95],
+    ],
+    0.02,
+    PIPE,
+    4,
+  );
+  for (const sz of [-1, 1])
+    t.line(
+      [
+        [-2.28, 0.42, sz * 0.36],
+        [-2.3, 0.12, sz * 0.5],
+      ],
+      0.03,
+      PIPE,
+      5,
+    );
+  // Two tall rudders on a pipe between them.
+  const fin = flaking('#e4dcc6', '#8f9a96', { gone: 0.22, fine: 2.2, seed: 4 });
+  for (const sz of [-0.42, 0.42]) {
+    const outline = [
+      [-2.42, 0.42],
+      [-2.42, 2.28],
+      [-2.62, 2.42],
+      [-2.92, 2.3],
+      [-2.92, 0.55],
+      [-2.8, 0.42],
+    ];
+    for (const way of [-1, 1])
+      t.face(
+        outline.map(([x, y]) => [x, y, sz + way * 0.02]),
+        [0, 0, way],
+        fin,
+      );
+    outline.forEach(([x, y], k) => {
+      const [nx, ny] = outline[(k + 1) % outline.length];
+      t.face(
+        [
+          [x, y, sz - 0.02],
+          [nx, ny, sz - 0.02],
+          [nx, ny, sz + 0.02],
+          [x, y, sz + 0.02],
+        ],
+        [(x + nx) / 2 + 2.67, (y + ny) / 2 - 1.4, 0],
+        '#cfc7b0',
+      );
+    });
+    t.box(0.3, 0.16, 0.05, { x: -2.76, y: 2.08, z: sz }, '#d9762f');
+  }
+  for (const y of [0.75, 2.1])
+    t.line(
+      [
+        [-2.5, y, -0.5],
+        [-2.5, y, 0.5],
+      ],
+      0.022,
+      PIPE,
+      4,
+    );
   // A whip with a scrap of orange cloth, to be seen over the sawgrass.
-  p.box(0.025, 3.2, 0.025, DARK, { x: -0.9, y: 2.6, z: 0.72 });
-  p.box(0.42, 0.26, 0.02, '#d9762f', { x: -1.12, y: 4.05, z: 0.72 });
+  t.line(
+    [
+      [-0.9, 0.4, 0.96],
+      [-0.92, 2.4, 0.97, 0.011],
+      [-1.02, 4.25, 0.97, 0.005],
+    ],
+    0.015,
+    DARK,
+    3,
+  );
+  const cloth = toneOf('#d9762f');
+  t.leaf(
+    [
+      [-1.01, 4.2, 0.97],
+      [-1.0, 3.94, 0.97],
+      [-1.46, 4.0, 1.02],
+    ],
+    [0, 0.4, 1],
+    cloth,
+  );
+  t.leaf(
+    [
+      [-1.01, 4.2, 0.97],
+      [-1.46, 4.0, 1.02],
+      [-1.42, 4.13, 0.93],
+    ],
+    [0, 0.4, 1],
+    cloth,
+  );
+  // The rudder lever by the driver's left hand; an ice box, a line and a pole up forward.
+  t.line(
+    [
+      [0.08, 1.0, 0.4],
+      [0.06, 1.5, 0.41],
+      [0.12, 2.0, 0.4],
+    ],
+    0.018,
+    DARK,
+    5,
+  );
+  t.egg([0.12, 2.02, 0.4], [0.035, 0.05, 0.035], '#c2553f', { detail: 0 });
+  t.box(0.38, 0.3, 0.56, { x: 1.55, y: 0.3, z: -0.42 }, '#dfe1da');
+  t.box(0.4, 0.07, 0.58, { x: 1.55, y: 0.48, z: -0.42 }, '#4a7f8c');
+  t.coil([1.62, 0.15, 0.42], 0.19);
+  t.line(
+    [
+      [-0.6, 0.47, -0.92],
+      [2.3, 0.6, -0.86],
+    ],
+    0.02,
+    '#b59a6e',
+    4,
+  );
   if (driver) {
-    // Someone in a straw hat, one hand on the long rudder lever.
-    p.box(0.3, 0.6, 0.44, '#c8b98e', { x: -0.38, y: 1.72 });
-    p.box(0.52, 0.17, 0.4, '#5a6470', { x: -0.14, y: 1.46 });
-    for (const z of [-0.12, 0.12]) p.box(0.15, 0.5, 0.15, '#5a6470', { x: 0.13, y: 1.18, z });
-    p.box(0.26, 0.27, 0.25, '#c99872', { x: -0.36, y: 2.17 });
-    p.add(new THREE.CylinderGeometry(0.33, 0.35, 0.04, 9), '#dcc583', { x: -0.36, y: 2.31 });
-    p.add(new THREE.CylinderGeometry(0.16, 0.18, 0.16, 8), '#dcc583', { x: -0.36, y: 2.4 });
-    p.box(0.5, 0.11, 0.11, '#c8b98e', { x: -0.14, y: 1.84, z: 0.28, rz: -0.35 });
-    p.box(0.42, 0.11, 0.11, '#c8b98e', { x: -0.18, y: 1.72, z: -0.27, rz: -0.6 });
+    // Someone in a straw hat, one hand on the lever and one on the knee.
+    const [SHIRT, TROUSERS, SKIN, STRAW] = ['#c9b98f', '#56606c', '#b98a66', '#d9c284'];
+    t.egg([-0.4, 1.62, 0], [0.17, 0.2, 0.2], TROUSERS, { detail: 1 });
+    t.line(
+      [
+        [-0.42, 1.55, 0, 0.17],
+        [-0.44, 1.82, 0, 0.185],
+        [-0.42, 2.02, 0, 0.15],
+        [-0.41, 2.1, 0, 0.07],
+      ],
+      0.18,
+      SHIRT,
+      8,
+    );
+    for (const sz of [-1, 1]) {
+      t.line(
+        [
+          [-0.36, 1.52, sz * 0.11, 0.095],
+          [0.08, 1.53, sz * 0.14, 0.078],
+          [0.12, 1.1, sz * 0.15, 0.052],
+          [0.13, 0.92, sz * 0.15, 0.05],
+        ],
+        0.08,
+        TROUSERS,
+        6,
+      );
+      t.egg([0.2, 0.9, sz * 0.15], [0.14, 0.055, 0.06], '#4a3a2c', { detail: 1 });
+    }
+    t.box(0.34, 0.05, 0.7, { x: 0.2, y: 0.83, z: 0 }, ALLOY);
+    t.line(
+      [
+        [-0.42, 1.96, 0.17, 0.07],
+        [-0.3, 1.72, 0.3, 0.055],
+        [0.02, 1.86, 0.38, 0.042],
+      ],
+      0.05,
+      SHIRT,
+      6,
+    );
+    t.egg([0.09, 1.9, 0.39], [0.055, 0.05, 0.045], SKIN, { detail: 1 });
+    t.line(
+      [
+        [-0.42, 1.96, -0.17, 0.07],
+        [-0.36, 1.7, -0.27, 0.055],
+        [-0.04, 1.63, -0.2, 0.042],
+      ],
+      0.05,
+      SHIRT,
+      6,
+    );
+    t.egg([0.02, 1.62, -0.19], [0.055, 0.04, 0.045], SKIN, { detail: 1 });
+    t.egg([-0.38, 2.23, 0], [0.105, 0.135, 0.1], SKIN, { detail: 1 });
+    t.egg([-0.28, 2.21, 0], [0.03, 0.03, 0.022], SKIN, { detail: 0 });
+    t.line(
+      [
+        [-0.38, 2.3, 0, 0.3],
+        [-0.385, 2.315, 0, 0.31],
+        [-0.39, 2.35, 0, 0.135],
+        [-0.4, 2.45, 0, 0.115],
+        [-0.4, 2.47, 0, 0.05],
+      ],
+      0.1,
+      STRAW,
+      10,
+    );
+    t.line(
+      [
+        [-0.388, 2.345, 0, 0.143],
+        [-0.392, 2.38, 0, 0.137],
+      ],
+      0.14,
+      '#7a4a38',
+      10,
+    );
   }
-  p.box(0.05, 0.85, 0.05, DARK, { x: 0.1, y: 1.52, z: 0.4, rz: 0.1 });
-  return p.geometry();
+  return t.geometry();
 }
 
-/** Its propeller, turning about X at its own middle. */
+/** Its propeller, turning about X at its own middle: two blades of varnished wood, twisted and drawn out to pale tips. */
 export function propeller() {
-  const p = new PartsBuilder();
-  p.box(0.05, 1.85, 0.17, '#7a5638', { ry: 0.3 });
-  p.add(new THREE.CylinderGeometry(0.09, 0.09, 0.14, 7), DARK, { rz: Math.PI / 2 });
-  return p.geometry();
+  const t = new Timber(createRandom(7513));
+  for (const way of [-1, 1]) {
+    const rows = [
+      [0.06, 0.05, 1.0],
+      [0.26, 0.1, 0.85],
+      [0.58, 0.105, 0.5],
+      [0.82, 0.08, 0.36],
+      [0.95, 0.045, 0.3],
+    ].map(([y, half, twist]) => {
+      const [c, s] = [Math.cos(twist) * half, Math.sin(twist) * half];
+      return [
+        [s, way * y, way * c],
+        [-s, way * y, -way * c],
+      ];
+    });
+    for (let k = 0; k + 1 < rows.length; k++) {
+      const four = [rows[k][0], rows[k][1], rows[k + 1][1], rows[k + 1][0]];
+      const tone = k === 3 ? '#e3d2a6' : k % 2 ? '#7f5838' : '#8a6240';
+      for (const face of [1, -1])
+        t.face(
+          four.map(([x, y, z]) => [x + face * 0.012, y, z]),
+          [face, 0, 0],
+          tone,
+        );
+    }
+  }
+  t.line(
+    [
+      [-0.09, 0, 0],
+      [0.07, 0, 0],
+      [0.13, 0, 0, 0.03],
+    ],
+    0.085,
+    IRON,
+    8,
+  );
+  return t.geometry();
 }
 const PROPELLER_AT = [-1.87, 1.42, 0];
 
@@ -419,9 +1277,9 @@ export const AIRBOAT = { x: LAGOON.x, z: LAGOON.z, rx: 61, rz: 84, first: 25, re
  */
 export function addAirboat(group) {
   const { x, z, rx, rz, first, rest, speed: most } = AIRBOAT;
-  const boat = new THREE.Mesh(airboat(true), vertexColorMaterial);
+  const boat = new THREE.Mesh(airboat(true), smoothColorMaterial);
   boat.castShadow = true;
-  const blades = new THREE.Mesh(propeller(), vertexColorMaterial);
+  const blades = new THREE.Mesh(propeller(), smoothColorMaterial);
   blades.position.set(...PROPELLER_AT);
   boat.add(blades);
   const image = imageOf(boat);
@@ -485,15 +1343,19 @@ export function addAirboat(group) {
 /** On top of the shell mound, under its oak: a plank bench looking out over all of the swamp. */
 export function buildBench(group, obstacles) {
   const [x, z] = BENCH;
-  const p = new PartsBuilder({ bevel: 0.03 });
-  const { at } = framer({ x, z, rotation: Math.PI / 2 });
-  p.box(1.9, 0.09, 0.42, '#9a8b74', at(0, 0.5, 0));
-  p.box(1.9, 0.3, 0.07, '#8d7f6a', at(0, 0.88, -0.24, { rx: -0.12 }));
+  const t = new Timber(createRandom(7521));
+  // Three planks to sit on and two to lean against, bolted to legs cut from old piles.
+  for (let k = 0; k < 3; k++)
+    t.board(1.92 + (k % 2) * 0.05, 0.055, 0.135, { x: (k - 1) * 0.015, y: 0.5, z: 0.15 - k * 0.15, rx: -0.02 });
+  for (let k = 0; k < 2; k++)
+    t.board(1.94, 0.135, 0.045, { x: 0.01 * k, y: 0.76 + k * 0.17, z: -0.265 - k * 0.028, rx: -0.16 });
   for (const side of [-0.72, 0.72]) {
-    p.box(0.12, 0.7, 0.36, PILE, at(side, 0.12, 0));
-    p.box(0.1, 0.62, 0.08, PILE, at(side, 0.75, -0.22, { rx: -0.12 }));
+    t.board(0.15, 0.72, 0.17, { x: side, y: 0.1, z: 0.09 }, { tones: HEAVY });
+    t.beam([side, -0.24, -0.16], [side, 1.0, -0.33], 0.12, 0.075, { tones: HEAVY });
+    t.board(0.1, 0.09, 0.5, { x: side, y: 0.43, z: -0.02 }, { tones: HEAVY });
+    for (const z of [0.15, 0, -0.15]) t.box(0.03, 0.012, 0.03, { x: side, y: 0.532, z }, IRON);
   }
-  group.add(p.mesh());
+  group.add(t.mesh(standing(x, terrainHeight(x, z), z, Math.PI / 2)));
   obstacles.push({ x, z, radius: 0.9 });
 }
 const BENCH = [478, 2609];
@@ -502,99 +1364,101 @@ const BENCH = [478, 2609];
 
 export const PICKUP = { x: 955, z: 2794, rotation: 0.95 };
 
+/** A part of the farm's pickup as it is after forty years in a swamp: its paint chalky where there is any left, rust from its edges and its foot up, and its glass dark with mud. */
+function rusted(node) {
+  const geometry = node.geometry.clone();
+  const { position, color, normal } = geometry.attributes;
+  const { base, shade } = node;
+  const [coat, chalk, red, brown, slime] = ['#6f9c96', '#9db5aa', '#a2603c', '#6d412c', '#59603a'].map(toneOf);
+  const [out, was, leaf] = [new THREE.Color(), new THREE.Color(), toneOf('#69713f')];
+  const [green, trim] = [toneOf('#6b8a5a'), toneOf('#4a5a40')];
+  for (let i = 0; i < position.count; i++) {
+    was.setRGB(base[i * 3], base[i * 3 + 1], base[i * 3 + 2]);
+    const [px, py, pz] = [position.getX(i), position.getY(i), position.getZ(i)];
+    const broad = valueNoise(px * 1.9 + pz * 1.3 + 4, py * 2.3 + pz * 0.9, 8391);
+    const fine = valueNoise(px * 6.1 + py * 3, pz * 5.3 + py * 4, 8393);
+    const near = c => Math.abs(c.r - was.r) + Math.abs(c.g - was.g) + Math.abs(c.b - was.b) < 0.02;
+    if (near(green) || near(trim)) {
+      out.copy(coat).lerp(chalk, smoothstep(normal.getY(i), 0.2, 0.9) * 0.6);
+      // Most of it has gone low down, where the water stands at times, and along the tops where leaves have lain.
+      const eaten = broad * 0.62 + fine * 0.35 + (1 - smoothstep(py, 0.45, 1.05)) * 0.3;
+      out.lerp(red, smoothstep(eaten, 0.44, 0.62) * 0.92).lerp(brown, smoothstep(eaten, 0.64, 0.9) * 0.85);
+    } else {
+      // Whatever was bright is dull and brown, and whatever was dark has earth on it.
+      const bright = (was.r + was.g + was.b) / 3;
+      out
+        .copy(was)
+        .multiplyScalar(0.62)
+        .lerp(bright > 0.3 ? red : brown, bright > 0.3 ? 0.45 + broad * 0.35 : 0.22);
+    }
+    out
+      .lerp(slime, (1 - smoothstep(py, 0.25, 0.75)) * 0.55)
+      .lerp(leaf, smoothstep(normal.getY(i), 0.75, 1) * smoothstep(fine, 0.5, 0.8) * 0.55);
+    out.multiplyScalar(shade[i]).toArray(color.array, i * 3);
+  }
+  return geometry;
+}
+
 /** A pickup from long ago, its nose down in the water, rusted through its paint, with ferns, moss and a young tree growing out of it. */
 export function* pickupSlices(group, obstacles) {
   const { x, z, rotation } = PICKUP;
   const random = createRandom(7531);
-  const p = new PartsBuilder({ bevel: 0.07 });
-  const paint = (px, py, pz) => {
-    const worn = Math.abs(Math.sin(px * 7.3 + py * 11.1 + pz * 5.7) * 43.7) % 1;
-    return worn < 0.36 ? '#93583d' : worn < 0.48 ? '#7b4a35' : '#6f9a94';
-  };
-  // Built facing +X. The bonnet, its round nose and wings, the cab, and the bed behind it.
-  p.box(1.35, 0.62, 1.1, paint, { x: 1.25, y: 1.0 });
-  p.box(0.3, 0.5, 0.95, paint, { x: 1.98, y: 0.95 });
-  p.box(0.08, 0.3, 0.72, '#4a4038', { x: 2.13, y: 0.95 });
-  for (const side of [-1, 1]) {
-    p.add(new THREE.CylinderGeometry(0.56, 0.56, 0.42, 9, 1, false, 0, Math.PI), paint, {
-      x: 1.5,
-      y: 0.62,
-      z: side * 0.76,
-      rx: Math.PI / 2,
-      ry: 0,
-      rz: 0,
-    });
-    p.add(new THREE.CylinderGeometry(0.15, 0.15, 0.14, 8), '#cfc9b4', {
-      x: 2.02,
-      y: 1.05,
-      z: side * 0.62,
-      rz: Math.PI / 2,
-    });
-    p.box(0.95, 0.42, 0.34, paint, { x: -1.45, y: 0.82, z: side * 0.83 });
-    p.add(new THREE.CylinderGeometry(0.4, 0.4, 0.24, 9), '#2f2c29', {
-      x: -1.45,
-      y: 0.42,
-      z: side * 0.8,
-      rx: Math.PI / 2,
-    });
-    p.box(1.15, 0.09, 0.3, '#7b4a35', { x: 0.05, y: 0.55, z: side * 0.82 });
+  const t = new Timber(random);
+  const image = new Timber(random);
+  // It is the farm's own pickup, from years ago: the same shape, its paint gone and its colours with it.
+  const old = model('farmpickup');
+  if (old) {
+    for (const [into, nodes] of [
+      [t, old.parts.filter(node => !/cargo|lamp/.test(node.name))],
+      [image, old.far],
+    ])
+      for (const node of nodes)
+        into.take(rusted(node), new THREE.Matrix4().makeRotationY(-Math.PI / 2).multiply(node.modelMatrix));
   }
-  p.box(1.2, 0.68, 1.38, paint, { x: 0.1, y: 1.0 });
-  // The cab's top: posts and a roof, with nothing left in the windows.
-  for (const px of [-0.42, 0.52])
-    for (const side of [-1, 1])
-      p.box(0.1, 0.6, 0.1, paint, { x: px, y: 1.6, z: side * 0.6, rz: px > 0 ? 0.18 : -0.06 });
-  p.box(1.1, 0.13, 1.36, paint, { x: 0.02, y: 1.93 });
-  p.box(0.06, 0.5, 1.15, '#38342f', { x: -0.3, y: 1.35 });
-  for (const side of [-1, 1]) p.box(1.75, 0.46, 0.09, paint, { x: -1.5, y: 1.12, z: side * 0.65 });
-  p.box(0.09, 0.46, 1.3, paint, { x: -0.63, y: 1.12 });
-  p.box(1.75, 0.09, 1.3, '#5b4332', { x: -1.5, y: 0.9 });
-  p.box(0.08, 0.42, 1.25, paint, { x: -2.62, y: 0.86, rz: 1.2 });
   yield 'pickup';
-  // What has made itself at home: earth and ferns in the bed and on the bonnet, moss, and a sapling.
-  p.box(1.5, 0.16, 1.1, '#54502f', { x: -1.5, y: 1.0 });
-  const fern = (fx, fy, fz, size) => {
-    for (let k = 0; k < 7; k++) {
-      const [a, up] = [k * 0.9 + fx, 0.75 + (k % 2) * 0.35];
-      const leaf = bothSides(
-        prism([
-          [0, 0, 0],
-          [size * 0.55, size * 0.12, -size * 0.13],
-          [size * 0.55, size * 0.12, size * 0.13],
-          [size * 0.55, size * 0.12, size * 0.13],
-          [size * 0.55, size * 0.12, -size * 0.13],
-          [size, -size * 0.12, 0],
-        ]),
-      );
-      p.add(leaf, k % 2 ? '#6f8a45' : '#5d7a3c', { x: fx, y: fy, z: fz, ry: a, rz: up });
-    }
-  };
+  // What has made itself at home: leaves and earth in the bed and ferns growing out of them, moss over its roof and its
+  // bonnet, and a young tree up through the middle of it all.
+  const [EARTH, MOSS] = [['#6b5b3c', '#54502f', '#7d6a45'], ['#7f8f45', '#6d7f3c', '#90a052', '#55682f'].map(toneOf)];
+  for (let k = 0; k < 9; k++) {
+    const [ex, ez] = [-0.75 - (k % 3) * 0.68, (Math.floor(k / 3) - 1) * 0.5];
+    t.egg([ex + (random() - 0.5) * 0.2, 0.92, ez], [0.44, 0.13 + random() * 0.09, 0.34], EARTH[k % 3], {
+      detail: 1,
+      lumps: 0.3,
+      seed: k,
+    });
+  }
+  const FERN = ['#6f9040', '#5b7d38', '#87a24a', '#40602c'].map(toneOf);
   for (const [fx, fy, fz, size] of [
-    [-1.1, 1.05, 0.35, 0.8],
-    [-1.9, 1.05, -0.3, 0.9],
-    [-1.15, 1.05, -0.4, 0.65],
-    [0.9, 1.3, 0.3, 0.6],
-    [0.1, 1.05, -0.1, 0.7],
-    [-2.2, 1.05, 0.42, 0.6],
+    [-0.75, 1.0, 0.42, 0.85],
+    [-1.75, 1.02, -0.42, 0.95],
+    [-0.8, 1.0, -0.45, 0.7],
+    [-2.2, 1.0, 0.4, 0.75],
+    [-1.5, 1.05, 0.5, 0.6],
+    [1.0, 1.12, 0.62, 0.5],
+    [0.62, 1.12, -0.5, 0.55],
   ])
-    fern(fx, fy, fz, size);
-  p.box(0.8, 0.05, 0.75, '#7e8a4c', { x: -0.05, y: 2.0, z: 0.1, ry: 0.3 });
-  p.box(0.7, 0.05, 0.6, '#7e8a4c', { x: 1.2, y: 1.32, z: -0.15, ry: -0.2 });
-  for (let k = 0; k < 9; k++)
-    addMoss(p, -0.45 + random() * 1.0, 1.9, (k % 2 ? 1 : -1) * 0.68, 0.35 + random() * 0.5, 0.09, random() * 0.6);
-  addLimb(p, [-1.6, 0.9, 0.05], [-1.75, 3.3, 0.2], 0.09, BARK);
-  addLimb(p, [-1.75, 3.0, 0.2], [-2.2, 3.9, -0.2], 0.05, BARK);
-  for (const [r, sx, sy, sz] of [
-    [1.0, -1.7, 4.3, 0.3],
-    [0.85, -2.3, 3.8, -0.3],
-    [0.75, -1.1, 3.7, 0.7],
-  ])
-    addSpray(p, r, '#6e8347', { x: sx, y: sy, z: sz });
-  const mesh = p.mesh();
+    t.fern([fx, fy, fz], size, random, { tone: FERN, count: 8, pairs: 5 });
+  t.drape([0.35, 1.74, 0.72], [-0.42, 1.74, 0.72], [0, 0, 1], {
+    back: 0.75,
+    hang: 0.42,
+    random,
+    tone: MOSS,
+    step: 0.2,
+  });
+  t.drape([-0.42, 1.74, -0.7], [0.3, 1.74, -0.7], [0, 0, -1], { back: 0.6, hang: 0.3, random, tone: MOSS, step: 0.22 });
+  t.drape([1.9, 1.12, 0.35], [1.98, 1.08, -0.62], [1, 0, 0], { back: 0.75, hang: 0.24, random, tone: MOSS, step: 0.2 });
+  t.drape([-0.6, 1.27, 0.92], [-1.9, 1.27, 0.92], [0, 0, 1], { back: 0.16, hang: 0.34, random, tone: MOSS, step: 0.2 });
+  const sapling = youngTree(3.5);
+  for (const into of [t, image])
+    into.take(sapling, new THREE.Matrix4().makeRotationZ(0.16).setPosition(-1.45, 0.9, 0.02));
+  const mesh = t.mesh();
   // Nose down, and over on one side.
   mesh.position.set(x, terrainHeight(x, z) - 0.28, z);
   mesh.rotation.set(0.09, rotation, -0.13, 'YXZ');
-  group.add(mesh, imageOf(mesh));
+  const below = new THREE.Mesh(image.geometry());
+  below.position.copy(mesh.position);
+  below.rotation.copy(mesh.rotation);
+  group.add(mesh, imageOf(below));
   const at = localFrame(x, z, rotation);
   const [a, b] = [at(-1.9, 0), at(1.5, 0)];
   obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 1.15 });
@@ -605,112 +1469,136 @@ export function* pickupSlices(group, obstacles) {
 
 export const BOAT_TREE = { x: 724, z: 2434 };
 
+/** The skiff's sections from stern to bow: [along, half its width at the rail, at its bottom, the height of its rail, of its bottom]. */
+const SKIFF = [
+  [-2.15, 0.62, 0.46, 0.6, 0.03],
+  [-1.2, 0.8, 0.58, 0.55, 0.0],
+  [-0.1, 0.86, 0.6, 0.54, 0.0],
+  [0.9, 0.74, 0.46, 0.6, 0.04],
+  [1.75, 0.42, 0.22, 0.72, 0.14],
+  [2.4, 0.03, 0.02, 0.92, 0.3],
+];
+
+/** A flat-bottomed skiff facing +X, its bottom at the origin: three lapped strakes to a side, their paint flaking, ribs and thwarts inside, and one oar still in it. */
+function skiff() {
+  const t = new Timber(createRandom(7545));
+  const [coat, top, bare] = [
+    flaking('#ddd6c0', '#8d8172', { gone: 0.34, fine: 2.3 }),
+    flaking('#5b9793', '#8d8172', { gone: 0.36, fine: 2.3 }),
+    flaking('#a49a86', '#7c705f', { gone: 0.5 }),
+  ];
+  const LAPS = 3;
+  for (let k = 0; k + 1 < SKIFF.length; k++) {
+    const [a, b] = [SKIFF[k], SKIFF[k + 1]];
+    for (const side of [-1, 1]) {
+      const at = ([x, w, l, h, d], u, off) => [x, lerp(d, h, u), side * (lerp(l, w, u ** 0.85) + off)];
+      for (let r = 0; r < LAPS; r++) {
+        const [u0, u1] = [r / LAPS, (r + 1) / LAPS];
+        // Each strake stands out over the one below it at its foot.
+        t.face(
+          [at(a, u0, 0.03), at(b, u0, 0.03), at(b, u1, 0.008), at(a, u1, 0.008)],
+          [0, -0.1, side],
+          r === 2 ? top : coat,
+        );
+        t.face([at(a, u0, 0.03), at(b, u0, 0.03), at(b, u0, 0.0), at(a, u0, 0.0)], [0, -1, 0], '#6f7d7a');
+      }
+      t.face([at(a, 0, -0.02), at(b, 0, -0.02), at(b, 1, -0.02), at(a, 1, -0.02)], [0, 0.2, -side], bare);
+      // Its rail, along the top.
+      t.beam(at(a, 1, 0.0), at(b, 1, 0.0), 0.075, 0.05, { tones: ['#e6ddc6', '#d6ccb3', '#c3b89f'] });
+      if (k > 0 && k < 5) t.beam(at(a, 0.04, -0.035), at(a, 0.96, -0.035), 0.05, 0.03, { tones: HEAVY });
+    }
+    const [[xa, , la, , da], [xb, , lb, , db]] = [a, b];
+    t.face(
+      [
+        [xa, da, -la - 0.03],
+        [xb, db, -lb - 0.03],
+        [xb, db, lb + 0.03],
+        [xa, da, la + 0.03],
+      ],
+      [0, -1, 0],
+      coat,
+    );
+    t.face(
+      [
+        [xa, da + 0.02, -la],
+        [xb, db + 0.02, -lb],
+        [xb, db + 0.02, lb],
+        [xa, da + 0.02, la],
+      ],
+      [0, 1, 0],
+      bare,
+    );
+  }
+  const [x, w, l, h, d] = SKIFF[0];
+  for (const way of [-1, 1])
+    t.face(
+      [
+        [x + way * 0.02, d, -l],
+        [x + way * 0.02, d, l],
+        [x + way * 0.02, h + 0.03, w],
+        [x + way * 0.02, h + 0.03, -w],
+      ],
+      [way, 0, 0],
+      way < 0 ? coat : bare,
+    );
+  t.board(0.05, 0.05, w * 2 + 0.06, { x, y: h + 0.04, z: 0 });
+  for (const [along, wide] of [
+    [-1.75, 1.3],
+    [-0.45, 1.6],
+    [0.75, 1.42],
+  ])
+    t.board(0.26, 0.04, wide, { x: along, y: 0.4, z: 0 });
+  // Rowlocks, an oar across the thwarts, and a rope's end over the bow.
+  for (const side of [-1, 1])
+    t.line(
+      [
+        [0.0, 0.55, side * 0.86],
+        [0.0, 0.68, side * 0.88],
+      ],
+      0.02,
+      IRON,
+      4,
+    );
+  t.line(
+    [
+      [-1.9, 0.47, 0.36],
+      [0.95, 0.47, 0.14],
+    ],
+    0.026,
+    '#b59a6e',
+    5,
+  );
+  t.board(0.62, 0.022, 0.15, { x: 1.22, y: 0.475, z: 0.12, ry: 0.08 }, { tones: ['#b59a6e', '#a58c62'] });
+  t.line(
+    [
+      [2.25, 0.85, 0.03],
+      [2.5, 0.8, 0.1],
+      [2.52, 0.2, 0.14],
+      [2.46, -0.7, 0.1],
+    ],
+    0.02,
+    ROPE,
+    4,
+  );
+  return t.geometry();
+}
+
 /** An old skiff wedged in the fork of a big leaning oak, high over the shallows, where a flood once left it. */
 export function* boatTreeSlices(group, obstacles) {
   const { x, z } = BOAT_TREE;
-  const p = new PartsBuilder();
-  const random = createRandom(7541);
-  const OAK = '#776b5d';
-  p.add(
-    trunkGeometry(
-      [
-        [-1, 1.25, 0.22],
-        [0.5, 1.0, 0.16],
-        [2.2, 0.72, 0.06, 0.1],
-        [3.4, 0.74, 0, 0.15],
-      ],
-      9,
-    ),
-    OAK,
-  );
-  // Two great limbs, one to each side, and what grows from them.
-  const limbs = [
-    [[0.3, 3.0, 0], [2.7, 5.2, 0.5], 0.5],
-    [[2.6, 5.1, 0.5], [3.7, 8.6, 1.3], 0.33],
-    [[2.6, 5.1, 0.5], [5.4, 6.4, -1.0], 0.24],
-    [[-0.1, 3.0, 0], [-2.3, 5.4, -0.5], 0.48],
-    [[-2.2, 5.3, -0.5], [-2.7, 9.0, -1.0], 0.3],
-    [[-2.2, 5.3, -0.5], [-5.0, 7.0, 0.8], 0.24],
-    [[0.1, 3.1, -0.2], [0.5, 5.2, -2.7], 0.34],
-    [[0.5, 5.1, -2.6], [0.9, 8.4, -3.7], 0.22],
-  ];
-  for (const [from, to, thick] of limbs) addLimb(p, from, to, thick, OAK, 5);
-  for (const [r, sx, sy, sz] of [
-    [2.5, 3.9, 9.2, 1.3],
-    [2.2, 5.9, 7.1, -1.1],
-    [2.6, -2.8, 9.6, -1.0],
-    [2.3, -5.4, 7.6, 0.9],
-    [2.4, 1.0, 9.0, -3.9],
-    [2.3, 0.6, 10.6, -0.8],
-    [1.8, 2.2, 8.4, 3.0],
-    [1.7, -1.4, 8.3, 2.6],
-  ]) {
-    addSpray(p, r, random() < 0.5 ? '#667a41' : '#728549', { x: sx, y: sy, z: sz });
-    for (let k = 0; k < 4; k++) {
-      const a = random() * 6.3;
-      addMoss(
-        p,
-        sx + Math.cos(a) * r * 0.7,
-        sy - 0.2,
-        sz + Math.sin(a) * r * 0.7,
-        1 + random() * 2,
-        0.17,
-        random() * 3,
-      );
-    }
-  }
+  const t = new Timber(createRandom(7543));
+  t.take(yield* boatOakSlices(), new THREE.Matrix4());
   yield 'tree';
   // The skiff, lying in the fork across the limbs with its bow a little down.
-  const skiff = new THREE.Matrix4().compose(
-    new THREE.Vector3(0.15, 4.15, 0.35),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0.5, 0.13, 'YXZ')),
-    new THREE.Vector3(1, 1, 1),
+  t.take(
+    skiff(),
+    new THREE.Matrix4().compose(
+      new THREE.Vector3(0.15, 4.2, 0.35),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0.5, 0.13, 'YXZ')),
+      new THREE.Vector3(1, 1, 1),
+    ),
   );
-  const [HULL, GUNWALE] = ['#8fc0c4', '#f3ecda'];
-  const inside = [];
-  const outside = [];
-  // Its sections from stern to bow: [along, half its width at the top, at the bottom, the height of its rim].
-  const sections = [
-    [-2.1, 0.62, 0.45, 0.62],
-    [-1.0, 0.82, 0.58, 0.58],
-    [0.4, 0.8, 0.52, 0.6],
-    [1.6, 0.48, 0.26, 0.72],
-    [2.35, 0.03, 0.02, 0.92],
-  ];
-  for (let k = 0; k + 1 < sections.length; k++) {
-    const [[sa, ta, ba, ha], [sb, tb, bb, hb]] = [sections[k], sections[k + 1]];
-    const low = k > 1 ? 0.12 : 0;
-    const quad = (a, b, c, d) => outside.push(a, b, c, a, c, d);
-    for (const side of [-1, 1]) {
-      const face = [
-        [sa, 0, side * ba],
-        [sb, low, side * bb],
-        [sb, hb, side * tb],
-        [sa, ha, side * ta],
-      ];
-      quad(...(side > 0 ? face : face.toReversed()));
-    }
-    quad([sa, 0, -ba], [sb, low, -bb], [sb, low, bb], [sa, 0, ba]);
-    for (const side of [-1, 1]) inside.push({ from: [sa, ha, side * ta], to: [sb, hb, side * tb] });
-  }
-  outside.push(
-    [-2.1, 0, -0.45],
-    [-2.1, 0, 0.45],
-    [-2.1, 0.62, 0.62],
-    [-2.1, 0, -0.45],
-    [-2.1, 0.62, 0.62],
-    [-2.1, 0.62, -0.62],
-  );
-  const worn = (px, py, pz) => (Math.abs(Math.sin(px * 9.1 + py * 5.3 + pz * 7.7) * 91.7) % 1 < 0.3 ? '#8d8172' : HULL);
-  p.add(bothSides(prism(outside)), worn, skiff);
-  const boat = new PartsBuilder();
-  for (const { from, to } of inside)
-    boat.beam({ x: from[0], y: from[1], z: from[2] }, { x: to[0], y: to[1], z: to[2] }, 0.09, GUNWALE, 0.07);
-  for (const along of [-1.2, 0.3]) boat.box(0.28, 0.06, 1.5, '#a08c6c', { x: along, y: 0.42 });
-  boat.box(2.6, 0.05, 0.08, '#b39b74', { x: -0.2, y: 0.66, z: 0.35, ry: 0.12 });
-  boat.box(0.55, 0.04, 0.17, '#b39b74', { x: 1.3, y: 0.66, z: 0.2, ry: 0.12 });
-  p.add(boat.geometry(), GUNWALE, skiff);
-  const mesh = p.mesh();
+  const mesh = t.mesh();
   mesh.position.set(x, terrainHeight(x, z), z);
   mesh.rotation.y = -0.5;
   group.add(mesh, imageOf(mesh));
@@ -721,87 +1609,52 @@ export function* boatTreeSlices(group, obstacles) {
 
 export const GIANT = { x: 703, z: 2546 };
 
+/** The hollow in the giant's foot, looking along +X from between two of its buttresses: a tall dark cleft, with a lip of new wood grown round it. */
+function hollow(t) {
+  // [how high, how far out from the middle of the trunk, half as wide].
+  const cleft = [
+    [-0.5, 2.62, 1.0],
+    [0.3, 2.56, 0.94],
+    [0.9, 2.34, 0.82],
+    [1.6, 2.1, 0.64],
+    [2.3, 1.93, 0.43],
+    [2.8, 1.83, 0.22],
+    [3.05, 1.78, 0.04],
+  ];
+  // Quite dark, and paler low down where some light gets in.
+  const [black, earth] = [toneOf('#17130f'), toneOf('#40352a')];
+  const inside = (out, _x, y) => out.copy(black).lerp(earth, (1 - smoothstep(y, 0, 1)) * 0.6);
+  for (let k = 0; k + 1 < cleft.length; k++) {
+    const [[y, x, w], [ny, nx, nw]] = [cleft[k], cleft[k + 1]];
+    t.face(
+      [
+        [x, y, -w],
+        [x, y, w],
+        [nx, ny, nw],
+        [nx, ny, -nw],
+      ],
+      [1, 0, 0],
+      inside,
+    );
+  }
+  const [bark, fresh] = [toneOf('#84745f'), toneOf('#b9a98f')];
+  const rim = side => cleft.slice(1).map(([y, x, w], k) => [x + 0.02, y, side * w, k ? 0.13 : 0.16]);
+  t.tube([...rim(1), ...rim(-1).reverse()], 6, (out, _x, y, _z, normal) =>
+    out
+      .copy(bark)
+      .lerp(fresh, smoothstep(normal[0], 0.2, 0.9))
+      .multiplyScalar(0.55 + 0.45 * smoothstep(y, 0.2, 1.4)),
+  );
+}
+
 /** The oldest tree in the swamp, seven metres round its foot, with a hollow a child could stand in, and its top long gone in some storm. */
 export function* giantSlices(group, obstacles) {
   const { x, z } = GIANT;
-  const random = createRandom(7551);
-  const p = new PartsBuilder();
-  const bark = (px, py, pz) => {
-    if (py < 0.75) return '#57504a';
-    // Long pale streaks down it.
-    const streak = Math.sin(Math.atan2(pz, px) * 9 + py * 0.15);
-    return streak > 0.45 ? '#a39d93' : streak < -0.5 ? '#7a746b' : BARK;
-  };
-  const rings = [
-    [-1, 3.3, 0.24],
-    [0.7, 3.2, 0.24],
-    [2.2, 2.35, 0.22, 0.05],
-    [4.5, 1.65, 0.14, 0.12],
-    [9, 1.28, 0.06, 0.3],
-    [16, 1.02, 0.03, 0.45],
-    [23.5, 0.7, 0, 0.9],
-  ];
-  p.add(trunkGeometry(rings, 18), bark);
-  // Its broken top.
-  p.add(new THREE.ConeGeometry(0.72, 1.9, 5), BARK, { x: 1.0, y: 24.2, rz: 0.12 });
-  // The hollow, facing the track: a dark tall arch set into its foot.
-  const hollow = new THREE.Shape();
-  hollow.moveTo(-0.75, 0);
-  hollow.quadraticCurveTo(-0.7, 1.9, 0, 3.1);
-  hollow.quadraticCurveTo(0.7, 1.9, 0.75, 0);
-  const mouth = new THREE.ShapeGeometry(hollow, 5);
-  p.add(mouth, '#1d1a17', { x: 2.72, y: 0, z: 0, ry: Math.PI / 2, rx: -0.24 });
-  p.add(mouth, '#6b645a', { x: 2.66, y: -0.05, z: 0, ry: Math.PI / 2, rx: -0.24, sx: 1.25, sy: 1.08 });
+  const t = new Timber(createRandom(7553));
+  t.take(yield* giantTreeSlices(), new THREE.Matrix4());
   yield 'giant';
-  // Great limbs held out level, some of them bare, and its leaves in plates high up.
-  const boughs = [
-    [12.5, 0.3, 5.6, 1.4],
-    [14.6, 2.6, 5.2, 1.6],
-    [16.2, 4.4, 5.8, 1.2],
-    [18.2, 1.4, 5.0, 1.8],
-    [19.4, 5.6, 4.6, 1.6],
-    [21.0, 3.4, 4.2, 1.7],
-    [22.4, 0.4, 3.4, 1.9],
-  ];
-  boughs.forEach(([y, turn, out, rise], k) => {
-    const [c, s] = [Math.cos(turn), Math.sin(turn)];
-    const lean = (y / 24) * 0.8;
-    const elbow = [lean + c * out * 0.6, y + rise * 0.35, s * out * 0.6];
-    const end = [lean + c * out, y + rise, s * out];
-    addLimb(p, [lean, y, 0], elbow, 0.36, BARK, 5);
-    addLimb(p, elbow, end, 0.22, BARK, 4);
-    const tone = ['#6f8449', '#647a42', '#7b8d50'][k % 3];
-    addSpray(p, 2.5, tone, { x: end[0], y: end[1] + 0.3, z: end[2] });
-    addSpray(p, 1.9, tone, { x: elbow[0] + s * 1.2, y: elbow[1] + 1, z: elbow[2] - c * 1.2 });
-    for (let m = 0; m < 9; m++) {
-      const t = 0.35 + random() * 0.65;
-      addMoss(
-        p,
-        lean + c * out * t + (random() - 0.5) * 1.6,
-        y + rise * t * 0.9 - 0.05,
-        s * out * t + (random() - 0.5) * 1.6,
-        1.6 + random() * 3.4,
-        0.2 + random() * 0.12,
-        random() * 3,
-      );
-    }
-  });
-  addSpray(p, 2.6, '#7b8d50', { x: 0.9, y: 24.6, z: 0.2 });
-  yield 'giant';
-  // Its knees, standing round it in a ring, taller than anyone else's.
-  for (let k = 0; k < 26; k++) {
-    const a = k * 2.399;
-    const r = 3.7 + random() * 2.1;
-    if (Math.abs(Math.sin(a / 2)) < 0.28) continue;
-    const high = 0.7 + random() * 1.1;
-    p.add(new THREE.ConeGeometry(0.2 + high * 0.08, high + 0.6, 5, 1, true), k % 2 ? BARK : '#7d756b', {
-      x: Math.cos(a) * r,
-      y: (high - 0.6) / 2,
-      z: Math.sin(a) * r,
-      rz: (random() - 0.5) * 0.2,
-    });
-  }
-  const mesh = p.mesh();
+  hollow(t);
+  const mesh = t.mesh();
   mesh.position.set(x, Math.min(terrainHeight(x, z), WATER) - 0.1, z);
   // Its hollow to the track.
   mesh.rotation.y = -0.1;
@@ -841,30 +1694,12 @@ function springDisc(over) {
   return geometry;
 }
 
-const MANATEE = '#8b918c';
-
-/** A manatee, facing +X: a great round body, a small blunt head, two flippers and a paddle of a tail. */
-export function manateeGeometry() {
-  const p = new PartsBuilder({ bevel: ANIMAL_BEVEL });
-  p.add(new THREE.IcosahedronGeometry(1, 2), MANATEE, { sx: 1.45, sy: 0.55, sz: 0.68 });
-  p.add(new THREE.IcosahedronGeometry(0.42, 1), '#959b95', { x: 1.42, y: -0.02, sx: 1.1, sy: 0.85, sz: 0.95 });
-  p.add(new THREE.IcosahedronGeometry(0.24, 1), '#a7a79c', { x: 1.84, y: -0.1, sy: 0.85, sz: 1.25 });
-  p.add(new THREE.IcosahedronGeometry(0.5, 1), MANATEE, { x: -1.5, y: -0.02, sx: 1.8, sy: 0.5, sz: 0.95 });
-  p.add(new THREE.CylinderGeometry(0.62, 0.62, 0.12, 9), '#7f8580', { x: -2.35, y: 0, sx: 1.05 });
-  for (const side of [-1, 1]) {
-    p.add(new THREE.IcosahedronGeometry(0.36, 1), '#7f8580', {
-      x: 0.75,
-      y: -0.2,
-      z: side * 0.82,
-      sx: 0.65,
-      sy: 0.3,
-      sz: 1.3,
-      ry: side * 0.6,
-    });
-    p.box(0.05, 0.05, 0.04, DARK, { x: 1.62, y: 0.12, z: side * 0.3 });
-    p.box(0.05, 0.04, 0.05, DARK, { x: 2.0, y: 0.06, z: side * 0.07 });
-  }
-  return p.geometry();
+/** A manatee, facing +X, with the middle of its body at the origin, or null if there is no model of one. */
+function manateeGeometry() {
+  const node = model('manatee')?.node('body');
+  if (!node) return null;
+  const geometry = node.geometry.clone();
+  return geometry.applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.PI / 2)).translate(0, -0.72, 0);
 }
 
 /**
@@ -898,14 +1733,14 @@ export function buildSpring(group) {
   group.add(bed, veil);
 
   // Each is seen twice: flat under the surface, and its back and nose where they come up through it.
-  const shape = manateeGeometry();
+  const shape = manateeGeometry() ?? new THREE.BufferGeometry();
   const ring = new THREE.RingGeometry(0.9, 1, 28).rotateX(-Math.PI / 2);
   const swimmers = [
     { scale: 1, reach: 7.5, phase: 0, breath: 9 },
     { scale: 0.52, reach: 6.1, phase: -0.42, breath: 4 },
   ].map(own => {
-    const under = new THREE.Mesh(shape, vertexColorMaterial);
-    const back = new THREE.Mesh(shape, vertexColorMaterial);
+    const under = new THREE.Mesh(shape, smoothColorMaterial);
+    const back = new THREE.Mesh(shape, smoothColorMaterial);
     const ripple = new THREE.Mesh(
       ring,
       new THREE.MeshLambertMaterial({ color: '#e6f4ee', transparent: true, opacity: 0, depthWrite: false }),

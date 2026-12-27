@@ -280,13 +280,13 @@ const along = (x, z) => loop.nearest(x, z).s;
 const DIRT = { worn: '#746b5b' };
 
 const TONES = {
-  moss: new THREE.Color('#5e6a43'),
-  straw: new THREE.Color('#878160'),
-  rust: new THREE.Color('#85583d'),
-  crimson: new THREE.Color('#733b31'),
-  lichen: new THREE.Color('#a3a58f'),
-  needles: new THREE.Color('#514f33'),
-  sedge: new THREE.Color('#7d7a60'),
+  moss: new THREE.Color('#77813f'),
+  straw: new THREE.Color('#ab9756'),
+  rust: new THREE.Color('#9c6c40'),
+  crimson: new THREE.Color('#8c4236'),
+  lichen: new THREE.Color('#b4b394'),
+  needles: new THREE.Color('#666038'),
+  sedge: new THREE.Color('#969058'),
   gravel: new THREE.Color('#a3a29a'),
   sand: new THREE.Color('#b5ae9b'),
   wet: new THREE.Color('#666a63'),
@@ -444,7 +444,7 @@ export const NORTHWOODS = layLand({
     out
       .copy(TONES.moss)
       .lerp(TONES.straw, smoothstep(broad, 0.36, 0.62) * 0.75)
-      .lerp(TONES.rust, berry * 0.75 * (1 - trees * 0.7))
+      .lerp(TONES.rust, berry * 0.62 * (1 - trees * 0.7))
       .lerp(TONES.crimson, berry * smoothstep(broad, 0.42, 0.6) * 0.65 * (1 - trees))
       .lerp(TONES.lichen, lichen * 0.55)
       .lerp(TONES.needles, trees * 0.6);

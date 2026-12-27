@@ -10,6 +10,7 @@
 // sheets, so they are drawn with the 'boughs' foliage material, which shows both their sides
 // (`userData.sheets`); a shape without them can take the 'crowns' one.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRandom } from '../core/math.js';
 
 /** Leaves are painted pale, and each tree's own tint gives them their colour. */
@@ -395,7 +396,12 @@ export function pineGeometry(distance = 'near') {
   const middle = [0, 9.2, 0];
   const [grey, red] = [bark(TRUNK), bark(PINE_BARK)];
   if (distance !== 'near') {
-    addTrunk(shape, [[0, 0.27, grey]], [9.5, red], { sides: 3, closed: false });
+    // As thick as it is from near by up to its crown, or it would throw no shadow, and the crown's would lie by itself.
+    const stem = [
+      [0, 0.29, grey],
+      [7.4, 0.2, red],
+    ];
+    addTrunk(shape, stem, [9.5, red], { sides: 3, closed: false });
     if (distance === 'far')
       return addLeafyCrown(shape, random, PINE_FAR, middle, { count: 34, size: 1.25, skirt: -0.3 }).geometry(true);
     return addCrown(shape, random, PINE_FURTHEST, middle, { lumpy: 0.14, far: true }).geometry();
@@ -418,6 +424,25 @@ export function pineGeometry(distance = 'near') {
   return addLeafyCrown(shape, random, PINE_CROWN, middle, { count: 200, size: 0.66, skirt: -0.4, loose: 1.3 }).geometry(
     true,
   );
+}
+
+/**
+ * What a tree throws its shadow with, never drawn itself: its shape from `far` off, whose trunk runs to
+ * a point and is so thin that it would throw none at all, on a trunk `radius` thick all the way up to
+ * its crown at `top`. Without it the shadow of the crown would lie by itself, metres from the tree,
+ * and on snow or pale ground look like a pool of water.
+ */
+export function shadowCaster(far, top, radius) {
+  const shape = new Shape();
+  const plain = [1, 1, 1];
+  const rings = [
+    [-0.3, radius, plain],
+    [top, radius * 0.8, plain],
+  ];
+  addTrunk(shape, rings, [top + 0.4, plain]);
+  const caster = mergeGeometries([far, shape.geometry()]);
+  caster.computeBoundingSphere();
+  return caster;
 }
 
 /** A bare bough from one point to another, three-sided and closed at both ends, `radius` thick at its foot and half that at its end. */
@@ -780,7 +805,11 @@ export function birchGeometry(distance = 'near') {
   const middle = [0, 6, 0];
   const white = bark(BIRCH_BARK);
   if (distance !== 'near') {
-    addTrunk(shape, [[0, 0.18, white]], [5, white], { sides: 3, closed: false });
+    const stem = [
+      [0, 0.2, white],
+      [4.4, 0.15, white],
+    ];
+    addTrunk(shape, stem, [5, white], { sides: 3, closed: false });
     const lobes = distance === 'far' ? BIRCH_FAR : BIRCH_FURTHEST;
     if (distance === 'far')
       return addLeafyCrown(shape, random, lobes, middle, { count: 46, size: 1.2, skirt: -0.5, loose: 0.9 }).geometry(

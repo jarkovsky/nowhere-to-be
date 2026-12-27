@@ -12,6 +12,8 @@ export const BORDER = 1800;
 /** How far either side of a road's middle the ground lies level, and how far up its sides rise gently before the walls. */
 const SHOULDER = 1.6;
 const VERGE = 8;
+/** Where a road's cutting lies back, how far its hillsides may reach out from the verge before the walls stand up. */
+const HILLSIDE = 56;
 
 /** A path's levels, one to a sample, straight between `keys` of [distance along it, height] and rounded off where they meet. */
 function levelsThrough(path, keys) {
@@ -48,6 +50,7 @@ function rounded(values, window, closed) {
  *    the border; the mountains round the land fill it out past the fence.
  *  - `road`: the way in as points; `keys`: how high it lies along it, as [x, z, height], from
  *    where it leaves the land it starts in; before that it lies as the ground does for `lies` metres.
+ *  - `opens`: how far along the road its cutting begins to lie back in hillsides, if not shortly before `keys` begin.
  *  - `ways`: its own ways, each `{ id, points, closed, kind: 'gravel' or 'track', lift }`, lying
  *    as the ground does smoothed out, `lift` above it, and in colours of its own if it gives `tones`
  *    (see waySlices in wayside.js). `ford(x, z)`, if it has one, says how far from 0 to 1 it lies just as
@@ -71,6 +74,7 @@ function rounded(values, window, closed) {
  */
 export function layLand({
   road: roadPoints,
+  opens = null,
   keys,
   ways: wayPlans = [],
   neck = 12,
@@ -165,17 +169,30 @@ export function layLand({
   /**
    * The ground at a point cut away, or banked up, for a way whose middle is `distance` off at
    * `level`: level under it, and no steeper than its verge and then its walls further out. Where the
-   * land lies within that it is left as it is.
+   * land lies within that it is left as it is. With `open`, from 0 to 1, the cutting lies back past
+   * its verge in hillsides that things can grow on, wide in some places and none at all in others.
    */
-  const cut = (h, px, pz, distance, level, halfWidth) => {
+  const cut = (h, px, pz, distance, level, halfWidth, open = 0) => {
     const off = distance - halfWidth - SHOULDER;
     if (off <= 0) return level;
     // Crags along the walls: steeper in some places and laid back in others.
     const steep = 1.35 + valueNoise(px / 34, pz / 34, 4021) * 1.1;
-    const up = Math.min(off, VERGE) * 0.3 + Math.max(0, off - VERGE) * steep;
+    const past = Math.max(0, off - VERGE);
+    let rise = past * steep;
+    if (open > 0 && past > 0) {
+      const wide = open * HILLSIDE * smoothstep(valueNoise(px / 88 + 3.7, pz / 88 + 1.9, 4027), 0.28, 0.78);
+      const gentle = 0.42 + valueNoise(px / 41 + 6.1, pz / 41 + 2.3, 4031) * 0.3;
+      // The walls behind a hillside stand up the steeper for it.
+      rise = Math.min(past, wide) * gentle + Math.max(0, past - wide) * (steep + (wide / HILLSIDE) * 1.1);
+    }
+    const up = Math.min(off, VERGE) * 0.3 + rise;
     const down = Math.min(off, 3) * 0.3 + Math.max(0, off - 3) * 0.62;
     return clamp(h, level - down, level + up);
   };
+  /** How far a cutting lies back `s` metres along the road: not where it leaves the land it starts in, nor in its own land. */
+  const openAt = s =>
+    smoothstep(s, opens ?? along[0][0] - 70, (opens ?? along[0][0] - 70) + 90) *
+    (1 - smoothstep(s, entry - 50, entry + 10));
 
   const land = {
     ...own,
@@ -201,6 +218,8 @@ export function layLand({
     beyond: (px, pz) => beyond({ x: px, z: pz }),
     neck: { width: neck, to: entry + 8 },
     cut,
+    /** The same for its road, `s` metres along it. */
+    cutRoad: (h, px, pz, s, distance, level) => cut(h, px, pz, distance, level, ways[0].half, openAt(s)),
     wayLevels,
     levelOn,
     /** True in the box of ground the land has of its own. */
@@ -228,7 +247,8 @@ export function layLand({
         const reach = way === ways[0] ? 290 : 40;
         const { s, distance } = way.path.nearest(px, pz);
         if (distance >= reach) continue;
-        const laid = cut(h, px, pz, distance, levelOn(way, s), way.half);
+        const open = way === ways[0] ? openAt(s) : 0;
+        const laid = cut(h, px, pz, distance, levelOn(way, s), way.half, open);
         // Nothing is banked up under a bridge, but for the first few metres at its ends.
         h = laid > h ? lerp(laid, h, smoothstep(onSpan(way, s), 0, 5)) : laid;
       }

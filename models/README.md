@@ -14,6 +14,7 @@ modelled in Blender instead, by a Python script, and this folder holds those mod
 | `kit/house/`    | The kit buildings are written with: walls with openings, roofs in courses, windows that light up at night.             |
 | `kit/grand/`    | What the bigger buildings add to that: mouldings, roofs that turn corners, towers with domes.                          |
 | `kit/mines/`    | What the mines' buildings add to it: corrugated iron, lying snow, the wheels a rope runs over.                         |
+| `kit/swamp/`    | What the wading birds share: necks, beaks, folded and spread wings.                                                    |
 | `swatch.py`     | A calibration model, and a complete example of a script. It is not in the game.                                        |
 
 There are no `.blend` files, no textures and no materials: a model is its shapes, a colour and a
