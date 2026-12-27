@@ -62,7 +62,7 @@ const WHEAT_STANDING = { ...plots.wheat, z0: 96 };
 const CUT = { ...plots.barley, z0: -56 };
 const STANDING = { ...plots.barley, z1: -62 };
 /** The bale the baler leaves: its radius and length, and how far behind the tractor it comes out. */
-const BALE = { radius: 0.85, length: 1.2, behind: 6.6 };
+const BALE = { radius: 0.85, length: 1.2, behind: 7.6 };
 const HAY = '#d6bc5c';
 const HAY_ENDS = '#c4a84c';
 /** The work is only drawn within this many metres of the car, and set going again beyond the second. */
@@ -102,7 +102,7 @@ export function* footFieldSlices(group, obstacles, part) {
     return {
       root: rig.root,
       kind: 'baler',
-      wheels: rig.axles,
+      wheels: [...rig.axles, ...rig.towed],
       steering: createSteering(Math.max(...zs) - Math.min(...zs)),
       gate: rig.gate,
       reel: rig.reel,

@@ -27,13 +27,8 @@ const ASKING = 40;
 const SEGMENTS = 8;
 const GRAVITY = 9;
 const NOZZLE = 0.42;
-/** The pumps their places still build in code: the rest are the model in models/fuelpump.py, where there is one. */
-const BUILT_IN_CODE = new Set(['harbour garage']);
 /** A model looks along -Z, and the nozzle here along +Z. */
 const ABOUT = new THREE.Matrix4().makeRotationY(Math.PI);
-
-/** The model of the pump `entry` stands at, or null for one built in code. */
-const pumpModel = entry => (BUILT_IN_CODE.has(entry.id) ? null : fileOf('fuelpump'));
 
 /**
  * Adds a pump as a model to the `parts` of its place, on the ground at `place`, and with `hung` a
@@ -121,7 +116,7 @@ function createPump(scene, entry) {
 
   // --- The pump's lamps, wheel and holster ---------------------------------------------------
   // The model has the window, the display and the holster on it already.
-  const found = pumpModel(entry);
+  const found = fileOf('fuelpump');
   const fixed = new PartsBuilder();
   // A column of lamps on each end of the pump, so they are seen from either way it is driven in.
   for (const end of [-1, 1]) {

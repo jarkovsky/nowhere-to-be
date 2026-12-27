@@ -15,13 +15,12 @@ import { OUTER_ROAD, ROAD_CREW } from '../layout.js';
 import { headingOf } from '../path.js';
 import { drivingHeight, terrainHeight } from '../terrain.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
-import { roller } from './roadworks.js';
+import { dumpTruck, roller } from './roadworks.js';
 
 const YELLOW = '#e3b23c';
 const ORANGE = '#d9752e';
 const DARK = '#3b3f3c';
 const RUBBER = '#2c302e';
-const GLASS = '#4f6f73';
 const STEEL = '#8e918c';
 /** Fresh tarmac, and the tarmac a little after the roller has been over it. */
 const FRESH = new THREE.Color('#2a2c2e');
@@ -62,18 +61,6 @@ function at({ side, dir }, p, lat) {
   const s = dir > 0 ? A + p : B - p;
   const q = OUTER_ROAD.offset(s, side * lat);
   return { x: q.x, z: q.z, heading: headingOf(q.dx * dir, q.dz * dir) };
-}
-
-function wheelPair(radius, width, x, hub = ORANGE) {
-  const parts = new PartsBuilder();
-  for (const side of [-1, 1]) {
-    parts.add(new THREE.CylinderGeometry(radius, radius, width, 10), RUBBER, { x: side * x, rz: Math.PI / 2 });
-    parts.add(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, width + 0.02, 8), hub, {
-      x: side * x,
-      rz: Math.PI / 2,
-    });
-  }
-  return parts.mesh();
 }
 
 // --- Machines. Each faces local -Z. ------------------------------------------------------------
@@ -117,46 +104,19 @@ export function paver() {
   };
 }
 
-/** The tipper lorry: its body, the bed that lifts to empty it with a load of hot tarmac in, and the axles that turn. */
-export function tipper() {
-  const root = new THREE.Group();
-  const parts = new PartsBuilder({ bevel: 0.08 });
-  parts.box(1.3, 0.5, 7.4, DARK, { y: 1.05, z: 0.3 });
-  parts.box(2.45, 1.6, 1.9, ORANGE, { y: 2.1, z: -2.7 }); // cab
-  parts.box(2.3, 0.7, 0.06, GLASS, { y: 2.45, z: -3.67 });
-  for (const x of [-1.24, 1.24]) parts.box(0.06, 0.6, 1.1, GLASS, { x, y: 2.45, z: -2.75 });
-  parts.box(2.5, 0.3, 0.3, DARK, { y: 0.95, z: -3.7 });
-  for (const x of [-0.85, 0.85]) parts.box(0.32, 0.2, 0.06, '#fff3ce', { x, y: 1.45, z: -3.67 });
-  parts.box(2.2, 0.2, 5, STEEL, { y: 1.45, z: 0.6 }); // the frame the bed sits on
-  for (const x of [-1.25, 1.25]) parts.box(0.1, 0.5, 6.2, DARK, { x, y: 0.95, z: 0.2 });
-  root.add(parts.mesh());
-  // The bed hinges at the back, and its front end lifts.
-  const bed = new THREE.Group();
-  bed.position.set(0, 1.6, 3.1);
-  root.add(bed);
-  const tray = new PartsBuilder({ bevel: 0.06 });
-  tray.box(2.5, 0.15, 5, '#8e918c', { y: 0.08, z: -2.5 });
-  for (const x of [-1.2, 1.2]) tray.box(0.12, 1.1, 5, '#8e918c', { x, y: 0.62, z: -2.5 });
-  tray.box(2.5, 1.1, 0.12, '#8e918c', { y: 0.62, z: -4.95 });
-  tray.box(2.2, 0.7, 4.6, FRESH, { y: 0.55, z: -2.5 }); // the load
-  tray.add(new THREE.ConeGeometry(1.1, 0.5, 7), FRESH, { y: 1.1, z: -2.9, sx: 1, sz: 1.9 });
-  bed.add(tray.mesh());
-  const axles = [-2.65, 1.2, 2.55].map((z, i) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(0, 0.64, z);
-    const spin = wheelPair(0.64, 0.46, 1.05);
-    pivot.add(spin);
-    root.add(pivot);
-    return { pivot, spin, steers: i === 0 };
-  });
-  root.traverse(child => {
-    if (child.isMesh) child.castShadow = true;
-  });
+/**
+ * The tipper lorry, the roadworks' own three-axle one in `paint`: its body, the bed that lifts to
+ * empty it, by up to `tip`, with a load of `fill` in, and the wheels that turn.
+ */
+export function tipper({ paint = ORANGE, fill = FRESH } = {}) {
+  const { root, bed, wheels } = dumpTruck({ paint, fill });
   return {
     root,
     bed,
-    axles,
-    radius: 0.64,
+    tip: 0.87,
+    // Each wheel steers and rolls about its own middle.
+    axles: wheels.map(({ node, steers }) => ({ pivot: node, spin: node, steers })),
+    radius: wheels[0].radius,
     length: 7.6,
     hits: [
       [0, -3, 1.15],
@@ -506,7 +466,8 @@ export function buildRoadCrew(scene) {
     } else if (wagon.mode === 'tip') {
       wagon.t += step;
       const [raise, hold, lower] = BEDS;
-      wagon.bed = 0.95 * smoothstep(wagon.t, 0, raise) * (1 - smoothstep(wagon.t, raise + hold, raise + hold + lower));
+      wagon.bed =
+        lorry.tip * smoothstep(wagon.t, 0, raise) * (1 - smoothstep(wagon.t, raise + hold, raise + hold + lower));
       if (wagon.t > raise * 0.4)
         paving.hopper = clamp(paving.hopper + step / (raise + hold + lower - raise * 0.4), 0, 1);
       wagon.p = paving.p + 6.8;

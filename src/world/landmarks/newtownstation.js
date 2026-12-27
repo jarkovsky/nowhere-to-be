@@ -17,7 +17,23 @@ import { convertible, hayPickup, sidecar } from '../../vehicles/outings.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
 import { createBaseAnswer } from './baseanswer.js';
 import { person, place } from './footfolk.js';
-import { FRAME, LEVEL, RENDER, RENDER_GREY, bakeCar, boxSolid, familyCar, parkedRow, resident } from './newtownkit.js';
+import { Faces } from './house.js';
+import { FRAME, LEVEL, RENDER, RENDER_GREY, bakeCar, boxSolid, parkedRow, resident } from './newtownkit.js';
+import {
+  DECK,
+  addCanopy,
+  addField,
+  addLength,
+  addParapet,
+  addPipe,
+  addPlinth,
+  addWalls,
+  glazed,
+  paneLight,
+} from './newtownwalls.js';
+import { fileOf } from '../../vehicles/modelled.js';
+import { paneMesh, placeMesh, raise } from './raised.js';
+import { parkedCars } from './parkedcars.js';
 
 const BLUE = '#2b55a8';
 const LIME = '#c9d84a';
@@ -116,11 +132,8 @@ function lensesOf(parts, model, at) {
   );
 }
 
-function policeStation(kit, parts, obstacles, random) {
-  const { box, windows } = kit;
-  const { building, back, parked, yard } = NEWTOWN.police;
-  const [x0, x1, z0, z1] = [building.x0, building.x1, building.z0 + 0.5, building.z1];
-  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+/** The police station built in code, for where there is no model: round (cx, cz), from (x0, z0) to (x1, z1), its entrance at `door`. */
+function plainPoliceStation({ box, windows }, { x0, x1, z0, z1, cx, cz, door }, random) {
   const lit = () => random() < 0.7;
   box(x1 - x0, 7.4, z1 - z0, RENDER, cx, 0, cz);
   box(x1 - x0 + 0.3, 0.35, z1 - z0 + 0.3, FRAME, cx, 7.4, cz);
@@ -136,13 +149,25 @@ function policeStation(kit, parts, obstacles, random) {
   windows([0, 1], z1, x0 + 1, x1 - 1, 5.2, 11, 1.9, 1.5, lit);
   windows([0, -1], z0, x0 + 1, x1 - 1, 5.2, 11, 1.9, 1.5, lit);
   // The entrance: glass doors in a recess, a canopy, and over it a blue panel with a silver shield.
-  const door = cx + 8;
   box(3.2, 2.6, 0.1, GLASS, door, 0, z1 + 0.05);
   box(4.4, 0.25, 2.2, FRAME, door, 2.9, z1 + 1.1);
   box(3, 1.1, 0.1, BLUE, door, 3.65, z1 + 0.1);
   box(0.7, 0.8, 0.06, SILVER, door, 3.8, z1 + 0.17);
   box(0.45, 0.2, 0.07, LIME, door, 3.85, z1 + 0.2);
   box(5, 0.08, 3, '#c8c4ba', door, 0, z1 + 1.5);
+}
+
+function policeStation(kit, parts, obstacles, random) {
+  const { box } = kit;
+  const { building, back, parked, yard } = NEWTOWN.police;
+  const [x0, x1, z0, z1] = [building.x0, building.x1, building.z0 + 0.5, building.z1];
+  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  const door = cx + 8;
+  const station = fileOf('policestation');
+  // One in a few of its windows stays dark, as some rooms are.
+  if (station)
+    raise(station, kit.into, { x: cx, y: LEVEL, z: z1 }, { bright: name => (/^glow\.b/.test(name) ? 0 : 0.6) });
+  else plainPoliceStation(kit, { x0, x1, z0, z1, cx, cz, door }, random);
   // The flagpole by the door, with the flag hanging from it.
   const [fx, fz] = [door + 4.5, z1 + 1.2];
   parts.add(new THREE.CylinderGeometry(0.06, 0.08, 9, 6), '#d8d8d4', { x: fx, y: LEVEL + 4.5, z: fz });
@@ -210,48 +235,19 @@ function policeStation(kit, parts, obstacles, random) {
       to: { x: policeBay.x - 1.5, z: policeBay.z - 5.4 },
     },
   };
-  kit.answers.police.lamp.box(1, 0.05, 0.4, '#ffffff', { x: door, y: LEVEL + 2.87, z: z1 + 1.2 });
+  kit.answers.police.lamp.box(1, 0.05, 0.4, '#ffffff', {
+    x: door,
+    y: LEVEL + (station ? 3.09 : 2.87),
+    z: z1 + 1.2,
+  });
 }
 
-function hospital(kit, parts, fine, obstacles, random) {
-  const { box, windows } = kit;
-  const { building, visitors, canopy, parked, hedge } = NEWTOWN.hospital;
-  const [x0, x1, z0, z1] = [building.x0 + 5, building.x1, building.z0, building.z1 - 0.5];
-  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
-  const lit = () => random() < 0.8;
-  box(x1 - x0, 10.6, z1 - z0, RENDER, cx, 0, cz);
-  box(x1 - x0 + 0.3, 0.4, z1 - z0 + 0.3, FRAME, cx, 10.6, cz);
-  // The fourth storey over the middle, set back, and the plant on the roof.
-  const [t0, t1] = [cz - 14, cz + 6];
-  box(x1 - x0 - 3, 3.4, t1 - t0, RENDER_GREY, cx - 1, 11, (t0 + t1) / 2);
-  box(x1 - x0 - 2.7, 0.3, t1 - t0 + 0.3, FRAME, cx - 1, 14.4, (t0 + t1) / 2);
-  box(5, 2, 4, '#8b9097', cx - 4, 11, z1 - 8);
-  box(3, 1.6, 6, '#8b9097', cx - 6, 11, z0 + 8);
-  // Pale green panels between the windows down the front, and the windows, three floors of them.
-  for (let k = 0; k < 13; k++) {
-    const z = z0 + 3 + k * ((z1 - z0 - 6) / 12);
-    if (z > canopy.z0 - 1 && z < canopy.z1 + 1) continue;
-    box(0.08, 10, 1, GREEN_PANEL, x1 + 0.04, 0.4, z);
-  }
-  for (let f = 0; f < 3; f++) {
-    const y = 1.8 + f * 3.4;
-    windows([1, 0], x1, z0 + 3, canopy.z0 - 1, y, 6, 2.2, 1.7, lit);
-    windows([1, 0], x1, canopy.z1 + 1, z1 - 1, y, 3, 2.2, 1.7, lit);
-    windows([-1, 0], x0, z0 + 2, z1 - 2, y, 14, 2.2, 1.7, lit);
-    windows([0, -1], z0, x0 + 2, x1 - 2, y, 4, 2.2, 1.7, lit);
-    windows([0, 1], z1, x0 + 2, x1 - 2, y, 4, 2.2, 1.7, lit);
-  }
-  windows([1, 0], x1 - 2.5, t0 + 1, t1 - 1, 12.6, 5, 2.4, 1.6, lit);
-  // The main entrance on the north end, under a flat canopy.
-  const { entrance } = NEWTOWN.hospital;
-  box(4, 2.6, 0.1, GLASS, entrance.x, 0, z0 - 0.05);
-  box(6, 0.3, 2.4, FRAME, entrance.x, 3.4, z0 - 1.2);
-  // The emergency entrance: wide glass doors, and over the bay the canopy, out from the wall
-  // without posts, with the star of life on its front edge, the camera kept under it (see roofs).
-  const [ex, ez] = [x1, (canopy.z0 + canopy.z1) / 2];
+/** The emergency entrance built in code, for where there is no model: at (ex, ez) on the wall `x1`, under a canopy that reaches `deep` metres out of it. */
+function plainEmergencyEntrance({ box, parts, fine }, canopy, { ex, ez, deep, x1 }) {
+  // Wide glass doors, and over the bay the canopy, out from the wall without posts, with the star of
+  // life on its front edge.
   box(0.1, 2.8, 6, GLASS, ex + 0.05, 0, ez);
   box(0.12, 0.4, 6.6, '#c03a32', ex + 0.08, 2.9, ez);
-  const deep = canopy.x1 - canopy.x0;
   box(deep, 0.5, canopy.z1 - canopy.z0, '#e8e6e0', canopy.x0 + deep / 2, canopy.height, ez);
   // It hangs from the wall by steel ties, from high up the wall to its outer corners.
   for (const z of [canopy.z0 + 0.6, canopy.z1 - 0.6]) {
@@ -265,11 +261,133 @@ function hospital(kit, parts, fine, obstacles, random) {
   }
   box(0.12, 0.62, canopy.z1 - canopy.z0 + 0.1, '#c03a32', canopy.x1 + 0.03, canopy.height - 0.06, ez);
   const star = { x: canopy.x1 + 0.12, y: LEVEL + canopy.height + 0.25 };
-  kit.box(0.06, 1.2, 1.2, '#f2f0ea', star.x - 0.02, canopy.height - 0.35, ez);
+  box(0.06, 1.2, 1.2, '#f2f0ea', star.x - 0.02, canopy.height - 0.35, ez);
   for (const turn of [0, Math.PI / 3, -Math.PI / 3]) {
     parts.box(0.05, 0.95, 0.3, '#2f5fc4', { x: star.x, y: star.y, z: ez, rx: turn });
   }
   parts.box(0.06, 0.7, 0.06, '#f2f0ea', { x: star.x + 0.03, y: star.y, z: ez });
+}
+
+/** The back of a hole in a wall `w` by `h` that something else stands in: nothing but a plain sheet. */
+const backOf = (w, h) => (faces, wall) =>
+  faces.face([wall.at(-w / 2, 0), wall.at(w / 2, 0), wall.at(w / 2, h), wall.at(-w / 2, h)], wall.out, RENDER_GREY);
+
+function hospital(kit, parts, fine, obstacles, random) {
+  const { box } = kit;
+  const { building, visitors, canopy, parked, hedge } = NEWTOWN.hospital;
+  const [x0, x1, z0, z1] = [building.x0 + 5, building.x1, building.z0, building.z1 - 0.5];
+  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  const front = fileOf('hospitalfront');
+  const [ex, ez] = [x1, (canopy.z0 + canopy.z1) / 2];
+  const deep = canopy.x1 - canopy.x0;
+  const faces = new Faces();
+  const [wide, long, floor] = [x1 - x0, z1 - z0, 3.4];
+  const walls = { x: cx, z: cz, width: wide, depth: long };
+  const openings = { front: [], back: [], left: [], right: [] };
+  /** A window of a ward on floor `f`, at `u` along a wall, its blind down a way in some. */
+  const ward = (u, f, w = 2.2) => {
+    const down = random();
+    const shade = down < 0.6 ? 0 : down < 0.92 ? 0.25 + random() * 0.3 : 0.7;
+    const y = 0.95 + f * floor;
+    return glazed(u, y, w, 1.7, { frame: FRAME, bars: [0.5], glow: paneLight(random() < 0.8, random), shade });
+  };
+  // Three floors of them all round, but where the emergency entrance is, with pale green fields between them down the front.
+  const along = (from, to, count) => Array.from({ length: count }, (_, k) => from + ((to - from) * (k + 0.5)) / count);
+  // The front looks along +X: to the right on it is towards the north.
+  const north = along(z0 + 1.6, canopy.z0 - 1.2, 9).map(z => cz - z);
+  const south = along(canopy.z1 + 1, z1 - 0.8, 4).map(z => cz - z);
+  for (let f = 0; f < 3; f++) {
+    for (const u of [...north, ...south]) openings.right.push(ward(u, f));
+    for (const u of along(-long / 2 + 1.5, long / 2 - 1.5, 13)) openings.left.push(ward(u, f));
+    for (const u of along(-wide / 2 + 1.6, wide / 2 - 1.6, 5)) {
+      openings.front.push(ward(u, f));
+      // The main entrance is in the middle of the north end.
+      if (f || Math.abs(cx - u - NEWTOWN.hospital.entrance.x) > 3.8) openings.back.push(ward(u, f));
+    }
+  }
+  // Behind the emergency entrance the wall has a hole, as deep as the lobby that stands in it, and one behind each
+  // row of windows over that.
+  if (front)
+    for (const [v, w, h, deep] of [
+      [0.05, 12.7, 3.6, 4.4],
+      [5.55, 10.4, 1.6, 0.35],
+      [7.65, 10.4, 1.9, 0.35],
+    ])
+      openings.right.push({ u: cz - ez, v, w, h, deep, lay: backOf(w, h) });
+  const { entrance } = NEWTOWN.hospital;
+  openings.back.push(
+    glazed(cx - entrance.x, 0.06, 4.6, 2.8, {
+      frame: FRAME,
+      bars: [0.26, 0.5, 0.74],
+      rail: 0.8,
+      deep: 0.35,
+      sill: false,
+      glow: paneLight(true, random),
+    }),
+  );
+  addPlinth(faces, { ...walls, high: 0.35 });
+  addWalls(faces, { ...walls, base: 0.02, top: 10.6, color: RENDER, lid: DECK, openings });
+  addParapet(faces, { ...walls, y: 10.6, high: 0.4, color: RENDER, cap: FRAME });
+  for (const row of [north, south])
+    row.slice(1).forEach((u, k) => {
+      const middle = (u + row[k]) / 2;
+      const half = Math.abs(u - row[k]) / 2 - 1.14;
+      for (let f = 0; f < 3; f++)
+        addField(
+          faces,
+          'right',
+          walls,
+          [middle - half, 0.95 + f * floor, middle + half, 2.65 + f * floor],
+          GREEN_PANEL,
+        );
+    });
+  for (const [wall, u] of [
+    ['right', long / 2 - 0.3],
+    ['right', -long / 2 + 0.3],
+    ['back', wide / 2 - 0.3],
+    ['front', -wide / 2 + 0.3],
+  ])
+    addPipe(faces, wall, walls, u, 10.6);
+  // The fourth storey over the middle, set back, and the plant on the roof.
+  const [t0, t1] = [cz - 14, cz + 6];
+  const upper = { x: cx - 1, z: (t0 + t1) / 2, width: wide - 3, depth: t1 - t0 };
+  const high = along(-9, 9, 6);
+  addWalls(faces, {
+    ...upper,
+    base: 10.61,
+    top: 14.3,
+    color: RENDER_GREY,
+    lid: DECK,
+    openings: {
+      right: high.map(u =>
+        glazed(u, 11.8, 2.4, 1.6, { frame: FRAME, bars: [0.5], glow: paneLight(random() < 0.8, random) }),
+      ),
+    },
+  });
+  addParapet(faces, { ...upper, y: 14.3, high: 0.3, color: RENDER_GREY, cap: FRAME });
+  for (const [x, z, w, h, d] of [
+    [cx - 4, z1 - 8, 5, 2, 4],
+    [cx - 6, z0 + 8, 3, 1.6, 6],
+  ]) {
+    faces.box([x - w / 2, 10.61, z - d / 2], [x + w / 2, 10.6 + h, z + d / 2], '#a9aeb1');
+    faces.box([x - w / 2 + 0.3, 10.6 + h, z - d / 2 + 0.3], [x + w / 2 - 0.3, 10.75 + h, z + d / 2 - 0.3], '#5d6468');
+  }
+  // Over the main entrance a flat canopy, and a step before it.
+  addCanopy(faces, [entrance.x - 3.2, z0 - 2.4], [entrance.x + 3.2, z0 + 0.03], 3.15, {
+    thick: 0.26,
+    color: FRAME,
+    under: '#d9d4c8',
+  });
+  parts.add(faces.geometry(), null, { y: LEVEL });
+  // The emergency entrance, with its canopy over the bay and the camera kept under that (see roofs).
+  if (front)
+    raise(
+      front,
+      kit.into,
+      { x: ex, y: LEVEL, z: ez, ry: Math.PI / 2 },
+      { bright: name => (name === 'glow.room' ? 0.5 : 0.62) },
+    );
+  else plainEmergencyEntrance({ box, parts, fine }, canopy, { ex, ez, deep, x1 });
   // Lamps under the canopy, which glow at night and come on for an ambulance parked up under it.
   for (const z of [canopy.z0 + 4, canopy.z1 - 4]) {
     kit.answers.ambulance.lamp.box(1.2, 0.05, 0.5, '#ffffff', {
@@ -338,7 +456,7 @@ function hospital(kit, parts, fine, obstacles, random) {
     skip: k => Math.abs(visitors.x0 + 2.6 * (k + 0.5) - entrance.x) < 3.6,
   });
   for (const c of cars.cars) {
-    bakeCar(parts, familyCar(PAINTS[c.k % PAINTS.length], c.k % 3), { x: c.x, y: LEVEL, z: c.z, heading: Math.PI });
+    parts.cars.park(PAINTS[c.k % PAINTS.length], c.k % 3, { x: c.x, y: LEVEL, z: c.z, heading: Math.PI });
   }
   obstacles.push(...cars.solids.map(o => ({ ...o, halfZ: o.halfZ + 0.1, z: o.z + 0.1 })));
   // A nurse and a porter by the doors.
@@ -374,11 +492,8 @@ function parkedOuting(build) {
   return model;
 }
 
-function supermarket(kit, parts, obstacles, random) {
-  const { box, windows } = kit;
-  const { building, parked } = NEWTOWN.shop;
-  const [x0, x1, z0, z1] = [building.x0 + 1, building.x1, building.z0 + 0.5, building.z1 - 0.5];
-  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+/** The supermarket built in code, for where there is no model: from (x0, z0) to (x1, z1), about (cx, cz). */
+function plainSupermarket({ box, windows }, { x0, x1, z0, z1, cx, cz }) {
   box(x1 - x0, 5.6, z1 - z0, '#8d9296', cx, 0, cz);
   box(x1 - x0 + 0.4, 0.6, z1 - z0 + 0.4, '#e8e6e0', cx, 5.6, cz);
   box(0.08, 0.5, z1 - z0, '#d68a3a', x1 + 0.24, 5.65, cz);
@@ -386,10 +501,80 @@ function supermarket(kit, parts, obstacles, random) {
   const shine = () => true;
   windows([1, 0], x1, z0 + 2, z1 - 2, 2.3, 8, 4, 3.6, shine);
   box(3, 0.35, z1 - z0 - 6, '#e8e6e0', x1 + 1.5, 4.2, cz);
-  // Trolleys in their shelter by the wall, the recycling bins in a row at the north end.
+  // Trolleys in their shelter by the wall.
   box(2.4, 2.2, 5, '#c8ccd0', x1 + 1.2, 0, z0 + 3);
+}
+
+/** A bank for bottles or paper at (x, z), as big as a person can reach into: a tub under a lid that is lower in front, with two round flaps in dark. */
+function bank(faces, x, z, color) {
+  const [half, deep, low, high] = [0.68, 0.62, 1.15, 1.5];
+  // Its outline from the side, the front to the north: [z, y].
+  const outline = [
+    [deep - 0.08, 0.12],
+    [deep, high - 0.12],
+    [deep - 0.16, high],
+    [-0.1, high],
+    [-deep, low],
+    [-deep + 0.08, 0.12],
+  ];
+  const shades = [[0.75, 1], [1], [1.05], [1.02], [1, 0.75], [0.6]];
+  addLength(faces, outline, color, -half, half, { along: 'x', x, z, shades });
+  for (const s of [-0.34, 0.34])
+    faces.box([x + s - 0.13, 0.86, z - deep - 0.02], [x + s + 0.13, 1.08, z - deep + 0.1], '#2c3033');
+  faces.box([x - half + 0.1, 0, z - deep + 0.16], [x + half - 0.1, 0.13, z + deep - 0.16], '#3c4144', {
+    open: ['bottom'],
+  });
+}
+
+/** A shopping trolley at (x, z), pushed towards the north: a basket of wire that widens to its handle, on a frame. */
+function trolley({ box, into: { parts } }, x, z) {
+  const faces = new Faces();
+  const steel = '#aeb6b6';
+  // The basket from the side, [z, y].
+  const basket = [
+    [0.42, 0.52],
+    [0.5, 0.98],
+    [-0.46, 0.9],
+    [-0.38, 0.6],
+  ];
+  addLength(faces, basket, [steel, '#7f8788', steel, steel], -0.27, 0.27, {
+    along: 'x',
+    x,
+    z,
+    shades: [[0.9, 1], [0.7], [1, 0.9], [0.7]],
+  });
+  for (const side of [-0.22, 0.22]) {
+    faces.box([x + side - 0.025, 0.14, z - 0.42], [x + side + 0.025, 0.2, z + 0.44], steel);
+    // What carries the basket at its far end.
+    faces.box([x + side - 0.015, 0.2, z - 0.36], [x + side + 0.015, 0.62, z - 0.32], steel);
+    faces.box([x + side - 0.02, 0.2, z + 0.36], [x + side + 0.02, 1.02, z + 0.42], steel);
+    for (const end of [-0.36, 0.36])
+      faces.box([x + side - 0.03, 0, z + end - 0.07], [x + side + 0.03, 0.14, z + end + 0.07], '#33383a');
+  }
+  parts.add(faces.geometry(), null, { y: LEVEL });
+  box(0.56, 0.06, 0.06, '#d9813a', x, 1, z + 0.48);
+}
+
+function supermarket(kit, parts, obstacles, random) {
+  const { box } = kit;
+  const { building, parked } = NEWTOWN.shop;
+  const [x0, x1, z0, z1] = [building.x0 + 1, building.x1, building.z0 + 0.5, building.z1 - 0.5];
+  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  const shop = fileOf('supermarket');
+  // Its trolleys stand at the north end of its front, and the doors where there is a gap among the parked cars.
+  if (shop)
+    raise(
+      shop,
+      kit.into,
+      { x: x1, y: LEVEL, z: cz, ry: Math.PI / 2 },
+      { bright: name => (name === 'glow.room' ? 0.6 : 0.95) },
+    );
+  else plainSupermarket(kit, { x0, x1, z0, z1, cx, cz });
+  // The recycling banks in a row round the north corner.
+  const banks = new Faces();
   for (let k = 0; k < 5; k++)
-    box(1.4, 1.6, 1.4, ['#3f7a4a', '#3f6ea8', '#d4b23a', '#3f7a4a', '#8a8f93'][k], x1 - 2 - k * 1.6, 0, z0 - 0.3);
+    bank(banks, x1 - 2 - k * 1.6, z0 - 0.7, ['#3f7a4a', '#3f6ea8', '#d4b23a', '#3f7a4a', '#8a8f93'][k]);
+  parts.add(banks.geometry(), null, { y: LEVEL });
   obstacles.push(boxSolid(building));
   obstacles.push(boxSolid({ x0: x1 - 9.1, x1: x1 - 1.3, z0: z0 - 1, z1: z0 }));
   obstacles.push(boxSolid({ x0: x1, x1: x1 + 2.4, z0: z0 + 0.5, z1: z0 + 5.5 }));
@@ -406,18 +591,14 @@ function supermarket(kit, parts, obstacles, random) {
     skip: k => k < 2,
   });
   for (const c of cars.cars) {
-    const family = () => familyCar(PAINTS[(c.k * 3 + 1) % PAINTS.length], (c.k + 1) % 3);
-    bakeCar(parts, OUTINGS[c.k] ? parkedOuting(OUTINGS[c.k]) : family(), {
-      x: c.x,
-      y: LEVEL,
-      z: c.z,
-      heading: Math.PI / 2,
-    });
+    const at = { x: c.x, y: LEVEL, z: c.z, heading: Math.PI / 2 };
+    if (OUTINGS[c.k]) bakeCar(parts, parkedOuting(OUTINGS[c.k]), at);
+    else parts.cars.park(PAINTS[(c.k * 3 + 1) % PAINTS.length], (c.k + 1) % 3, at);
   }
   obstacles.push(...cars.solids.map(o => ({ ...o, halfX: o.halfX + 0.1, x: o.x - 0.1 })));
   // Someone pushing a trolley back to the shelter, in the empty bays beside it.
   place(parts, resident({ jacket: '#6f8a4a' }).geometry(), { x: x1 + 4, y: LEVEL, z: z0 + 7, ry: Math.PI });
-  box(0.6, 1, 0.9, '#c8ccd0', x1 + 4, 0, z0 + 6);
+  trolley(kit, x1 + 4, z0 + 6.05);
   return random;
 }
 
@@ -440,7 +621,7 @@ function residents(parts, obstacles) {
     group: 4,
   });
   for (const c of cars.cars) {
-    bakeCar(parts, familyCar(PAINTS[(c.k * 5 + 2) % PAINTS.length], (c.k + 2) % 3), {
+    parts.cars.park(PAINTS[(c.k * 5 + 2) % PAINTS.length], (c.k + 2) % 3, {
       x: c.x,
       y: LEVEL,
       z: c.z,
@@ -496,14 +677,15 @@ function answering(group, answers) {
 /** Everything of the police station, the hospital and the supermarket (see the top of this file), into `group`, with their solid parts added to `obstacles`. */
 export function* newtownStationSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
+  parts.cars = parkedCars(parts);
   const fine = new PartsBuilder();
-  const glow = glowParts();
+  const [glow, panes] = [glowParts(), new PartsBuilder()];
   const random = createRandom(4133);
   const answers = {
     police: { lamp: new PartsBuilder(), scene: null },
     ambulance: { lamp: new PartsBuilder(), scene: null },
   };
-  const kit = { ...worldKit(parts, fine, glow), group, answers };
+  const kit = { ...worldKit(parts, fine, glow), group, answers, into: { parts, panes } };
   policeStation(kit, parts, obstacles, random);
   yield 'police';
   const roof = hospital(kit, parts, fine, obstacles, random);
@@ -512,9 +694,15 @@ export function* newtownStationSlices(group, obstacles) {
   residents(parts, obstacles);
   yield 'shop';
   parts.parts.push(...fine.parts);
-  group.add(parts.mesh());
+  group.add(placeMesh(parts));
+  // The panes of the lobby and of the shop, which are clear.
+  const clear = paneMesh(panes);
+  if (clear) group.add(clear);
+  const cars = parts.cars.object();
+  if (cars) group.add(new THREE.Group().add(cars));
+  // Only what is built in code for want of a model has windows that are lamps of their own.
   const windows = createGlowMaterial();
-  group.add(glow.mesh({ material: windows, castShadow: false }));
+  if (!glow.isEmpty) group.add(glow.mesh({ material: windows, castShadow: false }));
   const answer = answering(group, answers);
   return {
     roofs: [roof],

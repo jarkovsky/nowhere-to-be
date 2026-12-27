@@ -1,5 +1,5 @@
 // The yard in front of the mine's south portal in the mountains (see MOUNTAINS.mineYard and
-// mtnmine.js): a headframe over a shaft, whose wheel turns slowly as the cage goes down the shaft
+// mtnmine.js): a headframe over a shaft, whose wheels turn slowly as the cage goes down the shaft
 // and comes up again; the winding house behind it, with smoke from its chimney; a shed with timber
 // props stacked beside it; the rails out of the portal to three ore wagons at their end; a spoil
 // heap in the corner under the valley's sides; and a lamp on a post. A miner by the shaft waves to a
@@ -13,6 +13,8 @@ import { framer } from './frame.js';
 import { createGlowMaterial, createSmokes, window } from './footkit.js';
 import { arm, person, place } from './footfolk.js';
 import { MINE_FLOOR, MINE_PATH, boreEnd } from '../mineplan.js';
+import { building } from './homes.js';
+import { addCart } from './mine.js';
 import { heap, wagon } from './mtnmine.js';
 
 const M = MOUNTAINS;
@@ -32,6 +34,7 @@ const TIMBER = '#7a5a3c';
 const RAIL = '#8a8c8a';
 const SLEEPER = '#5a4636';
 const YELLOW = '#e2b23a';
+const OLD_PAINT = '#6a645b';
 
 /** A point of the yard `a` metres north of the hall and `c` east of it (the land's frame), at height `y`. */
 function yard(a, c, y = F) {
@@ -84,13 +87,92 @@ function cage() {
   return parts;
 }
 
+/** The two ropes over the headframe's sheaves lie this far either side of its middle: the cage hangs from the western one. */
+const APART = 0.4;
+
 /**
- * The headframe: four steel legs braced across, leaning in to a deck with the wheel on it, and two
- * struts back towards the winding house, taking the rope's pull; the concrete collar of the shaft
- * between its feet, and guides for the cage up to the deck. Returns the wheel, the cage and the rope
- * down to it, to be moved.
+ * The rope from the winding house up over a wheel whose hub is at northing `wheelA`, along the easting `c`,
+ * as far as where it meets the wheel.
+ */
+function houseRope(parts, wheelA, c) {
+  const [da, dy] = [wheelA - HOUSE_ROPE.a, WHEEL.y - HOUSE_ROPE.y];
+  const length = Math.hypot(da, dy);
+  const turn = Math.asin(WHEEL.radius / length);
+  const run = Math.sqrt(length * length - WHEEL.radius ** 2);
+  const [ua, uy] = [
+    (da * Math.cos(turn) - dy * Math.sin(turn)) / length,
+    (da * Math.sin(turn) + dy * Math.cos(turn)) / length,
+  ];
+  parts.beam(
+    yard(HOUSE_ROPE.a - 0.1, c, HOUSE_ROPE.y),
+    yard(HOUSE_ROPE.a + ua * run, c, HOUSE_ROPE.y + uy * run),
+    0.05,
+    ROPE,
+  );
+}
+
+/**
+ * The headframe over the shaft, its wheels turning as the cage goes down and comes up. Its model has two sheaves
+ * side by side: over one runs the rope the cage hangs from, over the other the one to its counterweight,
+ * which goes the other way out of sight in the shaft.
  */
 function buildHeadframe(parts, thin, lamps, group, obstacles) {
+  const { a: A, c: C } = SHAFT;
+  const model = building('headframe');
+  let wheels;
+  let lift;
+  let hang = C;
+  if (model) {
+    const foot = yard(A, C);
+    model.add(parts, foot, ['body']);
+    wheels = ['wheel', 'wheel.b'].map((name, i) => {
+      const sheave = new PartsBuilder();
+      model.addAlone(sheave, name);
+      const mesh = sheave.mesh();
+      mesh.name = 'sheave';
+      mesh.position.copy(model.hinge(name)).add(foot);
+      return { mesh, way: i ? 1 : -1 };
+    });
+    const cab = new PartsBuilder();
+    model.addAlone(cab, 'cage');
+    lift = cab.mesh();
+    hang = C - APART;
+    for (const c of [hang, C + APART]) houseRope(thin, A - WHEEL.radius, c);
+    const [top, down] = [yard(A, C + APART, WHEEL.y), yard(A, C + APART, F + 0.5)];
+    thin.box(0.05, top.y - down.y, 0.05, ROPE, { ...top, y: (top.y + down.y) / 2 });
+  } else {
+    wheels = [{ mesh: headframeInCode(parts, thin, lamps), way: -1 }];
+    lift = cage().mesh();
+  }
+  lift.name = 'cage';
+  const drop = new PartsBuilder().box(0.05, 1, 0.05, ROPE).mesh({ castShadow: false });
+  const foot = yard(A, hang);
+  drop.position.set(foot.x, 0, foot.z);
+  lift.position.set(foot.x, F + 1.05, foot.z);
+  group.add(...wheels.map(wheel => wheel.mesh), drop, lift);
+
+  // Solid from the far side of the collar to the struts' feet.
+  const middle = yard(A - 3.8, C);
+  obstacles.push({ x: middle.x, z: middle.z, halfX: 2.2, halfZ: 6.1, rotation: 0, radius: 0 });
+
+  return {
+    update(time) {
+      const travel = cageTravel(time);
+      for (const { mesh, way } of wheels) mesh.rotation.x = (way * travel) / WHEEL.radius;
+      lift.position.y = F + 1.05 - travel;
+      const bottom = lift.position.y + 2.5;
+      drop.position.y = (WHEEL.y + bottom) / 2;
+      drop.scale.y = WHEEL.y - bottom;
+    },
+  };
+}
+
+/**
+ * The headframe as it is built where its model can't be had: four steel legs braced across, leaning in to a
+ * deck with the wheel on it, and two struts back towards the winding house, taking the rope's pull; the
+ * concrete collar of the shaft between its feet, and guides for the cage up to the deck. Returns the wheel.
+ */
+function headframeInCode(parts, thin, lamps) {
   const { a: A, c: C } = SHAFT;
   const R = WHEEL.radius;
   const wheelA = A - R;
@@ -148,7 +230,6 @@ function buildHeadframe(parts, thin, lamps, group, obstacles) {
   const wheel = spokes.mesh();
   const hub = yard(wheelA, C, WHEEL.y);
   wheel.position.set(hub.x, hub.y, hub.z);
-  group.add(wheel);
 
   // The struts, from the back of the deck down towards the winding house, tied to the legs.
   const strut = side => [yard(A - 9.4, C + side * 1.8, F + 0.4), leg(-1, side, 1)];
@@ -174,41 +255,12 @@ function buildHeadframe(parts, thin, lamps, group, obstacles) {
   slab(parts, [A - 0.89, A + 0.89], [C - 0.89, C + 0.89], [F + 0.57, F + 0.62], '#1d1b19');
   for (const side of [-1, 1]) thin.beam(yard(A, C + side * 0.68, F + 0.3), yard(A, C + side * 0.68, DECK), 0.1, DARK);
 
-  // The rope, from the winding house up over the wheel, and down from it to the cage.
-  const [da, dy] = [wheelA - HOUSE_ROPE.a, WHEEL.y - HOUSE_ROPE.y];
-  const length = Math.hypot(da, dy);
-  const turn = Math.asin(R / length);
-  const run = Math.sqrt(length * length - R * R);
-  const [ua, uy] = [
-    (da * Math.cos(turn) - dy * Math.sin(turn)) / length,
-    (da * Math.sin(turn) + dy * Math.cos(turn)) / length,
-  ];
-  thin.beam(yard(HOUSE_ROPE.a, C, HOUSE_ROPE.y), yard(HOUSE_ROPE.a + ua * run, C, HOUSE_ROPE.y + uy * run), 0.05, ROPE);
-  const drop = new PartsBuilder().box(0.05, 1, 0.05, ROPE).mesh({ castShadow: false });
-  const lift = cage().mesh();
-  const foot = yard(A, C);
-  drop.position.set(foot.x, 0, foot.z);
-  lift.position.set(foot.x, F + 1.05, foot.z);
-  group.add(drop, lift);
-
-  // Solid from the far side of the collar to the struts' feet.
-  const middle = yard(A - 3.8, C);
-  obstacles.push({ x: middle.x, z: middle.z, halfX: 2.2, halfZ: 6.1, rotation: 0, radius: 0 });
-
-  return {
-    update(time) {
-      const travel = cageTravel(time);
-      wheel.rotation.x = -travel / R;
-      lift.position.y = F + 1.05 - travel;
-      const bottom = lift.position.y + 2.5;
-      drop.position.y = (WHEEL.y + bottom) / 2;
-      drop.scale.y = WHEEL.y - bottom;
-    },
-  };
+  houseRope(thin, wheelA, C);
+  return wheel;
 }
 
 /** A gabled building in `frame`, `width` across its local X and `depth` along its local Z, with snow on its roof. */
-function building(parts, frame, { width, depth, eave, ridge, wall, overhang = 0.45 }) {
+function gabled(parts, frame, { width, depth, eave, ridge, wall, overhang = 0.45 }) {
   const { at } = frame;
   parts.box(width + 0.2, 0.7, depth + 0.2, STONE, at(0, 0.05, 0));
   parts.box(width, eave - 0.35, depth, wall, at(0, 0.35 + (eave - 0.35) / 2, 0));
@@ -237,8 +289,33 @@ function buildWindingHouse(parts, glow, lamps, group, obstacles) {
   const centre = yard(-92, 411.05);
   const frame = framer({ x: centre.x, z: centre.z, rotation: Math.PI / 2 }, F);
   const { at } = frame;
-  const [width, depth, eave, ridge] = [8, 11.1, 4.6, 6.8];
-  building(parts, frame, { width, depth, eave, ridge, wall: BOARD });
+  const [width, depth] = [8, 11.1];
+  const model = building('windinghouse');
+  if (model) model.add(parts, { ...centre, ry: -Math.PI / 2 });
+  else windingHouseInCode(parts, glow, lamps, at, frame, width, depth);
+  // The chimney goes up through the south slope near the back.
+  const mouth = at(-1.6, model ? 9.1 : 8.1, 3.4);
+  const smoke = createSmokes(group, [{ x: mouth.x, y: mouth.y, z: mouth.z }], {
+    puffs: 5,
+    rate: 0.07,
+    rise: 7,
+    size: 0.42,
+  });
+  obstacles.push({
+    x: centre.x,
+    z: centre.z,
+    halfX: width / 2 + 0.1,
+    halfZ: depth / 2 + 0.1,
+    rotation: Math.PI / 2,
+    radius: 0,
+  });
+  return smoke;
+}
+
+/** The winding house as it is built where its model can't be had. */
+function windingHouseInCode(parts, glow, lamps, at, frame, width, depth) {
+  const [eave, ridge] = [4.6, 6.8];
+  gabled(parts, frame, { width, depth, eave, ridge, wall: BOARD });
   const [north, south, west] = [Math.PI, 0, -Math.PI / 2];
   // The gable end to the yard: the door, a window either side and one up in the gable.
   for (const x of [-2.4, 2.4]) window(parts, glow, at(x, 2.5, -depth / 2), west, { width: 1, height: 1.4 });
@@ -257,21 +334,6 @@ function buildWindingHouse(parts, glow, lamps, group, obstacles) {
   const chimney = at(-1.6, 0, 3.4);
   parts.box(0.7, 3, 0.7, STONE, { ...chimney, y: F + 6.3 });
   parts.box(0.9, 0.14, 0.9, CONCRETE, { ...chimney, y: F + 7.87 });
-  const smoke = createSmokes(group, [{ x: chimney.x, y: F + 8.1, z: chimney.z }], {
-    puffs: 5,
-    rate: 0.07,
-    rise: 7,
-    size: 0.42,
-  });
-  obstacles.push({
-    x: centre.x,
-    z: centre.z,
-    halfX: width / 2 + 0.1,
-    halfZ: depth / 2 + 0.1,
-    rotation: Math.PI / 2,
-    radius: 0,
-  });
-  return smoke;
 }
 
 /** The shed on the west side of the yard, its door to the yard, with timber props stacked along its north wall. */
@@ -279,8 +341,31 @@ function buildShed(parts, glow, obstacles) {
   const centre = yard(-100, 369.25);
   const frame = framer({ x: centre.x, z: centre.z, rotation: Math.PI / 2 }, F);
   const { at, local } = frame;
-  const [width, depth, eave, ridge] = [8, 6.5, 2.8, 4.3];
-  building(parts, frame, { width, depth, eave, ridge, wall: OLD_BOARD, overhang: 0.4 });
+  const [width, depth] = [8, 6.5];
+  const model = building('mineshed');
+  if (model) model.add(parts, { ...centre, ry: Math.PI / 2 });
+  else shedInCode(parts, glow, frame, width, depth);
+  // The props: three layers of round timbers, held by stakes.
+  const log = new THREE.CylinderGeometry(0.11, 0.11, 2.6, 7);
+  const sawn = new THREE.CylinderGeometry(0.085, 0.085, 2.62, 7);
+  for (let k = 0; k < 3; k++) {
+    const count = 6 - k;
+    for (let i = 0; i < count; i++) {
+      const x = width / 2 + 0.75 + (i - (count - 1) / 2) * 0.22;
+      const lies = at(x, 0.11 + k * 0.19, 0, { rx: Math.PI / 2 });
+      parts.add(log, k % 2 ? '#8f6b47' : '#7d5c3e', lies).add(sawn, '#d2b283', lies);
+    }
+  }
+  for (const z of [-1, 1]) parts.box(0.1, 0.9, 0.1, TIMBER, at(width / 2 + 1.5, 0.35, z));
+  const middle = local(0.8, 0);
+  obstacles.push({ x: middle.x, z: middle.z, halfX: 4.95, halfZ: depth / 2 + 0.1, rotation: Math.PI / 2, radius: 0 });
+}
+
+/** The shed as it is built where its model can't be had. */
+function shedInCode(parts, glow, frame, width, depth) {
+  const { at } = frame;
+  const [eave, ridge] = [2.8, 4.3];
+  gabled(parts, frame, { width, depth, eave, ridge, wall: OLD_BOARD, overhang: 0.4 });
   // Double doors in the gable end to the yard, braced, and a window in the south wall.
   const east = Math.PI / 2;
   parts.box(2.5, 2.5, 0.08, TRIM, at(0, 1.55, depth / 2 + 0.02));
@@ -290,18 +375,6 @@ function buildShed(parts, glow, obstacles) {
   }
   window(parts, glow, at(0, 3.45, depth / 2), east, { width: 0.6, height: 0.6 });
   window(parts, glow, at(-width / 2, 1.7, 0.6), 0, { width: 0.9, height: 0.9 });
-  // The props: three layers of round timbers, held by stakes.
-  const log = new THREE.CylinderGeometry(0.11, 0.11, 2.6, 7);
-  for (let k = 0; k < 3; k++) {
-    const count = 6 - k;
-    for (let i = 0; i < count; i++) {
-      const x = width / 2 + 0.75 + (i - (count - 1) / 2) * 0.22;
-      parts.add(log, k % 2 ? '#a07a52' : '#8f6a46', at(x, 0.11 + k * 0.19, 0, { rx: Math.PI / 2 }));
-    }
-  }
-  for (const z of [-1, 1]) parts.box(0.1, 0.9, 0.1, TIMBER, at(width / 2 + 1.5, 0.35, z));
-  const middle = local(0.8, 0);
-  obstacles.push({ x: middle.x, z: middle.z, halfX: 4.95, halfZ: depth / 2 + 0.1, rotation: Math.PI / 2, radius: 0 });
 }
 
 /**
@@ -324,7 +397,7 @@ function buildRails(thin, parts, obstacles) {
     'centripetal',
   );
   const points = curve.getSpacedPoints(Math.ceil(curve.getLength() / 0.8));
-  const GAUGE = 0.3;
+  const GAUGE = 0.31;
   // From the mine's floor down to the yard's over the first few metres.
   const height = i => F + 0.07 * Math.max(0, 1 - i / 4);
   for (let i = 0; i < points.length - 1; i++) {
@@ -354,12 +427,11 @@ function buildRails(thin, parts, obstacles) {
     parts.beam({ ...ahead(-0.5, side), y: F }, { ...ahead(0.3, side), y: F + 0.75 }, 0.14, TIMBER);
   }
   parts.box(1.2, 0.3, 0.26, '#b8483a', { ...ahead(0.15), y: F + 0.62, ry });
-  const tub = wagon().geometry();
-  const load = heap().geometry();
   for (let n = 0; n < 3; n++) {
     const at = { ...ahead(-1.05 - n * 2.15), y: F + 0.06, ry };
-    parts.add(tub, '#ffffff', at);
-    parts.add(load, '#ffffff', { ...at, y: at.y + 0.38 + 0.12 });
+    if (addCart(parts, at, { color: n === 1 ? OLD_PAINT : undefined, loaded: true })) continue;
+    parts.add(wagon().geometry(), '#ffffff', at);
+    parts.add(heap().geometry(), '#ffffff', { ...at, y: at.y + 0.38 + 0.12 });
   }
   const [p, q] = [ahead(-6.2), ahead(0.4)];
   obstacles.push({ ax: p.x, az: p.z, bx: q.x, bz: q.z, radius: 0.75 });
@@ -456,12 +528,13 @@ export function* mountainYardSlices(group, obstacles) {
   waving.rotation.y = ry;
   yield 'miner';
 
+  // The windows of the models are lit with them: only those built in code have panes of their own to draw.
   const lit = createGlowMaterial();
   const lampMaterial = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0 });
   group.add(
     parts.mesh(),
     thin.mesh(),
-    glow.mesh({ material: lit, castShadow: false }),
+    ...(glow.isEmpty ? [] : [glow.mesh({ material: lit, castShadow: false })]),
     lamps.mesh({ material: lampMaterial, castShadow: false }),
     waving,
   );

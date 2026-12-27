@@ -10,6 +10,8 @@ import { PartsBuilder, hipRoof } from '../build.js';
 import { createPosedMesh } from '../posed.js';
 import { createSteamTrain } from '../../vehicles/steamtrain.js';
 import { framer } from './frame.js';
+import { building } from './homes.js';
+import { litAtNight } from './house.js';
 import { tracksideOf } from './railway.js';
 
 const { railway, station, stationHouse } = FOOTHILLS;
@@ -89,20 +91,65 @@ function benches(parts) {
   }
 }
 
-/** The platform's lamps on their posts, and the lit windows of the house, which are drawn by the emissive mesh. */
-function lamps(parts, glow) {
+/** The platform's lamps on their posts. */
+function lamps(parts) {
   for (const s of [PLATFORM.from + 8, PLATFORM.from + 64, PLATFORM.to - 6]) {
     const post = onPlatform(s, PLATFORM.near + PLATFORM.width - 0.35, 0);
     cylinder(parts, 0.07, 0.09, 3.6, '#4f5a55', { ...post, y: post.y + 1.8 }, 6);
     parts.box(0.5, 0.12, 0.5, '#4f5a55', { ...post, y: post.y + 3.65 });
-    glow.box(0.34, 0.3, 0.34, '#ffffff', { ...post, y: post.y + 3.45 });
+    parts.add(litAtNight(new THREE.BoxGeometry(0.34, 0.3, 0.34), 1), '#cfc9b4', { ...post, y: post.y + 3.45 });
   }
 }
 
-function stationHouseParts(parts, glow, obstacles) {
+/** Where the station house's windows stand: x, the height of the sill, z, and the way each faces in quarter turns from the front. */
+const WINDOWS = [
+  ...[-3.35, 3.35].flatMap(x => [
+    [x, 1.35, 3, 0],
+    [x, 4.2, 3, 0, 'flowers'],
+  ]),
+  [-0.75, 4.2, 3.35, 0],
+  [0.75, 4.2, 3.35, 0],
+  ...[-1.4, 1.4].flatMap(z =>
+    [-1, 1].flatMap(side => [
+      [side * 4.7, 1.35, z, side],
+      [side * 4.7, 4.2, z, side],
+    ]),
+  ),
+  ...[-3.1, 0].map(x => [x, 1.35, -3, 2]),
+  ...[-3.1, 0, 3.1].map(x => [x, 4.2, -3, 2]),
+];
+
+/** The station house from its model (models/stationhouse.py), or the plainer one below where that can't be had. */
+function stationHouseParts(parts, obstacles) {
+  const model = building('stationhouse');
   const ground = terrainHeight(stationHouse.x, stationHouse.z);
-  const { at, local } = framer(stationHouse, ground);
-  const [width, depth] = [9.4, 6.0];
+  const { at, local, rotation } = framer(stationHouse, ground);
+  if (!model) plainStationHouse(parts, at);
+  else {
+    model.add(parts, at(0, 0, 0), ['house']);
+    for (const [i, [x, y, z, quarters, box]] of WINDOWS.entries()) {
+      // One in three stays dark at night.
+      const names = [i % 3 === 1 ? 'window.b' : 'window', ...(box ? [box] : [])];
+      model.add(parts, at(x, y, z, { ry: rotation + (quarters * Math.PI) / 2 }), names);
+    }
+  }
+  parts.box(2.0, 0.04, 8, '#d2c6a4', at(0, 0.03, 8.05)); // the path to the line
+  obstacles.push({
+    ...local(0, 0),
+    halfX: HOUSE.width / 2 + 0.2,
+    halfZ: HOUSE.depth / 2 + 0.2,
+    rotation,
+    radius: 0,
+  });
+  // The posts of the awning, and the steps under it.
+  if (model) obstacles.push({ ...local(0, 4.05), halfX: 3.65, halfZ: 1.05, rotation, radius: 0 });
+}
+
+const HOUSE = { width: 9.4, depth: 6 };
+
+function plainStationHouse(parts, at) {
+  const { width, depth } = HOUSE;
+  const pane = (w, h, d, place) => parts.add(litAtNight(new THREE.BoxGeometry(w, h, d), 0.8, 1), '#4a6272', place);
   parts.box(width + 0.4, 0.5, depth + 0.4, '#8f8a7e', at(0, 0.25, 0));
   parts.box(width, 3.0, depth, WALL, at(0, 2.0, 0));
   parts.box(width, 2.8, depth, UPPER, at(0, 4.9, 0));
@@ -127,7 +174,7 @@ function stationHouseParts(parts, glow, obstacles) {
     [-3.0, 4.8, 1.0, 1.3],
     [3.0, 4.8, 1.0, 1.3],
   ]) {
-    glow.box(w, h, 0.1, '#ffffff', at(x, y, front));
+    pane(w, h, 0.1, at(x, y, front));
     parts.box(w + 0.3, 0.1, 0.25, '#e8e0c8', at(x, y - h / 2 - 0.05, front + 0.08));
     for (const side of [-1, 1]) parts.box(0.35, h, 0.08, GREEN, at(x + side * (w / 2 + 0.2), y, front + 0.04));
   }
@@ -149,18 +196,10 @@ function stationHouseParts(parts, glow, obstacles) {
       [-1.5, 4.8],
       [1.5, 4.8],
     ]) {
-      glow.box(0.1, 1.2, 0.9, '#ffffff', at(side * (width / 2 + 0.05), y, z));
+      pane(0.1, 1.2, 0.9, at(side * (width / 2 + 0.05), y, z));
     }
   }
   parts.box(1.2, 2.2, 0.14, '#5b3b28', at(2.6, 1.6, -depth / 2 - 0.05));
-  parts.box(2.0, 0.04, 8, '#d2c6a4', at(0, 0.03, front + 5)); // the path to the line
-  obstacles.push({
-    ...local(0, 0),
-    halfX: width / 2 + 0.2,
-    halfZ: depth / 2 + 0.2,
-    rotation: stationHouse.rotation,
-    radius: 0,
-  });
 }
 
 /** The water crane at the engine's stopping place, a small water tower beyond the platform and the pipe between. */
@@ -245,16 +284,15 @@ export const buildFootStation = (group, obstacles) => runToEnd(footStationSlices
 /** Builds the station, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
 export function* footStationSlices(group, obstacles) {
   const parts = new PartsBuilder();
-  const glow = new PartsBuilder();
   platform(parts, obstacles);
   yield 'platform';
   canopy(parts);
   yield 'canopy';
   benches(parts);
   yield 'benches';
-  lamps(parts, glow);
+  lamps(parts);
   yield 'lamps';
-  stationHouseParts(parts, glow, obstacles);
+  stationHouseParts(parts, obstacles);
   yield 'house';
   water(parts, obstacles);
   yield 'water';
@@ -281,8 +319,6 @@ export function* footStationSlices(group, obstacles) {
   posed.mesh.castShadow = true;
   yield 'posed';
   group.add(parts.mesh());
-  const lit = new THREE.MeshLambertMaterial({ color: '#b9c9cf', emissive: '#ffd98a', emissiveIntensity: 0 });
-  group.add(glow.mesh({ material: lit, castShadow: false, receiveShadow: false }));
 
   let arm = 0;
   const looks = spots.map(() => 0);
@@ -308,8 +344,7 @@ export function* footStationSlices(group, obstacles) {
   place(false, 1, railway.at(PLATFORM.from - 80));
   return {
     /** The train's front, as a point on the line, and whether the signal is off. */
-    update(dt, night, train) {
-      lit.emissiveIntensity = night * 1.5;
+    update(dt, _night, train) {
       const state = train.getState();
       const front = railway.at(state.front);
       const near = train.distanceTo(spots[0]) < 170;

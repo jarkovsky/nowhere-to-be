@@ -28,6 +28,8 @@ const ROOM = {
   skidsteer: { up: 1.6, radius: 3.7 },
   roller: { up: 1.5, radius: 3.4 },
   grader: { up: 1.6, radius: 5.6 },
+  // A loader is hung on a tractor, and is level with the ground the tractor stands on.
+  baleloader: { up: 2, radius: 5.4 },
 };
 
 // What every machine is drawn with. Its points move by its parts, which is a shader of its own, so

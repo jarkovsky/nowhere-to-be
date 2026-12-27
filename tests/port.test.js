@@ -8,7 +8,8 @@ import { createRide, fitRide, stepRide } from '../src/core/ride.js';
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
-import { BOX, CRANES, LANDING_X, SHIP, buildPort, craneAt } from '../src/world/landmarks/port.js';
+import { BOX } from '../src/world/landmarks/containers.js';
+import { CRANES, LANDING_X, SHIP, buildPort, craneAt } from '../src/world/landmarks/port.js';
 import { DOCKED, DOCK_BLOCKS, PORTAL, buildShipyard, hullBottom, portalAt } from '../src/world/landmarks/shipyard.js';
 import { HARBOUR, SEA, TRACKS } from '../src/world/layout.js';
 import { headingOf } from '../src/world/path.js';
@@ -26,10 +27,14 @@ const { dock, front } = HARBOUR;
 const own = name => landmarks.places[name].group.userData.obstacles;
 
 test('the port, the shipyard and the town are landmarks of their own, each a handful of meshes', () => {
-  for (const name of ['port', 'shipyard', 'porttown']) {
-    let meshes = 0;
-    landmarks.places[name].group.traverse(m => m.isMesh && meshes++);
-    assert.ok(meshes > 0 && meshes <= 14, `${name}: ${meshes} meshes`);
+  // What is drawn at once: of a thing that has a plainer shape for far off, one or the other.
+  const drawn = node => {
+    const shown = node.isLOD ? node.levels.slice(0, 1).map(level => level.object) : node.children;
+    return shown.reduce((sum, child) => sum + drawn(child), node.isMesh ? 1 : 0);
+  };
+  for (const [name, most] of Object.entries({ port: 22, shipyard: 14, porttown: 16 })) {
+    const meshes = drawn(landmarks.places[name].group);
+    assert.ok(meshes > 0 && meshes <= most, `${name}: ${meshes} meshes`);
   }
 });
 

@@ -15,6 +15,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { wetsWithGround } from '../detail.js';
 import { framer } from './frame.js';
+import { building } from './homes.js';
 import { dumpTruck, excavator, showBucketful, showLoad } from './roadworks.js';
 
 const STEEL = '#8e918c';
@@ -201,14 +202,57 @@ const solidBox = ({ local, rotation }, lx, lz, halfX, halfZ) => ({
   radius: 0,
 });
 
-function* buildPlant(group, obstacles) {
-  const parts = new PartsBuilder({ bevel: 0.07 });
-  // The blasted rock and the cut blocks, apart from the machines so that they get wet.
-  const stone = new PartsBuilder({ bevel: 0.07 });
-  const { hopper, crusher, belt, hut, siren, rig, blocks, wagon, crane, stack, cone, digger, pile } = FOOTWORK.quarry;
+/** Adds what `build` makes with no bevel on it: thin bars, whose edges are too small to see. */
+function plainly(parts, build) {
+  const { bevel } = parts;
+  parts.bevel = 0;
+  build();
+  parts.bevel = bevel;
+}
 
+/** A crawler track along a frame's Z, its middle at (x, z): a belt round two wheels, with rollers in the frame between them. */
+function crawler(parts, frame, x, z, length, width) {
+  const r = 0.37;
+  const across = { rz: Math.PI / 2 };
+  const ends = length / 2 - r;
+  parts.box(width, 2 * r, 2 * ends, RUBBER, frame.at(x, r, z));
+  const belt = new THREE.CylinderGeometry(r, r, width, 12);
+  const hub = new THREE.CylinderGeometry(0.2, 0.2, width + 0.08, 10);
+  for (const end of [-ends, ends]) {
+    parts.add(belt, RUBBER, frame.at(x, r, z + end, across));
+    parts.add(hub, STEEL, frame.at(x, r, z + end, across));
+  }
+  parts.box(width + 0.05, 0.3, 2 * ends - 0.5, DARK, frame.at(x, r, z));
+}
+
+/**
+ * A lattice of four posts `half` out from the middle of a frame, from y0 up to y1, with a tie and a brace on
+ * each side of every one of its `panels`.
+ */
+function latticeTower(parts, frame, half, y0, y1, panels, color) {
+  const corners = [
+    [-half, -half],
+    [half, -half],
+    [half, half],
+    [-half, half],
+  ];
+  const step = (y1 - y0) / panels;
+  plainly(parts, () => {
+    corners.forEach(([x, z], k) => {
+      const [nx, nz] = corners[(k + 1) % 4];
+      parts.box(0.13, y1 - y0, 0.13, color, frame.at(x, (y0 + y1) / 2, z));
+      for (let i = 0; i < panels; i++) {
+        const [a, b] = i % 2 ? [y0 + step * i, y0 + step * (i + 1)] : [y0 + step * (i + 1), y0 + step * i];
+        parts.beam(frame.at(x, a, z), frame.at(nx, b, nz), 0.06, color);
+        if (i) parts.beam(frame.at(x, y0 + step * i, z), frame.at(nx, y0 + step * i, nz), 0.07, color);
+      }
+    });
+  });
+}
+
+/** The hopper, the crusher and its belt as they are built where their model can't be had. */
+function* crusherInCode(parts, hop, cru, belt) {
   // The hopper: a steel box with a dark mouth and a rim, and a chute down to the crusher beside it.
-  const hop = frameAt(hopper);
   parts.box(4.8, 1.6, 4.8, '#6e7d62', hop.at(0, 0.8, 0));
   parts.box(5, 0.16, 0.3, YELLOW, hop.at(0, 1.68, -2.45));
   parts.box(5, 0.16, 0.3, YELLOW, hop.at(0, 1.68, 2.45));
@@ -222,10 +266,8 @@ function* buildPlant(group, obstacles) {
   ])
     parts.box(s, s * 0.7, s, STONE[(Math.abs(x) * 7) % 4 | 0], hop.at(x, 1.75 + s * 0.3, z, { ry: x }));
   parts.box(4.2, 0.6, 3, '#59664f', hop.at(0, 1.1, 3.7, { rx: -0.12 }));
-  obstacles.push(solidBox(hop, 0, 0, 2.5, 2.5), solidBox(hop, 0, 3.7, 2.1, 1.2));
   yield 'hopper';
 
-  const cru = frameAt(crusher);
   parts.box(3.6, 2.4, 4.2, YELLOW, cru.at(0, 1.5, 0));
   parts.box(3.7, 0.3, 4.3, DARK, cru.at(0, 2.8, 0));
   parts.box(2.2, 0.9, 2, '#c4912e', cru.at(-0.3, 3.4, -0.3));
@@ -233,7 +275,6 @@ function* buildPlant(group, obstacles) {
   parts.add(new THREE.CylinderGeometry(1.15, 1.15, 0.35, 12), '#59605b', cru.at(2, 2.2, 0, { rz: Math.PI / 2 }));
   parts.add(new THREE.CylinderGeometry(0.4, 0.4, 0.4, 8), STEEL, cru.at(2.15, 2.2, 0, { rz: Math.PI / 2 }));
   parts.box(1.2, 0.8, 0.9, DARK, cru.at(-1.2, 3.9, 1.1));
-  obstacles.push(solidBox(cru, 0, 0, 1.9, 2.2));
   yield 'crusher';
 
   // The belt rises from the crusher's side to over the cone of gravel.
@@ -259,6 +300,22 @@ function* buildPlant(group, obstacles) {
     parts.box(0.2, y - base - 0.2, 0.2, YELLOW, { x: x + 0.5, y: (y + base) / 2 - 0.1, z });
     parts.box(0.2, y - base - 0.2, 0.2, YELLOW, { x: x - 0.5, y: (y + base) / 2 - 0.1, z });
   }
+}
+
+function* buildPlant(group, obstacles) {
+  const parts = new PartsBuilder({ bevel: 0.07 });
+  // The blasted rock and the cut blocks, apart from the machines so that they get wet.
+  const stone = new PartsBuilder({ bevel: 0.07 });
+  const { hopper, crusher, belt, hut, siren, rig, blocks, wagon, crane, stack, cone, digger, pile } = FOOTWORK.quarry;
+
+  // The hopper, with a chute down to the crusher beside it, and the belt that rises from the crusher's side to
+  // over the cone of gravel.
+  const [hop, cru] = [frameAt(hopper), frameAt(crusher)];
+  const model = building('crusher');
+  if (model) model.add(parts, hop.at(0, 0, 0, { ry: hop.rotation + Math.PI }));
+  else yield* crusherInCode(parts, hop, cru, belt);
+  obstacles.push(solidBox(hop, 0, 0, 2.5, 2.5), solidBox(hop, 0, 3.7, 2.1, 1.2));
+  obstacles.push(solidBox(cru, 0, 0, 1.9, 2.2));
   obstacles.push({ ax: belt.from.x, az: belt.from.z, bx: belt.to.x, bz: belt.to.z, radius: 0.8 });
   obstacles.push({ x: cone.x, z: cone.z, radius: 3 });
   obstacles.push({ x: pile.x, z: pile.z, radius: pile.radius - 0.2 });
@@ -297,7 +354,14 @@ function* buildPlant(group, obstacles) {
   parts.box(2.6, 2.5, 4.2, '#cdb98a', cabin.at(0, 1.35, 0));
   parts.box(2.9, 0.2, 4.5, '#6e6a62', cabin.at(0, 2.7, 0));
   parts.box(0.1, 1.9, 0.9, '#7a5636', cabin.at(1.32, 1.05, 1.1));
+  parts.box(0.07, 0.96, 1.36, '#f1ead8', cabin.at(1.31, 1.7, -0.9));
   parts.box(0.1, 0.8, 1.2, GLASS, cabin.at(1.32, 1.7, -0.9));
+  plainly(parts, () => {
+    parts.box(0.12, 0.8, 0.06, '#f1ead8', cabin.at(1.325, 1.7, -0.9));
+    // The seams of its walls, and a step up to the door.
+    for (const z of [-2.05, -1.05, 0, 1.05, 2.05]) parts.box(2.66, 2.4, 0.09, '#bfab7d', cabin.at(0, 1.36, z));
+    parts.box(0.6, 0.2, 1, '#8e8b7f', cabin.at(1.6, 0.08, 1.1));
+  });
   for (const z of [-1.7, 1.7]) parts.box(2.7, 0.3, 0.4, '#8e8b7f', cabin.at(0, 0.15, z));
   obstacles.push(solidBox(cabin, 0, 0, 1.5, 2.3));
   const post = frameAt({ ...siren, heading: 0 });
@@ -320,15 +384,29 @@ function* buildPlant(group, obstacles) {
     stone.box(2.1, 1.2, 1.3, CUT, pileOfBlocks.at(x, y, z, { ry }));
   obstacles.push(solidBox(pileOfBlocks, 0, 0, 2.3, 1.5));
 
-  // The drilling rig: tracks, a cab and a tall mast whose rod comes down into the rock.
+  // The drilling rig: tracks, an engine under its hood with a grille, a cab, and a tall mast of two rails with
+  // rungs across them, down which the rod comes into the rock.
   const drill = frameAt(rig);
-  for (const x of [-1.1, 1.1]) parts.box(0.7, 0.7, 4, RUBBER, drill.at(x, 0.4, 0.2));
-  parts.box(2.2, 0.9, 3.4, YELLOW, drill.at(0, 1.1, 0.2));
-  parts.box(1.5, 1.5, 1.4, '#c4912e', drill.at(0.2, 2.3, 1.1));
-  parts.box(1.3, 0.9, 0.06, GLASS, drill.at(0.2, 2.5, 0.38));
-  parts.box(0.5, 8, 0.5, STEEL, drill.at(0, 4.9, -1.5));
-  parts.box(0.9, 0.3, 0.9, DARK, drill.at(0, 8.9, -1.5));
-  parts.box(0.35, 0.35, 1.6, DARK, drill.at(0, 1.7, -0.7, { rx: 0.2 }));
+  for (const x of [-1.1, 1.1]) crawler(parts, drill, x, 0.2, 4, 0.6);
+  parts.box(1.7, 0.4, 2.6, DARK, drill.at(0, 0.7, 0.2));
+  parts.box(2.2, 0.35, 3.5, DARK, drill.at(0, 1, 0.25));
+  parts.box(1.9, 1.05, 1.9, YELLOW, drill.at(0, 1.7, 1));
+  parts.box(1.5, 0.12, 1.4, '#c4912e', drill.at(0, 2.26, 1));
+  parts.add(new THREE.CylinderGeometry(0.08, 0.08, 0.7, 8), DARK, drill.at(-0.6, 2.6, 1.5));
+  parts.box(1.1, 1.5, 1.2, YELLOW, drill.at(-0.5, 1.95, -0.7));
+  parts.box(1.22, 0.1, 1.34, DARK, drill.at(-0.5, 2.73, -0.7));
+  parts.box(0.92, 0.72, 1.24, GLASS, drill.at(-0.5, 2.25, -0.7));
+  parts.box(1.14, 0.72, 0.94, GLASS, drill.at(-0.5, 2.25, -0.7));
+  plainly(parts, () => {
+    for (let k = 0; k < 5; k++) parts.box(1.94, 0.07, 1.1, DARK, drill.at(0, 1.4 + k * 0.15, 1.1));
+    for (const x of [-0.27, 0.27]) parts.box(0.12, 8.2, 0.2, STEEL, drill.at(x, 4.85, -1.62));
+    for (let y = 1.2; y < 8.8; y += 0.75) parts.box(0.5, 0.08, 0.08, STEEL, drill.at(0, y, -1.68));
+  });
+  parts.box(0.9, 0.32, 0.6, DARK, drill.at(0, 8.95, -1.6));
+  parts.box(0.8, 0.14, 0.7, DARK, drill.at(0, 0.72, -1.6));
+  // The arm that holds the mast up, and the two rams that lean it.
+  parts.box(0.36, 0.36, 1.2, DARK, drill.at(0.45, 1.35, -1.05, { rx: 0.2 }));
+  for (const x of [0.2, 0.62]) parts.beam(drill.at(x, 1.7, 0), drill.at(x * 0.5, 3.6, -1.6), 0.12, STEEL);
   obstacles.push({ ...drill.local(0, 0.2), radius: 2.1 }, { ...drill.local(0, -1.4), radius: 1.2 });
   yield 'blocks';
 
@@ -338,7 +416,11 @@ function* buildPlant(group, obstacles) {
     parts.box(0.1, 0.12, 8, DARK, car.at(x, 0.12, 0));
   }
   for (let z = -3.8; z <= 3.8; z += 0.8) parts.box(2.2, 0.1, 0.22, '#6f5238', car.at(0, 0.05, z));
-  parts.box(2.6, 0.28, 6.8, '#7a5436', car.at(0, 1.05, 0));
+  // The deck, of planks across a steel frame, which rests on the middle of each bogie.
+  parts.box(2.5, 0.2, 6.7, DARK, car.at(0, 0.98, 0));
+  for (let k = 0; k < 9; k++)
+    parts.box(2.6, 0.12, 0.72, k % 3 ? '#7a5436' : '#6d4a30', car.at(0, 1.13, (k - 4) * 0.755));
+  for (const z of [-2.4, 2.4]) parts.box(0.7, 0.25, 0.7, STEEL, car.at(0, 0.8, z));
   for (const z of [-2.4, 2.4]) {
     parts.box(2.2, 0.28, 1.8, DARK, car.at(0, 0.6, z));
     for (const x of [-0.72, 0.72]) {
@@ -352,15 +434,24 @@ function* buildPlant(group, obstacles) {
     }
   }
   for (const z of [-3.2, 3.2]) for (const x of [-1.25, 1.25]) parts.box(0.1, 0.9, 0.1, DARK, car.at(x, 1.65, z));
-  for (const z of [-3.5, 3.5]) parts.box(0.8, 0.2, 0.2, DARK, car.at(0, 0.9, z));
+  // A buffer at each corner.
+  for (const z of [-3.44, 3.44]) {
+    for (const x of [-0.85, 0.85]) {
+      parts.add(new THREE.CylinderGeometry(0.1, 0.1, 0.3, 8), DARK, car.at(x, 0.97, z, { rx: Math.PI / 2 }));
+      const face = car.at(x, 0.97, z + Math.sign(z) * 0.15, { rx: Math.PI / 2 });
+      parts.add(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 10), DARK, face);
+    }
+  }
   obstacles.push(solidBox(car, 0, 0, 1.4, 3.5));
 
   // The crane's base, with tracks, and its tower; the jib turns on top of it (see below).
   const pad = frameAt(crane, crane.heading);
-  for (const x of [-1.05, 1.05]) parts.box(0.6, 0.7, 2.8, RUBBER, pad.at(x, 0.4, 0));
-  parts.box(2.3, 0.9, 2.5, YELLOW, pad.at(0, 1.15, 0));
-  parts.box(0.8, 5.4, 0.8, YELLOW, pad.at(0, 4.2, 0));
-  parts.box(1.1, 0.5, 1.1, DARK, pad.at(0, 7, 0));
+  for (const x of [-1.05, 1.05]) crawler(parts, pad, x, 0, 2.9, 0.55);
+  parts.box(1.7, 0.4, 1.8, DARK, pad.at(0, 0.7, 0));
+  parts.box(2.3, 0.7, 2.5, YELLOW, pad.at(0, 1.2, 0));
+  latticeTower(parts, pad, 0.4, 1.5, 6.9, 6, YELLOW);
+  parts.box(1.1, 0.24, 1.1, DARK, pad.at(0, 6.98, 0));
+  parts.add(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 14), STEEL, pad.at(0, 7.23, 0));
   obstacles.push({ ...pad.local(0, 0), radius: 1.5 });
 
   // The stack the crane lifts from, beside it away from the wagon.
@@ -383,12 +474,31 @@ function* buildPlant(group, obstacles) {
 function craneJib() {
   const jib = new THREE.Group();
   const arm = new PartsBuilder({ bevel: 0.05 });
-  arm.box(0.5, 0.5, 6.6, YELLOW, { y: 0, z: -2.5 });
-  arm.box(0.18, 1.1, 0.18, STEEL, { y: 0.8, z: -2 });
-  arm.beam({ x: 0, y: 1.2, z: -2 }, { x: 0, y: 0.1, z: -5.6 }, 0.08, STEEL, 0.08);
-  arm.box(1.2, 0.9, 1.2, DARK, { y: -0.1, z: 1.2 }); // counterweight
-  arm.box(0.9, 0.8, 0.9, '#c4912e', { y: -0.9, z: 0.1 }); // the driver's cab
-  arm.box(0.7, 0.5, 0.06, GLASS, { y: -0.85, z: -0.37 });
+  // The jib, a lattice of two chords below and one above, on a frame that turns on the tower, with a mast on
+  // it whose stay holds the far end up.
+  const [root, tip] = [0.7, -5.75];
+  arm.box(0.9, 0.24, 1.9, YELLOW, { y: -0.1, z: 0.5 });
+  plainly(arm, () => {
+    for (const x of [-0.27, 0.27]) arm.box(0.1, 0.1, root - tip, YELLOW, { x, y: -0.2, z: (root + tip) / 2 });
+    arm.box(0.1, 0.1, -0.5 - tip, YELLOW, { y: 0.27, z: (tip - 0.5) / 2 });
+    const bays = 6;
+    for (let k = 0; k <= bays; k++) {
+      const z = -0.5 + ((tip + 0.5) * k) / bays;
+      arm.box(0.5, 0.07, 0.07, YELLOW, { y: -0.2, z });
+      for (const x of [-0.27, 0.27]) {
+        if (k < bays) arm.beam({ x, y: -0.2, z }, { x: 0, y: 0.27, z: z + (tip + 0.5) / bays / 2 }, 0.05, YELLOW);
+        if (k) arm.beam({ x, y: -0.2, z }, { x: 0, y: 0.27, z: z - (tip + 0.5) / bays / 2 }, 0.05, YELLOW);
+      }
+    }
+    for (const x of [-0.3, 0.3]) arm.beam({ x, y: 0, z: 0.2 }, { x: 0, y: 1.35, z: -0.1 }, 0.1, YELLOW);
+    arm.beam({ x: 0, y: 1.3, z: -0.1 }, { x: 0, y: 0.3, z: -5.2 }, 0.04, DARK);
+    arm.beam({ x: 0, y: 1.3, z: -0.1 }, { x: 0, y: 0.3, z: 1.2 }, 0.04, DARK);
+  });
+  arm.box(1.2, 0.9, 0.9, '#8d8a80', { y: -0.05, z: 1.35 }); // counterweight
+  // The driver's cab, hung beside the mast.
+  arm.box(0.8, 1, 0.95, '#e4dcc4', { x: 0.88, y: -0.3, z: -0.1 });
+  arm.box(0.66, 0.55, 0.99, GLASS, { x: 0.88, y: -0.12, z: -0.1 });
+  arm.box(0.84, 0.55, 0.7, GLASS, { x: 0.88, y: -0.12, z: -0.2 });
   jib.add(arm.mesh());
   jib.position.y = 7.6;
   return jib;

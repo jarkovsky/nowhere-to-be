@@ -210,15 +210,15 @@ export function showLoad(load, amount, buckets, least) {
 
 /**
  * The lorry: its bed hinges over the back axle and its front rises to tip, and its load lies on
- * top, `load.scale.y` of a full one, in the colour `fill`.
+ * top, `load.scale.y` of a full one, in the colour `fill`. Its cab is in `paint`.
  */
-export function dumpTruck({ fill = EARTH } = {}) {
-  const model = workMachine('dumper', { painted: ORANGE });
+export function dumpTruck({ fill = EARTH, paint = ORANGE } = {}) {
+  const model = workMachine('dumper', { painted: paint });
   if (model) return modelledTruck(model, fill);
   const root = new THREE.Group();
   const parts = new PartsBuilder();
   parts.box(1.2, 0.45, 7.2, DARK, { y: 0.95 }); // chassis
-  parts.box(2.45, 1.5, 1.8, ORANGE, { y: 2, z: -2.9 }); // cab
+  parts.box(2.45, 1.5, 1.8, paint, { y: 2, z: -2.9 }); // cab
   parts.box(2.3, 0.7, 0.06, GLASS, { y: 2.35, z: -3.82 });
   for (const x of [-1.23, 1.23]) parts.box(0.06, 0.6, 1.1, GLASS, { x, y: 2.35, z: -2.95 });
   parts.box(2.5, 0.3, 0.3, DARK, { y: 0.9, z: -3.75 }); // bumper, on the end of the chassis

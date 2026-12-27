@@ -638,7 +638,7 @@ test('the village, the garage and the chateau together are a few draw calls and 
       triangles += per * (o.isInstancedMesh ? o.count : 1);
     });
   }
-  // Their lit windows are a mesh of their own.
-  assert.ok(calls <= 18, `${calls} meshes`);
-  assert.ok(triangles < 60000, `${Math.round(triangles)} triangles`);
+  // The lit windows are part of the mesh of the houses and of the chateau's.
+  assert.ok(calls <= 15, `${calls} meshes`);
+  assert.ok(triangles < 78000, `${Math.round(triangles)} triangles`);
 });

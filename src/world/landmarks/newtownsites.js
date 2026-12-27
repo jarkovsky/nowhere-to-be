@@ -10,12 +10,16 @@
 // lamp at each jib's tip at night.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
-import { smoothstep } from '../../core/math.js';
+import { createRandom, smoothstep } from '../../core/math.js';
 import { NEWTOWN } from '../layout.js';
-import { PartsBuilder, freeze, gableEnds, gableRoof } from '../build.js';
+import { PartsBuilder, freeze, gableEnds } from '../build.js';
 import { excavator, skidSteer, dumpTruck } from './roadworks.js';
 import { framer } from './frame.js';
-import { createGlowMaterial, glowParts } from './footkit.js';
+import { fileOf } from '../../vehicles/modelled.js';
+import { glowParts } from './footkit.js';
+import { Faces, toned } from './house.js';
+import { raise } from './raised.js';
+import { addBlockwork, addField, addTiledRoof, addWalls, glazed, paneLight } from './newtownwalls.js';
 import { person, place } from './footfolk.js';
 import {
   BLOCK,
@@ -49,7 +53,7 @@ const builders = [
 ];
 
 /** A plot's builder, as the houses' is: boxes with their foot at `y` in the plot's own frame. */
-function siteKit(plot, parts, fine, glow) {
+function siteKit(plot, parts, fine) {
   const frame = framer(plot, LEVEL);
   const box = (w, h, d, color, lx, y, lz, ry = 0) =>
     (Math.min(w, h, d) < 0.3 ? fine : parts).box(
@@ -65,7 +69,9 @@ function siteKit(plot, parts, fine, glow) {
   const beam = (a, b, t, color) => fine.beam(frame.at(a[0], a[1], a[2]), frame.at(b[0], b[1], b[2]), t, color);
   const builder = (lx, lz, ry, kind = 0) =>
     place(parts, builders[kind % builders.length], { ...frame.local(lx, lz), y: LEVEL, ry: plot.rotation + ry });
-  return { frame, box, add, beam, builder, glow, local: frame.local };
+  /** Puts in what was built in the plot's frame with the shapes of newtownwalls.js. */
+  const lay = faces => parts.add(faces.geometry(), null, frame.at(0, 0, 0));
+  return { frame, box, add, beam, builder, lay, local: frame.local };
 }
 
 /** A temporary mesh fence along the front of a plot, panel by panel on concrete feet, with one panel left open as the gate. */
@@ -156,49 +162,37 @@ function scaffold(kit, { x0, x1, z0, z1 }, height, skip = []) {
   }
 }
 
-/** Walls of red blocks round a house's box, `height` high, with gaps for the door and windows. */
-function blockWalls(kit, { x0, x1, z0, z1 }, height, color = BLOCK) {
-  const t = 0.3;
+/** What is laid with, for addBlockwork: the blocks, the mortar in their joints and the lintels. */
+const LAID = { color: BLOCK, joint: BLOCK_DARK, beam: CONCRETE };
+
+/** The box of walls (x0..x1 by z1..z0 in the plot's frame, z0 the front) as newtownwalls.js has it. */
+const wallsOf = ({ x0, x1, z0, z1 }) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, width: x1 - x0, depth: z0 - z1 });
+
+/** Where a house's windows and doors go, on each floor of 2.9 m that is up: `make(u, v, w, h)` gives one, a wall at a time. */
+function houseOpenings({ x0, x1 }, floors, make) {
   const wide = x1 - x0;
-  // The front, with the door and two windows; the back with a wide opening; the sides with one window each.
-  const openings = {
-    front: [
-      [0.2, 0.32],
-      [0.46, 0.56],
-      [0.7, 0.85],
-    ],
-    back: [[0.3, 0.7]],
-    side: [[0.4, 0.6]],
-  };
-  const sill = 0.9;
-  const run = (ax, az, bx, bz, gaps) => {
-    const length = Math.hypot(bx - ax, bz - az);
-    const ry = Math.atan2(-(bz - az), bx - ax);
-    const at = f => [ax + (bx - ax) * f, az + (bz - az) * f];
-    let from = 0;
-    for (const [a, b] of [...gaps, [1, 1]]) {
-      if (a > from) {
-        const [cx, cz] = at((from + a) / 2);
-        kit.box(length * (a - from), height, t, color, cx, 0.3, cz, ry);
-      }
-      if (b > a && b < 1) {
-        const [cx, cz] = at((a + b) / 2);
-        const door = a === 0.46 || (gaps.length === 1 && b - a > 0.3);
-        // Under a window, the wall up to the sill; over every opening, a lintel once the wall is high enough.
-        if (!door) kit.box(length * (b - a), Math.min(sill, height), t, color, cx, 0.3, cz, ry);
-        if (height > 2.4)
-          kit.box(length * (b - a) + 0.3, Math.min(0.25, height - 2.2), t + 0.02, CONCRETE, cx, 2.25, cz, ry);
-        if (height > 2.5) kit.box(length * (b - a), height - 2.5, t, color, cx, 2.8, cz, ry);
-      }
-      from = b;
-    }
-  };
-  run(x0, z0, x1, z0, openings.front);
-  run(x1, z1, x0, z1, openings.back);
-  run(x0, z1, x0, z0, openings.side);
-  run(x1, z0, x1, z1, openings.side);
-  // A darker course along the top where the mortar is fresh.
-  kit.box(wide + t, 0.06, 0.02, BLOCK_DARK, (x0 + x1) / 2, height + 0.3, z0 + t / 2 + 0.01);
+  const all = { front: [], back: [], left: [], right: [] };
+  for (let f = 0; f < floors; f++) {
+    const y = 0.3 + f * 2.9;
+    for (const [part, share] of [
+      [0.24, 0.17],
+      [0.78, 0.17],
+    ])
+      all.front.push(make((part - 0.5) * wide, y + 0.9, share * wide, 1.4));
+    all.front.push(f ? make(0.01 * wide, y + 0.9, 0.1 * wide, 1.4) : make(0.01 * wide, y + 0.04, 0.11 * wide, 2.26));
+    all.back.push(f ? make(0, y + 0.9, 0.3 * wide, 1.4) : make(0, y + 0.04, 0.36 * wide, 2.26));
+    for (const side of ['left', 'right']) all[side].push(make(0, y + 0.9, 1.7, 1.4));
+  }
+  return all;
+}
+
+/** Walls of red blocks round a house's box, `height` high on its slab, with gaps for the door and windows, their tops stepped where they are still rising. */
+function blockWalls(kit, box, height, level = false) {
+  const faces = new Faces();
+  const openings = houseOpenings(box, Math.ceil(height / 2.9), (u, v, w, h) => ({ u, v, w, h }));
+  for (const wall of Object.keys(openings)) openings[wall] = openings[wall].filter(({ v }) => v < 0.3 + height - 0.3);
+  addBlockwork(faces, wallsOf(box), { ...LAID, y: 0.3, high: height, openings, level });
+  kit.lay(faces);
 }
 
 /** A slab of concrete over a house's box, with the bars of its walls sticking up round its edge where `bars`. */
@@ -241,21 +235,6 @@ function roofFrame(kit, { x0, x1, z0, z1 }, eave, rise, upTo = 1) {
   }
 }
 
-/** Windows set in, their glass still behind blue film, with tape round their frames. */
-function tapedWindows(kit, { x0, x1, z0, z1 }, floors) {
-  for (let f = 0; f < floors; f++) {
-    const y = 1.6 + f * 2.9;
-    for (const fx of [0.26, 0.775]) {
-      const x = x0 + (x1 - x0) * fx;
-      kit.box(1.7, 1.6, 0.1, FRAME, x, y - 0.8, z0);
-      kit.box(1.5, 1.4, 0.04, FILM, x, y - 0.7, z0 + 0.06);
-      kit.box(1.5, 0.08, 0.02, '#f2f0e8', x, y + 0.62, z0 + 0.09);
-    }
-    kit.box(3, 2, 0.1, FRAME, (x0 + x1) / 2, 0.3 + f * 2.9, z1);
-    kit.box(2.8, 1.8, 0.04, FILM, (x0 + x1) / 2, 0.4 + f * 2.9, z1 - 0.06);
-  }
-}
-
 /** The house's box on a building plot: where its walls go, in the plot's frame. */
 function footprint(plot, wide = 11) {
   const bw = Math.min(wide, plot.width - 7.5);
@@ -264,8 +243,9 @@ function footprint(plot, wide = 11) {
 }
 
 /** One building plot, at whatever stage it is (see the top of this file). */
-function site(plot, parts, fine, glow, cranes, group) {
-  const kit = siteKit(plot, parts, fine, glow);
+function site(plot, parts, fine, cranes, group) {
+  const kit = siteKit(plot, parts, fine);
+  const random = createRandom(4200 + plot.id);
   const { box } = kit;
   const box0 = footprint(plot);
   const { x0, x1, z0, z1 } = box0;
@@ -330,8 +310,9 @@ function site(plot, parts, fine, glow, cranes, group) {
     }
     case 'shell': {
       slab(kit, box0, false);
-      blockWalls(kit, box0, 5.8);
-      kit.box(x1 - x0 + 0.1, 0.25, z0 - z1 + 0.1, CONCRETE, (x0 + x1) / 2, 2.85, (z0 + z1) / 2);
+      blockWalls(kit, box0, 5.8, true);
+      // The ceilings of both floors, the lower one a band of concrete in the walls.
+      kit.box(x1 - x0 + 0.06, 0.24, z0 - z1 + 0.06, CONCRETE, (x0 + x1) / 2, 2.94, (z0 + z1) / 2);
       kit.box(x1 - x0 + 0.3, 0.25, z0 - z1 + 0.3, CONCRETE, (x0 + x1) / 2, 6.1, (z0 + z1) / 2);
       roofFrame(kit, box0, 6.1, 3.4, 0.8);
       // The gable ends, in blocks.
@@ -353,17 +334,30 @@ function site(plot, parts, fine, glow, cranes, group) {
     case 'render': {
       // Nearly done: the walls up, the roof on, the render half on and the scaffolding coming down.
       slab(kit, box0, false);
-      blockWalls(kit, box0, 5.8);
-      const [w, d] = [x1 - x0, z0 - z1];
-      const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
-      // The render, on the front's lower half and all along one side.
-      kit.box(w + 0.1, 2.9, 0.08, RENDER, cx, 0.3, z0 + 0.19);
-      kit.box(0.08, 5.8, d + 0.1, RENDER, x1 + 0.19, 0.3, cz);
-      kit.box(w + 0.1, 0.25, d + 0.1, CONCRETE, cx, 6.1, cz);
-      const roofAt = kit.frame.at(cx, 6.35, cz, { ry: plot.rotation + Math.PI / 2 });
-      parts.add(gableEnds(d, w, 0, 3), BLOCK, roofAt);
-      parts.add(gableRoof(d, w, 0, 3, 0.45, 0.18), plot.id % 2 ? TILES : ROOF, roofAt);
-      tapedWindows(kit, box0, 2);
+      const faces = new Faces();
+      // Its windows are in, their glass still behind blue film. The render is on, white, along the right side;
+      // the front still has its grey coat with the mesh in it, and the other two are bare blocks.
+      const film = (u, v, w, h) => glazed(u, v, w, h, { frame: FRAME, pane: FILM, bars: w > 1.4 ? [0.5] : [] });
+      const openings = houseOpenings(box0, 2, film);
+      const [eave, ridge] = [6.2, 9.4];
+      for (const end of ['left', 'right']) openings[end].push(film(0, eave + 0.8, 1.4, 1.3));
+      const walls = wallsOf(box0);
+      const colors = { front: '#b9b8b1', right: RENDER };
+      addWalls(faces, {
+        ...walls,
+        base: 0.28,
+        top: eave,
+        color: BLOCK,
+        colors,
+        openings,
+        ridge,
+        along: 'x',
+        eaves: true,
+      });
+      addField(faces, 'front', walls, [-walls.width / 2 + 0.02, 0.32, -walls.width * 0.34, eave - 0.02], RENDER);
+      const color = plot.id % 2 ? TILES : ROOF;
+      addTiledRoof(faces, { ...walls, eave, ridge, along: 'x', color, trim: TIMBER, random });
+      kit.lay(faces);
       scaffold(kit, box0, 6.2, ['front', 'right']);
       kit.box(1.4, 1.2, 1.4, '#e8e4dc', x0 - 2.5, 0, z0 - 1);
       kit.builder(x1 + 1.6, z0 - 2, -1.4, 1);
@@ -386,7 +380,7 @@ function site(plot, parts, fine, glow, cranes, group) {
       for (let f = 0; f < floors; f++) {
         const y = f * 3;
         blockWallsAt(kit, block, y, 2.7);
-        kit.box(30.4, 0.3, 12.4, CONCRETE, (block.x0 + block.x1) / 2, y + 3, -14);
+        kit.box(30.5, 0.3, 12.5, CONCRETE, (block.x0 + block.x1) / 2, y + 3, -14);
       }
       blockWallsAt(kit, block, floors * 3, 1.4);
       scaffold(kit, block, floors * 3 + 1.5, ['left']);
@@ -410,19 +404,44 @@ function site(plot, parts, fine, glow, cranes, group) {
       // The site office: two containers with a third on top, a stair up to it, windows that are
       // lit late; a toilet, a skip, heaps, a mixer, pallets, a small loader.
       const [ox, oz] = [-plot.width / 2 + 4.2, back + 3.2];
-      for (const [k, [dx, y]] of [
-        [0, 0],
-        [0, 2.6],
-        [2.5, 0],
-      ].entries()) {
+      const faces = new Faces();
+      [
+        [0, 0.12],
+        [0, 2.74],
+        [2.5, 0.12],
+      ].forEach(([dx, y], k) => {
         const color = ['#e8e4d8', '#6f8fa6', '#e8e4d8'][k];
-        box(6, 2.55, 2.45, color, ox + dx * 0 + 0.1, y, oz + dx);
-        kit.box(5.8, 0.06, 2.3, '#8b9097', ox + 0.1, y + 2.55, oz + dx);
-        for (const wx of [-1.5, 1.2]) {
-          kit.box(1.1, 0.8, 0.06, FRAME, ox + wx, y + 1.2, oz + dx + 1.24);
-          glow.box(1, 0.7, 0.04, '#ffffff', kit.frame.at(ox + wx, y + 1.6, oz + dx + 1.27, { ry: plot.rotation }));
-        }
-      }
+        const cabin = { x: ox + 0.1, z: oz + dx, width: 6, depth: 2.45 };
+        const pane = u =>
+          glazed(u, y + 1.05, 1.15, 0.95, {
+            frame: FRAME,
+            deep: 0.06,
+            sill: false,
+            glow: paneLight(k !== 2, random),
+            shade: k ? 0.3 : 0,
+          });
+        const front = [pane(-1.5), pane(1.2)];
+        addWalls(faces, { ...cabin, base: y, top: y + 2.5, color, openings: { front } });
+        // The steel of its frame, at its foot, its top and its corners, and a door at the end.
+        for (const [low, high] of [
+          [y - 0.02, y + 0.14],
+          [y + 2.38, y + 2.54],
+        ])
+          faces.box([ox - 2.93, low, oz + dx - 1.26], [ox + 3.13, high, oz + dx + 1.26], toned(color, 0.72));
+        for (const cx of [ox - 2.88, ox + 3.08])
+          for (const cz of [-1.21, 1.21])
+            faces.box(
+              [cx - 0.06, y + 0.14, oz + dx + cz - 0.06],
+              [cx + 0.06, y + 2.38, oz + dx + cz + 0.06],
+              toned(color, 0.8),
+            );
+        addField(faces, 'right', cabin, [-0.4, y + 0.16, 0.45, y + 2.2], toned(color, 0.62));
+        // It stands on timbers.
+        if (y < 1)
+          for (const cx of [ox - 2.3, ox + 2.5])
+            faces.box([cx - 0.12, 0, oz + dx - 1.2], [cx + 0.12, y - 0.02, oz + dx + 1.2], PLANK);
+      });
+      kit.lay(faces);
       kit.beam([ox + 3.2, 0, oz + 3.8], [ox + 3.2, 2.6, oz + 1.2], 0.6, '#7b8186');
       box(1.1, 2.3, 1.1, '#3f6ea8', ox + 6, 0, oz + 0.5);
       kit.box(1.2, 0.08, 1.2, '#e8e4dc', ox + 6, 2.3, oz + 0.5);
@@ -442,57 +461,28 @@ function site(plot, parts, fine, glow, cranes, group) {
   }
 }
 
-/** Walls of red blocks round a box, `height` high from `y`, with window gaps, for a block of flats. */
-function blockWallsAt(kit, { x0, x1, z0, z1 }, y, height) {
-  const t = 0.3;
-  const runs = [
-    [x0, z0, x1, z0],
-    [x1, z1, x0, z1],
-    [x0, z1, x0, z0],
-    [x1, z0, x1, z1],
-  ];
-  for (const [ax, az, bx, bz] of runs) {
-    const length = Math.hypot(bx - ax, bz - az);
-    const ry = Math.atan2(-(bz - az), bx - ax);
-    const bays = Math.round(length / 3.2);
-    for (let k = 0; k < bays; k++) {
-      const f = (k + 0.5) / bays;
-      const [cx, cz] = [ax + (bx - ax) * f, az + (bz - az) * f];
-      const piece = length / bays;
-      // A pier between windows, and under and over each window the wall.
-      kit.box(
-        piece * 0.45,
-        height,
-        t,
-        BLOCK,
-        cx - Math.cos(ry) * piece * 0.275,
-        y + 0.3,
-        cz + Math.sin(ry) * piece * 0.275,
-        ry,
-      );
-      kit.box(
-        piece * 0.55,
-        Math.min(0.9, height),
-        t,
-        BLOCK,
-        cx + Math.cos(ry) * piece * 0.225,
-        y + 0.3,
-        cz - Math.sin(ry) * piece * 0.225,
-        ry,
-      );
-      if (height > 2.4)
-        kit.box(
-          piece * 0.55,
-          height - 2.3,
-          t,
-          BLOCK,
-          cx + Math.cos(ry) * piece * 0.225,
-          y + 2.6,
-          cz - Math.sin(ry) * piece * 0.225,
-          ry,
-        );
-    }
-  }
+/** Walls of red blocks round a box, `height` high on the floor `y`, with window gaps, for a block of flats: full height, or still rising. */
+function blockWallsAt(kit, box, y, height) {
+  const faces = new Faces();
+  const walls = wallsOf(box);
+  const row = (length, bays) =>
+    Array.from({ length: bays }, (_, k) => ({
+      u: -length / 2 + (length * (k + 0.5)) / bays,
+      v: y + 1.2,
+      w: k % 3 === 1 ? 2.1 : 1.6,
+      h: 1.4,
+    }));
+  const [long, short] = [row(walls.width, 9), row(walls.depth, 3)];
+  // The way in, in the middle of the front.
+  const front = long.map((one, k) => (k === 4 && y === 0 ? { ...one, v: y + 0.34, h: 2.26 } : one));
+  addBlockwork(faces, walls, {
+    ...LAID,
+    y: y + 0.3,
+    high: height,
+    openings: { front, back: long, left: short, right: short },
+    level: height > 2.4,
+  });
+  kit.lay(faces);
 }
 
 /** A skip with rubble in it. */
@@ -575,6 +565,37 @@ function bakeMachine(parts, root, at) {
     geometry = geometry.applyMatrix4(child.matrixWorld);
     parts.parts.push(geometry);
   });
+}
+
+/** What the crane's model (see models/towercrane.py) is made to: its height, its reach, and where its mast and its jib begin. */
+const MADE = { height: 24, jib: 26, foot: 3.1, root: 0.4 };
+
+/** The crane at (x, z) as a model: as `crane` returns it, or null where there is none. */
+function modelledCrane({ x, z, height, jib }, statics, glowMaterial) {
+  const found = fileOf('towercrane');
+  if (!found) return null;
+  raise(found, { parts: statics }, { x, y: LEVEL, z, ry: 0 }, { only: ['base'] });
+  const [turning, tip] = [new PartsBuilder(), new PartsBuilder()];
+  const only = ['turning', 'lacing', 'bay', 'glow'];
+  // Its jib lies along +X, as it is turned by the crane's round.
+  raise(found, { parts: turning, glow: tip }, { x: 0, y: 0, z: 0, ry: Math.PI / 2 }, { only });
+  // One of the town's three is as tall as this and reaches as far; the others are drawn out or in to theirs.
+  const [up, out] = [(height - MADE.foot) / (MADE.height - MADE.foot), (jib - MADE.root) / (MADE.jib - MADE.root)];
+  for (const { attributes } of [...turning.parts, ...tip.parts]) {
+    const { position } = attributes;
+    for (let i = 0; i < position.count; i++) {
+      const [px, py] = [position.getX(i), position.getY(i)];
+      if (py > MADE.foot)
+        position.setY(i, py < MADE.height ? MADE.foot + (py - MADE.foot) * up : py - MADE.height + height);
+      if (px > MADE.root && py > MADE.foot + 6) position.setX(i, MADE.root + (px - MADE.root) * out);
+    }
+  }
+  const group = new THREE.Group();
+  group.position.set(x, LEVEL, z);
+  group.add(turning.mesh());
+  group.add(tip.mesh({ material: glowMaterial, castShadow: false }));
+  // The trolley hangs from the chords of the jib, which are a little over its foot.
+  return { group, jibY: height + 0.08 };
 }
 
 /**
@@ -807,17 +828,15 @@ export const buildNewtownSites = (group, obstacles) => runToEnd(newtownSiteSlice
 export function* newtownSiteSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   const fine = new PartsBuilder();
-  const glow = glowParts();
   const cranes = { targets: new Map(), piles: new Map() };
   let count = 0;
   for (const { plot, solid } of WHOLE_PLOTS) {
     if (!['render', 'shell', 'walls', 'slab', 'yard', 'dig', 'pegged', 'rising'].includes(plot.kind)) continue;
-    site(plot, parts, fine, glow, cranes, group);
+    site(plot, parts, fine, cranes, group);
     obstacles.push(solid);
     if (++count % 3 === 0) yield 'sites';
   }
   // Each crane works between a pile in its own plot or the yard beside it and the walls nearest it.
-  const windows = createGlowMaterial();
   const lamps = new THREE.MeshLambertMaterial({ color: '#5a2a24', emissive: '#ff5a3a', emissiveIntensity: 0 });
   const working = NEWTOWN.cranes.map((c, k) => {
     const near = (map, fallback) => {
@@ -830,7 +849,7 @@ export function* newtownSiteSlices(group, obstacles) {
     };
     const pile = near(cranes.piles, { x: c.x + 8, z: c.z, y: LEVEL });
     const target = near(cranes.targets, { x: c.x, z: c.z - 12, y: LEVEL + 3 });
-    const { group: turning, jibY } = crane(c, parts, lamps);
+    const { group: turning, jibY } = modelledCrane(c, parts, lamps) ?? crane(c, parts, lamps);
     turning.userData.crane = true;
     const gear = hookGear(['blocks', 'timber', 'bucket'][k % 3]);
     gear.mesh.position.y = jibY;
@@ -841,7 +860,6 @@ export function* newtownSiteSlices(group, obstacles) {
   yield 'cranes';
   parts.parts.push(...fine.parts);
   group.add(parts.mesh());
-  group.add(glow.mesh({ material: windows, castShadow: false }));
   const pose = time => {
     for (const { turning, gear, round, offset } of working) {
       const { angle, radius, drop, carrying } = round(time + offset);
@@ -855,7 +873,6 @@ export function* newtownSiteSlices(group, obstacles) {
   return {
     update(dt, night) {
       time += dt;
-      windows.emissiveIntensity = night * 1.3;
       lamps.emissiveIntensity = night * 1.6;
       pose(time);
     },

@@ -12,7 +12,10 @@ import { chassisPose } from '../../core/suspension.js';
 import { BRIDGES, GRAVEL_HALF_WIDTH, OUTER_ROAD, SNOW_PLOUGH } from '../layout.js';
 import { headingOf } from '../path.js';
 import { drivingHeight, terrainHeight } from '../terrain.js';
+import { fileOf } from '../../vehicles/modelled.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
+import { drawModel } from './onemodel.js';
+import { axlesOf, together } from './workvehicles.js';
 
 const ORANGE = '#e0782c';
 const DARK = '#3b3f3c';
@@ -29,7 +32,7 @@ const CRUISE = 4.2;
 /** How much room it leaves between its blade and whatever it is waiting behind. */
 const FOLLOW_GAP = 5;
 /** How far ahead of the middle of the lorry the blade reaches, and how far behind it the tail. */
-const BLADE = 5.4;
+const BLADE = 5.9;
 /** Seconds the turn at each end takes, and how far past the end of its round it swings. */
 const TURN_TIME = 12;
 const TURN_SWING = 4.5;
@@ -62,8 +65,66 @@ function wheelPair(parts, radius, width, x) {
   return parts.mesh();
 }
 
+/** What the amber beacons are drawn with, which glow and fade slowly together. */
+const beaconGlass = () =>
+  new THREE.MeshLambertMaterial({ color: '#f2a93a', emissive: '#ffb347', emissiveIntensity: 0 });
+
+/**
+ * The lorry where the models could be had: the three-axle lorry in the road service's orange, with
+ * the blade on its nose, the spreader on its bed and the lamps on its roof drawn as one with it.
+ */
+function modelledPlough() {
+  const models = ['sixwheeler', 'snowplough', 'spreader', 'lampbar'].map(fileOf);
+  if (!models.every(Boolean)) return null;
+  const [truck] = models;
+  const root = new THREE.Group();
+  const axles = axlesOf(truck, { steers: true }).map(({ mesh, ...axle }) => ({ ...axle, spin: mesh }));
+  const light = beaconGlass();
+  const domes = new PartsBuilder();
+  for (const { modelPosition } of models
+    .flatMap(found => found.points)
+    .filter(({ name }) => name.startsWith('beacon'))) {
+    const { x, y, z } = modelPosition;
+    domes.add(new THREE.CylinderGeometry(0.05, 0.075, 0.15, 9), '#ffffff', { x, y: y + 0.075, z });
+  }
+  root.add(
+    drawModel(
+      together(models, name => name.startsWith('wheel') && name !== 'wheel.spare'),
+      {
+        paint: node => (/^(far\.)?painted$/.test(node.name) ? ORANGE : null),
+        also: axles.map(({ pivot }) => pivot),
+        far: 90,
+      },
+    ),
+    // Out of the levels, so that they are seen glowing from as far as the lorry is.
+    domes.mesh({ material: light, castShadow: false }),
+  );
+  return {
+    root,
+    axles,
+    light,
+    radius: axles[0].radius,
+    wheelbase: 4.44,
+    /** Circles for collisions, as [right, z, radius] from the middle of the lorry (z is negative ahead), the blade's among them. */
+    hits: [
+      [0, -3, 1.4],
+      [0, -0.9, 1.4],
+      [0, 1.3, 1.4],
+      [0, 3.1, 1.4],
+      [-1.1, -6, 0.9],
+      [0, -5.45, 0.9],
+      [1.1, -4.9, 0.9],
+    ],
+  };
+}
+
 /** The lorry, facing -Z: its body, the axles that turn and the beacon. */
 export function snowPlough() {
+  return modelledPlough() ?? ploughInCode();
+}
+
+/** The same lorry in plain boxes, where the models could not be had. */
+function ploughInCode() {
   const root = new THREE.Group();
   const parts = new PartsBuilder({ bevel: 0.08 });
   parts.box(1.3, 0.5, 7.6, DARK, { y: 1, z: 0.4 }); // chassis
@@ -131,8 +192,7 @@ export function snowPlough() {
     return { pivot, spin, steers: i === 0 };
   });
 
-  // The amber beacon, which glows and fades slowly.
-  const light = new THREE.MeshLambertMaterial({ color: '#f2a93a', emissive: '#ffb347', emissiveIntensity: 0 });
+  const light = beaconGlass();
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.3, 8), light);
   beacon.position.set(0, 3.27, -2.4);
   root.add(beacon);
@@ -422,7 +482,7 @@ export function buildSnowPlough(scene) {
 
       colliders.length = points.length = 0;
       for (const [right, z, radius] of lorry.hits) colliders.push({ ...spot(right, z), radius });
-      for (const z of [-5, -1, 3]) points.push(spot(0, z));
+      for (const z of [-5.5, -1, 3]) points.push(spot(0, z));
 
       // The ridge settles and sinks, a few times a second.
       sinceRidge += dt;

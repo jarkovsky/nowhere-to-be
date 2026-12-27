@@ -27,7 +27,8 @@ import { steerTowards } from './helpers.js';
 const group = new THREE.Group();
 const obstacles = [];
 const mine = buildMountainMine(group, obstacles);
-buildMountainYard(new THREE.Group(), obstacles);
+const yard = new THREE.Group();
+const headframe = buildMountainYard(yard, obstacles);
 for (let k = 0; k < MOUNTAIN_RAIL_SECTORS; k++) buildMountainRails(k)(new THREE.Group(), obstacles);
 const solid = createObstacleIndex(obstacles);
 
@@ -229,4 +230,28 @@ test('the hall is big enough to turn round in: the off-roader and the lorry go r
       );
     }
   }
+});
+
+test("the headframe's two sheaves turn opposite ways as the cage goes down the shaft, and stand still when it has", () => {
+  const sheaves = yard.children.filter(child => child.name === 'sheave');
+  const cage = yard.getObjectByName('cage');
+  assert.equal(sheaves.length, 2);
+  const turns = () => sheaves.map(sheave => sheave.rotation.x);
+  headframe.update(1);
+  assert.ok(
+    turns().every(turn => Math.abs(turn) < 1e-6),
+    'they are still while the cage waits at the top',
+  );
+  const top = cage.position.y;
+  headframe.update(14);
+  const [one, other] = turns();
+  const down = top - cage.position.y;
+  assert.ok(down > 1, 'the cage is on its way down');
+  assert.ok(one < 0, 'the side of the sheave over the shaft goes down with the cage');
+  assert.ok(Math.abs(one + other) < 1e-9, 'the other goes the other way');
+  assert.ok(Math.abs(Math.abs(one) * 1.5 - down) < 1e-6, 'neither slips on its rope');
+  headframe.update(8);
+  const resting = turns();
+  headframe.update(3);
+  assert.deepEqual(turns(), resting, 'they are still while it waits at the bottom');
 });
