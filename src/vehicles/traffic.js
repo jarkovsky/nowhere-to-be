@@ -60,7 +60,7 @@ export function camperVan() {
 }
 
 export function pickup() {
-  const made = traveller('pickup', { paint: '#b5533c', bonnet: { y: 1.7, z: -0.9, tilt: 0.09 } });
+  const made = traveller('pickup', { paint: '#b5533c', bonnet: { y: 1.43, z: -1.2, tilt: 0.05, wide: 1.6 } });
   if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const paint = '#b5533c';
@@ -90,7 +90,7 @@ export function pickup() {
 }
 
 export function saloon() {
-  const made = traveller('saloon', { paint: '#e9e2cf', bonnet: { y: 1.085, z: -0.88, tilt: 0.06 } });
+  const made = traveller('saloon', { paint: '#e9e2cf', bonnet: { y: 1.055, z: -1.08, tilt: 0.1, wide: 1.4 } });
   if (made) return made;
   const parts = new PartsBuilder({ bevel: BEVEL });
   const paint = '#e9e2cf';

@@ -7,17 +7,16 @@ of colour laid on a body.
 """
 import math
 
-import bmesh
 from mathutils import Vector
 
 from .body import patch
 from .fittings import DARK, RED
-from .solids import bar, box, copy, cut, ink, join, lathe, mirrored, move, paint, pipe, prism, rounded, shape, shrink, soften, sweep, turn
+from .solids import bar, box, copy, cut, ink, join, lathe, mirrored, move, paint, pipe, prism, rounded, shrink, soften, sweep, turn
 from .wheel import GROOVE, RUBBER, SHADOW, TREAD, facing_left, tyre, wheel
 
 __all__ = [
-    'CHROME', 'SKIN', 'band', 'boxed_lamp', 'capped_rim', 'disc', 'loft', 'oval', 'plate_holder',
-    'riding_lamp', 'road_tyre', 'rod', 'screen_frame', 'seams', 'seat', 'shaped_place', 'sitter',
+    'CHROME', 'SKIN', 'band', 'capped_rim', 'disc', 'loft', 'oval', 'plate_holder',
+    'riding_lamp', 'road_tyre', 'rod', 'seams', 'seat', 'sitter',
     'slab', 'stand_wheels', 'steering_wheel', 'strip', 'stripe', 'wing', 'wire_rim',
 ]
 
@@ -154,24 +153,6 @@ def stand_wheels(m, axles, x, radius, width, rim, tyre_like, maker, **rim_like):
 
 
 # What rides on a shaped panel.
-
-
-def boxed_lamp(m, part, at, size, facing=1, housing=DARK, lens=RED, proud=0.03, rim=0.022, ride=None, both=True, deep=0.02):
-    """A lamp with corners on an upright face, as the kit's, but handed through `ride` before it is
-    added, so that it follows a panel that was shaped: `at` is its place on the straight panel."""
-    x, y, z = at
-    w, h = size
-    ride = ride or (lambda solid: solid)
-    lit = box((w, proud + deep + 0.012, h), (x, y + facing * (proud - deep + 0.012) / 2, z), lens)
-    if m.far:
-        m.add(part, ride(mirrored(lit) if both else lit))
-        return
-    soften(lit, min(0.012, h * 0.2), 1)
-    m.add(part, ride(mirrored(lit) if both else lit))
-    if housing:
-        case = box((w + rim * 2, proud + deep, h + rim * 2), (x, y + facing * (proud - deep) / 2, z), housing)
-        soften(case, 0.01, 1)
-        m.add('trim', ride(mirrored(case) if both else case))
 
 
 def riding_lamp(m, part, at, radius, facing=1, bezel=CHROME, lens=RED, proud=0.03, ride=None, both=True, sides=12):
@@ -321,21 +302,6 @@ def sitter(m, at, coat, head=SKIN, hair=None, cap=None, reach=0.36, hands=None, 
         m.add(part, move(lathe([(0, -0.05), (0.045, -0.02), (0.045, 0.02), (0, 0.05)], 6 if fine else 5, head, axis=1), hand), 80)
 
 
-def screen_frame(m, foot, top, half, narrow=0.04, colour=CHROME, pane='#16232a', thick=0.035, lean=None):
-    """An open car's windscreen: a pane from `foot` to `top` (each (y, z)), `half` wide at its foot
-    and `narrow` less at its top, in a frame of `colour`. The pane goes to the glass."""
-    (y0, z0), (y1, z1) = foot, top
-    up = Vector((0, y1 - y0, z1 - z0)).normalized()
-    out = Vector((0, up.z, -up.y))
-    corners = [Vector((half, y0, z0)), Vector((half - narrow, y1, z1)), Vector((-half + narrow, y1, z1)), Vector((-half, y0, z0))]
-    glass = sweep([[c - out * 0.008 for c in corners], [c + out * 0.008 for c in corners]], pane)
-    m.add('glass', glass)
-    if m.far:
-        return
-    for a, b in ((corners[0], corners[1]), (corners[1], corners[2]), (corners[2], corners[3])):
-        m.add('trim', bar(a - (b - a).normalized() * thick * 0.4, b + (b - a).normalized() * thick * 0.4, thick, thick, colour, up=out))
-
-
 # Racing cars.
 
 
@@ -389,16 +355,6 @@ def slab(low, high, colour='#1c1e20', both=False):
     middle = [(a + b) / 2 for a, b in zip(low, high)]
     solid = box(size, middle, colour)
     return mirrored(solid) if both else solid
-
-
-def shaped_place(at, half, **shaping):
-    """Where a place on a straight panel ends up once the panel is shaped."""
-    probe = bmesh.new()
-    corner = probe.verts.new(at)
-    shape(probe, half, **{k: v for k, v in shaping.items() if k in ('plan', 'lean', 'crown', 'bow', 'span')})
-    place = corner.co.copy()
-    probe.free()
-    return place
 
 
 # Liveries.

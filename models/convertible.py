@@ -1,165 +1,214 @@
-# The convertible: a small open car of the 1960s in pale yellow, out for the day with its hood
-# folded: blade bumpers, round lamps, a bright frame round its windscreen, a picnic basket
-# strapped on its boot, and two people in it unless it is parked.
+# The convertible: a big-hearted open sports car of the early sixties in ice blue over ivory, out
+# for the day. A wide oval grille low between round lamps, a long bonnet with a scoop, a waist
+# that dips along the doors and swells again over the back wheels, a tail that slopes away, wire
+# wheels, a picnic basket strapped on its boot, and two people in it unless it is parked.
 # Blender -b --factory-startup -P models/convertible.py
 import math
 import os
 import sys
 
+from mathutils import Vector
+
 # The kit is in the folder beside this script; a build leaves nothing behind but the model.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit.vehicle import *  # noqa: E402,F403
-from kit.vehicle.cars import *  # noqa: E402,F403
+from kit.vehicle.cars import SKIN, plate_holder, seat, sitter, stand_wheels, steering_wheel  # noqa: E402
+from kit.vehicle.skin import Skin, curve, thinned, tidy_flat, whole  # noqa: E402
+from kit.vehicle.smallcars import band, belted, laced_rim, round_lamp, screen, spot_on, wrapped  # noqa: E402
 
-YELLOW = '#e3cd82'
-BRIGHT = '#b8bcb5'
-BLACK = '#17191b'
-GLASS = '#16232a'
-FLOOR = '#4a3428'
-SEAT = '#7a4a2f'
-HOOD = '#efe6cc'
-WICKER, WICKER_LID, CLOTH = '#b08a55', '#9a7443', '#c9584a'
-CREAM = '#e9e2cf'
-INDICATOR = '#e39a3b'
+BLUE, IVORY = '#93b5c4', '#ebe5d2'
+BRIGHT, BLACK, GLASS = '#c4c9c7', '#17191b', '#16232a'
+FLOOR, SEAT, GRILLE = '#4a3428', '#8a4f35', '#101214'
+WICKER, WICKER_LID, CLOTH, STRAP = '#b08a55', '#9a7443', '#c9584a', '#6b4028'
+INDICATOR = '#d98a35'
 
-# The wheels.
-FRONT_AXLE, REAR_AXLE, TRACK = 1.18, -1.18, 0.72
-RADIUS, TYRE, RIM = 0.33, 0.17, 0.215
-TYRES = dict(segments=16, grooves=0, shoulder=0.04)
-ARCH = dict(half=0.4, rise=0.37, power=2.2)
+FRONT_AXLE, REAR_AXLE, TRACK = 1.1685, -1.1685, 0.635
+RADIUS, TYRE, RIM = 0.335, 0.150, 0.215
+FRONT_ARCH = dict(half=0.365, rise=0.375, power=2.1)
+REAR_ARCH = dict(half=0.360, rise=0.340, power=2.1)
 
-# The body: half its width, the heights of its sill, of its widest line and of the doors' tops,
-# its two ends as drawn (the nose and the tail bow out further in the middle), and its outline
-# from the side.
-HALF = 0.8
-SILL, WAIST, TOP = 0.2, 0.54, 0.84
-NOSE, TAIL = 1.88, -1.93
-BOW, STERN = 0.07, 0.04
-SHOULDER = 0.07
-BODY = [
-    (1.8, SILL, 0.06),
-    (NOSE, 0.342, 0.08),
-    (NOSE, 0.612, 0.1),
-    (1.6, 0.762, 0.25),
-    (0.7, 0.822, 0.5),
-    (0.45, TOP),
-    (-0.8, TOP),
-    (-1.6, 0.822, 0.4),
-    (-1.88, 0.742, 0.1),
-    (TAIL, 0.6, 0.08),
-    (TAIL, 0.36, 0.08),
-    (-1.84, SILL, 0.06),
+# --- The body -------------------------------------------------------------------------------
+# Half its outline seen from above, at its widest, from the middle of the nose to the middle of the tail.
+ACROSS = 4
+PLAN = [
+    (0, 1.775), (0.18, 1.772), (0.36, 1.748), (0.53, 1.690), (0.655, 1.610), (0.718, 1.50), (0.744, 1.34), (0.752, 1.10), (0.750, 0.70),
+    (0.743, 0.20), (0.743, -0.30), (0.755, -0.80), (0.762, -1.12), (0.752, -1.42), (0.718, -1.68), (0.660, -1.88),
+    (0.565, -1.985), (0.40, -2.045), (0.20, -2.066), (0, -2.071),
 ]
-SLICES = {0: [-0.45, 0.0, 0.45], 1: [1.5, 1.72, -1.55, -1.78], 2: [WAIST, 0.7]}
-SHAPE = dict(
-    plan=ease((TAIL, 0.7), (-1.3, HALF), (1.2, HALF), (NOSE, 0.66)),
-    lean=lambda y, z: 0.03 * ((z - WAIST) / (TOP - WAIST)) ** 1.5 if z > WAIST else 0.06 * ((WAIST - z) / (WAIST - SILL)) ** 1.6,
-    crown=lambda y: 0.03,
-    bow=lambda u, y, z: (1 - u * u) * (BOW * step(1.45, NOSE, y) - STERN * step(1.5, -TAIL, -y)),
-    span=(SILL, TOP),
-)
-
-# The cockpit, cut down into the body, and the windscreen.
-COCKPIT = dict(front=0.3, back=-0.76, half=0.62, floor=0.4)
-SCREEN_FOOT, SCREEN_TOP = (0.44, 0.83), (0.2, 1.18)
+# The crests of the wings, dipping along the doors, and the middle of the bonnet and the boot.
+EDGE = curve((-1.96, 0.620), (-1.76, 0.738), (-1.52, 0.835), (-1.31, 0.893), (-1.16, 0.893), (-0.98, 0.866), (-0.72, 0.812), (-0.45, 0.805), (0.0, 0.830), (0.4, 0.850), (0.8, 0.853), (1.2, 0.830), (1.42, 0.808), (1.60, 0.755))
+MIDDLE = curve((-1.895, 0.725), (-1.73, 0.812), (-1.52, 0.880), (-1.36, 0.910), (0.05, 0.930), (0.4, 0.926), (0.8, 0.905), (1.2, 0.848), (1.5, 0.762), (1.67, 0.696))
 
 
-def round_edges(edge):
-    """The whole outline of a side: the shoulders, the nose, the tail and the sill are all rounded alike."""
-    return all(abs(v.co.x) > HALF - 1e-4 for v in edge.verts)
+def shoulder(share):
+    """A line so far up between the widest place and the crest."""
+    return lambda y: 0.51 + (EDGE(y) - 0.51) * share
 
 
-def on_body(solid, far=False):
-    return rides(solid, HALF, None if far else SLICES, **SHAPE)
+BELTS = [
+    ((0.235, 0.212, 0.290), (0.130, 0.065, 0.130)),
+    ((0.315, 0.310, 0.360), (0.030, 0.016, 0.032)),
+    ((0.480, 0.510, 0.500), (0.000, 0.000, 0.000)),
+    ((0.570, shoulder(0.40), 0.580), (0.012, 0.005, 0.030)),
+    ((lambda x: 0.640 + 0.085 * x * x, shoulder(0.80), lambda x: 0.665 - 0.06 * x), (0.040, 0.032, 0.085)),
+    ((lambda x: 0.692 + 0.130 * x * x, EDGE, lambda x: 0.728 - 0.10 * x), (0.105, 0.098, 0.180)),
+]
 
 
-def body_cuts(solid, far):
-    arches([solid], [(FRONT_AXLE, RADIUS), (REAR_AXLE, RADIUS)], inner=0.47, far=far, **ARCH)
-    room = COCKPIT
-    pit = [(-room['half'], room['back'], 0.1), (room['half'], room['back'], 0.1), (room['half'], room['front'], 0.08), (-room['half'], room['front'], 0.08)]
-    window(solid, pit, ABOVE, (0, 0, 0.95), 0.95 - room['floor'], both=False, colour=FLOOR)
-    if far:
+def lid(x, y, s, u):
+    """The bonnet and the boot, each set in a shallow valley between the wings."""
+    valley = (0.045 if y > 0 else 0.030) * max(0.0, min(1.0, (abs(y) - 0.2) / 0.5, (1.68 - y if y > 0 else 1.90 + y) / 0.30))
+    return EDGE(y) + (MIDDLE(y) - EDGE(y)) * (1 - u**2.4) - valley * max(0.0, math.sin(math.pi * min(1.0, max(0.0, (u - 0.35) / 0.6)))) ** 2
+
+
+# --- What is printed on it: seen from the side (y, z), the front or the back (x, z) or from above (x, y) ---
+WAIST = [(0.95, 0.674), (0.06, 0.644), (-0.82, 0.563), (-1.93, 0.400)]
+MOUTH = whole([(0, 0.402), (0.17, 0.408), (0.30, 0.431), (0.374, 0.475), (0.394, 0.515, 0.02), (0.357, 0.569), (0.26, 0.607), (0.13, 0.625), (0, 0.630)])
+COCKPIT = [(-0.590, -1.33, 0.34), (0.590, -1.33, 0.34), (0.590, 0.05, 0.08), (-0.590, 0.05, 0.08)]
+FLOOR_AT = 0.26
+
+# --- The windscreen, its lower and its upper edge from the middle to the right -------------
+FOOT = [(0, 0.090, 0.936), (0.22, 0.082, 0.930), (0.42, 0.058, 0.905), (0.555, 0.022, 0.868), (0.605, 0.000, 0.842)]
+TOP = [(0, -0.150, 1.196), (0.20, -0.154, 1.195), (0.38, -0.168, 1.190), (0.505, -0.186, 1.183), (0.548, -0.196, 1.178)]
+
+
+def seams(body):
+    for line in (
+        [(0.024, 0.850), (0.075, 0.65), (0.205, 0.215)],
+        [(-0.775, 0.840), (-0.730, 0.60), (-0.585, 0.215)],
+    ):
+        body.seam(line, 'side', width=0.009)
+    for half in (
+        [(0.13, 1.585), (0.205, 1.525), (0.290, 1.20), (0.400, 0.60), (0.460, 0.12)],
+        [(0.23, -1.935), (0.325, -1.865), (0.410, -1.48), (0.370, -1.405)],
+    ):
+        body.seam([(-x, y) for x, y in reversed(half)] + half, 'top', width=0.009, both=False, facing=0.1)
+
+
+def face(m, body):
+    """The wide oval grille of upright bars in its bright frame, the lamps and the bumper."""
+    inner = grown(MOUTH, -0.016)
+    round_lamp(m, 'lamp.head', body, (0.560, 0.628), 0.090, WARM, BRIGHT, proud=0.022, deep=0.13, rim=0.018, sides=13, pod=BLUE)
+    if m.far:
+        body.print(MOUTH, 'front', '#6d7475', both=False)
         return
-    # The doors' seams, up to where the shoulders turn in, and the grille's oval mouth.
-    side, origin = side_plane(HALF, 0, 0)
-    groove(solid, [(0.5, 0.28), (0.5, TOP - SHOULDER - 0.01)], side, origin)
-    groove(solid, [(-0.52, 0.28), (-0.52, TOP - SHOULDER - 0.01)], side, origin)
-    mouth = [(math.cos(a) * 0.34, 0.47 + math.sin(a) * 0.085) for a in [2 * math.pi * k / 14 for k in range(14)]]
-    window(solid, mouth, FRONT, (0, NOSE, 0), 0.07, both=False, steps=1, colour=BLACK)
+    frame = [spot_on(body, at, 'front') + Vector((0, 0.002, 0)) for at in rounded(grown(MOUTH, -0.012), 1)]
+    m.add('trim', pipe(frame, 0.017, BRIGHT, 5, loop=True), 70)
+    body.sink(body.region(inner, 'front', both=False), 0.045, GRILLE, GRILLE)
+    for k in range(13):
+        x = -0.330 + 0.055 * k
+        reach = 1 - (abs(x) / 0.40) ** 2.4
+        low, high = 0.512 - 0.092 * reach, 0.512 + 0.104 * reach
+        y = 1.740 - 0.22 * x * x
+        m.add('trim', bar((x, y, low), (x, y, high), 0.016, 0.022, BRIGHT))
+    round_lamp(m, 'trim', body, (0.548, 0.425), 0.032, WHITE, BRIGHT, proud=0.018, deep=0.04, rim=0.008, sides=8)
+
+
+def bumpers(m):
+    front = [(0, 1.826), (0.30, 1.812), (0.52, 1.765), (0.660, 1.692), (0.718, 1.610)]
+    back = [(0, -2.128), (0.30, -2.121), (0.50, -2.092), (0.635, -2.028), (0.700, -1.940)]
+    for path, z, at in ((front, 0.350, 0.290), (back, 0.395, 0.330)):
+        if m.far:
+            m.add('trim', wrapped([path[0], path[2], path[4]], [(-0.02, z - 0.035), (0.03, z - 0.035), (0.03, z + 0.035), (-0.02, z + 0.035)], BRIGHT))
+            continue
+        m.add('trim', wrapped(path, [(-0.012, z - 0.040), (0.014, z - 0.036), (0.028, z), (0.014, z + 0.036), (-0.012, z + 0.040)], BRIGHT), 60)
+        way = 1 if path[0][1] > 0 else -1
+        y = path[1][1]
+        horn = prism(rounded([(y - way * 0.01, z - 0.075), (y + way * 0.036, z - 0.065, 0.02), (y + way * 0.040, z + 0.03, 0.03), (y + way * 0.030, z + 0.115, 0.02), (y - way * 0.005, z + 0.105)], 2), at - 0.024, at + 0.024, BRIGHT)
+        m.add('trim', mirrored(horn), 40)
+
+
+def flank(m, body):
+    """The bright bead between the two colours, the arrow behind the front wheel, and the handle."""
+    m.add('trim', mirrored(band(body, [(0.79, 0.669), (0.06, 0.644), (-0.808, 0.564)], 'side', 0.013, BRIGHT, 0.008)), casts=False)
+    m.add('trim', mirrored(band(body, [(-1.530, 0.459), (-1.72, 0.431), (-1.89, 0.406)], 'side', 0.013, BRIGHT, 0.008)), casts=False)
+    m.add('trim', mirrored(band(body, [(0.775, 0.692), (0.45, 0.688)], 'side', 0.024, BRIGHT, 0.012)), casts=False)
+    m.add('trim', mirrored(band(body, [(-0.545, 0.716), (-0.690, 0.712)], 'side', 0.018, BRIGHT, 0.020, 0.024)), casts=False)
+
+
+def bonnet(m, body):
+    """The scoop on the bonnet, with its bright lip."""
+    z = [spot_on(body, (0, y), 'top').z for y in (1.40, 1.02)]
+    hump = prism([(1.40, z[0] - 0.02), (1.415, z[0] + 0.034), (1.36, z[0] + 0.046), (1.02, z[1] + 0.004), (1.02, z[1] - 0.02)], -0.165, 0.165, BLUE)
+    m.add('painted', soften(hump, 0.012, 2), 50)
+    m.add('trim', box((0.290, 0.014, 0.030), (0, 1.411, z[0] + 0.017), BRIGHT))
+    m.add('trim', box((0.264, 0.010, 0.016), (0, 1.416, z[0] + 0.017), BLACK))
+
+
+def cockpit(m, body):
+    """A painted dashboard, the big wheel, two seats and the little bench behind them, all in tan."""
+    dash = prism(rounded([(0.06, 0.66), (0.06, 0.880, 0.02), (-0.03, 0.872, 0.03), (-0.05, 0.66)], 2), -0.595, 0.595, BLUE)
+    m.add('painted', dash, 40)
+    steering_wheel(m, (-0.30, -0.16, 0.795), 0.185, 24, BLACK, BRIGHT, 0.22)
+    for x in (-0.30, 0.30):
+        seat(m, (x, -0.52, FLOOR_AT), 0.44, SEAT, 0.46, 14, rest=False, fine=False)
+    m.add('trim', box((0.20, 0.95, 0.16), (0, -0.45, FLOOR_AT + 0.08), SEAT))
+    m.add('trim', box((0.94, 0.30, 0.20), (0, -1.02, FLOOR_AT + 0.13), SEAT))
+    m.add('trim', soften(box((0.94, 0.10, 0.34), (0, -1.20, 0.65), SEAT), 0.04, 1))
+    # The bright edge all round the hole.
+    line = [Vector((x, y, spot_on(body, (x, y), 'top').z + 0.004)) for x, y in rounded(grown(rounded(COCKPIT, 4), 0.006), 1) if y < 0.0]
+    line.sort(key=lambda at: math.atan2(at.x, -(at.y + 0.5)))
+    m.add('trim', pipe(line, 0.009, BRIGHT, 4), 70)
+
+
+def people(m):
+    """The one who drives in a cap, and a passenger."""
+    sitter(m, (-0.30, -0.52, 0.40), '#54707e', SKIN, None, '#c9b48a', hands=(-0.30, -0.20, 0.80), part='people', fine=False)
+    sitter(m, (0.30, -0.52, 0.40), '#b5674f', SKIN, '#6b4630', None, reach=0.2, part='people', fine=False)
+
+
+def picnic(m, body):
+    """The basket on its rack on the boot, with a cloth under its lid and two straps."""
+    pieces = [pipe([(x, y, 0.0) for x, y in rounded([(-0.29, 0.20, 0.06), (0.29, 0.20, 0.06), (0.29, -0.20, 0.06), (-0.29, -0.20, 0.06)], 2)], 0.011, BRIGHT, 4, loop=True)]
+    pieces.append(soften(box((0.45, 0.30, 0.15), (0, 0, 0.085), WICKER), 0.028, 1))
+    pieces.append(box((0.485, 0.335, 0.042), (0, 0, 0.180), WICKER_LID))
+    pieces.append(box((0.465, 0.315, 0.016), (0, 0, 0.156), CLOTH))
+    pieces += [box((0.030, 0.343, 0.204), (x, 0, 0.104), STRAP) for x in (-0.15, 0.15)]
+    at = Vector((0, -1.640, 0.885))
+    for solid in pieces:
+        m.add('trim', move(turn(solid, 'X', 9), at))
+    for y in (0.17, -0.17):
+        foot = spot_on(body, (0.27, at.y + y), 'top')
+        m.add('trim', mirrored(bar(foot - Vector((0, 0, 0.01)), (0.27, at.y + y, at.z + y * 0.158), 0.016, 0.012, BRIGHT)))
 
 
 def build(m):
     far = m.far
-    outline = dict(edge=0.02, corners=[(round_edges, SHOULDER, 4)], pitch=0, steps=4)
-    body = panel(BODY, HALF, YELLOW, far, cuts=lambda solid: body_cuts(solid, far), slices=SLICES, **outline, **SHAPE)
-    m.add('painted', body)
-    m.add('trim', prism([(1.62, 0.25), (1.3, 0.16), (-1.5, 0.16), (-1.72, 0.25), (-1.72, 0.3), (1.62, 0.3)], -0.45, 0.45, '#202325'))
-
-    room = COCKPIT
+    body = Skin(belted(PLAN, BELTS, ACROSS, lid, {0: 0.3}), BLUE)
+    m.skins.append(body)
+    body.print(WAIST + [(-2.1, 0.375), (-2.1, 0.0), (0.95, 0.0)], 'side', IVORY, facing=0.3)
     if not far:
-        # The cockpit: a dashboard in the body's colour, the wheel, two seats, and the hood
-        # folded down behind them.
-        dash = box((room['half'] * 2 + 0.02, 0.16, 0.16), (0, room['front'] - 0.04, 0.75), YELLOW)
-        m.add('painted', soften(dash, 0.035, 2))
-        steering_wheel(m, (-0.31, 0.06, 0.8), 0.17, 26, BLACK, BRIGHT, 0.24)
-        for x in (-0.31, 0.31):
-            seat(m, (x, -0.3, room['floor']), 0.46, SEAT, 0.46, 14, rest=False, fine=False)
-        hood = prism(rounded([(-0.74, 0.82), (-0.74, 0.94, 0.06), (-1.04, 0.96, 0.07), (-1.1, 0.84)], 3), -0.7, 0.7, HOOD)
-        m.add('trim', soften(hood, 0.035, 2))
-
-        # The people: the one who drives in a cap, and a passenger.
-        sitter(m, (-0.31, -0.3, 0.52), '#54707e', SKIN, None, '#c9b48a', hands=(-0.31, 0.02, 0.8), part='people', fine=False)
-        sitter(m, (0.31, -0.3, 0.52), '#b5674f', SKIN, '#6b4630', None, reach=0.2, part='people', fine=False)
-
-        # The picnic basket on a rack on the boot, with a cloth under its lid and two straps.
-        rails = rounded([(-0.3, -1.25, 0.06), (0.3, -1.25, 0.06), (0.3, -1.7, 0.06), (-0.3, -1.7, 0.06)], 2)
-        m.add('trim', pipe([(x, y, 0.85) for x, y in rails], 0.012, BRIGHT, 5, loop=True), 70)
-        basket = soften(box((0.52, 0.36, 0.2), (0, -1.47, 0.955), WICKER), 0.03, 1)
-        m.add('trim', basket)
-        m.add('trim', soften(box((0.56, 0.4, 0.05), (0, -1.47, 1.075), WICKER_LID), 0.02, 1))
-        m.add('trim', box((0.535, 0.375, 0.02), (0, -1.47, 1.045), CLOTH))
-        for x in (-0.16, 0.16):
-            m.add('trim', box((0.035, 0.41, 0.265), (x, -1.47, 0.975), SEAT))
-
-    # The windscreen in its bright frame.
-    screen_frame(m, SCREEN_FOOT, SCREEN_TOP, 0.64, 0.04, BRIGHT, GLASS, 0.03)
+        seams(body)
+    for axle, like in ((FRONT_AXLE, FRONT_ARCH), (REAR_AXLE, REAR_ARCH)):
+        arches([body.solid], [(axle, RADIUS)], inner=0.42, far=far, steps=10, **like)
+    window(body.solid, COCKPIT, ABOVE, (0, 0, 1.0), 1.0 - (0.55 if far else FLOOR_AT), both=False, colour=FLOOR)
+    face(m, body)
+    round_lamp(m, 'lamp.tail', body, (0.545, 0.520), 0.040, RED, BRIGHT, 'back', proud=0.022, deep=0.07, rim=0.010, sides=10, pod=BLUE)
     if not far:
-        screen, screen_origin, _ = raked_plane(SCREEN_FOOT, SCREEN_TOP, 1)
-        wipers(m, screen, screen_origin + screen[1] * 0.05 + screen[2] * 0.012, 0.55)
-        m.add('trim', pipe([(-0.74, 0.3, 0.84), (-0.78, 0.33, 0.93)], 0.01, BRIGHT, 5), 70)
-        m.add('trim', move(lathe([(0, -0.02), (0.05, -0.012), (0.055, 0.012), (0, 0.02)], 8, BRIGHT, axis=1), (-0.78, 0.33, 0.95)))
+        round_lamp(m, 'trim', body, (0.548, 0.622), 0.026, INDICATOR, BLUE, 'back', proud=0.018, deep=0.05, rim=0.008, sides=8)
+        bonnet(m, body)
+        flank(m, body)
+        cockpit(m, body)
+        people(m)
+        picnic(m, body)
+        for line in ([(-0.40, 0.130), (-0.20, 0.150), (0.02, 0.152)], [(0.0, 0.165), (0.20, 0.150), (0.40, 0.125)]):
+            m.add('trim', band(body, line, 'top', 0.013, BRIGHT, 0.022, 0.012), casts=False)
+        # A round mirror on the driver's door, the boot's handle and the pipes.
+        m.add('trim', pipe([(-0.640, 0.02, 0.83), (-0.700, 0.03, 0.93)], 0.009, BRIGHT, 4), 70)
+        m.add('trim', move(lathe([(0, -0.018), (0.048, -0.018), (0.054, 0.004), (0, 0.032)], 10, BRIGHT, axis=1), (-0.705, 0.03, 0.955)))
+        exhaust(m, (-0.33, -1.70, 0.235), (-0.33, -2.120, 0.225), 0.024, BRIGHT)
+        m.add('trim', prism([(1.60, 0.27), (1.3, 0.17), (-1.5, 0.17), (-1.80, 0.30)], -0.42, 0.42, '#202325'))
+    m.add('painted', thinned(body.solid, 400) if far else tidy_flat(body.solid, 6.0), 50)
+    bumpers(m)
 
-    # The face: round lamps in the wings, small amber ones under them, a bright ring round the
-    # mouth with two bars across it, and a blade of a bumper with two uprights.
-    riding_lamp(m, 'lamp.head', (0.52, NOSE - 0.05, 0.64), 0.1, 1, BRIGHT, WARM, 0.035, on_body, sides=10)
-    bumper(m, NOSE + BOW - 0.07, 0.1, 0.33, 0.065, 0.74, BRIGHT, 1, 0.1, 0.02)
-    bumper(m, TAIL - STERN + 0.07, 0.1, 0.36, 0.065, 0.74, BRIGHT, -1, 0.1, 0.02)
-    if not far:
-        riding_lamp(m, 'trim', (0.56, NOSE - 0.03, 0.47), 0.04, 1, BRIGHT, INDICATOR, 0.02, on_body, sides=6)
-        ring = [(math.cos(a) * 0.35, NOSE + 0.002, 0.47 + math.sin(a) * 0.095) for a in [2 * math.pi * k / 14 for k in range(14)]]
-        m.add('trim', on_body(pipe(ring, 0.014, BRIGHT, 5, loop=True)), 70)
-        for z in (0.44, 0.5):
-            m.add('trim', on_body(box((0.62, 0.012, 0.012), (0, NOSE - 0.03, z), BRIGHT)))
-        for y, facing in ((NOSE + BOW + 0.03, 1), (TAIL - STERN - 0.03, -1)):
-            m.add('trim', mirrored(soften(box((0.05, 0.05, 0.15), (0.3, y, 0.38), BRIGHT), 0.015, 1)))
-        # A bright strip along each side, and the doors' handles.
-        strip(m, (HALF + 0.004, 1.55, 0.6), (HALF + 0.004, -1.6, 0.6), (0.014, 0.022), BRIGHT, on_body)
-        m.add('trim', on_body(mirrored(box((0.02, 0.11, 0.025), (HALF + 0.004, -0.38, 0.7), BRIGHT))))
-        exhaust(m, (-0.36, -1.6, 0.25), (-0.36, TAIL - STERN - 0.05, 0.25), 0.028, BRIGHT)
+    screen(m, FOOT, TOP, GLASS, BRIGHT, 0.028, 0.024, 'trim', BRIGHT)
+    stand_wheels(m, [('f', FRONT_AXLE), ('r', REAR_AXLE)], TRACK, RADIUS, TYRE, RIM, dict(segments=16, grooves=0, shoulder=0.04), laced_rim, colour=BRIGHT, spokes=16, sides=13)
 
-    # The tail: two small round lamps a side, red over amber.
-    back = TAIL + 0.004
-    riding_lamp(m, 'lamp.tail', (0.56, back, 0.62), 0.05, -1, BRIGHT, RED, 0.025, on_body, sides=8)
-    if not far:
-        riding_lamp(m, 'trim', (0.56, back, 0.5), 0.04, -1, BRIGHT, INDICATOR, 0.02, on_body, sides=6)
-
-    stand_wheels(m, [('f', FRONT_AXLE), ('r', REAR_AXLE)], TRACK, RADIUS, TYRE, RIM, TYRES, capped_rim, colour=CREAM, cap=BRIGHT, ring=BRIGHT, slots=False, segments=10)
-
-    plate_holder(m, (0, NOSE + BOW + 0.036, 0.29), 1, BLACK)
-    plate_holder(m, (0, TAIL - STERN - 0.012, 0.52), -1, BLACK)
-    m.point('lamp.beam', (0, NOSE + BOW + 0.05, 0.64))
-    m.point('seat', (-0.31, -0.3, 0.52))
+    plate_holder(m, (0, 1.850, 0.262), 1, BLACK, (0.44, 0.10))
+    plate_holder(m, (0, -2.100, 0.300), -1, BLACK, (0.44, 0.10))
+    m.point('lamp.beam', (0, 1.84, 0.62))
+    m.point('seat', (-0.30, -0.52, 0.40))
 
 
 make('traffic', build, __file__, paintable=False)

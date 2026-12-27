@@ -30,7 +30,9 @@ const PIECE = 10;
  * line clears each box by `pad` metres round its sides and `over` metres over its top, so it keeps
  * clear of a wall and does not come down just over a roof, which would fill the view; and it is
  * pulled in at once, as from rock, only where the line would come within `near` metres of one (as
- * on the way in, before it has eased far enough). A ferry's boxes count no more than `deck` metres
+ * on the way in, before it has eased far enough) and swinging round the car by up to `swing`
+ * radians, tried every `turn`, would not clear it: where the line only brushes the corner of a
+ * house the car has just cut round, it slides round that corner. A ferry's boxes count no more than `deck` metres
  * bigger round their sides and `near` over their tops, as the camera looks down over them at the
  * car on the deck (see hidden). A line that passes by a building without coming within the first of
  * `past` metres of it counts for less, and not at all by the second, where that is beside the car
@@ -48,6 +50,8 @@ const BLOCK = {
   pad: 2,
   over: 3.5,
   near: 0.3,
+  swing: 0.6,
+  turn: 0.05,
   deck: 0.5,
   past: [0.3, 1],
   beside: [0.8, 1],
@@ -526,6 +530,35 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
   }
 
   /**
+   * Swings `to` round `from` by as little as clears the buildings between them, if it need be no
+   * more than BLOCK.swing; otherwise leaves it where it is.
+   */
+  function slideRound(from, to) {
+    if (!buildings.size || moving.length || firstBlock(from, to, BLOCK.near, BLOCK.near) >= 1) return;
+    const [outX, outZ] = [to.x - from.x, to.z - from.z];
+    const swung = angle => {
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      to.x = from.x + outX * cos + outZ * sin;
+      to.z = from.z + outZ * cos - outX * sin;
+      return firstBlock(from, to, BLOCK.near, BLOCK.near) >= 1;
+    };
+    for (let angle = BLOCK.turn; angle <= BLOCK.swing; angle += BLOCK.turn) {
+      const side = swung(angle) ? 1 : swung(-angle) ? -1 : 0;
+      if (side === 0) continue;
+      // No further than it must, so that it slides round rather than going in steps.
+      let [short, enough] = [angle - BLOCK.turn, angle];
+      for (let i = 0; i < 6; i++) {
+        const middle = (short + enough) / 2;
+        if (swung(side * middle)) enough = middle;
+        else short = middle;
+      }
+      swung(side * enough);
+      return;
+    }
+    swung(0);
+  }
+
+  /**
    * True if the ground comes between the car, at `from`, and the camera at `to`, or a box that
    * moves does (the sides and wheelhouse of a ferry the car is on, which it then looks down over).
    */
@@ -799,6 +832,7 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
       }
       const followsCar = mode === 'chase' || mode === 'showroom';
       if (followsCar) {
+        if (mode === 'chase') slideRound(origin, desired);
         const free = clearLineOfSight(origin, desired, BLOCK.near, BLOCK.near);
         // Pull in instantly when blocked, ease back out once clear.
         arm = free < arm ? free : damp(arm, free, 1.5, dt);
@@ -817,6 +851,7 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
         // Smoothing must never take the camera up into a roof, or drag it through rock either.
         if (mode === 'chase') keepUnderRoof(car);
         if (followsCar) {
+          if (mode === 'chase') slideRound(origin, camera.position);
           const free = clearLineOfSight(origin, camera.position, BLOCK.near, BLOCK.near);
           if (free < 1) camera.position.lerpVectors(origin, camera.position, free);
         }

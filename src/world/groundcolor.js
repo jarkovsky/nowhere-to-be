@@ -161,13 +161,15 @@ function rocktownGround(x, z, h, out) {
  */
 function forestColor(x, z, h, out) {
   const glade = smoothstep(fractalNoise(x / 90 + 1.7, z / 90 + 5.3, 2, 6333), 0.62, 0.74);
-  out
-    .copy(GROUND.moss)
-    .lerp(GROUND.needles, smoothstep(fractalNoise(x / 37 + 4.4, z / 37 + 0.6, 2, 6341), 0.42, 0.62) * 0.8);
+  const needles = smoothstep(fractalNoise(x / 37 + 4.4, z / 37 + 0.6, 2, 6341), 0.42, 0.62);
+  out.copy(GROUND.moss).lerp(GROUND.needles, needles * 0.8);
   // Darker under the trees, as little light gets down to the floor of the woods.
   out.multiplyScalar(0.7 + 0.3 * glade);
   out.lerp(GROUND.lush, glade * 0.3);
-  let grass = 0.1 + glade * 0.5;
+  // Low grass stands on the green ground between the trees, and in patches where needles lie.
+  const patch = smoothstep(fractalNoise(x / 27 + 8.2, z / 27 + 3.9, 2, 6349), 0.5, 0.64);
+  out.lerp(GROUND.lush, patch * needles * 0.22);
+  let grass = Math.max((1 - needles) * 0.34, patch * 0.36, glade * 0.6);
   const open = FOREST.clearings.reduce(
     (most, c) => Math.max(most, 1 - smoothstep(Math.hypot(x - c.x, z - c.z), c.r * 0.6, c.r)),
     0,
@@ -217,11 +219,15 @@ function gorgeColor(x, z, h, out) {
   out
     .copy(GROUND.leaves)
     .lerp(GROUND.needles, smoothstep(fractalNoise(x / 33 + 1.2, z / 33 + 4.8, 2, 6463), 0.4, 0.62) * 0.7);
-  out.lerp(GROUND.moss, smoothstep(fractalNoise(x / 19 + 7.4, z / 19 + 2.6, 2, 6467), 0.56, 0.72) * 0.45);
+  const moss = smoothstep(fractalNoise(x / 19 + 7.4, z / 19 + 2.6, 2, 6467), 0.52, 0.68);
+  out.lerp(GROUND.moss, moss * 0.45);
   // Darker under the trees, as little light gets down to the floor of the woods.
   out.multiplyScalar(0.74 + 0.26 * glade);
   out.lerp(GROUND.meadow, glade * 0.35);
-  let grass = 0.08 + glade * 0.4;
+  // Grass stands on the greener patches between the trees, and here and there where leaves lie.
+  const patch = smoothstep(fractalNoise(x / 25 + 2.7, z / 25 + 8.8, 2, 6473), 0.5, 0.64);
+  out.lerp(GROUND.meadow, patch * 0.2);
+  let grass = Math.max(moss * 0.4, patch * 0.38, glade * 0.48);
   const open = GORGE.clearings.reduce(
     (most, c) => Math.max(most, 1 - smoothstep(Math.hypot(x - c.x, z - c.z), c.r * 0.5, c.r)),
     0,

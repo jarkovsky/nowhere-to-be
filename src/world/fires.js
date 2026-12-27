@@ -12,6 +12,7 @@ import { createVehicle, deliveryVan, pickup, saloon } from '../vehicles/traffic.
 import { addBonnet, buildBayMarks, openBonnet } from './breakdown.js';
 import { PartsBuilder, baseColorAt, localFrame, paintBaseAt } from './build.js';
 import { FIRE_SPOTS } from './firespots.js';
+import { flameGeometry } from './flames.js';
 import { arm, person } from './landmarks/footfolk.js';
 import { drivingHeight, terrainHeight } from './terrain.js';
 
@@ -55,74 +56,12 @@ const FOLK = [
 ];
 /** The cars that burn, by name, and where their engine is: how high the bonnet's top is, and how far its front and back are from the middle. */
 const CARS = {
-  saloon: { build: saloon, paint: '#e9e2cf', bay: { y: 1.26, front: -2.02, back: -0.95, half: 0.75 }, bonnet: true },
-  van: { build: deliveryVan, paint: '#eeece4', bay: { y: 1.45, front: -2.24, back: -1.2, half: 0.85 } },
-  pickup: { build: pickup, paint: '#b5533c', bay: { y: 1.4, front: -2.4, back: -1.55, half: 0.9 } },
+  saloon: { build: saloon, paint: '#e9e2cf', bay: { y: 1.03, front: -2.1, back: -1.1, half: 0.7 }, bonnet: true },
+  van: { build: deliveryVan, paint: '#eeece4', bay: { y: 1.3, front: -2.85, back: -2.2, half: 0.85 } },
+  pickup: { build: pickup, paint: '#b5533c', bay: { y: 1.42, front: -2.35, back: -1.4, half: 0.85 } },
 };
 
 const tint = new THREE.Color();
-
-/** One flame: a low teardrop of five sides, deep orange at its foot and yellow at its tip, its faces shaded a little apart. */
-function flameGeometry() {
-  const ring = [
-    [0, 0],
-    [0.3, 0.08],
-    [0.36, 0.34],
-    [0.26, 0.64],
-    [0.12, 0.88],
-    [0, 1.15],
-  ];
-  const sides = 5;
-  const positions = [];
-  const colors = [];
-  const foot = new THREE.Color('#e4521b');
-  const middle = new THREE.Color('#ff8a24');
-  const tip = new THREE.Color('#ffd447');
-  const colorAt = y => (y < 0.45 ? foot.clone().lerp(middle, y / 0.45) : middle.clone().lerp(tip, (y - 0.45) / 0.7));
-  const light = new THREE.Vector3(0.5, 0.4, 0.75).normalize();
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
-  const normal = new THREE.Vector3();
-  for (let k = 0; k < ring.length - 1; k++) {
-    const [r0, y0] = ring[k];
-    const [r1, y1] = ring[k + 1];
-    for (let s = 0; s < sides; s++) {
-      // Each ring turned a little on the one below, so the flame looks twisted.
-      const t0 = ((s + k * 0.35) / sides) * Math.PI * 2;
-      const t1 = ((s + 1 + k * 0.35) / sides) * Math.PI * 2;
-      const u0 = ((s + (k + 1) * 0.35) / sides) * Math.PI * 2;
-      const u1 = ((s + 1 + (k + 1) * 0.35) / sides) * Math.PI * 2;
-      const quad = [
-        [Math.cos(t0) * r0, y0, Math.sin(t0) * r0],
-        [Math.cos(u0) * r1, y1, Math.sin(u0) * r1],
-        [Math.cos(u1) * r1, y1, Math.sin(u1) * r1],
-        [Math.cos(t1) * r0, y0, Math.sin(t1) * r0],
-      ];
-      for (const [i, j, l] of [
-        [0, 1, 2],
-        [0, 2, 3],
-      ]) {
-        a.fromArray(quad[i]);
-        b.fromArray(quad[j]);
-        c.fromArray(quad[l]);
-        if (a.distanceTo(b) < 1e-6 || a.distanceTo(c) < 1e-6 || b.distanceTo(c) < 1e-6) continue;
-        normal.subVectors(c, b).cross(a.clone().sub(b)).normalize();
-        const shade = 0.82 + 0.18 * Math.abs(normal.dot(light));
-        for (const p of [a, b, c]) {
-          positions.push(p.x, p.y, p.z);
-          tint.copy(colorAt(p.y)).multiplyScalar(shade);
-          colors.push(tint.r, tint.g, tint.b);
-        }
-      }
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
 
 /** The jet of water: a tube of rings along its length, its points, shading and colours set each frame as it is bent along the arc. */
 function jetGeometry() {

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, plate } from './car.js';
+import { planOf } from './plan.js';
 import { FAR_GLASS, FLASHERS, farPanes, fileOf, hasFarPanes, wheelNodesOf } from './modelled.js';
 
 /** What of a file is part of a traveller's body, if it has it. Its luggage and its people go with it. */
@@ -71,6 +72,7 @@ export function traveller(file, { paint = null, without = [], amber = false, tra
     if (at) plate(parts, at.y, at.z - middle, out, at.x);
   }
   const glass = shape(found.node('glass')) ?? null;
+  const length = reach.max.z - reach.min.z;
   // Its far shape, with its windows in the one colour they have from there.
   const far = new PartsBuilder({ bevel: BEVEL });
   for (const node of found.far) far.add(node.geometry, node.name === 'far.painted' ? paint : null, place(node));
@@ -96,9 +98,9 @@ export function traveller(file, { paint = null, without = [], amber = false, tra
     wheelX: Math.max(...wheelsAt.map(({ x }) => Math.abs(x))),
     wheelZ: [...new Set(wheelsAt.map(({ z }) => z))].sort((a, b) => a - b),
     wheelRadius: wheelsAt[0].radius,
-    // Its mirrors stand out further than its wheels, but it is its wheels that need the road.
-    half: Math.max(...wheelsAt.map(({ x, width }) => Math.abs(x) + width / 2)),
-    length: reach.max.z - reach.min.z,
+    // As wide as its body and its wheels are, whatever its mirrors reach to.
+    half: planOf(new THREE.Mesh(parts.geometry()), wheelsAt, { front: length / 2, back: length / 2 }).half,
+    length,
     // Their middle, for the glow round them.
     lampX: Math.max(0, max.x - (max.y - min.y) / 2),
     lampY: (min.y + max.y) / 2,

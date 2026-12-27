@@ -12,8 +12,7 @@ from .fittings import AMBER, DARK, METAL, RUBBER, STEEL
 from .solids import bar, box, grid, join, lathe, mirrored, move, pipe, prism, rounded, slice_at, soften, sweep, turn
 
 __all__ = [
-    'CHASSIS', 'DECK', 'HOLE', 'OLIVE', 'SAND', 'SOFT', 'SPRING', 'axle', 'beacon', 'bed', 'can',
-    'coil_over', 'ladder', 'let_in', 'locker', 'rails', 'sand_ladder', 'seat', 'sharp', 'side',
+    'CHASSIS', 'DECK', 'HOLE', 'OLIVE', 'SAND', 'SOFT', 'axle', 'beacon', 'bed', 'can', 'ladder', 'let_in', 'locker', 'rails', 'sand_ladder', 'seat', 'sharp', 'side',
     'steering_wheel', 'tank', 'tilt', 'tubes', 'wing',
 ]
 
@@ -22,7 +21,6 @@ SAND = '#9aa39c'
 OLIVE = '#667744'
 HOLE = '#1b1d1f'
 DECK = '#8f7350'
-SPRING = '#b8452f'
 # Small members added with this as their `sharper` shade as round bars and share their corners,
 # which keeps the file small.
 SOFT = 100
@@ -222,23 +220,6 @@ def steering_wheel(m, at, radius=0.17, lean=28, colour=HOLE, part='trim'):
     ring = pipe([(math.cos(i * math.tau / 10) * radius, 0, math.sin(i * math.tau / 10) * radius) for i in range(10)], 0.018, colour, 4, loop=True)
     join(ring, box((radius * 2, 0.02, 0.035), (0, 0, 0), colour), bar((0, 0, 0), (0, 0.5, 0), 0.04, 0.04, colour))
     m.add(part, move(turn(ring, 'X', -lean), at), 70)
-
-
-def coil_over(m, top, bottom, radius=0.07, coils=6, colour=SPRING, part='trim'):
-    """A damper with a coil spring round it, from one mounting to the other."""
-    if m.far:
-        return
-    top, bottom = Vector(top), Vector(bottom)
-    length = (top - bottom).length
-    start, pitch = length * 0.14, length * 0.72 / coils
-    profile = [(0, start)]
-    for k in range(coils):
-        profile += [(radius * 0.72, start + k * pitch), (radius, start + (k + 0.5) * pitch)]
-    profile += [(radius * 0.72, start + coils * pitch), (0, start + coils * pitch)]
-    solid = lathe(profile, 6, colour, axis=2)
-    join(solid, lathe([(0, 0), (radius * 0.5, 0), (radius * 0.5, length), (0, length)], 6, STEEL, axis=2))
-    solid.transform(Vector((0, 0, 1)).rotation_difference(top - bottom).to_matrix().to_4x4())
-    m.add(part, move(solid, bottom), 50)
 
 
 def beacon(m, at, radius=0.07, height=0.14):

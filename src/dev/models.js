@@ -405,7 +405,7 @@ export const MODELS = [
     ['horsebox', 'Horse box', horseBox],
     ['countrybus', 'Country bus', countryBus],
     ['farmpickup', 'Farm pickup with churns and a dog', farmPickup],
-    ['canoecamper', 'Motorhome with a canoe on its roof', canoeCamper],
+    ['canoecamper', 'Camper van with a canoe on its roof', canoeCamper],
     ['oldcoach', 'Old bonneted coach', oldCoach],
     ['sidecar', 'Motorcycle with a dog in its sidecar', sidecar],
     ['convertible', 'Small open car with a picnic basket', convertible],

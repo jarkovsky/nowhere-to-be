@@ -222,7 +222,7 @@ try {
   assert.equal((await state(page)).journal.vehicle, 'lorry');
   assert.ok((await state(page)).trailer, 'the lorry has its trailer');
   // The roadster has no roof for the tent, which it carries packed instead.
-  await page.getByRole('button', { name: 'Miata', exact: true }).click();
+  await page.getByRole('button', { name: 'Roadster', exact: true }).click();
   assert.equal((await state(page)).journal.vehicle, 'miata');
   assert.ok(await page.locator('#color-options').isVisible());
   // The flatbed carries its digger and leaves the depot with one lorry fewer; the expedition truck is a vehicle of its own.

@@ -1,4 +1,5 @@
-# The delivery van: a tall panel van, white with an orange stripe along its load space.
+# The delivery van: a high-roofed panel van of today, white with an orange stripe along its load
+# space, on dark bumpers and steel wheels.
 # Blender -b --factory-startup -P models/deliveryvan.py
 import os
 import sys
@@ -7,29 +8,18 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit.vehicle import *  # noqa: E402,F403
-from kit.vehicle.emergency import panel_van  # noqa: E402
+from kit.vehicle.vans import LoadVan  # noqa: E402
 
-WHITE_PAINT, ORANGE = '#eeece4', '#d0773b'
-NOSE, TAIL = 2.26, -2.3
+WHITE_PAINT, ORANGE = '#eeece4', '#dd7430'
+
+
+def stripe(body):
+    """From a slanted end on the cab door back to the tail lamps."""
+    body.print([(1.28, 1.02), (1.40, 1.25), (-2.80, 1.25), (-2.80, 1.02)], 'side', ORANGE)
 
 
 def build(m):
-    panel_van(
-        m,
-        WHITE_PAINT,
-        half=1.015,
-        nose=NOSE,
-        tail=TAIL,
-        roof=2.44,
-        axles=(1.45, -1.45),
-        radius=0.42,
-        track=0.9,
-        brow=0.98,
-        cowl=(0.7, 1.3),
-        brim=(1.4, 2.0),
-        band=(1.09, 1.39, ORANGE, 0.32, TAIL + 0.14),
-        back_glass=False,
-    )
+    LoadVan(m, WHITE_PAINT, livery=stripe)
 
 
 make('traffic', build, __file__, paintable=False)

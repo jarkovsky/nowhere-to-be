@@ -7,11 +7,13 @@
 // A corner's place is kept as 16 bits along each side of its mesh's box (a hundredth of a
 // millimetre on a car), its normal as 8 bits a direction, its base colour as the 8 bits of each
 // of red, green and blue that a colour written '#rrggbb' has, and its shade as 8 bits. The
-// triangles stay a list of corners, and are spread out only when a mesh is first wanted.
+// triangles stay a list of corners, and are spread out only when a mesh is first wanted. In the
+// file itself the places and the triangles are written as steps from the one before, which are
+// small numbers and compress to an eighth less, and put back as they were when it is read.
 import { pack, unpack } from './pack.js';
 
 /** Changes with the layout below, so a page never reads a file made for another. */
-export const PACK_VERSION = 1;
+export const PACK_VERSION = 2;
 
 const encoded = value => (value <= 0.0031308 ? value * 12.92 : 1.055 * Math.pow(value, 1 / 2.4) - 0.055);
 const byte = value => Math.max(0, Math.min(255, Math.round(value * 255)));
@@ -87,15 +89,66 @@ export function expandBase({ color, index }, linear) {
   return base;
 }
 
+/**
+ * A list of threes (x, y, z, or a triangle's corners) as all its firsts, then its seconds, then
+ * its thirds, each as the step from the one before: up as an even number, down as an odd one, so
+ * a small step either way is a small number.
+ */
+function toSteps(list) {
+  const steps = new list.constructor(list.length);
+  const bits = 32 - list.BYTES_PER_ELEMENT * 8;
+  let to = 0;
+  for (let k = 0; k < 3; k++) {
+    let last = 0;
+    for (let i = k; i < list.length; i += 3) {
+      const step = ((list[i] - last) << bits) >> bits;
+      steps[to++] = (step << 1) ^ (step >> 31);
+      last = list[i];
+    }
+  }
+  return steps;
+}
+
+/** The list toSteps made these steps of. */
+function fromSteps(steps) {
+  const list = new steps.constructor(steps.length);
+  let from = 0;
+  for (let k = 0; k < 3; k++) {
+    let last = 0;
+    for (let i = k; i < list.length; i += 3) {
+      const step = steps[from++];
+      list[i] = last + ((step >>> 1) ^ -(step & 1));
+      last = list[i];
+    }
+  }
+  return list;
+}
+
+/** Every model with the lists of its meshes that are written as steps put through `change`. */
+const changed = (models, change) =>
+  Object.fromEntries(
+    Object.entries(models).map(([name, model]) => [
+      name,
+      {
+        ...model,
+        meshes: model.meshes.map(mesh => ({
+          ...mesh,
+          position: change(mesh.position),
+          index: change(mesh.index),
+        })),
+      },
+    ]),
+  );
+
 /** Kept models by name ({ name: packModel(...) }) as the bytes of the one file. */
 export function packModels(models) {
-  return pack({ version: PACK_VERSION, models });
+  return pack({ version: PACK_VERSION, models: changed(models, toSteps) });
 }
 
 /** The kept models by name, from what the file holds once unpacked (see pack.js). */
 export function modelsIn({ version, models }) {
   if (version !== PACK_VERSION) throw new Error(`Models packed as version ${version}, not ${PACK_VERSION}`);
-  return models;
+  return changed(models, fromSteps);
 }
 
 /** The kept models by name, from the bytes of the file. */

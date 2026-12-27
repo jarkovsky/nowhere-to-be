@@ -447,6 +447,7 @@ test('on the lift the car rides nose up behind the truck as it is drawn, its fro
   const trailer = createTrailerState();
   const wheel = new THREE.Vector3();
   const seat = new THREE.Vector3();
+  const { radius, layout } = SALOON;
   let worst = null;
   for (let step = 0, s = near.s - way * 40; step < 60 * 30; step++) {
     s += (way * 6) / 60;
@@ -472,19 +473,19 @@ test('on the lift the car rides nose up behind the truck as it is drawn, its fro
     // Each wheel: how far its tyre is off the ground, and the front ones how far from the forks.
     const lift = [];
     const ground = [];
-    for (const z of [-1.3, 1.28]) {
-      for (const x of [-0.9, 0.9]) {
-        towed.localToWorld(wheel.set(x, 0.42, z));
+    for (const z of [layout.front, layout.rear]) {
+      for (const x of [-layout.track / 2, layout.track / 2]) {
+        towed.localToWorld(wheel.set(x, radius, z));
         ground.push(drivingHeight(wheel.x, wheel.z));
-        lift.push(wheel.y - 0.42 - ground.at(-1));
+        lift.push(wheel.y - radius - ground.at(-1));
       }
     }
     // Nose up from the lie of the ground under it.
-    const tilt = towed.rotation.x - Math.atan2((ground[0] + ground[1] - ground[2] - ground[3]) / 2, 2.58);
-    truck.liftSeat(0.42, seat);
-    towed.localToWorld(wheel.set(0, 0.42, -1.3));
+    const tilt = towed.rotation.x - Math.atan2((ground[0] + ground[1] - ground[2] - ground[3]) / 2, SALOON.wheelbase);
+    truck.liftSeat(radius, seat);
+    towed.localToWorld(wheel.set(0, radius, layout.front));
     const fork = wheel.distanceTo(seat);
-    const nose = towed.localToWorld(new THREE.Vector3(0, 0.5, -2.1));
+    const nose = towed.localToWorld(new THREE.Vector3(0, 0.5, -SALOON.length / 2));
     const behind = -((nose.x - p.x) * -Math.sin(heading) + (nose.z - p.z) * -Math.cos(heading));
     worst = {
       front: Math.min(worst?.front ?? Infinity, lift[0], lift[1]),

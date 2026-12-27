@@ -1,4 +1,4 @@
-// More of the other travellers, out for the day: a motorhome with a canoe on its roof, an old
+// More of the other travellers, out for the day: a camper van with a canoe on its roof, an old
 // bonneted coach, a motorcycle whose sidecar has a dog in it, a small open car with two people in
 // it, an old pickup stacked with hay, and a lorry with a racing car on its bed. They are built as
 // the ones in traffic.js and travellers.js are, and take turns with those on the roads (see

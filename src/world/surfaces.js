@@ -297,20 +297,27 @@ export function createSurfaces(scene, sound, { cropAt = () => false, groundAt = 
 
   // Fallen leaves scattered across the autumn grove, under copper-coloured trees.
   const grove = SURFACES.find(p => p.id === 'leaves');
-  const leaves = new THREE.InstancedMesh(
-    new THREE.CircleGeometry(0.3, 5),
-    new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }),
-    380,
+  // Each a pointed leaf folded a little along its middle, as long as a hand.
+  const leafShape = new THREE.BufferGeometry();
+  leafShape.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute([0, -0.13, 0, 0.075, 0, 0.03, 0, 0.13, 0, -0.075, 0, 0.03], 3),
   );
+  leafShape.setIndex([0, 1, 2, 0, 2, 3]);
+  leafShape.computeVertexNormals();
+  const leaves = new THREE.InstancedMesh(leafShape, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 1500);
+  // The first of them come from the numbers that place all else here, and the rest from their own.
+  const strewn = createRandom(3907);
   const leafColor = new THREE.Color();
   for (let i = 0; i < leaves.count; i++) {
-    const angle = random() * Math.PI * 2;
-    const r = Math.sqrt(random()) * 0.95;
+    const next = i < 380 ? random : strewn;
+    const angle = next() * Math.PI * 2;
+    const r = Math.sqrt(next()) * 0.95;
     const x = grove.x + Math.cos(angle) * r * grove.rx;
     const z = grove.z + Math.sin(angle) * r * grove.rz;
-    dummy.position.set(x, terrainHeight(x, z) + 0.12, z);
-    dummy.rotation.set(-Math.PI / 2, 0, random() * 6);
-    dummy.scale.set(1, 0.5 + random(), 1);
+    dummy.position.set(x, terrainHeight(x, z) + 0.11, z);
+    dummy.rotation.set(-Math.PI / 2, 0, next() * 6);
+    dummy.scale.setScalar(0.75 + 0.6 * next());
     dummy.updateMatrix();
     leaves.setMatrixAt(i, dummy.matrix);
     leaves.setColorAt(i, leafColor.set(['#cd8c3c', '#a64d32', '#e2b85b'][i % 3]));

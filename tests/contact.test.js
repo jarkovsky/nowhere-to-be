@@ -173,7 +173,7 @@ test('a vehicle bumps into things with the shape it is drawn with', () => {
   // The flatbed lorry is wider over its mirrors than over its body.
   car.customize('orange', [], 'flatbed');
   const over = footprintOf(car.size, car.plan).half;
-  assert.ok(over < car.size.half - 0.2, `${over} of ${car.size.half}`);
+  assert.ok(over < car.size.half - 0.1, `${over} of ${car.size.half}`);
   // Without a plan it is as wide as it is said to be, and a car given only circles is as they are.
   assert.equal(footprintOf({ front: 2, back: 2, half: 1.1 }).half, 1.1);
   const circles = bodyOf({ front: 2.4, back: 2.1, half: 1 });

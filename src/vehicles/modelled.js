@@ -21,14 +21,14 @@ import { sheenOfSky } from '../world/reflection.js';
  * core/handling.js, under the same id.
  */
 export const MODELLED = {
-  offroader: { file: 'offroader', tent: { length: 2, ladder: 1.14 } },
+  offroader: { file: 'offroader', tent: { length: 2, ladder: 1.04 } },
   pickup: {
     file: 'pickup',
     tent: { length: 1.5, ladder: 1.1 },
     bed: { width: 1.8, length: 1.85, height: 1, sides: 0.36, load: 'logs' },
   },
-  van: { file: 'van', tent: { length: 2.4, ladder: 1.12 } },
-  saloon: { file: 'saloon', tent: { length: 2, ladder: 0.98 }, voice: { engine: 1, set: 'petrol' } },
+  van: { file: 'van', tent: { length: 2, ladder: 1 } },
+  saloon: { file: 'saloon', tent: { length: 1.7, ladder: 0.98 }, voice: { engine: 1, set: 'petrol' } },
   tractor: { file: 'tractor', tent: { length: 1.8, ladder: 1.2 }, voice: { engine: 1, set: 'tractor' } },
   lorry: {
     file: 'lorry',
@@ -37,8 +37,8 @@ export const MODELLED = {
     voice: { engine: 1, set: 'heavy', horn: 'air' },
     camera: 1.6,
   },
-  hyundai: { file: 'rallycar', tent: { length: 1.8, ladder: 0.98 }, voice: { engine: 1, set: 'sports' } },
-  mercedes: { file: 'racingcar', tent: { length: 1.6, ladder: 1 }, voice: { engine: 1.06, set: 'sports' } },
+  hyundai: { file: 'rallycar', tent: { length: 1.5, ladder: 0.98 }, voice: { engine: 1, set: 'sports' } },
+  mercedes: { file: 'racingcar', tent: { length: 1.4, ladder: 0.93 }, voice: { engine: 1.06, set: 'sports' } },
   miata: {
     file: 'roadster',
     tent: { length: 0.62 },
@@ -60,15 +60,15 @@ export const MODELLED = {
   },
   towtruck: {
     file: 'towtruck',
-    tent: { length: 1.3, ladder: 1.1 },
+    tent: { length: 1.3, ladder: 1.02 },
     lift: { folded: -1.4, down: 0.33, up: 0.12, reach: 0.75, gap: 0.52 },
     voice: { engine: 0.82, diesel: 0.5 },
     camera: 1.2,
   },
-  shorty: { file: 'shorty', tent: { length: 1.8, ladder: 1 }, voice: { engine: 1.04, set: 'petrol' } },
+  shorty: { file: 'shorty', tent: { length: 1.6, ladder: 0.92 }, voice: { engine: 1.04, set: 'petrol' } },
   sixwheeler: {
     file: 'sixwheeler',
-    tent: { length: 2, ladder: 1.3 },
+    tent: { length: 1.6, ladder: 1.22 },
     bed: { width: 2.16, length: 3, height: 1.3, sides: 0.5 },
     voice: { engine: 1.05, set: 'heavy', diesel: 0.3, horn: 'air' },
     camera: 1.4,
@@ -95,7 +95,7 @@ export const MODELLED = {
   classic: {
     file: 'classic',
     tent: { length: 0.4, at: [0, 1, 1.62] },
-    reverse: { x: 0.095, y: 0.5, z: 2.0, size: [0.06, 0.04] },
+    reverse: { x: 0.085, y: 0.4, z: 2.21, size: [0.04, 0.04] },
     voice: { engine: 0.9, set: 'petrol' },
   },
   dunebuggy: { file: 'dunebuggy', tent: { length: 0.66 }, voice: { engine: 1.14, set: 'petrol' } },

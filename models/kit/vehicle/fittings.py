@@ -11,8 +11,7 @@ from .solids import ABOVE, FRONT, bar, box, join, lathe, mirrored, move, pipe, p
 
 __all__ = [
     'AMBER', 'BLUE', 'DARK', 'METAL', 'RED', 'RUBBER', 'SILVERED', 'STEEL', 'WARM', 'WHITE',
-    'aerial', 'bull_bar', 'bumper', 'crate', 'duffel', 'exhaust', 'flip', 'handle', 'jerry_can',
-    'light_bar', 'loop_of', 'mirror', 'mud_flap', 'rack', 'roof_rails', 'round_lamp', 'snorkel',
+    'aerial', 'bumper', 'crate', 'duffel', 'exhaust', 'flip', 'handle', 'loop_of', 'mirror', 'mud_flap', 'rack', 'roof_rails', 'round_lamp', 'snorkel',
     'square_lamp', 'wipers',
 ]
 
@@ -177,31 +176,6 @@ def crate(m, at, size, colour='#e9e2cf', lid='#c9523a'):
     m.add('cargo', join(body, top))
 
 
-def jerry_can(m, at, colour='#5f6e4a', facing=-1):
-    """A fuel can standing on its bracket against an upright face."""
-    if m.far:
-        return
-    x, y, z = at
-    can = box((0.3, 0.15, 0.4), (x, y + facing * 0.085, z), colour)
-    soften(can, 0.03, 1)
-    join(can, box((0.1, 0.06, 0.05), (x - 0.06, y + facing * 0.085, z + 0.215), colour))
-    join(can, box((0.34, 0.02, 0.05), (x, y + facing * 0.165, z - 0.02), DARK))
-    m.add('trim', can)
-
-
-def bull_bar(m, y, foot, top, half, colour=STEEL, radius=0.03, lamps=0.3, lamp_radius=0.095):
-    """A hoop of tube standing on the front bumper, with two spot lamps on it."""
-    if m.far:
-        return
-    outline = rounded([(-half, foot), (-half, top, 0.1), (half, top, 0.1), (half, foot)], 3, loop=False)
-    m.add('trim', pipe(placed(outline, FRONT, depth=y), radius, colour, 6), 70)
-    m.add('trim', pipe([(-half, y, foot + (top - foot) * 0.45), (half, y, foot + (top - foot) * 0.45)], radius * 0.8, colour, 6), 70)
-    if lamps:
-        for side in (-1, 1):
-            m.add('trim', box((0.04, 0.04, 0.07), (side * lamps, y, top + 0.05), colour))
-        round_lamp(m, 'lamp.head', (lamps, y - 0.03, top + lamp_radius + 0.07), lamp_radius, 1, DARK, WARM, 0.06, sides=10)
-
-
 def snorkel(m, points, head, colour=DARK, radius=0.045):
     """An air intake up the windscreen pillar: a tube through `points` with its head facing ahead."""
     if m.far:
@@ -245,26 +219,6 @@ def wipers(m, frame, origin, half, colour='#17191b', shaped=None):
         b = origin + across * (start + half * 0.82) + up * 0.085 + out * 0.014
         blade = bar(a, b, 0.022, 0.014, colour, up=out)
         m.add('trim', shaped(blade) if shaped else blade)
-
-
-def light_bar(m, at, half, colour=DARK, lens=BLUE, height=0.1, depth=0.27):
-    """A light bar across the roof: a dark base and middle with a blue lens either side. The two
-    lenses are the two banks that flash by turns, `lamp.blue.a` on the left and `lamp.blue.b`."""
-    x, y, z = at
-    base = box((half * 2 * 0.94, depth * 0.8, 0.035), (x, y, z + 0.0175), colour)
-    m.add('trim', base)
-    if not m.far:
-        for side in (-1, 1):
-            m.add('trim', box((0.06, depth * 0.5, 0.05), (side * half * 0.62, y, z - 0.02), colour))
-    middle = box((half * 0.36, depth, height), (x, y, z + 0.03 + height / 2), colour)
-    if not m.far:
-        soften(middle, 0.02, 2)
-    m.add('trim', middle)
-    for side, name in ((-1, 'lamp.blue.a'), (1, 'lamp.blue.b')):
-        bank = box((half * 0.82, depth, height), (side * half * 0.59, y, z + 0.03 + height / 2), lens)
-        if not m.far:
-            soften(bank, 0.03, 2)
-        m.add(name, bank)
 
 
 def roof_rails(m, points, x, colour=DARK, radius=0.02):

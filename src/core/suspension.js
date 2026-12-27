@@ -2,9 +2,9 @@
 // faceted tyre onto the exact triangle beneath it.
 import * as THREE from 'three';
 
-const TRACK = 2.16;
-const FRONT_Z = -1.2;
-const REAR_Z = 1.24;
+const TRACK = 1.6;
+const FRONT_Z = -1.25;
+const REAR_Z = 1.25;
 const CONTACT_CLEARANCE = 0.012;
 
 /**

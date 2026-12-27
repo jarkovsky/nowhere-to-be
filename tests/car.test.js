@@ -20,7 +20,7 @@ function lampHeights(car) {
 
 /** Whether each pop-up lamp stands up above the bonnet, left then right; null while one is on its way. */
 function standing(car) {
-  return lampHeights(car).map(y => (y > 0.88 ? true : y < 0.75 ? false : null));
+  return lampHeights(car).map(y => (y > 0.78 ? true : y < 0.66 ? false : null));
 }
 
 /** The roadster, at the origin, by day. */
@@ -257,7 +257,7 @@ test("the winch and the hitch don't add to a vehicle's size, which the collision
   car.customize('orange', [], 'offroader');
   assert.deepEqual(
     Object.fromEntries(Object.entries(car.size).map(([key, value]) => [key, Math.round(value * 100) / 100])),
-    { front: 2.13, back: 2.34, half: 1.3 },
+    { front: 1.97, back: 2.27, half: 1.13 },
   );
 });
 
@@ -429,30 +429,30 @@ test('the brake lamps keep a dim glow after dark and the headlamps still come on
 test("the extra fittings of the second look don't change how far any vehicle reaches, which the collisions use", () => {
   // The reach ahead of its middle, behind it and half its width, to the nearest centimetre.
   const reach = {
-    offroader: [2.13, 2.34, 1.3],
-    pickup: [2.53, 2.67, 1.24],
-    van: [2.35, 2.32, 1.28],
-    saloon: [2.18, 2.3, 1.1],
-    tractor: [1.92, 2.57, 1.27],
-    lorry: [2.79, 3.07, 1.55],
-    hyundai: [2.12, 2.12, 1.06],
-    mercedes: [2.38, 2.41, 1.1],
-    miata: [2.02, 2.08, 0.95],
-    flatbed: [4.15, 5.87, 1.59],
-    expedition: [2.53, 4.16, 1.31],
-    towtruck: [2.86, 3.32, 1.25],
-    shorty: [1.96, 2.16, 1],
-    sixwheeler: [3.81, 3.71, 1.39],
-    crawler: [2.04, 2.06, 1.21],
-    mountaintruck: [2.23, 2.42, 1.14],
+    offroader: [1.97, 2.27, 1.13],
+    pickup: [2.29, 2.82, 1.22],
+    van: [2.2, 2.08, 1.09],
+    saloon: [2.25, 2.61, 1],
+    tractor: [2.05, 2.49, 1.2],
+    lorry: [3.21, 2.89, 1.47],
+    hyundai: [2.24, 2.23, 0.96],
+    mercedes: [2.15, 2.24, 0.91],
+    miata: [2.01, 1.99, 1],
+    flatbed: [4.48, 5.87, 1.42],
+    expedition: [2.89, 3.43, 1.36],
+    towtruck: [2.46, 3.32, 1.15],
+    shorty: [1.69, 1.94, 0.95],
+    sixwheeler: [3.37, 3.15, 1.25],
+    crawler: [2.08, 2.3, 1.09],
+    mountaintruck: [2.4, 2.15, 1.1],
     police: [2.55, 2.39, 1.08],
     ambulance: [2.9, 3.23, 1.23],
-    fireengine: [3.37, 4.4, 1.51],
+    fireengine: [3.82, 4.38, 1.54],
     rv: [2.34, 2.39, 1.08],
-    formula: [2.67, 2.34, 1],
-    gt: [2.4, 2.51, 1.02],
-    classic: [2.06, 2.23, 0.88],
-    dunebuggy: [1.92, 2.07, 1.07],
+    formula: [2.43, 2.16, 0.9],
+    gt: [2.3, 2.43, 1.05],
+    classic: [1.75, 2.3, 0.82],
+    dunebuggy: [1.74, 2, 0.97],
   };
   for (const [vehicle, expected] of Object.entries(reach)) {
     const car = createCar({ mud: false, headlight: false });
