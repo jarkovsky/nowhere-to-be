@@ -10,7 +10,7 @@ import { createRandom, smoothstep } from '../../core/math.js';
 import { FOREST, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { FOREST_RAILS } from '../forest.js';
-import { PartsBuilder, createSmoke, gableEnds, gableRoof, vertexColorMaterial } from '../build.js';
+import { PartsBuilder, createSmoke, gableEnds, vertexColorMaterial } from '../build.js';
 import { BEVEL, wipers } from '../../vehicles/car.js';
 import { createVehicle } from '../../vehicles/traffic.js';
 import { traveller } from '../../vehicles/modelledtraveller.js';
@@ -19,12 +19,15 @@ import { rockOf } from '../critterparts.js';
 import { rockBase } from '../critterplaces.js';
 import { rockMaterial } from '../rocks.js';
 import { framer } from './frame.js';
+import { WINDOWS, addChimney, addDoor, addWallLamp, addWindow, tiledRoofGeometry, wallsOf } from './house.js';
+import { lappedBoards, sweep } from './timber.js';
 import { person, place } from './footfolk.js';
-import { createGlowMaterial, glowParts, window } from './footkit.js';
 import { BARK, COPING, CUT, GRANITE, SHINGLE, TIMBER, WEATHERED, layTrunk, logBetween } from './forestkit.js';
 
-const LOGS = ['#7b5a3a', '#86643f', '#704f33'];
+const LOGS = ['#8f6b46', '#9b774d', '#835f3d'];
 const SHUTTERS = '#4f6b45';
+/** The lodge's windows: a cross of bars in pale wood. */
+const PANE = { ...WINDOWS.cabin, frame: '#e6dcc2', sill: '#e6dcc2' };
 const ANTLER = '#d9c9a4';
 const HAY = '#b89a52';
 const ORANGE = '#d9762f';
@@ -99,17 +102,25 @@ function lyingDog() {
 }
 
 /** A log wall course by course: `courses` logs one above another from `a` to `b`, offset `lift` up. */
-function logWall(parts, frame, [ax, az], [bx, bz], courses, lift, random) {
+function logWall(parts, frame, [ax, az], [bx, bz], courses, lift, random, under = 0) {
   for (let k = 0; k < courses; k++) {
     const y = 0.2 + lift + k * 0.32;
-    logBetween(parts, frame.at(ax, y, az), frame.at(bx, y, bz), 0.17, LOGS[Math.floor(random() * 3)], CUT[k % 3]);
+    // The top log of a side wall is cut short at the walls, to lie under the roof.
+    const cut = k === courses - 1 ? under : 0;
+    logBetween(
+      parts,
+      frame.at(ax, y, az + cut),
+      frame.at(bx, y, bz - cut),
+      0.17,
+      LOGS[Math.floor(random() * 3)],
+      CUT[k % 3],
+    );
   }
 }
 
 /** The forester's lodge, its yard, the pickup and the dog. Returns what moves. */
 function lodge(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
-  const glow = glowParts();
   const random = createRandom(7173);
   const centre = { x: FOREST.lodge.x, z: FOREST.lodge.z };
   const spot = inYard(320, 10.6);
@@ -119,29 +130,88 @@ function lodge(group, obstacles) {
   const [w, d] = [9.6, 6.6];
   const courses = 9;
   const eave = 0.2 + courses * 0.32;
-  // A footing of granite, then the walls of logs, the side walls' courses half a log up from the
+  // A footing of granite blocks, then the walls of logs, the side walls' courses half a log up from the
   // front and back walls', their ends crossing out past the corners.
-  parts.box(w + 0.3, 0.5, d + 0.3, GRANITE[2], at(0, -0.1, 0));
+  parts.box(w + 0.2, 0.5, d + 0.2, GRANITE[2], at(0, -0.12, 0));
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 11; k++)
+      parts.box(0.86, 0.4, 0.22, GRANITE[(k * 3 + side + 1) % 4], at((k - 5) * 0.89, -0.1, side * (d / 2 + 0.1)));
+    for (let k = 0; k < 8; k++)
+      parts.box(0.22, 0.4, 0.8, GRANITE[(k * 5 + side + 1) % 4], at(side * (w / 2 + 0.1), -0.1, (k - 3.5) * 0.83));
+  }
   logWall(parts, frame, [-w / 2 - 0.35, d / 2], [w / 2 + 0.35, d / 2], courses, 0, random);
   logWall(parts, frame, [-w / 2 - 0.35, -d / 2], [w / 2 + 0.35, -d / 2], courses, 0, random);
-  logWall(parts, frame, [-w / 2, -d / 2 - 0.35], [-w / 2, d / 2 + 0.35], courses, 0.16, random);
-  logWall(parts, frame, [w / 2, -d / 2 - 0.35], [w / 2, d / 2 + 0.35], courses, 0.16, random);
+  logWall(parts, frame, [-w / 2, -d / 2 - 0.35], [-w / 2, d / 2 + 0.35], courses, 0.16, random, 0.33);
+  logWall(parts, frame, [w / 2, -d / 2 - 0.35], [w / 2, d / 2 + 0.35], courses, 0.16, random, 0.33);
   // Inside, out of sight, a plain block keeps the light out between the logs.
   parts.box(w - 0.3, eave, d - 0.3, '#3a3029', at(0, eave / 2, 0));
   // The roof, deep over the walls, its ridge along the house, and the gables of boards.
   const ridge = eave + (d / 2) * Math.tan(0.74);
-  const roof = gableRoof(d, w, eave, ridge, 1.3, 0.18);
-  parts.add(roof, SHINGLE, { ...at(0, 0, 0), ry: frame.rotation + Math.PI / 2 });
-  parts.add(gableEnds(d - 0.1, w + 0.2, eave, ridge), WEATHERED, { ...at(0, 0, 0), ry: frame.rotation + Math.PI / 2 });
+  const crosswise = { ...at(0, 0, 0), ry: frame.rotation + Math.PI / 2 };
+  parts.add(
+    tiledRoofGeometry(d, w, eave, ridge, {
+      overhang: 1.05,
+      thickness: 0.16,
+      courses: 11,
+      pieces: 14,
+      ridgeTiles: 18,
+      tones: ['#6b594a', '#74614f', '#5f5044', '#6f6354', '#655145'],
+      trim: '#80664a',
+      under: '#8a6f50',
+      gutter: '#5d5148',
+      pick: (course, piece) => Math.abs(Math.sin(course * 12.9 + piece * 78.2)),
+    }),
+    null,
+    crosswise,
+  );
+  // The gables of boards, each over the one below it, with a little window up in each and
+  // the ends of the beams that carry the roof out over them.
+  parts.add(gableEnds(d - 0.1, w + 0.2, eave, ridge), WEATHERED, crosswise);
+  const ends = wallsOf(frame, { width: w + 0.2, depth: d - 0.1 });
+  for (const [k, side] of ['left', 'right'].entries()) {
+    parts.add(
+      lappedBoards(d - 0.1, eave, eave + 0.001, {
+        ridge,
+        pitch: 0.24,
+        color: '#8d7355',
+        fade: 0.12,
+        seed: 51 + k,
+        gaps: [[-0.42, 0.42, eave + 0.75, eave + 1.65]],
+      }),
+      null,
+      ends[side](0, 0),
+    );
+    addWindow(parts, ends[side](0, eave + 1.2), { width: 0.62, height: 0.66, style: PANE });
+  }
+  const beam = (from, to, wide, high, seed) => {
+    const [a, b] = [at(...from), at(...to)];
+    parts.add(
+      sweep(
+        [
+          [a.x, a.y, a.z],
+          [b.x, b.y, b.z],
+        ],
+        { radius: () => [wide / 2, high / 2], sides: 4, color: TIMBER, end: CUT[1], worn: 0.15, seed },
+      ),
+    );
+  };
+  for (const side of [-1, 1]) {
+    for (const [y, z] of [
+      [ridge - 0.22, 0],
+      [eave - 0.1, d / 2 - 0.08],
+      [eave - 0.1, -d / 2 + 0.08],
+    ])
+      beam([side * (w / 2 - 0.2), y, z], [side * (w / 2 + 0.92), y, z], 0.2, 0.24, y + z);
+  }
   // The chimney, of granite, through the roof at one end, with smoke from it.
   const chimneyAt = frame.local(-w / 2 + 1.4, -0.9);
-  parts.box(0.8, ridge + 0.9, 0.8, GRANITE[0], {
-    x: chimneyAt.x,
-    y: floor + (ridge + 0.9) / 2,
-    z: chimneyAt.z,
-    ry: frame.rotation,
+  addChimney(parts, at(-w / 2 + 1.4, 0, -0.9), {
+    size: 0.86,
+    from: eave + 1,
+    top: ridge + 0.95,
+    color: GRANITE[0],
+    cap: COPING[0],
   });
-  parts.box(1.0, 0.14, 1.0, COPING[0], { x: chimneyAt.x, y: floor + ridge + 0.97, z: chimneyAt.z, ry: frame.rotation });
   const smoke = createSmoke(group, new THREE.Vector3(chimneyAt.x, floor + ridge + 1.2, chimneyAt.z), {
     rise: 7,
     size: 0.45,
@@ -149,29 +219,76 @@ function lodge(group, obstacles) {
   });
   // The door in the middle of the front, under a pair of antlers, and a bench beside it.
   const front = d / 2 + 0.2;
-  parts.box(1.1, 2.05, 0.1, '#5a4130', at(0.4, 1.05, front));
-  parts.box(1.3, 0.12, 0.16, TIMBER, at(0.4, 2.14, front + 0.02));
-  parts.box(0.06, 0.06, 0.08, '#c9b98a', at(0.82, 1.05, front + 0.06));
-  parts.box(0.5, 0.36, 0.06, '#6a4c33', at(0.4, 2.62, front + 0.02));
-  for (const side of [-1, 1]) {
-    const base = at(0.4 + side * 0.1, 2.72, front + 0.12);
-    const point = (x, y) => at(0.4 + side * x, 2.72 + y, front + 0.12 + y * 0.18);
-    parts.beam(base, point(0.42, 0.62), 0.05, ANTLER);
-    parts.beam(point(0.2, 0.3), point(0.4, 0.28), 0.04, ANTLER);
-    parts.beam(point(0.32, 0.47), point(0.56, 0.52), 0.04, ANTLER);
-    parts.beam(point(0.42, 0.62), point(0.62, 0.86), 0.035, ANTLER);
-    parts.beam(point(0.42, 0.62), point(0.34, 0.9), 0.035, ANTLER);
-  }
-  parts.box(1.8, 0.08, 0.42, TIMBER, at(-1.8, 0.48, front + 0.25));
-  for (const x of [-2.5, -1.1]) parts.box(0.1, 0.44, 0.36, TIMBER, at(x, 0.24, front + 0.25));
-  // Windows with green shutters: two in the front, one in each end.
-  for (const x of [-3.1, 2.7])
-    window(parts, glow, at(x, 1.55, front - 0.02), frame.rotation, { width: 0.8, height: 0.9, shutters: SHUTTERS });
-  window(parts, glow, at(-w / 2 - 0.2, 1.55, 0.6), frame.rotation - Math.PI / 2, {
-    width: 0.7,
-    height: 0.85,
-    shutters: SHUTTERS,
+  const outside = wallsOf(frame, { width: w + 0.34, depth: d + 0.34 });
+  addDoor(parts, outside.front(0.4, 0.06), {
+    width: 1.1,
+    height: 2.0,
+    color: '#4f6b45',
+    frame: '#80664a',
+    step: GRANITE[3],
+    pane: true,
   });
+  addWallLamp(parts, outside.front(1.4, 2.0));
+  // The antlers spread wide and low, to hang under the eaves.
+  parts.box(0.42, 0.3, 0.06, '#6a4c33', at(0.4, 2.36, front + 0.02));
+  for (const side of [-1, 1]) {
+    const tine = (points, thick) =>
+      parts.add(
+        sweep(
+          points.map(([x, y, out]) => at(0.4 + side * x, 2.36 + y, front + out)),
+          {
+            radius: points.map((_, i) => thick * (1 - (0.6 * i) / points.length)),
+            sides: 5,
+            color: ANTLER,
+            worn: 0.08,
+          },
+        ),
+      );
+    tine(
+      [
+        [0.05, 0, 0.04],
+        [0.22, 0.02, 0.14],
+        [0.48, 0.08, 0.17],
+        [0.68, 0.22, 0.13],
+        [0.76, 0.38, 0.1],
+      ],
+      0.034,
+    );
+    tine(
+      [
+        [0.22, 0.02, 0.14],
+        [0.27, 0.16, 0.19],
+        [0.26, 0.28, 0.2],
+      ],
+      0.024,
+    );
+    tine(
+      [
+        [0.42, 0.06, 0.17],
+        [0.5, 0.22, 0.2],
+        [0.5, 0.33, 0.2],
+      ],
+      0.024,
+    );
+    tine(
+      [
+        [0.62, 0.17, 0.14],
+        [0.78, 0.19, 0.14],
+        [0.88, 0.27, 0.12],
+      ],
+      0.022,
+    );
+  }
+  for (const z of [0.16, 0.34]) beam([-2.72, 0.48, front + z], [-0.88, 0.48, front + z], 0.17, 0.06, z);
+  for (const x of [-2.5, -1.1]) {
+    beam([x, -0.1, front + 0.32], [x, 0.45, front + 0.3], 0.1, 0.1, x);
+    beam([x, 0.4, front + 0.05], [x, 0.4, front + 0.4], 0.08, 0.08, x + 1);
+  }
+  // Windows with green shutters: two in the front, one in the end by the chimney and two at the back.
+  const pane = { width: 0.86, height: 0.95, style: PANE, shutters: SHUTTERS, lit: true };
+  for (const x of [-3.1, 2.9]) addWindow(parts, outside.front(x, 1.55), pane);
+  addWindow(parts, outside.left(0.6, 1.55), { ...pane, width: 0.76 });
+  for (const x of [-2.4, 2.4]) addWindow(parts, outside.back(x, 1.55), { ...pane, lit: false });
   // Firewood stacked against the end away from the chimney, under the eaves, cut ends out, and a
   // chopping block with its axe in front of it.
   for (let row = 0; row < 6; row++) {
@@ -194,8 +311,7 @@ function lodge(group, obstacles) {
   logBetween(parts, at(w / 2 + 1.9, blockFoot, 0.6), at(w / 2 + 1.9, 0.55, 0.6), 0.26, BARK[2], CUT[0]);
   parts.box(0.05, 0.62, 0.05, '#8a6a43', { ...at(w / 2 + 1.95, 0.82, 0.62), rz: 0.5 });
   parts.box(0.05, 0.14, 0.22, '#5b5d60', { ...at(w / 2 + 1.82, 0.6, 0.62), rz: 0.5 });
-  const lit = createGlowMaterial();
-  group.add(parts.mesh(), glow.mesh({ material: lit, castShadow: false }));
+  group.add(parts.mesh());
   // The house and the woodpile are solid, the house by its front and back and its middle; the
   // yard in front is left open.
   for (const [ax, az, bx, bz, radius] of [
@@ -245,7 +361,6 @@ function lodge(group, obstacles) {
 
   return (time, night) => {
     smoke.update(time);
-    lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.3;
     // A slow look one way, a rest, and a look the other.
     dog.head.rotation.y = 0.5 * Math.sin(time * 0.21) * smoothstep(Math.abs(Math.sin(time * 0.07)), 0.3, 0.8);
   };

@@ -5,7 +5,7 @@
 // sorting rope and a child on a log move a little. The fire burns low with a thin smoke until a trailer
 // of firewood is brought (see TRAILERS in layout.js): then the logs are stacked beside it, it burns
 // up brightly with more smoke, the people sit down round it and the tents are lit after dark.
-// The camp is drawn in three calls: the standing things with the people and the logs, the lights and the flames, and the smoke.
+// The camp is drawn in four calls: the standing things, the people with the logs, the lights and the flames, and the smoke.
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
@@ -14,15 +14,16 @@ import { campfireFlames } from '../flames.js';
 import { ROCKCAMP, ROCKTOWN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { addHearths } from '../hearths.js';
-import { addTent } from './camp.js';
+import { addFireRing, addLogSeat, addTent, drape } from './campkit.js';
+import { framer } from './frame.js';
 import { createRig, pose } from './rig.js';
+import { cord, sweep } from './timber.js';
+import { pump as handPump, timber } from './yardkit.js';
 
 const { camp } = ROCKCAMP;
 const BEVEL = 0.04;
 const WOOD = '#8a6540';
 const PALE_WOOD = '#c9a36a';
-const STONE = '#9c9b8f';
-const STONE_DARK = '#85847a';
 const IRON = '#3b3f3c';
 
 /** Where something of the camp stands: its ground, and the turn of its own frame. */
@@ -44,28 +45,117 @@ function kitchen(parts) {
   const local = frameAt(at, rotation);
   const put = (w, h, d, color, lx, ly, lz, turn = {}) =>
     parts.box(w, h, d, color, { ...local(lx, lz), y: y + ly, ry: rotation, ...turn });
-  // Four poles, and the tarp sloping from the front down to the back.
-  for (const [lx, lz, top] of [
-    [-1.9, 1.15, 2.5],
-    [1.9, 1.15, 2.5],
-    [-1.9, -1.15, 1.95],
-    [1.9, -1.15, 1.95],
-  ])
-    put(0.08, top, 0.08, PALE_WOOD, lx, top / 2, lz);
-  put(4.3, 0.05, 2.9, '#4f7f9a', 0, 2.24, 0, { rx: -Math.atan2(0.55, 2.3) });
-  put(4.3, 0.1, 0.05, '#3f6b84', 0, 2.49, 1.36, { rx: -Math.atan2(0.55, 2.3) });
-  // The table with its legs, a bench, the stove with the kettle on it and a few mugs.
-  put(2.1, 0.07, 0.8, WOOD, 0, 0.8, -0.5);
-  for (const sx of [-0.95, 0.95]) for (const sz of [-0.85, -0.15]) put(0.07, 0.8, 0.07, WOOD, sx, 0.4, sz);
-  put(1.9, 0.06, 0.3, WOOD, 0, 0.45, 0.35);
-  for (const sx of [-0.8, 0.8]) put(0.07, 0.45, 0.25, WOOD, sx, 0.22, 0.35);
+  const frame = framer({ ...at, rotation }, y);
+  const spot = (lx, ly, lz) => {
+    const p = local(lx, lz);
+    return [p.x, y + ly, p.z];
+  };
+  const squared = (from, to, size, color = WOOD, seed = 1) => timber(parts, frame, from, to, size, color, seed);
+  // Four round poles with guy ropes, and the tarp tied to their tops: it sags in the middle and between them, and slopes down to the back.
+  const poles = [
+    [-1.9, 1.15, 2.52],
+    [1.9, 1.15, 2.52],
+    [-1.9, -1.15, 1.97],
+    [1.9, -1.15, 1.97],
+  ];
+  for (const [lx, lz, top] of poles) {
+    parts.add(
+      sweep([spot(lx * 1.02, -0.2, lz * 1.03), spot(lx, top + 0.1, lz)], {
+        radius: [0.05, 0.04],
+        sides: 7,
+        color: PALE_WOOD,
+        end: '#e2c893',
+        seed: lx + lz,
+      }),
+    );
+    const peg = local(lx * 1.42, lz * 1.9);
+    const foot = ground(peg);
+    parts.add(cord(spot(lx, top, lz), [peg.x, foot + 0.08, peg.z], { thick: 0.013 }));
+    parts.add(
+      sweep(
+        [
+          [peg.x, foot - 0.1, peg.z],
+          [peg.x, foot + 0.14, peg.z],
+        ],
+        { radius: 0.022, sides: 5, color: '#8b6c46' },
+      ),
+    );
+  }
+  parts.add(
+    drape(
+      (u, v) => {
+        const [lx, lz] = [u * 4.3 - 2.15, 1.42 - v * 2.84];
+        const [mid, over] = [4 * u * (1 - u), 4 * v * (1 - v)];
+        // Drawn in between the poles, and hanging lower there than at them.
+        const pull = 1 - 0.05 * (Math.abs(lx) > 2 ? over : 0);
+        return [
+          lx * pull,
+          2.53 - v * 0.55 - 0.12 * mid - 0.1 * over * (0.4 + 0.6 * mid),
+          lz * (1 - 0.06 * mid * Math.abs(2 * v - 1)),
+        ];
+      },
+      8,
+      6,
+      { color: '#4f7f9a', inside: '#3d6780', tone: u => (Math.floor(u * 4) % 2 ? 1.05 : 0.97) },
+    ),
+    null,
+    frame.at(0, 0, 0),
+  );
+  // The table of planks on crossed legs, a bench along it, the stove with the kettle on it and a few mugs.
+  for (let k = 0; k < 4; k++)
+    squared([-1.05, 0.8, -0.8 + k * 0.2], [1.05, 0.8, -0.8 + k * 0.2], [0.185, 0.05], k % 2 ? '#93703f' : '#86633e', k);
+  for (const sx of [-0.85, 0.85]) {
+    squared([sx, -0.05, -0.9], [sx, 0.77, -0.2], [0.07, 0.08], WOOD, sx);
+    squared([sx + 0.07, -0.05, -0.1], [sx + 0.07, 0.77, -0.8], [0.07, 0.08], WOOD, sx + 2);
+    squared([sx * 0.95, -0.05, 0.35], [sx * 0.95, 0.43, 0.35], [0.24, 0.07], WOOD, sx + 4);
+  }
+  squared([-0.85, 0.4, -0.5], [0.92, 0.4, -0.5], [0.06, 0.07], WOOD, 7);
+  for (const [k, lz] of [0.27, 0.43].entries())
+    squared([-0.98, 0.45, lz], [0.98, 0.45, lz], [0.15, 0.05], k ? '#93703f' : '#86633e', k + 9);
   put(0.55, 0.3, 0.45, IRON, 0.55, 0.99, -0.5);
-  parts.add(new THREE.CylinderGeometry(0.15, 0.17, 0.24, 8), '#c9ccc8', {
-    ...local(0.55, -0.5),
-    y: y + 1.26,
-  });
-  put(0.3, 0.05, 0.07, '#c9ccc8', 0.78, 1.28, -0.5, { rz: -0.4 });
-  for (const sx of [-0.7, -0.4, 0]) put(0.09, 0.1, 0.09, sx ? '#d2603a' : '#3d7fb0', sx, 0.88, -0.35);
+  for (const sx of [0.42, 0.68]) put(0.2, 0.03, 0.34, '#23262a', sx, 1.15, -0.5);
+  // The kettle: round, with a lid, a spout and a bail over it.
+  const tin = { sides: 12, color: '#c9ccc8', worn: 0.04, crease: 50 };
+  const turned = rows =>
+    sweep(
+      rows.map(([up]) => spot(0.55, 1.16 + up, -0.5)),
+      { ...tin, radius: rows.map(([, r]) => r) },
+    );
+  parts.add(
+    turned([
+      [0, 0.15],
+      [0.05, 0.17],
+      [0.15, 0.15],
+      [0.2, 0.09],
+      [0.23, 0.02],
+    ]),
+  );
+  parts.add(
+    sweep([spot(0.68, 1.22, -0.5), spot(0.78, 1.29, -0.5), spot(0.84, 1.38, -0.5)], {
+      ...tin,
+      sides: 6,
+      radius: [0.035, 0.026, 0.02],
+    }),
+  );
+  parts.add(
+    sweep(
+      [-0.13, -0.09, 0, 0.09, 0.13].map(x => spot(0.55 + x, 1.32 + 0.17 * Math.sqrt(1 - (x / 0.135) ** 2), -0.5)),
+      { radius: 0.012, sides: 4, color: IRON },
+    ),
+  );
+  for (const [sx, sz, color] of [
+    [-0.7, -0.35, '#d2603a'],
+    [-0.42, -0.42, '#e9e2cf'],
+    [0, -0.35, '#3d7fb0'],
+  ]) {
+    parts.add(new THREE.CylinderGeometry(0.055, 0.05, 0.11, 9), color, { ...local(sx, sz), y: y + 0.88 });
+    parts.add(new THREE.TorusGeometry(0.035, 0.01, 4, 8), color, {
+      ...local(sx + 0.06, sz),
+      y: y + 0.88,
+      ry: rotation,
+    });
+  }
+  parts.add(new THREE.CylinderGeometry(0.16, 0.12, 0.09, 12), '#e9e2cf', { ...local(-0.18, -0.68), y: y + 0.87 });
   // A box of tins and a crate of vegetables under the table.
   put(0.5, 0.3, 0.4, '#a5503c', -0.5, 0.15, -0.55);
   put(0.45, 0.25, 0.4, '#8a6a49', 0.2, 0.13, -0.55);
@@ -73,36 +163,9 @@ function kitchen(parts) {
 
 function fire(parts) {
   const { x, z } = camp.fire;
-  const y = ground(camp.fire);
   // A ring of stones, four log seats round it, and the charred ends of the fire's own logs.
-  for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * Math.PI * 2;
-    parts.add(new THREE.IcosahedronGeometry(0.3, 0), k % 2 ? STONE : STONE_DARK, {
-      x: x + Math.cos(a) * 0.95,
-      y: y + 0.1,
-      z: z + Math.sin(a) * 0.95,
-      sy: 0.7,
-      ry: a,
-    });
-  }
-  for (const a of [0.4, 1.55, 2.7]) {
-    parts.add(new THREE.CylinderGeometry(0.1, 0.12, 1.3, 6), '#3d2c20', {
-      x,
-      y: y + 0.18,
-      z,
-      rz: Math.PI / 2 - 0.15,
-      ry: a,
-    });
-  }
-  for (const seat of seats()) {
-    parts.add(new THREE.CylinderGeometry(0.27, 0.3, 1.5, 8), '#7b5a3d', {
-      x: seat.x,
-      y: y + 0.26,
-      z: seat.z,
-      rz: Math.PI / 2,
-      ry: -(seat.angle + Math.PI / 2),
-    });
-  }
+  addFireRing(parts, x, z, { radius: 0.95, size: 0.52, logs: 1.3 });
+  for (const seat of seats()) addLogSeat(parts, seat.x, seat.z, seat.angle + Math.PI / 2, 1.5, 0.29);
 }
 
 /** The four log seats round the fire, and which way each faces (towards the fire). */
@@ -122,44 +185,63 @@ function seats() {
 
 function pump(parts) {
   const at = middle(camp.pump);
-  const y = ground(at);
-  const rotation = Math.atan2(camp.pump.b.x - camp.pump.a.x, camp.pump.b.z - camp.pump.a.z);
-  const local = frameAt(at, rotation);
-  const put = (w, h, d, color, lx, ly, lz, turn = {}) =>
-    parts.box(w, h, d, color, { ...local(lx, lz), y: y + ly, ry: rotation, ...turn });
-  put(0.16, 1.1, 0.16, '#4f6b5a', 0, 0.55, 0.3);
-  put(0.3, 0.14, 0.2, '#4f6b5a', 0, 1.1, 0.3);
-  put(0.07, 0.07, 0.3, '#4f6b5a', 0, 1.0, 0.5);
-  put(0.07, 0.07, 0.55, IRON, 0, 1.2, 0.05, { rx: 0.25 });
-  // The trough, a hollow of timber with water in it.
-  put(0.5, 0.4, 1.5, WOOD, 0, 0.2, -0.45);
-  put(0.38, 0.06, 1.38, '#5a9bc0', 0, 0.38, -0.45);
+  const rotation = Math.atan2(camp.pump.b.x - camp.pump.a.x, camp.pump.b.z - camp.pump.a.z) + Math.PI / 2;
+  // The pump stands behind its trough, so the two together are put a little forward of the middle.
+  handPump(parts, framer({ ...frameAt(at, rotation)(0, 0.3), rotation }, ground(at)));
 }
 
 function washing(parts) {
   const { a, b } = camp.line;
   const [ya, yb] = [ground(a), ground(b)];
-  for (const [p, y] of [
-    [a, ya],
-    [b, yb],
-  ])
-    parts.box(0.1, 2.2, 0.1, PALE_WOOD, { x: p.x, y: y + 1.1, z: p.z });
+  for (const [p, y, lean] of [
+    [a, ya, -1],
+    [b, yb, 1],
+  ]) {
+    const [dx, dz] = [(b.x - a.x) * 0.02 * lean, (b.z - a.z) * 0.02 * lean];
+    const post = [-0.3, 1, 2.25].map((up, k) => [p.x + dx * (k - 1), y + up, p.z + dz * (k - 1)]);
+    parts.add(sweep(post, { radius: [0.06, 0.055, 0.045], sides: 7, color: PALE_WOOD, end: '#e2c893', seed: lean }));
+    // Each post is held back by a rope to a peg.
+    const peg = { x: p.x + dx * 14, z: p.z + dz * 14 };
+    parts.add(cord([p.x + dx, y + 2.1, p.z + dz], [peg.x, ground(peg) + 0.05, peg.z], { thick: 0.012 }));
+  }
   const top = (t, drop = 0) => ({
     x: a.x + (b.x - a.x) * t,
     y: ya + 2.1 + (yb - ya) * t - drop * 4 * t * (1 - t),
     z: a.z + (b.z - a.z) * t,
   });
-  for (let k = 0; k < 6; k++) parts.beam(top(k / 6, 0.2), top((k + 1) / 6, 0.2), 0.02, '#ece6d2');
-  const yaw = Math.atan2(b.x - a.x, b.z - a.z);
-  [
-    [0.18, '#d2603a', 0.55],
-    [0.38, '#f0ece0', 0.4],
-    [0.58, '#3d7fb0', 0.6],
-    [0.8, '#d8b43a', 0.45],
-  ].forEach(([t, color, hang]) => {
-    const p = top(t, 0.2);
-    parts.box(0.5, hang, 0.03, color, { x: p.x, y: p.y - hang / 2, z: p.z, ry: yaw + Math.PI / 2 });
-  });
+  const line = Array.from({ length: 11 }, (_, k) => top(k / 10, 0.2));
+  parts.add(sweep(line, { radius: 0.012, sides: 3, color: '#ece6d2', worn: 0 }));
+  // The washing hangs over the line, a little creased, each piece of its own width and length.
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  const [nx, nz] = [(b.z - a.z) / length, -(b.x - a.x) / length];
+  for (const [t, color, hang, wide, sleeves] of [
+    [0.18, '#d2603a', 0.66, 0.46, true],
+    [0.38, '#f0ece0', 0.5, 0.62, false],
+    [0.58, '#3d7fb0', 0.72, 0.5, true],
+    [0.8, '#d8b43a', 0.55, 0.4, false],
+  ]) {
+    const cloth = (from, to, drop, start = 0) =>
+      drape(
+        (u, v) => {
+          const s = t + (from + (to - from) * u) / length;
+          const p = top(s, 0.2);
+          const down = start + (1 - v) * drop;
+          const out = 0.015 + (0.05 * Math.sin(u * 7 + t * 20) + 0.04) * (down / 0.7);
+          return [p.x + nx * out, p.y + 0.012 - down, p.z + nz * out];
+        },
+        5,
+        3,
+        { color, tone: (u, v) => 0.9 + 0.12 * v },
+      );
+    parts.add(cloth(-wide / 2, wide / 2, hang));
+    if (sleeves)
+      for (const side of [-1, 1])
+        parts.add(cloth(side * (wide / 2 + 0.07) - 0.08, side * (wide / 2 + 0.07) + 0.08, 0.34));
+    for (const side of [-1, 1]) {
+      const p = top(t + (side * (wide / 2 - 0.05)) / length, 0.2);
+      parts.box(0.025, 0.09, 0.03, '#c9a36a', p);
+    }
+  }
 }
 
 /** A rack of coiled climbing ropes, and two bicycles leaning against a tent beside it. */
@@ -169,49 +251,103 @@ function rack(parts) {
   const local = frameAt(camp.rack, rotation);
   const put = (w, h, d, color, lx, ly, lz, turn = {}) =>
     parts.box(w, h, d, color, { ...local(lx, lz), y: y + ly, ry: rotation, ...turn });
-  for (const sx of [-0.55, 0.55]) put(0.09, 1.5, 0.09, WOOD, sx, 0.75, 0);
-  put(1.3, 0.09, 0.09, WOOD, 0, 1.45, 0);
-  [
+  const stick = (from, to, radius, seed) => {
+    const [p, q] = [from, to].map(([lx, ly, lz]) => ({ ...local(lx, lz), y: y + ly }));
+    parts.add(sweep([p, q], { radius, sides: 7, color: WOOD, end: PALE_WOOD, seed }));
+  };
+  // Two pairs of poles, crossed and lashed at the top, and the bar that lies in them.
+  for (const sx of [-0.55, 0.55]) {
+    stick([sx, -0.15, 0.36], [sx, 1.62, -0.07], 0.045, sx);
+    stick([sx + 0.05, -0.15, -0.36], [sx + 0.05, 1.62, 0.07], 0.045, sx + 1);
+    put(0.16, 0.11, 0.15, '#e0d4b4', sx + 0.025, 1.42, 0);
+  }
+  stick([-0.78, 1.5, 0], [0.82, 1.5, 0], 0.045, 3);
+  // The ropes: each coil of several turns, gathered at the top where it hangs over the bar.
+  for (const [color, lx] of [
     ['#d2492f', -0.35],
     ['#3d7fb0', 0],
     ['#d8b43a', 0.35],
-  ].forEach(([color, lx]) => {
-    for (let k = 0; k < 3; k++) {
-      parts.add(new THREE.TorusGeometry(0.2, 0.045, 5, 10), color, {
-        ...local(lx, 0.02),
-        y: y + 1.15 - k * 0.03,
-        ry: rotation + Math.PI / 2,
-        sx: 1,
-        sy: 1,
+  ]) {
+    for (let k = 0; k < 4; k++) {
+      parts.add(new THREE.TorusGeometry(0.21, 0.026, 6, 16), color, {
+        ...local(lx + (k - 1.5) * 0.045, 0.02),
+        y: y + 1.24 - (k % 2) * 0.03,
+        ry: rotation + Math.PI / 2 + (k - 1.5) * 0.09,
+        sx: 0.72,
+        sy: 1.28,
       });
     }
-  });
-  // The bicycles lean on the rack's far side, wheels in the one plane along its length.
-  [-1, 1].forEach((side, i) => {
-    const base = local(side * 0.35, -0.95 - i * 0.5);
-    const lean = 0.18 * side;
-    const yaw = rotation + Math.PI / 2;
-    const spin = { y: y + 0.34, ry: yaw, rx: lean };
-    for (const dx of [-0.55, 0.55]) {
-      parts.add(new THREE.TorusGeometry(0.32, 0.03, 4, 10), IRON, {
-        ...spin,
-        x: base.x + Math.sin(yaw) * dx,
-        z: base.z + Math.cos(yaw) * dx,
-      });
-    }
-    const frame = (dx, dy) => ({
-      x: base.x + Math.sin(yaw) * dx,
-      y: y + dy,
-      z: base.z + Math.cos(yaw) * dx,
-    });
+    parts.add(new THREE.TorusGeometry(0.075, 0.024, 5, 10), color, { ...local(lx, 0.02), y: y + 1.4, ry: rotation });
+  }
+  put(0.5, 0.26, 0.34, '#5d7a4f', -0.1, 0.13, 0.05);
+  put(0.52, 0.06, 0.36, '#4a6340', -0.1, 0.28, 0.05);
+  // The bicycles stand on the rack's far side, wheels in the one plane along its length, each leaning a little.
+  for (const [i, side] of [-1, 1].entries()) {
+    const [mx, mz] = [side * 0.35, -0.95 - i * 0.5];
+    const lean = 0.16 * side;
+    /** A point `along` the bicycle, `up` it and `out` to its side, leaning as it does. */
+    const on = (along, up, out = 0) => {
+      const p = local(mx + out * Math.cos(lean) + up * Math.sin(-lean), mz + along);
+      return [p.x, y + up * Math.cos(lean) + out * Math.sin(lean), p.z];
+    };
+    const tube = (from, to, radius, color) =>
+      parts.add(sweep([on(...from), on(...to)], { radius, sides: 6, color, worn: 0.03 }));
     const colour = i ? '#d2492f' : '#3d7fb0';
-    parts.beam(frame(-0.55, 0.34), frame(-0.1, 0.62), 0.04, colour);
-    parts.beam(frame(-0.1, 0.62), frame(0.4, 0.62), 0.04, colour);
-    parts.beam(frame(0.4, 0.62), frame(0.55, 0.34), 0.04, colour);
-    parts.beam(frame(-0.55, 0.34), frame(-0.1, 0.34), 0.04, colour);
-    parts.box(0.22, 0.05, 0.1, IRON, { ...frame(-0.15, 0.7), ry: yaw });
-    parts.box(0.1, 0.05, 0.4, IRON, { ...frame(0.45, 0.78), ry: yaw });
-  });
+    for (const along of [-0.55, 0.55]) {
+      const hub = on(along, 0.35);
+      const wheel = { x: hub[0], y: hub[1], z: hub[2], ry: rotation + Math.PI / 2 };
+      parts.add(new THREE.TorusGeometry(0.32, 0.026, 6, 20), '#2c2f2e', wheel);
+      parts.add(new THREE.TorusGeometry(0.292, 0.012, 4, 20), '#c5c8c6', wheel);
+      for (let k = 0; k < 4; k++) {
+        const a = (k * Math.PI) / 4;
+        const [c, s] = [Math.cos(a) * 0.29, Math.sin(a) * 0.29];
+        const [dx, dz] = [Math.sin(rotation) * c, Math.cos(rotation) * c];
+        parts.add(
+          sweep(
+            [
+              [hub[0] + dx, hub[1] + s, hub[2] + dz],
+              [hub[0] - dx, hub[1] - s, hub[2] - dz],
+            ],
+            { radius: 0.005, sides: 3, color: '#c5c8c6', worn: 0 },
+          ),
+        );
+      }
+    }
+    // The frame, the fork, the saddle on its post, the bars, and the cranks.
+    for (const [from, to] of [
+      [
+        [-0.55, 0.35],
+        [-0.08, 0.3],
+      ],
+      [
+        [-0.55, 0.35],
+        [-0.2, 0.74],
+      ],
+      [
+        [-0.08, 0.3],
+        [-0.24, 0.84],
+      ],
+      [
+        [-0.2, 0.74],
+        [0.36, 0.78],
+      ],
+      [
+        [-0.08, 0.3],
+        [0.38, 0.68],
+      ],
+      [
+        [0.55, 0.35],
+        [0.34, 0.88],
+      ],
+    ])
+      tube(from, to, 0.019, colour);
+    tube([-0.36, 0.88], [-0.12, 0.9], 0.045, '#33302c');
+    tube([0.3, 0.93, -0.25], [0.3, 0.93, 0.25], 0.016, '#33302c');
+    tube([0.34, 0.86], [0.3, 0.94], 0.018, '#8f9492');
+    tube([-0.08, 0.3, -0.09], [-0.08, 0.3, 0.09], 0.05, '#4a4e4c');
+    tube([-0.08, 0.3, 0.08], [0.06, 0.2, 0.08], 0.014, '#8f9492');
+    tube([-0.08, 0.3, -0.08], [-0.22, 0.4, -0.08], 0.014, '#8f9492');
+  }
 }
 
 // --- The post of pictures --------------------------------------------------------------------------
@@ -375,7 +511,9 @@ export const buildRockCamp = (group, obstacles) => runToEnd(rockCampSlices(group
 export function* rockCampSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: BEVEL });
   for (const tent of camp.tents) {
-    const colors = [tent.color, new THREE.Color(tent.color).multiplyScalar(0.88).getStyle(), tent.color];
+    // The walls and the ends are of a paler canvas than the roof.
+    const pale = new THREE.Color(tent.color).lerp(new THREE.Color('#ead9b4'), 0.5);
+    const colors = [tent.color, new THREE.Color(tent.color).multiplyScalar(0.92).getStyle(), pale.getStyle()];
     addTent(parts, tent.x, tent.z, tent.rotation, colors);
   }
   yield 'tents';
@@ -422,14 +560,12 @@ export function* rockCampSlices(group, obstacles) {
   });
   yield 'wood';
   const bounds = { x: camp.fire.x, y: ground(camp.fire) + 1, z: camp.fire.z, radius: 40 };
-  // Everything that stands still at the camp is a part of the same mesh as the people, which never moves.
-  const folk = createRig(
-    [...crowd.flatMap(person => LIMBS.map(limb => person.who[limb])), wood.geometry(), parts.geometry()],
-    {
-      reach: bounds,
-      receiveShadow: true,
-    },
-  );
+  // What stands still is lit softly, by normals of its own, and is a mesh apart from the people, who move.
+  group.add(parts.mesh());
+  const folk = createRig([...crowd.flatMap(person => LIMBS.map(limb => person.who[limb])), wood.geometry()], {
+    reach: bounds,
+    receiveShadow: true,
+  });
   const stackPart = crowd.length * LIMBS.length;
   crowd.forEach((person, i) => (person.first = i * LIMBS.length));
   group.add(folk.mesh);
@@ -497,13 +633,13 @@ export function* rockCampSlices(group, obstacles) {
   const lampAt = frameAt(kitchenAt, camp.kitchen.rotation)(0, -0.1);
   const lampSpot = { x: lampAt.x, y: ground(kitchenAt) + 2.05, z: lampAt.z };
   const windowSpots = camp.tents.map(tent => ({
-    x: tent.x + Math.sin(tent.rotation) * 2.18,
-    y: ground(tent) + 0.9,
-    z: tent.z + Math.cos(tent.rotation) * 2.18,
+    x: tent.x + Math.sin(tent.rotation) * -1.6,
+    y: ground(tent) + 0.95,
+    z: tent.z + Math.cos(tent.rotation) * -1.6,
     ry: tent.rotation,
   }));
   const lightParts = createRig(
-    [glowing(0.26, 0.34, 0.26, '#ffd68a'), ...windowSpots.map(() => glowing(1.0, 1.0, 0.04, '#ffcf7a'))],
+    [glowing(0.26, 0.34, 0.26, '#ffd68a'), ...windowSpots.map(() => glowing(1.2, 1.1, 0.04, '#ffcf7a'))],
     { material: new THREE.MeshBasicMaterial({ vertexColors: true }), castShadow: false, reach: bounds },
   );
   group.add(lightParts.mesh);

@@ -3,7 +3,7 @@
 // timber rail at bumper height along every edge; the dry dock's stepped sides, the parapet along
 // its ramp and its gates; the slipway with its rails; the breakwater's rock and the low walls along
 // its road; the rails the cranes run on; the container stacks; the ferry quay; and the petrol
-// station's pump. The ships, the cranes, the buildings and the ferry that sails to the island are
+// station's pump; and what lies on the quays and stands about on them (see quayground.js and quaystores.js). The ships, the cranes, the buildings and the ferry that sails to the island are
 // not built here.
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
@@ -17,6 +17,8 @@ import { standPump } from '../pumps.js';
 import { BOX, CONTAINERS, containerBlock, hideInner } from './containers.js';
 import { framer } from './frame.js';
 import { ferryQuay } from './fjord.js';
+import { quayGroundSlices } from './quayground.js';
+import { quayStores } from './quaystores.js';
 
 const CONCRETE = '#a9a69c';
 const COPING = '#bdb9ae';
@@ -515,7 +517,11 @@ export function* harbourSlices(group, obstacles) {
   pump(parts, obstacles);
   ferryQuay(parts, obstacles, HARBOUR_QUAY);
   yield 'ferry';
+  parts.add(quayStores(obstacles, createRandom(6203)), null);
+  yield 'stores';
   group.add(parts.mesh());
   yield 'quays';
   group.add(yield* harbourRoadSlices());
+  yield 'roads';
+  group.add(yield* quayGroundSlices());
 }

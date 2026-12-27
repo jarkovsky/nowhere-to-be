@@ -930,6 +930,41 @@ export function reedGeometry() {
   return growth.geometry(true);
 }
 
+/** The same clump seen from further off: fewer, broader leaves, and the stalks and their heads with no more sides than show. */
+export function plainReedGeometry() {
+  const random = createRandom(7305);
+  const growth = new Wetland();
+  for (let k = 0; k < 8; k++) {
+    const a = k * 2.39996 + random() * 0.6;
+    const out = 0.46 * Math.sqrt(random());
+    growth.blade(Math.cos(a) * out, Math.sin(a) * out, a, 1.4 + random() * 0.85, 0.2 + random() * 0.5, 0.18, {
+      parts: 1,
+      light: 0.8 + random() * 0.3,
+    });
+  }
+  for (let k = 0; k < 4; k++) {
+    const a = k * 2.39996 + 1;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const out = 0.1 + 0.32 * random();
+    const [x, z, high] = [c * out, s * out, 1.75 + random() * 0.6];
+    growth.stem(
+      [
+        { x, y: -0.1, z, r: 0.03, color: [0.52, 0.58, 0.34] },
+        { x: x + c * 0.09, y: high - 0.36, z: z + s * 0.09, r: 0.024, color: [0.52, 0.54, 0.32] },
+      ],
+      3,
+    );
+    growth.stem(
+      [
+        { x: x + c * 0.09, y: high - 0.36, z: z + s * 0.09, r: 0.042, color: CATTAIL },
+        { x: x + c * 0.11, y: high - 0.1, z: z + s * 0.11, r: 0.036, color: times(CATTAIL, 1.1) },
+      ],
+      3,
+    );
+  }
+  return growth.geometry(true);
+}
+
 /** A raft of water lilies: round leaves lying on the water, each with its notch, small floating leaves between them, and with `flowers`, two white ones open. */
 export function liliesGeometry(flowers) {
   const random = createRandom(flowers ? 7307 : 7309);

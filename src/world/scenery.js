@@ -123,7 +123,7 @@ import { SWAY, foliageMaterial, groundMaterial } from './detail.js';
 import { growsTall } from './trample.js';
 import { createGround } from './ground.js';
 import { createGrass } from './grass.js';
-import { BARE_GROUND, groundColorAt, groundColors } from './groundcolor.js';
+import { BARE_GROUND, groundColorAt, groundColors, inOldTunnel } from './groundcolor.js';
 import { pastBorder } from './farlands.js';
 import { LONG_GRASS_RANGE, addLongGrass, grassClumpGeometry } from './longgrass.js';
 import {
@@ -812,7 +812,17 @@ function buildWater(scene) {
     inPieces(river.path, outside => {
       const half = s => river.halfWidth(s) * 1.2 + 2.5;
       const riffle = s => Math.max(river.shallow(s) * 0.85, smoothstep(river.flow(s), 0.5, 1.5) * 0.3);
-      const strip = streamStrip(river.path, half, s => riverLevel(river, s), { skip: outside, riffle });
+      // The foothills' stream runs out into the top fish pond: it eases down to the pond's water at the
+      // shore and ends there, rather than lying over it as a sheet of another colour.
+      const [pond] = FOOTHILLS.ponds;
+      const intoPond = s => {
+        if (river.id !== 'foot-stream') return Infinity;
+        const { x, z } = river.path.at(s);
+        const { a, c } = FOOTHILLS.local(x, z);
+        return FOOTHILLS.ovalOut(a, c, pond);
+      };
+      const level = s => lerp(pond.level - 0.03, riverLevel(river, s), smoothstep(intoPond(s), -1, 4));
+      const strip = streamStrip(river.path, half, level, { skip: outside, until: s => intoPond(s) < -3, riffle });
       const water = new THREE.Mesh(strip, STREAM_WATER);
       water.receiveShadow = true;
       scene.add(water);
@@ -4034,9 +4044,13 @@ export function trackGeometries(track) {
     );
   };
   // A rut is two hands wide: two strips across it follow the ground as well as four did. None
-  // underground, where the mine has a floor of its own.
+  // underground, where the mine and the old line's tunnel have floors of their own.
   if (track.ruts) {
-    const skip = s => paved(s) || insideMountainMine(track.path.at(s).x, track.path.at(s).z) !== null;
+    const skip = s => {
+      if (paved(s)) return true;
+      const { x, z } = track.path.at(s);
+      return insideMountainMine(x, z) !== null || inOldTunnel(x, z) > 0.8;
+    };
     return [-0.85, 0.85].map(offset =>
       ribbonGeometry(track.path, 0.32, RUT, {
         lift: 0.05,

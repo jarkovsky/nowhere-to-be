@@ -155,6 +155,8 @@ function stripOn(side, dir) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   const color = new THREE.BufferAttribute(new Float32Array(colors), 3);
+  // The roller changes it as it goes, so it is not let go of once it is drawn (see letGoOfShades in build.js).
+  color.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('color', color);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();

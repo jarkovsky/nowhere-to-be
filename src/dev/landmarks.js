@@ -42,6 +42,7 @@ import { buildHamlet } from '../world/landmarks/hamlet.js';
 import { buildRoughGround } from '../world/landmarks/roughground.js';
 import { ROCK_DISTRICTS, buildRockDistrict } from '../world/landmarks/rocktowers.js';
 import { buildRockCastle } from '../world/landmarks/rockcastle.js';
+import { RIB_WALLS, ribWallSlices } from '../world/landmarks/rockwalls.js';
 import { buildRockTunnel } from '../world/landmarks/rocktunnel.js';
 import { buildRockFalls } from '../world/landmarks/rockfalls.js';
 import { buildRockFolk } from '../world/landmarks/rockfolk.js';
@@ -192,6 +193,11 @@ export const LANDMARKS = {
   mtnice: buildIce,
   ...Object.fromEntries(
     Array.from({ length: MOUNTAIN_RAIL_SECTORS }, (_, k) => [`mtnrails-${k}`, buildMountainRails(k)]),
+  ),
+  // The rock of the winter mountains. (Rock laid in blocks, in the gorge and beside the roads to the far
+  // lands, is not here: the checks take each of its ledges on a steep slope for a floor to sink into.)
+  ...Object.fromEntries(
+    Object.keys(RIB_WALLS).map(name => [`ribs-${name}`, group => runToEnd(ribWallSlices(name)(group))]),
   ),
   // The mine through the ridge in the mountains' far valley.
   mtnmine: buildMountainMine,
