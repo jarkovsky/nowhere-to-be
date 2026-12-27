@@ -59,7 +59,7 @@ export const MODELLED = {
   },
   towtruck: {
     file: 'towtruck',
-    tent: { length: 1.3, ladder: 1.02 },
+    tent: { length: 1.15, ladder: 1.08 },
     lift: { folded: -1.4, down: 0.33, up: 0.12, reach: 0.75, gap: 0.52 },
     voice: { engine: 0.82, diesel: 0.5 },
     camera: 1.2,
@@ -67,10 +67,10 @@ export const MODELLED = {
   shorty: { file: 'shorty', tent: { length: 1.6, ladder: 0.92 }, voice: { engine: 1.04, set: 'petrol' } },
   sixwheeler: {
     file: 'sixwheeler',
-    tent: { length: 1.6, ladder: 1.22 },
-    bed: { width: 2.16, length: 3, height: 1.3, sides: 0.5 },
+    tent: { length: 1.6, ladder: 1.36 },
+    bed: { width: 2.3, length: 4.9, height: 1.3, sides: 0.58 },
     voice: { engine: 1.05, set: 'heavy', diesel: 0.3, horn: 'air' },
-    camera: 1.4,
+    camera: 1.5,
   },
   crawler: { file: 'crawler', tent: { length: 1.08 }, voice: { engine: 0.92 } },
   mountaintruck: {

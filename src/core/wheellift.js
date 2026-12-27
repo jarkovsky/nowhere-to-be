@@ -292,7 +292,7 @@ function carry(job, truck, cradle, dt, { obstacles, level, climb }) {
 }
 
 /** Lets it down where it is at once, the lift folded: for a truck put somewhere else or changed for another vehicle. */
-function drop(set) {
+export function drop(set) {
   const job = set.busy;
   if (job) Object.assign(job, { status: 'standing', free: false, speed: 0, time: 0 });
   Object.assign(set, { busy: null, deploy: 0, raise: 0, held: false, letting: false, bay: null, ringed: 0 });

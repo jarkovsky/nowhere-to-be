@@ -9,6 +9,7 @@ import { createCar } from '../src/vehicles/car.js';
 import { STOP_AT, TRAIN_LENGTH } from '../src/vehicles/steamtrain.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
+import { asItStands } from '../src/world/landmarks/workmodels.js';
 import { MOUTHS, VIADUCT_SPANS, viaductHeight } from '../src/world/landmarks/footline.js';
 import { FOOTHILLS, GRAVEL_HALF_WIDTH } from '../src/world/layout.js';
 import { createPath, headingOf } from '../src/world/path.js';
@@ -68,12 +69,14 @@ test('the train runs the whole loop, stops at the station for twenty seconds and
 
 test('every wheel stays on the rails and every coach follows the curves, the whole way round', () => {
   train.moveTo(STOP_AT, 6);
-  const { position } = train.mesh.geometry.attributes;
+  // The modelled train's points follow its vehicles as it is drawn; one built in code has them where they are.
+  const standing = () => (train.mesh.isSkinnedMesh ? asItStands(train.mesh) : train.mesh.geometry).attributes.position;
   let worst = 0;
   let checked = 0;
   run(300, t => {
     if (Math.round(t * 10) % 20 !== 0) return;
     const state = train.getState();
+    const position = standing();
     for (let i = 0; i < position.count; i += 3) {
       const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
       const near = railway.nearest(x, z);

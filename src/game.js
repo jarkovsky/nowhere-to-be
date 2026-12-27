@@ -737,6 +737,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (vehicle !== driven) car.setBlue(false);
     driven = vehicle;
     car.customize(color, decorations, vehicle);
+    // A vehicle without a wheel-lift leaves the car that was on the tow truck's where it is.
+    if (!car.spec.lift) towJobs.leave();
     ui.setBeacon(Boolean(car.spec.blue), car.blue, sirenOn);
     fitRide(ride, vehicle, car.spec.wheels, car.size, car.plan);
     hasTent = decorations.includes('tent');

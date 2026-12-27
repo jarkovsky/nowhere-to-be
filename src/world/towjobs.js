@@ -9,6 +9,7 @@ import { chassisPose } from '../core/suspension.js';
 import {
   RING,
   createJobs,
+  drop,
   endOf,
   guided,
   letDown,
@@ -359,6 +360,10 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
     cap: () => set.cap,
     /** Asks for the car on the lift to be set down. True if there is one. */
     letDown: () => letDown(set),
+    /** Leaves the car on the lift where it is, as when the player changes to a vehicle without one. */
+    leave() {
+      if (set.busy) drop(set);
+    },
     /** True while a car is on the lift, or being wound in, taken up or set down. */
     busy: () => Boolean(set.busy),
     /** The car on the lift, once it is up: its end on the lift as a trailer's hitch, how long it is from there to its other axle, and its sides. */

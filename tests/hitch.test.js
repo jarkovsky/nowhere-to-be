@@ -50,7 +50,8 @@ import {
 import { headingOf } from '../src/world/path.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { drivingHeight, onDeck, waterDepth } from '../src/world/terrain.js';
-import { createModel, createTrailers } from '../src/world/trailers.js';
+import { useModels } from '../src/vehicles/modelled.js';
+import { DRAUGHT, createModel, createTrailers, rowingBoat } from '../src/world/trailers.js';
 import { steerTowards } from './helpers.js';
 
 const STEP = 1 / 60;
@@ -371,6 +372,65 @@ test('each trailer is a few metres long, narrower than the road, with a jockey w
     assert.ok(spec.lamps.every(lamp => lamp[2] > spec.axle && lamp[2] <= spec.length));
     assert.ok(spec.sides.along.every(d => d < spec.length) && spec.axle < spec.length);
     assert.ok(spec.sides.radius >= spec.half - 0.2, `${kind}'s circles cover its width`);
+  }
+});
+
+test('a trailer drawn from its model stands, tows and carries as the one built in code: as long and as wide, its deck where the load lies', () => {
+  const box = new THREE.Box3();
+  for (const kind of KINDS) {
+    useModels(false);
+    const coded = createModel(kind);
+    useModels(true);
+    const model = createModel(kind);
+    const { spec, root } = model;
+    root.updateMatrixWorld(true);
+    // The drawbar's tip is as high above the ground, whatever its wheels are.
+    const tip = ({ spec: { wheel, rest } }) => wheel.radius - rest;
+    assert.ok(Math.abs(tip(model) - tip(coded)) < 0.05, `${kind}: its tip is ${tip(model).toFixed(2)} m up`);
+    for (const key of ['axle', 'length', 'half', 'sides', 'deck', 'points', 'name']) {
+      assert.deepEqual(spec[key], coded.spec[key], `${kind}: ${key}`);
+    }
+    const middle = model.axles.reduce((sum, axle) => sum + axle.z, 0) / model.axles.length;
+    assert.ok(Math.abs(middle - spec.axle) < 0.01, `${kind}: its axles are about ${middle.toFixed(2)}`);
+    const [near, far] = root.children.find(child => child.isLOD).levels.map(level => level.object);
+    for (const shape of [near, far]) {
+      box.setFromObject(shape);
+      assert.ok(box.min.z > -0.12 && box.max.z < spec.length + 0.12, `${kind}: from ${box.min.z} to ${box.max.z}`);
+      assert.ok(Math.max(-box.min.x, box.max.x) < spec.half + 0.05, `${kind}: ${box.max.x} m to its side`);
+      assert.ok(Math.abs(box.min.y + tip(model)) < 0.03, `${kind}: its lowest is ${box.min.y}`);
+    }
+    const count = (shape, each) => {
+      let sum = 0;
+      shape.traverse(part => (sum += part.isMesh ? each(part) : 0));
+      return sum;
+    };
+    assert.ok(count(near, () => 1) <= 6, `${kind} is drawn in a few meshes`);
+    const drawn = shape => count(shape, part => part.geometry.attributes.position.count / 3);
+    assert.ok(drawn(far) < drawn(near) / 4, `${kind}: from far off it is ${drawn(far)} triangles`);
+    if (!spec.deck) continue;
+    // The load lies on the deck: neither in the air over it nor sunk into it.
+    const [x, y, z] = spec.deck.at;
+    const under = off => {
+      const down = new THREE.Raycaster(new THREE.Vector3(x + off, y + 3, z + 0.02), new THREE.Vector3(0, -1, 0));
+      return down.intersectObject(near, true)[0].point.y;
+    };
+    // Off its middle, as there may be a gap between two boards.
+    const deck = Math.max(under(0.05), under(0.2));
+    assert.ok(Math.abs(deck - y) < 0.03, `${kind}: its deck is at ${deck.toFixed(2)}, its load at ${y}`);
+  }
+});
+
+test('afloat, the rowing boat is dry inside', () => {
+  const boat = new THREE.Mesh(rowingBoat(1).geometry(), new THREE.MeshBasicMaterial());
+  for (const [x, z] of [
+    [0.05, 0],
+    [0.3, 0.3],
+    [0.05, 1.2],
+    [0.05, -1.2],
+  ]) {
+    const down = new THREE.Raycaster(new THREE.Vector3(x, 2, z), new THREE.Vector3(0, -1, 0));
+    const [hit] = down.intersectObject(boat);
+    assert.ok(hit.point.y > DRAUGHT + 0.04, `its floor at ${x}, ${z} is ${hit.point.y.toFixed(2)} m over its keel`);
   }
 });
 

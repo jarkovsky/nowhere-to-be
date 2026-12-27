@@ -1,8 +1,26 @@
 {
   "models": {
+    "airambulance": {
+      "kind": "machine",
+      "source": "93e748bf3ca6fa02",
+      "file": "df4f25bba280f201",
+      "blender": "5.2.1",
+      "bytes": 299060,
+      "triangles": 5732,
+      "far": 1210,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 946 },
+        { "name": "far.rotor", "parent": null, "triangles": 176 },
+        { "name": "far.tailrotor", "parent": null, "triangles": 88 },
+        { "name": "glass", "parent": null, "triangles": 892 },
+        { "name": "rotor", "parent": null, "triangles": 448 },
+        { "name": "tailrotor", "parent": null, "triangles": 216 },
+        { "name": "trim", "parent": null, "triangles": 4176 }
+      ]
+    },
     "ambulance": {
       "kind": "livery",
-      "source": "4cd5fada728726c0",
+      "source": "c4273931685c9881",
       "file": "2d9fddd170a0f0cc",
       "blender": "5.2.1",
       "bytes": 855084,
@@ -34,7 +52,7 @@
     },
     "armycar": {
       "kind": "traffic",
-      "source": "a7d5552db67e74a8",
+      "source": "b288cf6c13f6b491",
       "file": "e84dbd64385edd74",
       "blender": "5.2.1",
       "bytes": 343892,
@@ -58,9 +76,65 @@
         { "name": "wheel.rr", "parent": null, "triangles": 674 }
       ]
     },
+    "boattrailer": {
+      "kind": "traffic",
+      "source": "54c92b20d53f5917",
+      "file": "e1174fb8e8b2b569",
+      "blender": "5.2.1",
+      "bytes": 174632,
+      "triangles": 3492,
+      "far": 392,
+      "nodes": [
+        { "name": "ball", "parent": null, "triangles": 0 },
+        { "name": "boat", "parent": null, "triangles": 1068 },
+        { "name": "far", "parent": null, "triangles": 392 },
+        { "name": "jockey", "parent": null, "triangles": 212 },
+        { "name": "lamp.tail", "parent": null, "triangles": 24 },
+        { "name": "trim", "parent": null, "triangles": 1252 },
+        { "name": "wheel.rl", "parent": null, "triangles": 468 },
+        { "name": "wheel.rr", "parent": null, "triangles": 468 }
+      ]
+    },
+    "brakevan": {
+      "kind": "traffic",
+      "source": "fd9a1c777d1fcdf6",
+      "file": "158b4a9403740dd2",
+      "blender": "5.2.1",
+      "bytes": 159384,
+      "triangles": 4046,
+      "far": 712,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 680 },
+        { "name": "far.painted", "parent": null, "triangles": 32 },
+        { "name": "glass", "parent": null, "triangles": 90 },
+        { "name": "lamp.tail", "parent": null, "triangles": 44 },
+        { "name": "painted", "parent": null, "triangles": 56 },
+        { "name": "trim", "parent": null, "triangles": 2472 },
+        { "name": "wheel.front", "parent": null, "triangles": 692 },
+        { "name": "wheel.rear", "parent": null, "triangles": 692 }
+      ]
+    },
+    "branchcoach": {
+      "kind": "traffic",
+      "source": "3c501438ff2d3260",
+      "file": "dcc57ab0d9700aaf",
+      "blender": "5.2.1",
+      "bytes": 182564,
+      "triangles": 4812,
+      "far": 880,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 864 },
+        { "name": "far.painted", "parent": null, "triangles": 16 },
+        { "name": "glass", "parent": null, "triangles": 108 },
+        { "name": "painted", "parent": null, "triangles": 32 },
+        { "name": "trim", "parent": null, "triangles": 3288 },
+        { "name": "wheel.front", "parent": null, "triangles": 692 },
+        { "name": "wheel.rear", "parent": null, "triangles": 692 }
+      ]
+    },
     "bus": {
       "kind": "traffic",
-      "source": "96aa0155bbaa37d3",
+      "source": "2b29a82b0eb1854c",
       "file": "9fd2a5c475941469",
       "blender": "5.2.1",
       "bytes": 342304,
@@ -85,7 +159,7 @@
     },
     "campervan": {
       "kind": "traffic",
-      "source": "8d46bf25c962d71d",
+      "source": "9dbed0b062a5242a",
       "file": "d27d21dfe9600dd5",
       "blender": "5.2.1",
       "bytes": 345020,
@@ -116,7 +190,7 @@
     },
     "canoecamper": {
       "kind": "traffic",
-      "source": "077ce5f785c7079f",
+      "source": "01b1231c8bc97bd5",
       "file": "b54ebfca3ab3cb38",
       "blender": "5.2.1",
       "bytes": 357372,
@@ -143,9 +217,28 @@
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
+    "caravan": {
+      "kind": "traffic",
+      "source": "4f9ff2294713c21a",
+      "file": "fea49b8bc7454b60",
+      "blender": "5.2.1",
+      "bytes": 170420,
+      "triangles": 4050,
+      "far": 368,
+      "nodes": [
+        { "name": "ball", "parent": null, "triangles": 0 },
+        { "name": "far", "parent": null, "triangles": 368 },
+        { "name": "glass", "parent": null, "triangles": 420 },
+        { "name": "jockey", "parent": null, "triangles": 212 },
+        { "name": "lamp.tail", "parent": null, "triangles": 36 },
+        { "name": "trim", "parent": null, "triangles": 2514 },
+        { "name": "wheel.rl", "parent": null, "triangles": 434 },
+        { "name": "wheel.rr", "parent": null, "triangles": 434 }
+      ]
+    },
     "convertible": {
       "kind": "traffic",
-      "source": "fb8b9d2b40cda29b",
+      "source": "c876528bcf09d211",
       "file": "12329006704fd199",
       "blender": "5.2.1",
       "bytes": 358740,
@@ -170,7 +263,7 @@
     },
     "countrybus": {
       "kind": "traffic",
-      "source": "a32e906af304d6c8",
+      "source": "4a61f8c941d2ad8a",
       "file": "3db22c9f522cbea3",
       "blender": "5.2.1",
       "bytes": 357412,
@@ -222,7 +315,7 @@
     },
     "crawler": {
       "kind": "garage",
-      "source": "49ea9f5543d885ba",
+      "source": "c480df3173fc5314",
       "file": "971dab1936353af8",
       "blender": "5.2.1",
       "bytes": 536244,
@@ -276,7 +369,7 @@
     },
     "deliveryvan": {
       "kind": "traffic",
-      "source": "0421e9fe451663aa",
+      "source": "979ac27065819312",
       "file": "f2ebbaef42b3f63f",
       "blender": "5.2.1",
       "bytes": 354676,
@@ -382,7 +475,7 @@
     },
     "dunebuggy": {
       "kind": "garage",
-      "source": "01c6d349ee87312a",
+      "source": "c6bf0fbaf0ca50ed",
       "file": "debaf7789d7223c5",
       "blender": "5.2.1",
       "bytes": 499928,
@@ -452,7 +545,7 @@
     },
     "expedition": {
       "kind": "garage",
-      "source": "fb74db2a37fe4528",
+      "source": "bda764b467b4acb1",
       "file": "720b3fdcc9e741ad",
       "blender": "5.2.1",
       "bytes": 480476,
@@ -486,7 +579,7 @@
     },
     "farmpickup": {
       "kind": "traffic",
-      "source": "f2246b8ee48c3734",
+      "source": "e1e6134f8e020990",
       "file": "cbfd428108dfc3cf",
       "blender": "5.2.1",
       "bytes": 359440,
@@ -513,7 +606,7 @@
     },
     "fireengine": {
       "kind": "garage",
-      "source": "bb6d0b321d237ac3",
+      "source": "f511cd063155df2c",
       "file": "eb3f5717768a7d7d",
       "blender": "5.2.1",
       "bytes": 517036,
@@ -548,7 +641,7 @@
     },
     "flatbed": {
       "kind": "garage",
-      "source": "ca535e992fc69fcc",
+      "source": "32c3b8c510726209",
       "file": "4326aa08c86d0d82",
       "blender": "5.2.1",
       "bytes": 585120,
@@ -680,7 +773,7 @@
     },
     "gt": {
       "kind": "garage",
-      "source": "c0b1318fed6dfb0a",
+      "source": "be2267efd4aecec7",
       "file": "4b4f3352042dd3ce",
       "blender": "5.2.1",
       "bytes": 536344,
@@ -709,9 +802,29 @@
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
+    "hayflat": {
+      "kind": "traffic",
+      "source": "c8ae640a2add9296",
+      "file": "2ca6e42e58a41362",
+      "blender": "5.2.1",
+      "bytes": 138624,
+      "triangles": 3426,
+      "far": 464,
+      "nodes": [
+        { "name": "ball", "parent": null, "triangles": 0 },
+        { "name": "far", "parent": null, "triangles": 464 },
+        { "name": "jockey", "parent": null, "triangles": 212 },
+        { "name": "lamp.tail", "parent": null, "triangles": 24 },
+        { "name": "trim", "parent": null, "triangles": 1318 },
+        { "name": "wheel.fl", "parent": null, "triangles": 468 },
+        { "name": "wheel.fr", "parent": null, "triangles": 468 },
+        { "name": "wheel.rl", "parent": null, "triangles": 468 },
+        { "name": "wheel.rr", "parent": null, "triangles": 468 }
+      ]
+    },
     "haypickup": {
       "kind": "traffic",
-      "source": "b454ff1bdce8a32a",
+      "source": "eeb501dbc5811833",
       "file": "92a1305d8b76ade6",
       "blender": "5.2.1",
       "bytes": 359108,
@@ -737,7 +850,7 @@
     },
     "haytrailer": {
       "kind": "traffic",
-      "source": "de91d5abaca95fad",
+      "source": "fb1c36add98086b6",
       "file": "ee255c3a16d4be7a",
       "blender": "5.2.1",
       "bytes": 255060,
@@ -804,7 +917,7 @@
     },
     "horsebox": {
       "kind": "traffic",
-      "source": "ab758b5d2f481fca",
+      "source": "aecae8d29fe99aad",
       "file": "769b0a8f06bc171c",
       "blender": "5.2.1",
       "bytes": 345324,
@@ -827,9 +940,29 @@
         { "name": "wheel.rr", "parent": null, "triangles": 430 }
       ]
     },
+    "logtrailer": {
+      "kind": "traffic",
+      "source": "b13f4f1470e67eab",
+      "file": "717087e3e9bdedf4",
+      "blender": "5.2.1",
+      "bytes": 137652,
+      "triangles": 3598,
+      "far": 568,
+      "nodes": [
+        { "name": "ball", "parent": null, "triangles": 0 },
+        { "name": "far", "parent": null, "triangles": 568 },
+        { "name": "jockey", "parent": null, "triangles": 212 },
+        { "name": "lamp.tail", "parent": null, "triangles": 24 },
+        { "name": "trim", "parent": null, "triangles": 978 },
+        { "name": "wheel.fl", "parent": null, "triangles": 596 },
+        { "name": "wheel.fr", "parent": null, "triangles": 596 },
+        { "name": "wheel.rl", "parent": null, "triangles": 596 },
+        { "name": "wheel.rr", "parent": null, "triangles": 596 }
+      ]
+    },
     "lorry": {
       "kind": "garage",
-      "source": "e4d84cf2b4401d4c",
+      "source": "9aa0f9876a73d668",
       "file": "3678b29a69f42e85",
       "blender": "5.2.1",
       "bytes": 544236,
@@ -860,7 +993,7 @@
     },
     "lorrytrailer": {
       "kind": "garage",
-      "source": "f4adf4ed466f9f99",
+      "source": "1d65530a07399f38",
       "file": "9ac6c6b38f2b05f5",
       "blender": "5.2.1",
       "bytes": 222276,
@@ -884,9 +1017,27 @@
         { "name": "wheel.rr", "parent": null, "triangles": 532 }
       ]
     },
+    "mountainheli": {
+      "kind": "machine",
+      "source": "aa166800437ac41a",
+      "file": "84769988b7fbf6e1",
+      "blender": "5.2.1",
+      "bytes": 290860,
+      "triangles": 5428,
+      "far": 970,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 790 },
+        { "name": "far.rotor", "parent": null, "triangles": 144 },
+        { "name": "far.tailrotor", "parent": null, "triangles": 36 },
+        { "name": "glass", "parent": null, "triangles": 800 },
+        { "name": "rotor", "parent": null, "triangles": 580 },
+        { "name": "tailrotor", "parent": null, "triangles": 84 },
+        { "name": "trim", "parent": null, "triangles": 3964 }
+      ]
+    },
     "mountaintruck": {
       "kind": "garage",
-      "source": "5be299995554eda4",
+      "source": "4c53c807b71e13c6",
       "file": "a376f29c592b350d",
       "blender": "5.2.1",
       "bytes": 423968,
@@ -920,7 +1071,7 @@
     },
     "offroader": {
       "kind": "garage",
-      "source": "20dc2ff312a3fb5c",
+      "source": "08de735c727811b4",
       "file": "9b009153942548c5",
       "blender": "5.2.1",
       "bytes": 532796,
@@ -954,7 +1105,7 @@
     },
     "oldcoach": {
       "kind": "traffic",
-      "source": "4ffccdd79bceaab5",
+      "source": "9b0df4b51ca9bb22",
       "file": "ca166afbcb312a23",
       "blender": "5.2.1",
       "bytes": 330780,
@@ -979,7 +1130,7 @@
     },
     "pickup": {
       "kind": "garage",
-      "source": "a7a88e47a28efedd",
+      "source": "982e0ba7cf5d375f",
       "file": "caae4797603a1b66",
       "blender": "5.2.1",
       "bytes": 597532,
@@ -1037,9 +1188,29 @@
         { "name": "far.coat", "parent": null, "triangles": 134 }
       ]
     },
+    "planttrailer": {
+      "kind": "traffic",
+      "source": "82047043f8ad3143",
+      "file": "86734331f22b87e4",
+      "blender": "5.2.1",
+      "bytes": 153504,
+      "triangles": 3630,
+      "far": 544,
+      "nodes": [
+        { "name": "ball", "parent": null, "triangles": 0 },
+        { "name": "far", "parent": null, "triangles": 544 },
+        { "name": "jockey", "parent": null, "triangles": 212 },
+        { "name": "lamp.tail", "parent": null, "triangles": 24 },
+        { "name": "trim", "parent": null, "triangles": 1522 },
+        { "name": "wheel.fl", "parent": null, "triangles": 468 },
+        { "name": "wheel.fr", "parent": null, "triangles": 468 },
+        { "name": "wheel.rl", "parent": null, "triangles": 468 },
+        { "name": "wheel.rr", "parent": null, "triangles": 468 }
+      ]
+    },
     "police": {
       "kind": "livery",
-      "source": "0a78a1bec30e5a7a",
+      "source": "ebcc4e8b42d9df79",
       "file": "782b73ebac0987b9",
       "blender": "5.2.1",
       "bytes": 995204,
@@ -1071,7 +1242,7 @@
     },
     "postvan": {
       "kind": "traffic",
-      "source": "1946c8ae1c2fa24d",
+      "source": "61671dd51bade24f",
       "file": "25723f2b08ca7ff4",
       "blender": "5.2.1",
       "bytes": 357052,
@@ -1117,65 +1288,84 @@
     },
     "racingtransporter": {
       "kind": "traffic",
-      "source": "5ad6082909264d43",
-      "file": "d2cc533de61ad6a1",
+      "source": "0d4aeda69a4b01df",
+      "file": "8250517102386ece",
       "blender": "5.2.1",
-      "bytes": 358832,
-      "triangles": 6814,
-      "far": 1006,
+      "bytes": 320332,
+      "triangles": 5866,
+      "far": 794,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 1006 },
+        { "name": "far", "parent": null, "triangles": 794 },
         { "name": "glass", "parent": null, "triangles": 568 },
         { "name": "lamp.beam", "parent": null, "triangles": 0 },
         { "name": "lamp.head", "parent": null, "triangles": 128 },
         { "name": "lamp.reverse", "parent": null, "triangles": 72 },
         { "name": "lamp.tail", "parent": null, "triangles": 72 },
+        { "name": "load", "parent": null, "triangles": 0 },
         { "name": "plate.front", "parent": null, "triangles": 0 },
         { "name": "plate.rear", "parent": null, "triangles": 0 },
         { "name": "seat", "parent": null, "triangles": 0 },
-        { "name": "trim", "parent": null, "triangles": 4478 },
+        { "name": "trim", "parent": null, "triangles": 3530 },
         { "name": "wheel.fl", "parent": null, "triangles": 356 },
         { "name": "wheel.fr", "parent": null, "triangles": 356 },
         { "name": "wheel.rl", "parent": null, "triangles": 392 },
         { "name": "wheel.rr", "parent": null, "triangles": 392 }
       ]
     },
+    "railbus": {
+      "kind": "traffic",
+      "source": "11883365cf77834a",
+      "file": "1315b12e91431117",
+      "blender": "5.2.1",
+      "bytes": 299012,
+      "triangles": 8292,
+      "far": 812,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 812 },
+        { "name": "glass", "parent": null, "triangles": 632 },
+        { "name": "lamp.head", "parent": null, "triangles": 168 },
+        { "name": "lamp.tail", "parent": null, "triangles": 88 },
+        { "name": "trim", "parent": null, "triangles": 6020 },
+        { "name": "wheel.front", "parent": null, "triangles": 692 },
+        { "name": "wheel.rear", "parent": null, "triangles": 692 }
+      ]
+    },
     "rallycar": {
       "kind": "garage",
-      "source": "13720f352c2cfe2f",
-      "file": "5fdf51dfebf488ce",
+      "source": "9ea2c82bf1611158",
+      "file": "a9764c3537a4a97d",
       "blender": "5.2.1",
-      "bytes": 483080,
-      "triangles": 12056,
-      "far": 1042,
+      "bytes": 594080,
+      "triangles": 13254,
+      "far": 1488,
       "nodes": [
-        { "name": "cargo", "parent": null, "triangles": 112 },
-        { "name": "far", "parent": null, "triangles": 456 },
-        { "name": "far.painted", "parent": null, "triangles": 586 },
+        { "name": "cargo", "parent": null, "triangles": 120 },
+        { "name": "far", "parent": null, "triangles": 800 },
+        { "name": "far.painted", "parent": null, "triangles": 688 },
         { "name": "flag", "parent": null, "triangles": 0 },
-        { "name": "glass", "parent": null, "triangles": 972 },
+        { "name": "glass", "parent": null, "triangles": 692 },
         { "name": "hitch", "parent": null, "triangles": 0 },
         { "name": "lamp.beam", "parent": null, "triangles": 0 },
-        { "name": "lamp.head", "parent": null, "triangles": 272 },
-        { "name": "lamp.reverse", "parent": null, "triangles": 76 },
-        { "name": "lamp.tail", "parent": null, "triangles": 280 },
-        { "name": "painted", "parent": null, "triangles": 4196 },
+        { "name": "lamp.head", "parent": null, "triangles": 404 },
+        { "name": "lamp.reverse", "parent": null, "triangles": 100 },
+        { "name": "lamp.tail", "parent": null, "triangles": 176 },
+        { "name": "painted", "parent": null, "triangles": 3722 },
         { "name": "plate.front", "parent": null, "triangles": 0 },
         { "name": "plate.rear", "parent": null, "triangles": 0 },
         { "name": "rack", "parent": null, "triangles": 0 },
         { "name": "seat", "parent": null, "triangles": 0 },
         { "name": "teddy", "parent": null, "triangles": 0 },
-        { "name": "trim", "parent": null, "triangles": 3460 },
-        { "name": "wheel.fl", "parent": null, "triangles": 672 },
-        { "name": "wheel.fr", "parent": null, "triangles": 672 },
-        { "name": "wheel.rl", "parent": null, "triangles": 672 },
-        { "name": "wheel.rr", "parent": null, "triangles": 672 },
+        { "name": "trim", "parent": null, "triangles": 5256 },
+        { "name": "wheel.fl", "parent": null, "triangles": 696 },
+        { "name": "wheel.fr", "parent": null, "triangles": 696 },
+        { "name": "wheel.rl", "parent": null, "triangles": 696 },
+        { "name": "wheel.rr", "parent": null, "triangles": 696 },
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
     "recoverytruck": {
       "kind": "traffic",
-      "source": "a673df947a5cee53",
+      "source": "796e1dfb975f2ca3",
       "file": "05f57f2cefc322fb",
       "blender": "5.2.1",
       "bytes": 359544,
@@ -1202,7 +1392,7 @@
     },
     "roadster": {
       "kind": "garage",
-      "source": "82a92ad403c7487c",
+      "source": "70261e29549fdde0",
       "file": "904fd1af4bd3ee32",
       "blender": "5.2.1",
       "bytes": 579288,
@@ -1284,7 +1474,7 @@
     },
     "rv": {
       "kind": "livery",
-      "source": "c69501cd607af37e",
+      "source": "726bbfb8da43624e",
       "file": "ac12122a5e28ed92",
       "blender": "5.2.1",
       "bytes": 1043180,
@@ -1316,7 +1506,7 @@
     },
     "saloon": {
       "kind": "garage",
-      "source": "951b4976bd41f805",
+      "source": "323f80d9b58e6d21",
       "file": "959b9a497ffb6caa",
       "blender": "5.2.1",
       "bytes": 575420,
@@ -1369,7 +1559,7 @@
     },
     "shorty": {
       "kind": "garage",
-      "source": "87319455546dfd7e",
+      "source": "3076089a1da1fdd5",
       "file": "7ac1cd3682c85853",
       "blender": "5.2.1",
       "bytes": 498304,
@@ -1403,7 +1593,7 @@
     },
     "sidecar": {
       "kind": "traffic",
-      "source": "c6e17a0985736770",
+      "source": "697f43f66c75d587",
       "file": "b7b0d3f441053e91",
       "blender": "5.2.1",
       "bytes": 357956,
@@ -1426,36 +1616,36 @@
     },
     "sixwheeler": {
       "kind": "garage",
-      "source": "2f9a02fe6de87434",
-      "file": "6df476325934f1fe",
+      "source": "93196229fe56a310",
+      "file": "72167751796d29c3",
       "blender": "5.2.1",
-      "bytes": 519460,
-      "triangles": 10112,
-      "far": 1280,
+      "bytes": 480352,
+      "triangles": 11596,
+      "far": 1074,
       "nodes": [
         { "name": "bed.middle", "parent": null, "triangles": 0 },
-        { "name": "far", "parent": null, "triangles": 740 },
-        { "name": "far.painted", "parent": null, "triangles": 540 },
+        { "name": "far", "parent": null, "triangles": 686 },
+        { "name": "far.painted", "parent": null, "triangles": 388 },
         { "name": "flag", "parent": null, "triangles": 0 },
-        { "name": "glass", "parent": null, "triangles": 52 },
+        { "name": "glass", "parent": null, "triangles": 44 },
         { "name": "hitch", "parent": null, "triangles": 0 },
         { "name": "lamp.beam", "parent": null, "triangles": 0 },
-        { "name": "lamp.head", "parent": null, "triangles": 168 },
-        { "name": "lamp.reverse", "parent": null, "triangles": 72 },
-        { "name": "lamp.tail", "parent": null, "triangles": 72 },
-        { "name": "painted", "parent": null, "triangles": 3748 },
+        { "name": "lamp.head", "parent": null, "triangles": 240 },
+        { "name": "lamp.reverse", "parent": null, "triangles": 24 },
+        { "name": "lamp.tail", "parent": null, "triangles": 24 },
+        { "name": "painted", "parent": null, "triangles": 1916 },
         { "name": "plate.front", "parent": null, "triangles": 0 },
         { "name": "plate.rear", "parent": null, "triangles": 0 },
         { "name": "rack", "parent": null, "triangles": 0 },
         { "name": "seat", "parent": null, "triangles": 0 },
         { "name": "teddy", "parent": null, "triangles": 0 },
-        { "name": "trim", "parent": null, "triangles": 2064 },
-        { "name": "wheel.fl", "parent": null, "triangles": 684 },
-        { "name": "wheel.fr", "parent": null, "triangles": 684 },
-        { "name": "wheel.ml", "parent": null, "triangles": 642 },
-        { "name": "wheel.mr", "parent": null, "triangles": 642 },
-        { "name": "wheel.rl", "parent": null, "triangles": 642 },
-        { "name": "wheel.rr", "parent": null, "triangles": 642 },
+        { "name": "trim", "parent": null, "triangles": 5148 },
+        { "name": "wheel.fl", "parent": null, "triangles": 700 },
+        { "name": "wheel.fr", "parent": null, "triangles": 700 },
+        { "name": "wheel.ml", "parent": null, "triangles": 700 },
+        { "name": "wheel.mr", "parent": null, "triangles": 700 },
+        { "name": "wheel.rl", "parent": null, "triangles": 700 },
+        { "name": "wheel.rr", "parent": null, "triangles": 700 },
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
@@ -1494,6 +1684,43 @@
         { "name": "far.painted.arms", "parent": null, "triangles": 168 }
       ]
     },
+    "steamengine": {
+      "kind": "traffic",
+      "source": "0eed55d30bd261d5",
+      "file": "42ccc13da96dc021",
+      "blender": "5.2.1",
+      "bytes": 293924,
+      "triangles": 8906,
+      "far": 956,
+      "nodes": [
+        { "name": "chimney", "parent": null, "triangles": 0 },
+        { "name": "crank.l", "parent": null, "triangles": 56 },
+        { "name": "crank.r", "parent": null, "triangles": 56 },
+        { "name": "crosshead.l", "parent": null, "triangles": 44 },
+        { "name": "crosshead.r", "parent": null, "triangles": 44 },
+        { "name": "far", "parent": null, "triangles": 956 },
+        { "name": "glass", "parent": null, "triangles": 160 },
+        { "name": "lamp.head", "parent": null, "triangles": 176 },
+        { "name": "link.l", "parent": null, "triangles": 112 },
+        { "name": "link.r", "parent": null, "triangles": 112 },
+        { "name": "link.foot", "parent": "link.r", "triangles": 0 },
+        { "name": "rod.coupling.l", "parent": null, "triangles": 108 },
+        { "name": "rod.coupling.r", "parent": null, "triangles": 108 },
+        { "name": "rod.link.l", "parent": null, "triangles": 12 },
+        { "name": "rod.link.r", "parent": null, "triangles": 12 },
+        { "name": "rod.main.l", "parent": null, "triangles": 36 },
+        { "name": "rod.main.r", "parent": null, "triangles": 36 },
+        { "name": "rod.valve.l", "parent": null, "triangles": 12 },
+        { "name": "rod.valve.r", "parent": null, "triangles": 12 },
+        { "name": "trim", "parent": null, "triangles": 5578 },
+        { "name": "wheel.fl", "parent": null, "triangles": 372 },
+        { "name": "wheel.fr", "parent": null, "triangles": 372 },
+        { "name": "wheel.ml", "parent": null, "triangles": 372 },
+        { "name": "wheel.mr", "parent": null, "triangles": 372 },
+        { "name": "wheel.rl", "parent": null, "triangles": 372 },
+        { "name": "wheel.rr", "parent": null, "triangles": 372 }
+      ]
+    },
     "swatch": {
       "kind": "prop",
       "source": "a35ab59307a84468",
@@ -1522,7 +1749,7 @@
     },
     "tanker": {
       "kind": "traffic",
-      "source": "1327134de5c4ca17",
+      "source": "0e71d5f1da03bc61",
       "file": "d7bac718f2a1c63b",
       "blender": "5.2.1",
       "bytes": 342664,
@@ -1549,7 +1776,7 @@
     },
     "timberlorry": {
       "kind": "traffic",
-      "source": "b7a5e6f9684108bd",
+      "source": "86c320dee412043c",
       "file": "1ceec45baf06fa0a",
       "blender": "5.2.1",
       "bytes": 355020,
@@ -1574,50 +1801,70 @@
         { "name": "wheel.rr", "parent": null, "triangles": 486 }
       ]
     },
+    "tippertrailer": {
+      "kind": "traffic",
+      "source": "8e6ca5d63098270a",
+      "file": "39e648a47f5eb83e",
+      "blender": "5.2.1",
+      "bytes": 158204,
+      "triangles": 3742,
+      "far": 528,
+      "nodes": [
+        { "name": "ball", "parent": null, "triangles": 0 },
+        { "name": "far", "parent": null, "triangles": 528 },
+        { "name": "jockey", "parent": null, "triangles": 212 },
+        { "name": "lamp.tail", "parent": null, "triangles": 24 },
+        { "name": "trim", "parent": null, "triangles": 1634 },
+        { "name": "wheel.fl", "parent": null, "triangles": 468 },
+        { "name": "wheel.fr", "parent": null, "triangles": 468 },
+        { "name": "wheel.rl", "parent": null, "triangles": 468 },
+        { "name": "wheel.rr", "parent": null, "triangles": 468 }
+      ]
+    },
     "towtruck": {
       "kind": "garage",
-      "source": "10e6472acb419e7a",
-      "file": "d633de41e3ec0634",
+      "source": "fb3f836d4661d67b",
+      "file": "d19ad33f34113d64",
       "blender": "5.2.1",
-      "bytes": 518020,
-      "triangles": 11486,
-      "far": 1500,
+      "bytes": 592056,
+      "triangles": 11294,
+      "far": 1128,
       "nodes": [
-        { "name": "boom", "parent": null, "triangles": 264 },
+        { "name": "boom", "parent": null, "triangles": 412 },
         { "name": "boom.hook", "parent": "boom", "triangles": 0 },
-        { "name": "far", "parent": null, "triangles": 756 },
-        { "name": "far.painted", "parent": null, "triangles": 744 },
+        { "name": "far", "parent": null, "triangles": 636 },
+        { "name": "far.painted", "parent": null, "triangles": 492 },
         { "name": "flag", "parent": null, "triangles": 0 },
-        { "name": "glass", "parent": null, "triangles": 910 },
+        { "name": "glass", "parent": null, "triangles": 566 },
         { "name": "hitch", "parent": null, "triangles": 0 },
-        { "name": "lamp.amber", "parent": null, "triangles": 48 },
+        { "name": "lamp.amber", "parent": null, "triangles": 336 },
         { "name": "lamp.amber.a", "parent": null, "triangles": 56 },
         { "name": "lamp.amber.b", "parent": null, "triangles": 56 },
         { "name": "lamp.beam", "parent": null, "triangles": 0 },
-        { "name": "lamp.head", "parent": null, "triangles": 112 },
+        { "name": "lamp.head", "parent": null, "triangles": 340 },
         { "name": "lamp.reverse", "parent": null, "triangles": 72 },
-        { "name": "lamp.tail", "parent": null, "triangles": 96 },
+        { "name": "lamp.tail", "parent": null, "triangles": 144 },
         { "name": "lift", "parent": null, "triangles": 64 },
         { "name": "lift.painted", "parent": "lift", "triangles": 44 },
-        { "name": "lift.slide", "parent": "lift", "triangles": 104 },
+        { "name": "lift.slide", "parent": "lift", "triangles": 304 },
         { "name": "lift.fork", "parent": "lift.slide", "triangles": 0 },
-        { "name": "painted", "parent": null, "triangles": 4952 },
+        { "name": "painted", "parent": null, "triangles": 2908 },
         { "name": "plate.front", "parent": null, "triangles": 0 },
         { "name": "plate.rear", "parent": null, "triangles": 0 },
         { "name": "rack", "parent": null, "triangles": 0 },
         { "name": "seat", "parent": null, "triangles": 0 },
         { "name": "teddy", "parent": null, "triangles": 0 },
-        { "name": "trim", "parent": null, "triangles": 1948 },
-        { "name": "wheel.fl", "parent": null, "triangles": 690 },
-        { "name": "wheel.fr", "parent": null, "triangles": 690 },
-        { "name": "wheel.rl", "parent": null, "triangles": 690 },
-        { "name": "wheel.rr", "parent": null, "triangles": 690 },
+        { "name": "trim", "parent": null, "triangles": 3388 },
+        { "name": "wheel.fl", "parent": null, "triangles": 660 },
+        { "name": "wheel.fr", "parent": null, "triangles": 660 },
+        { "name": "wheel.rl", "parent": null, "triangles": 642 },
+        { "name": "wheel.rr", "parent": null, "triangles": 642 },
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
     "tractor": {
       "kind": "garage",
-      "source": "50b82479561f00a6",
+      "source": "12a3c911b02cd7cd",
       "file": "d86d6186d60c42c3",
       "blender": "5.2.1",
       "bytes": 479940,
@@ -1647,9 +1894,30 @@
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
+    "trainer": {
+      "kind": "traffic",
+      "source": "367e53df5c03bfe6",
+      "file": "7de9079b7cf2066e",
+      "blender": "5.2.1",
+      "bytes": 297172,
+      "triangles": 7444,
+      "far": 824,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 164 },
+        { "name": "far.painted", "parent": null, "triangles": 660 },
+        { "name": "glass", "parent": null, "triangles": 212 },
+        { "name": "painted", "parent": null, "triangles": 3504 },
+        { "name": "pilot", "parent": null, "triangles": 512 },
+        { "name": "propeller", "parent": null, "triangles": 344 },
+        { "name": "trim", "parent": null, "triangles": 1752 },
+        { "name": "wheel.l", "parent": null, "triangles": 392 },
+        { "name": "wheel.n", "parent": null, "triangles": 336 },
+        { "name": "wheel.r", "parent": null, "triangles": 392 }
+      ]
+    },
     "van": {
       "kind": "garage",
-      "source": "b6e26a62aa95e4f8",
+      "source": "6d58f9627b220ecc",
       "file": "9f92fb3e4ed63d6c",
       "blender": "5.2.1",
       "bytes": 564024,
@@ -1697,6 +1965,26 @@
         { "name": "leg.rr", "parent": "body", "triangles": 72 },
         { "name": "tail", "parent": "body", "triangles": 96 },
         { "name": "far", "parent": null, "triangles": 124 }
+      ]
+    },
+    "wreck": {
+      "kind": "traffic",
+      "source": "a38e56253afa3e05",
+      "file": "575b913e0670e574",
+      "blender": "5.2.1",
+      "bytes": 299088,
+      "triangles": 6382,
+      "far": 722,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 4516 },
+        { "name": "cowl", "parent": null, "triangles": 246 },
+        { "name": "door", "parent": null, "triangles": 198 },
+        { "name": "far", "parent": null, "triangles": 722 },
+        { "name": "leg", "parent": null, "triangles": 60 },
+        { "name": "sheet", "parent": null, "triangles": 106 },
+        { "name": "wheel", "parent": null, "triangles": 280 },
+        { "name": "wheel.l", "parent": null, "triangles": 280 },
+        { "name": "wing", "parent": null, "triangles": 696 }
       ]
     }
   }

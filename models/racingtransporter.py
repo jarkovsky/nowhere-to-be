@@ -1,21 +1,20 @@
 # The racing transporter: a tall long-haul cab on a two-axle lorry with a flat bed, its ramps
-# folded up at the tail, taking a single-seater racing car somewhere, strapped down by its wheels.
+# folded up at the tail, taking a rally car somewhere. The car itself is the rally car's own model, put
+# on the bed by the game (racingTransporter in src/vehicles/outings.js); here are the chocks its wheels
+# stand between and the straps that hold it down.
 # Blender -b --factory-startup -P models/racingtransporter.py
-import math
 import os
 import sys
 
 # The kit is in the folder beside this script; a build leaves nothing behind but the model.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mathutils import Vector  # noqa: E402
-
 from kit.vehicle import *  # noqa: E402,F403
 from kit.vehicle.cabover import ALLOY, axle_blocks, box_tank, fit_road_wheels, highway_cab  # noqa: E402
 from kit.vehicle.lorries import *  # noqa: E402,F403
 
 NAVY, CREAM = '#3e5f7d', '#eee4c8'
-RACER, STRAP = '#b8452f', '#d07a2c'
+STRAP = '#d07a2c'
 BOARDS = '#565a55'
 
 FRONT_AXLE, REAR_AXLE = 3.025, -3.025
@@ -23,93 +22,22 @@ RADIUS, RIM = 0.52, 0.29
 FRONT_OUT, FRONT_TYRE = 1.06, 0.32
 REAR_OUT, REAR_TYRE = 0.95, 0.60
 
-# The bed: how high its deck is, its ends and half its width; and where the racing car's middle is.
+# The bed: how high its deck is, its ends and half its width; and where the rally car's
+# middle is, with its axles from there (along), how far out its wheels are and how big.
 DECK, BED_FRONT, TAIL, BED_HALF = 1.16, 2.06, -4.6, 1.25
 LOAD = -1.2
+AXLES, OUT, TYRE = (1.315, -1.315), 0.80, 0.33
 
 
-# The racing car, a single-seater of about 1990, from the middle between its axles and from the ground
-# it stands on. Its body narrows from pods as wide as the wheels allow to a slim nose and a slimmer
-# tail: (along, half its width at its widest, its foot, how high it is widest, its shoulder, half
-# the width of its top, how high that is).
-BODY = [
-    (2.30, 0.045, 0.15, 0.185, 0.205, 0.025, 0.215),
-    (1.92, 0.115, 0.125, 0.20, 0.265, 0.06, 0.295),
-    (1.43, 0.165, 0.11, 0.26, 0.39, 0.10, 0.435),
-    (0.98, 0.225, 0.09, 0.30, 0.48, 0.14, 0.56),
-    (0.88, 0.25, 0.07, 0.30, 0.50, 0.17, 0.60),
-    (0.76, 0.56, 0.06, 0.29, 0.47, 0.20, 0.625),
-    (0.52, 0.675, 0.05, 0.28, 0.48, 0.23, 0.665),
-    (0.10, 0.70, 0.05, 0.28, 0.49, 0.24, 0.70),
-    (-0.35, 0.665, 0.05, 0.28, 0.51, 0.23, 0.71),
-    (-0.80, 0.49, 0.05, 0.28, 0.50, 0.17, 0.655),
-    (-1.25, 0.275, 0.07, 0.28, 0.46, 0.11, 0.55),
-    (-1.72, 0.15, 0.12, 0.27, 0.37, 0.07, 0.43),
-]
-# The cover of its engine, down from the intake behind the driver: (along, half its foot, half its top, height).
-COVER = [(0.03, 0.14, 0.085, 0.985), (-0.12, 0.165, 0.09, 1.02), (-0.45, 0.17, 0.07, 0.945), (-0.95, 0.13, 0.04, 0.745), (-1.45, 0.08, 0.025, 0.53)]
-# Its wheels: (along, how far out, radius, width).
-SLICKS = [(1.43, 0.90, 0.325, 0.30), (-1.43, 0.835, 0.335, 0.41)]
-SLICK, WHEEL, INLET = '#1d1f21', '#7b8184', '#17191b'
-
-
-def slick(radius, width, far):
-    """One of the racing car's wide smooth tyres on its wheel, which lies deep in it."""
-    out = width / 2
-    if far:
-        return box((width, radius * 1.7, radius * 1.7), (0, 0, 0), SLICK)
-    rim = radius * 0.56
-    solid = lathe([(0, -out), (radius, 0.02 - out), (radius, out - 0.05), (radius - 0.035, out), (rim, out - 0.012), (rim - 0.03, out - 0.075), (0, out - 0.04)], 10, SLICK, axis=0)
-    return paint(solid, WHEEL, lambda p: p.x > 0 and math.hypot(p.y, p.z) < rim - 0.004)
-
-
-def racer(m, y, z):
-    """The racing car: its body with the cockpit let into it, the cover over its engine, its floor, a wing at each end, and four wide wheels held down by straps."""
-    far = m.far
-    at = Vector((0, y, z))
-
-    def put(solid, sharper=100, **how):
-        m.add('trim', move(solid, at), sharper, **how)
-
-    def ring(dy, half, low, wide, shoulder, inner, top):
-        side = [(half * 0.9, low), (half, wide), (half * 0.86 + inner * 0.14, shoulder), (inner, top)]
-        return [(-x, dy, h) for x, h in side] + [(x, dy, h) for x, h in reversed(side)]
-
-    body = sweep([ring(*station) for station in (BODY[::2] + BODY[-1:] if far else BODY)], RACER)
-    if not far:
-        # The mouths of the pods either side of the nose, and the cockpit.
-        paint(body, INLET, lambda p: 0.76 < p.y < 0.88 and abs(p.x) > 0.3 and p.z > 0.1)
-        cut(body, prism([(-0.13, 0.86), (0.13, 0.86), (0.205, 0.45), (0.19, -0.02), (-0.19, -0.02), (-0.205, 0.45)], 0.38, 1.0, INLET, ABOVE))
-    put(body, 100 if far else 50)
-    cover = [[(-a, dy, 0.40), (-(a * 0.55 + b * 0.55), dy, 0.36 + high * 0.5), (-b, dy, high), (b, dy, high), (a * 0.55 + b * 0.55, dy, 0.36 + high * 0.5), (a, dy, 0.40)] for dy, a, b, high in (COVER[::2] if far else COVER)]
-    cover = sweep(cover, RACER)
-    put(paint(cover, INLET, lambda p: p.y > COVER[0][0] - 1e-4), 100 if far else 60)
-    for dy, x, radius, width in SLICKS:
-        put(mirrored(move(slick(radius, width, far), (x, dy, radius))), 100 if far else 65)
-    # The wings, black between their end plates: a low one under the nose and a tall one behind.
-    put(box((1.44, 0.40, 0.03), (0, 1.99, 0.10), DARK))
-    put(box((0.98, 0.42, 0.54 if far else 0.05), (0, -1.93, 0.72 if far else 0.93), DARK))
-    if far:
-        return
-    put(mirrored(prism([(2.24, 0.05), (2.24, 0.12), (1.74, 0.29), (1.68, 0.29), (1.68, 0.05)], 0.715, 0.735, DARK)))
-    put(box((1.44, 0.13, 0.02), (0, 1.74, 0.17), DARK))
-    put(mirrored(prism([(-1.66, 0.60), (-1.66, 0.98), (-2.18, 1.0), (-2.18, 0.46), (-1.86, 0.46)], 0.49, 0.51, DARK)))
-    put(box((0.98, 0.16, 0.02), (0, -2.08, 0.985), DARK))
-    put(box((0.98, 0.18, 0.025), (0, -2.02, 0.50), DARK))
-    put(mirrored(prism([(-1.55, 0.36), (-1.72, 0.36), (-1.98, 0.92), (-1.80, 0.92)], 0.05, 0.07, DARK)))
-    # The floor, as wide as the pods to its end.
-    put(prism([(-0.69, 0.40), (0.69, 0.40), (0.69, -0.95), (0.47, -1.15), (0.47, -1.85), (-0.47, -1.85), (-0.47, -1.15), (-0.69, -0.95)], 0.045, 0.065, DARK, ABOVE), casts=False)
-    # What the driver leaves: his seat and the two mirrors.
-    put(box((0.27, 0.05, 0.36), (0, 0.06, 0.56), '#c9b48c'))
-    put(mirrored(box((0.13, 0.05, 0.065), (0.36, 0.56, 0.79), RACER)))
-    put(mirrored(box((0.02, 0.025, 0.15), (0.34, 0.565, 0.70), DARK)))
-    # The arms out to the wheels, and a strap over each tyre.
-    for dy, x, radius, width in SLICKS:
-        hub = (x - width / 2 + 0.04, dy, radius + 0.04)
-        for along in (0.30, -0.26):
-            put(mirrored(bar((0.13, dy + along, 0.33), hub, 0.045, 0.022, DARK)), casts=False)
-        over = [(dy - radius - 0.165, 0), (dy - radius * 0.68, radius * 2 + 0.002), (dy + radius * 0.68, radius * 2 + 0.002), (dy + radius + 0.165, 0)]
-        put(mirrored(prism(stroke(over, 0.022), x - 0.045, x + 0.045, STRAP)), casts=False)
+def lashings(m):
+    """A chock before and behind each of the rally car's wheels, and a strap from each corner of the car to the bed."""
+    for dy in AXLES:
+        for way in (1, -1):
+            foot = LOAD + dy + way * (TYRE * 0.62)
+            wedge = [(foot, DECK), (foot + way * 0.30, DECK), (foot + way * 0.30, DECK + 0.05), (foot + way * 0.09, DECK + 0.15), (foot + way * 0.05, DECK + 0.13)]
+            m.add('trim', mirrored(prism(wedge if way > 0 else wedge[::-1], OUT - 0.13, OUT + 0.13, STRAP)), 100, casts=False)
+    for end in (1, -1):
+        m.add('trim', mirrored(bar((0.45, LOAD + end * 1.75, DECK + 0.24), (1.08, LOAD + end * 2.55, DECK + 0.01), 0.05, 0.014, STRAP)), 100, casts=False)
 
 
 def build(m):
@@ -135,7 +63,9 @@ def build(m):
         for y in (-2.02, 0.37):
             m.add('trim', mirrored(box((0.04, 0.05, 0.62), (1.164, y, 0.83), FRAME)), 100)
         mud_flap(m, (REAR_OUT, REAR_AXLE - 0.62, DECK - 0.11), (0.5, 0.42))
-    racer(m, LOAD, DECK)
+    if not far:
+        lashings(m)
+    m.point('load', (0, LOAD, DECK))
 
     box_tank(m, 1.95, 0.75, 0.40, 0.98, 1.2, 0.58, ALLOY, cap=False)
     rails(m, FRONT_AXLE + 0.9, TAIL + 0.1, top=1.04, cross=())

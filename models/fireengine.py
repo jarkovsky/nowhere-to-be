@@ -4,7 +4,6 @@
 # a ribbed water tank, a white band with a yellow line under it all the way along, arches cut
 # square over big tyres, and a deck on top with a ladder and the water monitor.
 # Blender -b --factory-startup -P models/fireengine.py
-import math
 import os
 import sys
 
@@ -15,168 +14,45 @@ from mathutils import Vector  # noqa: E402
 
 from kit.vehicle import *  # noqa: E402,F403
 from kit.vehicle.body import WELL  # noqa: E402
-from kit.vehicle.cabover import CLEAR, Facets, GLOSS, GRILLE, PLASTIC, glazed, moved, square_arch  # noqa: E402
+from kit.vehicle.cabover import Facets, GRILLE, PLASTIC, moved, square_arch  # noqa: E402
 from kit.vehicle.emergency import ROUND, axle, drum, ladder, plain_lamp, shutter  # noqa: E402
 from kit.vehicle.livery import word  # noqa: E402
-from kit.vehicle.skin import tidy_flat, whole  # noqa: E402
-from kit.vehicle.wheel import facing_left, wheel  # noqa: E402
+from kit.vehicle.platecab import CAB_BACK, FLANGE, FRAME, LID, NOSE, OPENING, RADIUS, STEEL, block_wheels, plate_cab, plough  # noqa: E402
+from kit.vehicle.skin import tidy_flat  # noqa: E402
 
 RED, WHITE_PAINT, YELLOW, ALLOY = '#c5281f', '#f1f0ea', '#f0c630', '#c3c7c6'
 DEEP = '#8f1d17'
-FRAME = '#2a2e33'
 FLOOR = '#9da2a0'
-STEEL = '#c9cdcb'
 
-# The wheels.
-FRONT_AXLE, REAR_AXLE, TRACK = 2.05, -2.05, 1.0
-RADIUS, TYRE, RIM = 0.62, 0.44, 0.3
-TYRES = dict(lugs=12, depth=0.04, land=0.55)
-RIMS = dict(style='steel', colour='#454b4f', windows=8, dish=0.07, hub=0.15, slot=0.2)
+FRONT_AXLE, REAR_AXLE = 2.05, -2.05
+FRONT = FRONT_AXLE + NOSE
 
 # The heights of the band along the sides, and of the yellow line under it.
 BAND, LINE = (1.70, 1.97), (1.615, 1.70)
-# The cab, from the front axle: its nose and its back, the edge of its roof and the lid over it.
-NOSE, CAB_BACK = 1.40, -0.45
-CAB_ROOF, LID = 2.70, 2.92
-FRONT = FRONT_AXLE + NOSE
-CAB = [
-    (1.12, 1.40, 0.95), (1.12, 1.40, 1.72), (1.12, 1.33, 1.99), (1.06, 0.98, 2.70),
-    (1.25, 1.22, 0.95), (1.25, 1.22, 1.72), (1.25, 1.15, 1.99), (1.16, 0.85, 2.70),
-    (1.25, CAB_BACK, 0.95), (1.25, CAB_BACK, 1.99), (1.16, CAB_BACK, 2.70),
-]  # fmt: skip
-# The arches: what is cut out over each wheel, from its axle, and the flange round it.
-OPENING = [(-0.94, 0.0), (-0.94, 0.86), (-0.46, 1.45), (0.46, 1.45), (0.94, 0.90), (0.94, 0.0)]
-FLANGE = [(-1.03, 0.70), (-1.03, 0.90), (-0.51, 1.545), (0.51, 1.545), (1.03, 0.94), (1.03, 0.70)]
 # The body: half its width, its two ends and the height of its deck.
 BODY_HALF, BODY_FRONT, BODY_BACK, DECK = 1.265, 1.55, -4.25, 2.90
 SHUTTERS = [(0.62, -0.62, 0.80, 2.50), (-3.28, -4.12, 1.24, 2.50)]
 
 
-def along(points):
-    return moved(points, FRONT_AXLE)
-
-
 def cab(m):
-    far = m.far
-    body = Facets([(x, y + FRONT_AXLE, z) for x, y, z in CAB], RED, 0.0 if far else 0.03)
-    # The white band, broken on the nose by a red panel, and the yellow line under it.
-    for (low, high), colour in ((BAND, WHITE_PAINT), (LINE, YELLOW)):
-        body.print([(0.0, low), (6.0, low), (6.0, high), (0.0, high)], 'side', colour, facing=0.5)
-        body.print([(-1.4, low), (1.4, low), (1.4, high), (-1.4, high)], 'front', colour, both=False, facing=0.3)
-    hood = whole([(0, 1.36), (0.52, 1.36), (0.52, 1.64), (0.40, 1.985), (0, 1.985)])
-    body.print(hood, 'front', RED, both=False, facing=0.3)
-    if not far:
-        body.seam([*hood, hood[0]], 'front', both=False, facing=0.3, width=0.014)
-        for line in (
-            [(0.27, 2.68), (0.27, 1.56), (0.50, 1.56), (0.86, 1.13), (1.21, 1.13)],
-            [(1.18, 1.13), (1.18, 1.74), (1.12, 2.00), (0.85, 2.66)],
-            [(-0.44, 2.675), (0.84, 2.675)],
-        ):
-            body.seam(along(line), 'side', width=0.014)
-    # Below the doors the lorry's own step, a bright edge over it.
-    body.print(along([(0.92, 1.05), (1.4, 1.05), (1.4, 1.115), (0.86, 1.115)]), 'side', STEEL, facing=0.4)
-    square_arch(m, body, FRONT_AXLE, OPENING, FLANGE, RED)
-    # The windscreens, a red post between them, and the windows of the doors.
-    pane = [(0.075, 2.045), (1.05, 2.045), (0.995, 2.635), (0.075, 2.635)]
-    rim = [(0.045, 2.015), (1.085, 2.015), (1.025, 2.665), (0.045, 2.665)]
-    for way in (1, -1):
-        glazed(m, body, [(x * way, z) for x, z in rim], 'front', [[(x * way, z) for x, z in pane]], both=False)
-    glazed(m, body, along([(0.31, 2.00), (0.31, 2.645), (0.835, 2.645), (1.105, 2.09), (1.105, 2.00)]), 'side', [along([(0.35, 2.04), (0.35, 2.605), (0.805, 2.605), (1.06, 2.08), (1.06, 2.04)])])
-    m.add('painted', body.solid if far else tidy_flat(body.solid, 1.0), 30)
+    """The cab in its livery: the white band, broken on the nose by a red panel, and the yellow line under it, the word on the lid and the blue lamps beside it."""
 
-    # The lid on the roof: a raised box that leaves the front corners free for the blue lamps.
-    lid = Facets([(0.80, 0.86 + FRONT_AXLE, 2.68), (0.76, 0.76 + FRONT_AXLE, LID), (0.80, CAB_BACK + FRONT_AXLE + 0.01, 2.68), (0.76, CAB_BACK + FRONT_AXLE + 0.01, LID)], RED, 0 if far else 0.02, 1)
-    if not far:
+    def bands(body):
+        for (low, high), colour in ((BAND, WHITE_PAINT), (LINE, YELLOW)):
+            body.print([(0.0, low), (6.0, low), (6.0, high), (0.0, high)], 'side', colour, facing=0.5)
+            body.print([(-1.4, low), (1.4, low), (1.4, high), (-1.4, high)], 'front', colour, both=False, facing=0.3)
+
+    def words(lid):
         for outline, colour in word('HASIČI', 0.15, (0.34, 2.795), WHITE_PAINT, weight=0.2):
             lid.print([(-p, q) for p, q in outline], 'front', colour, both=False, facing=0.3)
-    m.add('painted', lid.solid, 30)
-    wide = Facets([(1.10, 0.42 + FRONT_AXLE, 2.672), (1.06, 0.36 + FRONT_AXLE, LID - 0.012), (1.10, CAB_BACK + FRONT_AXLE + 0.018, 2.672), (1.06, CAB_BACK + FRONT_AXLE + 0.018, LID - 0.012)], RED, 0 if far else 0.02, 1)
-    m.add('painted', wide.solid, 30)
-    for side, name in ((-1, 'lamp.blue.a'), (1, 'lamp.blue.b')):
-        at = Vector((side * 0.94, FRONT_AXLE + 0.70, CAB_ROOF))
-        m.add(name, move(lathe([(0, 0.04), (0.105, 0.04), (0.10, 0.17), (0.07, 0.195), (0, 0.195)], 6 if far else 12, BLUE, axis=2), at), 50)
-        if not far:
-            m.add('trim', move(lathe([(0, -0.02), (0.12, -0.02), (0.12, 0.045), (0, 0.045)], 12, FRAME, axis=2), at), 50)
-    if far:
-        return
-    # Ribs along the lid, the wipers, small lamps in the band and the door's handle.
-    for y in (0.22, -0.18):
-        m.add('painted', soften(box((2.02, 0.10, 0.03), (0, FRONT_AXLE + y, LID), RED), 0.01, 1))
-    slope = (1.33 - 0.98) / (2.70 - 1.99)
 
-    def on_screen(x, z, proud=0.025):
-        return Vector((x, FRONT_AXLE + 1.33 - (z - 1.99) * slope + proud, z))
+    def lamps(m, places):
+        for name, at in zip(('lamp.blue.a', 'lamp.blue.b'), places):
+            m.add(name, move(lathe([(0, 0.04), (0.105, 0.04), (0.10, 0.17), (0.07, 0.195), (0, 0.195)], 6 if m.far else 12, BLUE, axis=2), at), 50)
+            if not m.far:
+                m.add('trim', move(lathe([(0, -0.02), (0.12, -0.02), (0.12, 0.045), (0, 0.045)], 12, FRAME, axis=2), at), 50)
 
-    for foot, tip in ((0.50, 0.10), (-0.55, -0.95)):
-        for shift in (0, 0.035):
-            m.add('trim', bar(on_screen(foot, 1.95), on_screen(tip + shift, 2.40), 0.022, 0.02, GLOSS), ROUND)
-        m.add('trim', box((0.075, 0.05, 0.04), on_screen(foot, 1.94, 0.01), GLOSS))
-    m.add('trim', mirrored(soften(box((0.15, 0.03, 0.06), (0.93, FRONT + 0.006, 1.79), FRAME), 0.008, 1)), casts=False)
-    m.add('trim', mirrored(box((0.10, 0.012, 0.035), (0.93, FRONT + 0.024, 1.79), CLEAR)), casts=False)
-    m.add('trim', mirrored(box((0.02, 0.17, 0.07), (1.252, FRONT_AXLE + 0.42, 1.60), PLASTIC)))
-    for z in (1.24, 1.50):
-        m.add('painted', mirrored(box((0.03, 0.13, 0.08), (1.252, FRONT_AXLE + 1.17, z), RED)))
-    # The mirrors: a small head over a tall one on a bowed arm.
-    out, y = 1.45, FRONT_AXLE + 1.12
-    m.add('trim', mirrored(pipe([(1.21, y - 0.06, 1.90), (out - 0.02, y + 0.03, 1.94), (out, y + 0.03, 2.10), (out, y + 0.03, 2.62), (out - 0.06, y, 2.70), (1.13, y - 0.18, 2.68)], 0.018, PLASTIC, 5)), 70)
-    for low, high in ((2.05, 2.42), (2.46, 2.64)):
-        m.add('trim', mirrored(soften(box((0.21, 0.13, high - low), (out - 0.01, y + 0.03, (low + high) / 2), PLASTIC), 0.03, 2)))
-        m.add('trim', mirrored(box((0.17, 0.01, high - low - 0.05), (out - 0.01, y - 0.04, (low + high) / 2), SILVERED)))
-    # The round mirror that looks down over the nose.
-    m.add('trim', bar((0.22, FRONT_AXLE + 0.88, 2.74), (0.27, FRONT - 0.04, 2.72), 0.025, 0.025, PLASTIC), ROUND)
-    m.add('trim', soften(box((0.23, 0.05, 0.15), (0.27, FRONT - 0.02, 2.65), PLASTIC), 0.02, 1))
-
-
-def plough(m):
-    """The white bumper: a plate that leans out over its own foot, its ends swept back and down along the sides."""
-    far = m.far
-    top, foot = 1.36, 0.80
-    face, under = FRONT + 0.34, FRONT + 0.20
-    plate = Facets([
-        (1.04, face, top), (1.04, FRONT - 0.04, top), (0.98, under, foot), (0.98, FRONT - 0.30, foot),
-        (1.275, face - 0.24, top - 0.09), (1.20, under - 0.20, foot), (1.275, FRONT - 0.17, 1.09), (1.24, FRONT - 0.17, foot),
-    ], WHITE_PAINT, 0 if far else 0.018, 1)  # fmt: skip
-    lean = (face - under) / (top - foot)
-
-    def on_face(x, z, proud=0.0):
-        return Vector((x, face - (top - z) * lean + proud, z))
-
-    if far:
-        plate.print(whole([(0, 0.93), (0.46, 0.93), (0.46, 1.25), (0, 1.25)]), 'front', '#8d9294', both=False)
-        m.add('trim', plate.solid, 30)
-        for side in (-1, 1):
-            m.add('lamp.head', box((0.36, 0.04, 0.13), on_face(side * 0.82, 0.98), WARM))
-        return
-    # The grille in its middle: three rows of slanted slots.
-    for row in range(3):
-        for k in range(9):
-            x, z = (k - 4) * 0.092, 1.245 - row * 0.095
-            plate.print([(x - 0.028, z + 0.036), (x + 0.006, z + 0.036), (x + 0.028, z - 0.036), (x - 0.006, z - 0.036)], 'front', GRILLE, both=False)
-    # The wells of the lamps, drawn back round the corners, with bars of wire across them.
-    well = plate.region([(0.64, 1.075), (1.4, 1.075), (1.4, 0.875), (0.70, 0.875)], 'front', facing=0.25)
-    plate.sink(well, 0.05, '#7d8588', '#8f9698')
-    m.add('trim', tidy_flat(plate.solid, 1.0), 30)
-    for side in (-1, 1):
-        for x, colour in ((0.77, AMBER), (0.90, WARM), (1.03, WARM)):
-            lens = lathe([(0, -0.02), (0.056, -0.02), (0.056, 0.012), (0.03, 0.022), (0, 0.024)], 10, colour, axis=1)
-            m.add('lamp.head' if colour == WARM else 'trim', move(lens, on_face(side * x, 0.975, -0.035 - max(0, x - 0.98) * 0.5)), 50)
-        for k in range(4):
-            z = 0.895 + k * 0.053
-            ends = on_face(side * (0.70 - k * 0.018), z, 0.012), on_face(side * 1.03, z, 0.012)
-            m.add('trim', bar(*ends, 0.012, 0.012, WHITE_PAINT), ROUND, casts=False)
-        for x in (0.835, 0.965):
-            m.add('trim', bar(on_face(side * x, 0.875, 0.014), on_face(side * x, 1.075, 0.014), 0.012, 0.012, WHITE_PAINT), ROUND, casts=False)
-        # The hooks, the bolts beside the grille, and the dark steps that hang under the ends.
-        m.add('trim', soften(box((0.10, 0.12, 0.13), on_face(side * 0.50, 0.96, 0.04), FRAME), 0.02, 1))
-        m.add('trim', bar(on_face(side * 0.50 - 0.09, 0.96, 0.11), on_face(side * 0.50 + 0.09, 0.96, 0.11), 0.045, 0.045, FRAME), ROUND)
-        for x, z in ((0.50, 1.26), (0.57, 1.26), (0.53, 1.18), (0.60, 1.18)):
-            m.add('trim', move(lathe([(0, 0), (0.016, 0), (0.012, 0.012), (0, 0.012)], 6, FRAME, axis=1), on_face(side * x, z)), 50, casts=False)
-        for x in (1.17, 0.90):
-            m.add('trim', prism([(FRONT - 0.20, 0.82), (FRONT + 0.12, 0.82), (FRONT + 0.06, 0.52), (FRONT - 0.18, 0.52)], side * x - 0.015, side * x + 0.015, PLASTIC))
-        m.add('trim', box((0.28, 0.24, 0.03), (side * 1.035, FRONT - 0.06, 0.535), STEEL))
-    # The winch under the grille.
-    m.add('trim', soften(box((0.62, 0.16, 0.15), on_face(0, 0.90, -0.02), FRAME), 0.015, 1))
-    m.add('trim', box((0.26, 0.02, 0.07), on_face(0, 0.90, 0.066), STEEL))
+    plate_cab(m, FRONT_AXLE, RED, bands, words, lamps)
 
 
 def body(m):
@@ -298,18 +174,10 @@ def monitor(m):
     m.point('monitor.nozzle', (0, 0.96, 0), parent='monitor.barrel')
 
 
-def big_wheel(plain):
-    """A tall tyre with blocks on a dark steel wheel whose rim is bright, its hub standing out of the middle."""
-    solid = wheel(RADIUS, TYRE, RIM, TYRES, RIMS, plain)
-    if not plain:
-        paint(solid, STEEL, lambda at: RIM * 0.84 < math.hypot(at.y, at.z) < RIM + 0.012 and at.x > 0.08)
-    return solid
-
-
 def build(m):
     far = m.far
     cab(m)
-    plough(m)
+    plough(m, FRONT_AXLE, WHITE_PAINT)
     body(m)
     deck(m)
     chassis(m)
@@ -322,14 +190,7 @@ def build(m):
         m.add(name, box((0.22, 0.05, 0.08), (side * 1.06, BODY_BACK - 0.02, 2.50), BLUE))
     aerial(m, (0.62, FRONT_AXLE - 0.30, LID), 0.7)
 
-    for letter, y in (('f', FRONT_AXLE), ('r', REAR_AXLE)):
-        for side, sign in (('r', 1), ('l', -1)):
-            at, name = (sign * TRACK, y, RADIUS), 'wheel.%s%s' % (letter, side)
-            if letter == 'r' and not far:
-                m.stand(name, None, at, like='wheel.f' + side)
-                continue
-            solid = big_wheel(far)
-            m.stand(name, facing_left(solid) if sign < 0 else solid, at)
+    block_wheels(m, [('f', FRONT_AXLE), ('r', REAR_AXLE)], STEEL)
 
     # Flat holders for the number plates: beside the panel on the nose, and in the band's foot at the back.
     m.add('trim', box((0.54, 0.02, 0.14), (-0.82, FRONT + 0.004, 1.475), PLASTIC))

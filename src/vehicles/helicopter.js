@@ -9,6 +9,7 @@ import { angleDelta, clamp, damp, smoothstep } from '../core/math.js';
 import { HELIPAD, KRYSTOF } from '../world/layout.js';
 import { terrainHeight, waterLevel } from '../world/terrain.js';
 import { PartsBuilder } from '../world/build.js';
+import { FAR_SHAPE, fileOf, glassMaterial, satinMaterial } from './modelled.js';
 
 const GLASS = '#3d5560';
 const DARK = '#2f3430';
@@ -23,7 +24,7 @@ const HOVER = 22; // how high above the pad the round starts and ends
 /** The red and white one: round the valley, high above the hills. Heights are above sea level. */
 export const VALLEY_RESCUE = {
   pad: HELIPAD,
-  livery: { body: '#c8402f', band: '#f2efe6', trim: '#f2efe6', skids: DARK },
+  livery: { file: 'mountainheli', body: '#c8402f', band: '#f2efe6', trim: '#f2efe6', skids: DARK },
   route: [
     [-232, -60, 78],
     [-120, -200, 92],
@@ -50,12 +51,66 @@ function highestNear(x, z, reach) {
 /** Kryštof, after the air ambulance of that name: yellow, with blue trim and a shrouded tail rotor. */
 export const AIR_AMBULANCE = {
   pad: KRYSTOF.pad,
-  livery: { body: '#f4c21b', band: '#1f4f9e', trim: '#1f4f9e', skids: '#1f4f9e', fenestron: true },
+  livery: {
+    file: 'airambulance',
+    body: '#f4c21b',
+    band: '#1f4f9e',
+    trim: '#1f4f9e',
+    skids: '#1f4f9e',
+    fenestron: true,
+  },
   route: KRYSTOF.route.map(({ x, z, above, reach = 0 }) => [x, z, highestNear(x, z, reach) + above]),
   every: KRYSTOF.every,
 };
 
-export function buildHelicopter({ body, band, trim, skids, fenestron = false }) {
+/** The glass of a cabin one can look into, with the seats behind it: the sky shows in it all the same. */
+const CABIN_GLASS = Object.assign(glassMaterial.clone(), {
+  transparent: true,
+  opacity: 0.5,
+  depthWrite: false,
+  onBeforeCompile: glassMaterial.onBeforeCompile,
+  // Which a clone leaves behind, and the shader does not compile without.
+  defines: { ...glassMaterial.defines },
+});
+
+/**
+ * A helicopter from its model (see models/README.md), each part that turns in a group at its hinge:
+ * `rotor` turns about Y and `tailRotor` about X. Far off each part is drawn as its own simple
+ * shape, so that the blades are seen to turn from there as well.
+ */
+function modelHelicopter(file) {
+  const drawn = (name, material, castShadow = true) => {
+    const mesh = new THREE.Mesh(file.node(name).geometry, material);
+    Object.assign(mesh, { castShadow, receiveShadow: castShadow });
+    return mesh;
+  };
+  const nearOrFar = (near, name) => {
+    const far = drawn(name, satinMaterial);
+    // Only one of the two is ever to be seen, from the start.
+    far.visible = false;
+    return new THREE.LOD().addLevel(near, 0).addLevel(far, FAR_SHAPE);
+  };
+  const whole = new THREE.Group();
+  whole.add(drawn('trim', satinMaterial), drawn('glass', CABIN_GLASS, false));
+  const root = new THREE.Group();
+  root.add(nearOrFar(whole, 'far'));
+  const turning = name => {
+    const part = new THREE.Group();
+    part.position.copy(file.node(name).modelPosition);
+    part.add(nearOrFar(drawn(name, satinMaterial), `far.${name}`));
+    root.add(part);
+    return part;
+  };
+  return { root, rotor: turning('rotor'), tailRotor: turning('tailrotor') };
+}
+
+/** A helicopter standing on its skids, facing -Z: from its model, or in code if the file can't be had. */
+export function buildHelicopter(livery) {
+  const file = fileOf(livery.file);
+  return file ? modelHelicopter(file) : plainHelicopter(livery);
+}
+
+function plainHelicopter({ body, band, trim, skids, fenestron = false }) {
   const root = new THREE.Group();
   const parts = new PartsBuilder();
   parts.add(new RoundedBoxGeometry(2, 2, 4.2, 2, 0.6), body, { y: 1.75 });
@@ -182,10 +237,12 @@ export function createHelicopter(scene, { pad: spot, livery, route: points, ever
       if (root.position.y < ground + 1) {
         const sin = Math.sin(heading);
         const cos = Math.cos(heading);
+        // From its nose, over its skids, to the end of its tail.
         for (const [along, radius] of [
+          [-2.4, 1],
           [0, 1.6],
-          [3.5, 0.9],
-          [6, 0.9],
+          [3.4, 0.9],
+          [6.2, 0.9],
         ]) {
           colliders.push({ x: root.position.x + sin * along, z: root.position.z + cos * along, radius });
         }
