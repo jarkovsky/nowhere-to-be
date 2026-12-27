@@ -1859,6 +1859,22 @@
         { "name": "visor", "parent": null, "triangles": 1034 }
       ]
     },
+    "jaguar": {
+      "kind": "animal",
+      "source": "e3bd6261c956503f",
+      "file": "7bc67882923b4e52",
+      "blender": "5.2.1",
+      "bytes": 66176,
+      "triangles": 1238,
+      "far": 144,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 744 },
+        { "name": "head", "parent": "body", "triangles": 374 },
+        { "name": "tail", "parent": "body", "triangles": 60 },
+        { "name": "tip", "parent": "tail", "triangles": 60 },
+        { "name": "far", "parent": null, "triangles": 144 }
+      ]
+    },
     "kiosk": {
       "kind": "prop",
       "source": "592f3dda67a2aa6e",
@@ -2015,6 +2031,23 @@
         { "name": "wheel.mr", "parent": null, "triangles": 532 },
         { "name": "wheel.rl", "parent": null, "triangles": 532 },
         { "name": "wheel.rr", "parent": null, "triangles": 532 }
+      ]
+    },
+    "macaw": {
+      "kind": "animal",
+      "source": "f20204ac6ed95655",
+      "file": "1d3b5dd04fcc24f0",
+      "blender": "5.2.1",
+      "bytes": 42316,
+      "triangles": 676,
+      "far": 112,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 364 },
+        { "name": "wing.l", "parent": "body", "triangles": 76 },
+        { "name": "hand.l", "parent": "wing.l", "triangles": 80 },
+        { "name": "wing.r", "parent": "body", "triangles": 76 },
+        { "name": "hand.r", "parent": "wing.r", "triangles": 80 },
+        { "name": "far", "parent": null, "triangles": 112 }
       ]
     },
     "mineshed": {
@@ -2950,6 +2983,24 @@
         { "name": "far.painted.arms", "parent": null, "triangles": 168 }
       ]
     },
+    "sloth": {
+      "kind": "animal",
+      "source": "286e649cbf786a0f",
+      "file": "06ce770d06e77ead",
+      "blender": "5.2.1",
+      "bytes": 60400,
+      "triangles": 1236,
+      "far": 142,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 364 },
+        { "name": "arm.l", "parent": "body", "triangles": 120 },
+        { "name": "arm.r", "parent": "body", "triangles": 120 },
+        { "name": "head", "parent": "body", "triangles": 392 },
+        { "name": "leg.l", "parent": "body", "triangles": 120 },
+        { "name": "leg.r", "parent": "body", "triangles": 120 },
+        { "name": "far", "parent": null, "triangles": 142 }
+      ]
+    },
     "snowplough": {
       "kind": "prop",
       "source": "1c3787ce5d76a87e",
@@ -2962,6 +3013,25 @@
         { "name": "body", "parent": null, "triangles": 1480 },
         { "name": "far", "parent": null, "triangles": 140 },
         { "name": "snow", "parent": null, "triangles": 136 }
+      ]
+    },
+    "spidermonkey": {
+      "kind": "animal",
+      "source": "6cf32a5b1ebfef3d",
+      "file": "93b93bc10eaf5536",
+      "blender": "5.2.1",
+      "bytes": 55980,
+      "triangles": 1304,
+      "far": 148,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 220 },
+        { "name": "arm.l", "parent": "body", "triangles": 170 },
+        { "name": "arm.r", "parent": "body", "triangles": 170 },
+        { "name": "head", "parent": "body", "triangles": 352 },
+        { "name": "leg.l", "parent": "body", "triangles": 112 },
+        { "name": "leg.r", "parent": "body", "triangles": 112 },
+        { "name": "tail", "parent": "body", "triangles": 168 },
+        { "name": "far", "parent": null, "triangles": 148 }
       ]
     },
     "spreader": {
@@ -3111,6 +3181,25 @@
         { "name": "wheel.rr", "parent": null, "triangles": 486 }
       ]
     },
+    "tapir": {
+      "kind": "animal",
+      "source": "ddc07e0c3048ffca",
+      "file": "26ddfbfa4a09841b",
+      "blender": "5.2.1",
+      "bytes": 59240,
+      "triangles": 1404,
+      "far": 140,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 260 },
+        { "name": "head", "parent": "body", "triangles": 544 },
+        { "name": "leg.fl", "parent": "body", "triangles": 70 },
+        { "name": "leg.fr", "parent": "body", "triangles": 70 },
+        { "name": "leg.rl", "parent": "body", "triangles": 70 },
+        { "name": "leg.rr", "parent": "body", "triangles": 70 },
+        { "name": "stripes", "parent": "body", "triangles": 320 },
+        { "name": "far", "parent": null, "triangles": 140 }
+      ]
+    },
     "timberlorry": {
       "kind": "traffic",
       "source": "aeaa9ac8ebd5d1a1",
@@ -3156,6 +3245,20 @@
         { "name": "wheel.fr", "parent": null, "triangles": 468 },
         { "name": "wheel.rl", "parent": null, "triangles": 468 },
         { "name": "wheel.rr", "parent": null, "triangles": 468 }
+      ]
+    },
+    "toucan": {
+      "kind": "animal",
+      "source": "8abeaa3d792fe1ec",
+      "file": "ca78ffc334c404e9",
+      "blender": "5.2.1",
+      "bytes": 45120,
+      "triangles": 1116,
+      "far": 114,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 628 },
+        { "name": "head", "parent": "body", "triangles": 488 },
+        { "name": "far", "parent": null, "triangles": 114 }
       ]
     },
     "towercrane": {
@@ -3356,6 +3459,19 @@
         { "name": "pane.window.8", "parent": null, "triangles": 28 },
         { "name": "pane.window.9", "parent": null, "triangles": 28 },
         { "name": "trim", "parent": null, "triangles": 1596 }
+      ]
+    },
+    "treefrog": {
+      "kind": "animal",
+      "source": "57460f16b24beef5",
+      "file": "efe1f9d34bd7b5a0",
+      "blender": "5.2.1",
+      "bytes": 49224,
+      "triangles": 1332,
+      "far": 40,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1332 },
+        { "name": "far", "parent": null, "triangles": 40 }
       ]
     },
     "tug": {

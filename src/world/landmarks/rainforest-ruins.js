@@ -5,13 +5,10 @@
 // across it (see COURT in rainforest.js).
 import * as THREE from 'three';
 import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
-import { PartsBuilder, localFrame, triangleGeometry } from '../build.js';
+import { localFrame, triangleGeometry } from '../build.js';
 import { rockMaterial, softenRock } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
-
-const STONE = ['#8b8776', '#7f7c6b', '#938d79', '#77756a'];
-const MOSS = ['#647d38', '#577034', '#738a3e'];
-const DARK = '#2c2a23';
+import { Craft, oldStone, toneOf } from './rainforest-craft.js';
 
 /** The gates the track goes through are this wide between their pillars. */
 const GATE = 10;
@@ -19,6 +16,18 @@ const GATE = 10;
 const TEMPLE = { front: 14.5, back: 33, half: 13.5 };
 /** Where the wall across the track from the temple has fallen in, a car's way out into the trees: from and to along it. */
 const BREACH = [6, 14.5];
+/** The temple's steps, each `TALL` high and `DEEP` back from the one below, and the ground they start from, below the court's. */
+const [TIERS, TALL, DEEP] = [5, 2.15, 1.9];
+/** The stairs cut into it on either side of the face, up to its third step: from and to across. */
+const STAIR = [5.2, 7.3];
+
+/** The colour of the ruins' stone at a point of them, `y` over the court. */
+const stoneAt = (out, x, y, z, ny) => oldStone(out, x, y, z, ny, y + 0.2);
+/** The same for a stem, whose colour is asked for with the whole of the way it faces. */
+const stoneStem = (out, x, y, z, normal) => stoneAt(out, x, y, z, normal[1]);
+/** And of what is never lit: the joints behind the blocks and the dark of a doorway. */
+const joint = out => out.copy(toneOf('#4a4638'));
+const night = out => out.copy(toneOf('#17150f'));
 
 export function* ruinsSlices(kit) {
   const { court } = kit.land;
@@ -44,74 +53,97 @@ export function* ruinsSlices(kit) {
       };
       const block = (x, z, halfX, halfZ) => obstacles.push({ ...out(x, z), halfX, halfZ, rotation });
       const random = createRandom(8209);
-      const stone = () => STONE[Math.floor(random() * STONE.length)];
-      const moss = () => MOSS[Math.floor(random() * MOSS.length)];
-
-      const parts = new PartsBuilder({ bevel: 0.12 });
-      yield* walls(parts, { random, stone, moss, floor, wall, court });
+      const craft = new Craft();
+      yield* walls(craft, { random, floor, wall, court });
       yield 'ruins';
-      yield* temple(parts, { random, stone, moss, floor });
+      yield* temple(craft, { random, floor });
       block(0, (TEMPLE.front + TEMPLE.back) / 2, TEMPLE.half, (TEMPLE.back - TEMPLE.front) / 2);
       yield 'ruins';
-      group.add(parts.mesh({ material: rockMaterial }));
-      yield 'ruins';
-      const face = new THREE.Mesh(yield* stoneFace(), rockMaterial);
-      face.position.set(0, 1.5, TEMPLE.front + 1.1);
-      face.rotation.y = Math.PI;
-      face.castShadow = face.receiveShadow = true;
-      group.add(face);
+      craft.take(
+        yield* stoneFace(),
+        new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 1.5, TEMPLE.front + 1.1),
+      );
       block(0, TEMPLE.front - 0.5, 4.7, 1.6);
       yield 'ruins';
-      group.add(pavement({ random, floor }));
+      pavement(craft, { random, floor });
+      const mesh = new THREE.Mesh(craft.geometry(), rockMaterial);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
     },
     { sight: 420 },
   );
 }
 
-/** A run of blocks from (ax, az) to (bx, bz), in courses, as high as `high(t)` has it along the way. */
-function run(parts, { random, stone, moss, floor }, [ax, az], [bx, bz], thick, high) {
+/**
+ * A wall of blocks from (ax, az) to (bx, bz), `thick` through, as high as `high(t)` has it along the way: a
+ * broad course at its foot, courses of uneven height over it, none of whose joints meet, and a coping
+ * where it still stands to its full height. Moss lies over the top of it and hangs down both sides.
+ */
+function run(craft, { random, floor }, [ax, az], [bx, bz], thick, high) {
   const length = Math.hypot(bx - ax, bz - az);
   const turn = Math.atan2(-(bz - az), bx - ax);
-  const COURSE = 0.95;
-  for (let row = 0; row < 5; row++) {
-    let at = row % 2 ? -0.4 : 0;
+  const across = [(bz - az) / length, 0, -(bx - ax) / length];
+  const spot = t => [lerp(ax, bx, t), lerp(az, bz, t)];
+  const courses = [0.66, 1.08, 0.94, 1.1, 0.42];
+  let under = -0.3;
+  courses.forEach((tall, row) => {
+    const deep = thick + [0.4, 0, 0, 0, 0.36][row];
+    let at = row % 2 ? -0.7 : 0;
     while (at < length - 0.3) {
-      const long = 1.9 + random() * 1.1;
+      const long = (row === 0 ? 1.9 : 1.3) + random() * 1.5;
       const [from, to] = [Math.max(0, at), Math.min(length, at + long)];
-      at += long + 0.04;
+      at += long;
       const t = (from + to) / 2 / length;
-      const [x, z] = [lerp(ax, bx, t), lerp(az, bz, t)];
-      const top = high(t) - row * COURSE;
-      if (top < COURSE * 0.45 || to - from < 0.35) continue;
-      const y = floor(x, z) - 0.3 + row * COURSE;
-      const slip = (random() - 0.5) * 0.12;
-      parts.box(to - from, COURSE - 0.05, thick + (random() - 0.5) * 0.14, stone(), {
-        x,
-        y: y + COURSE / 2,
-        z: z + slip,
-        ry: turn + (random() - 0.5) * 0.035,
-        rz: (random() - 0.5) * 0.02,
+      if (high(t) < under + tall * 0.6 || to - from < 0.35) continue;
+      const [x, z] = spot(t);
+      const y = floor(x, z) + under;
+      // Loose where nothing holds it down any more.
+      const bare = high(t) < under + tall + courses[Math.min(4, row + 1)] * 0.6;
+      const loose = bare && row > 1 ? 1 : 0.25;
+      const slip = (random() - 0.5) * 0.14 * (1 + loose);
+      const w = to - from - 0.03;
+      craft.block(
+        {
+          x: x + across[0] * slip,
+          y: y + tall / 2,
+          z: z + across[2] * slip,
+          ry: turn + (random() - 0.5) * 0.09 * loose,
+          rz: (random() - 0.5) * 0.07 * loose,
+        },
+        w,
+        tall - 0.025,
+        deep + (random() - 0.5) * 0.1,
+        stoneAt,
+        random,
+        { worn: bare ? 0.17 : 0.1, skip: ['-y'] },
+      );
+      if (!bare || random() < 0.2) continue;
+      const share = 0.5 / length;
+      const [start, end] = [spot(from / length + share * 0.4), spot(to / length - share * 0.4)];
+      const top = y + tall - 0.02;
+      const face = random() < 0.5 ? 1 : -1;
+      const edge = ([px, pz]) => [px + across[0] * (deep / 2) * face, top, pz + across[2] * (deep / 2) * face];
+      craft.drape(edge(start), edge(end), [across[0] * face, 0, across[2] * face], {
+        back: deep * 0.94,
+        hang: 0.3 + random() * 0.6,
+        far: 0.25 + random() * 0.6,
+        random,
       });
-      // Moss lies along whatever block has nothing on it.
-      if (top < COURSE * 1.45 && random() < 0.86) {
-        parts.box((to - from) * (0.75 + random() * 0.3), 0.2, thick * (0.95 + random() * 0.25), moss(), {
-          x,
-          y: y + COURSE + 0.02,
-          z: z + slip,
-          ry: turn,
-        });
-      }
+      if (random() < 0.24) craft.fern([x, top, z], 0.6 + random() * 0.5, random, { count: 6, pairs: 4 });
+      else if (random() < 0.3 && under > 1)
+        craft.creeper(edge(start), edge(end), [across[0] * face, 0, across[2] * face], { hang: under + 0.4, random });
     }
-  }
+    under += tall;
+  });
 }
 
 /** The walls round the court, with a gate at either end of it, a breach across from the temple, and the pillars at the gates. */
-function* walls(parts, look) {
-  const { random, stone, moss, floor, wall, court } = look;
+function* walls(craft, look) {
+  const { random, floor, wall, court } = look;
   const { halfAlong, halfAcross } = court;
-  const broken = seed => t => 1 + 2.7 * smoothstep(valueNoise(t * 5 + seed, seed, 8219), 0.2, 0.75);
+  const broken = seed => t => 0.9 + 3.4 * smoothstep(valueNoise(t * 5 + seed, seed, 8219), 0.2, 0.7);
   const lay = (a, b, seed) => {
-    run(parts, look, a, b, 1.25, broken(seed));
+    run(craft, look, a, b, 1.25, broken(seed));
     wall(...a, ...b, 0.75);
   };
   const [w, d] = [halfAlong, halfAcross];
@@ -130,16 +162,50 @@ function* walls(parts, look) {
     for (const side of [-1, 1]) {
       const [x, z] = [end * w, side * (GATE / 2 + 0.75)];
       const y = floor(x, z) - 0.3;
-      const tall = k === 2 ? 2.4 : 4.6;
-      parts.box(2, 0.7, 2, stone(), { x, y: y + 0.35, z });
-      for (let h = 0; h < tall; h += 1.15)
-        parts.box(1.5, 1.1, 1.5, stone(), { x, y: y + 1.25 + h, z, ry: (random() - 0.5) * 0.06 });
-      const top = y + 0.7 + Math.ceil(tall / 1.15) * 1.15;
-      if (k !== 2) {
-        parts.box(1.95, 0.45, 1.95, stone(), { x, y: top + 0.2, z });
-        cat(parts, x, top + 0.4, z, end * (Math.PI / 2), stone());
+      const whole = k !== 2;
+      craft.block({ x, y: y + 0.32, z }, 2.05, 0.64, 2.05, stoneAt, random, { worn: 0.12, skip: ['-y'] });
+      craft.block({ x, y: y + 0.8, z }, 1.72, 0.34, 1.72, stoneAt, random, { worn: 0.12, skip: ['-y'] });
+      let top = y + 0.96;
+      for (const tall of whole ? [1.3, 1.02, 1.34, 1.02] : [1.05, 0.95]) {
+        craft.block(
+          { x, y: top + tall / 2, z, ry: (random() - 0.5) * 0.07 },
+          1.42,
+          tall - 0.03,
+          1.42,
+          stoneAt,
+          random,
+          {
+            worn: 0.13,
+          },
+        );
+        top += tall;
       }
-      parts.box(1.4, 0.16, 1.5, moss(), { x: x + 0.12, y: top + (k === 2 ? 0.05 : 0.47), z: z + 0.1 });
+      const drape = (half, high, hang) => {
+        for (const [ox, oz] of [
+          [-end, 0],
+          [0, -side],
+        ]) {
+          const at = by => [x + ox * half + Math.abs(oz) * by * half, high, z + oz * half + Math.abs(ox) * by * half];
+          craft.drape(at(-0.85), at(0.8), [ox, 0, oz], { back: 0.7, hang: hang * (0.7 + random() * 0.6), random });
+        }
+      };
+      if (whole) {
+        craft.block({ x, y: top + 0.14, z }, 1.72, 0.28, 1.72, stoneAt, random, { worn: 0.1 });
+        craft.block({ x, y: top + 0.44, z }, 2.08, 0.36, 2.08, stoneAt, random, { worn: 0.12 });
+        drape(1.04, top + 0.6, 0.7);
+        cat(craft, x, top + 0.6, z, end * (Math.PI / 2));
+        if (k)
+          craft.creeper([x - end * 0.8, top + 0.1, z - 0.7], [x - end * 0.8, top + 0.1, z + 0.7], [-end, 0, 0], {
+            hang: 3.4,
+            random,
+          });
+      } else {
+        craft.block({ x: x + 0.1, y: top + 0.3, z, rz: 0.13, ry: 0.2 }, 1.36, 0.75, 1.4, stoneAt, random, {
+          worn: 0.3,
+        });
+        drape(0.72, top + 0.62, 0.8);
+        craft.fern([x, top + 0.62, z], 1, random, { count: 8 });
+      }
       wall(x, z, x, z + side * 0.1, 1);
       k++;
     }
@@ -147,116 +213,318 @@ function* walls(parts, look) {
   // What has come down off them, lying up against the foot of the wall.
   for (let i = 0; i < 9; i++) {
     const [x, z] = [lerp(-w + 3, BREACH[0] - 2, random()), -d + 1.1 + random() * 0.5];
-    parts.box(0.8 + random() * 0.6, 0.7, 0.8, stone(), {
-      x,
-      y: floor(x, z) + 0.2,
-      z,
-      ry: random() * 3,
-      rx: (random() - 0.5) * 0.5,
-    });
+    const size = 0.8 + random() * 0.6;
+    const y = floor(x, z) + 0.2;
+    craft.block(
+      { x, y, z, ry: random() * 3, rx: (random() - 0.5) * 0.7, rz: (random() - 0.5) * 0.5 },
+      size,
+      0.72,
+      0.85,
+      stoneAt,
+      random,
+      { worn: 0.17 },
+    );
+    if (i % 2) craft.fern([x + 0.5, y - 0.25, z + 0.4], 0.8, random, { count: 6, pairs: 4 });
   }
 }
 
-/** A cat sitting bolt upright, cut from a few blocks and worn smooth, looking the way `turn` says. */
-function cat(parts, x, y, z, turn, color) {
+/** A cat sitting bolt upright, cut from one block and worn round by the rain, looking the way `turn` says. */
+function cat(craft, x, y, z, turn) {
   const at = localFrame(x, z, turn);
-  const put = (w, h, d, lx, ly, lz, rx = 0) => {
+  const spot = (lx, ly, lz) => {
     const p = at(lx, lz);
-    parts.box(w, h, d, color, { x: p.x, y: y + ly, z: p.z, ry: turn, rx });
+    return [p.x, y + ly, p.z];
   };
-  put(0.9, 0.7, 1.15, 0, 0.35, -0.05);
-  put(0.7, 1.1, 0.62, 0, 0.95, 0.12, -0.2);
-  put(0.72, 0.62, 0.66, 0, 1.72, 0.3);
-  put(0.4, 0.3, 0.3, 0, 1.6, 0.68);
-  put(0.2, 0.26, 0.16, -0.25, 2.1, 0.22);
-  put(0.2, 0.26, 0.16, 0.25, 2.1, 0.22);
-  put(0.24, 0.8, 0.26, -0.22, 0.45, 0.5);
-  put(0.24, 0.8, 0.26, 0.22, 0.45, 0.5);
+  const lump = (place, radii, rx = 0, detail = 1) =>
+    craft.egg(spot(...place), radii, stoneAt, { turn: [rx, turn, 0], detail });
+  // The block it was cut from, its haunches, its back and its chest.
+  craft.block({ x, y: y + 0.12, z, ry: turn }, 1.05, 0.26, 1.45, stoneAt, createRandom(8263), {
+    worn: 0.09,
+    skip: ['-y'],
+  });
+  lump([0, 0.68, -0.28], [0.46, 0.46, 0.44]);
+  lump([0, 0.98, -0.02], [0.37, 0.62, 0.36], -0.28, 2);
+  for (const side of [-1, 1]) {
+    lump([side * 0.34, 0.5, -0.14], [0.2, 0.3, 0.38]);
+    const leg = [
+      [0.95, 0.26, 0.16],
+      [0.6, 0.38, 0.13],
+      [0.3, 0.44, 0.13],
+    ].map(([ly, lz, r]) => [...spot(side * 0.19, ly, lz), r]);
+    craft.tube(leg, 6, stoneStem);
+    lump([side * 0.19, 0.3, 0.54], [0.14, 0.09, 0.19]);
+    // Its ears, up and a little out.
+    craft.tube(
+      [
+        [...spot(side * 0.22, 1.98, 0.14), 0.14],
+        [...spot(side * 0.28, 2.32, 0.12), 0.02],
+      ],
+      4,
+      stoneStem,
+      { squash: 0.6 },
+    );
+  }
+  lump([0, 1.72, 0.18], [0.41, 0.36, 0.38], 0, 2);
+  lump([0, 1.6, 0.5], [0.22, 0.16, 0.18]);
 }
 
-/** The temple: broad steps going up on either side of the face, a dark doorway at the top and a tree grown over it all. */
-function* temple(parts, { random, stone, moss, floor }) {
-  const TIERS = 5;
-  const TALL = 2.15;
+/**
+ * The temple: five steps, each on a broad foot and under a cornice that stands out, with stairs cut into them on
+ * either side of the face, a shrine with a dark doorway on the top one, and a tree grown over it all.
+ */
+function* temple(craft, { random, floor }) {
   const y0 = floor(0, TEMPLE.front) - 0.5;
+  const frontAt = k => TEMPLE.front + k * DEEP;
+  const out = { front: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0] };
   for (let k = 0; k < TIERS; k++) {
     const half = TEMPLE.half - k * 2.1;
-    const [front, back] = [TEMPLE.front + k * 1.9, TEMPLE.back - k * 1.6];
+    const [front, back] = [frontAt(k), TEMPLE.back - k * 1.6];
     const y = y0 + k * TALL;
-    // A core, dark in the joints, with a face of blocks round its front and sides.
-    parts.box(half * 2 - 0.5, TALL, back - front - 0.5, '#5d5a4c', { x: 0, y: y + TALL / 2, z: (front + back) / 2 });
-    const rows = 2;
-    for (let row = 0; row < rows; row++) {
-      const h = TALL / rows;
-      const lay = (ax, az, bx, bz, turn) => {
+    // Behind the blocks, dark in the joints, and open where the stairs go through.
+    const stairs = k < 3;
+    const spans = stairs
+      ? [
+          [-half + 0.3, -STAIR[1]],
+          [-STAIR[0], STAIR[0]],
+          [STAIR[1], half - 0.3],
+        ]
+      : [[-half + 0.3, half - 0.3]];
+    for (const [from, to] of spans)
+      craft.block(
+        { x: (from + to) / 2, y: y + TALL / 2, z: (front + back) / 2 + 0.1 },
+        to - from,
+        TALL - 0.06,
+        back - front - 0.5,
+        k < TIERS - 1 ? joint : stoneAt,
+        random,
+        { worn: 0.02, skip: ['-y', '+z'] },
+      );
+    // The terrace over it, paved.
+    if (k < TIERS)
+      craft.block(
+        { x: 0, y: y + TALL - 0.07, z: (front + back) / 2 + 0.5 },
+        stairs ? STAIR[0] * 2 : half * 2 - 1,
+        0.12,
+        back - front - 1.2,
+        stoneAt,
+        random,
+        { worn: 0.02, skip: ['-y', '-z', '+z', '-x', '+x'] },
+      );
+    const rows = [
+      { from: 0, tall: 0.5, deep: 1.12, stands: 0.16, long: 1.7 },
+      { from: 0.5, tall: 1.12, deep: 0.9, stands: 0, long: 1.6 },
+      { from: 1.62, tall: 0.53, deep: 1.2, stands: 0.24, long: 1.9 },
+    ];
+    rows.forEach(({ from: low, tall, deep, stands, long: usual }, row) => {
+      const lay = (ax, az, bx, bz, turn, [ox, , oz]) => {
         const length = Math.hypot(bx - ax, bz - az);
-        for (let at = row * 0.8 - 0.8; at < length - 0.2; ) {
-          const long = 1.8 + random() * 1.2;
+        for (let at = row % 2 ? -0.6 : 0; at < length - 0.2; ) {
+          const long = usual * (0.75 + random() * 0.7);
           const [from, to] = [Math.max(0, at), Math.min(length, at + long)];
-          at += long + 0.05;
-          if (to - from < 0.3 || random() < 0.035) continue;
+          at += long;
+          // Here and there one has dropped out.
+          if (to - from < 0.3 || (row && random() < 0.045)) continue;
           const t = (from + to) / 2 / length;
-          parts.box(to - from, h - 0.05, 0.9, stone(), {
-            x: lerp(ax, bx, t),
-            y: y + (row + 0.5) * h,
-            z: lerp(az, bz, t),
-            ry: turn + (random() - 0.5) * 0.02,
-          });
+          const [x, z] = [lerp(ax, bx, t), lerp(az, bz, t)];
+          const slip = (random() - 0.5) * 0.08 + stands + 0.45 - deep / 2;
+          craft.block(
+            { x: x + ox * slip, y: y + low + tall / 2, z: z + oz * slip, ry: turn + (random() - 0.5) * 0.03 },
+            to - from - 0.03,
+            tall - 0.025,
+            deep,
+            stoneAt,
+            random,
+            { worn: row === 2 ? 0.14 : 0.1, skip: ['-y', '+z'].slice(row === 2 ? 1 : 0, turn ? 1 : 2) },
+          );
         }
       };
-      lay(-half, front, half, front, 0);
-      lay(-half, front + 0.4, -half, back, Math.PI / 2);
-      lay(half, front + 0.4, half, back, Math.PI / 2);
-    }
+      const edge = front + 0.45;
+      if (stairs) {
+        lay(-half, edge, -STAIR[1], edge, 0, out.front);
+        lay(-STAIR[0], edge, STAIR[0], edge, 0, out.front);
+        lay(STAIR[1], edge, half, edge, 0, out.front);
+      } else lay(-half, edge, half, edge, 0, out.front);
+      lay(-half + 0.45, front + 0.5, -half + 0.45, back, Math.PI / 2, out.left);
+      lay(half - 0.45, front + 0.5, half - 0.45, back, Math.PI / 2, out.right);
+    });
     yield 'ruins';
-    // Moss in cushions along the edge of every step.
-    for (let x = -half; x < half; x += 1.5 + random() * 1.6) {
-      if (random() < 0.25) continue;
-      parts.box(1.2 + random() * 1.4, 0.24, 0.9 + random() * 0.9, moss(), {
-        x,
-        y: y + TALL + 0.03,
-        z: front + 0.4 + random() * 0.5,
-        ry: (random() - 0.5) * 0.3,
-      });
+    // Moss over the edge of every step, and ferns and creepers where there is more of it.
+    const top = y + TALL - 0.02;
+    for (let x = -half; x < half - 0.6; ) {
+      const long = 0.9 + random() * 2.2;
+      const to = Math.min(half, x + long);
+      const middle = Math.abs((x + to) / 2);
+      const open = stairs && middle > STAIR[0] - 0.5 && middle < STAIR[1] + 0.5;
+      if (!open && random() < 0.7) {
+        const [from, end] = [x, to].map(at => [at, top, front - 0.24]);
+        craft.drape(from, end, out.front, {
+          back: 0.9 + random() * 0.8,
+          hang: 0.35 + random() * 0.75,
+          random,
+          thick: 0.13,
+        });
+        if (random() < 0.4)
+          craft.fern([middle * Math.sign(x + to), top, front + 0.3], 0.8 + random() * 0.6, random, {
+            count: 7,
+            pairs: 4,
+            lean: [0, -0.5],
+          });
+        if (random() < 0.34) craft.creeper(from, end, out.front, { hang: 1.9, random, size: 0.27, every: 0.38 });
+      }
+      x = to + random() * 0.5;
     }
+    for (const side of [-1, 1])
+      for (let z = front; z < back - 3; z += 2.4 + random() * 2.5)
+        craft.drape([side * (half + 0.24), top, z], [side * (half + 0.24), top, z + 1.4 + random()], [side, 0, 0], {
+          back: 1,
+          hang: 0.4 + random() * 0.7,
+          random,
+        });
   }
-  // The block the face stands on.
+  // The stairs, worn hollow, each tread running back under the next.
+  const count = 18;
+  for (const side of [-1, 1])
+    for (let i = 0; i < count; i++) {
+      const rise = (TALL * 3) / count;
+      const middle = ((STAIR[0] + STAIR[1]) / 2) * side;
+      if (random() < 0.06) continue;
+      const z = TEMPLE.front - 0.15 + ((i * rise) / TALL) * DEEP;
+      craft.block(
+        { x: middle + (random() - 0.5) * 0.06, y: y0 + (i + 0.5) * rise, z: z + 0.7, ry: (random() - 0.5) * 0.03 },
+        STAIR[1] - STAIR[0] - 0.06,
+        rise,
+        1.4,
+        stoneAt,
+        random,
+        { worn: 0.1, skip: ['-y', '+z', '-x', '+x'] },
+      );
+      if (i % 5 === 2)
+        craft.drape(
+          [middle - 0.9, y0 + (i + 1) * rise, z],
+          [middle + random() * 0.8, y0 + (i + 1) * rise, z],
+          out.front,
+          { back: 0.35, hang: 0.25, random },
+        );
+    }
+  // The blocks the face stands on.
   for (const [x, long] of [
     [-3.2, 2.9],
-    [-0.1, 3.1],
+    [-0.15, 3.15],
     [3.1, 3],
   ])
-    parts.box(long, 1.35, 3, stone(), { x, y: y0 + 0.95, z: TEMPLE.front - 0.5 });
+    craft.block({ x, y: y0 + 0.95, z: TEMPLE.front - 0.5 }, long, 1.35, 3, stoneAt, random, {
+      worn: 0.16,
+      skip: ['-y'],
+    });
+  yield 'ruins';
+
   // The shrine on the top step, with a doorway into the dark.
   const top = y0 + TIERS * TALL;
-  const z = TEMPLE.front + TIERS * 1.9 + 1.6;
-  parts.box(5.6, 3, 4, '#837f6e', { x: 0, y: top + 1.5, z: z + 0.6 });
-  parts.box(1.7, 2.1, 0.3, DARK, { x: 0, y: top + 1.05, z: z - 1.42 });
-  for (const side of [-1, 1]) parts.box(0.6, 2.3, 0.5, stone(), { x: side * 1.2, y: top + 1.15, z: z - 1.5 });
-  parts.box(3.4, 0.6, 0.6, stone(), { x: 0, y: top + 2.55, z: z - 1.5 });
-  parts.box(6.4, 0.5, 4.8, stone(), { x: 0, y: top + 3.2, z: z + 0.6 });
-  parts.box(5.6, 0.3, 4.2, moss(), { x: 0.2, y: top + 3.55, z: z + 0.7 });
-  // The roots of the tree on it, down over the steps to the ground.
-  const bark = ['#8d7f69', '#7d705c'];
-  for (const [side, spread, reach] of [
-    [-1, 2.6, 5],
-    [-1, 5.2, 4],
-    [1, 3.4, 5],
-    [1, 6, 4],
-    [1, 8.2, 3],
+  const z = TEMPLE.front + TIERS * DEEP + 1.6;
+  craft.block({ x: 0, y: top + 1.5, z: z + 0.9 }, 5.1, 3, 3.6, joint, random, { worn: 0.05, skip: ['-y'] });
+  for (const side of [-1, 1]) {
+    for (let row = 0; row < 4; row++) {
+      const long = 1.55 + (row % 2) * 0.22;
+      craft.block(
+        { x: side * (2.8 - long / 2), y: top + row * 0.72 + 0.36, z: z - 0.9 },
+        long,
+        0.7,
+        0.8,
+        stoneAt,
+        random,
+        { skip: ['-y'] },
+      );
+      for (const back of [0.4, 2])
+        craft.block(
+          { x: side * 2.6, y: top + row * 0.72 + 0.36, z: z + back + (row % 2) * 0.2 },
+          0.8,
+          0.7,
+          1.55,
+          stoneAt,
+          random,
+          { skip: ['-y'] },
+        );
+    }
+    craft.block({ x: side * 1.15, y: top + 1.1, z: z - 1.45 }, 0.5, 2.2, 0.55, stoneAt, random, {
+      worn: 0.1,
+      skip: ['-y'],
+    });
+  }
+  craft.block({ x: 0, y: top + 1.05, z: z - 1.02 }, 1.9, 2.1, 0.2, night, random, { worn: 0.02 });
+  craft.block({ x: 0, y: top + 2.45, z: z - 1.4 }, 3.2, 0.5, 0.75, stoneAt, random, { worn: 0.12 });
+  craft.block({ x: 0, y: top + 3.05, z: z + 0.6 }, 6.4, 0.42, 4.7, stoneAt, random, { worn: 0.14 });
+  craft.block({ x: 0.1, y: top + 3.45, z: z + 0.7 }, 5.2, 0.42, 3.7, stoneAt, random, { worn: 0.16 });
+  for (let x = -3.2; x < 2.4; x += 1.7)
+    craft.drape([x, top + 3.26, z - 1.75], [x + 1.4 + random(), top + 3.26, z - 1.75], out.front, {
+      back: 0.8,
+      hang: 0.6 + random() * 0.6,
+      random,
+    });
+  yield 'ruins';
+  roots(craft, { random, y0, top, z });
+}
+
+/** The roots of the tree on the temple, poured down over its steps and into the ground, dividing as they go. */
+function roots(craft, { random, y0, top, z }) {
+  const bark = (out, x, y, pz, normal, i, turn) => {
+    const ridge = Math.abs(Math.sin(turn * Math.PI * 4 + i * 0.35));
+    out.copy(toneOf('#a2927a')).lerp(toneOf('#6f6250'), ridge * 0.35 + valueNoise(x * 2, y * 1.4, 8269) * 0.4);
+    return out.lerp(toneOf('#6d8a3c'), smoothstep(normal[1], 0.55, 0.95) * 0.75);
+  };
+  const lay = (points, thick, thin, sides = 7) => {
+    const path = new THREE.CatmullRomCurve3(
+      points.map(p => new THREE.Vector3(...p)),
+      false,
+      'centripetal',
+    );
+    const steps = points.length * 3;
+    const along = Array.from({ length: steps + 1 }, (_, i) => {
+      const t = i / steps;
+      return [
+        ...path.getPoint(t).toArray(),
+        lerp(thick, thin, t ** 0.8) * (0.86 + valueNoise(i * 0.8, thick * 40, 8273) * 0.3),
+      ];
+    });
+    craft.tube(along, sides, bark, { swell: (i, turn) => 0.13 * Math.sin(turn * Math.PI * 6 + i * 0.4) });
+  };
+  for (const [side, spread, reach, thick] of [
+    [-1, 1.7, 5, 0.46],
+    [-1, 3.6, 5, 0.36],
+    [-1, 6.4, 4, 0.42],
+    [1, 2.2, 5, 0.4],
+    [1, 4.9, 5, 0.5],
+    [1, 7.4, 4, 0.36],
+    [1, 9.6, 5, 0.3],
   ]) {
-    let from = { x: side * 0.8 + 1.5, y: top + 3.8, z: z + 0.4 };
+    const points = [
+      [1.5 + side * 0.3, top + 4.1, z + 1.4],
+      [1.5 + side * (0.8 + spread * 0.12), top + 3.75, z - 0.6],
+      [1.5 + side * (1 + spread * 0.18), top + 3.3, z - 2],
+      [1.5 + side * (1.2 + spread * 0.2), top + 1.4, z - 1.95],
+      [1.5 + side * (1.3 + spread * 0.24), top + 0.25, z - 2.2],
+    ];
+    const splits = [];
     for (let k = TIERS; k > TIERS - reach; k--) {
       const t = (TIERS - k + 1) / reach;
-      const x = 1.5 + side * lerp(1.8, spread + 1.4, t) + (random() - 0.5) * 0.7;
-      const edge = TEMPLE.front + (k - 1) * 1.9 - 0.35;
+      const x = 1.5 + side * lerp(1.4, spread + 1.2, t ** 0.9) + (random() - 0.5) * 0.9;
+      const edge = TEMPLE.front + (k - 1) * DEEP - 0.3;
       const high = y0 + k * TALL;
-      const thick = lerp(0.62, 0.34, t);
-      const over = { x, y: high + 0.2, z: edge };
-      parts.beam(from, over, thick, bark[k % 2]);
-      from = { x: x + (random() - 0.5) * 0.4, y: high - TALL + 0.15, z: edge - 0.15 };
-      parts.beam(over, from, thick * 0.92, bark[k % 2]);
+      points.push([x - side * 0.3, high + 0.12, edge + 0.9], [x, high - 0.02, edge - 0.05]);
+      points.push(
+        [x + (random() - 0.5) * 0.3, high - TALL * 0.5, edge - 0.08],
+        [x + side * 0.12, high - TALL + 0.3, edge - 0.12],
+      );
+      splits.push([
+        [x, high + 0.02, edge + 0.3],
+        [x - side * 0.5, high - 0.1, edge - 0.03],
+        [x - side * (0.7 + random() * 0.6), high - TALL * 0.6, edge],
+        [x - side * (0.8 + random() * 0.9), high - TALL + 0.05, edge - 0.15],
+      ]);
     }
+    const last = points.at(-1);
+    points.push([last[0], last[1] - 0.8, last[2] - 0.25]);
+    lay(points, thick, thick * 0.55);
+    for (const split of splits.slice(1)) if (random() < 0.7) lay(split, thick * 0.42, 0.07, 5);
   }
 }
 
@@ -264,52 +532,77 @@ function* temple(parts, { random, stone, moss, floor }) {
 export function templeTree(land) {
   const { court } = land;
   const { x, z } = localFrame(court.x, court.z, Math.atan2(-court.dz, court.dx))(1.5, TEMPLE.front + 11.6);
-  return { x, z, y: terrainHeight(court.x, court.z) - 0.5 + 5 * 2.15 + 3.1 };
+  return { x, z, y: terrainHeight(court.x, court.z) - 0.5 + TIERS * TALL + 3.1 };
 }
 
-/** The court's floor, but for the way through it: flagstones, a good few of them gone. */
-function pavement({ random, floor }) {
-  const positions = [];
-  const colors = [];
-  const color = new THREE.Color();
-  for (let x = -21.5; x < 22; x += 2.3) {
-    for (let z = -18.5; z < TEMPLE.front - 1; z += 2.3) {
+/** The court's floor, but for the way through it: flagstones of all shapes, worn round at their edges and a good few of them gone. */
+function pavement(craft, { random, floor }) {
+  const STEP = 1.75;
+  const corner = (i, j) => {
+    const [x, z] = [i * STEP, j * STEP];
+    return [
+      x + (valueNoise(i * 7.3, j * 3.1, 8231) - 0.5) * 1.05,
+      z + (valueNoise(i * 3.7, j * 5.9, 8233) - 0.5) * 1.05,
+    ];
+  };
+  for (let i = -13; i < 13; i++) {
+    for (let j = -11; j < 7; j++) {
+      const [x, z] = [(i + 0.5) * STEP, (j + 0.5) * STEP];
       const patch = valueNoise(x / 6 + 3, z / 6, 8231);
-      if (Math.abs(z) < 3.2 || patch > 0.62 || random() < 0.12) continue;
-      const [half, turn] = [0.95 + random() * 0.18, (random() - 0.5) * 0.12];
-      const [px, pz] = [x + (random() - 0.5) * 0.3, z + (random() - 0.5) * 0.3];
-      const corners = [
-        [-1, -1],
-        [-1, 1],
-        [1, 1],
-        [1, -1],
-      ].map(([a, b]) => {
-        const [cx, cz] = [
-          px + (a * Math.cos(turn) + b * Math.sin(turn)) * half,
-          pz + (b * Math.cos(turn) - a * Math.sin(turn)) * half,
-        ];
-        return [cx, floor(cx, cz) + 0.045, cz];
-      });
-      color.set(STONE[Math.floor(random() * 4)]).lerp(new THREE.Color(MOSS[0]), clamp(patch * 1.1, 0, 0.6));
-      for (const k of [0, 1, 2, 0, 2, 3]) {
-        positions.push(...corners[k]);
-        colors.push(color.r * 0.86, color.g * 0.86, color.b * 0.86);
+      if (
+        Math.abs(x) > 22.4 ||
+        Math.abs(z) < 3.7 ||
+        z > TEMPLE.front - 2.6 ||
+        z < -19.4 ||
+        patch + smoothstep(Math.abs(x), 12, 24) * 0.1 > 0.56 ||
+        random() < 0.2
+      )
+        continue;
+      const ring = [corner(i, j), corner(i, j + 1), corner(i + 1, j + 1), corner(i + 1, j)];
+      const middle = [0, 1].map(k => (ring[0][k] + ring[1][k] + ring[2][k] + ring[3][k]) / 4);
+      const [lift, tilt, lean] = [0.05 + random() * 0.05, (random() - 0.5) * 0.04, (random() - 0.5) * 0.04];
+      const tone = 0.74 + random() * 0.2;
+      const point = (k, inset, high) => {
+        const [px, pz] = [0, 1].map(c => lerp(ring[k % 4][c], middle[c], inset));
+        const y = floor(px, pz) + high + (px - middle[0]) * tilt + (pz - middle[1]) * lean;
+        const own = oldStone(new THREE.Color(), px * 1.3, y, pz, 0.2, 2, { moss: 1.1, seed: 11 }).multiplyScalar(tone);
+        // Moss comes in from the joints.
+        own.lerp(toneOf('#6f8a3e'), clamp((high < 0.02 ? 0.8 : 0.16) + smoothstep(patch, 0.4, 0.6) * 0.4, 0, 0.9));
+        const [ox, oz] = [px - middle[0], pz - middle[1]];
+        const flat = high < 0.02 ? 1.1 : 0.12;
+        const long = Math.hypot(ox * flat, 1, oz * flat);
+        return { at: [px, y, pz], out: [(ox * flat) / long, 1 / long, (oz * flat) / long], tone: own };
+      };
+      const [top, foot] = [0, 1, 2, 3].reduce(
+        ([a, b], k) => [
+          [...a, point(k, 0.13 + ((((k * 7 + i * 3 + j * 5) % 4) + 4) % 4) * 0.04, lift)],
+          [...b, point(k, 0.05, -0.02)],
+        ],
+        [[], []],
+      );
+      craft.corners(top[0], top[1], top[2]);
+      craft.corners(top[0], top[2], top[3]);
+      for (let k = 0; k < 4; k++) {
+        const n = (k + 1) % 4;
+        craft.corners(top[k], foot[k], top[n]);
+        craft.corners(top[n], foot[k], foot[n]);
       }
+      if (random() < 0.07)
+        craft.fern([ring[0][0], floor(...ring[0]), ring[0][1]], 0.4 + random() * 0.3, random, { count: 6, pairs: 3 });
     }
   }
-  const mesh = new THREE.Mesh(triangleGeometry(positions, colors), rockMaterial);
-  mesh.receiveShadow = true;
-  return mesh;
 }
 
 /**
  * The stone face, 8 m wide and 9 m high, looking along +z: closed eyes under a broad brow, a flat
  * nose and a wide mouth at rest, a band of beads over its forehead and long ears, cut as a sheet that
- * stands out as far as each of them does.
+ * stands out as far as each of them does. It was cut from a wall of blocks, whose joints run through it.
  */
 function* stoneFace() {
-  const COLUMNS = 32;
-  const ROWS = 40;
+  const COLUMNS = 44;
+  const ROWS = 54;
+  /** A block of it is this many rows high and columns wide. */
+  const [TALL_ROWS, WIDE_COLUMNS] = [13, 17];
   const [WIDE, HIGH] = [8.2, 9.4];
   const bump = (x, y, cx, cy, rx, ry) => Math.exp(-(((x - cx) / rx) ** 2) - ((y - cy) / ry) ** 2);
   const ridge = (d, w) => Math.exp(-((d / w) ** 2));
@@ -359,14 +652,20 @@ function* stoneFace() {
       0.7 * ridge(y - 6.5, 0.1),
     );
   };
+  const joints = new Set();
   const grid = [];
   for (let j = 0; j <= ROWS; j++) {
     grid.push(
       Array.from({ length: COLUMNS + 1 }, (_, i) => {
         const [x, y] = [(i / COLUMNS - 0.5) * WIDE, (j / ROWS) * HIGH];
         const rim = i === 0 || i === COLUMNS || j === ROWS;
+        const course = Math.floor(j / TALL_ROWS);
+        const cut = j % TALL_ROWS === 0 || (i + (course % 2) * 8) % WIDE_COLUMNS === 0;
+        const block = Math.floor((i + (course % 2) * 8) / WIDE_COLUMNS);
+        const slip = (valueNoise(block * 3.1 + 0.5, course * 5.3 + 0.5, 8239) - 0.5) * 0.1 - (cut ? 0.06 : 0);
+        joints.add(cut && !rim ? `${i} ${j}` : '');
         const worn = (valueNoise(x * 1.7 + 5, y * 1.7, 8237) - 0.5) * 0.16;
-        return [x, y - 0.8, rim ? -1.5 : depth(x, y) + worn];
+        return [x, y - 0.8, rim ? -1.5 : depth(x, y) + worn + slip];
       }),
     );
     if (j % 8 === 0) yield 'face';
@@ -374,25 +673,26 @@ function* stoneFace() {
   const positions = [];
   const colors = [];
   const color = new THREE.Color();
-  const [stone, shade, moss] = [new THREE.Color('#99937e'), new THREE.Color('#59564a'), new THREE.Color(MOSS[0])];
+  const [shade, moss] = [toneOf('#5a5342'), toneOf('#728e3e')];
   const [e, f] = [new THREE.Vector3(), new THREE.Vector3()];
   const triangle = (a, b, c) => {
     e.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     f.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
     e.cross(f).normalize();
-    const [x, y, z] = [0, 1, 2].map(k => (a[k] + b[k] + c[k]) / 3);
-    // Darker the deeper it is cut, streaked where the rain runs down, and moss on whatever faces up.
-    const high = y + 0.8;
-    const around = (depth(x + 0.5, high) + depth(x - 0.5, high) + depth(x, high + 0.5) + depth(x, high - 0.5)) / 4;
-    const cut = clamp((around - z) * 1.7, 0, 0.75);
-    const streak = smoothstep(valueNoise(x * 2.2, y * 0.28, 8243), 0.55, 0.8) * 0.4;
-    color.copy(stone).multiplyScalar(0.9 + valueNoise(x * 1.3, y * 1.3, 8249) * 0.2);
-    color.lerp(shade, Math.max(cut, streak, cutLine(x, high) * 0.95));
-    const grown =
-      smoothstep(e.y, 0.3, 0.75) * 0.85 + smoothstep(valueNoise(x * 0.8 + 7, y * 0.6, 8251), 0.6, 0.78) * 0.5;
-    color.lerp(moss, clamp(grown, 0, 0.9));
+    for (const [x, y, z] of [a, b, c]) {
+      // Darker the deeper it is cut, streaked where the rain runs down, and moss on whatever faces up.
+      const high = y + 0.8;
+      const around = (depth(x + 0.5, high) + depth(x - 0.5, high) + depth(x, high + 0.5) + depth(x, high - 0.5)) / 4;
+      const cut = clamp((around - z) * 1.5, 0, 0.7);
+      oldStone(color, x * 1.2, y, 3, 0, high + 1.2, { moss: 0.25, seed: 31 });
+      const joint = joints.has(`${Math.round((x / WIDE + 0.5) * COLUMNS)} ${Math.round((high / HIGH) * ROWS)}`);
+      color.lerp(shade, Math.max(cut, cutLine(x, high) * 0.95, joint ? 0.4 : 0));
+      const patch = valueNoise(x * 0.9 + 7, y * 0.8, 8251);
+      const grown = smoothstep(e.y + patch * 0.5, 0.95, 1.2) * 0.8 + smoothstep(high + patch * 1.6, 9, 9.9) * 0.85;
+      color.lerp(moss, clamp(grown, 0, 0.9));
+      colors.push(color.r, color.g, color.b);
+    }
     positions.push(...a, ...b, ...c);
-    for (let k = 0; k < 3; k++) colors.push(color.r, color.g, color.b);
   };
   for (let j = 0; j < ROWS; j++) {
     for (let i = 0; i < COLUMNS; i++) {

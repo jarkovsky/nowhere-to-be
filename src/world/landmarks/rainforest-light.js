@@ -86,7 +86,7 @@ function shafts(group, land) {
   group.add(mesh);
   return {
     update(dt, night) {
-      const clear = 1 - smoothstep(haze.density, 0.0013, 0.0024);
+      const clear = 1 - smoothstep(haze.density, 0.0031, 0.0042);
       material.opacity = 0.2 * clear * (1 - smoothstep(night, 0.02, 0.3));
       mesh.visible = material.opacity > 0.004;
     },
@@ -137,7 +137,7 @@ function mist(group, land) {
   const dark = new THREE.Color('#47566c');
   return {
     update(dt, night) {
-      const damp = smoothstep(haze.density, 0.0013, 0.003);
+      const damp = smoothstep(haze.density, 0.0031, 0.0055);
       material.color.lerpColors(day, dark, smoothstep(night, 0, 0.8));
       material.opacity = lerp(0.2, 0.36, Math.max(damp, smoothstep(night, 0.05, 0.5) * 0.7));
       set(haze.eye);

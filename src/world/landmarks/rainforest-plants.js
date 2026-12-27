@@ -1,738 +1,1059 @@
-// What grows in the rainforest, as geometry: tall trees with their crowns held flat over the rest and
-// lianas hanging from them, giants on buttress roots, palms, tree ferns, wild bananas, and the ferns and
-// broad leaves of the forest's floor. The trees are modelled 10 m tall, and the plants on the floor 1 m,
-// and are scaled where they stand, so they sway a little in the wind and no more (see foliageMaterial).
+// What grows in the rainforest, as geometry: tall trees of a few characters, each with a crown of
+// ragged clumps of leaves on wide boughs, giants fluted down into buttress roots, palms, tree ferns,
+// young trees and wild bananas in the storey between, and the ferns, broad leaves and creeping green of
+// the floor. The crowns are made the way the autumn trees' are (see trees.js): clumps that lie over one
+// another, pale on top and dark beneath, with loose leaves standing out of them all over. The trees are
+// modelled 10 m tall, and the plants on the floor 1 m, and are scaled where they stand, so they sway a
+// little in the wind and no more (see foliageMaterial).
 import * as THREE from 'three';
 import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { foliageMaterial } from '../detail.js';
+import { Shape, addCrown } from '../trees.js';
 
-const BARK = new THREE.Color('#8b7a63');
-const PALE_BARK = new THREE.Color('#a39a86');
-const DARK_BARK = new THREE.Color('#5c4a38');
-const FERN_BARK = new THREE.Color('#4a382b');
-const VINE = new THREE.Color('#5d6b38');
-/** Leaves take each plant's own tint, and are painted only with how light they are. */
-const LEAF = new THREE.Color('#ebeee2');
+const paint = (color, shade = 1) => new THREE.Color(color).multiplyScalar(shade).toArray();
+const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
 
-const up = new THREE.Vector3(0, 1, 0);
+/** Bark: pale and warm, as it is where little moss grows on it, greener towards the ground. */
+const BARK = {
+  pale: paint('#c4a87e'),
+  warm: paint('#ad9274'),
+  brown: paint('#8f765c'),
+  fern: paint('#5a4636'),
+  moss: paint('#7c8650'),
+  root: paint('#8a7355'),
+};
+const VINE = paint('#7d8a4c');
+/** A leaf that has fallen, and lies on the floor till it rots. */
+const FALLEN = ['#b98a4e', '#a06b3d', '#c9a566', '#8a5a3a'].map(color => paint(color));
 
-/**
- * Collects triangles with a colour, a normal and whether they take the plant's own tint at every
- * corner, for the foliage materials.
- */
-class Growth {
-  constructor() {
-    this.position = [];
-    this.normal = [];
-    this.color = [];
-    this.tinted = [];
-  }
+/** Leaves take each plant's own tint, and are painted only with how light they are: warm in the light, cooler in the shade. */
+const LEAF = {
+  top: [1.06, 1.1, 0.84],
+  side: [0.78, 0.8, 0.72],
+  under: [0.42, 0.47, 0.46],
+};
+/** How light a leaf is that faces `up` by so much, from -1 to 1. */
+const leafLight = up =>
+  up > 0 ? mix(LEAF.side, LEAF.top, Math.min(1, up * 1.3)) : mix(LEAF.side, LEAF.under, Math.min(1, -up * 1.5));
+const times = (color, shade) => color.map(v => v * shade);
 
-  /** A triangle; `normals` and `shades` are one to a corner, or one for all three. */
-  triangle(corners, normals, color, shades, tinted) {
-    corners.forEach((p, k) => {
-      const n = Array.isArray(normals) ? normals[k] : normals;
-      const shade = Array.isArray(shades) ? shades[k] : shades;
-      this.position.push(p.x, p.y, p.z);
-      this.normal.push(n.x, n.y, n.z);
-      this.color.push(color.r * shade, color.g * shade, color.b * shade);
-      this.tinted.push(tinted);
-    });
-  }
-
-  /** A round stem through `points`, each { x, y, z, r }, with `sides` sides. */
-  stem(points, sides, color, { from = 0.8, to = 1 } = {}) {
+/** A tree or a plant being put together, corner by corner (see Shape in trees.js), out of stems, crowns and leaves. */
+class Growth extends Shape {
+  /** A round stem through `points`, each { x, y, z, r, color }, with `sides` sides, each corner of it a little lighter or darker than the next. */
+  stem(points, sides, random = () => 0.5) {
+    const along = new THREE.Vector3();
+    const [across, over] = [new THREE.Vector3(), new THREE.Vector3()];
     const rings = points.map((p, i) => {
-      const ahead = points[Math.min(i + 1, points.length - 1)];
-      const behind = points[Math.max(i - 1, 0)];
-      const along = new THREE.Vector3(ahead.x - behind.x, ahead.y - behind.y, ahead.z - behind.z).normalize();
-      const across = new THREE.Vector3(1, 0, 0.001).cross(along).normalize();
-      const over = along.clone().cross(across);
+      const [ahead, behind] = [points[Math.min(i + 1, points.length - 1)], points[Math.max(i - 1, 0)]];
+      along.set(ahead.x - behind.x, ahead.y - behind.y, ahead.z - behind.z).normalize();
+      across.set(1, 0, 0.001).cross(along).normalize();
+      over.crossVectors(along, across);
       return Array.from({ length: sides }, (_, k) => {
         const a = (k / sides) * Math.PI * 2;
-        const n = across.clone().multiplyScalar(Math.cos(a)).addScaledVector(over, Math.sin(a));
-        return { p: new THREE.Vector3(p.x, p.y, p.z).addScaledVector(n, p.r), n };
+        const [c, s] = [Math.cos(a) * p.r, Math.sin(a) * p.r];
+        return this.corner(
+          p.x + across.x * c + over.x * s,
+          p.y + across.y * c + over.y * s,
+          p.z + across.z * c + over.z * s,
+          times(p.color, 0.8 + random() * 0.4),
+          0,
+        );
       });
     });
-    for (let i = 0; i + 1 < rings.length; i++) {
-      const [low, high] = [i, i + 1].map(k => lerp(from, to, k / (rings.length - 1)));
-      for (let k = 0; k < sides; k++) {
-        const [a, b] = [rings[i][k], rings[i][(k + 1) % sides]];
-        const [c, d] = [rings[i + 1][k], rings[i + 1][(k + 1) % sides]];
-        this.triangle([a.p, c.p, b.p], [a.n, c.n, b.n], color, [low, high, low], 0);
-        this.triangle([b.p, c.p, d.p], [b.n, c.n, d.n], color, [low, high, high], 0);
+    // Its rings run round the other way from the ones band() is given, so they are turned over.
+    for (let i = 0; i + 1 < rings.length; i++) this.band(rings[i + 1], rings[i]);
+    return this;
+  }
+
+  /**
+   * Loose leaves all over `lobes` (see addCrown in trees.js): about `count` ragged triangles some `size`
+   * across, spread evenly over each lobe and standing a little out of it by `loose`, so the crown is patchy
+   * light and dark and its outline is leafy. None grows inside another lobe. `skirt` is how far down
+   * under a lobe they go, -1 being all the way. A share of them, `flowers`, are the flowers of a tree in
+   * blossom: then it is they that take the tree's tint, and the leaves are painted `green`.
+   */
+  leaves(random, lobes, middle, { count, size, skirt = -0.9, loose = 1.2, flowers = 0, green = null }) {
+    const total = lobes.reduce((sum, { r }) => sum + r ** 1.6, 0);
+    const [low, high] = heights(lobes);
+    const [out, across, along, facing] = [0, 0, 0, 0].map(() => new THREE.Vector3());
+    for (const lobe of lobes) {
+      const { r, tall = 1 } = lobe;
+      const n = Math.max(3, Math.round((count * r ** 1.6) / total));
+      const turned = random() * 6.3;
+      for (let k = 0; k < n; k++) {
+        // Evenly over the lobe, in a spiral from its top to its skirt.
+        const up = 1 - ((k + random() * 0.9) / n) * (1 - skirt);
+        const a = turned + k * 2.39996 + (random() - 0.5) * 0.5;
+        const flat = Math.sqrt(Math.max(0, 1 - up * up));
+        out.set(Math.cos(a) * flat, up, Math.sin(a) * flat);
+        const far = 0.95 + random() * 0.12;
+        const [x, y, z] = [lobe.x + out.x * r * far, lobe.y + out.y * r * tall * far, lobe.z + out.z * r * far];
+        const buried = lobes.some(
+          c => c !== lobe && Math.hypot((x - c.x) / c.r, (y - c.y) / (c.r * (c.tall ?? 1)), (z - c.z) / c.r) < 0.9,
+        );
+        if (buried) continue;
+        across.set(-out.z, 0, out.x);
+        if (across.lengthSq() < 1e-4) across.set(1, 0, 0);
+        across.normalize();
+        along.crossVectors(out, across);
+        across.addScaledVector(out, (random() - 0.5) * loose);
+        along.addScaledVector(out, (random() - 0.5) * loose);
+        const turn = random() * 6.3;
+        const bloom = random() < flowers * smoothstep(up, -1.1, -0.2);
+        const own = (0.84 + random() * 0.34) * (0.84 + (0.3 * (y - low)) / (high - low));
+        facing
+          .set(x - middle[0], (y - middle[1]) * 0.8, z - middle[2])
+          .normalize()
+          .multiplyScalar(0.45)
+          .addScaledVector(out, 0.55)
+          .normalize();
+        const light = times(leafLight(facing.y), own);
+        const color =
+          green && !bloom ? light.map((v, i) => v * green[i]) : bloom ? times([1, 1, 1], own * 1.05) : light;
+        const lean = [facing.x, facing.y * 0.55 + 0.3, facing.z, 0.85];
+        const made = [0, 1, 2].map(i => {
+          const b = turn + ((i + (random() - 0.5) * 0.5) / 3) * Math.PI * 2;
+          const reach = size * (0.42 + random() * 0.38);
+          const [c, s] = [Math.cos(b) * reach, Math.sin(b) * reach];
+          return this.corner(
+            x + across.x * c + along.x * s,
+            y + across.y * c + along.y * s,
+            z + across.z * c + along.z * s,
+            color,
+            green && !bloom ? 0 : 1,
+            lean,
+          );
+        });
+        // Going round this way they are seen from outside the crown.
+        this.triangle(made[0], made[1], made[2]);
       }
     }
     return this;
   }
 
-  /**
-   * A cushion of leaves round (x, y, z), `r` across its half and `flat` times as tall, shaded as part of
-   * the crown round `middle`, lighter on top and dark underneath.
-   */
-  cushion(x, y, z, r, flat, middle, { detail = 0, turn = 0, lumps = 0.16, seed = 1 } = {}) {
-    const shape = new THREE.IcosahedronGeometry(1, detail);
-    const corners = shape.attributes.position;
-    const p = [0, 1, 2].map(() => new THREE.Vector3());
-    const face = new THREE.Vector3();
-    const place = (i, out) => {
-      out.fromBufferAttribute(corners, i).applyAxisAngle(up, turn);
-      const lump = 1 + lumps * Math.sin(out.x * 5.1 + seed * 2.3) * Math.cos(out.z * 4.3 + out.y * 3.1 + seed);
-      out.multiplyScalar(r * lump);
-      out.y *= flat;
-      return out.add(new THREE.Vector3(x, y, z));
-    };
-    for (let i = 0; i < corners.count; i += 3) {
-      p.forEach((corner, k) => place(i + k, corner));
-      face.crossVectors(p[1].clone().sub(p[0]), p[2].clone().sub(p[0])).normalize();
-      const normals = p.map(corner =>
-        corner
-          .clone()
-          .sub(middle)
-          .setY((corner.y - middle.y) * 1.3)
-          .normalize()
-          .multiplyScalar(0.55)
-          .addScaledVector(face, 0.35)
-          .addScaledVector(up, 0.2)
-          .normalize(),
-      );
-      const shades = p.map(corner => {
-        const height = (corner.y - y) / (r * flat);
-        return lerp(0.6, 1.1, smoothstep(height, -0.75, 0.7)) * (face.y < -0.25 ? 0.84 : 1);
-      });
-      this.triangle(p, normals, LEAF, shades, 1);
+  /** A whole crown: its lobes, and the leaves over them. */
+  crown(random, lobes, middle, look) {
+    const from = this.count * 3;
+    addCrown(this, random, lobes, middle, { lumpy: 0.12, deep: look.deep ?? 0.66 });
+    if (look.green) this.painted(from, look.green);
+    return this.leaves(random, lobes, middle, look);
+  }
+
+  /** Paints every leaf from corner `from` of the list of triangles on `green`, whatever the tree's own tint is. */
+  painted(from, green) {
+    for (const i of new Set(this.triangles.slice(from))) {
+      if (!this.tints[i]) continue;
+      this.tints[i] = 0;
+      for (let k = 0; k < 3; k++) this.colors[i * 3 + k] *= green[k];
     }
     return this;
   }
 
   /**
-   * A frond that arches out from `base` towards `angle`, `length` long, rising by `rise` and then
-   * falling by `droop`, with `pairs` of leaflets along it, `width` long at the widest.
+   * A leaf from `base` out towards `angle`: up by `rise` and over to a tip that hangs by `droop`, folded
+   * down its middle, `width` across at its broadest, `parts` pieces long on a `stalk` of its own.
    */
-  frond(base, angle, { length, rise, droop, pairs, width, dark = 0.6, light = 1.08, sweep = 0.45 }) {
+  leaf(
+    base,
+    angle,
+    { length, width, rise, droop, stalk = 0.25, fold = 0.35, parts = 3, light = [0.62, 1.05], full = 0.42 },
+  ) {
     const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
     const at = t => {
-      const out = length * (t - 0.16 * t * t * (droop > rise ? 1.4 : 0.6));
-      return new THREE.Vector3(base.x + dx * out, base.y + rise * Math.sin(t * 1.9) - droop * t * t, base.z + dz * out);
+      const out = length * t * (1 - 0.14 * t);
+      const y = rise * Math.sin(Math.min(1, t * 1.05) * 1.7) - droop * t * t * t;
+      return [base.x + dx * out, base.y + y, base.z + dz * out];
     };
-    const side = new THREE.Vector3(-dz, 0, dx);
-    const facing = new THREE.Vector3(dx * 0.35, 0.9, dz * 0.35).normalize();
-    for (let i = 0; i < pairs; i++) {
-      const [t0, t1] = [i / pairs + 0.06, (i + 1.25) / pairs].map(t => Math.min(1, t));
-      const [a, b] = [at(t0), at(t1)];
-      const reach = width * Math.sin(Math.PI * Math.min(0.97, 0.22 + 0.72 * ((i + 0.4) / pairs)));
-      const tip = at(Math.min(1.06, t1 + sweep / pairs));
-      const shade = lerp(dark, light, smoothstep(t0, 0, 0.75));
-      for (const way of [-1, 1]) {
-        const out = tip.clone().addScaledVector(side, way * reach);
-        out.y -= reach * 0.3;
-        const n = facing
-          .clone()
-          .addScaledVector(side, way * 0.35)
-          .normalize();
-        const corners = way > 0 ? [a, b, out] : [a, out, b];
-        this.triangle(corners, n, LEAF, [shade * 0.86, shade, shade * 1.04], 1);
-      }
-    }
-    return this;
-  }
-
-  /** A broad paddle of a leaf on a stalk, folded a little along its middle: from `base` out towards `angle`. */
-  paddle(base, angle, { length, width, rise, droop, stalk = 0.3, dark = 0.62, light = 1.06, parts = 3 }) {
-    const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
-    const at = t =>
-      new THREE.Vector3(
-        base.x + dx * length * t * (1 - 0.12 * t),
-        base.y + rise * Math.sin(Math.min(1, t * 1.05) * 1.75) - droop * t * t * t,
-        base.z + dz * length * t * (1 - 0.12 * t),
+    // How wide it is at a share `t` of the way along its blade: broadest at `full`, and drawn out to its tip.
+    const wide = t =>
+      (width / 2) *
+      (t < full
+        ? Math.sin((Math.PI / 2) * (0.2 + (0.8 * t) / full))
+        : Math.cos((Math.PI / 2) * ((t - full) / (1 - full)) ** 1.25));
+    if (stalk > 0) {
+      const [foot, end] = [at(0), at(stalk + 0.03)];
+      const thin = Math.max(0.012, width * 0.05);
+      const lean = [dx * 0.5, 0.8, dz * 0.5, 0.8];
+      const color = times(LEAF.side, light[0] * 1.1);
+      const rim = [-1, 1].map(side =>
+        this.corner(foot[0] - dz * thin * side, foot[1], foot[2] + dx * thin * side, color, 1, lean),
       );
-    const side = new THREE.Vector3(-dz, 0, dx);
-    const facing = new THREE.Vector3(dx * 0.3, 0.92, dz * 0.3).normalize();
-    // The stalk, a narrow strip that shows from either side.
-    const [s0, s1] = [at(0), at(stalk)];
-    const thin = side.clone().multiplyScalar(width * 0.06);
-    this.triangle([s0.clone().sub(thin), s0.clone().add(thin), s1], facing, LEAF, dark * 0.9, 1);
-    const widthAt = t => width * 0.5 * Math.sin(Math.PI * Math.min(1, 0.14 + t * 0.86)) ** 0.7;
-    for (let i = 0; i < parts; i++) {
-      const [t0, t1] = [i / parts, (i + 1) / parts];
-      const [a, b] = [at(lerp(stalk, 1, t0)), at(lerp(stalk, 1, t1))];
-      const [w0, w1] = [t0 === 0 ? width * 0.16 : widthAt(t0), i === parts - 1 ? 0 : widthAt(t1)];
-      const [d0, d1] = [lerp(dark, light, t0), lerp(dark, light, t1)];
-      for (const way of [-1, 1]) {
-        const edge = (p, w) =>
-          p
-            .clone()
-            .addScaledVector(side, way * w)
-            .setY(p.y + w * 0.2);
-        const n = facing
-          .clone()
-          .addScaledVector(side, -way * 0.28)
-          .normalize();
-        const [c, d] = [edge(a, w0), edge(b, w1)];
-        const flip = corners => (way > 0 ? corners : [corners[0], corners[2], corners[1]]);
-        this.triangle(flip([a, b, c]), n, LEAF, way > 0 ? [d0, d1, d0] : [d0 * 0.9, d0 * 0.9, d1 * 0.9], 1);
-        if (w1 > 0) this.triangle(flip([c, b, d]), n, LEAF, way > 0 ? [d0, d1, d1] : [d0 * 0.9, d1 * 0.9, d1 * 0.9], 1);
-      }
+      this.triangle(rim[0], rim[1], this.corner(...end, color, 1, lean));
     }
-    return this;
-  }
-
-  /** A liana hanging from (x, y, z) `length` down, a thin strip that curves a little. */
-  liana(x, y, z, length, random, thick = 0.02) {
-    const angle = random() * Math.PI * 2;
-    const side = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)).multiplyScalar(thick);
-    const bend = (random() - 0.5) * 0.5;
-    const rows = [0, 0.5, 1].map(t => {
-      const sag = Math.sin(t * Math.PI) * bend;
-      return new THREE.Vector3(x + sag * side.z * 20, y - length * t, z - sag * side.x * 20);
+    const rows = Array.from({ length: parts + 1 }, (_, i) => {
+      const t = i / parts;
+      const [x, y, z] = at(lerp(stalk, 1, t));
+      const w = i === parts ? 0 : wide(t);
+      const shade = lerp(light[0], light[1], smoothstep(t, 0, 0.8));
+      return { x, y, z, w, shade };
     });
-    const n = new THREE.Vector3(side.z, 0.3, -side.x).normalize();
-    for (let i = 0; i < 2; i++) {
-      const [a, b] = [rows[i], rows[i + 1]];
-      const [l, r] = [a.clone().sub(side), a.clone().add(side)];
-      const [l2, r2] = [b.clone().sub(side), b.clone().add(side)];
-      this.triangle([l, l2, r], n, VINE, 0.8, 0);
-      this.triangle([r, l2, r2], n, VINE, 0.8, 0);
+    // The halves on either side of the fold face a little away from each other, and one is in the other's shade.
+    for (const side of [-1, 1]) {
+      const lean = [dx * 0.3 - dz * side * -0.4, 0.85, dz * 0.3 + dx * side * -0.4, 0.75];
+      const tone = side > 0 ? 1.06 : 0.84;
+      const rib = rows.map(p => this.corner(p.x, p.y, p.z, times(LEAF.top, p.shade * tone * 0.92), 1, lean));
+      const edge = rows
+        .slice(0, -1)
+        .map(p =>
+          this.corner(
+            p.x - dz * p.w * side,
+            p.y + p.w * fold,
+            p.z + dx * p.w * side,
+            times(LEAF.top, p.shade * tone),
+            1,
+            lean,
+          ),
+        );
+      const face = (a, b, c) => (side > 0 ? this.triangle(a, b, c) : this.triangle(a, c, b));
+      for (let i = 0; i < parts; i++) {
+        face(rib[i], edge[i], rib[i + 1]);
+        if (i + 1 < parts) face(edge[i], edge[i + 1], rib[i + 1]);
+      }
     }
-    // A tuft of leaves at its end.
-    const end = rows[2];
-    for (let k = 0; k < 2; k++)
-      this.triangle(
-        [
-          end.clone().add(new THREE.Vector3(0, 0.12, 0)),
-          end.clone().add(new THREE.Vector3(side.x * 4, -0.1, side.z * 4 * (k ? -1 : 1))),
-          end.clone().add(new THREE.Vector3(-side.x * 4, -0.16, side.z * 3)),
-        ],
-        up,
-        LEAF,
-        0.8,
-        1,
-      );
     return this;
   }
 
-  geometry() {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
-    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3));
-    geometry.setAttribute('tinted', new THREE.Float32BufferAttribute(this.tinted, 1));
-    geometry.computeBoundingSphere();
-    return geometry;
+  /**
+   * A frond that arches out from `base` towards `angle`: `pairs` of leaflets, `width` long where they are
+   * longest, along a midrib that rises by `rise` and falls over by `droop`. The leaflets lie forward along
+   * it and hang a little, and are closed at the frond's foot and its tip.
+   */
+  frond(base, angle, { length, rise, droop, pairs, width, light = [0.55, 1.08], hang = 0.35, bare = 0.12 }) {
+    const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
+    const at = t => {
+      const out = length * (t - 0.24 * t * t * t);
+      return [
+        base.x + dx * out,
+        base.y + rise * Math.sin(Math.min(1.6, t * 1.75)) - droop * t * t * t,
+        base.z + dz * out,
+      ];
+    };
+    const step = (1 - bare) / pairs;
+    for (let i = 0; i < pairs; i++) {
+      const t = bare + i * step;
+      const [a, b] = [at(t), at(Math.min(1, t + step * 1.18))];
+      const reach = width * Math.sin(Math.PI * (0.16 + 0.8 * ((i + 0.3) / pairs))) ** 0.8;
+      const tip = at(Math.min(1.05, t + step * 1.9));
+      const shade = lerp(light[0], light[1], smoothstep(t, 0, 0.7));
+      for (const side of [-1, 1]) {
+        const lean = [dx * 0.3 - dz * side * 0.35, 0.85, dz * 0.3 + dx * side * 0.35, 0.8];
+        const tone = shade * (side > 0 ? 1.04 : 0.88);
+        const color = times(LEAF.top, tone);
+        const [p, q] = [this.corner(...a, times(color, 0.8), 1, lean), this.corner(...b, times(color, 0.92), 1, lean)];
+        const end = this.corner(
+          tip[0] - dz * side * reach,
+          tip[1] - reach * hang,
+          tip[2] + dx * side * reach,
+          times(color, 1.08),
+          1,
+          lean,
+        );
+        if (side > 0) this.triangle(p, end, q);
+        else this.triangle(p, q, end);
+      }
+    }
+    return this;
+  }
+
+  /** A liana hanging `length` down from (x, y, z), three-sided and gently bent, with a few leaves on its way. */
+  liana(x, y, z, length, random, thick = 0.016) {
+    const [bx, bz] = [(random() - 0.5) * 0.5, (random() - 0.5) * 0.5];
+    const rows = [0, 0.35, 0.7, 1].map(t => {
+      const sag = Math.sin(t * Math.PI);
+      return {
+        x: x + bx * sag,
+        y: y - length * t,
+        z: z + bz * sag,
+        r: thick * (1 - 0.4 * t),
+        color: times(VINE, 0.75 + 0.2 * t),
+      };
+    });
+    this.stem(rows, 3);
+    for (const { x: px, y: py, z: pz } of rows.slice(1)) {
+      const a = random() * 6.3;
+      const reach = 0.16 + random() * 0.1;
+      this.leaf({ x: px, y: py, z: pz }, a, {
+        length: reach * 1.5,
+        width: reach,
+        rise: 0.02,
+        droop: reach,
+        stalk: 0,
+        parts: 2,
+        light: [0.7, 0.95],
+      });
+    }
+    return this;
+  }
+
+  /**
+   * Leaves of a climber round a stem whose middle is `at(y)`, from `y0` up to `y1`, about `r` out from it:
+   * `count` of them, each folded down its middle and hanging its own way, in clumps that thin out towards the top.
+   */
+  sleeve(random, at, y0, y1, r, count, size) {
+    for (let k = 0; k < count; k++) {
+      const t = ((k + random()) / count) ** 1.25;
+      const y = lerp(y0, y1, t);
+      const a = k * 2.39996 + random();
+      // A clump here and a gap there, going round and up.
+      const clump = 0.5 + 0.5 * Math.sin(y * 4.1 + a * 2) * Math.cos(y * 2.3 - a);
+      if (clump < random() * 0.75) continue;
+      const [cx, cz] = at(y);
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const out = r * (1 + clump * 0.55 + random() * 0.25) * (1.12 - 0.3 * t);
+      const color = times(leafLight(random() * 0.7 - 0.2), 0.6 + random() * 0.4);
+      const lean = [c, 0.5, s, 0.8];
+      const turn = (random() - 0.5) * 2.4;
+      const tilt = 0.15 + random() * 0.5;
+      const long = size * (0.8 + random() * 0.65);
+      const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+      // A corner `across` the leaf and `down` along it, both in its lengths, standing `off` the trunk.
+      const corner = (across, down, off, tone) => {
+        const side = (across * cos + down * sin) * long;
+        const up = (across * sin - down * cos) * long;
+        const away = out + (down * tilt + off) * long;
+        return this.corner(cx + c * away - s * side, y + up, cz + s * away + c * side, times(color, tone), 1, lean);
+      };
+      const [foot, tip] = [corner(0, 0, 0, 0.8), corner(0, 1, 0, 1.08)];
+      this.triangle(foot, tip, corner(0.36, 0.3, 0.14, 1.06));
+      this.triangle(foot, corner(-0.36, 0.3, 0.14, 0.86), tip);
+    }
+    return this;
   }
 }
 
-/** A trunk that leans and straightens on its way up to `height`, `r0` thick at the foot and `r1` at the top. */
-function trunk(growth, random, height, r0, r1, color, sides = 6, lean = 0.35) {
-  const angle = random() * Math.PI * 2;
-  const [lx, lz] = [Math.cos(angle) * lean, Math.sin(angle) * lean];
-  const points = [
-    { x: 0, y: -0.35, z: 0, r: r0 * 1.9 },
-    { x: 0, y: 0.35, z: 0, r: r0 * 1.12 },
-    { x: lx * 0.6, y: height * 0.45, z: lz * 0.6, r: lerp(r0, r1, 0.45) },
-    { x: lx, y: height, z: lz, r: r1 },
-  ];
-  growth.stem(points, sides, color);
-  return { x: lx, y: height, z: lz };
-}
-
-/** Boughs from the top of a trunk out to each of `cushions`, [x, y, z, r]. */
-function boughs(growth, top, cushions, r, color) {
-  for (const [x, y, z] of cushions)
-    growth.stem(
-      [
-        { ...top, y: top.y - 0.5, r },
-        { x: lerp(top.x, x, 0.8), y: y - 0.12, z: lerp(top.z, z, 0.8), r: r * 0.45 },
-      ],
-      3,
-      color,
-    );
-}
-
-/** `count` cushions of leaves in a ring `reach` out round `top`, and one over the middle. */
-const ringOf = (random, top, count, reach, y, r, spread = 0.5) => [
-  [top.x, y + r * 0.35, top.z, r * 1.2],
-  ...Array.from({ length: count }, (_, k) => {
-    const a = ((k + random() * 0.5) / count) * Math.PI * 2;
-    const out = reach * (0.8 + random() * 0.35);
-    return [top.x + Math.cos(a) * out, y - random() * spread, top.z + Math.sin(a) * out, r * (0.8 + random() * 0.35)];
-  }),
+/** How low and how high the lobes of a crown reach. */
+const heights = lobes => [
+  Math.min(...lobes.map(c => c.y - c.r * (c.tall ?? 1))),
+  Math.max(...lobes.map(c => c.y + c.r * (c.tall ?? 1))),
 ];
 
-/** A tree of the canopy: a bare trunk and a flat, broad crown. */
-export function canopyTree(
-  seed,
-  { height = 7.6, count = 5, reach = 2.1, r = 1.55, bark = BARK, lianas = 0, under = 0 } = {},
-) {
+/** Lobes of a crown from a table of [radius, x, y, z, how much taller than wide], `plain` ones of eight faces. */
+const lobesOf = (table, plain = false) => table.map(([r, x, y, z, tall = 1]) => ({ r, x, y, z, tall, plain }));
+
+/** `count` lobes in a ring `reach` out from the middle, round about `y` high and `r` across, no two quite alike. */
+const ringOf = (random, count, reach, y, r, { tall = 0.7, stray = 0.5, turn = 0 } = {}) =>
+  Array.from({ length: count }, (_, k) => {
+    const a = turn + ((k + (random() - 0.5) * 0.5) / count) * Math.PI * 2;
+    const out = reach * (0.86 + random() * 0.28);
+    return [r * (0.82 + random() * 0.36), Math.cos(a) * out, y + (random() - 0.5) * stray, Math.sin(a) * out, tall];
+  });
+
+/**
+ * A trunk up to `height`, `r` thick at breast height, that swells to its roots at the foot and leans a
+ * little; gives back where its middle is at any height.
+ */
+function trunk(growth, random, height, r, color, { sides = 7, lean = 0.22, moss = 0.6, foot = 1.75 } = {}) {
+  const angle = random() * Math.PI * 2;
+  const at = y => {
+    const t = Math.max(0, y / height);
+    return [Math.cos(angle) * lean * t * t, Math.sin(angle) * lean * t * t];
+  };
+  const green = mix(color, BARK.moss, moss);
+  const rows = [
+    [-0.3, foot * 1.25, mix(BARK.root, green, 0.4)],
+    [0.12, foot, green],
+    [0.6, 1.22, mix(green, color, 0.35)],
+    [height * 0.24, 1, times(color, 0.94)],
+    [height * 0.4, 0.95, mix(color, BARK.moss, moss * 0.45)],
+    [height * 0.55, 0.87, times(color, 1.08)],
+    [height * 0.72, 0.8, mix(color, BARK.moss, moss * 0.3)],
+    [height, 0.58, times(color, 0.92)],
+  ];
+  growth.stem(
+    rows.map(([y, wide, tone]) => {
+      const [x, z] = at(y);
+      return { x, y, z, r: r * wide, color: tone };
+    }),
+    sides,
+    random,
+  );
+  return at;
+}
+
+/** Boughs from the trunk out to the lobes of a crown, leaving it at `from` high and curving up under each lobe. */
+function boughs(growth, at, lobes, { from, thick, color, sides = 4 }) {
+  for (const [k, { x, y, z, r, tall = 1 }] of lobes.entries()) {
+    const start = from + (k % 3) * 0.22;
+    const [tx, tz] = at(start);
+    const end = y - r * tall * 0.35;
+    growth.stem(
+      [
+        { x: tx, y: start - 0.2, z: tz, r: thick, color },
+        {
+          x: lerp(tx, x, 0.45),
+          y: lerp(start, end, 0.34),
+          z: lerp(tz, z, 0.45),
+          r: thick * 0.7,
+          color: times(color, 0.96),
+        },
+        { x: lerp(tx, x, 0.94), y: end, z: lerp(tz, z, 0.94), r: thick * 0.32, color: times(color, 0.85) },
+      ],
+      sides,
+    );
+  }
+}
+
+/** The leaves of a tree in blossom, which are painted, as its flowers have its tint. */
+const BLOSSOM_LEAVES = paint('#66874a');
+
+/**
+ * The tall trees, by character: how high the trunk goes before it forks, how thick it is and of what
+ * bark, and the lobes of its crown; and what grows on it. No crown hangs lower than 4.9 of its 10 m.
+ */
+const CANOPY = {
+  // An umbrella of a few leafy tiers on boughs that fork wide under it, with sky between them.
+  umbrella: {
+    seed: 21,
+    bark: BARK.pale,
+    thick: 0.19,
+    fork: 5.1,
+    lobes: random =>
+      lobesOf([
+        ...ringOf(random, 6, 2.35, 7.15, 1.05, { tall: 0.56, stray: 0.7 }),
+        ...ringOf(random, 4, 1.15, 8.25, 1.15, { tall: 0.6, stray: 0.4, turn: 0.5 }),
+        [1.05, 0.15, 9.1, 0, 0.62],
+      ]),
+    held: 6,
+    leaves: { count: 860, size: 0.54 },
+    climber: [1.3, 5, 90],
+    lianas: 7,
+  },
+  // A dense dome, its leaves nearly down to where the trunk forks, and a climber up the trunk to them.
+  dome: {
+    seed: 22,
+    bark: BARK.warm,
+    thick: 0.2,
+    fork: 4.8,
+    lobes: random =>
+      lobesOf([
+        [1.75, 0, 7.5, 0, 0.95],
+        ...ringOf(random, 6, 1.75, 6.55, 1.2, { tall: 0.82, stray: 0.5 }),
+        ...ringOf(random, 4, 1.15, 8.2, 1.1, { tall: 0.85, stray: 0.5, turn: 0.4 }),
+      ]),
+    held: 0,
+    leaves: { count: 900, size: 0.52 },
+    climber: [0.1, 5.8, 270],
+    lianas: 3,
+  },
+  // Tall and narrow, lobe over lobe up to a rounded top.
+  oval: {
+    seed: 23,
+    bark: BARK.brown,
+    thick: 0.17,
+    fork: 4.9,
+    lobes: random =>
+      lobesOf([
+        ...ringOf(random, 4, 1.15, 5.95, 0.98, { tall: 0.85, stray: 0.6 }),
+        ...ringOf(random, 4, 1.05, 7.35, 1.1, { tall: 0.95, stray: 0.5, turn: 0.7 }),
+        ...ringOf(random, 3, 0.62, 8.75, 0.95, { tall: 0.95, stray: 0.3, turn: 0.2 }),
+        [0.75, 0.05, 9.6, 0, 0.9],
+      ]),
+    held: 4,
+    leaves: { count: 780, size: 0.5 },
+    climber: [1.2, 5.4, 125],
+    lianas: 0,
+  },
+  // One in blossom: open and round, its flowers among the leaves in the colour it is tinted.
+  blossom: {
+    seed: 24,
+    bark: BARK.pale,
+    thick: 0.18,
+    fork: 4.9,
+    lobes: random =>
+      lobesOf([
+        ...ringOf(random, 6, 1.95, 6.95, 1.1, { tall: 0.72, stray: 0.8 }),
+        ...ringOf(random, 4, 1.05, 8.2, 1.15, { tall: 0.8, stray: 0.4, turn: 0.5 }),
+        [0.95, 0, 9.2, 0.1, 0.8],
+      ]),
+    held: 6,
+    leaves: { count: 1150, size: 0.4, flowers: 0.72, green: BLOSSOM_LEAVES },
+    climber: [1.6, 4.6, 65],
+    lianas: 2,
+  },
+};
+
+/** A tree of the canopy, of one of the characters in CANOPY. */
+export function canopyTree(kind) {
+  const { seed, bark, thick, fork, lobes: plan, held, leaves, climber, lianas } = CANOPY[kind];
   const random = createRandom(seed);
   const growth = new Growth();
-  const top = trunk(growth, random, height, 0.17, 0.1, bark);
-  const cushions = ringOf(random, top, count, reach, height + 0.9, r);
-  boughs(growth, top, cushions.slice(1), 0.075, bark);
-  const middle = new THREE.Vector3(top.x, height - 0.6, top.z);
-  cushions.forEach(([x, y, z, size], k) =>
-    growth.cushion(x, y, z, size, 0.5, middle, { turn: k * 1.3, seed: seed + k }),
-  );
-  // A few lower tufts out along the trunk.
-  for (let k = 0; k < under; k++) {
-    const a = random() * Math.PI * 2;
-    const y = height * (0.62 + random() * 0.2);
-    const [x, z] = [top.x * 0.7 + Math.cos(a) * 0.8, top.z * 0.7 + Math.sin(a) * 0.8];
-    growth.cushion(x, y, z, 0.75, 0.5, new THREE.Vector3(0, y - 0.6, 0), { turn: a, seed: seed + 9 + k });
+  const lobes = plan(random);
+  const at = trunk(growth, random, fork + 1.6, thick, bark);
+  boughs(growth, at, held ? lobes.slice(0, held) : lobes.slice(1, 5), { from: fork, thick: thick * 0.52, color: bark });
+  growth.crown(random, lobes, [0, 6.6, 0], leaves);
+  const crowned = growth.count * 3;
+  if (climber) {
+    const [y0, y1, count] = climber;
+    growth.sleeve(random, at, y0, y1, thick * 1.02, count, 0.24);
   }
+  // Ferns sitting in the forks of the boughs.
+  if (held)
+    for (let k = 0; k < 2; k++) {
+      const { x, y, z } = lobes[k * 2];
+      nestFern(growth, { x: x * 0.45, y: lerp(fork, y, 0.34) + 0.06, z: z * 0.45 }, 0.55, k);
+    }
   for (let k = 0; k < lianas; k++) {
-    const [x, y, z, size] = cushions[1 + (k % count)];
+    const { x, y, z, r, tall } = lobes[k % 6];
     const a = random() * Math.PI * 2;
-    const out = size * random() * 0.7;
-    growth.liana(x + Math.cos(a) * out, y - size * 0.3, z + Math.sin(a) * out, 1.4 + random() * 1.7, random, 0.022);
+    const out = r * random() * 0.6;
+    growth.liana(x + Math.cos(a) * out, y - r * tall * 0.6, z + Math.sin(a) * out, 0.9 + random() * 1.5, random);
   }
-  return growth.geometry();
+  if (leaves.green) growth.painted(crowned, leaves.green);
+  return growth.geometry(true);
+}
+
+/** A fern growing on a bough, `size` across from its middle. */
+function nestFern(growth, spot, size, turn) {
+  for (let n = 0; n < 6; n++)
+    growth.leaf(spot, (n / 6) * Math.PI * 2 + turn, {
+      length: size,
+      width: size * 0.24,
+      rise: size * 0.7,
+      droop: size * 0.45,
+      stalk: 0,
+      parts: 2,
+    });
+}
+
+/** The tall trees from further off, by character: fewer, bigger lobes of the same outline, and fewer, bigger leaves. */
+const FAR_CANOPY = {
+  umbrella: [
+    [1.5, 1.55, 7.2, 0.5, 0.6],
+    [1.5, -1.3, 7.1, 1.0, 0.6],
+    [1.5, -0.35, 7.4, -1.6, 0.6],
+    [1.75, 0.1, 8.5, 0, 0.6],
+  ],
+  dome: [
+    [2.4, 0, 6.5, 0, 0.7],
+    [1.9, 0.2, 8.1, -0.1, 0.72],
+  ],
+  oval: [
+    [1.75, 0.1, 6.2, 0, 0.75],
+    [1.65, -0.1, 7.6, 0.1, 0.85],
+    [1.15, 0, 9.2, 0, 0.9],
+  ],
+  blossom: [
+    [2.35, 0, 7, 0, 0.62],
+    [1.75, 0.1, 8.4, 0.1, 0.72],
+  ],
+};
+
+export function farCanopy(kind) {
+  const { seed, bark, thick, leaves, climber } = CANOPY[kind];
+  const random = createRandom(seed);
+  const growth = new Growth();
+  // In the shade of the wood behind it, and green with what climbs it: a bare pale pole would show from far off.
+  const stem = times(mix(bark, BARK.moss, 0.45), 0.5);
+  growth.stem(
+    [
+      { x: 0, y: -0.3, z: 0, r: thick * 1.5, color: times(stem, 0.8) },
+      { x: 0, y: 6.4, z: 0, r: thick * 0.75, color: stem },
+    ],
+    3,
+  );
+  const { flowers = 0, green = null } = leaves;
+  if (climber) growth.sleeve(random, () => [0, 0], 0.2, 5.4, thick * 1.1, 34, 0.8);
+  if (green) growth.painted(0, green);
+  growth.crown(random, lobesOf(FAR_CANOPY[kind], true), [0, 6.6, 0], {
+    // Its flowers would be as big as a car if they were as few as another tree's leaves.
+    count: flowers ? 150 : 92,
+    size: flowers ? 0.85 : 1.2,
+    loose: 1.1,
+    skirt: -0.85,
+    deep: 0.56,
+    flowers,
+    green,
+  });
+  return growth.geometry(true);
 }
 
 /**
- * A dome of leaves on a flat, for far off: `sides` round it, `r` across its half and `tall` high over
- * (x, y, z), ragged at its rim, with an underside if it is seen from below.
+ * A stand of trees up the mountains, too far off for their trunks to show: their crowns, 1 m across from
+ * the middle. `near` is for where the road runs close under them.
  */
-function dome(growth, x, y, z, r, tall, sides, seed, under = 0) {
-  const random = createRandom(seed);
-  const ring = (reach, height, shade) =>
-    Array.from({ length: sides }, (_, k) => {
-      const a = ((k + random() * 0.4) / sides) * Math.PI * 2;
-      const out = r * reach * (0.82 + random() * 0.34);
-      const p = new THREE.Vector3(
-        x + Math.cos(a) * out,
-        y + tall * (height + (random() - 0.5) * 0.16),
-        z + Math.sin(a) * out,
-      );
-      const n = new THREE.Vector3(Math.cos(a) * reach, 1.15 - reach * 0.75, Math.sin(a) * reach).normalize();
-      return { p, n, shade };
-    });
-  const rows = [ring(1, 0.12, 0.66), ring(0.62, 0.74, 0.98)];
-  const apex = { p: new THREE.Vector3(x, y + tall, z), n: up, shade: 1.1 };
-  const face = (...corners) =>
-    growth.triangle(
-      corners.map(c => c.p),
-      corners.map(c => c.n),
-      LEAF,
-      corners.map(c => c.shade),
-      1,
-    );
-  for (let k = 0; k < sides; k++) {
-    const next = (k + 1) % sides;
-    face(rows[0][k], rows[1][k], rows[0][next]);
-    face(rows[0][next], rows[1][k], rows[1][next]);
-    face(rows[1][k], apex, rows[1][next]);
-  }
-  if (!under) return;
-  const low = { p: new THREE.Vector3(x, y - tall * under, z), n: new THREE.Vector3(0, -1, 0), shade: 0.5 };
-  for (let k = 0; k < sides; k++) face(rows[0][k], rows[0][(k + 1) % sides], low);
-}
-
-/** Any of the tall trees from far off: a crown on a stalk. */
-export function farTree() {
+export function jungleMound(near = false) {
+  const random = createRandom(17);
   const growth = new Growth();
-  growth.stem(
+  const lobes = lobesOf(
     [
-      { x: 0, y: -0.3, z: 0, r: 0.17 },
-      { x: 0, y: 8.2, z: 0, r: 0.1 },
+      [0.62, 0.3, 0.42, 0.1, 0.95],
+      [0.55, -0.4, 0.3, 0.3, 0.9],
+      [0.52, -0.12, 0.35, -0.45, 1.05],
     ],
-    3,
-    BARK,
+    !near,
   );
-  dome(growth, 0, 7.9, 0, 3.2, 1.8, 7, 3, 0.25);
-  return growth.geometry();
+  growth.crown(random, lobes, [0, 0, 0], {
+    count: near ? 1000 : 46,
+    size: near ? 0.1 : 0.42,
+    loose: near ? 1.5 : 1,
+    skirt: near ? -0.8 : -0.2,
+  });
+  return growth.geometry(true);
 }
 
-/** The jungle up the mountains, too far off for its trunks to show: one mound of leaves for a few trees. */
-export function jungleMound() {
-  const growth = new Growth();
-  dome(growth, 0, 0, 0, 1, 1, 6, 17);
-  return growth.geometry();
-}
-
-/** What a tree throws its shadow with: a trunk, and a flat leaf for each of its boughs, never drawn itself. */
+/** What a tree throws its shadow with: a trunk and a scatter of leafy sprays, with light between them, never drawn itself. */
 export function shadeOf(giant = false) {
   const random = createRandom(5);
   const growth = new Growth();
+  const color = [1, 1, 1];
   growth.stem(
     [
-      { x: 0, y: -0.2, z: 0, r: giant ? 0.45 : 0.18 },
-      { x: 0, y: 8, z: 0, r: giant ? 0.22 : 0.1 },
+      { x: 0, y: -0.2, z: 0, r: giant ? 0.45 : 0.19, color },
+      { x: 0, y: 8, z: 0, r: giant ? 0.22 : 0.1, color },
     ],
     3,
-    BARK,
   );
-  const leaves = giant ? 9 : 5;
-  for (let k = 0; k < leaves; k++) {
-    const a = (k / leaves) * Math.PI * 2 + random() * 0.6;
-    const out = (giant ? 2.5 : 1.9) * (0.75 + random() * 0.5);
-    const r = (giant ? 1.05 : 1.15) * (0.75 + random() * 0.45);
-    const corners = Array.from({ length: 5 }, (_, i) => {
-      const b = (i / 5) * Math.PI * 2 + random() * 0.7;
-      return new THREE.Vector3(Math.cos(a) * out + Math.cos(b) * r, 8.2, Math.sin(a) * out + Math.sin(b) * r);
-    });
-    for (let i = 1; i < 4; i++) growth.triangle([corners[0], corners[i + 1], corners[i]], up, LEAF, 1, 1);
+  // Clumps of small leaves spread evenly over the crown, in a spiral, with gaps between them and within them,
+  // so that the light falls in flecks with ragged edges.
+  const [clumps, wide, size] = giant ? [46, 3.3, 0.2] : [36, 3.1, 0.23];
+  for (let k = 0; k < clumps; k++) {
+    const out = wide * Math.sqrt((k + 0.4) / clumps) * (0.88 + random() * 0.24);
+    const a = k * 2.39996 + random() * 0.8;
+    const y = 6.6 + random() * 1.6;
+    for (let n = 0; n < 5; n++) {
+      const [turn, away] = [random() * 6.3, size * 1.9 * Math.sqrt(random())];
+      const [x, z] = [Math.cos(a) * out + Math.cos(turn) * away, Math.sin(a) * out + Math.sin(turn) * away];
+      // They face down: what only casts a shadow is drawn from behind, as three.js has it for whatever is closed.
+      const leaf = [0, 1, 2].map(i => {
+        const [b, r] = [turn + ((i + random() * 0.5) / 3) * Math.PI * 2, size * (0.7 + random() * 0.8)];
+        return growth.corner(x + Math.cos(b) * r, y, z + Math.sin(b) * r, color);
+      });
+      growth.triangle(leaf[0], leaf[1], leaf[2]);
+    }
   }
   return growth.geometry();
 }
 
-/** The fins of a giant's buttress roots: [angle, how far out they reach], as shares of the tree's own size. */
-export const BUTTRESSES = [0.2, 1.15, 2.05, 2.95, 3.9, 4.75, 5.6].map((a, k) => [a, 0.92 + 0.22 * ((k * 0.37) % 1)]);
+/** The fins of a giant's buttress roots: how many, and how far out they reach, as shares of the tree's own size. */
+const FINS = 7;
 
-/** A giant, standing over all the rest: buttress roots, a pale column of a trunk and a crown like a cloud. */
+/**
+ * A giant, standing over all the rest: a pale column fluted at its foot into the fins of its buttress
+ * roots, with wide boughs that fork high up under a broken crown of many clumps.
+ */
 export function giantTree(seed, far = false) {
   const random = createRandom(seed);
   const growth = new Growth();
-  const height = 7.4;
-  growth.stem(
-    [
-      { x: 0, y: -0.2, z: 0, r: 0.46 },
-      { x: 0, y: 1.6, z: 0, r: 0.33 },
-      { x: 0.08, y: 4.4, z: 0.05, r: 0.27 },
-      { x: 0.1, y: height, z: 0.1, r: 0.2 },
-    ],
-    far ? 4 : 9,
-    PALE_BARK,
-    { from: 0.72, to: 1.02 },
+  const [height, pale] = [7.2, BARK.pale];
+  // How far out the ridge of each fin and the hollow beside it are, going up.
+  const rows = [
+    [-0.25, 1.16, 0.6, 0.3],
+    [0.06, 0.98, 0.5, 0.3],
+    [0.42, 0.7, 0.42, 0.5],
+    [0.95, 0.52, 0.36, 0.7],
+    [1.7, 0.4, 0.31, 0.9],
+    [2.8, 0.31, 0.275, 1],
+    [4.8, 0.255, 0.24, 1.04],
+    [height, 0.2, 0.19, 0.95],
+  ].filter((_, i) => !far || i % 2 === 0 || i === 7);
+  const fins = far ? 4 : FINS;
+  const lengths = Array.from({ length: fins }, () => 0.86 + random() * 0.28);
+  const turns = Array.from({ length: fins }, () => (random() - 0.5) * 0.3);
+  const rings = rows.map(([y, ridge, hollow, light]) =>
+    Array.from({ length: fins * 2 }, (_, k) => {
+      const fin = k >> 1;
+      const on = k % 2 === 0;
+      const spread = (ridge - 0.2) / 0.96;
+      const a = ((k + (on ? turns[fin] : (turns[fin] + turns[(fin + 1) % fins]) / 2)) / (fins * 2)) * Math.PI * 2;
+      const out = on ? ridge * lerp(1, lengths[fin], spread) : hollow;
+      const green = (1 - smoothstep(y, 0, 2.2)) * (on ? 0.5 : 0.75);
+      const tone = times(mix(pale, BARK.moss, green), (on ? 1.02 : lerp(0.6, 0.94, light)) * (0.92 + random() * 0.16));
+      return growth.corner(Math.cos(a) * out + y * 0.012, y, Math.sin(a) * out + y * 0.012, tone, 0);
+    }),
   );
-  if (!far)
-    for (const [angle, reach] of BUTTRESSES) {
-      const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
-      const side = new THREE.Vector3(-dz, 0, dx);
-      // Down in a curve from high on the trunk to the ground well out from it.
-      const rows = [
-        [0.28, 2.5, 0.02],
-        [0.42, 1.25, 0.035],
-        [0.68, 0.5, 0.045],
-        [reach, 0.05, 0.04],
-        [reach + 0.12, -0.25, 0.04],
-      ];
-      for (let i = 0; i + 1 < rows.length; i++) {
-        const [a, b] = [rows[i], rows[i + 1]];
-        for (const way of [-1, 1]) {
-          const top = ([out, y, w]) => new THREE.Vector3(dx * out, y, dz * out).addScaledVector(side, way * w * 0.5);
-          const foot = ([out, , w]) => new THREE.Vector3(dx * out, -0.3, dz * out).addScaledVector(side, way * w * 1.6);
-          const n = side.clone().multiplyScalar(way).setY(0.25).normalize();
-          const turn = corners => (way > 0 ? corners : [corners[0], corners[2], corners[1]]);
-          const [p, q] = [lerp(0.95, 0.78, i / 3), lerp(0.95, 0.78, (i + 1) / 3)];
-          barkFace(growth, turn([top(a), foot(b), foot(a)]), n, [p, 0.55, 0.55]);
-          barkFace(growth, turn([top(a), top(b), foot(b)]), n, [p, q, 0.55]);
-        }
-        // Its narrow upper edge, catching the light.
-        const edge =
-          way =>
-          ([out, y, w]) =>
-            new THREE.Vector3(dx * out, y, dz * out).addScaledVector(side, way * w * 0.5);
-        const n = new THREE.Vector3(dx * 0.6, 0.8, dz * 0.6);
-        barkFace(growth, [edge(-1)(a), edge(1)(a), edge(-1)(b)], n, 1.05);
-        barkFace(growth, [edge(1)(a), edge(1)(b), edge(-1)(b)], n, 1.05);
-      }
-    }
-  const top = { x: 0.1, y: height, z: 0.1 };
+  for (let i = 0; i + 1 < rings.length; i++) growth.band(rings[i], rings[i + 1]);
+  const at = () => [0.09, 0.09];
   if (far) {
-    dome(growth, 0.1, 7.7, 0.1, 3.7, 1.5, 8, seed, 0.2);
-    dome(growth, 0.5, 8.4, -0.4, 2, 1.2, 6, seed + 1);
-    return growth.geometry();
+    const lobes = lobesOf(
+      [
+        [1.55, 2, 8.1, 0.5, 0.5],
+        [1.5, -0.6, 8, 2, 0.5],
+        [1.5, -1.8, 8.2, -0.9, 0.5],
+        [1.4, 0.7, 8, -1.9, 0.5],
+        [1.7, 0, 9, 0, 0.55],
+      ],
+      true,
+    );
+    boughs(growth, at, lobes.slice(0, 4), { from: 6.4, thick: 0.13, color: times(pale, 0.8), sides: 3 });
+    growth.crown(random, lobes, [0, 7.4, 0], { count: 110, size: 1.15, loose: 1, skirt: -0.85 });
+    return growth.geometry(true);
   }
-  const cushions = [
-    ...ringOf(random, top, 6, 2.75, 8.2, 1.25, 0.5),
-    ...ringOf(random, { x: 0.2, y: 0, z: -0.1 }, 4, 1.35, 9, 1.05, 0.2).slice(1),
-  ];
-  boughs(growth, top, cushions.slice(1, 7), 0.13, PALE_BARK);
-  const middle = new THREE.Vector3(0, 6.9, 0);
-  cushions.forEach(([x, y, z, size], k) =>
-    growth.cushion(x, y, z, size, 0.42, middle, { turn: k * 1.1, seed: seed + k, lumps: 0.2 }),
-  );
-  // Bromeliads and ferns sitting on the boughs, and lianas down from them.
-  for (let k = 0; k < 7; k++) {
-    const [x, y, z] = cushions[1 + (k % 6)];
-    const t = 0.35 + random() * 0.35;
-    const spot = { x: lerp(top.x, x, t), y: lerp(height - 0.4, y - 0.12, t) + 0.05, z: lerp(top.z, z, t) };
-    for (let n = 0; n < 5; n++)
-      growth.frond(spot, (n / 5) * Math.PI * 2 + k, {
-        length: 0.42,
-        rise: 0.22,
-        droop: 0.14,
-        pairs: 1,
-        width: 0.09,
-        dark: 0.8,
-      });
+  const lobes = lobesOf([
+    ...ringOf(random, 7, 2.75, 8.05, 0.98, { tall: 0.52, stray: 0.7 }),
+    ...ringOf(random, 5, 1.45, 8.8, 0.98, { tall: 0.56, stray: 0.5, turn: 0.3 }),
+    [1.1, 0.1, 9.35, 0, 0.55],
+  ]);
+  boughs(growth, at, lobes.slice(0, 7), { from: 6.1, thick: 0.12, color: pale, sides: 5 });
+  growth.crown(random, lobes, [0, 7.2, 0], { count: 900, size: 0.48 });
+  // A climber up one side of it, ferns in its forks, and lianas down from its boughs.
+  growth.sleeve(random, y => [0.1 + y * 0.012, 0.05], 0.7, 6.2, 0.29, 290, 0.13);
+  for (let k = 0; k < 5; k++) {
+    const { x, y, z } = lobes[k];
+    nestFern(growth, { x: x * 0.42, y: lerp(6.2, y, 0.32) + 0.05, z: z * 0.42 }, 0.42, k);
   }
   for (let k = 0; k < 11; k++) {
-    const [x, y, z, size] = cushions[1 + (k % 6)];
+    const { x, y, z, r, tall } = lobes[k % 7];
     const a = random() * Math.PI * 2;
-    const out = size * random() * 0.7;
-    growth.liana(x + Math.cos(a) * out, y - size * 0.25, z + Math.sin(a) * out, 1.2 + random() * 3.2, random, 0.012);
+    const out = r * random() * 0.7;
+    growth.liana(x + Math.cos(a) * out, y - r * tall * 0.6, z + Math.sin(a) * out, 1 + random() * 2.6, random, 0.011);
   }
-  return growth.geometry();
+  return growth.geometry(true);
 }
 
-/** A triangle of a giant's bark. */
-function barkFace(growth, corners, normal, shades) {
-  growth.triangle(corners, normal, PALE_BARK, shades, 0);
-}
-
-/** A palm: a slim ringed trunk that curves, and a head of long feathers. */
+/** A palm: a slim ringed trunk that curves, a green shaft over it and a head of long feathers that arch and hang. */
 export function palmTree(seed) {
   const random = createRandom(seed);
   const growth = new Growth();
-  const lean = 0.9;
+  const lean = 0.8;
+  const rings = 9;
   growth.stem(
-    [
-      { x: 0, y: -0.3, z: 0, r: 0.26 },
-      { x: 0.05, y: 0.4, z: 0, r: 0.17 },
-      { x: lean * 0.35, y: 3.6, z: 0.1, r: 0.13 },
-      { x: lean, y: 7.7, z: 0.2, r: 0.11 },
-    ],
-    5,
-    PALE_BARK,
+    Array.from({ length: rings + 1 }, (_, i) => {
+      const t = i / rings;
+      return {
+        x: lean * t * t,
+        y: -0.3 + 7.6 * t,
+        z: 0.15 * t,
+        r: i === 0 ? 0.25 : lerp(0.17, 0.11, t) * (i % 2 ? 1.05 : 0.96),
+        color: times(mix(BARK.pale, BARK.moss, 0.35 * (1 - t)), i % 2 ? 0.82 : 1.02),
+      };
+    }),
+    6,
+    random,
   );
   growth.stem(
     [
-      { x: lean, y: 7.6, z: 0.2, r: 0.14 },
-      { x: lean + 0.04, y: 8.5, z: 0.2, r: 0.06 },
+      { x: lean, y: 7.25, z: 0.15, r: 0.15, color: times(VINE, 1.15) },
+      { x: lean + 0.05, y: 8.35, z: 0.15, r: 0.07, color: VINE },
     ],
-    5,
-    VINE,
+    6,
   );
-  const head = { x: lean + 0.04, y: 8.35, z: 0.2 };
-  for (let k = 0; k < 11; k++) {
+  const head = { x: lean + 0.05, y: 8.2, z: 0.15 };
+  for (let k = 0; k < 13; k++) {
     const high = k % 3;
-    growth.frond(head, (k / 11) * Math.PI * 2 + random() * 0.3, {
-      length: 3.7 + random() * 0.5,
-      rise: [1.2, 1.7, 2.1][high],
-      droop: [3.1, 2.2, 1.2][high],
-      pairs: 6,
-      width: 0.95,
-      dark: 0.66,
+    growth.frond(head, k * 2.39996 + random() * 0.2, {
+      length: 3.8 + random() * 0.5,
+      rise: [0.9, 1.5, 2][high],
+      droop: [3, 2.3, 1.3][high],
+      pairs: 10,
+      width: 1.05,
+      hang: 0.7,
+      light: [0.62, [0.92, 1.02, 1.14][high]],
     });
   }
-  return growth.geometry();
+  return growth.geometry(true);
 }
 
-/** A tree fern: a dark shaggy stem and a wheel of lacy fronds. */
+/** A tree fern: a dark shaggy stem and a wide wheel of lacy fronds over it, the young ones upright in its middle. */
 export function treeFern(seed) {
   const random = createRandom(seed);
   const growth = new Growth();
   growth.stem(
     [
-      { x: 0, y: -0.4, z: 0, r: 0.5 },
-      { x: 0.1, y: 2.6, z: 0, r: 0.27 },
-      { x: 0.3, y: 7, z: 0.1, r: 0.32 },
+      { x: 0, y: -0.4, z: 0, r: 0.52, color: BARK.fern },
+      { x: 0.08, y: 1.6, z: 0, r: 0.32, color: times(BARK.fern, 1.1) },
+      { x: 0.2, y: 4.4, z: 0.05, r: 0.27, color: times(BARK.fern, 0.95) },
+      { x: 0.3, y: 6.8, z: 0.1, r: 0.36, color: times(BARK.fern, 0.8) },
     ],
-    5,
-    FERN_BARK,
+    6,
+    random,
   );
-  const head = { x: 0.3, y: 6.9, z: 0.1 };
-  for (let k = 0; k < 13; k++) {
+  const head = { x: 0.3, y: 6.7, z: 0.1 };
+  for (let k = 0; k < 15; k++) {
     const inner = k % 4 === 3;
-    growth.frond(head, (k / 13) * Math.PI * 2 + random() * 0.2, {
-      length: inner ? 3 : 5.4 + random() * 0.6,
-      rise: inner ? 3.4 : 2.7,
-      droop: inner ? 0.6 : 3 + random() * 0.8,
-      pairs: 6,
-      width: inner ? 0.9 : 1.5,
-      dark: 0.6,
+    growth.frond(head, k * 2.39996 + random() * 0.2, {
+      length: inner ? 3.4 : 5.6 + random() * 0.7,
+      rise: inner ? 3 : 2.1 + random() * 0.5,
+      droop: inner ? 0.8 : 3 + random() * 0.8,
+      pairs: 9,
+      width: inner ? 1 : 1.7,
+      hang: 0.25,
+      light: inner ? [0.75, 1.16] : [0.55, 1.04],
     });
   }
-  return growth.geometry();
+  return growth.geometry(true);
 }
 
-/** A small tree of the understorey: whorls of big drooping leaves up a dark stem, nearly from the ground. */
+/** A palm or a tree fern from further off: a slim stem and a wheel of single leaves. */
+export function farPalm() {
+  const random = createRandom(33);
+  const growth = new Growth();
+  growth.stem(
+    [
+      { x: 0, y: -0.3, z: 0, r: 0.24, color: times(BARK.warm, 0.7) },
+      { x: 0.4, y: 7.7, z: 0.1, r: 0.13, color: times(BARK.warm, 0.8) },
+    ],
+    3,
+  );
+  for (let k = 0; k < 10; k++)
+    growth.leaf({ x: 0.4, y: 7.6, z: 0.1 }, k * 2.39996 + random() * 0.3, {
+      length: 4.1 + random() * 0.6,
+      width: 1.5,
+      rise: k % 2 ? 1.9 : 1.1,
+      droop: k % 2 ? 1.6 : 2.9,
+      stalk: 0,
+      fold: -0.4,
+      parts: 2,
+      light: [0.55, 1.02],
+    });
+  return growth.geometry(true);
+}
+
+/** A young tree of the storey between: leafy nearly from the ground, clump over clump round a slim stem. */
 export function smallTree(seed) {
   const random = createRandom(seed);
   const growth = new Growth();
-  const top = trunk(growth, random, 7.4, 0.15, 0.06, DARK_BARK, 4, 0.7);
-  const middle = new THREE.Vector3(top.x * 0.6, 4.2, top.z * 0.6);
-  for (const [y, out, a, r] of [
-    [3.1, 0.9, 0.6, 1.5],
-    [4.9, 0.8, 2.9, 1.5],
-    [6.6, 0.5, 5, 1.25],
-  ])
-    growth.cushion(Math.cos(a) * out + top.x * (y / 8), y, Math.sin(a) * out + top.z * (y / 8), r, 0.7, middle, {
-      turn: a,
-      seed: seed + y,
-      lumps: 0.3,
-    });
-  const whorls = [
-    [2, 6, 2.6],
-    [3.6, 6, 2.9],
-    [5.2, 6, 2.6],
-    [6.7, 5, 2.2],
-    [7.7, 4, 1.6],
-  ];
-  whorls.forEach(([y, count, length], w) => {
-    for (let k = 0; k < count; k++) {
-      const a = ((k + w * 0.5 + random() * 0.4) / count) * Math.PI * 2;
-      const t = y / 8;
-      growth.paddle({ x: top.x * t + Math.cos(a) * 0.5, y, z: top.z * t + Math.sin(a) * 0.5 }, a, {
-        length: length * (0.85 + random() * 0.3),
-        width: 1.25,
-        rise: 0.9,
-        droop: 1.7,
-        parts: 2,
-        stalk: 0.22,
-        dark: lerp(0.62, 0.86, t),
-        light: lerp(0.92, 1.14, t),
-      });
-    }
-  });
-  return growth.geometry();
-}
-
-/** A thicket no taller than a man: leaves and fronds in a heap, 1 m tall as it is modelled. */
-export function thicket(seed) {
-  const random = createRandom(seed);
-  const growth = new Growth();
-  const middle = new THREE.Vector3(0, 0.1, 0);
-  growth.cushion(0, 0.3, 0, 0.72, 0.62, middle, { seed, lumps: 0.3 });
-  for (let k = 0; k < 11; k++) {
-    const a = k * 2.4 + random() * 0.4;
-    const high = k / 11;
-    growth.paddle({ x: Math.cos(a) * 0.3, y: 0.12 + high * 0.55, z: Math.sin(a) * 0.3 }, a, {
-      length: 0.95 - high * 0.3,
-      width: 0.46,
-      rise: 0.34,
-      droop: 0.42,
+  const at = trunk(growth, random, 7.6, 0.13, BARK.brown, { sides: 5, lean: 0.5, moss: 0.4 });
+  const lobes = lobesOf(
+    [
+      [1.25, 0.9, 2.7, 0.35, 0.8],
+      [1.2, -0.75, 3.4, -0.75, 0.8],
+      [1.2, -0.35, 4.6, 0.95, 0.85],
+      [1.25, 0.7, 5.3, -0.6, 0.85],
+      [1.15, -0.45, 6.5, 0.05, 0.9],
+      [0.95, 0.35, 7.7, 0.15, 1],
+    ],
+    true,
+  );
+  boughs(growth, at, lobes.slice(0, 4), { from: 1.9, thick: 0.06, color: BARK.brown, sides: 3 });
+  growth.crown(random, lobes, [0, 4.4, 0], { count: 520, size: 0.56, loose: 1.5, deep: 0.55 });
+  // Big single leaves out at the ends of its twigs.
+  for (let k = 0; k < 16; k++) {
+    const { x, y, z, r } = lobes[k % 6];
+    const a = Math.atan2(z, x) + (random() - 0.5) * 2.2;
+    growth.leaf({ x: x + Math.cos(a) * r * 0.8, y: y + (random() - 0.4) * r * 0.8, z: z + Math.sin(a) * r * 0.8 }, a, {
+      length: 1.25 + random() * 0.3,
+      width: 0.6,
+      rise: 0.3,
+      droop: 0.8,
+      stalk: 0,
       parts: 2,
-      stalk: 0.15,
-      dark: 0.66 + high * 0.2,
-      light: 0.95 + high * 0.2,
+      light: [0.7, 1.06],
     });
   }
-  return growth.geometry();
+  return growth.geometry(true);
 }
 
-/** A thicket from further off. */
-export function farThicket() {
-  const growth = new Growth();
-  dome(growth, 0, -0.1, 0, 1.1, 1, 5, 23);
-  return growth.geometry();
-}
-
-/** Wild bananas: a stand of great paddle leaves from the ground, their tips hanging. */
+/** Wild bananas: a stand of great leaves from the ground, folded down their middles, their tips hanging. */
 export function bananaPlant(seed) {
   const random = createRandom(seed);
   const growth = new Growth();
   for (const [x, z, tall] of [
     [0, 0, 1],
-    [1.3, 0.7, 0.72],
+    [1.35, 0.75, 0.74],
+    [-0.9, 1.15, 0.52],
   ]) {
-    const height = 3.4 * tall;
+    const height = 3.2 * tall;
     growth.stem(
       [
-        { x, y: -0.3, z, r: 0.34 * tall },
-        { x, y: height, z, r: 0.2 * tall },
+        { x, y: -0.3, z, r: 0.36 * tall, color: times(VINE, 0.8) },
+        { x, y: height * 0.5, z, r: 0.27 * tall, color: VINE },
+        { x, y: height, z, r: 0.17 * tall, color: times(VINE, 1.15) },
       ],
-      5,
-      VINE,
+      6,
+      random,
     );
-    const count = tall === 1 ? 8 : 5;
+    const count = tall === 1 ? 9 : tall > 0.6 ? 6 : 5;
     for (let k = 0; k < count; k++) {
-      const steep = k % 2;
-      growth.paddle({ x, y: height, z }, (k / count) * Math.PI * 2 + random() * 0.5, {
-        length: (steep ? 4.4 : 5.4) * tall,
-        width: 1.65 * tall,
-        rise: (steep ? 4.4 : 2.7) * tall,
-        droop: (steep ? 1 : 2.4) * tall,
-        stalk: 0.2,
-        parts: 4,
-        dark: 0.7,
-        light: 1.1,
+      const steep = k % 3;
+      growth.leaf({ x, y: height * 0.96, z }, k * 2.39996 + random() * 0.4, {
+        length: [5.2, 4.7, 3.7][steep] * tall,
+        width: 1.55 * tall,
+        rise: [2.2, 3.6, 4.6][steep] * tall,
+        droop: [2.6, 1.8, 0.6][steep] * tall,
+        stalk: 0.16,
+        fold: 0.3,
+        parts: 5,
+        full: 0.36,
+        light: [0.7, [0.95, 1.05, 1.16][steep]],
       });
     }
   }
-  return growth.geometry();
+  return growth.geometry(true);
 }
 
-/** Either of the understorey's from far off: a mound of leaves. */
+/** Either of those of the storey between from further off: a tall ragged heap of leaves, dark at its foot. */
 export function farMound() {
+  const random = createRandom(29);
   const growth = new Growth();
-  dome(growth, 0, 1.4, 0, 2.7, 6.6, 6, 29, 0.12);
-  return growth.geometry();
+  const lobes = lobesOf(
+    [
+      [2.05, 0.2, 1.9, 0, 1.1],
+      [1.8, -0.2, 4.8, 0.15, 1.15],
+      [1.1, 0.15, 7.4, -0.1, 1],
+    ],
+    true,
+  );
+  growth.crown(random, lobes, [0, 3.6, 0], { count: 46, size: 1.35, loose: 1.1, skirt: -0.7, deep: 0.55 });
+  return growth.geometry(true);
 }
 
-/** A fern on the forest's floor. */
+/** A thicket of young growth: clumps of small leaves with big ones reaching out of them, 1 m tall as it is modelled. */
+export function thicket(seed) {
+  const random = createRandom(seed);
+  const growth = new Growth();
+  const lobes = lobesOf(
+    [
+      [0.5, 0.05, 0.42, 0, 0.95],
+      [0.42, 0.5, 0.28, 0.2, 0.85],
+      [0.42, -0.42, 0.3, 0.3, 0.85],
+      [0.4, -0.1, 0.27, -0.5, 0.85],
+    ],
+    true,
+  );
+  growth.crown(random, lobes, [0, 0.1, 0], { count: 200, size: 0.24, loose: 1.6, skirt: -0.3, deep: 0.55 });
+  for (let k = 0; k < 9; k++) {
+    const a = k * 2.39996 + random() * 0.4;
+    const high = k / 9;
+    growth.leaf({ x: Math.cos(a) * 0.3, y: 0.2 + high * 0.45, z: Math.sin(a) * 0.3 }, a, {
+      length: 0.75 - high * 0.2,
+      width: 0.27,
+      rise: 0.28,
+      droop: 0.34,
+      stalk: 0.1,
+      parts: 3,
+      light: [0.66, 1 + high * 0.12],
+    });
+  }
+  return growth.geometry(true);
+}
+
+/** A thicket from further off. */
+export function farThicket() {
+  const random = createRandom(23);
+  const growth = new Growth();
+  const lobes = lobesOf(
+    [
+      [0.62, 0.15, 0.4, 0, 0.9],
+      [0.5, -0.4, 0.26, 0.15, 0.85],
+    ],
+    true,
+  );
+  growth.crown(random, lobes, [0, 0.1, 0], { count: 18, size: 0.58, loose: 1, skirt: -0.3, deep: 0.6 });
+  return growth.geometry(true);
+}
+
+/** A fern on the forest's floor: fronds that arch up and out from one root and over to their tips. */
 export function floorFern(seed) {
   const random = createRandom(seed);
   const growth = new Growth();
-  for (let k = 0; k < 8; k++)
-    growth.frond({ x: 0, y: -0.05, z: 0 }, (k / 8) * Math.PI * 2 + random() * 0.4, {
-      length: 1.05 + random() * 0.3,
-      rise: 0.72 + (k % 2) * 0.22,
-      droop: 0.55,
-      pairs: 4,
-      width: 0.34,
-      dark: 0.7,
-      light: 1.15,
+  for (let k = 0; k < 9; k++) {
+    const inner = k > 5;
+    growth.frond({ x: 0, y: -0.05, z: 0 }, k * 2.39996 + random() * 0.3, {
+      length: inner ? 0.75 : 1.15 + random() * 0.25,
+      rise: inner ? 0.95 : 0.66 + random() * 0.16,
+      droop: inner ? 0.3 : 0.62,
+      pairs: 6,
+      width: inner ? 0.2 : 0.27,
+      bare: 0.18,
+      light: inner ? [0.7, 1.18] : [0.6, 1.08],
     });
-  return growth.geometry();
+  }
+  return growth.geometry(true);
 }
 
-/** A clump of heart-shaped leaves as big as a table, each on its own stalk. */
+/** A clump of broad leaves as big as a tray, each on its own stalk, folded down the middle and nodding at the tip. */
 export function broadLeaves(seed) {
   const random = createRandom(seed);
   const growth = new Growth();
-  for (let k = 0; k < 7; k++) {
+  for (let k = 0; k < 8; k++) {
     const steep = k % 3;
-    growth.paddle({ x: 0, y: -0.05, z: 0 }, (k / 7) * Math.PI * 2 + random() * 0.5, {
-      length: [1.35, 1.15, 0.85][steep],
-      width: [0.74, 0.7, 0.6][steep],
-      rise: [0.72, 0.98, 1.2][steep],
-      droop: [0.42, 0.3, 0.16][steep],
+    growth.leaf({ x: 0, y: -0.05, z: 0 }, k * 2.39996 + random() * 0.4, {
+      length: [1.3, 1.1, 0.8][steep] * (0.9 + random() * 0.2),
+      width: [0.62, 0.58, 0.48][steep],
+      rise: [0.66, 0.92, 1.12][steep],
+      droop: [0.5, 0.4, 0.2][steep],
       stalk: 0.42,
-      parts: 2,
-      dark: 0.76,
-      light: 1.12,
+      fold: 0.28,
+      parts: 3,
+      full: 0.32,
+      light: [0.74, [0.96, 1.05, 1.16][steep]],
     });
   }
-  return growth.geometry();
+  return growth.geometry(true);
 }
 
-const RED = new THREE.Color('#d2452c');
-const GOLD = new THREE.Color('#eeb63c');
+/** The low green of the floor, a metre or so across: small leaves and blades close to the ground, and dead leaves lying among them. */
+export function groundCover(seed) {
+  const random = createRandom(seed);
+  const growth = new Growth();
+  for (let k = 0; k < 11; k++) {
+    const a = k * 2.39996;
+    const out = 0.95 * Math.sqrt((k + 0.3) / 11);
+    const [x, z] = [Math.cos(a) * out, Math.sin(a) * out];
+    const turn = random() * 6.3;
+    const blade = k % 3 === 0;
+    growth.leaf({ x, y: -0.02, z }, turn, {
+      length: blade ? 0.42 : 0.4,
+      width: blade ? 0.07 : 0.24,
+      rise: blade ? 0.42 : 0.16 + random() * 0.12,
+      droop: 0.12,
+      stalk: 0,
+      parts: 2,
+      light: [0.72, 1 + random() * 0.15],
+    });
+  }
+  return growth.geometry(true);
+}
+
+/** Fallen leaves, strewn flat over a couple of metres of the floor, each in a colour of its own. */
+export function leafLitter(seed) {
+  const random = createRandom(seed);
+  const growth = new Growth();
+  for (let k = 0; k < 15; k++) {
+    const a = k * 2.39996 + random();
+    const out = 1.15 * Math.sqrt((k + 0.3) / 15);
+    const [x, z] = [Math.cos(a) * out, Math.sin(a) * out];
+    const turn = random() * 6.3;
+    const [long, wide] = [0.15 + random() * 0.12, 0.06 + random() * 0.05];
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const color = times(FALLEN[k % 4], 0.8 + random() * 0.35);
+    const lean = [0, 1, 0, 0.8];
+    const point = (u, v, y) => growth.corner(x + c * u - s * v, y, z + s * u + c * v, color, 0, lean);
+    const [tail, tip] = [point(-long, 0, 0.03), point(long, 0, 0.05)];
+    const curl = 0.05 + random() * 0.05;
+    growth.triangle(tail, point(0, wide, curl), tip).triangle(tail, tip, point(0, -wide, curl));
+  }
+  return growth.geometry(true);
+}
+
+const RED = paint('#d8503a');
+const GOLD = paint('#efbf55');
 
 /** A heliconia in flower: narrow upright leaves, and stems of red and gold bracts hanging between them. */
 export function heliconia(seed) {
   const random = createRandom(seed);
   const growth = new Growth();
-  for (let k = 0; k < 6; k++)
-    growth.paddle({ x: 0, y: -0.05, z: 0 }, (k / 6) * Math.PI * 2 + random() * 0.4, {
-      length: 0.8,
-      width: 0.34,
-      rise: 1.25 + (k % 2) * 0.2,
-      droop: 0.2,
+  for (let k = 0; k < 7; k++)
+    growth.leaf({ x: 0, y: -0.05, z: 0 }, k * 2.39996 + random() * 0.3, {
+      length: 0.75,
+      width: 0.27,
+      rise: 1.15 + (k % 3) * 0.16,
+      droop: 0.3,
       stalk: 0.34,
-      parts: 2,
-      dark: 0.7,
-      light: 1.1,
+      parts: 3,
+      light: [0.7, 1.1],
     });
   for (let f = 0; f < 3; f++) {
     const a = f * 2.1 + 0.4;
     const [dx, dz] = [Math.cos(a), Math.sin(a)];
-    const at = t => new THREE.Vector3(dx * (0.12 + t * 0.4), 1.5 + 0.12 * t - 0.62 * t * t, dz * (0.12 + t * 0.4));
-    const side = new THREE.Vector3(-dz, 0, dx);
+    const at = t => [dx * (0.12 + t * 0.4), 1.5 + 0.12 * t - 0.62 * t * t, dz * (0.12 + t * 0.4)];
+    const lean = [dx * 0.4, 0.8, dz * 0.4, 0.8];
+    const stalk = times(LEAF.side, 0.8);
     growth.triangle(
-      [new THREE.Vector3(-dz * 0.02, 0, dx * 0.02), new THREE.Vector3(dz * 0.02, 0, -dx * 0.02), at(0)],
-      up,
-      LEAF,
-      0.7,
-      1,
+      growth.corner(-dz * 0.02, 0, dx * 0.02, stalk, 1, lean),
+      growth.corner(dz * 0.02, 0, -dx * 0.02, stalk, 1, lean),
+      growth.corner(...at(0), stalk, 1, lean),
     );
     for (let i = 0; i < 5; i++) {
       const [p, q] = [at(i / 5), at((i + 1) / 5)];
-      const way = i % 2 ? 1 : -1;
-      const tip = p
-        .clone()
-        .lerp(q, 0.7)
-        .addScaledVector(side, way * (0.24 - i * 0.025));
-      tip.y += 0.08;
-      const n = new THREE.Vector3(dx * 0.4, 0.7, dz * 0.4).addScaledVector(side, way * 0.3).normalize();
-      growth.triangle([p, q, tip], n, RED, [1, 1, 1.1], 0);
-      growth.triangle([q, p.clone().setY(p.y - 0.07), tip], n, GOLD, 1, 0);
+      const way = (i % 2 ? 1 : -1) * (0.24 - i * 0.025);
+      const tip = [lerp(p[0], q[0], 0.7) - dz * way, lerp(p[1], q[1], 0.7) + 0.08, lerp(p[2], q[2], 0.7) + dx * way];
+      const red = [p, q, tip].map(corner => growth.corner(...corner, RED, 0, lean));
+      const gold = [q, [p[0], p[1] - 0.07, p[2]], tip].map(corner => growth.corner(...corner, GOLD, 0, lean));
+      growth.triangle(...red).triangle(...gold);
     }
   }
-  return growth.geometry();
+  return growth.geometry(true);
 }
 
 /** A tint for leaves, `[hue, saturation, lightness]` with how far each may stray, from three random numbers. */
@@ -740,37 +1061,42 @@ export const tintOf = ([h, s, l, dh, ds, dl], random) =>
   new THREE.Color().setHSL(h + (random() - 0.5) * 2 * dh, s + (random() - 0.5) * 2 * ds, l + (random() - 0.5) * 2 * dl);
 
 export const TINTS = {
-  canopy: [0.292, 0.46, 0.235, 0.03, 0.08, 0.05],
-  young: [0.235, 0.52, 0.32, 0.02, 0.08, 0.04],
-  giant: [0.28, 0.42, 0.25, 0.02, 0.06, 0.03],
-  palm: [0.262, 0.5, 0.27, 0.02, 0.08, 0.04],
-  under: [0.305, 0.44, 0.2, 0.03, 0.08, 0.045],
-  banana: [0.25, 0.56, 0.3, 0.02, 0.08, 0.04],
-  fern: [0.27, 0.52, 0.27, 0.035, 0.1, 0.06],
-  broad: [0.315, 0.46, 0.25, 0.04, 0.08, 0.06],
-  gold: [0.128, 0.82, 0.5, 0.01, 0.05, 0.03],
-  pink: [0.92, 0.5, 0.52, 0.015, 0.06, 0.03],
+  canopy: [0.285, 0.5, 0.32, 0.03, 0.08, 0.05],
+  // The odd tree in new leaf, and one going over to bronze.
+  young: [0.215, 0.5, 0.42, 0.02, 0.08, 0.04],
+  bronze: [0.175, 0.46, 0.4, 0.02, 0.06, 0.04],
+  giant: [0.265, 0.46, 0.33, 0.02, 0.06, 0.03],
+  palm: [0.245, 0.46, 0.38, 0.02, 0.08, 0.04],
+  under: [0.28, 0.48, 0.28, 0.025, 0.08, 0.045],
+  banana: [0.245, 0.5, 0.36, 0.02, 0.08, 0.04],
+  fern: [0.262, 0.48, 0.3, 0.03, 0.1, 0.05],
+  broad: [0.285, 0.46, 0.28, 0.025, 0.08, 0.05],
+  cover: [0.245, 0.44, 0.3, 0.03, 0.08, 0.05],
+  gold: [0.125, 0.85, 0.6, 0.01, 0.05, 0.03],
+  pink: [0.935, 0.62, 0.7, 0.015, 0.06, 0.03],
+  white: [0.11, 0.45, 0.85, 0.02, 0.06, 0.03],
 };
 
 let kinds = null;
 /**
  * The materials: `trees` for the trees and `floor` for what grows within `range` metres of the camera on
- * the floor, which bends as a car pushes through it. Leaves are a single sheet, lit alike from either side.
+ * the floor, which bends as a car pushes through it. Leaves are single sheets seen from both sides, and
+ * the light comes through them, so the back of one is only a little darker than its front.
  */
 export function leafMaterials(range) {
   kinds ??= Object.fromEntries(
     [
-      ['trees', foliageMaterial('crowns')],
-      ['floor', foliageMaterial('grass', range)],
-    ].map(([name, made]) => {
+      ['trees', foliageMaterial('boughs'), 0.74],
+      ['floor', foliageMaterial('grass', range), 0.86],
+    ].map(([name, made, back]) => {
       const material = made.clone();
       material.side = THREE.DoubleSide;
       material.defines = { ...made.defines };
       material.onBeforeCompile = shader => {
         made.onBeforeCompile(shader);
         shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <normal_fragment_begin>',
-          '#include <normal_fragment_begin>\nnormal *= faceDirection;',
+          'gl_FrontFacing ? 1.0 : 0.5',
+          `gl_FrontFacing ? 1.0 : ${back.toFixed(2)}`,
         );
       };
       return [name, material];
@@ -780,51 +1106,30 @@ export function leafMaterials(range) {
 }
 
 /**
- * A material nothing shows of: it throws a shadow and is not drawn. The trees' shadows come from
- * shapes of a few triangles with it (see shadeOf), not from every leaf.
- */
-export function shadeMaterial() {
-  const material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide });
-  material.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <project_vertex>',
-      '#include <project_vertex>\ngl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );',
-    );
-  };
-  return material;
-}
-
-/**
  * Creepers hanging in a curtain from an edge, as over a cliff or a wall: modelled 10 m long, down from
- * y = 0, and `wide` across along x.
+ * y = 0, and `wide` across along x. Their leaves lie over one another, tip down, thinning towards the ends.
  */
 export function creepers(seed, { wide = 7, strands = 8 } = {}) {
   const random = createRandom(seed);
   const growth = new Growth();
-  const facing = new THREE.Vector3(0, 0.5, 0.86);
   for (let k = 0; k < strands; k++) {
     const x = ((k + 0.5) / strands - 0.5) * wide + (random() - 0.5) * 0.6;
     const long = 3.5 + random() * 6.3;
-    const leaves = Math.round(long * 1.15);
+    const leaves = Math.round(long * 1.7);
     for (let i = 0; i < leaves; i++) {
-      if (random() < 0.2) continue;
       const side = i % 2 ? 1 : -1;
-      const y = 0.4 - ((i + random() * 0.6) / leaves) * long;
-      const size = (0.6 + random() * 0.5) * lerp(1.35, 0.65, i / leaves);
-      const [mx, z] = [x + Math.sin(i * 0.7 + k * 2) * 0.3 + side * size * 0.45, 0.2 + random() * 0.45];
-      const shade = lerp(1.08, 0.72, i / leaves) * (0.84 + random() * 0.28);
-      growth.triangle(
-        [
-          new THREE.Vector3(mx - size * (side > 0 ? 0.35 : 0.75), y + random() * 0.3, z * 0.4),
-          new THREE.Vector3(mx + side * size * 0.45, y - size * 1.7, z),
-          new THREE.Vector3(mx + size * (side > 0 ? 0.75 : 0.35), y + random() * 0.3, z * 0.4),
-        ],
-        facing,
-        LEAF,
-        [shade, shade * 0.8, shade],
-        1,
-      );
+      const t = i / leaves;
+      const y = 0.4 - t * long - random() * 0.35;
+      const size = (0.42 + random() * 0.34) * lerp(1.3, 0.6, t);
+      const mx = x + Math.sin(i * 0.5 + k * 2) * 0.3 + side * size * (0.2 + random() * 0.4);
+      const z = 0.14 + random() * 0.4;
+      const color = times(leafLight(0.25 + random() * 0.5), lerp(1.05, 0.72, t) * (0.84 + random() * 0.28));
+      const lean = [side * 0.25, 0.5, 0.82, 0.9];
+      const corner = (across, up, out) => growth.corner(mx + across * size, y + up * size, z * out, color, 1, lean);
+      const [left, right] = [corner(-0.55, 0.2, 0.4), corner(0.55, 0.3, 0.5)];
+      const [mid, tip] = [corner(0.05, -0.1, 1.3), corner(side * 0.2, -1.25, 1)];
+      growth.triangle(left, tip, mid).triangle(mid, tip, right);
     }
   }
-  return growth.geometry();
+  return growth.geometry(true);
 }
