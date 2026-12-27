@@ -71,7 +71,10 @@ const GRASS_PARS = /* glsl */ `
   uniform sampler2D grassGround;
   uniform sampler2D grassClear;
   uniform sampler2D groundDetail;
-  uniform vec4 grassBands[ ${GRID_BANDS.length} ];
+  // The runs of even cells the ground's grid is made of, along x and along z, and how many lines it has each way.
+  uniform vec4 grassBandsX[ GRASS_RUNS ];
+  uniform vec4 grassBandsZ[ GRASS_RUNS ];
+  uniform vec2 grassLines;
   uniform vec3 grassClearArea;
   uniform float grassWiden;
   uniform float swayTime;
@@ -81,23 +84,23 @@ const GRASS_PARS = /* glsl */ `
   varying vec3 vGrassColor;
 
   // Where a point lies on the ground's grid along one axis, and the size of the cells there.
-  vec2 grassGrid( float value ) {
-    vec4 band = grassBands[ ${GRID_BANDS.length - 1} ];
-    for ( int i = 0; i < ${GRID_BANDS.length - 1}; i++ ) {
-      if ( value <= grassBands[ i ].y ) {
-        band = grassBands[ i ];
+  vec2 grassGrid( float value, vec4 bands[ GRASS_RUNS ], float lines ) {
+    vec4 band = bands[ GRASS_RUNS - 1 ];
+    for ( int i = 0; i < GRASS_RUNS - 1; i++ ) {
+      if ( value <= bands[ i ].y ) {
+        band = bands[ i ];
         break;
       }
     }
-    return vec2( clamp( band.z + ( value - band.x ) / band.w, 0.0, ${GRID}.0 - 1.0001 ), band.w );
+    return vec2( clamp( band.z + ( value - band.x ) / band.w, 0.0, lines - 1.0001 ), band.w );
   }
   ${TRAMPLE_PARS}
 `;
 
 const GRASS_VERTEX = /* glsl */ `
   vec2 root = tile + blade.xy;
-  vec2 gridX = grassGrid( root.x );
-  vec2 gridZ = grassGrid( root.y );
+  vec2 gridX = grassGrid( root.x, grassBandsX, grassLines.x );
+  vec2 gridZ = grassGrid( root.y, grassBandsZ, grassLines.y );
   vec2 cell = floor( vec2( gridX.x, gridZ.x ) );
   vec2 f = vec2( gridX.x, gridZ.x ) - cell;
   ivec2 at = ivec2( cell );
@@ -114,7 +117,7 @@ const GRASS_VERTEX = /* glsl */ `
     1.0,
     -mix( h01 - h00, h11 - h10, f.x ) / gridZ.y
   ) );
-  vec4 ground = texture2D( grassGround, ( vec2( gridX.x, gridZ.x ) + 0.5 ) / ${GRID}.0 );
+  vec4 ground = texture2D( grassGround, ( vec2( gridX.x, gridZ.x ) + 0.5 ) / grassLines );
   float cleared = texture2D( grassClear, ( root - grassClearArea.xy ) / grassClearArea.z ).r;
   float amount = ground.a * ( 1.0 - cleared );
 
@@ -134,6 +137,8 @@ const GRASS_VERTEX = /* glsl */ `
   float second = position.z * ( 1.0 - thinning );
   float height = ( 0.3 + 0.3 * fract( seed * 7.13 ) ) * mix( 0.7, 1.35, smoothstep( 0.3, 0.75, detail.g ) );
   height *= smoothstep( 0.06, 0.48, amount ) * fade * ( 1.0 - thin );
+  // It does not hold on to a bank much steeper than one in one, where the blades would stand out dark.
+  height *= smoothstep( 0.62, 0.78, slope.y );
   height *= mix( 1.0, 0.55 + 0.4 * fract( seed * 9.7 ), second ) * ( 1.0 - 0.28 * fine );
   float width = 0.055 * mix( grassWiden, 1.95, thinning * ( 1.0 - extra ) ) * ( 0.75 + 0.5 * fract( seed * 3.71 ) );
   width *= step( 0.02, height ) * ( 1.0 - 0.2 * fine );
@@ -200,8 +205,9 @@ export function setGrassShare(step) {
 }
 
 /** The grass's material: three's cheap Lambert lighting, with the blades placed as above. */
-function grassMaterial(uniforms) {
+function grassMaterial(uniforms, runs) {
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, name: 'grass blades' });
+  material.defines = { GRASS_RUNS: runs };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, trampleUniforms(), {
       swayTime: SWAY.time,
@@ -225,22 +231,51 @@ function grassMaterial(uniforms) {
   return material;
 }
 
-/** The ground's heights as a float texture, one texel to a grid point, made once and shared by every stretch of grass. */
-let heightMap = null;
-function heightTexture() {
-  if (!heightMap) {
-    heightMap = new THREE.DataTexture(heights, GRID, GRID, THREE.RedFormat, THREE.FloatType);
-    heightMap.needsUpdate = true;
+/** The world's own grid, for the grass that stands on it. */
+const WORLD = { columns: GRID, rows: GRID, bandsX: GRID_BANDS, bandsZ: GRID_BANDS, heights };
+
+/** The runs of even cells that grid lines at `lines` come in, as GRID_BANDS has the world's. */
+export function gridRuns(lines) {
+  const runs = [];
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const size = lines[i + 1] - lines[i];
+    const run = runs.at(-1);
+    if (run && Math.abs(run.size - size) < 1e-6) run.to = lines[i + 1];
+    else runs.push({ from: lines[i], to: lines[i + 1], start: i, size });
   }
-  return heightMap;
+  return runs;
+}
+
+/** A grid's heights as a float texture, one texel to a grid point, made once and shared by every stretch of grass on it. */
+const heightMaps = new Map();
+function heightTexture({ heights, columns, rows }) {
+  if (!heightMaps.has(heights)) {
+    const map = new THREE.DataTexture(heights, columns, rows, THREE.RedFormat, THREE.FloatType);
+    map.needsUpdate = true;
+    heightMaps.set(heights, map);
+  }
+  return heightMaps.get(heights);
 }
 
 /**
  * The grass. `ground` is the ground's colour at each grid point as an RGBA texture (with how
  * grassy it is in A, from 0 to 1) and `colors` its bytes; `clear` the mask of where nothing
- * grows, a texture covering the square `area` (x0, z0, size) with its bytes in `clearBytes`.
+ * grows, a texture covering the square `area` (x0, z0, size) with its bytes in `clearBytes`. It
+ * stands on the world's own grid, or on `grid`, another one with so many `columns` and `rows`, the
+ * runs of its lines each way as `bandsX` and `bandsZ` (see gridRuns) and its `heights`.
  */
-export function createGrass({ ground, colors, clear, clearBytes, area }) {
+export function createGrass({ ground, colors, clear, clearBytes, area, grid = WORLD }) {
+  const { columns, rows, bandsX, bandsZ, heights } = grid;
+  const runs = Math.max(bandsX.length, bandsZ.length);
+  const asVectors = bands =>
+    Array.from({ length: runs }, (_, k) => bands[Math.min(k, bands.length - 1)]).map(
+      b => new THREE.Vector4(b.from, b.to, b.start, b.size),
+    );
+  /** Where a value lies along the lines of `bands`, no further on than `most`. */
+  const along = (value, bands, most) => {
+    const band = bands.find(b => value <= b.to) ?? bands.at(-1);
+    return Math.min(most, Math.max(0, band.start + (value - band.from) / band.size));
+  };
   const random = createRandom(4423);
   const sow = density =>
     Array.from({ length: density * TILE * TILE }, () => ({
@@ -251,13 +286,16 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
     }));
   const blades = sow(DENSITY);
   const keep = Math.round(blades.length * FAR_SHARE);
-  const material = grassMaterial({
-    grassHeights: { value: heightTexture() },
+  const uniforms = {
+    grassHeights: { value: heightTexture(grid) },
     grassGround: { value: ground },
     grassClear: { value: clear },
-    grassBands: { value: GRID_BANDS.map(b => new THREE.Vector4(b.from, b.to, b.start, b.size)) },
+    grassBandsX: { value: asVectors(bandsX) },
+    grassBandsZ: { value: asVectors(bandsZ) },
+    grassLines: { value: new THREE.Vector2(columns, rows) },
     grassClearArea: { value: new THREE.Vector3(area.x0, area.z0, area.size) },
-  });
+  };
+  const material = grassMaterial(uniforms, runs);
 
   // Which tiles have any grass to see, and the ball round each one's ground and blades, so the
   // camera's view can be checked for each and tiles with none are never drawn.
@@ -269,13 +307,11 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
   // The nearest grid line to every other metre across the area, each way, and the mask's texel there.
   const STEP = 2;
   const spots = Math.floor(area.size / STEP) + 1;
-  const linesFrom = start =>
-    Int32Array.from({ length: spots }, (_, k) => {
-      const value = start + Math.min(k * STEP, area.size - 0.01);
-      const band = GRID_BANDS.find(b => value <= b.to) ?? GRID_BANDS.at(-1);
-      return Math.round(Math.min(GRID - 1, Math.max(0, band.start + (value - band.from) / band.size)));
-    });
-  const [linesX, linesZ] = [linesFrom(area.x0), linesFrom(area.z0)];
+  const linesFrom = (start, bands, count) =>
+    Int32Array.from({ length: spots }, (_, k) =>
+      Math.round(along(start + Math.min(k * STEP, area.size - 0.01), bands, count - 1)),
+    );
+  const [linesX, linesZ] = [linesFrom(area.x0, bandsX, columns), linesFrom(area.z0, bandsZ, rows)];
   const texel = Int32Array.from({ length: spots }, (_, k) =>
     Math.min(clearSize - 1, Math.floor((Math.min(k * STEP, area.size - 0.01) / area.size) * clearSize)),
   );
@@ -286,9 +322,9 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
       for (let k = tz * per; k <= Math.min(spots - 1, (tz + 1) * per); k++) {
         for (let j = tx * per; j <= Math.min(spots - 1, (tx + 1) * per); j++) {
           const grass =
-            colors[(linesZ[k] * GRID + linesX[j]) * 4 + 3] * (255 - clearBytes[texel[k] * clearSize + texel[j]]);
+            colors[(linesZ[k] * columns + linesX[j]) * 4 + 3] * (255 - clearBytes[texel[k] * clearSize + texel[j]]);
           if (grass > most) most = grass;
-          const y = heights[linesZ[k] * GRID + linesX[j]];
+          const y = heights[linesZ[k] * columns + linesX[j]];
           if (y < low) low = y;
           if (y > high) high = y;
         }
@@ -342,19 +378,16 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
 
   return {
     group,
+    /** Lets go of the grid's heights on the graphics card, for a grid that comes and goes. */
+    dropHeights: () => heightTexture(grid).dispose(),
     getState: () => ({ near: lods[0].geometry.instanceCount, far: lods[1].geometry.instanceCount }),
     /** How grassy the ground is at (x, z), from 0 to 1, as the shader works it out. */
     amountAt(x, z) {
       if (x < area.x0 || z < area.z0 || x > area.x0 + area.size || z > area.z0 + area.size) return 0;
-      const bands = GRID_BANDS;
-      const grid = value => {
-        const band = bands.find(b => value <= b.to) ?? bands.at(-1);
-        return Math.min(GRID - 1.0001, Math.max(0, band.start + (value - band.from) / band.size));
-      };
-      const [gx, gz] = [grid(x), grid(z)];
+      const [gx, gz] = [along(x, bandsX, columns - 1.0001), along(z, bandsZ, rows - 1.0001)];
       const [ix, iz] = [Math.floor(gx), Math.floor(gz)];
       const [u, v] = [gx - ix, gz - iz];
-      const alpha = (i, j) => colors[((iz + j) * GRID + ix + i) * 4 + 3] / 255;
+      const alpha = (i, j) => colors[((iz + j) * columns + ix + i) * 4 + 3] / 255;
       const ground =
         (alpha(0, 0) * (1 - u) + alpha(1, 0) * u) * (1 - v) + (alpha(0, 1) * (1 - u) + alpha(1, 1) * u) * v;
       // The mask between its four nearest texels, as the graphics card filters it.

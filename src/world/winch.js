@@ -7,10 +7,12 @@ import { DEFAULT_BODY } from '../core/driving.js';
 import { damp, smoothstep } from '../core/math.js';
 import { STRAP, createWinch, isWinching, pressWinch, stepWinch, tapsAnchor } from '../core/winch.js';
 import { PartsBuilder, vertexColorMaterial } from './build.js';
+import { foliageMaterial } from './detail.js';
 import { WINCH_ANCHORS } from './layout.js';
 import { bodyOf, createRope } from './mudhole.js';
 import { pathOf, stallZoneAt } from './stall.js';
 import { terrainHeight } from './terrain.js';
+import { coniferGeometry } from './trees.js';
 
 /** How many anchors the one mesh can draw. */
 const CAPACITY = 64;
@@ -22,7 +24,8 @@ const CLEAR = 2;
 /** How far from the stalling ground the car still turns to the way of its track. */
 const COURSE = 40;
 const BARK = '#6b563c';
-const NEEDLES = ['#3b7544', '#427e4b', '#498753', '#508f5a', '#589862'];
+/** The needles' green, for leaves that are painted pale. */
+const NEEDLES = '#3f6b3c';
 const STRAP_ORANGE = '#ff6a10';
 const STEEL = '#b4bcc2';
 const HEMP = '#e4cd92';
@@ -41,21 +44,13 @@ const SPIN = 7;
 const LIE = 0.1;
 
 /**
- * A tall, stout pine with a bright orange strap round its trunk at about 1.2 m and a steel
- * shackle on the strap, on the side facing +Z.
+ * The foot of a tree to winch to, stout enough for it: its trunk up into the boughs, a bright orange
+ * strap round it at about 1.2 m and a steel shackle on the strap, on the side facing +Z. The rest
+ * of it is a spruce like the woods' own (see coniferGeometry in trees.js).
  */
 export function anchorTreeGeometry() {
   const parts = new PartsBuilder();
-  parts.add(new THREE.CylinderGeometry(0.4, TRUNK, 5.4, 7), BARK, { y: 2.7 });
-  [
-    [3.5, 3.6, 4.3],
-    [3.0, 3.3, 6.1],
-    [2.4, 3.0, 7.8],
-    [1.7, 2.7, 9.3],
-    [1.0, 2.5, 10.6],
-  ].forEach(([radius, height, y], k) => {
-    parts.add(new THREE.ConeGeometry(radius, height, 7, 1), NEEDLES[k], { y, ry: k * 0.7 });
-  });
+  parts.add(new THREE.CylinderGeometry(0.34, TRUNK, 4.4, 9), BARK, { y: 2.2 });
   addStrap(parts);
   return parts.geometry();
 }
@@ -179,9 +174,14 @@ export function createWinchWorld(scene, { camera }) {
   trees.receiveShadow = true;
   trees.frustumCulled = false;
   trees.count = 0;
+  const crowns = new THREE.InstancedMesh(coniferGeometry('spruce'), foliageMaterial('boughs'), CAPACITY);
+  crowns.castShadow = true;
+  crowns.receiveShadow = true;
+  crowns.frustumCulled = false;
+  for (let i = 0; i < CAPACITY; i++) crowns.setColorAt(i, new THREE.Color(NEEDLES));
   const straps = new THREE.InstancedMesh(strapGeometry(), vertexColorMaterial, CAPACITY);
   straps.castShadow = true;
-  scene.add(trees, straps);
+  scene.add(trees, crowns, straps);
 
   const groundRing = new THREE.Mesh(new THREE.BufferGeometry(), ringMaterial(true));
   const trunkRing = new THREE.Mesh(ringGeometry(TRUNK_RING), ringMaterial(false));
@@ -222,6 +222,10 @@ export function createWinchWorld(scene, { camera }) {
     const mesh = anchor.own ? straps : trees;
     mesh.setMatrixAt(index, dummy.matrix);
     mesh.instanceMatrix.needsUpdate = true;
+    // The crown stays as it is while the strap round its trunk turns.
+    if (anchor.own || planted.has(anchor)) return;
+    crowns.setMatrixAt(index, dummy.matrix);
+    crowns.instanceMatrix.needsUpdate = true;
   }
 
   function addAnchor(anchor) {
@@ -234,7 +238,8 @@ export function createWinchWorld(scene, { camera }) {
   function sync() {
     trees.count = Math.min(CAPACITY, WINCH_ANCHORS.length);
     trees.visible = trees.count > 0;
-    straps.count = trees.count;
+    straps.count = crowns.count = trees.count;
+    crowns.visible = trees.visible;
     const own = WINCH_ANCHORS.filter(anchor => anchor.own);
     straps.visible = own.length > 0;
     straps.boundingSphere = new THREE.Sphere().setFromPoints(

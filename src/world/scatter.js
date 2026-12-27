@@ -255,7 +255,50 @@ function cellReach(cell, x, z) {
 /** Where a kind was filled for, before it has been. */
 const neverFilled = () => ({ x: Infinity, y: 0, z: Infinity, facing: new THREE.Quaternion(), width: 0, density: 0 });
 
-export function createScatter(parent) {
+/** What the hills hide of the world's own ground (see hills.js). */
+const HILLS = { lookOver: lookOverHills, hiddenBelow };
+
+/**
+ * A plainer shape for a leafy one that is far off: everything of `geometry` that hangs together, and one
+ * in four of its loose leaves, each as big as the four were, so that from there it is as leafy as it
+ * was; or null if that would save little.
+ */
+export function plainer(geometry) {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  const { position } = flat.attributes;
+  const corner = i => `${position.getX(i).toFixed(3)},${position.getY(i).toFixed(3)},${position.getZ(i).toFixed(3)}`;
+  const used = new Map();
+  for (let i = 0; i < position.count; i++) used.set(corner(i), (used.get(corner(i)) ?? 0) + 1);
+  const kept = [];
+  let leaves = 0;
+  for (let i = 0; i < position.count; i += 3) {
+    const loose = [0, 1, 2].every(k => used.get(corner(i + k)) === 1);
+    if (!loose || leaves++ % 4 === 0) kept.push({ i, loose });
+  }
+  if (kept.length * 3 > position.count * 0.72) return null;
+  const plain = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize }] of Object.entries(flat.attributes)) {
+    const values = new array.constructor(kept.length * 3 * itemSize);
+    kept.forEach(({ i, loose }, n) => {
+      for (let c = 0; c < itemSize; c++) {
+        const at = k => array[(i + k) * itemSize + c];
+        const middle = (at(0) + at(1) + at(2)) / 3;
+        const bigger = loose && name === 'position' ? 2 : 1;
+        for (let k = 0; k < 3; k++) values[(n * 3 + k) * itemSize + c] = middle * (1 - bigger) + at(k) * bigger;
+      }
+    });
+    plain.setAttribute(name, new THREE.BufferAttribute(values, itemSize));
+  }
+  Object.assign(plain.userData, geometry.userData);
+  plain.computeBoundingSphere();
+  return plain;
+}
+
+/**
+ * `hills` tells what the ground hides from the camera, where it is not the world's own (see outlookOver
+ * in hills.js). With `plain`, leafy kinds without a `furthest` shape are drawn plainer beyond that many metres.
+ */
+export function createScatter(parent, hills = HILLS, plain = Infinity) {
   const kinds = [];
   // Kinds waiting to be refilled in the sun's shadow box.
   const shading = [];
@@ -325,7 +368,7 @@ export function createScatter(parent) {
    */
   function refillFar(kind) {
     const near2 = kind.near * kind.near;
-    const furthest2 = kind.furthestMesh ? FURTHEST * FURTHEST : Infinity;
+    const furthest2 = kind.furthestMesh ? kind.furthest * kind.furthest : Infinity;
     const range = Math.min(kind.range, SIGHT);
     // The plainest are listed from the end of the list back.
     let count = 0;
@@ -340,7 +383,7 @@ export function createScatter(parent) {
         const [x, y, z] = [kind.matrices[i * 16 + 12], kind.matrices[i * 16 + 13], kind.matrices[i * 16 + 14]];
         const away2 = (x - eye.x) ** 2 + (z - eye.z) ** 2;
         if (kind.near > 0 && away2 <= near2) continue;
-        if (view.on && y + kind.reach < hiddenBelow(x, z)) continue;
+        if (view.on && y + kind.reach < hills.hiddenBelow(x, z)) continue;
         if (!inView(x, y, z, kind.reach)) continue;
         if (away2 > furthest2) kind.list[--end] = i;
         else kind.list[count++] = i;
@@ -446,7 +489,8 @@ export function createScatter(parent) {
      * `furthest` in its place beyond FURTHEST metres if it is given, and nothing is drawn beyond
      * `range`. `material` is for the near and far meshes. The kind casts shadows if it is given a
      * `shadow`, a plain shape that casts for every one of its shapes, or if `shadows` is set, when
-     * each shape casts its own.
+     * each shape casts its own. Without `plainly` it is not drawn plainer still far off (see `plain`
+     * above), which is not worth a mesh of its own where there are few of them.
      */
     add({
       geometry,
@@ -460,6 +504,7 @@ export function createScatter(parent) {
       cell = 175,
       shadow = null,
       shadows = false,
+      plainly = true,
       material,
     }) {
       material ??= vertexColorMaterial;
@@ -484,6 +529,7 @@ export function createScatter(parent) {
         cells: [],
         farMesh: null,
         furthestMesh: null,
+        furthest: FURTHEST,
         shadowMeshes: [],
         reach: 0,
         filledAt: neverFilled(),
@@ -557,6 +603,10 @@ export function createScatter(parent) {
         kind.farMesh = emptyMesh(shareCorners(far, material), material, count, colors);
         kind.farMesh.receiveShadow = true;
         parent.add(kind.farMesh);
+        if (!furthest && plainly && range > plain) {
+          furthest = plainer(far);
+          kind.furthest = plain;
+        }
         if (furthest) {
           kind.furthestMesh = emptyMesh(shareCorners(furthest, material), material, count, colors);
           kind.furthestMesh.receiveShadow = true;
@@ -614,7 +664,7 @@ export function createScatter(parent) {
       Object.assign(eye, { x: position.x, y: position.y ?? 0, z: position.z });
       view.on = Boolean(camera);
       if (camera) {
-        lookOverHills(eye);
+        hills.lookOver(eye);
         view.facing.copy(camera.quaternion);
         basis.makeRotationFromQuaternion(view.facing).extractBasis(right, above, back);
         view.width = 1 / camera.projectionMatrix.elements[0];

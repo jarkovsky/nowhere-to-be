@@ -4691,7 +4691,7 @@ export function buildHeightField() {
         before[(iz - iz0) * columns + ix - ix0] = heights[i];
         const { s, distance } = road.nearest(x, z);
         if (distance > reach) continue;
-        const laid = land.cut(heights[i], x, z, distance, levels[Math.round(s / road.spacing)], land.ways[0].half);
+        const laid = land.cutRoad(heights[i], x, z, s, distance, levels[Math.round(s / road.spacing)]);
         // The road or track it leaves keeps its own level right across, and the new one runs onto it.
         const clear = s < 60 ? smoothstep(left.nearest(x, z).distance, 3.5, 9) : 1;
         heights[i] = lerp(heights[i], laid, clear);

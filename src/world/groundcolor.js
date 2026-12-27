@@ -49,6 +49,7 @@ import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
 import { inMountains } from './layout.js';
 import { BORDER } from './landsite.js';
+import { passAt, passGround } from './passes.js';
 
 /** The ground's colours have random numbers of their own, for the specks of variation in them. */
 const GROUND_SEED = 5339;
@@ -622,6 +623,9 @@ function groundColor(x, z, h, up, out, random, standing = false) {
     if (inMountains(x, z, -200)) mountainsCrag(x, z, h, winter, out);
     if (x > 1330 && z < -430) grass *= polarGround(x, z, h, winter, out);
   }
+  // The passes the roads to the far lands go through are grown over as far as their slopes would hold it.
+  const pass = passAt(x, z);
+  if (pass) grass = passGround(pass, x, z, up, Math.max(winter, highSnow(x, z, h)), out, grass);
   // A speck of its own at each point, too faint to mottle the ground.
   out.multiplyScalar(0.985 + random() * 0.03);
   return grass;

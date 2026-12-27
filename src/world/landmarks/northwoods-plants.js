@@ -1,16 +1,16 @@
 // What grows in the northwoods and lies about on its ground: slender spruces, thick in the north-east
 // and thin on the open tundra, and up the fells past the fence too; groves of gold birches; dwarf birch
-// turned red and willow turned ochre, in drifts where the ground is coloured by them; straw-coloured
-// tussocks close to the camera; boulders the ice left, and stones and driftwood on the river's bars.
+// turned red and willow turned ochre, in drifts where the ground is coloured by them; tussocks of dry
+// grass, cushions of moss and lichen and creeping berries close to the camera; stones bedded in the turf, boulders the ice left, and stones and driftwood on the river's bars.
 import * as THREE from 'three';
 import { createRandom, fractalNoise, smoothstep, valueNoise } from '../../core/math.js';
-import { PartsBuilder, tintable } from '../build.js';
-import { foliageMaterial, wetsWithGround } from '../detail.js';
+import { foliageMaterial } from '../detail.js';
 import { NORTHWOODS, NORTHWOODS_LIE, birches, spruces } from '../northwoods.js';
-import { boulderGeometry } from '../rocks.js';
-import { birchGeometry, pineGeometry } from '../scenery.js';
+import { boulderGeometry, rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
+import { birchGeometry, bushGeometry, coniferGeometry, shadowCaster } from '../trees.js';
 import { BEAR } from './northwoods-animals.js';
+import { Growth, farThicket } from './rainforest-plants.js';
 
 /** Kept clear for the places that stand in the land, and for the views of them and from them: `{ x, z, r }`. */
 export const CLEARINGS = [
@@ -84,15 +84,15 @@ function* trees(kit, { every, beyond, thick, scale, color, highest, solid, seed,
   yield 'trees';
 }
 
-/** The three shapes of a tree by how far off it is, the plainer one casting its shadow too. */
-function shapes(make) {
+/** The three shapes of a tree by how far off it is, and what casts its shadow, whose trunk is `stem` metres high to its crown and `thick` across from the middle. */
+function shapes(make, stem, thick) {
   const far = make('far');
-  return { geometry: make('near'), far, furthest: make('furthest'), shadow: far };
+  return { geometry: make('near'), far, furthest: make('furthest'), shadow: shadowCaster(far, stem, thick) };
 }
 
 export function* plantSlices(kit) {
   yield* trees(kit, {
-    ...shapes(pineGeometry),
+    ...shapes(distance => coniferGeometry('spruce', distance), 3, 0.42),
     near: 85,
     every: 62,
     beyond: 165,
@@ -106,7 +106,7 @@ export function* plantSlices(kit) {
     color: (x, z, random) => new THREE.Color().setHSL(0.31 + random() * 0.05, 0.22, 0.17 + random() * 0.07),
   });
   yield* trees(kit, {
-    ...shapes(birchGeometry),
+    ...shapes(birchGeometry, 5, 0.26),
     near: 85,
     every: 105,
     beyond: 60,
@@ -139,73 +139,24 @@ function* shrubs(kit) {
     if (lake && out < 4) continue;
     const river = NORTHWOODS_LIE.besideRiver(px, pz);
     if (river.distance < NORTHWOODS_LIE.floorHalf(river.x) + 3 || terrainHeight(px, pz) > 104) continue;
-    const scale = 0.5 + size * 0.75;
+    const scale = 0.42 + size * 0.6;
     const color = new THREE.Color();
-    if (hue < 0.62) color.setHSL(0.012 + hue * 0.055, 0.52, 0.17 + size * 0.06);
-    else color.setHSL(0.085 + (hue - 0.62) * 0.1, 0.48, 0.32 + size * 0.06);
+    if (hue < 0.62) color.setHSL(0.012 + hue * 0.055, 0.6, 0.27 + size * 0.09);
+    else color.setHSL(0.085 + (hue - 0.62) * 0.1, 0.58, 0.38 + size * 0.08);
     items.push({ matrix: standing(px, pz, { scale, tall: scale * 0.85, turn: hue * 40, sink: 0.12 }), color });
     if (k % 700 === 699) yield 'shrubs';
   }
   kit.scatter.add({
-    geometry: shrubGeometry(),
-    near: 78,
-    far: squat(),
+    geometry: bushGeometry(),
+    near: 62,
+    far: farThicket(),
     range: 190,
     shadows: false,
     cell: 60,
-    material: foliageMaterial('crowns'),
+    material: foliageMaterial('boughs'),
     items,
   });
   yield 'shrubs';
-}
-
-/** A dwarf birch: a low mound of small clumps of leaves grown into each other, a few twigs standing out of it. */
-function shrubGeometry() {
-  const random = createRandom(7621);
-  const parts = new PartsBuilder();
-  for (let k = 0; k < 8; k++) {
-    const a = k * 2.4;
-    const out = k ? 0.42 + random() * 0.34 : 0;
-    const size = k ? 0.3 + random() * 0.14 : 0.52;
-    const tone = 0.74 + random() * 0.3;
-    parts.add(new THREE.IcosahedronGeometry(size, 0), new THREE.Color(tone, tone, tone), {
-      x: Math.cos(a) * out * 1.15,
-      y: (k ? 0.16 : 0.34) + random() * 0.12,
-      z: Math.sin(a) * out,
-      sy: 0.8,
-      ry: random() * 3,
-      rx: random(),
-    });
-  }
-  for (let k = 0; k < 7; k++) {
-    const a = k * 2.4 + 0.7;
-    parts.add(new THREE.ConeGeometry(0.03, 0.4, 3), '#9a9a9a', {
-      x: Math.cos(a) * 0.36,
-      y: 0.66,
-      z: Math.sin(a) * 0.32,
-      rx: Math.sin(a) * 0.5,
-      rz: -Math.cos(a) * 0.5,
-    });
-  }
-  return tintable(parts.dropBuried().geometry());
-}
-
-/** A shrub from further off: one low clump. */
-function squat() {
-  const geometry = new THREE.OctahedronGeometry(1, 0);
-  geometry.deleteAttribute('uv');
-  geometry.scale(1.2, 0.8, 0.95).translate(0, 0.35, 0);
-  geometry.setAttribute(
-    'color',
-    new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 3).fill(0.82), 3),
-  );
-  const { position, normal } = geometry.attributes;
-  const up = new THREE.Vector3();
-  for (let i = 0; i < position.count; i++) {
-    up.set(position.getX(i), position.getY(i) + 0.2, position.getZ(i)).normalize();
-    normal.setXYZ(i, up.x, up.y, up.z);
-  }
-  return tintable(geometry);
 }
 
 /**
@@ -213,70 +164,118 @@ function squat() {
  * side of the squares, and how far off each kind shows and how many of it are tried in a square.
  */
 const PATCH = 22;
-const TUFTS = { near: 56, each: 170 };
-const MATS = { near: 52, each: 190 };
+const TUFTS = { near: 56, each: 230 };
+const CUSHIONS = { near: 52, each: 150 };
+const BERRIES = { near: 52, each: 170 };
 
-/** A tuft of dry grass: narrow blades leaning out every way, each seen from both sides. */
+/** A tussock of dry grass: narrow blades leaning out every way from a few crowns grown together, each seen from both sides. */
 function tuftGeometry() {
   const random = createRandom(7639);
-  const positions = [];
-  const normals = [];
-  const colors = [];
-  for (let k = 0; k < 9; k++) {
-    const a = k * 2.4 + random() * 0.6;
-    const [out, tall, wide] = [0.1 + random() * 0.26, 0.55 + random() * 0.5, 0.022 + random() * 0.012];
+  const growth = new Growth();
+  for (let k = 0; k < 17; k++) {
+    const a = k * 2.39996 + random() * 0.6;
+    const crown = (k % 3) * 2.1;
+    const [cx, cz] = [Math.cos(crown) * 0.3, Math.sin(crown) * 0.3];
+    const [out, tall, wide] = [0.14 + random() * 0.34, 0.5 + random() * 0.5, 0.026 + random() * 0.014];
     const [c, s] = [Math.cos(a), Math.sin(a)];
-    const [fx, fz] = [c * 0.05, s * 0.05];
-    const corners = [
-      [fx - s * wide, 0, fz + c * wide],
-      [fx + s * wide, 0, fz - c * wide],
-      [c * out, tall, s * out],
+    const tone = 0.86 + random() * 0.22;
+    const lean = [c * 0.3, 1, s * 0.3, 1];
+    const at = (x, y, z, light) => growth.corner(x, y, z, [tone * light, tone * light, tone * light], 1, lean);
+    const [fx, fz] = [cx + c * 0.06, cz + s * 0.06];
+    const [a1, b1, tip] = [
+      at(fx - s * wide, -0.02, fz + c * wide, 0.74),
+      at(fx + s * wide, -0.02, fz - c * wide, 0.74),
+      at(cx + c * out, tall, cz + s * out, 1.14),
     ];
-    for (const order of [
-      [0, 1, 2],
-      [1, 0, 2],
-    ])
-      for (const i of order) {
-        positions.push(...corners[i]);
-        normals.push(c * 0.3, 0.95, s * 0.3);
-        const tone = i === 2 ? 1.12 : 0.7;
-        colors.push(tone, tone, tone);
-      }
+    growth.triangle(a1, b1, tip).triangle(b1, a1, tip);
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return tintable(geometry);
+  return growth.geometry(true);
 }
 
-/** A mat of low growth: bearberry, moss or lichen, a hand high in the middle and ragged round its edge. */
-function matGeometry() {
-  const random = createRandom(7649);
-  const n = 8;
-  const ring = Array.from({ length: n }, (_, k) => {
-    const a = (k / n) * Math.PI * 2;
-    const r = 0.7 + random() * 0.45;
-    return [Math.cos(a) * r, -0.03, Math.sin(a) * r];
-  });
-  const positions = [];
-  const colors = [];
-  for (let k = 0; k < n; k++) {
-    positions.push(0.05, 0.09, 0, ...ring[(k + 1) % n], ...ring[k]);
-    const tone = 0.93 + random() * 0.14;
-    for (let i = 0; i < 9; i++) colors.push(tone);
+/** A low heap `rings` of corners high, 1 m across from the middle and lumpy, lit as one soft form: `[radius, height, corners]` for each ring, out from the middle. */
+function heap(growth, random, top, rings, light) {
+  const corner = (r, y, a) => {
+    const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
+    const tone = light(y / top) * (0.93 + random() * 0.14);
+    return growth.corner(x, y, z, [tone, tone, tone], 1, [x * 0.9, 0.75, z * 0.9, 0.85]);
+  };
+  let inner = null;
+  for (const [r, y, count] of rings) {
+    const turn = random() * 6.3;
+    const ring = Array.from({ length: count }, (_, k) =>
+      corner(r * (0.86 + random() * 0.3), y * (0.85 + random() * 0.3), turn + (k / count) * Math.PI * 2),
+    );
+    if (!inner) growth.fan(corner(0.03, top, 0), ring);
+    else {
+      // Each corner outside is joined to the nearest within, and the gaps between those are filled.
+      const nearest = k => {
+        const at = i => new THREE.Vector2(growth.places[i * 3], growth.places[i * 3 + 2]);
+        return inner.reduce((best, i) => (at(i).distanceTo(at(ring[k])) < at(best).distanceTo(at(ring[k])) ? i : best));
+      };
+      ring.forEach((a, k) => {
+        const next = (k + 1) % count;
+        const [i, j] = [nearest(k), nearest(next)];
+        growth.triangle(i, ring[next], a);
+        if (i !== j) growth.triangle(i, j, ring[next]);
+      });
+    }
+    inner = ring;
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute(
-    'normal',
-    new THREE.Float32BufferAttribute(
-      positions.map((_, i) => (i % 3 === 1 ? 1 : 0)),
-      3,
-    ),
-  );
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return tintable(geometry);
+}
+
+/** A cushion of moss or lichen: a low rounded heap, its rim down in the turf, with sprigs standing out of it all over. */
+function cushionGeometry() {
+  const random = createRandom(7649);
+  const growth = new Growth();
+  const rings = [
+    [0.42, 0.33, 6],
+    [0.8, 0.21, 9],
+    [1.02, -0.08, 9],
+  ];
+  heap(growth, random, 0.38, rings, high => 0.72 + 0.34 * Math.max(0, high));
+  for (let k = 0; k < 30; k++) {
+    const [a, r] = [k * 2.39996, 0.98 * Math.sqrt((k + 0.5) / 30)];
+    const y = 0.37 * Math.sqrt(1 - Math.min(1, r) ** 2 * 0.92);
+    const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
+    const [turn, size, tone] = [random() * 6.3, 0.11 + random() * 0.08, 0.86 + random() * 0.4];
+    const lean = [x * 0.8, 0.9, z * 0.8, 0.9];
+    const corner = (b, up) =>
+      growth.corner(x + Math.cos(b) * size, y + up, z + Math.sin(b) * size, [tone, tone, tone], 1, lean);
+    growth.triangle(corner(turn, 0.06), corner(turn - 2.1, -0.02), corner(turn - 4.2, 0.03));
+  }
+  return growth.geometry(true);
+}
+
+/** Creeping cranberry or bearberry: small leaves lying every way over each other in a low ragged heap, darker down between them. */
+function berryGeometry() {
+  const random = createRandom(7653);
+  const growth = new Growth();
+  const rings = [
+    [0.4, 0.13, 5],
+    [0.85, -0.05, 7],
+  ];
+  heap(growth, random, 0.16, rings, () => 0.7);
+  const leaves = 40;
+  for (let k = 0; k < leaves; k++) {
+    const [a, r] = [k * 2.39996 + random() * 0.5, 0.98 * Math.sqrt((k + 0.5) / leaves)];
+    const y = 0.02 + 0.19 * (1 - r * r * 0.9) + random() * 0.04;
+    const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
+    const [turn, long, tone] = [
+      a + (random() - 0.5) * 2,
+      (0.19 + random() * 0.09) * (1 - 0.35 * r),
+      0.84 + random() * 0.4,
+    ];
+    const [c, s] = [Math.cos(turn) * long, Math.sin(turn) * long];
+    const lean = [x * 0.5 + (random() - 0.5) * 0.5, 1, z * 0.5 + (random() - 0.5) * 0.5, 0.9];
+    const corner = (dx, up, dz, light) =>
+      growth.corner(x + dx, y + up, z + dz, [tone * light, tone * light, tone * light], 1, lean);
+    growth.triangle(
+      corner(-c * 0.5 + s * 0.36, 0.01, -s * 0.5 - c * 0.36, 0.9),
+      corner(-c * 0.5 - s * 0.36, 0, -s * 0.5 + c * 0.36, 0.9),
+      corner(c * 0.8, 0.03 + random() * 0.05, s * 0.8, 1.1),
+    );
+  }
+  return growth.geometry(true);
 }
 
 const WAYS = NORTHWOODS.ways.slice(1).map(way => way.path);
@@ -326,10 +325,15 @@ function cover(kit, { near, each, geometry, material, scale, seed, plant }) {
   });
 }
 
-const DRY = new THREE.Color('#b3a26c');
-const MAT_TONES = ['#7c3b30', '#8f4a34', '#5b6b3d', '#6b7848', '#a9ad97', '#b7b8a3', '#7a6238'].map(
-  tone => new THREE.Color(tone),
-);
+const DRY = new THREE.Color('#c0a860');
+/** Moss in greens and yellow-green, and lichen as pale as bone. */
+const MOSS = ['#6d8038', '#8c9a42', '#a3a84a'].map(tone => new THREE.Color(tone));
+const LICHEN = ['#c9c8a8', '#b9bd9d'].map(tone => new THREE.Color(tone));
+/** Bearberry in scarlet and wine, and cranberry, bronze and green. */
+const BERRY = ['#bd4a31', '#a04338', '#b8702f', '#84803c'].map(tone => new THREE.Color(tone));
+/** Wide enough apart to lie in drifts: how thick a kind of cover is at a point, from 0 between its drifts to 1 within them. */
+const drift = (x, z, size, seed, from = 0.48) =>
+  smoothstep(fractalNoise(x / size, z / size, 2, seed), from, from + 0.14);
 
 function* tussocks(kit) {
   cover(kit, {
@@ -340,49 +344,64 @@ function* tussocks(kit) {
     seed: 7700,
     plant(px, pz, random, color) {
       const [chance, size, hue, turn] = [random(), random(), random(), random() * 6.3];
-      const thick = smoothstep(valueNoise(px / 9, pz / 9, 7643), 0.3, 0.7);
+      const thick = drift(px, pz, 15, 7643, 0.42);
       const { lake, out } = NORTHWOODS_LIE.lakeAt(px, pz);
       // Sedge stands tall and thick along the lakes' shores and a little way out into them.
       const shore = lake ? smoothstep(out, -3.5, -1) * (1 - smoothstep(out, 4, 11)) : 0;
-      if ((lake && out < 0 && shore === 0) || chance > Math.max(0.12 + thick * 0.88, shore)) return null;
+      if ((lake && out < 0 && shore === 0) || chance > Math.max(0.03 + thick * 0.92, shore)) return null;
       if (bare(px, pz, 0.36) || cleared(px, pz, -5)) return null;
       NORTHWOODS.color(px, pz, terrainHeight(px, pz), 1, color);
-      color.lerp(DRY, 0.42 + hue * 0.4).multiplyScalar(0.95 + size * 0.2);
-      const tall = (0.42 + size * 0.36) * (1 + shore * 0.9);
+      color.lerp(DRY, 0.3 + hue * 0.4).multiplyScalar(1.02 + size * 0.2);
+      const tall = (0.44 + size * 0.34) * (1 + shore * 0.9);
       return standing(px, pz, { scale: 0.95 + size * 0.5, tall, turn, sink: 0.03 });
     },
   });
   yield 'tussocks';
+  /** Whether low things can grow at a point: not in a lake, on the ways or out on the stones. */
+  const grows = (px, pz, between) => {
+    const { lake, out } = NORTHWOODS_LIE.lakeAt(px, pz);
+    return (!lake || out > 1.5) && !bare(px, pz, between);
+  };
   cover(kit, {
-    ...MATS,
-    geometry: matGeometry(),
-    material: foliageMaterial('grass', MATS.near),
+    ...CUSHIONS,
+    geometry: cushionGeometry(),
+    material: foliageMaterial('grass', CUSHIONS.near),
     scale: 1.6,
     seed: 17700,
     plant(px, pz, random, color) {
       const [chance, size, hue, turn] = [random(), random(), random(), random() * 6.3];
-      const kind = fractalNoise(px / 13 + 3.7, pz / 13 + 8.2, 2, 7651);
-      const { lake, out } = NORTHWOODS_LIE.lakeAt(px, pz);
-      if ((lake && out < 1.5) || chance > 0.9 - spruces(px, pz) * 0.3 || bare(px, pz, 0.2)) return null;
-      // Berries in one place, moss in another and lichen in a third, with a few of each strayed among the rest.
-      const tone =
-        hue < 0.16
-          ? Math.floor(hue * 43)
-          : kind < 0.45
-            ? 2 + (hue > 0.6)
-            : kind > 0.56
-              ? hue > 0.55
-                ? 1
-                : 0
-              : 4 + (hue > 0.6) + (hue > 0.88 ? 1 : 0);
+      // Moss in the damp and under the trees, lichen where it is dry and open, each in drifts.
+      const pale = smoothstep(fractalNoise(px / 30 + 3.3, pz / 30 + 6.6, 2, 7331), 0.5, 0.6);
+      const thick = Math.max(drift(px, pz, 8, 7651, 0.5), spruces(px, pz) * 0.4);
+      if (chance > 0.02 + thick * 0.75 || !grows(px, pz, 0)) return null;
       NORTHWOODS.color(px, pz, terrainHeight(px, pz), 1, color);
-      color.lerp(MAT_TONES[Math.min(6, tone)], 0.5);
-      const wide = 0.18 + size * size * 0.42;
-      const matrix = standing(px, pz, { scale: wide, tall: 0.75 + size * 0.5, turn, sink: 0 });
-      return leaning(matrix, px, pz);
+      const tones = chance * 7 < pale ? LICHEN : MOSS;
+      color.lerp(tones[Math.floor(hue * tones.length)], 0.72);
+      const wide = 0.2 + size * size * 0.5;
+      return leaning(standing(px, pz, { scale: wide, tall: wide * (0.8 + hue * 0.4), turn, sink: 0.02 }), px, pz);
     },
   });
-  yield 'mats';
+  cover(kit, {
+    ...BERRIES,
+    geometry: berryGeometry(),
+    material: foliageMaterial('grass', BERRIES.near),
+    scale: 1.8,
+    seed: 27700,
+    plant(px, pz, random, color) {
+      const [chance, size, hue, turn] = [random(), random(), random(), random() * 6.3];
+      // Where the ground is red with them (see color in northwoods.js), and in smaller drifts elsewhere.
+      const red = smoothstep(fractalNoise(px / 21 + 8.1, pz / 21 + 0.9, 2, 7333), 0.47, 0.6);
+      const thick = Math.max(red, drift(px, pz, 11, 7657, 0.54) * 0.8);
+      if (chance > thick * 0.85 || !grows(px, pz, 0)) return null;
+      NORTHWOODS.color(px, pz, terrainHeight(px, pz), 1, color);
+      // One sort of them to a drift, for the most part.
+      const sort = valueNoise(px / 7.5, pz / 7.5, 7659) * 3.2 + hue * 1.2 - 0.4;
+      color.lerp(BERRY[Math.max(0, Math.min(3, Math.floor(sort)))], 0.78);
+      const wide = 0.3 + size * 0.5;
+      return leaning(standing(px, pz, { scale: wide, tall: wide * (0.9 + hue * 0.4), turn, sink: 0.01 }), px, pz);
+    },
+  });
+  yield 'cushions';
 }
 
 const [flatUp, slope, upright] = [new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
@@ -396,16 +415,16 @@ function leaning(matrix, x, z) {
   return matrix.setPosition(0, 0, 0).premultiply(tip).setPosition(px, py, pz);
 }
 
-/** Stone in flat facets, wet with the ground. */
-const craggy = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, name: 'crags' }), {
-  darken: 0.3,
-  gloss: 0.2,
-});
-
-/** A stone the river has rounded, white for its tint to colour. */
+/** A stone worn round by ice or water, white for its tint to colour, lying low. */
 function cobble() {
-  const parts = new PartsBuilder();
-  return parts.add(new THREE.IcosahedronGeometry(1, 0), '#ffffff', { y: 0.3, sy: 0.55, sx: 1.25 }).geometry();
+  const geometry = boulderGeometry(12, { detail: 0, moss: 0, root: 0.2 });
+  const { color } = geometry.attributes;
+  // What light and shade there is on it, without the colour of its stone.
+  for (let i = 0; i < color.count; i++) {
+    const light = (color.getX(i) / 0.43 + color.getY(i) / 0.39 + color.getZ(i) / 0.32) / 3;
+    color.setXYZ(i, light, light, light);
+  }
+  return geometry.scale(1.2, 0.62, 1).translate(0, 0.2, 0);
 }
 
 /** Boulders the ice left standing on the tundra, and the river's stones. */
@@ -436,7 +455,7 @@ function* stones(kit) {
     geometry: [3, 5, 8].map(seed => boulderGeometry(seed, { detail: 1, moss: 0.3 })),
     far: boulderGeometry(3, { detail: 0, moss: 0.3 }),
     near: 90,
-    material: craggy,
+    material: rockMaterial,
     items,
   });
   yield 'boulders';
@@ -472,11 +491,24 @@ function* stones(kit) {
       color: new THREE.Color().setHSL(0.09 + random() * 0.5, 0.05, 0.36 + random() * 0.26),
     });
   }
+  // And stones here and there over the land, bedded in the turf up to their shoulders, a few together.
+  for (let k = 0; k < 5200; k++) {
+    const [px, pz] = [x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z];
+    const [chance, size] = [random(), 0.12 + random() ** 3 * 0.42];
+    if (chance > 0.04 + drift(px, pz, 13, 7661, 0.5) * 0.7 || bare(px, pz, 0) || cleared(px, pz)) continue;
+    const { lake, out } = NORTHWOODS_LIE.lakeAt(px, pz);
+    if ((lake && out < 1) || NORTHWOODS.wayAt(px, pz, 1.2)) continue;
+    washed.push({
+      matrix: standing(px, pz, { scale: size, tall: size * 0.9, turn: random() * 6.3, sink: size * 0.22 }),
+      color: new THREE.Color().setHSL(0.09 + random() * 0.06, 0.07, 0.42 + random() * 0.2),
+    });
+  }
+  yield 'stones';
   kit.scatter.add({
     geometry: cobble(),
     near: 95,
     shadows: false,
-    material: craggy,
+    material: rockMaterial,
     items: washed,
   });
   yield 'stones';

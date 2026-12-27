@@ -1,7 +1,7 @@
 // What makes the swamp's water look as still as it is: the trees and whatever else stands in it seen
-// upside down in it, the mist that lies on it at sunrise, and the fireflies over it at night.
+// upside down in it, the mist that lies on it in the morning and the evening, and the fireflies at night.
 import * as THREE from 'three';
-import { createRandom, smoothstep } from '../../core/math.js';
+import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { SWAY, TINTED_COLOR } from '../detail.js';
 import { HAZE } from '../sky.js';
 import { SWAMP, WATER } from '../swamp.js';
@@ -104,29 +104,67 @@ export function instancedImage(mesh) {
   return image;
 }
 
-// --- The mist at sunrise ------------------------------------------------------------------------
+// --- The air ------------------------------------------------------------------------------------
 
 /** How high over the water the mist lies, in metres, and how much thicker it is than in the valley. */
 const MIST = { over: 6.5, thicker: 1.8 };
+/** How much of that mist there is at sundown, when the valley has none. */
+const EVENING_MIST = 1.1;
+/** How much thicker the air over all that water is at any hour, so that the trees fade one behind another. */
+const THICKER_AIR = 0.8;
+/** And how it leans, by day, to the colour of the light that comes through it. */
+const GOLD = new THREE.Color('#dcdcae');
+const GILDED = { air: 0.55, haze: 0.3, cool: 0.1 };
+/** In the evening it is warmer, and there is more of it, or all that mist would be as pink as the sky. */
+const EVENING_GOLD = new THREE.Color('#f0c084');
+const EVENING_GILDED = { air: 0.8, haze: 0.6, cool: 0.55 };
+const [light, leant] = [new THREE.Color(), new THREE.Color()];
 
 /**
- * The morning mist, which elsewhere lies only by the lake (see atmosphere.js): over the swamp it lies
- * on the water. As the car comes in, the valley's fades out before the swamp's fades in, so none of it
- * is seen to rise. The air over all that water is a little thicker at any hour.
+ * The swamp's own air. The morning mist, which elsewhere lies only by the lake (see atmosphere.js), lies on
+ * the water here, and comes back in the evening. As the car comes in, the valley's fades out before the
+ * swamp's fades in, so none of it is seen to rise.
  */
 export function swampMist(group) {
   let into = 0;
   return {
-    update(_dt, _night, player) {
-      if (player) into = smoothstep(-SWAMP.outside(player.x, player.z), -160, 20);
+    update(_dt, night, player) {
+      if (player) into = smoothstep(-SWAMP.outside(player.x, player.z), -330, 0);
       if (into <= 0) return;
       let scene = group;
       while (scene.parent) scene = scene.parent;
-      if (scene.fog) scene.fog.density *= 1 + 0.4 * into;
+      // How far the sun has gone down is told by how wide the haze glows round it.
+      const evening = smoothstep(26 - HAZE.glow[1], 2, 14);
       HAZE.mist[0] *= into < 0.5 ? 1 - into * 2 : (into * 2 - 1) * MIST.thicker;
-      if (into >= 0.5) HAZE.mist[1] = WATER + MIST.over;
+      if (into >= 0.5) {
+        HAZE.mist[0] = Math.max(HAZE.mist[0], evening * (into * 2 - 1) * EVENING_MIST);
+        HAZE.mist[1] = WATER + MIST.over;
+      }
+      if (!scene.fog) return;
+      scene.fog.density *= 1 + THICKER_AIR * into * (1 - 0.6 * evening);
+      const gold = into * (1 - night);
+      const share = of => gold * lerp(GILDED[of], EVENING_GILDED[of], evening);
+      light.lerpColors(GOLD, EVENING_GOLD, evening);
+      for (const [shown, of] of [
+        [HAZE.airColor, 'air'],
+        [HAZE.coolColor, 'cool'],
+      ]) {
+        gild(leant.fromArray(shown).convertSRGBToLinear(), share(of));
+        leant.convertLinearToSRGB().toArray(shown);
+      }
+      // The far haze is the fog's own colour and the sky's at the horizon, which have to match.
+      gild(scene.fog.color, share('haze'));
+      leant.copy(scene.fog.color).convertLinearToSRGB().toArray(HAZE.color);
     },
   };
+}
+
+/** Leans one of the haze's colours towards the light's by a share, keeping it as bright as it is. */
+function gild(color, share) {
+  const bright = (color.r + color.g + color.b) / (light.r + light.g + light.b);
+  color.r = lerp(color.r, light.r * bright, share);
+  color.g = lerp(color.g, light.g * bright, share);
+  color.b = lerp(color.b, light.b * bright, share);
 }
 
 // --- Fireflies ----------------------------------------------------------------------------------

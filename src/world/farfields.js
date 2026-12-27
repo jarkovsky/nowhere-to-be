@@ -10,6 +10,7 @@ import { loadPack } from './compiled.js';
 import { FAR_LANDS, farLandAt, pastBorder } from './farlands.js';
 import { AXIS, GRID, gridCoordinate } from './heightfield.js';
 import { BORDER } from './landsite.js';
+import { passAt, passGround } from './passes.js';
 
 /* global __LANDS_PACK__ */
 
@@ -193,7 +194,9 @@ class FarField {
         const high = smoothstep(h, land.level + 55, land.level + 90) * 0.7;
         tone.lerp(stone, Math.max(steep * 0.9, high));
         grass *= (1 - steep) * (1 - high);
-        const snow = snowAt(x, z, h) * smoothstep(up, 0.52, 0.76);
+        // In a cold land it lies on all but the steepest of it, as there is too little of a grid here to draw ribs of rock with.
+        const lies = land.snowy ? smoothstep(up, 0.4, 0.62) : smoothstep(up, 0.52, 0.76);
+        const snow = snowAt(x, z, h) * lies;
         tone.lerp(SNOW, snow);
         grass *= 1 - snow;
         const way = land.wayAt(x, z, 1);
@@ -202,8 +205,19 @@ class FarField {
         // The colours at the border fade out over the mountains behind it.
         const own = smoothstep(land.beyond(x, z), 0, 130);
         const edge = this.edge(ix, iz) * 4;
-        [tone.r, tone.g, tone.b, grass].forEach((value, k) => {
-          colors[i * 4 + k] = Math.round(lerp(world[edge + k], Math.max(0, Math.min(1, value)) * 255, own));
+        const mixed = [tone.r, tone.g, tone.b, grass].map((value, k) =>
+          lerp(world[edge + k] / 255, Math.max(0, Math.min(1, value)), own),
+        );
+        // And the pass its road comes through has a colour of its own over both.
+        const pass = passAt(x, z);
+        if (pass) {
+          tone.fromArray(mixed);
+          mixed[3] = passGround(pass, x, z, up, snowAt(x, z, h), tone, mixed[3]);
+          if (way) mixed[3] = 0;
+          tone.toArray(mixed);
+        }
+        mixed.forEach((value, k) => {
+          colors[i * 4 + k] = Math.round(value * 255);
         });
       }
     }
