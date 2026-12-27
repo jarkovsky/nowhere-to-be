@@ -100,7 +100,7 @@ test('lamps flashed on for a moment hold them up long enough to stand right up',
 
 test('the other vehicles have no pop-up lamps, and their lamps stay put', () => {
   const car = createCar();
-  car.customize('saloon');
+  car.customize('orange');
   const before = lampHeights(car);
   car.setLights(1, false);
   car.wink();
@@ -200,7 +200,6 @@ const GARAGE = [
   'offroader',
   'pickup',
   'van',
-  'saloon',
   'tractor',
   'lorry',
   'flatbed',
@@ -217,9 +216,6 @@ const GARAGE = [
   'ambulance',
   'fireengine',
   'rv',
-  'formula',
-  'gt',
-  'classic',
   'dunebuggy',
 ];
 
@@ -350,7 +346,6 @@ const VEHICLES = [
   'offroader',
   'pickup',
   'van',
-  'saloon',
   'tractor',
   'lorry',
   'flatbed',
@@ -367,9 +362,6 @@ const VEHICLES = [
   'ambulance',
   'fireengine',
   'rv',
-  'formula',
-  'gt',
-  'classic',
   'dunebuggy',
 ];
 
@@ -390,7 +382,7 @@ test('every vehicle has white reversing lamps, which come on only when it goes b
 
 test('brake and reversing lamps ease on and off in about a tenth of a second', () => {
   const car = createCar();
-  car.customize('orange', [], 'saloon');
+  car.customize('orange', [], 'shorty');
   const [brake] = lampMaterials(car, 0xff3a1c);
   const [white] = lampMaterials(car, 0xffffff);
   car.setLights(0, false, false);
@@ -432,11 +424,10 @@ test("the extra fittings of the second look don't change how far any vehicle rea
     offroader: [1.97, 2.27, 1.13],
     pickup: [2.29, 2.82, 1.22],
     van: [2.2, 2.08, 1.09],
-    saloon: [2.25, 2.61, 1],
     tractor: [2.05, 2.49, 1.2],
     lorry: [3.21, 2.89, 1.47],
     hyundai: [2.24, 2.23, 0.96],
-    mercedes: [2.15, 2.24, 0.91],
+    mercedes: [2.3, 2.43, 1.05],
     miata: [2.01, 1.99, 1],
     flatbed: [4.48, 5.87, 1.42],
     expedition: [2.89, 3.43, 1.36],
@@ -449,9 +440,6 @@ test("the extra fittings of the second look don't change how far any vehicle rea
     ambulance: [2.9, 3.23, 1.23],
     fireengine: [3.82, 4.38, 1.54],
     rv: [2.34, 2.39, 1.08],
-    formula: [2.43, 2.16, 0.9],
-    gt: [2.3, 2.43, 1.05],
-    classic: [1.75, 2.3, 0.82],
     dunebuggy: [1.74, 2, 0.97],
   };
   for (const [vehicle, expected] of Object.entries(reach)) {

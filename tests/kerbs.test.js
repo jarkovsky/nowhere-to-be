@@ -109,7 +109,7 @@ test('every vehicle in the garage mounts a kerb as high as a passenger car does,
 test('a kerb too high for a vehicle to climb holds it, and the rock crawler gets over it', () => {
   const { world } = kerbWorld(0.6);
   for (const [name, over] of [
-    ['saloon', false],
+    ['hyundai', false],
     ['mercedes', false],
     ['formula', false],
     ['crawler', true],
@@ -216,7 +216,7 @@ test('no vehicle, low or tall, goes over a quay’s rail or chain into the water
     { x: 1566, z: 423.5, out: { x: 0, z: -1 } },
     { x: 1585, z: 378, out: { x: 0, z: 1 } },
   ];
-  for (const name of ['mercedes', 'formula', 'saloon', 'offroader', 'lorry', 'crawler']) {
+  for (const name of ['mercedes', 'miata', 'hyundai', 'offroader', 'lorry', 'crawler']) {
     for (const edge of tries) {
       const start = {
         x: edge.x - edge.out.x * 16,

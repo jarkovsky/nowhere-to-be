@@ -1187,7 +1187,7 @@ const TINTS = {
   orange: [0.06, 0.92, 0.5, 0.015, 0.06, 0.05],
   red: [0.005, 0.8, 0.45, 0.012, 0.08, 0.04],
   birch: [0.19, 0.45, 0.47, 0.03, 0.1, 0.06],
-  bush: [0.27, 0.42, 0.3, 0.05, 0.1, 0.06],
+  bush: [0.375, 0.46, 0.25, 0.04, 0.1, 0.05],
   pine: [0.29, 0.38, 0.3, 0.03, 0.08, 0.05],
   // The forest's: dark spruces, beeches turned copper and gold, bracken gone rusty and
   // some still green, bilberry and
@@ -1263,6 +1263,45 @@ function undergrowthRound(trees, clear, { bush = 'bush', share = [0.3, 0.45], wi
     }
   }
   return found;
+}
+
+/**
+ * Drifts of bushes over a land's open ground, for scatter.add: three to six of them strung out along
+ * a wandering line a couple of metres apart, the biggest in the middle, with here and there one to
+ * the side. They stand thick in some meadows and hardly at all in others. They lie within `radius` of
+ * (`x`, `z`), wherever `clear(x, z)` says there is room, and as with undergrowthRound none of the
+ * land's own numbers are drawn for them. A car brushes through them.
+ */
+function bushDrifts(land, clear, { winter = () => 0 } = {}) {
+  const source = createRandom(52361);
+  const items = [];
+  // One try for every 450 square metres.
+  for (let i = 0; i < (Math.PI * land.radius ** 2) / 450; i++) {
+    const out = Math.sqrt(source()) * land.radius;
+    const around = source() * Math.PI * 2;
+    let x = land.x + Math.cos(around) * out;
+    let z = land.z + Math.sin(around) * out;
+    let heading = source() * Math.PI * 2;
+    const count = 3 + Math.floor(source() * 4);
+    const thick = smoothstep(fractalNoise(x / 110 + 6.4, z / 110 + 1.8, 2, 7351), 0.4, 0.62);
+    if (source() > 0.12 + thick * 0.8) continue;
+    for (let k = 0; k < count; k++) {
+      const middle = 1 - Math.abs((2 * k) / (count - 1) - 1);
+      const aside = source() < 0.25 ? (source() < 0.5 ? -2.3 : 2.3) : 0;
+      const at = { x: x - Math.sin(heading) * aside, z: z + Math.cos(heading) * aside };
+      const scale = 0.55 + middle * 0.4 + source() * 0.35;
+      const rotation = source() * Math.PI * 2;
+      if (clear(at.x, at.z)) {
+        const color = tint('bush', winter(at.x, at.z), 'grass', source);
+        items.push({ matrix: placed({ ...at, scale, rotation }, 0.12), color });
+      }
+      const step = 1.9 + source() * 1.7;
+      heading += (source() - 0.5) * 1.1;
+      x += Math.cos(heading) * step;
+      z += Math.sin(heading) * step;
+    }
+  }
+  return items;
 }
 
 function buildTrees(scatter, obstacles) {
@@ -1355,12 +1394,17 @@ function buildTrees(scatter, obstacles) {
     (x, z) => isClearGround(x, z, { road: 6 }),
     { winter: winterness },
   );
+  const drifts = bushDrifts(
+    { x: 0, z: 0, radius: VALLEY_RADIUS - 8 },
+    (x, z) => isClearGround(x, z, { road: 6 }) && !inHayfield(x, z) && !inMud(x, z) && steepness(x, z) < 0.6,
+    { winter: winterness },
+  );
   scatter.add({
     geometry: bushGeometry(),
     near: UNDERGROWTH_RANGE,
     shadows: false,
     material: trees,
-    items: [...bushes.map(tinted('bush', 'grass', 0.1)), ...more.bushes],
+    items: [...bushes.map(tinted('bush', 'grass', 0.1)), ...more.bushes, ...drifts],
   });
   scatter.add({ geometry: fernGeometry(), near: FERN_RANGE, material: foliageMaterial('boughs'), items: more.ferns });
   for (const tree of stood) {
@@ -2385,7 +2429,10 @@ function* buildLakelandScenery(scatter, obstacles) {
     near: UNDERGROWTH_RANGE,
     shadows: false,
     material: leaves,
-    items: bushes.map(item('bush', 0.1)),
+    items: [
+      ...bushes.map(item('bush', 0.1)),
+      ...bushDrifts(LAKELAND, (x, z) => inLakeland(x, z, 4) && lakelandIsClear(x, z, 6) && steep(x, z) < 0.6),
+    ],
   });
   yield 'bushes';
   for (const { tree } of grown.flat()) {
@@ -2679,7 +2726,10 @@ function* buildFoothillsScenery(scatter, obstacles) {
     near: UNDERGROWTH_RANGE,
     shadows: false,
     material: leaves,
-    items: bushes.map(item('bush')),
+    items: [
+      ...bushes.map(item('bush')),
+      ...bushDrifts(FOOTHILLS, (x, z) => inFoothills(x, z, 4) && foothillsIsClear(x, z, 6) && steep(x, z) < 0.6),
+    ],
   });
 
   yield 'foothills';

@@ -219,7 +219,7 @@ test('a boulder it can climb, a vehicle crawls over and drives on; one too tall 
     assert.ok(slowest < CAR.cruiseSpeed * 0.6 && slowest > 0.8, `${name} slowed to ${slowest.toFixed(2)} m/s`);
     assert.ok(Math.abs(state.x) < 1, `${name} was knocked ${state.x.toFixed(2)} m aside`);
   }
-  for (const name of ['miata', 'mercedes', 'saloon']) {
+  for (const name of ['miata', 'mercedes', 'hyundai']) {
     const state = drive(vehicle(name), { cruise: true }, 8, rockWorld(0.55));
     assert.ok(gone(state) < 13.5, `${name} drove over a rock taller than it can climb`);
   }

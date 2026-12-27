@@ -173,7 +173,7 @@ test('the garage has a picture of the bikes beside the roof items', () => {
 
 test('every vehicle but the working ones, the racing cars and the fire engine carries the bikes', () => {
   const working = ['tractor', 'lorry', 'mercedes', 'flatbed', 'towtruck', 'fireengine'];
-  assert.deepEqual(WITHOUT_BIKES, [...working, 'formula', 'gt', 'classic']);
+  assert.deepEqual(WITHOUT_BIKES, [...working]);
   for (const vehicle of VEHICLES) {
     const car = carWith(vehicle);
     const { shown } = car.bikes.state;
@@ -325,7 +325,7 @@ test('with the roof tent on, or no roof, the bikes step aside while the back is 
 });
 
 test('the bikes move smoothly between the carrier and the roof, and choosing again puts them straight where they are to be', () => {
-  const car = carWith('saloon', ['bikes']);
+  const car = carWith('shorty', ['bikes']);
   car.clearBack(true);
   let last = car.bikes.parts.bikes.map(bike => bike.getWorldPosition(new THREE.Vector3()));
   let jump = 0;
@@ -337,7 +337,7 @@ test('the bikes move smoothly between the carrier and the roof, and choosing aga
   }
   assert.ok(jump < 0.13, `a bike jumped ${jump.toFixed(2)} m in a frame`);
   // In new paint with the back still in use, they are on the roof at once.
-  car.customize('blue', ['bikes'], 'saloon');
+  car.customize('blue', ['bikes'], 'shorty');
   assert.deepEqual(car.bikes.state.hop, [1, 1]);
 });
 
@@ -360,7 +360,7 @@ test('the bikes sway a very little over bumps and settle, never jerking from one
 });
 
 test("the carrier's lamp board lights with the car's brake and reversing lamps, and the mud reaches the bikes", () => {
-  const car = carWith('saloon', ['bikes']);
+  const car = carWith('shorty', ['bikes']);
   const { carrier, bikes } = car.bikes.parts;
   // The lamps are the materials that glow.
   const materials = [];

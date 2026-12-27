@@ -8,7 +8,8 @@
 // world/stops.js gathers the places.
 //
 // A place is { id, x, z, radius }: where the middle of the car is to go, and how far from there still
-// counts. It may have a `heading` the car must roughly face, `creep`, the speed to roll through it at
+// counts. A `gentle` one never steers the car: it only slows one whose own way goes through it, over
+// the last few metres (see GENTLE). It may have a `heading` the car must roughly face, `creep`, the speed to roll through it at
 // rather than stop, and `via`, points to pass on the way (along the quay to a ferry's ramp).
 import { angleDelta, clamp } from './math.js';
 
@@ -21,6 +22,17 @@ const ASIDE = 1.3;
 const LINED = 0.6;
 /** From how far off a place draws the car in: the slowing it is reckoned with, in m/s², and the least and most, in metres. */
 const REACH = { slowing: 2.2, more: 13, least: 22, most: 44 };
+/**
+ * The same for a `gentle` place, where the driver does all the steering: how far aside of it their
+ * own way may go by, how far from its heading, and from how far off the car is slowed. It is called
+ * off at the first sign of the driver steering away.
+ */
+const GENTLE = {
+  miss: 3.4,
+  facing: 0.6,
+  reach: { slowing: 2.6, more: 4, least: 7, most: 15 },
+  away: { steer: 0.3, time: 0.35 },
+};
 /** How hard the car is eased down, in m/s², at the least and most, and how fast it goes round a corner on its way. */
 const EASE = { least: 1.2, most: 3.2 };
 const CORNER = 4.2;
@@ -90,12 +102,14 @@ function yetToPass(place, car) {
 /**
  * The way from the car to `place` as the points to pass: straight there, or round what stands in
  * the way by one point beside it. Null if there is none. `clear(a, b, half)` is whether a car that
- * wide can go from one point to another; a place's own `via` is taken to lead to it.
+ * wide can go from one point to another; a place's own `via` is taken to lead to it. A `gentle` place
+ * steers nothing round anything, so its way is just to it.
  */
 export function routeTo(place, car, clear) {
+  const rest = yetToPass(place, car);
+  if (place.gentle) return rest;
   const turn = turnOf(car);
   const { half } = car.size;
-  const rest = yetToPass(place, car);
   const [goal] = rest;
   const most = rest.length > 1 ? LINED : FACING - 0.2;
   /** Whether the car comes to the first of them, from `from`, facing the way it should. */
@@ -124,12 +138,13 @@ function aimed(place, car) {
   const f = facing(car.heading);
   const [dx, dz] = [to.x - car.x, to.z - car.z];
   const distance = Math.hypot(dx, dz);
-  const reach = clamp(car.speed ** 2 / (2 * REACH.slowing) + REACH.more, REACH.least, REACH.most);
+  const { miss, facing: turned, reach: far } = place.gentle ? GENTLE : { miss: MISS, facing: FACING, reach: REACH };
+  const reach = clamp(car.speed ** 2 / (2 * far.slowing) + far.more, far.least, far.most);
   if (distance > reach) return null;
   const along = dx * f.x + dz * f.z;
   const across = Math.abs(dx * f.z - dz * f.x);
-  if (along <= 0.5 || across > MISS) return null;
-  if (place.heading !== undefined && Math.abs(angleDelta(place.heading, car.heading)) > FACING) return null;
+  if (along <= 0.5 || across > miss) return null;
+  if (place.heading !== undefined && Math.abs(angleDelta(place.heading, car.heading)) > turned) return null;
   return along + 2 * across;
 }
 
@@ -278,9 +293,10 @@ export function guideToStop(stops, input, car, dt, { places, clear, passing = ()
 
   // Steering clearly away calls it off, and has its way at once.
   const own = steeringOf(input);
-  const away = Math.abs(own) > AWAY.steer && (Math.abs(error) < 0.12 || own * error < 0);
+  const against = place.gentle ? GENTLE.away : AWAY;
+  const away = Math.abs(own) > against.steer && (Math.abs(error) < 0.12 || own * error < 0);
   stops.away = Math.max(0, stops.away + (away ? dt : -2 * dt));
-  if (stops.away > AWAY.time) {
+  if (stops.away > against.time) {
     letBe(stops, car);
     return input;
   }
@@ -318,8 +334,9 @@ export function guideToStop(stops, input, car, dt, { places, clear, passing = ()
   stops.cap = cap;
   // Close to the point it is making for, it holds its course rather than swing about.
   const near = clamp(apart(car, next) / 2.5, 0, 1);
-  const share = 1 - stops.away / AWAY.time;
-  const steer = clamp(clamp(error * GAIN, -1, 1) * near * share + own * (1 - share), -1, 1);
+  const share = 1 - stops.away / against.time;
+  const help = clamp(error * GAIN, -1, 1) * near * share;
+  const steer = clamp(place.gentle ? own : help + own * (1 - share), -1, 1);
   const cruiseSpeed = Math.min(input.cruiseSpeed ?? Infinity, Math.max(cap, 0.5));
   // A held pedal is drawn in on cruise, so that it doesn't push against the easing.
   return {
