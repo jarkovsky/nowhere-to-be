@@ -1,11 +1,13 @@
 // The lakeside campsite and the cabin by the trailhead.
 // All three stand on flattened pads (see PADS in layout.js), so nothing floats.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { CAMP, CABIN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { campfireFlames } from '../flames.js';
 import { addHearths } from '../hearths.js';
-import { PartsBuilder, localFrame as frame, prism, createSmoke } from '../build.js';
+import { PartsBuilder, localFrame as frame, createSmoke } from '../build.js';
+import { addFireRing, addLogSeat, addTent } from './campkit.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
 import {
@@ -22,95 +24,20 @@ import {
   atticGeometry,
   wallsOf,
 } from './house.js';
+import { sweep } from './timber.js';
 
 /** The pale boards of the cabin: its fascias, its frames and its sills. */
 const BOARD = '#e2d1a9';
 
-/** A ridge tent standing at (x, z) with its door towards `rotation`, its canvas in `colors` (the two slopes and the ends) if given. */
-export function addTent(parts, x, z, rotation, colors = ['#d08d55', '#c47f4a', '#c98650']) {
-  const y = terrainHeight(x, z) - 0.04;
-  const w = 1.9;
-  const h = 2.3;
-  const l = 2.1;
-  const transform = { x, y, z, ry: rotation };
-  const left = prism([
-    [-w, 0, l],
-    [0, h, l],
-    [-w, 0, -l],
-    [-w, 0, -l],
-    [0, h, l],
-    [0, h, -l],
-  ]);
-  const right = prism([
-    [w, 0, l],
-    [w, 0, -l],
-    [0, h, l],
-    [0, h, l],
-    [w, 0, -l],
-    [0, h, -l],
-  ]);
-  // Both ends are closed, so the tent never shows its hollow inside.
-  const ends = prism([
-    [-w, 0, -l],
-    [0, h, -l],
-    [w, 0, -l],
-    [-w, 0, l],
-    [w, 0, l],
-    [0, h, l],
-  ]);
-  const door = prism([
-    [-w * 0.55, 0, l + 0.02],
-    [w * 0.55, 0, l + 0.02],
-    [0, h * 0.78, l + 0.02],
-  ]);
-  parts.add(left, colors[0], transform).add(right, colors[1], transform).add(ends, colors[2], transform);
-  parts.add(door, '#4e463a', transform);
-  parts.box(2 * w + 0.6, 0.04, 2 * l + 0.8, '#6d7a64', { x, y: y + 0.03, z, ry: rotation });
-  const local = frame(x, z, rotation);
-  for (const end of [-1, 1]) {
-    const peg = local(0, end * (l + 1.4));
-    const top = local(0, end * (l + 0.15));
-    parts.box(0.08, 2.5, 0.08, '#8a7756', { x: top.x, y: y + 1.2, z: top.z });
-    parts.beam({ ...top, y: y + h + 0.05 }, { ...peg, y: terrainHeight(peg.x, peg.z) }, 0.03, '#e8e0c8');
-  }
-}
-
 export function addCampfire(scene, parts, x, z) {
   const y = terrainHeight(x, z);
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    parts.add(new THREE.IcosahedronGeometry(0.42, 0), i % 2 ? '#9c9b8f' : '#8a8a80', {
-      x: x + Math.cos(a) * 1.25,
-      y: y + 0.12,
-      z: z + Math.sin(a) * 1.25,
-      sy: 0.7,
-      ry: a,
-    });
-  }
-  for (const a of [0.3, 1.4, 2.5]) {
-    parts.add(new THREE.CylinderGeometry(0.13, 0.15, 1.7, 6), '#5b3c27', {
-      x,
-      y: y + 0.3,
-      z,
-      rz: Math.PI / 2 - 0.25,
-      ry: a,
-    });
-  }
+  addFireRing(parts, x, z, { radius: 1.25, size: 0.72, logs: 1.7 });
   // Two log benches facing the fire.
   for (const [a, length] of [
     [Math.PI * 0.8, 2.8],
     [Math.PI * 1.35, 2.4],
-  ]) {
-    const bx = x + Math.cos(a) * 3.4;
-    const bz = z + Math.sin(a) * 3.4;
-    parts.add(new THREE.CylinderGeometry(0.32, 0.34, length, 8), '#7b5a3d', {
-      x: bx,
-      y: terrainHeight(bx, bz) + 0.3,
-      z: bz,
-      rz: Math.PI / 2,
-      ry: -a + Math.PI / 2,
-    });
-  }
+  ])
+    addLogSeat(parts, x + Math.cos(a) * 3.4, z + Math.sin(a) * 3.4, a + Math.PI / 2, length, 0.33);
 
   const flames = campfireFlames(x, y + 0.12, z);
   scene.add(flames.mesh);
@@ -146,41 +73,94 @@ export function addCampfire(scene, parts, x, z) {
   };
 }
 
-function buildCamp(scene, obstacles) {
+function* buildCamp(scene, obstacles) {
   const parts = new PartsBuilder();
   const local = frame(CAMP.x, CAMP.z, CAMP.heading);
   const tent = local(-7, -4);
   addTent(parts, tent.x, tent.z, CAMP.heading + 0.9);
+  yield 'camp';
   const fireSpot = local(-4.5, -9);
   const fire = addCampfire(scene, parts, fireSpot.x, fireSpot.z);
 
+  yield 'camp';
   // Firewood stack and a lantern on a post.
   const wood = local(-11, -1);
-  for (let i = 0; i < 6; i++) {
-    parts.add(new THREE.CylinderGeometry(0.16, 0.16, 1.4, 6), '#7c5a3b', {
-      x: wood.x + (i % 3) * 0.33 - 0.33,
-      y: terrainHeight(wood.x, wood.z) + 0.17 + Math.floor(i / 3) * 0.3,
-      z: wood.z,
-      rx: Math.PI / 2,
-      ry: CAMP.heading,
+  const [wx, wy] = [Math.sin(CAMP.heading), Math.cos(CAMP.heading)];
+  for (const [row, count] of [4, 3, 2].entries()) {
+    for (let i = 0; i < count; i++) {
+      const [out, up] = [(i - (count - 1) / 2) * 0.33, terrainHeight(wood.x, wood.z) + 0.15 + row * 0.28];
+      const [lx, lz] = [wood.x + wy * out, wood.z - wx * out];
+      const half = 0.66 + 0.07 * Math.sin(i * 5 + row * 3);
+      parts.add(
+        sweep(
+          [
+            [lx - wx * half, up, lz - wy * half],
+            [lx + wx * half, up, lz + wy * half],
+          ],
+          {
+            radius: [0.17, 0.155],
+            sides: 8,
+            color: ['#8d6a48', '#7d5e41', '#9b7852'][(i + row) % 3],
+            end: '#d6b27a',
+            worn: 0.2,
+            seed: i + row * 4,
+          },
+        ),
+      );
+    }
+  }
+  // A lantern on a post with an arm, under a little cap.
+  const post = local(-4, 1.5);
+  const lanternSpot = local(-3.68, 1.5);
+  const ly = terrainHeight(post.x, post.z);
+  const along = t => [post.x + (lanternSpot.x - post.x) * t, post.z + (lanternSpot.z - post.z) * t];
+  const upright = [-0.4, 1, 2.28].map(up => [post.x, ly + up, post.z]);
+  parts.add(sweep(upright, { radius: [0.085, 0.075, 0.065], sides: 8, color: '#6d543b', end: '#c9a877', worn: 0.2 }));
+  const [[bx, bz], [ex, ez], [mx, mz]] = [along(-0.35), along(1.2), along(0.55)];
+  parts.add(
+    sweep(
+      [
+        [bx, ly + 2.12, bz],
+        [ex, ly + 2.16, ez],
+      ],
+      { radius: 0.045, sides: 6, color: '#6d543b', end: '#c9a877' },
+    ),
+  );
+  parts.add(
+    sweep(
+      [
+        [post.x, ly + 1.7, post.z],
+        [mx, ly + 2.12, mz],
+      ],
+      { radius: 0.03, sides: 5, color: '#5e4a36' },
+    ),
+  );
+  const above = up => ({ x: lanternSpot.x, y: ly + up, z: lanternSpot.z });
+  parts.add(new THREE.CylinderGeometry(0.02, 0.02, 0.14, 5), '#3a3d3b', above(2.08));
+  parts.add(new THREE.ConeGeometry(0.23, 0.14, 10), '#3a3d3b', above(1.98));
+  parts.add(new THREE.CylinderGeometry(0.18, 0.2, 0.07, 10), '#3a3d3b', above(1.56));
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 2 + 0.4;
+    parts.add(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 4), '#3a3d3b', {
+      x: lanternSpot.x + Math.cos(a) * 0.17,
+      y: ly + 1.75,
+      z: lanternSpot.z + Math.sin(a) * 0.17,
     });
   }
-  const lanternSpot = local(-4, 1.5);
-  const ly = terrainHeight(lanternSpot.x, lanternSpot.z);
-  parts.box(0.12, 2, 0.12, '#5e4a36', { x: lanternSpot.x, y: ly + 0.6, z: lanternSpot.z });
   const lantern = new THREE.Mesh(
-    new THREE.BoxGeometry(0.3, 0.38, 0.3),
+    new THREE.CylinderGeometry(0.13, 0.13, 0.32, 10),
     new THREE.MeshBasicMaterial({ color: '#ffd68a' }),
   );
   lantern.position.set(lanternSpot.x, ly + 1.75, lanternSpot.z);
   scene.add(lantern);
+  yield 'camp';
 
   scene.add(parts.mesh());
   obstacles.push(
     { x: tent.x, z: tent.z, halfX: 1.8, halfZ: 2.2, rotation: CAMP.heading + 0.9, radius: 0.1 },
     { x: fireSpot.x, z: fireSpot.z, radius: 1.6 },
     { x: wood.x, z: wood.z, radius: 0.9 },
-    { x: lanternSpot.x, z: lanternSpot.z, radius: 0.2 },
+    { x: post.x, z: post.z, radius: 0.2 },
   );
   return fire;
 }
@@ -275,8 +255,13 @@ function cabinInCode(parts, frame, y) {
   addChimney(parts, at(1.7, roofTop(1.7), -1.6), { size: 0.8, from: 1.2, top: 2.5 });
 }
 
-export function buildCampsites(scene, obstacles) {
-  const fire = buildCamp(scene, obstacles);
+/** Builds the two all at once (see campsiteSlices). */
+export const buildCampsites = (scene, obstacles) => runToEnd(campsiteSlices(scene, obstacles));
+
+/** Builds the campsite and the cabin, yielding between their parts so the game can build them a slice at a time (see core/slices.js). */
+export function* campsiteSlices(scene, obstacles) {
+  const fire = yield* buildCamp(scene, obstacles);
+  yield 'camp';
   const cabin = buildCabin(scene, obstacles);
   return {
     update(time, night) {

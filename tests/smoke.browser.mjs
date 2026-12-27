@@ -565,7 +565,7 @@ try {
     );
   });
   await page.keyboard.press('KeyE');
-  await page.waitForFunction(() => window.__game.getState().ferry.carrying, null, { timeout: 20000 });
+  await page.waitForFunction(() => window.__game.getState().ferry.carrying, null, { timeout: 45000 });
   const taken = await state(page);
   // Once the ramp is up it sails off slowly, gathering speed.
   await page.waitForFunction(

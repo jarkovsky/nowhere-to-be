@@ -32,7 +32,8 @@ test('the port, the shipyard and the town are landmarks of their own, each a han
     const shown = node.isLOD ? node.levels.slice(0, 1).map(level => level.object) : node.children;
     return shown.reduce((sum, child) => sum + drawn(child), node.isMesh ? 1 : 0);
   };
-  for (const [name, most] of Object.entries({ port: 22, shipyard: 14, porttown: 16 })) {
+  // The town has two quarters of houses, whose windows light, and the shapes that cast their shadows.
+  for (const [name, most] of Object.entries({ port: 22, shipyard: 14, porttown: 18 })) {
     const meshes = drawn(landmarks.places[name].group);
     assert.ok(meshes > 0 && meshes <= most, `${name}: ${meshes} meshes`);
   }

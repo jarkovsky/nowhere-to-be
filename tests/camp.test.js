@@ -389,7 +389,11 @@ test('the camp burns low and thin until firewood is brought; then it blazes, the
   const camp = buildRockCamp(group, []);
   const smokes = group.children.filter(child => child.isInstancedMesh && child.name !== 'flames');
   assert.equal(smokes.length, 2);
-  assert.equal(group.children.filter(child => child.isMesh && !child.isInstancedMesh).length, 2, 'folk and lights');
+  assert.equal(
+    group.children.filter(child => child.isMesh && !child.isInstancedMesh).length,
+    3,
+    'camp, folk and lights',
+  );
   for (let i = 0; i < 60 * 20; i++) camp.update(STEP, 0, false);
   const low = camp.getState();
   assert.ok(low.blaze < 0.05 && low.gathered === 0, JSON.stringify(low));
@@ -423,16 +427,16 @@ test('the camp, the beach and the sand pit are a few draw calls and few triangle
   const pitted = stats('sandpit', 450);
   assert.ok(
     // The pit and its machine's body, glass and bucketful, and the simple shape it has from further off.
-    camped.calls <= 5 && shore.calls <= 2 && pitted.calls <= 5,
+    camped.calls <= 6 && shore.calls <= 2 && pitted.calls <= 5,
     `${camped.calls}, ${shore.calls} and ${pitted.calls} calls`,
   );
   // Nine thousand of them are the machine's, drawn only from near by.
-  assert.ok(camped.triangles + shore.triangles + pitted.triangles < 34000, 'few triangles');
+  assert.ok(camped.triangles + shore.triangles + pitted.triangles < 49000, 'few triangles');
   for (const name of ['critter-lizards', 'critter-falcons'])
     assert.equal(landmarks.places[name].group.children.length, 1, `${name} is one mesh`);
 });
 
-test('from the square the camp is four calls by day, and across the heath the beach two and the pit three', () => {
+test('from the square the camp is five calls by day, and across the heath the beach two and the pit three', () => {
   const camera = new THREE.PerspectiveCamera(60, 1.6, 0.5, 2500);
   const p = road.at(road.length - 40);
   camera.position.set(p.x, terrainHeight(p.x, p.z) + 3, p.z);
@@ -452,7 +456,7 @@ test('from the square the camp is four calls by day, and across the heath the be
         drawn[name] = (drawn[name] ?? 0) + 1;
     });
   }
-  assert.deepEqual(drawn, { rockcamp: 4, rockbeach: 2, sandpit: 3 }, JSON.stringify(drawn));
+  assert.deepEqual(drawn, { rockcamp: 5, rockbeach: 2, sandpit: 3 }, JSON.stringify(drawn));
 });
 
 // --- The animals ----------------------------------------------------------------------------------

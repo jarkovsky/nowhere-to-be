@@ -27,7 +27,7 @@ const WALLS = Object.keys(WAYS);
 const LAID = 0.014;
 
 /** The places on one wall of a box `width` by `depth` round (x, z): `at(u, v, d)` is `u` to the right of its middle, `v` up and `d` out. */
-function wallOf(name, { x = 0, z = 0, width, depth }) {
+export function wallOf(name, { x = 0, z = 0, width, depth }) {
   const { across, out } = WAYS[name];
   const long = name === 'front' || name === 'back';
   const away = (long ? depth : width) / 2;
@@ -222,7 +222,7 @@ function recess(faces, wall, opening, color, levels) {
 }
 
 /** A flat patch on a wall from (u0, v0) to (u1, v1), `d` out, its shade and its glow at the bottom and at the top. */
-function patch(faces, wall, [u0, v0, u1, v1], d, color, low = [1], high = low) {
+export function patch(faces, wall, [u0, v0, u1, v1], d, color, low = [1], high = low) {
   faces.face(
     [
       [...wall.at(u0, v0, d), ...low],

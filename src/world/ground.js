@@ -9,12 +9,12 @@
 // world is. Neighbouring tiles of different detail don't quite meet, so every tile has a
 // narrow skirt hanging down from its edges to hide the gaps.
 import * as THREE from 'three';
-import { groundMaterial } from './detail.js';
+import { tileMaterial } from './detail.js';
 import { groundBehindHills } from './hills.js';
-import { drawnNormal } from './groundcolor.js';
-import { SEA, coastAt } from './layout.js';
+import { drawnNormal, gridNormal } from './groundcolor.js';
+import { SEA, coastAt, winterness } from './layout.js';
 import { SIGHT, haze, lostInHaze } from './sight.js';
-import { AXIS, GRID, GRID_BANDS, heights } from './terrain.js';
+import { AXIS, GRID, GRID_BANDS, heights, highSnow } from './terrain.js';
 
 /** Most cells along a side of a tile. */
 const TILE = 64;
@@ -38,7 +38,7 @@ const JUMP = 60;
  * its `heights`, and which way it faces at a point, `normal(ix, iz, out)`. This is the world's own;
  * each far land has one like it (see farfields.js).
  */
-const WORLD = { xs: AXIS, zs: AXIS, columns: GRID, heights, normal: drawnNormal };
+const WORLD = { xs: AXIS, zs: AXIS, columns: GRID, heights, normal: drawnNormal, slope: gridNormal };
 const heightOn = (grid, ix, iz) => grid.heights[iz * grid.columns + ix];
 
 /**
@@ -107,6 +107,8 @@ function tileGeometry(grid, xs, zs, stride, shades, depths) {
   const normals = new Int8Array(vertices * 3);
   // Colours as bytes take a quarter of the memory of floats.
   const colors = new Uint8Array(vertices * 4);
+  // How the ground lies there (see LIE_PARS in detail.js).
+  const lies = new Uint8Array(vertices * 4);
   const indices = new (vertices > 65535 ? Uint32Array : Uint16Array)(columns * rows * 6 + 2 * (columns + rows) * 6);
   let n = 0;
   let v = 0;
@@ -121,6 +123,11 @@ function tileGeometry(grid, xs, zs, stride, shades, depths) {
     normals[v * 3 + 1] = Math.round(normal.y * 127);
     normals[v * 3 + 2] = Math.round(normal.z * 127);
     for (let k = 0; k < 4; k++) colors[v * 4 + k] = shades[i * 4 + k];
+    const [x, y, z] = [grid.xs[ix], heightOn(grid, ix, iz), grid.zs[iz]];
+    const winter = winterness(x, z);
+    lies[v * 4] = Math.round((grid.slope ?? grid.normal)(ix, iz, normal).y * 255);
+    lies[v * 4 + 1] = Math.round(Math.max(winter, highSnow(x, z, y)) * 255);
+    lies[v * 4 + 2] = Math.round(winter * 255);
     return v++;
   };
 
@@ -177,6 +184,7 @@ function tileGeometry(grid, xs, zs, stride, shades, depths) {
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3, true));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4, true));
+  geometry.setAttribute('lie', new THREE.BufferAttribute(lies, 4, true));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeBoundingSphere();
   // The arrays are large and aren't needed again once they are on the graphics card.
@@ -255,9 +263,7 @@ function colorTexture(colors) {
 export function createGround(colors, grid = WORLD) {
   const group = new THREE.Group();
   group.name = 'ground';
-  // A material of its own: the tiles' colours are four bytes a point, and a material shared with
-  // meshes that have three would have its shader looked up again each time the drawing went between them.
-  const material = groundMaterial({ name: 'ground tiles' });
+  const material = tileMaterial();
   const tiles = layTiles(grid);
   /** Draws a tile at one of its levels of detail, making its triangles and letting go of the ones it had. */
   const draw = (tile, level) => {

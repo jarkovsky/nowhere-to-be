@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { createRandom, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
-import { PartsBuilder, gableEnds, gableRoof } from '../build.js';
+import { PartsBuilder } from '../build.js';
 import { fileOf } from '../../vehicles/modelled.js';
 import { BOX, CONTAINERS, container, containerBlock, containerGeometry, hideInner } from './containers.js';
 import { drawCraft, lightsOf, pointOf } from './craft.js';
@@ -715,64 +715,3 @@ export function* portSlices(group, obstacles) {
 }
 
 export { BOOM, CRANES, SHIP, LANDING_X };
-
-/**
- * A hall on the quay or the yard: walls of sheeting `halfX` by `halfZ` about (x, z) on the ground
- * at `y`, `eave` high under a low gable roof whose ridge runs along its length, with big doors in
- * the end or side that faces `door` (one of 'north', 'south', 'east', 'west'), a strip of windows
- * that glow at night, and its walls solid.
- */
-export function hall(
-  parts,
-  lit,
-  obstacles,
-  { x, z, halfX, halfZ, y = SEA.quay, eave = 10, door, wall = '#8d979c', roof = '#5d666b', doors = '#4f6b78' },
-) {
-  // The ridge runs along the longer side. The walls stand a little in from the edge of the plot.
-  const along = halfZ >= halfX;
-  const [width, depth] = along ? [halfX * 2 - 0.8, halfZ * 2 - 0.8] : [halfZ * 2 - 0.8, halfX * 2 - 0.8];
-  const frame = inFrame(parts, x, y, z, along ? 0 : Math.PI / 2);
-  const glow = inFrame(lit, x, y, z, along ? 0 : Math.PI / 2);
-  const ridge = eave + width * 0.16;
-  frame.box(width, eave, depth, wall, { y: eave / 2 });
-  frame.add(gableEnds(width, depth, eave, ridge), wall);
-  frame.add(gableRoof(width, depth, eave, ridge, 0.5, 0.25), roof);
-  // A plinth of concrete round the foot.
-  frame.box(width + 0.3, 0.6, depth + 0.3, '#a9a69c', { y: 0.3 });
-  // The windows high along both long sides.
-  for (const side of [-1, 1]) glow.box(0.1, 1.1, depth * 0.8, GLASS, { x: side * (width / 2 + 0.03), y: eave - 2 });
-  // The doors: which end or side of the hall's own frame faces the way given.
-  const facing = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] }[door] ?? [0, 1];
-  const [fx, fz] = along ? facing : [-facing[1], facing[0]];
-  const big = Math.min(fz ? width : depth, 14) * 0.7;
-  const tall = Math.min(eave - 1.5, 9);
-  if (fz) frame.box(big, tall, 0.3, doors, { y: tall / 2, z: fz * (depth / 2 + 0.12) });
-  else frame.box(0.3, tall, big, doors, { x: fx * (width / 2 + 0.12), y: tall / 2 });
-  obstacles.push({ x, z, halfX: halfX - 0.25, halfZ: halfZ - 0.25, rotation: 0, radius: 0.05, tall: ridge });
-}
-
-/**
- * A building's plot (`x`, `z`, `halfX`, `halfZ`, unturned) taken in where it comes within `margin`
- * of the middle of one of the harbour's roads, half a metre at a time, so its walls keep clear of it.
- */
-export function clearOfRoads(spot, margin = 4.8) {
-  const roads = [HARBOUR.road, HARBOUR.quayside, HARBOUR.street, HARBOUR.breakwater];
-  const reach = ({ x, z, halfX, halfZ }) =>
-    Math.min(
-      ...roads.flatMap(path => {
-        const found = [];
-        for (let s = 0; s <= path.length; s += 1) {
-          const p = path.at(s);
-          const [dx, dz] = [Math.max(0, Math.abs(p.x - x) - halfX), Math.max(0, Math.abs(p.z - z) - halfZ)];
-          found.push(Math.hypot(dx, dz));
-        }
-        return found;
-      }),
-    );
-  const plot = { ...spot };
-  while (reach(plot) < margin && plot.halfX > 4 && plot.halfZ > 4) {
-    plot.halfX -= 0.5;
-    plot.halfZ -= 0.5;
-  }
-  return plot;
-}

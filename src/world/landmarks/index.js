@@ -17,7 +17,7 @@ import { buildRockBeach } from './rockbeach.js';
 import { buildSandPit } from './sandpit.js';
 import { quarrySlices } from './quarry.js';
 import { buildScrapyard } from './scrapyard.js';
-import { buildFootFarm } from './footfarm.js';
+import { footFarmSlices } from './footfarm.js';
 import { buildForestCanal } from './forestcanal.js';
 import { buildForestSites } from './forestsites.js';
 import { arcticWildSlices } from './arcticwild.js';
@@ -67,9 +67,10 @@ import { islandTownSlices } from './islandtown.js';
 import { buildIslandWild } from './islandwild.js';
 import { buildVolcano } from './volcano.js';
 import { buildFarIce, seaIceSlices } from '../seaice.js';
+import { RIB_WALLS, ROCK_WALLS, ribWallSlices, rockWallSlices } from './rockwalls.js';
 import { castleSlices } from './castle.js';
 import { buildHamlet } from './hamlet.js';
-import { buildCampsites } from './camp.js';
+import { campsiteSlices } from './camp.js';
 import { buildFarm } from './farm.js';
 import { buildTower } from './tower.js';
 import { buildWindmill } from './windmill.js';
@@ -372,7 +373,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const tunnel = own('tunnel', buildTunnel);
   const waterfall = own('waterfall', buildWaterfall);
   const beckFalls = own('beckfalls', buildBeckFalls);
-  const camps = own('camp', buildCampsites);
+  const camps = own('camp', campsiteSlices);
   const farm = own('farm', buildFarm);
   yield 'valley';
   const tower = own('tower', buildTower);
@@ -475,7 +476,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const footChateau = own('footchateau', footChateauSlices, 20, 1200);
   // The quarry's faces and machines, which can be seen from far across the basin.
   const quarry = own('quarry', quarrySlices, 0, 900);
-  const footFarm = own('footfarm', buildFootFarm, 0, 900);
+  const footFarm = own('footfarm', footFarmSlices, 0, 900);
   const sawmill = own('sawmill', sawmillSlices, 0, 600);
   const footOrchard = own('footorchard', footOrchardSlices, 0, 500);
   const footLookout = own('footlookout', buildFootLookout, 0, 500);
@@ -590,6 +591,9 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const iceShore = own('iceshore', iceShoreSlices, 0, 900);
   own('glacier', glacierSlices, 0, 900);
   const arcticWild = own('arcticwild', arcticWildSlices, 20, 400);
+  // The rock beside the ways that go between steep walls.
+  for (const name in ROCK_WALLS) own(`rockwall-${name}`, rockWallSlices(name), 0, 520);
+  for (const name in RIB_WALLS) own(`ribs-${name}`, ribWallSlices(name), 0, 620);
   // The ways out through the mountains to the far lands, as far as the border; past it each land has its own (see farbuild.js).
   for (const land of FAR_LANDS) own(`farway-${land.id}`, farWaySlices(land), 0, 900);
   const signs = own('signs', group => buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard }));

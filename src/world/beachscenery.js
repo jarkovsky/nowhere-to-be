@@ -4,10 +4,11 @@
 // the wheels. Its numbers are its own, so nothing else moves for it.
 import * as THREE from 'three';
 import { createRandom, fractalNoise, smoothstep } from '../core/math.js';
-import { BEACH, NEWTOWN, polygonDistance } from './layout.js';
+import { BEACH, NEWTOWN, SEA, polygonDistance } from './layout.js';
 import { beachTakes, firmTo, marramAt, sandness } from './beachground.js';
 import { PartsBuilder, tintable } from './build.js';
 import { foliageMaterial } from './detail.js';
+import { sweep } from './landmarks/timber.js';
 import { terrainHeight } from './terrain.js';
 
 /** Where it lies, for building it once the game is under way (see far in scenery.js). */
@@ -31,58 +32,141 @@ const clearings = [
   { ...finds.lighthouse, r: 14 },
 ];
 
+/** True on or close by something that stands on the sand: people, the hut, a boat. */
+const onFinds = (x, z) =>
+  [...finds.parasols, finds.hut, finds.castle, finds.camper, finds.fire, finds.boat, finds.wreck, finds.arch]
+    .filter(Boolean)
+    .some(spot => Math.hypot(x - (spot.x ?? BEACH.onShore(spot.z, 6).x), z - spot.z) < 13);
+
 /** True where something `room` metres round may stand: off the road, the tracks and the places to stop. */
 const isClear = (x, z, room) =>
   !road.isNear(x, z, 5 + room) &&
   !ways.some(path => path.isNear(x, z, 3 + room)) &&
   !clearings.some(c => Math.hypot(x - c.x, z - c.z) < c.r + room);
 
-/** A tuft of marram: long narrow blades leaning out all round from one root. */
+/** A leaf that bends over: `wide` at its root, up to `top` by way of `knee`, seen from both sides. */
+function leaf(parts, [x, y, z], [nx, nz], wide, knee, top) {
+  const [left, right] = [-1, 1].map(side => [x + nx * wide * side, y, z + nz * wide * side]);
+  const [kl, kr] = [-0.7, 0.7].map(side => [knee[0] + nx * wide * side, knee[1], knee[2] + nz * wide * side]);
+  const faces = [left, right, kr, left, kr, kl, kl, kr, top];
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.Float32BufferAttribute([...faces, ...faces.toReversed()].flat(), 3));
+  shape.computeVertexNormals();
+  parts.add(shape, '#ffffff');
+}
+
+/** A tuft of marram: long narrow blades out of one root, each bending over at its end, most of them the one way as the wind has them. */
 function marramGeometry() {
   const parts = new PartsBuilder();
-  for (let k = 0; k < 9; k++) {
+  for (let k = 0; k < 8; k++) {
     const a = k * 2.4;
     const [dx, dz] = [Math.cos(a), Math.sin(a)];
-    const height = 0.62 + ((k * 0.37) % 1) * 0.42;
-    const lean = 0.16 + (k % 3) * 0.17;
-    const from = 0.09 * (k % 4);
-    const [rx, rz] = [dx * from, dz * from];
-    const left = [rx - dz * 0.03, 0, rz + dx * 0.03];
-    const right = [rx + dz * 0.03, 0, rz - dx * 0.03];
-    const top = [rx + dx * lean * height, height, rz + dz * lean * height];
-    const blade = new THREE.BufferGeometry();
-    blade.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute([...left, ...right, ...top, ...right, ...left, ...top], 3),
-    );
-    blade.computeVertexNormals();
-    parts.add(blade, '#ffffff');
+    const height = 0.68 + ((k * 0.37) % 1) * 0.5;
+    const lean = 0.12 + (k % 3) * 0.12;
+    const from = 0.05 * (k % 4);
+    const root = [dx * from, 0, dz * from];
+    const knee = [root[0] + dx * lean * 0.6 + 0.04, height * 0.68, root[2] + dz * lean * 0.6];
+    const top = [knee[0] + dx * lean * 1.1 + 0.17, height * (0.9 - lean * 0.3), knee[2] + dz * lean * 1.1 + 0.05];
+    leaf(parts, root, [-dz, dx], 0.024, knee, top);
   }
   return tintable(parts.geometry());
 }
 
-/** A cockle's shell lying on its rim, a razor shell, a round stone and a stick: [each a geometry]. */
+/** The same tuft from far off, where the bend in a blade can't be made out: a few plain ones, a little broader. */
+function farMarramGeometry() {
+  const parts = new PartsBuilder();
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.7 + 0.4;
+    const [dx, dz] = [Math.cos(a), Math.sin(a)];
+    const [root, wide] = [0.05 * k, 0.034];
+    const [left, right] = [-1, 1].map(side => [dx * root - dz * wide * side, 0, dz * root + dx * wide * side]);
+    const top = [dx * (root + 0.24) + 0.15, 0.68 + ((k * 0.37) % 1) * 0.4, dz * (root + 0.24) + 0.05];
+    const shape = new THREE.BufferGeometry();
+    shape.setAttribute('position', new THREE.Float32BufferAttribute([left, right, top, right, left, top].flat(), 3));
+    shape.computeVertexNormals();
+    parts.add(shape, '#ffffff');
+  }
+  return tintable(parts.geometry());
+}
+
+/** Half a cockle or a scallop, lying hollow side down: ribs fanned out from its hinge, scalloped at the rim. */
+function shellGeometry() {
+  const RIBS = 6;
+  const points = [];
+  const at = (k, r) => {
+    const a = ((k / (RIBS * 2)) * 1.24 - 0.12) * Math.PI;
+    const rib = k % 2 ? 1 : 0.88;
+    return [
+      Math.cos(a) * r * rib * 0.12,
+      0.012 + 0.05 * Math.sin(r * 2.2) * rib - (r > 0.9 ? 0.012 : 0),
+      Math.sin(a) * r * rib * 0.12 - 0.05,
+    ];
+  };
+  for (let k = 0; k < RIBS * 2; k++) {
+    points.push(...at(0, 0), ...at(k + 1, 0.55), ...at(k, 0.55));
+    points.push(...at(k, 0.55), ...at(k + 1, 0.55), ...at(k + 1, 1), ...at(k, 0.55), ...at(k + 1, 1), ...at(k, 1));
+  }
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  shape.computeVertexNormals();
+  return shape;
+}
+
+/**
+ * What lies on the sand: a cockle's shell, a razor shell, a round stone, a crooked stick, and a heap of the
+ * brown weed that marks where the tide got to: [each a geometry].
+ */
 function litterGeometries() {
   const one = build => tintable(build(new PartsBuilder()).geometry());
+  const stick = (points, radius) => sweep(points, { radius, sides: 4, color: '#ffffff', worn: 0.12 });
   return [
-    one(p =>
-      p
-        .add(new THREE.ConeGeometry(0.1, 0.055, 7), '#ffffff', { y: 0.025 })
-        .box(0.07, 0.03, 0.05, '#e9dccb', { x: -0.09, y: 0.015 }),
-    ),
+    one(p => p.add(shellGeometry(), '#ffffff')),
     one(p => p.box(0.3, 0.025, 0.05, '#ffffff', { y: 0.015 }).box(0.26, 0.02, 0.02, '#c9b9a2', { y: 0.03 })),
-    one(p => p.add(new THREE.IcosahedronGeometry(0.1, 0), '#ffffff', { y: 0.03, sy: 0.55 })),
+    one(p => p.add(new THREE.SphereGeometry(0.1, 7, 4), '#ffffff', { y: 0.02, sx: 1.25, sy: 0.5, rz: 0.06 })),
     one(p =>
       p
-        .add(new THREE.CylinderGeometry(0.025, 0.04, 0.9, 5), '#ffffff', { y: 0.035, rz: Math.PI / 2 })
-        .add(new THREE.CylinderGeometry(0.015, 0.025, 0.35, 4), '#ffffff', {
-          x: 0.1,
-          y: 0.04,
-          z: 0.12,
-          rz: 1.5,
-          ry: 0.9,
-        }),
+        .add(
+          stick(
+            [
+              [-0.48, 0.03, 0.03],
+              [-0.2, 0.05, -0.03],
+              [0.12, 0.045, 0.02],
+              [0.34, 0.06, -0.05],
+              [0.5, 0.03, -0.02],
+            ],
+            [0.03, 0.042, 0.036, 0.026, 0.01],
+          ),
+        )
+        .add(
+          stick(
+            [
+              [0.1, 0.045, 0.02],
+              [0.24, 0.07, 0.13],
+              [0.4, 0.11, 0.2],
+            ],
+            [0.026, 0.02, 0.007],
+          ),
+        ),
     ),
+    one(p => {
+      // A low torn mat of it, and a few thin straps thrown out over the sand.
+      const low = (sx, sz, x, z, ry) =>
+        p.add(new THREE.ConeGeometry(1, 0.07, 7, 1, true), '#ffffff', { sx, sz, x, z, ry, y: 0.03 });
+      low(0.24, 0.13, 0, 0, 0.2);
+      low(0.15, 0.09, 0.27, 0.09, 1.1);
+      low(0.12, 0.08, -0.26, -0.07, 2.2);
+      for (const [a, long] of [
+        [0.5, 0.46],
+        [2.2, 0.4],
+        [3.6, 0.5],
+        [5.2, 0.34],
+      ]) {
+        const [dx, dz] = [Math.cos(a), Math.sin(a)];
+        const out = (r, y, side = 0) => [dx * r - dz * side, y, dz * r + dx * side];
+        leaf(p, out(0.08, 0.05), [-dz, dx], 0.018, out(long * 0.7, 0.028, 0.06), out(long, 0.008, 0.16));
+      }
+      return p;
+    }),
   ];
 }
 const LITTER = [
@@ -90,6 +174,7 @@ const LITTER = [
   ['#d8cbb5', '#b7a68e'],
   ['#8f8d88', '#b3aca0', '#6f7173', '#c7bfb0'],
   ['#b3a48d', '#9c8d78'],
+  ['#7d6d40', '#8a7444', '#69633c'],
 ];
 
 const placement = new THREE.Object3D();
@@ -175,9 +260,32 @@ export function* buildBeachScenery(scatter, obstacles, pines) {
     }
     if (Math.round(gz) % 100 < 2) yield 'marram';
   }
+  // Below the dunes it has a hold here and there on the open sand too, in drifts drawn out along the wind,
+  // thick in the middle of each and a few tufts round it. These are by a chance of their own.
+  const own = createRandom(7411);
+  for (let k = 0; k < 150; k++) {
+    const z = 960 + own() * 770;
+    const d = 40 + own() ** 0.6 * (BEACH.widthAt(z) - 38);
+    const [size, many] = [1.2 + own() * 2.6, 6 + Math.floor(own() * 20)];
+    const middle = BEACH.onShore(z, d);
+    for (let n = 0; n < many; n++) {
+      const [turn, r] = [own() * 6.3, own() ** 0.8 * size];
+      const [x, zz] = [middle.x + Math.cos(turn) * r * 0.8, middle.z + Math.sin(turn) * r * 1.5];
+      const [scale, face, hue] = [0.6 + own() * 0.6, (own() - 0.5) * 1.6, own()];
+      if (sandness(x, zz) < 0.6 || terrainHeight(x, zz) < SEA.level + 0.7 || !isClear(x, zz, 0) || onFinds(x, zz))
+        continue;
+      tufts.push({
+        matrix: placed(x, zz, scale * (1.15 - (0.4 * r) / size), face, 0.05),
+        color: new THREE.Color().setHSL(0.15 + hue * 0.05, 0.32, 0.45 + own() * 0.14),
+      });
+    }
+  }
+  yield 'marram';
   scatter.add({
     geometry: marramGeometry(),
-    near: MARRAM_RANGE,
+    far: farMarramGeometry(),
+    near: 42,
+    range: MARRAM_RANGE,
     shadows: false,
     material: foliageMaterial('grass', MARRAM_RANGE),
     items: tufts,
@@ -199,6 +307,22 @@ export function* buildBeachScenery(scatter, obstacles, pines) {
       matrix: placed(x, z, scale, turn),
       color: new THREE.Color(colors[Math.floor(tone * colors.length)]),
       shape,
+    });
+  }
+  // And the weed it brought, in broken heaps along the same line, with a fainter one from the tide before.
+  const tide = createRandom(7412);
+  for (let k = 0; k < 900; k++) {
+    const z = 925 + tide() * 830;
+    const older = tide() < 0.3;
+    const thick = fractalNoise(z / 14, older ? 8 : 3, 2, 7413);
+    const [off, scale, turn, tone] = [tide() - 0.5, 0.5 + tide() * 0.8, tide() * 6.3, tide()];
+    if (tide() > smoothstep(thick, 0.38, 0.62)) continue;
+    const { x } = BEACH.onShore(z, firmTo(z) + (older ? 14 : 5.4) + 2.5 * Math.sin(z / 9) + off * 2.2);
+    if (sandness(x, z) < 0.6) continue;
+    litter.push({
+      matrix: placed(x, z, scale, turn),
+      color: new THREE.Color(LITTER[4][Math.floor(tone * 3)]),
+      shape: 4,
     });
   }
   scatter.add({

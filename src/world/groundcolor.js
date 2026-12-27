@@ -44,7 +44,16 @@ import {
   SEA,
 } from './layout.js';
 import { AXIS, GRID, heights, highSnow, terrainHeight, waterLevel } from './terrain.js';
-import { addedLine, forestHold, gorgeHold, gridCoordinate, harbourHold, rocktownHold } from './heightfield.js';
+import {
+  addedLine,
+  foothillsHold,
+  forestHold,
+  gorgeHold,
+  gridCoordinate,
+  harbourHold,
+  lakelandHold,
+  rocktownHold,
+} from './heightfield.js';
 import { desertGround } from './sand.js';
 import { coastRock, winterGround } from './snow.js';
 import { inMountains } from './layout.js';
@@ -91,6 +100,9 @@ const GROUND = {
   bogMoss: new THREE.Color('#8d8a4c'),
   silt: new THREE.Color('#3b3627'),
   granite: new THREE.Color('#8a8a86'),
+  // The foothills' pale beds, and the brown-grey gneiss of the lakeland's mountains.
+  limestone: new THREE.Color('#bfb49c'),
+  gneiss: new THREE.Color('#928778'),
 };
 /** The hard trail's pitches in the rock town: where each starts, which way it runs and how long it is. */
 const PITCHES = ROCKTOWN.pitches.map(pitch => {
@@ -467,6 +479,17 @@ function polarGround(x, z, h, winter, out) {
   return 1;
 }
 
+/** How far a point lies under the roof of the old line's tunnel, where the sun can't reach: 1 inside it, falling to 0 at the mouths. */
+export function inOldTunnel(x, z) {
+  const { oldTunnel } = FOOTHILLS;
+  const [dx, dz] = [x - oldTunnel.x, z - oldTunnel.z];
+  if (Math.abs(dx) > 34 || Math.abs(dz) > 34) return 0;
+  const [sin, cos] = [Math.sin(oldTunnel.heading), Math.cos(oldTunnel.heading)];
+  const [along, across] = [Math.abs(dx * sin + dz * cos), Math.abs(dx * cos - dz * sin)];
+  // Its walls are 3 m from the middle; the ground is coloured a few metres at a time, so it is taken a little wider.
+  return (1 - smoothstep(along, 21.5, 24.5)) * (1 - smoothstep(across, 5, 7));
+}
+
 /**
  * Colour of the ground at a grid point, into `out`. `up` is the Y of its normal: 1 on flat
  * ground. Returns how grassy it is there, from 0 to 1, for the grass (see grass.js). Draws its
@@ -478,6 +501,7 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   let grass = lakeland || foothills || Math.hypot(x, z) < VALLEY_RADIUS - 3 ? 1 : 0;
   // Nothing grows on the floor of the mountain tunnel (`standing` is for the mountain over it).
   if (!standing && insideVallavik(x, z) > 0) grass = 0;
+  const sunless = !standing && foothills ? inOldTunnel(x, z) : 0;
   out
     .copy(GROUND.meadow)
     .lerp(GROUND.dry, Math.min(1, 0.22 + 0.2 * Math.sin(x * 0.009 + z * 0.017) + Math.max(0, h - 15) * 0.006));
@@ -518,6 +542,7 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   // Bare rock and scree where the ground is steep.
   const steep = smoothstep(up, 0.86, 0.7);
   const stone = rockTone.copy(GROUND.rock).lerp(GROUND.sandstone, sandstone).lerp(GROUND.granite, wooded);
+  if (steep > 0) stone.lerp(GROUND.limestone, foothillsHold(x, z) * 0.85).lerp(GROUND.gneiss, lakelandHold(x, z) * 0.8);
   if (sandstone > 0) stone.lerp(GROUND.ochre, sandstone * valueNoise(x / 7, z / 11, 553) * 0.7);
   out.lerp(stone, steep * 0.85);
   grass *= 1 - steep;
@@ -611,6 +636,11 @@ function groundColor(x, z, h, up, out, random, standing = false) {
       out.lerp(patch.color, worn * 0.85);
       grass *= 1 - worn;
     }
+  }
+  // Nor on that of the old line's tunnel, which is ballast from wall to wall.
+  if (sunless > 0) {
+    out.lerp(GROUND.gravel, sunless * 0.8);
+    grass *= 1 - sunless;
   }
   desertGround(x, z, up, out);
   if (grass > 0) grass *= 1 - smoothstep(desertness(x, z), 0.05, 0.45);

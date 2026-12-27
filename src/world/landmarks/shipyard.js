@@ -7,18 +7,19 @@
 // quay beside the slipway up and over to the ship and back; and the yard's workshops with their
 // big doors.
 import * as THREE from 'three';
-import { clamp, smoothstep } from '../../core/math.js';
+import { createRandom, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
-import { CRANE, HULL_RED, WHITE, bridgeHouse, clearOfRoads, funnel, hall, hull, inFrame } from './port.js';
+import { CRANE, inFrame } from './port.js';
+import { shadowOnly } from './harbourkit.js';
+import { clearOfRoads, hall } from './porthalls.js';
+import { buildingShipShapes, cribShape, dockedShipShapes, linesOf, stagingShape } from './yardships.js';
 
 const STEEL = '#5b6266';
 const TIMBER = '#8a6a48';
 const CONCRETE = '#a9a69c';
-const SCAFFOLD = '#9aa0a2';
-const PLANK = '#a88a5c';
 const PRIMER = '#9a6a52';
 
 /**
@@ -44,68 +45,37 @@ export const DOCK_BLOCKS = [1140, 1154, 1168, 1196, 1208, 1220].flatMap(x =>
   [-5, 5].map(side => ({ x, z: DOCKED.z + side, half: 1 })),
 );
 
-/** The docked ship's hull, from the keel up, in its own frame (see hull in port.js). */
-const DOCKED_RINGS = [
-  { y: 0, length: 100, beam: 12, bow: 12, stern: 8, shift: 2 },
-  { y: 2.5, length: 104, beam: 19, bow: 20, stern: 5, shift: 2 },
-  { y: 6.5, length: 118, beam: 22, bow: 27, stern: 3 },
-  { y: 11, length: 121, beam: 22.2, bow: 30, stern: 3 },
-];
+const DOCKED_LINES = linesOf(DOCKED);
 
 /** How high the underside of the docked ship's hull is `across` metres out from its middle line. */
 export const hullBottom = across => {
   const out = Math.abs(across);
-  if (out <= 6) return DOCKED.keel;
-  if (out <= 9.5) return DOCKED.keel + ((out - 6) / 3.5) * 2.5;
-  return DOCKED.keel + 2.5 + ((Math.min(out, 11.1) - 9.5) / 1.6) * 4;
+  // Up the turn of the bilge, a step at a time.
+  let y = 0;
+  while (y < 3.2 && DOCKED_LINES.half(y, 0) < out) y += 0.05;
+  return DOCKED.keel + y;
 };
 
 /** The ship in the dry dock, its blocks, the shores from the steps to its side, and the roof under it for the camera. */
-function dockedShip(parts, lit, obstacles) {
+function* dockedShip(parts, solid, obstacles) {
   const { dock } = HARBOUR;
-  const { x, z, rotation, keel, depth } = DOCKED;
-  const frame = inFrame(parts, x, keel, z, rotation);
-  hull(frame, DOCKED_RINGS, [HULL_RED, HULL_RED, '#30485a'], '#7d4f3e');
-  // The propeller under the stern, on its shaft, and the rudder behind it.
-  frame.beam({ x: 0, y: 2, z: -46 }, { x: 0, y: 2, z: -56 }, 0.7, STEEL);
-  frame.add(new THREE.CylinderGeometry(0.7, 0.9, 1.6, 10), '#b08a4a', { y: 2, z: -56, rx: Math.PI / 2 });
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * Math.PI * 2 + 0.4;
-    frame.box(0.25, 2.1, 1.3, '#c49a52', {
-      x: Math.cos(a) * 1.2,
-      y: 2 + Math.sin(a) * 1.2,
-      z: -56,
-      rz: a - Math.PI / 2,
-      ry: 0.35,
-    });
+  const { x, z, rotation, keel } = DOCKED;
+  const [frame, small] = [solid, parts].map(into => inFrame(into, x, keel, z, rotation));
+  for (const [shape, casting] of dockedShipShapes(DOCKED)) {
+    (casting ? frame : small).add(shape, null);
+    yield 'docked';
   }
-  frame.box(0.7, 6.5, 3.4, HULL_RED, { y: 4.4, z: -59.2 });
-  frame.beam({ x: 0, y: 0.6, z: -50 }, { x: 0, y: 0.6, z: -58.4 }, 0.6, HULL_RED, 0.6);
-  // On deck: the bridge house aft with its funnel, a mast and a crane forward, hatches between.
-  const top = bridgeHouse(frame, inFrame(lit, x, keel, z, rotation), {
-    z: -46,
-    y: depth,
-    width: 17,
-    depth: 10,
-    decks: 3,
-  });
-  funnel(frame, { z: -54, y: depth, height: top - depth + 2, band: '#3f6688' });
-  for (let k = 0; k < 4; k++) frame.box(13, 1.2, 10, '#4f6a55', { y: depth + 0.6, z: -28 + k * 14 });
-  frame.box(0.6, 12, 0.6, STEEL, { y: depth + 6, z: 44 });
-  frame.box(16, 1.4, 4, WHITE, { y: depth + 0.7, z: 52 });
-  // A band of fresh paint along the waterline, as if the painters had just got there.
-  frame.box(0.1, 0.5, 30, '#c9c3b2', { x: 11.03, y: 6.6, z: 10 });
   // The blocks: a timber cap on a steel post on a concrete foot, each up to the hull's flat bottom.
   for (const block of DOCK_BLOCKS) {
     const height = keel - dock.floor;
-    parts.box(2.2, 0.6, 2.2, CONCRETE, { x: block.x, y: dock.floor + 0.3, z: block.z });
-    parts.box(1.4, height - 1.4, 1.4, STEEL, { x: block.x, y: dock.floor + 0.6 + (height - 1.4) / 2, z: block.z });
-    parts.box(2, 0.8, 2, TIMBER, { x: block.x, y: keel - 0.4, z: block.z });
+    solid.box(2.2, 0.6, 2.2, CONCRETE, { x: block.x, y: dock.floor + 0.3, z: block.z });
+    solid.box(1.4, height - 1.4, 1.4, STEEL, { x: block.x, y: dock.floor + 0.6 + (height - 1.4) / 2, z: block.z });
+    solid.box(2, 0.8, 2, TIMBER, { x: block.x, y: keel - 0.4, z: block.z });
     obstacles.push({ x: block.x, z: block.z, halfX: block.half, halfZ: block.half, rotation: 0, radius: 0.1 });
   }
   // Timber shores from the steps on the north side to the hull, high over the floor.
-  for (const sx of [1140, 1172, 1204, 1232]) {
-    parts.beam({ x: sx, y: dock.top - 4.4, z: dock.z0 + 4.2 }, { x: sx, y: keel + 5, z: z - 11 }, 0.5, TIMBER);
+  for (const sx of [1158, 1174, 1190, 1206]) {
+    solid.beam({ x: sx, y: dock.top - 4.4, z: dock.z0 + 4.2 }, { x: sx, y: keel + 5, z: z - 11 }, 0.5, TIMBER);
   }
   // The roof the camera keeps under: the hull's underside over the dock's floor.
   return roofOverBox({
@@ -131,86 +101,25 @@ export const BUILDING = (() => {
   };
 })();
 
-/** The slipway ship's rings: its plated part runs from the stern to `plated` along it, its bare ribs on to the bow. */
-const BUILDING_RINGS = [
-  { y: 0, length: 96, beam: 10, bow: 12, stern: 8, shift: 2 },
-  { y: 2.5, length: 100, beam: 16, bow: 18, stern: 5, shift: 2 },
-  { y: 6.5, length: 108, beam: 19, bow: 24, stern: 3 },
-  { y: 11, length: 110, beam: 19.2, bow: 26, stern: 3 },
-];
-
-/** Half the slipway ship's width at height `ring`'s level, `lz` along it towards the bow. */
-function ringHalf(ring, lz) {
-  const end = ring.length / 2 + (ring.shift ?? 0);
-  const t = clamp((end - lz) / ring.bow, 0, 1);
-  return (ring.beam / 2) * Math.sin((t * Math.PI) / 2) ** 0.7;
-}
-
-/** The ship being built on the slipway: plated aft, ribs forward, on blocks, with scaffolding along both sides. */
+/** The ship being built on the slipway: plated aft, frames forward, on blocks, with staging along both sides. */
 function* buildingShip(parts, obstacles) {
   const { slipway } = HARBOUR;
   const { x, z, rotation, keel, length, beam } = BUILDING;
   const frame = inFrame(parts, x, keel, z, rotation);
-  // The plated part: the stern to 20 m forward of the middle, ending in a flat face.
-  const plated = 20;
-  const aft = BUILDING_RINGS.map(r => {
-    const half = ringHalf(r, plated);
-    const stern = -r.length / 2 + (r.shift ?? 0);
-    return { y: r.y, length: plated - stern, beam: half * 2, bow: 0.4, stern: r.stern, shift: (plated + stern) / 2 };
-  });
-  hull(frame, aft, [PRIMER, PRIMER, '#7a8a8e'], '#8a6a52');
-  yield 'hull';
-  // The ribs forward of it: a frame every 2.5 m, a keel and stringers along them.
-  for (let lz = plated + 2.5; lz < length / 2 - 1; lz += 2.5) {
-    let previous = null;
-    for (const ring of BUILDING_RINGS) {
-      const half = Math.max(0.3, ringHalf(ring, lz));
-      if (previous) {
-        for (const side of [-1, 1]) {
-          frame.beam(
-            { x: side * previous.half, y: previous.y, z: lz },
-            { x: side * half, y: ring.y, z: lz },
-            0.3,
-            PRIMER,
-            0.5,
-          );
-        }
-      } else frame.box(half * 2, 0.4, 0.3, PRIMER, { y: ring.y, z: lz });
-      previous = { half, y: ring.y };
-    }
-    frame.box(previous.half * 2, 0.3, 0.3, PRIMER, { y: previous.y, z: lz });
-    yield 'ribs';
+  for (const shape of buildingShipShapes(BUILDING)) {
+    frame.add(shape, null);
+    yield 'building';
   }
-  const bowEnd = length / 2 - 1;
-  frame.beam({ x: 0, y: 0.2, z: plated }, { x: 0, y: 0.2, z: bowEnd - 4 }, 0.6, PRIMER, 0.6);
-  for (const ring of BUILDING_RINGS.slice(1)) {
-    for (const side of [-1, 1]) {
-      const a = { x: side * ringHalf(ring, plated), y: ring.y, z: plated };
-      const b = { x: side * Math.max(0.3, ringHalf(ring, bowEnd - 3)), y: ring.y, z: bowEnd - 3 };
-      frame.beam(a, b, 0.25, PRIMER, 0.25);
-    }
-  }
-  yield 'stringers';
-  // The blocks under the keel, down to the slipway.
-  for (let lz = -40; lz <= 46; lz += 7) {
-    const p = frame.world(0, 0, lz);
-    const ground = slipway.height(p.x);
-    parts.box(1.8, keel - ground, 2.4, TIMBER, { x: p.x, y: (keel + ground) / 2, z: p.z });
-  }
-  // Scaffolding along both sides of the plated part: poles, three decks of planks, and rails.
+  // How far down the slipway is under it, from its keel.
+  const ground = lz => slipway.height(frame.world(0, 0, lz).x) - keel;
+  const under = [];
+  for (let lz = -40; lz <= 44; lz += 7) under.push([0, lz]);
+  for (const side of [-5.6, 5.6]) for (const lz of [-26, -12, 2, 16, 30]) under.push([side, lz]);
+  frame.add(cribShape(under, ground), null);
+  yield 'cribs';
   const outside = beam / 2 + 1.2;
-  for (const side of [-1, 1]) {
-    yield 'scaffolding';
-    for (let lz = -48; lz <= plated; lz += 4) {
-      const p = frame.world(side * outside, 0, lz);
-      const ground = slipway.height(p.x);
-      parts.box(0.15, keel + 11.5 - ground, 0.15, SCAFFOLD, { x: p.x, y: (keel + 11.5 + ground) / 2, z: p.z });
-    }
-    for (const y of [3, 6.5, 10]) {
-      frame.box(1.1, 0.12, plated + 48, PLANK, { x: side * (outside - 0.5), y, z: (plated - 48) / 2 });
-      frame.box(0.08, 0.08, plated + 48, SCAFFOLD, { x: side * outside, y: y + 1, z: (plated - 48) / 2 });
-    }
-  }
+  frame.add(stagingShape(outside, -52, 28, ground), null);
+  yield 'staging';
   // The whole of it is solid, scaffolding and all.
   obstacles.push({ x, z, halfX: length / 2 + 0.5, halfZ: outside + 0.4, rotation: 0, radius: 0.1 });
 }
@@ -308,19 +217,40 @@ export const buildShipyard = (group, obstacles) => runToEnd(shipyardSlices(group
  */
 export function* shipyardSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
+  // What the shadows are cast by: all but the halls' and the ships' small work, and no edge of it bevelled.
+  const casts = new PartsBuilder();
+  const solid = Object.fromEntries(
+    ['box', 'beam', 'add'].map(what => [
+      what,
+      (...how) => {
+        parts[what](...how);
+        casts[what](...how);
+      },
+    ]),
+  );
   const lit = new PartsBuilder();
-  const roof = dockedShip(parts, lit, obstacles);
+  const roof = yield* dockedShip(parts, solid, obstacles);
   yield 'docked';
-  yield* buildingShip(parts, obstacles);
+  yield* buildingShip(solid, obstacles);
   yield 'building';
-  portalFrame(parts, lit, obstacles);
+  portalFrame(solid, lit, obstacles);
   yield 'portal';
   const doors = ['east', 'east', 'north'];
+  const random = createRandom(3391);
   for (const [k, spot] of HARBOUR.workshops.entries()) {
-    hall(parts, lit, obstacles, { ...clearOfRoads(spot), eave: 13, door: doors[k] });
+    hall(parts, obstacles, {
+      ...clearOfRoads(spot),
+      eave: k === 1 ? 9 : 13,
+      door: doors[k],
+      wall: ['#8f9ca1', '#b9b6a8', '#8f9ca1'][k],
+      roof: ['#59646a', '#6b7276', '#59646a'][k],
+      doors: ['#b7852f', '#4c6a7c', '#3f6688'][k],
+      casts,
+      random,
+    });
     yield 'workshops';
   }
-  group.add(parts.mesh());
+  group.add(parts.mesh({ castShadow: false }), shadowOnly(casts.geometry()));
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));
   yield 'meshes';

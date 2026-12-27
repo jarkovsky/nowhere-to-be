@@ -20,14 +20,17 @@ const tone = new THREE.Color();
 export function winterGround(x, z, up, winter, out, grass) {
   // Drifts: broad swells and finer ripples, so the white is blue in the lee of each.
   const drift = fractalNoise(x / 31 + 7.3, z / 23 + 2.9, 3, 151);
-  const lee = smoothstep(drift, 0.6, 0.4) * 0.95 + smoothstep(valueNoise(x / 90, z / 70, 157), 0.55, 0.3) * 0.3;
+  // On a slope the snow slides rather than drifts, and seen from below its hollows would be smears.
+  const drifts = 0.3 + 0.7 * smoothstep(up, 0.86, 0.95);
+  const lee =
+    drifts * (smoothstep(drift, 0.6, 0.4) * 0.95 + smoothstep(valueNoise(x / 90, z / 70, 157), 0.55, 0.3) * 0.3);
   tone.copy(SNOW).lerp(HOLLOW, lee);
   // Steep ground is swept bare, in patches, rather than all of it at once.
   const swept = smoothstep(up, 0.86, 0.7) * smoothstep(fractalNoise(x / 6, z / 6, 2, 163), 0.2, 0.5);
   const tufts =
     smoothstep(fractalNoise(x / 6.5 + 1.1, z / 6.5 + 4.7, 2, 167), 0.5, 0.68) *
     smoothstep(fractalNoise(x / 45 + 9, z / 45 + 3, 2, 173), 0.3, 0.55);
-  tone.lerp(FROST, tufts * 0.85);
+  tone.lerp(FROST, tufts * 0.85 * drifts);
   out.lerp(tone, winter * (1 - swept * 0.9));
   if (swept > 0) out.lerp(BARE, winter * swept * 0.75);
   return grass * (1 - winter * (1 - tufts * (1 - swept)));

@@ -1,7 +1,7 @@
 // Fine detail drawn over the ground in its shader, so it doesn't look like it was painted
-// with a roller: soft blotches in the grass, grain and grit in bare earth, gravel and rock, and
-// bands in the rock on steep slopes. It all comes from one small tiling noise texture made
-// here, sampled in world space at a few different sizes.
+// with a roller: soft blotches in the grass, and grain and grit in bare earth, gravel and rock. It
+// comes from one small tiling noise texture made here, sampled in world space at a few different
+// sizes. Where the ground is steep it is drawn as rock, in blocks with joints between them (see ROCK).
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
 import { TRAMPLE_PARS, trampleUniforms } from './trample.js';
@@ -95,13 +95,16 @@ export function groundMaterial(options = {}) {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;\n${VERGE_PARS}`,
+        `#include <common>\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;\n${LIE_PARS}\n${VERGE_PARS}`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vGround = position;
 vGroundNormal = normal;
+#ifdef LIES
+  vLie = lie.xyz;
+#endif
 #ifdef VERGES
   vVerge = verge;
 #endif`,
@@ -109,11 +112,27 @@ vGroundNormal = normal;
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;\n#ifdef VERGES\n  varying vec4 vVerge;\n#endif',
+        `#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;\n#ifdef LIES\n  varying vec3 vLie;\n#endif\n#ifdef VERGES\n  varying vec4 vVerge;\n#endif\n${ROCK}`,
       )
-      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat wetGloss = 0.0;\n${GROUND_DETAIL}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>\nfloat wetGloss = 0.0;\nvec3 rockTurn = vec3( 0.0 );\n${GROUND_DETAIL}`,
+      )
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${ROCK_NORMAL}`)
       .replace('#include <opaque_fragment>', `${GROUND_SHEEN}\n#include <opaque_fragment>`);
   };
+  return material;
+}
+
+/**
+ * The material of the ground's tiles, whose corners say how the ground lies there (see LIE_PARS), and
+ * of rock that is to look like a part of them. It is one of its own: the tiles' colours are four bytes
+ * a point, and a material shared with meshes that have three would have its shader looked up again
+ * each time the drawing went between them.
+ */
+export function tileMaterial() {
+  const material = groundMaterial({ name: 'ground tiles' });
+  material.defines = { LIES: '' };
   return material;
 }
 
@@ -215,10 +234,72 @@ const VERGE_PARS = /* glsl */ `
   #endif
 `;
 
+/**
+ * What the ground's own tiles say of how it lies (see ground.js): how far it faces up, 1 where it is
+ * level, how much snow there is about, and how far into the winter it is.
+ */
+const LIE_PARS = /* glsl */ `
+  #ifdef LIES
+    attribute vec4 lie;
+    varying vec3 vLie;
+  #endif
+`;
+
+/** The difference between snow and what it lies on, and between rock and grass, for drawing where one gives way to the other. */
+const SNOW_OVER = 'vec3( 0.52, 0.6, 0.74 )';
+const ROCK_OVER = 'vec3( - 0.12, - 0.07, 0.13 )';
+
+/**
+ * Rock, drawn in the shader wherever the ground is steep, so that a hillside whose shape is known only
+ * every few metres is still made of blocks with a crisp edge to each, however far off it is. The
+ * blocks lie in courses: rockCourse gives the block a point is in as chance numbers of its own (xyz),
+ * and how far the point is from its edges as a share of it (`within`, 0 to 1 each way). The courses
+ * are level in the valley's stone, which lies in beds, and stand on end in the winter's granite, which
+ * stands in ribs with gullies between them. Each block faces a little its own way and is rounded over
+ * at its edges, for the light, and is a tone of its own; `rockTurn` is how far it faces out of the
+ * slope's own way.
+ */
+const ROCK = /* glsl */ `
+  vec3 rockChance( vec2 cell ) {
+    vec3 p = fract( cell.xyx * vec3( 0.1031, 0.1030, 0.0973 ) );
+    p += dot( p, p.yzx + 33.33 );
+    return fract( ( p.xxy + p.yzz ) * p.zyx );
+  }
+  // The colour of ground that snow makes up part of, drawn as the snow or as what is under it:
+  // "snowed" is which, and "winter" how far it is rock and not heath that is under it.
+  vec3 snowOrNot( vec3 mixed, float lies, float snowed, float winter ) {
+    vec3 under = max( mixed - lies * ${SNOW_OVER}, mix( vec3( 0.2, 0.17, 0.09 ), vec3( 0.08, 0.09, 0.11 ), winter ) );
+    return mix( under, mixed + ( 1.0 - lies ) * ${SNOW_OVER}, snowed );
+  }
+  // How much of ground of this colour is snow, where any lies.
+  float snowIn( vec3 mixed ) {
+    return clamp( ( mixed.b - 0.2 ) / 0.5, 0.0, 1.0 );
+  }
+  vec3 rockCourse( vec2 q, out vec2 within, out float bed ) {
+    // No two courses are as thick, nor two blocks in one as long, and their ends lean.
+    q.y += 0.3 * sin( q.y * 1.7 ) + 0.11 * sin( q.y * 3.7 + 1.3 );
+    float course = floor( q.y );
+    within.y = q.y - course;
+    bed = fract( course * 0.61803 );
+    float own = bed * 17.0;
+    q.x += own + ( within.y - 0.5 ) * 0.5 * sin( own * 5.0 );
+    q.x += 0.32 * sin( q.x * 2.3 + own );
+    float block = floor( q.x );
+    within.x = q.x - block;
+    return rockChance( vec2( block, course ) );
+  }
+`;
+
+/** Turns the way a steep face takes the light to the way its blocks face. */
+const ROCK_NORMAL = /* glsl */ `
+  normal = normalize( normal + ( viewMatrix * vec4( rockTurn, 0.0 ) ).xyz );
+`;
+
 const GROUND_DETAIL = /* glsl */ `
   {
     vec2 p = vGround.xz;
-    float up = normalize( vGroundNormal ).y;
+    vec3 facing = normalize( vGroundNormal );
+    float up = facing.y;
     float away = distance( vGround, cameraPosition );
     // Fine grain only up close, where it can be made out.
     float near = 1.0 - smoothstep( 60.0, 260.0, away );
@@ -226,6 +307,9 @@ const GROUND_DETAIL = /* glsl */ `
     float grain = texture2D( groundDetail, p / 9.0 ).a;
     // Grit, as small as gravel, from nearer still.
     float grit = texture2D( groundDetail, p / 1.9 ).a;
+    // The ragged edge between two kinds of ground.
+    float rough = ( grain - 0.5 ) * 0.7 + ( grit - 0.5 ) * 0.3 * near;
+    float patchy = rough * 0.9 + ( blotch - 0.5 ) * 0.4;
     // How grassy the ground is comes in the alpha; roads and tracks, which have none, count as bare.
     float grown = 0.0;
     #ifdef USE_COLOR_ALPHA
@@ -235,7 +319,13 @@ const GROUND_DETAIL = /* glsl */ `
       // A way gives way to the ground in tufts and crumbs rather than in a blur.
       float ragged = clamp( ( grain - 0.5 ) * 0.8 + ( grit - 0.5 ) * 0.7, - 0.22, 0.22 );
       float left = smoothstep( 0.22, 0.78, vVerge.a + ragged );
-      diffuseColor.rgb = mix( vVerge.rgb, diffuseColor.rgb, left );
+      // Where the ground is partly under snow it is drawn as the ground's own tiles have it (see below).
+      vec3 beside = vVerge.rgb;
+      if ( beside.b > 0.3 && beside.b > 0.88 * beside.r && beside.b < 1.25 * beside.r ) {
+        float some = snowIn( beside );
+        beside = snowOrNot( beside, some, smoothstep( 0.45, 0.55, some + patchy * ( 1.0 - abs( 2.0 * some - 1.0 ) ) ), 0.0 );
+      }
+      diffuseColor.rgb = mix( beside, diffuseColor.rgb, left );
       grown *= 1.0 - left;
     #endif
     // Under grass the ground is smooth, with only soft blotches; bare earth, gravel and rock have grain.
@@ -244,17 +334,104 @@ const GROUND_DETAIL = /* glsl */ `
     // The grass beyond where its blades are drawn stands in tufts, lit on top and dark between.
     float tufts = smoothstep( 0.3, 0.7, texture2D( groundDetail, p / 37.0 ).a ) - 0.5;
     shade += tufts * 0.17 * grown * smoothstep( 14.0, 60.0, away ) * ( 1.0 - 0.6 * smoothstep( 200.0, 700.0, away ) );
-    // Bands in the rock where the ground is steep, roughly level like layers of stone.
-    float steep = 1.0 - smoothstep( 0.6, 0.84, up );
-    float band = texture2D( groundDetail, vec2( ( p.x - p.y ) / 47.0, vGround.y / 5.0 ) ).g;
-    // They fade out further off, where they would only be fine level lines across a whole mountain.
-    shade += steep * ( band - 0.5 ) * 0.45 * ( 1.0 - 0.85 * smoothstep( 70.0, 320.0, distance( vGround, cameraPosition ) ) );
-    // Far away, larger blotches, and streaks running down the steep slopes like gullies and
-    // scree, so the distant hills and mountains have some grain too.
+    // Far away, larger blotches, so the distant hills and mountains have some grain too.
     float far = smoothstep( 150.0, 600.0, away );
-    float blotchFar = texture2D( groundDetail, p / 470.0 + 0.17 ).r;
-    float gullies = texture2D( groundDetail, vec2( ( p.x - p.y ) / 240.0, vGround.y / 900.0 ) ).r;
-    shade += far * ( ( blotchFar - 0.5 ) * 0.2 + steep * ( gullies - 0.5 ) * 0.45 );
+    shade += far * ( texture2D( groundDetail, p / 470.0 + 0.17 ).r - 0.5 ) * 0.2;
+    #ifdef LIES
+      up = vLie.x;
+      float cover = vLie.y;
+      float ribs = step( 0.5, vLie.z );
+    #else
+      float cover = 0.0;
+      float ribs = 0.0;
+      #ifdef VERGES
+        // A way's edge laid up the foot of a bank is not rock: it would lie there as a grey scrap.
+        up = max( up, 0.9 );
+      #endif
+    #endif
+    // Where snow lies only in part, or the ground is only partly rock, one gives way to the other along
+    // an edge rather than in a blur: how much there is of each is known by how the colours are mixed
+    // (see groundcolor.js), and each dot of the picture is drawn as the one or the other.
+    float lies = cover > 0.02 ? snowIn( diffuseColor.rgb ) : 0.0;
+    #ifdef LIES
+      // The deep winter's drifts are left as they are, blue hollows and all.
+      lies = mix( lies, 1.0, smoothstep( 0.9, 1.0, vLie.z ) * smoothstep( 0.86, 0.93, up ) );
+    #endif
+    float bare = smoothstep( 0.86, 0.7, up );
+    float edge = patchy;
+    // The winter's rock, as against its heath and earth: all that is bare in the high mountains, and only what is steep lower down.
+    float granite = 0.0;
+    // How sharp the edge between them is: less so where it would be finer than a dot of the picture.
+    float crisp = 0.02 + 0.09 * smoothstep( 80.0, 700.0, away );
+    if ( up < 0.9 ) {
+      // Along the slope and up it. Of the two ways across the map that the slope might run, the one it does.
+      float along = facing.x * facing.z > 0.0 ? p.x - p.y : p.x + p.y;
+      along *= 0.75;
+      // The grain runs over the face of the slope: across the map it would be drawn out down it.
+      vec4 face = texture2D( groundDetail, vec2( along, vGround.y ) / 23.0 );
+      vec4 close = vec4( 0.5 );
+      if ( near > 0.0 ) close = texture2D( groundDetail, vec2( along, vGround.y ) / 5.3 );
+      rough = ( face.r - 0.5 ) * 0.6 + ( close.r - 0.5 ) * 0.5 * near;
+      // The beds dip and roll, and their edges are worn.
+      float dip = ( texture2D( groundDetail, p / 210.0 ).g - 0.5 ) * 9.0;
+      float high = vGround.y + dip + ( face.g - 0.5 ) * 2.2 + ( close.g - 0.5 ) * 0.5;
+      along += ( face.r - 0.5 ) * 3.0 + ( close.r - 0.5 ) * 0.6;
+      vec2 q = ribs > 0.5 ? vec2( high / 13.0, ( along + high * 0.22 ) / 6.5 ) : vec2( along / 9.5, high / 4.6 );
+      vec2 within;
+      float thick;
+      vec3 broad = rockCourse( q / 3.1 + 7.3, within, thick );
+      // The blocks run together where they would be too small to be told apart, and from there on only
+      // the masses they make up are worked out: a mountain far off fills much of the picture.
+      float told = 1.0 - smoothstep( 160.0, 420.0, away );
+      vec3 block = vec3( 0.5 );
+      vec2 fine = vec2( 0.5 );
+      float bed = 0.0;
+      if ( told > 0.0 ) block = rockCourse( q, fine, bed );
+      vec2 big = within * 2.0 - 1.0;
+      vec2 small = fine * 2.0 - 1.0;
+      // Rounded over towards the edges: the tops of the blocks catch the light, and under them it is dark.
+      vec2 turn = ( broad.xy - 0.5 ) * mix( vec2( 0.6, 0.5 ), vec2( 0.9, 0.7 ), ribs ) + big * big * big * big * big * big * big * 0.4;
+      turn += told * ( ( block.xy - 0.5 ) * vec2( 0.6, 0.5 ) + small * small * small * small * small * abs( small ) * vec2( 0.4, 0.7 ) );
+      float tone = ( broad.z - 0.5 ) * 0.24 + told * ( block.z - 0.5 ) * 0.26;
+      // Dark in the joints: under every block, and between some of them.
+      float joint = max( smoothstep( 0.86, 0.99, - small.y ), smoothstep( 0.93, 0.99, abs( small.x ) ) * step( 0.5, fract( block.z * 7.0 ) ) );
+      tone -= told * 0.36 * joint;
+      // How far up the face of its block a point is, and whether there is a ledge along the top of it.
+      float ledge = ribs > 0.5 ? fine.x : fine.y;
+      ledge = smoothstep( 0.72, 0.78, ledge + rough * 0.5 + ( block.y - 0.5 ) * 0.3 ) * step( 0.38, ribs > 0.5 ? block.z : bed );
+      float shelf = ribs > 0.5 ? within.x : within.y;
+      shelf = smoothstep( 0.8, 0.84, shelf + rough * 0.3 + ( broad.y - 0.5 ) * 0.2 ) * step( 0.3, ribs > 0.5 ? broad.z : thick );
+      ledge = mix( shelf, max( ledge, shelf ), told ) * smoothstep( 0.3, 0.5, up );
+      if ( ribs > 0.5 ) turn = turn.yx;
+      // Whether this block is bare: the steeper the ground, the more of them are.
+      float held = ( block.x - 0.5 ) * 0.5 * told + ( broad.x - 0.5 ) * 0.45 + rough * 0.25;
+      float stone = smoothstep( 0.5 - crisp, 0.5 + crisp, bare + held ) * ( 1.0 - ledge );
+      if ( ribs < 0.5 ) diffuseColor.rgb = max( diffuseColor.rgb + ( stone - bare * 0.6 ) * ( 1.0 - lies ) * ${ROCK_OVER}, 0.03 );
+      // Turf in the shade of rock is no brighter than the meadow.
+      diffuseColor.b = max( diffuseColor.b, diffuseColor.g * 0.36 );
+      // And whether snow lies on it: on its ledge, on those that lie back, and in the gullies between the ribs.
+      edge = rough * 0.8 + ( block.y - 0.5 ) * 0.7 * told + ( broad.y - 0.5 ) * 0.6 - tone * 0.5;
+      edge = edge * ( 1.0 - abs( 2.0 * lies - 1.0 ) ) + ledge * step( 0.02, cover ) * 0.6;
+      #ifdef LIES
+        granite = ribs * smoothstep( 0.86, 0.82, up ) * max( stone, smoothstep( 0.85, 1.0, vLie.z ) );
+      #endif
+      float rocky = smoothstep( 0.9, 0.8, up ) * stone * ( 1.0 - smoothstep( 0.5 - crisp, 0.5 + crisp, lies + edge ) );
+      shade = mix( shade, ( blotch - 0.5 ) * 0.1 + ( close.a - 0.5 ) * 0.22 * near + tone, rocky );
+      shade += ( close.a - 0.5 ) * 0.3 * near * ( 1.0 - rocky ) * ( 1.0 - lies );
+      vec2 level = normalize( vec2( facing.z, - facing.x ) + 0.0001 );
+      level *= facing.x * facing.z > 0.0 ? sign( level.x - level.y ) : sign( level.x + level.y );
+      turn *= ( 0.2 + 0.8 * rocky ) * smoothstep( 0.9, 0.8, up );
+      rockTurn = vec3( level.x * turn.x, turn.y, level.y * turn.x );
+    } else {
+      edge *= 1.0 - abs( 2.0 * lies - 1.0 );
+    }
+    if ( cover > 0.02 ) {
+      float snowed = smoothstep( 0.5 - crisp, 0.5 + crisp, lies + edge );
+      // The winter's rock is grey, whatever of the snow's blue is mixed into it.
+      vec3 grey = vec3( 0.9, 0.97, 1.12 ) * clamp( dot( diffuseColor.rgb - lies * ${SNOW_OVER}, vec3( 0.3, 0.5, 0.2 ) ), 0.075, 0.24 );
+      diffuseColor.rgb = snowOrNot( diffuseColor.rgb, lies, snowed, granite );
+      diffuseColor.rgb = mix( diffuseColor.rgb, grey, granite * ( 1.0 - snowed ) * 0.8 );
+    }
     // Snow keeps most of its brightness.
     float snowy = smoothstep( 0.45, 0.75, min( diffuseColor.r, diffuseColor.b ) );
     diffuseColor.rgb *= 1.0 + shade * ( 1.0 - 0.7 * snowy );

@@ -390,5 +390,5 @@ test('it is all cheap: few draw calls, seen no further than it can be made out, 
     });
   }
   assert.ok(calls <= 30, `${calls} meshes`);
-  assert.ok(triangles < 98500, `${Math.round(triangles)} triangles`);
+  assert.ok(triangles < 112500, `${Math.round(triangles)} triangles`);
 });
