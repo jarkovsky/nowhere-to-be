@@ -41,6 +41,17 @@ body {
   height: 100dvh;
 }
 
+/* Opened from the home screen of an iPad or an iPhone, the page starts shorter than the screen by the
+   height of the status bar, leaving a strip along the bottom that nothing can be drawn in. A page as
+   tall as the whole screen (vh, where dvh is only the short part) makes iOS grow it to fill the screen,
+   which arrives as an ordinary resize. In a browser's tab vh would reach under the browser's bars. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
+  }
+}
+
 [hidden] {
   display: none !important;
 }
