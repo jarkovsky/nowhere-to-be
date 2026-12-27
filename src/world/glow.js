@@ -145,7 +145,7 @@ const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()
 
 /**
  * The glows of the lit panes in `geometry`, each in front of its pane and a good deal wider: the
- * triangles that follow one another, carry the same `glow` and face the same way are one pane.
+ * triangles that follow one another, come on in the same turn and face the same way are one pane.
  */
 export function windowGlow(geometry) {
   const { position, glow } = geometry.attributes;
@@ -161,8 +161,13 @@ export function windowGlow(geometry) {
     b.fromBufferAttribute(position, i + 1);
     c.fromBufferAttribute(position, i + 2);
     const facing = new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
-    if (!last || last.lit !== lit || last.facing.dot(facing) < 0.99 || last.box.distanceToPoint(a) > 0.05) {
-      last = { lit, facing, box: new THREE.Box3() };
+    if (
+      !last ||
+      last.turn !== Math.floor(lit) ||
+      last.facing.dot(facing) < 0.99 ||
+      last.box.distanceToPoint(a) > 0.05
+    ) {
+      last = { turn: Math.floor(lit), facing, box: new THREE.Box3() };
       panes.push(last);
     }
     for (const corner of [a, b, c]) last.box.expandByPoint(corner);

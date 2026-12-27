@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { THICK, layPuff, puffGeometry, smokeMaterial } from './flames.js';
 import { windowGlow } from './glow.js';
-import { windowMaterial } from './windowlight.js';
+import { smoothWindowMaterial, windowMaterial } from './windowlight.js';
 
 const materials = new Map();
 
@@ -219,7 +219,7 @@ const tint = new THREE.Color();
 const normalMatrix = new THREE.Matrix3();
 
 /** How much of its blue a colour keeps where it is shaded (see PartsBuilder.add): shade is a little blue, never grey. */
-const SHADE_BLUE = 0.3;
+export const SHADE_BLUE = 0.3;
 
 /**
  * A copy of `geometry` moved by `matrix`, every triangle with corners of its own, and with only their
@@ -343,7 +343,7 @@ export class PartsBuilder {
    *
    * A part of a model made in Blender (the `geometry` of one of its nodes, see models.js) keeps
    * its own normals and colours: `color` then tints them, as paint does a white panel, and can
-   * be left out.
+   * be left out. It may be given a `glow` too (see landmarks/homes.js).
    */
   add(geometry, color, transform = {}) {
     let placed = transform;
@@ -366,6 +366,8 @@ export class PartsBuilder {
       part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       // The shade baked into each corner's colour, for whatever repaints the part (see baseColorAt).
       part.userData.shade = geometry.userData.shade;
+      const { glow } = geometry.attributes;
+      if (glow) part.setAttribute('glow', new THREE.BufferAttribute(Float32Array.from(glow.array), 1));
       if (placed.determinant() < 0) turnOver(part);
       if (!this.smooth) this.parts.forEach(facet);
       this.smooth = true;
@@ -493,22 +495,24 @@ export class PartsBuilder {
   }
 
   /**
-   * One mesh of all the parts, on the flat material (the one that lights the panes, if there are
-   * any), or on the smooth one once a model's part is among them. A material of the caller's own
+   * One mesh of all the parts, on the flat material, or on the smooth one once a model's part is
+   * among them (either way the one that lights the panes, if there are any). A material of the caller's own
    * must then be one that lights by normals (`flatShading: !parts.smooth`): a flat-shaded one
    * would draw the model in facets.
    */
   mesh({ material, castShadow = true, receiveShadow = true } = {}) {
     const geometry = this.geometry();
-    const flat = geometry.attributes.glow ? windowMaterial : vertexColorMaterial;
-    const chosen = material ?? (this.smooth ? smoothColorMaterial : flat);
+    const [flat, smooth] = geometry.attributes.glow
+      ? [windowMaterial, smoothWindowMaterial]
+      : [vertexColorMaterial, smoothColorMaterial];
+    const chosen = material ?? (this.smooth ? smooth : flat);
     if (this.smooth && chosen.flatShading) {
       throw new Error("A mesh holding a model's part needs a material that is not flat-shaded");
     }
     const mesh = new THREE.Mesh(geometry, chosen);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = receiveShadow;
-    if (mesh.material === windowMaterial) mesh.add(windowGlow(geometry));
+    if (chosen === windowMaterial || chosen === smoothWindowMaterial) mesh.add(windowGlow(geometry));
     return mesh;
   }
 }

@@ -20,6 +20,7 @@ import {
   HEADER,
   STRAW,
   WHEAT,
+  TAIL,
   chaffCloud,
   combineHarvester,
   drape,
@@ -334,7 +335,7 @@ export function* footFieldSlices(group, obstacles, part) {
         chaff.visible = near;
         for (let i = 0; i < 10; i++) {
           const t = (time * 0.7 + i / 10) % 1;
-          const behind = 4.2 + t * 4.5;
+          const behind = TAIL + t * 4.5;
           const drift = Math.sin(i * 2.3) * t * 2.6;
           const x = pos.p.x - pos.facing.x * behind - pos.facing.z * drift;
           const z = pos.p.z - pos.facing.z * behind + pos.facing.x * drift;

@@ -45,6 +45,7 @@ import { islandFerryModel } from './islandferry.js';
 import { chainFerryModel } from './chainferry.js';
 import { icebreakerModel } from './icebreaker.js';
 import { roofOverBox } from './roofs.js';
+import { laneMarks, modelledShip, railing } from './ships.js';
 
 const {
   FERRY_QUAY,
@@ -108,8 +109,70 @@ const SLOTS = [
  * funnel on the other. Its `blocks` are boxes round its sides and upperworks for the camera to keep
  * out of (see core/camera.js), in its own frame: { x, z, halfX, halfZ } and how high they reach
  * over the water (`top`), each ramp's (`ramp`, its index in `ramps`) only while it is up.
+ * `work`, where it has one, lights its windows at night.
  */
 export function ferryModel() {
+  const { halfLength: L, halfBeam: B, lanes, deck } = HULL;
+  const side = (lanes + B) / 2;
+  const wide = B - lanes;
+  const casing = 2 * L - 8;
+  const { root, ramps, work } = modelledFerry() ?? codeBuiltFerry();
+  // A Norwegian flag on the mast, flying out from it.
+  const flag = new THREE.Group();
+  flag.position.set(lanes + 1.36, deck + 6.05, 0);
+  const cloth = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.9, 0.6),
+    new THREE.MeshLambertMaterial({ map: flagTexture(), side: THREE.DoubleSide }),
+  );
+  cloth.position.x = 0.45;
+  flag.add(cloth);
+  root.add(flag);
+  const blocks = [
+    ...[-1, 1].flatMap(sx => [
+      { x: sx * side, z: 0, halfX: wide / 2, halfZ: L, top: deck + 1 },
+      { x: sx * side, z: 0, halfX: wide / 2, halfZ: casing / 2, top: deck + 3.45 },
+    ]),
+    { x: lanes + 1.1, z: 0, halfX: 1.25, halfZ: 3.4, top: deck + 4.4 },
+    { x: -side, z: 0, halfX: 0.6, halfZ: 1.15, top: deck + 4.4 },
+    ...[-1, 1].map((end, ramp) => ({ x: 0, z: end * (L + 0.4), halfX: lanes, halfZ: 0.45, top: deck + 2.5, ramp })),
+  ];
+  return { root, ramps, flag, blocks, work };
+}
+
+/** The ferry from its model (see models/fjordferry.py), with its railings and the marks on its deck, or null if there is none. */
+function modelledFerry() {
+  const { halfLength: L, halfBeam: B, lanes, deck } = HULL;
+  const ship = modelledShip('fjordferry', parts => {
+    laneMarks(parts, [(LANES[0] + LANES[1]) / 2, (LANES[1] + LANES[2]) / 2], L, deck);
+    // Round the top of each casing, open where the wheelhouse stands and where the rescue boat swings out.
+    const y = deck + 2.4;
+    const [inner, outer] = [lanes + 0.1, B - 0.13];
+    for (const end of [-1, 1]) {
+      const at = (x, z) => ({ x, y, z: end * z });
+      railing(parts, [at(inner, 3.2), at(inner, 17), at(outer, 17), at(outer, 3.2)]);
+      const boat = end > 0 ? 9.4 : 0;
+      railing(parts, [at(-inner, 0), at(-inner, 17), at(-outer, 17), at(-outer, boat)]);
+    }
+    railing(
+      parts,
+      [-4.6, 0].map(z => ({ x: -outer, y, z: -z })),
+    );
+  });
+  if (!ship) return null;
+  const ramps = [-1, 1].map(end => {
+    const pivot = new THREE.Group();
+    pivot.position.set(0, deck, end * L);
+    const plate = ship.part('ramp');
+    if (end > 0) plate.rotation.y = Math.PI;
+    pivot.add(plate);
+    ship.root.add(pivot);
+    return pivot;
+  });
+  return { root: ship.root, ramps, work: (ferry, rest, night) => ship.light(night) };
+}
+
+/** The same built from boxes, for when the file of models could not be had. */
+function codeBuiltFerry() {
   const root = new THREE.Group();
   const parts = new PartsBuilder();
   const { halfLength: L, halfBeam: B, lanes, deck } = HULL;
@@ -174,26 +237,7 @@ export function ferryModel() {
     root.add(pivot);
     return pivot;
   });
-  // A Norwegian flag on the mast, flying out from it.
-  const flag = new THREE.Group();
-  flag.position.set(lanes + 1.36, deck + 6.05, 0);
-  const cloth = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.9, 0.6),
-    new THREE.MeshLambertMaterial({ map: flagTexture(), side: THREE.DoubleSide }),
-  );
-  cloth.position.x = 0.45;
-  flag.add(cloth);
-  root.add(flag);
-  const blocks = [
-    ...[-1, 1].flatMap(sx => [
-      { x: sx * side, z: 0, halfX: wide / 2, halfZ: L, top: deck + 1 },
-      { x: sx * side, z: 0, halfX: wide / 2, halfZ: casing / 2, top: deck + 3.45 },
-    ]),
-    { x: lanes + 1.1, z: 0, halfX: 1.25, halfZ: 3.4, top: deck + 4.4 },
-    { x: -side, z: 0, halfX: 0.6, halfZ: 1.15, top: deck + 4.4 },
-    ...[-1, 1].map((end, ramp) => ({ x: 0, z: end * (L + 0.4), halfX: lanes, halfZ: 0.45, top: deck + 2.5, ramp })),
-  ];
-  return { root, ramps, flag, blocks };
+  return { root, ramps };
 }
 
 /** The Norwegian flag: a red field with a blue cross edged in white. */

@@ -3,11 +3,14 @@
 // while a car stands in the ring. What happens when is worked out in core/refuel.js; this draws it
 // and holds the car by changing what it is driven with.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { damp } from '../core/math.js';
 import { LAMPS, createRefuel, fillerOf, guided, holding, lampLevels, stepRefuel } from '../core/refuel.js';
 import { PartsBuilder, flatMaterial } from './build.js';
 import { PUMPS } from './layout.js';
 import { terrainHeight } from './terrain.js';
+import { fileOf } from '../vehicles/modelled.js';
+import { raise } from './landmarks/raised.js';
 
 const RED = '#c8402f';
 const GREY = '#9aa0a2';
@@ -24,6 +27,24 @@ const ASKING = 40;
 const SEGMENTS = 8;
 const GRAVITY = 9;
 const NOZZLE = 0.42;
+/** The pumps their places still build in code: the rest are the model in models/fuelpump.py, where there is one. */
+const BUILT_IN_CODE = new Set(['harbour garage']);
+/** A model looks along -Z, and the nozzle here along +Z. */
+const ABOUT = new THREE.Matrix4().makeRotationY(Math.PI);
+
+/** The model of the pump `entry` stands at, or null for one built in code. */
+const pumpModel = entry => (BUILT_IN_CODE.has(entry.id) ? null : fileOf('fuelpump'));
+
+/**
+ * Adds a pump as a model to the `parts` of its place, on the ground at `place`, and with `hung` a
+ * nozzle and hose on the face no car stops at (the other's are drawn here, and move). False if there is no model.
+ */
+export function standPump(parts, place, { hung = true } = {}) {
+  const found = fileOf('fuelpump');
+  if (!found) return false;
+  raise(found, { parts }, place, { only: hung ? ['pump', 'hung'] : ['pump'] });
+  return true;
+}
 
 /** The bay in the world, for the logic in core/refuel.js: { x, z, rotation, halfLength, halfWidth, pump: { x, z } }. */
 export function bayOf({ frame, pump, bay }) {
@@ -73,8 +94,9 @@ function arrowGeometry() {
 }
 
 /** The nozzle, its spout along +Z from its grip. */
-function nozzleModel() {
+function nozzleModel(found) {
   const parts = new PartsBuilder();
+  if (found) return parts.add(found.nodes.get('nozzle').geometry, null, ABOUT).mesh();
   parts.box(0.09, 0.22, 0.09, DARK, { y: 0.02, z: -0.04 });
   parts.box(0.1, 0.07, 0.16, RED, { y: 0.14, z: 0 });
   parts.box(0.05, 0.05, NOZZLE, GREY, { y: 0.14, z: NOZZLE / 2 });
@@ -98,6 +120,8 @@ function createPump(scene, entry) {
   const [px, pz] = [pump.x, pump.z];
 
   // --- The pump's lamps, wheel and holster ---------------------------------------------------
+  // The model has the window, the display and the holster on it already.
+  const found = pumpModel(entry);
   const fixed = new PartsBuilder();
   // A column of lamps on each end of the pump, so they are seen from either way it is driven in.
   for (const end of [-1, 1]) {
@@ -107,21 +131,21 @@ function createPump(scene, entry) {
   fixed.box(0.34, 0.34, 0.04, DARK, { x: px - 0.2, y: 1.12, z: face + s * 0.02 });
   fixed.box(0.34, 0.18, 0.04, '#33454a', { x: px - 0.2, y: 1.42, z: face + s * 0.02 });
   fixed.box(0.17, 0.4, 0.1, DARK, { x: px + 0.2, y: 0.82, z: face + s * 0.05 });
-  root.add(fixed.mesh());
+  if (!found) root.add(fixed.mesh());
 
   const lampMaterials = Array.from(
     { length: LAMPS },
     (_, k) => new THREE.MeshBasicMaterial({ color: LAMP_OFF[+(k === LAMPS - 1)] }),
   );
-  const lampBox = new THREE.BoxGeometry(0.1, 0.18, 0.36);
-  const lampY = k => 0.34 + k * 0.21;
-  for (const end of [-1, 1]) {
-    lampMaterials.forEach((material, k) => {
-      const lamp = new THREE.Mesh(lampBox, material);
-      lamp.position.set(px + end * 0.47, lampY(k) + 0.12, pz);
-      root.add(lamp);
-    });
-  }
+  // The two of a height are always lit together, so they are one mesh.
+  const lampPair = mergeGeometries(
+    [-1, 1].map(end => new THREE.BoxGeometry(0.1, 0.18, 0.36).translate(end * 0.47, 0, 0)),
+  );
+  lampMaterials.forEach((material, k) => {
+    const lamps = new THREE.Mesh(lampPair, material);
+    lamps.position.set(px, 0.46 + k * 0.21, pz);
+    root.add(lamps);
+  });
 
   // The wheel turns in its window: a disc with spokes.
   const wheelParts = new PartsBuilder();
@@ -133,7 +157,7 @@ function createPump(scene, entry) {
   root.add(wheel);
 
   // --- The nozzle and the hose ---------------------------------------------------------------
-  const nozzle = nozzleModel();
+  const nozzle = nozzleModel(found);
   nozzle.scale.setScalar(1.35);
   root.add(nozzle);
   const hoseMaterial = flatMaterial(DARK);

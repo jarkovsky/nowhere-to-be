@@ -6,13 +6,18 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke } from '../build.js';
 import {
   WINDOWS,
+  addBand,
   addBarnDoors,
+  addBattens,
   addChimney,
+  addCornerBoards,
   addDoor,
+  addDownpipe,
   addFlowerBox,
   addWallLamp,
   addWindow,
   gabledHouse,
+  toned,
   wallsOf,
 } from './house.js';
 import { createFences } from '../fences.js';
@@ -46,24 +51,50 @@ export function cottage(parts, obstacles, frame, lx, lz, { walls, roof }) {
       walls,
       roof,
       trim: WHITE,
-      footing: { height: 0.3, out: 0.2 },
+      tiles: {},
+      footing: { height: 0.3, out: 0.14 },
     }),
   );
+  // Two sorts of them, by where they stand: with white windows, and with brown ones between white corners.
+  const spot = at(lx, 0, lz);
+  const brown = Math.round(Math.abs(spot.x + spot.z)) % 2 === 1;
+  const style = brown ? { ...WINDOWS.village, frame: '#6b4a35' } : WINDOWS.village;
   // The door, up two steps, with a lamp beside it; windows front and back, one with a box of
   // flowers under it, and a small one in each gable.
   const on = wallsOf(frame, { x: lx, z: lz, width, depth });
-  addDoor(parts, on.front(-2.2, 0.3), { width: 1.1, height: 2.05, color: '#5b4636', frame: WHITE, rise: 0.3 });
+  // The foot of the walls is painted darker, against the splashes, and a moulding runs under the eaves.
+  const round = { width, depth, gaps: [['front', -2.98, -1.42]] };
+  addBand(parts, on, { ...round, low: 0.28, high: 0.78, out: 0.03, color: toned(walls, 0.68) });
+  addBand(parts, on, { width, depth, low: 2.86, high: 3.06, out: 0.08, color: WHITE, sides: ['front', 'back'] });
+  if (brown)
+    addCornerBoards(parts, frame, { x: lx, z: lz, width, depth, base: 0.78, top: 2.88, color: WHITE, size: 0.34 });
+  for (const wall of ['front', 'back']) addDownpipe(parts, on[wall](width / 2 - 0.16, 0), { up: 2.6, out: 0.46 });
+  addDoor(parts, on.front(-2.2, 0.3), {
+    width: 1.1,
+    height: 2.05,
+    color: '#5b4636',
+    frame: '#6f5642',
+    surround: WHITE,
+    rise: 0.3,
+  });
   addWallLamp(parts, on.front(-1.2, 2.3));
   for (const wx of [-0.2, 1.7, 3.4]) {
     // The one with the flowers is always lit at night, and of the others some are.
-    addWindow(parts, on.front(wx, 1.75), { width: 1, height: 1.1, lit: wx === 1.7 || undefined });
+    addWindow(parts, on.front(wx, 1.75), { width: 0.9, height: 1.15, style, lit: wx === 1.7 || undefined });
   }
   addFlowerBox(parts, on.front(1.7, 1.75), { width: 1.1 });
-  for (const wx of [-2.3, 2.3]) addWindow(parts, on.back(wx, 1.75), { width: 1, height: 1.1 });
-  for (const end of ['left', 'right']) addWindow(parts, on[end](0, 4.2), { width: 0.7, height: 0.8 });
+  for (const wx of [-2.3, 2.3]) addWindow(parts, on.back(wx, 1.75), { width: 0.9, height: 1.15, style });
+  for (const end of ['left', 'right']) addWindow(parts, on[end](0, 4.2), { width: 0.65, height: 0.8, style });
   // The chimney stands through the back slope of the roof.
   const slope = ridge + 0.05 - (0.8 * (ridge - eave - 0.05)) / (depth / 2);
-  addChimney(parts, at(lx + 2.4, slope, lz - 0.8), { size: 0.7, from: 0.6, top: ridge + 0.9 - slope });
+  addChimney(parts, at(lx + 2.4, slope, lz - 0.8), {
+    size: 0.62,
+    from: 0.6,
+    top: ridge + 0.9 - slope,
+    color: '#a9654e',
+    cap: '#9a978a',
+    collar: true,
+  });
   return at(lx + 2.4, ridge + 1, lz - 0.8);
 }
 
@@ -94,12 +125,28 @@ function buildOne(scene, obstacles, fences, farm) {
       walls: '#8a6a4a',
       roof: '#5f5b54',
       trim: BOARD,
+      tiles: { courses: 7, pieces: 3, ridgeTiles: 6, tones: ['#5f5b54', '#66625a', '#58544e', '#625d55'] },
       footing: { height: 0.12 },
     }),
   );
   // Its doors, the hay in the loft over them, and a small window in each side.
   const sides = wallsOf(frame, barn);
   const plain = { ...WINDOWS.shed, frame: BOARD };
+  // Its boards, and white ones up its corners.
+  addBattens(parts, sides, {
+    ...barn,
+    base: 0.12,
+    eave: 4.4,
+    ridge: 7.7,
+    color: '#94734f',
+    gaps: [
+      ['front', -2.1, 2.1, 0, 3.75],
+      ['front', -0.7, 0.7, 4.8, 6],
+      ['right', 0.9, 2.1, 2, 3],
+      ['left', 0.9, 2.1, 2, 3],
+    ],
+  });
+  addCornerBoards(parts, frame, { ...barn, top: 4.4, color: BOARD });
   addBarnDoors(parts, sides.front(0, 0.12), { width: 3.6, height: 3.3, color: '#6e533a', trim: BOARD });
   addWindow(parts, sides.front(0, 5.4), {
     width: 1.1,

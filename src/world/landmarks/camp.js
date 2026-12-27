@@ -7,6 +7,7 @@ import { campfireFlames } from '../flames.js';
 import { addHearths } from '../hearths.js';
 import { PartsBuilder, localFrame as frame, prism, createSmoke } from '../build.js';
 import { framer } from './frame.js';
+import { building } from './homes.js';
 import {
   Faces,
   WINDOWS,
@@ -184,37 +185,64 @@ function buildCamp(scene, obstacles) {
   return fire;
 }
 
+/** How high the cabin's ridge is. */
+const RIDGE = 7.2;
+
 function buildCabin(scene, obstacles) {
   const parts = new PartsBuilder();
   const { x, z } = CABIN;
   const y = terrainHeight(x, z);
-  const { at, local } = framer(CABIN, y);
+  const frame = framer(CABIN, y);
+  const { at, local } = frame;
+  const cabin = building('cabin');
+  if (cabin) {
+    cabin.add(parts, at(0, 0, 0));
+    // The footing goes down into the ground and takes its colour there.
+    addFooting(parts, frame, { width: 9.1, depth: 8.9, height: 0.05 });
+    // Under the front of the roof: a bench by the tall window and the firewood by the door.
+    const on = wallsOf(frame, { width: 8, depth: 6.5 });
+    addBench(parts, on.front(1.05, 0.49), { width: 1.5 });
+    addLogStack(parts, on.front(-2.35, 0.49), { width: 1.1, rows: 3 });
+  } else cabinInCode(parts, frame, y);
+  scene.add(parts.mesh());
+  obstacles.push(
+    { ...local(0, 0), halfX: 4.8, halfZ: 4.8, rotation: CABIN.rotation, radius: 0 },
+    // For the camera, the cabin is only as tall as its ridge along the middle of it.
+    { ...local(0, 0), halfX: 0.8, halfZ: 4.4, rotation: CABIN.rotation, radius: 0, tall: RIDGE },
+    { ...local(0, 5.8), halfX: 3.6, halfZ: 1.2, rotation: CABIN.rotation, radius: 0 },
+  );
+
+  // Wood smoke drifting from the chimney.
+  return createSmoke(scene, at(1.7, 7.4, -1.6), { count: 7, rate: 0.12, rise: 9, size: 0.6 });
+}
+
+/** The cabin as it is built where its model can't be had. */
+function cabinInCode(parts, frame, y) {
+  const { at, local } = frame;
 
   // A classic A-frame: the roof comes right down to the stone footing.
   const eave = 4.4;
-  const ridge = 7.2;
-  const roofTop = h => 0.35 + (1 - Math.abs(h) / eave) * (ridge - 0.35);
-  const frame = { at, local, rotation: CABIN.rotation };
+  const roofTop = h => 0.35 + (1 - Math.abs(h) / eave) * (RIDGE - 0.35);
   addFooting(parts, frame, { width: 9, depth: 8.4, height: 0.4 });
   addGableRoof(parts, at(0, 0, 0), {
     width: eave * 2,
     depth: 9.2,
     eave: 0.35,
-    ridge,
+    ridge: RIDGE,
     overhang: 0,
     roof: '#6e7b6e',
     trim: BOARD,
   });
   // Front and back walls sit just inside the roofline, and up to it: the gables and the loft
   // between them, under the roof from where it meets the footing.
-  const foot = eave * (1 - 0.05 / (ridge - 0.35));
-  parts.add(atticGeometry(foot * 2, 8, 0.4, ridge), '#b4855b', at(0, 0, 0));
+  const foot = eave * (1 - 0.05 / (RIDGE - 0.35));
+  parts.add(atticGeometry(foot * 2, 8, 0.4, RIDGE), '#b4855b', at(0, 0, 0));
   // Fascia boards along the roof edges.
   for (const end of [-4.62, 4.62]) {
     for (const side of [-1, 1]) {
       parts.beam(
         { ...local(side * eave, end), y: y + 0.35 },
-        { ...local(0, end), y: y + ridge + 0.05 },
+        { ...local(0, end), y: y + RIDGE + 0.05 },
         0.22,
         BOARD,
         0.3,
@@ -245,16 +273,6 @@ function buildCabin(scene, obstacles) {
   addBench(parts, on.front(2.2, 0.49), { width: 1.5 });
   addLogStack(parts, on.front(-2.75, 0.49), { width: 1.1, rows: 3 });
   addChimney(parts, at(1.7, roofTop(1.7), -1.6), { size: 0.8, from: 1.2, top: 2.5 });
-  scene.add(parts.mesh());
-  obstacles.push(
-    { ...local(0, 0), halfX: 4.8, halfZ: 4.8, rotation: CABIN.rotation, radius: 0 },
-    // For the camera, the cabin is only as tall as its ridge along the middle of it.
-    { ...local(0, 0), halfX: 0.8, halfZ: 4.4, rotation: CABIN.rotation, radius: 0, tall: ridge },
-    { ...local(0, 5.8), halfX: 3.6, halfZ: 1.2, rotation: CABIN.rotation, radius: 0 },
-  );
-
-  // Wood smoke drifting from the chimney.
-  return createSmoke(scene, at(1.7, 7.4, -1.6), { count: 7, rate: 0.12, rise: 9, size: 0.6 });
 }
 
 export function buildCampsites(scene, obstacles) {

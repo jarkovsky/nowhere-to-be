@@ -43,6 +43,9 @@ const names = readdirSync(folder)
   .map(file => file.slice(0, -4))
   .sort();
 
+/** The ships, by far the longest models there are. */
+const SHIPS = ['fjordferry', 'icebreaker', 'islandferry'];
+
 /** The linear value of each level of an sRGB byte, as a Color set from '#rrggbb' holds it. */
 const LINEAR = Float32Array.from(
   { length: 256 },
@@ -196,10 +199,10 @@ test('every model is within the budget of its kind', () => {
   }
 });
 
-test('the one file a page fetches holds the same shapes as the model files, to within what it keeps, under 4.4 MB', async t => {
+test('the one file a page fetches holds the same shapes as the model files, to within what it keeps, under 5 MB', async t => {
   const packed = await packedModels();
   t.diagnostic(`the models' file is ${packed.length} bytes gzipped, ${gunzipSync(packed).length} unpacked`);
-  assert.ok(packed.length < 4.4e6, `${packed.length} bytes`);
+  assert.ok(packed.length < 5e6, `${packed.length} bytes`);
   const kept = unpackModels(gunzipSync(packed));
   assert.deepEqual(Object.keys(kept).sort(), names);
   for (const name of names) {
@@ -215,11 +218,12 @@ test('the one file a page fetches holds the same shapes as the model files, to w
         let length = 0;
         for (let k = 0; k < 3; k++) {
           // A place to within half a step of the 65,535 along its mesh's box: a step is under a
-          // tenth of a millimetre in a car and under a quarter in the longest lorry (16 m).
+          // tenth of a millimetre in a car, under a third in the longest lorry and the hangar (19 m), and
+          // under one in the ships, the only things longer than those.
           const step = (box[k + 3] - box[k]) / 65535;
           const at = box[k] + position[i * 3 + k] * step;
           assert.ok(Math.abs(at - mesh.position[i * 3 + k]) <= step * 0.5 + 1e-6, `${name}: a corner moved`);
-          assert.ok(step < 2.5e-4, `${name}: a step of ${step} m`);
+          assert.ok(step < (SHIPS.includes(name) ? 1e-3 : 3e-4), `${name}: a step of ${step} m`);
           along += normal[i * 3 + k] * mesh.normal[i * 3 + k];
           length += normal[i * 3 + k] ** 2;
           // A base colour to the nearest of the 256 levels a colour written '#rrggbb' has.

@@ -6,9 +6,11 @@ import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
 import { MINE } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder } from '../build.js';
+import { fileOf } from '../../vehicles/modelled.js';
+import { PartsBuilder, smoothColorMaterial } from '../build.js';
 import { framer } from './frame.js';
 import { gabledHouse } from './house.js';
+import { drawModel } from './onemodel.js';
 
 const STONE = '#a29a86';
 const STONE_DARK = '#8d8672';
@@ -19,12 +21,16 @@ const LINING = '#3a2d22';
 const PLANK = '#8e7753';
 const IRON = '#4a4743';
 const RUST = '#8a4b30';
+const OLD_PAINT = '#6a645b';
 const TIN = '#a9b0ab';
 const TIN_LIGHT = '#c4cac5';
 const ORE = '#7d7a72';
 
 /** Narrow gauge: the rails are this far apart. */
 const GAUGE = 0.62;
+/** The tops of the rails are this high above the ground, and a cart's axles this far from its middle. */
+const RAIL_TOP = 0.165;
+const AXLE = 0.31;
 /** The portal's wall stands this far in front of the hill, and the boards a metre inside the mouth. */
 const MOUTH = -0.6;
 const BOARDS = -1.6;
@@ -117,7 +123,10 @@ function portal(parts) {
   ];
 }
 
-/** A narrow-gauge ore cart on its rails at (0, 0, z): a tub of planks on an iron frame, loaded with ore or empty. */
+/**
+ * A narrow-gauge ore cart on its rails, built in code for when the file of models could not be had: a
+ * tub on an iron frame, loaded with ore or empty.
+ */
 export function oreCart(parts, at, { color = RUST, loaded = false } = {}) {
   parts.box(0.82, 0.12, 1.5, IRON, at(0, 0.34, 0));
   for (const x of [-GAUGE / 2, GAUGE / 2]) {
@@ -150,8 +159,34 @@ export function oreCart(parts, at, { color = RUST, loaded = false } = {}) {
   }
 }
 
+/**
+ * Ore carts from their model, `found`, all in one mesh, each { at, color, loaded }: `at` puts it
+ * where it stands, its tub is painted `color`, and only a `loaded` one has its heap of ore.
+ */
+function modelledCarts(found, carts) {
+  return drawModel(found, {
+    // Bare iron and flaking paint: nothing on them shines.
+    material: smoothColorMaterial,
+    each: carts.map(({ at, color, loaded }) => ({
+      at,
+      skip: node => !loaded && /\bload$/.test(node.name),
+      paint: node => (/\bpainted\b/.test(node.name) ? color : null),
+    })),
+  });
+}
+
+/** Where a cart stands `z` metres along the rails: level across, and tipped as the rails run under its two axles. */
+function onRails(at, z, rotation) {
+  const [behind, ahead] = [at(0, z - AXLE), at(0, z + AXLE)];
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3((behind.x + ahead.x) / 2, (behind.y + ahead.y) / 2 + RAIL_TOP, (behind.z + ahead.z) / 2),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.atan2(behind.y - ahead.y, 2 * AXLE), rotation, 0, 'YXZ')),
+    new THREE.Vector3(1, 1, 1),
+  );
+}
+
 /** The rails out of the mouth, on sleepers, ending at a timber buffer. */
-function rails(parts, obstacles) {
+function rails(scene, parts, obstacles) {
   const { local, rotation } = framer(MINE);
   const at = (lx, lz) => {
     const p = local(lx, lz);
@@ -177,9 +212,21 @@ function rails(parts, obstacles) {
     parts.box(0.14, 0.5, 0.14, TIMBER_DARK, { x: p.x, y: p.y + 0.25, z: p.z, ry: rotation });
   }
   obstacles.push({ ...local(0, to + 0.2), halfX: 0.7, halfZ: 0.15, rotation, radius: 0 });
-  MINE.carts.forEach((z, i) => {
-    const frame = framer({ ...local(0, z), rotation }, undefined);
-    oreCart(parts, frame.at, { color: i ? '#6a645b' : RUST, loaded: i === 0 });
+  const found = fileOf('orecart');
+  const carts = MINE.carts.map((z, i) => ({ z, color: i ? OLD_PAINT : RUST, loaded: i === 0 }));
+  if (found) {
+    // Its place is where the carts are: by that it is known how far off they are.
+    const { x, y, z } = at(0, (MINE.carts[0] + MINE.carts[1]) / 2);
+    const nearer = new THREE.Matrix4().makeTranslation(-x, -y, -z);
+    const drawn = modelledCarts(
+      found,
+      carts.map(cart => ({ ...cart, at: onRails(at, cart.z, rotation).premultiply(nearer) })),
+    );
+    drawn.position.set(x, y, z);
+    scene.add(drawn);
+  }
+  carts.forEach(({ z, ...cart }) => {
+    if (!found) oreCart(parts, framer({ ...local(0, z), rotation }).at, cart);
     obstacles.push({ ...local(0, z), halfX: 0.62, halfZ: 0.85, rotation, radius: 0 });
   });
 }
@@ -359,6 +406,8 @@ function oddments(parts, obstacles) {
 
 /** An ore cart on its own at the origin, for the viewer. */
 export function oreCartModel(loaded) {
+  const found = fileOf('orecart');
+  if (found) return modelledCarts(found, [{ color: RUST, loaded }]);
   const parts = new PartsBuilder();
   oreCart(parts, (x, y, z, extra) => ({ x, y, z, ...extra }), { loaded });
   return parts.mesh();
@@ -367,7 +416,7 @@ export function oreCartModel(loaded) {
 export function buildMine(scene, obstacles) {
   const parts = new PartsBuilder();
   obstacles.push(...portal(parts));
-  rails(parts, obstacles);
+  rails(scene, parts, obstacles);
   spoilHeap(parts, obstacles);
   headframe(parts, obstacles);
   shed(parts, obstacles);

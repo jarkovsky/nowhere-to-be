@@ -39,6 +39,7 @@ import { RAMP_UP } from '../core/ferry.js';
 import { ferryModel } from '../world/ferry.js';
 import { icebreakerModel } from '../world/icebreaker.js';
 import { islandFerryModel } from '../world/islandferry.js';
+import { fishingBoat } from '../world/ships.js';
 import { combineHarvester, farmTractor, stalkGeometry } from '../world/landmarks/fields.js';
 import { wreckedPlane } from '../world/landmarks/crash.js';
 import { oreCartModel } from '../world/landmarks/mine.js';
@@ -61,14 +62,15 @@ import {
   stumpGeometry,
 } from '../world/scenery.js';
 import { boulderGeometry, rockMaterial } from '../world/rocks.js';
+import { dryTuftGeometry } from '../world/sand.js';
 import {
   barrelCactusGeometry,
   dryBushGeometry,
-  dryTuftGeometry,
+  palmGeometry,
   pricklyPearGeometry,
   saguaroGeometry,
-} from '../world/sand.js';
-import { palmGeometry, tumbleweedGeometry } from '../world/landmarks/desert.js';
+} from '../world/desertplants.js';
+import { tumbleweedGeometry } from '../world/landmarks/desert.js';
 import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial, vertexColorMaterial } from '../world/build.js';
 import { foliageMaterial } from '../world/detail.js';
 import { model, modelNames } from '../world/models.js';
@@ -506,6 +508,16 @@ export const MODELS = [
     },
   },
   {
+    id: 'boat.fishing',
+    name: 'Small fishing boat',
+    group: 'Aircraft and trains',
+    create: () => {
+      const parts = new PartsBuilder();
+      fishingBoat(parts, { x: 0, y: 0, z: 0 }, { hull: '#c79a5a', roof: '#c2412f' });
+      return parts.isEmpty ? new THREE.Group() : parts.mesh();
+    },
+  },
+  {
     id: 'farm.plough',
     name: 'Tractor with plough',
     group: 'Machines',
@@ -571,14 +583,19 @@ export const MODELS = [
     ['boulder', 'Boulder', () => plant(boulderGeometry(1), null, rockMaterial)],
     ['stalk', 'Wheat stalk', () => plant(stalkGeometry(), '#ffffff')],
     ['palm', 'Date palm', () => plant(palmGeometry(), '#f2f4ea')],
+    ['palm.far', 'Date palm (far off)', () => plant(palmGeometry('far'), '#f2f4ea')],
     ...[1, 2, 3].map(arms => [
       `saguaro.${arms}`,
       `Saguaro with ${arms} arm${arms > 1 ? 's' : ''}`,
       () => plant(saguaroGeometry(arms), '#5b7f4c'),
     ]),
+    ['saguaro.far', 'Saguaro (far off)', () => plant(saguaroGeometry(2, 'far'), '#5b7f4c')],
     ['pear', 'Prickly pear', () => plant(pricklyPearGeometry(), '#f2f4ea')],
+    ['pear.far', 'Prickly pear (far off)', () => plant(pricklyPearGeometry('far'), '#f2f4ea')],
     ['barrel', 'Barrel cactus', () => plant(barrelCactusGeometry(), '#f2f4ea')],
+    ['barrel.far', 'Barrel cactus (far off)', () => plant(barrelCactusGeometry('far'), '#f2f4ea')],
     ['drybush', 'Dry bush', () => plant(dryBushGeometry(), '#f2f4ea')],
+    ['drybush.far', 'Dry bush (far off)', () => plant(dryBushGeometry('far'), '#f2f4ea')],
     ['drytuft', 'Tuft of dry grass', () => plant(dryTuftGeometry(), '#d6bd7c')],
     // It rolls about, so it is made round its middle.
     ['tumbleweed', 'Tumbleweed', () => plant(tumbleweedGeometry().translate(0, 0.55, 0))],

@@ -504,6 +504,261 @@ function cappingGeometry(width, length, eave, top, reach = 0.26, thick = 0.06) {
   return faces.geometry();
 }
 
+/** How far each course of tiles stands off the one it laps over. */
+const LAP = 0.05;
+
+/**
+ * A gable roof laid in courses, over a box as in roofGeometry, `overhang` past its walls: `courses` of tiles or
+ * shingles up each slope, each in `pieces` of a tone of its own chosen by `pick(course, piece)` (from 0 to 1) out of
+ * `tones`, and standing off the one below it so that its edge catches the light and casts a shade; a row
+ * of round tiles along the ridge; white boards up the gables that cover the ends of the courses; and a
+ * gutter along each eave. One geometry with colours of its own.
+ */
+export function tiledRoofGeometry(
+  width,
+  depth,
+  eave,
+  ridge,
+  {
+    overhang = 0.5,
+    thickness = 0.12,
+    courses = 9,
+    pieces = 4,
+    tones,
+    trim,
+    under = '#8d7a5c',
+    gutter = '#8f918b',
+    ridgeTiles = 10,
+    pick = () => 0,
+  },
+) {
+  const half = width / 2;
+  const w = half + overhang;
+  const d = depth / 2 + overhang;
+  const rise = (ridge - eave) / half;
+  const slope = Math.atan(rise);
+  const lift = thickness / Math.cos(slope);
+  const tip = ridge - rise * w;
+  const faces = new Faces();
+  const tile = (course, piece) => tones[Math.min(tones.length - 1, Math.floor(pick(course, piece) * tones.length))];
+  for (const side of [-1, 1]) {
+    const out = [side, 1 / rise, 0];
+    // A point `t` of the way up the slope, `z` along it and `up` off the top of the slab.
+    const at = (t, z, up, shade) => {
+      const x = w * (1 - t);
+      return [side * (x + Math.sin(slope) * up), tip + rise * w * t + lift + Math.cos(slope) * up, z, shade];
+    };
+    for (let k = 0; k < courses; k++) {
+      const [low, high] = [k / courses, (k + 1) / courses];
+      for (let i = 0; i < pieces; i++) {
+        // The joints of one course stand over the middles of the pieces in the one below it.
+        const shift = k % 2 ? 0.5 : 0;
+        const [from, to] = [i, i + 1].map(j => (j === 0 || j === pieces ? j : j - shift * 0.8));
+        const [z0, z1] = [from, to].map(j => -d + (2 * d * j) / pieces);
+        const color = tile(k, i + (side > 0 ? pieces : 0));
+        faces.face(
+          [at(low, z0, LAP, 1.06), at(low, z1, LAP, 1.06), at(high, z1, 0, 0.88), at(high, z0, 0, 0.88)],
+          out,
+          color,
+        );
+        const foot = k ? 0 : -thickness * 0.6;
+        faces.face(
+          [at(low, z0, foot, 0.5), at(low, z1, foot, 0.5), at(low, z1, LAP, 0.72), at(low, z0, LAP, 0.72)],
+          [side, -1, 0],
+          color,
+        );
+        // Closed underneath, where it lies on the slab: each course is a solid thing.
+        faces.face([at(low, z0, foot), at(low, z1, foot), at(high, z1, 0), at(high, z0, 0)], [-side, -1, 0], under);
+      }
+      for (const end of [-1, 1]) {
+        const foot = k ? 0 : -thickness * 0.6;
+        faces.face([at(low, end * d, foot), at(low, end * d, LAP), at(high, end * d, 0)], [0, 0, end], tones[0]);
+      }
+    }
+    // The slab they lie on, of boards: its underside is all that shows of it.
+    const x = side * w;
+    const [foot, head] = [z => [x, tip, z, 0.62], z => [0, ridge, z, 0.5]];
+    faces.face([at(0, -d, 0), at(0, d, 0), at(1, d, 0), at(1, -d, 0)], out, under);
+    faces.face([foot(-d), foot(d), at(0, d, 0, 0.6), at(0, -d, 0, 0.6)], [side, 0, 0], under);
+    faces.face([head(-d), head(d), at(1, d, 0), at(1, -d, 0)], [-side, 0, 0], under);
+    for (const end of [-1, 1]) {
+      const z = end * d;
+      faces.face([foot(z), head(z), at(1, z, 0), at(0, z, 0)], [0, 0, end], under);
+    }
+    faces.face(
+      [
+        [x, tip, d, 0.62],
+        [x, tip, -d, 0.62],
+        [0, ridge, -d, 0.5],
+        [0, ridge, d, 0.5],
+      ],
+      [-side, -1, 0],
+      under,
+    );
+    // The boards up the gables, from under the slab to just over the tiles.
+    for (const end of [-1, 1]) {
+      const board = [
+        [x, tip - 0.1],
+        [0, ridge - 0.1],
+        [0, ridge + lift + LAP * 1.5],
+        [x, tip + lift + LAP * 1.5],
+      ];
+      const [near, far] = [end * (d - 0.01), end * (d + 0.045)];
+      const lay = z => board.map(([bx, by]) => [bx, by, z]);
+      faces.face(lay(far), [0, 0, end], trim);
+      faces.face(lay(near), [0, 0, -end], trim);
+      for (const [a, b, dy] of [
+        [0, 1, -1],
+        [2, 3, 1],
+      ]) {
+        faces.face(
+          [
+            [...board[a], near],
+            [...board[b], near],
+            [...board[b], far],
+            [...board[a], far],
+          ],
+          [0, dy, 0],
+          trim,
+        );
+      }
+      faces.face(
+        [
+          [...board[0], near],
+          [...board[3], near],
+          [...board[3], far],
+          [...board[0], far],
+        ],
+        [side, 0, 0],
+        trim,
+      );
+    }
+    // The gutter: half a pipe hung under the edge of the first course.
+    const trough = [
+      [-0.02, 0.06],
+      [0, -0.03],
+      [0.07, -0.07],
+      [0.14, -0.03],
+      [0.16, 0.06],
+    ];
+    const place = ([gx, gy], z) => [x + side * gx, tip + 0.03 + gy, z];
+    for (let k = 0; k + 1 < trough.length; k++) {
+      const [a, b] = [trough[k], trough[k + 1]];
+      const away = [side * (a[0] + b[0] - 0.14), a[1] + b[1] - 0.08, 0];
+      faces.face([place(a, -d), place(b, -d), place(b, d), place(a, d)], away, gutter);
+    }
+    faces.face(
+      [place(trough[0], -d), place(trough[4], -d), place(trough[4], d), place(trough[0], d)],
+      [0, 1, 0],
+      toned(gutter, 0.45),
+    );
+    for (const end of [-1, 1])
+      faces.face(
+        trough.map(p => place(p, end * d)),
+        [0, 0, end],
+        gutter,
+      );
+  }
+  // The ridge: round tiles, each with its far end under the next.
+  const long = (2 * d) / ridgeTiles;
+  const round = [-1, -0.5, 0.5, 1].map(a => [Math.sin(a * 1.35) * 0.17, (Math.cos(a * 1.35) - 1) * 0.17]);
+  for (let k = 0; k < ridgeTiles; k++) {
+    const [z0, z1] = [-d + k * long, -d + (k + 1) * long];
+    const color = tile(courses, k);
+    const ring = (z, up, grow) => round.map(([rx, ry]) => [rx * grow, ridge + lift + 0.13 + up + ry * grow, z]);
+    const [a, b] = [ring(z0, 0, 1), ring(z1, 0.025, 1.12)];
+    for (let i = 0; i < 3; i++)
+      faces.face([a[i], a[i + 1], b[i + 1], b[i]], [round[i][0] + round[i + 1][0], 0.4, 0], color);
+    faces.face([a[0], a[3], b[3], b[0]], [0, -1, 0], under);
+    for (const [end, out] of [
+      [a, -1],
+      [b, 1],
+    ])
+      faces.face(end, [0, 0, out], toned(color, 0.8));
+  }
+  return faces.geometry();
+}
+
+/** A downpipe at the corner of a wall at `place`, the foot of the wall there: from a gutter `up` it and `out` from it down to the ground. */
+export function addDownpipe(parts, place, { up, out, color = '#8f918b' }) {
+  const faces = new Faces();
+  faces.box([-0.04, -0.1, 0.03], [0.04, up - 0.42, 0.11], color, { shade: y => (y < 0 ? 0.75 : 0.95) });
+  // The bend out from the wall to the gutter.
+  const [low, high] = [up - 0.42, up];
+  const ring = (y, z) => [
+    [-0.04, y, z],
+    [0.04, y, z],
+    [0.04, y, z + 0.08],
+    [-0.04, y, z + 0.08],
+  ];
+  const [a, b] = [ring(low, 0.03), ring(high, out)];
+  for (const [i, j, away] of [
+    [0, 1, [0, 0, -1]],
+    [1, 2, [1, 0, 0]],
+    [2, 3, [0, 0, 1]],
+    [3, 0, [-1, 0, 0]],
+  ]) {
+    faces.face([a[i], a[j], b[j], b[i]], away, color);
+  }
+  faces.face(a, [0, -1, 0], color);
+  faces.face(b, [0, 1, 0], color);
+  parts.add(faces.geometry(), null, place);
+}
+
+/**
+ * Something laid along the foot or the top of the walls that `on` gives places on (see wallsOf), from `low` up to
+ * `high` and standing `out` from them: a painted plinth, a moulding under the eaves. `gaps` lists where it
+ * stops for a door, as [side, from, to].
+ */
+export function addBand(
+  parts,
+  on,
+  { width, depth, low, high, out, color, sides = ['front', 'back', 'right', 'left'], gaps = [] },
+) {
+  for (const side of sides) {
+    const long = side === 'front' || side === 'back';
+    const half = (long ? width / 2 : depth / 2) + (long ? out : 0);
+    const cuts = gaps.filter(([name]) => name === side).flatMap(([, from, to]) => [from, to]);
+    const ends = [-half, ...cuts, half];
+    const faces = new Faces();
+    for (let i = 0; i < ends.length; i += 2) faces.box([ends[i], low, -0.02], [ends[i + 1], high, out], color);
+    parts.add(faces.geometry(), null, on[side](0, 0));
+  }
+}
+
+/**
+ * Upright battens over the joints of a boarded building's walls, every `pitch` metres, from `base` up to the roof
+ * that rises from `eave` to `ridge` along Z; each stops at the `gaps` ([side, from, to, low, high]) left for the doors and the windows.
+ */
+export function addBattens(parts, on, { width, depth, base, eave, ridge, color, pitch = 0.8, gaps = [] }) {
+  const [half, thick] = [0.045, 0.022];
+  for (const side of ['front', 'back', 'right', 'left']) {
+    const gable = side === 'front' || side === 'back';
+    const across = gable ? width : depth;
+    const count = Math.round(across / pitch);
+    const faces = new Faces();
+    for (let k = 1; k < count; k++) {
+      const u = -across / 2 + (across * k) / count;
+      const top = gable ? eave + (ridge - eave) * (1 - (Math.abs(u) + half) / (width / 2)) : eave;
+      let from = base;
+      const stops = gaps
+        .filter(([name, a, b]) => name === side && u + half > a && u - half < b)
+        .sort((a, b) => a[3] - b[3])
+        .map(([, , , low, high]) => [low, high]);
+      for (const [low, high] of [...stops, [top, top]]) {
+        if (low - from > 0.1) {
+          const [y0, y1] = [from, low - (low === top ? 0.03 : 0)];
+          faces.box([u - half, y0, -0.02], [u + half, y1, thick], color, {
+            shade: y => (y > eave - 0.1 || y < base + 0.1 ? 0.8 : 1),
+          });
+        }
+        from = Math.max(from, high);
+      }
+    }
+    parts.add(faces.geometry(), null, on[side](0, 0));
+  }
+}
+
 const groundTone = new THREE.Color();
 /** The ground's colours are worked out with a little chance in them: the footings take the middle of it. */
 const even = () => 0.5;
@@ -591,7 +846,8 @@ export function addRoundFooting(
  * them by `overhang`, all at heights in the frame and with the middle at (x, z). The ridge runs
  * front to back, along Z, unless `ridgeAlong` is 'x'. The walls are shaded at the ground and under
  * the roof, the roof has boards along its edges in `trim` and a capping along its ridge in `cap`
- * (null for none), and with `footing` (true, a colour, or the options of addFooting) the walls
+ * (null for none); or, with `tiles` (the options of tiledRoofGeometry, their `tones` and `trim` from
+ * `roof` and `trim` unless given), it is laid in courses with a gutter along each eave. With `footing` (true, a colour, or the options of addFooting) the walls
  * stand on a course of stone that goes into the ground. Returns a box obstacle round the walls,
  * `margin` out from them, which says how `tall` the building stands, for the camera to keep out of.
  */
@@ -613,6 +869,7 @@ export function gabledHouse(
     roof,
     trim,
     cap,
+    tiles = null,
     footing = null,
     ridgeAlong = 'z',
     margin = 0.1,
@@ -624,7 +881,17 @@ export function gabledHouse(
   const turn = at(x, 0, z, { ry: rotation + (along ? Math.PI / 2 : 0) });
   const shell = shellGeometry(across, length, base, eave, ridge);
   parts.add(shell.walls, walls, turn).add(shell.gables, gables, turn);
-  addGableRoof(parts, turn, { width: across, depth: length, eave, ridge, overhang, thickness, roof, trim, cap });
+  if (tiles) {
+    const spot = local(x, z);
+    const options = {
+      overhang,
+      tones: [roof, toned(roof, 1.1), toned(roof, 0.9), toned(roof, 1.04)],
+      trim,
+      pick: (course, piece) => chance({ x: spot.x + course * 7.3, y: piece * 3.1, z: spot.z }, 5),
+      ...tiles,
+    };
+    parts.add(tiledRoofGeometry(across, length, eave, ridge, options), null, turn);
+  } else addGableRoof(parts, turn, { width: across, depth: length, eave, ridge, overhang, thickness, roof, trim, cap });
   if (footing) {
     const options = footing === true ? {} : typeof footing === 'string' ? { color: footing } : footing;
     addFooting(parts, { at, local }, { x, z, width, depth, ...options });
@@ -677,11 +944,14 @@ function paneGlow(place, lit, share = 0.62) {
 
 /**
  * The windows the buildings have, by the kind of building: the colour of the frame and how wide
- * it is, how many glazing bars cross the pane each way, and the sill (null for none).
+ * it is, how many glazing bars cross the pane each way (or a `transom` that far up it), the sill (null for
+ * none), and the band of plaster round it (`surround`).
  */
 export const WINDOWS = {
   /** White frames with a cross of glazing bars, on a stone sill. */
   farmhouse: { frame: CREAM, border: 0.1, bars: [1, 1], sill: '#d8d2c2' },
+  /** Set in a band of white plaster, as in a village house: casements under a toplight, on a stone sill. */
+  village: { frame: '#f4f0e6', border: 0.06, bars: [1, 0], transom: 0.68, sill: '#cfc8b8', surround: '#f6f1e4' },
   /** Dark timber frames with one upright bar, on a timber sill. */
   cabin: { frame: '#4e3a2c', border: 0.09, bars: [1, 0], sill: '#4e3a2c' },
   /** Taller panes in six lights, in white, on a stone sill. */
@@ -694,13 +964,104 @@ export const WINDOWS = {
 const FRAME_OUT = 0.08;
 const SET_BACK = 0.03;
 
+/** How far a band of plaster round a window stands out from the wall, and how far out the frame set in it is. */
+const SURROUND_OUT = 0.1;
+const FRAME_IN = 0.05;
+
+/**
+ * A flat ring `wide` round the opening from (x0, y0) to (x1, y1), `out` from the wall, with the sides of the
+ * opening running back in it to `back`; and its outer sides to the wall unless `outer` is false.
+ */
+function band(faces, [x0, y0, x1, y1], wide, out, back, color, outer = true) {
+  const ring = by => [
+    [x0 - by, y0 - by],
+    [x1 + by, y0 - by],
+    [x1 + by, y1 + by],
+    [x0 - by, y1 + by],
+  ];
+  const [large, small] = [ring(wide), ring(0)];
+  const sides = [
+    [0, -1, 0.95],
+    [1, 0, 0.7],
+    [0, 1, 0.45],
+    [-1, 0, 0.7],
+  ];
+  sides.forEach(([dx, dy, shade], i) => {
+    const j = (i + 1) % 4;
+    if (outer)
+      faces.face(
+        [
+          [...large[i], -0.02],
+          [...large[j], -0.02],
+          [...large[j], out],
+          [...large[i], out],
+        ],
+        [dx, dy, 0],
+        color,
+      );
+    faces.face(
+      [
+        [...large[i], out],
+        [...large[j], out],
+        [...small[j], out],
+        [...small[i], out],
+      ],
+      [0, 0, 1],
+      color,
+    );
+    faces.face(
+      [
+        [...small[i], out, shade],
+        [...small[j], out, shade],
+        [...small[j], back, shade],
+        [...small[i], back, shade],
+      ],
+      [-dx, -dy, 0],
+      color,
+    );
+  });
+}
+
 /**
  * A frame of boards on a wall round the opening from (x0, y0) to (x1, y1), `border` wide at its top
  * and sides and `foot` along the bottom, with a sheet in `color` set back in it that fills the
  * opening: `low` and `high` are the shade and the glow of the sheet's bottom and top corners. It is one
- * closed shape and none of its faces lies on another, so that far away nothing in it flickers.
+ * closed shape and none of its faces lies on another, so that far away nothing in it flickers. With a
+ * colour for its `surround` the frame is narrow and set in a band of plaster instead.
  */
-function framed(faces, [x0, y0, x1, y1], { frame, border, foot = border }, color, low = [1], high = low) {
+function framed(faces, [x0, y0, x1, y1], { frame, border, foot = border, surround }, color, low = [1], high = low) {
+  if (surround) {
+    // A band of plaster round the opening that stands well out from the wall, so that the frame is deep in it.
+    const inside = [x0 - border, y0 - foot, x1 + border, y1 + border];
+    band(faces, inside, 0.13, SURROUND_OUT, FRAME_IN, surround);
+    band(faces, [x0, y0, x1, y1], border, FRAME_IN, SET_BACK, frame, false);
+    const [a, b] = [
+      [x0, y0],
+      [x1, y1],
+    ];
+    faces.face(
+      [
+        [...a, SET_BACK, ...low],
+        [b[0], a[1], SET_BACK, ...low],
+        [...b, SET_BACK, ...high],
+        [a[0], b[1], SET_BACK, ...high],
+      ],
+      [0, 0, 1],
+      color,
+    );
+    const [bx0, by0, bx1, by1] = [inside[0] - 0.13, inside[1] - 0.13, inside[2] + 0.13, inside[3] + 0.13];
+    faces.face(
+      [
+        [bx0, by0, -0.02],
+        [bx1, by0, -0.02],
+        [bx1, by1, -0.02],
+        [bx0, by1, -0.02],
+      ],
+      [0, 0, -1],
+      surround,
+    );
+    return;
+  }
   const outer = [
     [x0 - border, y0 - foot],
     [x1 + border, y0 - foot],
@@ -770,15 +1131,15 @@ const LAMPLIT = 0.3;
 
 /** The shape of a window `width` by `height` (the pane) in the `style` given, with a `glow` for its pane. */
 function windowGeometry(width, height, style, glow) {
-  const { frame, border, bars, sill, glass = GLASS } = style;
-  const key = [width, height, frame, border, bars, sill, glass, glow].join();
+  const { frame, border, bars, sill, glass = GLASS, surround, transom } = style;
+  const key = [width, height, frame, border, bars, sill, glass, glow, surround, transom].join();
   if (windowShapes.has(key)) return windowShapes.get(key);
   const [w, h] = [width / 2, height / 2];
   const faces = new Faces();
   // By day there is more of the sky in the glass higher up; at night the light is brightest low down, where the lamps are.
   framed(faces, [-w, -h, w, h], style, glass, [0.5, glow], [1, glow && glow - LAMPLIT]);
   const bar = 0.045;
-  const [upright, level] = bars;
+  const [upright, level] = [bars[0], transom ? 1 : bars[1]];
   for (let k = 1; k <= upright; k++) {
     const x = -w + (width * k) / (upright + 1);
     faces.face(
@@ -793,7 +1154,7 @@ function windowGeometry(width, height, style, glow) {
     );
   }
   for (let k = 1; k <= level; k++) {
-    const y = -h + (height * k) / (level + 1);
+    const y = -h + height * (transom ?? k / (level + 1));
     faces.face(
       [
         [-w, y - bar / 2, SET_BACK + 0.027],
@@ -806,9 +1167,10 @@ function windowGeometry(width, height, style, glow) {
     );
   }
   if (sill) {
+    const wide = border + (surround ? 0.13 : 0);
     faces.box(
-      [-w - border - 0.07, -h - border - 0.08, -0.02],
-      [w + border + 0.07, -h - border, FRAME_OUT + 0.07],
+      [-w - wide - 0.07, -h - wide - 0.08 + (surround ? 0.05 : 0), -0.02],
+      [w + wide + 0.07, -h - wide + (surround ? 0.05 : 0), FRAME_OUT + 0.07],
       sill,
     );
   }
@@ -853,11 +1215,38 @@ export function addWindow(
 export function addDoor(
   parts,
   place,
-  { width = 1, height = 2, color = '#5b6f62', frame = CREAM, step = STONE, rise = 0.12, pane = false, lit } = {},
+  {
+    width = 1,
+    height = 2,
+    color = '#5b6f62',
+    frame = CREAM,
+    step = STONE,
+    rise = 0.12,
+    pane = false,
+    lit,
+    surround,
+  } = {},
 ) {
   const w = width / 2;
   const faces = new Faces();
-  framed(faces, [-w, 0.03, w, height], { frame, border: 0.1, foot: 0.03 }, color, [1], [0.72]);
+  framed(
+    faces,
+    [-w, 0.03, w, height],
+    { frame, border: surround ? 0.07 : 0.1, foot: surround ? 0.07 : 0.03, surround },
+    color,
+    [1],
+    [0.72],
+  );
+  if (surround) {
+    // Two panels let into the leaf.
+    for (const [y0, y1] of [
+      [0.2, height * 0.42],
+      [height * 0.5, height - 0.18],
+    ]) {
+      const at = (x, y) => [x * w, y, SET_BACK + 0.012, y > height * 0.6 ? 0.8 : 1];
+      faces.face([at(-0.62, y0), at(0.62, y0), at(0.62, y1), at(-0.62, y1)], [0, 0, 1], toned(color, 1.35));
+    }
+  }
   // A handle, and with `pane` a light over the lock rail.
   faces.face(
     [
@@ -901,16 +1290,21 @@ export function addDoor(
 /**
  * A chimney at `place` (the point of the roof it comes up through, and the way the building is
  * turned): a stack from `from` below that point, inside the roof, up to `top` above it, a cap that
- * stands out all round and the dark of the flue on top.
+ * stands out all round and the dark of the flue on top; with a `collar`, a course of bricks that stands out under it too.
  */
 export function addChimney(
   parts,
   place,
-  { size = 0.7, from = 1, top = 1.2, color = '#8e8b7f', cap = toned(color, 0.8) } = {},
+  { size = 0.7, from = 1, top = 1.2, color = '#8e8b7f', cap = toned(color, 0.8), collar = false } = {},
 ) {
   const s = size / 2;
   const faces = new Faces();
   faces.box([-s, -from, -s], [s, top, s], color, { shade: y => (y < 0 ? 0.7 : 1) });
+  // A course of bricks that stands out under the cap, and the sheet metal round its foot.
+  if (collar) {
+    faces.box([-s - 0.05, top - 0.3, -s - 0.05], [s + 0.05, top - 0.14, s + 0.05], toned(color, 1.1));
+    faces.box([-s - 0.05, -from, -s - 0.05], [s + 0.05, 0.12 + s * 0.9, s + 0.05], '#7f827d');
+  }
   faces.box([-s - 0.08, top, -s - 0.08], [s + 0.08, top + 0.13, s + 0.08], cap);
   faces.face(
     [

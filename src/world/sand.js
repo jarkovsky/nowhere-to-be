@@ -9,6 +9,7 @@ import { placeBoulder, terrainHeight } from './terrain.js';
 import { PartsBuilder, tintable } from './build.js';
 import { foliageMaterial } from './detail.js';
 import { boulderGeometry, rockMaterial } from './rocks.js';
+import { barrelCactusGeometry, dryBushGeometry, pricklyPearGeometry, saguaroGeometry } from './desertplants.js';
 
 const PARCHED = new THREE.Color('#c8b56c');
 const SAND = new THREE.Color('#dfbc80');
@@ -65,140 +66,6 @@ export function desertTakes(x, z) {
   const sand = desertness(x, z);
   if (sand <= 0 || Math.hypot(x, z) > VALLEY_RADIUS) return false;
   return sand > 0.05 + 0.9 * valueNoise(x / 7, z / 7, 53) || claimed(x, z, 6);
-}
-
-/**
- * Saguaros are painted pale, and each one's own tint gives it its colour. The plants with fruit,
- * flowers or twigs on them are painted their own green and tinted only lightly, as each one's
- * tint lands on the whole of it, fruit, flowers and twigs and all.
- */
-const PALE = '#eef0e6';
-
-/**
- * A saguaro, about four metres tall: a ribbed trunk with a rounded top and `arms` arms, each
- * bending up from a short elbow at its own height and turn.
- */
-export function saguaroGeometry(arms) {
-  const parts = new PartsBuilder();
-  parts.add(new THREE.CylinderGeometry(0.3, 0.34, 3.6, 10), PALE, { y: 1.8 });
-  parts.add(new THREE.SphereGeometry(0.3, 10, 6), PALE, { y: 3.6 });
-  const layouts = [
-    [[1.7, 0.3, 1.1]],
-    [
-      [1.5, 0.2, 1.2],
-      [2.2, Math.PI + 0.3, 0.9],
-    ],
-    [
-      [1.4, 0.5, 1.1],
-      [2, Math.PI - 0.2, 1],
-      [2.5, 4.4, 0.7],
-    ],
-  ];
-  for (const [y, turn, rise] of layouts[arms - 1]) {
-    const [dx, dz] = [Math.cos(turn), -Math.sin(turn)];
-    const out = 0.78;
-    parts.add(new THREE.CylinderGeometry(0.2, 0.22, out - 0.15, 8), PALE, {
-      x: dx * (out / 2 + 0.07),
-      y,
-      z: dz * (out / 2 + 0.07),
-      ry: turn,
-      rz: Math.PI / 2,
-    });
-    parts.add(new THREE.SphereGeometry(0.21, 8, 6), PALE, { x: dx * out, y, z: dz * out });
-    parts.add(new THREE.CylinderGeometry(0.19, 0.21, rise, 8), PALE, {
-      x: dx * out,
-      y: y + rise / 2,
-      z: dz * out,
-    });
-    parts.add(new THREE.SphereGeometry(0.19, 8, 6), PALE, {
-      x: dx * out,
-      y: y + rise,
-      z: dz * out,
-    });
-  }
-  return tintable(parts.geometry());
-}
-
-/** A saguaro for seeing from afar: a few sides to its trunk and arms, and no rounded ends. */
-function farSaguaroGeometry() {
-  const parts = new PartsBuilder();
-  parts.add(new THREE.CylinderGeometry(0.26, 0.34, 3.8, 5), PALE, { y: 1.9 });
-  for (const [turn, y, rise] of [
-    [0.2, 1.5, 1.2],
-    [Math.PI + 0.3, 2.2, 0.9],
-  ]) {
-    const [dx, dz] = [Math.cos(turn), -Math.sin(turn)];
-    parts.add(new THREE.BoxGeometry(0.75, 0.32, 0.32), PALE, { x: dx * 0.4, y, z: dz * 0.4, ry: turn });
-    parts.add(new THREE.BoxGeometry(0.34, rise + 0.3, 0.34), PALE, {
-      x: dx * 0.78,
-      y: y + rise / 2,
-      z: dz * 0.78,
-      ry: turn,
-    });
-  }
-  return tintable(parts.geometry());
-}
-
-const FRUIT = '#c8456b';
-const PEAR = '#a2bb7f';
-
-/** A prickly pear: flat oval pads growing out of each other, with red fruit on the rims of the top ones. */
-export function pricklyPearGeometry() {
-  const parts = new PartsBuilder();
-  const pad = (x, y, z, ry, rz, size = 1) => {
-    parts.add(new THREE.SphereGeometry(0.4, 8, 6), PEAR, { x, y, z, ry, rz, sx: size, sy: 1.3 * size, sz: 0.3 * size });
-    // A fruit at `turn` round its rim from the top, half sunk into it.
-    return turn => {
-      const at = new THREE.Vector3(Math.sin(turn) * 0.4 * size, Math.cos(turn) * 0.52 * size, 0)
-        .applyEuler(new THREE.Euler(0, ry, rz, 'YXZ'))
-        .add(new THREE.Vector3(x, y, z));
-      parts.add(new THREE.IcosahedronGeometry(0.075, 0), FRUIT, { x: at.x, y: at.y, z: at.z, sy: 1.3 });
-    };
-  };
-  pad(0, 0.42, 0, 0, 0.1, 1.1);
-  pad(0.42, 0.4, 0.15, 0.9, -0.5);
-  pad(-0.3, 0.38, -0.25, 2.2, 0.4, 0.9);
-  pad(0.18, 1.1, 0.02, 0.2, 0.35)(-0.5);
-  pad(-0.28, 1.0, 0.05, 0.4, -0.4, 0.85)(0.3);
-  pad(0.62, 0.98, 0.25, 1, -0.6, 0.8)(0.6);
-  const top = pad(0.32, 1.66, 0, 0.1, 0.5, 0.75);
-  top(-0.4);
-  top(0.5);
-  return tintable(parts.geometry(), [FRUIT]);
-}
-
-const BLOSSOM = '#f0c23e';
-const BARREL = '#a1b382';
-
-/** A barrel cactus: a squat, ribbed ball with a ring of yellow flowers round its top. */
-export function barrelCactusGeometry() {
-  const parts = new PartsBuilder();
-  parts.add(new THREE.SphereGeometry(0.38, 12, 7), BARREL, { y: 0.3, sy: 1.2 });
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2;
-    parts.add(new THREE.IcosahedronGeometry(0.07, 0), BLOSSOM, {
-      x: Math.cos(a) * 0.14,
-      y: 0.74,
-      z: Math.sin(a) * 0.14,
-    });
-  }
-  return tintable(parts.geometry(), [BLOSSOM]);
-}
-
-const TWIG = '#7c6650';
-const SAGE = '#a9b185';
-
-/** A low desert shrub: small clumps of grey-green leaves at the ends of a tangle of bare twigs. */
-export function dryBushGeometry() {
-  const parts = new PartsBuilder();
-  for (let k = 0; k < 7; k++) {
-    const a = k * 2.4;
-    const out = k === 0 ? 0 : 0.35 + (k % 3) * 0.13;
-    const tip = { x: Math.cos(a) * out, y: 0.5 + ((k * 0.37) % 1) * 0.25 - out * 0.35, z: Math.sin(a) * out };
-    parts.beam({ x: tip.x * 0.2, y: -0.05, z: tip.z * 0.2 }, tip, 0.05, TWIG);
-    parts.add(new THREE.IcosahedronGeometry(0.24 + (k % 2) * 0.07, 0), SAGE, { ...tip, sy: 0.75, ry: a });
-  }
-  return tintable(parts.geometry(), [TWIG]);
 }
 
 /** A tuft of dry grass: seven stiff blades from one root, splayed out, with a face on both sides. */
@@ -309,19 +176,49 @@ export function buildDesertScenery(scatter) {
     if (size > 0.9) obstacles.push({ x, z, radius: size * 1.05, climb });
   });
 
-  const plants = foliageMaterial('trees');
+  // The cacti are closed and lit as smooth forms; the petals and leaves are sheets seen from both sides.
+  const cacti = foliageMaterial('crowns');
+  const sheets = foliageMaterial('boughs');
   // Further off than `range`, they are too small to make out.
+  // The far shapes of the cacti throw the shadows of the near ones, which look the same on the sand.
+  const plainSaguaro = saguaroGeometry(2, 'far');
+  const plainPear = pricklyPearGeometry('far');
+  const plainBarrel = barrelCactusGeometry('far');
   scatter.add({
-    geometry: [1, 2, 3].map(saguaroGeometry),
-    far: farSaguaroGeometry(),
-    near: 150,
+    geometry: [1, 2, 3].map(arms => saguaroGeometry(arms)),
+    far: plainSaguaro,
+    near: 130,
     range: 520,
-    material: plants,
+    shadow: plainSaguaro,
+    material: cacti,
     items: saguaros,
   });
-  scatter.add({ geometry: pricklyPearGeometry(), near: 250, shadows: false, material: plants, items: pears });
-  scatter.add({ geometry: barrelCactusGeometry(), near: 170, shadows: false, material: plants, items: barrels });
-  scatter.add({ geometry: dryBushGeometry(), near: 250, shadows: false, material: plants, items: bushes });
+  scatter.add({
+    geometry: pricklyPearGeometry(),
+    far: plainPear,
+    near: 110,
+    range: 250,
+    shadow: plainPear,
+    material: cacti,
+    items: pears,
+  });
+  scatter.add({
+    geometry: barrelCactusGeometry(),
+    far: plainBarrel,
+    near: 70,
+    range: 170,
+    shadow: plainBarrel,
+    material: sheets,
+    items: barrels,
+  });
+  scatter.add({
+    geometry: dryBushGeometry(),
+    far: dryBushGeometry('far'),
+    near: 90,
+    range: 250,
+    material: sheets,
+    items: bushes,
+  });
   scatter.add({
     geometry: dryTuftGeometry(),
     near: 170,

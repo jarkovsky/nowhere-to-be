@@ -10,13 +10,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { FORECOURTS, VILLAGE } from '../layout.js';
 import { terrainHeight, pondLevel } from '../terrain.js';
 import { PartsBuilder, hipRoof } from '../build.js';
-import { WINDOWS, addBench, addWindow, blockGeometry, gabledHouse, wallsOf } from './house.js';
+import { WINDOWS, addBench, addFooting, addWindow, blockGeometry, gabledHouse, wallsOf } from './house.js';
 import { parkedFireEngine } from '../../vehicles/traffic.js';
 import { FIRE_STATION_BAY } from '../bases.js';
 import { createBaseAnswer } from './baseanswer.js';
 import { person } from './footfolk.js';
 import { cottage } from './farms.js';
 import { framer } from './frame.js';
+import { building } from './homes.js';
 
 const CREAM = '#efe6cf';
 const TILES = '#a5503c';
@@ -26,6 +27,8 @@ const ALARM = 10;
 const ROLL = 1.8;
 /** The blue lamps over the station's doors: how big they are, and where along its front. */
 const BLUE_LAMP = { size: [0.5, 0.24, 0.24], across: [-4.7, -0.5, 0.1, 4.3], y: 3.75, z: 1.12 };
+/** Where the hose tower stands beside it. */
+const TOWER = { x: 7.2, z: -5 };
 const FIREFIGHTER = '#33394a';
 
 /**
@@ -34,6 +37,29 @@ const FIREFIGHTER = '#33394a';
  */
 function fireStation(parts, obstacles, frame, door, lamp) {
   const { at, local, rotation } = frame;
+  const hall = building('firestation');
+  if (hall) {
+    hall.add(parts, at(0, 0, 0), ['body']).addAlone(door, 'door');
+    addFooting(parts, frame, { z: -3, width: 11.2, depth: 8.06, height: 0.05 });
+    obstacles.push({ ...local(0, -3), halfX: 5.6, halfZ: 4.1, rotation, radius: 0, tall: 7.45 });
+    // A lamp under the ceiling of the bay, behind the door.
+    lamp.box(1.2, 0.1, 0.3, '#fff1d2', at(-2.6, 3.42, 0.3));
+  } else hallInCode(parts, obstacles, frame, door, lamp);
+  for (const x of BLUE_LAMP.across) parts.box(...BLUE_LAMP.size, '#2f5fc4', at(x, BLUE_LAMP.y, BLUE_LAMP.z));
+  const apron = FORECOURTS.find(court => court.id === 'fire station');
+  // A concrete apron, thick enough to reach the ground where it falls away.
+  parts.box(apron.x1 - apron.x0, 0.4, apron.z1 - apron.z0, '#b9b6ab', at(0, -0.12, (apron.z0 + apron.z1) / 2));
+  const tower = building('hosetower');
+  if (tower) {
+    tower.add(parts, at(TOWER.x, 0, TOWER.z));
+    addFooting(parts, frame, { ...TOWER, width: 3.1, depth: 3.1, height: 0.05 });
+  } else towerInCode(parts, frame);
+  obstacles.push({ ...local(TOWER.x, TOWER.z), halfX: 1.8, halfZ: 1.8, rotation, radius: 0 });
+}
+
+/** The station as it is built where its model can't be had. */
+function hallInCode(parts, obstacles, frame, door, lamp) {
+  const { at } = frame;
   const [width, depth, eave, ridge] = [11, 8, 4.4, 7.4];
   obstacles.push(
     gabledHouse(parts, frame, {
@@ -66,17 +92,17 @@ function fireStation(parts, obstacles, frame, door, lamp) {
   // Behind it, the dark of the bay inside, and a lamp under its ceiling.
   parts.box(3.3, 3.3, 0.012, '#3b352d', at(-2.6, 1.75, 1.006));
   lamp.box(1.2, 0.1, 0.05, '#fff1d2', at(-2.6, 3.2, 1.03));
-  for (const x of BLUE_LAMP.across) parts.box(...BLUE_LAMP.size, '#2f5fc4', at(x, BLUE_LAMP.y, BLUE_LAMP.z));
-  const apron = FORECOURTS.find(court => court.id === 'fire station');
-  // A concrete apron, thick enough to reach the ground where it falls away.
-  parts.box(apron.x1 - apron.x0, 0.4, apron.z1 - apron.z0, '#b9b6ab', at(0, -0.12, (apron.z0 + apron.z1) / 2));
+}
+
+/** The tower as it is built where its model can't be had. */
+function towerInCode(parts, frame) {
+  const { at, rotation } = frame;
   // The hose tower, with slatted openings near the top, a pyramid roof and the siren above.
-  const tower = { x: 7.2, z: -5 };
   // The walls go up to where the roof, hanging out past them from its eaves at 13 m, crosses them.
   const [eaves, peak, reach] = [13, 15.2, 1.9];
   const top = eaves + ((peak - eaves) * (reach - 1.5)) / reach;
-  parts.add(blockGeometry(3, 3, 0, top, { under: 1 }), CREAM, at(tower.x, 0, tower.z));
-  parts.box(3.04, 0.35, 3.04, RED, at(tower.x, 10.6, tower.z));
+  parts.add(blockGeometry(3, 3, 0, top, { under: 1 }), CREAM, at(TOWER.x, 0, TOWER.z));
+  parts.box(3.04, 0.35, 3.04, RED, at(TOWER.x, 10.6, TOWER.z));
   for (const [lx, lz, ry] of [
     [0, 1.53, 0],
     [0, -1.53, 0],
@@ -84,13 +110,12 @@ function fireStation(parts, obstacles, frame, door, lamp) {
     [-1.53, 0, Math.PI / 2],
   ]) {
     for (let k = 0; k < 4; k++)
-      parts.box(1.6, 0.1, 0.08, '#5b4636', at(tower.x + lx, 11.4 + k * 0.32, tower.z + lz, { ry: rotation + ry }));
+      parts.box(1.6, 0.1, 0.08, '#5b4636', at(TOWER.x + lx, 11.4 + k * 0.32, TOWER.z + lz, { ry: rotation + ry }));
   }
-  parts.add(hipRoof(reach * 2, reach * 2, eaves, 0, 0, peak), TILES, at(tower.x, 0, tower.z));
-  parts.add(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), '#6b6a5f', at(tower.x, 15.6, tower.z));
-  parts.add(new THREE.CylinderGeometry(0.45, 0.3, 0.45, 10), '#6b6a5f', at(tower.x, 16.5, tower.z)); // siren
-  parts.add(new THREE.ConeGeometry(0.55, 0.3, 10), '#6b6a5f', at(tower.x, 16.9, tower.z));
-  obstacles.push({ ...local(tower.x, tower.z), halfX: 1.8, halfZ: 1.8, rotation, radius: 0 });
+  parts.add(hipRoof(reach * 2, reach * 2, eaves, 0, 0, peak), TILES, at(TOWER.x, 0, TOWER.z));
+  parts.add(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), '#6b6a5f', at(TOWER.x, 15.6, TOWER.z));
+  parts.add(new THREE.CylinderGeometry(0.45, 0.3, 0.45, 10), '#6b6a5f', at(TOWER.x, 16.5, TOWER.z)); // siren
+  parts.add(new THREE.ConeGeometry(0.55, 0.3, 10), '#6b6a5f', at(TOWER.x, 16.9, TOWER.z));
 }
 
 /**
@@ -166,7 +191,7 @@ export function buildVillage(scene, obstacles) {
   scene.add(parts.mesh());
   // The door rolls up from its foot into the top of the doorway.
   const door = new THREE.Group();
-  door.position.copy(frame.at(-2.6, 3.5, 1.02));
+  door.position.copy(frame.at(-2.6, 3.5, building('firestation') ? 0.88 : 1.02));
   door.rotation.y = frame.rotation;
   door.add(doorParts.mesh());
   const lamp = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffcf8a', emissiveIntensity: 0 });

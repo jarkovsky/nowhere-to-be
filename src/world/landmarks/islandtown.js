@@ -10,6 +10,7 @@ import { runToEnd } from '../../core/slices.js';
 import { ISLAND, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
+import { fishingBoat } from '../ships.js';
 import { framer } from './frame.js';
 import { createGlowMaterial, window } from './footkit.js';
 import { person, place } from './footfolk.js';
@@ -183,8 +184,9 @@ function rack(parts, obstacles, { x, z, rotation }, length = 6) {
   obstacles.push({ x, z, halfX: length / 2 + 0.3, halfZ: 1, rotation, radius: 0.1 });
 }
 
-/** A small fishing boat tied up, its bow to -Z of its frame: hull, wheelhouse, mast. */
-function boat(parts, { x, z, rotation }, hull) {
+/** A small fishing boat tied up, its bow to -Z of its frame; if its model could not be had, a hull, wheelhouse and mast of boxes. */
+function boat(parts, { x, z, rotation, roof }, hull) {
+  if (fishingBoat(parts, { x, y: SEA.level, z, ry: rotation }, { hull, roof })) return;
   const { at } = framer({ x, z, rotation }, SEA.level);
   parts.box(3, 1.3, 9, hull, at(0, 0.2, 0));
   parts.box(2.1, 1.3, 2.1, hull, at(0, 0.2, -4.5, { ry: rotation + Math.PI / 4 }));
@@ -233,7 +235,7 @@ export const BOATS = (() => {
   const { inlet } = ISLAND;
   return [
     { x: 1572, z: inlet.z + inlet.half - 3.4, rotation: Math.PI / 2, hull: '#2f5f86' },
-    { x: 1588, z: inlet.z + inlet.half - 3.4, rotation: Math.PI / 2, hull: '#c2412f' },
+    { x: 1588, z: inlet.z + inlet.half - 3.4, rotation: Math.PI / 2, hull: '#c79a5a', roof: '#c2412f' },
     { x: 1580, z: inlet.z - inlet.half + 3.4, rotation: -Math.PI / 2, hull: '#3f6b4a' },
   ];
 })();
