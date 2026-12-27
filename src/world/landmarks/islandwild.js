@@ -12,6 +12,7 @@ import { ISLAND, SEA, TRACKS, onIsland } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { createFences } from '../fences.js';
+import { puffGeometry, smokeMaterial } from '../flames.js';
 import { ISLAND_RAILS } from '../island.js';
 import { framer } from './frame.js';
 
@@ -162,14 +163,9 @@ function fulmar() {
  * one instanced mesh that does not write depth.
  */
 function createSteam(group, origins, { puffs = 8, rate = 0.04, rise = 12, size = 1 } = {}) {
-  const material = new THREE.MeshLambertMaterial({
-    color: '#f4f6f4',
-    emissive: '#b9bdbb',
-    transparent: true,
-    opacity: 0.32,
-    depthWrite: false,
-  });
-  const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(size, 1), material, origins.length * puffs);
+  const material = smokeMaterial('#f4f6f4', 0.4);
+  material.emissive.set('#b9bdbb');
+  const mesh = new THREE.InstancedMesh(puffGeometry(size), material, origins.length * puffs);
   mesh.castShadow = false;
   const box = new THREE.Box3();
   for (const o of origins) box.expandByPoint(new THREE.Vector3(o.x, o.y, o.z));

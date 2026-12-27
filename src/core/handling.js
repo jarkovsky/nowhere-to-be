@@ -198,7 +198,7 @@ export const HANDLING = {
     gears: [2.2, 3.1, 4.3, 5.8, 7.6, 9.8, 12.5, 16],
     shift: 0.45,
   },
-  // An expedition truck on a Unimog: portal axles and huge tyres, the best of all over rocks.
+  // An expedition truck: portal axles and huge tyres, the best of all over rocks.
   expedition: {
     power: 20,
     pull: 6,
@@ -621,7 +621,7 @@ export const HANDLING = {
 };
 
 /** The off-roader's wheels, where they are when no vehicle is given. */
-const OFFROADER_WHEELS = [-1.08, 1.08].flatMap(x => [-1.2, 1.24].map(z => ({ x, z })));
+const OFFROADER_WHEELS = [-0.8, 0.8].flatMap(x => [-1.25, 1.25].map(z => ({ x, z })));
 
 /**
  * The handling of the vehicle called `name`, with its axles from its `wheels` ({ x, z } each, the

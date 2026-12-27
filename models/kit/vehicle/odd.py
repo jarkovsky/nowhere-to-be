@@ -1,19 +1,18 @@
 """What the odd family adds to the kit: wheels that are not a car's (a tractor's lugged and ribbed
-ones, a racing slick, a motorcycle's wire wheel), plates bent along a line and mudguards round
+ones), plates bent along a line and mudguards round
 a wheel, bodies drawn as a row of cross-sections, wings, and the balls figures are made of.
 """
 import math
 
 import bmesh
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 from .solids import bar, closed, ink, join, lathe, move, prism, rounded, soften, sweep
 from .body import stroke
 
 __all__ = [
     'GROOVE', 'HUB', 'RUBBER', 'SHADOW', 'TREAD', 'ball', 'blade', 'curves', 'flowing', 'guard',
-    'hull', 'key', 'left', 'lug_wheel', 'over', 'plain_wheel', 'plate', 'ribbed_wheel', 'section',
-    'slick_wheel', 'spun', 'stack', 'stand_wheels', 'stripe', 'wire_wheel',
+    'hull', 'key', 'left', 'lug_wheel', 'over', 'plain_wheel', 'plate', 'ribbed_wheel', 'section', 'spun', 'stack', 'stand_wheels', 'stripe',
 ]
 
 RUBBER = '#2a2e30'
@@ -182,41 +181,6 @@ def stack(profile, segments, colour, at):
     return move(lathe(profile, segments, colour, axis=2), at)
 
 
-def slick_wheel(radius, width, rim, band=None, colour='#3b4046', spoke='#565d63', nut='#c9cdc6', spokes=6, segments=24, plain=False):
-    """A racing wheel, its face towards +X: a broad smooth tyre with round shoulders, a `band` of
-    colour round its wall if it has one, on a dark wheel with flat spokes and one nut."""
-    if plain:
-        return plain_wheel(radius, width, rim, colour)
-    half = width / 2
-    lip = half - 0.022
-    dish = lip - 0.075
-    solid = spun(
-        [
-            (0, dish + 0.05, nut),
-            (0.05, dish, SHADOW),
-            (rim - 0.03, dish + 0.004, colour),
-            (rim - 0.012, lip - 0.008, colour),
-            (rim + 0.008, lip, RUBBER),
-            (radius * 0.79, half - 0.003, band or RUBBER),
-            (radius * 0.87, half, RUBBER),
-            (radius - 0.008, half - 0.04, RUBBER),
-            (radius, half - 0.09, TREAD),
-            (radius, -(half - 0.09), RUBBER),
-            (radius - 0.008, -(half - 0.04), RUBBER),
-            (rim + 0.05, -half, RUBBER),
-            (rim, -lip, SHADOW),
-            (0, -(lip - 0.02), SHADOW),
-        ],
-        segments,
-    )
-    reach = rim - 0.015
-    for k in range(spokes):
-        flat = prism([(-0.02, 0.03), (0.02, 0.03), (0.032, reach), (-0.032, reach)], dish - 0.004, lip - 0.014, spoke)
-        bmesh.ops.rotate(flat, verts=flat.verts[:], cent=Vector(), matrix=Matrix.Rotation(2 * math.pi * k / spokes, 3, 'X'))
-        join(solid, flat)
-    return solid
-
-
 # Bodies drawn as a row of cross-sections.
 
 
@@ -350,34 +314,6 @@ def over(keys, y, x):
     across = min(1.0, abs(x - middle) / half)
     belt = low + (high - low) * waist
     return belt + (high - belt) * (1 - across**top) ** (1 / top)
-
-
-def wire_wheel(radius, width, rim, colour='#b8bcb5', hub='#8e9490', spokes=12, segments=16, plain=False):
-    """A motorcycle's wheel: a round tyre on a narrow bright rim, laced with wire spokes to a
-    small drum in the middle, the spokes of each side leaning their own way."""
-    if plain:
-        return plain_wheel(radius, width, rim, colour)
-    half = width / 2
-    tyre = [(-half, rim + 0.03), (-half * 0.8, radius - 0.025), (-half * 0.3, radius), (half * 0.3, radius)]
-    tyre += [(half * 0.8, radius - 0.025), (half, rim + 0.03), (half * 0.55, rim - 0.004), (-half * 0.55, rim - 0.004)]
-    band = [(-half * 0.75, rim + 0.012), (half * 0.75, rim + 0.012), (half * 0.45, rim - 0.022), (-half * 0.45, rim - 0.022)]
-
-    def round_the_axle(outline):
-        turns = [2 * math.pi * k / segments for k in range(segments)]
-        return [[Vector((x, r * math.cos(a), r * math.sin(a))) for x, r in outline] for a in turns]
-
-    solid = sweep(round_the_axle(tyre), RUBBER, loop=True)
-    join(solid, sweep(round_the_axle(band), colour, loop=True))
-    drum = half * 0.9
-    ends = drum + 0.012
-    join(solid, spun([(0, ends, hub), (0.03, ends, hub), (0.07, drum - 0.01, hub), (0.07, 0.01 - drum, hub), (0.03, -ends, hub), (0, -ends, hub)], 8))
-    for k in range(spokes):
-        side = 1 if k % 2 else -1
-        a = 2 * math.pi * k / spokes
-        b = a + side * 0.55
-        start = (side * (drum - 0.015), 0.062 * math.cos(a), 0.062 * math.sin(a))
-        join(solid, bar(start, (0, (rim - 0.012) * math.cos(b), (rim - 0.012) * math.sin(b)), 0.011, 0.011, colour, up=(1, 0, 0)))
-    return solid
 
 
 def guard(centre, radius, start, end, half, colour, steps=6, deep=0.035):

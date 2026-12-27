@@ -38,7 +38,8 @@ function outlineOf(car) {
   car.root.rotation.set(0, 0, 0);
   car.root.updateMatrixWorld(true);
   car.body.traverseVisible(mesh => {
-    if (!mesh.isMesh) return;
+    // The glow round its lamps is only light.
+    if (!mesh.isMesh || mesh.material.isMeshBasicMaterial) return;
     const position = mesh.geometry.attributes.position;
     for (let i = 0; i < position.count; i++) {
       point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);

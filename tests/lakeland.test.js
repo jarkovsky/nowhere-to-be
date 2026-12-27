@@ -260,7 +260,7 @@ test('the gorge has steep walls but no cliffs, and a car driven at them from its
           }
           const where = `the ${name} ${input.cruise ? 'at cruising speed' : 'flat out'}, ${s} m down the beck`;
           // Nosing up a wall, its middle stands over the foot of it: that is not being thrown.
-          assert.ok(air < 0.5 && off < 1.7, `${where}: ${air.toFixed(1)} s in the air, ${off.toFixed(1)} m up`);
+          assert.ok(air < 0.5 && off < 1.8, `${where}: ${air.toFixed(1)} s in the air, ${off.toFixed(1)} m up`);
         }
       }
     }

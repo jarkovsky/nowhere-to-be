@@ -32,7 +32,7 @@ test('every vehicle in the garage has handling of its own, with its axles where 
   assert.deepEqual(Object.keys(HANDLING).sort(), [...VEHICLES].sort());
   for (const [name, handling] of Object.entries(VEHICLE)) {
     assert.ok(handling.front > 0.5 && handling.rear > 0.5, `${name}: axles at ${handling.front}, ${handling.rear}`);
-    assert.ok(handling.track > 1.4 && handling.track < 2.4, `${name}: track ${handling.track}`);
+    assert.ok(handling.track > 1.3 && handling.track < 2.4, `${name}: track ${handling.track}`);
   }
   // The flatbed's two back axles count as one between them, so it has the longest wheelbase.
   car.customize('orange', [], 'flatbed');

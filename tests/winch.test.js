@@ -93,6 +93,25 @@ test('a car driven at the slab, from cruise at 6, 9 and 12 m/s and flat out, sto
   }
 });
 
+test('stopped on a slab that tilts to one side too, a car asked to go is held there and does not creep off sideways', () => {
+  for (const name of VEHICLES) {
+    const level = worldOf();
+    const height = (x, z) => level.height(x, z) - 0.4 * x * (inRamp(x, z) ? 1 : 0);
+    const slope = (x, z, heading) => {
+      const [dx, dz] = [-Math.sin(heading) * 1.5, -Math.cos(heading) * 1.5];
+      return (height(x + dx, z + dz) - height(x - dx, z - dz)) / 3;
+    };
+    const world = { ...level, height, slope };
+    const ride = rideOf(name, -4);
+    stepRide(ride, {}, STEP, world, { held: true });
+    run(ride, FLAT_OUT, 2, world);
+    const { x, z } = ride.state;
+    run(ride, FLAT_OUT, 10, world);
+    const moved = Math.hypot(ride.state.x - x, ride.state.z - z);
+    assert.ok(moved < 0.3, `${name} crept ${moved.toFixed(2)} m while it should wait for the winch`);
+  }
+});
+
 test('on the slab with the pedals up a car stays where it is', () => {
   for (const name of VEHICLES) {
     const world = worldOf();

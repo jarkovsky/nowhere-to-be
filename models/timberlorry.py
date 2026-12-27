@@ -1,4 +1,4 @@
-# The timber lorry: three axles, a short cab over the front wheels, a crane behind it folded
+# The timber lorry: three axles, a heavy square-arched cab over the front wheels, a crane behind it folded
 # over the load, and a stack of logs between the stakes of three bunks.
 # Blender -b --factory-startup -P models/timberlorry.py
 import os
@@ -8,6 +8,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit.vehicle import *  # noqa: E402,F403
+from kit.vehicle.cabover import axle_blocks, fit_road_wheels, quarry_cab  # noqa: E402
 from kit.vehicle.lorries import *  # noqa: E402,F403
 
 GREEN, OXIDE = '#3f6b4a', '#8e3a2e'
@@ -19,27 +20,6 @@ FRONT_AXLE, REAR_AXLES = 3.6, (-2.3, -3.6)
 RADIUS, RIM = 0.55, 0.3
 FRONT_OUT, FRONT_TYRE = 1.04, 0.32
 REAR_OUT, REAR_TYRE = 1.0, 0.56
-
-CAB = dict(
-    front=4.9,
-    back=2.8,
-    half=1.2,
-    foot=1.0,
-    belt=2.0,
-    roof=3.0,
-    rake=0.16,
-    corner=0.12,
-    crest=0.26,
-    pieces=3,
-    axle=FRONT_AXLE,
-    radius=RADIUS,
-    arch=dict(half=0.65, rise=0.66, power=2.6),
-)
-WINDOWS = [
-    [(4.74, 2.03, 0.05), (4.64, 2.78, 0.06), (3.85, 2.78, 0.05), (3.85, 2.03, 0.05)],
-    oblong(3.08, 3.7, 2.03, 2.78),
-]
-DOOR = [[(4.76, 1.36), (4.76, 2.0), (4.66, 2.85), (3.77, 2.85)], [(3.77, 2.85), (3.77, 1.36), (4.76, 1.36)]]
 
 TAIL = -4.9
 # The bunks the logs lie on, how high their tops are and how far out their stakes stand.
@@ -90,11 +70,13 @@ def crane(m):
 
 def build(m):
     far = m.far
-    front_end(m, CAB, GREEN, WINDOWS, DOOR, (0.72, 1.26, 1.78), low=0.46, lamps=((0.74, 0.76), (0.34, 0.17)), step=4.7)
+    ahead = FRONT_AXLE + quarry_cab(m, FRONT_AXLE, GREEN, '#d9d8cf', FRAME, radius=RADIUS)
 
     # The frame, with a guard behind the cab to keep the load off it.
-    rails(m, CAB['back'] + 0.3, TAIL, top=1.0, cross=(0.2, TAIL + 0.05))
+    m.add('trim', box((0.8, 1.7, 0.5), (0, FRONT_AXLE + 0.2, 0.98), FRAME))
+    rails(m, FRONT_AXLE + 1.2, TAIL, top=1.0, cross=(0.2, TAIL + 0.05))
     axle(m, FRONT_AXLE, 0.52, FRONT_OUT - FRONT_TYRE / 2 + 0.02)
+    axle_blocks(m, FRONT_AXLE, 0.52, 0.74)
     for y in REAR_AXLES:
         axle(m, y, RADIUS, REAR_OUT - REAR_TYRE / 2 + 0.02, drive=True)
     for y in BUNKS:
@@ -109,6 +91,8 @@ def build(m):
     else:
         logs(m)
         crane(m)
+        m.add('trim', pipe([(0.98, FRONT_AXLE - 0.55, 1.2), (0.98, FRONT_AXLE - 0.55, 2.75), (0.98, FRONT_AXLE - 0.70, 2.86)], 0.065, '#5b6063', 8), 70)
+        m.add('trim', move(lathe([(0, 0), (0.17, 0), (0.17, 0.62), (0, 0.62)], 10, FRAME, axis=2), (0.98, FRONT_AXLE - 0.55, 1.25)), 50)
         guard = 1.9
         m.add('trim', box((2.12, 0.1, 0.14), (0, guard, 1.03), OXIDE))
         m.add('trim', mirrored(box((0.08, 0.08, 2.0), (1.02, guard, 2.0), OXIDE)))
@@ -118,7 +102,10 @@ def build(m):
     back_end(m, TAIL, z=0.86)
 
     axles = [('f', FRONT_AXLE, FRONT_OUT, FRONT_TYRE, False)] + [(n, y, REAR_OUT, REAR_TYRE, True) for n, y in zip('mr', REAR_AXLES)]
-    fit_axles(m, axles, RADIUS, RIM, **ROAD)
+    fit_road_wheels(m, axles, RADIUS, RIM, '#a3aaac', windows=8, sides=14, drawn=True)
+    m.point('plate.front', (0, ahead + 0.006, 0.795))
+    m.point('lamp.beam', (0, ahead + 0.02, 0.795))
+    m.point('seat', (-0.6, FRONT_AXLE + 0.25, 2.03))
 
 
 make('traffic', build, __file__, paintable=False)

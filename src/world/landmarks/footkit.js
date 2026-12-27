@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { PartsBuilder, prism } from '../build.js';
 import { foliageMaterial } from '../detail.js';
+import { THICK, layPuff, puffGeometry, smokeMaterial } from '../flames.js';
 import { broadleafGeometry } from '../trees.js';
 
 export const TILE = '#b04a32';
@@ -146,14 +147,8 @@ export function chimney(parts, x, z, y0, top, color, ry = 0) {
  * with `puffs` puffs, and drifts with the wind.
  */
 export function createSmokes(group, origins, { puffs = 5, rate = 0.1, rise = 8, size = 0.5 } = {}) {
-  const material = new THREE.MeshLambertMaterial({
-    color: '#e7e8e1',
-    transparent: true,
-    opacity: 0.4,
-    flatShading: true,
-    depthWrite: false,
-  });
-  const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(size, 0), material, origins.length * puffs);
+  const each = puffs * THICK;
+  const mesh = new THREE.InstancedMesh(puffGeometry(size), smokeMaterial(), origins.length * each);
   const box = new THREE.Box3();
   for (const o of origins) box.expandByPoint(new THREE.Vector3(o.x, o.y, o.z));
   box.expandByVector(new THREE.Vector3(8, rise, 8));
@@ -162,12 +157,9 @@ export function createSmokes(group, origins, { puffs = 5, rate = 0.1, rise = 8, 
   const dummy = new THREE.Object3D();
   const set = time => {
     origins.forEach((origin, n) => {
-      for (let i = 0; i < puffs; i++) {
-        const t = (time * rate + i / puffs + n * 0.37) % 1;
-        dummy.position.set(origin.x + t * 2.8, origin.y + t * rise, origin.z - t * 1.4);
-        dummy.scale.setScalar((0.5 + t * 2.2) * Math.min(1, (1 - t) * 3.5));
-        dummy.updateMatrix();
-        mesh.setMatrixAt(n * puffs + i, dummy.matrix);
+      for (let i = 0; i < each; i++) {
+        layPuff(dummy, origin, (time * rate + i / each + n * 0.37) % 1, rise, i);
+        mesh.setMatrixAt(n * each + i, dummy.matrix);
       }
     });
     mesh.instanceMatrix.needsUpdate = true;

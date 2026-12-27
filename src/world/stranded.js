@@ -302,7 +302,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     const tow = createTow({
       spot,
       front: vehicle.length / 2,
-      wheelbase: vehicle.length - 1.6,
+      wheelbase: vehicle.wheelbase,
       axle: -Math.min(...vehicle.wheels.map(wheel => wheel.pivot.position.z)),
       unfit,
       workshops: WORKSHOPS,

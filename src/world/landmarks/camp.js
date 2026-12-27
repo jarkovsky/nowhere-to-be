@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CAMP, CABIN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
+import { campfireFlames } from '../flames.js';
 import { addHearths } from '../hearths.js';
 import { PartsBuilder, localFrame as frame, prism, createSmoke } from '../build.js';
 import { framer } from './frame.js';
@@ -110,41 +111,17 @@ export function addCampfire(scene, parts, x, z) {
     });
   }
 
-  const flameMaterial = new THREE.MeshBasicMaterial({ color: '#ffb14a', transparent: true, opacity: 0.92 });
-  const coreMaterial = new THREE.MeshBasicMaterial({ color: '#ffe08a' });
-  const flames = [0, 1, 2].map(i => {
-    const flame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.55 - i * 0.12, 1.5 + i * 0.35, 6),
-      i === 2 ? coreMaterial : flameMaterial,
-    );
-    flame.position.set(x + (i - 1) * 0.25, y + 0.85, z + (i - 1) * 0.15);
-    scene.add(flame);
-    return flame;
-  });
+  const flames = campfireFlames(x, y + 0.12, z);
+  scene.add(flames.mesh);
 
-  // A soft additive disc instead of a real point light: much cheaper to render.
-  const glowCanvas = document.createElement('canvas');
-  glowCanvas.width = glowCanvas.height = 128;
-  const ctx = glowCanvas.getContext('2d');
-  const gradient = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
-  gradient.addColorStop(0, 'rgba(255, 180, 90, 0.9)');
-  gradient.addColorStop(0.4, 'rgba(255, 150, 70, 0.35)');
-  gradient.addColorStop(1, 'rgba(255, 140, 60, 0)');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 128, 128);
-  const glowMaterial = new THREE.MeshBasicMaterial({
-    map: new THREE.CanvasTexture(glowCanvas),
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), glowMaterial);
-  glow.rotation.x = -Math.PI / 2;
-  glow.position.set(x, y + 0.08, z);
-  scene.add(glow);
+  // What it lights up round it after dark.
   addHearths(scene, [{ at: [x, y + 1.3, z], bright: 1 }]);
 
-  const sparks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), coreMaterial, 10);
+  const sparks = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.05, 0.05, 0.05),
+    new THREE.MeshBasicMaterial({ color: '#ffe08a' }),
+    10,
+  );
   // Everywhere the sparks rise to, so they aren't drawn while the fire is out of view.
   sparks.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y + 2.75, z), 2.5);
   scene.add(sparks);
@@ -152,14 +129,7 @@ export function addCampfire(scene, parts, x, z) {
 
   return {
     update(time, night) {
-      flames.forEach((flame, i) => {
-        flame.scale.set(
-          1 + Math.sin(time * 9 + i) * 0.14,
-          1 + Math.sin(time * 7 + i * 2) * 0.24,
-          1 + Math.cos(time * 8 + i) * 0.14,
-        );
-      });
-      glowMaterial.opacity = (0.35 + night * 0.65) * (0.9 + Math.sin(time * 8) * 0.1);
+      flames.update(time);
       sparks.visible = night > 0.3;
       if (!sparks.visible) return;
       for (let i = 0; i < sparks.count; i++) {

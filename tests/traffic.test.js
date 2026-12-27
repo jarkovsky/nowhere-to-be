@@ -376,7 +376,7 @@ function onFootRoad(x, z) {
   const { street, loop, square } = FOOTHILLS;
   return (
     street.nearest(x, z).distance < ROAD_HALF_WIDTH + 0.6 ||
-    loop.nearest(x, z).distance < GRAVEL_HALF_WIDTH + 0.6 ||
+    loop.nearest(x, z).distance < GRAVEL_HALF_WIDTH + 1 ||
     Math.hypot(x - square.x, z - square.z) < 18
   );
 }

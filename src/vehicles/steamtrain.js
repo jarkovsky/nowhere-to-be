@@ -9,6 +9,7 @@ import { footRailLevel } from '../world/terrain.js';
 import { RAIL_TOP } from '../world/landmarks/railway.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PartsBuilder } from '../world/build.js';
+import { puffGeometry, smokeMaterial } from '../world/flames.js';
 import { createPosedMesh } from '../world/posed.js';
 
 const { railway, station, crossings, tunnels } = FOOTHILLS;
@@ -234,10 +235,11 @@ export function createSteamTrain(scene, { onWhistle = () => {} } = {}) {
   // The loop's own sphere would cull it wrongly while it runs round, so it is never culled.
   scene.add(posed.mesh);
 
-  // The steam: soft opaque blobs that rise and drift, swell and then shrink away.
+  // The steam: soft puffs that rise and drift, swell and then shrink away.
   const PUFFS = 24;
-  const steamMaterial = new THREE.MeshLambertMaterial({ color: '#fbfbf6', emissive: '#a4a49e', flatShading: true });
-  const steam = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), steamMaterial, PUFFS);
+  const steamMaterial = smokeMaterial('#fbfbf6', 0.8);
+  steamMaterial.emissive.set('#a4a49e');
+  const steam = new THREE.InstancedMesh(puffGeometry(1), steamMaterial, PUFFS);
   steam.frustumCulled = false;
   steam.castShadow = false;
   steam.receiveShadow = false;

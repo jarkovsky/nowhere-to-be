@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { PartsBuilder, createSmoke } from '../build.js';
+import { campfireFlames } from '../flames.js';
 import { ROCKCAMP, ROCKTOWN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { addHearths } from '../hearths.js';
@@ -501,44 +502,16 @@ export function* rockCampSlices(group, obstacles) {
     z: tent.z + Math.cos(tent.rotation) * 2.18,
     ry: tent.rotation,
   }));
-  const flameGeometries = ['#ff9a3a', '#ffb14a', '#ffe08a'].map((color, i) =>
-    new PartsBuilder()
-      .add(new THREE.ConeGeometry(0.52 - i * 0.1, 1.3 + i * 0.35, 6), color, { y: (1.3 + i * 0.35) / 2 })
-      .geometry(),
-  );
   const lightParts = createRig(
-    [
-      glowing(0.26, 0.34, 0.26, '#ffd68a'),
-      ...windowSpots.map(() => glowing(1.0, 1.0, 0.04, '#ffcf7a')),
-      ...flameGeometries,
-    ],
+    [glowing(0.26, 0.34, 0.26, '#ffd68a'), ...windowSpots.map(() => glowing(1.0, 1.0, 0.04, '#ffcf7a'))],
     { material: new THREE.MeshBasicMaterial({ vertexColors: true }), castShadow: false, reach: bounds },
   );
   group.add(lightParts.mesh);
   yield 'lights';
-  const flameFirst = 1 + windowSpots.length;
+  const flames = campfireFlames(fx, fy + 0.12, fz);
+  group.add(flames.mesh);
 
-  // A soft glow on the ground round the fire, which is only there at night.
-  const glowCanvas = document.createElement('canvas');
-  glowCanvas.width = glowCanvas.height = 64;
-  const ctx = glowCanvas.getContext('2d');
-  const gradient = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
-  gradient.addColorStop(0, 'rgba(255, 180, 90, 0.9)');
-  gradient.addColorStop(0.45, 'rgba(255, 150, 70, 0.3)');
-  gradient.addColorStop(1, 'rgba(255, 140, 60, 0)');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 64, 64);
-  const glowMaterial = new THREE.MeshBasicMaterial({
-    map: new THREE.CanvasTexture(glowCanvas),
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), glowMaterial);
-  glow.rotation.x = -Math.PI / 2;
-  glow.position.set(fx, fy + 0.1, fz);
-  glow.visible = false;
-  group.add(glow);
+  // What the fire lights up round it after dark.
   addHearths(group, [{ at: [fx, fy + 1.3, fz], bright: 1 }]);
   yield 'glow';
 
@@ -563,22 +536,7 @@ export function* rockCampSlices(group, obstacles) {
     show(lightParts, 0, lampSpot, lit > 0.2);
     windowSpots.forEach((spot, i) => show(lightParts, 1 + i, spot, fed && lit > 0.2));
     const size = 0.7 + blaze * 0.45;
-    flameGeometries.forEach((_, i) => {
-      lightParts.set(
-        flameFirst + i,
-        pose({
-          x: fx + (i - 1) * 0.3 * size,
-          y: fy + 0.12,
-          z: fz + (1 - i) * 0.18 * size,
-          sx: size * (1 + Math.cos(time * 7 + i) * 0.1),
-          sy: size * (1 + Math.sin(time * (8 + i * 2) + i) * 0.14),
-          sz: size,
-        }),
-      );
-    });
-    glow.visible = lit > 0.05;
-    glowMaterial.opacity = lit * (0.7 + blaze * 0.5) * (0.92 + Math.sin(time * 8) * 0.08);
-    glow.scale.setScalar(0.85 + blaze * 0.45);
+    flames.update(time, size);
   }
 
   function stackLogs(dt) {

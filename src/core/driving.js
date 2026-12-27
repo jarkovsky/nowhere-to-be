@@ -755,6 +755,11 @@ export function stepDriving(state, input, dt, world) {
     lateral = 0;
     state.yawRate = 0;
   }
+  // Stopped by a slab that tilts to one side too, it doesn't creep off it sideways.
+  if (surface === 'slab' && !flying && Math.abs(next) < 0.3) {
+    lateral = 0;
+    state.yawRate = 0;
+  }
   forward = next;
   changeGear(state, car, forward, throttle, dt);
   state.throttle = throttle;

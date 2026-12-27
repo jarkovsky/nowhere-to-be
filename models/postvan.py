@@ -1,4 +1,5 @@
-# The post van: a small van with a high load space, yellow with a dark blue band along its sides.
+# The post van: the panel van of today in its short length, yellow, with two blue bands
+# raked across its sides.
 # Blender -b --factory-startup -P models/postvan.py
 import os
 import sys
@@ -7,30 +8,20 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit.vehicle import *  # noqa: E402,F403
-from kit.vehicle.emergency import panel_van  # noqa: E402
+from kit.vehicle.vans import LoadVan  # noqa: E402
 
-YELLOW, BLUE_BAND = '#e8c547', '#2f4f8f'
-NOSE, TAIL = 2.1, -2.1
+YELLOW, POST_BLUE = '#f3cf1c', '#2d4c9e'
+
+
+def bands(body):
+    """A broad band and a narrow one behind the cab, leaning back as they climb."""
+    for low, wide in ((0.02, 0.74), (-0.86, 0.17)):
+        high = low - 0.72
+        body.print([(low, 0.75), (high, 2.40), (high - wide, 2.40), (low - wide, 0.75)], 'side', POST_BLUE)
 
 
 def build(m):
-    panel_van(
-        m,
-        YELLOW,
-        half=0.925,
-        nose=NOSE,
-        tail=TAIL,
-        roof=2.06,
-        axles=(1.35, -1.35),
-        radius=0.38,
-        track=0.82,
-        tyre_width=0.2,
-        brow=0.9,
-        cowl=(0.62, 1.18),
-        brim=(1.22, 1.8),
-        band=(0.87, 1.05, BLUE_BAND, NOSE - 0.5, TAIL - 1),
-        back_glass=False,
-    )
+    LoadVan(m, YELLOW, short=0.4, livery=bands)
 
 
 make('traffic', build, __file__, paintable=False)

@@ -16,8 +16,7 @@ from .wheel import GROOVE, SHADOW, TREAD, facing_left
 from .wheel import RUBBER as TYRE
 
 __all__ = [
-    'BRIGHT', 'FRAME', 'GLASS', 'GRILLE', 'PLASTIC', 'ROAD', 'UNDER', 'axle', 'back_end', 'band',
-    'bays', 'cab', 'cab_bumper', 'cab_shell', 'disc_rim', 'door_lines', 'fit_axles', 'front_end',
+    'BRIGHT', 'FRAME', 'GLASS', 'GRILLE', 'PLASTIC', 'UNDER', 'axle', 'back_end', 'band', 'cab', 'cab_bumper', 'cab_shell', 'disc_rim', 'fit_axles', 'front_end',
     'glaze', 'legs', 'lorry_wheel', 'lugged', 'mirrors', 'mudguard', 'oblong', 'outline_edges',
     'rails', 'saloon', 'screen_plane', 'side_guard', 'single_tyre', 'steps', 'tail_lamps', 'tank',
     'turntable', 'twin_tyre', 'under_run', 'visor',
@@ -561,10 +560,6 @@ def side_guard(m, front, back, x, heights, colour=METAL, posts=3, soft=True):
 
 # Whole ends of a lorry, as the traffic's lorries share them.
 
-# Wheels for a lorry met on the road, which has to make do with fewer triangles than one driven.
-ROAD = dict(lugs=9, windows=6, drawn=True)
-
-
 def front_end(m, c, colour, glazing, doors, grille, reach=0.1, low=0.42, lamps=((0.74, 0.72), (0.34, 0.17)), stripe=None, step=None, bumper=None):
     """The whole front of a lorry whose cab sits over its front wheels: the cab, the mudguards round
     its wheels, the steps to its doors at `step` along, its mirrors, door handles and bumper,
@@ -711,17 +706,3 @@ def saloon(m, c, colour, tones=(), screen=(), rear=(), glazing=None, lines=None,
         for outline in glazing.get(where, []):
             pane = prism(_grown(outline, 0.025), -0.07, -0.018, GLASS, side, origin)
             m.add('glass', flip(pane, 0) if where == 'left' else pane)
-
-
-def bays(first, pitch, width, count, sill, head, skip=()):
-    """A row of windows along a side, from `first` (the front edge of the foremost) backwards."""
-    return [oblong(first - pitch * k - width, first - pitch * k, sill, head) for k in range(count) if k not in skip]
-
-
-def door_lines(back, front, foot, head, leaves=2):
-    """The lines round a door in a bus's side, and between its leaves."""
-    strokes = [[(back, foot), (back, head), (front, head)], [(front, head), (front, foot)]]
-    for k in range(1, leaves):
-        y = back + (front - back) * k / leaves
-        strokes.append([(y, foot), (y, head)])
-    return strokes

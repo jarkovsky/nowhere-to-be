@@ -383,7 +383,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const hut = own('hut', buildHut);
   own('bunkers', buildBunkers);
   const crossing = own('railway', buildRailway);
-  const roadworks = own('roadworks', buildRoadworks);
+  // The valley's lookouts are within 850 m of these, and from much further they are hidden or a few dots.
+  const roadworks = own('roadworks', buildRoadworks, 0, 1000);
   const plough = own('plough', buildSnowPlough);
   const crew = own('crew', buildRoadCrew);
   const hay = own('hay', buildHaymaking);
@@ -393,11 +394,11 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     own('krystofPad', (group, list) => buildHelipad(group, list, KRYSTOF.pad)),
   ];
   own('chapel', buildChapel);
-  own('orchard', buildOrchard);
+  own('orchard', buildOrchard, 0, 1000);
   own('snowman', buildSnowman);
   own('summit', buildSummit);
   yield 'chapel';
-  const fields = own('fields', buildFields);
+  const fields = own('fields', buildFields, 0, 1100);
   yield 'fields';
   const airfield = own('airfield', buildAirfield);
   const gate = own('rockgate', buildRockGate);
@@ -412,7 +413,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   yield 'villages';
   own('lookout', buildLookout);
   own('fishing', buildFishing);
-  own('crash', buildCrash);
+  own('crash', buildCrash, 0, 1000);
   own('mine', buildMine);
   own('logging', buildLogging);
   own('roughground', buildRoughGround);

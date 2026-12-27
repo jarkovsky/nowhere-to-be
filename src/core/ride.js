@@ -24,7 +24,7 @@ const lumpAt = (x, z) =>
   0.5;
 
 /** The off-roader's wheels and size, for a ride that is not fitted to a vehicle. */
-const WHEELS = [-1.08, 1.08].flatMap(x => [-1.2, 1.24].map(z => ({ x, z, radius: 0.59 })));
+const WHEELS = [-0.8, 0.8].flatMap(x => [-1.25, 1.25].map(z => ({ x, z, radius: 0.47 })));
 
 /**
  * A car standing at `spawn` ({ x, z, heading }): its `state` (see driving.js), the `chassis` its

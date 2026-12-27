@@ -1,8 +1,7 @@
 """What the emergency vehicles and the vans need that the kit's fittings lack: a light bar with a
 middle piece of its own colour, a push bar, liveries drawn as slanted blocks and chequers,
-roller shutters, a ladder, glass set into a window, lamps and wheels of few faces, and three
-whole builders shared by more than one vehicle: the camper of the sixties, the van with a
-short bonnet, and a canoe on roof bars. Each takes the model and adds its pieces to the right
+roller shutters, a ladder, glass set into a window, lamps and wheels of few faces, and two
+whole builders: the camper of the sixties, and a canoe on roof bars. Each takes the model and adds its pieces to the right
 parts; the small ones leave the far shape alone.
 """
 import math
@@ -10,15 +9,15 @@ import math
 import bmesh
 from mathutils import Vector
 
-from .body import arches, clipped, groove, panel, patch, raked_plane, region, rides, side_plane, window
-from .fittings import AMBER, BLUE, DARK, RED, RUBBER, WARM, WHITE, bumper, flip, handle, mirror, wipers
-from .solids import ABOVE, FRONT, SIDE, bar, box, cut, ease, ink, join, lathe, mirrored, move, paint, pipe, placed, prism, rounded, slice_at, soften, step, sweep
+from .body import arches, groove, panel, patch, raked_plane, region, rides, side_plane, window
+from .fittings import AMBER, BLUE, DARK, RED, RUBBER, WARM, WHITE, flip, handle, mirror, wipers
+from .solids import ABOVE, FRONT, SIDE, bar, box, cut, ink, join, lathe, mirrored, move, paint, pipe, prism, rounded, soften, step, sweep
 from .wheel import SHADOW, facing_left, tyre, wheel
 
 __all__ = [
-    'CHROME', 'GLASS', 'PLASTIC', 'ROUND', 'arm_mirror', 'axle', 'beacon_bar', 'blocks', 'camper',
+    'CHROME', 'GLASS', 'PLASTIC', 'ROUND', 'axle', 'beacon_bar', 'blocks', 'camper',
     'canoe', 'capped_wheel', 'clean', 'disc', 'drum', 'fit_capped_wheels',
-    'grown', 'ladder', 'pane', 'panel_van', 'plain_lamp', 'push_bar', 'road_wheels',
+    'grown', 'ladder', 'pane', 'plain_lamp', 'push_bar',
     'shutter', 'slanted',
 ]
 
@@ -189,21 +188,6 @@ def ladder(m, foot, top, width, rungs, colour, rail=(0.035, 0.055), rung=0.03, a
     for k in range(rungs):
         at = foot + (top - foot) * ((k + 0.5) / rungs)
         m.add(part, bar(at - across * (width / 2), at + across * (width / 2), rung, rung, colour, up=thick), ROUND)
-
-
-def arm_mirror(m, at, reach=0.2, size=(0.15, 0.36), colour=DARK, glass='#b9cfd0'):
-    """Door mirrors on both sides of a van or a lorry: a tall head held out on two arms from `at`,
-    the middle of its bracket on the right-hand side, with its glass facing back."""
-    if m.far:
-        return
-    x, y, z = at
-    w, h = size
-    out = x + reach + w / 2
-    for lift in (h * 0.3, -h * 0.3):
-        m.add('trim', mirrored(bar((x - 0.03, y, z + lift * 0.6), (out - w * 0.25, y + 0.02, z + lift), 0.04, 0.04, colour)))
-    head = box((w, 0.1, h), (out, y + 0.03, z), colour)
-    m.add('trim', mirrored(soften(head, 0.025, 1)))
-    m.add('trim', mirrored(box((w - 0.045, 0.014, h - 0.06), (out, y - 0.02, z), glass)))
 
 
 def axle(m, y, z, half, colour=DARK, tube=0.075, pot=0.2, sides=8):
@@ -511,173 +495,6 @@ def camper(
     # Flat holders for the number plates.
     m.add('trim', box((0.56, 0.03, 0.15), (0, nose + 0.135, 0.66), '#26292c'))
     m.add('trim', box((0.56, 0.03, 0.15), (0, tail - 0.003, 0.9), '#26292c'))
-
-
-def road_wheels(m, axles, track, radius, width, rim, colour='#c9ccca', lugs=10, windows=5):
-    """Stands the kit's steel wheels with a road tyre of few faces, for the vehicles of the traffic."""
-    # The kit loads its modules before this one is asked for, so it is only reached for here.
-    from . import fit_wheels
-
-    tyres = dict(lugs=lugs, depth=0.01, land=0.76, bulge=False, shoulder=0.04)
-    fit_wheels(m, axles, track, radius, width, rim, tyres, dict(style='steel', colour=colour, windows=windows, dish=0.06, hub=0.085, slot=0.46))
-
-
-def panel_van(
-    m,
-    colour,
-    half,
-    nose,
-    tail,
-    roof,
-    axles,
-    radius,
-    track,
-    tyre_width=0.22,
-    sill=0.38,
-    clad=0.56,
-    brow=0.95,
-    cowl=(0.7, 1.28),
-    brim=(1.42, 2.0),
-    band=None,
-    cab=False,
-    grey='#8e8b80',
-    back_glass=True,
-    livery=None,
-):
-    """A van with a short bonnet, in one piece: the nose, the windscreen and the cab doors, and
-    behind them the load space up to `roof` with a sliding door on the right and two doors at
-    the back; or, as a `cab`, only as far back as `tail` and no higher than the windscreen, for
-    a body of another kind to stand behind (the back wheels are stood all the same). `brow` is the height of the bonnet's front edge,
-    `cowl` and `brim` the foot and the top of the windscreen as (distance behind the nose,
-    height). `band` is a stripe along the sides as (foot, top, colour, front, back), and
-    `livery(solid, far)` cuts anything else into the straight body. Returns what bends a
-    fitting with the body."""
-    far = m.far
-    front, rear = axles
-    foot, top = (nose - cowl[0], cowl[1]), (nose - brim[0], brim[1])
-    waist = cowl[1] + 0.06
-    k = half / 1.03
-    if cab:
-        outline = [
-            (nose - 0.14, sill, 0.05),
-            (nose, sill + 0.12, 0.08),
-            (nose, brow, 0.1),
-            (*foot, 0.05),
-            (*top, 0.2),
-            (top[0] - 0.4, roof, 0.3),
-            (tail, roof, 0.03),
-            (tail, sill, 0.03),
-        ]
-    else:
-        outline = [
-            (nose - 0.14, sill, 0.05),
-            (nose, sill + 0.12, 0.08),
-            (nose, brow, 0.1),
-            (*foot, 0.05),
-            (*top, 0.22),
-            (top[0] - 0.6, roof - 0.04, 0.45),
-            (tail + 0.8, roof),
-            (tail, roof - 0.02, 0.07),
-            (tail, sill + 0.12, 0.05),
-            (tail + 0.1, sill + 0.02, 0.04),
-        ]
-    shaping = dict(
-        # The nose is drawn in and rounded as seen from above; the sides lean in above the waist.
-        plan=ease((nose - 0.62, half), (nose + 0.04, half - 0.09 * k)),
-        lean=lambda y, z: 0.05 * (z - waist) / (max(roof, top[1]) - waist) if z > waist else 0.02 * ((waist - z) / (waist - sill)) ** 2,
-        crown=lambda y: 0.04,
-        bow=lambda u, y, z: (1 - u * u) * 0.08 * step(nose - 1.95, nose - 0.45, y),
-        span=(sill, roof),
-    )
-    slices = {0: [-0.6 * k, 0.0, 0.6 * k], 1: [nose - 1.6, nose - 1.1, nose - 0.62, nose - 0.4, nose - 0.2, nose - 0.08], 2: []}
-    ride = {0: slices[0], 1: slices[1], 2: [waist]}
-
-    def on_body(solid):
-        return rides(solid, half, None if far else ride, **shaping)
-
-    def bold(edge):
-        return all(abs(v.co.x) > half - 1e-4 for v in edge.verts) and min(v.co.z for v in edge.verts) > sill + 0.06
-
-    rounding = dict(edge=0, corners=[(bold, 0.08, 3)], pitch=0, steps=3)
-    side, origin = side_plane(half, 0, 0)
-    screen, screen_origin, screen_length = raked_plane(foot, top, 1)
-    back, back_origin, _ = raked_plane((tail, 0), (tail, 1), -1)
-    screen_glass = [(-0.86 * k, 0.09, 0.06), (0.86 * k, 0.09, 0.06), (0.82 * k, screen_length - 0.07, 0.1), (-0.82 * k, screen_length - 0.07, 0.1)]
-    door_glass = [(foot[0] - 0.21, waist + 0.05, 0.03), (top[0] - 0.03, top[1] - 0.07, 0.05), (top[0] - 0.38, top[1] - 0.07, 0.05), (top[0] - 0.38, waist + 0.05, 0.04)]
-    rear_glass = [(0.12, waist + 0.2, 0.04), (0.78 * k, waist + 0.2, 0.04), (0.78 * k, waist + 0.56, 0.04), (0.12, waist + 0.56, 0.04)]
-    door_back = top[0] - 0.47
-
-    def cuts(solid):
-        clean(solid)
-        if band:
-            low, high, tint, start, end = band
-            slice_at(solid, 2, [low, high])
-            slice_at(solid, 1, [y for y in (start, end) if tail + 0.2 < y < nose - 0.2])
-            paint(solid, tint, lambda at: low < at.z < high and abs(at.x) > half - 1e-3 and end < at.y < start)
-        if livery:
-            livery(solid, far)
-        window(solid, screen_glass, screen, screen_origin, both=False, far=far)
-        window(solid, door_glass, side, origin, far=far)
-        if back_glass and not cab:
-            window(solid, rear_glass, back, back_origin, far=far)
-        if not far:
-            window(solid, [(-0.5 * k, brow - 0.23, 0.03), (0.5 * k, brow - 0.23, 0.03), (0.56 * k, brow - 0.02, 0.03), (-0.56 * k, brow - 0.02, 0.03)], FRONT, (0, nose, 0), 0.04, both=False, colour='#17191b')
-            # The seams: the bonnet, the cab doors, and behind them the sliding door and the back doors.
-            bonnet, bonnet_origin, bonnet_length = raked_plane((nose, brow), foot)
-            groove(solid, [(0.9 * k, bonnet_length + 0.02), (0.86 * k, 0.06), (-0.86 * k, 0.06), (-0.9 * k, bonnet_length + 0.02)], bonnet, bonnet_origin, both=False)
-            groove(solid, rounded([(door_back, sill + 0.07), (door_back, top[1] + 0.04, 0.06), (top[0] - 0.06, top[1] + 0.04)], 2, False), side, origin)
-            groove(solid, [(foot[0] - 0.02, waist - 0.03), (foot[0] - 0.06, brow - 0.07)], side, origin)
-            if not cab:
-                slide = rounded([(door_back - 0.14, sill + 0.07), (door_back - 0.14, roof - 0.42, 0.06), (door_back - 1.3, roof - 0.42, 0.06), (door_back - 1.3, sill + 0.07)], 2, False)
-                groove(solid, slide, side, origin, both=False)
-                groove(solid, [(0, sill + 0.28), (0, roof - 0.12)], back, back_origin, both=False)
-                groove(solid, rounded([(-0.9 * k, sill + 0.28), (-0.9 * k, roof - 0.12, 0.05), (0.9 * k, roof - 0.12, 0.05), (0.9 * k, sill + 0.28)], 2, False), back, back_origin, both=False)
-        paint(solid, PLASTIC, lambda at: at.z < clad)
-        wheels = [(front, radius)] if cab else [(front, radius), (rear, radius)]
-        arches([solid], wheels, half=radius + 0.075, rise=radius + 0.08, power=2.3, inner=track - tyre_width / 2 - 0.1, steps=8, far=far)
-
-    m.add('painted', panel(outline, half, colour, far, cuts=cuts, slices=slices, **rounding, **shaping))
-    under = tail + 0.06 if not cab else tail
-    m.add('trim', prism([(nose - 0.16, sill + 0.06), (nose - 0.46, sill - 0.1), (under + 0.3, sill - 0.1), (under, sill + 0.06), (under, sill + 0.1), (nose - 0.16, sill + 0.1)], -0.55 * k, 0.55 * k, '#202325'))
-
-    straight = panel(outline, half, colour, far, cuts=clean, **rounding)
-
-    def piece(part, tint, proud, *regions, casts=False):
-        m.add(part, on_body(patch(straight, regions, proud, tint)), casts=casts)
-
-    # The front bumper, of the body's own skin, and the lamps wrapped round the corners of the nose.
-    piece('trim', grey, 0.02, region([(nose - 0.47, sill - 0.1), (nose + 0.3, sill - 0.1), (nose + 0.3, brow - 0.27), (nose - 0.47, brow - 0.27)], -3.0, 3.0, both=False), casts=True)
-    lens_side = [(nose - 0.2, brow - 0.13), (nose + 0.3, brow - 0.17), (nose + 0.3, brow - 0.01), (nose - 0.16, brow + 0.02)]
-    lens_face = [(0.66 * k, brow - 0.16), (1.4, brow - 0.17), (1.4, brow + 0.03), (0.66 * k, brow - 0.04)]
-    piece('lamp.head', WARM, 0.009, region(lens_side, 0.5, 3.0), region(lens_face, nose - 0.56, nose + 0.3, FRONT))
-    if not cab:
-        tall = [(0.84 * k, sill + 0.2), (1.3, sill + 0.2), (1.3, waist + 0.04), (0.84 * k, waist + 0.04)]
-        piece('lamp.tail', RED, 0.008, region([(tail + 0.3, sill + 0.5), (tail - 0.2, sill + 0.5), (tail - 0.2, waist - 0.06), (tail + 0.3, waist - 0.06)], 0.5, 3.0), region(tall, tail - 0.3, tail + 0.07, FRONT))
-        bumper(m, tail + 0.02, 0.12, sill + 0.05, 0.2, half - 0.04, grey, facing=-1, corner=0.06)
-        m.add('trim', box((0.56, 0.02, 0.15), (0, tail - 0.008, sill + 0.5), PLASTIC))
-        m.point('plate.rear', (0, tail - 0.019, sill + 0.5), (0, 0, 180))
-        m.point('hitch', (0, tail - 0.12, sill + 0.08), (0, 0, 180))
-    m.add('trim', on_body(box((0.56, 0.03, 0.15), (0, nose + 0.012, sill + 0.24), PLASTIC)))
-    m.point('plate.front', (0, nose + 0.11, sill + 0.24))
-    m.point('lamp.beam', (0, nose + 0.1, brow - 0.07))
-    m.point('seat', (-0.45 * k, top[0] - 0.3, waist - 0.16))
-    if not far:
-        piece('lamp.amber', AMBER, 0.008, region([(nose - 0.39, brow - 0.12), (nose - 0.23, brow - 0.14), (nose - 0.19, brow + 0.035), (nose - 0.26, brow + 0.042)], 0.5, 3.0))
-        m.add('glass', on_body(pane(straight, screen_glass, screen, screen_origin, (-0.3, 0.3), False, colour=GLASS)))
-        m.add('glass', on_body(pane(straight, door_glass, colour=GLASS)))
-        if not cab:
-            piece('lamp.reverse', WHITE, 0.008, region([(tail + 0.3, sill + 0.35), (tail - 0.2, sill + 0.35), (tail - 0.2, sill + 0.47), (tail + 0.3, sill + 0.47)], 0.5, 3.0), region(tall, tail - 0.3, tail + 0.07, FRONT))
-            if back_glass:
-                m.add('glass', on_body(pane(straight, rear_glass, back, back_origin, (-0.3, 0.3), colour='#31454e')))
-            m.add('trim', box((0.03, 0.03, 0.2), (0.06, tail - 0.012, waist - 0.2), PLASTIC))
-        for z in (brow - 0.175, brow - 0.12, brow - 0.065):
-            m.add('trim', on_body(box((1.0 * k, 0.03, 0.022), (0, nose - 0.022, z), '#646a6c')))
-        m.add('trim', on_body(box((1.8 * k, 0.1, 0.03), (0, foot[0] + 0.03, foot[1] - 0.004), PLASTIC)))
-        wipers(m, screen, screen_origin + screen[1] * 0.07, 0.84 * k, shaped=on_body)
-        mirror(m, (half - 0.05, foot[0] - 0.22, waist + 0.16), 0.17, (0.14, 0.24), PLASTIC)
-    straight.free()
-    road_wheels(m, [('f', front), ('r', rear)], track, radius, tyre_width, radius * 0.6)
-    return on_body
 
 
 def canoe(m, at, length=4.9, beam=0.88, depth=0.3, colour='#b5533c', bars=(0.8, -0.8), wide=1.5):

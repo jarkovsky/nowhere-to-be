@@ -8,7 +8,8 @@
 // yards, where none grows. It is shorter where the grass thins out, sways and ripples in the
 // wind and lies down where a car has driven through it (see trample.js). A tuft near the camera
 // is two thin blades leaning apart; further off there are fewer tufts and each is one wider
-// blade, and by the time the grass ends it is the colour of the ground all the way up. The two
+// blade, and by the time the grass ends it is the colour of the ground all the way up; right by the
+// camera finer tufts stand between them, so the meadow is thick there. The two
 // blades draw together and the extra tufts shrink away before a tile changes over, so nothing
 // pops.
 //
@@ -25,9 +26,14 @@ const TILE = 8;
 /** Tufts to a square metre near the camera, and the share of them that further off tiles keep. */
 const DENSITY = 13;
 const FAR_SHARE = 0.36;
+/** Finer tufts sown between them right by the camera, to a square metre, and how far from it they reach. */
+const FINE = 12;
+const CLOSE = 16;
 /** Tiles with any part nearer than this have every tuft; the grass ends at FAR. */
-export const NEAR = 34;
+export const NEAR = 30;
 export const FAR = 72;
+/** Ground less grassy than this grows a stubble too short to see, so a tile with none grassier isn't drawn. */
+const SHORTEST = 0.12;
 /** How much lighter than the ground's own colour the tips of the blades are near the camera. */
 const TIP = 1.27;
 /** The shares of its tufts the grass can be drawn with (see setGrassShare), from all of them down. */
@@ -37,10 +43,10 @@ const SHARES = [1, 0.7, 0.5];
  * One tile's tufts as a geometry. `position` is where a corner lies on its tuft: x across it
  * from -1 to 1, y up it from 0 to 1 and z 1 on the tip of a tuft's second blade. `blade` is the
  * tuft's place in the tile, which way it faces and a number of its own from 0 to 1, plus 1 on the
- * tufts that only the near tiles have. With `paired`, a tuft is two blades side by side that
+ * tufts that only the near tiles have, or plus 2 on the fine ones. With `paired`, a tuft is two blades side by side that
  * share the corner between their feet; without, one blade.
  */
-function tileGeometry(tufts, paired, keep) {
+function tileGeometry(tufts, paired, keep, fine = false) {
   const corners = paired ? 5 : 3;
   const shape = paired ? [-1, 0, 0, 0, 0, 0, 1, 0, 0, -0.5, 1, 0, 0.5, 1, 1] : [-1, 0, 0, 1, 0, 0, 0, 1, 0];
   const position = new Float32Array(tufts.length * corners * 3);
@@ -49,7 +55,7 @@ function tileGeometry(tufts, paired, keep) {
   tufts.forEach(({ x, z, angle, seed }, n) => {
     const first = n * corners;
     position.set(shape, first * 3);
-    for (let k = 0; k < corners; k++) blade.set([x, z, angle, seed + (n >= keep ? 1 : 0)], (first + k) * 4);
+    for (let k = 0; k < corners; k++) blade.set([x, z, angle, seed + (fine ? 2 : n >= keep ? 1 : 0)], (first + k) * 4);
     if (paired) index.push(first, first + 1, first + 3, first + 1, first + 2, first + 4);
     else index.push(first, first + 1, first + 2);
   });
@@ -114,11 +120,12 @@ const GRASS_VERTEX = /* glsl */ `
 
   float seed = fract( blade.w );
   float extra = step( 1.0, blade.w );
+  float fine = step( 2.0, blade.w );
   float dist = distance( root, cameraPosition.xz );
   // Towards the far tiles, the tufts only the near ones have shrink away, the others widen and
   // the two blades of each draw together into one.
   float thinning = smoothstep( ${NEAR - 13}.0, ${NEAR - 2}.0, dist );
-  float thin = extra * thinning;
+  float thin = max( extra * thinning, fine * smoothstep( ${CLOSE - 10}.0, ${CLOSE}.0, dist ) );
   float fade = 1.0 - smoothstep( ${FAR - 18}.0, ${FAR}.0, dist );
   // The ground's own soft blotches (see detail.js), which the blades take on with its colour, and
   // patches where the grass is taller than in others. It is shorter where it thins out.
@@ -126,10 +133,10 @@ const GRASS_VERTEX = /* glsl */ `
   // How far a tuft's second blade is its own: wholly near the camera, and not at all once the two are one.
   float second = position.z * ( 1.0 - thinning );
   float height = ( 0.3 + 0.3 * fract( seed * 7.13 ) ) * mix( 0.7, 1.35, smoothstep( 0.3, 0.75, detail.g ) );
-  height *= smoothstep( 0.08, 0.6, amount ) * fade * ( 1.0 - thin );
-  height *= mix( 1.0, 0.55 + 0.4 * fract( seed * 9.7 ), second );
+  height *= smoothstep( 0.06, 0.48, amount ) * fade * ( 1.0 - thin );
+  height *= mix( 1.0, 0.55 + 0.4 * fract( seed * 9.7 ), second ) * ( 1.0 - 0.28 * fine );
   float width = 0.055 * mix( grassWiden, 1.95, thinning * ( 1.0 - extra ) ) * ( 0.75 + 0.5 * fract( seed * 3.71 ) );
-  width *= step( 0.02, height );
+  width *= step( 0.02, height ) * ( 1.0 - 0.2 * fine );
 
   float along = position.y;
   vec2 across = vec2( cos( blade.z ), sin( blade.z ) );
@@ -235,12 +242,14 @@ function heightTexture() {
  */
 export function createGrass({ ground, colors, clear, clearBytes, area }) {
   const random = createRandom(4423);
-  const blades = Array.from({ length: DENSITY * TILE * TILE }, () => ({
-    x: random() * TILE,
-    z: random() * TILE,
-    angle: random() * Math.PI * 2,
-    seed: random() * 0.999,
-  }));
+  const sow = density =>
+    Array.from({ length: density * TILE * TILE }, () => ({
+      x: random() * TILE,
+      z: random() * TILE,
+      angle: random() * Math.PI * 2,
+      seed: random() * 0.999,
+    }));
+  const blades = sow(DENSITY);
   const keep = Math.round(blades.length * FAR_SHARE);
   const material = grassMaterial({
     grassHeights: { value: heightTexture() },
@@ -250,11 +259,12 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
     grassClearArea: { value: new THREE.Vector3(area.x0, area.z0, area.size) },
   });
 
-  // Which tiles have any grass at all, and how high their middles are, so the camera's view can
-  // be checked for each and tiles with none are never drawn.
+  // Which tiles have any grass to see, and the ball round each one's ground and blades, so the
+  // camera's view can be checked for each and tiles with none are never drawn.
   const across = Math.ceil(area.size / TILE);
   const grassy = new Uint8Array(across * across);
   const middles = new Float32Array(across * across);
+  const radii = new Float32Array(across * across);
   const clearSize = Math.sqrt(clearBytes.length);
   // The nearest grid line to every other metre across the area, each way, and the mask's texel there.
   const STEP = 2;
@@ -272,23 +282,31 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
   const per = TILE / STEP;
   for (let tz = 0; tz < across; tz++) {
     for (let tx = 0; tx < across; tx++) {
-      let most = 0;
+      let [most, low, high] = [0, Infinity, -Infinity];
       for (let k = tz * per; k <= Math.min(spots - 1, (tz + 1) * per); k++) {
         for (let j = tx * per; j <= Math.min(spots - 1, (tx + 1) * per); j++) {
           const grass =
             colors[(linesZ[k] * GRID + linesX[j]) * 4 + 3] * (255 - clearBytes[texel[k] * clearSize + texel[j]]);
           if (grass > most) most = grass;
+          const y = heights[linesZ[k] * GRID + linesX[j]];
+          if (y < low) low = y;
+          if (y > high) high = y;
         }
       }
-      grassy[tz * across + tx] = most > 0.05 * 255 * 255 ? 1 : 0;
-      const middle = Math.min(spots - 1, tz * per + per / 2);
-      middles[tz * across + tx] = heights[linesZ[middle] * GRID + linesX[Math.min(spots - 1, tx * per + per / 2)]];
+      grassy[tz * across + tx] = most > SHORTEST * 255 * 255 ? 1 : 0;
+      middles[tz * across + tx] = (low + high) / 2;
+      // A little over, for the blades and for the ground between the points looked at.
+      radii[tz * across + tx] = Math.hypot(TILE * 0.71, (high - low) / 2 + 1);
     }
   }
 
   const reach = Math.ceil(FAR / TILE) + 1;
   const capacity = (reach * 2 + 1) ** 2;
-  const lods = [tileGeometry(blades, true, keep), tileGeometry(blades.slice(0, keep), false, keep)].map(geometry => {
+  const lods = [
+    tileGeometry(blades, true, keep),
+    tileGeometry(blades.slice(0, keep), false, keep),
+    tileGeometry(sow(FINE), true, 0, true),
+  ].map(geometry => {
     const tiles = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
     tiles.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('tile', tiles);
@@ -306,11 +324,21 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
   const frustum = new THREE.Frustum();
   const viewProjection = new THREE.Matrix4();
   const sphere = new THREE.Sphere();
-  const counts = [0, 0];
+  const counts = [0, 0, 0];
   const arrays = lods.map(mesh => mesh.geometry.attributes.tile.array);
   // The tufts are in no order, so drawing the first of them thins the grass evenly (see setGrassShare).
   const whole = lods.map(mesh => mesh.geometry.index.count);
   let drawn = 0;
+  let changed = false;
+  /** Adds the tile at (x0, z0) to those drawn with the tufts of `lods[lod]`. */
+  const draw = (lod, x0, z0) => {
+    const n = counts[lod]++;
+    const array = arrays[lod];
+    if (array[n * 2] === x0 && array[n * 2 + 1] === z0) return;
+    array[n * 2] = x0;
+    array[n * 2 + 1] = z0;
+    changed = true;
+  };
 
   return {
     group,
@@ -358,8 +386,8 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
       const eye = camera.position;
       const cx = Math.floor((eye.x - area.x0) / TILE);
       const cz = Math.floor((eye.z - area.z0) / TILE);
-      counts[0] = counts[1] = 0;
-      let changed = false;
+      counts.fill(0);
+      changed = false;
       for (let tz = Math.max(0, cz - reach); tz <= Math.min(across - 1, cz + reach); tz++) {
         for (let tx = Math.max(0, cx - reach); tx <= Math.min(across - 1, cx + reach); tx++) {
           if (!grassy[tz * across + tx]) continue;
@@ -370,22 +398,16 @@ export function createGrass({ ground, colors, clear, clearBytes, area }) {
           const distance = Math.sqrt(dx * dx + dz * dz);
           if (distance > FAR) continue;
           sphere.center.set(x0 + TILE / 2, middles[tz * across + tx], z0 + TILE / 2);
-          sphere.radius = TILE * 0.71 + 4;
+          sphere.radius = radii[tz * across + tx];
           if (!frustum.intersectsSphere(sphere)) continue;
-          const lod = distance < NEAR ? 0 : 1;
-          const n = counts[lod]++;
-          const array = arrays[lod];
-          if (array[n * 2] !== x0 || array[n * 2 + 1] !== z0) {
-            array[n * 2] = x0;
-            array[n * 2 + 1] = z0;
-            changed = true;
-          }
+          draw(distance < NEAR ? 0 : 1, x0, z0);
+          if (distance < CLOSE) draw(2, x0, z0);
         }
       }
       if (drawn !== share) {
         drawn = share;
         // The near tiles lose the tufts that only they have first, so the far ones keep theirs.
-        const kept = [Math.max(SHARES[share], FAR_SHARE), Math.min(1, SHARES[share] / FAR_SHARE)];
+        const kept = [Math.max(SHARES[share], FAR_SHARE), Math.min(1, SHARES[share] / FAR_SHARE), share ? 0 : 1];
         lods.forEach((mesh, lod) => mesh.geometry.setDrawRange(0, Math.round((whole[lod] * kept[lod]) / 6) * 6));
       }
       lods.forEach((mesh, lod) => {

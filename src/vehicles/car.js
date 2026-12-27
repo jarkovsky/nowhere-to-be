@@ -1482,7 +1482,7 @@ const VEHICLE_BUILDERS = {
   },
 
   expedition(painted, trim, cargo) {
-    // An expedition truck on a 1960s Unimog 406: a short rounded bonnet and a narrow upright cab
+    // An expedition truck of the 1960s: a short rounded bonnet and a narrow upright cab
     // with a flat windscreen on portal axles, which lift the axles well clear of the ground, and
     // a cream habitation box behind the cab. The cab takes the paint; the box stays cream.
     const flat = new PartsBuilder();

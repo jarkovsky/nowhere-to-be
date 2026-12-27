@@ -315,7 +315,8 @@ export function foliageMaterial(kind, range = 0, crop = null) {
         `#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\n${FOLIAGE_AT}\nvarying float vFoliageHeight;`,
       )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FOLIAGE_DETAIL}`)
-      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${LEAF_BACKS}`);
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${LEAF_BACKS}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LEAF_GLOW}`);
   };
   return material;
 }
@@ -402,6 +403,20 @@ const LEAF_BACKS = /* glsl */ `
     faceDirection = 1.0;
   #endif
 `;
+
+/**
+ * The sun shines through leaves: a crown's far side is no dark lump but glows in the leaves' own
+ * colour, deeper than on its sunny side. What has little colour (bark, snow) lets nothing through.
+ */
+const LEAF_GLOW = /* glsl */ `
+  #if defined( SWAY_TREES ) && NUM_DIR_LIGHTS > 0
+    float brightest = max( max( diffuseColor.r, diffuseColor.g ), max( diffuseColor.b, 0.001 ) );
+    vec3 leafHue = diffuseColor.rgb / brightest;
+    float leafy = smoothstep( 0.45, 0.8, 1.0 - min( leafHue.r, min( leafHue.g, leafHue.b ) ) );
+    float behind = saturate( 0.3 - 0.7 * dot( normal, directionalLights[ 0 ].direction ) );
+    reflectedLight.directDiffuse += directionalLights[ 0 ].color * BRDF_Lambert( diffuseColor.rgb * leafHue ) * leafy * behind * GLOW;
+  #endif
+`.replace('GLOW', '0.75');
 
 const FOLIAGE_DETAIL = /* glsl */ `
   #ifdef SWAY_TREES

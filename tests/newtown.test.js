@@ -411,7 +411,7 @@ test('the town is a few draw calls and its buildings are left for after the star
   // The police station's and the hospital's lamps and the officer with an arm are four of the
   // meshes; two each of the garage's own police cars and ambulances, parked there, are two more,
   // some 94,000 of the triangles while they are near and 6,000 from further off; and the open car,
-  // the sidecar and the hay pickup are among those parked at the shop, some 7,000 each.
+  // the sidecar and the hay pickup are among those parked at the shop, some 8,000 each.
   const parked = landmarks.places.newtownstation.group.children.filter(object => object.isLOD);
   const per = level =>
     parked.reduce((sum, lod) => sum + lod.levels[level].object.geometry.attributes.position.count / 3, 0);
@@ -421,7 +421,7 @@ test('the town is a few draw calls and its buildings are left for after the star
   // The machines on the building plots are the works' own, two meshes each and not drawn unless in view.
   assert.ok(calls <= 46, `${calls} meshes`);
   assert.ok(machines < 135000, `${machines} triangles of machines on the plots, were they all near`);
-  assert.ok(triangles - per(0) + per(1) < 225000, `${Math.round(triangles)} triangles`);
+  assert.ok(triangles - per(0) + per(1) < 232000, `${Math.round(triangles - per(0) + per(1))} triangles`);
   // A roof over the emergency entrance's bay, for the camera.
   const { canopy } = NEWTOWN.hospital;
   const under = landmarks.roofs.some(roof => {

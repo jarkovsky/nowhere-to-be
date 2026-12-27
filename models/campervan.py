@@ -1,5 +1,5 @@
-# The camper van of the traffic: the sixties camper in teal and cream with its pop-top down,
-# without the small details of the one in the garage.
+# The camper van of the traffic: the garage's camper of the sixties in teal and cream, its lifting
+# roof shut, with plain bumpers and without the small details.
 # Blender -b --factory-startup -P models/campervan.py
 import os
 import sys
@@ -8,11 +8,14 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit.vehicle import *  # noqa: E402,F403
-from kit.vehicle.emergency import camper  # noqa: E402
+from kit.vehicle.vans import one_box, raised_roof  # noqa: E402
+
+TEAL, CREAM = '#4f9490', '#efe6cc'
 
 
 def build(m):
-    camper(m, colour='#5c9a96', cream='#efe6cc', lid='#e2d7b8', axles=(1.525, -1.525), radius=0.46, rim=0.265, nose=2.28, tail=-2.26, top=2.75, fine=False)
+    one_box(m, TEAL, CREAM, fine=False)
+    raised_roof(m, CREAM, up=False)
 
 
 make('traffic', build, __file__, paintable=False)

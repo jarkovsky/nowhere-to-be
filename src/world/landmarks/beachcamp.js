@@ -169,10 +169,10 @@ function camper(parts, obstacles, spot) {
     }
   }
   // The awning, on the side to the fire (+X).
-  parts.box(1.9, 0.05, 2.6, '#e8dcc0', at(1.95, 2.42, 0.4, { rz: -0.13 }));
-  for (const lz of [-0.8, 1.6]) parts.box(0.06, 2.3, 0.06, CREAM, at(2.8, 1.12, lz));
-  parts.box(0.56, 2.5, 0.08, OCHRE, at(1.2, 1.25, -1.75, { rz: 0.12, ry: spot.rotation + Math.PI / 2 }));
-  parts.box(0.1, 2.5, 0.09, CREAM, at(1.21, 1.25, -1.75, { rz: 0.12, ry: spot.rotation + Math.PI / 2 }));
+  parts.box(2.15, 0.05, 2.6, '#e8dcc0', at(1.67, 1.866, 0.4, { rz: -0.05 }));
+  for (const lz of [-0.8, 1.6]) parts.box(0.06, 2.1, 0.06, CREAM, at(2.65, 0.75, lz));
+  parts.box(0.56, 2.5, 0.08, OCHRE, at(0.99, 1.25, -1.45, { rz: 0.12, ry: spot.rotation + Math.PI / 2 }));
+  parts.box(0.1, 2.5, 0.09, CREAM, at(1, 1.25, -1.45, { rz: 0.12, ry: spot.rotation + Math.PI / 2 }));
   // Solid out to the awning's poles, so nothing drives in under it.
   const [a, b] = [local(-0.02, -1.5), local(-0.02, 1.5)];
   obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 1.2 });

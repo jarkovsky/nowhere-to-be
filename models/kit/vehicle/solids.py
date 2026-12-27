@@ -11,7 +11,7 @@ from mathutils import Matrix, Vector
 
 __all__ = [
     'ABOVE', 'FRONT', 'PALETTE', 'SIDE', 'arch', 'bar', 'bend', 'box', 'closed', 'copy', 'crisp',
-    'cut', 'ease', 'grid', 'ink', 'join', 'lathe', 'line', 'middle', 'mirrored', 'move', 'paint',
+    'cut', 'grid', 'ink', 'join', 'lathe', 'line', 'middle', 'mirrored', 'move', 'paint',
     'pipe', 'placed', 'prism', 'rounded', 'runs', 'settled', 'shape', 'shrink', 'slice_at', 'soften',
     'step', 'sweep', 'tidy', 'triangles', 'turn',
 ]
@@ -98,21 +98,6 @@ def arch(middle, axle, half, rise, power=2.6, steps=12, foot=0.0):
         )
     points.append((middle - half, foot))
     return points
-
-
-def ease(*knots):
-    """A function through (at, value) knots, level at each knot and smooth between them."""
-
-    def value(t):
-        if t <= knots[0][0]:
-            return knots[0][1]
-        for (t0, v0), (t1, v1) in zip(knots, knots[1:]):
-            if t <= t1:
-                k = (t - t0) / (t1 - t0)
-                return v0 + (v1 - v0) * k * k * (3 - 2 * k)
-        return knots[-1][1]
-
-    return value
 
 
 def line(*knots):

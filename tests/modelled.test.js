@@ -565,7 +565,9 @@ test('parked as a friend’s it is one shape lit by its own normals, and far off
     ).filter(({ r, g, b }) => Math.abs(r - FAR_GLASS.r) + Math.abs(g - FAR_GLASS.g) + Math.abs(b - FAR_GLASS.b) < 1e-4);
     // One with its windows painted on already gets no panes on top of them.
     const own = file.far.reduce((sum, node) => sum + node.triangles, 0);
-    if (hasFarPanes(file)) assert.ok(triangles(far) < own + 1350, `${id} far off is ${triangles(far)} triangles`);
+    // What it carries is drawn whole, and a digger is more than a load of logs.
+    const carried = row.bed?.load === 'digger' ? 1800 : 1350;
+    if (hasFarPanes(file)) assert.ok(triangles(far) < own + carried, `${id} far off is ${triangles(far)} triangles`);
     else assert.equal(tinted.length, file.node('glass').triangles * 3, `${id} far off has its windows in one colour`);
   }
 });

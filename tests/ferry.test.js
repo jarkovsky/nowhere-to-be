@@ -265,11 +265,11 @@ test('a car taken somewhere else while aboard is let go', () => {
 
 test('the convoy from the depot finds room on the deck round the car, the longest first in the emptiest lanes', () => {
   const sizes = {
-    lorry: { half: 1.3, front: 2.7, back: 10.7 },
-    flatbed: { half: 1.3, front: 4.3, back: 5.9 },
-    hyundai: { half: 1.06, front: 2.2, back: 2.2 },
-    mercedes: { half: 1.09, front: 2.4, back: 2.4 },
-    offroader: { half: 1.3, front: 2.2, back: 2.2 },
+    lorry: { half: 1.3, front: 3.2, back: 10.7 },
+    flatbed: { half: 1.3, front: 4.5, back: 6.1 },
+    hyundai: { half: 0.96, front: 2.2, back: 2.2 },
+    mercedes: { half: 0.91, front: 2.2, back: 2.3 },
+    offroader: { half: 1.13, front: 2, back: 2.3 },
   };
   const deckLength = 2 * HULL.halfLength;
   /** Parks them one after another round a car standing at `car`, and says where each went. */

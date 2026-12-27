@@ -2,6 +2,7 @@
 // vertex-coloured mesh, which keeps the draw-call count low.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { THICK, layPuff, puffGeometry, smokeMaterial } from './flames.js';
 import { windowGlow } from './glow.js';
 import { windowMaterial } from './windowlight.js';
 
@@ -814,14 +815,7 @@ export function gableEnds(width, depth, eave, ridge) {
  * instanced mesh; puffs swell as they rise and shrink away at the top.
  */
 export function createSmoke(scene, origin, { count = 6, rate = 0.11, rise = 8, size = 0.55 } = {}) {
-  const material = new THREE.MeshLambertMaterial({
-    color: '#e7e8e1',
-    transparent: true,
-    opacity: 0.4,
-    flatShading: true,
-    depthWrite: false,
-  });
-  const puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(size, 0), material, count);
+  const puffs = new THREE.InstancedMesh(puffGeometry(size), smokeMaterial(), count * THICK);
   // Everywhere the puffs go, so the smoke isn't drawn while the chimney is out of view.
   const drift = new THREE.Vector3(1.4, rise / 2, -0.7);
   puffs.boundingSphere = new THREE.Sphere(drift.clone().add(origin), drift.length() + size * 3);
@@ -830,11 +824,8 @@ export function createSmoke(scene, origin, { count = 6, rate = 0.11, rise = 8, s
   return {
     puffs,
     update(time) {
-      for (let i = 0; i < count; i++) {
-        const t = (time * rate + i / count) % 1;
-        dummy.position.set(origin.x + t * 2.8, origin.y + t * rise, origin.z - t * 1.4);
-        dummy.scale.setScalar((0.5 + t * 2.2) * Math.min(1, (1 - t) * 3.5));
-        dummy.updateMatrix();
+      for (let i = 0; i < puffs.count; i++) {
+        layPuff(dummy, origin, (time * rate + i / puffs.count) % 1, rise, i);
         puffs.setMatrixAt(i, dummy.matrix);
       }
       puffs.instanceMatrix.needsUpdate = true;

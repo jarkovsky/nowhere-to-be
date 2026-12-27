@@ -1,5 +1,8 @@
-# The hay pickup: a rounded old farm pickup of the late forties in faded blue, with separate
-# wings, a flat bed of boards with low plank sides, and bales of hay stacked on it.
+# The hay pickup: a rounded American farm pickup of the late forties in faded blue. Its lamps sit in
+# the noses of big separate wings, either side of five bright level bars; the bonnet is a long egg
+# between them, the cab one rounded shell with a screen in two panes; a narrow bed with a rolled
+# rail stands between domed back wings, with running boards along the sides. Bales of hay are
+# stacked on it.
 # Blender -b --factory-startup -P models/haypickup.py
 import os
 import sys
@@ -8,107 +11,93 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit.vehicle import *  # noqa: E402,F403
-from kit.vehicle.pickups import *  # noqa: E402,F403
+from kit.vehicle.pickups import bale  # noqa: E402
+from kit.vehicle.trucks import BRIGHT, blade, capped_wheels, rounded_front, rounded_wings, underneath  # noqa: E402
 
 PAINT = '#7d9cab'
-WOOD = '#9a7a52'
-PLANK = '#86683f'
 CREAM = '#efe6cc'
-BRIGHT = '#b8bcb5'
 STRAW = ('#e0c46a', '#d6b85c', '#e8cf7a')
 FRAME = '#26292b'
 
 # The wheels.
-FRONT_AXLE, REAR_AXLE, TRACK = 1.45, -1.45, 0.86
-RADIUS, TYRE, RIM = 0.44, 0.28, 0.25
-TYRES = dict(lugs=10, depth=0.016, land=0.66, shoulder=0.04)
-RIMS = dict(style='steel', colour=CREAM, windows=5)
+FRONT_AXLE, REAR_AXLE, TRACK = 1.473, -1.473, 0.800
+RADIUS, TYRE, RIM = 0.385, 0.245, 0.215
+LIFT = 0.03
 
-# The front, and the cab's heights.
-NOSE, COWL, CAB_BACK = 2.2, 0.95, -0.47
-SILL, BELT, ROOF, BOARD = 0.58, 1.42, 2.14, 0.56
-CAB_HALF = 0.9
+# The bed: where it begins and ends, half its width, its floor and its rail.
+BED_FRONT, BED_BACK, BED_HALF = -0.505, -2.480, 0.665
+FLOOR, RAIL = 0.66, 1.105 + LIFT
 
-# The bed: where it begins and ends, half its width and the top of its boards.
-BED_FRONT, BED_BACK, BED_HALF, BED = -0.52, -2.42, 0.9, 1.14
+
+def bed(m):
+    """The box: two sides with a rolled rail along the top and posts at the ends, and the tailgate."""
+    long, middle_y = BED_FRONT - BED_BACK, (BED_FRONT + BED_BACK) / 2
+    low = 0.585 + LIFT
+    if m.far:
+        m.add('painted', box((BED_HALF * 2, long, RAIL - low), (0, middle_y, (RAIL + low) / 2), PAINT))
+        return
+    m.add('painted', box((BED_HALF * 2 - 0.02, long - 0.01, 0.05), (0, middle_y, FLOOR - 0.025), PAINT))
+    m.add('painted', mirrored(box((0.03, long, RAIL - low), (BED_HALF - 0.015, middle_y, (RAIL + low) / 2), PAINT)))
+    m.add('painted', mirrored(pipe([(BED_HALF + 0.022, BED_FRONT + 0.004, RAIL), (BED_HALF + 0.022, BED_BACK - 0.020, RAIL)], 0.030, PAINT, 5)), 70)
+    for y in (BED_FRONT - 0.075, BED_BACK + 0.045):
+        m.add('painted', mirrored(box((0.030, 0.085, RAIL - low - 0.02), (BED_HALF + 0.012, y, (RAIL + low) / 2 - 0.01), PAINT)))
+    m.add('painted', box((BED_HALF * 2 - 0.056, 0.03, RAIL - low), (0, BED_FRONT - 0.016, (RAIL + low) / 2), PAINT))
+    m.add('painted', box((BED_HALF * 2 - 0.02, 0.035, RAIL - low - 0.02), (0, BED_BACK + 0.010, (RAIL + low) / 2 - 0.01), PAINT))
+    m.add('painted', box((0.86, 0.02, 0.17), (0, BED_BACK - 0.010, 0.87 + LIFT), PAINT), casts=False)
+    m.add('painted', pipe([(-BED_HALF + 0.03, BED_BACK, RAIL - 0.02), (BED_HALF - 0.03, BED_BACK, RAIL - 0.02)], 0.026, PAINT, 5), 70)
+
+
+def hay(m):
+    """The bales: what fills the bed is one block; on it, over the rails, lie six, two abreast and three deep, and one more on top."""
+    size, middle_y = (0.80, 0.63, 0.40), (BED_FRONT + BED_BACK) / 2
+    top = RAIL + 0.032
+    if m.far:
+        m.add('trim', box((1.62, 1.92, 0.40), (0, middle_y, top + 0.20), STRAW[0]))
+        m.add('trim', bale((0.1, middle_y, top + 0.60), size, STRAW[1], far=True))
+        return
+    m.add('cargo', box((BED_HALF * 2 - 0.08, BED_FRONT - BED_BACK - 0.08, top - FLOOR + 0.02), (0, middle_y, (top + FLOOR) / 2 + 0.006), STRAW[1]))
+    for i, x in enumerate((-0.41, 0.41)):
+        for k in range(3):
+            at = (x, middle_y + 0.645 - k * 0.645, top + 0.20)
+            m.add('cargo', bale(at, size, STRAW[(k + 1 + i) % 3], yaw=((k * 7 + 5 + i * 3) % 5 - 2) * 0.8))
+    m.add('cargo', bale((0.1, middle_y, top + 0.60), size, STRAW[1], yaw=7))
 
 
 def build(m):
     far = m.far
-    cab = old_front(
-        m,
-        PAINT,
-        FRONT_AXLE,
-        RADIUS,
-        TRACK + TYRE / 2,
-        NOSE,
-        COWL,
-        CAB_BACK,
-        SILL,
-        BELT,
-        ROOF,
-        BOARD,
-        CAB_HALF,
-        cowl_half=0.74,
-        bonnet=(0.68, 0.48, 1.46, 1.3, 0.68),
-        wing=(0.68, 0.47),
-        lamp=0.115,
-        rake=0.24,
-        grille=CREAM,
-        fine=False,
-    )
+    cab = rounded_front(m, PAINT, FRONT_AXLE, LIFT, flat=8.5, deep=0.034, few=(150, 115, 130))
+    rounded_wings(m, PAINT, REAR_AXLE, LIFT, BED_HALF - 0.02, few=120, flat=11.0)
+    bed(m)
+    hay(m)
 
-    # The frame, and a bright bumper at each end.
-    chassis(m, 2.12, -2.36, 0.4, 0.68, half=0.45, colour=FRAME)
-    plain_bumper(m, 2.24, 0.14, 0.55, 0.17, 0.95, BRIGHT)
-    plain_bumper(m, BED_BACK + 0.03, 0.13, 0.55, 0.17, 0.9, BRIGHT, facing=-1)
+    # The frame, the running boards with the sill over them, and a bright bumper at each end
+    # (far off the frame itself runs on to the front one).
+    underneath(m, (FRONT_AXLE, REAR_AXLE), RADIUS, TRACK, 2.23 if far else 2.0, BED_BACK + 0.02, 0.36, 0.48, plain=True)
+    m.add('trim', mirrored(box((0.250, 1.66, 0.075), (0.785, -0.110, 0.375 + LIFT), FRAME)))
+    m.add('painted', mirrored(box((0.10, 0.52, 0.15), (0.700, -0.690, 0.485 + LIFT), PAINT)))
+    for y, half, facing in ((2.235, 0.900, 1), (BED_BACK - 0.085, 0.860, -1)):
+        z = 0.480 + LIFT
+        if far:
+            m.add('trim', box((half * 2, 0.07, 0.17), (0, y + facing * 0.02, z), BRIGHT))
+        else:
+            pressed = [(-0.02, z - 0.085), (0.030, z - 0.078), (0.050, z), (0.030, z + 0.078), (-0.02, z + 0.085)]
+            m.add('trim', blade(half, y, 0.03, pressed, BRIGHT, facing=facing, bow=0.075, corner=0.06, pieces=1), 40)
 
-    # The back wings, round over the wheels under the edges of the bed.
-    outer = TRACK + TYRE / 2 + 0.045
-    m.add('painted', mirrored(pontoon(REAR_AXLE, RADIUS, 0.64, 0.6, outer, PAINT, start=8, end=172, steps=8, nose=False, fine=False, far=far)), 50)
+    # The lamps at the back stand on short arms beside the bed; round mirrors, and handles.
+    m.add('lamp.tail', mirrored(box((0.085, 0.05, 0.105), (0.770, BED_BACK - 0.050, 0.700 + LIFT), RED)))
+    if not far:
+        m.add('trim', mirrored(box((0.100, 0.07, 0.120), (0.770, BED_BACK - 0.022, 0.700 + LIFT), BRIGHT)))
+        m.add('trim', mirrored(pipe([(0.775, 0.660, 1.27 + LIFT), (0.960, 0.640, 1.300 + LIFT)], 0.010, BRIGHT, 4)), 70)
+        m.add('trim', mirrored(move(lathe([(0, 0), (0.074, 0), (0.070, 0.014), (0, 0.036)], 8, BRIGHT, axis=1), (0.965, 0.620, 1.315 + LIFT))), 50)
+        m.add('trim', mirrored(box((0.030, 0.150, 0.026), (0.826, -0.150, 1.215 + LIFT), BRIGHT)))
+    capped_wheels(m, [('f', FRONT_AXLE), ('r', REAR_AXLE)], TRACK, RADIUS, TYRE, RIM, CREAM, sides=16, grooves=1)
 
-    # The bed: boards on a frame, low plank sides held by stakes, and a board across the back.
-    length, middle_y = BED_FRONT - BED_BACK, (BED_FRONT + BED_BACK) / 2
-    m.add('trim', box((BED_HALF * 2 - 0.1, length - 0.06, 0.14), (0, middle_y, BED - 0.12), FRAME))
-    if far:
-        m.add('trim', box((BED_HALF * 2, length, 0.36), (0, middle_y, BED + 0.13), WOOD))
-    else:
-        for k in range(6):
-            m.add('trim', box((0.292, length, 0.06), ((k - 2.5) * 0.3, middle_y, BED - 0.03), WOOD if k % 2 else '#a3825a'))
-        for side in (-1, 1):
-            m.add('trim', box((0.035, length, 0.3), (side * (BED_HALF - 0.018), middle_y, BED + 0.16), PLANK))
-            for y in (BED_FRONT - 0.12, middle_y, BED_BACK + 0.12):
-                m.add('trim', box((0.05, 0.07, 0.5), (side * (BED_HALF + 0.02), y, BED + 0.1), WOOD))
-        m.add('trim', box((BED_HALF * 2 - 0.07, 0.035, 0.3), (0, BED_BACK + 0.018, BED + 0.16), PLANK))
-        m.add('trim', box((BED_HALF * 2 - 0.07, 0.035, 0.42), (0, BED_FRONT - 0.018, BED + 0.22), PLANK))
-
-    # The hay: bales two abreast and three deep in two layers, and one more on top.
-    # The far shape has them as two blocks; the lower layer, half hidden, is left plain.
-    size = (0.84, 0.6, 0.42)
-    if far:
-        m.add('trim', box((1.72, 1.84, 0.85), (0, BED_FRONT - 0.97, BED + 0.425), STRAW[0]))
-        m.add('trim', bale((0.1, middle_y, BED + 0.21 + 0.85), size, STRAW[1], far=True))
-    else:
-        for level in range(2):
-            for i, x in enumerate((-0.43, 0.43)):
-                for k in range(3):
-                    at = (x, BED_FRONT - 0.36 - k * 0.61, BED + 0.21 + level * 0.425)
-                    m.add('cargo', bale(at, size, STRAW[(k + level + i) % 3], yaw=((k * 7 + level * 5 + i * 3) % 5 - 2) * 0.8, far=not level))
-        m.add('cargo', bale((0.1, middle_y, BED + 0.21 + 0.85), size, STRAW[1], yaw=7))
-
-    # The lamps at the back, under the bed, mirrors on short arms, handles and the exhaust.
-    plain_lamp(m, 'lamp.tail', (0.74, BED_BACK + 0.03, 0.95), 0.06, -1)
-    mirror(m, (CAB_HALF - 0.05, 0.62, 1.62), 0.16, (0.12, 0.17))
-    handle(m, (CAB_HALF - 0.002, -0.2, 1.3), 0.15, BRIGHT)
-    exhaust(m, (0.45, -1.9, 0.44), (0.45, BED_BACK - 0.08, 0.44), 0.035)
-
-    fit_wheels(m, [('f', FRONT_AXLE), ('r', REAR_AXLE)], TRACK, RADIUS, TYRE, RIM, TYRES, RIMS)
-
-    m.point('plate.front', (0, 2.381, 0.635))
-    m.point('plate.rear', (0, BED_BACK - 0.101, 0.635), (0, 0, 180))
-    m.point('lamp.beam', (0, cab['lamp'][1] + 0.05, cab['lamp'][2]))
-    m.point('seat', (-0.4, 0.15, 1.2))
-    m.point('bed.middle', (0, middle_y, BED))
+    # The plates lie on the bumpers' flat faces.
+    m.point('plate.front', (0, 2.284, 0.480 + LIFT))
+    m.point('plate.rear', (0, BED_BACK - 0.134, 0.480 + LIFT), (0, 0, 180))
+    m.point('lamp.beam', (0, cab['lamp'][1] + 0.02, cab['lamp'][2]))
+    m.point('seat', (-0.36, 0.12, 1.24))
+    m.point('bed.middle', (0, (BED_FRONT + BED_BACK) / 2, FLOOR))
 
 
 make('traffic', build, __file__, paintable=False)
