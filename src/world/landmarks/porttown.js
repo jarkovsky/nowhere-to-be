@@ -1,6 +1,6 @@
 // The port town and the fish quay (see HARBOUR.town, HARBOUR.fish and HARBOUR.lighthouse in
 // layout.js): the lighthouse on the breakwater's head, red and white, its lamp turning at night
-// with a soft beam; three trawlers tied up along the fish quay and a tug off the end of it, rocking
+// with a soft beam, and its keeper's house; three trawlers tied up along the fish quay and a tug off the end of it, rocking
 // gently, with nets and floats on deck; the fish market with boxes stacked by its wall; the
 // warehouses and sheds; the harbour office with its tower; and the houses and the church up the
 // slope, their windows lit at night.
@@ -10,6 +10,8 @@ import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, gableEnds, gableRoof, vertexColorMaterial } from '../build.js';
+import { fileOf } from '../../vehicles/modelled.js';
+import { drawCraft, lightsOf, pointOf } from './craft.js';
 import { gullFlock } from './fields.js';
 import { HULL_RED, ROPE, WHITE, bollard, clearOfRoads, hall, hull, inFrame, rope } from './port.js';
 
@@ -18,8 +20,34 @@ const STEEL = '#5b6266';
 const ROOFS = ['#6b3a32', '#4c5357', '#5a4434', '#3f4a52'];
 const WALLS = ['#a8473a', '#d8c27a', '#e6e0d2', '#6f8fa6', '#8a5a3e', '#c9b79a', '#7e9a7a'];
 
-/** The lighthouse on the round head at the breakwater's end: a tower in red and white bands, a gallery, the lantern and its cap. */
-function lighthouse(parts, lit) {
+/** Further from the camera than this, in metres, the lighthouse and the boats are drawn plainer. */
+const LIGHT_FAR = 170;
+const BOAT_FAR = 110;
+/**
+ * The keeper's house beside the lighthouse, as models/lighthouse.py has it: how far it stands from the middle of
+ * the tower (to the west, and back towards the road), how far it is turned to face the middle of the pier head, and half its size.
+ */
+const KEEPER = { west: 6.17, back: 2.25, turn: THREE.MathUtils.degToRad(46.5), halfX: 2.6, halfZ: 2.05, tall: 4.6 };
+
+/** The lighthouse and its keeper's house on the round head at the breakwater's end, solid. Answers how high its lamp is. */
+function lighthouse(group, parts, lit, obstacles) {
+  const { x, z } = HARBOUR.lighthouse;
+  obstacles.push({ x, z, radius: 3.4 });
+  const found = fileOf('lighthouse');
+  if (!found) return lighthouseInCode(parts, lit);
+  const tower = drawCraft(found, { far: LIGHT_FAR });
+  // Its door looks back along the breakwater.
+  tower.position.set(x, HARBOUR.mole.level, z);
+  tower.rotation.y = Math.PI;
+  group.add(tower);
+  lightsOf(found, tower, lit);
+  const { west, back, turn, halfX, halfZ, tall } = KEEPER;
+  obstacles.push({ x: x - west, z: z + back, halfX, halfZ, rotation: turn, radius: 0.1, tall });
+  return pointOf(found, tower, 'lamp').y;
+}
+
+/** The lighthouse in code, for want of the model: a tower in red and white bands, a gallery, the lantern and its cap. */
+function lighthouseInCode(parts, lit) {
   const { x, z } = HARBOUR.lighthouse;
   const y = HARBOUR.mole.level;
   parts.add(new THREE.CylinderGeometry(3.3, 3.5, 1.2, 12), '#a9a69c', { x, y: y + 0.6, z });
@@ -46,8 +74,21 @@ function lighthouse(parts, lit) {
   return top + 1.4;
 }
 
-/** A trawler or a tug, built round its own middle at the waterline with +Z its bow, as a mesh of its own so it can rock. */
-function boat({ length, beam }, kind, color) {
+/**
+ * A trawler or a tug at its berth, its middle at the waterline and +Z its bow, as an object of its own so it can rock.
+ * As a model a trawler takes `color`; the tug has its own.
+ */
+function boat(berth, kind, color) {
+  const found = fileOf(kind);
+  if (!found) return { mesh: boatInCode(berth, kind, color) };
+  const craft = drawCraft(found, { paint: ({ name }) => (/painted/.test(name) ? color : null), far: BOAT_FAR });
+  craft.rotation.y = Math.PI;
+  const mesh = new THREE.Group().add(craft);
+  return { mesh, line: end => pointOf(found, craft, end > 0 ? 'moor.bow' : 'moor.stern') };
+}
+
+/** The same in code, for want of the model. */
+function boatInCode({ length, beam }, kind, color) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   const frame = inFrame(parts, 0, 0, 0, 0);
   const tug = kind === 'tug';
@@ -285,8 +326,7 @@ export function* portTownSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   const lit = new PartsBuilder();
   const random = createRandom(4471);
-  const lampY = lighthouse(parts, lit);
-  obstacles.push({ x: HARBOUR.lighthouse.x, z: HARBOUR.lighthouse.z, radius: 3.4 });
+  const lampY = lighthouse(group, parts, lit, obstacles);
   fishMarket(parts, lit, obstacles);
   yield 'market';
   for (const spot of [...HARBOUR.town.warehouses, ...HARBOUR.town.sheds]) {
@@ -308,12 +348,16 @@ export function* portTownSlices(group, obstacles) {
   }
   // The trawlers' and the tug's lines to the bollards along the quay.
   const boats = [];
-  const colors = ['#3f6688', '#5c7a52', '#a5382b'];
+  const colors = ['#4577a3', '#6b9160', '#b8473a'];
   for (const [k, berth] of HARBOUR.fish.berths.entries()) {
-    boats.push({ berth, mesh: boat(berth, 'trawler', colors[k % 3]), phase: k * 1.7 });
+    boats.push({ berth, ...boat(berth, 'trawler', colors[k % 3]), phase: k * 1.7 });
     yield 'boats';
   }
-  for (const tug of HARBOUR.fish.tugs) boats.push({ berth: tug, mesh: boat(tug, 'tug', '#2f3a44'), phase: 0.9 });
+  for (const tug of HARBOUR.fish.tugs) {
+    // It lies with its stern to the end of the quay, clear of the wall and of the breakwater's rocks.
+    const berth = { ...tug, x: Math.max(tug.x, HARBOUR.front + tug.length / 2 + 1.6), z: tug.z - 1 };
+    boats.push({ berth, ...boat(berth, 'tug', '#2f3a44'), phase: 0.9 });
+  }
   for (const { berth, mesh } of boats) {
     mesh.position.set(berth.x, SEA.level, berth.z);
     mesh.rotation.y = berth.rotation;
@@ -321,10 +365,16 @@ export function* portTownSlices(group, obstacles) {
   }
   yield 'boats';
   const posts = [];
-  for (const { berth } of boats.slice(0, HARBOUR.fish.berths.length)) {
+  for (const { berth, mesh, line } of boats.slice(0, HARBOUR.fish.berths.length)) {
     for (const end of [-1, 1]) {
       const at = { x: berth.x - berth.beam / 2 + 0.4, y: SEA.level + 2.4, z: berth.z + end * (berth.length / 2 - 2) };
       const post = { x: HARBOUR.fishFront - 1.05, z: at.z + end * 4 };
+      // A model says itself where its lines come out: on the side that lies to the quay.
+      if (line) {
+        mesh.updateMatrix();
+        const eye = line(end).applyMatrix4(mesh.matrix);
+        Object.assign(at, { x: eye.x, y: eye.y, z: eye.z });
+      }
       bollard(parts, obstacles, post.x, post.z);
       posts.push(post);
       // Over the rail along the quay's edge, a little in from it, and down to the boat.
@@ -332,6 +382,18 @@ export function* portTownSlices(group, obstacles) {
       over.z = post.z + ((at.z - post.z) * (over.x - post.x)) / (at.x - post.x);
       parts.beam({ ...post, y: SEA.quay + 0.6 }, over, 0.12, ROPE);
       rope(parts, over, at);
+    }
+  }
+  // The tug's, from either side of its stern over the quay's edge to one bollard.
+  for (const { berth, mesh } of boats.slice(HARBOUR.fish.berths.length)) {
+    mesh.updateMatrix();
+    const post = { x: HARBOUR.front - 1.05, z: berth.z + 0.6 };
+    bollard(parts, obstacles, post.x, post.z);
+    for (const side of [-1, 1]) {
+      const at = new THREE.Vector3(side * 3.3, 2.15, 0.2 - berth.length / 2).applyMatrix4(mesh.matrix);
+      const over = { x: HARBOUR.front - 0.4, y: SEA.quay + 0.6, z: post.z + (at.z - post.z) * 0.2 };
+      parts.beam({ ...post, y: SEA.quay + 0.6 }, over, 0.12, ROPE);
+      parts.beam(over, at, 0.12, ROPE);
     }
   }
   yield 'ropes';

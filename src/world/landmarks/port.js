@@ -12,18 +12,19 @@ import { createRandom, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { PartsBuilder, gableEnds, gableRoof } from '../build.js';
+import { fileOf } from '../../vehicles/modelled.js';
+import { BOX, CONTAINERS, container, containerBlock, containerGeometry, hideInner } from './containers.js';
+import { drawCraft, lightsOf, pointOf } from './craft.js';
+import { raise } from './raised.js';
 
 export const HULL_DARK = '#2f3a44';
 export const HULL_RED = '#8e3b32';
 export const WHITE = '#e9e5da';
 export const CRANE = '#c8952f';
-export const CONTAINERS = ['#9a4a3c', '#3f6688', '#5c7a52', '#b08a4a', '#7b8288', '#8a5a3e', '#4e5f73', '#a5643f'];
 const STEEL = '#5b6266';
 const DECK = '#6f6a5e';
 export const ROPE = '#d8cfb4';
 const GLASS = '#3c4a52';
-/** A container's width, height and length. */
-export const BOX = { width: 2.44, height: 2.6, length: 12.2 };
 
 const turn = new THREE.Quaternion();
 const spin = new THREE.Euler();
@@ -202,11 +203,35 @@ const LANDING_X = (SEA_RAIL + LAND_RAIL) / 2 + 2;
 /** Which container on the ship each working crane lifts: across the bay, and the tier it sits on. */
 const SLOT = { across: 3, tier: 3 };
 
-/** The container ship: hull, bridge house and funnel at the stern, containers on deck, lines to the quay. */
-function* containerShip(parts, boxes, lit, lines) {
-  const { x, z, rotation, length, beam, draught, freeboard } = SHIP;
-  const frame = inFrame(parts, x, SEA.level, z, rotation);
-  const deckY = freeboard;
+/** The colour of the container ship's hull and of the bulk carrier's. */
+const SHIP_BLUE = '#41689c';
+const CARRIER_GREEN = '#4c6b55';
+/** Further from the camera than this, in metres, a ship, a crane and a block of containers on deck are drawn plainer. */
+const SHIP_FAR = 220;
+const CRANE_FAR = 160;
+const BLOCK_FAR = 60;
+
+/**
+ * One of the big ships as the model `found` (see models/boxship.py): its bow towards +Z of a frame at (x, z) turned
+ * by `rotation`, its hull painted `color`, and `size` as [across, up, along] times as large as the file has it.
+ */
+function bigShip(group, lit, found, { x, z, rotation, color, size = [1, 1, 1], leave }) {
+  const ship = drawCraft(found, {
+    paint: ({ name }) => (/painted|rib/.test(name) ? color : null),
+    leave,
+    far: SHIP_FAR,
+  });
+  ship.position.set(x, SEA.level, z);
+  ship.rotation.y = rotation + Math.PI;
+  ship.scale.set(...size);
+  group.add(ship);
+  lightsOf(found, ship, lit);
+  return ship;
+}
+
+/** The hull, bridge house and funnel of the container ship in code, for want of the model. */
+function* shipInCode(frame, glow) {
+  const { length, beam, draught, freeboard: deckY } = SHIP;
   hull(
     frame,
     [
@@ -221,55 +246,97 @@ function* containerShip(parts, boxes, lit, lines) {
   yield 'hull';
   // The bridge house and funnel near the stern.
   const houseZ = -length / 2 + 14;
-  const top = bridgeHouse(frame, inFrame(lit, x, SEA.level, z, rotation), {
-    z: houseZ,
-    y: deckY,
-    width: 20,
-    depth: 10,
-    decks: 5,
-  });
+  const top = bridgeHouse(frame, glow, { z: houseZ, y: deckY, width: 20, depth: 10, decks: 5 });
   funnel(frame, { z: houseZ - 9, y: deckY, height: top - deckY + 3 });
   // A rail round the deck's edge and a mast at the bow.
   frame.box(0.6, 4, 0.6, STEEL, { y: deckY + 2, z: length / 2 - 4 });
   frame.box(beam - 6, 1.2, 3, '#e8e3d6', { y: deckY + 0.6, z: length / 2 - 8 });
+  // The lashing bridges between the bays.
+  for (const bz of BAYS) frame.box(beam - 2, 2.2, 0.6, STEEL, { y: deckY + 1.1, z: bz - BOX.length / 2 - 0.3 });
   yield 'house';
-  // The containers: ten across in each bay, two to six high, lashing bridges between the bays.
+}
+
+/** The container ship: hull, bridge house and funnel at the stern, containers on deck, lines to the quay. */
+function* containerShip(group, parts, lit, lines) {
+  const { x, z, rotation, length, beam, freeboard: deckY } = SHIP;
+  const frame = inFrame(parts, x, SEA.level, z, rotation);
+  const found = fileOf('boxship');
+  const ship = found && bigShip(group, lit, found, { x, z, rotation, color: SHIP_BLUE });
+  if (!found) yield* shipInCode(frame, inFrame(lit, x, SEA.level, z, rotation));
+  // The containers: ten across in each bay, two to six high.
   const random = createRandom(5150);
   const across = 10;
-  for (const [b, bz] of BAYS.entries()) {
+  const boxes = BAYS.map((bz, b) => {
     const working = CRANES.find(crane => crane.working && crane.bay === b);
-    frame.box(beam - 2, 2.2, 0.6, STEEL, { y: deckY + 1.1, z: bz - BOX.length / 2 - 0.3 });
+    const bay = [];
     for (let i = 0; i < across; i++) {
       const tiers = working ? (i === SLOT.across ? SLOT.tier : 3 + (i % 2)) : 2 + Math.floor(random() * 5);
       for (let t = 0; t < tiers; t++) {
         const color = CONTAINERS[Math.floor(random() * CONTAINERS.length)];
-        inFrame(boxes, x, SEA.level, z, rotation).box(BOX.width - 0.06, BOX.height - 0.05, BOX.length, color, {
-          x: (i - (across - 1) / 2) * BOX.width,
-          y: deckY + 0.4 + BOX.height * (t + 0.5),
-          z: bz,
+        // The foremost bay is two narrower, for there the hull draws in to the bow.
+        if (b === BAYS.length - 1 && (i === 0 || i === across - 1)) continue;
+        // The ship's frame is turned half round: its own x and z run backwards in the world.
+        bay.push({
+          x: x - (i - (across - 1) / 2) * BOX.width,
+          y: SEA.level + deckY + 0.4 + BOX.height * (t + 0.5),
+          z: z - bz,
+          color,
+          doors: i % 2 ? 1 : -1,
+          key: [-i, -b, t],
         });
       }
     }
-    if (b % 3 === 2) yield 'containers';
+    return bay;
+  });
+  // Two bays to a block, so that those further along the ship are drawn plainer.
+  hideInner(boxes.flat(), box => box.key);
+  for (let b = 0; b < BAYS.length; b += 2) {
+    group.add(containerBlock([...boxes[b], ...boxes[b + 1]], BLOCK_FAR));
+    yield 'containers';
   }
   // A gangway down to the quay amidships, and the pilot ladder on the side to the sea. The ship's
   // frame is turned half round, so the quay lies along its own +x.
   const quaySide = beam / 2;
-  gangway(parts, frame, quaySide, deckY, -30);
-  pilotLadder(frame, -quaySide, deckY, 6);
+  const edge = found ? pointOf(found, ship, 'gangway').y - SEA.level + 0.2 : deckY;
+  gangway(parts, frame, quaySide, edge, -30);
+  pilotLadder(frame, -quaySide, edge, 6);
   // Lines from the bow and stern, and two springs, to bollards along the quay.
-  for (const lz of [length / 2 - 6, length / 2 - 34, -length / 2 + 30, -length / 2 + 5]) {
+  for (const [k, lz] of [length / 2 - 6, length / 2 - 34, -length / 2 + 30, -length / 2 + 5].entries()) {
     const out = lz > 0 ? 14 : -10;
-    lines.push({ z: shipZ(lz + out), to: frame.world(quaySide - 0.8, deckY - 0.4, lz) });
+    const to = found ? pointOf(found, ship, MOORINGS[k]) : frame.world(quaySide - 0.8, deckY - 0.4, lz);
+    lines.push({ z: shipZ(lz + out), to });
   }
 }
+
+/** Where the lines leave a big ship, from the bow aft: the names of the points in its file. */
+const MOORINGS = ['moor.a', 'moor.b', 'moor.c', 'moor.d'];
 
 /** A gangway from the deck down to the coping at the quay's edge, `side` the hull's side to the quay in the ship's frame. */
 function gangway(parts, frame, side, deckY, lz) {
   const out = Math.sign(side);
   const foot = frame.world(side + out * 4.5, SEA.quay - SEA.level + 0.25, lz);
   const head = frame.world(side - out * 0.6, deckY - 0.2, lz + 6);
-  parts.beam(foot, head, 1.2, '#8b8f8e', 0.2);
+  parts.beam(foot, head, 1.1, '#8b8f8e', 0.14);
+  // The treads across it, and a handrail on posts along each side.
+  const along = head.clone().sub(foot);
+  const across = new THREE.Vector3(along.z, 0, -along.x).setLength(0.54);
+  const [rail, step] = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0.1, 0)];
+  for (let k = 1; k < 12; k++) {
+    const at = foot
+      .clone()
+      .addScaledVector(along, k / 12)
+      .add(step);
+    parts.beam(at.clone().sub(across), at.clone().add(across), 0.12, '#6d7271', 0.06);
+  }
+  for (const s of [-1, 1]) {
+    const side = across.clone().multiplyScalar(s);
+    parts.beam(foot.clone().add(side), head.clone().add(side), 0.08, WHITE, 0.26);
+    parts.beam(foot.clone().add(side).add(rail), head.clone().add(side).add(rail), 0.07, WHITE);
+    for (const t of [0.02, 0.34, 0.66, 0.98]) {
+      const post = foot.clone().addScaledVector(along, t).add(side);
+      parts.beam(post, post.clone().add(rail), 0.06, WHITE);
+    }
+  }
 }
 
 /** A rope ladder hanging down the hull's side at `side` (in the ship's frame), for the pilot. */
@@ -280,11 +347,8 @@ function pilotLadder(frame, side, deckY, lz) {
   frame.box(0.05, 9, 0.05, ROPE, { x, y: deckY - 4.8, z: lz + 0.4 });
 }
 
-/** The bulk carrier at the southern berth: a long hull with seven hatches, deck cranes and its bridge at the stern. */
-function bulkCarrier(parts, lit, lines) {
-  const berth = HARBOUR.berths[1];
-  const [length, beam, draught, freeboard] = [132, 24, 9, 6.5];
-  const frame = inFrame(parts, berth.x, SEA.level, berth.z, 0);
+/** The hull, bridge house and funnel of the bulk carrier in code, for want of the model. */
+function carrierInCode(frame, glow, { length, beam, draught, freeboard }) {
   hull(
     frame,
     [
@@ -296,45 +360,126 @@ function bulkCarrier(parts, lit, lines) {
     [HULL_RED, HULL_RED, '#3b4f3e'],
     '#7d4f3e',
   );
+  const houseZ = -length / 2 + 12;
+  const top = bridgeHouse(frame, glow, { z: houseZ, y: freeboard, width: 18, depth: 9, decks: 4 });
+  funnel(frame, { z: houseZ - 8, y: freeboard, height: top - freeboard + 2.5, band: '#3f6688' });
+  frame.box(0.6, 6, 0.6, STEEL, { y: freeboard + 3, z: length / 2 - 4 });
+}
+
+/** The bulk carrier at the southern berth: a long hull with seven hatches, deck cranes and its bridge at the stern. */
+function bulkCarrier(group, parts, lit, lines) {
+  const berth = HARBOUR.berths[1];
+  const [length, beam, draught, freeboard] = [132, 24, 9, 6.5];
+  const frame = inFrame(parts, berth.x, SEA.level, berth.z, 0);
+  const found = fileOf('boxship');
+  // A shorter, lower sister of the container ship, without what that has on deck for its boxes.
+  const ship =
+    found &&
+    bigShip(group, lit, found, {
+      ...berth,
+      rotation: 0,
+      color: CARRIER_GREEN,
+      size: [beam / SHIP.beam, 0.86, length / SHIP.length],
+      leave: ({ name }) => name.startsWith('boxes'),
+    });
+  if (!found) carrierInCode(frame, inFrame(lit, berth.x, SEA.level, berth.z, 0), { length, beam, draught, freeboard });
   // The hatches, each a raised coaming with a cover across it.
   for (let k = 0; k < 7; k++) {
     const hz = -length / 2 + 32 + k * 13;
-    frame.box(beam - 7, 1.6, 9.6, '#7d4f3e', { y: freeboard + 0.8, z: hz });
-    frame.box(beam - 7.6, 0.6, 9.2, '#4f6a55', { y: freeboard + 1.9, z: hz, rz: 0 });
-    frame.box(0.3, 0.7, 9.2, '#3f5545', { y: freeboard + 2.1, z: hz });
-    // A deck crane between every other pair of hatches.
-    if (k % 2 === 0 && k < 6) {
-      const cz = hz + 6.5;
-      frame.box(2, 9, 2, '#d8d3c6', { x: 0, y: freeboard + 4.5, z: cz });
-      frame.box(2.8, 2.4, 3.2, '#d8d3c6', { x: 0, y: freeboard + 10, z: cz });
-      frame.beam({ x: 0.8, y: freeboard + 10, z: cz }, { x: 3, y: freeboard + 20, z: cz + 12 }, 0.6, CRANE, 0.8);
-      frame.beam({ x: -0.8, y: freeboard + 10, z: cz }, { x: 3, y: freeboard + 20, z: cz + 12 }, 0.6, CRANE, 0.8);
+    frame.box(beam - 7, 2.4, 9.6, '#7d4f3e', { y: freeboard + 0.4, z: hz });
+    // Two leaves that meet over the middle, a little proud of the coaming, with ribs across them.
+    for (const side of [-1, 1]) {
+      frame.box((beam - 6.8) / 2 - 0.08, 0.55, 9.9, '#5f7f68', {
+        x: (side * (beam - 6.8)) / 4,
+        y: freeboard + 1.85,
+        z: hz,
+      });
+      for (const dz of [-3, 0, 3]) {
+        frame.box((beam - 7.6) / 2, 0.16, 0.3, '#4f6a55', {
+          x: (side * (beam - 7)) / 4,
+          y: freeboard + 2.18,
+          z: hz + dz,
+        });
+      }
     }
+    // A deck crane between every other pair of hatches.
+    if (k % 2 === 0 && k < 6) deckCrane(frame, freeboard - 0.8, hz + 6.5);
   }
-  const houseZ = -length / 2 + 12;
-  const top = bridgeHouse(frame, inFrame(lit, berth.x, SEA.level, berth.z, 0), {
-    z: houseZ,
-    y: freeboard,
-    width: 18,
-    depth: 9,
-    decks: 4,
-  });
-  funnel(frame, { z: houseZ - 8, y: freeboard, height: top - freeboard + 2.5, band: '#3f6688' });
-  frame.box(0.6, 6, 0.6, STEEL, { y: freeboard + 3, z: length / 2 - 4 });
   const quaySide = -beam / 2;
-  gangway(parts, frame, quaySide, freeboard, -20);
-  for (const lz of [length / 2 - 5, length / 2 - 30, -length / 2 + 28, -length / 2 + 4]) {
+  const edge = found ? pointOf(found, ship, 'gangway').y - SEA.level + 0.2 : freeboard;
+  gangway(parts, frame, quaySide, edge, -20);
+  for (const [k, lz] of [length / 2 - 5, length / 2 - 30, -length / 2 + 28, -length / 2 + 4].entries()) {
     const out = lz > 0 ? 12 : -12;
-    lines.push({ z: berth.z + lz + out, to: frame.world(quaySide + 0.8, freeboard - 0.4, lz) });
+    const to = found ? pointOf(found, ship, MOORINGS[k], true) : frame.world(quaySide + 0.8, freeboard - 0.4, lz);
+    lines.push({ z: berth.z + lz + out, to });
+  }
+}
+
+/** A deck crane at `z` along the ship: a post with a turning house on it, a cab, and its jib laid up over the next hatch. */
+function deckCrane(frame, deck, z) {
+  const [head, tip] = [deck + 10.4, { x: 2.4, y: deck + 20.5, z: z + 12 }];
+  frame.box(2.1, 8.4, 2.1, WHITE, { y: deck + 4.2, z });
+  frame.box(3, 3, 3.4, WHITE, { y: deck + 9.7, z });
+  frame.box(1.3, 1.5, 1.3, GLASS, { x: 1.75, y: deck + 9.6, z: z + 1.3 });
+  for (const x of [-0.85, 0.85])
+    frame.beam({ x, y: deck + 9.2, z: z + 1.6 }, { ...tip, x: tip.x + x * 0.5 }, 0.45, CRANE, 0.8);
+  for (const t of [0.35, 0.7]) {
+    frame.box(1.5, 0.3, 0.3, CRANE, { x: tip.x * t, y: deck + 9.2 + (tip.y - deck - 9.2) * t, z: z + 1.6 + 10.4 * t });
+  }
+  // The ropes that hold it up, from the top of the house, and the hook's.
+  for (const x of [-0.5, 0.5])
+    frame.beam({ x, y: head + 0.7, z: z - 0.8 }, { ...tip, x: tip.x + x * 0.4 }, 0.09, '#3b3f42');
+  frame.box(1.5, 0.7, 0.7, CRANE, tip);
+  frame.box(0.09, 5, 0.09, '#3b3f42', { ...tip, y: tip.y - 2.6 });
+  frame.box(0.5, 0.9, 0.5, CRANE, { ...tip, y: tip.y - 5.4 });
+}
+
+/** How far the boom of the crane at rest is turned up, in degrees, as models/portcrane.py has its stays. */
+const RAISED = 76;
+
+/** The gantry cranes as models (see models/portcrane.py), or null: a function that makes one, its boom out or raised. */
+function craneModels(group, lit) {
+  const found = fileOf('portcrane');
+  if (!found) return null;
+  const hinge = found.node('boom').modelMatrix;
+  // The boom and what hangs from it, turned up about its hinge. The far one is in the file as it lies out.
+  const lifted = hinge
+    .clone()
+    .multiply(new THREE.Matrix4().makeRotationX(THREE.MathUtils.degToRad(RAISED)))
+    .multiply(hinge.clone().invert());
+  const poses = [true, false].map(working => ({
+    leave: ({ name }) => /^(trolley|spreader|glow\.cab)$/.test(name) || name === (working ? 'stay.up' : 'stay.down'),
+    place: ({ name, modelMatrix }) =>
+      !working && /boom/.test(name) ? lifted.clone().multiply(modelMatrix) : modelMatrix,
+    far: CRANE_FAR,
+  }));
+  const made = [null, null];
+  return ({ z, working }) => {
+    const pose = working ? 0 : 1;
+    // Cranes that stand alike share their shapes.
+    const crane = made[pose] ? made[pose].clone() : drawCraft(found, poses[pose]);
+    made[pose] = crane;
+    crane.position.set((SEA_RAIL + LAND_RAIL) / 2, SEA.quay, z);
+    crane.rotation.y = -Math.PI / 2;
+    group.add(crane);
+    lightsOf(found, crane, lit, poses[pose]);
+  };
+}
+
+/** What is solid of a gantry crane at `z`: its feet. The seaward ones reach the kerb, so no slot is left between. */
+function craneFeet(obstacles, { z }) {
+  for (const side of [-1, 1]) {
+    obstacles.push({ x: SEA_RAIL + 0.35, z: z + side * LEG, halfX: 1.55, halfZ: 3, rotation: 0, radius: 0.05 });
+    obstacles.push({ x: LAND_RAIL, z: z + side * LEG, halfX: 1.2, halfZ: 3, rotation: 0, radius: 0.05 });
   }
 }
 
 /**
- * A gantry crane's frame, standing on the rails across `z`: four legs on bogies, the portal between
+ * A gantry crane's frame in code, for want of the model, standing on the rails across `z`: four legs on bogies, the portal between
  * them, the boom along the top from over the apron out over the water (or raised, on one at rest),
  * the A-frame above the seaward legs with its stays, the machinery house and the driver's cab.
  */
-function craneFrame(parts, lit, obstacles, { z, working }) {
+function craneFrame(parts, lit, { z, working }) {
   const [sea, land] = [SEA_RAIL, LAND_RAIL];
   const base = SEA.quay;
   const portal = base + 31;
@@ -350,11 +495,6 @@ function craneFrame(parts, lit, obstacles, { z, working }) {
     parts.box(2, 2.4, LEG * 2 + 1.8, CRANE, { x, y: portal + 1.2, z });
     parts.box(1.2, 1.2, LEG * 2, CRANE, { x, y: base + 12, z });
   }
-  // The feet are solid: the seaward ones reach the kerb, so no slot is left between.
-  obstacles.push({ x: sea + 0.35, z: z - LEG, halfX: 1.55, halfZ: 3, rotation: 0, radius: 0.05 });
-  obstacles.push({ x: sea + 0.35, z: z + LEG, halfX: 1.55, halfZ: 3, rotation: 0, radius: 0.05 });
-  obstacles.push({ x: land, z: z - LEG, halfX: 1.2, halfZ: 3, rotation: 0, radius: 0.05 });
-  obstacles.push({ x: land, z: z + LEG, halfX: 1.2, halfZ: 3, rotation: 0, radius: 0.05 });
   for (const side of [-1, 1]) {
     // The portal beams across the apron from the land legs to the sea legs.
     parts.box(sea - land + 1.8, 2.4, 1.8, CRANE, { x: (sea + land) / 2, y: portal + 1.2, z: z + side * LEG });
@@ -405,12 +545,29 @@ function craneFrame(parts, lit, obstacles, { z, working }) {
   for (const x of [land + 4, sea - 4, sea + 16]) lit.box(1, 0.3, 1, '#fff3d0', { x, y: BOOM - 1.5, z });
 }
 
+/** The trolley with its cab, and the spreader, of a crane that is a model: null without one. */
+function trolleyModels() {
+  const found = fileOf('portcrane');
+  if (!found) return null;
+  return [['trolley', 'glow.cab'], ['spreader']].map(only => {
+    const parts = new PartsBuilder();
+    raise(found, { parts }, { x: 0, y: 0, z: 0, ry: Math.PI / 2 }, { only });
+    return parts.mesh();
+  });
+}
+
 /** The parts of a working crane that move: the trolley on the boom, its ropes, the spreader and the container it carries. */
 function craneMovers(group, crane) {
-  const trolley = new PartsBuilder({ bevel: 0.05 })
-    .box(5, 2.4, 6, '#d8d3c6', { y: 0 })
-    .box(5.4, 0.4, 6.4, '#4a4f52', { y: 1.3 })
-    .mesh();
+  const [trolley, spreader] = trolleyModels() ?? [
+    new PartsBuilder({ bevel: 0.05 })
+      .box(5, 2.4, 6, '#d8d3c6', { y: 0 })
+      .box(5.4, 0.4, 6.4, '#4a4f52', { y: 1.3 })
+      .mesh(),
+    new PartsBuilder({ bevel: 0.04 })
+      .box(2.6, 0.6, BOX.length, CRANE, { y: 0.3 })
+      .box(2.2, 0.9, 2.2, '#4a4f52', { y: 0.9 })
+      .mesh(),
+  ];
   const ropes = new PartsBuilder();
   for (const [dx, dz] of [
     [-1, -2.5],
@@ -421,15 +578,7 @@ function craneMovers(group, crane) {
     ropes.box(0.08, 1, 0.08, '#2e3133', { x: dx, y: -0.5, z: dz });
   }
   const rope = ropes.mesh({ castShadow: false });
-  const spreader = new PartsBuilder({ bevel: 0.04 })
-    .box(2.6, 0.6, BOX.length, CRANE, { y: 0.3 })
-    .box(2.2, 0.9, 2.2, '#4a4f52', { y: 0.9 })
-    .mesh();
-  const carried = new PartsBuilder({ bevel: 0.04 })
-    .box(BOX.width - 0.06, BOX.height - 0.05, BOX.length, CONTAINERS[crane.bay % CONTAINERS.length], {
-      y: -BOX.height / 2,
-    })
-    .mesh();
+  const carried = container({ x: 0, y: -BOX.height / 2, z: 0, color: CONTAINERS[crane.bay % CONTAINERS.length] });
   for (const mesh of [trolley, rope, spreader, carried]) group.add(mesh);
   return { trolley, rope, spreader, carried };
 }
@@ -491,12 +640,11 @@ export const buildPort = (group, obstacles) => runToEnd(portSlices(group, obstac
  */
 export function* portSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
-  const boxes = new PartsBuilder();
   const lit = new PartsBuilder();
   const lines = [];
-  yield* containerShip(parts, boxes, lit, lines);
+  yield* containerShip(group, parts, lit, lines);
   yield 'ship';
-  bulkCarrier(parts, lit, lines);
+  bulkCarrier(group, parts, lit, lines);
   yield 'carrier';
   // The bollards the lines are made fast to, one shared by lines that come ashore close together.
   const posts = [];
@@ -510,17 +658,17 @@ export function* portSlices(group, obstacles) {
     rope(parts, { x: HARBOUR.front - 1.05, y: SEA.quay + 0.6, z }, line.to);
   }
   yield 'moorings';
+  const stand = craneModels(group, lit) ?? (crane => craneFrame(parts, lit, crane));
   for (const crane of CRANES) {
-    craneFrame(parts, lit, obstacles, crane);
+    stand(crane);
+    craneFeet(obstacles, crane);
     yield 'cranes';
   }
   // The container waiting on the apron under each working crane, which the crane's own is set down on.
   for (const crane of CRANES.filter(c => c.working)) {
-    boxes.box(BOX.width - 0.06, BOX.height - 0.05, BOX.length, CONTAINERS[(crane.bay + 3) % CONTAINERS.length], {
-      x: LANDING_X,
-      y: SEA.quay + BOX.height / 2,
-      z: crane.z,
-    });
+    const color = CONTAINERS[(crane.bay + 3) % CONTAINERS.length];
+    const waiting = { x: LANDING_X, y: SEA.quay + BOX.height / 2, z: crane.z, color, hidden: ['bottom'] };
+    parts.add(containerGeometry([waiting]), null);
     obstacles.push({
       x: LANDING_X,
       z: crane.z,
@@ -532,7 +680,6 @@ export function* portSlices(group, obstacles) {
   }
   yield 'cranes';
   group.add(parts.mesh());
-  group.add(boxes.mesh());
   yield 'meshes';
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));
@@ -549,8 +696,9 @@ export function* portSlices(group, obstacles) {
     const high = BOOM - 6;
     const bottom = high + (low - high) * at.down;
     trolley.position.set(x, BOOM + 2.4, crane.z);
-    rope.position.set(x, BOOM + 0.8, crane.z);
-    rope.scale.y = BOOM + 0.8 - (bottom + 1.2);
+    // From the sheaves of the trolley down to those of the spreader.
+    rope.position.set(x, BOOM + 1.9, crane.z);
+    rope.scale.y = BOOM + 1.9 - (bottom + 1.1);
     spreader.position.set(x, bottom, crane.z);
     if (at.carried) carried.position.set(x, bottom, crane.z);
     else if (at.onShip) carried.position.set(spots.shipX, spots.shipTop, crane.z);

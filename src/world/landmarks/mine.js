@@ -10,6 +10,7 @@ import { fileOf } from '../../vehicles/modelled.js';
 import { PartsBuilder, smoothColorMaterial } from '../build.js';
 import { framer } from './frame.js';
 import { gabledHouse } from './house.js';
+import { building } from './homes.js';
 import { drawModel } from './onemodel.js';
 
 const STONE = '#a29a86';
@@ -31,6 +32,8 @@ const GAUGE = 0.62;
 /** The tops of the rails are this high above the ground, and a cart's axles this far from its middle. */
 const RAIL_TOP = 0.165;
 const AXLE = 0.31;
+/** How high the ore in a cart's tub starts from, above the rails. */
+export const ORE_FOOT = 0.38;
 /** The portal's wall stands this far in front of the hill, and the boards a metre inside the mouth. */
 const MOUTH = -0.6;
 const BOARDS = -1.6;
@@ -175,6 +178,35 @@ function modelledCarts(found, carts) {
   });
 }
 
+/** A lone cart's nodes, as many as there are but for its ore, or its ore alone. */
+const cartNodes = (found, ore) => found.parts.filter(node => /\bload$/.test(node.name) === ore);
+
+/**
+ * Adds an ore cart from its model to `parts`, to become one mesh with whatever else is there: standing with
+ * its wheels on the rails at the place `at`, its tub painted `color`, and heaped with ore if it is `loaded`.
+ * Says whether there was a model to be had.
+ */
+export function addCart(parts, at, { color = RUST, loaded = false } = {}) {
+  const found = fileOf('orecart');
+  if (!found) return false;
+  const { x = 0, y = 0, z = 0, ry = 0 } = at;
+  const place = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+  for (const node of [...cartNodes(found, false), ...(loaded ? cartNodes(found, true) : [])]) {
+    const paint = /\bpainted\b/.test(node.name) ? color : null;
+    parts.add(node.geometry, paint, place.clone().multiply(node.modelMatrix));
+  }
+  return true;
+}
+
+/** The ore alone out of the cart's model, added to `parts` with the floor of its tub at height 0; or false. */
+export function addOre(parts) {
+  const found = fileOf('orecart');
+  if (!found) return false;
+  const down = new THREE.Matrix4().makeTranslation(0, -ORE_FOOT, 0);
+  for (const node of cartNodes(found, true)) parts.add(node.geometry, null, down.clone().multiply(node.modelMatrix));
+  return true;
+}
+
 /** Where a cart stands `z` metres along the rails: level across, and tipped as the rails run under its two axles. */
 function onRails(at, z, rotation) {
   const [behind, ahead] = [at(0, z - AXLE), at(0, z + AXLE)];
@@ -280,7 +312,15 @@ function spoilHeap(parts, obstacles) {
 /** The headframe over the shaft: a four-legged tower with a sheave wheel at its top and a rope down to a boarded collar. */
 function headframe(parts, obstacles) {
   const frame = framer(MINE.headframe);
-  const { at, local, rotation } = frame;
+  const model = building('oldmine');
+  if (model) model.add(parts, frame.at(0, 0, 0), ['tower']);
+  else headframeInCode(parts, frame);
+  obstacles.push({ ...frame.local(0, 0), halfX: 1.55, halfZ: 1.4, rotation: frame.rotation, radius: 0 });
+}
+
+/** The headframe as it is built where its model can't be had. */
+function headframeInCode(parts, frame) {
+  const { at, local } = frame;
   const y0 = frame.at(0, 0, 0).y;
   const tower = 6.4;
   const foot = [1.3, 1.1];
@@ -324,14 +364,26 @@ function headframe(parts, obstacles) {
     parts.box(1.3, 0.5, 0.22, TIMBER_DARK, at(0, 0.25, side * 0.55));
   }
   for (const k of [-0.36, -0.12, 0.12, 0.36]) parts.box(0.22, 0.08, 1.3, PLANK, at(k, 0.54, 0));
-  obstacles.push({ ...local(0, 0), halfX: 1.55, halfZ: 1.4, rotation, radius: 0 });
 }
 
 /** The shed: plank walls under a tin roof, its ribs catching the light, a door and a small window, and a pipe through the roof. */
 function shed(parts, obstacles) {
   const frame = framer(MINE.shed);
-  const { at } = frame;
+  const { at, local, rotation } = frame;
   const [width, depth, eave, ridge] = [3.0, 4.2, 2.2, 3.0];
+  const model = building('oldmine');
+  if (model) {
+    model.add(parts, at(0, 0, 0), ['hut']);
+    obstacles.push({
+      ...local(0, 0),
+      halfX: width / 2 + 0.1,
+      halfZ: depth / 2 + 0.1,
+      rotation,
+      radius: 0,
+      tall: ridge,
+    });
+    return;
+  }
   obstacles.push(
     gabledHouse(parts, frame, {
       width,

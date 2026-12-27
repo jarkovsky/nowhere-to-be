@@ -1,5 +1,5 @@
-// The foothills' water mill (FOOTHILLS.mill), by the race: a mill house of plaster and timber with a tall
-// shingled roof and a big overshot wheel on the wall towards the race. A timber flume on trestles brings
+// The foothills' water mill (FOOTHILLS.mill), by the race: a mill house with a whitewashed ground floor and dark
+// shingled walls over it under a tall roof of grey shingles, and a big overshot wheel on the wall towards the race. A timber flume on trestles brings
 // the water from a sluice in the race to the top of the wheel, a stone trough takes it off again; reeds
 // stand along the race's bank. In front of the mill a handcart with sacks stands by a low wall with a
 // cat on it, and the miller carries a sack out to the cart and goes back for the next. Where the track
@@ -8,18 +8,38 @@ import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
 import { FOOTHILLS, TRACKS } from '../layout.js';
 import { placeDrawn, terrainHeight } from '../terrain.js';
-import { PartsBuilder, gableEnds, gableRoof, localFrame, vertexColorMaterial } from '../build.js';
+import { PartsBuilder, localFrame, vertexColorMaterial } from '../build.js';
+import {
+  Faces,
+  WINDOWS,
+  addBand,
+  addBarnDoors,
+  addBattens,
+  addBench,
+  addChimney,
+  addDoor,
+  addFlowerBox,
+  addWallLamp,
+  addWindow,
+  blockGeometry,
+  gabledHouse,
+  toned,
+  wallsOf,
+} from './house.js';
 
 const { mill } = FOOTHILLS;
-const PLASTER = '#e4d6b4';
+const PLASTER = '#e6dcc3';
 const TIMBER = '#5e4231';
 const BEAM = '#6b4d38';
-const SHINGLES = '#7a5646';
+/** The shingles on its walls and on its roof, and the timber round its windows. */
+const CLADDING = '#77543f';
+const SHINGLES = '#8a857b';
+const FRAMES = { ...WINDOWS.village, frame: '#7c4c2c', surround: '#b98450', sill: '#8d5e38' };
 const STONE = ['#a49f8d', '#9a9684', '#aaa592', '#8f8b7b'];
 const WOOD = ['#8b6446', '#7f5a3f', '#946b4a'];
 
 /** The mill house: its size, and where the wheel and the flume are, in its own frame (+Z is its front, -X towards the race). */
-const HOUSE = { x: 1, width: 6.2, depth: 5.2, wall: 4.1, ridge: 8.2 };
+const HOUSE = { x: 1.25, width: 5.7, depth: 5.4, floor: 2.3, wall: 4.2, ridge: 8.1 };
 const WHEEL = { x: -2.7, z: 0.2, radius: 1.95, width: 1.1, up: 2.15 };
 const FLUME = { z: 9, race: -12.2 };
 
@@ -41,39 +61,62 @@ const at = (lx, y, lz, more = {}) => {
   return { x: p.x, y, z: p.z, ry: mill.rotation, ...more };
 };
 
-/** The wheel: a rim of boards, two rings of spokes and the buckets between, round the X axis through its own middle. */
+/**
+ * The wheel, round the X axis through its own middle: a rim of boards on either side, the drum between them with a slanting board
+ * for each bucket, two sets of spokes, and the axle that runs into the wall of the house on one side and to its
+ * bearing on the other.
+ */
 function wheelGeometry() {
-  const parts = new PartsBuilder();
   const { radius, width } = WHEEL;
-  const spokes = 12;
-  for (let k = 0; k < spokes; k++) {
-    const angle = (k / spokes) * Math.PI * 2;
-    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  const faces = new Faces();
+  const buckets = 20;
+  const inner = radius - 0.42;
+  const turn = k => (k / buckets) * Math.PI * 2;
+  const at = (x, r, k) => [x, Math.cos(turn(k)) * r, Math.sin(turn(k)) * r];
+  const out = (k, way) => [0, Math.cos(turn(k + 0.5)) * way, Math.sin(turn(k + 0.5)) * way];
+  const half = width / 2;
+  for (let k = 0; k < buckets; k++) {
+    // The boards of the rim, of a few tones, and the drum the buckets stand on.
+    const board = toned(BEAM, 0.92 + ((k * 7) % 5) * 0.05);
     for (const side of [-1, 1]) {
-      const along = side * (width / 2 - 0.05);
-      parts.beam({ x: along, y: 0, z: 0 }, { x: along, y: c * radius, z: s * radius }, 0.1, TIMBER, 0.14);
-    }
-    // A bucket: a board slanted at the rim, with a back to hold the water.
-    const rim = { y: c * (radius - 0.12), z: s * (radius - 0.12) };
-    parts.box(width - 0.1, 0.08, 0.42, WOOD[k % 3], { x: 0, y: rim.y, z: rim.z, rx: -angle - 0.5 });
-    parts.box(width - 0.1, 0.34, 0.08, '#6f5238', {
-      x: 0,
-      y: c * (radius - 0.28),
-      z: s * (radius - 0.28),
-      rx: -angle + 0.05,
-    });
-    // Rim boards.
-    const next = ((k + 1) / spokes) * Math.PI * 2;
-    for (const side of [-1, 1])
-      parts.beam(
-        { x: side * (width / 2), y: Math.cos(angle) * radius, z: Math.sin(angle) * radius },
-        { x: side * (width / 2), y: Math.cos(next) * radius, z: Math.sin(next) * radius },
-        0.12,
-        BEAM,
-        0.18,
+      const [x0, x1] = [side * half, side * (half - 0.09)];
+      faces.face(
+        [at(x0, inner, k), at(x0, radius, k), at(x0, radius, k + 1), at(x0, inner, k + 1)],
+        [side, 0, 0],
+        board,
       );
+      faces.face(
+        [at(x1, inner, k), at(x1, radius, k), at(x1, radius, k + 1), at(x1, inner, k + 1)],
+        [-side, 0, 0],
+        board,
+      );
+      faces.face(
+        [at(x0, radius, k), at(x1, radius, k), at(x1, radius, k + 1), at(x0, radius, k + 1)],
+        out(k, 1),
+        WOOD[k % 3],
+      );
+      faces.face([at(x0, inner, k), at(x1, inner, k), at(x1, inner, k + 1), at(x0, inner, k + 1)], out(k, -1), board);
+    }
+    const drum = [at(-half, inner, k), at(half, inner, k), at(half, inner, k + 1), at(-half, inner, k + 1)];
+    faces.face(drum, out(k, 1), '#4c3a2c').face(drum, out(k, -1), '#5e4937');
+    // A bucket's board, from the drum out to the rim and forward: both of its sides show.
+    const [x0, x1] = [-half + 0.09, half - 0.09];
+    const leaf = [at(x0, inner, k), at(x1, inner, k), at(x1, radius - 0.03, k + 0.6), at(x0, radius - 0.03, k + 0.6)];
+    faces.face(leaf, out(k - 5, 1), WOOD[k % 3]).face(leaf, out(k - 5, -1), WOOD[(k + 1) % 3]);
   }
-  parts.box(width + 0.4, 0.34, 0.34, '#3a2c22', { x: 0 });
+  const parts = new PartsBuilder();
+  parts.add(faces.geometry(), null);
+  for (let k = 0; k < 8; k++) {
+    const angle = (k / 8) * Math.PI * 2;
+    const [y, z] = [Math.cos(angle) * (inner + 0.06), Math.sin(angle) * (inner + 0.06)];
+    for (const side of [-1, 1]) {
+      const x = side * (half - 0.2);
+      parts.beam({ x, y: 0, z: 0 }, { x, y, z }, 0.12, TIMBER, 0.15);
+    }
+  }
+  const round = new THREE.CylinderGeometry(1, 1, 1, 8).rotateZ(Math.PI / 2);
+  parts.add(round, '#4a382b', { x: 0.03, sx: 2.5, sy: 0.17, sz: 0.17 });
+  for (const side of [-1, 1]) parts.add(round, '#5a4535', { x: side * (half - 0.2), sx: 0.3, sy: 0.33, sz: 0.33 });
   return parts.geometry();
 }
 
@@ -138,75 +181,130 @@ function millerGeometry(carrying) {
 export function buildFootMill(group, obstacles) {
   const random = createRandom(9013);
   const parts = new PartsBuilder();
-  const { x, width, depth, wall, ridge } = HOUSE;
+  const { x, width, depth, floor, wall, ridge } = HOUSE;
   const house = frame(x, 0);
 
-  // The house: a stone plinth, plastered walls with a timber frame showing, windows with shutters, a
-  // loading door under a hoist in the gable, and the tall shingled roof.
-  parts.box(width + 0.4, 1.2, depth + 0.4, STONE[0], at(x, BASE - 0.1, 0));
-  parts.box(width, wall - 0.4, depth, PLASTER, at(x, BASE + 0.5 + (wall - 0.4) / 2, 0));
-  parts.add(gableEnds(width, depth, wall - 0.4, ridge - 0.5), PLASTER, {
-    x: house.x,
-    y: BASE + 0.5,
-    z: house.z,
-    ry: mill.rotation,
+  // The house: its ground floor whitewashed, the walls over it and the gables shingled and boarded, under a
+  // tall roof of shingles.
+  const body = { at: (lx, y, lz, more) => at(lx, BASE + y, lz, more), local: frame, rotation: mill.rotation };
+  gabledHouse(parts, body, {
+    x,
+    width,
+    depth,
+    base: floor - 0.1,
+    eave: wall,
+    ridge,
+    overhang: 0.28,
+    walls: CLADDING,
+    roof: SHINGLES,
+    trim: '#6b5240',
+    tiles: { courses: 9, pieces: 4, ridgeTiles: 7, gutter: '#7d6a55' },
   });
-  parts.add(gableRoof(width, depth, wall - 0.4, ridge - 0.5, 0.5, 0.18), SHINGLES, {
-    x: house.x,
-    y: BASE + 0.5,
-    z: house.z,
-    ry: mill.rotation,
+  parts.add(blockGeometry(width + 0.14, depth + 0.14, -0.4, floor, { eaves: false }), PLASTER, body.at(x, 0, 0));
+  addBand(parts, wallsOf(body, { x, width: width + 0.14, depth: depth + 0.14 }), {
+    width: width + 0.14,
+    depth: depth + 0.14,
+    low: -0.3,
+    high: 0.42,
+    out: 0.08,
+    color: STONE[0],
+    gaps: [['front', -1.95, -0.45]],
   });
-  const wallTop = BASE + 0.5 + (wall - 0.4);
-  // The timber frame: posts at the corners and between, a plate at each floor, and braces.
-  for (const sx of [-1, 0, 1])
-    for (const sz of [-1, 1]) {
-      parts.box(
-        0.2,
-        wall - 0.4,
-        0.22,
-        TIMBER,
-        at(x + (sx * width) / 2, BASE + 0.5 + (wall - 0.4) / 2, (sz * depth) / 2 + 0.01),
-      );
+  const on = wallsOf(body, { x, width, depth });
+  const low = wallsOf(body, { x, width: width + 0.14, depth: depth + 0.14 });
+  const round = { width, depth };
+  // A beam round the house where the storeys meet, and the lower edge of every course of shingles over it.
+  addBand(parts, on, { ...round, low: floor - 0.04, high: floor + 0.16, out: 0.11, color: TIMBER });
+  const upper = [
+    ['front', -1.95, -0.65],
+    ['front', 0.65, 1.95],
+    ['right', -1.85, -0.55],
+    ['right', 0.55, 1.85],
+    ['back', -1.95, -0.65],
+    ['back', 0.65, 1.95],
+  ];
+  for (const y of [2.8, 3.2, 3.6])
+    addBand(parts, on, {
+      ...round,
+      low: y,
+      high: y + 0.07,
+      out: 0.03,
+      color: toned(CLADDING, 0.72),
+      // They stop at the windows.
+      gaps: upper,
+    });
+  addBand(parts, on, {
+    ...round,
+    low: wall - 0.14,
+    high: wall + 0.04,
+    out: 0.06,
+    color: TIMBER,
+    sides: ['front', 'back'],
+  });
+  addBattens(parts, on, {
+    ...round,
+    base: wall,
+    eave: wall,
+    ridge,
+    color: toned(CLADDING, 1.15),
+    pitch: 0.55,
+    gaps: [
+      ['front', -0.85, 0.85, 4, 6.1],
+      ['back', -0.55, 0.55, 5, 6.3],
+    ],
+  });
+  // The door up a step, a window beside it, and those of the floor above with flowers under them.
+  addDoor(parts, low.front(-1.2, 0.2), {
+    width: 1.05,
+    height: 1.95,
+    color: '#5b4636',
+    frame: FRAMES.frame,
+    surround: FRAMES.surround,
+    rise: 0.2,
+  });
+  addWallLamp(parts, low.front(-0.25, 2.1));
+  addWindow(parts, low.front(1.3, 1.52), { width: 0.85, height: 0.85, style: FRAMES, lit: true });
+  addBench(parts, low.front(1.3, 0));
+  for (const wall of ['front', 'right', 'back'])
+    for (const along of [-1.3, 1.3]) {
+      if (wall === 'right') addWindow(parts, on.right(along * 0.92, 3.3), { width: 0.8, height: 0.9, style: FRAMES });
+      else addWindow(parts, on[wall](along, 3.3), { width: 0.8, height: 0.9, style: FRAMES });
+      if (wall !== 'back')
+        addFlowerBox(parts, on[wall](along * (wall === 'right' ? 0.92 : 1), 3.3), { width: 1, drop: 0.6 });
     }
-  for (const sx of [-1, 1])
-    for (const lz of [-depth / 4, depth / 4]) {
-      parts.box(0.22, wall - 0.4, 0.2, TIMBER, at(x + (sx * width) / 2 + sx * 0.01, BASE + 0.5 + (wall - 0.4) / 2, lz));
-    }
-  for (const sz of [-1, 1]) {
-    parts.box(width + 0.1, 0.2, 0.22, TIMBER, at(x, BASE + 2.4, (sz * depth) / 2 + 0.01));
-    parts.box(width + 0.1, 0.2, 0.22, TIMBER, at(x, wallTop - 0.1, (sz * depth) / 2 + 0.01));
-  }
-  for (const sx of [-1, 1]) parts.box(0.22, 0.2, depth + 0.1, TIMBER, at(x + sx * (width / 2 + 0.01), BASE + 2.4, 0));
-  // Braces on the front.
-  for (const sx of [-1, 1])
+  addWindow(parts, on.back(0, 5.6), { width: 0.6, height: 0.7, style: FRAMES });
+  addWindow(parts, low.right(0, 1.35), { width: 0.8, height: 0.8, style: FRAMES });
+  // The loading door in the gable, and the hoist over it: a beam under a little roof, with a hook on a chain.
+  addBarnDoors(parts, on.front(0, wall + 0.2), { width: 1.1, height: 1.35, color: '#6a4a34', trim: FRAMES.surround });
+  parts.box(0.18, 0.2, 1.7, TIMBER, body.at(x, 6.55, depth / 2 + 0.4));
+  for (const side of [-1, 1])
+    parts.box(0.62, 0.06, 1.25, SHINGLES, body.at(x + side * 0.22, 6.72, depth / 2 + 0.75, { rz: -side * 0.75 }));
+  parts.box(0.1, 0.34, 1.15, TIMBER, body.at(x, 6.77, depth / 2 + 0.72));
+  parts.box(0.05, 0.7, 0.05, '#2e2926', body.at(x, 6.15, depth / 2 + 1.05));
+  parts.box(0.12, 0.14, 0.12, '#2e2926', body.at(x, 5.78, depth / 2 + 1.05));
+  const slope = ridge - ((ridge - wall) * 0.85) / (width / 2);
+  addChimney(parts, body.at(x + 0.85, slope, -1.2), {
+    size: 0.66,
+    from: 0.6,
+    top: ridge + 0.8 - slope,
+    color: '#a9654e',
+    cap: '#9a978a',
+    collar: true,
+  });
+  // The bearing of the wheel's axle, on its outer side: a beam on two slanting posts.
+  const bearing = WHEEL.x - WHEEL.width / 2 - 0.42;
+  const hubY = BASE + WHEEL.up;
+  parts.box(0.24, 0.22, 1.5, TIMBER, at(bearing, hubY - 0.27, WHEEL.z));
+  for (const side of [-1, 1]) {
+    const foot = [bearing, WHEEL.z + side * 0.95];
     parts.beam(
-      { ...frame(x + sx * (width / 2 - 0.1), depth / 2 + 0.03), y: BASE + 2.4 },
-      { ...frame(x + sx * 0.8, depth / 2 + 0.03), y: BASE + 3.6 },
-      0.14,
+      { ...frame(...foot), y: ground(...foot) - 0.2 },
+      { ...frame(bearing, WHEEL.z + side * 0.45), y: hubY - 0.3 },
+      0.2,
       TIMBER,
-      0.14,
+      0.2,
     );
-  // The door and two windows on the front, the loading door in the gable above, the hoist over it.
-  parts.box(1.1, 2.0, 0.12, '#5b4636', at(x - 1.2, BASE + 1.5, depth / 2 + 0.05));
-  for (const lx of [x + 1.4, x - 2.4]) {
-    parts.box(0.8, 0.9, 0.1, '#2f3b42', at(lx, BASE + 2.9, depth / 2 + 0.05));
-    for (const side of [-1, 1])
-      parts.box(0.34, 0.9, 0.08, '#5f7f54', at(lx + side * 0.58, BASE + 2.9, depth / 2 + 0.06));
   }
-  parts.box(1.0, 1.1, 0.1, '#5b4636', at(x, wallTop + 1.2, depth / 2 + 0.05));
-  // The hoist: a beam out of the gable over the loading door, with a hook on a chain.
-  parts.beam(
-    { ...frame(x, depth / 2 - 0.1), y: wallTop + 2.2 },
-    { ...frame(x, depth / 2 + 1.2), y: wallTop + 2.2 },
-    0.12,
-    TIMBER,
-    0.14,
-  );
-  parts.box(0.06, 0.8, 0.06, '#2e2926', at(x, wallTop + 1.8, depth / 2 + 1.1));
-  // Windows in the side walls, and the chimney.
-  for (const lz of [-1.2, 1.4]) parts.box(0.1, 0.8, 0.7, '#2f3b42', at(x + width / 2 + 0.05, BASE + 2.9, lz));
-  parts.box(0.7, 2.6, 0.7, '#9a5a45', at(x + 1.8, wallTop + 2.3, -1.1));
 
   // The sluice: a gate in a timber frame standing in the race's bank, with its hand-wheel.
   const bank = ground(FLUME.race, FLUME.z);
@@ -387,8 +485,10 @@ export function buildFootMill(group, obstacles) {
     rotation: mill.rotation,
     radius: 0,
   });
-  const [w0, w1] = [frame(WHEEL.x, WHEEL.z - 1.3), frame(WHEEL.x, WHEEL.z + 1.7)];
-  obstacles.push({ ax: w0.x, az: w0.z, bx: w1.x, bz: w1.z, radius: 0.75 });
+  // The wheel, with the posts its axle's bearing stands on.
+  const wheelX = WHEEL.x - 0.25;
+  const [w0, w1] = [frame(wheelX, WHEEL.z - 1), frame(wheelX, WHEEL.z + 1.4)];
+  obstacles.push({ ax: w0.x, az: w0.z, bx: w1.x, bz: w1.z, radius: 1.05 });
   // The trestles under the flume stand in a line, solid along it.
   for (const [a, b] of [
     [

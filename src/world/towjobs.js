@@ -55,17 +55,16 @@ const WRECK = { '#4b6a6c': '#3a4646', '#b8bcb5': '#7a5a44', '#e7dfc8': '#8a7a62'
 /** How far behind the tow truck's back its lift takes up a wheel, and the room kept between its back and a nose on the lift as it swings. */
 const LIFT_GAP = 2;
 const NOSE_ROOM = 0.9;
-/** The load of tarmac in the roadworks' tipper, and the gravel in the one standing broken down. */
-const TARMAC = '#2a2c2e';
+/** The gravel in the tipper standing broken down. */
 const GRAVEL = '#a9a395';
 
 /**
- * The roadworks' tipper lorry (see landmarks/crew.js) as the traffic's vehicles are, its bed down
- * with a load of gravel in it.
+ * The roadworks' tipper lorry (see landmarks/crew.js) in `paint`, as the traffic's vehicles are, its
+ * bed down with a load of gravel in it.
  */
-function tipperLorry() {
-  const lorry = tipper();
-  const zs = lorry.axles.map(axle => axle.pivot.position.z);
+function tipperLorry(paint) {
+  const lorry = tipper({ paint, fill: GRAVEL });
+  const zs = [...new Set(lorry.axles.map(axle => axle.pivot.position.z))];
   const [front, ...back] = [...zs].sort((a, b) => a - b);
   const rear = back.reduce((sum, z) => sum + z, 0) / back.length;
   return {
@@ -86,8 +85,9 @@ function tipperLorry() {
 const lone = build => () => ({ ...build(), trailer: undefined });
 
 /**
- * The traffic's models, by name, with the colours to paint over, other colours to paint over
- * (`swaps`) and the parts to leave off a wreck; `vehicle` builds one that is already a vehicle.
+ * The traffic's models, by name, with the colours to paint over and the parts to leave off a
+ * wreck; `vehicle` builds one that is already a vehicle, in the paint it is given: its shapes are
+ * shared with the other lorries of its kind.
  */
 const MODELS = {
   saloon: { build: saloon, paint: ['#e9e2cf'] },
@@ -100,7 +100,7 @@ const MODELS = {
   tanker: { build: tanker, paint: ['#2f6f9a'] },
   timberLorry: { build: timberLorry, paint: ['#3f6b4a'] },
   tractor: { build: lone(tractor), paint: ['#b8452f'] },
-  tipper: { vehicle: tipperLorry, paint: ['#d9752e'], swaps: { [TARMAC]: GRAVEL } },
+  tipper: { vehicle: tipperLorry, paint: [] },
 };
 
 const tint = new THREE.Color();
@@ -134,13 +134,11 @@ function buildVehicle(spec) {
   const entry = MODELS[spec.model];
   const swaps = Object.fromEntries(entry.paint.map(hex => [hex, spec.paint]));
   if (entry.stripe) swaps[entry.stripe] = '#9aa7a2';
-  Object.assign(swaps, entry.swaps);
   if (spec.kind === 'scrap') Object.assign(swaps, WRECK);
   const pairs = Object.entries(swaps).map(([from, to]) => [new THREE.Color(from), new THREE.Color(to)]);
   let vehicle;
   if (entry.vehicle) {
-    vehicle = entry.vehicle();
-    vehicle.root.traverse(part => part.geometry?.attributes.color && repaintGeometry(part.geometry, pairs));
+    vehicle = entry.vehicle(spec.paint);
   } else {
     const model = entry.build ? entry.build() : offRoader(spec.paint)();
     repaint(model.parts, pairs, spec.kind === 'scrap' ? (entry.wreck ?? []) : []);

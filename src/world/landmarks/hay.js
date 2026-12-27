@@ -11,10 +11,14 @@ import { angleDelta, clamp, smoothstep } from '../../core/math.js';
 import { turnWheel } from '../../core/standing.js';
 import { chassisPose } from '../../core/suspension.js';
 import { tractorAtWork } from '../../vehicles/car.js';
+import { fileOf, satinMaterial } from '../../vehicles/modelled.js';
 import { HAYMAKING } from '../layout.js';
 import { headingOf } from '../path.js';
 import { drivingHeight, terrainHeight } from '../terrain.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
+import { drawModel } from './onemodel.js';
+import { workMachine } from './workmodels.js';
+import { axlesOf } from './workvehicles.js';
 
 const RUBBER = '#2c302e';
 const DARK = '#3a3f3a';
@@ -45,9 +49,15 @@ const LORRY_SPEED = 3.2;
 const EJECT = 3.5;
 /** Where along a row the baler lets a bale out. */
 const DROPS = [10, 21];
-/** The bale: its radius and how long it is, and how far ahead of the loader's middle the spike's tip reaches. */
+/** The bale: its radius and how long it is, and how far ahead of the loader's middle its middle is on the spike. */
 const BALE = { radius: 0.85, length: 1.2 };
-const REACH = 4.6;
+const REACH = 4.1;
+/** How far the middle of a bale on the spike is ahead of the hinge of the frame that holds it. */
+const HELD = 0.75;
+/** How far the loader's arms turn: down to a bale on the ground, up to carry one, and to set one on the lorry's bed or on the bales already there. */
+const LIFT = { down: -0.24, carry: 0.35, bed: 0.5, top: 0.95 };
+/** The tractors stand this far above their own origin, and what they pull with them. */
+const LIFTED = 0.06;
 /** The car nearer than this to a machine stops it. */
 const NEAR = 3.5;
 /** Beyond this many metres from the car nothing is drawn and the work waits. */
@@ -55,11 +65,11 @@ const SIGHT = 330;
 const OUT_OF_SIGHT = 300;
 /** Where on the lorry's bed the five bales it carries go, in its own frame: [x, y, z] of each bale's middle, which faces -Z. */
 const SLOTS = [
-  [0, 2.35, 0.3],
-  [0, 2.35, 2.0],
-  [0, 2.35, 3.7],
-  [0, 3.8, 1.15],
-  [0, 3.8, 2.85],
+  [0, 2.42, -0.4],
+  [0, 2.42, 1.3],
+  [0, 2.42, 3],
+  [0, 3.88, 0.45],
+  [0, 3.88, 2.15],
 ];
 /** The places on the stack, each a bale lying along the farm's z: [x, height, z]. */
 const STACK = [
@@ -106,7 +116,7 @@ function tractor(color) {
     const [wheel] = pair;
     const shapes = wheel.shape ? pair.map(w => w.shape) : null;
     const turning = axle(wheel.radius, wheel.width ?? 0.4, Math.abs(wheel.x), '#e0c46a', shapes);
-    turning.pivot.position.set(0, wheel.radius + 0.06, z);
+    turning.pivot.position.set(0, wheel.radius + LIFTED, z);
     turning.steers = z < 0;
     root.add(turning.pivot);
     return turning;
@@ -117,9 +127,44 @@ function tractor(color) {
   return { root, axles };
 }
 
-/** The tractor with a round baler behind: a drum, the pickup reel at its front and the back that opens. */
+/** The circles round the tractor and the baler behind it, as [right, behind, radius] from the tractor's middle. */
+const BALER_HITS = [
+  [0, -1.2, 1.2],
+  [0, 1.2, 1.2],
+  [0, 4.2, 1.3],
+  [0, 5.6, 1.3],
+];
+
+/**
+ * The tractor with a round baler behind: its body, the pickup's `reel` low at its front, the `gate`
+ * at its back, hinged along the top, and its own wheels, `towed`, as `axles` has the tractor's.
+ */
 export function balerRig() {
   const rig = tractor('#3f6f9a');
+  const found = fileOf('baler');
+  if (!found) return balerInCode(rig);
+  const own = name => {
+    const node = found.node(name);
+    const mesh = new PartsBuilder().add(node.geometry, null).mesh({ material: satinMaterial });
+    mesh.name = name;
+    mesh.position.copy(node.modelPosition).y += LIFTED;
+    return mesh;
+  };
+  const [reel, gate] = ['reel', 'gate'].map(own);
+  const towed = axlesOf(found, { lift: LIFTED });
+  rig.root.add(
+    drawModel(found, {
+      at: new THREE.Matrix4().makeTranslation(0, LIFTED, 0),
+      without: ['reel', 'gate', 'wheel'],
+      also: [reel, gate, ...towed.map(({ pivot }) => pivot)],
+      far: 90,
+    }),
+  );
+  return { ...rig, reel, gate, towed, hits: BALER_HITS };
+}
+
+/** The baler in plain boxes, where its model could not be had. */
+function balerInCode(rig) {
   const body = new PartsBuilder({ bevel: 0.06 });
   body.beam({ x: 0, y: 0.8, z: 2.4 }, { x: 0, y: 0.9, z: 3.6 }, 0.14, STEEL, 0.14); // the drawbar
   for (const x of [-1.05, 1.05]) body.box(0.1, 1.5, 2.3, '#2f5a80', { x, y: 1.55, z: 4.7 });
@@ -147,40 +192,67 @@ export function balerRig() {
     ...rig,
     reel,
     gate,
-    hits: [
-      [0, -1.2, 1.2],
-      [0, 1.2, 1.2],
-      [0, 4.2, 1.3],
-      [0, 5.6, 1.3],
-    ],
+    towed: [],
+    hits: BALER_HITS,
   };
 }
 
-/** The tractor with a loader on the front: two arms that lift, with a long spike at their ends. */
-function loaderRig() {
+/**
+ * The tractor with a loader on the front: the `arm` that lifts, and at its end the `held` frame
+ * with a long spike, which is kept level however high the arm is.
+ */
+export function loaderRig() {
   const rig = tractor('#b5402f');
+  const hits = [
+    [0, -1.2, 1.2],
+    [0, 1.2, 1.2],
+    [0, -3.2, 0.8],
+  ];
+  const made = workMachine('baleloader', {});
+  if (made) {
+    made.root.position.y = LIFTED;
+    rig.root.add(made.root);
+    return { ...rig, arm: made.nodes.arms, held: made.nodes.bucket, hits };
+  }
   const arm = new THREE.Group();
   arm.position.set(0, 1.5, -0.6);
   const frame = new PartsBuilder({ bevel: 0.05 });
-  for (const x of [-0.6, 0.6]) frame.box(0.14, 0.18, 3.6, '#8e3a2a', { x, z: -1.8 });
-  frame.box(1.4, 0.22, 0.2, '#8e3a2a', { z: -3.6 });
-  frame.add(new THREE.CylinderGeometry(0.05, 0.05, 1.7, 6), STEEL, { z: -4.5, rx: Math.PI / 2 }); // the spike
-  frame.add(new THREE.ConeGeometry(0.05, 0.3, 6), STEEL, { z: -5.5, rx: -Math.PI / 2 });
+  for (const x of [-0.6, 0.6]) frame.box(0.14, 0.18, 2.75, '#8e3a2a', { x, z: -1.375 });
   arm.add(frame.mesh());
   rig.root.add(arm);
-  return {
-    ...rig,
-    arm,
-    hits: [
-      [0, -1.2, 1.2],
-      [0, 1.2, 1.2],
-      [0, -3.2, 0.8],
-    ],
-  };
+  const held = new THREE.Group();
+  held.position.z = -2.75;
+  const spike = new PartsBuilder({ bevel: 0.05 }).box(1.4, 0.22, 0.2, '#8e3a2a');
+  spike.add(new THREE.CylinderGeometry(0.05, 0.05, 1, 6), STEEL, { z: -0.5, rx: Math.PI / 2 });
+  spike.add(new THREE.ConeGeometry(0.05, 0.3, 6), STEEL, { z: -1.15, rx: -Math.PI / 2 });
+  held.add(spike.mesh());
+  arm.add(held);
+  return { ...rig, arm, held, hits };
 }
 
-/** The lorry that takes the bales: the cab of a farm lorry and a flat bed with low sides. */
-function lorryRig() {
+/** The lorry that takes the bales: a long flat bed behind its cab. */
+export function lorryRig() {
+  const hits = [
+    [0, -3.3, 1.3],
+    [0, -1.2, 1.3],
+    [0, 1, 1.3],
+    [0, 3.2, 1.3],
+    [0, 4.8, 1.3],
+  ];
+  const found = fileOf('flatbed');
+  if (found) {
+    const root = new THREE.Group();
+    const axles = axlesOf(found, { steers: true });
+    root.add(
+      drawModel(found, {
+        without: ['wheel'],
+        paint: node => (/^(far\.)?painted$/.test(node.name) ? '#d8cfb6' : null),
+        also: axles.map(({ pivot }) => pivot),
+        far: 90,
+      }),
+    );
+    return { root, axles, radius: axles[0].radius, hits };
+  }
   const root = new THREE.Group();
   const parts = new PartsBuilder({ bevel: 0.07 });
   parts.box(1.3, 0.5, 8.4, DARK, { y: 1, z: 2.4 });
@@ -208,13 +280,7 @@ function lorryRig() {
     root,
     axles,
     radius: 0.62,
-    hits: [
-      [0, -2.8, 1.3],
-      [0, -0.6, 1.3],
-      [0, 1.6, 1.3],
-      [0, 3.8, 1.3],
-      [0, 5.4, 1.3],
-    ],
+    hits,
   };
 }
 
@@ -344,9 +410,17 @@ function lorryRoute() {
 
 function baleMesh(capacity) {
   const parts = new PartsBuilder();
-  parts.add(new THREE.CylinderGeometry(BALE.radius, BALE.radius, BALE.length, 14), (x, y) =>
-    Math.abs(y) > BALE.length / 2 - 0.02 ? HAY_ENDS : HAY,
-  );
+  // Its shoulders are pressed round by the baler.
+  const [r, half, soft] = [BALE.radius, BALE.length / 2, 0.07];
+  const outline = [
+    [0, -half],
+    [r - soft, -half],
+    [r, soft - half],
+    [r, half - soft],
+    [r - soft, half],
+    [0, half],
+  ].map(([out, y]) => new THREE.Vector2(out, y));
+  parts.add(new THREE.LatheGeometry(outline, 20), (x, y) => (Math.abs(y) > half - 0.02 ? HAY_ENDS : HAY));
   const mesh = new THREE.InstancedMesh(
     parts.geometry(),
     flatMaterial('#ffffff', { vertexColors: true, name: 'hay bales' }),
@@ -438,7 +512,7 @@ export function buildHaymaking(scene) {
     mode: 'idle',
     leg: 0,
     t: 0,
-    lift: -0.18,
+    lift: LIFT.down,
     held: false,
     target: null,
     speed: 0,
@@ -484,7 +558,7 @@ export function buildHaymaking(scene) {
       mode: 'idle',
       leg: 0,
       t: 0,
-      lift: -0.18,
+      lift: LIFT.down,
       target: null,
       speed: 0,
     });
@@ -537,8 +611,8 @@ export function buildHaymaking(scene) {
         bale.z = p.z;
         bale.y = terrainHeight(p.x, p.z) + (bale.mode === 'stack' ? bale.height : 0) + BALE.radius;
       } else if (bale.mode === 'carried') {
-        loader.arm.updateMatrixWorld();
-        spot.set(0, 0, -REACH + 0.6).applyMatrix4(loader.arm.matrixWorld);
+        loader.held.updateWorldMatrix(true, false);
+        spot.set(0, 0, -HELD).applyMatrix4(loader.held.matrixWorld);
         [bale.x, bale.y, bale.z] = [spot.x, spot.y, spot.z];
         bale.yaw = headingAt(fetcher.angle);
       } else if (bale.mode === 'lorry') {
@@ -637,7 +711,7 @@ export function buildHaymaking(scene) {
       } else driver.speed = 0;
     }
     let left = pieces.length;
-    while (left > 0 && pieces[left - 1].d <= driver.d - 3.2) left--;
+    while (left > 0 && pieces[left - 1].d <= driver.d - 4) left--;
     swath.geometry.setDrawRange(0, left * swath.perPiece);
 
     // The loader fetches bales to the lorry while it is waiting to be loaded.
@@ -652,7 +726,7 @@ export function buildHaymaking(scene) {
     );
     const free = hauler.loaded.length < SLOTS.length && hauler.mode === 'loading';
     const clear = driver.done || Math.hypot(fetcher.x - baler2.x, fetcher.z - baler2.z) > 12;
-    const lowered = -0.18;
+    const lowered = LIFT.down;
     let liftTo = lowered;
     const go = !fetcher.held && clear;
     if (fetcher.mode === 'idle') {
@@ -674,13 +748,13 @@ export function buildHaymaking(scene) {
     } else if (fetcher.mode === 'lift') {
       fetcher.speed = 0;
       fetcher.t += dt;
-      liftTo = lowered + (0.35 - lowered) * smoothstep(fetcher.t, 0.4, 1.8);
+      liftTo = lowered + (LIFT.carry - lowered) * smoothstep(fetcher.t, 0.4, 1.8);
       if (fetcher.t > 1.9) {
         fetcher.target.mode = 'carried';
         Object.assign(fetcher, { mode: 'carry', leg: 0 });
       }
     } else if (fetcher.mode === 'carry') {
-      liftTo = 0.35;
+      liftTo = LIFT.carry;
       const slot = slotAt(hauler.loaded.length);
       const to = fetcher.leg === 0 ? [slot.fx - REACH - 5, slot.fz] : [slot.fx - REACH, slot.fz];
       if (go) {
@@ -694,7 +768,7 @@ export function buildHaymaking(scene) {
       fetcher.speed = 0;
       fetcher.t += dt;
       const index = hauler.loaded.length;
-      liftTo = SLOTS[index][1] > 3 ? 0.8 : 0.5;
+      liftTo = SLOTS[index][1] > 3 ? LIFT.top : LIFT.bed;
       if (fetcher.t > 1.4 && fetcher.target.mode === 'carried') {
         const bale = fetcher.target;
         bale.mode = 'set';
@@ -715,13 +789,15 @@ export function buildHaymaking(scene) {
         };
       }
     } else if (fetcher.mode === 'back') {
-      liftTo = lowered;
+      // The spike is drawn out of the bale before it comes down.
+      liftTo = fetcher.t < 1.4 ? loader.arm.rotation.x : lowered;
       fetcher.t += dt;
       // Backs off a little before it goes for the next.
       if (go) steerTo(fetcher.x - 1, fetcher.z, 1.2, dt);
       if (fetcher.t > 2) fetcher.mode = 'idle';
     }
     loader.arm.rotation.x += (liftTo - loader.arm.rotation.x) * Math.min(1, dt * 2.5);
+    loader.held.rotation.x = -loader.arm.rotation.x;
 
     // The lorry waits to be loaded, takes its load round to the stack, and is unloaded there.
     const loadedUp = hauler.loaded.length === SLOTS.length;
@@ -821,10 +897,8 @@ export function buildHaymaking(scene) {
       place(loader, { x: fetcher.x, z: fetcher.z, angle: fetcher.angle });
       place(lorry, along(circuit.points, hauler.d));
       baler.gate.rotation.x = -driver.gate;
-      for (const rig of [baler, loader]) {
-        for (const wheel of rig.axles)
-          turnWheel(wheel.mesh, (rig === baler ? driver.speed : fetcher.speed) * dt, wheel.radius);
-      }
+      for (const wheel of [...baler.axles, ...baler.towed]) turnWheel(wheel.mesh, driver.speed * dt, wheel.radius);
+      for (const wheel of loader.axles) turnWheel(wheel.mesh, fetcher.speed * dt, wheel.radius);
       for (const wheel of lorry.axles) turnWheel(wheel.mesh, hauler.speed * dt, lorry.radius);
       putBales(dt);
       colliders.length = 0;

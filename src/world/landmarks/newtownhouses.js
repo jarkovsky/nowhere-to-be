@@ -12,9 +12,10 @@ import { createRandom } from '../../core/math.js';
 import { animalKit, createFlock } from '../animals.js';
 import { NEWTOWN } from '../layout.js';
 import { youngCrownGeometry } from '../trees.js';
-import { PartsBuilder, gableEnds, gableRoof, hipRoof, profile, vertexColorMaterial } from '../build.js';
+import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { framer } from './frame.js';
-import { createGlowMaterial, createSmokes, glowParts } from './footkit.js';
+import { createSmokes } from './footkit.js';
+import { Faces, toned } from './house.js';
 import { place } from './footfolk.js';
 import {
   FRAME,
@@ -27,16 +28,37 @@ import {
   ROOF,
   TILES,
   WHOLE_PLOTS,
-  bakeCar,
-  familyCar,
   resident,
 } from './newtownkit.js';
+import {
+  DECK,
+  METAL,
+  addBalcony,
+  addBoarding,
+  addCanopy,
+  addField,
+  addHippedRoof,
+  addLength,
+  addParapet,
+  addPipe,
+  addPlinth,
+  addRoofWindow,
+  addRound,
+  addSeat,
+  addStack,
+  addTiledRoof,
+  addWalls,
+  entrance,
+  garageDoor,
+  glazed,
+  paneLight,
+} from './newtownwalls.js';
+import { parkedCars } from './parkedcars.js';
 
-const GLASS = '#3f4d55';
-const SILL = '#d8d6cf';
+/** Grey concrete tiles. */
+const ROOF_TILES = '#666b70';
 const FENCE = '#5d6368';
 const PAVERS = '#b7b1a5';
-const BALCONIES = ['#9db08a', '#d3a65c', '#c07d5e', '#7f97a8', '#b9a98c'];
 /** The walked dog's coat, and how much smaller than its model it is. */
 const DOG_COAT = '#a87b50';
 const DOG_SCALE = 0.52;
@@ -47,12 +69,12 @@ const THUJA = new THREE.ConeGeometry(0.42, 1.8, 5);
 
 /**
  * A plot's builder: `box(w, h, d, color, lx, y, lz, ry)` puts a box with its foot at height `y`
- * (over the town's level) in the plot's own frame, and `pane` a window, its glass lit at night
- * where `lit`.
+ * (over the town's level) in the plot's own frame, and `lay(faces)` puts in what was built in that
+ * frame with the shapes of newtownwalls.js.
  */
-function plotKit(plot, parts, glow) {
+function plotKit(plot, parts) {
   const frame = framer(plot, LEVEL);
-  // Thin things are left square-edged, which costs far fewer triangles (see fine in buildNewtownHouses).
+  // Thin things are left square-edged, which costs far fewer triangles (see fine in newtownHouseSlices).
   const fine = parts.fine ?? parts;
   const box = (w, h, d, color, lx, y, lz, ry = 0) =>
     (Math.min(w, h, d) < 0.3 ? fine : parts).box(
@@ -62,24 +84,110 @@ function plotKit(plot, parts, glow) {
       color,
       frame.at(lx, y + h / 2, lz, { ry: plot.rotation + ry }),
     );
-  /** A window `w` by `h` in a wall facing `ry` (0 the front), its middle at (lx, y, lz) on the wall's face. */
-  const pane = (lx, y, lz, w, h, ry, lit) => {
-    const [sin, cos] = [Math.sin(ry), Math.cos(ry)];
-    const out = d => frame.at(lx + sin * d, y, lz + cos * d, { ry: plot.rotation + ry });
-    fine.box(w + 0.16, h + 0.16, 0.08, FRAME, out(0));
-    (lit ? glow : fine).box(w, h, 0.04, lit ? '#ffffff' : GLASS, out(0.05));
-    fine.box(w + 0.24, 0.06, 0.18, SILL, { ...out(0.08), y: out(0).y - h / 2 - 0.1 });
-  };
-  return { frame, box, pane, at: frame.at, local: frame.local };
+  const lay = faces => parts.add(faces.geometry(), null, frame.at(0, 0, 0));
+  return { frame, box, lay, at: frame.at, local: frame.local };
+}
+
+/** What a window of these houses has beside its size: its light, its frame, and a blind which is up in its box, half down or, now and then, right down over a dark room. */
+function dressed(random, share = 0.62) {
+  const down = random();
+  const shade = down < 0.55 ? 0 : down < 0.88 ? 0.2 + random() * 0.35 : 1;
+  return { glow: paneLight(shade < 1 && random() < share, random), frame: FRAME, shade };
+}
+
+/** A wall round a garden, `high`, from x0 to x1 along the front at `z`, under a coping. */
+function gardenWall(faces, x0, x1, z, high = 0.55) {
+  faces.box([x0, -0.1, z - 0.12], [x1, high, z + 0.12], '#d2cdc1', { open: ['bottom'], shade: y => (y < 0 ? 0.7 : 1) });
+  faces.box([x0 - 0.03, high, z - 0.17], [x1 + 0.03, high + 0.07, z + 0.17], '#8f918d');
+}
+
+/** A bin on the pavement side of a garden at (x, z): it widens to its lid, which falls to the front. */
+function bin(faces, x, z, color) {
+  const ring = (w, d, y) => [
+    [x - w, y, z - d],
+    [x + w, y, z - d],
+    [x + w, y, z + d],
+    [x - w, y, z + d],
+  ];
+  const [foot, head] = [ring(0.23, 0.28, 0.02), ring(0.29, 0.36, 0.95)];
+  const lid = ring(0.31, 0.39, 0.96).map(([px, y, pz]) => [px, y, pz]);
+  const top = ring(0.29, 0.37, 1.02).map(([px, y, pz]) => [px, pz > z ? y - 0.01 : y + 0.09, pz]);
+  const ways = [
+    [0, 0, -1],
+    [1, 0, 0],
+    [0, 0, 1],
+    [-1, 0, 0],
+  ];
+  const dark = toned(color, 0.72);
+  ways.forEach((out, i) => {
+    const j = (i + 1) % 4;
+    faces.face([[...foot[i], 0.72], [...foot[j], 0.72], head[j], head[i]], out, color);
+    faces.face([lid[i], lid[j], top[j], top[i]], out, dark);
+  });
+  faces.face(foot, [0, -1, 0], color).face(head, [0, 1, 0], color);
+  faces.face(lid, [0, -1, 0], dark).face(top, [0, 1, 0.2], dark);
+}
+
+/** Solar panels on the slope of a roof (see addTiledRoof), `count` side by side from `along`: dark glass in thin bright frames. */
+function solarPanels(faces, { on, outward }, side, along, count, up0 = 0.34, up1 = 0.86) {
+  const wide = 1.05;
+  const patch = (a0, a1, u0, u1, out, color, [low, high]) =>
+    faces.face(
+      [
+        [...on(side, u0, a0, out), low],
+        [...on(side, u0, a1, out), low],
+        [...on(side, u1, a1, out), high],
+        [...on(side, u1, a0, out), high],
+      ],
+      outward(side),
+      color,
+    );
+  const [a, b] = [along, along + wide * count];
+  // One closed tray for them all, and each panel on it.
+  const [foot, head] = [0.03, 0.15].map(out => [
+    on(side, up0, a, out),
+    on(side, up0, b, out),
+    on(side, up1, b, out),
+    on(side, up1, a, out),
+  ]);
+  const middle = foot[0].map((v, k) => (v + foot[2][k]) / 2);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    faces.face(
+      [foot[i], foot[j], head[j], head[i]],
+      foot[i].map((v, k) => (v + foot[j][k]) / 2 - middle[k]),
+      '#9aa0a4',
+    );
+  }
+  faces.face(head, outward(side), '#9aa0a4');
+  faces.face(
+    foot,
+    outward(side).map(v => -v),
+    '#9aa0a4',
+  );
+  const half = (up1 - up0) / 2;
+  for (let k = 0; k < count; k++)
+    for (const row of [0, 1]) {
+      const u0 = up0 + half * row;
+      patch(
+        a + wide * k + 0.03,
+        a + wide * (k + 1) - 0.03,
+        u0 + 0.012,
+        u0 + half - 0.012,
+        0.164,
+        '#2b3c58',
+        [0.8, 1.15],
+      );
+    }
 }
 
 /** A family house on its plot, in one of six styles, with its garden. */
-function house(plot, parts, glow, random, chimneys, people) {
-  const kit = plotKit(plot, parts, glow);
-  const { box, pane } = kit;
+function house(plot, parts, random, chimneys, people) {
+  const kit = plotKit(plot, parts);
+  const { box } = kit;
+  const faces = new Faces();
   const { width, depth, style } = plot;
   const half = width / 2;
-  const lit = () => random() < 0.62;
   // The drive is on one side, the house beside it, set back behind its front garden.
   const side = (plot.id + style) % 2 ? 1 : -1;
   const setback = 7 + random() * 1.5;
@@ -91,144 +199,266 @@ function house(plot, parts, glow, random, chimneys, people) {
   const mid = (front + back) / 2;
   const two = style === 0 || style === 3 || style === 5;
   const wall = style === 2 ? RENDER_WARM : style === 3 ? RENDER_GREY : RENDER;
+  const base = 0.22;
   const storey = 2.9;
-  const eave = two ? storey * 2 : storey;
-  // The plinth, the walls and the roof.
-  box(bw + 0.1, 0.35, bd + 0.1, '#7d7a74', hx, 0, mid);
-  if (style === 1) {
-    // A bungalow on an L, under a shallow hipped roof of orange tiles.
-    box(bw, eave, bd, wall, hx, 0.3, mid);
-    box(4.2, eave, 3, wall, hx - side * (bw / 2 - 2.1), 0.3, front + 1.5);
-    box(4.5, 0.25, 3.3, FRAME, hx - side * (bw / 2 - 2.1), eave + 0.3, front + 1.5);
-    pane(hx - side * (bw / 2 - 2.1), 1.6, front + 3.01, 2.4, 1.6, 0, lit());
-    parts.add(hipRoof(bw + 1, bd + 1, 0, bw * 0.45, 0.2, 1.4), TILES, kit.at(hx, eave + 0.3, mid));
-    parts.box(bw - 0.1, 0.2, bd - 0.1, TILES, kit.at(hx, eave + 0.36, mid, { ry: plot.rotation }));
-  } else if (style === 2 || style === 5) {
-    // A steep gable along the street, grey or orange, with the attic lived in.
-    const ridge = eave + (style === 2 ? 4.2 : 3.4);
-    box(bw, eave, bd, wall, hx, 0.3, mid);
-    const roofAt = kit.at(hx, 0.3, mid, { ry: plot.rotation + Math.PI / 2 });
-    parts.add(gableEnds(bd, bw, eave, ridge), wall, roofAt);
-    parts.add(gableRoof(bd, bw, eave, ridge, 0.45, 0.18), style === 2 ? ROOF : TILES, roofAt);
-    // A dormer over the door.
-    if (style === 5) {
-      box(2.4, 1.5, 1.8, wall, hx, eave + 0.3, front - 0.9 + 0.2);
-      box(2.8, 0.18, 2.2, ROOF, hx, eave + 1.8, front - 0.9 + 0.2);
-      pane(hx, eave + 1.1, front + 0.15, 1.4, 1, 0, lit());
-    }
-  } else if (style === 3) {
-    // Two storeys under a single slope, rising to the back.
-    box(bw, eave, bd, wall, hx, 0.3, mid);
-    const rise = 1.2;
-    parts.add(
-      profile(
-        [
-          [bd / 2, 0],
-          [-bd / 2, 0],
-          [-bd / 2, rise],
-        ],
-        bw,
-      ),
-      wall,
-      kit.at(hx, eave + 0.3, mid, { ry: plot.rotation }),
-    );
-    const tilt = Math.atan2(rise, bd);
-    const slope = new THREE.BoxGeometry(bw + 0.8, 0.22, Math.hypot(bd, rise) + 1.2);
-    parts.add(slope, ROOF, { ...kit.at(hx, eave + 0.3 + rise / 2 + 0.11, mid), ry: plot.rotation, rx: tilt });
-  } else {
-    // Flat roofs behind a thin dark edge: a cube of two storeys, or a long single storey.
-    box(bw, eave, bd, wall, hx, 0.3, mid);
-    box(bw + 0.3, 0.32, bd + 0.3, FRAME, hx, eave + 0.3, mid);
-    box(bw - 0.4, 0.06, bd - 0.4, '#8a8c88', hx, eave + 0.62, mid);
-  }
-  // Larch boards round the door, and the door under a little flat canopy.
-  const doorX = hx + side * (bw / 2 - 1.6);
-  box(2.6, eave * 0.95, 0.12, LARCH, doorX, 0.3, front + 0.04);
-  box(1.05, 2.2, 0.1, FRAME, doorX, 0.35, front + 0.12);
-  box(2, 0.16, 1.4, FRAME, doorX, 2.85, front + 0.7);
-  // Windows: tall ones downstairs, and upstairs where there is a floor.
-  const across = (n, y, h, z, ry = 0) => {
-    for (let k = 0; k < n; k++) {
-      const x = hx - side * (bw / 2) + side * ((bw - 3) * ((k + 0.5) / n));
-      pane(x, y, z, 1.6, h, ry, lit());
-    }
+  const top = base + (two ? storey * 2 : storey) + (style === 4 ? 0.25 : 0);
+  const walls = { x: hx, z: mid, width: bw, depth: bd };
+  const doorX = side * (bw / 2 - 1.75);
+  const pane = (u, v, w, h, more = {}) => glazed(u, v, w, h, { ...dressed(random), ...more });
+  // The front: the door in a recess lined with larch, tall windows beside it, and upstairs where there is a floor.
+  const at = (n, k, room = bw - 3.6) => -side * (bw / 2) + side * (0.35 + room * ((k + 0.5) / n));
+  const openings = {
+    front: [
+      entrance(doorX, base + 0.03, 2.3, 2.45, {
+        color: '#4b5157',
+        frame: FRAME,
+        side: -side,
+        jamb: LARCH,
+        glow: paneLight(random() < 0.7, random),
+      }),
+    ],
+    back: [pane(-side * 0.8, base + 0.05, 3.6, 2.3, { bars: [0.5], deep: 0.22 })],
+    left: [],
+    right: [],
   };
-  across(2, 1.6, 1.8, front + 0.01);
-  if (two) across(3, storey + 1.7, 1.3, front + 0.01);
-  // The back: a wide glazed door onto the terrace, and windows over it.
-  pane(hx, 1.5, back - 0.01, 3.2, 2.2, Math.PI, lit());
-  if (two) pane(hx, storey + 1.7, back - 0.01, 2.4, 1.3, Math.PI, lit());
-  for (const end of [-1, 1]) pane(hx + end * (bw / 2 + 0.01), 1.7, mid, 1.2, 1.2, (end * Math.PI) / 2, lit());
-  // A flue on some, with smoke from it.
-  if (style !== 1 && random() < 0.55) {
-    const at = kit.at(hx + side * bw * 0.25, 0, back + 1.4);
-    const top = eave + (style === 2 ? 4.6 : style === 5 ? 3.8 : 1.6);
-    parts.add(new THREE.CylinderGeometry(0.16, 0.16, top - eave + 0.4, 8), '#b9bcbd', {
-      x: at.x,
-      y: LEVEL + eave + (top - eave) / 2 + 0.3,
-      z: at.z,
+  if (style === 0)
+    openings.front.push(
+      pane(at(1, 0) - side * 0.7, base + 0.05, 3, 2.3, { bars: [0.5] }),
+      pane(at(1, 0) + side * 2.1, base + 1.05, 1, 1.3),
+    );
+  else if (style === 4) openings.front.push(pane(at(1, 0), base + 0.6, 4.4, 1.85, { bars: [0.33, 0.67] }));
+  else if (style === 1) openings.front.push(pane(side * 0.7, base + 0.6, 1.8, 1.75, { bars: [0.5] }));
+  else for (const k of [0, 1]) openings.front.push(pane(at(2, k), base + 0.75, 1.8, 1.6, { bars: [0.5] }));
+  if (two) {
+    const v = base + storey + 0.85;
+    if (style === 0)
+      openings.front.push(pane(at(2, 0), v, 2.2, 1.45, { bars: [0.5] }), pane(at(2, 1), v, 2.2, 1.45, { bars: [0.5] }));
+    else for (const k of [0, 1]) openings.front.push(pane(at(2, k), v, 1.8, 1.4, { bars: [0.5] }));
+    openings.back.push(pane(-side * 2.6, v, 2.2, 1.4, { bars: [0.5] }), pane(side * 1.6, v, 1.2, 1.4));
+  }
+  for (const end of ['left', 'right']) {
+    openings[end].push(pane(end === 'left' ? 1.4 : -1.4, base + 0.9, 1.3, 1.3));
+    if (two && style !== 5) openings[end].push(pane(end === 'left' ? 1.4 : -1.4, base + storey + 0.85, 1.3, 1.3));
+  }
+  addPlinth(faces, { ...walls, high: base });
+  // Boards over the door, up to the eaves or the capping.
+  const cladding = plot.id % 3 === 1 ? '#6f757a' : LARCH;
+  const boards = [doorX - 1.15, base + 2.56, doorX + 1.15, top - (style === 0 || style === 4 ? 0.02 : 0.1)];
+  if (two) addBoarding(faces, 'front', walls, boards, cladding);
+  const gabled = style === 2 || style === 5;
+  const ridge = top + (style === 2 ? 4.2 : 3.4);
+  let roof = null;
+  if (style === 1) {
+    // A bungalow on an L, under a hipped roof of tiles, its living room under a flat one.
+    addWalls(faces, { ...walls, base: 0.02, top, color: wall, openings, eaves: true });
+    addHippedRoof(faces, { ...walls, eave: top, color: plot.id % 2 ? TILES : ROOF_TILES });
+    const wing = { x: hx - side * (bw / 2 - 2.02), z: front + 1.5, width: 4.2, depth: 3 };
+    addPlinth(faces, { ...wing, high: base });
+    addWalls(faces, {
+      ...wing,
+      base: 0.02,
+      top: top - 0.32,
+      color: wall,
+      lid: DECK,
+      openings: { front: [pane(0, base + 0.45, 2.8, 2, { bars: [0.5] })] },
     });
-    parts.add(new THREE.CylinderGeometry(0.24, 0.24, 0.2, 8), '#8d9091', { x: at.x, y: LEVEL + top + 0.5, z: at.z });
-    chimneys.push({ x: at.x, y: LEVEL + top + 0.8, z: at.z });
+    addParapet(faces, { ...wing, y: top - 0.32, high: 0.2, color: wall });
+  } else if (gabled) {
+    // A steep gable along the street, grey or orange, with the attic lived in.
+    for (const end of ['left', 'right']) openings[end].push(pane(0, top + 0.75, 1.5, 1.4, { bars: [0.5] }));
+    addWalls(faces, { ...walls, base: 0.02, top, color: wall, openings, ridge, along: 'x', eaves: true });
+    roof = addTiledRoof(faces, {
+      ...walls,
+      eave: top,
+      ridge,
+      along: 'x',
+      color: style === 2 ? ROOF_TILES : TILES,
+      trim: '#e9e5da',
+      random,
+    });
+    const attic = () => paneLight(random() < 0.6, random);
+    if (style === 5) {
+      // A dormer in the middle of the front, under a flat roof of its own.
+      const dormer = { x: hx, z: front - 1.5, width: 2.6, depth: 2.5 };
+      addWalls(faces, {
+        ...dormer,
+        base: top + 0.02,
+        top: top + 1.85,
+        color: wall,
+        openings: { front: [pane(0, top + 0.62, 1.7, 1.05, { bars: [0.5] })] },
+      });
+      addCanopy(faces, [hx - 1.5, front - 2.95], [hx + 1.5, front + 0.05], top + 1.85, {
+        thick: 0.18,
+        color: ROOF,
+        under: '#d9d4c8',
+      });
+      for (const l of [-3.6, 3.6]) addRoofWindow(faces, roof, 1, l, 0.3, 0.56, 1, attic(), FRAME);
+    } else for (const l of [-3.2, 0, 3.2]) addRoofWindow(faces, roof, 1, l, 0.28, 0.5, 1.05, attic(), FRAME);
+    if (plot.id % 2) solarPanels(faces, roof, -1, -2.4, 5);
+    else for (const l of [-2.4, 2.4]) addRoofWindow(faces, roof, -1, l, 0.28, 0.5, 1.05, attic(), FRAME);
+  } else if (style === 3) {
+    // Two storeys under a single slope of sheet metal, rising to the back.
+    const rise = 1.2;
+    addWalls(faces, { ...walls, base: 0.02, top, color: wall, openings, rise, eaves: true });
+    const [over, tilt] = [0.5, rise / bd];
+    const y = l => top + (bd / 2 - l) * tilt;
+    const [low, high] = [bd / 2 + over, -bd / 2 - over];
+    addLength(
+      faces,
+      [
+        [low, y(low)],
+        [low, y(low) + 0.22],
+        [high, y(high) + 0.22],
+        [high, y(high)],
+      ],
+      [FRAME, ROOF, FRAME, '#d9d4c8'],
+      -bw / 2 - 0.4,
+      bw / 2 + 0.4,
+      { along: 'x', x: hx, z: mid, shades: [[1], [0.95, 1.05], [1], [0.7]], ends: FRAME },
+    );
+    // The seams between its sheets, standing up a little.
+    const seams = 14;
+    for (let k = 0; k <= seams; k++) {
+      const x = hx - bw / 2 - 0.32 + ((bw + 0.64) * k) / seams;
+      const ring = (l, out) => [
+        [x - 0.035, y(l) + 0.215, mid + l],
+        [x + 0.035, y(l) + 0.215, mid + l],
+        [x, y(l) + 0.215 + out, mid + l],
+      ];
+      const [a, b] = [ring(low - 0.02, 0.07), ring(high + 0.02, 0.07)];
+      faces
+        .face([a[0], a[2], b[2], b[0]], [-1, 0.4, 0], ROOF)
+        .face([a[1], a[2], b[2], b[1]], [1, 0.4, 0], toned(ROOF, 1.1));
+      faces.face([a[0], a[1], b[1], b[0]], [0, -1, 0], ROOF).face(a, [0, 0, 1], ROOF).face(b, [0, 0, -1], ROOF);
+    }
+    addRound(
+      faces,
+      [
+        [0, 0],
+        [0.12, 0],
+        [0.12, 0.12],
+        [0, 0.12],
+      ].map(([a, h]) => [a, y(low) + 0.04 + h]),
+      [METAL, METAL, toned(METAL, 0.5), METAL],
+      { x: hx, z: mid + low + 0.07, width: bw + 0.5, depth: 0.02 },
+    );
+  } else {
+    // Flat roofs behind a capped parapet: a cube of two storeys, or a long single storey.
+    addWalls(faces, { ...walls, base: 0.02, top, color: wall, lid: DECK, openings });
+    addParapet(faces, { ...walls, y: top, high: 0.32, color: wall });
+    if (style === 0) {
+      // What stands on it: a skylight, and the outside part of the heating.
+      faces.box([hx - 1.2, top, mid - 0.7], [hx + 0.2, top + 0.42, mid + 0.7], '#d9dad6');
+      faces.box([hx + side * 3, top, back + 1], [hx + side * 3 + 1.1, top + 0.9, back + 1.5], '#c9ccca');
+    }
+  }
+  // Rain runs down at the two corners away from the door.
+  if (style !== 4 && style !== 0)
+    for (const w of ['front', 'back'])
+      addPipe(faces, w, walls, (w === 'front' ? -side : side) * (bw / 2 - 0.12), top - 0.05);
+  // A slab over the door, and a step before it.
+  addCanopy(faces, [hx + doorX - 1.3, front - 0.03], [hx + doorX + 1.3, front + 1.15], base + 2.52, {
+    thick: 0.16,
+    color: FRAME,
+  });
+  faces.box([hx + doorX - 1.25, -0.05, front - 0.02], [hx + doorX + 1.25, 0.14, front + 1.1], '#c5c0b4', {
+    open: ['bottom'],
+  });
+  // A flue or a stack on some, with smoke from it.
+  if (style !== 1 && random() < 0.6) {
+    const [x, z] = [hx + side * bw * 0.25, gabled ? mid - 0.9 : back + 1.4];
+    const tip = gabled ? ridge + 0.75 : top + (style === 3 ? 2.1 : 1.3);
+    if (gabled) addStack(faces, x, z, top + 1, tip, '#d5cfc0');
+    const p = kit.at(x, 0, z);
+    if (!gabled) {
+      parts.add(new THREE.CylinderGeometry(0.13, 0.13, tip - top + 0.3, 8), '#b9bcbd', {
+        ...p,
+        y: LEVEL + (tip + top - 0.3) / 2,
+      });
+      parts.add(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 8), '#8d9091', { ...p, y: LEVEL + tip + 0.06 });
+    }
+    chimneys.push({ x: p.x, y: LEVEL + tip + 0.4, z: p.z });
   }
   // The garage or carport beside the house, the drive to it and a car on it.
   const gx = side * (half - 2.2);
   if (style === 4 || style === 1) {
-    for (const z of [front - 0.5, front - 5.5]) box(0.16, 2.5, 0.16, FRAME, gx + side * 1.6, 0, z);
-    box(4.2, 0.22, 6.2, FRAME, gx, 2.5, front - 3);
+    for (const x of [-1.85, 1.85])
+      for (const z of [front - 0.35, front - 5.7])
+        faces.box([gx + x - 0.07, 0, z - 0.07], [gx + x + 0.07, 2.5, z + 0.07], FRAME);
+    addCanopy(faces, [gx - 2.05, front - 6.2], [gx + 2.05, front + 0.1], 2.5, { thick: 0.24, color: FRAME });
+    const store = { x: gx, z: front - 5.3, width: 3.5, depth: 0.7 };
+    faces.box([gx - 1.75, 0.02, front - 5.65], [gx + 1.75, 2.44, front - 5], RENDER_GREY);
+    addBoarding(faces, 'front', store, [-1.72, 0.06, 1.72, 2.4], LARCH);
   } else {
-    box(3.8, 3, 6, wall, gx, 0, front - 3.3);
-    box(4.1, 0.25, 6.3, FRAME, gx, 3, front - 3.3);
-    box(2.7, 2.2, 0.08, '#8a8f93', gx, 0.08, front - 0.28);
+    const garage = { x: gx, z: front - 3.3, width: 3.8, depth: 6 };
+    addPlinth(faces, { ...garage, high: 0.12 });
+    addWalls(faces, {
+      ...garage,
+      base: 0.02,
+      top: 2.7,
+      color: wall,
+      lid: DECK,
+      openings: { front: [garageDoor(0, 0.08, 2.9, 2.2, { frame: FRAME })] },
+    });
+    addParapet(faces, { ...garage, y: 2.7, high: 0.22, color: wall });
   }
   box(3.4, 0.06, setback + 0.2, PAVERS, gx, 0, -setback / 2 + 0.1);
-  box(1.2, 0.05, setback - 0.6, PAVERS, doorX, 0, -setback / 2 + 0.3);
-  const car = familyCar(PAINTS[(plot.id * 3 + style) % PAINTS.length], (plot.id + style) % 3);
-  bakeCar(parts, car, { ...kit.local(gx, -2.8 - random() * 1.5), y: LEVEL + 0.05, heading: plot.rotation });
-  // The fence round the garden: a low wall along the front, open at the drive and the path, and a
-  // dark panel fence down the sides and across the back.
-  const run = (x0, z0, x1, z1, h, color, t = 0.1) => {
+  box(1.4, 0.05, setback - 0.9, PAVERS, hx + doorX, 0, -setback / 2 + 0.45);
+  parts.cars.park(PAINTS[(plot.id * 3 + style) % PAINTS.length], (plot.id + style) % 3, {
+    ...kit.local(gx, -2.8 - random() * 1.5),
+    y: LEVEL + 0.05,
+    heading: plot.rotation,
+  });
+  // The fence round the garden: a low wall along the front, open at the drive and the path, and
+  // dark panels down the sides and across the back, under a rail.
+  const run = (x0, z0, x1, z1) => {
     const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
     const length = Math.hypot(x1 - x0, z1 - z0);
-    box(length, h, t, color, cx, 0, cz, Math.atan2(-(z1 - z0), x1 - x0));
+    const ry = Math.atan2(-(z1 - z0), x1 - x0);
+    box(length, 1.24, 0.05, FENCE, cx, 0, cz, ry);
+    box(length, 0.07, 0.11, '#747b80', cx, 1.24, cz, ry);
   };
-  let segments = [[-half + 0.1, half - 0.1]];
+  let segments = [[-half + 0.15, half - 0.15]];
   for (const [a, b] of [
     [gx - 1.9, gx + 1.9],
-    [doorX - 0.7, doorX + 0.7],
+    [hx + doorX - 0.8, hx + doorX + 0.8],
   ]) {
     segments = segments.flatMap(([s, e]) => [
       [s, Math.min(e, a)],
       [Math.max(s, b), e],
     ]);
   }
-  for (const [a, b] of segments.filter(([s, e]) => e - s > 0.4)) run(a, -0.3, b, -0.3, 0.6, '#c8c4ba', 0.3);
-  for (const x of [-half + 0.06, half - 0.06]) run(x, -0.3, x, -depth + 0.1, 1.3, FENCE, 0.06);
-  run(-half, -depth + 0.06, half, -depth + 0.06, 1.3, FENCE, 0.06);
+  for (const [a, b] of segments.filter(([s, e]) => e - s > 0.4)) gardenWall(faces, a, b, -0.3);
+  for (const x of [-half + 0.06, half - 0.06]) run(x, -0.55, x, -depth + 0.13);
+  run(-half, -depth + 0.06, half, -depth + 0.06);
   // Young thujas along the back fence.
   for (let x = -half + 1.2; x < half - 1; x += 1.3) {
     parts.add(THUJA, HEDGE, kit.at(x, 0.9, -depth + 0.7));
   }
   // Bins by the gate.
-  const binColors = ['#5c6166', '#3f6ea8', '#d4b23a'];
-  binColors.forEach((color, k) => {
-    const x = (side > 0 ? gx - 2.6 : gx + 2.6) - side * k * 0.7;
-    box(0.6, 1.05, 0.7, color, x, 0, -1.1);
+  ['#5c6166', '#3f6ea8', '#d4b23a'].forEach((color, k) => {
+    bin(faces, (side > 0 ? gx - 2.6 : gx + 2.6) - side * k * 0.7, -1.1, color);
   });
   // The back garden: a trampoline, a washing line, a sandpit or a shed, a terrace with a table.
   const garden = back - 2;
   const room = garden - (-depth + 2);
   box(Math.min(5, bw - 1), 0.12, 3.2, PAVERS, hx, 0, back - 1.6);
   box(1.6, 0.06, 0.9, '#d8d4c8', hx + 0.5, 0.75, back - 1.6);
-  box(0.1, 0.72, 0.1, FRAME, hx + 0.5, 0, back - 1.6);
+  box(0.1, 0.72, 0.1, FRAME, hx + 0.5, 0.06, back - 1.6);
+  for (const z of [-0.75, 0.75]) {
+    box(1.4, 0.06, 0.36, LARCH, hx + 0.5, 0.48, back - 1.6 + z);
+    for (const x of [-0.55, 0.55]) box(0.06, 0.4, 0.3, FRAME, hx + 0.5 + x, 0.1, back - 1.6 + z);
+  }
   if (room > 6) {
     const pick = (plot.id * 7 + style) % 4;
     const gz = garden - room * 0.5;
     if (pick === 0 || pick === 2) trampoline(parts, kit, hx - side * 2, gz, people, random);
     if (pick === 1 || pick === 2) washingLine(parts, kit, hx + side * 2.5, gz - 1.5, people, random);
     if (pick === 3) {
-      box(2.4, 2.1, 2, LARCH, -side * (half - 2), 0, -depth + 2.2);
-      box(2.7, 0.14, 2.3, FRAME, -side * (half - 2), 2.1, -depth + 2.2);
+      const shed = { x: -side * (half - 2), z: -depth + 2.2, width: 2.4, depth: 2 };
+      faces.box([shed.x - 1.2, 0, shed.z - 1], [shed.x + 1.2, 2.1, shed.z + 1], toned(LARCH, 0.86));
+      addBoarding(faces, 'front', shed, [-1.17, 0.02, 1.17, 2.08], LARCH);
+      addCanopy(faces, [shed.x - 1.4, shed.z - 1.2], [shed.x + 1.4, shed.z + 1.35], 2.1, { thick: 0.12, color: FRAME });
       box(2.2, 0.25, 2.2, '#d8c9a0', hx + side * 2, 0, gz);
     }
     if (random() < 0.35) {
@@ -246,14 +476,22 @@ function house(plot, parts, glow, random, chimneys, people) {
       parts.beam({ ...m, y: LEVEL + 0.3 }, { ...hands, y: LEVEL + 0.95 }, 0.05, '#333333');
     }
   }
-  // Flower boxes under some of the front windows.
+  // A bed of low flowers along the wall under the front windows of some.
   if (style % 2 === 0) {
-    for (const k of [0, 1]) {
-      const x = hx - side * (bw / 2) + side * ((bw - 3) * ((k + 0.5) / 2));
-      box(1.4, 0.22, 0.26, '#7a5a3e', x, 0.42, front + 0.2);
-      box(1.3, 0.24, 0.2, ['#c94a4a', '#e0b84a', '#c86aa0'][k + (plot.id % 2)], x, 0.62, front + 0.2);
-    }
+    const [x, long] = [hx + at(1, 0), bw - 4.6];
+    box(long, 0.22, 0.7, '#6d8a45', x, 0, front + 0.45);
+    for (const k of [-1, 0, 1])
+      box(
+        0.9,
+        0.16,
+        0.4,
+        ['#c94a4a', '#e0b84a', '#c86aa0'][(k + 1 + plot.id) % 3],
+        x + (k * long) / 3.4,
+        0.2,
+        front + 0.45,
+      );
   }
+  kit.lay(faces);
 }
 
 /** A round trampoline with a net round it, and sometimes a child on it, who bounces (see update). */
@@ -313,97 +551,200 @@ function washingLine(parts, kit, lx, lz, people, random) {
 }
 
 /** A terrace of houses along the avenue, two storeys under flat roofs, each a little different, with its own garden front and back. */
-function terrace(plot, parts, glow, random, chimneys) {
-  const kit = plotKit(plot, parts, glow);
-  const { box, pane } = kit;
+function terrace(plot, parts, random, chimneys) {
+  const kit = plotKit(plot, parts);
+  const { box } = kit;
   const count = 6;
   const unit = (plot.width - 2) / count;
   const [front, bd] = [-6, 9.5];
-  const walls = [RENDER, RENDER_GREY, RENDER_WARM, RENDER, '#d9d4c8', RENDER_GREY];
+  const colors = [RENDER, RENDER_GREY, RENDER_WARM, RENDER, '#d9d4c8', RENDER_GREY];
+  const pane = (u, v, w, h, more = {}) => glazed(u, v, w, h, { ...dressed(random), ...more });
   for (let k = 0; k < count; k++) {
+    const faces = new Faces();
     const x = -plot.width / 2 + 1 + unit * (k + 0.5);
     const step = (k % 2) * 0.6;
     const f = front - step;
-    box(unit, 6.2, bd, walls[k], x, 0.2, f - bd / 2);
-    box(unit + 0.05, 0.3, bd + 0.2, FRAME, x, 6.4, f - bd / 2);
-    box(1.6, 5.8, 0.12, k % 2 ? LARCH : '#8b9097', x + unit / 2 - 1.3, 0.3, f + 0.03);
-    box(1, 2.2, 0.1, FRAME, x + unit / 2 - 1.3, 0.3, f + 0.1);
-    pane(x - 1.2, 1.6, f + 0.01, 2.6, 1.8, 0, random() < 0.6);
-    pane(x - 0.6, 4.5, f + 0.01, 3.4, 1.3, 0, random() < 0.6);
-    pane(x, 1.5, f - bd - 0.01, 3, 2.2, Math.PI, random() < 0.6);
-    pane(x, 4.5, f - bd - 0.01, 3, 1.3, Math.PI, random() < 0.6);
-    // Bins in a little shelter by each door, a low hedge between the front gardens, a car out front.
-    box(1.6, 1.2, 0.8, '#8b9097', x - unit / 2 + 1.1, 0, -1);
+    const door = unit / 2 - 1.9;
+    // The taller ones stand a little higher than their neighbours, so each has a parapet of its own.
+    const top = 6.15 + (k % 2) * 0.35;
+    const walls = { x, z: f - bd / 2, width: unit, depth: bd };
+    const openings = {
+      front: [
+        entrance(door, 0.18, 2.3, 2.45, {
+          color: ['#4b5157', '#7d3f36', '#4f6272'][k % 3],
+          frame: FRAME,
+          side: -1,
+          jamb: k % 2 ? LARCH : '#8b9097',
+          glow: paneLight(random() < 0.7, random),
+        }),
+        pane(-3.9, 0.95, 2, 1.55, { bars: [0.5] }),
+        pane(0, 0.2, 3, 2.35, { bars: [0.5] }),
+        pane(-3.9, 3.85, 2, 1.5, { bars: [0.5] }),
+        pane(0, 3.85, 3, 1.5, { bars: [0.33, 0.67] }),
+      ],
+      back: [
+        pane(1.6, 0.2, 3.8, 2.35, { bars: [0.5] }),
+        pane(-3.2, 0.95, 1.8, 1.5, { bars: [0.5] }),
+        pane(3, 3.85, 1.9, 1.5, { bars: [0.5] }),
+        pane(-2.4, 3.85, 1.9, 1.5, { bars: [0.5] }),
+      ],
+    };
+    if (k === 0) openings.left = [pane(0, 3.85, 1.4, 1.4)];
+    if (k === count - 1) openings.right = [pane(0, 3.85, 1.4, 1.4)];
+    addPlinth(faces, { ...walls, high: 0.17, out: 0.02 + (k % 2) * 0.025 });
+    addWalls(faces, { ...walls, base: 0.02, top, color: colors[k], lid: DECK, openings });
+    addParapet(faces, { ...walls, y: top, high: 0.3, color: colors[k] });
+    addBoarding(faces, 'front', walls, [door - 1.15, 2.72, door + 1.15, top - 0.02], k % 2 ? LARCH : '#8b9097');
+    addCanopy(faces, [x + door - 1.3, f - 0.03], [x + door + 1.3, f + 1.1], 2.66, { thick: 0.15, color: FRAME });
+    faces.box([x + door - 1.25, -0.05, f - 0.02], [x + door + 1.25, 0.12, f + 1], '#c5c0b4', { open: ['bottom'] });
+    addPipe(faces, 'front', walls, -unit / 2 + 0.2, top + 0.05);
+    // Two rows of solar panels lying back on the roof of every third.
+    if (k % 3 === 2)
+      for (const z of [-2.4, 0.2])
+        addLength(
+          faces,
+          [
+            [0, 0.1],
+            [0.9, 0.1],
+            [0, 0.55],
+          ].map(([a, y]) => [a, top + y - 0.09]),
+          ['#9aa0a4', '#2b3c58', '#9aa0a4'],
+          -4,
+          2.6,
+          { along: 'x', x, z: f - bd / 2 + z, shades: [[0.6], [0.85, 1.15], [0.7]] },
+        );
+    // The flags from the door out to the pavement, bins in a little shelter, a low hedge between the front gardens.
+    box(1.4, 0.05, -f - 1.4, PAVERS, x + door, 0, (f + 1) / 2 - 0.05);
+    faces.box([x - unit / 2 + 0.3, 0, -1.5], [x - unit / 2 + 1.9, 1.2, -0.6], '#8b9097', {
+      shade: y => (y < 0.1 ? 0.8 : 1),
+    });
+    addCanopy(faces, [x - unit / 2 + 0.22, -1.58], [x - unit / 2 + 1.98, -0.5], 1.2, { thick: 0.08, color: FRAME });
     if (k > 0) parts.add(new THREE.BoxGeometry(0.5, 0.8, 5.2), HEDGE, kit.at(x - unit / 2, 0.4, -3.2));
     // Fences between the back gardens and along the back.
-    box(0.06, 1.3, plot.depth + f + bd - 0.2, FENCE, x - unit / 2, 0, (f - bd - plot.depth) / 2);
-    if (k % 3 === 1) chimneys.push({ ...kit.at(x + 1, 0, f - bd / 2 - 2), y: LEVEL + 7.6 });
+    box(0.06, 1.3, plot.depth + f + bd * -1 - 0.2, FENCE, x - unit / 2, 0, (f - bd - plot.depth) / 2);
     if (k % 3 === 1) {
       const at = kit.at(x + 1, 0, f - bd / 2 - 2);
-      parts.add(new THREE.CylinderGeometry(0.15, 0.15, 1.2, 8), '#b9bcbd', { x: at.x, y: LEVEL + 6.9, z: at.z });
+      chimneys.push({ ...at, y: LEVEL + top + 1.4 });
+      parts.add(new THREE.CylinderGeometry(0.15, 0.15, 1.2, 8), '#b9bcbd', { x: at.x, y: LEVEL + top + 0.5, z: at.z });
     }
     if (k % 2 === 0) {
-      const car = familyCar(PAINTS[(k * 5 + 1) % PAINTS.length], k % 3);
-      box(4.9, 0.05, 2.5, PAVERS, x + 1, 0, -2.6);
-      bakeCar(parts, car, { ...kit.local(x + 1, -2.6), y: LEVEL + 0.05, heading: plot.rotation + Math.PI / 2 });
+      box(4.9, 0.05, 2.5, PAVERS, x + 0.2, 0, -2.6);
+      parts.cars.park(PAINTS[(k * 5 + 1) % PAINTS.length], k % 3, {
+        ...kit.local(x + 0.2, -2.6),
+        y: LEVEL + 0.05,
+        heading: plot.rotation + Math.PI / 2,
+      });
     }
+    kit.lay(faces);
   }
   box(plot.width - 0.2, 1.3, 0.06, FENCE, 0, 0, -plot.depth + 0.06);
   for (const x of [-plot.width / 2 + 0.05, plot.width / 2 - 0.05])
     box(0.06, 1.3, plot.depth - 0.4, FENCE, x, 0, -plot.depth / 2 - 0.2);
 }
 
+/** The second colour of each block of flats, on its ground floor and in fields between its windows. */
+const FLATS = [
+  { wall: RENDER_WARM, field: '#b9805a', rail: '#b98b5c', slats: 4 },
+  { wall: RENDER, field: '#8d989c', rail: '#a9c2c6', slats: 0 },
+];
+
 /** Two blocks of flats of four storeys with balconies, in a garden with paths, benches and a sandpit. */
-function flats(plot, parts, glow, random) {
-  const kit = plotKit(plot, parts, glow);
-  const { box, pane } = kit;
+function flats(plot, parts, random) {
+  const kit = plotKit(plot, parts);
+  const { box } = kit;
   const [bw, bd, storey, floors] = [25, 12, 3, 4];
   const [front, back] = [-8, -20];
   const mid = (front + back) / 2;
+  const pane = (u, v, w, h, more = {}) => glazed(u, v, w, h, { ...dressed(random, 0.6), ...more });
   for (const [n, x] of [-19.5, 19.5].entries()) {
-    box(bw, storey * floors + 0.4, bd, n ? RENDER : RENDER_WARM, x, 0, mid);
-    box(bw + 0.3, 0.45, bd + 0.3, FRAME, x, storey * floors + 0.4, mid);
-    box(3.5, 2.4, 3, '#8b9097', x + 6, storey * floors + 0.85, mid);
-    // The entrance in the middle of the front, under a canopy, its stair windows above it.
-    box(2.4, 2.4, 0.12, FRAME, x, 0, front + 0.06);
-    box(3.6, 0.2, 1.8, FRAME, x, 2.7, front + 0.9);
-    for (let f = 1; f < floors; f++) pane(x, f * storey + 1.4, front + 0.01, 1.2, 1.6, 0, true);
+    const faces = new Faces();
+    const { wall, field, rail, slats } = FLATS[n];
+    const top = storey * floors + 0.25;
+    const walls = { x, z: mid, width: bw, depth: bd };
+    const openings = { front: [], back: [], left: [], right: [] };
+    // The entrance in the middle of the front, the stairs behind a tall window over it.
+    openings.front.push(
+      entrance(0, 0.03, 2.9, 2.55, {
+        color: '#5b6268',
+        frame: FRAME,
+        leaf: 1.15,
+        side: 1,
+        deep: 1,
+        jamb: field,
+        glow: paneLight(true, random),
+      }),
+    );
+    openings.front.push(
+      glazed(0, 3.7, 1.5, 7.7, {
+        glow: paneLight(true, random),
+        frame: FRAME,
+        bars: [0.5],
+        rail: 0.34,
+        deep: 0.2,
+        sill: true,
+      }),
+    );
     for (let f = 0; f < floors; f++) {
+      const y = f * storey + 0.3;
       for (const k of [-2, -1, 1, 2]) {
-        const wx = x + k * 4.9 - Math.sign(k) * 0.4;
-        const y = f * storey + 0.4;
-        pane(wx, y + 1.5, front + 0.01, 2, 1.6, 0, random() < 0.6);
-        pane(wx, y + 1.5, back - 0.01, 2, 1.6, Math.PI, random() < 0.6);
-        // Balconies on the back from the first floor up, on the front at the ends.
+        const u = k * 4.9 - Math.sign(k) * 0.4;
+        // A door onto a balcony where there is one, a window elsewhere.
+        const outer = Math.abs(k) === 2;
+        openings.front.push(
+          outer && f > 0 ? pane(u, y + 0.03, 2.3, 2.3, { bars: [0.5] }) : pane(u, y + 0.85, 2, 1.55, { bars: [0.5] }),
+        );
+        openings.back.push(pane(-u, y + 0.03, 2.3, 2.3, { bars: [0.5] }));
+        const balcony = { wide: 3.4, deep: 1.5, color: rail, slats };
         if (f > 0) {
-          const color = BALCONIES[(n * 7 + f * 3 + k + 9) % BALCONIES.length];
-          box(3.4, 0.18, 1.6, '#c9c6bd', wx + 0.6, y, back - 0.8);
-          box(3.4, 1, 0.08, color, wx + 0.6, y + 0.18, back - 1.56);
-          for (const e of [-1, 1]) box(0.08, 1, 1.5, color, wx + 0.6 + e * 1.66, y + 0.18, back - 0.8);
-          if (Math.abs(k) === 2) {
-            box(3, 0.18, 1.4, '#c9c6bd', wx, y, front + 0.7);
-            box(3, 1, 0.08, color, wx, y + 0.18, front + 1.36);
-          }
+          addBalcony(faces, 'back', walls, -u, y, balcony);
+          if (outer) addBalcony(faces, 'front', walls, u, y, { ...balcony, wide: 3, deep: 1.3 });
         } else {
-          box(3.4, 0.12, 2.6, '#bdb6a6', wx + 0.6, 0, back - 1.3);
+          box(3.4, 0.12, 2.6, '#bdb6a6', x + u, 0, back - 1.3);
         }
       }
-      for (const end of [-1, 1])
-        pane(x + end * (bw / 2 + 0.01), f * storey + 1.9, mid, 1.2, 1.5, (end * Math.PI) / 2, random() < 0.5);
+      for (const end of ['left', 'right']) openings[end].push(pane(0, y + 0.85, 1.4, 1.5));
     }
+    addPlinth(faces, { ...walls, high: 0.24 });
+    addWalls(faces, { ...walls, base: 0.02, top, color: wall, lid: DECK, openings });
+    addParapet(faces, { ...walls, y: top, high: 0.4, color: wall });
+    // Fields of the second colour, between the two windows of each pair on the upper floors.
+    for (const [w, s] of [
+      ['front', 1],
+      ['back', -1],
+    ])
+      for (const side of [-1, 1])
+        for (let f = 0; f < floors; f++) {
+          const u = side * 6.95;
+          addField(faces, w, walls, [s * u - 1.1, f * storey + 1.15, s * u + 1.1, f * storey + 2.7], field);
+        }
+    // The head of the lift, a skylight, and the slab over the entrance on its two posts.
+    const lift = { x: x + 6, z: mid, width: 3.5, depth: 3 };
+    addWalls(faces, { ...lift, base: top + 0.01, top: top + 1.9, color: '#8b9097', lid: DECK });
+    addParapet(faces, { ...lift, y: top + 1.9, high: 0.14, color: '#8b9097' });
+    faces.box([x - 6, top, mid - 0.8], [x - 4.4, top + 0.5, mid + 0.8], '#d9dad6');
+    addCanopy(faces, [x - 1.9, front - 0.03], [x + 1.9, front + 1.9], 2.72, { thick: 0.2, color: FRAME });
+    for (const side of [-1, 1])
+      faces.box([x + side * 1.7 - 0.05, 0, front + 1.65], [x + side * 1.7 + 0.05, 2.74, front + 1.75], FRAME);
+    kit.lay(faces);
   }
   // The garden between them and round them: paths of pavers, benches, young trees, a bin store.
+  const garden = new Faces();
   box(2, 0.05, -front + 0.2, PAVERS, -19.5, 0, front / 2);
   box(2, 0.05, -front + 0.2, PAVERS, 19.5, 0, front / 2);
   box(plot.width - 4, 0.05, 1.8, PAVERS, 0, 0, front + 2);
   box(3, 0.05, plot.depth - 4, PAVERS, 0, 0, -plot.depth / 2);
   box(plot.width - 4, 0.05, 1.8, PAVERS, 0, 0, -plot.depth + 3);
-  for (const z of [front - 2.5, back + 3]) {
-    box(1.8, 0.45, 0.6, LARCH, -2.4, 0, z);
-    box(1.8, 0.45, 0.6, LARCH, 2.4, 0, z);
-  }
-  box(3, 0.25, 3, '#d8c9a0', -4, 0, mid);
-  box(6, 1.8, 2.2, '#8b9097', plot.width / 2 - 4.5, 0, -plot.depth + 3.5);
+  for (const z of [front - 2.5, back + 3]) for (const x of [-2.6, 2.6]) addSeat(garden, x, z, x < 0 ? 1 : -1);
+  sandpit(garden, -4.6, mid, 3);
+  const store = { x: plot.width / 2 - 4.5, z: -plot.depth + 3.5, width: 6, depth: 2.2 };
+  garden.box([store.x - 3, 0, store.z - 1.1], [store.x + 3, 1.75, store.z + 1.1], '#7d8388', {
+    shade: y => (y < 0.1 ? 0.8 : 1),
+  });
+  addBoarding(garden, 'front', store, [-2.97, 0.06, 2.97, 1.72], LARCH, { wide: 0.5 });
+  addCanopy(garden, [store.x - 3.2, store.z - 1.3], [store.x + 3.2, store.z + 1.35], 1.75, {
+    thick: 0.12,
+    color: FRAME,
+  });
   for (const x of [-plot.width / 2 + 0.05, plot.width / 2 - 0.05])
     box(0.06, 1.1, plot.depth - 0.4, FENCE, x, 0, -plot.depth / 2 - 0.2);
   box(plot.width, 1.1, 0.06, FENCE, 0, 0, -plot.depth + 0.06);
@@ -431,9 +772,10 @@ function flats(plot, parts, glow, random) {
     [-17.5, 17.5],
     [21.5, plot.width / 2 - 0.5],
   ]) {
-    box(b - a, 0.5, 0.3, '#c8c4ba', (a + b) / 2, 0, -0.3);
+    gardenWall(garden, a, b, -0.3, 0.44);
     box(b - a, 0.9, 0.6, HEDGE, (a + b) / 2, 0, -1);
   }
+  kit.lay(garden);
   return {
     // The dog walker's round, along the paths between the blocks.
     round: [
@@ -443,6 +785,23 @@ function flats(plot, parts, glow, random) {
       [0.7, front + 2.4],
     ].map(([x, z]) => kit.local(x, z)),
   };
+}
+
+/** A sandpit `size` across with a seat of boards round it. */
+function sandpit(faces, x, z, size) {
+  addRound(
+    faces,
+    [
+      [0.18, 0],
+      [0.18, 0.3],
+      [-0.16, 0.3],
+      [-0.16, 0],
+    ],
+    '#b98b5c',
+    { x, z, width: size, depth: size, shades: [[0.75, 1], [1], [0.6]] },
+  );
+  const s = size / 2 - 0.17;
+  faces.box([x - s, 0, z - s], [x + s, 0.16, z + s], '#e2cf9a', { open: ['bottom'] });
 }
 
 /** The playground north of the supermarket: a fence round it, a slide, swings, a climbing frame, a bench, and a sandpit. */
@@ -481,9 +840,10 @@ function playground(parts) {
   parts.add(new THREE.ConeGeometry(1.9, 1.2, 4), '#d6a64a', { x: cx, y: y + 3.6, z: cz, ry: Math.PI / 4 });
   parts.box(0.9, 0.06, 3.2, '#e0c34a', { x: cx, y: y + 0.85, z: cz + 2.6, rx: 0.5 });
   // A sandpit and a bench.
-  parts.box(4, 0.3, 4, '#b98b5c', { x: x0 + 6, y: y + 0.15, z: z1 - 6 });
-  parts.box(3.6, 0.32, 3.6, '#e2cf9a', { x: x0 + 6, y: y + 0.17, z: z1 - 6 });
-  parts.box(1.8, 0.45, 0.6, '#b98b5c', { x: x1 - 4, y: y + 0.22, z: z0 + 2.2 });
+  const faces = new Faces();
+  sandpit(faces, x0 + 6, z1 - 6, 3.8);
+  addSeat(faces, x1 - 4, z0 + 2.2, 0, 1);
+  parts.add(faces.geometry(), null, { y });
   place(parts, resident({ jacket: '#7a5a8a', trousers: '#3d4654' }).geometry(), {
     x: x1 - 5.5,
     y: y + 0.05,
@@ -542,16 +902,16 @@ export const buildNewtownHouses = (group, obstacles) => runToEnd(newtownHouseSli
 export function* newtownHouseSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   parts.fine = new PartsBuilder();
-  const glow = glowParts();
+  parts.cars = parkedCars(parts);
   const random = createRandom(4119);
   const chimneys = [];
   const people = { bouncers: [] };
   let round = null;
   let count = 0;
   for (const { plot, solid } of WHOLE_PLOTS) {
-    if (plot.kind === 'house') house(plot, parts, glow, random, chimneys, people);
-    else if (plot.kind === 'terrace') terrace(plot, parts, glow, random, chimneys);
-    else if (plot.kind === 'flats') round = flats(plot, parts, glow, random).round;
+    if (plot.kind === 'house') house(plot, parts, random, chimneys, people);
+    else if (plot.kind === 'terrace') terrace(plot, parts, random, chimneys);
+    else if (plot.kind === 'flats') round = flats(plot, parts, random).round;
     else continue;
     obstacles.push(solid);
     if (++count % 4 === 0) yield 'houses';
@@ -569,8 +929,8 @@ export function* newtownHouseSlices(group, obstacles) {
   yield 'playground';
   parts.parts.push(...parts.fine.parts);
   group.add(parts.mesh());
-  const windows = createGlowMaterial();
-  group.add(glow.mesh({ material: windows, castShadow: false }));
+  const cars = parts.cars.object();
+  if (cars) group.add(cars);
   const smoke = createSmokes(group, chimneys, { puffs: 4, rate: 0.08, rise: 7, size: 0.4 });
   // The people who move: the children bouncing on the trampolines, in one mesh; the man walking his
   // dog round the flats' garden; the child on the scooter round the playground.
@@ -586,7 +946,6 @@ export function* newtownHouseSlices(group, obstacles) {
   yield 'people';
   return {
     update(time, night, player) {
-      windows.emissiveIntensity = night * 1.35;
       smoke.update(time);
       man.set(time);
       dog.set(time, player);

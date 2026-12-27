@@ -158,8 +158,8 @@ test('the pump has its two lamps of a height in one mesh, and the model’s own 
   const raised = count();
   useModels(false);
   try {
-    // The window, display and holster of two pumps are a mesh each when they are built in code.
-    assert.equal(count() - raised, 2);
+    // The window, display and holster of the three pumps are a mesh each when they are built in code.
+    assert.equal(count() - raised, 3);
   } finally {
     useModels(true);
   }

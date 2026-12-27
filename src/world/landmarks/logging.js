@@ -10,6 +10,7 @@ import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
 import { gabledHouse } from './house.js';
 import { ABOUT, drawModel } from './onemodel.js';
+import { sawDisc } from './sawmill.js';
 
 const BARKS = ['#6e4f35', '#7b5a3c', '#5f4630', '#84613f'];
 /** The wood showing at the cut end of a log or stump, a little different from log to log. */
@@ -209,8 +210,17 @@ function sawmill(parts, obstacles) {
   const tilt = Math.atan2(0.5, depth);
   parts.box(width + 0.7, 0.07, depth + 0.7, TIN, at(0, 2.82, 0, { rx: tilt }));
   for (let k = -9; k <= 9; k++) parts.box(0.06, 0.05, depth + 0.7, '#c4cac5', at(k * 0.36, 2.88, 0, { rx: tilt }));
-  // The back wall, boards.
+  // The beams it lies on, with a brace from each post, and the back wall of upright boards.
+  for (const [z, y] of [
+    [-depth / 2, 2.99],
+    [depth / 2, 2.49],
+  ]) {
+    parts.box(width + 0.5, 0.18, 0.2, '#6a5239', at(0, y, z));
+    for (const side of [-1, 1])
+      parts.beam(at((side * width) / 2, y - 0.85, z), at(side * (width / 2 - 0.8), y - 0.05, z), 0.12, '#5c4630');
+  }
   parts.box(width, 2.5, 0.06, WEATHERED, at(0, 1.3, -depth / 2 + 0.05));
+  for (let k = 0; k < 9; k++) parts.box(0.09, 2.5, 0.04, '#6a5a48', at((k - 4) * 0.76, 1.3, -depth / 2 + 0.09));
   // The bench the logs run along, on trestles, with the slot the blade runs in.
   for (const x of [-2.4, 1.3]) {
     for (const z of [-0.35, 0.35]) parts.box(0.14, 0.7, 0.14, '#5c4630', at(x, 0.35, z));
@@ -219,15 +229,8 @@ function sawmill(parts, obstacles) {
   parts.box(5.2, 0.12, 0.45, '#8c7451', at(-0.7, 0.74, 0.38));
   // The blade: a steel disc standing in the slot with a ring of teeth, on a housing over the bench.
   const blade = at(0.6, 1.45, 0);
-  parts.add(new THREE.CylinderGeometry(0.95, 0.95, 0.035, 20), STEEL, { ...blade, rx: Math.PI / 2 });
+  parts.add(sawDisc(0.97), STEEL, blade);
   parts.add(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 8), '#6f726e', { ...blade, rx: Math.PI / 2 });
-  for (let k = 0; k < 18; k++) {
-    const a = (k / 18) * Math.PI * 2;
-    parts.box(0.12, 0.1, 0.04, STEEL, {
-      ...at(0.6 + Math.sin(a) * 0.98, 1.45 + Math.cos(a) * 0.98, 0),
-      rz: -a + 0.5,
-    });
-  }
   parts.box(0.3, 0.3, 0.9, IRON, at(0.6, 2.2, 0));
   parts.box(0.12, 0.95, 0.12, IRON, at(0.6, 1.76, -0.4));
   parts.box(0.12, 0.95, 0.12, IRON, at(0.6, 1.76, 0.4));

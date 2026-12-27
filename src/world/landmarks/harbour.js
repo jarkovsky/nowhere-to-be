@@ -13,6 +13,8 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
 import { harbourRoadSlices } from '../scenery.js';
+import { standPump } from '../pumps.js';
+import { BOX, CONTAINERS, containerBlock, hideInner } from './containers.js';
 import { framer } from './frame.js';
 import { ferryQuay } from './fjord.js';
 
@@ -22,7 +24,8 @@ const KERB = '#c9c4b6';
 const STEEL = '#5b6266';
 const RUST = '#7a5a46';
 const ROCK = ['#5f6061', '#6b6b68', '#56585a', '#74716b'];
-const CONTAINERS = ['#9a4a3c', '#3f6688', '#5c7a52', '#b08a4a', '#7b8288', '#8a5a3e', '#4e5f73', '#a5643f'];
+/** Further from the camera than this, in metres, a block of containers is drawn with plain walls. */
+const BLOCK_FAR = 75;
 
 /** How far in from a quay's edge the line that holds a car runs, with whatever stands along it. */
 const KERB_IN = 0.4;
@@ -433,27 +436,39 @@ function* breakwater(parts, obstacles) {
  * The container stacks: rows of boxes four long and ten across in each block, stacked one to four
  * high, each block solid.
  */
-function* containers(parts, obstacles) {
+function* containers(group, obstacles) {
   const random = createRandom(9047);
-  const [width, length, height] = [2.44, 11.6, 2.6];
+  const [{ width, height }, length] = [BOX, 11.6];
   for (const stack of HARBOUR.containers.stacks) {
     const across = Math.round((stack.halfX * 2) / (width + 0.06));
     const along = Math.round((stack.halfZ * 2) / (length + 0.4));
+    const boxes = [];
     for (let i = 0; i < across; i++) {
       for (let j = 0; j < along; j++) {
         const tiers = 1 + Math.floor(random() * 4);
         const x = stack.x - stack.halfX + (i + 0.5) * (width + 0.06);
         const z = stack.z - stack.halfZ + (j + 0.5) * (length + 0.4);
         for (let t = 0; t < tiers; t++) {
-          parts.box(width, height - 0.04, length, CONTAINERS[Math.floor(random() * CONTAINERS.length)], {
+          const color = CONTAINERS[Math.floor(random() * CONTAINERS.length)];
+          boxes.push({
             x,
             y: SEA.quay + height * (t + 0.5),
             z,
+            length,
+            color,
+            doors: (i + j) % 3 ? 1 : -1,
+            key: [i, j, t],
           });
         }
       }
-      yield 'containers';
     }
+    group.add(
+      containerBlock(
+        hideInner(boxes, box => box.key),
+        BLOCK_FAR,
+      ),
+    );
+    yield 'containers';
     obstacles.push({ x: stack.x, z: stack.z, halfX: stack.halfX, halfZ: stack.halfZ, rotation: 0, radius: 0.1 });
   }
 }
@@ -464,10 +479,12 @@ function pump(parts, obstacles) {
   const { at, local } = framer(entry.frame);
   const { x, z } = entry.pump;
   parts.box(6.4, 0.2, 1.3, '#cfcabb', at(x + 0.1, 0.1, z));
-  parts.box(0.9, 1.7, 0.55, '#3d6f8f', at(x, 1.05, z));
-  parts.box(0.94, 0.22, 0.59, '#e6e0d0', at(x, 1.55, z));
-  parts.box(0.5, 0.26, 0.04, '#26343a', at(x, 1.25, z + 0.29));
-  parts.box(0.12, 0.3, 0.14, '#2f3331', at(x + 0.5, 0.95, z + 0.2));
+  if (!standPump(parts, at(x, 0, z))) {
+    parts.box(0.9, 1.7, 0.55, '#3d6f8f', at(x, 1.05, z));
+    parts.box(0.94, 0.22, 0.59, '#e6e0d0', at(x, 1.55, z));
+    parts.box(0.5, 0.26, 0.04, '#26343a', at(x, 1.25, z + 0.29));
+    parts.box(0.12, 0.3, 0.14, '#2f3331', at(x + 0.5, 0.95, z + 0.2));
+  }
   const p = local(x, z);
   obstacles.push({ x: p.x, z: p.z, halfX: 3.2, halfZ: 0.65, rotation: entry.frame.rotation, radius: 0.1 });
 }
@@ -493,7 +510,7 @@ export function* harbourSlices(group, obstacles) {
   yield 'rails';
   yield* breakwater(parts, obstacles);
   yield 'breakwater';
-  yield* containers(parts, obstacles);
+  yield* containers(group, obstacles);
   yield 'containers';
   pump(parts, obstacles);
   ferryQuay(parts, obstacles, HARBOUR_QUAY);

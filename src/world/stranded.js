@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { OUT, createRescue, ditchDepth, pickSpot, stepRescue, towEye, waiting } from '../core/rescue.js';
 import { createRandom } from '../core/math.js';
-import { createSteering, steer } from '../core/steering.js';
+import { steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import { camperVan, createVehicle, pickup, saloon } from '../vehicles/traffic.js';
 import { PartsBuilder } from './build.js';
@@ -53,6 +53,8 @@ export const BETWEEN = [300, 600];
 export const TOW_TRUCK_PACE = 2.5;
 /** Further than this from the player, it isn't drawn. */
 const DRAW_DISTANCE = 450;
+/** And further than this it is drawn as its far shape. */
+const FAR = 90;
 /** How far it lies below the ground in the ditch and nose-down, with the colour of the hazard lights and the mud. */
 const ORANGE = '#ff9a1f';
 /** Where the rope goes on it, and on the car. */
@@ -390,6 +392,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     const distance = Math.hypot(r.x - player.x, r.z - player.z);
     const near = distance < DRAW_DISTANCE;
     vehicle.root.visible = near;
+    vehicle.join(distance > FAR);
     active.patch.visible = near;
     const depth = helper ? 0 : ditchDepth(r);
     const pose = chassisPose(r.x, r.z, r.heading, drivingHeight);
@@ -492,6 +495,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     const distance = Math.hypot(tow.x - state.x, tow.z - state.z);
     const near = distance < DRAW_DISTANCE;
     vehicle.root.visible = near;
+    vehicle.join(distance > FAR);
     const pose = chassisPose(tow.x, tow.z, tow.heading, drivingHeight);
     vehicle.root.position.set(tow.x, pose.height + 0.06, tow.z);
     vehicle.root.rotation.set(pose.pitch, tow.heading, pose.roll, 'YXZ');

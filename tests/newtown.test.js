@@ -9,7 +9,9 @@ import { createRide, fitRide, stepRide } from '../src/core/ride.js';
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
+import { buildNewtownSites } from '../src/world/landmarks/newtownsites.js';
 import { buildNewtownStation } from '../src/world/landmarks/newtownstation.js';
+import { useModels } from '../src/vehicles/modelled.js';
 import { BASES } from '../src/world/bases.js';
 import { BASE_MARKS, baseAt } from '../src/ui/mapart.js';
 import {
@@ -419,9 +421,11 @@ test('the town is a few draw calls and its buildings are left for after the star
   assert.ok(per(0) < 95000, `${per(0)} triangles of responders near`);
   assert.ok(per(1) < 6500, `${per(1)} triangles of responders far off`);
   // The machines on the building plots are the works' own, two meshes each and not drawn unless in view.
-  assert.ok(calls <= 46, `${calls} meshes`);
+  // The residents' cars are one more in each part of the town: 48 of them in their far shapes, some
+  // 60,000 of the triangles, until the camera is near.
+  assert.ok(calls <= 48, `${calls} meshes`);
   assert.ok(machines < 135000, `${machines} triangles of machines on the plots, were they all near`);
-  assert.ok(triangles - per(0) + per(1) < 232000, `${Math.round(triangles - per(0) + per(1))} triangles`);
+  assert.ok(triangles - per(0) + per(1) < 268000, `${Math.round(triangles - per(0) + per(1))} triangles`);
   // A roof over the emergency entrance's bay, for the camera.
   const { canopy } = NEWTOWN.hospital;
   const under = landmarks.roofs.some(roof => {
@@ -431,4 +435,45 @@ test('the town is a few draw calls and its buildings are left for after the star
     return out.outside < 1;
   });
   assert.ok(under, 'a roof over the bay under the canopy');
+});
+
+test('its station, hospital, shop and cranes are models, and the same places stand built in code where there are none', () => {
+  /** What stands in the town as `build` makes it: its solids, and how high and how far out its cranes reach. */
+  const made = build => {
+    const [group, solids] = [new THREE.Group(), []];
+    build(group, solids);
+    const cranes = [];
+    group.traverse(o => {
+      if (!o.userData.crane) return;
+      o.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(o.children[0]);
+      // The jib points along +X as it is made, and is turned by the group.
+      o.children[0].geometry.computeBoundingBox();
+      cranes.push({ jib: o.children[0].geometry.boundingBox.max.x, top: box.max.y - NEWTOWN.level });
+    });
+    return { solids, cranes };
+  };
+  for (const build of [buildNewtownStation, buildNewtownSites]) {
+    const modelled = made(build);
+    useModels(false);
+    let plain;
+    try {
+      plain = made(build);
+    } finally {
+      useModels(true);
+    }
+    // A car bumps into the same things either way, but for the parked police cars and ambulances, which
+    // are models too and a hand's breadth longer or shorter.
+    assert.equal(modelled.solids.length, plain.solids.length);
+    modelled.solids.forEach((solid, k) => {
+      for (const [key, value] of Object.entries(solid))
+        assert.ok(value === plain.solids[k][key] || Math.abs(value - plain.solids[k][key]) < 0.2, `solid ${k}: ${key}`);
+    });
+    for (const all of [modelled, plain])
+      all.cranes.forEach(({ jib, top }, k) => {
+        const { height, jib: reach } = NEWTOWN.cranes[k];
+        assert.ok(Math.abs(jib - reach) < 1.2, `crane ${k} reaches ${jib.toFixed(1)} m, not ${reach}`);
+        assert.ok(top > height && top < height + 6, `crane ${k} is ${top.toFixed(1)} m high`);
+      });
+  }
 });

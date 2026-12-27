@@ -4,6 +4,7 @@
 // the rope, and moves them. Each spot in STUCK_LORRIES (layout.js) has a lorry of its own, there
 // from the start, apart from the travellers who need help now and then (see stranded.js).
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   LORRY,
   createStuckLorry,
@@ -18,8 +19,11 @@ import { createRandom, smoothstep } from '../core/math.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import { BEVEL, createWheel, paintMaterial, wipers } from '../vehicles/car.js';
+import { fileOf, satinMaterial } from '../vehicles/modelled.js';
 import { PartsBuilder } from './build.js';
 import { arm, person } from './landmarks/footfolk.js';
+import { drawModel } from './landmarks/onemodel.js';
+import { axlesOf } from './landmarks/workvehicles.js';
 import { STUCK_LORRIES } from './layout.js';
 import { bodyOf, createRope } from './mudhole.js';
 import { createPath } from './path.js';
@@ -38,7 +42,7 @@ const SNOW = '#eef5ff';
 const SNOW_SHADE = '#d6e2f4';
 const HOLLOW = '#b3c6e8';
 const ORANGE = '#ff9a1f';
-/** The wheels: how big, how far apart across, and where along the lorry the two axles are. */
+/** The wheels of the one built in code: how big, how far apart across, and where along the lorry the two axles are. */
 const WHEEL = 0.55;
 const TRACK = 1.04;
 const AXLES = [-2.75, 2.2];
@@ -46,7 +50,7 @@ const AXLES = [-2.75, 2.2];
 const SINK = 0.36;
 const NOSE = 0.035;
 const LEAN = 0.05;
-/** How high the tow eye is, and the hook on the car. */
+/** How high the tow eye of the one built in code is, and the hook on the car. */
 const EYE_HEIGHT = 0.7;
 const HOOK_HEIGHT = 0.55;
 /** How fast the hazard lights blink, per second, as the other travellers' do. */
@@ -57,17 +61,153 @@ const DRAW_DISTANCE = 480;
 const KEEP_BACK = 24;
 /** The lane it drives off in. */
 const LANE = 2.3;
-const LAYOUT = { track: TRACK * 2, front: AXLES[0], rear: AXLES[1] };
 
 const facing = heading => ({ x: -Math.sin(heading), z: -Math.cos(heading) });
 
+/** How far back the model is moved to stand with the hook on its tail at the lorry's tow eye. */
+const BACK = 0.42;
+/** From how far off the lorry is drawn as its far shape. */
+const FAR = 90;
+
+/** `geometry`, coloured by its corners, with one normal at each point of it, so that it is lit as round. */
+function rounded(geometry) {
+  for (const name of ['normal', 'uv']) geometry.deleteAttribute(name);
+  const smooth = mergeVertices(geometry, 1e-3);
+  smooth.computeVertexNormals();
+  const out = smooth.toNonIndexed();
+  // It keeps those normals when it is added to others, as the parts of a model do.
+  out.userData.shade = new Float32Array(out.attributes.position.count).fill(1);
+  return out;
+}
+
 /**
- * The lorry, facing -Z with its middle at the origin and its wheels on y = 0: a bonneted cab in
- * red with snow on its roof and bonnet, and a load under a green tarpaulin on its deck, roped
- * down and with snow on top. Its body, wheels, headlamps, hazard lamps and the snow round its
- * wheels are parts of their own.
+ * A rounded lump `w` wide, `h` high and `l` long with its middle at the origin, its edges rounded
+ * by `round`, uneven by up to `rough` and lower at its edges by the share `thin`: a load under a tarpaulin, or snow lying on something.
  */
-export function buildStuckLorry() {
+function lump(w, h, l, round, rough = 0, thin = 0) {
+  const across = side => Math.max(3, Math.min(12, Math.round(side / 0.35)));
+  const geometry = new THREE.BoxGeometry(w, h, l, across(w), 3, across(l));
+  const { position } = geometry.attributes;
+  const inner = new THREE.Vector3(w / 2 - round, h / 2 - round, l / 2 - round);
+  const [p, core] = [new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i);
+    core.copy(p).clamp(inner.clone().negate(), inner);
+    const out = p.clone().sub(core).normalize();
+    const swell = rough * (Math.sin(p.x * 3.1 + p.z * 1.3) + Math.sin(p.z * 2.3 - p.x * 1.1 + 1)) * 0.5;
+    p.copy(core).addScaledVector(out, round);
+    p.y += swell * Math.max(0, p.y / (h / 2));
+    // Snow is thickest in the middle and thins away to its edges.
+    if (p.y > 0) p.y *= 1 - thin * Math.min(1, Math.abs(p.x / (w / 2)) ** 4 + Math.abs(p.z / (l / 2)) ** 6);
+    position.setXYZ(i, p.x, p.y, p.z);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(position.count * 3).fill(1), 3));
+  return rounded(geometry);
+}
+
+/** What is on the lorry, in its own frame: its load under a tarpaulin, strapped down, and the snow lying on it. */
+function burden() {
+  const load = new PartsBuilder();
+  load.add(lump(2.36, 1.5, 4.86, 0.22, 0.05), CANVAS, { y: 2.42, z: 1.28 });
+  const straps = new PartsBuilder();
+  for (const z of [-0.5, 1.28, 3.06]) straps.add(lump(2.44, 1.56, 0.07, 0.03), STRAP, { y: 2.42, z });
+  const snow = new PartsBuilder();
+  snow.add(lump(2.4, 0.62, 4.9, 0.24, 0.1, 0.7), SNOW, { y: 3.08, z: 1.28 });
+  snow.add(lump(2.3, 0.54, 1.42, 0.2, 0.07, 0.75), SNOW, { y: 2.84, z: -2.74 });
+  // On the shelf of the bumper, and on the boards round the load.
+  snow.add(lump(2.2, 0.14, 0.24, 0.06, 0.02), SNOW, { y: 1.4, z: -4.08 });
+  return { load, straps, snow };
+}
+
+/**
+ * The lorry where its model could be had: the three-axle lorry in red with its load under a green
+ * tarpaulin on its bed, and snow on its roof and on the load. See buildStuckLorry for its parts.
+ */
+function modelledLorry() {
+  const found = fileOf('sixwheeler');
+  if (!found) return null;
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  body.position.z = BACK;
+  root.add(body);
+  const { load, straps, snow } = burden();
+  // Drawn with the model, near to and far off, as nodes of its own.
+  const own = (name, parts) => ({ name, geometry: parts.geometry(), modelMatrix: new THREE.Matrix4() });
+  const laid = [own('load', load), own('snow', snow)];
+  const all = {
+    parts: [
+      ...found.parts.filter(
+        ({ name }) => name !== 'lamp.head' && (!name.startsWith('wheel') || name === 'wheel.spare'),
+      ),
+      ...laid,
+      own('straps', straps),
+    ],
+    far: [...found.far, ...laid],
+  };
+  const lamps = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0 });
+  const head = found.node('lamp.head');
+  const glass = new THREE.Mesh(head.geometry, lamps);
+  glass.applyMatrix4(head.modelMatrix);
+  const axles = axlesOf(found, { steers: true });
+  for (const { pivot } of axles) pivot.position.z += BACK;
+  body.add(
+    drawModel(all, {
+      paint: ({ name }) => (/^(far\.)?painted$/.test(name) ? RED : null),
+      also: [glass],
+      far: FAR,
+    }),
+  );
+  // The hazard lamps: at the corners, along the cab's sides, and high on the load, where they show over a drift.
+  const hazard = new THREE.MeshLambertMaterial({ color: '#c9761a', emissive: ORANGE, emissiveIntensity: 0 });
+  const amber = new PartsBuilder({ bevel: 0.02 });
+  for (const side of [-1, 1]) {
+    amber.box(0.24, 0.13, 0.08, ORANGE, { x: side * 0.94, y: 1.2, z: -4.2 });
+    amber.box(0.2, 0.13, 0.08, ORANGE, { x: side * 1.0, y: 1.32, z: 3.88 });
+    amber.box(0.05, 0.13, 0.2, ORANGE, { x: side * 1.24, y: 2.74, z: -2.5 });
+    amber.box(0.2, 0.15, 0.06, ORANGE, { x: side * 0.86, y: 2.86, z: 3.72 });
+  }
+  for (const x of [-0.75, -0.25, 0.25, 0.75]) amber.box(0.16, 0.08, 0.08, ORANGE, { x, y: 2.79, z: -3.6 });
+  body.add(amber.mesh({ material: hazard }));
+  root.add(...axles.map(({ pivot }) => pivot));
+  // Snow heaped against its wheels, which falls away as it comes out of the drift.
+  const heaps = new PartsBuilder();
+  for (const side of [-1, 1]) {
+    for (const { pivot } of axles.filter(axle => !axle.steers || Math.sign(axle.pivot.position.x) === side)) {
+      const { z } = pivot.position;
+      heaps.add(lump(0.7, 0.62, 1.4, 0.28, 0.08), SNOW, { x: side * 1.2, y: 0.24, z: z - 0.15 });
+      heaps.add(lump(0.6, 0.42, 0.8, 0.2, 0.05), SNOW_SHADE, { x: side * 1.3, y: 0.16, z: z - 0.9, ry: 0.4 * side });
+    }
+  }
+  const clods = heaps.mesh({ material: satinMaterial });
+  root.add(clods);
+  const wheels = axles.map(({ pivot, mesh, steers }) => ({ pivot, spin: mesh, front: steers }));
+  const at = axles.map(({ pivot }) => pivot.position.z);
+  const [front, rear] = [at[0], (at.at(-1) + at.at(-2)) / 2];
+  const { x: track } = axles[0].pivot.position;
+  return {
+    root,
+    body,
+    wheels,
+    lamps,
+    hazard,
+    clods,
+    steering: createSteering(rear - front),
+    radius: axles[0].radius,
+    eye: found.node('hitch').modelPosition.y,
+    layout: { track: Math.abs(track) * 2, front, rear },
+  };
+}
+
+/**
+ * The lorry, facing -Z with its middle at the origin and its wheels on y = 0, in red with snow on
+ * its roof and on the load it has under a tarpaulin. Its `body`, `wheels`, headlamps (`lamps`),
+ * `hazard` lamps and the snow round its wheels (`clods`) are parts of their own; `eye` is how high
+ * its tow eye is, and `layout` where its wheels are.
+ */
+export const buildStuckLorry = () => modelledLorry() ?? lorryInCode();
+
+/** The same lorry in plain boxes with a bonnet before its cab, where the model could not be had. */
+function lorryInCode() {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -186,7 +326,18 @@ export function buildStuckLorry() {
   root.traverse(child => {
     if (child.isMesh) child.castShadow = true;
   });
-  return { root, body, wheels, lamps, hazard, clods, steering: createSteering(AXLES[1] - AXLES[0]) };
+  return {
+    root,
+    body,
+    wheels,
+    lamps,
+    hazard,
+    clods,
+    steering: createSteering(AXLES[1] - AXLES[0]),
+    radius: WHEEL,
+    eye: EYE_HEIGHT,
+    layout: { track: TRACK * 2, front: AXLES[0], rear: AXLES[1] },
+  };
 }
 
 /** The lorry's driver in a warm coat and a woolly hat, with a shovel, and a right arm of its own to wave. */
@@ -251,11 +402,8 @@ function buildDrift(spot, seed) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  parts.parts.push(geometry);
-  const mesh = parts.mesh({ castShadow: false });
-  return mesh;
+  parts.add(rounded(geometry), null);
+  return parts.mesh({ castShadow: false });
 }
 
 /** The distance from (x, z) to the lorry standing at `pose`, outside its body. */
@@ -393,7 +541,7 @@ export function createStuckLorries(scene, { onToot, spots = STUCK_LORRIES } = {}
     entry.drift.position.y = -(1 - entry.sunk) * 1.4;
     if (!shown) return distance;
     const depth = driftDepth(l);
-    const pose = chassisPose(l.x, l.z, l.heading, drivingHeight, LAYOUT);
+    const pose = chassisPose(l.x, l.z, l.heading, drivingHeight, model.layout);
     // It rocks at the rope: hard while it is still held fast, gently once it creeps.
     const rock =
       l.phase === 'hooked' ? l.effort * (l.free ? 0.012 : 0.03) * Math.sin(entry.clock * (l.free ? 4.5 : 7)) : 0;
@@ -409,7 +557,7 @@ export function createStuckLorries(scene, { onToot, spots = STUCK_LORRIES } = {}
     const angle = l.phase === 'leaving' || l.phase === 'hooked' ? steer(model.steering, l.heading, l.speed, dt) : 0;
     for (const wheel of model.wheels) {
       if (wheel.front) wheel.pivot.rotation.y = angle;
-      wheel.spin.rotation.x -= (l.speed * dt) / WHEEL;
+      wheel.spin.rotation.x -= (l.speed * dt) / model.radius;
     }
     // Its headlamps are on after dark once it drives.
     const driving = l.phase === 'leaving';
@@ -463,7 +611,7 @@ export function createStuckLorries(scene, { onToot, spots = STUCK_LORRIES } = {}
     const eye = state.attached ? towEye(l) : state.end;
     const { hook } = state;
     const hookY = state.attached ? drivingHeight(hook.x, hook.z) + HOOK_HEIGHT : terrainHeight(hook.x, hook.z) + 0.04;
-    const endY = state.attached ? model.root.position.y + EYE_HEIGHT : terrainHeight(eye.x, eye.z) + 0.04;
+    const endY = state.attached ? model.root.position.y + model.eye : terrainHeight(eye.x, eye.z) + 0.04;
     const k = state.fall;
     from.set(hook.x, hookY + (terrainHeight(hook.x, hook.z) + 0.04 - hookY) * k, hook.z);
     to.set(eye.x, endY + (terrainHeight(eye.x, eye.z) + 0.04 - endY) * k, eye.z);

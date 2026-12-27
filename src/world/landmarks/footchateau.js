@@ -1,7 +1,7 @@
 // The chateau on the knoll above the village square, a country house and not a fortress: two storeys
-// of ochre plaster with white corners and red mansard roofs round a courtyard, with a gatehouse
-// across the front under a clock tower with an onion cap and an arched gateway that the track from
-// the square drives through, to a round fountain in the courtyard that a car drives round and out
+// of pale yellow plaster with white bands and pilasters under red mansard roofs round a courtyard, and in the
+// middle of its front a clock tower with a bell-shaped dome over an arched gateway that the track from
+// the square drives through (models/chateau.py; `house` below builds a plainer one where that file can't be had), to a round fountain in the courtyard that a car drives round and out
 // again the same way. Behind the house is a formal garden of clipped hedges in a pattern with a
 // statue. It is all inside a balustrade round the knoll's top. Peacocks walk the courtyard, and one
 // fans its tail when a car stops near. Windows and two lamps at the gate light at night.
@@ -15,6 +15,7 @@ import { terrainHeight } from '../terrain.js';
 import { framer } from './frame.js';
 import { archAt, roofOverBox } from '../roofs.js';
 import { STONE, createGlowMaterial, plantTrees, window } from './footkit.js';
+import { building } from './homes.js';
 import { createRig, pose } from './rig.js';
 
 const OCHRE = '#dcb86e';
@@ -50,6 +51,113 @@ function windows(parts, glow, frame, positions, line, facing, { rows = [1.9, 5.3
       window(parts, glow, p, frame.rotation + facing, { width, height });
     }
   }
+}
+
+/** How far the middle of the front stands out of it, before and on the courtyard (as the hall does across it), and how far the corner pavilions do. */
+const GATE_OUT = 0.4;
+const COURT_OUT = 0.2;
+const PAVILION_OUT = 0.3;
+/** How high the windows of the two storeys begin, and those over the gateway, and where the dormers stand on the roof. */
+const SILL = { ground: 1.1, first: 4.5, gate: 5.2 };
+const DORMER = { y: 7.25, out: 0.22 };
+
+/**
+ * What the model of the chateau has in rows, for its half on the side of +X: each a node of it, where its foot is
+ * (x, y, z) and the way it faces, in quarter turns from the front towards +X.
+ */
+function* rows() {
+  const { outer, rearOuter } = RANGE;
+  const { ground, first } = SILL;
+  // Both storeys at one place along a wall, the upper with a round head if `arched`; the panes light up in turns.
+  let n = 0;
+  const panes = ['window', 'window.c', 'window', 'window', 'window.c'];
+  function* storeys(x, z, facing, arched = false) {
+    yield [panes[n++ % panes.length], x, ground, z, facing];
+    yield [arched ? 'arched' : panes[n++ % panes.length], x, first, z, facing];
+  }
+  // The front, between the gate and the corner pavilion and on that, and the same wall on the courtyard.
+  for (const x of [6.2, 8.65]) {
+    yield* storeys(x, outer, 0, true);
+    yield* storeys(x, court, 2, true);
+  }
+  const front = outer + PAVILION_OUT;
+  for (const x of [11.7, 14]) yield* storeys(x, front, 0);
+  yield ['lesene', 12.85, 0, front, 0];
+  yield* storeys(front, 12.85, 1);
+  // The wing, outside and in.
+  for (const z of [7.4, 3.6, -0.2, -4, -7.8, -12.6]) yield* storeys(outer, z, 1);
+  for (const z of [1.7, -5.9]) yield ['lesene', outer, 0, z, 1];
+  for (const z of [-8, -4, 0, 4, 8]) yield* storeys(court, z, 3);
+  for (const z of [-6, 6]) yield ['lesene', court, 0, z, 3];
+  // The rear.
+  for (const x of [5, 8.4]) yield* storeys(x, -court, 0, true);
+  for (const x of [5.4, 8.8, 12.2]) yield* storeys(x, -rearOuter, 2);
+  // Dormers and chimneys.
+  const { y } = DORMER;
+  yield ['eye', 12.85, y, front + DORMER.out, 0];
+  yield ['eye', front + DORMER.out, y, 12.85, 1];
+  for (const z of [5.5, -0.2, -5.9]) yield ['eye', outer + DORMER.out, y, z, 1];
+  for (const z of [-4, 4]) yield ['eye', court - DORMER.out, y, z, 3];
+  yield ['eye', 6.8, y, -rearOuter - DORMER.out, 2];
+  for (const [x, z] of [
+    [7.6, 12.95],
+    [12.95, 2.7],
+    [12.95, -5.9],
+    [7, -13.45],
+  ])
+    yield ['stack', x, 9.8, z, 0];
+}
+
+/** The house from its model. */
+function* modelled(model, parts, frame, obstacles) {
+  const { at, local, rotation } = frame;
+  const { outer, rearOuter } = RANGE;
+  const put = (name, x, y, z, quarters = 0) =>
+    model.add(parts, at(x, y, z, { ry: rotation + (quarters * Math.PI) / 2 }), [name]);
+  model.add(parts, at(0, 0, 0), ['half', 'gate', 'dome', 'hall']).add(parts, at(0, 0, 0), ['half'], true);
+  yield 'ranges';
+  for (const side of [-1, 1]) {
+    for (const [name, x, y, z, quarters] of rows()) put(name, side * x, y, z, side * quarters);
+    yield 'windows';
+  }
+  // The gate's two faces, the lamps on them, and the tower over it.
+  const faces = [outer + GATE_OUT, court - COURT_OUT];
+  const middle = (faces[0] + faces[1]) / 2;
+  for (const [i, face] of faces.entries()) {
+    const back = i * 2;
+    put('portal', 0, 0, face, back);
+    put('arched', 0, SILL.gate - 0.05, face, back);
+    for (const side of [-1, 1]) {
+      put('window', side * 2.7, SILL.gate - 0.15, face, back);
+      put('lamp', side * 4.25, 3.1, face + (i ? -0.1 : 0.1), back);
+    }
+  }
+  const half = 2.35;
+  for (const quarters of [0, 1, 2, 3]) {
+    const [x, z] = [half * Math.sin((quarters * Math.PI) / 2), half * Math.cos((quarters * Math.PI) / 2)];
+    put('side', x, 0, middle + z, quarters);
+    put(quarters % 2 ? 'louvres' : 'clock', x, 0, middle + z, quarters);
+  }
+  const hall = -court + COURT_OUT;
+  put('arched', 0, SILL.first, hall);
+  put('arched', 0, SILL.first, -rearOuter - 0.3, 2);
+  for (const side of [-1, 1]) put('lamp', side * 1.6, 2.7, hall);
+  yield 'gate';
+  const solid = (x0, z0, x1, z1) =>
+    obstacles.push({
+      ...local((x0 + x1) / 2, (z0 + z1) / 2),
+      halfX: (x1 - x0) / 2,
+      halfZ: (z1 - z0) / 2,
+      rotation,
+      radius: 0,
+    });
+  const edge = outer + PAVILION_OUT;
+  solid(-edge, court, -gate, edge);
+  solid(gate, court, edge, edge);
+  for (const side of [-1, 1]) solid(side * (edge - 0.4) - 0.4, 10.2, side * (edge - 0.4) + 0.4, edge);
+  solid(-outer, -court, -court, court);
+  solid(court, -court, outer, court);
+  solid(-outer, -rearOuter, outer, -court);
 }
 
 function* house(parts, glow, frame, obstacles) {
@@ -216,13 +324,53 @@ function* house(parts, glow, frame, obstacles) {
 function courtyard(parts, at, local, obstacles) {
   parts.box(2 * court, 1.0, 2 * court, '#bcb193', at(0, -0.47, 0));
   parts.add(new THREE.CylinderGeometry(5.6, 5.6, 1.0, 28), '#d6ccb2', at(0, -0.46, 0));
-  // The basin of stone with the water in it, the pedestal and its bowl.
-  parts.add(new THREE.CylinderGeometry(fountain, fountain + 0.1, 0.65, 18), STONE, at(0, 0.3, 0));
-  parts.add(new THREE.CylinderGeometry(fountain - 0.25, fountain - 0.25, 0.1, 18), '#6aa5c0', at(0, 0.62, 0));
-  parts.add(new THREE.CylinderGeometry(0.28, 0.36, 1.5, 8), STONE, at(0, 1.1, 0));
-  parts.add(new THREE.CylinderGeometry(0.8, 0.4, 0.3, 12), STONE, at(0, 1.9, 0));
-  parts.add(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 12), '#6aa5c0', at(0, 2.06, 0));
-  parts.add(new THREE.IcosahedronGeometry(0.2, 0), '#9cd0e6', at(0, 2.25, 0));
+  // The basin of stone with the water in it, a turned stem with its bowl, and a smaller one over that.
+  const turned = (points, sides) =>
+    new THREE.LatheGeometry(
+      points.map(([r, y]) => new THREE.Vector2(r, y)),
+      sides,
+    );
+  const water = (r, y) => parts.add(new THREE.CylinderGeometry(r, r, 0.06, 20), '#6aa5c0', at(0, y, 0));
+  const lip = fountain + 0.04;
+  const basin = [
+    [0, -0.3],
+    [lip + 0.06, -0.3],
+    [lip + 0.06, 0.12],
+    [lip - 0.1, 0.18],
+    [lip - 0.12, 0.42],
+    [lip, 0.52],
+    [lip, 0.64],
+    [lip - 0.24, 0.66],
+    [lip - 0.28, 0.4],
+    [0, 0.4],
+  ];
+  parts.add(turned(basin, 24), STONE, at(0, 0, 0));
+  water(lip - 0.26, 0.5);
+  const stem = [
+    [0, 0.3],
+    [0.42, 0.3],
+    [0.42, 0.72],
+    [0.24, 0.82],
+    [0.3, 1.15],
+    [0.17, 1.5],
+    [0.24, 1.62],
+    [0.78, 1.86],
+    [0.82, 1.94],
+    [0.72, 1.94],
+    [0.66, 1.84],
+    [0, 1.84],
+  ];
+  parts.add(turned(stem, 14), '#b3aea0', at(0, 0, 0));
+  water(0.69, 1.86);
+  const top = [
+    [0, 1.8],
+    [0.14, 1.8],
+    [0.1, 2.2],
+    [0.34, 2.38],
+    [0.34, 2.43],
+    [0.0, 2.4],
+  ];
+  parts.add(turned(top, 12), '#b3aea0', at(0, 0, 0));
   obstacles.push({ ...local(0, 0), radius: fountain });
 }
 
@@ -366,7 +514,9 @@ export function* footChateauSlices(group, obstacles) {
   const parts = new PartsBuilder();
   const glow = new PartsBuilder();
 
-  yield* house(parts, glow, frame, obstacles);
+  const model = building('chateau');
+  if (model) yield* modelled(model, parts, frame, obstacles);
+  else yield* house(parts, glow, frame, obstacles);
   yield 'house';
   courtyard(parts, at, local, obstacles);
   yield 'courtyard';
@@ -419,8 +569,9 @@ export function* footChateauSlices(group, obstacles) {
   yield 'trees';
 
   group.add(parts.mesh());
+  // The model's own panes light up as part of its mesh (see homes.js); only the plainer house needs a mesh for them.
   const lit = createGlowMaterial();
-  group.add(glow.mesh({ material: lit, castShadow: false }));
+  if (!model) group.add(glow.mesh({ material: lit, castShadow: false }));
   yield 'lit';
 
   // --- Peacocks. Those walking go where the hens go, in a flock of their own across the courtyard's back; the one that shows off is a rig of two parts. ---
@@ -480,7 +631,7 @@ export function* footChateauSlices(group, obstacles) {
   const passage = roofOverBox({
     ...local(0, (court + RANGE.outer) / 2),
     halfX: gate,
-    halfZ: (RANGE.outer - court) / 2 + 0.1,
+    halfZ: (RANGE.outer - court) / 2 + GATE_OUT,
     rotation: frame.rotation,
     floor,
     height: lx => floor + arch(lx),

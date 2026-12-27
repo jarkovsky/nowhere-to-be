@@ -46,6 +46,7 @@ import {
   inHall,
   mineLight,
 } from '../mineplan.js';
+import { ORE_FOOT, addCart, addOre } from './mine.js';
 
 const M = MOUNTAINS;
 const F = MINE_FLOOR;
@@ -105,6 +106,7 @@ const SLEEPER = '#5a4636';
 const CONCRETE = '#b0aca1';
 const YELLOW = '#e2b23a';
 const RUST = '#8f4a30';
+const DARK_STEEL = '#3d4346';
 const ICE = new THREE.Color('#9fdcff');
 const AMBER = new THREE.Color('#ffb44d');
 
@@ -1378,15 +1380,44 @@ function buildChute(parts, rock) {
     y: F + y,
     z: HALL.z + dz * r + Math.cos(angle) * side,
   });
-  // A steel trough sloping down from a dark hole in the rock to over the rails.
-  parts.box(1.1, 0.08, length, STEEL, { ...at(middle, (lipY + topY) / 2), ry, rx: slope });
-  for (const side of [-0.55, 0.55])
-    parts.box(0.06, 0.45, length, STEEL, { ...at(middle, (lipY + topY) / 2 + 0.2, side), ry, rx: slope });
+  // The trough slopes down from a dark hole in the rock to over the rails: a steel floor, and sides of two
+  // planks each, held by steel straps that go round under it.
   const hole = rock.reach(HALL.x, F + topY + 0.6, HALL.z, dx, dz, HALL.radius + 3);
+  /** A place `t` of the way up the trough, `side` across it and `up` square to its floor. */
+  const onTrough = (t, up, side = 0) => ({
+    ...at(lerp(lip, back, t) - Math.sin(slope) * up, lerp(lipY, topY, t) + Math.cos(slope) * up, side),
+    ry,
+    rx: slope,
+  });
+  parts.box(1.14, 0.07, length, STEEL, onTrough(0.5, 0));
+  for (const side of [-0.6, 0.6]) {
+    parts.box(0.09, 0.27, length, OLD_TIMBER, onTrough(0.5, 0.13, side));
+    parts.box(0.09, 0.25, length - 0.12, '#6b5033', onTrough(0.51, 0.4, side * 1.01));
+    parts.box(0.15, 0.05, length, STEEL, onTrough(0.5, 0.55, side));
+  }
+  for (const t of [0.05, 0.36, 0.67]) {
+    parts.box(1.42, 0.05, 0.12, DARK_STEEL, onTrough(t, -0.06));
+    for (const side of [-0.68, 0.68]) parts.box(0.05, 0.66, 0.12, DARK_STEEL, onTrough(t, 0.25, side));
+  }
+  // The gate over its lip, hung from a shaft across it, with a lever and its weight to one side.
+  parts.box(1.08, 0.5, 0.06, DARK_STEEL, onTrough(0.06, 0.52));
+  parts.box(1.76, 0.08, 0.08, STEEL, onTrough(0.12, 0.72));
+  for (const side of [-0.68, 0.68]) parts.box(0.06, 0.26, 0.2, DARK_STEEL, onTrough(0.12, 0.66, side));
+  parts.beam(onTrough(0.12, 0.72, 0.84), onTrough(0.42, 1.0, 0.84), 0.06, STEEL);
+  parts.box(0.12, 0.26, 0.26, YELLOW, onTrough(0.42, 1.0, 0.84));
+  // The hole it comes out of, framed in heavy timber.
   parts.box(1.5, 1.2, 0.5, '#1c1a18', { ...at(hole + 0.15, topY + 0.6), ry });
-  parts.box(1.9, 0.22, 0.5, OLD_TIMBER, { ...at(hole + 0.05, topY + 1.3), ry });
-  // A strut from the ledge holding up its lip.
-  parts.box(0.14, lipY - LEDGE.top - 0.05, 0.14, STEEL, { ...at(lip + 0.15, (lipY + LEDGE.top) / 2 - 0.02), ry });
+  parts.box(2.3, 0.3, 0.55, OLD_TIMBER, { ...at(hole + 0.02, topY + 1.3), ry });
+  for (const side of [-0.92, 0.92]) parts.box(0.26, 1.5, 0.5, OLD_TIMBER, { ...at(hole + 0.06, topY + 0.4, side), ry });
+  // A trestle on the ledge behind the rails carries it, and two rods from the rock hold up its lip.
+  const [stand, under] = [lip + 1.55, lerp(lipY, topY, 1.55 / (back - lip)) - 0.14];
+  const high = under - 0.22 - LEDGE.top;
+  parts.box(2, 0.22, 0.24, OLD_TIMBER, { ...at(stand, under - 0.11), ry });
+  for (const side of [-0.8, 0.8]) {
+    parts.box(0.22, high + 0.08, 0.22, OLD_TIMBER, { ...at(stand, LEDGE.top + high / 2 - 0.02, side), ry });
+    parts.beam(at(stand, under - 0.85, side), at(stand, under - 0.2, side * 0.3), 0.12, '#6b5033');
+    parts.beam(onTrough(0.05, 0.5, side * 0.88), at(hole + 0.1, topY + 1.25, side * 1.1), 0.045, DARK_STEEL);
+  }
 }
 
 /** The grotto's crystals: clusters of long six-sided crystals, pale blue and amber, out of its walls. */
@@ -1515,6 +1546,7 @@ function locomotive() {
 /** An ore wagon, facing +Z, standing on y = 0: a rusty steel tub on four small wheels. */
 export function wagon() {
   const parts = new PartsBuilder({ bevel: 0.03 });
+  if (addCart(parts, {}, { color: RUST })) return parts;
   parts.box(0.9, 0.1, 1.5, '#3d4346', { y: 0.3 });
   for (const side of [-1, 1]) {
     parts.box(0.06, 0.55, 1.5, RUST, { x: side * 0.47, y: 0.62 });
@@ -1531,10 +1563,12 @@ export function wagon() {
 
 /** The heap of ore in a wagon, its foot at y = 0, to be raised as it fills. */
 export function heap() {
+  const parts = new PartsBuilder();
+  if (addOre(parts)) return parts;
   const geometry = new THREE.ConeGeometry(0.62, 0.5, 7);
   geometry.scale(1, 1, 1.45);
   geometry.translate(0, 0.25, 0);
-  return new PartsBuilder().add(geometry, '#6c6a66');
+  return parts.add(geometry, '#6c6a66');
 }
 
 /**
@@ -1554,7 +1588,7 @@ function buildTrain(group) {
     const body = new THREE.Group();
     body.add(new THREE.Mesh(wagonGeometry, paintMaterial));
     const load = new THREE.Mesh(heapGeometry, paintMaterial);
-    load.position.y = 0.38;
+    load.position.y = ORE_FOOT;
     body.add(load);
     return { body, load, fill: 0 };
   });

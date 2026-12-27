@@ -1,7 +1,7 @@
 // The new town's streets (see NEWTOWN in layout.js): its road in from the mouth of the neck, the
 // roundabout with its island of grass and a young lime in the middle, and the streets round and
-// across the blocks, the finished ones in asphalt with kerbs, paved pavements, street lamps and
-// young trees on stakes, the newest still gravel between their new kerbs. The yards, forecourts
+// across the blocks, the finished ones in asphalt with kerbs, paved pavements, street lamps, benches,
+// a bus stop on the avenue and young trees on stakes, the newest still gravel between their new kerbs. The yards, forecourts
 // and car parks off them are asphalt too, with their bays marked out in white.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
@@ -13,11 +13,15 @@ import { youngCrownGeometry } from '../trees.js';
 import { PartsBuilder } from '../build.js';
 import { ASPHALT, NEWTOWN_ROAD_SPLIT, newtownRoadGeometry, ribbonGeometry, ribbonMesh, unverged } from '../scenery.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
-import { KERB, LAWN, LEVEL, PAVING, WHOLE_PLOTS, boxSolid, roomy } from './newtownkit.js';
+import { Faces, toned } from './house.js';
+import { addSeat } from './newtownwalls.js';
+import { KERB, LAWN, LEVEL, PAVING, WHOLE_PLOTS, boxSolid, gapTo, roomy } from './newtownkit.js';
 
 const GRAVEL = '#b3a68c';
 const LINE = '#ecebe4';
 const POLE = '#6c7176';
+/** Where the bus stop is along the avenue, and how far its middle stands from the middle of the street. */
+const BUS_STOP = { x: 1150, off: 5.75 };
 
 /** The town's streets, each with how it meets the others at its ends, and whether it is paved. */
 function streets() {
@@ -56,16 +60,101 @@ function slab({ x0, x1, z0, z1 }, color, lift) {
   return geometry;
 }
 
-/** A street lamp: a slim grey pole with its flat head out over the street, which glows at night. */
-function lamp(parts, glow, x, z, toward) {
+/** A street lamp: a slim pole that narrows as it goes up, on a stouter foot with its door in it, and an arm that carries a flat head out over the street, which glows at night. */
+function lamp(parts, fine, glow, x, z, toward) {
   const y = LEVEL;
   const [dx, dz] = toward;
-  parts.add(new THREE.CylinderGeometry(0.07, 0.11, 6.4, 6), POLE, { x, y: y + 3.2, z });
-  parts.add(new THREE.CylinderGeometry(0.16, 0.18, 0.5, 6), POLE, { x, y: y + 0.25, z });
   const ry = Math.atan2(dx, dz);
-  parts.box(0.12, 0.1, 1.3, POLE, { x: x + dx * 0.6, y: y + 6.35, z: z + dz * 0.6, ry });
-  parts.box(0.34, 0.12, 0.8, POLE, { x: x + dx * 1.25, y: y + 6.3, z: z + dz * 1.25, ry });
-  glow.box(0.26, 0.04, 0.64, '#ffffff', { x: x + dx * 1.25, y: y + 6.23, z: z + dz * 1.25, ry });
+  /** `out` over the street from the pole, `up` from the ground. */
+  const at = (out, up) => ({ x: x + dx * out, y: y + up, z: z + dz * out });
+  parts.add(new THREE.CylinderGeometry(0.055, 0.085, 5.3, 8), POLE, at(0, 3.65));
+  parts.add(new THREE.CylinderGeometry(0.115, 0.125, 1.12, 8), POLE, at(0, 0.5));
+  fine.box(0.12, 0.34, 0.02, '#565b60', { ...at(-0.112, 0.62), ry });
+  // The arm leaves the pole on a slant, and the head hangs level from the end of it.
+  fine.beam(at(-0.02, 6.2), at(0.5, 6.5), 0.09, POLE);
+  fine.beam(at(0.45, 6.48), at(0.95, 6.53), 0.08, POLE);
+  fine.box(0.3, 0.09, 0.82, POLE, { ...at(1.25, 6.51), ry });
+  fine.box(0.2, 0.05, 0.4, '#565b60', { ...at(1.1, 6.575), ry });
+  glow.box(0.22, 0.03, 0.62, '#ffffff', { ...at(1.28, 6.455), ry });
+}
+
+const [BENCH, STEEL, GREEN] = ['#b98b5c', '#4a4f55', '#4f7d5a'];
+
+/** A bin on a post for what people have in their hands, at (x, z) in the frame of `faces`: a drum of slats under a small roof. */
+function litterBin(faces, x, z) {
+  const ring = (r, y) =>
+    Array.from({ length: 8 }, (_, k) => {
+      const a = ((k + 0.5) / 8) * Math.PI * 2;
+      return [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
+    });
+  /** What is between two rings, one over the other, closed above and below. */
+  const drum = (low, high, color, other = color) => {
+    low.forEach((p, k) => {
+      const n = (k + 1) % 8;
+      const out = [p[0] + low[n][0] - 2 * x, 0, p[2] + low[n][2] - 2 * z];
+      faces.face([[...p, 0.8], [...low[n], 0.8], high[n], high[k]], out, k % 2 ? color : other);
+    });
+    faces.face(low, [0, -1, 0], color).face(high, [0, 1, 0], color);
+  };
+  drum(ring(0.19, 0.3), ring(0.21, 0.86), GREEN, toned(GREEN, 0.86));
+  drum(ring(0.25, 1.02), ring(0.2, 1.08), STEEL);
+  // The post behind it, which carries both.
+  faces.box([x - 0.03, 0, z - 0.27], [x + 0.03, 1.04, z - 0.2], STEEL);
+}
+
+/** The bus stop: a shelter of glass in a dark frame, `wide` along the street, under a flat roof that reaches out over the kerb's side, a bench along its back; at its end the post with the sign, and a bin. */
+function busStop(parts, glow, at) {
+  const faces = new Faces();
+  const [half, back, front] = [1.7, -0.62, 0.45];
+  for (const x of [-half, 0, half]) faces.box([x - 0.04, 0, back - 0.04], [x + 0.04, 2.35, back + 0.04], STEEL);
+  for (const x of [-half, half]) faces.box([x - 0.04, 0, front - 0.04], [x + 0.04, 2.35, front + 0.04], STEEL);
+  // Its roof, a little deeper than its walls, pale below and edged in yellow towards the street.
+  faces.box([-half - 0.15, 2.35, back - 0.12], [half + 0.15, 2.47, front + 0.35], STEEL);
+  faces.box([-half - 0.16, 2.37, front + 0.33], [half + 0.16, 2.45, front + 0.37], '#e0b23c');
+  // Panes of milky glass, three at the back and one at each end, set off the ground in rails.
+  const pane = (from, to) => {
+    const long = to[0] - from[0] > 0.1;
+    const [px, pz] = long ? [0, 0.012] : [0.012, 0];
+    faces.box([from[0] - px, 0.28, from[1] - pz], [to[0] + px, 2.2, to[1] + pz], '#a9c2c6', {
+      shade: y => (y < 1 ? 0.86 : 1.06),
+    });
+    faces.box([from[0] - px * 2, 0.2, from[1] - pz * 2], [to[0] + px * 2, 0.28, to[1] + pz * 2], STEEL);
+    faces.box([from[0] - px * 2, 2.2, from[1] - pz * 2], [to[0] + px * 2, 2.28, to[1] + pz * 2], STEEL);
+  };
+  pane([-half + 0.04, back], [-0.04, back]);
+  pane([0.04, back], [half - 0.04, back]);
+  for (const x of [-half, half]) pane([x, back + 0.04], [x, front - 0.04]);
+  // The bench, on arms from the posts behind, and the timetable: a sheet with lines on it.
+  for (const z of [-0.5, -0.34, -0.18]) faces.box([-half + 0.12, 0.44, z], [half - 0.9, 0.49, z + 0.13], BENCH);
+  for (const x of [-1.2, 0.4]) faces.box([x - 0.03, 0, -0.42], [x + 0.03, 0.44, -0.12], STEEL);
+  faces.box([half - 0.76, 1, back + 0.01], [half - 0.12, 1.9, back + 0.06], '#2f5f9e');
+  faces.box([half - 0.7, 1.06, back + 0.03], [half - 0.18, 1.72, back + 0.075], '#f2efe6');
+  // The post with the stop's round sign: a bus, drawn plainly, in white on blue.
+  const post = half + 0.62;
+  faces.box([post - 0.035, 0, 0.24], [post + 0.035, 2.75, 0.31], STEEL);
+  faces.box([post - 0.3, 2.1, 0.255], [post + 0.3, 2.7, 0.295], '#2f5f9e');
+  for (const side of [-1, 1]) {
+    const z = 0.275 + side * 0.026;
+    const sheet = (x0, y0, x1, y1, color, d = 0) =>
+      faces.face(
+        [
+          [post + x0, y0, z + side * d],
+          [post + x1, y0, z + side * d],
+          [post + x1, y1, z + side * d],
+          [post + x0, y1, z + side * d],
+        ],
+        [0, 0, side],
+        color,
+      );
+    sheet(-0.21, 2.26, 0.21, 2.56, '#f2efe6');
+    sheet(-0.17, 2.4, 0.17, 2.52, '#2f5f9e', 0.006);
+    for (const x of [-0.11, 0.11]) sheet(x - 0.045, 2.2, x + 0.045, 2.27, '#f2efe6', 0.006);
+  }
+  litterBin(faces, -half - 0.55, -0.2);
+  parts.add(faces.geometry(), null, at);
+  // The strip of light under its roof.
+  const over = new THREE.Vector3(0, 2.33, -0.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), at.ry);
+  glow.box(2.4, 0.03, 0.12, '#ffffff', { x: at.x + over.x, y: at.y + over.y, z: at.z + over.z, ry: at.ry });
 }
 
 /** A young tree on stakes: a thin trunk tied to three stakes, and a small crown of leaves. */
@@ -155,6 +244,7 @@ export function* newtownStreetSlices(group, obstacles) {
   yield 'yards';
 
   const parts = new PartsBuilder({ bevel: 0.03 });
+  const fine = new PartsBuilder();
   const glow = glowParts();
   const random = createRandom(4131);
   const solids = WHOLE_PLOTS.map(({ solid }) => solid);
@@ -171,11 +261,17 @@ export function* newtownStreetSlices(group, obstacles) {
   }
   solids.push(NEWTOWN.hospital.hedge);
   const placed = [];
+  const restful = [];
   const stand = (x, z, radius) => {
     if (!roomy(x, z, radius, [...solids, ...placed])) return false;
     placed.push({ x, z, radius });
     return true;
   };
+  // The bus stop, on the pavement of the avenue before the flats' car park, facing the street. It goes
+  // first, for the lamps and the trees to find their places round it.
+  const stop = { x: BUS_STOP.x, y: LEVEL + 0.075, z: NEWTOWN.circus.z - BUS_STOP.off };
+  busStop(parts, glow, { ...stop, ry: 0 });
+  placed.push({ ax: stop.x - 2.1, az: stop.z - 0.1, bx: stop.x + 2.2, bz: stop.z - 0.1, radius: 0.55 });
   // Lamps along the asphalt streets and the road in, every 26 m or so, on either side in turn, at
   // the back of the pavement; young lime trees between them along the avenue and the road in.
   const keepOff = (x, z, path) =>
@@ -194,16 +290,28 @@ export function* newtownStreetSlices(group, obstacles) {
       const p = path.offset(s, side * 6);
       if (keepOff(p.x, p.z, path)) continue;
       if (!stand(p.x, p.z, tree ? 0.3 : 0.2)) continue;
+      const way = [p.x - path.at(s).x, p.z - path.at(s).z].map(v => -v / 6);
+      if (!tree && !road && k % 4 === 2) restful.push({ path, x: p.x, z: p.z, dx: way[0], dz: way[1] });
       if (tree) sapling(parts, p.x, p.z, random, random() < 0.5 ? '#7d9a45' : '#8ea24c');
-      else
-        lamp(
-          parts,
-          glow,
-          p.x,
-          p.z,
-          [p.x - path.at(s).x, p.z - path.at(s).z].map(v => -v / 6),
-        );
+      else lamp(parts, fine, glow, p.x, p.z, way);
     }
+  }
+  // Benches with a bin beside them at the back of the pavement, by some of the town's
+  // lamps. They stand against the lamp's foot, so that nothing can get in between.
+  for (const { path, x, z, dx, dz } of restful) {
+    const faces = new Faces();
+    addSeat(faces, 0, 0, 0, 1);
+    litterBin(faces, 1.35, 0);
+    const at = { x: x + dz * 1.25, z: z - dx * 1.25, ry: Math.atan2(dx, dz) };
+    // Along the bench: the way of its own X in the world.
+    const [ax, az] = [Math.cos(at.ry), -Math.sin(at.ry)];
+    const solid = { ax: at.x - ax * 0.7, az: at.z - az * 0.7, bx: at.x + ax * 1.3, bz: at.z + az * 1.3, radius: 0.32 };
+    // It has room as a whole: what counts is how near its nearest part is to each thing round it.
+    const row = [-0.7, -0.2, 0.3, 0.8, 1.3].map(d => [at.x + ax * d, at.z + az * d]);
+    const gaps = [...solids, ...placed].map(o => Math.min(...row.map(([rx, rz]) => gapTo(o, rx, rz))) - 0.32);
+    if (gaps.some(gap => gap >= 1 && gap <= 5.6) || row.some(([rx, rz]) => keepOff(rx, rz, path))) continue;
+    parts.add(faces.geometry(), null, { ...at, y: LEVEL + 0.075 });
+    placed.push(solid);
   }
   // The young lime in the middle of the roundabout.
   sapling(parts, circus.x, circus.z, random, '#7d9a45');
@@ -239,6 +347,7 @@ export function* newtownStreetSlices(group, obstacles) {
     line(hospital.parked.x0, z, hospital.parked.x1 + 0.6, z);
   for (let x = hospital.visitors.x0; x <= hospital.visitors.x1 + 0.01; x += 2.6)
     line(x, hospital.visitors.z0 - 0.4, x, hospital.visitors.z1);
+  parts.parts.push(...fine.parts);
   group.add(parts.mesh());
   const lamps = createGlowMaterial();
   group.add(lampHearths(glow.mesh({ material: lamps, castShadow: false })));
