@@ -156,7 +156,7 @@ function clearAir() {
       #include <fog_fragment>
       // More of it towards the tops than down in the haze at their feet.
       float above = smoothstep( 0.0, 190.0, cameraPosition.y + vFogOffset.y - 96.0 );
-      gl_FragColor.rgb = mix( gl_FragColor.rgb, inClearAir, ( 0.05 + 0.3 * above ) * ( 1.0 - smoothstep( 0.0012, 0.0026, fogDensity ) ) );
+      gl_FragColor.rgb = mix( gl_FragColor.rgb, inClearAir, ( 0.05 + 0.3 * above ) * ( 1.0 - smoothstep( 0.0026, 0.004, fogDensity ) ) );
       `,
     );
   };

@@ -25,7 +25,7 @@ import {
   ruggedness,
   winterness,
 } from './layout.js';
-import { grows, isClearGround, steepness } from './placing.js';
+import { grows, inHayfield, isClearGround, steepness } from './placing.js';
 import { rockMaterial, softenRock } from './rocks.js';
 import { isDriveable, terrainHeight, waterDepth } from './terrain.js';
 
@@ -524,7 +524,7 @@ export function placeCrags(scatter, obstacles) {
     // Each kind in its turn, so there are as many of one as of another.
     const kind = CRAG_KINDS[count % CRAG_KINDS.length];
     const scale = 1 + random() * 0.4;
-    if (!grows(x, z) || !isClearGround(x, z, { road: 16 })) continue;
+    if (!grows(x, z) || !isClearGround(x, z, { road: 16 }) || inHayfield(x, z)) continue;
     const steep = steepness(x, z);
     const stony = ruggedness(x, z) > 0.5;
     if (steep > 0.5 || steep < (stony ? 0.1 : kind === 'band' ? 0.24 : 0.2)) continue;

@@ -45,7 +45,7 @@ const FRAGMENT = /* glsl */ `
 
     // The way back off the water, stirred a little by the wind: more across the picture's height than its width.
     float stir = texture2D( groundDetail, vWater.xz / vec2( 9.0, 5.0 ) + time * vec2( 0.011, 0.017 ) ).r - 0.5;
-    float weather = smoothstep( 0.0012, 0.0036, fogDensity );
+    float weather = smoothstep( 0.0026, 0.0046, fogDensity );
     vec3 back = vec3( - toEye.x, up + stir * ( 0.02 + 0.05 * weather + 0.09 * moving ) * ( 0.35 + up * 2.0 ), - toEye.z );
     back.y = abs( back.y );
     float fresnel = 0.02 + 0.98 * pow( 1.0 - up, 5.0 );

@@ -93,7 +93,7 @@ async function buildWorld() {
     ]);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(HAZY);
-  scene.fog = new THREE.FogExp2(HAZY, 0.0011);
+  scene.fog = new THREE.FogExp2(HAZY, 0.0015);
   const own = lights(scene);
   const scenery = buildScenery(scene);
   const obstacles = [...scenery.obstacles];

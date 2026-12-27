@@ -8,7 +8,7 @@ import { createAurora } from './aurora.js';
 import { WETNESS } from './detail.js';
 import { GLOW, glowMaterial, glowPoints, setGlow } from './glow.js';
 import { SHADE, SHADE_DAY } from './shading.js';
-import { HAZE, createSkyDome } from './sky.js';
+import { CLEAR_AIR, HAZE, createSkyDome } from './sky.js';
 import { lightShowing } from './tones.js';
 
 const SKY_PRESETS = ['auto', 'sunset', 'night', 'rain', 'day', 'blizzard'];
@@ -100,34 +100,34 @@ function dryMorning(first, hour, dryFor = 0) {
 const COLORS = Object.fromEntries(
   Object.entries({
     // The haze far off, which is also the colour of the sky at the horizon: pale and bright by day.
-    nightHaze: '#304f9a',
-    dayHaze: '#f8e9cf',
-    sunsetHaze: '#f7c7a8',
+    nightHaze: '#4a4ba4',
+    dayHaze: '#fdeadd',
+    sunsetHaze: '#ffb9a0',
     rainHaze: '#93a9c6',
     // Rain at night keeps the night's blue, only a little paler.
     wetNightHaze: '#2c4f96',
     // The haze away from the sun: a little cooler by day, and violet away from the low sun.
-    dayCool: '#efe9e2',
-    sunsetCool: '#ecbcbf',
+    dayCool: '#e3eef0',
+    sunsetCool: '#f4aab4',
     // The air nearer by, between the camera and what is not yet far off: a richer colour of its own.
-    nightAir: '#162a5e',
-    dayAir: '#f3c8a9',
-    sunsetAir: '#d97c7c',
+    nightAir: '#23246c',
+    dayAir: '#eeb0a6',
+    sunsetAir: '#ee7480',
     rainAir: '#7b97be',
     wetNightAir: '#1e3b80',
     // The sky overhead.
-    nightZenith: '#0d1d52',
-    dayZenith: '#5f9fdc',
-    sunsetZenith: '#7488d2',
+    nightZenith: '#151650',
+    dayZenith: '#6fb6e0',
+    sunsetZenith: '#8f8bdc',
     rainZenith: '#7087a8',
     wetNightZenith: '#152a62',
     // The haze and the sky around the sun (or the moon, at night).
-    nightGlow: '#4063ae',
-    dayGlow: '#fff4d9',
-    sunsetGlow: '#ffc68e',
+    nightGlow: '#6a5dbb',
+    dayGlow: '#fff2dc',
+    sunsetGlow: '#ffd394',
     rainGlow: '#c1cdd9',
     sunDay: '#ffe6c2',
-    sunEvening: '#ffbf8c',
+    sunEvening: '#ffb09c',
     sunNight: '#8fb0f2',
     sunRain: '#dfe5f2',
     // The sky's own light, from above and thrown back from the ground.
@@ -135,11 +135,11 @@ const COLORS = Object.fromEntries(
     skyDay: '#cdd8fb',
     groundNight: '#3f5a94',
     groundDay: '#96826a',
-    skyEvening: '#e9bfc6',
+    skyEvening: '#f3b4cf',
     // The light in the shade (see SHADE in shading.js).
     shadeNight: '#3a62c8',
     shadeDay: SHADE_DAY,
-    shadeEvening: '#7a7add',
+    shadeEvening: '#8d74e6',
     shadeRain: '#86a2d6',
     discDay: '#fff6de',
     discEvening: '#ffd596',
@@ -171,9 +171,11 @@ const COLORS = Object.fromEntries(
   }).map(([name, hex]) => [name, new THREE.Color(hex)]),
 );
 
-/** The sun rises and sets in the same quarter of the sky, behind the valley as seen from the start. */
 /** How bright the light is under cover, where lamps light the car rather than the sky. */
 const INDOORS = 1.9;
+/** How much thicker the air is at sunrise and sunset than at noon, so the low sun colours it. */
+const EVENING_AIR = 0.7;
+/** The sun rises and sets in the same quarter of the sky, behind the valley as seen from the start. */
 const SUN_BEARING = new THREE.Vector2(-490, -760).normalize();
 const MOON_DIRECTION = new THREE.Vector3(340, 420, -820).normalize();
 
@@ -566,7 +568,10 @@ if (roofed > 0.5) {
       show(air, HAZE.airColor);
       // A blizzard thickens the air more than rain does, but the road stays clear some 60 m ahead. The coast's
       // low sun lights the haze round it, so there the haze is kept thin: the mountains stay dark grey in it.
-      scene.fog.density = (0.0011 + winter * 0.0007 + Math.max(rain * 0.0035, storm * 0.0042)) * (1 - low * 0.3);
+      scene.fog.density =
+        (CLEAR_AIR + winter * 0.0007 + Math.max(rain * 0.0035, storm * 0.0042)) *
+        (1 - low * 0.3) *
+        (1 + EVENING_AIR * sunset);
       GLOW.air.value = scene.fog.density;
       sky.zenith.value
         .copy(COLORS.nightZenith)
@@ -593,7 +598,7 @@ if (roofed > 0.5) {
       show(glow, HAZE.sunColor);
       // Never so dark that nothing can be seen: the snow gives back a little of the stars at night.
       // By day the sky's own light is kept low, and the shade has a light of its own (see below).
-      ambient.intensity = 0.34 + day * 0.21 + sunset * 0.1 + grey * 0.45 * day + cold * 0.7 + coast * (1 - day) * 0.15;
+      ambient.intensity = 0.34 + day * 0.21 + sunset * 0.3 + grey * 0.45 * day + cold * 0.7 + coast * (1 - day) * 0.15;
       // It is a little darker under the forest's trees.
       ambient.intensity *= 1 - 0.1 * forest;
       ambient.color
@@ -679,7 +684,7 @@ if (roofed > 0.5) {
       // The light comes from the same side, a little higher, so the evening shadows are long.
       const ground = terrainHeight(centre.x, centre.z);
       const light = 0.32 + day * 0.58 * (1 - 0.5 * coast) - sunset * 0.22;
-      sun.intensity = Math.max(0.25, 0.3 + day * 3.5 + sunset * 1.5 - grey * 2.5) * (1 - 0.12 * forest);
+      sun.intensity = Math.max(0.25, 0.3 + day * 3.5 + sunset * 2 - grey * 2.5) * (1 - 0.12 * forest);
       sun.color
         .copy(COLORS.sunNight)
         .lerp(COLORS.sunDay, day)

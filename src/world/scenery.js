@@ -130,6 +130,8 @@ import {
   grows,
   growsAnywhere,
   inMud,
+  groveRing,
+  inHayfield,
   isClearGround,
   onPlacedGravel,
   steepness,
@@ -1027,6 +1029,9 @@ export function logGeometry() {
   return parts.geometry();
 }
 
+/** How much taller the woods' trees stand than their shapes are made. */
+const GROWN = 1.2;
+
 const placement = new THREE.Object3D();
 
 /** Where a scattered item { x, z, scale, rotation, tilt?, sx?, sy? } stands: on the ground, sunk by `sink` of its size. */
@@ -1112,25 +1117,82 @@ function thickets(trees, items, beyond, clear) {
   });
 }
 
+/** How deep in a grove a place is, from 0 in the open meadow to 1 among the trees. */
+const groveAt = (x, z) => smoothstep(fractalNoise(x / 62 + 21.4, z / 62 + 5.7, 2, 877), 0.4, 0.56);
+
+/**
+ * Gathers a land's trees into groves with open meadow between them. `kinds` are lists of
+ * { tree, item }, one list to a kind of tree, and so is what is given back: most of those out in the
+ * meadow are left out, but for a `lone` one, and those in a grove grow taller and are given company, in their own colour,
+ * wherever `clear(x, z)` says there is room. Some of it stands so close by that the trunks are as good
+ * as one, and the rest far enough off to drive between, never a car's width from any other trunk.
+ * `close` and `apart` are how many of each a tree of that kind is given at most. All of it goes by
+ * where the trees stand, so none of a land's own numbers are drawn.
+ */
+function inGroves(kinds, clear) {
+  const cells = new Map();
+  const cell = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
+  const stand = tree => {
+    const key = cell(tree.x, tree.z);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(tree);
+  };
+  /** True if a trunk here would leave no gap that a car could wedge itself into. */
+  const fits = tree => {
+    for (let i = -1; i <= 1; i++) {
+      for (let k = -1; k <= 1; k++) {
+        for (const other of cells.get(cell(tree.x + i * 8, tree.z + k * 8)) ?? []) {
+          const gap = Math.hypot(tree.x - other.x, tree.z - other.z) - 0.3 * (tree.scale + other.scale);
+          if (gap < 0.2 || (gap > 0.9 && gap < 5.6)) return false;
+        }
+      }
+    }
+    return true;
+  };
+  const stays = ({ x, z, lone }) => lone || (lot(x, z, 21.3) < 0.14 + 0.86 * groveAt(x, z) && clear(x, z));
+  const kept = kinds.map(({ trees }) => trees.filter(({ tree }) => stays(tree)));
+  for (const trees of kept) for (const { tree } of trees) stand(tree);
+  return kept.map((trees, kind) => {
+    const { close, apart, sink = 0.2 } = kinds[kind];
+    const company = trees.flatMap(({ tree, item }) => {
+      const { x, z, scale } = tree;
+      const deep = groveAt(x, z);
+      const found = [];
+      for (let k = 0; k < (tree.lone ? 0 : close + apart); k++) {
+        if (lot(x, z, 23.1 + k) > deep) continue;
+        const a = lot(x, z, 25.7) * 6.3 + k * 2.4;
+        const size = scale * (0.6 + lot(z, x, 27.9 + k) * 0.45);
+        const out = k < close ? 0.3 * (scale + size) + 0.75 : 0.3 * (scale + size) + 5.8 + lot(x, z, 29.3 + k) * 2;
+        const other = { x: x + Math.cos(a) * out, z: z + Math.sin(a) * out, scale: size, rotation: a };
+        if (!clear(other.x, other.z) || !fits(other)) continue;
+        stand(other);
+        found.push({ tree: other, item: { ...item, matrix: placed(other, sink) } });
+      }
+      return found;
+    });
+    return [...trees, ...company];
+  });
+}
+
 /**
  * Tints for the leaves, as [hue, saturation, lightness] and how far each may vary. The woods
  * have turned: many larches among the spruces have gone gold, most broadleaved trees are
  * yellow, orange or red, and most birches gold.
  */
 const TINTS = {
-  spruce: [0.3, 0.33, 0.25, 0.035, 0.08, 0.05],
+  spruce: [0.35, 0.42, 0.25, 0.03, 0.08, 0.05],
   larch: [0.11, 0.78, 0.47, 0.012, 0.08, 0.05],
-  green: [0.2, 0.38, 0.36, 0.04, 0.1, 0.06],
+  green: [0.24, 0.5, 0.38, 0.035, 0.1, 0.06],
   yellow: [0.13, 0.86, 0.5, 0.012, 0.08, 0.05],
-  orange: [0.06, 0.88, 0.47, 0.015, 0.08, 0.05],
-  red: [0.01, 0.76, 0.41, 0.012, 0.08, 0.04],
+  orange: [0.06, 0.92, 0.5, 0.015, 0.06, 0.05],
+  red: [0.005, 0.8, 0.45, 0.012, 0.08, 0.04],
   birch: [0.19, 0.45, 0.47, 0.03, 0.1, 0.06],
-  bush: [0.09, 0.45, 0.33, 0.04, 0.1, 0.06],
-  pine: [0.25, 0.3, 0.3, 0.03, 0.08, 0.05],
+  bush: [0.27, 0.42, 0.3, 0.05, 0.1, 0.06],
+  pine: [0.29, 0.38, 0.3, 0.03, 0.08, 0.05],
   // The forest's: dark spruces, beeches turned copper and gold, bracken gone rusty and
   // some still green, bilberry and
   // the dwarf pines of the bog.
-  fir: [0.33, 0.3, 0.2, 0.03, 0.06, 0.04],
+  fir: [0.36, 0.38, 0.2, 0.025, 0.06, 0.04],
   beech: [0.075, 0.74, 0.42, 0.02, 0.1, 0.06],
   bracken: [0.09, 0.5, 0.36, 0.03, 0.1, 0.05],
   fern: [0.2, 0.42, 0.33, 0.03, 0.08, 0.05],
@@ -1223,7 +1285,7 @@ function buildTrees(scatter, obstacles) {
     // Trees thin out towards the treeline and stop at it, and hardly grow on bare rock.
     if (random() < smoothstep(height, 84, 104) || steepness(x, z) > 0.9) continue;
     if (random() < rockiness(x, z) * 0.85) continue;
-    const tree = { x, z, scale: 0.65 + random() * 1.0, rotation: random() * Math.PI * 2 };
+    const tree = { x, z, scale: (0.65 + random() * 1.0) * GROWN, rotation: random() * Math.PI * 2 };
     const roll = random();
     if ((r > 300 && r < UPLANDS_RADIUS + 40) || height > 45 || r > VALLEY_RADIUS) pines.push(tree);
     else if (roll < 0.16) rounds.push(tree);
@@ -1237,12 +1299,13 @@ function buildTrees(scatter, obstacles) {
     }
   }
   // Lone trees on top of the open knolls.
-  for (const knoll of KNOLLS.slice(1)) rounds.push({ x: knoll.x, z: knoll.z, scale: 1.7, rotation: knoll.x });
+  for (const knoll of KNOLLS.slice(1))
+    rounds.push({ x: knoll.x, z: knoll.z, scale: 1.7, rotation: knoll.x, lone: true });
 
   // In the winter the woods are birch woods, with firs among them: the broadleaved trees and
   // about half the pines are swapped for birches, tree for tree, so there are no more or fewer.
   const wintry = tree => winterness(tree.x, tree.z) > 0.5;
-  const birchOf = tree => ({ ...tree, scale: 0.8 + (tree.scale - 0.65) * 0.5 });
+  const birchOf = tree => ({ ...tree, scale: 0.8 + (tree.scale / GROWN - 0.65) * 0.5 });
   // The lists themselves are left as they are, as the stumps and logs below are drawn from them.
   const swapped = new Set();
   for (const tree of rounds) if (wintry(tree)) swapped.add(tree);
@@ -1265,21 +1328,30 @@ function buildTrees(scatter, obstacles) {
   const trees = foliageMaterial('boughs');
   const conifers = standing(pines);
   const coniferItems = conifers.map(tinted(conifer, 'fir'));
-  const outside = (x, z) => Math.hypot(x, z) > VALLEY_RADIUS + 10;
-  addConifers(scatter, [...coniferItems, ...thickets(conifers, coniferItems, outside, isClearGround)], trees);
-  scatter.add({
-    ...inThreeShapes(roundTreeGeometry),
-    material: trees,
-    items: standing(rounds).map(tinted(turned, 'birch')),
-  });
-  scatter.add({
-    ...inThreeShapes(birchGeometry),
-    material: trees,
-    items: [...birches, ...turnedBirches].map(tinted(() => (random() < 0.75 ? 'yellow' : 'birch'), 'birch')),
-  });
+  const roundTrees = standing(rounds);
+  const roundItems = roundTrees.map(tinted(turned, 'birch'));
+  const birchTrees = [...birches, ...turnedBirches];
+  const birchItems = birchTrees.map(tinted(() => (random() < 0.75 ? 'yellow' : 'birch'), 'birch'));
+  const paired = (list, items) => list.map((tree, i) => ({ tree, item: items[i] }));
+  const grown = inGroves(
+    [
+      { trees: paired(conifers, coniferItems), close: 2, apart: 1 },
+      { trees: paired(roundTrees, roundItems), close: 0, apart: 2 },
+      { trees: paired(birchTrees, birchItems), close: 2, apart: 1 },
+    ],
+    (x, z) => isClearGround(x, z) && !inHayfield(x, z),
+  );
+  const itemsOf = list => list.map(({ item }) => item);
+  addConifers(scatter, itemsOf(grown[0]), trees);
+  // And those round the patch of fallen leaves, which are solid already (see surfaces.js).
+  const copper = createRandom(5501);
+  const ring = groveRing().map(tree => ({ matrix: placed(tree), color: tint('beech', 0, 'beech', copper) }));
+  scatter.add({ ...inThreeShapes(roundTreeGeometry), material: trees, items: [...itemsOf(grown[1]), ...ring] });
+  scatter.add({ ...inThreeShapes(birchGeometry), material: trees, items: itemsOf(grown[2]) });
+  const stood = grown.flat().map(({ tree }) => tree);
   // And more of them, and ferns, under the trees.
   const more = undergrowthRound(
-    [...pines, ...rounds, ...birches].filter(tree => Math.hypot(tree.x, tree.z) < VALLEY_RADIUS - 6),
+    stood.filter(tree => Math.hypot(tree.x, tree.z) < VALLEY_RADIUS - 6),
     (x, z) => isClearGround(x, z, { road: 6 }),
     { winter: winterness },
   );
@@ -1291,7 +1363,7 @@ function buildTrees(scatter, obstacles) {
     items: [...bushes.map(tinted('bush', 'grass', 0.1)), ...more.bushes],
   });
   scatter.add({ geometry: fernGeometry(), near: FERN_RANGE, material: foliageMaterial('boughs'), items: more.ferns });
-  for (const tree of [...pines, ...rounds, ...birches]) {
+  for (const tree of stood) {
     if (Math.hypot(tree.x, tree.z) < VALLEY_RADIUS + 5)
       obstacles.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
   }
@@ -2243,7 +2315,7 @@ function* buildLakelandScenery(scatter, obstacles) {
     if (i % 300 === 299) yield 'trees';
     const x = LAKELAND.x + (landRandom() - 0.5) * 2 * reach;
     const z = LAKELAND.z + (landRandom() - 0.5) * 2 * reach;
-    const scale = 0.65 + landRandom() * 1.0;
+    const scale = (0.65 + landRandom() * 1.0) * GROWN;
     const rotation = landRandom() * Math.PI * 2;
     const [chance, thin, kind, bushy] = [landRandom(), landRandom(), landRandom(), landRandom()];
     if (!lakelandTakes(x, z) || LAKELAND.road.isNear(x, z, 12)) continue;
@@ -2258,7 +2330,7 @@ function* buildLakelandScenery(scatter, obstacles) {
     const shore = LAKELAND.ashore(x, z);
     if (!inside || height > 47) pines.push(tree);
     else if (kind < (shore < 60 ? 0.4 : 0.14)) rounds.push(tree);
-    else if (kind < (shore < 60 ? 0.75 : 0.3)) birches.push({ ...tree, scale: 0.8 + (scale - 0.65) * 0.5 });
+    else if (kind < (shore < 60 ? 0.75 : 0.3)) birches.push({ ...tree, scale: 0.8 + (scale / GROWN - 0.65) * 0.5 });
     else pines.push(tree);
     if (inside && bushy < 0.3) {
       const bush = { x: x + Math.cos(rotation) * 4, z: z + Math.sin(rotation) * 4, scale: 0.7 + bushy * 2, rotation };
@@ -2286,25 +2358,27 @@ function* buildLakelandScenery(scatter, obstacles) {
     const beyond = Math.hypot(tree.x - LAKELAND.x, tree.z - LAKELAND.z) - LAKELAND.radius;
     return beyond > -6 && beyond < 5.8;
   };
-  const standing = (trees, name) => trees.map(item(name)).filter((_, i) => !byFence(trees[i]));
+  const standing = (trees, name) =>
+    trees.map(tree => ({ tree, item: item(name)(tree) })).filter(({ tree }) => !byFence(tree));
   yield 'shapes';
-  const conifers = standing(pines, conifer);
-  const kept = pines.filter(tree => !byFence(tree));
-  const outside = (x, z) => lakelandTakes(x, z) && !inLakeland(x, z, -8) && !LAKELAND.road.isNear(x, z, 12);
-  const clear = (x, z) => lakelandIsClear(x, z, 7);
-  addConifers(scatter, [...conifers, ...thickets(kept, conifers, outside, clear)], leaves);
+  const grown = inGroves(
+    [
+      { trees: standing(pines, conifer), close: 2, apart: 1 },
+      { trees: standing(rounds, turned), close: 0, apart: 2 },
+      { trees: standing(birches, () => (landRandom() < 0.75 ? 'yellow' : 'birch')), close: 2, apart: 1 },
+    ],
+    (x, z) => lakelandTakes(x, z) && !LAKELAND.road.isNear(x, z, 12) && lakelandIsClear(x, z, 7) && !byFence({ x, z }),
+  );
+  yield 'groves';
+  addConifers(
+    scatter,
+    grown[0].map(({ item }) => item),
+    leaves,
+  );
   yield 'pines';
-  scatter.add({
-    ...inThreeShapes(roundTreeGeometry),
-    material: leaves,
-    items: standing(rounds, turned),
-  });
+  scatter.add({ ...inThreeShapes(roundTreeGeometry), material: leaves, items: grown[1].map(({ item }) => item) });
   yield 'rounds';
-  scatter.add({
-    ...inThreeShapes(birchGeometry),
-    material: leaves,
-    items: standing(birches, () => (landRandom() < 0.75 ? 'yellow' : 'birch')),
-  });
+  scatter.add({ ...inThreeShapes(birchGeometry), material: leaves, items: grown[2].map(({ item }) => item) });
   yield 'birches';
   scatter.add({
     geometry: bushGeometry(),
@@ -2314,9 +2388,8 @@ function* buildLakelandScenery(scatter, obstacles) {
     items: bushes.map(item('bush', 0.1)),
   });
   yield 'bushes';
-  for (const tree of [...pines, ...rounds, ...birches]) {
-    if (!byFence(tree) && inLakeland(tree.x, tree.z, -5))
-      obstacles.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
+  for (const { tree } of grown.flat()) {
+    if (inLakeland(tree.x, tree.z, -5)) obstacles.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });
   }
   yield 'trees';
 

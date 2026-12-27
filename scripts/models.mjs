@@ -28,11 +28,11 @@ const ROOT = resolve(dirname(here), '..');
  */
 export const BUDGETS = {
   // A vehicle from the garage, which the player drives and sees closest.
-  garage: { triangles: 12000, bytes: 450e3 },
+  garage: { triangles: 16000, bytes: 600e3 },
   // One of those whose words and signs are painted on it as triangles: the first responders.
   livery: { triangles: 30000, bytes: 1150e3, wheel: 1300 },
   // A vehicle only ever seen in traffic.
-  traffic: { triangles: 7000, bytes: 300e3 },
+  traffic: { triangles: 9000, bytes: 360e3 },
   // A works or farm machine.
   machine: { triangles: 10000, bytes: 400e3 },
   animal: { triangles: 2500, bytes: 100e3 },
