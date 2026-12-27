@@ -179,6 +179,7 @@ npm run perf           # start-up time and frame cost around the map (add -- --p
                        # of them, -- --far for the cost of a world with four times the landmarks)
 npm run catalogue      # photograph every model and place from several sides into artifacts/catalogue/
 npm run titleview      # draw the title screen's view into public/title/ (again whenever that view changes)
+blender -b --factory-startup -P scripts/icon.py   # draw the home-screen icon into public/ again (needs Blender)
 npm run check          # run the geometry checks and list new faults (add words to check only some things)
 npm run geometry       # record the geometry checks' findings as the new baseline, keeping the reasons given
 npm run models         # build the Blender models in models/ whose scripts have changed (needs Blender;
