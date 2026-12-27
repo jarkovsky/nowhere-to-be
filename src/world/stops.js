@@ -76,14 +76,14 @@ export function placesFor(car, sets) {
     const entity = trailers.towing;
     if (entity.link >= 1 && bound(entity) && !trailers.letting) {
       const { x, z } = stopOf(trailers, entity.spec.id);
-      add({ id: `delivery ${entity.id}`, x, z, radius: DELIVERY_RING, creep: CREEP });
+      add({ id: `delivery ${entity.id}`, x, z, radius: DELIVERY_RING, creep: CREEP, gentle: true });
     }
   } else if (trailers && !sets.lorry) {
     for (const entity of standing(trailers)) {
       if (!entity.free) continue;
       const { x, z } = ringAt(entity.state, sets.back);
       const { heading } = entity.state;
-      add({ id: `trailer ${entity.id}`, x, z, heading, radius: TRAILER_RING, creep: CREEP });
+      add({ id: `trailer ${entity.id}`, x, z, heading, radius: TRAILER_RING, creep: CREEP, gentle: true });
     }
   }
   if (cargo && !cargo.transfer && !cargo.unloading && !cargo.wanted) {

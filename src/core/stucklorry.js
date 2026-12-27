@@ -72,13 +72,9 @@ const HEFT = {
   offroader: 0.85,
   pickup: 0.8,
   van: 0.6,
-  saloon: 0.55,
   hyundai: 0.5,
-  mercedes: 0.35,
+  mercedes: 0.4,
   miata: 0.3,
-  gt: 0.4,
-  formula: 0.3,
-  classic: 0.3,
   dunebuggy: 0.55,
 };
 export const strengthOf = handling => HEFT[handling?.name] ?? clamp(0.4 + (handling?.climb ?? 0.3), 0.4, 1);

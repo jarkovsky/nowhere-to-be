@@ -81,7 +81,7 @@ const NAMES = {
   tractor: 'Tractor',
   lorry: 'Lorry',
   hyundai: 'Rally car',
-  mercedes: 'Racing car',
+  mercedes: 'Racing coupe',
   miata: 'Roadster',
   flatbed: 'Flatbed lorry with a digger',
   expedition: 'Expedition truck',
@@ -94,9 +94,6 @@ const NAMES = {
   ambulance: 'Ambulance',
   fireengine: 'Fire engine',
   rv: 'Rapid-response car',
-  formula: 'Formula racing car',
-  gt: 'Racing coupe',
-  classic: 'Racing car from the 1930s',
   dunebuggy: 'Dune buggy',
 };
 
@@ -296,14 +293,12 @@ export const MODELS = [
     group: 'Garage',
     create: () => garageVehicle('expedition', 'orange', ['tent', 'flag', 'teddy']),
   },
-  ...['towtruck', 'shorty', 'sixwheeler', 'crawler', 'mountaintruck', 'formula', 'gt', 'classic', 'dunebuggy'].map(
-    vehicle => ({
-      id: `garage.${vehicle}.tent`,
-      name: `${NAMES[vehicle]} with the roof tent, flag and teddy`,
-      group: 'Garage',
-      create: () => garageVehicle(vehicle, 'orange', ['tent', 'flag', 'teddy']),
-    }),
-  ),
+  ...['towtruck', 'shorty', 'sixwheeler', 'crawler', 'mountaintruck', 'dunebuggy'].map(vehicle => ({
+    id: `garage.${vehicle}.tent`,
+    name: `${NAMES[vehicle]} with the roof tent, flag and teddy`,
+    group: 'Garage',
+    create: () => garageVehicle(vehicle, 'orange', ['tent', 'flag', 'teddy']),
+  })),
   // The first responders wear their own colours whatever the paint, so each is here once, and again
   // at night with the blue lamps flashing; the fire engine also with its monitor turned and raised.
   ...RESPONDERS.flatMap(vehicle => [

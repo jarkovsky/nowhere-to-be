@@ -37,12 +37,16 @@ export function updateShown(object, moved = false) {
   }
   const { parent } = object;
   if (object.matrixAutoUpdate && place(object)) moved = true;
-  // Hung from something else since it was last worked out, it is worked out again though it hasn't moved.
-  if (object.matrixWorldNeedsUpdate || moved || object.hungFrom !== parent) {
+  // Hung from something else since it was last worked out, it is worked out again though it hasn't moved,
+  // and so it is when it hangs where it did before, but was taken off while that went somewhere else.
+  const placings = parent?.placings ?? 0;
+  if (object.matrixWorldNeedsUpdate || moved || object.hungFrom !== parent || object.hungAt !== placings) {
     if (parent) object.matrixWorld.multiplyMatrices(parent.matrixWorld, object.matrix);
     else object.matrixWorld.copy(object.matrix);
     object.matrixWorldNeedsUpdate = false;
     object.hungFrom = parent;
+    object.hungAt = placings;
+    object.placings = (object.placings ?? 0) + 1;
     moved = true;
   }
   const { children } = object;

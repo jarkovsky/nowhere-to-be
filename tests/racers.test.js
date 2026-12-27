@@ -11,7 +11,7 @@ import { createCar } from '../src/vehicles/car.js';
 import { glassMaterial, satinMaterial } from '../src/vehicles/modelled.js';
 import { flatWorld } from './helpers.js';
 
-const RACERS = ['formula', 'gt', 'classic', 'dunebuggy'];
+const RACERS = ['mercedes', 'dunebuggy'];
 const car = createCar({ mud: false, headlight: false });
 const dress = (vehicle, color = 'orange', decorations = []) => {
   car.customize(color, decorations, vehicle);
@@ -26,12 +26,8 @@ function bodyMeshes() {
   return found;
 }
 
-test('the racing cars and the dune buggy come last in the garage', () => {
-  assert.deepEqual(VEHICLES.slice(-4), RACERS);
-});
-
-test('the racing coupe and the racing car from the 1930s stay silver whatever the paint, and wear it in their stripes', () => {
-  for (const vehicle of ['gt', 'classic']) {
+test('the racing coupe stays silver whatever the paint, and wears it in its stripes', () => {
+  for (const vehicle of ['mercedes']) {
     const looks = ['orange', 'blue'].map(color => {
       dress(vehicle, color);
       const coat = bodyMeshes().filter(mesh => mesh.material === satinMaterial);
@@ -48,7 +44,7 @@ test('the racing coupe and the racing car from the 1930s stay silver whatever th
     assert.ok(looks[0].length, `${vehicle}: painted parts`);
     assert.notDeepEqual(looks[0], looks[1], `${vehicle}: they take the paint`);
   }
-  for (const vehicle of ['formula', 'dunebuggy']) {
+  for (const vehicle of ['dunebuggy']) {
     dress(vehicle);
     assert.ok(!bodyMeshes().some(mesh => mesh.material === satinMaterial), `${vehicle}: all in the paint`);
   }
@@ -70,7 +66,7 @@ test('nothing of them reaches the ground, and wheels out in the open, turned or 
     assert.ok(box.min.y > 0.07, `${vehicle}: its foot is ${box.min.y.toFixed(3)} m up`);
     // Rays across the tyre of each front wheel out in the open, at full lock and at full travel, meet
     // nothing of the body. (The coupe's turn inside its arches.)
-    if (vehicle === 'gt') continue;
+    if (vehicle === 'mercedes') continue;
     const solid = bodyMeshes();
     for (const wheel of car.wheels.filter(entry => entry.pivot.position.z < 0)) {
       const { x, z } = wheel.pivot.position;
@@ -103,10 +99,9 @@ test('every one of them keeps going over open grass, sand and snow on the slowes
       }
 });
 
-test('on tarmac the single-seater is the quickest of all, and the silver ones and the buggy follow in their order', () => {
+test('on tarmac the racing coupe is the quickest of all', () => {
   const top = name => handlingOf(name).top;
-  for (const name of VEHICLES) if (name !== 'formula') assert.ok(top('formula') > top(name), name);
-  assert.ok(top('gt') > top('classic') && top('classic') > top('dunebuggy'));
+  for (const name of VEHICLES) if (name !== 'mercedes') assert.ok(top('mercedes') > top(name), name);
 });
 
 test('light as they are, they pull the stuck lorry out only gently', () => {

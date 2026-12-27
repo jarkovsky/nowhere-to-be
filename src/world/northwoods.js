@@ -418,7 +418,7 @@ export const NORTHWOODS = layLand({
       way: 'northwoods-loop',
       from: along(1057, -2652),
       to: along(1043, -2592),
-      width: 4.6,
+      width: 5.4,
       arch: 0.5,
       under: true,
     },

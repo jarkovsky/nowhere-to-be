@@ -228,7 +228,7 @@ test("every vehicle names an engine set there is, and the revs it is given are t
     readFileSync(new URL(`../src/vehicles/${name}.js`, import.meta.url), 'utf8'),
   );
   const named = source.flatMap(text => [...text.matchAll(/voice: \{[^}]*set: '(\w+)'/g)].map(match => match[1]));
-  assert.ok(named.length >= 14, `${named.length} vehicles name a set`);
+  assert.ok(named.length >= 12, `${named.length} vehicles name a set`);
   for (const name of named) assert.ok(ENGINE_SETS[name], `${name} is no set`);
   // Every set is some vehicle's, bar the start car's, which is everyone's who names none.
   for (const name of Object.keys(ENGINE_SETS))

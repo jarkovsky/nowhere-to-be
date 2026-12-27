@@ -59,6 +59,24 @@ test('everything shown stands where three.js would put it, however things move, 
   }
 });
 
+test('taken off, and put back once what it hung from has moved, it stands where that is now', () => {
+  const root = new THREE.Scene();
+  const car = new THREE.Group();
+  const shell = new THREE.Mesh();
+  const lamp = new THREE.Mesh();
+  shell.add(lamp);
+  car.add(shell);
+  root.add(car);
+  updateShown(root);
+  car.remove(shell);
+  car.position.x = 500;
+  updateShown(root);
+  updateShown(root);
+  car.add(shell);
+  updateShown(root);
+  for (const object of [shell, lamp]) assert.equal(object.matrixWorld.elements[12], 500);
+});
+
 test('what is hidden, and what has not moved, is not worked out again', () => {
   const root = new THREE.Scene();
   const still = new THREE.Group();

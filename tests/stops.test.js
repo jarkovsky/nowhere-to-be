@@ -95,6 +95,34 @@ test('heading well past a place, or away from it, the car is left alone', () => 
   assert.ok(by.every(at => at.place === null && at.speed > 5.9));
 });
 
+test('a gentle place only slows a car whose own way goes through it, never steers it, and lets go at once', () => {
+  const soft = { ...ring, id: 'soft', heading: 0, creep: 1.4, gentle: true };
+  for (const speed of CRUISE_SPEEDS) {
+    // Going through it, it is slowed over the last metres and rolls on, straight as it was going.
+    const seen = roll([soft], { x: 2.5, z: 45, heading: 0, speed }, () => touch(speed));
+    assert.ok(seen.every(at => Math.abs(at.x - 2.5) < 1e-6));
+    const taken = seen.find(at => at.place);
+    assert.ok(taken && Math.hypot(taken.x, taken.z) < 15.5, `${speed} m/s: from no further off than that`);
+    assert.ok(
+      seen.some(at => Math.hypot(at.x, at.z) < 4 && at.speed < 2.5),
+      `${speed} m/s: slow in the ring`,
+    );
+    // Aimed beside it, or across it, it drives by as if nothing were there.
+    for (const car of [
+      { x: 4, z: 45, heading: 0 },
+      { x: 45 * Math.sin(0.7), z: 45 * Math.cos(0.7), heading: 0.7 },
+    ])
+      assert.ok(
+        roll([soft], { ...car, speed }, () => touch(speed)).every(at => at.place === null && at.speed > speed - 0.1),
+        `${speed} m/s, ${car.x.toFixed(1)} m aside`,
+      );
+  }
+  // A turn of the wheel the other way is enough to be let go.
+  const off = roll([soft], { x: 1.5, z: 30, heading: 0 }, (t, car) => touch(6, car.z < 9 ? -0.4 : 0), { seconds: 7 });
+  const from = off.findIndex(at => at.z < 9);
+  assert.ok(off.slice(from + 30).every(at => at.place === null));
+});
+
 test('steering clearly away, the brake pedal held or the pedal pressed again calls the help off, for good until it has been away', () => {
   const start = { x: 3, z: 26, heading: 0 };
   const calls = {
@@ -179,6 +207,7 @@ const SOFT = { eased: false };
 const KINDS = {
   trailer: {
     vehicle: 'offroader',
+    aimed: { aside: 3, turn: 0.2 },
     spots: TRAILERS.map(spec => ({
       id: spec.id,
       ...hitching.ringAt(spec.bay, 2.2),
@@ -196,6 +225,7 @@ const KINDS = {
   },
   delivery: {
     vehicle: 'offroader',
+    aimed: { aside: 3, turn: 0.2 },
     spots: TRAILERS.filter(spec => spec.delivery).map(spec => ({
       id: spec.id,
       x: spec.delivery.stops[0].x,
@@ -290,7 +320,7 @@ const KINDS = {
     })),
   },
   pump: {
-    vehicle: 'saloon',
+    vehicle: 'shorty',
     spots: PUMPS.map(entry => {
       const bay = bayOf(entry);
       return {
@@ -412,9 +442,11 @@ const alongWay = ({ x, z }, heading) => {
   return way.distance < 3.2 && Math.min(turned, Math.PI - turned) < 0.25;
 };
 
-test('a clumsy driver on cruise, metres off and up to forty degrees out, makes it happen at every kind of place', () => {
+test('a clumsy driver on cruise, metres off and up to forty degrees out, makes it happen at every kind of place, and one who aims for a trailer hitches it', () => {
   const random = createRandom(4021);
   for (const [name, kind] of Object.entries(KINDS)) {
+    // How far aside and how far out in heading: little for a trailer, which the driver has to steer to.
+    const most = kind.aimed ?? { aside: 6.5, turn: 0.7 };
     for (const speed of CRUISE_SPEEDS) {
       let runs = 0;
       const missed = [];
@@ -423,8 +455,8 @@ test('a clumsy driver on cruise, metres off and up to forty degrees out, makes i
         const about = spot.make({ x: spot.x, z: spot.z, heading: 0, speed: 0 }).solids?.() ?? [];
         for (let found = 0, tries = 0; found < 3 && tries < 200; tries++) {
           // Where a place has a heading, up to 40 degrees off it, and any other from any side.
-          const heading = (spot.heading ?? random() * Math.PI * 2) + (random() * 2 - 1) * 0.7;
-          const aside = (random() * 2 - 1) * 6.5;
+          const heading = (spot.heading ?? random() * Math.PI * 2) + (random() * 2 - 1) * most.turn;
+          const aside = (random() * 2 - 1) * most.aside;
           const from = 20 + speed * 1.6;
           const f = facing(heading);
           const at = d => ({ x: spot.x - f.x * d - f.z * aside, z: spot.z - f.z * d + f.x * aside });

@@ -56,7 +56,7 @@ const LINEUP = [
   { vehicle: 'offroader' },
   { vehicle: 'pickup' },
   { vehicle: 'van' },
-  { vehicle: 'saloon' },
+  { vehicle: 'shorty' },
   { vehicle: 'tractor' },
   { vehicle: 'miata' },
   // Too long for a bay: it waits on the apron, and the vehicle the player has taken its place.

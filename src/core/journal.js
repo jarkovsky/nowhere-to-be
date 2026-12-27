@@ -11,7 +11,6 @@ export const VEHICLES = [
   'offroader',
   'pickup',
   'van',
-  'saloon',
   'tractor',
   'lorry',
   'hyundai',
@@ -28,9 +27,6 @@ export const VEHICLES = [
   'ambulance',
   'fireengine',
   'rv',
-  'formula',
-  'gt',
-  'classic',
   'dunebuggy',
 ];
 

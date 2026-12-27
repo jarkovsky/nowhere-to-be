@@ -28,7 +28,6 @@ export const MODELLED = {
     bed: { width: 1.8, length: 1.85, height: 1, sides: 0.36, load: 'logs' },
   },
   van: { file: 'van', tent: { length: 2, ladder: 1 } },
-  saloon: { file: 'saloon', tent: { length: 1.7, ladder: 0.98 }, voice: { engine: 1, set: 'petrol' } },
   tractor: { file: 'tractor', tent: { length: 1.8, ladder: 1.2 }, voice: { engine: 1, set: 'tractor' } },
   lorry: {
     file: 'lorry',
@@ -38,7 +37,7 @@ export const MODELLED = {
     camera: 1.6,
   },
   hyundai: { file: 'rallycar', tent: { length: 1.5, ladder: 0.98 }, voice: { engine: 1, set: 'sports' } },
-  mercedes: { file: 'racingcar', tent: { length: 1.4, ladder: 0.93 }, voice: { engine: 1.06, set: 'sports' } },
+  mercedes: { file: 'gt', tent: { length: 1.5, ladder: 1.04 }, voice: { engine: 0.98, set: 'sports' } },
   miata: {
     file: 'roadster',
     tent: { length: 0.62 },
@@ -90,14 +89,6 @@ export const MODELLED = {
     camera: 1.4,
   },
   rv: { file: 'rv', tent: { length: 2, ladder: 1.12 }, voice: { engine: 1.05, diesel: 0.35 } },
-  formula: { file: 'formula', tent: { length: 0.34 }, voice: { engine: 1.16, set: 'sports' } },
-  gt: { file: 'gt', tent: { length: 1.5, ladder: 1.04 }, voice: { engine: 0.98, set: 'sports' } },
-  classic: {
-    file: 'classic',
-    tent: { length: 0.4, at: [0, 1, 1.62] },
-    reverse: { x: 0.085, y: 0.4, z: 2.21, size: [0.04, 0.04] },
-    voice: { engine: 0.9, set: 'petrol' },
-  },
   dunebuggy: { file: 'dunebuggy', tent: { length: 0.66 }, voice: { engine: 1.14, set: 'petrol' } },
 };
 

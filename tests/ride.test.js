@@ -44,8 +44,8 @@ function startOn(height, name) {
   return { ride, world };
 }
 
-/** A low saloon's wheels, for a car with little wheel travel. */
-const WHEELS = { saloon: [-0.8, 0.8].flatMap(x => [-1.3, 1.3].map(z => ({ x, z, radius: 0.32 }))) };
+/** A low car's wheels, for a car with little wheel travel. */
+const WHEELS = { hyundai: [-0.8, 0.8].flatMap(x => [-1.3, 1.3].map(z => ({ x, z, radius: 0.32 }))) };
 
 /** Flat ground 10 m up that ends in a cliff 20 m ahead of the start. */
 const cliff = (x, z) => (z > -20 ? 10 : 0);
@@ -93,7 +93,7 @@ test('in the air nothing drives, brakes or steers the car', () => {
 });
 
 test('crept over an edge, the car tips forward about its back wheels before it goes, and is not left hanging there', () => {
-  for (const name of [undefined, 'saloon']) {
+  for (const name of [undefined, 'hyundai']) {
     // A step down of a metre and a half.
     const { ride, world } = startOn((x, z) => (z > -8 ? 1.5 : 0), name);
     let tipped = 0;
@@ -273,7 +273,7 @@ test('whatever is driven over, every number stays finite and the body is never b
     (Math.floor(z / 9) % 3 === 0 ? 1.2 : 0) +
     (Math.floor(x / 7) % 4 === 0 ? -0.8 : 0);
   for (let trial = 0; trial < 12; trial++) {
-    const { ride, world } = startOn(rough, trial % 3 === 2 ? 'saloon' : undefined);
+    const { ride, world } = startOn(rough, trial % 3 === 2 ? 'hyundai' : undefined);
     placeRide(ride, { x: random() * 200 - 100, z: random() * 200 - 100, heading: random() * 6.28 });
     let input = {};
     for (let i = 0; i < 1500; i++) {

@@ -59,7 +59,7 @@ const FLASHING = Object.values(FLASHERS).map(({ lit }) => new THREE.Color(lit).g
 
 /** The vehicles with no windows, and those that carry no number plates. */
 const OPEN = ['formula', 'dunebuggy'];
-const RACERS = ['mercedes', 'formula', 'gt', 'classic', 'dunebuggy'];
+const RACERS = ['mercedes', 'dunebuggy'];
 
 /** The wheels a model stands on. */
 const wheelNodes = file => file.parts.filter(node => node.name.startsWith('wheel.') && node.name !== 'wheel.spare');
@@ -366,13 +366,12 @@ test('with no models every vehicle is built in code, as it was', () => {
       offroader: [2.17, 2.23, 1.3],
       pickup: [2.51, 2.63, 1.24],
       van: [2.36, 2.36, 1.18],
-      saloon: [2.19, 2.19, 1.11],
       tractor: [2.25, 2.25, 1.28],
       lorry: [2.73, 3.39, 1.59],
       flatbed: [4.26, 5.87, 1.59],
       expedition: [2.71, 3.96, 1.38],
       hyundai: [2.16, 2.2, 1.06],
-      mercedes: [2.42, 2.37, 1.07],
+      mercedes: [2.65, 2.44, 1.11],
       miata: [2.02, 2.05, 1],
       towtruck: [2.88, 3.32, 1.25],
       shorty: [1.98, 2.11, 0.99],
@@ -383,9 +382,6 @@ test('with no models every vehicle is built in code, as it was', () => {
       ambulance: [2.73, 3.15, 1.24],
       fireengine: [3.78, 3.99, 1.49],
       rv: [2.44, 2.42, 1.12],
-      formula: [2.74, 2.27, 1],
-      gt: [2.65, 2.44, 1.11],
-      classic: [2.12, 2.2, 0.87],
       dunebuggy: [1.86, 2.22, 1.07],
     };
     for (const [id, expected] of Object.entries(reach)) {
