@@ -3,7 +3,7 @@
 // trailers by the depot and at farms, and tipping trailers at the sand pits, quarries, roadworks and
 // in the snow, each hitched by driving into the ring on the ground ahead of its drawbar. The first
 // four are taken to the place they are for (see core/hitch.js for what decides it); the rest go
-// wherever they are taken. This is what is seen: the six models, the rings and arrows, and what
+// wherever they are taken. This is what is seen: the six trailers, the rings and arrows, and what
 // happens at each place a trailer is left: the boat slides into the water, the horses come to the
 // wagon, the caravan puts out its awning, lights its lamp and smokes, and the firewood is unloaded
 // at the climbers' camp. All but the boat trailer and the caravan carry loads on their decks (see
@@ -15,6 +15,8 @@ import { RING, DELIVERY_RING, circlesOf, createTrailerSet, stepTrailers, tapTrai
 import { hangTrailer } from '../core/trailer.js';
 import { PartsBuilder, createSmoke, vertexColorMaterial } from './build.js';
 import { createLoadSpot } from '../vehicles/loads.js';
+import { fileOf, satinMaterial } from '../vehicles/modelled.js';
+import { sheenOfSky } from './reflection.js';
 import { TRAILERS } from './layout.js';
 import { drivingHeight, waterLevel } from './terrain.js';
 
@@ -31,6 +33,21 @@ const RED = '#c4352a';
 const NEAR = 260;
 /** How high the drawbar's tip stands above the ground, standing on its jockey wheel, for each kind. */
 const COUPLING = { hay: 0.63, boat: 0.5, caravan: 0.55, logs: 0.55, flat: 0.5, tipper: 0.55 };
+/** The model each kind is drawn from (models/<file>.glb). Without it, it is built in code, by `KINDS`. */
+const FILES = {
+  hay: 'hayflat',
+  boat: 'boattrailer',
+  caravan: 'caravan',
+  logs: 'logtrailer',
+  flat: 'planttrailer',
+  tipper: 'tippertrailer',
+};
+/** Further from the camera than this, in metres, a modelled trailer is drawn as its far shape. */
+const FAR = 110;
+/** How large the boat on its trailer is, beside the ones at the beach. */
+const BOAT = 0.88;
+/** How far below the water a boat's keel is: its floor is higher than that inside, so no water shows in it. */
+export const DRAUGHT = 0.09;
 
 // --- Models ------------------------------------------------------------------------------------
 // Each is built from its hitch point, which is the tip of its drawbar, back along +Z, the way the
@@ -56,8 +73,13 @@ function jockeyWheel(height) {
   return parts;
 }
 
-/** A small rowing boat, its bow towards -Z, with its keel on the origin. */
+/** A small rowing boat, its bow towards -Z, with its keel on the origin: the one from the boat trailer. */
 export function rowingBoat(scale = 1) {
+  const boat = fileOf(FILES.boat)?.node('boat');
+  if (boat) {
+    const size = scale / BOAT;
+    return new PartsBuilder().add(boat.geometry, null, { sx: size, sy: size, sz: size });
+  }
   const parts = new PartsBuilder({ bevel: BEVEL });
   const put = (w, h, d, color, transform) =>
     parts.box(w * scale, h * scale, d * scale, color, {
@@ -147,7 +169,7 @@ const KINDS = {
         points: [2.2, 4.0],
       },
       jockey: [0, -0.06, 0.8],
-      boat: { parts: rowingBoat(0.88), at: [0, 0.17, 3.0] },
+      boat: { parts: rowingBoat(BOAT), at: [0, 0.17, 3.0] },
     };
   },
 
@@ -319,32 +341,84 @@ const KINDS = {
   },
 };
 
+const LIT = { emissive: '#ffcf7a', emissiveIntensity: 0 };
 const materials = {
-  glass: color =>
-    new THREE.MeshLambertMaterial({ color, flatShading: true, emissive: '#ffcf7a', emissiveIntensity: 0 }),
+  glass: color => new THREE.MeshLambertMaterial({ color, flatShading: true, ...LIT }),
+  // As the cars' glass (see vehicles/modelled.js), but with a lamp behind it in the evening.
+  panes: () =>
+    sheenOfSky(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#59626a', ...LIT }), {
+      facing: 0.09,
+      glance: 0.7,
+      wet: 0.25,
+      solid: true,
+    }),
   glow: new THREE.MeshBasicMaterial({ color: '#4a4338' }),
 };
+
+/**
+ * What a kind's model gives, all about its ball: each of its shapes in the place it has, one pair of
+ * wheels for all its axles (they are alike), and its axles' places, or null if it has no model.
+ * The ball is as high as `COUPLING` says and as far ahead of the wheels as the kind's `spec`, so a
+ * trailer hangs the same whichever way it is made; only the wheels are the model's own size.
+ */
+function modelledKind(kind, spec) {
+  const found = fileOf(FILES[kind]);
+  if (!found) return null;
+  const ball = found.node('ball').modelPosition;
+  const at = node => new THREE.Matrix4().makeTranslation(-ball.x, -ball.y, -ball.z).multiply(node.modelMatrix);
+  const place = node => new THREE.Vector3().setFromMatrixPosition(at(node));
+  const shape = nodes => nodes.reduce((parts, node) => parts.add(node.geometry, null, at(node)), new PartsBuilder());
+  const wheels = found.parts.filter(node => node.name.startsWith('wheel.'));
+  const axles = [...new Set(wheels.map(node => place(node).z))].sort((a, b) => a - b);
+  const pair = new PartsBuilder();
+  for (const node of wheels.filter(node => place(node).z === axles[0])) {
+    pair.add(node.geometry, null, new THREE.Matrix4().setPosition(0, -place(node).y, -axles[0]).multiply(at(node)));
+  }
+  const jockey = found.node('jockey');
+  const glass = found.node('glass');
+  return {
+    geometries: {
+      body: shape([found.node('trim'), found.node('lamp.tail')]).geometry(),
+      glass: glass && shape([glass]).geometry(),
+      wheels: pair.geometry(),
+      jockey: jockey.geometry,
+      far: shape(found.far).geometry(),
+    },
+    axles,
+    jockey: place(jockey).toArray(),
+    spec: {
+      ...spec,
+      wheel: { ...spec.wheel, radius: wheels[0].modelPosition.y },
+      rest: place(wheels[0]).y,
+      track: 2 * Math.abs(place(wheels[0]).x),
+    },
+  };
+}
 
 /** One kind's geometry, built the first time it is wanted, shared by all its trailers. */
 const built = new Map();
 function kindOf(kind) {
-  if (!built.has(kind)) {
+  // A page's models are there or not from the start; the tests want both.
+  const key = fileOf(FILES[kind]) ? kind : `${kind} in code`;
+  if (!built.has(key)) {
     const made = KINDS[kind]();
-    const geometries = {
+    const modelled = modelledKind(kind, made.spec);
+    const geometries = modelled?.geometries ?? {
       body: made.body.geometry(),
       shell: made.shell?.geometry(),
       glass: made.glass?.geometry(),
       wheels: wheelPair({ ...made.spec.wheel, track: made.spec.track }).geometry(),
       jockey: jockeyWheel(COUPLING[kind] - 0.05).geometry(),
-      boat: made.boat?.parts.geometry(),
     };
-    built.set(kind, { ...made, geometries });
+    geometries.boat = made.boat?.parts.geometry();
+    built.set(key, { ...made, axles: [made.spec.axle], ...modelled, geometries });
   }
-  return built.get(kind);
+  return built.get(key);
 }
 
+/** A mesh of one of a kind's shapes: a model's, which is lit by its own normals, in the cars' satin. */
 const mesh = geometry => {
-  const part = new THREE.Mesh(geometry, vertexColorMaterial);
+  const part = new THREE.Mesh(geometry, geometry.userData.shade ? satinMaterial : vertexColorMaterial);
   part.castShadow = true;
   part.receiveShadow = true;
   return part;
@@ -353,31 +427,40 @@ const mesh = geometry => {
 /** A trailer model of `kind`, ready to hang: { root, axles, spec } as the lorry's trailer is, and its fittings. */
 export function createModel(kind) {
   const made = kindOf(kind);
+  const { geometries } = made;
   const spec = { ...made.spec, hitch: [0, 0, 0], kind };
   const root = new THREE.Group();
-  root.add(mesh(made.geometries.body));
-  if (made.geometries.shell) root.add(mesh(made.geometries.shell));
   const model = { root, spec, kind, axles: [], fittings: {} };
-  if (made.geometries.glass) {
-    const glass = new THREE.Mesh(made.geometries.glass, materials.glass('#46596b'));
+  // Near to, all of it; from far off a model is one simple shape, and only its windows are the same.
+  const near = new THREE.Group();
+  near.add(mesh(geometries.body));
+  if (geometries.shell) near.add(mesh(geometries.shell));
+  const simple = geometries.far ? new THREE.Group() : null;
+  simple?.add(mesh(geometries.far));
+  if (geometries.glass) {
+    const glass = new THREE.Mesh(geometries.glass, simple ? materials.panes() : materials.glass('#46596b'));
     model.fittings.glass = glass;
-    root.add(glass);
+    near.add(glass);
+    simple?.add(new THREE.Mesh(geometries.glass, glass.material));
   }
-  const wheels = mesh(made.geometries.wheels);
-  const pivot = new THREE.Group();
-  pivot.add(wheels);
-  pivot.position.set(0, spec.rest, spec.axle);
-  root.add(pivot);
-  model.axles.push({ pivot, spin: wheels, z: spec.axle });
+  for (const z of made.axles) {
+    const wheels = mesh(geometries.wheels);
+    const pivot = new THREE.Group();
+    pivot.add(wheels);
+    pivot.position.set(0, spec.rest, z);
+    near.add(pivot);
+    model.axles.push({ pivot, spin: wheels, z });
+  }
   const jockey = new THREE.Group();
-  jockey.add(mesh(made.geometries.jockey));
+  jockey.add(mesh(geometries.jockey));
   jockey.position.set(...made.jockey);
-  root.add(jockey);
+  near.add(jockey);
   model.fittings.jockey = jockey;
+  root.add(simple ? new THREE.LOD().addLevel(near, 0).addLevel(simple, FAR, 0.05) : near);
   // What it carries lies on its deck (see vehicles/loads.js), as the pickup's in its bed.
   if (spec.deck) model.load = createLoadSpot(root, spec.deck, spec.deck.at);
-  if (made.geometries.boat) {
-    const boat = mesh(made.geometries.boat);
+  if (geometries.boat) {
+    const boat = mesh(geometries.boat);
     boat.position.set(...made.boat.at);
     root.add(boat);
     model.fittings.boat = boat;
@@ -395,11 +478,15 @@ export function createModel(kind) {
     awning.visible = false;
     root.add(awning);
     Object.assign(model.fittings, { awning, panel, poles });
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), materials.glow.clone());
-    lamp.position.set(1.2, 1.7, 4.4);
+    // Beside the awning's case, on the wall: the model's wall is a little further in.
+    const lamp = new THREE.Mesh(
+      simple ? new THREE.BoxGeometry(0.09, 0.2, 0.12) : new THREE.BoxGeometry(0.16, 0.22, 0.16),
+      materials.glow.clone(),
+    );
+    lamp.position.set(simple ? 1.06 : 1.2, 1.66, 4.4);
     root.add(lamp);
     const halo = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.6, 0),
+      new THREE.IcosahedronGeometry(0.42, 2),
       new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, depthWrite: false }),
     );
     halo.position.copy(lamp.position);
@@ -554,12 +641,12 @@ export function createTrailers(scene, { callAnimals = () => {}, sample = driving
         group.position.x = lerp(fx.boat.from.x, fx.boat.to.x, e);
         group.position.z = lerp(fx.boat.from.z, fx.boat.to.z, e);
         const ground = sample(group.position.x, group.position.z);
-        const level = Math.max(ground + 0.05, lerp(fx.boat.from.y, water + 0.14, e));
-        group.position.y = lerp(level, water + 0.14, e * e);
+        const level = Math.max(ground + 0.05, lerp(fx.boat.from.y, water - DRAUGHT, e));
+        group.position.y = lerp(level, water - DRAUGHT, e * e);
         group.rotation.y = lerp(fx.boat.yaw0, fx.boat.yaw1, e);
         group.rotation.x = 0.1 * Math.sin(e * Math.PI);
       } else {
-        group.position.y = water + 0.14 + Math.sin(time * 1.3) * 0.035;
+        group.position.y = water - DRAUGHT + Math.sin(time * 1.3) * 0.035;
         group.rotation.z = Math.sin(time * 1.0 + 1) * 0.045;
         group.rotation.x = Math.sin(time * 0.8) * 0.025;
         group.rotation.y = fx.boat.yaw1 + Math.sin(time * 0.3) * 0.12;

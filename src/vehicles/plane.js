@@ -8,7 +8,9 @@ import { angleDelta, clamp, createRandom, damp } from '../core/math.js';
 import { AIRFIELD } from '../world/layout.js';
 import { createPath, headingOf } from '../world/path.js';
 import { terrainHeight } from '../world/terrain.js';
-import { PartsBuilder } from '../world/build.js';
+import { PartsBuilder, baseColorAt, paintBaseAt } from '../world/build.js';
+import { sheenOfSky } from '../world/reflection.js';
+import { fileOf, satinMaterial } from './modelled.js';
 
 const GLASS = '#3d5560';
 const DARK = '#2f3430';
@@ -27,8 +29,87 @@ const between = (random, [least, most]) => least + random() * (most - least);
 /** On the ground the planes are too small to make out from further away than this. */
 const DRAW_DISTANCE = 450;
 
-/** A low-wing trainer, nose towards -Z, standing on its wheels at y = 0. */
-export function buildPlane({ body, trim, stripe }) {
+/** Further from the camera than this, in metres, a plane is drawn as its far shape. */
+const FAR = 120;
+
+/** What stands in the model's file for the colours of a plane: the body is left white, the trim and the stripe have these. */
+const PAINTED = { body: '#ffffff', trim: '#c8402f', stripe: '#2f5d8a' };
+
+/**
+ * The canopy: clear, so that the seats show, with the sky in it. Only the near side of the bubble
+ * is drawn, and it hides nothing behind it.
+ */
+const canopyGlass = sheenOfSky(
+  new THREE.MeshPhongMaterial({
+    vertexColors: true,
+    shininess: 90,
+    specular: '#8a949a',
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+  }),
+  { facing: 0.1, glance: 0.7, wet: 0.2, solid: true },
+);
+
+const tint = new THREE.Color();
+const near = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.01;
+
+/**
+ * The plane from its model (see models/trainer.py), or null if there is none. All that stands
+ * still is one mesh, with the canopy and the propeller each one more; far off it is a plain shape
+ * with the same propeller.
+ */
+function modelledPlane(colors, crewed) {
+  const found = fileOf('trainer');
+  if (!found) return null;
+  const pairs = Object.entries(PAINTED).map(([name, color]) => [new THREE.Color(color), new THREE.Color(colors[name])]);
+  /** The shapes of `nodes`, those that take the plane's paint in its colours, joined into one. */
+  const shapeOf = nodes => {
+    const parts = new PartsBuilder();
+    for (const node of nodes) {
+      const spins = node.name === 'propeller';
+      parts.add(node.geometry, null, spins ? {} : node.modelMatrix);
+      if (!spins && !node.name.endsWith('painted')) continue;
+      const part = parts.parts.at(-1);
+      for (let i = 0; i < part.attributes.position.count; i++) {
+        baseColorAt(part, i, tint);
+        const pair = pairs.find(([from]) => near(from, tint));
+        if (pair) paintBaseAt(part, i, pair[1]);
+      }
+    }
+    return parts.geometry();
+  };
+  const drawn = (geometry, material = satinMaterial) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = mesh.receiveShadow = material === satinMaterial;
+    return mesh;
+  };
+  const APART = ['propeller', 'glass', ...(crewed ? [] : ['pilot'])];
+  const whole = new THREE.Group();
+  const canopy = found.node('glass');
+  whole.add(drawn(shapeOf(found.parts.filter(node => !APART.includes(node.name)))));
+  whole.add(drawn(shapeOf([canopy]), canopyGlass));
+  const simple = drawn(shapeOf(found.far));
+  simple.visible = false;
+  const root = new THREE.Group();
+  root.add(new THREE.LOD().addLevel(whole, 0).addLevel(simple, FAR));
+  const propeller = new THREE.Group();
+  propeller.position.copy(found.node('propeller').modelPosition);
+  propeller.add(drawn(shapeOf([found.node('propeller')])));
+  root.add(propeller);
+  return { root, propeller };
+}
+
+/**
+ * A low-wing trainer, nose towards -Z, standing on its wheels at y = 0, in the colours given, and
+ * its propeller, to be turned about Z. With `crewed` somebody sits in the left seat.
+ */
+export function buildPlane({ body, trim, stripe }, { crewed = false } = {}) {
+  return modelledPlane({ body, trim, stripe }, crewed) ?? codeBuiltPlane({ body, trim, stripe });
+}
+
+/** The same built from boxes, for when the file of models could not be had. */
+function codeBuiltPlane({ body, trim, stripe }) {
   const root = new THREE.Group();
   const parts = new PartsBuilder();
   parts.box(1.1, 1.15, 3.6, body, { y: 1.35, z: -0.2 }); // cabin
@@ -114,6 +195,26 @@ const GO_AROUND = [
   [612, 190, 58],
 ];
 
+/** What of a plane is solid on the ground, as circles: how far ahead of its middle, how far to the right, how big. */
+const SOLID = [
+  [-3.7, 0, 0.7],
+  [-2, 0, 0.8],
+  [0.3, 0, 1.3],
+  [2.1, 0, 0.7],
+  [0.1, -3.3, 0.9],
+  [0.1, 3.3, 0.9],
+];
+
+/** Those circles for a plane that stands at a place, turned by `heading`. */
+function solidAt(x, z, heading) {
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  return SOLID.map(([ahead, right, radius]) => ({
+    x: x - sin * ahead + cos * right,
+    z: z - cos * ahead - sin * right,
+    radius,
+  }));
+}
+
 export function createPlanes(scene, obstacles) {
   const ground = terrainHeight(AIRFIELD.x, (AIRFIELD.z0 + AIRFIELD.z1) / 2);
   const point = (x, z, height) => new THREE.Vector3(x, ground + height, z);
@@ -124,13 +225,9 @@ export function createPlanes(scene, obstacles) {
   parked.root.rotation.y = headingOf(1, 0.2);
   parked.propeller.rotation.z = 0.6;
   scene.add(parked.root);
-  for (const along of [-2, 0.5, 3]) {
-    const sin = Math.sin(parked.root.rotation.y);
-    const cos = Math.cos(parked.root.rotation.y);
-    obstacles.push({ x: 540 - sin * along, z: 160 - cos * along, radius: along === 0.5 ? 1.6 : 0.9 });
-  }
+  obstacles.push(...solidAt(540, 160, parked.root.rotation.y));
 
-  const { root, propeller } = buildPlane({ body: '#f4f2ea', trim: '#c8402f', stripe: '#2f5d8a' });
+  const { root, propeller } = buildPlane({ body: '#f4f2ea', trim: '#c8402f', stripe: '#2f5d8a' }, { crewed: true });
   scene.add(root);
 
   const STAND = { x: 560, z: 184, heading: headingOf(1, 0) };
@@ -294,20 +391,7 @@ export function createPlanes(scene, obstacles) {
       parked.root.visible = Math.hypot(player.x - 540, player.z - 160) < DRAW_DISTANCE;
 
       colliders.length = 0;
-      if (position.y < ground + 1.5) {
-        const sin = Math.sin(heading);
-        const cos = Math.cos(heading);
-        for (const [offset, radius] of [
-          [-2, 0.9],
-          [0.4, 1.4],
-          [3.2, 0.8],
-        ]) {
-          colliders.push({ x: position.x - sin * offset, z: position.z - cos * offset, radius });
-        }
-        // The wings.
-        for (const side of [-1, 1])
-          colliders.push({ x: position.x + cos * side * 3.4, z: position.z - sin * side * 3.4, radius: 0.9 });
-      }
+      if (position.y < ground + 1.5) colliders.push(...solidAt(position.x, position.z, heading));
     },
     /** A honk beside the parked plane sends it off early. */
     hearHorn(point) {

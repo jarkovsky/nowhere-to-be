@@ -267,7 +267,7 @@ test('the convoy from the depot finds room on the deck round the car, the longes
   const sizes = {
     lorry: { half: 1.3, front: 3.2, back: 10.7 },
     flatbed: { half: 1.3, front: 4.5, back: 6.1 },
-    hyundai: { half: 0.96, front: 2.2, back: 2.2 },
+    hyundai: { half: 1.03, front: 2.2, back: 2.2 },
     mercedes: { half: 1.05, front: 2.3, back: 2.43 },
     offroader: { half: 1.13, front: 2, back: 2.3 },
   };

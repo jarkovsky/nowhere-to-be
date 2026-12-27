@@ -285,13 +285,13 @@ export const HANDLING = {
     gears: [4.6, 7.6, 11, 14.5, 19],
     shift: 0.18,
   },
-  // A recovery truck from the 1950s: four-wheel drive, steady rather than quick, geared to pull a
-  // car behind it.
+  // A modern wrecker: a big diesel and four-wheel drive, steady rather than quick, geared to pull a
+  // car behind it, on back wheels that are twins.
   towtruck: {
     offroad: 10.5,
-    power: 22,
-    pull: 6,
-    top: 12.5,
+    power: 24,
+    pull: 6.2,
+    top: 13.2,
     reverse: 4.5,
     brakes: 7,
     drive: 0.4,
@@ -306,8 +306,8 @@ export const HANDLING = {
     clearance: 0.3,
     springs: 1.3,
     lean: 0.008,
-    gears: [3, 5, 7.6, 10.4, 13.5],
-    shift: 0.3,
+    gears: [3.1, 5.2, 7.9, 10.9, 14.2],
+    shift: 0.26,
   },
   // A little trail car: light and short, its front wheels turning further than any other's, and
   // geared low enough to climb almost as well as the big ones.
@@ -328,8 +328,8 @@ export const HANDLING = {
     lean: 0.009,
     gears: [3.4, 6, 9, 12, 15.5],
   },
-  // A six-wheeled truck: very heavy and slow, all six wheels driven on huge tyres, climbing
-  // whatever the expedition truck does.
+  // A six-wheeled army lorry: very heavy and slow, all six wheels driven on huge single tyres, each
+  // rising and falling on its own, climbing whatever the expedition truck does.
   sixwheeler: {
     offroad: 10.5,
     power: 17,
@@ -344,7 +344,7 @@ export const HANDLING = {
     height: 1.25,
     drag: 0.0003,
     engineBrake: 1.2,
-    lock: 0.68,
+    lock: 0.7,
     climb: 0.95,
     crawl: 1.7,
     clearance: 0.5,

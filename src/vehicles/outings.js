@@ -1,12 +1,13 @@
 // More of the other travellers, out for the day: a camper van with a canoe on its roof, an old
 // bonneted coach, a motorcycle whose sidecar has a dog in it, a small open car with two people in
-// it, an old pickup stacked with hay, and a lorry with a racing car on its bed. They are built as
+// it, an old pickup stacked with hay, and a lorry with a rally car on its bed. They are built as
 // the ones in traffic.js and travellers.js are, and take turns with those on the roads (see
 // `kinds` there).
 import * as THREE from 'three';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, loft, wipers } from './car.js';
 import { traveller } from './modelledtraveller.js';
+import { carriedCar } from './travellers.js';
 
 const GLASS = '#4b6a6c';
 const DARK = '#2f3430';
@@ -455,88 +456,9 @@ export function sidecar({ parked = false } = {}) {
   };
 }
 
-/** A single-seater racing car in few parts, standing on a deck `deck` high with its middle `z` along. */
-function carriedRacer(parts, deck, z, paint) {
-  const slim = new PartsBuilder();
-  const lines = [
-    [-2.4, 0.08, 0.16, 0.26],
-    [-1.4, 0.17, 0.18, 0.5],
-    [-0.5, 0.28, 0.14, 0.64],
-    [0.3, 0.3, 0.14, 0.7],
-    [1.3, 0.16, 0.18, 0.46],
-    [1.9, 0.1, 0.24, 0.38],
-  ];
-  slim.add(
-    loft(
-      lines.map(([dz, half, low, high]) => [
-        z + dz,
-        section([
-          [half * 0.8, deck + low],
-          [half, deck + (low + high) / 2],
-          [half * 0.8, deck + high],
-        ]),
-      ]),
-    ),
-    paint,
-  );
-  slim.add(
-    loft([
-      [
-        z + 0.25,
-        section([
-          [0.12, deck + 0.6],
-          [0.1, deck + 1.0],
-        ]),
-      ],
-      [
-        z + 0.6,
-        section([
-          [0.16, deck + 0.5],
-          [0.09, deck + 1.02],
-        ]),
-      ],
-      [
-        z + 1.75,
-        section([
-          [0.06, deck + 0.35],
-          [0.02, deck + 0.7],
-        ]),
-      ],
-    ]),
-    paint,
-  );
-  for (const side of SIDES) {
-    slim.box(0.42, 0.34, 1.35, paint, { x: side * 0.47, y: deck + 0.38, z: z + 0.35 });
-    slim.box(0.36, 0.2, 0.02, DARK, { x: side * 0.47, y: deck + 0.42, z: z - 0.335 });
-    slim.box(0.025, 0.26, 0.46, paint, { x: side * 0.9, y: deck + 0.22, z: z - 2.35 });
-    slim.box(0.03, 0.5, 0.42, paint, { x: side * 0.5, y: deck + 0.82, z: z + 2.0 });
-    slim.beam(at(side * 0.14, deck + 0.9, z - 0.05), at(side * 0.24, deck + 0.74, z + 0.3), 0.045, DARK);
-    for (const [dz, radius, width, x] of [
-      [-1.55, 0.33, 0.32, 0.78],
-      [1.4, 0.35, 0.4, 0.76],
-    ]) {
-      const spot = { x: side * x, y: deck + radius, z: z + dz, rz: Math.PI / 2 };
-      slim.add(new THREE.CylinderGeometry(radius, radius, width, 14), RUBBER, spot);
-      slim.add(new THREE.CylinderGeometry(radius * 0.6, radius * 0.6, width + 0.02, 10), STEEL, spot);
-      slim.beam(at(side * 0.12, deck + 0.36, z + dz), at(side * 0.62, deck + 0.36, z + dz), 0.05, DARK);
-      // A strap over each tyre, down to the deck.
-      slim.box(0.12, 0.03, 0.62, '#d07a2c', { x: side * x, y: deck + radius * 2 + 0.015, z: z + dz });
-    }
-  }
-  slim.box(1.5, 0.05, 2.0, DARK, { y: deck + 0.12, z: z + 0.35 });
-  slim.box(1.8, 0.03, 0.34, DARK, { y: deck + 0.14, z: z - 2.4 });
-  slim.box(1.8, 0.03, 0.18, paint, { y: deck + 0.27, z: z - 2.24, rx: -0.3 });
-  slim.box(1.0, 0.04, 0.34, DARK, { y: deck + 0.98, z: z + 2.0, rx: -0.12 });
-  slim.box(0.1, 0.55, 0.08, DARK, { y: deck + 0.62, z: z + 1.9 });
-  slim.beam(at(0, deck + 0.62, z - 0.62), at(0, deck + 0.92, z - 0.36), 0.045, DARK);
-  for (const side of SIDES) slim.beam(at(0, deck + 0.92, z - 0.37), at(side * 0.15, deck + 0.9, z - 0.04), 0.045, DARK);
-  slim.box(0.34, 0.02, 0.6, DARK, { y: deck + 0.69, z: z - 0.1 }); // the cockpit's cover
-  parts.parts.push(...slim.parts);
-}
-
-/** A lorry in deep blue with a pale stripe, taking a red racing car somewhere on its low bed. */
+/** A lorry in deep blue with a pale stripe, taking a rally car somewhere on its bed. */
 export function racingTransporter() {
-  const made = traveller('racingtransporter');
+  const made = traveller('racingtransporter', { carrying: { file: 'rallycar', paint: '#b8452f' } });
   if (made) return made;
   const parts = new Parts();
   const paint = '#3e5f7d';
@@ -555,7 +477,7 @@ export function racingTransporter() {
   for (const x of [-1.12, 1.12]) parts.box(0.07, 0.12, 6.68, paint, { x, y: deck + 0.05, z: 1.1 });
   for (const x of [-0.7, 0.7]) parts.box(0.5, 1.0, 0.08, '#5c615e', { x, y: deck + 0.46, z: 4.42 }); // ramps, folded up
   parts.box(2.36, 0.2, 0.2, '#5c615e', { y: 0.7, z: 4.42 });
-  carriedRacer(parts, deck, 1.35, '#b8452f');
+  carriedCar(parts, deck, 1.35, '#b8452f');
   return {
     parts: parts.built(),
     wheelX: 0.97,

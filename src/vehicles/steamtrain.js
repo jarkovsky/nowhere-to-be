@@ -2,7 +2,9 @@
 // runs the loop of the branch line at a walking-pace-and-a-bit, slows for the station, waits there,
 // whistles before each tunnel and each level crossing, and stops short of anything on the line. It
 // is solid, closes the crossings while it is near, and puffs steam from its chimney in time with its
-// speed. Everything of it is one mesh (see createPosedMesh), and the steam is another.
+// speed. The vehicles are models made in Blender, drawn as one mesh and one for their glass (see
+// rollingstock.js), its wheels and rods turning; where a file can't be had the train is built in code
+// here, as one mesh too (see createPosedMesh). The steam is another.
 import * as THREE from 'three';
 import { FOOTHILLS } from '../world/layout.js';
 import { footRailLevel } from '../world/terrain.js';
@@ -11,6 +13,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PartsBuilder } from '../world/build.js';
 import { puffGeometry, smokeMaterial } from '../world/flames.js';
 import { createPosedMesh } from '../world/posed.js';
+import { rollingStock } from './rollingstock.js';
 
 const { railway, station, crossings, tunnels } = FOOTHILLS;
 const LOOP = railway.length;
@@ -42,19 +45,22 @@ const ROOF = '#6b665d';
 
 /** The vehicles from the front back: the engine, three coaches and the brake van, with their lengths. */
 const VEHICLES = [
-  { kind: 'engine', length: 7.6 },
-  { kind: 'coach', length: 7.6, paint: '#a2402e' },
-  { kind: 'coach', length: 7.6, paint: '#3f6e4a' },
-  { kind: 'coach', length: 7.6, paint: '#a2402e' },
-  { kind: 'van', length: 5.8, paint: '#6b4a37' },
+  { kind: 'engine', file: 'steamengine', length: 7.6 },
+  { kind: 'coach', file: 'branchcoach', length: 7.6, paint: '#a2402e' },
+  { kind: 'coach', file: 'branchcoach', length: 7.6, paint: '#3f6e4a' },
+  { kind: 'coach', file: 'branchcoach', length: 7.6, paint: '#a2402e' },
+  { kind: 'van', file: 'brakevan', length: 5.8, paint: '#7d5a41' },
 ];
 /** How far behind the engine's front each vehicle's front is. */
 const OFFSETS = VEHICLES.map((_, i) => VEHICLES.slice(0, i).reduce((sum, v) => sum + v.length + COUPLING, 0));
 export const TRAIN_LENGTH = OFFSETS[OFFSETS.length - 1] + VEHICLES[VEHICLES.length - 1].length;
 
+// The engine built in code: the size of its wheels, how far its crank pins are from their middles, and where its
+// chimney lets the steam out.
 const WHEEL_RADIUS = 0.55;
 const CRANK = 0.27;
 const AXLES = [1.8, 0, -1.8];
+const CHIMNEY = new THREE.Vector3(0, 4.7, 3.1);
 
 const cylinder = (parts, radiusTop, radiusBottom, height, color, transform, segments = 10) =>
   parts.add(new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments), color, transform);
@@ -211,7 +217,39 @@ function limitAt(s) {
   return Math.max(7, CRUISE - 100 * Math.max(0, grade - 0.012));
 }
 
-export function createSteamTrain(scene, { onWhistle = () => {} } = {}) {
+/**
+ * The train as modelled, or null if any of its files is missing. `mesh` is in the scene, `chimney` is where the
+ * steam comes out, in the engine's own frame, and `pose(matrices, rolled, glow)` sets every vehicle down,
+ * its wheels as they are after rolling `rolled` metres, its lamps `glow` times as bright as by day.
+ */
+function modelledTrain(scene) {
+  const stock = rollingStock(
+    VEHICLES.map(({ file, paint }) => ({ file, color: paint })),
+    { radius: TRAIN_LENGTH / 2 + 2 },
+  );
+  if (!stock) return null;
+  stock.root.name = 'steam-train';
+  scene.add(stock.root);
+  const chimney = stock.vehicles[0].file.node('chimney').modelPosition;
+  const [front, back, middle] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  return {
+    mesh: stock.mesh,
+    chimney: new THREE.Vector3(-chimney.x, chimney.y + 0.15, -chimney.z),
+    pose(matrices, rolled, glow) {
+      matrices.forEach((matrix, i) => {
+        stock.place(i, matrix);
+        stock.roll(i, rolled);
+      });
+      stock.light(glow);
+      front.setFromMatrixPosition(matrices[0]);
+      back.setFromMatrixPosition(matrices.at(-1));
+      stock.settle(middle.addVectors(front, back).multiplyScalar(0.5));
+    },
+  };
+}
+
+/** The same built in code, for when a file can't be had. */
+function builtTrain(scene) {
   // The pieces of the one mesh: the engine's body, wheels, rods, driver and lamps, then each coach.
   const pieces = [];
   const piece = geometry => pieces.push(geometry) - 1;
@@ -234,6 +272,40 @@ export function createSteamTrain(scene, { onWhistle = () => {} } = {}) {
   posed.mesh.name = 'steam-train';
   // The loop's own sphere would cull it wrongly while it runs round, so it is never culled.
   scene.add(posed.mesh);
+  const matrix = new THREE.Matrix4();
+  const wheelMatrix = new THREE.Matrix4();
+  return {
+    mesh: posed.mesh,
+    chimney: CHIMNEY,
+    pose(matrices, rolled, glow) {
+      const wheelAngle = (rolled / WHEEL_RADIUS) % (Math.PI * 2);
+      posed.place(engine.body, matrices[0]);
+      posed.place(engine.driver, matrix.makeTranslation(-0.55, 1.3, -1.6).premultiply(matrices[0]));
+      posed.place(engine.lamps, matrices[0]);
+      for (const { side, z, index } of engine.wheels) {
+        const phase = wheelAngle + (side > 0 ? Math.PI / 2 : 0);
+        wheelMatrix.makeRotationX(phase).setPosition(side * 0.8, WHEEL_RADIUS, z);
+        posed.place(index, wheelMatrix.premultiply(matrices[0]));
+      }
+      for (const { side, index } of engine.rods) {
+        const angle = wheelAngle + (side > 0 ? Math.PI / 2 : 0);
+        matrix.makeTranslation(side * 1.0, WHEEL_RADIUS + Math.cos(angle) * CRANK, Math.sin(angle) * CRANK);
+        posed.place(index, matrix.premultiply(matrices[0]));
+      }
+      posed.tint(engine.lamps, [glow, glow, glow]);
+      others.forEach((car, i) => {
+        posed.place(car.body, matrices[i + 1]);
+        if (car.lamp === null) return;
+        posed.place(car.lamp, matrices[i + 1]);
+        posed.tint(car.lamp, [glow, glow, glow]);
+      });
+      posed.flush();
+    },
+  };
+}
+
+export function createSteamTrain(scene, { onWhistle = () => {} } = {}) {
+  const drawing = modelledTrain(scene) ?? builtTrain(scene);
 
   // The steam: soft puffs that rise and drift, swell and then shrink away.
   const PUFFS = 24;
@@ -256,10 +328,10 @@ export function createSteamTrain(scene, { onWhistle = () => {} } = {}) {
   let phase = 'dwell'; // 'dwell' | 'run'
   let timer = 10;
   let sinceDeparture = 0;
-  let wheelAngle = 0;
+  /** How far it has rolled, in metres, and how much brighter than by day its lamps are. */
+  let rolled = 0;
+  let glow = 1;
   const colliders = [];
-  const matrix = new THREE.Matrix4();
-  const wheelMatrix = new THREE.Matrix4();
   const euler = new THREE.Euler();
   const quaternion = new THREE.Quaternion();
   const chimney = new THREE.Vector3();
@@ -316,32 +388,13 @@ export function createSteamTrain(scene, { onWhistle = () => {} } = {}) {
     });
   }
 
-  /** Sets every piece where it is now: the engine's wheels turning, the rods going round. */
-  function pose() {
-    posed.place(engine.body, carMatrices[0]);
-    posed.place(engine.driver, matrix.makeTranslation(-0.55, 1.3, -1.6).premultiply(carMatrices[0]));
-    posed.place(engine.lamps, carMatrices[0]);
-    for (const { side, z, index } of engine.wheels) {
-      const phase = wheelAngle + (side > 0 ? Math.PI / 2 : 0);
-      wheelMatrix.makeRotationX(phase).setPosition(side * 0.8, WHEEL_RADIUS, z);
-      posed.place(index, wheelMatrix.premultiply(carMatrices[0]));
-    }
-    for (const { side, index } of engine.rods) {
-      const angle = wheelAngle + (side > 0 ? Math.PI / 2 : 0);
-      matrix.makeTranslation(side * 1.0, WHEEL_RADIUS + Math.cos(angle) * CRANK, Math.sin(angle) * CRANK);
-      posed.place(index, matrix.premultiply(carMatrices[0]));
-    }
-    others.forEach((car, i) => {
-      posed.place(car.body, carMatrices[i + 1]);
-      if (car.lamp !== null) posed.place(car.lamp, carMatrices[i + 1]);
-    });
-    posed.flush();
-  }
+  /** Sets every piece where it is now: the vehicles, the engine's wheels turning, the rods going round. */
+  const pose = () => drawing.pose(carMatrices, rolled, glow);
 
   function emit(size, rise) {
     const puff = puffs[nextPuff];
     nextPuff = (nextPuff + 1) % PUFFS;
-    chimney.set(0, 4.7, 3.1).applyMatrix4(carMatrices[0]);
+    chimney.copy(drawing.chimney).applyMatrix4(carMatrices[0]);
     Object.assign(puff, { age: 0, life: 2.4 + size, x: chimney.x, y: chimney.y, z: chimney.z, size, rise });
   }
 
@@ -385,14 +438,14 @@ export function createSteamTrain(scene, { onWhistle = () => {} } = {}) {
   place();
   pose();
   // The puffs wait at the chimney, out of sight, until the first is let out.
-  chimney.set(0, 4.7, 3.1).applyMatrix4(carMatrices[0]);
+  chimney.copy(drawing.chimney).applyMatrix4(carMatrices[0]);
   for (const puff of puffs) Object.assign(puff, { x: chimney.x, y: chimney.y, z: chimney.z });
   steamStep(0, true);
 
   const train = {
     /** Circles the player's car collides with. */
     colliders,
-    mesh: posed.mesh,
+    mesh: drawing.mesh,
     length: TRAIN_LENGTH,
     /** `drawn` is whether it can be seen, which is all that moving its pieces costs. */
     update(dt, { player = null, towed = [], drawn = true, night = 0 } = {}) {
@@ -425,13 +478,11 @@ export function createSteamTrain(scene, { onWhistle = () => {} } = {}) {
         if (passed > 0 && passed <= between(front, before) + 1e-9)
           onWhistle(player ? this.distanceTo(player) : Infinity);
       }
-      wheelAngle = (wheelAngle + (speed * dt) / WHEEL_RADIUS) % (Math.PI * 2);
+      rolled += speed * dt;
       place();
       if (drawn) {
         // Quantised, so the lamps' colours are only worked out again when the light has really changed.
-        const glow = 1 + Math.round(night * 8) * 0.375;
-        posed.tint(engine.lamps, [glow, glow, glow]);
-        posed.tint(others[others.length - 1].lamp, [glow, glow, glow]);
+        glow = 1 + Math.round(night * 8) * 0.375;
         pose();
         // The steam is as pale as the sky lets it be: not glowing in the dark.
         steamMaterial.emissiveIntensity = 1 - night * 0.9;

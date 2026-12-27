@@ -466,6 +466,29 @@ try {
   assert.ok(Math.hypot(home.car.x - camp.x, home.car.z - camp.z) < 1, 'back at the start');
   step('the home button in the menu takes the car back to the start');
 
+  // Changing the tow truck for another vehicle with a car up on its wheel-lift leaves that car standing.
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Car', exact: true }).click();
+  await page.getByRole('button', { name: 'Tow truck' }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => window.__game.towJob('farm', 'lifted')), 'a car goes up on the lift');
+  await page.waitForTimeout(300);
+  assert.equal((await state(page)).towJobs.busy, 'farm');
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Car', exact: true }).click();
+  await page.getByRole('button', { name: 'Pickup', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  const changedAt = (await state(page)).car;
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(1200);
+  await page.keyboard.up('KeyW');
+  const changed = await state(page);
+  assert.equal(changed.towJobs.busy, null, 'the car is off the lift');
+  assert.equal(changed.towJobs.jobs.find(job => job.id === 'farm').status, 'standing');
+  assert.ok(Math.hypot(changed.car.x - changedAt.x, changed.car.z - changedAt.z) > 1, 'the pickup drives off');
+  step("changing vehicle with a car on the tow truck's lift leaves the car standing, and the new one drives off");
+
   // A traveller stranded in a ditch beside a side track: on cruise the rope hooks on as the car passes,
   // the car pulls it out at a crawl, and it drives off.
   await page.getByRole('button', { name: 'Pause' }).click();

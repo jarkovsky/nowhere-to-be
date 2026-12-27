@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { PartsBuilder, gableRoof } from '../build.js';
 import { ROCKCAMP, ROCKTOWN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { rowingBoat } from '../trailers.js';
+import { DRAUGHT, rowingBoat } from '../trailers.js';
 import { createRig } from './rig.js';
 
 const { beach } = ROCKCAMP;
@@ -174,14 +174,15 @@ function castle(parts, obstacles) {
 function pulledUp(parts, obstacles) {
   const { a, b, radius, rotation } = beach.boats[1];
   const [x, z] = [(a.x + b.x) / 2, (a.z + b.z) / 2];
-  const boat = rowingBoat(1);
-  const y = terrainHeight(x, z) + 0.12;
+  // Its keel lies along the slope of the sand, well settled into it, from 1.3 m behind its middle to as far ahead.
+  const yaw = rotation + Math.PI / 2;
+  const [bow, stern] = [-1.3, 1.3].map(d => terrainHeight(x + Math.sin(yaw) * d, z + Math.cos(yaw) * d));
   const matrix = new THREE.Matrix4().compose(
-    new THREE.Vector3(x, y, z),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotation + Math.PI / 2, 0.12, 'YXZ')),
+    new THREE.Vector3(x, (bow + stern) / 2 - 0.09, z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.atan2(bow - stern, 2.6), yaw, 0.12, 'YXZ')),
     new THREE.Vector3(1, 1, 1),
   );
-  for (const part of boat.parts) parts.parts.push(part.clone().applyMatrix4(matrix));
+  parts.add(rowingBoat(1).geometry(), null, matrix);
   obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius });
   const { x: px, z: pz } = beach.kitePost;
   const py = terrainHeight(px, pz);
@@ -233,7 +234,7 @@ export function buildRockBeach(group, obstacles) {
   function sway(time) {
     // The boat rides the swell tied up beside the jetty.
     matrix.compose(
-      new THREE.Vector3(moored.x, level + 0.12 + Math.sin(time * 1.2) * 0.03, moored.z),
+      new THREE.Vector3(moored.x, level - DRAUGHT + Math.sin(time * 1.2) * 0.03, moored.z),
       quaternion.setFromEuler(
         new THREE.Euler(
           Math.sin(time * 0.8) * 0.02,

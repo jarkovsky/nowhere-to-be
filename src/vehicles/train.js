@@ -1,5 +1,6 @@
-// The local train: two railbuses coupled together, in the yellow, white and
-// blue of the Czech class 810. It waits at the halt, runs up the line into the
+// The local train: two railbuses coupled together, the short diesel railcars of the country's branch
+// lines, in blue and white. They are a model made in Blender, drawn as one (see rollingstock.js), or
+// built here in code when its file can't be had. The train waits at the halt, runs up the line into the
 // tunnel, waits out of sight and comes back. It stops short of anything on the
 // track, answers the horn, and closes the level crossing while it is near.
 import * as THREE from 'three';
@@ -7,12 +8,13 @@ import { RAILWAY, LEVEL_CROSSING } from '../world/layout.js';
 import { railLevel } from '../world/terrain.js';
 import { RAIL_TOP } from '../world/landmarks/railway.js';
 import { PartsBuilder } from '../world/build.js';
+import { rollingStock } from './rollingstock.js';
 
 const CAR_LENGTH = 13.4;
 const COUPLING = 0.8;
 const CARS = 2;
 const TRAIN_LENGTH = CARS * CAR_LENGTH + (CARS - 1) * COUPLING;
-const AXLES = 4.4; // from the middle of a car to each axle
+const AXLES = 4; // from the middle of a car to each axle
 const CRUISE = 9;
 const ACCELERATION = 0.9;
 const BRAKING = 1.1;
@@ -31,8 +33,16 @@ const YELLOW = '#e7b92e';
 const GLASS = '#3d5560';
 const DARK = '#353a37';
 
-/** One railbus, built along local Z with a driving cab at each end. */
+/** One railbus along local Z with a driving cab at each end, standing on the rails at its origin: the model, or one built in code. */
 export function railbus() {
+  const stock = rollingStock([{ file: 'railbus' }], { radius: 7.6 });
+  if (!stock) return builtRailbus();
+  stock.place(0, new THREE.Matrix4());
+  stock.settle(new THREE.Vector3());
+  return stock.root;
+}
+
+function builtRailbus() {
   const parts = new PartsBuilder();
   const half = CAR_LENGTH / 2;
   parts.box(2.3, 0.55, CAR_LENGTH - 2, DARK, { y: 0.8 }); // underframe
@@ -86,11 +96,10 @@ export function railbus() {
 }
 
 export function createTrain(scene, { onHorn = () => {} } = {}) {
-  const cars = Array.from({ length: CARS }, () => {
-    const mesh = railbus();
-    scene.add(mesh);
-    return mesh;
-  });
+  const stock = rollingStock(Array(CARS).fill({ file: 'railbus' }), { radius: TRAIN_LENGTH / 2 + 1.5 });
+  // Where each car is: the modelled ones follow these, and one built in code is its own.
+  const cars = Array.from({ length: CARS }, () => (stock ? new THREE.Object3D() : builtRailbus()));
+  scene.add(...(stock ? [stock.root] : cars));
 
   let phase = 'halt'; // 'halt' | 'out' | 'away' | 'in'
   let timer = 12;
@@ -99,6 +108,7 @@ export function createTrain(scene, { onHorn = () => {} } = {}) {
   let hootAt = null;
   const colliders = [];
   const ahead = new THREE.Vector3();
+  const middleOf = new THREE.Vector3();
 
   /** Where along the line the player is, if they are on the track. */
   function playerOnTrack(player) {
@@ -146,12 +156,26 @@ export function createTrain(scene, { onHorn = () => {} } = {}) {
         colliders.push({ x: p.x, z: p.z, radius: 1.55 });
       }
     });
+    if (!stock) return;
+    stock.root.visible = phase !== 'away';
+    if (!stock.root.visible) return;
+    middleOf.set(0, 0, 0);
+    cars.forEach((car, k) => {
+      car.updateMatrix();
+      stock.place(k, car.matrix);
+      // Its wheels stand where they have rolled to along the line, up it or down it.
+      stock.roll(k, head);
+      middleOf.addScaledVector(car.position, 1 / CARS);
+    });
+    stock.settle(middleOf);
   }
   place();
 
   return {
     /** Circles the player's car collides with. */
     colliders,
+    /** The modelled train as it is drawn from near, or null where it is built in code. */
+    mesh: stock?.mesh ?? null,
     /** `towed` lists points along the player's trailer, which the train stops for too. */
     update(dt, { player, towed = [] }) {
       const room = () => Math.min(...[player, ...towed].map(p => roomAhead(p, 200)));

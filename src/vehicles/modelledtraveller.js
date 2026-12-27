@@ -2,6 +2,7 @@
 // createVehicle in traffic.js builds each of them from, read out of its file. Each function that
 // builds a traveller in code asks here first, and builds it where there is no model of it.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, plate } from './car.js';
 import { planOf } from './plan.js';
@@ -37,14 +38,35 @@ function halves(shape) {
   });
 }
 
+/** What of a file is drawn of a vehicle that is carried on another, beside its panels, its wheels and its glass. */
+const CARRIED = ['trim', 'cargo', 'lamp.head', 'lamp.tail', 'lamp.reverse'];
+
+/** Adds the vehicle in the file `found`, standing at `load` in `paint`, to `parts` and to the far shape `far`; returns its glass. */
+function carry(found, load, paint, parts, far) {
+  const place = node => load.clone().multiply(node.modelMatrix);
+  const painted = found.node('painted');
+  parts.add(painted.geometry, paint, place(painted));
+  for (const node of [...CARRIED.map(name => found.node(name)), ...wheelNodesOf(found)].filter(Boolean))
+    parts.add(node.geometry, null, place(node));
+  for (const node of found.far) far.add(node.geometry, node.name === 'far.painted' ? paint : null, place(node));
+  const pane = found.node('glass');
+  const glass = new PartsBuilder().add(pane.geometry, null, place(pane)).geometry();
+  if (!hasFarPanes(found)) far.add(farPanes(glass), FAR_GLASS);
+  return glass;
+}
+
 /**
  * The model in the file called `file` as a traveller, standing on the ground with its middle over
  * the origin, or null if there is no such model. Its panels left white take `paint`. `without`
  * lists what of it is left off, `amber` has its amber lamps turn slowly instead of staying dark,
  * and `trailer` is what it pulls, as trailerModel gives it. `bonnet` says where one that breaks
- * down opens its bonnet (see world/breakdown.js), from its middle.
+ * down opens its bonnet (see world/breakdown.js), from its middle. `carrying` is another file's
+ * vehicle on its bed, { file, paint }: it stands at the point called load, and is drawn as part of it.
  */
-export function traveller(file, { paint = null, without = [], amber = false, trailer = null, bonnet = null } = {}) {
+export function traveller(
+  file,
+  { paint = null, without = [], amber = false, trailer = null, bonnet = null, carrying = null } = {},
+) {
   const found = fileOf(file);
   if (!found) return null;
   const nodes = BODY.filter(name => !without.includes(name) && !(amber && name === 'lamp.amber'))
@@ -71,12 +93,14 @@ export function traveller(file, { paint = null, without = [], amber = false, tra
     const at = found.node(name)?.modelPosition;
     if (at) plate(parts, at.y, at.z - middle, out, at.x);
   }
-  const glass = shape(found.node('glass')) ?? null;
+  let glass = shape(found.node('glass')) ?? null;
   const length = reach.max.z - reach.min.z;
   // Its far shape, with its windows in the one colour they have from there.
   const far = new PartsBuilder({ bevel: BEVEL });
   for (const node of found.far) far.add(node.geometry, node.name === 'far.painted' ? paint : null, place(node));
   if (glass && !hasFarPanes(found)) far.add(farPanes(glass), FAR_GLASS);
+  const carried = carrying && fileOf(carrying.file);
+  if (carried) glass = mergeGeometries([glass, carry(carried, place(found.node('load')), carrying.paint, parts, far)]);
 
   const wheels = wheelNodesOf(found);
   const wheelsAt = wheels.map(node => {

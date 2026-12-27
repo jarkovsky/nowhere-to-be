@@ -13,9 +13,8 @@ const DARK = '#2f3430';
 const STEEL = '#8e9490';
 const CREAM = '#efe6cc';
 
-/** A small car standing on a deck whose top is `deck` high, its middle `z` along: a hatchback with a pale body. */
-function carriedCar(parts, deck, z) {
-  const blue = '#8fb3c9';
+/** A small car standing on a deck whose top is `deck` high, its middle `z` along: a hatchback, with a pale body unless `paint` says otherwise. */
+export function carriedCar(parts, deck, z, paint = '#8fb3c9') {
   for (const x of [-0.72, 0.72]) {
     for (const end of [-1, 1]) {
       parts.add(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 10), '#2a2b2a', {
@@ -28,12 +27,12 @@ function carriedCar(parts, deck, z) {
       parts.box(0.22, 0.04, 0.5, '#d07a2c', { x, y: deck + 0.6, z: z + end * 1.05 });
     }
   }
-  parts.box(1.62, 0.5, 3.3, blue, { y: deck + 0.55, z });
+  parts.box(1.62, 0.5, 3.3, paint, { y: deck + 0.55, z });
   parts.box(1.5, 0.48, 1.8, GLASS, { y: deck + 1.04, z: z + 0.25 });
   for (const x of [-0.74, 0.74]) {
-    for (const dz of [-0.85, 0.2, 1.1]) parts.box(0.06, 0.5, 0.1, blue, { x, y: deck + 1.04, z: z + dz });
+    for (const dz of [-0.85, 0.2, 1.1]) parts.box(0.06, 0.5, 0.1, paint, { x, y: deck + 1.04, z: z + dz });
   }
-  parts.box(1.54, 0.08, 1.86, blue, { y: deck + 1.32, z: z + 0.25 });
+  parts.box(1.54, 0.08, 1.86, paint, { y: deck + 1.32, z: z + 0.25 });
   parts.box(1.66, 0.14, 0.14, '#b8bcb5', { y: deck + 0.42, z: z - 1.68 });
   parts.box(1.66, 0.14, 0.14, '#b8bcb5', { y: deck + 0.42, z: z + 1.68 });
 }

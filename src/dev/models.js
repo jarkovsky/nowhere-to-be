@@ -405,7 +405,7 @@ export const MODELS = [
     ['sidecar', 'Motorcycle with a dog in its sidecar', sidecar],
     ['convertible', 'Small open car with a picnic basket', convertible],
     ['haypickup', 'Old pickup stacked with hay', hayPickup],
-    ['transporter', 'Lorry carrying a racing car', racingTransporter],
+    ['transporter', 'Lorry carrying a rally car', racingTransporter],
   ].map(([id, name, model]) => ({
     id: `traffic.${id}`,
     name,
