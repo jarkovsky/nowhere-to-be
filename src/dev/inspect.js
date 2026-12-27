@@ -12,6 +12,7 @@
 // Only what shows is checked: nothing in a hidden group.
 import * as THREE from 'three';
 import { penetration } from '../core/collision.js';
+import { asItStands } from '../world/landmarks/workmodels.js';
 
 /** How close two parts must come to count as touching, in metres. */
 const TOUCH = 0.03;
@@ -53,6 +54,12 @@ export function partsOf(root, { instances = 64 } = {}) {
     if (!mesh.isMesh || !mesh.geometry?.attributes.position) return;
     // See-through effects (spray, foam, a wake) aren't solid things, and what only casts a shadow shows nothing.
     if (mesh.material?.transparent || mesh.material?.colorWrite === false) return;
+    // One whose points follow its parts is looked at as it stands.
+    if (mesh.isSkinnedMesh) {
+      mesh.skeleton.update();
+      parts.push(...piecesOf({ geometry: asItStands(mesh), material: mesh.material }, matrix.identity()));
+      return;
+    }
     // Of copies of the same thing (trees), a few are enough; copies that make up one thing (a fence) all count.
     const copies = mesh.isInstancedMesh ? (mesh.userData.whole ? mesh.count : Math.min(mesh.count, instances)) : 1;
     for (let k = 0; k < copies; k++) {

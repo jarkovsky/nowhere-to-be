@@ -39,7 +39,8 @@ import { CARGO_SITES, DEPOT, SPAWN, TRAILERS } from '../src/world/layout.js';
 import { headingOf } from '../src/world/path.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { drivingHeight, onDeck, waterDepth } from '../src/world/terrain.js';
-import { BUCKET, SCALE } from '../src/world/loader.js';
+import { excavator } from '../src/world/landmarks/roadworks.js';
+import { SCALE } from '../src/world/loader.js';
 import { createModel } from '../src/world/trailers.js';
 import { createLoadSpot } from '../src/vehicles/loads.js';
 import { steerTowards } from './helpers.js';
@@ -628,7 +629,7 @@ test('loading from a heap, the excavator swings over the car and tips its bucket
   assert.equal(bed.load.kind, 'earth');
   const [after] = loads.getState().machines;
   assert.ok(Math.abs(after.swing - rest.swing) < 0.05 && Math.abs(after.boom - rest.boom) < 0.05, 'back at rest');
-  assert.ok(Math.abs(tipped - BUCKET.tip) < 0.05, 'its bucket turned out over the car');
+  assert.ok(Math.abs(tipped - excavator().leans.tip) < 0.05, 'its bucket turned out over the car');
 });
 
 test('the farm trailer stands near the depot, not far from where the car starts', () => {

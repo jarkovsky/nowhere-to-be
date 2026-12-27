@@ -18,7 +18,8 @@
 //               radians a second
 //     parts     [{ name, node, geometry }]: for a machine drawn in one piece, the parts that move
 //               on their own, each a mesh of the machine as it was built or the node that carries
-//               one; otherwise each group under the root that holds a mesh is one
+//               one, or a function that gives them; otherwise each group under the root that holds
+//               a mesh is one
 //     speed, turn, pull   the most it moves (m/s), turns (rad/s) and gains or loses speed (m/s²)
 //     pivot     how far behind its root (along Z) the point is that never slides sideways: the
 //               middle of an axle that doesn't steer
@@ -98,8 +99,9 @@ function bodiesOf(machine) {
     });
   };
   if (machine.parts) {
+    const parts = typeof machine.parts === 'function' ? machine.parts() : machine.parts;
     // A part given by its mesh hangs from the hinge above it, as one found under the root does.
-    for (const { name, node, geometry } of machine.parts) {
+    for (const { name, node, geometry } of parts) {
       const hung = node.isMesh && node !== machine.root;
       add(name, hung ? node.parent : node, node, geometry, hung ? node : null);
     }

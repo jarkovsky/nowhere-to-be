@@ -216,7 +216,12 @@ test('the excavator by a heap loads a car without touching it, whichever way it 
           ground: drivingHeight,
           statics: [{ name: 'car', object: car.root }],
           machines: [
-            { name: 'excavator', root: loader.mesh, digs: [{ x: site.stock.x, z: site.stock.z, radius: 3.2 }] },
+            {
+              name: 'excavator',
+              root: loader.mesh,
+              parts: loader.parts,
+              digs: [{ x: site.stock.x, z: site.stock.z, radius: 3.2 }],
+            },
           ],
         },
         (scene, dt, time) => {

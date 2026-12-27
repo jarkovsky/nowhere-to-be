@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { smoothstep } from '../../core/math.js';
 import { NEWTOWN } from '../layout.js';
-import { PartsBuilder, gableEnds, gableRoof } from '../build.js';
+import { PartsBuilder, freeze, gableEnds, gableRoof } from '../build.js';
 import { excavator, skidSteer, dumpTruck } from './roadworks.js';
 import { framer } from './frame.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
@@ -264,7 +264,7 @@ function footprint(plot, wide = 11) {
 }
 
 /** One building plot, at whatever stage it is (see the top of this file). */
-function site(plot, parts, fine, glow, cranes) {
+function site(plot, parts, fine, glow, cranes, group) {
   const kit = siteKit(plot, parts, fine, glow);
   const { box } = kit;
   const box0 = footprint(plot);
@@ -301,8 +301,8 @@ function site(plot, parts, fine, glow, cranes) {
       // The excavator at the edge of its hole, the earth heaped beside it, a dumper waiting.
       box(x1 - x0 + 1, 0.04, z0 - z1 + 1, '#6e5640', (x0 + x1) / 2, 0, (z0 + z1) / 2);
       heap(kit, x1 + 3, (z0 + z1) / 2 - 3, 3, 1.8, EARTH);
-      bakeMachine(parts, posedExcavator(), kit.frame.at(x0 + 1.5, 0, z1 - 4, { ry: plot.rotation + 2.6 }));
-      bakeMachine(parts, dumpTruck().root, kit.frame.at(x1 + 2.5, -0.035, back + 8, { ry: plot.rotation + 0.2 }));
+      setDown(group, parts, posedExcavator(), kit.frame.at(x0 + 1.5, 0, z1 - 4, { ry: plot.rotation + 2.6 }));
+      setDown(group, parts, dumpTruck(), kit.frame.at(x1 + 2.5, -0.035, back + 8, { ry: plot.rotation + 0.2 }));
       kit.builder(x0 - 1.5, z0 + 1.5, 2.4, 1);
       break;
     }
@@ -431,7 +431,7 @@ function site(plot, parts, fine, glow, cranes) {
       heap(kit, plot.width / 2 - 3.5, -16, 2, 1.2, GRAVEL);
       cementMixer(kit, 0, -12);
       for (let k = 0; k < 6; k++) pallet(kit, -2.5 + (k % 3) * 1.4, -6 - Math.floor(k / 3) * 1.1);
-      bakeMachine(parts, posedLoader(), kit.frame.at(-4, 0, -22, { ry: plot.rotation + 2.2 }));
+      setDown(group, parts, posedLoader(), kit.frame.at(-4, 0, -22, { ry: plot.rotation + 2.2 }));
       kit.builder(-1, -9.5, 0.8);
       kit.builder(ox + 3.6, oz + 4.6, 2.8, 1);
       cranes.piles.set(plot.id, { ...kit.local(-1.1, -6.5), y: LEVEL });
@@ -509,14 +509,15 @@ function posedExcavator() {
   machine.boom.rotation.x = 0.35;
   machine.stick.rotation.x = -1.6;
   machine.bucket.rotation.x = 0.4;
-  return machine.root;
+  return machine;
 }
 
 /** The roadworks' small loader, its bucket lowered. */
 function posedLoader() {
   const machine = skidSteer();
   machine.arms.rotation.x = 0.1;
-  return machine.root;
+  machine.bucket.rotation.x = -0.1;
+  return machine;
 }
 
 /** A concrete mixer lorry: a grey cab and chassis, and the drum, striped, tipped back over it, with its chute. */
@@ -546,6 +547,18 @@ function mixerLorry() {
   const root = new THREE.Group();
   root.add(parts.mesh());
   return root;
+}
+
+/** Sets a machine of the roadworks down at `at`, to stand there: a modelled one as itself, one built in code baked into `parts`. */
+function setDown(group, parts, machine, at) {
+  if (!machine.parts) return bakeMachine(parts, machine.root, at);
+  const { root } = machine;
+  root.position.set(at.x, at.y, at.z);
+  root.rotation.set(0, at.ry ?? 0, 0);
+  root.updateMatrixWorld(true);
+  machine.follow();
+  freeze(root);
+  group.add(root);
 }
 
 /** Bakes a machine's group (its meshes as they stand) into `parts`, placed by `at` ({ x, y, z, ry }). */
@@ -799,7 +812,7 @@ export function* newtownSiteSlices(group, obstacles) {
   let count = 0;
   for (const { plot, solid } of WHOLE_PLOTS) {
     if (!['render', 'shell', 'walls', 'slab', 'yard', 'dig', 'pegged', 'rising'].includes(plot.kind)) continue;
-    site(plot, parts, fine, glow, cranes);
+    site(plot, parts, fine, glow, cranes, group);
     obstacles.push(solid);
     if (++count % 3 === 0) yield 'sites';
   }

@@ -2,7 +2,7 @@
 // each stands by its heap with its bucket resting on the ground before it, and while a load is put
 // on from its site it reaches into the heap, lifts clear, swings round over the carrier, tips its
 // bucket there and swings back for the next, a bucketful at a time, and then settles back to rest.
-// The roadworks' own model, drawn in one call, its bucket aimed at the heap and at the carrier (see
+// The roadworks' own model, its bucket aimed at the heap and at the carrier (see
 // core/arm.js): it works to the load's clock, faster than the roadworks' own as the car waits for it.
 import * as THREE from 'three';
 import { createArm } from '../core/arm.js';
@@ -10,7 +10,6 @@ import { MACHINE } from '../core/cargo.js';
 import { clamp } from '../core/math.js';
 import { stand } from '../core/standing.js';
 import { excavator } from './landmarks/roadworks.js';
-import { createRig } from './landmarks/rig.js';
 
 /** How big it is beside the model at the roadworks. */
 export const SCALE = 0.85;
@@ -19,11 +18,6 @@ export const SCALE = 0.85;
  * enough to clear a pickup's cab, close by its bed.
  */
 const OVER = 2;
-/**
- * The bucket's lean, measured against the level (see core/arm.js): set down on the ground, its
- * teeth into the heap, curled up to carry and turned out to tip.
- */
-export const BUCKET = { rest: -1.4, dig: -1, carry: -2.5, tip: -0.3 };
 /** How the moves of a bucketful take up its cycle: over the carrier, turned out there, and back at the heap. */
 const SWING_OVER = 0.4;
 const TIPPED = 0.54;
@@ -46,6 +40,21 @@ const CIRCLES = [
 
 const point = new THREE.Vector3();
 
+/** Lifts a machine that stands by the corners of its tracks onto the highest ground there is under them: sand and earth hump up between. */
+function settle({ root, layout }, sample) {
+  root.updateMatrixWorld(true);
+  let deepest = 0;
+  for (const side of [-0.6, -0.5, -0.4, 0.4, 0.5, 0.6]) {
+    for (let along = 0; along <= 1; along += 0.125) {
+      point.set(side * layout.track, 0, layout.front + (layout.rear - layout.front) * along);
+      point.applyMatrix4(root.matrixWorld);
+      deepest = Math.max(deepest, sample(point.x, point.z) - point.y);
+    }
+  }
+  // They sink in a little, as they would.
+  root.position.y += Math.max(0, deepest - 0.02);
+}
+
 /**
  * An excavator for `site` ({ machine: { x, z, heading }, stock }) in `scene`, standing on the
  * ground `sample` gives, by a heap whose top is `top` metres high.
@@ -56,14 +65,10 @@ export function createLoader(scene, site, { sample, top }) {
   const digger = excavator();
   digger.root.scale.setScalar(SCALE);
   stand(digger, x, z, heading, sample);
-  digger.root.updateMatrixWorld(true);
-  const meshes = [];
-  digger.root.traverse(part => part.isMesh && meshes.push(part));
-  const rig = createRig(
-    meshes.map(mesh => mesh.geometry),
-    { reach: { x, y: ground + 3, z, radius: 10 } },
-  );
-  scene.add(rig.mesh);
+  settle(digger, sample);
+  scene.add(digger.root);
+  /** Its bucket's leans against the level (see core/arm.js). */
+  const { leans } = digger;
   const arm = createArm({ ...digger, rates: PACE });
 
   const heap = site.stock;
@@ -73,9 +78,9 @@ export function createLoader(scene, site, { sample, top }) {
   const apart = Math.hypot(towards.x, towards.z);
   const near = (d, y) => ({ x: x + (towards.x / apart) * d, y, z: z + (towards.z / apart) * d });
   const set = near(Math.min(apart - 1.6, 4.6), 0);
-  const rest = arm.aim({ ...set, y: sample(set.x, set.z) + 0.08 }, BUCKET.rest);
-  const into = arm.aim(near(apart - 0.3, heapY + top * 0.3), BUCKET.dig);
-  const full = arm.aim(near(apart - 1.2, heapY + top * 0.55 + 0.3), BUCKET.carry);
+  const rest = arm.aim({ ...set, y: sample(set.x, set.z) + 0.08 }, leans.rest);
+  const into = arm.aim(near(apart - 0.3, heapY + top * 0.3), leans.dig);
+  const full = arm.aim(near(apart - 1.2, heapY + top * 0.55 + 0.3), leans.carry);
   // What stands in the bucket's way: the heap, its own tracks, and whatever it loads.
   const pile = { x: heap.x, z: heap.z, radius: 2.4, top: heapY + top };
   const tracks = { x, z, halfX: 1.63 * SCALE, halfZ: 2.1 * SCALE, rotation: heading, top: ground + 1.05 * SCALE };
@@ -100,9 +105,6 @@ export function createLoader(scene, site, { sample, top }) {
   function put(pose) {
     Object.assign(now, pose);
     Object.assign(joints, arm.put(pose));
-    digger.root.updateMatrixWorld(true);
-    meshes.forEach((mesh, i) => rig.set(i, mesh.matrixWorld));
-    rig.flush();
   }
   /** Puts it as far through `move` as `time` is from `from` to `to`. */
   const along = (move, time, from, to) => put(move.at(clamp((time - from) / (to - from), 0, 1) * move.duration, now));
@@ -110,7 +112,10 @@ export function createLoader(scene, site, { sample, top }) {
 
   return {
     site,
-    mesh: rig.mesh,
+    mesh: digger.root,
+    /** Its parts that move, for the check that it moves as machines do (see dev/motion.js). */
+    parts: digger.parts,
+    leans,
     /** The circles it stands in, in the world, for the car to bump into. */
     circles: CIRCLES.map(({ along: back, radius }) => ({
       x: x + Math.sin(heading) * back,
@@ -149,8 +154,8 @@ export function createLoader(scene, site, { sample, top }) {
         loading = transfer;
         planned.copy(over);
         Object.assign(carried, { x: over.x, z: over.z, top: over.y + 1 });
-        const above = arm.aim({ x: over.x, y: over.y + OVER, z: over.z }, BUCKET.carry, now.swing, true);
-        const tipped = { ...above, lean: BUCKET.tip };
+        const above = arm.aim({ x: over.x, y: over.y + OVER, z: over.z }, leans.carry, now.swing, true);
+        const tipped = { ...above, lean: leans.tip };
         moves = {
           reach: begins ? arm.plan({ ...now }, into, clear) : moves.reach,
           stroke: arm.plan(into, full, { straight: true }),

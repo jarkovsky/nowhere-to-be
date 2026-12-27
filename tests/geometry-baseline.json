@@ -526,6 +526,10 @@
     "floating at 0.1, 6.2, -0.1": "The conifer as it is drawn far off: a stack of open cones, each hanging over the one below without touching it, never seen up close.",
     "floating at 0.0, 8.5, -0.1": "The conifer as it is drawn far off: a stack of open cones, each hanging over the one below without touching it, never seen up close."
   },
+  "model.file.excavator.far": {
+    "flicker at 0.0, 1.8, 0.1": "Two parts of the far shape lie in one face, much alike in colour, and are only seen from far off.",
+    "flicker at 0.0, 1.6, 0.1": "Two parts of the far shape lie in one face, much alike in colour, and are only seen from far off."
+  },
   "model.file.flatbed": {
     "flicker at -1.1, 0.7, -2.1": "A step or a skid and the frame behind it, both black, low down at the front.",
     "flicker at 1.1, 0.7, -2.1": "A step or a skid and the frame behind it, both black, low down at the front."
