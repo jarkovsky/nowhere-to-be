@@ -394,7 +394,7 @@ test('the cranes slew slowly and work: the jib turns, stops a while, and the hoo
 });
 
 test('the town is a few draw calls and its buildings are left for after the start', () => {
-  let [calls, triangles] = [0, 0];
+  let [calls, triangles, machines] = [0, 0, 0];
   for (const name of NAMES) {
     const place = landmarks.places[name];
     assert.ok(place.sight <= 1200, `${name} is drawn from ${place.sight} m`);
@@ -403,7 +403,9 @@ test('the town is a few draw calls and its buildings are left for after the star
       if (!o.isMesh || !o.visible || !o.parent.visible) return;
       calls++;
       const per = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
-      triangles += per * (o.isInstancedMesh ? o.count : 1);
+      // A machine on a building plot is only whole near the camera.
+      if (o.isSkinnedMesh) machines += per;
+      else triangles += per * (o.isInstancedMesh ? o.count : 1);
     });
   }
   // The police station's and the hospital's lamps and the officer with an arm are four of the
@@ -416,7 +418,9 @@ test('the town is a few draw calls and its buildings are left for after the star
   assert.equal(parked.length, 2);
   assert.ok(per(0) < 95000, `${per(0)} triangles of responders near`);
   assert.ok(per(1) < 6500, `${per(1)} triangles of responders far off`);
-  assert.ok(calls <= 30, `${calls} meshes`);
+  // The machines on the building plots are the works' own, two meshes each and not drawn unless in view.
+  assert.ok(calls <= 46, `${calls} meshes`);
+  assert.ok(machines < 135000, `${machines} triangles of machines on the plots, were they all near`);
   assert.ok(triangles - per(0) + per(1) < 225000, `${Math.round(triangles)} triangles`);
   // A roof over the emergency entrance's bay, for the camera.
   const { canopy } = NEWTOWN.hospital;

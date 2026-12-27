@@ -373,6 +373,40 @@
         { "name": "far", "parent": null, "triangles": 134 }
       ]
     },
+    "dumper": {
+      "kind": "machine",
+      "source": "01f6b615fd4faac0",
+      "file": "ad1850b44f405495",
+      "blender": "5.2.1",
+      "bytes": 204332,
+      "triangles": 8024,
+      "far": 324,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1472 },
+        { "name": "bed", "parent": "body", "triangles": 1148 },
+        { "name": "bed.middle", "parent": "bed", "triangles": 0 },
+        { "name": "bed.rim", "parent": "bed", "triangles": 0 },
+        { "name": "gate", "parent": "bed", "triangles": 268 },
+        { "name": "ram.bed.rod", "parent": "bed", "triangles": 104 },
+        { "name": "frame", "parent": "body", "triangles": 636 },
+        { "name": "glass", "parent": "body", "triangles": 48 },
+        { "name": "lamp.amber", "parent": "body", "triangles": 58 },
+        { "name": "lamp.head", "parent": "body", "triangles": 24 },
+        { "name": "lamp.tail", "parent": "body", "triangles": 24 },
+        { "name": "painted", "parent": "body", "triangles": 270 },
+        { "name": "ram.bed.body", "parent": "body", "triangles": 228 },
+        { "name": "wheel.fl", "parent": "body", "triangles": 624 },
+        { "name": "wheel.fr", "parent": "body", "triangles": 624 },
+        { "name": "wheel.ml", "parent": "body", "triangles": 624 },
+        { "name": "wheel.mr", "parent": "body", "triangles": 624 },
+        { "name": "wheel.rl", "parent": "body", "triangles": 624 },
+        { "name": "wheel.rr", "parent": "body", "triangles": 624 },
+        { "name": "far", "parent": null, "triangles": 132 },
+        { "name": "far.bed", "parent": null, "triangles": 92 },
+        { "name": "far.glass", "parent": null, "triangles": 36 },
+        { "name": "far.painted", "parent": null, "triangles": 64 }
+      ]
+    },
     "dunebuggy": {
       "kind": "garage",
       "source": "9fd7e2a53c6884b8",
@@ -400,6 +434,46 @@
         { "name": "wheel.rl", "parent": null, "triangles": 560 },
         { "name": "wheel.rr", "parent": null, "triangles": 560 },
         { "name": "winch", "parent": null, "triangles": 0 }
+      ]
+    },
+    "excavator": {
+      "kind": "machine",
+      "source": "79c77ba66aea946f",
+      "file": "0e8d6277ca8114f4",
+      "blender": "5.2.1",
+      "bytes": 366736,
+      "triangles": 9158,
+      "far": 632,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 152 },
+        { "name": "far.bucket", "parent": null, "triangles": 20 },
+        { "name": "far.glass", "parent": null, "triangles": 72 },
+        { "name": "far.painted", "parent": null, "triangles": 184 },
+        { "name": "far.painted.boom", "parent": null, "triangles": 136 },
+        { "name": "far.painted.stick", "parent": null, "triangles": 40 },
+        { "name": "far.upper", "parent": null, "triangles": 28 },
+        { "name": "under", "parent": null, "triangles": 3412 },
+        { "name": "upper", "parent": "under", "triangles": 1088 },
+        { "name": "boom", "parent": "upper", "triangles": 368 },
+        { "name": "painted.boom", "parent": "boom", "triangles": 556 },
+        { "name": "ram.boom.rod", "parent": "boom", "triangles": 208 },
+        { "name": "ram.stick.body", "parent": "boom", "triangles": 228 },
+        { "name": "stick", "parent": "boom", "triangles": 304 },
+        { "name": "bucket", "parent": "stick", "triangles": 412 },
+        { "name": "bucket.inside", "parent": "bucket", "triangles": 0 },
+        { "name": "bucket.tip", "parent": "bucket", "triangles": 0 },
+        { "name": "link.tip", "parent": "bucket", "triangles": 368 },
+        { "name": "link.guide", "parent": "stick", "triangles": 292 },
+        { "name": "ram.bucket.rod", "parent": "link.guide", "triangles": 104 },
+        { "name": "painted.stick", "parent": "stick", "triangles": 308 },
+        { "name": "ram.bucket.body", "parent": "stick", "triangles": 228 },
+        { "name": "ram.stick.rod", "parent": "stick", "triangles": 104 },
+        { "name": "glass", "parent": "upper", "triangles": 96 },
+        { "name": "lamp.amber", "parent": "upper", "triangles": 58 },
+        { "name": "lamp.head", "parent": "upper", "triangles": 36 },
+        { "name": "lamp.tail", "parent": "upper", "triangles": 72 },
+        { "name": "painted", "parent": "upper", "triangles": 460 },
+        { "name": "ram.boom.body", "parent": "upper", "triangles": 456 }
       ]
     },
     "expedition": {
@@ -625,6 +699,38 @@
         { "name": "wing.l", "parent": "body", "triangles": 60 },
         { "name": "wing.r", "parent": "body", "triangles": 60 },
         { "name": "far", "parent": null, "triangles": 142 }
+      ]
+    },
+    "grader": {
+      "kind": "machine",
+      "source": "34c6d0e34dedf0bb",
+      "file": "12ffd23cabf1a19e",
+      "blender": "5.2.1",
+      "bytes": 172820,
+      "triangles": 6804,
+      "far": 480,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1132 },
+        { "name": "blade", "parent": "body", "triangles": 508 },
+        { "name": "front", "parent": "body", "triangles": 616 },
+        { "name": "glass", "parent": "body", "triangles": 72 },
+        { "name": "lamp.amber", "parent": "body", "triangles": 58 },
+        { "name": "lamp.head", "parent": "body", "triangles": 24 },
+        { "name": "lamp.tail", "parent": "body", "triangles": 24 },
+        { "name": "painted", "parent": "body", "triangles": 370 },
+        { "name": "painted.frame", "parent": "body", "triangles": 256 },
+        { "name": "wheel.fl", "parent": "body", "triangles": 624 },
+        { "name": "wheel.fr", "parent": "body", "triangles": 624 },
+        { "name": "wheel.ml", "parent": "body", "triangles": 624 },
+        { "name": "wheel.mr", "parent": "body", "triangles": 624 },
+        { "name": "wheel.rl", "parent": "body", "triangles": 624 },
+        { "name": "wheel.rr", "parent": "body", "triangles": 624 },
+        { "name": "far", "parent": null, "triangles": 192 },
+        { "name": "far.blade", "parent": null, "triangles": 24 },
+        { "name": "far.front", "parent": null, "triangles": 76 },
+        { "name": "far.glass", "parent": null, "triangles": 36 },
+        { "name": "far.painted", "parent": null, "triangles": 72 },
+        { "name": "far.painted.frame", "parent": null, "triangles": 80 }
       ]
     },
     "gt": {
@@ -1216,6 +1322,28 @@
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
+    "roller": {
+      "kind": "machine",
+      "source": "da69c299a221775c",
+      "file": "3e9892a9fde7b4e8",
+      "blender": "5.2.1",
+      "bytes": 125628,
+      "triangles": 3472,
+      "far": 308,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1216 },
+        { "name": "drum", "parent": "body", "triangles": 320 },
+        { "name": "lamp.amber", "parent": "body", "triangles": 58 },
+        { "name": "lamp.head", "parent": "body", "triangles": 24 },
+        { "name": "lamp.tail", "parent": "body", "triangles": 24 },
+        { "name": "painted", "parent": "body", "triangles": 582 },
+        { "name": "wheel.rl", "parent": "body", "triangles": 624 },
+        { "name": "wheel.rr", "parent": "body", "triangles": 624 },
+        { "name": "far", "parent": null, "triangles": 112 },
+        { "name": "far.drum", "parent": null, "triangles": 36 },
+        { "name": "far.painted", "parent": null, "triangles": 160 }
+      ]
+    },
     "rooster": {
       "kind": "animal",
       "source": "d429d25d183b8468",
@@ -1414,6 +1542,41 @@
         { "name": "wheel.rl", "parent": null, "triangles": 632 },
         { "name": "wheel.rr", "parent": null, "triangles": 632 },
         { "name": "winch", "parent": null, "triangles": 0 }
+      ]
+    },
+    "skidsteer": {
+      "kind": "machine",
+      "source": "81fdbccdb1289d2f",
+      "file": "487da853ec30a55a",
+      "blender": "5.2.1",
+      "bytes": 193860,
+      "triangles": 6124,
+      "far": 492,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 636 },
+        { "name": "arms", "parent": "body", "triangles": 148 },
+        { "name": "bucket", "parent": "arms", "triangles": 360 },
+        { "name": "bucket.inside", "parent": "bucket", "triangles": 0 },
+        { "name": "bucket.tip", "parent": "bucket", "triangles": 0 },
+        { "name": "ram.bucket.rod", "parent": "bucket", "triangles": 208 },
+        { "name": "painted.arms", "parent": "arms", "triangles": 472 },
+        { "name": "ram.arms.rod", "parent": "arms", "triangles": 208 },
+        { "name": "ram.bucket.body", "parent": "arms", "triangles": 456 },
+        { "name": "glass", "parent": "body", "triangles": 48 },
+        { "name": "lamp.amber", "parent": "body", "triangles": 58 },
+        { "name": "lamp.head", "parent": "body", "triangles": 24 },
+        { "name": "lamp.tail", "parent": "body", "triangles": 24 },
+        { "name": "painted", "parent": "body", "triangles": 626 },
+        { "name": "ram.arms.body", "parent": "body", "triangles": 456 },
+        { "name": "wheel.fl", "parent": "body", "triangles": 600 },
+        { "name": "wheel.fr", "parent": "body", "triangles": 600 },
+        { "name": "wheel.rl", "parent": "body", "triangles": 600 },
+        { "name": "wheel.rr", "parent": "body", "triangles": 600 },
+        { "name": "far", "parent": null, "triangles": 108 },
+        { "name": "far.bucket", "parent": null, "triangles": 28 },
+        { "name": "far.glass", "parent": null, "triangles": 36 },
+        { "name": "far.painted", "parent": null, "triangles": 152 },
+        { "name": "far.painted.arms", "parent": null, "triangles": 168 }
       ]
     },
     "swatch": {

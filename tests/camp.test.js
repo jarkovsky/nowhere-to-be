@@ -426,15 +426,17 @@ test('the camp, the beach and the sand pit are a few draw calls and few triangle
   const shore = stats('rockbeach', 450);
   const pitted = stats('sandpit', 450);
   assert.ok(
-    camped.calls <= 5 && shore.calls <= 2 && pitted.calls <= 2,
+    // The pit and its machine's body, glass and bucketful, and the simple shape it has from further off.
+    camped.calls <= 5 && shore.calls <= 2 && pitted.calls <= 5,
     `${camped.calls}, ${shore.calls} and ${pitted.calls} calls`,
   );
-  assert.ok(camped.triangles + shore.triangles + pitted.triangles < 25000, 'few triangles');
+  // Nine thousand of them are the machine's, drawn only from near by.
+  assert.ok(camped.triangles + shore.triangles + pitted.triangles < 34000, 'few triangles');
   for (const name of ['critter-lizards', 'critter-falcons'])
     assert.equal(landmarks.places[name].group.children.length, 1, `${name} is one mesh`);
 });
 
-test('from the square the camp is three calls by day, and the beach and the pit across the heath two each', () => {
+test('from the square the camp is three calls by day, and across the heath the beach two and the pit three', () => {
   const camera = new THREE.PerspectiveCamera(60, 1.6, 0.5, 2500);
   const p = road.at(road.length - 40);
   camera.position.set(p.x, terrainHeight(p.x, p.z) + 3, p.z);
@@ -454,7 +456,7 @@ test('from the square the camp is three calls by day, and the beach and the pit 
         drawn[name] = (drawn[name] ?? 0) + 1;
     });
   }
-  assert.deepEqual(drawn, { rockcamp: 3, rockbeach: 2, sandpit: 2 }, JSON.stringify(drawn));
+  assert.deepEqual(drawn, { rockcamp: 3, rockbeach: 2, sandpit: 3 }, JSON.stringify(drawn));
 });
 
 // --- The animals ----------------------------------------------------------------------------------

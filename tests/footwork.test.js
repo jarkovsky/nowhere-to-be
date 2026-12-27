@@ -251,9 +251,10 @@ test('the dump truck goes its round of loading, driving, tipping and coming back
 
 test('the truck stops for a car in its way and goes on when it has gone, and everything stands still at night', () => {
   quarry.update(0.1, 0, far);
-  // Run to the middle of a drive, then put a car on the road ahead of it.
+  // Run to the start of its way to the hopper and some way along it, then put a car on the road ahead of it.
   let s = quarry.getState();
-  for (let t = 0; t < 300 && quarry.getState().mode !== 'drive'; t += 0.1) quarry.update(0.1, 0, far);
+  const setsOff = () => quarry.getState().mode === 'drive' && quarry.getState().leg === 0;
+  for (let t = 0; t < 300 && !setsOff(); t += 0.1) quarry.update(0.1, 0, far);
   for (let t = 0; t < 4; t += 0.1) quarry.update(0.1, 0, far);
   s = quarry.getState();
   const truck = quarry.colliders.find(c => c.kind === 'truck');

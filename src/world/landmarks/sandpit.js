@@ -7,7 +7,6 @@ import { RATES, createArm, createDigging } from '../../core/arm.js';
 import { PartsBuilder } from '../build.js';
 import { ROCKCAMP } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { createRig } from './rig.js';
 import { excavator, showBucketful } from './roadworks.js';
 
 const { pit } = ROCKCAMP;
@@ -27,10 +26,6 @@ const REST = 55;
 const SLOW = 1.3;
 /** The heap it digs from, in the pit's frame: where, how wide and how high. */
 const HEAP = { x: 0.2, z: -2.9, radius: 1.8, height: 0.8 };
-/** Its bucket against the level (see core/arm.js): set down, its teeth in, curled up to carry, and turned out. */
-const BUCKET = { rest: -0.7, dig: -1, carry: -2.5, tip: -0.3 };
-
-const NONE = new THREE.Vector3(0, 0, 0);
 
 const [sin, cos] = [Math.sin(pit.rotation), Math.cos(pit.rotation)];
 /** A point of the pit's frame, in the world. */
@@ -132,28 +127,12 @@ export function buildSandPit(group, obstacles) {
   digger.root.position.set(bank.x, base + 0.56, bank.z);
   digger.root.rotation.y = pit.rotation;
   digger.root.updateMatrixWorld(true);
-  // Its parts are drawn together in one call: each is put where its hinges have it every time it moves.
-  const meshes = [];
-  digger.root.traverse(o => o.isMesh && meshes.push(o));
-  const bounds = { x: bank.x, y: base + 2, z: bank.z, radius: 16 };
-  const rig = createRig(
-    meshes.map(mesh => mesh.geometry),
-    { reach: bounds },
-  );
-  group.add(rig.mesh);
-  // What isn't to be seen, the bucketful before it is dug, is drawn as nothing, where it would be.
-  const nothing = new THREE.Matrix4();
-  const pose = () => {
-    digger.root.updateMatrixWorld(true);
-    meshes.forEach((mesh, i) =>
-      rig.set(i, mesh.visible ? mesh.matrixWorld : nothing.copy(mesh.matrixWorld).scale(NONE)),
-    );
-    rig.flush();
-  };
+  group.add(digger.root);
 
   // Where its bucket goes: down on the heap before it, into the heap and up through it, and round to
   // its left over the hopper. The heap, the hopper and its own tracks are what the bucket goes over.
   const arm = createArm(digger);
+  const { leans } = digger;
   const dug = local(HEAP.x, HEAP.z);
   const heapTop = (x, z) =>
     terrainHeight(x, z) + HEAP.height * Math.max(0, 1 - Math.hypot(x - dug.x, z - dug.z) / HEAP.radius);
@@ -167,23 +146,21 @@ export function buildSandPit(group, obstacles) {
     { x: h.x, z: h.z, halfX: 0.7, halfZ: 0.7, rotation: pit.rotation, top: hy + 2.25 },
     { x: bank.x, z: bank.z, halfX: 1.63 * pit.scale, halfZ: 2.1 * pit.scale, rotation: pit.rotation, top: base + 1.2 },
   ];
-  const rest = arm.aim(onHeap(HEAP.x, HEAP.z - 0.5, 0.04), BUCKET.rest);
-  const over = arm.aim({ x: h.x, y: hy + 2.25 + (arm.sweep + 0.4) * pit.scale, z: h.z }, BUCKET.carry, 1.6, true);
+  const rest = arm.aim(onHeap(HEAP.x, HEAP.z - 0.5, 0.04), leans.rest);
+  const over = arm.aim({ x: h.x, y: hy + 2.25 + (arm.sweep + 0.4) * pit.scale, z: h.z }, leans.carry, 1.6, true);
   const digging = createDigging(arm, {
     rest,
     digs: [-0.35, 0.3].map(aside => ({
-      into: arm.aim(onHeap(HEAP.x + aside, HEAP.z - 0.9, -0.3), BUCKET.dig),
-      full: arm.aim(onHeap(HEAP.x + aside, HEAP.z + 0.1, 0.2), BUCKET.carry),
+      into: arm.aim(onHeap(HEAP.x + aside, HEAP.z - 0.9, -0.3), leans.dig),
+      full: arm.aim(onHeap(HEAP.x + aside, HEAP.z + 0.1, 0.2), leans.carry),
     })),
     over,
-    tipped: { ...over, lean: BUCKET.tip },
+    tipped: { ...over, lean: leans.tip },
     things,
     heap: things[0],
     slow: SLOW,
   });
   digger.load.visible = false;
-  pose();
-  rig.settle();
   let working = false;
   let time = REST - 6;
   const hinges = [
@@ -203,7 +180,6 @@ export function buildSandPit(group, obstacles) {
       // One bucketful, and home.
       digging.step(dt, false, digging.task === 'resting');
       showBucketful(digger.load, digging.full);
-      pose();
       if (digging.task !== 'resting') return;
       working = false;
       time = 0;
@@ -215,11 +191,7 @@ export function buildSandPit(group, obstacles) {
       {
         name: 'excavator',
         root: digger.root,
-        parts: meshes.map(mesh => ({
-          name: mesh.name || mesh.parent.name || 'tracks',
-          node: mesh,
-          geometry: mesh.geometry,
-        })),
+        parts: digger.parts,
         joints: hinges.map(([name, node, axis]) => ({ name, node, axis, limit: RATES[name] })),
         digs: [{ x: dug.x, z: dug.z, radius: HEAP.radius + 0.9 }],
       },
