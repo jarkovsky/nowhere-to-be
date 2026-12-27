@@ -2,84 +2,49 @@
 // the end of the road in, macaws round over the gorge, a sloth and a family of monkeys on lianas over
 // the loop, a jaguar asleep on a bough a way off, a tapir and her calf by the ford, blue butterflies,
 // tree frogs, and ants carrying their leaves home by the camp. None of them makes a sound, and none of
-// them minds the car. Everyone in one place is drawn in a single call (see createPosedMesh).
+// them minds the car. The animals are models made in Blender (see models/toucan.py and the rest); where there
+// are none, what they sit on stands empty. What they sit on is made here, and does not move.
 import * as THREE from 'three';
-import { clamp, createRandom, damp, lerp, smoothstep } from '../../core/math.js';
-import { ANIMAL_BEVEL, PartsBuilder, flatMaterial } from '../build.js';
-import { createPosedMesh } from '../posed.js';
+import { clamp, createRandom, damp, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { PartsBuilder, flatMaterial } from '../build.js';
+import { rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
 import { campSpot } from './rainforest-camp.js';
+import { Craft, mossyBark, toneOf } from './rainforest-craft.js';
+import { addModel, createTroupe } from './rainforest-troupe.js';
 
 const TAU = Math.PI * 2;
-const BARK = '#7d6c56';
-const GREY_BARK = '#988c78';
-const VINE = '#6b6a40';
 
-const world = new THREE.Matrix4();
-const turned = new THREE.Quaternion();
+/** Bark, mossy where it faces up, of a living tree, of one long dead and of a vine: colours for Craft's stems. */
+const bark = (out, x, y, z, normal) => mossyBark(out, x, y, z, normal[1], { bark: '#8a6f55', furrow: '#54402f' });
+const greyBark = (out, x, y, z, normal) =>
+  mossyBark(out, x, y, z, normal[1], { bark: '#b3a58c', furrow: '#7d705b', moss: 0.35 });
+const vineBark = (out, x, y, z, normal) =>
+  mossyBark(out, x, y, z, normal[1], { bark: '#7f6a45', furrow: '#554728', moss: 0.5 });
+/** Furrows down a trunk, for Craft's stems. */
+const furrowed = (i, turn) => 0.07 * Math.sin(turn * TAU * 3 + i * 0.3) + 0.04 * Math.sin(turn * TAU * 5 + i);
 
-/**
- * Creatures made of pieces that turn on each other, all in one mesh at `middle`. `add(parent, at, build)`
- * puts in a piece at `at` on the piece `parent`, or on its own if that is null, and gives it back to be
- * moved by its `at`, `turn` and `size`; `done(reach)` makes the mesh, which is seen within `reach` metres
- * of the middle; and `pose()` moves the mesh to where the pieces have been put.
- */
-function createTroupe(group, middle, { bothSides = false } = {}) {
-  group.position.set(middle.x, middle.y, middle.z);
-  const pieces = [];
-  let posed;
-  return {
-    add(parent, at, build) {
-      const parts = new PartsBuilder({ bevel: ANIMAL_BEVEL });
-      build?.(parts);
-      const piece = {
-        parent,
-        at: new THREE.Vector3(...at),
-        turn: new THREE.Euler(0, 0, 0, 'YXZ'),
-        size: new THREE.Vector3(1, 1, 1),
-        world: new THREE.Matrix4(),
-        geometry: parts.isEmpty ? null : parts.geometry(),
-        index: -1,
-        still: false,
-      };
-      pieces.push(piece);
-      return piece;
-    },
-    done(reach) {
-      const drawn = pieces.filter(piece => piece.geometry);
-      drawn.forEach((piece, i) => (piece.index = i));
-      const material = bothSides ? flatMaterial('#ffffff', { vertexColors: true, side: THREE.DoubleSide }) : undefined;
-      posed = createPosedMesh(
-        drawn.map(piece => piece.geometry),
-        { material },
-      );
-      posed.mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), reach);
-      posed.mesh.frustumCulled = true;
-      posed.mesh.receiveShadow = false;
-      this.pose();
-      group.add(posed.mesh);
-    },
-    pose() {
-      for (const piece of pieces) {
-        world.compose(piece.at, turned.setFromEuler(piece.turn), piece.size);
-        if (piece.parent) piece.world.multiplyMatrices(piece.parent.world, world);
-        else piece.world.copy(world);
-        if (piece.index < 0 || piece.still) continue;
-        posed.place(piece.index, piece.world);
-        if (piece.fixed) piece.still = true;
-      }
-      posed.flush();
-    },
-  };
+/** Adds what stands still to a place, all of it in one mesh. */
+function standing(group, craft) {
+  const mesh = new THREE.Mesh(craft.geometry(), rockMaterial);
+  mesh.castShadow = mesh.receiveShadow = true;
+  group.add(mesh);
 }
 
-/** A round bough or trunk from `a` to `b`, `r0` thick at one end and `r1` at the other. */
-function bough(parts, a, b, r0, r1, color, sides = 8) {
-  const [from, to] = [a, b].map(({ x, y, z }) => new THREE.Vector3(x, y, z));
-  const along = to.clone().sub(from);
-  const geometry = new THREE.CylinderGeometry(r1, r0, along.length() + r1 * 0.6, sides);
-  geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.normalize()));
-  parts.add(geometry, color, from.add(to).multiplyScalar(0.5));
+/** A bough through `points`, each [x, y, z, r], bending from one to the next. */
+function bough(craft, points, sides, color, steps = 4) {
+  const path = new THREE.CatmullRomCurve3(
+    points.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+    false,
+    'centripetal',
+  );
+  const last = points.length - 1;
+  const stem = Array.from({ length: last * steps + 1 }, (_, i) => {
+    const f = i / steps;
+    const k = Math.min(last - 1, Math.floor(f));
+    return [...path.getPoint(f / last).toArray(), lerp(points[k][3], points[k + 1][3], f - k)];
+  });
+  craft.tube(stem, sides, color, { swell: furrowed });
 }
 
 /** A liana hung from one tree to another: where it is `t` of the way along, sagging by `sag`. */
@@ -87,24 +52,45 @@ function hung(a, b, sag) {
   return t => [lerp(a[0], b[0], t), lerp(a[1], b[1], t) - sag * 4 * t * (1 - t), lerp(a[2], b[2], t)];
 }
 
-/** Draws a liana along `at`, with a few loose ends and leaves hanging off it. */
-function drawLiana(parts, at, thick, random) {
-  const steps = 16;
-  const point = t => {
-    const [x, y, z] = at(t);
-    return { x, y, z };
-  };
-  for (let k = 0; k < steps; k++) parts.beam(point(k / steps), point((k + 1.06) / steps), thick, VINE);
-  for (let k = 0; k < 9; k++) {
-    const from = point(0.05 + random() * 0.9);
-    const long = 0.5 + random() * 1.3;
-    if (Math.abs(from.x) + Math.abs(from.z) < 4.5) continue;
-    parts.beam(from, { ...from, y: from.y - long, x: from.x + 0.2 }, thick * 0.35, VINE);
-    parts.add(new THREE.OctahedronGeometry(0.22, 0), k % 2 ? '#5f8238' : '#4d7030', {
-      ...from,
-      y: from.y - long,
-      sy: 1.6,
+/** Draws a liana along `at`: a stem with a thinner one wound round it, leaves along it, and loose ends hanging off it. */
+function drawLiana(craft, at, thick, random) {
+  const steps = 26;
+  const stem = Array.from({ length: steps + 1 }, (_, k) => [...at(k / steps), thick * (0.85 + random() * 0.3)]);
+  craft.tube(stem, 6, vineBark);
+  const wound = Array.from({ length: steps * 2 + 1 }, (_, k) => {
+    const [x, y, z] = at(k / (steps * 2));
+    return [
+      x + Math.cos(k * 0.9) * thick * 0.3,
+      y + Math.sin(k * 0.9) * thick * 1.15,
+      z + Math.cos(k * 0.9) * thick * 1.1,
+      thick * 0.4,
+    ];
+  });
+  craft.tube(wound, 4, vineBark);
+  for (let k = 0; k < 13; k++) {
+    const [x, y, z] = at(0.04 + random() * 0.92);
+    if (Math.abs(x) + Math.abs(z) < 4.5) continue;
+    const long = 0.7 + random() * 1.5;
+    const sway = (random() - 0.5) * 0.5;
+    craft.tube(
+      [
+        [x, y, z, thick * 0.3],
+        [x + sway, y - long * 0.6, z, thick * 0.2],
+        [x + sway * 0.6, y - long, z + sway, thick * 0.12],
+      ],
+      4,
+      vineBark,
+    );
+    craft.crown([[x + sway * 0.6, y - long, z + sway, 0.36]], [x, y, z], random, {
+      leaves: 12,
+      size: 0.8,
+      flat: 1.2,
+      core: false,
     });
+  }
+  for (let k = 0; k < 9; k++) {
+    const [x, y, z] = at(0.03 + random() * 0.94);
+    craft.fern([x, y + thick * 0.6, z], 0.5 + random() * 0.35, random, { count: 5, pairs: 3 });
   }
 }
 
@@ -169,53 +155,75 @@ function toucans(group, spot, land) {
   const [road] = land.ways;
   const on = road.path.at(road.path.length - SNAG.back - 14);
   const toRoad = Math.atan2(on.x - spot.x, on.z - spot.z);
-  // The dead tree: a pale, bare trunk with two boughs, out over the ferns towards the road.
+  // The dead tree: a pale trunk, bare but for ferns and moss, with boughs out over the ferns towards the road.
   const [sx, sz] = [Math.sin(toRoad), Math.cos(toRoad)];
-  const point = (out, y, aside = 0) => ({ x: sx * out + sz * aside, y, z: sz * out - sx * aside });
-  const tree = troupe.add(null, [0, 0, 0], parts => {
-    bough(parts, point(0, -0.6), point(0.25, 4.4), 0.52, 0.34, GREY_BARK);
-    bough(parts, point(0.25, 4.2), point(-0.3, 8.6), 0.33, 0.2, GREY_BARK);
-    bough(parts, point(-0.3, 8.5), point(-0.8, 9.9, 0.3), 0.19, 0.07, GREY_BARK, 6);
-    bough(parts, point(0.2, 4.2), point(1.6, 5.9, 0.4), 0.2, 0.16, GREY_BARK, 6);
-    bough(parts, point(1.55, 5.85, 0.4), point(3.1, 6.3, 2.2), 0.15, 0.08, GREY_BARK, 6);
-    bough(parts, point(-0.1, 6.8), point(1.1, 7.7, -1.6), 0.16, 0.12, GREY_BARK, 6);
-    bough(parts, point(1.05, 7.65, -1.55), point(1.7, 7.95, -3.2), 0.12, 0.05, GREY_BARK, 6);
-    for (const [out, y, aside] of [
-      [0.3, 2.2, 0.2],
-      [-0.1, 5.4, -0.3],
-      [0.1, 3.4, -0.25],
-    ])
-      parts.add(new THREE.OctahedronGeometry(0.42, 0), '#5f7f38', { ...point(out, y, aside), sy: 0.6 });
-  });
-  tree.fixed = true;
+  const point = (out, y, aside, r) => [sx * out + sz * aside, y, sz * out - sx * aside, r];
+  const craft = new Craft();
+  bough(
+    craft,
+    [
+      point(0, -0.6, 0, 0.72),
+      point(0.05, 0.7, 0, 0.5),
+      point(0.25, 4.3, 0, 0.36),
+      point(-0.3, 8.6, 0, 0.2),
+      point(-0.8, 10.2, 0.3, 0.05),
+    ],
+    9,
+    greyBark,
+  );
+  bough(
+    craft,
+    [point(0.2, 4, 0, 0.24), point(1.6, 5.9, 0.4, 0.15), point(3.1, 6.3, 2.2, 0.09), point(3.7, 6.9, 2.9, 0.02)],
+    6,
+    greyBark,
+  );
+  bough(craft, [point(1.5, 5.8, 0.4, 0.1), point(2.4, 6.7, 0.1, 0.06), point(3, 7.5, 0.3, 0.02)], 5, greyBark, 3);
+  bough(
+    craft,
+    [point(-0.1, 6.7, 0, 0.18), point(1.1, 7.7, -1.6, 0.12), point(1.8, 7.95, -3.3, 0.06), point(2, 8.4, -4, 0.02)],
+    6,
+    greyBark,
+  );
+  bough(craft, [point(-0.2, 7.6, 0, 0.12), point(-1.2, 8.6, 0.9, 0.07), point(-1.7, 9.7, 1.1, 0.02)], 5, greyBark, 3);
+  bough(craft, [point(0.12, 2.9, 0, 0.2), point(-0.6, 3.6, -0.7, 0.12), point(-0.8, 3.9, -0.9, 0.08)], 6, greyBark, 2);
+  for (const [out, y, aside, size] of [
+    [0.1, 4.45, 0.25, 0.9],
+    [-0.15, 6.9, -0.1, 0.7],
+    [-0.6, 3.75, -0.7, 0.75],
+    [2.3, 6.2, 1.2, 0.4],
+  ])
+    craft.fern(point(out, y, aside, 0).slice(0, 3), size, random, { count: 8 });
+  for (const [y, side] of [
+    [1.5, 1],
+    [1.95, 1.3],
+    [2.5, 0.8],
+  ])
+    craft.shelf(
+      point(0.05 + 0.36 * Math.cos(side), y, 0.4 * Math.sin(side), 0).slice(0, 3),
+      [sx * Math.cos(side) + sz * Math.sin(side), sz * Math.cos(side) - sx * Math.sin(side)],
+      0.34,
+      {},
+    );
+  for (let k = 0; k < 7; k++) {
+    const angle = (k / 7) * TAU;
+    craft.fern([Math.cos(angle) * 0.75, -0.1, Math.sin(angle) * 0.75], 0.9 + random() * 0.4, random, {
+      count: 6,
+      lean: [Math.cos(angle) * 0.6, Math.sin(angle) * 0.6],
+    });
+  }
+  standing(group, craft);
+  // Each on top of its bough, facing the road.
   const birds = [
-    [point(2.35, 6.18, 1.3), 0.5],
-    [point(1.3, 7.85, -2.2), -0.3],
-    [point(0.95, 5.35, 0.25), 0.1],
-  ].map(([at, turn], k) => {
-    const body = troupe.add(null, [at.x, at.y + 0.18, at.z], parts => {
-      parts.box(0.36, 0.42, 0.66, '#22242a', { y: 0.24, rx: -0.75 });
-      parts.box(0.26, 0.08, 0.6, '#1c1e24', { y: -0.18, z: -0.46, rx: -0.95 });
-      parts.box(0.2, 0.1, 0.14, '#b8392f', { y: -0.03, z: -0.2 });
-      for (const side of [-1, 1]) {
-        parts.box(0.09, 0.32, 0.56, '#191b20', { x: side * 0.2, y: 0.24, z: -0.06, rx: -0.75 });
-        parts.box(0.06, 0.14, 0.07, '#5f86a8', { x: side * 0.09, y: -0.1, z: 0.05 });
-      }
-    });
-    const head = troupe.add(body, [0, 0.5, 0.2], parts => {
-      parts.box(0.32, 0.32, 0.34, '#22242a', { y: 0.12, z: 0.04 });
-      parts.box(0.3, 0.3, 0.12, '#f3ead0', { y: 0, z: 0.17, rx: -0.2 });
-      parts.box(0.17, 0.21, 0.36, '#f0a02c', { y: 0.13, z: 0.38 });
-      parts.box(0.15, 0.17, 0.28, '#f3b53c', { y: 0.1, z: 0.64, rx: 0.16 });
-      parts.box(0.12, 0.13, 0.12, '#2a211c', { y: 0.055, z: 0.8, rx: 0.3 });
-      for (const side of [-1, 1]) {
-        parts.box(0.03, 0.15, 0.15, '#58a2cf', { x: side * 0.16, y: 0.17, z: 0.11 });
-        parts.box(0.03, 0.07, 0.07, '#141414', { x: side * 0.175, y: 0.17, z: 0.11 });
-      }
-    });
-    body.turn.y = toRoad + turn;
-    body.size.setScalar(1.35);
-    return { body, head, y: body.at.y, turn: toRoad + turn, look: 0, tip: 0, next: k + random() * 2, to: 0, tipTo: 0 };
+    [point(2.45, 6.24, 1.35), 0.5],
+    [point(1.45, 7.94, -2.4), -0.3],
+    [point(1.05, 5.42, 0.25), 0.1],
+  ].flatMap(([at, turn], k) => {
+    const pieces = addModel(troupe, 'toucan', null, { high: 0.57 });
+    if (!pieces) return [];
+    const { body, head } = pieces;
+    body.at.set(...at.slice(0, 3));
+    body.size.setScalar(1.12);
+    return [{ body, head, turn: toRoad + turn, look: 0, tip: 0, next: k + random() * 2, to: 0, tipTo: 0 }];
   });
   troupe.done(11);
   return {
@@ -241,43 +249,34 @@ function macaws(group, land) {
   const { bridge, riverLevel } = land;
   const over = land.ways[1].path.at(bridge.s);
   const troupe = createTroupe(group, { x: over.x, y: riverLevel + 17, z: over.z });
-  const KINDS = [
-    { back: '#c3352c', wing: '#e0b13a', tip: '#2c5fb0' },
-    { back: '#c3352c', wing: '#e0b13a', tip: '#2c5fb0' },
-    { back: '#2f6fc0', wing: '#3a80cf', tip: '#24559a', under: '#e6ab34' },
-    { back: '#2f6fc0', wing: '#3a80cf', tip: '#24559a', under: '#e6ab34' },
+  // Two of the red kind and two of the blue, which are the same bird in other colours.
+  const blue = [
+    ['#c5342a', '#2f74c0'],
+    ['#b92d25', '#edae36'],
+    ['#ecb32f', '#3f8ed6'],
   ];
-  const birds = KINDS.map(({ back, wing, tip, under = back }, k) => {
-    const body = troupe.add(null, [0, 0, 0], parts => {
-      parts.box(0.26, 0.26, 0.78, back, {});
-      parts.box(0.22, 0.12, 0.7, under, { y: -0.1 });
-      parts.box(0.24, 0.24, 0.26, back, { y: 0.05, z: 0.48 });
-      parts.box(0.18, 0.15, 0.06, '#f2ece0', { y: 0.03, z: 0.6 });
-      parts.box(0.09, 0.17, 0.16, '#26221f', { y: -0.01, z: 0.68, rx: 0.4 });
-      parts.box(0.14, 0.06, 0.6, tip, { y: 0, z: -0.62 });
-      parts.box(0.07, 0.05, 0.8, back, { y: 0, z: -1.2 });
-    });
-    const wings = [-1, 1].map(side => {
-      const inner = troupe.add(body, [side * 0.11, 0.08, 0.12], parts =>
-        parts.box(0.62, 0.05, 0.44, wing, { x: side * 0.31, z: -0.02 }),
-      );
-      const outer = troupe.add(inner, [side * 0.6, 0, 0], parts => {
-        parts.box(0.44, 0.04, 0.36, tip, { x: side * 0.21, z: -0.05, ry: side * 0.12 });
-        parts.box(0.34, 0.035, 0.2, tip, { x: side * 0.5, z: -0.12, ry: side * 0.42 });
-      });
-      return { side, inner, outer };
-    });
-    body.size.setScalar(1.45);
+  const birds = [null, null, blue, blue].flatMap((paints, k) => {
+    const pieces = addModel(troupe, 'macaw', null, { high: 1, paints });
+    if (!pieces) return [];
+    const { body } = pieces;
+    // The model's left is on this side once it has been turned to face the way it flies.
+    const wings = [
+      [1, 'l'],
+      [-1, 'r'],
+    ].map(([side, name]) => ({ side, inner: pieces[`wing.${name}`], outer: pieces[`hand.${name}`] }));
+    body.size.setScalar(1.3);
     // They fly two by two, one a little behind the other, as macaws do.
     const pair = k >> 1;
-    return {
-      body,
-      wings,
-      start: pair * Math.PI + (k % 2) * 0.16,
-      out: 25 + pair * 9 + (k % 2) * 2.4,
-      up: pair * 4 + (k % 2) * 0.9,
-      beat: 6.6 + k * 0.23,
-    };
+    return [
+      {
+        body,
+        wings,
+        start: pair * Math.PI + (k % 2) * 0.16,
+        out: 25 + pair * 9 + (k % 2) * 2.4,
+        up: pair * 4 + (k % 2) * 0.9,
+        beat: 6.6 + k * 0.23,
+      },
+    ];
   });
   let time = 0;
   const fly = () => {
@@ -315,51 +314,30 @@ function macaws(group, land) {
 // --- On the lianas ------------------------------------------------------------------------------
 
 /** What hangs over the loop at `s`: a liana from one tree to the other, in a frame at the way's middle. */
-function overLoop(group, land, loop, { s, reach, high }, sag, options) {
+function overLoop(group, land, loop, { s, reach, high }, sag) {
   const p = loop.path.at(s);
   const y = land.levelOn(loop, s);
-  const troupe = createTroupe(group, { x: p.x, y, z: p.z }, options);
+  const troupe = createTroupe(group, { x: p.x, y, z: p.z });
   const [a, b] = [-1, 1].map(side => {
     const q = loop.path.offset(s, side * reach);
     return [q.x - p.x, high + side * 0.7, q.z - p.z];
   });
   const at = hung(a, b, sag);
   const random = createRandom(Math.round(s));
-  const liana = troupe.add(null, [0, 0, 0], parts => drawLiana(parts, at, 0.17, random));
-  liana.fixed = true;
+  const craft = new Craft();
+  drawLiana(craft, at, 0.125, random);
+  standing(group, craft);
   return { troupe, at, along: Math.atan2(b[0] - a[0], b[2] - a[2]) };
 }
 
 function sloth(group, land, loop) {
   const { troupe, at, along } = overLoop(group, land, loop, SLOTH, 1.7);
-  const fur = ['#9c8a6c', '#8c7b5f', '#a89879'];
   // Hanging on its back, its head to one end, arms and legs up over the liana.
-  const body = troupe.add(null, [0, 0, 0], parts => {
-    parts.box(0.52, 0.5, 1.05, fur[0], { y: -0.78 });
-    parts.box(0.42, 0.26, 0.8, fur[1], { y: -1.02 });
-    parts.box(0.44, 0.2, 0.5, '#7f8a55', { y: -0.96, z: -0.2 });
-  });
-  const head = troupe.add(body, [0, -0.72, 0.55], parts => {
-    parts.box(0.36, 0.34, 0.32, fur[2], { z: 0.14 });
-    parts.box(0.28, 0.22, 0.06, '#d9cba9', { z: 0.32, y: 0 });
-    parts.box(0.12, 0.09, 0.08, '#3b2f26', { z: 0.36, y: 0.03 });
-    for (const side of [-1, 1]) {
-      parts.box(0.1, 0.06, 0.03, '#5b4733', { x: side * 0.1, z: 0.355, y: -0.03, rz: side * 0.35 });
-      parts.box(0.04, 0.04, 0.02, '#1a1613', { x: side * 0.085, z: 0.375, y: -0.03 });
-    }
-  });
-  const limbs = [
-    [0.18, 0.4],
-    [-0.18, 0.4],
-    [0.16, -0.4],
-    [-0.16, -0.4],
-  ].map(([x, z]) =>
-    troupe.add(body, [x, -0.66, z], parts => {
-      parts.box(0.15, 0.82, 0.16, fur[1], { y: 0.36 });
-      parts.box(0.13, 0.13, 0.2, '#4c4234', { y: 0.78, z: 0.02 });
-    }),
-  );
-  body.size.setScalar(1.45);
+  const pieces = addModel(troupe, 'sloth', null, { high: 2.05 });
+  if (!pieces) return null;
+  const { body, head } = pieces;
+  const limbs = ['arm.l', 'arm.r', 'leg.l', 'leg.r'].map(name => pieces[name]);
+  body.size.setScalar(1.35);
   let time = 40;
   const creep = () => {
     // There and back along the liana in ten minutes or so, one limb at a time.
@@ -368,12 +346,12 @@ function sloth(group, land, loop) {
     const [x1, y1, z1] = at(t + 0.02);
     body.at.set(x, y + 0.02, z);
     body.turn.set(-Math.atan2(y1 - y, Math.hypot(x1 - x, z1 - z)), along, Math.sin(time * 0.35) * 0.05);
-    // Its face is upside down, but it turns it right round to look, as a sloth can.
-    const look = smoothstep(Math.sin(time * 0.13), 0.1, 0.5);
-    head.turn.set(0.35 * look, Math.sin(time * 0.21) * 0.7, Math.PI * (1 - look * 0.15));
+    // It turns its head right round to look, slowly, and lets it loll.
+    const look = smoothstep(Math.sin(time * 0.13), -0.2, 0.5);
+    head.turn.set(0.3 - 0.35 * look, Math.sin(time * 0.21) * 0.8, lerp(0.9, 0.12, look) * Math.sin(time * 0.09 + 1));
     limbs.forEach((limb, k) => {
       const step = Math.max(0, Math.sin(time * 0.3 + (k * TAU) / 4)) ** 3;
-      limb.turn.set((k < 2 ? 0.16 : -0.16) + step * 0.35 * (k < 2 ? 1 : -1), 0, (k % 2 ? 1 : -1) * 0.2);
+      limb.turn.set((k < 2 ? 0.05 : -0.05) + step * 0.35 * (k < 2 ? 1 : -1), 0, 0);
     });
   };
   creep();
@@ -389,39 +367,26 @@ function sloth(group, land, loop) {
 
 function monkeys(group, land, loop) {
   const { troupe, at, along } = overLoop(group, land, loop, MONKEYS, 1.6);
-  const [fur, dark, pale] = ['#6b4a33', '#4c3527', '#d2b48c'];
   const family = [
     { size: 1.35, start: 0 },
     { size: 1.15, start: 0.11 },
     { size: 0.8, start: 0.19 },
-  ].map(({ size, start }) => {
-    const body = troupe.add(null, [0, 0, 0], parts => {
-      parts.box(0.3, 0.58, 0.3, fur, { y: -0.86 });
-      parts.box(0.2, 0.42, 0.06, pale, { y: -0.84, z: 0.15 });
-    });
-    const head = troupe.add(body, [0, -0.52, 0.05], parts => {
-      parts.box(0.3, 0.3, 0.28, fur, { y: 0.13 });
-      parts.box(0.24, 0.2, 0.08, pale, { y: 0.1, z: 0.14 });
-      parts.box(0.13, 0.09, 0.08, '#bf9c74', { y: 0.05, z: 0.18 });
-      for (const side of [-1, 1]) {
-        parts.box(0.05, 0.05, 0.03, '#17120f', { x: side * 0.065, y: 0.14, z: 0.18 });
-        parts.box(0.06, 0.13, 0.11, '#c29d76', { x: side * 0.17, y: 0.14 });
-      }
-    });
-    const limb = (x, y, long, color) =>
-      troupe.add(body, [x, y, 0], parts => {
-        parts.box(0.1, long, 0.11, color, { y: (Math.sign(-y - 0.8) * -long) / 2 });
-        parts.box(0.11, 0.1, 0.13, dark, { y: Math.sign(-y - 0.8) * -long });
-      });
-    const arms = [-1, 1].map(side => limb(side * 0.17, -0.62, 0.66, fur));
-    const legs = [-1, 1].map(side => limb(side * 0.11, -1.12, 0.52, fur));
-    const tail = troupe.add(body, [0, -1.1, -0.14], parts => {
-      parts.box(0.07, 0.5, 0.07, dark, { y: -0.18, z: -0.12, rx: 0.6 });
-      parts.box(0.06, 0.4, 0.06, dark, { y: -0.46, z: -0.16, rx: -0.5 });
-      parts.box(0.06, 0.24, 0.06, dark, { y: -0.6, z: 0.02, rx: -1.3 });
-    });
+  ].flatMap(({ size, start }) => {
+    const pieces = addModel(troupe, 'spidermonkey', null, { high: 2.05 });
+    if (!pieces) return [];
+    const { body, head, tail } = pieces;
     body.size.setScalar(size);
-    return { body, head, arms, legs, tail, size, start };
+    return [
+      {
+        body,
+        head,
+        tail,
+        arms: [pieces['arm.r'], pieces['arm.l']],
+        legs: [pieces['leg.r'], pieces['leg.l']],
+        size,
+        start,
+      },
+    ];
   });
   let time = 0;
   const swing = () => {
@@ -439,12 +404,12 @@ function monkeys(group, land, loop) {
       head.turn.set(0.1, Math.sin(time * 0.9 + start * 40) * 0.6 * (1 - moves * 0.6), 0);
       arms.forEach((arm, k) => {
         const reach = Math.sin(hand * Math.PI + k * Math.PI) * 0.75 * moves;
-        arm.turn.set(-reach, 0, (k ? 1 : -1) * 0.14);
+        arm.turn.set(-reach, 0, 0);
       });
       legs.forEach((leg, k) =>
-        leg.turn.set(0.5 + Math.sin(hand * Math.PI + k * 2) * 0.35 * moves, 0, (k ? 1 : -1) * 0.2),
+        leg.turn.set(0.05 + Math.sin(hand * Math.PI + k * 2) * 0.35 * moves, 0, (k ? 1 : -1) * 0.08),
       );
-      tail.turn.set(0.25 + lean * 0.3 * moves, 0, Math.sin(time * 1.4 + size * 9) * 0.25);
+      tail.turn.set(0.05 + lean * 0.3 * moves, 0, Math.sin(time * 1.4 + size * 9) * 0.25);
     }
   };
   swing();
@@ -468,81 +433,103 @@ function jaguar(group, spot, land) {
   const facing = Math.atan2(on.x - spot.x, on.z - spot.z);
   const frame = troupe.add(null, [0, 0, 0]);
   frame.turn.y = facing;
-  const tree = troupe.add(frame, [0, 0, 0], parts => {
-    bough(parts, { x: 0.5, y: -0.8, z: -0.5 }, { x: 0.1, y: 2.4, z: 0 }, 1.25, 0.78, BARK);
-    bough(parts, { x: 0.1, y: 2.3, z: 0 }, { x: 0, y: 5.4, z: 0 }, 0.78, 0.66, BARK);
-    bough(parts, { x: 0, y: 5.1, z: 0 }, { x: -1.6, y: 12.5, z: -1 }, 0.62, 0.3, BARK);
-    bough(parts, { x: -0.1, y: 4.7, z: 0 }, { x: 3, y: 5.5, z: 0.4 }, 0.52, 0.4, BARK);
-    bough(parts, { x: 2.8, y: 5.45, z: 0.38 }, { x: 6.4, y: 6, z: 0.2 }, 0.4, 0.27, BARK);
-    bough(parts, { x: 6.2, y: 5.95, z: 0.2 }, { x: 8.4, y: 7.6, z: -0.6 }, 0.26, 0.13, BARK);
-    for (const [x, y, z, r] of [
+  const random = createRandom(8419);
+  const craft = new Craft();
+  bough(
+    craft,
+    [
+      [0.5, -0.8, -0.5, 1.35],
+      [0.25, 0.8, -0.2, 0.98],
+      [0.1, 2.4, 0, 0.78],
+      [0, 5.4, 0, 0.64],
+      [-0.7, 9, -0.5, 0.45],
+      [-1.6, 12.8, -1, 0.22],
+    ],
+    11,
+    bark,
+  );
+  const seat = [
+    [-0.2, 4.4, 0, 0.6],
+    [1.3, 5.2, 0.25, 0.46],
+    [3, 5.52, 0.36, 0.38],
+    [6.3, 5.98, 0.22, 0.27],
+    [8.4, 7.6, -0.6, 0.1],
+  ];
+  bough(craft, seat, 9, bark);
+  bough(
+    craft,
+    [
+      [-0.4, 7.6, -0.3, 0.3],
+      [-2, 9.6, 0.2, 0.2],
+      [-3.6, 11.8, -0.4, 0.09],
+    ],
+    7,
+    bark,
+  );
+  bough(
+    craft,
+    [
+      [5.6, 5.86, 0.24, 0.16],
+      [6.8, 6.9, -0.7, 0.1],
+      [7.7, 8.4, -1.4, 0.04],
+    ],
+    6,
+    bark,
+    3,
+  );
+  // Buttresses at its foot, and roots out over the ground.
+  for (const angle of [0.4, 1.5, 2.7, 3.9, 5.2]) {
+    const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
+    bough(
+      craft,
+      [
+        [0.2 + dx * 0.5, 2, dz * 0.5 - 0.15, 0.2],
+        [0.35 + dx * 1.2, 0.7, dz * 1.2 - 0.3, 0.27],
+        [0.4 + dx * 2.3, -0.1, dz * 2.3 - 0.4, 0.2],
+        [0.4 + dx * 3.4, -0.6, dz * 3.4 - 0.4, 0.08],
+      ],
+      6,
+      bark,
+      3,
+    );
+  }
+  craft.crown(
+    [
       [-1.8, 13, -1.2, 2.8],
-      [-3.6, 12.2, -0.4, 2],
-      [0.4, 12.6, -2, 2.1],
-      [8.8, 8.2, -0.7, 1.6],
-      [7.7, 8.7, -1.4, 1.2],
-    ])
-      parts.add(new THREE.IcosahedronGeometry(r, 1), (px, py) => (py > y ? '#5d8a3a' : '#456b2c'), {
-        x,
-        y,
-        z,
-        sy: 0.5,
-        ry: x,
-      });
-    for (const [x, y, w] of [
-      [1.6, 5.42, 1.3],
-      [5.6, 6.18, 1.1],
-      [0.1, 4.9, 1],
-    ])
-      parts.box(w, 0.16, 0.7, '#64813a', { x, y: y + 0.03, z: 0.3, rz: 0.16 });
-  });
-  tree.fixed = true;
-  const [coat, light, spot1] = ['#c98f45', '#ecd9b0', '#3d2b1c'];
-  const body = troupe.add(frame, [4.1, 5.98, 0.32], parts => {
-    parts.box(1.55, 0.5, 0.56, coat, { x: 0, y: 0.2 });
-    parts.box(1.3, 0.16, 0.5, light, { x: 0, y: 0, z: 0.03 });
-    // Rosettes, on the side that is seen and along its back.
-    for (let i = 0; i < 6; i++)
-      for (let j = 0; j < 3; j++)
-        parts.box(0.13, 0.1, 0.03, spot1, {
-          x: -0.62 + i * 0.25 + (j % 2) * 0.09,
-          y: 0.06 + j * 0.15,
-          z: 0.285,
-          rz: i,
-        });
-    for (let i = 0; i < 6; i++)
-      parts.box(0.12, 0.03, 0.2, spot1, { x: -0.6 + i * 0.24, y: 0.455, z: ((i % 2) - 0.5) * 0.2 });
-    // Its legs, let hang on either side of the bough.
-    for (const [x, z, long] of [
-      [0.66, 0.36, 0.72],
-      [-0.6, 0.36, 0.6],
-      [0.5, -0.36, 0.7],
-      [-0.65, -0.36, 0.6],
-    ]) {
-      parts.box(0.24, long, 0.22, coat, { x, y: 0.12 - long / 2, z });
-      parts.box(0.26, 0.16, 0.28, light, { x, y: 0.1 - long, z: z + 0.02 });
-      if (z > 0) parts.box(0.1, 0.08, 0.03, spot1, { x, y: -0.25, z: z + 0.115 });
-    }
-  });
-  const head = troupe.add(body, [0.86, 0.3, 0.12], parts => {
-    parts.box(0.44, 0.38, 0.4, coat, { x: 0.12, y: 0.04, z: 0.02 });
-    parts.box(0.26, 0.19, 0.18, light, { x: 0.12, y: -0.04, z: 0.26 });
-    parts.box(0.12, 0.08, 0.05, '#7a4a3c', { x: 0.12, y: 0.04, z: 0.36 });
-    for (const side of [-1, 1]) {
-      parts.box(0.12, 0.12, 0.07, spot1, { x: 0.12 + side * 0.19, y: 0.26, z: 0 });
-      parts.box(0.09, 0.03, 0.03, '#20160f', { x: 0.12 + side * 0.11, y: 0.1, z: 0.225 });
-      parts.box(0.05, 0.05, 0.03, spot1, { x: 0.12 + side * 0.13, y: 0.18, z: 0.225 });
-    }
-  });
-  const tail = troupe.add(body, [-0.78, 0.2, 0.1], parts => {
-    parts.box(0.13, 0.6, 0.13, coat, { y: -0.28 });
-    parts.box(0.12, 0.14, 0.14, spot1, { y: -0.4 });
-  });
-  const tip = troupe.add(tail, [0, -0.56, 0], parts => {
-    parts.box(0.12, 0.5, 0.12, coat, { y: -0.22 });
-    parts.box(0.13, 0.17, 0.13, spot1, { y: -0.44 });
-  });
-  body.size.setScalar(1.5);
+      [-3.7, 12.2, -0.4, 2.1],
+      [0.5, 12.6, -2, 2.2],
+      [8.8, 8.2, -0.7, 1.7],
+      [7.6, 8.8, -1.4, 1.3],
+    ],
+    [1, 10, -1],
+    random,
+    { leaves: 44, size: 0.36 },
+  );
+  // What grows along the bough: ferns, and moss and creepers let down from it.
+  for (const [x, y, size] of [
+    [1.2, 5.6, 1],
+    [2, 5.75, 0.7],
+    [6.7, 6.5, 0.6],
+    [0.2, 5, 0.8],
+  ])
+    craft.fern([x, y, 0.3], size, random, { count: 8, lean: [0, 0.3] });
+  for (const [from, to, hang] of [
+    [1, 2.4, 1.1],
+    [5.8, 7, 1.5],
+  ])
+    craft.creeper([from, 5.05 + from * 0.13, 0.62], [to, 5.05 + to * 0.13, 0.55], [0, 0, 1], {
+      hang,
+      random,
+      size: 0.3,
+    });
+  craft.moved(new THREE.Matrix4().makeRotationY(facing));
+  standing(group, craft);
+  // Asleep along it, its right side to whoever comes, and its face turned to them.
+  const pieces = addModel(troupe, 'jaguar', frame, { turn: -Math.PI / 2, high: 1.5, turns: { head: Math.PI + 0.55 } });
+  if (!pieces) return null;
+  const { body, head, tail, tip } = pieces;
+  body.at.set(4.3, 6, 0.3);
+  body.size.setScalar(1.4);
   body.turn.z = 0.13;
   troupe.done(17);
   let time = 0;
@@ -553,12 +540,12 @@ function jaguar(group, spot, land) {
       // Asleep with its head down, till a car comes by; then it lifts its head to look, and that is all.
       const close = player && Math.hypot(player.x - spot.x, player.z - spot.z) < 46;
       up = damp(up, close ? 1 : 0, 1.1, dt);
-      head.at.y = lerp(0.12, 0.36, up) + Math.sin(time * 1.3) * 0.012;
+      head.at.y = head.rest.y + lerp(-0.12, 0.08, up) + Math.sin(time * 1.3) * 0.01;
       const look = player ? clamp(Math.atan2(player.x - spot.x, player.z - spot.z) - facing, -0.9, 0.9) : 0;
-      head.turn.set(lerp(0.35, 0.12, up), look * up, lerp(-0.3, 0, up));
-      body.size.y = 1.5 * (1 + Math.sin(time * 1.3) * 0.012);
+      head.turn.set(lerp(0.2, 0.05, up), (look - 0.3) * up, lerp(-0.25, 0, up));
+      body.size.y = 1.4 * (1 + Math.sin(time * 1.3) * 0.012);
       tail.turn.set(0, 0, Math.sin(time * 0.7) * 0.16);
-      tip.turn.set(0, 0, 0.25 + Math.sin(time * 0.7 - 0.8) * 0.5);
+      tip.turn.set(0, 0, 0.1 + Math.sin(time * 0.7 - 0.8) * 0.5);
       troupe.pose();
     },
   };
@@ -585,49 +572,24 @@ function tapirs(group, land) {
   const middle = walk[Math.floor(walk.length / 2)];
   const base = land.riverLevel;
   const troupe = createTroupe(group, { x: middle.x, y: base, z: middle.z });
-  const tapir = ({ size, coat, belly, striped }) => {
-    const body = troupe.add(null, [0, 0, 0], parts => {
-      parts.box(0.72, 0.74, 1.5, coat, { y: 0.96 });
-      parts.box(0.66, 0.6, 0.6, coat, { y: 1, z: -0.62 });
-      parts.box(0.56, 0.2, 1.2, belly, { y: 0.62 });
-      if (!striped) return;
-      // The calf's cream stripes and spots, that it will lose as it grows.
-      for (const side of [-1, 1])
-        for (let row = 0; row < 4; row++)
-          for (let k = 0; k < 5; k++)
-            parts.box(0.03, 0.055, row % 2 ? 0.11 : 0.24, '#e8d9b4', {
-              x: side * 0.365,
-              y: 0.74 + row * 0.15,
-              z: -0.6 + k * 0.29 + row * 0.05,
-            });
-    });
-    const head = troupe.add(body, [0, 1.16, 0.74], parts => {
-      parts.box(0.44, 0.5, 0.5, coat, { y: 0.02, z: 0.08, rx: 0.2 });
-      parts.box(0.34, 0.38, 0.46, coat, { y: -0.02, z: 0.42, rx: 0.3 });
-      parts.box(0.2, 0.18, 0.3, coat, { y: -0.12, z: 0.74, rx: 0.75 });
-      parts.box(0.09, 0.14, 0.5, belly, { y: 0.3, z: -0.05 });
-      for (const side of [-1, 1]) {
-        parts.box(0.06, 0.2, 0.14, coat, { x: side * 0.2, y: 0.34, z: -0.05, rz: side * -0.25 });
-        parts.box(0.07, 0.05, 0.12, '#e6dfcd', { x: side * 0.21, y: 0.43, z: -0.05, rz: side * -0.25 });
-        parts.box(0.03, 0.06, 0.06, '#15110e', { x: side * 0.22, y: 0.1, z: 0.25 });
-      }
-    });
-    const legs = [
-      [-0.24, 0.55],
-      [0.24, 0.55],
-      [-0.24, -0.62],
-      [0.24, -0.62],
-    ].map(([x, z]) =>
-      troupe.add(body, [x, 0.72, z], parts => {
-        parts.box(0.21, 0.7, 0.24, coat, { y: -0.32 });
-        parts.box(0.22, 0.1, 0.27, '#2b2420', { y: -0.68, z: 0.02 });
-      }),
-    );
+  const tapir = (size, options) => {
+    const pieces = addModel(troupe, 'tapir', null, options);
+    if (!pieces) return null;
+    const { body, head } = pieces;
     body.size.setScalar(size);
+    const legs = ['fr', 'fl', 'rr', 'rl'].map(leg => pieces[`leg.${leg}`]);
     return { body, head, legs, size, step: 0, at: 0, turn: 0, down: 0, x: middle.x, z: middle.z };
   };
-  const mother = tapir({ size: 1.25, coat: '#5b4a3f', belly: '#76655a' });
-  const calf = tapir({ size: 0.68, coat: '#7a5638', belly: '#c4a67c', striped: true });
+  const mother = tapir(1.2, { without: ['stripes'] });
+  // Her calf is browner, and has the stripes and spots that it will lose as it grows.
+  const calf = tapir(0.66, {
+    paints: [
+      ['#6a574a', '#8f6440'],
+      ['#a08a77', '#c49a6c'],
+      ['#54443a', '#6f4c31'],
+    ],
+  });
+  if (!mother) return null;
   const length = walk.length - 1.001;
   const on = t => {
     const k = Math.floor(clamp(t, 0, length));
@@ -680,12 +642,130 @@ function tapirs(group, land) {
         one.down = damp(one.down, rests && !near && Math.sin(time * 0.4 + k * 2.1) > -0.35 ? 1 : 0, 1.6, dt);
         const watches = near ? clamp(Math.atan2(player.x - one.x, player.z - one.z) - one.turn, -0.7, 0.7) : 0;
         one.head.turn.set(one.down * 0.85 + Math.sin(time * 2.3 + k) * 0.05 * one.down, watches, 0);
-        one.head.at.y = 1.16 - one.down * 0.2;
+        one.head.at.y = one.head.rest.y - one.down * 0.16;
         Object.assign(colliders[k], { x: one.x, z: one.z });
       }
       troupe.pose();
     },
   };
+}
+
+/**
+ * A great fallen trunk, 8 m long and lying `along`, that the forest is taking back: bark in ridges, hollow
+ * and splintered at its ends, moss over the top and hanging down its sides, ferns and shelves of fungus.
+ */
+function fallenLog(random, along) {
+  const craft = new Craft();
+  const rotten = (out, x, y, z, normal, i, turn) => {
+    const ridge = Math.cos(turn * TAU * 12) * 0.7 + (valueNoise(z * 1.7, turn * 9, 8423) - 0.5) * 1.4;
+    out.copy(toneOf('#a5825c')).lerp(toneOf('#38281c'), smoothstep(ridge, -0.4, 0.6) * 0.85);
+    out.lerp(toneOf('#a87f55'), smoothstep(valueNoise(z * 1.1, y * 2.3, 8429), 0.62, 0.8) * 0.6);
+    const patch = valueNoise(x * 1.4 + 4, z * 1.1, 8431);
+    out.lerp(
+      toneOf(patch > 0.6 ? '#7a9540' : patch > 0.4 ? '#678438' : '#506d2e'),
+      smoothstep(normal[1] + (patch - 0.5) * 0.9, 0.42, 0.85) * 0.95,
+    );
+    // Dark and wet where it lies on the ground.
+    return out.multiplyScalar(lerp(0.55, 1, smoothstep(y, -0.15, 0.4)));
+  };
+  const ridges = (i, turn) => -0.055 * Math.cos(turn * TAU * 12) + (valueNoise(i * 0.8, turn * 5, 8437) - 0.5) * 0.13;
+  const steps = 15;
+  const stem = Array.from({ length: steps + 1 }, (_, k) => {
+    const u = lerp(-4, 4, k / steps);
+    return [Math.sin(u * 0.5) * 0.1, 0.42 + 0.03 * Math.sin(u), u, lerp(0.72, 0.6, k / steps)];
+  });
+  const rings = craft.tube(stem, 24, rotten, { swell: ridges, close: false });
+  // Broken off in splinters round a hollow.
+  for (const [ring, way] of [
+    [rings[0], -1],
+    [rings.at(-1), 1],
+  ]) {
+    const middle = stem[way < 0 ? 0 : steps];
+    const wood = toneOf('#b98d5c');
+    const tips = ring.map(({ at }, k) =>
+      at.map((value, c) =>
+        c === 2 ? value + way * (k % 2 ? 0.08 : 0.2 + random() * 0.4) : lerp(value, middle[c], 0.1),
+      ),
+    );
+    const inner = ring.map(({ at }) =>
+      at.map((value, c) => (c === 2 ? value - way * 0.5 : lerp(value, middle[c], 0.38))),
+    );
+    const out = [0, 0.2, way];
+    ring.forEach((corner, k) => {
+      const n = (k + 1) % ring.length;
+      const turnsOut = (p, q, r, normals, colors) =>
+        way > 0
+          ? craft.tri([p, q, r], normals, colors)
+          : craft.tri([p, r, q], normals, Array.isArray(colors) ? [colors[0], colors[2], colors[1]] : colors);
+      turnsOut(corner.at, ring[n].at, tips[k], corner.out, [corner.tone, ring[n].tone, wood]);
+      turnsOut(ring[n].at, tips[n], tips[k], corner.out, [ring[n].tone, wood, wood]);
+      turnsOut(tips[k], tips[n], inner[k], out, [wood, wood, toneOf('#4b3423')]);
+      turnsOut(tips[n], inner[n], inner[k], out, [wood, toneOf('#4b3423'), toneOf('#4b3423')]);
+      turnsOut(inner[k], inner[n], [middle[0], middle[1], middle[2] - way * 0.6], out, toneOf('#20160f'));
+    });
+  }
+  // The stub of a bough, and roots or boughs of it lying by.
+  craft.tube(
+    [
+      [0.4, 0.7, -2.9, 0.24],
+      [0.8, 1, -3.1, 0.18],
+      [1, 1.25, -3.2, 0.13],
+    ],
+    8,
+    rotten,
+  );
+  craft.tube(
+    [
+      [-0.45, 0.75, 2.1, 0.17],
+      [-0.75, 1.15, 2.4, 0.11],
+      [-0.85, 1.7, 2.7, 0.04],
+    ],
+    6,
+    rotten,
+  );
+  // Moss in thick sheets that hang down its sides.
+  for (const side of [-1, 1])
+    for (let u = -3.7; u < 3.3; ) {
+      const long = 0.8 + random() * 1.5;
+      if (random() < 0.74)
+        craft.drape([side * 0.47, 0.99, u], [side * 0.45, 0.97, Math.min(3.8, u + long)], [side, 0, 0], {
+          back: 0.6,
+          hang: 0.4 + random() * 0.45,
+          thick: 0.08,
+          random,
+        });
+      u += long + random() * 0.4;
+    }
+  // Fungus in tiers on the side that is seen, and ferns out of the top and round the foot.
+  const seen = -1;
+  for (const [u, y, r] of [
+    [-1.9, 0.4, 0.27],
+    [-1.62, 0.6, 0.21],
+    [-1.75, 0.22, 0.2],
+    [1.2, 0.5, 0.3],
+    [1.5, 0.3, 0.23],
+    [0.95, 0.28, 0.18],
+    [3.1, 0.52, 0.2],
+  ])
+    craft.shelf([seen * Math.sqrt(Math.max(0.05, 0.42 - (y - 0.42) ** 2)) * 1.08, y, u], [seen, 0], r, { thick: 0.06 });
+  for (const [x, y, u, size] of [
+    [0.1, 1.05, -3.3, 0.85],
+    [0.2, 1.06, -0.4, 0.6],
+    [0.05, 1.05, 2.1, 0.95],
+    [0.15, 1.02, 3.5, 0.6],
+    [-0.75, 0, -3.4, 0.9],
+    [-0.8, 0, -0.5, 0.65],
+    [-0.8, 0, 2.6, 0.85],
+    [0.85, 0, 1, 0.9],
+    [0.85, 0, -2, 1],
+  ])
+    craft.fern([x, y, u], size, random, { count: 9, pairs: 5, lean: [Math.sign(x) * 0.5, 0] });
+  /** How high its top is `u` metres along, with the moss on it. */
+  const topAt = u => {
+    const k = clamp(Math.round(((u + 4) / 8) * steps), 1, steps - 1);
+    return Math.max(...[k - 1, k, k + 1].flatMap(near => rings[near].map(({ at }) => at[1])));
+  };
+  return { craft: craft.moved(new THREE.Matrix4().makeRotationY(along)), topAt };
 }
 
 function frogs(group, obstacles, land) {
@@ -697,48 +777,18 @@ function frogs(group, obstacles, land) {
   const toWay = Math.atan2(on.x - p.x, on.z - p.z);
   const along = toWay + Math.PI / 2;
   const [ax, az] = [Math.sin(along), Math.cos(along)];
-  // A great fallen log, soft with moss, and on it frogs no bigger than a hand, a little larger than life.
-  const log = troupe.add(null, [0, 0, 0], parts => {
-    const trunk = new THREE.CylinderGeometry(0.62, 0.74, 8, 9).rotateX(Math.PI / 2);
-    parts.add(trunk, (x, y) => (y > 0.72 ? '#66853a' : y > 0.4 ? '#567235' : '#6d5a43'), { y: 0.42, ry: along });
-    for (let k = 0; k < 6; k++) {
-      const u = -3 + k * 1.15;
-      parts.add(new THREE.IcosahedronGeometry(0.4, 0), k % 2 ? '#6f9240' : '#5f7f36', {
-        x: ax * u,
-        y: 0.88,
-        z: az * u,
-        sy: 0.45,
-        ry: k,
-      });
-    }
-    for (let k = 0; k < 4; k++) {
-      const u = -2.2 + k * 1.5;
-      parts.add(new THREE.CylinderGeometry(0.2, 0.06, 0.09, 7), '#d9b98c', {
-        x: ax * u + Math.sin(toWay) * 0.72,
-        y: 0.55 + (k % 2) * 0.2,
-        z: az * u + Math.cos(toWay) * 0.72,
-      });
-    }
-  });
-  log.fixed = true;
+  const { craft, topAt } = fallenLog(random, along);
+  standing(group, craft);
   obstacles.push({ ax: p.x - ax * 3.6, az: p.z - az * 3.6, bx: p.x + ax * 3.6, bz: p.z + az * 3.6, radius: 0.75 });
-  const list = [-2.4, -1.1, 0.5, 1.4, 2.8].map((u, k) => {
-    const body = troupe.add(null, [ax * u, 1.09, az * u], parts => {
-      parts.box(0.3, 0.2, 0.4, '#62b83d', { y: 0.14, rx: -0.25 });
-      parts.box(0.27, 0.12, 0.2, '#6fc646', { y: 0.2, z: 0.2 });
-      parts.box(0.24, 0.08, 0.3, '#ece7c4', { y: 0.05, z: 0.08 });
-      for (const side of [-1, 1]) {
-        parts.box(0.09, 0.1, 0.09, '#d8402c', { x: side * 0.11, y: 0.29, z: 0.2 });
-        parts.box(0.1, 0.07, 0.03, '#191212', { x: side * 0.11, y: 0.29, z: 0.25, sx: 0.3 });
-        parts.box(0.05, 0.12, 0.26, '#3f79b5', { x: side * 0.16, y: 0.12, z: -0.02 });
-        parts.box(0.1, 0.12, 0.26, '#56a636', { x: side * 0.2, y: 0.09, z: -0.12, ry: side * 0.5 });
-        parts.box(0.13, 0.03, 0.12, '#ee8b34', { x: side * 0.23, y: 0.02, z: 0.02 });
-        parts.box(0.12, 0.03, 0.11, '#ee8b34', { x: side * 0.16, y: 0.02, z: 0.28 });
-      }
-    });
+  const list = [-2.4, -1.1, 0.5, 1.4, 2.8].flatMap((u, k) => {
+    const pieces = addModel(troupe, 'treefrog');
+    if (!pieces) return [];
+    const { body } = pieces;
+    const y = topAt(u);
+    body.at.set(ax * u, y, az * u);
     body.turn.y = toWay + (random() - 0.5) * 1.3;
-    body.size.setScalar(1.25);
-    return { body, turn: body.turn.y, u, hop: 0, next: 2 + k * 1.7 + random() * 3 };
+    body.size.setScalar(0.92);
+    return [{ body, y, turn: body.turn.y, hop: 0, next: 2 + k * 1.7 + random() * 3 }];
   });
   troupe.done(6);
   let time = 0;
@@ -756,52 +806,101 @@ function frogs(group, obstacles, land) {
         // A hop on the spot to look another way, and a throat that flutters.
         frog.hop = Math.max(0, frog.hop - dt * 2.8);
         const t = 1 - frog.hop;
-        frog.body.at.y = 1.09 + Math.sin(t * Math.PI) * 0.35 * (frog.hop > 0 ? 1 : 0);
+        frog.body.at.y = frog.y + Math.sin(t * Math.PI) * 0.35 * (frog.hop > 0 ? 1 : 0);
         frog.body.turn.y = frog.hop > 0 ? lerp(frog.from, frog.turn, t) : frog.turn;
-        frog.body.size.y = 1.25 * (1 + Math.sin(time * 7 + k * 2) * 0.03);
+        // Not all of them at once, to have fewer to move.
+        const breathes = Math.sin(time * 0.6 + k * 1.3) > 0.2 ? Math.sin(time * 7 + k * 2) : 0;
+        frog.body.size.y = 0.92 * (1 + breathes * 0.03);
       });
       troupe.pose();
     },
   };
 }
 
+/**
+ * Half of a butterfly, 0.17 m from its body to the tip of its wing: a fore wing and a hind wing, each a
+ * shining blue that pales outwards within a dark edge, and brown with pale eyes underneath.
+ */
+function butterflyWing(side) {
+  const craft = new Craft();
+  const [bright, pale, edge] = ['#1f7fe8', '#5fb4f7', '#151c33'].map(toneOf);
+  const [brown, eye] = ['#7a5a3e', '#e3cf9e'].map(toneOf);
+  const wings = [
+    // The fore wing, its long front edge first, then the hind wing, each round from where it joins the body.
+    {
+      root: [0.004, 0.03],
+      rim: [
+        [0.05, 0.1],
+        [0.115, 0.142],
+        [0.165, 0.138],
+        [0.172, 0.105],
+        [0.15, 0.055],
+        [0.125, 0.01],
+        [0.06, 0.0],
+      ],
+    },
+    {
+      root: [0.004, 0.0],
+      rim: [
+        [0.06, 0.004],
+        [0.12, 0.004],
+        [0.138, -0.03],
+        [0.128, -0.075],
+        [0.095, -0.115],
+        [0.055, -0.118],
+        [0.02, -0.075],
+      ],
+    },
+  ];
+  for (const { root, rim } of wings) {
+    const at = ([x, z], y = 0) => [side * x, y, z];
+    const inner = rim.map(([x, z]) => [lerp(root[0], x, 0.76), lerp(root[1], z, 0.76)]);
+    for (let k = 0; k + 1 < rim.length; k++) {
+      const faces = [
+        [root, inner[k], inner[k + 1], [bright, pale, pale], [brown, brown, k % 3 ? brown : eye]],
+        [inner[k], rim[k], rim[k + 1], edge, brown],
+        [inner[k], rim[k + 1], inner[k + 1], edge, brown],
+      ];
+      for (const [p, q, r, over, under] of faces) {
+        const turned = side > 0;
+        const flip = list => (Array.isArray(list) ? [list[0], list[2], list[1]] : list);
+        const up = [at(p), at(q), at(r)];
+        craft.tri(turned ? up : flip(up), [0, 1, 0], turned ? over : flip(over));
+        const down = [at(p, -0.002), at(q, -0.002), at(r, -0.002)];
+        craft.tri(turned ? flip(down) : down, [0, -1, 0], turned ? flip(under) : under);
+      }
+    }
+  }
+  return craft.geometry();
+}
+
 function butterflies(group, spot, seed) {
   const random = createRandom(8443 + seed * 17);
   const base = terrainHeight(spot.x, spot.z);
-  const troupe = createTroupe(group, { x: spot.x, y: base, z: spot.z }, { bothSides: true });
-  const wing = side => {
-    const shape = [
-      [0, 0, 0.1],
-      [side * 0.42, 0, 0.34],
-      [side * 0.46, 0, 0.06],
-      [side * 0.12, 0, -0.04],
-      [side * 0.36, 0, -0.1],
-      [side * 0.24, 0, -0.34],
-      [0, 0, -0.12],
-    ];
-    const list = corners => {
-      const geometry = new THREE.BufferGeometry();
-      const points = corners.flatMap(k => shape[k]);
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-      geometry.computeVertexNormals();
-      return geometry;
-    };
-    return parts => {
-      parts.add(list([0, 1, 3, 0, 3, 6, 6, 3, 5]), '#2b8cf0');
-      parts.add(list([1, 2, 3, 3, 4, 5]), '#1b4f9e');
-    };
-  };
-  const list = Array.from({ length: 7 }, () => {
-    const body = troupe.add(null, [0, 0, 0], parts => parts.box(0.05, 0.05, 0.36, '#2a2422'));
-    const wings = [-1, 1].map(side => troupe.add(body, [side * 0.02, 0.02, 0], wing(side)));
-    body.size.setScalar(0.95 + random() * 0.45);
+  const troupe = createTroupe(group, { x: spot.x, y: base, z: spot.z });
+  const list = Array.from({ length: 9 }, () => {
+    const trunk = new Craft();
+    trunk.tube(
+      [
+        [0, 0, -0.1, 0.005],
+        [0, 0, 0, 0.011],
+        [0, 0.004, 0.07, 0.009],
+        [0, 0.008, 0.095, 0.004],
+      ],
+      5,
+      '#1d1a1e',
+    );
+    const body = troupe.add(null, [0, 0, 0], trunk.geometry());
+    const wings = [-1, 1].map(side => troupe.add(body, [side * 0.006, 0.006, 0], butterflyWing(side)));
+    // A little larger than life, to be seen from a car at all.
+    body.size.setScalar(1.15 + random() * 0.45);
     return {
       body,
       wings,
       a: random() * TAU,
       b: random() * TAU,
       reach: 2.5 + random() * 6,
-      up: 1.3 + random() * 1.9,
+      up: 1.1 + random() * 1.8,
       pace: 0.16 + random() * 0.14,
     };
   });
@@ -852,18 +951,23 @@ function ants(group, land) {
   const base = terrainHeight(middle.x, middle.z);
   group.position.set(middle.x, base, middle.z);
   const home = line.at(-1);
-  const parts = new PartsBuilder();
-  for (let k = 0; k < 7; k++) {
-    const [out, turn] = [k ? 0.55 : 0, k * 1.05];
+  const craft = new Craft();
+  const earth = (out, x, y, z, ny) => {
+    out.copy(toneOf('#b06a3c')).lerp(toneOf('#7d4527'), valueNoise(x * 3 + y * 2, z * 3, 8453));
+    return out.lerp(toneOf('#d08d56'), smoothstep(ny, 0.6, 1) * 0.5);
+  };
+  for (let k = 0; k < 8; k++) {
+    const [out, turn] = [k ? 0.62 + (k % 3) * 0.12 : 0, k * 0.9];
     const [px, pz] = [home.x + Math.sin(turn) * out, home.z + Math.cos(turn) * out];
-    parts.add(new THREE.ConeGeometry(0.62 - (k ? 0.2 : 0), k ? 0.4 : 0.75, 7), k % 2 ? '#9c5a35' : '#8c4f2f', {
-      x: px - middle.x,
-      y: terrainHeight(px, pz) - base + (k ? 0.14 : 0.3),
-      z: pz - middle.z,
-      ry: k,
-    });
+    const size = k ? 0.36 + (k % 3) * 0.08 : 0.68;
+    craft.egg(
+      [px - middle.x, terrainHeight(px, pz) - base, pz - middle.z],
+      [size, size * (k ? 0.62 : 0.95), size],
+      earth,
+      { detail: 2, lumps: 0.24, seed: k * 3 },
+    );
   }
-  group.add(parts.mesh());
+  standing(group, craft);
   const count = 46;
   const leaf = new PartsBuilder()
     .add(new THREE.OctahedronGeometry(0.15, 0), '#79b23f', { y: 0.2, sx: 0.22, sy: 1, sz: 1.15 })

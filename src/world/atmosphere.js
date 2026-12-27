@@ -6,6 +6,7 @@ import { terrainHeight } from './terrain.js';
 import { FROZENSEA, forestHollow, forestness, lofotenness, winterness } from './layout.js';
 import { createAurora } from './aurora.js';
 import { WETNESS } from './detail.js';
+import { jungleAir } from './rainforest.js';
 import { GLOW, glowMaterial, glowPoints, setGlow } from './glow.js';
 import { SHADE, SHADE_DAY } from './shading.js';
 import { CLEAR_AIR, HAZE, createSkyDome } from './sky.js';
@@ -165,6 +166,9 @@ const COLORS = Object.fromEntries(
     coastGround: '#8fa3c4',
     coastSun: '#dfe3f0',
     coastCloud: '#f7d2d6',
+    // Under the rainforest's trees by day: a warm, damp haze, gold with the light that comes down through the leaves.
+    jungleHaze: '#efe3b4',
+    jungleAir: '#c9bd84',
     // In a blizzard the air is full of snow: a bright, white-grey haze, never dark.
     stormHaze: '#e3e9f0',
     stormGlow: '#eff3f7',
@@ -175,6 +179,8 @@ const COLORS = Object.fromEntries(
 const INDOORS = 1.9;
 /** How much thicker the air is at sunrise and sunset than at noon, so the low sun colours it. */
 const EVENING_AIR = 0.7;
+/** And how much thicker it is under the rainforest's trees. */
+const JUNGLE_AIR = 0.75;
 /** The sun rises and sets in the same quarter of the sky, behind the valley as seen from the start. */
 const SUN_BEARING = new THREE.Vector2(-490, -760).normalize();
 const MOON_DIRECTION = new THREE.Vector3(340, 420, -820).normalize();
@@ -208,6 +214,8 @@ export function createAtmosphere(scene, sun, ambient) {
   // with the height its mist lies up to there.
   let forest = 0;
   let hollow = 0;
+  // And how far into the rainforest's damp air.
+  let jungle = 0;
   let mistTop = 3.5;
   // The sky starts as it is at that time, so the title shows from its first frame what it goes on showing.
   ({ day, sunset, rain, blizzard, mist } = skyConditions(time));
@@ -537,6 +545,11 @@ if (roofed > 0.5) {
       const grey = Math.max(rain, storm * 0.6);
       coast += (lofotenness(centre.x, centre.z) - coast) * (1 - Math.exp(-dt * 2));
       polar += (onIce(centre.x, centre.z) - polar) * (1 - Math.exp(-dt * 0.7));
+      jungle +=
+        (jungleAir(centre.x, centre.z, centre.y ?? terrainHeight(centre.x, centre.z)) - jungle) *
+        (1 - Math.exp(-dt * 0.8));
+      // Its colour is the day's: at night it is as dark as anywhere, and the rain greys it.
+      const green = jungle * Math.max(day, sunset * 0.7) * (1 - sunset * 0.3) * (1 - grey);
       // By day only: at night the snow is lit by the moon and stars, and the sky stays dark.
       const cold = winter * day;
       // The pink and peach of the low sun, by day, over the cold blue.
@@ -549,12 +562,13 @@ if (roofed > 0.5) {
         .lerp(wet.copy(COLORS.wetNightHaze).lerp(COLORS.rainHaze, day), grey * 0.8)
         .lerp(COLORS.winterHaze, cold * 0.85)
         .lerp(COLORS.coastHaze, low * 0.7 * (1 - storm * 0.6))
+        .lerp(COLORS.jungleHaze, green * 0.8)
         .lerp(COLORS.stormHaze, storm * 0.9 * (0.3 + 0.7 * day));
       scene.background.copy(haze);
       show(haze, HAZE.color);
       cool
         .copy(haze)
-        .lerp(COLORS.dayCool, day * (1 - sunset) * (1 - grey) * (1 - cold) * (1 - low) * 0.8)
+        .lerp(COLORS.dayCool, day * (1 - sunset) * (1 - grey) * (1 - cold) * (1 - low) * (1 - jungle * 0.8) * 0.8)
         .lerp(COLORS.sunsetCool, sunset * 0.85);
       show(cool, HAZE.coolColor);
       air
@@ -564,6 +578,7 @@ if (roofed > 0.5) {
         .lerp(wet.copy(COLORS.wetNightAir).lerp(COLORS.rainAir, day), grey * 0.8)
         .lerp(COLORS.winterAir, cold * 0.85)
         .lerp(COLORS.coastAir, low * 0.7 * (1 - storm * 0.6))
+        .lerp(COLORS.jungleAir, green * 0.85)
         .lerp(haze, storm * 0.9);
       show(air, HAZE.airColor);
       // A blizzard thickens the air more than rain does, but the road stays clear some 60 m ahead. The coast's
@@ -571,6 +586,7 @@ if (roofed > 0.5) {
       scene.fog.density =
         (CLEAR_AIR + winter * 0.0007 + Math.max(rain * 0.0035, storm * 0.0042)) *
         (1 - low * 0.3) *
+        (1 + JUNGLE_AIR * jungle * (1 - sunset * 0.5)) *
         (1 + EVENING_AIR * sunset);
       GLOW.air.value = scene.fog.density;
       sky.zenith.value

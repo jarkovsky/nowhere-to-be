@@ -12,14 +12,17 @@ const FLOOR = 43;
 const RIVER_LEVEL = 38.6;
 
 const TONES = {
-  moss: new THREE.Color('#50702f'),
-  fern: new THREE.Color('#3d5e2c'),
-  litter: new THREE.Color('#5f4a2d'),
-  red: new THREE.Color('#94512f'),
-  clay: new THREE.Color('#8f5132'),
-  silt: new THREE.Color('#7d5a38'),
-  sand: new THREE.Color('#b08a5c'),
-  mud: new THREE.Color('#5d3a26'),
+  // The floor under the trees: brown earth with fallen leaves over it, and moss and low green in patches.
+  earth: new THREE.Color('#6c5c48'),
+  litter: new THREE.Color('#7b654b'),
+  moss: new THREE.Color('#5f7340'),
+  fern: new THREE.Color('#4d6238'),
+  // The ways: a worn, reddish earth, and its paler dust where it is driest.
+  clay: new THREE.Color('#8f705a'),
+  dust: new THREE.Color('#a38a70'),
+  silt: new THREE.Color('#776249'),
+  sand: new THREE.Color('#b9996e'),
+  mud: new THREE.Color('#614834'),
 };
 const tone = new THREE.Color();
 
@@ -303,15 +306,15 @@ export const RAINFOREST = layLand({
     [-2210, 1062, FLOOR + 1],
   ],
   ways: [
-    { id: 'rainforest-loop', kind: 'track', tones: { worn: '#a7633c' }, closed: true, points: LOOP_POINTS },
-    { id: 'rainforest-middle', kind: 'track', tones: { worn: '#a05d39' }, points: MIDDLE },
+    { id: 'rainforest-loop', kind: 'track', tones: { worn: '#a5846b' }, closed: true, points: LOOP_POINTS },
+    { id: 'rainforest-middle', kind: 'track', tones: { worn: '#a2816a' }, points: MIDDLE },
     {
       id: 'rainforest-climb',
       kind: 'track',
-      tones: { worn: '#a05d39' },
+      tones: { worn: '#a2816a' },
       points: CLIMB,
     },
-    { id: 'rainforest-mud', kind: 'track', tones: { worn: '#74452b' }, points: MUDDY },
+    { id: 'rainforest-mud', kind: 'track', tones: { worn: '#745a47' }, points: MUDDY },
   ],
   ground: (x, z) => RIVER_LEVEL + above(x, z),
   ring,
@@ -319,6 +322,8 @@ export const RAINFOREST = layLand({
   water: (x, z) => (RIVER.isNear(x, z, 62) ? RIVER_LEVEL : -Infinity),
   surface: () => null,
   color,
+  // Stained green and brown by all that grows over it and the damp that runs down it.
+  rock: new THREE.Color('#74724f'),
   nature,
   spans: [
     {
@@ -361,45 +366,64 @@ export const RAINFOREST = layLand({
 });
 
 // Its road is of the same red earth as its tracks, only paler, from the border on.
-RAINFOREST.ways[0].tones = { strip: '#a87a56', worn: '#955f3f' };
+RAINFOREST.ways[0].tones = { strip: '#a9937a', worn: '#937865' };
 
 function color(x, z, h, up, out) {
-  const bare = smoothstep(fractalNoise(x / 41 + 4.4, z / 41 + 9.1, 2, 7223), 0.55, 0.72);
-  const litter = smoothstep(fractalNoise(x / 19 + 7.7, z / 19 + 3.2, 2, 7229), 0.42, 0.66);
-  out
-    .copy(TONES.moss)
-    .lerp(TONES.fern, smoothstep(fractalNoise(x / 57, z / 57, 2, 7237), 0.4, 0.65))
-    .lerp(TONES.litter, litter * 0.7)
-    .lerp(TONES.red, bare * 0.22);
-  // The top of the hill is open and green.
-  const top = 1 - smoothstep(Math.hypot(x - HILL.x, z - HILL.z), 18, 40);
-  out.lerp(TONES.moss, top * 0.8);
-  // Red clay worn bare along the ways, darker down in the muddy hollow.
+  const litter = smoothstep(fractalNoise(x / 19 + 7.7, z / 19 + 3.2, 2, 7229), 0.36, 0.62);
+  const mossy = smoothstep(fractalNoise(x / 31 + 4.4, z / 31 + 9.1, 2, 7223), 0.44, 0.62);
+  // The way nearest by, and how far off it is: worn bare along its middle, and green at its edges, where the light comes in.
   let worn = 0;
+  let verge = 0;
   for (const [path, reach] of [
-    [LOOP, 5.4],
-    [MIDDLE_PATH, 5.2],
-    [CLIMB_PATH, 4.6],
-    [MUDDY_PATH, 6.6],
+    [LOOP, 5],
+    [MIDDLE_PATH, 4.8],
+    [CLIMB_PATH, 4.4],
+    [MUDDY_PATH, 6.2],
   ]) {
-    if (!path.isNear(x, z, reach)) continue;
+    if (!path.isNear(x, z, 14)) continue;
     const { distance } = path.nearest(x, z);
-    worn = Math.max(worn, 1 - smoothstep(distance + (bare - 0.5) * 2, 1.6, reach));
+    worn = Math.max(worn, 1 - smoothstep(distance + (mossy - 0.5) * 1.4, 1.8, reach));
+    verge = Math.max(verge, smoothstep(distance, 3, 6) * (1 - smoothstep(distance, 8, 14)));
   }
+  const green = Math.max(0.3, mossy, verge * 0.75);
+  out
+    .copy(TONES.earth)
+    .lerp(TONES.litter, litter * 0.7)
+    .lerp(
+      tone.copy(TONES.moss).lerp(TONES.fern, smoothstep(fractalNoise(x / 57, z / 57, 2, 7237), 0.4, 0.65)),
+      green * 0.8,
+    );
+  // The top of the hill is open and green, and so is the ground up the mountains.
+  const top = 1 - smoothstep(Math.hypot(x - HILL.x, z - HILL.z), 18, 40);
+  out.lerp(TONES.moss, Math.max(top * 0.8, smoothstep(h, FLOOR + 14, FLOOR + 40) * 0.7));
   // And trodden about the camp, from the loop to the tent.
   const trodden = Math.hypot(x - CAMP.x, z - CAMP.z);
-  worn = Math.max(worn, (1 - smoothstep(trodden + bare * 5 + litter * 3, 7, 17)) * 0.75);
-  tone.copy(TONES.clay).lerp(TONES.mud, 1 - smoothstep(Math.hypot(x - BOG.x, z - BOG.z), 16, 50));
-  out.lerp(tone, worn * 0.92);
+  worn = Math.max(worn, (1 - smoothstep(trodden + mossy * 4 + litter * 3, 7, 17)) * 0.75);
+  // Darker down in the muddy hollow, and paler in patches, where the sun gets at it.
+  tone
+    .copy(TONES.clay)
+    .lerp(TONES.dust, litter * 0.5)
+    .lerp(TONES.mud, 1 - smoothstep(Math.hypot(x - BOG.x, z - BOG.z), 16, 50));
+  out.lerp(tone, worn * 0.94);
   // Silt along the river, and the brown of its bed.
   const wet = h - RIVER_LEVEL;
   const silty = 1 - smoothstep(wet, 0.25, 1.1);
   out.lerp(TONES.sand, silty * 0.8).lerp(TONES.silt, 1 - smoothstep(wet, -0.7, 0.05));
-  return (1 - bare) * (1 - litter * 0.5) * (1 - worn) * (1 - silty);
+  return green * (1 - worn) * (1 - silty) * 0.8;
 }
 
 function nature(x, z) {
   const river = 1 - smoothstep(RIVER.nearest(x, z).distance, 8, 70);
   const falls = 1 - smoothstep(Math.hypot(x - FALLS.pool.x, z - FALLS.pool.z), 14, 120);
   return { woods: 0.8, high: 0, river: Math.max(river * 0.7, falls * 0.8), falls };
+}
+
+/**
+ * How far into the rainforest's own air a point is, from 0 at the gap its road comes in by to 1 under
+ * its trees: warm and damp, so that the trees behind one another fade away one by one. It is thinner
+ * up on the hill, `h` being how high the point lies, for the view over the trees.
+ */
+export function jungleAir(x, z, h) {
+  if (x > -1880 || !RAINFOREST.has(x, z)) return 0;
+  return smoothstep(-x, 1880, 2240) * (1 - 0.6 * smoothstep(h, FLOOR + 14, FLOOR + 32));
 }
