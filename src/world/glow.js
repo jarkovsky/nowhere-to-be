@@ -5,6 +5,7 @@
 // A lamp shines one way, and its glow is seen only from in front of it. The thicker the air, the
 // wider the glow spreads, and far off it is lost in the haze as everything else is.
 import * as THREE from 'three';
+import { addHearths, windowHearths } from './hearths.js';
 
 /**
  * What every glow shares: `air` is how thick the air is, which the atmosphere sets (the haze's
@@ -171,5 +172,11 @@ export function windowGlow(geometry) {
     facing: facing.toArray(),
     size: 1.2 + box.getSize(new THREE.Vector3()).length() * 1.3,
   }));
-  return glowPoints(spots, WINDOW_GLOW);
+  const points = glowPoints(spots, WINDOW_GLOW);
+  // And the light they throw on what is round the house.
+  addHearths(
+    points,
+    windowHearths(panes.map(({ facing, box }) => ({ at: box.getCenter(new THREE.Vector3()), facing }))),
+  );
+  return points;
 }

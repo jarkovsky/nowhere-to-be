@@ -241,6 +241,9 @@ const GROUND_DETAIL = /* glsl */ `
     // Under grass the ground is smooth, with only soft blotches; bare earth, gravel and rock have grain.
     float shade = ( blotch - 0.5 ) * 0.14 + ( grain - 0.5 ) * mix( 0.26, 0.05, grown ) * near;
     shade += ( grit - 0.5 ) * 0.14 * ( 1.0 - grown ) * ( 1.0 - smoothstep( 8.0, 34.0, away ) );
+    // The grass beyond where its blades are drawn stands in tufts, lit on top and dark between.
+    float tufts = smoothstep( 0.3, 0.7, texture2D( groundDetail, p / 37.0 ).a ) - 0.5;
+    shade += tufts * 0.17 * grown * smoothstep( 14.0, 60.0, away ) * ( 1.0 - 0.6 * smoothstep( 200.0, 700.0, away ) );
     // Bands in the rock where the ground is steep, roughly level like layers of stone.
     float steep = 1.0 - smoothstep( 0.6, 0.84, up );
     float band = texture2D( groundDetail, vec2( ( p.x - p.y ) / 47.0, vGround.y / 5.0 ) ).g;

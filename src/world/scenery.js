@@ -994,7 +994,7 @@ export function fruitTreeGeometry(fruit = 'apple', light = false) {
   ].map(([r, x, y, z, tall]) => ({ r, x, y, z, tall, plain: light }));
   const leaves = shape.count;
   // A lighter tree, for a whole orchard of them, has plainer lobes, fewer leaves and a third of the fruit.
-  addLeafyCrown(shape, random, lobes, middle, { count: light ? 110 : 220, size: light ? 0.72 : 0.6 });
+  addLeafyCrown(shape, random, lobes, middle, { count: light ? 110 : 380, size: light ? 0.72 : 0.44 });
   // Each fruit sits a little into the faces of the crown, wherever they are that way out.
   for (let n = 0; n < (light ? 6 : 17); n++) {
     const a = n * 2.39996 + 0.6;
@@ -1046,7 +1046,7 @@ function placed(item, sink = 0.2) {
 /** Pines are drawn in full this close to the camera, and as plain cones beyond. */
 const PINE_DETAIL = 150;
 /** Broadleaved trees and birches are drawn in full this close to the camera, with plainer clumps beyond it, and far beyond it with one. */
-const CROWN_DETAIL = 170;
+const CROWN_DETAIL = 105;
 
 /** The options scatter.add wants for a kind of tree, drawn in full within `near` metres of the camera, in its plainer shape far off and its plainest furthest off; the shapes are made once. */
 function inThreeShapes(shape, near = CROWN_DETAIL) {

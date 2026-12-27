@@ -11,6 +11,7 @@ import { createRandom, lerp } from '../../core/math.js';
 import { animalKit, createFlock } from '../animals.js';
 import { FOOTHILLS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
+import { lampHearths } from '../hearths.js';
 import { PartsBuilder, gableEnds, gableRoof, localFrame, vertexColorMaterial } from '../build.js';
 
 const { dam, level, crest } = FOOTHILLS;
@@ -568,7 +569,7 @@ export function buildFootDam(group, obstacles) {
   stone.name = 'dam';
   group.add(stone);
   const lampMaterial = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0 });
-  group.add(lamps.mesh({ material: lampMaterial, castShadow: false }));
+  group.add(lampHearths(lamps.mesh({ material: lampMaterial, castShadow: false })));
 
   // Two ducks on the open water, going round a slow oval well off the shore, drawn from the duck's
   // model (see animals.js), or built here if it can't be had.

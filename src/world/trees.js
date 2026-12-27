@@ -48,9 +48,9 @@ const BOUGH = {
 
 /** And the clumps of a broadleaved crown: pale on top, dark underneath. */
 const CLUMP = {
-  top: leaf([1.1, 1.08, 0.94]),
-  side: leaf([0.8, 0.82, 0.84]),
-  under: leaf([0.52, 0.57, 0.7]),
+  top: leaf([1.16, 1.13, 0.94]),
+  side: leaf([0.78, 0.79, 0.8]),
+  under: leaf([0.38, 0.41, 0.52]),
 };
 
 /**
@@ -659,14 +659,14 @@ const BROAD_BARK = '#a5977f';
 
 /** A broadleaved tree's crown: a big lobe, those round its foot, and those stacked up to its top. */
 const BROAD_CROWN = lobesOf([
-  [2.05, 0, 6.1, 0, 1.15],
-  [1.5, 1.35, 5.2, 0.5],
-  [1.45, -1.4, 5.0, -0.5],
-  [1.35, 0.1, 4.7, 1.45],
-  [1.35, -0.1, 5.4, -1.55],
-  [1.4, 0.85, 7.3, -0.55],
-  [1.35, -0.85, 7.2, 0.6],
-  [1.1, 0.1, 8.2, 0],
+  [1.6, 0, 6.1, 0, 1.3],
+  [1.4, 1.65, 5.3, 0.6, 0.85],
+  [1.35, -1.7, 5.0, -0.6, 0.85],
+  [1.25, 0.1, 4.8, 1.75, 0.85],
+  [1.25, -0.1, 5.7, -1.8, 0.85],
+  [1.3, 1.05, 7.2, -0.75, 0.9],
+  [1.25, -1.05, 7.0, 0.85, 0.9],
+  [1.15, 0.1, 8.3, 0, 0.95],
 ]);
 /** And as it is drawn far off, and furthest off. */
 const BROAD_FAR = lobesOf(
@@ -714,7 +714,12 @@ export function broadleafGeometry(distance = 'near') {
     [0.4, 4.7, -1.35],
   ])
     addBough(shape, [0, 2.4, 0], [x, y, z], 0.14, bark(BROAD_BARK, 0.85));
-  return addLeafyCrown(shape, random, BROAD_CROWN, middle, { count: 430, size: 0.86 }).geometry(true);
+  return addLeafyCrown(shape, random, BROAD_CROWN, middle, {
+    count: 620,
+    size: 0.66,
+    skirt: -0.85,
+    loose: 1.5,
+  }).geometry(true);
 }
 
 /** A young tree's crown, about one across from its middle: a few leafy lobes. */
@@ -810,7 +815,12 @@ export function birchGeometry(distance = 'near') {
     ];
     shape.triangle(left, top, right).triangle(left, right, back).triangle(right, top, back).triangle(top, left, back);
   }
-  return addLeafyCrown(shape, random, BIRCH_CROWN, middle, { count: 270, size: 0.68 }).geometry(true);
+  return addLeafyCrown(shape, random, BIRCH_CROWN, middle, {
+    count: 390,
+    size: 0.53,
+    skirt: -0.7,
+    loose: 1.5,
+  }).geometry(true);
 }
 
 /** Something small and round hanging in a tree, of eight faces: a fruit `r` across at [x, y, z], `tall` times as high, in its own colour. */
@@ -828,7 +838,7 @@ export function addFruit(shape, [x, y, z], r, color, tall = 1) {
 export function bushGeometry() {
   const shape = new Shape();
   const random = createRandom(97);
-  return addLeafyCrown(shape, random, BUSH, [0, 0.1, 0], { count: 130, size: 0.46, skirt: -0.3, loose: 1.3 }).geometry(
+  return addLeafyCrown(shape, random, BUSH, [0, 0.1, 0], { count: 170, size: 0.37, skirt: -0.3, loose: 1.6 }).geometry(
     true,
   );
 }

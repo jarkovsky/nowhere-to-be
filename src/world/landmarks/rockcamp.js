@@ -12,6 +12,7 @@ import { runToEnd } from '../../core/slices.js';
 import { PartsBuilder, createSmoke } from '../build.js';
 import { ROCKCAMP, ROCKTOWN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
+import { addHearths } from '../hearths.js';
 import { addTent } from './camp.js';
 import { createRig, pose } from './rig.js';
 
@@ -538,6 +539,7 @@ export function* rockCampSlices(group, obstacles) {
   glow.position.set(fx, fy + 0.1, fz);
   glow.visible = false;
   group.add(glow);
+  addHearths(group, [{ at: [fx, fy + 1.3, fz], bright: 1 }]);
   yield 'glow';
 
   // Smoke: a thin thread while the fire is low, and a thicker column when it is fed.

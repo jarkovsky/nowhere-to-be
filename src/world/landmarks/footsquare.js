@@ -14,6 +14,7 @@ import { createChickens } from '../chickens.js';
 import { FOOTHILLS, FOOT_TOWN } from '../layout.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
 import { terrainHeight } from '../terrain.js';
+import { lampHearths } from '../hearths.js';
 import { roofOverBox } from '../roofs.js';
 import { framer } from './frame.js';
 import { createGlowMaterial, STONE, WOOD, DARK_WOOD } from './footkit.js';
@@ -382,7 +383,7 @@ export function* footSquareSlices(group, obstacles) {
       }),
     }),
   );
-  const glowMesh = glow.mesh({ material: lit, castShadow: false });
+  const glowMesh = lampHearths(glow.mesh({ material: lit, castShadow: false }));
   group.add(glowMesh);
   yield 'meshes';
 

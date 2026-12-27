@@ -1,5 +1,5 @@
 // Boulders: blocks of stone with rounded edges, a flat top and a few flat faces where they have
-// split, each shaded smoothly, with a crisp edge where two of them meet. They are warm grey, paler
+// split, shaded smoothly, with an edge only where two of them meet sharply. They are warm grey, paler
 // on top and darker towards the ground, with grass and moss on their tops. Each is a sphere pushed
 // out towards a box, cut flat here and there and lumped a little, so it reads as stone from far off.
 import * as THREE from 'three';
@@ -8,7 +8,7 @@ import { createRandom, smoothstep, valueNoise } from '../core/math.js';
 import { flatMaterial } from './build.js';
 import { wetsWithGround } from './detail.js';
 
-const STONE = ['#a3a09a', '#9b9892', '#a9a69f', '#979490'];
+const STONE = ['#b1a898', '#a89f90', '#b7ae9e', '#a39b8e'];
 /** What grows on the tops: grass gone gold, and moss. */
 const MOSS = [new THREE.Color('#a08c4e'), new THREE.Color('#87864c')];
 /** In the winter, the snow lying on their tops and the cold shade on their sides. */
@@ -63,7 +63,7 @@ const [TOP, DOME] = [0.84, 0.1];
 /** How far under its middle a boulder is cut off flat. */
 const FOOT = -0.32;
 /** Faces of a boulder that meet at more than this many degrees have a crisp edge between them; under snow the edges are softer. */
-const [EDGE, SNOWY_EDGE] = [24, 50];
+const [EDGE, SNOWY_EDGE] = [44, 50];
 
 /**
  * A boulder roughly 2 m across, flat underneath and on top, with vertex colours and smooth normals.

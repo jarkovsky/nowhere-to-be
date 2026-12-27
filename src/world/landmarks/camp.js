@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CAMP, CABIN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
+import { addHearths } from '../hearths.js';
 import { PartsBuilder, localFrame as frame, prism, createSmoke } from '../build.js';
 import { framer } from './frame.js';
 import {
@@ -141,6 +142,7 @@ export function addCampfire(scene, parts, x, z) {
   glow.rotation.x = -Math.PI / 2;
   glow.position.set(x, y + 0.08, z);
   scene.add(glow);
+  addHearths(scene, [{ at: [x, y + 1.3, z], bright: 1 }]);
 
   const sparks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), coreMaterial, 10);
   // Everywhere the sparks rise to, so they aren't drawn while the fire is out of view.

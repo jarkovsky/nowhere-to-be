@@ -8,6 +8,7 @@ import { runToEnd } from '../../core/slices.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../../core/math.js';
 import { BEACH, NEWTOWN, ROAD_HALF_WIDTH } from '../layout.js';
+import { lampHearths } from '../hearths.js';
 import { youngCrownGeometry } from '../trees.js';
 import { PartsBuilder } from '../build.js';
 import { ASPHALT, NEWTOWN_ROAD_SPLIT, newtownRoadGeometry, ribbonGeometry, ribbonMesh, unverged } from '../scenery.js';
@@ -240,7 +241,7 @@ export function* newtownStreetSlices(group, obstacles) {
     line(x, hospital.visitors.z0 - 0.4, x, hospital.visitors.z1);
   group.add(parts.mesh());
   const lamps = createGlowMaterial();
-  group.add(glow.mesh({ material: lamps, castShadow: false }));
+  group.add(lampHearths(glow.mesh({ material: lamps, castShadow: false })));
   for (const o of placed) obstacles.push(o);
   yield 'lamps';
   return {
