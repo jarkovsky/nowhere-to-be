@@ -3,7 +3,8 @@
 // spinning in it.
 import * as THREE from 'three';
 import { createRandom, valueNoise } from '../core/math.js';
-import { ROAD, ROAD_HALF_WIDTH, SURFACES, TRACKS, surfaceAt } from './layout.js';
+import { SURFACES, surfaceAt } from './layout.js';
+import { groveRing } from './placing.js';
 import { PartsBuilder } from './build.js';
 import { groundMaterial } from './detail.js';
 import { createPuddles } from './puddles.js';
@@ -315,26 +316,8 @@ export function createSurfaces(scene, sound, { cropAt = () => false, groundAt = 
     leaves.setColorAt(i, leafColor.set(['#cd8c3c', '#a64d32', '#e2b85b'][i % 3]));
   }
   scene.add(leaves);
-  // Copper-coloured trees ring the grove, but never stand on the trail or a track.
-  const trees = new PartsBuilder();
-  const obstacles = [];
-  for (let i = 0, placed = 0; i < 16 && placed < 8; i++) {
-    const angle = (i / 16) * Math.PI * 2 + 0.3;
-    const x = grove.x + Math.cos(angle) * (grove.rx + 3);
-    const z = grove.z + Math.sin(angle) * (grove.rz + 3);
-    if (ROAD.nearest(x, z).distance < ROAD_HALF_WIDTH + 7) continue;
-    if (TRACKS.some(track => track.path.nearest(x, z).distance < 6)) continue;
-    const y = terrainHeight(x, z);
-    trees.add(new THREE.CylinderGeometry(0.3, 0.5, 5, 6), '#7e6a50', { x, y: y + 2.3, z });
-    trees.add(new THREE.IcosahedronGeometry(3.6 + random(), 1), ['#bb773d', '#c99a50', '#a66135'][placed % 3], {
-      x,
-      y: y + 6,
-      z,
-    });
-    obstacles.push({ x, z, radius: 0.5 });
-    placed++;
-  }
-  scene.add(trees.mesh({ receiveShadow: false }));
+  // Copper-coloured trees ring the grove (see groveRing), drawn with the valley's others (see scenery.js).
+  const obstacles = groveRing().map(({ x, z }) => ({ x, z, radius: 0.5 }));
 
   // Mud across the side tracks, with the same grain as the ground around it. When the ground is wet it spreads.
   const mudMaterial = groundMaterial({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });

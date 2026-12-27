@@ -717,6 +717,39 @@ export function broadleafGeometry(distance = 'near') {
   return addLeafyCrown(shape, random, BROAD_CROWN, middle, { count: 430, size: 0.86 }).geometry(true);
 }
 
+/** A young tree's crown, about one across from its middle: a few leafy lobes. */
+const YOUNG_CROWN = lobesOf([
+  [0.72, 0, -0.05, 0, 1.15],
+  [0.5, 0.42, -0.3, 0.2],
+  [0.5, -0.38, -0.25, -0.3],
+  [0.48, 0.05, 0.62, 0.05, 1.2],
+]);
+const youngCrowns = new Map();
+
+/**
+ * The crown of a young tree planted in a street or a garden, its middle at the origin and painted
+ * `color` throughout, to be added to other parts with its own colours (see PartsBuilder.add).
+ */
+export function youngCrownGeometry(color) {
+  if (!youngCrowns.has(color)) {
+    const shape = new Shape();
+    addLeafyCrown(shape, createRandom(31), YOUNG_CROWN, [0, 0, 0], { count: 90, size: 0.5 });
+    // Its tufts are seen from behind too where they stand out of it.
+    const tufts = shape.triangles.slice(YOUNG_CROWN.length * BALL.faces.length);
+    for (let t = 0; t < tufts.length; t += 3) shape.triangle(tufts[t], tufts[t + 2], tufts[t + 1]);
+    const geometry = shape.geometry();
+    const { r, g, b } = new THREE.Color(color);
+    const { array } = geometry.attributes.color;
+    for (let i = 0; i < array.length; i += 3) {
+      array[i] *= r;
+      array[i + 1] *= g;
+      array[i + 2] *= b;
+    }
+    youngCrowns.set(color, geometry);
+  }
+  return youngCrowns.get(color);
+}
+
 /** A birch's crown: slim, of small lobes one above another. */
 const BIRCH_CROWN = lobesOf([
   [1.25, 0, 5.3, 0, 1.55],

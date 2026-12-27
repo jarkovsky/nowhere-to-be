@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FAR, haze, lostInHaze, tooSmall } from '../src/world/sight.js';
+import { CLEAR_AIR, HAZE_FAR, HAZE_NEAR, HAZE_THICK } from '../src/world/sky.js';
 
 /** A sphere `radius` round, `depth` metres straight ahead of an eye at (0, `eye`, 0) looking north, its middle `y` up. */
 const ahead = (depth, y = 5, radius = 10, eye = 40) => {
@@ -9,18 +10,21 @@ const ahead = (depth, y = 5, radius = 10, eye = 40) => {
   return { center: { x: 0, y, z: -(depth + radius) }, radius };
 };
 
+/** How thick the haze is in steady rain. */
+const RAINY = CLEAR_AIR + 0.0035;
+
 /** The share of something's own colour that shows through the haze, as the shader in sky.js has it. */
 function shows(depth, eye, top, density) {
   const height = Math.min(1, Math.max(0, ((eye + top) / 2 + 5) / 135));
   const thickness = density * (1.6 - height * height * (3 - 2 * height));
-  const steady = Math.min(1, Math.max(0, (density - 0.0012) / 0.002));
+  const steady = Math.min(1, Math.max(0, (density - HAZE_THICK[0]) / (HAZE_THICK[1] - HAZE_THICK[0])));
   const clear = 1 - steady * steady * (3 - 2 * steady);
-  return Math.exp(-thickness * depth * (1 + clear * (depth * 0.001 - 0.65)));
+  return Math.exp(-thickness * depth * (1 + clear * ((depth * HAZE_FAR) / 1000 - HAZE_NEAR)));
 }
 
 test('only what the haze all but hides is left out of the picture', () => {
   // A clear day: the valley's own haze.
-  haze.density = 0.0011;
+  haze.density = CLEAR_AIR;
   for (let depth = 100; depth < FAR + 500; depth += 50) {
     for (const [eye, y] of [
       [40, 5],
@@ -41,13 +45,13 @@ test('only what the haze all but hides is left out of the picture', () => {
   // Up high, where the haze is thinnest, nothing within the far edge of the picture is lost.
   assert.ok(!lostInHaze(ahead(FAR - 100, 120, 30, 220)));
   // In the rain much less is seen, and so much less is drawn.
-  haze.density = 0.0046;
+  haze.density = RAINY;
   assert.ok(lostInHaze(ahead(700)));
   assert.ok(!lostInHaze(ahead(300)));
 });
 
 test('nothing standing against the sky above the haze is lost, however deep in the haze', () => {
-  haze.density = 0.0046;
+  haze.density = RAINY;
   // A ridge rising above the camera, and a house on a hill just above it, far off in the rain.
   assert.ok(!lostInHaze(ahead(1200, 150, 100, 20)));
   assert.ok(!lostInHaze(ahead(1200, 60, 10, 40)));
@@ -56,7 +60,7 @@ test('nothing standing against the sky above the haze is lost, however deep in t
 });
 
 test('nothing beside or behind the camera, or around it, is ever lost, nor anything before the haze is known', () => {
-  haze.density = 0.0046;
+  haze.density = RAINY;
   assert.ok(!lostInHaze(ahead(-200)), 'behind');
   assert.ok(!lostInHaze(ahead(-5, 20, 4000)), 'all around');
   haze.eye = { x: 0, y: 20, z: 0 };
@@ -67,7 +71,7 @@ test('nothing beside or behind the camera, or around it, is ever lost, nor anyth
 });
 
 test('only what is smaller than a dot of the picture, or than two faded by the haze, is too small to be made out', () => {
-  haze.density = 0.0011;
+  haze.density = CLEAR_AIR;
   // The camera's own lens, and the dots of half the height of a sharp screen.
   haze.lens = 1 / Math.tan((25 * Math.PI) / 180);
   const dots = (radius, depth) => ((haze.lens * radius) / (depth + radius)) * 768;
@@ -91,7 +95,7 @@ test('only what is smaller than a dot of the picture, or than two faded by the h
 
 test('what the haze hides has taken the colour of the sky behind it, so nothing shows as it is dropped', async () => {
   const THREE = await import('three');
-  const { HAZE_FAR, HAZE_NEAR, skyRise } = await import('../src/world/sky.js');
+  const { skyRise } = await import('../src/world/sky.js');
   // The shader thickens the haze by the numbers sight.js reads.
   const fog = THREE.ShaderChunk.fog_fragment;
   assert.ok(fog.includes(`vFogDepth * ${(HAZE_FAR / 1000).toFixed(5)} - ${HAZE_NEAR.toFixed(2)}`));

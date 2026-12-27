@@ -84,7 +84,7 @@ test('snow lies on the highest summits only', () => {
 
 test('the ranges are left out in rain and snow, and cost nothing then', () => {
   const density = haze.density;
-  haze.density = 0.0011;
+  haze.density = 0.0015;
   ranges.update();
   assert.equal(ranges.mesh.visible, true);
   haze.density = 0.0018;

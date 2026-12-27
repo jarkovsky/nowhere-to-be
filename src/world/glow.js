@@ -10,7 +10,7 @@ import * as THREE from 'three';
  * What every glow shares: `air` is how thick the air is, which the atmosphere sets (the haze's
  * density), and `height` how many dots high the picture being drawn is, which sizes the points.
  */
-export const GLOW = { air: { value: 0.0011 }, height: { value: 800 } };
+export const GLOW = { air: { value: 0.0015 }, height: { value: 800 } };
 
 /** The widest a glow is drawn, in dots: a point much larger is costly, and some devices draw none larger. */
 const WIDEST = 256;
@@ -38,7 +38,7 @@ const vertexShader = /* glsl */ `
     // A point is dropped whole as its middle leaves the picture, so it fades out before it gets there.
     vec2 across = abs( gl_Position.xy ) / max( gl_Position.w, 0.0001 );
     float inside = 1.0 - smoothstep( 0.86, 1.0, max( across.x, across.y ) );
-    float thick = clamp( ( air - 0.0011 ) / 0.0035, 0.0, 1.0 );
+    float thick = clamp( ( air - 0.0026 ) / 0.0024, 0.0, 1.0 );
     vShown = lit * faced * inside * exp( - air * away * 1.3 );
     gl_PointSize = min( size * ( 1.0 + 0.8 * thick ) * projectionMatrix[ 1 ][ 1 ] * height * 0.5 / away, ${WIDEST}.0 );
   }

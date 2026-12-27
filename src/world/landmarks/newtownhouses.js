@@ -11,6 +11,7 @@ import { runToEnd } from '../../core/slices.js';
 import { createRandom } from '../../core/math.js';
 import { animalKit, createFlock } from '../animals.js';
 import { NEWTOWN } from '../layout.js';
+import { youngCrownGeometry } from '../trees.js';
 import { PartsBuilder, gableEnds, gableRoof, hipRoof, profile, vertexColorMaterial } from '../build.js';
 import { framer } from './frame.js';
 import { createGlowMaterial, createSmokes, glowParts } from './footkit.js';
@@ -414,7 +415,15 @@ function flats(plot, parts, glow, random) {
   ]) {
     const p = kit.at(x, 0, z);
     parts.add(new THREE.CylinderGeometry(0.08, 0.1, 2.6, 5), '#6e5642', { x: p.x, y: LEVEL + 1.3, z: p.z });
-    parts.add(new THREE.IcosahedronGeometry(1.3, 0), '#7d9a45', { x: p.x, y: LEVEL + 3.2, z: p.z, sy: 1.2 });
+    parts.add(youngCrownGeometry('#7d9a45'), null, {
+      x: p.x,
+      y: LEVEL + 3.2,
+      z: p.z,
+      sx: 1.5,
+      sy: 1.6,
+      sz: 1.5,
+      ry: x + z,
+    });
   }
   // A hedge along the front behind a low wall.
   for (const [a, b] of [

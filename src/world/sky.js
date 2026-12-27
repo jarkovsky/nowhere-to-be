@@ -55,8 +55,11 @@ export const HAZE = {
  * fill the air, so they keep to plain fog. What is lost in the haze is worked out from the same
  * (see sight.js).
  */
-export const HAZE_NEAR = 0.65;
-export const HAZE_FAR = 1;
+export const HAZE_NEAR = 0.5;
+export const HAZE_FAR = 0.6;
+/** How thick the fog is in clear air; and from where to where, as rain or snow fills it, it turns to plain fog. */
+export const CLEAR_AIR = 0.0015;
+export const HAZE_THICK = [0.0026, 0.0046];
 
 /**
  * How far up the sky is still the haze's own colour: `skyRise` is how much of the colour overhead
@@ -163,7 +166,7 @@ THREE.ShaderChunk.fog_fragment = /* glsl */ `
       // blizzards already fill the air, so they keep to plain haze.
       float hazeHeight = cameraPosition.y + vFogOffset.y * 0.5;
       float hazeDensity = fogDensity * mix( 1.6, 0.6, smoothstep( - 5.0, 130.0, hazeHeight ) );
-      float hazeClear = 1.0 - smoothstep( 0.0012, 0.0032, fogDensity );
+      float hazeClear = 1.0 - smoothstep( ${HAZE_THICK.map(d => d.toFixed(4)).join(', ')}, fogDensity );
       float hazeReach = vFogDepth * ( 1.0 + hazeClear * ( vFogDepth * ${(HAZE_FAR / 1000).toFixed(5)} - ${HAZE_NEAR.toFixed(2)} ) );
       float fogFactor = 1.0 - exp( - hazeDensity * hazeReach );
       // The morning mist, lying below the height in hazeMist.y and thinning out over the metres above it:

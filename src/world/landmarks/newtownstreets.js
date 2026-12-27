@@ -8,6 +8,7 @@ import { runToEnd } from '../../core/slices.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../../core/math.js';
 import { BEACH, NEWTOWN, ROAD_HALF_WIDTH } from '../layout.js';
+import { youngCrownGeometry } from '../trees.js';
 import { PartsBuilder } from '../build.js';
 import { ASPHALT, NEWTOWN_ROAD_SPLIT, newtownRoadGeometry, ribbonGeometry, ribbonMesh, unverged } from '../scenery.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
@@ -71,11 +72,14 @@ function sapling(parts, x, z, random, leaves) {
   const y = LEVEL;
   const height = 3.6 + random() * 0.8;
   parts.add(new THREE.CylinderGeometry(0.06, 0.08, height - 1, 5), '#6e5642', { x, y: y + (height - 1) / 2, z });
-  parts.add(new THREE.IcosahedronGeometry(0.95 + random() * 0.25, 0), leaves, {
+  const size = 1.1 + random() * 0.3;
+  parts.add(youngCrownGeometry(leaves), null, {
     x,
     y: y + height - 0.6,
     z,
-    sy: 1.25,
+    sx: size,
+    sy: size * 1.1,
+    sz: size,
     ry: random() * 3,
   });
   for (let k = 0; k < 3; k++) {

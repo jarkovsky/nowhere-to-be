@@ -8,6 +8,7 @@ import {
   inDiscovery,
   LAKE,
   ROAD,
+  ROAD_HALF_WIDTH,
   CREEK,
   BROOK,
   SPRING,
@@ -43,6 +44,7 @@ import {
   VALLEY_RADIUS,
   HABITATS,
   SURFACES,
+  TRACKS,
   GLADES,
   STRANDED,
   STRANDED_SPOTS,
@@ -51,6 +53,7 @@ import {
   ROCK_FIN,
   FJORD_VILLAGE,
   FARMS,
+  HAYMAKING,
   VILLAGE,
   PONDS,
   DESERT,
@@ -163,6 +166,33 @@ export function isClearGround(x, z, { road = 9 } = {}) {
   if (BROOK.isNear(x, z, 7) || Math.hypot(x - SPRING.x, z - SPRING.z) < SPRING.radius + 6) return false;
   if (OXBOW.path.isNear(x, z, 14)) return false;
   return !nearPlacedRiver(x, z, 11) && !inFjord(x, z, 3);
+}
+
+const [HAY_NEAR, HAY_FAR] = [20, 150].map(x => HAYMAKING.local(x, 8));
+
+/**
+ * True on the ground the haymaking works over, from the stack by the barn to the far side of its
+ * field.
+ */
+export function inHayfield(x, z) {
+  const [dx, dz] = [HAY_FAR.x - HAY_NEAR.x, HAY_FAR.z - HAY_NEAR.z];
+  const along = Math.min(1, Math.max(0, ((x - HAY_NEAR.x) * dx + (z - HAY_NEAR.z) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - HAY_NEAR.x - along * dx, z - HAY_NEAR.z - along * dz) < 34;
+}
+
+/** The copper-coloured trees that ring the patch of fallen leaves, never on the road or a track. */
+export function groveRing() {
+  const grove = SURFACES.find(patch => patch.id === 'leaves');
+  const found = [];
+  for (let i = 0; i < 16 && found.length < 8; i++) {
+    const angle = (i / 16) * Math.PI * 2 + 0.3;
+    const x = grove.x + Math.cos(angle) * (grove.rx + 3);
+    const z = grove.z + Math.sin(angle) * (grove.rz + 3);
+    if (ROAD.nearest(x, z).distance < ROAD_HALF_WIDTH + 7) continue;
+    if (TRACKS.some(track => track.path.nearest(x, z).distance < 6)) continue;
+    found.push({ x, z, scale: 1.25 + (found.length % 3) * 0.1, rotation: angle * 3 });
+  }
+  return found;
 }
 
 /** Rise over run of the land at a point, as it was before the desert and the lakeland (see placementHeight). */
