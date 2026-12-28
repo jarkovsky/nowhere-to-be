@@ -104,6 +104,11 @@ const MANNERS = {
   rabbit: { bound: 0.55, tuck: 0.45 },
   pig: { tuck: 0.4 },
   bear: { step: 0.13 },
+  polarbear: { step: 0.13 },
+  arcticfox: { tail: { swish: 0.1, fly: 0.25 } },
+  snowleopard: { tail: { swish: 0.16, fly: 0.12 } },
+  boar: { tail: { swish: 0.5, fly: 0.9 } },
+  camel: { tail: { swish: 0.35, fly: 0.3 } },
 };
 
 const matrix = new THREE.Matrix4();
@@ -119,10 +124,10 @@ function shapeId(geometry) {
 }
 
 /** Which joint a node of a model moves with: itself, or the nearest above it that is one. */
-function jointOf(node, moving) {
+function jointOf(node, moving, spare) {
   for (let at = node; at; at = at.parent) {
     const name = at.name.replace(/\.coat$/, '');
-    if (name === 'body' || name === 'head' || name.startsWith('leg.')) return name;
+    if (name === 'body' || name === 'head' || name.startsWith('leg.') || spare.includes(name)) return name;
     if (name === 'tail' && moving.tail) return name;
     if (name.startsWith('wing.') && moving.wings) return name;
   }
@@ -226,10 +231,11 @@ const kits = new Map();
 
 /**
  * The animal modelled in models/`name`.glb as the game draws it, or null if there is no such
- * model. `without` leaves nodes of the model out by name (a hind is a deer without 'antlers').
+ * model. `without` leaves nodes of the model out by name (a hind is a deer without 'antlers'), and
+ * `spare` names those that some of a flock have and others `hide` (see pose): its calves' antlers.
  *
  *   kit.parts    each part that moves as one: its `shape`, and the `joints` it is drawn at
- *                ({ kind: 'body' | 'head' | 'leg' | 'tail' | 'wing', index })
+ *                ({ kind: 'body' | 'head' | 'leg' | 'tail' | 'wing' | 'spare', index })
  *   kit.joints   every joint of every part, in the order a flock keeps them: a leg that bends is
  *                followed by its 'shank', which is what is below its knee
  *   kit.legs     each leg's hip, { a, h, b }: how far forward, how high and how far to the right
@@ -240,8 +246,8 @@ const kits = new Map();
  *   kit.span     the ground it takes up, { fore, hind, side }: how far it reaches ahead of its
  *                middle and behind it, and half its width
  */
-export function animalKit(name, { without = [] } = {}) {
-  const key = `${name}|${without.join()}`;
+export function animalKit(name, { without = [], spare = [] } = {}) {
+  const key = `${name}|${without.join()}|${spare.join()}`;
   if (kits.has(key)) return kits.get(key);
   const source = model(name);
   let kit = null;
@@ -252,7 +258,7 @@ export function animalKit(name, { without = [] } = {}) {
     let height = 0;
     for (const node of source.parts) {
       if (without.some(left => node.name === left || node.name.startsWith(`${left}.`))) continue;
-      const joint = jointOf(node, moving);
+      const joint = jointOf(node, moving, spare);
       if (!groups.has(joint)) groups.set(joint, []);
       groups.get(joint).push(node);
       height = Math.max(height, node.geometry.boundingBox.max.y + node.modelPosition.y);
@@ -287,6 +293,8 @@ export function animalKit(name, { without = [] } = {}) {
     add('tail', 'tail', 0);
     const wingNames = [...groups.keys()].filter(joint => joint.startsWith('wing.')).sort();
     wingNames.forEach((joint, index) => add(joint, 'wing', index));
+    const spares = spare.filter(joint => groups.has(joint));
+    spares.forEach((joint, index) => add(joint, 'spare', index));
 
     // Beasts on four legs bend them. A bird's are too thin to show it, and one that hops goes with them folded.
     if (fore.length && hind.length && !manner.bound) {
@@ -315,6 +323,8 @@ export function animalKit(name, { without = [] } = {}) {
       neck: groups.has('head') ? placed('head') : null,
       tail: groups.has('tail') ? { ...placed('tail'), ...manner.tail } : null,
       wings: wingNames.map(joint => placed(joint)),
+      // What each spare part is called, and whether it goes with the head or with the body.
+      spares: spares.map(name => ({ name, on: jointOf(source.node(name).parent, moving, []) })),
       far: source.far.length ? joined(source.far, new THREE.Vector3()) : null,
       height,
       reach: mean(legs, leg => leg.h),
@@ -632,7 +642,10 @@ const posed = {
   leg: [0, 1, 2, 3].map(() => new THREE.Matrix4()),
   shank: [0, 1, 2, 3].map(() => new THREE.Matrix4()),
   wing: [0, 1].map(() => new THREE.Matrix4()),
+  spare: [0, 1, 2].map(() => new THREE.Matrix4()),
 };
+/** Where a part goes that is not to be seen: all of it in one point. */
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 const local = new THREE.Matrix4();
 const euler = new THREE.Euler();
 const hipAhead = [0, 0, 0, 0];
@@ -670,6 +683,8 @@ function turned(target, heading, pitch, scale, x, y, z) {
  *   legs            how far each leg is swung forward, in radians, when its feet are off the ground
  *   wings           how far its wings are opened, in radians
  *   wag             how far its tail is swung to the side, on top of its own swishing
+ *   hide            the names of the kit's spare parts that this one goes without
+ *   ground          the height of what it stands on at (x, z), where that is not the land's own ground
  *
  * `far` leaves out the legs and the ground under each foot, for one too far off to tell.
  */
@@ -846,6 +861,7 @@ function pose(kit, stance, at, dt, random, far = false, ground = terrainHeight) 
     local.makeRotationX(wing.b < 0 ? (at.wings ?? 0) : -(at.wings ?? 0));
     posed.wing[i].copy(posed.body).multiply(local.setPosition(wing.a, wing.h, wing.b));
   }
+  kit.spares.forEach(({ name, on }, i) => posed.spare[i].copy(at.hide?.includes(name) ? NOWHERE : posed[on]));
 }
 
 /**
@@ -981,7 +997,7 @@ export function createFlock(scene, kit, count, { seed = 1, shadows = true } = {}
       const away = Math.hypot(at.x - eye.x, at.z - eye.z);
       // A little further out to turn simple than to turn back, so one at the edge doesn't flicker.
       stance.far = Boolean(far) && away > farAt(scale) * (stance.far ? 0.95 : 1.05);
-      pose(kit, stance, at, dt, random, stance.far);
+      pose(kit, stance, at, dt, random, stance.far, at.ground);
       const coat = at.coat ?? WHITE;
       if (stance.far) posed.body.toArray(far.mesh.instanceMatrix.array, put(far, i, coat) * 16);
       else {
@@ -1056,6 +1072,7 @@ export function standingShape(kit, { coat = WHITE, ...at } = {}) {
   const shapes = [];
   for (const part of kit.parts) {
     for (const joint of part.joints) {
+      if (joint.kind === 'spare' && at.hide?.includes(kit.spares[joint.index].name)) continue;
       const shape = part.shape.clone();
       if (part.shape.userData.below) bend(shape, posed.leg[joint.index], posed.shank[joint.index]);
       else shape.applyMatrix4(partOf(joint));

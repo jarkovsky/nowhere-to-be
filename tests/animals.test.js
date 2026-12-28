@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import './dom.js';
 import { animalKit, createFlock, standingShape } from '../src/world/animals.js';
-import { HERDS } from '../src/world/layout.js';
+import { wholeModel } from '../src/world/critterparts.js';
+import { createGorgeCritters } from '../src/world/gorgecritters.js';
+import { GORGE, HERDS } from '../src/world/layout.js';
 import { terrainHeight } from '../src/world/terrain.js';
-import { KINDS, createHerds } from '../src/world/herds.js';
+import { KINDS, createHerds, modelledHerd } from '../src/world/herds.js';
 import { createWildlife } from '../src/world/wildlife.js';
 
 const BEASTS = ['sheep', 'cow', 'deer', 'fox', 'horse', 'rabbit', 'goat', 'pig', 'wolf', 'dog'];
-// The big ones of the north, which are few and may be made of more.
-const NORTHERN = ['caribou', 'moose', 'bear', 'lynx'];
+// The big ones and the spotted one, which are few and may be made of more.
+const GREAT = ['caribou', 'moose', 'bear', 'lynx', 'polarbear', 'camel', 'snowleopard'];
+const WILD = ['boar', 'mouflon', 'ibex', 'chamois', 'arcticfox'];
 const BIRDS = ['hen', 'rooster', 'duck', 'goose'];
 const GRAVITY = 9.81;
 
@@ -53,8 +56,8 @@ const slopeAt = (x, z) =>
       2,
   );
 
-test('each of the eighteen animals is a body, a head and legs that turn at the hip, standing on its feet and facing +X', () => {
-  for (const kind of [...BEASTS, ...NORTHERN, ...BIRDS]) {
+test('each of the animals is a body, a head and legs that turn at the hip, standing on its feet and facing +X', () => {
+  for (const kind of [...BEASTS, ...WILD, ...GREAT, ...BIRDS]) {
     const kit = animalKit(kind);
     assert.ok(kit, kind);
     assert.equal(kit.legs.length, BIRDS.includes(kind) ? 2 : 4, `${kind}'s legs`);
@@ -74,7 +77,7 @@ test('each of the eighteen animals is a body, a head and legs that turn at the h
       `${kind} stands ${standing.boundingBox.min.y} off the ground`,
     );
     assert.ok(
-      standing.attributes.position.count / 3 <= (NORTHERN.includes(kind) ? 1600 : 1200),
+      standing.attributes.position.count / 3 <= (GREAT.includes(kind) ? 1600 : 1200),
       `${kind} is ${standing.attributes.position.count / 3} triangles`,
     );
   }
@@ -97,11 +100,41 @@ test('a flock is two meshes however many animals it has: the animals near by, an
   // Every herd of a kind there is a model of is such a flock.
   const world = new THREE.Scene();
   createHerds(world);
-  const modelled = HERDS.filter(herd => ['horse', 'pony', 'goat', 'pig', 'sheep', 'deer', 'hind'].includes(herd.kind));
-  assert.ok(modelled.length >= 10, `${modelled.length} herds`);
   let meshes = 0;
   world.traverse(mesh => mesh.isInstancedMesh && mesh.userData.joints && meshes++);
-  assert.equal(meshes, modelled.length);
+  assert.equal(meshes, HERDS.length);
+  assert.equal(world.children.length, HERDS.length * 2);
+});
+
+test('the young of a herd are drawn with the grown ones, without what only those have', () => {
+  const { flock, drawn, kit } = modelledHerd(new THREE.Scene(), 'moose', { count: 2, young: 1, seed: 3 });
+  assert.deepEqual(
+    kit.spares.map(({ name, on }) => [name, on]),
+    [['antlers', 'head']],
+  );
+  flock.begin({ x: 0, z: 0 });
+  drawn.forEach((one, i) => flock.place(i, Object.assign(one, { x: i * 6 }), 1 / 60));
+  flock.end();
+  const [near] = flock.meshes;
+  assert.equal(near.count, 2);
+  const { data, width } = near.userData.joints.image;
+  const place = (i, kind) => {
+    const from = i * width * 4 + kit.joints.findIndex(joint => joint.kind === kind) * 16;
+    return [...data.slice(from, from + 12)];
+  };
+  assert.ok(
+    place(0, 'spare').every(part => part === 0),
+    'the calf has no antlers',
+  );
+  assert.deepEqual(place(1, 'spare'), place(1, 'head'), "the bull's are on its head");
+  // A herd with no young needs no spare parts, and one that goes without a thing does not have it at all.
+  assert.equal(modelledHerd(new THREE.Scene(), 'boar', { count: 3, seed: 3 }).kit.spares.length, 0);
+  // Every kind there is has a model, and stands about as tall in it as it does in blocks.
+  for (const [name, { hip }] of Object.entries(KINDS)) {
+    const herd = modelledHerd(new THREE.Scene(), name, { count: 1, seed: 3 });
+    const legs = (herd.kit.reach * herd.size(1)) / hip;
+    assert.ok(legs >= 0.99 && legs < 1.2, `${name}'s legs are ${legs} times the length`);
+  }
 });
 
 test('walking, a foot that is down stays where it was put, and every foot takes its turn', () => {
@@ -118,6 +151,12 @@ test('walking, a foot that is down stays where it was put, and every foot takes 
     ['moose', 0.25],
     ['bear', 0.25],
     ['lynx', 0.25],
+    ['polarbear', 0.25],
+    ['camel', 0.25],
+    ['boar', 0.25],
+    ['mouflon', 0.25],
+    ['snowleopard', 0.25],
+    ['arcticfox', 1.5],
     ['hen', 0.25],
     ['goose', 0.25],
     ['horse', 0.6],
@@ -162,7 +201,19 @@ test('walking, a foot that is down stays where it was put, and every foot takes 
 
 test('a beast on four legs bends them as it walks, the fore knee forward and the hock back, and stands on them straight', () => {
   const herd = HERDS.find(h => h.kind === 'horse');
-  for (const kind of ['horse', 'cow', 'deer', 'wolf', 'fox', 'caribou', 'moose', 'bear', 'lynx']) {
+  for (const kind of [
+    'horse',
+    'cow',
+    'deer',
+    'wolf',
+    'fox',
+    'caribou',
+    'moose',
+    'bear',
+    'lynx',
+    ...GREAT.slice(4),
+    ...WILD,
+  ]) {
     const at = { x: herd.x, z: herd.z, heading: 0 };
     const animal = one(kind, at);
     // How far each leg is bent: the turn between the parts above and below its knee.
@@ -286,11 +337,12 @@ test('far off an animal is its simple shape, in its own coat, and at the edge it
 
 test('the animals of a herd walk round each other and do not stand in one another, in the smallest pen too', () => {
   const herds = createHerds(new THREE.Scene());
-  for (const kind of ['pig', 'sheep', 'pony']) {
+  for (const kind of ['pig', 'sheep', 'pony', 'mouflon', 'boar', 'piglet', 'snowLeopard', 'arcticFox']) {
     const smallest = HERDS.filter(herd => herd.kind === kind).sort((one, other) => one.radius - other.radius)[0];
     const index = HERDS.indexOf(smallest);
-    const { span, reach } = animalKit(kind === 'pony' ? 'horse' : kind);
-    const size = (KINDS[kind].hip / reach) * 0.9;
+    const modelled = modelledHerd(new THREE.Scene(), kind, { count: 1, seed: 1 });
+    const { span } = modelled.kit;
+    const size = modelled.size(0.9 * (KINDS[kind].size ?? 1));
     const player = { x: smallest.x + smallest.radius + 45, z: smallest.z, vx: 0, vz: 0, speed: 0 };
     // The places along the middle of an animal's back.
     const back = ({ x, z, heading }) =>
@@ -336,4 +388,43 @@ test('the ducklings stand beside the duck when it stops, not in it', () => {
       }
     }
   }
+});
+
+test("the gorge's mouflon are the herds', only the ram with horns, and still make off uphill together", () => {
+  const world = new THREE.Scene();
+  const critters = createGorgeCritters(world);
+  const home = GORGE.wild.mouflon;
+  const player = { x: home.x + 90, z: home.z, speed: 0 };
+  const run = seconds => {
+    for (let t = 0; t < seconds; t += 1 / 60) critters.update(1 / 60, player);
+  };
+  run(20);
+  const flock = [];
+  world.traverse(object => object.name === 'gorge-mouflon' && flock.push(object));
+  assert.deepEqual(flock.map(mesh => !!mesh.userData.joints).sort(), [false, true], 'one mesh near by, one far off');
+  const shown = flock.filter(mesh => mesh.visible).reduce((sum, mesh) => sum + mesh.count, 0);
+  assert.equal(shown, critters.getState().mouflon.animals.length, 'and every animal in one of them');
+  const at = () => critters.getState().mouflon.animals;
+  const middle = animals => animals.reduce((sum, a) => sum + terrainHeight(a.x, a.z), 0) / animals.length;
+  const before = at();
+  for (const { x, z } of before) assert.ok(Math.hypot(x - home.x, z - home.z) < home.radius * 1.8);
+  critters.hearHorn(home.x, home.z);
+  assert.ok(critters.getState().mouflon.fleeing);
+  run(12);
+  assert.ok(middle(at()) > middle(before) - 3, 'not down into the water');
+  assert.ok(
+    at().some((a, i) => Math.hypot(a.x - before[i].x, a.z - before[i].z) > 8),
+    'they have gone off',
+  );
+  run(400);
+  assert.ok(!critters.getState().mouflon.fleeing);
+});
+
+test('an orca is one shape with its nose to +X and its back just above its middle, as the blocks are', () => {
+  const orca = wholeModel('orca', -0.7);
+  orca.computeBoundingBox();
+  const { min, max } = orca.boundingBox;
+  assert.ok(orca.attributes.position.count / 3 <= 900);
+  assert.ok(max.x - min.x > 6 && max.x - min.x < 7 && Math.abs(max.z + min.z) < 0.02);
+  assert.ok(max.y > 1.5 && max.y < 2 && min.y > -0.9, `${min.y} to ${max.y}`);
 });

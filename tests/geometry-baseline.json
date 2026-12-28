@@ -292,15 +292,13 @@
     "flicker at 1402.0, 63.8, 880.6": "The end of the gutter and the board along the gable lie in one face for a few centimetres at the corner of the eave."
   },
   "landmark.beachrocks": {
-    "gap-under at 1471.4, 44.4, 917.5": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
     "gap-under at 1469.7, 45.1, 1194.7": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
     "gap-under at 1434.2, 46.0, 1366.4": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
     "gap-under at 1434.2, 46.1, 1366.4": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
     "gap-under at 1434.4, 46.0, 1366.3": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
     "gap-under at 1435.6, 45.9, 1366.9": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
     "gap-under at 1456.8, 45.5, 1320.0": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
-    "gap-under at 1438.6, 45.9, 1548.4": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
-    "roof-gap at 1476.3, 47.7, 1640.0": "The gap between two beds of the rock, where the softer one has been worn back."
+    "gap-under at 1438.6, 45.9, 1548.4": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are."
   },
   "landmark.beachcamp": {
     "gap-under at 1377.8, 46.6, 1048.7": "The camper van, from a model: the round of a tyre, inside the vehicle's own solid.",

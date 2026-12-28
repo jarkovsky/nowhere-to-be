@@ -262,9 +262,11 @@ function heightTexture({ heights, columns, rows }) {
  * grassy it is in A, from 0 to 1) and `colors` its bytes; `clear` the mask of where nothing
  * grows, a texture covering the square `area` (x0, z0, size) with its bytes in `clearBytes`. It
  * stands on the world's own grid, or on `grid`, another one with so many `columns` and `rows`, the
- * runs of its lines each way as `bandsX` and `bandsZ` (see gridRuns) and its `heights`.
+ * runs of its lines each way as `bandsX` and `bandsZ` (see gridRuns) and its `heights`. `fine` is
+ * false where the fine tufts right by the camera aren't worth what they cost: between houses, where there is
+ * more to draw than grass.
  */
-export function createGrass({ ground, colors, clear, clearBytes, area, grid = WORLD }) {
+export function createGrass({ ground, colors, clear, clearBytes, area, grid = WORLD, fine = true }) {
   const { columns, rows, bandsX, bandsZ, heights } = grid;
   const runs = Math.max(bandsX.length, bandsZ.length);
   const asVectors = bands =>
@@ -434,7 +436,7 @@ export function createGrass({ ground, colors, clear, clearBytes, area, grid = WO
           sphere.radius = radii[tz * across + tx];
           if (!frustum.intersectsSphere(sphere)) continue;
           draw(distance < NEAR ? 0 : 1, x0, z0);
-          if (distance < CLOSE) draw(2, x0, z0);
+          if (fine && distance < CLOSE) draw(2, x0, z0);
         }
       }
       if (drawn !== share) {

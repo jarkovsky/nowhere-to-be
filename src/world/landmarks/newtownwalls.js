@@ -254,12 +254,23 @@ function backing(faces, wall, w, h, border, frame, color, low, high, foot = bord
       frame,
     );
   }
-  patch(faces, wall, [inner[0][0], inner[0][1], inner[2][0], inner[2][1]], 0, color, low, high);
+  // The sky lies in the glass towards its top, more so in one corner than in the other.
+  const sky = color === GLASS ? [SKY.dim, SKY.bright] : [color, color];
+  const [left, right] = (Math.round(wall.at(0, 0)[0] * 3) & 1) === 0 ? [0, 1] : [1, 0];
+  const at = ([u, v], shade, own = color) => [...wall.at(u, v), shade[0], shade[1] ?? 0, own];
+  faces.face(
+    [at(inner[0], low), at(inner[1], low), at(inner[2], high, sky[right]), at(inner[3], high, sky[left])],
+    wall.out,
+    color,
+  );
 }
 
 /** The glow of a pane: 0 where it stays dark; `random` says how bright it is and when it comes on. */
 export const paneLight = (lit, random) =>
   lit ? glowOf(0.66 + Math.floor(random() * 4) * 0.1, Math.floor(random() * WINDOW_TURNS)) : 0;
+
+/** What the glass of a window shows of the sky, over most of it and where it is brightest. */
+const SKY = { dim: '#7394a3', bright: '#b3cad2' };
 
 /** By day there is more of the sky in the glass higher up; at night the light is brightest low down. */
 const paneShades = glow => [
@@ -282,22 +293,47 @@ function blind(faces, wall, w, h, drop) {
   }
 }
 
+/** Curtains behind the glass of an opening `w` by `h`, in `color`, lit from behind at night by a pane that glows as `glow`; `own` (0 to 1) says how they hang. */
+function curtains(faces, wall, w, h, color, glow, own) {
+  const [x0, x1, y0, y1] = [-w / 2 + BORDER, w / 2 - BORDER, BORDER, h - BORDER];
+  const wide = (x1 - x0) * (0.13 + own * 0.1);
+  // At night the light comes through them, less of it than through the bare pane.
+  const lit = glow && Math.floor(glow) + 0.1 + (glow % 1) * 0.35;
+  const hang = (a, b, top) => patch(faces, wall, [a, y0, b, top], LAID * 0.5, color, [0.62, lit], [0.8, lit]);
+  if (own < 0.82) hang(x0, x0 + wide, y1);
+  if (own > 0.2) hang(x1 - wide, x1, y1);
+  if (own < 0.2) hang(x0 + wide, x1, y0 + (y1 - y0) * 0.42);
+}
+
 /**
  * A window for addWalls, `w` by `h` with its middle `u` along the wall and its foot at `v`: a frame
  * with a pane in it, `deep` in the wall, cut into lights by upright bars at `bars` (parts of its width) and
  * a level one at `rail` (a part of its height), on a metal sill unless it comes down to the floor. `glow` is the
  * light of its pane (see paneLight). `shade` lets a blind of slats down over that part of it; null for no blind. `pane`
- * is the colour of the glass.
+ * is the colour of the glass. `drapes` is that of the curtains drawn back to either side behind it, for
+ * no curtains leave it out: some windows have only one, and some a low net across the foot of the pane.
  */
 export function glazed(
   u,
   v,
   w,
   h,
-  { glow = 0, frame, bars = [], rail = null, deep = 0.17, shade = null, sill = v > 0.7, jamb, pane = GLASS },
+  {
+    glow = 0,
+    frame,
+    bars = [],
+    rail = null,
+    deep = 0.17,
+    shade = null,
+    sill = v > 0.7,
+    jamb,
+    pane = GLASS,
+    drapes = null,
+  },
 ) {
   const lay = (faces, wall) => {
     backing(faces, wall, w, h, BORDER, frame, pane, ...paneShades(glow));
+    if (drapes && shade !== 1) curtains(faces, wall, w, h, drapes, glow, Math.abs(Math.sin(u * 12.9 + v * 7.3)));
     for (const part of bars) {
       const middle = -w / 2 + w * part;
       patch(faces, wall, [middle - 0.04, BORDER, middle + 0.04, h - BORDER], LAID, frame, [0.92], [0.72]);

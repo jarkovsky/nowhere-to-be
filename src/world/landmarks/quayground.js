@@ -11,14 +11,13 @@ import { localFrame } from '../build.js';
 import { groundMaterial } from '../detail.js';
 import { groundColorAt, groundColors } from '../groundcolor.js';
 import { HARBOUR, SEA } from '../layout.js';
-import { AXIS, terrainHeight } from '../terrain.js';
-import { GARDENS } from './porthouses.js';
+import { terrainHeight } from '../terrain.js';
+import { PORT_GARDENS } from '../townground.js';
 
 /** The side of a bay of concrete, and how far over the ground each kind of thing lies: none may flicker with what is under it. */
 const BAY = 8;
 const LIFT = { bay: 0.018, patch: 0.026, joint: 0.034, paint: 0.046 };
 const PAINT = { white: '#d5d2c5', yellow: '#cda545' };
-const LAWN = ['#7c9447', '#879c4e', '#71893f'].map(color => new THREE.Color(color));
 const FLAGS = ['#a9a292', '#b5ae9d', '#9c9686'];
 
 const tone = new THREE.Color();
@@ -434,61 +433,9 @@ function* cracks(sheet, random) {
 const outOf = ({ half, back, front }, x, z) =>
   Math.hypot(Math.max(0, Math.abs(x) - half), Math.max(0, back - z, z - front));
 
-/** The mown grass in the gardens and between them, one sheet over the slope that eases into the ground's own colour at its ragged edge, and the flags of the paths from the road to the doors. */
-function* gardens(sheet, random) {
-  const plots = [
-    ...GARDENS,
-    { spot: HARBOUR.town.church, gate: 0, half: 6, back: -9, front: 10, doorstep: 8.6, road: HARBOUR.street },
-    { spot: HARBOUR.town.office, gate: 0, half: 7, back: -5.5, front: 4.5, doorstep: 4.8, road: null },
-  ].map(plot => ({ ...plot, cos: Math.cos(plot.spot.rotation), sin: Math.sin(plot.spot.rotation) }));
-  // How green it is at a point: quite so in a garden, and less and less for some way round it.
-  const lushAt = (x, z) => {
-    let out = Infinity;
-    for (const plot of plots) {
-      const [dx, dz] = [x - plot.spot.x, z - plot.spot.z];
-      if (Math.abs(dx) > 24 || Math.abs(dz) > 24) continue;
-      out = Math.min(out, outOf(plot, dx * plot.cos - dz * plot.sin, dx * plot.sin + dz * plot.cos));
-    }
-    if (out > 12 || (HARBOUR.onFlat(x, z) && onQuay(x, z))) return 0;
-    return 1 - smoothstep(out + (valueNoise(x / 4.2, z / 4.2, 5121) - 0.5) * 8, 0.4, 7.5);
-  };
-  const reach = plots.map(({ spot }) => spot);
-  const [x0, x1] = [Math.min(...reach.map(p => p.x)) - 18, Math.max(...reach.map(p => p.x)) + 18];
-  const [z0, z1] = [Math.min(...reach.map(p => p.z)) - 18, Math.max(...reach.map(p => p.z)) + 18];
-  // Its lines are the ground's own, with one more half way, and its squares are cut the same way across, so
-  // that it lies flat on every facet.
-  const between = (low, high) => {
-    const own = Array.from(AXIS).filter(v => v > low && v < high);
-    return own.flatMap((v, k) => (k + 1 < own.length ? [v, (v + own[k + 1]) / 2] : [v]));
-  };
-  const [xs, zs] = [between(x0, x1), between(z0, z1)];
-  let before = null;
-  for (const [j, z] of zs.entries()) {
-    const row = xs.map(x => ({ x, z, lush: lushAt(x, z) }));
-    const corner = p => {
-      if (p.corner) return p.corner;
-      const { x, z, lush } = p;
-      const ground = sheet.under(x, z);
-      other
-        .copy(LAWN[0])
-        .lerp(LAWN[1], valueNoise(x / 3.4, z / 3.4, 5122))
-        .lerp(LAWN[2], valueNoise(x / 9, z / 9, 5123) * 0.7);
-      const mixed = [other.r, other.g, other.b].map((v, k) => lerp(ground[k], v, lush * 0.94));
-      return (p.corner = [x, terrainHeight(x, z) + 0.05, z, ...mixed]);
-    };
-    if (before)
-      for (let i = 0; i + 1 < xs.length; i++) {
-        const four = [before[i], before[i + 1], row[i + 1], row[i]];
-        if (four.every(p => p.lush <= 0)) continue;
-        const [a, b, c, d] = four.map(corner);
-        sheet.triangle(a, b, d, SLOPE);
-        sheet.triangle(b, c, d, SLOPE);
-      }
-    before = row;
-    if (j % 16 === 15) yield 'gardens';
-  }
-  yield 'gardens';
-  for (const plot of plots) {
+/** The flags of the paths from the road to the doors. The lawns they cross are the ground's own (see portLawn in townground.js). */
+function* flags(sheet, random) {
+  for (const plot of PORT_GARDENS) {
     const at = localFrame(plot.spot.x, plot.spot.z, plot.spot.rotation);
     // The flags: from the step to the gate, and on down to the road.
     const from = plot.doorstep ?? 4.9;
@@ -496,7 +443,7 @@ function* gardens(sheet, random) {
     for (let lz = from; lz < 22; lz += 0.82) {
       const near = [0, 0.82].map(dz => at(plot.gate, lz + dz));
       if (near.some(p => paths.some(path => path.isNear(p.x, p.z, 3.5)))) break;
-      if (plot.road === null && lz > 9) break;
+      if (lz > (plot.path ?? 22)) break;
       const corners = [
         [-0.5, 0.03],
         [0.5, 0.03],
@@ -517,11 +464,8 @@ function* gardens(sheet, random) {
 function* slope(sheet, random) {
   const tips = ['#d9c06c', '#bdb25c', '#a2a653', '#8a9b4b'].map(color => new THREE.Color(color));
   const ways = [HARBOUR.road, HARBOUR.street, HARBOUR.quayside];
-  const plots = GARDENS.map(garden => ({
-    ...garden,
-    cos: Math.cos(garden.spot.rotation),
-    sin: Math.sin(garden.spot.rotation),
-  }));
+  // The houses' own: the church and the office have no fence for it to grow along.
+  const plots = PORT_GARDENS.slice(0, HARBOUR.town.houses.length);
   const clear = (x, z) => {
     if (x > 1158 && HARBOUR.onFlat(x, z)) return false;
     if (ways.some(path => path.isNear(x, z, 3.9))) return false;
@@ -595,7 +539,7 @@ export function* quayGroundSlices() {
   marks(sheet, random);
   yield 'marks';
   yield* cracks(sheet, random);
-  yield* gardens(sheet, random);
+  yield* flags(sheet, random);
   yield* slope(sheet, random);
   return sheet.mesh();
 }

@@ -11,7 +11,7 @@ import { runToEnd } from '../../core/slices.js';
 import { terrainHeight } from '../terrain.js';
 import { animalKit, createFlock as createModelled } from '../animals.js';
 import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from '../build.js';
-import { KINDS } from '../herds.js';
+import { KINDS, modelledHerd } from '../herds.js';
 import { eagle } from '../wildlife.js';
 import { createRig, pose } from './rig.js';
 import { ALPINE_WILD, chamoisLedge } from '../alpine.js';
@@ -37,7 +37,7 @@ const instanced = (group, build, count, bounds, name) => {
 };
 
 /**
- * A herd of a kind from herds.js on its own ground, posed as the herds there are: `spot()` gives a
+ * A herd of the kind called `kindName` in herds.js on its own ground, posed as the herds there are: `spot()` gives a
  * place to graze, `refuge(animal, from)` where to run to when frightened from (x, z), and `keep(animal)`
  * holds it to its ground. They lift their heads and turn to look at a car `watch` metres off, and run
  * from one `shy` metres off, and are drawn from `seen` metres. It yields between its meshes, so it can be built a slice at a time
@@ -45,15 +45,23 @@ const instanced = (group, build, count, bounds, name) => {
  */
 export function* createFlock(
   group,
-  kind,
+  kindName,
   { name, count, young = 0, home, radius, spot, refuge, keep, height, random, watch, shy, seen = SEEN },
 ) {
-  const bounds = new THREE.Sphere(new THREE.Vector3(home.x, height(home.x, home.z), home.z), radius * 1.6 + 6);
-  const bodies = instanced(group, kind.body, count, bounds, `${name}-bodies`);
-  yield 'flock';
-  const heads = instanced(group, kind.head, count, bounds, `${name}-heads`);
-  yield 'flock';
-  const meshes = { bodies, heads, legs: instanced(group, kind.leg, count * 4, bounds, `${name}-legs`) };
+  const kind = KINDS[kindName];
+  // Drawn from its model, or from blocks if that can't be had.
+  const modelled = modelledHerd(group, kindName, { count, young, seed: Math.round(home.x * 7 + home.z * 13) + count });
+  const meshes = {};
+  if (modelled) {
+    for (const mesh of modelled.flock.meshes) mesh.name = name;
+    modelled.flock.hide();
+  } else {
+    const bounds = new THREE.Sphere(new THREE.Vector3(home.x, height(home.x, home.z), home.z), radius * 1.6 + 6);
+    for (const [part, each] of Object.entries({ body: 1, head: 1, leg: 4 })) {
+      meshes[part] = instanced(group, kind[part], count * each, bounds, `${name}-${part}`);
+      yield 'flock';
+    }
+  }
   const animals = Array.from({ length: count }, (_, i) => ({
     ...spot(),
     heading: random() * Math.PI * 2,
@@ -67,6 +75,16 @@ export function* createFlock(
     fleeing: false,
     scale: i < young ? 0.6 : 0.9 + random() * 0.2,
   }));
+  modelled?.drawn.forEach((drawn, i) => {
+    const scale = modelled.size(animals[i].scale * (kind.size ?? 1));
+    Object.assign(drawn, { scale, ground: height });
+  });
+  /** How far apart the middles of two of them stay: nearly the length of one, for those of a known length. */
+  const room = (a, b) => {
+    if (!modelled) return (a.scale + b.scale) * kind.feet[0] * 1.5;
+    const { fore, hind } = modelled.kit.span;
+    return modelled.size(((a.scale + b.scale) / 2) * (kind.size ?? 1)) * (fore + hind) * 0.85;
+  };
   const root = new THREE.Object3D();
   root.rotation.order = 'YZX';
   const neck = new THREE.Object3D();
@@ -111,12 +129,22 @@ export function* createFlock(
       hip.rotation.z = Math.sin(animal.stride + phase) * swing;
     });
     root.updateMatrixWorld(true);
-    meshes.bodies.setMatrixAt(i, root.matrixWorld);
-    meshes.heads.setMatrixAt(i, neck.matrixWorld);
-    hips.forEach((hip, k) => meshes.legs.setMatrixAt(i * 4 + k, hip.matrixWorld));
+    meshes.body.setMatrixAt(i, root.matrixWorld);
+    meshes.head.setMatrixAt(i, neck.matrixWorld);
+    hips.forEach((hip, k) => meshes.leg.setMatrixAt(i * 4 + k, hip.matrixWorld));
   }
 
-  const place = () => {
+  const place = (dt = 0, player = null) => {
+    if (modelled) {
+      if (!player) return;
+      const { flock, drawn } = modelled;
+      flock.begin(player);
+      animals.forEach(({ x, z, heading, nod, look, watching }, i) =>
+        flock.place(i, Object.assign(drawn[i], { x, z, heading, nod, look, steady: watching }), dt),
+      );
+      flock.end();
+      return;
+    }
     animals.forEach((animal, i) => pose3(animal, i));
     for (const mesh of Object.values(meshes)) mesh.instanceMatrix.needsUpdate = true;
   };
@@ -132,7 +160,7 @@ export function* createFlock(
     update(dt, player) {
       const near = Math.hypot(player.x - home.x, player.z - home.z) < seen + radius;
       for (const mesh of Object.values(meshes)) mesh.visible = near;
-      if (!near) return;
+      if (!near) return modelled?.flock.hide();
       const moving = Math.abs(player.speed ?? 0) > 1;
       const closest = Math.min(...animals.map(a => Math.hypot(a.x - player.x, a.z - player.z)));
       if (moving && closest < shy && !animals.some(a => a.fleeing)) frighten(player.x, player.z);
@@ -169,7 +197,8 @@ export function* createFlock(
         keep(animal);
         const toward = Math.atan2(-(player.z - animal.z), player.x - animal.x);
         animal.look = damp(animal.look, watching ? clamp(angleDelta(animal.heading, toward), -1, 1) : 0, 3, dt);
-        const nod = animal.speed > 0.2 || watching ? -0.15 : kind.graze;
+        animal.watching = watching;
+        const nod = animal.speed > 0.2 || watching ? -0.15 : (modelled?.kit.graze ?? kind.graze);
         animal.nod += (nod - animal.nod) * Math.min(1, dt * 4);
         animal.stride += (animal.speed / (animal.scale * kind.hip)) * dt * 2.4;
       });
@@ -179,9 +208,9 @@ export function* createFlock(
           const [a, b] = [animals[i], animals[j]];
           const [dx, dz] = [b.x - a.x, b.z - a.z];
           const gap = Math.hypot(dx, dz);
-          const room = (a.scale + b.scale) * kind.feet[0] * 1.5;
-          if (gap > 0.01 && gap < room) {
-            const push = ((room - gap) / gap) * 0.5;
+          const apart = room(a, b);
+          if (gap > 0.01 && gap < apart) {
+            const push = ((apart - gap) / gap) * 0.5;
             a.x -= dx * push;
             a.z -= dz * push;
             b.x += dx * push;
@@ -191,7 +220,7 @@ export function* createFlock(
           }
         }
       }
-      place();
+      place(dt, player);
     },
   };
 }
@@ -502,7 +531,7 @@ export function* alpineWildSlices(group) {
     const r = Math.sqrt(random()) * ibex.radius * 0.8;
     return { x: ibex.x + Math.cos(a) * r, z: ibex.z + Math.sin(a) * r };
   };
-  const herd = yield* createFlock(group, KINDS.ibex, {
+  const herd = yield* createFlock(group, 'ibex', {
     name: 'alpine-ibex',
     count: ibex.count,
     young: ibex.young,
@@ -534,7 +563,7 @@ export function* alpineWildSlices(group) {
   const onLedge = t => ({ x: ledge.x + along.x * t, z: ledge.z + along.z * t });
   const half = ledge.length / 2 - 0.6;
   const ledgeT = animal => (animal.x - ledge.x) * along.x + (animal.z - ledge.z) * along.z;
-  const flock = yield* createFlock(group, KINDS.chamois, {
+  const flock = yield* createFlock(group, 'chamois', {
     name: 'alpine-chamois',
     count: chamois.count,
     home: ledge,

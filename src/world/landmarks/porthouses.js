@@ -7,6 +7,7 @@
 // over or a stack of pots for lobsters. The church is brick, with a slate spire on its tower. At night
 // most of the windows are lit. How they are put together is in harbourkit.js.
 import { HARBOUR } from '../layout.js';
+import { PORT_DOORS as DOOR, PORT_KINDS, PORT_PLOT as PLOT } from '../townground.js';
 import { framer } from './frame.js';
 import { Faces, toned } from './house.js';
 import { glowOf } from '../windowlight.js';
@@ -35,25 +36,24 @@ const PLINTH = '#6f6660';
 const FLOOR = 0.42;
 /** The size of a house, and of its garden round it: how far to either side, back and front (its front is +Z). */
 const HOUSE = { width: 6.4, depth: 7.6 };
-const PLOT = { half: 4.8, back: -4.4, front: 6.6 };
 const WAYS = ['front', 'back', 'left', 'right'];
 
-/** What each house of HARBOUR.town.houses is: its kind, its walls, its roof, its door and shutters, and what goes round its garden. */
+/** What each house of HARBOUR.town.houses is beside its kind (see PORT_KINDS): its walls, its roof, its door and shutters, and what goes round its garden. */
 const HOUSES = [
-  { kind: 'captain', wall: BRICK.red, roof: TILE.red, door: '#2f5d62', fence: 'pickets', yard: 'bench' },
-  { kind: 'boarded', wall: '#d9d3c0', roof: TILE.dark, door: '#8e3b32', fence: 'pickets', yard: 'boat' },
-  { kind: 'stepped', wall: BRICK.brown, roof: TILE.red, door: '#31513f', fence: 'wall', yard: 'pots' },
-  { kind: 'villa', wall: '#e4dcc6', roof: TILE.dark, door: '#2f4a63', fence: 'hedge', yard: 'mast' },
-  { kind: 'cottage', wall: '#e8e3d6', roof: TILE.red, door: '#35618a', fence: 'pickets', yard: 'line' },
-  { kind: 'stepped', wall: BRICK.red, roof: TILE.dark, door: '#8a5a2c', fence: 'wall', yard: 'shed' },
-  { kind: 'boarded', wall: '#a5493b', roof: TILE.dark, door: '#e2dccb', fence: 'pickets', yard: 'shed' },
-  { kind: 'captain', wall: BRICK.dark, roof: TILE.brown, door: '#b9862f', fence: 'hedge', yard: 'boat' },
-  { kind: 'boarded', wall: '#6f8b9a', roof: TILE.red, door: '#e2dccb', fence: 'pickets', yard: 'line' },
-  { kind: 'cottage', wall: '#d9b768', roof: TILE.dark, door: '#4c6b3c', fence: 'wall', yard: 'bench' },
-  { kind: 'captain', wall: BRICK.brown, roof: TILE.dark, door: '#2d4f73', fence: 'pickets', yard: 'shed' },
-  { kind: 'cottage', wall: '#d3a493', roof: TILE.red, door: '#3b4a50', fence: 'hedge', yard: 'pots' },
-  { kind: 'boarded', wall: '#7f9a72', roof: TILE.dark, door: '#8e3b32', fence: 'pickets', yard: 'mast' },
-];
+  { wall: BRICK.red, roof: TILE.red, door: '#2f5d62', fence: 'pickets', yard: 'bench' },
+  { wall: '#d9d3c0', roof: TILE.dark, door: '#8e3b32', fence: 'pickets', yard: 'boat' },
+  { wall: BRICK.brown, roof: TILE.red, door: '#31513f', fence: 'wall', yard: 'pots' },
+  { wall: '#e4dcc6', roof: TILE.dark, door: '#2f4a63', fence: 'hedge', yard: 'mast' },
+  { wall: '#e8e3d6', roof: TILE.red, door: '#35618a', fence: 'pickets', yard: 'line' },
+  { wall: BRICK.red, roof: TILE.dark, door: '#8a5a2c', fence: 'wall', yard: 'shed' },
+  { wall: '#a5493b', roof: TILE.dark, door: '#e2dccb', fence: 'pickets', yard: 'shed' },
+  { wall: BRICK.dark, roof: TILE.brown, door: '#b9862f', fence: 'hedge', yard: 'boat' },
+  { wall: '#6f8b9a', roof: TILE.red, door: '#e2dccb', fence: 'pickets', yard: 'line' },
+  { wall: '#d9b768', roof: TILE.dark, door: '#4c6b3c', fence: 'wall', yard: 'bench' },
+  { wall: BRICK.brown, roof: TILE.dark, door: '#2d4f73', fence: 'pickets', yard: 'shed' },
+  { wall: '#d3a493', roof: TILE.red, door: '#3b4a50', fence: 'hedge', yard: 'pots' },
+  { wall: '#7f9a72', roof: TILE.dark, door: '#8e3b32', fence: 'pickets', yard: 'mast' },
+].map((house, k) => ({ kind: PORT_KINDS[k], ...house }));
 
 /** The windows of one house: `pane(u, v, w, h, more)` is one with a white frame and a cross of bars, its light its own. */
 const windowsOf =
@@ -419,8 +419,6 @@ function villa(b, spec, random) {
 }
 
 const KINDS = { captain, stepped, boarded, cottage, villa };
-/** Where the front door of each kind is along its front, which the path from the gate goes to. */
-const DOOR = { captain: 0, stepped: -2.05, boarded: -1.75, cottage: 0, villa: 0 };
 
 /** A round bush at (x, z), `r` across and `high`, standing on `y`: five sides, narrower at its foot. */
 export function addBush(faces, x, y, z, r, high, color, turn = 0) {
@@ -1055,10 +1053,3 @@ export function* townHouseSlices(stand, obstacles, random) {
   office(at.near, at.far, obstacles, random);
   yield 'office';
 }
-
-/** Where a garden's gate is, and its size, in the frame of each house: for the ground round it (see quayground.js). */
-export const GARDENS = HARBOUR.town.houses.map((spot, k) => ({
-  spot,
-  gate: DOOR[HOUSES[k % HOUSES.length].kind],
-  ...PLOT,
-}));

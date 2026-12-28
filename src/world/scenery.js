@@ -152,6 +152,7 @@ import { beachTakes } from './beachground.js';
 import { BEACH_REACH, buildBeachScenery } from './beachscenery.js';
 import { BEACH, polygonDistance } from './layout.js';
 import { NEWTOWN, inNewtown } from './layout.js';
+import { clearedInNewtown, clearedInPort, newtownPlants } from './townground.js';
 import { PAD_RADIUS } from './landmarks/helipad.js';
 import { placeCrags } from './crags.js';
 import { buildRanges } from './ranges.js';
@@ -1833,6 +1834,49 @@ function flowerGeometry() {
   return tintable(parts.geometry(), [STEM, LEAF, MIDDLE]);
 }
 
+/**
+ * What grows in the towns: a clump of garden flowers (`bloom`), 0.4 m high over a cushion of leaves, its petals to be
+ * tinted; or a weed (without), as high as a knee, long leaves about its foot and thin stalks gone to seed.
+ */
+function clumpGeometry(bloom) {
+  const [DARK, LEAF, SEED] = ['#5f7d3c', '#7d9550', '#b39a62'];
+  const chance = createRandom(6569);
+  const parts = new PartsBuilder();
+  const both = (a, b, c) => prism([a, b, c, a, c, b]);
+  const leaves = bloom ? 7 : 5;
+  for (let k = 0; k < leaves; k++) {
+    const a = k * 2.39996;
+    const [c, s, wide] = [Math.cos(a), Math.sin(a), 0.05 + chance() * 0.03];
+    const [out, tall] = bloom
+      ? [0.2 + chance() * 0.12, 0.16 + chance() * 0.14]
+      : [0.16 + chance() * 0.2, 0.2 + chance() * 0.24];
+    const foot = [-s * wide, 0, c * wide];
+    parts.add(
+      both(
+        foot,
+        foot.map(v => -v),
+        [c * out, tall, s * out],
+      ),
+      k % 2 ? LEAF : DARK,
+    );
+  }
+  for (let k = 0; k < (bloom ? 7 : 3); k++) {
+    const a = k * 2.39996 + 0.7;
+    const r = (bloom ? 0.07 : 0.03) * Math.sqrt(k + 0.4);
+    const [x, z, top] = [Math.cos(a) * r, Math.sin(a) * r, bloom ? 0.24 + chance() * 0.16 : 0.45 + chance() * 0.35];
+    if (bloom) {
+      const [size, lean] = [0.05 + chance() * 0.025, 0.03];
+      const at = turn => [x + Math.cos(a + turn) * size, top - Math.cos(turn) * lean, z + Math.sin(a + turn) * size];
+      parts.add(prism([at(0), at(4.2), at(2.1)]), '#ffffff').add(prism([at(1.05), at(5.25), at(3.15)]), '#ffffff');
+      continue;
+    }
+    const [tx, tz] = [x * 3.2, z * 3.2];
+    parts.add(both([x - 0.012, 0, z], [x + 0.012, 0, z], [tx, top, tz]), LEAF);
+    parts.add(both([tx - 0.03, top - 0.16, tz], [tx + 0.03, top - 0.16, tz], [tx * 1.15, top + 0.03, tz * 1.15]), SEED);
+  }
+  return bloom ? tintable(parts.geometry(), [DARK, LEAF]) : tintable(parts.geometry());
+}
+
 /** Wildflowers: tiny, numerous and shadowless. */
 function buildGroundCover(scatter) {
   const dummy = new THREE.Object3D();
@@ -1898,13 +1942,34 @@ const GORGE_GRASS_AREA = (() => {
   const size = Math.ceil((2 * (GORGE.half + GORGE.radius) + 16) / 64) * 64;
   return { x0: Math.round(GORGE.x - size / 2), z0: Math.round(GORGE.z - size / 2), size };
 })();
-/** The lands with a square of their own beside the valley's: each with how to tell what is `inside` its fence and how far out it `reaches` from its middle. */
+/** The new town's: its lawns and verges, and the neck its road comes in by. */
+const NEWTOWN_GRASS_AREA = { x0: 848, z0: 352, size: 400 };
+/** And the slope the harbour's town stands on, up to the pass, from its middle as far as its corners. */
+const HARBOUR_TOWN = { x: 1160, z: 168, reach: 272 };
+const HARBOUR_GRASS_AREA = { x0: 968, z0: -24, size: 384 };
+/** The lands with a square of their own beside the valley's: each with how to tell what is `inside` its fence and how far out it `reaches` from its middle; the towns also with what is `cleared` of grass at a point, 0 to 1. */
 const LAND_MEADOWS = [
   { land: LAKELAND, area: LAKELAND_GRASS_AREA, inside: inLakeland, reach: LAKELAND.radius },
   { land: ROCKTOWN, area: ROCKTOWN_GRASS_AREA, inside: inRocktown, reach: ROCKTOWN.radius },
   { land: FOOTHILLS, area: FOOTHILLS_GRASS_AREA, inside: inFoothills, reach: FOOTHILLS.radius },
   { land: FOREST, area: FOREST_GRASS_AREA, inside: inForest, reach: Math.max(...FOREST.half), beyond: FOREST.outside },
   { land: GORGE, area: GORGE_GRASS_AREA, inside: inGorge, reach: GORGE.half + GORGE.radius, beyond: GORGE.outside },
+  {
+    land: NEWTOWN,
+    area: NEWTOWN_GRASS_AREA,
+    inside: inNewtown,
+    // As far as the mouth of the neck.
+    reach: 260,
+    beyond: (x, z) => Math.min(NEWTOWN.outside(x, z), Math.hypot(x - 918, z - 498) - 62),
+    cleared: clearedInNewtown,
+  },
+  {
+    land: HARBOUR_TOWN,
+    area: HARBOUR_GRASS_AREA,
+    inside: inHarbour,
+    reach: HARBOUR_TOWN.reach,
+    cleared: clearedInPort,
+  },
 ];
 
 /** The foothills' fields that are crops, with no grass among them. */
@@ -2081,9 +2146,14 @@ export function clearedGround(area) {
 
   // The valley's grass stops at the lakeland's fence, and the lakeland's grows only inside it; and
   // the same for the other lands with a square of their own.
-  for (const { land, area: own, inside, reach: far } of LAND_MEADOWS) {
+  for (const { land, area: own, inside, reach: far, cleared } of LAND_MEADOWS) {
     const [lx, lz, reach] = [land.x, land.z, far + 2];
     const ours = area === own;
+    if (ours && cleared)
+      for (let i = 0; i < bytes.length; i++) {
+        const [x, z] = [x0 + (i % size) + 0.5, z0 + Math.floor(i / size) + 0.5];
+        if (bytes[i] < 255) mark(i, Math.round(255 * cleared(x, z)));
+      }
     where(lx - reach, lx + reach, lz - reach, lz + reach, (x, z) => inside(x, z, 3) !== ours);
     if (ours) where(x0, x0 + size, z0, z0 + size, (x, z) => !inside(x, z, -2));
   }
@@ -3414,6 +3484,61 @@ function buildGorgeScenery(scatter, obstacles) {
   });
 }
 
+/** From how near the towns' flowers and weeds are drawn, and their shrubs. */
+const TOWN_GREENS = { small: 50, shrubs: 38, furthest: 170 };
+
+/** The shrubs, flowers and weeds of the new town (see newtownPlants), each kind one shape drawn only near the camera. Returns its young trees, as items of the woods round it. */
+function plantTown(scatter) {
+  const chance = createRandom(6571);
+  const planted = { bush: [], flowers: [], weed: [], tree: [] };
+  for (const { kind, x, z, scale, chance: own, plot } of newtownPlants())
+    planted[kind].push({ x, z, scale, rotation: own * 6.3, chance: own, plot });
+  const { bush, flowers, weed } = planted;
+  const tinted = name => {
+    const [h, s, l, dh, ds, dl] = name === 'bush' ? [0.27, 0.36, 0.27, 0.04, 0.08, 0.05] : TINTS[name];
+    const [a, b, c] = [chance() * 2 - 1, chance() * 2 - 1, chance() * 2 - 1];
+    return new THREE.Color().setHSL(h + a * dh, s + b * ds, l + c * dl);
+  };
+  const grass = foliageMaterial('grass', TOWN_GREENS.small);
+  const petals = ['#efe9da', '#e3b848', '#c9584a', '#b67bb4', '#7f8fd0', '#d98a9a'];
+  const small = { near: TOWN_GREENS.small, shadows: false, material: grass };
+  scatter.add({
+    geometry: bushGeometry(),
+    far: tintable(
+      new PartsBuilder().add(new THREE.IcosahedronGeometry(1, 0), '#ffffff', { y: 0.45, sy: 0.62 }).geometry(),
+    ),
+    near: TOWN_GREENS.shrubs,
+    range: TOWN_GREENS.furthest,
+    material: foliageMaterial('trees'),
+    items: bush.map(plant => ({ matrix: placed(plant, 0.12), color: tinted('bush') })),
+  });
+  scatter.add({
+    ...small,
+    geometry: clumpGeometry(true),
+    // Each garden keeps to two or three kinds of flower.
+    items: flowers.map(plant => ({
+      matrix: placed(plant, 0.02),
+      color: new THREE.Color(petals[(plant.plot * 5 + Math.floor(plant.chance * 2.6)) % petals.length]),
+    })),
+  });
+  scatter.add({
+    ...small,
+    geometry: clumpGeometry(false),
+    items: weed.map(plant => ({
+      matrix: placed(plant, 0.02),
+      color: new THREE.Color().setHSL(0.17 + plant.chance * 0.07, 0.3, 0.72 + plant.chance * 0.2),
+    })),
+  });
+  // Young garden trees are the woods' own kinds, small yet.
+  const young = (tree, tint) => ({ matrix: placed({ ...tree, sy: 1.12 }, 0.2), color: tinted(tint) });
+  const slim = planted.tree.filter(tree => tree.chance < 0.4);
+  const rest = planted.tree.filter(tree => tree.chance >= 0.4);
+  return {
+    birch: slim.map(tree => young(tree, 'birch')),
+    round: rest.map(tree => young(tree, tree.chance < 0.75 ? 'green' : 'yellow')),
+  };
+}
+
 /**
  * The woods on the mountains round the new town (see newtownTakes): spruces and pines, beeches and
  * birches, thicker low down and thinning out higher up, none inside its fence or in the neck its
@@ -3450,6 +3575,7 @@ function buildNewtownScenery(scatter) {
       else rounds.push({ ...tree, tint: more < 0.55 ? 'green' : more < 0.8 ? 'beech' : 'yellow' });
     }
   }
+  const young = plantTown(scatter);
   const leaves = foliageMaterial('boughs');
   addConifers(
     scatter,
@@ -3459,12 +3585,15 @@ function buildNewtownScenery(scatter) {
   scatter.add({
     ...inThreeShapes(roundTreeGeometry),
     material: leaves,
-    items: rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
+    items: [...rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })), ...young.round],
   });
   scatter.add({
     ...inThreeShapes(birchGeometry),
     material: leaves,
-    items: birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.3 ? 'yellow' : 'birch') })),
+    items: [
+      ...birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.3 ? 'yellow' : 'birch') })),
+      ...young.birch,
+    ],
   });
 }
 
@@ -4291,8 +4420,9 @@ function* scenerySlices(parent, later = null) {
   // grown once the game is under way).
   const meadows = [];
   const grown = [];
-  for (const { land, area, reach, beyond } of [{ land: null, area: GRASS_AREA }, ...LAND_MEADOWS]) {
-    const grow = () => createGrass({ ground: ground.texture, colors: ground.colors, ...grassMask(area) });
+  for (const { land, area, reach, beyond, cleared } of [{ land: null, area: GRASS_AREA }, ...LAND_MEADOWS]) {
+    const grow = () =>
+      createGrass({ ground: ground.texture, colors: ground.colors, ...grassMask(area), fine: !cleared });
     if (later && land) {
       // Its grass grows only inside the land's fence.
       later.add({

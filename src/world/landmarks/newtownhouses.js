@@ -11,6 +11,7 @@ import { runToEnd } from '../../core/slices.js';
 import { createRandom } from '../../core/math.js';
 import { animalKit, createFlock } from '../animals.js';
 import { NEWTOWN } from '../layout.js';
+import { FLATS_AT, LAWNS, SETBACK, houseLies, terraceUnits, townPlotAt } from '../townground.js';
 import { youngCrownGeometry } from '../trees.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { framer } from './frame.js';
@@ -54,11 +55,16 @@ import {
   paneLight,
 } from './newtownwalls.js';
 import { parkedCars } from './parkedcars.js';
+import { addBush } from './porthouses.js';
 
 /** Grey concrete tiles. */
 const ROOF_TILES = '#666b70';
-const FENCE = '#5d6368';
+/** What the fences between the gardens are painted or have weathered to, from house to house. */
+const FENCES = ['#a5865e', '#8d8a80', '#97794f', '#7d7566', '#b1946b'];
+const JOINT = '#8d877a';
+const SOIL = '#6a5442';
 const PAVERS = '#b7b1a5';
+const BLOOMS = ['#c95d52', '#dfb54c', '#c079a4', '#e6ddcb', '#8791c9'];
 /** The walked dog's coat, and how much smaller than its model it is. */
 const DOG_COAT = '#a87b50';
 const DOG_SCALE = 0.52;
@@ -88,11 +94,16 @@ function plotKit(plot, parts) {
   return { frame, box, lay, at: frame.at, local: frame.local };
 }
 
+/** What the curtains are made of; some windows have none. */
+const CLOTHS = ['#d8d0bd', '#c9b795', null, '#b9c0bd', '#d9c8ae', '#a98f7e'];
+
 /** What a window of these houses has beside its size: its light, its frame, and a blind which is up in its box, half down or, now and then, right down over a dark room. */
 function dressed(random, share = 0.62) {
   const down = random();
   const shade = down < 0.55 ? 0 : down < 0.88 ? 0.2 + random() * 0.35 : 1;
-  return { glow: paneLight(shade < 1 && random() < share, random), frame: FRAME, shade };
+  const glow = paneLight(shade < 1 && random() < share, random);
+  // Curtains of a cloth that goes by how far the blind is down, so that no more has to be drawn by chance.
+  return { glow, frame: FRAME, shade, drapes: CLOTHS[Math.floor(down * 97) % CLOTHS.length] };
 }
 
 /** A wall round a garden, `high`, from x0 to x1 along the front at `z`, under a coping. */
@@ -181,19 +192,83 @@ function solarPanels(faces, { on, outward }, side, along, count, up0 = 0.34, up1
     }
 }
 
+/** Ground laid with slabs, its top at `y`, from (x0, z0) to (x1, z1), with a joint across it every `each` metres and, where it is wide, one down the middle. */
+function paved(faces, x0, x1, z0, z1, y, each) {
+  faces.box([x0, 0, z0], [x1, y, z1], PAVERS, { open: ['bottom', 'back'] });
+  const line = (a, b, c, d) =>
+    faces.face(
+      [a, b, c, d].map(([x, z]) => [x, y + 0.012, z]),
+      [0, 1, 0],
+      JOINT,
+    );
+  const t = 0.022;
+  for (let z = z1 - each; z > z0 + 0.3; z -= each) line([x0, z - t], [x1, z - t], [x1, z + t], [x0, z + t]);
+  if (x1 - x0 < 2) return;
+  for (const x of [x0 + (x1 - x0) / 3, x1 - (x1 - x0) / 3]) line([x - t, z0], [x + t, z0], [x + t, z1], [x - t, z1]);
+}
+
+/** A garden fence from one [x, z] to another, along X or along Z: boards one over another with a gap between each two, on posts. */
+function boardFence(faces, [ax, az], [bx, bz], color, high = 1.24) {
+  const alongX = Math.abs(bx - ax) > Math.abs(bz - az);
+  const [x0, x1, z0, z1] = [Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz)];
+  /** A piece of it between two places along it and two heights, `thick` to either side of its line. */
+  const piece = (from, to, y0, y1, thick, tint, open) =>
+    alongX
+      ? faces.box([from, y0, z0 - thick], [to, y1, z0 + thick], tint, { open })
+      : faces.box([x0 - thick, y0, from], [x0 + thick, y1, to], tint, { open });
+  const [start, end] = alongX ? [x0, x1] : [z0, z1];
+  const rows = 4;
+  const each = (high - 0.1) / rows;
+  for (let k = 0; k < rows; k++)
+    piece(
+      start + 0.03,
+      end - 0.03,
+      0.08 + each * k,
+      0.08 + each * (k + 1) - 0.035,
+      0.018,
+      toned(color, [0.86, 1.02, 0.94, 1.08][k]),
+    );
+  const posts = Math.max(1, Math.round((end - start) / 4.2));
+  for (let k = 0; k <= posts; k++) {
+    const at = Math.min(end - 0.05, Math.max(start + 0.05, start + ((end - start) * k) / posts));
+    // Those along Z a little thinner, for where two fences share a corner.
+    const half = alongX ? 0.05 : 0.04;
+    piece(at - half, at + half, 0, high + half + 0.02, half, toned(color, 0.78), ['bottom']);
+  }
+}
+
+/** A clipped hedge from x0 to x1 along `z`, or from z0 to z1 along X where `turned`: its top and its sides a little uneven from one bush to the next. */
+function hedge(faces, from, to, line, { high = 0.9, thick = 0.3, turned = false }) {
+  const count = Math.max(2, Math.round((to - from) / 1.3));
+  const rib = k => {
+    const at = from + ((to - from) * k) / count;
+    const [h, t] = [high * (0.93 + ((k * 5) % 4) * 0.04), thick * (0.9 + ((k * 3) % 4) * 0.07)];
+    const spot = (off, y, shade) => (turned ? [line + off, y, at, shade] : [at, y, line + off, shade]);
+    return [spot(-t, 0, 0.62), spot(-t * 0.86, h, 1), spot(t * 0.86, h, 1), spot(t, 0, 0.62)];
+  };
+  const way = (a, b) => (turned ? [a, b, 0] : [0, b, a]);
+  for (let k = 0; k < count; k++) {
+    const [a, b] = [rib(k), rib(k + 1)];
+    const tint = toned(HEDGE, 0.94 + ((k * 7) % 5) * 0.045);
+    faces.face([a[0], a[1], b[1], b[0]], way(-1, 0.1), tint).face([a[3], a[2], b[2], b[3]], way(1, 0.1), tint);
+    faces.face([a[1], a[2], b[2], b[1]], [0, 1, 0], toned(tint, 1.16));
+  }
+  for (const [end, out] of [
+    [rib(0), -1],
+    [rib(count), 1],
+  ])
+    faces.face(end, turned ? [0, 0, out] : [out, 0, 0], HEDGE);
+}
+
 /** A family house on its plot, in one of six styles, with its garden. */
 function house(plot, parts, random, chimneys, people) {
   const kit = plotKit(plot, parts);
   const { box } = kit;
   const faces = new Faces();
-  const { width, depth, style } = plot;
-  const half = width / 2;
+  const { depth, style } = plot;
   // The drive is on one side, the house beside it, set back behind its front garden.
-  const side = (plot.id + style) % 2 ? 1 : -1;
-  const setback = 7 + random() * 1.5;
-  const bw = Math.min(11.5, width - 7.5);
-  const bd = style === 1 || style === 4 ? 11 : 9;
-  const hx = -side * (half - bw / 2 - 1.6);
+  const { side, half, bw, bd, hx, doorX, gx } = houseLies(plot);
+  const setback = SETBACK + random() * 1.5;
   const front = -setback;
   const back = front - bd;
   const mid = (front + back) / 2;
@@ -203,7 +278,6 @@ function house(plot, parts, random, chimneys, people) {
   const storey = 2.9;
   const top = base + (two ? storey * 2 : storey) + (style === 4 ? 0.25 : 0);
   const walls = { x: hx, z: mid, width: bw, depth: bd };
-  const doorX = side * (bw / 2 - 1.75);
   const pane = (u, v, w, h, more = {}) => glazed(u, v, w, h, { ...dressed(random), ...more });
   // The front: the door in a recess lined with larch, tall windows beside it, and upstairs where there is a floor.
   const at = (n, k, room = bw - 3.6) => -side * (bw / 2) + side * (0.35 + room * ((k + 0.5) / n));
@@ -380,7 +454,6 @@ function house(plot, parts, random, chimneys, people) {
     chimneys.push({ x: p.x, y: LEVEL + tip + 0.4, z: p.z });
   }
   // The garage or carport beside the house, the drive to it and a car on it.
-  const gx = side * (half - 2.2);
   if (style === 4 || style === 1) {
     for (const x of [-1.85, 1.85])
       for (const z of [front - 0.35, front - 5.7])
@@ -402,22 +475,15 @@ function house(plot, parts, random, chimneys, people) {
     });
     addParapet(faces, { ...garage, y: 2.7, high: 0.22, color: wall });
   }
-  box(3.4, 0.06, setback + 0.2, PAVERS, gx, 0, -setback / 2 + 0.1);
-  box(1.4, 0.05, setback - 0.9, PAVERS, hx + doorX, 0, -setback / 2 + 0.45);
+  paved(faces, gx - 1.7, gx + 1.7, -setback, 0.2, 0.06, 1.25);
+  paved(faces, hx + doorX - 0.7, hx + doorX + 0.7, -setback + 0.9, 0, 0.05, 0.8);
   parts.cars.park(PAINTS[(plot.id * 3 + style) % PAINTS.length], (plot.id + style) % 3, {
     ...kit.local(gx, -2.8 - random() * 1.5),
     y: LEVEL + 0.05,
     heading: plot.rotation,
   });
   // The fence round the garden: a low wall along the front, open at the drive and the path, and
-  // dark panels down the sides and across the back, under a rail.
-  const run = (x0, z0, x1, z1) => {
-    const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
-    const length = Math.hypot(x1 - x0, z1 - z0);
-    const ry = Math.atan2(-(z1 - z0), x1 - x0);
-    box(length, 1.24, 0.05, FENCE, cx, 0, cz, ry);
-    box(length, 0.07, 0.11, '#747b80', cx, 1.24, cz, ry);
-  };
+  // boards on posts down the sides and across the back, one fence between two neighbours.
   let segments = [[-half + 0.15, half - 0.15]];
   for (const [a, b] of [
     [gx - 1.9, gx + 1.9],
@@ -429,11 +495,19 @@ function house(plot, parts, random, chimneys, people) {
     ]);
   }
   for (const [a, b] of segments.filter(([s, e]) => e - s > 0.4)) gardenWall(faces, a, b, -0.3);
-  for (const x of [-half + 0.06, half - 0.06]) run(x, -0.55, x, -depth + 0.13);
-  run(-half, -depth + 0.06, half, -depth + 0.06);
-  // Young thujas along the back fence.
-  for (let x = -half + 1.2; x < half - 1; x += 1.3) {
-    parts.add(THUJA, HEDGE, kit.at(x, 0.9, -depth + 0.7));
+  const beyond = (lx, lz) => {
+    const p = kit.local(lx, lz);
+    const next = townPlotAt(p.x, p.z)?.plot;
+    return next && LAWNS.has(next.kind) ? next : null;
+  };
+  const tint = FENCES[plot.id % FENCES.length];
+  boardFence(faces, [-half + 0.06, -0.55], [-half + 0.06, -depth + 0.13], tint);
+  if (!beyond(half + 1, -5)) boardFence(faces, [half - 0.06, -0.55], [half - 0.06, -depth + 0.13], tint);
+  if (!(beyond(0, -depth - 1)?.id < plot.id)) boardFence(faces, [-half, -depth + 0.06], [half, -depth + 0.06], tint);
+  // Young thujas along the back fence, no two quite of a height.
+  for (let x = -half + 1.2, k = plot.id; x < half - 1; x += 1.3, k += 3) {
+    const tall = 0.8 + ((k * 7) % 5) * 0.1;
+    parts.add(THUJA, k % 4 ? HEDGE : '#5d7a40', { ...kit.at(x, 0.9 * tall, -depth + 0.7), sy: tall });
   }
   // Bins by the gate.
   ['#5c6166', '#3f6ea8', '#d4b23a'].forEach((color, k) => {
@@ -476,20 +550,17 @@ function house(plot, parts, random, chimneys, people) {
       parts.beam({ ...m, y: LEVEL + 0.3 }, { ...hands, y: LEVEL + 0.95 }, 0.05, '#333333');
     }
   }
-  // A bed of low flowers along the wall under the front windows of some.
+  // A bed of flowers and low shrubs along the wall under the front windows of some.
   if (style % 2 === 0) {
     const [x, long] = [hx + at(1, 0), bw - 4.6];
-    box(long, 0.22, 0.7, '#6d8a45', x, 0, front + 0.45);
-    for (const k of [-1, 0, 1])
-      box(
-        0.9,
-        0.16,
-        0.4,
-        ['#c94a4a', '#e0b84a', '#c86aa0'][(k + 1 + plot.id) % 3],
-        x + (k * long) / 3.4,
-        0.2,
-        front + 0.45,
-      );
+    faces.box([x - long / 2, 0, front + 0.05], [x + long / 2, 0.1, front + 0.85], SOIL, { open: ['bottom', 'back'] });
+    const count = Math.max(3, Math.round(long / 0.8));
+    for (let k = 0; k < count; k++) {
+      const bloom = (k + plot.id) % 3;
+      const color = bloom ? BLOOMS[(plot.id + bloom) % BLOOMS.length] : '#64834a';
+      const [r, high] = [0.3 + ((k * 5 + plot.id) % 4) * 0.03, 0.4 + ((k * 3 + plot.id) % 4) * 0.09];
+      addBush(faces, x - long / 2 + (long * (k + 0.5)) / count, 0.06, front + 0.44, r, high, color, k);
+    }
   }
   kit.lay(faces);
 }
@@ -498,8 +569,8 @@ function house(plot, parts, random, chimneys, people) {
 function trampoline(parts, kit, lx, lz, people, random) {
   const { at } = kit;
   const c = at(lx, 0, lz);
-  parts.add(new THREE.CylinderGeometry(1.8, 1.8, 0.08, 14), '#2a2d30', { x: c.x, y: LEVEL + 0.8, z: c.z });
-  parts.add(new THREE.TorusGeometry(1.85, 0.07, 4, 14), '#3d6ea8', {
+  parts.add(new THREE.CylinderGeometry(1.8, 1.8, 0.08, 12), '#2a2d30', { x: c.x, y: LEVEL + 0.8, z: c.z });
+  parts.add(new THREE.TorusGeometry(1.85, 0.07, 3, 12), '#3d6ea8', {
     x: c.x,
     y: LEVEL + 0.84,
     z: c.z,
@@ -508,9 +579,9 @@ function trampoline(parts, kit, lx, lz, people, random) {
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2;
     const [x, z] = [c.x + Math.cos(a) * 1.85, c.z + Math.sin(a) * 1.85];
-    parts.add(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 4), '#55595c', { x, y: LEVEL + 1.3, z });
+    parts.add(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 3), '#55595c', { x, y: LEVEL + 1.3, z });
   }
-  parts.add(new THREE.TorusGeometry(1.85, 0.04, 3, 14), '#55595c', { x: c.x, y: LEVEL + 2.6, z: c.z, rx: Math.PI / 2 });
+  parts.add(new THREE.TorusGeometry(1.85, 0.04, 3, 12), '#55595c', { x: c.x, y: LEVEL + 2.6, z: c.z, rx: Math.PI / 2 });
   if (random() < 0.7) people.bouncers.push({ x: c.x, y: LEVEL + 0.84, z: c.z, phase: random() * 6 });
 }
 
@@ -554,17 +625,14 @@ function washingLine(parts, kit, lx, lz, people, random) {
 function terrace(plot, parts, random, chimneys) {
   const kit = plotKit(plot, parts);
   const { box } = kit;
-  const count = 6;
-  const unit = (plot.width - 2) / count;
-  const [front, bd] = [-6, 9.5];
+  const units = terraceUnits(plot);
+  const count = units.length;
+  const bd = 9.5;
   const colors = [RENDER, RENDER_GREY, RENDER_WARM, RENDER, '#d9d4c8', RENDER_GREY];
   const pane = (u, v, w, h, more = {}) => glazed(u, v, w, h, { ...dressed(random), ...more });
   for (let k = 0; k < count; k++) {
     const faces = new Faces();
-    const x = -plot.width / 2 + 1 + unit * (k + 0.5);
-    const step = (k % 2) * 0.6;
-    const f = front - step;
-    const door = unit / 2 - 1.9;
+    const { x, unit, front: f, door } = units[k];
     // The taller ones stand a little higher than their neighbours, so each has a parapet of its own.
     const top = 6.15 + (k % 2) * 0.35;
     const walls = { x, z: f - bd / 2, width: unit, depth: bd };
@@ -614,21 +682,21 @@ function terrace(plot, parts, random, chimneys) {
           { along: 'x', x, z: f - bd / 2 + z, shades: [[0.6], [0.85, 1.15], [0.7]] },
         );
     // The flags from the door out to the pavement, bins in a little shelter, a low hedge between the front gardens.
-    box(1.4, 0.05, -f - 1.4, PAVERS, x + door, 0, (f + 1) / 2 - 0.05);
+    paved(faces, x + door - 0.7, x + door + 0.7, f + 1, 0, 0.05, 0.8);
     faces.box([x - unit / 2 + 0.3, 0, -1.5], [x - unit / 2 + 1.9, 1.2, -0.6], '#8b9097', {
       shade: y => (y < 0.1 ? 0.8 : 1),
     });
     addCanopy(faces, [x - unit / 2 + 0.22, -1.58], [x - unit / 2 + 1.98, -0.5], 1.2, { thick: 0.08, color: FRAME });
-    if (k > 0) parts.add(new THREE.BoxGeometry(0.5, 0.8, 5.2), HEDGE, kit.at(x - unit / 2, 0.4, -3.2));
+    if (k > 0) hedge(faces, -5.8, -0.6, x - unit / 2, { high: 0.8, thick: 0.26, turned: true });
     // Fences between the back gardens and along the back.
-    box(0.06, 1.3, plot.depth + f + bd * -1 - 0.2, FENCE, x - unit / 2, 0, (f - bd - plot.depth) / 2);
+    if (k > 0) boardFence(faces, [x - unit / 2, f - bd - 0.05], [x - unit / 2, -plot.depth + 0.1], FENCES[k % 3]);
     if (k % 3 === 1) {
       const at = kit.at(x + 1, 0, f - bd / 2 - 2);
       chimneys.push({ ...at, y: LEVEL + top + 1.4 });
       parts.add(new THREE.CylinderGeometry(0.15, 0.15, 1.2, 8), '#b9bcbd', { x: at.x, y: LEVEL + top + 0.5, z: at.z });
     }
     if (k % 2 === 0) {
-      box(4.9, 0.05, 2.5, PAVERS, x + 0.2, 0, -2.6);
+      paved(faces, x - 2.25, x + 2.65, -3.85, -1.35, 0.05, 1.25);
       parts.cars.park(PAINTS[(k * 5 + 1) % PAINTS.length], k % 3, {
         ...kit.local(x + 0.2, -2.6),
         y: LEVEL + 0.05,
@@ -637,9 +705,11 @@ function terrace(plot, parts, random, chimneys) {
     }
     kit.lay(faces);
   }
-  box(plot.width - 0.2, 1.3, 0.06, FENCE, 0, 0, -plot.depth + 0.06);
-  for (const x of [-plot.width / 2 + 0.05, plot.width / 2 - 0.05])
-    box(0.06, 1.3, plot.depth - 0.4, FENCE, x, 0, -plot.depth / 2 - 0.2);
+  const round = new Faces();
+  const edge = plot.width / 2 - 0.05;
+  boardFence(round, [-edge, -plot.depth + 0.06], [edge, -plot.depth + 0.06], FENCES[1]);
+  for (const x of [-edge, edge]) boardFence(round, [x, -0.4], [x, -plot.depth + 0.1], FENCES[1]);
+  kit.lay(round);
 }
 
 /** The second colour of each block of flats, on its ground floor and in fields between its windows. */
@@ -652,11 +722,11 @@ const FLATS = [
 function flats(plot, parts, random) {
   const kit = plotKit(plot, parts);
   const { box } = kit;
-  const [bw, bd, storey, floors] = [25, 12, 3, 4];
-  const [front, back] = [-8, -20];
+  const { front, back } = FLATS_AT;
+  const [bw, bd, storey, floors] = [FLATS_AT.half * 2, front - back, 3, 4];
   const mid = (front + back) / 2;
   const pane = (u, v, w, h, more = {}) => glazed(u, v, w, h, { ...dressed(random, 0.6), ...more });
-  for (const [n, x] of [-19.5, 19.5].entries()) {
+  for (const [n, x] of [-FLATS_AT.x, FLATS_AT.x].entries()) {
     const faces = new Faces();
     const { wall, field, rail, slats } = FLATS[n];
     const top = storey * floors + 0.25;
@@ -698,6 +768,9 @@ function flats(plot, parts, random) {
         if (f > 0) {
           addBalcony(faces, 'back', walls, -u, y, balcony);
           if (outer) addBalcony(faces, 'front', walls, u, y, { ...balcony, wide: 3, deep: 1.3 });
+          // Boxes of flowers hung on the rails of some.
+          if (outer && (f + k + n) % 2) flowerBox(faces, x + u, y + 0.78, front + 1.36, 1, f + k + n);
+          if ((f * 3 + k + n) % 3 === 1) flowerBox(faces, x + u, y + 0.78, back - 1.56, -1, f + k);
         } else {
           box(3.4, 0.12, 2.6, '#bdb6a6', x + u, 0, back - 1.3);
         }
@@ -729,11 +802,10 @@ function flats(plot, parts, random) {
   }
   // The garden between them and round them: paths of pavers, benches, young trees, a bin store.
   const garden = new Faces();
-  box(2, 0.05, -front + 0.2, PAVERS, -19.5, 0, front / 2);
-  box(2, 0.05, -front + 0.2, PAVERS, 19.5, 0, front / 2);
-  box(plot.width - 4, 0.05, 1.8, PAVERS, 0, 0, front + 2);
-  box(3, 0.05, plot.depth - 4, PAVERS, 0, 0, -plot.depth / 2);
-  box(plot.width - 4, 0.05, 1.8, PAVERS, 0, 0, -plot.depth + 3);
+  for (const x of [-FLATS_AT.x, FLATS_AT.x]) paved(garden, x - 1, x + 1, front - 0.1, 0.1, 0.05, 1);
+  box(plot.width - 4, 0.045, 1.8, PAVERS, 0, 0, front + 2);
+  paved(garden, -1.5, 1.5, -plot.depth + 2, -2, 0.055, 1);
+  box(plot.width - 4, 0.045, 1.8, PAVERS, 0, 0, -plot.depth + 3);
   for (const z of [front - 2.5, back + 3]) for (const x of [-2.6, 2.6]) addSeat(garden, x, z, x < 0 ? 1 : -1);
   sandpit(garden, -4.6, mid, 3);
   const store = { x: plot.width / 2 - 4.5, z: -plot.depth + 3.5, width: 6, depth: 2.2 };
@@ -746,8 +818,8 @@ function flats(plot, parts, random) {
     color: FRAME,
   });
   for (const x of [-plot.width / 2 + 0.05, plot.width / 2 - 0.05])
-    box(0.06, 1.1, plot.depth - 0.4, FENCE, x, 0, -plot.depth / 2 - 0.2);
-  box(plot.width, 1.1, 0.06, FENCE, 0, 0, -plot.depth + 0.06);
+    boardFence(garden, [x, -0.4], [x, -plot.depth + 0.1], FENCES[3], 1.1);
+  boardFence(garden, [-plot.width / 2, -plot.depth + 0.06], [plot.width / 2, -plot.depth + 0.06], FENCES[3], 1.1);
   for (const [x, z] of [
     [-6, front - 1],
     [6, front - 1],
@@ -773,7 +845,7 @@ function flats(plot, parts, random) {
     [21.5, plot.width / 2 - 0.5],
   ]) {
     gardenWall(garden, a, b, -0.3, 0.44);
-    box(b - a, 0.9, 0.6, HEDGE, (a + b) / 2, 0, -1);
+    hedge(garden, a, b, -1, {});
   }
   kit.lay(garden);
   return {
@@ -785,6 +857,27 @@ function flats(plot, parts, random) {
       [0.7, front + 2.4],
     ].map(([x, z]) => kit.local(x, z)),
   };
+}
+
+/** A box of flowers a metre and a half long on the outside of a balcony's rail, facing `way` along Z. */
+function flowerBox(faces, x, y, z, way, pick) {
+  const [z0, z1] = [Math.min(z, z + way * 0.2), Math.max(z, z + way * 0.2)];
+  faces.box([x - 0.75, y, z0], [x + 0.75, y + 0.18, z1], '#6d5b4b');
+  const middle = (z0 + z1) / 2;
+  for (const [k, u] of [-0.5, 0, 0.5].entries()) {
+    const color = k === 1 ? '#6b8a48' : BLOOMS[(pick + k + 10) % BLOOMS.length];
+    const foot = [
+      [x + u - 0.24, y + 0.17, middle],
+      [x + u, y + 0.13, middle + way * 0.2],
+      [x + u + 0.24, y + 0.17, middle],
+    ];
+    const tip = [x + u, y + 0.46, middle];
+    faces
+      .face([foot[2], foot[0], tip], [0, 0.1, -way], color)
+      .face(foot, [0, -1, -way * 0.2], color)
+      .face([foot[0], foot[1], tip], [-1, 0.3, way], color)
+      .face([foot[1], foot[2], tip], [1, 0.3, way], toned(color, 1.12));
+  }
 }
 
 /** A sandpit `size` across with a seat of boards round it. */
@@ -808,12 +901,6 @@ function sandpit(faces, x, z, size) {
 function playground(parts) {
   const { x0, x1, z0, z1 } = NEWTOWN.playground;
   const y = LEVEL;
-  const run = (ax, az, bx, bz) =>
-    parts.beam({ x: ax, y: y + 0.55, z: az }, { x: bx, y: y + 0.55, z: bz }, 0.08, '#3d7a4a', 1.1);
-  run(x0, z0, x1, z0);
-  run(x1, z0, x1, z1);
-  run(x1, z1, x0, z1);
-  run(x0, z1, x0, z0);
   parts.box(x1 - x0 - 1, 0.03, z1 - z0 - 1, '#c9a978', { x: (x0 + x1) / 2, y: y + 0.03, z: (z0 + z1) / 2 });
   // Swings.
   for (const x of [x0 + 4, x0 + 7]) {
@@ -841,6 +928,25 @@ function playground(parts) {
   parts.box(0.9, 0.06, 3.2, '#e0c34a', { x: cx, y: y + 0.85, z: cz + 2.6, rx: 0.5 });
   // A sandpit and a bench.
   const faces = new Faces();
+  for (const [a, b] of [
+    [
+      [x0, z0],
+      [x1, z0],
+    ],
+    [
+      [x1, z0],
+      [x1, z1],
+    ],
+    [
+      [x0, z1],
+      [x1, z1],
+    ],
+    [
+      [x0, z0],
+      [x0, z1],
+    ],
+  ])
+    boardFence(faces, a, b, '#5c8a5b', 1.1);
   sandpit(faces, x0 + 6, z1 - 6, 3.8);
   addSeat(faces, x1 - 4, z0 + 2.2, 0, 1);
   parts.add(faces.geometry(), null, { y });
