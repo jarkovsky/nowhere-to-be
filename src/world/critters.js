@@ -6,7 +6,6 @@
 // and only while the player is near enough to see it (see critterplaces.js for where, and
 // critterparts.js for what they look like).
 import * as THREE from 'three';
-import { vertexColorMaterial } from './build.js';
 import { CAMP_TRAIL, LAKE, ROAD, ROCKTOWN } from './layout.js';
 import { OXBOW_LEVEL, terrainHeight, waterDepth, waterLevel } from './terrain.js';
 import { smoothstep } from '../core/math.js';
@@ -35,6 +34,7 @@ import {
   bat,
   beaverSwimming,
   butterfly,
+  critterMaterial,
   falconFlying,
   lizard,
   lynxSitting,
@@ -63,8 +63,8 @@ const unlit = { castShadow: false, receiveShadow: false };
 /** A mesh of `geometry` that casts no shadow: instanced, with room for `count`, if `count` is given. */
 function makeMesh(scene, geometry, count) {
   const mesh = count
-    ? new THREE.InstancedMesh(geometry, vertexColorMaterial, count)
-    : new THREE.Mesh(geometry, vertexColorMaterial);
+    ? new THREE.InstancedMesh(geometry, critterMaterial(geometry), count)
+    : new THREE.Mesh(geometry, critterMaterial(geometry));
   Object.assign(mesh, unlit);
   mesh.visible = false;
   scene.add(mesh);

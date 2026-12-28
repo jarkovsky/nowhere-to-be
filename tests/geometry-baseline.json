@@ -1,7 +1,13 @@
 {
   "landmark.bridge": {
-    "gap-under at 183.8, 1.9, -63.6": "The deck's first plank, where the bridge meets the bank: the bank slopes across the trail, and the plank's far end reaches out over it from the stringers, as on a real bridge.",
-    "roof-gap at 180.2, 1.6, -44.5": "The planks rest on stringers that rest on the abutment: between the stringers there is room under the planks, as on a real bridge.",
+    "gap-under at 183.7, 1.7, -63.0": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 552.2, 61.1, -483.2": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at -1336.2, 86.9, -180.7": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at -1323.3, 76.0, 154.0": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at -1325.6, 76.0, 156.8": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at -1327.1, 75.8, 153.4": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at -1325.2, 75.8, 154.8": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at -1323.4, 75.8, 156.2": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
     "drive-in at 725.9, 49.7, 422.8": "The stone bridge's masonry runs on under the road at each end: its end faces lie buried below where the deck meets the ground, so the car drives over them onto the deck, and it is the parapets either side that stop it, with obstacles of their own."
   },
   "landmark.camp": {
@@ -56,37 +62,36 @@
     "drive-in at 694.9, 31.3, 948.8": "The stonework's foot is taken as one outline right across the gorge, and the middle of it is the open arch that the beck and the track run through. Either side of the opening, where the bank comes up to the stone, the bridge is solid from the ground to just under the road (see walls in spans.js)."
   },
   "landmark.span-causeway": {
-    "gap-under at 840.0, 21.4, 1016.0": "A deck plank at the end of the bridge, where the bank falls away to the lake: its ends reach out past the beams it lies on, over the slope, as on a real bridge.",
-    "gap-under at 847.7, 21.0, 1098.1": "A deck plank at the end of the bridge, where the bank falls away to the lake: its ends reach out past the beams it lies on, over the slope, as on a real bridge.",
-    "gap-under at 848.0, 21.0, 1098.5": "A deck plank at the end of the bridge, where the bank falls away to the lake: its ends reach out past the beams it lies on, over the slope, as on a real bridge."
+    "gap-under at 840.1, 21.4, 1016.1": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 848.0, 21.0, 1098.4": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge"
   },
   "landmark.span-trestle": {
-    "gap-under at 870.5, 21.0, 1182.9": "A deck plank at the end of the bridge, where the bank falls away to the lake: its ends reach out past the beams it lies on, over the slope, as on a real bridge.",
-    "gap-under at 894.6, 20.6, 1228.6": "A deck plank at the end of the bridge, where the bank falls away to the lake: its ends reach out past the beams it lies on, over the slope, as on a real bridge.",
-    "gap-under at 893.6, 20.6, 1229.1": "A deck plank at the end of the bridge, where the bank falls away to the lake: its ends reach out past the beams it lies on, over the slope, as on a real bridge."
+    "gap-under at 870.5, 20.9, 1182.6": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge"
   },
   "landmark.span-rock-trestle": {
-    "gap-under at 947.3, 59.4, -909.2": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 909.4, 59.0, -957.7": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 909.5, 58.9, -954.7": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 910.9, 58.9, -955.7": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 912.2, 58.9, -956.7": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the ravine: it reaches out past what it lies on, over the slope, as on a real bridge."
+    "gap-under at 947.4, 59.3, -909.0": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 947.1, 59.4, -909.4": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 909.4, 59.0, -957.6": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge"
   },
   "landmark.span-foot-bridge": {
-    "gap-under at -697.0, 46.7, 1080.2": "A deck plank at the end of the roofed bridge, where the bank falls away to the stream: its ends reach out past the beams it lies on, over the slope, as on a real bridge.",
-    "gap-under at -696.9, 46.6, 1079.6": "A deck plank at the end of the roofed bridge, where the bank falls away to the stream: its ends reach out past the beams it lies on, over the slope, as on a real bridge."
+    "gap-under at -696.9, 46.7, 1080.1": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at -696.9, 46.7, 1079.7": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge"
+  },
+  "landmark.span-swamp-south": {
+    "gap-under at 850.6, 14.1, 2757.1": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 818.6, 13.8, 2776.0": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge"
+  },
+  "landmark.span-rainforest-logs": {
+    "gap-under at -2584.7, 44.5, 820.0": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge"
   },
   "landmark.span-northwoods-trestle": {
-    "gap-under at 1043.9, 78.1, -2596.6": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the river: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 1043.7, 78.1, -2596.1": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the river: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 1043.4, 78.1, -2595.6": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the river: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 1043.3, 78.0, -2595.0": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the river: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 1043.2, 78.0, -2594.5": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the river: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 1060.5, 77.7, -2648.4": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the river: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 1058.7, 77.7, -2648.9": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the river: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 1044.4, 77.8, -2598.9": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the river: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 1056.8, 77.7, -2649.4": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the river: it reaches out past what it lies on, over the slope, as on a real bridge.",
-    "gap-under at 1042.0, 77.8, -2597.4": "A deck plank or the end of a stringer at the end of the bridge, where the bank falls away into the river: it reaches out past what it lies on, over the slope, as on a real bridge."
+    "gap-under at 1043.8, 78.1, -2596.8": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 1043.7, 78.1, -2596.3": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 1043.6, 78.1, -2595.9": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 1043.5, 78.0, -2595.5": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 1043.4, 78.0, -2595.0": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 1043.2, 78.0, -2594.6": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
+    "gap-under at 1043.2, 78.0, -2594.2": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge"
   },
   "landmark.rockfolk": {
     "floating at 830.7, 72.8, -832.5": "The climbers and the one holding their rope: two of them hang on the face of a tower of the town, which is drawn as part of its district (rocks-town), and the rope and the bolt it hangs from are fixed to the rock too, so they touch nothing in this landmark.",

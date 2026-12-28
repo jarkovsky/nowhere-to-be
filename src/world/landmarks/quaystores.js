@@ -3,11 +3,13 @@
 // the market's; a hut with a stove at the end of the container stacks, a forklift truck beside it;
 // nets and pots by the fish quay's bollards; steel plates, drums of cable, pipes and pieces of a hull by the
 // shipyard's workshops; and tall masts with lamps over the lanes. All of it is a few coloured faces a piece.
+import { fileOf } from '../../vehicles/modelled.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { glowOf } from '../windowlight.js';
 import { TRIM, addJoints, panelDoor } from './harbourkit.js';
 import { Faces, toned } from './house.js';
 import { addLength, addWalls, glazed } from './newtownwalls.js';
+import { ABOUT, drawModel } from './onemodel.js';
 import { addPot, addUpturnedBoat } from './porthouses.js';
 
 const WOOD = '#a5835a';
@@ -172,9 +174,14 @@ export function goodsOn(faces, { x, y, z }, kind, random) {
   }
 }
 
-/** A forklift truck at (x, z), its forks towards +Z and a crate on them. */
-function forklift(faces, x, y, z) {
-  const [body, dark] = ['#d39a2f', '#2e3133'];
+/** The colour of the quay's forklift. */
+const FORKLIFT = '#d39a2f';
+/** Where a forklift made in Blender (see models/forklift.py) has the middle of what lies on its forks, ahead of its own, and the top of them. */
+const ON_FORKS = { ahead: 2.05, up: 0.075 };
+
+/** A forklift truck at (x, z), its forks towards +Z and a crate on them, for want of the model. */
+function forkliftInCode(faces, x, y, z) {
+  const [body, dark] = [FORKLIFT, '#2e3133'];
   block(faces, x, y + 0.24, z - 0.1, 1.06, 0.5, 1.7, body, { open: [] });
   block(faces, x, y + 0.36, z - 1.05, 1.08, 0.72, 0.5, dark, { open: [] });
   block(faces, x, y + 0.74, z - 0.55, 0.9, 0.24, 0.8, toned(body, 0.9));
@@ -345,8 +352,11 @@ function hullBlock(faces, x, z, w, h, d) {
   for (const dx of [-w * 0.3, w * 0.3]) block(faces, x + dx, top, z, 0.12, 0.42, 0.5, STEEL);
 }
 
-/** Everything of it that stands on the ground of the quays and the yard, as a shape in the world's own frame. Its solid shapes go to `obstacles`. */
-export function quayStores(obstacles, random) {
+/**
+ * Everything of it that stands on the ground of the quays and the yard, as a shape in the world's own frame. Its solid
+ * shapes go to `obstacles`, and what is a model of its own to `group`.
+ */
+export function quayStores(group, obstacles, random) {
   const faces = new Faces();
   const y = SEA.quay;
   const solid = (x0, x1, z0, z1) =>
@@ -363,7 +373,19 @@ export function quayStores(obstacles, random) {
   // At the south end of the stacks, along the last one's wall: the hut, the forklift, pallets and drums.
   const end = last.z + last.halfZ;
   hut(faces, 1190.6, end + 1.7);
-  forklift(faces, 1194.2, y, end + 1.6);
+  const truck = fileOf('forklift');
+  if (truck) {
+    const drawn = drawModel(truck, {
+      at: ABOUT,
+      paint: ({ name }) => (/^(far\.)?painted$/.test(name) ? FORKLIFT : null),
+      far: 60,
+    });
+    // Set down as a whole, so that how far off it is gets measured from where it stands.
+    drawn.position.set(1194.2, y, end + 1.4);
+    group.add(drawn);
+    pallets(faces, 1194.2, y + ON_FORKS.up, end + 1.4 + ON_FORKS.ahead, 1);
+    crate(faces, 1194.2, y + ON_FORKS.up + 0.15, end + 1.4 + ON_FORKS.ahead, 1, 0.75, 0.75);
+  } else forkliftInCode(faces, 1194.2, y, end + 1.6);
   pallets(faces, 1196, y, end + 0.7, 9);
   pallets(faces, 1196.1, y, end + 1.7, 6);
   pallets(faces, 1197.5, y, end + 0.75, 5);
@@ -377,6 +399,8 @@ export function quayStores(obstacles, random) {
   crate(faces, 1201.9, y, end + 0.85, 1.3, 1.1, 1.4);
   coil(faces, 1197.7, y, end + 2.3, 0.62);
   solid(1189, 1202.7, end - 0.3, end + 3.4);
+  // And the forklift's forks with what is on them, which reach further out.
+  solid(1193.5, 1194.9, end + 3.3, end + 4.1);
   // Masts with lamps: at the ends of the stacks, by the market and on the yard.
   for (const [x, z] of [
     [1189.6, stacks[1].z - 24.6],

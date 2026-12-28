@@ -45,3 +45,19 @@ export function drawModel(
   simple.visible = false;
   return new THREE.LOD().addLevel(near, 0).addLevel(simple, far);
 }
+
+/**
+ * Every mesh drawn near to under `root`, but for those under the nodes in `leave`: what the check that
+ * machines move as they do takes for the parts of one (see dev/motion.js).
+ */
+export function meshesOf(root, leave = []) {
+  const parts = [];
+  const visit = node => {
+    if (leave.includes(node)) return;
+    const name = node.name || (node.parent === root ? 'body' : node.parent?.name) || 'part';
+    if (node.isMesh) parts.push({ name, node, geometry: node.geometry });
+    for (const child of node.isLOD ? [node.levels[0].object] : node.children) visit(child);
+  };
+  visit(root);
+  return parts;
+}

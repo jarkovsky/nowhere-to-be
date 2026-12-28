@@ -121,6 +121,7 @@ import {
 } from './build.js';
 import { SWAY, foliageMaterial, groundMaterial } from './detail.js';
 import { growsTall } from './trample.js';
+import { postGeometry, railGeometry, wornPost, wornRail } from './fencewood.js';
 import { createGround } from './ground.js';
 import { createGrass } from './grass.js';
 import { BARE_GROUND, groundColorAt, groundColors, inOldTunnel } from './groundcolor.js';
@@ -3619,7 +3620,7 @@ function buildFences(scene, scatter) {
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      posts.push({ matrix: dummy.matrix.clone() });
+      posts.push(wornPost(dummy.matrix));
       if (!next.on) return;
       for (const height of [0.65, 1.3]) {
         a.set(p.x, p.y + height, p.z);
@@ -3628,7 +3629,7 @@ function buildFences(scene, scatter) {
         dummy.lookAt(b);
         dummy.scale.set(1, 1, a.distanceTo(b));
         dummy.updateMatrix();
-        rails.push({ matrix: dummy.matrix.clone() });
+        rails.push(wornRail(dummy.matrix));
       }
     });
   }
@@ -3682,7 +3683,7 @@ function buildFences(scene, scatter) {
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
-        posts.push({ matrix: dummy.matrix.clone() });
+        posts.push(wornPost(dummy.matrix));
         if (!next?.on) return;
         next.y ??= terrainHeight(next.x, next.z);
         for (const height of [0.65, 1.3]) {
@@ -3692,14 +3693,12 @@ function buildFences(scene, scatter) {
           dummy.lookAt(b);
           dummy.scale.set(1, 1, a.distanceTo(b));
           dummy.updateMatrix();
-          rails.push({ matrix: dummy.matrix.clone() });
+          rails.push(wornRail(dummy.matrix));
         }
       });
     }
   }
-  const wood = '#8d886b';
-  const post = new PartsBuilder().box(0.24, 2.2, 0.24, wood).geometry();
-  const rail = new PartsBuilder().box(0.14, 0.15, 1, wood).geometry();
+  const [post, rail] = [postGeometry(), railGeometry()];
   scatter.add({ geometry: post, far: post, range: FENCE_RANGE, items: posts });
   scatter.add({ geometry: rail, far: rail, range: FENCE_RANGE, items: rails });
 
@@ -4110,11 +4109,13 @@ export function* gravelRoadSlices(path) {
       if (parent) meets.push({ ...parent, end });
     }
   }
+  // Asphalt that sets out from this road starts at the gravel's edge, so the gravel runs on past it.
+  const crossing = PAVED.filter(road => !path.isNear(road.at(0).x, road.at(0).z, 1));
   const off = s => {
     const p = path.at(s);
     // Near an end that meets a road the gravel is laid up to that road's edge instead (see meets).
     const inner = path.closed || (s > 30 && s < path.length - 30);
-    return (inner && onPaved(p.x, p.z, ROAD_HALF_WIDTH + 0.4)) || onBridgeDeck(path, s);
+    return (inner && onPaved(p.x, p.z, ROAD_HALF_WIDTH + 0.4, crossing)) || onBridgeDeck(path, s);
   };
   for (const outside of piecesOf(path)) {
     const skip = s => outside(s) || off(s);

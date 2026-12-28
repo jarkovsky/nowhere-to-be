@@ -2,7 +2,7 @@
 // fence that says where the driving ends, the same as round the rest of the world.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PartsBuilder } from './build.js';
+import { wornPost, wornRail } from './fencewood.js';
 import { NARROW_VERGE, RUT_VERGE, VERGE, ribbonGeometry, ribbonMesh, wornColumns } from './scenery.js';
 import { terrainHeight } from './terrain.js';
 
@@ -54,8 +54,6 @@ export function* waySlices(way, { from = 0, to = way.path.length, meets = [], gr
   return meshes;
 }
 
-/** The wood of the fences, as it is round the rest of the world. */
-const WOOD = '#8d886b';
 /** How far apart the posts stand. */
 const POST_EVERY = 6;
 
@@ -87,7 +85,7 @@ export function postsAndRails(lines, kept) {
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      posts.push({ matrix: dummy.matrix.clone() });
+      posts.push(wornPost(dummy.matrix));
       if (!next) return;
       for (const height of [0.65, 1.3]) {
         a.set(p.x, p.y + height, p.z);
@@ -96,15 +94,14 @@ export function postsAndRails(lines, kept) {
         dummy.lookAt(b);
         dummy.scale.set(1, 1, a.distanceTo(b));
         dummy.updateMatrix();
-        rails.push({ matrix: dummy.matrix.clone() });
+        rails.push(wornRail(dummy.matrix));
       }
     });
   }
   return { posts, rails };
 }
 
-export const postGeometry = () => new PartsBuilder().box(0.24, 2.2, 0.24, WOOD).geometry();
-export const railGeometry = () => new PartsBuilder().box(0.14, 0.15, 1, WOOD).geometry();
+export { postGeometry, railGeometry } from './fencewood.js';
 
 /** The lines either side of a far land's road, just outside its fence, from `from` to `to` metres along it. */
 export const neckLines = (land, from, to) =>

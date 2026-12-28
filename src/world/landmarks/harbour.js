@@ -517,7 +517,7 @@ export function* harbourSlices(group, obstacles) {
   pump(parts, obstacles);
   ferryQuay(parts, obstacles, HARBOUR_QUAY);
   yield 'ferry';
-  parts.add(quayStores(obstacles, createRandom(6203)), null);
+  parts.add(quayStores(group, obstacles, createRandom(6203)), null);
   yield 'stores';
   group.add(parts.mesh());
   yield 'quays';

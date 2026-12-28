@@ -45,6 +45,7 @@ import { wreckedPlane } from '../world/landmarks/crash.js';
 import { oreCartModel } from '../world/landmarks/mine.js';
 import { skidderModel } from '../world/landmarks/logging.js';
 import { dumpTruck, excavator, grader, roller, skidSteer } from '../world/landmarks/roadworks.js';
+import { workMachine } from '../world/landmarks/workmodels.js';
 import { buildTractor } from '../world/mudhole.js';
 import { buildStuckLorry } from '../world/stucklorry.js';
 import { cow, deer, duck, eagle, fish, fox, rabbit, sheep } from '../world/wildlife.js';
@@ -541,6 +542,16 @@ export const MODELS = [
   { id: 'works.roller', name: 'Road roller', group: 'Machines', create: () => roller().root },
   { id: 'works.grader', name: 'Grader', group: 'Machines', create: () => grader().root },
   { id: 'works.loader', name: 'Skid steer loader', group: 'Machines', create: () => skidSteer().root },
+  ...[
+    ['paver', 'Paver', '#2f8577'],
+    ['mixerlorry', 'Mixer lorry', '#e9e5da'],
+    ['forklift', 'Forklift truck', '#d39a2f'],
+  ].map(([file, name, painted]) => ({
+    id: `works.${file}`,
+    name,
+    group: 'Machines',
+    create: () => workMachine(file, { painted }).root,
+  })),
   { id: 'discover.plane', name: 'Crashed plane', group: 'Places to discover', create: () => wreckedPlane() },
   { id: 'discover.cart', name: 'Ore cart, loaded', group: 'Places to discover', create: () => oreCartModel(true) },
   {

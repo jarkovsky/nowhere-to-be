@@ -77,6 +77,21 @@ function trianglesOf(geometry) {
   return out;
 }
 
+/** What carries `node` in a machine: itself, or whatever holds the groups it lies in that only keep things together. */
+function carrierOf(node, root) {
+  let at = node;
+  while (
+    at !== root &&
+    at.parent &&
+    !at.name &&
+    !at.isMesh &&
+    !at.position.lengthSq() &&
+    Math.abs(at.quaternion.w) === 1
+  )
+    at = at.parent;
+  return at;
+}
+
 /** The parts of a machine that move on their own, each with its triangles where it was built. */
 function bodiesOf(machine) {
   const bodies = [];
@@ -85,7 +100,7 @@ function bodiesOf(machine) {
     bodies.push({
       machine,
       name,
-      node,
+      node: carrierOf(node, machine.root),
       matrixOf,
       geometry,
       mesh,
@@ -145,6 +160,15 @@ function place(body) {
   return true;
 }
 
+/** Whether two triangles' boxes, six numbers each as trianglesIn lays them out, reach into each other. */
+const boxesMeet = (a, i, b, j) =>
+  a[i] <= b[j + 3] &&
+  a[i + 3] >= b[j] &&
+  a[i + 1] <= b[j + 4] &&
+  a[i + 4] >= b[j + 1] &&
+  a[i + 2] <= b[j + 5] &&
+  a[i + 5] >= b[j + 2];
+
 /** Whether the surfaces of two things, each with `positions` and a `box`, pass through each other. */
 function crossing(a, b) {
   if (!a.box.intersectsBox(b.box)) return false;
@@ -153,14 +177,20 @@ function crossing(a, b) {
   if (!near.length) return false;
   for (const i of trianglesIn(a, region)) {
     triangleAt(triA, a.positions, i * 9);
-    for (const j of near) if (trianglesMeet(triA, triangleAt(triB, b.positions, j * 9), 0)) return true;
+    for (const j of near)
+      if (
+        boxesMeet(a.triangleBoxes, i * 6, b.triangleBoxes, j * 6) &&
+        trianglesMeet(triA, triangleAt(triB, b.positions, j * 9), 0)
+      )
+        return true;
   }
   return false;
 }
 
 /** Whether two parts of one machine are hinged together, so that they always touch. */
 function joined(a, b) {
-  return a.node === b.node || a.node.parent === b.node || b.node.parent === a.node;
+  const on = ({ node, machine }) => (node === machine.root ? null : carrierOf(node.parent, machine.root));
+  return a.node === b.node || on(a) === b.node || on(b) === a.node;
 }
 
 /** How far below the ground the lowest corner of a body is, outside the ground its machine digs. */
@@ -409,15 +439,17 @@ function moversIn(root, moveOn) {
 /**
  * A landmark built on its own by `build(group, obstacles)` and moved on by `update(site, dt)`, with
  * what it says moves in it (its `machines` and `statics`, as at the top of this file): or, where it
- * doesn't say, whatever is found to move.
+ * doesn't say, whatever is found to move. One that stands its machines only as it moves on is moved on `settled`
+ * seconds first.
  */
-function alone(name, build, update, seconds) {
+function alone(name, build, update, seconds, settled = 0) {
   return {
     name,
     seconds,
     build() {
       const root = new THREE.Group();
       const site = build(root, []);
+      if (settled) update(site, settled);
       const told = site.machines
         ? { machines: site.machines, statics: site.statics }
         : moversIn(root, dt => update(site, dt));
@@ -427,6 +459,9 @@ function alone(name, build, update, seconds) {
   };
 }
 
+/** Somebody for the fields to be seen by: with nobody in sight of them their machines are not drawn. */
+const WATCHER = { x: FIELDS.x + 200, z: FIELDS.z, speed: 0, heading: 0 };
+
 /**
  * The scenes that are checked, each with its `name`: `build()` makes one, `step(scene, dt, time)`
  * moves it on, and `seconds` is how long one whole round of its work takes.
@@ -435,21 +470,20 @@ export const MOTION = [
   alone('roadworks', buildRoadworks, (site, dt) => site.update(dt, null), 200),
   alone('quarry', buildQuarry, (site, dt) => site.update(dt, 0, null), 180),
   alone('sand pit', buildSandPit, (site, dt) => site.update(dt, 0), 120),
-];
-
-/** Somebody for the fields to be seen by: with nobody in sight of them their machines are not drawn. */
-const WATCHER = { x: FIELDS.x + 200, z: FIELDS.z, speed: 0, heading: 0 };
-
-/**
- * The other places where machines work, looked at the same way by what is found to move in them.
- * None of them has been moved onto core/arm.js and core/standing.js, the check finds faults in
- * every one, and tests/motion.test.js leaves them out: one that is put right moves up into MOTION.
- */
-export const UNPROVEN = [
   alone('sawmill', buildSawmill, (site, dt) => site.update(dt, 0, null), 120),
   alone('road crew', buildRoadCrew, (site, dt) => site.update(dt, { player: null, night: 0 }), 240),
+  alone('fields', buildFields, (site, dt) => site.update(dt, WATCHER), 120, STEP),
+];
+
+/**
+ * The other places where machines work, which tests/motion.test.js leaves out: what is left there is
+ * known and can't be told from a fault. In the hay the front wheels of the tractor with the loader
+ * brush the brackets of its arms as they steer; the snow plough's wheels sink a few centimetres into the
+ * rough of the verge, where there is no road; and the port's trolleys run along their booms, which is
+ * sideways to a machine that has wheels, with the spreader on the box it holds.
+ */
+export const UNPROVEN = [
   alone('haymaking', buildHaymaking, (site, dt) => site.update(dt, { player: null }), 240),
   alone('snow plough', buildSnowPlough, (site, dt) => site.update(dt, { player: null, others: [] }), 240),
-  alone('fields', buildFields, (site, dt) => site.update(dt, WATCHER), 240),
   alone('port', buildPort, (site, dt) => site.update?.(dt, 0), 120),
 ];

@@ -420,10 +420,11 @@ test('the town is a few draw calls and its buildings are left for after the star
   assert.equal(parked.length, 2);
   assert.ok(per(0) < 95000, `${per(0)} triangles of responders near`);
   assert.ok(per(1) < 6500, `${per(1)} triangles of responders far off`);
-  // The machines on the building plots are the works' own, two meshes each and not drawn unless in view.
+  // The machines on the building plots are the works' own, two meshes each and not drawn unless in view:
+  // the diggers and the two mixer lorries.
   // The residents' cars are one more in each part of the town: 48 of them in their far shapes, some
   // 60,000 of the triangles, until the camera is near.
-  assert.ok(calls <= 48, `${calls} meshes`);
+  assert.ok(calls <= 50, `${calls} meshes`);
   assert.ok(machines < 135000, `${machines} triangles of machines on the plots, were they all near`);
   assert.ok(triangles - per(0) + per(1) < 268000, `${Math.round(triangles - per(0) + per(1))} triangles`);
   // A roof over the emergency entrance's bay, for the camera.

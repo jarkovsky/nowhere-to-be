@@ -1,17 +1,37 @@
 // What the quieter wild animals look like: each is built facing +X on flat ground, from blocks with
 // their edges bevelled off like the others (see wildlife.js), as geometry that critters.js puts in
-// instanced or plain meshes. Homes (nests, lodges, boulders) are built the same way for
+// instanced or plain meshes. The swans, the beaver and the lynx are modelled in Blender (see
+// models/README.md), and built from blocks only where their models can't be had; what is drawn from
+// either takes its material from critterMaterial. Homes (nests, lodges, boulders) are built the same way for
 // landmarks/critterhomes.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ANIMAL_BEVEL, PartsBuilder, flatMaterial, vertexColorMaterial } from './build.js';
+import { animalKit, standingShape } from './animals.js';
+import { ANIMAL_BEVEL, PartsBuilder, flatMaterial, smoothColorMaterial, vertexColorMaterial } from './build.js';
 import { createRandom } from '../core/math.js';
+import { model } from './models.js';
 import { boulderGeometry } from './rocks.js';
 import { Shape, addBough, addLeafyCrown, addTrunk } from './trees.js';
 
 const DARK = '#2f2b26';
 
 const animalParts = () => new PartsBuilder({ bevel: ANIMAL_BEVEL });
+
+/** The material an animal of these is drawn with: a model is lit by its own normals, and blocks flat across each face. */
+export const critterMaterial = geometry => (geometry.userData.shade ? smoothColorMaterial : vertexColorMaterial);
+
+const place = new THREE.Matrix4();
+const TURN = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
+
+/** All of the model `name` as it stands, facing +X and moved up by `y`, or null if there is no such model. */
+export function wholeModel(name, y = 0) {
+  const source = model(name);
+  if (!source) return null;
+  const p = new PartsBuilder();
+  for (const node of source.parts)
+    p.add(node.geometry, null, place.makeTranslation(0, y, 0).multiply(TURN).multiply(node.modelMatrix));
+  return p.geometry();
+}
 
 // --- Storks -----------------------------------------------------------------------------------
 
@@ -125,6 +145,9 @@ export function heronWing() {
 
 /** A mute swan floating, its neck in an S and its bill orange; with `young`, a grey cygnet with a shorter neck and a dark bill. */
 export function swan(young = false) {
+  // Drawn with its origin a little under the water, the young one's less so, as it is mostly drawn smaller.
+  const modelled = wholeModel(young ? 'cygnet' : 'swan', young ? 0.14 : 0.03);
+  if (modelled) return modelled;
   const white = young ? '#b3a592' : '#fbf8f0';
   const neck = young ? '#a39683' : '#fbf8f0';
   const p = animalParts()
@@ -149,8 +172,10 @@ export function swan(young = false) {
 
 const BEAVER = '#6b4a30';
 
-/** A beaver swimming: its back, head and flat tail just above the water, and the V of a ripple spreading out behind. */
+/** A beaver swimming, the water at the height of its origin: its back, head and flat tail just above it. */
 export function beaverSwimming() {
+  const modelled = wholeModel('beaver', -0.2);
+  if (modelled) return modelled;
   const p = animalParts()
     .box(0.85, 0.3, 0.42, BEAVER, { y: 0.1 })
     .box(0.32, 0.24, 0.3, '#7a5738', { x: 0.55, y: 0.17 })
@@ -393,6 +418,8 @@ const LYNX_CREAM = '#eadfc8';
 
 /** A Eurasian lynx sitting up and watching: tufted ears, ruffed cheeks, a stub of a tail with a black tip and long legs. */
 export function lynxSitting() {
+  const modelled = wholeModel('lynxsitting');
+  if (modelled) return modelled;
   const p = animalParts()
     .box(0.75, 0.6, 0.5, LYNX, { x: -0.18, y: 0.34 })
     .box(0.34, 0.66, 0.4, LYNX, { x: 0.3, y: 0.58, rz: -0.08 })
@@ -423,8 +450,10 @@ export function lynxSitting() {
   return p.geometry();
 }
 
-/** The same lynx slipping away: low to the ground with its head down and its legs bent. */
+/** The same lynx slipping away: low to the ground with its head down, in the middle of a stride. */
 export function lynxWalking() {
+  const kit = animalKit('lynx');
+  if (kit) return standingShape(kit, { nod: 0.3, legs: [0.36, -0.34, -0.3, 0.38], lift: 1e-3, drop: 0.03 });
   const p = animalParts()
     .box(0.95, 0.42, 0.44, LYNX, { y: 0.5, rz: 0.06 })
     .box(0.36, 0.3, 0.4, LYNX, { x: 0.65, y: 0.52 })
@@ -606,7 +635,7 @@ export function placedTogether(things) {
   return merged;
 }
 
-const meshOf = geometry => new THREE.Mesh(geometry, vertexColorMaterial);
+const meshOf = geometry => new THREE.Mesh(geometry, critterMaterial(geometry));
 
 /** A body with a wing out to each side, hinged at `hinge` metres to either side of its middle. */
 function withWings(body, wing, hinge) {

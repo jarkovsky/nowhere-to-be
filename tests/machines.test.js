@@ -572,37 +572,36 @@ test('the stack and the bales leave no gap the width of a car between themselves
 
 test('a car left in the way of the baler, the loader or the lorry is waited for and never touched', () => {
   for (const seconds of [30, 260, 600]) {
-    for (const ahead of [6]) {
-      for (const [name, pick] of [
-        ['baler', where => where.baler],
-        ['loader', where => where.loader],
-        ['lorry', where => where.lorry],
-      ]) {
-        const hay = hayAt(seconds);
-        const [before, ...later] = [pick(hay.where())];
-        void later;
-        // Stand the car where the machine is going, a few metres in front of it.
-        for (let t = 0; t < 0.2; t += 1 / 30) hay.update(1 / 30, {});
-        const there = pick(hay.where());
-        const [a, b] = [inYard(before.x, before.z), inYard(there.x, there.z)];
-        const length = Math.hypot(b.x - a.x, b.z - a.z);
-        // One that stands still has no way it is going.
-        if (length < 0.02) continue;
-        const car = { x: b.x + ((b.x - a.x) / length) * ahead, z: b.z + ((b.z - a.z) / length) * ahead };
-        let [first, least] = [null, Infinity];
-        for (let t = 0; t < 10; t += 1 / 30) {
-          hay.update(1 / 30, { player: car });
-          let now = Infinity;
-          for (const c of hay.colliders) now = Math.min(now, Math.hypot(c.x - car.x, c.z - car.z) - c.radius);
-          first ??= now;
-          least = Math.min(least, now);
-        }
-        // However it was put, no machine moves nearer to the car than it was, or closer than a metre.
-        assert.ok(
-          least > Math.min(first, 1.2) - 0.05,
-          `the ${name} came to ${least.toFixed(1)} m of a car ${ahead} m ahead of it, ${seconds} s in, from ${first.toFixed(1)}`,
-        );
+    for (const [name, pick, ahead] of [
+      ['baler', where => where.baler, 6],
+      ['loader', where => where.loader, 6],
+      // The lorry is longer in front and takes a metre and a half to stop.
+      ['lorry', where => where.lorry, 8],
+    ]) {
+      const hay = hayAt(seconds);
+      const [before, ...later] = [pick(hay.where())];
+      void later;
+      // Stand the car where the machine is going, a few metres in front of it.
+      for (let t = 0; t < 0.2; t += 1 / 30) hay.update(1 / 30, {});
+      const there = pick(hay.where());
+      const [a, b] = [inYard(before.x, before.z), inYard(there.x, there.z)];
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      // One that stands still has no way it is going.
+      if (length < 0.02) continue;
+      const car = { x: b.x + ((b.x - a.x) / length) * ahead, z: b.z + ((b.z - a.z) / length) * ahead };
+      let [first, least] = [null, Infinity];
+      for (let t = 0; t < 10; t += 1 / 30) {
+        hay.update(1 / 30, { player: car });
+        let now = Infinity;
+        for (const c of hay.colliders) now = Math.min(now, Math.hypot(c.x - car.x, c.z - car.z) - c.radius);
+        first ??= now;
+        least = Math.min(least, now);
       }
+      // However it was put, no machine moves nearer to the car than it was, or closer than a metre.
+      assert.ok(
+        least > Math.min(first, 1.2) - 0.05,
+        `the ${name} came to ${least.toFixed(1)} m of a car ${ahead} m ahead of it, ${seconds} s in, from ${first.toFixed(1)}`,
+      );
     }
   }
 });

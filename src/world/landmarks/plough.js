@@ -8,13 +8,13 @@ import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../../core/math.js';
 import { turnWheel } from '../../core/standing.js';
 import { createSteering, steer } from '../../core/steering.js';
-import { chassisPose } from '../../core/suspension.js';
+import { chassisPose, layoutOf } from '../../core/suspension.js';
 import { BRIDGES, GRAVEL_HALF_WIDTH, OUTER_ROAD, SNOW_PLOUGH } from '../layout.js';
 import { headingOf } from '../path.js';
 import { drivingHeight, terrainHeight } from '../terrain.js';
-import { fileOf } from '../../vehicles/modelled.js';
+import { fileOf, satinMaterial } from '../../vehicles/modelled.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
-import { drawModel } from './onemodel.js';
+import { drawModel, meshesOf } from './onemodel.js';
 import { axlesOf, together } from './workvehicles.js';
 
 const ORANGE = '#e0782c';
@@ -27,17 +27,35 @@ const SNOW_SHADE = '#cfd8e2';
 
 /** How far from the middle of the road the plough drives: out at the edge, its blade reaching in over the road and out over the verge. */
 export const LANE = 5;
+/** And over a bridge, where it comes in between the rails, and in how many metres it does so. */
+const ON_BRIDGE = 2;
+const EASE = 22;
 /** How fast it ploughs, which is slower than the car on cruise. */
 const CRUISE = 4.2;
 /** How much room it leaves between its blade and whatever it is waiting behind. */
 const FOLLOW_GAP = 5;
 /** How far ahead of the middle of the lorry the blade reaches, and how far behind it the tail. */
 const BLADE = 5.9;
-/** Seconds the turn at each end takes, and how far past the end of its round it swings. */
-const TURN_TIME = 12;
-const TURN_SWING = 4.5;
+/** The turn at each end: half a circle from the one lane to the other, how fast it goes round, and how fast it backs out of it. */
+const TURN_LENGTH = Math.PI * LANE;
+const TURNING = 1.9;
+const YIELDING = 4;
+/** How quickly it picks up speed in the turn, and slows down for the end of its round. */
+const [PULL, BRAKE] = [1, 1.2];
 /** The car must be further than this from the lorry at the end of its round for it to start turning. */
 const CLEAR = 100;
+/** How quickly the lorry's springs, and what holds its blade, take up a bump. */
+const SPRINGS = 14;
+/** How far out from the middle the lorry's back wheels are. */
+const OUT = 1.02;
+/** Points along the foot of the blade, as [right, z] from the lorry's middle. */
+const EDGE = [
+  [-1.4, -6.4],
+  [-0.4, -6.1],
+  [0.5, -5.8],
+  [1.4, -5.4],
+  [2.1, -4.9],
+];
 /** Length of the ridge's pieces along the road. */
 const PIECE = 2;
 /** Seconds for the ridge to settle to its height, then to start sinking and to be gone. */
@@ -51,6 +69,18 @@ const PROFILE = [
   [4.2, 1],
   [5, 0],
 ];
+/** Where the bridges are on the outer road, as [from, to] metres along it. */
+const SPANS = BRIDGES.filter(bridge => bridge.path === OUTER_ROAD).map(bridge => [
+  bridge.s - bridge.length / 2 - 4,
+  bridge.s + bridge.length / 2 + 4,
+]);
+
+/** How far from the middle of the road the plough drives at `s`. */
+function laneAt(s) {
+  let away = Infinity;
+  for (const [from, to] of SPANS) away = Math.min(away, Math.max(from - s, s - to));
+  return ON_BRIDGE + (LANE - ON_BRIDGE) * smoothstep(away, 0, EASE);
+}
 /** Beyond this many metres from the car the lorry is not drawn, and the round is left where it is. */
 const SIGHT = 330;
 
@@ -87,24 +117,38 @@ function modelledPlough() {
     const { x, y, z } = modelPosition;
     domes.add(new THREE.CylinderGeometry(0.05, 0.075, 0.15, 9), '#ffffff', { x, y: y + 0.075, z });
   }
+  // The blade floats on the ground ahead of the lorry, with the roll of snow it pushes.
+  const [, plough] = models;
+  const blade = new THREE.Group();
+  blade.name = 'blade';
+  const own = new PartsBuilder();
+  for (const node of plough.parts) own.add(node.geometry, null, node.modelMatrix);
+  blade.add(own.mesh({ material: satinMaterial }));
+  const all = together(models, name => name.startsWith('wheel') && name !== 'wheel.spare');
+  const drawn = drawModel(
+    { ...all, parts: all.parts.filter(node => !plough.parts.includes(node)) },
+    {
+      paint: node => (/^(far\.)?painted$/.test(node.name) ? ORANGE : null),
+      also: [blade, ...axles.map(({ pivot }) => pivot)],
+      far: 90,
+    },
+  );
   root.add(
-    drawModel(
-      together(models, name => name.startsWith('wheel') && name !== 'wheel.spare'),
-      {
-        paint: node => (/^(far\.)?painted$/.test(node.name) ? ORANGE : null),
-        also: axles.map(({ pivot }) => pivot),
-        far: 90,
-      },
-    ),
+    drawn,
     // Out of the levels, so that they are seen glowing from as far as the lorry is.
     domes.mesh({ material: light, castShadow: false }),
   );
   return {
     root,
+    /** What the check that it moves as it should looks at: all of it near to but the glowing domes on its lamps. */
+    parts: meshesOf(drawn.levels[0].object),
     axles,
+    blade,
     light,
     radius: axles[0].radius,
     wheelbase: 4.44,
+    /** How far behind its middle the point between its back axles is, which never slides sideways. */
+    pivot: middleOf(axles),
     /** Circles for collisions, as [right, z, radius] from the middle of the lorry (z is negative ahead), the blade's among them. */
     hits: [
       [0, -3, 1.4],
@@ -116,6 +160,12 @@ function modelledPlough() {
       [1.1, -4.9, 0.9],
     ],
   };
+}
+
+/** How far behind the lorry's middle the point between the axles that don't steer is. */
+function middleOf(axles) {
+  const fixed = axles.filter(axle => !axle.steers).map(({ pivot }) => pivot.position.z);
+  return fixed.reduce((sum, z) => sum + z, 0) / fixed.length;
 }
 
 /** The lorry, facing -Z: its body, the axles that turn and the beacon. */
@@ -205,6 +255,7 @@ function ploughInCode() {
     light,
     radius: 0.7,
     wheelbase: 3.9,
+    pivot: middleOf(axles),
     /** Circles for collisions, as [right, z, radius] from the middle of the lorry (z is negative ahead), the blade's among them. */
     hits: [
       [0, -3.1, 1.4],
@@ -217,12 +268,6 @@ function ploughInCode() {
     ],
   };
 }
-
-/** Where the bridges are on the outer road, as [from, to] metres along it, for the ridge to stop short of. */
-const SPANS = BRIDGES.filter(bridge => bridge.path === OUTER_ROAD).map(bridge => [
-  bridge.s - bridge.length / 2 - 4,
-  bridge.s + bridge.length / 2 + 4,
-]);
 
 /**
  * The ridges of snow along both verges, in pieces `PIECE` metres long: each rises as it is laid
@@ -304,7 +349,8 @@ function ridges() {
       const last = Math.min(count - 1, Math.floor((hi - from) / PIECE));
       for (let i = first; i <= last; i++) {
         const s = from + (i + 0.5) * PIECE;
-        if (SPANS.some(([x0, x1]) => s > x0 && s < x1)) continue;
+        // None where it has come in for a bridge.
+        if (laneAt(s) < LANE - 0.5) continue;
         const list = ages[side > 0 ? 0 : 1];
         // Still being laid by the blade, or new snow on what has sunk away.
         if (list[i] === null || list[i] > SETTLE * 2) list[i] = 0;
@@ -336,30 +382,31 @@ export function buildSnowPlough(scene) {
   const { from, to } = SNOW_PLOUGH;
   const steering = createSteering(lorry.wheelbase);
   // Part of the way along its first trip, so it is not at an end when the car first comes by.
-  const round = { s: from + (to - from) * 0.4, dir: 1, speed: 0, turn: null, waiting: false, yielding: false };
+  const round = { s: from + (to - from) * 0.4, dir: 1, speed: 0, turn: null, rate: 0, waiting: false, yielding: false };
   const colliders = [];
   const points = [];
   const pose = { x: 0, z: 0, heading: 0 };
+  /** Where the snow it pushes lies on the ground, round the blade. */
+  const heap = { x: 0, z: 0, radius: 2.7 };
+  const point = new THREE.Vector3();
+  const layout = layoutOf(lorry.axles.flatMap(({ pivot: { position } }) => [-1, 1].map(x => ({ x, z: position.z }))));
   const middle = OUTER_ROAD.at((from + to) / 2);
   let time = 0;
   let sinceRidge = 0;
 
-  /** Where the lorry is and which way it faces, on its way or part way through a turn. */
+  /** Where the lorry is and which way it faces, on its way or part way through a turn: it is steered from the front, and its back axles follow. */
   function place() {
-    if (round.turn === null) {
-      const p = OUTER_ROAD.offset(round.s, round.dir * LANE);
-      pose.x = p.x;
-      pose.z = p.z;
-      pose.heading = headingOf(p.dx * round.dir, p.dz * round.dir);
-      return;
-    }
-    // Out across the road to the other lane, swinging a little past the end and turning to the left.
-    const k = smoothstep(round.turn, 0, 1);
-    const swing = TURN_SWING * Math.sin(Math.PI * round.turn);
-    const p = OUTER_ROAD.offset(round.s + round.dir * swing, round.dir * LANE * (1 - 2 * k));
-    pose.x = p.x;
-    pose.z = p.z;
-    pose.heading = headingOf(p.dx * round.dir, p.dz * round.dir) + Math.PI * k;
+    const { pivot } = lorry;
+    const back = round.s - round.dir * pivot;
+    const angle = (round.turn ?? 0) * Math.PI;
+    // Out across the road to the other lane, round to the left.
+    const lane = laneAt(back);
+    const p = OUTER_ROAD.offset(back + round.dir * LANE * Math.sin(angle), round.dir * lane * Math.cos(angle));
+    // And a little to the left or right as it comes in for a bridge or goes out after one.
+    const aslant = round.turn === null ? Math.atan((laneAt(back + 0.5) - laneAt(back - 0.5)) * round.dir) : 0;
+    pose.heading = headingOf(p.dx * round.dir, p.dz * round.dir) + angle - aslant;
+    pose.x = p.x - Math.sin(pose.heading) * pivot;
+    pose.z = p.z - Math.cos(pose.heading) * pivot;
   }
 
   /** A point of the lorry, `right` metres to its right and `z` along it (negative is ahead). */
@@ -372,22 +419,68 @@ export function buildSnowPlough(scene) {
   function gapTo(x, z) {
     if (!OUTER_ROAD.isNear(x, z, 9)) return Infinity;
     const near = OUTER_ROAD.nearest(x, z);
-    if (Math.abs(near.side - round.dir * LANE) > 3.4) return Infinity;
+    if (Math.abs(near.side - round.dir * laneAt(near.s)) > 3.4) return Infinity;
     const ahead = (near.s - round.s) * round.dir;
     return ahead > -3 && ahead < 40 ? ahead : Infinity;
   }
 
-  /** Puts the lorry on the ground where it is. */
-  function settle() {
-    const lift = chassisPose(pose.x, pose.z, pose.heading, drivingHeight);
-    lorry.root.position.set(pose.x, lift.height + 0.06, pose.z);
-    lorry.root.rotation.set(lift.pitch, pose.heading, lift.roll, 'YXZ');
+  /** Puts the lorry on the ground where it is: at once, or as its springs let it in `dt` seconds. */
+  function settle(dt = 1) {
+    const { root, blade } = lorry;
+    const lift = chassisPose(pose.x, pose.z, pose.heading, drivingHeight, layout);
+    const eased = (from, to) => damp(from, to, SPRINGS, dt);
+    const middle = Math.tan(lift.pitch) * ((layout.front + layout.rear) / 2);
+    root.position.set(pose.x, eased(root.position.y, lift.height + 0.06 + middle), pose.z);
+    root.rotation.set(eased(root.rotation.x, lift.pitch), pose.heading, eased(root.rotation.z, lift.roll), 'YXZ');
+    root.updateMatrixWorld(true);
+    // Each axle lies on the ground under its own wheels.
+    for (const { pivot, radius } of lorry.axles) {
+      const { x, z } = pivot.position;
+      const [left, right] = (x ? [x, x] : [-OUT, OUT]).map(across => {
+        let up = -Infinity;
+        for (const side of [-0.24, 0.24]) {
+          for (const ahead of [-0.35, 0, 0.35]) {
+            // The tyre is this much higher there than at its foot.
+            const rise = radius - Math.sqrt(radius * radius - ahead * ahead);
+            point.set(across + side, rise, z + ahead).applyMatrix4(root.matrixWorld);
+            up = Math.max(up, drivingHeight(point.x, point.z) - point.y);
+          }
+        }
+        return up;
+      });
+      pivot.position.y = radius + clamp((left + right) / 2, -0.25, 0.45);
+      pivot.rotation.z = x ? 0 : Math.atan((right - left) / (2 * OUT));
+    }
+    if (!blade) return;
+    // The blade's edge lies on the highest of the ground under it.
+    point.set(0.3, 0, -5.7).applyMatrix4(root.matrixWorld);
+    Object.assign(heap, { x: point.x, z: point.z });
+    let up = -Infinity;
+    for (const [x, z] of EDGE) {
+      point.set(x, 0, z).applyMatrix4(root.matrixWorld);
+      up = Math.max(up, drivingHeight(point.x, point.z) - point.y);
+    }
+    blade.position.y = eased(blade.position.y, clamp(up, -0.15, 0.6));
   }
   place();
   settle();
 
   return {
     root: lorry.root,
+    /** What drives here, for the check that machines move as they do (see dev/motion.js). */
+    machines: [
+      {
+        name: 'plough',
+        root: lorry.root,
+        parts: lorry.parts,
+        pivot: lorry.pivot,
+        speed: CRUISE + 0.2,
+        turn: 1,
+        pull: 4,
+        digs: [heap],
+      },
+    ],
+    statics: [],
     /** Circles round the lorry and its blade, for collisions. */
     colliders,
     /** Points along the lorry, for the traffic to wait behind. */
@@ -405,7 +498,7 @@ export function buildSnowPlough(scene) {
     }),
     /** Puts the round at a place `s` metres along the road, going `dir`, for tests and screenshots. */
     set(s, dir = 1, turn = null) {
-      Object.assign(round, { s, dir, speed: 0, turn, yielding: false });
+      Object.assign(round, { s, dir, speed: 0, turn, rate: 0, yielding: false });
       place();
       settle();
     },
@@ -447,6 +540,10 @@ export function buildSnowPlough(scene) {
       round.speed = damp(round.speed, target, target < round.speed ? 4 : 0.8, dt);
       if (target === 0 && round.speed < 0.05) round.speed = 0;
       round.waiting = target === 0 || round.yielding;
+      // It slows down for the end of its round.
+      const left = round.dir > 0 ? to - round.s : round.s - from;
+      if (round.turn === null)
+        round.speed = Math.min(round.speed, Math.max(0.1, Math.sqrt(2 * BRAKE * Math.max(0, left))));
 
       if (round.turn === null) {
         const last = round.s;
@@ -457,21 +554,33 @@ export function buildSnowPlough(scene) {
         if (round.dir > 0 ? round.s >= to : round.s <= from) {
           round.s = clamp(round.s, from, to);
           round.speed = 0;
-          if (!watched.some(thing => Math.hypot(thing.x - pose.x, thing.z - pose.z) < CLEAR)) round.turn = 0;
+          if (!watched.some(thing => Math.hypot(thing.x - pose.x, thing.z - pose.z) < CLEAR)) {
+            round.turn = 0;
+            round.rate = 0;
+          }
         }
-      } else if (round.yielding) {
-        round.turn = Math.max(0, round.turn - (3 * dt) / TURN_TIME);
       } else {
-        round.turn += dt / TURN_TIME;
+        const gone = round.turn * TURN_LENGTH;
+        const wanted = round.yielding ? -Math.min(YIELDING, Math.sqrt(2 * PULL * gone)) : TURNING;
+        const pull = (round.yielding ? 4 : PULL) * dt;
+        round.rate = clamp(wanted, round.rate - pull, round.rate + pull);
+        round.turn = Math.max(0, round.turn + (round.rate * dt) / TURN_LENGTH);
         if (round.turn >= 1) {
-          round.turn = null;
-          round.dir = -round.dir;
+          // Its middle is as far ahead of its back axles as before, but the other way along the road.
+          Object.assign(round, {
+            turn: null,
+            s: round.s - round.dir * (2 * lorry.pivot + (round.turn - 1) * TURN_LENGTH),
+            dir: -round.dir,
+            speed: round.rate,
+          });
         }
       }
       place();
-      settle();
+      settle(dt);
 
-      const moved = Math.hypot(pose.x - before.x, pose.z - before.z);
+      const [mx, mz] = [pose.x - before.x, pose.z - before.z];
+      // Backwards when it backs out of a turn.
+      const moved = Math.hypot(mx, mz) * (mx * Math.sin(pose.heading) + mz * Math.cos(pose.heading) > 0 ? -1 : 1);
       const angle = steer(steering, pose.heading, moved / dt, dt);
       for (const axle of lorry.axles) {
         if (axle.steers) axle.pivot.rotation.y = angle;

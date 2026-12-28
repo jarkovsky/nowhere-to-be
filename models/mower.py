@@ -1,92 +1,130 @@
-# A rear disc mower on a tractor's three-point linkage: a bed as wide as the tractor's pass under a yellow
-# canvas cover that keeps the stones in, carried at its middle by a red boom that arches over from the
-# headstock.
+# A disc mower on a tractor's three-point linkage: a long low bed of cutting discs, roofed with yellow
+# canvas that hangs to the ground behind and at both ends to keep the stones in and is rolled up in front,
+# red covers at its rounded ends, and over the middle the big red hood of the frame that carries it.
 #
 #   body   all of it: nothing on it is seen to turn
 #
 # It is built in the tractor's own frame: the ends of the lower links are at (0.44 either side, -2.36, 0.5).
 # Blender -b --factory-startup -P models/mower.py
-import math
 import os
 import sys
 
 # The kit is in the folder beside this script; a build leaves nothing behind but the model.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mathutils import Vector  # noqa: E402
 
 from kit.vehicle.field import arm, striped  # noqa: E402
+from kit.yard.shapes import bent, rod  # noqa: E402
 from kit.works.base import add_mesh, bake_shade, export, start  # noqa: E402
-from kit.works.solids import SIDE, Shape, rounded  # noqa: E402
+from kit.works.plant import nub  # noqa: E402
+from kit.works.solids import ABOVE, SIDE, Shape, rounded  # noqa: E402
 
 RED, DEEP = '#cf352b', '#a92c25'
-CANVAS, WHITE = '#f0c62c', '#f1efe6'
+CANVAS, FOLD, WHITE = '#f0c62c', '#dcae1f', '#f1efe6'
 STEEL, DARK, CHROME, GUARD = '#6d7274', '#2d3032', '#c9cdc6', '#e0b52a'
 
-HALF, FRONT_EDGE, REAR_EDGE = 1.78, -2.98, -4.32
-HEM, TOP = 0.17, 0.9
+#: Half the width it cuts, where the canvas ends and the round ends begin, and the bed from front to back.
+HALF, BAY, FRONT_EDGE, REAR_EDGE = 1.78, 1.34, -2.98, -4.3
+#: How low the canvas hangs, how high its edge is and how high the ridge of the roof.
+HEM, EDGE, RIDGE = 0.15, 0.56, 0.7
 
 
 def cover(shape):
-    """The canvas, stretched over a frame along the top and hanging down all round to a hem that
-    waves a little. It draws in at both ends, where it turns the corners."""
-    middle, rings = (FRONT_EDGE + REAR_EDGE) / 2, []
-    stations = (-1, 0, 1) if shape.simple else range(-7, 8)
-    last = stations[-1]
-    for k in stations:
-        t = k / last
-        end = abs(t) == 1
-        x = t * (HALF if end else HALF + 0.15)
-        if not shape.simple and abs(k) == last - 1:
-            x = math.copysign(HALF - 0.05, t)
-        draw = 0.12 if end else 0.0
-        wave = 0 if end or shape.simple else 0.03 * math.sin(k * 2.1) + 0.012 * math.sin(k * 4.4)
-        drop = 0.025 if end else 0.0
-        half = (FRONT_EDGE - REAR_EDGE) / 2
-        ring = [
-            (half - draw + 0.045 + wave, HEM + 0.01 * math.sin(k * 3.0)), (half - draw, TOP - 0.1), (half - draw - 0.05, TOP - 0.025 - drop), (half - draw - 0.13, TOP - drop),
-            (-half + draw + 0.13, TOP - drop), (-half + draw + 0.05, TOP - 0.025 - drop), (-half + draw, TOP - 0.1), (-half + draw - 0.045 - wave, HEM + 0.01 * math.sin(k * 2.2))]
-        if shape.simple:
-            ring = [ring[0], ring[2], ring[5], ring[7]]
-        rings.append([(x, middle + y, z) for y, z in ring])
-    if shape.simple:
-        shape.loft(rings, CANVAS)
+    """The canvas between the two ends: a low roof, a skirt that hangs behind it in soft folds, and in
+    front a short flap, so that the discs are seen under it."""
+    rings, simple = [], shape.simple
+    count = 2 if simple else 11
+    for k in range(count):
+        x = -BAY + 2 * BAY * k / (count - 1)
+        # The folds of the skirt: deepest at the hem.
+        wave = 0 if simple else 0.022 * (1 if k % 2 else -1)
+        ring = [(REAR_EDGE - 0.02 - wave, HEM + 0.012 * (k % 3)), (REAR_EDGE + 0.01, EDGE - 0.08), (REAR_EDGE + 0.06, EDGE), (-3.86, RIDGE - 0.05), (-3.4, RIDGE), (-3.06, RIDGE - 0.06), (FRONT_EDGE, EDGE), (FRONT_EDGE + 0.04, 0.4), (FRONT_EDGE - 0.06, 0.4), (-3.4, 0.42), (REAR_EDGE + 0.05, HEM + 0.02)]
+        rings.append([(x, y, z) for y, z in (ring if not simple else [ring[0], ring[2], ring[4], ring[6], ring[9]])])
+    size = len(rings[0])
+    shape.loft(rings, CANVAS, [True] * size, [True] * size, [True] * count)
+    if simple:
         return
-    shape.loft(rings, CANVAS, [False, True, True, True, True, True, True, False], [True, True, True, False, True, True, True, False], [False] + [True] * 13 + [False])
+    # A pale band along the roof, and the seam over the skirt.
+    shape.pane([(-BAY, -3.9, RIDGE - 0.056), (BAY, -3.9, RIDGE - 0.056), (BAY, -3.68, RIDGE - 0.024), (-BAY, -3.68, RIDGE - 0.024)], (0, -0.14, 1), WHITE, 0.012)
+    rod(shape, (-BAY, FRONT_EDGE - 0.03, EDGE - 0.04), (BAY, FRONT_EDGE + 0.05, EDGE + 0.04), FOLD)
+
+
+def ends(shape):
+    """A round red cover on each end of the bed, with its own canvas hanging under it, and the white rail
+    that runs round behind the lot."""
+    simple = shape.simple
+    for s in (-1, 1):
+        def plan(out):
+            points = [(BAY - 0.02, REAR_EDGE - 0.01 - out), (HALF + out, REAR_EDGE - 0.01 - out, 0.4), (HALF + out, FRONT_EDGE + 0.02 + out, 0.3), (BAY - 0.02, FRONT_EDGE + 0.02 + out)]
+            points = [(p[0], p[1]) for p in points] if simple else rounded(points, 4)
+            points = [(s * p[0], *p[1:]) for p in points]
+            return points if s > 0 else points[::-1]
+        since = shape.mark()
+        shape.prism(plan(-0.02), HEM, EDGE - 0.06, CANVAS, ABOVE)
+        if simple:
+            shape.prism(plan(0.0), EDGE - 0.06, EDGE + 0.05, RED, ABOVE)
+            continue
+        since = shape.mark()
+        shape.prism(plan(0.0), EDGE - 0.07, EDGE + 0.05, RED, ABOVE, 0.025)
+        # It rises to the ridge of the roof, and falls away to its end.
+        bent(shape, since, lambda x, y, z: (x, y, z + (0.1 * max(0.0, 1 - abs(y + 3.5) / 0.8) if z > EDGE else 0)))
+        rail = [(BAY + 0.06, FRONT_EDGE + 0.1), (HALF - 0.12, FRONT_EDGE + 0.1), (HALF + 0.06, FRONT_EDGE - 0.12), (HALF + 0.06, REAR_EDGE + 0.36), (HALF - 0.06, REAR_EDGE + 0.06), (HALF - 0.36, REAR_EDGE - 0.06), (0.0, REAR_EDGE - 0.06)]
+        shape.pipe([(s * x, y, EDGE - 0.02) for x, y in rail], 0.024, WHITE, 5)
+        # A board in red and white bars stands on the roof at each side, held by a plate with a hook.
+        rod(shape, (s * 0.98, -4.02, 0.6), (s * 1.34, -3.96, 0.9), RED)
+        striped(shape, (s * 1.16, -4.045, 0.79), (1, 0, 0), (0, 0.1, 1), 0.38, 0.28)
+        rod(shape, (s * 0.96, -3.96, 0.64), (s * 1.02, -3.62, 0.8), RED)
+        rod(shape, (s * 1.3, -3.96, 0.64), (s * 1.36, -3.62, 0.8), RED)
 
 
 def bed(shape):
-    """What is seen under the hem: the cutter bar on its skids."""
+    """What cuts: a flat bar with six discs on it, and at each end a red drum that throws the grass in."""
     if shape.simple:
-        shape.box((-1.7, -4.2, 0.08), (1.7, -3.1, 0.2), DARK)
+        rod(shape, (-1.6, -3.7, 0.05), (1.6, -3.04, 0.16), DEEP)
         return
-    shape.box((-1.66, -3.75, 0.08), (1.66, -3.3, 0.2), DARK)
-    for k in range(5):
-        x = -1.5 + k * 0.75
-        shape.cylinder((x, -3.4, 0.055), (x, -3.4, 0.1), 0.3, STEEL, 7)
-        shape.prism([(-3.2, 0.09), (-3.3, 0.02), (-3.8, 0.02), (-3.95, 0.08)], x - 0.07, x + 0.07, DARK, SIDE)
-
-
-def boom(shape):
-    path = [(-2.52, 0.92, 0.2, 0.3), (-2.66, 1.17, 0.21, 0.27), (-2.88, 1.29, 0.21, 0.25), (-3.13, 1.25, 0.2, 0.24), (-3.4, 1.12, 0.19, 0.22), (-3.62, 0.99, 0.2, 0.18)]
-    if shape.simple:
-        path = path[::2] + path[-1:]
-    arm(shape, [(0, y, z) for y, z, _, _ in path], [(w, h) for _, _, w, h in path], RED)
-    # Its foot on the bed, and the spreader beam along the top.
-    shape.box((-0.24, -3.8, TOP - 0.02), (0.24, -3.5, TOP + 0.06), RED, 0 if shape.simple else 0.015)
-    if shape.simple:
-        return
-    shape.box((-1.5, -3.735, TOP - 0.02), (1.5, -3.565, TOP + 0.022), WHITE)
+    rod(shape, (-1.66, -3.7, 0.045), (1.66, -3.3, 0.13), DARK)
+    for k in range(6):
+        x = (k - 2.5) * 0.56
+        shape.lathe([(0, 0), (0.15, 0), (0.25, 0.03, True), (0.1, 0.09), (0, 0.095)], RED, 9, (x, -3.27, 0.1), (0, 0, 1), phase=k * 0.5)
+        rod(shape, (x - 0.33, -3.29, 0.1), (x + 0.33, -3.25, 0.115), STEEL)
+        nub(shape, [(-3.02, 0.07), (-3.1, 0.02), (-3.7, 0.02), (-3.8, 0.07)], x - 0.09, x + 0.09, DARK)
     for s in (-1, 1):
-        x0, x1 = sorted((s * 0.115, s * 0.15))
-        shape.prism(rounded([(-3.45, TOP + 0.05, 0.02), (-3.8, TOP + 0.05, 0.02), (-3.74, TOP + 0.17, 0.05), (-3.58, TOP + 0.24, 0.06)], 2), x0, x1, RED, SIDE)
-        # The straps over the cover that hold it down.
-        for x in (0.75, 1.4):
-            shape.box((s * x - 0.03, -4.2, TOP - 0.02), (s * x + 0.03, -3.1, TOP + 0.012), DEEP)
-    shape.cylinder((-0.17, -3.63, 1.05), (0.17, -3.63, 1.05), 0.035, STEEL, 8)
-    # The ram that lifts the bed off the ground, on top of the boom's knee.
-    shape.cylinder((0.17, -2.62, 0.94), (0.17, -3.1, 0.97), 0.045, DARK, 7)
-    shape.cylinder((0.17, -3.1, 0.97), (0.17, -3.56, 1.0), 0.022, CHROME, 6)
+        shape.lathe([(0, 0), (0.24, 0), (0.17, 0.1, True), (0.15, 0.3), (0, 0.3)], DEEP, 9, (s * 1.5, -3.27, 0.12), (0, 0, 1))
+
+
+def hood(shape):
+    """The frame that carries the bed from its middle, under two red shells that come together at the back
+    like a beak, with the springs that take its weight in the gap between them."""
+    simple = shape.simple
+    crown = [(-2.42, 0.78), (-2.42, 1.12, 0.05), (-2.54, 1.34, 0.12), (-2.9, 1.36, 0.2), (-3.62, 1.05, 0.3), (-3.98, 0.82, 0.08), (-3.96, 0.7, 0.04), (-3.5, 0.72, 0.1), (-3.05, 0.92, 0.2)]
+    def drawn(x, y, z):
+        """Narrow behind, and drawn in towards the top."""
+        back = max(0.0, -2.8 - y) / 1.2
+        return (x * (1 - 0.26 * back * back) * (1 - 0.3 * max(0.0, z - 0.95) / 0.4), y, z)
+    if simple:
+        since = shape.mark()
+        nub(shape, [(p[0], p[1]) for p in crown if p[1] != 0.92 and p[1] != 0.7], -0.3, 0.3, RED)
+        bent(shape, since, drawn)
+        return
+    for s in (-1, 1):
+        since = shape.mark()
+        x0, x1 = sorted((s * 0.105, s * 0.31))
+        shape.prism(rounded(crown, 3), x0, x1, RED, SIDE, 0.035)
+        bent(shape, since, drawn)
+        # A pale flash along each side.
+        side = [(-2.62, 1.0), (-2.72, 1.18), (-2.98, 1.17), (-3.5, 0.93), (-3.4, 0.88), (-3.0, 1.03)]
+        shape.pane([(s * drawn(0.31, y, z)[0], y, z) for y, z in side], (s, 0, 0.22), WHITE, 0.012, 0.05)
+        # The springs, yellow, on chromed rods.
+        rod(shape, (s * 0.022, -3.5, 1.03), (s * 0.082, -2.62, 1.1), DARK)
+        shape.cylinder((s * 0.053, -2.56, 1.36), (s * 0.053, -3.12, 1.24), 0.038, CANVAS, 7)
+        shape.cylinder((s * 0.053, -3.12, 1.24), (s * 0.053, -3.6, 1.06), 0.02, CHROME, 5)
+        # The arms from under the hood to the ends of the bed, and the shaft to each drum in its ribbed sleeve.
+        rod(shape, (s * 0.2, -3.62, RIDGE - 0.06), (s * 1.42, -3.5, RIDGE + 0.05), RED)
+        shape.lathe([(0.055, 0), (0.09, 0.05), (0.06, 0.1), (0.09, 0.15), (0.06, 0.2), (0.09, 0.25), (0.055, 0.3), (0.04, 0.31), (0.04, 0.95)], DARK, 7, (s * 0.3, -3.36, RIDGE + 0.07), (s, 0, -0.02))
+        rod(shape, (s * 1.2, -3.44, RIDGE - 0.06), (s * 1.36, -3.26, RIDGE + 0.14), RED)
+    # The beak, across the end of the gap.
+    nub(shape, [(-3.62, 0.74), (-3.62, 0.97), (-3.72, 0.98), (-4.0, 0.83), (-3.99, 0.71)], -0.15, 0.15, RED)
+    rod(shape, (-0.22, -3.8, RIDGE - 0.1), (0.22, -3.3, RIDGE + 0.06), DEEP)
 
 
 def headstock(shape):
@@ -107,34 +145,22 @@ def headstock(shape):
     arm(shape, [(-0.52, y - 0.06, 0.5), (0.52, y - 0.06, 0.5)], [(0.13, 0.14)] * 2, RED, side=(0, 1, 0))
     shape.cylinder((-0.12, -2.26, 0.98), (0.12, -2.26, 0.98), 0.022, STEEL, 6)
     # The shaft that drives it, in its yellow guard, from the tractor to the gearbox on the bed.
-    shape.lathe([(0.075, 0), (0.075, 0.16), (0.05, 0.2), (0.05, 0.98), (0.08, 1.02), (0.08, 1.14)], GUARD, 8, (0.0, -2.12, 0.66), (0, -1, 0.27))
-    shape.box((-0.14, -3.42, TOP - 0.03), (0.14, -3.2, TOP + 0.13), DARK)
+    shape.lathe([(0.075, 0), (0.075, 0.16), (0.05, 0.2), (0.05, 0.98), (0.08, 1.02), (0.08, 1.14)], GUARD, 8, (0.0, -2.12, 0.66), (0, -1, 0.12))
+    # Two hoses over to the tractor.
     for x in (-0.045, 0.045):
-        shape.pipe([(x, -2.72, 1.3), (x * 1.3, -2.6, 1.46), (x * 2, -2.34, 1.42), (x * 2.4, -2.08, 1.2)], 0.014, DARK, 4)
+        shape.pipe([(x, -2.6, 1.2), (x * 1.6, -2.4, 1.44), (x * 2.2, -2.2, 1.36), (x * 2.4, -2.08, 1.15)], 0.014, DARK, 3)
 
 
-def boards(shape):
-    """Red and white boards at the corners, and the rail bent round each end that spares the canvas."""
-    for s in (-1, 1):
-        striped(shape, (s * 1.36, REAR_EDGE - 0.036, 0.56), (1, 0, 0), (0, 0.14, 1), 0.27, 0.34)
-        striped(shape, (s * (HALF + 0.004), -3.95, 0.56), (0, s, 0), (0, 0, 1), 0.27, 0.34)
-        x = HALF + 0.05
-        shape.pipe([(s * (x - 0.45), REAR_EDGE + 0.03, TOP - 0.04), (s * (x - 0.12), REAR_EDGE - 0.05, TOP - 0.03), (s * x, REAR_EDGE + 0.08, TOP - 0.03), (s * x, FRONT_EDGE - 0.14, TOP - 0.03), (s * (x - 0.14), FRONT_EDGE - 0.1, TOP - 0.05)], 0.02, WHITE, 5)
+def mower(shape):
+    cover(shape)
+    ends(shape)
+    bed(shape)
+    hood(shape)
+    headstock(shape)
+    return shape
 
 
 start()
-shape = Shape()
-cover(shape)
-bed(shape)
-boom(shape)
-headstock(shape)
-boards(shape)
-bake_shade([add_mesh('body', shape)], darkest=0.6)
-
-shape = Shape(simple=True)
-cover(shape)
-bed(shape)
-boom(shape)
-headstock(shape)
-bake_shade([add_mesh('far', shape)], darkest=0.6)
+bake_shade([add_mesh('body', mower(Shape()))], darkest=0.6)
+bake_shade([add_mesh('far', mower(Shape(simple=True)))], darkest=0.6)
 export('prop', __file__)

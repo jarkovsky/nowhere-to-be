@@ -6,11 +6,11 @@
 // spruces, which works its way round to the far side; and an owl on a dead spruce near the yard
 // at night. Built like the others (see critters.js), from blocks with their edges bevelled.
 import * as THREE from 'three';
-import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from './build.js';
+import { ANIMAL_BEVEL, PartsBuilder } from './build.js';
 import { FOREST, RIVERS } from './layout.js';
 import { terrainHeight, waterLevel } from './terrain.js';
 import { smoothstep } from '../core/math.js';
-import { lynxSitting, lynxWalking, rockTop } from './critterparts.js';
+import { critterMaterial, lynxSitting, lynxWalking, rockTop } from './critterparts.js';
 import { rockBase } from './critterplaces.js';
 import { layTrunk } from './landmarks/forestkit.js';
 
@@ -22,8 +22,8 @@ const RIVER = RIVERS.find(river => river.id === 'forest-river');
 
 function makeMesh(group, geometry, count) {
   const mesh = count
-    ? new THREE.InstancedMesh(geometry, vertexColorMaterial, count)
-    : new THREE.Mesh(geometry, vertexColorMaterial);
+    ? new THREE.InstancedMesh(geometry, critterMaterial(geometry), count)
+    : new THREE.Mesh(geometry, critterMaterial(geometry));
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   mesh.visible = false;

@@ -9,9 +9,10 @@
 // Whoever owns the animals says only where each one is, which way it faces and what its head is
 // doing. From that the stride is worked out here: it moves on by the ground the animal covers,
 // so a foot that is down stays where it was put; each foot comes down on the ground under it,
-// the legs taking up what the slope asks for; the body follows the ground from its fore feet to
-// its hind feet, and never leans to the side. Standing, an animal keeps its feet where they
-// are, shifts one now and then, and swishes its tail once in a while.
+// the legs bending at the knee or the hock by what the step and the slope ask for; the body
+// follows the ground from its fore feet to its hind feet, and never leans to the side. Standing,
+// an animal keeps its feet where they are, shifts one now and then, and swishes its tail once in
+// a while.
 import * as THREE from 'three';
 import { angleDelta, clamp, createRandom, damp, lerp, smoothstep } from '../core/math.js';
 import { TINTED_COLOR } from './detail.js';
@@ -36,19 +37,29 @@ coatMaterial.onBeforeCompile = shader => {
 const jointedDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
 
 // Each corner of an animal says which joint it moves with, and where every joint of every animal
-// is comes in a texture: four dots across for each joint, one row down for each animal.
+// is comes in a texture: four dots across for each joint, one row down for each animal. A corner
+// between two joints has a fraction to its number: 5.3 moves three parts in ten with joint 6 and
+// the rest with joint 5. That is how a leg bends at the knee and stays one skin: the part of it
+// below the knee is the joint after its own.
 const JOINTS = /* glsl */ `
   attribute float tinted;
   attribute float joint;
   uniform highp sampler2D joints;
-  mat4 jointMatrix() {
-    int across = int( joint + 0.5 ) * 4;
+  mat4 jointAt( int which ) {
+    int across = which * 4;
     return mat4(
       texelFetch( joints, ivec2( across, gl_InstanceID ), 0 ),
       texelFetch( joints, ivec2( across + 1, gl_InstanceID ), 0 ),
       texelFetch( joints, ivec2( across + 2, gl_InstanceID ), 0 ),
       texelFetch( joints, ivec2( across + 3, gl_InstanceID ), 0 )
     );
+  }
+  mat4 jointMatrix() {
+    int which = int( joint + 0.001 );
+    float next = joint - float( which );
+    mat4 moved = jointAt( which );
+    if ( next > 0.001 ) moved = moved * ( 1.0 - next ) + jointAt( which + 1 ) * next;
+    return moved;
   }
 `;
 
@@ -92,6 +103,7 @@ const MANNERS = {
   goose: { step: 0.16 },
   rabbit: { bound: 0.55, tuck: 0.45 },
   pig: { tuck: 0.4 },
+  bear: { step: 0.13 },
 };
 
 const matrix = new THREE.Matrix4();
@@ -165,6 +177,51 @@ function joined(nodes, pivot) {
   return shape;
 }
 
+/** How far up a leg that is straight as it stands its knee is, as a part of its length. */
+const KNEE = 0.54;
+/** How far above and below the knee the skin is shared between the two halves of the leg, as a part of its length. */
+const SKIN = 0.075;
+
+/**
+ * Where the leg drawn as `shape` bends: at the wrist of a fore leg, which goes forward, and at
+ * the hock of a hind one, which goes back. A hind leg that is drawn with a hock has it where it
+ * reaches furthest back; any other bends a little over half way up. All of it is measured from the
+ * hip in the leg's own plane: `a` ahead of it and `h` above it (which is less than none), `upper`
+ * and `lower`, how long the two halves are, `side`, 1 or -1 for the way the joint goes, and
+ * `hip` and `foot`, the angle each half makes there with the straight line between them.
+ */
+function kneeOf(shape, length, hind) {
+  const corners = shape.attributes.position;
+  let a = 0;
+  let h = (KNEE - 1) * length;
+  if (hind) {
+    for (let up = 0.36; up < 0.68; up += 0.02) {
+      const at = (up - 1) * length;
+      let [low, high] = [Infinity, -Infinity];
+      for (let i = 0; i < corners.count; i++) {
+        if (Math.abs(corners.getY(i) - at) > 0.06 * length) continue;
+        low = Math.min(low, corners.getX(i));
+        high = Math.max(high, corners.getX(i));
+      }
+      const middle = (low + high) / 2;
+      if (middle < Math.min(a, -0.05 * length)) [a, h] = [middle, at];
+    }
+  }
+  const upper = Math.hypot(a, h);
+  const lower = Math.hypot(a, h + length);
+  const side = hind ? -1 : 1;
+  return { a, h, upper, lower, side, ...cornersOf(upper, lower, length) };
+}
+
+/** The angles at the hip and at the foot of a leg whose halves are `upper` and `lower` long, with its foot `apart` from its hip. */
+function cornersOf(upper, lower, apart, target = {}) {
+  const angle = (one, other) =>
+    Math.acos(clamp((one * one + apart * apart - other * other) / (2 * one * apart), -1, 1));
+  target.hip = angle(upper, lower);
+  target.foot = angle(lower, upper);
+  return target;
+}
+
 const kits = new Map();
 
 /**
@@ -173,9 +230,11 @@ const kits = new Map();
  *
  *   kit.parts    each part that moves as one: its `shape`, and the `joints` it is drawn at
  *                ({ kind: 'body' | 'head' | 'leg' | 'tail' | 'wing', index })
- *   kit.joints   every joint of every part, in the order a flock keeps them
+ *   kit.joints   every joint of every part, in the order a flock keeps them: a leg that bends is
+ *                followed by its 'shank', which is what is below its knee
  *   kit.legs     each leg's hip, { a, h, b }: how far forward, how high and how far to the right
- *                of the model's middle it is; its length is `h`, as the model stands on y = 0
+ *                of the model's middle it is; its length is `h`, as the model stands on y = 0.
+ *                One that bends has a `knee` (see kneeOf)
  *   kit.far      the simple shape for far away
  *   kit.height, kit.reach   how tall it stands, and how long its legs are, in metres
  *   kit.span     the ground it takes up, { fore, hind, side }: how far it reaches ahead of its
@@ -229,10 +288,28 @@ export function animalKit(name, { without = [] } = {}) {
     const wingNames = [...groups.keys()].filter(joint => joint.startsWith('wing.')).sort();
     wingNames.forEach((joint, index) => add(joint, 'wing', index));
 
+    // Beasts on four legs bend them. A bird's are too thin to show it, and one that hops goes with them folded.
+    if (fore.length && hind.length && !manner.bound) {
+      for (const { shape, joints } of parts) {
+        if (joints[0].kind !== 'leg') continue;
+        for (const { index } of joints) legs[index].knee = kneeOf(shape, legs[index].h, legs[index].a < middle);
+        const { h, knee } = legs[joints[0].index];
+        const { position } = shape.attributes;
+        // How much each corner goes with the part below the knee.
+        shape.userData.below = Float32Array.from({ length: position.count }, (_, i) =>
+          smoothstep(knee.h - position.getY(i), -SKIN * h, SKIN * h),
+        );
+      }
+    }
+
     kit = {
       name,
       parts,
-      joints: parts.flatMap(part => part.joints),
+      joints: parts.flatMap(part =>
+        part.joints.flatMap(joint =>
+          joint.kind === 'leg' && legs[joint.index].knee ? [joint, { kind: 'shank', index: joint.index }] : [joint],
+        ),
+      ),
       whole: null,
       legs,
       neck: groups.has('head') ? placed('head') : null,
@@ -380,6 +457,10 @@ const SIT = 0.55;
 const STEEPEST = 0.75;
 /** How much of the slope under it an animal's head leaves out, to keep level. */
 const HEAD_LEVEL = 0.6;
+/** How much of what a leg that stands has too much of its shoulder takes up, in leg lengths, before the knee bends. */
+const GIVE = 0.05;
+/** The most a leg folds at the knee, as a part of its length: past this it goes up into the body. */
+const FOLD = 0.55;
 /** How long an animal that looks up from the grass keeps its head up, in seconds. */
 const GLANCE = 4.2;
 
@@ -549,6 +630,7 @@ const posed = {
   head: new THREE.Matrix4(),
   tail: new THREE.Matrix4(),
   leg: [0, 1, 2, 3].map(() => new THREE.Matrix4()),
+  shank: [0, 1, 2, 3].map(() => new THREE.Matrix4()),
   wing: [0, 1].map(() => new THREE.Matrix4()),
 };
 const local = new THREE.Matrix4();
@@ -557,10 +639,10 @@ const hipAhead = [0, 0, 0, 0];
 const hipUp = [0, 0, 0, 0];
 const footAhead = [0, 0, 0, 0];
 const footGround = [0, 0, 0, 0];
+const bent = { hip: 0, foot: 0 };
 const flat = () => 0;
 /** Where the part drawn at `joint` has been posed. */
-const partOf = joint =>
-  joint.kind === 'leg' || joint.kind === 'wing' ? posed[joint.kind][joint.index] : posed[joint.kind];
+const partOf = joint => (Array.isArray(posed[joint.kind]) ? posed[joint.kind][joint.index] : posed[joint.kind]);
 
 /** Turned by `heading` about the vertical and then `pitch` nose up, `scale` times the size, with its origin at (x, y, z). */
 function turned(target, heading, pitch, scale, x, y, z) {
@@ -584,6 +666,7 @@ function turned(target, heading, pitch, scale, x, y, z) {
  *   drop            how far it crouches, in metres
  *   lift            how far off the ground it is, in metres, as it leaps
  *   afloat          the height of its middle when it swims, in place of the ground's
+ *   steady          that its head stays where it is told: it does not look up from the grass by itself
  *   legs            how far each leg is swung forward, in radians, when its feet are off the ground
  *   wings           how far its wings are opened, in radians
  *   wag             how far its tail is swung to the side, on top of its own swishing
@@ -664,37 +747,72 @@ function pose(kit, stance, at, dt, random, far = false, ground = terrainHeight) 
 
   for (let i = 0; i < legs; i++) {
     const leg = kit.legs[i];
+    const { knee } = leg;
     const length = leg.h * scale;
     const hipY = y + hipUp[i];
     const room = hipY - footGround[i];
     const out = footAhead[i];
     let swing;
     let tucked = 0;
+    let folded = 0;
     let short = 1;
-    if (at.legs && (at.lift ?? 0) > 0) swing = at.legs[i];
-    else if (afloat || room >= Math.sqrt(length * length - out * out)) {
+    if (at.legs && (at.lift ?? 0) > 0) {
+      swing = at.legs[i];
+      if (knee) folded = 0.06 * length;
+    } else if (afloat || room >= Math.sqrt(length * length - out * out)) {
       // Off the ground, or swimming: the leg hangs as the stride has it.
       swing = Math.asin(out / length);
     } else {
-      // The foot goes down on its own bit of ground. A leg with too little room under its hip
-      // goes a little way up into the body, and past that it is drawn that much shorter, as a
-      // leg bent under it would be.
+      // The foot goes down on its own bit of ground.
       const less = length - Math.hypot(out, room);
-      tucked = Math.min(less, kit.tuck * length);
-      short = Math.max(0.2, (length - less + tucked) / length);
       swing = Math.atan2(out, Math.max(room, 1e-3));
+      if (knee) {
+        // A leg with too little room under its hip bends. One that stands only does so once its
+        // shoulder has given all it has, so that an animal at rest stands on straight legs.
+        const lifted = smoothstep(stance.feet[i].lift, 0, kit.step * 0.5);
+        folded = clamp(less - GIVE * length * (1 - lifted), 0, FOLD * length);
+        tucked = less - folded;
+      } else {
+        // One that can't goes a little way up into the body, and past that it is drawn that
+        // much shorter, as a leg bent under it would be.
+        tucked = Math.min(less, kit.tuck * length);
+        short = Math.max(0.2, (length - less + tucked) / length);
+      }
     }
     const side = leg.b * scale;
     const cs = Math.cos(swing);
     const ss = Math.sin(swing);
+    /** Where the hip is, slid up along the leg by what is tucked away. */
+    const hipA = hipAhead[i] - ss * tucked;
+    const hipH = hipY + cs * tucked;
+    if (knee) {
+      cornersOf(knee.upper, knee.lower, leg.h - folded / scale, bent);
+      const thigh = swing + knee.side * (bent.hip - knee.hip);
+      const shank = swing - knee.side * (bent.foot - knee.foot);
+      turned(posed.leg[i], heading, thigh, scale, at.x + ch * hipA + sh * side, hipH, at.z - sh * hipA + ch * side);
+      // What is below the knee is drawn about the hip as well: put where its knee meets the other's.
+      const [ct, st, cl, sl] = [Math.cos(thigh), Math.sin(thigh), Math.cos(shank), Math.sin(shank)];
+      const kneeA = hipA + scale * (knee.a * (ct - cl) - knee.h * (st - sl));
+      const kneeH = hipH + scale * (knee.a * (st - sl) + knee.h * (ct - cl));
+      turned(
+        posed.shank[i],
+        heading,
+        shank,
+        scale,
+        at.x + ch * kneeA + sh * side,
+        kneeH,
+        at.z - sh * kneeA + ch * side,
+      );
+      continue;
+    }
     const drawn = turned(
       posed.leg[i],
       heading,
       swing,
       scale,
-      at.x + ch * hipAhead[i] + sh * side - ch * ss * tucked,
-      hipY + cs * tucked,
-      at.z - sh * hipAhead[i] + ch * side + sh * ss * tucked,
+      at.x + ch * hipA + sh * side,
+      hipH,
+      at.z - sh * hipA + ch * side,
     ).elements;
     drawn[4] *= short;
     drawn[5] *= short;
@@ -708,7 +826,9 @@ function pose(kit, stance, at, dt, random, far = false, ground = terrainHeight) 
     const nod = at.nod ?? 0;
     const through = stance.glancing;
     const up =
-      through < 0 || nod < 0.25 ? 0 : smoothstep(through, 0, 0.9) * (1 - smoothstep(through, GLANCE - 1.1, GLANCE));
+      through < 0 || nod < 0.25 || at.steady
+        ? 0
+        : smoothstep(through, 0, 0.9) * (1 - smoothstep(through, GLANCE - 1.1, GLANCE));
     const lowered = nod * (1 - up) + nodding + stance.slope * HEAD_LEVEL;
     const look = (at.look ?? 0) + up * stance.glanceTo * Math.sin((through / GLANCE) * Math.PI);
     local.makeRotationFromEuler(euler.set(at.tilt ?? 0, look, -lowered, 'YZX'));
@@ -769,7 +889,11 @@ function wholeOf(kit) {
       for (const at of part.joints) {
         all.set(part.shape.attributes[name].array, from * size);
         const corners = part.shape.attributes.position.count;
-        joint.fill(kit.joints.indexOf(at), from, from + corners);
+        const first = kit.joints.indexOf(at);
+        const { below } = part.shape.userData;
+        // Kept just short of the next joint, so that all of it is still counted from this one.
+        if (below) for (let i = 0; i < corners; i++) joint[from + i] = first + Math.min(below[i], 0.998);
+        else joint.fill(first, from, from + corners);
         from += corners;
       }
     }
@@ -900,6 +1024,24 @@ export function createFlock(scene, kit, count, { seed = 1, shadows = true } = {}
   };
 }
 
+/** Moves the leg `shape` as the flock's shader does: each corner with the leg, with its shank, or with some of each. */
+function bend(shape, leg, shank) {
+  const { position, normal } = shape.attributes;
+  const { below } = shape.userData;
+  const blend = new THREE.Matrix4();
+  for (let i = 0; i < position.count; i++) {
+    for (let k = 0; k < 16; k++) blend.elements[k] = lerp(leg.elements[k], shank.elements[k], below[i]);
+    corner
+      .fromBufferAttribute(position, i)
+      .applyMatrix4(blend)
+      .toArray(position.array, i * 3);
+    corner
+      .fromBufferAttribute(normal, i)
+      .transformDirection(blend)
+      .toArray(normal.array, i * 3);
+  }
+}
+
 // --- One standing still ---------------------------------------------------------------------
 
 /**
@@ -914,7 +1056,9 @@ export function standingShape(kit, { coat = WHITE, ...at } = {}) {
   const shapes = [];
   for (const part of kit.parts) {
     for (const joint of part.joints) {
-      const shape = part.shape.clone().applyMatrix4(partOf(joint));
+      const shape = part.shape.clone();
+      if (part.shape.userData.below) bend(shape, posed.leg[joint.index], posed.shank[joint.index]);
+      else shape.applyMatrix4(partOf(joint));
       const colors = shape.attributes.color.array;
       const tinted = shape.attributes.tinted.array;
       for (let i = 0; i < tinted.length; i++) {

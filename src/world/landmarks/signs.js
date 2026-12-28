@@ -49,6 +49,9 @@ import {
 import { BEACH, MOUNTAINS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
+import { model } from '../models.js';
+import { building } from './homes.js';
+import { ABOUT, drawModel } from './onemodel.js';
 
 const FONT = '"Manrope", "DM Sans", system-ui, sans-serif';
 const WOOD = '#7a5436';
@@ -963,6 +966,95 @@ function arrowFor(from, yaw, to, back) {
   return right > 0 ? 'right' : 'left';
 }
 
+/** A board between two posts in its plainest shape: how it is drawn far off, and where there is no model of it. */
+function plainBoard(parts, { x, y, z, ry }, width = 3.6, height = 0.95, postHeight = 2.1) {
+  for (const side of [-1, 1]) {
+    const px = x + Math.cos(ry) * side * (width / 2 + 0.1);
+    const pz = z - Math.sin(ry) * side * (width / 2 + 0.1);
+    const top = postHeight + 0.12;
+    parts.box(0.2, top + 0.8, 0.2, '#6a4a31', { x: px, y: y + (top - 0.8) / 2, z: pz, ry });
+    parts.box(0.26, 0.06, 0.26, '#5a3e29', { x: px, y: y + top + 0.03, z: pz, ry }); // cap
+  }
+  parts.box(width, height, 0.12, WOOD, { x, y: y + postHeight - height / 2, z, ry });
+}
+
+/** The same of a square sign. The pole stops at its bottom edge, so it covers none of the picture. */
+function plainPlate(parts, { x, y, z, ry }) {
+  parts.box(0.12, 1.6, 0.12, '#8e938d', { x, y: y + 0.8, z, ry });
+  parts.box(1.3, 1.3, 0.06, '#d9d6cc', { x, y: y + 2.2, z, ry });
+}
+
+/**
+ * Stands the sign made in Blender that is kept as `name` at the place given, and says whether there is one.
+ * `parts.stands`, if the PartsBuilder has it, takes the places of those that are drawn in one go (see signStands);
+ * otherwise the sign goes in with the rest of the parts.
+ */
+function stand(parts, name, place) {
+  const made = building(name);
+  if (!made) return false;
+  if (parts.stands) parts.stands[name].push(place);
+  else made.add(parts, place);
+  return true;
+}
+
+/** Nearer than this to the car, a sign is drawn as it was made in Blender; further off it is a few boxes. */
+const SIGN_NEAR = 90;
+
+/**
+ * All the signs whose places are in `stands`, by the name of their model, as a few meshes drawn many times over.
+ * They stand all over the valley, so only those near the car have their bolts, clamps and stones. Gives back a
+ * function that sorts them again for where the car is.
+ */
+function signStands(scene, stands) {
+  const kinds = [];
+  for (const [name, plain] of [
+    ['trailsign', plainBoard],
+    ['roadsign', plainPlate],
+  ]) {
+    const places = stands[name];
+    if (!places.length) continue;
+    const [whole, simple] = [new PartsBuilder(), new PartsBuilder()];
+    building(name).add(whole);
+    plain(simple, { x: 0, y: 0, z: 0, ry: 0 });
+    const at = new THREE.Object3D();
+    const matrices = places.map(({ x, y, z, ry }) => {
+      at.position.set(x, y, z);
+      at.rotation.y = ry;
+      at.updateMatrix();
+      return at.matrix.clone();
+    });
+    const [near, far] = [whole, simple].map(parts => {
+      const { geometry, material, castShadow, receiveShadow } = parts.mesh();
+      const mesh = new THREE.InstancedMesh(geometry, material, places.length);
+      mesh.name = `${name}s`;
+      Object.assign(mesh, { castShadow, receiveShadow });
+      matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+      mesh.computeBoundingSphere();
+      scene.add(mesh);
+      return mesh;
+    });
+    // Too far off for a shadow anyone would miss, and each would be drawn again for it.
+    far.castShadow = false;
+    far.count = 0;
+    far.visible = false;
+    kinds.push({ places, matrices, near, far });
+  }
+  return (x, z) => {
+    for (const { places, matrices, near, far } of kinds) {
+      near.count = far.count = 0;
+      places.forEach((place, i) => {
+        const mesh = (place.x - x) ** 2 + (place.z - z) ** 2 < SIGN_NEAR ** 2 ? near : far;
+        mesh.setMatrixAt(mesh.count++, matrices[i]);
+      });
+      for (const mesh of [near, far]) {
+        mesh.visible = mesh.count > 0;
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.computeBoundingSphere();
+      }
+    }
+  };
+}
+
 /**
  * A board between two posts, which stand clear of its ends so they hide none of it. `yaw`
  * points the front face; the back carries the same text with the arrow mirrored so it
@@ -970,16 +1062,10 @@ function arrowFor(from, yaw, to, back) {
  */
 function addSign(scene, parts, { x, z, yaw, text, destination, width = 3.6, height = 0.95, postHeight = 2.1 }) {
   const y = terrainHeight(x, z);
-  const cos = Math.cos(yaw);
-  const sin = Math.sin(yaw);
-  for (const side of [-1, 1]) {
-    const px = x + cos * side * (width / 2 + 0.1);
-    const pz = z - sin * side * (width / 2 + 0.1);
-    const top = postHeight + 0.12;
-    parts.box(0.2, top + 0.8, 0.2, '#6a4a31', { x: px, y: y + (top - 0.8) / 2, z: pz, ry: yaw });
-    parts.box(0.26, 0.06, 0.26, '#5a3e29', { x: px, y: y + top + 0.03, z: pz, ry: yaw }); // cap
-  }
-  parts.box(width, height, 0.12, WOOD, { x, y: y + postHeight - height / 2, z, ry: yaw });
+  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+  const usual = width === 3.6 && height === 0.95 && postHeight === 2.1;
+  if (!usual || !stand(parts, 'trailsign', { x, y, z, ry: yaw }))
+    plainBoard(parts, { x, y, z, ry: yaw }, width, height, postHeight);
   for (const back of [false, true]) {
     const arrow = destination ? arrowFor({ x, z }, yaw, destination, back) : null;
     const material = new THREE.MeshLambertMaterial({
@@ -997,9 +1083,7 @@ function addSign(scene, parts, { x, z, yaw, text, destination, width = 3.6, heig
 export function pictureSign(scene, parts, { x, z, yaw }, picture, destination) {
   const y = terrainHeight(x, z);
   const size = 1.3;
-  // The pole stops at the bottom edge of the sign, so it covers none of the picture.
-  parts.box(0.12, 1.6, 0.12, '#8e938d', { x, y: y + 0.8, z, ry: yaw });
-  parts.box(size, size, 0.06, '#d9d6cc', { x, y: y + 2.2, z, ry: yaw });
+  if (!stand(parts, 'roadsign', { x, y, z, ry: yaw })) plainPlate(parts, { x, y, z, ry: yaw });
   for (const back of [false, true]) {
     const arrow = arrowFor({ x, z }, yaw, destination, back);
     const face = new THREE.Mesh(
@@ -1218,10 +1302,30 @@ function addMapBoard(scene, parts) {
   const p = ROAD.offset(s, ROAD_HALF_WIDTH + 3.2);
   const yaw = Math.atan2(-p.dx, -p.dz) + 0.9;
   const y = terrainHeight(p.x, p.z);
-  const cos = Math.cos(yaw);
-  const sin = Math.sin(yaw);
+  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
   const width = 3.4;
   const height = 2.3;
+  const found = model('mapboard');
+  if (found) {
+    const board = drawModel(found, { at: ABOUT, far: 90 });
+    board.name = 'map-board';
+    board.position.set(p.x, y, p.z);
+    board.rotation.y = yaw;
+    scene.add(board);
+  } else mapBoardInCode(parts, p, y, yaw, width, height);
+  const map = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshLambertMaterial({ map: canvasTexture(1024, 692, paintMap) }),
+  );
+  map.position.set(p.x + sin * 0.09, y + 2, p.z + cos * 0.09);
+  map.rotation.y = yaw;
+  scene.add(map);
+}
+
+/** The board itself built in code, where there is no model of it. */
+function mapBoardInCode(parts, p, y, yaw, width, height) {
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
   for (const side of [-1, 1]) {
     const px = p.x + cos * side * (width / 2 + 0.1);
     const pz = p.z - sin * side * (width / 2 + 0.1);
@@ -1237,17 +1341,11 @@ function addMapBoard(scene, parts) {
       rx: side * 0.5,
     });
   }
-  const map = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, height),
-    new THREE.MeshLambertMaterial({ map: canvasTexture(1024, 692, paintMap) }),
-  );
-  map.position.set(p.x + sin * 0.09, y + 2, p.z + cos * 0.09);
-  map.rotation.y = yaw;
-  scene.add(map);
 }
 
 export function buildSigns(scene, { tunnelPortal, hutBoard }) {
   const parts = new PartsBuilder();
+  parts.stands = { trailsign: [], roadsign: [] };
   const junction = ROAD.nearest(CAMP_TRAIL.samples[0].x, CAMP_TRAIL.samples[0].z).s;
   trailSign(scene, parts, junction - 10, -1, 'CAMPSITE', CAMP);
   trailSign(scene, parts, DEPOT.s - 24, -1, 'DEPOT', DEPOT);
@@ -1517,6 +1615,7 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
   scene.add(name);
 
   scene.add(parts.mesh());
+  const sortStands = signStands(scene, parts.stands);
 
   // Each face with writing or a picture on it is drawn on its own, so it is only drawn near
   // enough to make out (further for a bigger one), or a view out over the valley would take in
@@ -1525,6 +1624,7 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
     .filter(o => o.material?.map)
     .map(face => ({ face, reach: Math.max(90, 50 * face.geometry.parameters.width) }));
   const last = { x: Infinity, z: Infinity };
+  const sorted = { x: Infinity, z: Infinity };
   return {
     /** Every frame, with where the car is. They are looked at again once it has moved a metre. */
     update(x, z) {
@@ -1534,6 +1634,10 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       for (const { face, reach } of faces) {
         face.visible = (face.position.x - x) ** 2 + (face.position.z - z) ** 2 < reach * reach;
       }
+      if ((x - sorted.x) ** 2 + (z - sorted.z) ** 2 < 100) return;
+      sorted.x = x;
+      sorted.z = z;
+      sortStands(x, z);
     },
   };
 }
