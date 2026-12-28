@@ -2,12 +2,21 @@
 // comes up to them, and it has to wait; a moose and another stand in the beavers' pond with their
 // heads down; a bear fishes at the rapids with her two cubs, where the salmon jump; a lynx watches from
 // its boulder by the ridge and slips away; wolves trot along the river's far bars, an eagle turns over
-// the water, a beaver swims its round and swans rest on a lake. Each kind is drawn in at most three calls.
+// the water, a beaver swims its round and swans rest on a lake. All of them are modelled in Blender (see
+// models/README.md) and each kind is drawn in one call; the blocks here stand in where a model can't be had.
 import * as THREE from 'three';
 import { angleDelta, clamp, createRandom, damp, smoothstep } from '../../core/math.js';
 import { animalKit, createFlock } from '../animals.js';
 import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from '../build.js';
-import { beaverSwimming, lynxSitting, lynxWalking, rockOf, swan } from '../critterparts.js';
+import {
+  beaverSwimming,
+  critterMaterial,
+  lynxSitting,
+  lynxWalking,
+  rockOf,
+  swan,
+  wholeModel,
+} from '../critterparts.js';
 import { createDodge, stepDodge } from '../dodge.js';
 import { NORTHWOODS, NORTHWOODS_LIE } from '../northwoods.js';
 import { createPath } from '../path.js';
@@ -20,7 +29,7 @@ const TAU = Math.PI * 2;
 
 const stick = (p, w, h, d, color, at) => p.add(new THREE.BoxGeometry(w, h, d), color, at);
 
-/** The caribou in their autumn coats: brown, with a white neck and rump, and tall antlers that sweep back and up. */
+/** The caribou in their autumn coats, from blocks: brown, with a white neck and rump, and tall antlers that sweep back and up. */
 const CARIBOU = {
   body: p =>
     p
@@ -70,7 +79,7 @@ const WOLF = {
   neck: [0.78, 1.32],
 };
 
-/** A bull moose: high in the shoulder, long in the face, with broad flat antlers and pale legs. */
+/** A bull moose, from blocks: high in the shoulder, long in the face, with broad flat antlers and pale legs. */
 const MOOSE = {
   body: p =>
     p
@@ -105,7 +114,7 @@ const MOOSE = {
   neck: [1.0, 2.34],
 };
 
-/** A brown bear of these rivers: honey-coloured along the back and the hump, darker in the legs. */
+/** A brown bear of these rivers, from blocks: honey-coloured along the back and the hump, darker in the legs. */
 const BEARS = {
   body: p =>
     p
@@ -135,6 +144,28 @@ const BEARS = {
 const facing = (dx, dz) => Math.atan2(-dz, dx);
 const AWAY = { x: Infinity, z: Infinity };
 
+/**
+ * `count` animals of the model `name`, or built from the blocks of `kind` if it can't be had, which keep
+ * within `reach` metres of `middle`. Between `begin(player)` and `end()`, `pose(i, one, dt)` sets one: `one` is
+ * what a troop is told of it (see createTroop), and a flock takes from it what it needs (see pose in
+ * animals.js), its stride and the ground under its feet being its own affair. `graze` is how far a head is
+ * lowered to be down in the grass.
+ */
+function createBand(group, name, kind, count, middle, reach, seed) {
+  const kit = animalKit(name);
+  if (!kit) {
+    const troop = createTroop(group, kind, count, middle, reach);
+    return { graze: 1.35, begin() {}, pose: (i, one) => troop.pose(i, one), end: () => troop.flush() };
+  }
+  const flock = createFlock(group, kit, count, { seed });
+  return {
+    graze: kit.graze,
+    begin: player => flock.begin(player ?? AWAY),
+    pose: (i, one, dt) => flock.place(i, one, dt),
+    end: () => flock.end(),
+  };
+}
+
 // --- The caribou --------------------------------------------------------------------------
 
 const COUNT = 13;
@@ -157,7 +188,7 @@ const CROSSING = createPath(
 
 export function buildCaribou(group) {
   const loop = NORTHWOODS.ways.find(way => way.id === 'northwoods-loop').path;
-  const troop = createTroop(group, CARIBOU, COUNT, { x: 520, z: -2430 }, 140);
+  const band = createBand(group, 'caribou', CARIBOU, COUNT, { x: 520, z: -2430 }, 140, 7951);
   // Where their way goes over the track.
   const over = CROSSING.samples.reduce(
     (best, p) => {
@@ -198,6 +229,7 @@ export function buildCaribou(group) {
       waited = going ? 0 : waited + dt;
       if (!going && waited > 25 && from < 85) going = true;
       let there = true;
+      band.begin(player);
       herd.forEach((one, i) => {
         // Going back the other way the last goes first.
         const rank = way > 0 ? i : COUNT - 1 - i;
@@ -225,24 +257,21 @@ export function buildCaribou(group) {
         const speed = place.moving === 'run' ? 5 : Math.max(one.pace, place.moving ? 1 : 0);
         one.stride += dt * (speed * 2.6 + 0.001);
         // Standing, they graze and look up by turns.
-        const down = !walking && Math.sin(time * 0.23 + one.graze) > -0.2 && from > 14 ? 1.35 : 0.06;
+        const down = !walking && Math.sin(time * 0.23 + one.graze) > -0.2 && from > 14 ? band.graze : 0.06;
         one.nod = damp(one.nod, down, 1.5, dt);
-        troop.pose(i, {
-          x: place.x,
-          y: terrainHeight(place.x, place.z),
-          z: place.z,
-          heading: one.heading,
-          scale: one.size,
-          nod: one.nod,
-          stride: one.stride,
-          pace: clamp(speed / 1.4, 0, 1.25),
-        });
+        const { x, z } = places[i];
+        const { heading, size: scale, nod, stride } = one;
+        band.pose(
+          i,
+          { x, y: terrainHeight(x, z), z, heading, scale, nod, stride, pace: clamp(speed / 1.4, 0, 1.25) },
+          dt,
+        );
       });
       if (going && there) {
         going = false;
         way = -way;
       }
-      troop.flush();
+      band.end();
     },
   };
 }
@@ -251,32 +280,38 @@ export function buildCaribou(group) {
 
 export function buildPond(group) {
   const { level } = lakes.beavers;
-  const troop = createTroop(group, MOOSE, 2, lakes.beavers, 60);
+  const band = createBand(group, 'moose', MOOSE, 2, lakes.beavers, 60, 7019);
   const moose = [
     { x: 939, z: -2707, heading: 2.2, scale: 1.05, at: 0 },
     { x: 985, z: -2713, heading: -2.5, scale: 0.92, at: 7 },
-  ].map(one => ({ ...one, y: Math.max(terrainHeight(one.x, one.z), level - 0.65), nod: 0.4, look: 0 }));
-  const swimmer = new THREE.Mesh(beaverSwimming(), vertexColorMaterial);
+  ].map(one => {
+    // Blocks stand no deeper in the pond than this; the models stand on its bed.
+    const y = Math.max(terrainHeight(one.x, one.z), level - 0.65);
+    return { ...one, y, nod: 0.4, look: 0, steady: true };
+  });
+  const beaver = beaverSwimming();
+  const swimmer = new THREE.Mesh(beaver, critterMaterial(beaver));
   group.add(swimmer);
   let time = 0;
   return {
     update(dt, _night, player) {
       time += dt;
+      band.begin(player);
       moose.forEach((one, i) => {
         // Heads under for a good while, then up, dripping, to look about; and at a car close by.
         const cycle = (time + one.at) % 19;
         const car = player ? Math.hypot(player.x - one.x, player.z - one.z) : Infinity;
         const near = car < 48 && Math.abs(player.speed ?? 0) > 0.5;
-        one.nod = damp(one.nod, near || cycle > 12 ? -0.05 : 0.98, 1.1, dt);
+        one.nod = damp(one.nod, near || cycle > 12 ? -0.05 : 1.05, 1.1, dt);
         const turn = near
           ? clamp(angleDelta(one.heading, facing(player.x - one.x, player.z - one.z)), -0.9, 0.9)
           : cycle > 14
             ? 0.45 * Math.sin(cycle)
             : 0;
         one.look = damp(one.look, turn, 1.3, dt);
-        troop.pose(i, { ...one });
+        band.pose(i, one, dt);
       });
-      troop.flush();
+      band.end();
       const a = time * 0.055;
       const { x, z } = lakes.beavers;
       swimmer.position.set(x + 6 + Math.cos(a) * 21, level + 0.02, z + 3 + Math.sin(a) * 9);
@@ -290,8 +325,10 @@ export function buildPond(group) {
 /** Where the bear stands, in the edge of the rapids. */
 export const BEAR = { x: 941, z: -2571.5 };
 
-/** A salmon in its red coat, its nose along +X. */
+/** A salmon in its red coat, its nose along +X and its middle on the origin. */
 function salmon() {
+  const modelled = wholeModel('salmon', -0.3);
+  if (modelled) return modelled;
   return new PartsBuilder({ bevel: ANIMAL_BEVEL })
     .add(new THREE.IcosahedronGeometry(0.3, 1), (_x, y) => (y > 0.08 ? '#7d8064' : y > -0.1 ? '#b0584a' : '#d8cbb6'), {
       sx: 1.75,
@@ -305,9 +342,10 @@ function salmon() {
 
 export function buildRapids(group) {
   const level = riverAt(BEAR.x, BEAR.z).level;
-  const troop = createTroop(group, BEARS, 3, BEAR, 24);
+  const band = createBand(group, 'bear', BEARS, 3, BEAR, 24, 7027);
   const FISH = 3;
-  const fish = new THREE.InstancedMesh(salmon(), vertexColorMaterial, FISH);
+  const leaping = salmon();
+  const fish = new THREE.InstancedMesh(leaping, critterMaterial(leaping), FISH);
   const drops = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(0.075, 0),
     new THREE.MeshLambertMaterial({ color: '#eef4f3', flatShading: true }),
@@ -330,20 +368,17 @@ export function buildRapids(group) {
       // She stands looking into the water, plunges her head in now and then, and looks round at a car.
       const cycle = time % 11;
       const plunge = smoothstep(cycle, 8.2, 8.5) * (1 - smoothstep(cycle, 9.1, 10));
-      mother.nod = damp(mother.nod, watched && !plunge ? 0.1 : 0.62 + plunge * 0.65, 4, dt);
+      mother.nod = damp(mother.nod, watched && !plunge ? 0.1 : 0.3 + plunge * 0.8, 4, dt);
       const towards = player ? clamp(angleDelta(1.35, facing(player.x - BEAR.x, player.z - BEAR.z)), -1.1, 1.1) : 0;
       mother.look = damp(mother.look, watched && !plunge ? towards : Math.sin(time * 0.5) * 0.2, 1.4, dt);
-      troop.pose(0, {
-        ...BEAR,
-        y: Math.max(terrainHeight(BEAR.x, BEAR.z), level - 0.5),
-        heading: 1.35,
-        scale: 1.12,
-        nod: mother.nod,
-        look: mother.look,
-      });
+      band.begin(player);
+      // On a stone in the river, her legs half out of the white water.
+      const y = Math.max(terrainHeight(BEAR.x, BEAR.z), level - 0.5);
+      const { nod, look } = mother;
+      band.pose(0, { ...BEAR, y, heading: 1.35, scale: 1.12, lift: 0.29, nod, look, steady: true }, dt);
       // One cub sits by and the other trots rounds about it.
       const sit = { x: BEAR.x + 2.6, z: BEAR.z + 5.2 };
-      troop.pose(1, {
+      const seated = {
         ...sit,
         y: terrainHeight(sit.x, sit.z) - 0.12,
         heading: 1.8,
@@ -351,19 +386,19 @@ export function buildRapids(group) {
         nod: 0.45 + Math.sin(time * 0.7) * 0.12,
         look: Math.sin(time * 0.43) * 0.5,
         sits: 0.5,
-      });
+        sit: 0.9,
+        steady: true,
+      };
+      band.pose(1, seated, dt);
       const a = time * 0.42;
       const run = { x: sit.x - 2.4 + Math.cos(a) * 1.9, z: sit.z + 1.0 + Math.sin(a) * 1.5 };
-      troop.pose(2, {
-        ...run,
-        y: terrainHeight(run.x, run.z),
-        heading: facing(-Math.sin(a) * 1.9, Math.cos(a) * 1.5),
-        scale: 0.5,
-        nod: 0.15,
-        stride: time * 7,
-        pace: 0.7,
-      });
-      troop.flush();
+      const heading = facing(-Math.sin(a) * 1.9, Math.cos(a) * 1.5);
+      band.pose(
+        2,
+        { ...run, y: terrainHeight(run.x, run.z), heading, scale: 0.5, nod: 0.15, stride: time * 7, pace: 0.7 },
+        dt,
+      );
+      band.end();
 
       leaps.forEach((leap, i) => {
         leap.wait -= dt;
@@ -426,10 +461,18 @@ export function buildLynx(group, obstacles) {
   const boulder = new THREE.Mesh(rock, vertexColorMaterial);
   boulder.position.set(LYNX.x, y - 0.35, LYNX.z);
   boulder.castShadow = boulder.receiveShadow = true;
-  const sitting = new THREE.Mesh(lynxSitting(), vertexColorMaterial);
-  const walking = new THREE.Mesh(lynxWalking(), vertexColorMaterial);
-  for (const mesh of [sitting, walking]) mesh.castShadow = true;
-  group.add(boulder, sitting, walking);
+  const seated = lynxSitting();
+  const sitting = new THREE.Mesh(seated, critterMaterial(seated));
+  // It goes on its own legs if there is a model of it, and as one piece if there is not.
+  const kit = animalKit('lynx');
+  const stroller = kit && createFlock(group, kit, 1, { seed: 7039 });
+  const walking = stroller ? null : new THREE.Mesh(lynxWalking(), vertexColorMaterial);
+  sitting.castShadow = true;
+  group.add(boulder, sitting);
+  if (walking) {
+    walking.castShadow = true;
+    group.add(walking);
+  }
   obstacles.push({ x: LYNX.x, z: LYNX.z, radius: 1.5 });
   const heading = facing(0.4, 1);
   const goes = facing(LYNX.away.x - LYNX.x, LYNX.away.z - LYNX.z);
@@ -442,21 +485,32 @@ export function buildLynx(group, obstacles) {
       if (gone > 0 || watched > 1.6) gone = Math.min(1, gone + dt / 17);
       if (gone === 1 && from > 170) gone = 0;
       sitting.visible = gone === 0;
-      walking.visible = gone > 0 && gone < 1;
+      const leaving = gone > 0 && gone < 1;
+      if (walking) walking.visible = leaving;
+      else if (!leaving) stroller.hide();
       if (sitting.visible) {
         sitting.position.set(LYNX.x, y - 0.35 + top - 0.06, LYNX.z);
         const turn = from < 40 ? clamp(angleDelta(heading, facing(player.x - LYNX.x, player.z - LYNX.z)), -1, 1) : 0;
         sitting.rotation.y += angleDelta(sitting.rotation.y, heading + turn) * Math.min(1, dt * 1.5);
-      } else if (walking.visible) {
+      } else if (leaving) {
         const t = Math.max(0, gone - 0.03) / 0.97;
         const x = lerpBetween(LYNX.x, LYNX.away.x, t);
         const z = lerpBetween(LYNX.z, LYNX.away.z, t);
         // Down off the boulder in one soft leap to begin with, and on between the trees.
         const down = smoothstep(t, 0.02, 0.09);
         const h = terrainHeight(x, z);
-        walking.position.set(x, lerpBetween(y - 0.35 + top, h, down) + Math.abs(Math.sin(gone * 95)) * 0.05, z);
-        walking.rotation.set(0, goes, down < 1 && down > 0 ? -0.3 : 0, 'YZX');
-        walking.scale.setScalar(1 - smoothstep(gone, 0.93, 1));
+        const pitch = down < 1 && down > 0 ? -0.3 : 0;
+        const scale = 1 - smoothstep(gone, 0.93, 1);
+        const lift = (1 - down) * (y - 0.35 + top - h);
+        if (stroller) {
+          stroller.begin(player ?? AWAY);
+          stroller.place(0, { x, z, heading: goes, pitch, lift, scale, nod: 0.25 }, dt);
+          stroller.end();
+          return;
+        }
+        walking.position.set(x, h + lift + Math.abs(Math.sin(gone * 95)) * 0.05, z);
+        walking.rotation.set(0, goes, pitch, 'YZX');
+        walking.scale.setScalar(scale);
       }
     },
     getState: () => ({ gone }),
@@ -533,7 +587,14 @@ export function buildWolves(group) {
 }
 
 export function buildEagle(group) {
-  const bird = eagle();
+  // A bald eagle; or, if its model can't be had, the one that turns over the other mountains.
+  const modelled = wholeModel('eagle', -0.6);
+  const bird = modelled ? new THREE.Mesh(modelled, critterMaterial(modelled)) : eagle();
+  if (modelled) {
+    // Larger than life, so it can be spotted from the ground.
+    bird.scale.setScalar(1.7);
+    bird.castShadow = true;
+  }
   group.add(bird);
   let time = 0;
   return {
@@ -552,20 +613,22 @@ export function buildSwans(group) {
   const birds = [swan(), swan(), swan(true)].map((geometry, i) => {
     const place = new THREE.Matrix4()
       .makeRotationY([0.3, 0.9, 0.5][i])
-      .setPosition([0, -2.6, -1.9][i], 0, [0, 1.4, -1.6][i]);
+      .setPosition([0, -2.6, -1.9][i], [0, 0, 0.12][i], [0, 1.4, -1.6][i]);
     return geometry.applyMatrix4(place);
   });
   const parts = new PartsBuilder();
-  parts.parts.push(...birds);
+  for (const bird of birds) parts.add(bird, null);
   const mesh = parts.mesh({ receiveShadow: false });
-  mesh.position.set(x, level - 0.06, z);
+  // How deep they lie in the water: those built from blocks not so deep.
+  const draught = parts.smooth ? 0.26 : 0.06;
+  mesh.position.set(x, level - draught, z);
   group.add(mesh);
   let time = 0;
   return {
     update(dt) {
       time += dt;
       const a = time * 0.03;
-      mesh.position.set(x + Math.cos(a) * 9, level - 0.06 + Math.sin(time * 0.9) * 0.012, z + Math.sin(a) * 3.4);
+      mesh.position.set(x + Math.cos(a) * 9, level - draught + Math.sin(time * 0.9) * 0.012, z + Math.sin(a) * 3.4);
       mesh.rotation.y = facing(-Math.sin(a) * 9, Math.cos(a) * 3.4) - 0.5;
     },
   };

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { farWaySlices } from './farways.js';
-import { buildBridge } from './bridge.js';
+import { bridgeSlices } from './bridge.js';
 import { bridgeLight, buildShallows, insideBridge, spanSlices } from './spans.js';
 import { buildTunnel, insideTunnel as insideEchoTunnel } from './tunnel.js';
 import { buildWaterfall } from './waterfall.js';
@@ -369,7 +369,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     });
     return result;
   };
-  own('bridge', buildBridge);
+  own('bridge', bridgeSlices);
   const tunnel = own('tunnel', buildTunnel);
   const waterfall = own('waterfall', buildWaterfall);
   const beckFalls = own('beckfalls', buildBeckFalls);

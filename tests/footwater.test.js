@@ -315,7 +315,8 @@ test('in the old tunnel the light is dimmer and the horn echoes; out of it neith
 });
 
 test('the roofed bridge has 4.5 m clear over the deck, its full width inside, a roof, and a little dimmer light', () => {
-  const mesh = place('span-foot-bridge').children.find(m => m.isMesh);
+  const { levels } = place('span-foot-bridge').children.find(m => m.isLOD);
+  const [mesh, simple] = levels.map(level => level.object);
   const ray = new THREE.Raycaster();
   const half = bridge.width / 2;
   for (let s = 2; s < bridge.deck.length - 2; s += 1.5) {
@@ -343,6 +344,14 @@ test('the roofed bridge has 4.5 m clear over the deck, its full width inside, a 
       ray.set(new THREE.Vector3(x, deck + 30, z), new THREE.Vector3(0, -1, 0));
       const roof = ray.intersectObject(mesh)[0];
       assert.ok(roof && roof.point.y - deck >= 4.5, `no roof at ${s} m, ${across} m`);
+      // The plain shape drawn from far off, which the camera's rays go by, is as clear and as covered.
+      ray.set(new THREE.Vector3(x, deck + 4.45, z), new THREE.Vector3(0, -1, 0));
+      assert.ok(
+        ray.intersectObject(simple)[0].point.y - deck < 0.3,
+        `something over the plain deck at ${s} m, ${across} m`,
+      );
+      ray.set(new THREE.Vector3(x, deck + 4.5, z), new THREE.Vector3(0, 1, 0));
+      assert.ok(ray.intersectObject(simple).length, `no plain roof at ${s} m, ${across} m`);
     }
   }
   const middle = bridge.deck.at(bridge.deck.length / 2);
@@ -351,7 +360,7 @@ test('the roofed bridge has 4.5 m clear over the deck, its full width inside, a 
   const before = bridge.deck.at(-6);
   assert.equal(insideBridge(before.x, before.z), false);
   // The camera keeps out of both roofs.
-  assert.ok(landmarks.occluders.includes(mesh));
+  assert.ok(landmarks.occluders.includes(simple));
   assert.ok(landmarks.occluders.includes(place('oldtunnel').children.find(m => m.name === 'old-tunnel-mound')));
 });
 

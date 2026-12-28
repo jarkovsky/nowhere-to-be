@@ -17,7 +17,7 @@ import { PartsBuilder } from '../build.js';
 const FAR = 90;
 
 /** The parts that move on their own, by their names in the files. Everything else goes with the part it hangs from. */
-const MOVES = /^(upper|boom|stick|bucket|bed|gate|arms|drum|wheel\..+|ram\..+|link\..+)$/;
+const MOVES = /^(upper|boom|stick|bucket|bed|gate|arms|forks|load|drum|wheel\..+|ram\..+|link\..+)$/;
 /** Those of them that only follow the rest: they are worked out, never set. */
 const FOLLOWS = /^(ram|link|gate)\b/;
 
@@ -30,6 +30,10 @@ const ROOM = {
   grader: { up: 1.6, radius: 5.6 },
   // A loader is hung on a tractor, and is level with the ground the tractor stands on.
   baleloader: { up: 2, radius: 5.4 },
+  paver: { up: 1.5, radius: 3.4 },
+  mixerlorry: { up: 1.8, radius: 4.8 },
+  // Its forks go up to the top of its mast.
+  forklift: { up: 1.2, radius: 3.6 },
 };
 
 // What every machine is drawn with. Its points move by its parts, which is a shader of its own, so

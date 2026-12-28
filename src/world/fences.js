@@ -91,7 +91,9 @@ export function createFences() {
       geometry.setAttribute('color', new THREE.BufferAttribute(white, 3));
       pieces.forEach((p, i) => {
         mesh.setMatrixAt(i, p.rest);
-        mesh.setColorAt(i, color.set(p.color));
+        // No two boards have weathered quite alike.
+        const worn = Math.sin(i * 12.9898) * 43758.5453;
+        mesh.setColorAt(i, color.set(p.color).multiplyScalar(0.86 + 0.24 * (worn - Math.floor(worn))));
       });
       mesh.castShadow = mesh.receiveShadow = true;
       // The checks look at every piece, not only the first few copies.

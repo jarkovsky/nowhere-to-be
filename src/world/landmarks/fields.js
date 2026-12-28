@@ -34,7 +34,7 @@ import {
   wallsOf,
 } from './house.js';
 import { framer } from './frame.js';
-import { drawModel } from './onemodel.js';
+import { drawModel, meshesOf } from './onemodel.js';
 
 /** Width of one pass of the plough or the mower. */
 export const LANE = 3.6;
@@ -42,6 +42,10 @@ export const LANE = 3.6;
 export const HEADER = 6;
 /** Length of the cells the worked ground and the rows left behind the machines are built in. */
 const CELL = 2;
+/** How quickly they get going and slow down, in m/s², and stop for the car, and how much of their speed they go round the ends with. */
+const PULL = 0.9;
+const STOP = 4;
+const ROUND = 0.6;
 /** How much room the machines keep between them, and how far apart along their routes that is checked. */
 const CLEARANCE = 0.8;
 const SAMPLE = 0.2;
@@ -510,12 +514,18 @@ function shareGround(workers) {
 /** Whether a worker `d` metres along its route (where it is if not given) is inside `stretch`. */
 const inside = (stretch, d = stretch.worker.d) => d > stretch.from && d <= stretch.to;
 
+/** How far a worker goes before it can stand. */
+const stoppingOf = ({ pace }) => (pace * pace) / (2 * PULL);
+
+/** Whether a worker is inside `stretch`, or so close to it that it can't stop short of it. */
+const taken = stretch => inside(stretch) || inside(stretch, stretch.worker.d + stoppingOf(stretch.worker));
+
 /** Whether `worker` may go on to `next` metres along its route: not into a stretch that clashes with one another machine is in. */
 function mayGo(worker, next) {
   return worker.stretches.every(
     stretch =>
       !(next > stretch.from && worker.d <= stretch.from && inside(stretch, next)) ||
-      [...stretch.clashes].every(other => !inside(other)),
+      [...stretch.clashes].every(other => !taken(other)),
   );
 }
 
@@ -1622,7 +1632,7 @@ export function buildFields(scene, obstacles) {
     },
   ].map(worker => {
     const route = laneRoute(worker.plot, worker.width, worker.first, -Math.min(0, worker.lead, worker.trail));
-    return { ...worker, route, d: route.total * worker.start };
+    return { ...worker, route, d: route.total * worker.start, pace: 0 };
   });
   const [plougher, mower, harvester] = workers;
   // What stands before them, and what they leave: furrows, rows of cut grass and rows of straw.
@@ -1654,6 +1664,8 @@ export function buildFields(scene, obstacles) {
   gulls.boundingSphere = chaff.boundingSphere = area;
   const dummy = new THREE.Object3D();
   const colliders = [];
+  /** The ground the plough's shares are in. */
+  const furrows = { x: 0, z: 0, radius: 2.6 };
   let time = 0;
 
   const toWorld = (dx, dz) => {
@@ -1663,6 +1675,16 @@ export function buildFields(scene, obstacles) {
   };
 
   return {
+    /** What drives here, for the check that machines move as they do (see dev/motion.js): what each works with is in the ground or on it. */
+    machines: workers.map(({ machine, speed }) => ({
+      name: machine.kind,
+      root: machine.root,
+      parts: meshesOf(machine.root),
+      speed: speed + 0.1,
+      pull: STOP,
+      digs: machine.kind === 'plough' ? [furrows] : [],
+    })),
+    statics: [],
     /** Circles round the machines and what they pull, for collisions, each with the `kind` of machine. */
     colliders,
     /** True if the wheat or the long grass of the meadow stands at (x, z), not yet cut. */
@@ -1703,15 +1725,25 @@ export function buildFields(scene, obstacles) {
         worker.moving = worker.waiting = false;
         if (worker.d >= route.total) {
           // Done. The field grows back while nobody is looking, once there is room to start again.
+          worker.pace = 0;
           if (farFromFields && mayStart(worker)) worker.d = 0;
-        } else if (!blocked) {
-          // And wait for another machine to get out of the way where their headlands meet.
-          const next = Math.min(route.total, worker.d + worker.speed * dt);
-          if (mayGo(worker, next)) {
-            worker.d = next;
+        } else {
+          // And wait for another machine to get out of the way where their headlands meet: it slows
+          // down so as to stand by the time it comes there, as it does at the end of its last lane.
+          const stopping = stoppingOf(worker) + worker.pace * dt * 2 + 0.05;
+          worker.waiting = false;
+          for (let on = 0; on < stopping && !blocked && !worker.waiting; on += SAMPLE * 2)
+            worker.waiting = !mayGo(worker, Math.min(route.total, worker.d + Math.min(stopping, on + SAMPLE * 2)));
+          const left = Math.max(0.06, Math.sqrt(1.4 * PULL * (route.total - worker.d)));
+          const pace = Math.min(left, worker.speed * (here.turned || route.at(worker.d + 1.5).turned ? ROUND : 1));
+          const want = blocked || worker.waiting ? 0 : pace;
+          worker.pace = clamp(want, worker.pace - (blocked ? STOP : PULL) * dt, worker.pace + PULL * dt);
+          const next = Math.min(route.total, worker.d + worker.pace * dt);
+          if (worker.pace > 0 && mayGo(worker, next)) {
             worker.moving = true;
-            for (const w of machine.wheels) turnWheel(w.mesh, worker.speed * dt, w.radius);
-          } else worker.waiting = true;
+            for (const w of machine.wheels) turnWheel(w.mesh, next - worker.d, w.radius);
+            worker.d = next;
+          } else worker.pace = 0;
         }
         machine.root.position.x = p.x;
         machine.root.position.z = p.z;
@@ -1720,7 +1752,7 @@ export function buildFields(scene, obstacles) {
           const pose = chassisPose(p.x, p.z, heading, terrainHeight);
           machine.root.position.y = pose.height;
           machine.root.rotation.set(pose.pitch, heading, pose.roll, 'YXZ');
-          const angle = steer(machine.steering, heading, worker.moving ? worker.speed : 0, dt);
+          const angle = steer(machine.steering, heading, worker.pace, dt);
           for (const w of machine.wheels) if (w.steers) w.pivot.rotation.y = angle;
         } else machine.steering.heading = null;
         // The crop goes and the worked ground comes right at what it works with, and what it
@@ -1739,7 +1771,7 @@ export function buildFields(scene, obstacles) {
             z: pivot.position.z,
             radius,
           }));
-          pressTrample({ x: p.x, z: p.z, heading, speed: worker.speed, wheels }, true);
+          pressTrample({ x: p.x, z: p.z, heading, speed: worker.pace, wheels }, true);
         }
         for (const [right, behind, radius] of machine.hits) {
           colliders.push({
@@ -1749,13 +1781,14 @@ export function buildFields(scene, obstacles) {
             kind: machine.kind,
           });
         }
+        if (worker === plougher) Object.assign(furrows, { x: p.x - facing.x * 3.7, z: p.z - facing.z * 3.7 });
         worker.here = here;
         worker.position = p;
         worker.facing = facing;
       }
 
       if (!inSight) return;
-      if (harvester.moving) harvester.machine.reel.rotation.x -= dt * 2.2;
+      if (harvester.moving) harvester.machine.reel.rotation.x -= dt * 1.6 * harvester.pace;
       harvester.machine.intake.visible = harvester.moving && harvester.here.dx === 0;
       // Chaff blows out of the back of the combine while it works.
       for (let i = 0; i < CHAFF; i++) {

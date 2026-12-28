@@ -9,6 +9,8 @@ import { KINDS, createHerds } from '../src/world/herds.js';
 import { createWildlife } from '../src/world/wildlife.js';
 
 const BEASTS = ['sheep', 'cow', 'deer', 'fox', 'horse', 'rabbit', 'goat', 'pig', 'wolf', 'dog'];
+// The big ones of the north, which are few and may be made of more.
+const NORTHERN = ['caribou', 'moose', 'bear', 'lynx'];
 const BIRDS = ['hen', 'rooster', 'duck', 'goose'];
 const GRAVITY = 9.81;
 
@@ -33,10 +35,12 @@ function one(kind, at) {
       flock.end();
     },
     body: () => joint('body').clone(),
+    joint: (kind, index) => joint(kind, index).clone(),
     /** Where each foot is, and how far above the ground under it. */
     feet: () =>
       kit.legs.map((leg, i) => {
-        const foot = new THREE.Vector3(0, -leg.h, 0).applyMatrix4(joint('leg', i));
+        // A leg that bends has its foot on the part below the knee.
+        const foot = new THREE.Vector3(0, -leg.h, 0).applyMatrix4(joint(leg.knee ? 'shank' : 'leg', i));
         return { x: foot.x, y: foot.y, z: foot.z, above: foot.y - terrainHeight(foot.x, foot.z) };
       }),
   };
@@ -49,8 +53,8 @@ const slopeAt = (x, z) =>
       2,
   );
 
-test('each of the fourteen animals is a body, a head and legs that turn at the hip, standing on its feet and facing +X', () => {
-  for (const kind of [...BEASTS, ...BIRDS]) {
+test('each of the eighteen animals is a body, a head and legs that turn at the hip, standing on its feet and facing +X', () => {
+  for (const kind of [...BEASTS, ...NORTHERN, ...BIRDS]) {
     const kit = animalKit(kind);
     assert.ok(kit, kind);
     assert.equal(kit.legs.length, BIRDS.includes(kind) ? 2 : 4, `${kind}'s legs`);
@@ -70,7 +74,7 @@ test('each of the fourteen animals is a body, a head and legs that turn at the h
       `${kind} stands ${standing.boundingBox.min.y} off the ground`,
     );
     assert.ok(
-      standing.attributes.position.count / 3 <= 1200,
+      standing.attributes.position.count / 3 <= (NORTHERN.includes(kind) ? 1600 : 1200),
       `${kind} is ${standing.attributes.position.count / 3} triangles`,
     );
   }
@@ -110,6 +114,10 @@ test('walking, a foot that is down stays where it was put, and every foot takes 
     ['pig', 0.25],
     ['goat', 0.25],
     ['deer', 0.25],
+    ['caribou', 0.25],
+    ['moose', 0.25],
+    ['bear', 0.25],
+    ['lynx', 0.25],
     ['hen', 0.25],
     ['goose', 0.25],
     ['horse', 0.6],
@@ -149,6 +157,50 @@ test('walking, a foot that is down stays where it was put, and every foot takes 
       if (pace < 0.5)
         assert.ok(down[i] > up[i], `${kind}'s leg ${i} is down for ${down[i]} frames and up for ${up[i]}`);
     }
+  }
+});
+
+test('a beast on four legs bends them as it walks, the fore knee forward and the hock back, and stands on them straight', () => {
+  const herd = HERDS.find(h => h.kind === 'horse');
+  for (const kind of ['horse', 'cow', 'deer', 'wolf', 'fox', 'caribou', 'moose', 'bear', 'lynx']) {
+    const at = { x: herd.x, z: herd.z, heading: 0 };
+    const animal = one(kind, at);
+    // How far each leg is bent: the turn between the parts above and below its knee.
+    const bends = () =>
+      animal.kit.legs.map((leg, i) => {
+        const [upper, lower] = ['leg', 'shank'].map(part => {
+          const e = animal.joint(part, i).elements;
+          return Math.atan2(e[4], e[5]);
+        });
+        return lower - upper;
+      });
+    for (let frame = 0; frame < 120; frame++) animal.step(1 / 60);
+    const standing = bends();
+    const most = standing.map(() => 0);
+    const speed = 0.25 * Math.sqrt(GRAVITY * animal.kit.reach);
+    for (let frame = 0; frame < 480; frame++) {
+      at.x += speed / 60;
+      animal.step(1 / 60);
+      bends().forEach((bend, i) => {
+        if (Math.abs(bend) > Math.abs(most[i])) most[i] = bend;
+      });
+    }
+    animal.kit.legs.forEach((leg, i) => {
+      assert.ok(leg.knee, `${kind}'s leg ${i} has a knee`);
+      assert.ok(Math.abs(standing[i]) < 0.35, `${kind}'s leg ${i} is bent by ${standing[i].toFixed(2)} as it stands`);
+      assert.ok(Math.abs(most[i]) > 0.35, `${kind}'s leg ${i} bends by no more than ${most[i].toFixed(2)}`);
+    });
+    // The fore legs and the hind ones fold opposite ways.
+    const middle = animal.kit.legs.reduce((sum, leg) => sum + leg.a / 4, 0);
+    const [fore, hind] = [true, false].map(front => most.filter((_, i) => animal.kit.legs[i].a > middle === front));
+    assert.ok(
+      fore.every(bend => Math.sign(bend) === Math.sign(fore[0])),
+      `${kind}'s fore legs`,
+    );
+    assert.ok(
+      hind.every(bend => Math.sign(bend) === -Math.sign(fore[0])),
+      `${kind}'s hind legs`,
+    );
   }
 });
 

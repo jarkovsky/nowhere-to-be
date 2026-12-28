@@ -10,6 +10,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit.vehicle import *  # noqa: E402,F403
 from kit.vehicle.cabover import *  # noqa: E402,F403
+from kit.yard.faces import clean_front  # noqa: E402
 from kit.vehicle.lorries import axle, mudguard, rails, tail_lamps, turntable  # noqa: E402
 
 PAINT = '#ffffff'
@@ -28,6 +29,7 @@ TAIL = -2.82
 def build(m):
     far = m.far
     cab = highway_cab(m, FRONT_AXLE, PAINT)
+    clean_front(m, cab, PAINT)
     nose = cab.nose(0, 0.47)
 
     # The engine under the cab, and behind it the frame: its rails, the axles, the tanks, the plate

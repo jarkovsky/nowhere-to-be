@@ -1,15 +1,19 @@
 // The sawmill in the foothills, facing the old line: an open-sided shed with a saw bench along its
 // back, where a carriage runs a log past a spinning blade, which takes a slab off its near side,
-// and back; stacks of planks under a lean-to beside it, a pile of logs and a heap of sawdust. A forklift takes a bundle of planks up
-// to the stacks and back, and a sawyer by the bench waves to a car that stops near.
+// and back; stacks of planks under a lean-to beside it, a pile of logs and a heap of sawdust. A
+// forklift sets a bundle of planks down on a low pile before the stacks, comes back for it later and
+// takes it away again, and a sawyer by the bench waves to a car that stops near.
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
+import { ride, wheelOf } from '../../core/standing.js';
 import { FOOTHILLS } from '../layout.js';
 import { PartsBuilder, gableRoof, vertexColorMaterial } from '../build.js';
 import { roofOverBox } from '../roofs.js';
+import { drivingHeight } from '../terrain.js';
 import { framer } from './frame.js';
 import { arm, person, place } from './footfolk.js';
+import { workMachine } from './workmodels.js';
 
 const TIMBER = '#8a6540';
 const PLANK = ['#c9a46a', '#b98f55', '#d3b27a'];
@@ -34,6 +38,15 @@ const LOG_Z = 0.4;
 const DECK = 3.8;
 /** How far the carriage goes either way from the blade: until the log's end is clear of it. */
 const RUN = LOG / 2 + BLADE;
+/** The forklift's way, along the mill's z at `x`: where it waits, where it stops to lift, and where it stands to set its bundle down. */
+const YARD = { x: 9.1, wait: 5.5, stop: 1.75, pile: 0.45 };
+/** How high its forks are as it drives loaded, over the pile with a bundle on them, and under one that lies there. */
+const FORKS = { drive: 0.12, over: 1.25, under: 0.86 };
+/** The low pile the bundle is set down on: how high it is; and how far ahead of the forklift the bundle is on its forks. */
+const PILE = 0.88;
+const AHEAD = -2.06;
+/** The top of the forks when they are down, and the height of the bearers under the bundle that they go in between. */
+const [FORK_TOP, BEARERS] = [0.075, 0.1];
 
 /**
  * The disc of a circular saw, standing across Z about the middle of its shaft: a ring of `count` teeth raked
@@ -101,6 +114,87 @@ function planks(parts, frame, x, z, width, depth, height) {
   // Short sticks between the layers at each end.
   for (const end of [-1, 1])
     parts.box(0.12, height, 0.12, TIMBER, frame.at(x + end * (width / 2 - 0.2), height / 2, z));
+}
+
+/** The forklift, facing -Z: `forks` is what slides up its mast, and `wheels` turn. */
+function forkliftTruck() {
+  const model = workMachine('forklift', { painted: ORANGE });
+  if (model) {
+    const { root, nodes, parts } = model;
+    const wheels = Object.entries(nodes)
+      .filter(([name]) => name.startsWith('wheel.'))
+      .map(([, node]) => wheelOf(node, node.position.y));
+    return { root, parts, wheels, forks: nodes.forks, low: nodes.forks.position.y };
+  }
+  // An orange body with its counterweight behind, a seat under a cage of bars, a mast with forks,
+  // and four wheels, the ones it steers by smaller.
+  const forklift = new THREE.Group();
+  const lorry = new PartsBuilder({ bevel: 0.07 })
+    .box(1.12, 0.44, 1.9, ORANGE, { y: 0.6, z: 0.3 })
+    .box(1.26, 0.12, 0.62, ORANGE, { y: 0.84, z: -0.36 })
+    .box(0.96, 0.44, 0.86, ORANGE, { y: 1.02, z: 0.72 })
+    .box(1.2, 0.86, 0.42, '#454b49', { y: 0.86, z: 1.28 })
+    .box(0.9, 0.62, 0.2, ORANGE, { y: 1.08, z: -0.48 })
+    .box(0.54, 0.14, 0.54, DARK, { y: 1.29, z: 0.62 })
+    .box(0.52, 0.6, 0.14, DARK, { y: 1.6, z: 0.92, rx: 0.12 });
+  lorry.bevel = 0;
+  lorry
+    .add(new THREE.TorusGeometry(0.17, 0.025, 5, 12), DARK, { y: 1.62, z: -0.2, rx: -1.0 })
+    .box(0.32, 0.03, 0.04, DARK, { y: 1.62, z: -0.2, rx: -1.0 })
+    .beam({ x: 0, y: 1.62, z: -0.2 }, { x: 0, y: 1.3, z: -0.42 }, 0.05, DARK);
+  for (const x of [-0.5, 0.5]) {
+    lorry
+      .beam({ x, y: 1.1, z: -0.5 }, { x: x * 0.94, y: 2.86, z: -0.24 }, 0.075, DARK)
+      .beam({ x, y: 1.2, z: 1.2 }, { x: x * 0.94, y: 2.86, z: 0.98 }, 0.075, DARK)
+      .box(0.09, 0.09, 1.36, DARK, { x: x * 0.94, y: 2.88, z: 0.37 })
+      // The mast: a pair of channels, joined over the top and across the middle, the foot of each on the axle.
+      .box(0.1, 2.5, 0.14, STEEL, { x: x * 0.92, y: 1.36, z: -0.86 })
+      .box(0.09, 0.12, 0.3, DARK, { x: x * 0.92, y: 0.5, z: -0.72 });
+  }
+  for (let k = 0; k < 6; k++) lorry.box(0.98, 0.05, 0.07, DARK, { y: 2.91, z: -0.24 + k * 0.243 });
+  for (const y of [0.3, 1.5, 2.54]) lorry.box(0.96, 0.1, 0.08, DARK, { y, z: -0.82 });
+  lorry.add(new THREE.CylinderGeometry(0.05, 0.05, 2.1, 8), '#c9cdc6', { y: 1.4, z: -0.83 });
+  for (const [x, z, r] of [
+    [-0.72, -0.3, 0.38],
+    [0.72, -0.3, 0.38],
+    [-0.66, 1.0, 0.3],
+    [0.66, 1.0, 0.3],
+  ]) {
+    const turned = { x, y: r, z, rz: Math.PI / 2 };
+    lorry.add(new THREE.CylinderGeometry(r, r, 0.26, 14), '#2c302e', turned);
+    lorry.add(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.29, 10), '#e4dcc4', turned);
+  }
+  forklift.add(lorry.mesh());
+  const forks = new THREE.Group();
+  forks.add(
+    new PartsBuilder({ bevel: 0.025 })
+      .box(1.16, 0.1, 0.07, DARK, { y: 0.14, z: -0.985 })
+      .box(1.16, 0.1, 0.07, DARK, { y: 0.52, z: -0.985 })
+      .box(0.07, 0.9, 0.05, DARK, { x: -0.5, y: 0.55, z: -0.985 })
+      .box(0.07, 0.9, 0.05, DARK, { x: 0.5, y: 0.55, z: -0.985 })
+      .box(1.07, 0.07, 0.05, DARK, { y: 0.98, z: -0.985 })
+      .box(0.14, 0.56, 0.06, STEEL, { x: -0.35, y: 0.32, z: -1.04 })
+      .box(0.14, 0.56, 0.06, STEEL, { x: 0.35, y: 0.32, z: -1.04 })
+      .box(0.14, 0.06, 1.2, STEEL, { x: -0.35, y: 0.07, z: -1.6 })
+      .box(0.14, 0.06, 1.2, STEEL, { x: 0.35, y: 0.07, z: -1.6 })
+      .mesh(),
+  );
+  // The model's forks reach further out than these did.
+  forks.position.z = -0.45;
+  forklift.add(forks);
+  const root = forklift;
+  const layout = { track: 1.4, front: -0.3, rear: 1 };
+  return { root, wheels: [], layout, forks, low: 0 };
+}
+
+/** The bundle of planks it carries: four layers strapped together on two bearers, its foot at 0. */
+function plankBundle() {
+  const parts = new PartsBuilder({ bevel: 0.02 });
+  for (const x of [-0.08, 0.5, -0.5]) parts.box(0.09, BEARERS, 1, TIMBER, { x, y: BEARERS / 2 });
+  for (let k = 0; k < 4; k++)
+    parts.box(1.1 - (k % 2) * 0.05, 0.11, 1.05, PLANK[k % 3], { y: BEARERS + 0.06 + k * 0.13 });
+  for (const x of [-0.42, 0.42]) parts.box(0.05, 0.53, 1.07, '#5b6b72', { x, y: BEARERS + 0.256 });
+  return parts.mesh();
 }
 
 /** Builds it all at once (see sawmillSlices). */
@@ -173,6 +267,12 @@ export function* sawmillSlices(group, obstacles) {
   }
   parts.box(7.5, 0.14, 0.14, BEAM, mill.at(9.1, 2.94, -4));
   obstacles.push(box(9.1, -4, 3.55, 1.85));
+  // The low pile before them, where the forklift sets its bundle down.
+  planks(parts, mill, YARD.x, YARD.pile + AHEAD, 1.2, 1.05, PILE);
+  obstacles.push(box(YARD.x, YARD.pile + AHEAD, 0.6, 0.55));
+  // Another beside it, in the corner by the shed, where a car could otherwise get its nose stuck.
+  planks(parts, mill, 6.95, YARD.pile + AHEAD, 2, 1.05, 0.52);
+  obstacles.push(box(6.95, YARD.pile + AHEAD, 1, 0.55));
   yield 'stacks';
 
   // The pile of logs by the shed's west end, lying side by side with their ends to the shed, each
@@ -226,7 +326,8 @@ export function* sawmillSlices(group, obstacles) {
   waving.rotation.y = rotation;
   group.add(waving);
   yield 'mesh';
-  group.add(parts.mesh());
+  const standing = parts.mesh();
+  group.add(standing);
   yield 'blade';
 
   // The blade: a toothed disc standing along the bed, just in front of it, on a shaft a little above the
@@ -266,86 +367,33 @@ export function* sawmillSlices(group, obstacles) {
   carriage.rotation.y = rotation;
   yield 'forklift';
 
-  // The forklift: an orange body with its counterweight behind, a seat under a cage of bars, a mast with
-  // forks that lift a bundle of planks, and four wheels, the ones it steers by smaller.
-  const forklift = new THREE.Group();
-  const lorry = new PartsBuilder({ bevel: 0.07 })
-    .box(1.12, 0.44, 1.9, ORANGE, { y: 0.6, z: 0.3 })
-    .box(1.26, 0.12, 0.62, ORANGE, { y: 0.84, z: -0.36 })
-    .box(0.96, 0.44, 0.86, ORANGE, { y: 1.02, z: 0.72 })
-    .box(1.2, 0.86, 0.42, '#454b49', { y: 0.86, z: 1.28 })
-    .box(0.9, 0.62, 0.2, ORANGE, { y: 1.08, z: -0.48 })
-    .box(0.54, 0.14, 0.54, DARK, { y: 1.29, z: 0.62 })
-    .box(0.52, 0.6, 0.14, DARK, { y: 1.6, z: 0.92, rx: 0.12 });
-  lorry.bevel = 0;
-  lorry
-    .add(new THREE.TorusGeometry(0.17, 0.025, 5, 12), DARK, { y: 1.62, z: -0.2, rx: -1.0 })
-    .box(0.32, 0.03, 0.04, DARK, { y: 1.62, z: -0.2, rx: -1.0 })
-    .beam({ x: 0, y: 1.62, z: -0.2 }, { x: 0, y: 1.3, z: -0.42 }, 0.05, DARK);
-  for (const x of [-0.5, 0.5]) {
-    lorry
-      .beam({ x, y: 1.1, z: -0.5 }, { x: x * 0.94, y: 2.86, z: -0.24 }, 0.075, DARK)
-      .beam({ x, y: 1.2, z: 1.2 }, { x: x * 0.94, y: 2.86, z: 0.98 }, 0.075, DARK)
-      .box(0.09, 0.09, 1.36, DARK, { x: x * 0.94, y: 2.88, z: 0.37 })
-      // The mast: a pair of channels, joined over the top and across the middle, the foot of each on the axle.
-      .box(0.1, 2.5, 0.14, STEEL, { x: x * 0.92, y: 1.36, z: -0.86 })
-      .box(0.09, 0.12, 0.3, DARK, { x: x * 0.92, y: 0.5, z: -0.72 });
-  }
-  for (let k = 0; k < 6; k++) lorry.box(0.98, 0.05, 0.07, DARK, { y: 2.91, z: -0.24 + k * 0.243 });
-  for (const y of [0.3, 1.5, 2.54]) lorry.box(0.96, 0.1, 0.08, DARK, { y, z: -0.82 });
-  lorry.add(new THREE.CylinderGeometry(0.05, 0.05, 2.1, 8), '#c9cdc6', { y: 1.4, z: -0.83 });
-  for (const [x, z, r] of [
-    [-0.72, -0.3, 0.38],
-    [0.72, -0.3, 0.38],
-    [-0.66, 1.0, 0.3],
-    [0.66, 1.0, 0.3],
-  ]) {
-    const turned = { x, y: r, z, rz: Math.PI / 2 };
-    lorry.add(new THREE.CylinderGeometry(r, r, 0.26, 14), '#2c302e', turned);
-    lorry.add(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.29, 10), '#e4dcc4', turned);
-  }
-  forklift.add(lorry.mesh());
-  const forks = new THREE.Group();
-  forks.add(
-    new PartsBuilder({ bevel: 0.025 })
-      .box(1.16, 0.1, 0.07, DARK, { y: 0.14, z: -0.985 })
-      .box(1.16, 0.1, 0.07, DARK, { y: 0.52, z: -0.985 })
-      .box(0.07, 0.9, 0.05, DARK, { x: -0.5, y: 0.55, z: -0.985 })
-      .box(0.07, 0.9, 0.05, DARK, { x: 0.5, y: 0.55, z: -0.985 })
-      .box(1.07, 0.07, 0.05, DARK, { y: 0.98, z: -0.985 })
-      .box(0.14, 0.56, 0.06, STEEL, { x: -0.35, y: 0.32, z: -1.04 })
-      .box(0.14, 0.56, 0.06, STEEL, { x: 0.35, y: 0.32, z: -1.04 })
-      .box(0.14, 0.06, 1.2, STEEL, { x: -0.35, y: 0.07, z: -1.6 })
-      .box(0.14, 0.06, 1.2, STEEL, { x: 0.35, y: 0.07, z: -1.6 })
-      .mesh(),
-  );
-  const bundle = new THREE.Mesh(
-    [0, 1, 2, 3]
-      .reduce(
-        (load, k) => load.box(1.1 - (k % 2) * 0.05, 0.11, 1.05, PLANK[k % 3], { y: 0.16 + k * 0.13, z: -1.62 }),
-        new PartsBuilder({ bevel: 0.02 }),
-      )
-      .box(0.05, 0.53, 1.07, '#5b6b72', { x: -0.3, y: 0.355, z: -1.62 })
-      .box(0.05, 0.53, 1.07, '#5b6b72', { x: 0.3, y: 0.355, z: -1.62 })
-      .geometry(),
-    vertexColorMaterial,
-  );
-  bundle.castShadow = true;
-  forks.add(bundle);
-  forklift.add(forks);
-  forklift.rotation.y = rotation;
-  group.add(forklift);
+  const truck = forkliftTruck();
+  const bundle = plankBundle();
+  group.add(truck.root, bundle);
 
-  const forkAt = z => ({ ...local(9.1, z), y: mill.ground(9.1, z) });
-  const state = { time: 0, saw: 0, lorryStep: 0, lorryTime: 0, lorryZ: 5.5, lift: 0, loaded: true, wave: 0 };
+  const forkAt = z => local(YARD.x, z);
+  /** Where the bundle lies on the pile. */
+  const laid = mill.at(YARD.x, PILE, YARD.pile + AHEAD);
+  const held = new THREE.Vector3();
+  const state = {
+    time: 0,
+    saw: 0,
+    lorryStep: 0,
+    lorryTime: 0,
+    lorryZ: YARD.wait,
+    lift: FORKS.drive,
+    loaded: true,
+    wave: 0,
+  };
+  /** Its round, gone through twice: once with the bundle, to set it down, and once without, to fetch it. */
   const LORRY = [
     ['wait', 3],
     ['forward', 5.5],
-    ['raise', 2],
-    ['place', 1.5],
-    ['lower', 2],
+    ['raise', 2.5],
+    ['place', 4.5],
+    ['clear', 2.5],
     ['back', 5.5],
-    ['load', 2],
+    ['rest', 2],
   ];
   const colliders = [];
 
@@ -375,25 +423,38 @@ export function* sawmillSlices(group, obstacles) {
       state.lorryTime += dt;
       const [name, length] = LORRY[state.lorryStep];
       const k = clamp(state.lorryTime / length, 0, 1);
-      if (name === 'forward') state.lorryZ = 5.5 - 5.5 * smoothstep(k, 0, 1);
-      if (name === 'back') state.lorryZ = 5.5 * smoothstep(k, 0, 1);
-      if (name === 'raise') state.lift = 1.6 * smoothstep(k, 0, 1);
-      if (name === 'lower') state.lift = 1.6 * (1 - smoothstep(k, 0, 1));
-      if (name === 'place') state.loaded = k < 0.5;
-      if (name === 'load') {
-        state.loaded = true;
-        state.lorryZ = 5.5;
+      const between = (from, to, since = 0, until = 1) => from + (to - from) * smoothstep(k, since, until);
+      const { wait, stop, pile } = YARD;
+      const carries = state.loaded;
+      if (name === 'forward') state.lorryZ = between(wait, stop);
+      if (name === 'raise') state.lift = carries ? between(FORKS.drive, FORKS.over) : between(0, FORKS.under);
+      if (name === 'place') {
+        // In over the pile and down on it; or in under the bundle and up with it.
+        state.lorryZ = between(stop, pile, 0, 0.55);
+        const [from, to] = carries ? [FORKS.over, FORKS.under] : [FORKS.under, FORKS.over];
+        state.lift = between(from, to, 0.6, 1);
+      }
+      if (name === 'clear') state.lorryZ = between(pile, stop);
+      if (name === 'back') {
+        state.lorryZ = between(stop, wait);
+        state.lift = carries ? between(FORKS.over, FORKS.drive, 0, 0.6) : between(FORKS.under, 0, 0, 0.6);
       }
       if (state.lorryTime >= length) {
         state.lorryTime = 0;
         state.lorryStep = (state.lorryStep + 1) % LORRY.length;
-        if (LORRY[state.lorryStep][0] === 'wait') state.loaded = true;
+        if (name === 'place') state.loaded = !carries;
       }
     }
     const at = forkAt(state.lorryZ);
-    forklift.position.set(at.x, at.y - 0.02, at.z);
-    forks.position.y = state.lift;
-    bundle.visible = state.loaded;
+    ride(truck, { ...at, heading: rotation }, drivingHeight, dt);
+    truck.forks.position.y = truck.low + state.lift;
+    // The bundle lies on the pile until the forks have it off it, and then goes with them.
+    const onForks = state.loaded || LORRY[state.lorryStep][0] === 'place';
+    truck.root.updateMatrixWorld(true);
+    held.set(0, state.lift + FORK_TOP - BEARERS, AHEAD).applyMatrix4(truck.root.matrixWorld);
+    const off = onForks ? clamp((held.y - laid.y) / 0.06, 0, 1) : 0;
+    bundle.position.lerpVectors(laid, held, off);
+    bundle.rotation.y = rotation;
     for (const z of [-0.2, 0.6, 1.4]) {
       const dz = z - 0.6;
       colliders.push({
@@ -417,5 +478,16 @@ export function* sawmillSlices(group, obstacles) {
   const under = (lx, lz, halfX, halfZ, height) =>
     roofOverBox({ ...local(lx, lz), halfX, halfZ, rotation, floor, height: () => floor + height });
   const shelters = [under(0, -3, 5.8, 4.0, 3.3), under(9.1, -4, 4.0, 2.5, 2.4)];
-  return { colliders, shelters, update, getState: () => ({ ...state }) };
+  return {
+    colliders,
+    shelters,
+    update,
+    getState: () => ({ ...state }),
+    /** What drives here, and what stands still, for the check that machines move as they do (see dev/motion.js). */
+    machines: [{ name: 'forklift', root: truck.root, parts: truck.parts, wheels: truck.wheels, speed: 1.5, pull: 1.5 }],
+    statics: [
+      { name: 'sawmill', object: standing },
+      { name: 'bench', object: carriage },
+    ],
+  };
 }

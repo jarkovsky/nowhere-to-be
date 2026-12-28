@@ -10,11 +10,11 @@
 // high over the confluence. Built like the others (see critters.js), from blocks with their edges
 // bevelled.
 import * as THREE from 'three';
-import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from './build.js';
+import { ANIMAL_BEVEL, PartsBuilder } from './build.js';
 import { GORGE } from './layout.js';
 import { terrainHeight } from './terrain.js';
 import { angleDelta, clamp, createRandom, damp, lerp, segmentDistance, smoothstep } from '../core/math.js';
-import { beaverSwimming, heronFlying, heronStanding, heronWing, swan } from './critterparts.js';
+import { beaverSwimming, critterMaterial, heronFlying, heronStanding, heronWing, swan } from './critterparts.js';
 import { KINDS } from './herds.js';
 import { eagle } from './wildlife.js';
 
@@ -35,8 +35,8 @@ const fromFerry = (x, z) => {
 
 function makeMesh(group, name, geometry, count) {
   const mesh = count
-    ? new THREE.InstancedMesh(geometry, vertexColorMaterial, count)
-    : new THREE.Mesh(geometry, vertexColorMaterial);
+    ? new THREE.InstancedMesh(geometry, critterMaterial(geometry), count)
+    : new THREE.Mesh(geometry, critterMaterial(geometry));
   mesh.name = name;
   mesh.castShadow = false;
   mesh.receiveShadow = false;

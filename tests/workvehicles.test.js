@@ -96,8 +96,8 @@ test('the lorry that takes the bales has room for them behind its cab, and rolls
 test('the snow plough is as wide as its lane at the blade, and its circles hold all of it', () => {
   const { root, axles, hits, light } = snowPlough();
   standsOn(root, axles);
-  // The body, its glass, four parts that roll and the beacons; far off the one shape and the beacons.
-  assert.equal(drawn(root).length, 7);
+  // The body, its glass, its blade, four parts that roll and the beacons; far off the one shape and the beacons.
+  assert.equal(drawn(root).length, 8);
   assert.equal(drawn(root, true).length, 2);
   assert.ok(triangles(drawn(root, true)) < 1500);
   const room = roomOf(drawn(root));

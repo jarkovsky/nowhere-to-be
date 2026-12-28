@@ -11,6 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit.vehicle import *  # noqa: E402,F403
 from kit.vehicle.cabover import ALLOY, axle_blocks, box_tank, fit_road_wheels, highway_cab  # noqa: E402
+from kit.yard.faces import clean_front  # noqa: E402
 from kit.vehicle.lorries import *  # noqa: E402,F403
 
 NAVY, CREAM = '#3e5f7d', '#eee4c8'
@@ -43,6 +44,7 @@ def lashings(m):
 def build(m):
     far = m.far
     cab = highway_cab(m, FRONT_AXLE, NAVY, plain=True)
+    clean_front(m, cab, NAVY)
     nose = cab.nose(0, 0.47)
 
     # The bed: its deck with a pale line along each side, a board behind the cab, and the two

@@ -2,27 +2,44 @@
 // causeway on piles out over the lake, a timber trestle bridge with rails on to the far shore,
 // a high stone arch that takes the road over the gorge, with the beck and a track under it, and a
 // roofed timber bridge over the foothills' stream.
-import * as THREE from 'three';
-import { createRandom, lerp, smoothstep } from '../../core/math.js';
+import { lerp, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { LAKELAND, SPANS } from '../layout.js';
 import { spanLevel, terrainHeight, waterLevel } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { roofAlong } from '../roofs.js';
+import * as THREE from 'three';
+import {
+  BARK,
+  BEAMS,
+  Bridgework,
+  MORTAR,
+  RAILS,
+  chance,
+  layBeams,
+  layCourses,
+  layDeck,
+  layPillar,
+  layRail,
+  layWall,
+  nearAndFar,
+  pick,
+  splayRail,
+  standPost,
+  stoneArch,
+  wayAlong,
+} from './bridgekit.js';
 
-const PLANK_COLORS = ['#8b6446', '#7f5a3f', '#946b4a', '#866044'];
-const BEAM = '#5f4532';
-const RAIL = '#7a5739';
-const LOG_KERB = '#6b4f38';
-const STONES = ['#a9a594', '#9b9886', '#b3ae9b', '#a09d8f'];
-const COPING = '#bab5a2';
-const ARCH_STONE = '#c1bba6';
-const ROAD = '#b9ab88';
-const SHINGLES = '#6e5848';
+/** The road over the stone one: its strip, the wheels' tracks in it and what gathers along the walls. */
+const ROAD = ['#b9aa87', '#a29270', '#8f8a5c'];
+/** The roof's shingles: split, silvered by the sun, a few of them newer. */
+const SHINGLES = ['#6e5b4b', '#7a6857', '#655548', '#806c58', '#74604f'];
+/** Further from a bridge than this past its own end, it is drawn plainer. */
+const FAR = 85;
 
 /**
  * A long bridge's own frame: the point `s` metres along its deck and `side` metres to the right
- * of its middle, with the height of the deck there, and which way the deck runs there.
+ * of its middle, with the height of the deck there.
  */
 function frameOf(span) {
   const { deck } = span;
@@ -30,10 +47,11 @@ function frameOf(span) {
     const p = deck.at(s);
     return { x: p.x - p.dz * side, y: spanLevel(span, s), z: p.z + p.dx * side };
   };
-  const yaw = s => Math.atan2(deck.at(s).dx, deck.at(s).dz);
-  const slope = s => (spanLevel(span, s + 0.1) - spanLevel(span, s - 0.1)) / 0.2;
-  return { at, yaw, slope, length: deck.length };
+  return { at, length: deck.length, way: wayAlong(at, deck.length, span.width) };
 }
+
+/** The higher of the ground and the water at a place: what stands there is damp from there up. */
+const footing = ({ x, z }) => Math.max(terrainHeight(x, z), waterLevel(x, z));
 
 /** Under a bridge that things pass under, the least room between the ground and its underside that anything is let into. */
 const HEADROOM = 4;
@@ -107,276 +125,291 @@ function wings(span, frame, side, length = 3.4, splay = 0.6) {
   return out;
 }
 
-/** Planks laid across the deck, a little unevenly, every other one a hair higher so their ends don't flicker. */
-function planks(parts, span, frame, random, { overhang = 0.3, pitch = 0.56 } = {}) {
-  for (let s = 0.25, k = 0; s < frame.length; s += pitch, k++) {
-    const p = frame.at(s, (random() - 0.5) * 0.2);
-    parts.box(span.width + overhang + random() * 0.25, 0.14, pitch - 0.06, PLANK_COLORS[Math.floor(random() * 4)], {
-      x: p.x,
-      y: p.y - 0.07 + (k % 2) * 0.005,
-      z: p.z,
-      ry: frame.yaw(s) + (random() - 0.5) * 0.03,
-      rx: -Math.atan(frame.slope(s)),
-    });
-  }
-}
-
-/** Beams under the planks, in short lengths that follow the deck. */
-function stringers(parts, frame, sides, thickness = 0.36) {
-  for (const side of sides) {
-    for (let s = 0; s < frame.length - 0.01; s += 2) {
-      const [a, b] = [frame.at(s, side), frame.at(Math.min(s + 2.05, frame.length), side)];
-      parts.beam({ ...a, y: a.y - 0.14 - thickness / 2 }, { ...b, y: b.y - 0.14 - thickness / 2 }, thickness, BEAM);
-    }
-  }
-}
-
 /**
  * The causeway: planks on beams, carried a little above the water on pairs of piles driven into
  * the bed of the lake, with a log along each edge to keep the wheels on, and a mooring post
  * standing up from every other pair of piles so the way across shows from far off.
  */
-function* causeway(span, parts, obstacles, random) {
-  const frame = frameOf(span);
+function* causeway(span, work) {
+  const { at, length, way } = frameOf(span);
   const half = span.width / 2;
-  planks(parts, span, frame, random);
+  const seed = Math.round(length);
+  layDeck(work, way, { overhang: 0.2, wide: 0.62, seed });
   yield 'planks';
-  stringers(parts, frame, [-(half - 0.7), 0, half - 0.7]);
-  yield 'stringers';
-  const bents = Math.round(frame.length / 5.5);
+  const beams = work.near ? [-(half - 0.7), 0, half - 0.7] : [-(half - 0.7), half - 0.7];
+  layBeams(work, way, beams, { wide: 0.34, high: 0.36, step: 5.5 });
+  yield 'beams';
+  const bents = Math.round(length / 5.5);
   for (let i = 0; i <= bents; i++) {
-    const s = (i / bents) * frame.length;
+    const s = (i / bents) * length;
+    const s1 = Math.min(Math.max(s, 0.15), length - 0.15);
     for (const side of [-1, 1]) {
-      const p = frame.at(s, side * (half + 0.12));
+      const line = side * (half + 0.12);
+      const p = at(s1, line);
       const bed = terrainHeight(p.x, p.z) - 0.8;
-      // Every other pair stands up above the deck as mooring posts.
-      const top = p.y + (i % 2 ? -0.1 : 0.95);
-      parts.box(0.34, top - bed, 0.34, BEAM, { x: p.x, y: (top + bed) / 2, z: p.z, ry: frame.yaw(s) + 0.2 * side });
-      if (i % 2 === 0)
-        parts.box(0.4, 0.1, 0.4, LOG_KERB, { x: p.x, y: top + 0.05, z: p.z, ry: frame.yaw(s) + 0.2 * side });
+      // Every other pair stands up above the deck as mooring posts, each leaning its own way a little and cut to a point.
+      const tall = i % 2 === 0;
+      // From further off those under the deck are out of sight.
+      if (!tall && !work.near) continue;
+      const lean = (chance(i, side) - 0.5) * 0.14;
+      const foot = [p.x + lean, bed, p.z - lean];
+      const head = way.point(s1, line, tall ? 0.98 : -0.1);
+      const middle = [0, 1, 2].map(k => lerp(foot[k], head[k], 0.6));
+      const whole = tall && work.near;
+      const radii = whole ? [0.2, 0.188, 0.176, 0.09] : [0.2, 0.176];
+      work.log(whole ? [foot, middle, head, way.point(s1, line, 1.07)] : [foot, head], {
+        radius: k => radii[k],
+        color: pick(BARK, i, side, seed),
+        end: '#9a8a74',
+        seed: i,
+        foot: footing(p),
+      });
+      if (!whole) continue;
+      // A turn of old rope round it.
+      work.log([way.point(s1, line, 0.6), way.point(s1, line, 0.74)], {
+        radius: 0.21,
+        color: '#b8a987',
+        end: '#a29474',
+        seed: i,
+      });
     }
-    const [left, right] = [frame.at(s, -half - 0.3), frame.at(s, half + 0.3)];
-    parts.beam({ ...left, y: left.y - 0.62 }, { ...right, y: right.y - 0.62 }, 0.3, BEAM);
+    // A cap across the pair, let into the piles.
+    if (!work.near) continue;
+    work.timber([way.point(s1, -half - 0.42, -0.62), way.point(s1, half + 0.42, -0.62)], {
+      wide: 0.26,
+      high: 0.3,
+      cut: 0,
+      color: pick(BEAMS, i, seed),
+      seed: i,
+    });
     if (i % 4 === 3) yield 'bents';
   }
   yield 'bents';
-  // The logs along the edges, in lengths that butt up to one another.
-  const kerb = 0.3;
-  const line = half - kerb / 2 - 0.02;
+  // The logs along the edges, in lengths that butt up to one another, spiked down through the planks.
+  const line = half - KERB / 2 - 0.02;
   for (const side of [-1, 1]) {
     const edge = side * line;
-    for (let s = 0; s < frame.length - 0.01; s += 5.5) {
-      const [a, b] = [frame.at(s + 0.1, edge), frame.at(Math.min(s + 5.4, frame.length), edge)];
-      parts.beam({ ...a, y: a.y + kerb / 2 - 0.02 }, { ...b, y: b.y + kerb / 2 - 0.02 }, kerb, LOG_KERB, kerb);
+    const each = work.near ? 5.5 : 11;
+    for (let s = 0, k = 0; s < length - 0.5; s += each, k++) {
+      const [a, b] = [s + 0.05, Math.min(s + each - 0.05, length)];
+      const thick = 1.02 - 0.1 * chance(k, side);
+      work.log(
+        (work.near ? [a, (a + b) / 2, b] : [a, b]).map(t => way.point(t, edge, KERB / 2 - 0.03)),
+        { radius: n => (KERB / 2) * (thick - n * 0.03), sides: 7, color: pick(BARK, k, side, 3), seed: k + side },
+      );
+      for (const t of [a + 0.7, b - 0.7]) work.bolt(way.point(t, edge, KERB - 0.045), [0, 1, 0], 0.05);
     }
   }
-  // A log splayed out from each end of each, to steer the wheels on.
-  for (const { from, to } of wings(span, frame, line)) {
-    parts.beam({ ...from, y: from.y + kerb / 2 - 0.02 }, { ...to, y: to.y + kerb / 2 - 0.02 }, kerb, LOG_KERB, kerb);
-    parts.box(0.34, 1.1, 0.34, BEAM, { x: to.x, y: to.y + 0.3, z: to.z });
+  // A log splayed out from each end of each, to steer the wheels on, held by a post.
+  for (const { from, to } of wings(span, { at, length }, line)) {
+    const [a, b] = [from, to].map(p => [p.x, p.y + KERB / 2 - 0.03, p.z]);
+    work.log([a, b], { radius: KERB / 2 - 0.01, sides: 8, color: BARK[1], seed: to.x });
+    work.log(
+      [
+        [to.x, Math.min(to.y - 0.3, terrainHeight(to.x, to.z) - 0.2), to.z],
+        [to.x, to.y + 0.88, to.z],
+      ],
+      { radius: k => 0.19 - k * 0.02, sides: 8, color: BARK[0], end: '#9a8a74', seed: to.z, foot: to.y - 0.3 },
+    );
   }
-  walls(obstacles, span, frame, line, kerb / 2 + 0.05);
+}
+
+/** How thick the logs along the edges of a causeway are, in metres. */
+const KERB = 0.3;
+
+/** What keeps the car on it. */
+function causewayWalls(span, obstacles) {
+  walls(obstacles, span, frameOf(span), span.width / 2 - KERB / 2 - 0.02, KERB / 2 + 0.05);
+}
+
+/** The bents of a trestle bridge: how far along it each stands, and its two posts, each with its top under the deck and its foot, which leans out a little. */
+function bentsOf(span) {
+  const { at, length } = frameOf(span);
+  const half = span.width / 2;
+  const count = Math.round(length / 7.5);
+  // A brace starts from above the ground, or from above the water.
+  const over = ({ x, z }) => footing({ x, z }) + 0.25;
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const s = (i / count) * length;
+    const posts = [-1, 1].map(side => {
+      const [top, foot] = [at(s, side * (half - 0.6)), at(s, side * (half + 0.5))];
+      return { side, top, foot, bed: terrainHeight(foot.x, foot.z) - 0.8 };
+    });
+    const [from, to] = span.under ? posts.map(post => over(post.foot)) : [LAKELAND.level + 0.25, LAKELAND.level + 0.25];
+    return { s, posts, from, to, tall: posts[0].top.y - Math.max(from, to) > 1.6 };
+  });
 }
 
 /**
  * The trestle bridge: a plank deck that rises in a gentle arch, on bents of two braced posts
- * standing in the lake, with rails of posts, a top rail and a mid rail along both sides. One that
+ * standing in the lake, with rails of posts, a handrail and two boards along both sides. One that
  * things pass under (`under`, the rock town's over its ravine) stands on dry ground, its braces
  * start from the ground under each post, and each bent is solid from the ground up to just under
  * the deck, so a car on the ravine floor goes round it and never between its posts.
  */
-function* trestle(span, parts, obstacles, random) {
-  const frame = frameOf(span);
+function* trestle(span, work) {
+  const { way } = frameOf(span);
   const half = span.width / 2;
-  planks(parts, span, frame, random);
+  const seed = Math.round(way.length);
+  layDeck(work, way, { seed });
   yield 'planks';
-  stringers(parts, frame, [-(half - 0.8), 0, half - 0.8], 0.42);
-  yield 'stringers';
-  const bents = Math.round(frame.length / 7.5);
-  for (let i = 0; i <= bents; i++) {
-    const s = (i / bents) * frame.length;
-    const posts = [-1, 1].map(side => {
-      const top = frame.at(s, side * (half - 0.6));
-      // The posts lean out a little towards their feet.
-      const foot = frame.at(s, side * (half + 0.5));
-      const bed = terrainHeight(foot.x, foot.z) - 0.8;
-      parts.beam({ ...foot, y: bed }, { ...top, y: top.y - 0.5 }, 0.42, BEAM);
-      return { top, foot, bed };
-    });
-    const [left, right] = [frame.at(s, -half - 0.4), frame.at(s, half + 0.4)];
-    parts.beam({ ...left, y: left.y - 0.7 }, { ...right, y: right.y - 0.7 }, 0.4, BEAM);
-    // A brace across from the foot of one post to the head of the other, above the water.
-    const under = ({ x, z }) => Math.max(terrainHeight(x, z), waterLevel(x, z)) + 0.25;
-    const [from, to] = span.under
-      ? posts.map(post => under(post.foot))
-      : [LAKELAND.level + 0.25, LAKELAND.level + 0.25];
-    const tall = posts[0].top.y - Math.max(from, to) > 1.6;
-    if (tall) {
-      parts.beam({ ...posts[0].foot, y: from }, { ...posts[1].top, y: posts[1].top.y - 0.9 }, 0.2, BEAM);
-      parts.beam({ ...posts[1].foot, y: to }, { ...posts[0].top, y: posts[0].top.y - 0.9 }, 0.2, BEAM);
+  layBeams(work, way, [-(half - 0.8), 0, half - 0.8], { wide: 0.36, high: 0.44 });
+  layBeams(work, way, [-half + 0.12, half - 0.12], { wide: 0.18, high: 0.32 });
+  yield 'beams';
+  const bents = bentsOf(span);
+  for (const [i, { s, posts, from, to, tall }] of bents.entries()) {
+    const flat = way.flat(s);
+    for (const { side, top, foot, bed } of posts) {
+      work.timber(
+        [
+          [foot.x, bed, foot.z],
+          [top.x, top.y - 0.5, top.z],
+        ],
+        { wide: 0.4, cut: 0.05, color: pick(BEAMS, i, side), up: flat, seed: i + side, foot: footing(foot) },
+      );
     }
-    // Where there is room under it, a bent is solid from the ground to just under the deck.
-    if (span.under && tall) {
-      const [a, b] = posts.map(post => post.foot);
-      obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.32, top: Math.min(a.y, b.y) - 0.2 });
+    work.timber([way.point(s, -half - 0.6, -0.74), way.point(s, half + 0.6, -0.74)], {
+      wide: 0.42,
+      high: 0.36,
+      cut: 0.05,
+      color: pick(BEAMS, i, 5),
+      seed: i,
+    });
+    if (tall) {
+      // A brace across from the foot of one post to the head of the other, one on each face of the bent,
+      // bolted to the posts and to each other where they cross.
+      const lie = (p, y, off) => [p.x + flat[0] * off, y, p.z + flat[2] * off];
+      const [left, right] = posts;
+      /** Where a post is at the height `y`. */
+      const on = (post, y) => {
+        const t = (y - post.bed) / (post.top.y - 0.5 - post.bed);
+        return { x: lerp(post.foot.x, post.top.x, t), z: lerp(post.foot.z, post.top.z, t) };
+      };
+      for (const [a, low, b, off] of [
+        [left, from, right, 0.22],
+        [right, to, left, -0.22],
+      ]) {
+        const high = b.top.y - 0.95;
+        const ends = [lie(on(a, low), low, off), lie(on(b, high), high, off)];
+        work.timber(ends, { wide: 0.1, high: 0.26, cut: 0.02, color: pick(BEAMS, i, off, 3), seed: i + off });
+        for (const end of ends)
+          work.bolt(
+            end.map((v, k) => v + flat[k] * Math.sign(off) * 0.05),
+            flat.map(v => v * Math.sign(off)),
+            0.06,
+          );
+      }
+      // A high bent has a beam across half way down as well.
+      const mid = (posts[0].top.y + Math.max(from, to)) / 2;
+      if (posts[0].top.y - Math.max(from, to) > 4)
+        for (const off of [-0.22, 0.22])
+          work.timber([lie(on(left, mid), mid, off), lie(on(right, mid), mid, off)], {
+            wide: 0.08,
+            high: 0.24,
+            cut: 0.02,
+            color: pick(BEAMS, i, off, 8),
+            seed: i - off,
+          });
     }
     if (i % 3 === 2) yield 'bents';
   }
   yield 'bents';
-  const panels = Math.round(frame.length / 2.6);
+  const strutted = s => {
+    const p = way.point(s, 0);
+    return [-1, 1].every(side => {
+      const q = way.point(s, side * (half + 0.8));
+      return terrainHeight(q[0], q[2]) < p[1] - 0.75;
+    });
+  };
   for (const side of [-1, 1]) {
-    const offset = side * (half + 0.05);
-    let previous = null;
-    for (let i = 0; i <= panels; i++) {
-      const s = (i / panels) * frame.length;
-      const p = frame.at(s, offset);
-      parts.box(0.24, 1.45, 0.24, RAIL, { x: p.x, y: p.y + 0.55, z: p.z, ry: frame.yaw(s) });
-      const [top, mid] = [
-        { ...p, y: p.y + 1.15 },
-        { ...p, y: p.y + 0.6 },
-      ];
-      if (previous) {
-        parts.beam(previous.top, top, 0.16, RAIL, 0.2);
-        parts.beam(previous.mid, mid, 0.12, RAIL, 0.14);
-      }
-      previous = { top, mid };
-    }
+    layRail(work, way, side, { spacing: 2.6, strutted, seed });
     yield 'rails';
   }
   // The rails splay out at each end, to a last post on the bank, which over a ravine goes down to
   // the ground wherever the bank falls away under it.
-  for (const { from, to, yaw } of wings(span, frame, half + 0.1)) {
-    const foot = span.under ? Math.min(terrainHeight(to.x, to.z) - 0.1, to.y - 0.175) : to.y - 0.175;
-    const head = to.y + 1.275;
-    parts.box(0.24, head - foot, 0.24, RAIL, { x: to.x, y: (head + foot) / 2, z: to.z, ry: yaw });
-    parts.beam({ ...from, y: from.y + 1.15 }, { ...to, y: to.y + 1.15 }, 0.16, RAIL, 0.2);
-    parts.beam({ ...from, y: from.y + 0.6 }, { ...to, y: to.y + 0.6 }, 0.12, RAIL, 0.14);
+  for (const [n, { from, to }] of wings(span, frameOf(span), half + 0.09).entries()) {
+    const foot = Math.min(terrainHeight(to.x, to.z) - 0.15, to.y - 0.2);
+    splayRail(work, { from, to }, foot, n + seed);
   }
-  walls(obstacles, span, frame, half + 0.1, 0.2);
 }
 
-/** A cheap pseudo-random number from a place, so the stones of a wall are the same each time. */
-const speckle = (x, y, z) => Math.abs(Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453) % 1;
+/** What keeps the car on it, and what stands under it. */
+function trestleWalls(span, obstacles) {
+  // Where there is room under it, a bent is solid from the ground to just under the deck.
+  for (const { posts, tall } of bentsOf(span)) {
+    if (!span.under || !tall) continue;
+    const [a, b] = posts.map(post => post.foot);
+    obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.32, top: Math.min(a.y, b.y) - 0.2 });
+  }
+  walls(obstacles, span, frameOf(span), span.width / 2 + 0.1, 0.2);
+}
 
-/**
- * The stone bridge over the gorge: a wall of masonry from one side of the gorge to the other with
- * one tall arch through it, wide enough for the beck and the track beside it, a ring of paler
- * stones round the arch on each face, the gravel road over the top and a parapet along each side.
- * Its deck runs straight, so it is built square to the line between its two ends.
- */
-function* arch(span, parts, obstacles) {
-  const frame = frameOf(span);
-  const { length } = frame;
-  const [first, last] = [frame.at(0), frame.at(length)];
+/** The stone bridge's own frame, straight between its two ends: a point `along` it from its middle and `side` to its right, and the measures of its arch. */
+function archOf(span) {
+  const { at, length } = frameOf(span);
+  const [first, last] = [at(0), at(length)];
   const [dx, dz] = [(last.x - first.x) / length, (last.z - first.z) / length];
   const middle = { x: (first.x + last.x) / 2, z: (first.z + last.z) / 2 };
   const half = length / 2;
   const local = (along, side = 0) => ({ x: middle.x + dx * along - dz * side, z: middle.z + dz * along + dx * side });
   const deck = along => spanLevel(span, along + half);
-  const wall = 0.6;
-  const depth = span.width + wall * 2;
-  const basis = new THREE.Matrix4()
-    .makeBasis(new THREE.Vector3(dx, 0, dz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-dz, 0, dx))
-    .setPosition(middle.x, 0, middle.z);
-  const alongBody = (z, geometry) =>
-    geometry.applyMatrix4(basis.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, z)));
-
   // The arch's opening: a half ellipse standing on the floor of the gorge. It springs from inside
   // the rock either side, so all of the floor is clear under it.
   let bed = Infinity;
   for (let along = -half; along <= half; along += 1) bed = Math.min(bed, terrainHeight(local(along).x, local(along).z));
   const floor = bed - 0.6;
   const crown = Math.min(deck(0), deck(-4), deck(4)) - 1.5;
-  const opening = half - 5.5;
-  const semiEllipse = (width, height, shape) => {
-    shape.moveTo(-width, floor);
-    for (let k = 1; k <= 32; k++) {
-      const angle = Math.PI - (k / 32) * Math.PI;
-      shape.lineTo(Math.cos(angle) * width, floor + Math.sin(angle) * height);
-    }
-    return shape;
-  };
-  const body = new THREE.Shape();
-  body.moveTo(-half, floor - 1);
-  body.lineTo(half, floor - 1);
-  for (let k = Math.round(length); k >= 0; k--) {
-    const along = -half + (k / Math.round(length)) * length;
-    body.lineTo(along, deck(along) - 0.12);
-  }
-  body.holes.push(semiEllipse(opening, crown - floor, new THREE.Path()));
-  const stoneFor = (x, y, z) => STONES[Math.floor(speckle(Math.round(x), Math.round(y * 1.6), Math.round(z)) * 4)];
-  parts.add(
-    alongBody(-depth / 2, new THREE.ExtrudeGeometry(body, { depth, bevelEnabled: false, curveSegments: 1 })),
-    stoneFor,
-  );
-  yield 'arch';
-  // The ring of paler stones round the arch, on the face each side, sunk a little into it.
-  for (const face of [-1, 1]) {
-    const ring = new THREE.Shape();
-    ring.moveTo(-opening - 0.8, floor - 0.5);
-    for (let k = 0; k <= 32; k++) {
-      const angle = Math.PI - (k / 32) * Math.PI;
-      ring.lineTo(Math.cos(angle) * (opening + 0.8), floor + Math.sin(angle) * (crown - floor + 0.8));
-    }
-    ring.lineTo(opening + 0.8, floor - 0.5);
-    ring.holes.push(semiEllipse(opening - 0.05, crown - floor - 0.05, new THREE.Path()));
-    const z = face > 0 ? depth / 2 - 0.06 : -depth / 2 - 0.12;
-    parts.add(
-      alongBody(z, new THREE.ExtrudeGeometry(ring, { depth: 0.18, bevelEnabled: false, curveSegments: 1 })),
-      ARCH_STONE,
-    );
-  }
-  yield 'arch';
-  // The road over the top in short slabs, and a parapet along each side with a coping on it. Each
-  // slab runs a little over the next and sinks into the masonry, so no two faces share a plane.
-  const step = 1.6;
-  for (let along = -half; along < half - 0.01; along += step) {
-    const more = Math.min(along + step + 0.08, half);
-    const [a, b] = [local(along), local(more)];
-    parts.beam({ ...a, y: deck(along) - 0.17 }, { ...b, y: deck(more) - 0.17 }, span.width + 0.1, ROAD, 0.34);
-    for (const side of [-1, 1]) {
-      const offset = side * (span.width / 2 + wall / 2);
-      const [pa, pb] = [local(along, offset), local(more, offset)];
-      parts.beam({ ...pa, y: deck(along) + 0.35 }, { ...pb, y: deck(more) + 0.35 }, wall - 0.06, STONES[1], 1.2);
-      parts.beam({ ...pa, y: deck(along) + 1 }, { ...pb, y: deck(more) + 1 }, wall + 0.12, COPING, 0.14);
-    }
-  }
-  yield 'arch';
-  // A pier at each end of each parapet, down into the bank.
-  for (const end of [-1, 1]) {
-    for (const side of [-1, 1]) {
-      const p = local(end * (half - 0.35), side * (span.width / 2 + wall / 2));
-      const top = deck(end * half) + 1.4;
-      const bottom = Math.min(top - 2.6, terrainHeight(p.x, p.z) - 0.3);
-      parts.box(wall + 0.1, top - bottom, 0.8, COPING, {
-        x: p.x,
-        y: (top + bottom) / 2,
-        z: p.z,
-        ry: Math.atan2(dx, dz),
-      });
-    }
-  }
-  yield 'arch';
-  // The parapets splay out at each end, down to the verge.
-  // The coping runs a little past the end of the wall under it, so their ends are not one face.
-  for (const { from, to } of wings(span, frame, span.width / 2 + wall / 2)) {
-    parts.beam({ ...from, y: from.y + 0.35 }, { ...to, y: to.y + 0.35 }, wall - 0.06, STONES[1], 1.2);
+  return { local, deck, half, floor, crown, opening: half - 5.5, wall: 0.6 };
+}
+
+/**
+ * The stone bridge over the gorge: a wall of masonry from one side of the gorge to the other with
+ * one tall arch through it, wide enough for the beck and the track beside it, a ring of cut
+ * stones round the arch on each face, the gravel road over the top and a parapet along each side.
+ * Its deck runs straight, so it is built square to the line between its two ends.
+ */
+function* arch(span, work, parts) {
+  const { local, ...shape } = archOf(span);
+  const { wall } = shape;
+  yield* stoneArch(work, parts, {
+    ...shape,
+    at: local,
+    width: span.width,
+    ground: (along, side) => footing(local(along, side)),
+    ring: 0.85,
+    high: 0.62,
+    long: 1.5,
+    parapet: 1.07,
+    road: ROAD,
+    step: 2,
+    seed: 5,
+  });
+  // The parapets splay out at each end, down to the verge, to a last pillar.
+  for (const [n, { from, to }] of wings(span, frameOf(span), span.width / 2 + wall / 2).entries()) {
     const reach = Math.hypot(to.x - from.x, to.z - from.z);
-    const [ux, uz] = [((to.x - from.x) / reach) * 0.07, ((to.z - from.z) / reach) * 0.07];
-    parts.beam(
-      { x: from.x - ux, y: from.y + 1, z: from.z - uz },
-      { x: to.x + ux, y: to.y + 1, z: to.z + uz },
-      wall + 0.12,
-      COPING,
-      0.14,
-    );
+    const line = u => [0, 1, 2].map(k => lerp([from.x, from.y, from.z][k], [to.x, to.y, to.z][k], u / reach));
+    layWall(work, line, [0.35, reach - 0.2], { wall, parapet: 1.07, long: 0.9, seed: n + 31 });
+    const along = [(to.x - from.x) / reach, 0, (to.z - from.z) / reach];
+    const soil = terrainHeight(to.x, to.z);
+    layPillar(work, [to.x, to.z], Math.min(soil, to.y) - 0.5, to.y + 1.12, {
+      wide: 0.6,
+      deep: wall + 0.06,
+      along,
+      foot: soil,
+      seed: n,
+    });
   }
+}
+
+/** What keeps the car on it, and out of its stonework. */
+function archWalls(span, obstacles) {
+  const { half, floor, crown, opening, wall } = archOf(span);
   // Outside the opening the bridge is stone down to the bank, and under it the arch comes down to meet the bank.
   const soffit = s => {
     const across = Math.abs(s - half) / opening;
     return across < 1 ? floor + Math.sqrt(1 - across * across) * (crown - floor) : -Infinity;
   };
-  walls(obstacles, span, frame, span.width / 2 + wall / 2, wall / 2, soffit);
+  walls(obstacles, span, frameOf(span), span.width / 2 + wall / 2, wall / 2, soffit);
 }
 
 /**
@@ -437,187 +470,385 @@ export function bridgeLight(x, z) {
   return shade;
 }
 
+/** The boards of the roofed bridge, which are browner than those out in the rain. */
+const WALLS = ['#a5866a', '#96775d', '#b08f70', '#9c8069', '#b59a7c', '#8d745e'];
+
 /**
  * The roofed bridge: a plank deck on beams, carried on short bents over the stream between two
- * stone abutments, with boarded walls to either side, a lattice of braces over them and long
- * window openings above, a shingled roof on a tie beam over every pair of posts, which leaves
+ * stone abutments, with walls of upright boards to either side, a truss of crossed braces standing
+ * open over them, and a shingled roof on a tie beam over every pair of posts, which leaves
  * 4.6 m clear over the deck and the deck's full width inside, and a little turret on the ridge.
- * Both ends are open to the daylight. The walls splay out at each end, to a last post on the bank.
+ * Both ends are open to the daylight under a boarded gable. The walls splay out at each end, to a last
+ * post on the bank.
  */
-function* covered(span, parts, obstacles, random) {
-  const frame = frameOf(span);
+function* covered(span, work) {
+  const { at, length, way } = frameOf(span);
   const half = span.width / 2;
   const { clear: CLEAR, pitch: PITCH, overhang } = COVERED;
-  planks(parts, span, frame, random);
+  const { near } = work;
+  layDeck(work, way, { overhang: 0.18, seed: 3 });
   yield 'planks';
-  stringers(parts, frame, [-(half - 0.8), 0, half - 0.8], 0.42);
-  yield 'stringers';
-  const bents = Math.max(2, Math.round(frame.length / 7));
+  layBeams(work, way, [-(half - 0.8), 0, half - 0.8], { wide: 0.38, high: 0.44, step: 1.5 });
+  yield 'beams';
+  const bents = Math.max(2, Math.round(length / 7));
   for (let i = 0; i <= bents; i++) {
-    const s = (i / bents) * frame.length;
-    const [left, right] = [frame.at(s, -half - 0.4), frame.at(s, half + 0.4)];
-    parts.beam({ ...left, y: left.y - 0.7 }, { ...right, y: right.y - 0.7 }, 0.4, BEAM);
+    const s = Math.min(Math.max((i / bents) * length, 0.25), length - 0.25);
+    work.timber([way.point(s, -half - 0.5, -0.74), way.point(s, half + 0.5, -0.74)], {
+      wide: 0.4,
+      high: 0.36,
+      cut: 0.05,
+      color: pick(BEAMS, i),
+      seed: i,
+    });
     for (const side of [-1, 1]) {
-      const top = frame.at(s, side * (half - 0.4));
+      const top = at(s, side * (half - 0.4));
       const bed = terrainHeight(top.x, top.z) - 0.6;
-      if (top.y - bed > 1) parts.beam({ ...top, y: bed }, { ...top, y: top.y - 0.6 }, 0.38, BEAM);
+      if (top.y - bed > 1)
+        standPost(work, way, s, side * (half - 0.4), bed, -0.95, {
+          size: 0.36,
+          color: pick(BEAMS, i, side),
+          foot: footing(top),
+        });
     }
   }
   yield 'bents';
   // The abutments: a block of stone beside the deck at each end, from the bank up to a little above the deck, capped.
-  for (const end of [0, frame.length])
+  for (const end of [0, length])
     for (const side of [-1, 1]) {
-      const p = frame.at(end, side * (half + 0.55));
+      const p = at(end, side * (half + 0.55));
+      const [run, right] = [way.flat(end), way.right(end)];
+      const place = (u, v, w) => [p.x + run[0] * u + right[0] * w, v, p.z + run[2] * u + right[2] * w];
       // Down below the lowest of its four corners, so no gap shows under it on a sloping bank.
       let bed = p.y - 1;
-      for (const along of [-1.7, 1.7])
-        for (const across of [-0.65, 0.65]) {
-          const q = frame.at(Math.min(Math.max(end + along, 0), frame.length), side * (half + 0.55) + across);
-          bed = Math.min(bed, terrainHeight(q.x, q.z));
+      for (const u of [-1.7, 1.7])
+        for (const w of [-0.65, 0.65]) {
+          const [x, , z] = place(u, 0, w);
+          bed = Math.min(bed, terrainHeight(x, z));
         }
-      bed -= 0.8;
-      const stone = STONES[Math.floor(random() * STONES.length)];
-      parts.box(1.3, p.y + 0.45 - bed, 3.4, stone, { x: p.x, y: (p.y + 0.45 + bed) / 2, z: p.z, ry: frame.yaw(end) });
-      parts.box(1.2, 0.18, 3.3, COPING, { x: p.x, y: p.y + 0.46, z: p.z, ry: frame.yaw(end) });
+      const low = bed - 0.3;
+      const top = p.y + 0.36;
+      work.timber([place(-1.66, (low + top) / 2, 0), place(1.66, (low + top) / 2, 0)], {
+        wide: 1.22,
+        high: top - low,
+        cut: 0,
+        color: near ? MORTAR : '#a09a88',
+        end: near ? MORTAR : '#a09a88',
+      });
+      if (near) {
+        const courses = { high: 0.36, long: 0.75, foot: () => bed + 0.1 };
+        const seed = end + side * 3;
+        for (const face of [-1, 1]) {
+          const long = (u, v, w) => place(u, v, face * (0.61 + w));
+          layCourses(work, long, [-1.68, 1.68], [low, top], { ...courses, seed: seed + face });
+          const short = (u, v, w) => place(face * (1.66 + w), v, u);
+          layCourses(work, short, [-0.63, 0.63], [low, top], { ...courses, seed: seed + face * 5 });
+        }
+      }
+      layWall(work, u => place(u, p.y + 0.5, 0), [-1.7, 1.7], {
+        wall: 1.24,
+        parapet: 0,
+        long: 1,
+        seed: end + side,
+        courses: 0,
+      });
     }
   yield 'ends';
-  const bays = Math.max(4, Math.round(frame.length / 2.8));
-  const bay = frame.length / bays;
+
+  // The frame: posts with a tie beam across above the clear height, the rafters up from its ends to the
+  // ridge, a king post, and a knee in each corner.
+  const bays = Math.max(4, Math.round(length / 2.8));
+  const bay = length / bays;
+  const line = half + 0.2;
+  const eave = CLEAR + 0.55;
   for (let i = 0; i <= bays; i++) {
-    const s = i * bay;
-    const [left, right] = [-1, 1].map(side => frame.at(s, side * (half + 0.2)));
-    for (const p of [left, right])
-      parts.box(0.26, CLEAR + 0.6, 0.26, BEAM, { x: p.x, y: p.y + (CLEAR + 0.6) / 2, z: p.z, ry: frame.yaw(s) });
-    // A tie beam across above the clear height, the rafters up from its ends to the ridge, and a king post.
-    parts.beam({ ...left, y: left.y + CLEAR + 0.2 }, { ...right, y: right.y + CLEAR + 0.2 }, 0.22, BEAM, 0.26);
-    const ridge = frame.at(s);
-    const ridgeY = ridge.y + CLEAR + 0.55 + PITCH;
+    const s = Math.min(Math.max(i * bay, 0.13), length - 0.13);
+    const beam = (a, b, wide, high, salt, cut = 0.025) =>
+      work.timber([way.point(s, ...a), way.point(s, ...b)], {
+        wide,
+        high,
+        cut,
+        color: pick(BEAMS, i, salt),
+        seed: i * 3 + salt,
+      });
     for (const side of [-1, 1]) {
-      const foot = frame.at(s, side * (half + overhang));
-      parts.beam({ ...foot, y: foot.y + CLEAR + 0.55 }, { ...ridge, y: ridgeY }, 0.16, BEAM, 0.2);
+      const color = pick(BEAMS, i, side);
+      work.timber([way.point(s, side * line, -0.05), way.point(s, side * line, eave + 0.15)], {
+        wide: 0.26,
+        cut: 0.035,
+        color,
+        up: way.flat(s),
+        seed: i + side,
+      });
+      beam([side * (half + overhang - 0.03), eave - 0.03], [0, eave + PITCH - 0.03], 0.13, 0.2, side + 3);
+      if (near) beam([side * line, CLEAR - 0.62], [side * (line - 0.82), CLEAR + 0.12], 0.12, 0.16, side + 6);
+      work.bolt(
+        way.point(s, side * (line - 0.13), CLEAR + 0.2),
+        way.right(s).map(v => -v * side),
+        0.06,
+      );
     }
-    parts.beam({ ...ridge, y: ridge.y + CLEAR + 0.2 }, { ...ridge, y: ridgeY }, 0.14, BEAM, 0.14);
+    beam([-line - 0.16, CLEAR + 0.2], [line + 0.16, CLEAR + 0.2], 0.22, 0.28, 1, 0.035);
+    beam([0, CLEAR + 0.3], [0, eave + PITCH - 0.08], 0.15, 0.15, 2);
   }
   yield 'bays';
-  // The walls, bay by bay: upright boards to 1.25 m, braces crossing over the long window above them,
-  // and a band of boards under the eaves.
+
+  /** Upright boards nailed to the outside of the posts from `low` to `high(s)` over the deck, each a little longer or shorter. */
+  const boards = (side, low, high, salt) => {
+    if (!near) {
+      const [a, b] = [0, length].map(s => way.point(s, side * (line + 0.16), (low + high(s)) / 2));
+      return work.timber([a, b], { wide: 0.05, high: high(0) - low, color: '#9d8066', seed: salt });
+    }
+    for (let s = 0, k = 0; s < length - 0.05; k++) {
+      let next = s + 0.24 + 0.16 * chance(k, salt);
+      if (length - next < 0.2) next = length;
+      const mid = (s + next) / 2;
+      const off = side * (line + 0.158 + (k % 2) * 0.006);
+      work.timber([way.point(mid, off, low - 0.05 * chance(k, salt, 1)), way.point(mid, off, high(mid))], {
+        wide: 0.04,
+        high: next - s - 0.012,
+        cut: 0,
+        color: pick(WALLS, k, salt),
+        up: way.flat(mid),
+        seed: k + salt,
+      });
+      s = next;
+    }
+    return work;
+  };
+  const roofOver = s => {
+    const straight = lerp(at(0).y, at(length).y, s / length) - at(s).y;
+    return straight + eave + PITCH * (1 - (line + 0.16) / (half + overhang)) - 0.05;
+  };
   for (const side of [-1, 1]) {
-    const edge = side * (half + 0.2);
-    for (let s = 0.2; s < frame.length; s += 0.42) {
-      const p = frame.at(s, edge);
-      parts.box(0.08, 1.25, 0.4, PLANK_COLORS[Math.floor(random() * 4)], {
-        x: p.x,
-        y: p.y + 0.62,
-        z: p.z,
-        ry: frame.yaw(s),
-      });
-    }
-    const [a, b] = [frame.at(0, edge), frame.at(frame.length, edge)];
-    parts.beam({ ...a, y: a.y + 1.3 }, { ...b, y: b.y + 1.3 }, 0.14, RAIL, 0.16);
-    parts.beam({ ...a, y: a.y + 2.55 }, { ...b, y: b.y + 2.55 }, 0.1, RAIL, 0.1);
-    for (let i = 0; i < bays; i++) {
-      const [from, to] = [frame.at(i * bay, edge), frame.at((i + 1) * bay, edge)];
-      // The braces in a bay cross, one rising along the bridge and the other falling.
-      const flip = i % 2 ? 1 : 0;
-      parts.beam(
-        { ...from, y: from.y + (flip ? 2.55 : 1.3) },
-        { ...to, y: to.y + (flip ? 1.3 : 2.55) },
-        0.07,
-        RAIL,
-        0.14,
+    boards(side, -0.12, () => 1.24, side + 2);
+    yield 'boards';
+    boards(side, 3.72, roofOver, side + 7);
+    yield 'boards';
+    // A sill over the lower boards, a plate under the upper ones, and between them the truss: braces crossing in every bay.
+    const rail = (off, up, wide, high, salt) =>
+      work.timber(
+        Array.from({ length: bays + 1 }, (_, i) => way.point(i * bay, side * (line + off), up)),
+        { wide, high, cut: 0.02, color: pick(BEAMS, salt, side), seed: salt },
       );
-      const mid = frame.at((i + 0.5) * bay, edge);
-      parts.box(0.1, 0.7, 0.14, RAIL, { x: mid.x, y: mid.y + 1.9, z: mid.z, ry: frame.yaw((i + 0.5) * bay) });
+    rail(0.05, 1.27, 0.34, 0.07, 1);
+    rail(-0.02, 3.76, 0.2, 0.16, 2);
+    if (near) rail(-0.16, 0.66, 0.06, 0.18, 3);
+    rail(0, eave + 0.24, 0.2, 0.18, 4);
+    for (let i = 0; i < bays; i++) {
+      const [a, b] = [i * bay + 0.1, (i + 1) * bay - 0.1];
+      for (const [n, [low, high]] of [
+        [1.32, 3.7],
+        [3.7, 1.32],
+      ].entries()) {
+        const off = side * (line + (n ? 0.045 : -0.045));
+        work.timber([way.point(a, off, low), way.point(b, off, high)], {
+          wide: 0.055,
+          high: 0.19,
+          cut: 0,
+          color: pick(RAILS, i, n, side + 4),
+          seed: i + n,
+        });
+      }
+      const mid = (a + b) / 2;
+      work.bolt(
+        way.point(mid, side * (line - 0.07), 2.51),
+        way.right(mid).map(v => -v * side),
+        0.05,
+      );
+      work.bolt(
+        way.point(mid, side * (line + 0.07), 2.51),
+        way.right(mid).map(v => v * side),
+        0.05,
+      );
     }
-    // The band of boards under the eaves, up to the roof's underside.
-    const [floorEnd, roofEnd] = [frame.at(0), frame.at(frame.length)];
-    for (let s = 0.2; s < frame.length; s += 0.42) {
-      const p = frame.at(s, edge);
-      const roof =
-        lerp(floorEnd.y, roofEnd.y, s / frame.length) + CLEAR + 0.55 + PITCH * (1 - (half + 0.2) / (half + overhang));
-      const [bottom, top] = [p.y + 3.8, roof - 0.04];
-      parts.box(0.08, top - bottom, 0.4, PLANK_COLORS[Math.floor(random() * 4)], {
-        x: p.x,
-        y: (top + bottom) / 2,
-        z: p.z,
-        ry: frame.yaw(s),
+    yield 'truss';
+  }
+
+  // The roof lies straight from end to end, reaching a little past each: a point of it is `u` metres along from
+  // the middle, `side` to the right and `up` over the line through the deck's two ends.
+  const [first, final] = [at(0), at(length)];
+  const flatRun = Math.hypot(final.x - first.x, final.z - first.z);
+  const span2 = Math.hypot(flatRun, final.y - first.y);
+  const ahead = [final.x - first.x, final.y - first.y, final.z - first.z].map(v => v / span2);
+  const right = [-ahead[2], 0, ahead[0]].map(v => (v * span2) / flatRun);
+  const roof = (u, side, up) => [
+    (first.x + final.x) / 2 + ahead[0] * u + right[0] * side,
+    (first.y + final.y) / 2 + ahead[1] * u + up,
+    (first.z + final.z) / 2 + ahead[2] * u + right[2] * side,
+  ];
+  const ends = span2 / 2 + 0.8;
+  const reach = half + overhang;
+  const slope = Math.hypot(reach, PITCH);
+  for (const side of [-1, 1]) {
+    /** A point of this side of the roof, `down` metres from the ridge and `over` it. */
+    const on = (u, down, over) =>
+      roof(u, (side * (reach * down + PITCH * over)) / slope, eave + PITCH - (PITCH * down - reach * over) / slope);
+    const upright = [right[0] * side * (PITCH / slope), reach / slope, right[2] * side * (PITCH / slope)];
+    // The boards the shingles are nailed to, which are what shows from inside.
+    work.timber([on(-ends + 0.05, slope / 2, 0.1), on(ends - 0.05, slope / 2, 0.1)], {
+      wide: slope,
+      high: 0.06,
+      cut: 0,
+      color: '#6b5746',
+      up: upright,
+    });
+    const courses = near ? 9 : 5;
+    const deep = (slope + 0.1) / courses;
+    for (let n = 0; n < courses; n++) {
+      const [top, foot] = [n * deep, (n + 1) * deep + (near ? 0.05 : 0)];
+      for (let u = -ends, k = 0; u < ends - 0.05; k++) {
+        const more = near ? 0.5 + 0.55 * chance(k, n, side) : 2 * ends;
+        const next = ends - u - more < 0.3 ? ends : u + more;
+        const slip = near ? 0.05 * (chance(k, n, side + 4) - 0.5) : 0;
+        work.shingle(
+          [on(u, top, 0.14), on(next, top, 0.14), on(next, foot + slip, 0.2), on(u, foot + slip, 0.2)],
+          [on(next, foot + slip, 0.13), on(u, foot + slip, 0.13)],
+          pick(SHINGLES, k, n, side + 2),
+        );
+        u = next;
+      }
+      if (n % 4 === 3) yield 'roof';
+    }
+    // Barge boards up the edges of the roof at both ends.
+    for (const end of [-1, 1])
+      work.timber([on(end * (ends + 0.02), 0.02, 0.05), on(end * (ends + 0.02), slope + 0.06, 0.05)], {
+        wide: 0.05,
+        high: 0.26,
+        cut: 0,
+        color: WALLS[4],
+        up: upright,
+        seed: end + side,
       });
+    // The ridge's cap, a board to either side, which cross over the ridge itself so nothing shows between them.
+    const top = 0.03 + (PITCH * 0.235) / reach;
+    work.timber([on(-ends - 0.03, 0.14 - top / 2, 0.235), on(ends + 0.03, 0.14 - top / 2, 0.235)], {
+      wide: 0.28 + top,
+      high: 0.045,
+      cut: 0,
+      color: '#5f4f42',
+      up: upright,
+    });
+  }
+  yield 'roof';
+
+  // The gables: upright boards under the roof at each end, cut away in a flat arch over the road.
+  for (const end of [-1, 1]) {
+    const face = (u, v, w) => roof(end * (span2 / 2 + 0.03 + w), u, v);
+    const under = x => eave + PITCH * (1 - Math.abs(x) / reach) + 0.02;
+    const over = x => CLEAR + 0.06 - 0.75 * smoothstep(Math.abs(x), half - 0.75, half + 0.1);
+    const edges = [-line - 0.18];
+    for (let k = 0; edges.at(-1) < line + 0.17; k++) {
+      const next = edges.at(-1) + (near ? 0.27 + 0.1 * chance(k, end) : 1);
+      edges.push(edges.at(-1) < 0 && next > -0.12 ? 0 : line + 0.18 - next < 0.15 ? line + 0.18 : next);
     }
-    parts.beam({ ...a, y: a.y + CLEAR + 0.82 }, { ...b, y: b.y + CLEAR + 0.82 }, 0.2, BEAM, 0.2);
-    // The roof: courses of shingles from the ridge to the eave, reaching a little past each end.
-    const [low, high] = [-0.8, frame.length + 0.8].map(s => frame.at(Math.min(Math.max(s, 0), frame.length)));
-    const run = Math.hypot(high.x - low.x, high.z - low.z);
-    const length = run + 1.6;
-    const rise = Math.atan2(high.y - low.y, run);
-    const reach = half + overhang;
-    const slope = Math.atan2(PITCH, reach);
-    const courses = 5;
-    for (let k = 0; k < courses; k++) {
-      const f = (k + 0.5) / courses;
-      const p = frame.at(frame.length / 2, side * reach * f);
-      const y = (low.y + high.y) / 2 + CLEAR + 0.55 + PITCH * (1 - f) + 0.08;
-      const color = k % 2 ? SHINGLES : '#7a6350';
-      parts.box(Math.hypot(reach, PITCH) / courses + 0.02, 0.16, length / Math.cos(rise), color, {
-        x: p.x,
-        y,
-        z: p.z,
-        rx: -rise,
-        ry: frame.yaw(frame.length / 2),
-        rz: side * slope,
+    for (let k = 0; k + 1 < edges.length; k++) {
+      const [a, b] = [edges[k] + (near ? 0.006 : 0), edges[k + 1] - (near ? 0.006 : 0)];
+      const board = [
+        [a, over(a)],
+        [b, over(b)],
+        [b, under(b)],
+        [a, under(a)],
+      ];
+      work.stone(face, board, 0, 0.045 + (k % 2) * 0.008, { cut: 0.004, color: pick(WALLS, k, end, 5), seed: k + end });
+    }
+    // A board to either side of the way in, down to the abutments.
+    for (const side of [-1, 1])
+      work.timber([face(side * (line + 0.02), 0, 0.045), face(side * (line + 0.02), 4.1, 0.045)], {
+        wide: 0.06,
+        high: 0.32,
+        cut: 0,
+        color: WALLS[4],
+        up: right,
+        seed: side,
+      });
+  }
+  yield 'gables';
+
+  // The turret on the ridge: a box with louvres in its sides under a little hipped roof, with a spike on it.
+  const top = eave + PITCH + 0.02;
+  const block = (wide, low, high, options) =>
+    work.timber([roof(0, 0, low), roof(0, 0, high)], { wide, cut: 0.03, up: ahead, ...options });
+  block(1.36, top - 0.35, top + 0.24, { color: WALLS[1], end: WALLS[1] });
+  block(1.04, top + 0.2, top + 0.98, { color: '#2e261f', cut: 0 });
+  for (const u of [-1, 1])
+    for (const w of [-1, 1])
+      work.timber([roof(u * 0.55, w * 0.55, top + 0.2), roof(u * 0.55, w * 0.55, top + 1)], {
+        wide: 0.14,
+        color: WALLS[4],
+        up: ahead,
+      });
+  for (let k = 0; k < (near ? 5 : 0); k++) {
+    const y = top + 0.32 + k * 0.14;
+    for (const way2 of [-1, 1]) {
+      work.timber([roof(-0.5, way2 * 0.56, y), roof(0.5, way2 * 0.56, y)], {
+        wide: 0.12,
+        high: 0.03,
+        cut: 0,
+        color: WALLS[k],
+        up: [right[0] * way2 * 0.7, 1, right[2] * way2 * 0.7],
+      });
+      work.timber([roof(way2 * 0.56, -0.5, y), roof(way2 * 0.56, 0.5, y)], {
+        wide: 0.12,
+        high: 0.03,
+        cut: 0,
+        color: WALLS[k + 1],
+        up: [ahead[0] * way2 * 0.7, 1, ahead[2] * way2 * 0.7],
       });
     }
   }
-  yield 'sides';
-  // The ridge's cap, and the turret on it: a louvred box under a little hipped roof.
-  const [top0, top1] = [-0.8, frame.length + 0.8].map(s => frame.at(Math.min(Math.max(s, 0), frame.length)));
-  const ridgeUp = CLEAR + 0.55 + PITCH + 0.18;
-  parts.beam({ ...top0, y: top0.y + ridgeUp }, { ...top1, y: top1.y + ridgeUp }, 0.3, '#5a4636', 0.18);
-  const turret = frame.at(frame.length / 2);
-  const turretY = turret.y + ridgeUp + 0.05;
-  parts.box(1.3, 0.95, 1.3, '#8a6a4a', {
-    x: turret.x,
-    y: turretY + 0.47,
-    z: turret.z,
-    ry: frame.yaw(frame.length / 2),
-  });
-  for (const side of [-1, 1])
-    for (const end of [0, 1]) {
-      const yaw = frame.yaw(frame.length / 2) + end * (Math.PI / 2);
-      const [px, pz] = [Math.sin(yaw) * 0.66, Math.cos(yaw) * 0.66];
-      parts.box(0.55, 0.5, 0.06, '#2e241d', {
-        x: turret.x + px * side,
-        y: turretY + 0.5,
-        z: turret.z + pz * side,
-        ry: yaw,
-      });
-    }
-  parts.add(new THREE.ConeGeometry(1.2, 0.9, 4), SHINGLES, {
-    x: turret.x,
-    y: turretY + 0.95 + 0.45,
-    z: turret.z,
-    ry: frame.yaw(frame.length / 2) + Math.PI / 4,
-  });
-  parts.box(0.08, 0.5, 0.08, '#5a4636', { x: turret.x, y: turretY + 1.7, z: turret.z });
+  block(1.4, top + 0.97, top + 1.07, { color: WALLS[4], end: '#5f4f42' });
+  const hip = [
+    [-0.78, -0.78],
+    [0.78, -0.78],
+    [0.78, 0.78],
+    [-0.78, 0.78],
+  ];
+  const lid = (u, v, w) => roof(u, v, w);
+  work.stone(lid, hip, top + 1.05, top + 1.4, { cut: 0.42, color: SHINGLES[1] });
+  work.stone(
+    lid,
+    hip.map(([u, v]) => [u * 0.5, v * 0.5]),
+    top + 1.38,
+    top + 1.86,
+    { cut: 0.34, color: SHINGLES[3] },
+  );
+  work.timber([roof(0, 0, top + 1.8), roof(0, 0, top + 2.25)], { wide: 0.07, color: '#46423e', up: ahead });
+
   // The walls splay out at each end, to a last post on the bank.
-  for (const { from, to, yaw } of wings(span, frame, half + 0.2)) {
-    parts.box(0.24, 1.45, 0.24, RAIL, { x: to.x, y: to.y + 0.55, z: to.z, ry: yaw });
-    parts.beam({ ...from, y: from.y + 1.15 }, { ...to, y: to.y + 1.15 }, 0.16, RAIL, 0.2);
-    parts.beam({ ...from, y: from.y + 0.6 }, { ...to, y: to.y + 0.6 }, 0.12, RAIL, 0.14);
-  }
-  walls(obstacles, span, frame, half + 0.25, 0.2);
+  for (const [n, { from, to }] of wings(span, { at, length }, half + 0.25).entries())
+    splayRail(work, { from, to }, Math.min(terrainHeight(to.x, to.z), to.y) - 0.2, n + 50);
 }
 
-const BUILDERS = { pier: causeway, trestle, arch, covered };
+/** What keeps the car on it. */
+function coveredWalls(span, obstacles) {
+  walls(obstacles, span, frameOf(span), span.width / 2 + 0.25, 0.2);
+}
+
+const BUILDERS = {
+  pier: [causeway, causewayWalls],
+  trestle: [trestle, trestleWalls],
+  arch: [arch, archWalls],
+  covered: [covered, coveredWalls],
+};
 
 /** Builds one of the long bridges into `group`, and adds what keeps the car on it to `obstacles`. */
 export const buildSpan = (span, group, obstacles) => runToEnd(spanSlices(span, group, obstacles));
 
 /** The same, yielding between its parts so the game can build it a slice at a time (see core/slices.js). */
 export function* spanSlices(span, group, obstacles) {
-  const parts = new PartsBuilder();
-  yield* BUILDERS[span.style](span, parts, obstacles, createRandom(311 + span.id.length * 17));
-  const mesh = parts.mesh();
-  group.add(mesh);
+  const [build, solid] = BUILDERS[span.style];
+  const made = [];
+  for (const near of [true, false]) {
+    const [parts, work] = [new PartsBuilder(), new Bridgework(near)];
+    yield* build(span, work, parts);
+    parts.add(work.geometry());
+    yield 'shape';
+    made.push(parts);
+  }
+  solid(span, obstacles);
+  const middle = frameOf(span).at(span.deck.length / 2);
+  const drawn = nearAndFar(...made, middle, span.deck.length / 2 + FAR);
+  group.add(drawn);
   // The camera keeps out of the roofed bridge's roof, and under it.
   if (span.style !== 'covered') return { occluders: [], roofs: [] };
   const roof = roofAlong(span.deck, {
@@ -627,5 +858,6 @@ export function* spanSlices(span, group, obstacles) {
     floor: s => spanLevel(span, Math.min(Math.max(s, 0), span.deck.length)),
     height: () => COVERED.clear,
   });
-  return { occluders: [mesh], roofs: [roof] };
+  // Its plain shape is as good for the camera's rays, and quicker.
+  return { occluders: [drawn.levels[1].object], roofs: [roof] };
 }

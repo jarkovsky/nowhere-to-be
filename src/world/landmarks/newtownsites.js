@@ -15,6 +15,7 @@ import { NEWTOWN } from '../layout.js';
 import { PartsBuilder, freeze, gableEnds } from '../build.js';
 import { excavator, skidSteer, dumpTruck } from './roadworks.js';
 import { framer } from './frame.js';
+import { workMachine } from './workmodels.js';
 import { fileOf } from '../../vehicles/modelled.js';
 import { glowParts } from './footkit.js';
 import { Faces, toned } from './house.js';
@@ -389,7 +390,7 @@ function site(plot, parts, fine, cranes, group) {
       kit.box(2.5, 0.8, 1.2, '#a4733f', block.x0 - 3, 0, -26);
       // Concrete mixer lorry by the front.
       const lorry = Math.min(block.x1 + 4.5, plot.width / 2 - 4);
-      bakeMachine(parts, mixerLorry(), kit.frame.at(lorry, 0, -5.5, { ry: plot.rotation + Math.PI / 2 }));
+      setDown(group, parts, mixerLorry(), kit.frame.at(lorry, 0, -5.5, { ry: plot.rotation + Math.PI / 2 }));
       kit.builder(block.x1 + 1.6, -9, -1.2, 2);
       kit.builder(block.x0 + 6, -21.5, 3.1);
       kit.builder(block.x0 + 9, -21.8, 2.9, 1);
@@ -510,8 +511,10 @@ function posedLoader() {
   return machine;
 }
 
-/** A concrete mixer lorry: a grey cab and chassis, and the drum, striped, tipped back over it, with its chute. */
+/** A concrete mixer lorry: the model or, for want of it, a grey cab and chassis, and the drum, striped, tipped back over it, with its chute. */
 function mixerLorry() {
+  const model = workMachine('mixerlorry', { painted: '#e9e5da' });
+  if (model) return model;
   const parts = new PartsBuilder({ bevel: 0.06 });
   parts.box(1.2, 0.6, 7.4, '#34383b', { y: 0.9 });
   parts.box(2.45, 1.6, 1.9, '#e6e2d8', { y: 2, z: -2.9 });
@@ -536,7 +539,7 @@ function mixerLorry() {
   }
   const root = new THREE.Group();
   root.add(parts.mesh());
-  return root;
+  return { root };
 }
 
 /** Sets a machine of the roadworks down at `at`, to stand there: a modelled one as itself, one built in code baked into `parts`. */
