@@ -51,7 +51,7 @@ import { AIR_AMBULANCE, VALLEY_RESCUE, createHelicopter } from './vehicles/helic
 import { createPlanes } from './vehicles/plane.js';
 import { arrivalAt, nearestWay } from './world/arrival.js';
 import { createAtmosphere } from './world/atmosphere.js';
-import { letGoOfShades, separateMeshKinds } from './world/build.js';
+import { letGoOfShades, lettingGoOfShades, separateMeshKinds } from './world/build.js';
 import { createDrivingWorld, surfaceUnder } from './world/drivable.js';
 import { buildLandmarksInSlices, insideTunnel, tunnelLight } from './world/landmarks/index.js';
 import { OUTLINE, createFerry } from './world/ferry.js';
@@ -551,6 +551,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
    * every fourth frame, so that its frames keep coming, though the places take longer to be built.
    */
   function buildLater(began) {
+    if (packing.length) return pack();
     if (performance.now() < playedAt + SETTLING) return;
     if (!later.count() && !farLands.waiting(state.x, state.z)) return;
     const spent = performance.now() - began;
@@ -561,10 +562,26 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     else farLands.step(state.x, state.z, budget);
   }
 
+  /** The places built after the start whose shapes are still to be put in short (see lettingGoOfShades), first come first. */
+  const packing = [];
+  /** Puts some of them in short: a few milliseconds' worth, and one shape at least. */
+  function pack() {
+    const from = performance.now();
+    while (packing.length && performance.now() - from < 4) {
+      const { slices, done } = packing[0];
+      if (!slices.next().done) continue;
+      packing.shift();
+      done();
+    }
+  }
+
   /** The places built after the start whose shaders are still being compiled (see builtLater). */
   const warming = new Set();
   /** Resolves once they are all there to be drawn, or after two seconds at most, should the browser never say. */
-  const warmed = () => Promise.race([Promise.all(warming), new Promise(resolve => setTimeout(resolve, 2000))]);
+  const warmed = () => {
+    while (packing.length) pack();
+    return Promise.race([Promise.all(warming), new Promise(resolve => setTimeout(resolve, 2000))]);
+  };
 
   /**
    * Puts a place built after the start into the game: what the car bumps into goes into the index
@@ -577,10 +594,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (added.length) world.obstacles.add(added);
     if (added.length) chase.addObstacles(added);
     if (!root) return;
-    if (!returns) letGoOfShades(root);
     root.visible = false;
-    const compiled = renderer
-      .compileAsync(root, camera, scene)
+    const packed = returns
+      ? Promise.resolve()
+      : new Promise(done => packing.push({ slices: lettingGoOfShades(root), done }));
+    const compiled = packed
+      .then(() => renderer.compileAsync(root, camera, scene))
       .catch(() => {})
       .then(() => {
         root.visible = true;

@@ -21,7 +21,7 @@ import { chassisPose } from '../core/suspension.js';
 import { BRIDGE, FOOTHILLS, GRAVEL_HALF_WIDTH, OUTER_ROAD, RING_ROAD, ROAD, ROAD_HALF_WIDTH } from '../world/layout.js';
 import { createPath, headingOf } from '../world/path.js';
 import { drivingHeight, isDriveable, onDeck, waterDepth } from '../world/terrain.js';
-import { PartsBuilder } from '../world/build.js';
+import { PartsBuilder, letGoOfShades } from '../world/build.js';
 import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { shadowOnly } from '../world/shadows.js';
 import { BEVEL, createWheel, numberPlates, paintMaterial, vehicleParts, wipers } from './car.js';
@@ -386,7 +386,7 @@ function joining(body, wheels, far = null, rest = []) {
   const apart = body.geometry;
   let whole = far;
   let joined = false;
-  return join => {
+  const swap = join => {
     if (join === joined) return;
     joined = join;
     for (const part of rest) part.visible = !join;
@@ -402,6 +402,9 @@ function joining(body, wheels, far = null, rest = []) {
     body.geometry = join ? whole : apart;
     for (const { pivot } of wheels) pivot.visible = !join;
   };
+  // Without a far shape of its own, the whole is made of the body's colours when it is first wanted.
+  swap.ready = Boolean(far);
+  return swap;
 }
 
 /** The glow round every traveller's lamps in the dark, ahead and behind (see world/glow.js). */
@@ -560,6 +563,15 @@ function createTrailer(model, hitch) {
     axle: null,
     heading: 0,
   };
+}
+
+/**
+ * `vehicle`, given back once nobody will paint it again: its colours are let go of when they have been
+ * drawn, unless its far shape is still to be made of them.
+ */
+export function finished(vehicle) {
+  for (const { root, join } of [vehicle, vehicle.trailer].filter(Boolean)) if (join?.ready) letGoOfShades(root);
+  return vehicle;
 }
 
 /** The fire engine that waits at the village fire station. */
@@ -836,7 +848,7 @@ export function createTraffic(scene, network = VALLEY) {
   };
   const travellers = network.travellers.map(([model, at, direction, cruise]) => {
     const kinds = [model].flat();
-    const first = createVehicle(kinds[0]());
+    const first = finished(createVehicle(kinds[0]()));
     return Object.assign(onRoad({ ...first }, LANE, cruise), {
       // The kinds that take turns here, those of them built so far, whose turn it is, and whether
       // the player has seen it since it came.
@@ -855,7 +867,7 @@ export function createTraffic(scene, network = VALLEY) {
   });
   // Visitors wait out of sight until they are called out.
   const visitors = network.visitors.map(({ model, ...visitor }) =>
-    Object.assign(onRoad(createVehicle(model()), LANE, 0), {
+    Object.assign(onRoad(finished(createVehicle(model())), LANE, 0), {
       ...visitor,
       emergency: Boolean(visitor.emergency),
       honkAt: null,
@@ -887,7 +899,7 @@ export function createTraffic(scene, network = VALLEY) {
     if (everyone.some(o => o !== t && (o.active ?? true) && apart(o.s, t.s) < 60)) return;
     t.seen = false;
     t.turn = (t.turn + 1) % t.kinds.length;
-    const next = (t.built[t.turn] ??= createVehicle(t.kinds[t.turn]()));
+    const next = (t.built[t.turn] ??= finished(createVehicle(t.kinds[t.turn]())));
     next.root.position.copy(t.root.position);
     const { n, speed } = t.line;
     onRoad(Object.assign(t, next), n, speed);

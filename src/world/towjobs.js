@@ -25,6 +25,7 @@ import {
   camperVan,
   createVehicle,
   deliveryVan,
+  finished,
   offRoader,
   pickup,
   saloon,
@@ -157,7 +158,7 @@ function buildVehicle(spec) {
   }
   // The wrecks' lamps are dark.
   if (spec.kind === 'scrap') vehicle.lamps.emissiveIntensity = 0;
-  return vehicle;
+  return finished(vehicle);
 }
 
 /**

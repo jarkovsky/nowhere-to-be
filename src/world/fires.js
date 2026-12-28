@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { clamp, createRandom, smoothstep } from '../core/math.js';
 import { REACH, RING, STEAM, createFires, douse, guided, stepFires } from '../core/fires.js';
-import { createVehicle, deliveryVan, pickup, saloon } from '../vehicles/traffic.js';
+import { createVehicle, deliveryVan, finished, pickup, saloon } from '../vehicles/traffic.js';
 import { addBonnet, buildBayMarks, openBonnet } from './breakdown.js';
 import { PartsBuilder, baseColorAt, localFrame, paintBaseAt } from './build.js';
 import { FIRE_SPOTS } from './firespots.js';
@@ -440,7 +440,7 @@ function buildCar(spot) {
   const pose = { x: spot.x, z: spot.z, heading: spot.heading };
   vehicle.root.position.set(pose.x, drivingHeight(pose.x, pose.z) + 0.06, pose.z);
   vehicle.root.rotation.y = pose.heading;
-  return vehicle;
+  return finished(vehicle);
 }
 
 /** The people watching from well back, facing the fire, each with an arm of its own to wave once it is out. */

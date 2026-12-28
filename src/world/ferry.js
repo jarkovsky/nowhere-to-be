@@ -35,7 +35,16 @@ import { turnWheel } from '../core/standing.js';
 import { steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import { canoeCamper, convertible } from '../vehicles/outings.js';
-import { JOINED, camperVan, createVehicle, deliveryVan, offRoader, pickup, saloon } from '../vehicles/traffic.js';
+import {
+  JOINED,
+  camperVan,
+  createVehicle,
+  deliveryVan,
+  finished,
+  offRoader,
+  pickup,
+  saloon,
+} from '../vehicles/traffic.js';
 import { PartsBuilder } from './build.js';
 import { canvasTexture } from './landmarks/signs.js';
 import * as layout from './layout.js';
@@ -398,7 +407,7 @@ function createRoute(scene, spec, onHorn) {
 
   const top = OUTER_ROAD.nearest(road.at(0).x, road.at(0).z).s;
   const passengers = spec.cars.map(model => {
-    const vehicle = createVehicle(model());
+    const vehicle = finished(createVehicle(model()));
     vehicle.root.visible = false;
     scene.add(vehicle.root);
     return { ...vehicle, mode: 'gone', slot: null, way: null, s: 0, speed: 0, wait: 0, x: 0, z: 0, heading: 0 };

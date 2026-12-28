@@ -2,6 +2,7 @@
 // vertex-coloured mesh, which keeps the draw-call count low.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { runToEnd } from '../core/slices.js';
 import { THICK, layPuff, puffGeometry, smokeMaterial } from './flames.js';
 import { windowGlow } from './glow.js';
 import { smoothWindowMaterial, windowMaterial } from './windowlight.js';
@@ -90,25 +91,64 @@ function letGo() {
   this.array = null;
 }
 
+/** The short form of each attribute that has one, so that shapes that share an attribute go on sharing it. */
+const shortened = new WeakMap();
+
 /**
- * The colours and the normals under `root` are kept only until they are on the graphics card, which
- * has a copy of its own: they are two thirds of what the world's shapes take up, and nothing looks at
- * them again. For what is built once and stays as it is, before it is first drawn: not for what has
- * points that move, which is told by its usage and left alone, nor for shapes that others are made from.
- * A model's shapes are shared by everything that draws them and copied from by whatever builds
- * with them later (see models.js): they say so, and keep their numbers.
+ * Three numbers a corner, from -1 to 1, kept in short: a normal in one byte each, a colour in two, so that
+ * dark ones don't step. The graphics chip wants each corner to start on a multiple of four bytes, so each has a
+ * number to spare, which the shader never sees. Given back as it is if there is a number that doesn't fit.
  */
-export function letGoOfShades(root) {
-  root.traverse(({ isMesh, isInstancedMesh, geometry }) => {
-    if (!isMesh || isInstancedMesh || geometry.userData.shared) return;
+function inShort(attribute, Kind, most) {
+  if (!attribute?.isBufferAttribute || attribute.itemSize !== 3 || !(attribute.array instanceof Float32Array)) {
+    return attribute;
+  }
+  if (shortened.has(attribute)) return shortened.get(attribute);
+  const { array, count } = attribute;
+  const least = Kind === Int8Array ? -1.001 : 0;
+  const short = new Kind(count * 4);
+  for (let from = 0, to = 0; from < count * 3; to++) {
+    for (let k = 0; k < 3; k++) {
+      const value = array[from++];
+      if (!(value >= least && value <= 1.001)) return attribute;
+      short[to++] = Math.round(Math.min(value, 1) * most);
+    }
+  }
+  const made = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(short, 4), 3, 0, true);
+  shortened.set(attribute, made);
+  return made;
+}
+
+/**
+ * The colours and the normals under `root` are kept in short (see inShort), and only until they are on
+ * the graphics card, which has a copy of its own: they are two thirds of what the world's shapes take
+ * up, and nothing looks at them again. For what is built once and stays as it is, before it is first
+ * drawn: not for what has points that move, which is told by its usage and left alone, nor for shapes
+ * that others are made from. A model's shapes are shared by everything that draws them and copied from
+ * by whatever builds with them later (see models.js): they say so, and keep their numbers.
+ * In slices, one for each shape, for what is built while the car is driving.
+ */
+export function* lettingGoOfShades(root) {
+  const meshes = [];
+  root.traverse(object => object.isMesh && !object.isInstancedMesh && meshes.push(object));
+  for (const { geometry } of meshes) {
+    if (geometry.userData.shared) continue;
     const { normal, color, ...rest } = geometry.attributes;
-    const still = attribute => !attribute || attribute.usage === THREE.StaticDrawUsage;
-    if (![normal, color, ...Object.values(rest)].every(still)) return;
-    for (const attribute of [normal, color, rest.glow]) if (attribute?.isBufferAttribute) attribute.onUpload(letGo);
+    const still = attribute => !attribute || (attribute.data ?? attribute).usage === THREE.StaticDrawUsage;
+    if (![normal, color, ...Object.values(rest)].every(still)) continue;
     // The shade of each corner is only of use beside the colours.
     delete geometry.userData.shade;
-  });
+    if (normal) geometry.setAttribute('normal', inShort(normal, Int8Array, 127));
+    if (color) geometry.setAttribute('color', inShort(color, Uint16Array, 65535));
+    for (const attribute of [geometry.attributes.normal, geometry.attributes.color, rest.glow]) {
+      if (attribute) (attribute.data ?? attribute).onUpload(letGo);
+    }
+    yield;
+  }
 }
+
+/** The same, all at once. */
+export const letGoOfShades = root => runToEnd(lettingGoOfShades(root));
 
 /**
  * Merges the meshes among `group`'s children that are drawn with `material` into one mesh for
