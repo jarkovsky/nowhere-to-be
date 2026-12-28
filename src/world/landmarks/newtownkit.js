@@ -21,7 +21,6 @@ export const LARCH = '#b98b5c';
 export const BLOCK = '#b8583c';
 export const BLOCK_DARK = '#9e4a33';
 export const CONCRETE = '#b9b6ad';
-export const LAWN = '#86a24f';
 export const HEDGE = '#4f6b38';
 export const HI_VIS = '#d6e04a';
 export const HI_VIS_ORANGE = '#e5893a';

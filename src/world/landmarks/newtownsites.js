@@ -45,6 +45,9 @@ const SAND = '#d8c48e';
 const GRAVEL = '#a9a395';
 const EARTH = '#8a6e50';
 const FILM = '#9fbccb';
+/** The dry earth of the plots (as the ground's colours have it), and where wheels have pressed it. */
+const EARTH_DRY = '#97795a';
+const RUT = '#7c654c';
 
 /** A builder's figure in hi-vis and a white helmet, or an orange vest, to be placed. */
 const builders = [
@@ -75,11 +78,42 @@ function siteKit(plot, parts, fine) {
   return { frame, box, add, beam, builder, lay, local: frame.local };
 }
 
+/** A thin rod from `a` to `b`, [x, y, z] each, `r` across from its middle, of three sides; `wire` for one so thin that it may run out to a point at its far end, which takes half as many faces. */
+function rod(faces, a, b, r, color, wire = false) {
+  const along = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)).normalize();
+  const one = new THREE.Vector3(Math.abs(along.y) > 0.8 ? 1 : 0, Math.abs(along.y) > 0.8 ? 0 : 1, 0)
+    .cross(along)
+    .normalize();
+  const two = along.clone().cross(one);
+  const ways = [0, 1, 2].map(k => {
+    const turn = (k / 3) * Math.PI * 2;
+    return one.clone().multiplyScalar(Math.cos(turn)).addScaledVector(two, Math.sin(turn));
+  });
+  const at = (end, way) => [end[0] + way.x * r, end[1] + way.y * r, end[2] + way.z * r];
+  ways.forEach((way, k) => {
+    const next = ways[(k + 1) % 3];
+    faces.face(
+      wire ? [at(a, way), at(a, next), b] : [at(a, way), at(a, next), at(b, next), at(b, way)],
+      [way.x + next.x, way.y + next.y, way.z + next.z],
+      color,
+    );
+  });
+  const end = (spot, side) =>
+    faces.face(
+      ways.map(way => at(spot, way)),
+      [along.x * side, along.y * side, along.z * side],
+      color,
+    );
+  end(a, -1);
+  if (!wire) end(b, 1);
+}
+
 /** A temporary mesh fence along the front of a plot, panel by panel on concrete feet, with one panel left open as the gate. */
 function meshFence(kit, width) {
   const panel = 3.4;
   const count = Math.floor((width - 0.4) / panel);
   const start = -count * panel * 0.5;
+  const faces = new Faces();
   for (let k = 0; k < count; k++) {
     const x0 = start + k * panel;
     const gate = k === Math.floor(count / 2);
@@ -94,13 +128,127 @@ function meshFence(kit, width) {
       const [fx, , fz] = at(panel / 2, 0);
       kit.box(0.6, 0.14, 0.24, CONCRETE, fx, 0, fz, ry);
     }
-    for (const dx of [-panel / 2, panel / 2]) kit.beam(at(dx, 0.1), at(dx, 2), 0.05, STEEL);
-    for (const y of [0.15, 1.95]) kit.beam(at(-panel / 2, y), at(panel / 2, y), 0.04, STEEL);
+    for (const dx of [-panel / 2, panel / 2]) rod(faces, at(dx, 0.1), at(dx, 2), 0.03, STEEL);
+    for (const y of [0.15, 1.95]) rod(faces, at(-panel / 2, y), at(panel / 2, y), 0.025, STEEL);
     for (let w = 1; w < 7; w++)
-      kit.beam(at(-panel / 2 + (w * panel) / 7, 0.15), at(-panel / 2 + (w * panel) / 7, 1.95), 0.015, '#b6bcc0');
-    for (const y of [0.75, 1.35]) kit.beam(at(-panel / 2, y), at(panel / 2, y), 0.015, '#b6bcc0');
+      rod(
+        faces,
+        at(-panel / 2 + (w * panel) / 7, 0.15),
+        at(-panel / 2 + (w * panel) / 7, 1.95),
+        0.014,
+        '#b6bcc0',
+        true,
+      );
+    for (const y of [0.75, 1.35]) rod(faces, at(-panel / 2, y), at(panel / 2, y), 0.014, '#b6bcc0', true);
   }
+  // Where the lorries come in by the gate: two ruts, and a puddle or two standing in the hollows.
+  const gate = start + (Math.floor(count / 2) + 0.5) * panel;
+  for (const side of [-0.95, 0.95])
+    ground(
+      faces,
+      [
+        [gate + side - 0.2, 1.2],
+        [gate + side + 0.2, 1.2],
+        [gate + side * 1.3 + 0.24, -5.2],
+        [gate + side * 1.3 - 0.2, -5.6],
+      ],
+      0.028,
+      RUT,
+    );
+  kit.lay(faces);
   kit.box(0.6, 0.14, 0.24, CONCRETE, start + count * panel, 0, -0.6);
+}
+
+/** A flat patch with its corners [x, z] in order round it, `y` over the ground of a plot. */
+const ground = (faces, corners, y, color) =>
+  faces.face(
+    corners.map(([x, z]) => [x, y, z]),
+    [0, 1, 0],
+    color,
+  );
+
+/** A puddle in a hollow at (x, z), about `r` across from its middle: wet mud round it that dries out into the ground's own colour, and the sky in the water. */
+function puddle(faces, x, z, r, turn) {
+  const count = 8;
+  const ring = (reach, y, color) =>
+    Array.from({ length: count }, (_, k) => {
+      const a = turn + (k / count) * Math.PI * 2;
+      const own = reach * (1 + 0.2 * Math.sin(a * 2 + turn * 3) + 0.1 * Math.sin(a * 3 + 1));
+      return [x + Math.cos(a) * own * 1.35, y, z + Math.sin(a) * own * 0.8, 1, 0, color];
+    });
+  const [dry, wet, edge] = [ring(r * 2, 0.02, EARTH_DRY), ring(r * 1.12, 0.03, '#6b563f'), ring(r, 0.034, '#7a7a70')];
+  const water = [x, 0.036, z, 1, 0, '#a3b4b7'];
+  for (let k = 0; k < count; k++) {
+    const n = (k + 1) % count;
+    faces.face([dry[k], dry[n], wet[n], wet[k]], [0, 1, 0]).face([wet[k], wet[n], edge[n], edge[k]], [0, 1, 0]);
+    faces.face([edge[k], edge[n], water], [0, 1, 0]);
+  }
+}
+
+/**
+ * What is stacked along the edges of a plot while it is built on, in the strip between its walls and its side: planks on bearers,
+ * drain pipes, a pile of rubble and broken blocks, a roll of sheeting. `edge` is how far its sides are from its middle.
+ */
+function stacked(kit, plot, edge) {
+  const faces = new Faces();
+  const { depth, id } = plot;
+  // Planks: a few layers, the top one not full, on two bearers.
+  const planks = (x, z, long, layers) => {
+    for (const dz of [-0.3, 0.3])
+      faces.box([x - 0.5, 0, z + dz * long - 0.05], [x + 0.5, 0.1, z + dz * long + 0.05], '#7d6242', {
+        open: ['bottom'],
+      });
+    for (let k = 0; k < layers; k++) {
+      const [slip, wide] = [((k * 3 + id) % 3) * 0.07 - 0.07, k + 1 === layers ? 0.3 : 0.48];
+      faces.box(
+        [x - 0.48, 0.1 + k * 0.15, z - long / 2 + slip],
+        [x - 0.48 + wide * 2, 0.24 + k * 0.15, z + long / 2 + slip],
+        toned(TIMBER, 0.9 + ((k * 2 + id) % 3) * 0.08),
+      );
+    }
+  };
+  // Pipes for the drains, in a heap of three and two, open at the end that is seen.
+  const pipes = (x, z, long) => {
+    for (const [dx, y] of [
+      [-0.32, 0.14],
+      [0, 0.14],
+      [0.32, 0.14],
+      [-0.16, 0.415],
+      [0.16, 0.415],
+    ]) {
+      const ring = at =>
+        [0, 1, 2, 3, 4, 5].map(k => [
+          x + dx + Math.cos((k * Math.PI) / 3) * 0.16,
+          y + Math.sin((k * Math.PI) / 3) * 0.16,
+          at,
+        ]);
+      const [a, b] = [ring(z - long / 2), ring(z + long / 2)];
+      a.forEach((p, k) => {
+        const n = (k + 1) % 6;
+        faces.face([p, a[n], b[n], b[k]], [p[0] + a[n][0] - 2 * (x + dx), p[1] + a[n][1] - 2 * y, 0], '#b8683c');
+      });
+      faces.face(b, [0, 0, 1], '#4a3428').face(a, [0, 0, -1], '#4a3428');
+    }
+  };
+  const rubble = (x, z) => {
+    for (let k = 0; k < 7; k++) {
+      const [a, r, s] = [k * 2.4, 0.3 * Math.sqrt(k) + 0.05, 0.16 + ((k * 3) % 4) * 0.04];
+      const [px, pz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
+      const top = k ? s * 1.1 : 0.42;
+      faces.box([px - s, 0, pz - s * 0.7], [px + s * 0.8, top, pz + s], [BLOCK, '#9b938a', BLOCK_DARK][k % 3], {
+        open: ['bottom'],
+        shade: y => (y ? 1 : 0.7),
+      });
+    }
+  };
+  planks(-edge, -9.5 - (id % 3), 3.6, 3 + (id % 3));
+  if (id % 2) pipes(edge, -4.2, 3);
+  else rubble(edge, -3.4);
+  rubble(-edge + 0.2, -depth + 2.4);
+  if (id % 3) pipes(-edge, -4.4, 2.6);
+  puddle(faces, (id % 2 ? 1 : -1) * plot.width * 0.24, -3.4 - (id % 3) * 0.6, 0.75 + (id % 4) * 0.12, id);
+  if (id % 2) puddle(faces, -plot.width * 0.33, -depth * 0.55, 0.6 + (id % 3) * 0.15, id * 1.7);
+  kit.lay(faces);
 }
 
 /** A pallet of red clay blocks, wrapped, on its wooden pallet. */
@@ -252,6 +400,7 @@ function site(plot, parts, fine, cranes, group) {
   const { x0, x1, z0, z1 } = box0;
   const back = -plot.depth;
   meshFence(kit, plot.width);
+  stacked(kit, plot, plot.width / 2 - 1.1);
   const along = (f, at = -plot.depth + 4) => [-plot.width / 2 + 2 + (plot.width - 4) * f, at];
   switch (plot.kind) {
     case 'pegged': {

@@ -16,6 +16,7 @@ modelled in Blender instead, by a Python script, and this folder holds those mod
 | `kit/mines/`    | What the mines' buildings add to it: corrugated iron, lying snow, the wheels a rope runs over.                         |
 | `kit/north/`    | What the northern animals share: the lynx's head, sitting or walking, and the swans, grown and young.                  |
 | `kit/swamp/`    | What the wading birds share: necks, beaks, folded and spread wings.                                                    |
+| `kit/wild/`     | What the horned animals of the mountains share: thin legs on narrow hoofs, ears, eyes and noses.                       |
 | `kit/yard/`     | What the paver, the forklift, the mixer lorry and the mower share, and a clean front for a lorry seen from far off.    |
 | `swatch.py`     | A calibration model, and a complete example of a script. It is not in the game.                                        |
 

@@ -10,19 +10,15 @@ import { BEACH, SEA } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
-import { TIDE, bedColor, beddedRock, bedsBetween, ovalAt } from './seastone.js';
+import { TIDE, along, bedColor, bedsOf, cutTo, rockSlices, roundMax, stackSlices } from './seastone.js';
 import { rowingBoat } from './boats.js';
 import { framer } from './frame.js';
 import { cord, sweep } from './timber.js';
 
 const { onShore, finds } = BEACH;
 
-/** Where the arch stands: its two feet, `d` metres in from the waterline, and the clear way between them. */
-export const ARCH = { z: finds.arch.z, land: 17, sea: -4.8, foot: 3.7, rise: 11.5 };
-
-/** How high the roof of the way under the arch is, over the sea, and the top of the rock over it. */
-const CROWN = 11.1;
-const TOP = 15.6;
+/** Where the arch stands: its two feet, `d` metres in from the waterline, and how high the way between them is. */
+export const ARCH = { z: finds.arch.z, land: 17, sea: -4.8, foot: 3.7, rise: 11 };
 
 /** Barnacles: small pale cones in patches on the faces of a foot, each on the rock's own skin. */
 function barnacles(parts, rock, random, count, low, high) {
@@ -60,158 +56,185 @@ function barnacles(parts, rock, random, count, low, high) {
 }
 
 /**
- * The arch: a rib of the cliff's own beds, flat along its top, that the sea has cut a way through.
- * Under its roof each bed is two, one in either foot, drawn in towards each other as they go up;
- * over it they run right across, and the top ones are worn back to what is left of them.
+ * The arch: a rib of the cliff's own rock that the sea has cut a way through, the one mass from foot to
+ * foot. It is highest to the land, where it slopes away in a shoulder into the sand, and ends over the
+ * water in a blunt nose, cut in under at the tide.
  */
 function* arch(parts, obstacles, random) {
-  const { z, land, sea, foot } = ARCH;
-  const middle = { d: (land + sea) / 2, half: (land - sea) / 2 - foot + 0.15 };
-  /** How far the way through reaches from its middle at `h` over the sea: steep on the side to the sea, leaning in from the land. */
-  const opening = (h, side) =>
-    middle.half * Math.max(0, 1 - Math.max(0, h / CROWN) ** (side > 0 ? 2.1 : 4)) ** (side > 0 ? 0.62 : 0.5);
-  /** Where the rock ends: in to the land, stepped back twice on the way up, and out to the sea, a bluff nose. */
-  const inner = h => land + foot + 0.6 - 0.05 * h - 0.7 * smoothstep(h, 4, 4.9) - 1.5 * smoothstep(h, 11.4, 12.4);
-  const outer = h =>
-    sea - foot - 0.2 + 1.5 * smoothstep(h, 1.9, 3.2) - 0.9 * smoothstep(h, 6, 10) + 2.2 * smoothstep(h, 12.2, 15.5);
-  const x = d => onShore(z, d).x;
-  // The beds dip a little out to the sea, all of them together.
-  const dip = tilted(x(middle.d), SEA.level + 6, z, 0.015, -0.055);
-  const heights = [-5.2, -1.4, 0.7, TIDE, TIDE + 0.6, 5.3, 5.8, 8.3, 8.8, CROWN];
-  const outs = [0.5, 0.35, 0.2, -0.28, 0.05, -0.2, 0.08, -0.22, 0.05];
-  const beds = outs.map((out, k) => ({ from: SEA.level + heights[k], to: SEA.level + heights[k + 1], out }));
-  for (const side of [1, -1]) {
-    const rock = beddedRock(
-      beds,
-      (t, y) => {
-        const h = y - SEA.level;
-        const [a, b] = side > 0 ? [middle.d + opening(h, side), inner(h)] : [outer(h), middle.d - opening(h, side)];
-        return ovalAt(t, { x: x((a + b) / 2), z, rx: (b - a) / 2, rz: 3.6 - 0.05 * h, square: 3 });
-      },
-      { sides: 18, seed: side > 0 ? 11 : 12, rough: 0.55, joints: 6, matrix: dip },
-    );
-    parts.add(rock);
-    barnacles(parts, rock, random, 18, 1, TIDE);
-    yield 'arch';
-  }
-  // Over the way through the beds run right across, a thick one and then thinner ones.
-  const over = [CROWN - 0.05, 12.7, 13.1, 14.5, TOP].map(h => SEA.level + h);
-  parts.add(
-    beddedRock(
-      over.slice(1).map((to, k) => ({ from: over[k], to, out: [0.1, -0.22, 0.08, -0.35][k] })),
-      (t, y) => {
-        const h = y - SEA.level;
-        const [a, b] = [outer(h) - 0.1, inner(h) + 0.1];
-        const p = ovalAt(t, { rx: (b - a) / 2, rz: 3.05, square: 3.6 });
-        // Thinner over the middle of the way through, where most has fallen.
-        const across = p.x / ((b - a) / 2);
-        return { x: x((a + b) / 2) - p.x, z: z - p.z * (0.8 + 0.22 * across * across) };
-      },
-      { sides: 34, seed: 13, rough: 0.6, joints: 10, first: beds.length, matrix: dip },
-    ),
-  );
+  const { z, land, sea, foot, rise } = ARCH;
+  /** Where the rock ends at the height `h`, in to the land and out to the sea, and how high its top is at `u`. */
+  const inner = along([
+    [-2, 27.4],
+    [1.4, 26.4],
+    [3.4, 23.4],
+    [7, 22.3],
+    [11.5, 21.2],
+    [16, 18.4],
+    [18, 15],
+  ]);
+  const outer = along([
+    [-3, -9.6],
+    [0.6, -8.5],
+    [2, -7.7],
+    [4.4, -8.3],
+    [8, -9.9],
+    [12, -9.3],
+    [15, -6.2],
+  ]);
+  const top = along([
+    [-9, 13],
+    [-5.5, 14.8],
+    [-1, 15.3],
+    [4, 14.5],
+    [8, 15.2],
+    [11.5, 17.3],
+    [15.5, 17.9],
+    [21, 15.6],
+  ]);
+  /** Half as thick as it is through: worn in at the tide, stout over it, and thinner again over the way through. */
+  const thick = along([
+    [-2, 3.9],
+    [0.8, 3.5],
+    [2.2, 3.35],
+    [5, 3.95],
+    [9, 4.15],
+    [13, 3.6],
+    [17.5, 2.7],
+  ]);
+  const cuts = [
+    [[-0.55, 0.42, -0.8], 12.2],
+    [[0.62, 0.3, -0.75], 17.6],
+    [[-0.2, 0.75, 0.8], 14.2],
+    [[0.8, 0.5, 0.62], 23.9],
+    [[-0.85, 0.1, 0.6], 10],
+  ];
+  const middle = (land + sea) / 2;
+  const solid = (u, h, v, out) => {
+    // The way through: a round vault a little out of true, wider at the tide.
+    const t = Math.abs(u - middle + 0.1 + 0.09 * Math.max(0, h)) / (7.35 + 0.35 * Math.exp(-(((h - 2.2) / 1.3) ** 2)));
+    const way = ((t ** 2.4 + (Math.max(0, h) / rise) ** 2.2) ** (1 / 2.3) - 1) * 7.6;
+    const ends = roundMax(u - inner(h), outer(h) - u, 0.5) - out;
+    const low = 0.9 * smoothstep(u, 20.5, 23.5);
+    const waist = 0.55 * Math.exp(-(((u - middle + 1) / 5) ** 2)) * smoothstep(h, 9, 12);
+    const sides = roundMax(Math.abs(v) - thick(h) + low + waist - out, ends, 1.4);
+    const f = roundMax(roundMax(sides, h - top(u), 0.7), -way - 0.5 * out, 0.8);
+    return cutTo(f, cuts, u, h, v);
+  };
+  const [from, lean] = [onShore(z, 0).x, onShore(z, 1).x - onShore(z, 0).x];
+  const rock = yield* rockSlices({
+    ground: terrainHeight,
+    box: [-12.5, 29.5, -5.6, 5.6],
+    beds: ARCH_BEDS,
+    solid,
+    place: (u, h, v) => [from + lean * u, SEA.level + h, z + v],
+    cell: 1.06,
+    // The beds dip a little out to the sea, all of them together.
+    dip: [0.05, 0.02],
+    lump: 0.5,
+    size: 4.6,
+    seed: 11,
+    turf: 15,
+  });
+  parts.add(rock);
   yield 'arch';
-  // What is left of the beds that lay over those: most of it to the land, a last block out over the nose.
-  for (const [d, long, wide, tall, seed] of [
-    [12.6, 6.1, 2.3, 1.1, 14],
-    [14.2, 3.6, 1.8, 2.3, 17],
-    [-0.6, 1.9, 1.6, 0.9, 19],
-  ])
-    parts.add(
-      beddedRock(
-        [{ from: SEA.level + TOP - 1.2, to: SEA.level + TOP + tall, out: 0 }],
-        t => ovalAt(t, { x: x(d), z, rx: long, rz: wide, square: 2.8 }),
-        { sides: 12, seed, rough: 0.6, first: seed, white: d < 4 ? 0.8 : 0.1, matrix: dip },
-      ),
-    );
-  // A low shoulder of the same beds behind the landward foot, sinking into the sand.
-  parts.add(
-    beddedRock(
-      [
-        { from: SEA.level - 1.4, to: SEA.level + 1.2, out: 0.2 },
-        { from: SEA.level + 1.2, to: SEA.level + 2.5, out: -0.1 },
-        { from: SEA.level + 2.5, to: SEA.level + 3.8, out: -1 },
-      ],
-      t => ovalAt(t, { x: x(land + 5.6), z, rx: 5.4, rz: 2.35, square: 2.5 }),
-      { sides: 16, seed: 15, rough: 0.5, first: 1, matrix: tilted(x(land + 5), SEA.level, z, 0.02, -0.09) },
-    ),
-  );
-  const [a, b] = [onShore(z, land), onShore(z, land + 9)];
-  obstacles.push({ x: a.x, z: a.z, radius: foot + 0.3 }, { ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 2.5 });
-  yield 'arch';
-  // From the other foot a broken line of ledges runs out into the water as far as a car could wade,
-  // all dipping the one way, as the beds of the arch did before the sea undid them.
-  for (const [d, h, long, wide] of [
-    [-9.4, 1.9, 3.7, 3.0],
-    [-15.6, 1.2, 3.6, 2.6],
-    [-22.4, 2.3, 3.8, 3.1],
-    [-29.3, 0.8, 3.5, 2.4],
-    [-36.2, 1.5, 3.9, 2.8],
+  barnacles(parts, rock, random, 28, 1, TIDE);
+  // What has fallen from it lies against the shoulder and the foot out in the water.
+  for (const [d, off, size, sunk] of [
+    [21.6, -3.5, 1.5, 0.2],
+    [24.4, -2.9, 0.85, 0.1],
+    [25.2, 2.9, 1.25, 0.15],
+    [-9.6, -3.1, 1.7, 0.75],
+    [-8.4, 3.6, 1.2, 0.7],
   ]) {
-    const off = Math.round(d) % 2 ? 0.7 : -0.1;
-    parts.add(ledges(x(d), z + off, { long, wide, height: h, seed: 40 + h * 10, dip: 0.13 }));
+    const { x } = onShore(z, d);
+    boulder(parts, random, x, z + off, size, sunk);
+    if (d > 0) obstacles.push({ x, z: z + off, radius: size * 0.92 });
   }
+  const [a, b] = [onShore(z, land), onShore(z, land + 7.6)];
+  obstacles.push({ x: a.x, z: a.z, radius: foot + 0.3 }, { ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 2.9 });
+  yield 'arch';
+  // From the other foot a broken reef of the same beds runs out into the water as far as a car could wade.
+  parts.add(
+    yield* reefSlices({
+      long: 33,
+      top: along([
+        [0, 1.6],
+        [4, 2.3],
+        [8, 1.1],
+        [11.5, 0.7],
+        [15, 2.4],
+        [20, 1.4],
+        [23, -0.3],
+        [27, 1.5],
+        [32, 0.4],
+      ]),
+      wide: along([
+        [0, 2.9],
+        [6, 3.3],
+        [11, 2.5],
+        [16, 3.3],
+        [23, 2.1],
+        [27, 2.9],
+        [32, 1.4],
+      ]),
+      place: (u, h, v) => [from + lean * (-7.6 - u), SEA.level + h, z + v + 0.5 * Math.sin(u * 0.22)],
+      dip: 0.24,
+      seed: 21,
+    }),
+  );
   const [c, e] = [onShore(z, sea), onShore(z, -40)];
   obstacles.push({ x: c.x, z: c.z, radius: foot + 0.3 }, { ax: c.x, az: c.z, bx: e.x, bz: e.z, radius: 3.2 });
 }
 
-const spin = new THREE.Matrix4();
-const back = new THREE.Matrix4();
-/** A tilt about the point (x, y, z): `rx` and `rz`, and `ry` round. */
-function tilted(x, y, z, rx, rz, ry = 0) {
-  return new THREE.Matrix4()
-    .makeTranslation(x, y, z)
-    .multiply(spin.makeRotationFromEuler(new THREE.Euler(rx, ry, rz)))
-    .multiply(back.makeTranslation(-x, -y, -z));
-}
+/** The beds of the arch, from under the sand to its top: massive ones, with a few thin ones over the tide's mark and under its roof. */
+const ARCH_BEDS = [
+  [-6, 0.1],
+  [0.7, 0.3, 0.2],
+  [2.9, -0.2, 0.35],
+  [3.6, 0.1, 0.2],
+  [5.4, 0.2, 0.3],
+  [9.2, -0.15, 0.4],
+  [9.9, 0.05, 0.25],
+  [12.6, 0.25, 0.45],
+  [14.3, -0.35, 0.35],
+  [15, 0, 0.3],
+  [16.6, -0.25, 0.3],
+].map(([from, out, deep = 0], k, all) => ({ from, to: all[k + 1]?.[0] ?? 20, out, deep }));
 
-/** Three beds of a reef in the water, each cut back from the one under it, dipping by `dip`, their top `height` over the sea. */
-function ledges(x, z, { long, wide, height, seed, dip = 0.12, ry = 0, sides = 11, deep = 4 }) {
-  const top = SEA.level + height;
-  const beds = [
-    { from: top - deep - 1, to: top - 1.3, out: 0.3 },
-    { from: top - 1.3, to: top - 0.55, out: -0.1 },
-    { from: top - 0.55, to: top, out: -0.75 },
-  ];
-  return beddedRock(beds, t => ovalAt(t, { x, z, rx: long, rz: wide, square: 2.4 }), {
-    sides,
-    seed,
-    rough: 0.62,
-    joints: 4,
-    first: Math.round(seed),
-    matrix: tilted(x, SEA.level, z, dip * 0.5, dip, ry),
-  });
-}
-
-/** A stack standing in the sea, `height` above it: narrow at the tide where the sea cuts in, wide over it, the birds' white on its top. */
-function stack({ x, z, r, height }, seed) {
-  const lean = 0.03 * Math.sin(seed);
-  const [low, top] = [SEA.level, SEA.level + height];
-  const beds = [
-    { from: low - 6, to: low + 0.5, out: 0.7 },
-    { from: low + 0.5, to: low + TIDE + 0.2, out: 0 },
-    ...bedsBetween(low + TIDE + 0.2, top, 3.3, seed, { out: 0.16 }),
-  ];
-  const oblong = 0.78 + 0.16 * Math.abs(Math.sin(seed * 2.1));
-  return beddedRock(
-    beds,
-    (t, y) => {
-      const h = (y - low) / height;
-      // Cut in at the tide, out over it, and in again to the top.
-      const wide =
-        r * (0.94 - 0.22 * h * h + 0.1 * Math.sin(h * 5 + seed) - 0.12 * Math.exp(-(((h - 0.16) / 0.07) ** 2)));
-      return ovalAt(t, { x: x + lean * (y - low), z, rx: wide, rz: wide * oblong, square: 2.7 });
+/**
+ * A reef: a low back of rock `long` metres from end to end whose beds stand up aslant, `dip` metres up for
+ * each metre along, so that it goes up in steps to one end and ends in a little cliff, again and again.
+ * `top` and `wide` give its height over the sea and half its width, by how far along it is.
+ */
+function* reefSlices({ long, top, wide, place, dip, seed, deep = 3 }) {
+  const low = Math.min(0, dip * long);
+  return yield* rockSlices({
+    ground: terrainHeight,
+    box: [-2.4, long + 2.4, -5, 5],
+    beds: bedsOf(-deep - 1 - Math.max(0, dip * long), 3.6 - low, 1.9, seed, { out: 0.8, deep: 0.5 }),
+    solid: (u, h, v, out) => {
+      const t = top(u) + out;
+      // Wider under the water, and one side of it steeper.
+      const side = Math.abs(v) - wide(u) - 0.35 * Math.max(0, t - h) - 0.1 * v - out;
+      return roundMax(roundMax(side, h - t + 0.12 * v, 0.7), Math.max(-u, u - long), 1.5);
     },
-    { sides: 12, seed, rough: r * 0.2, joints: 6, first: Math.round(seed) % 6, white: 0.85, edge: 0.2 },
-  );
+    place,
+    cell: 1.5,
+    tall: 1.5,
+    plain: true,
+    dip: [dip, 0.08],
+    lump: 0.7,
+    size: 3.4,
+    seed,
+  });
 }
 
 /** The stacks off the shore, out past where a car can wade. */
 const STACKS = [
-  { ...onShore(1626, -56), r: 4.6, height: 13 },
-  { ...onShore(1652, -70), r: 6, height: 19 },
-  { ...onShore(1712, -64), r: 3.8, height: 9 },
-  { ...onShore(1752, -52), r: 5.4, height: 15 },
+  { ...onShore(1626, -56), r: 4.8, height: 12.5, turn: 0.4, side: { u: 5, v: 1.5, r: 3, height: 5.5 } },
+  { ...onShore(1652, -70), r: 6.2, height: 20, turn: 2.1, oblong: 0.72, side: { u: -5.5, v: 1, r: 3.8, height: 12.5 } },
+  { ...onShore(1712, -64), r: 4.2, height: 8.5, turn: 1.2, oblong: 0.9 },
+  { ...onShore(1752, -52), r: 5.8, height: 15.5, turn: 0.2, oblong: 0.7, side: { u: 6, v: -0.5, r: 3.4, height: 8 } },
 ];
 
 const color = new THREE.Color();
@@ -248,6 +271,23 @@ function boulder(parts, random, x, z, size, sunk = 0.25) {
     color.multiplyScalar(0.94 * (0.3 + (0.7 * grey(i)) / most));
     shade.setXYZ(i, color.r, color.g, color.b);
   }
+  // Without the faces under the sand, which nobody ever sees.
+  const { rx, ry, rz, sx, sy, sz } = place;
+  const at = new THREE.Matrix4()
+    .makeRotationFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ'))
+    .scale(new THREE.Vector3(sx, sy, sz))
+    .setPosition(x, place.y, z);
+  const point = new THREE.Vector3();
+  const hidden = Array.from({ length: position.count }, (_, i) => {
+    point.fromBufferAttribute(position, i).applyMatrix4(at);
+    return point.y < terrainHeight(point.x, point.z) - 0.3;
+  });
+  const [order, seen] = [shape.index.array, []];
+  for (let i = 0; i < order.length; i += 3) {
+    const face = [order[i], order[i + 1], order[i + 2]];
+    if (!face.every(k => hidden[k])) seen.push(...face);
+  }
+  shape.setIndex(seen);
   parts.add(shape, null, place);
 }
 
@@ -260,24 +300,37 @@ function* reef(parts, obstacles, random) {
     [1471, 917.5],
     [1484, 919.5],
   ];
-  const heights = [2.6, 1.5, 2, 0.7, 1.2];
-  for (let k = 0; k < 9; k++) {
-    const t = k / 2;
-    const [i, f] = [Math.floor(t), t % 1];
-    const [a, b] = [line[i], line[Math.min(i + 1, 4)]];
-    const height = heights[i] * (1 - f) + heights[Math.min(i + 1, 4)] * f - (k % 2) * 0.5;
-    const way = Math.atan2(line[Math.min(i + 1, 4)][1] - line[Math.max(i - (f ? 0 : 1), 0)][1], 12);
-    parts.add(
-      ledges(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, {
-        long: 3.9,
-        wide: 2.7 - k * 0.09,
-        height,
-        seed: 60 + k * 3,
-        dip: -0.1,
-        ry: -way,
-      }),
-    );
-  }
+  const aside = along(line);
+  parts.add(
+    yield* reefSlices({
+      long: 55,
+      top: along([
+        [0, 3.2],
+        [5, 2.6],
+        [11, 1.4],
+        [16, 2.2],
+        [22, 1],
+        [27, 2],
+        [33, 0.9],
+        [38, -0.2],
+        [43, 1.4],
+        [49, 0.9],
+        [54, 0],
+      ]),
+      wide: along([
+        [0, 3],
+        [14, 2.4],
+        [20, 2.9],
+        [30, 2.3],
+        [38, 1.7],
+        [44, 2.4],
+        [54, 1.2],
+      ]),
+      place: (u, h, v) => [line[0][0] - 1 + u, SEA.level + h, aside(line[0][0] - 1 + u) + v],
+      dip: -0.2,
+      seed: 34,
+    }),
+  );
   obstacles.push({ ax: line[0][0], az: line[0][1], bx: line[2][0], bz: line[2][1], radius: 2.6 });
   obstacles.push({ ax: line[2][0], az: line[2][1], bx: line[4][0], bz: line[4][1], radius: 2.4 });
   yield 'reef';
@@ -600,7 +653,7 @@ export function* beachRockSlices(group, obstacles) {
   yield* arch(rocks, obstacles, looks);
   yield 'arch';
   for (const [k, spot] of STACKS.entries()) {
-    rocks.add(stack(spot, 41 + k * 3));
+    rocks.add(yield* stackSlices(spot, 41 + k * 3));
     yield 'stacks';
   }
   obstacles.push(...STACKS.map(({ x, z, r }) => ({ x, z, radius: r * 1.5 })));

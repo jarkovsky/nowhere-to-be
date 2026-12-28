@@ -8,14 +8,14 @@
 // them drying their wings, one now and then going down to fish; a small flock of mouflon on the
 // crags above the far shore, which trot off uphill from a car; and a white-tailed eagle circling
 // high over the confluence. Built like the others (see critters.js), from blocks with their edges
-// bevelled.
+// bevelled, but for the mouflon, which are the herds' (see herds.js).
 import * as THREE from 'three';
 import { ANIMAL_BEVEL, PartsBuilder } from './build.js';
 import { GORGE } from './layout.js';
 import { terrainHeight } from './terrain.js';
 import { angleDelta, clamp, createRandom, damp, lerp, segmentDistance, smoothstep } from '../core/math.js';
 import { beaverSwimming, critterMaterial, heronFlying, heronStanding, heronWing, swan } from './critterparts.js';
-import { KINDS } from './herds.js';
+import { KINDS, modelledHerd } from './herds.js';
 import { eagle } from './wildlife.js';
 
 /** A kind further than this from the player isn't moved or drawn; the eagle, high and large, is seen from further. */
@@ -910,10 +910,18 @@ function createMouflon(group) {
     return best;
   };
 
-  const bodies = makeMesh(group, 'gorge-mouflon', mouflonBody(), COUNT);
-  const ramHead = makeMesh(group, 'gorge-mouflon-ram-head', mouflonHead(true), 1);
-  const eweHeads = makeMesh(group, 'gorge-mouflon-heads', mouflonHead(false), COUNT - 1);
-  const legs = makeMesh(group, 'gorge-mouflon-legs', mouflonLeg(), COUNT * 4);
+  // Drawn from the herds' model, only the ram with horns; or from blocks if that can't be had.
+  const modelled = modelledHerd(group, 'mouflon', { count: COUNT, young: COUNT - 1, seed: 4211 });
+  let bodies, ramHead, eweHeads, legs;
+  if (modelled) {
+    for (const mesh of modelled.flock.meshes) mesh.name = 'gorge-mouflon';
+    modelled.flock.hide();
+  } else {
+    bodies = makeMesh(group, 'gorge-mouflon', mouflonBody(), COUNT);
+    ramHead = makeMesh(group, 'gorge-mouflon-ram-head', mouflonHead(true), 1);
+    eweHeads = makeMesh(group, 'gorge-mouflon-heads', mouflonHead(false), COUNT - 1);
+    legs = makeMesh(group, 'gorge-mouflon-legs', mouflonLeg(), COUNT * 4);
+  }
   const animals = Array.from({ length: COUNT }, (_, i) => ({
     ...(spot() ?? { x: home.x, z: home.z }),
     heading: random() * Math.PI * 2,
@@ -929,6 +937,12 @@ function createMouflon(group) {
     scale: i === 0 ? 1.1 : i === COUNT - 1 ? 0.55 : 0.9 + random() * 0.1,
     offset: { x: (random() - 0.5) * 6, z: (random() - 0.5) * 6 },
   }));
+  // The model's flock has those without horns first, so the ram is its last.
+  const drawnOf = i => COUNT - 1 - i;
+  if (modelled)
+    animals.forEach((animal, i) => {
+      modelled.drawn[drawnOf(i)].scale = modelled.size(animal.scale);
+    });
   const lamb = animals[COUNT - 1];
   const mother = animals[1];
 
@@ -1003,14 +1017,18 @@ function createMouflon(group) {
     },
     update(dt, player) {
       const close = near(player, home, DRAW_DISTANCE + home.radius);
-      bodies.visible = ramHead.visible = eweHeads.visible = legs.visible = close;
-      if (!close) return;
+      if (!modelled) bodies.visible = ramHead.visible = eweHeads.visible = legs.visible = close;
+      if (!close) {
+        modelled?.flock.hide();
+        return;
+      }
       const closest = Math.min(...animals.map(a => Math.hypot(a.x - player.x, a.z - player.z)));
       if (closest < 30 && (moving(player) || closest < 15) && !animals.some(a => a.fleeing))
         frighten(player.x, player.z);
       for (const animal of animals) {
         const car = Math.hypot(animal.x - player.x, animal.z - player.z);
         const watching = car < 70 && !animal.fleeing;
+        animal.watching = watching;
         if (animal.target) {
           const dx = animal.target.x - animal.x;
           const dz = animal.target.z - animal.z;
@@ -1059,6 +1077,15 @@ function createMouflon(group) {
             if (fine(b.x + dx * push, b.z + dz * push)) [b.x, b.z] = [b.x + dx * push, b.z + dz * push];
           }
         }
+      }
+      if (modelled) {
+        const { flock, drawn } = modelled;
+        flock.begin(player);
+        animals.forEach(({ x, z, heading, nod, look, watching }, i) =>
+          flock.place(drawnOf(i), Object.assign(drawn[drawnOf(i)], { x, z, heading, nod, look, steady: watching }), dt),
+        );
+        flock.end();
+        return;
       }
       animals.forEach(pose);
       for (const mesh of [bodies, ramHead, eweHeads, legs]) moved(mesh);

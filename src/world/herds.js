@@ -3,9 +3,9 @@
 // arctic foxes and snow leopards in the snowy places; hinds, piglets and a brown bear in the forest. Each animal
 // wanders round its herd's patch of ground, stopping to graze, and now and then breaks into a
 // run just for the fun of it. When a car comes close, or honks, they all run off and settle again further away.
-// A herd is drawn only when the player is near enough to see it. The kinds that have a model made
-// in Blender are drawn from it, each animal with a coat of its own (see animals.js); the others
-// are built here, with one instanced mesh each for bodies, heads and legs.
+// A herd is drawn only when the player is near enough to see it. Each kind is drawn from a model made
+// in Blender (see MODELLED and animals.js); where that can't be had, it is built here from blocks,
+// with one instanced mesh each for bodies, heads and legs.
 import * as THREE from 'three';
 import { angleDelta, createRandom } from '../core/math.js';
 import { HERDS } from './layout.js';
@@ -506,10 +506,14 @@ export const KINDS = {
   },
 };
 
+const BOAR_COATS = ['#7b6554', '#7b6554', '#6a5748', '#8c745d'];
+const PIGLET_COATS = ['#b98f62', '#b98f62', '#a98055', '#c79f72'];
+
 /**
- * The kinds that have a model: the file it is in, what of the model a kind goes `without`, and
- * the `coats` its animals come in, the commoner ones more than once. A kind's `hip` still says
- * how tall its animals stand.
+ * The model of each kind: the file it is in, what of the model a kind goes `without`, and the
+ * `coats` its animals come in, the commoner ones more than once. The `young` in a herd may have coats of
+ * their own and go without more: a calf has no antlers yet. A kind's `hip` still says how tall
+ * its animals stand; `tall` is how much taller than that, for a model shorter in the leg than the blocks.
  */
 const MODELLED = {
   horse: { model: 'horse', coats: ['#8a5532', '#8a5532', '#6b4129', '#a5693c', '#3f2e24', '#b8ada0', '#c79a5e'] },
@@ -517,9 +521,56 @@ const MODELLED = {
   goat: { model: 'goat', coats: ['#e8e2d4', '#e8e2d4', '#d8c7a8', '#b79f80', '#8f8a82'] },
   pig: { model: 'pig', coats: ['#e9aaa0', '#e9aaa0', '#e2a094', '#edb9ad'] },
   sheep: { model: 'sheep', coats: [CREAM, CREAM, '#e6dcc2', '#f2ead4', '#d9cdb2'] },
-  deer: { model: 'deer' },
+  deer: { model: 'deer', young: { without: ['antlers'] } },
   hind: { model: 'deer', without: ['antlers'] },
+  moose: { model: 'moose', tall: 1.04, young: { without: ['antlers'] } },
+  reindeer: { model: 'caribou', tall: 1.1, young: { without: ['antlers'] } },
+  boar: {
+    model: 'boar',
+    without: ['stripes'],
+    coats: BOAR_COATS,
+    young: { without: ['bristles', 'tusks'], coats: PIGLET_COATS },
+  },
+  piglet: { model: 'boar', without: ['bristles', 'tusks'], coats: PIGLET_COATS },
+  mouflon: { model: 'mouflon', young: { without: ['horns'] } },
+  ibex: { model: 'ibex', young: { without: ['horns'] } },
+  chamois: { model: 'chamois' },
+  camel: { model: 'camel', coats: ['#d0a873', '#d0a873', '#bd9160', '#dfc294'] },
+  polarBear: { model: 'polarbear', tall: 1.1 },
+  brownBear: { model: 'bear', tall: 1.14 },
+  arcticFox: { model: 'arcticfox' },
+  snowLeopard: { model: 'snowleopard' },
 };
+
+/**
+ * `count` animals of the kind called `name` drawn from its model, the first `young` of them young, or null if there
+ * is no model: its `kit` and `flock` (see animals.js), what the flock is to be told of each animal, in `drawn`, and
+ * `size(scale)`, how much larger than its model an animal of that scale is.
+ */
+export function modelledHerd(scene, name, { count, young = 0, seed }) {
+  const { model, tall = 1, without = [], coats, young: calf = {} } = MODELLED[name];
+  // What only the grown ones or only the young go without is a spare part, which each of them has or hides.
+  const lacking = [without, calf.without ?? without];
+  const spare = young ? [...new Set(lacking.flat())].filter(part => !lacking.every(list => list.includes(part))) : [];
+  const kit = animalKit(model, { without: without.filter(part => !spare.includes(part)), spare });
+  if (!kit) return null;
+  // Numbers of the herd's own for how its animals look and stand, which change nothing of where they go.
+  const looks = createRandom(seed);
+  const flock = createFlock(scene, kit, count, { seed: looks.state() });
+  const drawn = Array.from({ length: count }, (_, i) => {
+    const colours = i < young ? (calf.coats ?? coats) : coats;
+    return {
+      x: 0,
+      z: 0,
+      heading: 0,
+      nod: 0,
+      scale: 1,
+      coat: colours && new THREE.Color(colours[Math.floor(looks() * colours.length)]),
+      hide: lacking[i < young ? 1 : 0],
+    };
+  });
+  return { kit, flock, drawn, size: scale => (scale * KINDS[name].hip * tall) / kit.reach };
+}
 
 /** Builds a herd's three instanced meshes from its kind's parts. */
 function herdMeshes(scene, kind, herd) {
@@ -549,11 +600,9 @@ function herdMeshes(scene, kind, herd) {
 function createHerd(scene, herd, random) {
   // A herd may have its own manner: how shy it is, how fast it goes.
   const kind = { ...KINDS[herd.kind], ...herd.manner };
-  const modelled = MODELLED[herd.kind];
-  const kit = modelled ? animalKit(modelled.model, { without: modelled.without }) : null;
-  // Numbers of the herd's own for how its animals look and stand, which change nothing of where they go.
-  const looks = createRandom(Math.round(herd.x * 7 + herd.z * 13) + herd.count);
-  const flock = kit && createFlock(scene, kit, herd.count, { seed: looks.state() });
+  const seed = Math.round(herd.x * 7 + herd.z * 13) + herd.count;
+  const modelled = modelledHerd(scene, herd.kind, { count: herd.count, young: herd.young, seed });
+  const { kit, flock, drawn } = modelled ?? {};
   const meshes = flock ? {} : herdMeshes(scene, kind, herd);
   /** A random spot in the herd's patch, on dry ground. */
   const pasture = () => {
@@ -576,18 +625,12 @@ function createHerd(scene, herd, random) {
     nod: kind.graze,
     scale: (i < (herd.young ?? 0) ? 0.6 : 0.9 + random() * 0.2) * (kind.size ?? 1),
   }));
-  // How much larger than its model each one is.
-  if (kit)
-    for (const animal of animals) Object.assign(animal, { size: (animal.scale * kind.hip) / kit.reach, held: 0 });
-  // A model stands as tall as the kind does, and each animal has its coat.
-  const drawn = animals.map(animal => ({
-    x: 0,
-    z: 0,
-    heading: 0,
-    nod: 0,
-    scale: animal.size ?? 1,
-    coat: modelled?.coats ? new THREE.Color(modelled.coats[Math.floor(looks() * modelled.coats.length)]) : undefined,
-  }));
+  // How much larger than its model each one is: a model stands as tall as the kind does.
+  if (modelled)
+    animals.forEach((animal, i) => {
+      Object.assign(animal, { size: modelled.size(animal.scale), held: 0 });
+      drawn[i].scale = animal.size;
+    });
 
   // One animal's pose is built on these, then copied into the instanced meshes.
   const root = new THREE.Object3D();

@@ -15,7 +15,7 @@ import { ASPHALT, NEWTOWN_ROAD_SPLIT, newtownRoadGeometry, ribbonGeometry, ribbo
 import { createGlowMaterial, glowParts } from './footkit.js';
 import { Faces, toned } from './house.js';
 import { addSeat } from './newtownwalls.js';
-import { KERB, LAWN, LEVEL, PAVING, WHOLE_PLOTS, boxSolid, gapTo, roomy } from './newtownkit.js';
+import { KERB, LEVEL, PAVING, WHOLE_PLOTS, boxSolid, gapTo, roomy } from './newtownkit.js';
 
 const GRAVEL = '#b3a68c';
 const LINE = '#ecebe4';
@@ -60,6 +60,39 @@ function slab({ x0, x1, z0, z1 }, color, lift) {
   return geometry;
 }
 
+/** The joints across the pavements between their slabs, two metres apart, and here and there a slab laid later than the rest, as one geometry of the ground's material. */
+function pavingJoints(walks) {
+  const [positions, colors] = [[], []];
+  const [dark, fresh] = [toned(PAVING, 0.72), toned(PAVING, 1.07)].map(color => new THREE.Color(color));
+  const cross = (path, s, wide, from, to, y, tone) => {
+    const [a, b] = [s - wide / 2, s + wide / 2];
+    const corners = [path.offset(a, from), path.offset(b, from), path.offset(b, to), path.offset(a, to)];
+    // Turned to face up on either side of the street.
+    const order = to > from ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
+    for (const k of order) {
+      positions.push(corners[k].x, LEVEL + y, corners[k].z);
+      colors.push(tone.r, tone.g, tone.b, 0);
+    }
+  };
+  for (const { path, side, lift, cut } of walks) {
+    const [from, to] = [side * 4.64, side * (NEWTOWN.PAVEMENT - 0.02)];
+    for (let s = 1.2, k = 0; s < path.length - 1; s += 2, k++) {
+      const [p, q] = [path.offset(s - 0.2, from), path.offset(s + 0.2, to)];
+      if (cut(p.x, p.z) || cut(q.x, q.z)) continue;
+      cross(path, s, 0.045, from, to, lift, dark);
+      if ((k * 7 + (side > 0 ? 3 : 0)) % 23 === 0) cross(path, s + 1, 1.92, from, to, lift - 0.0025, fresh);
+    }
+  }
+  const count = positions.length / 3;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(Array(count).fill([0, 1, 0]).flat(), 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  geometry.setAttribute('verge', unverged(count));
+  geometry.setIndex(Array.from({ length: count }, (_, k) => k));
+  return geometry;
+}
+
 /** A street lamp: a slim pole that narrows as it goes up, on a stouter foot with its door in it, and an arm that carries a flat head out over the street, which glows at night. */
 function lamp(parts, fine, glow, x, z, toward) {
   const y = LEVEL;
@@ -67,8 +100,8 @@ function lamp(parts, fine, glow, x, z, toward) {
   const ry = Math.atan2(dx, dz);
   /** `out` over the street from the pole, `up` from the ground. */
   const at = (out, up) => ({ x: x + dx * out, y: y + up, z: z + dz * out });
-  parts.add(new THREE.CylinderGeometry(0.055, 0.085, 5.3, 8), POLE, at(0, 3.65));
-  parts.add(new THREE.CylinderGeometry(0.115, 0.125, 1.12, 8), POLE, at(0, 0.5));
+  parts.add(new THREE.CylinderGeometry(0.055, 0.085, 5.3, 6), POLE, at(0, 3.65));
+  parts.add(new THREE.CylinderGeometry(0.115, 0.125, 1.12, 6), POLE, at(0, 0.5));
   fine.box(0.12, 0.34, 0.02, '#565b60', { ...at(-0.112, 0.62), ry });
   // The arm leaves the pole on a slant, and the head hangs level from the end of it.
   fine.beam(at(-0.02, 6.2), at(0.5, 6.5), 0.09, POLE);
@@ -191,6 +224,7 @@ export function* newtownStreetSlices(group, obstacles) {
   const { circus } = NEWTOWN;
   const nearCircus = (x, z, r) => Math.hypot(x - circus.x, z - circus.z) < r;
   const geometries = [newtownRoadGeometry(s => s < NEWTOWN_ROAD_SPLIT)];
+  const walks = [];
   /** A strip along `path`, from `a` to `b` metres out to its right (negative to its left), but where `cut` its middle. */
   const strip = (path, a, b, color, lift, cut) => {
     const offset = (a + b) / 2;
@@ -224,22 +258,15 @@ export function* newtownStreetSlices(group, obstacles) {
         crossing.some(other => other.isNear(x, z, ROAD_HALF_WIDTH + 0.3)) ||
         (!ring && nearCircus(x, z, circus.radius + ROAD_HALF_WIDTH + 0.4));
       geometries.push(strip(path, side * 4.62, side * NEWTOWN.PAVEMENT, PAVING, lift + 0.012 + side * 0.002, walkCut));
+      // The joints stop where the pavement of another street runs into this one, which lies a little higher or lower.
+      const corner = (x, z) => walkCut(x, z) || crossing.some(other => other.isNear(x, z, NEWTOWN.PAVEMENT + 0.3));
+      walks.push({ path, side, lift: lift + 0.0175 + side * 0.002, cut: corner });
     }
     yield 'streets';
   }
   // The yards, the forecourt and the car parks, asphalt over their whole ground.
   NEWTOWN.yards.forEach((yard, k) => geometries.push(slab(yard, ASPHALT, 0.055 + k * 0.003)));
-  // The roundabout's island, kept green.
-  const island = new THREE.CircleGeometry(circus.radius - ROAD_HALF_WIDTH, 40).rotateX(-Math.PI / 2);
-  island.translate(circus.x, LEVEL + 0.09, circus.z);
-  island.deleteAttribute('uv');
-  // As the ribbons it is merged with are (see ribbonGeometry), one that has given way to grass all over.
-  const green = new THREE.Color(LAWN);
-  const everywhere = numbers => Array(island.attributes.position.count).fill(numbers).flat();
-  island.setAttribute('color', new THREE.Float32BufferAttribute(everywhere([green.r, green.g, green.b, 1]), 4));
-  const verge = everywhere([green.r, green.g, green.b, 0].map(value => Math.round(value * 65535)));
-  island.setAttribute('verge', new THREE.Uint16BufferAttribute(verge, 4, true));
-  geometries.push(island);
+  geometries.push(pavingJoints(walks));
   group.add(ribbonMesh(mergeGeometries(geometries)));
   yield 'yards';
 

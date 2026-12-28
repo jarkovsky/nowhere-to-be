@@ -40,6 +40,8 @@ import {
   desertness,
   winterness,
   HARBOUR,
+  inHarbour,
+  inNewtown,
   ISLAND,
   SEA,
 } from './layout.js';
@@ -59,6 +61,7 @@ import { coastRock, winterGround } from './snow.js';
 import { inMountains } from './layout.js';
 import { BORDER } from './landsite.js';
 import { passAt, passGround } from './passes.js';
+import { BUILDING, LAWNS, portLawn, townPlotAt } from './townground.js';
 
 /** The ground's colours have random numbers of their own, for the specks of variation in them. */
 const GROUND_SEED = 5339;
@@ -263,39 +266,86 @@ function gorgeColor(x, z, h, out) {
   return grass;
 }
 
-/** The new town's ground: new lawns in its gardens, bare earth on its building plots, and rough ground between. */
+/**
+ * The new town's ground: new lawns in its gardens, some greener and some yellowed by the summer, trodden earth
+ * with hollows still wet from the rain on its building plots, and rough grass between.
+ */
 const TOWN = {
-  lawn: new THREE.Color('#7da345'),
-  rough: new THREE.Color('#a5a454'),
-  earth: new THREE.Color('#8c7457'),
-  dug: new THREE.Color('#77614a'),
+  lawn: new THREE.Color('#7f9a4b'),
+  fresh: new THREE.Color('#93a552'),
+  rough: new THREE.Color('#a39d56'),
+  earth: new THREE.Color('#94795a'),
+  dug: new THREE.Color('#6d5741'),
+  dusty: new THREE.Color('#b09a78'),
 };
-const BUILDING = new Set(['render', 'shell', 'walls', 'slab', 'yard', 'dig', 'pegged', 'rising']);
-const LAWNS = new Set(['house', 'terrace', 'flats']);
 
-/** The colour of the new town's ground inside its fence, into `out`; nothing grows long there. */
+/** The colour of the new town's ground inside its fence, into `out`. Returns how much grass there is: little where it is mown. */
 function newtownColor(x, z, out) {
-  out.copy(TOWN.rough).lerp(TOWN.lawn, smoothstep(valueNoise(x / 16, z / 16, 6541), 0.3, 0.7) * 0.6);
-  for (const plot of NEWTOWN.plots) {
-    const [cos, sin] = [Math.cos(plot.rotation), Math.sin(plot.rotation)];
-    const [dx, dz] = [x - plot.x, z - plot.z];
-    const lx = dx * cos - dz * sin;
-    const lz = dx * sin + dz * cos;
-    if (Math.abs(lx) > plot.width / 2 || lz > 0 || lz < -plot.depth) continue;
-    if (LAWNS.has(plot.kind)) out.copy(TOWN.lawn).lerp(GROUND.lush, valueNoise(x / 5, z / 5, 6543) * 0.3);
-    else if (BUILDING.has(plot.kind)) {
-      out.copy(TOWN.earth).lerp(GROUND.gravel, smoothstep(valueNoise(x / 6, z / 6, 6547), 0.55, 0.8) * 0.5);
-      if (plot.kind === 'dig') out.lerp(TOWN.dug, 0.5);
-    }
-    break;
+  out
+    .copy(TOWN.rough)
+    .lerp(TOWN.lawn, smoothstep(valueNoise(x / 16, z / 16, 6541), 0.3, 0.7) * 0.6)
+    .lerp(GROUND.dry, smoothstep(valueNoise(x / 9, z / 9, 6551), 0.55, 0.85) * 0.4);
+  let grass = 0.45 + 0.25 * valueNoise(x / 12, z / 12, 6552);
+  const on = townPlotAt(x, z);
+  const { circus } = NEWTOWN;
+  if (on && LAWNS.has(on.plot.kind)) {
+    // Each garden's lawn is of an age of its own.
+    out
+      .copy(TOWN.lawn)
+      .lerp(TOWN.fresh, valueNoise(on.plot.id * 1.7, 3.3, 6545))
+      .lerp(GROUND.lush, valueNoise(x / 6, z / 6, 6543) * 0.45)
+      .lerp(GROUND.dry, smoothstep(valueNoise(x / 7, z / 7, 6546), 0.55, 0.85) * 0.35);
+    grass = 0.2 + 0.05 * valueNoise(x / 5, z / 5, 6544);
+  } else if (Math.hypot(x - circus.x, z - circus.z) < circus.radius) {
+    // The roundabout's island.
+    out.copy(TOWN.lawn).lerp(GROUND.lush, valueNoise(x / 4, z / 4, 6550) * 0.6);
+    grass = 0.25;
+  } else if (on && BUILDING.has(on.plot.kind)) {
+    const { plot, lx, lz } = on;
+    out
+      .copy(TOWN.earth)
+      .lerp(TOWN.dusty, smoothstep(valueNoise(x / 8, z / 8, 6547), 0.45, 0.8) * 0.7)
+      .lerp(TOWN.dug, smoothstep(valueNoise(x / 7, z / 7, 6548), 0.55, 0.8) * 0.75);
+    if (plot.kind === 'dig') out.lerp(TOWN.dug, 0.4);
+    // It is greening over again along its edges, where nobody drives.
+    const edge = Math.min(plot.width / 2 - Math.abs(lx), plot.depth + lz, 1.5 - lz);
+    const green = (1 - smoothstep(edge, 1, 6)) * smoothstep(valueNoise(x / 6, z / 6, 6549), 0.38, 0.62);
+    out.lerp(TOWN.rough, green * 0.7);
+    grass = green * 0.42;
   }
   const { playground } = NEWTOWN;
   if (x > playground.x0 && x < playground.x1 && z > playground.z0 && z < playground.z1) out.copy(TOWN.lawn);
   // Beside the gravel streets, where the pavements are still to be laid, the ground is bare.
   for (const path of NEWTOWN.gravel) {
-    if (path.isNear(x, z, 7.5)) out.lerp(TOWN.earth, 1 - smoothstep(path.nearest(x, z).distance, 5, 7.5));
+    if (!path.isNear(x, z, 7.5)) continue;
+    const bare = 1 - smoothstep(path.nearest(x, z).distance, 5, 7.5);
+    out.lerp(TOWN.earth, bare);
+    grass *= 1 - bare;
   }
-  return 0;
+  return grass;
+}
+
+/** Up the neck to the new town the valley's meadow goes on, greener in the shade of the mountains, over what `out` has. */
+function neckColor(x, z, out) {
+  out.lerp(TOWN.rough, 0.55 + 0.35 * valueNoise(x / 21, z / 21, 6553));
+  return 0.6 + 0.3 * valueNoise(x / 15, z / 15, 6554);
+}
+
+/**
+ * The slope the harbour's town stands on, over the meadow in `out`: short coast grass that the wind has bleached, greener in the
+ * hollows, and mown lawns round the houses. North of the town, where there is only rock and quay, it
+ * thins out.
+ */
+function portColor(x, z, out) {
+  out
+    .lerp(EAST.bent, 0.9)
+    .lerp(EAST.pasture, smoothstep(valueNoise(x / 34, z / 34, 921), 0.25, 0.7) * 0.6)
+    .lerp(GROUND.russet, smoothstep(valueNoise(x / 19, z / 19, 922), 0.6, 0.85) * 0.3);
+  const lawn = portLawn(x, z);
+  eastTone.copy(TOWN.lawn).lerp(TOWN.fresh, valueNoise(x / 7, z / 7, 923));
+  out.lerp(eastTone, lawn * 0.9);
+  const wild = 0.5 + 0.3 * valueNoise(x / 13, z / 13, 924);
+  return lerp(wild, 0.23, lawn) * smoothstep(z, -30, -4);
 }
 
 /** The foothills' fields: mown hay, stubble where the grain was cut, rape in flower and the orchard's grass. */
@@ -366,12 +416,14 @@ const EAST = {
   lava: new THREE.Color('#38342f'),
   moss: new THREE.Color('#77824c'),
   pasture: new THREE.Color('#7d8f4c'),
+  bent: new THREE.Color('#b4a464'),
   basalt: new THREE.Color('#4d4b48'),
   rust: new THREE.Color('#7a4530'),
   sulphur: new THREE.Color('#b9a24a'),
   scorched: new THREE.Color('#2e2421'),
 };
 const eastTone = new THREE.Color();
+const portTone = new THREE.Color();
 
 /**
  * The harbour's and the island's ground, over what groundColor() has made of it, into `out`:
@@ -501,6 +553,8 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   let grass = lakeland || foothills || Math.hypot(x, z) < VALLEY_RADIUS - 3 ? 1 : 0;
   // Nothing grows on the floor of the mountain tunnel (`standing` is for the mountain over it).
   if (!standing && insideVallavik(x, z) > 0) grass = 0;
+  const port = inHarbour(x, z);
+  if (port) grass = 1;
   const sunless = !standing && foothills ? inOldTunnel(x, z) : 0;
   out
     .copy(GROUND.meadow)
@@ -522,11 +576,21 @@ function groundColor(x, z, h, up, out, random, standing = false) {
   // The new town's own ground, inside its fence.
   const town = NEWTOWN.outside(x, z) < -1;
   if (town) grass = newtownColor(x, z, out);
+  else if (port) grass = portColor(x, z, out);
+  else if (inNewtown(x, z, 1)) grass = neckColor(x, z, out);
   else if (rocktown) grass = rocktownGround(x, z, h, out);
   else if (foothills) grass = footColor(x, z, h, out);
   else if (wooded >= 1) grass = forestColor(x, z, h, out);
   else if (gorge >= 1) grass = gorgeColor(x, z, h, out);
-  else if (h > 45) out.lerp(GROUND.high, Math.min(1, (h - 45) / 80));
+  else {
+    if (h > 45) out.lerp(GROUND.high, Math.min(1, (h - 45) / 80));
+    // The harbour's grass goes on over its fence and up into the mountains a little way.
+    const coast = harbourHold(x, z);
+    if (coast > 0) {
+      portColor(x, z, portTone.copy(out));
+      out.lerp(portTone, coast);
+    }
+  }
   if (wooded > 0 && wooded < 1) {
     const own = forestTone.copy(out);
     const g = forestColor(x, z, h, own);

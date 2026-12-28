@@ -234,8 +234,8 @@ test('the lands beyond the valley are left for later, and their obstacles join t
   const added = [];
   const later = createLater((root, more) => added.push(...more));
   const scenery = buildScenery(new THREE.Scene(), later);
-  // The scenery of the lands that can't be made out from the start, and the grass of the five with grass of their own.
-  assert.equal(later.count(), 14, later.order(SPAWN.x, SPAWN.z).join());
+  // The scenery of the lands that can't be made out from the start, and the grass of the seven with grass of their own.
+  assert.equal(later.count(), 16, later.order(SPAWN.x, SPAWN.z).join());
   for (const land of LANDS) {
     const away = start =>
       land.beyond ? land.beyond(start.x, start.z) : Math.hypot(land.x - start.x, land.z - start.z) - land.radius;

@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
 import { FROZENSEA } from '../layout.js';
 import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from '../build.js';
-import { KINDS } from '../herds.js';
 import { TOP } from '../seaice.js';
 import { createFlock } from './alpinewild.js';
 
@@ -137,7 +136,7 @@ export function* arcticWildSlices(group) {
     const [a, r] = [random() * Math.PI * 2, Math.sqrt(random()) * bears.radius * 0.85];
     return { x: bears.x + Math.cos(a) * r, z: bears.z + Math.sin(a) * r };
   };
-  const family = yield* createFlock(group, KINDS.polarBear, {
+  const family = yield* createFlock(group, 'polarBear', {
     name: 'arctic-bears',
     count: bears.count,
     young: bears.young,
