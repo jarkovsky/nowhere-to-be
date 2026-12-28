@@ -8,6 +8,7 @@ import { turnWheel } from '../core/standing.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose, layoutOf, settleWheels } from '../core/suspension.js';
 import { createTrailerState, hangTrailer } from '../core/trailer.js';
+import { letGoOfShades } from '../world/build.js';
 import { drivingHeight } from '../world/terrain.js';
 import { createCar } from './car.js';
 import { FAR_GLASS, farPanes, glassMaterial } from './modelled.js';
@@ -157,6 +158,8 @@ export function createCopies(scene) {
       smooth: Boolean(copy.car.spec.model),
       glass: windows.length ? mergeGeometries(windows) : null,
     };
+    // It is only ever drawn as it is.
+    letGoOfShades(new THREE.Mesh(geometry));
     return geometry;
   }
 

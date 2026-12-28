@@ -514,12 +514,26 @@ test("a model's shapes outlive whatever draws them", () => {
   letGoOfShades(scene);
   // As the renderer does once the numbers are on the graphics card.
   scene.traverse(({ geometry }) => {
-    for (const attribute of Object.values(geometry?.attributes ?? {})) attribute.onUploadCallback?.();
+    for (const attribute of Object.values(geometry?.attributes ?? {})) (attribute.data ?? attribute).onUploadCallback();
   });
   assert.equal(merged.geometry.attributes.normal.array, null);
   assert.equal(merged.geometry.userData.shade, undefined);
   assert.ok(ball.geometry.attributes.normal.array.length && ball.geometry.attributes.color.array.length);
   assert.ok(ball.geometry.userData.shade.length);
+  // Until then they are kept in short, and still say the same.
+  const block = new PartsBuilder().box(1, 1, 1, '#303a35').add(ball.geometry).mesh();
+  const before = block.geometry.clone().attributes;
+  letGoOfShades(new THREE.Group().add(block));
+  for (const [name, off] of [
+    ['normal', 0.005],
+    ['color', 1e-5],
+  ]) {
+    const short = block.geometry.attributes[name];
+    assert.ok(short.data.array.byteLength <= before[name].array.byteLength * 0.7, name);
+    for (let i = 0; i < short.count; i++) {
+      for (const at of ['getX', 'getY', 'getZ']) assert.ok(Math.abs(short[at](i) - before[name][at](i)) < off, name);
+    }
+  }
   // And a builder can still be given the shape afterwards.
   assert.equal(new PartsBuilder().add(ball.geometry).geometry().attributes.position.count, ball.triangles * 3);
 

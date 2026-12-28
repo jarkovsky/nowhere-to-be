@@ -68,7 +68,9 @@ const drawn = root => {
   letGoOfShades(root);
   root.traverse(({ geometry, isInstancedMesh }) => {
     if (!geometry || isInstancedMesh) return;
-    for (const attribute of [geometry.attributes.normal, geometry.attributes.color]) {
+    for (const shades of [geometry.attributes.normal, geometry.attributes.color]) {
+      // What is kept in short has its numbers in a buffer of its own.
+      const attribute = shades?.data ?? shades;
       if (!attribute?.array) continue;
       const { byteLength } = attribute.array;
       attribute.onUploadCallback();
@@ -87,7 +89,7 @@ test('nothing looks again at the colours and normals let go of once they are dra
   for (const { group } of Object.values(landmarks.places)) if (group) drawn(group);
   // The places built later are made after the first ones have been drawn, some of the same shapes.
   later.all(0, 0);
-  assert.ok(gone > 90e6 && gone > kept * 8, `let go of ${gone / 1e6} MB and kept ${kept / 1e6} MB`);
+  assert.ok(gone > 50e6 && gone > kept * 5, `let go of ${gone / 1e6} MB and kept ${kept / 1e6} MB`);
   // Then everything goes about its business for a while, the car by each place in turn.
   const places = Object.values(landmarks.places).filter(({ sphere }) => Number.isFinite(sphere.radius));
   const camera = new THREE.PerspectiveCamera(50, 1.44, 0.5, 1900);
