@@ -604,10 +604,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
    * their shapes put in short (see lettingGoOfShades), and sent to the graphics card (see sending.js).
    */
   const packing = [];
-  /** Does `budget` milliseconds' worth of it, and one slice at least. */
+  /** Does `budget` milliseconds' worth of it, or as much as may be sent in a frame. */
   function pack(budget) {
     const from = performance.now();
-    while (packing.length && performance.now() - from < budget) {
+    while (packing.length && performance.now() - from < budget && (hurried || !sender.full())) {
       const { slices, done } = packing[0];
       if (!slices.next().done) continue;
       packing.shift();
