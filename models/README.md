@@ -183,4 +183,6 @@ offroader.node('plate.front').modelPosition;
 `src/world/models.js` describes all of it. In a page every model arrives in one packed file
 before anything is built (`scripts/modelpack.mjs`), so `model()` answers at once; where that
 file can't be fetched, `model()` gives `null` and whoever asked falls back to shapes built in
-code.
+code. The models only one of the far lands uses come in that land's pack instead, before any of
+it is built. Which those are follows from the code: a model named, in quotes, only in the files of
+`src/world/landmarks/` whose names begin with the land's id is that land's own.

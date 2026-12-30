@@ -1,18 +1,20 @@
 // The far lands' ground: a grid of heights and colours for each, of its own, that joins the rest of
 // the world's grid along the border. Along the border it has the very lines the world's grid has
-// there, and its first row is the world's last one, so the two meet with no step or seam. It is only
-// worked out, or taken from the file it was worked out into ahead of time (see scripts/world.mjs and
-// loadFarFields), when something first asks how high the ground is there, so a visit that stays away
-// from a land pays nothing for it.
+// there, and its first row is the world's last one, so the two meet with no step or seam. In a page it
+// comes with the land's pack, as it was worked out ahead of time (see landpacks.js), and goes again with
+// it; until then the few heights anything asks for there are worked out one at a time. In Node all of a
+// land's are worked out when something first asks. So a visit that stays away from a land pays nothing.
 import * as THREE from 'three';
 import { fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
-import { loadPack } from './compiled.js';
 import { FAR_LANDS, farLandAt, pastBorder } from './farlands.js';
 import { AXIS, GRID, gridCoordinate } from './heightfield.js';
 import { BORDER } from './landsite.js';
 import { passAt, passGround } from './passes.js';
 
-/* global __LANDS_PACK__ */
+/* global __LAND_PACKS__ */
+
+/** Whether the lands' ground comes in packs, as in a page, rather than being worked out here. */
+const PACKED = typeof __LAND_PACKS__ !== 'undefined';
 
 /** The size of a land's cells going out from the border: over the mountains it backs onto, inside its fence and under the mountains beyond, in metres. */
 const CELLS = { pass: 9, land: 4.5, beyond: 15 };
@@ -82,52 +84,73 @@ class FarField {
   constructor(land, world) {
     Object.assign(this, gridOf(land));
     this.world = world;
-    this.given = null;
+    /** Whether its ground is to come in a pack. */
+    this.packed = PACKED;
+    this.made = null;
+    this.shades = null;
+  }
+
+  /** Takes its ground as it was worked out ahead of time: `heights` and `colors`. Throws if it is not this land's. */
+  take({ heights, colors }) {
+    const points = this.columns * this.rows;
+    if (heights?.length !== points || colors?.length !== points * 4)
+      throw new Error(`Not the ground of the ${this.land.id}`);
+    this.made = heights;
+    this.shades = colors;
+  }
+
+  /** Lets go of its ground until it is given again. */
+  letGo() {
     this.made = null;
     this.shades = null;
   }
 
   get heights() {
-    this.made ??= this.given?.heights ?? this.lay();
+    this.made ??= this.lay();
     return this.made;
   }
 
-  /** Works out how high every point lies: the land's own ground, the mountains at the border running on into it, and its ways cut into it. */
+  /** Works out how high every point lies. */
   lay() {
-    const { land, xs, zs, columns, rows, world } = this;
+    const { columns, rows } = this;
     const heights = new Float32Array(columns * rows);
-    for (let iz = 0; iz < rows; iz++) {
-      for (let ix = 0; ix < columns; ix++) {
-        const [x, z] = [xs[ix], zs[iz]];
-        const edge = world[this.edge(ix, iz)];
-        const away = land.beyond(x, z);
-        let h = edge;
-        if (away > 0) {
-          // Crags on the way down, so the mountains don't come down in one smooth sheet.
-          const crags = (fractalNoise(x / 58, z / 58, 2, 4051) - 0.5) * 46 * smoothstep(away, 0, 40);
-          const own = land.lie(x, z);
-          const down = 1 - smoothstep(away, 0, BLEND);
-          h = land.laid(x, z, own + Math.max(0, edge - own + crags * Math.min(1, (edge - own) / 120)) * down);
-        }
-        heights[iz * columns + ix] = h;
-      }
-    }
+    for (let iz = 0; iz < rows; iz++)
+      for (let ix = 0; ix < columns; ix++) heights[iz * columns + ix] = this.lie(ix, iz);
     return heights;
   }
 
-  /** How high the ground is at a point: the cells are split as the world's are (see heightSampler). */
+  /** How high the grid point (ix, iz) lies: the land's own ground, the mountains at the border running on into it, and its ways cut into it. */
+  lie(ix, iz) {
+    const { land, world } = this;
+    const [x, z] = [this.xs[ix], this.zs[iz]];
+    const edge = world[this.edge(ix, iz)];
+    const away = land.beyond(x, z);
+    if (away <= 0) return edge;
+    // Crags on the way down, so the mountains don't come down in one smooth sheet.
+    const crags = (fractalNoise(x / 58, z / 58, 2, 4051) - 0.5) * 46 * smoothstep(away, 0, 40);
+    const own = land.lie(x, z);
+    const down = 1 - smoothstep(away, 0, BLEND);
+    return land.laid(x, z, own + Math.max(0, edge - own + crags * Math.min(1, (edge - own) / 120)) * down);
+  }
+
+  /**
+   * How high the ground is at a point: the cells are split as the world's are (see heightSampler). While
+   * its pack isn't here only the corners round the point are worked out, to the same heights: something
+   * that asks from far off, or too soon, must not have the whole land laid in the middle of a frame.
+   */
   height(x, z) {
-    const { heights, columns } = this;
+    const { columns } = this;
+    const heights = this.packed ? this.made : this.heights;
     const gx = this.atX(x);
     const gz = this.atZ(z);
     const ix = Math.floor(gx);
     const iz = Math.floor(gz);
     const [u, v] = [gx - ix, gz - iz];
     const i = iz * columns + ix;
-    const a = heights[i];
-    const b = heights[i + 1];
-    const c = heights[i + columns];
-    const d = heights[i + columns + 1];
+    const a = heights ? heights[i] : Math.fround(this.lie(ix, iz));
+    const b = heights ? heights[i + 1] : Math.fround(this.lie(ix + 1, iz));
+    const c = heights ? heights[i + columns] : Math.fround(this.lie(ix, iz + 1));
+    const d = heights ? heights[i + columns + 1] : Math.fround(this.lie(ix + 1, iz + 1));
     return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
   }
 
@@ -153,7 +176,7 @@ class FarField {
    * border, and `snowAt(x, z, h)` how snowy the ground is.
    */
   colors(world, snowAt) {
-    this.shades ??= this.given?.colors ?? this.shade(world(), snowAt);
+    this.shades ??= this.shade(world(), snowAt);
     return this.shades;
   }
 
@@ -246,7 +269,7 @@ export function farHeight(x, z) {
   return land ? fields.get(land).height(x, z) : null;
 }
 
-/** Everything the far lands' fields hold, to be kept in a file (see scripts/world.mjs). */
+/** Everything the far lands' fields hold, by land, for their packs (see scripts/world.mjs). */
 export const packFarFields = (world, snowAt) =>
   Object.fromEntries(
     FAR_LANDS.map(land => {
@@ -254,19 +277,3 @@ export const packFarFields = (world, snowAt) =>
       return [land.id, { heights: field.heights, colors: field.colors(world, snowAt) }];
     }),
   );
-
-let loading = null;
-/**
- * Fetches the far lands' ground as it was worked out ahead of time, once: the game asks for it when
- * everything else is built. A land that is wanted before it is here is worked out there and then.
- */
-export function loadFarFields() {
-  loading ??= loadPack(typeof __LANDS_PACK__ === 'undefined' ? null : __LANDS_PACK__).then(pack => {
-    for (const land of FAR_LANDS) {
-      const field = fields.get(land);
-      const given = pack?.[land.id];
-      if (given?.heights.length === field.columns * field.rows) field.given = given;
-    }
-  });
-  return loading;
-}

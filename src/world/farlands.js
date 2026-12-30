@@ -1,6 +1,19 @@
 // The far lands, each out past the border of the square the rest of the world lies in, and the
 // questions the rest of the world asks about them. Every one turns a point away at once when it is
 // nowhere near them, so they cost the rest of the world next to nothing.
+//
+// A new land: lay it out in a file here called after its id (as swamp.js is), add it to FAR_LANDS, give
+// what builds it to FILLED in farbuild.js, and begin the name of every file that builds it, in landmarks/,
+// with its id (swamp.js, swampwild.js). The rest happens by itself: its ground and its models go
+// into a pack of its own, which is fetched on the way to it, and none of it is built before that is here, so
+// model() (models.js) answers at once in those files as anywhere. For a model to go in the land's pack:
+//   - ask for it by its name, in quotes, in the land's own files;
+//   - and have that word in quotes nowhere else in the game, comments and all, or it is fetched before
+//     the game can be played, with the models everything shares. Not in src/dev: the object viewer has
+//     every pack.
+// Two lands that use the same model each have it. tests/landpacks.test.js says what is in each pack and
+// which models a word elsewhere keeps out of one, and holds what is fetched before the game can be played
+// to its size. Restart the dev server after adding a land.
 import { BORDER } from './landsite.js';
 import { NORTHWOODS } from './northwoods.js';
 import { RAINFOREST } from './rainforest.js';

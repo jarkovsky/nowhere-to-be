@@ -88,6 +88,17 @@ async function drive(lands) {
   }
 }
 
+/** Packs that are always there (see world/landpacks.js), and which lands' were sent for. */
+const sentFor = new Set();
+const packs = {
+  ready: () => true,
+  want: land => sentFor.add(land.id),
+  send: async land => Boolean(sentFor.add(land.id)),
+  letGo() {},
+};
+/** The same before any has come. */
+const unfetched = { ...packs, ready: () => false };
+
 const total = files => Object.values(files).reduce((sum, runs) => sum + runs, 0);
 /** Where the work of two drives differs, for whoever has to find out why. */
 const dearer = (before, after) =>
@@ -99,8 +110,7 @@ const dearer = (before, after) =>
 
 test('a land more costs a drive elsewhere nothing', async t => {
   const roots = [];
-  const lands = createFarLands(scene, { built: root => roots.push(root) });
-  await lands.prepare();
+  const lands = createFarLands(scene, { built: root => roots.push(root), packs });
   const before = await drive(lands);
   assert.ok(total(before) > 1000, 'the drive is counted');
   const { children } = scene;
@@ -123,7 +133,8 @@ test('a land more costs a drive elsewhere nothing', async t => {
     const more = Array.from({ length: 9 }, (_, k) => ({ ...FAR_LANDS[k % own], id: `more ${k}` }));
     try {
       FAR_LANDS.push(...more);
-      const after = await drive(createFarLands(scene));
+      const after = await drive(createFarLands(scene, { packs: unfetched }));
+      assert.deepEqual([...sentFor], [], 'nothing of a land is fetched for a drive elsewhere');
       const each = (total(after) - total(before)) / more.length;
       assert.ok(each <= EACH, `${each.toFixed(1)} more a frame for each: ${dearer(before, after)}`);
     } finally {

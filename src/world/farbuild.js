@@ -1,15 +1,17 @@
 // Builds the far lands as the camera comes near them, and lets go of them again when it has gone:
 // each is put together a slice at a time while the way to it is driven, so that it is there well
 // before it can be seen, and once it is far behind its triangles are taken off the graphics card and
-// nothing of it is drawn, moved or looked at. From anywhere else in the world a far land costs nothing.
+// nothing of it is drawn, moved or looked at. What it is made from comes in a pack of its own, sent for a
+// little before that (see landpacks.js), and nothing of it is begun until the pack is here. From anywhere else in the world a far land costs nothing.
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
 import { createRest } from '../core/resting.js';
 import { inSlices, keeping, runToEnd } from '../core/slices.js';
 import { flatMaterial, freeze, separateMeshKinds } from './build.js';
-import { farField, loadFarFields } from './farfields.js';
+import { farField } from './farfields.js';
 import { hiddenBelow, lookOverHills, outlookOver } from './hills.js';
 import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
+import { landPacks } from './landpacks.js';
 import { SPANS } from './layout.js';
 import { spanSlices } from './landmarks/spans.js';
 import { groundSlices } from './ground.js';
@@ -36,6 +38,13 @@ const FILLED = { swamp: swampSlices, rainforest: rainforestSlices, northwoods: n
 /** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
 const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
 
+/**
+ * A land's pack is sent for once the camera is this near it: a quarter of a minute before it is wanted at the
+ * most a car does, and not so far that a pack is fetched in the valley, or on most of the ring road round it.
+ */
+export const FETCHED = 1400;
+/** And it is let go of once the camera is this far from it. */
+export const LEFT = 1600;
 /** A land is put together a slice at a time once the camera is this near it (see farFrom in farlands.js). */
 export const COMING = 1150;
 /** It is all there by the time the camera is this near. */
@@ -351,11 +360,12 @@ const NO_SENDER = { *sending() {}, forget() {} };
  * The far lands of `scene`. `built(root, obstacles, land)` is told of what each adds the first time it is
  * built (see builtLater in game.js), and what the camera and the weather must know of is added to
  * `occluders`, `roofs` and `shelters` (see landmarks/index.js). `sender` sends what a
- * land is drawn with to the graphics card (see sending.js).
+ * land is drawn with to the graphics card (see sending.js), and `packs` are what the lands are made
+ * from (see landpacks.js).
  */
 export function createFarLands(
   scene,
-  { built = () => {}, sender = NO_SENDER, occluders = [], roofs = [], shelters = [] } = {},
+  { built = () => {}, sender = NO_SENDER, packs = landPacks, occluders = [], roofs = [], shelters = [] } = {},
 ) {
   const colliders = [];
   const lands = FAR_LANDS.map(
@@ -376,45 +386,52 @@ export function createFarLands(
   );
   const frustum = new THREE.Frustum();
   const view = new THREE.Matrix4();
-  let fetched = false;
-  let loaded = false;
+  /** Whether `one` is still to be built, and can be. */
+  const buildable = one => !one.awake && packs.ready(one.land);
   return {
     /** What moves in the lands near the camera and can be bumped into. */
     colliders,
     /**
-     * Fetches the lands' ground, worked out ahead of time, once the rest of the world is built, so
-     * that it is there before a land is wanted. Resolves once it is.
+     * Sends for whatever a camera put at (x, z) would need and isn't here: resolves to whether it all is
+     * then, or is null if nothing was missing.
      */
-    prepare() {
-      fetched = true;
-      return loadFarFields().then(() => {
-        loaded = true;
-      });
+    fetch(x, z) {
+      const missing = lands.filter(({ land }) => !packs.ready(land) && farFrom(land, x, z) < THERE);
+      if (!missing.length) return null;
+      return Promise.all(missing.map(({ land }) => packs.send(land))).then(here => here.every(Boolean));
     },
     /** Builds for about `budget` milliseconds whichever land the camera at (x, z) is coming to. */
     step(x, z, budget) {
-      if (!fetched) this.prepare();
-      if (!loaded) return;
       for (const one of lands) {
-        if (one.awake || farFrom(one.land, x, z) > COMING) continue;
+        if (!buildable(one) || farFrom(one.land, x, z) > COMING) continue;
         one.step(budget);
         return;
       }
     },
     /** Whether there is anything for step to do for a camera at (x, z). */
-    waiting: (x, z) => !fetched || lands.some(one => !one.awake && farFrom(one.land, x, z) < COMING),
+    waiting: (x, z) => lands.some(one => buildable(one) && farFrom(one.land, x, z) < COMING),
     /** How many metres the camera at (x, z) may still go before a land that isn't there must be: less than 0 once it should have been, and Infinity while it is coming to none. */
     room(x, z) {
       let least = Infinity;
       for (const one of lands) {
-        const far = one.awake ? Infinity : farFrom(one.land, x, z);
+        const far = buildable(one) ? farFrom(one.land, x, z) : Infinity;
         if (far < COMING) least = Math.min(least, far - THERE);
       }
       return least;
     },
-    /** Builds at once any land that the camera at (x, z) is nearer to than `within`. */
+    /**
+     * Builds at once any land that the camera at (x, z) is nearer to than `within`, if its pack is here, and
+     * sends for the pack of one it is coming to. Asked every frame, so a pack that can't be had is tried again.
+     */
     near(x, z, within = THERE) {
-      for (const one of lands) if (!one.awake && farFrom(one.land, x, z) < within) one.finish();
+      for (const one of lands) {
+        if (one.awake) continue;
+        const far = farFrom(one.land, x, z);
+        if (far > LEFT) packs.letGo(one.land);
+        if (far > FETCHED) continue;
+        if (!packs.ready(one.land)) packs.want(one.land);
+        else if (far < within) one.finish();
+      }
     },
     /** Every frame, after the camera has moved: `player` is the car, and `night` how dark it is, from 0 to 1. */
     update(dt, camera, sun, { player = null, night = 0 } = {}) {

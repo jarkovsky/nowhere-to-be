@@ -1,0 +1,228 @@
+// The far lands' packs, as a page has them: this file is given the page's own packs, made as the build
+// makes them, and a fetch that hands them over, and the game's code then loads as it does in a page.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+import * as THREE from 'three';
+import './dom.js';
+import { landPack, landPacks } from '../scripts/landpacks.mjs';
+import { landIds, ownModels, packedModels, whoNames } from '../scripts/modelpack.mjs';
+import { compiledWorldFile } from '../scripts/world.mjs';
+import { VEHICLES } from '../src/core/journal.js';
+import { unpackModels } from '../src/world/modelpack.js';
+import { unpack } from '../src/world/pack.js';
+
+/**
+ * The most that may be fetched before the game can be played, in bytes: the world and the models, as they were
+ * when the lands got their packs, and a tenth more. A model that only a far land uses doesn't belong there
+ * (see ownModels in scripts/modelpack.mjs).
+ */
+const START = 12.1e6;
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const ids = await landIds(root);
+const own = await ownModels(root);
+const start = { world: await readFile(await compiledWorldFile(root)), models: await packedModels(root) };
+const files = { 'models.bin': start.models };
+for (const id of ids) files[`land-${id}.bin`] = await landPack(root, id);
+
+const fetched = [];
+/** Whether what is fetched arrives, or the network is gone. */
+let online = true;
+globalThis.fetch = async address => {
+  const name = String(address).split('/').at(-1);
+  fetched.push(name);
+  if (!online) throw new Error('offline');
+  const bytes = files[name];
+  return {
+    ok: Boolean(bytes),
+    status: bytes ? 200 : 404,
+    statusText: '',
+    arrayBuffer: async () => bytes.slice().buffer,
+  };
+};
+document.baseURI = 'http://localhost/';
+globalThis.__MODEL_PACK__ = 'models.bin';
+globalThis.__LAND_PACKS__ = 'land-*.bin';
+// Whatever asks for a model that isn't here says so on the console.
+const wrong = [];
+console.error = (...what) => wrong.push(what.join(' '));
+console.warn = (...what) => wrong.push(what.join(' '));
+
+const { model } = await import('../src/world/models.js');
+const { FAR_LANDS, farFrom } = await import('../src/world/farlands.js');
+const { farField } = await import('../src/world/farfields.js');
+const { terrainHeight } = await import('../src/world/terrain.js');
+const { FETCHED, LEFT, COMING, createFarLands } = await import('../src/world/farbuild.js');
+const { createLandPacks } = await import('../src/world/landpacks.js');
+const { buildScenery } = await import('../src/world/scenery.js');
+const { buildLandmarks } = await import('../src/world/landmarks/index.js');
+const { FOOT, OUTER, RING, createTraffic } = await import('../src/vehicles/traffic.js');
+const { createTrain } = await import('../src/vehicles/train.js');
+const { createCar } = await import('../src/vehicles/car.js');
+const { createWildlife } = await import('../src/world/wildlife.js');
+const { SPAWN, CAMP, ROAD } = await import('../src/world/layout.js');
+
+test('what is fetched before the game can be played holds nothing of a far land, and stays as small as it was', t => {
+  const size = start.world.length + start.models.length;
+  const kept = unpackModels(gunzipSync(start.models));
+  t.diagnostic(`the start is ${size} bytes: the world ${start.world.length}, the models ${start.models.length}`);
+  for (const name in own) assert.ok(!(name in kept), `${name} is the ${own[name]}'s`);
+  const world = unpack(gunzipSync(start.world));
+  for (const id of ids) assert.ok(!(id in world), `the ground of the ${id}`);
+  assert.ok(size < START, `${size} bytes`);
+});
+
+test('every land has a pack with its ground and its own models', async t => {
+  for (const id of ids) {
+    const bytes = files[`land-${id}.bin`];
+    const { ground, models } = unpack(gunzipSync(bytes));
+    const names = Object.keys(models.models);
+    t.diagnostic(`the ${id} is ${bytes.length} bytes, with ${names.join(', ')}`);
+    assert.equal(ground.colors.length, ground.heights.length * 4);
+    assert.deepEqual(
+      names.sort(),
+      Object.keys(own).filter(name => own[name].includes(id)),
+    );
+  }
+  assert.deepEqual(own.manatee, ['swamp']);
+  // Shared with the rest of the game, or named there by chance: a land's own model listed here is fetched too soon.
+  for (const [name, { lands, others }] of await whoNames(root))
+    if (lands.length && others.length) t.diagnostic(`${name} (${lands}) is there from the start: ${others.join(', ')}`);
+});
+
+test('a build ships a pack for each land at an address that is still there when the game is published again', async () => {
+  const plugin = landPacks();
+  const served = await plugin.config({ root }, { command: 'serve' });
+  assert.equal(served.define.__LAND_PACKS__, '"__land-*.bin"');
+  const built = await plugin.config({ root }, { command: 'build' });
+  const addresses = JSON.parse(built.define.__LAND_PACKS__);
+  const emitted = [];
+  plugin.generateBundle.call({ emitFile: file => emitted.push(file.fileName) });
+  assert.deepEqual(Object.keys(addresses), ids);
+  for (const id of ids) {
+    assert.match(addresses[id], /^assets\/land-[a-z0-9]+\.bin\?[0-9a-f]{12}$/);
+    assert.ok(emitted.includes(addresses[id].split('?')[0]));
+  }
+});
+
+test('the rest of the game is built and stood in with no pack fetched, and asks for no model of a land', () => {
+  const scene = new THREE.Scene();
+  const { obstacles } = buildScenery(scene);
+  buildLandmarks(scene, [...obstacles]);
+  for (const road of [undefined, RING, OUTER, FOOT]) createTraffic(scene, road);
+  createTrain(scene);
+  createWildlife(scene);
+  const car = createCar();
+  for (const vehicle of VEHICLES) car.customize('orange', [], vehicle);
+  const lands = createFarLands(scene);
+  for (const { x, z } of [SPAWN, CAMP, ...Array.from({ length: 40 }, (_, k) => ROAD.at((k * ROAD.length) / 40))]) {
+    lands.near(x, z);
+    assert.ok(!lands.waiting(x, z));
+  }
+  assert.deepEqual(fetched, ['models.bin']);
+  assert.deepEqual(wrong, []);
+});
+
+for (const land of FAR_LANDS) {
+  test(`the ${land.id} is fetched on the way to it, built only once it is here, and let go of again`, async () => {
+    const file = `land-${land.id}.bin`;
+    const field = farField(land);
+    const [name] = Object.keys(own).filter(one => own[one].includes(land.id));
+    // Asked too soon, the ground is as high as it will be, and only that much of it is worked out.
+    const spots = Array.from({ length: 200 }, (_, k) => [
+      land.box.x0 + ((k * 7919) % 997) * ((land.box.x1 - land.box.x0) / 997),
+      land.box.z0 + ((k * 6101) % 991) * ((land.box.z1 - land.box.z0) / 991),
+    ]);
+    const early = spots.map(([x, z]) => terrainHeight(x, z));
+    assert.equal(field.made, null);
+
+    const lands = createFarLands(new THREE.Scene());
+    const mouth = land.road.at(land.border);
+    /** A place inside the border, `far` metres from the land. */
+    const towards = far => {
+      const length = Math.hypot(mouth.x, mouth.z);
+      return [mouth.x * (1 - far / length), mouth.z * (1 - far / length)];
+    };
+    lands.near(...towards(FETCHED + 20));
+    assert.ok(!fetched.includes(file));
+    // The network is gone: the land stays away, and the game goes on.
+    online = false;
+    lands.near(...towards(FETCHED - 20));
+    assert.equal(await lands.fetch(...towards(100)), false);
+    assert.equal(fetched.filter(one => one === file).length, 1, 'one that is on its way is not sent for twice');
+    lands.near(...towards(100));
+    assert.equal(lands.getState()[land.id], 'asleep');
+    assert.ok(!lands.waiting(...towards(100)) && lands.room(...towards(100)) === Infinity);
+    assert.match(wrong.splice(0).join(), /could not be loaded/);
+    // Back again, and taken there by the map.
+    online = true;
+    assert.equal(await lands.fetch(...towards(100)), true);
+    assert.equal(lands.fetch(...towards(100)), null, 'nothing more is missing');
+    assert.ok(lands.waiting(...towards(COMING - 20)));
+    assert.deepEqual(
+      spots.map(([x, z]) => terrainHeight(x, z)),
+      early,
+    );
+    assert.ok(model(name));
+    lands.near(...towards(100));
+    assert.equal(lands.getState()[land.id], 'awake');
+    assert.deepEqual(wrong, []);
+
+    const camera = new THREE.PerspectiveCamera();
+    const at = far => {
+      const [x, z] = towards(far);
+      camera.position.set(x, 60, z);
+      camera.updateMatrixWorld();
+      lands.near(x, z);
+      lands.update(1 / 60, camera, new THREE.DirectionalLight());
+    };
+    at(LEFT + 20);
+    at(LEFT + 20);
+    assert.equal(lands.getState()[land.id], 'asleep');
+    assert.equal(field.made, null, 'its ground is let go of');
+    assert.equal(model(name), null, 'and its models');
+    assert.match(wrong.splice(0).join(), new RegExp(`${name} was asked for before`));
+    at(100);
+    assert.equal(await lands.fetch(...towards(100)), true);
+    at(100);
+    assert.equal(lands.getState()[land.id], 'awake', 'and all of it is there again when the car is back');
+    assert.deepEqual(wrong, []);
+    assert.ok(farFrom(land, ...towards(100)) < COMING);
+  });
+}
+
+test('a pack that can not be had is tried again, after a longer while each time, and is fetched once', async () => {
+  let time = 0;
+  let there = false;
+  const tries = [];
+  const land = { id: 'somewhere' };
+  const packs = createLandPacks('land-*.bin', {
+    now: () => time,
+    load: async address => {
+      tries.push(time);
+      assert.equal(address, 'land-somewhere.bin');
+      if (!there) throw new Error('offline');
+      return {};
+    },
+    taken: () => {},
+    left: () => {},
+  });
+  for (; time < 60000; time += 500) {
+    packs.want(land);
+    packs.want(land);
+    await new Promise(setImmediate);
+  }
+  wrong.length = 0;
+  assert.deepEqual(tries, [0, 2000, 6000, 14000, 30000]);
+  assert.ok(!packs.ready(land));
+  there = true;
+  // Somebody who can't go on without it doesn't wait for that.
+  assert.equal(await packs.send(land), true);
+  assert.ok(packs.ready(land));
+  packs.want(land);
+  assert.equal(await packs.send(land), true);
+  assert.equal(tries.length, 6);
+});

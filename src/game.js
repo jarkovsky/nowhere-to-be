@@ -705,7 +705,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   }
 
   function resume() {
-    if (mode !== 'paused') return;
+    if (mode !== 'paused' || bound) return;
     // From a tap: wakes the sound if the device stopped it while the game was in the background.
     sound.start();
     ui.closeMenu();
@@ -720,19 +720,41 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     chase.snap(carView(), cameraOptions());
   }
 
+  /** Set while the car is to be taken somewhere and what that is made from is still on its way (see travelTo). */
+  let bound = false;
+  /** How long that is waited for, in ms, before the car is left where it is. */
+  const PATIENCE = 15000;
+
   /**
    * A tap on a place on the map: the car is put on the road beside it, pointing the way on, and
-   * the game goes on from there, even from a night at camp. Whatever has hold of the car lets go
-   * (the tractor's rope, the traveller's, the ferry), and friends following catch up.
+   * the game goes on from there, even from a night at camp. A far land comes in a file of its own (see
+   * world/landpacks.js), which is waited for behind the paper with the game standing still; if it can't be
+   * had, the game goes on from where the car was.
    */
   function travelTo(place) {
-    if (mode !== 'paused') return;
+    if (mode !== 'paused' || bound) return;
     // Covered with paper first, so the menu going away and the car being moved are not seen.
     veil.classList.add('on');
     ui.closeMenu();
+    const arrival = arrivalAt(place);
+    const fetching = farLands.fetch(arrival.x, arrival.z);
+    if (!fetching) return arriveAt(arrival);
+    bound = true;
+    Promise.race([fetching, new Promise(resolve => setTimeout(resolve, PATIENCE, false))]).then(here => {
+      bound = false;
+      if (here) return arriveAt(arrival);
+      resume();
+      veil.classList.remove('on');
+    });
+  }
+
+  /**
+   * Puts the car where it was to be taken, behind the paper. Whatever has hold of it lets go (the
+   * tractor's rope, the traveller's, the ferry), and friends following catch up.
+   */
+  function arriveAt(arrival) {
     if (pausedFrom === 'camping') leaveCamp();
     mode = 'driving';
-    const arrival = arrivalAt(place);
     // Whatever far from the start is still to be built is built first, so it is all there on arrival.
     later.all(arrival.x, arrival.z);
     farLands.near(arrival.x, arrival.z);
@@ -755,7 +777,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   /** The menu's home button: back to the start, driving, even from a night at camp. */
   function homeFromMenu() {
-    if (mode !== 'paused') return;
+    if (mode !== 'paused' || bound) return;
     ui.closeMenu();
     if (pausedFrom === 'camping') leaveCamp();
     mode = 'driving';
@@ -1969,6 +1991,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         return warmed();
       },
       teleport(x, z, heading = state.heading) {
+        const fetching = farLands.fetch(x, z);
+        if (fetching) return fetching.then(here => here && this.teleport(x, z, heading));
         later.all(x, z);
         farLands.near(x, z);
         cargo.settle();

@@ -79,6 +79,9 @@ try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const quick = await context.newPage();
     quick.on('pageerror', error => errors.push(error.message));
+    quick.on('console', message => message.type() === 'error' && errors.push(message.text()));
+    const packs = [];
+    quick.on('request', request => packs.push(...(/land-\w+/.exec(request.url()) ?? [])));
     await quick.goto(server.url);
     await built(quick);
     const left = await quick.evaluate(() => {
@@ -89,6 +92,17 @@ try {
     assert.ok(await quick.evaluate(() => window.__game.travel('rocktown')));
     assert.equal(await quick.evaluate(() => window.__game.waiting()), 0);
     step(`a jump across the map builds whatever far places are left (${left} here) before the car lands`);
+
+    // A far land comes in a file of its own, which nothing asks for until the car is bound there.
+    assert.deepEqual(packs, []);
+    assert.ok(await quick.evaluate(() => window.__game.travel('swamp')));
+    await quick.waitForFunction(() => window.__game.getState().farLands.swamp === 'awake', null, { timeout: 60000 });
+    const there = await state(quick);
+    assert.equal(there.mode, 'driving');
+    assert.ok(there.car.z > 1800, 'the car is in the swamp');
+    assert.deepEqual(packs, ['land-swamp']);
+    await quick.waitForFunction(() => !document.querySelector('.travel-veil.on'), null, { timeout: 10000 });
+    step('a jump to a far land fetches it first, and only it');
     await context.close();
   }
 

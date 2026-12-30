@@ -13,7 +13,7 @@ import {
   modelSources,
   sourceHash,
 } from '../scripts/models.mjs';
-import { modelPack, packedModels } from '../scripts/modelpack.mjs';
+import { keptModels, modelPack, packedModels } from '../scripts/modelpack.mjs';
 import {
   PartsBuilder,
   baseColorAt,
@@ -25,7 +25,7 @@ import {
   vertexColorMaterial,
 } from '../src/world/build.js';
 import { readGlb } from '../src/world/glb.js';
-import { expandMesh, unpackModels } from '../src/world/modelpack.js';
+import { expandMesh, packModels, unpackModels } from '../src/world/modelpack.js';
 
 // Nothing here may go to the network: the models are read from their files.
 let fetches = 0;
@@ -204,11 +204,17 @@ test('every model is within the budget of its kind', () => {
   }
 });
 
-test('the one file a page fetches holds the same shapes as the model files, to within what it keeps, under 6 MB', async t => {
+test('the file a page starts with and the far lands’ packs hold the same shapes as the model files, to within what they keep, under 6 MB', async t => {
   const packed = await packedModels();
   t.diagnostic(`the models' file is ${packed.length} bytes gzipped, ${gunzipSync(packed).length} unpacked`);
   assert.ok(packed.length < 6e6, `${packed.length} bytes`);
   const kept = unpackModels(gunzipSync(packed));
+  // Those only a far land uses are in its pack instead (see landpacks.test.js).
+  const { lands, elsewhere } = await keptModels();
+  for (const id in lands) {
+    for (const name in lands[id]) assert.ok(!(name in kept) && elsewhere[name].includes(id), name);
+    Object.assign(kept, unpackModels(packModels(lands[id])));
+  }
   assert.deepEqual(Object.keys(kept).sort(), names);
   for (const name of names) {
     const read = readGlb(bytesOf(name), `models/${name}.glb`);
@@ -263,7 +269,11 @@ test('the build ships the models as one file named after what is in it, and the 
   plugin.generateBundle.call({ emitFile: file => emitted.push(file) });
   assert.equal(emitted.length, 1);
   assert.equal(emitted[0].fileName, address);
-  assert.deepEqual(Object.keys(unpackModels(gunzipSync(emitted[0].source))).sort(), names);
+  const { elsewhere } = await keptModels();
+  assert.deepEqual(
+    Object.keys(unpackModels(gunzipSync(emitted[0].source))).sort(),
+    names.filter(name => !elsewhere[name]),
+  );
   for (const page of ['index.html', 'viewer.html']) {
     const [link] = plugin.transformIndexHtml('', { filename: `${root}${page}` });
     assert.deepEqual(link.attrs, { rel: 'preload', as: 'fetch', href: address, crossorigin: '' });
