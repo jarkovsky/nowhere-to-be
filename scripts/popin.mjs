@@ -27,8 +27,11 @@
 // seen (over 20 dots of a picture 576 across), "big" how many of those took up more than a thousandth
 // of the picture, "changed" how much of the picture changed in 100 m in all, in hundredths of it, and
 // "worst" the largest pop, in thousandths of the picture, with where on the route it was. "jumps" are the
-// steps at which the picture as it is seen, camera moving, changed far more than at those round it:
-// what a shader switches by distance shows there and not as a pop.
+// steps at which the picture as it is seen, camera moving, changed far more than at those round it.
+//
+// What a shader works out from how far off the camera is looks the same from the same place, so it is
+// no pop here. Only a very large one shows, as a jump: whether such a change is soft enough is for the
+// film, and the eye.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

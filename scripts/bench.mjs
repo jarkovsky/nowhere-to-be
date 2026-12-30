@@ -233,7 +233,7 @@ function summed({ rows, gpu, way, built, longTasks }) {
   };
 }
 
-/** Every number of `list`'s results, each the middle one of theirs (the higher of two), and how far apart they were. */
+/** Every number of the results in `list`, each the middle one of theirs (the higher of two). */
 function middle(list) {
   const pick = values => sorted(values)[Math.floor(values.length / 2)];
   const over = items => {
@@ -242,7 +242,8 @@ function middle(list) {
     if (!first || typeof first !== 'object' || Array.isArray(first)) return first;
     return Object.fromEntries(Object.keys(first).map(key => [key, over(items.map(item => item[key]))]));
   };
-  return over(list);
+  // What a profile found is of one drive, and isn't there for every one.
+  return over(list.map(({ busy: _busy, ...numbers }) => numbers));
 }
 
 /**
@@ -537,11 +538,7 @@ try {
   }
   for (const name of chosen) results.routes[name] = middle(drives[name]);
   results.drives = drives;
-  results.ready = middle(
-    Object.values(drives)
-      .flat()
-      .map(({ ready }) => ready),
-  );
+  results.ready = middle(Object.values(drives).flat()).ready;
   if (runs > 1) {
     console.log(`\nThe middle of ${runs} drives, and the least and the most of them:`);
     console.log(HEADING);
