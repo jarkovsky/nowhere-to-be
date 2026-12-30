@@ -66,7 +66,7 @@ function surrounds(faces, name, box, list, trim = TRIM) {
  * corners and round its windows, a steep roof of iron sheets with a dormer or a gable in it, a door
  * under a hood up a step, a chimney, and a few things its people have standing by the wall.
  */
-function house({ near, far }, obstacles, site, k, random) {
+function* house({ near, far }, obstacles, site, k, random) {
   const [w, d, h] = [k % 3 === 1 ? 6.4 : 7.2, 5.4, 3 + (k % 2) * 0.8];
   const frame = framer(site, terrainHeight(site.x, site.z));
   const b = new Building();
@@ -99,10 +99,12 @@ function house({ near, far }, obstacles, site, k, random) {
     open: ['bottom'],
     shade: y => (y < 0 ? 0.7 : 1),
   });
+  yield 'houses';
   b.walls({ ...box, base: FLOOR, top, color: wall, openings, ridge, along: 'x', eaves: true });
   b.sheets({ ...box, eave: top, ridge, along: 'x', over: 0.32, ends: 0.26, color: roof, trim: TRIM, seam: 0.95 });
   for (const name of WAYS) {
     const gable = name === 'left' || name === 'right';
+    yield 'houses';
     addRibs(b.near, name, box, openings[name], {
       base: FLOOR,
       top,
@@ -131,6 +133,7 @@ function house({ near, far }, obstacles, site, k, random) {
       trim: TRIM,
       seam: 0.95,
     });
+    yield 'houses';
     addRibs(b.near, 'front', box2, over.front, {
       base: top - 0.1,
       top: top + 1.2,
@@ -163,6 +166,7 @@ function house({ near, far }, obstacles, site, k, random) {
         trim: TRIM,
         seam: 0.9,
       });
+      yield 'houses';
     }
   // The hood over the door on its two brackets, the step before it, and the lamp.
   b.near.box([at - 0.75, 2.62, z], [at + 0.75, 2.72, z + 0.72], roof);
@@ -207,7 +211,7 @@ function house({ near, far }, obstacles, site, k, random) {
 }
 
 /** The white church at the top of the street: clad in iron like the houses, a nave with a red roof, tall windows, and at its front a tower with louvres where the bell hangs and a red spire. */
-function buildChurch({ near, far }, obstacles, random) {
+function* buildChurch({ near, far }, obstacles, random) {
   const frame = framer(church, terrainHeight(church.x, church.z));
   const b = new Building();
   const [w, d, h] = [6, 10, 4.2];
@@ -227,6 +231,7 @@ function buildChurch({ near, far }, obstacles, random) {
     open: ['bottom'],
   });
   b.walls({ ...nave, base: FLOOR, top, color: white, openings, ridge, along: 'z', eaves: true });
+  yield 'houses';
   b.sheets({ ...nave, eave: top, ridge, along: 'z', over: 0.35, ends: 0.3, color: red, trim: TRIM, seam: 0.95 });
   for (const name of ['left', 'right', 'back']) {
     addRibs(b.near, name, nave, openings[name], {
@@ -269,6 +274,7 @@ function buildChurch({ near, far }, obstacles, random) {
   };
   b.both([-1.65, -1.1, tower.z - 1.6], [1.65, FLOOR, tower.z + 1.65], CONCRETE, { open: ['bottom'] });
   b.walls({ ...tower, base: FLOOR, top: waist, color: white, openings: { front: [door, light] } });
+  yield 'houses';
   const belfry = { ...tower, width: 2.7, depth: 2.7 };
   b.walls({
     ...belfry,
@@ -285,6 +291,7 @@ function buildChurch({ near, far }, obstacles, random) {
     surrounds(b.near, name, tower, own, lead);
     surrounds(b.near, name, belfry, [louvre], lead);
   }
+  yield 'houses';
   addCorners(b.near, tower, FLOOR, waist - 0.1, lead, { wide: 0.18, out: 0.075 });
   addCorners(b.near, belfry, waist + 0.1, head, lead, { wide: 0.16, out: 0.075 });
   // The spire flares out over its eaves; its four sides are seamed.
@@ -338,8 +345,8 @@ function buildChurch({ near, far }, obstacles, random) {
  * The fish factory: a long hall of pale ribbed iron with a red roof (see porthalls.js), its gate to the quay, an iron
  * chimney at its back, and stacks of fish boxes by the wall.
  */
-function buildFactory(parts, obstacles, random) {
-  hall(parts, obstacles, {
+function* buildFactory(parts, obstacles, random) {
+  yield* hall(parts, obstacles, {
     ...FACTORY,
     door: 'south',
     eave: 6,
@@ -448,15 +455,17 @@ export function* islandTownSlices(group, obstacles) {
   // The plot at the top of the street on the church's side is the churchyard's: the church fills it.
   for (const [k, site] of houses.entries()) {
     if (k === 2) continue;
-    house(town, obstacles, site, k, random);
+    yield* house(town, obstacles, site, k, random);
     yield 'houses';
   }
-  buildChurch(town, obstacles, random);
+  yield* buildChurch(town, obstacles, random);
   yield 'church';
-  buildFactory(parts, obstacles, random);
+  yield* buildFactory(parts, obstacles, random);
   yield 'factory';
   for (const spot of RACKS) rack(parts, obstacles, spot);
+  yield 'factory';
   for (const spot of BOATS) boat(parts, spot, spot.hull);
+  yield 'factory';
   const lamps = new Faces();
   for (const [x, z] of LAMPS) lamp(lamps, obstacles, x, z);
   parts.add(lamps.geometry(), null);

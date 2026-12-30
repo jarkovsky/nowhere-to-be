@@ -25,6 +25,7 @@
 //   as patches instead: the items of each are only worked out when the camera comes near it
 //   and are let go of when it has gone, so it costs nothing to have more of them far away.
 import * as THREE from 'three';
+import { runToEnd } from '../core/slices.js';
 import { vertexColorMaterial } from './build.js';
 import { hiddenBelow, lookOverHills } from './hills.js';
 import { SIGHT, haze, lostInHaze } from './sight.js';
@@ -71,6 +72,9 @@ const CROSSING = { share: 0.16, least: 5, most: 40 };
 /** What is drawn no further than some distance starts to dwindle at this share of it. */
 const DWINDLES = { near: 0.7, far: 0.8 };
 
+/** How many corners of a shape are gone through in one slice, while it is made ready to be drawn. */
+const CORNERS = 3000;
+
 /** The shapes shareCorners has worked out, by the shape each is of: those that keep which way corners face, and those that don't. */
 const sharing = [new WeakMap(), new WeakMap()];
 
@@ -81,29 +85,45 @@ const bySlope = material => Boolean(material?.flatShading && 'MANY_CORNERS' in (
  * `geometry` with the corners its triangles have in common kept once, so the graphics chip works each
  * of them out once for each tree or stone rather than for every triangle that meets there. Which way a
  * corner faces is let go of when `material` goes by the slope of each face instead (see shading.js).
+ * Worked out a slice at a time (see core/slices.js).
  */
-function shareCorners(geometry, material) {
+function* shareCorners(geometry, material) {
   const flat = bySlope(material);
   const worked = sharing[Number(flat)];
-  if (!worked.has(geometry)) worked.set(geometry, withSharedCorners(geometry, flat));
+  if (!worked.has(geometry)) worked.set(geometry, yield* withSharedCorners(geometry, flat));
   return worked.get(geometry);
 }
 
-function withSharedCorners(geometry, flat) {
+function* withSharedCorners(geometry, flat) {
   if (geometry.index || geometry.groups.length) return geometry;
   const attributes = Object.entries(geometry.attributes).filter(([name]) => !(flat && name === 'normal'));
   const { count } = geometry.attributes.position;
-  const places = new Map();
   const kept = [];
   const index = new Uint16Array(count);
+  // The corners kept so far, by a number made from where each is: those with the same one are a chain.
+  const at = geometry.attributes.position.array;
+  const chains = new Map();
+  const next = [];
+  const alike = (i, j) => {
+    for (const [, { array, itemSize }] of attributes)
+      for (let k = 0; k < itemSize; k++) if (array[i * itemSize + k] !== array[j * itemSize + k]) return false;
+    return true;
+  };
   for (let i = 0; i < count; i++) {
-    const key = attributes.map(([, { array, itemSize }]) => array.slice(i * itemSize, (i + 1) * itemSize)).join();
-    if (!places.has(key)) {
-      places.set(key, kept.length);
+    if (i % CORNERS === CORNERS - 1) yield 'corners';
+    const [x, y, z] = [at[i * 3] * 8192, at[i * 3 + 1] * 8192, at[i * 3 + 2] * 8192];
+    const key = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+    let place = chains.get(key) ?? -1;
+    while (place !== -1 && !alike(i, kept[place])) place = next[place];
+    if (place === -1) {
+      place = kept.length;
       kept.push(i);
+      next.push(chains.get(key) ?? -1);
+      chains.set(key, place);
     }
-    index[i] = places.get(key);
+    index[i] = place;
   }
+  yield 'corners';
   if (count > 65535 || kept.length === count) return geometry;
   const shared = new THREE.BufferGeometry();
   for (const [name, { array, itemSize, normalized }] of attributes) {
@@ -119,14 +139,14 @@ function withSharedCorners(geometry, flat) {
 /** The shapes outlineOf has made, by the shape each is of. */
 const outlines = new WeakMap();
 
-/** `geometry` with nothing but where its corners are, all that a shadow takes: so many more triangles share theirs. */
-function outlineOf(geometry) {
+/** `geometry` with nothing but where its corners are, all that a shadow takes: so many more triangles share theirs. Worked out a slice at a time. */
+function* outlineOf(geometry) {
   if (!outlines.has(geometry)) {
     const bare = new THREE.BufferGeometry();
     bare.setAttribute('position', geometry.attributes.position);
     bare.setIndex(geometry.index);
     bare.boundingSphere = geometry.boundingSphere;
-    outlines.set(geometry, shareCorners(bare));
+    outlines.set(geometry, yield* shareCorners(bare));
   }
   return outlines.get(geometry);
 }
@@ -199,8 +219,9 @@ const pairs = [new WeakMap(), new WeakMap()];
  * Two shapes in one, for what is changing from `geometry` to `next`: each corner knows its `face` (see
  * changing). `flat` leaves out which way corners face. No corners are shared in it (see shareCorners):
  * next to none could be, as each leaf has a `face` of its own, and looking for them takes long.
+ * Made a slice at a time.
  */
-function bothShapes(geometry, next, flat = false) {
+function* bothShapes(geometry, next, flat = false) {
   const known = pairs[Number(flat)];
   if (!known.has(geometry)) known.set(geometry, new Map());
   const made = known.get(geometry);
@@ -211,18 +232,21 @@ function bothShapes(geometry, next, flat = false) {
   for (const [name, { itemSize }] of Object.entries(both[0].attributes)) {
     if (flat && name === 'normal') continue;
     const values = new Float32Array((counts[0] + counts[1]) * itemSize);
-    both.forEach(({ attributes }, k) => {
+    for (const [k, { attributes }] of both.entries()) {
       const from = attributes[name];
       for (let i = 0; from && i < from.count; i++) {
+        if (i % CORNERS === CORNERS - 1) yield 'both shapes';
         for (let c = 0; c < itemSize; c++) values[(k * counts[0] + i) * itemSize + c] = from.getComponent(i, c);
       }
-    });
+    }
+    yield 'both shapes';
     pair.setAttribute(name, new THREE.BufferAttribute(values, itemSize));
   }
   const at = pair.attributes.position.array;
   const faces = new Float32Array((counts[0] + counts[1]) * 4);
   const { tinted } = pair.attributes;
   for (let i = 0; i < counts[0] + counts[1]; i++) {
+    if (i % CORNERS === CORNERS - 1) yield 'both shapes';
     const first = i - (i % 3);
     // The wood of a tree thins to nothing along its middle, or bits of it would hang in the air: whatever
     // takes no tint, but for the leaves that are painted and what hangs loose (see Shape in trees.js).
@@ -253,6 +277,11 @@ function emptyMesh(geometry, material, capacity, colors) {
   return mesh;
 }
 
+/** Called for an attribute once it is on the graphics card: nothing of it waits to be sent any longer. */
+function sentWhole() {
+  this.clearUpdateRanges();
+}
+
 /** Gives what casts shadows room for `count` instances, and as many again, if it has too little. */
 function makeRoom(caster, count) {
   const { mesh, places } = caster;
@@ -261,6 +290,8 @@ function makeRoom(caster, count) {
   mesh.dispose();
   const room = count * 2;
   mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(room * 16), 16);
+  // The first time all of it is sent, and three.js would send again what was put in it before that.
+  mesh.instanceMatrix.onUpload(sentWhole);
   mesh.count = 0;
   caster.places = new Int32Array(room);
 }
@@ -816,7 +847,12 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
      * each shape casts its own. Without `plainly` it is not drawn plainer still far off (see `plain`
      * above), which is not worth a mesh of its own where there are few of them.
      */
-    add({
+    add(kind) {
+      runToEnd(this.addSlices(kind));
+    },
+
+    /** The same, a slice at a time (see core/slices.js): a kind may have thousands of items, and shapes of thousands of corners. */
+    *addSlices({
       geometry,
       items,
       matrices = null,
@@ -840,6 +876,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       const perShape = items
         ? shapes.map((_, shape) => items.filter(item => (item.shape ?? 0) === shape).length)
         : [count];
+      yield 'scatter';
       const kind = {
         near,
         range,
@@ -862,14 +899,18 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         reach: 0,
         filledAt: neverFilled(),
       };
+      yield 'scatter';
       let maxScale = 0;
-      items?.forEach((item, i) => {
+      for (let i = 0; items && i < count; i++) {
+        if (i % 3000 === 2999) yield 'scatter';
+        const item = items[i];
         item.matrix.toArray(kind.matrices, i * 16);
         item.color?.toArray(kind.colors, i * 3);
         kind.xz[i * 2] = item.matrix.elements[12];
         kind.xz[i * 2 + 1] = item.matrix.elements[14];
         maxScale = Math.max(maxScale, item.matrix.getMaxScaleOnAxis());
-      });
+      }
+      yield 'scatter';
       for (let i = 0; !items && i < count; i++) {
         unpacked.fromArray(matrices, i * 16);
         kind.xz[i * 2] = matrices[i * 16 + 12];
@@ -883,6 +924,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       }
 
       // Items bucketed by position, for finding those near a point quickly.
+      yield 'scatter';
       let [minX, minZ, maxX, maxZ] = [Infinity, Infinity, -Infinity, -Infinity];
       for (let i = 0; i < count; i++) {
         minX = Math.min(minX, kind.xz[i * 2]);
@@ -900,6 +942,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       for (let k = 0; k < columns * rows; k++) starts[k + 1] += starts[k];
       const order = new Int32Array(count);
       const next = starts.slice(0, -1);
+      yield 'scatter';
       for (let i = 0; i < count; i++) order[next[cellOf(i)]++] = i;
       kind.lookup = { x: minX, z: minZ, columns, rows, starts, order };
 
@@ -911,6 +954,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
           if (!cells.has(key)) cells.set(key, []);
           cells.get(key).push(i);
         }
+        yield 'scatter';
         for (const [key, list] of cells) {
           const [cx, cz] = key.split(',').map(Number);
           const bounds = { x0: cx * cell, x1: (cx + 1) * cell, z0: cz * cell, z1: (cz + 1) * cell };
@@ -923,8 +967,10 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       }
       // The shapes, and how far each is drawn.
       let furthestFrom = FURTHEST;
+      yield 'scatter';
       if (far && !furthest && plainly && range > plain) {
         furthest = plainer(far);
+        yield 'scatter';
         furthestFrom = plain;
       }
       const looks = [];
@@ -936,32 +982,38 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       // One shader for what will dwindle further off and what never does, whose stretch is out of sight.
       const whole = changing(material, SIGHT * 2, SIGHT * 3);
       const dwindling = end < SIGHT ? changing(material, end * DWINDLES[far ? 'far' : 'near'], end - kind.room) : whole;
-      const filled = (made, look, until) =>
-        made.map((shape, index) => {
+      function* filled(made, look, until) {
+        const fillings = [];
+        for (const [index, shape] of made.entries()) {
           const capacity = until < SIGHT ? capacityWithin(kind, until, made.length > 1 ? index : null) : count;
+          yield 'scatter';
           const mesh = emptyMesh(shape, look, capacity, colors);
           mesh.receiveShadow = true;
           parent.add(mesh);
-          const filling = { mesh, count: 0, list: new Int32Array(capacity), places: new Int32Array(capacity) };
-          kind.fillings.push(filling);
-          return filling;
-        });
-      looks.forEach(({ shapes: made, until }, k) => {
+          fillings.push({ mesh, count: 0, list: new Int32Array(capacity), places: new Int32Array(capacity) });
+          yield 'scatter';
+        }
+        kind.fillings.push(...fillings);
+        return fillings;
+      }
+      for (const [k, { shapes: made, until }] of looks.entries()) {
         const next = looks[k + 1];
-        const shared = made.map(shape => shareCorners(shape, material));
-        kind.tiers.push({ fillings: filled(shared, next ? whole : dwindling, until) });
-        if (!next) return;
+        const shared = [];
+        for (const shape of made) shared.push(yield* shareCorners(shape, material));
+        kind.tiers.push({ fillings: yield* filled(shared, next ? whole : dwindling, until) });
+        if (!next) continue;
         const to = until - kind.room;
         const over = Math.min(CROSSING.most, Math.max(CROSSING.least, until * CROSSING.share));
         const from = Math.max(0, to - over);
-        const both = made.map(shape => bothShapes(shape, next.shapes[0], bySlope(material)));
+        const both = [];
+        for (const shape of made) both.push(yield* bothShapes(shape, next.shapes[0], bySlope(material)));
         kind.crossings.push({
           from,
           until2: until ** 2,
           whole2: Math.max(0, from - kind.room) ** 2,
-          fillings: filled(both, changing(material, from, to, true), until),
+          fillings: yield* filled(both, changing(material, from, to, true), until),
         });
-      });
+      }
       if (shadow || shadows) {
         // Room to list what casts in, for whichever map is being filled.
         const lists = shadow ? [new Int32Array(count)] : perShape.map(n => new Int32Array(n));
@@ -971,18 +1023,22 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         kind.casts = end ?? Infinity;
         const growing =
           end < SIGHT ? changing(casting, end * DWINDLES[far ? 'far' : 'near'], end - kind.room) : undefined;
-        kind.casting = [own, own, far ? [plainest] : null].map((casters, level) =>
-          casters?.map((shape, k) => {
-            const mesh = emptyMesh(outlineOf(shape), vertexColorMaterial, 0, false);
+        for (const [level, made] of [own, own, far ? [plainest] : null].entries()) {
+          const casters = made && [];
+          for (const [k, shape] of (made ?? []).entries()) {
+            const mesh = emptyMesh(yield* outlineOf(shape), vertexColorMaterial, 0, false);
             mesh.customDepthMaterial = growing;
             mesh.castShadow = true;
             mesh.layers.set(SHADOW_LAYER + level);
             (level ? offstage[level - 1] : parent).add(mesh);
-            return { mesh, count: 0, list: lists[k], places: new Int32Array(0) };
-          }),
-        );
+            casters.push({ mesh, count: 0, list: lists[k], places: new Int32Array(0) });
+          }
+          kind.casting.push(casters);
+          yield 'scatter';
+        }
       }
       kinds.push(kind);
+      yield 'scatter';
       // One added once the scenery is in use (see world/later.js) is filled in at the next update.
       shading.forEach(({ waiting }, level) => kind.casting[level] && waiting.push(kind));
     },
@@ -1001,7 +1057,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       const { center, radius } = geometry.boundingSphere;
       const room = Math.min(ROOM, near * NEAR_ROOM);
       const look = changing(material, near * DWINDLES.near, near - room);
-      const mesh = emptyMesh(shareCorners(geometry, material), look, most, true);
+      const mesh = emptyMesh(runToEnd(shareCorners(geometry, material)), look, most, true);
       mesh.receiveShadow = true;
       parent.add(mesh);
       kinds.push({

@@ -11,6 +11,7 @@
 // are solid, so no car comes near the lava. The walls are one mesh, the lava with its rocks
 // another and the plume a third.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { ISLAND } from '../layout.js';
@@ -334,14 +335,16 @@ class LavaBuilder {
   }
 
   /** Rocks from a PartsBuilder, each corner lit by the lava as much as `heat(x, y, z)` says. */
-  rocks(parts, heat) {
+  *rocks(parts, heat) {
     if (parts.isEmpty) return;
-    const geometry = parts.geometry();
+    const geometry = yield* parts.geometrySlices();
     const { position } = geometry.attributes;
     const flow = new Float32Array(position.count * 3);
     const glow = new Float32Array(position.count * 2);
-    for (let i = 0; i < position.count; i++)
+    for (let i = 0; i < position.count; i++) {
+      if (i % 1500 === 1499) yield 'rocks';
       glow[i * 2 + 1] = heat(position.getX(i), position.getY(i), position.getZ(i));
+    }
     geometry.setAttribute('flow', new THREE.BufferAttribute(flow, 3));
     geometry.setAttribute('glow', new THREE.BufferAttribute(glow, 2));
     this.pieces.push(geometry);
@@ -829,18 +832,28 @@ export function volcanoSolids() {
 
 // --- Building it -------------------------------------------------------------------------------
 
-export function buildVolcano(group, obstacles) {
+export const buildVolcano = (group, obstacles) => runToEnd(volcanoSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* volcanoSlices(group, obstacles) {
   const random = createRandom(7311);
   const lava = new LavaBuilder();
   const parts = new PartsBuilder({ bevel: 0.04 });
   lake(lava);
+  yield 'volcano';
   shoreRocks(parts, random);
+  yield 'volcano';
   tongue(lava, parts, random);
+  yield 'volcano';
   vent(lava, parts, random);
+  yield 'volcano';
   fissure(lava, parts, random);
   rampart(parts, random);
-  lava.rocks(parts, heatAt);
+  yield 'volcano';
+  yield* lava.rocks(parts, heatAt);
+  yield 'volcano';
   const mesh = new THREE.Mesh(lava.geometry(), lavaMaterial());
+  yield 'volcano';
   mesh.castShadow = false;
   mesh.receiveShadow = true;
   group.add(mesh);

@@ -282,6 +282,7 @@ function* buildHotelBody(parts, glow) {
       const face = side * 3.3;
       const [low, high] = [eave + (hz - 3.3) * rise - 0.6, eave + (hz - 3.3) * rise + 2.0];
       parts.box(1.8, high - low, 2.3, LOGS[0], { x: dx, y: (low + high) / 2, z: side * 2.15 });
+      yield 'balcony';
       pane(parts, glow, { x: dx, y: high - 0.7, z: face }, side > 0 ? 0 : Math.PI, {
         width: 0.7,
         height: 0.8,
@@ -511,6 +512,7 @@ export function* alpineHutSlices(group, obstacles) {
     return mesh;
   };
   place(parts.mesh());
+  yield 'gear';
   const lit = createGlowMaterial();
   place(glow.mesh({ material: lit, castShadow: false }));
   const smoke = createSmokes(

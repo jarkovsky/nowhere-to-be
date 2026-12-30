@@ -56,6 +56,7 @@ const steepAt = (x, z) => {
 /** Trees over the land and `beyond` metres past its fence: `thick(x, z)` from 0 to 1, about one to every `every` square metres at the most. */
 function* trees(kit, { every, beyond, thick, scale, color, highest, solid, seed, ...look }) {
   const random = createRandom(seed);
+  yield 'trees';
   const { x, z, half } = NORTHWOODS;
   const [wide, deep] = [half.x + beyond, half.z + beyond];
   const count = Math.round((4 * wide * deep) / every);
@@ -80,7 +81,7 @@ function* trees(kit, { every, beyond, thick, scale, color, highest, solid, seed,
     if (solid && out < 0) kit.obstacles.push({ x: px, z: pz, radius: solid * s.scale });
     if (k % 150 === 149) yield 'trees';
   }
-  kit.scatter.add({ ...look, items });
+  yield* kit.scatter.addSlices({ ...look, items });
   yield 'trees';
 }
 
@@ -156,7 +157,8 @@ function* shrubs(kit) {
     items.push({ matrix: standing(px, pz, { scale, tall: scale * 0.85, turn: hue * 40, sink: 0.12 }), color });
     if (k % 700 === 699) yield 'shrubs';
   }
-  kit.scatter.add({
+  yield 'shrubs';
+  yield* kit.scatter.addSlices({
     geometry: bushGeometry(),
     near: 62,
     far: farThicket(),
@@ -453,6 +455,7 @@ function* stones(kit) {
     const [px, pz] = [x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z];
     const size = 0.5 + random() ** 3 * 2;
     if (random() > 0.16 + smoothstep(terrainHeight(px, pz), 88, 98)) continue;
+    yield 'trees';
     if (NORTHWOODS.outside(px, pz) > -5 || NORTHWOODS.wayAt(px, pz, 4 + size) || cleared(px, pz, 2)) continue;
     const { lake, out } = NORTHWOODS_LIE.lakeAt(px, pz);
     const river = NORTHWOODS_LIE.besideRiver(px, pz);
@@ -461,7 +464,7 @@ function* stones(kit) {
     kit.obstacles.push({ x: px, z: pz, radius: size * 0.95 });
   }
   yield 'boulders';
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     geometry: [3, 5, 8].map(seed => boulderGeometry(seed, { detail: 1, moss: 0.3 })),
     far: boulderGeometry(3, { detail: 0, moss: 0.3 }),
     near: 90,
@@ -501,6 +504,7 @@ function* stones(kit) {
       color: new THREE.Color().setHSL(0.09 + random() * 0.5, 0.05, 0.36 + random() * 0.26),
     });
   }
+  yield 'stones';
   // And stones here and there over the land, bedded in the turf up to their shoulders, a few together.
   for (let k = 0; k < 5200; k++) {
     const [px, pz] = [x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z];
@@ -514,7 +518,7 @@ function* stones(kit) {
     });
   }
   yield 'stones';
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     geometry: cobble(),
     near: 95,
     shadows: false,

@@ -5,6 +5,7 @@
 // cat on it, and the miller carries a sack out to the cart and goes back for the next. Where the track
 // goes through the ford a little beyond the mill there are stepping stones and a white post either side.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom, lerp } from '../../core/math.js';
 import { FOOTHILLS, TRACKS } from '../layout.js';
 import { placeDrawn, terrainHeight } from '../terrain.js';
@@ -178,7 +179,10 @@ function millerGeometry(carrying) {
   return parts.geometry();
 }
 
-export function buildFootMill(group, obstacles) {
+export const buildFootMill = (group, obstacles) => runToEnd(footMillSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* footMillSlices(group, obstacles) {
   const random = createRandom(9013);
   const parts = new PartsBuilder();
   const { x, width, depth, floor, wall, ridge } = HOUSE;
@@ -200,6 +204,7 @@ export function buildFootMill(group, obstacles) {
     trim: '#6b5240',
     tiles: { courses: 9, pieces: 4, ridgeTiles: 7, gutter: '#7d6a55' },
   });
+  yield 'footmill';
   parts.add(blockGeometry(width + 0.14, depth + 0.14, -0.4, floor, { eaves: false }), PLASTER, body.at(x, 0, 0));
   addBand(parts, wallsOf(body, { x, width: width + 0.14, depth: depth + 0.14 }), {
     width: width + 0.14,
@@ -241,6 +246,7 @@ export function buildFootMill(group, obstacles) {
     color: TIMBER,
     sides: ['front', 'back'],
   });
+  yield 'footmill';
   addBattens(parts, on, {
     ...round,
     base: wall,
@@ -265,6 +271,7 @@ export function buildFootMill(group, obstacles) {
   addWallLamp(parts, low.front(-0.25, 2.1));
   addWindow(parts, low.front(1.3, 1.52), { width: 0.85, height: 0.85, style: FRAMES, lit: true });
   addBench(parts, low.front(1.3, 0));
+  yield 'footmill';
   for (const wall of ['front', 'right', 'back'])
     for (const along of [-1.3, 1.3]) {
       if (wall === 'right') addWindow(parts, on.right(along * 0.92, 3.3), { width: 0.8, height: 0.9, style: FRAMES });
@@ -272,6 +279,7 @@ export function buildFootMill(group, obstacles) {
       if (wall !== 'back')
         addFlowerBox(parts, on[wall](along * (wall === 'right' ? 0.92 : 1), 3.3), { width: 1, drop: 0.6 });
     }
+  yield 'footmill';
   addWindow(parts, on.back(0, 5.6), { width: 0.6, height: 0.7, style: FRAMES });
   addWindow(parts, low.right(0, 1.35), { width: 0.8, height: 0.8, style: FRAMES });
   // The loading door in the gable, and the hoist over it: a beam under a little roof, with a hook on a chain.
@@ -345,6 +353,7 @@ export function buildFootMill(group, obstacles) {
       for (const side of [-1, 1]) {
         const [ox, oz] = [Math.cos(yaw - mill.rotation) * side * 0.5, -Math.sin(yaw - mill.rotation) * side * 0.5];
         parts.box(0.2, flumeY - g - 0.3, 0.2, TIMBER, at(lx + ox, (flumeY - 0.3 + g) / 2 - 0.1, lz + oz));
+        yield 'footmill';
       }
       parts.box(1.5, 0.14, 0.2, TIMBER, at(lx, flumeY - 0.4, lz));
     }
@@ -372,6 +381,7 @@ export function buildFootMill(group, obstacles) {
   // Reeds along the race's bank, above the sluice and below the tailrace; a cart; a low wall and the cat on it.
   addReeds(parts, random, -2, 18, 22);
   addReeds(parts, random, -20, -9, 14);
+  yield 'footmill';
   addCart(parts, random, 6.6, 4.5, 0.4);
   {
     const wallY = ground(7, -4.5);
@@ -388,13 +398,16 @@ export function buildFootMill(group, obstacles) {
 
   // The ford beyond the mill: stepping stones beside it and a white post at each end, either side.
   addFord(parts, obstacles, random);
+  yield 'footmill';
 
   const stone = parts.mesh();
   stone.name = 'mill';
   group.add(stone);
+  yield 'footmill';
 
   // The wheel, on its axle, and the water: the flume's, the sheet off the wheel's far side and the tailrace's.
   const wheel = new THREE.Mesh(wheelGeometry(), vertexColorMaterial);
+  yield 'footmill';
   wheel.castShadow = true;
   const hub = frame(WHEEL.x, WHEEL.z);
   wheel.position.set(hub.x, BASE + WHEEL.up, hub.z);

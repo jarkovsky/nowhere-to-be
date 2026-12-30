@@ -33,6 +33,7 @@ export function* layCorduroy(group) {
     const length = 3.7 + random() * 0.5;
     const radius = 0.15 + random() * 0.03;
     const geometry = logGeometry(length, radius, ...tones[k % 3], 8);
+    yield 'corduroy';
     const across = Math.atan2(p.dx, p.dz) + (random() - 0.5) * 0.08;
     // Each lies as the ground does under its two ends, with a hand's breadth of it showing.
     const [ax, az] = [Math.cos(across) * 1.7, -Math.sin(across) * 1.7];
@@ -81,6 +82,6 @@ export function* layStones(kit) {
   yield* sunkStones(items, shapes, ridge, 62, 150, 34, random);
   yield* sunkStones(items, shapes, ridge, ridge.length - 150, ridge.length - 70, 26, random);
   yield* sunkStones(items, shapes, rapids, 36, 110, 24, random);
-  kit.scatter.add({ geometry: shapes, near: 90, shadows: false, material: rockMaterial, items });
+  yield* kit.scatter.addSlices({ geometry: shapes, near: 90, shadows: false, material: rockMaterial, items });
   yield 'sunk stones';
 }

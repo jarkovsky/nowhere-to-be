@@ -117,6 +117,7 @@ export function* rangeSlices(group) {
       hidden[k] = facing.x * Math.cos(a) + facing.z * Math.sin(a) - facing.y * 0.05 > 0.42 ? 1 : 0;
     }
     if (i % 6 === 5) yield 'range';
+    yield 'range';
   }
   const faces = [];
   for (let i = 0; i < ACROSS; i++) {
@@ -129,6 +130,7 @@ export function* rangeSlices(group) {
       if (Math.abs(y(b) - y(c)) < Math.abs(y(a) - y(d))) faces.push(a, c, b, c, d, b);
       else faces.push(a, c, d, a, d, b);
     }
+    yield 'range';
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -182,6 +184,7 @@ export function* skylineSlices(level) {
     if (within >= ARC.from && within <= ARC.to) {
       const a = (degrees * Math.PI) / 180;
       let done = 0;
+      yield 'range';
       for (let r = ROUND.from + 30; r < ROUND.to && done < up; r += 14) {
         const [x, z] = [ROUND.x + Math.cos(a) * r, ROUND.z + Math.sin(a) * r];
         const h = rangeHeight(x, z);

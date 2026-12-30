@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { wornPost, wornRail } from './fencewood.js';
-import { NARROW_VERGE, RUT_VERGE, VERGE, ribbonGeometry, ribbonMesh, wornColumns } from './scenery.js';
+import { NARROW_VERGE, RUT_VERGE, VERGE, ribbonMesh, ribbonSlices, wornColumns } from './scenery.js';
 import { terrainHeight } from './terrain.js';
 
 /** The colours of a way's strip and of the wheel tracks worn in it, where the land gives none of its own. */
@@ -14,7 +14,7 @@ const PIECE = 300;
 /**
  * Lays a far land's `way` from `from` to `to` metres along it, a piece at a time: gives back their
  * meshes. `meets` are the ways it runs onto at its ends (see slideToEdge in scenery.js), and
- * `groundAt` gives the colour of the ground beside it (see ribbonGeometry).
+ * `groundAt` gives the colour of the ground beside it (see ribbonGeometry in scenery.js).
  */
 export function* waySlices(way, { from = 0, to = way.path.length, meets = [], groundAt } = {}) {
   const { path, kind, tones = LAID[kind], spans = [] } = way;
@@ -25,29 +25,18 @@ export function* waySlices(way, { from = 0, to = way.path.length, meets = [], gr
     // Each piece runs on to the first sample of the next, and a closed way round to its first.
     const skip = s =>
       s < a - 0.01 || s > b + path.spacing + 0.01 || spans.some(({ from, to }) => s > from + 0.6 && s < to - 0.6);
-    const strips =
-      kind === 'track'
-        ? [-0.85, 0.85].map(offset =>
-            ribbonGeometry(path, 0.16, tones.worn, {
-              lift: 0.05,
-              offset,
-              across: 1,
-              verge: RUT_VERGE,
-              skip,
-              meets,
-              groundAt,
-            }),
-          )
-        : [
-            ribbonGeometry(path, way.half, tones.strip, {
-              lift: 0.04,
-              columns: wornColumns(way.half, tones.strip, tones.worn),
-              verge: way.half > 2.5 ? VERGE : NARROW_VERGE,
-              skip,
-              meets,
-              groundAt,
-            }),
-          ];
+    const strips = [];
+    const common = { skip, meets, groundAt };
+    if (kind === 'track') {
+      for (const offset of [-0.85, 0.85]) {
+        const rut = { lift: 0.05, offset, across: 1, verge: RUT_VERGE, ...common };
+        strips.push(yield* ribbonSlices(path, 0.16, tones.worn, rut));
+      }
+    } else {
+      const columns = wornColumns(way.half, tones.strip, tones.worn);
+      const verge = way.half > 2.5 ? VERGE : NARROW_VERGE;
+      strips.push(yield* ribbonSlices(path, way.half, tones.strip, { lift: 0.04, columns, verge, ...common }));
+    }
     meshes.push(ribbonMesh(mergeGeometries(strips)));
     yield 'way';
   }

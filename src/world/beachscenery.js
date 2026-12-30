@@ -221,6 +221,7 @@ export function* buildBeachScenery(scatter, obstacles, pines) {
           : 0.85 * (1 - open)
         : 0.75 * (1 - open * 0.7) * (0.3 + 0.7 * groves);
       if (chance > share || steepness(x, z) > 1.45) continue;
+      yield 'pines';
       if (reached) {
         if (standing.some(o => Math.hypot(o.x - x, o.z - z) < 6.6)) continue;
         standing.push({ x, z });
@@ -230,9 +231,10 @@ export function* buildBeachScenery(scatter, obstacles, pines) {
       const matrix = placed(x, z, scale, turn * 6.3, 0.2, 0.95 + tall * 0.3);
       wood.push({ matrix, color: new THREE.Color().setHSL(0.24 + hue * 0.05, 0.27 + tall * 0.08, 0.25 + size * 0.08) });
     }
+    yield 'pines';
     if (Math.round(gx / 6.5) % 12 === 0) yield 'pines';
   }
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: pines('near'),
     far: pines('far'),
     near: 130,
@@ -268,6 +270,7 @@ export function* buildBeachScenery(scatter, obstacles, pines) {
     const d = 40 + own() ** 0.6 * (BEACH.widthAt(z) - 38);
     const [size, many] = [1.2 + own() * 2.6, 6 + Math.floor(own() * 20)];
     const middle = BEACH.onShore(z, d);
+    yield 'marram';
     for (let n = 0; n < many; n++) {
       const [turn, r] = [own() * 6.3, own() ** 0.8 * size];
       const [x, zz] = [middle.x + Math.cos(turn) * r * 0.8, middle.z + Math.sin(turn) * r * 1.5];
@@ -281,7 +284,7 @@ export function* buildBeachScenery(scatter, obstacles, pines) {
     }
   }
   yield 'marram';
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: marramGeometry(),
     far: farMarramGeometry(),
     near: 42,
@@ -309,6 +312,7 @@ export function* buildBeachScenery(scatter, obstacles, pines) {
       shape,
     });
   }
+  yield 'marram';
   // And the weed it brought, in broken heaps along the same line, with a fainter one from the tide before.
   const tide = createRandom(7412);
   for (let k = 0; k < 900; k++) {
@@ -325,7 +329,8 @@ export function* buildBeachScenery(scatter, obstacles, pines) {
       shape: 4,
     });
   }
-  scatter.add({
+  yield 'marram';
+  yield* scatter.addSlices({
     geometry: litterGeometries(),
     near: LITTER_RANGE,
     shadows: false,

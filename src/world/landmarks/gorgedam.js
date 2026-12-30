@@ -10,6 +10,7 @@
 // plain hall with tall windows, fed by three penstocks out of the face. A gatehouse stands at the
 // north end of the crest, and a line of buoys floats across the water before the dam.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { GORGE } from '../layout.js';
 import { terrainHeight, waterLevel } from '../terrain.js';
 import { PartsBuilder, hipRoof, localFrame } from '../build.js';
@@ -695,7 +696,10 @@ function buoys(parts) {
   });
 }
 
-export function buildGorgeDam(group, obstacles) {
+export const buildGorgeDam = (group, obstacles) => runToEnd(gorgeDamSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* gorgeDamSlices(group, obstacles) {
   const faces = surface();
   const concreteFaces = surface();
   const kerbs = surface();
@@ -707,25 +711,36 @@ export function buildGorgeDam(group, obstacles) {
   const water = [];
 
   downstreamFace(faces);
+  yield 'gorgedam';
   upstreamFace(faces);
+  yield 'gorgedam';
   parts.add(faces.geometry(), faceColour);
+  yield 'gorgedam';
 
   const house = gatehouseAt(build, lamps, obstacles);
   const downstreamFrom = downstreamStart(house);
+  yield 'gorgedam';
   walkways(kerbs, downstreamFrom);
+  yield 'gorgedam';
   parapets(walls, copings, build, lamps, obstacles, downstreamFrom);
+  yield 'gorgedam';
   spillway(concreteFaces, build, water, obstacles);
   parts.add(concreteFaces.geometry(), CONCRETE[0]);
   parts.add(kerbs.geometry(), COPING);
   parts.add(walls.geometry(), CONCRETE[2]);
   parts.add(copings.geometry(), COPING);
+  yield 'gorgedam';
   powerStation(build, obstacles);
+  yield 'gorgedam';
   buoys(build);
+  yield 'gorgedam';
 
   const body = parts.mesh();
+  yield 'gorgedam';
   body.name = 'gorge-dam';
   group.add(body);
   const pieces = build.mesh();
+  yield 'gorgedam';
   pieces.name = 'gorge-dam-buildings';
   group.add(pieces);
   // The lamps' heads are pale glass by day and glow warmly at night (see the update below).

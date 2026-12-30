@@ -4,6 +4,7 @@
 // spread a little round where the wheels went and slowly fade. The ice never breaks, and makes no
 // sound. And above the lake's north shore, the ledge of rock on the wall the chamois stand on.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom, smoothstep } from '../../core/math.js';
 import { MOUNTAINS } from '../layout.js';
 import { PartsBuilder, bevelledBox } from '../build.js';
@@ -178,11 +179,15 @@ function crackGeometry() {
 }
 
 /** The fishing hut, the skate marks, the cracks and the chamois' ledge. */
-export function buildFrozenLake(group, obstacles) {
+export const buildFrozenLake = (group, obstacles) => runToEnd(frozenLakeSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* frozenLakeSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.03 });
   const { pipe } = fishingHut(parts);
   const marks = new PartsBuilder({ bevel: 0 });
   skateMarks(marks);
+  yield 'frozenlake';
   const ledge = ledgeRock(parts);
   const mesh = parts.mesh();
   mesh.name = 'frozen-lake';

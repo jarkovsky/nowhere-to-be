@@ -6,6 +6,7 @@
 // a hedge, with a path to the gate, flowers under the windows, and a shed, a bench, a boat turned
 // over or a stack of pots for lobsters. The church is brick, with a slate spire on its tower. At night
 // most of the windows are lit. How they are put together is in harbourkit.js.
+import { runToEnd } from '../../core/slices.js';
 import { HARBOUR } from '../layout.js';
 import { PORT_DOORS as DOOR, PORT_KINDS, PORT_PLOT as PLOT } from '../townground.js';
 import { framer } from './frame.js';
@@ -750,13 +751,19 @@ function garden(b, spec, random, level) {
 }
 
 /** A house on its plot facing the road, with its garden. */
-function house(near, far, obstacles, spot, spec, random) {
+const house = (near, far, obstacles, spot, spec, random) =>
+  runToEnd(houseSlices(near, far, obstacles, spot, spec, random));
+
+/** The same, a slice at a time (see core/slices.js). */
+function* houseSlices(near, far, obstacles, spot, spec, random) {
   const frame = framer(spot);
   const b = new Building();
   const y = frame.at(0, 0, 0).y;
   const level = (x, z) => frame.ground(x, z) - y;
   const { ridge } = KINDS[spec.kind](b, spec, random);
+  yield 'houses';
   garden(b, spec, random, level);
+  yield 'houses';
   b.into(near, far, frame.at(0, 0, 0));
   const { x, z, rotation } = spot;
   obstacles.push({
@@ -806,7 +813,7 @@ function pointedHead(faces, name, box, { u, v, w, h }, color, rise = 0.8) {
 }
 
 /** The church on its shelf above the street: a brick nave under slates, with buttresses between its windows, and at the street end a tower with a spire. */
-function church(near, far, obstacles, random) {
+function* church(near, far, obstacles, random) {
   const spot = HARBOUR.town.church;
   const frame = framer(spot);
   const b = new Building();
@@ -826,6 +833,7 @@ function church(near, far, obstacles, random) {
   };
   plinth(b, nave, STONE);
   b.walls({ ...nave, base: FLOOR, top, color: brick, openings, ridge, along: 'z', eaves: true });
+  yield 'houses';
   b.tiles({
     ...nave,
     eave: top,
@@ -838,6 +846,7 @@ function church(near, far, obstacles, random) {
     trim: STONE,
     random,
   });
+  yield 'houses';
   for (const name of ['left', 'right', 'back']) {
     addBricks(b.near, name, nave, openings[name], { base: FLOOR, top, color: brick, random, each: 0.4 });
     for (const o of openings[name]) pointedHead(b.near, name, nave, o, '#cfc7b4');
@@ -860,6 +869,7 @@ function church(near, far, obstacles, random) {
     glow: paneLight(true, random),
   });
   plinth(b, tower, STONE);
+  yield 'houses';
   b.walls({
     ...tower,
     base: FLOOR,
@@ -889,6 +899,7 @@ function church(near, far, obstacles, random) {
     addBricks(b.near, name, upper, [louvre], { base: 6.3, top: 10.6, color: brick, random, each: 0.5 });
   }
   pointedHead(b.near, 'front', tower, door, stone, 0.95);
+  yield 'houses';
   addCorners(b.near, tower, FLOOR, 6.1, stone, { wide: 0.3, blocks: true });
   // Eight sides of slate from the square of the tower up to a point, in bands of two tones.
   const levels = [
@@ -912,6 +923,7 @@ function church(near, far, obstacles, random) {
         faces.face([low[k], low[j], high[j], high[k]], way, toned(slate, i % 2 ? 1.12 : 0.98));
       }
     }
+  yield 'houses';
   b.both([-0.04, 18.3, tower.z - 0.04], [0.04, 19.6, tower.z + 0.04], '#c9a24a');
   // A cockerel on it, turned to the wind off the sea.
   b.near.box([-0.42, 19.2, tower.z - 0.03], [0.36, 19.42, tower.z + 0.03], '#c9a24a');
@@ -927,7 +939,7 @@ function church(near, far, obstacles, random) {
 }
 
 /** The harbour office at the gate to the container quay: brick with bands of stone, two storeys, and a square tower with a room of windows at its top. */
-function office(near, far, obstacles, random) {
+function* office(near, far, obstacles, random) {
   const spot = HARBOUR.town.office;
   const frame = framer(spot);
   const b = new Building();
@@ -948,6 +960,7 @@ function office(near, far, obstacles, random) {
   };
   plinth(b, box, STONE);
   b.walls({ ...box, base: FLOOR, top, color: brick, openings, ridge, along: 'x', eaves: true });
+  yield 'houses';
   b.tiles({
     ...box,
     eave: top,
@@ -978,6 +991,7 @@ function office(near, far, obstacles, random) {
   const tower = { x: 4.7, z: 0.3, width: 3.7, depth: 3.7 };
   const slit = v => pane(0, v, 0.8, 1.4, { rail: null });
   plinth(b, tower, STONE);
+  yield 'houses';
   b.walls({
     ...tower,
     base: FLOOR,
@@ -993,11 +1007,13 @@ function office(near, far, obstacles, random) {
       random,
       each: 0.45,
     });
+  yield 'houses';
   addCorners(b.near, tower, FLOOR, 11.4, stone, { wide: 0.28, blocks: true });
   b.both([2.62, 11.6, -1.78], [6.78, 11.84, 2.38], stone);
   const room = { ...tower, width: 3.8, depth: 3.8 };
   const wide = () =>
     glazed(0, 12.55, 3.3, 1.25, { glow: paneLight(true, random), frame: TRIM, bars: [0.25, 0.5, 0.75], deep: 0.1 });
+  yield 'houses';
   b.walls({
     ...room,
     base: 11.84,
@@ -1030,6 +1046,7 @@ function office(near, far, obstacles, random) {
   b.both([tower.x - 0.04, 16.3, tower.z - 0.04], [tower.x + 0.04, 19.4, tower.z + 0.04], '#dcd8cc');
   // The yard of the mast in front, and shrubs under the windows.
   b.near.box([tower.x - 0.9, 18.2, tower.z - 0.03], [tower.x + 0.9, 18.27, tower.z + 0.03], '#dcd8cc');
+  yield 'houses';
   for (const x of [-5.6, -4.4, -3.2, -2.1]) addBush(b.near, x, 0, 4.25, 0.42, 0.8 + random() * 0.2, '#5d7a41', x);
   b.into(near, far, frame.at(0, 0, 0));
   const { x, z, rotation } = spot;
@@ -1043,13 +1060,13 @@ function office(near, far, obstacles, random) {
 export function* townHouseSlices(stand, obstacles, random) {
   for (const [k, spot] of HARBOUR.town.houses.entries()) {
     const { near, far } = stand(spot);
-    house(near, far, obstacles, spot, HOUSES[k % HOUSES.length], random);
+    yield* houseSlices(near, far, obstacles, spot, HOUSES[k % HOUSES.length], random);
     yield 'houses';
   }
   const by = stand(HARBOUR.town.church);
-  church(by.near, by.far, obstacles, random);
+  yield* church(by.near, by.far, obstacles, random);
   yield 'church';
   const at = stand(HARBOUR.town.office);
-  office(at.near, at.far, obstacles, random);
+  yield* office(at.near, at.far, obstacles, random);
   yield 'office';
 }

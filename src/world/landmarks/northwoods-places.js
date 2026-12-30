@@ -93,6 +93,7 @@ export function* buildLookout(group, obstacles) {
     const turn = localFrame(0, 0, (k * Math.PI) / 2);
     for (const h of [0.55, 1.02]) {
       const [a, b] = [turn(-3, 3), turn(3, 3)];
+      yield 'lookout';
       p.beam({ ...a, y: deck + 0.14 + h }, { ...b, y: deck + 0.14 + h }, 0.06, WOOD.pale, 0.09);
     }
     for (let i = 0; i < 5; i++) p.box(0.08, 1.04, 0.08, WOOD.old, { ...turn(-3 + i * 1.5, 3), y: deck + 0.64 });
@@ -182,6 +183,7 @@ export function* buildCabin(group, obstacles) {
     for (const side of [-1, 1]) {
       const [x, z] = [(side * w) / 2, (side * d) / 2];
       logBetween(p, { x: -w / 2 - over, y: h, z }, { x: w / 2 + over, y: h, z }, r, bark, '#a08c68', 7);
+      yield 'lookout';
       logBetween(p, { x, y: h + 0.117, z: -d / 2 - over }, { x, y: h + 0.117, z: d / 2 + over }, r, bark, '#a08c68', 7);
     }
   }
@@ -206,6 +208,7 @@ export function* buildCabin(group, obstacles) {
   const random = createRandom(7853);
   for (let k = 0; k < 60; k++) {
     const [lz, t, side] = [(random() - 0.5) * (d + 0.7), random() * 0.98, random() < 0.5 ? -1 : 1];
+    yield 'cabin';
     p.add(
       new THREE.ConeGeometry(0.07 + random() * 0.05, 0.28 + random() * 0.34, 3),
       random() < 0.3 ? '#a3522f' : random() < 0.6 ? '#b39a52' : '#8f8a4c',
@@ -226,6 +229,7 @@ export function* buildCabin(group, obstacles) {
     .box(0.7, 0.52, 0.16, '#3a464c', { x: 1.35, y: 1.25, z: front })
     .box(0.05, 0.54, 0.18, WOOD.pale, { x: 1.35, y: 1.25, z: front })
     .box(0.05, 0.05, 0.18, WOOD.pale, { x: 1.35, y: 1.25, z: front });
+  yield 'cabin';
   for (const side of [-1, 1]) antler(p, side * 0.06, eave + 0.5, front + 0.08, side, 1.25);
   p.box(0.2, 0.42, 0.12, '#cbbf9f', { x: 0, y: eave + 0.42, z: front + 0.08 });
   // Snowshoes and a saw on the wall; a block with an axe in it, firewood along the side, and a sledge.
@@ -305,6 +309,7 @@ export function* buildCabin(group, obstacles) {
     p.beam({ x: sx + 1.9 + off, y: 0, z: sz + 2.4 }, { x: sx + off * 0.9, y: 3.0, z: sz + 1.2 }, 0.06, WOOD.pale);
   for (let k = 1; k < 9; k++) {
     const t = k / 9;
+    yield 'cabin';
     p.add(new THREE.BoxGeometry(0.46, 0.04, 0.04), WOOD.old, {
       x: sx + 1.9 * (1 - t),
       y: 3 * t,
@@ -598,6 +603,7 @@ export function* buildDredge(group, obstacles) {
       [-3.4, -2.2, 0, 9],
       [1.2, 1.9, 0, 9],
     ]);
+    yield 'lookout';
     wall(-2.5, 3.7, side * 2.16, 4.1, 6.4, [[0.4, 1.4, 0, 9]]);
     for (const x of [-4.8, -0.6, 3.4]) {
       p.box(1.0, 0.8, 0.1, WOOD.pale, { x, y: 2.8, z: side * 2.9 }).box(0.82, 0.62, 0.12, '#39434a', {

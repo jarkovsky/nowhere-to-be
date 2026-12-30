@@ -166,7 +166,11 @@ function drivePast(name, metres) {
     const before = versions.get(source);
     if (before === source.version) return 0;
     versions.set(source, source.version);
-    if (before === undefined) return source.array?.byteLength ?? sizes.get(source);
+    if (before === undefined) {
+      const { byteLength } = source.array ?? { byteLength: sizes.get(source) };
+      source.onUploadCallback?.();
+      return byteLength;
+    }
     count.refills++;
     if (!source.updateRanges.length) return source.array.byteLength;
     const sent = source.updateRanges.reduce((sum, range) => sum + range.count, 0) * source.array.BYTES_PER_ELEMENT;

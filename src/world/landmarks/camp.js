@@ -29,9 +29,10 @@ import { sweep } from './timber.js';
 /** The pale boards of the cabin: its fascias, its frames and its sills. */
 const BOARD = '#e2d1a9';
 
-export function addCampfire(scene, parts, x, z) {
+export function* addCampfire(scene, parts, x, z) {
   const y = terrainHeight(x, z);
-  addFireRing(parts, x, z, { radius: 1.25, size: 0.72, logs: 1.7 });
+  yield* addFireRing(parts, x, z, { radius: 1.25, size: 0.72, logs: 1.7 });
+  yield 'camp';
   // Two log benches facing the fire.
   for (const [a, length] of [
     [Math.PI * 0.8, 2.8],
@@ -77,10 +78,10 @@ function* buildCamp(scene, obstacles) {
   const parts = new PartsBuilder();
   const local = frame(CAMP.x, CAMP.z, CAMP.heading);
   const tent = local(-7, -4);
-  addTent(parts, tent.x, tent.z, CAMP.heading + 0.9);
+  yield* addTent(parts, tent.x, tent.z, CAMP.heading + 0.9);
   yield 'camp';
   const fireSpot = local(-4.5, -9);
-  const fire = addCampfire(scene, parts, fireSpot.x, fireSpot.z);
+  const fire = yield* addCampfire(scene, parts, fireSpot.x, fireSpot.z);
 
   yield 'camp';
   // Firewood stack and a lantern on a post.

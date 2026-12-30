@@ -392,7 +392,7 @@ function footprint(plot, wide = 11) {
 }
 
 /** One building plot, at whatever stage it is (see the top of this file). */
-function site(plot, parts, fine, cranes, group) {
+function* site(plot, parts, fine, cranes, group) {
   const kit = siteKit(plot, parts, fine);
   const random = createRandom(4200 + plot.id);
   const { box } = kit;
@@ -400,8 +400,10 @@ function site(plot, parts, fine, cranes, group) {
   const { x0, x1, z0, z1 } = box0;
   const back = -plot.depth;
   meshFence(kit, plot.width);
+  yield 'sites';
   stacked(kit, plot, plot.width / 2 - 1.1);
   const along = (f, at = -plot.depth + 4) => [-plot.width / 2 + 2 + (plot.width - 4) * f, at];
+  yield 'sites';
   switch (plot.kind) {
     case 'pegged': {
       // Pegs at the corners and string lines between them, a surveyor at his tripod, a heap of topsoil.
@@ -723,7 +725,7 @@ function bakeMachine(parts, root, at) {
 const MADE = { height: 24, jib: 26, foot: 3.1, root: 0.4 };
 
 /** The crane at (x, z) as a model: as `crane` returns it, or null where there is none. */
-function modelledCrane({ x, z, height, jib }, statics, glowMaterial) {
+function* modelledCrane({ x, z, height, jib }, statics, glowMaterial) {
   const found = fileOf('towercrane');
   if (!found) return null;
   raise(found, { parts: statics }, { x, y: LEVEL, z, ry: 0 }, { only: ['base'] });
@@ -741,6 +743,7 @@ function modelledCrane({ x, z, height, jib }, statics, glowMaterial) {
         position.setY(i, py < MADE.height ? MADE.foot + (py - MADE.foot) * up : py - MADE.height + height);
       if (px > MADE.root && py > MADE.foot + 6) position.setX(i, MADE.root + (px - MADE.root) * out);
     }
+    yield 'sites';
   }
   const group = new THREE.Group();
   group.position.set(x, LEVEL, z);
@@ -984,13 +987,15 @@ export function* newtownSiteSlices(group, obstacles) {
   let count = 0;
   for (const { plot, solid } of WHOLE_PLOTS) {
     if (!['render', 'shell', 'walls', 'slab', 'yard', 'dig', 'pegged', 'rising'].includes(plot.kind)) continue;
-    site(plot, parts, fine, cranes, group);
+    yield* site(plot, parts, fine, cranes, group);
+    yield 'sites';
     obstacles.push(solid);
     if (++count % 3 === 0) yield 'sites';
   }
   // Each crane works between a pile in its own plot or the yard beside it and the walls nearest it.
   const lamps = new THREE.MeshLambertMaterial({ color: '#5a2a24', emissive: '#ff5a3a', emissiveIntensity: 0 });
-  const working = NEWTOWN.cranes.map((c, k) => {
+  const working = [];
+  for (const [k, c] of NEWTOWN.cranes.entries()) {
     const near = (map, fallback) => {
       let best = fallback;
       for (const p of map.values()) {
@@ -1001,17 +1006,18 @@ export function* newtownSiteSlices(group, obstacles) {
     };
     const pile = near(cranes.piles, { x: c.x + 8, z: c.z, y: LEVEL });
     const target = near(cranes.targets, { x: c.x, z: c.z - 12, y: LEVEL + 3 });
-    const { group: turning, jibY } = modelledCrane(c, parts, lamps) ?? crane(c, parts, lamps);
+    const { group: turning, jibY } = (yield* modelledCrane(c, parts, lamps)) ?? crane(c, parts, lamps);
     turning.userData.crane = true;
     const gear = hookGear(['blocks', 'timber', 'bucket'][k % 3]);
     gear.mesh.position.y = jibY;
     turning.add(gear.mesh);
     group.add(turning);
-    return { turning, gear, round: craneRound(c, pile, target, jibY, gear.bottom), offset: k * 23 };
-  });
+    working.push({ turning, gear, round: craneRound(c, pile, target, jibY, gear.bottom), offset: k * 23 });
+    yield 'cranes';
+  }
   yield 'cranes';
   parts.parts.push(...fine.parts);
-  group.add(parts.mesh());
+  group.add(yield* parts.meshSlices());
   const pose = time => {
     for (const { turning, gear, round, offset } of working) {
       const { angle, radius, drop, carrying } = round(time + offset);

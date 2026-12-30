@@ -111,6 +111,7 @@ function* rows() {
 /** The house from its model. */
 function* modelled(model, parts, frame, obstacles) {
   const { at, local, rotation } = frame;
+  yield 'ranges';
   const { outer, rearOuter } = RANGE;
   const put = (name, x, y, z, quarters = 0) =>
     model.add(parts, at(x, y, z, { ry: rotation + (quarters * Math.PI) / 2 }), [name]);
@@ -551,6 +552,7 @@ export function* footChateauSlices(group, obstacles) {
     balustrade(parts, local, from, to);
     const [a, b] = [local(...from), local(...to)];
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.35 });
+    yield 'garden';
   }
   yield 'walls';
   // Trees on the lawns either side of the house.
@@ -565,7 +567,7 @@ export function* footChateauSlices(group, obstacles) {
     const { x, z } = local(tx, tz);
     return { x, y: terrainHeight(x, z), z, height: 6.5, leaves };
   });
-  plantTrees(group, lawnTrees);
+  yield* plantTrees(group, lawnTrees);
   yield 'trees';
 
   group.add(parts.mesh());
@@ -594,6 +596,7 @@ export function* footChateauSlices(group, obstacles) {
   });
   // The peacocks are put where they start, with nobody near enough to frighten them, for the chateau's reach to be measured from.
   walkers.update(0, { x: middle.x + 100, z: middle.z });
+  yield 'lit';
   const { bird, fan } = showGeometries();
   const show = createRig([bird, fan], {
     reach: { x: middle.x, y: terrainHeight(middle.x, middle.z) + 2, z: middle.z, radius: 30 },

@@ -5,6 +5,7 @@
 // after another, drift down the canal and through the tunnel, and gather in the pool, where a man
 // on the wall with a long pole guides them to the arch, under which they float away.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { FOREST, RIVERS } from '../layout.js';
 import { terrainHeight, waterLevel } from '../terrain.js';
@@ -168,7 +169,7 @@ function wallRun(body, coping, a, b, [la, lb], color) {
 }
 
 /** The canal's walls on both sides, from `from` to `to` metres along it, but none inside the pool. */
-function canalWalls(body, coping, obstacles, from, to) {
+function* canalWalls(body, coping, obstacles, from, to) {
   const random = createRandom(7153 + Math.round(from));
   for (const side of [-1, 1]) {
     let run = null;
@@ -189,6 +190,7 @@ function canalWalls(body, coping, obstacles, from, to) {
       else run.b = b;
       if (Math.hypot(run.b.x - run.a.x, run.b.z - run.a.z) > 8) {
         flush();
+        yield 'forestcanal';
         run = { a: b, b };
       }
     }
@@ -491,19 +493,29 @@ function raftsman(group, obstacles) {
 }
 
 /** Builds the canal and all on it into `group`, pushing what is solid to `obstacles`. */
-export function buildForestCanal(group, obstacles) {
+export const buildForestCanal = (group, obstacles) => runToEnd(forestCanalSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* forestCanalSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   const body = new PartsBuilder();
   const coping = new PartsBuilder({ bevel: 0.04 });
-  canalWalls(body, coping, obstacles, HEAD.to, PORTALS.upper);
-  canalWalls(body, coping, obstacles, PORTALS.lower, canal.path.length + 4);
+  yield* canalWalls(body, coping, obstacles, HEAD.to, PORTALS.upper);
+  yield 'forestcanal';
+  yield* canalWalls(body, coping, obstacles, PORTALS.lower, canal.path.length + 4);
+  yield 'forestcanal';
   poolWalls(body, coping, obstacles);
+  yield 'forestcanal';
   portals(parts, body, group, obstacles);
+  yield 'forestcanal';
   culvert(parts, body, group, obstacles);
   weir(parts, body, obstacles);
+  yield 'forestcanal';
   gatehouse(parts, group, obstacles);
+  yield 'forestcanal';
   for (const s of [150, 470]) sluice(parts, s);
-  group.add(parts.mesh(), body.mesh(), coping.mesh());
+  for (const built of [parts, body, coping]) group.add(yield* built.meshSlices());
+  yield 'forestcanal';
   const pole = raftsman(group, obstacles);
 
   // The floating logs, all in one instanced mesh.

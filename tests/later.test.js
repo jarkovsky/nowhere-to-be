@@ -145,6 +145,27 @@ test('a place built in slices is built a few slices a frame, hidden meanwhile, a
   assert.equal(later.step(0, 0, 3, clock), false);
 });
 
+test('it is known how long a place can wait, and one not there in time is only built at once when the camera is upon it', () => {
+  const built = [];
+  let away = null;
+  const later = createLater((root, obstacles, from) => {
+    away = from;
+  });
+  assert.equal(later.room(0, 0), Infinity);
+  later.add(place('ahead', 1000, 0, 50, built));
+  later.add(place('behind', -2000, 0, 50, built));
+  assert.equal(later.room(0, 0), 650);
+  assert.equal(later.room(700, 0), -50);
+  // It should be there by now, but may still be built a slice at a time until the camera is within 120 m of it.
+  later.near(700, 0, 120);
+  assert.deepEqual(built, []);
+  later.near(840, 0, 120);
+  assert.deepEqual(built, ['ahead']);
+  // Whoever puts it in the game is told how far off it is from anywhere.
+  assert.equal(away(0, 0), 950);
+  assert.equal(later.room(840, 0), 2490);
+});
+
 test('the far landmarks are left for later, work without them meanwhile and are all there once built', () => {
   const census = landmarkCensus();
   const everything = [];
@@ -185,13 +206,15 @@ test('the far landmarks are left for later, work without them meanwhile and are 
 
   // Some are built a slice at a time, as the game does while it is played: one half built is out of
   // the picture until it is all there.
-  for (let i = 0; i < 40; i++) {
+  let slices = 0;
+  while (later.count() > waiting.length - 3) {
     later.step(FOOTHILLS.x, FOOTHILLS.z, 0);
+    slices++;
     for (const group of scene.children.filter(child => !child.visible)) {
       assert.equal(landmarks.places[group.name].group, null, `${group.name} is half built`);
     }
   }
-  assert.ok(later.count() < waiting.length && later.count() > 0);
+  assert.ok(slices > 30, `three places in ${slices} slices`);
   // Built for a jump to the foothills, every one of them is there as it would have been from the start.
   later.all(FOOTHILLS.x, FOOTHILLS.z);
   assert.equal(later.count(), 0);
@@ -247,6 +270,12 @@ test('the lands beyond the valley are left for later, and their obstacles join t
       land.beyond ? land.beyond(start.x, start.z) : Math.hypot(land.x - start.x, land.z - start.z) - land.radius;
     const edge = Math.min(...[SPAWN, CAMP].map(away));
     assert.ok(edge > NEAR + 100, `a land is ${Math.round(edge)} m from the start`);
+  }
+  // Half built, a land's scenery is in no picture: its shaders would be compiled while the frame waits.
+  const half = () => scene.getObjectByName('scenery').children.slice(parts);
+  for (let slices = 0; slices < 200 && !handed.length; slices++) {
+    later.step(SPAWN.x, SPAWN.z, 0);
+    if (!handed.length) assert.ok(half().every(root => root.isGroup && !root.visible));
   }
   later.all(SPAWN.x, SPAWN.z);
   // What each is made of is handed over whole, so that its shaders are compiled before it is drawn.

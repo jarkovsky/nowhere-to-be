@@ -450,10 +450,12 @@ function trailerOf(name, hitch) {
  * `seat` among the mounts (the driver's, for a camera inside), `blueShapes` (the lenses of each
  * bank of flashing lamps), `flashers` (the colour of each bank, see FLASHERS) and `far(paint)`, which makes its far shape as one shape, its body in
  * the colour `paint`. A `coat` is bodywork in a colour of its own whatever the paint.
+ * It is made a slice at a time (see core/slices.js).
  */
-export function modelled(id, painted, trim, cargo, paint = null) {
+export function* modelled(id, painted, trim, cargo, paint = null) {
   const found = modelOf(id);
   if (!found) return null;
+  yield 'modelled';
   const row = MODELLED[id];
   const add = (parts, name, color = null) => {
     const node = found.node(name);
@@ -462,7 +464,11 @@ export function modelled(id, painted, trim, cargo, paint = null) {
   add(painted, 'painted', paint);
   add(painted, 'driver.painted', paint);
   // Amber lamps that never light, and a boom that never moves, are part of the rest.
-  for (const name of ['trim', 'wheel.spare', 'lamp.amber', 'driver', 'boom']) add(trim, name);
+  yield 'modelled';
+  for (const name of ['trim', 'wheel.spare', 'lamp.amber', 'driver', 'boom']) {
+    add(trim, name);
+    yield 'modelled';
+  }
   add(cargo, 'cargo');
 
   const platesAt = ['plate.front', 'plate.rear'].flatMap(name => {
@@ -479,6 +485,7 @@ export function modelled(id, painted, trim, cargo, paint = null) {
         flashers: banks.map(flasherOf),
       }
     : {};
+  yield 'modelled';
   const [rackX, rackY, rackZ] = row.tent.at ?? pointOf(found, 'rack');
   const coat =
     found.node('coat') && new PartsBuilder().add(found.node('coat').geometry, null, placeOf(found.node('coat')));
