@@ -77,6 +77,7 @@ import {
   onForecourt,
   LOOKOUTS,
 } from './world/layout.js';
+import * as LAYOUT from './world/layout.js';
 import { SHADOW_LAYER } from './world/scatter.js';
 import { buildSceneryInSlices, trailPostSpots } from './world/scenery.js';
 import { createSecrets } from './world/secrets.js';
@@ -105,8 +106,13 @@ const MAX_PIXEL_RATIO = 1.5;
  * metres: past the traffic, which drives 2.3 m out with up to 1.1 m either side of it.
  */
 const CLEAR_OF_LANES = 3.6;
-// Development builds can measure raw rendering cost with ?uncapped (no frame cap, fixed resolution).
-const UNCAPPED = import.meta.env.DEV && new URLSearchParams(location.search).has('uncapped');
+// Development builds, and builds made to be measured (`vite build --mode bench`, see scripts/bench.mjs),
+// keep the hooks the tests and the measuring scripts drive the game by.
+const HOOKS = import.meta.env.DEV || import.meta.env.MODE === 'bench';
+// They can measure raw rendering cost with ?uncapped (no frame cap, fixed resolution), or play at
+// the game's own pace with the resolution held where it is with ?steady, so two runs draw the same.
+const UNCAPPED = HOOKS && new URLSearchParams(location.search).has('uncapped');
+const STEADY = UNCAPPED || (HOOKS && new URLSearchParams(location.search).has('steady'));
 /** How long each step of the driving is: one frame at the 60 a second the game is drawn at. */
 const STEP = 1 / 60;
 /** How long a first responder's blue lamps flash as it parks up at its base, and how soon the place toots back, in seconds. */
@@ -1769,7 +1775,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     hideLostInHaze(scene.children, landmarks, hazed);
     renderer.render(scene, camera);
     showAgain(hazed);
-    if (!UNCAPPED) adaptResolution(frameMs, dt, targetFps);
+    if (!STEADY) adaptResolution(frameMs, dt, targetFps);
     buildLater(now);
   }
 
@@ -1822,8 +1828,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   if (touchScreen && !controls.cruise) toggleCruise();
   requestAnimationFrame(frame);
 
-  // Hooks for the browser tests and the screenshot script (development builds only).
-  if (import.meta.env.DEV) {
+  // Hooks for the browser tests, the screenshot script and the measuring scripts.
+  if (HOOKS) {
     window.__game = {
       getState: () => ({
         mode,
@@ -1972,7 +1978,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         this.teleport(DEPOT.x + lx * cos + lz * sin, DEPOT.z - lx * sin + lz * cos, DEPOT.rotation);
       },
       /** For measuring what is drawn. */
-      debug: { scene, camera, renderer, sun, landmarks },
+      debug: { scene, camera, renderer, sun, landmarks, state, later, farLands },
+      /** The world's plan (world/layout.js), for a script to find its way by where modules can't be asked for. */
+      layout: LAYOUT,
       trailers,
     };
   }
