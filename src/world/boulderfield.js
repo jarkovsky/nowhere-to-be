@@ -139,22 +139,48 @@ export class BoulderField {
     return top - this.groundAt(e[12], e[14]);
   }
 
-  /** Puts a boulder down, if it is low enough to ride over. Returns its climb either way. */
-  add(geometry, elements) {
+  /** Calls `visit(key, flag)` for each cell a boulder reaches into: its number, and which of the flags is its own, or -1. */
+  eachCell({ x0, x1, z0, z1 }, visit) {
+    const { half, across } = this;
+    for (let cx = Math.floor((x0 + half) / CELL); cx <= Math.floor((x1 + half) / CELL); cx++) {
+      for (let cz = Math.floor((z0 + half) / CELL); cz <= Math.floor((z1 + half) / CELL); cz++)
+        visit(cellKey(cx, cz), cx >= 0 && cz >= 0 && cx < across && cz < across ? cx * across + cz : -1);
+    }
+  }
+
+  /**
+   * Puts a boulder down, if it is low enough to ride over, and adds it to the list `down`, if there is one,
+   * for it to be taken up again (see remove). Returns its climb either way.
+   */
+  add(geometry, elements, down = null) {
     const climb = this.climb(geometry, elements);
     if (climb > this.limit) return climb;
     const boulder = new Boulder(this.shapeOf(geometry), elements);
     this.boulders.push(boulder);
-    const { half, across } = this;
-    for (let cx = Math.floor((boulder.x0 + half) / CELL); cx <= Math.floor((boulder.x1 + half) / CELL); cx++) {
-      for (let cz = Math.floor((boulder.z0 + half) / CELL); cz <= Math.floor((boulder.z1 + half) / CELL); cz++) {
-        const key = cellKey(cx, cz);
-        if (!this.cells.has(key)) this.cells.set(key, []);
-        this.cells.get(key).push(boulder);
-        if (cx >= 0 && cz >= 0 && cx < across && cz < across) this.reached[cx * across + cz] = 1;
-      }
-    }
+    down?.push(boulder);
+    this.eachCell(boulder, (key, flag) => {
+      if (!this.cells.has(key)) this.cells.set(key, []);
+      this.cells.get(key).push(boulder);
+      if (flag >= 0) this.reached[flag] = 1;
+    });
     return climb;
+  }
+
+  /** Takes the boulders in `down` up again. */
+  remove(down) {
+    if (!down.length) return;
+    const gone = new Set(down);
+    this.boulders = this.boulders.filter(boulder => !gone.has(boulder));
+    for (const boulder of gone) {
+      this.eachCell(boulder, (key, flag) => {
+        const rest = this.cells.get(key)?.filter(other => other !== boulder) ?? [];
+        if (rest.length) this.cells.set(key, rest);
+        else {
+          this.cells.delete(key);
+          if (flag >= 0) this.reached[flag] = 0;
+        }
+      });
+    }
   }
 
   /** The height of the highest boulder top over (x, z), or -Infinity where there is none. */

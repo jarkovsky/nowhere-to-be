@@ -205,6 +205,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       builtLater(root, added);
       land.anchors?.forEach(winch.addAnchor);
     },
+    left: (root, added, land) => {
+      world.obstacles.remove(added);
+      chase.removeObstacles(added);
+      land.anchors?.forEach(winch.removeAnchor);
+    },
     sender,
     occluders: landmarks.occluders,
     roofs: landmarks.roofs,
@@ -653,7 +658,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
    * of obstacles, and a landmark is kept out of the picture until its shaders are compiled, side by
    * side where the browser allows, and all it is drawn with is on the graphics card, so that
    * drawing it for the first time never holds up a frame. `away(x, z)` is how far (x, z) is from it. A far
-   * land gives none: it is let go of when the car is far off and sent again when it comes back, and sees
+   * land gives none: it is let go of when the car is far off and built again when it comes back, and sees
    * to that itself (see farbuild.js).
    */
   function builtLater(root, added, away = null) {
@@ -1789,7 +1794,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     lookThroughHaze(scene.fog.density, camera);
     scenery.update(dt, camera, sun);
     landmarks.show(camera);
-    farLands.update(dt, camera, sun, { player: driving ? state : null, night });
+    farLands.update(dt, camera, sun, { player: driving ? state : null, car: state, night });
 
     const siren = driving && car.blue && sirenOn && !parkUp.parked;
     sound.update({

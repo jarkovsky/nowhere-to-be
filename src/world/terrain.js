@@ -652,11 +652,14 @@ export const BOULDERS = new BoulderField((x, z) => terrainHeight(x, z), CLIMB_LI
 /**
  * Sets a boulder drawn as `geometry` (see boulderGeometry) at the matrix `elements`, in the
  * height field if it is low enough. Returns its climb: how high its top stands above the ground
- * at its middle.
+ * at its middle. What comes and goes with a far land adds it to a list, `down`, to take it up again.
  */
-export function placeBoulder(geometry, elements) {
-  return BOULDERS.add(geometry, elements);
+export function placeBoulder(geometry, elements, down = null) {
+  return BOULDERS.add(geometry, elements, down);
 }
+
+/** Takes up the boulders in a list that placeBoulder added them to. */
+export const takeUpBoulders = down => BOULDERS.remove(down);
 
 /** The climb of a boulder drawn as `geometry` at the matrix `elements`, without setting it down. */
 export function boulderClimb(geometry, elements) {

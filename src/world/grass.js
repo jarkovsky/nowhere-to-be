@@ -385,8 +385,11 @@ export function* grassSlices({ ground, colors, clear, clearBytes, area, grid = W
 
   return {
     group,
-    /** Lets go of the grid's heights on the graphics card, for a grid that comes and goes. */
-    dropHeights: () => heightTexture(grid).dispose(),
+    /** Lets go of the grid's heights, here and on the graphics card, for a grid that comes and goes. */
+    dropHeights() {
+      heightTexture(grid).dispose();
+      heightMaps.delete(heights);
+    },
     getState: () => ({ near: lods[0].geometry.instanceCount, far: lods[1].geometry.instanceCount }),
     /** How grassy the ground is at (x, z), from 0 to 1, as the shader works it out. */
     amountAt(x, z) {

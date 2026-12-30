@@ -1,12 +1,13 @@
 // Builds the far lands as the camera comes near them, and lets go of them again when it has gone:
 // each is put together a slice at a time while the way to it is driven, so that it is there well
-// before it can be seen, and once it is far behind its triangles are taken off the graphics card and
-// nothing of it is drawn, moved or looked at. From anywhere else in the world a far land costs nothing.
+// before it can be seen, and once it is far behind all of it is let go of, here and on the graphics card,
+// to be put together again, just the same, when the car comes back. From anywhere else in the world a far
+// land costs nothing, neither time nor memory.
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
 import { createRest } from '../core/resting.js';
 import { inSlices, keeping, runToEnd } from '../core/slices.js';
-import { flatMaterial, freeze, separateMeshKinds } from './build.js';
+import { flatMaterial, forgetMeshKinds, freeze, separateMeshKinds } from './build.js';
 import { farField, loadFarFields } from './farfields.js';
 import { hiddenBelow, lookOverHills, outlookOver } from './hills.js';
 import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
@@ -27,7 +28,7 @@ import { WATER_MIRROR, reflectSky } from './reflection.js';
 import { createScatter } from './scatter.js';
 import { worldGround } from './scenery.js';
 import { SIGHT, comingIntoView, lostInHaze } from './sight.js';
-import { snowCover, terrainHeight } from './terrain.js';
+import { placeBoulder, snowCover, takeUpBoulders, terrainHeight } from './terrain.js';
 import { fenceLine, neckLines, postGeometry, postsAndRails, railGeometry, waySlices } from './wayside.js';
 
 /** What stands and grows in each land. */
@@ -40,8 +41,12 @@ const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
 export const COMING = 1150;
 /** It is all there by the time the camera is this near. */
 export const THERE = 700;
-/** And it is let go of once the camera is this far from it. */
-export const GONE = 1250;
+/**
+ * And it is let go of once the camera and the car are this far from it: so much further than it is begun at
+ * that going to and fro at its edge doesn't have it built again and again, and still short of the middle of
+ * the world, so that no more than one is kept, or two from a few spots between them.
+ */
+export const GONE = 1600;
 
 /** From inside the border a land shows only through the gap its road goes through: this near it, and this nearly in line with it. */
 const THROUGH = { distance: 1000, line: 0.55 };
@@ -104,9 +109,10 @@ function fenceRound(land) {
 
 /**
  * What a land's own file builds with (see swampSlices in landmarks/swamp.js and the rest).
- * `group` is the land's group, `added` the obstacles it has added and `places` what it has stood.
+ * `group` is the land's group, `added` the obstacles it has added, `places` what it has stood and `down` the
+ * boulders it has laid in its ways.
  */
-function kitFor(land, group, scatter, added, places) {
+function kitFor(land, group, scatter, { added, places, down }) {
   const offPass = ({ matrix }) => {
     const [x, z] = [matrix.elements[12], matrix.elements[14]];
     const size = Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]);
@@ -116,6 +122,8 @@ function kitFor(land, group, scatter, added, places) {
     land,
     /** Everything solid goes in here, as anywhere in the world (see createObstacleIndex in core/collision.js). */
     obstacles: added,
+    /** Puts down a stone or the like that wheels ride over, as placeBoulder in terrain.js does. A land must use this one, for it to go when the land does. */
+    placeBoulder: (geometry, elements) => placeBoulder(geometry, elements, down),
     /**
      * The land's own scatter: `scatter.add({ geometry, items, near, far, range, … })` and `addPatches` (see
      * scatter.js). The slopes over the road in are planted by themselves (see landmarks/passes.js), so
@@ -203,23 +211,58 @@ function kitFor(land, group, scatter, added, places) {
   };
 }
 
-/** One land: asleep, being put together (`slices`), or awake. */
+/** True if a shape can be sent to the graphics card again: one whose numbers were let go of once they were there can't be. */
+const canBeSentAgain = ({ attributes }) =>
+  Object.values(attributes).every(attribute => Boolean((attribute.data ?? attribute).array));
+
+/**
+ * Takes all that is drawn under `root` off the graphics card: its shapes, where their many copies stand, and the
+ * textures a mesh says are its own by `userData.textures`. A shape that something elsewhere is drawn with as well
+ * is sent again when that is next drawn. The materials stay, for their shaders: they are shared, or the
+ * same shaders are wanted for the land's next materials.
+ */
+function takeOffCard(root) {
+  root.traverse(object => {
+    if (!object.geometry || object.isSprite) return;
+    if (canBeSentAgain(object.geometry)) object.geometry.dispose();
+    if (object.isInstancedMesh) object.dispose();
+    object.userData.textures?.forEach(texture => texture.dispose());
+  });
+}
+
+/**
+ * One land: asleep, being put together (`slices`), or awake. Asleep, nothing of it is kept but its plan (see
+ * landsite.js) and its ground's grid (see farfields.js), so that whatever was left standing there still
+ * stands on the ground.
+ */
 class FarLand {
-  constructor(land, scene, built, { sending, forget }) {
+  constructor(land, scene, { built, left }, { sending, forget }) {
     this.land = land;
     this.scene = scene;
     this.built = built;
+    this.left = left;
     this.sending = sending;
     this.forget = forget;
     this.group = new THREE.Group();
     this.group.name = `far ${land.id}`;
-    this.ground = null;
-    this.parts = null;
-    this.slices = null;
-    this.awake = false;
+    this.lie();
   }
 
-  /** Puts the land together: all of it the first time, and only its ground after that, as the rest was kept. */
+  /** As it is before any of it is built, and once it is let go of. */
+  lie() {
+    this.awake = false;
+    this.slices = null;
+    /** Its ground, and what stands on it. */
+    this.ground = null;
+    this.parts = null;
+    /** The group all that stands on it is put into, and what of it the rest of the game was told of. */
+    this.root = null;
+    this.told = null;
+    /** The boulders laid in its ways (see placeBoulder in terrain.js). */
+    this.down = [];
+  }
+
+  /** Puts the land together. Its random numbers begin with the land's own each time, so it is the same land every time. */
   *build() {
     const { land } = this;
     const field = farField(land);
@@ -228,11 +271,11 @@ class FarLand {
     const grid = { ...field, heights: field.heights, normal: (ix, iz, out) => field.normal(ix, iz, out) };
     const ground = yield* groundSlices(colors, grid);
     yield 'ground';
-    if (!this.parts) this.parts = yield* this.fill();
     this.ground = ground;
+    this.parts = yield* this.fill();
     freeze(ground.group);
     this.group.add(ground.group);
-    // All of it goes to the graphics card before any of it is drawn, each time the camera comes back too.
+    // All of it goes to the graphics card before any of it is drawn.
     yield* this.sending(this.group);
     this.awake = true;
     this.slices = null;
@@ -241,6 +284,7 @@ class FarLand {
   *fill() {
     const { land } = this;
     const group = new THREE.Group();
+    this.root = group;
     // From down in the pass its walls hide most of the land beyond.
     const pass = PASSES.find(one => one.land === land).box;
     const hills = yield* outlookOver({
@@ -277,7 +321,7 @@ class FarLand {
     yield 'fence';
     const added = [];
     const places = [];
-    const kit = kitFor(land, group, scatter, added, places);
+    const kit = kitFor(land, group, scatter, { added, places, down: this.down });
     for (const span of SPANS) {
       if (span.laid === land.id) yield* kit.stand(`span-${span.id}`, (root, list) => spanSlices(span, root, list));
     }
@@ -293,12 +337,12 @@ class FarLand {
       part.updateMatrix();
       part.updateMatrixWorld(true);
     });
-    // What the car bumps into is there for good; it costs nothing until the car is next to it.
-    this.built(group, added, places);
+    this.told = { root: group, obstacles: added, places };
+    this.built(this.told);
     const holder = new THREE.Group();
     holder.add(group);
     this.group.add(holder);
-    return { scatter, places, holder, grass, hills };
+    return { scatter, places, grass, hills };
   }
 
   /** Builds for about `budget` milliseconds. */
@@ -314,21 +358,31 @@ class FarLand {
     runToEnd(this.slices ?? this.build());
   }
 
-  /** Lets go of everything the graphics card holds for it. What is needed to draw it again is kept, but for the ground, which is laid again. */
-  sleep() {
-    this.awake = false;
-    this.forget(this.group);
-    this.scene.remove(this.group);
-    this.group.remove(this.ground.group);
-    this.ground.drop();
-    this.ground = null;
-    this.parts.grass.drop();
-    this.parts.holder.traverse(object => {
-      if (!object.isMesh) return;
-      object.geometry.dispose();
-      if (object.isInstancedMesh) object.dispose();
-    });
+  /**
+   * Lets go of all there is of it, however far it has come: what is drawn, here and on the graphics card,
+   * what it keeps moving, and what the rest of the game was told of. Whatever holds on to any
+   * part of a land by itself must let go of it here, or it stays in memory for good.
+   */
+  drop() {
+    const { group, root, ground, parts, told, down } = this;
+    this.slices?.return();
+    this.forget(group);
+    this.scene.remove(group);
+    group.clear();
+    if (told) this.left(told);
+    takeUpBoulders(down);
+    if (root) {
+      forgetMeshKinds(root);
+      takeOffCard(root);
+    }
+    ground?.drop();
+    parts?.grass.drop();
+    this.lie();
+    this.dropped();
   }
+
+  /** Called once the land is let go of: the place to let go of what was fetched to build it with. */
+  dropped() {}
 
   /** Whether any of it can be in the picture from `eye`: past the border always, and before it only through its road's gap. */
   shows(eye) {
@@ -347,33 +401,43 @@ class FarLand {
 /** Where there is no graphics card, nothing is sent. */
 const NO_SENDER = { *sending() {}, forget() {} };
 
+/** Takes the things in `gone` out of `list`, a list that others hold on to, and keeps the order of the rest. */
+function takeOut(list, gone) {
+  if (!gone.length) return;
+  const going = new Set(gone);
+  let kept = 0;
+  for (const one of list) if (!going.has(one)) list[kept++] = one;
+  list.length = kept;
+}
+
 /**
- * The far lands of `scene`. `built(root, obstacles, land)` is told of what each adds the first time it is
- * built (see builtLater in game.js), and what the camera and the weather must know of is added to
- * `occluders`, `roofs` and `shelters` (see landmarks/index.js). `sender` sends what a
- * land is drawn with to the graphics card (see sending.js).
+ * The far lands of `scene`. `built(root, obstacles, land)` is told of what each adds whenever it is
+ * built (see builtLater in game.js) and `left(root, obstacles, land)` of the same when it is let go of. What the
+ * camera and the weather must know of is added to `occluders`, `roofs` and `shelters` (see
+ * landmarks/index.js), and taken out again. `sender` sends what a land is drawn with to the
+ * graphics card (see sending.js).
  */
 export function createFarLands(
   scene,
-  { built = () => {}, sender = NO_SENDER, occluders = [], roofs = [], shelters = [] } = {},
+  { built = () => {}, left = () => {}, sender = NO_SENDER, occluders = [], roofs = [], shelters = [] } = {},
 ) {
   const colliders = [];
-  const lands = FAR_LANDS.map(
-    land =>
-      new FarLand(
-        land,
-        scene,
-        (root, obstacles, places) => {
-          for (const { result } of places) {
-            occluders.push(...(result.occluders ?? []));
-            roofs.push(...(result.roofs ?? []));
-            shelters.push(...(result.shelters ?? []));
-          }
-          built(root, obstacles, land);
-        },
-        sender,
-      ),
-  );
+  const known = { occluders, roofs, shelters };
+  /** What the places of a land give of a `kind` of those. */
+  const given = (places, kind) => places.flatMap(({ result }) => result[kind] ?? []);
+  const lands = FAR_LANDS.map(land => {
+    const told = {
+      built({ root, obstacles, places }) {
+        for (const kind in known) known[kind].push(...given(places, kind));
+        built(root, obstacles, land);
+      },
+      left({ root, obstacles, places }) {
+        for (const kind in known) takeOut(known[kind], given(places, kind));
+        left(root, obstacles, land);
+      },
+    };
+    return new FarLand(land, scene, told, sender);
+  });
   const frustum = new THREE.Frustum();
   const view = new THREE.Matrix4();
   let fetched = false;
@@ -416,8 +480,11 @@ export function createFarLands(
     near(x, z, within = THERE) {
       for (const one of lands) if (!one.awake && farFrom(one.land, x, z) < within) one.finish();
     },
-    /** Every frame, after the camera has moved: `player` is the car, and `night` how dark it is, from 0 to 1. */
-    update(dt, camera, sun, { player = null, night = 0 } = {}) {
+    /**
+     * Every frame, after the camera has moved: `player` is the car if it is being driven, `car` where it is even if
+     * it isn't, and `night` how dark it is, from 0 to 1.
+     */
+    update(dt, camera, sun, { player = null, car = player, night = 0 } = {}) {
       const eye = camera.position;
       colliders.length = 0;
       if (lands.some(one => one.awake)) {
@@ -425,11 +492,11 @@ export function createFarLands(
         frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       }
       for (const one of lands) {
+        if (!one.awake && !one.slices) continue;
+        // Built for the car (see step) and drawn for the camera, which may be somewhere else for a while.
+        const far = Math.min(farFrom(one.land, eye.x, eye.z), car ? farFrom(one.land, car.x, car.z) : Infinity);
+        if (far > GONE) one.drop();
         if (!one.awake) continue;
-        if (farFrom(one.land, eye.x, eye.z) > GONE) {
-          one.sleep();
-          continue;
-        }
         const shows = one.shows(eye);
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;

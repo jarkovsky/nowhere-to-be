@@ -6,7 +6,7 @@ import { createRandom } from '../../core/math.js';
 import { PartsBuilder } from '../build.js';
 import { NORTHWOODS } from '../northwoods.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
-import { placeBoulder, terrainHeight } from '../terrain.js';
+import { terrainHeight } from '../terrain.js';
 import { logGeometry } from './forestkit.js';
 
 const wayOf = id => NORTHWOODS.ways.find(way => way.id === `northwoods-${id}`).path;
@@ -15,7 +15,7 @@ const wayOf = id => NORTHWOODS.ways.find(way => way.id === `northwoods-${id}`).p
 const CORDUROY = { from: [884, -2746], to: [934, -2763] };
 const APART = 0.48;
 
-export function* layCorduroy(group) {
+export function* layCorduroy(group, kit) {
   const loop = wayOf('loop');
   const [from, to] = [CORDUROY.from, CORDUROY.to].map(([x, z]) => loop.nearest(x, z).s).sort((a, b) => a - b);
   const random = createRandom(7979);
@@ -44,7 +44,7 @@ export function* layCorduroy(group) {
     const solid = geometry.clone();
     solid.deleteAttribute('color');
     solid.setIndex(Array.from({ length: solid.attributes.position.count }, (_, i) => i));
-    placeBoulder(solid, dummy.matrix.elements);
+    kit.placeBoulder(solid, dummy.matrix.elements);
     parts.parts.push(geometry.applyMatrix4(dummy.matrix));
     if (++k % 12 === 0) yield 'corduroy';
   }
@@ -52,7 +52,7 @@ export function* layCorduroy(group) {
 }
 
 /** Stones worn flat in the ground of a way: `count` between `from` and `to` metres along it, on and beside the wheels' lines. */
-function* sunkStones(items, shapes, path, from, to, count, random) {
+function* sunkStones(kit, items, shapes, path, from, to, count, random) {
   const dummy = new THREE.Object3D();
   for (let k = 0; k < count; k++) {
     const s = from + ((k + random() * 0.8) / count) * (to - from);
@@ -67,7 +67,7 @@ function* sunkStones(items, shapes, path, from, to, count, random) {
     dummy.scale.set(wide * 1.3, tall, wide);
     dummy.updateMatrix();
     items.push({ matrix: dummy.matrix.clone(), shape, color: new THREE.Color().setScalar(0.82 + random() * 0.25) });
-    placeBoulder(shapes[shape], dummy.matrix.elements);
+    kit.placeBoulder(shapes[shape], dummy.matrix.elements);
     if (k % 12 === 11) yield 'sunk stones';
   }
 }
@@ -79,9 +79,9 @@ export function* layStones(kit) {
   yield 'sunk stones';
   const items = [];
   const [ridge, rapids] = [wayOf('ridge'), wayOf('rapids')];
-  yield* sunkStones(items, shapes, ridge, 62, 150, 34, random);
-  yield* sunkStones(items, shapes, ridge, ridge.length - 150, ridge.length - 70, 26, random);
-  yield* sunkStones(items, shapes, rapids, 36, 110, 24, random);
+  yield* sunkStones(kit, items, shapes, ridge, 62, 150, 34, random);
+  yield* sunkStones(kit, items, shapes, ridge, ridge.length - 150, ridge.length - 70, 26, random);
+  yield* sunkStones(kit, items, shapes, rapids, 36, 110, 24, random);
   yield* kit.scatter.addSlices({ geometry: shapes, near: 90, shadows: false, material: rockMaterial, items });
   yield 'sunk stones';
 }

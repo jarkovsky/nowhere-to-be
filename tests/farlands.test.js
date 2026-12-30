@@ -177,7 +177,10 @@ test('a tap on each far land on the map puts the car on its road, just inside it
 test('a far land is built as the camera comes, let go of when it has gone, and there again when it is back', () => {
   const page = new THREE.Scene();
   let solid = 0;
-  const lands = createFarLands(page, { built: (_root, added) => (solid += added.length) });
+  const lands = createFarLands(page, {
+    built: (_root, added) => (solid += added.length),
+    left: (_root, added) => (solid -= added.length),
+  });
   const camera = new THREE.PerspectiveCamera();
   const sun = new THREE.DirectionalLight();
   const look = (x, z) => {
@@ -205,14 +208,15 @@ test('a far land is built as the camera comes, let go of when it has gone, and t
       drawn++;
       object.geometry.addEventListener('dispose', () => disposed++);
     });
-    const { x, z } = land.road.at(0);
-    look(x - (mouth.x - x) * 3, z - (mouth.z - z) * 3);
+    look(0, 0);
     assert.ok(farFrom(land, camera.position.x, camera.position.z) > GONE);
     assert.equal(lands.getState()[land.id], 'asleep');
     assert.ok(drawn > 5 && disposed >= drawn, `${disposed} of ${drawn} let go of`);
+    assert.equal(group.children.length, 0);
+    assert.equal(solid, 0, 'nothing solid is left of it');
     assert.equal(look(land.x, land.z)[land.id], 'awake');
     assert.ok(page.children.includes(group));
-    assert.equal(solid, count, 'what is solid is only added once');
+    assert.equal(solid, count, 'and all of it is there again');
     look(0, 0);
   }
 });

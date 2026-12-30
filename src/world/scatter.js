@@ -189,12 +189,12 @@ const CHANGING_VERTEX = /* glsl */ `
   #endif
 `;
 
-/** The shapes bothShapes has made, by the nearer of the two and then by the further one. */
+/** The shapes bothShapes has made, by the nearer of the two and then by the further one. Each is forgotten with either of them. */
 const pairs = new WeakMap();
 
 /** Two shapes in one, for what is changing from `geometry` to `next`: each corner knows its `face` (see changing). Made a slice at a time. */
 function* bothShapes(geometry, next) {
-  if (!pairs.has(geometry)) pairs.set(geometry, new Map());
+  if (!pairs.has(geometry)) pairs.set(geometry, new WeakMap());
   const made = pairs.get(geometry);
   if (made.has(next)) return made.get(next);
   const both = [geometry, next].map(shape => (shape.index ? shape.toNonIndexed() : shape));
