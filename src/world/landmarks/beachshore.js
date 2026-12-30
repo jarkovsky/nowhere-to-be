@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { runToEnd } from '../../core/slices.js';
 import { BEACH, TRACKS } from '../layout.js';
 import { PartsBuilder } from '../build.js';
-import { gravelRoadSlices, ribbonGeometry, ribbonMesh, trackGeometries } from '../scenery.js';
+import { gravelRoadSlices, ribbonGeometry, ribbonMesh, trackSlices } from '../scenery.js';
 import { createPath } from '../path.js';
 import { createSurf } from '../surf.js';
 import { terrainHeight } from '../terrain.js';
@@ -26,7 +26,7 @@ export function* beachShoreSlices(group, obstacles) {
     strips.push(roundOf(across, radius));
   }
   yield 'road';
-  strips.push(...TRACKS.filter(track => track.laid === 'beach').flatMap(trackGeometries));
+  for (const track of TRACKS) if (track.laid === 'beach') strips.push(...(yield* trackSlices(track)));
   group.add(ribbonMesh(mergeGeometries(strips)));
   yield 'tracks';
   // Round the place to leave a car, low posts of driftwood, set in from the pines.

@@ -10,13 +10,20 @@ import { clamp, createRandom, lerp, smoothstep } from '../../core/math.js';
 import { prism } from '../build.js';
 import { terrainHeight } from '../terrain.js';
 import { SWAMP, WATER } from '../swamp.js';
-import { addModel, createTroupe } from './rainforest-troupe.js';
+import { addModel, modelReady, createTroupe } from './rainforest-troupe.js';
 import { keepOpen, overWater } from './swampplants.js';
 import { driftLog } from './swamptimber.js';
 import { imageOf } from './swampwater.js';
 
 /** Turned this way, a model faces along +X, its right side to +Z. */
 const ALONG_X = { turn: -Math.PI / 2 };
+
+/** What `build(group, obstacles)` makes of the model `name`, whose shapes are got ready first, a slice at a time. */
+const of = (name, build) =>
+  function* (group, obstacles) {
+    yield* modelReady(name, ALONG_X);
+    return build(group, obstacles);
+  };
 /** The yaw that then faces it along (dx, dz). */
 const facing = (dx, dz) => Math.atan2(-dz, dx);
 const gapTo = (player, { x, z }) => (player ? Math.hypot(player.x - x, player.z - z) : Infinity);
@@ -680,12 +687,14 @@ export function* pelicanSlices(kit, posts) {
   if (posts.length >= 4)
     yield* kit.stand(
       'swamp-pelicans',
-      group => addFlock(group, { kind: 'pelican', roosts, shy: 13, mirrored: false }),
+      of('pelican', group => addFlock(group, { kind: 'pelican', roosts, shy: 13, mirrored: false })),
       { sight: 200, roams: 20 },
     );
   yield* kit.stand(
     'swamp-pelican',
-    group => addCircling(group, { kind: 'pelican', x: 916, z: 2560, rx: 78, rz: 104, high: 4.5, lap: 62 }),
+    of('pelican', group =>
+      addCircling(group, { kind: 'pelican', x: 916, z: 2560, rx: 78, rz: 104, high: 4.5, lap: 62 }),
+    ),
     {
       sight: 380,
       roams: 110,
@@ -701,13 +710,21 @@ export function* wildSlices(kit) {
     if (!bank) continue;
     keepOpen(bank.x, bank.z, 9);
     keepOpen(bank.x + bank.dx * 6, bank.z + bank.dz * 6, 9);
-    yield* kit.stand(`swamp-gator-${k}`, group => addGator(group, bank), { sight: 150, roams: 30 });
+    yield* kit.stand(
+      `swamp-gator-${k}`,
+      of('alligator', group => addGator(group, bank)),
+      { sight: 150, roams: 30 },
+    );
   }
   for (const { name, kind, count, at, then } of WADERS) {
     const roosts = [shallows(...at, count), shallows(...then, count)];
     if (roosts.some(roost => roost.length < count)) continue;
     for (const roost of roosts) for (const { x, z } of roost) keepOpen(x, z, 7.5);
-    yield* kit.stand(`swamp-${name}`, group => addFlock(group, { kind, roosts }), { sight: 180, roams: 60 });
+    yield* kit.stand(
+      `swamp-${name}`,
+      of(kind, group => addFlock(group, { kind, roosts })),
+      { sight: 180, roams: 60 },
+    );
   }
   const log = spotNear(
     652,
@@ -717,9 +734,13 @@ export function* wildSlices(kit) {
   );
   if (log) {
     keepOpen(log.x, log.z, 12);
-    yield* kit.stand('swamp-turtles', (group, obstacles) => addTurtles(group, { ...log, yaw: 0.35, obstacles }), {
-      sight: 150,
-    });
+    yield* kit.stand(
+      'swamp-turtles',
+      of('slider', (group, obstacles) => addTurtles(group, { ...log, yaw: 0.35, obstacles })),
+      {
+        sight: 150,
+      },
+    );
   }
   const pool = spotNear(790, 2778, (x, z) => {
     for (let k = 0; k < 10; k++) {
@@ -730,15 +751,25 @@ export function* wildSlices(kit) {
   });
   if (pool) {
     keepOpen(pool.x, pool.z, 12);
-    yield* kit.stand('swamp-otter', group => addOtter(group, { ...pool, radius: 5 }), { sight: 130, roams: 7 });
+    yield* kit.stand(
+      'swamp-otter',
+      of('otter', group => addOtter(group, { ...pool, radius: 5 })),
+      { sight: 130, roams: 7 },
+    );
   }
   // The grass is short where the panther walks, and on the side towards the causeway.
   for (let t = 0; t <= 1; t += 0.1)
     keepOpen(lerp(PANTHER.from.x, PANTHER.to.x, t) - 3, lerp(PANTHER.from.z, PANTHER.to.z, t) + 4, 13);
-  yield* kit.stand('swamp-panther', group => addPanther(group), { sight: 260, roams: 90 });
+  yield* kit.stand(
+    'swamp-panther',
+    of('panther', group => addPanther(group)),
+    { sight: 260, roams: 90 },
+  );
   yield* kit.stand(
     'swamp-kite',
-    group => addCircling(group, { kind: 'kite', x: 860, z: 2480, rx: 95, rz: 70, high: 38, lap: 75, soars: true }),
+    of('kite', group =>
+      addCircling(group, { kind: 'kite', x: 860, z: 2480, rx: 95, rz: 70, high: 38, lap: 75, soars: true }),
+    ),
     {
       sight: 420,
       roams: 110,

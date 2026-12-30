@@ -197,6 +197,7 @@ export function* snowWallSlices(group, obstacles) {
   const tone = new THREE.Color();
   for (const run of snowWalls.runs) {
     const { side } = run;
+    yield 'walls';
     const points = roundBends(road, run.points);
     const rings = points.map(({ x, z, s, height }) => {
       const p = road.at(s);
@@ -231,6 +232,7 @@ export function* snowWallSlices(group, obstacles) {
       if (i < facing.length) blend.add(facing[i][k]);
       return blend.normalize().toArray();
     };
+    yield 'walls';
     // Wound so that every face looks out of the wall: the cross-section is mirrored on the road's
     // right, so the faces' corners go round the other way there.
     for (let i = 0; i + 1 < rings.length; i++) {
@@ -265,6 +267,7 @@ export function* snowWallSlices(group, obstacles) {
   }
   yield 'walls';
   const walls = faces.mesh(snowBankMaterial);
+  yield 'walls';
   // Which way the faces look before they are tipped to the sky, for the sun (see SUN_ON_FACES).
   walls.geometry.setAttribute('wallNormal', walls.geometry.attributes.normal.clone());
   yield 'walls';
@@ -369,6 +372,7 @@ export function* iceSlices(group, obstacles = []) {
       if (k === 0) faces.triangle(a, d, c, paint);
       else faces.quad(a, b, c, d, paint);
     }
+    yield 'walls';
   }
   yield 'lake';
   const sheet = faces.mesh(ICE);
@@ -455,6 +459,7 @@ export function* iceSlices(group, obstacles = []) {
       const u = k / ACROSS;
       const across = wander + (u - 0.5) * 2 * half;
       const [x, z] = [icefall.x + ux * back + rx * across, icefall.z + uz * back + rz * across];
+      yield 'icefall';
       const lift = 0.5 + Math.sin(u * Math.PI) * (0.5 + 0.6 * (1 - t));
       row.push([x - ux * lift * 0.6, terrainHeight(x, z) + lift, z - uz * lift * 0.6, u, back]);
     }
@@ -473,6 +478,7 @@ export function* iceSlices(group, obstacles = []) {
   for (let i = 0; i < ROWS; i++) {
     for (let k = 0; k < ACROSS; k++) {
       ribbon.quad(rows[i][k + 1], rows[i][k], rows[i + 1][k + 1], rows[i + 1][k], paintFall);
+      yield 'icefall';
       ribbon.quad(rows[i][k + 1], rows[i + 1][k + 1], rows[i][k], rows[i + 1][k], paintFall);
     }
   }

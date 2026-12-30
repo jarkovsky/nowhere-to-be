@@ -18,9 +18,9 @@ import {
   chance,
   layBeams,
   layCourses,
-  layDeck,
+  layDeckSlices,
   layPillar,
-  layRail,
+  layRailSlices,
   layWall,
   nearAndFar,
   pick,
@@ -134,7 +134,7 @@ function* causeway(span, work) {
   const { at, length, way } = frameOf(span);
   const half = span.width / 2;
   const seed = Math.round(length);
-  layDeck(work, way, { overhang: 0.2, wide: 0.62, seed });
+  yield* layDeckSlices(work, way, { overhang: 0.2, wide: 0.62, seed });
   yield 'planks';
   const beams = work.near ? [-(half - 0.7), 0, half - 0.7] : [-(half - 0.7), half - 0.7];
   layBeams(work, way, beams, { wide: 0.34, high: 0.36, step: 5.5 });
@@ -165,6 +165,7 @@ function* causeway(span, work) {
         foot: footing(p),
       });
       if (!whole) continue;
+      yield 'beams';
       // A turn of old rope round it.
       work.log([way.point(s1, line, 0.6), way.point(s1, line, 0.74)], {
         radius: 0.21,
@@ -197,6 +198,7 @@ function* causeway(span, work) {
         (work.near ? [a, (a + b) / 2, b] : [a, b]).map(t => way.point(t, edge, KERB / 2 - 0.03)),
         { radius: n => (KERB / 2) * (thick - n * 0.03), sides: 7, color: pick(BARK, k, side, 3), seed: k + side },
       );
+      yield 'bents';
       for (const t of [a + 0.7, b - 0.7]) work.bolt(way.point(t, edge, KERB - 0.045), [0, 1, 0], 0.05);
     }
   }
@@ -251,12 +253,14 @@ function* trestle(span, work) {
   const { way } = frameOf(span);
   const half = span.width / 2;
   const seed = Math.round(way.length);
-  layDeck(work, way, { seed });
+  yield* layDeckSlices(work, way, { seed });
   yield 'planks';
   layBeams(work, way, [-(half - 0.8), 0, half - 0.8], { wide: 0.36, high: 0.44 });
+  yield 'planks';
   layBeams(work, way, [-half + 0.12, half - 0.12], { wide: 0.18, high: 0.32 });
   yield 'beams';
   const bents = bentsOf(span);
+  yield 'beams';
   for (const [i, { s, posts, from, to, tall }] of bents.entries()) {
     const flat = way.flat(s);
     for (const { side, top, foot, bed } of posts) {
@@ -322,7 +326,7 @@ function* trestle(span, work) {
     });
   };
   for (const side of [-1, 1]) {
-    layRail(work, way, side, { spacing: 2.6, strutted, seed });
+    yield* layRailSlices(work, way, side, { spacing: 2.6, strutted, seed });
     yield 'rails';
   }
   // The rails splay out at each end, to a last post on the bank, which over a ravine goes down to
@@ -389,6 +393,7 @@ function* arch(span, work, parts) {
     const reach = Math.hypot(to.x - from.x, to.z - from.z);
     const line = u => [0, 1, 2].map(k => lerp([from.x, from.y, from.z][k], [to.x, to.y, to.z][k], u / reach));
     layWall(work, line, [0.35, reach - 0.2], { wall, parapet: 1.07, long: 0.9, seed: n + 31 });
+    yield 'planks';
     const along = [(to.x - from.x) / reach, 0, (to.z - from.z) / reach];
     const soil = terrainHeight(to.x, to.z);
     layPillar(work, [to.x, to.z], Math.min(soil, to.y) - 0.5, to.y + 1.12, {
@@ -486,7 +491,7 @@ function* covered(span, work) {
   const half = span.width / 2;
   const { clear: CLEAR, pitch: PITCH, overhang } = COVERED;
   const { near } = work;
-  layDeck(work, way, { overhang: 0.18, seed: 3 });
+  yield* layDeckSlices(work, way, { overhang: 0.18, seed: 3 });
   yield 'planks';
   layBeams(work, way, [-(half - 0.8), 0, half - 0.8], { wide: 0.38, high: 0.44, step: 1.5 });
   yield 'beams';
@@ -581,6 +586,7 @@ function* covered(span, work) {
       });
       beam([side * (half + overhang - 0.03), eave - 0.03], [0, eave + PITCH - 0.03], 0.13, 0.2, side + 3);
       if (near) beam([side * line, CLEAR - 0.62], [side * (line - 0.82), CLEAR + 0.12], 0.12, 0.16, side + 6);
+      yield 'ends';
       work.bolt(
         way.point(s, side * (line - 0.13), CLEAR + 0.2),
         way.right(s).map(v => -v * side),
@@ -696,6 +702,7 @@ function* covered(span, work) {
     const deep = (slope + 0.1) / courses;
     for (let n = 0; n < courses; n++) {
       const [top, foot] = [n * deep, (n + 1) * deep + (near ? 0.05 : 0)];
+      yield 'truss';
       for (let u = -ends, k = 0; u < ends - 0.05; k++) {
         const more = near ? 0.5 + 0.55 * chance(k, n, side) : 2 * ends;
         const next = ends - u - more < 0.3 ? ends : u + more;
@@ -805,6 +812,7 @@ function* covered(span, work) {
   ];
   const lid = (u, v, w) => roof(u, v, w);
   work.stone(lid, hip, top + 1.05, top + 1.4, { cut: 0.42, color: SHINGLES[1] });
+  yield 'gables';
   work.stone(
     lid,
     hip.map(([u, v]) => [u * 0.5, v * 0.5]),
@@ -841,13 +849,14 @@ export function* spanSlices(span, group, obstacles) {
   for (const near of [true, false]) {
     const [parts, work] = [new PartsBuilder(), new Bridgework(near)];
     yield* build(span, work, parts);
+    yield 'planks';
     parts.add(work.geometry());
     yield 'shape';
     made.push(parts);
   }
   solid(span, obstacles);
   const middle = frameOf(span).at(span.deck.length / 2);
-  const drawn = nearAndFar(...made, middle, span.deck.length / 2 + FAR);
+  const drawn = yield* nearAndFar(...made, middle, span.deck.length / 2 + FAR);
   group.add(drawn);
   // The camera keeps out of the roofed bridge's roof, and under it.
   if (span.style !== 'covered') return { occluders: [], roofs: [] };

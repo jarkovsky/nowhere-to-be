@@ -161,10 +161,10 @@ function kitchen(parts) {
   put(0.45, 0.25, 0.4, '#8a6a49', 0.2, 0.13, -0.55);
 }
 
-function fire(parts) {
+function* fire(parts) {
   const { x, z } = camp.fire;
   // A ring of stones, four log seats round it, and the charred ends of the fire's own logs.
-  addFireRing(parts, x, z, { radius: 0.95, size: 0.52, logs: 1.3 });
+  yield* addFireRing(parts, x, z, { radius: 0.95, size: 0.52, logs: 1.3 });
   for (const seat of seats()) addLogSeat(parts, seat.x, seat.z, seat.angle + Math.PI / 2, 1.5, 0.29);
 }
 
@@ -514,12 +514,13 @@ export function* rockCampSlices(group, obstacles) {
     // The walls and the ends are of a paler canvas than the roof.
     const pale = new THREE.Color(tent.color).lerp(new THREE.Color('#ead9b4'), 0.5);
     const colors = [tent.color, new THREE.Color(tent.color).multiplyScalar(0.92).getStyle(), pale.getStyle()];
-    addTent(parts, tent.x, tent.z, tent.rotation, colors);
+    yield 'signpost';
+    yield* addTent(parts, tent.x, tent.z, tent.rotation, colors);
   }
   yield 'tents';
   kitchen(parts);
   yield 'kitchen';
-  fire(parts);
+  yield* fire(parts);
   yield 'fire';
   pump(parts);
   yield 'pump';

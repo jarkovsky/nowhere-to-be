@@ -5,6 +5,7 @@
 // post, high over the water, which drifts about slowly. Between the huts and the jetty a stretch of
 // sand from the track to the water is left open to drive down.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { PartsBuilder, gableRoof } from '../build.js';
 import { ROCKCAMP, ROCKTOWN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
@@ -191,14 +192,21 @@ function pulledUp(parts, obstacles) {
   obstacles.push({ x: px, z: pz, radius: beach.kitePost.radius });
 }
 
-export function buildRockBeach(group, obstacles) {
+export const buildRockBeach = (group, obstacles) => runToEnd(rockBeachSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* rockBeachSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: BEVEL });
   jetty(parts, obstacles);
+  yield 'rockbeach';
   huts(parts, obstacles);
+  yield 'rockbeach';
   chair(parts, obstacles);
   shade(parts, obstacles);
   castle(parts, obstacles);
+  yield 'rockbeach';
   pulledUp(parts, obstacles);
+  yield 'rockbeach';
   group.add(parts.mesh());
 
   // --- The things that move: the boat at the jetty, the kite and its string. -------------------------

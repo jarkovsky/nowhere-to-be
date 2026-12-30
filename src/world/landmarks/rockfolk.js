@@ -3,6 +3,7 @@
 // climber gains a metre and rests. And a rope bridge of planks between two tower tops high over the
 // street. The people are blocky, as the game's are, with bevelled edges.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { smoothstep } from '../../core/math.js';
 import { ROCKTOWN } from '../layout.js';
 import { LANES, ROCK_PIECES, STREET, TOWER_HEIGHT, TOWER_RADIUS } from '../rockplan.js';
@@ -37,7 +38,10 @@ function figure({ jacket, helmet, trousers = '#38465a', pose = 'stand' }) {
   return parts.mesh();
 }
 
-export function buildRockFolk(group) {
+export const buildRockFolk = group => runToEnd(rockFolkSlices(group));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* rockFolkSlices(group) {
   const towers = ROCK_PIECES.filter(piece => piece.district === 'town' && piece.kind === 'tower');
   const nearStreet = piece => LOOP.nearest(piece.x, piece.z);
 
@@ -80,6 +84,7 @@ export function buildRockFolk(group) {
       group.add(mesh);
       climbers.push({ mesh, base: base.y, rise, phase });
     };
+    yield 'rockfolk';
     climber('#d2492f', '#f0c030', 0.84, 'climb', 1, 0);
     climber('#2f6fb0', '#e8e4d8', 0.46, 'climb', 1, 7);
     const holder = figure({ jacket: '#3f8f5a', helmet: '#d2492f', pose: 'hold' });
@@ -108,6 +113,7 @@ export function buildRockFolk(group) {
       const score = Math.min(ta, tb) - Math.abs(ta - tb) * 2 - apart * 0.3;
       if (!best || score > best.score) best = { a, b, score };
     }
+    yield 'rockfolk';
   }
   if (best) {
     const { a, b } = best;
@@ -139,6 +145,7 @@ export function buildRockFolk(group) {
         for (let k = 0; k < 14; k++) timber.beam(line(k / 14, lift), line((k + 1) / 14, lift), 0.045, ROPE);
       }
       for (const t of [0, 0.25, 0.5, 0.75, 1]) timber.beam(line(t, 0), line(t, 1), 0.04, ROPE);
+      yield 'rockfolk';
     }
     for (const at of [start, end]) timber.box(1.9, 0.4, 0.56, TIMBER, { x: at.x, y: y + 0.02, z: at.z, ry: yaw });
     group.add(timber.mesh());

@@ -104,7 +104,7 @@ export function halfHipRoof(width, depth, eave, ridge, overhang = 0.5, hip = 0.9
  * Broadleaved trees that stand by themselves in a place rather than in a wood, each { x, y, z } with
  * its `height` to the top of the crown and the colour of its `leaves`, added to `group` as one mesh.
  */
-export function plantTrees(group, trees) {
+export function* plantTrees(group, trees) {
   const geometry = broadleafGeometry();
   geometry.computeBoundingBox();
   const mesh = new THREE.InstancedMesh(geometry, foliageMaterial('boughs'), trees.length);

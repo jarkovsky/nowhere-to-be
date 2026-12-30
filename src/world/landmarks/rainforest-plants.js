@@ -7,6 +7,7 @@
 // little in the wind and no more (see foliageMaterial).
 import * as THREE from 'three';
 import { createRandom, lerp, smoothstep } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { foliageMaterial } from '../detail.js';
 import { Shape, addCrown } from '../trees.js';
 
@@ -72,7 +73,12 @@ export class Growth extends Shape {
    * under a lobe they go, -1 being all the way. A share of them, `flowers`, are the flowers of a tree in
    * blossom: then it is they that take the tree's tint, and the leaves are painted `green`.
    */
-  leaves(random, lobes, middle, { count, size, skirt = -0.9, loose = 1.2, flowers = 0, green = null }) {
+  leaves(...given) {
+    return runToEnd(this.leavesSlices(...given));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *leavesSlices(random, lobes, middle, { count, size, skirt = -0.9, loose = 1.2, flowers = 0, green = null }) {
     const total = lobes.reduce((sum, { r }) => sum + r ** 1.6, 0);
     const [low, high] = heights(lobes);
     const [out, across, along, facing] = [0, 0, 0, 0].map(() => new THREE.Vector3());
@@ -80,6 +86,7 @@ export class Growth extends Shape {
       const { r, tall = 1 } = lobe;
       const n = Math.max(3, Math.round((count * r ** 1.6) / total));
       const turned = random() * 6.3;
+      yield 'leaves';
       for (let k = 0; k < n; k++) {
         // Evenly over the lobe, in a spiral from its top to its skirt.
         const up = 1 - ((k + random() * 0.9) / n) * (1 - skirt);
@@ -128,6 +135,7 @@ export class Growth extends Shape {
         this.triangle(made[0], made[1], made[2]);
         if (green && !bloom) for (const i of made) this.loose.add(i);
       }
+      yield 'leaves';
     }
     return this;
   }

@@ -119,15 +119,19 @@ export function comingIntoView(frustum, sphere, distance) {
   return frustum.intersectsSphere(wide) && !lostInHaze(sphere);
 }
 
+/** The same of one mesh, `sphere` about it (and its `top`, if that is known), that will be drawn once the camera has gone `room` metres further. */
+export const aboutToShow = (frustum, sphere, room) =>
+  frustum.intersectsSphere(sphere) && !lostInHaze(sphere, room) && !tooSmall(sphere) && !lostBehindHills(sphere);
+
 const sphere = new THREE.Sphere();
 
 /** Nearer than this, what the hills hide is still drawn: its shadow may fall into view. */
 const SHADOWS = 150;
 
 /** True if the hills hide all of what lies in `sphere` (see hills.js), and its shadow can't be seen either. */
-function lostBehindHills({ center, radius }) {
+function lostBehindHills({ center, radius, top = center.y + radius }) {
   if (Math.hypot(center.x - haze.eye.x, center.z - haze.eye.z) - radius < SHADOWS) return false;
-  return behindHills(center.x - radius, center.z - radius, center.x + radius, center.z + radius, center.y + radius);
+  return behindHills(center.x - radius, center.z - radius, center.x + radius, center.z + radius, top);
 }
 
 /**

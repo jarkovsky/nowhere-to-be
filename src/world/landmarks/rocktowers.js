@@ -92,6 +92,7 @@ export function rockDistrictSlices(district) {
         colors[at3 + 1] = color[i + 1] * piece.tone;
         colors[at3 + 2] = color[i + 2] * piece.tone;
       }
+      yield 'rock';
       offset += from.length;
       obstacles.push({ ...piece.solid });
       since += from.length;

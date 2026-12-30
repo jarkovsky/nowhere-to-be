@@ -133,7 +133,7 @@ function* rockSlices(kit, pass) {
         yield 'pass';
       }
     }
-    layScree(wall, feet, createRandom(8209 + k), parts);
+    yield* layScree(wall, feet, createRandom(8209 + k), parts);
     if (!parts.length) continue;
     yield* kit.stand(
       `pass-rock-${k}`,
@@ -316,7 +316,8 @@ function* plantSlopes(kit, pass, ledges) {
   const boughs = foliageMaterial('boughs');
   const far = coniferGeometry('spruce', 'far');
   const farLeafy = looks.tree('far');
-  kit.scatter.add({
+  yield 'pass';
+  yield* kit.scatter.addSlices({
     geometry: coniferGeometry('spruce'),
     far,
     shadow: shadowCaster(far, 3, 0.34),
@@ -325,7 +326,7 @@ function* plantSlopes(kit, pass, ledges) {
     material: boughs,
     items: conifers,
   });
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     geometry: looks.tree('near'),
     far: farLeafy,
     shadow: shadowCaster(farLeafy, 4, 0.28),
@@ -335,7 +336,7 @@ function* plantSlopes(kit, pass, ledges) {
     material: boughs,
     items: leafy,
   });
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     geometry: bushGeometry(),
     far: farThicket(),
     near: 70,

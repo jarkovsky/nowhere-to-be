@@ -6,6 +6,7 @@
 // boardwalk out over the bog; the orange-topped posts along the hard trail, and a big spruce
 // fallen beside it that the trail goes round.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom, smoothstep } from '../../core/math.js';
 import { FOREST, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
@@ -843,7 +844,10 @@ function homes(parts, group, obstacles) {
 }
 
 /** Builds the forest's sites into `group`, pushing what is solid to `obstacles`. */
-export function buildForestSites(group, obstacles) {
+export const buildForestSites = (group, obstacles) => runToEnd(forestSitesSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* forestSitesSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   const lodgeUpdate = lodge(group, obstacles);
   tower(parts, obstacles);

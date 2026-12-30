@@ -3,6 +3,7 @@
 // against the fence, its windows lit then; a bench looking out over the whole length of the sand; and
 // the rail fence along the top of the cliffs.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { smoothstep } from '../../core/math.js';
 import { BEACH } from '../layout.js';
 import { PartsBuilder } from '../build.js';
@@ -307,13 +308,18 @@ function brow(parts, spot) {
   }
 }
 
-export function buildBeachLight(group, obstacles) {
+export const buildBeachLight = (group, obstacles) => runToEnd(beachLightSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* beachLightSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   const lit = new PartsBuilder();
   const { lighthouse } = BEACH.finds;
   const lampY = tower(parts, lit, lighthouse, terrainHeight(lighthouse.x, lighthouse.z));
+  yield 'beachlight';
   obstacles.push({ x: lighthouse.x, z: lighthouse.z, radius: 3.4 });
   cottage(parts, obstacles);
+  yield 'beachlight';
   // The bench, on the brow above the sand, facing down the length of it.
   {
     const spot = { x: 1383, z: 907, rotation: 0.25 };

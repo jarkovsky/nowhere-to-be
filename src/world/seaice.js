@@ -7,6 +7,7 @@
 // is worked out from where the hull is, whichever way the ship is turned (see stepPlate), and only the
 // plates near it are moved.
 import * as THREE from 'three';
+import { runToEnd } from '../core/slices.js';
 import { clamp, createRandom, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import { ICE_HULL } from '../core/ferry.js';
 import { REACH, hullAt } from './icebreaker.js';
@@ -93,13 +94,17 @@ function* scatterPlates(random) {
       const p = lane.at(random() * (lane.length + 60) - 30);
       const side = (random() < 0.5 ? -1 : 1) * lerp(from, to, random());
       put(p.x - p.dz * side, p.z + p.dx * side);
+      if (k % 1500 === 1499) yield 'plates';
     }
     from = to;
     yield 'plates';
   }
   for (const size of [18, 28]) {
     const tries = Math.round(((FIELD.x1 - FIELD.x0) * (FIELD.z1 - FIELD.z0) * 14) / (size * size));
-    for (let k = 0; k < tries; k++) put(lerp(FIELD.x0, FIELD.x1, random()), lerp(FIELD.z0, FIELD.z1, random()));
+    for (let k = 0; k < tries; k++) {
+      put(lerp(FIELD.x0, FIELD.x1, random()), lerp(FIELD.z0, FIELD.z1, random()));
+      if (k % 1500 === 1499) yield 'plates';
+    }
     yield 'plates';
   }
   return {
@@ -172,7 +177,7 @@ export function* plateSlices(seed = 7400) {
   for (const seedPoint of seeds) {
     const { x, z, size } = seedPoint;
     const [luck, tone, turn] = [random(), random(), random()];
-    if (++count % 260 === 0) yield 'plates';
+    if (++count % 80 === 0) yield 'plates';
     const off = offLane(x, z);
     if (!frozen(x, z, off, luck) || offIce(x, z) < 1) continue;
     const ground = terrainHeight(x, z);
@@ -182,6 +187,7 @@ export function* plateSlices(seed = 7400) {
     if (ground > level - 0.2 && !outline.some(([px, pz]) => terrainHeight(x + px, z + pz) < level - 0.2)) continue;
     plates.push({ x, z, size, off, outline, tone, luck: turn, live: off < LIVE });
   }
+  yield 'plates';
   return plates;
 }
 
@@ -480,7 +486,7 @@ function plateMesh(plates) {
 }
 
 /** Blocks of ice piled up in ridges along the seams between the big plates, away from the ship's way. */
-function ridgeMeshes(plates, random) {
+function* ridgeMeshes(plates, random) {
   const geometry = bevelledBox(1, 1, 1, 0.12);
   const areas = [[], [], [], []];
   for (const plate of plates) {
@@ -506,6 +512,7 @@ function ridgeMeshes(plates, random) {
         });
       }
     });
+    yield 'plates';
   }
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -528,7 +535,10 @@ function ridgeMeshes(plates, random) {
 }
 
 /** The ice beyond the plates, out to the haze: a plain sheet, white and blue in broad streaks. */
-export function buildFarIce(group) {
+export const buildFarIce = group => runToEnd(farIceSlices(group));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* farIceSlices(group) {
   const steps = [0, 30, 70, 120, 190, 280, 390, 520, 680, 880, 1100, 1350];
   const zs = [-470, -500, -540, -600, -680, -780, -900, -1040, -1180, -1320, -1460, -1600, -1780, -2000, -2300, -2700];
   const positions = [];
@@ -541,6 +551,7 @@ export function buildFarIce(group) {
     for (const step of steps) {
       const x = west(z) + step;
       const ragged = j < 2 ? 34 * (valueNoise(x / 60, j, 7405) - 0.5) - step * 0.06 : 0;
+      yield 'plates';
       positions.push(x, TOP - 0.12, z + ragged);
       const streak = smoothstep(fractalNoise(x / 260, z / 150, 3, 7406), 0.42, 0.66);
       color.copy(ICE.snow).lerp(ICE.bare, streak * 0.7);
@@ -600,7 +611,7 @@ export function* seaIceSlices(group) {
     group.add(plateMesh(list).mesh);
     yield 'plates';
   }
-  group.add(...ridgeMeshes(plates, random));
+  group.add(...(yield* ridgeMeshes(plates, random)));
   yield 'ridges';
 
   let time = 0;

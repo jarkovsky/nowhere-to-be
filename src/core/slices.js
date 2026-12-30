@@ -21,3 +21,13 @@ export async function runInSlices(slices, between) {
   }
   return step.value;
 }
+
+/** The ones of `list` that `keeps(item)` is true for, looked at a few hundred at a time. */
+export function* keeping(list, keeps) {
+  const kept = [];
+  for (let i = 0; i < list.length; i++) {
+    if (i % 400 === 399) yield 'keeping';
+    if (keeps(list[i])) kept.push(list[i]);
+  }
+  return kept;
+}

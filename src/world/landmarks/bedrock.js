@@ -281,7 +281,7 @@ const brokenStones = () =>
  * merged with the wall they lie under. None is nearer the way than the wall may be. `loose` of the wall is how
  * large they get and `strewn` how far out they lie, both 1 beside the roads to the far lands.
  */
-export function layScree(wall, feet, random, parts) {
+export function* layScree(wall, feet, random, parts) {
   const dummy = new THREE.Object3D();
   const { road, rock, near, loose = 1, strewn = 1, level = false } = wall;
   const tone = new THREE.Color();

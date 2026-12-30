@@ -54,7 +54,7 @@ import {
   glazed,
   paneLight,
 } from './newtownwalls.js';
-import { parkedCars } from './parkedcars.js';
+import { parkedCarsSlices } from './parkedcars.js';
 import { addBush } from './porthouses.js';
 
 /** Grey concrete tiles. */
@@ -261,7 +261,7 @@ function hedge(faces, from, to, line, { high = 0.9, thick = 0.3, turned = false 
 }
 
 /** A family house on its plot, in one of six styles, with its garden. */
-function house(plot, parts, random, chimneys, people) {
+function* house(plot, parts, random, chimneys, people) {
   const kit = plotKit(plot, parts);
   const { box } = kit;
   const faces = new Faces();
@@ -322,6 +322,7 @@ function house(plot, parts, random, chimneys, people) {
   const gabled = style === 2 || style === 5;
   const ridge = top + (style === 2 ? 4.2 : 3.4);
   let roof = null;
+  yield 'houses';
   if (style === 1) {
     // A bungalow on an L, under a hipped roof of tiles, its living room under a flat one.
     addWalls(faces, { ...walls, base: 0.02, top, color: wall, openings, eaves: true });
@@ -341,6 +342,7 @@ function house(plot, parts, random, chimneys, people) {
     // A steep gable along the street, grey or orange, with the attic lived in.
     for (const end of ['left', 'right']) openings[end].push(pane(0, top + 0.75, 1.5, 1.4, { bars: [0.5] }));
     addWalls(faces, { ...walls, base: 0.02, top, color: wall, openings, ridge, along: 'x', eaves: true });
+    yield 'houses';
     roof = addTiledRoof(faces, {
       ...walls,
       eave: top,
@@ -374,6 +376,7 @@ function house(plot, parts, random, chimneys, people) {
     // Two storeys under a single slope of sheet metal, rising to the back.
     const rise = 1.2;
     addWalls(faces, { ...walls, base: 0.02, top, color: wall, openings, rise, eaves: true });
+    yield 'houses';
     const [over, tilt] = [0.5, rise / bd];
     const y = l => top + (bd / 2 - l) * tilt;
     const [low, high] = [bd / 2 + over, -bd / 2 - over];
@@ -501,7 +504,9 @@ function house(plot, parts, random, chimneys, people) {
     return next && LAWNS.has(next.kind) ? next : null;
   };
   const tint = FENCES[plot.id % FENCES.length];
+  yield 'houses';
   boardFence(faces, [-half + 0.06, -0.55], [-half + 0.06, -depth + 0.13], tint);
+  yield 'houses';
   if (!beyond(half + 1, -5)) boardFence(faces, [half - 0.06, -0.55], [half - 0.06, -depth + 0.13], tint);
   if (!(beyond(0, -depth - 1)?.id < plot.id)) boardFence(faces, [-half, -depth + 0.06], [half, -depth + 0.06], tint);
   // Young thujas along the back fence, no two quite of a height.
@@ -527,6 +532,7 @@ function house(plot, parts, random, chimneys, people) {
     const pick = (plot.id * 7 + style) % 4;
     const gz = garden - room * 0.5;
     if (pick === 0 || pick === 2) trampoline(parts, kit, hx - side * 2, gz, people, random);
+    yield 'houses';
     if (pick === 1 || pick === 2) washingLine(parts, kit, hx + side * 2.5, gz - 1.5, people, random);
     if (pick === 3) {
       const shed = { x: -side * (half - 2), z: -depth + 2.2, width: 2.4, depth: 2 };
@@ -622,7 +628,7 @@ function washingLine(parts, kit, lx, lz, people, random) {
 }
 
 /** A terrace of houses along the avenue, two storeys under flat roofs, each a little different, with its own garden front and back. */
-function terrace(plot, parts, random, chimneys) {
+function* terrace(plot, parts, random, chimneys) {
   const kit = plotKit(plot, parts);
   const { box } = kit;
   const units = terraceUnits(plot);
@@ -660,6 +666,7 @@ function terrace(plot, parts, random, chimneys) {
     if (k === 0) openings.left = [pane(0, 3.85, 1.4, 1.4)];
     if (k === count - 1) openings.right = [pane(0, 3.85, 1.4, 1.4)];
     addPlinth(faces, { ...walls, high: 0.17, out: 0.02 + (k % 2) * 0.025 });
+    yield 'houses';
     addWalls(faces, { ...walls, base: 0.02, top, color: colors[k], lid: DECK, openings });
     addParapet(faces, { ...walls, y: top, high: 0.3, color: colors[k] });
     addBoarding(faces, 'front', walls, [door - 1.15, 2.72, door + 1.15, top - 0.02], k % 2 ? LARCH : '#8b9097');
@@ -719,7 +726,7 @@ const FLATS = [
 ];
 
 /** Two blocks of flats of four storeys with balconies, in a garden with paths, benches and a sandpit. */
-function flats(plot, parts, random) {
+function* flats(plot, parts, random) {
   const kit = plotKit(plot, parts);
   const { box } = kit;
   const { front, back } = FLATS_AT;
@@ -765,6 +772,7 @@ function flats(plot, parts, random) {
         );
         openings.back.push(pane(-u, y + 0.03, 2.3, 2.3, { bars: [0.5] }));
         const balcony = { wide: 3.4, deep: 1.5, color: rail, slats };
+        yield 'houses';
         if (f > 0) {
           addBalcony(faces, 'back', walls, -u, y, balcony);
           if (outer) addBalcony(faces, 'front', walls, u, y, { ...balcony, wide: 3, deep: 1.3 });
@@ -778,6 +786,7 @@ function flats(plot, parts, random) {
       for (const end of ['left', 'right']) openings[end].push(pane(0, y + 0.85, 1.4, 1.5));
     }
     addPlinth(faces, { ...walls, high: 0.24 });
+    yield 'houses';
     addWalls(faces, { ...walls, base: 0.02, top, color: wall, lid: DECK, openings });
     addParapet(faces, { ...walls, y: top, high: 0.4, color: wall });
     // Fields of the second colour, between the two windows of each pair on the upper floors.
@@ -793,6 +802,7 @@ function flats(plot, parts, random) {
     // The head of the lift, a skylight, and the slab over the entrance on its two posts.
     const lift = { x: x + 6, z: mid, width: 3.5, depth: 3 };
     addWalls(faces, { ...lift, base: top + 0.01, top: top + 1.9, color: '#8b9097', lid: DECK });
+    yield 'houses';
     addParapet(faces, { ...lift, y: top + 1.9, high: 0.14, color: '#8b9097' });
     faces.box([x - 6, top, mid - 0.8], [x - 4.4, top + 0.5, mid + 0.8], '#d9dad6');
     addCanopy(faces, [x - 1.9, front - 0.03], [x + 1.9, front + 1.9], 2.72, { thick: 0.2, color: FRAME });
@@ -806,6 +816,7 @@ function flats(plot, parts, random) {
   box(plot.width - 4, 0.045, 1.8, PAVERS, 0, 0, front + 2);
   paved(garden, -1.5, 1.5, -plot.depth + 2, -2, 0.055, 1);
   box(plot.width - 4, 0.045, 1.8, PAVERS, 0, 0, -plot.depth + 3);
+  yield 'houses';
   for (const z of [front - 2.5, back + 3]) for (const x of [-2.6, 2.6]) addSeat(garden, x, z, x < 0 ? 1 : -1);
   sandpit(garden, -4.6, mid, 3);
   const store = { x: plot.width / 2 - 4.5, z: -plot.depth + 3.5, width: 6, depth: 2.2 };
@@ -817,6 +828,7 @@ function flats(plot, parts, random) {
     thick: 0.12,
     color: FRAME,
   });
+  yield 'houses';
   for (const x of [-plot.width / 2 + 0.05, plot.width / 2 - 0.05])
     boardFence(garden, [x, -0.4], [x, -plot.depth + 0.1], FENCES[3], 1.1);
   boardFence(garden, [-plot.width / 2, -plot.depth + 0.06], [plot.width / 2, -plot.depth + 0.06], FENCES[3], 1.1);
@@ -845,6 +857,7 @@ function flats(plot, parts, random) {
     [21.5, plot.width / 2 - 0.5],
   ]) {
     gardenWall(garden, a, b, -0.3, 0.44);
+    yield 'houses';
     hedge(garden, a, b, -1, {});
   }
   kit.lay(garden);
@@ -1008,18 +1021,19 @@ export const buildNewtownHouses = (group, obstacles) => runToEnd(newtownHouseSli
 export function* newtownHouseSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   parts.fine = new PartsBuilder();
-  parts.cars = parkedCars(parts);
+  parts.cars = yield* parkedCarsSlices(parts);
   const random = createRandom(4119);
   const chimneys = [];
   const people = { bouncers: [] };
   let round = null;
   let count = 0;
   for (const { plot, solid } of WHOLE_PLOTS) {
-    if (plot.kind === 'house') house(plot, parts, random, chimneys, people);
-    else if (plot.kind === 'terrace') terrace(plot, parts, random, chimneys);
-    else if (plot.kind === 'flats') round = flats(plot, parts, random).round;
+    if (plot.kind === 'house') yield* house(plot, parts, random, chimneys, people);
+    else if (plot.kind === 'terrace') yield* terrace(plot, parts, random, chimneys);
+    else if (plot.kind === 'flats') round = (yield* flats(plot, parts, random)).round;
     else continue;
     obstacles.push(solid);
+    yield 'houses';
     if (++count % 4 === 0) yield 'houses';
   }
   const scooterRound = playground(parts);
@@ -1034,18 +1048,22 @@ export function* newtownHouseSlices(group, obstacles) {
   });
   yield 'playground';
   parts.parts.push(...parts.fine.parts);
-  group.add(parts.mesh());
+  group.add(yield* parts.meshSlices());
+  yield 'playground';
   const cars = parts.cars.object();
+  yield 'playground';
   if (cars) group.add(cars);
   const smoke = createSmokes(group, chimneys, { puffs: 4, rate: 0.08, rise: 7, size: 0.4 });
   // The people who move: the children bouncing on the trampolines, in one mesh; the man walking his
   // dog round the flats' garden; the child on the scooter round the playground.
   const child = resident({ jacket: '#d6a64a', trousers: '#3f6688', s: 0.62 }).geometry();
   const bounce = new PartsBuilder();
+  yield 'playground';
   for (const b of people.bouncers) place(bounce, child, { x: b.x, y: b.y, z: b.z, ry: b.phase });
-  const bouncing = bounce.isEmpty ? null : bounce.mesh();
+  const bouncing = bounce.isEmpty ? null : yield* bounce.meshSlices();
   if (bouncing) group.add(bouncing);
   const man = walker(resident({ jacket: '#3f6688', trousers: '#4a4f55', hair: '#9a9a96' }).geometry(), round, 0.9);
+  yield 'playground';
   const dog = walkedDog(group, round) ?? walker(dogGeometry(), round, 0.9, 1.4);
   const scooter = walker(scooterRider(), scooterRound, 1.8);
   for (const w of [man, dog, scooter]) if (w.mesh) group.add(w.mesh);

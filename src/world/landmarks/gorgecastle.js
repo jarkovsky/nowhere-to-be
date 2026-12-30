@@ -5,6 +5,7 @@
 // tapering a little up to a crenellated parapet and a pointed roof; and a palace wing of two storeys
 // under a tiled hipped roof along the wall south of the keep.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { GORGE } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, hipRoof, localFrame } from '../build.js';
@@ -317,14 +318,20 @@ function palace(parts, obstacles) {
   }
 }
 
-export function buildGorgeCastle(group, obstacles) {
+export const buildGorgeCastle = (group, obstacles) => runToEnd(gorgeCastleSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* gorgeCastleSlices(group, obstacles) {
   const faces = surface();
   const walls = new PartsBuilder();
   const parts = new PartsBuilder({ bevel: 0.06 });
   curtain(faces, parts, obstacles);
+  yield 'gorgecastle';
   walls.add(faces.geometry(), (x, y, z) => stone(y, angleOf(x, z)));
+  yield 'gorgecastle';
   const passage = gateTower(parts, obstacles);
   keep(parts, obstacles);
+  yield 'gorgecastle';
   palace(parts, obstacles);
 
   const wall = walls.mesh();

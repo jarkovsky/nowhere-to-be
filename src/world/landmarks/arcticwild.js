@@ -116,6 +116,7 @@ export function* arcticWildSlices(group) {
     }),
   );
   group.add(holes.mesh({ castShadow: false }));
+  yield 'seals';
   const moveSeals = createLying(group, 'arctic-seals', sealBody(), sealHead(), lying, [0.6, 0.3], 0.75);
   yield 'seals';
   // The walruses close together, all ways round.

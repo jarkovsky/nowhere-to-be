@@ -266,7 +266,10 @@ function heightTexture({ heights, columns, rows }) {
  * false where the fine tufts right by the camera aren't worth what they cost: between houses, where there is
  * more to draw than grass.
  */
-export function createGrass({ ground, colors, clear, clearBytes, area, grid = WORLD, fine = true }) {
+export const createGrass = options => runToEnd(grassSlices(options));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* grassSlices({ ground, colors, clear, clearBytes, area, grid = WORLD, fine = true }) {
   const { columns, rows, bandsX, bandsZ, heights } = grid;
   const runs = Math.max(bandsX.length, bandsZ.length);
   const asVectors = bands =>
@@ -319,6 +322,7 @@ export function createGrass({ ground, colors, clear, clearBytes, area, grid = WO
   );
   const per = TILE / STEP;
   for (let tz = 0; tz < across; tz++) {
+    if (tz % 4 === 0) yield 'grass';
     for (let tx = 0; tx < across; tx++) {
       let [most, low, high] = [0, Infinity, -Infinity];
       for (let k = tz * per; k <= Math.min(spots - 1, (tz + 1) * per); k++) {
@@ -340,6 +344,7 @@ export function createGrass({ ground, colors, clear, clearBytes, area, grid = WO
 
   const reach = Math.ceil(FAR / TILE) + 1;
   const capacity = (reach * 2 + 1) ** 2;
+  yield 'grass';
   const lods = [
     tileGeometry(blades, true, keep),
     tileGeometry(blades.slice(0, keep), false, keep),

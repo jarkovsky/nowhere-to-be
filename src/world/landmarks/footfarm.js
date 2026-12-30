@@ -203,6 +203,7 @@ export function* footFarmSlices(group, obstacles) {
       tiles: { courses: 9, pieces: 7, ridgeTiles: 8, tones: ['#6a5a50', '#735f53', '#5f534b', '#6e5e55'] },
     }),
   );
+  yield 'farm';
   {
     const on = wallsOf(barn, barnSize);
     addBand(parts, on, { ...barnSize, low: -0.7, high: 0.42, out: 0.1, color: STONE, gaps: [['front', -2.05, 2.05]] });
@@ -231,7 +232,9 @@ export function* footFarmSlices(group, obstacles) {
       style: { ...WINDOWS.shed, frame: BOARD, glass: '#3b2e22' },
       lit: false,
     });
+    yield 'farm';
     parts.add(heaped(3, STRAW, 1), null, barn.at(0, 5.04, 4.52, { sx: 0.62, sy: 0.22, sz: 0.2 }));
+    yield 'farm';
     timber(parts, barn, [0, 6.6, 4.2], [0, 6.6, 5.6], [0.16, 0.2]);
     parts.add(
       new THREE.TorusGeometry(0.13, 0.035, 5, 12),
@@ -273,6 +276,7 @@ export function* footFarmSlices(group, obstacles) {
       tiles: { courses: 7, pieces: 13, ridgeTiles: 16, tones: ['#9c5640', '#a65f47', '#8f4d3a', '#a0644c'] },
     }),
   );
+  yield 'farm';
   {
     const on = wallsOf(shed, shedSize);
     const doors = [-3.2, 0.8];
@@ -314,6 +318,7 @@ export function* footFarmSlices(group, obstacles) {
   }
   const roof = shed.at(2.6, 4.46, 0);
   const goat = { x: roof.x, y: roof.y, z: roof.z, facing: [Math.cos(shed.rotation), -Math.sin(shed.rotation)] };
+  yield 'farm';
   const modelled = modelledAnimal('goat', '#e8e2d4', goat);
   if (modelled) group.add(modelled);
   else standingAnimal(parts, 'goat', goat);
@@ -330,9 +335,11 @@ export function* footFarmSlices(group, obstacles) {
   dungHeap(parts, heap);
   obstacles.push({ ...yard.local(-13.2, 9.2), radius: 1.7 });
   const well = turned(yard, 12.2, -2, rotation - Math.PI / 2);
+  yield 'farm';
   pump(parts, well);
   obstacles.push(box(well, 0, 0, 0.95, 0.5));
   const trailer = turned(yard, -14, -13.5, rotation + 0.3);
+  yield 'farm';
   hayTrailer(parts, trailer);
   obstacles.push(box(trailer, 0, 0, 1.3, 2.2));
 
@@ -389,6 +396,7 @@ export function* footFarmSlices(group, obstacles) {
       timber(parts, rack, [-1.3, y, lean * z], [1.3, y, lean * z], [0.07, 0.09], WOOD, y);
     for (let k = -4; k <= 4; k++)
       timber(parts, rack, [k * 0.25, 0.82, lean * 0.07], [k * 0.25, 1.7, lean * 0.43], [0.035, 0.035], WOOD, k);
+    yield 'farm';
   }
   parts.add(heaped(14, STRAW, 2), null, rack.at(0, 1.42, 0, { sx: 1.14, sy: 0.72, sz: 0.36 }));
   obstacles.push(box(rack, 0, 0, 1.3, 0.45));

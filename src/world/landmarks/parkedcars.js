@@ -4,6 +4,7 @@
 // all the rest in their far shapes in one mesh, so a full car park costs one mesh from far off and
 // no more than four near to, and few of its cars are ever drawn whole.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import {
   FAR_GLASS,
   farPanes,
@@ -13,7 +14,7 @@ import {
   satinPaint,
   wheelNodesOf,
 } from '../../vehicles/modelled.js';
-import { bakeModel, traveller } from '../../vehicles/modelledtraveller.js';
+import { bakeModel, travellerSlices } from '../../vehicles/modelledtraveller.js';
 import { PartsBuilder } from '../build.js';
 import { TINTED_COLOR } from '../detail.js';
 import { bakeCar, familyCar } from './newtownkit.js';
@@ -41,8 +42,7 @@ paint.onBeforeCompile = (shader, renderer) => {
 paint.customProgramCacheKey = () => 'parked cars';
 
 /** The shape in `parts`, whose first `corners` corners take the car's own colour. */
-function tintable(parts, corners) {
-  const geometry = parts.geometry();
+function tintable(geometry, corners) {
   const tinted = new Float32Array(geometry.attributes.position.count).fill(1, 0, corners);
   geometry.setAttribute('tinted', new THREE.BufferAttribute(tinted, 1));
   return geometry;
@@ -77,23 +77,28 @@ function bothFaces({ attributes: { position } }) {
 }
 
 /** A kind of car standing over the origin and facing -Z: its shape near to, and what adds one as it is from far off to others, or null if there is no such model. */
-function shapesOf(file) {
-  const model = traveller(file, { paint: '#ffffff', without: ['cargo'] });
+function* shapesOf(file) {
+  const model = yield* travellerSlices(file, { paint: '#ffffff', without: ['cargo'] });
   if (!model) return null;
+  yield 'cars';
   const near = new PartsBuilder();
   bakeModel(near, { ...model, glass: null }, new THREE.Matrix4());
   near.add(darkPanes(model.glass), FAR_GLASS);
+  yield 'cars';
   const found = fileOf(file);
   // A traveller stands with its middle over the origin, wherever that is in the file.
   const shift = model.wheelsAt[0].z - wheelNodesOf(found)[0].modelPosition.z;
   const panes = hasFarPanes(found) ? null : bothFaces(farPanes(found.node('glass').geometry));
+  yield 'cars';
   /** Adds one in `color` to `parts`, standing where `place` has it. */
   const addFar = (parts, color, place) => {
     const from = place.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, shift));
     for (const node of found.far) parts.add(node.geometry, node.name === 'far.painted' ? color : null, from);
     if (panes) parts.add(panes, FAR_GLASS, from);
   };
-  return { near: tintable(near, model.parts.parts[0].attributes.position.count), addFar };
+  const shape = yield* near.geometrySlices();
+  yield 'cars';
+  return { near: tintable(shape, model.parts.parts[0].attributes.position.count), addFar };
 }
 
 /** Every car of a place, near and far. It is a LOD that sees to its cars one by one. */
@@ -176,13 +181,24 @@ class CarPark extends THREE.LOD {
   }
 }
 
+/** The shape of each kind, made for the first place that has cars and shared by all of them. */
+const shapes = new Map();
+
 /**
  * The cars of a place, one after another: `park(paint, kind, { x, y, z, heading })` stands one
  * there, and `object()` is all of them, to add to the scene, or null for none. Where the models
  * could not be had they are built in code, into `parts` with the rest of the place.
  */
-export function parkedCars(parts) {
-  const kinds = FILES.map(shapesOf);
+export const parkedCars = parts => runToEnd(parkedCarsSlices(parts));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* parkedCarsSlices(parts) {
+  const kinds = [];
+  for (const file of FILES) {
+    if (fileOf(file) && !shapes.has(file)) shapes.set(file, yield* shapesOf(file));
+    yield 'cars';
+    kinds.push(fileOf(file) ? shapes.get(file) : null);
+  }
   const spots = FILES.map(() => []);
   return {
     park(color, kind, at) {
@@ -191,7 +207,7 @@ export function parkedCars(parts) {
       spots[kind].push({ at: new THREE.Vector3(at.x, at.y, at.z), matrix, color: new THREE.Color(color) });
     },
     object() {
-      const used = kinds.map((shapes, i) => ({ shapes, spots: spots[i] })).filter(kind => kind.spots.length);
+      const used = kinds.map((kind, i) => ({ shapes: kind, spots: spots[i] })).filter(kind => kind.spots.length);
       return used.length ? new CarPark(used) : null;
     },
   };

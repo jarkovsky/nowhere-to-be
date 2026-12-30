@@ -96,6 +96,7 @@ export function* standRibs({ path, from, to, side, near, reach, seed, clear }) {
   }
   const first = Math.floor(Math.min(...slopes.map(({ heights }) => heights[0])) / UP);
   const rows = Math.ceil(Math.max(...slopes.map(({ heights }) => Math.max(...heights))) / UP) - first;
+  yield 'ribs';
   const out = slopes.map(({ heights }) => {
     const list = [];
     let k = 0;
@@ -136,7 +137,7 @@ export function* standRibs({ path, from, to, side, near, reach, seed, clear }) {
       bare.push(rock);
       behind.push([s, o]);
     }
-    if (c % 6 === 0) yield 'ribs';
+    if (c % 3 === 0) yield 'ribs';
   }
   const all = [];
   for (let c = 0; c < columns; c++) {
@@ -150,6 +151,7 @@ export function* standRibs({ path, from, to, side, near, reach, seed, clear }) {
       if (four.every(i => i >= 0) && four.some(i => bare[i] > 0.2)) all.push(four);
     }
   }
+  yield 'ribs';
   const kept = lumps(all, bare);
   yield 'ribs';
   if (!kept.length) return null;
@@ -165,12 +167,14 @@ export function* standRibs({ path, from, to, side, near, reach, seed, clear }) {
   // Only the corners that are used.
   const slim = new Map();
   const triangles = [];
+  yield 'ribs';
   for (const [a, b, c, d] of kept) {
     for (const i of side > 0 ? [a, c, b, b, c, d] : [a, b, c, c, b, d]) {
       if (!slim.has(i)) slim.set(i, slim.size);
       triangles.push(slim.get(i));
     }
   }
+  yield 'ribs';
   const used = [...slim.keys()];
   const geometry = new THREE.BufferGeometry();
   const at = used.flatMap(i => positions.slice(i * 3, i * 3 + 3));

@@ -254,7 +254,7 @@ const POST = '#8f7a5e';
  * lapped boards under a shingled roof, a wide window with its shutter propped open over the porch, a rail with
  * a ring on it, and a ramp of planks down to the sand.
  */
-function guardHut(parts, obstacles, spot) {
+function* guardHut(parts, obstacles, spot) {
   const base = terrainHeight(spot.x, spot.z);
   const frame = framer(spot, base);
   const { at } = frame;
@@ -278,6 +278,7 @@ function guardHut(parts, obstacles, spot) {
   const rows = [-1.6, 0.6, 2.7];
   for (const lx of [-1.7, 1.7]) {
     for (const lz of rows) timber([lx, -0.75, lz], [lx, deck - 0.18, lz], 0.115);
+    yield 'parasols';
     // Braced both ways between them, the braces lying either side of the posts.
     rows.slice(1).forEach((lz, k) => {
       timber([lx - 0.13, 0.25, rows[k]], [lx - 0.13, deck - 0.3, lz], () => [0.03, 0.08], PLANK);
@@ -304,6 +305,7 @@ function guardHut(parts, obstacles, spot) {
   const [width, depth, lz] = [3.4, 2.7, -0.4];
   const foot = deck + 0.08;
   const [eave, ridge] = [foot + 2.1, foot + 3.15];
+  yield 'parasols';
   gabledHouse(parts, frame, {
     z: lz,
     width,
@@ -333,6 +335,7 @@ function guardHut(parts, obstacles, spot) {
     null,
     on.front(0, 0),
   );
+  yield 'parasols';
   parts.add(lappedBoards(width, foot, eave, { ...boards, ridge, seed: 2 }), null, on.back(0, 0));
   parts.add(
     lappedBoards(depth, foot, eave, { ...boards, seed: 3, gaps: [[-0.55, 0.55, foot + 0.75, foot + 1.65]] }),
@@ -401,6 +404,7 @@ function guardHut(parts, obstacles, spot) {
     [2, 1.1],
     [2, 2.95],
   ];
+  yield 'parasols';
   for (const [lx, z] of posts) timber([lx, deck - 0.3, z], [lx, top, z], 0.05, CREAM, { end: CREAM, worn: 0.08 });
   // The ones across the front lie a hair lower than those along the sides, which they meet at the corners.
   for (const [a, b] of [
@@ -419,7 +423,9 @@ function guardHut(parts, obstacles, spot) {
         worn: 0.08,
       });
   }
+  yield 'parasols';
   parts.add(ring(), null, at(-1.28, foot + 0.55, 3.05));
+  yield 'parasols';
   // A pole for the flag, stayed with two lines.
   parts.add(
     sweep([world(-2, deck, -1.9), world(-2, deck + 1.8, -1.9), world(-2, deck + 3.5, -1.9)], {
@@ -458,6 +464,7 @@ function guardHut(parts, obstacles, spot) {
     CREAM,
     { end: CREAM, worn: 0.08 },
   );
+  yield 'parasols';
   // A paddle board and a rescue float leant against the stilts.
   parts.add(
     surfboard(OCHRE, CREAM, 2.75, 0.33),
@@ -532,13 +539,15 @@ function surfboard(color, stripe, long, half) {
 }
 
 /** The camper, its awning out over two chairs, and a surfboard leant on its side. */
-function camper(parts, obstacles, spot) {
+function* camper(parts, obstacles, spot) {
   const { at, local } = framer(spot);
   const van = camperVan();
+  yield 'parasols';
   const y = terrainHeight(spot.x, spot.z);
   const matrix = pose({ x: spot.x, y, z: spot.z, ry: spot.rotation });
   if (van.wheelShapes) bakeModel(parts, van, matrix);
   else for (const part of van.parts.parts) parts.parts.push(part.clone().applyMatrix4(matrix));
+  yield 'parasols';
   for (const lz of van.wheelShapes ? [] : van.wheelZ) {
     for (const side of [-1, 1]) {
       const turned = { rz: Math.PI / 2 };
@@ -563,6 +572,7 @@ function camper(parts, obstacles, spot) {
       (_, v) => (Math.floor(v * 13) % 2 ? TEAL : '#efe6cc'),
     ),
   );
+  yield 'parasols';
   for (const lz of [-0.86, 1.66]) {
     parts.add(sweep([world(2.68, -0.15, lz), world(2.68, 1.62, lz)], { radius: 0.024, sides: 6, color: '#cfc6ae' }));
     parts.add(cord(world(2.68, 1.6, lz), world(3.35, 0.02, lz + Math.sign(lz) * 0.3)));
@@ -607,10 +617,12 @@ export function* beachCampSlices(group, obstacles) {
       armL: { rx: -1.05 },
       armR: { rx: -1.05 },
     });
+    yield 'parasols';
     const book = framer(first).at(-0.55, 0.52, 0.3, { rx: 0.5 });
     parts.box(0.62, 0.03, 0.28, '#7d4f3d', book);
     const sleeper = { ...on(second, 0.55, -0.05, 0.05), ry: second.rotation, hip: 0.16, lie: -1.5 };
     sitter(parts, { jacket: '#c9d5d2', trousers: RED, hat: OCHRE }, sleeper, LYING);
+    yield 'parasols';
     const [one, other] = [on(third, -0.5, -0.2, 0.05), on(third, 0.55, -0.25, 0.05)];
     sitter(
       parts,
@@ -628,12 +640,12 @@ export function* beachCampSlices(group, obstacles) {
   yield 'parasols';
   sandcastle(parts, obstacles, finds.castle);
   yield 'castle';
-  const { at: hutAt, deck } = guardHut(parts, obstacles, finds.hut);
+  const { at: hutAt, deck } = yield* guardHut(parts, obstacles, finds.hut);
   yield 'hut';
-  camper(parts, obstacles, finds.camper);
+  yield* camper(parts, obstacles, finds.camper);
   yield 'camper';
   const { fire: fireSpot } = finds;
-  const fire = addCampfire(group, parts, fireSpot.x, fireSpot.z);
+  const fire = yield* addCampfire(group, parts, fireSpot.x, fireSpot.z);
   // The two at the fire sit on the logs it has beside it, facing the flames.
   for (const [angle, looks] of [
     [Math.PI * 0.8, { jacket: '#7a5f8a', trousers: '#3f4a55', hat: OCHRE }],

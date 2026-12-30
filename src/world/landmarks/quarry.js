@@ -138,6 +138,7 @@ function* rockFaces() {
         }),
         at,
       });
+      yield 'faces';
     }
     for (let i = 0; i < count; i++) {
       const [a, b] = [lines[i], lines[i + 1]];
@@ -161,6 +162,7 @@ function* rockFaces() {
         // A drill hole every other step, a thin dark line down the bench.
         if (i % 2 === 0 && k < benches) {
           const s = sa - 0.03;
+          yield 'faces';
           const line = (dx, y) => {
             const p = a.at(s, y);
             return [p[0] + wallDir.x * dx, y, p[2] + wallDir.z * dx];
@@ -311,7 +313,9 @@ function* buildPlant(group, obstacles) {
   // The hopper, with a chute down to the crusher beside it, and the belt that rises from the crusher's side to
   // over the cone of gravel.
   const [hop, cru] = [frameAt(hopper), frameAt(crusher)];
+  yield 'faces';
   const model = building('crusher');
+  yield 'faces';
   if (model) model.add(parts, hop.at(0, 0, 0, { ry: hop.rotation + Math.PI }));
   else yield* crusherInCode(parts, hop, cru, belt);
   obstacles.push(solidBox(hop, 0, 0, 2.5, 2.5), solidBox(hop, 0, 3.7, 2.1, 1.2));
@@ -438,6 +442,7 @@ function* buildPlant(group, obstacles) {
   for (const z of [-3.44, 3.44]) {
     for (const x of [-0.85, 0.85]) {
       parts.add(new THREE.CylinderGeometry(0.1, 0.1, 0.3, 8), DARK, car.at(x, 0.97, z, { rx: Math.PI / 2 }));
+      yield 'blocks';
       const face = car.at(x, 0.97, z + Math.sign(z) * 0.15, { rx: Math.PI / 2 });
       parts.add(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 10), DARK, face);
     }
@@ -570,6 +575,7 @@ export function* quarrySlices(group, obstacles) {
     out.heading += leg.faces;
     return out;
   };
+  yield 'plant';
 
   // The excavator, scaled up a little, digging at the heap ahead of it and swinging round to the
   // truck on its left: its bucket is aimed at the heap and at the middle of the truck's bed.
@@ -615,6 +621,7 @@ export function* quarrySlices(group, obstacles) {
     Math.PI / 2,
     true,
   );
+  yield 'plant';
   const digging = createDigging(arm, {
     rest,
     digs: [-0.9, 0.2, 1.1].map(aside => ({

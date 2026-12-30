@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PartsBuilder, flatMaterial, prism, profile, smoothColorMaterial } from '../world/build.js';
 import { detailMap } from '../world/detail.js';
+import { runToEnd } from '../core/slices.js';
 import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { shadowOnly } from '../world/shadows.js';
 import { createLoadSpot } from './loads.js';
@@ -3408,13 +3409,17 @@ function roundedPanel(width, height, depth, radius) {
  * plates go where the file says, and from its boxes if it has none. A copy of a modelled one
  * that no material paints has its body in the colour `paint`.
  */
-export function vehicleParts(name, paint = null) {
+export const vehicleParts = (name, paint) => runToEnd(vehiclePartsSlices(name, paint));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* vehiclePartsSlices(name, paint = null) {
   const painted = new PartsBuilder({ bevel: BEVEL });
   const trim = new PartsBuilder({ bevel: BEVEL });
   const cargo = new PartsBuilder({ bevel: BEVEL });
   // A vehicle that is only a model has no boxes to fall back on: it is the off-roader's, then.
   const build = VEHICLE_BUILDERS[name] ?? VEHICLE_BUILDERS.offroader;
-  const spec = modelled(name, painted, trim, cargo, paint) ?? build(painted, trim, cargo);
+  const spec = (yield* modelled(name, painted, trim, cargo, paint)) ?? build(painted, trim, cargo);
+  yield 'vehicle';
   for (const [x, y, z, out] of spec.platesAt ?? []) plate(trim, y, z, out, x);
   if (spec.trailer?.platesAt) {
     for (const [x, y, z, out] of spec.trailer.platesAt) plate(spec.trailer.parts, y, z, out, x);
