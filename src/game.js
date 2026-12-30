@@ -204,7 +204,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const atmosphere = createAtmosphere(scene, sun, ambient);
   const valley = scene.getObjectByName('scenery');
   const targets = giveDepthShadows(renderer, sun, 2048, shadows.maps.length);
-  castShadows(renderer, sun, shadows, targets, map => [valley, ...landmarks.near(map), ...farLands.groups()]);
+  castShadows(renderer, sun, shadows, targets, map => [
+    valley,
+    scenery.casters(map),
+    ...landmarks.near(map),
+    ...farLands.casters(map),
+  ]);
   const surfaces = createSurfaces(scene, sound, {
     cropAt: landmarks.cropAt,
     groundAt: (x, z) => (landmarks.tarmacAt(x, z) ? 'tarmac' : groundSound(x, z)),

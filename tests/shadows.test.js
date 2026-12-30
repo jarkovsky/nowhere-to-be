@@ -116,11 +116,14 @@ test('the wide maps are drawn again only when the car has got on, the sun has tu
     return [...drawn];
   };
   assert.deepEqual(frames(1), [1, 1, 1], 'all of them at first');
-  assert.deepEqual(frames(30), [30, 0, 0], 'standing still');
-  assert.ok(
-    frames(45)
-      .slice(1)
-      .every(count => count === 1),
+  assert.deepEqual(
+    frames(120, () => shineOn(0, 0, 1 / 60)),
+    [120, 0, 0],
+    'standing still',
+  );
+  assert.deepEqual(
+    frames(120, () => shineOn(0, 0, 1 / 60)),
+    [120, 1, 1],
     'now and then for what has changed',
   );
   const [near, middle, wide] = frames(60, i => shineOn(0, -0.6 * i, 1 / 60));

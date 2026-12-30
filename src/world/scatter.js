@@ -550,6 +550,8 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
   const kinds = [];
   // For each of the sun's shadow maps, where it was when it was last due, and the kinds still waiting to be refilled for it.
   const shading = [];
+  // What goes only into the maps after the near one, which aren't drawn every frame, is kept out of the scene, or every frame would look through it.
+  const offstage = [new THREE.Group(), new THREE.Group()];
   // The kind whose turn to be refilled comes next.
   let turn = 0;
   // Where the camera is, and its view: which way is right, up and back, and half its width and
@@ -790,7 +792,10 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       from.z.copy(map.z);
       from.tall = map.tall;
     }
+    if (!waiting.length) return filled;
     while (waiting.length && (gone || filled < SHADOW_SHARE)) filled += refillShadows(waiting.pop(), map) + 20;
+    // It has all there is to be in it now.
+    if (!waiting.length) map.due = true;
     return filled;
   }
 
@@ -964,7 +969,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
             mesh.customDepthMaterial = growing;
             mesh.castShadow = true;
             mesh.layers.set(SHADOW_LAYER + level);
-            parent.add(mesh);
+            (level ? offstage[level - 1] : parent).add(mesh);
             return mesh;
           }),
         );
@@ -1006,6 +1011,10 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         filledAt: neverFilled(),
       });
     },
+
+    /** What casts into the sun's shadow maps after the near one, which isn't in the scene: for each of them, and for `map`. */
+    offstage,
+    casters: map => offstage[map.level - 1],
 
     /**
      * `position` is where the view is from and `maps` the sun's shadow maps to be filled (see shadows.js). Given

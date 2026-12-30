@@ -4486,6 +4486,8 @@ function* scenerySlices(parent, later = null) {
     grass,
     /** Where the crags stand (see placeCrags in crags.js). */
     crags,
+    /** What is scattered that casts into `map`, one of the sun's wide shadow maps (see scatter.js). */
+    casters: scatter.casters,
     /** `camera` is the camera, and `maps` the sun's shadow maps, to be filled (if any). */
     update(dt, camera, maps) {
       const eye = camera.position;

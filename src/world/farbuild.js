@@ -312,11 +312,13 @@ class FarLand {
     this.ground.drop();
     this.ground = null;
     this.parts.grass.drop();
-    this.parts.holder.traverse(object => {
-      if (!object.isMesh) return;
-      object.geometry.dispose();
-      if (object.isInstancedMesh) object.dispose();
-    });
+    for (const root of [this.parts.holder, ...this.parts.scatter.offstage]) {
+      root.traverse(object => {
+        if (!object.isMesh) return;
+        object.geometry.dispose();
+        if (object.isInstancedMesh) object.dispose();
+      });
+    }
   }
 
   /** Whether any of it can be in the picture from `eye`: past the border always, and before it only through its road's gap. */
@@ -420,8 +422,8 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
         }
       }
     },
-    /** What stands in the lands that are there to be drawn, whether they are in the picture or not. */
-    groups: () => lands.filter(one => one.awake).map(one => one.group),
+    /** What stands in the lands that are there to be drawn, whether they are in the picture or not, and may cast a shadow into `map`. */
+    casters: map => lands.flatMap(one => (one.awake ? [one.group, one.parts.scatter.casters(map)] : [])),
     /** Which lands are there to be drawn, by id. */
     getState: () =>
       Object.fromEntries(lands.map(one => [one.land.id, one.awake ? 'awake' : one.slices ? 'coming' : 'asleep'])),

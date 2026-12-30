@@ -39,8 +39,8 @@ const NEAR_BIAS = 0.084;
 const SIZE = 2048;
 /** How many seconds the maps' middles take to come round most of the way when the camera turns. */
 const COMING_ROUND = 0.5;
-/** Those that aren't drawn every frame are drawn again after this many at the latest, for what has been built or moved meanwhile. */
-const EVERY = 45;
+/** Those that aren't drawn every frame are drawn again after this many seconds at the latest, for what has been built or moved meanwhile. */
+const EVERY = 3;
 
 /** The layers that hold what the scattered scenery casts its shadows with, for each map (see scatter.js). */
 const LAYERS = MAPS.map((_, k) => SHADOW_LAYER + k);
@@ -201,8 +201,8 @@ class ShadowMap extends THREE.Frustum {
     this.y = new THREE.Vector3(0, 1, 0);
     this.z = new THREE.Vector3(0, 0, 1);
     this.tall = plan.half;
-    /** Since it was drawn: how many frames, and whether it is to be drawn again. */
-    this.frames = Infinity;
+    /** How many seconds ago it was drawn, and whether it is to be drawn again. */
+    this.waited = Infinity;
     this.due = true;
     this.camera = new THREE.OrthographicCamera(-plan.half, plan.half, plan.half, -plan.half, 1, plan.deep);
     this.matrix = new THREE.Matrix4();
@@ -296,6 +296,7 @@ export function createShadowMaps(sun) {
       // Taken somewhere else, the camera looks where it looks at once.
       way.lerp(at, last.distanceTo(target) < 30 ? 1 - Math.exp(-dt / COMING_ROUND) : 1);
       last.copy(target);
+      for (const map of maps) map.waited += dt;
       for (const map of maps) map.follow(at.copy(target).addScaledVector(way, map.ahead), x, y, z);
     },
   };
@@ -350,17 +351,16 @@ export function castShadows(renderer, sun, shadows, targets, standing) {
       shadowOnly.visible = true;
       draw.call(this, casting, scene, camera);
       shadowOnly.visible = false;
-      // Of those that are due, the one that has waited longest; and any there is nothing in yet.
+      // Of those that are due, the one that has waited longest; and any there is nothing in yet, or nothing of where the car now is.
       let next = null;
       for (let k = 1; k < maps.length; k++) {
         const map = maps[k];
-        map.frames++;
-        if ((map.due || map.frames >= EVERY) && !(next?.frames >= map.frames)) next = map;
+        if ((map.due || map.waited >= EVERY) && !(next?.waited >= map.waited)) next = map;
       }
       for (let k = 1; k < maps.length; k++) {
         const map = maps[k];
-        if (map !== next && map.frames !== Infinity) continue;
-        map.frames = 0;
+        if (map !== next && map.waited !== Infinity) continue;
+        map.waited = 0;
         map.due = false;
         map.look();
         camera.layers.mask = shown;

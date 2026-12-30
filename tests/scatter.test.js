@@ -232,7 +232,9 @@ test('everything standing in one of the sun’s shadow maps casts a shadow into 
   ]) {
     const { maps, shineOn } = sunOn(x, z, new THREE.Vector3(-90, height, -85));
     const holds = map => {
-      const casting = new Set(drawn(group, { layer: SHADOW_LAYER + map.level }).map(p => `${p.x},${p.z}`));
+      const casting = new Set(
+        drawn(map.level ? scatter.casters(map) : group, { layer: SHADOW_LAYER + map.level }).map(p => `${p.x},${p.z}`),
+      );
       const inside = items.filter(({ matrix }) => {
         const at = new THREE.Vector3().setFromMatrixPosition(matrix);
         return map.containsPoint(at) && Math.hypot(at.x - map.middle.x, at.z - map.middle.z) < map.reach;
@@ -260,16 +262,21 @@ test('what is only drawn near the camera casts no shadow where it isn’t drawn,
   scatter.add({ geometry: near, near: 60, shadows: true, items: grid() });
   const { maps } = sunOn(0, 0, new THREE.Vector3(-90, 90, -85));
   scatter.update({ x: 0, z: 0 }, maps);
-  const [, middle, wide] = maps.map(map => drawn(group, { layer: SHADOW_LAYER + map.level }));
+  const [, middle, wide] = maps.map(map =>
+    drawn(map.level ? scatter.casters(map) : group, { layer: SHADOW_LAYER + map.level }),
+  );
   assert.ok(middle.length > 50 && middle.every(({ x, z }) => Math.hypot(x, z) <= 60));
   assert.equal(wide.length, 0);
   // What grows as the camera comes nearer has a shadow that grows with it.
-  for (const mesh of group.children) if (mesh.castShadow) assert.ok(mesh.customDepthMaterial.defines.DWINDLING);
+  for (const mesh of [...group.children, ...scatter.casters(maps[1]).children])
+    if (mesh.castShadow) assert.ok(mesh.customDepthMaterial.defines.DWINDLING);
   group.clear();
   const trees = createScatter(group);
   trees.add({ geometry: near, near: 60, far, furthest, shadow, items: grid() });
   const [close, further, widest] = [0, 1, 2].map(
-    level => group.children.find(mesh => mesh.layers.mask === 1 << (SHADOW_LAYER + level)).geometry,
+    level =>
+      (level ? trees.casters({ level }) : group).children.find(mesh => mesh.layers.mask === 1 << (SHADOW_LAYER + level))
+        .geometry,
   );
   assert.equal(close, further);
   assert.equal(close.attributes.position, shadow.attributes.position);

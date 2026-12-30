@@ -176,7 +176,7 @@ function drivePast(name, metres) {
   /** What the frame draws and sends, for the camera and for the shadows. */
   function look() {
     const frame = { sent: 0, calls: 0, triangles: 0 };
-    scene.traverseVisible(object => {
+    const add = object => {
       const { geometry, material } = object;
       if (!geometry || !material) return;
       // What only casts a shadow, into whichever of the sun's maps, is on a layer of its own.
@@ -198,7 +198,10 @@ function drivePast(name, metres) {
       const corners = Math.min(geometry.drawRange.count, (geometry.index ?? geometry.attributes.position).count);
       frame.calls += Array.isArray(material) ? geometry.groups.length : 1;
       frame.triangles += (corners / 3) * (object.isInstancedMesh ? object.count : 1);
-    });
+    };
+    scene.traverseVisible(add);
+    // What casts into the wide shadow maps isn't in the scene, and is sent like the rest.
+    for (const map of shadows.maps.slice(1)) scenery.casters(map).traverseVisible(add);
     return frame;
   }
 

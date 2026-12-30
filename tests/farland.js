@@ -10,7 +10,6 @@ import { createTrailerState, stepTrailer, swingClear } from '../src/core/trailer
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { createFarLands } from '../src/world/farbuild.js';
-import { SHADOW_LAYER } from '../src/world/scatter.js';
 import { createPath, headingOf } from '../src/world/path.js';
 import { drivingHeight, isDriveable, terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { steerTowards } from './helpers.js';
@@ -30,14 +29,13 @@ export function buildLand(land, more = {}) {
 }
 
 /**
- * The triangles of every mesh there is in `scene` for a frame, each once however often it is drawn. Left out
- * are the copies a tree changing from one shape to the next is drawn from, in place of either (see scatter.js),
- * and what goes only into the wide shadow maps, which are drawn now and then.
+ * The triangles of every mesh there is in `scene`, each once however often it is drawn. Left out are the copies
+ * a tree changing from one shape to the next is drawn from, in place of either (see scatter.js).
  */
 export function trianglesOf(scene) {
   let triangles = 0;
   scene.traverse(object => {
-    if (object.isMesh && !object.geometry.attributes.face && object.layers.mask < 2 << SHADOW_LAYER)
+    if (object.isMesh && !object.geometry.attributes.face)
       triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
   });
   return triangles;
