@@ -391,7 +391,7 @@ class FarLand {
     this.failed(this.land.id, error);
   }
 
-  /** Whether it is still to be built. */
+  /** Whether it is still to be built: asked of a land that is near, as every frame goes by all of them. */
   get wanted() {
     return !this.awake && this.lost < TRIES;
   }
@@ -514,25 +514,25 @@ export function createFarLands(
       if (!fetched) this.prepare();
       if (!loaded) return;
       for (const one of lands) {
-        if (!one.wanted || farFrom(one.land, x, z) > COMING) continue;
+        if (farFrom(one.land, x, z) > COMING || !one.wanted) continue;
         one.step(budget);
         return;
       }
     },
     /** Whether there is anything for step to do for a camera at (x, z). */
-    waiting: (x, z) => !fetched || lands.some(one => one.wanted && farFrom(one.land, x, z) < COMING),
+    waiting: (x, z) => !fetched || lands.some(one => farFrom(one.land, x, z) < COMING && one.wanted),
     /** How many metres the camera at (x, z) may still go before a land that isn't there must be: less than 0 once it should have been, and Infinity while it is coming to none. */
     room(x, z) {
       let least = Infinity;
       for (const one of lands) {
-        const far = one.wanted ? farFrom(one.land, x, z) : Infinity;
-        if (far < COMING) least = Math.min(least, far - THERE);
+        const far = farFrom(one.land, x, z);
+        if (far < COMING && one.wanted) least = Math.min(least, far - THERE);
       }
       return least;
     },
     /** Builds at once any land that the camera at (x, z) is nearer to than `within`. */
     near(x, z, within = THERE) {
-      for (const one of lands) if (one.wanted && farFrom(one.land, x, z) < within) one.finish();
+      for (const one of lands) if (farFrom(one.land, x, z) < within && one.wanted) one.finish();
     },
     /**
      * Every frame, after the camera has moved: `player` is the car if it is being driven, `car` where it is even if
