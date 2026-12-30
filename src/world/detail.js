@@ -476,11 +476,13 @@ export function foliageMaterial(kind, range = 0, crop = null) {
   // Trees have more corners in the picture than anything else (see shading.js).
   if (!grass) material.defines.MANY_CORNERS = '';
   if (kind === 'meadow') material.defines.GROUND_ROOTS = '';
-  if (range) material.defines.GRASS_RANGE = range.toFixed(1);
+  if (range) material.defines.GRASS_RANGE = '';
   if (crop) material.defines.CROP_SPAN = '';
   else materials.set(key, material);
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, crop, trampleUniforms(), { groundDetail, swayTime: SWAY.time, wetness: WETNESS });
+    // Not written into the shader, so that one serves grass of every range.
+    if (range) shader.uniforms.grassRange = { value: range };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${SWAY_PARS}\n${TRAMPLE_PARS}`)
       // The colour chunk is spelt out here, as the line to change is inside its include.
@@ -520,6 +522,9 @@ const SWAY_PARS = /* glsl */ `
     varying vec3 vFoliage;
   #endif
   varying float vFoliageHeight;
+  #ifdef GRASS_RANGE
+    uniform float grassRange;
+  #endif
   #ifdef CROP_SPAN
     uniform float cropCut;
     uniform vec2 cropAxis;
@@ -535,7 +540,7 @@ const SWAY_VERTEX = /* glsl */ `
   #ifdef USE_INSTANCING
     vec3 root = instanceMatrix[ 3 ].xyz;
     #ifdef GRASS_RANGE
-      mvPosition.xyz *= 1.0 - smoothstep( GRASS_RANGE * 0.7, GRASS_RANGE * 0.92, distance( root.xz, cameraPosition.xz ) );
+      mvPosition.xyz *= 1.0 - smoothstep( grassRange * 0.7, grassRange * 0.92, distance( root.xz, cameraPosition.xz ) );
     #endif
     #ifdef CROP_SPAN
       mvPosition.xyz *= step( cropSpan.x, cropCut ) * step( cropCut, cropSpan.y );

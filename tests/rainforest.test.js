@@ -235,11 +235,27 @@ test('the bridge of logs carries the loop over the river, and the hill looks ove
 });
 
 test('the rainforest costs little to draw', () => {
-  let triangles = 0;
+  let [triangles, changing] = [0, 0];
   built.scene.traverse(object => {
+    if (!object.isMesh) return;
+    const count = (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
     // A tree changing from one shape to the next is drawn from a copy of both, in place of either: see scatter.js.
-    if (object.isMesh && !object.geometry.attributes.face)
-      triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
+    if (object.geometry.attributes.face) changing += count;
+    else triangles += count;
   });
   assert.ok(triangles < 400_000, `${triangles} triangles before anything is drawn many times over`);
+  assert.ok(changing < 16_000, `${changing} more in the copies of trees that are changing`);
+});
+
+test('each kind of plant on the rainforest’s floor has grown in by where it starts to be drawn', () => {
+  const ranges = new Set();
+  built.scene.traverse(({ material }) => {
+    if (!('GRASS_RANGE' in (material?.defines ?? {}))) return;
+    const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+    material.onBeforeCompile(shader);
+    ranges.add(shader.uniforms.grassRange.value);
+  });
+  // As far as each is drawn: see plantFloor in rainforest.js.
+  for (const near of [32, 38, 42, 45])
+    assert.ok(ranges.has(near), `nothing dwindles by ${near} m, only by ${[...ranges]}`);
 });

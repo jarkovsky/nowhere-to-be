@@ -66,6 +66,8 @@ export class Shape {
     this.tints = [];
     this.leans = [];
     this.triangles = [];
+    /** The corners that take no tint and yet are no wood: leaves painted a colour of their own, and what hangs loose. */
+    this.loose = new Set();
   }
 
   /**
@@ -178,6 +180,8 @@ export class Shape {
     // Shaded smoothly (see plant in dev/models.js).
     geometry.userData.crown = true;
     geometry.userData.sheets = sheets;
+    // For what changes shape a leaf at a time: all else that takes no tint is wood (see bothShapes in scatter.js).
+    if (this.loose.size) geometry.userData.loose = Uint8Array.from(triangles, i => Number(this.loose.has(i)));
     return geometry;
   }
 }
