@@ -618,6 +618,49 @@ export function* cabinSlices(group, obstacles) {
   };
 }
 
+/** What the lamps' glows are drawn with, made once however often the swamp is built: the renderer holds on to every material with a shader of its own. */
+const glowMaterial = new THREE.ShaderMaterial({
+  name: 'lamp glow',
+  uniforms: { lit: { value: 0 }, waterLevel: { value: WATER } },
+  vertexShader: /* glsl */ `
+    attribute vec3 corner;
+    uniform float waterLevel;
+    varying vec3 vCorner;
+    void main() {
+      vCorner = corner;
+      vec3 at = position;
+      if ( corner.z > 0.5 ) {
+        // On the water, where the lamp's image lies for this eye, drawn out towards it.
+        float eyeOver = max( cameraPosition.y - waterLevel, 0.1 );
+        float lampOver = at.y - waterLevel;
+        vec3 image = vec3( at.x, waterLevel - lampOver, at.z );
+        at = cameraPosition + ( image - cameraPosition ) * ( eyeOver / ( eyeOver + lampOver ) );
+        at.y = waterLevel + 0.05;
+        vec2 away = normalize( at.xz - cameraPosition.xz );
+        at.xz += away * corner.y * 3.2 + vec2( - away.y, away.x ) * corner.x * 0.42;
+        gl_Position = projectionMatrix * viewMatrix * vec4( at, 1.0 );
+      } else {
+        vec4 seen = viewMatrix * vec4( at, 1.0 );
+        seen.xy += corner.xy * 1.9;
+        seen.z += 0.3;
+        gl_Position = projectionMatrix * seen;
+      }
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform float lit;
+    varying vec3 vCorner;
+    void main() {
+      float out_ = length( vCorner.xy );
+      float bright = exp( - out_ * out_ * 4.0 ) * ( 1.0 - smoothstep( 0.6, 1.0, out_ ) ) * ( vCorner.z > 0.5 ? 0.5 : 0.6 );
+      gl_FragColor = vec4( vec3( 1.0, 0.6, 0.24 ) * bright * lit, 1.0 );
+    }
+  `,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
+
 /**
  * The glow round each lamp and the long broken streak of it on the water below: soft patches of
  * light, drawn only when they are lit.
@@ -642,55 +685,14 @@ function addGlows(group, spots) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('corner', new THREE.Float32BufferAttribute(kinds, 3));
-  const material = new THREE.ShaderMaterial({
-    name: 'lamp glow',
-    uniforms: { lit: { value: 0 }, waterLevel: { value: WATER } },
-    vertexShader: /* glsl */ `
-      attribute vec3 corner;
-      uniform float waterLevel;
-      varying vec3 vCorner;
-      void main() {
-        vCorner = corner;
-        vec3 at = position;
-        if ( corner.z > 0.5 ) {
-          // On the water, where the lamp's image lies for this eye, drawn out towards it.
-          float eyeOver = max( cameraPosition.y - waterLevel, 0.1 );
-          float lampOver = at.y - waterLevel;
-          vec3 image = vec3( at.x, waterLevel - lampOver, at.z );
-          at = cameraPosition + ( image - cameraPosition ) * ( eyeOver / ( eyeOver + lampOver ) );
-          at.y = waterLevel + 0.05;
-          vec2 away = normalize( at.xz - cameraPosition.xz );
-          at.xz += away * corner.y * 3.2 + vec2( - away.y, away.x ) * corner.x * 0.42;
-          gl_Position = projectionMatrix * viewMatrix * vec4( at, 1.0 );
-        } else {
-          vec4 seen = viewMatrix * vec4( at, 1.0 );
-          seen.xy += corner.xy * 1.9;
-          seen.z += 0.3;
-          gl_Position = projectionMatrix * seen;
-        }
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float lit;
-      varying vec3 vCorner;
-      void main() {
-        float out_ = length( vCorner.xy );
-        float bright = exp( - out_ * out_ * 4.0 ) * ( 1.0 - smoothstep( 0.6, 1.0, out_ ) ) * ( vCorner.z > 0.5 ? 0.5 : 0.6 );
-        gl_FragColor = vec4( vec3( 1.0, 0.6, 0.24 ) * bright * lit, 1.0 );
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const mesh = new THREE.Mesh(geometry, material);
+  const mesh = new THREE.Mesh(geometry, glowMaterial);
   mesh.frustumCulled = false;
   mesh.visible = false;
   group.add(mesh);
   return {
     update(on) {
       mesh.visible = on > 0.01;
-      material.uniforms.lit.value = on;
+      glowMaterial.uniforms.lit.value = on;
     },
   };
 }

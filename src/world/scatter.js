@@ -212,7 +212,7 @@ const CHANGING_VERTEX = /* glsl */ `
 /** What the scenery's shadows are drawn with: how far off things are is all that is kept of them. */
 const casting = new THREE.MeshDepthMaterial();
 
-/** The shapes bothShapes has made, by the nearer of the two and then by the further one: with which way corners face, and without. */
+/** The shapes bothShapes has made, by the nearer of the two and then by the further one: with which way corners face, and without. Each is forgotten with either of them. */
 const pairs = [new WeakMap(), new WeakMap()];
 
 /**
@@ -223,7 +223,7 @@ const pairs = [new WeakMap(), new WeakMap()];
  */
 function* bothShapes(geometry, next, flat = false) {
   const known = pairs[Number(flat)];
-  if (!known.has(geometry)) known.set(geometry, new Map());
+  if (!known.has(geometry)) known.set(geometry, new WeakMap());
   const made = known.get(geometry);
   if (made.has(next)) return made.get(next);
   const both = [geometry, next].map(shape => (shape.index ? shape.toNonIndexed() : shape));

@@ -204,6 +204,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       builtLater(root, added, (x, z) => farFrom(land, x, z), true);
       land.anchors?.forEach(winch.addAnchor);
     },
+    left: (root, added, land) => {
+      arrivals.forget(root);
+      world.obstacles.remove(added);
+      chase.removeObstacles(added);
+      land.anchors?.forEach(winch.removeAnchor);
+    },
     failed: notBuilt,
     sender,
     occluders: landmarks.occluders,
@@ -1710,7 +1716,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     shadows.follow(haze.ahead, dt);
     scenery.update(dt, camera, shadows.maps);
     landmarks.show(camera);
-    farLands.update(dt, camera, shadows.maps, { player: driving ? state : null, night });
+    farLands.update(dt, camera, shadows.maps, { player: driving ? state : null, car: state, night });
 
     const siren = driving && car.blue && sirenOn && !parkUp.parked;
     sound.update({

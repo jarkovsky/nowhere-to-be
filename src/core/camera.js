@@ -300,8 +300,17 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
   let turning = 0;
   const later = {};
   // The occluders, each with its bounds in the world and, once a ray first comes near it, its pieces.
-  // More may be added to the list later, as the places far from the start are built.
-  const solids = occluders.map(mesh => ({ mesh, sphere: null, pieces: null }));
+  let solids = [];
+  /**
+   * Keeps `solids` to what is in the list now: more are added at its end, and some taken out again when a
+   * place is let go of. As those left keep their order, a change always shows in how many there are or in the last.
+   */
+  function followOccluders() {
+    if (solids.length === occluders.length && solids.at(-1)?.mesh === occluders.at(-1)) return;
+    const had = new Map(solids.map(solid => [solid.mesh, solid]));
+    solids = occluders.map(mesh => had.get(mesh) ?? { mesh, sphere: null, pieces: null });
+  }
+  followOccluders();
   // How far in under a roof the view is, from 0 out in the open to 1 under one, and the highest the
   // camera may stand (world Y). Both are worked out afresh each frame from the roofs about the car.
   const under = { cover: 0, ceiling: Infinity };
@@ -350,24 +359,46 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
   /** One number for each square of BLOCK.cell metres, no two sharing one. */
   const square = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
 
+  const isBuilding = obstacle => Boolean(obstacle.tall) && 'halfX' in obstacle;
+  /** Calls `visit(key)` for each square that the building `obstacle` reaches into. */
+  function eachSquare({ x, z, halfX, halfZ, radius = 0 }, visit) {
+    const reach = Math.hypot(halfX + radius, halfZ + radius) + BLOCK.pad;
+    for (let cx = Math.floor((x - reach) / BLOCK.cell); cx <= Math.floor((x + reach) / BLOCK.cell); cx++) {
+      for (let cz = Math.floor((z - reach) / BLOCK.cell); cz <= Math.floor((z + reach) / BLOCK.cell); cz++)
+        visit(square(cx, cz));
+    }
+  }
+
   /** Keeps the buildings among `list`, the boxes that say how `tall` they are (see BLOCK). */
   function addBuildings(list) {
     for (const obstacle of list) {
-      if (!obstacle.tall || !('halfX' in obstacle)) continue;
+      if (!isBuilding(obstacle)) continue;
       const { x, z, halfX, halfZ, rotation, radius = 0 } = obstacle;
       const ground = groundHeight(x, z);
       const box = { x, z, halfX: halfX + radius, halfZ: halfZ + radius, rotation, base: ground - 1 };
       box.top = ground + obstacle.tall;
-      const reach = Math.hypot(box.halfX, box.halfZ) + BLOCK.pad;
-      for (let cx = Math.floor((x - reach) / BLOCK.cell); cx <= Math.floor((x + reach) / BLOCK.cell); cx++) {
-        for (let cz = Math.floor((z - reach) / BLOCK.cell); cz <= Math.floor((z + reach) / BLOCK.cell); cz++) {
-          const key = square(cx, cz);
-          if (!buildings.has(key)) buildings.set(key, []);
-          buildings.get(key).push(box);
-        }
-      }
+      box.of = obstacle;
+      eachSquare(obstacle, key => {
+        if (!buildings.has(key)) buildings.set(key, []);
+        buildings.get(key).push(box);
+      });
     }
   }
+
+  /** Lets go of the buildings among `list` again. */
+  function removeBuildings(list) {
+    for (const obstacle of list) {
+      if (!isBuilding(obstacle)) continue;
+      eachSquare(obstacle, key => {
+        const boxes = buildings.get(key);
+        const at = boxes ? boxes.findIndex(box => box.of === obstacle) : -1;
+        if (at >= 0) boxes.splice(at, 1);
+        if (boxes?.length === 0) buildings.delete(key);
+      });
+    }
+    nearby.clear();
+  }
+
   addBuildings(obstacles);
 
   /**
@@ -543,8 +574,7 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
     raycaster.far = length;
     const { ray } = raycaster;
     hits.length = 0;
-    while (solids.length < occluders.length)
-      solids.push({ mesh: occluders[solids.length], sphere: null, pieces: null });
+    followOccluders();
     for (const solid of solids) {
       solid.sphere ??= boundsOf(solid.mesh);
       // Past the occluder's bounds, or beyond the camera, the ray can't meet it.
@@ -820,6 +850,8 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
     },
     /** Keeps the buildings among `list` as well, the obstacles of a place built later (see BLOCK). */
     addObstacles: list => addBuildings(list),
+    /** Lets go of them again, once the place is. */
+    removeObstacles: list => removeBuildings(list),
     /**
      * `hold` keeps the view where the player last put it, rather than drifting back behind the car,
      * as while the car stands aboard a ferry; `blocks` are boxes that move, kept out of as the

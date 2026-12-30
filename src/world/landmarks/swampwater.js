@@ -170,6 +170,49 @@ function gild(color, share) {
 
 // --- Fireflies ----------------------------------------------------------------------------------
 
+/** What the fireflies are drawn with, made once however often the swamp is built: the renderer holds on to every material with a shader of its own. */
+const fireflyMaterial = new THREE.ShaderMaterial({
+  name: 'fireflies',
+  uniforms: { time: SWAY.time, dark: { value: 0 }, waterLevel: { value: WATER }, dotShare: DOT_SHARE },
+  vertexShader: /* glsl */ `
+    uniform float dotShare;
+    uniform float time;
+    uniform float dark;
+    uniform float waterLevel;
+    attribute vec3 phase;
+    varying float glow;
+    void main() {
+      float t = time * 0.35 * phase.y + phase.x;
+      vec3 at = position + vec3( sin( t ) + sin( t * 0.43 + 2.0 ), 0.5 * sin( t * 0.77 + 1.0 ), cos( t * 0.9 ) + sin( t * 0.31 ) ) * 1.3;
+      if ( phase.z > 0.5 ) {
+        // Its image, on the water between it and the eye.
+        float over = max( at.y - waterLevel, 0.0 );
+        float eyeOver = max( cameraPosition.y - waterLevel, 0.1 );
+        at = cameraPosition + ( vec3( at.x, waterLevel - over, at.z ) - cameraPosition ) * eyeOver / ( eyeOver + over );
+        at.y = waterLevel + 0.06;
+      }
+      vec4 seen = viewMatrix * vec4( at, 1.0 );
+      float away = - seen.z;
+      glow = pow( 0.5 + 0.5 * sin( t * 3.1 + phase.x * 7.0 ), 3.0 ) * dark * ( 1.0 - smoothstep( 80.0, 150.0, away ) ) * ( 1.0 - 0.55 * phase.z );
+      gl_Position = projectionMatrix * seen;
+      // A small light a few centimetres across, and never less than a couple of dots.
+      gl_PointSize = clamp( 560.0 / max( away, 1.0 ), 7.0, 52.0 ) * dotShare;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    varying float glow;
+    void main() {
+      float out_ = length( gl_PointCoord - 0.5 ) * 2.0;
+      float halo = exp( - out_ * out_ * 4.0 ) * ( 1.0 - smoothstep( 0.75, 1.0, out_ ) );
+      float light = 1.0 - smoothstep( 0.08, 0.32, out_ );
+      gl_FragColor = vec4( ( vec3( 0.42, 0.55, 0.1 ) * halo + vec3( 0.75, 0.8, 0.45 ) * light ) * glow, 1.0 );
+    }
+  `,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
+
 /**
  * Fireflies about the `spots` ({ x, y, z, radius, count }): each drifts about, and glows and fades in its
  * own time, over its image in the water. They come out as it gets dark. All of them are one set of points,
@@ -192,48 +235,7 @@ export function addFireflies(group, spots, seed) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('phase', new THREE.Float32BufferAttribute(phases, 3));
-  const material = new THREE.ShaderMaterial({
-    name: 'fireflies',
-    uniforms: { time: SWAY.time, dark: { value: 0 }, waterLevel: { value: WATER }, dotShare: DOT_SHARE },
-    vertexShader: /* glsl */ `
-      uniform float dotShare;
-      uniform float time;
-      uniform float dark;
-      uniform float waterLevel;
-      attribute vec3 phase;
-      varying float glow;
-      void main() {
-        float t = time * 0.35 * phase.y + phase.x;
-        vec3 at = position + vec3( sin( t ) + sin( t * 0.43 + 2.0 ), 0.5 * sin( t * 0.77 + 1.0 ), cos( t * 0.9 ) + sin( t * 0.31 ) ) * 1.3;
-        if ( phase.z > 0.5 ) {
-          // Its image, on the water between it and the eye.
-          float over = max( at.y - waterLevel, 0.0 );
-          float eyeOver = max( cameraPosition.y - waterLevel, 0.1 );
-          at = cameraPosition + ( vec3( at.x, waterLevel - over, at.z ) - cameraPosition ) * eyeOver / ( eyeOver + over );
-          at.y = waterLevel + 0.06;
-        }
-        vec4 seen = viewMatrix * vec4( at, 1.0 );
-        float away = - seen.z;
-        glow = pow( 0.5 + 0.5 * sin( t * 3.1 + phase.x * 7.0 ), 3.0 ) * dark * ( 1.0 - smoothstep( 80.0, 150.0, away ) ) * ( 1.0 - 0.55 * phase.z );
-        gl_Position = projectionMatrix * seen;
-        // A small light a few centimetres across, and never less than a couple of dots.
-        gl_PointSize = clamp( 560.0 / max( away, 1.0 ), 7.0, 52.0 ) * dotShare;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying float glow;
-      void main() {
-        float out_ = length( gl_PointCoord - 0.5 ) * 2.0;
-        float halo = exp( - out_ * out_ * 4.0 ) * ( 1.0 - smoothstep( 0.75, 1.0, out_ ) );
-        float light = 1.0 - smoothstep( 0.08, 0.32, out_ );
-        gl_FragColor = vec4( ( vec3( 0.42, 0.55, 0.1 ) * halo + vec3( 0.75, 0.8, 0.45 ) * light ) * glow, 1.0 );
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const points = new THREE.Points(geometry, material);
+  const points = new THREE.Points(geometry, fireflyMaterial);
   points.name = 'swamp-fireflies';
   points.visible = false;
   group.add(points);
@@ -241,7 +243,7 @@ export function addFireflies(group, spots, seed) {
     update(_dt, night) {
       const dark = smoothstep(night, 0.35, 0.85);
       points.visible = dark > 0.01;
-      material.uniforms.dark.value = dark;
+      fireflyMaterial.uniforms.dark.value = dark;
     },
   };
 }
