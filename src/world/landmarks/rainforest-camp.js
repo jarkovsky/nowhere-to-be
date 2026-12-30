@@ -190,7 +190,7 @@ function* camp(group, obstacles, { x, z, rotation }) {
   group.rotation.y = rotation;
   const parts = new PartsBuilder({ bevel: 0.05 });
   const solid = (lx, lz, halfX, halfZ, turn = 0) =>
-    obstacles.push({ ...to(lx, lz), halfX, halfZ, rotation: rotation + turn });
+    obstacles.push({ ...to(lx, lz), halfX, halfZ, rotation: rotation + turn, radius: 0 });
 
   const craft = new Craft();
   /** A pole from one point to another, `r` thick. */
@@ -689,7 +689,7 @@ function oldLorry(group, obstacles, { x, z, rotation }) {
   ])
     craft.fern([px, py, pz], size, random, { count: 8 });
   group.add(whole(craft, parts));
-  obstacles.push({ x, z, halfX: 1.35, halfZ: 3.7, rotation });
+  obstacles.push({ x, z, halfX: 1.35, halfZ: 3.7, rotation, radius: 0 });
 }
 
 /** The side of a round wing over a wheel, as [z, y] corners. */

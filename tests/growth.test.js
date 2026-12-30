@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from 'node:inspector/promises';
-import { setFlagsFromString } from 'node:v8';
+import { getHeapSpaceStatistics, setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import * as THREE from 'three';
 import './dom.js';
@@ -29,22 +29,20 @@ const FRAMES = 200;
 const EACH = 13;
 /** What a land that was built and left again may keep of the numbers it is made of, in MB: only shapes that others share. */
 const KEPT = 1;
-/**
- * What visiting all of them twice more may add to that, in MB, and to everything else in memory: the engine compiles
- * more of the code the more often it runs, about 2 MB of it, where a single land's own things are 10 MB and more.
- */
-const [AGAIN, NOTES] = [0.1, 4];
+/** What visiting all of them twice more may add to that, in MB, and to everything else in memory but compiled code, of which the engine makes more the more often it runs. */
+const [AGAIN, NOTES] = [0.1, 1.5];
 
 setFlagsFromString('--expose-gc');
 const collect = runInNewContext('gc');
-/** What is in memory once all that nothing holds on to is gone, in MB: the arrays of numbers, and everything else. */
+/** What is in memory once all that nothing holds on to is gone, in MB: the arrays of numbers, and everything else but compiled code. */
 async function held() {
   for (let k = 0; k < 4; k++) {
     collect();
     await new Promise(resolve => setTimeout(resolve, 10));
   }
-  const { arrayBuffers, heapUsed } = process.memoryUsage();
-  return { arrays: arrayBuffers / 1e6, rest: heapUsed / 1e6 };
+  const spaces = getHeapSpaceStatistics().filter(({ space_name: name }) => !/code|trusted/.test(name));
+  const rest = spaces.reduce((sum, space) => sum + space.space_used_size, 0);
+  return { arrays: process.memoryUsage().arrayBuffers / 1e6, rest: rest / 1e6 };
 }
 
 const scene = new THREE.Scene();
@@ -134,7 +132,9 @@ test('a land more costs a drive elsewhere nothing', async t => {
       own.near(x, z);
       camera.position.set(x, 60, z);
       camera.updateMatrixWorld();
-      own.update(FRAME, camera, sun);
+      // A land that is left is taken off the graphics card a little every frame, and is all gone after the last of them.
+      do own.update(FRAME, camera, sun);
+      while (own.leaving());
     };
     /** Visits every land, and gives what each of them left in memory. */
     const round = async () => {

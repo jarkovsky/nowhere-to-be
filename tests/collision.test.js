@@ -135,3 +135,15 @@ test('what is taken out of the obstacle index is gone, and the rest is found as 
   index.remove(place);
   assert.deepEqual(all(), before, 'and taking it out again does nothing');
 });
+
+test('an obstacle that lacks a number is refused, and not left out for the car to go through', () => {
+  const index = createObstacleIndex([]);
+  for (const lacking of [
+    { x: 0, z: 0, halfX: 1, halfZ: 2, rotation: 0 },
+    { x: 0, z: 0, halfX: 1, halfZ: 2, radius: 0 },
+    { ax: 0, az: 0, bx: 4, bz: 4 },
+    { x: 0, z: NaN, radius: 1 },
+  ])
+    assert.throws(() => index.add([lacking]), /must say where it is and how large/);
+  assert.equal(index.size(), 0);
+});

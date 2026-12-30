@@ -80,6 +80,11 @@ export function createObstacleIndex(obstacles) {
   /** Calls `visit(k)` with the number of each cell the obstacle's bounds reach into. */
   const eachCell = (obstacle, visit) => {
     const box = bounds(obstacle);
+    // One that lacks a number would be in no cell, and the car would go through it. The published game does without it.
+    if (!Object.values(box).every(Number.isFinite)) {
+      if (import.meta.env?.PROD) return;
+      throw new Error(`an obstacle must say where it is and how large: ${JSON.stringify(obstacle)}`);
+    }
     for (let cx = Math.floor(box.minX / CELL); cx <= Math.floor(box.maxX / CELL); cx++) {
       for (let cz = Math.floor(box.minZ / CELL); cz <= Math.floor(box.maxZ / CELL); cz++) visit(key(cx, cz));
     }

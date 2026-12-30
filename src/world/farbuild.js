@@ -37,8 +37,11 @@ const FILLED = { swamp: swampSlices, rainforest: rainforestSlices, northwoods: n
 /** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
 const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
 
-/** A land is put together a slice at a time once the camera is this near it (see farFrom in farlands.js). */
-export const COMING = 1150;
+/**
+ * A land is put together a slice at a time once the car is this near it (see farFrom in farlands.js): it takes the
+ * fastest car most of half a minute from here to THERE, and the roads round the world pass no land as near as this.
+ */
+export const COMING = 1100;
 /** It is all there by the time the camera is this near. */
 export const THERE = 700;
 /**
@@ -215,19 +218,28 @@ function kitFor(land, group, scatter, { added, places, down }) {
 const canBeSentAgain = ({ attributes }) =>
   Object.values(attributes).every(attribute => Boolean((attribute.data ?? attribute).array));
 
+/** How many of the things a land was drawn with are taken off the graphics card in a frame, once it is let go of: some eighty lists of numbers at most, and all of a land in about a third of a second. */
+const OFF_CARD = 16;
+
 /**
- * Takes all that is drawn under `root` off the graphics card: its shapes, where their many copies stand, and the
- * textures a mesh says are its own by `userData.textures`. A shape that something elsewhere is drawn with as well
- * is sent again when that is next drawn. The materials stay, for their shaders: they are shared, or the
- * same shaders are wanted for the land's next materials.
+ * All that is drawn under `root` that is to be taken off the graphics card, each with a `dispose`: its shapes, where
+ * their many copies stand, and the textures a mesh says are its own by `userData.textures`. A shape that something
+ * elsewhere is drawn with as well, the same land built again among them, is sent again when that is next drawn.
+ * The materials stay, for their shaders: they are shared, or the same shaders are wanted for the land's next
+ * materials.
  */
-function takeOffCard(root) {
+function onCard(root) {
+  const things = new Set();
   root.traverse(object => {
     if (!object.geometry || object.isSprite) return;
-    if (canBeSentAgain(object.geometry)) object.geometry.dispose();
-    if (object.isInstancedMesh) object.dispose();
-    object.userData.textures?.forEach(texture => texture.dispose());
+    things.add(object.geometry);
+    if (object.isInstancedMesh) things.add(object);
+    object.userData.textures?.forEach(texture => things.add(texture));
   });
+  // Asked when its turn comes: something elsewhere may have let go of the numbers by then.
+  return [...things].map(thing =>
+    thing.isBufferGeometry ? { dispose: () => canBeSentAgain(thing) && thing.dispose() } : thing,
+  );
 }
 
 /**
@@ -236,13 +248,15 @@ function takeOffCard(root) {
  * stands on the ground.
  */
 class FarLand {
-  constructor(land, scene, { built, left }, { sending, forget }) {
+  constructor(land, scene, { built, left }, { sending, forget }, leaving) {
     this.land = land;
     this.scene = scene;
     this.built = built;
     this.left = left;
     this.sending = sending;
     this.forget = forget;
+    /** What is still to be taken off the graphics card, a little every frame: every land's. */
+    this.leaving = leaving;
     this.group = new THREE.Group();
     this.group.name = `far ${land.id}`;
     this.lie();
@@ -359,12 +373,13 @@ class FarLand {
   }
 
   /**
-   * Lets go of all there is of it, however far it has come: what is drawn, here and on the graphics card,
-   * what it keeps moving, and what the rest of the game was told of. Whatever holds on to any
-   * part of a land by itself must let go of it here, or it stays in memory for good.
+   * Lets go of all there is of it, however far it has come: what is drawn, what it keeps moving, and what the rest
+   * of the game was told of, all at once, and then, over the next frames, what of it is on the graphics
+   * card. Nothing of it is used again, so it can be built anew meanwhile. Whatever holds on to any part of a land by
+   * itself must let go of it here, or it stays in memory for good.
    */
   drop() {
-    const { group, root, ground, parts, told, down } = this;
+    const { group, root, ground, parts, told, down, leaving } = this;
     this.slices?.return();
     this.forget(group);
     this.scene.remove(group);
@@ -373,10 +388,10 @@ class FarLand {
     takeUpBoulders(down);
     if (root) {
       forgetMeshKinds(root);
-      takeOffCard(root);
+      leaving.push(...onCard(root));
     }
-    ground?.drop();
-    parts?.grass.drop();
+    if (ground) leaving.push(...ground.shapes());
+    if (parts) leaving.push(...parts.grass.textures);
     this.lie();
     this.dropped();
   }
@@ -422,6 +437,7 @@ export function createFarLands(
   { built = () => {}, left = () => {}, sender = NO_SENDER, occluders = [], roofs = [], shelters = [] } = {},
 ) {
   const colliders = [];
+  const leaving = [];
   const known = { occluders, roofs, shelters };
   /** What the places of a land give of a `kind` of those. */
   const given = (places, kind) => places.flatMap(({ result }) => result[kind] ?? []);
@@ -436,7 +452,7 @@ export function createFarLands(
         left(root, obstacles, land);
       },
     };
-    return new FarLand(land, scene, told, sender);
+    return new FarLand(land, scene, told, sender, leaving);
   });
   const frustum = new THREE.Frustum();
   const view = new THREE.Matrix4();
@@ -487,6 +503,7 @@ export function createFarLands(
     update(dt, camera, sun, { player = null, car = player, night = 0 } = {}) {
       const eye = camera.position;
       colliders.length = 0;
+      for (const thing of leaving.splice(0, OFF_CARD)) thing.dispose();
       if (lands.some(one => one.awake)) {
         camera.updateMatrixWorld();
         frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -519,6 +536,8 @@ export function createFarLands(
         }
       }
     },
+    /** How many things of the lands let go of are still to be taken off the graphics card. */
+    leaving: () => leaving.length,
     /** Which lands are there to be drawn, by id. */
     getState: () =>
       Object.fromEntries(lands.map(one => [one.land.id, one.awake ? 'awake' : one.slices ? 'coming' : 'asleep'])),

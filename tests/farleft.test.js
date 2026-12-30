@@ -7,9 +7,9 @@ import { createHash } from 'node:crypto';
 import * as THREE from 'three';
 import { createChaseCamera } from '../src/core/camera.js';
 import { createObstacleIndex } from '../src/core/collision.js';
-import { COMING, GONE, createFarLands } from '../src/world/farbuild.js';
+import { COMING, GONE, THERE, createFarLands } from '../src/world/farbuild.js';
 import { FAR_LANDS, farFrom } from '../src/world/farlands.js';
-import { WINCH_ANCHORS } from '../src/world/layout.js';
+import { OUTER_ROAD, RING_ROAD, ROAD, WINCH_ANCHORS } from '../src/world/layout.js';
 import { BOULDERS, terrainHeight } from '../src/world/terrain.js';
 import { createTrailers } from '../src/world/trailers.js';
 import { createWinchWorld } from '../src/world/winch.js';
@@ -56,7 +56,7 @@ function world(sender) {
     eye.updateMatrixWorld();
     lands.update(1 / 60, eye, sun, options);
   };
-  return { scene, solid, lists, winch, lands, built, left, look };
+  return { scene, solid, lists, camera, chase, winch, lands, built, left, look };
 }
 
 /** A print of all that is drawn under `root`: its shapes, and where their copies stand. */
@@ -204,4 +204,59 @@ test('a trailer left standing in a land stands there still when the car comes ba
   assert.equal(lands.getState()[land.id], 'asleep');
   assert.deepEqual(come(land), left);
   assert.equal(lands.getState()[land.id], 'awake');
+});
+
+test('the camera keeps out of the buildings of a land, and of nothing once it is let go of', () => {
+  const { lands, built, look, ...own } = world();
+  /** Where the camera stands with the car on the far side of a building from it, facing away. */
+  const view = ({ camera, chase }, { x, z, halfX, halfZ }) => {
+    const car = { x, z: z - Math.max(halfX, halfZ) - 3, heading: 0, speed: 0, grade: 0 };
+    car.y = terrainHeight(car.x, car.z);
+    chase.setMode('chase');
+    chase.snap(car, {});
+    return camera.position.toArray();
+  };
+  let buildings = 0;
+  for (const land of FAR_LANDS) {
+    lands.near(land.x, land.z);
+    const tall = built.at(-1).added.filter(one => one.tall);
+    const there = tall.map(one => view(own, one));
+    look(0, 0);
+    const gone = tall.map(one => view(own, one));
+    // As it is with a camera that never knew of them.
+    const fresh = world();
+    const never = tall.map(one => view(fresh, one));
+    assert.deepEqual(gone, never);
+    tall.forEach((_, k) => assert.notDeepEqual(there[k], gone[k], `a building in the ${land.id} is kept out of`));
+    buildings += tall.length;
+  }
+  assert.ok(buildings >= 5);
+});
+
+test('a lap of the roads round the world starts no land, and one that is driven to is there in time', async () => {
+  for (const land of FAR_LANDS) {
+    for (const road of [ROAD, RING_ROAD, OUTER_ROAD]) {
+      const nearest = Math.min(...road.samples.map(({ x, z }) => farFrom(land, x, z)));
+      assert.ok(
+        nearest > COMING + 15,
+        `the ${land.id} begins ${(nearest - COMING).toFixed(0)} m off a road round the world`,
+      );
+    }
+  }
+  // The fastest car in the garage, straight for the mouth, on a machine that gets through four slices a frame: a
+  // laptop does some seven in the least time a frame has for it (see buildLater in game.js).
+  const [speed, slices] = [15.2, 4];
+  const { lands } = world();
+  await lands.prepare();
+  for (const land of FAR_LANDS) {
+    const { x, z } = land.road.at(land.border);
+    const out = Math.hypot(x, z);
+    let far = COMING + 20;
+    while (lands.getState()[land.id] !== 'awake' && far > 0) {
+      far -= speed / 60;
+      const at = [x - (x / out) * far, z - (z / out) * far];
+      for (let k = 0; k < slices && lands.waiting(...at); k++) lands.step(...at, 0);
+    }
+    assert.ok(far > THERE, `the ${land.id} is there ${far.toFixed(0)} m off`);
+  }
 });

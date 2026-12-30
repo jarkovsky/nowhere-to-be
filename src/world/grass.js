@@ -246,8 +246,11 @@ export function gridRuns(lines) {
   return runs;
 }
 
-/** A grid's heights as a float texture, one texel to a grid point, made once and shared by every stretch of grass on it. */
-const heightMaps = new Map();
+/**
+ * A grid's heights as a float texture, one texel to a grid point, made once and shared by every stretch of grass on
+ * it. It is forgotten with the heights, for a grid that is let go of before its grass is all there.
+ */
+const heightMaps = new WeakMap();
 function heightTexture({ heights, columns, rows }) {
   if (!heightMaps.has(heights)) {
     const map = new THREE.DataTexture(heights, columns, rows, THREE.RedFormat, THREE.FloatType);
@@ -385,11 +388,8 @@ export function* grassSlices({ ground, colors, clear, clearBytes, area, grid = W
 
   return {
     group,
-    /** Lets go of the grid's heights, here and on the graphics card, for a grid that comes and goes. */
-    dropHeights() {
-      heightTexture(grid).dispose();
-      heightMaps.delete(heights);
-    },
+    /** The grid's heights on the graphics card, to be let go of with a grid that comes and goes. */
+    heightMap: heightTexture(grid),
     getState: () => ({ near: lods[0].geometry.instanceCount, far: lods[1].geometry.instanceCount }),
     /** How grassy the ground is at (x, z), from 0 to 1, as the shader works it out. */
     amountAt(x, z) {

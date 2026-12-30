@@ -85,39 +85,47 @@ function curtainGeometry({ from, to }) {
   return geometry;
 }
 
+/** What the curtains are drawn with: for one aurora at a time, to be made once and kept if that is built again. */
+export function auroraLook() {
+  const uniforms = { time: { value: 0 }, amount: { value: 0 } };
+  const materials = CURTAINS.map(
+    ({ seed, radius, low, high }) =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          ...uniforms,
+          seed: { value: seed },
+          radius: { value: radius },
+          low: { value: low },
+          high: { value: high },
+        },
+        vertexShader,
+        fragmentShader,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
+        fog: false,
+      }),
+  );
+  return { uniforms, materials };
+}
+
 /**
- * The northern lights. `update(time, centre, amount)` moves them to hang round `centre`, the
+ * The northern lights, drawn with a `look` of their own. `update(time, centre, amount)` moves them to hang round `centre`, the
  * camera or the car, and shows them by `amount` from 0 (not at all) to 1, the whole sky of them turned
  * by `turn` about it.
  */
-export function createAurora(scene) {
+export function createAurora(scene, { uniforms, materials } = auroraLook()) {
   const group = new THREE.Group();
   group.name = 'aurora';
-  const uniforms = { time: { value: 0 }, amount: { value: 0 } };
-  for (const curtain of CURTAINS) {
-    const material = new THREE.ShaderMaterial({
-      uniforms: {
-        ...uniforms,
-        seed: { value: curtain.seed },
-        radius: { value: curtain.radius },
-        low: { value: curtain.low },
-        high: { value: curtain.high },
-      },
-      vertexShader,
-      fragmentShader,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      fog: false,
-    });
-    const mesh = new THREE.Mesh(curtainGeometry(curtain), material);
+  CURTAINS.forEach((curtain, k) => {
+    const mesh = new THREE.Mesh(curtainGeometry(curtain), materials[k]);
     mesh.frustumCulled = false;
     // Behind the clouds and the stars, but over the sky.
     mesh.renderOrder = -1;
     group.add(mesh);
-  }
+  });
   group.visible = false;
   scene.add(group);
   return {
