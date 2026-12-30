@@ -24,8 +24,9 @@ const PASSING = 0.22;
  * The maps, the near one first. Each reaches `half` metres to either side of its middle, which lies
  * `ahead` metres in front of the car the way the camera looks; is moved once that has gone `step`
  * metres from where it was drawn; holds nothing further than `reach` metres off along the ground;
- * and is drawn again once the sun has turned by `turn` radians. What is scattered is filled in with `room` metres to spare round it. The light starts `back` metres above
- * the middle and goes `deep` metres. Nothing under `least` metres round is drawn into it.
+ * and is drawn again once the sun has turned by `turn` radians. What is scattered is filled in with
+ * `room` metres to spare round it. The light starts `back` metres above the middle and goes `deep`
+ * metres. Nothing under `least` metres round is drawn into it.
  */
 const MAPS = [
   { half: 75, ahead: 40, step: 0, room: 14, reach: 480, turn: 0, back: 480, deep: 850, least: 0 },
