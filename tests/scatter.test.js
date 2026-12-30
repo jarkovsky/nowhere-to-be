@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { SHADOW_LAYER, createScatter } from '../src/world/scatter.js';
+import { createShadowMaps } from '../src/world/shadows.js';
 import { SIGHT } from '../src/world/sight.js';
 
 /** Items every 10 m across a square 1 km wide. */
@@ -13,12 +14,12 @@ function grid() {
   return items;
 }
 
-/** Where the instances drawn by the visible meshes (or the shadow meshes) stand. */
-function drawn(group, { shadows = false } = {}) {
+/** Where the instances drawn by the visible meshes stand, on the layer the camera sees or, say, one of the shadow maps'. */
+function drawn(group, { layer = 0 } = {}) {
   const spots = [];
   const matrix = new THREE.Matrix4();
   for (const mesh of group.children) {
-    if (!mesh.visible || (mesh.layers.mask === 1 << SHADOW_LAYER) !== shadows) continue;
+    if (!mesh.visible || mesh.layers.mask !== 1 << layer) continue;
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, matrix);
       spots.push({ x: matrix.elements[12], z: matrix.elements[14], near: mesh.geometry.type === 'BoxGeometry' });
@@ -126,34 +127,67 @@ test('small things are only drawn near the camera', () => {
   for (const spot of spots) assert.ok(Math.hypot(spot.x - 100, spot.z - 100) <= 60);
 });
 
-test('everything standing in the sun’s shadow box casts a shadow', () => {
+/** The sun with its light coming from the way `from` points, on (x, 0, z), and its shadow maps for a camera looking north. */
+function sunOn(x, z, from) {
+  const sun = new THREE.DirectionalLight();
+  const { maps, follow } = createShadowMaps(sun);
+  const shineOn = (x, z) => {
+    sun.target.position.set(x, 0, z);
+    sun.position.copy(from).add(sun.target.position);
+    follow({ x: 0, z: -1 });
+    for (const map of maps) map.look();
+  };
+  shineOn(x, z);
+  return { maps, shineOn };
+}
+
+test('everything standing in one of the sun’s shadow maps casts a shadow into it', () => {
   const group = new THREE.Group();
   const scatter = createScatter(group);
-  scatter.add({ geometry: new THREE.BoxGeometry(), far: new THREE.BoxGeometry(), shadows: true, items: grid() });
-  const sun = new THREE.DirectionalLight();
-  Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75 });
+  const items = grid();
+  scatter.add({ geometry: new THREE.BoxGeometry(), far: new THREE.BoxGeometry(), shadows: true, items });
   for (const [x, z, height] of [
     [0, 0, 160],
     [210, -130, 45],
   ]) {
-    sun.target.position.set(x, 0, z);
-    sun.position.set(x - 90, height, z - 85);
-    scatter.update({ x, z }, sun);
-    // The shadow camera, placed the way the renderer places it.
-    const camera = sun.shadow.camera;
-    camera.position.copy(sun.position);
-    camera.lookAt(sun.target.position);
-    camera.updateMatrixWorld();
-    const inBox = grid().filter(({ matrix }) => {
-      const p = new THREE.Vector3().setFromMatrixPosition(matrix).applyMatrix4(camera.matrixWorldInverse);
-      return Math.abs(p.x) <= 75 && Math.abs(p.y) <= 75;
-    });
-    const casting = new Set(drawn(group, { shadows: true }).map(p => `${p.x},${p.z}`));
-    assert.ok(inBox.length > 100);
-    for (const { matrix } of inBox) assert.ok(casting.has(`${matrix.elements[12]},${matrix.elements[14]}`));
+    const { maps, shineOn } = sunOn(x, z, new THREE.Vector3(-90, height, -85));
+    const holds = map => {
+      const casting = new Set(drawn(group, { layer: SHADOW_LAYER + map.level }).map(p => `${p.x},${p.z}`));
+      const inside = items.filter(({ matrix }) => {
+        const at = new THREE.Vector3().setFromMatrixPosition(matrix);
+        return map.containsPoint(at) && Math.hypot(at.x - map.middle.x, at.z - map.middle.z) < map.reach;
+      });
+      assert.ok(inside.length > 100);
+      for (const { matrix } of inside) assert.ok(casting.has(`${matrix.elements[12]},${matrix.elements[14]}`));
+      return casting.size / inside.length;
+    };
+    scatter.update({ x, z }, maps);
     // And not much else.
-    assert.ok(casting.size < inBox.length * 1.6, `${casting.size} cast shadows for ${inBox.length} in the box`);
+    for (const map of maps) assert.ok(holds(map) < 1.7, `${holds(map)} times what stands in map ${map.level}`);
+    // And still so while the car drives on, though not everything is filled in again at once.
+    for (let on = 0; on < 200; on += 0.6) {
+      shineOn(x, z - on);
+      scatter.update({ x, z: z - on }, maps);
+      if (Math.round(on / 0.6) % 25 === 0) for (const map of maps) holds(map);
+    }
   }
+});
+
+test('what is only drawn near the camera casts no shadow where it isn’t drawn, and its shape stays the same', () => {
+  const group = new THREE.Group();
+  const scatter = createScatter(group);
+  const [near, far, furthest, shadow] = [1, 2, 3, 4].map(size => new THREE.BoxGeometry(size, size, size));
+  scatter.add({ geometry: near, near: 60, shadows: true, items: grid() });
+  const { maps } = sunOn(0, 0, new THREE.Vector3(-90, 90, -85));
+  scatter.update({ x: 0, z: 0 }, maps);
+  const [, middle, wide] = maps.map(map => drawn(group, { layer: SHADOW_LAYER + map.level }));
+  assert.ok(middle.length > 50 && middle.every(({ x, z }) => Math.hypot(x, z) <= 60));
+  assert.equal(wide.length, 0);
+  group.clear();
+  const trees = createScatter(group);
+  trees.add({ geometry: near, near: 60, far, furthest, shadow, items: grid() });
+  const caster = level => group.children.find(mesh => mesh.layers.mask === 1 << (SHADOW_LAYER + level)).geometry;
+  assert.deepEqual([0, 1, 2].map(caster), [shadow, shadow, furthest]);
 });
 
 test('a kind that comes in patches is only worked out near the camera, and let go of behind it', () => {

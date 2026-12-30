@@ -385,7 +385,7 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
       for (const one of lands) if (!one.awake && farFrom(one.land, x, z) < THERE) one.finish();
     },
     /** Every frame, after the camera has moved: `player` is the car, and `night` how dark it is, from 0 to 1. */
-    update(dt, camera, sun, { player = null, night = 0 } = {}) {
+    update(dt, camera, maps, { player = null, night = 0 } = {}) {
       const eye = camera.position;
       colliders.length = 0;
       if (lands.some(one => one.awake)) {
@@ -402,7 +402,7 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;
         one.ground.update(eye);
-        one.parts.scatter.update(eye, sun, camera);
+        one.parts.scatter.update(eye, maps, camera);
         one.parts.grass.update(camera);
         const wooded = WOODED[one.land.id] && one.land.outside(eye.x, eye.z) > 0;
         const within = sight => (wooded ? Math.min(sight, WOODED[one.land.id]) : sight);
@@ -420,6 +420,8 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
         }
       }
     },
+    /** What stands in the lands that are there to be drawn, whether they are in the picture or not. */
+    groups: () => lands.filter(one => one.awake).map(one => one.group),
     /** Which lands are there to be drawn, by id. */
     getState: () =>
       Object.fromEntries(lands.map(one => [one.land.id, one.awake ? 'awake' : one.slices ? 'coming' : 'asleep'])),

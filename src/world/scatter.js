@@ -9,9 +9,10 @@
 //   the camera does, a mesh is never drawn past the room it was filled with, so nothing is
 //   missing at the edge of the picture. What is too far off to be seen at all, or lost in the
 //   haze, or behind a hill is left out too.
-// - Shadows come from separate meshes holding only what stands in the sun's shadow
-//   box, and the meshes that are seen cast none. A kind's shadows can come from a plainer
-//   shape than it is drawn with.
+// - Shadows come from separate meshes, some for each of the sun's shadow maps (see shadows.js),
+//   holding only what stands in it, and the meshes that are seen cast none. A kind's shadows can
+//   come from a plainer shape than it is drawn with, and it is the same one however far off it is
+//   until long after the change could be seen, so a tree's shadow doesn't change when the tree does.
 // - A kind there is a great deal of, and which is only drawn near the camera, can be added
 //   as patches instead: the items of each are only worked out when the camera comes near it
 //   and are let go of when it has gone, so it costs nothing to have more of them far away.
@@ -21,17 +22,17 @@ import { hiddenBelow, lookOverHills } from './hills.js';
 import { SIGHT, haze, lostInHaze } from './sight.js';
 
 /**
- * The shadow-only meshes are on their own layer, which the main camera doesn't see. Three.js asks the
- * main camera about the shadows too, so the camera is shown the layer while they are drawn (see
- * castIntoView in shadows.js).
+ * The shadow-only meshes are on layers of their own, from this one on, one for each of the sun's shadow maps, which the main camera doesn't see. Three.js asks the
+ * main camera about the shadows too, so the camera is shown a map's layer while it is drawn (see
+ * castShadows in shadows.js).
  */
 export const SHADOW_LAYER = 1;
 
 /** How far the camera moves before the meshes around it are due to be refilled. */
 const STEP = 5;
-/** And how far the car does before the shadows round it are. */
-const SHADOW_STEP = 8;
-/** Without a view to keep to, or for shadows, kinds are refilled at once when the camera has jumped this far. */
+/** What casts shadows is refilled, when it is due, until this many items have been filled in for one of the sun's maps. */
+const SHADOW_SHARE = 400;
+/** Without a view to keep to, kinds are refilled at once when the camera has jumped this far. */
 const JUMP = 4 * STEP;
 /**
  * The room round the view that the meshes are filled with: what would come into it if the camera
@@ -102,6 +103,14 @@ function emptyMesh(geometry, material, capacity, colors) {
   mesh.count = 0;
   mesh.visible = false;
   return mesh;
+}
+
+/** Gives a mesh that casts shadows room for `count` instances, and as many again, if it has too little. */
+function makeRoom(mesh, count) {
+  if (count <= mesh.instanceMatrix.count) return;
+  // Lets go of the old ones on the graphics card.
+  mesh.dispose();
+  mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(count * 2 * 16), 16);
 }
 
 const box = new THREE.Box3();
@@ -300,7 +309,7 @@ export function plainer(geometry) {
  */
 export function createScatter(parent, hills = HILLS, plain = Infinity) {
   const kinds = [];
-  // Kinds waiting to be refilled in the sun's shadow box.
+  // For each of the sun's shadow maps, where it was when it was last due, and the kinds still waiting to be refilled for it.
   const shading = [];
   // The kind whose turn to be refilled comes next.
   let turn = 0;
@@ -309,12 +318,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
   const eye = { x: Infinity, y: 0, z: Infinity };
   const view = { on: false, width: 1, height: 1, facing: new THREE.Quaternion() };
   const [right, above, back] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const light = { x: Infinity, z: Infinity, direction: new THREE.Vector3() };
   const basis = new THREE.Matrix4();
-  const axisX = new THREE.Vector3();
-  const axisY = new THREE.Vector3();
-  const axisZ = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0);
 
   /** True if any of what lies within `radius` of (x, y, z) is in the camera's view or the room round it. */
   function inView(x, y, z, radius) {
@@ -454,30 +458,67 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
     return haze.density < filledAt.density * 0.97 || haze.density > filledAt.density * 1.2 ? 1 : 0;
   }
 
-  /** Fills the shadow meshes with whatever stands inside the sun's shadow box, give or take a step. */
-  function refillShadows(kind, sun) {
-    const { left, right, top, bottom } = sun.shadow.camera;
-    const margin = SHADOW_STEP * 1.5 + kind.reach;
-    // Far enough along the ground to cover the box however low the sun is.
-    const radius = Math.min(600, (Math.max(right, top) + margin + 60) / Math.max(axisZ.y, 0.3));
-    const tx = sun.target.position.x;
-    const ty = sun.target.position.y;
-    const tz = sun.target.position.z;
-    const counts = kind.shadowMeshes.map(() => 0);
+  /**
+   * Fills what a kind casts into one of the sun's shadow maps (see shadows.js) with whatever of it
+   * stands in the map, give or take the room there is, and is near enough to the camera to be drawn
+   * itself. Returns how many that is.
+   */
+  function refillShadows(kind, map) {
+    const { middle, x: across, y: up, half, tall, reach } = map;
+    const meshes = kind.casting[map.level];
+    const range2 = kind.casts * kind.casts;
+    const reach2 = (reach + map.room) ** 2;
+    const margin = map.room + kind.reach;
+    const counts = meshes.map(() => 0);
     // One plain shape casts for every shape of the kind, or each shape for itself.
-    const each = kind.shapes && kind.shadowMeshes.length > 1;
+    const each = kind.shapes && meshes.length > 1;
     const lists = each ? kind.scratch : [kind.list];
-    forEachNear(kind, tx, tz, radius, i => {
-      const dx = kind.matrices[i * 16 + 12] - tx;
-      const dy = kind.matrices[i * 16 + 13] - ty;
-      const dz = kind.matrices[i * 16 + 14] - tz;
-      const lx = dx * axisX.x + dy * axisX.y + dz * axisX.z;
-      const ly = dx * axisY.x + dy * axisY.y + dz * axisY.z;
-      if (lx < left - margin || lx > right + margin || ly < bottom - margin || ly > top + margin) return;
+    forEachNear(kind, middle.x, middle.z, reach + map.room, i => {
+      const dx = kind.matrices[i * 16 + 12] - middle.x;
+      const dy = kind.matrices[i * 16 + 13] - middle.y;
+      const dz = kind.matrices[i * 16 + 14] - middle.z;
+      if (dx * dx + dz * dz > reach2) return;
+      if (Math.abs(dx * across.x + dy * across.y + dz * across.z) > half + margin) return;
+      if (Math.abs(dx * up.x + dy * up.y + dz * up.z) > tall + margin) return;
+      if ((kind.xz[i * 2] - eye.x) ** 2 + (kind.xz[i * 2 + 1] - eye.z) ** 2 > range2) return;
       const shape = each ? kind.shapes[i] : 0;
       lists[shape][counts[shape]++] = i;
     });
-    kind.shadowMeshes.forEach((mesh, shape) => fill(mesh, kind, lists[shape], counts[shape]));
+    meshes.forEach((mesh, shape) => {
+      makeRoom(mesh, counts[shape]);
+      fill(mesh, kind, lists[shape], counts[shape]);
+    });
+    return counts.reduce((sum, count) => sum + count, 0);
+  }
+
+  /**
+   * Keeps what casts into `map` filled in as the map moves and turns: once it has used up half of the
+   * room it was filled with its kinds are refilled in turn, a share of them a frame, and all that are
+   * left at once if it gets to the end of it.
+   */
+  function shade(map) {
+    const from = (shading[map.level] ??= {
+      middle: new THREE.Vector3(Infinity, 0, 0),
+      z: new THREE.Vector3(),
+      tall: 0,
+      waiting: [],
+    });
+    const { waiting } = from;
+    const moved = from.middle.distanceTo(map.middle);
+    // How far the sun's turning has moved what stands at the map's edge.
+    const turned = Math.acos(Math.min(1, from.z.dot(map.z))) * map.reach;
+    const used = moved + turned;
+    const gone = !(used < map.room) || from.tall !== map.tall;
+    if (gone || used > map.room / 2) {
+      while (waiting.length && !gone) refillShadows(waiting.pop(), map);
+      waiting.length = 0;
+      for (const kind of kinds) if (kind.casting[map.level]) waiting.push(kind);
+      from.middle.copy(map.middle);
+      from.z.copy(map.z);
+      from.tall = map.tall;
+    }
+    for (let filled = 0; waiting.length && (gone || filled < SHADOW_SHARE); )
+      filled += refillShadows(waiting.pop(), map) + 20;
   }
 
   return {
@@ -530,7 +571,9 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         farMesh: null,
         furthestMesh: null,
         furthest: FURTHEST,
-        shadowMeshes: [],
+        // What casts its shadows: the meshes for each of the sun's maps, and how far from the camera they still do.
+        casting: [],
+        casts: far ? range : near,
         reach: 0,
         filledAt: neverFilled(),
       };
@@ -614,17 +657,21 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         }
       }
       if (shadow || shadows) {
-        kind.shadowMeshes = (shadow ? [shadow] : shapes).map((shape, index) => {
-          const mesh = emptyMesh(shape, vertexColorMaterial, shadow ? count : perShape[index], false);
-          mesh.castShadow = true;
-          mesh.layers.set(SHADOW_LAYER);
-          parent.add(mesh);
-          return mesh;
-        });
+        const own = shadow ? [shadow] : shapes;
+        const plainest = furthest ?? shadow ?? far;
+        kind.casting = [own, own, far ? [plainest] : null].map((casters, level) =>
+          casters?.map(shape => {
+            const mesh = emptyMesh(shape, vertexColorMaterial, 0, false);
+            mesh.castShadow = true;
+            mesh.layers.set(SHADOW_LAYER + level);
+            parent.add(mesh);
+            return mesh;
+          }),
+        );
       }
       kinds.push(kind);
       // One added once the scenery is in use (see world/later.js) is filled in at the next update.
-      if (light.x !== Infinity && kind.shadowMeshes.length) shading.push(kind);
+      shading.forEach(({ waiting }, level) => kind.casting[level] && waiting.push(kind));
     },
 
     /**
@@ -651,16 +698,16 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         reach: (center.length() + radius) * scale,
         nearMeshes: [],
         cells: [],
-        shadowMeshes: [],
+        casting: [],
         filledAt: neverFilled(),
       });
     },
 
     /**
-     * `position` is where the view is from and `sun` the light whose shadow box is filled. Given
+     * `position` is where the view is from and `maps` the sun's shadow maps to be filled (see shadows.js). Given
      * the `camera`, only what is in its view, and in the room round it, is filled in.
      */
-    update(position, sun, camera = null) {
+    update(position, maps, camera = null) {
       Object.assign(eye, { x: position.x, y: position.y ?? 0, z: position.z });
       view.on = Boolean(camera);
       if (camera) {
@@ -679,16 +726,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         filled += refillAround(kinds[index]);
         turn = index + 1;
       }
-      if (!sun) return;
-      basis.lookAt(sun.position, sun.target.position, up);
-      basis.extractBasis(axisX, axisY, axisZ);
-      const shifted = Math.hypot(sun.target.position.x - light.x, sun.target.position.z - light.z);
-      if (shifted > SHADOW_STEP || axisZ.dot(light.direction) < 0.9999) {
-        Object.assign(light, { x: sun.target.position.x, z: sun.target.position.z });
-        light.direction.copy(axisZ);
-        for (const kind of kinds) if (kind.shadowMeshes.length && !shading.includes(kind)) shading.push(kind);
-      }
-      for (const kind of shading.splice(0, shifted > 4 * SHADOW_STEP ? Infinity : 1)) refillShadows(kind, sun);
+      if (maps) for (const map of maps) shade(map);
     },
   };
 }

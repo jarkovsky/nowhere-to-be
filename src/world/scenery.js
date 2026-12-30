@@ -4483,13 +4483,13 @@ function* scenerySlices(parent, later = null) {
     /** Where the crags stand (see placeCrags in crags.js). */
     crags,
     /** `camera` is the camera, and `sun` the light whose shadows are drawn (if any). */
-    update(dt, camera, sun) {
+    update(dt, camera, maps) {
       const eye = camera.position;
       SWAY.time.value += dt;
       lookOverHills(eye);
       water.update(dt, eye);
       ground.update(eye);
-      scatter.update(eye, sun, camera);
+      scatter.update(eye, maps, camera);
       ranges.update();
       // The roads and tracks behind the hills or lost in the haze are left out, as the ground is.
       if (haze.fresh) {

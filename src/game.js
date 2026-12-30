@@ -78,12 +78,11 @@ import {
   LOOKOUTS,
 } from './world/layout.js';
 import * as LAYOUT from './world/layout.js';
-import { SHADOW_LAYER } from './world/scatter.js';
 import { buildSceneryInSlices, trailPostSpots } from './world/scenery.js';
 import { createSecrets } from './world/secrets.js';
 import './world/shading.js';
-import { castIntoView, giveDepthShadows } from './world/shadows.js';
-import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
+import { castShadows, createShadowMaps, giveDepthShadows } from './world/shadows.js';
+import { FAR, haze, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
 import { setTones } from './world/tones.js';
 import { createSurfaces } from './world/surfaces.js';
 import { setGrassShare } from './world/grass.js';
@@ -152,11 +151,7 @@ function createLights(scene) {
   const ambient = new THREE.HemisphereLight('#eef5ee', '#788567', 1.8);
   const sun = new THREE.DirectionalLight('#fff0cc', 2.4);
   sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
   sun.shadow.normalBias = 0.06;
-  sun.shadow.bias = -0.0002;
-  // The plain copies of trees that cast their shadows are on this layer (see scatter.js).
-  sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(ambient, sun, sun.target);
   return { ambient, sun };
 }
@@ -179,8 +174,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // What the haze hides, left out of each frame while it is drawn (see hideLostInHaze in world/sight.js).
   const hazed = [];
   const { ambient, sun } = createLights(scene);
-  giveDepthShadows(renderer, sun, 2048);
-  castIntoView(renderer, sun);
+  const shadows = createShadowMaps(sun);
 
   const journal = createJournal(readStorage());
   const sound = createAudio(audio);
@@ -208,6 +202,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     shelters: landmarks.shelters,
   });
   const atmosphere = createAtmosphere(scene, sun, ambient);
+  const valley = scene.getObjectByName('scenery');
+  const targets = giveDepthShadows(renderer, sun, 2048, shadows.maps.length);
+  castShadows(renderer, sun, shadows, targets, map => [valley, ...landmarks.near(map), ...farLands.groups()]);
   const surfaces = createSurfaces(scene, sound, {
     cropAt: landmarks.cropAt,
     groundAt: (x, z) => (landmarks.tarmacAt(x, z) ? 'tarmac' : groundSound(x, z)),
@@ -1270,11 +1267,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     updateShown(scene);
     renderer.render(scene, eye);
   }
+  const looking = new THREE.Vector3();
   /** Fills in the world as `eye` sees it, while it stands still. */
   function lookAround(eye = camera) {
-    scenery.update(0, eye, sun);
+    shadows.follow(eye.getWorldDirection(looking));
+    scenery.update(0, eye, shadows.maps);
     landmarks.show(eye);
-    farLands.update(0, eye, sun, { player: state, night: 1 - atmosphere.getState().day });
+    farLands.update(0, eye, shadows.maps, { player: state, night: 1 - atmosphere.getState().day });
   }
   function resize() {
     compact = innerWidth < 700 || innerHeight > innerWidth;
@@ -1729,9 +1728,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     // After the camera has moved, so the scenery around it is filled in for where it is now, and
     // the landmarks out of its view are left out of the frame, as is what the haze hides.
     lookThroughHaze(scene.fog.density, camera);
-    scenery.update(dt, camera, sun);
+    shadows.follow(haze.ahead, dt);
+    scenery.update(dt, camera, shadows.maps);
     landmarks.show(camera);
-    farLands.update(dt, camera, sun, { player: driving ? state : null, night });
+    farLands.update(dt, camera, shadows.maps, { player: driving ? state : null, night });
 
     const siren = driving && car.blue && sirenOn && !parkUp.parked;
     sound.update({
@@ -1806,8 +1806,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   await stage('shaders');
   // The first frame is drawn behind the title, in the light the title shows, so it is there
   // already, just as the picture of it shows it, when it fades in over the picture.
-  scenery.update(0, camera, sun);
-  landmarks.show(camera);
+  lookAround();
   atmosphere.update(0, state, false, tunnelLight(state.x, state.z));
   // The view from behind the car, where the camera goes on Play, is drawn once first, unseen, so that
   // what it shows and the title's view doesn't is on the graphics card already, and the first moments
@@ -1978,7 +1977,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         this.teleport(DEPOT.x + lx * cos + lz * sin, DEPOT.z - lx * sin + lz * cos, DEPOT.rotation);
       },
       /** For measuring what is drawn. */
-      debug: { scene, camera, renderer, sun, landmarks, state, later, farLands },
+      debug: { scene, scenery, camera, renderer, sun, shadows, landmarks, state, later, farLands },
       /** The world's plan (world/layout.js), for a script to find its way by where modules can't be asked for. */
       layout: LAYOUT,
       trailers,

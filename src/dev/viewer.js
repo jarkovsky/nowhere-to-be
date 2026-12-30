@@ -126,7 +126,7 @@ async function buildWorld() {
         train.update(running ? dt : 0.016, { player, towed: [] });
         for (const helicopter of flying) helicopter.update(running ? dt : 0.016);
       }
-      scenery.update(dt, camera, own.sun);
+      scenery.update(dt, camera, null);
     },
   };
   $('loading').hidden = true;
