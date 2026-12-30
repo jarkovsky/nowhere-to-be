@@ -155,7 +155,7 @@ export function createArrivals({
    * frames come every `interval` ms and the car does `speed` metres a second.
    */
   function shareOf(room, speed, spent, interval) {
-    const quick = spent < interval / 2;
+    const quick = pace.spent < interval / 2;
     const free = (quick ? interval * EASY : interval - SPARE) - spent;
     if (secondsLeft(room, speed) < PRESSING) return clamp(free, LEAST * 4, 12);
     return clamp(free, LEAST, room < 0 ? 8 : 4);
@@ -166,8 +166,10 @@ export function createArrivals({
   /**
    * How far apart frames come, in ms, when nothing is built in them: what is built makes some of them late, and were
    * those counted there would seem to be all the more time for it. So one frame in RESTS is left alone, to see.
+   * And how much of a frame has usually been `spent` before anything is built in it: one that has drawn a wide shadow
+   * map again too has less room for building, and must not pass for one of a slower device, which gets more.
    */
-  const pace = { ms: 1000 / 60, began: 0, rested: false, frames: 0 };
+  const pace = { ms: 1000 / 60, began: 0, rested: false, frames: 0, spent: 0 };
   /** Called with when each frame `began`: gives whether it is one of those. */
   function keepPace(began) {
     const took = began - pace.began;
@@ -248,6 +250,7 @@ export function createArrivals({
       sender.goOn();
       const resting = keepPace(began);
       const spent = clock() - began;
+      pace.spent += (spent - pace.spent) * 0.05;
       const interval = pace.ms;
       const far = driving ? car.speed * LOOKING_AHEAD : 0;
       const ahead = { x: car.x - Math.sin(car.heading) * far, z: car.z - Math.cos(car.heading) * far };
