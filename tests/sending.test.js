@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { runToEnd } from '../src/core/slices.js';
-import { createSender } from '../src/world/sending.js';
+import { awaitsSending, createSender } from '../src/world/sending.js';
 import { createShadowMaps } from '../src/world/shadows.js';
 
 function setUp() {
@@ -103,6 +103,15 @@ test('a shadow map that lasts takes nothing that isn’t there yet, and is drawn
   look(0, 250);
   sender.goOn();
   assert.ok(middle.wanting() && middle.intersectsObject(house));
+});
+
+test('what the shadow maps have drawn already keeps its shadow while the rest waits to be sent', () => {
+  const { sender, root, add } = setUp();
+  add(0, 300);
+  add(0, 3000);
+  const [drawn, far] = root.children;
+  runToEnd(sender.sending(root, { none: true, there: ({ center }) => center.z < 1000 }));
+  assert.ok(!awaitsSending(drawn) && awaitsSending(far));
 });
 
 test('a large shape is sent a list of its numbers at a time, over several frames', () => {
