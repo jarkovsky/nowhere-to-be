@@ -154,14 +154,15 @@ function watchRenderer(uploads) {
 }
 
 /** Puts the car at the start of route `name`, unless it is `first`, and a driver at its wheel, who sets off once the measuring starts. */
-function setOff({ name, most, vehicle }) {
+async function setOff({ name, most, vehicle }) {
   const g = window.__game;
   const bench = window.__bench;
   const { ROUTES, lineOf, createDriver } = window.__routes;
   const { state, moving } = g.debug;
   g.choose({ vehicle });
   const line = lineOf(ROUTES[name](g.layout));
-  if (name !== 'first') g.teleport(line[0].x, line[0].z, line[0].heading);
+  // Put in a far land, the car is only there once the land's pack is (see world/landpacks.js).
+  if (name !== 'first') await g.teleport(line[0].x, line[0].z, line[0].heading);
   const driver = createDriver(line, { most });
   const way = (bench.way = { metres: 0, rescued: 0, done: false, places: [] });
   let last = 0;

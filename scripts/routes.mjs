@@ -72,6 +72,23 @@ export const ROUTES = {
     { path: L.NORTHWOODS.road, from: L.NORTHWOODS.entry - 250, to: L.NORTHWOODS.road.length - 6, side: 2 },
     { path: L.NORTHWOODS.ways[1].path, from: 1722, to: 2600, side: 1 },
   ],
+  // On the way to each far land: from before any of it is built, and to the northwoods from before its pack is sent
+  // for as well, to where all of it is there.
+  torainforest: L => [
+    { path: L.FOOTHILLS.road, from: 4, to: L.FOOTHILLS.road.length, side: 2 },
+    { path: L.FOOTHILLS.street, from: 0, to: L.FOOTHILLS.street.length, side: 2 },
+  ],
+  toswamp: L => {
+    const { s } = L.OUTER_ROAD.nearest(L.LAKELAND.road.at(0).x, L.LAKELAND.road.at(0).z);
+    return [
+      { path: L.OUTER_ROAD, from: s - 170, to: s - 6, side: 2 },
+      { path: L.LAKELAND.road, from: 6, to: L.LAKELAND.road.length - 10, side: 2 },
+    ];
+  },
+  tonorthwoods: L => [
+    { path: L.ROCKTOWN.road, from: 40, to: L.ROCKTOWN.road.length - 6, side: 2 },
+    { path: L.TRACKS.find(track => track.id === 'rock-top').path, from: 20, to: 200, side: 0 },
+  ],
 };
 
 /**
