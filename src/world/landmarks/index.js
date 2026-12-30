@@ -698,6 +698,9 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         else scene.remove(place.group);
       }
     },
+    /** The landmarks standing wholly or partly in `box`, a frustum, whether they are in the picture or not. */
+    near: box =>
+      Object.values(places).flatMap(({ group, sphere }) => (group && box.intersectsSphere(sphere) ? [group] : [])),
     /** Adds to `found` the parts of the landmarks in the picture that are lost in the haze or behind the hills (see hideLostInHaze in world/sight.js). */
     findLostInHaze(found) {
       for (const name in places) {

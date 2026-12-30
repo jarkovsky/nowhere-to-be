@@ -5,7 +5,7 @@
 // northwoods-water.js), and over them on a clear night hang the northern lights.
 import * as THREE from 'three';
 import { fractalNoise, smoothstep, valueNoise } from '../../core/math.js';
-import { createAurora } from '../aurora.js';
+import { auroraLook, createAurora } from '../aurora.js';
 import { haze } from '../sight.js';
 
 /** The middle the range stands round, and how far out from it it begins and ends. */
@@ -207,9 +207,12 @@ export function* skylineSlices(level) {
   return texture;
 }
 
+/** What they are drawn with, kept from one visit to the next: the renderer holds on to every material with a shader of its own. */
+let lights = null;
+
 /** The northern lights, on nights clear enough for them. */
 export function buildAurora(group) {
-  const aurora = createAurora(group);
+  const aurora = createAurora(group, (lights ??= auroraLook()));
   // They hang in the north here, over the range.
   aurora.group.rotation.y = 2.05;
   // Hung over the middle of the land to begin with, for how far it reaches to be measured from there.

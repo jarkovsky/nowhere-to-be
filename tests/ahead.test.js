@@ -1,6 +1,6 @@
 // Whether what the car comes to is on the graphics card before it is drawn, with the real world and
 // the real sender, and only an account kept of what would go there: the frame that brings a town into the
-// picture round a bend must not have to wait for all of it.
+// picture round a bend, or into a shadow map, must not have to wait for all of it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -14,6 +14,7 @@ import * as LAYOUT from '../src/world/layout.js';
 import { updateShown } from '../src/world/matrices.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { createSender } from '../src/world/sending.js';
+import { createShadowMaps } from '../src/world/shadows.js';
 import { lookThroughHaze } from '../src/world/sight.js';
 import { drivingHeight } from '../src/world/terrain.js';
 
@@ -23,6 +24,7 @@ test('a town round the bend is on the graphics card before it is in the picture,
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1.55, 0.5, 1900);
   const sun = new THREE.DirectionalLight();
+  const shadows = createShadowMaps(sun);
   const line = lineOf(ROUTES.first(LAYOUT));
   /** What has been sent: by each list of numbers, how many bytes, and whether it was `ahead` of being drawn and has been `drawn`. */
   const there = new Map();
@@ -59,6 +61,8 @@ test('a town round the bend is on the graphics card before it is in the picture,
     camera.position.set(car.x - dx * 9, ground + 4, car.z - dz * 9);
     camera.lookAt(car.x + dx * 8, ground + 1.2, car.z + dz * 8);
     camera.updateMatrixWorld();
+    sun.target.position.set(car.x, ground, car.z);
+    sun.position.set(car.x - 150, ground + 200, car.z + 100);
     return car;
   };
   drive(0);
@@ -74,9 +78,28 @@ test('a town round the bend is on the graphics card before it is in the picture,
     compile: async () => {},
     awake: root => landmarks.places[root.name]?.awake,
     reach: root => landmarks.reach(root.name),
+    shown: shadows.renew,
   });
   for (const root of [...scene.children]) letGoOfShades(root);
-  for (const { group } of Object.values(landmarks.places)) if (group) arrivals.follow(group);
+  const looking = new THREE.Vector3();
+  /** Draws the wide shadow maps that are due, one a frame, or all of them at first. */
+  const castWide = () => {
+    const due = shadows.maps.slice(1).filter(map => map.wanting());
+    for (const map of due.some(({ waited }) => waited === Infinity) ? due : due.slice(0, 1)) {
+      Object.assign(map, { waited: 0, due: false });
+      map.missing.length = 0;
+      map.look();
+      for (const root of landmarks.near(map))
+        root.traverseVisible(object => {
+          if (object.castShadow && object.frustumCulled && map.intersectsObject(object)) send(object, false);
+        });
+    }
+  };
+  shadows.follow(camera.getWorldDirection(looking));
+  updateShown(scene);
+  castWide();
+  const inShadows = sphere => shadows.maps.some(map => map.intersectsSphere(sphere));
+  for (const { group } of Object.values(landmarks.places)) if (group) arrivals.follow(group, inShadows);
   later.all(0, 0);
   for (const [root, away] of built) arrivals.add(root, away);
 
@@ -87,7 +110,8 @@ test('a town round the bend is on the graphics card before it is in the picture,
     const car = drive(s);
     lookThroughHaze(0.0016, camera);
     landmarks.update(1 / 60, 0, { crossingClosed: false, player: { ...car, speed: 14 } });
-    scenery.update(1 / 60, camera, sun);
+    shadows.follow(camera.getWorldDirection(looking), 1 / 60);
+    scenery.update(1 / 60, camera, shadows.maps);
     arrivals.near(camera.position);
     landmarks.show(camera);
     updateShown(scene);
@@ -96,6 +120,7 @@ test('a town round the bend is on the graphics card before it is in the picture,
     scene.traverseVisible(object => {
       if (object.geometry && (!object.frustumCulled || frustum.intersectsObject(object))) send(object, false);
     });
+    castWide();
     const drawing = now;
     arrivals.goOn({ car: { ...car, speed: 14 }, driving: true, began: performance.now() });
     // What is built next to it is compiled meanwhile.

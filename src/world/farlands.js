@@ -45,8 +45,7 @@ export function besideFarRoad(x, z, room) {
 
 /** How far a point is from a far land: from its own ground, or from its road where it crosses the border, whichever is nearer. */
 export function farFrom(land, x, z) {
-  const { box, road, border } = land;
-  const mouth = road.at(border);
+  const { box, mouth } = land;
   const toBox = Math.hypot(Math.max(box.x0 - x, 0, x - box.x1), Math.max(box.z0 - z, 0, z - box.z1));
   // Inside the border the mountains along it hide the land but for the gap its road goes through.
   return pastBorder(x, z) ? toBox : Math.hypot(x - mouth.x, z - mouth.z);

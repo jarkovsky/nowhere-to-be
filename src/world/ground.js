@@ -259,7 +259,7 @@ function colorTexture(colors) {
  * Builds the ground from `colors`, the colour of every grid point as RGBA bytes (see gridColors
  * in groundcolor.js). Every tile starts at its plainest, until update() is told where the camera is.
  * It is the world's, or that of the far land whose `grid` is given, which can be let go of again
- * (see drop).
+ * (see shapes).
  */
 export const createGround = (colors, grid = WORLD) => runToEnd(groundSlices(colors, grid));
 
@@ -307,11 +307,8 @@ export function* groundSlices(colors, grid = WORLD) {
     /** The colour of every grid point, with how grassy it is in the alpha, as a texture and as bytes. */
     colors,
     texture,
-    /** Lets go of every tile's triangles, here and on the graphics card. */
-    drop() {
-      for (const tile of tiles) tile.mesh.geometry.dispose();
-      group.clear();
-    },
+    /** Every tile's triangles as they are now, to be let go of with a land. */
+    shapes: () => tiles.map(tile => tile.mesh.geometry),
     /**
      * Picks each tile's level of detail for a camera at `eye`. As the camera moves along, the
      * tiles that change are redrawn one a frame, so no one frame makes them all.

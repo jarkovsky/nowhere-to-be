@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { runToEnd } from '../src/core/slices.js';
 import { createSender } from '../src/world/sending.js';
+import { createShadowMaps } from '../src/world/shadows.js';
 
 function setUp() {
   const sent = [];
@@ -80,6 +81,28 @@ test('what is in view but would not be drawn yet is not sent for nothing', () =>
   soon = true;
   for (let i = 0; i < 4; i++) sender.goOn();
   assert.ok(sent.length === 1 && sent[0] === geometry);
+});
+
+test('a shadow map that lasts takes nothing that isn’t there yet, and is drawn again once it is', () => {
+  const { sender, look, root, add } = setUp();
+  add(0, 300);
+  const [house] = root.children;
+  const sun = new THREE.DirectionalLight();
+  sun.target.position.set(0, 900, 300);
+  sun.position.set(-100, 1000, 300);
+  const [, middle] = (shadows => {
+    shadows.follow({ x: 0, z: -1 });
+    return shadows.maps;
+  })(createShadowMaps(sun));
+  middle.look();
+  house.updateMatrixWorld();
+  house.geometry.computeBoundingSphere();
+  runToEnd(sender.sending(root));
+  Object.assign(middle, { waited: 1, due: false });
+  assert.ok(!middle.intersectsObject(house) && !middle.wanting());
+  look(0, 250);
+  sender.goOn();
+  assert.ok(middle.wanting() && middle.intersectsObject(house));
 });
 
 test('a large shape is sent a list of its numbers at a time, over several frames', () => {

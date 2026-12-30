@@ -146,10 +146,7 @@ export function* landGrass(land, landColors, { meadow = false, clearings = [] } 
   const grass = yield* grassSlices({ ground, colors, clear, clearBytes: mask.bytes, area, grid });
   return {
     ...grass,
-    drop() {
-      clear.dispose();
-      ground.dispose();
-      grass.dropHeights();
-    },
+    /** The textures it is drawn with, to be let go of with the land. */
+    textures: [clear, ground, grass.heightMap],
   };
 }

@@ -19,6 +19,11 @@ const FURTHER = 40;
 /** How many of the shapes that wait are looked at in a frame, to see whether the camera has come near. */
 const LOOKS = 60;
 
+/** The meshes in the scene that wait to be sent, as the camera isn't near them. */
+const unsent = new WeakSet();
+/** Whether `mesh` is there to be drawn but still waits to be sent: it had better not be drawn, or all of it goes there at once. */
+export const awaitsSending = mesh => unsent.has(mesh);
+
 const bytesOf = attribute => (attribute ? (attribute.data ?? attribute).array?.byteLength : 0) ?? 0;
 
 /** How much a mesh is drawn with, in bytes. */
@@ -99,6 +104,7 @@ export function createSender(renderer, camera) {
 
   /** Sends all that `mesh` is drawn with that isn't there yet. */
   function send(mesh) {
+    unsent.delete(mesh);
     if (mesh.isInstancedMesh) return draw(standInFor(mesh));
     plain.geometry = mesh.geometry;
     draw(plain);
@@ -190,7 +196,11 @@ export function createSender(renderer, camera) {
 
   /** Has nothing under `root` wait any longer: once it is let go of, some of it can't be sent again (see drop in ground.js). */
   function forget(root) {
-    waiting = waiting.filter(entry => entry.root !== root);
+    waiting = waiting.filter(entry => {
+      if (entry.root !== root) return true;
+      unsent.delete(entry.mesh);
+      return false;
+    });
     if (going?.root === root) going = null;
   }
 
@@ -198,9 +208,10 @@ export function createSender(renderer, camera) {
     /**
      * Sends what is under `root` and near the camera or in the picture, a slice at a time (see core/slices.js),
      * and has the rest wait for goOn; with `none`, all of it. Nothing under it stands higher than `top`, and it is not
-     * in the picture, however near its shapes are to being, unless `soon({ x, y, z })` for where the camera is.
+     * in the picture, however near its shapes are to being, unless `soon({ x, y, z })` for where the camera is. What
+     * lies where `there(sphere)` was drawn already, and is no longer to be kept from being drawn.
      */
-    *sending(root, { none = false, top = Infinity, soon = null } = {}) {
+    *sending(root, { none = false, top = Infinity, soon = null, there = () => false } = {}) {
       forget(root);
       const meshes = [];
       root.traverse(object => {
@@ -214,7 +225,10 @@ export function createSender(renderer, camera) {
         // One of many things with nothing in it yet is filled in, and sent, once the camera is there.
         if (!at && mesh.count === 0) continue;
         if (none || (at && !isDue({ at, soon }))) {
-          if (at) waiting.push({ mesh, root, at, soon });
+          if (at) {
+            waiting.push({ mesh, root, at, soon });
+            if (!there(at)) unsent.add(mesh);
+          }
           continue;
         }
         if (sent && sent + sizeOf(mesh) > SHARE) {

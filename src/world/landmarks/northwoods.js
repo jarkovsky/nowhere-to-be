@@ -43,7 +43,7 @@ export function* northwoodsSlices(kit) {
   yield* kit.stand('aurora', buildAurora, { sight: 900, roams: 900 });
   yield* plantSlices(kit);
   yield* layStones(kit);
-  yield* kit.stand('corduroy', layCorduroy, { sight: 160 });
+  yield* kit.stand('corduroy', group => layCorduroy(group, kit), { sight: 160 });
 
   yield* kit.stand('bus', buildBus, { sight: 380 });
   yield* kit.stand('lookout', buildLookout, { sight: 520 });

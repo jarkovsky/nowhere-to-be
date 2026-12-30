@@ -51,7 +51,7 @@ export function* ruinsSlices(kit) {
         const [a, b] = [out(ax, az), out(bx, bz)];
         obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius });
       };
-      const block = (x, z, halfX, halfZ) => obstacles.push({ ...out(x, z), halfX, halfZ, rotation });
+      const block = (x, z, halfX, halfZ) => obstacles.push({ ...out(x, z), halfX, halfZ, rotation, radius: 0 });
       const random = createRandom(8209);
       const craft = new Craft();
       yield* walls(craft, { random, floor, wall, court });

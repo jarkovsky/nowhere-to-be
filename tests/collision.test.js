@@ -112,3 +112,38 @@ test('obstacles with a top or a base only stop things at the right level', async
   assert.deepEqual([...index.near(0, 0, 1)], [wall]);
   assert.deepEqual([...index.near(0, 0, 1, 20)], [rim]);
 });
+
+test('what is taken out of the obstacle index is gone, and the rest is found as before', () => {
+  const kept = Array.from({ length: 300 }, (_, i) => ({ x: (i * 37) % 200, z: (i * 53) % 200, radius: 1 + (i % 4) }));
+  const place = [
+    { x: 60, z: 70, radius: 5 },
+    { ax: -30, az: 20, bx: 90, bz: 140, radius: 0.5 },
+    { x: 100, z: 100, halfX: 20, halfZ: 8, rotation: 0.7, radius: 0.3 },
+    { x: 900, z: 900, radius: 2 },
+  ];
+  const index = createObstacleIndex(kept);
+  const all = () =>
+    Array.from({ length: 900 }, (_, k) => [...index.near((k % 30) * 8 - 20, Math.floor(k / 30) * 8, 9)]);
+  const [before, cells] = [all(), index.size()];
+  index.add(place);
+  assert.notDeepEqual(all(), before);
+  assert.ok(index.near(900, 900, 1).has(place[3]));
+  index.remove(place);
+  // In the same order too: it says which of two things touched at once pushes first.
+  assert.deepEqual(all(), before);
+  assert.equal(index.size(), cells);
+  index.remove(place);
+  assert.deepEqual(all(), before, 'and taking it out again does nothing');
+});
+
+test('an obstacle that lacks a number is refused, and not left out for the car to go through', () => {
+  const index = createObstacleIndex([]);
+  for (const lacking of [
+    { x: 0, z: 0, halfX: 1, halfZ: 2, rotation: 0 },
+    { x: 0, z: 0, halfX: 1, halfZ: 2, radius: 0 },
+    { ax: 0, az: 0, bx: 4, bz: 4 },
+    { x: 0, z: NaN, radius: 1 },
+  ])
+    assert.throws(() => index.add([lacking]), /must say where it is and how large/);
+  assert.equal(index.size(), 0);
+});

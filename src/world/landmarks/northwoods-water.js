@@ -229,6 +229,7 @@ export function* waterSlices(group) {
   geometry.computeBoundingSphere();
   const mesh = new THREE.Mesh(geometry, waterMaterial(skyline));
   mesh.name = 'water';
+  mesh.userData.textures = [skyline];
   mesh.receiveShadow = true;
   group.add(mesh);
   yield 'water';
