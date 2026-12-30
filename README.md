@@ -177,6 +177,8 @@ npm run test:browser   # end-to-end smoke test in Chrome
 npm run perf           # start-up time and frame cost around the map (add -- --phone for a slow phone,
                        # -- --quick for a dozen places in under a minute, -- --only=lake,farm for some
                        # of them, -- --far for the cost of a world with four times the landmarks)
+npm run bench          # how each frame takes while set routes are driven (see below)
+npm run popin          # what pops into the picture along those routes, and films of them
 npm run catalogue      # photograph every model and place from several sides into artifacts/catalogue/
 npm run titleview      # draw the title screen's view into public/title/ (again whenever that view changes)
 blender -b --factory-startup -P scripts/icon.py   # draw the home-screen icon into public/ again (needs Blender)
@@ -186,6 +188,14 @@ npm run models         # build the Blender models in models/ whose scripts have 
                        # add names to build those, or -- --all; see models/README.md)
 npm run build          # static build in dist/, ready for any static host
 ```
+
+### Measuring how it runs
+
+A drive is only as smooth as its worst frames, so the game is measured while it is driven. `npm run bench` builds it, has a driver take the car along set routes (`scripts/routes.mjs`: the start, the woods, the winter, the towns, the roads to the far lands and more) and says for each how long its frames took, how many came late, and what the view drew. `-- --profile` says what the slow frames were busy with, and `-- --uploads` how much was sent to the graphics chip. Go by the `cpu` columns: they are the processor's own time, which other programs running at the same time hardly change, and use `-- --runs=3` for the middle of three drives. To see what a change did, keep the numbers before it with `-- --json=before.json` and set the new ones beside them with `-- --compare=before.json`, which says of each route whether it is better, the same or worse, and fails if any is worse.
+
+`npm run popin` counts what appears or changes shape all at once as the car drives along: it moves the car on in small steps and draws the world again from where the camera was a step before, so whatever differs has popped. It keeps pictures of the worst, and `-- --film=now.mp4` films the drive (it needs ffmpeg), `-- --beside=before.mp4` next to an older film.
+
+What a drive may cost is held by `tests/budget.test.js`, which runs with the other tests: it takes the camera along five of the routes and counts what is sent to the graphics chip, what is filled again and what the fullest view draws. These are counts rather than times, so they are the same on every machine. A frame of the game itself is meant to take less than 12 ms of a laptop's processor once the game is under way, and never more than 33.
 
 Opening the game with `#debug` on the end of its address shows the tilt readings, how long a frame takes and the pixel ratio the picture is drawn at.
 
