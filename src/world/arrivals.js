@@ -29,6 +29,12 @@ const LOOKS = 40;
 const SPARE = 3;
 
 /**
+ * On a device that draws a frame in less than half of its time, building ends once this share of it has gone: some slices take
+ * several times as long as the rest, and begun any later one would make a long frame of it.
+ */
+const EASY = 0.6;
+
+/**
  * `sender` is what sends shapes to the graphics card, `letGo(root)` puts a place's shapes in short, a slice
  * at a time, and `compile(root)` resolves once its shaders are compiled. `awake(root)` tells whether a
  * landmark is near or in the picture, or undefined for anything else, and `reach(root)` gives what the sender should know
@@ -142,9 +148,10 @@ export function createArrivals({
    * frames come every `interval` ms and the car does `speed` metres a second.
    */
   function shareOf(room, speed, spent, interval) {
-    const free = interval - spent - SPARE;
+    const quick = spent < interval / 2;
+    const free = (quick ? interval * EASY : interval - SPARE) - spent;
     if (secondsLeft(room, speed) < PRESSING) return clamp(free, LEAST * 4, 12);
-    return clamp(free, LEAST, room < 0 ? 8 : 5);
+    return clamp(free, LEAST, room < 0 ? 8 : 4);
   }
 
   /** How many frames have gone by without building, while driving on a device slow to draw them. */

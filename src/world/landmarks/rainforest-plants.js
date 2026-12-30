@@ -88,6 +88,7 @@ export class Growth extends Shape {
       const turned = random() * 6.3;
       yield 'leaves';
       for (let k = 0; k < n; k++) {
+        if (k % 150 === 149) yield 'leaves';
         // Evenly over the lobe, in a spiral from its top to its skirt.
         const up = 1 - ((k + random() * 0.9) / n) * (1 - skirt);
         const a = turned + k * 2.39996 + (random() - 0.5) * 0.5;
@@ -142,10 +143,15 @@ export class Growth extends Shape {
 
   /** A whole crown: its lobes, and the leaves over them. */
   crown(random, lobes, middle, look) {
+    return runToEnd(this.crownSlices(random, lobes, middle, look));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *crownSlices(random, lobes, middle, look) {
     const from = this.count * 3;
     addCrown(this, random, lobes, middle, { lumpy: 0.12, deep: look.deep ?? 0.66 });
     if (look.green) this.painted(from, look.green);
-    return this.leaves(random, lobes, middle, look);
+    return yield* this.leavesSlices(random, lobes, middle, look);
   }
 
   /** Paints every leaf from corner `from` of the list of triangles on `green`, whatever the tree's own tint is. */
@@ -485,14 +491,14 @@ const CANOPY = {
 };
 
 /** A tree of the canopy, of one of the characters in CANOPY. */
-export function canopyTree(kind) {
+export function* canopyTree(kind) {
   const { seed, bark, thick, fork, lobes: plan, held, leaves, climber, lianas } = CANOPY[kind];
   const random = createRandom(seed);
   const growth = new Growth();
   const lobes = plan(random);
   const at = trunk(growth, random, fork + 1.6, thick, bark);
   boughs(growth, at, held ? lobes.slice(0, held) : lobes.slice(1, 5), { from: fork, thick: thick * 0.52, color: bark });
-  growth.crown(random, lobes, [0, 6.6, 0], leaves);
+  yield* growth.crownSlices(random, lobes, [0, 6.6, 0], leaves);
   const crowned = growth.count * 3;
   if (climber) {
     const [y0, y1, count] = climber;
@@ -511,7 +517,7 @@ export function canopyTree(kind) {
     growth.liana(x + Math.cos(a) * out, y - r * tall * 0.6, z + Math.sin(a) * out, 0.9 + random() * 1.5, random);
   }
   if (leaves.green) growth.painted(crowned, leaves.green);
-  return growth.geometry(true);
+  return yield* growth.geometrySlices(true);
 }
 
 /** A fern growing on a bough, `size` across from its middle. */
@@ -550,7 +556,7 @@ const FAR_CANOPY = {
   ],
 };
 
-export function farCanopy(kind) {
+export function* farCanopy(kind) {
   const { seed, bark, thick, leaves, climber } = CANOPY[kind];
   const random = createRandom(seed);
   const growth = new Growth();
@@ -566,7 +572,7 @@ export function farCanopy(kind) {
   const { flowers = 0, green = null } = leaves;
   if (climber) growth.sleeve(random, () => [0, 0], 0.2, 5.4, thick * 1.1, 34, 0.8);
   if (green) growth.painted(0, green);
-  growth.crown(random, lobesOf(FAR_CANOPY[kind], true), [0, 6.6, 0], {
+  yield* growth.crownSlices(random, lobesOf(FAR_CANOPY[kind], true), [0, 6.6, 0], {
     // Its flowers would be as big as a car if they were as few as another tree's leaves.
     count: flowers ? 150 : 92,
     size: flowers ? 0.85 : 1.2,
@@ -576,14 +582,14 @@ export function farCanopy(kind) {
     flowers,
     green,
   });
-  return growth.geometry(true);
+  return yield* growth.geometrySlices(true);
 }
 
 /**
  * A stand of trees up the mountains, too far off for their trunks to show: their crowns, 1 m across from
  * the middle. `near` is for where the road runs close under them.
  */
-export function jungleMound(near = false) {
+export function* jungleMound(near = false) {
   const random = createRandom(17);
   const growth = new Growth();
   const lobes = lobesOf(
@@ -594,13 +600,13 @@ export function jungleMound(near = false) {
     ],
     !near,
   );
-  growth.crown(random, lobes, [0, 0, 0], {
+  yield* growth.crownSlices(random, lobes, [0, 0, 0], {
     count: near ? 1000 : 46,
     size: near ? 0.1 : 0.42,
     loose: near ? 1.5 : 1,
     skirt: near ? -0.8 : -0.2,
   });
-  return growth.geometry(true);
+  return yield* growth.geometrySlices(true);
 }
 
 /** What a tree throws its shadow with: a trunk and a scatter of leafy sprays, with light between them, never drawn itself. */
@@ -643,7 +649,7 @@ const FINS = 7;
  * A giant, standing over all the rest: a pale column fluted at its foot into the fins of its buttress
  * roots, with wide boughs that fork high up under a broken crown of many clumps.
  */
-export function giantTree(seed, far = false) {
+export function* giantTree(seed, far = false) {
   const random = createRandom(seed);
   const growth = new Growth();
   const [height, pale] = [7.2, BARK.pale];
@@ -687,8 +693,8 @@ export function giantTree(seed, far = false) {
       true,
     );
     boughs(growth, at, lobes.slice(0, 4), { from: 6.4, thick: 0.13, color: times(pale, 0.8), sides: 3 });
-    growth.crown(random, lobes, [0, 7.4, 0], { count: 110, size: 1.15, loose: 1, skirt: -0.85 });
-    return growth.geometry(true);
+    yield* growth.crownSlices(random, lobes, [0, 7.4, 0], { count: 110, size: 1.15, loose: 1, skirt: -0.85 });
+    return yield* growth.geometrySlices(true);
   }
   const lobes = lobesOf([
     ...ringOf(random, 7, 2.75, 8.05, 0.98, { tall: 0.52, stray: 0.7 }),
@@ -696,7 +702,7 @@ export function giantTree(seed, far = false) {
     [1.1, 0.1, 9.35, 0, 0.55],
   ]);
   boughs(growth, at, lobes.slice(0, 7), { from: 6.1, thick: 0.12, color: pale, sides: 5 });
-  growth.crown(random, lobes, [0, 7.2, 0], { count: 900, size: 0.48 });
+  yield* growth.crownSlices(random, lobes, [0, 7.2, 0], { count: 900, size: 0.48 });
   // A climber up one side of it, ferns in its forks, and lianas down from its boughs.
   growth.sleeve(random, y => [0.1 + y * 0.012, 0.05], 0.7, 6.2, 0.29, 290, 0.13);
   for (let k = 0; k < 5; k++) {
@@ -709,7 +715,7 @@ export function giantTree(seed, far = false) {
     const out = r * random() * 0.7;
     growth.liana(x + Math.cos(a) * out, y - r * tall * 0.6, z + Math.sin(a) * out, 1 + random() * 2.6, random, 0.011);
   }
-  return growth.geometry(true);
+  return yield* growth.geometrySlices(true);
 }
 
 /** A palm: a slim ringed trunk that curves, a green shaft over it and a head of long feathers that arch and hang. */

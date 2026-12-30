@@ -14,7 +14,7 @@ import { PartsBuilder, flatMaterial } from '../build.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
 import { harbourRoadSlices } from '../scenery.js';
 import { standPump } from '../pumps.js';
-import { BOX, CONTAINERS, containerBlock, hideInner } from './containers.js';
+import { BOX, CONTAINERS, containerBlockSlices, hideInner } from './containers.js';
 import { framer } from './frame.js';
 import { ferryQuay } from './fjord.js';
 import { quayGroundSlices } from './quayground.js';
@@ -469,7 +469,7 @@ function* containers(group, obstacles) {
       }
     }
     group.add(
-      containerBlock(
+      yield* containerBlockSlices(
         hideInner(boxes, box => box.key),
         BLOCK_FAR,
       ),

@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { lerp, smoothstep } from '../../core/math.js';
+import { movingSlices } from '../build.js';
 
 /** Wood that has stood out in the weather for years: grey, and browner where it is newer or sheltered. */
 export const BOARDS = ['#8f8779', '#786f63', '#a69c8b', '#6d6459', '#8b7d6b', '#9a9283', '#7f6f5d', '#a08c70'];
@@ -1059,9 +1060,7 @@ export function* nearAndFar(near, simple, { x, y, z }, far) {
   for (const [k, parts] of [near, simple].entries()) {
     const mesh = yield* parts.meshSlices();
     yield 'near and far';
-    mesh.geometry.translate(-x, -y, -z);
-    yield 'near and far';
-    mesh.geometry.computeBoundingSphere();
+    yield* movingSlices(mesh.geometry, -x, -y, -z);
     mesh.visible = !k;
     made.addLevel(mesh, k ? far : 0, k ? 0.04 : 0);
   }

@@ -147,6 +147,7 @@ export class Shape {
     const [a, b, c, ab, ac] = [0, 0, 0, 0, 0].map(() => new THREE.Vector3());
     yield 'faces';
     for (let t = 0; t < triangles.length; t += 3) {
+      if (t % 24000 === 23997) yield 'faces';
       a.fromArray(places, triangles[t] * 3);
       b.fromArray(places, triangles[t + 1] * 3);
       c.fromArray(places, triangles[t + 2] * 3);
@@ -162,7 +163,7 @@ export class Shape {
     yield 'faces';
     yield 'faces';
     for (let i = 0; i < corners; i++) {
-      if (i % 8000 === 7999) yield 'corners';
+      if (i % 4000 === 3999) yield 'corners';
       a.fromArray(normals, i * 3).normalize();
       const lean = this.leans[i];
       if (lean) a.multiplyScalar(1 - lean[3]).addScaledVector(b.set(lean[0], lean[1], lean[2]).normalize(), lean[3]);
@@ -176,7 +177,7 @@ export class Shape {
     yield 'corners';
     yield 'corners';
     for (let n = 0; n < count; n++) {
-      if (n % 40000 === 39999) yield 'triangles';
+      if (n % 12000 === 11999) yield 'triangles';
       const i = triangles[n];
       for (let k = 0; k < 3; k++) {
         position[n * 3 + k] = places[i * 3 + k];

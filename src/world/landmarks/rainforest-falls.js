@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { triangleGeometry } from '../build.js';
-import { rockMaterial, softenRock } from '../rocks.js';
+import { rockMaterial, softenRockSlices } from '../rocks.js';
 import { roofAlong } from '../roofs.js';
 import { haze } from '../sight.js';
 import { terrainHeight } from '../terrain.js';
@@ -215,7 +215,7 @@ export function* fallsSlices(kit) {
       if (i % 40 === 0) yield 'cliff';
     }
     yield 'cliff';
-    const mesh = new THREE.Mesh(softenRock(triangleGeometry(positions, colors), 27), rockMaterial);
+    const mesh = new THREE.Mesh(yield* softenRockSlices(triangleGeometry(positions, colors), 27), rockMaterial);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -328,7 +328,7 @@ function* cliffGarden({ falls, fine, rows, shaped, beds }) {
     if (bed % 4 === 0) yield 'cliff';
   }
   yield 'cliff';
-  const mesh = new THREE.Mesh(craft.geometry(), rockMaterial);
+  const mesh = new THREE.Mesh(yield* craft.geometrySlices(), rockMaterial);
   mesh.receiveShadow = true;
   return mesh;
 }

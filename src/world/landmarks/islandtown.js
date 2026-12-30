@@ -482,7 +482,7 @@ export function* islandTownSlices(group, obstacles) {
   yield 'folk';
   group.add(parts.mesh());
   yield 'meshes';
-  group.add(town.object());
+  group.add(yield* town.objectSlices());
   // Nothing of it moves, and its lights come on with all the others (see windowlight.js).
   return {};
 }

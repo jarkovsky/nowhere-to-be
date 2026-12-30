@@ -256,14 +256,15 @@ export function* treeSlices(kit, thickets = []) {
     );
   const items = itemsAt(cypresses, random, cypressTint, 2);
   yield 'cypresses';
-  const tall = [cypressGeometry(0), cypressGeometry(1)];
+  const tall = [yield* cypressGeometry(0), yield* cypressGeometry(1)];
+  const [plainTall, tallImage] = [yield* plainCypressGeometry(), yield* plainCypressGeometry(true)];
   yield 'cypresses';
   yield* addTrees(kit, {
     items,
     geometry: tall,
-    far: plainCypressGeometry(),
+    far: plainTall,
     near: 76,
-    image: plainCypressGeometry(true),
+    image: tallImage,
   });
   yield 'cypresses';
   const knees = cypresses.flatMap(({ x, z, scale }) => {
@@ -296,9 +297,10 @@ export function* treeSlices(kit, thickets = []) {
   }
   const keys = itemsAt(mangroves, random, mangroveTint);
   yield 'knees';
+  const mangrove = yield* mangroveGeometry();
   yield* addTrees(kit, {
     items: keys,
-    geometry: mangroveGeometry(),
+    geometry: mangrove,
     far: plainMangroveGeometry(),
     near: 85,
     image: plainMangroveGeometry(true),
@@ -309,7 +311,8 @@ export function* treeSlices(kit, thickets = []) {
   const oaks = MOUND_OAKS.map(([x, z, scale, turn]) => ({ x, z, y: terrainHeight(x, z) - 0.1, scale, turn }));
   for (const { x, z, scale } of oaks) kit.obstacles.push({ x, z, radius: 0.8 * scale });
   const broad = itemsAt(oaks, random, r => hsl(0.19 + r() * 0.04, 0.36, 0.29 + r() * 0.05));
-  yield* addTrees(kit, { items: broad, geometry: oakGeometry(), far: plainOakGeometry(), near: 100 });
+  const [oak, plainOak] = [yield* oakGeometry(), yield* plainOakGeometry()];
+  yield* addTrees(kit, { items: broad, geometry: oak, far: plainOak, near: 100 });
   yield 'oaks';
 
   // Palms on the hammocks, thick on theirs and a few on the rest.
@@ -452,15 +455,19 @@ function* woodsSlices({ land, random, scatter }) {
     yield 'woods';
   }
   const material = leafMaterials(FLOOR_RANGE).trees;
-  const [close, plain] = [woodsGeometry('close'), woodsGeometry('far')];
+  const [beside, close, plain] = [
+    yield* woodsGeometry('beside'),
+    yield* woodsGeometry('close'),
+    yield* woodsGeometry('far'),
+  ];
   yield 'woods';
   yield* scatter.addSlices({
     cell: CELL,
-    geometry: woodsGeometry('beside'),
+    geometry: beside,
     far: close,
     near: 40,
     range: 300,
-    items: items.filter(({ beside }) => beside),
+    items: items.filter(item => item.beside),
     material,
   });
   yield* scatter.addSlices({
@@ -468,7 +475,7 @@ function* woodsSlices({ land, random, scatter }) {
     geometry: close,
     far: plain,
     near: 135,
-    items: items.filter(({ beside }) => !beside),
+    items: items.filter(item => !item.beside),
     material,
   });
   yield 'woods';

@@ -5,6 +5,7 @@
 // rainforest-craft.js), so a whole cabin can be one mesh on the material the models have.
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { smoothColorMaterial } from '../build.js';
 import { Craft, toneOf } from './rainforest-craft.js';
 
@@ -346,8 +347,13 @@ export class Timber extends Craft {
 
   /** One mesh of it, moved by `matrix` first, if it was built somewhere else than where it stands. */
   mesh(matrix = null) {
+    return runToEnd(this.meshSlices(matrix));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *meshSlices(matrix = null) {
     if (matrix) this.moved(matrix);
-    const mesh = new THREE.Mesh(this.geometry(), smoothColorMaterial);
+    const mesh = new THREE.Mesh(yield* this.geometrySlices(), smoothColorMaterial);
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   }

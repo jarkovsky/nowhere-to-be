@@ -4,6 +4,8 @@
 // where it breaks, and a colour at every corner, so one mesh on a smooth material can hold all of it.
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
+import { boundingSlices } from '../build.js';
 
 const TAU = Math.PI * 2;
 
@@ -521,8 +523,14 @@ export class Craft {
 
   /** Takes in a geometry that has normals and colours of its own, placed by `matrix`. */
   take(geometry, matrix) {
+    return runToEnd(this.takeSlices(geometry, matrix));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *takeSlices(geometry, matrix) {
     const { position, normal, color, index } = { ...geometry.attributes, index: geometry.index };
     for (let k = 0; k < (index ?? position).count; k++) {
+      if (k % 6000 === 5999) yield 'taking';
       const i = index ? index.getX(k) : k;
       a.fromBufferAttribute(position, i).applyMatrix4(matrix);
       this.position.push(a.x, a.y, a.z);
@@ -543,11 +551,18 @@ export class Craft {
   }
 
   geometry() {
+    return runToEnd(this.geometrySlices());
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *geometrySlices() {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
-    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3));
-    geometry.computeBoundingSphere();
+    for (const name of ['position', 'normal', 'color']) {
+      yield 'crafted';
+      geometry.setAttribute(name, new THREE.Float32BufferAttribute(this[name], 3));
+    }
+    yield 'crafted';
+    yield* boundingSlices(geometry);
     return geometry;
   }
 }

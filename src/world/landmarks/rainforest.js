@@ -370,9 +370,10 @@ function* plantTrees({ land, obstacles, scatter, solids, glades, perches, posts 
   const { x, z, half, box } = land;
   for (let k = 0; k < 90; k++)
     stand(x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z, 3.4 + random() * 0.8);
+  const [giant, farGiant] = [yield* giantTree(11), yield* giantTree(11, true)];
   yield* scatter.addSlices({
-    geometry: giantTree(11),
-    far: giantTree(11, true),
+    geometry: giant,
+    far: farGiant,
     near: 110,
     cell: 400,
     material: trees,
@@ -503,9 +504,10 @@ function* plantTrees({ land, obstacles, scatter, solids, glades, perches, posts 
     yield 'trees';
   }
   for (const kind of ['umbrella', 'dome', 'oval', 'blossom']) {
+    const [near, far] = [yield* canopyTree(kind), yield* farCanopy(kind)];
     yield* scatter.addSlices({
-      geometry: canopyTree(kind),
-      far: farCanopy(kind),
+      geometry: near,
+      far,
       near: DETAIL,
       cell: 310,
       shadows: false,
@@ -523,9 +525,10 @@ function* plantTrees({ land, obstacles, scatter, solids, glades, perches, posts 
     material: trees,
     items: tall.palms,
   });
+  const [mound, farMounds] = [yield* jungleMound(true), yield* jungleMound()];
   yield* scatter.addSlices({
-    geometry: jungleMound(true),
-    far: jungleMound(),
+    geometry: mound,
+    far: farMounds,
     near: 72,
     cell: 400,
     shadows: false,

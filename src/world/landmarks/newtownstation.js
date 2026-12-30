@@ -33,7 +33,7 @@ import {
   paneLight,
 } from './newtownwalls.js';
 import { fileOf } from '../../vehicles/modelled.js';
-import { paneMesh, placeMesh, raise } from './raised.js';
+import { paneMesh, placeMeshSlices, raise } from './raised.js';
 import { parkedCarsSlices } from './parkedcars.js';
 
 const BLUE = '#2b55a8';
@@ -97,8 +97,8 @@ function* parkedResponders(parts, row) {
   far.smooth = near.smooth;
   const shown = new THREE.LOD();
   shown.position.copy(middle);
-  shown.addLevel(near.mesh(), 0);
-  shown.addLevel(far.mesh(), WHOLE_WITHIN, 0.05);
+  shown.addLevel(yield* near.meshSlices(), 0);
+  shown.addLevel(yield* far.meshSlices(), WHOLE_WITHIN, 0.05);
   shown.levels[1].object.visible = false;
   // The one not drawn is left alone each frame, so both have their place from the start.
   shown.updateMatrixWorld(true);
@@ -723,12 +723,12 @@ export function* newtownStationSlices(group, obstacles) {
   residents(parts, obstacles);
   yield 'shop';
   parts.parts.push(...fine.parts);
-  group.add(placeMesh(parts));
+  group.add(yield* placeMeshSlices(parts));
   // The panes of the lobby and of the shop, which are clear.
   const clear = paneMesh(panes);
   if (clear) group.add(clear);
   yield 'shop';
-  const cars = parts.cars.object();
+  const cars = yield* parts.cars.objectSlices();
   yield 'shop';
   if (cars) group.add(new THREE.Group().add(cars));
   // Only what is built in code for want of a model has windows that are lamps of their own.
