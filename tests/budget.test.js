@@ -165,7 +165,10 @@ function drivePast(name, metres) {
     if (before === undefined) return (source.stride ?? source.itemSize) * source.count * bytes;
     count.refills++;
     if (!source.updateRanges.length) return source.array.byteLength;
-    return source.updateRanges.reduce((sum, range) => sum + range.count, 0) * bytes;
+    const sent = source.updateRanges.reduce((sum, range) => sum + range.count, 0) * bytes;
+    // The renderer forgets the parts once it has sent them.
+    source.clearUpdateRanges();
+    return sent;
   }
 
   /** What the frame draws and sends, for the camera and for the shadows. */

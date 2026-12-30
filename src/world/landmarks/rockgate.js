@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, createRandom, fractalNoise, lerp, smoothstep } from '../../core/math.js';
 import { ROCK_FIN, ROCK_GATE } from '../layout.js';
-import { GATE_GROUND, GATE_TOP, finLevel, terrainHeight } from '../terrain.js';
+import { GATE_GROUND, finLevel, terrainHeight } from '../terrain.js';
 import { boulderGeometry, rockMaterial, softenRock } from '../rocks.js';
 
 const BANDS = ['#b9ad95', '#a99d86', '#c2b69c', '#9f947f'];
@@ -193,10 +193,15 @@ function rims(obstacles) {
 function footings(obstacles) {
   const { x, z, dx, dz, span, thickness } = ROCK_GATE;
   const reach = span / 2 + thickness;
-  for (const side of [-1, 1]) {
-    obstacles.push({ x: x - dz * side * reach, z: z + dx * side * reach, radius: thickness + 0.8, top: GATE_TOP });
-  }
   const { path, width, arch, archEnd } = ROCK_FIN;
+  // What stands under the causeway reaches past it either way, to where its top may be lower.
+  const under = (from, to) => Math.min(finLevel(from), finLevel(to)) - 1;
+  const radius = thickness + 0.8;
+  for (const side of [-1, 1]) {
+    const foot = { x: x - dz * side * reach, z: z + dx * side * reach };
+    const { s } = path.nearest(foot.x, foot.z).sample;
+    obstacles.push({ ...foot, radius, top: under(s - radius, s + radius) });
+  }
   for (let s = 0; s + 4 <= path.length; s += 4) {
     if (s + 4 > arch - 8 && s < archEnd + 8) continue;
     const [a, b] = [path.at(s), path.at(s + 4)];
@@ -204,9 +209,7 @@ function footings(obstacles) {
     const tall = Math.min(level - terrainHeight(a.x, a.z), level - terrainHeight(b.x, b.z));
     if (tall < 0.8) continue;
     const spread = clamp(width / 2 + tall * 0.42 * 0.8, width / 2, 14);
-    // Its reach overlaps the causeway either side, where the top may be a little lower.
-    const top = Math.min(finLevel(s - spread), finLevel(s + 4 + spread)) - 1;
-    obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: spread, top });
+    obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: spread, top: under(s - spread, s + 4 + spread) });
   }
 }
 

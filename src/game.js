@@ -52,7 +52,7 @@ import { createPlanes } from './vehicles/plane.js';
 import { arrivalAt, nearestWay } from './world/arrival.js';
 import { createAtmosphere } from './world/atmosphere.js';
 import { letGoOfShades, lettingGoOfShades, separateMeshKinds } from './world/build.js';
-import { createDrivingWorld, surfaceUnder } from './world/drivable.js';
+import { createDrivingWorld, gradeAhead, surfaceUnder } from './world/drivable.js';
 import { buildLandmarksInSlices, insideTunnel, tunnelLight } from './world/landmarks/index.js';
 import { OUTLINE, createFerry } from './world/ferry.js';
 import { createPumps } from './world/pumps.js';
@@ -1196,11 +1196,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   }
 
   /** How steeply the ground climbs over the next stretch the car is heading for (negative downhill). */
-  function gradeAhead() {
-    const reach = 12 * (car.spec.camera ?? 1);
-    const ahead = surfaceHeight(state.x - Math.sin(state.heading) * reach, state.z - Math.cos(state.heading) * reach);
-    return clamp((ahead - surfaceHeight(state.x, state.z)) / reach, -0.8, 0.9);
-  }
+  const climbAhead = () => gradeAhead(state.x, state.z, state.y, state.heading, 12 * (car.spec.camera ?? 1));
 
   const carView = () => {
     const at = shown();
@@ -1212,7 +1208,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       heading: at.heading,
       speed: state.speed,
       // Aboard a ferry the deck is level, whatever lies beyond its ends.
-      grade: ferry.aboard() || ferry.holding() ? 0 : gradeAhead(),
+      grade: ferry.aboard() || ferry.holding() ? 0 : climbAhead(),
       // A car on tow behind it is given room in the frame, and a bus or a lorry on the lift more.
       scale:
         (car.spec.camera ?? 1) * (towJobs.lifted()?.heavy ? 1.45 : stranded.towing() || towJobs.lifted() ? 1.3 : 1),
