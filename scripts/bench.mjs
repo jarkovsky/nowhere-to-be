@@ -60,7 +60,7 @@ function instrument() {
     on: false,
     count: 0,
     drew: false,
-    rows: { at: row(), script: row(), calls: row(), triangles: row(), bytes: row(), sends: row() },
+    rows: { at: row(), script: row(), speed: row(), calls: row(), triangles: row(), bytes: row(), sends: row() },
     gpu: [],
     /** Shaders made, and what has been sent to the graphics chip in this frame. */
     built: 0,
@@ -88,6 +88,7 @@ function instrument() {
       const { rows, sent } = bench;
       rows.at[n] = start;
       rows.script[n] = took;
+      rows.speed[n] = Math.abs(window.__game.debug.state.speed);
       rows.calls[n] = render.calls;
       rows.triangles[n] = render.triangles;
       rows.bytes[n] = sent.bytes;
@@ -197,6 +198,8 @@ const spreadOf = values => {
 /** The numbers of one drive from its rows. */
 function summed({ rows, gpu, way, built, longTasks }) {
   const gaps = rows.at.slice(1).map((at, i) => at - rows.at[i]);
+  // Once the car has stood still for a while the game draws half as often, which is not to be late.
+  const due = rows.speed.slice(1).map(speed => (speed < 0.5 ? DUE * 2 : DUE));
   const took = (rows.at.at(-1) - rows.at[0]) / 1000;
   const over = least => rows.cpu.filter(ms => ms > least).length;
   const sum = values => values.reduce((total, value) => total + value, 0);
@@ -210,11 +213,11 @@ function summed({ rows, gpu, way, built, longTasks }) {
     gpu: spreadOf(gpu),
     over12: over(12),
     over33: over(33),
-    late: gaps.filter(gap => gap > DUE * 1.5).length,
+    late: gaps.filter((gap, i) => gap > due[i] * 1.5).length,
     stalls: gaps.filter(gap => gap > 50).length,
     gap: Math.max(0, ...gaps),
     // The time lost to frames that came late, as a share of the drive.
-    lost: sum(gaps.map(gap => Math.max(0, gap - DUE * 1.5))) / (took * 1000),
+    lost: sum(gaps.map((gap, i) => Math.max(0, gap - due[i] * 1.5))) / (took * 1000),
     longTasks,
     built,
     calls: spreadOf(rows.calls),
@@ -228,6 +231,8 @@ function summed({ rows, gpu, way, built, longTasks }) {
         }
       : null,
     metres: way.metres,
+    // How long the car stood still, in seconds: at a crossing, or behind somebody.
+    stood: sum(gaps.filter((_, i) => rows.speed[i + 1] < 0.5)) / 1000,
     rescued: way.rescued,
     places: way.places,
   };
@@ -438,7 +443,9 @@ function line(name, result) {
     '|',
     `${result.heap >= 0 ? '+' : ''}${result.heap.toFixed(0)}`.padStart(4),
     '|',
-    `${result.metres.toFixed(0)}${result.rescued ? ` (put back ${result.rescued}x)` : ''}`.padEnd(8),
+    `${result.metres.toFixed(0)}${result.stood > 2 ? ` (stood ${result.stood.toFixed(0)} s)` : ''}${result.rescued ? ` (put back ${result.rescued}x)` : ''}`.padEnd(
+      8,
+    ),
     result.load.toFixed(0).padStart(7),
   ].join(' ');
 }
