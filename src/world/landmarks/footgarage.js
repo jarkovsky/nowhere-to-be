@@ -5,6 +5,7 @@
 // the far side of the island from the road (see PUMPS in layout.js, world/pumps.js and
 // core/refuel.js, which fill the car and light the pump's lamps). The lamps and windows light at night.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { smoothstep } from '../../core/math.js';
 import { FOOTHILLS, PUMPS } from '../layout.js';
 import { PartsBuilder } from '../build.js';
@@ -44,7 +45,7 @@ const ON_LIFT = { file: 'shorty', paint: '#5a8fb0' };
  * fuelpump.py), with the simple shape of one of the cars on its lift. False where they are not, and
  * the garage is built in code.
  */
-function modelledGarage({ at, rotation }, parts, glow) {
+function* modelledGarage({ at, rotation }, parts, glow) {
   const [workshop, yard, small, car] = ['footgarage', 'garageyard', 'fuelpump', ON_LIFT.file].map(fileOf);
   if (!workshop || !yard || !small || !car) return false;
   const into = { parts, glow };
@@ -210,7 +211,10 @@ function solidsOf({ local, rotation }) {
   ];
 }
 
-export function buildFootGarage(group, obstacles) {
+export const buildFootGarage = (group, obstacles) => runToEnd(footGarageSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* footGarageSlices(group, obstacles) {
   const { garage } = FOOTHILLS;
   const frame = framer(garage);
   const { at, local } = frame;
@@ -223,7 +227,8 @@ export function buildFootGarage(group, obstacles) {
   const across = createPath([local(f.x0, middle), local(f.x1, middle)].map(p => [p.x, p.z]));
   group.add(ribbonMesh(ribbonGeometry(across, (f.z1 - f.z0) / 2, '#cdc8ba', { lift: 0.035, across: 20 })));
 
-  const modelled = modelledGarage(frame, parts, glow);
+  const modelled = yield* modelledGarage(frame, parts, glow);
+  yield 'footgarage';
   if (!modelled) {
     workshop(parts, glow, frame);
     pump(parts, glow, at);

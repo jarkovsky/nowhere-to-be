@@ -5,6 +5,7 @@
 // The mountains, the snow and the animals are made elsewhere (see terrain.js, scenery.js and
 // herds.js).
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FJORD, LOFOTEN, LOFOTEN_QUAY } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
@@ -95,7 +96,7 @@ const gapFor = (side, along, y, { width, height }) => [
  * red or ochre, white window frames and a dark or turf roof, with a deck out in front over the
  * shallows and a pole of stockfish hung under the eaves.
  */
-function cabin(parts, obstacles, spot, index) {
+function* cabin(parts, obstacles, spot, index) {
   const frame = framer(spot);
   const { at, ground } = frame;
   const [width, depth, lift] = [spot.long, 4.6, 1.3];
@@ -188,7 +189,7 @@ function cabin(parts, obstacles, spot, index) {
 }
 
 /** A wooden house on a stone footing, its long side to the road, with white frames round the windows. */
-function house(parts, obstacles, spot) {
+function* house(parts, obstacles, spot) {
   const frame = framer(spot);
   const { at, ground } = frame;
   const [width, depth, eave, ridge] = [7.2, 5.4, 3.4, 5.5];
@@ -273,7 +274,7 @@ function spireGeometry(reach, height) {
 }
 
 /** A white wooden church with a dark roof, a tower over its door with a spire, and a porch before it. */
-function church(parts, obstacles, spot) {
+function* church(parts, obstacles, spot) {
   const frame = framer(spot);
   const { at, local, ground } = frame;
   const { rotation } = spot;
@@ -467,7 +468,7 @@ function boat(parts, { x, z, y, ry, ashore = false }, { hull, cabin = WHITE, len
 }
 
 /** The jetty: planks on piles, out over the shallows from the shore, with fishing boats along it. */
-function jetty(parts, obstacles) {
+function* jetty(parts, obstacles) {
   const { jetty: spot } = LOFOTEN;
   const [root, tip] = [LOFOTEN.shore(-31, 153.5), spot.to];
   const [dx, dz] = [tip.x - root.x, tip.z - root.z];
@@ -578,18 +579,41 @@ function roads() {
   return ribbonMesh(mergeGeometries(geometries));
 }
 
-export function buildLofoten(scene, obstacles) {
+export const buildLofoten = (scene, obstacles) => runToEnd(lofotenSlices(scene, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* lofotenSlices(scene, obstacles) {
   const parts = new PartsBuilder();
   ferryQuay(parts, obstacles, LOFOTEN_QUAY);
-  const chimneys = LOFOTEN.cabins.map((spot, i) => cabin(parts, obstacles, spot, i));
-  const smoking = LOFOTEN.houses.map(spot => house(parts, obstacles, spot));
-  church(parts, obstacles, LOFOTEN.church);
-  for (const spot of LOFOTEN.racks) rack(parts, obstacles, spot);
-  jetty(parts, obstacles);
+  yield 'lofoten';
+  const chimneys = [];
+  for (const [i, spot] of LOFOTEN.cabins.entries()) {
+    chimneys.push(yield* cabin(parts, obstacles, spot, i));
+    yield 'cabins';
+  }
+  yield 'lofoten';
+  const smoking = [];
+  for (const spot of LOFOTEN.houses) {
+    smoking.push(yield* house(parts, obstacles, spot));
+    yield 'houses';
+  }
+  yield 'lofoten';
+  yield* church(parts, obstacles, LOFOTEN.church);
+  yield 'lofoten';
+  for (const spot of LOFOTEN.racks) {
+    rack(parts, obstacles, spot);
+    yield 'racks';
+  }
+  yield 'lofoten';
+  yield* jetty(parts, obstacles);
+  yield 'lofoten';
   aground(parts, obstacles, 9, '#3f6f8f');
   aground(parts, obstacles, -11, '#a5382b');
+  yield 'lofoten';
   lighthouse(parts, obstacles);
+  yield 'lofoten';
   snowOver(parts);
+  yield 'lofoten';
   scene.add(parts.mesh());
   scene.add(roads());
   // Smoke from a cabin and a house.

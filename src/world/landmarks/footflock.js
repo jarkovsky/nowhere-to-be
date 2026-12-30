@@ -3,6 +3,7 @@
 // is when a car comes near. It never runs, and never at the car. The dog is drawn from its model
 // (see animals.js), or as the one built in footfolk.js if the model can't be had.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { animalKit, createFlock } from '../animals.js';
 import { FOOTHILLS, FOOTWORK } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
@@ -18,7 +19,10 @@ const COAT = '#5c544c';
 const AWAY = { x: Infinity, z: Infinity };
 const DOG_SCALE = 0.68;
 
-export function buildFootFlock(group, obstacles) {
+export const buildFootFlock = (group, obstacles) => runToEnd(footFlockSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* footFlockSlices(group, obstacles) {
   const { flock } = FOOTWORK;
   // The shepherd, a little way out of the flock towards the road, leaning on a crook and looking in.
   const post = FOOTHILLS.along(0, 1);

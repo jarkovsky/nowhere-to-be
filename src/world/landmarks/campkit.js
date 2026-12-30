@@ -41,7 +41,7 @@ const [EAVE_X, RIDGE_Y, EAVE_Y, LONG, DOOR_X, DOOR_Y] = [1.76, 2.3, 0.44, 2.1, 0
  * end, and guy ropes run to pegs all round. One flap of the door is rolled up and the other
  * thrown back, and the bedding shows in the dark inside. `colors` are those of the roof's two slopes and of the ends and walls.
  */
-export function addTent(parts, x, z, rotation, colors = ['#d08d55', '#c98650', '#e0b27c']) {
+export function* addTent(parts, x, z, rotation, colors = ['#d08d55', '#c98650', '#e0b27c']) {
   const y = terrainHeight(x, z) - 0.02;
   const frame = framer({ x, z, rotation }, y);
   const place = frame.at(0, 0, 0);
@@ -239,7 +239,7 @@ export function addTent(parts, x, z, rotation, colors = ['#d08d55', '#c98650', '
 }
 
 /** Stones round a fire at (x, z): `count` of them, each about `size` across, `radius` from its middle, and the blackened ends of the logs in it. */
-export function addFireRing(parts, x, z, { radius, size, count = 10, logs = 1.5 }) {
+export function* addFireRing(parts, x, z, { radius, size, count = 10, logs = 1.5 }) {
   const y = terrainHeight(x, z);
   for (let k = 0; k < count; k++) {
     const a = (k / count) * Math.PI * 2;

@@ -11,6 +11,7 @@
 // the land's fence. What comes up against the ribs from below is on a slope that takes it back
 // down to the floor, and the rail keeps what is above on the level ground.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { LAKELAND, RIVERS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
@@ -117,7 +118,10 @@ function faceDepth(height) {
   return FACE.at(-1)[0];
 }
 
-export function buildBeckFalls(group, obstacles) {
+export const buildBeckFalls = (group, obstacles) => runToEnd(beckFallsSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* beckFallsSlices(group, obstacles) {
   const random = createRandom(2027);
   const start = RIVERS.at(-1).path.at(0);
   const up = { x: -start.dx, z: -start.dz };
@@ -191,6 +195,7 @@ export function buildBeckFalls(group, obstacles) {
       triangle(a, b, c);
       triangle(c, b, d);
     }
+    yield 'beckfalls';
   }
 
   // Boulders at the foot, either side of the water; they overlap the rock's obstacles.
@@ -218,12 +223,21 @@ export function buildBeckFalls(group, obstacles) {
     colors.push(...geometry.attributes.color.array);
     obstacles.push({ x: p.x, z: p.z, radius: size * 0.95 });
   };
+  yield 'beckfalls';
   boulder(5.2, -6.2, 1.9, 3);
+  yield 'beckfalls';
   boulder(5.6, 6.6, 1.6, 8);
+  yield 'beckfalls';
   boulder(7.6, -9.2, 2.3, 12);
+  yield 'beckfalls';
   boulder(8.2, 9.4, 2.1, 5);
+  yield 'beckfalls';
   // And the ribs up the walls either side, each rock lying on the slope and set well into it.
-  RIBS.forEach(([along, across, size], i) => boulder(along, across, size, 21 + i, { lying: true, sunk: 0.55 }));
+  for (const [i, [along, across, size]] of RIBS.entries()) {
+    boulder(along, across, size, 21 + i, { lying: true, sunk: 0.55 });
+    yield 'ribs';
+  }
+  yield 'beckfalls';
 
   // The rock is solid over all of its footprint: circles along its foot, the outer ones reaching
   // the gorge walls, and behind them as far back as it stands clear of the slope it is built out
@@ -258,8 +272,10 @@ export function buildBeckFalls(group, obstacles) {
   }
   group.add(fences.mesh());
   obstacles.push(...fences.obstacles);
+  yield 'beckfalls';
 
   const rock = new THREE.Mesh(softenRock(triangleGeometry(positions, colors)), rockMaterial);
+  yield 'beckfalls';
   rock.castShadow = true;
   rock.receiveShadow = true;
   rock.name = 'rock';

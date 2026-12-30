@@ -3,6 +3,7 @@
 // slowly, one load in a long while, and stops for the night. A low timber rail runs right round the
 // working ground, so a car is kept off the machine, the hopper and the heap.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { RATES, createArm, createDigging } from '../../core/arm.js';
 import { PartsBuilder } from '../build.js';
 import { ROCKCAMP } from '../layout.js';
@@ -31,7 +32,10 @@ const [sin, cos] = [Math.sin(pit.rotation), Math.cos(pit.rotation)];
 /** A point of the pit's frame, in the world. */
 const local = (lx, lz) => ({ x: pit.x + lx * cos + lz * sin, z: pit.z - lx * sin + lz * cos });
 
-export function buildSandPit(group, obstacles) {
+export const buildSandPit = (group, obstacles) => runToEnd(sandPitSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* sandPitSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: BEVEL });
   const put = (w, h, d, color, lx, ly, lz, turn = {}) => {
     const p = local(lx, lz);
@@ -91,6 +95,7 @@ export function buildSandPit(group, obstacles) {
     [FENCE.x1, FENCE.z1],
     [FENCE.x0, FENCE.z1],
   ];
+  yield 'sandpit';
   corners.forEach(([ax, az], i) => {
     const [bx, bz] = corners[(i + 1) % corners.length];
     const [a, b] = [local(ax, az), local(bx, bz)];
@@ -110,6 +115,7 @@ export function buildSandPit(group, obstacles) {
     }
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.2 });
   });
+  yield 'sandpit';
   const statics = parts.mesh();
   group.add(statics);
 
@@ -128,6 +134,7 @@ export function buildSandPit(group, obstacles) {
   digger.root.rotation.y = pit.rotation;
   digger.root.updateMatrixWorld(true);
   group.add(digger.root);
+  yield 'sandpit';
 
   // Where its bucket goes: down on the heap before it, into the heap and up through it, and round to
   // its left over the hopper. The heap, the hopper and its own tracks are what the bucket goes over.

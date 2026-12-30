@@ -66,6 +66,7 @@ export function* ruinsSlices(kit) {
       block(0, TEMPLE.front - 0.5, 4.7, 1.6);
       yield 'ruins';
       pavement(craft, { random, floor });
+      yield 'ruins';
       const mesh = new THREE.Mesh(craft.geometry(), rockMaterial);
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
@@ -149,11 +150,14 @@ function* walls(craft, look) {
   const [w, d] = [halfAlong, halfAcross];
   for (const side of [-1, 1]) {
     lay([side * w, side * GATE * 0.5 + side * 0.6], [side * w, side * d], 3 + side);
+    yield 'ruins';
     lay([side * w, -side * GATE * 0.5 - side * 0.6], [side * w, -side * d], 8 + side);
     yield 'ruins';
     lay([side * w, d], [side * TEMPLE.half, d], 13 + side);
+    yield 'ruins';
   }
   lay([-w, -d], [BREACH[0], -d], 21);
+  yield 'ruins';
   lay([BREACH[1], -d], [w, -d], 23);
   yield 'ruins';
   // The pillars, one of them broken off short, each other one with a stone cat sitting on it.
@@ -193,7 +197,9 @@ function* walls(craft, look) {
         craft.block({ x, y: top + 0.14, z }, 1.72, 0.28, 1.72, stoneAt, random, { worn: 0.1 });
         craft.block({ x, y: top + 0.44, z }, 2.08, 0.36, 2.08, stoneAt, random, { worn: 0.12 });
         drape(1.04, top + 0.6, 0.7);
+        yield 'ruins';
         cat(craft, x, top + 0.6, z, end * (Math.PI / 2));
+        yield 'ruins';
         if (k)
           craft.creeper([x - end * 0.8, top + 0.1, z - 0.7], [x - end * 0.8, top + 0.1, z + 0.7], [-end, 0, 0], {
             hang: 3.4,
@@ -369,6 +375,7 @@ function* temple(craft, { random, floor }) {
             pairs: 4,
             lean: [0, -0.5],
           });
+        yield 'ruins';
         if (random() < 0.34) craft.creeper(from, end, out.front, { hang: 1.9, random, size: 0.27, every: 0.38 });
       }
       x = to + random() * 0.5;
@@ -380,6 +387,7 @@ function* temple(craft, { random, floor }) {
           hang: 0.4 + random() * 0.7,
           random,
         });
+    yield 'ruins';
   }
   // The stairs, worn hollow, each tread running back under the next.
   const count = 18;
@@ -461,11 +469,11 @@ function* temple(craft, { random, floor }) {
       random,
     });
   yield 'ruins';
-  roots(craft, { random, y0, top, z });
+  yield* roots(craft, { random, y0, top, z });
 }
 
 /** The roots of the tree on the temple, poured down over its steps and into the ground, dividing as they go. */
-function roots(craft, { random, y0, top, z }) {
+function* roots(craft, { random, y0, top, z }) {
   const bark = (out, x, y, pz, normal, i, turn) => {
     const ridge = Math.abs(Math.sin(turn * Math.PI * 4 + i * 0.35));
     out.copy(toneOf('#a2927a')).lerp(toneOf('#6f6250'), ridge * 0.35 + valueNoise(x * 2, y * 1.4, 8269) * 0.4);
@@ -700,6 +708,7 @@ function* stoneFace() {
       triangle(a, b, c);
       triangle(c, b, d);
     }
+    yield 'face';
     if (j % 8 === 0) yield 'face';
   }
   return softenRock(triangleGeometry(positions, colors), 48);

@@ -327,6 +327,7 @@ export function* giantTreeSlices() {
   for (let k = 0; k < 30; k++) {
     const a = k * 2.399;
     const r = 3.75 + random() * 1.9;
+    yield 'giant';
     if (Math.cos(a) > 0.84) continue;
     tree.knee(Math.cos(a) * r, Math.sin(a) * r, 0.55 + random() ** 1.6 * 1.35);
   }
@@ -415,6 +416,7 @@ export function* boatOakSlices() {
     [1.3, -1.5, 10.2, 0.5, 0.6],
   ]);
   tree.leafy(lobes, [0, 6.2, 0], { count: 1700, size: 0.55, loose: 1.5, skirt: -0.75, deep: 0.6 });
+  yield 'oak';
   tree.sheets(() => {
     tree.hung(lobes, 5, [0.6, 2.7], 0.36);
     // And from the undersides of the limbs.
@@ -424,6 +426,7 @@ export function* boatOakSlices() {
         tree.hanging(x, y - r * 0.8, z, 0.5 + tree.random() * 1.1, 0.24);
       }
   });
+  yield 'oak';
   return tree.painted(new THREE.Color().setHSL(0.215, 0.38, 0.31));
 }
 

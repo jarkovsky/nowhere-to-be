@@ -7,6 +7,7 @@
 // from its chimney, one a lean-to woodshed, one a bench and a woodpile, one a split-rail fence
 // along its garden.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom } from '../../core/math.js';
 import { LAKELAND } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
@@ -132,7 +133,7 @@ function shingles(parts, place, { length, half, rise, ridge, overhang, color, ri
 const PANE = { ...WINDOWS.farmhouse, frame: FRAME, border: 0.12, sill: FRAME };
 
 /** A cottage, standing at `site` with its door towards (+Z of its own frame) the square. */
-function cottage(scene, parts, obstacles, spec, site, random) {
+function* cottage(scene, parts, obstacles, spec, site, random) {
   const frame = framer(site);
   const { at, local } = frame;
   const { length: L, depth: D } = spec;
@@ -444,16 +445,22 @@ function boathouse(parts, obstacles, site) {
   return frame;
 }
 
-export function buildHamlet(scene, obstacles) {
+export const buildHamlet = (scene, obstacles) => runToEnd(hamletSlices(scene, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* hamletSlices(scene, obstacles) {
   const random = createRandom(6119);
   const parts = new PartsBuilder();
   const smokes = [];
-  LAKELAND.hamlet.houses.forEach((site, i) => {
-    const smoke = cottage(scene, parts, obstacles, COTTAGES[i], site, random);
+  for (const [i, site] of LAKELAND.hamlet.houses.entries()) {
+    const smoke = yield* cottage(scene, parts, obstacles, COTTAGES[i], site, random);
     if (smoke) smokes.push(smoke);
-  });
+    yield 'cottages';
+  }
+  yield 'hamlet';
   const shore = LAKELAND.hamlet.boathouse;
   const house = boathouse(parts, obstacles, shore);
+  yield 'hamlet';
   // Two more boats on the shingle: one drawn up beside the shed, one nearer the water.
   const beside = house.local(3.3, 1.2);
   boat(parts, obstacles, { ...beside, rotation: shore.rotation, hull: '#8c4a3b', trim: '#d8d2bf' });

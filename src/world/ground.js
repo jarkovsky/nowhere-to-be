@@ -9,6 +9,7 @@
 // world is. Neighbouring tiles of different detail don't quite meet, so every tile has a
 // narrow skirt hanging down from its edges to hide the gaps.
 import * as THREE from 'three';
+import { runToEnd } from '../core/slices.js';
 import { tileMaterial } from './detail.js';
 import { groundBehindHills } from './hills.js';
 import { drawnNormal, gridNormal } from './groundcolor.js';
@@ -260,7 +261,10 @@ function colorTexture(colors) {
  * It is the world's, or that of the far land whose `grid` is given, which can be let go of again
  * (see drop).
  */
-export function createGround(colors, grid = WORLD) {
+export const createGround = (colors, grid = WORLD) => runToEnd(groundSlices(colors, grid));
+
+/** The same, a few tiles at a time (see core/slices.js). */
+export function* groundSlices(colors, grid = WORLD) {
   const group = new THREE.Group();
   group.name = 'ground';
   const material = tileMaterial();
@@ -282,7 +286,12 @@ export function createGround(colors, grid = WORLD) {
     }
     tile.drawn = level;
   };
-  for (const tile of tiles) draw(tile, tile.levels.length - 1);
+  yield 'ground';
+  for (const [k, tile] of tiles.entries()) {
+    draw(tile, tile.levels.length - 1);
+    yield 'ground';
+    if (k % 4 === 3) yield 'ground';
+  }
   // The colours are kept, for the grass to take on (see grass.js).
   const texture = grid === WORLD ? colorTexture(colors) : null;
   const last = { x: Infinity, z: Infinity };

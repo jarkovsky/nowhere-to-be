@@ -11,7 +11,7 @@ import { rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
 import { campSpot } from './rainforest-camp.js';
 import { Craft, mossyBark, toneOf } from './rainforest-craft.js';
-import { addModel, createTroupe } from './rainforest-troupe.js';
+import { addModel, modelReady, createTroupe } from './rainforest-troupe.js';
 
 const TAU = Math.PI * 2;
 
@@ -128,17 +128,54 @@ export function animalSites(land) {
   };
 }
 
+/** How the jaguar lies: along its bough, its face turned to whoever comes. */
+const ASLEEP = { turn: -Math.PI / 2, high: 1.5, turns: { head: Math.PI + 0.55 } };
+
 export function* animalSlices(kit, sites) {
   const { land } = kit;
   const [, loop] = land.ways;
   const near = { sight: 170 };
-  yield* kit.stand('toucans', group => toucans(group, sites.snag, land), near);
-  yield* kit.stand('macaws', group => macaws(group, land), { sight: 260 });
-  yield* kit.stand('sloth', group => sloth(group, land, loop), near);
-  yield* kit.stand('monkeys', group => monkeys(group, land, loop), near);
-  yield* kit.stand('jaguar', group => jaguar(group, sites.jaguar, land), near);
-  yield* kit.stand('tapirs', group => tapirs(group, land), { ...near, roams: 14 });
-  yield* kit.stand('frogs', (group, obstacles) => frogs(group, obstacles, land), { sight: 90 });
+  /** The same creatures, with the shapes of the model they are made of got ready first. */
+  const of = (name, look, build) =>
+    function* (group, obstacles) {
+      yield* modelReady(name, look);
+      return build(group, obstacles);
+    };
+  yield* kit.stand(
+    'toucans',
+    of('toucan', {}, group => toucans(group, sites.snag, land)),
+    near,
+  );
+  yield* kit.stand(
+    'macaws',
+    of('macaw', {}, group => macaws(group, land)),
+    { sight: 260 },
+  );
+  yield* kit.stand(
+    'sloth',
+    of('sloth', {}, group => sloth(group, land, loop)),
+    near,
+  );
+  yield* kit.stand(
+    'monkeys',
+    of('spidermonkey', {}, group => monkeys(group, land, loop)),
+    near,
+  );
+  yield* kit.stand(
+    'jaguar',
+    of('jaguar', ASLEEP, group => jaguar(group, sites.jaguar, land)),
+    near,
+  );
+  yield* kit.stand(
+    'tapirs',
+    of('tapir', {}, group => tapirs(group, land)),
+    { ...near, roams: 14 },
+  );
+  yield* kit.stand(
+    'frogs',
+    of('treefrog', {}, (group, obstacles) => frogs(group, obstacles, land)),
+    { sight: 90 },
+  );
   yield* kit.stand('ants', group => ants(group, land), { sight: 80 });
   const { court, falls } = land;
   const [ford] = [land.ways[2].path.offset(206, -7)];
@@ -525,7 +562,7 @@ function jaguar(group, spot, land) {
   craft.moved(new THREE.Matrix4().makeRotationY(facing));
   standing(group, craft);
   // Asleep along it, its right side to whoever comes, and its face turned to them.
-  const pieces = addModel(troupe, 'jaguar', frame, { turn: -Math.PI / 2, high: 1.5, turns: { head: Math.PI + 0.55 } });
+  const pieces = addModel(troupe, 'jaguar', frame, ASLEEP);
   if (!pieces) return null;
   const { body, head, tail, tip } = pieces;
   body.at.set(4.3, 6, 0.3);

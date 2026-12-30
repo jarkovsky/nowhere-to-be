@@ -160,6 +160,7 @@ class Faces {
   /** The same, a step at a time (see core/slices.js). */
   *geometrySlices() {
     const geometry = new THREE.BufferGeometry();
+    yield 'geometry';
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
     yield 'geometry';
@@ -280,6 +281,7 @@ function* lightingUp(geometry, amount = 0.25, light = null) {
   const position = geometry.attributes.position;
   const color = geometry.attributes.color;
   const corner = [0, 0, 0];
+  yield 'geometry';
   for (let i = 0; i < position.count; i += 3) {
     const [ax, ay, az] = [position.getX(i), position.getY(i), position.getZ(i)];
     const [ux, uy, uz] = [position.getX(i + 1) - ax, position.getY(i + 1) - ay, position.getZ(i + 1) - az];
@@ -300,6 +302,7 @@ function* lightingUp(geometry, amount = 0.25, light = null) {
     }
     if (i % 1800 === 1797) yield 'light';
   }
+  yield 'light';
   return geometry;
 }
 
@@ -428,6 +431,7 @@ function* shellGrid() {
       least[n] = leastCover(x, z, c - way);
       height[n] = Math.max(least[n], lerp(hill, Math.min(hill, lid), capped));
     });
+    yield 'shell';
   }
   // Softened, so the lid and the spine run into each other, and roughened.
   for (let pass = 0; pass < 2; pass++) {
@@ -445,6 +449,7 @@ function* shellGrid() {
         }
         soft[i * nc + j] = sum / count;
       }
+      yield 'shell';
     }
     height.set(soft);
   }
@@ -486,6 +491,7 @@ function* outlineShell(grid) {
       return Math.max(BORE.half + 1, side * (last.c - way));
     };
     rows.push({ way, east: reach(1), west: reach(-1) });
+    yield 'geometry';
     if (rows.length % 20 === 0) yield 'outline';
   }
   const outline = {};
@@ -503,6 +509,7 @@ function* outlineShell(grid) {
           p.y = p.ground - 1.5;
         }
       }
+      yield 'outline';
       const [x, z] = M.at(grid[i][0].a, row.way + side * (reach + 0.5));
       points.push({ x, z, rail: railBeside(x, z, side, row.way) });
       if (i % 20 === 19) yield 'outline';
@@ -584,6 +591,7 @@ function* shellMesh(grid) {
         index.push(p, up > 0 ? q : r, up > 0 ? r : q);
       }
     }
+    yield 'geometry';
     if (i % 40 === 39) yield 'shell';
   }
   yield 'shell';
@@ -656,6 +664,7 @@ function* buildBores(faces, rings) {
           towards: axis,
         });
       }
+      yield 'geometry';
       if (i % 20 === 19) yield 'bores';
     }
     yield 'bores';
@@ -795,6 +804,7 @@ function* buildHall(faces, openings) {
     // Two corners of an opening at the same angle, one above the other: no wall between them.
     if (Math.abs(p.angle - q.angle) < 1e-9) continue;
     for (let j = 0; j < a.length - 1; j++) faces.quad(a[j], b[j], a[j + 1], b[j + 1], rock, { towards: middle });
+    yield 'hall';
     faces.triangle(a.at(-1), b.at(-1), top, rock, { towards: middle });
     if (i % 24 === 23) yield 'hall';
   }
@@ -1127,6 +1137,7 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
     };
     for (const side of [-1, 1]) {
       parts.box(0.32, BORE.cap + 0.02, 0.32, OLD_TIMBER, at(side * POST, BORE.cap / 2));
+      yield 'geometry';
       // A wedge block over each post, where the cap rests on it.
       parts.box(0.36, 0.12, 0.34, '#5c442f', at(side * POST, BORE.cap + 0.04));
     }
@@ -1142,6 +1153,7 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
         if ((i + k) % 2 || h < 2.2) continue;
         const inward = [-Math.sign(u) * (h < BORE.wall ? 1 : 0.5), h < BORE.wall ? 0 : -1];
         const p = PATH.offset(s, u + inward[0] * 0.04);
+        yield 'fittings';
         thin.box(0.2, 0.2, 0.05, '#9a9890', {
           x: p.x,
           y: point[1] + inward[1] * 0.04,
@@ -1162,6 +1174,7 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
     for (let i = 1; i < list.length - 2; i++) {
       for (let k = 2; k < SECTION.length - 2; k++) {
         thin.beam(inset(list[i][k]), inset(list[i + 1][k]), 0.03, '#4c5052');
+        yield 'fittings';
         thin.beam(inset(list[i][k]), inset(list[i][k + 1]), 0.03, '#4c5052');
       }
       if (i % 10 === 9) yield 'fittings';
@@ -1189,6 +1202,7 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
       // The cable sags a little between its hooks.
       const mid = (s0 + s1) / 2;
       thin.beam(at(s0, cable, 3.3), at(mid, cable, 3.18), 0.06, '#2f2f2f');
+      yield 'fittings';
       thin.beam(at(mid, cable, 3.18), at(s1, cable, 3.3), 0.06, '#2f2f2f');
       if (south) continue;
       // A bracket under the pipe and a hook over the cable, out from the rock.
@@ -1199,6 +1213,7 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
         const p = PATH.at(s0);
         const middle = PATH.offset(s0, pipe);
         const { distance } = rock.wall(middle.x, F + h + lift, middle.z, p.dz, -p.dx);
+        yield 'fittings';
         const reach = distance + 0.12;
         const centre = PATH.offset(s0, pipe - reach / 2 + 0.08);
         thin.box(reach + 0.16, 0.06, 0.08, STEEL, { x: centre.x, y: F + h + lift, z: centre.z, ry: yawAt(s0) });
@@ -1226,6 +1241,7 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
   };
   for (const lamp of [...HALL_LAMPS, ...LEDGE_LAMPS]) {
     const ry = facingIn(lamp.angle);
+    yield 'fittings';
     bracket(lamp.angle, lamp.x, lamp.y + 0.2, lamp.z, 0.08);
     parts.box(0.4, 0.08, 0.36, STEEL, { x: lamp.x, y: lamp.y + 0.2, z: lamp.z, ry });
     glow.box(0.3, 0.28, 0.28, '#ffffff', { x: lamp.x, y: lamp.y, z: lamp.z, ry });
@@ -1247,7 +1263,7 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
     glow.box(0.56, 0.36, 0.04, '#ffffff', { x: fx, y: flood.y - 0.06, z: fz, ry, rx: 0.35 });
   }
   yield 'fittings';
-  buildRig(parts, glow, rock);
+  yield* buildRig(parts, glow, rock);
   yield 'fittings';
   buildRestCorner(parts, glow);
   buildChute(parts, rock);
@@ -1258,7 +1274,7 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
 }
 
 /** The drill rig, parked with its two booms reaching to the floodlit face, and the face's drill holes. */
-function buildRig(parts, glow, rock) {
+function* buildRig(parts, glow, rock) {
   const angle = FACE.angle;
   const R = hallRadius(angle);
   const ry = facingIn(angle) + Math.PI;
@@ -1301,6 +1317,7 @@ function buildRig(parts, glow, rock) {
       const hole = angle + col * 0.06 + (row % 2) * 0.03;
       const y = F + 1.4 + row * 0.85;
       const [dx, dz] = [Math.cos(hole), Math.sin(hole)];
+      yield 'geometry';
       const r = rock.reach(HALL.x, y, HALL.z, dx, dz, HALL.radius + 3);
       parts.box(0.13, 0.13, 0.3, '#1e1c1a', {
         x: HALL.x + dx * (r + 0.12),
@@ -1506,6 +1523,7 @@ function* buildRails(parts) {
     const p = PATH.offset(s, -2.1);
     north.push({ x: p.x, z: p.z });
   }
+  yield 'geometry';
   lay([...line, ...round, ...north], F + FLOOR);
   yield 'rails';
   // The train's rails along the ledge, from mouth to mouth.

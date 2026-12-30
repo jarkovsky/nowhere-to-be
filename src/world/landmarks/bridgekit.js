@@ -10,6 +10,7 @@
 // Its shapes carry their own normals: a board's top is lit as though it were a little rounded, which
 // shows its edges without a triangle more than a plain box has.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { lerp, smoothstep } from '../../core/math.js';
 
 /** Wood that has stood out in the weather for years: grey, and browner where it is newer or sheltered. */
@@ -442,13 +443,17 @@ export function wayAlong(at, length, width) {
  * The deck: boards laid across, each of its own width, tone and length, a finger apart, rubbed pale where the
  * wheels run. They are nailed down at one height, so their tops are the deck. Further off it is one slab.
  */
-export function layDeck(work, way, { overhang = 0.15, thick = 0.13, wide = 0.44, wheels = 1.1, seed = 1 } = {}) {
+export const layDeck = (...args) => runToEnd(layDeckSlices(...args));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* layDeckSlices(work, way, { overhang = 0.15, thick = 0.13, wide = 0.44, wheels = 1.1, seed = 1 } = {}) {
   const { length, half } = way;
   if (!work.near) {
     const steps = Math.ceil(length / 3.6);
     const line = Array.from({ length: steps + 1 }, (_, k) => way.point((k / steps) * length, 0, -thick / 2));
     return work.timber(line, { wide: way.width + overhang * 2, high: thick, color: '#93826b', seed });
   }
+  yield 'arch';
   for (let s = 0, k = 0; s < length - 0.12; k++) {
     let broad = wide * (0.72 + 0.56 * chance(k, seed));
     // The last one is as wide as there is room for.
@@ -518,7 +523,10 @@ export function standPost(
  * squared timber at their feet. Every other post has a strut out to it from under the deck where
  * `strutted(s)` allows.
  */
-export function layRail(
+export const layRail = (...args) => runToEnd(layRailSlices(...args));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* layRailSlices(
   work,
   way,
   side,
@@ -544,6 +552,7 @@ export function layRail(
         way.point(s, side * (half + 0.72), -0.42),
         way.point(s, side * (half + offset + 0.06), 0.62),
       ];
+      yield 'arch';
       // It stands on the end of a beam that goes right through under the deck to the strut on the other side.
       if (side > 0)
         work.timber([way.point(s, -half - 0.86, -0.42), way.point(s, half + 0.86, -0.42)], {
@@ -559,6 +568,7 @@ export function layRail(
   const run = work.near ? 1 : 2;
   for (let i = 0; i < bays; i += run) {
     const next = Math.min(i + run, bays);
+    yield 'arch';
     for (const [n, up] of [0.46, 0.83].entries()) {
       // A hand's breadth off true, as boards nailed up by eye are.
       const dip = e => (chance(i + e, side, n + seed) - 0.5) * 0.035;
@@ -587,6 +597,7 @@ export function layRail(
         stops.map(s => way.point(s, side * (half - 0.1), 0.075)),
         { wide: 0.17, high: 0.17, cut: 0.03, color: pick(BEAMS, i, side, seed + 3), seed: i + 17 },
       );
+    yield 'arch';
   }
 }
 
@@ -778,6 +789,7 @@ export function* stoneArch(
   const low = Math.min(floor - 1, ground(-half, 0) - 1.5, ground(half, 0) - 1.5);
   body.moveTo(-half, low);
   body.lineTo(half, low);
+  yield 'arch';
   const samples = Math.round(half * (work.near ? 2 : 1));
   for (let k = samples; k >= 0; k--) {
     const u = -half + (k / samples) * half * 2;
@@ -828,6 +840,7 @@ export function* stoneArch(
           [a, b].every(end => outside(end, v + high / 2, ring * 0.7) < 0),
       });
     }
+    yield 'arch';
     // The ring: an odd number of wedges, so that one stands at the top, longer than the rest and further out.
     const count = work.near ? 2 * Math.round((opening + rise) / (high * 2.2)) + 1 : 9;
     // Stones as wide as each other, whatever the ellipse does: how far round each joint is.
@@ -853,6 +866,7 @@ export function* stoneArch(
         curve(joints[k + 1], ring + more),
         curve(joints[k], ring + more),
       ];
+      yield 'arch';
       work.stone(place, shape, -0.5, key ? 0.17 : 0.09, {
         cut: work.near ? 0.03 : 0,
         color: pick(DRESSED, k, face, seed),
@@ -958,6 +972,7 @@ export function* stoneArch(
       const u = end * (half - 0.33);
       const { x, z } = at(u, line);
       const soil = ground(u, line);
+      yield 'arch';
       layPillar(work, [x, z], Math.min(deck(end * half) - 1.2, soil - 0.4), deck(end * half) + parapet + 0.2, {
         wide: 0.72,
         deep: wall + 0.08,
@@ -1039,7 +1054,7 @@ export function layWall(work, line, [from, to], { wall, parapet, long, seed = 1,
  * Two PartsBuilders, of the same thing `near` to and `simple`, as one object about (x, y, z), the simple one
  * drawn beyond `far` metres.
  */
-export function nearAndFar(near, simple, { x, y, z }, far) {
+export function* nearAndFar(near, simple, { x, y, z }, far) {
   const made = new THREE.LOD();
   [near, simple].forEach((parts, k) => {
     const mesh = parts.mesh();

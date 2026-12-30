@@ -153,8 +153,8 @@ function boatInCode({ length, beam }, kind, color) {
 }
 
 /** The fish market: a long hall of pale sheets along the fish quay, its gates onto the quay under a canopy. */
-function fishMarket(parts, casts, obstacles, random) {
-  const free = hall(parts, obstacles, {
+function* fishMarket(parts, casts, obstacles, random) {
+  const free = yield* hall(parts, obstacles, {
     ...MARKET,
     door: 'south',
     dock: 'east',
@@ -249,12 +249,13 @@ export function* portTownSlices(group, obstacles) {
   const lit = new PartsBuilder();
   const random = createRandom(4471);
   const lampY = lighthouse(group, parts, lit, obstacles);
-  fishMarket(parts, casts, obstacles, random);
+  yield 'market';
+  yield* fishMarket(parts, casts, obstacles, random);
   yield 'market';
   const bricks = ['#8f4a3a', '#7f4638', '#96543f', '#86503f', '#8f4a3a'];
   for (const [k, spot] of [...HARBOUR.town.warehouses, ...HARBOUR.town.sheds].entries()) {
     const long = spot.halfZ > 15;
-    const free = hall(parts, obstacles, {
+    const free = yield* hall(parts, obstacles, {
       ...clearOfRoads(spot),
       eave: long ? 9 : 6,
       // The gate is in the end the lorries come to; those behind the quayside's road have their platforms along it.
@@ -316,6 +317,7 @@ export function* portTownSlices(group, obstacles) {
       const over = { x: HARBOUR.fishFront - 0.4, y: SEA.quay + 0.6 };
       over.z = post.z + ((at.z - post.z) * (over.x - post.x)) / (at.x - post.x);
       parts.beam({ ...post, y: SEA.quay + 0.6 }, over, 0.12, ROPE);
+      yield 'boats';
       rope(parts, over, at);
     }
   }
@@ -333,6 +335,7 @@ export function* portTownSlices(group, obstacles) {
   }
   yield 'ropes';
   group.add(parts.mesh({ castShadow: false }), shadowOnly(casts.geometry()));
+  yield 'ropes';
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));
   // The lighthouse's beam: two long soft cones turning slowly about the lamp, seen only at night,
@@ -353,6 +356,7 @@ export function* portTownSlices(group, obstacles) {
   const corners = cone.attributes.position;
   for (let i = 0; i < corners.count; i++) {
     const t = Math.max(0, 1 - corners.getX(i) / reach) ** 1.6;
+    yield 'ropes';
     fade.push(t, t, t);
   }
   cone.setAttribute('color', new THREE.Float32BufferAttribute(fade, 3));

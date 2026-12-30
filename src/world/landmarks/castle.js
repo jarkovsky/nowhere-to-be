@@ -421,6 +421,7 @@ function* tower(parts, obstacles, random, gate) {
           DARK,
         );
       } else block(-1, 1, INNER, outer, colour);
+      yield 'tower';
     }
     if (course % 5 === 4) yield 'tower';
   }

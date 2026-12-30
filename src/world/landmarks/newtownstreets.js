@@ -317,6 +317,7 @@ export function* newtownStreetSlices(group, obstacles) {
       const p = path.offset(s, side * 6);
       if (keepOff(p.x, p.z, path)) continue;
       if (!stand(p.x, p.z, tree ? 0.3 : 0.2)) continue;
+      yield 'yards';
       const way = [p.x - path.at(s).x, p.z - path.at(s).z].map(v => -v / 6);
       if (!tree && !road && k % 4 === 2) restful.push({ path, x: p.x, z: p.z, dx: way[0], dz: way[1] });
       if (tree) sapling(parts, p.x, p.z, random, random() < 0.5 ? '#7d9a45' : '#8ea24c');
@@ -336,6 +337,7 @@ export function* newtownStreetSlices(group, obstacles) {
     // It has room as a whole: what counts is how near its nearest part is to each thing round it.
     const row = [-0.7, -0.2, 0.3, 0.8, 1.3].map(d => [at.x + ax * d, at.z + az * d]);
     const gaps = [...solids, ...placed].map(o => Math.min(...row.map(([rx, rz]) => gapTo(o, rx, rz))) - 0.32);
+    yield 'yards';
     if (gaps.some(gap => gap >= 1 && gap <= 5.6) || row.some(([rx, rz]) => keepOff(rx, rz, path))) continue;
     parts.add(faces.geometry(), null, { ...at, y: LEVEL + 0.075 });
     placed.push(solid);
@@ -362,6 +364,7 @@ export function* newtownStreetSlices(group, obstacles) {
     line(x + hx, z - hz, x + hx, z + hz);
   };
   bayOutline(NEWTOWN.policeBay, 10, 4);
+  yield 'yards';
   bayOutline(NEWTOWN.ambulanceBay, 10, 4);
   const { shop, carpark, police, hospital } = NEWTOWN;
   for (let z = shop.parked.z0; z <= shop.parked.z1 + 0.01; z += 2.6)
@@ -377,6 +380,7 @@ export function* newtownStreetSlices(group, obstacles) {
   parts.parts.push(...fine.parts);
   group.add(parts.mesh());
   const lamps = createGlowMaterial();
+  yield 'yards';
   group.add(lampHearths(glow.mesh({ material: lamps, castShadow: false })));
   for (const o of placed) obstacles.push(o);
   yield 'lamps';

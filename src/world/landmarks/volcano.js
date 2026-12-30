@@ -11,6 +11,7 @@
 // are solid, so no car comes near the lava. The walls are one mesh, the lava with its rocks
 // another and the plume a third.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { ISLAND } from '../layout.js';
@@ -829,18 +830,28 @@ export function volcanoSolids() {
 
 // --- Building it -------------------------------------------------------------------------------
 
-export function buildVolcano(group, obstacles) {
+export const buildVolcano = (group, obstacles) => runToEnd(volcanoSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* volcanoSlices(group, obstacles) {
   const random = createRandom(7311);
   const lava = new LavaBuilder();
   const parts = new PartsBuilder({ bevel: 0.04 });
   lake(lava);
+  yield 'volcano';
   shoreRocks(parts, random);
+  yield 'volcano';
   tongue(lava, parts, random);
+  yield 'volcano';
   vent(lava, parts, random);
+  yield 'volcano';
   fissure(lava, parts, random);
   rampart(parts, random);
+  yield 'volcano';
   lava.rocks(parts, heatAt);
+  yield 'volcano';
   const mesh = new THREE.Mesh(lava.geometry(), lavaMaterial());
+  yield 'volcano';
   mesh.castShadow = false;
   mesh.receiveShadow = true;
   group.add(mesh);

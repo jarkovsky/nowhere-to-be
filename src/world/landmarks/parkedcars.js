@@ -4,6 +4,7 @@
 // all the rest in their far shapes in one mesh, so a full car park costs one mesh from far off and
 // no more than four near to, and few of its cars are ever drawn whole.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import {
   FAR_GLASS,
   farPanes,
@@ -176,13 +177,25 @@ class CarPark extends THREE.LOD {
   }
 }
 
+/** The shape of each kind, made for the first place that has cars and shared by all of them. */
+const shapes = new Map();
+
 /**
  * The cars of a place, one after another: `park(paint, kind, { x, y, z, heading })` stands one
  * there, and `object()` is all of them, to add to the scene, or null for none. Where the models
  * could not be had they are built in code, into `parts` with the rest of the place.
  */
-export function parkedCars(parts) {
-  const kinds = FILES.map(shapesOf);
+export const parkedCars = parts => runToEnd(parkedCarsSlices(parts));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* parkedCarsSlices(parts) {
+  const kinds = [];
+  for (const file of FILES) {
+    if (!shapes.has(file)) shapes.set(file, shapesOf(file));
+    yield 'cars';
+    kinds.push(shapes.get(file));
+    yield 'cars';
+  }
   const spots = FILES.map(() => []);
   return {
     park(color, kind, at) {
@@ -191,7 +204,7 @@ export function parkedCars(parts) {
       spots[kind].push({ at: new THREE.Vector3(at.x, at.y, at.z), matrix, color: new THREE.Color(color) });
     },
     object() {
-      const used = kinds.map((shapes, i) => ({ shapes, spots: spots[i] })).filter(kind => kind.spots.length);
+      const used = kinds.map((kind, i) => ({ shapes: kind, spots: spots[i] })).filter(kind => kind.spots.length);
       return used.length ? new CarPark(used) : null;
     },
   };

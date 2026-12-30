@@ -12,7 +12,7 @@ import { PartsBuilder } from '../build.js';
 import { createFences, fenceLengths } from '../fences.js';
 import { gravelRoadSlices, ribbonMesh, trackGeometries } from '../scenery.js';
 import { ferryQuay } from './fjord.js';
-import { quayEdges, rampKerbs } from './harbour.js';
+import { quayEdgesSlices, rampKerbs } from './harbour.js';
 import { rockMaterial } from '../rocks.js';
 import { LAVA, stackSlices } from './seastone.js';
 
@@ -32,7 +32,7 @@ export function* islandSlices(group, obstacles) {
   group.add(ribbonMesh(mergeGeometries([...roads, ...tracks])));
   yield 'tracks';
   const parts = new PartsBuilder({ bevel: 0.04 });
-  quayEdges(parts, obstacles, ISLAND.edges, { guard: 'chain' });
+  yield* quayEdgesSlices(parts, obstacles, ISLAND.edges, { guard: 'chain' });
   rampKerbs(parts, obstacles, ISLAND_QUAY, { guard: 'chain' });
   ferryQuay(parts, obstacles, ISLAND_QUAY);
   yield 'quays';
@@ -60,6 +60,7 @@ export function* islandSlices(group, obstacles) {
   yield 'quays';
   const fences = createFences();
   for (const line of fenceLengths(ISLAND_RAILS)) fences.add(line.map(({ x, z }) => ({ x, y: terrainHeight(x, z), z })));
+  yield 'quays';
   group.add(fences.mesh());
   obstacles.push(...fences.obstacles);
 }

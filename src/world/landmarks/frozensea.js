@@ -14,7 +14,7 @@ import { snowOver } from '../snow.js';
 import { ferryQuay } from './fjord.js';
 import { createGlowMaterial, createSmokes, glowParts } from './footkit.js';
 import { framer } from './frame.js';
-import { quayEdges, rampKerbs } from './harbour.js';
+import { quayEdgesSlices, rampKerbs } from './harbour.js';
 
 const SNOW = '#eef4fb';
 const PLANK = '#8a5a3a';
@@ -85,7 +85,7 @@ export function* iceHarbourSlices(group, obstacles) {
     { a: { x: x1, z: z0 }, b: { x: x1, z: south.z - 5.4 }, kind: 'quay' },
     { a: { x: x1, z: south.z + 5.4 }, b: { x: x1, z: z1 }, kind: 'quay' },
   ];
-  quayEdges(parts, obstacles, edges, { top: quay });
+  yield* quayEdgesSlices(parts, obstacles, edges, { top: quay });
   rampKerbs(parts, obstacles, south.quay, { top: quay });
   yield 'quay';
 
@@ -119,6 +119,7 @@ export function* iceHarbourSlices(group, obstacles) {
   parts.box(1.7, 1.7, 2, '#f1ece0', cradle.at(0, 3.1, 1.9));
   soft(parts, 1.9, 0.26, 2.2, SNOW, cradle.at(0, 4.05, 1.9), 0.1);
   glow.box(1.4, 0.5, 0.06, '#ffffff', cradle.at(0, 3.45, 0.88));
+  yield 'quay';
   parts.box(0.1, 2.4, 0.1, TIMBER, cradle.at(0, 4.4, -0.9));
   for (const lz of [-2.6, 2.2]) {
     parts.box(3.2, 0.24, 0.3, TIMBER, cradle.at(0, 0.66, lz));
@@ -181,7 +182,7 @@ function boatHull({ length, beam, depth, sheer }) {
 }
 
 /** The old wooden ship frozen in: heeled a little, her three masts bare, snow on her deck and the ice pushed up round her. */
-function frozenShip(parts, obstacles, random) {
+function* frozenShip(parts, obstacles, random) {
   const { ice } = FROZENSEA;
   const { ship } = FROZENSEA.north;
   const LEAN = 0.09;
@@ -191,6 +192,7 @@ function frozenShip(parts, obstacles, random) {
   // A place aboard: heeled over with the ship.
   const aboard = (x, y, z, extra = {}) =>
     frame.at(x * cos - y * sin, x * sin + y * cos - 1.7, z, { rz: LEAN, ...extra });
+  yield 'quay';
   boatHull({ length: 34, beam: 8.6, depth: 5.4, sheer: 1.5 }).forEach((band, k) =>
     parts.add(band, [TAR, TAR, '#6d5138', '#c9b98f', '#6d5138', TIMBER][k], aboard(0, 0, 0)),
   );
@@ -200,6 +202,7 @@ function frozenShip(parts, obstacles, random) {
   soft(parts, 3.3, 0.36, 4.3, SNOW, aboard(0, 7.4, 5), 0.14);
   parts.box(1.8, 0.7, 2.4, '#7a5a3e', aboard(0, 5.9, -4.6));
   soft(parts, 1.9, 0.24, 2.5, SNOW, aboard(0, 6.35, -4.6), 0.1);
+  yield 'quay';
   parts.box(5.2, 0.9, 4.6, '#6d5138', aboard(0, 6.3, 12.4));
   soft(parts, 5, 0.3, 4.4, SNOW, aboard(0, 6.88, 12.4), 0.12);
   // The masts with their yards, the sails taken in long ago, a few stays, and the bowsprit.
@@ -216,6 +219,7 @@ function frozenShip(parts, obstacles, random) {
     parts.beam(point(0, tall - 0.6, z), point(0, tall + 2.4, z), 0.22, TIMBER);
     for (const y of yards) {
       parts.beam(point(-4.4 + y * 0.12, y, z - 0.3), point(4.4 - y * 0.12, y, z - 0.3), 0.24, TIMBER);
+      yield 'quay';
       parts.beam(point(-3.2 + y * 0.12, y + 0.2, z - 0.3), point(3.2 - y * 0.12, y + 0.2, z - 0.3), 0.26, SNOW);
     }
     for (const sx of [-1, 1]) parts.beam(point(sx * 4, 5.8, z + 1), point(0, tall - 1.6, z), 0.06, '#4a4238');
@@ -227,6 +231,7 @@ function frozenShip(parts, obstacles, random) {
     const t = random() * 2 - 1;
     const side = k % 2 ? 1 : -1;
     const out = 4.5 * Math.max(0.1, 1 - Math.abs(t) ** 3) ** 0.8 + 0.5 + random() * 0.8;
+    yield 'quay';
     soft(
       parts,
       1.4 + random() * 1.8,
@@ -273,7 +278,7 @@ function serac(parts, random, w, h, d, place, foot) {
 }
 
 /** The front of the glacier: tall blocks of ice side by side, leaning a little, split by gaps, and what fell from them at the foot. */
-function glacierFront(parts, obstacles, random) {
+function* glacierFront(parts, obstacles, random) {
   const { north, level } = FROZENSEA;
   const line = north.glacier;
   for (let i = 0; i + 1 < line.length; i++) {
@@ -287,6 +292,7 @@ function glacierFront(parts, obstacles, random) {
     for (let d = 0; d < length; ) {
       const wide = (far ? 13 : 6.5) + random() * (far ? 9 : 6);
       const [x, z] = [ax + dx * (d + wide / 2), az + dz * (d + wide / 2)];
+      yield 'quay';
       const foot = Math.min(terrainHeight(x + nx * 3, z + nz * 3), level + 8) - 2;
       const top = level + 20 + random() * 6;
       const back = -4.2 + (random() - 0.5) * 2.4;
@@ -441,19 +447,21 @@ export function* iceShoreSlices(group, obstacles) {
     { a: { x: north.quayX + 5.4, z: z1 }, b: { x: x1, z: z1 }, kind: 'quay' },
     { a: { x: x1, z: z1 }, b: { x: x1, z: z0 + 2 }, kind: 'quay' },
   ];
-  quayEdges(parts, obstacles, edges, { top: quay });
+  yield* quayEdgesSlices(parts, obstacles, edges, { top: quay });
   rampKerbs(parts, obstacles, north.quay, { top: quay });
   const lamps = framer({ x: north.quayX, z: z1 - 10, rotation: 0 }, quay);
   for (const lx of [-10.6, 11.1]) lamp(parts, glow, obstacles, lamps, lx, 0);
   yield 'quay';
   const pipe = trapperHut(parts, glow, obstacles);
+  yield 'quay';
   lookoutTop(parts, obstacles, random);
   icePoles(parts, obstacles);
   yield 'hut';
   snowOver(parts);
-  frozenShip(parts, obstacles, random);
+  yield* frozenShip(parts, obstacles, random);
   yield 'ship';
   group.add(parts.mesh());
+  yield 'ship';
   iceRidge(group, obstacles, random);
   yield 'ridge';
   const lit = glowMesh(group, glow);
@@ -469,7 +477,7 @@ export function* iceShoreSlices(group, obstacles) {
 /** The front of the glacier behind the northern shore, seen from further off than the rest. */
 export function* glacierSlices(group, obstacles) {
   const parts = new PartsBuilder();
-  glacierFront(parts, obstacles, createRandom(7441));
+  yield* glacierFront(parts, obstacles, createRandom(7441));
   yield 'glacier';
   group.add(parts.mesh());
 }

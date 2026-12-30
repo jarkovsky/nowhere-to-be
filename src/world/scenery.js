@@ -123,7 +123,7 @@ import { SWAY, foliageMaterial, groundMaterial } from './detail.js';
 import { growsTall } from './trample.js';
 import { postGeometry, railGeometry, wornPost, wornRail } from './fencewood.js';
 import { createGround } from './ground.js';
-import { createGrass } from './grass.js';
+import { grassSlices } from './grass.js';
 import { BARE_GROUND, groundColorAt, groundColors, inOldTunnel } from './groundcolor.js';
 import { pastBorder } from './farlands.js';
 import { LONG_GRASS_RANGE, addLongGrass, grassClumpGeometry } from './longgrass.js';
@@ -178,7 +178,7 @@ import { haze, lostInHaze } from './sight.js';
 import { buildDesertScenery, desertTakes } from './sand.js';
 import { WINTER_TINTS } from './snow.js';
 import { buildIce } from './ice.js';
-import { inSlices, runInSlices, runToEnd } from '../core/slices.js';
+import { inSlices, keeping, runInSlices, runToEnd } from '../core/slices.js';
 import { NEAR } from './later.js';
 import { compiled } from './compiled.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
@@ -340,7 +340,14 @@ function foldsBetween(ax, az, bx, bz) {
  * too, over its last few metres. `groundAt(x, z, out)` puts the ground's colour there into `out` and returns how grassy it is,
  * or null where there is to be no verge: without it, the ground is the world's own up to the border.
  */
-export function ribbonGeometry(
+export const ribbonGeometry = (path, halfWidth, color, options) =>
+  runToEnd(ribbonSlices(path, halfWidth, color, options));
+
+/** How many rows of points across a strip are worked out in one slice of ribbonSlices. */
+const RIBBON_ROWS = 24;
+
+/** What ribbonGeometry does, a slice at a time (see core/slices.js). */
+export function* ribbonSlices(
   path,
   halfWidth,
   color,
@@ -362,6 +369,7 @@ export function ribbonGeometry(
   // The verges are the first and the last line of points, out from the strip's edges.
   if (verge) {
     lines.unshift({ u: -1, tone: lines[0].tone, verge: -1 });
+    yield 'ribbon';
     lines.push({ u: 1, tone: lines.at(-1).tone, verge: 1 });
   }
   if (verge) groundAt ??= worldGround;
@@ -378,6 +386,7 @@ export function ribbonGeometry(
   // it: `rows` holds the first vertex of each, or -1 where the path is skipped.
   const { samples } = path;
   const rows = samples.map(sample => !skip(sample.s));
+  yield 'ribbon';
   const vertices = rows.filter(Boolean).length * lines.length;
   const positions = new Float32Array(vertices * 3);
   const normals = new Float32Array(vertices * 3);
@@ -385,8 +394,14 @@ export function ribbonGeometry(
   const verges = new Uint16Array(vertices * 4);
   let v = 0;
   let c = 0;
-  samples.forEach((sample, i) => {
-    if (!rows[i]) return (rows[i] = -1);
+  yield 'ribbon';
+  let laid = 0;
+  for (const [i, sample] of samples.entries()) {
+    if (!rows[i]) {
+      rows[i] = -1;
+      continue;
+    }
+    if (++laid % RIBBON_ROWS === 0) yield 'ribbon';
     rows[i] = v / 3;
     const loosened = looseEnds.reduce((most, end) => Math.max(most, 1 - Math.abs(end - sample.s) / LOOSE_END), -1);
     for (const [j, line] of lines.entries()) {
@@ -447,7 +462,8 @@ export function ribbonGeometry(
       v += 3;
       c += 4;
     }
-  });
+  }
+  yield 'ribbon';
   const indices = [];
   const count = path.closed ? rows.length : rows.length - 1;
   for (let i = 0; i < count; i++) {
@@ -1093,16 +1109,20 @@ const lot = (x, z, salt) => Math.abs(Math.sin(x * 12.9898 + z * 78.233 + salt) *
  * others, `pines` of them are by lot, though none that has turned gold, which is a larch. The
  * rest of `options` are scatter.add's own.
  */
-function addConifers(scatter, items, material, { pines = 0.1, ...options } = {}) {
+const addConifers = (...args) => runToEnd(addConifersSlices(...args));
+
+/** The same, a slice at a time (see core/slices.js). */
+function* addConifersSlices(scatter, items, material, { pines = 0.1, ...options } = {}) {
   const [slim, old] = [[], []];
+  yield 'ribbon';
   for (const item of items) {
     const [x, z] = [item.matrix.elements[12], item.matrix.elements[14]];
     const gold = item.color.r > item.color.g;
     if (item.pine ?? (!gold && lot(x, z, 1.7) < pines)) old.push(item);
     else slim.push({ ...item, shape: lot(x, z, 4.1) < 0.4 ? 1 : 0 });
   }
-  scatter.add({ ...slimConifers(), ...options, material, items: slim });
-  scatter.add({ ...inThreeShapes(oldPineGeometry, PINE_DETAIL), ...options, material, items: old });
+  yield* scatter.addSlices({ ...slimConifers(), ...options, material, items: slim });
+  yield* scatter.addSlices({ ...inThreeShapes(oldPineGeometry, PINE_DETAIL), ...options, material, items: old });
 }
 
 /**
@@ -1247,14 +1267,20 @@ const FERN_RANGE = 110;
  * winter a place is: the ferns have died back where it is deep. Gives back the items of each, for
  * scatter.add.
  */
-function undergrowthRound(trees, clear, { bush = 'bush', share = [0.3, 0.45], winter = () => 0 } = {}) {
+const undergrowthRound = (...args) => runToEnd(undergrowthRoundSlices(...args));
+
+/** The same, a slice at a time (see core/slices.js). */
+function* undergrowthRoundSlices(trees, clear, { bush = 'bush', share = [0.3, 0.45], winter = () => 0 } = {}) {
   const source = createRandom(40961);
   const found = { bushes: [], ferns: [] };
   const grow = (into, name, x, z, scale, rotation, sink) => {
     if (!clear(x, z)) return;
     into.push({ matrix: placed({ x, z, scale, rotation }, sink), color: tint(name, winter(x, z), 'grass', source) });
   };
+  yield 'ribbon';
+  let looked = 0;
   for (const { x, z } of trees) {
+    if (++looked % 60 === 0) yield 'undergrowth';
     if (lot(x, z, 7.3) < share[0]) {
       const a = lot(x, z, 2.9) * 6.3;
       const out = 2.2 + lot(x, z, 5.1) * 2.6;
@@ -1275,6 +1301,7 @@ function undergrowthRound(trees, clear, { bush = 'bush', share = [0.3, 0.45], wi
       );
     }
   }
+  yield 'ribbon';
   return found;
 }
 
@@ -1285,11 +1312,15 @@ function undergrowthRound(trees, clear, { bush = 'bush', share = [0.3, 0.45], wi
  * (`x`, `z`), wherever `clear(x, z)` says there is room, and as with undergrowthRound none of the
  * land's own numbers are drawn for them. A car brushes through them.
  */
-function bushDrifts(land, clear, { winter = () => 0 } = {}) {
+const bushDrifts = (...args) => runToEnd(bushDriftsSlices(...args));
+
+/** The same, a slice at a time (see core/slices.js). */
+function* bushDriftsSlices(land, clear, { winter = () => 0 } = {}) {
   const source = createRandom(52361);
   const items = [];
   // One try for every 450 square metres.
   for (let i = 0; i < (Math.PI * land.radius ** 2) / 450; i++) {
+    if (i % 60 === 59) yield 'bushes';
     const out = Math.sqrt(source()) * land.radius;
     const around = source() * Math.PI * 2;
     let x = land.x + Math.cos(around) * out;
@@ -2205,8 +2236,15 @@ function* buildCoastScenery(scatter, obstacles) {
       color: grey(),
       shape: Math.floor(coastRandom() * capped.length),
     });
+    yield 'stones';
   }
-  scatter.add({ geometry: capped, near: UNDERGROWTH_RANGE, material: rockMaterial, items: stones, stones: true });
+  yield* scatter.addSlices({
+    geometry: capped,
+    near: UNDERGROWTH_RANGE,
+    material: rockMaterial,
+    items: stones,
+    stones: true,
+  });
   yield 'stones';
 
   // Boulders, solid, in the foothills and no nearer the roads than a long way.
@@ -2225,7 +2263,7 @@ function* buildCoastScenery(scatter, obstacles) {
     boulders.push({ matrix, color, shape });
     obstacles.push({ x, z, radius: size * 1.05, climb: boulderClimb(capped[shape], matrix.elements) });
   }
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: capped,
     far: capped[0],
     near: ROCK_DETAIL,
@@ -2259,7 +2297,7 @@ function* buildCoastScenery(scatter, obstacles) {
       obstacles.push({ x: tx, z: tz, radius: 0.3 * scale });
     }
   }
-  scatter.add({
+  yield* scatter.addSlices({
     ...inThreeShapes(birchGeometry),
     material: foliageMaterial('boughs'),
     items: trees,
@@ -2286,10 +2324,11 @@ function* buildCoastScenery(scatter, obstacles) {
         color: new THREE.Color().setHSL(h + spread * 2 * dh, sat + spread * 2 * ds, l + spread * 2 * dl),
       });
     }
+    yield 'tufts';
     if (patches % 6 === 0) yield 'tufts';
   }
   yield 'tufts';
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: tintable(grassClumpGeometry()),
     near: LONG_GRASS_RANGE,
     shadows: false,
@@ -2465,6 +2504,7 @@ function* buildLakelandScenery(scatter, obstacles) {
     else pines.push(tree);
     if (inside && bushy < 0.3) {
       const bush = { x: x + Math.cos(rotation) * 4, z: z + Math.sin(rotation) * 4, scale: 0.7 + bushy * 2, rotation };
+      yield 'trees';
       if (lakelandIsClear(bush.x, bush.z, 6)) bushes.push(bush);
     }
   }
@@ -2501,24 +2541,35 @@ function* buildLakelandScenery(scatter, obstacles) {
     (x, z) => lakelandTakes(x, z) && !LAKELAND.road.isNear(x, z, 12) && lakelandIsClear(x, z, 7) && !byFence({ x, z }),
   );
   yield 'groves';
-  addConifers(
+  yield* addConifersSlices(
     scatter,
     grown[0].map(({ item }) => item),
     leaves,
   );
   yield 'pines';
-  scatter.add({ ...inThreeShapes(roundTreeGeometry), material: leaves, items: grown[1].map(({ item }) => item) });
+  yield* scatter.addSlices({
+    ...inThreeShapes(roundTreeGeometry),
+    material: leaves,
+    items: grown[1].map(({ item }) => item),
+  });
   yield 'rounds';
-  scatter.add({ ...inThreeShapes(birchGeometry), material: leaves, items: grown[2].map(({ item }) => item) });
+  yield* scatter.addSlices({
+    ...inThreeShapes(birchGeometry),
+    material: leaves,
+    items: grown[2].map(({ item }) => item),
+  });
   yield 'birches';
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: bushGeometry(),
     near: UNDERGROWTH_RANGE,
     shadows: false,
     material: leaves,
     items: [
       ...bushes.map(item('bush', 0.1)),
-      ...bushDrifts(LAKELAND, (x, z) => inLakeland(x, z, 4) && lakelandIsClear(x, z, 6) && steep(x, z) < 0.6),
+      ...(yield* bushDriftsSlices(
+        LAKELAND,
+        (x, z) => inLakeland(x, z, 4) && lakelandIsClear(x, z, 6) && steep(x, z) < 0.6,
+      )),
     ],
   });
   yield 'bushes';
@@ -2545,7 +2596,7 @@ function* buildLakelandScenery(scatter, obstacles) {
     if (size > 0.9) obstacles.push({ x, z, radius: size * 1.05, climb: boulderClimb(shapes[shape], matrix.elements) });
   }
   yield 'boulders';
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
@@ -2746,6 +2797,7 @@ function* buildFoothillsScenery(scatter, obstacles) {
       if (byFence(tree) || !roomy(x, z, 0.3 * scale)) continue;
       solid.push({ x, z, radius: 0.3 * scale });
     }
+    yield 'foothills';
     if (!inside || height > 85) pines.push(tree);
     else if (kind < 0.6) rounds.push(tree);
     else if (kind < 0.85) birches.push({ ...tree, scale: 0.8 + (scale - 0.7) * 0.5 });
@@ -2780,13 +2832,13 @@ function* buildFoothillsScenery(scatter, obstacles) {
   const conifers = outside(pines);
   const coniferItems = conifers.map(item(conifer));
   const beyond = (x, z) => foothillsTakes(x, z) && !inFoothills(x, z, -8) && !FOOTHILLS.road.isNear(x, z, 12);
-  addConifers(scatter, [...coniferItems, ...thickets(conifers, coniferItems, beyond, () => true)], leaves);
-  scatter.add({
+  yield* addConifersSlices(scatter, [...coniferItems, ...thickets(conifers, coniferItems, beyond, () => true)], leaves);
+  yield* scatter.addSlices({
     ...inThreeShapes(roundTreeGeometry),
     material: leaves,
     items: [...rounds, ...alders].map(item(() => (landRandom() < 0.5 ? 'green' : turned()))),
   });
-  scatter.add({
+  yield* scatter.addSlices({
     ...inThreeShapes(birchGeometry),
     material: leaves,
     items: outside(birches).map(item(() => (landRandom() < 0.7 ? 'yellow' : 'birch'))),
@@ -2808,14 +2860,17 @@ function* buildFoothillsScenery(scatter, obstacles) {
     }
     obstacles.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, radius: 0.9 });
   }
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: bushGeometry(),
     near: UNDERGROWTH_RANGE,
     shadows: false,
     material: leaves,
     items: [
       ...bushes.map(item('bush')),
-      ...bushDrifts(FOOTHILLS, (x, z) => inFoothills(x, z, 4) && foothillsIsClear(x, z, 6) && steep(x, z) < 0.6),
+      ...(yield* bushDriftsSlices(
+        FOOTHILLS,
+        (x, z) => inFoothills(x, z, 4) && foothillsIsClear(x, z, 6) && steep(x, z) < 0.6,
+      )),
     ],
   });
 
@@ -2826,6 +2881,7 @@ function* buildFoothillsScenery(scatter, obstacles) {
   for (let i = 0; i < (Math.PI * FOOTHILLS.radius ** 2) / 6000; i++) {
     const turn = landRandom() * Math.PI * 2;
     const d = Math.sqrt(landRandom()) * (FOOTHILLS.radius - 12);
+    yield 'foothills';
     const [x, z] = [FOOTHILLS.x + Math.cos(turn) * d, FOOTHILLS.z + Math.sin(turn) * d];
     const size = 0.7 + landRandom() ** 2 * 1.8;
     const rock = { x, z, scale: size, rotation: landRandom() * 6.3, tilt: (landRandom() - 0.5) * 0.3, sx: 1.25 };
@@ -2840,7 +2896,7 @@ function* buildFoothillsScenery(scatter, obstacles) {
       solid.push({ x, z, radius: size * 1.05 });
     }
   }
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
@@ -2924,6 +2980,7 @@ function* buildMountainsScenery(scatter, obstacles) {
     const cirque = NORTH.offLake(local(x, z).a, local(x, z).c) < 70;
     const plateau = cirque ? 1 : smoothstep(height, 140, 152);
     if (height > 196 + (thin - 0.5) * 16) continue;
+    yield 'trees';
     if (plateau < 0.5) {
       if (chance > 0.08 + woods * 0.75) continue;
       const tree = { x, z, scale, rotation };
@@ -2943,7 +3000,7 @@ function* buildMountainsScenery(scatter, obstacles) {
   // The spruces and the boulders far off are drawn from anywhere in the land and from the end of
   // the valley nearest it, but not from further in, where the valley's wall hides them.
   const far = 900;
-  addConifers(
+  yield* addConifersSlices(
     scatter,
     spruces.map(tree => ({ matrix: placed(tree, 0.2), color: wintry('spruce', 'fir') })),
     leaves,
@@ -2952,7 +3009,7 @@ function* buildMountainsScenery(scatter, obstacles) {
   yield 'spruces';
   // The rock steps across the hard trail, frozen and capped with snow (see rockHeight in terrain.js).
   const capped = snowyStones();
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: capped,
     far: capped[0],
     near: UNDERGROWTH_RANGE,
@@ -2964,7 +3021,7 @@ function* buildMountainsScenery(scatter, obstacles) {
     })),
   });
   yield 'dwarfs';
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: dwarfPineGeometry(),
     near: UNDERGROWTH_RANGE * 1.6,
     shadows: false,
@@ -2995,7 +3052,7 @@ function* buildMountainsScenery(scatter, obstacles) {
     }
   }
   yield 'boulders';
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
@@ -3126,16 +3183,16 @@ function* buildForestScenery(scatter, obstacles) {
     if (i % 600 === 599) yield 'forest';
   }
   yield 'forest';
-  addConifers(scatter, firs, leaves, { pines: 0.06 });
+  yield* addConifersSlices(scatter, firs, leaves, { pines: 0.06 });
   yield 'forest';
-  scatter.add({
+  yield* scatter.addSlices({
     ...inThreeShapes(roundTreeGeometry),
     material: leaves,
     items: beeches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.3 ? 'yellow' : 'beech') })),
   });
   yield 'forest';
   // The dwarf pines are low and bushy, and a car brushes past them.
-  addConifers(
+  yield* addConifersSlices(
     scatter,
     dwarfs.map(tree => ({ matrix: placed({ ...tree, sx: 1.5 }, 0.1), color: tinted('dwarf') })),
     leaves,
@@ -3143,23 +3200,28 @@ function* buildForestScenery(scatter, obstacles) {
   );
   yield 'forest';
   // The bracken is ferns, and the rest low bushes; and there is more of both under the trees.
-  const more = undergrowthRound([...spruces, ...beeches], (x, z) => inForest(x, z, 4) && forestIsClear(x, z, 0.5), {
-    bush: 'bilberry',
-    share: [0.12, 0.4],
-  });
+  const more = yield* undergrowthRoundSlices(
+    [...spruces, ...beeches],
+    (x, z) => inForest(x, z, 4) && forestIsClear(x, z, 0.5),
+    {
+      bush: 'bilberry',
+      share: [0.12, 0.4],
+    },
+  );
   const low = under.map(bush => ({
     bracken: bush.tint === 'bracken',
     matrix: placed(bush.tint === 'bracken' ? { ...bush, scale: bush.scale * 1.5 } : { ...bush, sy: 0.6 }, 0.15),
     color: tinted(bush.tint === 'bracken' ? brackenAt(bush.x, bush.z) : bush.tint),
   }));
-  scatter.add({
+  yield 'forest';
+  yield* scatter.addSlices({
     geometry: bushGeometry(),
     near: UNDERGROWTH_RANGE,
     shadows: false,
     material: leaves,
     items: [...low.filter(bush => !bush.bracken), ...more.bushes],
   });
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: fernGeometry(),
     near: FERN_RANGE,
     material: foliageMaterial('boughs'),
@@ -3185,6 +3247,7 @@ function* buildForestScenery(scatter, obstacles) {
     const shape = Math.floor(landRandom() * shapes.length);
     const shade = 0.82 + landRandom() * 0.14;
     if (!inForest(x, z, 8) || FOREST.bogOut(x, z) < 6 || !forestIsClear(x, z, 4 + size) || steep(x, z) > 0.6) continue;
+    yield 'forest';
     if (byFence(x, z) || !roomy(x, z, size * 1.05)) continue;
     const matrix = placed(rock, 0.18);
     boulders.push({ matrix, color: new THREE.Color().setScalar(shade), shape });
@@ -3194,7 +3257,7 @@ function* buildForestScenery(scatter, obstacles) {
     }
   }
   yield 'forest';
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
@@ -3240,6 +3303,7 @@ function* buildHarbourScenery(scatter, obstacles) {
     const scale = 0.6 + landRandom() * 0.7;
     const [rotation, lean, chance] = [landRandom() * Math.PI * 2, landRandom(), landRandom()];
     if (!eastTakes(x, z) || x > HARBOUR.shoreAt(z) - 8 || HARBOUR.onFlat(x, z)) continue;
+    yield 'pines';
     const height = terrainHeight(x, z);
     const woods = smoothstep(fractalNoise(x / 90 + 4.1, z / 90 + 1.7, 2, 7745), 0.35, 0.6);
     if (chance > 0.05 + woods * 0.5 || height < SEA.level + 2 || height > 150 || steep(x, z) > 0.8) continue;
@@ -3281,7 +3345,7 @@ function* buildHarbourScenery(scatter, obstacles) {
     return { matrix: matrix.clone(), color };
   });
   yield 'items';
-  addConifers(scatter, items, foliageMaterial('boughs'), { pines: 1 });
+  yield* addConifersSlices(scatter, items, foliageMaterial('boughs'), { pines: 1 });
   obstacles.push(...solid);
 }
 
@@ -3308,7 +3372,10 @@ export function trailPostSpots() {
  * so far apart that a car could be wedged between them. They have numbers of their own, so they
  * move nothing else.
  */
-function buildGorgeScenery(scatter, obstacles) {
+const buildGorgeScenery = (scatter, obstacles) => runToEnd(gorgeScenerySlices(scatter, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+function* gorgeScenerySlices(scatter, obstacles) {
   const landRandom = createRandom(6431);
   const tinted = name => {
     const [h, s, l, dh, ds, dl] = TINTS[name];
@@ -3405,25 +3472,26 @@ function buildGorgeScenery(scatter, obstacles) {
           });
       }
     }
+    yield 'ribbon';
   }
   const leaves = foliageMaterial('boughs');
-  addConifers(
+  yield* addConifersSlices(
     scatter,
     pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint), pine: tree.tint === 'pine' })),
     leaves,
   );
-  scatter.add({
+  yield* scatter.addSlices({
     ...inThreeShapes(roundTreeGeometry),
     material: leaves,
     items: rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
   });
-  scatter.add({
+  yield* scatter.addSlices({
     ...inThreeShapes(birchGeometry),
     material: leaves,
     items: birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.6 ? 'yellow' : 'birch') })),
   });
   // The bracken is ferns, and the rest low bushes; and there is more of both under the trees.
-  const more = undergrowthRound(
+  const more = yield* undergrowthRoundSlices(
     [...pines, ...rounds, ...birches],
     (x, z) => inGorge(x, z, 4) && gorgeIsClear(x, z, 0.5),
     { share: [0.12, 0.4] },
@@ -3433,14 +3501,15 @@ function buildGorgeScenery(scatter, obstacles) {
     matrix: placed(bush.tint === 'bracken' ? { ...bush, scale: bush.scale * 1.5 } : { ...bush, sy: 0.6 }, 0.15),
     color: tinted(bush.tint === 'bracken' ? brackenAt(bush.x, bush.z) : bush.tint),
   }));
-  scatter.add({
+  yield 'ribbon';
+  yield* scatter.addSlices({
     geometry: bushGeometry(),
     near: UNDERGROWTH_RANGE,
     shadows: false,
     material: leaves,
     items: [...low.filter(bush => !bush.bracken), ...more.bushes],
   });
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: fernGeometry(),
     near: FERN_RANGE,
     material: foliageMaterial('boughs'),
@@ -3464,6 +3533,7 @@ function buildGorgeScenery(scatter, obstacles) {
     const shape = Math.floor(landRandom() * shapes.length);
     const shade = 0.78 + landRandom() * 0.14;
     if (!inGorge(x, z, 8) || !gorgeIsClear(x, z, 4 + size) || steep(x, z) > 0.6) continue;
+    yield 'ribbon';
     if (byFence(x, z) || !roomy(x, z, size * 1.05)) continue;
     const matrix = placed(rock, 0.18);
     boulders.push({ matrix, color: new THREE.Color().setScalar(shade), shape });
@@ -3472,7 +3542,7 @@ function buildGorgeScenery(scatter, obstacles) {
       stand(x, z, size * 1.05);
     }
   }
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: shapes,
     far: shapes[0],
     near: ROCK_DETAIL,
@@ -3488,11 +3558,13 @@ function buildGorgeScenery(scatter, obstacles) {
 const TOWN_GREENS = { small: 50, shrubs: 38, furthest: 170 };
 
 /** The shrubs, flowers and weeds of the new town (see newtownPlants), each kind one shape drawn only near the camera. Returns its young trees, as items of the woods round it. */
-function plantTown(scatter) {
+function* plantTown(scatter) {
   const chance = createRandom(6571);
   const planted = { bush: [], flowers: [], weed: [], tree: [] };
+  yield 'ribbon';
   for (const { kind, x, z, scale, chance: own, plot } of newtownPlants())
     planted[kind].push({ x, z, scale, rotation: own * 6.3, chance: own, plot });
+  yield 'ribbon';
   const { bush, flowers, weed } = planted;
   const tinted = name => {
     const [h, s, l, dh, ds, dl] = name === 'bush' ? [0.27, 0.36, 0.27, 0.04, 0.08, 0.05] : TINTS[name];
@@ -3502,7 +3574,7 @@ function plantTown(scatter) {
   const grass = foliageMaterial('grass', TOWN_GREENS.small);
   const petals = ['#efe9da', '#e3b848', '#c9584a', '#b67bb4', '#7f8fd0', '#d98a9a'];
   const small = { near: TOWN_GREENS.small, shadows: false, material: grass };
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: bushGeometry(),
     far: tintable(
       new PartsBuilder().add(new THREE.IcosahedronGeometry(1, 0), '#ffffff', { y: 0.45, sy: 0.62 }).geometry(),
@@ -3512,7 +3584,7 @@ function plantTown(scatter) {
     material: foliageMaterial('trees'),
     items: bush.map(plant => ({ matrix: placed(plant, 0.12), color: tinted('bush') })),
   });
-  scatter.add({
+  yield* scatter.addSlices({
     ...small,
     geometry: clumpGeometry(true),
     // Each garden keeps to two or three kinds of flower.
@@ -3521,7 +3593,7 @@ function plantTown(scatter) {
       color: new THREE.Color(petals[(plant.plot * 5 + Math.floor(plant.chance * 2.6)) % petals.length]),
     })),
   });
-  scatter.add({
+  yield* scatter.addSlices({
     ...small,
     geometry: clumpGeometry(false),
     items: weed.map(plant => ({
@@ -3545,7 +3617,10 @@ function plantTown(scatter) {
  * road comes up by, where a car could reach them (see newtownIsClear). They have numbers of their
  * own, so they move nothing else.
  */
-function buildNewtownScenery(scatter) {
+const buildNewtownScenery = scatter => runToEnd(newtownScenerySlices(scatter));
+
+/** The same, a slice at a time (see core/slices.js). */
+function* newtownScenerySlices(scatter) {
   const landRandom = createRandom(6531);
   const tinted = name => {
     const [h, s, l, dh, ds, dl] = TINTS[name];
@@ -3574,20 +3649,21 @@ function buildNewtownScenery(scatter) {
       else if (kind < 0.58) birches.push({ ...tree, scale: tree.scale * 0.9 });
       else rounds.push({ ...tree, tint: more < 0.55 ? 'green' : more < 0.8 ? 'beech' : 'yellow' });
     }
+    yield 'ribbon';
   }
-  const young = plantTown(scatter);
+  const young = yield* plantTown(scatter);
   const leaves = foliageMaterial('boughs');
   addConifers(
     scatter,
     pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint), pine: tree.tint === 'pine' })),
     leaves,
   );
-  scatter.add({
+  yield* scatter.addSlices({
     ...inThreeShapes(roundTreeGeometry),
     material: leaves,
     items: [...rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })), ...young.round],
   });
-  scatter.add({
+  yield* scatter.addSlices({
     ...inThreeShapes(birchGeometry),
     material: leaves,
     items: [
@@ -4146,7 +4222,10 @@ export function wornColumns(half, strip, worn) {
 }
 
 /** A track's strips: two ruts, or one worn strip. */
-export function trackGeometries(track) {
+export const trackGeometries = track => runToEnd(trackSlices(track));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* trackSlices(track) {
   // A track that leaves a paved or gravel road starts just inside its edge (see slideToEdge), so that
   // no ground shows between the two. One that runs along a road at first, or crosses it, stops short of it.
   const { path } = track;
@@ -4179,20 +4258,16 @@ export function trackGeometries(track) {
       const { x, z } = track.path.at(s);
       return insideMountainMine(x, z) !== null || inOldTunnel(x, z) > 0.8;
     };
-    return [-0.85, 0.85].map(offset =>
-      ribbonGeometry(track.path, 0.32, RUT, {
-        lift: 0.05,
-        offset,
-        columns: RUT_COLUMNS,
-        verge: RUT_VERGE,
-        loose: true,
-        meets,
-        skip,
-      }),
-    );
+    const ruts = [];
+    for (const offset of [-0.85, 0.85]) {
+      const columns = RUT_COLUMNS;
+      const laid = { lift: 0.05, offset, columns, verge: RUT_VERGE, loose: true, meets, skip };
+      ruts.push(yield* ribbonSlices(track.path, 0.32, RUT, laid));
+    }
+    return ruts;
   }
   return [
-    ribbonGeometry(track.path, 0.8, '#cdbf96', {
+    yield* ribbonSlices(track.path, 0.8, '#cdbf96', {
       lift: 0.05,
       columns: STRIP_COLUMNS,
       verge: NARROW_VERGE,
@@ -4248,7 +4323,7 @@ export function* gravelRoadSlices(path) {
   };
   for (const outside of piecesOf(path)) {
     const skip = s => outside(s) || off(s);
-    const gravel = ribbonGeometry(path, GRAVEL_HALF_WIDTH, '#bdae8b', {
+    const gravel = yield* ribbonSlices(path, GRAVEL_HALF_WIDTH, '#bdae8b', {
       lift: 0.06,
       columns: GRAVEL_COLUMNS,
       verge: VERGE,
@@ -4320,11 +4395,11 @@ function* scenerySlices(parent, later = null) {
   const everything = createScatter(scene);
   const growing = keeps => ({
     ...everything,
-    add: kind => {
-      const items = kind.items.filter(({ matrix: m }) => keeps(m.elements[12], m.elements[14]));
+    *addSlices(kind) {
+      const items = yield* keeping(kind.items, ({ matrix: m }) => keeps(m.elements[12], m.elements[14]));
       // The stones that are left are in the height field, for the tyres to ride over.
       if (kind.stones) for (const { matrix, shape } of items) placeBoulder(kind.geometry[shape], matrix.elements);
-      everything.add({ ...kind, items });
+      yield* everything.addSlices({ ...kind, items });
     },
   });
   // What the valley places is left out of the lakeland too, which has stones along its beck and
@@ -4400,10 +4475,10 @@ function* scenerySlices(parent, later = null) {
   far('forest', forestReach, ownObstacles, anywhere, list => buildForestScenery(own, list));
   // The gorge's goes by its own outline too.
   const gorgeReach = { x: GORGE.x, z: GORGE.z, radius: GORGE.half + GORGE.radius, beyond: GORGE.outside };
-  far('gorge', gorgeReach, ownObstacles, anywhere, list => buildGorgeScenery(own, list));
+  far('gorge', gorgeReach, ownObstacles, anywhere, list => gorgeScenerySlices(own, list));
   // The new town's woods on the mountains round it go by its own outline as well.
   const newtownReach = { x: NEWTOWN.x, z: NEWTOWN.z, radius: NEWTOWN.half * 1.42, beyond: NEWTOWN.outside };
-  far('newtown', newtownReach, ownObstacles, anywhere, () => buildNewtownScenery(own));
+  far('newtown', newtownReach, ownObstacles, anywhere, () => newtownScenerySlices(own));
   // The beach's wood, its dunes' grass and what the sea has left on its sand.
   far('beach', BEACH_REACH, ownObstacles, anywhere, list => buildBeachScenery(own, list, oldPineGeometry));
   // The harbour's lies in a box on the coast, beyond the valley's mountains.
@@ -4422,7 +4497,7 @@ function* scenerySlices(parent, later = null) {
   const grown = [];
   for (const { land, area, reach, beyond, cleared } of [{ land: null, area: GRASS_AREA }, ...LAND_MEADOWS]) {
     const grow = () =>
-      createGrass({ ground: ground.texture, colors: ground.colors, ...grassMask(area), fine: !cleared });
+      grassSlices({ ground: ground.texture, colors: ground.colors, ...grassMask(area), fine: !cleared });
     if (later && land) {
       // Its grass grows only inside the land's fence.
       later.add({
@@ -4432,10 +4507,11 @@ function* scenerySlices(parent, later = null) {
         radius: reach,
         beyond,
         near: NEAR,
-        build() {
-          const meadow = grow();
+        *build() {
+          const meadow = yield* grow();
           const count = scene.children.length;
           scene.add(meadow.group);
+          yield 'meadow';
           meadow.eachTile((x, z, half) => growsTall(x, z, half));
           settle(scene, count);
           meadows.push(meadow);
@@ -4443,7 +4519,7 @@ function* scenerySlices(parent, later = null) {
       });
       continue;
     }
-    meadows.push(grow());
+    meadows.push(yield* grow());
     grown.push(meadows.at(-1));
     yield 'meadow';
   }

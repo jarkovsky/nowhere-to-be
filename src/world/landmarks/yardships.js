@@ -1013,7 +1013,7 @@ export function* buildingShipShapes({ length, beam, depth = 11 }) {
 }
 
 /** The staging along both sides of the ship on the slipway, `out` from its middle line, from `from` to `to`: two rows of poles down to the ground (`ground(z)` in the ship's frame), floors of planks, rails, braces, and a stair. */
-export function stagingShape(out, from, to, ground) {
+export function* stagingShape(out, from, to, ground) {
   const faces = new Faces();
   const [inner, floors] = [out - 1.15, [3.1, 6.3, 9.5]];
   const bays = Math.round((to - from) / 4);

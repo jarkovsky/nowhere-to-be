@@ -117,11 +117,12 @@ export class Shape {
   reach(origin, way, first = 0, last = this.count) {
     const ray = new THREE.Ray(new THREE.Vector3(...origin), new THREE.Vector3(...way).normalize());
     const [a, b, c, hit] = [0, 0, 0, 0].map(() => new THREE.Vector3());
+    const { places, triangles } = this;
     let reach = 0;
     for (let t = first * 3; t < last * 3; t += 3) {
-      a.fromArray(this.places, this.triangles[t] * 3);
-      b.fromArray(this.places, this.triangles[t + 1] * 3);
-      c.fromArray(this.places, this.triangles[t + 2] * 3);
+      a.fromArray(places, triangles[t] * 3);
+      b.fromArray(places, triangles[t + 1] * 3);
+      c.fromArray(places, triangles[t + 2] * 3);
       if (ray.intersectTriangle(a, b, c, false, hit)) reach = Math.max(reach, hit.distanceTo(ray.origin));
     }
     return reach;
@@ -599,27 +600,42 @@ export function addLeafyCrown(
   const last = shape.count;
   const areas = lobes.map(lobe => lobe.r ** 1.4);
   const total = areas.reduce((sum, area) => sum + area, 0);
-  const grown = [];
+  // Where the tufts are, three numbers for each.
+  const grown = new Float64Array(count * 3);
+  let tufts = 0;
+  const pickLobe = () => {
+    let pick = random() * total;
+    for (let i = 0; i < lobes.length; i++) if ((pick -= areas[i]) < 0) return lobes[i];
+    return lobes[0];
+  };
+  const inAnother = (lobe, x, y, z) => {
+    for (const c of lobes) {
+      if (c === lobe) continue;
+      const [dx, dy, dz] = [(x - c.x) / c.r, (y - c.y) / (c.r * (c.tall ?? 1)), (z - c.z) / c.r];
+      if (Math.sqrt(dx * dx + dy * dy + dz * dz) < 0.94) return true;
+    }
+    return false;
+  };
   for (let n = 0; n < count; n++) {
     let [lobe, x, y, z] = [null, 0, 0, 0];
     let room = -1;
     // The best of a few places: the one furthest from the tufts there are, so that they cover the crown evenly.
     const best = { lobe: null, x: 0, y: 0, z: 0, out: new THREE.Vector3() };
     for (let tries = 0, found = 0; tries < 30 && found < 5; tries++) {
-      let pick = random() * total;
-      lobe = lobes.find((_, i) => (pick -= areas[i]) < 0) ?? lobes[0];
+      lobe = pickLobe();
       const up = skirt + random() * (1 - skirt);
       const a = random() * 6.3;
       const flat = Math.sqrt(1 - up * up);
       out.set(Math.cos(a) * flat, up, Math.sin(a) * flat);
       const { r, tall = 1 } = lobe;
       [x, y, z] = [lobe.x + out.x * r, lobe.y + out.y * r * tall, lobe.z + out.z * r];
-      const buried = lobes.some(
-        c => c !== lobe && Math.hypot((x - c.x) / c.r, (y - c.y) / (c.r * (c.tall ?? 1)), (z - c.z) / c.r) < 0.94,
-      );
-      if (buried) continue;
+      if (inAnother(lobe, x, y, z)) continue;
       found++;
-      const nearest = grown.reduce((d, g) => Math.min(d, (g[0] - x) ** 2 + (g[1] - y) ** 2 + (g[2] - z) ** 2), 1e9);
+      let nearest = 1e9;
+      for (let i = 0; i < tufts * 3 && nearest > room; i += 3) {
+        const [dx, dy, dz] = [grown[i] - x, grown[i + 1] - y, grown[i + 2] - z];
+        nearest = Math.min(nearest, dx ** 2 + dy ** 2 + dz ** 2);
+      }
       if (nearest <= room) continue;
       room = nearest;
       Object.assign(best, { lobe, x, y, z }).out.copy(out);
@@ -627,7 +643,7 @@ export function addLeafyCrown(
     if (!best.lobe) continue;
     ({ lobe, x, y, z } = best);
     out.copy(best.out);
-    grown.push([x, y, z]);
+    grown.set([x, y, z], tufts++ * 3);
     // On the lobe's faces, which lie a little in or out of its round, so that it holds on to them.
     const [r, tall] = [lobe.r, lobe.tall ?? 1];
     q.set(out.x * r, out.y * r * tall, out.z * r).normalize();
@@ -709,6 +725,14 @@ const BROAD_FURTHEST = lobesOf([[3, 0, 6, 0, 1.02]]);
  * tufts, and 'furthest' off it is one clump.
  */
 export function broadleafGeometry(distance = 'near') {
+  if (!broadleaves.has(distance)) broadleaves.set(distance, buildBroadleaf(distance));
+  return broadleaves.get(distance);
+}
+
+/** Each made once, as every place with such trees shares them. */
+const broadleaves = new Map();
+
+function buildBroadleaf(distance) {
   const shape = new Shape();
   const random = createRandom(71);
   const middle = [0, 6, 0];

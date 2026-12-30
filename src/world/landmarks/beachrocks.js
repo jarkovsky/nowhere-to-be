@@ -147,7 +147,9 @@ function* arch(parts, obstacles, random) {
     [-8.4, 3.6, 1.2, 0.7],
   ]) {
     const { x } = onShore(z, d);
+    yield 'arch';
     boulder(parts, random, x, z + off, size, sunk);
+    yield 'arch';
     if (d > 0) obstacles.push({ x, z: z + off, radius: size * 0.92 });
   }
   const [a, b] = [onShore(z, land), onShore(z, land + 7.6)];
@@ -349,7 +351,9 @@ function* reef(parts, obstacles, random) {
       d += size * 0.85;
       const { x } = onShore(1758, d);
       const z = BEACH.south - size * 0.3 + random() * 0.8;
+      yield 'reef';
       boulder(parts, random, x, z, size, 0.05);
+      yield 'reef';
       obstacles.push({ x, z, radius: size * 0.92 });
       if (k % 2 === 0) {
         const [bx, bz, small] = [x + size * 0.5, z - size * 0.8, size * (0.35 + random() * 0.2)];
@@ -365,7 +369,7 @@ function* reef(parts, obstacles, random) {
 const TIMBER = ['#6d6153', '#7c6f5f', '#5d5347', '#8a7d6b'];
 
 /** The wreck: a keel and its ribs, leaning over and deep in the sand at the stern, a few planks still on one side. */
-function wreck(parts, obstacles, random) {
+function* wreck(parts, obstacles, random) {
   const spot = finds.wreck;
   const ground = terrainHeight(spot.x, spot.z);
   const { at, local } = framer(spot, ground);
@@ -408,6 +412,7 @@ function wreck(parts, obstacles, random) {
       end: TIMBER[3],
     }),
   );
+  yield 'arch';
   // The keelson along the inside of it, iron bolts standing out of it where the timber has gone.
   parts.add(
     sweep(
@@ -443,6 +448,7 @@ function wreck(parts, obstacles, random) {
           },
         ),
       );
+      yield 'arch';
     }
   }
   // The planks that have held, low down on the lee side, and one hanging loose.
@@ -484,6 +490,7 @@ function wreck(parts, obstacles, random) {
       { radius: [0.24, 0.23, 0.21, 0.17, 0.05], sides: 9, color: TIMBER[1], end: TIMBER[3], worn: 0.2, crease: 50 },
     ),
   );
+  yield 'arch';
   parts.add(
     sweep([hull(-3.5, -1.2, 0.35), hull(0.6, 0.9, 0.3)], { radius: 0.12, sides: 4, color: TIMBER[3], worn: 0.2 }),
   );
@@ -494,7 +501,7 @@ function wreck(parts, obstacles, random) {
 }
 
 /** The rowing boat, over on its side a little, its oars shipped and the sand blown up against it. */
-function boat(parts, obstacles) {
+function* boat(parts, obstacles) {
   const spot = finds.boat;
   const { local } = framer(spot);
   const matrix = new THREE.Matrix4().compose(
@@ -503,6 +510,7 @@ function boat(parts, obstacles) {
     new THREE.Vector3(1.1, 1.1, 1.1),
   );
   rowingBoat(parts, matrix, { sand: '#dcc890' });
+  yield 'arch';
   // The sand has drifted up round it, most along the side it leans to.
   const drift = local(-0.25, 0.15);
   parts.add(new THREE.SphereGeometry(1, 12, 6), '#dcc48e', {
@@ -554,7 +562,7 @@ const TRUNKS = [
   { z: 1548, d: 63, length: 5.5, turn: 1.9 },
   { z: 1686, d: 60, length: 7, turn: 2.8 },
 ];
-function trunks(parts, obstacles, random) {
+function* trunks(parts, obstacles, random) {
   for (const { z, d, length, turn } of TRUNKS) {
     const { x } = onShore(z, d);
     const [dx, dz] = [Math.sin(turn), Math.cos(turn)];
@@ -583,6 +591,7 @@ function trunks(parts, obstacles, random) {
         crease: 55,
       }),
     );
+    yield 'arch';
     // The torn plate of its roots, each bent and drawn out thin.
     for (let k = 0; k < 6; k++) {
       const angle = (k / 6) * Math.PI * 2 + random() * 0.7;
@@ -662,10 +671,10 @@ export function* beachRockSlices(group, obstacles) {
   group.add(rocks.mesh({ material: rockMaterial }));
   yield 'reef';
   const old = new PartsBuilder({ bevel: 0.03 });
-  wreck(old, obstacles, random);
+  yield* wreck(old, obstacles, random);
   yield 'wreck';
-  boat(old, obstacles);
-  trunks(old, obstacles, random);
+  yield* boat(old, obstacles);
+  yield* trunks(old, obstacles, random);
   yield 'trunks';
   group.add(old.mesh());
 }

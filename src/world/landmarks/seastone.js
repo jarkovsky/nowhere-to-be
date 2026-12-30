@@ -200,6 +200,7 @@ export function* rockSlices({
   const values = new Float32Array(nu * nv * ns);
   const rises = new Float32Array(nu * nv);
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) rises[j * nu + i] = rise(u0 + i * du, v0 + j * dv);
+  yield 'rock';
   for (let k = 0; k < ns; k++) {
     for (let j = 0; j < nv; j++) {
       for (let i = 0; i < nu; i++) {
@@ -213,6 +214,7 @@ export function* rockSlices({
         values[at] = edge ? Math.max(f, 0.02) : f;
       }
     }
+    yield 'rock';
     if (k % 12 === 11) yield 'rock';
   }
   // One corner of the skin in every cell the face runs through, in the middle of where it does.
@@ -251,6 +253,7 @@ export function* rockSlices({
         points.push([u, s + rise(u, v), v]);
       }
     }
+    yield 'rock';
   }
   yield 'rock';
   const world = points.map(([u, h, v]) => place(u, h, v));
@@ -288,6 +291,7 @@ export function* rockSlices({
           quad(cells[at - x - y], cells[at - y], cells[at], cells[at - x], inside);
       }
     }
+    yield 'rock';
   }
   dropCrumbs(faces, world.length);
   yield 'rock';
@@ -307,6 +311,7 @@ export function* rockSlices({
   }
   const color = new THREE.Color();
   const shades = new Float32Array(world.length * 3);
+  yield 'rock';
   world.forEach(([x, y, z], w) => {
     const up = looks[w * 3 + 1] / (Math.hypot(looks[w * 3], looks[w * 3 + 1], looks[w * 3 + 2]) || 1);
     const [u, , v] = points[w];
@@ -319,6 +324,7 @@ export function* rockSlices({
     const open = (1 - groove) * (0.74 + 0.26 * smoothstep(up, -0.75, 0.05));
     shades.set([color.r * open, color.g * open, color.b * (open + (1 - open) * SHADE_BLUE)], w * 3);
   });
+  yield 'rock';
   const positions = new Float32Array(faces.length * 3);
   const colors = new Float32Array(faces.length * 3);
   faces.forEach((w, i) => {
@@ -330,6 +336,7 @@ export function* rockSlices({
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   yield 'rock';
   const soft = softenShape(geometry, crease);
+  yield 'rock';
   soft.userData.shade = new Float32Array(soft.attributes.position.count).fill(1);
   return soft;
 }

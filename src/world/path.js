@@ -54,35 +54,74 @@ export function createPath(points, { closed = false, spacing = 1 } = {}) {
   // hundreds of thousands of points, and plain numbers side by side are quicker to go through.
   const spots = new Map([...buckets].map(([key, list]) => [key, Float64Array.from(list.flatMap(p => [p.x, p.z]))]));
 
+  // Where the samples are again, in the order they come along the path, and the box round every
+  // STRETCH of them: far from the path only the stretches that can hold the closest are gone through.
+  const STRETCH = 32;
+  const line = Float64Array.from(samples.flatMap(p => [p.x, p.z]));
+  const stretches = new Float64Array(Math.ceil(samples.length / STRETCH) * 4);
+  for (let n = 0; n < stretches.length; n += 4) {
+    stretches.set([Infinity, -Infinity, Infinity, -Infinity], n);
+    for (let i = (n / 4) * STRETCH; i < Math.min(samples.length, (n / 4 + 1) * STRETCH); i++) {
+      const { x, z } = samples[i];
+      stretches[n] = Math.min(stretches[n], x);
+      stretches[n + 1] = Math.max(stretches[n + 1], x);
+      stretches[n + 2] = Math.min(stretches[n + 2], z);
+      stretches[n + 3] = Math.max(stretches[n + 3], z);
+    }
+  }
+
+  /** The first of the samples that lie closest to a point, wherever it is. */
+  function closest(x, z) {
+    // It is no further off than the middle of any stretch is.
+    let limit = Infinity;
+    for (let i = STRETCH >> 1; i < samples.length; i += STRETCH) {
+      const distance = (x - line[i * 2]) ** 2 + (z - line[i * 2 + 1]) ** 2;
+      if (distance < limit) limit = distance;
+    }
+    let best = null;
+    let bestDistance = Infinity;
+    for (let n = 0; n < stretches.length; n += 4) {
+      const dx = Math.max(stretches[n] - x, 0, x - stretches[n + 1]);
+      const dz = Math.max(stretches[n + 2] - z, 0, z - stretches[n + 3]);
+      const apart = dx ** 2 + dz ** 2;
+      if (apart > limit || apart >= bestDistance) continue;
+      const end = Math.min(samples.length, (n / 4 + 1) * STRETCH);
+      for (let i = (n / 4) * STRETCH; i < end; i++) {
+        const distance = (x - line[i * 2]) ** 2 + (z - line[i * 2 + 1]) ** 2;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = samples[i];
+        }
+      }
+    }
+    return best;
+  }
+
   /**
    * Closest sample to a point. `side` is positive to the right of the
-   * direction of travel. Exact within one bucket of the path.
+   * direction of travel. Exact within one bucket of the path, and out of reach of its buckets.
    */
   function nearest(x, z) {
     let best = null;
     let bestDistance = Infinity;
-    const search = list => {
-      for (const sample of list) {
-        const distance = (x - sample.x) ** 2 + (z - sample.z) ** 2;
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = sample;
-        }
-      }
-    };
     const bx = Math.floor(x / BUCKET);
     const bz = Math.floor(z / BUCKET);
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
         const bucket = buckets.get(bucketKey(bx + i, bz + j));
-        if (bucket) search(bucket);
+        if (!bucket) continue;
+        for (const sample of bucket) {
+          const distance = (x - sample.x) ** 2 + (z - sample.z) ** 2;
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            best = sample;
+          }
+        }
       }
     }
-    // Far from the path, fall back to checking every sample.
-    if (!best) search(samples);
-    best ??= samples[0];
+    best ??= closest(x, z) ?? samples[0];
     const side = (x - best.x) * -best.dz + (z - best.z) * best.dx;
-    return { sample: best, s: best.s, distance: Math.sqrt(bestDistance), side };
+    return { sample: best, s: best.s, distance: Math.sqrt((x - best.x) ** 2 + (z - best.z) ** 2), side };
   }
 
   // The path's extent, so points far from all of it are turned away at once.

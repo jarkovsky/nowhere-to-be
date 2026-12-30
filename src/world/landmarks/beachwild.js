@@ -4,6 +4,7 @@
 // way down to the sea; the seals out on their sandbank, one or another lifting its head; and now and
 // then, well out, dolphins.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom, damp, smoothstep } from '../../core/math.js';
 import { BEACH, SEA } from '../layout.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
@@ -383,13 +384,19 @@ function createGulls(group) {
   };
 }
 
-export function buildBeachWild(group, obstacles) {
+export const buildBeachWild = (group, obstacles) => runToEnd(beachWildSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* beachWildSlices(group, obstacles) {
   const random = createRandom(7601);
   const seals = createSeals(group, obstacles, random);
+  yield 'beachwild';
   const waders = createWaders(group, random);
   const crabs = createCrabs(group, random);
+  yield 'beachwild';
   const turtle = createTurtle(group);
   const dolphins = createDolphins(group);
+  yield 'beachwild';
   const gulls = createGulls(group);
   let time = 0;
   /** The turtle, while it is up on the sand: the car stops short of it, as of anyone. */

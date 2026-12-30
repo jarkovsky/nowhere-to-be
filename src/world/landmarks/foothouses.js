@@ -272,7 +272,7 @@ function fence(parts, frame, x0, z0, x1, z1, { height = 0.95, color = '#e7e1cf' 
 /**
  * One house with its garden, woodpile and washing. Returns its box and where its chimney smokes, if it does.
  */
-function house(parts, site, spec, index) {
+function* house(parts, site, spec, index) {
   const frame = framer({ ...framer(site).local(spec.dx ?? 0, spec.dz ?? 0), rotation: site.rotation });
   const { at, local, rotation } = frame;
   const { width, depth, curved } = spec;
@@ -304,6 +304,7 @@ function house(parts, site, spec, index) {
     tiles: LAID,
   });
   if (wall) parts.add(blockGeometry(width + 0.04, wall + 0.1, 0, EAVE), walls, at(x, 0, front - wall / 2 - 0.05));
+  yield 'houses';
   addFooting(parts, frame, { x, z, width, depth, height: 0.3, out: 0.12 });
   const on = wallsOf(frame, { x, z, width, depth });
   const round = { width, depth };
@@ -320,6 +321,7 @@ function house(parts, site, spec, index) {
     sides: curved ? ['front', 'right', 'left'] : ['front', 'back'],
   });
   addCornerBoards(parts, frame, { x, z, width, depth, base: 0.7, top: EAVE - 0.22, color: TRIM, size: 0.36 });
+  yield 'houses';
 
   const slots = curved
     ? [-spec.door * 1.05, 0].map(k => k - toward * 0.1)
@@ -339,6 +341,7 @@ function house(parts, site, spec, index) {
     pane: true,
   });
   addWallLamp(parts, on.front(spec.door - toward * 0.95, 2.3));
+  yield 'houses';
 
   let stack;
   if (curved) {
@@ -346,6 +349,7 @@ function house(parts, site, spec, index) {
     addCurvedGable(parts, at(x, EAVE, front + 0.03), gable);
     for (const side of [-1, 1])
       addWindow(parts, at(x + side * 0.78, EAVE + 1.05, front + 0.03), { width: 0.55, height: 0.75, style });
+    yield 'houses';
     addBand(
       parts,
       { front: (along, y) => at(x + along, y, front + 0.03) },
@@ -385,6 +389,7 @@ function house(parts, site, spec, index) {
   });
   // The woodpile against an end wall, under the eaves.
   const pile = spec.barn || (curved && toward > 0) || spec.door > 0 ? 'left' : 'right';
+  yield 'houses';
   addLogStack(parts, on[pile](curved ? 1.6 : 0.4, 0.02), { width: 1.8, rows: 3 });
 
   // The garden: a fence on three sides and across the front, beds of sunflowers or cabbages.
@@ -393,6 +398,7 @@ function house(parts, site, spec, index) {
   fence(parts, frame, -half, fenceZ, half, fenceZ);
   fence(parts, frame, -half, fenceZ, -half, back);
   fence(parts, frame, half, fenceZ, half, back);
+  yield 'houses';
   fence(parts, frame, -half, back, half, back);
   // The gate in it, of pickets on two rails between posts of its own.
   const gate = door * 0.9;
@@ -431,6 +437,7 @@ function house(parts, site, spec, index) {
         parts.add(new THREE.IcosahedronGeometry(0.26, 0), k % 2 ? '#7fa65a' : '#6f9650', lift(0.14, 0, { sy: 0.8 }));
       }
     }
+    yield 'houses';
   }
   // Washing on a line between two poles down the side of the garden.
   const lineX = -Math.sign(door) * (half - 0.55);
@@ -564,7 +571,7 @@ function plainChurch(parts, frame) {
 const YARD_GATE = 10;
 
 /** The church and its yard's wall, low and of stone, with a gate in the front of it. Returns the box that is solid. */
-function churchyard(parts, frame) {
+function* churchyard(parts, frame) {
   const { at, local, rotation } = frame;
   const wall = { x: 8, back: -10.5, front: YARD_GATE };
   const gate = churchBuilding(parts, frame, wall.front) ? 1 : 0.7;
@@ -624,7 +631,7 @@ function bicycle(parts, base, ry) {
 }
 
 /** The pub, with its solid parts added to `obstacles`. Gives back the two trees over its tables. */
-function pubBuilding(parts, frame, obstacles) {
+function* pubBuilding(parts, frame, obstacles) {
   const trees = [];
   const { at, local, rotation } = frame;
   const [width, depth, eave, ridge] = [12.5, 5.2, 3.1, 5.9];
@@ -646,6 +653,7 @@ function pubBuilding(parts, frame, obstacles) {
     tiles: { ...LAID, pieces: 5, ridgeTiles: 9 },
     footing: { height: 0.3, out: 0.12 },
   });
+  yield 'houses';
   const on = wallsOf(frame, { z, width, depth });
   // The bay in the middle of its front with the door in it, under a curved gable.
   const bay = { x: -1.2, width: 3.5, out: 0.7 };
@@ -662,6 +670,7 @@ function pubBuilding(parts, frame, obstacles) {
   const bays = wallsOf(frame, block);
   addBand(parts, bays, { ...block, ...low, sides: ['front', 'left', 'right'], gaps: [['front', -0.82, 0.82]] });
   const rise = 2.1;
+  yield 'houses';
   addCurvedGable(parts, at(bay.x, eave, face + 0.1), { half: bay.width / 2, rise, thick: 0.4, color: walls });
   addGableRoof(parts, at(bay.x, 0, face - 1.35), {
     width: bay.width,
@@ -688,6 +697,7 @@ function pubBuilding(parts, frame, obstacles) {
     addWindow(parts, on.front(x, 1.72), { width: 0.85, height: 1.15, style: WHITE_SASH, lit: true });
     if (i % 2 === 0) addFlowerBox(parts, on.front(x, 1.72), { width: 1.05 });
   });
+  yield 'houses';
   for (const end of ['left', 'right']) {
     addWindow(parts, on[end](0, 4.1), { width: 0.65, height: 0.8, style: WHITE_SASH });
     addWindow(parts, on[end](0, 1.72), { width: 0.9, height: 1.15, style: WHITE_SASH });
@@ -744,18 +754,19 @@ export function* footHousesSlices(group, obstacles) {
   const parts = new PartsBuilder();
   const smokes = [];
   for (const [i, site] of houses.entries()) {
-    const built = house(parts, site, SPECS[i], i);
+    const built = yield* house(parts, site, SPECS[i], i);
     obstacles.push(built.box);
     if (built.smoke) smokes.push(built.smoke);
     if (i % 2 === 1) yield 'houses';
   }
   const churchFrame = framer(church);
-  obstacles.push(churchyard(parts, churchFrame));
+  obstacles.push(yield* churchyard(parts, churchFrame));
   yield 'church';
-  const trees = pubBuilding(parts, framer(pub), obstacles);
+  const trees = yield* pubBuilding(parts, framer(pub), obstacles);
   // And the old lime on the square, with the bench round it (see footsquare.js).
   const lime = framer(FOOT_TOWN.lime).at(0, 0, 0);
-  plantTrees(group, [...trees, { x: lime.x, y: lime.y, z: lime.z, height: 8.5, leaves: '#d2ae3a' }]);
+  yield 'church';
+  yield* plantTrees(group, [...trees, { x: lime.x, y: lime.y, z: lime.z, height: 8.5, leaves: '#d2ae3a' }]);
   yield 'pub';
   group.add(parts.mesh());
   const smoke = createSmokes(group, smokes);

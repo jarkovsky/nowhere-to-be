@@ -5,16 +5,16 @@
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
 import { createRest } from '../core/resting.js';
-import { inSlices, runToEnd } from '../core/slices.js';
+import { inSlices, keeping, runToEnd } from '../core/slices.js';
 import { flatMaterial, freeze, separateMeshKinds } from './build.js';
 import { farField, loadFarFields } from './farfields.js';
 import { hiddenBelow, lookOverHills, outlookOver } from './hills.js';
 import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
 import { SPANS } from './layout.js';
 import { spanSlices } from './landmarks/spans.js';
-import { createGround } from './ground.js';
+import { groundSlices } from './ground.js';
 import { groundColors } from './groundcolor.js';
-import { reachOf } from './landmarks/index.js';
+import { reachSlices } from './landmarks/index.js';
 import { CLEARINGS } from './landmarks/northwoods-plants.js';
 import { northwoodsSlices } from './landmarks/northwoods.js';
 import { passSlices } from './landmarks/passes.js';
@@ -37,7 +37,7 @@ const FILLED = { swamp: swampSlices, rainforest: rainforestSlices, northwoods: n
 const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
 
 /** A land is put together a slice at a time once the camera is this near it (see farFrom in farlands.js). */
-export const COMING = 1000;
+export const COMING = 1150;
 /** It is all there by the time the camera is this near. */
 export const THERE = 700;
 /** And it is let go of once the camera is this far from it. */
@@ -59,10 +59,11 @@ const FENCE_RANGE = 450;
 const SHEET = 24;
 
 /** Water wherever the land says it stands above the ground, laid in squares in one mesh, or null where there is none. */
-function waterSheet(land) {
+function* waterSheet(land) {
   const { box, waterColor = '#6fa8a6', mirror = WATER_MIRROR } = land;
   const positions = [];
   for (let z = box.z0; z < box.z1; z += SHEET) {
+    yield 'water';
     for (let x = box.x0; x < box.x1; x += SHEET) {
       const corners = [
         [x, z],
@@ -122,7 +123,9 @@ function kitFor(land, group, scatter, added, places) {
      */
     scatter: {
       ...scatter,
-      add: kind => scatter.add(kind.items ? { ...kind, items: kind.items.filter(offPass) } : kind),
+      *addSlices(kind) {
+        yield* scatter.addSlices(kind.items ? { ...kind, items: yield* keeping(kind.items, offPass) } : kind);
+      },
     },
     /** Random numbers of the land's own, the same on every visit. */
     random: createRandom(land.x * 7 + land.z),
@@ -137,9 +140,11 @@ function kitFor(land, group, scatter, added, places) {
       const own = new THREE.Group();
       own.name = name;
       group.add(own);
+      yield 'water';
       let result = build(own, added);
       if (inSlices(result)) result = yield* result;
-      const sphere = reachOf(own);
+      yield name;
+      const sphere = yield* reachSlices(own);
       sphere.radius += roams;
       separateMeshKinds(own);
       places.push({ name, group: own, sphere, sight, rest: createRest(), result: result ?? {} });
@@ -200,10 +205,11 @@ function kitFor(land, group, scatter, added, places) {
 
 /** One land: asleep, being put together (`slices`), or awake. */
 class FarLand {
-  constructor(land, scene, built) {
+  constructor(land, scene, built, sending) {
     this.land = land;
     this.scene = scene;
     this.built = built;
+    this.sending = sending;
     this.group = new THREE.Group();
     this.group.name = `far ${land.id}`;
     this.ground = null;
@@ -219,12 +225,14 @@ class FarLand {
     const colors = field.colors(groundColors, snowCover);
     yield 'colours';
     const grid = { ...field, heights: field.heights, normal: (ix, iz, out) => field.normal(ix, iz, out) };
-    const ground = createGround(colors, grid);
+    const ground = yield* groundSlices(colors, grid);
     yield 'ground';
     if (!this.parts) this.parts = yield* this.fill();
     this.ground = ground;
     freeze(ground.group);
     this.group.add(ground.group);
+    // All of it goes to the graphics card before any of it is drawn, each time the camera comes back too.
+    yield* this.sending(this.group);
     this.awake = true;
     this.slices = null;
   }
@@ -256,7 +264,7 @@ class FarLand {
     const from = land.border - SHORT_OF_BORDER - road.path.spacing;
     group.add(...(yield* waySlices(road, { from, meets, groundAt: beside(road) })));
     for (const way of own) group.add(...(yield* waySlices(way, { groundAt: beside(way) })));
-    const water = land.ownWater ? null : waterSheet(land);
+    const water = land.ownWater ? null : yield* waterSheet(land);
     if (water) group.add(water);
     yield 'water';
     const { posts, rails } = fenceRound(land);
@@ -264,7 +272,7 @@ class FarLand {
       [posts, postGeometry()],
       [rails, railGeometry()],
     ])
-      scatter.add({ geometry, far: geometry, range: FENCE_RANGE, items });
+      yield* scatter.addSlices({ geometry, far: geometry, range: FENCE_RANGE, items });
     yield 'fence';
     const added = [];
     const places = [];
@@ -278,6 +286,7 @@ class FarLand {
     const grass = yield* landGrass(land, colors, GRASSED[land.id]);
     yield 'grass';
     separateMeshKinds(group);
+    yield 'grass';
     group.add(grass.group);
     group.traverse(part => {
       part.updateMatrix();
@@ -336,20 +345,29 @@ class FarLand {
 /**
  * The far lands of `scene`. `built(root, obstacles, land)` is told of what each adds the first time it is
  * built (see builtLater in game.js), and what the camera and the weather must know of is added to
- * `occluders`, `roofs` and `shelters` (see landmarks/index.js).
+ * `occluders`, `roofs` and `shelters` (see landmarks/index.js). `sending(root)` sends what is under
+ * `root` to the graphics card a slice at a time (see sending.js).
  */
-export function createFarLands(scene, { built = () => {}, occluders = [], roofs = [], shelters = [] } = {}) {
+export function createFarLands(
+  scene,
+  { built = () => {}, sending = function* () {}, occluders = [], roofs = [], shelters = [] } = {},
+) {
   const colliders = [];
   const lands = FAR_LANDS.map(
     land =>
-      new FarLand(land, scene, (root, obstacles, places) => {
-        for (const { result } of places) {
-          occluders.push(...(result.occluders ?? []));
-          roofs.push(...(result.roofs ?? []));
-          shelters.push(...(result.shelters ?? []));
-        }
-        built(root, obstacles, land);
-      }),
+      new FarLand(
+        land,
+        scene,
+        (root, obstacles, places) => {
+          for (const { result } of places) {
+            occluders.push(...(result.occluders ?? []));
+            roofs.push(...(result.roofs ?? []));
+            shelters.push(...(result.shelters ?? []));
+          }
+          built(root, obstacles, land);
+        },
+        sending,
+      ),
   );
   const frustum = new THREE.Frustum();
   const view = new THREE.Matrix4();
@@ -380,9 +398,18 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
     },
     /** Whether there is anything for step to do for a camera at (x, z). */
     waiting: (x, z) => !fetched || lands.some(one => !one.awake && farFrom(one.land, x, z) < COMING),
-    /** Builds at once any land that the camera at (x, z) is too near to be without. */
-    near(x, z) {
-      for (const one of lands) if (!one.awake && farFrom(one.land, x, z) < THERE) one.finish();
+    /** How many metres the camera at (x, z) may still go before a land that isn't there must be: less than 0 once it should have been, and Infinity while it is coming to none. */
+    room(x, z) {
+      let least = Infinity;
+      for (const one of lands) {
+        const far = one.awake ? Infinity : farFrom(one.land, x, z);
+        if (far < COMING) least = Math.min(least, far - THERE);
+      }
+      return least;
+    },
+    /** Builds at once any land that the camera at (x, z) is nearer to than `within`. */
+    near(x, z, within = THERE) {
+      for (const one of lands) if (!one.awake && farFrom(one.land, x, z) < within) one.finish();
     },
     /** Every frame, after the camera has moved: `player` is the car, and `night` how dark it is, from 0 to 1. */
     update(dt, camera, sun, { player = null, night = 0 } = {}) {

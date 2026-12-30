@@ -70,6 +70,7 @@ export function* rockCastleSlices(group, obstacles) {
     const p = at(angle, RING);
     // Three heights and thicknesses, so the blocks share three shapes.
     const [high, thick] = [[1.15, 1.3, 1.45][k % 3], [1.3, 1.45, 1.25][(k + 1) % 3]];
+    yield 'castle';
     const ground = terrainHeight(p.x, p.z);
     const turned = -angle + Math.PI / 2;
     // The tower's stump takes the place of the ring where it stands.
@@ -100,6 +101,7 @@ export function* rockCastleSlices(group, obstacles) {
       const ground = terrainHeight(stump.x, stump.z);
       // Each block a little taller or shorter than the next, so that no two share a level face.
       const high = [1.2, 1.32, 1.44, 1.26][(k + c) % 4];
+      yield 'castle';
       stones.block(
         [1.85, high, 1.2],
         (k + c) % 3,
@@ -231,6 +233,7 @@ export function* rockCastleSlices(group, obstacles) {
         return { x: p.x + side.x * across, y: p.y, z: p.z + side.z * across };
       };
       for (let k = 0; k < 10; k++) timber.beam(line(k / 10), line((k + 1) / 10), 0.07, DARK_TIMBER);
+      yield 'castle';
     }
   }
 

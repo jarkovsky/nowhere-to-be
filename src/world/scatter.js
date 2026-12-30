@@ -16,6 +16,7 @@
 //   as patches instead: the items of each are only worked out when the camera comes near it
 //   and are let go of when it has gone, so it costs nothing to have more of them far away.
 import * as THREE from 'three';
+import { runToEnd } from '../core/slices.js';
 import { vertexColorMaterial } from './build.js';
 import { hiddenBelow, lookOverHills } from './hills.js';
 import { SIGHT, haze, lostInHaze } from './sight.js';
@@ -72,16 +73,29 @@ function withSharedCorners(geometry, flat) {
   if (geometry.index || geometry.groups.length) return geometry;
   const attributes = Object.entries(geometry.attributes).filter(([name]) => !(flat && name === 'normal'));
   const { count } = geometry.attributes.position;
-  const places = new Map();
   const kept = [];
   const index = new Uint16Array(count);
+  // The corners kept so far, by a number made from where each is: those with the same one are a chain.
+  const at = geometry.attributes.position.array;
+  const chains = new Map();
+  const next = [];
+  const alike = (i, j) => {
+    for (const [, { array, itemSize }] of attributes)
+      for (let k = 0; k < itemSize; k++) if (array[i * itemSize + k] !== array[j * itemSize + k]) return false;
+    return true;
+  };
   for (let i = 0; i < count; i++) {
-    const key = attributes.map(([, { array, itemSize }]) => array.slice(i * itemSize, (i + 1) * itemSize)).join();
-    if (!places.has(key)) {
-      places.set(key, kept.length);
+    const [x, y, z] = [at[i * 3] * 8192, at[i * 3 + 1] * 8192, at[i * 3 + 2] * 8192];
+    const key = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+    let place = chains.get(key) ?? -1;
+    while (place !== -1 && !alike(i, kept[place])) place = next[place];
+    if (place === -1) {
+      place = kept.length;
       kept.push(i);
+      next.push(chains.get(key) ?? -1);
+      chains.set(key, place);
     }
-    index[i] = places.get(key);
+    index[i] = place;
   }
   if (count > 65535 || kept.length === count) return geometry;
   const shared = new THREE.BufferGeometry();
@@ -492,7 +506,12 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
      * each shape casts its own. Without `plainly` it is not drawn plainer still far off (see `plain`
      * above), which is not worth a mesh of its own where there are few of them.
      */
-    add({
+    add(kind) {
+      runToEnd(this.addSlices(kind));
+    },
+
+    /** The same, a slice at a time (see core/slices.js): a kind may have thousands of items, and shapes of thousands of corners. */
+    *addSlices({
       geometry,
       items,
       matrices = null,
@@ -514,6 +533,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       const perShape = items
         ? shapes.map((_, shape) => items.filter(item => (item.shape ?? 0) === shape).length)
         : [count];
+      yield 'scatter';
       const kind = {
         near,
         range,
@@ -534,14 +554,17 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         reach: 0,
         filledAt: neverFilled(),
       };
+      yield 'scatter';
       let maxScale = 0;
-      items?.forEach((item, i) => {
+      for (let i = 0; items && i < count; i++) {
+        if (i % 3000 === 2999) yield 'scatter';
+        const item = items[i];
         item.matrix.toArray(kind.matrices, i * 16);
         item.color?.toArray(kind.colors, i * 3);
         kind.xz[i * 2] = item.matrix.elements[12];
         kind.xz[i * 2 + 1] = item.matrix.elements[14];
         maxScale = Math.max(maxScale, item.matrix.getMaxScaleOnAxis());
-      });
+      }
       for (let i = 0; !items && i < count; i++) {
         unpacked.fromArray(matrices, i * 16);
         kind.xz[i * 2] = matrices[i * 16 + 12];
@@ -556,6 +579,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
 
       // Items bucketed by position, for finding those near a point quickly.
       let [minX, minZ, maxX, maxZ] = [Infinity, Infinity, -Infinity, -Infinity];
+      yield 'scatter';
       for (let i = 0; i < count; i++) {
         minX = Math.min(minX, kind.xz[i * 2]);
         maxX = Math.max(maxX, kind.xz[i * 2]);
@@ -572,17 +596,19 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       for (let k = 0; k < columns * rows; k++) starts[k + 1] += starts[k];
       const order = new Int32Array(count);
       const next = starts.slice(0, -1);
+      yield 'scatter';
       for (let i = 0; i < count; i++) order[next[cellOf(i)]++] = i;
       kind.lookup = { x: minX, z: minZ, columns, rows, starts, order };
 
       const colors = Boolean(kind.colors);
       if (near > 0) {
-        kind.nearMeshes = shapes.map((shape, index) => {
+        for (const [index, shape] of shapes.entries()) {
           const mesh = emptyMesh(shareCorners(shape, material), material, nearCapacity(kind, index), colors);
           mesh.receiveShadow = true;
           parent.add(mesh);
-          return mesh;
-        });
+          kind.nearMeshes.push(mesh);
+          yield 'scatter';
+        }
       }
       if (far) {
         const cells = new Map();
@@ -591,6 +617,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
           if (!cells.has(key)) cells.set(key, []);
           cells.get(key).push(i);
         }
+        yield 'scatter';
         for (const [key, list] of cells) {
           const [cx, cz] = key.split(',').map(Number);
           const bounds = { x0: cx * cell, x1: (cx + 1) * cell, z0: cz * cell, z1: (cz + 1) * cell };
@@ -603,9 +630,11 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         kind.farMesh = emptyMesh(shareCorners(far, material), material, count, colors);
         kind.farMesh.receiveShadow = true;
         parent.add(kind.farMesh);
+        yield 'scatter';
         if (!furthest && plainly && range > plain) {
           furthest = plainer(far);
           kind.furthest = plain;
+          yield 'scatter';
         }
         if (furthest) {
           kind.furthestMesh = emptyMesh(shareCorners(furthest, material), material, count, colors);
@@ -623,6 +652,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         });
       }
       kinds.push(kind);
+      yield 'scatter';
       // One added once the scenery is in use (see world/later.js) is filled in at the next update.
       if (light.x !== Infinity && kind.shadowMeshes.length) shading.push(kind);
     },

@@ -178,7 +178,7 @@ function thatchedRoof(craft, { x, z, half, eave, top }, random, options) {
   }
 }
 
-function camp(group, obstacles, { x, z, rotation }) {
+function* camp(group, obstacles, { x, z, rotation }) {
   const random = createRandom(8311);
   const to = localFrame(x, z, rotation);
   const base = terrainHeight(x, z);
