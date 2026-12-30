@@ -6,7 +6,7 @@ import { createObstacleIndex, penetration } from '../src/core/collision.js';
 import { createCarState, stepDriving } from '../src/core/driving.js';
 import { handlingOf } from '../src/core/handling.js';
 import { SPACING } from '../src/core/follow.js';
-import { ROPE_LEAST, RING, TOW_REACH, createTow, noseOf, stepTow, towSpeed } from '../src/core/towhome.js';
+import { ROPE_LEAST, RING, TOW_REACH, bringTow, createTow, noseOf, stepTow, towSpeed } from '../src/core/towhome.js';
 import { CONNECTORS, LINKS, OUTER_ROAD, RING_ROAD, ROAD, STRANDED_SPOTS, TRACKS } from '../src/world/layout.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import { createPath, headingOf } from '../src/world/path.js';
@@ -245,7 +245,7 @@ test('braking hard, the player does not run the car’s nose over the rope: it s
   assert.equal(tow.phase, 'towed');
 });
 
-test('stopped for a long time, taken onto the ferry, or carried off by the map, the rope comes off and the car waits where it is', () => {
+test('stopped for a long time, taken onto the ferry, or left behind by a car put somewhere else, the rope comes off and the car waits where it is', () => {
   const stopped = straight();
   const car = { x: 0, z: 30, speed: 6 };
   run(stopped, car, 12);
@@ -283,6 +283,37 @@ test('it is never pulled into deep water or onto the rough trails: if the car go
   run(tow, car, 12);
   assert.equal(tow.phase, 'waiting');
   assert.ok(tow.z > -90, 'it stopped short of the water');
+});
+
+test('a car taken to a place on the map brings the broken-down one along on its rope, a rope’s length behind, and drives on with it', () => {
+  const tow = straight();
+  const car = { x: 0, z: 30, speed: 6, heading: 0 };
+  run(tow, car, 12);
+  Object.assign(car, { x: 900, z: -700, speed: 0 });
+  bringTow(tow, car, { x: car.x, z: car.z + 2.1 });
+  assert.ok(Math.abs(noseOf(tow).z - (car.z + 2.1 + 4.2)) < 0.01, 'not a rope’s length behind');
+  run(tow, car, 2, { speed: 0 });
+  assert.equal(tow.phase, 'towed');
+  const from = tow.z;
+  run(tow, car, 8);
+  assert.equal(tow.phase, 'towed');
+  assert.equal(tow.rope.attached, true);
+  assert.ok(from - tow.z > 40, 'it does not follow');
+  assert.ok(Math.abs(tow.x - 900) < 0.05 && Math.abs(tow.heading) < 0.01);
+});
+
+test('put down on a rough trail by the map, the rope stays on until they are off it, and comes off on the next', () => {
+  const rough = z => (z < -650 && z > -750) || z < -800;
+  const tow = straight({ unfit: (_, z) => rough(z) });
+  const car = { x: 0, z: 30, speed: 6, heading: 0 };
+  run(tow, car, 12);
+  Object.assign(car, { x: 900, z: -700, speed: 0 });
+  bringTow(tow, car, { x: car.x, z: car.z + 2.1 });
+  run(tow, car, 14);
+  assert.ok(noseOf(tow).z < -750 && car.z > -800);
+  assert.equal(tow.phase, 'towed');
+  run(tow, car, 6);
+  assert.equal(tow.phase, 'waiting');
 });
 
 test('left on the road, it can be hooked again on a later pass', () => {
@@ -362,6 +393,37 @@ test('a tow truck winds the car in on its rope, lets its lift down and out, and 
   assert.ok(Math.hypot(front.x - car.x, front.z - (car.z + LIFT)) < 0.1);
   assert.ok(Math.abs(tow.heading) < 0.02);
   assert.ok(noseOf(tow).z - car.z < TOW_TRUCK.size.back + 1.5, 'not close behind');
+});
+
+test('a tow truck taken to a place on the map brings the car along on its lift, even onto the rough trails, and drives on with it', () => {
+  // Up on the lift, or still being wound in when the truck goes.
+  for (const seconds of [20, 5.5]) {
+    const tow = straight({ unfit: x => x > 500 });
+    const car = { x: 0, z: 30, speed: 6, heading: 0 };
+    runLift(tow, car, seconds);
+    assert.equal(tow.phase, 'towed');
+    assert.equal(tow.seated, seconds === 20);
+    Object.assign(car, { x: 900, z: -700, speed: 0 });
+    bringTow(tow, car, { x: car.x, z: car.z + LIFT });
+    runLift(tow, car, 5);
+    assert.equal(tow.phase, 'towed');
+    assert.ok(tow.seated && tow.lifted === 1);
+    assert.equal(tow.rope.shown, false);
+    assert.ok(Math.hypot(tow.x - car.x, tow.z - tow.axle - (car.z + LIFT)) < 0.05, 'not on the lift');
+  }
+});
+
+test('a tow truck taken away as the lift sets a car down in the ring leaves it to roll into its bay', () => {
+  const tow = straight();
+  const car = { x: 0, z: 30, speed: 6, heading: 0 };
+  runLift(tow, car, 20);
+  Object.assign(tow, { phase: 'arriving', goals: [{ x: tow.x, z: tow.z - 4, heading: 0 }] });
+  const at = { x: tow.x, z: tow.z };
+  Object.assign(car, { x: 900, z: -700 });
+  bringTow(tow, car, { x: car.x, z: car.z + LIFT });
+  runLift(tow, car, 8, { speed: 0 });
+  assert.equal(tow.phase, 'parked');
+  assert.ok(Math.hypot(tow.x - at.x, tow.z - (at.z - 4)) < 0.2);
 });
 
 test('on the lift the car turns after the truck as a trailer does, keeping close to its line round a tight bend', () => {

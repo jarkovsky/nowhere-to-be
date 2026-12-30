@@ -7,7 +7,7 @@ import { handlingOf } from '../src/core/handling.js';
 import { easeDown } from '../src/core/hitch.js';
 import { angleDelta } from '../src/core/math.js';
 import { holdsBack } from '../src/core/trailer.js';
-import { HEAVY_PACE, createJobs, endOf, guided, letDown, sidesOf, stepJobs } from '../src/core/wheellift.js';
+import { HEAVY_PACE, bring, createJobs, endOf, guided, letDown, sidesOf, stepJobs } from '../src/core/wheellift.js';
 import { createPath } from '../src/world/path.js';
 import { flatWorld, steerTowards } from './helpers.js';
 
@@ -287,7 +287,7 @@ test('a wreck goes to the scrapyard, not a workshop, and is set down there by th
   assert.ok(Math.hypot(wreck.x - scrapyard.x, wreck.z - scrapyard.z) < 12);
 });
 
-test('a truck put somewhere else, or changed for another vehicle, leaves the car where it was', () => {
+test('a truck put somewhere else without it, or changed for another vehicle, leaves the car where it was', () => {
   const set = createJobs([spec('a', 0, 0, 0)]);
   const truck = truckAt(0, -14, 0);
   run(set, truck, 12, () => ({ backward: true }));
@@ -302,6 +302,60 @@ test('a truck put somewhere else, or changed for another vehicle, leaves the car
   const again = createJobs([spec('a', 0, 0, 0)]);
   run(again, other, 12, () => ({ backward: true }), { options: { cradle: undefined, hook: undefined } });
   assert.equal(again.jobs[0].status, 'standing');
+});
+
+test('a truck taken to a place on the map brings the car on its lift along, by the end it was taken up by, and drives on with it', () => {
+  // Backed up to its nose, and to its tail.
+  for (const [heading, end] of [
+    [0, 1],
+    [Math.PI, -1],
+  ]) {
+    const set = createJobs([spec('a', 0, 0, heading)]);
+    const truck = truckAt(0, -14, 0);
+    run(set, truck, 12, () => ({ backward: true }));
+    const [job] = set.jobs;
+    assert.equal(job.status, 'carried');
+    assert.equal(job.end, end);
+    Object.assign(truck, { x: 700, z: -400, heading: 1.2, vx: 0, vz: 0, speed: 0 });
+    bring(set, truck, CRADLE);
+    run(set, truck, 3, () => ({ forward: true }));
+    assert.equal(set.busy, job);
+    assert.equal(job.status, 'carried');
+    assert.equal(job.end, end);
+    assert.equal(set.raise, 1);
+    const { axle } = endOf(job, end);
+    const cradle = { x: truck.x + Math.sin(truck.heading) * CRADLE, z: truck.z + Math.cos(truck.heading) * CRADLE };
+    assert.ok(Math.hypot(axle.x - cradle.x, axle.z - cradle.z) < 0.05, 'its wheels are not on the lift');
+    assert.ok(Math.hypot(truck.x - 700, truck.z + 400) > 2, 'the truck does not drive on');
+  }
+});
+
+test('a car still being wound in comes along too, and one being set down is left where it was', () => {
+  const winding = createJobs([spec('a', 0, 0, 0)]);
+  const truck = truckAt(5, 6, 0);
+  run(winding, truck, 1.5, () => ({ forward: true }));
+  assert.equal(winding.busy?.status, 'winding');
+  Object.assign(truck, { x: 700, z: -400, vx: 0, vz: 0, speed: 0 });
+  bring(winding, truck, CRADLE);
+  stepJobs(winding, STEP, truck, { cradle: CRADLE, hook: HOOK });
+  assert.equal(winding.jobs[0].status, 'carried');
+  assert.equal(winding.rope.shown, false);
+  assert.ok(Math.hypot(winding.jobs[0].x - truck.x, winding.jobs[0].z - truck.z) < 8);
+
+  const lowering = createJobs([spec('a', 0, 0, 0)]);
+  const other = truckAt(0, -14, 0);
+  run(lowering, other, 12, () => ({ backward: true }));
+  run(lowering, other, 3, () => ({ brake: true }));
+  letDown(lowering);
+  run(lowering, other, 0.5, () => ({ brake: true }));
+  const [job] = lowering.jobs;
+  assert.equal(job.status, 'lowering');
+  const at = { x: job.x, z: job.z };
+  Object.assign(other, { x: 300, z: 0 });
+  bring(lowering, other, CRADLE);
+  stepJobs(lowering, STEP, other, { cradle: CRADLE, hook: HOOK });
+  assert.equal(job.status, 'standing');
+  assert.deepEqual({ x: job.x, z: job.z }, at);
 });
 
 test('a bus is taken up by its front wheels only, the lift sliding further out for its long nose, and the truck goes a little slower with it on', () => {

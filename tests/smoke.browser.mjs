@@ -472,9 +472,49 @@ try {
   await page.getByRole('button', { name: 'Tow truck' }).click();
   await page.getByRole('button', { name: 'Resume' }).click();
   await page.waitForTimeout(300);
+  // A broken-down car on its lift comes along to a place on the map, even one with a trailer to hitch where the truck arrives.
+  await page.evaluate(() => window.__game.strand(0, 'breakdown'));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    const { x, z, heading } = window.__game.getState().stranded;
+    window.__game.teleport(x - Math.sin(heading) * 9, z - Math.cos(heading) * 9, heading);
+  });
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => window.__game.getState().stranded.lifted === 1, null, { timeout: 30000 });
+  await page.keyboard.up('KeyW');
+  assert.ok(await page.evaluate(() => window.__game.travel('mine')));
+  await page.waitForTimeout(800);
+  const atMine = await state(page);
+  assert.ok(atMine.stranded.phase === 'towed' && atMine.stranded.seated, 'the broken-down car is still on the lift');
+  assert.ok(Math.hypot(atMine.stranded.x - atMine.car.x, atMine.stranded.z - atMine.car.z) < 9);
+  step("a broken-down car on the tow truck's lift comes along to a place on the map");
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Back to the start' }).click();
+  // Something else to help with takes its place, and the lift is empty again.
+  await page.evaluate(() => window.__game.strand(0));
+  await page.waitForTimeout(300);
+
   assert.ok(await page.evaluate(() => window.__game.towJob('farm', 'lifted')), 'a car goes up on the lift');
   await page.waitForTimeout(300);
   assert.equal((await state(page)).towJobs.busy, 'farm');
+  // Taken to a place from the map, and home again, the truck brings the car along.
+  const onLift = async () => {
+    await page.waitForTimeout(400);
+    const { car, towJobs } = await state(page);
+    const job = towJobs.jobs.find(entry => entry.id === 'farm');
+    assert.equal(towJobs.busy, 'farm', 'the car is still on the lift');
+    assert.equal(job.status, 'carried');
+    assert.ok(Math.hypot(job.x - car.x, job.z - car.z) < 9, 'the car is behind the truck');
+    return car;
+  };
+  const setOff = await onLift();
+  assert.ok(await page.evaluate(() => window.__game.travel('rocktown')));
+  const there = await onLift();
+  assert.ok(Math.hypot(there.x - setOff.x, there.z - setOff.z) > 100, 'the truck is somewhere else');
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Back to the start' }).click();
+  await onLift();
+  step("a car on the tow truck's lift comes along to a place on the map, and home again");
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Car', exact: true }).click();
   await page.getByRole('button', { name: 'Pickup', exact: true }).click();
@@ -488,6 +528,43 @@ try {
   assert.equal(changed.towJobs.jobs.find(job => job.id === 'farm').status, 'standing');
   assert.ok(Math.hypot(changed.car.x - changedAt.x, changed.car.z - changedAt.z) > 1, 'the pickup drives off');
   step("changing vehicle with a car on the tow truck's lift leaves the car standing, and the new one drives off");
+
+  // With a trailer on, and a broken-down car on its rope behind that, all of it comes along to a place on
+  // the map: even the mine, where the car arrives in another trailer's bay on ground too rough for the rope.
+  await page.evaluate(() => window.__game.choose({ vehicle: 'offroader' }));
+  await page.evaluate(async () => {
+    const { TRAILERS } = await import('/src/world/layout.js');
+    const { ringAt } = await import('/src/core/hitch.js');
+    const { bay } = TRAILERS.find(trailer => trailer.id === 'caravan');
+    const { x, z } = ringAt(bay, 2.05);
+    window.__game.teleport(x, z, bay.heading);
+  });
+  const caravan = async () => (await state(page)).trailers.find(trailer => trailer.id === 'caravan-0');
+  await page.waitForFunction(
+    () => window.__game.getState().trailers.find(trailer => trailer.id === 'caravan-0').link === 1,
+    null,
+    { timeout: 15000 },
+  );
+  await page.evaluate(() => window.__game.strand(0, 'breakdown'));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    const { x, z, heading } = window.__game.getState().stranded;
+    window.__game.teleport(x - Math.sin(heading) * 9, z - Math.cos(heading) * 9, heading);
+  });
+  await page.waitForFunction(() => window.__game.getState().stranded.rope === true, null, { timeout: 15000 });
+  assert.ok(await page.evaluate(() => window.__game.travel('mine')));
+  await page.waitForTimeout(2000);
+  const roped = await state(page);
+  assert.equal((await caravan()).status, 'hitched', 'the trailer is still on');
+  assert.ok(roped.stranded.phase === 'towed' && roped.stranded.rope, 'the rope is still on');
+  assert.ok(Math.hypot(roped.stranded.x - roped.car.x, roped.stranded.z - roped.car.z) < 22);
+  step('a trailer and a broken-down car on the rope both come along to a place on the map');
+  await page.keyboard.press('KeyU');
+  await page.waitForFunction(
+    () => window.__game.getState().trailers.find(trailer => trailer.id === 'caravan-0').status === 'standing',
+    null,
+    { timeout: 15000 },
+  );
 
   // A traveller stranded in a ditch beside a side track: on cruise the rope hooks on as the car passes,
   // the car pulls it out at a crawl, and it drives off.
