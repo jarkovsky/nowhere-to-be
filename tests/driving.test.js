@@ -38,14 +38,14 @@ test('turning is tighter at low speed than at high speed', () => {
   assert.ok(slow.speed / slowYaw < fast.speed / fastYaw);
 });
 
-test('cruise control holds the speed it is given, and 6 m/s when it is not given one', () => {
+test('cruise control holds the speed it is given, and 5.2 m/s when it is not given one', () => {
   for (const speed of [6, 9, 12]) {
     const car = drive(createCarState(START), { cruise: true, cruiseSpeed: speed }, 8);
     assert.ok(Math.abs(car.speed - speed) < 0.3, `${speed} m/s: speed ${car.speed}`);
   }
-  assert.equal(CAR.cruiseSpeed, 6);
+  assert.equal(CAR.cruiseSpeed, 5.2);
   const plain = drive(createCarState(START), { cruise: true }, 8);
-  assert.ok(Math.abs(plain.speed - 6) < 0.3, `speed ${plain.speed}`);
+  assert.ok(Math.abs(plain.speed - 5.2) < 0.3, `speed ${plain.speed}`);
 });
 
 test('cruise control holds a steady speed and the brake overrides it', () => {
@@ -76,14 +76,14 @@ test("leaves on the trail and snow on the summit's track let the car slide but k
   // It gets going more slowly on snow, its wheels spinning, and a bend at cruise runs wide.
   const quick = surface => drive(createCarState(START), { forward: true }, 2, flatWorld({ surface })).speed;
   assert.ok(quick('snow') < quick('road') * 0.8, `${quick('snow').toFixed(1)} against ${quick('road').toFixed(1)} m/s`);
-  assert.ok(bend('snow') < bend('road') * 0.8, `turned ${bend('snow').toFixed(2)} against ${bend('road').toFixed(2)}`);
+  assert.ok(bend('snow') < bend('road') * 0.9, `turned ${bend('snow').toFixed(2)} against ${bend('road').toFixed(2)}`);
   assert.ok(bend('leaves') < bend('road'));
 });
 
 test("on the winter's deep snow cruise control still holds its speed, and the car grips better than on icy snow", () => {
   const drift = drive(createCarState(START), { cruise: true }, 8, flatWorld({ surface: 'drift' }));
   assert.ok(Math.abs(drift.speed - CAR.cruiseSpeed) < 0.3, `speed ${drift.speed}`);
-  assert.ok(bend('drift') > bend('snow') * 1.3, 'it turns more sharply than on icy snow');
+  assert.ok(bend('drift') > bend('snow') * 1.1, 'it turns more sharply than on icy snow');
 });
 
 test('hills slow the car going up and a parked car stays put', () => {

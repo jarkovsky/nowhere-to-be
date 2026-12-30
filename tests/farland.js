@@ -29,11 +29,15 @@ export function buildLand(land, more = {}) {
   return { scene, lands, obstacles, solid: createObstacleIndex(obstacles) };
 }
 
-/** The triangles of every mesh there is in `scene` for a frame, each once however often it is drawn; not of what goes only into the wide shadow maps, which are drawn now and then. */
+/**
+ * The triangles of every mesh there is in `scene` for a frame, each once however often it is drawn. Left out
+ * are the copies a tree changing from one shape to the next is drawn from, in place of either (see scatter.js),
+ * and what goes only into the wide shadow maps, which are drawn now and then.
+ */
 export function trianglesOf(scene) {
   let triangles = 0;
   scene.traverse(object => {
-    if (object.isMesh && object.layers.mask < 2 << SHADOW_LAYER)
+    if (object.isMesh && !object.geometry.attributes.face && object.layers.mask < 2 << SHADOW_LAYER)
       triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
   });
   return triangles;

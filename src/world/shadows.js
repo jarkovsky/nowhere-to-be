@@ -303,7 +303,7 @@ export function createShadowMaps(sun) {
 
 /**
  * The material of a shape that only casts a shadow: a vehicle's far shape, standing in for the
- * whole of it in the shadow map. It writes neither colour nor depth, and where castIntoView has
+ * whole of it in the shadow map. It writes neither colour nor depth, and where castShadows has
  * been called it is left out of the picture altogether and drawn into the shadow map alone.
  */
 export const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });

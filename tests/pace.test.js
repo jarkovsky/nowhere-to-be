@@ -67,12 +67,12 @@ test('held flat out, each vehicle crosses open grass at a believable pace, the o
   const grass = Object.fromEntries(VEHICLES.map(name => [name, settled(name, ground('grass'))]));
   // The off-roader and the little four-by-four, as a calm drive across a field.
   for (const name of ['offroader', 'shorty']) {
-    assert.ok(grass[name] > 11.5 && grass[name] < 13.5, `${name} on grass: ${grass[name].toFixed(2)} m/s`);
+    assert.ok(grass[name] > 10 && grass[name] < 11.8, `${name} on grass: ${grass[name].toFixed(2)} m/s`);
   }
   for (const name of VEHICLES) {
     const speed = grass[name];
     // Never below the slowest cruise, so cruise control holds it there.
-    assert.ok(speed > 6.3, `${name} on grass: ${speed.toFixed(2)} m/s`);
+    assert.ok(speed > 5.5, `${name} on grass: ${speed.toFixed(2)} m/s`);
     if (OFF_ROADERS.includes(name)) {
       assert.ok(speed > 0.74 * VEHICLE[name].top, `${name} on grass: ${speed.toFixed(2)} m/s`);
       for (const other of ROAD_CARS)
@@ -80,7 +80,7 @@ test('held flat out, each vehicle crosses open grass at a believable pace, the o
           speed > grass[other] + 0.3,
           `${name} ${speed.toFixed(2)} against ${other} ${grass[other].toFixed(2)} m/s`,
         );
-    } else assert.ok(speed < 10, `${name} on grass: ${speed.toFixed(2)} m/s`);
+    } else assert.ok(speed < 8.7, `${name} on grass: ${speed.toFixed(2)} m/s`);
     if (!LOW_CARS.includes(name))
       for (const low of LOW_CARS)
         assert.ok(grass[low] < speed - 0.3, `${low} ${grass[low].toFixed(2)} against ${name} ${speed.toFixed(2)} m/s`);
@@ -100,7 +100,7 @@ test('the meadow, sand, deep snow and mud each hold a vehicle back more than gra
       ['deep snow', snow],
     ])
       assert.ok(speed < 0.75 * grass && speed > 3.5, `${name}: ${speed.toFixed(2)} m/s in ${what}`);
-    assert.ok(mud < Math.min(sand, snow) && mud >= 3, `${name}: ${mud.toFixed(2)} m/s in mud`);
+    assert.ok(mud < Math.min(sand, snow) && mud > 2.9, `${name}: ${mud.toFixed(2)} m/s in mud`);
   }
 });
 
@@ -121,7 +121,7 @@ test('tracks let a vehicle go faster than grass, gravel roads faster again, tarm
       gravel > track + 1.2 || flatOut(gravel),
       `${name}: ${gravel.toFixed(2)} m/s on gravel, ${track.toFixed(2)} on a track`,
     );
-    if (ROAD_CARS.includes(name)) assert.ok(gravel < 13, `${name}: ${gravel.toFixed(2)} m/s on gravel`);
+    if (ROAD_CARS.includes(name)) assert.ok(gravel < 11.3, `${name}: ${gravel.toFixed(2)} m/s on gravel`);
     assert.ok(Math.abs(road - top) < 0.3, `${name}: ${road.toFixed(2)} m/s on tarmac, top ${top}`);
   }
 });

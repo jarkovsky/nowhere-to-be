@@ -5,7 +5,7 @@ import { FARM, FARMS, FIELDS, FIELD_PLOTS, HERDS, VILLAGE, fieldPoint, inCrop } 
 import { buildFields } from '../src/world/landmarks/fields.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { localFrame } from '../src/world/build.js';
-import { createCarState, stepDriving } from '../src/core/driving.js';
+import { CAR, createCarState, stepDriving } from '../src/core/driving.js';
 import { headingOf } from '../src/world/path.js';
 import { flatWorld } from './helpers.js';
 
@@ -67,10 +67,10 @@ test('the car drives into standing wheat at cruising speed, and on over what is 
   // Up a lane the combine has yet to cut: into the wheat, without slowing down.
   const standing = cruise(fields, lane(wheat.x1 - 3), [0, 1], 6);
   assert.ok(standing.lz > wheat.z0 + 20, `into the wheat, ${standing.lz - wheat.z0} m`);
-  assert.ok(Math.abs(standing.speed - 6) < 0.3, `through it at ${standing.speed} m/s`);
+  assert.ok(Math.abs(standing.speed - CAR.cruiseSpeed) < 0.3, `through it at ${standing.speed} m/s`);
   // Up one it has cut, over the stubble.
   const cut = cruise(fields, lane(wheat.x0 + 3), [0, 1], 6);
-  assert.ok(Math.abs(cut.speed - 6) < 0.3, `over the stubble at ${cut.speed} m/s`);
+  assert.ok(Math.abs(cut.speed - CAR.cruiseSpeed) < 0.3, `over the stubble at ${cut.speed} m/s`);
   // The rapeseed is only the colour of the ground.
   const middle = fieldPoint((rapeseed.x0 + rapeseed.x1) / 2, (rapeseed.z0 + rapeseed.z1) / 2);
   assert.equal(fields.cropAt(middle.x, middle.z), false);

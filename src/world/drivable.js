@@ -1,6 +1,7 @@
 // The world as the driving sees it (see stepDriving in core/driving.js): what the tyres are on,
 // how high the ground is under them, where the car may go and what it can bump into.
 import { createObstacleIndex } from '../core/collision.js';
+import { clamp } from '../core/math.js';
 import {
   CAMP_TRAIL,
   FROZENSEA,
@@ -101,6 +102,33 @@ function slopeAlong(height, x, z, heading) {
   const dx = -Math.sin(heading) * 1.5;
   const dz = -Math.cos(heading) * 1.5;
   return (height(x + dx, z + dz) - height(x - dx, z - dz)) / 3;
+}
+
+/** How far apart the points are that the way ahead is followed by (see gradeAhead), in metres. */
+const STRIDE = 1.5;
+
+/**
+ * How steeply the surface something at (x, z), `y` high, is on climbs over the next `reach` metres
+ * along `heading` (negative downhill). It is followed a stride at a time, so that up on the rock fin,
+ * or a deck that things pass under, it is the way along the top that counts and not the ground far
+ * below; and where that way bends, it is followed as far as the edge.
+ */
+export function gradeAhead(x, z, y, heading, reach) {
+  const raised = (px, pz, from) => onFin(px, pz, from) || onDeck(px, pz, from);
+  const start = drivingHeight(x, z, y);
+  const up = raised(x, z, start);
+  const strides = Math.ceil(reach / STRIDE);
+  let level = start;
+  let grade = 0;
+  for (let i = 1; i <= strides; i++) {
+    const along = (reach * i) / strides;
+    const [px, pz] = [x - Math.sin(heading) * along, z - Math.cos(heading) * along];
+    const next = drivingHeight(px, pz, level);
+    if (up && level - next > STRIDE && !raised(px, pz, level)) break;
+    level = next;
+    grade = (level - start) / along;
+  }
+  return clamp(grade, -0.8, 0.9);
 }
 
 /**
