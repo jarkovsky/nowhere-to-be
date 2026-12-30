@@ -8,11 +8,14 @@
 // a tree has its shadow long before the car comes near it. Where one ends its shadows pass over into
 // the next one's, and the last one's fade out, so there is no line where they start. Only the near
 // map is drawn every frame, with all that moves in it. What stands still is all there is in the
-// others, so they are drawn again only when the car has got some way on or the sun has turned.
+// others, so they are drawn again only when the car has got some way on or the sun has turned: one at a
+// time, a share of it a frame, on a layer to spare that takes the place of the old one once all of it
+// is there. And nothing goes into a map that couldn't be made out in it (see casting.js).
 //
 // Each map lies on a grid of its own that stays where it is on the ground while the car drives on:
 // the map moves over it by whole dots, so the edges of the shadows don't crawl.
 import * as THREE from 'three';
+import { drawBlocks, drawWhole, makePlainer, plainerShape, scaleOf } from './casting.js';
 import { SHADOW_LAYER } from './scatter.js';
 import { awaitsSending } from './sending.js';
 
@@ -65,6 +68,13 @@ const MAPS = [
 const TALL = 20;
 /** How many dots each map is across. */
 const SIZE = 2048;
+/**
+ * How many triangles are drawn into the maps in one frame, about: of those that aren't drawn every
+ * frame a share at a time, and as much as there is room for into one that has nothing in it yet.
+ */
+const MOST = 380e3;
+const SHARE = 110e3;
+const LEAST_SHARE = 40e3;
 /** How many seconds the maps' middles take to come round most of the way when the camera turns. */
 const COMING_ROUND = 0.5;
 /** Those that aren't drawn every frame are drawn again after this many seconds at the latest, for what has been built or moved meanwhile. */
@@ -76,7 +86,8 @@ const LAYERS = MAPS.map((_, k) => SHADOW_LAYER + k);
 /**
  * From where a point is in the near map to where it is in each of the others: a matrix of 16 numbers for
  * each. One array, shared by every lit material (see HAZE in sky.js). Until there are any other maps
- * every point lies outside them.
+ * every point lies outside them. A matrix here has no use for the last number of its first column, which
+ * says which layer of the texture the map is on.
  */
 const FURTHER = new Float32Array(16 * (MAPS.length - 1));
 const outside = () => {
@@ -92,7 +103,8 @@ for (const shader of Object.values(THREE.ShaderLib)) {
  * Written out for each map: as a loop over them it takes the graphics chip about a tenth longer to draw a frame.
  */
 const LOOKED_UP = MAPS.reduceRight((further, _, k) => {
-  const read = (x, y) => `texture( shadowMap, vec4( at.x ${x} aside.x, at.y ${y} aside.y, ${k}.0, at.z ) )`;
+  const layer = k ? `furtherShadows[ ${k - 1} ][ 0 ][ 3 ]` : '0.0';
+  const read = (x, y) => `texture( shadowMap, vec4( at.x ${x} aside.x, at.y ${y} aside.y, ${layer}, at.z ) )`;
   return /* glsl */ `
 		${k ? `at = ( furtherShadows[ ${k - 1} ] * vec4( inNear, 1.0 ) ).xyz;` : ''}
 		at.z = min( at.z, 1.0 );
@@ -231,12 +243,17 @@ function standsStill(object) {
   return still;
 }
 
-/** What moves about so that three.js is told never to ask whether it is in a view (see intersectsObject), in `roots`: added to `found`. */
-function findNeverAsked(roots, found) {
-  const look = object => {
-    if (object.castShadow && !object.frustumCulled) found.push(object);
-  };
-  for (const root of roots) root.traverseVisible(look);
+/** How far round each of the many things in a mesh is, in metres: the largest of them. */
+function sizeOfEach(mesh) {
+  const { geometry } = mesh;
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  return geometry.boundingSphere.radius * scaleOf(mesh);
+}
+
+/** How many triangles are drawn for `mesh` if it has the shape `geometry`. */
+function trianglesOf(mesh, geometry) {
+  const corners = Math.min(geometry.drawRange.count, (geometry.index ?? geometry.attributes.position).count);
+  return (corners / 3) * (mesh.isInstancedMesh ? mesh.count : 1);
 }
 
 /** How finely the maps' height goes by how low the light is: a low light needs less of it to reach as far along the ground. */
@@ -273,12 +290,25 @@ class ShadowMap extends THREE.Frustum {
     /** How many seconds ago it was drawn, and whether it is to be drawn again. */
     this.waited = Infinity;
     this.due = true;
+    /** Whether it is being drawn, a share a frame: until it is done it stays where it is. */
+    this.drawing = false;
+    /** From the world to what is on show of it, on which layer: the last time it was drawn to the end. */
+    this.shown = new THREE.Matrix4();
+    this.on = level ? -1 : 0;
+    /** How many triangles have gone into it since it was last looked at. */
+    this.triangles = 0;
     /** What was left out of it as it wasn't on the graphics card yet (see sending.js). */
     this.missing = [];
     this.camera = new THREE.OrthographicCamera(-plan.half, plan.half, plan.half, -plan.half, 1, plan.deep);
     this.matrix = new THREE.Matrix4();
     /** The sides of the camera's view, for the near map, which holds only what may be seen to cast a shadow. */
     this.view = level ? null : new THREE.Frustum();
+    this.mayShade = this.mayShade.bind(this);
+  }
+
+  /** How many metres across one dot of it is. */
+  get dot() {
+    return (this.half * 2) / SIZE;
   }
 
   /**
@@ -290,6 +320,7 @@ class ShadowMap extends THREE.Frustum {
     const { middle, step } = this;
     wanted.subVectors(at, middle);
     const gone = Math.max(Math.abs(wanted.dot(this.x)), Math.abs(wanted.dot(this.y)));
+    if (this.drawing && gone <= this.half) return;
     const far = !(gone <= step);
     if (!far && this.level && slidBy(this.z, z) < this.slide) return;
     // Taken somewhere else, there is nothing in it of where the car now is.
@@ -322,6 +353,7 @@ class ShadowMap extends THREE.Frustum {
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.setFromProjectionMatrix(this.matrix, camera.coordinateSystem);
     this.matrix.premultiply(HALVED);
+    this.triangles = 0;
   }
 
   /** Whether it is to be drawn again: not at once after the last time, unless there is nothing in it yet. */
@@ -345,16 +377,32 @@ class ShadowMap extends THREE.Frustum {
    */
   intersectsObject(object) {
     if (!super.intersectsObject(object)) return false;
-    sphere.copy(object.boundingSphere ?? object.geometry.boundingSphere).applyMatrix4(object.matrixWorld);
+    const { geometry } = object;
+    sphere.copy(object.boundingSphere ?? geometry.boundingSphere).applyMatrix4(object.matrixWorld);
     if (!this.view) {
       if (!(sphere.radius > this.least) || !standsStill(object)) return false;
+      // Of many things in one mesh it is each of them that must be large enough.
+      if (object.isInstancedMesh && !isScattered(object) && !(sizeOfEach(object) > this.least)) return false;
       if (!awaitsSending(object)) return true;
       this.missing.push(object);
       return false;
     }
+    if (!this.shades(sphere)) return false;
+    const triangles = (isScattered(object) ? null : drawBlocks(object, this.mayShade)) ?? trianglesOf(object, geometry);
+    this.triangles += triangles;
+    return triangles > 0;
+  }
+
+  /** Whether what lies in `round` may throw a shadow into the picture. */
+  shades(round) {
     down.copy(this.z).negate();
-    const length = (sphere.center.y + sphere.radius - this.middle.y + DROP) / Math.max(0.05, this.z.y);
-    return shadowSeen(sphere, down, length, this.view.planes);
+    const length = (round.center.y + round.radius - this.middle.y + DROP) / Math.max(0.05, this.z.y);
+    return shadowSeen(round, down, length, this.view.planes);
+  }
+
+  /** The same, and lies in the map. */
+  mayShade(round) {
+    return this.intersectsSphere(round) && this.shades(round);
   }
 }
 
@@ -374,6 +422,10 @@ export function createShadowMaps(sun) {
   const at = new THREE.Vector3();
   return {
     maps,
+    /** How many layers they are kept on: one of them to spare, to draw on. */
+    layers: maps.length + 1,
+    /** Makes ready what they are drawn with, a little at a time, for `budget` milliseconds or a slice at least. */
+    goOn: makePlainer,
     /** Has the maps that aren't drawn every frame drawn again, as something new is there to cast a shadow. */
     renew() {
       for (const map of maps) map.due = true;
@@ -401,53 +453,130 @@ export const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depth
 
 const further = new THREE.Matrix4();
 const fromNear = new THREE.Matrix4();
+const NONE = [];
+const nothing = () => {};
+/** As three.js asks about what is known to go into the map. */
+const EVERYTHING = { intersectsObject: () => true };
 
 /**
- * Has the shadows of `sun` drawn into `shadows`, its maps (see createShadowMaps), each through one of
- * `targets` (see giveDepthShadows): into the near one every frame what may throw a shadow into the view,
+ * Has the shadows of `sun` drawn into `shadows`, its maps (see createShadowMaps), through `targets`, one for
+ * each of their layers (see giveDepthShadows): into the near one every frame what may throw a shadow into the view,
  * and with it what only casts a shadow: the scattered scenery's shadow shapes, which the camera
- * doesn't otherwise see, and whatever is made of shadowOnly. The others are drawn when they are due, no
- * more than one a frame, with what stands still among `standing(map)`, a list of what there is to look
+ * doesn't otherwise see, and whatever is made of shadowOnly. The others are drawn when they are due, one after the other and
+ * each a share a frame, with what stands still among `standing(map)`, a list of what there is to look
  * through, and in it what is only left out of the picture, `unseen()`, as it is lost in the haze or
  * behind a hill that the camera may have passed by the time the map is drawn again.
  */
-export function castShadows(renderer, sun, shadows, targets, standing, unseen = () => []) {
+export function castShadows(renderer, sun, shadows, targets, standing, unseen = () => NONE) {
   const { shadowMap } = renderer;
   const { maps } = shadows;
   const [near] = maps;
+  /** The layer that nothing on show is on. */
+  let spare = maps.length;
   // Three.js works through lights, so each of the others has one of its own, which lights nothing.
   const lights = maps.map((map, k) => {
     const light = k ? new THREE.DirectionalLight() : sun;
     const { shadow } = light;
     if (k) {
-      Object.assign(shadow, { map: targets[k], normalBias: 0, bias: 0 });
+      Object.assign(shadow, { map: targets[spare], normalBias: 0, bias: 0 });
       shadow.mapSize.copy(sun.shadow.mapSize);
     } else shadow.bias = -map.bias / map.deep;
     shadow.camera = map.camera;
-    shadow._frustum = map;
+    shadow._frustum = k ? EVERYTHING : map;
     shadow.matrix = map.matrix;
-    shadow.updateMatrices = () => map.look();
+    shadow.updateMatrices = k ? nothing : () => map.look();
     return light;
   });
   const still = new THREE.Object3D();
-  const neverAsked = [];
-  /** Draws what stands still into `map`. */
-  function drawStill(map, camera) {
-    map.waited = 0;
-    map.due = false;
-    map.missing.length = 0;
+  const share = (still.children = []);
+  /** What each thing in the share is like when it isn't being drawn into a map: { geometry, children, visible }. */
+  const own = [];
+  /** The map being drawn, or null; all that goes into it, and how much of that has; what it was found in; and whether there was nothing in it before. */
+  let drawing = null;
+  const queue = [];
+  let gone = 0;
+  let roots = NONE;
+  let empty = false;
+
+  /** Adds to the queue what is to be drawn into the map of what stands still under `object`. */
+  function gather(object, camera) {
+    if (!object.visible) return;
+    // Three.js would draw what it is told never to ask about whatever it is: all of that moves about.
+    const casts = object.isMesh && object.castShadow && object.frustumCulled && object.material.visible !== false;
+    if (casts && object.layers.test(camera.layers) && drawing.intersectsObject(object)) queue.push(object);
+    for (const child of object.children) gather(child, camera);
+  }
+
+  /** Starts on `map`. */
+  function begin(map, camera) {
+    drawing = map;
+    empty = map.waited === Infinity;
+    Object.assign(map, { drawing: true, waited: 0, due: false });
+    map.missing.length = queue.length = gone = 0;
     map.look();
-    camera.layers.enable(map.layer);
-    still.children = standing(map);
-    findNeverAsked(still.children, neverAsked);
-    for (const object of neverAsked) object.castShadow = false;
+    roots = standing(map);
+    const hidden = unseen();
+    for (const object of hidden) object.visible = true;
     try {
-      draw.call(shadowMap, [lights[map.level]], still, camera);
+      for (const root of roots) gather(root, camera);
     } finally {
-      for (const object of neverAsked) object.castShadow = true;
-      neverAsked.length = 0;
+      for (const object of hidden) object.visible = false;
     }
   }
+
+  /** Lets go of what was being drawn. */
+  function stop() {
+    if (drawing) drawing.drawing = false;
+    drawing = null;
+    queue.length = 0;
+    roots = NONE;
+  }
+
+  /** Draws the next share of the map being drawn, of about `most` triangles, and puts it on show if that is all of it. */
+  function goOn(most, camera) {
+    const { shadow } = lights[drawing.level];
+    const first = gone === 0;
+    let triangles = 0;
+    while (gone < queue.length) {
+      const object = queue[gone];
+      const { geometry, children, visible } = object;
+      const shape = isScattered(object) ? geometry : plainerShape(object, drawing.dot);
+      const more = trianglesOf(object, shape);
+      if (share.length && triangles + more > most) break;
+      triangles += more;
+      const at = (own[share.length] ??= {});
+      at.geometry = geometry;
+      at.children = children;
+      at.visible = visible;
+      object.geometry = shape;
+      object.children = NONE;
+      object.visible = true;
+      share.push(object);
+      gone++;
+    }
+    drawing.triangles = triangles;
+    shadow.map = targets[spare];
+    // What went into it before stays.
+    const { clear } = renderer;
+    if (!first) renderer.clear = nothing;
+    try {
+      draw.call(shadowMap, [lights[drawing.level]], still, camera);
+    } finally {
+      renderer.clear = clear;
+      share.forEach((object, k) => {
+        Object.assign(object, own[k]);
+        own[k].geometry = own[k].children = null;
+      });
+      share.length = 0;
+    }
+    if (gone < queue.length) return;
+    [drawing.on, spare] = [spare, drawing.on < 0 ? targets.findIndex((_, k) => isFree(k)) : drawing.on];
+    drawing.shown.copy(drawing.matrix);
+    stop();
+  }
+  /** Whether nothing on show, nor what has just been drawn, is on layer `k`. */
+  const isFree = k => k !== spare && maps.every(map => map.on !== k);
+
   const draw = shadowMap.render;
   // Three.js lists what goes into the picture before it draws the shadows, and asks the material both times.
   shadowOnly.visible = false;
@@ -456,36 +585,44 @@ export function castShadows(renderer, sun, shadows, targets, standing, unseen = 
     near.lookFrom(camera);
     // Three.js draws into the shadow map only what the camera of the picture is shown.
     const shown = camera.layers.mask;
-    let hidden = [];
     try {
       camera.layers.enable(near.layer);
       shadowOnly.visible = true;
       draw.call(this, casting, scene, camera);
       shadowOnly.visible = false;
-      // Of those that are due, the one that has waited longest; and any there is nothing in yet, or nothing of where the car now is.
-      let next = null;
-      for (let k = 1; k < maps.length; k++) {
-        const map = maps[k];
-        if (map.wanting() && !(next?.waited >= map.waited)) next = map;
+      drawWhole();
+      // Begun again if the car has been taken somewhere else, or something in it has been let go of.
+      if (drawing && (drawing.waited === Infinity || !isStanding(standing(drawing)))) {
+        drawing.due = true;
+        stop();
       }
-      for (let k = 1; k < maps.length; k++) {
-        const map = maps[k];
-        if (map !== next && map.waited !== Infinity) continue;
-        if (!hidden.length) hidden = unseen();
-        for (const object of hidden) object.visible = true;
+      // Of those that are due, the one that has waited longest: first any that has nothing in it of where the car now is.
+      let next = drawing;
+      if (!next)
+        for (let k = 1; k < maps.length; k++)
+          if (maps[k].wanting() && !(next?.waited >= maps[k].waited)) next = maps[k];
+      if (next) {
         camera.layers.mask = shown;
-        drawStill(map, camera);
+        camera.layers.enable(next.layer);
+        if (!drawing) begin(next, camera);
+        const room = MOST - near.triangles;
+        goOn(Math.max(LEAST_SHARE, empty ? room : Math.min(SHARE, room)), camera);
       }
     } finally {
-      for (const object of hidden) object.visible = false;
+      drawWhole();
       camera.layers.mask = shown;
       shadowOnly.visible = false;
     }
     fromNear.copy(near.matrix).invert();
     for (let k = 1; k < maps.length; k++) {
-      further.multiplyMatrices(maps[k].matrix, fromNear);
-      further.elements[14] -= maps[k].bias / maps[k].deep;
+      const { on, shown: matrix, bias, deep } = maps[k];
+      if (on < 0) continue;
+      further.multiplyMatrices(matrix, fromNear);
+      further.elements[14] -= bias / deep;
+      further.elements[3] = on;
       further.toArray(FURTHER, (k - 1) * 16);
     }
   };
+  /** Whether all that the map being drawn was found in is still there, among `now`. */
+  const isStanding = now => roots.every(root => now.includes(root));
 }

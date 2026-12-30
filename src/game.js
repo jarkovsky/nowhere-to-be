@@ -219,7 +219,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   });
   const atmosphere = createAtmosphere(scene, sun, ambient);
   const valley = scene.getObjectByName('scenery');
-  const targets = giveDepthShadows(renderer, sun, 2048, shadows.maps.length);
+  const targets = giveDepthShadows(renderer, sun, 2048, shadows.layers);
   const standing = map => [valley, scenery.casters(map), ...landmarks.near(map), ...farLands.casters(map)];
   castShadows(renderer, sun, shadows, targets, standing, () => [...hazed, ...farLands.unseen]);
   const surfaces = createSurfaces(scene, sound, {
@@ -558,6 +558,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   /** When the game was played, and for how long after that nothing far from the start is built, so the first moments of driving run smoothly. */
   let playedAt = -Infinity;
   const SETTLING = 2500;
+  /** How many frames had no time left for the shadows' shapes. */
+  let held = 0;
 
   /** Goes on with what is far from the start in the time left once a frame that began at `began` is drawn (see world/arrivals.js). */
   function buildLater(began) {
@@ -568,6 +570,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       began,
       settling: now < playedAt + SETTLING,
     });
+    // And with what the shadows are cast by, which can wait: until then it only takes longer to draw them.
+    const left = 14 - (performance.now() - began);
+    if (left > 0 || ++held % 4 === 0) shadows.goOn(Math.min(left / 3, 3));
   }
 
   /**
