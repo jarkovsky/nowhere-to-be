@@ -598,9 +598,10 @@ try {
       for (const [name, now] of Object.entries(results.routes)) {
         const was = before.routes[name];
         if (!was) continue;
-        // A little either way is the same: what streams in depends on the machine.
-        const worse = now.changed > was.changed * 1.1 + 0.05 || now.big > was.big * 1.1 + 0.5;
-        const better = now.changed < was.changed * 0.9 - 0.05 || now.big < was.big * 0.9 - 0.5;
+        // A little either way is the same: what streams in depends on the machine. How much changed in all doesn't
+        // count against it: what changes shape a leaf at a time changes more dots than a swap, and none that are seen.
+        const worse = now.pops > was.pops * 1.2 + 2 || now.big > was.big * 1.1 + 0.5;
+        const better = now.pops < was.pops * 0.8 - 2 || now.big < was.big * 0.9 - 0.5;
         failed ||= worse;
         const verdict = worse ? 'WORSE ' : better ? 'better' : 'same  ';
         const pair = (a, b, digits = 1) => `${a.toFixed(digits)} -> ${b.toFixed(digits)}`;
