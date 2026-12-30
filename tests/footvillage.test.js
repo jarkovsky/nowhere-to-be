@@ -413,7 +413,7 @@ test('the off-roader and the camper van on cruise, careless, drive up to the cha
 });
 
 /** Runs `name` at the solid at (x, z) from `distance` m off, flat out, and says where it stands after `seconds` and how high it went. */
-function slam(name, [x, z], heading, { distance = 36, seconds = 8 } = {}) {
+function slam(name, [x, z], heading, { distance = 36, seconds = 9.5 } = {}) {
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   const { ride, car, world } = driver(name, { x: x + sin * distance, z: z + cos * distance, heading });
   let highest = 0;
