@@ -65,7 +65,7 @@ const KEEP = 4 * STEP;
 const AHEAD = 12;
 const GROWING = 1;
 /** One shape gives way to the next over this share of how far off that is, within these bounds in metres. */
-const CROSSING = { share: 0.24, least: 5, most: 80 };
+const CROSSING = { share: 0.16, least: 5, most: 40 };
 /** What is drawn no further than some distance starts to dwindle at this share of it. */
 const DWINDLES = { near: 0.7, far: 0.8 };
 

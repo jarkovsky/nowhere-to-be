@@ -1057,11 +1057,11 @@ function placed(item, sink = 0.2) {
 }
 
 /** Pines are drawn in full this close to the camera. */
-const PINE_DETAIL = 140;
+const PINE_DETAIL = 125;
 /** Broadleaved trees and birches are drawn in full this close to the camera. */
-const CROWN_DETAIL = 105;
+const CROWN_DETAIL = 90;
 /** All of them are drawn this far off as plainer trees of the same outline, as a few cones or clumps beyond it, and with one or two far beyond it. */
-const MID_DETAIL = 220;
+const MID_DETAIL = 170;
 
 /** The options scatter.add wants for a kind of tree, drawn in full within `near` metres of the camera, in plainer ones the further off it is; the shapes are made once. */
 function inItsShapes(shape, near = CROWN_DETAIL) {

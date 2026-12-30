@@ -85,7 +85,7 @@ function* trees(kit, { every, beyond, thick, scale, color, highest, solid, seed,
 }
 
 /** The trees are drawn in the plainer shape for the middle distance as far off as this: they are small ones. */
-const MID_DETAIL = 170;
+const MID_DETAIL = 150;
 
 /** The four shapes of a tree by how far off it is, and what casts its shadow, whose trunk is `stem` metres high to its crown and `thick` across from the middle. */
 function shapes(make, stem, thick) {
