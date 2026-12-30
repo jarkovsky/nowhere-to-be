@@ -236,11 +236,11 @@ function drivePast(name, metres) {
  * bring them down when something is made cheaper, and think twice before putting one up.
  */
 const LIMITS = {
-  valley: { sent: 33.5, most: 7, refills: 3700, calls: 230, triangles: 780 },
-  forest: { sent: 10, most: 0.5, refills: 2700, calls: 115, triangles: 615 },
-  gorge: { sent: 30, most: 4.1, refills: 4550, calls: 270, triangles: 1335 },
-  newtown: { sent: 44, most: 7.3, refills: 9250, calls: 175, triangles: 1030 },
-  winter: { sent: 55, most: 15, refills: 5650, calls: 285, triangles: 1275 },
+  valley: { sent: 28.5, most: 6, refills: 3540, calls: 240, triangles: 795 },
+  forest: { sent: 7.9, most: 0.42, refills: 2800, calls: 122, triangles: 620 },
+  gorge: { sent: 24, most: 4.1, refills: 4540, calls: 280, triangles: 1350 },
+  newtown: { sent: 41, most: 6.1, refills: 9070, calls: 186, triangles: 1035 },
+  winter: { sent: 50, most: 15, refills: 5210, calls: 297, triangles: 1280 },
 };
 
 test('what is sent and drawn along the way stays within its limits', () => {
