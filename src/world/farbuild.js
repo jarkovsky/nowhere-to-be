@@ -352,11 +352,13 @@ class FarLand {
     this.ground.drop();
     this.ground = null;
     this.parts.grass.drop();
-    this.parts.holder.traverse(object => {
-      if (!object.isMesh) return;
-      object.geometry.dispose();
-      if (object.isInstancedMesh) object.dispose();
-    });
+    for (const root of [this.parts.holder, ...this.parts.scatter.offstage]) {
+      root.traverse(object => {
+        if (!object.isMesh) return;
+        object.geometry.dispose();
+        if (object.isInstancedMesh) object.dispose();
+      });
+    }
   }
 
   /** Whether any of it can be in the picture from `eye`: past the border always, and before it only through its road's gap. */
@@ -399,6 +401,7 @@ export function createFarLands(
   } = {},
 ) {
   const colliders = [];
+  const unseen = [];
   const lands = FAR_LANDS.map(
     land =>
       new FarLand(
@@ -458,10 +461,11 @@ export function createFarLands(
     near(x, z, within = THERE) {
       for (const one of lands) if (one.wanted && farFrom(one.land, x, z) < within) one.finish();
     },
-    /** Every frame, after the camera has moved: `player` is the car, and `night` how dark it is, from 0 to 1. */
-    update(dt, camera, sun, { player = null, night = 0 } = {}) {
+    /** Every frame, after the camera has moved: `maps` are the sun's shadow maps, `player` is the car, and `night` how dark it is, from 0 to 1. */
+    update(dt, camera, maps, { player = null, night = 0 } = {}) {
       const eye = camera.position;
       colliders.length = 0;
+      unseen.length = 0;
       if (lands.some(one => one.awake)) {
         camera.updateMatrixWorld();
         frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -479,16 +483,15 @@ export function createFarLands(
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;
         one.ground.update(eye);
-        one.parts.scatter.update(eye, sun, camera);
+        one.parts.scatter.update(eye, maps, camera);
         one.parts.grass.update(camera);
         const wooded = WOODED[one.land.id] && one.land.outside(eye.x, eye.z) > 0;
         const within = sight => (wooded ? Math.min(sight, WOODED[one.land.id]) : sight);
         for (const { name, group, sphere, sight, rest, result } of one.parts.places) {
           const distance = Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius;
-          group.visible =
-            distance < (name.startsWith('pass') ? sight : within(sight)) &&
-            !lostInHaze(sphere) &&
-            !one.parts.hills.behind(sphere);
+          const inSight = distance < (name.startsWith('pass') ? sight : within(sight));
+          group.visible = inSight && !lostInHaze(sphere) && !one.parts.hills.behind(sphere);
+          if (inSight && !group.visible) unseen.push(group);
           if (distance < sight && result.update) {
             const owed = rest(dt, group.visible && comingIntoView(frustum, sphere, distance));
             if (owed !== null) result.update(owed, night, player);
@@ -497,6 +500,10 @@ export function createFarLands(
         }
       }
     },
+    /** What stands in the lands that are there to be drawn, whether they are in the picture or not, and may cast a shadow into `map`. */
+    casters: map => lands.flatMap(one => (one.awake ? [one.group, one.parts.scatter.casters(map)] : [])),
+    /** What there is of them within sight, but for the haze or a hill in the way. */
+    unseen,
     /** Which lands are there to be drawn, by id. */
     getState: () =>
       Object.fromEntries(lands.map(one => [one.land.id, one.awake ? 'awake' : one.slices ? 'coming' : 'asleep'])),

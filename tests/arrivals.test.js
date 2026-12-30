@@ -24,7 +24,7 @@ const alongTheWay = (length, apart) =>
  * and draws `fps` of them a second. Gives how far off each place was when it could be bumped into and when it
  * was seen, the longest frame, and the share of the frames that were late.
  */
-async function drive({ places, speed, slower, spent, fps, farLands = noLands, sender = {} }) {
+async function drive({ places, speed, slower, spent, fps, farLands = noLands, sender = {}, shown }) {
   let now = 0;
   const car = { x: 0, z: 0, speed, heading: 0 };
   const [solid, seen] = [{}, {}];
@@ -68,6 +68,7 @@ async function drive({ places, speed, slower, spent, fps, farLands = noLands, se
     },
     letGo: root => work(COST.short * costs[root.name]),
     compile: async () => {},
+    shown,
     clock: () => now,
   });
   const end = Math.min(...places.map(({ z }) => z));
@@ -135,6 +136,14 @@ test('a far land the car is heading for is built from the point ahead that is ne
   arrivals.goOn({ car: here, driving: true, began: performance.now() });
   assert.equal(built.length, 1);
   assert.ok(built[0][0] < 1150 && built[0][1] > 1150, 'the car itself is still too far off');
+});
+
+test('it is told of each place that comes into the picture, once, for the shadows of it to be drawn', async () => {
+  const places = alongTheWay(1500, 100);
+  let told = 0;
+  const { seen } = await drive({ places, speed: 20, slower: 1, spent: 4, fps: 60, shown: () => told++ });
+  assert.equal(told, Object.keys(seen).length);
+  assert.equal(told, places.length);
 });
 
 test('a place whose shaders fail to compile is shown too', async () => {

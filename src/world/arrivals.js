@@ -31,7 +31,8 @@ const SPARE = 3;
 /**
  * `sender` is what sends shapes to the graphics card, `letGo(root)` puts a place's shapes in short, a slice
  * at a time, and `compile(root)` resolves once its shaders are compiled. `awake(root)` tells whether a
- * landmark is near or in the picture, or undefined for anything else.
+ * landmark is near or in the picture, or undefined for anything else. `shown()` is called whenever a place has
+ * come into the picture.
  */
 export function createArrivals({
   later,
@@ -40,6 +41,7 @@ export function createArrivals({
   letGo,
   compile,
   awake = () => undefined,
+  shown = () => {},
   clock = () => performance.now(),
 }) {
   /**
@@ -63,6 +65,7 @@ export function createArrivals({
     if (one.shown) return;
     one.shown = true;
     one.root.visible = true;
+    shown();
     hidden.splice(hidden.indexOf(one), 1);
   }
 
