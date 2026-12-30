@@ -13,11 +13,15 @@
 //   npm run bench -- --profile            also says what the slow frames were busy with; --profiles=dir keeps the profiles
 //   npm run bench -- --uploads            also counts what is sent to the graphics chip
 //   npm run bench -- --uncapped           no frame cap: how much room there is, as frames a second
-//   npm run bench -- --json=out.json      keeps the numbers
+//   npm run bench -- --json=out.json      keeps the numbers; --frames=dir/name keeps every frame's
 //   npm run bench -- --compare=before.json    sets them beside older ones and says of each route whether it is
 //                                         better or worse; the script fails if any is worse
 //   npm run bench -- --limits=over33:0,stalls:0,late:2    fails if any route goes over these
-//   npm run bench -- --no-build           measures dist-bench as it was last built
+//   npm run bench -- --no-build           measures dist-bench as it was last built; --dist=dir another build made earlier
+//   npm run bench -- --slow=2             slows the processor so many times, on any screen
+//   npm run bench -- --busy=10            keeps so many other processes busy meanwhile, each with a core of its own if there is one
+//   npm run bench -- --adapting           lets the game draw fewer dots and fewer frames when it is short of time, as it
+//                                         does when it is played; the graphics chip isn't timed then
 //
 // For each route, in ms: "cpu" is the processor's time the game takes for a frame (the half, the 99th
 // of a hundred and the longest), which another program running at the same time adds little to, and
@@ -25,8 +29,12 @@
 // how many frames took more of the processor's time than that. "gpu" is what the graphics chip takes
 // over a frame. "late" is how many frames came more than half a frame after they were due, and
 // "stalls" how many more than 50 ms after the last, with the longest gap. A frame is due every
-// 16.7 ms. "built" is how many shaders were made on the way, "calls" and "triangles" the most the
+// 16.7 ms. "judder" is how unevenly the picture moves: how far the camera's step from one frame to
+// the next is from an even one, in hundredths of it (steps all alike, as they are at an even speed,
+// make 0, and one twice as long as those round it 100), and "leaps" how many steps were half as long
+// again as those round them, which is what is seen of a late frame. "built" is how many shaders were made on the way, "calls" and "triangles" the most the
 // view drew, and "heap" how much more memory was in use at the end than at the start, in MB.
+import { spawn } from 'node:child_process';
 import { writeFileSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import { SCREENS, chosenRoutes, drivingSource, flag, openBrowser, option, serveGame } from './drive.mjs';
@@ -44,6 +52,9 @@ const vehicle = option('vehicle', 'offroader');
 const uncapped = flag('uncapped');
 const profiling = flag('profile') || Boolean(option('profiles'));
 const uploads = flag('uploads');
+const adapting = flag('adapting');
+const slow = Number(option('slow', screen === 'phone' ? 4 : 1));
+const busy = Number(option('busy', 0));
 if (!(screen in SCREENS) || !['pedal', 'cruise'].includes(pace)) {
   console.error(`--screen is one of ${Object.keys(SCREENS).join(', ')}, and --pace is pedal or cruise.`);
   process.exit(1);
@@ -61,6 +72,8 @@ function instrument() {
     count: 0,
     drew: false,
     rows: { at: row(), script: row(), calls: row(), triangles: row(), bytes: row(), sends: row() },
+    // When the browser said each frame was, and where it was drawn from: the camera, the way it looked, and the car.
+    seen: { now: row(), x: row(), y: row(), z: row(), yaw: row(), carX: row(), carZ: row(), ratio: row() },
     gpu: [],
     /** Shaders made, and what has been sent to the graphics chip in this frame. */
     built: 0,
@@ -92,6 +105,16 @@ function instrument() {
       rows.triangles[n] = render.triangles;
       rows.bytes[n] = sent.bytes;
       rows.sends[n] = sent.sends;
+      const { camera, car } = window.__game.debug;
+      const { seen } = bench;
+      seen.now[n] = time;
+      seen.x[n] = camera.position.x;
+      seen.y[n] = camera.position.y;
+      seen.z[n] = camera.position.z;
+      seen.yaw[n] = Math.atan2(camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]);
+      seen.carX[n] = car.root.position.x;
+      seen.carZ[n] = car.root.position.z;
+      seen.ratio[n] = bench.ratio();
       const made = programs?.length ?? 0;
       bench.built += Math.max(0, made - bench.programs);
       bench.programs = made;
@@ -99,11 +122,18 @@ function instrument() {
 }
 
 /** Once the game can be played: times the graphics chip over each frame, and notes which frames drew the world. */
-function watchRenderer(uploads) {
+function watchRenderer({ uploads, adapting }) {
   const { renderer, scene } = window.__game.debug;
   const bench = window.__bench;
+  // How many dots of the picture there are to each of the page's: what it is drawn with, of what the canvas has.
+  const size = new Float32Array(4);
+  bench.ratio = () => {
+    renderer.getViewport({ copy: ({ w }) => (size[3] = w) });
+    return (renderer.getPixelRatio() * size[3]) / innerHeight;
+  };
   const gl = renderer.getContext();
-  const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  // The game times the chip itself while it adapts, and only one can.
+  const timer = adapting ? null : gl.getExtension('EXT_disjoint_timer_query_webgl2');
   const asked = [];
   const render = renderer.render;
   renderer.render = (...args) => {
@@ -194,8 +224,49 @@ const spreadOf = values => {
   return { half: part(ordered, 0.5), p95: part(ordered, 0.95), p99: part(ordered, 0.99), most: ordered.at(-1) ?? 0 };
 };
 
+/** How even the steps of `at` are from frame to frame, while they are over `least`: see "judder" above. */
+function evenness(steps, least) {
+  const AROUND = 5;
+  let [sum, count, leaps] = [0, 0, 0];
+  steps.forEach((step, i) => {
+    const near = steps.slice(Math.max(0, i - AROUND), i + AROUND + 1);
+    const even = near.reduce((total, value) => total + value, 0) / near.length;
+    // Standing nearly still, or put somewhere else, as the car is when it is stuck.
+    if (even < least || near.some(value => value > 4)) return;
+    sum += (step / even - 1) ** 2;
+    count++;
+    if (step > sorted(near)[near.length >> 1] * 1.5) leaps++;
+  });
+  return { judder: count ? Math.sqrt(sum / count) * 100 : 0, leaps };
+}
+
+/** How evenly the picture moved over a drive. */
+function moved({ now, x, y, z, yaw, carX, carZ, ratio }) {
+  const each = of => now.slice(1).map((_, i) => of(i + 1, i));
+  const camera = evenness(
+    each((b, a) => Math.hypot(x[b] - x[a], y[b] - y[a], z[b] - z[a])),
+    0.02,
+  );
+  const car = evenness(
+    each((b, a) => Math.hypot(carX[b] - carX[a], carZ[b] - carZ[a])),
+    0.02,
+  );
+  // How much the camera's turning changes from one frame to the next, in thousandths of a radian.
+  const turns = each((b, a) => Math.atan2(Math.sin(yaw[b] - yaw[a]), Math.cos(yaw[b] - yaw[a])) * 1000);
+  const jerks = turns.slice(1).map((turn, i) => turn - turns[i]);
+  const settled = jerks.filter(jerk => Math.abs(jerk) < 60);
+  return {
+    judder: camera.judder,
+    leaps: camera.leaps,
+    car: car.judder,
+    turn: Math.sqrt(settled.reduce((total, jerk) => total + jerk * jerk, 0) / Math.max(1, settled.length)),
+    ratio: ratio.at(-1),
+    least: ratio.reduce((least, value) => Math.min(least, value), Infinity),
+  };
+}
+
 /** The numbers of one drive from its rows. */
-function summed({ rows, gpu, way, built, longTasks }) {
+function summed({ rows, seen, gpu, way, built, longTasks }) {
   const gaps = rows.at.slice(1).map((at, i) => at - rows.at[i]);
   const took = (rows.at.at(-1) - rows.at[0]) / 1000;
   const over = least => rows.cpu.filter(ms => ms > least).length;
@@ -216,6 +287,7 @@ function summed({ rows, gpu, way, built, longTasks }) {
     // The time lost to frames that came late, as a share of the drive.
     lost: sum(gaps.map(gap => Math.max(0, gap - DUE * 1.5))) / (took * 1000),
     longTasks,
+    moved: moved(seen),
     built,
     calls: spreadOf(rows.calls),
     triangles: spreadOf(rows.triangles),
@@ -337,11 +409,11 @@ async function driven(browser, url, name) {
     await page.addInitScript(instrument);
     await page.addInitScript(drivingSource);
     const cdp = await context.newCDPSession(page);
-    if (screen === 'phone') await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-    await page.goto(url + (uncapped ? '?uncapped' : '?steady'));
+    if (slow > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
+    await page.goto(url + (uncapped ? '?uncapped' : adapting ? '' : '?steady'));
     await page.waitForFunction(() => !document.getElementById('play').disabled, null, { timeout: 180000 });
     const ready = await page.evaluate(() => performance.now());
-    await page.evaluate(watchRenderer, uploads);
+    await page.evaluate(watchRenderer, { uploads, adapting });
     let heap = await heapOf(cdp);
     await page.getByRole('button', { name: 'Play' }).click();
     await page.evaluate(setOff, { name, most: pace === 'cruise' ? 12 : 60, vehicle });
@@ -373,16 +445,17 @@ async function driven(browser, url, name) {
       const bench = window.__bench;
       bench.on = false;
       const { gpu, way, built, longTasks } = bench;
-      const rows = Object.fromEntries(
-        Object.entries(bench.rows).map(([key, row]) => [key, Array.from(row.subarray(0, bench.count))]),
-      );
-      return { rows, gpu, way, built, longTasks };
+      const cut = rows =>
+        Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, Array.from(row.subarray(0, bench.count))]));
+      return { rows: cut(bench.rows), seen: cut(bench.seen), gpu, way, built, longTasks };
     });
     // Without Chrome's account of it, by the clock.
     drive.rows.cpu = (await listening.stop(drive.rows.at)) ?? drive.rows.script;
     const result = summed(drive);
     result.ready = ready / 1000;
     result.load = os.loadavg()[0];
+    if (option('frames'))
+      writeFileSync(`${option('frames')}-${name}.json`, JSON.stringify({ ...drive.rows, ...drive.seen }));
     if (profiling) {
       const { profile } = await cdp.send('Profiler.stop');
       // The page's clock against the profile's: where the profile first finds the page spinning.
@@ -407,7 +480,7 @@ async function driven(browser, url, name) {
 }
 
 const ms = value => value.toFixed(1).padStart(6);
-const HEADING = `route       frames  fps | cpu: half    p99   most  >12  >33 | wall: p99   most | gpu: half    p95 | late stalls longest | built calls triangles${uploads ? ' |  sent MB/100 m  most' : ''} | heap | metres      load`;
+const HEADING = `route       frames  fps | cpu: half    p99   most  >12  >33 | wall: p99   most | gpu: half    p95 | late stalls longest | judder leaps | dots | built calls triangles${uploads ? ' |  sent MB/100 m  most' : ''} | heap | metres      load`;
 function line(name, result) {
   const { cpu, script, gpu, sent } = result;
   return [
@@ -430,6 +503,11 @@ function line(name, result) {
     String(result.late).padStart(4),
     String(result.stalls).padStart(6),
     `${result.gap.toFixed(0)} ms`.padStart(7),
+    '|',
+    result.moved.judder.toFixed(1).padStart(6),
+    String(result.moved.leaps).padStart(5),
+    '|',
+    result.moved.ratio.toFixed(2),
     '|',
     String(result.built).padStart(5),
     String(result.calls.most).padStart(5),
@@ -454,6 +532,7 @@ const HELD = [
   { name: 'cpu most', of: r => r.cpu.most, more: 8, share: 0.35 },
   { name: 'over 12 ms', of: r => r.over12, more: 4, share: 0.25, whole: true },
   { name: 'over 33 ms', of: r => r.over33, more: 0, share: 0.25, whole: true },
+  { name: 'judder', of: r => r.moved?.judder, more: 3, share: 0.3 },
   { name: 'gpu half', of: r => r.gpu.half, more: 1, share: 0.25 },
   { name: 'calls', of: r => r.calls.half, more: 4, share: 0.05, whole: true },
   { name: 'triangles', of: r => r.triangles.half, more: 20000, share: 0.05, whole: true },
@@ -497,6 +576,9 @@ const results = {
   pace,
   vehicle,
   uncapped,
+  adapting,
+  slow,
+  busy,
   load: os.loadavg()[0],
   when: new Date().toISOString(),
   routes: {},
@@ -505,8 +587,16 @@ const results = {
 let failed = false;
 let game = null;
 let browser = null;
+/** Others that want the processor all the time. Each stops by itself in the end, should this script be stopped first. */
+const others = Array.from({ length: busy }, () =>
+  spawn(process.execPath, [
+    '-e',
+    `const end = Date.now() + ${(seconds + 25) * runs * chosen.length * 1000}; while (Date.now() < end);`,
+  ]),
+);
 try {
-  game = await serveGame({ building: !flag('no-build') });
+  const dist = option('dist');
+  game = await serveGame({ building: !flag('no-build') && !dist, ...(dist ? { outDir: dist } : {}) });
   browser = await openBrowser([
     ...(uncapped ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
     // To be told how long the graphics chip takes.
@@ -556,6 +646,8 @@ try {
           spread('>12', r => r.over12, 0),
           spread('late', r => r.late, 0),
           spread('stalls', r => r.stalls, 0),
+          spread('judder', r => r.moved.judder),
+          spread('leaps', r => r.moved.leaps, 0),
         ].join(', ')}`,
       );
     }
@@ -565,7 +657,9 @@ try {
   if (option('compare')) {
     const before = JSON.parse(readFileSync(option('compare'), 'utf8'));
     console.log(`\nAgainst ${option('compare')} (${before.runs ?? 1} drives a route, load ${before.load.toFixed(0)}):`);
-    const differs = ['screen', 'pace', 'vehicle', 'seconds', 'uncapped'].filter(key => before[key] !== results[key]);
+    const differs = ['screen', 'pace', 'vehicle', 'seconds', 'uncapped', 'adapting', 'slow', 'busy'].filter(
+      key => before[key] !== results[key],
+    );
     if (differs.length) console.log(`  not measured the same way: another ${differs.join(', ')}`);
     failed = against(before, results) > 0;
   }
@@ -580,6 +674,7 @@ try {
     }
   }
 } finally {
+  for (const other of others) other.kill();
   await browser?.close();
   await game?.close();
 }
