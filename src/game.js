@@ -83,7 +83,7 @@ import { buildSceneryInSlices, trailPostSpots } from './world/scenery.js';
 import { createSecrets } from './world/secrets.js';
 import './world/shading.js';
 import { castIntoView, giveDepthShadows } from './world/shadows.js';
-import { FAR, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
+import { FAR, SIGHT, hideLostInHaze, lookThroughHaze, showAgain } from './world/sight.js';
 import { setTones } from './world/tones.js';
 import { createSurfaces } from './world/surfaces.js';
 import { setGrassShare } from './world/grass.js';
@@ -95,6 +95,7 @@ import { createWake } from './world/wake.js';
 import { createWildlife } from './world/wildlife.js';
 import { createFarLands } from './world/farbuild.js';
 import { createLater } from './world/later.js';
+import { createSender } from './world/sending.js';
 import { createStops } from './world/stops.js';
 import { createTrailers } from './world/trailers.js';
 import { createCargoWorld } from './world/cargo.js';
@@ -190,8 +191,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   // --- World ------------------------------------------------------------------------
 
+  const sender = createSender(renderer);
   // The places far from the start, which are built once the game is under way (see world/later.js).
-  const later = createLater((root, added) => builtLater(root, added));
+  const later = createLater((root, added, away) => builtLater(root, added, away));
   const scenery = await buildSceneryInSlices(scene, stage, later);
   await stage('scenery');
   const obstacles = [...scenery.obstacles];
@@ -200,9 +202,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The lands out past the mountains, each built only as the car comes near it (see world/farbuild.js).
   const farLands = createFarLands(scene, {
     built: (root, added, land) => {
-      builtLater(root, added, true);
+      builtLater(root, added);
       land.anchors?.forEach(winch.addAnchor);
     },
+    sending: sender.sending,
     occluders: landmarks.occluders,
     roofs: landmarks.roofs,
     shelters: landmarks.shelters,
@@ -547,37 +550,89 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   /** How many frames have gone by without building, while driving on a device slow to draw them (see buildLater). */
   let unbuilt = 0;
+  /** How far ahead, in seconds, the car is taken to go on as it is going, for what is built first. */
+  const LOOKING_AHEAD = 5;
+  /** What was built is only made in the middle of a frame, at once, if the camera would be in it a moment later: this near, in metres. */
+  const AT_ONCE = 120;
+  /** And if the camera has gone further than this since the last frame, it was put somewhere else. */
+  const PUT = 60;
+  const lookedFrom = new THREE.Vector3(Infinity, 0, 0);
 
   /**
    * Builds the places far from the start that are still waiting, in the time left once a frame that
-   * began at `began` is drawn, the nearest to the car first: a few milliseconds a frame while
-   * driving, more when frames come half as often, as on the title, and nothing for the first
-   * moments of driving. So building them never holds up a frame for long, in any browser. On a
-   * device that takes more than 10 ms just to draw a frame, a slice is built while driving only
-   * every fourth frame, so that its frames keep coming, though the places take longer to be built.
+   * began at `began` is drawn, whichever is wanted soonest where the car is going first: a few
+   * milliseconds a frame while driving, more when frames come half as often, as on the title, and
+   * nothing for the first moments of driving. So building them never holds up a frame for long, in
+   * any browser. On a device that takes more than 10 ms just to work out a frame, a slice is built
+   * while driving only every fourth frame, so that its frames keep coming, though the places take
+   * longer to be built. One that should be there already is given more of every frame, and is there
+   * a little later than it should, rather than all in one frame that everybody sees.
    */
   function buildLater(began) {
-    if (packing.length) return pack();
+    if (stowed.length) sendFor(camera.position.x, camera.position.z);
+    const spent = performance.now() - began;
+    if (packing.length) return pack(hurried ? 30 : mode === 'driving' ? clamp(10 - spent, 1, 3) : 6);
     if (performance.now() < playedAt + SETTLING) return;
     if (!later.count() && !farLands.waiting(state.x, state.z)) return;
-    const spent = performance.now() - began;
-    if (mode === 'driving' && spent > 10 && ++unbuilt < 4) return;
+    const ahead = mode === 'driving' ? state.speed * LOOKING_AHEAD : 0;
+    const [x, z] = [state.x - Math.sin(state.heading) * ahead, state.z - Math.cos(state.heading) * ahead];
+    const rooms = [
+      Math.min(later.room(state.x, state.z), later.room(x, z)),
+      Math.min(farLands.room(state.x, state.z), farLands.room(x, z)),
+    ];
+    const due = Math.min(...rooms) < 0;
+    if (mode === 'driving' && spent > 10 && ++unbuilt < (due ? 2 : 4)) return;
     unbuilt = 0;
-    const budget = mode === 'driving' ? clamp(12 - spent, 2, 6) : clamp(26 - spent, 4, 16);
-    if (later.count()) later.step(state.x, state.z, budget);
-    else farLands.step(state.x, state.z, budget);
+    const driven = due ? clamp(12 - spent, 4, 8) : clamp(10 - spent, 2, 5);
+    const budget = mode === 'driving' ? driven : clamp(26 - spent, 4, 16);
+    if (rooms[1] < rooms[0] || !later.count()) farLands.step(state.x, state.z, budget);
+    else later.step(x, z, budget);
   }
 
-  /** The places built after the start whose shapes are still to be put in short (see lettingGoOfShades), first come first. */
+  /** Called every frame once the camera is where it will be: builds at once whatever it can't be without. */
+  function buildAround({ x, z }) {
+    // Put somewhere else, by the map or the menu, it sees all that is near there from the first frame on.
+    const within = Math.hypot(x - lookedFrom.x, z - lookedFrom.z) > PUT ? undefined : AT_ONCE;
+    lookedFrom.set(x, 0, z);
+    if (later.count()) later.near(x, z, within);
+    farLands.near(x, z, within);
+  }
+
+  /**
+   * What is still to be done to the places built after the start, a slice at a time, first come first:
+   * their shapes put in short (see lettingGoOfShades), and sent to the graphics card (see sending.js).
+   */
   const packing = [];
-  /** Puts some of them in short: a few milliseconds' worth, and one shape at least. */
-  function pack() {
+  /** Does `budget` milliseconds' worth of it, and one slice at least. */
+  function pack(budget) {
     const from = performance.now();
-    while (packing.length && performance.now() - from < 4) {
+    while (packing.length && performance.now() - from < budget) {
       const { slices, done } = packing[0];
       if (!slices.next().done) continue;
       packing.shift();
       done();
+    }
+  }
+  /** Resolves once `slices` have been gone through. */
+  const packed = slices => new Promise(done => packing.push({ slices, done }));
+
+  /** Whether what is built is wanted at once, and nobody is looking meanwhile (see warmed). */
+  let hurried = false;
+  /** The places that are built but have not been near nor in the picture yet: { root, away, send }. */
+  const stowed = [];
+  /** How near the camera comes to a place, in metres, before what it is drawn with is sent to the graphics card, whichever way it looks. */
+  const SENT = 700;
+  /**
+   * Sends for the stowed places that the camera at (x, z) is near, or that would be in the picture now:
+   * the whole world would fill a good part of a tablet's memory, and most of it is never driven to.
+   */
+  function sendFor(x, z) {
+    for (let i = stowed.length - 1; i >= 0; i--) {
+      const { root, away, send } = stowed[i];
+      const place = landmarks.places[root.name];
+      if (away(x, z) > (hurried ? SIGHT : SENT) && !(place ? place.awake : away(x, z) < SIGHT)) continue;
+      stowed.splice(i, 1);
+      send();
     }
   }
 
@@ -585,31 +640,38 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const warming = new Set();
   /** Resolves once they are all there to be drawn, or after two seconds at most, should the browser never say. */
   const warmed = () => {
-    while (packing.length) pack();
-    return Promise.race([Promise.all(warming), new Promise(resolve => setTimeout(resolve, 2000))]);
+    hurried = true;
+    sendFor(state.x, state.z);
+    pack(Infinity);
+    return Promise.race([Promise.all(warming), new Promise(resolve => setTimeout(resolve, 2000))]).then(() => {
+      hurried = false;
+    });
   };
-
   /**
    * Puts a place built after the start into the game: what the car bumps into goes into the index
    * of obstacles, and a landmark is kept out of the picture until its shaders are compiled, side by
-   * side where the browser allows, so that drawing it for the first time never holds up a frame
-   * while they compile. The scenery's are the valley's. What is let go of when the car is far off and
-   * sent to the graphics card again when it comes back, as a far land is, `returns`.
+   * side where the browser allows, and all it is drawn with is on the graphics card, so that
+   * drawing it for the first time never holds up a frame. `away(x, z)` is how far (x, z) is from it. A far
+   * land gives none: it is let go of when the car is far off and sent again when it comes back, and sees
+   * to that itself (see farbuild.js).
    */
-  function builtLater(root, added, returns = false) {
+  function builtLater(root, added, away = null) {
     if (added.length) world.obstacles.add(added);
     if (added.length) chase.addObstacles(added);
     if (!root) return;
     root.visible = false;
-    const packed = returns
-      ? Promise.resolve()
-      : new Promise(done => packing.push({ slices: lettingGoOfShades(root), done }));
-    const compiled = packed
+    const show = () => {
+      root.visible = true;
+    };
+    const compiled = (away ? packed(lettingGoOfShades(root)) : Promise.resolve())
       .then(() => renderer.compileAsync(root, camera, scene))
+      .then(() => packed(sender.meeting(root)))
       .catch(() => {})
       .then(() => {
-        root.visible = true;
         warming.delete(compiled);
+        // Nobody sees how long the first frame takes behind the paper (see travelTo).
+        if (!away || (hurried && away(state.x, state.z) < SIGHT)) return show();
+        return stowed.push({ root, away, send: () => packed(sender.sending(root)).then(show, show) });
       });
     warming.add(compiled);
   }
@@ -669,8 +731,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (pausedFrom === 'camping') leaveCamp();
     mode = 'driving';
     const arrival = arrivalAt(place);
-    // Whatever far from the start is still to be built is built first, so it is all there on arrival.
-    later.all(arrival.x, arrival.z);
+    // Whatever near there is still to be built is built first, so it is all there on arrival.
+    later.near(arrival.x, arrival.z);
     farLands.near(arrival.x, arrival.z);
     moveCar(arrival);
     friends.moved();
@@ -1722,9 +1784,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (mode === 'title') updateIntroShot(clock);
     chase.update(dt, carView(), cameraOptions());
     watchForRest(dt);
-    // A place far from the start that the camera has come near is built at once, if it is still waiting.
-    if (later.count()) later.near(camera.position.x, camera.position.z);
-    farLands.near(camera.position.x, camera.position.z);
+    buildAround(camera.position);
     minimap.update(now);
     // After the camera has moved, so the scenery around it is filled in for where it is now, and
     // the landmarks out of its view are left out of the frame, as is what the haze hides.
