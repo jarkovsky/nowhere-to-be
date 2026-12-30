@@ -595,8 +595,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
    * Puts a place built after the start into the game: what the car bumps into goes into the index
    * of obstacles, and a landmark is kept out of the picture until its shaders are compiled, side by
    * side where the browser allows, so that drawing it for the first time never holds up a frame
-   * while they compile. The scenery's are the valley's. What is let go of when the car is far off and
-   * sent to the graphics card again when it comes back, as a far land is, `returns`.
+   * while they compile. What is let go of when the car is far off and sent to the graphics card again
+   * when it comes back, as a far land is, `returns`.
    */
   function builtLater(root, added, returns = false) {
     if (added.length) world.obstacles.add(added);
