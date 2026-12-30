@@ -532,6 +532,7 @@ function* roots(craft, { random, y0, top, z }) {
     const last = points.at(-1);
     points.push([last[0], last[1] - 0.8, last[2] - 0.25]);
     lay(points, thick, thick * 0.55);
+    yield 'ruins';
     for (const split of splits.slice(1)) if (random() < 0.7) lay(split, thick * 0.42, 0.07, 5);
   }
 }

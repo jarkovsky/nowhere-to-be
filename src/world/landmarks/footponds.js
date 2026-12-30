@@ -216,6 +216,7 @@ function* hut(parts, house, width, depth, low) {
   );
   parts.add(lappedBoards(width, 0, eave, { ...boards, ridge, seed: 22 }), null, on.back(0, 0));
   parts.add(lappedBoards(depth, 0, eave, { ...boards, seed: 23 }), null, on.right(0, 0));
+  yield 'shore';
   parts.add(
     lappedBoards(depth, 0, eave, { ...boards, seed: 24, gaps: [[-0.45, 0.45, 0.9, 1.7]] }),
     null,
@@ -540,6 +541,7 @@ export function* footPondsSlices(group, obstacles) {
         const [x, z] = between(t);
         return [x, gy + 2.24, z];
       };
+      yield 'oaks';
       parts.add(
         sweep([bar(-0.08), bar(0.5), bar(1.08)], {
           radius: 0.055,
@@ -598,6 +600,7 @@ export function* footPondsSlices(group, obstacles) {
     if (best) {
       const w = world(best.a, best.c);
       const yaw = Math.atan2(...FOOTHILLS.along(Math.cos(best.angle), Math.sin(best.angle))) + 1.4;
+      yield 'hut';
       punt(
         parts,
         new THREE.Matrix4().compose(
@@ -606,6 +609,7 @@ export function* footPondsSlices(group, obstacles) {
           new THREE.Vector3(1, 1, 1),
         ),
       );
+      yield 'hut';
       obstacles.push({ x: w.x, z: w.z, radius: 1.3 });
       jetty(parts, obstacles, p, best);
     }

@@ -190,6 +190,7 @@ function* canalWalls(body, coping, obstacles, from, to) {
       else run.b = b;
       if (Math.hypot(run.b.x - run.a.x, run.b.z - run.a.z) > 8) {
         flush();
+        yield 'forestcanal';
         run = { a: b, b };
       }
     }
@@ -513,7 +514,7 @@ export function* forestCanalSlices(group, obstacles) {
   gatehouse(parts, group, obstacles);
   yield 'forestcanal';
   for (const s of [150, 470]) sluice(parts, s);
-  group.add(parts.mesh(), body.mesh(), coping.mesh());
+  for (const built of [parts, body, coping]) group.add(yield* built.meshSlices());
   yield 'forestcanal';
   const pole = raftsman(group, obstacles);
 

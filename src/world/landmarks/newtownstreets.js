@@ -11,7 +11,7 @@ import { BEACH, NEWTOWN, ROAD_HALF_WIDTH } from '../layout.js';
 import { lampHearths } from '../hearths.js';
 import { youngCrownGeometry } from '../trees.js';
 import { PartsBuilder } from '../build.js';
-import { ASPHALT, NEWTOWN_ROAD_SPLIT, newtownRoadGeometry, ribbonGeometry, ribbonMesh, unverged } from '../scenery.js';
+import { ASPHALT, NEWTOWN_ROAD_SPLIT, newtownRoadSlices, ribbonMesh, ribbonSlices, unverged } from '../scenery.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
 import { Faces, toned } from './house.js';
 import { addSeat } from './newtownwalls.js';
@@ -223,21 +223,21 @@ export function* newtownStreetSlices(group, obstacles) {
   const others = path => all.filter(other => other.path !== path).map(other => other.path);
   const { circus } = NEWTOWN;
   const nearCircus = (x, z, r) => Math.hypot(x - circus.x, z - circus.z) < r;
-  const geometries = [newtownRoadGeometry(s => s < NEWTOWN_ROAD_SPLIT)];
+  const geometries = [yield* newtownRoadSlices(s => s < NEWTOWN_ROAD_SPLIT)];
   const walks = [];
   /** A strip along `path`, from `a` to `b` metres out to its right (negative to its left), but where `cut` its middle. */
-  const strip = (path, a, b, color, lift, cut) => {
+  const strip = function* (path, a, b, color, lift, cut) {
     const offset = (a + b) / 2;
     const skip = s => {
       const p = path.offset(s, offset);
       return cut(p.x, p.z);
     };
-    return ribbonGeometry(path, Math.abs(b - a) / 2, color, { lift, offset, skip, across: 1 });
+    return yield* ribbonSlices(path, Math.abs(b - a) / 2, color, { lift, offset, skip, across: 1 });
   };
   for (const { path, paved, meets, lift, ring, road } of all) {
     if (!road) {
       const across = ring ? 8 : 6;
-      geometries.push(ribbonGeometry(path, ROAD_HALF_WIDTH, paved ? ASPHALT : GRAVEL, { lift, across, meets }));
+      geometries.push(yield* ribbonSlices(path, ROAD_HALF_WIDTH, paved ? ASPHALT : GRAVEL, { lift, across, meets }));
     }
     const crossing = others(path);
     const inTown = (x, z) => NEWTOWN.outside(x, z) < -1;
@@ -250,14 +250,16 @@ export function* newtownStreetSlices(group, obstacles) {
         BEACH.road.isNear(x, z, ROAD_HALF_WIDTH - 0.3) ||
         (!(ring && side > 0) && crossing.some(other => other.isNear(x, z, ROAD_HALF_WIDTH + 0.05))) ||
         (!ring && nearCircus(x, z, circus.radius + ROAD_HALF_WIDTH + 0.1));
-      geometries.push(strip(path, side * 4.4, side * 4.62, KERB, lift + 0.022, kerbCut));
+      geometries.push(yield* strip(path, side * 4.4, side * 4.62, KERB, lift + 0.022, kerbCut));
       if (!paved || (ring && side > 0)) continue;
       // The pavements, along the asphalt streets only, stopping at the streets they cross.
       const walkCut = (x, z) =>
         !inTown(x, z) ||
         crossing.some(other => other.isNear(x, z, ROAD_HALF_WIDTH + 0.3)) ||
         (!ring && nearCircus(x, z, circus.radius + ROAD_HALF_WIDTH + 0.4));
-      geometries.push(strip(path, side * 4.62, side * NEWTOWN.PAVEMENT, PAVING, lift + 0.012 + side * 0.002, walkCut));
+      geometries.push(
+        yield* strip(path, side * 4.62, side * NEWTOWN.PAVEMENT, PAVING, lift + 0.012 + side * 0.002, walkCut),
+      );
       // The joints stop where the pavement of another street runs into this one, which lies a little higher or lower.
       const corner = (x, z) => walkCut(x, z) || crossing.some(other => other.isNear(x, z, NEWTOWN.PAVEMENT + 0.3));
       walks.push({ path, side, lift: lift + 0.0175 + side * 0.002, cut: corner });

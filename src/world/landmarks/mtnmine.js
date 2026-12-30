@@ -282,6 +282,7 @@ function* lightingUp(geometry, amount = 0.25, light = null) {
   const color = geometry.attributes.color;
   const corner = [0, 0, 0];
   yield 'geometry';
+  yield 'geometry';
   for (let i = 0; i < position.count; i += 3) {
     const [ax, ay, az] = [position.getX(i), position.getY(i), position.getZ(i)];
     const [ux, uy, uz] = [position.getX(i + 1) - ax, position.getY(i + 1) - ay, position.getZ(i + 1) - az];
@@ -1266,6 +1267,7 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
   yield* buildRig(parts, glow, rock);
   yield 'fittings';
   buildRestCorner(parts, glow);
+  yield 'fittings';
   buildChute(parts, rock);
   yield 'fittings';
   yield* buildCrystals(crystals, rock);

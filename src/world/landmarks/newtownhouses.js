@@ -504,6 +504,7 @@ function* house(plot, parts, random, chimneys, people) {
     return next && LAWNS.has(next.kind) ? next : null;
   };
   const tint = FENCES[plot.id % FENCES.length];
+  yield 'houses';
   boardFence(faces, [-half + 0.06, -0.55], [-half + 0.06, -depth + 0.13], tint);
   yield 'houses';
   if (!beyond(half + 1, -5)) boardFence(faces, [half - 0.06, -0.55], [half - 0.06, -depth + 0.13], tint);
@@ -665,6 +666,7 @@ function* terrace(plot, parts, random, chimneys) {
     if (k === 0) openings.left = [pane(0, 3.85, 1.4, 1.4)];
     if (k === count - 1) openings.right = [pane(0, 3.85, 1.4, 1.4)];
     addPlinth(faces, { ...walls, high: 0.17, out: 0.02 + (k % 2) * 0.025 });
+    yield 'houses';
     addWalls(faces, { ...walls, base: 0.02, top, color: colors[k], lid: DECK, openings });
     addParapet(faces, { ...walls, y: top, high: 0.3, color: colors[k] });
     addBoarding(faces, 'front', walls, [door - 1.15, 2.72, door + 1.15, top - 0.02], k % 2 ? LARCH : '#8b9097');
@@ -1046,7 +1048,7 @@ export function* newtownHouseSlices(group, obstacles) {
   });
   yield 'playground';
   parts.parts.push(...parts.fine.parts);
-  group.add(parts.mesh());
+  group.add(yield* parts.meshSlices());
   yield 'playground';
   const cars = parts.cars.object();
   yield 'playground';
@@ -1058,7 +1060,7 @@ export function* newtownHouseSlices(group, obstacles) {
   const bounce = new PartsBuilder();
   yield 'playground';
   for (const b of people.bouncers) place(bounce, child, { x: b.x, y: b.y, z: b.z, ry: b.phase });
-  const bouncing = bounce.isEmpty ? null : bounce.mesh();
+  const bouncing = bounce.isEmpty ? null : yield* bounce.meshSlices();
   if (bouncing) group.add(bouncing);
   const man = walker(resident({ jacket: '#3f6688', trousers: '#4a4f55', hair: '#9a9a96' }).geometry(), round, 0.9);
   yield 'playground';

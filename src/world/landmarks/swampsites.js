@@ -1620,6 +1620,7 @@ export function* boatTreeSlices(group, obstacles) {
       new THREE.Vector3(1, 1, 1),
     ),
   );
+  yield 'tree';
   const mesh = t.mesh();
   mesh.position.set(x, terrainHeight(x, z), z);
   mesh.rotation.y = -0.5;

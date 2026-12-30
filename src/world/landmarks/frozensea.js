@@ -9,7 +9,7 @@ import { FROZENSEA, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PartsBuilder, bevelledBox, flatMaterial, triangleGeometry } from '../build.js';
-import { gravelRoadSlices, ribbonMesh, trackGeometries } from '../scenery.js';
+import { gravelRoadSlices, ribbonMesh, trackSlices } from '../scenery.js';
 import { snowOver } from '../snow.js';
 import { ferryQuay } from './fjord.js';
 import { createGlowMaterial, createSmokes, glowParts } from './footkit.js';
@@ -433,11 +433,9 @@ function icePoles(parts, obstacles) {
 export function* iceShoreSlices(group, obstacles) {
   const random = createRandom(7440);
   const { north, quay } = FROZENSEA;
-  group.add(
-    ribbonMesh(
-      mergeGeometries(['ice-quay', 'ice-loop', 'ice-lookout', 'ice-way'].flatMap(id => trackGeometries(own(id)))),
-    ),
-  );
+  const tracks = [];
+  for (const id of ['ice-quay', 'ice-loop', 'ice-lookout', 'ice-way']) tracks.push(...(yield* trackSlices(own(id))));
+  group.add(ribbonMesh(mergeGeometries(tracks)));
   yield 'tracks';
   const [parts, glow] = [new PartsBuilder({ bevel: 0.05 }), glowParts()];
   const { x0, x1, z0, z1 } = north.flat;

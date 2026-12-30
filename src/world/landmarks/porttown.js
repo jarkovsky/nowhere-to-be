@@ -334,7 +334,8 @@ export function* portTownSlices(group, obstacles) {
     }
   }
   yield 'ropes';
-  group.add(parts.mesh({ castShadow: false }), shadowOnly(casts.geometry()));
+  group.add(yield* parts.meshSlices({ castShadow: false }));
+  group.add(shadowOnly(yield* casts.geometrySlices()));
   yield 'ropes';
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));

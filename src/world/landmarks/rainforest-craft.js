@@ -524,8 +524,10 @@ export class Craft {
     const { position, normal, color, index } = { ...geometry.attributes, index: geometry.index };
     for (let k = 0; k < (index ?? position).count; k++) {
       const i = index ? index.getX(k) : k;
-      this.position.push(...a.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray());
-      this.normal.push(...a.fromBufferAttribute(normal, i).transformDirection(matrix).toArray());
+      a.fromBufferAttribute(position, i).applyMatrix4(matrix);
+      this.position.push(a.x, a.y, a.z);
+      a.fromBufferAttribute(normal, i).transformDirection(matrix);
+      this.normal.push(a.x, a.y, a.z);
       this.color.push(color.getX(i), color.getY(i), color.getZ(i));
     }
     return this;

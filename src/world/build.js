@@ -359,6 +359,48 @@ function facesOf(geometry) {
   return faces;
 }
 
+/** As mergeGeometries does, a slice at a time, for parts that are plain triangles with the same attributes; any others it is left to. */
+function* mergingParts(parts) {
+  const names = Object.keys(parts[0]?.attributes ?? {});
+  const plain = parts.every(
+    ({ index, attributes, morphAttributes }) =>
+      !index &&
+      Object.keys(attributes).length === names.length &&
+      Object.keys(morphAttributes).length === 0 &&
+      names.every(name => {
+        const [own, first] = [attributes[name], parts[0].attributes[name]];
+        return (
+          own?.isBufferAttribute &&
+          own.array.constructor === first.array.constructor &&
+          own.itemSize === first.itemSize &&
+          own.normalized === first.normalized &&
+          own.gpuType === first.gpuType
+        );
+      }),
+  );
+  if (!plain || !names.length) return mergeGeometries(parts);
+  const merged = new THREE.BufferGeometry();
+  for (const name of names) {
+    const { array: first, itemSize, normalized, gpuType } = parts[0].attributes[name];
+    const array = new first.constructor(parts.reduce((sum, part) => sum + part.attributes[name].array.length, 0));
+    let from = 0;
+    let rested = 0;
+    for (const part of parts) {
+      const own = part.attributes[name].array;
+      array.set(own, from);
+      from += own.length;
+      // Many small parts take as long as a few big ones.
+      if ((rested += own.length + 300) < 300000) continue;
+      rested = 0;
+      yield 'merging';
+      yield 'merging';
+    }
+    merged.setAttribute(name, Object.assign(new THREE.BufferAttribute(array, itemSize, normalized), { gpuType }));
+    yield 'merging';
+  }
+  return merged;
+}
+
 /** Collects coloured geometry pieces and merges them into one mesh. */
 export class PartsBuilder {
   /** With `bevel`, its boxes have their edges and corners cut off that far, or a third of their thinnest side. */
@@ -509,6 +551,11 @@ export class PartsBuilder {
   }
 
   geometry() {
+    return runToEnd(this.geometrySlices());
+  }
+
+  /** The same, a slice at a time (see core/slices.js), for a whole street or a town. */
+  *geometrySlices() {
     // Where some parts have panes that light up, the rest are given none, so that all can be merged.
     if (this.parts.some(part => part.attributes.glow)) {
       for (const part of this.parts) {
@@ -518,9 +565,13 @@ export class PartsBuilder {
     }
     // Parts put straight in among a model's, not through add, have their faces' normals too.
     if (this.smooth) for (const part of this.parts) if (!part.attributes.normal) facet(part);
-    const merged = mergeGeometries(this.parts);
+    yield 'parts';
+    const merged = yield* mergingParts(this.parts);
+    yield 'parts';
     merged.computeBoundingSphere();
     if (this.smooth) {
+      yield 'parts';
+      yield 'parts';
       // The shade baked into each corner's colour, 1 for the parts built in code: for whatever
       // repaints the whole by its colours (see baseColorAt), and for the checks of its faces.
       const shade = new Float32Array(merged.attributes.position.count).fill(1);
@@ -540,8 +591,13 @@ export class PartsBuilder {
    * must then be one that lights by normals (`flatShading: !parts.smooth`): a flat-shaded one
    * would draw the model in facets.
    */
-  mesh({ material, castShadow = true, receiveShadow = true } = {}) {
-    const geometry = this.geometry();
+  mesh(options) {
+    return runToEnd(this.meshSlices(options));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *meshSlices({ material, castShadow = true, receiveShadow = true } = {}) {
+    const geometry = yield* this.geometrySlices();
     const [flat, smooth] = geometry.attributes.glow
       ? [windowMaterial, smoothWindowMaterial]
       : [vertexColorMaterial, smoothColorMaterial];

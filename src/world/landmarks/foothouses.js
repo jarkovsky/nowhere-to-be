@@ -768,7 +768,7 @@ export function* footHousesSlices(group, obstacles) {
   yield 'church';
   yield* plantTrees(group, [...trees, { x: lime.x, y: lime.y, z: lime.z, height: 8.5, leaves: '#d2ae3a' }]);
   yield 'pub';
-  group.add(parts.mesh());
+  group.add(yield* parts.meshSlices());
   const smoke = createSmokes(group, smokes);
   return {
     update(time) {

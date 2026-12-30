@@ -5,6 +5,7 @@
 // leaves painted in the colour they have, so that its image in the water can be drawn from the same shape.
 import * as THREE from 'three';
 import { createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { addCrown } from '../trees.js';
 import { Growth, lobesOf, mix, paint, ringOf, times } from './rainforest-plants.js';
 
@@ -38,8 +39,16 @@ class OldTree extends Growth {
 
   /** A crown over `lobes`, all lit as one about `middle`. */
   leafy(lobes, middle, look) {
+    return runToEnd(this.leafySlices(lobes, middle, look));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *leafySlices(lobes, middle, look) {
     addCrown(this, this.random, lobes, middle, { lumpy: 0.14, deep: look.deep ?? 0.6 });
-    return this.sheets(() => this.leaves(this.random, lobes, middle, look));
+    const from = this.count;
+    yield* this.leavesSlices(this.random, lobes, middle, look);
+    this.thin.push([from, this.count]);
+    return this;
   }
 
   /**
@@ -170,7 +179,13 @@ class OldTree extends Growth {
 
   /** The finished shape, its leaves in `tint`: every corner with its own place, normal and colour, and what is thin given a back. */
   painted(tint) {
-    const { position, normal, color, tinted } = this.geometry().attributes;
+    return runToEnd(this.paintedSlices(tint));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *paintedSlices(tint) {
+    const { position, normal, color, tinted } = (yield* this.geometrySlices()).attributes;
+    yield 'painted';
     const leaf = new THREE.Color(tint).toArray();
     const thin = this.thin.reduce((sum, [from, to]) => sum + to - from, 0);
     const total = (position.count / 3 + thin) * 9;
@@ -183,13 +198,18 @@ class OldTree extends Growth {
         colors[n++] = color.array[i * 3 + k] * light * (tinted.array[i] ? leaf[k] : 1);
       }
     };
-    for (let i = 0; i < position.count; i++) put(i, 1);
+    for (let i = 0; i < position.count; i++) {
+      if (i % 20000 === 19999) yield 'painted';
+      put(i, 1);
+    }
+    yield 'painted';
     for (const [from, to] of this.thin) for (let t = from; t < to; t++) for (const k of [0, 2, 1]) put(t * 3 + k, BACK);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(places, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(facings, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geometry.computeBoundingSphere();
+    yield 'painted';
     return geometry;
   }
 }
@@ -320,7 +340,7 @@ export function* giantTreeSlices() {
       [1.0, 0.2, 24.3, -0.7, 0.55],
     ]),
   );
-  tree.leafy(lobes, [0.6, 15.5, 0], { count: 2500, size: 0.6, loose: 1.6, skirt: -0.8, deep: 0.58 });
+  yield* tree.leafySlices(lobes, [0.6, 15.5, 0], { count: 2500, size: 0.6, loose: 1.6, skirt: -0.8, deep: 0.58 });
   yield 'giant';
   tree.sheets(() => tree.hung(lobes, 3, [0.8, 4.2], 0.42));
   // Its knees, in a ring round it, taller than any other tree's. None stands before the hollow.
@@ -331,7 +351,7 @@ export function* giantTreeSlices() {
     if (Math.cos(a) > 0.84) continue;
     tree.knee(Math.cos(a) * r, Math.sin(a) * r, 0.55 + random() ** 1.6 * 1.35);
   }
-  return tree.painted(new THREE.Color().setHSL(0.205, 0.4, 0.38));
+  return yield* tree.paintedSlices(new THREE.Color().setHSL(0.205, 0.4, 0.38));
 }
 
 /** The oak with the skiff in it, its foot at the origin: a short thick trunk that parts into three low, a wide round crown over them, and moss from every bough. */
@@ -415,7 +435,7 @@ export function* boatOakSlices() {
     [1.3, 2.6, 10.0, 0.1, 0.6],
     [1.3, -1.5, 10.2, 0.5, 0.6],
   ]);
-  tree.leafy(lobes, [0, 6.2, 0], { count: 1700, size: 0.55, loose: 1.5, skirt: -0.75, deep: 0.6 });
+  yield* tree.leafySlices(lobes, [0, 6.2, 0], { count: 1700, size: 0.55, loose: 1.5, skirt: -0.75, deep: 0.6 });
   yield 'oak';
   tree.sheets(() => {
     tree.hung(lobes, 5, [0.6, 2.7], 0.36);
@@ -427,7 +447,7 @@ export function* boatOakSlices() {
       }
   });
   yield 'oak';
-  return tree.painted(new THREE.Color().setHSL(0.215, 0.38, 0.31));
+  return yield* tree.paintedSlices(new THREE.Color().setHSL(0.215, 0.38, 0.31));
 }
 
 /** A young tree come up through what lies about its foot at the origin: slender, `high` metres, with a crown of a few clumps. */

@@ -187,6 +187,7 @@ function* cottage(scene, parts, obstacles, spec, site, random) {
     trim: BATTEN,
     cap: null,
   });
+  yield 'cottages';
   shingles(parts, (c, y, extra = {}) => at(0, y, c, extra), {
     length: L,
     half,

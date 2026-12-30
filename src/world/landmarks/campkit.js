@@ -100,6 +100,7 @@ export function* addTent(parts, x, z, rotation, colors = ['#d08d55', '#c98650', 
         return [side * (rx + 0.008), ry + 0.01, lz];
       });
       put(sweep(line, { radius: () => [0.022, 0.009], sides: 4, color: seam, worn: 0 }));
+      yield 'campkit';
     }
   }
 
@@ -254,6 +255,7 @@ export function* addFireRing(parts, x, z, { radius, size, count = 10, logs = 1.5
       sy: big * 0.42,
       sz: big * 0.58,
     });
+    yield 'campkit';
   }
   for (const [k, a] of [0.3, 1.4, 2.5].entries()) {
     const [dx, dz] = [(Math.cos(a) * logs) / 2, (Math.sin(a) * logs) / 2];

@@ -222,7 +222,9 @@ function* camp(group, obstacles, { x, z, rotation }) {
   for (const sz of [-2.5, 0.35, 2.5]) stick([tx - 2.7, eave + 0.02, tz + sz], [tx + 2.7, eave + 0.02, tz + sz], 0.075);
   stick([tx - 2.35, deck - 0.6, tz - 2.5], [tx - 2.35, ground(tx, tz) + 0.05, tz + 0.35], 0.05);
   stick([tx + 2.35, deck - 0.1, tz - 2.5], [tx + 2.35, ground(tx, tz) + 0.05, tz + 0.35], 0.05);
+  yield 'rainforest-camp';
   thatchedRoof(craft, { x: tx, z: tz, half: [3.35, 3.75], eave: eave - 0.12, top: eave + 2.25 }, random);
+  yield 'rainforest-camp';
   // Its walls, of canes side by side.
   const canes = (from, to, tall) => {
     const count = Math.round(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.17);
@@ -240,6 +242,7 @@ function* camp(group, obstacles, { x, z, rotation }) {
   canes([-2.35, -2.5], [2.35, -2.5], 1.95);
   canes([-2.35, -2.5], [-2.35, 0.35], 1.05);
   canes([2.35, -2.5], [2.35, 0.35], 1.05);
+  yield 'rainforest-camp';
   canes([-2.35, 0.35], [-0.75, 0.35], 1.05);
   canes([0.75, 0.35], [2.35, 0.35], 1.05);
   // The gable ends, closed with plaited leaves.
@@ -355,6 +358,7 @@ function* camp(group, obstacles, { x, z, rotation }) {
   parts.box(1.3, 0.8, 0.9, '#8d7a55', { x: sx, y: floor + 0.4, z: sz });
   parts.box(1, 0.65, 0.8, '#7c8a68', { x: sx + 0.1, y: floor + 1.12, z: sz, ry: 0.15 });
   parts.box(0.9, 0.75, 0.8, '#97835b', { x: sx + 1.2, y: floor + 0.37, z: sz + 0.1, ry: -0.2 });
+  yield 'rainforest-camp';
   parts.add(new THREE.CylinderGeometry(0.36, 0.36, 0.95, 10), '#5f7f86', { x: sx - 1.25, y: floor + 0.45, z: sz });
   for (const [cx, h, wide, front] of [
     [0, 0.4, 1.3, 0.46],
@@ -428,6 +432,7 @@ function* camp(group, obstacles, { x, z, rotation }) {
     y: lampAt[1] - 0.2,
     z: lampAt[2],
   });
+  yield 'rainforest-camp';
   group.add(whole(craft, parts));
   const { glass, glow, light } = lamp(group, lampAt, ground);
 

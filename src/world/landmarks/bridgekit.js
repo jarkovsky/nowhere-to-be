@@ -1056,13 +1056,15 @@ export function layWall(work, line, [from, to], { wall, parapet, long, seed = 1,
  */
 export function* nearAndFar(near, simple, { x, y, z }, far) {
   const made = new THREE.LOD();
-  [near, simple].forEach((parts, k) => {
-    const mesh = parts.mesh();
+  for (const [k, parts] of [near, simple].entries()) {
+    const mesh = yield* parts.meshSlices();
+    yield 'near and far';
     mesh.geometry.translate(-x, -y, -z);
+    yield 'near and far';
     mesh.geometry.computeBoundingSphere();
     mesh.visible = !k;
     made.addLevel(mesh, k ? far : 0, k ? 0.04 : 0);
-  });
+  }
   made.position.set(x, y, z);
   return made;
 }

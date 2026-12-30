@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../core/math.js';
+import { runToEnd } from '../core/slices.js';
 import { turnWheel } from '../core/standing.js';
 import { penetration } from '../core/collision.js';
 import { DEFAULT_BODY } from '../core/driving.js';
@@ -139,8 +140,12 @@ export function bus() {
  * shape, and without the luggage on its roof: `load(parts, rack)` puts this one's own there,
  * `rack` being the middle of the floor of its roof rack.
  */
-function responder(name, paint = null, load = null) {
+const responder = (name, paint, load) => runToEnd(responderSlices(name, paint, load));
+
+/** The same, a slice at a time (see core/slices.js). */
+function* responderSlices(name, paint = null, load = null) {
   const { painted, trim, spec } = vehicleParts(name, paint);
+  yield 'car';
   numberPlates([trim, painted], { ends: spec.plateEnds });
   const parts = new PartsBuilder({ bevel: BEVEL });
   parts.parts.push(...painted.parts, ...trim.parts);
@@ -161,6 +166,7 @@ function responder(name, paint = null, load = null) {
     for (const piece of barrel.parts)
       parts.parts.push(piece.clone().translate(at[0], at[1] + pivot[0], at[2] + pivot[1]));
   }
+  yield 'car';
   const reach = new THREE.Box3();
   for (const piece of parts.parts) {
     piece.computeBoundingBox();
@@ -170,6 +176,7 @@ function responder(name, paint = null, load = null) {
   // as their radius, the player's 6 cm more.
   const middle = (reach.min.z + reach.max.z) / 2;
   for (const piece of parts.parts) piece.translate(0, -0.06, -middle);
+  yield 'car';
   const [front, back] = [spec.wheels.find(w => w.z < 0), spec.wheels.find(w => w.z > 0)];
   const { headlamps } = spec;
   /** A copy of a shape of the model's where it is on a traveller. */
@@ -187,6 +194,7 @@ function responder(name, paint = null, load = null) {
     load?.(whole, rack);
     return whole.geometry();
   };
+  yield 'car';
   const modelled = spec.model
     ? {
         wheelShapes: spec.wheels.map(wheel => wheel.shape),
@@ -223,9 +231,8 @@ function responder(name, paint = null, load = null) {
  * An ambulance of the Czech emergency service, as the garage's: a high-roofed van in lemon
  * yellow with green chequers along its sides.
  */
-export function ambulance() {
-  return responder('ambulance');
-}
+export const ambulance = () => responder('ambulance');
+export const ambulanceSlices = () => responderSlices('ambulance');
 
 /** A Czech fire engine, as the garage's: red, with aluminium shutters along its sides and a ladder on its roof. */
 export function fireEngine() {
@@ -233,9 +240,8 @@ export function fireEngine() {
 }
 
 /** A Czech police car, as the garage's: a silver SUV with blue and yellow-green blocks along its sides and a light bar. */
-export function policeCar() {
-  return responder('police');
-}
+export const policeCar = () => responder('police');
+export const policeCarSlices = () => responderSlices('police');
 
 /** A rapid-response car of the Czech emergency service, as the garage's: the same SUV in lemon yellow with green chequers. */
 export function rapidResponse() {

@@ -743,6 +743,7 @@ function* modelledCrane({ x, z, height, jib }, statics, glowMaterial) {
         position.setY(i, py < MADE.height ? MADE.foot + (py - MADE.foot) * up : py - MADE.height + height);
       if (px > MADE.root && py > MADE.foot + 6) position.setX(i, MADE.root + (px - MADE.root) * out);
     }
+    yield 'sites';
   }
   const group = new THREE.Group();
   group.position.set(x, LEVEL, z);
@@ -1016,7 +1017,7 @@ export function* newtownSiteSlices(group, obstacles) {
   }
   yield 'cranes';
   parts.parts.push(...fine.parts);
-  group.add(parts.mesh());
+  group.add(yield* parts.meshSlices());
   const pose = time => {
     for (const { turning, gear, round, offset } of working) {
       const { angle, radius, drop, carrying } = round(time + offset);

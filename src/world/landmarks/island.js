@@ -10,7 +10,7 @@ import { ISLAND_RAILS } from '../island.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { createFences, fenceLengths } from '../fences.js';
-import { gravelRoadSlices, ribbonMesh, trackGeometries } from '../scenery.js';
+import { gravelRoadSlices, ribbonMesh, trackSlices } from '../scenery.js';
 import { ferryQuay } from './fjord.js';
 import { quayEdgesSlices, rampKerbs } from './harbour.js';
 import { rockMaterial } from '../rocks.js';
@@ -28,7 +28,8 @@ export function* islandSlices(group, obstacles) {
     roads.push(...(yield* gravelRoadSlices(road)).map(mesh => mesh.geometry));
     yield 'road';
   }
-  const tracks = TRACKS.filter(track => track.laid === 'island').flatMap(trackGeometries);
+  const tracks = [];
+  for (const track of TRACKS) if (track.laid === 'island') tracks.push(...(yield* trackSlices(track)));
   group.add(ribbonMesh(mergeGeometries([...roads, ...tracks])));
   yield 'tracks';
   const parts = new PartsBuilder({ bevel: 0.04 });

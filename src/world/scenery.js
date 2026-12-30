@@ -4085,21 +4085,24 @@ export const NEWTOWN_ROAD_SPLIT = NEWTOWN.road.samples.findLast(sample => sample
  * The new town's road, asphalt with a line down its middle, but where `skip(s)`; with a `verge`
  * this wide out in the country, where no kerb runs beside it.
  */
-export function newtownRoadGeometry(skip, verge = 0) {
+export const newtownRoadGeometry = (skip, verge) => runToEnd(newtownRoadSlices(skip, verge));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* newtownRoadSlices(skip, verge = 0) {
   const { road } = NEWTOWN;
   const dashes = s => s % 9 > 4.5;
   const meets = [
     { road: OUTER_ROAD, half: GRAVEL_HALF_WIDTH },
     { road: NEWTOWN.ring, half: ROAD_HALF_WIDTH, end: true },
   ];
-  const asphalt = ribbonGeometry(road, ROAD_HALF_WIDTH, ASPHALT, {
+  const asphalt = yield* ribbonSlices(road, ROAD_HALF_WIDTH, ASPHALT, {
     lift: 0.07,
     columns: CLIMBING_ASPHALT_COLUMNS,
     verge,
     meets,
     skip,
   });
-  const line = ribbonGeometry(road, 0.1, '#eeece2', {
+  const line = yield* ribbonSlices(road, 0.1, '#eeece2', {
     lift: 0.1,
     across: 1,
     skip: s => skip(s) || s < GRAVEL_HALF_WIDTH + 4 || s > road.length - 20 || dashes(s),

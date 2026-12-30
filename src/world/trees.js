@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRandom } from '../core/math.js';
+import { runToEnd } from '../core/slices.js';
 
 /** Leaves are painted pale, and each tree's own tint gives them their colour. */
 export const LEAVES = '#e8eae0';
@@ -133,10 +134,16 @@ export class Shape {
    * `sheets` says it has single sheets in it that are seen from both sides.
    */
   geometry(sheets = false) {
+    return runToEnd(this.geometrySlices(sheets));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *geometrySlices(sheets = false) {
     const { places, triangles } = this;
     const corners = this.tints.length;
     const normals = new Float32Array(corners * 3);
     const [a, b, c, ab, ac] = [0, 0, 0, 0, 0].map(() => new THREE.Vector3());
+    yield 'faces';
     for (let t = 0; t < triangles.length; t += 3) {
       a.fromArray(places, triangles[t] * 3);
       b.fromArray(places, triangles[t + 1] * 3);
@@ -150,7 +157,10 @@ export class Shape {
         normals[at + 2] += ab.z;
       }
     }
+    yield 'faces';
+    yield 'faces';
     for (let i = 0; i < corners; i++) {
+      if (i % 8000 === 7999) yield 'corners';
       a.fromArray(normals, i * 3).normalize();
       const lean = this.leans[i];
       if (lean) a.multiplyScalar(1 - lean[3]).addScaledVector(b.set(lean[0], lean[1], lean[2]).normalize(), lean[3]);
@@ -161,7 +171,10 @@ export class Shape {
     const normal = new Float32Array(count * 3);
     const color = new Float32Array(count * 3);
     const tinted = new Float32Array(count);
+    yield 'corners';
+    yield 'corners';
     for (let n = 0; n < count; n++) {
+      if (n % 40000 === 39999) yield 'triangles';
       const i = triangles[n];
       for (let k = 0; k < 3; k++) {
         position[n * 3 + k] = places[i * 3 + k];
@@ -178,6 +191,7 @@ export class Shape {
     geometry.computeBoundingSphere();
     // Shaded smoothly (see plant in dev/models.js).
     geometry.userData.crown = true;
+    yield 'triangles';
     geometry.userData.sheets = sheets;
     return geometry;
   }
@@ -391,7 +405,9 @@ const PINE_FURTHEST = lobesOf(
  * rounded masses of needles on boughs that stand out from it. 'far' off its crown has four of
  * them, and 'furthest' off three.
  */
-export function pineGeometry(distance = 'near') {
+export const pineGeometry = (distance = 'near') => shared(`pine ${distance}`, () => buildPine(distance));
+
+function buildPine(distance) {
   const shape = new Shape();
   const random = createRandom(37);
   const middle = [0, 9.2, 0];
@@ -555,6 +571,13 @@ export function addCrown(shape, random, clumps, middle, { lumpy = 0.16, tone = 0
     for (let f = 0; f < faces.length; f += 3) shape.triangle(made[faces[f]], made[faces[f + 1]], made[faces[f + 2]]);
   }
   return shape;
+}
+
+/** The shapes with crowns of leaves, by name: each takes some milliseconds to make, and every place it grows in shares it. */
+const made = new Map();
+function shared(name, build) {
+  if (!made.has(name)) made.set(name, build());
+  return made.get(name);
 }
 
 /** How deep a place on `clump` lies in the crease between it and the other clumps of a crown, from 0 to 1. */
@@ -724,13 +747,7 @@ const BROAD_FURTHEST = lobesOf([[3, 0, 6, 0, 1.02]]);
  * trunk that forks into boughs under it. 'far' off its crown has two lobes and fewer, bigger
  * tufts, and 'furthest' off it is one clump.
  */
-export function broadleafGeometry(distance = 'near') {
-  if (!broadleaves.has(distance)) broadleaves.set(distance, buildBroadleaf(distance));
-  return broadleaves.get(distance);
-}
-
-/** Each made once, as every place with such trees shares them. */
-const broadleaves = new Map();
+export const broadleafGeometry = (distance = 'near') => shared(`broadleaf ${distance}`, () => buildBroadleaf(distance));
 
 function buildBroadleaf(distance) {
   const shape = new Shape();
@@ -823,7 +840,9 @@ const BIRCH_FAR = lobesOf(
 const BIRCH_FURTHEST = lobesOf([[1.7, 0, 6, 0, 1.75]]);
 
 /** A birch: slim, its white trunk with dark marks showing well up into a tall crown of small clumps. */
-export function birchGeometry(distance = 'near') {
+export const birchGeometry = (distance = 'near') => shared(`birch ${distance}`, () => buildBirch(distance));
+
+function buildBirch(distance) {
   const shape = new Shape();
   const random = createRandom(83);
   const middle = [0, 6, 0];
@@ -888,7 +907,9 @@ export function addFruit(shape, [x, y, z], r, color, tall = 1) {
 }
 
 /** A bush: a low mound of small clumps of leaves. */
-export function bushGeometry() {
+export const bushGeometry = () => shared('bush', buildBush);
+
+function buildBush() {
   const shape = new Shape();
   const random = createRandom(97);
   return addLeafyCrown(shape, random, BUSH, [0, 0.1, 0], { count: 170, size: 0.37, skirt: -0.3, loose: 1.6 }).geometry(

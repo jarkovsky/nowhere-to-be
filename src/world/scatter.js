@@ -565,6 +565,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         kind.xz[i * 2 + 1] = item.matrix.elements[14];
         maxScale = Math.max(maxScale, item.matrix.getMaxScaleOnAxis());
       }
+      yield 'scatter';
       for (let i = 0; !items && i < count; i++) {
         unpacked.fromArray(matrices, i * 16);
         kind.xz[i * 2] = matrices[i * 16 + 12];

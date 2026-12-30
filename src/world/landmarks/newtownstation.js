@@ -12,7 +12,7 @@ import { createRandom } from '../../core/math.js';
 import { NEWTOWN } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
-import { ambulance, policeCar } from '../../vehicles/traffic.js';
+import { ambulanceSlices, policeCarSlices } from '../../vehicles/traffic.js';
 import { convertible, hayPickup, sidecar } from '../../vehicles/outings.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
 import { createBaseAnswer } from './baseanswer.js';
@@ -88,6 +88,7 @@ function* parkedResponders(parts, row) {
   for (const { model, x, y, z, heading } of row) {
     const at = { x: x - middle.x, y: y - middle.y, z: z - middle.z };
     bakeCar(near, model, { ...at, heading });
+    yield 'cars';
     // It has its colours, shaded already, and goes in as it is.
     far.parts.push(model.far.clone().rotateY(heading).translate(at.x, at.y, at.z));
     yield 'cars';
@@ -209,7 +210,7 @@ function* policeStation(kit, parts, obstacles, random) {
   obstacles.push({ ax: yard.x0 + 0.3, az: yard.z1 - 0.4, bx: yard.x0 + 9.3, bz: yard.z1 - 0.4, radius: 0.1 });
   yield 'police';
   // Two police cars, nose to the front, the third bay left for the one out on the road.
-  const car = policeCar();
+  const car = yield* policeCarSlices();
   yield 'police';
   const row = parkedRow({
     x0: parked.x0,
@@ -439,7 +440,7 @@ function* hospital(kit, parts, fine, obstacles, random) {
   yield 'police';
   // Two ambulances, nose to the wall beside the entrance, the third bay left free, and the visitors'
   // cars along the north end.
-  const model = ambulance();
+  const model = yield* ambulanceSlices();
   yield 'police';
   const row = parkedRow({
     x0: parked.x0 + model.length / 2 + 0.2,
@@ -612,6 +613,7 @@ function* supermarket(kit, parts, obstacles, random) {
     yield 'police';
     if (OUTINGS[c.k]) bakeCar(parts, parkedOuting(OUTINGS[c.k]), at);
     else parts.cars.park(PAINTS[(c.k * 3 + 1) % PAINTS.length], (c.k + 1) % 3, at);
+    yield 'police';
   }
   obstacles.push(...cars.solids.map(o => ({ ...o, halfX: o.halfX + 0.1, x: o.x - 0.1 })));
   // Someone pushing a trolley back to the shelter, in the empty bays beside it.
@@ -718,6 +720,7 @@ export function* newtownStationSlices(group, obstacles) {
   if (clear) group.add(clear);
   yield 'shop';
   const cars = parts.cars.object();
+  yield 'shop';
   if (cars) group.add(new THREE.Group().add(cars));
   // Only what is built in code for want of a model has windows that are lamps of their own.
   const windows = createGlowMaterial();
