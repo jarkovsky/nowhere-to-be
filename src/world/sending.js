@@ -108,8 +108,9 @@ export function createSender(renderer, camera) {
       const { index, attributes } = mesh.geometry;
       for (const attribute of [index, ...Object.values(attributes)]) {
         if (!attribute) continue;
-        sendAlone(attribute, attribute === index);
+        // Asked before, as it may be let go of once it is there (see lettingGoOfShades in build.js).
         const part = bytesOf(attribute);
+        sendAlone(attribute, attribute === index);
         sentNow += part;
         size -= part;
         yield 'sent';
