@@ -7,7 +7,7 @@ import { createRoofs } from '../src/world/roofs.js';
 import { createPath } from '../src/world/path.js';
 import { RAINFOREST } from '../src/world/rainforest.js';
 import { drivingHeight, isDriveable, terrainHeight, waterDepth } from '../src/world/terrain.js';
-import { buildLand, checkGround, drive, everyVehicleDrives, stretch } from './farland.js';
+import { buildLand, checkGround, drive, everyVehicleDrives, stretch, trianglesOf } from './farland.js';
 
 const { falls, ford, river, bridge, court, hill } = RAINFOREST;
 const roofs = [];
@@ -235,9 +235,6 @@ test('the bridge of logs carries the loop over the river, and the hill looks ove
 });
 
 test('the rainforest costs little to draw', () => {
-  let triangles = 0;
-  built.scene.traverse(object => {
-    if (object.isMesh) triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
-  });
+  const triangles = trianglesOf(built.scene);
   assert.ok(triangles < 400_000, `${triangles} triangles before anything is drawn many times over`);
 });

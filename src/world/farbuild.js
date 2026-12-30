@@ -384,7 +384,7 @@ export function createFarLands(scene, { built = () => {}, occluders = [], roofs 
     near(x, z) {
       for (const one of lands) if (!one.awake && farFrom(one.land, x, z) < THERE) one.finish();
     },
-    /** Every frame, after the camera has moved: `player` is the car, and `night` how dark it is, from 0 to 1. */
+    /** Every frame, after the camera has moved: `maps` are the sun's shadow maps, `player` is the car, and `night` how dark it is, from 0 to 1. */
     update(dt, camera, maps, { player = null, night = 0 } = {}) {
       const eye = camera.position;
       colliders.length = 0;

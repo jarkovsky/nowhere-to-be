@@ -10,6 +10,7 @@ import { createTrailerState, stepTrailer, swingClear } from '../src/core/trailer
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { createFarLands } from '../src/world/farbuild.js';
+import { SHADOW_LAYER } from '../src/world/scatter.js';
 import { createPath, headingOf } from '../src/world/path.js';
 import { drivingHeight, isDriveable, terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { steerTowards } from './helpers.js';
@@ -26,6 +27,16 @@ export function buildLand(land, more = {}) {
   lands.near(x, z);
   assert.equal(lands.getState()[land.id], 'awake');
   return { scene, lands, obstacles, solid: createObstacleIndex(obstacles) };
+}
+
+/** The triangles of every mesh there is in `scene` for a frame, each once however often it is drawn; not of what goes only into the wide shadow maps, which are drawn now and then. */
+export function trianglesOf(scene) {
+  let triangles = 0;
+  scene.traverse(object => {
+    if (object.isMesh && object.layers.mask < 2 << SHADOW_LAYER)
+      triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
+  });
+  return triangles;
 }
 
 /** A path the other way round. */

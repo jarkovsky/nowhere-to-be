@@ -7,6 +7,7 @@ import { MAP_PLACES } from '../src/ui/mapart.js';
 import { arrivalAt } from '../src/world/arrival.js';
 import { surfaceUnder } from '../src/world/drivable.js';
 import { GONE, THERE, createFarLands } from '../src/world/farbuild.js';
+import { createShadowMaps } from '../src/world/shadows.js';
 import { farField } from '../src/world/farfields.js';
 import { FAR_LANDS, farFrom, farLandAt } from '../src/world/farlands.js';
 import { packField, unpackField } from '../src/world/heightfield.js';
@@ -179,12 +180,12 @@ test('a far land is built as the camera comes, let go of when it has gone, and t
   let solid = 0;
   const lands = createFarLands(page, { built: (_root, added) => (solid += added.length) });
   const camera = new THREE.PerspectiveCamera();
-  const sun = new THREE.DirectionalLight();
+  const { maps } = createShadowMaps(new THREE.DirectionalLight());
   const look = (x, z) => {
     camera.position.set(x, 60, z);
     camera.updateMatrixWorld();
     lands.near(x, z);
-    lands.update(1 / 60, camera, sun);
+    lands.update(1 / 60, camera, maps);
     return lands.getState();
   };
   assert.deepEqual(Object.values(look(0, 0)), ['asleep', 'asleep', 'asleep']);
@@ -221,11 +222,11 @@ test('a far land shows from all along the road to it, and not from the frozen se
   const page = new THREE.Scene();
   const lands = createFarLands(page);
   const camera = new THREE.PerspectiveCamera();
-  const sun = new THREE.DirectionalLight();
+  const { maps } = createShadowMaps(new THREE.DirectionalLight());
   const shown = (land, { x, z }, up) => {
     camera.position.set(x, drivingHeight(x, z) + up, z);
     camera.updateMatrixWorld();
-    lands.update(1 / 60, camera, sun);
+    lands.update(1 / 60, camera, maps);
     return page.children.some(child => child.name === `far ${land.id}`);
   };
   for (const land of FAR_LANDS) {

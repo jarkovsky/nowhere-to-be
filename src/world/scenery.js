@@ -4482,7 +4482,7 @@ function* scenerySlices(parent, later = null) {
     grass,
     /** Where the crags stand (see placeCrags in crags.js). */
     crags,
-    /** `camera` is the camera, and `sun` the light whose shadows are drawn (if any). */
+    /** `camera` is the camera, and `maps` the sun's shadow maps, to be filled (if any). */
     update(dt, camera, maps) {
       const eye = camera.position;
       SWAY.time.value += dt;
