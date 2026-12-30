@@ -2,6 +2,7 @@
 // it there (bench.mjs, popin.mjs). The routes and the driver are in routes.mjs.
 import { chromium } from '@playwright/test';
 import { build, preview } from 'vite';
+import { CRUISE_SPEEDS } from '../src/core/driving.js';
 import { ROUTES, createDriver, lineOf } from './routes.mjs';
 
 export const SCREENS = {
@@ -10,6 +11,9 @@ export const SCREENS = {
   ipad: { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
 };
+
+/** The fastest a route is driven, in m/s: with the pedal down, and on cruise control at its fastest. */
+export const PACES = { pedal: 60, cruise: CRUISE_SPEEDS.at(-1) };
 
 /** Reads the script's own arguments: `flag('name')` for `--name`, `option('name', otherwise)` for `--name=value`. */
 export const flag = name => process.argv.includes(`--${name}`);

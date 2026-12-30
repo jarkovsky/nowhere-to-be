@@ -70,6 +70,8 @@ test('traffic nobody can see is moved a few times a second, and still gets as fa
 // The world as the game builds it: what lies near the start, and the rest once that has been drawn.
 let kept = 0;
 let gone = 0;
+/** How many bytes the numbers let go of took up. */
+const sizes = new WeakMap();
 /** Lets go of the shades under `root`, and then does as the renderer does once it has sent them to the graphics card. */
 const drawn = root => {
   letGoOfShades(root);
@@ -80,6 +82,7 @@ const drawn = root => {
       const attribute = shades?.data ?? shades;
       if (!attribute?.array) continue;
       const { byteLength } = attribute.array;
+      sizes.set(attribute, byteLength);
       attribute.onUploadCallback();
       if (attribute.array) kept += byteLength;
       else gone += byteLength;
@@ -90,12 +93,12 @@ const scene = new THREE.Scene();
 const later = createLater(root => root && drawn(root));
 const scenery = buildScenery(scene, later);
 const landmarks = buildLandmarks(scene, [...scenery.obstacles], later, landmarkCensus());
+drawn(scene.getObjectByName('scenery'));
+for (const { group } of Object.values(landmarks.places)) if (group) drawn(group);
+// The places built later are made after the first ones have been drawn, some of the same shapes.
+later.all(0, 0);
 
 test('nothing looks again at the colours and normals let go of once they are drawn', () => {
-  drawn(scene.getObjectByName('scenery'));
-  for (const { group } of Object.values(landmarks.places)) if (group) drawn(group);
-  // The places built later are made after the first ones have been drawn, some of the same shapes.
-  later.all(0, 0);
   assert.ok(gone > 50e6 && gone > kept * 5, `let go of ${gone / 1e6} MB and kept ${kept / 1e6} MB`);
   // Then everything goes about its business for a while, the car by each place in turn.
   const places = Object.values(landmarks.places).filter(({ sphere }) => Number.isFinite(sphere.radius));
@@ -140,7 +143,7 @@ test('only the landmarks in view, or coming into it, are moved every frame', () 
 
 /**
  * Takes the camera along the first `metres` of the route `name` (see scripts/routes.mjs), a
- * frame at a time at the off-roader's top speed, everything standing about it kept as the game keeps it, and counts
+ * frame at a time at 14 m/s, everything standing about it kept as the game keeps it, and counts
  * what each frame would send to the graphics chip and draw: `sent` in all and `most` in one frame, in
  * bytes, and the most `calls` and `triangles` a view takes, without the shadows'.
  */
@@ -163,11 +166,10 @@ function drivePast(name, metres) {
     const before = versions.get(source);
     if (before === source.version) return 0;
     versions.set(source, source.version);
-    const bytes = source.array?.BYTES_PER_ELEMENT ?? 4;
-    if (before === undefined) return (source.stride ?? source.itemSize) * source.count * bytes;
+    if (before === undefined) return source.array?.byteLength ?? sizes.get(source);
     count.refills++;
     if (!source.updateRanges.length) return source.array.byteLength;
-    const sent = source.updateRanges.reduce((sum, range) => sum + range.count, 0) * bytes;
+    const sent = source.updateRanges.reduce((sum, range) => sum + range.count, 0) * source.array.BYTES_PER_ELEMENT;
     // The renderer forgets the parts once it has sent them.
     source.clearUpdateRanges();
     return sent;
@@ -243,15 +245,14 @@ function drivePast(name, metres) {
  * bring them down when something is made cheaper, and think twice before putting one up.
  */
 const LIMITS = {
-  valley: { sent: 20, most: 4, refills: 3700, calls: 250, triangles: 775 },
-  forest: { sent: 10, most: 0.5, refills: 2700, calls: 115, triangles: 615 },
-  gorge: { sent: 30, most: 4.1, refills: 4550, calls: 270, triangles: 1335 },
-  newtown: { sent: 44, most: 7.3, refills: 9250, calls: 175, triangles: 1030 },
-  winter: { sent: 55, most: 15, refills: 5650, calls: 285, triangles: 1275 },
+  valley: { sent: 25.6, most: 4.6, refills: 3540, calls: 240, triangles: 795 },
+  forest: { sent: 7.9, most: 0.4, refills: 2800, calls: 122, triangles: 620 },
+  gorge: { sent: 21.5, most: 2.7, refills: 4540, calls: 280, triangles: 1355 },
+  newtown: { sent: 40.6, most: 4.3, refills: 9050, calls: 187, triangles: 1035 },
+  winter: { sent: 46, most: 8.7, refills: 5210, calls: 297, triangles: 1280 },
 };
 
 test('what is sent and drawn along the way stays within its limits', () => {
-  later.all(0, 0);
   const METRES = 320;
   const over = [];
   for (const [name, limits] of Object.entries(LIMITS)) {

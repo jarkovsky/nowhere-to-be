@@ -253,31 +253,21 @@ function emptyMesh(geometry, material, capacity, colors) {
   return mesh;
 }
 
-/** Gives a mesh that casts shadows room for `count` instances, and as many again, if it has too little. */
-function makeRoom(mesh, count) {
-  if (count <= mesh.instanceMatrix.count) return;
+/** Gives what casts shadows room for `count` instances, and as many again, if it has too little. */
+function makeRoom(caster, count) {
+  const { mesh, places } = caster;
+  if (count <= places.length) return;
   // Lets go of the old ones on the graphics card.
   mesh.dispose();
-  mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(count * 2 * 16), 16);
+  const room = count * 2;
+  mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(room * 16), 16);
+  mesh.count = 0;
+  caster.places = new Int32Array(room);
 }
 
 const box = new THREE.Box3();
 const corner = new THREE.Vector3();
 const unpacked = new THREE.Matrix4();
-
-/** Copies the listed items into `mesh`, uploads just that part of its buffers and fits its bounds to them. */
-function fill(mesh, kind, indices, count) {
-  const matrices = mesh.instanceMatrix.array;
-  const colors = mesh.instanceColor?.array;
-  box.makeEmpty();
-  for (let n = 0; n < count; n++) {
-    const i = indices[n];
-    for (let k = 0; k < 16; k++) matrices[n * 16 + k] = kind.matrices[i * 16 + k];
-    if (colors) for (let k = 0; k < 3; k++) colors[n * 3 + k] = kind.colors[i * 3 + k];
-    box.expandByPoint(corner.fromArray(kind.matrices, i * 16 + 12));
-  }
-  show(mesh, count, kind.reach);
-}
 
 /**
  * Shows the first `count` items in `mesh`'s buffers: uploads just that part of them and fits its
@@ -753,14 +743,13 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
    */
   function refillShadows(kind, map) {
     const { middle, x: across, y: up, half, tall, reach } = map;
-    const meshes = kind.casting[map.level];
+    const casters = kind.casting[map.level];
     const range2 = kind.casts * kind.casts;
     const reach2 = (reach + map.room) ** 2;
     const margin = map.room + kind.reach;
-    const counts = meshes.map(() => 0);
+    for (const caster of casters) caster.count = 0;
     // One plain shape casts for every shape of the kind, or each shape for itself.
-    const each = kind.shapes && meshes.length > 1;
-    const lists = kind.shadowLists;
+    const each = kind.shapes && casters.length > 1;
     forEachNear(kind, middle.x, middle.z, reach + map.room, i => {
       const dx = kind.matrices[i * 16 + 12] - middle.x;
       const dy = kind.matrices[i * 16 + 13] - middle.y;
@@ -769,14 +758,17 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       if (Math.abs(dx * across.x + dy * across.y + dz * across.z) > half + margin) return;
       if (Math.abs(dx * up.x + dy * up.y + dz * up.z) > tall + margin) return;
       if ((kind.xz[i * 2] - eye.x) ** 2 + (kind.xz[i * 2 + 1] - eye.z) ** 2 > range2) return;
-      const shape = each ? kind.shapes[i] : 0;
-      lists[shape][counts[shape]++] = i;
+      const caster = casters[each ? kind.shapes[i] : 0];
+      caster.list[caster.count++] = i;
     });
-    meshes.forEach((mesh, shape) => {
-      makeRoom(mesh, counts[shape]);
-      fill(mesh, kind, lists[shape], counts[shape]);
-    });
-    return counts.reduce((sum, count) => sum + count, 0);
+    roomFor(kind.xz.length / 2);
+    let filled = 0;
+    for (const caster of casters) {
+      makeRoom(caster, caster.count);
+      keepUp(caster, kind);
+      filled += caster.count;
+    }
+    return filled;
   }
 
   /**
@@ -866,7 +858,6 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         cells: [],
         // What casts its shadows: the meshes for each of the sun's maps, room to list what goes into them, and how far from the camera they still do.
         casting: [],
-        shadowLists: [],
         casts: 0,
         reach: 0,
         filledAt: neverFilled(),
@@ -972,7 +963,8 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         });
       });
       if (shadow || shadows) {
-        kind.shadowLists = shadow ? [new Int32Array(count)] : perShape.map(n => new Int32Array(n));
+        // Room to list what casts in, for whichever map is being filled.
+        const lists = shadow ? [new Int32Array(count)] : perShape.map(n => new Int32Array(n));
         const own = shadow ? [shadow] : shapes;
         const plainest = furthest ?? shadow ?? far;
         // What is only there to cast, and is never drawn itself, casts however far off it is.
@@ -980,13 +972,13 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         const growing =
           end < SIGHT ? changing(casting, end * DWINDLES[far ? 'far' : 'near'], end - kind.room) : undefined;
         kind.casting = [own, own, far ? [plainest] : null].map((casters, level) =>
-          casters?.map(shape => {
+          casters?.map((shape, k) => {
             const mesh = emptyMesh(outlineOf(shape), vertexColorMaterial, 0, false);
             mesh.customDepthMaterial = growing;
             mesh.castShadow = true;
             mesh.layers.set(SHADOW_LAYER + level);
             (level ? offstage[level - 1] : parent).add(mesh);
-            return mesh;
+            return { mesh, count: 0, list: lists[k], places: new Int32Array(0) };
           }),
         );
       }
