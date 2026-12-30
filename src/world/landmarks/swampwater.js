@@ -5,6 +5,7 @@ import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { SWAY, TINTED_COLOR } from '../detail.js';
 import { HAZE } from '../sky.js';
 import { SWAMP, WATER } from '../swamp.js';
+import { DOT_SHARE } from '../dots.js';
 
 // --- What the water mirrors ---------------------------------------------------------------------
 
@@ -193,8 +194,9 @@ export function addFireflies(group, spots, seed) {
   geometry.setAttribute('phase', new THREE.Float32BufferAttribute(phases, 3));
   const material = new THREE.ShaderMaterial({
     name: 'fireflies',
-    uniforms: { time: SWAY.time, dark: { value: 0 }, waterLevel: { value: WATER } },
+    uniforms: { time: SWAY.time, dark: { value: 0 }, waterLevel: { value: WATER }, dotShare: DOT_SHARE },
     vertexShader: /* glsl */ `
+      uniform float dotShare;
       uniform float time;
       uniform float dark;
       uniform float waterLevel;
@@ -215,7 +217,7 @@ export function addFireflies(group, spots, seed) {
         glow = pow( 0.5 + 0.5 * sin( t * 3.1 + phase.x * 7.0 ), 3.0 ) * dark * ( 1.0 - smoothstep( 80.0, 150.0, away ) ) * ( 1.0 - 0.55 * phase.z );
         gl_Position = projectionMatrix * seen;
         // A small light a few centimetres across, and never less than a couple of dots.
-        gl_PointSize = clamp( 560.0 / max( away, 1.0 ), 7.0, 52.0 );
+        gl_PointSize = clamp( 560.0 / max( away, 1.0 ), 7.0, 52.0 ) * dotShare;
       }
     `,
     fragmentShader: /* glsl */ `

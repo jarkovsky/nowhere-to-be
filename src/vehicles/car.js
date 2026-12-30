@@ -24,6 +24,7 @@ import {
 import { planOf } from './plan.js';
 import { LAYER } from './shell.js';
 import { SUV_WHEELS, buildSuv, onSuv } from './suv.js';
+import { keepSize } from '../world/dots.js';
 
 export const CAR_COLORS = {
   orange: '#d16b38',
@@ -3722,16 +3723,18 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   const blueMaterials = [0, 1].map(() => new THREE.MeshLambertMaterial({ emissiveIntensity: 0 }));
   const blueHalos = [0, 1].map(() =>
     drawnAhead(
-      new THREE.PointsMaterial({
-        map: haloSpot(),
-        size: BLUE_HALO,
-        transparent: true,
-        opacity: 0,
-        visible: false,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        fog: false,
-      }),
+      keepSize(
+        new THREE.PointsMaterial({
+          map: haloSpot(),
+          size: BLUE_HALO,
+          transparent: true,
+          opacity: 0,
+          visible: false,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+        }),
+      ),
     ),
   );
   /** Gives the two banks the colours of the vehicle that is out, blue unless it says otherwise. */

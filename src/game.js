@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createFixedStep } from './core/clock.js';
+import { createChipTimer, createEvenTime, createPace } from './core/frames.js';
 import { angleDelta, clamp, damp, lerp } from './core/math.js';
 import { createAudio } from './core/audio.js';
 import { createChaseCamera } from './core/camera.js';
@@ -92,6 +93,7 @@ import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './
 import { updateShown } from './world/matrices.js';
 import { insideMountainMine } from './world/mineplan.js';
 import { createWake } from './world/wake.js';
+import { sizeDots } from './world/dots.js';
 import { createWildlife } from './world/wildlife.js';
 import { createFarLands } from './world/farbuild.js';
 import { createLater } from './world/later.js';
@@ -1259,7 +1261,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   // --- Rendering and performance ---------------------------------------------------------
 
+  // How many dots the canvas has to each of the page's, and the share of them the picture is drawn with (see sharpen).
   let pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
+  let sharpness = 1;
   let needsRender = true;
   /** Draws the frame as `eye` sees it, everything shown where it stands now. */
   function draw(eye = camera) {
@@ -1272,10 +1276,27 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     landmarks.show(eye);
     farLands.update(0, eye, sun, { player: state, night: 1 - atmosphere.getState().day });
   }
+  /**
+   * Draws the picture with `share` of the canvas's dots to a side, in its lower left corner, and has the
+   * page show that corner as large as the whole. The canvas stays as it is, as making another takes the
+   * browser long enough to be seen, and nothing is drawn differently.
+   */
+  function sharpen(share) {
+    sharpness = share;
+    // A dot or two over at the far edges, so that nothing but the picture is there to be seen.
+    const over = share < 1 ? 2 / pixelRatio : 0;
+    renderer.setViewport(0, 0, innerWidth * share + over, innerHeight * share + over);
+    canvas.style.transform = share < 1 ? `scale(${1 / share})` : '';
+    sizeDots(share);
+    // The meadows' grass is thinned as well, as fewer dots do nothing for what its blades cost.
+    setGrassShare(Math.floor((1 - share) / 0.165));
+  }
   function resize() {
+    pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
     compact = innerWidth < 700 || innerHeight > innerWidth;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(innerWidth, innerHeight);
+    sharpen(sharpness);
     camera.aspect = innerWidth / innerHeight;
     camera.fov = compact ? 62 : 50;
     camera.updateProjectionMatrix();
@@ -1284,38 +1305,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   }
   window.addEventListener('resize', resize);
 
-  // Drop the resolution if frames are consistently slower than the frame cap allows, and
-  // raise it again when they recover. Only while driving: the title screen and the night
-  // at camp run at a deliberately lower rate, which must not be mistaken for slowness
-  // (resizing the canvas there made the title screen flicker).
-  // A resolution that has proved too much is only tried again after a while, and each time it
-  // proves so again after twice as long, so the picture doesn't keep changing sharpness.
-  // The meadows' grass is thinned with each step down and filled in again with each step up, as
-  // drawing fewer dots does nothing for what its blades cost.
-  const perf = { average: 16, slow: 0, fast: 0, wait: 8 };
-  function adaptResolution(frameMs, dt, targetFps) {
-    if (targetFps < 60) {
-      Object.assign(perf, { average: 1000 / targetFps, slow: 0, fast: 0 });
-      return;
-    }
-    const budget = 1000 / targetFps;
-    perf.average += (frameMs - perf.average) * 0.05;
-    perf.slow = perf.average > budget * 1.45 ? perf.slow + dt : 0;
-    perf.fast = perf.average < budget * 1.1 ? perf.fast + dt : 0;
-    const best = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
-    if (perf.slow > 2 && pixelRatio > 0.75) {
-      pixelRatio = Math.max(0.75, pixelRatio - 0.25);
-      perf.slow = 0;
-      perf.wait = Math.min(600, perf.wait * 2);
-      setGrassShare(Math.ceil((best - pixelRatio) / 0.25));
-      resize();
-    } else if (perf.fast > perf.wait && pixelRatio < best) {
-      pixelRatio = Math.min(best, pixelRatio + 0.25);
-      perf.fast = 0;
-      setGrassShare(Math.ceil((best - pixelRatio) / 0.25));
-      resize();
-    }
-  }
+  // How much is asked for when frames keep coming late (see core/frames.js). Only while driving: the
+  // title screen and the night at camp run at a deliberately lower rate, which must not be mistaken
+  // for slowness, and so does a view that rests.
+  const evenTime = createEvenTime();
+  // Never fewer dots than three to four of the page's.
+  const pace = createPace({ least: Math.min(1, 0.75 / pixelRatio) });
+  const chip = createChipTimer(renderer.getContext());
 
   // While driving, a view that has stood still for a few seconds with nobody touching anything is
   // drawn at half the rate, which saves half of what it costs. It is back at the first touch.
@@ -1350,6 +1346,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   });
 
   let lastFrame = 0;
+  let lastTurn = 0;
   let clock = 0;
   let dirt = 0;
   let wasBraking = false;
@@ -1363,10 +1360,16 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     requestAnimationFrame(frame);
     const frameMs = now - lastFrame;
     // 60 fps is plenty; idle scenes run at 30. High refresh screens skip frames.
-    const targetFps = mode === 'driving' && rest.seconds < RESTING ? 60 : 30;
-    if (!UNCAPPED && frameMs < 1000 / targetFps - 4) return;
+    // Short of time while driving, as many as come evenly (see core/frames.js).
+    const awake = mode === 'driving' && rest.seconds < RESTING;
+    const every = awake ? pace.every : 1000 / 30;
+    pace.turn(now - lastTurn);
+    lastTurn = now;
+    if (!UNCAPPED && frameMs < every - 4) return;
+    const began = performance.now();
     lastFrame = now;
-    const dt = Math.min(frameMs / 1000, 0.05);
+    const dt = (UNCAPPED ? Math.min(frameMs, 50) : evenTime(frameMs, every)) / 1000;
+    if (!awake) pace.skip();
 
     if (mode === 'paused') {
       // The garage's pictures are drawn one a frame while the game stands still. Drawing
@@ -1447,7 +1450,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         steering: state.steering,
         held: input.left || input.right,
         frameMs,
-        pixelRatio,
+        pixelRatio: pixelRatio * sharpness,
       });
       moving.length = 0;
       moving.push(
@@ -1769,10 +1772,15 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     // while the frame is drawn.
     updateShown(scene);
     hideLostInHaze(scene.children, landmarks, hazed);
+    const timing = !STEADY && awake;
+    // In the same frame as it is drawn so, or the page would show a part of the picture, or too much.
+    if (pace.sharpness !== sharpness) sharpen(pace.sharpness);
+    if (timing) chip.begin();
     renderer.render(scene, camera);
+    if (timing) chip.end();
     showAgain(hazed);
-    if (!STEADY) adaptResolution(frameMs, dt, targetFps);
     buildLater(now);
+    if (timing) pace.frame(frameMs, performance.now() - began, chip.took());
   }
 
   // --- Start -------------------------------------------------------------------------------
@@ -1868,7 +1876,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         cameraMode: chase.getMode(),
         wheels: car.wheels.map(wheel => +wheel.pivot.position.y.toFixed(3)),
         camera: camera.position.toArray(),
-        pixelRatio,
+        pixelRatio: pixelRatio * sharpness,
+        every: pace.every,
         input: controls.read(),
         tentOpen,
         dirt,
@@ -1990,7 +1999,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         this.teleport(DEPOT.x + lx * cos + lz * sin, DEPOT.z - lx * sin + lz * cos, DEPOT.rotation);
       },
       /** For measuring what is drawn. */
-      debug: { scene, camera, renderer, sun, landmarks, state, later, farLands, moving, car },
+      debug: { scene, camera, renderer, sun, landmarks, state, later, farLands, moving, car, pace },
       /** The world's plan (world/layout.js), for a script to find its way by where modules can't be asked for. */
       layout: LAYOUT,
       trailers,
