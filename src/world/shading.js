@@ -106,6 +106,8 @@ ShaderChunk.lights_pars_begin += '\nuniform vec4 shadeLight;\n';
 
 const SUN_HERE = 'getDirectionalLightInfo( directionalLight, directLight );';
 const SHADOWED = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]';
+/** A face turned from the sun is in the shade anyway, so the shadow maps aren't read for it. */
+const FACING = 'directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0';
 const LIT =
   'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
 {
@@ -116,7 +118,11 @@ const LIT =
     changed(before, 'IncidentLight directLight;', 'IncidentLight directLight;\nfloat sunOpen = 1.0;') +
     SUN_HERE +
     changed(
-      changed(sun, SHADOWED, SHADOWED.replace('*=', '*= sunOpen =')),
+      changed(
+        sun,
+        SHADOWED,
+        SHADOWED.replace('*=', '*= sunOpen =').replace('directLight.visible && receiveShadow', FACING),
+      ),
       LIT,
       /* glsl */ `${LIT}
 		{

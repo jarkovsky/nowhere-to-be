@@ -20,6 +20,7 @@ import { createLater } from '../src/world/later.js';
 import * as LAYOUT from '../src/world/layout.js';
 import { updateShown } from '../src/world/matrices.js';
 import { buildScenery } from '../src/world/scenery.js';
+import { createShadowMaps } from '../src/world/shadows.js';
 import { hideLostInHaze, lookThroughHaze, showAgain } from '../src/world/sight.js';
 import { drivingHeight, snowCover } from '../src/world/terrain.js';
 
@@ -58,7 +59,8 @@ async function drive(lands) {
   const line = lineOf(ROUTES.valley(LAYOUT));
   const camera = new THREE.PerspectiveCamera(50, 1.55, 0.5, 1900);
   const sun = new THREE.DirectionalLight();
-  Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
+  const shadows = createShadowMaps(sun);
+  const ahead = new THREE.Vector3();
   const hidden = [];
   const go = k => {
     const car = line[Math.floor(k * 14 * FRAME)];
@@ -71,11 +73,12 @@ async function drive(lands) {
     sun.position.set(car.x + 90, ground + 140, car.z + 60);
     const player = { x: car.x, z: car.z, speed: 14, heading: car.heading };
     lookThroughHaze(0.0016, camera);
-    scenery.update(FRAME, camera, sun);
+    shadows.follow(camera.getWorldDirection(ahead), FRAME);
+    scenery.update(FRAME, camera, shadows.maps);
     landmarks.show(camera);
     lands.step(car.x, car.z, 2);
     lands.near(car.x, car.z);
-    lands.update(FRAME, camera, sun, { player });
+    lands.update(FRAME, camera, shadows.maps, { player });
     updateShown(scene);
     hideLostInHaze(scene.children, landmarks, hidden);
     showAgain(hidden);
@@ -127,13 +130,13 @@ test('a land more costs a drive elsewhere nothing', async t => {
     const seen = [];
     const own = createFarLands(new THREE.Scene(), { built: root => seen.push(new WeakRef(root)) });
     const camera = new THREE.PerspectiveCamera(50, 1.55, 0.5, 1900);
-    const sun = new THREE.DirectionalLight();
+    const shadows = createShadowMaps(new THREE.DirectionalLight());
     const look = ({ x, z }) => {
       own.near(x, z);
       camera.position.set(x, 60, z);
       camera.updateMatrixWorld();
       // A land that is left is taken off the graphics card a little every frame, and is all gone after the last of them.
-      do own.update(FRAME, camera, sun);
+      do own.update(FRAME, camera, shadows.maps);
       while (own.leaving());
     };
     /** Visits every land, and gives what each of them left in memory. */

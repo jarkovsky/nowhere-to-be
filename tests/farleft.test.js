@@ -12,6 +12,7 @@ import { COMING, GONE, THERE, createFarLands } from '../src/world/farbuild.js';
 import { FAR_LANDS, farFrom } from '../src/world/farlands.js';
 import { createLater } from '../src/world/later.js';
 import { OUTER_ROAD, RING_ROAD, ROAD, WINCH_ANCHORS } from '../src/world/layout.js';
+import { createShadowMaps } from '../src/world/shadows.js';
 import { BOULDERS, terrainHeight } from '../src/world/terrain.js';
 import { createTrailers } from '../src/world/trailers.js';
 import { createWinchWorld } from '../src/world/winch.js';
@@ -54,12 +55,16 @@ function world(sender) {
   });
   const eye = new THREE.PerspectiveCamera(50, 1.5, 0.5, 1900);
   const sun = new THREE.DirectionalLight();
+  const shadows = createShadowMaps(sun);
   const look = (x, z, options) => {
     eye.position.set(x, terrainHeight(x, z) + 4, z);
     eye.updateMatrixWorld();
-    lands.update(1 / 60, eye, sun, options);
+    sun.target.position.set(x, terrainHeight(x, z), z);
+    sun.position.copy(sun.target.position).add({ x: 90, y: 140, z: 60 });
+    shadows.follow({ x: 0, z: -1 }, 1 / 60);
+    lands.update(1 / 60, eye, shadows.maps, options);
   };
-  return { scene, solid, lists, camera, chase, winch, lands, built, left, failed, look };
+  return { scene, solid, lists, camera, chase, winch, lands, built, left, failed, look, shadows };
 }
 
 /** What the rest of the game holds, for a land to leave as it was. */
@@ -71,6 +76,14 @@ const heldBy = ({ solid, lists, winch, scene }) => ({
   ...Object.fromEntries(Object.entries(lists).map(([kind, list]) => [kind, [...list]])),
   drawn: [...scene.children],
 });
+
+/** A camera at (x, z). */
+function eyeAt(x, z) {
+  const camera = new THREE.PerspectiveCamera(50, 1.5, 0.5, 1900);
+  camera.position.set(x, terrainHeight(x, z) + 4, z);
+  camera.updateMatrixWorld();
+  return camera;
+}
 
 /** A print of all that is drawn under `root`: its shapes, and where their copies stand. */
 function printOf(root) {
@@ -123,6 +136,50 @@ for (const land of FAR_LANDS) {
     assert.deepEqual(held(), before);
   });
 }
+
+test('a land that is let go of has its shadows gone from the maps that are not drawn every frame, and casts them again', () => {
+  const { lands, look, shadows } = world();
+  const wide = shadows.maps.slice(1);
+  /** How many things there are to cast into each of them. */
+  const casting = () =>
+    wide.map(map => {
+      let count = 0;
+      for (const root of lands.casters(map))
+        root.traverse(object => (count += object.castShadow ? (object.isInstancedMesh ? object.count : 1) : 0));
+      return count;
+    });
+  const drawn = () => {
+    for (const map of wide) map.due = false;
+  };
+  for (const land of FAR_LANDS) {
+    look(0, 0);
+    drawn();
+    look(0, 0);
+    assert.ok(
+      wide.every(map => !map.due),
+      'nothing has changed',
+    );
+    lands.near(land.x, land.z);
+    look(land.x, land.z);
+    const there = casting();
+    assert.ok(there.every(count => count > 50));
+    assert.ok(wide.every(map => map.due));
+    // The maps stay where they are, so nothing but the land has them drawn again.
+    drawn();
+    lands.update(1 / 60, eyeAt(0, 0), shadows.maps);
+    assert.equal(lands.getState()[land.id], 'asleep');
+    assert.deepEqual(casting(), [0, 0]);
+    assert.ok(
+      wide.every(map => map.due),
+      `the shadows of the ${land.id} stay behind`,
+    );
+    look(0, 0);
+    lands.near(land.x, land.z);
+    look(land.x, land.z);
+    assert.deepEqual(casting(), there);
+    look(0, 0);
+  }
+});
 
 test('a land that is left before it is all there is let go of too', async () => {
   const waiting = new Set();

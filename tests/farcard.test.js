@@ -9,6 +9,7 @@ import { createFarLands } from '../src/world/farbuild.js';
 import { FAR_LANDS } from '../src/world/farlands.js';
 import { updateShown } from '../src/world/matrices.js';
 import { createSender } from '../src/world/sending.js';
+import { castShadows, createShadowMaps, giveDepthShadows } from '../src/world/shadows.js';
 import { lookThroughHaze } from '../src/world/sight.js';
 import { terrainHeight } from '../src/world/terrain.js';
 import { createCard } from './card.js';
@@ -28,11 +29,21 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#ffffff', 0.0016);
 const sun = new THREE.DirectionalLight();
 sun.castShadow = true;
-Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
 scene.add(sun, sun.target, new THREE.HemisphereLight());
 const eye = new THREE.PerspectiveCamera(50, 1.5, 0.5, 1900);
 let root = null;
 const lands = createFarLands(scene, { sender: createSender(renderer, eye), built: made => (root = made) });
+// The sun's three maps, drawn as the game has them drawn, with what casts into the wide ones, which is not in the scene.
+const shadows = createShadowMaps(sun);
+const targets = giveDepthShadows(renderer, sun, 2048, shadows.maps.length);
+castShadows(
+  renderer,
+  sun,
+  shadows,
+  targets,
+  map => lands.casters(map),
+  () => lands.unseen,
+);
 
 /** One frame from (x, z), looking towards (ax, az); `draws` is false for all of it but the drawing. */
 function frame({ x, z }, { x: ax, z: az }, { night = 0, draws = true } = {}) {
@@ -43,7 +54,8 @@ function frame({ x, z }, { x: ax, z: az }, { night = 0, draws = true } = {}) {
   sun.target.position.set(x, y - 4, z);
   sun.position.set(x + 90, y + 140, z + 60);
   lookThroughHaze(0.0016, eye);
-  lands.update(0.1, eye, sun, { player: { x, z, speed: 10, heading: 0 }, night });
+  shadows.follow({ x: ax - x, z: az - z }, 0.1);
+  lands.update(0.1, eye, shadows.maps, { player: { x, z, speed: 10, heading: 0 }, night });
   if (!draws) return;
   updateShown(scene);
   renderer.render(scene, eye);
@@ -99,6 +111,10 @@ for (const land of FAR_LANDS) {
     const before = onCard();
     const own = shaders(visit(land));
     const there = onCard();
+    const offstage = shadows.maps.slice(1).flatMap(map => lands.casters(map).filter(group => group.isGroup));
+    let cast = 0;
+    for (const group of offstage) group.traverse(({ isInstancedMesh, count }) => (cast += isInstancedMesh ? count : 0));
+    assert.ok(cast > 100, `${cast} things cast into the wide maps`);
     assert.ok(there.buffers > before.buffers + 300, `${there.buffers} buffers are there to be let go of`);
     const taken = card.taken('Buffer');
     frame(...HOME);

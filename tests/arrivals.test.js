@@ -25,7 +25,7 @@ const alongTheWay = (length, apart) =>
  * and draws `fps` of them a second. Gives how far off each place was when it could be bumped into and when it
  * was seen, the longest frame, and the share of the frames that were late.
  */
-async function drive({ places, speed, slower, spent, fps, farLands = noLands, sender = {} }) {
+async function drive({ places, speed, slower, spent, fps, farLands = noLands, sender = {}, shown }) {
   let now = 0;
   const car = { x: 0, z: 0, speed, heading: 0 };
   const [solid, seen] = [{}, {}];
@@ -69,6 +69,7 @@ async function drive({ places, speed, slower, spent, fps, farLands = noLands, se
     },
     letGo: root => work(COST.short * costs[root.name]),
     compile: async () => {},
+    shown,
     clock: () => now,
   });
   const end = Math.min(...places.map(({ z }) => z));
@@ -138,6 +139,14 @@ test('a far land the car is heading for is built from the point ahead that is ne
   assert.ok(built[0][0] < COMING && built[0][1] > COMING, 'the car itself is still too far off');
 });
 
+test('it is told of each place that comes into the picture, once, for the shadows of it to be drawn', async () => {
+  const places = alongTheWay(1500, 100);
+  let told = 0;
+  const { seen } = await drive({ places, speed: 20, slower: 1, spent: 4, fps: 60, shown: () => told++ });
+  assert.equal(told, Object.keys(seen).length);
+  assert.equal(told, places.length);
+});
+
 test('a place whose shaders fail to compile is shown too', async () => {
   const root = { visible: true };
   const sender = { goOn() {}, full: () => false, *meeting() {}, *sending() {} };
@@ -166,7 +175,7 @@ test('a far land that is let go of before it is in the picture never is, and not
   const at = { x: 0, z: 0, speed: 0, heading: 0 };
   // Let go of before anything is done for it, while its shaders are compiled, with them half asked after, and half sent.
   for (const stage of ['added', 'compiling', 'meeting', 'sending']) {
-    let [compiled, done] = [() => {}, 0];
+    let [compiled, done, shown] = [() => {}, 0, 0];
     const asked = [];
     function* half(root, during) {
       while (root.name === 'left' && stage === during) yield done++;
@@ -181,6 +190,7 @@ test('a far land that is let go of before it is in the picture never is, and not
         sending: root => half(root, 'sending'),
       },
       *letGo() {},
+      shown: () => shown++,
       compile({ name }) {
         asked.push(name);
         return name === 'left' ? new Promise(resolve => (compiled = resolve)) : Promise.resolve();
@@ -210,6 +220,7 @@ test('a far land that is let go of before it is in the picture never is, and not
     arrivals.add(again, () => 500, true);
     await goOn(4);
     assert.deepEqual([left.visible, again.visible, done], [false, true, 0], stage);
+    assert.equal(shown, 1, 'the shadows are drawn again for the one that is shown');
     assert.deepEqual(asked, stage === 'added' ? ['again'] : ['left', 'again'], stage);
     // Nor are its shaders waited for when all must be there.
     const slow = setTimeout(() => assert.fail(`${stage}: waited for`), 1000);

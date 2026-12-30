@@ -222,20 +222,21 @@ const canBeSentAgain = ({ attributes }) =>
 const OFF_CARD = 16;
 
 /**
- * All that is drawn under `root` that is to be taken off the graphics card, each with a `dispose`: its shapes, where
+ * All that is drawn under `roots` that is to be taken off the graphics card, each with a `dispose`: its shapes, where
  * their many copies stand, and the textures a mesh says are its own by `userData.textures`. A shape that something
  * elsewhere is drawn with as well, the same land built again among them, is sent again when that is next drawn.
  * The materials stay, for their shaders: they are shared, or the same shaders are wanted for the land's next
  * materials.
  */
-function onCard(root) {
+function onCard(roots) {
   const things = new Set();
-  root.traverse(object => {
+  const look = object => {
     if (!object.geometry || object.isSprite) return;
     things.add(object.geometry);
     if (object.isInstancedMesh) things.add(object);
     object.userData.textures?.forEach(texture => things.add(texture));
-  });
+  };
+  for (const root of roots) root.traverse(look);
   // Asked when its turn comes: something elsewhere may have let go of the numbers by then.
   return [...things].map(thing =>
     thing.isBufferGeometry ? { dispose: () => canBeSentAgain(thing) && thing.dispose() } : thing,
@@ -412,7 +413,8 @@ class FarLand {
     takeUpBoulders(down);
     if (root) {
       forgetMeshKinds(root);
-      leaving.push(...onCard(root));
+      // What casts only into the wide shadow maps is kept out of it (see scatter.js), and drawn only once all of the land is there.
+      leaving.push(...onCard([root, ...(parts?.scatter.offstage ?? [])]));
     }
     if (ground) leaving.push(...ground.shapes());
     if (parts) leaving.push(...parts.grass.textures);
@@ -475,6 +477,7 @@ export function createFarLands(
 ) {
   const colliders = [];
   const leaving = [];
+  const unseen = [];
   const known = { occluders, roofs, shelters };
   /** What the places of a land give of a `kind` of those. */
   const given = (places, kind) => places.flatMap(({ result }) => result[kind] ?? []);
@@ -535,12 +538,13 @@ export function createFarLands(
       for (const one of lands) if (farFrom(one.land, x, z) < within && one.wanted) one.finish();
     },
     /**
-     * Every frame, after the camera has moved: `player` is the car if it is being driven, `car` where it is even if
-     * it isn't, and `night` how dark it is, from 0 to 1.
+     * Every frame, after the camera has moved: `maps` are the sun's shadow maps, `player` is the car if it is being
+     * driven, `car` where it is even if it isn't, and `night` how dark it is, from 0 to 1.
      */
-    update(dt, camera, sun, { player = null, car = player, night = 0 } = {}) {
+    update(dt, camera, maps, { player = null, car = player, night = 0 } = {}) {
       const eye = camera.position;
       colliders.length = 0;
+      unseen.length = 0;
       for (const thing of leaving.splice(0, OFF_CARD)) thing.dispose();
       if (lands.some(one => one.awake)) {
         camera.updateMatrixWorld();
@@ -551,6 +555,8 @@ export function createFarLands(
         // Built for the car (see step) and drawn for the camera, which may be somewhere else for a while.
         const far = Math.min(farFrom(one.land, eye.x, eye.z), car ? farFrom(one.land, car.x, car.z) : Infinity);
         if (far > GONE) {
+          // Those that aren't drawn every frame would keep its shadows.
+          if (one.awake && maps) for (const map of maps) map.due = true;
           one.drop();
           one.lost = 0;
         }
@@ -559,16 +565,15 @@ export function createFarLands(
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;
         one.ground.update(eye);
-        one.parts.scatter.update(eye, sun, camera);
+        one.parts.scatter.update(eye, maps, camera);
         one.parts.grass.update(camera);
         const wooded = WOODED[one.land.id] && one.land.outside(eye.x, eye.z) > 0;
         const within = sight => (wooded ? Math.min(sight, WOODED[one.land.id]) : sight);
         for (const { name, group, sphere, sight, rest, result } of one.parts.places) {
           const distance = Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius;
-          group.visible =
-            distance < (name.startsWith('pass') ? sight : within(sight)) &&
-            !lostInHaze(sphere) &&
-            !one.parts.hills.behind(sphere);
+          const inSight = distance < (name.startsWith('pass') ? sight : within(sight));
+          group.visible = inSight && !lostInHaze(sphere) && !one.parts.hills.behind(sphere);
+          if (inSight && !group.visible) unseen.push(group);
           if (distance < sight && result.update) {
             const owed = rest(dt, group.visible && comingIntoView(frustum, sphere, distance));
             if (owed !== null) result.update(owed, night, player);
@@ -579,6 +584,10 @@ export function createFarLands(
     },
     /** How many things of the lands let go of are still to be taken off the graphics card. */
     leaving: () => leaving.length,
+    /** What stands in the lands that are there to be drawn, whether they are in the picture or not, and may cast a shadow into `map`. */
+    casters: map => lands.flatMap(one => (one.awake ? [one.group, one.parts.scatter.casters(map)] : [])),
+    /** What there is of them within sight, but for the haze or a hill in the way. */
+    unseen,
     /** Which lands are there to be drawn, by id. */
     getState: () =>
       Object.fromEntries(lands.map(one => [one.land.id, one.awake ? 'awake' : one.slices ? 'coming' : 'asleep'])),
