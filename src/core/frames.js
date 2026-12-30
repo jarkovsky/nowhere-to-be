@@ -65,9 +65,9 @@ const LONGEST_WAIT = 600;
 export function createPace({ least = 0.5 } = {}) {
   const FULL = 1000 / 60;
   const pace = { sharpness: 1, every: FULL, frame, skip, turn };
-  // The spell so far: how long, how many frames, how many of them late, and the time their script and the
-  // graphics chip took.
-  const spell = { ms: 0, frames: 0, late: 0, script: 0, chip: 0, timed: 0 };
+  // The spell so far: how long, how many frames, how many of them late, and the time that their script, the
+  // building after it and the graphics chip took.
+  const spell = { ms: 0, frames: 0, late: 0, script: 0, building: 0, chip: 0, timed: 0 };
   /** How many spells in a row have been bad, and good. */
   let bad = 0;
   let good = 0;
@@ -102,13 +102,16 @@ export function createPace({ least = 0.5 } = {}) {
 
   /**
    * A frame drawn `ms` after the last, whose script took `script` ms, and the graphics chip `chip` ms if
-   * that is known (null where it isn't).
+   * that is known (null where it isn't). `building` is how long was spent after it on what is built in the
+   * time left over: it may make a frame late, but there is less of it where there is less time, so it is
+   * no reason not to ask for more frames.
    */
-  function frame(ms, script, chip = null) {
+  function frame(ms, script, chip = null, building = 0) {
     spell.ms += ms;
     spell.frames++;
     if (ms > pace.every + LATE) spell.late++;
     spell.script += script;
+    spell.building += building;
     if (chip !== null) {
       spell.chip += chip;
       spell.timed++;
@@ -121,6 +124,7 @@ export function createPace({ least = 0.5 } = {}) {
   function judge() {
     const late = spell.late / spell.frames;
     const script = spell.script / spell.frames;
+    const whole = script + spell.building / spell.frames;
     const chip = spell.timed ? spell.chip / spell.timed : null;
     // A chip with little to do slows itself down and takes longer, so its time alone says nothing while
     // the frames come. Not timed, it is to blame for frames that are late though their script was short,
@@ -128,7 +132,7 @@ export function createPace({ least = 0.5 } = {}) {
     const chipSlow =
       chip !== null
         ? late > FEW && chip > pace.every * TOO_MUCH
-        : late > MANY && script < pace.every * 0.5 && !blameless;
+        : late > MANY && whole < pace.every * 0.5 && !blameless;
     if (!chipSlow && late <= MANY) {
       bad = 0;
       good = late <= FEW ? good + 1 : 0;

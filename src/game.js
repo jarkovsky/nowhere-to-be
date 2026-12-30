@@ -1841,8 +1841,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     renderer.render(scene, camera);
     if (timing) chip.end();
     showAgain(hazed);
-    buildLater(now);
-    if (timing) pace.frame(frameMs, performance.now() - began, chip.took());
+    // Asked for less often, a frame has more time left over once it is drawn, and all of it may be built in.
+    // What that takes is told apart from the rest, as it only fills the time there is.
+    const script = performance.now() - began;
+    buildLater(driving ? now + every - 1000 / 60 : now);
+    if (timing) pace.frame(frameMs, script, chip.took(), performance.now() - began - script);
   }
 
   // --- Start -------------------------------------------------------------------------------

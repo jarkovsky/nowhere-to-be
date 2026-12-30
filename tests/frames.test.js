@@ -137,6 +137,18 @@ test('when the trouble is over, all of it is asked for again', () => {
   }
 });
 
+test('places built in the time left over neither hold the pace down nor count against the graphics chip', () => {
+  // Drawn half as often, each frame has another ten milliseconds to build in, and takes them.
+  const slowed = createPace();
+  slowed.every = FULL * 2;
+  for (let i = 0; i < 600; i++) slowed.frame(slowed.every, 8, 4, slowed.every > 20 ? 18 : 5);
+  assert.equal(slowed.every, FULL);
+  // Building that makes the frames late is not cured by a picture of fewer dots.
+  const building = createPace();
+  for (let i = 0; i < 600; i++) building.frame(i % 2 ? FULL : FULL * 2, 4, null, 14);
+  assert.equal(building.sharpness, 1);
+});
+
 test('a pace that proves too much again and again is tried less and less often', () => {
   // The script says it is quick, and the frames come late all the same when more of them are asked for.
   const pace = createPace();
