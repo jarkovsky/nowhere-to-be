@@ -217,6 +217,31 @@ test('a far land is built as the camera comes, let go of when it has gone, and t
   }
 });
 
+test('a far land that breaks while it is built is built again, and is not waited for for ever', () => {
+  const [land] = FAR_LANDS;
+  const { x, z } = land.road.at(land.border);
+  const lost = [];
+  let breaking = 1;
+  const sender = {
+    *sending() {
+      if (breaking-- > 0) throw new Error('lost');
+    },
+    forget() {},
+    full: () => false,
+  };
+  const lands = createFarLands(new THREE.Scene(), { sender, failed: id => lost.push(id) });
+  lands.near(x, z);
+  assert.deepEqual([lost.length, lands.getState()[land.id]], [1, 'asleep']);
+  lands.near(x, z);
+  assert.equal(lands.getState()[land.id], 'awake');
+  // One that breaks every time is given up, so that nothing else waits for it, until the camera has been away.
+  breaking = Infinity;
+  const other = createFarLands(new THREE.Scene(), { sender, failed: id => lost.push(id) });
+  for (let i = 0; i < 5; i++) other.near(x, z);
+  assert.equal(lost.length, 3);
+  assert.equal(other.room(x, z), Infinity);
+});
+
 test('a far land shows from all along the road to it, and not from the frozen sea, where the mountains hide its gap', () => {
   const page = new THREE.Scene();
   const lands = createFarLands(page);

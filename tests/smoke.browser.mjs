@@ -75,7 +75,7 @@ try {
     await context.close();
   }
   {
-    // Played at once, with the far places still to be built, a jump across the map builds them first.
+    // Played at once, with the far places still to be built, a jump across the map first builds those near where it goes.
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const quick = await context.newPage();
     quick.on('pageerror', error => errors.push(error.message));
@@ -87,8 +87,22 @@ try {
     });
     assert.equal((await state(quick)).mode, 'driving');
     assert.ok(await quick.evaluate(() => window.__game.travel('rocktown')));
-    assert.equal(await quick.evaluate(() => window.__game.waiting()), 0);
-    step(`a jump across the map builds whatever far places are left (${left} here) before the car lands`);
+    // Behind the paper, which is off again once all there is to see there can be drawn.
+    await quick.waitForFunction(() => document.querySelector('.travel-veil.on') === null, null, { timeout: 60000 });
+    const landed = await quick.evaluate(() => {
+      const { x, z } = window.__game.getState().car;
+      const { later, farLands, arrivals } = window.__game.debug;
+      return {
+        room: Math.min(later.room(x, z), farLands.room(x, z)),
+        hidden: arrivals.hidden().filter(([, far]) => far < 700).length,
+      };
+    });
+    assert.equal((await state(quick)).mode, 'driving');
+    assert.ok(landed.room >= 0, `a place that should be there is still ${-landed.room} m too late`);
+    assert.equal(landed.hidden, 0);
+    step(
+      `a jump across the map builds what is near where the car lands, of the ${left} far places left, behind the paper`,
+    );
     await context.close();
   }
 
