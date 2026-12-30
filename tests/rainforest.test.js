@@ -237,7 +237,9 @@ test('the bridge of logs carries the loop over the river, and the hill looks ove
 test('the rainforest costs little to draw', () => {
   let triangles = 0;
   built.scene.traverse(object => {
-    if (object.isMesh) triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
+    // A tree changing from one shape to the next is drawn from a copy of both, in place of either: see scatter.js.
+    if (object.isMesh && !object.geometry.attributes.face)
+      triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
   });
   assert.ok(triangles < 400_000, `${triangles} triangles before anything is drawn many times over`);
 });

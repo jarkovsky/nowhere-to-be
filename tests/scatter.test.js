@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { separateMeshKinds } from '../src/world/build.js';
 import { SHADOW_LAYER, createScatter } from '../src/world/scatter.js';
 import { SIGHT } from '../src/world/sight.js';
 
@@ -133,8 +134,8 @@ test('nothing is seen to change: what is drawn as both shapes takes in all of th
   const { x: from, y: to } = shader.uniforms.scatterSpan.value;
   assert.ok(from < to && to < 120, `from ${from} to ${to} m`);
   const camera = new THREE.PerspectiveCamera(50, 1.44, 0.1, 1900);
-  // Driving straight on: filled again only every few metres, and right all the way.
-  for (let z = 0; z < 60; z += 0.4) {
+  // Driving straight on, as fast as any car goes: filled again only every few metres, and right all the way.
+  for (let z = 0; z < 60; z += 0.6) {
     camera.position.set(3, 2, -z);
     scatter.update(camera.position, null, camera);
     for (const spot of drawn(group)) {
@@ -144,6 +145,18 @@ test('nothing is seen to change: what is drawn as both shapes takes in all of th
       else assert.ok(distance >= to - 1e-3, `plain already ${distance.toFixed(1)} m away`);
     }
   }
+});
+
+test('things of both kinds, with colours of their own and without, go on dwindling once they have materials of their own kind', () => {
+  const group = new THREE.Group();
+  const scatter = createScatter(group);
+  const tints = grid().map(item => ({ ...item, color: new THREE.Color(0.5, 0.6, 0.7) }));
+  for (const items of [grid(), tints])
+    scatter.add({ geometry: new THREE.BoxGeometry(), near: 60, items, shadows: false });
+  separateMeshKinds(group);
+  const [plain, tinted] = group.children.map(({ material }) => material);
+  assert.notEqual(plain, tinted);
+  for (const { defines } of [plain, tinted]) assert.ok('DWINDLING' in defines);
 });
 
 test('what stays in the picture stays where it is on the graphics card, and only the rest is sent there', () => {
