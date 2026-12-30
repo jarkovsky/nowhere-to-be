@@ -64,11 +64,15 @@ export function createSender(renderer, camera) {
     info.autoReset = false;
     mesh.geometry.setDrawRange(0, 0);
     renderer.setRenderTarget(nowhere);
-    renderer.render(scene, eye);
-    renderer.setRenderTarget(target);
-    mesh.geometry.setDrawRange(start, count);
-    info.autoReset = counting;
-    Object.assign(info.render, { calls, triangles, points, lines });
+    try {
+      renderer.render(scene, eye);
+    } finally {
+      // Whatever happens to one shape, the picture is drawn where it was.
+      renderer.setRenderTarget(target);
+      mesh.geometry.setDrawRange(start, count);
+      info.autoReset = counting;
+      Object.assign(info.render, { calls, triangles, points, lines });
+    }
   }
 
   /** The meshes not sent yet, { mesh, root, at }, `at` the sphere it lies in, and the one to be looked at next. */
@@ -88,13 +92,18 @@ export function createSender(renderer, camera) {
     return mesh.geometry.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);
   }
 
+  /** Has nothing under `root` wait any longer: once it is let go of, some of it can't be sent again (see drop in ground.js). */
+  function forget(root) {
+    waiting = waiting.filter(entry => entry.root !== root);
+  }
+
   return {
     /**
      * Sends what is under `root` and near the camera or in the picture, a slice at a time (see core/slices.js),
      * and has the rest wait for goOn; with `none`, all of it.
      */
     *sending(root, none = false) {
-      waiting = waiting.filter(entry => entry.root !== root);
+      forget(root);
       const meshes = [];
       root.traverse(object => {
         if (object.isMesh) meshes.push(object);
@@ -119,6 +128,7 @@ export function createSender(renderer, camera) {
         sent += size;
       }
     },
+    forget,
     /** Called once a frame: sends a little of what waits, if the camera has come near it or it is about to be seen. */
     goOn() {
       if (!waiting.length) return;

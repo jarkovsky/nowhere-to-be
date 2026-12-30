@@ -205,7 +205,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       builtLater(root, added);
       land.anchors?.forEach(winch.addAnchor);
     },
-    sending: sender.sending,
+    sender,
     occluders: landmarks.occluders,
     roofs: landmarks.roofs,
     shelters: landmarks.shelters,

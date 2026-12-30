@@ -205,11 +205,12 @@ function kitFor(land, group, scatter, added, places) {
 
 /** One land: asleep, being put together (`slices`), or awake. */
 class FarLand {
-  constructor(land, scene, built, sending) {
+  constructor(land, scene, built, { sending, forget }) {
     this.land = land;
     this.scene = scene;
     this.built = built;
     this.sending = sending;
+    this.forget = forget;
     this.group = new THREE.Group();
     this.group.name = `far ${land.id}`;
     this.ground = null;
@@ -316,6 +317,7 @@ class FarLand {
   /** Lets go of everything the graphics card holds for it. What is needed to draw it again is kept, but for the ground, which is laid again. */
   sleep() {
     this.awake = false;
+    this.forget(this.group);
     this.scene.remove(this.group);
     this.group.remove(this.ground.group);
     this.ground.drop();
@@ -342,15 +344,18 @@ class FarLand {
   }
 }
 
+/** Where there is no graphics card, nothing is sent. */
+const NO_SENDER = { *sending() {}, forget() {} };
+
 /**
  * The far lands of `scene`. `built(root, obstacles, land)` is told of what each adds the first time it is
  * built (see builtLater in game.js), and what the camera and the weather must know of is added to
- * `occluders`, `roofs` and `shelters` (see landmarks/index.js). `sending(root)` sends what is under
- * `root` to the graphics card a slice at a time (see sending.js).
+ * `occluders`, `roofs` and `shelters` (see landmarks/index.js). `sender` sends what a
+ * land is drawn with to the graphics card (see sending.js).
  */
 export function createFarLands(
   scene,
-  { built = () => {}, sending = function* () {}, occluders = [], roofs = [], shelters = [] } = {},
+  { built = () => {}, sender = NO_SENDER, occluders = [], roofs = [], shelters = [] } = {},
 ) {
   const colliders = [];
   const lands = FAR_LANDS.map(
@@ -366,7 +371,7 @@ export function createFarLands(
           }
           built(root, obstacles, land);
         },
-        sending,
+        sender,
       ),
   );
   const frustum = new THREE.Frustum();
