@@ -733,8 +733,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (pausedFrom === 'camping') leaveCamp();
     mode = 'driving';
     const arrival = arrivalAt(place);
-    // Whatever near there is still to be built is built first, so it is all there on arrival.
-    later.near(arrival.x, arrival.z);
+    // Whatever far from the start is still to be built is built first, so it is all there on arrival.
+    later.all(arrival.x, arrival.z);
     farLands.near(arrival.x, arrival.z);
     moveCar(arrival);
     friends.moved();

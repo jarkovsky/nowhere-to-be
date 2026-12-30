@@ -2,7 +2,7 @@
 // played: the landmarks of the far lands and the lands' own scenery. Each waits with where it lies
 // and how near the camera may come before it must be there, and they are built one at a time in the
 // time left over once each frame is drawn, a few milliseconds at a go, the one wanted soonest where the
-// car is going first. Those near where the map takes the car are built at once, before it is there.
+// car is going first; and all of them at once before the car is taken anywhere by the map.
 import { inSlices, runToEnd } from '../core/slices.js';
 
 /**
