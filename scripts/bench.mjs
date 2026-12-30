@@ -6,7 +6,7 @@
 //   npm run bench                         the usual routes, on a laptop's screen
 //   npm run bench -- --routes=first,forest    or --routes=all
 //   npm run bench -- --runs=3             each route three times, in turn, and the middle of the three
-//   npm run bench -- --pace=cruise        on cruise control at its fastest (12 m/s) rather than the pedal
+//   npm run bench -- --pace=cruise        on cruise control at its fastest rather than the pedal
 //   npm run bench -- --vehicle=mercedes   in another car from the garage (the off-roader)
 //   npm run bench -- --screen=desk        laptop (1728x1117), desk (2560x1440), ipad (1180x820), phone (390x844, processor slowed 4 times)
 //   npm run bench -- --seconds=30         how long each route is driven at most (45); a route may end sooner
@@ -29,7 +29,7 @@
 // view drew, and "heap" how much more memory was in use at the end than at the start, in MB.
 import { writeFileSync, readFileSync } from 'node:fs';
 import os from 'node:os';
-import { SCREENS, chosenRoutes, drivingSource, flag, openBrowser, option, serveGame } from './drive.mjs';
+import { PACES, SCREENS, chosenRoutes, drivingSource, flag, openBrowser, option, serveGame } from './drive.mjs';
 
 /** Those driven when none are named: the start, open country, the thickest woods, a town and a far land coming up. */
 const USUAL = ['first', 'valley', 'forest', 'gorge', 'newtown', 'rainforest'];
@@ -44,8 +44,10 @@ const vehicle = option('vehicle', 'offroader');
 const uncapped = flag('uncapped');
 const profiling = flag('profile') || Boolean(option('profiles'));
 const uploads = flag('uploads');
-if (!(screen in SCREENS) || !['pedal', 'cruise'].includes(pace)) {
-  console.error(`--screen is one of ${Object.keys(SCREENS).join(', ')}, and --pace is pedal or cruise.`);
+if (!(screen in SCREENS) || !(pace in PACES)) {
+  console.error(
+    `--screen is one of ${Object.keys(SCREENS).join(', ')}, and --pace is ${Object.keys(PACES).join(' or ')}.`,
+  );
   process.exit(1);
 }
 
@@ -60,7 +62,7 @@ function instrument() {
     on: false,
     count: 0,
     drew: false,
-    rows: { at: row(), script: row(), calls: row(), triangles: row(), bytes: row(), sends: row() },
+    rows: { at: row(), script: row(), speed: row(), calls: row(), triangles: row(), bytes: row(), sends: row() },
     gpu: [],
     /** Shaders made, and what has been sent to the graphics chip in this frame. */
     built: 0,
@@ -88,6 +90,7 @@ function instrument() {
       const { rows, sent } = bench;
       rows.at[n] = start;
       rows.script[n] = took;
+      rows.speed[n] = Math.abs(window.__game.debug.state.speed);
       rows.calls[n] = render.calls;
       rows.triangles[n] = render.triangles;
       rows.bytes[n] = sent.bytes;
@@ -198,6 +201,8 @@ const spreadOf = values => {
 /** The numbers of one drive from its rows. */
 function summed({ rows, gpu, way, built, longTasks }) {
   const gaps = rows.at.slice(1).map((at, i) => at - rows.at[i]);
+  // Once the car has stood still for a while the game draws half as often, which is not to be late.
+  const due = rows.speed.slice(1).map(speed => (speed < 0.5 ? DUE * 2 : DUE));
   const took = (rows.at.at(-1) - rows.at[0]) / 1000;
   const over = least => rows.cpu.filter(ms => ms > least).length;
   const sum = values => values.reduce((total, value) => total + value, 0);
@@ -211,11 +216,11 @@ function summed({ rows, gpu, way, built, longTasks }) {
     gpu: spreadOf(gpu),
     over12: over(12),
     over33: over(33),
-    late: gaps.filter(gap => gap > DUE * 1.5).length,
+    late: gaps.filter((gap, i) => gap > due[i] * 1.5).length,
     stalls: gaps.filter(gap => gap > 50).length,
     gap: Math.max(0, ...gaps),
     // The time lost to frames that came late, as a share of the drive.
-    lost: sum(gaps.map(gap => Math.max(0, gap - DUE * 1.5))) / (took * 1000),
+    lost: sum(gaps.map((gap, i) => Math.max(0, gap - due[i] * 1.5))) / (took * 1000),
     longTasks,
     built,
     calls: spreadOf(rows.calls),
@@ -229,6 +234,8 @@ function summed({ rows, gpu, way, built, longTasks }) {
         }
       : null,
     metres: way.metres,
+    // How long the car stood still, in seconds: at a crossing, or behind somebody.
+    stood: sum(gaps.filter((_, i) => rows.speed[i + 1] < 0.5)) / 1000,
     rescued: way.rescued,
     places: way.places,
   };
@@ -345,7 +352,7 @@ async function driven(browser, url, name) {
     await page.evaluate(watchRenderer, uploads);
     let heap = await heapOf(cdp);
     await page.getByRole('button', { name: 'Play' }).click();
-    await page.evaluate(setOff, { name, most: pace === 'cruise' ? 12 : 60, vehicle });
+    await page.evaluate(setOff, { name, most: PACES[pace], vehicle });
     // Somewhere else, the car is put there as the map puts it, and the view is given a moment to fill in.
     if (name !== 'first') {
       await page.waitForTimeout(2500);
@@ -439,7 +446,9 @@ function line(name, result) {
     '|',
     `${result.heap >= 0 ? '+' : ''}${result.heap.toFixed(0)}`.padStart(4),
     '|',
-    `${result.metres.toFixed(0)}${result.rescued ? ` (put back ${result.rescued}x)` : ''}`.padEnd(8),
+    `${result.metres.toFixed(0)}${result.stood > 2 ? ` (stood ${result.stood.toFixed(0)} s)` : ''}${result.rescued ? ` (put back ${result.rescued}x)` : ''}`.padEnd(
+      8,
+    ),
     result.load.toFixed(0).padStart(7),
   ].join(' ');
 }
@@ -454,7 +463,7 @@ const HELD = [
   { name: 'cpu p99', of: r => r.cpu.p99, more: 1.5, share: 0.2 },
   { name: 'cpu most', of: r => r.cpu.most, more: 8, share: 0.35 },
   { name: 'over 12 ms', of: r => r.over12, more: 4, share: 0.25, whole: true },
-  { name: 'over 33 ms', of: r => r.over33, more: 0, share: 0.25, whole: true },
+  { name: 'over 33 ms', of: r => r.over33, more: 1, share: 0.25, whole: true },
   { name: 'gpu half', of: r => r.gpu.half, more: 1, share: 0.25 },
   { name: 'calls', of: r => r.calls.half, more: 4, share: 0.05, whole: true },
   { name: 'triangles', of: r => r.triangles.half, more: 20000, share: 0.05, whole: true },

@@ -214,12 +214,13 @@ function kitFor(land, group, scatter, added, places) {
 
 /** One land: asleep, being put together (`slices`), or awake. */
 class FarLand {
-  constructor(land, scene, built, { sending, forget }) {
+  constructor(land, scene, built, { sending, forget, full }) {
     this.land = land;
     this.scene = scene;
     this.built = built;
     this.sending = sending;
     this.forget = forget;
+    this.full = full;
     this.group = new THREE.Group();
     this.group.name = `far ${land.id}`;
     this.ground = null;
@@ -310,11 +311,11 @@ class FarLand {
     return { scatter, places, holder, grass, hills };
   }
 
-  /** Builds for about `budget` milliseconds. */
+  /** Builds for about `budget` milliseconds, or until enough has been sent to the graphics card in this frame. */
   step(budget) {
     this.slices ??= this.build();
     const from = performance.now();
-    while (this.slices && !this.slices.next().done && performance.now() - from < budget);
+    while (this.slices && !this.slices.next().done && performance.now() - from < budget && !this.full());
   }
 
   /** Builds whatever of it is still to be built, now. */
@@ -354,7 +355,7 @@ class FarLand {
 }
 
 /** Where there is no graphics card, nothing is sent. */
-const NO_SENDER = { *sending() {}, forget() {} };
+const NO_SENDER = { *sending() {}, forget() {}, full: () => false };
 
 /**
  * The far lands of `scene`. `built(root, obstacles, land)` is told of what each adds the first time it is

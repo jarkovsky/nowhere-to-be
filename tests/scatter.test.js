@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { separateMeshKinds } from '../src/world/build.js';
 import { SHADOW_LAYER, createScatter } from '../src/world/scatter.js';
 import { SIGHT } from '../src/world/sight.js';
+import { Shape } from '../src/world/trees.js';
 
 /** Items every 10 m across a square 1 km wide. */
 function grid() {
@@ -145,6 +146,58 @@ test('nothing is seen to change: what is drawn as both shapes takes in all of th
       else assert.ok(distance >= to - 1e-3, `plain already ${distance.toFixed(1)} m away`);
     }
   }
+});
+
+test('a tree’s wood thins to nothing along its middle as it changes, and its leaves where they are, painted ones too', () => {
+  const tree = new Shape();
+  const face = (x, tinted) =>
+    [0, 1, 2].map(k => tree.corner(x + (k === 1 ? 0.3 : 0), 5 + (k === 2 ? 0.3 : 0), 0, [1, 1, 1], tinted));
+  for (const corners of [face(0.2, 0), face(3, 1), face(4, 0)]) tree.triangle(...corners);
+  for (let i = 6; i < 9; i++) tree.loose.add(i);
+  const group = new THREE.Group();
+  createScatter(group).add({
+    geometry: tree.geometry(),
+    far: new THREE.BoxGeometry(),
+    near: 60,
+    items: grid(),
+    shadows: false,
+  });
+  const pair = group.children.find(({ geometry }) => 'face' in geometry.attributes).geometry;
+  const towards = i => [0, 1, 3].map(c => pair.attributes.face.array[i * 4 + c]);
+  assert.deepEqual(
+    [towards(0), towards(1)].map(([x, , turn]) => [x, turn]),
+    [
+      [0, 1],
+      [0, 1],
+    ],
+    'the wood',
+  );
+  for (const [i, x] of [
+    [3, 3.1],
+    [6, 4.1],
+  ]) {
+    assert.ok(Math.abs(towards(i)[0] - x) < 1e-5, `a leaf ${x} m out shrinks towards ${towards(i)[0]}`);
+    assert.ok(towards(i)[2] < 1, 'in a turn of its own');
+  }
+});
+
+test('what is only drawn so far is drawn no further, and none of it is left out for want of room', () => {
+  const group = new THREE.Group();
+  const scatter = createScatter(group);
+  scatter.add({
+    geometry: new THREE.BoxGeometry(),
+    far: new THREE.BoxGeometry(),
+    range: 115,
+    cell: 400,
+    items: grid(),
+    shadows: false,
+  });
+  scatter.update({ x: 3, z: 2 }, null);
+  const away = ({ x, z }) => Math.hypot(x - 3, z - 2);
+  const spots = drawn(group);
+  assert.ok(Math.max(...spots.map(away)) <= 115);
+  const within = grid().filter(({ matrix: { elements: e } }) => away({ x: e[12], z: e[14] }) <= 115);
+  assert.equal(spots.length, within.length);
 });
 
 test('things of both kinds, with colours of their own and without, go on dwindling once they have materials of their own kind', () => {

@@ -133,6 +133,7 @@ export class Growth extends Shape {
         });
         // Going round this way they are seen from outside the crown.
         this.triangle(made[0], made[1], made[2]);
+        if (green && !bloom) for (const i of made) this.loose.add(i);
       }
       yield 'leaves';
     }
@@ -152,6 +153,7 @@ export class Growth extends Shape {
     for (const i of new Set(this.triangles.slice(from))) {
       if (!this.tints[i]) continue;
       this.tints[i] = 0;
+      this.loose.add(i);
       for (let k = 0; k < 3; k++) this.colors[i * 3 + k] *= green[k];
     }
     return this;
@@ -276,7 +278,9 @@ export class Growth extends Shape {
         color: times(VINE, 0.75 + 0.2 * t),
       };
     });
+    const from = this.tints.length;
     this.stem(rows, 3);
+    for (let i = from; i < this.tints.length; i++) this.loose.add(i);
     for (const { x: px, y: py, z: pz } of rows.slice(1)) {
       const a = random() * 6.3;
       const reach = 0.16 + random() * 0.1;
