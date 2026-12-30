@@ -769,13 +769,14 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
 
   /**
    * Fills what a kind casts into one of the sun's shadow maps (see shadows.js) with whatever of it
-   * stands in the map, give or take the room there is, and is near enough to the camera to be drawn
-   * itself. Returns how many that is.
+   * stands in the map, were it `tall`, give or take the room there is, and is near enough to the camera
+   * to be drawn itself, or will be before the map has used up its room: by then it is there, dwindled to
+   * nothing, and its shadow grows with it. Returns how many that is.
    */
-  function refillShadows(kind, map) {
-    const { middle, x: across, y: up, half, tall, reach } = map;
+  function refillShadows(kind, map, tall) {
+    const { middle, x: across, y: up, half, reach } = map;
     const casters = kind.casting[map.level];
-    const range2 = kind.casts * kind.casts;
+    const range2 = (kind.casts + map.room) ** 2;
     const reach2 = (reach + map.room) ** 2;
     const margin = map.room + kind.reach;
     for (const caster of casters) caster.count = 0;
@@ -802,34 +803,41 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
     return filled;
   }
 
+  /** How much of its room `map` has used up since it was at `middle` with the sun at `z`, in metres: by moving, and by how far the sun's turning has moved what stands at its edge. */
+  const usedUp = (map, { middle, z }) =>
+    middle.distanceTo(map.middle) + Math.acos(Math.min(1, z.dot(map.z))) * map.reach;
+
   /**
    * Keeps what casts into `map` filled in as the map moves and turns: once it has used up half of the
    * room it was filled with its kinds are refilled in turn, a share of them a frame, and all that are
-   * left at once if it gets to the end of it. `filled` is how many items have been filled in this frame; returns how many have been now.
+   * left at once if it is about to get to the end of it. They are filled for a map a notch taller than it
+   * is, as a rising sun makes it. `filled` is how many items have been filled in this frame; returns how
+   * many have been now.
    */
   function shade(map, filled) {
-    const from = (shading[map.level] ??= {
-      middle: new THREE.Vector3(Infinity, 0, 0),
-      z: new THREE.Vector3(),
-      tall: 0,
-      waiting: [],
-    });
+    const nowhere = () => ({ middle: new THREE.Vector3(Infinity, 0, 0), z: new THREE.Vector3() });
+    // Where the map was when what is filled was, and what is still waiting; and how tall it was taken to be.
+    const from = (shading[map.level] ??= { filled: nowhere(), before: nowhere(), tall: 0, waiting: [] });
     const { waiting } = from;
-    const moved = from.middle.distanceTo(map.middle);
-    // How far the sun's turning has moved what stands at the map's edge.
-    const turned = Math.acos(Math.min(1, from.z.dot(map.z))) * map.reach;
-    const used = moved + turned;
-    const gone = !(used < map.room) || from.tall !== map.tall;
-    if (gone || used > map.room / 2) {
-      while (waiting.length && !gone) refillShadows(waiting.pop(), map);
+    const roomy = Math.min(map.half, map.tall + map.notch);
+    const used = usedUp(map, from.filled);
+    let gone = !(used < map.room) || map.tall > from.tall;
+    if (gone || used > map.room / 2 || roomy > from.tall) {
+      // Those left over from the last time are filled for where the map was before that.
+      while (waiting.length && !gone) filled += refillShadows(waiting.pop(), map, from.tall) + 20;
       waiting.length = 0;
       for (const kind of kinds) if (kind.casting[map.level]) waiting.push(kind);
-      from.middle.copy(map.middle);
-      from.z.copy(map.z);
-      from.tall = map.tall;
+      from.before.middle.copy(from.filled.middle);
+      from.before.z.copy(from.filled.z);
+      from.filled.middle.copy(map.middle);
+      from.filled.z.copy(map.z);
+      from.tall = roomy;
     }
     if (!waiting.length) return filled;
-    while (waiting.length && (gone || filled < SHADOW_SHARE)) filled += refillShadows(waiting.pop(), map) + 20;
+    // It goes on by a step at a time, and may be drawn as soon as it has.
+    gone ||= !(usedUp(map, from.before) + map.step < map.room);
+    while (waiting.length && (gone || filled < SHADOW_SHARE))
+      filled += refillShadows(waiting.pop(), map, from.tall) + 20;
     // It has all there is to be in it now.
     if (!waiting.length) map.due = true;
     return filled;

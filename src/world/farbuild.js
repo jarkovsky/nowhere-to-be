@@ -361,6 +361,7 @@ export function createFarLands(
   { built = () => {}, sender = NO_SENDER, occluders = [], roofs = [], shelters = [] } = {},
 ) {
   const colliders = [];
+  const unseen = [];
   const lands = FAR_LANDS.map(
     land =>
       new FarLand(
@@ -423,6 +424,7 @@ export function createFarLands(
     update(dt, camera, maps, { player = null, night = 0 } = {}) {
       const eye = camera.position;
       colliders.length = 0;
+      unseen.length = 0;
       if (lands.some(one => one.awake)) {
         camera.updateMatrixWorld();
         frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -443,10 +445,9 @@ export function createFarLands(
         const within = sight => (wooded ? Math.min(sight, WOODED[one.land.id]) : sight);
         for (const { name, group, sphere, sight, rest, result } of one.parts.places) {
           const distance = Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius;
-          group.visible =
-            distance < (name.startsWith('pass') ? sight : within(sight)) &&
-            !lostInHaze(sphere) &&
-            !one.parts.hills.behind(sphere);
+          const inSight = distance < (name.startsWith('pass') ? sight : within(sight));
+          group.visible = inSight && !lostInHaze(sphere) && !one.parts.hills.behind(sphere);
+          if (inSight && !group.visible) unseen.push(group);
           if (distance < sight && result.update) {
             const owed = rest(dt, group.visible && comingIntoView(frustum, sphere, distance));
             if (owed !== null) result.update(owed, night, player);
@@ -457,6 +458,8 @@ export function createFarLands(
     },
     /** What stands in the lands that are there to be drawn, whether they are in the picture or not, and may cast a shadow into `map`. */
     casters: map => lands.flatMap(one => (one.awake ? [one.group, one.parts.scatter.casters(map)] : [])),
+    /** What there is of them within sight, but for the haze or a hill in the way. */
+    unseen,
     /** Which lands are there to be drawn, by id. */
     getState: () =>
       Object.fromEntries(lands.map(one => [one.land.id, one.awake ? 'awake' : one.slices ? 'coming' : 'asleep'])),

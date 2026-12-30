@@ -207,12 +207,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const atmosphere = createAtmosphere(scene, sun, ambient);
   const valley = scene.getObjectByName('scenery');
   const targets = giveDepthShadows(renderer, sun, 2048, shadows.maps.length);
-  castShadows(renderer, sun, shadows, targets, map => [
-    valley,
-    scenery.casters(map),
-    ...landmarks.near(map),
-    ...farLands.casters(map),
-  ]);
+  const standing = map => [valley, scenery.casters(map), ...landmarks.near(map), ...farLands.casters(map)];
+  castShadows(renderer, sun, shadows, targets, standing, () => [...hazed, ...farLands.unseen]);
   const surfaces = createSurfaces(scene, sound, {
     cropAt: landmarks.cropAt,
     groundAt: (x, z) => (landmarks.tarmacAt(x, z) ? 'tarmac' : groundSound(x, z)),
@@ -665,6 +661,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     root.visible = false;
     const show = () => {
       root.visible = true;
+      shadows.renew();
     };
     const compiled = (away ? packed(lettingGoOfShades(root)) : Promise.resolve())
       .then(() => renderer.compileAsync(root, camera, scene))

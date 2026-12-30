@@ -14,6 +14,7 @@
 // the map moves over it by whole dots, so the edges of the shadows don't crawl.
 import * as THREE from 'three';
 import { SHADOW_LAYER } from './scatter.js';
+import { awaitsSending } from './sending.js';
 
 /** How far from the middle the four reads are, in dots of the shadow map, for an edge as soft as the seventeen gave. */
 const SPREAD = 0.6;
@@ -24,17 +25,44 @@ const PASSING = 0.22;
  * The maps, the near one first. Each reaches `half` metres to either side of its middle, which lies
  * `ahead` metres in front of the car the way the camera looks; is moved once that has gone `step`
  * metres from where it was drawn; holds nothing further than `reach` metres off along the ground;
- * and is drawn again once the sun has turned by `turn` radians. What is scattered is filled in with
- * `room` metres to spare round it. The light starts `back` metres above the middle and goes `deep`
- * metres. Nothing under `least` metres round is drawn into it.
+ * and is drawn again once the sun has turned so far that the shadows of what is TALL have grown or
+ * shrunk by `slide` metres, but never sooner than `rest` seconds after the last time. What is
+ * scattered is filled in with `room` metres to spare round it. The light starts `back` metres above the
+ * middle and goes `deep` metres. Nothing under `least` metres round is drawn into it. A thing is taken
+ * to be `bias` metres nearer to the sun than it is, so that it isn't in its own shadow: more in a
+ * coarser map, one dot of which may take in a good part of a roof's slope.
  */
 const MAPS = [
-  { half: 75, ahead: 40, step: 0, room: 14, reach: 480, turn: 0, back: 480, deep: 850, least: 0 },
-  { half: 260, ahead: 110, step: 12, room: 60, reach: 520, turn: 0.0004, back: 700, deep: 1500, least: 0.5 },
-  { half: 900, ahead: 250, step: 60, room: 220, reach: 1150, turn: 0.002, back: 1500, deep: 3000, least: 2 },
+  { half: 75, ahead: 40, step: 0, room: 14, reach: 480, back: 480, deep: 850, least: 0, bias: 0.084 },
+  {
+    half: 260,
+    ahead: 110,
+    step: 12,
+    room: 60,
+    reach: 520,
+    back: 700,
+    deep: 1500,
+    least: 0.5,
+    bias: 0.25,
+    slide: 0.4,
+    rest: 0.1,
+  },
+  {
+    half: 900,
+    ahead: 250,
+    step: 60,
+    room: 220,
+    reach: 1150,
+    back: 1500,
+    deep: 3000,
+    least: 2,
+    bias: 1,
+    slide: 1.4,
+    rest: 0.4,
+  },
 ];
-/** How much nearer to the sun, in metres, than what the near map holds a thing is taken to be, so that it isn't in its own shadow. */
-const NEAR_BIAS = 0.084;
+/** How high, in metres, a tall tree is, by whose shadow it is told how far the sun has turned. */
+const TALL = 20;
 /** How many dots each map is across. */
 const SIZE = 2048;
 /** How many seconds the maps' middles take to come round most of the way when the camera turns. */
@@ -135,8 +163,12 @@ export function giveDepthShadows(renderer, light, size = SIZE, count = 1) {
     return map;
   });
   renderer.setRenderTarget(before);
+  // Three.js would hold on to the colours for as long as it does to the map.
+  for (const map of maps) gl.deleteTexture(renderer.properties.get(map.textures[0]).__webglTexture);
+  renderer.info.memory.textures -= count;
+  renderer.state.unbindTexture();
   for (const map of maps) {
-    map.textures[0].dispose();
+    renderer.properties.remove(map.textures[0]);
     // What the shaders are given to read is the first of its textures.
     map.textures[0] = depths;
   }
@@ -167,17 +199,44 @@ export function shadowSeen({ center, radius }, way, length, planes) {
   return true;
 }
 
-/** Where each thing stood when it was first drawn into a map that isn't drawn every frame, or null once it has been found to move. */
+/** Where each thing stood when it was first drawn into a map that isn't drawn every frame, and how often its parts had been moved: or null once it has been found to move. */
 const stood = new WeakMap();
 
-/** False for what has moved since it was first asked about, from then on: a windmill's sails, a crane, a barrier. */
+/** How often the many things in a mesh, or the corners of its shape, have been moved. */
+function movedParts({ geometry, instanceMatrix, userData }) {
+  const position = geometry.attributes.position;
+  return (instanceMatrix?.version ?? 0) + (position.data ?? position).version + (userData.joints?.version ?? 0);
+}
+
+/** Whether a mesh is one of those the scattered scenery casts its shadows with, which are only ever moved to hold other things that stand still. */
+const isScattered = object => object.layers.mask >= 1 << SHADOW_LAYER;
+
+/**
+ * False for what has moved since it was first asked about, from then on: a windmill's sails, a crane, the
+ * chairs of a lift. And from the start for what is said to be anywhere, or to be moved all the time.
+ */
 function standsStill(object) {
-  const now = object.matrixWorld;
-  const then = stood.get(object);
-  if (then === undefined) stood.set(object, now.clone());
-  else if (then && !now.elements.every((value, i) => Math.abs(value - then.elements[i]) < 0.01))
-    stood.set(object, null);
-  return stood.get(object) !== null;
+  if (isScattered(object)) return true;
+  const { matrixWorld: now, instanceMatrix, geometry } = object;
+  let then = stood.get(object);
+  if (then === undefined) {
+    const often = [instanceMatrix, geometry.attributes.position].some(one => one?.usage === THREE.DynamicDrawUsage);
+    then = often || object.userData.joints ? null : { at: now.clone(), parts: movedParts(object) };
+    stood.set(object, then);
+  }
+  if (!then) return false;
+  const still =
+    then.parts === movedParts(object) && now.elements.every((value, i) => Math.abs(value - then.at.elements[i]) < 0.01);
+  if (!still) stood.set(object, null);
+  return still;
+}
+
+/** What moves about so that three.js is told never to ask whether it is in a view (see intersectsObject), in `roots`: added to `found`. */
+function findNeverAsked(roots, found) {
+  const look = object => {
+    if (object.castShadow && !object.frustumCulled) found.push(object);
+  };
+  for (const root of roots) root.traverseVisible(look);
 }
 
 /** How finely the maps' height goes by how low the light is: a low light needs less of it to reach as far along the ground. */
@@ -185,6 +244,14 @@ const HEIGHTS = 8;
 const UP = new THREE.Vector3(0, 1, 0);
 const basis = new THREE.Matrix4();
 const wanted = new THREE.Vector3();
+
+/** How far the tip of the shadow of what is TALL lies from where it lay, on level ground, when the light has turned from `from` to `to`: both point to the sun. */
+const slidBy = (from, to) =>
+  TALL *
+  Math.hypot(
+    to.x / Math.max(0.05, to.y) - from.x / Math.max(0.05, from.y),
+    to.z / Math.max(0.05, to.y) - from.z / Math.max(0.05, from.y),
+  );
 
 /** One of the sun's shadow maps: where it lies, and what goes into it. */
 class ShadowMap extends THREE.Frustum {
@@ -201,9 +268,13 @@ class ShadowMap extends THREE.Frustum {
     this.y = new THREE.Vector3(0, 1, 0);
     this.z = new THREE.Vector3(0, 0, 1);
     this.tall = plan.half;
+    /** By how much that goes up or down at a time. */
+    this.notch = level ? plan.half / HEIGHTS : 0;
     /** How many seconds ago it was drawn, and whether it is to be drawn again. */
     this.waited = Infinity;
     this.due = true;
+    /** What was left out of it as it wasn't on the graphics card yet (see sending.js). */
+    this.missing = [];
     this.camera = new THREE.OrthographicCamera(-plan.half, plan.half, plan.half, -plan.half, 1, plan.deep);
     this.matrix = new THREE.Matrix4();
     /** The sides of the camera's view, for the near map, which holds only what may be seen to cast a shadow. */
@@ -216,10 +287,13 @@ class ShadowMap extends THREE.Frustum {
    * where it is until its middle has got far enough away or the sun has turned enough.
    */
   follow(at, x, y, z) {
-    const { middle, step, turn } = this;
+    const { middle, step } = this;
     wanted.subVectors(at, middle);
-    const far = !(Math.max(Math.abs(wanted.dot(this.x)), Math.abs(wanted.dot(this.y))) <= step);
-    if (!far && this.level && this.z.dot(z) > Math.cos(turn)) return;
+    const gone = Math.max(Math.abs(wanted.dot(this.x)), Math.abs(wanted.dot(this.y)));
+    const far = !(gone <= step);
+    if (!far && this.level && slidBy(this.z, z) < this.slide) return;
+    // Taken somewhere else, there is nothing in it of where the car now is.
+    if (gone > this.half) this.waited = Infinity;
     this.x.copy(x);
     this.y.copy(y);
     this.z.copy(z);
@@ -250,6 +324,12 @@ class ShadowMap extends THREE.Frustum {
     this.matrix.premultiply(HALVED);
   }
 
+  /** Whether it is to be drawn again: not at once after the last time, unless there is nothing in it yet. */
+  wanting() {
+    if (this.waited < this.rest) return false;
+    return this.due || this.waited >= EVERY || this.missing.some(object => !awaitsSending(object));
+  }
+
   /** Called with the camera the picture is seen from before the shadows are drawn. */
   lookFrom(camera) {
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -260,12 +340,18 @@ class ShadowMap extends THREE.Frustum {
    * As three.js asks it whether to draw a thing into the map. The near one takes only those whose shadow
    * may fall into the picture: the map reaches as far behind the camera and to its sides as ahead, and
    * most of what is in it needn't be drawn. The others last for many frames, whichever way the camera
-   * turns meanwhile, so they take all but what is too small to make out in them.
+   * turns meanwhile, so they take all but what is too small to make out in them; and what isn't on the
+   * graphics card yet, or drawing one map would send a whole town there in one frame.
    */
   intersectsObject(object) {
     if (!super.intersectsObject(object)) return false;
     sphere.copy(object.boundingSphere ?? object.geometry.boundingSphere).applyMatrix4(object.matrixWorld);
-    if (!this.view) return sphere.radius > this.least && standsStill(object);
+    if (!this.view) {
+      if (!(sphere.radius > this.least) || !standsStill(object)) return false;
+      if (!awaitsSending(object)) return true;
+      this.missing.push(object);
+      return false;
+    }
     down.copy(this.z).negate();
     const length = (sphere.center.y + sphere.radius - this.middle.y + DROP) / Math.max(0.05, this.z.y);
     return shadowSeen(sphere, down, length, this.view.planes);
@@ -288,6 +374,10 @@ export function createShadowMaps(sun) {
   const at = new THREE.Vector3();
   return {
     maps,
+    /** Has the maps that aren't drawn every frame drawn again, as something new is there to cast a shadow. */
+    renew() {
+      for (const map of maps) map.due = true;
+    },
     follow(ahead, dt = Infinity) {
       const target = sun.target.position;
       basis.lookAt(sun.position, target, UP).extractBasis(x, y, z);
@@ -317,9 +407,11 @@ const fromNear = new THREE.Matrix4();
  * `targets` (see giveDepthShadows): into the near one every frame what may throw a shadow into the view,
  * and with it what only casts a shadow: the scattered scenery's shadow shapes, which the camera
  * doesn't otherwise see, and whatever is made of shadowOnly. The others are drawn when they are due, no
- * more than one a frame, with what stands still among `standing(map)`, a list of what there is to look through.
+ * more than one a frame, with what stands still among `standing(map)`, a list of what there is to look
+ * through, and in it what is only left out of the picture, `unseen()`, as it is lost in the haze or
+ * behind a hill that the camera may have passed by the time the map is drawn again.
  */
-export function castShadows(renderer, sun, shadows, targets, standing) {
+export function castShadows(renderer, sun, shadows, targets, standing, unseen = () => []) {
   const { shadowMap } = renderer;
   const { maps } = shadows;
   const [near] = maps;
@@ -330,7 +422,7 @@ export function castShadows(renderer, sun, shadows, targets, standing) {
     if (k) {
       Object.assign(shadow, { map: targets[k], normalBias: 0, bias: 0 });
       shadow.mapSize.copy(sun.shadow.mapSize);
-    } else shadow.bias = -NEAR_BIAS / map.deep;
+    } else shadow.bias = -map.bias / map.deep;
     shadow.camera = map.camera;
     shadow._frustum = map;
     shadow.matrix = map.matrix;
@@ -338,6 +430,24 @@ export function castShadows(renderer, sun, shadows, targets, standing) {
     return light;
   });
   const still = new THREE.Object3D();
+  const neverAsked = [];
+  /** Draws what stands still into `map`. */
+  function drawStill(map, camera) {
+    map.waited = 0;
+    map.due = false;
+    map.missing.length = 0;
+    map.look();
+    camera.layers.enable(map.layer);
+    still.children = standing(map);
+    findNeverAsked(still.children, neverAsked);
+    for (const object of neverAsked) object.castShadow = false;
+    try {
+      draw.call(shadowMap, [lights[map.level]], still, camera);
+    } finally {
+      for (const object of neverAsked) object.castShadow = true;
+      neverAsked.length = 0;
+    }
+  }
   const draw = shadowMap.render;
   // Three.js lists what goes into the picture before it draws the shadows, and asks the material both times.
   shadowOnly.visible = false;
@@ -346,6 +456,7 @@ export function castShadows(renderer, sun, shadows, targets, standing) {
     near.lookFrom(camera);
     // Three.js draws into the shadow map only what the camera of the picture is shown.
     const shown = camera.layers.mask;
+    let hidden = [];
     try {
       camera.layers.enable(near.layer);
       shadowOnly.visible = true;
@@ -355,25 +466,26 @@ export function castShadows(renderer, sun, shadows, targets, standing) {
       let next = null;
       for (let k = 1; k < maps.length; k++) {
         const map = maps[k];
-        if ((map.due || map.waited >= EVERY) && !(next?.waited >= map.waited)) next = map;
+        if (map.wanting() && !(next?.waited >= map.waited)) next = map;
       }
       for (let k = 1; k < maps.length; k++) {
         const map = maps[k];
         if (map !== next && map.waited !== Infinity) continue;
-        map.waited = 0;
-        map.due = false;
-        map.look();
+        if (!hidden.length) hidden = unseen();
+        for (const object of hidden) object.visible = true;
         camera.layers.mask = shown;
-        camera.layers.enable(map.layer);
-        still.children = standing(map);
-        draw.call(this, [lights[k]], still, camera);
+        drawStill(map, camera);
       }
     } finally {
+      for (const object of hidden) object.visible = false;
       camera.layers.mask = shown;
       shadowOnly.visible = false;
     }
     fromNear.copy(near.matrix).invert();
-    for (let k = 1; k < maps.length; k++)
-      further.multiplyMatrices(maps[k].matrix, fromNear).toArray(FURTHER, (k - 1) * 16);
+    for (let k = 1; k < maps.length; k++) {
+      further.multiplyMatrices(maps[k].matrix, fromNear);
+      further.elements[14] -= maps[k].bias / maps[k].deep;
+      further.toArray(FURTHER, (k - 1) * 16);
+    }
   };
 }

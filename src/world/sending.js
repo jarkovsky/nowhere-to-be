@@ -19,6 +19,11 @@ const FURTHER = 40;
 /** How many of the shapes that wait are looked at in a frame, to see whether the camera has come near. */
 const LOOKS = 60;
 
+/** The meshes in the scene that wait to be sent, as the camera isn't near them. */
+const unsent = new WeakSet();
+/** Whether `mesh` is there to be drawn but still waits to be sent: it had better not be drawn, or all of it goes there at once. */
+export const awaitsSending = mesh => unsent.has(mesh);
+
 const bytesOf = attribute => (attribute ? (attribute.data ?? attribute).array?.byteLength : 0) ?? 0;
 
 /** How much a mesh is drawn with, in bytes. */
@@ -82,6 +87,7 @@ export function createSender(renderer, camera) {
 
   /** Sends all that `mesh` is drawn with that isn't there yet. */
   function send(mesh) {
+    unsent.delete(mesh);
     const as = !mesh.isInstancedMesh ? plain : mesh.instanceColor ? tinted : many;
     as.geometry = mesh.geometry;
     if (mesh.isInstancedMesh) {
@@ -148,7 +154,11 @@ export function createSender(renderer, camera) {
 
   /** Has nothing under `root` wait any longer: once it is let go of, some of it can't be sent again (see drop in ground.js). */
   function forget(root) {
-    waiting = waiting.filter(entry => entry.root !== root);
+    waiting = waiting.filter(entry => {
+      if (entry.root !== root) return true;
+      unsent.delete(entry.mesh);
+      return false;
+    });
     if (going?.root === root) going = null;
   }
 
@@ -171,7 +181,10 @@ export function createSender(renderer, camera) {
         // One of many things with nothing in it yet is filled in, and sent, once the camera is there.
         if (!at && mesh.count === 0) continue;
         if (none || (at && !isDue(at))) {
-          if (at) waiting.push({ mesh, root, at });
+          if (at) {
+            waiting.push({ mesh, root, at });
+            unsent.add(mesh);
+          }
           continue;
         }
         if (sent && sent + sizeOf(mesh) > SHARE) {

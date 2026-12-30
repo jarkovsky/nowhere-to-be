@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { createAtmosphere } from '../src/world/atmosphere.js';
 import { castShadows, createShadowMaps, shadowSeen } from '../src/world/shadows.js';
 
 /** A camera at (0, 5, 0) looking north (-Z), level, and the sides of its view. */
@@ -131,6 +132,122 @@ test('the wide maps are drawn again only when the car has got on, the sun has tu
   assert.ok(middle >= 2 && middle <= 5 && wide <= 2, `${middle} and ${wide} in a second on the pedal`);
 });
 
+/** `shadows` drawn by a stand-in for the renderer: what goes into each map each time, by `look()`, a frame. */
+function drawnBy(sun, shadows, standing, unseen) {
+  const into = shadows.maps.map(() => null);
+  const renderer = {
+    shadowMap: {
+      render([light], root, eye) {
+        const map = shadows.maps.find(({ camera }) => camera === light.shadow.camera);
+        const found = [];
+        const walk = object => {
+          if (!object.visible) return;
+          const asked = object.isMesh && object.castShadow && object.layers.test(eye.layers);
+          if (asked && (!object.frustumCulled || map.intersectsObject(object))) found.push(object);
+          object.children.forEach(walk);
+        };
+        if (map.level) walk(root);
+        into[map.level] = found;
+      },
+    },
+  };
+  castShadows(
+    renderer,
+    sun,
+    shadows,
+    shadows.maps.map(() => ({})),
+    standing,
+    unseen,
+  );
+  return () => {
+    into.fill(null);
+    renderer.shadowMap.render([sun], null, camera);
+    return [...into];
+  };
+}
+
+test('while the sun turns the wide maps are drawn again only as often as the shadows have got on', () => {
+  const sun = new THREE.DirectionalLight();
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color();
+  scene.fog = new THREE.FogExp2();
+  const sky = createAtmosphere(scene, sun, new THREE.HemisphereLight());
+  const shadows = createShadowMaps(sun);
+  const look = drawnBy(sun, shadows, () => []);
+  const [drawn, inSecond] = [
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  const most = [0, 0, 0];
+  let tip = null;
+  let [slid, share] = [0, 0];
+  // Standing still from one dawn to the next.
+  const [SECONDS, FPS] = [360, 30];
+  for (let i = 0; i < SECONDS * FPS; i++) {
+    sky.update(1 / FPS, { x: 0, z: 0 }, true);
+    shadows.follow({ x: 0, z: -1 }, 1 / FPS);
+    const found = look();
+    for (let k = 1; k < 3; k++) if (found[k]) inSecond[k]++;
+    // How far the end of a tall tree's shadow has gone since the last time it was drawn.
+    if (found[1]) {
+      const { x, y, z } = sun.position.clone().sub(sun.target.position);
+      const now = (20 * Math.hypot(x, z)) / y;
+      const by = Math.abs(now - (tip ?? now));
+      // With the sun low it is long, and goes fast.
+      if (now < 45) slid = Math.max(slid, by);
+      else share = Math.max(share, by / now);
+      tip = now;
+    }
+    if (i % FPS < FPS - 1) continue;
+    for (let k = 1; k < 3; k++) {
+      drawn[k] += inSecond[k];
+      most[k] = Math.max(most[k], inSecond[k]);
+      inSecond[k] = 0;
+    }
+  }
+  const said = `${drawn[1]} and ${drawn[2]} draws in a day, ${most[1]} and ${most[2]} in one second, ${slid.toFixed(2)} m or ${share.toFixed(4)} of its length at a time`;
+  assert.ok(drawn[1] < 700 && drawn[2] < 320 && most[1] <= 10 && most[2] <= 3, said);
+  assert.ok(slid < 0.6 && share < 0.015, said);
+});
+
+test('what the haze or a hill hides from the picture still casts its shadow into the wide maps', () => {
+  const { sun, shadows } = lowSun();
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(20, 40, 20));
+  tower.castShadow = true;
+  tower.position.set(0, 20, -300);
+  tower.geometry.computeBoundingSphere();
+  tower.updateMatrixWorld();
+  tower.visible = false;
+  const [, middle, wide] = drawnBy(
+    sun,
+    shadows,
+    () => [tower],
+    () => [tower],
+  )();
+  assert.deepEqual([middle, wide], [[tower], [tower]]);
+  assert.equal(tower.visible, false, 'and is left out of the picture as it was');
+});
+
+test('a surface in the sun is not in its own shadow in the wide maps', () => {
+  const { sun, shadows, shineOn } = lowSun();
+  sun.shadow.bias = 0;
+  shineOn(0, 0);
+  drawnBy(sun, shadows, () => [])();
+  const [near, ...others] = shadows.maps;
+  const { furtherShadows } = THREE.ShaderLib.lambert.uniforms;
+  others.forEach((map, k) => {
+    const point = new THREE.Vector3(3, 2, -9);
+    const asked = point
+      .clone()
+      .applyMatrix4(near.matrix)
+      .applyMatrix4(new THREE.Matrix4().fromArray(furtherShadows.value, k * 16));
+    // How much nearer to the sun than it is, in metres, it is taken to be; one dot is this many across.
+    const nearer = (point.clone().applyMatrix4(map.matrix).z - asked.z) * (map.camera.far - map.camera.near);
+    const dot = (map.half * 2) / 2048;
+    assert.ok(nearer > dot * 0.9 && nearer < dot * 2, `${nearer} m in a map of ${dot} m a dot`);
+  });
+});
+
 test('what moves is only in the map that is drawn every frame', () => {
   const { shadows } = lowSun();
   const [near, middle] = shadows.maps;
@@ -142,4 +259,28 @@ test('what moves is only in the map that is drawn every frame', () => {
   sails.rotation.z = 0.1;
   sails.updateMatrixWorld();
   for (let i = 0; i < 3; i++) assert.ok(near.intersectsObject(sails) && !middle.intersectsObject(sails));
+});
+
+test('the things in a mesh that move are only in the map that is drawn every frame, nor is what may be anywhere in the others', () => {
+  const { sun, shadows } = lowSun();
+  const many = () => {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(4, 4, 4), undefined, 3);
+    for (let i = 0; i < 3; i++) mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i * 9, 2, -40));
+    mesh.castShadow = true;
+    return mesh;
+  };
+  const [chairs, crates, logs] = [many(), many(), many()];
+  logs.frustumCulled = false;
+  const look = drawnBy(sun, shadows, () => [chairs, crates, logs]);
+  const middle = () => {
+    shadows.renew();
+    shadows.maps[1].waited = Infinity;
+    return look()[1];
+  };
+  assert.deepEqual(middle(), [chairs, crates]);
+  chairs.setMatrixAt(0, new THREE.Matrix4().makeTranslation(1, 2, -40));
+  chairs.instanceMatrix.needsUpdate = true;
+  assert.deepEqual(middle(), [crates]);
+  assert.deepEqual(middle(), [crates]);
+  assert.ok(logs.castShadow, 'it still casts into the near one');
 });

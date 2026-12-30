@@ -318,7 +318,8 @@ test('what is only drawn near the camera casts no shadow where it isn’t drawn,
   const [, middle, wide] = maps.map(map =>
     drawn(map.level ? scatter.casters(map) : group, { layer: SHADOW_LAYER + map.level }),
   );
-  assert.ok(middle.length > 50 && middle.every(({ x, z }) => Math.hypot(x, z) <= 60));
+  // Give or take how far the camera may go before it is filled again.
+  assert.ok(middle.length > 50 && middle.every(({ x, z }) => Math.hypot(x, z) <= 60 + maps[1].room));
   assert.equal(wide.length, 0);
   // What grows as the camera comes nearer has a shadow that grows with it.
   for (const mesh of [...group.children, ...scatter.casters(maps[1]).children])
@@ -334,6 +335,89 @@ test('what is only drawn near the camera casts no shadow where it isn’t drawn,
   assert.equal(close, further);
   assert.equal(close.attributes.position, shadow.attributes.position);
   assert.equal(widest.attributes.position, furthest.attributes.position);
+});
+
+/** A great many kinds, each of an item every 40 m or so, and which of the items each map's meshes hold. */
+function manyKinds(group, count, look) {
+  const scatter = createScatter(group);
+  const spots = [];
+  for (let k = 0; k < count; k++) {
+    const items = [];
+    for (let x = -1400; x <= 1400; x += 40) {
+      for (let z = -1400; z <= 1400; z += 40) {
+        const spot = { x: x + (k % 6) * 6, z: z + Math.floor(k / 6) * 6 };
+        spots.push(spot);
+        items.push({ matrix: new THREE.Matrix4().makeTranslation(spot.x, 0, spot.z) });
+      }
+    }
+    scatter.add({ geometry: new THREE.BoxGeometry(), shadows: true, items, ...look });
+  }
+  const holds = map => {
+    const root = map.level ? scatter.casters(map) : group;
+    return new Set(drawn(root, { layer: SHADOW_LAYER + map.level }).map(p => `${p.x},${p.z}`));
+  };
+  /** That all of what stands in `map`, no further than `within` from the camera, is in its meshes. */
+  const check = (map, eye, within = Infinity) => {
+    const casting = holds(map);
+    const at = new THREE.Vector3();
+    for (const { x, z } of spots) {
+      if (Math.hypot(x - map.middle.x, z - map.middle.z) >= map.reach || !map.containsPoint(at.set(x, 0, z))) continue;
+      if (Math.hypot(x - eye.x, z - eye.z) >= within) continue;
+      assert.ok(
+        casting.has(`${x},${z}`),
+        `${x}, ${z} is not in map ${map.level} with the camera at ${eye.x}, ${eye.z}`,
+      );
+    }
+  };
+  return { scatter, check };
+}
+
+test('what is only drawn so far casts into every map from before it is drawn, so no shadow comes late', () => {
+  const group = new THREE.Group();
+  const { scatter, check } = manyKinds(group, 2, { near: 170 });
+  const { maps, shineOn } = sunOn(0, 0, new THREE.Vector3(-90, 90, -85));
+  for (let on = 0; on < 90; on += 0.55) {
+    shineOn(0, -on);
+    scatter.update({ x: 0, z: -on }, maps);
+    for (const map of maps.slice(0, 2)) check(map, { x: 0, z: -on }, 170);
+  }
+});
+
+test('nothing in a map is missing from it however fast the car goes, and a rising sun has little filled in at a time', () => {
+  const group = new THREE.Group();
+  const { scatter, check } = manyKinds(group, 30, { far: new THREE.BoxGeometry() });
+  const from = new THREE.Vector3();
+  const { maps, shineOn } = sunOn(0, 0, from.set(-90, 90, -85));
+  scatter.update({ x: 0, z: 0 }, maps);
+  // Flat out, on a device that draws thirty frames a second.
+  for (let k = 1; k < 420; k++) {
+    shineOn(0, -1.1 * k);
+    scatter.update({ x: 0, z: -1.1 * k }, maps);
+    if (k % 20 === 0) for (const map of maps) check(map, { x: 0, z: -1.1 * k });
+  }
+  // The sun down low, and everything settled.
+  const rise = up => {
+    from.set(-180 * Math.cos(up), 180 * Math.sin(up), 0);
+    shineOn(0, -460);
+    scatter.update({ x: 0, z: -460 }, maps);
+  };
+  for (let k = 0; k < 120; k++) rise(0.2);
+  const sent = () =>
+    maps.slice(1).flatMap(map => scatter.casters(map).children.map(mesh => mesh.instanceMatrix.version));
+  let [before, most, some] = [sent(), 0, 0];
+  const talls = new Set();
+  for (let k = 0; k < 900; k++) {
+    rise(0.2 + (0.7 * k) / 900);
+    talls.add(maps[2].tall);
+    const now = sent();
+    const filled = now.filter((version, i) => version !== before[i]).length;
+    before = now;
+    some += filled;
+    most = Math.max(most, filled);
+    if (k % 30 === 0) for (const map of maps) check(map, { x: 0, z: -460 });
+  }
+  assert.ok(talls.size > 4 && some > 30, `${talls.size} heights, ${some} meshes filled in`);
+  assert.ok(most <= before.length / 3, `${most} of ${before.length} meshes filled in in one frame`);
 });
 
 test('a kind that comes in patches is only worked out near the camera, and let go of behind it', () => {
