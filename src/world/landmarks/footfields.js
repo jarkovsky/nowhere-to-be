@@ -44,6 +44,7 @@ const GRAIN = { ...WHEAT, ...COARSE };
 /** Barley: a little shorter and paler than the wheat. */
 const BARLEY = {
   ...GRAIN,
+  name: 'barley',
   height: 0.8,
   colors: {
     main: new THREE.Color('#dcc471'),
@@ -53,6 +54,11 @@ const BARLEY = {
     foot: new THREE.Color('#2f2e17'),
   },
   laid: '#dcc87a',
+  sheaf: {
+    ...WHEAT.sheaf,
+    ear: [0.17, 0.027],
+    colors: { foot: '#73703d', neck: '#cdb468', ear: '#e9d283', dusk: '#cfb766', tip: '#f1e09a', leaf: '#d8c684' },
+  },
 };
 /** The part of the meadow that is ploughed. */
 const PLOUGHED = { ...plots.meadow, z0: -200, z1: -150 };
