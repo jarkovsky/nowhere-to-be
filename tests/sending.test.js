@@ -132,6 +132,46 @@ test('nothing that is let go of is sent any more', () => {
   assert.equal(sent.length, 0);
 });
 
+test('where the copies of a thing stand goes from the graphics card with it, though it was never drawn', () => {
+  const { sender, renderer, root } = setUp();
+  const meshes = [1, 2].map(() => new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), undefined, 4));
+  root.add(...meshes);
+  // As the renderer does: it listens to whatever it is given to draw, and lets go of what that has by then.
+  const gone = [];
+  const { render } = renderer;
+  renderer.render = scene => {
+    render(scene);
+    const [drawn] = scene.children;
+    const letGo = ({ target }) => {
+      drawn.removeEventListener('dispose', letGo);
+      gone.push(target.instanceMatrix);
+    };
+    if (drawn.isInstancedMesh) drawn.addEventListener('dispose', letGo);
+  };
+  runToEnd(sender.sending(root));
+  assert.deepEqual(gone, []);
+  for (const mesh of meshes) mesh.dispose();
+  assert.ok(gone.length === 2 && meshes.every((mesh, i) => gone[i] === mesh.instanceMatrix));
+});
+
+test('a picture is sent before what it is on is drawn, once', () => {
+  const { sender, renderer, root } = setUp();
+  const map = new THREE.DataTexture(new Uint8Array(16 * 16 * 4), 16, 16);
+  const pictures = [];
+  renderer.initTexture = picture => pictures.push(picture);
+  for (let i = 0; i < 2; i++) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), new THREE.MeshBasicMaterial({ map }));
+    mesh.position.set(0, 900, 60);
+    root.add(mesh);
+  }
+  runToEnd(sender.sending(root));
+  // One that hasn't come yet waits until it is drawn with.
+  assert.deepEqual(pictures, []);
+  map.needsUpdate = true;
+  runToEnd(sender.sending(root));
+  assert.ok(pictures.length === 1 && pictures[0] === map);
+});
+
 test('a shape that cannot be sent leaves the picture as it was', () => {
   const { sender, renderer, root, add } = setUp();
   const geometry = add(0, 60);

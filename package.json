@@ -13,6 +13,7 @@
     "perf": "node scripts/perf.mjs",
     "bench": "node scripts/bench.mjs",
     "popin": "node scripts/popin.mjs",
+    "browsers": "node scripts/browsers.mjs",
     "catalogue": "node scripts/catalogue.mjs",
     "titleview": "node scripts/titleview.mjs",
     "geometry": "node scripts/geometry.mjs",
