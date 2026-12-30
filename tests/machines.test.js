@@ -234,7 +234,8 @@ test('the car on cruise, steered carelessly, gets through the plough at every po
   const cases = [
     // where the plough is, which way it goes, how far through its turn
     [PLOUGH_FROM + 80, 1, null],
-    [PLOUGH_FROM + 240, -1, null],
+    // (Where the car does not meet it on the bridge, which has no room for both.)
+    [PLOUGH_FROM + 270, -1, null],
     [PLOUGH_TO - 80, 1, null],
     [PLOUGH_TO - 0.5, 1, 0.1],
     [PLOUGH_TO - 0.5, 1, 0.55],

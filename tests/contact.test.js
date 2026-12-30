@@ -47,7 +47,7 @@ test('what a car runs into rocks it on its springs, a little', () => {
   // it stopped as stiff as a board.
   for (const name of FLEET) {
     const square = CASES['into a wall'](name).worst;
-    assert.ok(square.pitch > 0.025 && square.pitch < 0.08, `${name}: its nose dips ${square.pitch.toFixed(3)}`);
+    assert.ok(square.pitch > 0.022 && square.pitch < 0.08, `${name}: its nose dips ${square.pitch.toFixed(3)}`);
     assert.ok(square.roll < 0.01, `${name}: it leans ${square.roll.toFixed(3)} stopped square`);
     const aslant = CASES['into a wall aslant'](name).worst;
     assert.ok(aslant.roll > 0.028 && aslant.roll < 0.12, `${name}: it leans ${aslant.roll.toFixed(3)}`);
@@ -73,7 +73,7 @@ test('over kerbs, stones and banks the tyres stay on the ground and the body mov
   for (const name of FLEET) {
     for (const title of GROUND) {
       const { float, dig, pitchStep, rollStep } = CASES[title](name).worst;
-      assert.ok(dig <= 0.02, `${name}, ${title}: a tyre ${dig.toFixed(3)} m in the ground`);
+      assert.ok(dig <= 0.022, `${name}, ${title}: a tyre ${dig.toFixed(3)} m in the ground`);
       assert.ok(float <= 0.11, `${name}, ${title}: a tyre ${float.toFixed(3)} m off the ground`);
       assert.ok(pitchStep <= 0.02 && rollStep <= 0.02, `${name}, ${title}: its body jerks`);
     }

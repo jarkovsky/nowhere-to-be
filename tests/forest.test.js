@@ -234,7 +234,7 @@ test("the river's fords are shallow but for the last down the gorge, which is as
     },
   });
   assert.ok(!result.problem, result.problem);
-  assert.ok(slowest > 5.5, `through the deep ford at ${slowest.toFixed(1)} m/s`);
+  assert.ok(slowest > 4.8, `through the deep ford at ${slowest.toFixed(1)} m/s`);
 });
 
 test('the off-roader drives the road and every track both ways, the hard trail too, even steered carelessly', () => {

@@ -20,7 +20,7 @@ import { createSteering, steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import { BRIDGE, FOOTHILLS, GRAVEL_HALF_WIDTH, OUTER_ROAD, RING_ROAD, ROAD, ROAD_HALF_WIDTH } from '../world/layout.js';
 import { createPath, headingOf } from '../world/path.js';
-import { drivingHeight, isDriveable, onDeck, waterDepth } from '../world/terrain.js';
+import { drivingHeight, finHeight, isDriveable, onDeck, onFin, waterDepth } from '../world/terrain.js';
 import { PartsBuilder, letGoOfShades } from '../world/build.js';
 import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { shadowOnly } from '../world/shadows.js';
@@ -41,6 +41,8 @@ export const JOINED = 150;
  * than every frame: short enough for a driver to stop in good time for whatever is ahead.
  */
 const UNSEEN_STEP = 0.1;
+/** The player's car this far above a vehicle's wheels, in metres, is up on the rock arch over it and doesn't bump into it. */
+const CLEAR_ABOVE = 6;
 const GLASS = '#4b6a6c';
 
 export function camperVan() {
@@ -983,9 +985,10 @@ export function createTraffic(scene, network = VALLEY) {
    * The player's car as the road sees it, worked out once a step: `near` the road or not, its
    * middle `s` along it, half as long as it reaches along the road (`reach`), its sides `side0` and
    * `side1` right of the road's middle, and how fast it goes along the road. What it tows and
-   * anything else close behind or beside it counts as part of it. And whether its `blue` lamps are
-   * on, which way along the road it last went (`direction`), and `calls`, counting each time the
-   * lamps came on or it turned round.
+   * anything else close behind or beside it counts as part of it. Up on the rock fin, over the
+   * arch, it is not near the road that runs under it. And whether its `blue` lamps are on, which
+   * way along the road it last went (`direction`), and `calls`, counting each time the lamps came
+   * on or it turned round.
    */
   const player = {
     near: false,
@@ -1003,7 +1006,8 @@ export function createTraffic(scene, network = VALLEY) {
   const points = [];
   function readPlayer(car, blockers, blue) {
     points.length = 0;
-    player.near = road.isNear(car.x, car.z, 14);
+    const above = onFin(car.x, car.z, car.y);
+    player.near = !above && road.isNear(car.x, car.z, 14);
     // Each time the car's blue lamps come on, or it turns round, the others pull over for it again.
     if (blue !== player.blue) [player.blue, player.calls] = [blue, player.calls + 1];
     // How long it has stood still, in seconds.
@@ -1029,6 +1033,8 @@ export function createTraffic(scene, network = VALLEY) {
     }
     for (const blocker of blockers) {
       if (!road.isNear(blocker.x, blocker.z, 9)) continue;
+      // What follows it over the arch is up there with it.
+      if (above && finHeight(blocker.x, blocker.z) !== null) continue;
       const near = road.nearest(blocker.x, blocker.z);
       if (player.near && Math.hypot(blocker.x - car.x, blocker.z - car.z) < 14) {
         const d = signed(near.s - player.s);
@@ -1779,7 +1785,8 @@ export function createTraffic(scene, network = VALLEY) {
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
     const radius = Math.min(1.3, Math.max(1.0, t.half));
-    for (const offset of t.along) colliders.push({ x: p.x - sin * offset, z: p.z - cos * offset, radius });
+    const top = pose.height + CLEAR_ABOVE;
+    for (const offset of t.along) colliders.push({ x: p.x - sin * offset, z: p.z - cos * offset, radius, top });
     if (!trailer) return;
     // The trailer's axle follows the hitch, as a trailer's does, its drawbar always as long.
     const hx = p.x + sin * trailer.hitch;
@@ -1798,7 +1805,7 @@ export function createTraffic(scene, network = VALLEY) {
     for (const wheel of trailer.wheels) turnWheel(wheel.spin, (speed - t.reverse) * dt, wheel.radius);
     const ts = Math.sin(trailer.heading);
     const tc = Math.cos(trailer.heading);
-    for (const offset of trailer.along) colliders.push({ x: x - ts * offset, z: z - tc * offset, radius: 1.1 });
+    for (const offset of trailer.along) colliders.push({ x: x - ts * offset, z: z - tc * offset, radius: 1.1, top });
   }
 
   function honkBack(t, dt, night) {

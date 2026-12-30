@@ -139,7 +139,7 @@ export const CASES = {
   'tree at the corner'(name = 'offroader') {
     // As far to one side as leaves the trunk just inside the line of the car's flank.
     const lab = start(name, { obstacles: [{ x: 0, z: -14, radius: 0.35 }], surface: 'grass' }, 0, halfOf(name) - 0.12);
-    lab.run(6, CRUISE);
+    lab.run(7, CRUISE);
     return lab;
   },
   /** Between two posts too close together to pass. */

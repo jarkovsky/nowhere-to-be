@@ -2,12 +2,13 @@
 // car, and pulls in whenever rock (the tunnel, the cliffs), a building or a
 // ferry's sides and wheelhouse would come between the camera and the car, so it
 // never ends up inside a mountain or behind a house. Where the ground itself
-// would hide the car, as when it has gone down over an edge, the camera rises
-// until it sees over it. Under a roof (a tunnel, the hall in the mountain, the
-// roofed bridge, a ferry's lifted bow visor) it comes down under the roof and in
-// close, and looks along the way ahead over the car. Dragging swings it around
-// the car; it drifts back behind once you let go, unless it is told to hold (as
-// aboard a ferry).
+// would hide the car, as when it has gone down over a ridge, the camera comes in
+// closer or rises until it sees over it, and looks up from the car to the way
+// ahead rather than straight down on it. Under a roof (a tunnel, the hall in the
+// mountain, the roofed bridge, a ferry's lifted bow visor) it comes down under the
+// roof and in close, and looks along the way ahead over the car. Dragging swings it
+// around the car; it drifts back behind once you let go, unless it is told to hold
+// (as aboard a ferry).
 import * as THREE from 'three';
 import { angleDelta, clamp, damp, lerp, smoothstep } from './math.js';
 
@@ -16,6 +17,7 @@ const origin = new THREE.Vector3();
 const direction = new THREE.Vector3();
 const desired = new THREE.Vector3();
 const look = new THREE.Vector3();
+const aim = new THREE.Vector3();
 const reached = new THREE.Vector3();
 const goingTo = new THREE.Vector3();
 const hits = [];
@@ -66,9 +68,34 @@ const BLOCK = {
 /**
  * Seeing over the ground: the line from the car to the camera is tried at `points` places along
  * it and has to clear the ground by `near` metres beside the car and `far` at the camera. Where it
- * doesn't, the camera is raised round the car by the least of `rises` (radians) that does.
+ * doesn't, the camera is raised round the car by one of `rises` (radians), or comes in to one of
+ * `shares` of its distance from it, or both: the least that does, coming all the way in counting as
+ * much as rising by `close` radians. Coming in sees a car at the foot of a bank from in front of
+ * the bank, where from further back it could only be seen from high above. It has to see the car
+ * where it will be in `soon` seconds as well, so that it is over a ridge before the car has gone
+ * down behind it.
  */
-const OVER = { points: 8, near: 0.3, far: 1.2, rises: [0.12, 0.25, 0.4, 0.55, 0.7, 0.9, 1.1] };
+const OVER = {
+  points: 8,
+  near: 0.3,
+  far: 1.2,
+  rises: [0, 0.06, 0.12, 0.18, 0.25, 0.32, 0.4, 0.55, 0.7, 0.9, 1.1],
+  shares: [1, 0.87, 0.74, 0.6],
+  close: 0.8,
+  soon: 0.6,
+};
+/** Each rise with each share, the least first (see OVER). */
+const WAYS_OVER = OVER.rises
+  .flatMap(raised => OVER.shares.map(share => ({ raised, share, cost: raised + (1 - share) * OVER.close })))
+  .sort((a, b) => a.cost - b.cost);
+
+/**
+ * Where the ground has the camera look down on the car more steeply than on the flat, as down the
+ * far side of a ridge, it looks up from the car by the difference past the first `from` radians, so
+ * that the way ahead stays in the picture, easing off so that the car never stands lower in it than
+ * `low` of the way from its middle to its foot.
+ */
+const LIFT = { from: 0.08, low: 0.66 };
 
 /**
  * Under a roof (see world/roofs.js) the camera comes in to `distance` metres behind the car and
@@ -258,6 +285,10 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
   let grade = 0;
   // How much higher round the car the camera is held to see it over the ground, in radians.
   let rise = 0;
+  // How far in towards the car it is held to see it so, as a share of how far it would stand.
+  let closer = 1;
+  // How steeply it would look down on the car there on the flat, in radians.
+  let usual = 0;
   // How far out from the car the camera may stand for the buildings about it, as a share of how
   // far it would stand, eased: in briskly, and back out slowly.
   let stand = 1;
@@ -579,6 +610,19 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
     return false;
   }
 
+  /** True if the ground would hide the car in OVER.soon seconds, going on as it is, from a camera held `way` (see OVER). */
+  function hidesSoon(car, compact, way) {
+    const run = car.speed * OVER.soon;
+    const x = car.x - Math.sin(car.heading) * run;
+    const z = car.z - Math.cos(car.heading) * run;
+    const drop = groundHeight(x, z) - groundHeight(car.x, car.z);
+    // No bank it drives on up to, nor a ledge it won't have fallen from by then.
+    if (drop >= 0) return false;
+    Object.assign(later, car, { x, y: car.y + Math.max(drop, -Math.abs(run) * 1.5), z });
+    chaseGoal(later, compact, way.raised, way.share);
+    return groundHides(origin, desired);
+  }
+
   /**
    * Brings the camera down to UNDER.least under any roof over it that is over the car too (not one
    * the car is driving over), though never nearer the ground than a metre.
@@ -641,18 +685,20 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
    * `car.scale` stands the camera further back and higher for the lorry, to see over its
    * trailer. On a slope the boom tips with the ground: lower behind the car going uphill, so
    * it looks up the slope rather than into it, and higher going downhill, so it stays clear of
-   * the ground behind and looks down the way ahead. Under a roof it comes in lower and closer,
-   * and looks further along the way ahead (see UNDER).
+   * the ground behind and looks down the way ahead. `raised` and `share` are how it is held to see
+   * over the ground (see OVER). Under a roof it comes in lower and closer, and looks further along
+   * the way ahead (see UNDER).
    */
-  function chaseGoal(car, compact, raised = rise) {
+  function chaseGoal(car, compact, raised = rise, share = closer) {
     const scale = car.scale ?? 1;
     const { cover } = under;
     const distance = lerp(openDistance(car, compact), closeDistance(car, compact), cover);
     const height = lerp(openHeight(car, compact), closeHeight(car), cover);
     // Directly behind the car along its (smoothed) heading, unless the player has swung it round.
-    const tipped = Math.atan2(height, distance) - Math.atan(grade) * 0.45;
-    const elevation = clamp(tipped + orbit.pitch + framing.pitch + raised, 0.06, 1.25);
-    const boom = Math.hypot(distance, height) * orbit.zoom * framing.zoom;
+    const level = Math.atan2(height, distance) + orbit.pitch + framing.pitch;
+    const tipped = level - Math.atan(grade) * 0.45;
+    const elevation = clamp(tipped + raised, 0.06, 1.25);
+    const boom = Math.hypot(distance, height) * orbit.zoom * framing.zoom * share;
     aroundCar(car, heading + orbit.yaw + framing.yaw, elevation, boom, 0);
     // Look at the ground a little ahead of the car normally; at the car itself while looking around.
     const behind = clamp(Math.abs(orbit.yaw + framing.yaw) / 0.6, 0, 1);
@@ -664,12 +710,26 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
       car.y + lerp(2, UNDER.look, cover) * scale + grade * (ahead + further) * scale,
       car.z - (Math.cos(car.heading) * ahead + Math.cos(heading) * further) * scale,
     );
+    usual = Math.atan2(Math.sin(level) * boom - 2 * scale, Math.cos(level) * boom + ahead * scale);
     // Over towards whatever else is being watched.
     if (framing.toward > 0.001) {
       look.x += (framing.x - look.x) * framing.toward;
       look.z += (framing.z - look.z) * framing.toward;
     }
     origin.set(car.x, car.y + 1.8, car.z);
+  }
+
+  /** Tilts the camera, looking at `lookAt`, up from the car to the way ahead on steep ground (see LIFT). */
+  function lookUp(car) {
+    const { x, y, z } = camera.position;
+    const reach = Math.hypot(x - lookAt.x, z - lookAt.z);
+    const down = Math.atan2(y - lookAt.y, reach);
+    const steeper = (down - usual - LIFT.from) * (1 - under.cover);
+    const toCar = Math.atan2(y - car.y, Math.hypot(x - car.x, z - car.z));
+    const room = down - toCar + (camera.fov / 2) * THREE.MathUtils.DEG2RAD * LIFT.low;
+    if (steeper <= 0 || room <= 0) return;
+    aim.set(lookAt.x, y - Math.tan(down - room * Math.tanh(steeper / room)) * reach, lookAt.z);
+    camera.lookAt(aim);
   }
 
   /**
@@ -793,14 +853,17 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
         }
         frame(car, watch, dt);
         readRoofs(car, compact, snap, dt);
-        // Raised until it sees the car over the ground (and a ferry's sides): quickly, and let down again slowly.
-        let needed = 0;
-        chaseGoal(car, compact, 0);
-        for (let i = 0; i < OVER.rises.length && hidden(origin, desired); i++) {
-          needed = OVER.rises[i];
-          chaseGoal(car, compact, needed);
+        // Brought in or raised until it sees the car over the ground (and only raised, over a
+        // ferry's sides): quickly, and let back again slowly.
+        let way = WAYS_OVER[0];
+        for (const next of WAYS_OVER) {
+          if (moving.length && next.share < 1) continue;
+          way = next;
+          chaseGoal(car, compact, way.raised, way.share);
+          if (!hidden(origin, desired) && (moving.length || !hidesSoon(car, compact, way))) break;
         }
-        rise = snap ? needed : damp(rise, needed, needed > rise ? 6 : 1, dt);
+        rise = snap ? way.raised : damp(rise, way.raised, way.raised > rise ? 5 : 1, dt);
+        closer = snap ? way.share : damp(closer, way.share, way.share < closer ? 5 : 1, dt);
         chaseGoal(car, compact);
         // Never above a roof, nor so high that the line down to the car would cut through one; and
         // it starts down a little before the ceiling reaches it, so it eases into the descent.
@@ -857,6 +920,7 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
         }
       }
       camera.lookAt(lookAt);
+      if (mode === 'chase') lookUp(car);
     },
     /** True while the player is dragging or zooming the camera, or just has been. */
     isHandled: () => orbit.dragging || orbit.idle < 0.4,
