@@ -2,15 +2,32 @@
 // first time it is drawn, and a place has a few megabytes of them: were it simply shown once it is
 // built, all of it would have to go over before that one frame could be drawn. So each of its shapes is
 // drawn once beforehand, where nobody sees it and with none of its triangles, which sends it all the same.
+// Only what is about to be drawn: a far land is fifty megabytes, most of which is never driven near, so
+// the rest of it waits until the camera is.
 import * as THREE from 'three';
+import { aboutToShow } from './sight.js';
 
 /** About how much is sent in one slice, in bytes: well under a millisecond's worth. */
 const SHARE = 300 * 1024;
+/** What is this near the camera, in metres, is sent whichever way it looks: it may turn round at any moment. */
+const ABOUT = 200;
+/** And what can be seen, or will be once the camera has gone this much further, is sent from however far off. */
+const FURTHER = 40;
+/** How many of the shapes that wait are looked at in a frame, to see whether the camera has come near. */
+const LOOKS = 60;
 
 const bytesOf = attribute => (attribute ? (attribute.data ?? attribute).array?.byteLength : 0) ?? 0;
 
-/** Sends what `renderer` will draw with, for whatever is built while the game runs. */
-export function createSender(renderer) {
+/** How much a mesh is drawn with, in bytes. */
+function sizeOf(mesh) {
+  const { index, attributes } = mesh.geometry;
+  let size = bytesOf(index) + bytesOf(mesh.instanceMatrix) + bytesOf(mesh.instanceColor);
+  for (const name in attributes) size += bytesOf(attributes[name]);
+  return size;
+}
+
+/** Sends what `renderer` will draw with, seen from `camera`, for whatever is built while the game runs. */
+export function createSender(renderer, camera) {
   const scene = new THREE.Scene();
   scene.matrixWorldAutoUpdate = false;
   const eye = new THREE.Camera();
@@ -54,24 +71,70 @@ export function createSender(renderer) {
     Object.assign(info.render, { calls, triangles, points, lines });
   }
 
+  /** The meshes not sent yet, { mesh, root, at }, `at` the sphere it lies in, and the one to be looked at next. */
+  let waiting = [];
+  let turn = 0;
+  const frustum = new THREE.Frustum();
+  const seen = new THREE.Matrix4();
+  const lookOut = () =>
+    frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const isDue = at => at.center.distanceTo(camera.position) - at.radius < ABOUT || aboutToShow(frustum, at, FURTHER);
+
+  /** Where `mesh` lies, or null where that isn't known or changes: what is filled in round the camera as it goes. */
+  function placeOf(mesh) {
+    if (mesh.isInstancedMesh || !mesh.frustumCulled) return null;
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    mesh.updateWorldMatrix(true, false);
+    return mesh.geometry.boundingSphere.clone().applyMatrix4(mesh.matrixWorld);
+  }
+
   return {
-    /** Sends everything under `root`, a slice at a time (see core/slices.js), but for the instanced meshes with nothing in them yet. */
-    *sending(root) {
+    /**
+     * Sends what is under `root` and near the camera or in the picture, a slice at a time (see core/slices.js),
+     * and has the rest wait for goOn; with `none`, all of it.
+     */
+    *sending(root, none = false) {
+      waiting = waiting.filter(entry => entry.root !== root);
       const meshes = [];
       root.traverse(object => {
-        if (object.isMesh && !(object.isInstancedMesh && object.count === 0)) meshes.push(object);
+        if (object.isMesh) meshes.push(object);
       });
-      let sent = 0;
+      lookOut();
+      let [sent, looked] = [0, 0];
       for (const mesh of meshes) {
-        const { index, attributes } = mesh.geometry;
-        let size = bytesOf(index) + bytesOf(mesh.instanceMatrix) + bytesOf(mesh.instanceColor);
-        for (const name in attributes) size += bytesOf(attributes[name]);
+        if (++looked % 200 === 0) yield 'looking';
+        const at = placeOf(mesh);
+        // One of many things with nothing in it yet is filled in, and sent, once the camera is there.
+        if (!at && mesh.count === 0) continue;
+        if (none || (at && !isDue(at))) {
+          if (at) waiting.push({ mesh, root, at });
+          continue;
+        }
+        const size = sizeOf(mesh);
         if (sent && sent + size > SHARE) {
           yield 'sent';
           sent = 0;
         }
         send(mesh);
         sent += size;
+      }
+    },
+    /** Called once a frame: sends a little of what waits, if the camera has come near it or it is about to be seen. */
+    goOn() {
+      if (!waiting.length) return;
+      lookOut();
+      let sent = 0;
+      for (let looks = Math.min(LOOKS, waiting.length); looks > 0 && sent < SHARE; looks--) {
+        if (turn >= waiting.length) turn = 0;
+        const { mesh, at } = waiting[turn];
+        if (!isDue(at)) {
+          turn++;
+          continue;
+        }
+        waiting[turn] = waiting[waiting.length - 1];
+        waiting.pop();
+        send(mesh);
+        sent += sizeOf(mesh);
       }
     },
     /**

@@ -191,7 +191,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   // --- World ------------------------------------------------------------------------
 
-  const sender = createSender(renderer);
+  const sender = createSender(renderer, camera);
   // The places far from the start, which are built once the game is under way (see world/later.js).
   const later = createLater((root, added, away) => builtLater(root, added, away));
   const scenery = await buildSceneryInSlices(scene, stage, later);
@@ -570,6 +570,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
    */
   function buildLater(began) {
     if (stowed.length) sendFor(camera.position.x, camera.position.z);
+    sender.goOn();
     const spent = performance.now() - began;
     if (packing.length) return pack(hurried ? 30 : mode === 'driving' ? clamp(10 - spent, 1, 3) : 6);
     if (performance.now() < playedAt + SETTLING) return;
@@ -670,7 +671,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       .then(() => {
         warming.delete(compiled);
         // Nobody sees how long the first frame takes behind the paper (see travelTo).
-        if (!away || (hurried && away(state.x, state.z) < SIGHT)) return show();
+        if (!away) return show();
+        if (hurried && away(state.x, state.z) < SIGHT) return packed(sender.sending(root, true)).then(show, show);
         return stowed.push({ root, away, send: () => packed(sender.sending(root)).then(show, show) });
       });
     warming.add(compiled);
