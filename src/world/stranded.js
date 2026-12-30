@@ -15,7 +15,7 @@ import { PartsBuilder } from './build.js';
 import { OUTER_ROAD, RING_ROAD, ROAD, STRANDED, STRANDED_SPOTS, TRACKS, onRoughGround } from './layout.js';
 import { bodyOf, createRope, mudGeometry, wet } from './mudhole.js';
 import { createPath } from './path.js';
-import { createTow, needsHelp, noseOf, RING, stepTow, towSpeed } from '../core/towhome.js';
+import { bringTow, createTow, needsHelp, noseOf, RING, stepTow, towSpeed } from '../core/towhome.js';
 import { addBonnet, buildBayMarks, buildTriangle, openBonnet } from './breakdown.js';
 import { buildLog, layLog, logCircles } from './fallentree.js';
 import { RESCUE_KINDS, RESCUE_SPOTS, SNOW, WORKSHOPS, treePose, wayOf } from './rescuespots.js';
@@ -292,7 +292,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
   /** How much of the mud is still on its wheels, 1 to 0: it falls away once it is out of the ditch. */
   let clods = 1;
 
-  /** Where a car on tow can't follow: in deep water, and on the rough trails. */
+  /** Where a car on a rope can't follow: in deep water, and on the rough trails. */
   const unfit = (x, z) => waterDepth(x, z) > 0.45 || onRoughGround(x, z, 1.5);
   /** The warning triangle and the ring and arrow at the workshop, made the first time they are needed. */
   let triangle = null;
@@ -460,6 +460,21 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     layRope(r.rope, r.rope.attached ? towEye(r) : r.rope.end, bodyY + EYE_HEIGHT, hookHeight(car));
   }
 
+  /** Stands the broken-down car on the ground where it is. */
+  function standTow() {
+    const { tow, vehicle } = active;
+    const pose = chassisPose(tow.x, tow.z, tow.heading, drivingHeight);
+    vehicle.root.position.set(tow.x, pose.height + 0.06, tow.z);
+    vehicle.root.rotation.set(pose.pitch, tow.heading, pose.roll, 'YXZ');
+  }
+
+  /** Lays the rope from the car to the broken-down one's nose. */
+  function layTowRope(car) {
+    const { tow, vehicle } = active;
+    const end = tow.rope.attached ? noseOf(tow) : tow.rope.end;
+    layRope(tow.rope, end, vehicle.root.position.y + EYE_HEIGHT, hookHeight(car));
+  }
+
   /** Moves the broken-down car on, and what goes with it, after the car has been driven for the step. */
   function updateTow(dt, state, car, trailer, busy) {
     const { tow, vehicle } = active;
@@ -496,9 +511,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     const near = distance < DRAW_DISTANCE;
     vehicle.root.visible = near;
     vehicle.join(distance > FAR);
-    const pose = chassisPose(tow.x, tow.z, tow.heading, drivingHeight);
-    vehicle.root.position.set(tow.x, pose.height + 0.06, tow.z);
-    vehicle.root.rotation.set(pose.pitch, tow.heading, pose.roll, 'YXZ');
+    standTow();
     openBonnet(vehicle, tow.bonnet);
     // Up on a wheel-lift its front wheels stand still, straight ahead.
     const up = tow.seated && tow.lifted > 0;
@@ -541,8 +554,7 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
       glow.scale.setScalar(THREE.MathUtils.clamp(distance * 0.035, 2.5, 16));
       glow.material.opacity = (0.15 + level * 0.65) * THREE.MathUtils.smoothstep(distance, 25, 90);
     }
-    const nose = noseOf(tow);
-    layRope(tow.rope, tow.rope.attached ? nose : tow.rope.end, vehicle.root.position.y + EYE_HEIGHT, hookHeight(car));
+    layTowRope(car);
   }
 
   /**
@@ -596,6 +608,22 @@ export function createStranded(scene, { onToot, random = createRandom(5151) } = 
     workshop,
     /** True while a car is on the rope behind the player's, for the camera to make room for. */
     towing: () => active?.tow?.phase === 'towed',
+    /** True while the car has a broken-down car in tow, on the rope or a tow truck's wheel-lift, or its lift sets one down. */
+    inTow: () => active?.tow?.phase === 'towed' || active?.tow?.lifted > 0,
+    /**
+     * Brings a broken-down car in tow along with a car that has just been put where `state` says,
+     * its model and its trailer's state there already, and draws it there.
+     */
+    bring(state, car, trailer) {
+      if (!active?.tow) return;
+      const { tow, vehicle } = active;
+      bringTow(tow, state, liftOf(state, car) ?? hookOf(state, bodyOf(car, trailer), car));
+      if (tow.phase !== 'towed') return;
+      vehicle.root.visible = true;
+      glow.visible = false;
+      standTow();
+      layTowRope(car);
+    },
     /**
      * What a tow truck's fittings do: how far its wheel-lift is out (`lift`, 0 folded to 1 out) and
      * up (`raise`, 0 on the ground to 1 carrying a car), and whether its beacons turn (`beacon`),

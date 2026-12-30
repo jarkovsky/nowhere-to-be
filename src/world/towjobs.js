@@ -8,6 +8,7 @@ import { steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
 import {
   RING,
+  bring,
   createJobs,
   drop,
   endOf,
@@ -362,6 +363,10 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
     /** Leaves the car on the lift where it is, as when the player changes to a vehicle without one. */
     leave() {
       if (set.busy) drop(set);
+    },
+    /** Brings the car on the lift along with a truck that has just been put where `state` says (the map, a jump home). */
+    bring(state, car) {
+      if (car.spec.lift) bring(set, state, car.spec.lift.cradle[1]);
     },
     /** True while a car is on the lift, or being wound in, taken up or set down. */
     busy: () => Boolean(set.busy),

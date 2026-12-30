@@ -3,16 +3,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createObstacleIndex, penetration } from '../src/core/collision.js';
-import { RING } from '../src/core/wheellift.js';
-import { JOB_MARKS } from '../src/ui/mapart.js';
-import { nearestWay } from '../src/world/arrival.js';
+import { RING, sidesOf } from '../src/core/wheellift.js';
+import { JOB_MARKS, MAP_PLACES } from '../src/ui/mapart.js';
+import { createCar } from '../src/vehicles/car.js';
+import { arrivalAt, nearestWay } from '../src/world/arrival.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
-import { CARGO_SITES, PLACES, PUMPS, SPAWN, STRANDED_SPOTS, STUCK_LORRIES, TRAILERS } from '../src/world/layout.js';
+import {
+  CAMP,
+  CARGO_SITES,
+  PLACES,
+  PUMPS,
+  SPAWN,
+  STRANDED_SPOTS,
+  STUCK_LORRIES,
+  TRAILERS,
+} from '../src/world/layout.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { BETWEEN, TOW_TRUCK_PACE } from '../src/world/stranded.js';
 import { createTowJobs } from '../src/world/towjobs.js';
 import { SCRAPYARD, TOW_JOBS, TOW_WORKSHOPS } from '../src/world/towspots.js';
 import { drivingHeight, onDeck, waterDepth } from '../src/world/terrain.js';
+import { clearBehind } from './helpers.js';
 
 const STEP = 1 / 60;
 /** Each vehicle's size as the game has it, by its spot's name. */
@@ -195,6 +206,25 @@ test('the rings of the workshops and the scrapyard are clear, level ground a tru
   if (nearest(SCRAPYARD.ring.x, SCRAPYARD.ring.z, RING) < 0.05) faults.push('scrapyard: its stack is in the ring');
   for (const { x, z } of [SCRAPYARD.ring, SCRAPYARD]) {
     if (nearestWay(x, z).distance < 8) faults.push('scrapyard: too near the road');
+  }
+  assert.deepEqual(faults, []);
+});
+
+test('there is room behind the tow truck for whatever is on its lift wherever the map takes it, and at the start and the camp', () => {
+  const { jobs } = createTowJobs(new THREE.Scene(), { marks: [] }).set;
+  const truck = createCar();
+  truck.customize('orange', [], 'towtruck');
+  const cradle = truck.spec.lift.cradle[1];
+  const wet = (x, z) => waterDepth(x, z) > 0.4 && !onDeck(x, z);
+  const poses = [...MAP_PLACES.map(place => [place.id, arrivalAt(place)]), ['start', SPAWN], ['camp', CAMP]];
+  const faults = [];
+  for (const [id, pose] of poses) {
+    for (const job of jobs) {
+      for (const end of job.spec.heavy ? [1] : [1, -1]) {
+        if (!clearBehind(pose, cradle + job.size.reach, sidesOf(job, end), { solid, wet }))
+          faults.push(`${job.id} at ${id}`);
+      }
+    }
   }
   assert.deepEqual(faults, []);
 });

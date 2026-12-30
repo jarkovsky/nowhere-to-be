@@ -18,7 +18,6 @@
 // anywhere stays there, to be picked up again once the car has driven out of its ring and come
 // back; after a delivery a fresh one stands in its home bay once the car has been a long way off.
 // Nothing is counted.
-import { penetration } from './collision.js';
 import { angleDelta, clamp, lerp, smoothstep } from './math.js';
 
 /** How far off the car is when a trailer's ring first shows, in metres. */
@@ -183,7 +182,17 @@ function leave(set, entity, atBay = false) {
   set.events.push({ type: 'left', entity });
 }
 
-/** Lets the car's trailer go where it hangs at once: for a move it can't take it on. */
+/**
+ * Keeps the trailer on a car that has just been put somewhere else (the map, a jump home): one still
+ * swinging onto the ball is on it, one asked to be let go stays on after all, and one put down in a
+ * bay is left there only once the car has driven out and come back.
+ */
+export function bring(set) {
+  if (set.towing) set.towing.link = 1;
+  Object.assign(set, { letting: false, outOfBay: false, stopped: 0 });
+}
+
+/** Lets the car's trailer go where it hangs at once: for a car changed for another vehicle. */
 export function release(set) {
   if (set.towing) leave(set, set.towing);
 }
@@ -381,28 +390,6 @@ export function circlesOf(entity, along, radius, out = []) {
     out[i].radius = radius;
   });
   return out;
-}
-
-/**
- * Whether a trailer of `shape` ({ along, radius }: circles down its length from its hitch point)
- * hung straight behind a car at `pose` ({ x, z, heading }), its tow ball `back` metres behind the
- * car's middle, is clear: out of anything in `solid` (an obstacle index) and out of water deeper
- * than `deep` says.
- */
-export function clearBehind(pose, back, shape, { solid, wet }) {
-  const f = facing(pose.heading);
-  const hx = pose.x - f.x * back;
-  const hz = pose.z - f.z * back;
-  for (const d of shape.along) {
-    const x = hx - f.x * d;
-    const z = hz - f.z * d;
-    if (wet(x, z)) return false;
-    for (const obstacle of solid.near(x, z, shape.radius + 2)) {
-      if (obstacle.climb !== undefined) continue;
-      if (penetration(x, z, shape.radius, obstacle)) return false;
-    }
-  }
-  return true;
 }
 
 /**
