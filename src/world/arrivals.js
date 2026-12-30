@@ -151,11 +151,15 @@ export function createArrivals({
    * How far apart frames come, in ms, when nothing is built in them: what is built makes some of them late, and were
    * those counted there would seem to be all the more time for it. So one frame in RESTS is left alone, to see.
    */
-  const pace = { ms: 1000 / 60, began: 0, rested: false, frames: 0 };
-  /** Called with when each frame `began`: gives whether it is one of those. */
-  function keepPace(began) {
+  const pace = { ms: 1000 / 60, every: 1000 / 60, began: 0, rested: false, frames: 0 };
+  /**
+   * Called with when each frame `began`, and with how often one is asked for: gives whether it is one of those. Asked
+   * for more or less often (see core/frames.js), they will come so from now on, and that needn't be found out.
+   */
+  function keepPace(began, every) {
     const took = began - pace.began;
-    if (pace.rested && took < 100) pace.ms += (took - pace.ms) * 0.3;
+    if (every !== pace.every) pace.ms = pace.every = every;
+    else if (pace.rested && took < 100) pace.ms += (took - pace.ms) * 0.3;
     Object.assign(pace, { began, rested: true });
     return ++pace.frames % RESTS === 0;
   }
@@ -200,11 +204,12 @@ export function createArrivals({
      * soonest where the `car` is going, for so many milliseconds or a slice at least. So building the world
      * never holds up a frame for long, in any browser. Nothing is
      * built while it is `settling`, for the first moments of driving, and more when it isn't `driving`, as on the title.
+     * The game asks for a frame `every` so many milliseconds.
      */
-    goOn({ car, driving, began, settling = false }) {
+    goOn({ car, driving, began, settling = false, every = pace.every }) {
       if (!driving) look(camera);
       sender.goOn();
-      const resting = keepPace(began);
+      const resting = keepPace(began, every);
       const spent = clock() - began;
       const interval = pace.ms;
       const far = driving ? car.speed * LOOKING_AHEAD : 0;

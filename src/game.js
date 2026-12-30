@@ -562,14 +562,15 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   let playedAt = -Infinity;
   const SETTLING = 2500;
 
-  /** Goes on with what is far from the start in the time left once a frame that began at `began` is drawn (see world/arrivals.js). */
-  function buildLater(began) {
+  /** Goes on with what is far from the start in the time left once a frame that began at `began` is drawn, where one is asked for `every` so many ms (see world/arrivals.js). */
+  function buildLater(began, every) {
     const now = performance.now();
     arrivals.goOn({
       car: state,
       driving: mode === 'driving',
       began,
       settling: now < playedAt + SETTLING,
+      every,
     });
   }
 
@@ -1756,10 +1757,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     renderer.render(scene, camera);
     if (timing) chip.end();
     showAgain(hazed);
-    // Asked for less often, a frame has more time left over once it is drawn, and all of it may be built in.
-    // What that takes is told apart from the rest, as it only fills the time there is.
+    // What is built once the frame is drawn is told apart from the rest, as it only fills the time there is.
     const script = performance.now() - began;
-    buildLater(driving ? now + every - 1000 / 60 : now);
+    buildLater(now, every);
     if (timing) pace.frame(frameMs, script, chip.took(), performance.now() - began - script);
   }
 
