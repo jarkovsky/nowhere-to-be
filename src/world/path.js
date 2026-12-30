@@ -164,7 +164,7 @@ export function createPath(points, { closed = false, spacing = 1 } = {}) {
     return closed ? Math.abs(wrap(a - b + length / 2) - length / 2) : Math.abs(a - b);
   }
 
-  return { closed, length, spacing: step, samples, at, nearest, isNear, offset, wrap, apart };
+  return { closed, length, spacing: step, samples, box, at, nearest, isNear, offset, wrap, apart };
 }
 
 /** Heading (rotation about +Y) of something facing along direction (dx, dz). */

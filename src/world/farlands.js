@@ -53,7 +53,13 @@ export const farTakes = (x, z) => besideFarRoad(x, z, 8);
 
 /** True within `room` metres of the middle of a road to a far land. */
 export function besideFarRoad(x, z, room) {
-  return FAR_LANDS.some(({ road }) => (room > 24 ? road.nearest(x, z).distance < room : road.isNear(x, z, room)));
+  for (const { road } of FAR_LANDS) {
+    // Looked at here, as this is asked of every clump of grass that grows on the way, once for each land there is.
+    const { x0, x1, z0, z1 } = road.box;
+    if (x < x0 - room || x > x1 + room || z < z0 - room || z > z1 + room) continue;
+    if (room > 24 ? road.nearest(x, z).distance < room : road.isNear(x, z, room)) return true;
+  }
+  return false;
 }
 
 /** How far a point is from a far land: from its own ground, or from its road where it crosses the border, whichever is nearer. */
