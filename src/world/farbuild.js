@@ -39,10 +39,10 @@ const FILLED = { swamp: swampSlices, rainforest: rainforestSlices, northwoods: n
 const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
 
 /**
- * A land's pack is sent for once the camera is this near it: a quarter of a minute before it is wanted at the
- * most a car does, and not so far that a pack is fetched in the valley, or on most of the ring road round it.
+ * A land's pack is sent for once the camera is this near it: some thirteen seconds before it is wanted at the
+ * most a car does, and not so far that one is fetched in the valley, or anywhere on the ring road round it.
  */
-export const FETCHED = 1400;
+export const FETCHED = 1350;
 /** And it is let go of once the camera is this far from it. */
 export const LEFT = 1600;
 /** A land is put together a slice at a time once the camera is this near it (see farFrom in farlands.js). */

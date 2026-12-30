@@ -194,6 +194,69 @@ for (const land of FAR_LANDS) {
   });
 }
 
+/** Drives the camera round `road` this many times, and gives back which packs were sent for, and what is still in hand. */
+async function lapsOf(road, laps) {
+  const sent = [];
+  const inHand = new Set();
+  const packs = createLandPacks('*', {
+    load: async id => sent.push(id),
+    taken: land => inHand.add(land.id),
+    left: land => inHand.delete(land.id),
+  });
+  const lands = createFarLands(new THREE.Scene(), { packs });
+  for (let s = 0; s < road.length * laps; s += 5) {
+    const { x, z } = road.at(s % road.length);
+    lands.near(x, z);
+    await new Promise(setImmediate);
+  }
+  return { sent, inHand };
+}
+
+test('no pack is fetched on the ring road, and a lap of the outer road fetches each at most once', async () => {
+  assert.deepEqual((await lapsOf(RING.road, 1)).sent, []);
+  // The outer road goes by the lands without going to any: each pack is let go of again on the way round.
+  const { sent, inHand } = await lapsOf(OUTER.road, 2);
+  for (const id of ids) assert.ok(sent.filter(one => one === id).length <= 2, `${id} was sent for too often`);
+  assert.ok(inHand.size <= 1, `${[...inHand]} are still in hand`);
+});
+
+test('a car that turns back before a land is built, or half way through it, leaves nothing of its pack', async () => {
+  const [land] = FAR_LANDS;
+  const file = `land-${land.id}.bin`;
+  const mouth = land.road.at(land.border);
+  const length = Math.hypot(mouth.x, mouth.z);
+  const towards = far => [mouth.x * (1 - far / length), mouth.z * (1 - far / length)];
+  const lands = createFarLands(new THREE.Scene());
+  const [name] = Object.keys(own).filter(one => own[one].includes(land.id));
+  const field = farField(land);
+  /** Goes near enough for the pack, and waits until it is in. */
+  const come = async () => {
+    lands.near(...towards(FETCHED - 20));
+    assert.equal((await lands.fetch(...towards(100))) ?? true, true);
+    assert.ok(field.made && model(name));
+  };
+  const gone = () => {
+    lands.near(...towards(LEFT + 20));
+    assert.equal(field.made, null, 'its ground is let go of');
+    assert.equal(model(name), null, 'and its models');
+    assert.match(wrong.splice(0).join(), new RegExp(`${name} was asked for before`));
+  };
+  const before = fetched.filter(one => one === file).length;
+  await come();
+  assert.ok(!lands.waiting(...towards(FETCHED - 20)), 'nothing of it is built that far off');
+  gone();
+  await come();
+  for (let k = 0; k < 20; k++) lands.step(...towards(COMING - 20), 0);
+  assert.equal(lands.getState()[land.id], 'coming');
+  gone();
+  // And when the car comes back after all, it is built to the end.
+  await come();
+  assert.equal(fetched.filter(one => one === file).length, before + 3);
+  lands.near(...towards(100));
+  assert.equal(lands.getState()[land.id], 'awake');
+  assert.deepEqual(wrong, []);
+});
+
 test('a pack that can not be had is tried again, after a longer while each time, and is fetched once', async () => {
   let time = 0;
   let there = false;
