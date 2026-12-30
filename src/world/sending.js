@@ -151,7 +151,7 @@ export function createSender(renderer, camera) {
     return size;
   }
 
-  /** The meshes not sent yet, { mesh, root, at }, `at` the sphere it lies in, and the one to be looked at next. */
+  /** The meshes not sent yet, { mesh, root, at, soon }, `at` the sphere it lies in, and the one to be looked at next. */
   let waiting = [];
   let turn = 0;
   /** The one being sent, `{ root, slices }`, if it takes more than one frame. */
@@ -160,18 +160,31 @@ export function createSender(renderer, camera) {
   const seen = new THREE.Matrix4();
   const lookOut = () =>
     frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  const isDue = at => at.center.distanceTo(camera.position) - at.radius < ABOUT || aboutToShow(frustum, at, FURTHER);
+  const isDue = ({ at, soon }) =>
+    at.center.distanceTo(camera.position) - at.radius < ABOUT ||
+    ((!soon || soon(camera.position)) && aboutToShow(frustum, at, FURTHER));
 
   const bounds = new THREE.Box3();
+  /** The sphere the copies of `mesh` lie in. Worked out for the sender alone: some may not be in their places yet. */
+  function aboutCopies(mesh) {
+    const known = mesh.boundingSphere;
+    if (!known) mesh.computeBoundingSphere();
+    const sphere = mesh.boundingSphere.clone();
+    mesh.boundingSphere = known;
+    return sphere;
+  }
+
   /** Where `mesh` lies, or null where that isn't known or changes: what is filled in round the camera as it goes. */
-  function placeOf(mesh) {
-    if (mesh.isInstancedMesh || !mesh.frustumCulled) return null;
+  function placeOf(mesh, top) {
+    if (!mesh.frustumCulled || mesh.count === 0) return null;
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     mesh.updateWorldMatrix(true, false);
     const { boundingSphere, boundingBox } = mesh.geometry;
-    const at = boundingSphere.clone().applyMatrix4(mesh.matrixWorld);
+    const at = (mesh.isInstancedMesh ? aboutCopies(mesh) : boundingSphere.clone()).applyMatrix4(mesh.matrixWorld);
     // A town in one mesh lies in a sphere that stands out over every hill, though none of the houses do.
-    if (boundingBox) at.top = bounds.copy(boundingBox).applyMatrix4(mesh.matrixWorld).max.y;
+    at.top = Math.min(top, at.center.y + at.radius);
+    if (boundingBox && !mesh.isInstancedMesh)
+      at.top = Math.min(at.top, bounds.copy(boundingBox).applyMatrix4(mesh.matrixWorld).max.y);
     return at;
   }
 
@@ -184,9 +197,10 @@ export function createSender(renderer, camera) {
   return {
     /**
      * Sends what is under `root` and near the camera or in the picture, a slice at a time (see core/slices.js),
-     * and has the rest wait for goOn; with `none`, all of it.
+     * and has the rest wait for goOn; with `none`, all of it. Nothing under it stands higher than `top`, and it is not
+     * in the picture, however near its shapes are to being, unless `soon({ x, y, z })` for where the camera is.
      */
-    *sending(root, none = false) {
+    *sending(root, { none = false, top = Infinity, soon = null } = {}) {
       forget(root);
       const meshes = [];
       root.traverse(object => {
@@ -196,11 +210,11 @@ export function createSender(renderer, camera) {
       let [sent, looked] = [0, 0];
       for (const mesh of meshes) {
         if (++looked % 200 === 0) yield 'looking';
-        const at = placeOf(mesh);
+        const at = placeOf(mesh, top);
         // One of many things with nothing in it yet is filled in, and sent, once the camera is there.
         if (!at && mesh.count === 0) continue;
-        if (none || (at && !isDue(at))) {
-          if (at) waiting.push({ mesh, root, at });
+        if (none || (at && !isDue({ at, soon }))) {
+          if (at) waiting.push({ mesh, root, at, soon });
           continue;
         }
         if (sent && sent + sizeOf(mesh) > SHARE) {
@@ -224,8 +238,8 @@ export function createSender(renderer, camera) {
       lookOut();
       for (let looks = Math.min(LOOKS, waiting.length); looks > 0 && sentNow < SHARE; looks--) {
         if (turn >= waiting.length) turn = 0;
-        const { mesh, root, at } = waiting[turn];
-        if (!isDue(at)) {
+        const { mesh, root } = waiting[turn];
+        if (!isDue(waiting[turn])) {
           turn++;
           continue;
         }

@@ -119,9 +119,23 @@ export function comingIntoView(frustum, sphere, distance) {
   return frustum.intersectsSphere(wide) && !lostInHaze(sphere);
 }
 
-/** The same of one mesh, `sphere` about it (and its `top`, if that is known), that will be drawn once the camera has gone `room` metres further. */
-export const aboutToShow = (frustum, sphere, room) =>
-  frustum.intersectsSphere(sphere) && !lostInHaze(sphere, room) && !tooSmall(sphere) && !lostBehindHills(sphere);
+/** How far to the side of the picture something is taken to be about to come into it, and how far under the hills' edge, for every metre away. */
+const TURNING = 0.2;
+const CRESTING = 0.06;
+
+/**
+ * Whether one mesh, `sphere` about it (and its `top`, if that is known), is in the view given by `frustum`, or
+ * will be if the camera goes `room` metres further, turns a little, or comes up over a rise: one bend in the
+ * road or one crest brings a whole town into the picture between two frames.
+ */
+export function aboutToShow(frustum, sphere, room) {
+  const { center, radius, top = center.y + radius } = sphere;
+  const distance = Math.max(0, Math.hypot(center.x - haze.eye.x, center.z - haze.eye.z) - radius);
+  wide.center.copy(center);
+  wide.radius = radius + distance * TURNING;
+  if (!frustum.intersectsSphere(wide) || lostInHaze(sphere, room) || tooSmall(sphere)) return false;
+  return !lostBehindHills({ center, radius, top: top + distance * CRESTING });
+}
 
 const sphere = new THREE.Sphere();
 

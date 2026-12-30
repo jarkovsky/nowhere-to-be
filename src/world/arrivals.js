@@ -31,7 +31,8 @@ const SPARE = 3;
 /**
  * `sender` is what sends shapes to the graphics card, `letGo(root)` puts a place's shapes in short, a slice
  * at a time, and `compile(root)` resolves once its shaders are compiled. `awake(root)` tells whether a
- * landmark is near or in the picture, or undefined for anything else.
+ * landmark is near or in the picture, or undefined for anything else, and `reach(root)` gives what the sender should know
+ * of where it is seen from (see sending.js).
  */
 export function createArrivals({
   later,
@@ -40,6 +41,7 @@ export function createArrivals({
   letGo,
   compile,
   awake = () => undefined,
+  reach = () => ({}),
   clock = () => performance.now(),
 }) {
   /**
@@ -128,7 +130,7 @@ export function createArrivals({
       if (!one.stowed) continue;
       if (one.far > (hurried ? SIGHT : NEAR) && !(awake(one.root) ?? one.far < SIGHT)) continue;
       one.stowed = false;
-      job(one, sender.sending(one.root)).then(() => show(one));
+      job(one, sender.sending(one.root, reach(one.root))).then(() => show(one));
     }
   }
 
@@ -178,11 +180,17 @@ export function createArrivals({
           warming.delete(compiled);
           if (returns || one.shown) return show(one);
           if (hurried && away(camera.x, camera.z) < SIGHT)
-            return job(one, sender.sending(root, true)).then(() => show(one));
+            return job(one, sender.sending(root, { ...reach(root), none: true })).then(() => show(one));
           one.stowed = true;
         });
       warming.add(compiled);
     },
+
+    /**
+     * Has what of `root`, a place built while the game loaded and in the picture from the start, isn't seen from there
+     * sent to the graphics card before it is, as that of the places built later.
+     */
+    follow: root => runToEnd(sender.sending(root, { ...reach(root), none: true })),
 
     /** Called every frame once the camera at (x, z) is where it will be: builds and shows at once whatever it can't be without. */
     near({ x, z }) {

@@ -61,6 +61,27 @@ test('what is near the camera is sent, and the rest once the camera comes near i
   assert.equal(sent.length, 2);
 });
 
+test('what a bend in the road is about to bring into the picture is sent before it does', () => {
+  const { sender, sent, root, add } = setUp();
+  // Six hundred metres off, a little outside the picture's edge, and far outside it.
+  const [aside, away] = [add(-360, -600), add(-900, -600)];
+  runToEnd(sender.sending(root, { none: true }));
+  for (let i = 0; i < 4; i++) sender.goOn();
+  assert.ok(sent.includes(aside) && !sent.includes(away));
+});
+
+test('what is in view but would not be drawn yet is not sent for nothing', () => {
+  const { sender, sent, root, add } = setUp();
+  const geometry = add(0, -600);
+  let soon = false;
+  runToEnd(sender.sending(root, { soon: () => soon }));
+  for (let i = 0; i < 4; i++) sender.goOn();
+  assert.equal(sent.length, 0);
+  soon = true;
+  for (let i = 0; i < 4; i++) sender.goOn();
+  assert.ok(sent.length === 1 && sent[0] === geometry);
+});
+
 test('a large shape is sent a list of its numbers at a time, over several frames', () => {
   const { sender, renderer, sent, look, root } = setUp();
   const town = new THREE.BoxGeometry(20, 20, 20, 80, 80, 80);
@@ -112,6 +133,7 @@ test('nothing that is let go of is sent any more', () => {
 test('where the copies of a thing stand goes from the graphics card with it, though it was never drawn', () => {
   const { sender, renderer, root } = setUp();
   const meshes = [1, 2].map(() => new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), undefined, 4));
+  for (const mesh of meshes) mesh.position.set(0, 900, 60);
   root.add(...meshes);
   // As the renderer does: it listens to whatever it is given to draw, and lets go of what that has by then.
   const gone = [];

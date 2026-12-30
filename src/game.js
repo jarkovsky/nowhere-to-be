@@ -221,6 +221,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     letGo: lettingGoOfShades,
     compile: root => renderer.compileAsync(root, camera, scene),
     awake: root => landmarks.places[root.name]?.awake,
+    reach: root => landmarks.reach(root.name),
   });
   const atmosphere = createAtmosphere(scene, sun, ambient);
   const surfaces = createSurfaces(scene, sound, {
@@ -1799,6 +1800,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The places far from the start are built from the next frame on, while the title waits, a slice at a time (see buildLater).
   // And cruise control is on, so the car drives itself and the tilt steers it.
   if (touchScreen && !controls.cruise) toggleCruise();
+  // What is built already but can't be seen from here is sent to the graphics card before the car comes to it.
+  for (const { group } of Object.values(landmarks.places)) if (group) arrivals.follow(group);
   requestAnimationFrame(frame);
 
   // Hooks for the browser tests, the screenshot script and the measuring scripts.

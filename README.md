@@ -196,7 +196,7 @@ A drive is only as smooth as its worst frames, so the game is measured while it 
 
 `npm run popin` counts what appears or changes shape all at once as the car drives along: it moves the car on in small steps and draws the world again from where the camera was a step before, so whatever differs has popped. It keeps pictures of the worst, and `-- --film=now.mp4` films the drive (it needs ffmpeg), `-- --beside=before.mp4` next to an older film.
 
-What a drive may cost is held by `tests/budget.test.js`, which runs with the other tests: it takes the camera along five of the routes and counts what is sent to the graphics chip, what is filled again and what the fullest view draws. These are counts rather than times, so they are the same on every machine. A frame of the game itself is meant to take less than 12 ms of a laptop's processor once the game is under way, and never more than 33.
+What a drive may cost is held by `tests/budget.test.js`, which runs with the other tests: it takes the camera along five of the routes and counts what is sent to the graphics chip, what is filled again and what the fullest view draws. These are counts rather than times, so they are the same on every machine. `tests/ahead.test.js` drives down to the bend where the new town comes into view and checks that what a frame draws was on the graphics card before it, and that little is sent there for nothing. A frame of the game itself is meant to take less than 12 ms of a laptop's processor once the game is under way, and never more than 33.
 
 Opening the game with `#debug` on the end of its address shows the tilt readings, how long a frame takes and the pixel ratio the picture is drawn at.
 

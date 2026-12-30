@@ -47,6 +47,8 @@ export const GONE = 1250;
 const THROUGH = { distance: 1000, line: 0.55 };
 /** But not where the mountains hide the gap itself to more than this above its road, in metres, as they do from the frozen sea. */
 const OVER_GAP = 150;
+/** This near the gap, in metres, what will be seen through it is on the graphics card. */
+const MOUTH = 300;
 /** From outside its fence, the trees of a wooded land hide whatever stands among them further off than this. */
 const WOODED = { rainforest: 110 };
 /** Whatever is scattered at more than this many times its own size is a stand of trees seen from afar, not a plant (see jungleMound in landmarks/rainforest-plants.js). */
@@ -237,7 +239,7 @@ class FarLand {
     freeze(ground.group);
     this.group.add(ground.group);
     // All of it goes to the graphics card before any of it is drawn, each time the camera comes back too.
-    yield* this.sending(this.group);
+    yield* this.sending(this.group, { soon: eye => this.shows(eye) || this.nearMouth(eye) });
     this.awake = true;
     this.slices = null;
   }
@@ -357,6 +359,12 @@ class FarLand {
       object.geometry.dispose();
       if (object.isInstancedMesh) object.dispose();
     });
+  }
+
+  /** Whether the camera is coming to the gap its road goes through, and may see the land from there at any moment. */
+  nearMouth(eye) {
+    const mouth = this.land.road.at(this.land.border);
+    return Math.hypot(mouth.x - eye.x, mouth.z - eye.z) < MOUTH;
   }
 
   /** Whether any of it can be in the picture from `eye`: past the border always, and before it only through its road's gap. */
