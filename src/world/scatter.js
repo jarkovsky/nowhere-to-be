@@ -30,7 +30,7 @@ export const SHADOW_LAYER = 1;
 
 /** How far the camera moves before the meshes around it are due to be refilled. */
 const STEP = 5;
-/** What casts shadows is refilled, when it is due, until this many items have been filled in for one of the sun's maps. */
+/** What casts shadows is refilled, when it is due, until this many items have been filled in in one frame, the near map's first. */
 const SHADOW_SHARE = 400;
 /** Without a view to keep to, kinds are refilled at once when the camera has jumped this far. */
 const JUMP = 4 * STEP;
@@ -494,9 +494,9 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
   /**
    * Keeps what casts into `map` filled in as the map moves and turns: once it has used up half of the
    * room it was filled with its kinds are refilled in turn, a share of them a frame, and all that are
-   * left at once if it gets to the end of it.
+   * left at once if it gets to the end of it. `filled` is how many items have been filled in this frame; returns how many have been now.
    */
-  function shade(map) {
+  function shade(map, filled) {
     const from = (shading[map.level] ??= {
       middle: new THREE.Vector3(Infinity, 0, 0),
       z: new THREE.Vector3(),
@@ -517,8 +517,8 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       from.z.copy(map.z);
       from.tall = map.tall;
     }
-    for (let filled = 0; waiting.length && (gone || filled < SHADOW_SHARE); )
-      filled += refillShadows(waiting.pop(), map) + 20;
+    while (waiting.length && (gone || filled < SHADOW_SHARE)) filled += refillShadows(waiting.pop(), map) + 20;
+    return filled;
   }
 
   return {
@@ -726,7 +726,8 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
         filled += refillAround(kinds[index]);
         turn = index + 1;
       }
-      if (maps) for (const map of maps) shade(map);
+      let shaded = 0;
+      if (maps) for (const map of maps) shaded = shade(map, shaded);
     },
   };
 }

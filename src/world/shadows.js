@@ -30,8 +30,8 @@ const PASSING = 0.22;
  */
 const MAPS = [
   { half: 75, ahead: 40, step: 0, room: 14, reach: 480, turn: 0, back: 480, deep: 850, least: 0 },
-  { half: 260, ahead: 110, step: 12, room: 40, reach: 520, turn: 0.0004, back: 700, deep: 1500, least: 0.5 },
-  { half: 900, ahead: 250, step: 60, room: 160, reach: 1150, turn: 0.002, back: 1500, deep: 3000, least: 2 },
+  { half: 260, ahead: 110, step: 12, room: 60, reach: 520, turn: 0.0004, back: 700, deep: 1500, least: 0.5 },
+  { half: 900, ahead: 250, step: 60, room: 220, reach: 1150, turn: 0.002, back: 1500, deep: 3000, least: 2 },
 ];
 /** How much nearer to the sun, in metres, than what the near map holds a thing is taken to be, so that it isn't in its own shadow. */
 const NEAR_BIAS = 0.084;
@@ -59,6 +59,23 @@ for (const shader of Object.values(THREE.ShaderLib)) {
   if (shader.uniforms.directionalShadowMap) shader.uniforms.furtherShadows = { value: FURTHER };
 }
 
+/**
+ * Looks a point up in the maps one after another, for as long as some of its light is still to be settled.
+ * Written out for each map: as a loop over them it takes the graphics chip about a tenth longer to draw a frame.
+ */
+const LOOKED_UP = MAPS.reduceRight((further, _, k) => {
+  const read = (x, y) => `texture( shadowMap, vec4( at.x ${x} aside.x, at.y ${y} aside.y, ${k}.0, at.z ) )`;
+  return /* glsl */ `
+		${k ? `at = ( furtherShadows[ ${k - 1} ] * vec4( inNear, 1.0 ) ).xyz;` : ''}
+		at.z = min( at.z, 1.0 );
+		share = left * smoothstep( 0.0, ${PASSING.toFixed(2)}, 1.0 - max( abs( at.x * 2.0 - 1.0 ), abs( at.y * 2.0 - 1.0 ) ) );
+		if ( share > 0.0 ) {
+			lit += share * 0.25 * ( ${read('+', '+')} + ${read('-', '-')} + ${read('+', '-')} + ${read('-', '+')} );
+			left -= share;
+		}
+		${further && `if ( left > 0.0 ) {${further}}`}`;
+}, '');
+
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment
   .replace(
     'uniform sampler2D directionalShadowMap',
@@ -71,25 +88,13 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
 	#if NUM_DIR_LIGHT_SHADOWS > 0
 	// Of the light, how much is not shaded at a point, by the first map it is in and, near that one's edge, the next.
 	float getShadow( sampler2DArrayShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
-		vec4 inNear = vec4( shadowCoord.xyz, 1.0 );
-		vec3 at = inNear.xyz;
-		at.z += shadowBias;
+		vec3 inNear = shadowCoord.xyz;
+		vec3 at = vec3( inNear.xy, inNear.z + shadowBias );
 		vec2 aside = vec2( ${SPREAD.toFixed(2)} ) / shadowMapSize;
 		float lit = 0.0;
 		float left = 1.0;
-		for ( int k = 0; k < ${MAPS.length}; k ++ ) {
-			if ( k > 0 ) at = ( furtherShadows[ k - 1 ] * inNear ).xyz;
-			vec2 out2 = abs( at.xy * 2.0 - 1.0 );
-			float share = left * smoothstep( 0.0, ${PASSING.toFixed(2)}, 1.0 - max( out2.x, out2.y ) );
-			if ( share <= 0.0 ) continue;
-			float map = float( k );
-			at.z = min( at.z, 1.0 );
-			lit += share * 0.25 * (
-				texture( shadowMap, vec4( at.xy + aside, map, at.z ) ) + texture( shadowMap, vec4( at.xy - aside, map, at.z ) ) +
-				texture( shadowMap, vec4( at.x + aside.x, at.y - aside.y, map, at.z ) ) + texture( shadowMap, vec4( at.x - aside.x, at.y + aside.y, map, at.z ) ) );
-			left -= share;
-			if ( left <= 0.0 ) break;
-		}
+		float share;
+		${LOOKED_UP}
 		return mix( 1.0, lit + left, shadowIntensity );
 	}
 	#endif
