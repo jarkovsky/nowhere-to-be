@@ -286,17 +286,21 @@ const CONIFERS = {
 
 /**
  * A conifer of the `kind` named in CONIFERS, or 'pine' (see pineGeometry): in full 'near' the
- * camera; 'far' off as a few plain cones of the same outline and shade; and 'furthest' off as two.
+ * camera; in the 'mid' distance with fewer tiers of fewer and broader boughs; 'far' off as a few
+ * plain cones of the same outline and shade; and 'furthest' off as two.
  */
 export function coniferGeometry(kind = 'spruce', distance = 'near') {
   if (kind === 'pine') return pineGeometry(distance);
-  const { height, foot, reach, taper, tiers, boughs, slope, ragged, seed } = CONIFERS[kind];
+  const { height, foot, reach, taper, slope, ragged, seed } = CONIFERS[kind];
+  const mid = distance === 'mid';
+  const tiers = mid ? 13 : CONIFERS[kind].tiers;
+  const boughs = mid ? [16, 5] : CONIFERS[kind].boughs;
   const shape = new Shape();
   const random = createRandom(seed);
   const crown = height - foot;
   // How far out the boughs reach at a share `t` of the way up the crown.
   const reachAt = t => reach * (0.03 + 0.97 * (1 - t) ** taper);
-  if (distance !== 'near') {
+  if (distance !== 'near' && !mid) {
     // Both conifers share these, so they are made for the outline between the two.
     const [count, sides] = distance === 'far' ? [5, 5] : [2, 4];
     const wide = (CONIFERS.spruce.reach + CONIFERS.fir.reach) / 2;
@@ -320,6 +324,7 @@ export function coniferGeometry(kind = 'spruce', distance = 'near') {
       [foot * 1.2, 0.2, bark(TRUNK, 0.9)],
     ],
     [height - 1.4, bark(TRUNK, 0.7)],
+    mid ? { sides: 3, closed: false } : {},
   );
   // The tiers stand closer together towards the top, as the boughs there are shorter.
   let tip = foot;
@@ -334,7 +339,8 @@ export function coniferGeometry(kind = 'spruce', distance = 'near') {
     addBoughs(shape, random, {
       root: 0.25 * slight,
       broad: 1.5 * slight,
-      top: Math.min(height - 0.5, tip + 0.3 + radius * slope),
+      // Few tiers stand far apart, so each reaches up under the one above.
+      top: Math.min(height - 0.5, tip + (mid ? 0.55 + radius * slope * 1.1 : 0.3 + radius * slope)),
       tip,
       radius,
       branches: Math.round(boughs[0] + (boughs[1] - boughs[0]) * (k / (tiers - 1)) ** 0.8),
@@ -387,15 +393,16 @@ const PINE_FURTHEST = lobesOf(
 
 /**
  * An old pine: a long bare trunk, red high up where the bark is thin, and an open crown of a few
- * rounded masses of needles on boughs that stand out from it. 'far' off its crown has four of
- * them, and 'furthest' off three.
+ * rounded masses of needles on boughs that stand out from it. In the 'mid' distance they are plainer
+ * and their tufts fewer and bigger; 'far' off its crown has four of them, and 'furthest' off three.
  */
 export function pineGeometry(distance = 'near') {
   const shape = new Shape();
   const random = createRandom(37);
   const middle = [0, 9.2, 0];
   const [grey, red] = [bark(TRUNK), bark(PINE_BARK)];
-  if (distance !== 'near') {
+  const mid = distance === 'mid';
+  if (distance !== 'near' && !mid) {
     // As thick as it is from near by up to its crown, or it would throw no shadow, and the crown's would lie by itself.
     const stem = [
       [0, 0.29, grey],
@@ -414,11 +421,18 @@ export function pineGeometry(distance = 'near') {
       [7.4, 0.15, red],
     ],
     [10.6, bark(PINE_BARK, 0.8)],
-    { sides: 6 },
+    mid ? { sides: 3, closed: false } : { sides: 6 },
   );
   for (const { x, y, z } of PINE_CROWN.slice(1)) {
     addBough(shape, [0, y - 1.2, 0], [x, y - 0.1, z], 0.1, bark(PINE_BARK, 0.9));
   }
+  if (mid)
+    return addLeafyCrown(shape, random, plainly(PINE_CROWN), middle, {
+      count: 76,
+      size: 1.05,
+      skirt: -0.4,
+      loose: 1.3,
+    }).geometry(true);
   // And a bough that has lost its needles.
   addBough(shape, [0, 5.2, 0], [0.5, 5.8, 1.0], 0.08, bark(PINE_BARK, 0.9));
   return addLeafyCrown(shape, random, PINE_CROWN, middle, { count: 200, size: 0.66, skirt: -0.4, loose: 1.3 }).geometry(
@@ -680,6 +694,9 @@ function lobesOf(table, plain = false) {
   return table.map(([r, x, y, z, tall = 1]) => ({ r, x, y, z, tall, plain }));
 }
 
+/** The same lobes, each of eight faces: a little bigger, as those lie inside the round they stand for. */
+const plainly = lobes => lobes.map(lobe => ({ ...lobe, r: lobe.r * 1.08, plain: true }));
+
 const BROAD_BARK = '#a5977f';
 
 /** A broadleaved tree's crown: a big lobe, those round its foot, and those stacked up to its top. */
@@ -696,8 +713,8 @@ const BROAD_CROWN = lobesOf([
 /** And as it is drawn far off, and furthest off. */
 const BROAD_FAR = lobesOf(
   [
-    [2.75, 0, 5.2, 0, 0.72],
-    [2.3, 0.1, 7.0, -0.1, 0.9],
+    [2.8, 0, 5.2, 0, 0.72],
+    [1.8, 0.1, 7.3, -0.1, 1.05],
   ],
   true,
 );
@@ -705,19 +722,20 @@ const BROAD_FURTHEST = lobesOf([[3, 0, 6, 0, 1.02]]);
 
 /**
  * A broadleaved tree: a full crown of leafy clumps, light on top and dark underneath, over a pale
- * trunk that forks into boughs under it. 'far' off its crown has two lobes and fewer, bigger
- * tufts, and 'furthest' off it is one clump.
+ * trunk that forks into boughs under it. In the 'mid' distance its lobes are plainer and have fewer,
+ * bigger tufts; 'far' off its crown has two of them, and 'furthest' off it is one clump.
  */
 export function broadleafGeometry(distance = 'near') {
   const shape = new Shape();
   const random = createRandom(71);
   const middle = [0, 6, 0];
   const trunk = bark(BROAD_BARK);
-  if (distance !== 'near') {
-    addTrunk(shape, [[0, 0.3, trunk]], [4.6, trunk], { sides: 3, closed: false });
+  const mid = distance === 'mid';
+  if (distance !== 'near' && !mid) {
+    addTrunk(shape, [[0, 0.32, trunk]], [6.4, trunk], { sides: 3, closed: false });
     const lobes = distance === 'far' ? BROAD_FAR : BROAD_FURTHEST;
     if (distance === 'far')
-      return addLeafyCrown(shape, random, lobes, middle, { count: 60, size: 1.7, skirt: -0.5, loose: 0.9 }).geometry(
+      return addLeafyCrown(shape, random, lobes, middle, { count: 60, size: 1.45, skirt: -0.5, loose: 1.1 }).geometry(
         true,
       );
     return addCrown(shape, random, lobes, middle, { lumpy: 0.14, far: true }).geometry();
@@ -730,6 +748,7 @@ export function broadleafGeometry(distance = 'near') {
       [3.0, 0.2, bark(BROAD_BARK, 0.9)],
     ],
     [5.6, bark(BROAD_BARK, 0.6)],
+    mid ? { sides: 3, closed: false } : {},
   );
   // The boughs it forks into, each up into the crown.
   for (const [x, y, z] of [
@@ -739,6 +758,13 @@ export function broadleafGeometry(distance = 'near') {
     [0.4, 4.7, -1.35],
   ])
     addBough(shape, [0, 2.4, 0], [x, y, z], 0.14, bark(BROAD_BARK, 0.85));
+  if (mid)
+    return addLeafyCrown(shape, random, plainly(BROAD_CROWN), middle, {
+      count: 230,
+      size: 0.95,
+      skirt: -0.85,
+      loose: 1.4,
+    }).geometry(true);
   return addLeafyCrown(shape, random, BROAD_CROWN, middle, {
     count: 620,
     size: 0.66,
@@ -798,13 +824,14 @@ const BIRCH_FAR = lobesOf(
 );
 const BIRCH_FURTHEST = lobesOf([[1.7, 0, 6, 0, 1.75]]);
 
-/** A birch: slim, its white trunk with dark marks showing well up into a tall crown of small clumps. */
+/** A birch: slim, its white trunk with dark marks showing well up into a tall crown of small clumps; from 'mid', 'far' and 'furthest' off as the broadleaved tree is. */
 export function birchGeometry(distance = 'near') {
   const shape = new Shape();
   const random = createRandom(83);
   const middle = [0, 6, 0];
   const white = bark(BIRCH_BARK);
-  if (distance !== 'near') {
+  const mid = distance === 'mid';
+  if (distance !== 'near' && !mid) {
     const stem = [
       [0, 0.2, white],
       [4.4, 0.15, white],
@@ -824,7 +851,15 @@ export function birchGeometry(distance = 'near') {
       [3.6, 0.12, white],
     ],
     [8.4, white],
+    mid ? { sides: 3, closed: false } : {},
   );
+  if (mid)
+    return addLeafyCrown(shape, random, plainly(BIRCH_CROWN), middle, {
+      count: 125,
+      size: 0.86,
+      skirt: -0.7,
+      loose: 1.4,
+    }).geometry(true);
   // The dark marks in the bark, standing a little out of it.
   const dark = bark(BIRCH_MARKS);
   for (const [y, a] of [
