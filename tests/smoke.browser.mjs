@@ -89,20 +89,22 @@ try {
       return window.__game.waiting();
     });
     assert.equal((await state(quick)).mode, 'driving');
+    assert.deepEqual(packs, [], 'nothing of a far land is fetched for the start');
     assert.ok(await quick.evaluate(() => window.__game.travel('rocktown')));
     assert.equal(await quick.evaluate(() => window.__game.waiting()), 0);
     step(`a jump across the map builds whatever far places are left (${left} here) before the car lands`);
 
-    // A far land comes in a file of its own, which nothing asks for until the car is bound there.
-    assert.deepEqual(packs, []);
+    // A far land comes in a file of its own, which nothing asks for until the car is near or bound there.
+    assert.ok(!packs.includes('land-swamp'));
     assert.ok(await quick.evaluate(() => window.__game.travel('swamp')));
     await quick.waitForFunction(() => window.__game.getState().farLands.swamp === 'awake', null, { timeout: 60000 });
     const there = await state(quick);
     assert.equal(there.mode, 'driving');
     assert.ok(there.car.z > 1800, 'the car is in the swamp');
-    assert.deepEqual(packs, ['land-swamp']);
+    assert.equal(packs.filter(name => name === 'land-swamp').length, 1);
+    assert.ok(!packs.includes('land-rainforest'), 'the land on the other side of the world is not fetched');
     await quick.waitForFunction(() => !document.querySelector('.travel-veil.on'), null, { timeout: 10000 });
-    step('a jump to a far land fetches it first, and only it');
+    step('a jump to a far land fetches it first');
     await context.close();
   }
 
