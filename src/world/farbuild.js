@@ -248,11 +248,14 @@ function onCard(root) {
  * stands on the ground.
  */
 class FarLand {
-  constructor(land, scene, { built, left }, { sending, forget, full }, leaving) {
+  constructor(land, scene, { built, left, failed }, { sending, forget, full }, leaving) {
     this.land = land;
     this.scene = scene;
     this.built = built;
     this.left = left;
+    this.failed = failed;
+    /** How many times it couldn't be built since the camera last came to it. */
+    this.lost = 0;
     this.sending = sending;
     this.forget = forget;
     this.full = full;
@@ -364,13 +367,33 @@ class FarLand {
   step(budget) {
     this.slices ??= this.build();
     const from = performance.now();
-    while (this.slices && !this.slices.next().done && performance.now() - from < budget && !this.full());
+    try {
+      while (this.slices && !this.slices.next().done && performance.now() - from < budget && !this.full());
+    } catch (error) {
+      this.lose(error);
+    }
   }
 
   /** Builds whatever of it is still to be built, now. */
   finish() {
     if (this.awake) return;
-    runToEnd(this.slices ?? this.build());
+    try {
+      runToEnd(this.slices ?? this.build());
+    } catch (error) {
+      this.lose(error);
+    }
+  }
+
+  /** Lets go of all of it when it couldn't be finished, so that it is begun again rather than waited for. */
+  lose(error) {
+    this.drop();
+    this.lost++;
+    this.failed(this.land.id, error);
+  }
+
+  /** Whether it is still to be built. */
+  get wanted() {
+    return !this.awake && this.lost < TRIES;
   }
 
   /**
@@ -414,6 +437,9 @@ class FarLand {
   }
 }
 
+/** A land that can't be built is tried this many times before it is left be, until the camera has been far off. */
+const TRIES = 2;
+
 /** Where there is no graphics card, nothing is sent. */
 const NO_SENDER = { *sending() {}, forget() {}, full: () => false };
 
@@ -431,11 +457,21 @@ function takeOut(list, gone) {
  * built (see builtLater in game.js) and `left(root, obstacles, land)` of the same when it is let go of. What the
  * camera and the weather must know of is added to `occluders`, `roofs` and `shelters` (see
  * landmarks/index.js), and taken out again. `sender` sends what a land is drawn with to the
- * graphics card (see sending.js).
+ * graphics card (see sending.js), and `failed(id, error)` is told of one that can't be built.
  */
 export function createFarLands(
   scene,
-  { built = () => {}, left = () => {}, sender = NO_SENDER, occluders = [], roofs = [], shelters = [] } = {},
+  {
+    built = () => {},
+    left = () => {},
+    failed = (id, error) => {
+      throw error;
+    },
+    sender = NO_SENDER,
+    occluders = [],
+    roofs = [],
+    shelters = [],
+  } = {},
 ) {
   const colliders = [];
   const leaving = [];
@@ -452,6 +488,7 @@ export function createFarLands(
         for (const kind in known) takeOut(known[kind], given(places, kind));
         left(root, obstacles, land);
       },
+      failed,
     };
     return new FarLand(land, scene, told, sender, leaving);
   });
@@ -477,25 +514,25 @@ export function createFarLands(
       if (!fetched) this.prepare();
       if (!loaded) return;
       for (const one of lands) {
-        if (one.awake || farFrom(one.land, x, z) > COMING) continue;
+        if (!one.wanted || farFrom(one.land, x, z) > COMING) continue;
         one.step(budget);
         return;
       }
     },
     /** Whether there is anything for step to do for a camera at (x, z). */
-    waiting: (x, z) => !fetched || lands.some(one => !one.awake && farFrom(one.land, x, z) < COMING),
+    waiting: (x, z) => !fetched || lands.some(one => one.wanted && farFrom(one.land, x, z) < COMING),
     /** How many metres the camera at (x, z) may still go before a land that isn't there must be: less than 0 once it should have been, and Infinity while it is coming to none. */
     room(x, z) {
       let least = Infinity;
       for (const one of lands) {
-        const far = one.awake ? Infinity : farFrom(one.land, x, z);
+        const far = one.wanted ? farFrom(one.land, x, z) : Infinity;
         if (far < COMING) least = Math.min(least, far - THERE);
       }
       return least;
     },
     /** Builds at once any land that the camera at (x, z) is nearer to than `within`. */
     near(x, z, within = THERE) {
-      for (const one of lands) if (!one.awake && farFrom(one.land, x, z) < within) one.finish();
+      for (const one of lands) if (one.wanted && farFrom(one.land, x, z) < within) one.finish();
     },
     /**
      * Every frame, after the camera has moved: `player` is the car if it is being driven, `car` where it is even if
@@ -510,10 +547,13 @@ export function createFarLands(
         frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       }
       for (const one of lands) {
-        if (!one.awake && !one.slices) continue;
+        if (!one.awake && !one.slices && !one.lost) continue;
         // Built for the car (see step) and drawn for the camera, which may be somewhere else for a while.
         const far = Math.min(farFrom(one.land, eye.x, eye.z), car ? farFrom(one.land, car.x, car.z) : Infinity);
-        if (far > GONE) one.drop();
+        if (far > GONE) {
+          one.drop();
+          one.lost = 0;
+        }
         if (!one.awake) continue;
         const shows = one.shows(eye);
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);

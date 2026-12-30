@@ -15,12 +15,6 @@ import { createCard } from './card.js';
 
 /** The most that may be taken off the card in one frame: a land has some 700 of them. */
 const MOST = 90;
-/**
- * How many small lists of where copies stand may stay on it after a visit: those sent ahead of the land and never drawn,
- * which the renderer doesn't take off with their mesh (see send in sending.js).
- */
-const STRAY = 12;
-
 performance.now = () => 0;
 
 const card = createCard();
@@ -75,12 +69,6 @@ const onCard = () => ({
   shapes: card.kept('VertexArray'),
   textures: card.kept('Texture'),
 });
-/** Checks that as much is on the card as there was, but for STRAY. */
-function same(now, then, message) {
-  assert.deepEqual({ ...now, buffers: 0 }, { ...then, buffers: 0 }, message);
-  const stray = now.buffers - then.buffers;
-  assert.ok(stray >= 0 && stray <= STRAY, `${message}: ${stray} buffers more`);
-}
 /** Leaves, and gives the most that was taken off the card in one frame. */
 function leave(frames = Infinity) {
   let most = 0;
@@ -120,17 +108,17 @@ for (const land of FAR_LANDS) {
     const most = leave();
     assert.ok(most <= MOST, `${most} buffers are taken off the card in one frame`);
     const after = onCard();
-    same({ ...after, textures: 0 }, { ...before, textures: 0 }, 'nothing of it is left');
+    assert.deepEqual({ ...after, textures: 0 }, { ...before, textures: 0 }, 'nothing of it is left');
 
     const again = shaders(visit(land));
-    same(onCard(), there, 'as much is there as the first time');
+    assert.deepEqual(onCard(), there, 'as much is there as the first time');
     assert.equal(again.length, own.length);
     assert.ok(
       again.every(material => own.includes(material)),
       'a new shader for every visit is never let go of',
     );
     leave();
-    same(onCard(), after, 'and as little once it is left again');
+    assert.deepEqual(onCard(), after, 'and as little once it is left again');
   });
 
   test(`the ${land.id} comes back whole while it is still being taken off the graphics card`, () => {
@@ -154,24 +142,20 @@ for (const land of FAR_LANDS) {
       if (geometry && visible) for (const one of Object.values(geometry.attributes)) assert.ok((one.data ?? one).array);
     });
     leave();
-    same({ ...onCard(), textures: 0 }, { ...before, textures: 0 }, 'nothing of either is left');
+    assert.deepEqual({ ...onCard(), textures: 0 }, { ...before, textures: 0 }, 'nothing of either is left');
   });
 }
 
-test(
-  'what was sent ahead of a land that was turned away from is taken off too',
-  { todo: 'see send in sending.js' },
-  () => {
-    const before = onCard();
-    for (const land of FAR_LANDS) {
-      const { x, z } = land.road.at(land.border - 300);
-      eye.position.set(x, 120, z);
-      eye.updateMatrixWorld();
-      lands.near(x, z);
-      assert.ok(card.kept('Buffer') > before.buffers);
-      do frame(...HOME, { draws: false });
-      while (lands.leaving());
-    }
-    assert.equal(card.kept('Buffer'), before.buffers);
-  },
-);
+test('what was sent ahead of a land that was turned away from is taken off too', () => {
+  const before = onCard();
+  for (const land of FAR_LANDS) {
+    const { x, z } = land.road.at(land.border - 300);
+    eye.position.set(x, 120, z);
+    eye.updateMatrixWorld();
+    lands.near(x, z);
+    assert.ok(card.kept('Buffer') > before.buffers);
+    do frame(...HOME, { draws: false });
+    while (lands.leaving());
+  }
+  assert.equal(card.kept('Buffer'), before.buffers);
+});

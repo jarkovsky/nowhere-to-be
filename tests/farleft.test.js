@@ -7,8 +7,10 @@ import { createHash } from 'node:crypto';
 import * as THREE from 'three';
 import { createChaseCamera } from '../src/core/camera.js';
 import { createObstacleIndex } from '../src/core/collision.js';
+import { createArrivals } from '../src/world/arrivals.js';
 import { COMING, GONE, THERE, createFarLands } from '../src/world/farbuild.js';
 import { FAR_LANDS, farFrom } from '../src/world/farlands.js';
+import { createLater } from '../src/world/later.js';
 import { OUTER_ROAD, RING_ROAD, ROAD, WINCH_ANCHORS } from '../src/world/layout.js';
 import { BOULDERS, terrainHeight } from '../src/world/terrain.js';
 import { createTrailers } from '../src/world/trailers.js';
@@ -32,7 +34,7 @@ function world(sender) {
   const camera = new THREE.PerspectiveCamera();
   const chase = createChaseCamera(camera, { ...lists, roofs: null, groundHeight: terrainHeight, obstacles: others });
   const winch = createWinchWorld(scene, { camera });
-  const [built, left] = [[], []];
+  const [built, left, failed] = [[], [], []];
   const lands = createFarLands(scene, {
     ...lists,
     sender,
@@ -48,6 +50,7 @@ function world(sender) {
       chase.removeObstacles(added);
       land.anchors?.forEach(winch.removeAnchor);
     },
+    failed: id => failed.push(id),
   });
   const eye = new THREE.PerspectiveCamera(50, 1.5, 0.5, 1900);
   const sun = new THREE.DirectionalLight();
@@ -56,8 +59,18 @@ function world(sender) {
     eye.updateMatrixWorld();
     lands.update(1 / 60, eye, sun, options);
   };
-  return { scene, solid, lists, camera, chase, winch, lands, built, left, look };
+  return { scene, solid, lists, camera, chase, winch, lands, built, left, failed, look };
 }
+
+/** What the rest of the game holds, for a land to leave as it was. */
+const heldBy = ({ solid, lists, winch, scene }) => ({
+  cells: solid.size(),
+  stones: [BOULDERS.boulders.length, BOULDERS.cells.size, BOULDERS.reached.reduce((sum, flag) => sum + flag, 0)],
+  anchors: [...WINCH_ANCHORS],
+  trunks: winch.colliders.map(({ x, z }) => [x, z]),
+  ...Object.fromEntries(Object.entries(lists).map(([kind, list]) => [kind, [...list]])),
+  drawn: [...scene.children],
+});
 
 /** A print of all that is drawn under `root`: its shapes, and where their copies stand. */
 function printOf(root) {
@@ -78,15 +91,9 @@ const plan = obstacles => JSON.stringify(obstacles);
 
 for (const land of FAR_LANDS) {
   test(`nothing is left of the ${land.id} once it is let go of, and it is the same land when it is built again`, () => {
-    const { solid, lists, winch, lands, built, left, look, scene } = world();
-    const held = () => ({
-      cells: solid.size(),
-      stones: [BOULDERS.boulders.length, BOULDERS.cells.size, BOULDERS.reached.reduce((sum, flag) => sum + flag, 0)],
-      anchors: [...WINCH_ANCHORS],
-      trunks: winch.colliders.map(({ x, z }) => [x, z]),
-      ...Object.fromEntries(Object.entries(lists).map(([kind, list]) => [kind, [...list]])),
-      drawn: [...scene.children],
-    });
+    const game = world();
+    const { solid, lands, built, left, look } = game;
+    const held = () => heldBy(game);
     const before = held();
     // From just inside its fence, along its road.
     const way = stretch(land.road, land.border, land.border + 180);
@@ -147,6 +154,36 @@ test('a land that is left before it is all there is let go of too', async () => 
   assert.equal(waiting.size, 0, 'none of it still waits to be sent');
   assert.equal(solid.size(), cells);
   assert.equal(scene.children.length, standing);
+});
+
+test('nothing is left of a land that breaks while it is built, however far it has come', () => {
+  const [land] = FAR_LANDS;
+  let breaks = true;
+  const sender = {
+    // All of it stands by now, and the rest of the game was told of it.
+    *sending() {
+      if (breaks) throw new Error('lost');
+    },
+    forget() {},
+    full: () => false,
+  };
+  const game = world(sender);
+  const { lands, built, left, failed, look } = game;
+  const before = heldBy(game);
+  lands.near(land.x, land.z);
+  assert.deepEqual([built.length, left.length, failed], [1, 1, [land.id]]);
+  assert.deepEqual(heldBy(game), before);
+  assert.ok(lands.leaving() > 0, 'and what was drawn of it goes as that of any land does');
+  lands.near(land.x, land.z);
+  assert.equal(lands.waiting(land.x, land.z), true, 'its ground is not fetched yet');
+  assert.equal(lands.room(land.x, land.z), Infinity, 'it is given up');
+  // Only until the car has been far off.
+  breaks = false;
+  look(0, 0);
+  lands.near(land.x, land.z);
+  assert.equal(lands.getState()[land.id], 'awake');
+  look(0, 0);
+  assert.deepEqual(heldBy(game), before);
 });
 
 test('going to and fro at the edge of a land builds it once', async () => {
@@ -235,27 +272,44 @@ test('the camera keeps out of the buildings of a land, and of nothing once it is
 });
 
 test('a lap of the roads round the world starts no land, and one that is driven to is there in time', async () => {
-  // The fastest car in the garage. What it comes to is asked for where it is and where it will be in 5 s if it goes
-  // straight on, either way round.
+  // The fastest car in the garage.
   const speed = 15.2;
-  for (const land of FAR_LANDS) {
-    for (const road of [ROAD, RING_ROAD, OUTER_ROAD]) {
-      const nearest = Math.min(
-        ...road.samples.flatMap(({ x, z, dx, dz }) =>
-          [-5, 0, 5].map(s => farFrom(land, x + dx * speed * s, z + dz * speed * s)),
-        ),
-      );
-      assert.ok(
-        nearest > COMING + 10,
-        `the ${land.id} begins ${(nearest - COMING).toFixed(0)} m off a road round the world`,
-      );
+  const { lands } = world();
+  await lands.prepare();
+  // Either way round, with what is built asked for as the game does it (see goOn in arrivals.js): of where the car is, and of
+  // where it will be in a few seconds if it goes straight on.
+  const asked = new Set();
+  let least = Infinity;
+  const farLands = {
+    ...lands,
+    step: () => asked.add('step'),
+    room(x, z) {
+      for (const land of FAR_LANDS) least = Math.min(least, farFrom(land, x, z));
+      return lands.room(x, z);
+    },
+    waiting(x, z) {
+      for (const land of FAR_LANDS) least = Math.min(least, farFrom(land, x, z));
+      return lands.waiting(x, z);
+    },
+  };
+  const sender = { goOn() {}, full: () => false };
+  const arrivals = createArrivals({ later: createLater(), farLands, sender, clock: () => 0 });
+  for (const [name, road] of Object.entries({ ROAD, RING_ROAD, OUTER_ROAD })) {
+    for (const way of [1, -1]) {
+      least = Infinity;
+      for (const { x, z, dx, dz } of road.samples) {
+        const car = { x, z, speed, heading: Math.atan2(-dx * way, -dz * way) };
+        // Twice, as every so often a frame is left alone.
+        for (let k = 0; k < 2; k++) arrivals.goOn({ car, driving: true, began: 0 });
+      }
+      assert.equal(asked.size, 0, `a land is begun on a lap of ${name}`);
+      assert.ok(least > COMING + 10, `one would be ${(least - COMING).toFixed(0)} m further out from ${name}`);
+      assert.ok(least < COMING + 1000, 'it was asked');
     }
   }
   // Straight for the mouth, on a machine that gets through four slices a frame: a
-  // laptop does some seven in the least time a frame has for it (see buildLater in game.js).
+  // laptop does some seven in the least time a frame has for it (see shareOf in arrivals.js).
   const slices = 4;
-  const { lands } = world();
-  await lands.prepare();
   for (const land of FAR_LANDS) {
     const { x, z } = land.road.at(land.border);
     const out = Math.hypot(x, z);
