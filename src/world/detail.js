@@ -535,7 +535,7 @@ const SWAY_VERTEX = /* glsl */ `
   #ifdef USE_INSTANCING
     vec3 root = instanceMatrix[ 3 ].xyz;
     #ifdef GRASS_RANGE
-      mvPosition.xyz *= 1.0 - smoothstep( GRASS_RANGE * 0.72, GRASS_RANGE * 0.97, distance( root.xz, cameraPosition.xz ) );
+      mvPosition.xyz *= 1.0 - smoothstep( GRASS_RANGE * 0.7, GRASS_RANGE * 0.92, distance( root.xz, cameraPosition.xz ) );
     #endif
     #ifdef CROP_SPAN
       mvPosition.xyz *= step( cropSpan.x, cropCut ) * step( cropCut, cropSpan.y );

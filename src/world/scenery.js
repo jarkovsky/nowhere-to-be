@@ -1072,26 +1072,30 @@ function placed(item, sink = 0.2) {
   return placement.matrix.clone();
 }
 
-/** Pines are drawn in full this close to the camera, and as plain cones beyond. */
-const PINE_DETAIL = 150;
-/** Broadleaved trees and birches are drawn in full this close to the camera, with plainer clumps beyond it, and far beyond it with one. */
-const CROWN_DETAIL = 105;
+/** Pines are drawn in full this close to the camera. */
+const PINE_DETAIL = 125;
+/** Broadleaved trees and birches are drawn in full this close to the camera. */
+const CROWN_DETAIL = 90;
+/** All of them are drawn this far off as plainer trees of the same outline, as a few cones or clumps beyond it, and with one or two far beyond it. */
+const MID_DETAIL = 170;
 
-/** The options scatter.add wants for a kind of tree, drawn in full within `near` metres of the camera, in its plainer shape far off and its plainest furthest off; the shapes are made once. */
-function inThreeShapes(shape, near = CROWN_DETAIL) {
-  if (!threeShapes.has(shape)) {
-    const [geometry, far, furthest] = ['near', 'far', 'furthest'].map(distance => shape(distance));
+/** The options scatter.add wants for a kind of tree, drawn in full within `near` metres of the camera, in plainer ones the further off it is; the shapes are made once. */
+function inItsShapes(shape, near = CROWN_DETAIL) {
+  if (!treeShapes.has(shape)) {
+    const [geometry, mid, far, furthest] = ['near', 'mid', 'far', 'furthest'].map(distance => shape(distance));
     // Its shadow is that of its plainer shape, which costs a tenth as much to draw.
-    threeShapes.set(shape, { geometry, far, furthest, shadow: far, near, cell: FAR_CELL });
+    treeShapes.set(shape, { geometry, mid, midway: MID_DETAIL, far, furthest, shadow: far, near, cell: FAR_CELL });
   }
-  return threeShapes.get(shape);
+  return treeShapes.get(shape);
 }
-const threeShapes = new Map();
+const treeShapes = new Map();
 
 /** Spruces and firs are one kind of scenery: two shapes near the camera, alike enough to share those drawn far off. */
 const slimConifers = () =>
   (slimShapes ??= {
     geometry: [coniferGeometry('spruce'), coniferGeometry('fir')],
+    mid: coniferGeometry('spruce', 'mid'),
+    midway: MID_DETAIL,
     far: coniferGeometry('spruce', 'far'),
     furthest: coniferGeometry('spruce', 'furthest'),
     shadow: coniferGeometry('spruce', 'far'),
@@ -1122,7 +1126,7 @@ function* addConifersSlices(scatter, items, material, { pines = 0.1, ...options 
     else slim.push({ ...item, shape: lot(x, z, 4.1) < 0.4 ? 1 : 0 });
   }
   yield* scatter.addSlices({ ...slimConifers(), ...options, material, items: slim });
-  yield* scatter.addSlices({ ...inThreeShapes(oldPineGeometry, PINE_DETAIL), ...options, material, items: old });
+  yield* scatter.addSlices({ ...inItsShapes(oldPineGeometry, PINE_DETAIL), ...options, material, items: old });
 }
 
 /**
@@ -1429,8 +1433,8 @@ function buildTrees(scatter, obstacles) {
   // And those round the patch of fallen leaves, which are solid already (see surfaces.js).
   const copper = createRandom(5501);
   const ring = groveRing().map(tree => ({ matrix: placed(tree), color: tint('beech', 0, 'beech', copper) }));
-  scatter.add({ ...inThreeShapes(roundTreeGeometry), material: trees, items: [...itemsOf(grown[1]), ...ring] });
-  scatter.add({ ...inThreeShapes(birchGeometry), material: trees, items: itemsOf(grown[2]) });
+  scatter.add({ ...inItsShapes(roundTreeGeometry), material: trees, items: [...itemsOf(grown[1]), ...ring] });
+  scatter.add({ ...inItsShapes(birchGeometry), material: trees, items: itemsOf(grown[2]) });
   const stood = grown.flat().map(({ tree }) => tree);
   // And more of them, and ferns, under the trees.
   const more = undergrowthRound(
@@ -2298,7 +2302,7 @@ function* buildCoastScenery(scatter, obstacles) {
     }
   }
   yield* scatter.addSlices({
-    ...inThreeShapes(birchGeometry),
+    ...inItsShapes(birchGeometry),
     material: foliageMaterial('boughs'),
     items: trees,
   });
@@ -2548,13 +2552,13 @@ function* buildLakelandScenery(scatter, obstacles) {
   );
   yield 'pines';
   yield* scatter.addSlices({
-    ...inThreeShapes(roundTreeGeometry),
+    ...inItsShapes(roundTreeGeometry),
     material: leaves,
     items: grown[1].map(({ item }) => item),
   });
   yield 'rounds';
   yield* scatter.addSlices({
-    ...inThreeShapes(birchGeometry),
+    ...inItsShapes(birchGeometry),
     material: leaves,
     items: grown[2].map(({ item }) => item),
   });
@@ -2676,7 +2680,7 @@ function buildRocktownScenery(scatter, obstacles) {
   const outside = trees => trees.filter(tree => !byFence(tree));
   addConifers(scatter, outside(pines).map(item('pine')), leaves, { pines: 0.7 });
   scatter.add({
-    ...inThreeShapes(birchGeometry),
+    ...inItsShapes(birchGeometry),
     material: leaves,
     items: outside(birches).map(item(() => (landRandom() < 0.7 ? 'yellow' : 'birch'))),
   });
@@ -2834,12 +2838,12 @@ function* buildFoothillsScenery(scatter, obstacles) {
   const beyond = (x, z) => foothillsTakes(x, z) && !inFoothills(x, z, -8) && !FOOTHILLS.road.isNear(x, z, 12);
   yield* addConifersSlices(scatter, [...coniferItems, ...thickets(conifers, coniferItems, beyond, () => true)], leaves);
   yield* scatter.addSlices({
-    ...inThreeShapes(roundTreeGeometry),
+    ...inItsShapes(roundTreeGeometry),
     material: leaves,
     items: [...rounds, ...alders].map(item(() => (landRandom() < 0.5 ? 'green' : turned()))),
   });
   yield* scatter.addSlices({
-    ...inThreeShapes(birchGeometry),
+    ...inItsShapes(birchGeometry),
     material: leaves,
     items: outside(birches).map(item(() => (landRandom() < 0.7 ? 'yellow' : 'birch'))),
   });
@@ -3186,7 +3190,7 @@ function* buildForestScenery(scatter, obstacles) {
   yield* addConifersSlices(scatter, firs, leaves, { pines: 0.06 });
   yield 'forest';
   yield* scatter.addSlices({
-    ...inThreeShapes(roundTreeGeometry),
+    ...inItsShapes(roundTreeGeometry),
     material: leaves,
     items: beeches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.3 ? 'yellow' : 'beech') })),
   });
@@ -3481,12 +3485,12 @@ function* gorgeScenerySlices(scatter, obstacles) {
     leaves,
   );
   yield* scatter.addSlices({
-    ...inThreeShapes(roundTreeGeometry),
+    ...inItsShapes(roundTreeGeometry),
     material: leaves,
     items: rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
   });
   yield* scatter.addSlices({
-    ...inThreeShapes(birchGeometry),
+    ...inItsShapes(birchGeometry),
     material: leaves,
     items: birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.6 ? 'yellow' : 'birch') })),
   });
@@ -3659,12 +3663,12 @@ function* newtownScenerySlices(scatter) {
     leaves,
   );
   yield* scatter.addSlices({
-    ...inThreeShapes(roundTreeGeometry),
+    ...inItsShapes(roundTreeGeometry),
     material: leaves,
     items: [...rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })), ...young.round],
   });
   yield* scatter.addSlices({
-    ...inThreeShapes(birchGeometry),
+    ...inItsShapes(birchGeometry),
     material: leaves,
     items: [
       ...birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.3 ? 'yellow' : 'birch') })),

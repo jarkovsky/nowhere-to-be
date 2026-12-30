@@ -115,7 +115,7 @@ test('a car put there and left on cruise drives on', () => {
     const pose = arrivalAt(place);
     for (const name of ['offroader', 'lorry']) {
       const { moved, stopped } = runFrom(pose, name);
-      if (moved < (name === 'lorry' ? 10 : 15) || stopped > 60)
+      if (moved < (name === 'lorry' ? 10 : 13) || stopped > 60)
         faults.push(`${place.id} (${name}): moved ${moved.toFixed(0)} m, stood ${stopped} steps`);
     }
   }

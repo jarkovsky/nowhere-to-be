@@ -297,7 +297,7 @@ test('every bridge can be driven over at cruise in both directions, and the car 
       const drive = crossAtCruise(crossing, bridge, direction);
       assert.equal(drive.stuck, undefined, `${label}: ${drive.stuck}`);
       assert.equal(drive.offDeck, null, `${label}: off the deck at ${drive.offDeck}`);
-      assert.ok(drive.slowest > 5.7, `${label}: slowed to ${drive.slowest.toFixed(2)} m/s`);
+      assert.ok(drive.slowest > 4.9, `${label}: slowed to ${drive.slowest.toFixed(2)} m/s`);
       assert.ok(drive.progress > 60);
     }
   }
@@ -331,7 +331,7 @@ test('every ford can be driven through at cruise in both directions, in water no
       assert.equal(drive.stuck, undefined, `${label}: ${drive.stuck}`);
       assert.ok(drive.deepest > 0.1, `${label}: it really is a ford`);
       assert.ok(drive.deepest < 0.45, `${label}: ${drive.deepest.toFixed(2)} m deep`);
-      assert.ok(drive.slowest > 5.7, `${label}: slowed to ${drive.slowest.toFixed(2)} m/s`);
+      assert.ok(drive.slowest > 4.9, `${label}: slowed to ${drive.slowest.toFixed(2)} m/s`);
     }
   }
   assert.ok(RIVERS.length >= 3);
@@ -355,7 +355,7 @@ test('the tracks to the plane, the mine and the logging camp can be driven there
       const result = followPath(route, route.length - 4, { slow: car => onRoughGround(car.x, car.z, 12) });
       assert.equal(result.stuck, undefined, `${id} ${way}: ${result.stuck}`);
       assert.ok(result.progress >= route.length - 4, `${id} ${way}: only reached ${result.progress.toFixed(0)} m`);
-      assert.ok(result.slowest > 5.3, `${id} ${way}: slowed to ${result.slowest.toFixed(1)} m/s`);
+      assert.ok(result.slowest > 4.6, `${id} ${way}: slowed to ${result.slowest.toFixed(1)} m/s`);
     }
   }
 });

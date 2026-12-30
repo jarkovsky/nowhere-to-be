@@ -495,8 +495,10 @@ test('driving by on the road or track beside a place never sets it off, nor slow
             const ahead = path.offset(path.nearest(s.x, s.z).s + way * (4 + s.speed * 0.7), aside);
             return clamp(angleDelta(s.heading, headingOf(ahead.x - s.x, ahead.z - s.z)) * 2.5, -1, 1);
           };
-          const { done, stops } = drive(kind, spot, start, 9, steer, 8);
-          if (done || stops.getState().place) caught.push(`${name} ${spot.id} ${way} from ${aside} m to the side`);
+          const { done, stops } = drive(kind, spot, start, CRUISE_SPEEDS[1], steer, 8);
+          // Past this one, where the way ends at another, that one may well have it.
+          if (done || stops.getState().place === spot.id)
+            caught.push(`${name} ${spot.id} ${way} from ${aside} m to the side`);
         }
     }
   }

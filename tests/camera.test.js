@@ -9,6 +9,7 @@ import { createObstacleIndex } from '../src/core/collision.js';
 import { createRide, fitRide, stepRide } from '../src/core/ride.js';
 import { carriedHeight } from '../src/core/chassis.js';
 import { createChaseCamera } from '../src/core/camera.js';
+import { CRUISE_SPEEDS } from '../src/core/driving.js';
 import { createCar } from '../src/vehicles/car.js';
 import { createPath } from '../src/world/path.js';
 import {
@@ -37,11 +38,12 @@ import { buildFootChateau } from '../src/world/landmarks/footchateau.js';
 import { buildMountainMine } from '../src/world/landmarks/mtnmine.js';
 import { MINE_PATH, MINE_S } from '../src/world/mineplan.js';
 import { framer } from '../src/world/landmarks/frame.js';
-import { angleDelta } from '../src/core/math.js';
+import { angleDelta, lerp } from '../src/core/math.js';
 import { ISLAND_HULL, toWorld } from '../src/core/ferry.js';
 import { createFerry as createFerries } from '../src/world/ferry.js';
 import { buildPortTown } from '../src/world/landmarks/porttown.js';
 import { steerTowards } from './helpers.js';
+import { labWorld } from './drivelab.js';
 
 const STEP = 1 / 60;
 const model = createCar();
@@ -784,4 +786,77 @@ test('a roof that comes as the car is about to drive out under it, as a lifted b
   assert.equal(hidden, 0, `the lid stands between the camera and the car ${hidden} times`);
   assert.ok(under >= 0.4, `under the lid the camera comes within ${under.toFixed(2)} m of it`);
   assert.ok(most < 0.12, `the camera moves ${most.toFixed(3)} m in a step more than the car does`);
+});
+
+// --- Over a ridge ------------------------------------------------------------------------
+
+/** Drives over `height`, a ridge across the way at z = -60, and gives the worst of what the camera sees of it. */
+function overRidge(height, { vehicle = 'offroader', cruiseSpeed = CRUISE_SPEEDS[0], compact = false } = {}) {
+  model.customize('orange', [], vehicle);
+  const wheels = model.spec.wheels.map(wheel => ({ ...wheel }));
+  const ride = fitRide(createRide({ x: 0, z: -15, heading: 0 }), vehicle, wheels, { ...model.size });
+  const world = labWorld({ height, surface: 'grass' });
+  const car = ride.state;
+  car.y = height(car.x, car.z);
+  stepRide(ride, {}, STEP, world, { held: true });
+  const camera = new THREE.PerspectiveCamera(compact ? 62 : 50, compact ? 0.6 : 1.5, 0.5, 3000);
+  const chase = createChaseCamera(camera, { occluders: [], groundHeight: height });
+  const scale = model.spec.camera ?? 1;
+  const view = () => {
+    const grade = (height(car.x, car.z - 12 * scale) - height(car.x, car.z)) / (12 * scale);
+    const y = carriedHeight(ride.chassis, car.handling);
+    return { ...car, y, grade: Math.max(-0.8, Math.min(0.9, grade)), scale, turn: 0 };
+  };
+  chase.setMode('chase');
+  chase.snap(view(), { compact });
+  const facing = new THREE.Vector3();
+  const tail = new THREE.Vector3();
+  const seen = { down: 0, low: 1, hidden: 0, seconds: 0 };
+  for (; seen.seconds < 25 && car.z > -115; seen.seconds += STEP) {
+    stepRide(ride, { cruise: true, cruiseSpeed }, STEP, world);
+    const at = view();
+    chase.update(STEP, at, { compact });
+    camera.updateMatrixWorld();
+    seen.down = Math.max(seen.down, -Math.asin(camera.getWorldDirection(facing).y) * THREE.MathUtils.RAD2DEG);
+    // The foot of its tail, from -1 at the bottom of the picture to 1 at the top.
+    const foot = at.y + height(at.x, at.z + model.size.back) - height(at.x, at.z);
+    seen.low = Math.min(seen.low, tail.set(at.x, foot, at.z + model.size.back).project(camera).y);
+    for (let t = 0.03; t < 1; t += 0.03) {
+      const [x, y, z] = [0, 1, 2].map(k => camera.position.getComponent(k));
+      if (height(lerp(x, at.x, t), lerp(z, at.z, t)) <= lerp(y, at.y + 1.6, t)) continue;
+      seen.hidden += STEP;
+      break;
+    }
+  }
+  return { ...seen, over: car.z < -75 };
+}
+
+test('over a ridge and down the far side the camera looks on along the way ahead, not down on the car from above, and keeps it in sight', () => {
+  /** Up `up` to a crest and `down` the other side, the crest `round` metres round. */
+  const ridge =
+    (up, down, round = 0) =>
+    (x, z) => {
+      const past = -60 - z;
+      const off = round ? Math.hypot(past, round) - round : Math.abs(past);
+      return Math.max(-30, -(past > 0 ? down : up) * off);
+    };
+  /** Level, and `drop` metres down a bank `long` metres long to level ground again. */
+  const bank = (drop, long) => (x, z) => -drop * Math.min(1, Math.max(0, (-60 - z) / long));
+  for (const [name, height, most] of [
+    ['one in two', ridge(0.5, 0.5), 23],
+    ['a round one', ridge(0.7, 0.7, 8), 25],
+    ['a steep far side', ridge(0.3, 0.9), 34],
+    ['one in one', ridge(0, 1), 36],
+    ['a bank', bank(6, 4), 36],
+    ['a high bank', bank(10, 8), 36],
+  ]) {
+    for (const options of [{}, { cruiseSpeed: CRUISE_SPEEDS[2] }, { compact: true }, { vehicle: 'crawler' }]) {
+      const seen = overRidge(height, options);
+      const label = `${name}, ${JSON.stringify(options)}`;
+      assert.ok(seen.over, `${label}: the car gets over`);
+      assert.ok(seen.down < most, `${label}: it looks ${seen.down.toFixed(0)} degrees down`);
+      assert.ok(seen.low > -0.95, `${label}: the car's tail is at ${seen.low.toFixed(2)} in the picture`);
+      assert.ok(seen.hidden < 0.25, `${label}: the ground hides the car for ${seen.hidden.toFixed(1)} s`);
+    }
+  }
 });

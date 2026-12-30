@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { separateMeshKinds } from '../src/world/build.js';
 import { SHADOW_LAYER, createScatter } from '../src/world/scatter.js';
 import { SIGHT } from '../src/world/sight.js';
 
@@ -21,13 +22,19 @@ function drawn(group, { shadows = false } = {}) {
     if (!mesh.visible || (mesh.layers.mask === 1 << SHADOW_LAYER) !== shadows) continue;
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, matrix);
-      spots.push({ x: matrix.elements[12], z: matrix.elements[14], near: mesh.geometry.type === 'BoxGeometry' });
+      const changing = 'face' in mesh.geometry.attributes;
+      spots.push({
+        x: matrix.elements[12],
+        z: matrix.elements[14],
+        changing,
+        near: mesh.geometry.type === 'BoxGeometry',
+      });
     }
   }
   return spots;
 }
 
-test('every item is drawn once, in full near the camera and as its far shape beyond', () => {
+test('every item is drawn once: in full near the camera, as its far shape beyond, and in between as both', () => {
   const group = new THREE.Group();
   const scatter = createScatter(group);
   const items = grid();
@@ -46,7 +53,8 @@ test('every item is drawn once, in full near the camera and as its far shape bey
     for (const spot of spots) {
       const distance = Math.hypot(spot.x - eye.x, spot.z - eye.z);
       // The near meshes are refilled every few metres, so their edge can trail the camera a little.
-      if (spot.near) assert.ok(distance < 130, `drawn in full ${distance.toFixed(0)} m away`);
+      if (spot.changing) assert.ok(distance > 60 && distance <= 130, `changing ${distance.toFixed(0)} m away`);
+      else if (spot.near) assert.ok(distance < 130, `drawn in full ${distance.toFixed(0)} m away`);
       else assert.ok(distance > 110, `drawn plain ${distance.toFixed(0)} m away`);
     }
   }
@@ -114,6 +122,78 @@ test('whatever way the camera moves and turns, nothing in its view is missing', 
   }
   // And a good part of what is out of its view is left out.
   assert.ok(most < items.length * 0.7, `${most} of ${items.length} drawn`);
+});
+
+test('nothing is seen to change: what is drawn as both shapes takes in all of the stretch where one gives way to the other', () => {
+  const group = new THREE.Group();
+  const scatter = createScatter(group);
+  scatter.add({ geometry: new THREE.BoxGeometry(), far: new THREE.SphereGeometry(), near: 120, items: grid() });
+  const mesh = group.children.find(({ geometry }) => 'face' in geometry.attributes);
+  const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+  mesh.material.onBeforeCompile(shader);
+  const { x: from, y: to } = shader.uniforms.scatterSpan.value;
+  assert.ok(from < to && to < 120, `from ${from} to ${to} m`);
+  const camera = new THREE.PerspectiveCamera(50, 1.44, 0.1, 1900);
+  // Driving straight on, as fast as any car goes: filled again only every few metres, and right all the way.
+  for (let z = 0; z < 60; z += 0.6) {
+    camera.position.set(3, 2, -z);
+    scatter.update(camera.position, null, camera);
+    for (const spot of drawn(group)) {
+      const distance = Math.hypot(spot.x - 3, spot.z + z);
+      if (spot.changing) continue;
+      if (spot.near) assert.ok(distance <= from + 1e-3, `still in full ${distance.toFixed(1)} m away`);
+      else assert.ok(distance >= to - 1e-3, `plain already ${distance.toFixed(1)} m away`);
+    }
+  }
+});
+
+test('things of both kinds, with colours of their own and without, go on dwindling once they have materials of their own kind', () => {
+  const group = new THREE.Group();
+  const scatter = createScatter(group);
+  const tints = grid().map(item => ({ ...item, color: new THREE.Color(0.5, 0.6, 0.7) }));
+  for (const items of [grid(), tints])
+    scatter.add({ geometry: new THREE.BoxGeometry(), near: 60, items, shadows: false });
+  separateMeshKinds(group);
+  const [plain, tinted] = group.children.map(({ material }) => material);
+  assert.notEqual(plain, tinted);
+  for (const { defines } of [plain, tinted]) assert.ok('DWINDLING' in defines);
+});
+
+test('what stays in the picture stays where it is on the graphics card, and only the rest is sent there', () => {
+  const group = new THREE.Group();
+  const scatter = createScatter(group);
+  scatter.add({ geometry: new THREE.BoxGeometry(), near: 200, items: grid(), shadows: false });
+  const [mesh] = group.children;
+  const attribute = mesh.instanceMatrix;
+  const sent = new Float32Array(attribute.array.length);
+  let [numbers, whole] = [0, 0];
+  for (let x = 0; x <= 200; x += 11) {
+    scatter.update({ x, z: x / 2 }, null);
+    // As the renderer does before it draws the mesh.
+    for (const { start, count } of attribute.updateRanges) {
+      sent.set(attribute.array.subarray(start, start + count), start);
+      numbers += count;
+    }
+    attribute.clearUpdateRanges();
+    whole += mesh.count * 16;
+    assert.deepEqual(sent.subarray(0, mesh.count * 16), attribute.array.subarray(0, mesh.count * 16), `at ${x}`);
+    const spots = drawn(group);
+    const within = grid().filter(({ matrix: { elements: e } }) => Math.hypot(e[12] - x, e[14] - x / 2) <= 200);
+    assert.equal(new Set(spots.map(p => `${p.x},${p.z}`)).size, within.length);
+    assert.equal(spots.length, within.length);
+  }
+  assert.ok(numbers < whole * 0.96, `${numbers} numbers sent of ${whole}`);
+  // With nothing come or gone, nothing is sent.
+  const [{ version }, far] = [attribute, { x: 5000, z: 0 }];
+  const small = new THREE.Group();
+  const few = createScatter(small);
+  few.add({ geometry: new THREE.BoxGeometry(), near: 200, items: grid().slice(0, 3), shadows: false });
+  few.update({ x: -500, z: -480 }, null);
+  const kept = small.children[0].instanceMatrix.version;
+  few.update({ x: -500, z: -460 }, null);
+  assert.equal(small.children[0].instanceMatrix.version, kept);
+  scatter.update(far, null);
+  assert.equal(attribute.version, version, 'nothing to send for an empty picture');
 });
 
 test('small things are only drawn near the camera', () => {

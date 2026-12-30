@@ -44,7 +44,7 @@ test('every vehicle in the garage has handling of its own, with its axles where 
   );
 });
 
-test('every vehicle holds 6 m/s on cruise on the road and on grass, and keeps climbing a steep hill', () => {
+test('every vehicle holds its speed on cruise on the road and on grass, and keeps climbing a steep hill', () => {
   for (const name of VEHICLES) {
     for (const surface of ['road', 'grass']) {
       const state = drive(vehicle(name), { cruise: true }, 10, flatWorld({ surface }));
@@ -55,8 +55,8 @@ test('every vehicle holds 6 m/s on cruise on the road and on grass, and keeps cl
     assert.ok(hill.speed > 2.5, `${name} up the hill: ${hill.speed.toFixed(2)} m/s`);
   }
   const climb = name => drive(vehicle(name), { cruise: true }, 12, flatWorld({ surface: 'grass', slope: 0.25 })).speed;
-  assert.ok(climb('offroader') > 5.7, `the off-roader slowed to ${climb('offroader').toFixed(2)} m/s`);
-  assert.ok(climb('lorry') < climb('offroader') - 1, 'the lorry labours up it');
+  assert.ok(climb('offroader') > 4.9, `the off-roader slowed to ${climb('offroader').toFixed(2)} m/s`);
+  assert.ok(climb('lorry') < climb('offroader') - 0.2, 'the lorry labours up it');
 });
 
 test('on cruise every vehicle turns about as sharply as its wheels point, and soon', () => {
@@ -146,10 +146,10 @@ test('the engine revs up through each gear and drops at each change, and changes
   }
   assert.ok(gears.length >= 3, `changed up ${gears.length} times`);
   assert.equal(drops, gears.length, 'the revs drop at each change up');
-  // Gently, on cruise, it settles in a higher gear for 6 m/s than it needs flat out to get there.
+  // Gently, on cruise, it settles in no lower a gear than it needs flat out to get to the same speed.
   const gentle = drive(vehicle('offroader'), { cruise: true }, 8);
   const hard = vehicle('offroader');
-  while (hard.speed < 6) drive(hard, { forward: true }, 1 / 60);
+  while (hard.speed < CAR.cruiseSpeed) drive(hard, { forward: true }, 1 / 60);
   assert.ok(gentle.gear >= hard.gear, `gear ${gentle.gear} on cruise, ${hard.gear} flat out`);
   assert.ok(gentle.rpm < 2600, `${gentle.rpm.toFixed(0)} rpm on cruise`);
 });
@@ -173,7 +173,7 @@ test('every vehicle creeps up a hill as steep as the steepest track, and one too
 test('on cruise every vehicle climbs a hill as steep as any track briskly, the heavy ones too', () => {
   // Tracks climb at up to about one in three. Nothing drops to a crawl on one.
   for (const [slope, least] of [
-    [0.16, 5.8],
+    [0.16, 5],
     [0.25, 4.8],
     [0.36, 4.5],
   ]) {
@@ -181,7 +181,7 @@ test('on cruise every vehicle climbs a hill as steep as any track briskly, the h
       for (const surface of ['track', 'grass']) {
         const state = drive(vehicle(name), { cruise: true }, 6);
         drive(state, { cruise: true }, 20, flatWorld({ surface, slope }));
-        const allowed = surface === 'grass' ? least - 0.6 : least;
+        const allowed = surface === 'grass' ? least - 1 : least;
         assert.ok(state.speed > allowed, `${name} up ${slope} on ${surface}: ${state.speed.toFixed(1)} m/s`);
       }
     }

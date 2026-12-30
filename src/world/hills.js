@@ -29,8 +29,9 @@ const STEP_UP = 0.5;
  */
 const KEPT = 3;
 /**
- * The most a frame spends on this, in milliseconds. What isn't worked out in time is taken to be seen:
- * more is drawn for a moment, and nothing that could be seen is left out.
+ * The most a frame spends on working out ahead, in milliseconds. What it doesn't come to is worked out when it is
+ * asked about: were it taken to be seen instead, a whole town behind a hill could be sent to the graphics
+ * card for nothing, which takes far longer.
  */
 const SHARE = 2;
 /** How many squares are worked out between one look at the clock and the next. */
@@ -115,8 +116,6 @@ function outlook({ x0, z0, columns, rows, low }) {
   /** Which answers were the ones given, counting from the first, when each square was last asked about. */
   const wanted = new Int32Array(columns * rows);
   let turn = KEPT + 1;
-  /** How much of its share this frame has left. */
-  let left = Infinity;
   /** How far the camera had gone from the place of the answers given when the next were begun: 1 is as far as makes them due. */
   let begun = 0;
   /** Where the camera was last, and whether that is above the ground. */
@@ -171,14 +170,13 @@ function outlook({ x0, z0, columns, rows, low }) {
   function goOn(count, due) {
     const { x, y, z, below, worked, round } = next;
     const until = Math.min(asking, count);
-    while (done < until && left > 0) {
-      const from = performance.now();
+    const from = performance.now();
+    while (done < until && performance.now() - from < SHARE) {
       for (const end = Math.min(until, done + AT_A_TIME); done < end; done++) {
         const k = asked[done];
         below[k] = workOut(k, x, z, y + RISE);
         worked[k] = round;
       }
-      left -= performance.now() - from;
     }
     if (done < asking && !due) return;
     [given, next] = [next, given];
@@ -191,15 +189,9 @@ function outlook({ x0, z0, columns, rows, low }) {
   return {
     /** Whether the camera was above the ground when it was last told of: under it, in a tunnel, the ground above hides nothing. */
     above: () => above,
-    /** Called with where the camera is, every frame and before anything is asked: the same place again changes none of the answers. */
+    /** Called with where the camera is, every frame and before anything is asked: the same place again changes nothing. */
     lookOver({ x, y, z }) {
-      if (x === eye.x && y === eye.y && z === eye.z) {
-        // It stands still, or is told of twice in a frame: what there was no time for gets a little more.
-        left = Math.max(left, SHARE / 4);
-        return;
-      }
-      // Put somewhere else altogether, everything there is worked out at once, as it is asked about.
-      left = gone({ x, y, z }) < 2 ? SHARE : Infinity;
+      if (x === eye.x && y === eye.y && z === eye.z) return;
       Object.assign(eye, { x, y, z });
       above = y > terrainHeight(x, z);
       let far = gone(given);
@@ -226,11 +218,8 @@ function outlook({ x0, z0, columns, rows, low }) {
         wanted[k] = turn;
       }
       if (worked[k] !== round) {
-        if (left <= 0) return -Infinity;
-        const from = left < Infinity ? performance.now() : 0;
         below[k] = workOut(k, given.x, given.z, given.y + RISE);
         worked[k] = round;
-        if (left < Infinity) left -= performance.now() - from;
       }
       return below[k];
     },

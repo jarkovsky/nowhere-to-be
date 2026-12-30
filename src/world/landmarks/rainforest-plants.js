@@ -551,7 +551,7 @@ export function farCanopy(kind) {
   const random = createRandom(seed);
   const growth = new Growth();
   // In the shade of the wood behind it, and green with what climbs it: a bare pale pole would show from far off.
-  const stem = times(mix(bark, BARK.moss, 0.45), 0.5);
+  const stem = times(mix(bark, BARK.moss, 0.35), 0.68);
   growth.stem(
     [
       { x: 0, y: -0.3, z: 0, r: thick * 1.5, color: times(stem, 0.8) },

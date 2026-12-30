@@ -78,6 +78,7 @@ export function separateMeshKinds(root) {
         const copy = material.clone();
         // Not copied by clone(), and the defines tell the copies' shaders apart.
         copy.onBeforeCompile = material.onBeforeCompile;
+        if (material.defines) copy.defines = { ...material.defines };
         copies.set(key, copy);
         originals.set(copy, material);
       }

@@ -52,7 +52,7 @@ import { createPlanes } from './vehicles/plane.js';
 import { arrivalAt, nearestWay } from './world/arrival.js';
 import { createAtmosphere } from './world/atmosphere.js';
 import { letGoOfShades, lettingGoOfShades, separateMeshKinds } from './world/build.js';
-import { createDrivingWorld, surfaceUnder } from './world/drivable.js';
+import { createDrivingWorld, gradeAhead, surfaceUnder } from './world/drivable.js';
 import { buildLandmarksInSlices, insideTunnel, tunnelLight } from './world/landmarks/index.js';
 import { OUTLINE, createFerry } from './world/ferry.js';
 import { createPumps } from './world/pumps.js';
@@ -1260,11 +1260,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   }
 
   /** How steeply the ground climbs over the next stretch the car is heading for (negative downhill). */
-  function gradeAhead() {
-    const reach = 12 * (car.spec.camera ?? 1);
-    const ahead = surfaceHeight(state.x - Math.sin(state.heading) * reach, state.z - Math.cos(state.heading) * reach);
-    return clamp((ahead - surfaceHeight(state.x, state.z)) / reach, -0.8, 0.9);
-  }
+  const climbAhead = () => gradeAhead(state.x, state.z, state.y, state.heading, 12 * (car.spec.camera ?? 1));
 
   const carView = () => {
     const at = shown();
@@ -1276,7 +1272,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       heading: at.heading,
       speed: state.speed,
       // Aboard a ferry the deck is level, whatever lies beyond its ends.
-      grade: ferry.aboard() || ferry.holding() ? 0 : gradeAhead(),
+      grade: ferry.aboard() || ferry.holding() ? 0 : climbAhead(),
       // A car on tow behind it is given room in the frame, and a bus or a lorry on the lift more.
       scale:
         (car.spec.camera ?? 1) * (towJobs.lifted()?.heavy ? 1.45 : stranded.towing() || towJobs.lifted() ? 1.3 : 1),
@@ -1892,6 +1888,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   // Hooks for the browser tests, the screenshot script and the measuring scripts.
   if (HOOKS) {
+    // A script at the wheel (see `drive` below) says what the controls do instead of the keys and the screen.
+    const byHand = controls.read;
+    let atTheWheel = null;
+    controls.read = () => (atTheWheel ? { ...byHand(), ...atTheWheel() } : byHand());
     window.__game = {
       getState: () => ({
         mode,
@@ -1978,6 +1978,18 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         chase.snap(carView(), cameraOptions());
         return warmed();
       },
+      /**
+       * Moves the car along to (x, z) as if it had driven there, `speed` metres a second, with the camera behind it: nothing is
+       * built sooner for it, as it is when the car is taken somewhere.
+       */
+      moveTo(x, z, heading, speed = 0) {
+        placeRide(ride, { x, z, heading });
+        Object.assign(state, { speed, vx: -Math.sin(heading) * speed, vz: -Math.cos(heading) * speed });
+        updateCarModel(0);
+        chase.snap(carView(), cameraOptions());
+      },
+      /** Gives the wheel to a script: `hand()` is asked for the driver's input (see driving.js) every frame; null gives it back. */
+      drive: hand => (atTheWheel = hand),
       /** Takes the car to the place on the map called `id`, as a tap on its picture does. */
       travel(id) {
         const place = MAP_PLACES.find(entry => entry.id === id);
@@ -2040,7 +2052,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         this.teleport(DEPOT.x + lx * cos + lz * sin, DEPOT.z - lx * sin + lz * cos, DEPOT.rotation);
       },
       /** For measuring what is drawn. */
-      debug: { scene, camera, renderer, sun, landmarks, state, later, farLands },
+      debug: { scene, camera, renderer, sun, landmarks, state, later, farLands, moving, car },
       /** The world's plan (world/layout.js), for a script to find its way by where modules can't be asked for. */
       layout: LAYOUT,
       trailers,
