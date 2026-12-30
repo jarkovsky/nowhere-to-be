@@ -101,3 +101,29 @@ test('what is worked out while the camera goes on is as right as what is worked 
     assert.ok(hidden > 200, `${hidden} of 2000 hidden`);
   }
 });
+
+test('what there is no time for is taken to be seen, and is worked out once the camera stands still', t => {
+  // Every look at the clock finds the whole of a frame's share gone.
+  let clock = 0;
+  t.mock.method(performance, 'now', () => (clock += 5));
+  const random = createRandom(3);
+  const squares = Array.from({ length: 400 }, () => [(random() - 0.5) * 2400, (random() - 0.5) * 2400]);
+  const eyeAt = x => ({ x, z: 100, y: terrainHeight(x, 100) + 4 });
+  const hidden = () => squares.filter(([x, z]) => hiddenBelow(x, z) > -Infinity).length;
+  lookOverHills(eyeAt(0));
+  const all = hidden();
+  let least = all;
+  for (let x = 0.4; x <= 60; x += 0.4) {
+    const eye = eyeAt(x);
+    lookOverHills(eye);
+    least = Math.min(least, hidden());
+    const [px, pz] = squares[Math.floor(random() * squares.length)];
+    assert.ok(hiddenBelow(px, pz) <= mustReach(eye, px, pz) + 0.01, `${px}, ${pz} from ${x}`);
+  }
+  assert.ok(least < all * 0.5, `${least} of ${all} hidden at the least`);
+  for (let frame = 0; frame < 400; frame++) {
+    lookOverHills(eyeAt(60));
+    hidden();
+  }
+  assert.ok(hidden() > all * 0.8, `${hidden()} of ${all} hidden in the end`);
+});

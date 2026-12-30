@@ -23,6 +23,18 @@ const RISE = 4;
  */
 const STEP = 4;
 const STEP_UP = 0.5;
+/**
+ * Whoever asks doesn't ask every frame: the ground does every eighth. A square is worked out ahead for this many
+ * places more once it was last asked about, so that it is there when it is asked about again.
+ */
+const KEPT = 3;
+/**
+ * The most a frame spends on this, in milliseconds. What isn't worked out in time is taken to be seen:
+ * more is drawn for a moment, and nothing that could be seen is left out.
+ */
+const SHARE = 2;
+/** How many squares are worked out between one look at the clock and the next. */
+const AT_A_TIME = 24;
 /** A spot stands for its whole square: the furthest its corners lie from its middle. */
 const CORNER = CELL * 0.71;
 
@@ -97,12 +109,14 @@ function outlook({ x0, z0, columns, rows, low }) {
   /** The answers given now, and those being worked out for a place further on, if `coming`. */
   let [given, next] = [answers(), answers()];
   let coming = false;
-  /** The squares asked about since the answers given now were first given, in turn, and how many of them `next` has. */
+  /** The squares asked about lately, and how many of them `next` has. */
   const asked = new Int32Array(columns * rows);
   let [asking, done] = [0, 0];
   /** Which answers were the ones given, counting from the first, when each square was last asked about. */
   const wanted = new Int32Array(columns * rows);
-  let turn = 1;
+  let turn = KEPT + 1;
+  /** How much of its share this frame has left. */
+  let left = Infinity;
   /** How far the camera had gone from the place of the answers given when the next were begun: 1 is as far as makes them due. */
   let begun = 0;
   /** Where the camera was last, and whether that is above the ground. */
@@ -142,44 +156,59 @@ function outlook({ x0, z0, columns, rows, low }) {
     answers.round++;
   }
 
-  /** The answers now given are others: nothing has been asked of them yet. */
+  /** The answers now given are others: what nobody has asked about for a while is no longer worked out for the next. */
   function turnOver() {
     turn++;
-    [asking, done, coming] = [0, 0, false];
+    let kept = 0;
+    for (let i = 0; i < asking; i++) if (turn - wanted[asked[i]] <= KEPT) asked[kept++] = asked[i];
+    [asking, done, coming] = [kept, 0, false];
   }
 
-  /** Works out the next answers for the first `count` of the squares asked about; once they are all there, they are the ones given. */
-  function goOn(count) {
+  /**
+   * Works out the next answers for the first `count` of the squares asked about, as far as the frame's share goes.
+   * Once they are all there, or if they are `due`, they are the ones given.
+   */
+  function goOn(count, due) {
     const { x, y, z, below, worked, round } = next;
-    for (; done < Math.min(asking, count); done++) {
-      const k = asked[done];
-      below[k] = workOut(k, x, z, y + RISE);
-      worked[k] = round;
+    const until = Math.min(asking, count);
+    while (done < until && left > 0) {
+      const from = performance.now();
+      for (const end = Math.min(until, done + AT_A_TIME); done < end; done++) {
+        const k = asked[done];
+        below[k] = workOut(k, x, z, y + RISE);
+        worked[k] = round;
+      }
+      left -= performance.now() - from;
     }
-    if (done < asking) return;
+    if (done < asking && !due) return;
     [given, next] = [next, given];
     turnOver();
   }
 
   /** How far the camera is from the place of `answers`: they are due to be worked out afresh at 1, and may be given up to 2. */
-  const gone = answers =>
-    Math.max(Math.hypot(eye.x - answers.x, eye.z - answers.z) / STEP, Math.abs(eye.y - answers.y) / STEP_UP);
+  const gone = ({ x, y, z }) => Math.max(Math.hypot(eye.x - x, eye.z - z) / STEP, Math.abs(eye.y - y) / STEP_UP);
 
   return {
     /** Whether the camera was above the ground when it was last told of: under it, in a tunnel, the ground above hides nothing. */
     above: () => above,
-    /** Called with where the camera is, every frame and before anything is asked: the same place again changes nothing. */
+    /** Called with where the camera is, every frame and before anything is asked: the same place again changes none of the answers. */
     lookOver({ x, y, z }) {
-      if (x === eye.x && y === eye.y && z === eye.z) return;
+      if (x === eye.x && y === eye.y && z === eye.z) {
+        // It stands still, or is told of twice in a frame: what there was no time for gets a little more.
+        left = Math.max(left, SHARE / 4);
+        return;
+      }
+      // Put somewhere else altogether, everything there is worked out at once, as it is asked about.
+      left = gone({ x, y, z }) < 2 ? SHARE : Infinity;
       Object.assign(eye, { x, y, z });
       above = y > terrainHeight(x, z);
       let far = gone(given);
       if (coming && gone(next) < 2) {
-        goOn(far >= 2 ? Infinity : Math.ceil((asking * (far - begun)) / (2 - begun)));
+        goOn(far >= 2 ? Infinity : Math.ceil((asking * (far - begun)) / (2 - begun)), far >= 2);
         far = gone(given);
       }
       if (far >= 2 || Number.isNaN(far)) {
-        // Somewhere else altogether: each square is worked out as it is asked about.
+        // Too far for the last answers: each square is worked out as it is asked about.
         begin(given);
         turnOver();
       } else if (far >= 1 && !coming) {
@@ -193,12 +222,15 @@ function outlook({ x0, z0, columns, rows, low }) {
       const k = Math.min(rows - 1, Math.floor((z - z0) / CELL)) * columns + column;
       const { below, worked, round } = given;
       if (wanted[k] !== turn) {
+        if (turn - wanted[k] > KEPT) asked[asking++] = k;
         wanted[k] = turn;
-        asked[asking++] = k;
-        if (worked[k] !== round) {
-          below[k] = workOut(k, given.x, given.z, given.y + RISE);
-          worked[k] = round;
-        }
+      }
+      if (worked[k] !== round) {
+        if (left <= 0) return -Infinity;
+        const from = left < Infinity ? performance.now() : 0;
+        below[k] = workOut(k, given.x, given.z, given.y + RISE);
+        worked[k] = round;
+        if (left < Infinity) left -= performance.now() - from;
       }
       return below[k];
     },
