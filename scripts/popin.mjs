@@ -36,7 +36,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { chosenRoutes, drivingSource, flag, openBrowser, option, serveGame } from './drive.mjs';
+import { PACES, chosenRoutes, drivingSource, flag, openBrowser, option, serveGame } from './drive.mjs';
 
 const USUAL = ['first', 'valley', 'forest', 'gorge', 'newtown', 'rainforest'];
 const chosen = chosenRoutes(USUAL);
@@ -50,6 +50,7 @@ const settings = {
   hour: Number(option('hour', 0.45)),
   keep: Number(option('keep', 4)),
   pace: option('pace', 'pedal'),
+  most: PACES[option('pace', 'pedal')],
 };
 const out = option('out', 'visuals/popin');
 /** The game's own shape on a laptop's screen, a dot for a dot. */
@@ -492,10 +493,10 @@ async function filmed(browser, url, name, file) {
   const { context, page } = await openAt(browser, url, name);
   const folder = mkdtempSync(path.join(tmpdir(), 'film-'));
   try {
-    await page.evaluate(({ pace }) => {
+    await page.evaluate(({ most }) => {
       const g = window.__game;
       const { state, moving, renderer, scene } = g.debug;
-      const driver = window.__routes.createDriver(window.__popin.line, { most: pace === 'cruise' ? 12 : 60 });
+      const driver = window.__routes.createDriver(window.__popin.line, { most });
       g.drive(() => driver.drive(state, 1 / 60, moving));
       const render = renderer.render;
       const film = (window.__film = { driver, want: false, picture: null });

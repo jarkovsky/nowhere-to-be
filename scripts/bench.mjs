@@ -6,7 +6,7 @@
 //   npm run bench                         the usual routes, on a laptop's screen
 //   npm run bench -- --routes=first,forest    or --routes=all
 //   npm run bench -- --runs=3             each route three times, in turn, and the middle of the three
-//   npm run bench -- --pace=cruise        on cruise control at its fastest (12 m/s) rather than the pedal
+//   npm run bench -- --pace=cruise        on cruise control at its fastest rather than the pedal
 //   npm run bench -- --vehicle=mercedes   in another car from the garage (the off-roader)
 //   npm run bench -- --screen=desk        laptop (1728x1117), desk (2560x1440), ipad (1180x820), phone (390x844, processor slowed 4 times)
 //   npm run bench -- --seconds=30         how long each route is driven at most (45); a route may end sooner
@@ -29,7 +29,7 @@
 // view drew, and "heap" how much more memory was in use at the end than at the start, in MB.
 import { writeFileSync, readFileSync } from 'node:fs';
 import os from 'node:os';
-import { SCREENS, chosenRoutes, drivingSource, flag, openBrowser, option, serveGame } from './drive.mjs';
+import { PACES, SCREENS, chosenRoutes, drivingSource, flag, openBrowser, option, serveGame } from './drive.mjs';
 
 /** Those driven when none are named: the start, open country, the thickest woods, a town and a far land coming up. */
 const USUAL = ['first', 'valley', 'forest', 'gorge', 'newtown', 'rainforest'];
@@ -44,8 +44,10 @@ const vehicle = option('vehicle', 'offroader');
 const uncapped = flag('uncapped');
 const profiling = flag('profile') || Boolean(option('profiles'));
 const uploads = flag('uploads');
-if (!(screen in SCREENS) || !['pedal', 'cruise'].includes(pace)) {
-  console.error(`--screen is one of ${Object.keys(SCREENS).join(', ')}, and --pace is pedal or cruise.`);
+if (!(screen in SCREENS) || !(pace in PACES)) {
+  console.error(
+    `--screen is one of ${Object.keys(SCREENS).join(', ')}, and --pace is ${Object.keys(PACES).join(' or ')}.`,
+  );
   process.exit(1);
 }
 
@@ -349,7 +351,7 @@ async function driven(browser, url, name) {
     await page.evaluate(watchRenderer, uploads);
     let heap = await heapOf(cdp);
     await page.getByRole('button', { name: 'Play' }).click();
-    await page.evaluate(setOff, { name, most: pace === 'cruise' ? 12 : 60, vehicle });
+    await page.evaluate(setOff, { name, most: PACES[pace], vehicle });
     // Somewhere else, the car is put there as the map puts it, and the view is given a moment to fill in.
     if (name !== 'first') {
       await page.waitForTimeout(2500);

@@ -132,9 +132,8 @@ export function lineOf(legs) {
  * wheel and the pedals now, as the game's input: `car` is the driving's state, and `others` what else
  * moves on the road ({ x, z }, or { ax, az, bx, bz }), which they keep behind. They slow in good time
  * for each bend, look further ahead the faster they go, and steer as far as the bend asks for. `most`
- * is the fastest they go, in m/s: 12 is cruise control at its fastest, anything over what the car
- * can do is the pedal held down. `at` is how far along the line they have got, in metres, and `done`
- * whether they are at its end.
+ * is the fastest they go, in m/s: anything over what the car can do is the pedal held down. `at` is
+ * how far along the line they have got, in metres, and `done` whether they are at its end.
  */
 export function createDriver(line, { most = 60 } = {}) {
   /** How hard they corner and brake, in m/s², how far from the end they stop and how far behind another they keep, in metres. */
