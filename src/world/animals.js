@@ -227,6 +227,7 @@ function cornersOf(upper, lower, apart, target = {}) {
   return target;
 }
 
+/** The kits animalKit has made, by name, for as long as something is drawn with them: an animal of a far land goes with the land. */
 const kits = new Map();
 
 /**
@@ -248,7 +249,8 @@ const kits = new Map();
  */
 export function animalKit(name, { without = [], spare = [] } = {}) {
   const key = `${name}|${without.join()}|${spare.join()}`;
-  if (kits.has(key)) return kits.get(key);
+  const made = kits.get(key)?.deref();
+  if (made) return made;
   const source = model(name);
   let kit = null;
   if (source) {
@@ -349,7 +351,7 @@ export function animalKit(name, { without = [], spare = [] } = {}) {
     kit.graze = grazeOf(kit);
     kit.span = spanOf(kit);
   }
-  kits.set(key, kit);
+  if (kit) kits.set(key, new WeakRef(kit));
   return kit;
 }
 
@@ -956,6 +958,7 @@ export function createFlock(scene, kit, count, { seed = 1, shadows = true } = {}
   const near = drawn(wholeOf(kit), jointed(coatMaterial, joints));
   near.mesh.customDepthMaterial = jointed(jointedDepth, joints);
   near.mesh.userData.joints = joints;
+  near.mesh.userData.textures = [joints];
   const far = kit.far ? drawn(kit.far, coatMaterial) : null;
   far?.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const layers = far ? [near, far] : [near];

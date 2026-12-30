@@ -60,8 +60,8 @@ test('faces buried inside other parts are left out, and nothing that can be seen
 
 test('the shadow shaders are the ones that compare depths', () => {
   const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
-  assert.match(chunk, /uniform sampler2DShadow directionalShadowMap/);
-  assert.match(chunk, /float getShadow\( sampler2DShadow shadowMap/);
+  assert.match(chunk, /uniform sampler2DArrayShadow directionalShadowMap/);
+  assert.match(chunk, /float getShadow\( sampler2DArrayShadow shadowMap/);
   // How many readings an edge takes is only what it is because Three.js calls it by this name.
   assert.match(THREE.ShaderChunk.lights_fragment_begin, /getShadow\( directionalShadowMap\[ i \]/);
 });

@@ -7,7 +7,8 @@ import { buildCaribou } from '../src/world/landmarks/northwoods-animals.js';
 import { HEARTH, buildBus } from '../src/world/landmarks/northwoods-bus.js';
 import { runToEnd } from '../src/core/slices.js';
 import { boulderLift, isDriveable, terrainHeight, waterDepth } from '../src/world/terrain.js';
-import { buildLand, checkGround, everyVehicleDrives, stretch } from './farland.js';
+import { createShadowMaps } from '../src/world/shadows.js';
+import { buildLand, checkGround, everyVehicleDrives, stretch, trianglesOf } from './farland.js';
 
 const built = buildLand(NORTHWOODS);
 const way = id => NORTHWOODS.ways.find(one => one.id === `northwoods-${id}`);
@@ -136,11 +137,8 @@ test('the northwoods costs little to draw', () => {
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(NORTHWOODS_LIE.ridge.x, 110, -2700);
   camera.updateMatrixWorld();
-  built.lands.update(1 / 60, camera, new THREE.DirectionalLight());
-  let triangles = 0;
-  built.scene.traverse(object => {
-    if (object.isMesh) triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
-  });
+  built.lands.update(1 / 60, camera, createShadowMaps(new THREE.DirectionalLight()).maps);
+  const triangles = trianglesOf(built.scene);
   assert.ok(triangles > 100_000, 'all of it is there');
   assert.ok(triangles < 400_000, `${triangles} triangles before anything is drawn many times over`);
 });

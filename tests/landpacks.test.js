@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import './dom.js';
@@ -55,8 +57,9 @@ const { model } = await import('../src/world/models.js');
 const { FAR_LANDS, farFrom } = await import('../src/world/farlands.js');
 const { farField } = await import('../src/world/farfields.js');
 const { terrainHeight } = await import('../src/world/terrain.js');
-const { FETCHED, LEFT, COMING, createFarLands } = await import('../src/world/farbuild.js');
+const { FETCHED, GONE, COMING, createFarLands } = await import('../src/world/farbuild.js');
 const { createLandPacks } = await import('../src/world/landpacks.js');
+const { createShadowMaps } = await import('../src/world/shadows.js');
 const { buildScenery } = await import('../src/world/scenery.js');
 const { buildLandmarks } = await import('../src/world/landmarks/index.js');
 const { FOOT, OUTER, RING, createTraffic } = await import('../src/vehicles/traffic.js');
@@ -183,10 +186,35 @@ for (const land of FAR_LANDS) {
       camera.position.set(x, 60, z);
       camera.updateMatrixWorld();
       lands.near(x, z);
-      lands.update(1 / 60, camera, new THREE.DirectionalLight());
+      lands.update(1 / 60, camera, maps);
     };
-    at(LEFT + 20);
-    at(LEFT + 20);
+    // Its pack goes with it, but only once the last of it is off the graphics card.
+    at(GONE + 20);
+    assert.equal(lands.getState()[land.id], 'asleep');
+    assert.ok(lands.leaving() > 0);
+    const times = fetched.filter(one => one === file).length;
+    for (let k = 0; k < 3; k++) at(GONE + 20);
+    assert.ok(lands.leaving() > 0 && field.made && model(name), 'the pack is kept while the land is still coming off');
+    // Asked for again meanwhile, it is built at once from the same pack, which stays when the last of the old land is off.
+    assert.equal(lands.fetch(...towards(100)), null);
+    at(100);
+    assert.equal(lands.getState()[land.id], 'awake');
+    while (lands.leaving()) at(100);
+    assert.ok(field.made && model(name));
+    // And if it is begun, or only near enough to be wanted, by the time that is.
+    at(GONE + 20);
+    at(COMING - 20);
+    lands.step(...towards(COMING - 20), 0);
+    while (lands.leaving()) at(COMING - 20);
+    assert.equal(lands.getState()[land.id], 'coming');
+    assert.ok(field.made && model(name));
+    at(GONE + 20);
+    while (lands.leaving()) at(FETCHED - 20);
+    assert.ok(field.made && model(name));
+    assert.equal(fetched.filter(one => one === file).length, times, 'and is not fetched again');
+    at(100);
+    at(GONE + 20);
+    while (lands.leaving()) at(GONE + 20);
     assert.equal(lands.getState()[land.id], 'asleep');
     assert.equal(field.made, null, 'its ground is let go of');
     assert.equal(model(name), null, 'and its models');
@@ -199,6 +227,14 @@ for (const land of FAR_LANDS) {
     assert.ok(farFrom(land, ...towards(100)) < COMING);
   });
 }
+
+const { maps } = createShadowMaps(new THREE.DirectionalLight());
+const cameraAt = (x, z) => {
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(x, 60, z);
+  camera.updateMatrixWorld();
+  return camera;
+};
 
 /** Drives the camera round `road` this many times, and gives back which packs were sent for, and what is still in hand. */
 async function lapsOf(road, laps) {
@@ -242,7 +278,10 @@ test('a car that turns back before a land is built, or half way through it, leav
     assert.ok(field.made && model(name));
   };
   const gone = () => {
-    lands.near(...towards(LEFT + 20));
+    lands.near(...towards(GONE + 20));
+    // One that was begun is let go of first.
+    lands.update(1 / 60, cameraAt(...towards(GONE + 20)), maps);
+    while (lands.leaving()) lands.update(1 / 60, cameraAt(...towards(GONE + 20)), maps);
     assert.equal(field.made, null, 'its ground is let go of');
     assert.equal(model(name), null, 'and its models');
     assert.match(wrong.splice(0).join(), new RegExp(`${name} was asked for before`));
@@ -260,6 +299,46 @@ test('a car that turns back before a land is built, or half way through it, leav
   assert.equal(fetched.filter(one => one === file).length, before + 3);
   lands.near(...towards(100));
   assert.equal(lands.getState()[land.id], 'awake');
+  assert.deepEqual(wrong, []);
+});
+
+test('nothing of a pack stays in memory once its land is left', async t => {
+  setFlagsFromString('--expose-gc');
+  const collect = runInNewContext('gc');
+  /** The numbers held once all that nothing holds on to is gone, in MB. */
+  const held = async () => {
+    for (let k = 0; k < 4; k++) {
+      collect();
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    return process.memoryUsage().arrayBuffers / 1e6;
+  };
+  const lands = createFarLands(new THREE.Scene());
+  const look = (x, z) => {
+    lands.near(x, z);
+    do lands.update(1 / 60, cameraAt(x, z), maps);
+    while (lands.leaving());
+  };
+  const visit = async land => {
+    const before = await held();
+    assert.equal(await lands.fetch(land.x, land.z), true);
+    const pack = await held();
+    look(land.x, land.z);
+    assert.equal(lands.getState()[land.id], 'awake');
+    const there = await held();
+    look(0, 0);
+    return [pack - before, there - before, (await held()) - before];
+  };
+  look(0, 0);
+  for (const land of FAR_LANDS) {
+    // The first time some shapes are made that others share.
+    await visit(land);
+    const [pack, there, after] = await visit(land);
+    t.diagnostic(`the ${land.id}: ${[pack, there, after].map(size => size.toFixed(2)).join(', ')} MB more`);
+    assert.ok(pack > 0.3, 'its pack is in hand');
+    assert.ok(Math.abs(after) < 0.1, `${after.toFixed(2)} MB of the ${land.id} stay`);
+  }
+  // Only that its models are asked for after they are gone is to be said on the console, and nobody does.
   assert.deepEqual(wrong, []);
 });
 

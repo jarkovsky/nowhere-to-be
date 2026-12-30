@@ -7,6 +7,7 @@ import { MAP_PLACES } from '../src/ui/mapart.js';
 import { arrivalAt } from '../src/world/arrival.js';
 import { surfaceUnder } from '../src/world/drivable.js';
 import { GONE, THERE, createFarLands } from '../src/world/farbuild.js';
+import { createShadowMaps } from '../src/world/shadows.js';
 import { farField } from '../src/world/farfields.js';
 import { FAR_LANDS, farFrom, farLandAt } from '../src/world/farlands.js';
 import { packField, unpackField } from '../src/world/heightfield.js';
@@ -177,14 +178,17 @@ test('a tap on each far land on the map puts the car on its road, just inside it
 test('a far land is built as the camera comes, let go of when it has gone, and there again when it is back', () => {
   const page = new THREE.Scene();
   let solid = 0;
-  const lands = createFarLands(page, { built: (_root, added) => (solid += added.length) });
+  const lands = createFarLands(page, {
+    built: (_root, added) => (solid += added.length),
+    left: (_root, added) => (solid -= added.length),
+  });
   const camera = new THREE.PerspectiveCamera();
-  const sun = new THREE.DirectionalLight();
+  const { maps } = createShadowMaps(new THREE.DirectionalLight());
   const look = (x, z) => {
     camera.position.set(x, 60, z);
     camera.updateMatrixWorld();
     lands.near(x, z);
-    lands.update(1 / 60, camera, sun);
+    lands.update(1 / 60, camera, maps);
     return lands.getState();
   };
   assert.deepEqual(Object.values(look(0, 0)), ['asleep', 'asleep', 'asleep']);
@@ -205,27 +209,55 @@ test('a far land is built as the camera comes, let go of when it has gone, and t
       drawn++;
       object.geometry.addEventListener('dispose', () => disposed++);
     });
-    const { x, z } = land.road.at(0);
-    look(x - (mouth.x - x) * 3, z - (mouth.z - z) * 3);
+    look(0, 0);
+    // Off the graphics card a little every frame.
+    while (lands.leaving()) look(0, 0);
     assert.ok(farFrom(land, camera.position.x, camera.position.z) > GONE);
     assert.equal(lands.getState()[land.id], 'asleep');
     assert.ok(drawn > 5 && disposed >= drawn, `${disposed} of ${drawn} let go of`);
+    assert.equal(group.children.length, 0);
+    assert.equal(solid, 0, 'nothing solid is left of it');
     assert.equal(look(land.x, land.z)[land.id], 'awake');
     assert.ok(page.children.includes(group));
-    assert.equal(solid, count, 'what is solid is only added once');
+    assert.equal(solid, count, 'and all of it is there again');
     look(0, 0);
   }
+});
+
+test('a far land that breaks while it is built is built again, and is not waited for for ever', () => {
+  const [land] = FAR_LANDS;
+  const { x, z } = land.road.at(land.border);
+  const lost = [];
+  let breaking = 1;
+  const sender = {
+    *sending() {
+      if (breaking-- > 0) throw new Error('lost');
+    },
+    forget() {},
+    full: () => false,
+  };
+  const lands = createFarLands(new THREE.Scene(), { sender, failed: id => lost.push(id) });
+  lands.near(x, z);
+  assert.deepEqual([lost.length, lands.getState()[land.id]], [1, 'asleep']);
+  lands.near(x, z);
+  assert.equal(lands.getState()[land.id], 'awake');
+  // One that breaks every time is given up, so that nothing else waits for it, until the camera has been away.
+  breaking = Infinity;
+  const other = createFarLands(new THREE.Scene(), { sender, failed: id => lost.push(id) });
+  for (let i = 0; i < 5; i++) other.near(x, z);
+  assert.equal(lost.length, 3);
+  assert.equal(other.room(x, z), Infinity);
 });
 
 test('a far land shows from all along the road to it, and not from the frozen sea, where the mountains hide its gap', () => {
   const page = new THREE.Scene();
   const lands = createFarLands(page);
   const camera = new THREE.PerspectiveCamera();
-  const sun = new THREE.DirectionalLight();
+  const { maps } = createShadowMaps(new THREE.DirectionalLight());
   const shown = (land, { x, z }, up) => {
     camera.position.set(x, drivingHeight(x, z) + up, z);
     camera.updateMatrixWorld();
-    lands.update(1 / 60, camera, sun);
+    lands.update(1 / 60, camera, maps);
     return page.children.some(child => child.name === `far ${land.id}`);
   };
   for (const land of FAR_LANDS) {
