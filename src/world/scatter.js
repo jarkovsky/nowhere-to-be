@@ -76,6 +76,9 @@ const CORNERS = 3000;
 /** The shapes shareCorners has worked out, by the shape each is of: those that keep which way corners face, and those that don't. */
 const sharing = [new WeakMap(), new WeakMap()];
 
+/** True if `material` goes by the slope of each face instead of which way its corners face (see shading.js). */
+const bySlope = material => Boolean(material?.flatShading && 'MANY_CORNERS' in (material.defines ?? {}));
+
 /**
  * `geometry` with the corners its triangles have in common kept once, so the graphics chip works each
  * of them out once for each tree or stone rather than for every triangle that meets there. Which way a
@@ -83,7 +86,7 @@ const sharing = [new WeakMap(), new WeakMap()];
  * Worked out a slice at a time (see core/slices.js).
  */
 function* shareCorners(geometry, material) {
-  const flat = Boolean(material?.flatShading && 'MANY_CORNERS' in (material.defines ?? {}));
+  const flat = bySlope(material);
   const worked = sharing[Number(flat)];
   if (!worked.has(geometry)) worked.set(geometry, yield* withSharedCorners(geometry, flat));
   return worked.get(geometry);
@@ -142,7 +145,7 @@ const changingOnes = new WeakMap();
  * grain and keep the graphics chip from telling what is hidden behind what. Given back as it is if it makes things dwindle already (see foliageMaterial in detail.js) or places its own points.
  */
 function changing(material, from, to, crossing = false) {
-  if (!crossing && (material.defines?.GRASS_RANGE || material.isShaderMaterial)) return material;
+  if (!crossing && ('GRASS_RANGE' in (material.defines ?? {}) || material.isShaderMaterial)) return material;
   if (!changingOnes.has(material)) changingOnes.set(material, new Map());
   const made = changingOnes.get(material);
   const key = `${from}|${to}|${crossing}`;
@@ -189,18 +192,25 @@ const CHANGING_VERTEX = /* glsl */ `
   #endif
 `;
 
-/** The shapes bothShapes has made, by the nearer of the two and then by the further one. Each is forgotten with either of them. */
-const pairs = new WeakMap();
+/** The shapes bothShapes has made, by the nearer of the two and then by the further one: with which way corners face, and without. Each is forgotten with either of them. */
+const pairs = [new WeakMap(), new WeakMap()];
 
-/** Two shapes in one, for what is changing from `geometry` to `next`: each corner knows its `face` (see changing). Made a slice at a time. */
-function* bothShapes(geometry, next) {
-  if (!pairs.has(geometry)) pairs.set(geometry, new WeakMap());
-  const made = pairs.get(geometry);
+/**
+ * Two shapes in one, for what is changing from `geometry` to `next`: each corner knows its `face` (see
+ * changing). `flat` leaves out which way corners face. No corners are shared in it (see shareCorners):
+ * next to none could be, as each leaf has a `face` of its own, and looking for them takes long.
+ * Made a slice at a time.
+ */
+function* bothShapes(geometry, next, flat = false) {
+  const known = pairs[Number(flat)];
+  if (!known.has(geometry)) known.set(geometry, new WeakMap());
+  const made = known.get(geometry);
   if (made.has(next)) return made.get(next);
   const both = [geometry, next].map(shape => (shape.index ? shape.toNonIndexed() : shape));
   const counts = both.map(shape => shape.attributes.position.count);
   const pair = new THREE.BufferGeometry();
   for (const [name, { itemSize }] of Object.entries(both[0].attributes)) {
+    if (flat && name === 'normal') continue;
     const values = new Float32Array((counts[0] + counts[1]) * itemSize);
     for (const [k, { attributes }] of both.entries()) {
       const from = attributes[name];
@@ -218,8 +228,10 @@ function* bothShapes(geometry, next) {
   for (let i = 0; i < counts[0] + counts[1]; i++) {
     if (i % CORNERS === CORNERS - 1) yield 'both shapes';
     const first = i - (i % 3);
-    // The wood of a tree, which takes no tint, thins to nothing along its middle, or bits of it would hang in the air.
-    const wood = tinted && tinted.array[i] === 0;
+    // The wood of a tree thins to nothing along its middle, or bits of it would hang in the air: whatever
+    // takes no tint, but for the leaves that are painted and what hangs loose (see Shape in trees.js).
+    const second = Number(i >= counts[0]);
+    const wood = tinted?.array[i] === 0 && !both[second].userData.loose?.[i - second * counts[0]];
     for (let c = 0; c < 3; c++) {
       faces[i * 4 + c] = wood
         ? c === 1
@@ -228,7 +240,7 @@ function* bothShapes(geometry, next) {
         : (at[first * 3 + c] + at[first * 3 + 3 + c] + at[first * 3 + 6 + c]) / 3;
     }
     // Leaves have their turns in no order, so that a crown changes all over at once.
-    faces[i * 4 + 3] = (wood ? 1 : ((first / 3) * 0.618034) % 0.98) + (i < counts[0] ? 0 : 2);
+    faces[i * 4 + 3] = (wood ? 1 : ((first / 3) * 0.618034) % 0.98) + second * 2;
   }
   pair.setAttribute('face', new THREE.BufferAttribute(faces, 4));
   pair.computeBoundingSphere();
@@ -618,6 +630,8 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
     const near2 = near * near;
     const first = near > 0 ? 1 : 0;
     const range = Math.min(kind.range, SIGHT);
+    // By the circle and not by whole cells, where there is one: past it things have dwindled to nothing.
+    const range2 = range < SIGHT ? range * range : Infinity;
     for (const cell of kind.cells) {
       if (cellDistance(cell, eye.x, eye.z) >= range || cellReach(cell, eye.x, eye.z) < near) continue;
       const { center, radius } = cell.sphere;
@@ -627,7 +641,7 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       for (const i of cell.items) {
         const [x, y, z] = [matrices[i * 16 + 12], matrices[i * 16 + 13], matrices[i * 16 + 14]];
         const away2 = (x - eye.x) ** 2 + (z - eye.z) ** 2;
-        if (near > 0 && away2 <= near2) continue;
+        if ((near > 0 && away2 <= near2) || away2 > range2) continue;
         if (view.on && y + kind.reach < hills.hiddenBelow(x, z)) continue;
         if (!inView(x, y, z, kind.reach, room)) continue;
         let tier = first;
@@ -900,14 +914,15 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       if (far) looks.push({ shapes: [far], until: furthest ? furthestFrom : range });
       if (furthest && far) looks.push({ shapes: [furthest], until: range });
       const end = looks.at(-1)?.until;
-      const dwindling =
-        end < SIGHT ? changing(material, end * DWINDLES[far ? 'far' : 'near'], end - kind.room) : material;
+      // One shader for what will dwindle further off and what never does, whose stretch is out of sight.
+      const whole = changing(material, SIGHT * 2, SIGHT * 3);
+      const dwindling = end < SIGHT ? changing(material, end * DWINDLES[far ? 'far' : 'near'], end - kind.room) : whole;
       function* filled(made, look, until) {
         const fillings = [];
         for (const [index, shape] of made.entries()) {
           const capacity = until < SIGHT ? capacityWithin(kind, until, made.length > 1 ? index : null) : count;
           yield 'scatter';
-          const mesh = emptyMesh(yield* shareCorners(shape, material), look, capacity, colors);
+          const mesh = emptyMesh(shape, look, capacity, colors);
           mesh.receiveShadow = true;
           parent.add(mesh);
           fillings.push({ mesh, count: 0, list: new Int32Array(capacity), places: new Int32Array(capacity) });
@@ -918,13 +933,15 @@ export function createScatter(parent, hills = HILLS, plain = Infinity) {
       }
       for (const [k, { shapes: made, until }] of looks.entries()) {
         const next = looks[k + 1];
-        kind.tiers.push({ fillings: yield* filled(made, next ? material : dwindling, until) });
+        const shared = [];
+        for (const shape of made) shared.push(yield* shareCorners(shape, material));
+        kind.tiers.push({ fillings: yield* filled(shared, next ? whole : dwindling, until) });
         if (!next) continue;
         const to = until - kind.room;
         const over = Math.min(CROSSING.most, Math.max(CROSSING.least, until * CROSSING.share));
         const from = Math.max(0, to - over);
         const both = [];
-        for (const shape of made) both.push(yield* bothShapes(shape, next.shapes[0]));
+        for (const shape of made) both.push(yield* bothShapes(shape, next.shapes[0], bySlope(material)));
         kind.crossings.push({
           from,
           until2: until ** 2,

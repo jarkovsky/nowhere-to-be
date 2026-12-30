@@ -101,7 +101,10 @@ function shaders(from) {
   return [...found];
 }
 
+// Once beforehand, for the few things of its own that the renderer keeps from then on.
 frame(...HOME);
+visit(FAR_LANDS[0]);
+leave();
 for (const land of FAR_LANDS) {
   test(`all of the ${land.id} is taken off the graphics card once it is let go of, a little every frame`, () => {
     // What is there however many lands there are, and what stays from the first: its shadows and shared pictures.

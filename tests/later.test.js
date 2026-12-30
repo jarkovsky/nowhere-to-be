@@ -255,8 +255,14 @@ test('the lands beyond the valley are left for later, and their obstacles join t
   const beach = { beyond: (x, z) => polygonDistance(BEACH.outline, x, z) };
   const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN, mountains, forest, harbour, gorge, newtown, beach];
   const added = [];
-  const later = createLater((root, more) => added.push(...more));
-  const scenery = buildScenery(new THREE.Scene(), later);
+  const scene = new THREE.Scene();
+  const handed = [];
+  const later = createLater((root, more) => {
+    handed.push(root);
+    added.push(...more);
+  });
+  const scenery = buildScenery(scene, later);
+  const parts = scene.getObjectByName('scenery').children.length;
   // The scenery of the lands that can't be made out from the start, and the grass of the seven with grass of their own.
   assert.equal(later.count(), 16, later.order(SPAWN.x, SPAWN.z).join());
   for (const land of LANDS) {
@@ -265,7 +271,16 @@ test('the lands beyond the valley are left for later, and their obstacles join t
     const edge = Math.min(...[SPAWN, CAMP].map(away));
     assert.ok(edge > NEAR + 100, `a land is ${Math.round(edge)} m from the start`);
   }
+  // Half built, a land's scenery is in no picture: its shaders would be compiled while the frame waits.
+  const half = () => scene.getObjectByName('scenery').children.slice(parts);
+  for (let slices = 0; slices < 200 && !handed.length; slices++) {
+    later.step(SPAWN.x, SPAWN.z, 0);
+    if (!handed.length) assert.ok(half().every(root => root.isGroup && !root.visible));
+  }
   later.all(SPAWN.x, SPAWN.z);
+  // What each is made of is handed over whole, so that its shaders are compiled before it is drawn.
+  assert.deepEqual(scene.getObjectByName('scenery').children.slice(parts), handed);
+  assert.ok(handed.every(root => root.children.length > 0));
   // The lands' scenery is placed with random numbers of its own, so it comes out the same wherever it is
   // built; the valley's draws on numbers shared through the module, so a second build of it differs.
   const whole = buildScenery(new THREE.Scene());

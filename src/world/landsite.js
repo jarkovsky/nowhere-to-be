@@ -204,6 +204,8 @@ export function layLand({
     /** Where along the road it crosses the border, and where it comes in through the land's fence. */
     border,
     entry,
+    /** The place it crosses the border at. */
+    mouth: road.at(border),
     /**
      * The road's levels in the land it leaves, given `lie`, how the ground lies at each of its
      * samples: as the ground does for its first `lies` metres, and from there evenly to its first key.

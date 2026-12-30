@@ -209,6 +209,8 @@ test('a far land is built as the camera comes, let go of when it has gone, and t
       object.geometry.addEventListener('dispose', () => disposed++);
     });
     look(0, 0);
+    // Off the graphics card a little every frame.
+    while (lands.leaving()) look(0, 0);
     assert.ok(farFrom(land, camera.position.x, camera.position.z) > GONE);
     assert.equal(lands.getState()[land.id], 'asleep');
     assert.ok(drawn > 5 && disposed >= drawn, `${disposed} of ${drawn} let go of`);

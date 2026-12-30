@@ -248,13 +248,14 @@ function onCard(root) {
  * stands on the ground.
  */
 class FarLand {
-  constructor(land, scene, { built, left }, { sending, forget }, leaving) {
+  constructor(land, scene, { built, left }, { sending, forget, full }, leaving) {
     this.land = land;
     this.scene = scene;
     this.built = built;
     this.left = left;
     this.sending = sending;
     this.forget = forget;
+    this.full = full;
     /** What is still to be taken off the graphics card, a little every frame: every land's. */
     this.leaving = leaving;
     this.group = new THREE.Group();
@@ -359,11 +360,11 @@ class FarLand {
     return { scatter, places, grass, hills };
   }
 
-  /** Builds for about `budget` milliseconds. */
+  /** Builds for about `budget` milliseconds, or until enough has been sent to the graphics card in this frame. */
   step(budget) {
     this.slices ??= this.build();
     const from = performance.now();
-    while (this.slices && !this.slices.next().done && performance.now() - from < budget);
+    while (this.slices && !this.slices.next().done && performance.now() - from < budget && !this.full());
   }
 
   /** Builds whatever of it is still to be built, now. */
@@ -402,7 +403,7 @@ class FarLand {
   /** Whether any of it can be in the picture from `eye`: past the border always, and before it only through its road's gap. */
   shows(eye) {
     if (pastBorder(eye.x, eye.z)) return true;
-    const mouth = this.land.road.at(this.land.border);
+    const { mouth } = this.land;
     const [dx, dz] = [mouth.x - eye.x, mouth.z - eye.z];
     const distance = Math.hypot(dx, dz);
     if (distance < 60) return true;
@@ -414,7 +415,7 @@ class FarLand {
 }
 
 /** Where there is no graphics card, nothing is sent. */
-const NO_SENDER = { *sending() {}, forget() {} };
+const NO_SENDER = { *sending() {}, forget() {}, full: () => false };
 
 /** Takes the things in `gone` out of `list`, a list that others hold on to, and keeps the order of the rest. */
 function takeOut(list, gone) {

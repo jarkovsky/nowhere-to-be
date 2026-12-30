@@ -4345,18 +4345,38 @@ export function* gravelRoadSlices(path) {
 }
 
 /**
- * Freezes in place what has been added to `scene`, frozen already, since `count` of its parts were
- * there, and gives its meshes their materials of their own kind (see separateMeshKinds).
+ * Runs `build()`, which adds to `scene`, frozen already, whole or in slices, what is built once the game is
+ * under way, and gives back a group with all it added in it: frozen in place, its meshes with materials
+ * of their own kind (see separateMeshKinds). What is only half built is in no picture meanwhile, nor is the whole until
+ * its shaders are compiled (see builtLater in game.js).
  */
-function settle(scene, count) {
-  for (const object of scene.children.slice(count)) {
+function* setApart(scene, build) {
+  const group = new THREE.Group();
+  group.matrixAutoUpdate = false;
+  group.visible = false;
+  scene.add(group);
+  const count = scene.children.length;
+  const gather = () => {
+    const added = scene.children.slice(count);
+    if (added.length) group.add(...added);
+  };
+  const made = build();
+  for (const name of inSlices(made) ? made : []) {
+    gather();
+    yield name;
+  }
+  gather();
+  for (const object of [...group.children]) {
     object.traverse(part => {
       part.updateMatrix();
       part.matrixAutoUpdate = false;
     });
     object.updateMatrixWorld(true);
     separateMeshKinds(object);
+    yield 'settling';
   }
+  group.visible = true;
+  return group;
 }
 
 /** True for the obstacles of the valley's scenery that are kept: none where something else takes the ground. */
@@ -4450,12 +4470,9 @@ function* scenerySlices(parent, later = null) {
       near: NEAR,
       // A land's scenery may be built in slices (see core/slices.js), a few at a time once the game is under way.
       *build() {
-        const [count, added] = [scene.children.length, []];
-        const made = build(added);
-        if (inSlices(made)) yield* made;
-        yield name;
-        settle(scene, count);
-        return { obstacles: added.filter(keep) };
+        const added = [];
+        const root = yield* setApart(scene, () => build(added));
+        return { root, obstacles: added.filter(keep) };
       },
     });
   };
@@ -4516,12 +4533,14 @@ function* scenerySlices(parent, later = null) {
         near: NEAR,
         *build() {
           const meadow = yield* grow();
-          const count = scene.children.length;
-          scene.add(meadow.group);
-          yield 'meadow';
-          meadow.eachTile((x, z, half) => growsTall(x, z, half));
-          settle(scene, count);
+          function* laid() {
+            scene.add(meadow.group);
+            yield 'meadow';
+            meadow.eachTile((x, z, half) => growsTall(x, z, half));
+          }
+          const root = yield* setApart(scene, laid);
           meadows.push(meadow);
+          return { root };
         },
       });
       continue;

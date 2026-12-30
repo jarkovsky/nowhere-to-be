@@ -188,7 +188,10 @@ test('a land more costs a drive elsewhere nothing', async t => {
     const more = Array.from({ length: 9 }, (_, k) => ({ ...FAR_LANDS[k % own], id: `more ${k}` }));
     try {
       FAR_LANDS.push(...more);
-      const after = await drive(createFarLands(scene));
+      const lands = createFarLands(scene);
+      // Asked about in every way there is only once their ground is there, as it is in the game.
+      await lands.prepare();
+      const after = await drive(lands);
       const each = (total(after) - total(before)) / more.length;
       assert.ok(each <= EACH, `${each.toFixed(1)} more a frame for each: ${dearer(before, after)}`);
     } finally {

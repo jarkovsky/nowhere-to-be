@@ -127,6 +127,7 @@ test('a land that is left before it is all there is let go of too', async () => 
       yield 'sent';
     },
     forget: root => waiting.delete(root),
+    full: () => false,
   };
   const { lands, built, left, look, solid, scene } = world(sender);
   await lands.prepare();
@@ -234,18 +235,25 @@ test('the camera keeps out of the buildings of a land, and of nothing once it is
 });
 
 test('a lap of the roads round the world starts no land, and one that is driven to is there in time', async () => {
+  // The fastest car in the garage. What it comes to is asked for where it is and where it will be in 5 s if it goes
+  // straight on, either way round.
+  const speed = 15.2;
   for (const land of FAR_LANDS) {
     for (const road of [ROAD, RING_ROAD, OUTER_ROAD]) {
-      const nearest = Math.min(...road.samples.map(({ x, z }) => farFrom(land, x, z)));
+      const nearest = Math.min(
+        ...road.samples.flatMap(({ x, z, dx, dz }) =>
+          [-5, 0, 5].map(s => farFrom(land, x + dx * speed * s, z + dz * speed * s)),
+        ),
+      );
       assert.ok(
-        nearest > COMING + 15,
+        nearest > COMING + 10,
         `the ${land.id} begins ${(nearest - COMING).toFixed(0)} m off a road round the world`,
       );
     }
   }
-  // The fastest car in the garage, straight for the mouth, on a machine that gets through four slices a frame: a
+  // Straight for the mouth, on a machine that gets through four slices a frame: a
   // laptop does some seven in the least time a frame has for it (see buildLater in game.js).
-  const [speed, slices] = [15.2, 4];
+  const slices = 4;
   const { lands } = world();
   await lands.prepare();
   for (const land of FAR_LANDS) {

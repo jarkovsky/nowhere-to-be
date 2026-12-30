@@ -12,8 +12,18 @@
  * from where the game starts: nothing is moved, and the places far off are still being built.
  */
 export const ROUTES = {
-  first: L => [{ path: L.ROAD, from: L.ROAD.nearest(L.SPAWN.x, L.SPAWN.z).s, to: 2400, side: 2.3 }],
-  valley: L => [{ path: L.ROAD, from: 420, to: 2356, side: 2.3 }],
+  // These two stop short of the level crossing, where a train would keep the car waiting.
+  first: L => [
+    {
+      path: L.ROAD,
+      from: L.ROAD.nearest(L.SPAWN.x, L.SPAWN.z).s,
+      to: L.LEVEL_CROSSING.roadS + L.ROAD.length - 14,
+      side: 2.3,
+    },
+  ],
+  valley: L => [
+    { path: L.ROAD, from: L.LEVEL_CROSSING.roadS + 20, to: L.LEVEL_CROSSING.roadS + L.ROAD.length - 14, side: 2.3 },
+  ],
   ring: L => [{ path: L.RING_ROAD, from: 1200, to: 2700, side: 2.3 }],
   outer: L => [{ path: L.OUTER_ROAD, from: 300, to: 1290, side: 2 }],
   desert: L => [{ path: L.OUTER_ROAD, from: 1180, to: 2300, side: 2 }],
@@ -122,9 +132,8 @@ export function lineOf(legs) {
  * wheel and the pedals now, as the game's input: `car` is the driving's state, and `others` what else
  * moves on the road ({ x, z }, or { ax, az, bx, bz }), which they keep behind. They slow in good time
  * for each bend, look further ahead the faster they go, and steer as far as the bend asks for. `most`
- * is the fastest they go, in m/s: 12 is cruise control at its fastest, anything over what the car
- * can do is the pedal held down. `at` is how far along the line they have got, in metres, and `done`
- * whether they are at its end.
+ * is the fastest they go, in m/s: anything over what the car can do is the pedal held down. `at` is
+ * how far along the line they have got, in metres, and `done` whether they are at its end.
  */
 export function createDriver(line, { most = 60 } = {}) {
   /** How hard they corner and brake, in m/s², how far from the end they stop and how far behind another they keep, in metres. */
