@@ -86,6 +86,43 @@ export function separateMeshKinds(root) {
   }
 }
 
+/** How many corners are looked at in one slice (see boundingSlices). */
+const CORNERS = 12000;
+
+/**
+ * Works out the box and the sphere that `geometry` lies in, just as its computeBoundingBox and
+ * computeBoundingSphere do, but a slice at a time (see core/slices.js): a street is a hundred thousand corners.
+ */
+export function* boundingSlices(geometry) {
+  const { array, count } = geometry.attributes.position;
+  const [min, max] = [
+    new THREE.Vector3(Infinity, Infinity, Infinity),
+    new THREE.Vector3(-Infinity, -Infinity, -Infinity),
+  ];
+  for (let i = 0; i < count; i++) {
+    if (i % CORNERS === CORNERS - 1) yield 'bounds';
+    const [x, y, z] = [array[i * 3], array[i * 3 + 1], array[i * 3 + 2]];
+    if (x < min.x) min.x = x;
+    if (y < min.y) min.y = y;
+    if (z < min.z) min.z = z;
+    if (x > max.x) max.x = x;
+    if (y > max.y) max.y = y;
+    if (z > max.z) max.z = z;
+  }
+  yield 'bounds';
+  const box = new THREE.Box3(min, max);
+  const center = box.getCenter(new THREE.Vector3());
+  let most = 0;
+  for (let i = 0; i < count; i++) {
+    if (i % CORNERS === CORNERS - 1) yield 'bounds';
+    const [dx, dy, dz] = [center.x - array[i * 3], center.y - array[i * 3 + 1], center.z - array[i * 3 + 2]];
+    const away = dx * dx + dy * dy + dz * dz;
+    if (away > most) most = away;
+  }
+  geometry.boundingBox = box;
+  geometry.boundingSphere = new THREE.Sphere(center, Math.sqrt(most));
+}
+
 /** Lets go of an attribute's numbers once they are on the graphics card. Out here, it holds on to nothing else. */
 function letGo() {
   this.array = null;
@@ -568,9 +605,8 @@ export class PartsBuilder {
     yield 'parts';
     const merged = yield* mergingParts(this.parts);
     yield 'parts';
-    merged.computeBoundingSphere();
+    yield* boundingSlices(merged);
     if (this.smooth) {
-      yield 'parts';
       yield 'parts';
       // The shade baked into each corner's colour, 1 for the parts built in code: for whatever
       // repaints the whole by its colours (see baseColorAt), and for the checks of its faces.

@@ -25,7 +25,7 @@ import { drivingHeight, isDriveable, onDeck, waterDepth } from '../world/terrain
 import { PartsBuilder, letGoOfShades } from '../world/build.js';
 import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { shadowOnly } from '../world/shadows.js';
-import { BEVEL, createWheel, numberPlates, paintMaterial, vehicleParts, wipers } from './car.js';
+import { BEVEL, createWheel, numberPlates, paintMaterial, vehiclePartsSlices, wipers } from './car.js';
 import { FAR_GLASS, FLASHERS, farPanes, glassMaterial, modelOf, modelledWheel, satinMaterial } from './modelled.js';
 import { traveller } from './modelledtraveller.js';
 import { canoeCamper, convertible, hayPickup, oldCoach, racingTransporter, sidecar } from './outings.js';
@@ -144,7 +144,7 @@ const responder = (name, paint, load) => runToEnd(responderSlices(name, paint, l
 
 /** The same, a slice at a time (see core/slices.js). */
 function* responderSlices(name, paint = null, load = null) {
-  const { painted, trim, spec } = vehicleParts(name, paint);
+  const { painted, trim, spec } = yield* vehiclePartsSlices(name, paint);
   yield 'car';
   numberPlates([trim, painted], { ends: spec.plateEnds });
   const parts = new PartsBuilder({ bevel: BEVEL });
@@ -171,11 +171,15 @@ function* responderSlices(name, paint = null, load = null) {
   for (const piece of parts.parts) {
     piece.computeBoundingBox();
     reach.union(piece.boundingBox);
+    yield 'car';
   }
   // A traveller is built round the middle of its length, and its wheels are as far below its body
   // as their radius, the player's 6 cm more.
   const middle = (reach.min.z + reach.max.z) / 2;
-  for (const piece of parts.parts) piece.translate(0, -0.06, -middle);
+  for (const piece of parts.parts) {
+    piece.translate(0, -0.06, -middle);
+    yield 'car';
+  }
   yield 'car';
   const [front, back] = [spec.wheels.find(w => w.z < 0), spec.wheels.find(w => w.z > 0)];
   const { headlamps } = spec;

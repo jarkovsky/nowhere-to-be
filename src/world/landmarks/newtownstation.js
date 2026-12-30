@@ -13,6 +13,7 @@ import { NEWTOWN } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
 import { ambulanceSlices, policeCarSlices } from '../../vehicles/traffic.js';
+import { travellerSlices } from '../../vehicles/modelledtraveller.js';
 import { convertible, hayPickup, sidecar } from '../../vehicles/outings.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
 import { createBaseAnswer } from './baseanswer.js';
@@ -496,13 +497,18 @@ function* hospital(kit, parts, fine, obstacles, random) {
  * Among the family cars at the supermarket, by their place in the row: a small open car, a
  * motorcycle whose dog waits in the sidecar, and a pickup stacked with hay.
  */
-const OUTINGS = { 3: () => convertible({ parked: true }), 8: () => sidecar({ parked: true }), 12: hayPickup };
+const OUTINGS = {
+  3: { file: 'convertible', without: ['people'], build: () => convertible({ parked: true }) },
+  8: { file: 'sidecar', without: ['rider'], build: () => sidecar({ parked: true }) },
+  12: { file: 'haypickup', build: hayPickup },
+};
 
 /** One of those as it stands parked, its lamps, unlit, among its parts. */
-function parkedOuting(build) {
-  const model = build();
+function* parkedOuting({ file, without, build }) {
+  const made = yield* travellerSlices(file, { without });
   // A model's are baked with the rest of it.
-  if (model.wheelShapes) return model;
+  if (made) return made;
+  const model = build();
   const { lampX, lampY, lampZ, lampSize, lampShape } = model;
   if (lampShape) model.parts.add(lampShape, '#e8e2cc');
   else for (const x of [-lampX, lampX]) model.parts.box(...lampSize, 0.06, '#e8e2cc', { x, y: lampY, z: lampZ });
@@ -611,8 +617,11 @@ function* supermarket(kit, parts, obstacles, random) {
   for (const c of cars.cars) {
     const at = { x: c.x, y: LEVEL, z: c.z, heading: Math.PI / 2 };
     yield 'police';
-    if (OUTINGS[c.k]) bakeCar(parts, parkedOuting(OUTINGS[c.k]), at);
-    else parts.cars.park(PAINTS[(c.k * 3 + 1) % PAINTS.length], (c.k + 1) % 3, at);
+    if (OUTINGS[c.k]) {
+      const outing = yield* parkedOuting(OUTINGS[c.k]);
+      yield 'police';
+      bakeCar(parts, outing, at);
+    } else parts.cars.park(PAINTS[(c.k * 3 + 1) % PAINTS.length], (c.k + 1) % 3, at);
     yield 'police';
   }
   obstacles.push(...cars.solids.map(o => ({ ...o, halfX: o.halfX + 0.1, x: o.x - 0.1 })));
