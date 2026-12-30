@@ -88,6 +88,8 @@ class FarField {
     this.packed = PACKED;
     this.made = null;
     this.shades = null;
+    /** The heights asked for before its pack is here, NaN where none was. */
+    this.early = null;
   }
 
   /** Takes its ground as it was worked out ahead of time: `heights` and `colors`. Throws if it is not this land's. */
@@ -97,12 +99,14 @@ class FarField {
       throw new Error(`Not the ground of the ${this.land.id}`);
     this.made = heights;
     this.shades = colors;
+    this.early = null;
   }
 
   /** Lets go of its ground until it is given again. */
   letGo() {
     this.made = null;
     this.shades = null;
+    this.early = null;
   }
 
   get heights() {
@@ -133,6 +137,13 @@ class FarField {
     return land.laid(x, z, own + Math.max(0, edge - own + crags * Math.min(1, (edge - own) / 120)) * down);
   }
 
+  /** The height of grid point `i`, worked out by itself the first time: the map, painted on the page, asks for each many times. */
+  one(i) {
+    this.early ??= new Float32Array(this.columns * this.rows).fill(NaN);
+    if (Number.isNaN(this.early[i])) this.early[i] = this.lie(i % this.columns, Math.floor(i / this.columns));
+    return this.early[i];
+  }
+
   /**
    * How high the ground is at a point: the cells are split as the world's are (see heightSampler). While
    * its pack isn't here only the corners round the point are worked out, to the same heights: something
@@ -147,10 +158,10 @@ class FarField {
     const iz = Math.floor(gz);
     const [u, v] = [gx - ix, gz - iz];
     const i = iz * columns + ix;
-    const a = heights ? heights[i] : Math.fround(this.lie(ix, iz));
-    const b = heights ? heights[i + 1] : Math.fround(this.lie(ix + 1, iz));
-    const c = heights ? heights[i + columns] : Math.fround(this.lie(ix, iz + 1));
-    const d = heights ? heights[i + columns + 1] : Math.fround(this.lie(ix + 1, iz + 1));
+    const a = heights ? heights[i] : this.one(i);
+    const b = heights ? heights[i + 1] : this.one(i + 1);
+    const c = heights ? heights[i + columns] : this.one(i + columns);
+    const d = heights ? heights[i + columns + 1] : this.one(i + columns + 1);
     return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
   }
 

@@ -152,7 +152,8 @@ try {
   step('turns the music off and on again from the menu, leaving the sound on');
 
   await page.getByRole('button', { name: 'Map', exact: true }).click();
-  await page.waitForFunction(() => window.__game.getState().map.ready);
+  // The dev server paints the map the first time it is opened after a change, which takes a busy machine a while.
+  await page.waitForFunction(() => window.__game.getState().map.ready, null, { timeout: 120000 });
   const { map, car } = await state(page);
   assert.ok(Math.hypot(map.camera.x - car.x, map.camera.z - car.z) < 1, 'the map opens on the car');
   assert.ok(map.shown > 10, `the places are marked (${map.shown})`);

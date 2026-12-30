@@ -138,6 +138,11 @@ for (const land of FAR_LANDS) {
     ]);
     const early = spots.map(([x, z]) => terrainHeight(x, z));
     assert.equal(field.made, null);
+    // The map asks for the same points over and over, and none of them is worked out twice.
+    const { lie } = field;
+    field.lie = () => assert.fail('worked out again');
+    for (const [k, [x, z]] of spots.entries()) assert.equal(terrainHeight(x, z), early[k]);
+    field.lie = lie;
 
     const lands = createFarLands(new THREE.Scene());
     const mouth = land.road.at(land.border);
@@ -162,6 +167,7 @@ for (const land of FAR_LANDS) {
     assert.equal(await lands.fetch(...towards(100)), true);
     assert.equal(lands.fetch(...towards(100)), null, 'nothing more is missing');
     assert.ok(lands.waiting(...towards(COMING - 20)));
+    assert.equal(field.early, null, 'the pack takes the place of what was asked for early');
     assert.deepEqual(
       spots.map(([x, z]) => terrainHeight(x, z)),
       early,
