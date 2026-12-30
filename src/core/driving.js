@@ -11,7 +11,7 @@
 // In the air nothing drives, brakes or steers it, and it goes on as it was going until it lands;
 // what it lands on, or runs into, takes away the speed it had into it and leaves the rest.
 import { angleDelta, clamp, damp, lerp, smoothstep } from './math.js';
-import { mayTouch } from './collision.js';
+import { atLevel, mayTouch } from './collision.js';
 import { footprintFor, touching } from './footprint.js';
 import { DEFAULT_HANDLING } from './handling.js';
 
@@ -20,14 +20,14 @@ export const CAR = {
   topSpeed: DEFAULT_HANDLING.top,
   reverseSpeed: DEFAULT_HANDLING.reverse,
   /** The speed cruise control holds unless the input names another (`cruiseSpeed`), and the slowest it offers. */
-  cruiseSpeed: 6,
+  cruiseSpeed: 5.2,
   /** Two circles along the body approximate its footprint for collisions. */
   bodyOffset: 0.95,
   bodyRadius: 1.15,
 };
 
-/** The steps of the cruise speed in the menu, slowest first: today's, then one and a half times and twice that. */
-export const CRUISE_SPEEDS = [CAR.cruiseSpeed, 9, 12];
+/** The steps of the cruise speed in the menu, slowest first: a calm drive, then one and a half times and twice that. */
+export const CRUISE_SPEEDS = [CAR.cruiseSpeed, 7.8, 10.4];
 export const CRUISE_SPEED_NAMES = ['slow', 'medium', 'fast'];
 
 /**
@@ -115,7 +115,7 @@ export const WADING = { from: 0.25, to: 0.55, slowest: 0.4 };
  * that is less than the ground would let it go, and only picks up speed again `clear` seconds
  * after its wheels are off it.
  */
-export const ROCKS = { from: 0.08, to: 0.25, clear: 0.8, pace: 7.5 };
+export const ROCKS = { from: 0.08, to: 0.25, clear: 0.8, pace: 6.5 };
 
 const GRAVITY = 9.81;
 /** In the air the car goes on turning as it was, less and less: this much less each second, as a share. */
@@ -275,7 +275,7 @@ function lookAbout(world, x, z, reach, y, climb) {
     if (solid(obstacle) && mayTouch(obstacle, x, z, reach)) within.push(obstacle);
   }
   for (const obstacle of world.dynamic ?? []) {
-    if (solid(obstacle) && mayTouch(obstacle, x, z, reach)) within.push(obstacle);
+    if (solid(obstacle) && atLevel(obstacle, y) && mayTouch(obstacle, x, z, reach)) within.push(obstacle);
   }
 }
 

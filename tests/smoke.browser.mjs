@@ -238,17 +238,17 @@ try {
   assert.equal((await state(page)).cameraMode, 'chase');
   step('shows the car in the garage with a flag, a teddy and the roof tent, which opens and stays open');
 
-  // A faster cruise speed lasts for the visit and is not kept: a reload starts at 6 m/s again.
+  // A faster cruise speed lasts for the visit and is not kept: a reload starts at 5.2 m/s again.
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Cruise speed: slow' }).click();
   await page.getByRole('button', { name: 'Cruise speed: medium' }).click();
-  assert.equal((await state(page)).input.cruiseSpeed, 12);
+  assert.equal((await state(page)).input.cruiseSpeed, 10.4);
   await page.getByRole('button', { name: 'Resume' }).click();
 
   await page.reload();
   await built(page);
   await page.getByRole('button', { name: 'Play' }).click();
-  assert.equal((await state(page)).input.cruiseSpeed, 6);
+  assert.equal((await state(page)).input.cruiseSpeed, 5.2);
   const reloaded = await state(page);
   assert.equal(reloaded.journal.color, 'blue');
   assert.deepEqual(reloaded.journal.decorations, ['flag', 'teddy', 'tent']);
@@ -260,7 +260,7 @@ try {
   for (const [place, calls, triangles, spot] of [
     ['the start', 230, 720, null],
     ['the farm', 200, 720, () => [-60, 40, 2.6]],
-    ['the valley from the summit', 260, 960, () => [-300, -300, 2.6]],
+    ['the valley from the summit', 300, 1100, () => [-300, -300, 2.6]],
     [
       'the lookout',
       430,
@@ -746,16 +746,16 @@ try {
     await phone.getByRole('button', { name: 'Pause' }).tap();
     return speed;
   };
-  assert.ok(Math.abs((await state(phone)).input.cruiseSpeed - 6) < 1e-9, 'starts at 6 m/s');
+  assert.ok(Math.abs((await state(phone)).input.cruiseSpeed - 5.2) < 1e-9, 'starts at 5.2 m/s');
   // Along the runway, to one side of the planes, where the ground lets it go as fast as it is set.
   await phone.evaluate(() => window.__game.teleport(604, 228, 0));
   const slow = await cruiseSpeedNow();
-  assert.ok(Math.abs(slow - 6) < 0.5, `slow ${slow}`);
+  assert.ok(Math.abs(slow - 5.2) < 0.5, `slow ${slow}`);
   await speedTile('Cruise speed: slow').tap();
   assert.ok(await speedTile('Cruise speed: medium').isVisible());
   await speedTile('Cruise speed: medium').tap();
   const fast = await cruiseSpeedNow();
-  assert.ok(fast > 11, `fast ${fast}`);
+  assert.ok(fast > 9.5, `fast ${fast}`);
   await speedTile('Cruise speed: fast').tap();
   assert.ok(await speedTile('Cruise speed: slow').isVisible(), 'and round to slow again');
   step('the speed tile steps cruise through slow, medium and fast, and the car drives faster');

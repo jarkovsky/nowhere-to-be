@@ -182,7 +182,7 @@ test('every vehicle drives along the dock’s floor under the ship, from by the 
     ride.state.y = drivingHeight(spawn.x, spawn.z);
     stepRide(ride, {}, STEP, world, { held: true });
     let lowest = Infinity;
-    for (let i = 0; i < 60 * 18 && ride.state.x > dock.x0 + 30; i++) {
+    for (let i = 0; i < 60 * 21 && ride.state.x > dock.x0 + 30; i++) {
       stepRide(ride, { cruise: true }, STEP, world);
       lowest = Math.min(lowest, ride.state.y);
     }
