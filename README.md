@@ -179,6 +179,7 @@ npm run perf           # start-up time and frame cost around the map (add -- --p
                        # of them, -- --far for the cost of a world with four times the landmarks)
 npm run bench          # how each frame takes while set routes are driven (see below)
 npm run popin          # what pops into the picture along those routes, and films of them
+npm run browsers       # whether it runs and looks the same in Chrome, WebKit (every iPad browser) and Firefox
 npm run catalogue      # photograph every model and place from several sides into artifacts/catalogue/
 npm run titleview      # draw the title screen's view into public/title/ (again whenever that view changes)
 blender -b --factory-startup -P scripts/icon.py   # draw the home-screen icon into public/ again (needs Blender)
