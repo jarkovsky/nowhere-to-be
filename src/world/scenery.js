@@ -4268,7 +4268,9 @@ export function* gravelRoadSlices(path) {
 
 /**
  * Freezes in place what has been added to `scene`, frozen already, since `count` of its parts were
- * there, and gives its meshes their materials of their own kind (see separateMeshKinds).
+ * there, and gives its meshes their materials of their own kind (see separateMeshKinds). They are put
+ * together in a group, which is given back, to be kept out of the picture until its shaders are compiled
+ * (see builtLater in game.js).
  */
 function settle(scene, count) {
   for (const object of scene.children.slice(count)) {
@@ -4279,6 +4281,12 @@ function settle(scene, count) {
     object.updateMatrixWorld(true);
     separateMeshKinds(object);
   }
+  const group = new THREE.Group();
+  group.matrixAutoUpdate = false;
+  const added = scene.children.slice(count);
+  if (added.length) group.add(...added);
+  scene.add(group);
+  return group;
 }
 
 /** True for the obstacles of the valley's scenery that are kept: none where something else takes the ground. */
@@ -4376,8 +4384,7 @@ function* scenerySlices(parent, later = null) {
         const made = build(added);
         if (inSlices(made)) yield* made;
         yield name;
-        settle(scene, count);
-        return { obstacles: added.filter(keep) };
+        return { root: settle(scene, count), obstacles: added.filter(keep) };
       },
     });
   };
@@ -4441,8 +4448,8 @@ function* scenerySlices(parent, later = null) {
           const count = scene.children.length;
           scene.add(meadow.group);
           meadow.eachTile((x, z, half) => growsTall(x, z, half));
-          settle(scene, count);
           meadows.push(meadow);
+          return { root: settle(scene, count) };
         },
       });
       continue;

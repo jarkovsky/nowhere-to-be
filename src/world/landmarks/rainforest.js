@@ -608,7 +608,6 @@ const PLOT = 14;
 
 /** Ferns, broad leaves and flowers all over the floor, thickest along the edges of the ways, grown only near the camera. */
 function plantFloor({ land, scatter, glades }) {
-  const { floor } = leafMaterials(FLOOR_RANGE);
   const { x, z, half, hill, riverLevel } = land;
   // As far as the border, along the road in through the mountains.
   const columns = Math.ceil((land.road.at(land.border).x - x + half.x) / PLOT);
@@ -624,7 +623,7 @@ function plantFloor({ land, scatter, glades }) {
     const each = Math.round((PLOT * PLOT) / every);
     scatter.addPatches({
       geometry,
-      material: floor,
+      material: leafMaterials(near).floor,
       near,
       count: columns * rows,
       most: Math.ceil((Math.PI * near * near * 1.12) / every),
