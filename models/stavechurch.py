@@ -28,10 +28,10 @@ from kit.grand import block, disc, edges_of  # noqa: E402
 from kit.house import PANES, House, Opening, Place, rect, toned  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
-SHINGLES = ['#41352c', '#473a31', '#3c3129', '#4a3c32']
-WORN = ['#5f4432', '#674a35', '#573e2d']
-BOARDS = ['#5a3d26', '#63442a', '#503622']
-TAR, TRIM, UNDER = '#3a2b21', '#30241c', '#281e17'
+SHINGLES = ['#544539', '#5c4b40', '#4e4035', '#604e41']
+WORN = ['#7a5740', '#845f44', '#6f4f3a']
+BOARDS = ['#775132', '#835a37', '#6a472d']
+TAR, TRIM, UNDER = '#463428', '#3a2b22', '#2e221a'
 STONE, DOOR, PORTAL, IRON = '#8e8f86', '#7d5230', '#5a3b25', '#2b2724'
 
 FLOOR = 0.35
@@ -248,7 +248,7 @@ upper, peak = porch(AISLE + 1.0, SOUTH, 'x')
 cross(house, tuple(peak(0, 5.65 + upper['top'], 0.14)), 0.6, 0.2, TRIM, across=peak.right)
 
 church = house.node('church')
-bake_shade([church], reach=1.2, darkest=0.5)
+bake_shade([church], reach=1.2, darkest=0.56)
 darken_low(church, 0.2, 2.4, 0.1)
 print('NOTE', church.name, sum(len(f.vertices) - 2 for f in church.data.polygons))
 
