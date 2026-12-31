@@ -15,9 +15,9 @@ import { parkedFireEngine } from '../../vehicles/traffic.js';
 import { FIRE_STATION_BAY } from '../bases.js';
 import { createBaseAnswer } from './baseanswer.js';
 import { person } from './footfolk.js';
-import { cottage } from './farms.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
+import { villageHouse } from './villagehouses.js';
 
 const CREAM = '#efe6cf';
 const TILES = '#a5503c';
@@ -182,7 +182,7 @@ function pond(scene, parts, obstacles) {
 
 export function buildVillage(scene, obstacles) {
   const parts = new PartsBuilder();
-  for (const house of VILLAGE.houses) cottage(parts, obstacles, framer(house), 0, 0, house);
+  for (const house of VILLAGE.houses) villageHouse(parts, obstacles, framer(house), house);
   const frame = framer(VILLAGE.fireStation);
   const doorParts = new PartsBuilder();
   const lampParts = new PartsBuilder();

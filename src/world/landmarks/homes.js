@@ -122,15 +122,23 @@ class Building {
 
   /**
    * Adds the nodes called `names`, or all of them, to `parts` with the building's frame at the place given
-   * ({ x, y, z, ry }, its front facing `ry`), as its own mirror image if `mirrored`.
+   * ({ x, y, z, ry }, its front facing `ry`), as its own mirror image if `mirrored`. `paint` gives a colour to the
+   * nodes it names, which are white in the file for it: the walls and the roof of a house that stands in
+   * dozens, each in colours of its own (see models/kit/village).
    */
-  add(parts, { x = 0, y = 0, z = 0, ry = 0 } = {}, names = this.file.parts.map(node => node.name), mirrored = false) {
+  add(
+    parts,
+    { x = 0, y = 0, z = 0, ry = 0 } = {},
+    names = this.file.parts.map(node => node.name),
+    mirrored = false,
+    paint = {},
+  ) {
     for (const name of names) {
       placed
         .compose(spot.set(x, y, z), quaternion.setFromAxisAngle(upright, ry), size.set(mirrored ? -1 : 1, 1, 1))
         .multiply(HALF_TURN)
         .multiply(this.file.node(name).modelMatrix);
-      parts.add(this.shape(name), null, placed);
+      parts.add(this.shape(name), paint[name] ?? null, placed);
     }
     return this;
   }

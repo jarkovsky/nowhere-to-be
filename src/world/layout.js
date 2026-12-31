@@ -5288,18 +5288,20 @@ export const VILLAGE = (() => {
   const place = (along, side, extra = {}) => {
     const p = OUTER_ROAD.offset(junction + along, side * middleward);
     const road = OUTER_ROAD.at(junction + along);
-    return { x: p.x, z: p.z, rotation: Math.atan2(road.x - p.x, road.z - p.z), ...extra };
+    const { turn = 0, ...rest } = extra;
+    return { x: p.x, z: p.z, rotation: Math.atan2(road.x - p.x, road.z - p.z) + turn, ...rest };
   };
   return {
+    // Each is one of the three houses of villagehouses.js, in colours of its own, some mirrored, none quite square to the road.
     houses: [
-      place(-62, 15, { walls: '#efe3c6', roof: '#a5503c' }),
-      place(-40, 15, { walls: '#e9cf9a', roof: '#6f6b63' }),
-      place(52, 15, { walls: '#e2e6d8', roof: '#a5503c' }),
-      place(74, 15, { walls: '#efe3c6', roof: '#8a4a3a' }),
-      place(-54, -15, { walls: '#e9cf9a', roof: '#a5503c' }),
-      place(-32, -15, { walls: '#efe3c6', roof: '#6f6b63' }),
-      place(32, -15, { walls: '#efe3c6', roof: '#a5503c' }),
-      place(54, -15, { walls: '#e2e6d8', roof: '#8a4a3a' }),
+      place(-62, 14.5, { kind: 'longhouse', walls: '#efe3c6', roof: '#a5503c' }),
+      place(-40, 16, { kind: 'gablehouse', walls: '#f1ede2', roof: '#55524f', turn: 0.05 }),
+      place(52, 16.5, { kind: 'hiphouse', walls: '#ecd58a', roof: '#6f4f3d', turn: -0.04 }),
+      place(74, 15, { kind: 'longhouse', walls: '#dfe5e3', roof: '#b05f45', mirrored: true, turn: 0.06 }),
+      place(-54, -16, { kind: 'gablehouse', walls: '#e9cf9a', roof: '#8a4a3a', mirrored: true, turn: -0.06 }),
+      place(-32, -16.5, { kind: 'hiphouse', walls: '#cdd7ba', roof: '#6f6b63', mirrored: true, turn: 0.03 }),
+      place(32, -14.5, { kind: 'longhouse', walls: '#e8cdb9', roof: '#6f6b63', turn: -0.05 }),
+      place(54, -16, { kind: 'gablehouse', walls: '#e2e6d8', roof: '#a5503c', turn: 0.07 }),
     ],
     fireStation: place(26, 17),
     pond: { ...place(0, -30), radius: 9 },
@@ -7859,7 +7861,7 @@ export const PADS = [
     falloff: 5,
   })),
   ...FARMS.map(({ x, z }) => ({ x, z, radius: 16, falloff: 10 })),
-  ...VILLAGE.houses.map(({ x, z }) => ({ x, z, radius: 6, falloff: 6 })),
+  ...VILLAGE.houses.map(({ x, z }) => ({ x, z, radius: 9, falloff: 5 })),
   { x: VILLAGE.fireStation.x, z: VILLAGE.fireStation.z, radius: 10, falloff: 6 },
   ...PONDS.map(({ x, z, radius }) => ({ x, z, radius: radius + 5, falloff: 8 })),
   { x: CAMP.x - 4, z: CAMP.z - 2, radius: 11, falloff: 16 },
