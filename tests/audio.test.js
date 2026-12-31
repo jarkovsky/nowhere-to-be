@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createAudio, engineRpm } from '../src/core/audio.js';
-import { TRACKS, shuffleOrder } from '../src/core/music.js';
+import { TRACKS, nextTrack } from '../src/core/music.js';
+import { sanitise } from '../src/core/journal.js';
 import { createRandom } from '../src/core/math.js';
-import { ANIMAL_FILES, EARLY_FILES, PROMPT_FILES, engineFiles } from '../src/core/recorded.js';
+import { ANIMAL_FILES, EARLY_FILES, PROMPT_FILES, STONE_FILES, engineFiles } from '../src/core/recorded.js';
 import { fakeAudio } from './fakeaudio.js';
 
 /**
@@ -57,6 +58,7 @@ function everySound(sound) {
   sound.shipHorn(120, 2);
   for (const kind of Object.keys(ANIMAL_FILES)) sound.animal(kind, 15, -25);
   sound.animal('moo');
+  sound.rockRings(12, -20, 0.4);
   sound.bump(4);
   sound.surface('water', 6, 'grass');
   sound.surface('mud', 6, 'grass');
@@ -79,23 +81,29 @@ test('the engine idles, revs through the gears and drops at each shift', () => {
   assert.equal(engineRpm(-3, 1), engineRpm(3, 1), 'reverse sounds like first gear');
 });
 
-test('the music plays every track once a round, never the same one twice running', () => {
+test('the music plays every track before any comes back, and then not for half of the music', () => {
   const random = createRandom(12);
-  let last = -1;
-  for (let round = 0; round < 200; round++) {
-    const order = shuffleOrder(TRACKS.length, last, random);
-    assert.deepEqual(
-      [...order].sort(),
-      TRACKS.map((_, i) => i),
-    );
-    assert.notEqual(order[0], last, 'the last track of a round opening the next');
-    last = order.at(-1);
+  const half = Math.floor(TRACKS.length / 2);
+  const played = [];
+  let heard = [];
+  for (let i = 0; i < TRACKS.length * 20; i++) {
+    const next = nextTrack(heard, random);
+    // Saved and read again each time, as if every track were a new visit.
+    heard = sanitise(JSON.parse(JSON.stringify({ heard: next.heard }))).heard;
+    assert.ok(!played.slice(-half).includes(next.track), `${next.track} back too soon`);
+    played.push(next.track);
+    assert.ok(heard.length <= TRACKS.length, 'what is remembered does not grow');
   }
-  assert.deepEqual(shuffleOrder(1, 0), [0], 'one track just plays again');
+  assert.deepEqual(played.slice(0, TRACKS.length).sort(), [...TRACKS].sort(), 'all of them in the first round');
+  assert.ok(TRACKS.includes(nextTrack(['a track since taken out', ...TRACKS], random).track));
 });
 
-test('every music track has its file', () => {
-  for (const track of TRACKS) assert.ok(existsSync(new URL(`../public/music/${track}.mp3`, import.meta.url)), track);
+test('every music track has its file and its credit, and there is no other file', () => {
+  const folder = new URL('../public/music/', import.meta.url);
+  const files = readdirSync(folder).filter(file => file.endsWith('.mp3'));
+  assert.deepEqual(files.sort(), TRACKS.map(track => `${track}.mp3`).sort());
+  const credits = readFileSync(new URL('CREDITS.md', folder), 'utf8');
+  for (const file of files) assert.ok(credits.includes(`\`${file}\``), `${file} has no credit`);
 });
 
 test('no oscillator is ever started for a sound that has a file, loaded or not', async () => {
@@ -172,6 +180,35 @@ test('a horn, a rotor and a passing siren are heard from the side they are on', 
     assert.ok(Math.abs(sky.pan.value) < 0.1, 'which is in the middle overhead');
     sound.rotor(0, 0);
   }
+});
+
+test('a ringing rock gives its three notes one after another, softer each time and from where it is, and none with the sound off', async () => {
+  const { audio, sound, fetched, drive } = await fakeGame();
+  await drive(2);
+  assert.ok(!STONE_FILES.some(file => fetched.includes(file)), 'fetched before there is a rock to hear');
+  const strikes = () => {
+    const [sources, sides, before] = [audio.of('source').length, audio.of('panner').length, audio.context.currentTime];
+    sound.rockRings(20, -20, 0.4);
+    return { sources, sides, before };
+  };
+  // The first time, its notes come a moment after they are asked for, which is soon enough.
+  const { sources, sides, before } = strikes();
+  await drive(1);
+  assert.ok(STONE_FILES.every(file => fetched.includes(file)));
+  const struck = audio
+    .of('source')
+    .slice(sources)
+    .filter(source => !source.loop);
+  assert.equal(struck.length, 3);
+  const when = struck.map(source => source.startedAt - before);
+  assert.ok(when[0] >= 0.4 && when[0] < 1 && when[1] > when[0] + 0.2 && when[2] > when[1] + 1, `at ${when}`);
+  for (const side of audio.of('panner').slice(sides)) assert.ok(side.pan.value > 0.3, 'to its side');
+  await drive(6);
+  assert.ok(!struck.some(source => audio.live.has(source)), 'they die away');
+  sound.setEnabled(false);
+  const off = strikes().sources;
+  await drive(1);
+  assert.equal(audio.of('source').length, off);
 });
 
 test('an engine set is loaded when its vehicle is chosen and let go when it is left', async () => {

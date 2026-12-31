@@ -12,21 +12,28 @@ export function createBaseBay(scene, heightAt) {
   scene.add(bay.group);
   let clock = 0;
   let settled = 0;
+  let shown = null;
   return {
     /**
-     * Shows the bay of `base`, or nothing for null; `parked` is whether the vehicle is parked in it.
-     * A bay under a roof has the arrow bob over the roof, `base.arrow` metres over the ground.
+     * Shows the bay `base`, or nothing for null; `parked` is whether the vehicle is parked in it. One
+     * under a roof has the arrow bob over the roof, or one inside a hall under its ceiling, `base.arrow`
+     * metres over the ground, and may have a ring of its own size, `base.ring` across.
      */
     update(dt, base, parked) {
       clock += dt;
       bay.group.visible = Boolean(base);
       if (!base) {
         settled = 0;
+        shown = null;
         return;
       }
+      // Shown on to another bay, the arrow comes up afresh there.
+      if (base !== shown) settled = shown && !parked ? 1 : settled;
+      shown = base;
       settled = THREE.MathUtils.clamp(settled + (parked ? dt : -dt) * 1.5, 0, 1);
       const ground = heightAt(base.x, base.z);
       bay.ring.position.set(base.x, ground + 0.2, base.z);
+      bay.ring.scale.setScalar((base.ring ?? BASE_RING) / BASE_RING);
       bay.ring.material.opacity = 0.75 - 0.35 * settled;
       bay.arrow.visible = settled < 1;
       bay.arrow.position.set(base.x, ground + (base.arrow ?? 4.6) + Math.sin(clock * 2.4) * 0.45, base.z);

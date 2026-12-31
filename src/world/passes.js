@@ -26,7 +26,7 @@ const TONES = Object.fromEntries(
     // Red sand with sage on it.
     desert: ['#c78a5f', '#a89a6c', '#d6a878'],
     // Tall dry grass over red earth.
-    savanna: ['#cba751', '#b98a45', '#a3683f'],
+    savanna: ['#c9b06c', '#b99c5e', '#a87a55'],
     // What shows between the drifts high up: dead grass and stones.
     fell: ['#9a9468', '#83875a', '#8f8a80'],
     // Black sand and moss.
@@ -51,7 +51,7 @@ const PLANS = {
     leaves: 63,
     behind: 'spruce',
     ahead: 'savanna',
-    rock: ['#ad9377', '#b98a62', '#97864f'],
+    rock: ['#b0876a', '#bd7f5c', '#a08a55'],
   },
   highlands: {
     walled: 60,
