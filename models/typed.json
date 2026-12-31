@@ -274,7 +274,7 @@
       "why": "the mound over the cutting is land; the linings, portals and props are things"
     },
     "src/world/landmarks/orchard.js": {
-      "shapes": 33,
+      "shapes": 2,
       "why": "the trees and the windfalls are land; crates, ladder, stall and hives are things"
     },
     "src/world/landmarks/oxbow.js": {

@@ -209,6 +209,20 @@
         { "name": "far", "parent": null, "triangles": 68 }
       ]
     },
+    "beehive": {
+      "kind": "prop",
+      "source": "6a5728e25e3e73bd",
+      "file": "930a73f7798479bc",
+      "blender": "5.2.1",
+      "bytes": 23916,
+      "triangles": 244,
+      "far": 24,
+      "nodes": [
+        { "name": "boxes", "parent": null, "triangles": 144 },
+        { "name": "far", "parent": null, "triangles": 24 },
+        { "name": "stand", "parent": null, "triangles": 100 }
+      ]
+    },
     "bighorn": {
       "kind": "animal",
       "source": "4a4f6b2de348267c",
@@ -969,6 +983,20 @@
         { "name": "far", "parent": null, "triangles": 146 }
       ]
     },
+    "crate": {
+      "kind": "prop",
+      "source": "ca45fbe459b3736f",
+      "file": "66a2f7b688ee1a81",
+      "blender": "5.2.1",
+      "bytes": 30944,
+      "triangles": 536,
+      "far": 12,
+      "nodes": [
+        { "name": "crate", "parent": null, "triangles": 188 },
+        { "name": "far", "parent": null, "triangles": 12 },
+        { "name": "fruit", "parent": null, "triangles": 348 }
+      ]
+    },
     "crawler": {
       "kind": "garage",
       "source": "07ef8c9059178255",
@@ -1702,6 +1730,19 @@
         { "name": "leg.rr", "parent": "body", "triangles": 72 },
         { "name": "tail", "parent": "body", "triangles": 160 },
         { "name": "far", "parent": null, "triangles": 136 }
+      ]
+    },
+    "fruitstall": {
+      "kind": "prop",
+      "source": "fc3f52ef46e023ee",
+      "file": "a86b13cd12e400cb",
+      "blender": "5.2.1",
+      "bytes": 64168,
+      "triangles": 864,
+      "far": 84,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 84 },
+        { "name": "stall", "parent": null, "triangles": 864 }
       ]
     },
     "fuelcanopy": {
@@ -2517,6 +2558,19 @@
         { "name": "wing.r", "parent": "body", "triangles": 48 },
         { "name": "hand.r", "parent": "wing.r", "triangles": 48 },
         { "name": "far", "parent": null, "triangles": 134 }
+      ]
+    },
+    "ladder": {
+      "kind": "prop",
+      "source": "be6171cc3bb55d91",
+      "file": "4a616a4957b11122",
+      "blender": "5.2.1",
+      "bytes": 11544,
+      "triangles": 192,
+      "far": 60,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 60 },
+        { "name": "ladder", "parent": null, "triangles": 192 }
       ]
     },
     "lakeboathouse": {
@@ -3639,6 +3693,19 @@
         { "name": "cabin", "parent": null, "triangles": 2428 },
         { "name": "far", "parent": null, "triangles": 108 },
         { "name": "glow", "parent": null, "triangles": 12 }
+      ]
+    },
+    "pumpkin": {
+      "kind": "prop",
+      "source": "3f0123199046ecf7",
+      "file": "460511711e05a026",
+      "blender": "5.2.1",
+      "bytes": 16096,
+      "triangles": 262,
+      "far": 58,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 58 },
+        { "name": "pumpkin", "parent": null, "triangles": 262 }
       ]
     },
     "rabbit": {
