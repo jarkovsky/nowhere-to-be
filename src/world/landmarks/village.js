@@ -26,7 +26,6 @@ import { building } from './homes.js';
 
 const RENDER = '#c9c3b8';
 const RED = '#c5281f';
-const TRIM = '#ecebe6';
 const ALARM = 10;
 /** The station: where its walls stand, and the bay that is driven through (see VILLAGE in layout.js). */
 const STATION = VILLAGE.fireStation;
@@ -114,7 +113,7 @@ function fireStation(parts, obstacles, frame, { door, room, lamp }) {
       depth: front - back + 0.1,
       height: 0.05,
     });
-  } else hallInCode(parts, frame, { door, room, shut });
+  } else hallInCode(parts, frame, { door, shut });
   // Lamps under the ceiling between the bays, and tubes along the walls.
   for (const z of [-2.6, -6.2, -10, -13.6]) {
     for (const x of [bay, SHUT_BAYS[0]]) lamp.box(0.22, 0.08, 1.9, '#fff1d2', at(x, 5.42, z));
@@ -152,12 +151,12 @@ function fireStation(parts, obstacles, frame, { door, room, lamp }) {
   return { doorways, whole };
 }
 
-/** The station as it is built where its models can't be had. */
-function hallInCode(parts, { at }, { door, room, shut }) {
-  const { left, right, front, back, bay, hall } = STATION;
+/** The station, plainly, where its models can't be had; what stands round it is left out there. */
+function hallInCode(parts, { at }, { door, shut }) {
+  const { left, right, front, back, bay } = STATION;
   const [top, head, thick] = [10, STATION.door.height, 0.3];
-  const box = (x0, x1, y0, y1, z0, z1, color = RENDER, to = parts) =>
-    to.box(x1 - x0, y1 - y0, z1 - z0, color, at((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
+  const box = (x0, x1, y0, y1, z0, z1, color = RENDER) =>
+    parts.box(x1 - x0, y1 - y0, z1 - z0, color, at((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
   for (const x of [left, right - thick]) box(x, x + thick, 0, top, back, front);
   for (const [z, bays] of [
     [front - thick, [SHUT_BAYS[0], bay, SHUT_BAYS[1]]],
@@ -172,10 +171,8 @@ function hallInCode(parts, { at }, { door, room, shut }) {
     box(from, right - thick, 0, top, z, z + thick);
   }
   box(left + thick, right - thick, top - 0.4, top - 0.2, back + thick, front - thick, '#c3c4c0');
-  box(left - 0.2, right + 0.3, 5, 5.3, front, front + 1.1, TRIM); // the canopy over the doors
   for (let k = 0; k < 10; k++) {
     const x = left + (k < 3 ? 1.2 + k * 1.65 : 6.95 + (k - 3) * 1.93);
-    box(x - 0.43, x + 0.43, 6.5, 8.5, front - 0.1, front + 0.04, RED);
     box(x - 0.34, x + 0.34, 6.6, 8.4, front - 0.1, front + 0.07, '#526e79');
   }
   box(3.75, 7.05, top - 0.3, 15.4, back + 0.75, back + 4.05); // the tower
@@ -186,9 +183,6 @@ function hallInCode(parts, { at }, { door, room, shut }) {
     door.box(wide, each - 0.05, 0.1, color, { y: (k + 0.5) * each });
     for (const place of shut) parts.box(wide, each - 0.05, 0.1, color, { ...place, y: place.y + (k + 0.5) * each });
   }
-  box(hall.left, hall.right, 0.075, 0.105, back + thick, front - thick, '#8f8f8a', room);
-  box(hall.left, hall.right, 5.5, 5.55, back + thick, front - thick, '#f7f5ee', room);
-  box(hall.right, hall.right + 0.1, 0.1, 5.5, back + thick, front - thick, '#f3f0e6', room);
 }
 
 /**
@@ -201,36 +195,23 @@ function surroundings(parts, yard, small, obstacles, frame) {
   const block = blockIn(frame);
   const { wing, right, beech, saint } = STATION;
   const things = building('firestationyard');
-  const box = (to, x0, x1, y0, y1, z0, z1, color) =>
-    to.box(x1 - x0, y1 - y0, z1 - z0, color, at((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
-
   const low = building('firestationwing');
-  if (low) low.add(parts, at(0, 0, 0));
-  else {
-    box(parts, wing.x0, wing.x1, 0, 4.5, wing.z0, wing.z1, RENDER);
-    for (const [z, wide] of [
-      [10.5, 2.8],
-      [14.15, 2.9],
-      [18.35, 3.7],
-    ]) {
-      box(parts, wing.x0 - 0.1, wing.x0, 0, 3.65, z - wide / 2 - 0.3, z + wide / 2 + 0.3, RED);
-      box(parts, wing.x0 - 0.12, wing.x0, 0, 3.35, z - wide / 2, z + wide / 2, '#ecebe5');
-    }
-    box(parts, right, wing.x0, 0, 3.4, -2.3, -2.2, RED);
+  if (low) {
+    low.add(parts, at(0, 0, 0));
+    addFooting(parts, frame, {
+      x: (wing.x0 + wing.x1) / 2,
+      z: (wing.z0 + wing.z1) / 2,
+      width: wing.x1 - wing.x0,
+      depth: wing.z1 - wing.z0,
+      height: 0.05,
+    });
+    // The wing with the steps along it, and the gate between it and the station.
+    obstacles.push(
+      block(wing.x0, wing.x1, wing.z0, wing.z1, { tall: 4.6 }),
+      block(wing.x0 - 1.2, wing.x0, wing.z0, wing.z0 + 9.5),
+      block(right, wing.x0, -2.8, -2.1),
+    );
   }
-  addFooting(parts, frame, {
-    x: (wing.x0 + wing.x1) / 2,
-    z: (wing.z0 + wing.z1) / 2,
-    width: wing.x1 - wing.x0,
-    depth: wing.z1 - wing.z0,
-    height: 0.05,
-  });
-  // The wing with the steps along it, and the gate between it and the station.
-  obstacles.push(
-    block(wing.x0, wing.x1, wing.z0, wing.z1, { tall: 4.6 }),
-    block(wing.x0 - 1.2, wing.x0, wing.z0, wing.z0 + 9.5),
-    block(right, wing.x0, -2.8, -2.1),
-  );
 
   for (const court of FORECOURTS.filter(({ id }) => id.startsWith('fire station'))) {
     // Thick enough to reach the ground where it falls away; under the hall, just inside its walls.
@@ -245,7 +226,10 @@ function surroundings(parts, yard, small, obstacles, frame) {
       const count = Math.floor((z1 - z0) / PAVING);
       for (let k = 0; k < count; k++)
         things.addAlone(small, 'paving', at((x0 + x1) / 2, FLOOR, z0 + (z1 - z0) * ((k + 0.5) / count)));
-    } else box(yard, x0, x1, FLOOR - 0.7, FLOOR, z0, z1, LAID[court.id] ?? (court.id in LAID ? '#8f9499' : ASPHALT));
+    } else {
+      const color = LAID[court.id] ?? (court.id in LAID ? '#8f9499' : ASPHALT);
+      yard.box(x1 - x0, 0.7, z1 - z0, color, at((x0 + x1) / 2, FLOOR - 0.35, (z0 + z1) / 2));
+    }
   }
   // Pale kerbs let into it: along the setts, and along the path as far as the lamp.
   if (things) {
@@ -257,15 +241,8 @@ function surroundings(parts, yard, small, obstacles, frame) {
     kerbs(8, z => at(-13.4, FLOOR, z));
     // A drain before each of the station's garages.
     for (const x of [...SHUT_BAYS, STATION.bay]) things.addAlone(small, 'drain', at(x, FLOOR, 0.75));
-  } else {
-    const kerb = (x0, x1, z0, z1) => box(small, x0, x1, FLOOR - 0.5, FLOOR + 0.025, z0, z1, '#cfccc3');
-    kerb(1.38, 1.56, 10.38, 20.96);
-    kerb(1.56, 9.5, 10.38, 10.56);
-    kerb(-13.48, -13.32, 0.1, 20.96);
-  }
 
-  const { poles, board, well, lamp } = LAWN;
-  if (things) {
+    const { poles, board, well, lamp } = LAWN;
     for (const [x, z, flag] of poles) {
       const place = { ...at(x, 0, z), y: frame.ground(x, z) };
       things.addAlone(small, 'pole', place).addAlone(small, flag, { ...place, ry: frame.rotation + Math.PI });
@@ -275,71 +252,43 @@ function surroundings(parts, yard, small, obstacles, frame) {
     stand(board, 'board', Math.PI / 2);
     stand(well, 'well', 0);
     stand(lamp, 'lamp', Math.PI / 2);
-  } else {
-    for (const [x, z] of [...poles, lamp]) box(small, x - 0.07, x + 0.07, 0, 9, z - 0.07, z + 0.07, '#f2f1ec');
-    box(small, board[0] - 0.1, board[0] + 0.1, 0.8, 2.3, board[1] - 1, board[1] + 1, RED);
+    for (const [x, z] of [...poles, lamp]) obstacles.push({ ...local(x, z), radius: 0.3 });
+    obstacles.push(block(board[0] - 0.25, board[0] + 0.25, board[1] - 1.1, board[1] + 1.1), {
+      ...local(...well),
+      radius: 0.6,
+    });
   }
-  for (const [x, z] of [...poles, lamp]) obstacles.push({ ...local(x, z), radius: 0.3 });
-  obstacles.push(block(board[0] - 0.25, board[0] + 0.25, board[1] - 1.1, board[1] + 1.1), {
-    ...local(...well),
-    radius: 0.6,
-  });
 
   /** The ground under a thing that stands by itself, facing the yard's road unless turned. */
   const own = (x, z) => framer({ ...local(x, z), rotation: frame.rotation });
-  const statue = own(saint.x, saint.z);
   const florian = building('florian');
-  if (florian) florian.add(small, statue.at(0, 0, 0));
-  else {
-    for (const [x, high] of [
-      [-1.3, 1.35],
-      [0, 2],
-      [1.3, 1.35],
-    ]) {
-      small.box(0.8, high + 0.5, 0.8, '#c6b38d', statue.at(x, high / 2 - 0.25, 0));
-      small.box(0.45, 1.6, 0.35, '#d3c29d', statue.at(x, high + 0.8, 0));
-    }
+  if (florian) {
+    florian.add(small, own(saint.x, saint.z).at(0, 0, 0));
+    obstacles.push(block(saint.x - 2.3, saint.x + 2.3, saint.z - 1.2, saint.z + 1.3));
   }
-  obstacles.push(block(saint.x - 2.3, saint.x + 2.3, saint.z - 1.2, saint.z + 1.3));
-
-  const tree = own(beech.x, beech.z);
   const crown = building('copperbeech');
-  if (crown) crown.add(yard, tree.at(0, 0, 0));
-  else {
-    yard.box(1.3, 8.5, 1.3, '#8d877b', tree.at(0, 3.75, 0));
-    for (const [x, y, z, r] of [
-      [0, 12, 0, 9],
-      [0, 16.5, 0, 5.5],
-    ])
-      yard.box(r, r * 0.7, r, '#a65a2e', tree.at(x, y, z));
+  if (crown) {
+    crown.add(yard, own(beech.x, beech.z).at(0, 0, 0));
+    obstacles.push({ ...local(beech.x, beech.z), radius: 1.1 });
   }
-  obstacles.push({ ...local(beech.x, beech.z), radius: 1.1 });
 
-  for (const [name, { across, out, width, depth }, high, color] of [
-    ['schoolhouse', VILLAGE.school, 11.6, '#e9dbae'],
-    ['flats', VILLAGE.flats, 10.8, '#ecb78a'],
+  // The school with its stairs standing out of its front, and the flats with their balconies.
+  for (const [name, { across, out, width, depth }, tall, [half, deep]] of [
+    ['schoolhouse', VILLAGE.school, 11.6, [3, 2.4]],
+    ['flats', VILLAGE.flats, 10.8, [2.4, 1.4]],
   ]) {
-    const place = own(across, out);
     const model = building(name);
-    if (model) model.add(parts, place.at(0, 0, 0));
-    else parts.box(width, high, depth, color, place.at(0, high / 2, 0));
+    if (!model) continue;
+    const place = own(across, out);
+    model.add(parts, place.at(0, 0, 0));
     addFooting(parts, place, { width, depth, height: 0.05 });
+    if (name === 'schoolhouse') addFooting(parts, place, { z: depth / 2 - 0.8, width: 6, depth: 4, height: 0.05 });
     const [w, d] = [width / 2 + 0.1, depth / 2 + 0.1];
-    obstacles.push(block(across - w, across + w, out - d, out + d, { tall: high }));
+    obstacles.push(
+      block(across - w, across + w, out - d, out + d, { tall }),
+      block(across - half, across + half, out + depth / 2, out + depth / 2 + deep),
+    );
   }
-  // The school's stairs stand out of its front.
-  addFooting(parts, own(VILLAGE.school.across, VILLAGE.school.out), {
-    z: VILLAGE.school.depth / 2 - 0.8,
-    width: 6,
-    depth: 4,
-    height: 0.05,
-  });
-  // What stands out of the school's front, its stairs, and of the flats', their balconies.
-  const { school, flats } = VILLAGE;
-  obstacles.push(
-    block(school.across - 3, school.across + 3, school.out + school.depth / 2, school.out + school.depth / 2 + 2.4),
-    block(flats.across - 2.4, flats.across + 2.4, flats.out + flats.depth / 2, flats.out + flats.depth / 2 + 1.4),
-  );
 }
 
 /**
@@ -472,8 +421,10 @@ export function buildVillage(scene, obstacles) {
   surroundings(around, yard, small, obstacles, frame);
   pond(scene, parts, obstacles);
   scene.add(parts.mesh());
-  const [stationMesh, aroundMesh, smallMesh] = [station.mesh(), around.mesh(), small.mesh()];
-  scene.add(stationMesh, aroundMesh, yard.mesh(), smallMesh);
+  // Where the models can't be had there is nothing round it.
+  const built = [station, around, yard, small].map(some => (some.isEmpty ? null : some.mesh()));
+  scene.add(...built.filter(Boolean));
+  const [stationMesh, aroundMesh, , smallMesh] = built;
 
   // The doors of the bay that is driven through, at the front and at the back.
   const doors = [STATION.front - DOOR_IN, STATION.back + DOOR_IN].map((z, k) => {
@@ -601,11 +552,12 @@ export function buildVillage(scene, obstacles) {
   }
   return {
     /** The station, which the camera must not pass through, and the roof of its hall while it is open. */
-    occluders: [stationMesh, aroundMesh],
+    occluders: [stationMesh, aroundMesh].filter(Boolean),
     roofs,
     update(dt, player = null) {
       time += dt;
-      smallMesh.visible = !player || Math.hypot(player.x - STATION.x, player.z - STATION.z) < DETAIL_RANGE;
+      if (smallMesh)
+        smallMesh.visible = !player || Math.hypot(player.x - STATION.x, player.z - STATION.z) < DETAIL_RANGE;
       alarm = Math.max(0, alarm - dt);
       const flash = alarm > 0 && Math.sin(time * 17) > 0;
       engine.beacons[0].emissiveIntensity = alarm > 0 ? (flash ? 2.4 : 0.15) : 0;
