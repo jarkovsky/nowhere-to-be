@@ -82,6 +82,19 @@ export const ROUTES = {
     { path: L.NORTHWOODS.road, from: L.NORTHWOODS.entry - 250, to: L.NORTHWOODS.road.length - 6, side: 2 },
     { path: L.NORTHWOODS.ways[1].path, from: 1722, to: 2600, side: 1 },
   ],
+  // Out onto the canyon's rim and down the shelf road to its floor.
+  canyonlands: L => [
+    { path: L.CANYONLANDS.road, from: L.CANYONLANDS.entry - 250, to: L.CANYONLANDS.road.length - 4, side: 2 },
+    { path: L.CANYONLANDS.ways[2].path, from: 8, to: L.CANYONLANDS.ways[2].path.length, side: 1 },
+  ],
+  savanna: L => [
+    { path: L.SAVANNA.road, from: L.SAVANNA.entry - 250, to: L.SAVANNA.road.length - 4, side: 2 },
+    { path: L.SAVANNA.ways[1].path, from: 4, to: 900, side: 1 },
+  ],
+  highlands: L => [
+    { path: L.HIGHLANDS.road, from: L.HIGHLANDS.entry - 250, to: L.HIGHLANDS.road.length - 4, side: 2 },
+    { path: L.HIGHLANDS.ways[1].path, from: 4, to: 900, side: 1 },
+  ],
   // On the way to each far land: from before any of it is built, and to the northwoods from before its pack is sent
   // for as well, to where all of it is there.
   torainforest: L => [
@@ -99,6 +112,9 @@ export const ROUTES = {
     { path: L.ROCKTOWN.road, from: 40, to: L.ROCKTOWN.road.length - 6, side: 2 },
     { path: L.TRACKS.find(track => track.id === 'rock-top').path, from: 20, to: 200, side: 0 },
   ],
+  tocanyonlands: L => [{ path: L.CANYONLANDS.road, from: 8, to: L.CANYONLANDS.entry - 250, side: 2 }],
+  tosavanna: L => [{ path: L.SAVANNA.road, from: 8, to: L.SAVANNA.entry - 250, side: 2 }],
+  tohighlands: L => [{ path: L.HIGHLANDS.road, from: 8, to: L.HIGHLANDS.entry - 250, side: 2 }],
 };
 
 /**

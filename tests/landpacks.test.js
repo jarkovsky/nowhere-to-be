@@ -200,7 +200,8 @@ for (const land of FAR_LANDS) {
     const lands = createFarLands(new THREE.Scene());
     const mouth = land.road.at(land.border);
     /** A place inside the border, `far` metres from the land. */
-    const towards = far => {
+    const towards = off => {
+      const far = off - land.winds;
       const length = Math.hypot(mouth.x, mouth.z);
       return [mouth.x * (1 - far / length), mouth.z * (1 - far / length)];
     };
