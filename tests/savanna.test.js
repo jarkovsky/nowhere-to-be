@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SAVANNA } from '../src/world/savanna.js';
 import { terrainHeight, waterDepth } from '../src/world/terrain.js';
-import { buildLand, checkGround, everyVehicleDrives, stretch, trianglesOf } from './farland.js';
+import { buildLand, campWorks, checkGround, costsLittle, everyVehicleDrives, stretch } from './farland.js';
 
 const built = buildLand(SAVANNA);
 const way = SAVANNA.ways.find(one => one.id === 'savanna-loop');
@@ -34,6 +34,9 @@ test('every vehicle drives round the savanna on cruise', () => {
 });
 
 test('the savanna costs little to draw', () => {
-  const triangles = trianglesOf(built.scene);
-  assert.ok(triangles < 400_000, `${triangles} triangles before anything is drawn many times over`);
+  costsLittle(SAVANNA, built);
+});
+
+test('whoever stops at the camp in the savanna has it put up, on cruise as well', () => {
+  campWorks(SAVANNA, built);
 });

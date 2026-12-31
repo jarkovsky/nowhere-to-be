@@ -6,7 +6,9 @@ import { fractalNoise } from '../../core/math.js';
 import { CANYONLANDS_LIE } from '../canyonlands.js';
 import { barrelCactusGeometry, dryBushGeometry } from '../desertplants.js';
 import { foliageMaterial } from '../detail.js';
+import { model } from '../models.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
+import { overlandCamp } from './overland.js';
 
 /** Builds what is in the canyonlands, a slice at a time: yield between its parts, every few milliseconds. */
 export function* canyonlandsSlices(kit) {
@@ -54,4 +56,18 @@ export function* canyonlandsSlices(kit) {
     });
     yield 'blocks';
   }
+  // The camp: what it is made of is asked for here, so that it comes with the land.
+  const gear = {
+    awning: model('campawning'),
+    chair: model('campchair'),
+    lamps: model('camplamps'),
+    stones: model('campstones'),
+    kitchen: model('campkitchen'),
+  };
+  const { id, campsite } = kit.land;
+  yield* kit.stand(
+    'camp',
+    (group, obstacles) => overlandCamp(group, obstacles, { id, ...campsite, gear, cloth: '#c56a3f' }),
+    { sight: 260 },
+  );
 }

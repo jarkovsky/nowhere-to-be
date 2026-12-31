@@ -146,6 +146,8 @@ export const SAVANNA = layLand({
     [-2370, -582, PLAIN + 2],
   ],
   ways: [{ id: 'savanna-loop', kind: 'track', closed: true, points: LOOP, tones: RED, ford }],
+  // Beside the track, with the dry pan and the evening behind it.
+  campsite: { x: -2839, z: -641, heading: -0.39 },
   ground,
   ring: mountainsRound({ height: 120, reach: 240, seed: 7721 }),
   water: (x, z) => (near(x, z, 62) ? RIVER_LEVEL : -Infinity),

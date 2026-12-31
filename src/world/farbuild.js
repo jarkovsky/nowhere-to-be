@@ -167,7 +167,7 @@ function kitFor(land, group, scatter, { added, places, down }) {
      * Stands something in the land: `build(group, obstacles)`, which may be a generator, puts it in a
      * group of its own, which is drawn only within `sight` metres and out of the haze, and may give
      * back `{ update(dt, night, player), colliders, occluders, roofs, shelters }`: the same as a landmark
-     * does in landmarks/index.js. Out of the picture it is updated only a few times a second, by all
+     * does in landmarks/index.js, and `stops`, the places in it that a car is helped to a stop at. Out of the picture it is updated only a few times a second, by all
      * the time gone by (see core/resting.js). `roams` is how far anything in it wanders.
      */
     *stand(name, build, { sight = SIGHT, roams = 0 } = {}) {
@@ -216,6 +216,7 @@ function kitFor(land, group, scatter, { added, places, down }) {
       for (let k = 0; k < count; k++) {
         const [px, pz] = [x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z];
         if (land.outside(px, pz) > -inside || land.wayAt(px, pz, clear) || !keeps(px, pz, random)) continue;
+        if (land.offCamp(px, pz) < 1) continue;
         const h = terrainHeight(px, pz);
         if (!wet && h < land.water(px, pz) + 0.1) continue;
         const slope = Math.hypot(terrainHeight(px + 1, pz) - h, terrainHeight(px, pz + 1) - h);
@@ -584,7 +585,8 @@ export function createFarLands(
   const colliders = [];
   const leaving = [];
   const unseen = [];
-  const known = { occluders, roofs, shelters };
+  const stops = [];
+  const known = { occluders, roofs, shelters, stops };
   /** What the places of a land give of a `kind` of those. */
   const given = (places, kind) => places.flatMap(({ result }) => result[kind] ?? []);
   const lands = FAR_LANDS.map(land => {
@@ -607,6 +609,8 @@ export function createFarLands(
   return {
     /** What moves in the lands near the camera and can be bumped into. */
     colliders,
+    /** Where in the lands that are here a car is helped to a stop (see stops.js): { id, x, z, radius, stays }. */
+    stops,
     /** What has the car wait on the road to a land that isn't here yet (see landwait.js). */
     wait: createLandWait(lands),
     /**

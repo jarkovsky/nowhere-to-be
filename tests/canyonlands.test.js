@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CANYONLANDS, CANYONLANDS_LIE } from '../src/world/canyonlands.js';
 import { terrainHeight } from '../src/world/terrain.js';
-import { buildLand, checkGround, everyVehicleDrives, stretch, trianglesOf } from './farland.js';
+import { buildLand, campWorks, checkGround, costsLittle, everyVehicleDrives, stretch } from './farland.js';
 
 const built = buildLand(CANYONLANDS);
 const way = id => CANYONLANDS.ways.find(one => one.id === `canyonlands-${id}`).path;
@@ -38,6 +38,9 @@ test('every vehicle drives down the shelf road and up it again', () => {
 });
 
 test('the canyonlands cost little to draw', () => {
-  const triangles = trianglesOf(built.scene);
-  assert.ok(triangles < 400_000, `${triangles} triangles before anything is drawn many times over`);
+  costsLittle(CANYONLANDS, built);
+});
+
+test('whoever stops at the camp in the canyonlands has it put up, on cruise as well', () => {
+  campWorks(CANYONLANDS, built);
 });
