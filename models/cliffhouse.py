@@ -23,7 +23,7 @@ from kit.house import House, Opening, Place, chance, rect, toned, walls  # noqa:
 from kit.wayside import rock  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-STONE, PALE, ROSE = '#c79b72', '#d2a97f', '#bd9069'
+STONE, PALE, ROSE = '#b8774f', '#c4875d', '#aa694b'
 INSIDE, FLOOR, TIMBER, POLE = '#2e1f19', '#8d6749', '#6f543c', '#8a6e50'
 LIT = '#f2b66a'
 
@@ -34,7 +34,7 @@ timbers = []
 
 def hole(u, v, wide, high, deep=0.32):
     """A window: a plain hole through the stone, dark inside."""
-    return Opening(rect(u - wide / 2, v - high / 2, u + wide / 2, v + high / 2), [(0, 0, '#8a6448'), (0, -deep, INSIDE)], INSIDE)
+    return Opening(rect(u - wide / 2, v - high / 2, u + wide / 2, v + high / 2), [(0, 0, '#7d5238'), (0, -deep, INSIDE)], INSIDE)
 
 
 def room(x, z, wide, deep, top, tone, windows=(), right=(), left=(), foot=-0.3, doors=(), beams=None, broken=0):

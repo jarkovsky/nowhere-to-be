@@ -118,8 +118,8 @@
     },
     "balancedrock": {
       "kind": "prop",
-      "source": "af295cbc79b402d7",
-      "file": "07a9c4dc6ea46201",
+      "source": "14599f8b0f4c71a9",
+      "file": "f52299ec17b7af91",
       "blender": "5.2.1",
       "bytes": 115092,
       "triangles": 2700,
@@ -752,8 +752,8 @@
     },
     "cliffhouse": {
       "kind": "prop",
-      "source": "b27ee4bc4d32ab94",
-      "file": "2f45ce4e4f9d0994",
+      "source": "1c51990e4218a89c",
+      "file": "588173780b22abc3",
       "blender": "5.2.1",
       "bytes": 147892,
       "triangles": 2184,
@@ -1361,8 +1361,8 @@
     },
     "finarch": {
       "kind": "prop",
-      "source": "94039517071b1eb8",
-      "file": "9f88d2222e16a6b0",
+      "source": "dc675a848ab25f3b",
+      "file": "fd90186e939e59ea",
       "blender": "5.2.1",
       "bytes": 140824,
       "triangles": 2474,
@@ -1634,7 +1634,7 @@
     },
     "fossil": {
       "kind": "prop",
-      "source": "84477a0e30fbd0b2",
+      "source": "1db19c60494eac96",
       "file": "cca59276bbbbd434",
       "blender": "5.2.1",
       "bytes": 125140,
@@ -1823,7 +1823,7 @@
     },
     "greatarch": {
       "kind": "prop",
-      "source": "84c5173310c097fd",
+      "source": "6f7638b58b08681d",
       "file": "b976b8b6922f9e67",
       "blender": "5.2.1",
       "bytes": 134968,
@@ -2059,7 +2059,7 @@
     },
     "hoodoos": {
       "kind": "prop",
-      "source": "940c764118176ef7",
+      "source": "69396f6fe644ef63",
       "file": "9251ad827034a221",
       "blender": "5.2.1",
       "bytes": 119888,
@@ -2837,8 +2837,8 @@
     },
     "naturalbridge": {
       "kind": "prop",
-      "source": "6da6cd016a1e5bb0",
-      "file": "6d798d7e34ae8533",
+      "source": "f2f1af9e8e824096",
+      "file": "f512157fa956589a",
       "blender": "5.2.1",
       "bytes": 141600,
       "triangles": 2690,
