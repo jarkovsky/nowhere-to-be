@@ -244,6 +244,30 @@ export function ifHere(make) {
   }
 }
 
+/**
+ * The same for something made a slice at a time (see core/slices.js): gives what `slices` gives in the end, or
+ * null as soon as it asks for a model that is still to come.
+ */
+export function* ifHereInSlices(slices) {
+  for (;;) {
+    let step;
+    sparing++;
+    try {
+      step = slices.next();
+    } catch (error) {
+      if (error !== NOT_HERE) throw error;
+      return null;
+    } finally {
+      sparing--;
+    }
+    if (step.done) return step.value;
+    yield step.value;
+  }
+}
+
+/** Whether the models come in packs, as they do in a page: in Node each is read from its file, and all are here. */
+export const inPacks = () => fetched !== null;
+
 /** The pack `name` is held in, if it has come. */
 function holderOf(name) {
   for (const kept of packs.values()) if (Object.hasOwn(kept, name)) return kept;

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PartsBuilder, flatMaterial, prism, profile, smoothColorMaterial } from '../world/build.js';
 import { detailMap } from '../world/detail.js';
-import { runToEnd } from '../core/slices.js';
+import { whole } from '../core/slices.js';
 import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { shadowOnly } from '../world/shadows.js';
 import { createLoadSpot } from './loads.js';
@@ -3410,7 +3410,7 @@ function roundedPanel(width, height, depth, radius) {
  * plates go where the file says, and from its boxes if it has none. A copy of a modelled one
  * that no material paints has its body in the colour `paint`.
  */
-export const vehicleParts = (name, paint) => runToEnd(vehiclePartsSlices(name, paint));
+export const vehicleParts = whole(vehiclePartsSlices);
 
 /** The same, a slice at a time (see core/slices.js). */
 export function* vehiclePartsSlices(name, paint = null) {
@@ -3802,16 +3802,25 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     return { root, shape };
   }
 
-  /** Each vehicle is built the first time it is chosen. */
+  /**
+   * Each vehicle is built the first time it is chosen: at once for whoever chooses it, and a slice at a time
+   * (see core/slices.js) for one that is made between the game's frames. Nothing of it is on the car until
+   * the last slice is done.
+   */
   const vehicles = {};
-  function build(name) {
-    const { painted, trim, cargo: cargoParts, spec } = vehicleParts(name);
+  function* buildSlices(name) {
+    const { painted, trim, cargo: cargoParts, spec } = yield* vehiclePartsSlices(name);
+    yield 'car';
     // A race car has none, and the flatbed fits its own at the back (`plateEnds` are the ends left to this).
     if (spec.plates !== false) numberPlates([trim, painted], { ends: spec.plateEnds });
     const shell = new THREE.Group();
-    if (!painted.isEmpty) shell.add(painted.mesh({ material: painted.smooth ? satin : paint }));
-    shell.add(trim.mesh(trim.smooth && spec.livery ? { material: livery } : {}));
-    if (spec.coat) shell.add(spec.coat.mesh({ material: spec.coat.smooth ? satinMaterial : paintMaterial }));
+    if (!painted.isEmpty) shell.add(yield* painted.meshSlices({ material: painted.smooth ? satin : paint }));
+    yield 'car';
+    shell.add(yield* trim.meshSlices(trim.smooth && spec.livery ? { material: livery } : {}));
+    yield 'car';
+    if (spec.coat) {
+      shell.add(yield* spec.coat.meshSlices({ material: spec.coat.smooth ? satinMaterial : paintMaterial }));
+    }
     // What a far shape stands in for: the body, and the wheels and the fittings further down.
     const bodywork = [...shell.children];
     if (spec.glass) {
@@ -3819,8 +3828,9 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       glass.receiveShadow = true;
       shell.add(glass);
     }
-    const cargo = cargoParts.isEmpty ? null : cargoParts.mesh();
+    const cargo = cargoParts.isEmpty ? null : yield* cargoParts.meshSlices();
     if (cargo) shell.add(cargo);
+    yield 'car';
     const [tx, ty, tz, length, ladder] = spec.tent;
     // An open car has no roof to put the tent up on, so it carries it packed.
     const tent = spec.openTop ? createPackedTent(length) : createRoofTent(length, ty, ladder);
@@ -3868,9 +3878,11 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     if (blue.length) shell.add(...blue);
     const monitor = spec.monitor ? createMonitor(spec.monitor) : null;
     if (monitor) shell.add(monitor.yaw);
+    yield 'car';
     // Measured before it goes on the car, so where the car is doesn't come into it.
     const reach = sizeOf(shell, spec);
     const drawn = planOf(shell, spec.wheels, reach);
+    yield 'car';
     // Nor do the glows round the lamps come into it.
     shell.add(lampGlow(spec.headlamps, -1, headGlow), lampGlow(spec.brakeLights, 1, tailGlow, 1.4));
     // The winch and the tow ball are fixed to every vehicle but stay out of its size, which the
@@ -3878,14 +3890,14 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     const fittings = new PartsBuilder();
     winchParts(fittings, spec.mounts.winch);
     if (!spec.trailer) hitchParts(fittings, spec.mounts.hitch);
-    bodywork.push(fittings.mesh());
+    bodywork.push(yield* fittings.meshSlices());
     shell.add(bodywork.at(-1));
-    body.add(shell);
     // What the bed carries rides on it, clean of the mud and out of the size, like the fittings.
     const load = spec.bed ? createLoadSpot(shell, spec.bed, spec.bed.at) : null;
     if (load && spec.bed.load) load.show(spec.bed.load, load.slotsOf(spec.bed.load).length);
+    yield 'car';
     const trailer = spec.trailer ? createTrailer(spec.trailer, paint, satin, brakeMaterial, reverseMaterial) : null;
-    if (trailer) towed.add(trailer.root);
+    yield 'car';
 
     // Wheels hang from the root rather than the body, so they don't lean with it.
     const wheels = spec.wheels.map(({ x, z, radius, width, hub, holes, lugs, face, shape }) => {
@@ -3893,21 +3905,27 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       // At rest each wheel sits a little above its own radius, leaving room to droop.
       wheel.rest = radius + 0.06;
       wheel.pivot.position.set(x, wheel.rest, z);
-      root.add(wheel.pivot);
       return { ...wheel, front: z < 0 };
     });
+    yield 'car';
 
     for (const part of [...shell.children, ...popups.flatMap(pod => pod.children), ...(lift?.meshes ?? [])]) {
       if (part.isMesh && !lampMaterials.includes(part.material)) muddy(part);
     }
     for (const wheel of wheels) wheel.spin.children.forEach(muddy);
     trailer?.root.traverse(part => part.isMesh && !lampMaterials.includes(part.material) && muddy(part));
+    yield 'car';
     // The far shape casts the shadow of a modelled vehicle's body and wheels. What it carries casts its own.
     const distant = spec.far ? createDistant(spec) : null;
     if (distant) {
       for (const part of bodywork) part.castShadow = false;
       for (const wheel of wheels) wheel.tire.castShadow = false;
     }
+    yield 'car';
+    // Only now is it put on the car, all of it at once.
+    body.add(shell);
+    if (trailer) towed.add(trailer.root);
+    for (const wheel of wheels) root.add(wheel.pivot);
     return (vehicles[name] = {
       shell,
       bodywork,
@@ -3927,6 +3945,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       plan: drawn,
     });
   }
+  const build = whole(buildSlices);
 
   // One spotlight between the headlamps keeps the light count (and cost) down.
   const headlight = beam ? new THREE.SpotLight('#fff0bd', 0, LAMP_REACH, Math.PI * 0.24, 0.6, 1.2) : null;

@@ -303,6 +303,7 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
         placeStatue(friend);
         friends.push(friend);
       },
+      () => copies.statueSlices(entry.vehicle, entry.color),
     );
   }
 

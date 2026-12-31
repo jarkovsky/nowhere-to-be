@@ -68,10 +68,10 @@ const { createObstacleIndex } = await import('../src/core/collision.js');
 const { DEPOT } = await import('../src/world/layout.js');
 
 const packs = createPlacePacks('pack-*.bin');
-/** Sends for the packs called `wanted` and has whatever was waiting for them made, one thing a frame as the game does. */
+/** Sends for the packs called `wanted` and has whatever was waiting for them made, a slice a frame as the game does. */
 async function arrive(wanted) {
   const came = await packs.fetch(packs.named(wanted));
-  for (let frames = 0; frames < 400 && stepLatecomers(); frames++);
+  for (let frames = 0; frames < 20000 && stepLatecomers(); frames++);
   return came;
 }
 /** What `make()` asks for, by name, each with whether every asking could do without it. */
@@ -196,7 +196,10 @@ test('the traffic is drawn from the kinds that are here, as many as ever, and a 
       waits,
       `${name}: who is stood in for`,
     );
-    for (let k = 0; k < 30; k++) traffic.update(1 / 30, { player: far, night: 0 });
+    for (let k = 0; k < 30; k++) {
+      traffic.update(1 / 30, { player: far, night: 0 });
+      stepLatecomers();
+    }
     assert.deepEqual(
       traffic.getState().map(t => t.turn === -1),
       waits,
@@ -215,13 +218,21 @@ test('the traffic is drawn from the kinds that are here, as many as ever, and a 
   // The packs come: out of sight, each gives way to one of its own kinds, and the visitors are there to be called.
   assert.equal(await arrive(ids.filter(id => Object.values(world.late).includes(id))), true);
   for (const [name, road, traffic] of made) {
-    for (let k = 0; k < 600; k++) traffic.update(1 / 30, { player: far, night: 0 });
+    // Its own kind is made in what is left of the frames, a slice in each, and takes over once it is made.
+    let [slices, turns] = [0, 0];
+    for (let k = 0; k < 3000; k++) {
+      const before = traffic.getState().filter(t => t.turn === -1).length;
+      traffic.update(1 / 30, { player: far, night: 0 });
+      turns += before - traffic.getState().filter(t => t.turn === -1).length;
+      if (stepLatecomers()) slices++;
+    }
     const travellers = traffic.getState();
     assert.equal(travellers.length, road.travellers.length);
     assert.ok(
       travellers.every(t => t.turn >= 0),
       `${name}: every traveller is of its own kind`,
     );
+    assert.ok(slices >= turns * 5, `${name}: none of them made in one frame (${slices} slices for ${turns})`);
   }
   assert.deepEqual(wrong, []);
   assert.equal(latecomers(), 0);
@@ -292,7 +303,7 @@ test('the vehicle a page goes on in is one request beside the rest, and without 
   assert.deepEqual(wrong, []);
 });
 
-test('a friend, a car to tow and a car on the ferry are each there once its model is, one made in a frame', async () => {
+test('a friend, a car to tow and a car on the ferry are each there once its model is, made a slice in a frame and one after another', async () => {
   const { letGoOfModels, takeModels } = await import('../src/world/models.js');
   // As a page starts: none of the packs that follow the first file is here.
   const all = [...new Set(Object.values(world.late))];
@@ -320,15 +331,16 @@ test('a friend, a car to tow and a car on the ferry are each there once its mode
   assert.equal(stepLatecomers(), false, 'nothing is made while nothing has come');
   assert.equal(scene.children.length, drawn);
 
-  // The packs come, in any order: each thing is made in a frame of its own.
+  // The packs come, in any order: each thing is made over several frames, and no two in one.
   for (const id of all.reverse()) takeModels(id, taken[id]);
   let frames = 0;
-  while (stepLatecomers()) {
+  for (let left = latecomers(); stepLatecomers(); left = latecomers()) {
     frames++;
-    assert.ok(frames < 400);
+    assert.ok(frames < 20000);
+    assert.ok(left - latecomers() <= 1, 'one at a time');
   }
   assert.equal(latecomers(), 0);
-  assert.equal(frames, waited, 'one in a frame');
+  assert.ok(frames >= waited * 5, `none of them made in one frame (${frames} frames for ${waited})`);
   assert.equal(there().length, DEPOT.bays.length + 1, 'every friend is at the depot');
   assert.equal(
     new Set(friends.getState().map(friend => friend.bay)).size,

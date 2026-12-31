@@ -3,7 +3,7 @@
 // builds a traveller in code asks here first, and builds it where there is no model of it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { runToEnd } from '../core/slices.js';
+import { whole } from '../core/slices.js';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, plate } from './car.js';
 import { planOf } from './plan.js';
@@ -64,7 +64,7 @@ function carry(found, load, paint, parts, far) {
  * down opens its bonnet (see world/breakdown.js), from its middle. `carrying` is another file's
  * vehicle on its bed, { file, paint }: it stands at the point called load, and is drawn as part of it.
  */
-export const traveller = (file, look) => runToEnd(travellerSlices(file, look));
+export const traveller = whole(travellerSlices);
 
 /** The same, a slice at a time (see core/slices.js). */
 export function* travellerSlices(

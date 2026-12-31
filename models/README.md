@@ -212,7 +212,10 @@ at all, and nothing is built from blocks in its place: its tile in the garage sh
 cannot be chosen, and the traffic is drawn from the kinds that are here. So whatever makes a
 vehicle at the start and can do without it for a moment asks inside `ifHere`
 (`src/world/models.js`) or makes it with `onceHere` (`src/world/latecomers.js`), which makes it
-at once if its model is here and otherwise in a frame after it has come, one thing a frame.
+at once if its model is here and otherwise once it has come: a slice at a time in what is left
+of the frames, one thing after another, so that nothing arrives with a hitch. For that the long
+part of making it must be a builder written in slices (`src/core/slices.js`) and asked for
+through `whole`, as `traveller`, `vehicleParts` and the emergency vehicles' builder are.
 Whatever asks outright keeps its model in the first file, as long as the census hears it:
 `atTheStart` there makes what `src/game.js` makes of vehicles as it starts, and something new
 made at the start belongs in both. `tests/vehiclepacks.test.js` holds this, and

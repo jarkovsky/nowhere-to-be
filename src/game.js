@@ -623,18 +623,22 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   /** Goes on with what is far from the start in the time left once a frame that began at `began` is drawn, where one is asked for `every` so many ms (see world/arrivals.js). */
   function buildLater(began, every) {
     const now = performance.now();
+    const settling = now < playedAt + SETTLING;
     arrivals.goOn({
       car: state,
       driving: mode === 'driving',
       began,
-      settling: now < playedAt + SETTLING,
+      settling,
       every,
     });
     // And sends for the models of the places that can't be built without them, those of the one wanted soonest first (see world/placepacks.js).
     wantPacks();
-    // And with what the shadows are cast by, which can wait: until then it only takes longer to draw them.
     const left = every - 3 - (performance.now() - began);
-    if (left > 0 || ++held % 4 === 0) shadows.goOn(Math.min(left / 3, 3));
+    if (left <= 0 && ++held % 4 !== 0) return;
+    // And makes whatever waited for its model and has it now, a slice at least (see world/latecomers.js).
+    if (!settling && stepLatecomers(Math.min(left, mode === 'driving' ? 3 : 8))) return;
+    // And with what the shadows are cast by, which can wait: until then it only takes longer to draw them.
+    shadows.goOn(Math.min(left / 3, 3));
   }
 
   /**
@@ -1525,8 +1529,6 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   function frame(now) {
     requestAnimationFrame(frame);
-    // Whatever was waiting for its model is made once that is here, one thing a frame (see world/latecomers.js).
-    stepLatecomers();
     const frameMs = now - lastFrame;
     // 60 fps is plenty; idle scenes run at 30. High refresh screens skip frames.
     // Short of time while driving, as many as come evenly (see core/frames.js).

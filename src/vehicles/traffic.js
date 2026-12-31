@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../core/math.js';
-import { runToEnd } from '../core/slices.js';
+import { madeInSlices, whole } from '../core/slices.js';
 import { turnWheel } from '../core/standing.js';
 import { penetration } from '../core/collision.js';
 import { DEFAULT_BODY } from '../core/driving.js';
@@ -30,8 +30,8 @@ import {
   ROAD_HALF_WIDTH,
   SPAWN,
 } from '../world/layout.js';
-import { onceHere } from '../world/latecomers.js';
-import { arrivals, ifHere } from '../world/models.js';
+import { inFrames, onceHere } from '../world/latecomers.js';
+import { arrivals, ifHere, ifHereInSlices } from '../world/models.js';
 import { createPath, headingOf } from '../world/path.js';
 import { drivingHeight, finHeight, isDriveable, onDeck, onFin, waterDepth } from '../world/terrain.js';
 import { PartsBuilder, letGoOfShades, movingSlices } from '../world/build.js';
@@ -154,7 +154,7 @@ export function bus() {
  * shape, and without the luggage on its roof: `load(parts, rack)` puts this one's own there,
  * `rack` being the middle of the floor of its roof rack.
  */
-const responder = (name, paint, load) => runToEnd(responderSlices(name, paint, load));
+const responder = whole(responderSlices);
 
 /** The same, a slice at a time (see core/slices.js). */
 function* responderSlices(name, paint = null, load = null) {
@@ -598,6 +598,15 @@ export function finished(vehicle) {
   return vehicle;
 }
 
+/** A vehicle of the kind `kind()` gives the model of, finished, a slice at a time (see core/slices.js). */
+export function* vehicleSlices(kind) {
+  const model = yield* madeInSlices(kind);
+  yield 'vehicle';
+  const vehicle = createVehicle(model);
+  yield 'vehicle';
+  return finished(vehicle);
+}
+
 /** The fire engine that waits at the village fire station. */
 export const parkedFireEngine = () => createVehicle(fireEngine());
 
@@ -935,6 +944,9 @@ export function createTraffic(scene, network = VALLEY) {
         seen: false,
         // One standing in looks for its own kinds whenever more models have come.
         looked: -1,
+        // The kind it gives way to next, as [which, the vehicle], once that is made, and whether it is being made.
+        next: null,
+        making: false,
         s: road.length * at,
         direction,
         cruise,
@@ -970,6 +982,7 @@ export function createTraffic(scene, network = VALLEY) {
         visitors.push(v);
         everyone.push(v);
       },
+      () => vehicleSlices(model),
     );
   }
 
@@ -977,22 +990,49 @@ export function createTraffic(scene, network = VALLEY) {
   const turnDue = t => (t.turn === STANDING_IN ? t.looked !== arrivals() : t.seen && t.kinds.length > 1);
 
   /**
+   * The next of the kinds that share a traveller's place, as [which, the vehicle], or null if none but the one
+   * driving is here: made, if it has not been, a slice at a time. A kind whose model is still to come is passed
+   * over, and one standing in gives way to the first that is here.
+   */
+  function* nextOf(t) {
+    for (let k = 1; k <= t.kinds.length; k++) {
+      const turn = (t.turn + k) % t.kinds.length;
+      if (turn === t.turn) break;
+      t.built[turn] ??= yield* ifHereInSlices(vehicleSlices(t.kinds[turn]));
+      if (t.built[turn]) return [turn, t.built[turn]];
+    }
+    return null;
+  }
+
+  /**
    * Out of sight, the next of the kinds that share a traveller's place takes over from it, driving
-   * on from where it is, unless anyone else on the road is near enough to be in its way. A kind whose
-   * model is still to come is passed over, and one standing in gives way to the first that is here.
+   * on from where it is, unless anyone else on the road is near enough to be in its way. Where frames
+   * are drawn the next kind is made in what is left of them (see world/latecomers.js), and takes over
+   * once it is made and the traveller is out of sight.
    */
   function takeTurn(t) {
+    if (t.making) return;
     if (everyone.some(o => o !== t && (o.active ?? true) && apart(o.s, t.s) < 60)) return;
+    if (!t.next) {
+      const looked = arrivals();
+      t.making = true;
+      inFrames(
+        () => nextOf(t),
+        found => {
+          t.making = false;
+          t.next = found;
+          if (found) return;
+          t.seen = false;
+          t.looked = looked;
+        },
+      );
+      if (!t.next) return;
+    }
+    const [turn, next] = t.next;
+    t.next = null;
     t.seen = false;
     t.looked = arrivals();
-    let next = null;
-    for (let k = 1; k <= t.kinds.length && !next; k++) {
-      const turn = (t.turn + k) % t.kinds.length;
-      if (turn === t.turn) return;
-      next = t.built[turn] ??= ifHere(() => made(t.kinds[turn]));
-      if (next) t.turn = turn;
-    }
-    if (!next) return;
+    t.turn = turn;
     next.root.position.copy(t.root.position);
     const { n, speed } = t.line;
     onRoad(Object.assign(t, next), n, speed);
