@@ -109,7 +109,7 @@ export const CLEARINGS = [
   // Along the fin of rock out to the arch: its sides lean out a long way where it stands tall.
   ...ROCK_FIN.path.samples.filter((_, i) => i % 6 === 0).map(({ x, z }) => ({ x, z, r: 13 })),
   ...[...FJORD_VILLAGE.houses, ...FJORD_VILLAGE.boathouses].map(({ x, z }) => ({ x, z, r: 9 })),
-  { x: FJORD_VILLAGE.church.x, z: FJORD_VILLAGE.church.z, r: 12 },
+  { x: FJORD_VILLAGE.church.x, z: FJORD_VILLAGE.church.z, r: 14 },
   ...FARMS.flatMap(farm => [
     { x: farm.x, z: farm.z, r: 28 },
     { x: farm.paddock.x, z: farm.paddock.z, r: farm.paddock.radius + 4 },

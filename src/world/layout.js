@@ -7851,13 +7851,15 @@ export const CARGO_SITES = [
  * valley floor beside a river, say) for a `level` of 'ground'.
  */
 export const PADS = [
-  ...[...FJORD_VILLAGE.houses, ...FJORD_VILLAGE.boathouses, FJORD_VILLAGE.church].map(({ x, z, level }) => ({
+  ...[...FJORD_VILLAGE.houses, ...FJORD_VILLAGE.boathouses].map(({ x, z, level }) => ({
     x,
     z,
     level,
     radius: 6,
     falloff: 5,
   })),
+  // The church is seventeen metres long, and lies along the slope.
+  { x: FJORD_VILLAGE.church.x, z: FJORD_VILLAGE.church.z, level: FJORD_VILLAGE.church.level, radius: 9, falloff: 7 },
   ...FARMS.map(({ x, z }) => ({ x, z, radius: 16, falloff: 10 })),
   ...VILLAGE.houses.map(({ x, z }) => ({ x, z, radius: 6, falloff: 6 })),
   { x: VILLAGE.fireStation.x, z: VILLAGE.fireStation.z, radius: 10, falloff: 6 },

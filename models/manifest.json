@@ -3713,6 +3713,19 @@
         { "name": "window.b", "parent": null, "triangles": 44 }
       ]
     },
+    "stavechurch": {
+      "kind": "landmark",
+      "source": "253c7462911abb5e",
+      "file": "8166207397459c0a",
+      "blender": "5.2.1",
+      "bytes": 356064,
+      "triangles": 5150,
+      "far": 412,
+      "nodes": [
+        { "name": "church", "parent": null, "triangles": 5150 },
+        { "name": "far", "parent": null, "triangles": 412 }
+      ]
+    },
     "steamengine": {
       "kind": "traffic",
       "source": "abc028d72676690e",
