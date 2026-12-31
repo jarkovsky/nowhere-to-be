@@ -134,7 +134,7 @@ class ModelNode {
 class Model {
   constructor(name, kept) {
     this.name = name;
-    /** What the file says it is, which sets its budget: 'garage', 'livery', 'traffic', 'machine', 'animal', 'prop'. */
+    /** What the file says it is, which sets its budget: 'garage', 'livery', 'traffic', 'machine', 'animal', 'landmark', 'prop'. */
     this.kind = kept.kind;
     /** The names of the joints a skin that bends moves with, in the order its corners number them, or null. */
     this.joints = kept.joints ?? null;
