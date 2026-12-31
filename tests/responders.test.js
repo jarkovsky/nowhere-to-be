@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createObstacleIndex, penetration } from '../src/core/collision.js';
 import { RESPONDERS, SAVE_KEY, VEHICLES, createJournal } from '../src/core/journal.js';
 import { BASE_RING, baseOf, createParkUp, stepParkUp } from '../src/core/parkup.js';
-import { BASES, FIRE_STATION_BAY } from '../src/world/bases.js';
+import { BASES, FIRE_STATION_BAY, FIRE_STATION_HALL } from '../src/world/bases.js';
 import { buildVillage } from '../src/world/landmarks/village.js';
 import { ROAD } from '../src/world/layout.js';
 import { headingOf } from '../src/world/path.js';
@@ -296,7 +296,7 @@ test('the bases are one line each, for a first responder, and the fire engine pa
     for (const key of ['x', 'z', 'heading']) assert.ok(Number.isFinite(base[key]), `${base.vehicles}: ${key}`);
   }
   const { door, ...station } = baseOf(BASES, 'fireengine');
-  assert.deepEqual(station, { vehicles: ['fireengine'], ...FIRE_STATION_BAY });
+  assert.deepEqual(station, { vehicles: ['fireengine'], ...FIRE_STATION_BAY, inside: FIRE_STATION_HALL });
   assert.ok(Math.hypot(door.x - station.x, door.z - station.z) < 8, 'it answers from its doors');
   // A base may have several vehicles.
   const shared = [{ vehicles: ['ambulance', 'pickup'], x: 0, z: 0, heading: 0 }];
@@ -351,6 +351,8 @@ test('stopped in the ring at its base, a first responder parks up, and driving o
     assert.equal(park.parked, null);
     // Let go, it does not park again until it has been out of the ring.
     assert.deepEqual(hold(park, vehicle, { ...at, speed: 0 }, 3), [], 'not caught again');
+    // At one it is driven into, it parks inside next (see firestation.test.js).
+    if (base.inside) continue;
     const outside = { ...at, x: base.x + BASE_RING + 1 };
     hold(park, vehicle, outside, 0.1);
     // Parked again, it leaves as it drives out of the ring or another vehicle is chosen.
@@ -382,7 +384,7 @@ test("while the fire engine is driven, the village's own is out and nothing of i
   assert.equal(village.getState().door, 1, 'the door rolls up for the player parked there');
   assert.ok(village.getState().answer.wave > 0.5, 'and a firefighter comes out waving');
   village.setResponder(false, false);
-  for (let time = 0; time < 6; time += 1 / 30) village.update(1 / 30);
+  for (let time = 0; time < 8; time += 1 / 30) village.update(1 / 30);
   assert.deepEqual(state(), { engine: true, door: 0, out: 0 }, 'back again after');
   assert.ok(near() > 0);
 });

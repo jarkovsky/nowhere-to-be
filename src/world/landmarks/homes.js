@@ -1,5 +1,5 @@
 // The buildings made in Blender (see models/kit/house): the cabin, the farmhouse, the barn, its silo,
-// the windmill, the fire station with its tower and the depot. Each stands once, so its shape is worth a file;
+// the windmill, the fire station with all that stands round it and the depot. Each stands once, so its shape is worth a file;
 // the houses there are dozens of are built in code (see house.js). Like the ones built in code they become part of the
 // mesh of whatever they stand among, and cost nothing more to draw.
 //
@@ -143,9 +143,13 @@ class Building {
     return this;
   }
 
-  /** Adds one node alone, about its own origin, to the `parts` of something that moves: a door, a set of sails. */
-  addAlone(parts, name) {
-    parts.add(this.shape(name), null, HALF_TURN);
+  /**
+   * Adds one node alone, about its own origin, to the `parts` of something that moves (a door, a set of
+   * sails), or with that origin at a place of its own ({ x, y, z, ry }), as one of several alike.
+   */
+  addAlone(parts, name, { x = 0, y = 0, z = 0, ry = 0 } = {}) {
+    placed.compose(spot.set(x, y, z), quaternion.setFromAxisAngle(upright, ry), size.set(1, 1, 1)).multiply(HALF_TURN);
+    parts.add(this.shape(name), null, placed);
     return this;
   }
 }

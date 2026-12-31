@@ -7,6 +7,7 @@
 // `onto(u, v)` gives the place [x, y, z] on the rock that a point of the picture lies at.
 import * as THREE from 'three';
 import { createRandom, valueNoise } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 
 const RED = '#7d2f22';
 const OCHRE = '#b9762f';
@@ -303,11 +304,12 @@ function mural() {
 }
 
 /** Lays outlines on the rock: each filled, a finger's breadth off it, its paint worn thin in patches so that the `rock` shows through. */
-function lay(outlines, onto, rock, lift) {
+function* laySlices(outlines, onto, rock, lift) {
   const [positions, colors, normals] = [[], [], []];
   const [tone, under] = [new THREE.Color(), new THREE.Color(rock)];
   const [a, b, c, out] = [0, 0, 0, 0].map(() => new THREE.Vector3());
-  for (const [outline, color, over] of outlines) {
+  for (const [k, [outline, color, over]] of outlines.entries()) {
+    if (k % 8 === 7) yield 'pictures';
     const points = outline.map(([u, v]) => new THREE.Vector2(u, v));
     if (THREE.ShapeUtils.area(points) < 0) points.reverse();
     for (const face of THREE.ShapeUtils.triangulateShape(points, [])) {
@@ -335,8 +337,10 @@ function lay(outlines, onto, rock, lift) {
 const flatWall = (u, v) => [u, v, 0];
 
 /** The painted wall's picture. `onto` lays it on the rock, whose colour is `rock`; without it it is flat, facing along +Z. */
-export const muralGeometry = (onto = flatWall, rock = '#c2643f') => lay(mural(), onto, rock, 0.02);
+export const muralGeometry = (onto, rock) => runToEnd(muralSlices(onto, rock));
+/** The same, a slice at a time (see core/slices.js). */
+export const muralSlices = (onto = flatWall, rock = '#c2643f') => laySlices(mural(), onto, rock, 0.02);
 
 /** The noon spiral, 0.9 m across about its middle, pecked through the dark skin of the rock to the pale stone under it. */
 export const spiralGeometry = (onto = flatWall, rock = '#b4553a') =>
-  lay([[band(spiral(4.2, 0.45, 64), 0.036), PECKED, 0]], onto, rock, 0.015);
+  runToEnd(laySlices([[band(spiral(4.2, 0.45, 64), 0.036), PECKED, 0]], onto, rock, 0.015));

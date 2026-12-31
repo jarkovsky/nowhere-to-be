@@ -49,8 +49,14 @@ export const FILLED = {
   highlands: OPEN.highlands ? highlandsSlices : null,
 };
 
+/** What is heard of an engine in the air where there is none. */
+const SILENT = { level: 0, rate: 18, plane: true, at: null };
+
 /** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
-const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
+const GRASSED = {
+  northwoods: { meadow: true, clearings: CLEARINGS },
+  savanna: { meadow: true, clearings: [] },
+};
 
 /**
  * A land's pack is sent for once the camera is this near it: a quarter of a minute before the land is begun, at
@@ -77,6 +83,12 @@ const THROUGH = { distance: 1000, line: 0.55 };
 const OVER_GAP = 150;
 /** This near the gap, in metres, what will be seen through it is on the graphics card. */
 const MOUTH = 300;
+/**
+ * What of a land stands over the border by its gap would be there from one frame to the next, once the land is put
+ * together: until the camera is this near the gap, in metres, it is kept back while that is in the picture, for so many
+ * seconds at the most.
+ */
+const UNSEEN = { near: 450, about: 200, seconds: 20 };
 /** From outside its fence, the trees of a wooded land hide whatever stands among them further off than this. */
 const WOODED = { rainforest: 110 };
 /** Whatever is scattered at more than this many times its own size is a stand of trees seen from afar, not a plant (see jungleMound in landmarks/rainforest-plants.js). */
@@ -170,7 +182,8 @@ function kitFor(land, group, scatter, { added, places, down }) {
      * back `{ update(dt, night, player), colliders, occluders, roofs, shelters }`: the same as a landmark
      * does in landmarks/index.js, and `stops`, the places in it that a car is helped to a stop at, and
      * `hearHorn(x, z, say)`, called when the car blows its horn at (x, z) within `sight` of it: `say(x, z)` sounds
-     * that same horn again from there, as an echo does. Out of the picture it is updated only a few times a second,
+     * that same horn again from there, as an echo does, and `say(x, z, { after })` a ringing rock that many seconds
+     * later. `engineSound(eye)` is how a plane in it is heard, as in vehicles/plane.js. Out of the picture it is updated only a few times a second,
      * by all the time gone by (see core/resting.js). `roams` is how far anything in it wanders.
      */
     *stand(name, build, { sight = SIGHT, roams = 0 } = {}) {
@@ -196,7 +209,11 @@ function kitFor(land, group, scatter, { added, places, down }) {
      * `color(x, z, random)`. With `solid`, a car bumps into it, that many metres across its middle at
      * a scale of one. Gives back where they stand.
      */
-    strew({
+    strew(look) {
+      return runToEnd(this.strewSlices(look));
+    },
+    /** The same, a slice at a time (see core/slices.js): thousands of places are looked at for what grows thick. */
+    *strewSlices({
       every,
       keeps = () => true,
       inside = 4,
@@ -217,6 +234,7 @@ function kitFor(land, group, scatter, { added, places, down }) {
       const items = [];
       const count = Math.round((4 * half.x * half.z) / every);
       for (let k = 0; k < count; k++) {
+        if (k % 200 === 199) yield 'strewn';
         const [px, pz] = [x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z];
         if (land.outside(px, pz) > -inside || land.wayAt(px, pz, clear) || !keeps(px, pz, random)) continue;
         if (land.offCamp(px, pz) < 1) continue;
@@ -235,7 +253,7 @@ function kitFor(land, group, scatter, { added, places, down }) {
         spots.push(spot);
         if (solid) added.push({ x: px, z: pz, radius: solid * spot.scale });
       }
-      if (items.length) scatter.add({ ...look, items });
+      if (items.length) yield* scatter.addSlices({ ...look, items });
       return spots;
     },
   };
@@ -269,6 +287,8 @@ function onCard(roots) {
     thing.isBufferGeometry ? { dispose: () => canBeSentAgain(thing) && thing.dispose() } : thing,
   );
 }
+
+const about = new THREE.Sphere(new THREE.Vector3(), UNSEEN.about);
 
 /**
  * One land: asleep, being put together (`slices`), or awake. Asleep, nothing of it is kept but its plan (see
@@ -310,6 +330,8 @@ class FarLand {
   lie() {
     this.awake = false;
     this.slices = null;
+    /** For how many seconds more it may be kept back (see UNSEEN). */
+    this.patience = 0;
     /** Its ground, the backs of its neighbours' mountains (see mountainbacks.js), and what stands on it. */
     this.ground = null;
     this.backs = null;
@@ -419,6 +441,7 @@ class FarLand {
     const from = performance.now();
     try {
       while (this.slices && !this.slices.next().done && performance.now() - from < budget && !this.full());
+      if (this.awake) this.patience = UNSEEN.seconds;
     } catch (error) {
       this.lose(error);
     }
@@ -540,6 +563,17 @@ class FarLand {
   nearMouth(eye) {
     const mouth = this.land.road.at(this.land.border);
     return Math.hypot(mouth.x - eye.x, mouth.z - eye.z) < MOUTH;
+  }
+
+  /** Whether it had better not be drawn yet, put together while the car drives on: seen from `eye` with `frustum` it would spring up over the border. */
+  keptBack(eye, frustum, dt) {
+    if (!(this.patience > 0)) return false;
+    this.patience -= dt;
+    const { mouth } = this.land;
+    const near = Math.hypot(mouth.x - eye.x, mouth.z - eye.z) < UNSEEN.near;
+    about.center.set(mouth.x, terrainHeight(mouth.x, mouth.z), mouth.z);
+    if (near || pastBorder(eye.x, eye.z) || !frustum.intersectsSphere(about)) this.patience = 0;
+    return this.patience > 0;
   }
 
   /** Whether any of it can be in the picture from `eye`: past the border always, and before it only through its road's gap. */
@@ -721,7 +755,7 @@ export function createFarLands(
           one.forgive();
         }
         if (!one.awake) continue;
-        const shows = one.shows(eye);
+        const shows = one.shows(eye) && !one.keptBack(eye, frustum, dt);
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;
         one.ground.update(eye);
@@ -754,6 +788,18 @@ export function createFarLands(
           if (result.hearHorn && Math.hypot(sphere.center.x - x, sphere.center.z - z) - sphere.radius < sight)
             result.hearHorn(x, z, say);
       }
+    },
+    /** The loudest engine in the air in the lands that are here, as heard from `eye` (see stand), or a silent one. */
+    engineSound(eye) {
+      let loudest = SILENT;
+      for (const one of lands) {
+        if (!one.awake) continue;
+        for (const { result } of one.parts.places) {
+          const heard = result.engineSound?.(eye);
+          if (heard?.level > loudest.level) loudest = heard;
+        }
+      }
+      return loudest;
     },
     /** How many things of the lands let go of are still to be taken off the graphics card. */
     leaving: () => leaving.length,

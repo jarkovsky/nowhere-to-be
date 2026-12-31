@@ -79,7 +79,8 @@ test('the ring is open for 40% of the way round, in arcs each at least 6 m long'
   assert.ok(total / 360 >= 0.4, `open only ${((total / 360) * 100).toFixed(0)}% of the way round`);
 });
 
-test('the tower stands at least 7 m above the ground under it', () => {
+// The tower is the model of a keep two widths tall, with a tooth of wall left over its rim, on ground that falls away under it.
+test('the tower stands 12 to 17 m above the ground under it', () => {
   const site = towerSite();
   const ground = terrainHeight(site.x, site.z);
   let top = -Infinity;
@@ -87,8 +88,8 @@ test('the tower stands at least 7 m above the ground under it', () => {
   const position = mesh.geometry.attributes.position;
   for (let i = 0; i < position.count; i++) {
     const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
-    if (Math.hypot(x - site.x, z - site.z) < 2.3) top = Math.max(top, y);
+    if (Math.hypot(x - site.x, z - site.z) < 3.5) top = Math.max(top, y);
   }
-  assert.ok(top - ground >= 7, `the tower only ${(top - ground).toFixed(1)} m tall`);
-  assert.ok(top - ground <= 10.5);
+  assert.ok(top - ground >= 12, `the tower only ${(top - ground).toFixed(1)} m tall`);
+  assert.ok(top - ground <= 17, `the tower as much as ${(top - ground).toFixed(1)} m tall`);
 });
