@@ -1,6 +1,6 @@
 {
   "about": "The shapes still typed in code, file by file: read \"The record of typed shapes\" in models/README.md before changing this. The numbers only go down (npm run typed -- --lower). A number raised, or a file added, needs its reason beside it.",
-  "start": { "on": "2026-12-31", "shapes": 9011 },
+  "start": { "on": "2026-12-31", "shapes": 9013 },
   "thing": {
     "src/core/arm.js": 1,
     "src/game.js": 27,
@@ -150,6 +150,10 @@
     "src/world/landmarks/beckfalls.js": {
       "shapes": 5,
       "why": "the rock and the water are land; the fence at the edge is a thing"
+    },
+    "src/world/landmarks/canyonlands-animals.js": {
+      "shapes": 2,
+      "why": "the slab the rattlesnake lies on is rock; the bats are things, typed in a land that opened the day the record began"
     },
     "src/world/landmarks/crash.js": { "shapes": 49, "why": "the scar in the meadow is land; the wreck is a thing" },
     "src/world/landmarks/crew.js": {
@@ -446,6 +450,15 @@
     "src/world/lakewater.js": "water: the lakes",
     "src/world/landgrass.js": "grass, on the far lands",
     "src/world/landmarks/bedrock.js": "rock: bedded walls beside a way",
+    "src/world/landmarks/canyonlands-benches.js": "rock: the canyonlands' low faces and ledges",
+    "src/world/landmarks/canyonlands-edge.js": "rock: the broken lip along the canyonlands' edges",
+    "src/world/landmarks/canyonlands-finds.js": "rock and a plant: the hard trail's ledges, cairns of loose stones, the spiral pecked in the wall, the bowl, a tumbleweed",
+    "src/world/landmarks/canyonlands-paintings.js": "paint laid flat on the rock under the overhang",
+    "src/world/landmarks/canyonlands-rain.js": "water and what grows after rain in the canyonlands",
+    "src/world/landmarks/canyonlands-rock.js": "rock: how the canyonlands' walls are made",
+    "src/world/landmarks/canyonlands-rocks.js": "rock: the canyonlands' arch, fin, bridge, balanced rock and slickrock",
+    "src/world/landmarks/canyonlands-walls.js": "rock: the canyonlands' rim, buttes and slot",
+    "src/world/landmarks/canyonlands.js": "asks only for the canyonlands' rock, light and water, which are land",
     "src/world/landmarks/northwoods-plants.js": "plants: the spruces, birches and tundra of the northwoods",
     "src/world/landmarks/northwoods-range.js": "rock: the white range beyond the northwoods",
     "src/world/landmarks/northwoods-water.js": "water: the lakes and the river of the northwoods",

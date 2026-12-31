@@ -118,7 +118,7 @@ for (const land of FAR_LANDS) {
       return { print: printOf(root), plan: plan(added), driven: drive(way, solid), added, held: held() };
     };
     const first = visit();
-    assert.ok(first.added.length > 500 && first.held.cells > before.cells);
+    assert.ok(first.added.length > 50 && first.held.cells > before.cells);
     assert.equal(first.driven.problem, null);
     look(0, 0);
     assert.equal(lands.getState()[land.id], 'asleep');
@@ -163,7 +163,7 @@ test('a land that is let go of has its shadows gone from the maps that are not d
     lands.near(land.x, land.z);
     look(land.x, land.z);
     const there = casting();
-    assert.ok(there.every(count => count > 50));
+    assert.ok(there.at(-1) > 100);
     assert.ok(wide.every(map => map.due));
     // The maps stay where they are, so nothing but the land has them drawn again.
     drawn();

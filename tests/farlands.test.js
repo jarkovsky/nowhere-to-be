@@ -7,16 +7,16 @@ import { createObstacleIndex } from '../src/core/collision.js';
 import { MAP_PLACES } from '../src/ui/mapart.js';
 import { arrivalAt } from '../src/world/arrival.js';
 import { surfaceUnder } from '../src/world/drivable.js';
-import { GONE, THERE, createFarLands } from '../src/world/farbuild.js';
+import { FILLED, GONE, THERE, createFarLands } from '../src/world/farbuild.js';
 import { createShadowMaps } from '../src/world/shadows.js';
 import { farField } from '../src/world/farfields.js';
-import { FAR_LANDS, farFrom, farLandAt } from '../src/world/farlands.js';
+import { FAR_LANDS, SETTLED, farFrom, farLandAt } from '../src/world/farlands.js';
 import { packField, unpackField } from '../src/world/heightfield.js';
 import { layLand } from '../src/world/landsite.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import { FROZENSEA, GRAVEL, PLACES, TRACKS, insideFence, insideNearFence } from '../src/world/layout.js';
 import { pack, unpack } from '../src/world/pack.js';
-import { buildScenery } from '../src/world/scenery.js';
+import { buildScenery, fencesRound } from '../src/world/scenery.js';
 import {
   AXIS,
   GRID,
@@ -43,6 +43,8 @@ test('none of a far land is worked out until something near it asks', () => {
 test('the ground is what it was, bit for bit, but for the cuttings the roads out go through', () => {
   for (const [k, box] of heightField.farRoads.entries()) {
     const { road } = FAR_LANDS[k];
+    // One that came later also has the mountains along the border shaped to meet its own.
+    const later = !SETTLED.includes(FAR_LANDS[k]);
     let changed = 0;
     box.before.forEach((before, i) => {
       const [ix, iz] = [box.ix0 + (i % box.columns), box.iz0 + Math.floor(i / box.columns)];
@@ -52,9 +54,10 @@ test('the ground is what it was, bit for bit, but for the cuttings the roads out
       // Inside the fence of the land it leaves, no more than the road's own banks.
       const { distance } = road.nearest(AXIS[ix], AXIS[iz]);
       if (insideNearFence(AXIS[ix], AXIS[iz], 60)) assert.ok(distance < 40, `${distance} m from the road`);
-      assert.ok(now >= before || distance < 290);
+      const fromBorder = 1800 - Math.max(Math.abs(AXIS[ix]), Math.abs(AXIS[iz]));
+      assert.ok(now >= before || distance < 290 || (later && fromBorder < 440));
     });
-    assert.ok(changed > 100 && changed < 3000, `${changed} points changed for ${ids[k]}`);
+    assert.ok(changed > 100 && changed < (later ? 25000 : 3000), `${changed} points changed for ${ids[k]}`);
   }
 });
 
@@ -84,8 +87,8 @@ test('out past the border and away from the far lands everything is as it was', 
   for (const [x, z] of [
     [1850, 200],
     [1900, 1000],
-    [-1900, -900],
-    [0, 1900],
+    [-1900, 320],
+    [140, 1900],
   ]) {
     assert.equal(farLandAt(x, z), null);
     assert.ok(Number.isFinite(terrainHeight(x, z)));
@@ -153,6 +156,21 @@ test('every road out leaves a road or a track, and goes from fence to fence with
   }
 });
 
+test('no fence of the lands they leave is drawn across the roads out', () => {
+  const { posts, rails } = fencesRound();
+  assert.ok(posts.length > 1000 && rails.length > posts.length);
+  for (const { id, road } of FAR_LANDS) {
+    for (const { matrix } of [...posts, ...rails]) {
+      const { elements: e } = matrix;
+      // A rail is a stick as long as its third axis, with its middle at its place.
+      for (const t of [-0.5, 0, 0.5]) {
+        const [x, z] = [e[12] + e[8] * t, e[14] + e[10] * t];
+        assert.ok(!road.isNear(x, z, 4), `${id}: at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+      }
+    }
+  }
+});
+
 test('the fence holds either side of the roads out, on this side of the border', () => {
   for (const { id, road, neck, border } of FAR_LANDS) {
     for (let s = 0; s < border; s += 4) {
@@ -192,7 +210,10 @@ test('a far land is built as the camera comes, let go of when it has gone, and t
     lands.update(1 / 60, camera, maps);
     return lands.getState();
   };
-  assert.deepEqual(Object.values(look(0, 0)), ['asleep', 'asleep', 'asleep']);
+  assert.deepEqual(
+    Object.values(look(0, 0)),
+    FAR_LANDS.map(() => 'asleep'),
+  );
   for (const land of FAR_LANDS) {
     const mouth = land.road.at(land.border);
     const near = land.road.at(land.border - 100);
@@ -223,6 +244,48 @@ test('a far land is built as the camera comes, let go of when it has gone, and t
     assert.equal(solid, count, 'and all of it is there again');
     look(0, 0);
   }
+});
+
+test('what stands near by in a far land hears the horn and may sound it again, and in one that was left nothing does', t => {
+  const filled = FILLED.swamp;
+  t.after(() => (FILLED.swamp = filled));
+  const land = FAR_LANDS.find(({ id }) => id === 'swamp');
+  const p = land.road.at(land.entry + 30);
+  const heard = [];
+  FILLED.swamp = function* (kit) {
+    const at = (x, z) => root => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+      post.position.set(x, 0, z);
+      root.add(post);
+      return {
+        hearHorn(hx, hz, say) {
+          heard.push([x, hx, hz]);
+          say(x, z);
+        },
+      };
+    };
+    yield* kit.stand('near', at(p.x + 20, p.z), { sight: 100 });
+    yield* kit.stand('far', at(p.x, p.z + 300), { sight: 100 });
+    // One that has no ears, and one that gives nothing back.
+    yield* kit.stand('deaf', () => ({ update() {} }));
+    yield* kit.stand('still', () => {});
+  };
+  const lands = createFarLands(new THREE.Scene());
+  const said = [];
+  const honk = () => lands.hearHorn(p.x, p.z, (x, z) => said.push([x, z]));
+  honk();
+  assert.deepEqual(heard, [], 'the land is not there yet');
+  lands.near(p.x, p.z);
+  assert.equal(lands.getState().swamp, 'awake');
+  honk();
+  assert.deepEqual(heard, [[p.x + 20, p.x, p.z]]);
+  assert.deepEqual(said, [[p.x + 20, p.z]]);
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(land.x, 60, land.z - 4000);
+  lands.update(1 / 60, camera, null);
+  assert.equal(lands.getState().swamp, 'asleep');
+  honk();
+  assert.equal(heard.length, 1, 'nor once it is let go of');
 });
 
 test('a far land that breaks while it is built is built again, and is not waited for for ever', () => {

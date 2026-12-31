@@ -6,8 +6,8 @@
 // water, so nothing a car can reach is any different.
 import { clamp, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import { BORDER } from './landsite.js';
-import { FAR_LANDS } from './farlands.js';
-import { MOUNTAINS, RIVERS, coastAt, inFjord, insideFence } from './layout.js';
+import { FAR_LANDS, SETTLED } from './farlands.js';
+import { MOUNTAINS, RIVERS, coastAt, inFjord, insideNearFence } from './layout.js';
 
 /** The mountains are planned on squares this wide, by how far each is from ground that is to stay as it is. */
 const CELL = 12;
@@ -36,7 +36,7 @@ const chance = (i, j, k) => valueNoise(i, j, SEED + 10 + k);
  * that is the nearest, found by handing the nearest on from each square to those beside it, down
  * the whole plan and back up.
  */
-function plan(heights, heightAt) {
+function plan(heights, heightAt, lands) {
   const { icefall } = MOUNTAINS;
   const nearest = new Int32Array(ACROSS * ACROSS).fill(-1);
   const middle = i => (i + 0.5) * CELL - BORDER;
@@ -44,7 +44,8 @@ function plan(heights, heightAt) {
     for (let i = 0; i < ACROSS; i++) {
       const [x, z] = [middle(i), middle(j)];
       const kept =
-        insideFence(x, z) ||
+        insideNearFence(x, z) ||
+        lands.some(land => land.inside(x, z, 0)) ||
         x > coastAt(z) - 130 ||
         heightAt(x, z) < 26 ||
         inFjord(x, z, 40) ||
@@ -129,8 +130,8 @@ function planAt(values, x, z) {
 /** 1 on a ridge and falling away either side of it, in straight-sided slopes. */
 const ridged = (x, z, octaves, seed) => 1 - Math.abs(2 * fractalNoise(x, z, octaves, seed) - 1);
 
-/** How far (x, z) is from the edge of the square, but never near it where a far land's own mountains go on from there. */
-function fromEdge(x, z) {
+/** How far (x, z) is from the edge of the square, but never near it where the own mountains of one of `lands` go on from there. */
+function fromEdge(x, z, lands) {
   let edge = Infinity;
   for (const [side, out, along] of [
     ['west', x + BORDER, z],
@@ -139,7 +140,7 @@ function fromEdge(x, z) {
     ['east', BORDER - x, z],
   ]) {
     let apart = Infinity;
-    for (const { side: at, box } of FAR_LANDS) {
+    for (const { side: at, box } of lands) {
       if (at !== side) continue;
       const [a, b] = side === 'west' ? [box.z0, box.z1] : [box.x0, box.x1];
       apart = Math.min(apart, Math.max(a - along, along - b, 0));
@@ -149,12 +150,58 @@ function fromEdge(x, z) {
   return edge;
 }
 
+/** Beside a road out the mountains are worn down from this far from its middle, wholly from the second of these, and again no more from the third to the fourth. */
+const WORN = [62, 92, 190, 250];
+/** How far round a point its height is evened out over there, and how rough it is left. */
+const EVENED = [14, 28, 42];
+const ROUGH = 26;
+
+/**
+ * Rounds off the mountains beside the roads out to `lands`. The slope up from such a road is cut evenly to a sharp crest,
+ * with a notch behind it before the mountain goes on, and from out in the land that was a spike on the skyline. Nothing
+ * is any different near the road, nor where `amount(x, z)` has it that the ground is not the mountains'.
+ */
+function wearDown(heights, axis, heightAt, amount, lands) {
+  const across = axis.length;
+  const worn = [];
+  for (const { road } of lands) {
+    const { x0, x1, z0, z1 } = road.box;
+    const reach = WORN.at(-1);
+    for (let iz = 0; iz < across; iz++) {
+      if (axis[iz] < z0 - reach || axis[iz] > z1 + reach) continue;
+      for (let ix = 0; ix < across; ix++) {
+        const [x, z] = [axis[ix], axis[iz]];
+        if (x < x0 - reach || x > x1 + reach) continue;
+        const { distance } = road.nearest(x, z);
+        const by = smoothstep(distance, WORN[0], WORN[1]) * (1 - smoothstep(distance, WORN[2], WORN[3])) * amount(x, z);
+        if (by <= 0) continue;
+        let [sum, count] = [0, 0];
+        for (const far of EVENED) {
+          for (let k = 0; k < 8; k++) {
+            const a = ((k + far / 28) * Math.PI) / 4;
+            const [px, pz] = [x + Math.cos(a) * far, z + Math.sin(a) * far];
+            // Past the border there is nothing to go by here.
+            if (Math.max(Math.abs(px), Math.abs(pz)) > BORDER) continue;
+            sum += heightAt(px, pz);
+            count++;
+          }
+        }
+        const rough = (ridged(x / 62 + 4.3, z / 62 + 6.1, 2, SEED + 5) - 0.6) * ROUGH;
+        const index = iz * across + ix;
+        worn.push([index, lerp(heights[index], sum / count + rough, by)]);
+      }
+    }
+  }
+  for (const [index, height] of worn) heights[index] = height;
+}
+
 /**
  * Shapes the mountains into `heights`, the finished ground, on a grid with lines at `axis` each
- * way; `heightAt(x, z)` reads it. Calls `changed(index, by)` for each point it moves.
+ * way; `heightAt(x, z)` reads it. Calls `changed(index, by)` for each point it moves. `lands` are the far
+ * lands whose roads go through them.
  */
-export function shapeRidges(heights, axis, heightAt, changed = () => {}) {
-  const { distance, foot } = plan(heights, heightAt);
+export function shapeRidges(heights, axis, heightAt, changed = () => {}, lands = FAR_LANDS) {
+  const { distance, foot } = plan(heights, heightAt, lands);
   const across = axis.length;
 
   /** How high the mountains stand at a point. */
@@ -166,7 +213,7 @@ export function shapeRidges(heights, axis, heightAt, changed = () => {}) {
     const top = lerp(110, 360, massif) * (0.6 + 0.55 * spur);
     // Between the ridges the gullies are cut back into the mountain, and the slope begins further in.
     const up = Math.max(0, d - GULLY * (1 - spur) ** 1.4 * smoothstep(d, 20, 70));
-    const back = lerp(0.18, 1, smoothstep(fromEdge(x, z), 10, 240));
+    const back = lerp(0.18, 1, smoothstep(fromEdge(x, z, lands), 10, 240));
     return planAt(foot, x, z) + (d * 0.12 + top * (1 - Math.exp((-up * 1.35) / top))) * back;
   };
 
@@ -178,7 +225,7 @@ export function shapeRidges(heights, axis, heightAt, changed = () => {}) {
       const x = (i + (chance(i, j, 0) - 0.5) * ASKEW) * FACE;
       const z = (j + (chance(i, j, 1) - 0.5) * ASKEW) * FACE;
       const d = planAt(distance, x, z);
-      const lift = (chance(i, j, 2) - 0.5) * 52 * smoothstep(d, 40, 150) * smoothstep(fromEdge(x, z), 0, 90);
+      const lift = (chance(i, j, 2) - 0.5) * 52 * smoothstep(d, 40, 150) * smoothstep(fromEdge(x, z, lands), 0, 90);
       first.set(key, { x, z, y: mountain(x, z) + lift });
     }
     return first.get(key);
@@ -230,9 +277,13 @@ export function shapeRidges(heights, axis, heightAt, changed = () => {}) {
       // Where a cliff stands behind a fence the mountain falls away from its top in a rounded shoulder,
       // after a gentle rise, or the top of the cliff would be left standing as a blade.
       const shoulder =
-        was + (d - FROM) * 0.8 - (d - FROM) ** 2 * 0.012 - 200 * (1 - smoothstep(fromEdge(x, z), 40, 160));
+        was + (d - FROM) * 0.8 - (d - FROM) ** 2 * 0.012 - 200 * (1 - smoothstep(fromEdge(x, z, lands), 40, 160));
       heights[index] = lerp(was, Math.max(faceted(x, z), shoulder), amount);
       changed(index, heights[index] - was);
     }
   }
+  // The ground of the lands that were there first stays as it is.
+  const opened = lands.filter(land => !SETTLED.includes(land));
+  const mountains = (x, z) => smoothstep(planAt(distance, x, z), FROM, FULL);
+  wearDown(heights, axis, heightAt, mountains, opened);
 }

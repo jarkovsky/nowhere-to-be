@@ -1,6 +1,6 @@
 import { appendFile, mkdir } from 'node:fs/promises';
 import { defineConfig } from 'vite';
-import { landPacks } from './scripts/landpacks.mjs';
+import { closedLands, landPacks } from './scripts/landpacks.mjs';
 import { paintedMap } from './scripts/map.mjs';
 import { modelPack } from './scripts/modelpack.mjs';
 import { compiledWorld } from './scripts/world.mjs';
@@ -42,7 +42,7 @@ function viewerNotes() {
 }
 
 export default defineConfig({
-  plugins: [viewerNotes(), compiledWorld(), modelPack(), landPacks(), paintedMap()],
+  plugins: [viewerNotes(), compiledWorld(), modelPack(), landPacks(), closedLands(), paintedMap()],
   // Relative asset paths, so the build works from any folder (e.g. GitHub Pages).
   base: './',
   server: { host: true },
