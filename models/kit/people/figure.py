@@ -1,0 +1,373 @@
+"""A person's body and what it wears, from a table of measures.
+
+A script gives the measures of one build (a man, a woman, a child) as heights and half-widths in
+metres, taken from a figure-drawing chart, and `person` makes every node of the file from them:
+
+    body                      the hips, which everything hangs from
+      shirt.top  jacket.top   what is worn on the trunk: one of them
+      trousers.bottom  skirt.bottom  lapskirt.bottom      and round the hips: one of them, the last a skirt sitting down
+      body.skin               the neck
+      vest.dyed vest  apron.dyed  braces.dyed  rucksack.dyed rucksack     worn over those, or not
+      head                    a point: where the head turns, with `crown` over it for its size
+      arm.l                   turns at the shoulder
+        arm.l.top
+        forearm.l             turns at the elbow, and carries the hand: `hand.l` is its palm
+          forearm.l.top  forearm.l.skin
+      leg.l                   turns at the hip
+        leg.l.bottom
+        shin.l                turns at the knee
+          shin.l.bottom
+          foot.l              turns at the ankle
+            foot.l.shoe
+    far.top far.bottom far.skin far.hair        the whole person as one simple shape
+
+The last word of a mesh's name says whose colour it takes: its faces are white and greys, and
+the game multiplies them by the person's skin, hair, top, bottom or shoe colour, or by a colour
+of the thing's own where it is `dyed`. A mesh with no such word keeps its own colours. The head
+itself, its hair and what is worn on it are in headwear.py, one for every build.
+
+A person stands at rest: straight, arms and legs hanging straight down, each joint a node whose
+origin is the hinge. The limbs of the left side are built and the right side draws the same
+shapes, so a limb is the same on both sides of its own middle.
+"""
+from mathutils import Vector
+
+from .forms import Shape, ball, box, grown, limb, middle, ring, shrunk, skin, strap
+
+#: The colour slots of every mesh: what takes a colour is white, with greys for a darker shade of it.
+COLOURS = ['#ffffff', '#c9c9c9', '#8f8f8f', '#5c5c5c', '#d9dcdc', '#2b2a28', '#8a6a48', '#f3e9a8']
+WHITE, PALE, GREY, DARK, SILVER, BLACK, LEATHER, LENS = range(8)
+
+LEFT, RIGHT = -1, 1
+
+
+def _ring(spec, sides=8, x=0.0, y=0.0, grow=0.0, lift=0.0, turn=0.5):
+    """A ring from a row of a build's table: (height, half-width, front, back, squareness)."""
+    z, w, front, back = spec[:4]
+    n = spec[4] if len(spec) > 4 else 2.0
+    return ring(z + lift, w + grow, front + grow, back + grow, x=x, y=y, n=n, sides=sides, turn=turn)
+
+
+def _rect(z, half_x, half_y, x=0.0, y=0.0):
+    """Four corners of a level rectangle, in the order `ring` goes round."""
+    return [Vector((x + half_x, y + half_y, z)), Vector((x + half_x, y - half_y, z)),
+            Vector((x - half_x, y - half_y, z)), Vector((x - half_x, y + half_y, z))]
+
+
+def _front(build, z, grow=0.0):
+    """How far forward of the middle the trunk reaches at height `z`, hips to shoulders."""
+    return _across(build, z, 0.0, grow)
+
+
+def _rows(build):
+    """The trunk from the seat to the collar as rows of (height, half-width, front, back)."""
+    return sorted(build['pelvis'][1:] + build['torso'], key=lambda row: row[0])
+
+
+def _at(build, z):
+    """The trunk's half-width, front, back and squareness at height `z`, between the rows of its table."""
+    rows = [tuple(row[:4]) + (row[4] if len(row) > 4 else 2.0,) for row in _rows(build)]
+    if z <= rows[0][0]:
+        return rows[0][1:]
+    for low, high in zip(rows, rows[1:]):
+        if z <= high[0]:
+            t = (z - low[0]) / (high[0] - low[0])
+            return tuple(low[i] + (high[i] - low[i]) * t for i in (1, 2, 3, 4))
+    return rows[-1][1:]
+
+
+def _across(build, z, x, grow=0.0, back=False):
+    """How far forward (or back) of the middle the trunk's surface is at height `z`, `x` to the side."""
+    w, front, behind, n = _at(build, z)
+    reach = (behind if back else front) + grow
+    inside = max(0.0, 1 - abs(x / (w + grow)) ** n)
+    return (-1 if back else 1) * reach * inside ** (1 / n)
+
+
+# --- The body ---------------------------------------------------------------------------------
+
+def trunk(build, grow=0.0, low=None, sides=8):
+    """The trunk from the waist to the base of the neck, `grow` larger all round; with `low`,
+    rows that carry it on down over the hips in place of its tuck into the waistband."""
+    rows = list(build['torso'])
+    rings = [_ring(row, sides, grow=grow) for row in (low or []) + (rows[1:] if low else rows)]
+    return skin(Shape(), rings, end=(0, build['neck'][0] * 0.5, rows[-1][0] + 0.016 + grow))
+
+
+def hips(build):
+    """The hips in trousers, from the waistband to the fork: the legs come out from under them."""
+    rings = [_ring(row) for row in build['pelvis']]
+    return skin(Shape(), rings, end=(0, 0, build['fork']))
+
+
+def neck(build):
+    w, front, back, low, high = build['throat']
+    y = build['neck'][0]
+    return skin(Shape(), [ring(low, w * 1.1, front * 1.1, back * 1.08, y=y * 0.6, sides=6),
+                          ring(high, w, front, back, y=y, sides=6)])
+
+
+def upper_arm(build, side=LEFT):
+    x, z = build['shoulder']
+    rows = build['arm']
+    rings = [_ring(row, 6, x=side * x) for row in rows]
+    return limb(Shape(), rings, top=rows[0][1] * 0.95, tip=rows[-1][1] * 0.45)
+
+
+def forearm(build, side=LEFT):
+    """The arm below the elbow, to the end of its sleeve."""
+    x = build['shoulder'][0]
+    rows = build['forearm']
+    rings = [_ring(row, 6, x=side * x) for row in rows]
+    return limb(Shape(), rings, top=rows[0][1] * 0.95)
+
+
+def hand(build, side=LEFT):
+    """A mitten: flat, its thumb a small wedge to the front."""
+    x = side * build['shoulder'][0]
+    wrist, palm, tip, thick, wide = build['hand']
+    shape = Shape()
+    rings = [_rect(wrist + 0.025, thick * 0.85, wide * 0.62, x), _rect(palm, thick, wide, x, 0.004),
+             _rect(tip + (palm - tip) * 0.25, thick * 0.8, wide * 0.8, x, 0.004)]
+    skin(shape, rings, end=(x, 0.004, tip))
+    top = wrist - (wrist - palm) * 0.35
+    base = [Vector((x - thick * 0.7, wide * 0.55, top)), Vector((x + thick * 0.7, wide * 0.55, top)),
+            Vector((x, wide * 0.6, palm - (wrist - palm) * 0.25))]
+    skin(shape, [base], start=(x, wide * 0.1, (top + palm) / 2), end=(x, wide * 1.45, palm + (wrist - palm) * 0.1))
+    return shape
+
+
+def thigh(build, side=LEFT):
+    x, z = build['hip']
+    rows = build['thigh']
+    rings = [_ring(row, 6, x=side * x) for row in rows]
+    return limb(Shape(), rings, top=rows[0][1] * 0.7, tip=rows[-1][1] * 0.45)
+
+
+def shin(build, side=LEFT):
+    """The leg below the knee, down to the cuff that hangs over the shoe, a shade darker."""
+    x = build['hip'][0]
+    rows = build['shin']
+    rings = [_ring(row, 6, x=side * x) for row in rows]
+
+    def slot(r, k, at):
+        return PALE if r >= len(rows) - 1 else WHITE
+
+    return limb(Shape(), rings, slot, top=rows[0][1] * 0.95)
+
+
+def shoe(build, side=LEFT):
+    """A shoe with a sole that shows all round: sections across it from the heel to the toe."""
+    x = side * build['hip'][0]
+    back, length, wide, high, sole = build['foot'][:5]
+    rows = [
+        # how far along, half-width of the sole, of the upper, the upper's shoulder and its top
+        (-back, wide * 0.8, wide * 0.62, high * 0.72, high * 1.05),
+        (length * 0.42, wide, wide * 0.8, high * 0.62, high * 0.86),
+        (length * 0.9, wide * 0.8, wide * 0.58, high * 0.42, high * 0.5),
+    ]
+    rings = []
+    for y, w, u, shoulder, top in rows:
+        rings.append([Vector((x - w, y, 0)), Vector((x - w, y, sole)), Vector((x - u, y, shoulder)),
+                      Vector((x, y, top)), Vector((x + u, y, shoulder)), Vector((x + w, y, sole)),
+                      Vector((x + w, y, 0))])
+
+    def slot(r, k, at):
+        if r < 0 or r >= len(rows) - 1:
+            return DARK if at.z < sole else WHITE
+        return DARK if k in (0, 5, 6) else WHITE
+
+    return skin(Shape(), rings, slot, start=(x, -back - 0.018, high * 0.4), end=(x, length, high * 0.2))
+
+
+# --- What is worn -----------------------------------------------------------------------------
+
+def jacket(build):
+    """A jacket: boxier than the shirt, down over the hips to a hem that stands off them, with
+    a collar turned down round the neck and the two fronts meeting in a line down the middle."""
+    hem = build['jacket']
+    grow = 0.015
+    shape = trunk(build, grow=grow, low=[(row[0], row[1], row[2], row[3], 2.8) for row in hem])
+    w, front, back, low, high = build['throat']
+    y = build['neck'][0]
+    rings = [ring(low - 0.012, w + 0.04, front + 0.046, back + 0.034, y=y * 0.5, sides=6, turn=0),
+             ring(high - 0.04, w + 0.022, front + 0.024, back + 0.024, y=y * 0.8, sides=6, turn=0)]
+    # Lower at the throat, where it opens.
+    for points in rings:
+        points[0].z -= 0.034
+    skin(shape, rings, PALE)
+    # The fronts: a narrow strip down the middle, a shade darker, standing just proud.
+    top = build['torso'][-2][0] - 0.035
+    chest = build['torso'][1][0]
+    path = [((0, _front(build, z, grow) + 0.001, z), (0, 1, 0)) for z in (hem[0][0] + 0.004, chest, top)]
+    strap(shape, path, 0.02, 0.005, GREY)
+    return shape
+
+
+def skirt(build):
+    """A skirt from the waistband to the knee, flaring to its hem."""
+    rows = build['pelvis'][:2] + build['skirt']
+    rings = [_ring(row, grow=0.005 if i else 0.0) for i, row in enumerate(rows)]
+    return skin(Shape(), rings)
+
+
+def lap_skirt(build):
+    """The same skirt on someone sitting: round the hips, and forward over the lap to the knees."""
+    shape = Shape()
+    waist, hip = build['pelvis'][0], build['pelvis'][1]
+    seat = build['pelvis'][2]
+    skin(shape, [_ring(seat, grow=0.004), _ring(hip, grow=0.005), _ring(waist)])
+    hx, hz = build['hip']
+    reach = hz - build['shin'][0][0]
+    top = build['thigh'][0]
+    half = hx + top[1] + 0.012
+    high, low = hz + top[1] * 0.92, hz - top[1] * 1.08
+    rings = []
+    for y, wide, drop in ((-0.02, 1.0, 0.0), (reach * 0.55, 1.03, 0.0), (reach * 0.9, 1.0, 0.012)):
+        w = half * wide
+        rings.append([Vector((w, y, low - drop)), Vector((w, y, high - drop * 2)), Vector((-w, y, high - drop * 2)),
+                      Vector((-w, y, low - drop))])
+    skin(shape, rings)
+    return shape
+
+
+def _over_shoulder(build, x, grow, front_to, back_to):
+    """A path from the front of the trunk up over the shoulder and down the back, `x` to the side."""
+    shoulder, collar = build['torso'][-2], build['torso'][-1]
+    top = shoulder[0]
+    # Between the shoulder and the collar the trunk rises as it narrows.
+    rise = max(0.0, min(1.0, (shoulder[1] - abs(x)) / (shoulder[1] - collar[1])))
+    peak = top + (collar[0] - top) * rise + 0.003
+    path = []
+    for z in (front_to, top - 0.045):
+        path.append(((x, _across(build, z, x, grow), z), (0, 1, 0.1 if z == front_to else 0.45)))
+    path.append(((x, build['neck'][0] * 0.5, peak + grow), (0, 0, 1)))
+    for z in (top - 0.045, back_to):
+        path.append(((x, _across(build, z, x, grow, back=True), z), (0, -1, 0.1 if z == back_to else 0.45)))
+    return path
+
+
+def braces(build):
+    """Braces from the waistband up over each shoulder and down the back."""
+    shape = Shape()
+    waist = build['pelvis'][0][0] - 0.012
+    x = build['throat'][0] + 0.04
+    for side in (LEFT, RIGHT):
+        strap(shape, _over_shoulder(build, side * x, 0.003, waist, waist), 0.034, 0.008)
+    return shape
+
+
+def vest(build):
+    """A hi-vis vest: a shell over the shirt from the shoulders to the hips. Returns the vest
+    and its bands, which keep a colour of their own: one round the middle, one over each shoulder."""
+    hip, waist = build['pelvis'][1], build['torso'][0]
+    grow = 0.015
+    z = waist[0] + 0.045
+    w, front, back = _at(build, z)[:3]
+    # A row of its own where the band goes round, so the band lies on it.
+    rows = [(hip[0] + 0.03, hip[1] - 0.012, hip[2] - 0.006, hip[3] - 0.012, 2.6), (z, w + 0.006, front + 0.004, back + 0.004, 2.5)]
+    shell = trunk(build, grow=grow, low=rows)
+    bands = Shape()
+    more = grow + 0.005
+    half = 0.03
+    low = [a + (b - a) * (1 - half / (z - rows[0][0])) for a, b in zip(rows[0][1:4], rows[1][1:4])]
+    chest = build['torso'][1]
+    high = [a + (b - a) * (half / (chest[0] - z)) for a, b in zip(rows[1][1:4], chest[1:4])]
+    skin(bands, [ring(z - half, low[0] + more, low[1] + more, low[2] + more, n=2.5),
+                 ring(z + half, high[0] + more, high[1] + more, high[2] + more, n=2.5)], SILVER)
+    x = build['throat'][0] + 0.05
+    for side in (LEFT, RIGHT):
+        strap(bands, _over_shoulder(build, side * x, grow + 0.002, z + half, z + half), 0.046, 0.005, SILVER)
+    return shell, bands
+
+
+def apron(build):
+    """A bib apron down to the thigh: it lies to the front of the trunk, standing a little off
+    it so that it clears a jacket too, and below the hips hangs as a skirt would."""
+    chest = build['torso'][1][0]
+    waist = build['pelvis'][0][0]
+    hip = build['pelvis'][1]
+    hem = build['skirt'][-1]
+    low = build['hip'][1] - (build['hip'][1] - build['shin'][0][0]) * 0.45
+    bib = build['throat'][0] + 0.05
+    wide = hip[1] * 0.84
+    off = 0.019
+    rows = [(chest + 0.045, bib), (chest, bib), (waist + 0.03, bib), (waist, wide), (hip[0], wide), (low, wide * 1.05)]
+    rings = []
+    for z, half in rows:
+        if z >= hip[0]:
+            w, front, _, n = _at(build, z)
+        else:
+            # Below the hips, as far out as a skirt is there.
+            t = (hip[0] - z) / (hip[0] - hem[0])
+            w, front, n = hip[1] + (hem[1] - hip[1]) * t, hip[2] + (hem[2] - hip[2]) * t, 2.2
+        # No wider than the body is there, so that its edge lies on it.
+        half = min(half, w * 0.86)
+        out = []
+        for x in (-half, 0.0, half):
+            out.append(Vector((x, (front + off) * max(0.0, 1 - abs(x / (w + off)) ** n) ** (1 / n), z)))
+        inner = [Vector((p.x * 0.96, p.y - 0.014, p.z)) for p in reversed(out)]
+        rings.append(out + inner)
+
+    def slot(r, k, at):
+        return PALE if r == 2 else WHITE
+
+    return skin(Shape(), rings, slot)
+
+
+def rucksack(build):
+    """A rucksack on the back, with a pocket, and the straps over the shoulders. Returns the
+    sack and its straps, which keep a colour of their own."""
+    low = build['pelvis'][0][0] - 0.02
+    high = build['torso'][-2][0] + 0.005
+    deep = build['torso'][1][3]
+    wide = build['torso'][1][1] * 0.78
+    y = -deep - 0.066
+    sack = Shape()
+    rings = [ring(low, wide * 0.94, 0.074, 0.076, y=y, n=3.2, sides=6), ring((low + high) / 2, wide, 0.08, 0.088, y=y, n=3.2, sides=6),
+             ring(high - 0.05, wide * 0.92, 0.076, 0.072, y=y, n=3, sides=6)]
+    skin(sack, rings, start=(0, y, low - 0.02), end=(0, y + 0.01, high + 0.015))
+    box(sack, (-wide * 0.6, y - 0.135, low + 0.02), (wide * 0.6, y - 0.07, low + 0.17), PALE, taper=0.85)
+    straps = Shape()
+    x = build['throat'][0] + 0.05
+    top = build['torso'][-2][0]
+    for side in (LEFT, RIGHT):
+        strap(straps, _over_shoulder(build, side * x, 0.017, top - 0.22, top - 0.07), 0.036, 0.008, LEATHER)
+    return sack, straps
+
+
+# --- Far away ---------------------------------------------------------------------------------
+
+def far(build):
+    """The whole person as a few plain solids, by whose colour each takes: the trunk and arms,
+    the legs, the head, and its hair or hat."""
+    top, bottom, bare, hair = Shape(), Shape(), Shape(), Shape()
+    waist = build['pelvis'][0]
+    chest = build['torso'][1]
+    shoulder = build['torso'][-2]
+    skin(top, [ring(waist[0] - 0.03, waist[1], waist[2], waist[3], sides=4, n=3), ring(shoulder[0], shoulder[1], chest[2], chest[3], sides=4, n=3)],
+         end=(0, 0, build['torso'][-1][0] + 0.02))
+    sx, sz = build['shoulder']
+    tip = build['hand'][2]
+    hx, hz = build['hip']
+    for side in (LEFT, RIGHT):
+        arm = build['arm'][0]
+        skin(top, [ring(sz + 0.03, arm[1], arm[2], arm[3], x=side * sx, sides=3, turn=0.25 * side)],
+             end=(side * (sx + 0.02), 0.01, tip + 0.04))
+        leg = build['thigh'][0]
+        foot = build['foot']
+        skin(bottom, [ring(waist[0] - 0.03, leg[1], leg[2], leg[3], x=side * hx, sides=4, n=3),
+                      ring(0.0, foot[2], foot[1] * 0.6, foot[0], x=side * hx, sides=4, n=3)])
+    crown, chin = build['crown'], build['chin']
+    y = build['neck'][0]
+    size = (crown - chin) / 0.28
+    mid = chin + (crown - chin) * 0.5
+    skin(bare, [ring(mid, 0.1 * size, 0.108 * size, 0.08 * size, y=y + 0.01, sides=4, n=2.6)],
+         start=(0, y + 0.02, chin - 0.04), end=(0, y, mid + 0.03))
+    skin(hair, [ring(mid + 0.02 * size, 0.108 * size, 0.08 * size, 0.122 * size, y=y, sides=4, n=2.6)],
+         start=(0, y - 0.03, mid - 0.02), end=(0, y - 0.005, crown + 0.02 * size))
+    return {'far.top': top, 'far.bottom': bottom, 'far.skin': bare, 'far.hair': hair}
+
+
+__all__ = ['COLOURS', 'apron', 'braces', 'far', 'forearm', 'hand', 'hips', 'jacket', 'lap_skirt', 'neck', 'rucksack',
+           'shin', 'shoe', 'skirt', 'thigh', 'trunk', 'upper_arm', 'vest']
