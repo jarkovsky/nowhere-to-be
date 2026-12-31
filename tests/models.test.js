@@ -25,7 +25,7 @@ import {
   vertexColorMaterial,
 } from '../src/world/build.js';
 import { readGlb } from '../src/world/glb.js';
-import { expandMesh, packModels, unpackModels } from '../src/world/modelpack.js';
+import { expandJoints, expandMesh, packModel, packModels, unpackModels } from '../src/world/modelpack.js';
 
 // Nothing here may go to the network: the models are read from their files.
 let fetches = 0;
@@ -132,7 +132,10 @@ test('a model file holds only what the contract allows, under names of lower-cas
     const drawn = new Set(nodes.map(node => node.mesh));
     meshes.forEach((mesh, m) => {
       assert.ok(drawn.has(m), `${name}: mesh ${m} is drawn by no node`);
-      assert.deepEqual(Object.keys(mesh).sort(), ['color', 'index', 'normal', 'position', 'shade']);
+      const held = Object.keys(mesh).filter(key => key !== 'joint');
+      assert.deepEqual(held.sort(), ['color', 'index', 'normal', 'position', 'shade']);
+      // The number of the joint each corner moves with: only of a beast that bends, and only near by.
+      assert.equal('joint' in mesh, kind === 'beast' && nodes.find(node => node.mesh === m).name === 'body', name);
       for (const value of mesh.shade) assert.ok(value >= 0.3 && value <= 1, `${name}: a shade of ${value}`);
       for (const value of mesh.color) assert.ok(value >= 0 && value <= 1, `${name}: a colour of ${value}`);
       for (let i = 0; i < mesh.normal.length; i += 3) {
@@ -159,6 +162,8 @@ test('the reader refuses whatever is outside the contract, naming the file', () 
   refused(d => (d.textures = [{ source: 0 }]), /has images/);
   refused(d => (d.skins = [{ joints: [0] }]), /has skins/);
   refused(d => (attributes(d).JOINTS_0 = attributes(d).POSITION), /has skins/);
+  refused(d => (attributes(d)._JOINT = attributes(d)._SHADE), /no list of its joints/);
+  refused(d => (d.scenes[0].extras.joints = 'arm,elbow'), /no node for its joint elbow/);
   refused(d => (d.animations = [{ channels: [], samplers: [] }]), /has animations/);
   refused(d => (d.cameras = [{ type: 'perspective' }]), /has cameras/);
   refused(d => (d.extensionsUsed = ['KHR_draco_mesh_compression']), /has extensions/);
@@ -614,4 +619,15 @@ test('a vehicle the game builds from a model draws all its file holds and little
     for (let time = 0; time < 0.5; time += 1 / 60) car.animate(time);
     assert.ok(banks.some(bank => bank.material.emissiveIntensity > 1));
   }
+});
+
+test('a skin that bends keeps its joints through the pack', () => {
+  const read = readGlb(bytesOf('elephantcalf'), 'models/elephantcalf.glb');
+  const { skin } = unpackModels(packModels({ skin: packModel(read) }));
+  assert.deepEqual(skin.joints, read.joints);
+  const body = read.meshes[read.nodes.find(node => node.name === 'body').mesh];
+  const kept = skin.meshes[read.nodes.find(node => node.name === 'body').mesh];
+  const spread = expandJoints(kept);
+  assert.equal(spread.length, body.index.length);
+  for (let i = 0; i < spread.length; i++) assert.ok(Math.abs(spread[i] - body.joint[body.index[i]]) < 1e-3);
 });
