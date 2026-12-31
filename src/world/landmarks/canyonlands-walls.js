@@ -12,7 +12,7 @@ import { piecesOf, slotSlices, wallLine, wallSlices } from './canyonlands-rock.j
 const { middle, floor, edges, buttes, tops, shelf, wash, slotEnds, bowl } = CANYONLANDS_LIE;
 
 /** How long the pieces are that a wall is cut into, and from how far off one is drawn plainly, in metres. */
-const PIECE = 72;
+const PIECE = 92;
 const NEAR = 170;
 /** The same for a butte, which is looked at from all round. */
 const BUTTE_NEAR = 380;

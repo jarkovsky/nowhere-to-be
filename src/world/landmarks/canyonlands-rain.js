@@ -110,8 +110,8 @@ const FALLS = [
   [176, 1.8],
 ];
 const SILVER = new THREE.Color('#d9b9a2');
-const SILT = new THREE.Color('#9a5c3c');
-const DEEP = new THREE.Color('#7b4a33');
+const SILT = new THREE.Color('#8b6c4a');
+const DEEP = new THREE.Color('#6a523a');
 
 /** The falls over the rim, down the face of `walls`: free of it where it stands in, over it where it stands out. */
 function* fallsSlices(own, walls) {

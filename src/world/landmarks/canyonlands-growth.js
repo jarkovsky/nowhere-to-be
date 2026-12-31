@@ -164,8 +164,8 @@ function* junipersIn(kit) {
 
 /** In groups along the banks of the wash: how far along it, how far out from its bed (to the right of the way the water runs, or to the left), and how large. */
 const COTTONWOODS = [
-  [188, 5, 0.9],
-  [197, -6, 1.05],
+  [207, 6, 0.9],
+  [199, -6, 1.05],
   [206, -9, 0.75],
   [262, -5, 1],
   [271, -8, 0.8],

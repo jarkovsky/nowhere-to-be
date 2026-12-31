@@ -235,7 +235,9 @@ export function* juniperSlices(kind = 'leaning', distance = 'near') {
   if (distance === 'far') {
     addLimb(shape, [limbs[0][0], limbs[0].at(-2)], { sides: 3, ridge: 0, twist: 0 });
     if (bare.length > 2) addLimb(shape, [bare[0][0], bare[0].at(-2)], { sides: 3, ridge: 0, twist: 0 });
-    return addCrown(shape, random, clumps(crown, 1.16, false), middle, { lumpy: 0.2, far: true, deep: 1.3 }).geometry(
+    // There are hundreds of them: a few of its clumps, larger, fill the same crown.
+    const few = [...crown].sort(([a], [b]) => b - a).slice(0, 4);
+    return addCrown(shape, random, clumps(few, 1.34, false), middle, { lumpy: 0.2, far: true, deep: 1.3 }).geometry(
       true,
     );
   }

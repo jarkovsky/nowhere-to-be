@@ -6,6 +6,7 @@
 // Places are given from the land's middle, heights above its floor (see canyonlands.js). A rock whose beds run on in
 // the walls round about stands at the height its beds are drawn for, whatever the ground does there.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { valueNoise } from '../../core/math.js';
 import { CANYONLANDS_LIE } from '../canyonlands.js';
 import { model } from '../models.js';
@@ -303,15 +304,31 @@ const SWELLS = [
   [-30, -322, 24, 14, 4.2, 0.1],
   [30, -318, 30, 15, 5.4, 0.1],
 ];
+/** How many of them, in the order of the list, are drawn together: those that lie near each other. */
+const TOGETHER = [3, 3, 3, 3, 2, 4];
 export function* swellsSlices(group, obstacles) {
   const own = fromMiddle(group);
+  let some = [];
+  let next = 0;
   for (const [k, [x, z, long, broad, high, ry]] of SWELLS.entries()) {
     const spec = { long, broad, high, base: 0, seed: k + 2 };
     const y = Math.min(
       ...[-1, 1].flatMap(a => [-1, 1].map(b => lies(...turned([x, z], ry, [a * long * 0.4, b * broad * 0.4])))),
     );
-    const [near, plain] = [domeGeometry(spec), domeGeometry({ ...spec, plain: true })].map(shape => shape.rotateY(ry));
-    own.add(eitherShape(near, plain, new THREE.Vector3(x, y - 0.3, z), 110));
+    some.push(
+      [domeGeometry(spec), domeGeometry({ ...spec, plain: true })].map(shape =>
+        shape.rotateY(ry).translate(x, y - 0.3, z),
+      ),
+    );
+    if (some.length === TOGETHER[next]) {
+      const [near, plain] = [0, 1].map(which => mergeGeometries(some.map(shapes => shapes[which])));
+      near.computeBoundingSphere();
+      const at = near.boundingSphere.center.clone();
+      for (const shape of [near, plain]) shape.translate(-at.x, -at.y, -at.z).computeBoundingSphere();
+      own.add(eitherShape(near, plain, at, 100 + near.boundingSphere.radius));
+      some = [];
+      next++;
+    }
     const [a, b] = [-1, 1].map(end => turned([x, z], ry, [end * (long - broad) * 0.36, 0]));
     obstacles.push({
       ax: a[0] + middle.x,

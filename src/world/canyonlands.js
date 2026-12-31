@@ -539,10 +539,19 @@ function ring(wx, wz, out) {
 // --- What it looks like -----------------------------------------------------------------------------
 
 const STONE = BEDS.map(([to, tone]) => ({ to: to + FLOOR, tone: new THREE.Color(tone) }));
-/** The colour of the bed of rock at a height, into `out`: its edges waver a little, and no bed is quite of one colour. */
+/**
+ * The colour of the bed of rock at a height, into `out`: its edges waver a little, and no bed is quite of one colour.
+ * Out on the mesas past the fence it is as the walls are. Where one drives it is only a bank between those, with sand
+ * run down over it: near to the colour of the ground, as the dark beds look violet in the shade.
+ */
 function stone(x, z, h, out) {
   const at = h + (valueNoise(x / 23, z / 23, 7631) - 0.5) * 0.7;
-  return out.copy(STONE.find(({ to }) => at < to).tone).multiplyScalar(0.94 + 0.12 * valueNoise(x / 9, z / 9, 7633));
+  out.copy(STONE.find(({ to }) => at < to).tone);
+  const far = Math.max(Math.abs(x - MIDDLE.x) / 400, Math.abs(z - MIDDLE.z) / 380);
+  const near = 1 - smoothstep(far, 1, 1.12);
+  if (near > 0)
+    out.lerp(h < FLOOR + 20 ? TONES.sand : TONES.slab, near * lerp(0.62, 0.86, smoothstep(h, FLOOR + 14, FLOOR + 9)));
+  return out.multiplyScalar(0.94 + 0.12 * valueNoise(x / 9, z / 9, 7633));
 }
 
 const TONES = Object.fromEntries(

@@ -461,7 +461,7 @@ export function buildBats(group) {
       if (night < 0.1) day = true;
       if (day && night > 0.3) [day, out] = [false, 0];
       out += dt;
-      bats.visible = out < FLIGHT.all + FLIGHT.each + 2;
+      bats.visible = night > 0.1 && out < FLIGHT.all + FLIGHT.each + 2;
       if (!bats.visible) return;
       each.forEach((bat, k) => {
         const t = (out - bat.starts) / FLIGHT.each;

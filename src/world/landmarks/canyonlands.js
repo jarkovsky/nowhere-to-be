@@ -114,6 +114,6 @@ export function* canyonlandsSlices(kit) {
   yield* kit.stand(
     'camp',
     (group, obstacles) => overlandCamp(group, obstacles, { id, ...campsite, gear, cloth: '#c56a3f' }),
-    { sight: 260 },
+    { sight: 225 },
   );
 }

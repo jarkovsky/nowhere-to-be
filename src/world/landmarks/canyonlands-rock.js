@@ -842,7 +842,10 @@ export function* slotSlices({
     if (within < 1) {
       // Without the pale ledge, which is only where the rock is split.
       const [, tone] = BEDS[bedAt(y > 8.5 && y < 11.5 ? 12 : y)];
-      out.lerp(mixed.set(swatch(tone)).lerp(swatch(DUST), 0.5 * smoothstep(up, 0.6, 0.95)), 1 - within);
+      mixed.set(swatch(tone)).lerp(swatch(DUST), 0.5 * smoothstep(up, 0.6, 0.95));
+      // Nor as dark at its foot: its mouth lies in the shade for most of the day.
+      mixed.lerp(swatch('#b9694a'), 0.7 * smoothstep(y, 13, 8));
+      out.lerp(mixed, 1 - within);
     }
     out.lerp(swatch(DUST), 0.5 * smoothstep(up, 0.7, 0.95));
     out.multiplyScalar(lerp(1, deep[j * count + i], within));

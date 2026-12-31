@@ -12,7 +12,7 @@ import { alcove, fromMiddle, lies, overShelf, rimLine } from './canyonlands-wall
 const { middle, edges, shelf, wash, bowl, slotEnds } = CANYONLANDS_LIE;
 
 /** How long the pieces are it is drawn in, and how far off one is no longer drawn. */
-const PIECE = 56;
+const PIECE = 84;
 const SIGHT = 260;
 /** How far out from the middle of the shelf road it lies. */
 const BESIDE = 5.45;
