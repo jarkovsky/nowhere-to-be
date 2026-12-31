@@ -10,6 +10,7 @@ import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
 import { pose } from './rig.js';
+import { moved as move, setDown, stretched as stretch } from './setdown.js';
 import { JOINTS, LIMBS, personGeometries } from './rockcamp.js';
 
 /**
@@ -54,20 +55,12 @@ const ROD = { x: 0.34, y: 0.94, z: -1.36, ry: 0.95 };
 /** How high a person's hips are when they stand (see JOINTS). */
 const HIP = 0.84;
 
-const HALF_TURN = new THREE.Matrix4().makeRotationY(Math.PI);
-const move = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
-const stretch = (x, y, z) => new THREE.Matrix4().makeScale(x, y, z);
-
 /**
  * Sets the nodes called `names` of `model` down with the model's frame at `place` ({ x, y, z, ry }), each first
  * moved and stretched within that frame by `within`.
  */
 function set(parts, model, names, place, within) {
-  if (!model) return;
-  const placed = pose(place).multiply(within);
-  for (const name of names) {
-    parts.add(model.shape(name), null, placed.clone().multiply(HALF_TURN).multiply(model.file.node(name).modelMatrix));
-  }
+  if (model) setDown(parts, model, pose(place).multiply(within), names);
 }
 
 /** The jetty: bays of the landing stage laid broad, on stout piles, with its rail. Out along it is +Z of `frame`. */
@@ -195,7 +188,8 @@ export function buildJetty(scene, obstacles) {
   const frame = framer({ x: JETTY.x, z: JETTY.z, rotation: JETTY.heading + Math.PI }, JETTY_DECK);
   buildDeck(parts, obstacles, frame);
   buildBoathouse(parts, obstacles, frame);
-  scene.add(parts.mesh());
+  // All of it is modelled: where the models can't be had there is nothing to add.
+  if (!parts.isEmpty) scene.add(parts.mesh());
 
   // A boat tied up near the end of the jetty, and one out on the lake.
   const moored = boatAfloat(PAINT.moored, false);

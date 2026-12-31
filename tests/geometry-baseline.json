@@ -10,9 +10,6 @@
     "gap-under at -1323.4, 75.8, 156.2": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge",
     "drive-in at 725.9, 49.7, 422.8": "The stone bridge's masonry runs on under the road at each end: its end faces lie buried below where the deck meets the ground, so the car drives over them onto the deck, and it is the parapets either side that stop it, with obstacles of their own."
   },
-  "landmark.camp": {
-    "gap-under at 37.2, -1.1, -27.0": "The logs on the campfire are propped up across each other, each with one end on the ground and the other leaning up over the fire."
-  },
   "landmark.jetty": {
     "gap-under at 84.0, -1.4, 1.0": "Where the beach drops into the lake: the ends of the planks, and of the beam across under them, reach out past the bearers and piles they lie on, as on a real jetty.",
     "gap-under at 84.0, -1.4, 1.3": "Where the beach drops into the lake: the ends of the planks, and of the beam across under them, reach out past the bearers and piles they lie on, as on a real jetty.",
@@ -314,7 +311,6 @@
     "gap-under at 1377.8, 46.6, 1048.7": "The camper van, from a model: the round of a tyre, inside the vehicle's own solid.",
     "gap-under at 1377.3, 46.6, 1051.0": "The camper van, from a model: the round of a tyre, inside the vehicle's own solid.",
     "gap-under at 1378.6, 46.6, 1051.4": "The camper van, from a model: the round of a tyre, inside the vehicle's own solid.",
-    "gap-under at 1390.7, 46.2, 1051.0": "The logs on the campfire are propped up across each other, each with one end on the ground and the other leaning up over the fire.",
     "flicker at 1417.5, 50.7, 1066.0": "The end of the gutter and the board along the gable lie in one face for a few centimetres at the corner of the eave."
   },
   "landmark.beachwild": {

@@ -90,8 +90,10 @@ test('where the models cannot be had the buildings are built in code, with as ma
   for (const build of [buildCampsites, buildFarm, buildWindmill, buildDepot, buildVillage]) {
     const modelled = builtBy(build);
     const coded = inCode(() => builtBy(build));
-    // The fire engine outside its station is drawn in more pieces from its model than in code.
-    if (build !== buildVillage) assert.equal(modelled.meshes.length, coded.meshes.length, build.name);
+    // The fire engine outside its station is drawn in more pieces from its model than in code. The camp's tent,
+    // its seats and its firewood come only as models: without them the cabin and the fire are all there is.
+    const missing = build === buildCampsites ? 1 : 0;
+    if (build !== buildVillage) assert.equal(modelled.meshes.length, coded.meshes.length + missing, build.name);
     assert.ok(modelled.obstacles.length >= coded.obstacles.length, build.name);
     assert.deepEqual(Object.keys(modelled.made ?? {}), Object.keys(coded.made ?? {}), build.name);
   }

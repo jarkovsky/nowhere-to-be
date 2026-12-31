@@ -152,15 +152,16 @@ def flight(house, top, foot, wide, steps, string, tread, thick=0.045, rail=None)
     return along, side
 
 
-def logs(house, at, along, across, rows, length, radius, barks, end, salt=0, sides=6):
+def logs(house, at, along, across, rows, length, radius, barks, end, salt=0, sides=6, swell=1.0):
     """Split firewood stacked on the ground from `at`, the left end of its foot: `rows` gives how many lie in each
-    layer from the ground up. They lie `along`, their pale ends showing, side by side `across`."""
+    layer from the ground up. They lie `along`, their pale ends showing, side by side `across`. With `swell` over 1
+    they are that much thicker than the room each has, and lie pressed into one another."""
     at, along, across = Vector(at), Vector(along).normalized(), Vector(across).normalized()
     lift = Vector((0, 1, 0))
     for row, count in enumerate(rows):
         for k in range(count):
             # None thicker than the room it has, so that no two run into each other.
-            r = radius * (0.8 + 0.2 * chance(k, row, salt))
+            r = radius * (0.8 + 0.2 * chance(k, row, salt)) * swell
             shift = (rows[0] - count) * radius + radius * 0.25 * (chance(k, row, salt, 5.0) - 0.5)
             middle = at + across * (shift + radius * (2 * k + 1)) + lift * (radius * (0.95 + row * 1.74))
             back = 0.06 * (chance(k, row, salt, 9.0) - 0.5)

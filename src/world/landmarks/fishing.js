@@ -115,5 +115,6 @@ export function buildFishing(scene, obstacles) {
   buildStage(parts, obstacles);
   buildBoat(parts, obstacles);
   buildBench(parts, obstacles);
-  scene.add(parts.mesh());
+  // All of it is modelled: where the models can't be had there is nothing to add.
+  if (!parts.isEmpty) scene.add(parts.mesh());
 }
