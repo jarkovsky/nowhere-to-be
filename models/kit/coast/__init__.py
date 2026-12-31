@@ -325,3 +325,14 @@ def turfed(house, across, along, eave, ridge, turf, trim, axis='x', courses=4, p
             blades.append((u - long * (0.35 + 0.3 * chance(k, 2)) / teeth, 0.17 + 0.17 * chance(k, 3)))
     house.plate(top, blades, -0.07, 0.07, grass, crease=50)
     return roof
+
+
+def stockfish(house, at, long, tone, across=(1, 0, 0)):
+    """A stockfish hung by its tail from `at`, `long` down: split and dried flat, narrow at the tail and widest two
+    thirds of the way down, its flat sides along `across`."""
+    side = Vector(across).normalized()
+    face = side.cross(Vector((0, 1, 0)))
+    top = Vector(at)
+    rings = [[top + Vector((0, -long * share, 0)) + side * (a * wide) + face * (b * thick) for a, b in ((-1, 0), (0, -1), (1, 0), (0, 1))]
+             for share, wide, thick in ((0.0, 0.018, 0.012), (0.66, 0.075, 0.03), (1.0, 0.045, 0.02))]
+    return house.loft(rings, tone, 180)

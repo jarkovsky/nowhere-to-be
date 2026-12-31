@@ -13,12 +13,11 @@ import { PartsBuilder, createSmoke, localFrame } from '../build.js';
 import { ribbonMesh, ribbonSlices } from '../scenery.js';
 import { FISHING_BOAT, fishingBoat } from '../ships.js';
 import { snowOver } from '../snow.js';
-import { ferryQuay } from './fjord.js';
+import { ferryQuay, stand } from './fjord.js';
 import {
   Faces,
   WINDOWS,
   addBattens,
-  addChimney,
   addCornerBoards,
   addDoor,
   addFooting,
@@ -40,15 +39,11 @@ const GLASS = '#3f5559';
 const PLANK = '#8a6a49';
 const PILE = '#5d4a39';
 const TAR = '#403b38';
-const TURF = '#7d8c5a';
 const STONE = '#8e8f86';
 const FISH = '#eadfc6';
 
-/** The windows and doors here, in broad white frames. */
-const PANE = { width: 0.8, height: 0.95, style: { ...WINDOWS.farmhouse, frame: WHITE, border: 0.12, sill: WHITE } };
-/** How the slates or the turf are laid on the roofs: in few courses, for what shows of them under the snow. */
+/** How the slates are laid on the roofs: in few courses, for what shows of them under the snow. */
 const LAID = { courses: 4, pieces: 2, ridgeTiles: 4, gutter: '#a9a69c', tones: ['#848a95', '#8d939e', '#7b818c'] };
-const DOOR = { width: 1, height: 2, color: '#3d5b6b', frame: WHITE, step: null };
 
 /** A stockfish hung up by its tail, the point it hangs from at the origin and a metre long: split flat, narrow at the tail. */
 const STOCKFISH = new THREE.BoxGeometry(1, 1, 1).translate(0, -0.5, 0);
@@ -61,27 +56,6 @@ function hang(parts, place, long, shade) {
   parts.add(STOCKFISH, shade ? FISH : '#d8cbae', { ...place, sx: 0.15, sy: long, sz: 0.05 });
 }
 
-/**
- * The upright boards of a wooden building with its ridge along X, their joints covered with battens, and white boards up its
- * corners. `gaps` are where the battens stop for the doors and the windows, as addBattens takes them, on the walls as they are named here.
- */
-function boards(parts, frame, on, { width, depth, base, eave, ridge, walls, gaps }) {
-  // addBattens has the gables at the front and the back.
-  const turned = { front: on.right, right: on.back, back: on.left, left: on.front };
-  const names = { right: 'front', back: 'right', left: 'back', front: 'left' };
-  addBattens(parts, turned, {
-    width: depth,
-    depth: width,
-    base,
-    eave,
-    ridge,
-    color: toned(walls, 0.84),
-    pitch: 0.55,
-    gaps: gaps.map(([side, ...rest]) => [names[side], ...rest]),
-  });
-  addCornerBoards(parts, frame, { width, depth, base, top: eave, color: WHITE, size: 0.2 });
-}
-
 /** The gap in the battens for a window or a door `width` by `height` with its middle at (`along`, `y`) on the wall `side`. */
 const gapFor = (side, along, y, { width, height }) => [
   side,
@@ -92,149 +66,66 @@ const gapFor = (side, along, y, { width, height }) => [
 ];
 
 /**
- * A fisherman's cabin on stilts at the water's edge, its long side to the shore: boards painted
- * red or ochre, white window frames and a dark or turf roof, with a deck out in front over the
- * shallows and a pole of stockfish hung under the eaves.
+ * The two cabins, each traced from one that stands (see models/<its name>.py), in the cabin's own frame: x to the
+ * right as you face its front, z out of that front, to the water. `walls` are the oblongs it takes up on the ground,
+ * each [x, z, half its length, half its depth, how tall], and `smoke` is where its flue ends.
+ *
+ * rorbu        long and low, a deck along its long side with steps down at the left end
+ * gablerorbu   narrow and tall, its gable to the water; the door round the right side, off a landing with steps
  */
-function* cabin(parts, obstacles, spot, index) {
-  const frame = framer(spot);
-  const { at, ground } = frame;
-  const [width, depth, lift] = [spot.long, 4.6, 1.3];
-  const [eave, ridge] = [lift + 2.5, lift + 3.9];
-  // Stilts down to the ground under each of the corners and the middle of the long sides.
-  const stilt = (lx, lz) => {
-    const low = ground(lx, lz) - ground(0, 0) - 0.5;
-    parts.box(0.26, lift - 0.05 - low, 0.26, PILE, at(lx, (lift - 0.05 + low) / 2, lz));
-  };
-  for (const sx of [-0.46, 0, 0.46]) for (const sz of [-0.44, 0.44]) stilt(sx * width, sz * depth);
-  // Slanting timbers between them, along both sides.
-  for (const lz of [-0.44 * depth, 0.44 * depth])
-    for (const sx of [-1, 1]) {
-      const low = Math.min(lift - 0.6, Math.max(ground(sx * 0.42 * width, lz) - ground(0, 0) + 0.12, -0.6));
-      parts.beam(at(sx * 0.45 * width, low, lz), at(sx * 0.03 * width, lift - 0.26, lz), 0.12, PILE, 0.14);
-    }
-  // The beams the floor lies on.
-  for (const sz of [-0.44, 0.44]) parts.box(width + 0.5, 0.2, 0.24, PILE, at(0, lift - 0.3, sz * depth));
-  parts.box(width + 0.3, 0.22, depth + 0.3, PLANK, at(0, lift - 0.1, 0));
-  obstacles.push(
-    gabledHouse(parts, frame, {
-      width,
-      depth,
-      base: lift,
-      eave,
-      ridge: ridge + 0.05,
-      overhang: 0.45,
-      ridgeAlong: 'x',
-      walls: spot.paint,
-      roof: index % 3 === 1 ? TURF : TAR,
-      trim: WHITE,
-      tiles: LAID,
-    }),
-  );
-  // The deck in front of planks, with a rail of three bars, on stilts of its own.
-  const deck = width * 0.86;
-  const out = 1.9;
-  for (let k = 0; k < 5; k++)
-    parts.box(
-      deck,
-      0.12,
-      out / 5 - 0.03,
-      k % 2 ? PLANK : '#7d6043',
-      at(0, lift - 0.07, depth / 2 + 0.17 + ((k + 0.5) * out) / 5),
-    );
-  for (const sx of [-0.4, 0, 0.4]) stilt(sx * width, depth / 2 + out - 0.1);
-  parts.box(deck + 0.1, 0.18, 0.18, PILE, at(0, lift - 0.22, depth / 2 + out - 0.1));
-  const edge = depth / 2 + out + 0.02;
-  yield 'lofoten';
-  for (const y of [0.4, 0.72]) parts.box(deck, 0.09, 0.05, WHITE, at(0, lift + y, edge));
-  parts.box(deck + 0.1, 0.07, 0.16, WHITE, at(0, lift + 1.02, edge));
-  for (const sx of [-0.42, -0.14, 0.14, 0.42])
-    parts.box(0.1, 1.1, 0.1, WHITE, at(sx * width, lift + 0.44, edge - 0.03));
-  const on = wallsOf(frame, { width, depth });
-  const windows = [
-    ...[0.06, 0.33].map(sx => ['front', sx * width]),
-    ['left', 0],
-    ['right', 0],
-    ...[-0.25, 0.25].map(sx => ['back', sx * width]),
-  ];
-  boards(parts, frame, on, {
-    width,
-    depth,
-    base: lift,
-    eave,
-    ridge: ridge + 0.05,
-    walls: spot.paint,
-    gaps: [
-      gapFor('front', -width * 0.28, lift + 1, DOOR),
-      ...windows.map(([side, along]) => gapFor(side, along, lift + 1.35, PANE)),
+const CABINS = {
+  rorbu: {
+    walls: [
+      [0, 0, 3.7, 2.4, 5.05],
+      [0, 3.25, 3.7, 0.95],
+      [-4.5, 3.35, 0.9, 0.6],
     ],
-  });
-  addDoor(parts, on.front(-width * 0.28, lift), { ...DOOR, pane: true, lit: true });
-  addWallLamp(parts, on.front(-width * 0.28 + 0.85, lift + 1.95));
-  windows.forEach(([side, along]) => addWindow(parts, on[side](along, lift + 1.35), PANE));
-  // A pole of stockfish under the eaves.
-  parts.box(width * 0.8, 0.07, 0.07, PLANK, at(0, eave - 0.3, depth / 2 + 0.3));
-  for (const sx of [-0.38, 0.02, 0.38])
-    parts.box(0.06, 0.06, 0.34, PLANK, at(sx * width, eave - 0.24, depth / 2 + 0.16));
-  const half = Math.floor(width * 1.7) / 2;
-  for (let k = -half; k <= half; k++)
-    hang(parts, at(k * 0.3, eave - 0.32, depth / 2 + 0.3), 0.55 + (Math.abs(k * 7) % 3) * 0.05, k % 2);
-  addChimney(parts, at(width * 0.3, ridge - 0.5, -0.8), {
-    size: 0.56,
-    from: 0.4,
-    top: 1.2,
-    color: STONE,
-    collar: true,
-  });
-  return at(width * 0.3, ridge + 0.9, -0.8);
-}
+    smoke: { x: 2.3, y: 5.75, z: -0.75 },
+  },
+  gablerorbu: {
+    walls: [
+      [0, 0, 2.45, 3.1, 6.5],
+      [0.625, 3.8, 3, 0.8],
+      [2.98, -0.05, 0.63, 3.05],
+    ],
+    smoke: { x: 0.75, y: 7.1, z: -1.7 },
+  },
+};
 
-/** A wooden house on a stone footing, its long side to the road, with white frames round the windows. */
-function* house(parts, obstacles, spot) {
-  const frame = framer(spot);
-  const { at, ground } = frame;
-  const [width, depth, eave, ridge] = [7.2, 5.4, 3.4, 5.5];
-  const corners = [-1, 1].flatMap(sx => [-1, 1].map(sz => ground((sx * width) / 2, (sz * depth) / 2)));
-  const drop = ground(0, 0) - Math.min(...corners);
-  addFooting(parts, frame, { width, depth, height: 0.3, out: 0.2, sink: 0.3 + drop, color: STONE });
-  obstacles.push(
-    gabledHouse(parts, frame, {
-      width,
-      depth,
-      base: 0.2,
-      eave: eave + 0.2,
-      ridge: ridge + 0.05,
-      overhang: 0.45,
-      ridgeAlong: 'x',
-      walls: spot.paint,
-      roof: spot.roof,
-      trim: WHITE,
-      tiles: LAID,
-    }),
-  );
-  const on = wallsOf(frame, { width, depth });
-  boards(parts, frame, on, {
-    width,
-    depth,
-    base: 0.3,
-    eave: eave + 0.2,
-    ridge: ridge + 0.05,
-    walls: spot.paint,
-    gaps: [
-      gapFor('front', -1.6, 1.3, DOOR),
-      ...[0.6, 2.4].map(lx => gapFor('front', lx, 1.9, PANE)),
-      ...[-1.9, 0.4].map(lx => gapFor('back', lx, 1.9, PANE)),
-      ...['left', 'right'].map(end => gapFor(end, 0, 3.9, PANE)),
-    ],
-  });
-  addDoor(parts, on.front(-1.6, 0.3), { ...DOOR, step: STONE, rise: 0.3 });
-  addWallLamp(parts, on.front(-0.7, 2.25));
-  for (const lx of [0.6, 2.4]) addWindow(parts, on.front(lx, 1.9), PANE);
-  for (const lx of [-1.9, 0.4]) addWindow(parts, on.back(lx, 1.9), PANE);
-  for (const end of ['left', 'right']) addWindow(parts, on[end](0, 3.9), { ...PANE, width: 0.7, height: 0.8 });
-  addChimney(parts, at(2, ridge - 0.45, -0.8), { size: 0.7, from: 0.4, top: 1.45, color: STONE, collar: true });
-  return at(2, ridge + 1.2, -0.8);
-}
+/**
+ * Which cabin stands on each spot of LOFOTEN.cabins, and whether as its mirror image: no two neighbours are alike,
+ * and there is a red and an ochre one of each.
+ */
+const STANDING = [
+  { model: 'rorbu' },
+  { model: 'gablerorbu' },
+  { model: 'rorbu', mirrored: true },
+  { model: 'gablerorbu', mirrored: true },
+  { model: 'gablerorbu' },
+  { model: 'rorbu', mirrored: true },
+  { model: 'rorbu' },
+  { model: 'gablerorbu', mirrored: true },
+];
+
+/** A fisherman's cabin on poles at the water's edge, painted the red or the ochre of its spot. Returns where its smoke rises. */
+const cabin = (parts, obstacles, spot, { model, mirrored }) =>
+  stand(parts, obstacles, spot, model, CABINS[model], { mirrored, paint: { walls: spot.paint } });
+
+/**
+ * The house that stands behind the cabins (see models/nordlandshus.py), as CABINS has them: the oblongs it and its
+ * steps take up, and where its chimney ends.
+ */
+const HOUSE = {
+  walls: [
+    [0, 0, 3.7, 2.8, 5.55],
+    [-2.1, 3.2, 1.25, 0.5],
+  ],
+  smoke: { x: 2, y: 6.6, z: -0.6 },
+};
+
+/** A wooden house on a footing of field stones, its long side to the road, its boards and its roof painted as its spot says. */
+const house = (parts, obstacles, spot, mirrored) =>
+  stand(parts, obstacles, spot, 'nordlandshus', HOUSE, { mirrored, paint: { walls: spot.paint, roof: spot.roof } });
 
 /**
  * A spire on a square tower, its foot at the origin: slates that flare out over the tower at `reach` from its middle, turn into eight
@@ -593,13 +484,13 @@ export function* lofotenSlices(scene, obstacles) {
   yield 'lofoten';
   const chimneys = [];
   for (const [i, spot] of LOFOTEN.cabins.entries()) {
-    chimneys.push(yield* cabin(parts, obstacles, spot, i));
+    chimneys.push(cabin(parts, obstacles, spot, STANDING[i]));
     yield 'cabins';
   }
   yield 'lofoten';
   const smoking = [];
-  for (const spot of LOFOTEN.houses) {
-    smoking.push(yield* house(parts, obstacles, spot));
+  for (const [i, spot] of LOFOTEN.houses.entries()) {
+    smoking.push(house(parts, obstacles, spot, i === 1));
     yield 'houses';
   }
   yield 'lofoten';

@@ -2127,6 +2127,21 @@
         { "name": "pump", "parent": null, "triangles": 632 }
       ]
     },
+    "gablerorbu": {
+      "kind": "prop",
+      "source": "0e0dd4d745d9c6bc",
+      "file": "571fee42c52a2c47",
+      "blender": "5.2.1",
+      "bytes": 98064,
+      "triangles": 2070,
+      "far": 148,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 132 },
+        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "house", "parent": null, "triangles": 1478 },
+        { "name": "walls", "parent": null, "triangles": 592 }
+      ]
+    },
     "garageyard": {
       "kind": "prop",
       "source": "d8cf472aea8f33b5",
@@ -2985,7 +3000,7 @@
     },
     "leantohouse": {
       "kind": "prop",
-      "source": "ac27ca8557f574fc",
+      "source": "45b89ce4400ddac1",
       "file": "0131e25a61ea803b",
       "blender": "5.2.1",
       "bytes": 99956,
@@ -3147,7 +3162,7 @@
     },
     "longhouse": {
       "kind": "prop",
-      "source": "bf6377b3af964de4",
+      "source": "3198f73c3687bfed",
       "file": "6d554b0c323a9601",
       "blender": "5.2.1",
       "bytes": 98276,
@@ -3162,7 +3177,7 @@
     },
     "longnaust": {
       "kind": "prop",
-      "source": "05a3deb5c99993eb",
+      "source": "474fe177e8e27edd",
       "file": "cd191a0f3242759b",
       "blender": "5.2.1",
       "bytes": 59096,
@@ -3547,7 +3562,7 @@
     },
     "naust": {
       "kind": "prop",
-      "source": "2980f819abd8e15c",
+      "source": "daef004957b9289a",
       "file": "01dd2cc860ceb941",
       "blender": "5.2.1",
       "bytes": 58292,
@@ -3558,6 +3573,23 @@
         { "name": "far.walls", "parent": null, "triangles": 16 },
         { "name": "house", "parent": null, "triangles": 760 },
         { "name": "walls", "parent": null, "triangles": 448 }
+      ]
+    },
+    "nordlandshus": {
+      "kind": "prop",
+      "source": "6dccb756b18e029c",
+      "file": "3db47bd0905b3a37",
+      "blender": "5.2.1",
+      "bytes": 96012,
+      "triangles": 2044,
+      "far": 64,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 24 },
+        { "name": "far.roof", "parent": null, "triangles": 24 },
+        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "house", "parent": null, "triangles": 1264 },
+        { "name": "roof", "parent": null, "triangles": 92 },
+        { "name": "walls", "parent": null, "triangles": 688 }
       ]
     },
     "offroader": {
@@ -4510,6 +4542,21 @@
         { "name": "far.coat", "parent": null, "triangles": 46 }
       ]
     },
+    "rorbu": {
+      "kind": "prop",
+      "source": "acca100728614404",
+      "file": "baa0da632ad7f0eb",
+      "blender": "5.2.1",
+      "bytes": 92856,
+      "triangles": 2062,
+      "far": 136,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 120 },
+        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "house", "parent": null, "triangles": 1406 },
+        { "name": "walls", "parent": null, "triangles": 656 }
+      ]
+    },
     "roundtower": {
       "kind": "landmark",
       "source": "c0b2f9a1cf089896",
@@ -4959,7 +5006,7 @@
     },
     "stavechurch": {
       "kind": "landmark",
-      "source": "d54c68991a90b6a5",
+      "source": "e38a1f95c0dc6e2b",
       "file": "d6d5b9a9bd6fda72",
       "blender": "5.2.1",
       "bytes": 356376,
@@ -5556,7 +5603,7 @@
     },
     "turfhouse": {
       "kind": "prop",
-      "source": "3b21f11206279ef7",
+      "source": "aa43b11807634be1",
       "file": "8271f43fe02ee778",
       "blender": "5.2.1",
       "bytes": 128672,
