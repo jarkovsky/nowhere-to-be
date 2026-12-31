@@ -338,14 +338,23 @@ const RISES = [
 /** The coloured hills, each a smooth cone cut by gullies: its height and how far its foot reaches. */
 const HILLS = [
   { x: 178, z: -352, h: 41, reach: 104, turn: 0.4 },
-  { x: 262, z: -352, h: 55, reach: 112, turn: 2.1 },
-  { x: 352, z: -300, h: 60, reach: 110, turn: 4.4 },
+  { x: 262, z: -352, h: 53, reach: 114, turn: 2.1 },
+  { x: 352, z: -300, h: 56, reach: 114, turn: 4.4 },
   { x: 386, z: -196, h: 42, reach: 96, turn: 1.2 },
   { x: 100, z: -366, h: 43, reach: 86, turn: 3.3 },
   { x: 30, z: -352, h: 30, reach: 80, turn: 5.2 },
   { x: 318, z: -204, h: 17, reach: 60, turn: 0.9 },
 ].map(spot);
-/** How high the coloured hills stand at a point. */
+/** The side of a heap of loose stone, 1 at its middle and 0 at its foot: as steep all the way down, and round at its top and its foot. */
+function heapSide(from) {
+  const round = 0.2;
+  const t = Math.max(0, Math.min(1, from));
+  const k = 1 / (1 - round);
+  if (t < round) return 1 - (k * t * t) / (2 * round);
+  if (t > 1 - round) return (k * (1 - t) ** 2) / (2 * round);
+  return 1 - k * (t - round / 2);
+}
+/** How high the coloured hills stand at a point. They are of loose stone, so nowhere as steep as rock is. */
 function hillsAt(x, z) {
   if (z > MIDDLE.z - 90 || x < MIDDLE.x - 70) return 0;
   let sum = 0;
@@ -354,7 +363,7 @@ function hillsAt(x, z) {
     const from = Math.hypot(dx, dz) / reach;
     if (from >= 1) continue;
     const gully = Math.cos(Math.atan2(dz, dx) * 7 + turn + 1.4 * valueNoise(x / 30, z / 30, 7817)) * 0.5 + 0.5;
-    const up = h * (1 - smoothstep(from + gully * 0.09 * smoothstep(from, 0.15, 0.6), 0, 1));
+    const up = h * heapSide(from + gully * 0.06 * smoothstep(from, 0.15, 0.6));
     sum += up ** 3;
   }
   return Math.cbrt(sum);
@@ -501,9 +510,9 @@ const TONES = {
   sand: new THREE.Color('#37353a'),
   ash: new THREE.Color('#54504f'),
   damp: new THREE.Color('#2a2a2f'),
-  moss: new THREE.Color('#96a336'),
-  lush: new THREE.Color('#b3bb3f'),
-  deep: new THREE.Color('#5f6d2c'),
+  moss: new THREE.Color('#7c8a3a'),
+  lush: new THREE.Color('#98a446'),
+  deep: new THREE.Color('#54622d'),
   lava: new THREE.Color('#252326'),
   heath: new THREE.Color('#7d7a49'),
   gravel: new THREE.Color('#77777b'),

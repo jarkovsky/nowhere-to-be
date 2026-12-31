@@ -2,16 +2,17 @@
 // ground's own colours, and what keeps a car on the track, as nothing drives over the blocks.
 import * as THREE from 'three';
 import { smoothstep } from '../../core/math.js';
-import { vertexColorMaterial } from '../build.js';
 import { HIGHLANDS, HIGHLANDS_LIE } from '../highlands.js';
 import { terrainHeight } from '../terrain.js';
-import { skinGeometry } from './highlands-moss.js';
+import { mossMaterial, skinGeometry } from './highlands-moss.js';
 
 const { lavaAt, blocksAt } = HIGHLANDS_LIE;
 const LOOP = HIGHLANDS.ways.find(({ id }) => id === 'highlands-loop');
 /** How far out from the middle of the track the skin goes, and how long a piece of it is. */
 const REACH = 27;
 const PIECE = 38;
+/** From how far off a piece is drawn with its points further apart, and how far apart those are. */
+const COARSE = { from: 62, step: 1.52 };
 
 /** How far a place is out from every way of the land, up to `most`. */
 function offWays(x, z, most) {
@@ -40,13 +41,22 @@ export function* lavaSlices(kit) {
             pieces.add(`${Math.floor((x + dx) / PIECE)},${Math.floor((z + dz) / PIECE)}`);
     for (const key of pieces) {
       const [x0, z0] = key.split(',').map(k => k * PIECE);
-      const geometry = yield* skinGeometry({ x0, z0, size: PIECE, ground: terrainHeight, thick, blocks: blocksAt });
-      if (!geometry) continue;
-      const mesh = new THREE.Mesh(geometry, vertexColorMaterial);
-      mesh.name = 'moss';
-      mesh.position.set(x0, 0, z0);
-      mesh.receiveShadow = true;
-      group.add(mesh);
+      const piece = { x0, z0, size: PIECE, ground: terrainHeight, thick, blocks: blocksAt };
+      const fine = yield* skinGeometry(piece);
+      if (!fine) continue;
+      const lod = new THREE.LOD();
+      lod.position.set(x0 + PIECE / 2, 0, z0 + PIECE / 2);
+      for (const [geometry, from] of [
+        [fine, 0],
+        [yield* skinGeometry({ ...piece, step: COARSE.step }), COARSE.from],
+      ]) {
+        const mesh = new THREE.Mesh(geometry, mossMaterial);
+        mesh.name = 'moss';
+        mesh.position.set(-PIECE / 2, 0, -PIECE / 2);
+        mesh.receiveShadow = true;
+        lod.addLevel(mesh, from);
+      }
+      group.add(lod);
     }
     // The blocks stand along both sides of the track like a wall, and round the back of the skin.
     for (const off of [LOOP.half + 2.6, REACH - 4])

@@ -3,15 +3,65 @@
 // skin itself is laid over that: it bulges over every block, goes down between them, and lets the black rock show in the gaps.
 import * as THREE from 'three';
 import { fractalNoise, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { WETNESS, detailMap } from '../detail.js';
 
-/** How far apart the points of the skin are. */
-const STEP = 0.95;
+/** How far apart the points of the skin are, from close by. */
+const STEP = 0.72;
 
-const MOSS = new THREE.Color('#9aa634');
-const LUSH = new THREE.Color('#bcc444');
-const DEEP = new THREE.Color('#56642a');
+const MOSS = new THREE.Color('#7f8d3c');
+const LUSH = new THREE.Color('#9ba748');
+const DEEP = new THREE.Color('#4c5a2b');
 const LAVA = new THREE.Color('#1c1a1d');
-const GREY = new THREE.Color('#8d9270');
+const GREY = new THREE.Color('#8f9478');
+
+/**
+ * What the skin is drawn with, one for every visit: a pile as deep as a fist, light on its tips and dark down between them, that ends
+ * in tufts where the skin does. `thin` is how much of it there is at a corner, from 0 to 1.
+ */
+export const mossMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, name: 'moss' });
+mossMaterial.onBeforeCompile = shader => {
+  Object.assign(shader.uniforms, { mossPile: detailMap(), mossWet: WETNESS });
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float thin;\nvarying float vThin;\nvarying vec3 vMoss;')
+    .replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvThin = thin;\nvMoss = ( modelMatrix * vec4( position, 1.0 ) ).xyz;',
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+      uniform sampler2D mossPile;
+      uniform float mossWet;
+      varying float vThin;
+      varying vec3 vMoss;
+      vec3 mossTurn = vec3( 0.0 );`,
+    )
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      {
+        float away = distance( vMoss, cameraPosition );
+        float near = 1.0 - smoothstep( 10.0, 38.0, away );
+        // Laid over the skin aslant, so that it isn't drawn out down its steep sides.
+        vec2 p = vMoss.xz + vMoss.y * vec2( 0.6, 0.4 );
+        float clump = texture2D( mossPile, p / 6.1 ).a - 0.5;
+        float tuft = texture2D( mossPile, p / 1.7 ).a - 0.5;
+        if ( vThin + clump * 0.9 + tuft * 0.5 * near < 0.3 ) discard;
+        diffuseColor.rgb *= 1.0 + clump * 0.5 + tuft * 0.75 * near;
+        diffuseColor.rgb *= 1.0 - 0.3 * mossWet;
+        vec2 slope = vec2(
+          texture2D( mossPile, ( p + vec2( 0.05, 0.0 ) ) / 1.7 ).a,
+          texture2D( mossPile, ( p + vec2( 0.0, 0.05 ) ) / 1.7 ).a
+        ) - 0.5 - tuft;
+        mossTurn = vec3( - slope.x, 0.0, - slope.y ) * 2.2 * near;
+      }`,
+    )
+    .replace(
+      '#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\nnormal = normalize( normal + ( viewMatrix * vec4( mossTurn, 0.0 ) ).xyz );',
+    );
+};
 
 /**
  * How the skin lies at a place: { up, block }: `up` metres over the ground, and `block` from 0 in a gap to 1 on a block. `blocks(x, z, size,
@@ -28,64 +78,67 @@ export function skinAt(x, z, blocks) {
 
 /**
  * The skin over one square piece of the field, from (x0, z0), `size` metres across, or null where there is none. `ground(x, z)` is what it
- * lies on, `thick(x, z)` how much of it there is, from 0 where it ends to 1, and `blocks` as above.
+ * lies on, `thick(x, z)` how much of it there is, from 0 where it ends to 1, and `blocks` as above. `step` is how far apart its points are.
  */
-export function* skinGeometry({ x0, z0, size, ground, thick, blocks }) {
-  const count = Math.round(size / STEP);
+export function* skinGeometry({ x0, z0, size, ground, thick, blocks, step: about = STEP }) {
+  const count = Math.round(size / about);
   const step = size / count;
   const wide = count + 3;
-  /** How much there is at every point, and at one more all round. */
+  /** How much there is at every point, and at one more all round; then how high the skin lies there, and what of a block it is on. */
   const much = new Float32Array(wide * wide);
-  for (let j = 0; j < wide; j++) {
-    for (let i = 0; i < wide; i++) much[j * wide + i] = thick(x0 + (i - 1) * step, z0 + (j - 1) * step);
-    if (j % 9 === 8) yield 'moss';
+  const high = new Float32Array(wide * wide);
+  const on = new Float32Array(wide * wide);
+  const at = k => [x0 + ((k % wide) - 1) * step, z0 + (Math.floor(k / wide) - 1) * step];
+  let some = false;
+  for (let k = 0; k < much.length; k++) {
+    much[k] = thick(...at(k));
+    some ||= much[k] > 0;
+    if (k % 700 === 699) yield 'moss';
   }
-  const at = new Int32Array((count + 1) ** 2).fill(-1);
-  const [positions, colors, index] = [[], [], []];
+  if (!some) return null;
+  const around = [0, 1, -1, wide, -wide, wide + 1, wide - 1, 1 - wide, -1 - wide];
+  /** It ends under the ground: the points just past its edge belong to it as well. */
+  const belongs = k => around.some(by => much[k + by] > 0);
+  for (let k = 0; k < much.length; k++) {
+    const [x, z] = at(k);
+    const { up, block } = skinAt(x, z, blocks);
+    const edge = smoothstep(much[k], 0, 0.55);
+    high[k] = ground(x, z) + up * edge - 0.25 * (1 - edge);
+    on[k] = block;
+    if (k % 250 === 249) yield 'moss';
+  }
+  const own = new Int32Array((count + 1) ** 2).fill(-1);
+  const [positions, normals, colors, thin, index] = [[], [], [], [], []];
   const color = new THREE.Color();
+  const normal = new THREE.Vector3();
   for (let j = 0; j <= count; j++) {
     for (let i = 0; i <= count; i++) {
-      const [px, pz] = [x0 + i * step, z0 + j * step];
-      // It ends under the ground: the points just past its edge belong to it as well.
       const k = (j + 1) * wide + i + 1;
-      if (
-        Math.max(
-          much[k],
-          much[k - 1],
-          much[k + 1],
-          much[k - wide],
-          much[k + wide],
-          much[k - wide - 1],
-          much[k + wide + 1],
-          much[k - wide + 1],
-          much[k + wide - 1],
-        ) <= 0
-      )
-        continue;
-      // The points are shaken a little out of their rows, the same way whichever piece they are worked out for.
-      const x = px + (valueNoise(px * 3.1, pz * 3.7, 7883) - 0.5) * STEP * 0.6;
-      const z = pz + (valueNoise(px * 4.3, pz * 2.9, 7887) - 0.5) * STEP * 0.6;
-      const { up, block } = skinAt(x, z, blocks);
-      const edge = smoothstep(much[k], 0, 0.55);
-      at[j * (count + 1) + i] = positions.length / 3;
-      positions.push(x - x0, ground(x, z) + up * edge - 0.3 * (1 - edge), z - z0);
+      if (!belongs(k)) continue;
+      const [x, z] = at(k);
+      const block = on[k];
+      own[j * (count + 1) + i] = thin.length;
+      positions.push(x - x0, high[k], z - z0);
+      normal.set(high[k - 1] - high[k + 1], 2 * step, high[k - wide] - high[k + wide]).normalize();
+      normals.push(normal.x * 127, normal.y * 127, normal.z * 127);
       const patch = fractalNoise(x / 13 + 4.1, z / 13 + 7.7, 2, 7889);
       color
         .copy(MOSS)
         .lerp(LUSH, smoothstep(patch, 0.4, 0.62) * 0.85)
-        .lerp(GREY, smoothstep(valueNoise(x / 3.1, z / 3.1, 7891), 0.72, 0.95) * 0.35)
+        .lerp(GREY, smoothstep(valueNoise(x / 3.1, z / 3.1, 7891), 0.62, 0.92) * 0.45)
         .lerp(DEEP, (1 - smoothstep(block, 0.3, 0.85)) * 0.75)
-        .lerp(LAVA, 1 - smoothstep(block, 0.12, 0.4));
-      colors.push(color.r, color.g, color.b);
+        .lerp(LAVA, 1 - smoothstep(block, 0.1, 0.34));
+      colors.push(color.r * 255, color.g * 255, color.b * 255);
+      thin.push(Math.min(1, much[k] * 1.6) * 255);
     }
     if (j % 9 === 8) yield 'moss';
   }
   for (let j = 0; j < count; j++) {
     for (let i = 0; i < count; i++) {
-      const a = at[j * (count + 1) + i];
-      const b = at[j * (count + 1) + i + 1];
-      const c = at[(j + 1) * (count + 1) + i];
-      const d = at[(j + 1) * (count + 1) + i + 1];
+      const a = own[j * (count + 1) + i];
+      const b = own[j * (count + 1) + i + 1];
+      const c = own[(j + 1) * (count + 1) + i];
+      const d = own[(j + 1) * (count + 1) + i + 1];
       if (a < 0 || b < 0 || c < 0 || d < 0) continue;
       if ((i + j) % 2) index.push(a, c, b, b, c, d);
       else index.push(a, c, d, a, d, b);
@@ -94,8 +147,9 @@ export function* skinGeometry({ x0, z0, size, ground, thick, blocks }) {
   if (!index.length) return null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
+  geometry.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(normals), 3, true));
+  geometry.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(colors), 3, true));
+  geometry.setAttribute('thin', new THREE.BufferAttribute(new Uint8Array(thin), 1, true));
+  geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(index), 1));
   return geometry;
 }
