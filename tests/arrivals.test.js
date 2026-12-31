@@ -196,6 +196,35 @@ test('a place whose shaders fail to compile is shown too', async () => {
   assert.deepEqual(arrivals.hidden(), []);
 });
 
+test('a frame is built in for longer when fewer are asked for, and for no longer than before from the first of more', () => {
+  const budgets = [];
+  // A land that is overdue: only then is a frame given more when there is more of it, and the ordinary share is the same at any pace (see shareOf).
+  const farLands = { ...noLands, room: () => -1, waiting: () => true, step: (x, z, budget) => budgets.push(budget) };
+  let now = 0;
+  const arrivals = createArrivals({
+    later: createLater(),
+    farLands,
+    sender: { goOn() {}, full: () => false },
+    clock: () => now,
+  });
+  /** The most a frame is given of `count` that come `every` ms, each with 11 ms of its own work. */
+  const most = (count, every) => {
+    budgets.length = 0;
+    for (let i = 0; i < count; i++) {
+      const began = now;
+      now += 11;
+      arrivals.goOn({ car: { x: 0, z: 0, speed: 0, heading: 0 }, driving: true, began, every });
+      now = began + every;
+    }
+    return Math.max(...budgets);
+  };
+  const FULL = 1000 / 60;
+  const usual = most(60, FULL);
+  assert.ok(usual <= FULL - 11, `${usual} ms`);
+  assert.ok(most(3, FULL * 2) > usual * 1.5);
+  assert.ok(most(3, FULL) <= usual + 0.01);
+});
+
 test('a far land that is let go of before it is in the picture never is, and nothing is done for it any more', async () => {
   const turn = () => new Promise(resolve => setImmediate(resolve));
   const at = { x: 0, z: 0, speed: 0, heading: 0 };

@@ -84,6 +84,8 @@ button:focus-visible {
   height: 100%;
   display: block;
   touch-action: none;
+  /* Where the picture is when it is drawn with fewer dots, and made larger to fill the page (see sharpen in game.js). */
+  transform-origin: 0 100%;
 }
 
 /* Once the world is built it fades in over the picture of it (see index.html and title.js). */
