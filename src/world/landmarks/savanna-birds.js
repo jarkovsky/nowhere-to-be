@@ -1,85 +1,39 @@
 // Small birds on the wing, all of a flock in two draws: their bodies, and their wings, that beat.
 import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
-import { flatMaterial } from '../build.js';
+import { PartsBuilder, smoothColorMaterial } from '../build.js';
+import { model } from '../models.js';
 import { terrainHeight } from '../terrain.js';
 
-const material = flatMaterial('#ffffff', { vertexColors: true, side: THREE.DoubleSide });
-
-/** A shape of flat triangles, each [a, b, c, colour]. */
-function plates(triangles) {
-  const geometry = new THREE.BufferGeometry();
-  const tones = triangles.map(([, , , tone]) => new THREE.Color(tone));
-  geometry.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute(
-      triangles.flatMap(([a, b, c]) => [...a, ...b, ...c]),
-      3,
-    ),
-  );
-  geometry.setAttribute(
-    'color',
-    new THREE.Float32BufferAttribute(
-      tones.flatMap(({ r, g, b }) => [r, g, b, r, g, b, r, g, b]),
-      3,
-    ),
-  );
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-const shapes = new Map();
-/** A bird a metre across its wings and facing -z: its body in `colors[0]`, its head and wingtips in `colors[1]`, its wings in `colors[2]`. */
-function birdShapes(colors, long) {
-  const key = `${colors}|${long}`;
-  if (shapes.has(key)) return shapes.get(key);
-  const [body, dark, wing] = colors;
-  const [beak, head, tail] = [
-    [0, 0.02, -0.36 * long],
-    [0, 0.06, -0.24 * long],
-    [0, 0.02, 0.36],
-  ];
-  const ring = [
-    [-0.075, 0, -0.04],
-    [0, 0.085, -0.04],
-    [0.075, 0, -0.04],
-    [0, -0.075, -0.04],
-  ];
-  const triangles = ring.flatMap((p, i) => {
-    const q = ring[(i + 1) % 4];
-    return [
-      [head, q, p, body],
-      [p, q, tail, body],
-    ];
-  });
-  triangles.push(
-    [beak, [-0.03, 0.05, -0.22 * long], [0.03, 0.05, -0.22 * long], dark],
-    [[0, 0.02, 0.26], [-0.09, 0.02, 0.46], [0.09, 0.02, 0.46], dark],
-  );
-  // The right wing, from the shoulder; the left is the same turned over.
-  const wings = [
-    [[0, 0, -0.12], [0, 0, 0.12], [0.26, 0, 0.1], wing],
-    [[0, 0, -0.12], [0.26, 0, 0.1], [0.26, 0, -0.12], wing],
-    [[0.26, 0, -0.12], [0.26, 0, 0.1], [0.5, 0, 0.07], dark],
-  ];
-  const made = { body: plates(triangles), wing: plates(wings) };
-  shapes.set(key, made);
-  return made;
+/** The shapes of a bird on the wing (see models/kit/bush/flight.py), a metre across: its body, and its right wing from the shoulder. */
+function birdShapes(kind) {
+  const found = model(kind);
+  return found && ['body', 'wing.r'].map(name => new PartsBuilder().add(found.node(name).geometry, null).geometry());
 }
 
 /**
- * `count` birds in `group`, `size` metres across the wings, that stay within `around.reach` metres of (x, z). Each of
+ * How the right wing and the left lie on a bird that sits: closed along its back, the front edge outward and leaning down its
+ * flank. A closed wing is shorter than one spread.
+ */
+const FOLDED = [1, -1].map(side => {
+  const turn = ([x, y, z]) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, y, z));
+  return new THREE.Matrix4()
+    .makeTranslation(side * 0.035, 0.05, -0.05)
+    .multiply(turn([0, 0, side * -0.75]))
+    .multiply(turn([-0.03, side * -1.46, 0]))
+    .multiply(turn([0, 0, side > 0 ? 0 : Math.PI]))
+    .scale(new THREE.Vector3(0.76, 1, 0.6));
+});
+
+/**
+ * `count` birds in `group`, of the model `kind`, `size` metres across the wings, that stay within `around.reach` metres of (x, z). Each of
  * `birds` is `{ x, y, z, heading, pitch, bank, flaps, hidden }`: `flaps` from 0, gliding, to 1; `folded` has its wings
  * lie along its back. `rate` is how many times a second they beat.
  */
-export function createFlock(group, count, { size = 1, colors, long = 1, rate = 5, seed = 1, around }) {
-  const { body, wing } = birdShapes(colors, long);
+export function createFlock(group, count, { kind, size = 1, rate = 5, seed = 1, around }) {
   const random = createRandom(seed);
-  const [bodies, wings] = [
-    [body, count],
-    [wing, count * 2],
-  ].map(([shape, n]) => {
-    const mesh = new THREE.InstancedMesh(shape, material, n);
+  const [bodies, wings] = (birdShapes(kind) ?? []).map((shape, i) => {
+    const mesh = new THREE.InstancedMesh(shape, smoothColorMaterial, count * (i + 1));
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.boundingSphere = new THREE.Sphere(
       new THREE.Vector3(around.x, around.y ?? terrainHeight(around.x, around.z) + 4, around.z),
@@ -108,8 +62,8 @@ export function createFlock(group, count, { size = 1, colors, long = 1, rate = 5
   const [turn, at, scale] = [new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()];
   return {
     birds,
-    meshes: [bodies, wings],
     update(dt) {
+      if (!bodies) return;
       let n = 0;
       for (const bird of birds) {
         if (bird.hidden) continue;
@@ -117,11 +71,12 @@ export function createFlock(group, count, { size = 1, colors, long = 1, rate = 5
         angles.set(bird.pitch, bird.heading, bird.bank);
         place.compose(at.set(bird.x, bird.y, bird.z), turn.setFromEuler(angles), scale.setScalar(bird.size));
         place.toArray(bodies.instanceMatrix.array, n * 16);
-        const up = bird.folded ? -0.5 : 0.12 + Math.sin(bird.beat) * 0.75 * bird.flaps;
+        const up = 0.12 + Math.sin(bird.beat) * 0.75 * bird.flaps;
         for (const side of [0, 1]) {
           // The left one is the right one gone half round about the bird's own length.
-          angles.set(0, bird.folded ? (side ? 1.35 : -1.35) : 0, side ? Math.PI - up : up);
+          angles.set(0, 0, side ? Math.PI - up : up);
           own.makeRotationFromEuler(angles).setPosition(side ? -0.05 : 0.05, 0.03, 0);
+          if (bird.folded) own.copy(FOLDED[side]);
           turned.multiplyMatrices(place, own).toArray(wings.instanceMatrix.array, (n * 2 + side) * 16);
         }
         n++;

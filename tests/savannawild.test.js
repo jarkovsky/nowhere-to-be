@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import './dom.js';
 import * as THREE from 'three';
+import { inSlices, runToEnd } from '../src/core/slices.js';
 import { SHINE, createBeasts, gatherBeasts } from '../src/world/landmarks/savanna-beasts.js';
 import { buildFresh } from '../src/world/landmarks/savanna-fresh.js';
 import { buildNight } from '../src/world/landmarks/savanna-night.js';
@@ -17,7 +18,8 @@ const STEP = 1 / 20;
 const { hide, holeOut, strip } = SAVANNA_LIE;
 const begun = build => {
   gatherBeasts();
-  return build(new THREE.Group(), []);
+  const built = build(new THREE.Group(), []);
+  return inSlices(built) ? runToEnd(built) : built;
 };
 const standing = (x, z, heading = 0, speed = 0) => ({ x, z, heading, speed });
 

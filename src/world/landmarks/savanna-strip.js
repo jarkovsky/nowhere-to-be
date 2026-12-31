@@ -81,8 +81,6 @@ const RESTS = 150;
 const HEARD = 300;
 const LOUD = 0.6;
 
-/** The sock, in red and white, and what it hangs from. */
-const cloth = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, name: 'savanna windsock' });
 /** What the propeller's blades make as they go round. */
 const blur = new THREE.MeshBasicMaterial({
   color: '#4a4038',
@@ -93,37 +91,21 @@ const blur = new THREE.MeshBasicMaterial({
   name: 'savanna propeller',
 });
 
+/** The windsock at (x, z): its pole goes in with `parts`, and what turns and hangs from it is drawn by itself. */
 function windsock(group, parts, obstacles, x, z) {
+  const found = model('bushwindsock');
+  if (!found) return () => {};
   const y = terrainHeight(x, z);
-  const top = 5.2;
-  parts.add(new THREE.CylinderGeometry(0.05, 0.09, top, 8), '#8d7a62', { x, y: y + top / 2, z });
-  parts.add(new THREE.CylinderGeometry(0.34, 0.4, 0.3, 9), '#e9e4d8', { x, y: y + 0.1, z });
-  const swivel = new THREE.Group();
-  swivel.position.set(x, y + top, z);
-  const hoop = new PartsBuilder();
-  const [mouth, out] = [0.4, 0.55];
-  hoop.add(new THREE.TorusGeometry(mouth, 0.022, 5, 14), '#5d5f5a', { z: out });
-  for (const side of [-1, 1]) hoop.beam({ x: 0, y: 0, z: 0 }, { x: side * mouth, y: 0, z: out }, 0.03, '#5d5f5a');
-  swivel.add(hoop.mesh());
+  parts.add(found.node('pole').geometry, null, { x, y, z });
   // Each stripe hangs from the one before it, so that it droops at its end first.
-  const rings = [];
-  let holder = swivel;
-  for (let i = 0; i < 3; i++) {
-    const ring = new THREE.Group();
-    ring.position.z = i ? 0.84 : out;
-    const stripe = new PartsBuilder();
-    for (const k of [0, 1]) {
-      const [wide, narrow] = [0, 1].map(end => mouth - (i * 2 + k + end) * 0.043);
-      stripe.add(new THREE.CylinderGeometry(narrow, wide, 0.42, 12, 1, true), k ? '#f1ece0' : '#c4412c', {
-        z: 0.21 + k * 0.42,
-        rx: Math.PI / 2,
-      });
-    }
-    ring.add(stripe.mesh({ material: cloth }));
-    holder.add(ring);
-    rings.push(ring);
-    holder = ring;
-  }
+  const [swivel, ...rings] = ['swivel', 'sock.1', 'sock.2', 'sock.3'].map(name => {
+    const node = found.node(name);
+    const mesh = new PartsBuilder().add(node.geometry, null).mesh();
+    mesh.position.copy(node.position);
+    return mesh;
+  });
+  rings.reduce((holder, ring) => (holder.add(ring), ring), swivel);
+  swivel.position.set(x, y + found.node('swivel').modelPosition.y, z);
   group.add(swivel);
   obstacles.push({ x, z, radius: 0.4 });
   return time => {
@@ -136,8 +118,11 @@ function windsock(group, parts, obstacles, x, z) {
   };
 }
 
-/** The stones, the drums the plane is filled from, and a crate or two by the tree. */
-function dressing(parts, obstacles) {
+/** The colour the drum is painted in its model, and the other one. */
+const [OXIDE, GREEN] = ['#7d3b2b', '#6f7a5a'].map(tone => new THREE.Color(tone));
+
+/** The whitewashed stones along its edges. */
+function edgeStones(parts) {
   const random = createRandom(8601);
   const stone = (x, z, size) => {
     if (SAVANNA.wayAt(x, z, 1.4)) return;
@@ -155,26 +140,32 @@ function dressing(parts, obstacles) {
   for (let x = strip.x0; x <= strip.x1; x += 18)
     for (const side of [-1, 1]) stone(x, strip.z + side * (strip.half + 0.6), 0.26 + random() * 0.1);
   for (const x of [strip.x0, strip.x1]) for (let k = -3; k <= 3; k++) stone(x, strip.z + k * 3, 0.24 + random() * 0.08);
+}
+
+/** The drums the plane is filled from, and a crate or two by the tree. */
+function* stores(parts, obstacles) {
   const [dx, dz] = [STAND.x + 8.5, STAND.z + 7];
-  [
-    [0, 0, '#7d3b2b'],
-    [0.75, 0.25, '#6f7a5a'],
-    [0.3, 0.8, '#7d3b2b'],
-  ].forEach(([x, z, tone]) => {
-    const y = terrainHeight(dx + x, dz + z);
-    parts.add(new THREE.CylinderGeometry(0.3, 0.3, 0.88, 14), tone, { x: dx + x, y: y + 0.44, z: dz + z });
-    for (const at of [0.3, 0.6])
-      parts.add(new THREE.TorusGeometry(0.3, 0.022, 5, 14), tone, { x: dx + x, y: y + at, z: dz + z, rx: Math.PI / 2 });
-    parts.add(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 7), '#3a3733', { x: dx + x + 0.16, y: y + 0.89, z: dz + z });
-  });
+  const drum = model('fueldrum');
+  for (const [x, z, turn, tone] of drum
+    ? [
+        [0, 0, 0.7, OXIDE],
+        [0.75, 0.25, 2.9, GREEN],
+        [0.3, 0.8, 5.1, OXIDE],
+      ]
+    : []) {
+    const at = { x: dx + x, y: terrainHeight(dx + x, dz + z) - 0.01, z: dz + z, ry: turn };
+    parts.add(drum.node('shell').geometry, new THREE.Color(tone.r / OXIDE.r, tone.g / OXIDE.g, tone.b / OXIDE.b), at);
+    parts.add(drum.node('worn').geometry, null, at);
+  }
+  yield 'drums';
   const [cx, cz] = [dx - 1.6, dz + 0.9];
-  parts.add(new THREE.BoxGeometry(0.9, 0.5, 0.6), '#8f7350', {
-    x: cx,
-    y: terrainHeight(cx, cz) + 0.25,
-    z: cz,
-    ry: 0.4,
-  });
-  parts.add(new THREE.BoxGeometry(0.6, 0.4, 0.5), '#9c8160', { x: cx, y: terrainHeight(cx, cz) + 0.7, z: cz, ry: 0.1 });
+  const crate = model('packingcrate')?.node('body').geometry;
+  if (crate) {
+    const y = terrainHeight(cx, cz) - 0.015;
+    // A small one on a large one.
+    parts.add(crate, null, { x: cx, y, z: cz, ry: 0.4, sx: 1.1, sy: 1.1, sz: 1.1 });
+    parts.add(crate, null, { x: cx - 0.06, y: y + 0.53, z: cz, ry: 0.1, sx: 0.74, sy: 0.74, sz: 0.74 });
+  }
   obstacles.push({ x: dx + 0.3, z: dz + 0.3, radius: 0.9 }, { x: cx, z: cz, radius: 0.7 });
 }
 
@@ -184,11 +175,15 @@ const inTheWay = player =>
   ((Math.abs(player.z - strip.z) < strip.half + 9 && player.x > strip.x0 - 40 && player.x < strip.x1 + 14) ||
     carFrom(player, STAND.x - 6, STAND.z - 9) < 15);
 
-export function buildStrip(group, obstacles) {
+export function* buildStrip(group, obstacles) {
   const parts = new PartsBuilder();
-  dressing(parts, obstacles);
+  edgeStones(parts);
+  yield 'stones';
+  yield* stores(parts, obstacles);
   const blow = windsock(group, parts, obstacles, STAND.x - 40, strip.z + strip.half + 5);
-  group.add(parts.mesh());
+  yield 'windsock';
+  group.add(yield* parts.meshSlices());
+  yield 'strip';
   const found = model('bushplane');
   if (!found) return { update: dt => blow(dt) };
   const plane = new THREE.Group();

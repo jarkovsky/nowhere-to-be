@@ -2,81 +2,21 @@
 // has left them. When somebody drives up the egrets rise without hurry, go round once, and come down further on.
 import * as THREE from 'three';
 import { createRandom, damp, lerp, smoothstep } from '../../core/math.js';
-import { smoothColorMaterial } from '../build.js';
+import { PartsBuilder, smoothColorMaterial } from '../build.js';
+import { model } from '../models.js';
 import { SAVANNA, SAVANNA_LIE } from '../savanna.js';
 import { terrainHeight } from '../terrain.js';
-import { Shape } from '../trees.js';
 import { createFlock } from './savanna-birds.js';
-import { addLimb } from './savanna-trees.js';
 import { carFrom, walkTo } from './savanna-walk.js';
 
-const paint = tone => {
-  const { r, g, b } = new THREE.Color(tone);
-  return [r, g, b];
-};
-const both = tone => [paint(tone), paint(tone)];
-
-/** A standing bird, facing -z: its legs, its body, the bend of its neck and its bill, in the colours given. */
-function standingBird({ tall, legs, body, wing, bill }) {
-  const shape = new Shape();
-  const at = spots => spots.map(([x, y, z, r]) => [x, y * tall, z * tall, r * tall]);
-  for (const side of [-1, 1])
-    addLimb(
-      shape,
-      at([
-        [side * 0.05, 0.52, 0.02, 0.016],
-        [side * 0.05, 0.27, 0.05, 0.013],
-        [side * 0.05, 0.02, 0.01, 0.012],
-        [side * 0.05, 0.005, -0.1, 0],
-      ]),
-      4,
-      both(legs),
-    );
-  addLimb(
-    shape,
-    at([
-      [0, 0.63, -0.2, 0.05],
-      [0, 0.6, -0.1, 0.1],
-      [0, 0.56, 0.05, 0.108],
-      [0, 0.5, 0.2, 0.07],
-      [0, 0.45, 0.36, 0],
-    ]),
-    8,
-    [paint(body), paint(wing)],
-    true,
-  );
-  addLimb(
-    shape,
-    at([
-      [0, 0.6, -0.15, 0.055],
-      [0, 0.72, -0.25, 0.036],
-      [0, 0.83, -0.2, 0.027],
-      [0, 0.93, -0.2, 0.028],
-      [0, 0.98, -0.26, 0.036],
-      [0, 0.97, -0.33, 0],
-    ]),
-    6,
-    both(body),
-  );
-  addLimb(
-    shape,
-    at([
-      [0, 0.975, -0.29, 0.02],
-      [0, 0.955, -0.38, 0.013],
-      [0, 0.93, -0.5, 0],
-    ]),
-    5,
-    both(bill),
-  );
-  return shape.geometry();
-}
-
 const KINDS = [
-  { count: 13, tall: 0.86, legs: '#3b372f', body: '#fbf9f2', wing: '#f1eee4', bill: '#e0a63a', flies: true },
-  { count: 5, tall: 1.2, legs: '#c4513a', body: '#f6f3ea', wing: '#26221f', bill: '#c9482f', flies: false },
+  { kind: 'cattleegret', count: 13, flies: true },
+  { kind: 'whitestork', count: 5, flies: false },
 ];
+/** Further from the car than this, in metres, they are drawn as simply as they can be. */
+const NEAR = 70;
 
-export function buildFresh(group) {
+export function* buildFresh(group) {
   const { burnt, burntOut } = SAVANNA_LIE;
   const random = createRandom(8901);
   const somewhere = (from = null, least = 0) => {
@@ -91,20 +31,31 @@ export function buildFresh(group) {
   const place = new THREE.Object3D();
   place.rotation.order = 'YXZ';
   const flying = createFlock(group, KINDS[0].count, {
+    kind: 'flyingegret',
     size: 1.15,
-    colors: ['#fbf9f2', '#f3efe4', '#fbf9f2'],
-    long: 1.1,
     rate: 2.6,
     seed: 8903,
     around: { x: burnt.x, z: burnt.z, reach: 80 },
   });
-  const flocks = KINDS.map(({ count, flies, ...look }) => {
-    const mesh = new THREE.InstancedMesh(standingBird(look), smoothColorMaterial, count);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(burnt.x, terrainHeight(burnt.x, burnt.z), burnt.z), 60);
-    mesh.castShadow = true;
-    mesh.name = 'wading birds';
-    group.add(mesh);
+  const flocks = [];
+  for (const { kind, count, flies } of KINDS) {
+    yield 'birds';
+    const found = model(kind);
+    if (!found) continue;
+    // From near by and from afar, one or the other of them drawn, and both where the birds are.
+    const [mesh, far] = [found.node('body'), found.far[0]].map(({ geometry }) => {
+      const drawn = new THREE.InstancedMesh(
+        new PartsBuilder().add(geometry, null).geometry(),
+        smoothColorMaterial,
+        count,
+      );
+      drawn.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      drawn.boundingSphere = new THREE.Sphere(new THREE.Vector3(burnt.x, terrainHeight(burnt.x, burnt.z), burnt.z), 60);
+      drawn.castShadow = true;
+      drawn.name = 'wading birds';
+      group.add(drawn);
+      return drawn;
+    });
     const birds = Array.from({ length: count }, (_, i) => ({
       ...somewhere(),
       heading: random() * 6.3,
@@ -118,8 +69,8 @@ export function buildFresh(group) {
       delay: random() * 1.6,
       wing: flies ? flying.birds[i] : null,
     }));
-    return { mesh, birds };
-  });
+    flocks.push({ mesh, far, birds });
+  }
 
   /** One that is in the air: up, once round, and down where it is going. */
   function fly(bird, dt) {
@@ -145,7 +96,8 @@ export function buildFresh(group) {
   return {
     flocks,
     update(dt, night, player) {
-      for (const { mesh, birds } of flocks) {
+      const near = carFrom(player, burnt.x, burnt.z) < NEAR;
+      for (const { mesh, far, birds } of flocks) {
         let n = 0;
         for (const bird of birds) {
           if (bird.air > -1) {
@@ -178,9 +130,12 @@ export function buildFresh(group) {
           place.updateMatrix();
           place.matrix.toArray(mesh.instanceMatrix.array, n++ * 16);
         }
-        mesh.count = n;
-        mesh.visible = n > 0;
-        mesh.instanceMatrix.needsUpdate = true;
+        const [shown, other] = near ? [mesh, far] : [far, mesh];
+        if (shown === far) far.instanceMatrix.array.set(mesh.instanceMatrix.array);
+        mesh.count = far.count = n;
+        shown.visible = n > 0;
+        other.visible = false;
+        shown.instanceMatrix.needsUpdate = true;
       }
       flying.update(dt);
     },

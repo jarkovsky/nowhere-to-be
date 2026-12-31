@@ -193,8 +193,8 @@ export function buildRhinos(group) {
     { beast: calf, clock: 3, eats: true, goal: { x: x + 3.4, z: z + 2.6 } },
   ];
   const birds = createFlock(group, 5, {
+    kind: 'oxpecker',
     size: 0.26,
-    colors: ['#7d6a52', '#b9442c', '#6a5a47'],
     rate: 7,
     seed: 27,
     around: { x, z, reach: 34 },
@@ -551,8 +551,8 @@ export function buildVultures(group) {
     Object.assign(herd.beasts[i], { x: x + dx, z: z + dz, heading, size: 1.1 + (i % 2) * 0.1 }),
   );
   const birds = createFlock(group, 7, {
+    kind: 'soaringvulture',
     size: 2.7,
-    colors: ['#5b4a3a', '#3a3029', '#7a6650'],
     rate: 0.5,
     seed: 43,
     around: { x, z, y: ground + 55, reach: 75 },

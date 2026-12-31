@@ -314,12 +314,16 @@
       "why": "the bank of sand is land; the hopper and the conveyor are things"
     },
     "src/world/landmarks/savanna-finds.js": {
-      "shapes": 4,
-      "why": "the painted rock and the paint on it are land; the log at the hide and the weaver birds are things"
+      "shapes": 2,
+      "why": "the painted rock and the paint on it are land; what else there is to find is modelled"
+    },
+    "src/world/landmarks/savanna-strip.js": {
+      "shapes": 5,
+      "why": "the whitewashed stones along its edges are rock, and the disc is the blur of a propeller going round; all that was built is modelled"
     },
     "src/world/landmarks/savanna-wild.js": {
-      "shapes": 4,
-      "why": "the earth the meerkats have thrown up is land; the birds on the rhinoceros and the vultures in the air are things"
+      "shapes": 2,
+      "why": "the earth the meerkats have thrown up is land; every animal is modelled"
     },
     "src/world/landmarks/swamp.js": { "shapes": 1, "why": "what grows is land; what stands is things" },
     "src/world/landmarks/timber.js": { "shapes": 8, "why": "driftwood is land; sawn timber and cord are things" },
