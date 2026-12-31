@@ -99,9 +99,10 @@ export function* ledgesSlices(group, kit) {
   const at = new THREE.Matrix4();
   const turned = new THREE.Matrix4();
   const [side, up, on] = [0, 0, 0].map(() => new THREE.Vector3());
+  // Drawn together: there is little to them.
+  const middleOf = trail.at(0.5 * trail.length);
+  const all = begun();
   for (const [share, count] of FLIGHTS) {
-    const middleOf = trail.at(share * trail.length);
-    const all = begun();
     for (let k = 0; k < count; k++) {
       const s = share * trail.length + (k - (count - 1) / 2) * TREAD;
       const p = trail.offset(s, (random() - 0.5) * 0.3);
@@ -133,11 +134,11 @@ export function* ledgesSlices(group, kit) {
         flag(all, at, size, { sides: 9, worn: 0.1, tone, random: createRandom(seed) });
       }
     }
-    const mesh = stone(shapeOf(all).translate(-middleOf.x, 0, -middleOf.z));
-    mesh.position.set(middleOf.x, 0, middleOf.z);
-    group.add(mesh);
     yield 'ledges';
   }
+  const mesh = stone(shapeOf(all).translate(-middleOf.x, 0, -middleOf.z));
+  mesh.position.set(middleOf.x, 0, middleOf.z);
+  group.add(mesh);
 }
 
 /** Where the cairns stand: metres along the trail as a share of it, and which side of it. */

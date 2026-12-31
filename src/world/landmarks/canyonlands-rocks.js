@@ -305,7 +305,7 @@ const SWELLS = [
   [30, -318, 30, 15, 5.4, 0.1],
 ];
 /** How many of them, in the order of the list, are drawn together: those that lie near each other. */
-const TOGETHER = [3, 3, 3, 3, 2, 4];
+const TOGETHER = [6, 8, 4];
 export function* swellsSlices(group, obstacles) {
   const own = fromMiddle(group);
   let some = [];
