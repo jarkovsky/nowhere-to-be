@@ -12,8 +12,8 @@ import { overlandCamp } from './overland.js';
 
 /** Builds what is in the canyonlands, a slice at a time: yield between its parts, every few milliseconds. */
 export function* canyonlandsSlices(kit) {
-  const { wash, washHalf } = CANYONLANDS_LIE;
-  const dry = (x, z) => !wash.isNear(x, z, washHalf + 2);
+  const { wash } = CANYONLANDS_LIE;
+  const dry = (x, z) => !wash.path.isNear(x, z, 9.5);
   // Sage, in loose drifts over the sand.
   kit.strew({
     every: 130,

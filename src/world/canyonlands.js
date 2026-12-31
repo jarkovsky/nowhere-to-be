@@ -1,140 +1,526 @@
 // The canyonlands, far out past the foothills to the south: a basin of red rock desert sunk between
-// flat-topped mesas, whose beds of rock run level and at the same height all over the land. The road
-// comes out on its rim and goes down the wall on a shelf to the floor. This file is its site, its ways,
-// how its ground lies and what colour it is; what stands and grows there is in landmarks/canyonlands.js.
+// walls whose beds of rock run level and at the same height all over the land. The road comes straight out
+// on the rim, turns along it and goes down the wall on a shelf with two hairpins to the floor, where a
+// gravel road goes round three buttes. A dry wash winds across from a slot in the north-west to a gap in
+// the south-east, and west of the road bare rock climbs in benches to an arch on the skyline. This file is its
+// site, its ways, how its ground lies and what colour it is; what stands and grows there is in landmarks/canyonlands.js.
+//
+// Places in it are given as [x, z] from its middle, x east and z south, and heights above its floor, as
+// the beds of rock have them (see landmarks/canyonlands-beds.js).
 import * as THREE from 'three';
-import { fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
+import { clamp, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import { layLand } from './landsite.js';
+import { BEDS } from './landmarks/canyonlands-beds.js';
 import { createPath } from './path.js';
 
-/** How high the basin's floor lies, and the rim the road comes out on. */
+const MIDDLE = { x: -600, z: 2560 };
+/** How high the basin's floor lies, and the rim over it. */
 const FLOOR = 40;
-const RIM = 92;
+const RIM = 52;
+
+/** Something given from the land's middle and floor, where it is in the world. */
+const placed = ([x, z, ...heights]) => [x + MIDDLE.x, z + MIDDLE.z, ...heights.map(h => h + FLOOR)];
+const plan = points => points.map(p => placed(p));
+
+// --- The ways ---------------------------------------------------------------------------------------
+
+/** Each as [x, z, height]. The loop begins on a level stretch, and lies level through the wash, where it fords it. */
+const LOOP = [
+  [10, -158, 3],
+  [110, -152, 3],
+  [180, -150, 2.2],
+  [232, -124, 2],
+  [264, -76, 3],
+  [285, 0, 3.6],
+  [268, 85, 2.2],
+  [240, 130, -1.6],
+  [206, 167, -1.6],
+  [150, 215, 2],
+  [75, 248, 3],
+  [-15, 258, 4],
+  [-95, 248, 4],
+  [-175, 205, 3.4],
+  [-240, 130, 4],
+  [-262, 40, 5],
+  [-248, -50, 4],
+  [-224, -100, -1],
+  [-184, -139, -1],
+  [-110, -168, 3],
+  [-40, -164, 3],
+];
+/** The road's last stretch, out onto the rim, straight at the view. */
+const ROAD_END = [
+  [-94, -430, 53.4],
+  [-84, -376, 52],
+  [-78, -334, 52],
+];
+const SHELF = [
+  ROAD_END.at(-1),
+  [-60, -302, 52],
+  [-28, -287, 52],
+  [12, -285, 52],
+  [50, -286, 50.6],
+  [140, -280, 42.6],
+  [204, -269, 36.8],
+  [231, -252, 33.8],
+  [214, -236, 31.4],
+  [140, -228, 24.2],
+  [82, -222, 18.4],
+  [62, -206, 16],
+  [82, -192, 13.4],
+  [150, -184, 7],
+  [195, -172, 3.4],
+  [222, -150, 2.1],
+  [232, -124, 2],
+];
+/** The bed of the wash from the bowl it rises in, through the slot and across the floor, to where it leaves the land. */
+const WASH = [
+  [-338, -298, 4],
+  [-318, -264, 4],
+  [-282, -252, 3],
+  [-256, -228, 2],
+  [-262, -196, 1],
+  [-238, -165, 0],
+  [-205, -121, -1],
+  [-130, -92, -1.1],
+  [-40, -82, -1.2],
+  [50, -66, -1.3],
+  [120, -30, -1.4],
+  [160, 30, -1.5],
+  [180, 85, -1.5],
+  [222, 150, -1.6],
+  [265, 190, -2.2],
+  [300, 222, -2.6],
+  [345, 250, -3],
+  [420, 270, -3.4],
+  [520, 300, -4],
+  [720, 340, -5],
+];
+const [SLOT_END, SLOT_MOUTH, FORD, CROSSING, FOOT] = [0, 6, 6, 13, 15];
+/** The hard trail over the slickrock, from the loop to the arch, and the easy way up to it from the south. */
+const SLICKROCK = [
+  [-248, -50, 4],
+  [-272, -60, 4.2],
+  [-300, -62, 7.4],
+  [-336, -40, 12],
+  [-322, 0, 15],
+  [-360, 28, 17],
+  [-346, 66, 15.4],
+  [-316, 92, 15.4],
+  [-330, 126, 18],
+  [-366, 148, 22],
+  [-352, 188, 25],
+  [-368, 220, 28],
+  [-338, 250, 31.4],
+  [-314, 262, 34],
+  [-292, 270, 34],
+];
+const LOOKOUT = [
+  [-95, 248, 4],
+  [-102, 270, 4.4],
+  [-120, 300, 7.4],
+  [-165, 326, 13],
+  [-222, 341, 19.8],
+  [-272, 336, 25.8],
+  [-304, 312, 30.6],
+  [-309, 286, 33.8],
+  [-292, 270, 34],
+];
+const HOODOOS = [
+  [150, 215, 2],
+  [156, 238, 2.4],
+  [158, 270, 4.4],
+  [120, 322, 6],
+  [50, 328, 6],
+  [8, 300, 5],
+  [-10, 278, 4.2],
+  [-15, 258, 4],
+];
+/** Off the loop to the camp and back to it. It goes by where a car stands there a little askew, so that one steered only roughly at it is not taken to be driving past. */
+const PULL_OFF = [
+  [-240, 130, 4],
+  [-210, 128, 4],
+  [-186, 116, 4],
+  [-180, 100, 4],
+  [-186.2, 80, 4],
+  [-192.4, 60, 4],
+  [-198.6, 40, 4],
+  [-212, 26, 4.4],
+  [-234, 26, 4.8],
+  [-262, 40, 5],
+];
+
+const line = points => points.map(([x, z]) => placed([x, z]));
+const loop = createPath(line(LOOP), { closed: true });
+/** The point of the loop nearest a place, for a way that begins or ends there. */
+const onLoop = ([x, z, h]) => {
+  const { sample } = loop.nearest(...placed([x, z]));
+  return [sample.x - MIDDLE.x, sample.z - MIDDLE.z, h];
+};
+const joined = (points, first = true, last = false) =>
+  points.map((p, i) => ((i === 0 && first) || (i === points.length - 1 && last) ? onLoop(p) : p));
+const way = points => ({ points: line(points), keys: plan(points) });
+
+/** Points of a way with how high it lies along it, straight between them: `{ path, level(s) }`, above the floor. */
+function graded(points) {
+  const path = createPath(line(points));
+  const at = points.map(p => [path.nearest(...placed([p[0], p[1]])).s, p[2]]);
+  return {
+    path,
+    level(s) {
+      const next = at.findIndex(([along]) => along > s);
+      if (next < 1) return next ? at.at(-1)[1] : at[0][1];
+      const [a, b] = [at[next - 1], at[next]];
+      return lerp(a[1], b[1], (s - a[0]) / (b[0] - a[0]));
+    },
+  };
+}
+const wash = graded(WASH);
+/** The two upper legs of the shelf road, for the terraces under them. */
+const upper = graded(SHELF.slice(0, 7));
+const lower = graded(SHELF.slice(8, 11));
+
+// --- The rock ----------------------------------------------------------------------------------------
 
 /**
- * The beds the rock lies in, from the lowest up: how high each ends, and its colour. They are the same
- * all over the land, so that a wall near by and a mesa far off agree.
+ * The edges of the walls, as [x, z] with the rock on the left of the way they run (see wallSlices in
+ * landmarks/canyonlands-rock.js, which builds them).
  */
-export const BEDS = [
-  [46, '#8f4a35'],
-  [54, '#b4593c'],
-  [57, '#d8b08a'],
-  [70, '#a84e36'],
-  [74, '#c98a63'],
-  [88, '#bb5f40'],
-  [94, '#e0c29c'],
-  [108, '#b0543a'],
-  [112, '#d6a67e'],
-  [134, '#c4714c'],
-  [140, '#e4cba8'],
-  [Infinity, '#a9553c'],
-].map(([to, tone]) => ({ to, tone: new THREE.Color(tone) }));
-
-const TONES = {
-  sand: new THREE.Color('#cf9468'),
-  pale: new THREE.Color('#dfb78c'),
-  crust: new THREE.Color('#b06c4c'),
-  sage: new THREE.Color('#a19a6e'),
-  wash: new THREE.Color('#e3c7a0'),
-  slab: new THREE.Color('#c67f58'),
+const EDGES = {
+  west: [
+    [-470, -110],
+    [-400, -112],
+    [-300, -122],
+    [-256, -148],
+    [-247, -160],
+  ],
+  rim: [
+    [-227, -172],
+    [-214, -204],
+    [-176, -228],
+    [-128, -246],
+    [-70, -247],
+    [-10, -244],
+    [30, -247],
+    [62, -243],
+    [92, -231.5],
+    [140, -236.5],
+    [204, -245],
+  ],
+  east: [
+    [234, -222],
+    [250, -190],
+    [300, -164],
+    [332, -150],
+    [330, -20],
+    [352, 40],
+    [330, 120],
+    [316, 168],
+    [308, 204],
+    [328, 222],
+    [420, 232],
+    [560, 262],
+  ],
+  terrace: [
+    [80, -205],
+    [110, -198],
+    [150, -192.5],
+    [200, -180.5],
+    [218, -166],
+    [244, -164],
+    [262, -178],
+  ],
+  south: [
+    [560, 338],
+    [430, 300],
+    [345, 280],
+    [300, 300],
+    [240, 320],
+    [130, 364],
+    [40, 354],
+    [-50, 348],
+    [-92, 372],
+    [-104, 430],
+  ],
 };
+/** The three buttes, and how high each is. */
+const BUTTES = [
+  {
+    top: 58,
+    line: [
+      [-108, 2],
+      [-84, -22],
+      [-48, -18],
+      [-34, 6],
+      [-42, 32],
+      [-78, 40],
+      [-104, 26],
+    ],
+  },
+  {
+    top: 50,
+    line: [
+      [44, 40],
+      [66, 28],
+      [84, 44],
+      [78, 68],
+      [54, 72],
+    ],
+  },
+  {
+    top: 46,
+    line: [
+      [-2, 112],
+      [14, 106],
+      [22, 122],
+      [8, 132],
+      [-4, 126],
+    ],
+  },
+];
 
-/** The dry wash that crosses the floor from west to east. */
-const WASH = createPath([
-  [-1040, 2450],
-  [-930, 2486],
-  [-830, 2540],
-  [-730, 2592],
-  [-620, 2600],
-  [-520, 2566],
-  [-420, 2574],
-  [-320, 2620],
-  [-150, 2650],
-]);
-/** Whether a point is within `reach` metres of the wash, however far that is (a path's own isNear is only for short ones). */
-const near = (x, z, reach) => {
-  const { x0, x1, z0, z1 } = WASH.box;
-  if (x < x0 - reach || x > x1 + reach || z < z0 - reach || z > z1 + reach) return false;
-  return WASH.nearest(x, z).distance < reach;
+/** A stretch of rock inside `points`: `{ into(x, z) }`, how far in from its edge a point is, in metres, up to `most`: negative outside. */
+function rock(points, most = 34) {
+  const [xs, zs] = [points.map(p => p[0]), points.map(p => p[1])];
+  const box = [Math.min(...xs) - 1, Math.max(...xs) + 1, Math.min(...zs) - 1, Math.max(...zs) + 1];
+  return (x, z) => {
+    if (x < box[0] || x > box[1] || z < box[2] || z > box[3]) return -1;
+    let [inside, near] = [false, most * most];
+    for (let i = 0, k = points.length - 1; i < points.length; k = i++) {
+      const [ax, az] = points[i];
+      const [bx, bz] = points[k];
+      if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+      const t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1);
+      near = Math.min(near, (x - ax - (bx - ax) * t) ** 2 + (z - az - (bz - az) * t) ** 2);
+    }
+    return inside ? Math.sqrt(near) : -1;
+  };
+}
+/** Off the land's edge, as far as its rock goes. */
+const FAR = 1400;
+const ROCKS = {
+  north: rock([
+    [-FAR, -110],
+    ...EDGES.west,
+    ...EDGES.rim,
+    ...EDGES.east,
+    [FAR, 300],
+    [FAR, -FAR],
+    [-FAR, -FAR],
+  ]),
+  terrace: rock([...EDGES.terrace, [240, -222], [204, -231], [140, -222], [92, -217], [80, -212]]),
+  south: rock([[FAR, 360], ...EDGES.south, [-120, FAR], [FAR, FAR]]),
 };
-const WASH_HALF = 7;
+const BUTTE_ROCKS = BUTTES.map(({ line: edge, top }) => ({ into: rock(edge), top }));
 
-/** How far south of the rim's edge a point is, in metres: negative up on the rim. The edge runs in bays and noses. */
-const pastRim = (x, z) => z - 2262 - (fractalNoise(x / 88 + 5.2, 3.1, 2, 7607) - 0.5) * 34;
+/** How high the ground lies under a wall's face and behind it, `d` metres in from its edge: always a little under what is built there. */
+const PROFILE = [
+  [2, -4],
+  [5, 26],
+  [9, 36.5],
+  [16, 45],
+  [24, 50.6],
+  [30, 52],
+];
+function under(d) {
+  if (d <= PROFILE[0][0]) return -Infinity;
+  const next = PROFILE.findIndex(([at]) => at > d);
+  if (next < 0) return RIM;
+  const [a, b] = [PROFILE[next - 1], PROFILE[next]];
+  return lerp(a[1], b[1], (d - a[0]) / (b[0] - a[0]));
+}
 
-/** How far down the wall it is `d` metres out from its top, from 0 to 1: a cliff, a bench, a cliff, and the scree at its foot. */
-const fallen = d =>
-  0.44 * smoothstep(d, 0, 15) +
-  0.08 * smoothstep(d, 15, 33) +
-  0.41 * smoothstep(d, 33, 49) +
-  0.07 * smoothstep(d, 49, 76);
+/** What the benches of bare rock in the west are laid through: both ways up them and a few places more. */
+const BENCHES = [
+  ...SLICKROCK,
+  ...LOOKOUT,
+  ...LOOP.slice(12, 17),
+  [-400, -70, 16],
+  [-430, 30, 22],
+  [-410, 110, 25],
+  [-430, 200, 33],
+  [-420, 290, 35],
+  [-350, 330, 35],
+  [-270, 400, 34],
+  [-180, 400, 27],
+  [-110, 340, 9],
+  [-292, -96, 8],
+];
+/** How high the benches lie at a point: each place's own height near it, and between them one runs into the next. */
+function bench(x, z) {
+  let [sum, weight] = [0, 0];
+  for (const [px, pz, h] of BENCHES) {
+    const w = 1 / ((x - px) ** 2 + (z - pz) ** 2 + 60) ** 1.6;
+    sum += h * w;
+    weight += w;
+  }
+  return sum / weight;
+}
 
-/** The floor: sand, gently rolling, with the wash cut into it. */
+/** How far from the wash's middle a point is, up to `reach` metres, and how far along it. */
+const NOT_NEAR = { distance: Infinity, s: 0 };
+function besideWash(wx, wz, reach) {
+  const { x0, x1, z0, z1 } = wash.path.box;
+  if (wx < x0 - reach || wx > x1 + reach || wz < z0 - reach || wz > z1 + reach) return NOT_NEAR;
+  return wash.path.nearest(wx, wz);
+}
+/** Half the breadth of the wash's bed: narrow in the slot, broad out on the floor. */
+const slotEnds = wash.path.nearest(...placed(WASH[SLOT_MOUTH - 1])).s;
+const washHalf = s => lerp(4.2, 7.5, smoothstep(s, slotEnds - 10, slotEnds + 50));
+
+/** How much of the ground at a point is bare benches, from 0 to 1. */
+const onBenches = (x, z) => smoothstep(Math.hypot(x / 262, z / 250), 1.02, 1.17) * smoothstep(-x, 40, 95);
+
+/** The floor and the benches, before any wall stands on them, [x, z] from the land's middle. */
 function floor(x, z) {
-  const rolls =
-    (fractalNoise(x / 130 + 2.6, z / 130 + 7.4, 3, 7603) - 0.5) * 9 +
-    (fractalNoise(x / 38 + 6.1, z / 38 + 1.8, 2, 7605) - 0.5) * 1.6;
-  const banks = near(x, z, 40) ? 1 - smoothstep(WASH.nearest(x, z).distance, WASH_HALF, WASH_HALF + 9) : 0;
-  return FLOOR + rolls * (1 - banks * 0.6) - banks * 2.4;
+  const sand =
+    3 +
+    (fractalNoise(x / 130 + 2.6, z / 130 + 7.4, 3, 7603) - 0.5) * 3.4 +
+    (fractalNoise(x / 34 + 6.1, z / 34 + 1.8, 2, 7605) - 0.5) * 1.5;
+  const bare = onBenches(x, z);
+  if (!bare) return sand;
+  // Swells of old dunes turned to stone.
+  const swell = (fractalNoise(x / 26 + 3.7, z / 26 + 8.2, 2, 7607) - 0.5) * 4.6;
+  return lerp(sand, bench(x, z) + swell, bare);
 }
 
-function ground(x, z) {
-  const d = pastRim(x, z);
-  const top = RIM + (fractalNoise(x / 70 + 1.9, z / 70 + 4.2, 2, 7611) - 0.5) * 3;
-  if (d <= 0) return top;
-  return lerp(top, floor(x, z), fallen(d));
+/** How high the ground lies above the floor at [x, z] from the land's middle. */
+function lie(x, z) {
+  const [wx, wz] = [x + MIDDLE.x, z + MIDDLE.z];
+  let h = floor(x, z);
+  let d = ROCKS.north(x, z);
+  if (d > 0) {
+    let top = RIM + (fractalNoise(wx / 60 + 1.9, wz / 60 + 4.2, 2, 7611) - 0.5) * 2.4 * smoothstep(d, 24, 34);
+    // The rock over the slot stands lower than the rim, and rises to it.
+    if (x < -190 && z > -380) {
+      const { distance } = wash.path.nearest(wx, wz);
+      top = Math.min(top, 29 + Math.max(0, distance - 24) * 0.8);
+    }
+    // Before the view, and under the upper leg of the shelf road, it dips to the edge.
+    if (x > -150 && x < 236 && z > -344) {
+      const { s, distance, sample } = upper.path.nearest(wx, wz);
+      if (z > sample.z - MIDDLE.z) {
+        const deep = lerp(14.5, 6.5, smoothstep(x, 50, 110));
+        const dip = upper.level(s) - clamp((distance - 6) * 0.52, 0, deep);
+        const before = smoothstep(z - sample.z + MIDDLE.z, 0, 9) * smoothstep(x, -146, -104);
+        top = Math.min(top, lerp(top, dip, before));
+      }
+    }
+    h = Math.max(h, Math.min(under(d), top));
+  }
+  d = ROCKS.terrace(x, z);
+  if (d > 0) {
+    const { s, distance } = lower.path.nearest(wx, wz);
+    h = Math.max(h, Math.min(under(d), lower.level(s) - clamp((distance - 6) * 0.52, 0, 6)));
+  }
+  d = ROCKS.south(x, z);
+  if (d > 0) h = Math.max(h, Math.min(under(d), RIM + (fractalNoise(wx / 60, wz / 60, 2, 7613) - 0.5) * 2.4));
+  for (const { into, top } of BUTTE_ROCKS) h = Math.max(h, Math.min(under(into(x, z)), top - 4));
+  // The wash is worn into all of it, and the bowl at its head.
+  const { s, distance } = besideWash(wx, wz, 40);
+  if (distance < 40) {
+    const half = washHalf(s);
+    const bed = wash.level(s);
+    const bank = s < slotEnds ? smoothstep(distance, half + 1, half + 7) : smoothstep(distance, half, half + 9);
+    h = lerp(bed, Math.max(h, bed), bank);
+  }
+  const bowl = Math.hypot(x - BOWL[0], z - BOWL[1]);
+  if (bowl < BOWL[2] + 6) h = lerp(BOWL[3], h, smoothstep(bowl, BOWL[2] - 1, BOWL[2] + 6));
+  return h;
 }
+/** The round bowl at the end of the slot: [x, z, how far it reaches, its floor]. */
+const BOWL = [-340, -303, 17, 4];
 
-/** The mesas round it: up from the floor to the height of the rim in one wall, further back in some places than in others, and to their tops in another. */
-function ring(x, z, out) {
-  const bays = fractalNoise(x / 120 + 8.3, z / 120 + 2.9, 2, 7621);
-  const back = out - 6 - 90 * smoothstep(bays, 0.46, 0.72) * smoothstep(out, 0, 50);
-  const wall = FLOOR + fallen(back) * (RIM - FLOOR);
+const ground = (wx, wz) => FLOOR + lie(wx - MIDDLE.x, wz - MIDDLE.z);
+
+/**
+ * The land past its fence: the same walls run on, with mesas standing on them, but in the south-west,
+ * where the benches end against the sky and the great arch stands alone.
+ */
+function ring(wx, wz, out) {
+  const [x, z] = [wx - MIDDLE.x, wz - MIDDLE.z];
+  const here = lie(x, z);
+  // Up onto the rim's height behind the benches.
+  const westerly = fractalNoise(wx / 120 + 8.3, wz / 120 + 2.9, 2, 7621);
+  const arch = 1 - smoothstep(Math.abs(Math.atan2(-x - 60, z + 40) - 0.72), 0.2, 0.34);
+  const wall = Math.max(0, under(out - 34 - 90 * smoothstep(westerly, 0.44, 0.7))) * (1 - arch);
+  const lies = Math.max(here, x < 0 && z > -120 ? wall : 0);
   // Whole mesas with gaps between them.
-  const mesa = smoothstep(fractalNoise(x / 170 + 4.4, z / 170 + 6.6, 2, 7627), 0.4, 0.5);
-  const higher = smoothstep(fractalNoise(x / 130 + 1.1, z / 130 + 9.6, 2, 7629), 0.46, 0.56);
-  const top = smoothstep(back, 100, 116) * mesa * (26 + 24 * higher);
-  return Math.max(0, wall - ground(x, z)) + top;
+  const mesa = smoothstep(fractalNoise(wx / 150 + 4.4, wz / 150 + 6.6, 2, 7627), 0.47, 0.51);
+  const higher = smoothstep(fractalNoise(wx / 110 + 1.1, wz / 110 + 9.6, 2, 7629), 0.5, 0.53);
+  const top = smoothstep(out, 86, 96) * mesa * (17 + 19 * higher) * smoothstep(here, 38, 46) * (1 - arch);
+  return Math.max(0, lies - here) + top;
 }
 
+// --- What it looks like -----------------------------------------------------------------------------
+
+const STONE = BEDS.map(([to, tone]) => ({ to: to + FLOOR, tone: new THREE.Color(tone) }));
 /** The colour of the bed of rock at a height, into `out`: its edges waver a little, and no bed is quite of one colour. */
 function stone(x, z, h, out) {
-  const at = h + (valueNoise(x / 23, z / 23, 7631) - 0.5) * 1.6;
-  return out.copy(BEDS.find(({ to }) => at < to).tone).multiplyScalar(0.93 + 0.14 * valueNoise(x / 9, z / 9, 7633));
+  const at = h + (valueNoise(x / 23, z / 23, 7631) - 0.5) * 0.7;
+  return out.copy(STONE.find(({ to }) => at < to).tone).multiplyScalar(0.94 + 0.12 * valueNoise(x / 9, z / 9, 7633));
 }
 
-const LOOP = [
-  [-640, 2374],
-  [-530, 2382],
-  [-420, 2398],
-  [-336, 2450],
-  [-292, 2546],
-  [-312, 2660],
-  [-390, 2762],
-  [-500, 2826],
-  [-620, 2846],
-  [-740, 2818],
-  [-840, 2748],
-  [-900, 2640],
-  [-906, 2540],
-  [-866, 2450],
-  [-764, 2388],
-];
-const LOOP_PATH = createPath(LOOP, { closed: true });
-const onLoop = (x, z) => {
-  const { sample } = LOOP_PATH.nearest(x, z);
-  return [sample.x, sample.z];
-};
-/** Where the road from the border ends, up on the rim, and the shelf road down begins. */
-const RIM_END = [-652, 2232];
-const SAND = { worn: '#b98660' };
-const ROAD = { strip: '#cf9a70', worn: '#b97f5a' };
+const TONES = Object.fromEntries(
+  Object.entries({
+    sand: '#cf8a5c',
+    pale: '#dda878',
+    crust: '#a85f42',
+    sage: '#a19a6e',
+    wash: '#e5c49a',
+    slab: '#d3885a',
+    bleached: '#e4b186',
+    streak: '#b5694a',
+  }).map(([name, tone]) => [name, new THREE.Color(tone)]),
+);
+
+function color(wx, wz, h, up, out) {
+  const [x, z] = [wx - MIDDLE.x, wz - MIDDLE.z];
+  const broad = fractalNoise(wx / 84 + 3.3, wz / 84 + 9.1, 2, 7641);
+  const sage = smoothstep(fractalNoise(wx / 27 + 7.2, wz / 27 + 2.4, 2, 7643), 0.5, 0.72);
+  out
+    .copy(TONES.sand)
+    .lerp(TONES.pale, smoothstep(broad, 0.42, 0.66) * 0.7)
+    .lerp(TONES.crust, smoothstep(broad, 0.5, 0.3) * 0.6)
+    .lerp(TONES.sage, sage * 0.4);
+  // Bare rock on the benches and up on the rim, with sand lying in its hollows.
+  const high = Math.max(onBenches(x, z), smoothstep(h, FLOOR + 30, FLOOR + 38));
+  const drift = smoothstep(fractalNoise(wx / 31 + 1.2, wz / 31 + 5.8, 2, 7647), 0.56, 0.68);
+  const bare = high * (1 - drift);
+  if (bare > 0) {
+    // The sweep of the old dunes in the stone.
+    const sweep = Math.sin(h * 2.3 + (wx + wz * 0.6) * 0.16 + valueNoise(wx / 19, wz / 19, 7651) * 7);
+    const tone = TONES.slab.clone().lerp(TONES.bleached, 0.5 + 0.38 * sweep);
+    tone.lerp(TONES.streak, smoothstep(valueNoise(wx / 13, wz / 13, 7653), 0.62, 0.86) * 0.5);
+    out.lerp(tone, bare);
+  }
+  const { s, distance } = besideWash(wx, wz, 24);
+  if (distance < 24) {
+    const half = washHalf(s);
+    out.lerp(TONES.wash, (1 - smoothstep(distance, half - 1, half + 6)) * 0.9);
+  }
+  out.multiplyScalar(0.94 + 0.12 * valueNoise(wx / 11, wz / 11, 7649));
+  return sage * 0.35 * (1 - bare);
+}
+
+/** Bare earth, and the wheel marks in it. */
+const DIRT = { strip: '#c98a60', worn: '#a96a48' };
+const SAND = { worn: '#c49468' };
+const SLAB = { strip: '#d3936a', worn: '#a5735a' };
+
+const slickrock = createPath(line(joined(SLICKROCK)));
+/** The pocket of deep sand between two swells of the hard trail that holds a car until it is winched out. */
+const POCKET = (() => {
+  const { s } = slickrock.nearest(...placed([-331, 79]));
+  return { from: s - 5, to: s + 5 };
+})();
+
+const placeOf = (id, [x, z], more) => ({ id, x: x + MIDDLE.x, z: z + MIDDLE.z, ...more });
 
 export const CANYONLANDS = layLand({
   id: 'canyonlands',
   side: 'south',
-  x: -600,
-  z: 2560,
+  ...MIDDLE,
   half: { x: 400, z: 380 },
   level: FLOOR + 60,
   box: { x0: -1310, x1: 110, z0: 1800, z1: 3190 },
@@ -154,84 +540,57 @@ export const CANYONLANDS = layLand({
     [-826, 1950],
     [-782, 2010],
     [-728, 2066],
-    [-694, 2130],
-    [-676, 2186],
-    RIM_END,
+    ...line(ROAD_END),
   ],
-  keys: [
-    [-842, 1560, 76],
-    [-840, 1660, 88],
-    [-852, 1800, 97],
-    [-782, 2010, 96],
-    [-676, 2186, RIM],
-    [...RIM_END, RIM],
-  ],
+  keys: [[-842, 1560, 76], [-840, 1660, 88], [-852, 1800, 97], [-782, 2010, 96], ...plan(ROAD_END)],
   ways: [
-    { id: 'canyonlands-loop', kind: 'track', closed: true, points: LOOP, tones: SAND },
-    // Down the wall on a shelf, with one hairpin halfway.
-    {
-      id: 'canyonlands-shelf',
-      kind: 'gravel',
-      tones: ROAD,
-      points: [
-        RIM_END,
-        [-634, 2246],
-        [-600, 2258],
-        [-540, 2268],
-        [-480, 2275],
-        [-430, 2279],
-        [-404, 2286],
-        [-394, 2302],
-        [-404, 2318],
-        [-430, 2325],
-        [-480, 2323],
-        [-540, 2319],
-        [-600, 2320],
-        [-660, 2322],
-        [-712, 2330],
-        [-748, 2346],
-        onLoop(-778, 2392),
-      ],
-      keys: [
-        [...RIM_END, RIM],
-        [-634, 2246, RIM - 1],
-        [-404, 2286, 66.5],
-        [-404, 2318, 63],
-        [-660, 2322, 43.5],
-        [-748, 2346, 40.2],
-        [...onLoop(-778, 2392), 39.5],
-      ],
-    },
+    { id: 'canyonlands-loop', kind: 'gravel', closed: true, tones: DIRT, ...way(LOOP) },
+    // Down the wall on a shelf.
+    { id: 'canyonlands-shelf', kind: 'gravel', tones: DIRT, ...way(joined(SHELF, false, true)) },
+    // Along the bed of the wash, down from the loop and back up to it, and on to its foot.
+    { id: 'canyonlands-wash', kind: 'track', tones: SAND, ...way(joined(WASH.slice(FORD, CROSSING + 1), true, true)) },
+    { id: 'canyonlands-foot', kind: 'track', tones: SAND, ...way(joined(WASH.slice(CROSSING, FOOT + 1))) },
+    // And up it into the slot.
+    { id: 'canyonlands-slot', kind: 'track', tones: SAND, ...way(joined(WASH.slice(SLOT_END, FORD + 1).reverse())) },
+    { id: 'canyonlands-slickrock', kind: 'track', tones: SLAB, ...way(joined(SLICKROCK)) },
+    { id: 'canyonlands-lookout', kind: 'track', tones: SLAB, ...way(joined(LOOKOUT)) },
+    { id: 'canyonlands-hoodoos', kind: 'track', tones: DIRT, ...way(joined(HOODOOS, true, true)) },
+    { id: 'canyonlands-camp', kind: 'track', tones: DIRT, ...way(joined(PULL_OFF, true, true)) },
   ],
-  // Beside the track at the far side of the basin, looking back over it.
-  campsite: { x: -417, z: 2794, heading: -0.98 },
+  stalls: [{ id: 'canyonlands-sand', kind: 'bog', track: 'canyonlands-slickrock', ...POCKET }],
+  anchors: [POCKET.from - 10.5, POCKET.to + 10.5].map(s => {
+    const { x, z } = slickrock.offset(s, 6);
+    return { x, z, pitch: 'canyonlands-sand', own: true };
+  }),
+  lookouts: [
+    placeOf('canyonlands-rim', [-44, -294], { radius: 12, bearing: Math.atan2(-26, 330), zoom: 1.2, pitch: 0.02 }),
+    placeOf('canyonlands-arch', [-294, 271], { radius: 10, bearing: Math.atan2(260, -240), zoom: 1.5, pitch: 0.05 }),
+  ],
+  campsite: { x: MIDDLE.x - 188.7, z: MIDDLE.z + 72, y: FLOOR + 4, heading: 0 },
   ground,
   ring,
   stone,
   water: () => -Infinity,
-  surface(x, z) {
-    return near(x, z, WASH_HALF) ? 'sand' : null;
+  surface(wx, wz) {
+    const { s, distance } = besideWash(wx, wz, 10);
+    if (distance < washHalf(s)) return 'sand';
+    return onBenches(wx - MIDDLE.x, wz - MIDDLE.z) > 0.6 ? 'track' : null;
   },
-  color(x, z, h, up, out) {
-    const broad = fractalNoise(x / 84 + 3.3, z / 84 + 9.1, 2, 7641);
-    const sage = smoothstep(fractalNoise(x / 27 + 7.2, z / 27 + 2.4, 2, 7643), 0.5, 0.72);
-    const slab = smoothstep(fractalNoise(x / 46 + 1.2, z / 46 + 5.8, 2, 7647), 0.58, 0.7);
-    out
-      .copy(TONES.sand)
-      .lerp(TONES.pale, smoothstep(broad, 0.42, 0.66) * 0.7)
-      .lerp(TONES.crust, smoothstep(broad, 0.5, 0.3) * 0.6)
-      .lerp(TONES.sage, sage * 0.5)
-      .lerp(TONES.slab, slab * 0.8);
-    if (near(x, z, 24)) {
-      const { distance } = WASH.nearest(x, z);
-      out.lerp(TONES.wash, (1 - smoothstep(distance, WASH_HALF - 1, WASH_HALF + 7)) * 0.9);
-    }
-    out.multiplyScalar(0.94 + 0.12 * valueNoise(x / 11, z / 11, 7649));
-    return sage * 0.35 * (1 - slab);
-  },
+  color,
   nature: () => ({ desert: 1, high: 0.25 }),
 });
-CANYONLANDS.ways[0].tones = ROAD;
 
 /** What the things that stand there are placed by. */
-export const CANYONLANDS_LIE = { floor: FLOOR, rim: RIM, wash: WASH, washHalf: WASH_HALF, pastRim };
+export const CANYONLANDS_LIE = {
+  middle: MIDDLE,
+  floor: FLOOR,
+  rim: RIM,
+  edges: EDGES,
+  buttes: BUTTES,
+  wash,
+  washHalf,
+  bowl: BOWL,
+  slotEnds,
+  pocket: POCKET,
+  onBenches,
+};
