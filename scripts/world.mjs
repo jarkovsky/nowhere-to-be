@@ -1,6 +1,7 @@
 // Works out the parts of the world that are plain data ahead of time (see src/world/compile.js)
 // and hands them to the page as one gzipped file, so a visit loads them rather than working them
-// out again, with where each landmark lies (see landmarkCensus in src/world/landmarks/index.js).
+// out again, with where each landmark lies and which models it asks for (see landmarkCensus in
+// src/world/landmarks/index.js), and which models only landmarks built after the start ask for (see placepacks.mjs).
 // As a Vite plugin: while developing, the file is made when the page asks for it and made again
 // once anything it is worked out from has changed; in a build it goes out with the rest, named
 // after what is in it, so a browser can keep it for good. The file is worked out in a
@@ -46,14 +47,21 @@ async function write(root, file) {
   const from = path => import(pathToFileURL(join(root, path)).href);
   // The landmarks' signs are painted on canvases, which Node doesn't have: it is given stand-ins.
   await from('tests/dom.js');
-  const [{ compileFarLands, compileWorld }, { pack }, { landmarkCensus }] = await Promise.all([
+  // Every model asked for from here on is heard: as the code is loaded, as the ground is worked out, and by each landmark as it is built.
+  const { hearModels } = await from('src/world/models.js');
+  const asked = new Set();
+  hearModels(name => asked.add(name));
+  const [{ compileFarLands, compileWorld }, { pack }, { landmarkCensus, modelsThatWait }] = await Promise.all([
     from('src/world/compile.js'),
     from('src/world/pack.js'),
     from('src/world/landmarks/index.js'),
   ]);
   await mkdir(dirname(file), { recursive: true });
   // And where each landmark lies, so the page can leave those far from the start until it has started.
-  const world = { ...compileWorld(), landmarks: landmarkCensus() };
+  const world = compileWorld();
+  world.landmarks = landmarkCensus(asked);
+  // And the models that only such landmarks were heard asking for, which need not be fetched before the start.
+  world.waiting = modelsThatWait(world.landmarks, asked);
   const made = new Set([file]);
   for (const [id, ground] of Object.entries(compileFarLands())) {
     made.add(groundFile(file, id));

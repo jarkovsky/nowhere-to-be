@@ -204,16 +204,21 @@ test('every model is within the budget of its kind', () => {
   }
 });
 
-test('the file a page starts with and the far lands’ packs hold the same shapes as the model files, to within what they keep, under 6 MB', async t => {
+test('the file a page starts with, the far lands’ packs and those of the places built later hold the same shapes as the model files, to within what they keep, under 5.5 MB', async t => {
   const packed = await packedModels();
   t.diagnostic(`the models' file is ${packed.length} bytes gzipped, ${gunzipSync(packed).length} unpacked`);
-  assert.ok(packed.length < 6e6, `${packed.length} bytes`);
+  // Only what is built before the game can be played, or drives or walks everywhere, counts towards this (see placepacks.test.js).
+  assert.ok(packed.length < 5.5e6, `${packed.length} bytes`);
   const kept = unpackModels(gunzipSync(packed));
-  // Those only a far land uses are in its pack instead (see landpacks.test.js).
-  const { lands, elsewhere } = await keptModels();
+  // Those only a far land uses are in its pack instead (see landpacks.test.js), and those only places built after the start use in theirs.
+  const { lands, elsewhere, places, later } = await keptModels();
   for (const id in lands) {
     for (const name in lands[id]) assert.ok(!(name in kept) && elsewhere[name].includes(id), name);
     Object.assign(kept, unpackModels(packModels(lands[id])));
+  }
+  for (const id in places) {
+    for (const name in places[id]) assert.ok(!(name in kept) && later[name].includes(id), name);
+    Object.assign(kept, unpackModels(packModels(places[id])));
   }
   assert.deepEqual(Object.keys(kept).sort(), names);
   for (const name of names) {
@@ -269,10 +274,10 @@ test('the build ships the models as one file named after what is in it, and the 
   plugin.generateBundle.call({ emitFile: file => emitted.push(file) });
   assert.equal(emitted.length, 1);
   assert.equal(emitted[0].fileName, address);
-  const { elsewhere } = await keptModels();
+  const { elsewhere, later } = await keptModels();
   assert.deepEqual(
     Object.keys(unpackModels(gunzipSync(emitted[0].source))).sort(),
-    names.filter(name => !elsewhere[name]),
+    names.filter(name => !elsewhere[name] && !later[name]),
   );
   for (const page of ['index.html', 'viewer.html']) {
     const [link] = plugin.transformIndexHtml('', { filename: `${root}${page}` });

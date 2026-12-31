@@ -187,3 +187,16 @@ file can't be fetched, `model()` gives `null` and whoever asked falls back to sh
 code. The models only one of the far lands uses come in that land's pack instead, before any of
 it is built. Which those are follows from the code: a model named, in quotes, only in the files of
 `src/world/landmarks/` whose names begin with the land's id is that land's own.
+
+The models that only places built once the game is under way ask for (`src/world/later.js`: the
+landmarks far from where the game starts) are not in the first file either, so giving such a
+place a model does not add to what is fetched before the game can be played. Each comes in a
+pack named after its place, or in `shared` if several such places ask for it
+(`scripts/placepacks.mjs`), and a place is not built until its packs are here: there is nothing
+typed to build it from meanwhile. Which those are follows from the code too. As the game is
+built every landmark is built once and heard asking for its models, and a model waits if only
+landmarks that wait asked for it, and its name is in quotes only in files of
+`src/world/landmarks/` that nothing outside that folder uses. So ask for a model by its name in
+quotes, as the place is built and not later, and whatever remembers what it made of a model asks
+for the model before it looks (as `animalKit` does), or the second place to want it is never
+heard. `tests/later.test.js` and `tests/placepacks.test.js` hold this.

@@ -97,7 +97,9 @@ import { sizeDots } from './world/dots.js';
 import { createWildlife } from './world/wildlife.js';
 import { createFarLands } from './world/farbuild.js';
 import { farFrom, pastBorder } from './world/farlands.js';
+import { compiled } from './world/compiled.js';
 import { createLater } from './world/later.js';
+import { placePacks } from './world/placepacks.js';
 import { createArrivals } from './world/arrivals.js';
 import { createSender } from './world/sending.js';
 import { createStops } from './world/stops.js';
@@ -205,6 +207,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The places far from the start, which are built once the game is under way (see world/later.js).
   const notBuilt = (name, error) => console.error(`${name} could not be built`, error);
   const later = createLater((root, added, away) => builtLater(root, added, away), notBuilt);
+  // Without the census nothing is left for later, so the models of the places that would have waited must all be here first (see world/placepacks.js).
+  if (!compiled?.landmarks) await placePacks.all();
   const scenery = await buildSceneryInSlices(scene, stage, later);
   await stage('scenery');
   const obstacles = [...scenery.obstacles];
@@ -599,6 +603,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       settling: now < playedAt + SETTLING,
       every,
     });
+    // And sends for the models of the places that can't be built without them, those of the one wanted soonest first (see world/placepacks.js).
+    placePacks.want(() => later.unready(state.x, state.z));
     // And with what the shadows are cast by, which can wait: until then it only takes longer to draw them.
     const left = every - 3 - (performance.now() - began);
     if (left > 0 || ++held % 4 === 0) shadows.goOn(Math.min(left / 3, 3));
@@ -697,6 +703,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     ui.closeMenu();
     // Short of the border there is ground to stand on in any case, and the car waits there for the land.
     const needed = pastBorder(arrival.x, arrival.z);
+    /** The car stays where it was: what the places there are built from could not be had. */
+    const stay = () => {
+      bound = false;
+      missed();
+      if (hiddenMeanwhile && !bound) pause();
+      if (!bound) twoFramesOn(() => cover(false));
+    };
     const go = async (fetched = true) => {
       let leaving = false; // Whether this page is about to go.
       try {
@@ -714,13 +727,23 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         if (!leaving && !bound) arrivals.hurry(state).finally(() => twoFramesOn(() => cover(false)));
       }
     };
-    twoFramesOn(() => {
+    const patient = coming => Promise.race([coming, new Promise(resolve => setTimeout(resolve, PATIENCE, false))]);
+    twoFramesOn(async () => {
+      // The models of the places that will be built round it on arrival come first: there is nothing else to build
+      // them from, and they stay once they are here.
+      const models = placePacks.fetch(nearbyNeeds(arrival));
+      if (models && !(await patient(models))) return stay();
       // Only now, and the car is moved as soon as it is here: a pack is let go of in any frame that is drawn far from its land.
       const fetching = farLands.fetch(arrival.x, arrival.z);
       if (!fetching) return go();
-      Promise.race([fetching, new Promise(resolve => setTimeout(resolve, PATIENCE, false))]).then(go);
+      patient(fetching).then(go);
     });
   }
+
+  /** What the places that a camera put at (x, z) is too near to be without are still waiting for (see world/placepacks.js). */
+  const nearbyNeeds = ({ x, z }) => [
+    ...new Set(later.unready(x, z, { near: true }).flatMap(place => place.needs ?? [])),
+  ];
 
   /** What the page after this one goes on from: where the car is, or is bound `to`, and which it is, how it cruises and the time of day. The rest is as at any start. */
   function whereabouts(to = null) {
@@ -1453,7 +1476,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   });
   window.addEventListener('blur', () => controls.clear());
   // Whatever hung when the connection went is sent for again at once.
-  window.addEventListener('online', () => farLands.online());
+  window.addEventListener('online', () => {
+    farLands.online();
+    placePacks.afresh();
+  });
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     document.getElementById('error').hidden = false;
@@ -2045,14 +2071,19 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       }),
       /** How many places far from the start are still to be built (see world/later.js). */
       waiting: () => later.count(),
-      /** Builds them all now, resolving once they can all be drawn. */
-      buildAll: () => {
+      /** Builds them all now, once the models they are built from are all here, resolving once they can all be drawn. */
+      async buildAll() {
+        await placePacks.all();
         later.all(state.x, state.z);
         return arrivals.hurry(state);
       },
+      /** How many packs of models that places wait for are not here (see world/placepacks.js). */
+      packsMissing: () => placePacks.missing(),
       teleport(x, z, heading = state.heading) {
         const fetching = farLands.fetch(x, z);
         if (fetching) return fetching.then(here => here && this.teleport(x, z, heading));
+        // Every place is built there, so every place's models are waited for.
+        if (placePacks.missing()) return placePacks.all().then(here => here && this.teleport(x, z, heading));
         later.all(x, z);
         farLands.near(x, z);
         cargo.settle();

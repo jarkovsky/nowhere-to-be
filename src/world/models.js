@@ -2,9 +2,11 @@
 // are too round or too many to type in as boxes. `model(name)` hands one over at once, wherever
 // it is asked for: in a page the models have arrived in one file before anything is built (see
 // scripts/modelpack.mjs), but for those only a far land uses, which come in that land's pack before
-// any of it is built (see landpacks.js), and in Node, for the tests and the scripts, each is read
-// from models/ the first time it is wanted. Where there is no such model, or the file could
-// not be fetched, it gives null, and whoever asked builds the thing in code as before.
+// any of it is built (see landpacks.js), and those only places built after the start use, which come
+// in packs of their own before those places are built (see placepacks.js); and in Node, for the tests
+// and the scripts, each is read from models/ the first time it is wanted. Where there is no such
+// model, or the file could not be fetched, it gives null, and whoever asked builds the thing in code
+// as before.
 //
 // A model is a tree of named nodes. A node with a shape has a geometry in its own frame, its
 // origin at the hinge it turns about; a node without one is a point (where a number plate goes,
@@ -27,7 +29,7 @@ const ADDRESS = typeof __MODEL_PACK__ === 'undefined' ? null : __MODEL_PACK__;
 async function fetchModels(address) {
   try {
     const file = await fetchPacked(address);
-    return { models: modelsIn(file), elsewhere: file.elsewhere };
+    return { models: modelsIn(file), elsewhere: file.elsewhere, later: file.later ?? {} };
   } catch (error) {
     console.warn('The models could not be loaded, so everything is built in code:', error);
     return null;
@@ -35,7 +37,7 @@ async function fetchModels(address) {
 }
 
 const fetched = ADDRESS ? await fetchModels(ADDRESS) : null;
-/** The models in hand in a page, as kept, by the pack they came in: the page's own, and each far land's while it is here. */
+/** The models in hand in a page, as kept, by the pack they came in: the page's own, each far land's while it is here, and those of the places built after the start. */
 const packs = new Map([['', fetched?.models ?? {}]]);
 
 // The folder is named apart from this file's own address, so the build doesn't take it for a file to ship.
@@ -183,7 +185,7 @@ class Model {
 
 const models = new Map();
 
-/** Takes the models that came in the pack of the land called `id` ({ name: kept }). */
+/** Takes the models that came in the pack called `id`, a far land's or a place's ({ name: kept }). */
 export function takeModels(id, kept) {
   packs.set(id, kept);
   for (const name in kept) models.delete(name);
@@ -195,14 +197,37 @@ export function letGoOfModels(id) {
   packs.delete(id);
 }
 
+/** Who is told the name of every model asked for, if anybody. */
+let heard = null;
+
+/**
+ * Has `listener(name)` told of every model asked for from now on, whether there is one of that name or not, and
+ * gives back who was told until now, to be put back after. It is how the game, as it is built, finds out which
+ * place wants which models (see landmarkCensus in landmarks/index.js).
+ */
+export function hearModels(listener) {
+  const before = heard;
+  heard = listener;
+  return before;
+}
+
 /** A model that has arrived, as kept, or null. */
 function arrived(name) {
   for (const kept of packs.values()) if (Object.hasOwn(kept, name)) return kept[name];
-  // Nobody is to ask for a land's own before its pack is here: they would draw blocks in its place.
-  const lands = fetched?.elsewhere?.[name];
-  if (lands) console.error(`The model ${name} was asked for before the pack it comes in (${lands.join(', ')})`);
+  // Nobody is to ask for a land's own, or a waiting place's, before its pack is here: they would draw blocks in its place.
+  const comesIn = fetched?.elsewhere?.[name] ?? fetched?.later[name];
+  if (comesIn) console.error(`The model ${name} was asked for before the pack it comes in (${comesIn.join(', ')})`);
   return null;
 }
+
+/**
+ * The packs of the places built after the start that the model called `name` comes in, by their ids (see
+ * placepacks.js). None for one that was fetched before anything was built or comes with a far land, and none in Node.
+ */
+export const packsOf = name => fetched?.later[name] ?? [];
+
+/** The ids of all those packs, in order. */
+export const laterPacks = () => [...new Set(Object.values(fetched?.later ?? {}).flat())].sort();
 
 /**
  * The model called `name`, or null if there is none. It answers at once, and the same model
@@ -224,6 +249,7 @@ function arrived(name) {
  *   node.isPoint, node.isFar, node.triangles
  */
 export function model(name) {
+  heard?.(name);
   if (!models.has(name)) {
     const kept = ADDRESS ? arrived(name) : readModel(name);
     // One that isn't here may still come, with a land.
