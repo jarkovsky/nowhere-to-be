@@ -295,6 +295,9 @@ export function buildRaven(group, perches) {
   const [bird] = flyers.birds;
   const first = perches[0];
   Object.assign(bird, { x: first.x, y: first.y, z: first.z });
+  // Until it has first been drawn, the land knows by this where it is: in the middle of all it flies between.
+  const box = new THREE.Box3().setFromPoints(perches);
+  box.getCenter(flyers.sphere.center);
   let at = first;
   let [time, look, rests] = [0, 0, 0];
   return {
@@ -416,6 +419,7 @@ export function buildOwl(group, obstacles) {
   if (!flyers) return {};
   const [bird] = flyers.birds;
   Object.assign(bird, tops[0], { yaw: yawTo(0.2, -1) });
+  flyers.sphere.center.copy(tops[0]);
   let [on, look, time] = [0, 0, 0];
   return {
     bird,

@@ -1,6 +1,7 @@
 import './dom.js';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { runToEnd } from '../src/core/slices.js';
 import { HIGHLANDS, HIGHLANDS_LIE } from '../src/world/highlands.js';
 import { terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { buildBergs, buildTurfhut, perchesAlong } from '../src/world/landmarks/highlands-finds.js';
@@ -15,6 +16,9 @@ import {
   buildTerns,
   buildWhoopers,
 } from '../src/world/landmarks/highlands-wild.js';
+import { reachSlices } from '../src/world/landmarks/index.js';
+import { createShadowMaps } from '../src/world/shadows.js';
+import { buildLand } from './farland.js';
 import { testsOf } from './openland.js';
 
 const test = testsOf(HIGHLANDS);
@@ -103,6 +107,44 @@ test('the raven keeps ahead of a car, either way round, and is never far off', (
     assert.ok(sat.size > 6, `it sat on ${sat.size} of them`);
     assert.ok(most < 240, `${most.toFixed(0)} m off`);
     assert.ok(least > 2.5, `${least.toFixed(1)} m from the car`);
+  }
+});
+
+test('the land knows where each kind of animal is before it is first drawn, or it never would be', () => {
+  const builders = [
+    buildFox,
+    buildHorses,
+    buildOwl,
+    buildPlovers,
+    buildReindeer,
+    buildSheep,
+    buildTerns,
+    buildWhoopers,
+  ];
+  const perches = perchesAlong();
+  for (const build of [...builders, group => buildRaven(group, perches)]) {
+    const { center, radius } = runToEnd(reachSlices(built(build).group));
+    // One whose reach can't be told counts as being everywhere.
+    if (radius === Infinity) continue;
+    assert.ok(HIGHLANDS.outside(center.x, center.z) < 0, `${build.name || 'raven'}: ${center.x}, ${center.z}`);
+  }
+});
+
+test('the raven is there for a car all the way round the loop', () => {
+  const { scene, lands } = buildLand(HIGHLANDS);
+  const { maps } = createShadowMaps(new THREE.DirectionalLight());
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 3000);
+  for (let s = 0; s < path.length; s += 1.2) {
+    const { x, z, dx, dz } = path.at(s);
+    camera.position.set(x - dx * 14, terrainHeight(x, z) + 6, z - dz * 14);
+    camera.lookAt(x, terrainHeight(x, z), z);
+    lands.update(0.1, camera, maps, { player: carAt(x, z, dx * 12, dz * 12) });
+    const raven = scene.getObjectByName('raven');
+    // The parts it doesn't show, folded wings or spread ones, are put away far off.
+    const near = raven.children.filter(
+      ({ instanceMatrix: { array } }) => Math.hypot(array[12] - x, array[14] - z) < 240,
+    );
+    assert.ok(raven.visible && near.length > 1, `none ${Math.round(s)} m on`);
   }
 });
 
