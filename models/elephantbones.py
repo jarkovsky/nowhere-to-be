@@ -93,7 +93,7 @@ def long_bone(a, b, thick):
     side = side / numpy.linalg.norm(side)
     marks = [(0, 1.5), (0.08, 1.75), (0.2, 1.05), (0.5, 0.82), (0.8, 1.05), (0.92, 1.7), (1.0, 1.35)]
     near.tube([at(*(a + (b - a) * t)[1:], thick * w, x=(a + (b - a) * t)[0]) for t, w in marks], sides=8, sub=1, side=tuple(side))
-    far.tube([at(a[1], a[2], thick * 1.3, x=a[0]), at(b[1], b[2], thick * 1.3, x=b[0])], sides=3, side=tuple(side))
+    far.tube([at(spot[1], thick * 0.6, thick * 1.3, x=spot[0]) for spot in (a, b)], sides=3, side=tuple(side))
 
 
 long_bone((-1.9, -0.4, 0.09), (-1.55, -1.45, 0.11), 0.082)

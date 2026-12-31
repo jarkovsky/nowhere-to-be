@@ -137,7 +137,9 @@ for corner in range(4):
 # The ridge is capped with a roll of straw, pegged down.
 for k in range(9):
     x = -1.95 + k * 0.434
-    straw.add(solid([[(px, y, RIDGE + z) for y, z in ((-0.34, -0.22), (-0.24, 0.05), (0, 0.17), (0.24, 0.05), (0.34, -0.22))] for px in (x, x + 0.45)], int(chance.integers(0, 4))))
+    # Every other bundle is a little fuller, so that no two share a face where they overlap.
+    full = 1 + 0.05 * (k % 2)
+    straw.add(solid([[(px, y * full, RIDGE + z * full) for y, z in ((-0.34, -0.22), (-0.24, 0.05), (0, 0.17), (0.24, 0.05), (0.34, -0.22))] for px in (x, x + 0.45)], int(chance.integers(0, 4))))
 for y in (-0.2, 0.2):
     poles.add(rod((-1.9, y, RIDGE + 0.09), (1.9, y, RIDGE + 0.09), 0.025, sides=5))
 

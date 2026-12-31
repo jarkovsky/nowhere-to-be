@@ -1109,10 +1109,10 @@
     },
     "elephantbones": {
       "kind": "machine",
-      "source": "dfef2e47cc803fd9",
-      "file": "ef1eebb5fc8ad5db",
+      "source": "277ec8712e1dd22c",
+      "file": "93c3b10740f24519",
       "blender": "5.2.1",
-      "bytes": 359860,
+      "bytes": 359932,
       "triangles": 8230,
       "far": 720,
       "nodes": [
@@ -4225,8 +4225,8 @@
     },
     "thatchhide": {
       "kind": "machine",
-      "source": "30248edeb73f1062",
-      "file": "f5940e79b467c33c",
+      "source": "49e679c75ac7dd26",
+      "file": "880a8e33815c0572",
       "blender": "5.2.1",
       "bytes": 396864,
       "triangles": 6256,
