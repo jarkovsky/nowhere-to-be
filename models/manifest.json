@@ -2630,20 +2630,20 @@
     },
     "lioness": {
       "kind": "beast",
-      "source": "6a365c840964e315",
-      "file": "3571e1f857159b99",
+      "source": "23566f2ecac63423",
+      "file": "c94a5d9417a0c8fe",
       "blender": "5.2.1",
-      "bytes": 127508,
-      "triangles": 3196,
-      "far": 488,
+      "bytes": 129240,
+      "triangles": 3216,
+      "far": 490,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 3196 },
+        { "name": "body", "parent": null, "triangles": 3216 },
         { "name": "neck", "parent": "body", "triangles": 0 },
         { "name": "head", "parent": "neck", "triangles": 0 },
         { "name": "lids", "parent": "head", "triangles": 0 },
         { "name": "tail", "parent": "body", "triangles": 0 },
         { "name": "tail.tip", "parent": "tail", "triangles": 0 },
-        { "name": "far", "parent": null, "triangles": 488 }
+        { "name": "far", "parent": null, "triangles": 490 }
       ]
     },
     "logtrailer": {

@@ -13,6 +13,7 @@ const CELL = 4;
 const SHALLOW = new THREE.Color('#a5895c');
 const DEEP = new THREE.Color('#8b7049');
 
+/** Coloured by its corners, and as thin as the fourth part of their colour says. Made once, for every visit. */
 const material = reflectSky(
   new THREE.MeshLambertMaterial({
     vertexColors: true,
@@ -24,6 +25,50 @@ const material = reflectSky(
   }),
   WATER_MIRROR,
 );
+
+/** A small pool about the origin, `rx` by `rz` metres, deep in its middle and thinning out to nothing at its edge. */
+export function poolMesh(rx, rz) {
+  const sides = 24;
+  const [positions, colors, index] = [[], [], []];
+  const color = new THREE.Color();
+  // Rings going out: how far, and how much of the ground is hidden there.
+  const rings = [0.03, 0.55, 0.85, 1.02];
+  rings.forEach((out, k) => {
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      const wave = 1 + 0.05 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 5);
+      positions.push(Math.cos(a) * rx * out * wave, 0, Math.sin(a) * rz * out * wave);
+      color.copy(DEEP).lerp(SHALLOW, k / 3);
+      colors.push(color.r, color.g, color.b, [0.97, 0.94, 0.72, 0][k]);
+      const j = (i + 1) % sides;
+      if (k)
+        index.push(
+          (k - 1) * sides + i,
+          k * sides + j,
+          k * sides + i,
+          (k - 1) * sides + i,
+          (k - 1) * sides + j,
+          k * sides + j,
+        );
+      else if (i > 1) index.push(0, i, i - 1);
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  geometry.setAttribute(
+    'normal',
+    new THREE.Float32BufferAttribute(
+      positions.map((_, i) => (i % 3 === 1 ? 1 : 0)),
+      3,
+    ),
+  );
+  geometry.setIndex(index);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true;
+  mesh.renderOrder = -1;
+  return mesh;
+}
 
 /** Lays the water of the whole land. */
 export function* waterSlices(group) {

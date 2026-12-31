@@ -11,7 +11,7 @@ const REED = { foot: '#6b6c39', middle: '#8b9a4c', tip: '#c2bb74', seed: '#7d5a3
 
 /** What a clump is made of, by its name: how many blades and stalks, how high (m), how far they lean, how wide it is. */
 export const GRASSES = {
-  tall: { blades: 7, stalks: 3, high: 0.95, lean: 0.42, spread: 0.24, colors: GOLD },
+  tall: { blades: 7, stalks: 2, high: 0.95, lean: 0.42, spread: 0.24, colors: GOLD },
   short: { blades: 8, stalks: 1, high: 0.42, lean: 0.55, spread: 0.2, colors: GOLD },
   reeds: { blades: 8, stalks: 3, high: 1.75, lean: 0.16, spread: 0.3, colors: REED },
   fresh: { blades: 8, stalks: 0, high: 0.3, lean: 0.5, spread: 0.2, colors: GREEN },
@@ -64,15 +64,19 @@ export function savannaGrassGeometry(name = 'tall', { seed = 1, level = 0.8, far
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     const tall = high * (1.05 + random() * 0.35);
     const out = lean * tall * 0.4;
-    const thin = far ? 0.03 : 0.007;
+    // As wide at its top as at its foot: run to a point it would be lost from a few metres off, and its head hang in the air.
+    const thin = far ? 0.03 : 0.0095;
     const place = (along, across, y) => [c * along - s * across, y, s * along + c * across];
-    triangle(place(0, -thin, -0.05), place(0, thin, -0.05), place(out, 0, tall), foot, middle);
-    if (far) continue;
+    if (far) {
+      triangle(place(0, -thin, -0.05), place(0, thin, -0.05), place(out, 0, tall), foot, middle);
+      continue;
+    }
+    quad(place(0, -thin, -0.05), place(0, thin, -0.05), place(out, -thin, tall), place(out, thin, tall), foot, middle);
     // Its head hangs over from the top of the stalk.
     const from = [out * 0.93, tall * 0.965];
     quad(
-      place(from[0], -0.004, from[1]),
-      place(from[0], 0.004, from[1]),
+      place(from[0], -thin, from[1]),
+      place(from[0], thin, from[1]),
       place(from[0] + 0.05, -0.02, from[1] + 0.02),
       place(from[0] + 0.05, 0.02, from[1] + 0.02),
       head,

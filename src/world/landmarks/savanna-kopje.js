@@ -10,7 +10,7 @@ import { SAVANNA, SAVANNA_LIE } from '../savanna.js';
 import { terrainHeight } from '../terrain.js';
 import { RINGING_ROCK, graniteSlabGeometry, kopjeBoulderGeometry, ringingRockGeometry } from './savanna-rocks.js';
 
-const { graniteAt, graniteTone, kopje, lions, pastScarp, plain, redrock } = SAVANNA_LIE;
+const { foot, graniteTone, kopje, lions, pastScarp, redrock, rockOut, soil } = SAVANNA_LIE;
 const TRAIL = SAVANNA.ways.find(way => way.id === 'savanna-trail').path;
 
 /** How far apart the corners of the granite are, and how near the trail's middle it is left out. */
@@ -23,34 +23,30 @@ const SKINS = [
   { seed: 7775, size: 17, over: 0.6, thick: 0.3 },
 ];
 const skinAt = ({ seed, size }, x, z) => fractalNoise(x / size + seed / 90, z / size, 2, seed);
-const lie = { h: 0, edge: 0, granite: 0 };
+const lie = { h: 0, edge: 0, out: 0 };
 
-/** How high the granite's own surface lies at (x, z), into `lie`, and how near under the edge of a skin that is. */
+/** From 0 by the trail, where wheels go and the rock lies just as the ground does, to 1. */
+const beside = (x, z) => (TRAIL.isNear(x, z, 12) ? smoothstep(TRAIL.nearest(x, z).distance, 5, 11) : 1);
+/** How far the rock stands out of the soil at (x, z): below 0 off it. */
+const standsOut = (x, z) => rockOut(x, z, foot * beside(x, z));
+
+/** How high the granite's own surface lies at (x, z), into `lie`, how near under the edge of a skin that is, and how far out of the soil. */
 function skinned(x, z) {
-  const granite = graniteAt(x, z);
-  lie.granite = granite;
+  const free = beside(x, z);
+  const out = rockOut(x, z, foot * free);
+  lie.out = out;
   lie.edge = 0;
-  const own = SAVANNA.ground(x, z);
-  const base = Math.max(terrainHeight(x, z), own);
-  // The ground's faces are larger than the rock's and stand over the way it lies round a dome's foot: rock lies on that too.
-  const out = Math.max(granite, (base - own) * 2.5);
-  // None by the trail, where wheels go, nor low down, where the rock comes out of the ground.
-  const beside = TRAIL.isNear(x, z, 12) ? smoothstep(TRAIL.nearest(x, z).distance, 5, 11) : 1;
-  const amount = beside * smoothstep(granite, 2.2, 5);
-  // The ground is laid in larger faces than the rock: it lies well inside it, but for where wheels go.
-  let lift = 0.05 + 0.42 * beside * smoothstep(out, 0.4, 1.3);
-  // At its foot, where it is too steep for any car, those faces cut furthest across: there it swells out over them.
-  if (out > 0.25 && out < 9) {
-    const [dx, dz] = [graniteAt(x + 1.5, z) - graniteAt(x - 1.5, z), graniteAt(x, z + 1.5) - graniteAt(x, z - 1.5)];
-    const steep = smoothstep(Math.hypot(dx, dz) / 3, 0.55, 1);
-    lift += 0.95 * beside * steep * smoothstep(out, 0.25, 0.9) * (1 - smoothstep(out, 3.5, 9));
-  }
+  const base = Math.max(terrainHeight(x, z), SAVANNA.ground(x, z));
+  // None by the trail, nor low down, where the rock comes out of the ground.
+  const amount = free * smoothstep(out, 1.5, 4.5);
+  let lift = 0.05 + 0.42 * free * smoothstep(out, 0.2, 1.4);
   for (const skin of SKINS) {
     const n = skinAt(skin, x, z);
     lift += skin.thick * smoothstep(n, skin.over, skin.over + 0.025) * amount;
     lie.edge = Math.max(lie.edge, (1 - Math.min(1, Math.abs(n - skin.over + 0.018) / 0.026)) * amount);
   }
-  lie.h = base + lift - 0.7 * (1 - smoothstep(out, 0.1, 0.7));
+  // It flares out at its foot, over the ground's own faces, which are larger than the rock's and begin to climb before it does.
+  lie.h = Math.max(base + lift, soil(x, z) + Math.min(out, 3 + out * 0.4));
   return lie;
 }
 
@@ -119,45 +115,99 @@ const graniteMaterial = (() => {
   return material;
 })();
 
-/** The skin of rock over the domes round `place`, `reach` metres about it. */
-function* graniteSlices(group, { x: cx, z: cz }, reachX, reachZ) {
+/** The point between (x, z), off the rock, and (ix, iz), on it, where the rock ends. */
+function edgeOf(x, z, ix, iz) {
+  let [off, on] = [0, 1];
+  for (let k = 0; k < 7; k++) {
+    const t = (off + on) / 2;
+    if (standsOut(x + (ix - x) * t, z + (iz - z) * t) > 0) on = t;
+    else off = t;
+  }
+  return [x + (ix - x) * on, z + (iz - z) * on];
+}
+
+/** The skin of rock over the domes round `place`, `reach` metres about it, and what stops a car along the steep part of its foot. */
+function* graniteSlices(group, obstacles, { x: cx, z: cz }, reachX, reachZ) {
   const [columns, rows] = [Math.ceil((2 * reachX) / GRAIN), Math.ceil((2 * reachZ) / GRAIN)];
   const [x0, z0] = [cx - (columns * GRAIN) / 2, cz - (rows * GRAIN) / 2];
-  const at = new Int32Array((columns + 1) * (rows + 1)).fill(-1);
-  const positions = [];
-  const colors = [];
-  const open = [];
-  const color = new THREE.Color();
-  const dark = new THREE.Color('#4d463f');
+  const wide = columns + 1;
+  const [xs, zs, outs] = [0, 1, 2].map(() => new Float32Array(wide * (rows + 1)));
   for (let j = 0; j <= rows; j++) {
     if (j % 4 === 3) yield 'granite';
     for (let i = 0; i <= columns; i++) {
       // The rows are shifted by half, and every corner by a little, so that no edge of it runs straight.
       const [wx, wz] = [valueNoise(i * 0.9, j * 0.9, 7781) - 0.5, valueNoise(i * 0.9, j * 0.9, 7783) - 0.5];
-      const x = x0 + (i + (j % 2) * 0.5 + wx * 0.6) * GRAIN;
-      const z = z0 + (j + wz * 0.6) * GRAIN;
-      // Some way past its edge as well, where it is under the ground.
-      if (![0, 1.6, 3.2, 4.8].some(turn => graniteAt(x + Math.cos(turn) * 4.5, z + Math.sin(turn) * 4.5) > 0)) continue;
-      const { h, edge, granite } = skinned(x, z);
-      at[j * (columns + 1) + i] = positions.length / 3;
-      positions.push(x, h, z);
+      const n = j * wide + i;
+      xs[n] = x0 + (i + (j % 2) * 0.5 + wx * 0.6) * GRAIN;
+      zs[n] = z0 + (j + wz * 0.6) * GRAIN;
+      outs[n] = standsOut(xs[n], zs[n]);
+    }
+  }
+  const at = new Int32Array(wide * (rows + 1)).fill(-1);
+  const positions = [];
+  const colors = [];
+  const open = [];
+  const rim = [];
+  const stops = [];
+  const color = new THREE.Color();
+  const dark = new THREE.Color('#4d463f');
+  const near = [0, 0];
+  for (let j = 0; j <= rows; j++) {
+    if (j % 3 === 2) yield 'granite';
+    for (let i = 0; i <= columns; i++) {
+      const n = j * wide + i;
+      let [x, z] = [xs[n], zs[n]];
+      const edge = outs[n] <= 0;
+      if (edge) {
+        // The corners just off it are drawn in to where it ends, so that it goes into the ground along one smooth line.
+        const beyond = [
+          [i - 1, j],
+          [i + 1, j],
+          ...[j - 1, j + 1].flatMap(k => [
+            [i - 1 + (j % 2), k],
+            [i + (j % 2), k],
+          ]),
+        ]
+          .filter(([a, b]) => a >= 0 && a <= columns && b >= 0 && b <= rows && outs[b * wide + a] > 0)
+          .map(([a, b]) => b * wide + a);
+        if (!beyond.length) continue;
+        near[0] = beyond.reduce((sum, m) => sum + xs[m], 0) / beyond.length;
+        near[1] = beyond.reduce((sum, m) => sum + zs[m], 0) / beyond.length;
+        if (standsOut(...near) <= 0) [near[0], near[1]] = [xs[beyond[0]], zs[beyond[0]]];
+        const long = Math.hypot(near[0] - x, near[1] - z);
+        const [ux, uz] = [(near[0] - x) / long, (near[1] - z) / long];
+        [x, z] = edgeOf(x, z, ...near);
+        const [sx, sz] = [x + ux * 1.7, z + uz * 1.7];
+        if (
+          !TRAIL.isNear(sx, sz, 7) &&
+          skinned(x + ux * 2.4, z + uz * 2.4).h - terrainHeight(x + ux * 2.4, z + uz * 2.4) > 0.8 &&
+          stops.every(one => Math.hypot(one.x - sx, one.z - sz) > 2.2)
+        )
+          stops.push({ x: sx, z: sz, radius: 1.6 });
+      }
+      const { h, edge: under, out } = skinned(x, z);
+      const y = edge ? Math.max(terrainHeight(x, z), SAVANNA.ground(x, z)) - 0.4 : h;
+      at[n] = positions.length / 3;
+      positions.push(x, y, z);
+      rim.push(edge ? 1 : 0);
       open.push(TRAIL.isNear(x, z, TRACK) ? 0 : 1);
       graniteTone(x, z, h, color);
-      color.lerp(dark, 0.62 * edge);
+      color.lerp(dark, 0.62 * under);
       // Dust and roots where it comes out of the ground.
-      color.lerp(redrock.pale, 0.3 * (1 - smoothstep(granite, 0.8, 4)));
+      color.lerp(redrock.pale, 0.3 * (1 - smoothstep(out, 0.3, 3)));
       colors.push(color.r, color.g, color.b);
     }
   }
+  obstacles.push(...stops);
   const index = [];
   const face = (a, b, c) => {
-    if (a < 0 || b < 0 || c < 0 || open[a] + open[b] + open[c] < 3) return;
+    if (a < 0 || b < 0 || c < 0 || open[a] + open[b] + open[c] < 3 || rim[a] + rim[b] + rim[c] > 2) return;
     index.push(a, b, c);
   };
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < columns; i++) {
-      const [a, b] = [at[j * (columns + 1) + i], at[j * (columns + 1) + i + 1]];
-      const [c, d] = [at[(j + 1) * (columns + 1) + i], at[(j + 1) * (columns + 1) + i + 1]];
+      const [a, b] = [at[j * wide + i], at[j * wide + i + 1]];
+      const [c, d] = [at[(j + 1) * wide + i], at[(j + 1) * wide + i + 1]];
       if (j % 2) {
         face(a, d, b);
         face(a, c, d);
@@ -181,7 +231,9 @@ function* graniteSlices(group, { x: cx, z: cz }, reachX, reachZ) {
 }
 
 /** How high the bare rock's own surface is at (x, z), for what lies on it. */
-export const rockAt = (x, z) => skinned(x, z).h;
+export const rockAt = (x, z) => (standsOut(x, z) > 0 ? skinned(x, z).h : terrainHeight(x, z));
+/** Whether (x, z) is on the bare rock, or within a step of it. */
+export const onRock = (x, z) => standsOut(x, z) > -0.2;
 
 const dummy = new THREE.Object3D();
 /** `geometry` where it stands: at (x, z), sunk by `sink`, turned and tipped, and `scale` its size (one number, or three). */
@@ -237,8 +289,11 @@ const HEAPS = [
 function* heapSlices(group, obstacles) {
   const pieces = [];
   const random = createRandom(8231);
-  const shapes = [0, 1, 2, 3, 4, 5].map(seed => kopjeBoulderGeometry(seed, 'mid'));
-  yield 'boulders';
+  const shapes = [];
+  for (let seed = 0; seed < 6; seed++) {
+    shapes.push(kopjeBoulderGeometry(seed, 'mid'));
+    yield 'boulders';
+  }
   for (const [x, z, size, seed] of HEAPS) {
     pieces.push(
       set(shapes[seed], x, z, {
@@ -247,18 +302,22 @@ function* heapSlices(group, obstacles) {
         lean: (random() - 0.5) * 0.3,
         scale: [size, size * (0.85 + random() * 0.3), size],
         sink: 0.1 * size,
-        y: graniteAt(x, z) > 1 ? skinned(x, z).h : null,
+        y: standsOut(x, z) > 0.3 ? skinned(x, z).h : null,
       }),
     );
     obstacles.push({ x, z, radius: size * 0.92 });
   }
   yield 'boulders';
   // Slabs, on the slopes they are sliding down and piled where they came to rest.
-  const slabs = [0, 1, 2, 3].map(seed => graniteSlabGeometry(seed));
+  const slabs = [];
+  for (let seed = 0; seed < 4; seed++) {
+    slabs.push(graniteSlabGeometry(seed));
+    yield 'slabs';
+  }
   for (let k = 0, tries = 0; k < 46 && tries < 900; tries++) {
     const [x, z] = [kopje.x + (random() - 0.5) * 190, kopje.z + (random() - 0.5) * 130];
-    const granite = graniteAt(x, z);
-    if (granite < 0.4 || granite > 15 || TRAIL.isNear(x, z, 7.5)) continue;
+    const out = standsOut(x, z);
+    if (out < 0.6 || out > 13 || TRAIL.isNear(x, z, 7.5)) continue;
     const { h } = skinned(x, z);
     const [dx, dz] = [skinned(x + 0.8, z).h - h, skinned(x, z + 0.8).h - h];
     const steep = Math.hypot(dx, dz) / 0.8;
@@ -288,8 +347,8 @@ function* heapSlices(group, obstacles) {
 
 /** Builds all the granite. */
 export function* buildGranite(group, obstacles) {
-  yield* graniteSlices(group, kopje, 94, 66);
-  yield* graniteSlices(group, lions, 27, 36);
+  yield* graniteSlices(group, obstacles, kopje, 94, 66);
+  yield* graniteSlices(group, obstacles, lions, 34, 42);
   yield* heapSlices(group, obstacles);
 }
 
@@ -416,7 +475,7 @@ export function* buildScarp(group, obstacles) {
     const x = edgeAt(z) - down;
     if (ways.some(path => path.isNear(x, z, 8)) || SAVANNA_LIE.elephants.isNear(x, z, 9)) continue;
     const size = 0.5 + random() * 0.9 + (random() < 0.16 ? 0.7 : 0);
-    const piece = set(shapes[pieces.length % 4][size > 1.1 ? 1 : 0], x, z, {
+    const piece = set(shapes[pieces.length % 4][size > 1.5 ? 1 : 0], x, z, {
       turn: random() * 6.3,
       tip: (random() - 0.5) * 0.7,
       lean: (random() - 0.5) * 0.7,

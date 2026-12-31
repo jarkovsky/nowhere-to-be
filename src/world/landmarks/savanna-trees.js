@@ -7,7 +7,7 @@
 // same outline. They take a tint like every tree (see trees.js) and stand with their feet a little under the origin.
 import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
-import { Shape, addLeafyCrown, addCrown } from '../trees.js';
+import { Shape, addLeafyCrown, addCrown, shadowCaster } from '../trees.js';
 
 const paint = (color, shade = 1) => {
   const { r, g, b } = new THREE.Color(color);
@@ -313,6 +313,30 @@ function buildAcacia(name, distance) {
   return shape.geometry(true);
 }
 
+/**
+ * What an acacia throws its shade with, never drawn itself: its trunk and limbs, and for every clump of its leaves one flat
+ * piece with a broken edge. They face the ground, as it is the backs of things that cast.
+ */
+function buildShade(name) {
+  const kind = ACACIAS[name];
+  const random = createRandom(kind.seed);
+  const shape = new Shape();
+  const lobes = shelvesOf(random, kind);
+  addFrame(shape, random, kind, lobes, 'far');
+  const plain = [1, 1, 1];
+  for (const { x, y, z, r } of clumpsOf(random, lobes, 6, 0.36)) {
+    const count = 11;
+    const turn = random() * 6.3;
+    const rim = Array.from({ length: count }, (_, i) => {
+      const a = turn + ((i + (random() - 0.5) * 0.7) / count) * Math.PI * 2;
+      const out = r * (i % 2 ? 0.62 + random() * 0.3 : 1 + random() * 0.42);
+      return shape.corner(x + Math.cos(a) * out, y + (random() - 0.5) * 0.3, z + Math.sin(a) * out, plain);
+    });
+    shape.fan(shape.corner(x, y, z, plain), rim, true);
+  }
+  return shape.geometry();
+}
+
 /** The shapes made, each for as long as something is drawn of it: the land is let go of when it is left. */
 const made = new Map();
 const shared = (name, build) => {
@@ -327,8 +351,29 @@ const shared = (name, build) => {
 export const acaciaGeometry = (name = 'umbrella', distance = 'near') =>
   shared(`${name} ${distance}`, () => buildAcacia(name, distance));
 
+/** What casts the shade of the kind `name`, on a trunk as thick as its own. Made once each. */
+export const acaciaShade = name =>
+  shared(`${name} shade`, () => shadowCaster(buildShade(name), ACACIAS[name].fork, ACACIAS[name].trunk));
+
 /** Where the shelves of a kind of acacia lie, each { x, y, z, r, tall }: for what sits or hangs in it. */
 export const acaciaShelves = name => shelvesOf(createRandom(ACACIAS[name].seed), ACACIAS[name]);
+
+/** The clumps a thorn bush is made of from further off, in the places the leaves of a near one lie in (see bushGeometry in trees.js). */
+const THORN = [
+  [0.86, 0.05, 0.5, 0.02, 0.8],
+  [0.68, 0.78, 0.38, 0.24, 0.85],
+  [0.66, -0.7, 0.38, -0.3, 0.85],
+  [0.58, -0.2, 0.34, 0.7, 0.85],
+  [0.5, 0.3, 0.36, -0.62, 0.85],
+].map(([r, x, y, z, tall]) => ({ r, x, y, z, tall, plain: true }));
+
+/** A thorn bush seen from some way off: forty triangles. */
+export const farThornGeometry = () =>
+  shared('thorn', () => {
+    const shape = new Shape();
+    addCrown(shape, createRandom(8141), THORN, [0, 0.1, 0], { far: true, lumpy: 0.24, deep: 1.22 });
+    return shape.geometry();
+  });
 
 /** The straw a nest is woven of, fresh green ones among the old. */
 const STRAW = ['#b79a58', '#a5884c', '#c3a968', '#93965a'].map(color => paint(color));

@@ -1,6 +1,6 @@
 // Who comes to the waterhole while somebody waits at the hide: the giraffes, that have to spread their forelegs to reach
 // the water; the zebras; the warthogs, trotting in file with their tails up; and the ostriches. One kind comes down after
-// another, drinks, and goes back up to where it grazes, and by then the next is on its way.
+// another, drinks, and goes back up to where it grazes once the next is there, so that the water is never deserted.
 import { createRandom, damp } from '../../core/math.js';
 import { SAVANNA_LIE } from '../savanna.js';
 import { terrainHeight } from '../terrain.js';
@@ -44,7 +44,7 @@ function splayed(one, joint, { splay, sinks }, open) {
   beast.y = open > 0.01 ? terrainHeight(beast.x, beast.z) - sinks * open * beast.size : null;
 }
 
-/** The kinds in the order they come: where each grazes, `[x, z]`, where along the shore it drinks (the way round from the east), and how fast it walks. */
+/** The kinds in the order they come, to the one side of the water and to the other by turns: where each grazes, `[x, z]`, where along the shore it drinks (the way round from the east), and how fast it walks. */
 const PLAN = [
   {
     name: 'giraffe',
@@ -52,8 +52,8 @@ const PLAN = [
     gait: 'giraffe',
     near: 110,
     most: 3,
-    home: [-2424, -716],
-    at: 4.05,
+    home: [-2396, -716],
+    at: 4.38,
     apart: 0.24,
     pace: 1.35,
     shy: 1.5,
@@ -65,8 +65,8 @@ const PLAN = [
     gait: 'grazer',
     near: 75,
     most: 4,
-    home: [-2444, -728],
-    at: 3.95,
+    home: [-2452, -700],
+    at: 3.56,
     apart: 0.16,
     pace: 1.25,
     shy: 1,
@@ -78,8 +78,8 @@ const PLAN = [
     gait: 'trotter',
     near: 55,
     most: 5,
-    home: [-2452, -704],
-    at: 3.72,
+    home: [-2384, -706],
+    at: 4.2,
     apart: 0.1,
     pace: 2.3,
     shy: 0.5,
@@ -91,16 +91,17 @@ const PLAN = [
     gait: 'strider',
     near: 70,
     most: 3,
-    home: [-2398, -722],
-    at: 4.3,
+    home: [-2446, -722],
+    at: 3.62,
     apart: 0.13,
     pace: 1.5,
     shy: 0.6,
     spread: 4.5,
   },
 ];
-/** How long they drink, in seconds, and how long nobody comes after a round of them all. */
-const DRINKS = 26;
+/** How long they drink, in seconds, and how long before they are done the next set out. */
+const DRINKS = 60;
+const AHEAD = 36;
 
 function createParty(group, plan, seed) {
   const random = createRandom(seed);
@@ -154,8 +155,6 @@ function sip(one, own, joint, dt, water) {
 
 export function buildVisitors(group) {
   const parties = PLAN.map((plan, i) => createParty(group, plan, 8401 + i)).filter(Boolean);
-  let turn = 0;
-  let quiet = 6;
   const colliders = parties.flatMap(party => party.members.map(one => one.ball));
 
   /** Has all of `party` walk to where `key` says; true once they are there. */
@@ -201,29 +200,34 @@ export function buildVisitors(group) {
     return all;
   }
 
+  /** Has `party` stand at the water. */
+  function atWater(party) {
+    party.state = 'drinks';
+    party.clock = 0;
+    for (const one of party.members)
+      Object.assign(one.beast, one.drinks, { heading: towards(one.drinks.x, one.drinks.z, hole.x, hole.z) });
+  }
+  /** Has them set out one behind another. */
+  function send(party, state) {
+    party.state = state;
+    for (const one of party.members) one.wait = one.delay;
+  }
+  // The zebras are there already when whoever drives in looks down from the gap.
+  if (parties.length) atWater(parties.find(party => party.name === 'zebra') ?? parties[0]);
+
   return {
     parties,
     colliders,
     /** For pictures and tests: has one kind stand at the water. */
     begin(name) {
-      turn = parties.findIndex(party => party.name === name);
       for (const party of parties) party.state = 'home';
-      const party = parties[turn];
-      party.state = 'drinks';
-      party.clock = 0;
-      for (const one of party.members)
-        Object.assign(one.beast, one.drinks, { heading: towards(one.drinks.x, one.drinks.z, hole.x, hole.z) });
+      atWater(parties.find(party => party.name === name));
     },
     update(dt, _night, player) {
-      quiet -= dt;
       parties.forEach((party, i) => {
-        if (party.state === 'home') {
-          go(party, 'stands', dt, player);
-          if (i === turn && quiet < 0) {
-            party.state = 'comes';
-            for (const one of party.members) one.wait = one.delay;
-          }
-        } else if (party.state === 'comes') {
+        const next = parties[(i + 1) % parties.length];
+        if (party.state === 'home') go(party, 'stands', dt, player);
+        else if (party.state === 'comes') {
           if (go(party, 'drinks', dt, player)) {
             party.state = 'drinks';
             party.clock = 0;
@@ -231,12 +235,8 @@ export function buildVisitors(group) {
         } else {
           party.clock += dt;
           go(party, 'drinks', dt, player);
-          if (party.clock > DRINKS) {
-            party.state = 'home';
-            for (const one of party.members) one.wait = one.delay;
-            turn = (i + 1) % parties.length;
-            quiet = turn ? 2 : 14;
-          }
+          if (party.clock > DRINKS - AHEAD && next.state === 'home') send(next, 'comes');
+          if (party.clock > DRINKS && next.state === 'drinks') send(party, 'home');
         }
         for (const { beast, ball } of party.members) {
           ball.x = beast.x;

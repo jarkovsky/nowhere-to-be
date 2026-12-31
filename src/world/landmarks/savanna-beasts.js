@@ -37,8 +37,8 @@ const EYES = {
   giraffe: [4.49, -1.36],
   hippo: [1.2, -1.45],
   rhino: [0.83, -1.5],
-  lion: [0.99, -1],
-  lioness: [0.99, -1],
+  lion: [0.89, -0.95],
+  lioness: [0.78, -0.91],
 };
 
 /** Called when the land is begun: all the rows are free again, as whoever had them was let go of. */

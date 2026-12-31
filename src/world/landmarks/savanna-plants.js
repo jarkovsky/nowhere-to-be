@@ -3,7 +3,7 @@
 // inside of the loop's bends, so that what lies behind one is come upon and not seen from afar; gold grass as high as a
 // bonnet in drifts, green tufts on the burnt patch, and reeds round the pools.
 import * as THREE from 'three';
-import { clamp, createRandom, fractalNoise, smoothstep } from '../../core/math.js';
+import { clamp, createRandom, fractalNoise, smoothstep, valueNoise } from '../../core/math.js';
 import { foliageMaterial } from '../detail.js';
 import { SAVANNA, SAVANNA_LIE, SAVANNA_PLACES } from '../savanna.js';
 import { terrainHeight } from '../terrain.js';
@@ -11,9 +11,9 @@ import { broadleafGeometry, bushGeometry, shadowCaster } from '../trees.js';
 import { PAINTED } from './savanna-finds.js';
 import { savannaGrassGeometry } from './savanna-grass.js';
 import { PASTURES } from './savanna-herd.js';
-import { ACACIAS, acaciaGeometry } from './savanna-trees.js';
+import { ACACIAS, acaciaGeometry, acaciaShade, farThornGeometry } from './savanna-trees.js';
 
-const { panOut, holeOut, graniteAt, stripOut, burntOut, river, bed, elephants, city, shallowOut } = SAVANNA_LIE;
+const { panOut, holeOut, foot, rockOut, stripOut, burntOut, river, bed, elephants, city, shallowOut } = SAVANNA_LIE;
 const pathOf = id => SAVANNA.ways.find(way => way.id === `savanna-${id}`).path;
 const LOOP = pathOf('loop');
 
@@ -59,7 +59,7 @@ function hides(x, z) {
 
 /** True where nothing with a trunk may stand: in the water, on bare rock, on the pan, the airstrip, and where the animals walk. */
 function kept(x, z, more = 0) {
-  if (panOut(x, z) < 9 + more || holeOut(x, z) < 7 + more || graniteAt(x, z) > 0.4 || stripOut(x, z) < 14 + more)
+  if (panOut(x, z) < 9 + more || holeOut(x, z) < 7 + more || rockOut(x, z) > -0.3 || stripOut(x, z) < 14 + more)
     return true;
   if (river.isNear(x, z, 22) && river.nearest(x, z).distance < bed + 3 + more) return true;
   if (elephants.isNear(x, z, 9 + more)) return true;
@@ -206,16 +206,13 @@ function* acacias(kit) {
   }
   for (const [name, stands] of Object.entries(items)) {
     if (!stands.length) continue;
-    const { fork, trunk } = ACACIAS[name];
-    const [mid, far] = [acaciaGeometry(name, 'mid'), acaciaGeometry(name, 'far')];
     yield* kit.scatter.addSlices({
       geometry: acaciaGeometry(name, 'near'),
-      mid,
-      far,
-      midway: 190,
+      mid: acaciaGeometry(name, 'mid'),
+      far: acaciaGeometry(name, 'far'),
+      midway: 150,
       near: name === 'camp' ? 110 : 75,
-      // The far one's leaves are few and large, and would lie on the ground as squares.
-      shadow: shadowCaster(mid, fork, trunk),
+      shadow: acaciaShade(name),
       material: foliageMaterial('boughs'),
       plainly: false,
       items: stands,
@@ -234,8 +231,8 @@ function* figs(kit) {
       const [size, turn, tone] = [random(), random() * 6.3, random()];
       // Out from the middle until the rock ends.
       let far = 4;
-      while (far < 60 && graniteAt(dome.x + Math.cos(a) * far, dome.z + Math.sin(a) * far) > 0) far += 1;
-      const [px, pz] = [dome.x + Math.cos(a) * (far + 2.5), dome.z + Math.sin(a) * (far + 2.5)];
+      while (far < 60 && rockOut(dome.x + Math.cos(a) * far, dome.z + Math.sin(a) * far) > 0) far += 1;
+      const [px, pz] = [dome.x + Math.cos(a) * (far + 1.8), dome.z + Math.sin(a) * (far + 1.8)];
       if (SAVANNA.wayAt(px, pz, 4.5) || CLEARINGS.some(c => Math.hypot(px - c.x, pz - c.z) < c.r)) continue;
       if (kit.obstacles.some(o => Math.hypot(o.x - px, o.z - pz) < o.radius + 1.6)) continue;
       if (items.some(({ x, z }) => Math.hypot(x - px, z - pz) < 9) || steepAt(px, pz) > 0.7) continue;
@@ -296,7 +293,7 @@ function* thorns(kit) {
   yield* kit.scatter.addSlices({
     geometry: bushGeometry(),
     near: 60,
-    far: bushGeometry(),
+    far: farThornGeometry(),
     range: 330,
     shadows: true,
     material: foliageMaterial('boughs'),
@@ -343,7 +340,10 @@ function cover(kit, { near, each, geometry, material, scale, seed, plant }) {
 
 /** How high the grass stands, from 0 (cropped short) to 1, in drifts, and low where feet and water keep it so. */
 export function grassHigh(x, z) {
-  const drift = smoothstep(fractalNoise(x / 34 + 3.1, z / 34 + 8.8, 2, 8131), 0.4, 0.57);
+  if (rockOut(x, z, foot + 0.4) > 0) return 0;
+  // The rain runs down off the bare rock, and it is thickest there.
+  const watered = rockOut(x, z, foot + 3.5) > 0 ? 0.4 + 0.6 * smoothstep(valueNoise(x / 5, z / 5, 8133), 0.3, 0.5) : 0;
+  const drift = Math.max(watered, smoothstep(fractalNoise(x / 34 + 3.1, z / 34 + 8.8, 2, 8131), 0.4, 0.57));
   const from = Math.min(
     holeOut(x, z) - 12,
     panOut(x, z) - 4,
@@ -351,7 +351,7 @@ export function grassHigh(x, z) {
     shallowOut(x, z),
     (city ? Math.hypot(x - city.x, z - city.z) : 99) - 20,
   );
-  return drift * smoothstep(from, 0, 14) * (1 - smoothstep(graniteAt(x, z), 0, 1)) * smoothstep(burntOut(x, z), 0, 8);
+  return drift * smoothstep(from, 0, 14) * smoothstep(burntOut(x, z), 0, 8);
 }
 
 const clear = (x, z, by) => {

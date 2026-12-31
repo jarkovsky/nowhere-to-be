@@ -229,7 +229,7 @@ const PAN_WATER = PAN.level - 0.09;
 /** Domes of granite: a middle, how far each reaches, how high it stands over the plain, how it is turned, and how square its shoulders are. */
 const DOMES = [
   // One long whaleback under all of them.
-  { x: -2652, z: -440, rx: 74, rz: 46, high: 9.5, turn: 0.42, full: 0.9 },
+  { x: -2652, z: -440, rx: 74, rz: 46, high: 9.5, turn: 0.42, full: 0.9, gentle: 0.3 },
   { x: -2670, z: -452, rx: 40, rz: 29, high: 33, turn: 0.5, full: 0.7 },
   { x: -2610, z: -486, rx: 28, rz: 21, high: 22, turn: -0.4, full: 0.66 },
   { x: -2704, z: -420, rx: 30, rz: 22, high: 17, turn: 0.2, full: 0.7 },
@@ -239,17 +239,18 @@ const DOMES = [
 ];
 const KOPJE = { x: -2652, z: -446, reach: 92 };
 const LIONS = { x: -2904, z: -530, reach: 44 };
-/** How high the granite stands at a point over the plain: 0 off it. */
-function graniteAt(x, z) {
+/** How high the granite stands at a point over the plain: 0 off it. With `wider` every dome reaches that much further out, in metres. */
+function graniteAt(x, z, wider = 0) {
   if (Math.abs(x - KOPJE.x) > 110 || Math.abs(z - KOPJE.z) > 100) {
     if (Math.abs(x - LIONS.x) > 40 || Math.abs(z - LIONS.z) > 40) return 0;
   }
   let most = 0;
-  for (const { x: cx, z: cz, rx, rz, high, turn, full } of DOMES) {
+  for (const { x: cx, z: cz, rx, rz, high, turn, full, gentle = 1 } of DOMES) {
     const [dx, dz] = [x - cx, z - cz];
+    const more = wider * gentle;
     const [u, v] = [
-      (dx * Math.cos(turn) + dz * Math.sin(turn)) / rx,
-      (-dx * Math.sin(turn) + dz * Math.cos(turn)) / rz,
+      (dx * Math.cos(turn) + dz * Math.sin(turn)) / (rx + more),
+      (-dx * Math.sin(turn) + dz * Math.cos(turn)) / (rz + more),
     ];
     const q = u * u + v * v + (valueNoise(x / 16, z / 16, 7757) - 0.5) * 0.22;
     if (q < 1) most = Math.max(most, high * (1 - Math.max(0, q)) ** full);
@@ -338,7 +339,8 @@ function riverFloor({ s, distance, side }) {
   );
 }
 
-function ground(x, z) {
+/** The ground as it would lie if no rock stood out of it. */
+function soil(x, z) {
   // Nowhere as low as the river's water but in its bed.
   let h = Math.max(plainAt(x, z), RIVER_LEVEL + 1.7);
   const pan = panOut(x, z);
@@ -360,7 +362,22 @@ function ground(x, z) {
     const bank = lerp(RIVER_LEVEL + 1.1, h, smoothstep(distance, BED + 5, BED + BANK));
     h = lerp(riverFloor(at), bank, smoothstep(distance, BED - 1, BED + 8));
   }
-  h += heapAt(KOPJE, 7, x, z) + heapAt(LIONS, 2.2, x, z);
+  return h + heapAt(KOPJE, 7, x, z) + heapAt(LIONS, 2.2, x, z);
+}
+
+/** How much further out the granite is drawn than the ground has it: a steep dome begins that far before its foot in the ground's own large faces. */
+const FOOT = 5.2;
+const nearRock = (x, z) =>
+  (Math.abs(x - KOPJE.x) < 116 && Math.abs(z - KOPJE.z) < 106) ||
+  (Math.abs(x - LIONS.x) < 44 && Math.abs(z - LIONS.z) < 44);
+/** How far the granite, drawn `wider`, stands out of the soil at a point: below 0 off it. */
+const rockOut = (x, z, wider = FOOT) => (nearRock(x, z) ? PLAIN - 2 + graniteAt(x, z, wider) - soil(x, z) : -9);
+
+/** The pool under the painted rock, beside the hard trail as it comes down from the domes. */
+const POOL = TRAIL_PATH.offset(500, 9.5);
+
+function ground(x, z) {
+  let h = soil(x, z);
   const granite = graniteAt(x, z);
   if (granite > 0) h = Math.max(h, PLAIN - 2 + granite);
   // Up in two steps: a long slope, and the rocks along its top.
@@ -551,8 +568,10 @@ export const SAVANNA = layLand({
     // In the hide, looking over the water with the evening behind it.
     {
       id: 'savanna-hide',
-      ...HIDE,
-      radius: 6,
+      // From a little before it, on the way in from the loop.
+      x: HIDE.x - 4.2,
+      z: HIDE.z + 0.4,
+      radius: 7,
       bearing: Math.atan2(HOLE.x - HIDE.x, HOLE.z - HIDE.z),
       zoom: 1.7,
       pitch: 0.1,
@@ -652,6 +671,17 @@ export const SAVANNA = layLand({
     if (rock > 0) {
       lay(graniteTone(x, z, h, tone), rock);
     }
+    // Damp earth round the rock pool, and no grass coming up through its water.
+    const pool = Math.hypot(x - POOL.x, z - POOL.z);
+    if (pool < 10) {
+      lay(TONES.mud, 0.55 * (1 - smoothstep(pool, 2, 7)));
+      grass *= smoothstep(pool, 6, 10);
+    }
+    // No blade stands under the granite's edge, to come up through it: bare earth there, as wide as the ground's faces are.
+    if (nearRock(x, z) && rockOut(x, z, FOOT + 4) > 0) {
+      out.lerp(TONES.dust, 0.35 * (1 - rock));
+      grass = 0;
+    }
     return clamp(grass, 0, 1);
   },
   nature(x, z) {
@@ -681,6 +711,10 @@ export const SAVANNA_LIE = {
   lions: LIONS,
   graniteAt,
   graniteTone,
+  foot: FOOT,
+  rockOut,
+  soil,
+  pool: { x: POOL.x, z: POOL.z },
   redrock: REDROCK,
   strip: STRIP,
   stripOut,

@@ -24,17 +24,20 @@ const standing = (x, z, heading = 0, speed = 0) => ({ x, z, heading, speed });
 test('whoever waits at the hide sees one kind after another come to the water, and none of them in it', () => {
   const visitors = begun(buildVisitors);
   const player = standing(hide.x, hide.z);
-  const drank = [];
+  const drank = new Set();
+  let [longest, deserted] = [0, 0];
   for (let t = 0; t < 300; t += STEP) {
     visitors.update(STEP, 0, player);
-    for (const party of visitors.parties)
-      if (party.state === 'drinks' && drank.at(-1) !== party.name) drank.push(party.name);
+    for (const party of visitors.parties) if (party.state === 'drinks') drank.add(party.name);
+    const there = visitors.parties.some(({ members }) => members.some(({ beast }) => holeOut(beast.x, beast.z) < 3));
+    deserted = there ? 0 : deserted + STEP;
+    longest = Math.max(longest, deserted);
     for (const { members, name } of visitors.parties)
       for (const { beast } of members)
         assert.ok(holeOut(beast.x, beast.z) > -0.6, `a ${name} walks into the water after ${t.toFixed(0)} s`);
   }
-  assert.ok(drank.length >= 4, `only ${drank} came in five minutes`);
-  assert.equal(new Set(drank.slice(0, 4)).size, 4);
+  assert.equal(drank.size, 4, `only ${[...drank]} came in five minutes`);
+  assert.ok(longest < 5, `nobody is at the water for ${longest.toFixed(0)} s`);
 });
 
 test('animals step out of the way of a car, and none is run into by one that drives at a walk', () => {

@@ -10,11 +10,11 @@ import { rockMaterial } from '../rocks.js';
 import { roofAlong } from '../roofs.js';
 import { SAVANNA, SAVANNA_LIE, SAVANNA_PLACES } from '../savanna.js';
 import { terrainHeight } from '../terrain.js';
-import { shadowCaster } from '../trees.js';
 import { drawModel } from './onemodel.js';
 import { createFlock } from './savanna-birds.js';
 import { kopjeBoulderGeometry, termiteMoundGeometry } from './savanna-rocks.js';
-import { ACACIAS, acaciaGeometry, weaverNestGeometry, weaverNests } from './savanna-trees.js';
+import { ACACIAS, acaciaGeometry, acaciaShade, weaverNestGeometry, weaverNests } from './savanna-trees.js';
+import { poolMesh } from './savanna-water.js';
 
 const LOOP = SAVANNA.ways.find(way => way.id === 'savanna-loop').path;
 const { city, hole } = SAVANNA_LIE;
@@ -264,7 +264,7 @@ export function buildWeavers(group, obstacles) {
 /** Where the rock pool lies, beside the hard trail as it comes down from the rocks, and which way the painted face looks: at the trail. */
 export const PAINTED = (() => {
   const trail = SAVANNA.ways.find(way => way.id === 'savanna-trail').path;
-  const [p, { x, z }] = [trail.at(500), trail.offset(500, 9.5)];
+  const [p, { x, z }] = [trail.at(500), SAVANNA_LIE.pool];
   return { x, z, heading: Math.atan2(p.x - x, p.z - z) };
 })();
 
@@ -373,7 +373,6 @@ const PAINTING = [
 ];
 
 const paint = flatMaterial('#ffffff', { vertexColors: true, flatShading: false });
-const pool = flatMaterial('#5f7f86', { emissive: '#23474c', emissiveIntensity: 0.25 });
 
 export function buildPainted(group, obstacles) {
   const { x, z, heading } = PAINTED;
@@ -456,11 +455,8 @@ export function buildPainted(group, obstacles) {
     boulder(k % 4, Math.cos(a) * 2.45, -0.3 + Math.sin(a) * 1.3, 0.34 + (k % 3) * 0.07, 0.62);
   }
   own.add(parts.mesh({ material: rockMaterial }));
-  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 26), pool);
-  water.rotation.x = -Math.PI / 2;
-  water.scale.set(2.4, 1.25, 1);
+  const water = poolMesh(2.45, 1.3);
   water.position.set(0, 0.16, -0.3);
-  water.receiveShadow = true;
   own.add(water);
   const c = Math.cos(heading);
   const s = Math.sin(heading);
