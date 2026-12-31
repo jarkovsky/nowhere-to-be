@@ -1,6 +1,6 @@
 // The packs of the places built after the start, as a page has them: this file is given the page's own packs,
 // made as the build makes them, and a fetch that hands them over, late or not at all, and the game's code then
-// loads as it does in a page.
+// loads as it does in a page. The vehicles' packs, which come the same way, are in vehiclepacks.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -15,12 +15,12 @@ import { modelApart, modelsApart, namesApart, packModels, unpackModels } from '.
 import { pack, unpack } from '../src/world/pack.js';
 
 /**
- * The most the models fetched before the game can be played may come to, in bytes: about what they were when
- * the places built after the start got packs of their own (5.44 MB, of which 0.33 MB then went into those). A
- * model that only such places ask for doesn't belong there (see laterModels in scripts/modelpack.mjs), so giving
- * one of them a model doesn't move this. Nobody raises it: what is built before the start is what counts.
+ * The most the models fetched before the game can be played may come to, in bytes: a little over what they are
+ * (2.45 MB) with the places built after the start in packs of their own, and the vehicles nobody sees or drives
+ * at the very start in theirs. A model that only such places ask for doesn't belong there (see laterModels in
+ * scripts/modelpack.mjs), so giving one of them a model doesn't move this: what is built before the start does.
  */
-const START = 5.5e6;
+const START = 2.5e6;
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const world = unpack(gunzipSync(await readFile(await compiledWorldFile(root))));
@@ -28,8 +28,11 @@ const census = world.landmarks;
 const start = await packedModels(root);
 const { later: packedIn, places: held } = await keptModels(root);
 const ids = await placePackIds(root);
+/** The packs of vehicles (see src/vehicles/census.js), and the rest, which are the places'. */
+const ofVehicles = new Set(Object.values(world.late));
+const placeIds = ids.filter(id => !ofVehicles.has(id));
 const files = { 'models.bin': start };
-for (const id of ids) files[`place-${id}.bin`] = await placePack(root, id);
+for (const id of ids) files[`pack-${id}.bin`] = await placePack(root, id);
 
 const fetched = [];
 /** Whether what is fetched arrives, or the network is gone. */
@@ -61,7 +64,7 @@ globalThis.fetch = async address => {
 };
 document.baseURI = 'http://localhost/';
 globalThis.__MODEL_PACK__ = 'models.bin';
-globalThis.__PLACE_PACKS__ = 'place-*.bin';
+globalThis.__PLACE_PACKS__ = 'pack-*.bin';
 // Whatever asks for a model that isn't here says so on the console.
 const wrong = [];
 console.error = (...what) => wrong.push(what.join(' '));
@@ -129,8 +132,13 @@ test('what is fetched before the game can be played holds no model of a place th
   const own = placeOwn({ waiting: world.waiting, named, outside });
   assert.deepEqual(
     Object.fromEntries(Object.entries(packedIn).map(([name, [id]]) => [name, id])),
-    own,
+    { ...own, ...world.late },
     'the packs are made by the rule',
+  );
+  assert.deepEqual(
+    Object.values(own).filter(id => ofVehicles.has(id)),
+    [],
+    'no place has the name of a pack of vehicles',
   );
   // A model made for a place that waits, and named in the file that builds it, goes in that place's pack.
   const [place] = Object.keys(census).filter(name => waitsForPlay(name, census[name]) && !ids.includes(name));
@@ -156,7 +164,7 @@ test('every pack holds the models that only its place asks for, each in one pack
   assert.deepEqual(laterPacks(), ids);
   const seen = new Set();
   for (const id of ids) {
-    const bytes = files[`place-${id}.bin`];
+    const bytes = files[`pack-${id}.bin`];
     const { stamp, models } = unpack(gunzipSync(bytes));
     const names = namesApart(models);
     t.diagnostic(`${id} is ${bytes.length} bytes, with ${names.join(', ')}`);
@@ -168,9 +176,14 @@ test('every pack holds the models that only its place asks for, each in one pack
       seen.add(name);
       assert.deepEqual(packsOf(name), [id]);
       assert.deepEqual(modelApart(models, k), whole[name], `${name} is read as it would be from one file`);
-      // Whoever asks for it waits, and waits for this pack: its own, or the one that several share.
+      // Whichever place asks for it waits, and waits for this pack: its own, or the one that several share.
       const askers = Object.keys(census).filter(place => census[place].models?.includes(name));
-      assert.ok(askers.length > 0 && askers.every(place => waitsForPlay(place, census[place])), `${name}: ${askers}`);
+      assert.ok(
+        askers.every(place => waitsForPlay(place, census[place])),
+        `${name}: ${askers}`,
+      );
+      if (ofVehicles.has(id)) return;
+      assert.ok(askers.length > 0, `nobody asks for ${name}`);
       assert.equal(id, askers.length > 1 ? SHARED : askers[0]);
     });
   }
@@ -180,14 +193,14 @@ test('every pack holds the models that only its place asks for, each in one pack
 test('a build ships each pack at an address that is still there when the game is published again', async () => {
   const plugin = placePacksPlugin();
   const served = await plugin.config({ root }, { command: 'serve' });
-  assert.equal(served.define.__PLACE_PACKS__, '"__place-*.bin"');
+  assert.equal(served.define.__PLACE_PACKS__, '"__pack-*.bin"');
   const built = await plugin.config({ root }, { command: 'build' });
   const addresses = JSON.parse(built.define.__PLACE_PACKS__);
   const emitted = [];
   plugin.generateBundle.call({ emitFile: file => emitted.push(file.fileName) });
   assert.deepEqual(Object.keys(addresses), ids);
   for (const id of ids) {
-    assert.match(addresses[id], /^assets\/place-[A-Za-z0-9-]+\.bin\?[0-9a-f]{12}$/);
+    assert.match(addresses[id], /^assets\/pack-[A-Za-z0-9-]+\.bin\?[0-9a-f]{12}$/);
     assert.ok(emitted.includes(addresses[id].split('?')[0]));
   }
   await assert.rejects(stampedPlacePack(root, 'nowhere'), /No place is called nowhere/);
@@ -195,25 +208,28 @@ test('a build ships each pack at an address that is still there when the game is
 
 test('a place is not built before its models are here: with no connection, with its pack late, and then all of them are', async t => {
   let time = 0;
-  const packs = createPlacePacks('place-*.bin', { now: () => time });
+  const packs = createPlacePacks('pack-*.bin', { now: () => time });
   const scene = new THREE.Scene();
   const later = createLater();
   const landmarks = buildLandmarks(scene, [], later, census, packs);
   // The world round the start is built from the first file alone.
   assert.deepEqual(fetched, ['models.bin']);
   assert.deepEqual(wrong, []);
-  // Those that wait for a pack: every place that asks for a model that comes in one, a shared one too.
+  // Those that wait for a pack: every place that asks for a model that comes in one, a shared one or a vehicle's too.
   const own = Object.keys(census)
     .filter(name => census[name].models?.some(asked => packedIn[asked]))
     .sort();
   for (const name of own) assert.ok(waitsForPlay(name, census[name]), `${name} is built before the start`);
-  assert.ok(own.length >= ids.length - 1);
+  assert.ok(own.length >= placeIds.length - 1);
+  /** The packs those places wait for, which are all that is sent for here. */
+  const needed = [...new Set(own.flatMap(name => census[name].models.flatMap(asked => packedIn[asked] ?? [])))];
+  assert.ok(placeIds.every(id => needed.includes(id)));
   const unready = () => later.unready(SPAWN.x, SPAWN.z).map(place => place.name);
   const wanted = () => [
-    ...new Set(later.unready(SPAWN.x, SPAWN.z).flatMap(place => place.needs.map(pack => `place-${pack.id}.bin`))),
+    ...new Set(later.unready(SPAWN.x, SPAWN.z).flatMap(place => place.needs.map(pack => `pack-${pack.id}.bin`))),
   ];
   assert.deepEqual(unready().sort(), own);
-  assert.equal(packs.missing(), ids.length);
+  assert.equal(packs.missing(), needed.length);
   const waiting = later.count();
   const want = () => packs.want(() => later.unready(SPAWN.x, SPAWN.z));
 
@@ -242,7 +258,7 @@ test('a place is not built before its models are here: with no connection, with 
     want();
     await settle();
   }
-  assert.equal(fetched.length, before + ids.length - 3, 'the others are tried once each');
+  assert.equal(fetched.length, before + needed.length - 3, 'the others are tried once each');
   assert.equal(flying.most, 3);
   wrong.length = 0;
 
@@ -255,7 +271,7 @@ test('a place is not built before its models are here: with no connection, with 
   const needs = [
     ...new Set(later.unready(census[first].x, census[first].z, { near: true }).flatMap(place => place.needs)),
   ];
-  assert.ok(needs.length > 0 && needs.length < ids.length, 'a jump there waits for the places round it only');
+  assert.ok(needs.length > 0 && needs.length < needed.length, 'a jump there waits for the places round it only');
   const [one] = Object.keys(held[needs[0].id]);
   const coming = packs.fetch(needs);
   for (let k = 0; k < 20; k++) want();
@@ -278,13 +294,13 @@ test('a place is not built before its models are here: with no connection, with 
   assert.equal(packs.missing(), 0);
   assert.deepEqual(unready(), []);
   for (const id of ids)
-    assert.equal(fetched.filter(name => name === `place-${id}.bin`).length <= 3, true, `${id} was sent for too often`);
+    assert.equal(fetched.filter(name => name === `pack-${id}.bin`).length <= 3, true, `${id} was sent for too often`);
   later.all(SPAWN.x, SPAWN.z);
   assert.equal(later.count(), 0);
   assert.ok(Object.values(landmarks.places).every(place => place.group));
-  for (const name in packedIn) assert.ok(model(name), name);
+  for (const name in packedIn) if (needed.includes(packedIn[name][0])) assert.ok(model(name), name);
   assert.deepEqual(wrong, []);
-  t.diagnostic(`${waiting} places waited, ${own.length} of them for their models`);
+  t.diagnostic(`${waiting} places waited, ${own.length} of them for their models, in ${needed.length} packs`);
 });
 
 test('a pack that can not be read is not asked for again, one from another publish is taken, and one that hangs is sent for again', async () => {
@@ -321,7 +337,7 @@ test('a pack that can not be read is not asked for again, one from another publi
 
   // Nothing comes of it: whoever can't go on without it has it sent for again, and so does the connection coming back.
   let asked = 0;
-  const hangs = made(`place-*.bin`, {
+  const hangs = made(`pack-*.bin`, {
     load: async () => (++asked < 3 ? new Promise(() => {}) : unpack(gunzipSync(source))),
   });
   let here = null;
@@ -340,13 +356,13 @@ test('a pack that can not be read is not asked for again, one from another publi
 
 test('a pack is read a model at a time, and handed over whole', async t => {
   const id = ids.reduce((most, other) =>
-    files[`place-${other}.bin`].length > files[`place-${most}.bin`].length ? other : most,
+    files[`pack-${other}.bin`].length > files[`pack-${most}.bin`].length ? other : most,
   );
   const names = Object.keys(held[id]);
-  const read = unpack(gunzipSync(files[`place-${id}.bin`]));
+  const read = unpack(gunzipSync(files[`pack-${id}.bin`]));
   let [rests, early] = [0, 0];
   const told = [];
-  const packs = createPlacePacks('place-*.bin', {
+  const packs = createPlacePacks('pack-*.bin', {
     packsFor: () => [`${id}-again`],
     load: async () => read,
     // As slow a device as there is: every model is a go of its own.
@@ -374,7 +390,7 @@ test('a pack is read a model at a time, and handed over whole', async t => {
   }
   const all = performance.now() - from;
   t.diagnostic(
-    `${id}, the largest pack (${files[`place-${id}.bin`].length} bytes, ${names.length} models), is read in ${all.toFixed(1)} ms, ${Math.max(...goes).toFixed(1)} ms at the most for one model`,
+    `${id}, the largest pack (${files[`pack-${id}.bin`].length} bytes, ${names.length} models), is read in ${all.toFixed(1)} ms, ${Math.max(...goes).toFixed(1)} ms at the most for one model`,
   );
 });
 

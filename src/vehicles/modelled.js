@@ -4,7 +4,7 @@
 // not be had, is built in code as before.
 import * as THREE from 'three';
 import { PartsBuilder, smoothColorMaterial } from '../world/build.js';
-import { model } from '../world/models.js';
+import { awaited, model } from '../world/models.js';
 import { sheenOfSky } from '../world/reflection.js';
 
 /**
@@ -114,6 +114,19 @@ export const fileOf = file => (asked ? model(file) : null);
 export function modelOf(id) {
   return asked && Object.hasOwn(MODELLED, id) ? model(MODELLED[id].file) : null;
 }
+
+/** The files the vehicle called `id` is built from: its own and its trailer's. None for one that is not modelled. */
+export function filesOf(id) {
+  const row = asked && Object.hasOwn(MODELLED, id) ? MODELLED[id] : null;
+  return row ? [row.file, row.trailer].filter(Boolean) : [];
+}
+
+/**
+ * Whether the vehicle called `id` can't be built yet: a model of its comes in a pack after the first file (see
+ * world/placepacks.js) and is not here. It is not built in code meanwhile: it can't be chosen, and nothing of it
+ * is drawn. Asked inside `ifHere`, the making stops there (see world/models.js).
+ */
+export const vehicleAwaited = id => filesOf(id).some(awaited);
 
 /**
  * Satin paint for a modelled body: lit softly round its curves, with a broad glint of the sun

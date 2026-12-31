@@ -2,11 +2,12 @@
 // are too round or too many to type in as boxes. `model(name)` hands one over at once, wherever
 // it is asked for: in a page the models have arrived in one file before anything is built (see
 // scripts/modelpack.mjs), but for those only a far land uses, which come in that land's pack before
-// any of it is built (see landpacks.js), and those only places built after the start use, which come
-// in packs of their own before those places are built (see placepacks.js); and in Node, for the tests
-// and the scripts, each is read from models/ the first time it is wanted. Where there is no such
-// model, or the file could not be fetched, it gives null, and whoever asked builds the thing in code
-// as before.
+// any of it is built (see landpacks.js), and those that come in packs after that file (see
+// placepacks.js): the ones only places built after the start use, which are here before those places
+// are built, and the vehicles nobody sees or drives at the very start, which whoever makes one asks
+// for with `ifHere` and does without until they are here. In Node, for the tests and the scripts, each
+// is read from models/ the first time it is wanted. Where there is no such model, or the file could
+// not be fetched, it gives null, and whoever asked builds the thing in code as before.
 //
 // A model is a tree of named nodes. A node with a shape has a geometry in its own frame, its
 // origin at the hinge it turns about; a node without one is a point (where a number plate goes,
@@ -185,11 +186,18 @@ class Model {
 
 const models = new Map();
 
-/** Takes the models that came in the pack called `id`, a far land's or a place's ({ name: kept }). */
+/** How many packs have been taken so far. */
+let taken = 0;
+
+/** Takes the models that came in the pack called `id`, a far land's or one that follows the first file ({ name: kept }). */
 export function takeModels(id, kept) {
   packs.set(id, kept);
   for (const name in kept) models.delete(name);
+  taken++;
 }
+
+/** A number that changes whenever more models have come: whoever does without one until it is here looks again then. */
+export const arrivals = () => taken;
 
 /** Lets go of them again. What was already made of them stays as it is. */
 export function letGoOfModels(id) {
@@ -201,9 +209,10 @@ export function letGoOfModels(id) {
 let heard = null;
 
 /**
- * Has `listener(name)` told of every model asked for from now on, whether there is one of that name or not, and
- * gives back who was told until now, to be put back after. It is how the game, as it is built, finds out which
- * place wants which models (see landmarkCensus in landmarks/index.js).
+ * Has `listener(name, spared)` told of every model asked for from now on, whether there is one of that name or not,
+ * and gives back who was told until now, to be put back after. `spared` is whether whoever asked can do without it
+ * for now (see ifHere). It is how the game, as it is built, finds out which place wants which models (see
+ * landmarkCensus in landmarks/index.js) and which vehicles need not be there at the start (see vehicles/census.js).
  */
 export function hearModels(listener) {
   const before = heard;
@@ -211,18 +220,63 @@ export function hearModels(listener) {
   return before;
 }
 
+/** What is thrown at whoever asked, with `ifHere`, for a model that is still to come: nothing else is ever caught as it. */
+const NOT_HERE = new Error('A model was asked for that is still to come');
+/** How many `ifHere` the asking is inside of. */
+let sparing = 0;
+
+/**
+ * Makes something of models that may still be on their way: gives back what `make()` does, or null where it asked
+ * for a model that comes in a pack after the first file (see placepacks.js) and is not here yet. Nothing is made
+ * then, and nobody builds the thing in code instead: it is not there until it is asked for again with its models
+ * here (see latecomers.js). So `make` asks for its models before it does anything that lasts. In Node every model
+ * is here.
+ */
+export function ifHere(make) {
+  sparing++;
+  try {
+    return make();
+  } catch (error) {
+    if (error !== NOT_HERE) throw error;
+    return null;
+  } finally {
+    sparing--;
+  }
+}
+
+/** The pack `name` is held in, if it has come. */
+function holderOf(name) {
+  for (const kept of packs.values()) if (Object.hasOwn(kept, name)) return kept;
+  return null;
+}
+
+/** Whether the model called `name` comes in a pack after the first file that is not here yet. Never, in Node. */
+export const stillToCome = name => Boolean(fetched?.later[name]) && !holderOf(name);
+
+/**
+ * The same, for whoever is about to make something of it: asked inside `ifHere`, a model that is still to come
+ * stops the making there, as asking for the model itself would.
+ */
+export function awaited(name) {
+  if (!stillToCome(name)) return false;
+  if (sparing) throw NOT_HERE;
+  return true;
+}
+
 /** A model that has arrived, as kept, or null. */
 function arrived(name) {
-  for (const kept of packs.values()) if (Object.hasOwn(kept, name)) return kept[name];
-  // Nobody is to ask for a land's own, or a waiting place's, before its pack is here: they would draw blocks in its place.
+  const kept = holderOf(name);
+  if (kept) return kept[name];
+  if (sparing && fetched?.later[name]) throw NOT_HERE;
+  // Nobody else is to ask for a land's own, or for one that follows the first file, before its pack is here: they would draw blocks in its place.
   const comesIn = fetched?.elsewhere?.[name] ?? fetched?.later[name];
   if (comesIn) console.error(`The model ${name} was asked for before the pack it comes in (${comesIn.join(', ')})`);
   return null;
 }
 
 /**
- * The packs of the places built after the start that the model called `name` comes in, by their ids (see
- * placepacks.js). None for one that was fetched before anything was built or comes with a far land, and none in Node.
+ * The packs after the first file that the model called `name` comes in, by their ids (see placepacks.js). None
+ * for one that was fetched before anything was built or comes with a far land, and none in Node.
  */
 export const packsOf = name => fetched?.later[name] ?? [];
 
@@ -249,7 +303,7 @@ export const laterPacks = () => [...new Set(Object.values(fetched?.later ?? {}).
  *   node.isPoint, node.isFar, node.triangles
  */
 export function model(name) {
-  heard?.(name);
+  heard?.(name, sparing > 0);
   if (!models.has(name)) {
     const kept = ADDRESS ? arrived(name) : readModel(name);
     // One that isn't here may still come, with a land.

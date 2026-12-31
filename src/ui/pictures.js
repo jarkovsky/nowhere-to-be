@@ -1,9 +1,11 @@
 // Pictures of the garage's vehicles for the car picker, drawn from the models themselves
 // so they always look like the cars. They are drawn with the game's own renderer, as a
 // second WebGL context can cost an iPad the game's, into buffers off the screen, one a
-// frame while the game is paused, and kept as images for the rest of the visit.
+// frame while the game is paused, and kept as images for the rest of the visit. A vehicle whose
+// model is still on its way (see vehicles/modelled.js) has no picture until it is here.
 import * as THREE from 'three';
 import { createCar } from '../vehicles/car.js';
+import { vehicleAwaited } from '../vehicles/modelled.js';
 import { RESPONDERS } from '../core/journal.js';
 import { SHADE } from '../world/shading.js';
 import '../world/tones.js';
@@ -35,6 +37,8 @@ export function createVehiclePictures(renderer, { onReady }) {
   return {
     /** The image URL of `vehicle`'s picture in `color`, or null until it's ready. */
     get: (vehicle, color) => ready.get(pictureName(vehicle, color)) ?? null,
+    /** Whether `vehicle` can't be drawn, or chosen, yet: its model is still on its way. */
+    coming: vehicle => vehicleAwaited(vehicle),
     /** Asks for the pictures of `vehicles` in `colors`, to be drawn in that order before any others still waiting. */
     prepare(vehicles, colors) {
       const before = waiting;
@@ -48,11 +52,16 @@ export function createVehiclePictures(renderer, { onReady }) {
       for (const [name, picture] of before) if (!waiting.has(name)) waiting.set(name, picture);
       justAsked = true;
     },
-    /** Draws the next picture waiting, and returns whether it did. */
+    /** Draws the next picture waiting whose vehicle is here, and returns whether it did. */
     drawNext() {
-      const [name, picture] = waiting.entries().next().value ?? [];
+      let [name, picture] = [];
+      for (const [next, wanted] of waiting) {
+        if (vehicleAwaited(wanted.vehicle)) continue;
+        [name, picture] = [next, wanted];
+        break;
+      }
       if (!name) {
-        // Nothing left to draw: let go of the car and the buffers until something is.
+        // Nothing to draw just now: let go of the car and the buffers until something is.
         studio?.dispose();
         studio = null;
         return false;

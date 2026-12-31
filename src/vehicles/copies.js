@@ -88,7 +88,9 @@ export function createCopies(scene) {
 
   function dress(copy, vehicle, color) {
     if (copy.vehicle === vehicle && copy.color === color) return;
-    copy.car.customize(color, [], vehicle);
+    // Whoever dresses one as a vehicle whose model may still be on its way does so with `ifHere` (see world/models.js).
+    if (copy.car.customize(color, [], vehicle) === false)
+      throw new Error(`No copy can be a ${vehicle} before its model is here`);
     copy.vehicle = vehicle;
     copy.color = color;
     const axles = copy.car.wheels.map(wheel => wheel.pivot.position.z);

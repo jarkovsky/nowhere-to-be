@@ -21,11 +21,12 @@ import { pack, unpack } from '../src/world/pack.js';
 
 /**
  * The most that may be fetched before the game can be played, in bytes: the world and the models, as they were
- * when the lands got their packs, and a tenth more, less the half megabyte the models' share came down by when
- * the places built after the start got theirs (see placepacks.test.js). A model that only a far land uses doesn't
- * belong there (see ownModels in scripts/modelpack.mjs).
+ * when the lands got their packs, and a tenth more, less the three megabytes the models' share came down by when
+ * the places built after the start got packs of their own (see placepacks.test.js), and the vehicles nobody sees
+ * or drives at the very start theirs (see vehiclepacks.test.js). A model that only a far land uses doesn't belong
+ * there (see ownModels in scripts/modelpack.mjs).
  */
-const START = 11.6e6;
+const START = 8.9e6;
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ids = await landIds(root);
@@ -34,7 +35,7 @@ const start = { world: await readFile(await compiledWorldFile(root)), models: aw
 const files = { 'models.bin': start.models };
 for (const id of ids) files[`land-${id}.bin`] = await landPack(root, id);
 // And the packs of the places built after the start, for where everything is built at once (see placepacks.test.js).
-for (const id of await placePackIds(root)) files[`place-${id}.bin`] = await placePack(root, id);
+for (const id of await placePackIds(root)) files[`pack-${id}.bin`] = await placePack(root, id);
 
 const fetched = [];
 /** Whether what is fetched arrives, or the network is gone. */
@@ -55,7 +56,7 @@ globalThis.fetch = async address => {
 document.baseURI = 'http://localhost/';
 globalThis.__MODEL_PACK__ = 'models.bin';
 globalThis.__LAND_PACKS__ = 'land-*.bin';
-globalThis.__PLACE_PACKS__ = 'place-*.bin';
+globalThis.__PLACE_PACKS__ = 'pack-*.bin';
 // Whatever asks for a model that isn't here says so on the console.
 const wrong = [];
 console.error = (...what) => wrong.push(what.join(' '));
@@ -172,7 +173,7 @@ test('the rest of the game is built and stood in with no pack of a land fetched,
   // Built all at once, as here, the places that wait in a page have their models fetched first.
   assert.equal(await placePacks.all(), true);
   const before = [...fetched];
-  assert.ok(before.every(name => name === 'models.bin' || name.startsWith('place-')));
+  assert.ok(before.every(name => name === 'models.bin' || name.startsWith('pack-')));
   const scene = new THREE.Scene();
   const { obstacles } = buildScenery(scene);
   buildLandmarks(scene, [...obstacles]);

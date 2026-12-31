@@ -19,7 +19,19 @@ import { DEFAULT_BODY } from '../core/driving.js';
 import { EASY, HARD, createLine, foresee, lookahead, stepLine } from '../core/roadline.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
-import { BRIDGE, FOOTHILLS, GRAVEL_HALF_WIDTH, OUTER_ROAD, RING_ROAD, ROAD, ROAD_HALF_WIDTH } from '../world/layout.js';
+import {
+  BRIDGE,
+  CAMP,
+  FOOTHILLS,
+  GRAVEL_HALF_WIDTH,
+  OUTER_ROAD,
+  RING_ROAD,
+  ROAD,
+  ROAD_HALF_WIDTH,
+  SPAWN,
+} from '../world/layout.js';
+import { onceHere } from '../world/latecomers.js';
+import { arrivals, ifHere } from '../world/models.js';
 import { createPath, headingOf } from '../world/path.js';
 import { drivingHeight, finHeight, isDriveable, onDeck, onFin, waterDepth } from '../world/terrain.js';
 import { PartsBuilder, letGoOfShades, movingSlices } from '../world/build.js';
@@ -723,6 +735,22 @@ export const FOOT = {
 };
 
 /**
+ * Whether the traffic of a road is met at once: some of the road is near enough to where the game starts, at the
+ * trailhead or at the camp, for a traveller on it to be drawn from there. The first kind of each of its travellers
+ * is made whatever happens, so its model is among those fetched before the game can be played; every other kind
+ * comes after (see census.js).
+ */
+export const metAtOnce = ({ road }) => [SPAWN, CAMP].some(({ x, z }) => road.isNear(x, z, DRAW_DISTANCE));
+
+/** The roads with traffic on them, by name, the one the game starts on first. */
+export const ROADS = { valley: VALLEY, ring: RING, outer: OUTER, foot: FOOT };
+
+/** Which turn it is of a traveller that is of none of its own kinds, as their models are still to come. */
+const STANDING_IN = -1;
+/** The kinds that stand in then: those met first on the valley road, which are here from the start. */
+const STAND_INS = VALLEY.travellers.map(([model]) => [model].flat()[0]);
+
+/**
  * How far before the roadworks a vehicle stops to wait its turn, far enough back for those coming
  * out of them to move back onto their own half, and how far before them a vehicle whose half the
  * crew have moves over to the other.
@@ -858,39 +886,6 @@ export function createTraffic(scene, network = VALLEY) {
     vehicle.backedFor = -1;
     return vehicle;
   };
-  const travellers = network.travellers.map(([model, at, direction, cruise]) => {
-    const kinds = [model].flat();
-    const first = finished(createVehicle(kinds[0]()));
-    return Object.assign(onRoad({ ...first }, LANE, cruise), {
-      // The kinds that take turns here, those of them built so far, whose turn it is, and whether
-      // the player has seen it since it came.
-      kinds,
-      built: [first],
-      turn: 0,
-      seen: false,
-      s: road.length * at,
-      direction,
-      cruise,
-      honkAt: null,
-      flash: 0,
-      // A traveller much slower than the rest, which they may go round.
-      crawls: cruise < 5,
-    });
-  });
-  // Visitors wait out of sight until they are called out.
-  const visitors = network.visitors.map(({ model, ...visitor }) =>
-    Object.assign(onRoad(finished(createVehicle(model())), LANE, 0), {
-      ...visitor,
-      emergency: Boolean(visitor.emergency),
-      honkAt: null,
-      flash: 0,
-      active: false,
-      s: 0,
-      direction: 1,
-      driven: 0,
-    }),
-  );
-  const everyone = [...travellers, ...visitors];
   const show = t => {
     scene.add(t.root);
     if (t.trailer) scene.add(t.trailer.root);
@@ -899,19 +894,105 @@ export function createTraffic(scene, network = VALLEY) {
     scene.remove(t.root);
     if (t.trailer) scene.remove(t.trailer.root);
   };
-  for (const t of travellers) show(t);
+  const travellers = [];
+  const visitors = [];
+  const everyone = [];
   /** Where each of the travellers is, to be read at any time. */
-  const places = travellers.map(t => t.root.position);
+  const places = [];
+  const made = kind => finished(createVehicle(kind()));
+  /**
+   * A kind drives once its model is here (see world/latecomers.js), and all but the first kinds of a road met at
+   * once come after the game has started. Until then the travellers are of the kinds that are here, as many as
+   * ever: the first of `kinds` that is, trying the one at `from` first, as [which it is, the vehicle], or null.
+   */
+  const firstHere = (kinds, from = 0) => {
+    for (let k = 0; k < kinds.length; k++) {
+      const turn = (from + k) % kinds.length;
+      const vehicle = ifHere(() => made(kinds[turn]));
+      if (vehicle) return [turn, vehicle];
+    }
+    return null;
+  };
+  const atOnce = metAtOnce(network);
+  network.travellers.forEach(([model, at, direction, cruise], index) => {
+    const kinds = [model].flat();
+    // Where none of its own kinds is here, one of those met at the start stands in for them.
+    const here = () => {
+      const own = firstHere(kinds);
+      if (own) return own;
+      const other = firstHere(STAND_INS, index % STAND_INS.length);
+      return other && [STANDING_IN, other[1]];
+    };
+    const join = ([turn, first]) => {
+      const built = [];
+      if (turn !== STANDING_IN) built[turn] = first;
+      const t = Object.assign(onRoad({ ...first }, LANE, cruise), {
+        // The kinds that take turns here, those of them built so far, whose turn it is, and whether
+        // the player has seen it since it came.
+        kinds,
+        built,
+        turn,
+        seen: false,
+        // One standing in looks for its own kinds whenever more models have come.
+        looked: -1,
+        s: road.length * at,
+        direction,
+        cruise,
+        honkAt: null,
+        flash: 0,
+        // A traveller much slower than the rest, which they may go round.
+        crawls: cruise < 5,
+      });
+      travellers.push(t);
+      everyone.push(t);
+      places.push(t.root.position);
+      show(t);
+    };
+    // On a road met at once the first kind is made outright, so its model is there from the start.
+    if (atOnce) join([0, made(kinds[0])]);
+    else onceHere(here, join);
+  });
+  // Visitors wait out of sight until they are called out.
+  for (const { model, ...visitor } of network.visitors) {
+    onceHere(
+      () => made(model),
+      vehicle => {
+        const v = Object.assign(onRoad(vehicle, LANE, 0), {
+          ...visitor,
+          emergency: Boolean(visitor.emergency),
+          honkAt: null,
+          flash: 0,
+          active: false,
+          s: 0,
+          direction: 1,
+          driven: 0,
+        });
+        visitors.push(v);
+        everyone.push(v);
+      },
+    );
+  }
+
+  /** Whether a traveller out of sight is to give way to another of its kinds: one the player has seen, or one standing in when more models have come. */
+  const turnDue = t => (t.turn === STANDING_IN ? t.looked !== arrivals() : t.seen && t.kinds.length > 1);
 
   /**
    * Out of sight, the next of the kinds that share a traveller's place takes over from it, driving
-   * on from where it is, unless anyone else on the road is near enough to be in its way.
+   * on from where it is, unless anyone else on the road is near enough to be in its way. A kind whose
+   * model is still to come is passed over, and one standing in gives way to the first that is here.
    */
   function takeTurn(t) {
     if (everyone.some(o => o !== t && (o.active ?? true) && apart(o.s, t.s) < 60)) return;
     t.seen = false;
-    t.turn = (t.turn + 1) % t.kinds.length;
-    const next = (t.built[t.turn] ??= finished(createVehicle(t.kinds[t.turn]())));
+    t.looked = arrivals();
+    let next = null;
+    for (let k = 1; k <= t.kinds.length && !next; k++) {
+      const turn = (t.turn + k) % t.kinds.length;
+      if (turn === t.turn) return;
+      next = t.built[turn] ??= ifHere(() => made(t.kinds[turn]));
+      if (next) t.turn = turn;
+    }
+    if (!next) return;
     next.root.position.copy(t.root.position);
     const { n, speed } = t.line;
     onRoad(Object.assign(t, next), n, speed);
@@ -1906,7 +1987,7 @@ export function createTraffic(scene, network = VALLEY) {
           t.join(away > JOINED);
           t.trailer?.join(away > JOINED);
           t.seen = true;
-        } else if (t.seen && t.kinds?.length > 1) takeTurn(t);
+        } else if (t.kinds && turnDue(t)) takeTurn(t);
       }
       readPlayer(driver, blockers, blue);
       moving.length = 0;

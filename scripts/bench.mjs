@@ -191,7 +191,8 @@ async function setOff({ name, most, vehicle }) {
   const bench = window.__bench;
   const { ROUTES, lineOf, createDriver } = window.__routes;
   const { state, moving } = g.debug;
-  g.choose({ vehicle });
+  // One whose model comes after the first file is waited for.
+  await g.choose({ vehicle });
   const line = lineOf(ROUTES[name](g.layout));
   // Put in a far land, the car is only there once the land's pack is (see world/landpacks.js).
   if (name !== 'first') await g.teleport(line[0].x, line[0].z, line[0].heading);

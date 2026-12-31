@@ -17,6 +17,10 @@ import { laterPacks, packsOf, takeModels } from './models.js';
  */
 const ADDRESSES = typeof __PLACE_PACKS__ === 'undefined' ? null : __PLACE_PACKS__;
 
+/** The id of the pack a garage vehicle's own models come in, and of the one for the traffic of a road (see vehicles/census.js). */
+export const carPack = id => `car-${id}`;
+export const roadPack = name => `road-${name}`;
+
 /** How many packs are on their way at a time: the one wanted soonest is not kept waiting by the rest. */
 const ABREAST = 3;
 /** A pack is read for this long at a go, in ms, and then whatever else is waiting has its turn. */
@@ -84,6 +88,14 @@ export function createPlacePacks(
       if (!addresses) return [];
       const ids = new Set(models.flatMap(name => packsFor(name)));
       const needed = [...ids].sort().map(packOf);
+      for (const pack of needed) if (!here(pack)) missing.add(pack);
+      return needed;
+    },
+    /** The same for the packs called `ids`, those of them that there are: for what is wanted whether a place asks for it or not. */
+    named(ids) {
+      if (!addresses) return [];
+      const all = new Set(every());
+      const needed = ids.filter(id => all.has(id)).map(packOf);
       for (const pack of needed) if (!here(pack)) missing.add(pack);
       return needed;
     },

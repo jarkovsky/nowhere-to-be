@@ -134,14 +134,25 @@ export function placeOwn({ waiting, named, outside }) {
 /** What the world as it was last worked out for the project at `root` holds (see world.mjs). */
 const compiledWorld = async root => unpack(gunzipSync(await readFile(await compiledWorldFile(root))));
 
-/** The same for the project at `root`, going by the world as it is worked out when the game is built. */
+/**
+ * Which models come after the first file of the project at `root`, by name: the id of the pack each comes in,
+ * going by the world as it is worked out when the game is built. They are those that wait with the places built
+ * after the start (see placeOwn) and the vehicles' that nobody sees or drives at the very start (`late`, see
+ * vehiclesThatWait in src/vehicles/census.js), each garage vehicle's in a pack of its own and a road's traffic in
+ * one. A place that asks for one of the vehicles' waits for that pack.
+ */
 export async function laterModels(root = ROOT) {
-  const [{ waiting = {} }, named, outside] = await Promise.all([
+  const [{ waiting = {}, late = {} }, named, outside] = await Promise.all([
     compiledWorld(root),
     whoNames(root),
     usedOutside(root),
   ]);
-  return placeOwn({ waiting, named, outside });
+  const own = placeOwn({ waiting, named, outside });
+  const taken = Object.values(late).find(
+    id => id === SHARED || Object.hasOwn(waiting, id) || Object.values(own).includes(id),
+  );
+  if (taken) throw new Error(`A place has the name of a pack of vehicles, ${taken}`);
+  return { ...own, ...late };
 }
 
 /** What was last read of each project's models, and the files it was read from, by their sizes and times. */
@@ -163,7 +174,12 @@ export async function keptModels(root = ROOT) {
   if (last?.stamp === stamp) return last.kept;
   const elsewhere = await ownModels(root);
   const packed = await laterModels(root);
-  const later = Object.fromEntries(Object.entries(packed).map(([name, id]) => [name, [id]]));
+  // One that is a far land's own comes with that land, whoever else was heard asking for it.
+  const later = Object.fromEntries(
+    Object.entries(packed)
+      .filter(([name]) => !elsewhere[name])
+      .map(([name, id]) => [name, [id]]),
+  );
   const kept = { start: {}, lands: {}, places: {}, elsewhere, later };
   for (const { name, file } of files) {
     const model = packModel(readGlb(await readFile(file), `models/${name}.glb`));

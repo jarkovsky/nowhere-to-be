@@ -204,13 +204,14 @@ test('every model is within the budget of its kind', () => {
   }
 });
 
-test('the file a page starts with, the far lands’ packs and those of the places built later hold the same shapes as the model files, to within what they keep, under 5.5 MB', async t => {
+test('the file a page starts with, the far lands’ packs and those that come after it hold the same shapes as the model files, to within what they keep, under 2.5 MB', async t => {
   const packed = await packedModels();
   t.diagnostic(`the models' file is ${packed.length} bytes gzipped, ${gunzipSync(packed).length} unpacked`);
-  // Only what is built before the game can be played, or drives or walks everywhere, counts towards this (see placepacks.test.js).
-  assert.ok(packed.length < 5.5e6, `${packed.length} bytes`);
+  // Only what is built before the game can be played, or is seen or driven at the very start, counts towards this
+  // (see placepacks.test.js and vehiclepacks.test.js).
+  assert.ok(packed.length < 2.5e6, `${packed.length} bytes`);
   const kept = unpackModels(gunzipSync(packed));
-  // Those only a far land uses are in its pack instead (see landpacks.test.js), and those only places built after the start use in theirs.
+  // Those only a far land uses are in its pack instead (see landpacks.test.js), and those only places built after the start use in theirs, as the vehicles that come later are.
   const { lands, elsewhere, places, later } = await keptModels();
   for (const id in lands) {
     for (const name in lands[id]) assert.ok(!(name in kept) && elsewhere[name].includes(id), name);

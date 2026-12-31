@@ -21,6 +21,7 @@ import {
   modelledWheel,
   satinMaterial,
   satinPaint,
+  vehicleAwaited,
 } from './modelled.js';
 import { planOf } from './plan.js';
 import { LAYER } from './shell.js';
@@ -4036,9 +4037,11 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     headlight,
     /**
      * `chosen` lists the roof items to show, and `bikes` for the bikes on their rack; they all fit at
-     * once. With the tent, the roof ones ride on it.
+     * once. With the tent, the roof ones ride on it. A vehicle whose model is still to come is not put
+     * on: the car stays as it is, and this gives false (see vehicleAwaited in modelled.js).
      */
     customize(color, chosen = [], vehicle = 'offroader') {
+      if (vehicleAwaited(vehicle)) return false;
       const name = VEHICLE_BUILDERS[vehicle] || modelOf(vehicle) ? vehicle : 'offroader';
       // Whatever it was is whole again by the time it is next chosen.
       car.setFar(false);
@@ -4098,6 +4101,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       latch = 0;
       parkedFor = 0;
       poseLamps();
+      return true;
     },
     /**
      * Whether something is on the tow ball or the back of the car, or about to be (a trailer, a rope):

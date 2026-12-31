@@ -9,7 +9,7 @@ import { createViews } from './core/views.js';
 import { createObstacleIndex, penetration } from './core/collision.js';
 import { stepDirt } from './core/dirt.js';
 import { CRUISE_SPEEDS, rearSteerAngle, steerAngle } from './core/driving.js';
-import { RESPONDERS, VEHICLES, createJournal } from './core/journal.js';
+import { DEFAULTS, RESPONDERS, VEHICLES, createJournal } from './core/journal.js';
 import { createRenewal } from './core/renew.js';
 import { baseOf, createParkUp, guided as guidedParked, stepParkUp } from './core/parkup.js';
 import { carriedHeight, unsettle } from './core/chassis.js';
@@ -46,7 +46,8 @@ import { createScreen } from './ui/screen.js';
 import { backInUse, rackHolds } from './vehicles/bikes.js';
 import { createCar } from './vehicles/car.js';
 import { createFriends } from './vehicles/friends.js';
-import { FOOT, OUTER, RING, createTraffic } from './vehicles/traffic.js';
+import { filesOf, vehicleAwaited } from './vehicles/modelled.js';
+import { FOOT, OUTER, RING, ROADS, createTraffic } from './vehicles/traffic.js';
 import { createTrain } from './vehicles/train.js';
 import { createSoundscape } from './world/soundscape.js';
 import { AIR_AMBULANCE, VALLEY_RESCUE, createHelicopter } from './vehicles/helicopter.js';
@@ -99,7 +100,8 @@ import { createFarLands } from './world/farbuild.js';
 import { farFrom, pastBorder } from './world/farlands.js';
 import { compiled } from './world/compiled.js';
 import { createLater } from './world/later.js';
-import { placePacks } from './world/placepacks.js';
+import { latecomers, stepLatecomers } from './world/latecomers.js';
+import { carPack, placePacks, roadPack } from './world/placepacks.js';
 import { createArrivals } from './world/arrivals.js';
 import { createSender } from './world/sending.js';
 import { createStops } from './world/stops.js';
@@ -168,6 +170,9 @@ function createLights(scene) {
  * Builds the game. `stage(name)` is called, and waited for, as each stage of the building is done,
  * so the page can show how far it has got and the browser can have a turn between stages.
  */
+/** How long what a far land is made from, or the vehicle a page goes on in, is waited for, in ms, before the game goes on without it. */
+const PATIENCE = 15000;
+
 export async function createGame(canvas, { stage = async () => {}, audio = null } = {}) {
   const renderer = createRenderer(canvas);
   const scene = new THREE.Scene();
@@ -188,6 +193,19 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // Loaded again for a newer game, the page goes on in the vehicle that was driven (see comeBack).
   const renewal = createRenewal({ storage: readStorage('sessionStorage') });
   if (VEHICLES.includes(renewal.back?.vehicle)) journal.save({ vehicle: renewal.back.vehicle });
+  // The vehicles nobody sees or drives at the very start come in packs after the first file (see
+  // world/placepacks.js): the garage's as the picker shows them, then the traffic's road by road. They are sent
+  // for at once, a few at a time, while the world is built, so on most connections they are here before it is.
+  const vehiclePacks = { needs: placePacks.named([...VEHICLES.map(carPack), ...Object.keys(ROADS).map(roadPack)]) };
+  /** Has the next packs sent for: the vehicles', after those of the places the car is too near to be without, and before the rest. */
+  let wantPacks = () => placePacks.want(() => [vehiclePacks]);
+  placePacks.whenHere(() => wantPacks());
+  wantPacks();
+  // The one vehicle the page goes on in is waited for, and nothing else is: its pack is sent for beside the
+  // rest. If it can't be had, the game starts in the vehicle a first visit does.
+  const mine = placePacks.fetch(placePacks.needs(filesOf(journal.get().vehicle)));
+  const inTime = coming => Promise.race([coming, new Promise(resolve => setTimeout(resolve, PATIENCE, false))]);
+  if (mine && !(await inTime(mine))) journal.save({ vehicle: DEFAULTS.vehicle });
   /** Whether a newer game is to be had for the difference called `other` (see core/renew.js): asked until it can be told. */
   async function newer(other) {
     for (;;) {
@@ -281,6 +299,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The car as it drives: where it is and how it is going, and its body on its springs.
   const ride = createRide(journal.get().camp ? CAMP : SPAWN);
   const { state, chassis } = ride;
+  // From here on the packs are sent for by where the car is: first those of the places it is too near to be without.
+  wantPacks = () =>
+    placePacks.want(() => [
+      ...later.unready(state.x, state.z, { near: true }),
+      vehiclePacks,
+      ...later.unready(state.x, state.z),
+    ]);
 
   let mode = 'title'; // 'title' | 'driving' | 'paused' | 'camping'
   // Set once everything is built; until then neither the button nor a key starts the game.
@@ -288,6 +313,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   let pausedFrom = 'driving';
 
   const pictures = createVehiclePictures(renderer, { onReady: () => ui.showPictures() });
+  // A vehicle that has come can be chosen, and its picture drawn.
+  placePacks.whenHere(() => ui.showPictures());
   // The map's picture is only painted once the map or the minimap is first wanted.
   const mapPicture = createMapPicture();
   // A tap on a place on the map takes the car there.
@@ -604,7 +631,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       every,
     });
     // And sends for the models of the places that can't be built without them, those of the one wanted soonest first (see world/placepacks.js).
-    placePacks.want(() => later.unready(state.x, state.z));
+    wantPacks();
     // And with what the shadows are cast by, which can wait: until then it only takes longer to draw them.
     const left = every - 3 - (performance.now() - began);
     if (left > 0 || ++held % 4 === 0) shadows.goOn(Math.min(left / 3, 3));
@@ -666,8 +693,6 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   /** Set while the car is about to be taken somewhere (see takeTo), and whether the page was hidden meanwhile. */
   let bound = false;
   let hiddenMeanwhile = false;
-  /** How long what a far land is made from is waited for, in ms, before the car is left where it is. */
-  const PATIENCE = 15000;
   /** Runs `then()` two frames on, once what was just asked for is on the screen. */
   const twoFramesOn = then => requestAnimationFrame(() => requestAnimationFrame(then));
 
@@ -886,6 +911,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   let driven = null;
   let sirenOn = false;
   function applyChoices() {
+    // A vehicle whose model is still on its way can't be chosen (see vehicles/modelled.js): the car stays the one it is.
+    if (vehicleAwaited(journal.get().vehicle)) journal.save({ vehicle: driven ?? DEFAULTS.vehicle });
     const { color, decorations, vehicle } = journal.get();
     // Another vehicle can't keep a trailer that was hitched to the last one: it stays where it hangs.
     if (towing && vehicle !== towedBy) letGo();
@@ -1498,6 +1525,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   function frame(now) {
     requestAnimationFrame(frame);
+    // Whatever was waiting for its model is made once that is here, one thing a frame (see world/latecomers.js).
+    stepLatecomers();
     const frameMs = now - lastFrame;
     // 60 fps is plenty; idle scenes run at 30. High refresh screens skip frames.
     // Short of time while driving, as many as come evenly (see core/frames.js).
@@ -2118,9 +2147,17 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       strand: (index, kind) => stranded.force(index, kind),
       /** Changes the vehicle or its colour (`{ vehicle }`, `{ color }`), as the garage does. */
       choose(patch) {
-        journal.save(patch);
-        applyChoices();
+        const apply = () => {
+          journal.save(patch);
+          applyChoices();
+        };
+        // One whose model is still on its way is waited for, where the garage has its tile wait: a promise, then.
+        const coming = patch.vehicle && placePacks.fetch(placePacks.needs(filesOf(patch.vehicle)));
+        return coming ? coming.then(apply) : apply();
       },
+      /** The garage's vehicles whose models are still on their way, and how many things wait to be made of models that are. */
+      vehiclesComing: () => VEHICLES.filter(vehicleAwaited),
+      latecomers,
       /** Puts the vehicle `id` of TOW_JOBS (world/towspots.js) back at its spot, or at `at`, for the tow truck to take. */
       towJob: (id, at) => towJobs.force(id, at),
       /** Puts the car on fire duty whatever it is (`on`), as the fire engine is, or takes it off. */

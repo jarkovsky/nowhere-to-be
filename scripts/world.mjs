@@ -1,7 +1,8 @@
 // Works out the parts of the world that are plain data ahead of time (see src/world/compile.js)
 // and hands them to the page as one gzipped file, so a visit loads them rather than working them
 // out again, with where each landmark lies and which models it asks for (see landmarkCensus in
-// src/world/landmarks/index.js), and which models only landmarks built after the start ask for (see placepacks.mjs).
+// src/world/landmarks/index.js), which models only landmarks built after the start ask for, and which of the
+// vehicles' nobody needs at the start (see src/vehicles/census.js): those come in packs after it (see placepacks.mjs).
 // As a Vite plugin: while developing, the file is made when the page asks for it and made again
 // once anything it is worked out from has changed; in a build it goes out with the rest, named
 // after what is in it, so a browser can keep it for good. The file is worked out in a
@@ -47,20 +48,26 @@ async function write(root, file) {
   const from = path => import(pathToFileURL(join(root, path)).href);
   // The landmarks' signs are painted on canvases, which Node doesn't have: it is given stand-ins.
   await from('tests/dom.js');
-  // Every model asked for from here on is heard: as the code is loaded, as the ground is worked out, and by each landmark as it is built.
+  // Every model asked for outright from here on is heard: as the code is loaded, as the ground is worked out, by
+  // each landmark as it is built and by whatever the game makes of vehicles as it starts. One asked for by
+  // somebody who can do without it for now is not among them.
   const { hearModels } = await from('src/world/models.js');
   const asked = new Set();
-  hearModels(name => asked.add(name));
-  const [{ compileFarLands, compileWorld }, { pack }, { landmarkCensus, modelsThatWait }] = await Promise.all([
+  hearModels((name, spared) => spared || asked.add(name));
+  const [{ compileFarLands, compileWorld }, { pack }, { landmarkCensus, modelsThatWait }, census] = await Promise.all([
     from('src/world/compile.js'),
     from('src/world/pack.js'),
     from('src/world/landmarks/index.js'),
+    from('src/vehicles/census.js'),
   ]);
   await mkdir(dirname(file), { recursive: true });
   // And where each landmark lies, so the page can leave those far from the start until it has started.
   const world = compileWorld();
   world.landmarks = landmarkCensus(asked);
-  // And the models that only such landmarks were heard asking for, which need not be fetched before the start.
+  // And which models each garage vehicle and each road's traffic ask for, and which of them come after the start.
+  world.vehicles = census.vehicleCensus();
+  world.late = census.vehiclesThatWait(world.vehicles, world.landmarks, asked);
+  // And the models that only landmarks built after the start were heard asking for, which need not be fetched before it either.
   world.waiting = modelsThatWait(world.landmarks, asked);
   const made = new Set([file]);
   for (const [id, ground] of Object.entries(compileFarLands())) {

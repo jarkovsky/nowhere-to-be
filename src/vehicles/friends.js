@@ -38,6 +38,7 @@ import {
   stepFollower,
 } from '../core/follow.js';
 import { vertexColorMaterial } from '../world/build.js';
+import { lookAgain, onceHere } from '../world/latecomers.js';
 import { DEPOT } from '../world/layout.js';
 import { drivingHeight, isDriveable } from '../world/terrain.js';
 import { shadowOnly } from '../world/shadows.js';
@@ -177,20 +178,34 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
     playerVehicle === APRON ? others[DEPOT.bays.length] : { vehicle: APRON },
   ].map(entry => ({ ...entry }));
   const colors = paintAll(waiting);
-  const friends = waiting.map(({ vehicle }, bay) => {
-    const color = colors[bay];
+  /** The friends that are at the depot or out with the player. */
+  const friends = [];
+  /**
+   * Those whose vehicles are still to come (see world/latecomers.js), each with the bay that is kept for it: one
+   * is not at the depot until its model is here. What the player swaps with it meanwhile it is when it comes.
+   */
+  const pending = waiting.map(({ vehicle }, bay) => ({
+    vehicle,
+    color: colors[bay],
+    bay,
+    apron: bay === DEPOT.bays.length,
+  }));
+  /** A friend as it waits in its bay, of the vehicle and in the paint the bay was kept for. */
+  const friendOf = ({ vehicle, color, bay, apron }) => {
     const statue = new THREE.Mesh(statueOf(vehicle, color), vertexColorMaterial);
     dressStatue(statue, vehicle, color, false);
     statue.receiveShadow = true;
     const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
     const ripple = new THREE.Mesh(rippleGeometry, rippleMaterial);
+    // Nobody is shown the way to it before it has been looked at once.
+    arrow.visible = ripple.visible = false;
     scene.add(statue, arrow, ripple);
     return {
       vehicle,
       color,
       size: sizeOf(vehicle),
       bay,
-      apron: bay === DEPOT.bays.length,
+      apron,
       mode: 'home', // 'home' | 'following' | 'staying'
       x: 0,
       z: 0,
@@ -230,7 +245,7 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
       circles: Array.from({ length: 10 }, () => ({ x: 0, z: 0, radius: 1.2 })),
       used: 0,
     };
-  });
+  };
   /** The friends coming along, in the order they follow. */
   const party = [];
   const colliders = [];
@@ -277,9 +292,18 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
     statue.rotation.set(0, friend.heading, 0);
     statue.updateMatrix();
   }
-  for (const friend of friends) {
-    friend.statue.matrixAutoUpdate = false;
-    placeStatue(friend);
+  for (const entry of [...pending]) {
+    onceHere(
+      // Its shape and its size, which are then kept: of whatever it is by now.
+      () => [statueOf(entry.vehicle, entry.color), sizeOf(entry.vehicle)],
+      () => {
+        pending.splice(pending.indexOf(entry), 1);
+        const friend = friendOf(entry);
+        friend.statue.matrixAutoUpdate = false;
+        placeStatue(friend);
+        friends.push(friend);
+      },
+    );
   }
 
   /** Swaps a friend from its merged mesh to a full copy, standing where it stood. */
@@ -1027,10 +1051,11 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
 
   /** Puts the friends at home in their bays in order. */
   function arrange() {
-    const sorted = friends.filter(friend => !friend.apron).sort((a, b) => rank(a) - rank(b));
+    // One still to come keeps its place among them.
+    const sorted = [...friends, ...pending].filter(friend => !friend.apron).sort((a, b) => rank(a) - rank(b));
     sorted.forEach((friend, bay) => {
       friend.bay = bay;
-      if (friend.mode === 'home') placeStatue(friend);
+      if (friend.statue && friend.mode === 'home') placeStatue(friend);
     });
   }
 
@@ -1039,6 +1064,8 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
     if (friend.vehicle === vehicle && friend.color === color) return;
     friend.vehicle = vehicle;
     friend.color = color;
+    // One still to come is made as what it now is, which may be here already.
+    if (!friend.statue) return lookAgain();
     friend.size = sizeOf(vehicle);
     dressStatue(friend.statue, vehicle, color, false);
     if (friend.copy) {
@@ -1151,22 +1178,23 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
       player.size = sizeOf(vehicle);
       playerTow = 0;
       const chosen = LINEUP.find(entry => fits(entry, vehicle, color));
-      const next = friends.map(friend =>
+      // Those still to come swap as the rest do.
+      const all = [...friends, ...pending];
+      const next = all.map(friend =>
         chosen && fits(chosen, friend.vehicle, friend.color)
           ? { ...previous }
           : { vehicle: friend.vehicle, color: friend.color },
       );
       // The flatbed, put down by the player, goes back to the apron whichever friend was taken
       // in its place: it would not fit a bay.
-      const apron = friends.findIndex(friend => friend.apron);
+      const apron = all.findIndex(friend => friend.apron);
       if (previous.vehicle === APRON && vehicle !== APRON) {
         const swapped = next.findIndex(entry => entry.vehicle === APRON);
-        if (swapped >= 0 && swapped !== apron)
-          next[swapped] = { vehicle: friends[apron].vehicle, color: friends[apron].color };
+        if (swapped >= 0 && swapped !== apron) next[swapped] = { vehicle: all[apron].vehicle, color: all[apron].color };
         next[apron] = { ...previous };
       }
       const colors = paintAll(next);
-      friends.forEach((friend, i) => become(friend, next[i].vehicle, colors[i]));
+      all.forEach((friend, i) => become(friend, next[i].vehicle, colors[i]));
       arrange();
     },
     /** The friends coming along, with their wheels, for the long grass and the crops they drive through. */

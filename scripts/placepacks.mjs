@@ -12,7 +12,7 @@ import { modelsApart } from '../src/world/modelpack.js';
 import { pack } from '../src/world/pack.js';
 
 /** Where the page asks for them while developing, with the pack's id for the *. */
-const DEV_ADDRESS = '__place-*.bin';
+const DEV_ADDRESS = '__pack-*.bin';
 
 /** The ids of the packs of the project at `root`, in order. */
 export const placePackIds = async root => Object.keys((await keptModels(root)).places).sort();
@@ -48,7 +48,7 @@ export function placePacks() {
         // Asked for by a name that stays, as the far lands' packs are (see landpacks.mjs): a page that was
         // loaded before the game was published again still gets a pack, as it is now, where one named after
         // what was in it would be gone.
-        const fileName = `assets/place-${id}.bin`;
+        const fileName = `assets/pack-${id}.bin`;
         built.push({ source, fileName });
         addresses[id] = `${fileName}?${stamp}`;
       }
@@ -56,7 +56,7 @@ export function placePacks() {
     },
     configureServer(server) {
       server.middlewares.use(async (request, response, next) => {
-        const id = /^\/__place-([A-Za-z0-9-]+)\.bin(\?|$)/.exec(request.url)?.[1];
+        const id = /^\/__pack-([A-Za-z0-9-]+)\.bin(\?|$)/.exec(request.url)?.[1];
         if (!id) return next();
         try {
           const source = await placePack(root, id);
