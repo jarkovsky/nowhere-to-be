@@ -3715,7 +3715,7 @@
     },
     "stavechurch": {
       "kind": "landmark",
-      "source": "253c7462911abb5e",
+      "source": "8184c64b0ba01b99",
       "file": "8166207397459c0a",
       "blender": "5.2.1",
       "bytes": 356064,
@@ -4228,6 +4228,21 @@
         { "name": "pane.port.2", "parent": null, "triangles": 28 },
         { "name": "pane.port.3", "parent": null, "triangles": 28 },
         { "name": "trim", "parent": null, "triangles": 2030 }
+      ]
+    },
+    "turfhouse": {
+      "kind": "prop",
+      "source": "633d085845efcb00",
+      "file": "d9a6161649bfe952",
+      "blender": "5.2.1",
+      "bytes": 147332,
+      "triangles": 2244,
+      "far": 64,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 48 },
+        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "house", "parent": null, "triangles": 1504 },
+        { "name": "walls", "parent": null, "triangles": 740 }
       ]
     },
     "van": {

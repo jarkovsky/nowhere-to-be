@@ -1,5 +1,6 @@
 """What the fjord village and the Lofoten shore are made with, on top of the House of kit/house: roofs of
-shingles that run round a building and turn its corners, walls of upright boards and of shingles, crosses.
+shingles that run round a building and turn its corners, walls of upright boards, of lapped ones and of shingles,
+windows set on a boarded wall, crosses.
 
 An outline is a list of (x, z) corners in the building's frame (see kit/house), walked either way round.
 """
@@ -7,7 +8,7 @@ import math
 
 from mathutils import Vector
 
-from ..house import chance, toned
+from ..house import chance, rect, toned
 
 
 def turning(outline):
@@ -131,3 +132,49 @@ def cross(house, foot, high, arm, colour, across=(1, 0, 0), thick=0.07, wide=0.1
     at = Vector((x, y + high * 0.68, z))
     house.beam(tuple(at - side * arm), tuple(at + side * arm), thick, wide, colour, soft=False)
     return house
+
+
+def lapped(house, place, u0, u1, heights, tones, proud=0.055, lip=0.02, back=0.02, salt=0):
+    """Boards laid along a wall from `u0` to `u1`, each lapping over the one below it and standing out at its foot, as one
+    solid. `heights` are where they meet, from the bottom up; each is in one of `tones`, and darker underneath."""
+    faces = []
+    profile = [(heights[0], -back)]
+    for k, (v0, v1) in enumerate(zip(heights, heights[1:])):
+        tone = tones[int(chance(k, salt) * len(tones))]
+        faces.append(([place(u0, v0, proud), place(u1, v0, proud), place(u1, v1, lip), place(u0, v1, lip)], tone))
+        low = lip if k else -back
+        faces.append(([place(u0, v0, low), place(u1, v0, low), place(u1, v0, proud), place(u0, v0, proud)], toned(tone, 0.72)))
+        profile += [(v0, proud), (v1, lip)]
+    top = heights[-1]
+    profile.append((top, -back))
+    faces.append(([place(u0, top, lip), place(u1, top, lip), place(u1, top, -back), place(u0, top, -back)], tones[0]))
+    faces.append(([place(u0, heights[0], -back), place(u1, heights[0], -back), place(u1, top, -back), place(u0, top, -back)], tones[0]))
+    for u in (u0, u1):
+        faces.append(([place(u, v, d) for v, d in profile], tones[0]))
+    return house.solid(faces)
+
+
+def board(house, place, low, high, tone, proud=0.055, lip=0.02, back=0.02):
+    """One lapped board whose ends need not be square, as up a gable: `low` and `high` are (from, to, height) along its
+    foot and its top."""
+    (a0, b0, v0), (a1, b1, v1) = low, high
+    rings = [[place(a0, v0, d), place(b0, v0, d), place(b1, v1, e), place(a1, v1, e)] for d, e in ((-back, -back), (proud, lip))]
+    return house.loft(rings, [toned(tone, 0.72), tone, tone, tone], ends=tone)
+
+
+def sash(house, place, u, v, width, height, glass, frame, bars=(1, 2), casing=0.09, out=0.1, deep=0.02, lead=0.04):
+    """A window set on a boarded wall: glass `width` by `height` with its middle at (u, v), `deep` out of the wall, in a
+    casing of boards `casing` wide that stand `out` of it, under glazing bars (upright, level). A door is one without bars."""
+    w, h = width / 2, height / 2
+    inner = rect(u - w, v - h, u + w, v + h)
+    outer = rect(u - w - casing, v - h - casing, u + w + casing, v + h + casing)
+    faces = [([place(*at, deep) for at in inner], glass), ([place(*at, 0) for at in outer], frame)]
+    for i in range(4):
+        j = (i + 1) % 4
+        faces.append(([place(*outer[i], out), place(*outer[j], out), place(*inner[j], out), place(*inner[i], out)], frame))
+        faces.append(([place(*outer[i], 0), place(*outer[j], 0), place(*outer[j], out), place(*outer[i], out)], frame))
+        faces.append(([place(*inner[i], deep), place(*inner[j], deep), place(*inner[j], out), place(*inner[i], out)], toned(frame, 0.86)))
+    house.solid(faces)
+    house.bars(place, u - w, v - h, u + w, v + h, bars, deep, frame, wide=lead, thick=0.03)
+    return house
+
