@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 import { closedLands, landPacks } from './scripts/landpacks.mjs';
 import { paintedMap } from './scripts/map.mjs';
 import { modelPack } from './scripts/modelpack.mjs';
+import { placePacks } from './scripts/placepacks.mjs';
 import { compiledWorld } from './scripts/world.mjs';
 
 /**
@@ -42,7 +43,7 @@ function viewerNotes() {
 }
 
 export default defineConfig({
-  plugins: [viewerNotes(), compiledWorld(), modelPack(), landPacks(), closedLands(), paintedMap()],
+  plugins: [viewerNotes(), compiledWorld(), modelPack(), landPacks(), closedLands(), placePacks(), paintedMap()],
   // Relative asset paths, so the build works from any folder (e.g. GitHub Pages).
   base: './',
   server: { host: true },

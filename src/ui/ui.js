@@ -164,11 +164,16 @@ export function createUI({ journal, pictures, on }) {
    * A row of picture buttons. `art(value)` draws each one, `isPressed(value)` marks the
    * chosen ones and `choose(value)` returns the change to save.
    */
-  function choiceButtons(container, values, { label, art, isPressed, choose, style = () => '', isOff = () => false }) {
+  function choiceButtons(
+    container,
+    values,
+    { label, art, isPressed, choose, style = () => '', isOff = () => false, isComing = () => false },
+  ) {
+    // One that is still on its way can't be pressed at all; one the chosen vehicle can't have can, and says no.
     container.innerHTML = values
       .map(
         value =>
-          `<button data-value="${value}" aria-label="${label(value)}" aria-pressed="${isPressed(value)}"${isOff(value) ? ' aria-disabled="true"' : ''} style="${style(value)}">${art(value)}</button>`,
+          `<button data-value="${value}" aria-label="${label(value)}" aria-pressed="${isPressed(value)}"${isOff(value) ? ' aria-disabled="true"' : ''}${isComing(value) ? ' disabled' : ''} style="${style(value)}">${art(value)}</button>`,
       )
       .join('');
     for (const button of container.querySelectorAll('button')) {
@@ -189,8 +194,12 @@ export function createUI({ journal, pictures, on }) {
     }
   }
 
-  /** A vehicle's picture for its tile, or a soft shape in its place while it's being drawn. */
+  /**
+   * A vehicle's picture for its tile, or a soft shape in its place while it's being drawn. One whose model is
+   * still on its way has the ring the play button has while the world is built, until it is here.
+   */
   function vehiclePicture(vehicle, color) {
+    if (pictures.coming(vehicle)) return '<span class="coming"></span>';
     const url = pictures.get(vehicle, color);
     if (!url) return '<span class="waiting"></span>';
     // The rainbow pictures change colour as the car does, but not the first responders', which keep theirs.
@@ -210,9 +219,10 @@ export function createUI({ journal, pictures, on }) {
     const choices = journal.get();
     preparePictures();
     choiceButtons($('vehicle-options'), VEHICLES, {
-      label: v => LABELS.vehicles[v],
+      label: v => (pictures.coming(v) ? `${LABELS.vehicles[v]}, on its way` : LABELS.vehicles[v]),
       art: v => vehiclePicture(v, choices.color),
       isPressed: v => v === choices.vehicle,
+      isComing: v => pictures.coming(v),
       choose: v => ({ vehicle: v }),
     });
     choiceButtons($('color-options'), offeredColors(choices), {
@@ -292,9 +302,20 @@ export function createUI({ journal, pictures, on }) {
       if (!menu.open) menu.showModal();
       showPage(name);
     },
-    /** Puts the vehicles' pictures in the garage as they are drawn, in place of the shapes waiting for them. */
+    /**
+     * Puts the vehicles' pictures in the garage as they are drawn, in place of the shapes waiting for them, and
+     * has a vehicle that has come since be one that can be chosen.
+     */
     showPictures() {
       const { color } = journal.get();
+      for (const coming of $('vehicle-options').querySelectorAll('.coming')) {
+        const tile = coming.parentElement;
+        const vehicle = tile.dataset.value;
+        if (pictures.coming(vehicle)) continue;
+        tile.disabled = false;
+        tile.setAttribute('aria-label', LABELS.vehicles[vehicle]);
+        coming.outerHTML = vehiclePicture(vehicle, color);
+      }
       for (const waiting of $('vehicle-options').querySelectorAll('.waiting')) {
         const vehicle = waiting.parentElement.dataset.value;
         if (pictures.get(vehicle, color)) waiting.outerHTML = vehiclePicture(vehicle, color);
