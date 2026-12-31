@@ -30,6 +30,7 @@ import { buildGeyser } from './highlands-geyser.js';
 import { buildGut } from './highlands-gut.js';
 import { winchPostGeometry } from './highlands-fold.js';
 import { lavaSlices } from './highlands-lava.js';
+import { plantSlices } from './highlands-plants.js';
 import { waterSlices } from './highlands-water.js';
 import {
   buildFox,
@@ -125,4 +126,5 @@ export function* highlandsSlices(kit) {
     (group, obstacles) => overlandCamp(group, obstacles, { id, ...campsite, gear, cloth: '#4f7c8a' }),
     { sight: 260 },
   );
+  yield* plantSlices(kit);
 }
