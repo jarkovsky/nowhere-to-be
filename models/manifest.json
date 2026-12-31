@@ -2509,6 +2509,19 @@
         { "name": "far", "parent": null, "triangles": 12 }
       ]
     },
+    "lathtower": {
+      "kind": "landmark",
+      "source": "baed3287a0e1d5ec",
+      "file": "95efe4b445bb190d",
+      "blender": "5.2.1",
+      "bytes": 93876,
+      "triangles": 2700,
+      "far": 40,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 40 },
+        { "name": "lathtower", "parent": null, "triangles": 2700 }
+      ]
+    },
     "lighthouse": {
       "kind": "prop",
       "source": "cf325ddc0b379047",
