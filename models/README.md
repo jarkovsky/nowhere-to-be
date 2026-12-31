@@ -4,22 +4,23 @@ Most of this world is built in code, out of boxes and cylinders. A few things ar
 have too many surfaces, to type in that way: vehicles, machines, animals. Such a thing can be
 modelled in Blender instead, by a Python script, and this folder holds those models.
 
-| File            | What it is                                                                                                             |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `<name>.py`     | The source: a Blender Python script that builds the model from nothing.                                                |
-| `<name>.glb`    | What the script writes and the game loads. Committed, so that nobody needs Blender to run, test or build the game.     |
-| `manifest.json` | Written by `npm run models`: for each model the hash of its source, the Blender that built it, its size and its nodes. |
-| `kit/`          | The helpers every script is built with.                                                                                |
-| `kit/vehicle/`  | The kit vehicles are written with, on top of those helpers. [Its page](kit/vehicle/README.md) says how.                |
-| `kit/house/`    | The kit buildings are written with: walls with openings, roofs in courses, windows that light up at night.             |
-| `kit/grand/`    | What the bigger buildings add to that: mouldings, roofs that turn corners, towers with domes.                          |
-| `kit/mines/`    | What the mines' buildings add to it: corrugated iron, lying snow, the wheels a rope runs over.                         |
-| `kit/north/`    | What the northern animals share: the lynx's head, sitting or walking, and the swans, grown and young.                  |
-| `kit/savanna/`  | Beasts of one skin that bends: shapes melted together, thinned, striped or patched, and hung on joints.                |
-| `kit/swamp/`    | What the wading birds share: necks, beaks, folded and spread wings.                                                    |
-| `kit/wild/`     | What the horned animals of the mountains share: thin legs on narrow hoofs, ears, eyes and noses.                       |
-| `kit/yard/`     | What the paver, the forklift, the mixer lorry and the mower share, and a clean front for a lorry seen from far off.    |
-| `swatch.py`     | A calibration model, and a complete example of a script. It is not in the game.                                        |
+| File               | What it is                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `<name>.py`        | The source: a Blender Python script that builds the model from nothing.                                                |
+| `<name>.glb`       | What the script writes and the game loads. Committed, so that nobody needs Blender to run, test or build the game.     |
+| `manifest.json`    | Written by `npm run models`: for each model the hash of its source, the Blender that built it, its size and its nodes. |
+| `kit/`             | The helpers every script is built with.                                                                                |
+| `kit/vehicle/`     | The kit vehicles are written with, on top of those helpers. [Its page](kit/vehicle/README.md) says how.                |
+| `kit/canyonlands/` | What the canyonlands' rock shares: the beds and their heights, the same as in the rock built in code.                  |
+| `kit/house/`       | The kit buildings are written with: walls with openings, roofs in courses, windows that light up at night.             |
+| `kit/grand/`       | What the bigger buildings add to that: mouldings, roofs that turn corners, towers with domes.                          |
+| `kit/mines/`       | What the mines' buildings add to it: corrugated iron, lying snow, the wheels a rope runs over.                         |
+| `kit/north/`       | What the northern animals share: the lynx's head, sitting or walking, and the swans, grown and young.                  |
+| `kit/savanna/`     | Beasts of one skin that bends: shapes melted together, thinned, striped or patched, and hung on joints.                |
+| `kit/swamp/`       | What the wading birds share: necks, beaks, folded and spread wings.                                                    |
+| `kit/wild/`        | What the horned animals of the mountains share: thin legs on narrow hoofs, ears, eyes and noses.                       |
+| `kit/yard/`        | What the paver, the forklift, the mixer lorry and the mower share, and a clean front for a lorry seen from far off.    |
+| `swatch.py`        | A calibration model, and a complete example of a script. It is not in the game.                                        |
 
 There are no `.blend` files, no textures and no materials: a model is its shapes, a colour and a
 shade at every corner, and a few named points. Names are plain words for the thing (`offroader`,
