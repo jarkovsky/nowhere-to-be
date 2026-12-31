@@ -152,7 +152,8 @@ try {
     assert.ok(await quick.locator('#toast').isVisible(), 'it says that the place could not be reached');
     assert.equal((await state(quick)).mode, 'paused');
     assert.ok(await quick.locator('#menu').isVisible());
-    assert.ok(await ring.isHidden());
+    // It fades away.
+    await ring.waitFor({ state: 'hidden', timeout: 5000 });
     // Asked for once more when the file is to be had again, what still hangs isn't waited for.
     await quick.unroute(/land-northwoods/);
     assert.ok(await quick.evaluate(() => window.__game.travel('northwoods')));
