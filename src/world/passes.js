@@ -36,15 +36,31 @@ const TONES = Object.fromEntries(
 
 /**
  * Each pass: how far along its road the ground begins to rise beside it, and where it leaves the near land's fence; what grows behind and ahead of
- * it, and its rock: the stone itself, a warmer stone some of its beds are of, and what grows on it.
+ * it, and its rock: the stone itself, a warmer stone some of its beds are of, and what grows on it. The walls of blocks
+ * beside the road go up as far as the slope does, unless it says how far out from the road the last of them are, `walled`:
+ * seen from out in open country, square on, blocks all the way up a mountain are a wall of bricks.
  */
 const PLANS = {
   swamp: { starts: 76, leaves: 224, behind: 'autumn', ahead: 'sedge', rock: ['#aea38f', '#bca27a', '#7f8751'] },
   rainforest: { starts: 28, leaves: 68, behind: 'autumn', ahead: 'jungle', rock: ['#ab9e8c', '#b89a76', '#66833f'] },
   northwoods: { starts: 335, leaves: 391, behind: 'heath', ahead: 'tundra', rock: ['#aba59f', '#b5a48d', '#8f9160'] },
   canyonlands: { starts: 26, leaves: 63, behind: 'autumn', ahead: 'desert', rock: ['#b5694a', '#d0a07a', '#a55a40'] },
-  savanna: { starts: 26, leaves: 63, behind: 'spruce', ahead: 'savanna', rock: ['#ad9377', '#b98a62', '#97864f'] },
-  highlands: { starts: 14, leaves: 47, behind: 'fell', ahead: 'moss', rock: ['#77757a', '#8b7f78', '#8a9548'] },
+  savanna: {
+    walled: 60,
+    starts: 26,
+    leaves: 63,
+    behind: 'spruce',
+    ahead: 'savanna',
+    rock: ['#ad9377', '#b98a62', '#97864f'],
+  },
+  highlands: {
+    walled: 60,
+    starts: 14,
+    leaves: 47,
+    behind: 'fell',
+    ahead: 'moss',
+    rock: ['#77757a', '#8b7f78', '#8a9548'],
+  },
 };
 
 /** How far out from the road the ground is the pass's own, and how much further it goes over into the mountains'. */
@@ -53,7 +69,7 @@ export const PASS_WIDE = { own: 96, fades: 70 };
 export const PLANTED = 165;
 
 export const PASSES = FAR_LANDS.map(land => {
-  const { starts, leaves, behind, ahead, rock } = PLANS[land.id];
+  const { starts, leaves, behind, ahead, rock, walled } = PLANS[land.id];
   const { road, entry } = land;
   const reach = PASS_WIDE.own + PASS_WIDE.fades;
   const along = road.samples.filter(p => p.s > starts - 10 && p.s < entry + 60);
@@ -67,6 +83,7 @@ export const PASSES = FAR_LANDS.map(land => {
     behind: TONES[behind],
     ahead: TONES[ahead],
     rock: rock.map(tone => new THREE.Color(tone)),
+    walled,
     box: [Math.min(...xs) - reach, Math.max(...xs) + reach, Math.min(...zs) - reach, Math.max(...zs) + reach],
   };
 });
