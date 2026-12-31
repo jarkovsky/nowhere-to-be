@@ -408,13 +408,21 @@ try {
     console.log('\nFour places again, as the world is\n');
     await measure(again);
     // Each copy stands 9 km further off, and is added the way the game adds its own landmarks.
-    const added = await page.evaluate(() => {
+    const { added, left } = await page.evaluate(() => {
       const { scene, landmarks } = window.__game.debug;
       const own = Object.entries(landmarks.places);
       let objects = 0;
+      const left = new Set();
       for (const n of [1, 2, 3]) {
         for (const [name, place] of own) {
-          const group = place.group.clone(true);
+          // A place that holds an object of a class which can't be made again from nothing is left out.
+          let group;
+          try {
+            group = place.group.clone(true);
+          } catch {
+            left.add(name);
+            continue;
+          }
           group.position.x += n * 9000;
           scene.add(group);
           group.traverse(() => objects++);
@@ -423,9 +431,10 @@ try {
           landmarks.places[`${name}, copy ${n}`] = { group, sphere, near: true, shown: true };
         }
       }
-      return objects;
+      return { added: objects, left: [...left] };
     });
-    console.log(`\nWith three more copies of every landmark far out of sight (${added} more objects)\n`);
+    const without = left.length ? `, but for ${left.length} that can't be copied: ${left.join(', ')}` : '';
+    console.log(`\nWith three more copies of every landmark far out of sight${without} (${added} more objects)\n`);
     await measure(again);
   }
 } finally {

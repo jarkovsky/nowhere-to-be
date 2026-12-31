@@ -4,6 +4,7 @@
 // sizes. Where the ground is steep it is drawn as rock, in blocks with joints between them (see ROCK).
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
+import { pulled } from './dots.js';
 import { TRAMPLE_PARS, trampleUniforms } from './trample.js';
 
 const SIZE = 128;
@@ -88,6 +89,7 @@ export function groundMaterial(options = {}) {
   if (materials.has(key)) return materials.get(key);
   const groundDetail = detailMap();
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, name: 'ground', ...options });
+  if (options.polygonOffset) pulled(material);
   materials.set(key, material);
   material.onBeforeCompile = shader => {
     shader.uniforms.groundDetail = groundDetail;
@@ -542,7 +544,9 @@ const SWAY_VERTEX = /* glsl */ `
   #ifdef USE_INSTANCING
     vec3 root = instanceMatrix[ 3 ].xyz;
     #ifdef GRASS_RANGE
-      mvPosition.xyz *= 1.0 - smoothstep( grassRange * 0.7, grassRange * 0.92, distance( root.xz, cameraPosition.xz ) );
+      // By as much of the picture in each metre (see changing in scatter.js).
+      float grassLeft = ( 0.92 - distance( root.xz, cameraPosition.xz ) / grassRange ) / 0.22;
+      mvPosition.xyz *= sqrt( clamp( grassLeft, 0.0, 1.0 ) );
     #endif
     #ifdef CROP_SPAN
       mvPosition.xyz *= step( cropSpan.x, cropCut ) * step( cropCut, cropSpan.y );

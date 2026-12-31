@@ -10,6 +10,7 @@ import { HITCH, ROPE, createTow, helping, isTowed, stepTow } from '../core/tow.j
 import { tractorAtWork } from '../vehicles/car.js';
 import { PartsBuilder } from './build.js';
 import { wetsWithGround } from './detail.js';
+import { pulled } from './dots.js';
 import { FARM, MUD_HOLE, ROAD, ROAD_HALF_WIDTH, TRACKS } from './layout.js';
 import { drivingHeight, isDriveable, terrainHeight } from './terrain.js';
 
@@ -103,12 +104,14 @@ export function mudGeometry({
 
 /** Wet mud: smooth, and drawn over the ground it lies on. In the rain it darkens a little more and shines with the ground. */
 export const wet = wetsWithGround(
-  new THREE.MeshLambertMaterial({
-    vertexColors: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -6,
-    polygonOffsetUnits: -6,
-  }),
+  pulled(
+    new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -6,
+    }),
+  ),
   { darken: 0.1, gloss: 0.2 },
 );
 

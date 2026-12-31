@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { lerp, smoothstep } from '../src/core/math.js';
 import { surfaceUnder } from '../src/world/drivable.js';
 import { STALL_ZONES } from '../src/world/layout.js';
 import { createRoofs } from '../src/world/roofs.js';
@@ -245,6 +246,64 @@ test('the rainforest costs little to draw', () => {
   });
   assert.ok(triangles < 400_000, `${triangles} triangles before anything is drawn many times over`);
   assert.ok(changing < 16_000, `${changing} more in the copies of trees that are changing`);
+});
+
+/**
+ * How large a leaf is `away` metres from the camera, as a share of its full `size`, by what a changing `material`
+ * works out for one with the turn `w` (see changing in scatter.js), and the `span` it changes over.
+ */
+function sizeOf(material) {
+  const shader = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '' };
+  material.onBeforeCompile(shader);
+  const sums = /#ifdef CROSSING([^#]*?float changed[^#]*?)#else/
+    .exec(shader.vertexShader)[1]
+    .replace(/\/\/.*/g, '')
+    .replace(/\bfloat /g, 'const ')
+    .replace(/transformed = mix\( face\.xyz, transformed, (.*) \);/, 'return $1;');
+  const span = shader.uniforms.scatterSpan.value;
+  // The shader's own functions, for its sums to be done here.
+  const given = {
+    clamp: (x, low, high) => Math.min(high, Math.max(low, x)),
+    mix: lerp,
+    step: (edge, x) => Number(x >= edge),
+    smoothstep: (from, to, x) => smoothstep(x, from, to),
+    sqrt: Math.sqrt,
+    pow: Math.pow,
+    scatterSpan: span,
+  };
+  const work = new Function(...Object.keys(given), 'away', 'face', sums);
+  return { span, size: (away, w) => work(...Object.values(given), away, { w }) };
+}
+
+test('no leaf of the rainforest’s trees is seen to grow or shrink as they change from one shape to the next', () => {
+  const [a, b, c] = [0, 0, 0].map(() => new THREE.Vector3());
+  const leaf = new THREE.Triangle(a, b, c);
+  const matrix = new THREE.Matrix4();
+  // How many dots across a metre is a metre from the camera, on a laptop's screen.
+  const DOTS = 800;
+  let [kinds, worst] = [0, 0];
+  built.scene.traverse(({ geometry, material, instanceMatrix, count }) => {
+    if (!geometry?.attributes.face || !count) return;
+    kinds++;
+    const { span, size } = sizeOf(material);
+    const { position, face } = geometry.attributes;
+    let scale = 0;
+    for (let i = 0; i < count; i++) scale += matrix.fromArray(instanceMatrix.array, i * 16).getMaxScaleOnAxis() / count;
+    for (let i = 0; i < position.count; i += 3) {
+      const w = face.getW(i);
+      // Wood is thin, and thins.
+      if (w % 2 > 0.99) continue;
+      [a, b, c].forEach((corner, k) => corner.fromBufferAttribute(position, i + k));
+      const area = leaf.getArea() * scale ** 2;
+      for (let away = span.x; away < span.y; away += 0.5) {
+        const grown = Math.abs(size(away + 0.5, w) ** 2 - size(away, w) ** 2) * area * (DOTS / away) ** 2;
+        worst = Math.max(worst, grown);
+      }
+    }
+  });
+  assert.ok(kinds > 5, `only ${kinds} kinds of tree are changing`);
+  // The largest is of a stand of trees up the mountains, seen from straight in front of it: it was 3,400 when it could be seen.
+  assert.ok(worst < 600, `one grows by ${worst.toFixed(0)} dots in half a metre`);
 });
 
 test('each kind of plant on the rainforest’s floor has grown in by where it starts to be drawn', () => {
