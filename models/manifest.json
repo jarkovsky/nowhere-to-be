@@ -2070,6 +2070,24 @@
         { "name": "far", "parent": null, "triangles": 174 }
       ]
     },
+    "hipcottage": {
+      "kind": "prop",
+      "source": "ddeb2d999b6b8257",
+      "file": "caa5cc555bc32c0b",
+      "blender": "5.2.1",
+      "bytes": 124924,
+      "triangles": 2226,
+      "far": 76,
+      "nodes": [
+        { "name": "boards", "parent": null, "triangles": 524 },
+        { "name": "body", "parent": null, "triangles": 1358 },
+        { "name": "door", "parent": null, "triangles": 36 },
+        { "name": "far", "parent": null, "triangles": 44 },
+        { "name": "far.roof", "parent": null, "triangles": 32 },
+        { "name": "roof", "parent": null, "triangles": 308 },
+        { "name": "smoke", "parent": null, "triangles": 0 }
+      ]
+    },
     "hoodoos": {
       "kind": "prop",
       "source": "69396f6fe644ef63",
@@ -2574,7 +2592,7 @@
     },
     "logcottage": {
       "kind": "landmark",
-      "source": "ff850f7246706c20",
+      "source": "c818a33e69be367b",
       "file": "a353e8713e18c0cd",
       "blender": "5.2.1",
       "bytes": 317908,

@@ -1,12 +1,14 @@
-// The hamlet at the end of the road into the lakeland: four timber cottages round the square, each
-// facing it, and a boathouse on the shore with rowing boats drawn up beside it. The cottages are
-// roubenky of the Orlické hory, all one model made in Blender (models/logcottage.py): dark logs laid in
-// courses with pale chinking showing between them, the log ends crossing at the corners, on a
-// whitewashed stone footing under a tall steep roof, the gable ends boarded upright, with small
-// white windows in green casings, a chimney on the ridge and a door in the long wall that faces the
-// square. No two are the same: each has a roof and a door of its own colour and stands one way round
-// or the other, and one has a porch and smoke from its chimney, one a lean-to woodshed, one a bench
-// and a woodpile, one a split-rail fence round its garden.
+// The hamlet at the end of the road into the lakeland: four timber cottages round the square and a
+// boathouse on the shore with rowing boats drawn up beside it. The cottages are roubenky of the Orlické
+// hory, two houses made in Blender. One (models/logcottage.py) is of dark logs laid in courses with pale
+// chinking showing between them, the log ends crossing at the corners, on a whitewashed stone footing
+// under a tall steep roof, the gable ends boarded upright, with small white windows in green casings
+// and a door in the long wall. The other (models/hipcottage.py) is of low ochre logs under a roof space
+// taller than they are, boarded in red, whose gable is clipped by a small slate hip; its roof is sheet
+// metal in standing seams and its door is back in a porch at its far end. They stand turn about, so
+// that no two neighbours are the same house, and no two of a kind are alike: each has paint of its own
+// and stands its own way round, and one has smoke from its chimney, one a lean-to woodshed and a
+// bench, one a porch and a woodpile, one a split-rail fence round its garden.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { LAKELAND } from '../layout.js';
@@ -23,13 +25,15 @@ const SEAT = '#8a6a49';
 const POST = '#5f4532';
 
 /**
- * The cottage as models/logcottage.py makes it, in its own frame, the door in the long wall at +Z: half its
- * length and half its depth out to the ends of its logs, how high its ridge is, and where the things built
- * on to it stand, each as [the middle along, the middle out, half along, half out].
+ * The two houses as their models make them, each in its own frame with the door in the long wall at +Z:
+ * half its length and half its depth out to the ends of its logs or the edge of its footing, and how high
+ * its ridge is.
  */
-const HALF_LONG = 5.45;
-const HALF_DEEP = 3.7;
-const RIDGE = 7.5;
+const HOUSES = {
+  logcottage: { halfLong: 5.45, halfDeep: 3.7, ridge: 7.5 },
+  hipcottage: { halfLong: 4.75, halfDeep: 3.55, ridge: 7.2 },
+};
+/** Where the things built on to the log cottage stand, each as [the middle along, the middle out, half along, half out]. */
 const PORCH = [1.1, 4.5, 1.15, 0.85];
 const SHED = [6.5, -0.15, 1.25, 2.35];
 const BENCH = [-2.55, 3.85, 0.95, 0.22];
@@ -38,21 +42,24 @@ const WOODPILE = [3.35, -3.95, 1.25, 0.3];
 const SPAN = 2.1;
 
 /**
- * What is different about each of the four cottages: the paint of its roof, of its door and of its shutters
- * if it has them, which way round it stands, and what is built on to it.
+ * What is different about each of the four cottages: which house it is, the paint of what is white in its
+ * model (its roof and its door, the shutters of the one and the boards of the other), which way round it
+ * stands and how far it is turned from facing the square, and what is built on to it.
  */
 const COTTAGES = [
-  { roof: '#6e7479', door: '#4c5d4f', porch: true, smoke: true },
-  { roof: '#8d6b4b', door: '#6a3f35', shutters: '#5d6f5e', shed: true },
-  { roof: '#7f786d', door: '#3f4f63', mirrored: true, bench: true, woodpile: true },
+  // Its clipped gable to the square.
+  { house: 'hipcottage', roof: '#454341', boards: '#6f352c', door: '#7b5a3c', turn: Math.PI / 2, smoke: true },
+  { house: 'logcottage', roof: '#8d6b4b', door: '#6a3f35', shutters: '#5d6f5e', shed: true, bench: true },
+  { house: 'logcottage', roof: '#7f786d', door: '#3f4f63', mirrored: true, porch: true, woodpile: true },
   {
-    roof: '#9b7b57',
-    door: '#5a4636',
-    shutters: '#6c4a40',
+    house: 'hipcottage',
+    roof: '#727877',
+    boards: '#4a5a4d',
+    door: '#8a3f33',
     mirrored: true,
     // Round two sides of its garden, from the corner of the house.
     fence: [
-      [5.8, 3.5],
+      [5.1, 3.5],
       [12.1, 3.5],
       [12.1, -2.8],
     ],
@@ -89,40 +96,41 @@ function shingles(parts, place, { length, half, rise, ridge, overhang, color, ri
   parts.box(length + overhang * 2 - 0.04, 0.14, 0.3, ridgeColor, place(0, ridge + 0.17));
 }
 
-/** A cottage, standing at `site` with its door towards (+Z of its own frame) the square. Returns its smoke, if its fire is lit. */
+/**
+ * A cottage, standing at `site` with its door towards (+Z of its own frame) the square, or turned from that
+ * by its `turn`. Returns its smoke, if its fire is lit.
+ */
 function cottage(scene, parts, obstacles, spec, site) {
-  const frame = framer(site);
+  const frame = framer({ ...site, rotation: site.rotation + (spec.turn ?? 0) });
   const { at } = frame;
-  const home = building('logcottage');
+  const home = building(spec.house);
+  const { halfLong, halfDeep, ridge } = HOUSES[spec.house];
   // As its own mirror image a cottage has its door, and all that is built on to it, towards its other end.
   const side = spec.mirrored ? -1 : 1;
-  const add = (names, tint = null) =>
-    home.add(parts, at(0, 0, 0), names, spec.mirrored, tint ? Object.fromEntries(names.map(name => [name, tint])) : {});
+  const paint = { ...spec, 'porch.roof': spec.roof, 'shed.roof': spec.roof };
+  const add = (...names) => home.add(parts, at(0, 0, 0), names, spec.mirrored, paint);
   const solid = ([lx, lz, halfX, halfZ]) => obstacles.push(block(frame, side * lx, lz, halfX, halfZ));
 
-  add(['body']);
-  add(['roof'], spec.roof);
-  add(['door'], spec.door);
-  if (spec.shutters) add(['shutters'], spec.shutters);
-  obstacles.push({ ...block(frame, 0, 0, HALF_LONG, HALF_DEEP), tall: RIDGE });
+  add('body', 'roof', 'door');
+  if (spec.boards) add('boards');
+  if (spec.shutters) add('shutters');
+  obstacles.push({ ...block(frame, 0, 0, halfLong, halfDeep), tall: ridge });
 
-  // The two stone steps to a door without a porch are low enough to be driven over.
+  // The stone steps to a door without a porch are low enough to be driven over.
   if (spec.porch) {
-    add(['porch']);
-    add(['porch.roof'], spec.roof);
+    add('porch', 'porch.roof');
     solid(PORCH);
-  } else add(['steps']);
+  } else if (spec.house === 'logcottage') add('steps');
   if (spec.shed) {
-    add(['shed']);
-    add(['shed.roof'], spec.roof);
+    add('shed', 'shed.roof');
     solid(SHED);
   }
   if (spec.bench) {
-    add(['bench']);
+    add('bench');
     solid(BENCH);
   }
   if (spec.woodpile) {
-    add(['woodpile']);
+    add('woodpile');
     solid(WOODPILE);
   }
   if (spec.fence) fence(parts, obstacles, frame, spec.fence);

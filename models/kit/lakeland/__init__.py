@@ -6,10 +6,11 @@ A log wall is drawn on the Place of the chinking behind it (see walls() in kit/h
 `proud` of that and stop at whatever is let into the wall: a window's casing, a door's frame.
 """
 import math
+from types import SimpleNamespace
 
 from mathutils import Vector
 
-from ..house import Place, chance, walls
+from ..house import Place, chance, rect, walls
 
 
 def bounds(opening):
@@ -151,3 +152,101 @@ def stump(house, x, z, low, top, radius, bark, cut, sides=7, salt=0):
     """A length of trunk stood on end: bark round it and its sawn top."""
     turn = chance(x, z, salt) * math.pi
     return house.lathe((x, 0, z), [(radius * 1.06, low, bark), (radius, top - 0.02, bark), (radius * 0.94, top, cut)], bark, sides, 50, turn)
+
+
+# --- The lean way: a wall is one sheet folded along its courses, and what is let into it is nailed onto it -------
+
+
+def strips(lines, tones):
+    """The faces of a sheet folded along `lines`, each a row of points: a strip from every line to the next, in
+    the colour `tones` has for it, or in the colours it lists for the stretches of the strip."""
+    faces = []
+    for one, two, tone in zip(lines, lines[1:], tones):
+        for i in range(len(one) - 1):
+            faces.append(([one[i], one[i + 1], two[i + 1], two[i]], tone[i] if isinstance(tone, list) else tone))
+    return faces
+
+
+def profile(courses, proud, round_by):
+    """Up the face of a wall of hewn logs: (height, how far out, whether a log starts there) at every fold."""
+    folds = []
+    for v0, v1 in courses:
+        folds += [(v0, 0.0, True), (v0 + round_by, proud, True), (v1 - round_by, proud, True), (v1, 0.0, False)]
+    return folds
+
+
+def log_ring(house, width, depth, courses, tones, chink, x=0.0, z=0.0, proud=0.05, round_by=0.05, salt=0):
+    """The log walls of a house `width` by `depth` about (x, z) as one solid, folded round all four of them: each
+    of `courses`, (bottom, top), a log whose face stands `proud` of the chinking and is rounded over, in a colour
+    of its own on every wall. The logs butt at the corners, where boards cover them; what is let into the walls is
+    nailed onto them (see casement)."""
+    w, d = width / 2, depth / 2
+    lines, colours = [], []
+    for k, (v, out, log) in enumerate(profile(courses, proud, round_by)):
+        lines.append([Vector((x + a * (w + out), v, z + b * (d + out))) for a, b in ((-1, 1), (1, 1), (1, -1), (-1, -1), (-1, 1))])
+        colours.append([tones[int(chance(k // 4, side, salt) * len(tones))] for side in range(4)] if log else chink)
+    faces = strips(lines, colours)
+    faces += [(lines[0][:4], chink), (lines[-1][:4], chink)]
+    return house.solid(faces, 60)
+
+
+def log_slab(house, place, half, courses, tones, chink, grain, past=0.2, proud=0.055, round_by=0.045, thick=0.22, gap='#3b2f27', salt=0):
+    """One wall of hewn logs as one solid, `half` to either side of the middle of its Place and running `past` the
+    corner of the house at both ends, where the sawn ends of its logs show in `grain` with the dark of the `gap`
+    between them: the logs of the wall round the corner lie in those gaps, half a course higher or lower."""
+    reach = half + proud + past
+    folds = profile(courses, proud, round_by)
+    lines = [[place(-reach, v, out), place(reach, v, out)] for v, out, _ in folds]
+    colours = [tones[int(chance(k // 4, salt, 3.1) * len(tones))] if log else chink for k, (_, _, log) in enumerate(folds)]
+    faces = strips(lines, colours)
+    low, top, back = folds[0][0], folds[-1][0], proud - thick
+    faces.append(([place(-reach, low, back), place(reach, low, back), place(reach, top, back), place(-reach, top, back)], tones[0]))
+    for v in (low, top):
+        faces.append(([place(-reach, v, back), place(reach, v, back), place(reach, v, 0), place(-reach, v, 0)], tones[0]))
+    for u in (-reach, reach):
+        for k in range(0, len(folds), 4):
+            (v0, _, _), (v1, _, _) = folds[k], folds[k + 3]
+            faces.append(([place(u, v, out) for v, out, _ in folds[k:k + 4]] + [place(u, v1, back), place(u, v0, back)], grain))
+            if k + 4 < len(folds):
+                v2 = folds[k + 4][0]
+                faces.append(([place(u, v1, 0), place(u, v2, 0), place(u, v2, back), place(u, v1, back)], gap))
+    return house.solid(faces, 60)
+
+
+def casement(house, place, u, v, wide, high, glass, casing, sash, out=0.085, border=0.09, deep=0.055, inset=0.035, bars=(1, 2), back=0.03):
+    """A window nailed onto a wall as one solid, not let into it: its casing `wide` by `high` about (u, v), standing
+    `out` of the Place; inside that the sash, slanting in to the glass `deep` behind the casing's face; and
+    glazing bars, (upright, level) of them, over the glass."""
+    u0, v0, u1, v1 = u - wide / 2, v - high / 2, u + wide / 2, v + high / 2
+    inner = (u0 + border, v0 + border, u1 - border, v1 - border)
+    pane = (inner[0] + inset, inner[1] + inset, inner[2] - inset, inner[3] - inset)
+
+    def ring(sides, d):
+        return [place(a, b, d) for a, b in rect(*sides)]
+
+    front, hole, glazed, behind = ring((u0, v0, u1, v1), out), ring(inner, out), ring(pane, out - deep), ring((u0, v0, u1, v1), -back)
+    faces = [(behind, casing), (glazed, glass)]
+    for i in range(4):
+        j = (i + 1) % 4
+        faces.append(([front[i], front[j], hole[j], hole[i]], casing))
+        faces.append(([behind[i], behind[j], front[j], front[i]], casing))
+        faces.append(([hole[i], hole[j], glazed[j], glazed[i]], sash))
+    house.solid(faces)
+    house.bars(place, pane[0], pane[1], pane[2], pane[3], bars, out - deep, sash, wide=0.04, thick=0.028)
+    return SimpleNamespace(outer=rect(u0, v0, u1, v1))
+
+
+def slab(house, under, thick, colour, below=None, edge=None):
+    """A flat slab `thick` over the corners of its underside, which lie in one plane: a sheet of a roof. Returns
+    the way out of it."""
+    under = [Vector(point) for point in under]
+    out = sum(((b - under[0]).cross(c - under[0]) for b, c in zip(under[1:], under[2:])), Vector()).normalized()
+    if out.y < 0:
+        out = -out
+    over = [point + out * thick for point in under]
+    faces = [(under, below or colour), (over, colour)]
+    for i in range(len(under)):
+        j = (i + 1) % len(under)
+        faces.append(([under[i], under[j], over[j], over[i]], edge or colour))
+    house.solid(faces)
+    return out
