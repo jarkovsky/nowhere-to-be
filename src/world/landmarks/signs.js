@@ -140,10 +140,13 @@ function paintPlate(text, ink = '#2f3d55') {
     ctx.fillStyle = ink;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
+    // One line under another, where the text has more than one.
+    const lines = text.split('\n');
     let size = 96;
     ctx.font = `800 ${size}px ${FONT}`;
-    while (ctx.measureText(text).width > w - 90 && size > 40) ctx.font = `800 ${(size -= 4)}px ${FONT}`;
-    ctx.fillText(text, w / 2, h / 2 + 4);
+    while (lines.some(line => ctx.measureText(line).width > w - 90) && size > 40)
+      ctx.font = `800 ${(size -= 4)}px ${FONT}`;
+    lines.forEach((line, i) => ctx.fillText(line, w / 2, h / 2 + 4 + (i - (lines.length - 1) / 2) * size * 1.2));
   };
 }
 
@@ -1608,10 +1611,11 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
   board.rotation.y = facing;
   scene.add(board);
 
-  // The hut's name, on a white plate on the top floor.
+  // The hut's name, on the white board on its top floor.
+  const high = Math.round((1024 * hutBoard.height) / hutBoard.width);
   const name = new THREE.Mesh(
-    new THREE.PlaneGeometry(4, 1),
-    new THREE.MeshLambertMaterial({ map: canvasTexture(1024, 256, paintPlate('MASARYKOVA CHATA')) }),
+    new THREE.PlaneGeometry(hutBoard.width, hutBoard.height),
+    new THREE.MeshLambertMaterial({ map: canvasTexture(1024, high, paintPlate('MASARYKOVA\nCHATA')) }),
   );
   name.position.set(hutBoard.x, hutBoard.y, hutBoard.z);
   name.rotation.y = hutBoard.yaw;

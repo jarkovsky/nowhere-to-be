@@ -47,6 +47,7 @@ const names = readdirSync(folder)
 const LONG = [
   ...['chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
   ...['policestation', 'supermarket', 'towercrane', 'trawler', 'tug'],
+  ...['mountainhut'],
 ];
 /** And what is a hundred metres and more: the container ship and the quay's gantry crane. */
 const GIANTS = ['boxship', 'portcrane'];
