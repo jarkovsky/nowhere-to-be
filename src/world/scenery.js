@@ -24,6 +24,7 @@ import {
   inDiscovery,
   inFireStation,
   onForecourt,
+  onVillagePlot,
   RAILWAY,
   HALT,
   onBridgeDeck,
@@ -2143,7 +2144,7 @@ export function clearedGround(area) {
     ...FJORD_VILLAGE.houses.map(house => [house, 4.5]),
     [FJORD_VILLAGE.church, 10],
     ...FARMS.map(farm => [farm, 12]),
-    ...VILLAGE.houses.map(house => [house, 9]),
+    ...VILLAGE.houses.map(house => [house, 5]),
     [VILLAGE.fireStation, 22],
     [FOREST.lodge, 15],
     [FOREST.tower, 6],
@@ -2159,6 +2160,8 @@ export function clearedGround(area) {
     ...GORGE.ferry.quays.map(quay => [quay, 9]),
   ];
   for (const [{ x, z }, r] of yards) disc(x, z, r, 3, 0.8);
+  // Each plot of the village is mown as far as its fence, the worn ground round the house in the middle of it.
+  for (const { plot } of VILLAGE.houses) where(plot.x - 22, plot.x + 22, plot.z - 22, plot.z + 22, onVillagePlot, 0.6);
   // Short grass, trodden but not gone, round the roadworks.
   {
     const { x, z } = ROADWORKS.path.at(ROADWORKS.gravel);

@@ -84,7 +84,7 @@ window('back', 0.0, PANES[0], v=EAVE + 1.93, width=0.84, height=1.25, bars=(0, 0
 shell(home.walls, W, D, PROFILE, PLASTER, holes)
 
 # --- The plinth and the white of it: bands at the foot, up the corners, under the eaves, along the edge of the gables --
-body.box((-w - 0.08, -0.7, -d - 0.08), (w + 0.08, BASE + 0.02, d + 0.08), STONE)
+body.box((-w - 0.08, -1.0, -d - 0.08), (w + 0.08, BASE + 0.02, d + 0.08), STONE)
 body.box((-w + 0.02, BASE, -d - 0.03), (w + 0.03, BASE + 0.28, d + 0.03), WHITE)
 body.box((-w - 0.03, EAVE - 0.3, -d - 0.03), (w + 0.03, EAVE, d + 0.03), WHITE)
 for sx in (-1, 1):
@@ -150,7 +150,7 @@ body.box((U0, 0.5, 0.0), (U1, BASE, DEEP), toned(TIMBER, 0.9), LEFT)
 beam = under(DEEP - 0.12) - 0.01
 for k in range(4):
     u = U0 + 0.08 + (U1 - U0 - 0.16) * k / 3
-    body.box((u - 0.07, -0.7, DEEP - 0.19), (u + 0.07, beam - 0.14, DEEP - 0.05), TIMBER, LEFT)
+    body.box((u - 0.07, -1.0, DEEP - 0.19), (u + 0.07, beam - 0.14, DEEP - 0.05), TIMBER, LEFT)
 body.box((U0 - 0.1, beam - 0.14, DEEP - 0.2), (U1 + 0.1, beam, DEEP - 0.04), TIMBER, LEFT)
 planked(body, LEFT.moved(d=DEEP), U0, U1, BASE + 0.02, RAIL, 0.05, BOARDS, 13)
 body.box((U0, RAIL, DEEP - 0.1), (U1, RAIL + 0.06, DEEP + 0.03), toned(TIMBER, 1.2), LEFT)
@@ -181,13 +181,13 @@ faces.append(([(x0, FOOT, z0), (x0, FOOT, z1), (x0, HIGH, z1), (x0, HIGH, z0)], 
 faces.append(([(x0, FOOT, z0), (x1, FOOT, z0), (x1, FOOT, z1), (x0, FOOT, z1)], PLASTER))
 faces.append(([(x0, HIGH, z0), (x0, HIGH, z1), (x1, LOWEST, z1), (x1, LOWEST, z0)], PLASTER))
 home.walls.solid([([Vector(p) for p in corners], tone) for corners, tone in faces])
-body.box((w, -0.7, z0 - 0.05), (x1 + 0.05, FOOT + 0.02, z1 + 0.05), STONE)
+body.box((w, -1.0, z0 - 0.05), (x1 + 0.05, FOOT + 0.02, z1 + 0.05), STONE)
 slant = math.atan2(HIGH - LOWEST, wide)
 fall = Vector((math.cos(slant), -math.sin(slant), 0))
 home.roof.slope(Vector((w, HIGH + 0.005, z0 - 0.15)), along, fall, WZ + 0.45, (WX + 0.3) / math.cos(slant), TILES, 2, 2, 0.07, STEP, UNDER, EDGE, 15)
 body.beam(Vector((w, HIGH + 0.03, z1 + 0.31)), Vector((w, HIGH + 0.03, z1 + 0.31)) + fall * ((WX + 0.32) / math.cos(slant)), 0.05, 0.24, FASCIA, soft=False)
 # Its step and the lantern beside the door.
-body.box((0.5, -0.7, 0.0), (2.1, FOOT - 0.12, 0.7), toned(STONE, 0.94), face)
+body.box((0.5, -1.0, 0.0), (2.1, FOOT - 0.12, 0.7), toned(STONE, 0.94), face)
 body.lamp(face, 2.25, 2.05)
 
 made = home.nodes([(BASE, 0.82), (BASE + 1.915 - 0.685 - 0.188, 1), (BASE + 1.915 + 0.685 + 0.188, 1), (EAVE, 0.7)])

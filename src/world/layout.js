@@ -5287,22 +5287,68 @@ export const VILLAGE = (() => {
   const place = (along, side, extra = {}) => {
     const p = OUTER_ROAD.offset(junction + along, side * middleward);
     const road = OUTER_ROAD.at(junction + along);
-    const { turn = 0, ...rest } = extra;
-    return { x: p.x, z: p.z, rotation: Math.atan2(road.x - p.x, road.z - p.z) + turn, ...rest };
+    return { x: p.x, z: p.z, rotation: Math.atan2(road.x - p.x, road.z - p.z), ...extra };
+  };
+  /**
+   * The three houses of the village (see landmarks/villagehouses.js), by what stops a car round each: boxes in the
+   * house's own frame with its front along +Z, as [x, z, width, depth, how tall]. The first is its walls.
+   */
+  const SOLID = {
+    // Its walls, the steps and the bench at its door, and the firewood behind it.
+    eaveshouse: [
+      [0, 0, 15, 7, 6.8],
+      [1.45, 3.98, 3.4, 0.95, 0.5],
+      [-2.3, -3.72, 2.2, 0.45, 1.2],
+    ],
+    // Its walls, and the walk under the roof along the side of its door.
+    gablehouse: [
+      [0, 0, 7.6, 11, 7.9],
+      [-4.7, 0, 1.8, 11, 2.3],
+    ],
+    // Its walls, the verandah along one side, the wing at the back of the other and the step at the wing's door.
+    hiphouse: [
+      [0, 0, 9, 12, 9.1],
+      [-5.3, 2.15, 1.6, 6.7, 3.7],
+      [6.1, -3.65, 3.2, 4.5, 3.4],
+      [5.75, -1.05, 1.6, 0.7, 0.3],
+    ],
+  };
+  /**
+   * A house of the village: one of those three, in colours of its own, turned a little from square to the road
+   * (`turn`), moved along it (`shift`, to its right as seen from the road) or built as its mirror image, which
+   * `solid` then is too. Its `plot` is the ground that is its own, a box in the frame of the road there: `x0` to
+   * `x1` along the road, `z0` behind the house to `z1` at the fence by the road. The plot's middle is 15 m from
+   * the road and is never moved: the trees and rocks of the whole valley are dealt round those points (CLEARINGS
+   * in placing.js) and on the ground levelled round them (PADS), and moving one deals them all again.
+   */
+  const house = (along, side, kind, walls, roof, [x0, x1], { turn = 0, shift = 0, mirrored = false } = {}) => {
+    const middle = place(along, side);
+    return {
+      ...inFrame(middle, shift, 0),
+      rotation: middle.rotation + turn,
+      kind,
+      walls,
+      roof,
+      mirrored,
+      solid: SOLID[kind].map(([x, ...rest]) => [mirrored ? -x : x, ...rest]),
+      plot: { ...middle, x0, x1, z0: -11, z1: 9.6 },
+    };
   };
   return {
-    // Each is one of the three houses of villagehouses.js, in colours of its own, some mirrored, none quite square to the road.
-    // Their middles stay 15 m from the road: the trees and rocks of the whole valley are dealt round these clearings
-    // (CLEARINGS in placing.js), and moving one deals them all again.
+    // No two neighbours are the same house, nor two that face each other across the road. The street climbs
+    // steeply: where the road lies well below the houses the long house stands along it, and each pair of
+    // neighbours has the narrow gable house or a wide gap, for the bank between their two levels. Each plot ends
+    // halfway to the next house's wall. The third stands beside the fire station's lawn, which takes the far side
+    // of what would be its plot, and a great rock lies in the lower corner of the fourth's.
     houses: [
-      place(-62, 15, { kind: 'eaveshouse', walls: '#efe3c6', roof: '#a5503c' }),
-      place(-40, 15, { kind: 'gablehouse', walls: '#f1ede2', roof: '#55524f', turn: 0.05 }),
-      place(52, 15, { kind: 'hiphouse', walls: '#ecd58a', roof: '#6f4f3d', turn: -0.04 }),
-      place(74, 15, { kind: 'eaveshouse', walls: '#dfe5e3', roof: '#b05f45', mirrored: true, turn: 0.06 }),
-      place(-54, -15, { kind: 'gablehouse', walls: '#e9cf9a', roof: '#8a4a3a', mirrored: true, turn: -0.06 }),
-      place(-32, -15, { kind: 'hiphouse', walls: '#cdd7ba', roof: '#6f6b63', mirrored: true, turn: 0.03 }),
-      place(32, -15, { kind: 'eaveshouse', walls: '#e8cdb9', roof: '#6f6b63', turn: -0.05 }),
-      place(54, -15, { kind: 'gablehouse', walls: '#e2e6d8', roof: '#a5503c', turn: 0.07 }),
+      house(-62, 15, 'eaveshouse', '#efe3c6', '#a5503c', [-12.5, 11.5]),
+      house(-40, 15, 'gablehouse', '#f1ede2', '#55524f', [-10.5, 8.9], { turn: 0.05 }),
+      house(52, 15, 'gablehouse', '#ecd58a', '#6f4f3d', [-11.5, 5.6], { turn: -0.04, shift: -2 }),
+      house(74, 15, 'hiphouse', '#dfe5e3', '#b05f45', [-13.5, 10], { turn: 0.06, mirrored: true }),
+      house(-54, -15, 'gablehouse', '#e9cf9a', '#8a4a3a', [-10.3, 10.4], { turn: -0.06, shift: -1.5, mirrored: true }),
+      house(-32, -15, 'eaveshouse', '#cdd7ba', '#b05f45', [-11.8, 13], { turn: 0.03, shift: 2 }),
+      house(32, -15, 'eaveshouse', '#e8cdb9', '#6f6b63', [-14.5, 8.8], { turn: -0.05, shift: -3.5, mirrored: true }),
+      house(54, -15, 'hiphouse', '#f0e2b6', '#8a4a3a', [-13.4, 9.5], { turn: 0.07, shift: -2 }),
     ],
     // Modelled on the one in Kostelec nad Orlicí, with what stands round it there: the building between `left`, `right`,
     // `front` and `back` with its wing along the right-hand side of the yard, and behind them the school and the flats.
@@ -5329,6 +5375,32 @@ export const VILLAGE = (() => {
     pond: { ...place(0, -30), radius: 9 },
   };
 })();
+
+/** The plots of the village's houses with what turns a point into each one's frame, and the box they all lie in. */
+const VILLAGE_PLOTS = VILLAGE.houses.map(({ plot }) => ({
+  ...plot,
+  cos: Math.cos(plot.rotation),
+  sin: Math.sin(plot.rotation),
+}));
+const VILLAGE_REACH = {
+  x0: Math.min(...VILLAGE_PLOTS.map(plot => plot.x)) - 22,
+  x1: Math.max(...VILLAGE_PLOTS.map(plot => plot.x)) + 22,
+  z0: Math.min(...VILLAGE_PLOTS.map(plot => plot.z)) - 22,
+  z1: Math.max(...VILLAGE_PLOTS.map(plot => plot.z)) + 22,
+};
+
+/**
+ * True on the plot of one of the village's houses, from behind the house to the fence by the road, or within
+ * `margin` of it: ground that is somebody's, where the grass is kept short.
+ */
+export function onVillagePlot(x, z, margin = 0) {
+  if (x < VILLAGE_REACH.x0 || x > VILLAGE_REACH.x1 || z < VILLAGE_REACH.z0 || z > VILLAGE_REACH.z1) return false;
+  return VILLAGE_PLOTS.some(plot => {
+    const [dx, dz] = [x - plot.x, z - plot.z];
+    const [across, out] = [dx * plot.cos - dz * plot.sin, dx * plot.sin + dz * plot.cos];
+    return across > plot.x0 - margin && across < plot.x1 + margin && out > plot.z0 - margin && out < plot.z1 + margin;
+  });
+}
 
 /** Still water in a shallow bowl: the village pond, with a level stone edge, and the desert's oasis. */
 export const PONDS = [VILLAGE.pond, DESERT.oasis];
@@ -7969,7 +8041,19 @@ export const PADS = [
   // The church is seventeen metres long, and lies along the slope.
   { x: FJORD_VILLAGE.church.x, z: FJORD_VILLAGE.church.z, level: FJORD_VILLAGE.church.level, radius: 9, falloff: 7 },
   ...FARMS.map(({ x, z }) => ({ x, z, radius: 16, falloff: 10 })),
-  ...VILLAGE.houses.map(({ x, z }) => ({ x, z, radius: 9, falloff: 5 })),
+  // Each plot of the village has the round pad that the valley's rocks and bushes were dealt on, and that is not to
+  // change: how steep the ground is at its edge decides where they stand, and one more or one fewer deals all that
+  // come after it again. A house is longer than the pad is wide, so the ground under whatever of it reaches out of
+  // the pad is levelled with it, from the house's middle to the far side of each of its parts and half a step
+  // more, falling away within three metres. The houses' places along the road are chosen for that to move nothing.
+  ...VILLAGE.houses.flatMap(house => [
+    { x: house.plot.x, z: house.plot.z, radius: 6, falloff: 6 },
+    ...house.solid.map(([x, z, width, depth]) => {
+      const [x0, x1] = [Math.min(0, x - width / 2 - 0.6), Math.max(0, x + width / 2 + 0.6)];
+      const [z0, z1] = [Math.min(0, z - depth / 2 - 0.6), Math.max(0, z + depth / 2 + 0.6)];
+      return boxPad(house, { x0, x1, z0, z1 }, 3, 'ground');
+    }),
+  ]),
   // Under the whole of the fire station, its yard and the lawn beside it, a little lower than the land there for the
   // drive down to the road to be no steeper than it need be; and under the school and the flats behind it.
   boxPad(VILLAGE.fireStation, { x0: -19, x1: 18.4, z0: -24, z1: 23.6 }, 8, 51.1),

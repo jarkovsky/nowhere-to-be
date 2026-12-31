@@ -63,7 +63,7 @@ shell(home.walls, W, D, PROFILE, PLASTER, holes, axis='x')
 body = home.body
 
 # The plinth, the bands up the corners, the cove under the eaves.
-body.box((-W / 2 - 0.06, -0.7, -D / 2 - 0.06), (W / 2 + 0.06, BASE + 0.02, D / 2 + 0.06), PLINTH, bevel=0.04)
+body.box((-W / 2 - 0.06, -1.0, -D / 2 - 0.06), (W / 2 + 0.06, BASE + 0.02, D / 2 + 0.06), PLINTH, bevel=0.04)
 for x in (-W / 2, W / 2):
     for z in (-D / 2, D / 2):
         home.corner(x, z, BASE, EAVE - 0.2, WHITE, wide=0.62)
@@ -74,8 +74,8 @@ for name in ('front', 'back'):
 
 # The door's handle, its two steps and the lamp beside it.
 body.box((DOOR_AT + 0.3, BASE + 1.0, -0.17), (DOOR_AT + 0.38, BASE + 1.12, -0.09), '#3a3632', on['front'], soft=True)
-body.box((DOOR_AT - 0.95, -0.7, 0.0), (DOOR_AT + 0.95, BASE, 0.55), STONE, on['front'], bevel=0.03)
-body.box((DOOR_AT - 1.15, -0.7, 0.5), (DOOR_AT + 1.15, BASE - 0.17, 0.95), STONE, on['front'], bevel=0.03)
+body.box((DOOR_AT - 0.95, -1.0, 0.0), (DOOR_AT + 0.95, BASE, 0.55), STONE, on['front'], bevel=0.03)
+body.box((DOOR_AT - 1.15, -1.0, 0.5), (DOOR_AT + 1.15, BASE - 0.17, 0.95), STONE, on['front'], bevel=0.03)
 body.lamp(on['front'], DOOR_AT + 1.05, 2.25)
 # A bench against the wall between the door and the chamber's windows, and flowers under two windows of the room.
 for u in (1.95, 3.0):

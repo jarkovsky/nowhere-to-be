@@ -63,7 +63,7 @@ pane = Opening(rect(DOOR_AT - 0.24, BASE + 1.2, DOOR_AT + 0.24, BASE + 1.8), [(0
 home.light(on['left'], holes['left'], DOOR_AT, 0, 0, 0, DOOR, toned(DOOR, 1.25), band=BAND, deep=0.16, border=0.08, bars=(0, 0),
            outline=rect(DOOR_AT - 0.5, BASE, DOOR_AT + 0.5, HEAD), foot=False, inner=[pane])
 shell(home.walls, W, D, [(BASE, W / 2), (EAVE, W / 2)], PLASTER, holes)
-body.box((-W / 2 - 0.05, -0.7, -D / 2 - 0.05), (W / 2 + 0.05, BASE + 0.02, D / 2 + 0.05), CLINKER, bevel=0.03)
+body.box((-W / 2 - 0.05, -1.0, -D / 2 - 0.05), (W / 2 + 0.05, BASE + 0.02, D / 2 + 0.05), CLINKER, bevel=0.03)
 
 
 # --- The gables of boards --------------------------------------------------------------------------------
@@ -117,7 +117,7 @@ body.pipe([(0.0, RIDGE - 0.1, 1.9), (0.0, RIDGE + 2.3, 1.9)], 0.022, CAP, 3)
 # --- The walk along the side of the door, under that roof: flagstones, four posts and the beam on them ----------
 LEFT = on['left']
 POSTS = FLARE - 0.25
-body.box((-D / 2, -0.7, 0.0), (D / 2, 0.12, FLARE - 0.05), STONE, LEFT, bevel=0.04)
+body.box((-D / 2, -1.0, 0.0), (D / 2, 0.12, FLARE - 0.05), STONE, LEFT, bevel=0.04)
 beam = EAVE - 0.03 - (POSTS + 0.08) * FALL - 0.01
 for u in (-4.7, -1.75, 1.2, 4.7):
     body.box((u - 0.07, 0.1, POSTS - 0.07), (u + 0.07, beam - 0.14, POSTS + 0.07), TIMBER, LEFT)

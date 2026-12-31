@@ -1237,10 +1237,10 @@
     },
     "eaveshouse": {
       "kind": "prop",
-      "source": "d01ab3b58b65ad05",
-      "file": "6ee860db441155c0",
+      "source": "70479158bf97dd98",
+      "file": "80277fac807a199c",
       "blender": "5.2.1",
-      "bytes": 138308,
+      "bytes": 138292,
       "triangles": 2134,
       "far": 64,
       "nodes": [
@@ -1420,11 +1420,7 @@
         { "name": "lamp.tail", "parent": null, "triangles": 24 },
         { "name": "monitor", "parent": null, "triangles": 124 },
         { "name": "monitor.barrel", "parent": "monitor", "triangles": 108 },
-        {
-          "name": "monitor.nozzle",
-          "parent": "monitor.barrel",
-          "triangles": 0
-        },
+        { "name": "monitor.nozzle", "parent": "monitor.barrel", "triangles": 0 },
         { "name": "plate.front", "parent": null, "triangles": 0 },
         { "name": "plate.rear", "parent": null, "triangles": 0 },
         { "name": "rack", "parent": null, "triangles": 0 },
@@ -1845,10 +1841,10 @@
     },
     "gablehouse": {
       "kind": "prop",
-      "source": "4e75c0847ac4f254",
-      "file": "87d9465d8fec5104",
+      "source": "296988d0ee99d12e",
+      "file": "1a100f6682da118a",
       "blender": "5.2.1",
-      "bytes": 129860,
+      "bytes": 129844,
       "triangles": 2128,
       "far": 100,
       "nodes": [
@@ -2205,10 +2201,10 @@
     },
     "hiphouse": {
       "kind": "prop",
-      "source": "7b4b6f992d6f66df",
-      "file": "ef213404031163e4",
+      "source": "80d9074a1e8338fb",
+      "file": "a62e335c1534c5ed",
       "blender": "5.2.1",
-      "bytes": 145720,
+      "bytes": 145704,
       "triangles": 2060,
       "far": 108,
       "nodes": [
