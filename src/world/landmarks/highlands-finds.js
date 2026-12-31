@@ -353,13 +353,14 @@ export function* buildTurfhut(group, obstacles) {
   const spots = [];
   // They stand about the middle of the way, which is where the plain ones are told from.
   const middle = [(stop.x + door.x) / 2, (stop.z + door.z) / 2];
+  const ground = terrainHeight(...middle);
   for (let k = 0; post && k < 4; k++) {
     const t = 0.24 + k * 0.2;
     const [x, z] = [stop.x + (door.x - stop.x) * t + (k % 2 ? 0.8 : -0.8), stop.z + (door.z - stop.z) * t];
     const y = terrainHeight(x, z);
     // Each looks to whoever comes up from the track, and a little across the way.
     const ry = facing(stop.x - x - (k % 2 ? 2 : -2), stop.z - z);
-    const at = { x: x - middle[0], y, z: z - middle[1], ry };
+    const at = { x: x - middle[0], y: y - ground, z: z - middle[1], ry };
     post.add(posts, at, ['post']);
     post.add(plainer, at, ['far']);
     const [, up, out] = turned(post, 'lamp');
@@ -370,7 +371,7 @@ export function* buildTurfhut(group, obstacles) {
     const [near, far] = [posts.mesh(), plainer.mesh()];
     far.castShadow = false;
     const lamps = new THREE.LOD().addLevel(near, 0).addLevel(far, 60);
-    lamps.position.set(middle[0], 0, middle[1]);
+    lamps.position.set(middle[0], ground, middle[1]);
     group.add(lamps);
     for (const { at } of spots) obstacles.push({ x: at[0], z: at[2], radius: 0.12 });
   }
