@@ -1,0 +1,397 @@
+// The savanna's animals. Each is one skin, modelled in Blender (see models/kit/savanna/beast.py), that bends at
+// its joints: the shoulders and the knees, the neck, and all along an elephant's trunk. Whoever owns some of them
+// says where each one is, which way it faces and how its head is held; from that its stride is worked out here,
+// by the ground it covers, so that a foot that is down stays where it was put. All of one kind are drawn in one
+// call near by and in one more, as a simple shape, further off, and never more than a few near.
+//
+// Where the joints are is kept in one picture for all of them, a row to an animal, and there is one material for
+// all of them too, made once and used on every visit: the renderer holds on to a material with a shader of its
+// own until it is disposed of, and a land's materials never are (see onCard in farbuild.js).
+import * as THREE from 'three';
+import { clamp, createRandom, damp, lerp } from '../../core/math.js';
+import { model } from '../models.js';
+import { terrainHeight } from '../terrain.js';
+
+const TAU = Math.PI * 2;
+
+/** How many animals can be drawn near at once in all, and the most joints one of them has. */
+const ROWS = 96;
+const JOINTS = 32;
+/** Three dots for each joint: the rows of its matrix but the last. */
+const ACROSS = JOINTS * 3;
+const places = new Float32Array(ACROSS * ROWS * 4);
+const picture = new THREE.DataTexture(places, ACROSS, ROWS, THREE.RGBAFormat, THREE.FloatType);
+/** For looking at a beast without a graphics card: the numbers in the picture, and how many joints across it is. */
+export { places as debugPlaces, ACROSS as debugAcross };
+/** How many of its rows are given out. */
+let given = 0;
+
+/** Called when the land is begun: all the rows are free again, as whoever had them was let go of. */
+export function gatherBeasts() {
+  given = 0;
+}
+
+const BENDS = /* glsl */ `
+  attribute float joint;
+  attribute float row;
+  uniform highp sampler2D beastJoints;
+  mat4 beastJoint( int which ) {
+    ivec2 at = ivec2( which * 3, int( row + 0.5 ) );
+    vec4 a = texelFetch( beastJoints, at, 0 );
+    vec4 b = texelFetch( beastJoints, at + ivec2( 1, 0 ), 0 );
+    vec4 c = texelFetch( beastJoints, at + ivec2( 2, 0 ), 0 );
+    return mat4( a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0 );
+  }
+  mat4 beastBend() {
+    int which = int( joint + 0.0005 );
+    float next = joint - float( which );
+    mat4 bent = beastJoint( which );
+    if ( next > 0.001 ) bent = bent * ( 1.0 - next ) + beastJoint( which + 1 ) * next;
+    return bent;
+  }
+`;
+const uniform = { value: picture };
+
+/** `material` made to bend a skin at its joints. */
+function bending(material) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.beastJoints = uniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${BENDS}`)
+      .replace(
+        '#include <beginnormal_vertex>',
+        '#include <beginnormal_vertex>\nobjectNormal = mat3( beastBend() ) * objectNormal;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\ntransformed = ( beastBend() * vec4( transformed, 1.0 ) ).xyz;',
+      );
+  };
+  material.customProgramCacheKey = () => 'savanna-beasts';
+  return material;
+}
+const skinMaterial = bending(new THREE.MeshLambertMaterial({ vertexColors: true, name: 'savanna beasts' }));
+const skinDepth = bending(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+/** What the simple shapes far off are drawn with, and whatever of the savanna's stands still. */
+export const hideMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, name: 'savanna hides' });
+
+/**
+ * How each kind walks: `swing`, how far a leg goes forward and back at a full walk, in radians; `lift`, how far it
+ * bends in between; `down`, the share of a stride a foot is on the ground; `pace`, how fast a full walk is, in m/s;
+ * `trots`, whether its legs go in pairs; `bob`, how far its head nods at each step; and `near`, how far off it is
+ * still drawn as itself, in metres.
+ */
+const GAITS = {
+  elephant: { swing: 0.4, lift: 0.55, down: 0.68, pace: 1.35, bob: 0.03, near: 120, stout: true },
+  calf: { swing: 0.44, lift: 0.6, down: 0.64, pace: 1.2, bob: 0.05, near: 70, stout: true },
+  giraffe: { swing: 0.34, lift: 0.7, down: 0.64, pace: 1.3, bob: 0.05, near: 110 },
+  grazer: { swing: 0.38, lift: 0.85, down: 0.62, pace: 1.1, bob: 0.05, near: 60 },
+  heavy: { swing: 0.36, lift: 0.6, down: 0.66, pace: 1, bob: 0.04, near: 80, stout: true },
+  trotter: { swing: 0.6, lift: 1, down: 0.48, pace: 2.4, bob: 0.02, near: 45, trots: true },
+  strider: { swing: 0.5, lift: 1.1, down: 0.6, pace: 1.3, bob: 0.06, near: 60 },
+  wader: { swing: 0.42, lift: 1.2, down: 0.62, pace: 0.4, bob: 0.08, near: 42 },
+  still: { swing: 0, lift: 0, down: 0.6, pace: 1, bob: 0, near: 60 },
+};
+/** When in a stride each foot comes down, for a walk, a trot and on two legs. */
+const BEATS = {
+  walk: { rl: 0, fl: 0.24, rr: 0.5, fr: 0.74 },
+  trot: { fl: 0, rr: 0.02, fr: 0.5, rl: 0.52 },
+  two: { l: 0, r: 0.5 },
+};
+
+const kits = new Map();
+
+/** What is kept of the model called `name` for as long as it is drawn, or null if it can't be had. */
+function kitOf(name) {
+  const kept = kits.get(name)?.deref();
+  const made = model(name);
+  if (kept && kept.model === made) return kept;
+  if (!made) return null;
+  const body = made.parts.find(node => node.joint) ?? made.parts[0];
+  const near = body.geometry.clone();
+  near.userData = {};
+  near.setAttribute(
+    'joint',
+    new THREE.BufferAttribute(body.joint ?? new Float32Array(near.attributes.position.count), 1),
+  );
+  const far = made.far[0]?.geometry.clone() ?? null;
+  if (far) far.userData = {};
+  /** Its joints, each parent before its children, and by which of them each of the skin's numbers goes. */
+  const nodes = [...made.nodes.values()].filter(node => !node.isFar);
+  const at = Object.fromEntries(nodes.map((node, i) => [node.name, i]));
+  const legs = nodes
+    .filter(({ name: id }) => id.startsWith('leg.'))
+    .map(node => {
+      const side = node.name.slice(4);
+      return {
+        side,
+        leg: at[node.name],
+        knee: at[`knee.${side}`],
+        foot: at[`foot.${side}`] ?? -1,
+        hind: side.startsWith('r') && side.length > 1,
+      };
+    });
+  const kit = {
+    model: made,
+    near,
+    far,
+    at,
+    legs,
+    height: near.boundingBox.max.y,
+    reach: legs.length ? nodes[legs[0].leg].modelPosition.y : 1,
+    /** From its middle to its fore feet and its hind ones. */
+    fore: Math.max(0.1, ...legs.filter(one => !one.hind).map(one => -nodes[one.leg].modelPosition.z)),
+    back: Math.max(0.1, ...legs.map(one => nodes[one.leg].modelPosition.z)),
+    joints: nodes.map(node => ({
+      parent: node.parent ? at[node.parent.name] : -1,
+      place: node.position.clone(),
+      rest: node.modelPosition.clone(),
+    })),
+    order: (made.joints ?? ['body']).map(joint => at[joint]),
+  };
+  kits.set(name, new WeakRef(kit));
+  return kit;
+}
+
+const root = new THREE.Matrix4();
+const turn = new THREE.Quaternion();
+const angles = new THREE.Euler(0, 0, 0, 'YXZ');
+const size = new THREE.Vector3();
+const spot = new THREE.Vector3();
+const ONE = new THREE.Vector3(1, 1, 1);
+const local = new THREE.Matrix4();
+const worlds = Array.from({ length: JOINTS }, () => new THREE.Matrix4());
+const WHITE = new THREE.Color(1, 1, 1);
+
+/**
+ * `count` animals of the model `name`, in `group`, that walk as `gait` says. No more than `most` of them are drawn
+ * near at once, the nearest ones. Gives back `{ beasts, joint, update(dt, eye) }`: each of `beasts` has
+ *   x, z, y (set, or null for the ground's own height), heading (as a car's), size, coat (a grey its colours are
+ *   multiplied by), and `bend`, three angles for each joint: up and down, to the left, and leaning. `joint` is
+ * where in it each one's are, by name. `hidden` leaves one out. Null if the model can't be had.
+ */
+export function createBeasts(
+  group,
+  name,
+  count,
+  { gait = 'grazer', most = count, near = null, seed = 1, shadows = true } = {},
+) {
+  const kit = kitOf(name);
+  if (!kit) return null;
+  const walk = { ...GAITS[gait] };
+  if (near) walk.near = near;
+  const random = createRandom(seed);
+  const first = given;
+  given += most;
+  if (given > ROWS) throw new Error(`No room for ${most} more of ${name}`);
+  const bounds = new THREE.Sphere(new THREE.Vector3(), 1);
+  const drawn = (shape, material, n) => {
+    const mesh = new THREE.InstancedMesh(shape, material, n);
+    mesh.setColorAt(0, WHITE);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mesh.castShadow = shadows;
+    mesh.boundingSphere = bounds;
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.name = name;
+    group.add(mesh);
+    return mesh;
+  };
+  const close = drawn(kit.near, skinMaterial, most);
+  close.customDepthMaterial = skinDepth;
+  const rows = new THREE.InstancedBufferAttribute(
+    Float32Array.from({ length: most }, (_, i) => first + i),
+    1,
+  );
+  kit.near.setAttribute('row', rows);
+  const away = kit.far ? drawn(kit.far, hideMaterial, count) : null;
+  /** Where it is all looked at from: the camera that last drew any of it, or the car until then. */
+  const eye = { x: Infinity, z: Infinity, seen: 0 };
+  const look = (_renderer, _scene, camera) => {
+    eye.x = camera.matrixWorld.elements[12];
+    eye.z = camera.matrixWorld.elements[14];
+    eye.seen = 1;
+  };
+  close.onBeforeRender = look;
+  if (away) away.onBeforeRender = look;
+
+  const beasts = Array.from({ length: count }, () => ({
+    x: 0,
+    z: 0,
+    y: null,
+    heading: 0,
+    size: 1,
+    coat: 0.92 + random() * 0.14,
+    hidden: false,
+    bend: new Float32Array(kit.joints.length * 3),
+    /** How far into its stride it is, how fast it goes, and what is worked out of them. */
+    stride: random(),
+    speed: 0,
+    lastX: NaN,
+    lastZ: NaN,
+    near: false,
+    distance: 0,
+    pitch: 0,
+    flick: random() * 20,
+  }));
+  const sorted = new Float32Array(count);
+  const beats = kit.legs.length === 2 ? BEATS.two : walk.trots ? BEATS.trot : BEATS.walk;
+  const steps = kit.legs.map(leg => beats[leg.side]);
+  let time = random() * 100;
+
+  /** The angles of its legs, `walking` from 0 to 1, into `bend`; gives how much lower its body is for them. */
+  function step(one, walking) {
+    const { bend, stride } = one;
+    const swing = walk.swing * walking;
+    let high = 0;
+    for (let k = 0; k < kit.legs.length; k++) {
+      const { leg, knee, foot, hind } = kit.legs[k];
+      const at = (stride + 1 - steps[k]) % 1;
+      let hip;
+      let flex = 0;
+      if (at < walk.down) {
+        hip = swing * (1 - (2 * at) / walk.down);
+        high = Math.max(high, Math.cos(hip));
+      } else {
+        const t = (at - walk.down) / (1 - walk.down);
+        hip = -swing * Math.cos(t * Math.PI);
+        flex = Math.sin(t * Math.PI) * walk.lift * walking;
+      }
+      // A fore leg folds back at the wrist, a hind one forward at the hock; a stout one folds back at the knee in both.
+      const forward = hind && !walk.stout ? 1 : -1;
+      bend[leg * 3] = hip - forward * flex * 0.42;
+      bend[knee * 3] = forward * flex;
+      if (foot >= 0) bend[foot * 3] = at < walk.down ? -hip : flex * 0.5;
+    }
+    return (1 - high) * kit.reach * (walking > 0.01 ? 1 : 0);
+  }
+
+  /** Where each of its joints is, into the row `slot` of the picture. */
+  function bendInto(one, slot) {
+    const { bend } = one;
+    for (let i = 0; i < kit.joints.length; i++) {
+      const { parent, place } = kit.joints[i];
+      angles.set(bend[i * 3], bend[i * 3 + 1], bend[i * 3 + 2]);
+      local.compose(place, turn.setFromEuler(angles), ONE);
+      if (parent < 0) worlds[i].copy(local);
+      else worlds[i].multiplyMatrices(worlds[parent], local);
+    }
+    let to = (first + slot) * ACROSS * 4;
+    for (const i of kit.order) {
+      const m = worlds[i].elements;
+      const { x, y, z } = kit.joints[i].rest;
+      for (let r = 0; r < 3; r++) {
+        places[to++] = m[r];
+        places[to++] = m[4 + r];
+        places[to++] = m[8 + r];
+        places[to++] = m[12 + r] - m[r] * x - m[4 + r] * y - m[8 + r] * z;
+      }
+    }
+  }
+
+  return {
+    beasts,
+    joint: kit.at,
+    kit,
+    meshes: away ? [close, away] : [close],
+    /** Works out all of them and draws them: `dt` since the last time, and the car, which stands in for the camera at first. */
+    update(dt, player) {
+      time += dt;
+      if (!eye.seen) {
+        eye.x = player?.x ?? Infinity;
+        eye.z = player?.z ?? Infinity;
+      }
+      let [x0, x1, y0, y1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+      for (let i = 0; i < count; i++) {
+        const one = beasts[i];
+        one.distance = one.hidden ? Infinity : Math.hypot(one.x - eye.x, one.z - eye.z);
+        sorted[i] = one.distance;
+      }
+      let limit = walk.near;
+      if (most < count) {
+        sorted.sort();
+        limit = Math.min(limit, sorted[most]);
+      }
+      let [closer, further] = [0, 0];
+      for (let i = 0; i < count; i++) {
+        const one = beasts[i];
+        if (one.hidden) continue;
+        // One at the edge doesn't go to and fro.
+        one.near = !away || (closer < most && one.distance < limit * (one.near ? 1.04 : 0.97));
+        // Its stride goes on by the ground it has covered.
+        const covered = Number.isNaN(one.lastX) ? 0 : Math.hypot(one.x - one.lastX, one.z - one.lastZ);
+        const moved = covered < 4 ? covered : 0;
+        one.lastX = one.x;
+        one.lastZ = one.z;
+        if (dt > 0) one.speed = damp(one.speed, moved / dt, 6, dt);
+        const walking = Math.min(1, Math.sqrt(one.speed / walk.pace));
+        const length = (2 * kit.reach * one.size * Math.sin(Math.max(0.06, walk.swing * walking))) / walk.down;
+        one.stride = (one.stride + moved / length) % 1;
+        const [fx, fz] = [-Math.sin(one.heading), -Math.cos(one.heading)];
+        let y = one.y;
+        let pitch = 0;
+        if (y === null) {
+          if (one.near) {
+            const fore = terrainHeight(one.x + fx * kit.fore * one.size, one.z + fz * kit.fore * one.size);
+            const hind = terrainHeight(one.x - fx * kit.back * one.size, one.z - fz * kit.back * one.size);
+            y = lerp(fore, hind, kit.fore / (kit.fore + kit.back));
+            pitch = clamp(Math.atan2(fore - hind, (kit.fore + kit.back) * one.size), -0.4, 0.4);
+          } else y = terrainHeight(one.x, one.z);
+        }
+        const roll = Math.sin(one.stride * TAU) * walk.bob * walking * 0.6;
+        const lower = one.near && kit.legs.length ? step(one, walking) : 0;
+        spot.set(one.x, y - lower * one.size, one.z);
+        angles.set(pitch, one.heading, roll);
+        root.compose(spot, turn.setFromEuler(angles), size.setScalar(one.size));
+        const mesh = one.near ? close : away;
+        const slot = one.near ? closer++ : further++;
+        root.toArray(mesh.instanceMatrix.array, slot * 16);
+        const tints = mesh.instanceColor.array;
+        tints[slot * 3] = tints[slot * 3 + 1] = tints[slot * 3 + 2] = one.coat;
+        if (one.near) {
+          const { tail, 'tail.tip': tip } = kit.at;
+          if (tail !== undefined && gait !== 'trotter') {
+            // Its tail hangs, and flicks once in a while.
+            const now = (time + one.flick) % 9;
+            const flick = now < 2.4 ? Math.sin(now * 6.5) * Math.sin((now / 2.4) * Math.PI) : 0;
+            one.bend[tail * 3 + 2] = flick * 0.42 + roll * 2;
+            if (tip !== undefined) one.bend[tip * 3 + 2] = flick * 0.5;
+          }
+          bendInto(one, slot);
+        }
+        x0 = Math.min(x0, one.x);
+        x1 = Math.max(x1, one.x);
+        z0 = Math.min(z0, one.z);
+        z1 = Math.max(z1, one.z);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y + kit.height * one.size);
+      }
+      if (x1 >= x0) {
+        bounds.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        bounds.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + kit.height * 1.5;
+      }
+      close.count = closer;
+      close.visible = closer > 0;
+      if (closer) {
+        close.instanceMatrix.needsUpdate = close.instanceColor.needsUpdate = true;
+        picture.needsUpdate = true;
+      }
+      if (away) {
+        away.count = further;
+        away.visible = further > 0;
+        if (further) away.instanceMatrix.needsUpdate = away.instanceColor.needsUpdate = true;
+      }
+    },
+  };
+}
+
+/** Turns a joint of `one` towards three angles, as quickly as `rate` says. */
+export function ease(one, joint, x, y, z, rate, dt) {
+  if (joint === undefined) return;
+  const { bend } = one;
+  const k = 1 - Math.exp(-rate * dt);
+  bend[joint * 3] += (x - bend[joint * 3]) * k;
+  bend[joint * 3 + 1] += (y - bend[joint * 3 + 1]) * k;
+  bend[joint * 3 + 2] += (z - bend[joint * 3 + 2]) * k;
+}
