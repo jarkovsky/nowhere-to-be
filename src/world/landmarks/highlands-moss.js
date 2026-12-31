@@ -6,7 +6,7 @@ import { fractalNoise, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { WETNESS, detailMap } from '../detail.js';
 
 /** How far apart the points of the skin are, from close by. */
-const STEP = 0.72;
+const STEP = 0.76;
 
 const MOSS = new THREE.Color('#7f8d3c');
 const LUSH = new THREE.Color('#9ba748');
@@ -54,7 +54,7 @@ mossMaterial.onBeforeCompile = shader => {
           texture2D( mossPile, ( p + vec2( 0.05, 0.0 ) ) / 1.7 ).a,
           texture2D( mossPile, ( p + vec2( 0.0, 0.05 ) ) / 1.7 ).a
         ) - 0.5 - tuft;
-        mossTurn = vec3( - slope.x, 0.0, - slope.y ) * 1.3 * near;
+        mossTurn = vec3( - slope.x, 0.0, - slope.y ) * 0.9 * near;
       }`,
     )
     .replace(

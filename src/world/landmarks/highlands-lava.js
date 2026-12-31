@@ -16,8 +16,8 @@ const COARSE = { from: 62, step: 1.52 };
 
 /** The turf hut and its hot pool, which the skin keeps off. */
 const BARE = [
-  { at: [-331, 118], r: 3.4 },
-  { at: [-319.5, 124], r: 3.6 },
+  { at: [-331, 118], r: 4 },
+  { at: [-319.5, 124], r: 5.6 },
 ].map(({ at: [x, z], r }) => ({ x: HIGHLANDS_LIE.place([x, z])[0], z: HIGHLANDS_LIE.place([x, z])[1], r }));
 
 /** How far a place is out from every way of the land, up to `most`. */

@@ -9,6 +9,7 @@ import { model } from '../models.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
 import { buildAurora, buildSqualls } from './highlands-air.js';
+import { buildBeachIce, windbreakSlices } from './highlands-camp.js';
 import { glacierSlices } from './highlands-glacier.js';
 import {
   buildBergs,
@@ -50,7 +51,8 @@ export function* highlandsSlices(kit) {
   const { river, iceAt, hillsAt } = HIGHLANDS_LIE;
   yield* kit.stand('water', waterSlices);
   yield* glacierSlices(kit);
-  yield* kit.stand('northern lights', buildAurora);
+  // They hang round whoever looks, wherever that is.
+  yield* kit.stand('northern lights', buildAurora, { sight: 900, roams: 900 });
   yield* kit.stand('squalls', buildSqualls, { roams: 300 });
   yield* fallsSlices(kit);
   yield* kit.stand('gut', buildGut, { sight: 520 });
@@ -127,5 +129,7 @@ export function* highlandsSlices(kit) {
     (group, obstacles) => overlandCamp(group, obstacles, { id, ...campsite, gear, cloth: '#4f7c8a' }),
     { sight: 260 },
   );
+  yield* kit.stand('windbreak', windbreakSlices, { sight: 260 });
+  yield* kit.stand('beach ice', buildBeachIce, { sight: 200 });
   yield* plantSlices(kit);
 }

@@ -98,7 +98,8 @@ const FRAGMENT = /* glsl */ `
       float towers = texture2D( groundDetail, vec2( along / 47.0, 0.37 ) ).a;
       float top = ICE_HIGH * ( 0.74 + 0.4 * towers );
       vec3 ice = mix( vec3( 0.34, 0.58, 0.7 ), vec3( 0.8, 0.9, 0.94 ), clamp( high / top * 0.7 + towers * 0.4, 0.0, 1.0 ) );
-      ice *= dot( outgoingLight, vec3( 0.3333 ) ) / max( dot( diffuseColor.rgb, vec3( 0.3333 ) ), 0.02 );
+      // In whatever light the water itself lies.
+      ice *= outgoingLight / max( diffuseColor.rgb, vec3( 0.02 ) );
       float ends = 1.0 - smoothstep( 78.0, 96.0, abs( along ) );
       mirrored = mix( mirrored, ice, ends * ( 1.0 - smoothstep( top - 6.0, top + 4.0, high ) ) * ( 0.9 - 0.5 * weather ) );
     }

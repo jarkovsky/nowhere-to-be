@@ -204,12 +204,15 @@ export function buildStakes(group, obstacles) {
 export function buildTrolls(group, obstacles) {
   const trolls = building('trolls');
   if (!trolls) return {};
-  const near = new PartsBuilder();
-  trolls.add(near);
-  const plain = new PartsBuilder();
-  trolls.add(plain, {}, ['far.one', 'far.two']);
-  // They look due west, so that the last of the sun, which goes down in the north-west, comes across their faces.
-  const pair = setDown(group, near, [-231, 21], { ry: facing(-1, -0.02), far: plain, apart: 210, sunk: 0.15 });
+  // Paler than the lava they stand on, or the evening finds nothing of their faces.
+  const weathered = new THREE.Color(1.5, 1.4, 1.28);
+  const [near, plain] = [undefined, ['far.one', 'far.two']].map(names => {
+    const stone = new PartsBuilder();
+    trolls.add(stone, {}, names);
+    return new PartsBuilder().add(stone.geometry(), weathered);
+  });
+  // They look north of west, so that the last of the sun, which goes down north-west of them, comes in under their brows from one side.
+  const pair = setDown(group, near, [-231, 21], { ry: facing(-0.93, -0.37), far: plain, apart: 210, sunk: 0.15 });
   obstacles.push(round(pair, -1.7, 0, 2.3), round(pair, 2.45, 0.35, 1.8), round(pair, 0.4, 0.4, 1.7));
   return { occluders: [pair.mesh] };
 }
