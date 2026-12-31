@@ -183,7 +183,12 @@ for (const land of FAR_LANDS) {
   test(`the ${land.id} is fetched on the way to it, built only once it is here, and let go of again`, async () => {
     const file = `land-${land.id}.bin`;
     const field = farField(land);
-    const [name] = Object.keys(own).filter(one => own[one].includes(land.id));
+    // One that is only this land's if it has any, or one it shares with other lands that are away.
+    const names = Object.keys(own).filter(one => own[one].includes(land.id));
+    const name = names.find(one => own[one].length === 1) ?? names[0];
+    // One that lies beside a land the tests before this went to may have been fetched with that one.
+    const before = fetched.filter(one => one === file).length;
+    const sent = () => fetched.filter(one => one === file).length - before;
     // Asked too soon, the ground is as high as it will be, and only that much of it is worked out.
     const spots = Array.from({ length: 200 }, (_, k) => [
       land.box.x0 + ((k * 7919) % 997) * ((land.box.x1 - land.box.x0) / 997),
@@ -200,17 +205,18 @@ for (const land of FAR_LANDS) {
     const lands = createFarLands(new THREE.Scene());
     const mouth = land.road.at(land.border);
     /** A place inside the border, `far` metres from the land. */
-    const towards = far => {
+    const towards = off => {
+      const far = off - land.winds;
       const length = Math.hypot(mouth.x, mouth.z);
       return [mouth.x * (1 - far / length), mouth.z * (1 - far / length)];
     };
     lands.near(...towards(FETCHED + 20));
-    assert.ok(!fetched.includes(file));
+    assert.equal(sent(), 0);
     // The network is gone: the land stays away, and the game goes on.
     online = false;
     lands.near(...towards(FETCHED - 20));
     assert.equal(await lands.fetch(...towards(100)), false);
-    assert.equal(fetched.filter(one => one === file).length, 1, 'one that is on its way is not sent for twice');
+    assert.equal(sent(), 1, 'one that is on its way is not sent for twice');
     lands.near(...towards(100));
     assert.equal(lands.getState()[land.id], 'asleep');
     assert.ok(!lands.waiting(...towards(100)) && lands.room(...towards(100)) === Infinity);
@@ -242,7 +248,7 @@ for (const land of FAR_LANDS) {
     at(GONE + 20);
     assert.equal(lands.getState()[land.id], 'asleep');
     assert.ok(lands.leaving() > 0);
-    const times = fetched.filter(one => one === file).length;
+    const times = sent();
     for (let k = 0; k < 3; k++) at(GONE + 20);
     assert.ok(lands.leaving() > 0 && field.made && model(name), 'the pack is kept while the land is still coming off');
     // Asked for again meanwhile, it is built at once from the same pack, which stays when the last of the old land is off.
@@ -261,7 +267,7 @@ for (const land of FAR_LANDS) {
     at(GONE + 20);
     while (lands.leaving()) at(FETCHED - 20);
     assert.ok(field.made && model(name));
-    assert.equal(fetched.filter(one => one === file).length, times, 'and is not fetched again');
+    assert.equal(sent(), times, 'and is not fetched again');
     at(100);
     at(GONE + 20);
     while (lands.leaving()) at(GONE + 20);
@@ -275,6 +281,8 @@ for (const land of FAR_LANDS) {
     assert.equal(lands.getState()[land.id], 'awake', 'and all of it is there again when the car is back');
     assert.deepEqual(wrong, []);
     assert.ok(farFrom(land, ...towards(100)) < COMING);
+    at(GONE + 20);
+    while (lands.leaving()) at(GONE + 20);
   });
 }
 

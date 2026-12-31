@@ -21,6 +21,16 @@ const TONES = Object.fromEntries(
     jungle: ['#6f9440', '#54803a', '#8a9c48'],
     // Tundra: straw, moss, and bearberry turned red.
     tundra: ['#a59a5c', '#7d8450', '#96583c'],
+    // The spruce forest's floor: moss, bilberry and pale grass.
+    spruce: ['#8c8a4e', '#66793c', '#a98f56'],
+    // Red sand with sage on it.
+    desert: ['#c78a5f', '#a89a6c', '#d6a878'],
+    // Tall dry grass over red earth.
+    savanna: ['#cba751', '#b98a45', '#a3683f'],
+    // What shows between the drifts high up: dead grass and stones.
+    fell: ['#9a9468', '#83875a', '#8f8a80'],
+    // Black sand and moss.
+    moss: ['#5b5757', '#8c9c3f', '#6b7a3c'],
   }).map(([name, tones]) => [name, tones.map(tone => new THREE.Color(tone))]),
 );
 
@@ -32,6 +42,9 @@ const PLANS = {
   swamp: { starts: 76, leaves: 224, behind: 'autumn', ahead: 'sedge', rock: ['#aea38f', '#bca27a', '#7f8751'] },
   rainforest: { starts: 28, leaves: 68, behind: 'autumn', ahead: 'jungle', rock: ['#ab9e8c', '#b89a76', '#66833f'] },
   northwoods: { starts: 335, leaves: 391, behind: 'heath', ahead: 'tundra', rock: ['#aba59f', '#b5a48d', '#8f9160'] },
+  canyonlands: { starts: 26, leaves: 63, behind: 'autumn', ahead: 'desert', rock: ['#b5694a', '#d0a07a', '#a55a40'] },
+  savanna: { starts: 26, leaves: 63, behind: 'spruce', ahead: 'savanna', rock: ['#ad9377', '#b98a62', '#97864f'] },
+  highlands: { starts: 14, leaves: 47, behind: 'fell', ahead: 'moss', rock: ['#77757a', '#8b7f78', '#8a9548'] },
 };
 
 /** How far out from the road the ground is the pass's own, and how much further it goes over into the mountains'. */
