@@ -26,6 +26,11 @@ import { castRun } from './casting.js';
  * less: two dots of a picture 1080 high, which is less than the eye catches and than `npm run popin` counts.
  * A share of the picture and not a number of its dots, so that a sharper screen changes nothing, nor a picture
  * drawn with fewer dots to spare the machine.
+ *
+ * It is not to be made larger for the triangles it would save. Drawn both ways from eight sides in clear air,
+ * the roughest far shapes there were when this was set (a church, two huts) changed at two dots up to 12 of
+ * the 20 dots that tool counts as a pop, and at three dots 22 to 33 of them. A far shape that takes over too
+ * far off is to be made closer to its building: see "The far shape of a building" in models/README.md.
  */
 const SHARE_APART = 2 / 1080;
 /** And never nearer than this, in metres, however well it is made: what stands this close is looked at. */
