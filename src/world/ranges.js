@@ -108,6 +108,8 @@ const WOODS = new THREE.Color('#44564b');
 
 /** The snow begins this much lower for every metre further north, and higher further south. */
 const SNOW_TILT = 0.06;
+/** But however far north, never lower than this. */
+const SNOW_LOWEST = 310;
 
 /** The valley's middle looks out from this high, about its floor. */
 const EYE = 60;
@@ -317,7 +319,7 @@ export function buildRanges(scene) {
     const y = (a.y + b.y + c.y) / 3;
     const rise = (a.rise + b.rise + c.rise) / 3;
     // Woods at the foot, rock above, and snow on what stands high and is not too steep.
-    const line = snow + ((a.z + b.z + c.z) / 3) * SNOW_TILT + (chance - 0.5) * 0.16 * snow;
+    const line = Math.max(SNOW_LOWEST, snow + ((a.z + b.z + c.z) / 3) * SNOW_TILT + (chance - 0.5) * 0.16 * snow);
     tone
       .copy(WOODS)
       .lerp(ROCK[chance > 0.5 ? 1 : 0], smoothstep(rise, 0.1, 0.5))

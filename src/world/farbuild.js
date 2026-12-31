@@ -19,10 +19,13 @@ import { spanSlices } from './landmarks/spans.js';
 import { groundSlices } from './ground.js';
 import { groundColors } from './groundcolor.js';
 import { reachSlices } from './landmarks/index.js';
+import { canyonlandsSlices } from './landmarks/canyonlands.js';
+import { highlandsSlices } from './landmarks/highlands.js';
 import { CLEARINGS } from './landmarks/northwoods-plants.js';
 import { northwoodsSlices } from './landmarks/northwoods.js';
 import { passSlices } from './landmarks/passes.js';
 import { rainforestSlices } from './landmarks/rainforest.js';
+import { savannaSlices } from './landmarks/savanna.js';
 import { swampSlices } from './landmarks/swamp.js';
 import { SHORT_OF_BORDER } from './landmarks/farways.js';
 import { landGrass } from './landgrass.js';
@@ -36,7 +39,14 @@ import { placeBoulder, snowCover, takeUpBoulders, terrainHeight } from './terrai
 import { fenceLine, neckLines, postGeometry, postsAndRails, railGeometry, waySlices } from './wayside.js';
 
 /** What stands and grows in each land. */
-const FILLED = { swamp: swampSlices, rainforest: rainforestSlices, northwoods: northwoodsSlices };
+const FILLED = {
+  swamp: swampSlices,
+  rainforest: rainforestSlices,
+  northwoods: northwoodsSlices,
+  canyonlands: canyonlandsSlices,
+  savanna: savannaSlices,
+  highlands: highlandsSlices,
+};
 
 /** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
 const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
@@ -625,13 +635,17 @@ export function createFarLands(
       const one = lands.find(({ renewable }) => renewable);
       if (one) Object.assign(one, { renewable: false, closed: true });
     },
-    /** Builds for about `budget` milliseconds whichever land the camera at (x, z) is coming to. */
+    /** Builds for about `budget` milliseconds whichever land the camera at (x, z) is coming to, the nearest first. */
     step(x, z, budget) {
+      let next = null;
+      let least = COMING;
       for (const one of lands) {
-        if (farFrom(one.land, x, z) > COMING || !one.buildable) continue;
-        one.step(budget);
-        return;
+        const far = farFrom(one.land, x, z);
+        if (far > least || !one.buildable) continue;
+        next = one;
+        least = far;
       }
+      next?.step(budget);
     },
     /** Whether there is anything for step to do for a camera at (x, z). */
     waiting: (x, z) => lands.some(one => farFrom(one.land, x, z) < COMING && one.buildable),

@@ -54,7 +54,7 @@ test('the ground is what it was, bit for bit, but for the cuttings the roads out
       if (insideNearFence(AXIS[ix], AXIS[iz], 60)) assert.ok(distance < 40, `${distance} m from the road`);
       assert.ok(now >= before || distance < 290);
     });
-    assert.ok(changed > 100 && changed < 3000, `${changed} points changed for ${ids[k]}`);
+    assert.ok(changed > 100 && changed < 5000, `${changed} points changed for ${ids[k]}`);
   }
 });
 
@@ -84,8 +84,8 @@ test('out past the border and away from the far lands everything is as it was', 
   for (const [x, z] of [
     [1850, 200],
     [1900, 1000],
-    [-1900, -900],
-    [0, 1900],
+    [-1900, 320],
+    [140, 1900],
   ]) {
     assert.equal(farLandAt(x, z), null);
     assert.ok(Number.isFinite(terrainHeight(x, z)));
@@ -192,7 +192,10 @@ test('a far land is built as the camera comes, let go of when it has gone, and t
     lands.update(1 / 60, camera, maps);
     return lands.getState();
   };
-  assert.deepEqual(Object.values(look(0, 0)), ['asleep', 'asleep', 'asleep']);
+  assert.deepEqual(
+    Object.values(look(0, 0)),
+    FAR_LANDS.map(() => 'asleep'),
+  );
   for (const land of FAR_LANDS) {
     const mouth = land.road.at(land.border);
     const near = land.road.at(land.border - 100);

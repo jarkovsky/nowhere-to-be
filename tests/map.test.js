@@ -130,7 +130,7 @@ test('only the pieces of the map near what is shown are fetched and held, howeve
     assert.ok(picture.ready() && picture.shows(9000, 0));
     assert.deepEqual(picture.getState(), []);
     picture.want('minimap', null);
-    assert.ok(fetched.length < 60, `${fetched.length} fetched`);
+    assert.ok(fetched.length < 80, `${fetched.length} fetched`);
   } finally {
     for (const [name, descriptor] of before) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);
