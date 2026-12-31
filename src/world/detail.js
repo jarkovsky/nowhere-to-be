@@ -542,7 +542,9 @@ const SWAY_VERTEX = /* glsl */ `
   #ifdef USE_INSTANCING
     vec3 root = instanceMatrix[ 3 ].xyz;
     #ifdef GRASS_RANGE
-      mvPosition.xyz *= 1.0 - smoothstep( grassRange * 0.7, grassRange * 0.92, distance( root.xz, cameraPosition.xz ) );
+      // By as much of the picture in each metre (see changing in scatter.js).
+      float grassLeft = ( 0.92 - distance( root.xz, cameraPosition.xz ) / grassRange ) / 0.22;
+      mvPosition.xyz *= sqrt( clamp( grassLeft, 0.0, 1.0 ) );
     #endif
     #ifdef CROP_SPAN
       mvPosition.xyz *= step( cropSpan.x, cropCut ) * step( cropCut, cropSpan.y );
