@@ -70,7 +70,7 @@ const wrong = [];
 console.error = (...what) => wrong.push(what.join(' '));
 console.warn = (...what) => wrong.push(what.join(' '));
 
-const { model, laterPacks, packsOf } = await import('../src/world/models.js');
+const { letGoOfModels, model, laterPacks, packsOf, takeModels } = await import('../src/world/models.js');
 const { buildLandmarks, modelsThatWait, waitsForPlay } = await import('../src/world/landmarks/index.js');
 const { FAR, createLater } = await import('../src/world/later.js');
 const { createPlacePacks } = await import('../src/world/placepacks.js');
@@ -352,6 +352,47 @@ test('a pack that can not be read is not asked for again, one from another publi
   assert.equal(await hangs.packs.all(), true);
   delete files['other.bin'];
   assert.deepEqual(wrong, []);
+});
+
+test('a place whose model no longer comes in its pack, published again since, is told of and left out, and the rest are built', async () => {
+  // A page loaded before the game was published again: the pack that comes now has one model fewer.
+  const id = placeIds.find(pack => pack !== SHARED && Object.keys(held[pack]).length > 1);
+  const [gone, ...rest] = Object.keys(held[id]);
+  const places = Object.keys(census).filter(name => census[name].models?.includes(gone));
+  assert.ok(places.length > 0 && places.every(name => waitsForPlay(name, census[name])));
+  const now = Object.fromEntries(rest.map(name => [name, held[id][name]]));
+  files['again.bin'] = gzipSync(pack({ stamp: 'fedcba987654', models: modelsApart(now) }));
+  letGoOfModels(id);
+  const packs = createPlacePacks(
+    { [id]: 'again.bin?0123456789ab' },
+    { packsFor: name => (name in held[id] ? [id] : []), every: () => [id] },
+  );
+  const lost = [];
+  const later = createLater(undefined, (name, error) => lost.push(`${name}: ${error.message}`));
+  const landmarks = buildLandmarks(new THREE.Scene(), [], later, census, packs);
+  const waiting = later.count();
+  wrong.length = 0;
+  // Until its pack is here it waits, as ever.
+  later.all(SPAWN.x, SPAWN.z);
+  const askers = Object.keys(census).filter(name => census[name].models?.some(asked => asked in held[id]));
+  assert.equal(later.count(), askers.length);
+  assert.deepEqual(lost, []);
+  // The pack comes, as it is now.
+  const needs = packs.needs(Object.keys(held[id]));
+  assert.equal(await packs.fetch(needs), true);
+  assert.match(wrong.splice(0).join(), /has changed since this page was loaded/);
+  later.look();
+  later.all(SPAWN.x, SPAWN.z);
+  assert.deepEqual(lost.sort(), places.map(name => `${name}: its pack came without ${gone}`).sort());
+  assert.equal(later.count(), 0, 'nothing waits behind it');
+  for (const name of places) assert.equal(landmarks.places[name].group, null, `${name} is not built in code`);
+  const built = Object.values(landmarks.places).filter(place => place.group).length;
+  assert.equal(built, Object.keys(landmarks.places).length - places.length, 'every other place is built');
+  assert.ok(waiting > places.length);
+  assert.deepEqual(wrong, [], 'and nobody asked for the model that is gone');
+  // As it was, for what follows.
+  letGoOfModels(id);
+  takeModels(id, held[id]);
 });
 
 test('a pack is read a model at a time, and handed over whole', async t => {

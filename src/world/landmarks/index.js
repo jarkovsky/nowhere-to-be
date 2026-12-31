@@ -129,7 +129,7 @@ import { separateMeshKinds } from '../build.js';
 import { setWindowNight } from '../windowlight.js';
 import { updateHearths } from '../hearths.js';
 import { FAR, NEAR } from '../later.js';
-import { hearModels } from '../models.js';
+import { hearModels, stillToCome } from '../models.js';
 import { placePacks } from '../placepacks.js';
 import { showStalks } from '../stalks.js';
 
@@ -412,6 +412,10 @@ function* landmarkSlices(
       ready: () => packs.ready(needs),
       // Built a slice at a time once the game is under way, as the landmark's own building allows.
       *build() {
+        // A pack that was published again after this page was loaded is taken as it is now (see placepacks.js). If a
+        // model this place asks for no longer comes in it, there is nothing to build the place from: it is left out.
+        const gone = (known.models ?? []).filter(stillToCome);
+        if (gone.length) throw new Error(`its pack came without ${gone.join(', ')}`);
         Object.assign(result, yield* making(name, build, roams, sight, separateMeshKinds));
         if (result.occluders) occluders.push(...result.occluders);
         if (result.roofs) roofs.push(...result.roofs);
