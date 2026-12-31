@@ -8,8 +8,8 @@ import { Faces } from './highlands-faces.js';
 /** How many shapes of cushion there are. */
 export const CUSHIONS = 4;
 
-const MOSS = ['#93a06a', '#a3ad79', '#848f5c', '#9ba46e'].map(tone => new THREE.Color(tone));
-const DEEP = new THREE.Color('#5b6440');
+const MOSS = ['#7f8850', '#8f9560', '#717b47', '#898c58'].map(tone => new THREE.Color(tone));
+const DEEP = new THREE.Color('#474d2c');
 const LAVA = new THREE.Color('#353234');
 
 /**
@@ -98,7 +98,7 @@ export function mossField({ x0, z0, x1, z1, every = 1.9, rough, seed = 1 }) {
       const thick = rough(px, pz);
       if (thick <= 0 || chance > 0.25 + thick) continue;
       const size =
-        every * lerp(0.42, 0.74, thick * (0.35 + 0.65 * valueNoise(px / 14, pz / 14, seed + 8))) * (0.8 + own * 0.45);
+        every * lerp(0.55, 1.02, thick * (0.35 + 0.65 * valueNoise(px / 14, pz / 14, seed + 8))) * (0.8 + own * 0.45);
       const reach = size * 1.25;
       if (
         [
@@ -109,7 +109,7 @@ export function mossField({ x0, z0, x1, z1, every = 1.9, rough, seed = 1 }) {
         ].some(([dx, dz]) => rough(px + dx * reach, pz + dz * reach) <= 0)
       )
         continue;
-      spots.push({ x: px, z: pz, size, high: size * (0.75 + own * 0.5), turn, kind: Math.floor(pick * CUSHIONS) });
+      spots.push({ x: px, z: pz, size, high: size * (0.42 + own * 0.42), turn, kind: Math.floor(pick * CUSHIONS) });
     }
   }
   return spots;

@@ -49,9 +49,15 @@ export class Faces {
     }
   }
 
-  /** One geometry of it all: every face flat, or smooth across the edges that turn by less than `crease` degrees. */
+  /**
+   * One geometry of it all: every face flat, or lit smoothly across the edges that turn by less than `crease` degrees.
+   * The colours stay as they were laid, so a thin line of ash keeps its edges.
+   */
   geometry(crease = 0) {
     const flat = triangleGeometry(this.positions, this.colors);
-    return crease > 0 ? softenRock(flat, crease) : flat;
+    if (!crease) return flat;
+    const soft = softenRock(flat, crease);
+    soft.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    return soft;
   }
 }

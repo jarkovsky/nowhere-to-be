@@ -2,6 +2,7 @@
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { runToEnd } from '../src/core/slices.js';
 import {
   COLUMN,
@@ -210,4 +211,16 @@ test('the fold has a way in and out for a car, and its walls stand on the ground
     const tops = cornersOf(geometry).map(([, y]) => y);
     assert.ok(Math.abs(Math.max(...tops) - high) < 1e-6 && Math.min(...tops) < -0.8);
   }
+});
+
+test('a shape that is lit smoothly keeps the colour of every corner, in the order they were laid', () => {
+  const faces = new Faces();
+  const [dark, light] = [new THREE.Color(0.1, 0.1, 0.1), new THREE.Color(0.9, 0.9, 0.9)];
+  const at = (x, y, z) => ({ x, y, z });
+  faces.quad(at(0, 0, 0), at(1, 0, 0), at(1, 1, 0), at(0, 1, 0), dark);
+  faces.quad(at(0, 1, 0), at(1, 1, 0), at(1, 2, -0.1), at(0, 2, -0.1), light);
+  const [flat, soft] = [faces.geometry(), faces.geometry(50)];
+  assert.deepEqual([...soft.attributes.position.array], [...flat.attributes.position.array]);
+  assert.deepEqual([...soft.attributes.color.array], [...flat.attributes.color.array]);
+  assert.notDeepEqual([...soft.attributes.normal.array], [...flat.attributes.normal.array]);
 });

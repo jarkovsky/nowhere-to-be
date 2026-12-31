@@ -65,7 +65,7 @@ export function* layStoneWalls(walls, faces, { ground = () => 0, seed = 1, high 
     const [dx, dz] = [(to.x - from.x) / long, (to.z - from.z) / long];
     // A little past each end, into the wall it meets.
     const [start, end] = [-0.22, long + 0.22];
-    const count = Math.max(1, Math.round((end - start) / 0.62));
+    const count = Math.max(1, Math.round((end - start) / 0.86));
     const place = (s, y, out) => {
       const [x, z] = [from.x + dx * s, from.z + dz * s];
       return { x: x - dz * out, y: ground(x, z) + y, z: z + dx * out };

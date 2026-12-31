@@ -84,38 +84,40 @@ export function spoutGeometry(seed = 1) {
   const [low, high] = [new THREE.Color('#bfe0ea'), new THREE.Color('#fbfdfd')];
   const jets = [
     [0, 0, 1, 1],
-    ...Array.from({ length: 7 }, (_, i) => {
-      const a = (i / 7) * Math.PI * 2 + random();
-      const off = 0.42 + random() * 0.3;
-      return [Math.cos(a) * off, Math.sin(a) * off, 0.45 + random() * 0.45, 0.5 + random() * 0.2];
+    ...Array.from({ length: 5 }, (_, i) => {
+      const a = (i / 5) * Math.PI * 2 + random();
+      const off = 0.32 + random() * 0.2;
+      return [Math.cos(a) * off, Math.sin(a) * off, 0.5 + random() * 0.38, 0.5 + random() * 0.2];
     }),
   ];
-  const sides = 7;
+  const sides = 8;
   for (const [x, z, tall, wide] of jets) {
-    const levels = [0, 0.3, 0.62, 0.86];
+    // Its top is a round head of spray: the last two metres of a throw of 26.
+    const levels = [0, 0.1, 0.22, 0.35, 0.48, 0.61, 0.74, 0.86, 0.94, 0.985];
+    const widths = [0.95, 0.72, 0.62, 0.66, 0.58, 0.64, 0.56, 0.54, 0.38, 0.16];
     const rings = levels.map((t, k) =>
       Array.from({ length: sides }, (_, i) => {
-        const a = (i / sides) * Math.PI * 2 + k * 0.4;
-        const r = wide * [0.62, 0.68, 0.6, 0.36][k] * (0.8 + random() * 0.4);
+        const a = (i / sides) * Math.PI * 2 + k * 0.25;
+        const r = wide * widths[k] * (0.74 + random() * 0.5);
         // Those round the outside spread as they go up.
         return {
-          x: x * (1 + t * 0.7) + Math.cos(a) * r,
-          y: tall * t + (k ? (random() - 0.5) * 0.07 : 0),
-          z: z * (1 + t * 0.7) + Math.sin(a) * r,
+          x: x * (1 + t * 0.4) + Math.cos(a) * r,
+          y: tall * t + (k ? (random() - 0.5) * 0.03 : 0),
+          z: z * (1 + t * 0.4) + Math.sin(a) * r,
           t,
         };
       }),
     );
-    const tip = { x: x * 1.75, y: tall, z: z * 1.75, t: 1 };
+    const tip = { x: x * 1.42, y: tall, z: z * 1.42, t: 1 };
     const tone = p => low.clone().lerp(high, smoothstep(p.t, 0, 0.5));
     for (let i = 0; i < sides; i++) {
       const j = (i + 1) % sides;
       for (let k = 0; k < rings.length - 1; k++) {
         const [a, b, c, d] = [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]];
         faces.quad(a, b, c, d, [tone(a), tone(b), tone(c), tone(d)], {
-          x: (a.x + b.x) / 2 - x * (1 + a.t * 0.7),
+          x: (a.x + b.x) / 2 - x * (1 + a.t * 0.4),
           y: 0,
-          z: (a.z + b.z) / 2 - z * (1 + a.t * 0.7),
+          z: (a.z + b.z) / 2 - z * (1 + a.t * 0.4),
         });
       }
       const [a, b] = [rings.at(-1)[i], rings.at(-1)[j]];

@@ -97,7 +97,9 @@ export function* layCave(cave, faces, { step = 0.85, round = 22 } = {}) {
  */
 export function* laySnout(front, faces, { step = 1.5 } = {}) {
   const { length, at, foot, tall, back = 14, seed = 1 } = front;
-  const levels = [-0.06, 0.06, 0.2, 0.36, 0.52, 0.68, 0.84, 1];
+  // The ash of old eruptions lies in it in thin black lines, between the levels of each of these pairs.
+  const levels = [-0.06, 0.06, 0.2, 0.31, 0.337, 0.44, 0.55, 0.572, 0.8, 1];
+  const ashen = [3, 6];
   const behind = [0.12, 0.3, 0.55, 0.8, 1];
   const count = Math.ceil(length / step);
   const rows = [];
@@ -112,18 +114,22 @@ export function* laySnout(front, faces, { step = 1.5 } = {}) {
     const crack = 1 - smoothstep(Math.abs(cell - Math.round(cell)) * 2, 0.06, 0.42);
     const tower = valueNoise(Math.floor(cell + 0.5) * 3.7, 9, seed + 2);
     const crown = height * (0.8 + 0.28 * tower) * (1 - crack * 0.24);
+    // Every tower has slid down by its own little way, and the lines with it.
+    const slid = (tower - 0.5) * 0.04 + (valueNoise(s / 18, 5, seed + 8) - 0.5) * 0.03;
     const row = [];
+    row.ashen = valueNoise(s / 20, 7, seed + 5) > 0.3;
     const put = (out, y, color) => row.push({ x: p.x + p.nx * out, y, z: p.z + p.nz * out, color });
-    for (const t of levels) {
+    for (const [i, t] of levels.entries()) {
+      // Both edges of a line lie in the same face, and level, whatever the ice over them has lost.
+      const skin = ashen.includes(i - 1) ? levels[i - 1] : t;
       const rough =
-        (valueNoise(s / 2.2, t * 6, seed + 4) - 0.5) * 1.5 + (valueNoise(s / 6, t * 2.2, seed + 6) - 0.5) * 2.4;
+        (valueNoise(s / 2.2, skin * 6, seed + 4) - 0.5) * 1.5 + (valueNoise(s / 6, skin * 2.2, seed + 6) - 0.5) * 2.4;
       const lean = (tower - 0.45) * 2.6 * t + (1 - t) * 1.1 - t * t * 1.4;
       const out = lean + rough * (t < 0 ? 0.3 : 1) - crack * (1.2 + 3.6 * t);
-      const y = ground + Math.max(t, -0.06) * crown + (t < 0 ? -0.6 : 0);
+      const y =
+        ground + (i >= 3 && i <= 7 ? (t + slid) * height * 0.78 : Math.max(t, -0.06) * crown) + (t < 0 ? -0.6 : 0);
       const color = PALE.clone().lerp(WHITE, clamp(0.25 + t * 0.6 + rough * 0.18, 0, 1));
       color.lerp(BLUE, clamp(crack * 0.95 + (rough < -0.7 ? 0.3 : 0), 0, 0.9));
-      const layer = (t * crown + s * 0.045 + (tower - 0.5) * 3) % 5.2;
-      if (layer > 0 && layer < 0.9 && t > 0 && t < 1) color.lerp(ASH, 0.72);
       color.lerp(DIRT, smoothstep(t, 0.24, 0) * 0.7);
       put(out, y, color);
     }
@@ -148,7 +154,8 @@ export function* laySnout(front, faces, { step = 1.5 } = {}) {
       const [a, b, c, d] = [one[i], two[i], two[i + 1], one[i + 1]];
       const top = i >= levels.length - 1;
       out.set(top ? p.nx * 0.2 : p.nx, top ? 1 : 0.25, top ? p.nz * 0.2 : p.nz);
-      faces.quad(a, b, c, d, [a.color, b.color, c.color, d.color], out);
+      const black = ashen.includes(i) && one.ashen && two.ashen;
+      faces.quad(a, b, c, d, black ? ASH : [a.color, b.color, c.color, d.color], out);
     }
   }
 }

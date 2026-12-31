@@ -96,8 +96,8 @@ export function* layColumns(wall, faces) {
     );
     for (let j = 0; j < joints; j++) {
       const [sx, sz] = j ? [(random() - 0.5) * 0.08, (random() - 0.5) * 0.08] : [0, 0];
-      color.copy(tone).multiplyScalar(0.9 + random() * 0.2);
-      if (random() < 0.16) color.lerp(RUST, 0.35);
+      color.copy(tone).multiplyScalar(0.8 + random() * 0.08);
+      if (random() < 0.1) color.lerp(RUST, 0.22);
       for (let i = 0; i < 6; i++) {
         const [a, b] = [corners[i], corners[(i + 1) % 6]];
         out.set(a[0] + b[0], 0, a[1] + b[1]).normalize();
