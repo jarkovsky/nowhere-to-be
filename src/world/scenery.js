@@ -2131,7 +2131,7 @@ export function clearedGround(area) {
     ...FJORD_VILLAGE.houses.map(house => [house, 4.5]),
     [FJORD_VILLAGE.church, 7],
     ...FARMS.map(farm => [farm, 12]),
-    ...VILLAGE.houses.map(house => [house, 5]),
+    ...VILLAGE.houses.map(house => [house, 9]),
     [VILLAGE.fireStation, 11],
     [FOREST.lodge, 15],
     [FOREST.tower, 6],
