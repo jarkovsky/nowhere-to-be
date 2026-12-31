@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cutTrample, growsTall, trampleUniforms, trampledAt, updateTrample } from '../src/world/trample.js';
+import { cutTrample, growsHigh, growsTall, trampleUniforms, trampledAt, updateTrample } from '../src/world/trample.js';
 
 /** A car like the off-roader, heading north (-Z) from (x, z) at `speed`. */
 const car = (x, z, speed = 7) => ({
@@ -187,4 +187,28 @@ test('the stalks keep when a car last had hold of them, until they have long set
   // Nor do they start again when the clock comes round to the time they were stirred.
   wait(9, 100, 0);
   assert.equal(texelAt(100, 10).stamp, 0);
+});
+
+test('among long grass, which stands higher than its bumper, the car leaves a lane as it does in a crop', () => {
+  // Clumps a metre and a half apart along the car's way from 8 m on to 20, in a meadow of short grass.
+  growsTall(400, -15, 30);
+  for (let z = -8; z >= -20; z -= 1.5) for (const x of [398.5, 400, 401.5]) growsHigh(x, z);
+  drive(400, 0, -30);
+  for (const z of [-9, -14, -19]) {
+    assert.ok(trampledAt(401.08, z) > 0.95 && trampledAt(398.92, z) > 0.95, `under the wheels at ${z}`);
+    const between = trampledAt(400, z);
+    assert.ok(between > 0.7 && between < 0.9, `between the wheels at ${z}: ${between}`);
+  }
+  // Before it and beyond it, two tracks in the short grass, as anywhere.
+  for (const z of [-1, -27]) {
+    const between = trampledAt(400, z);
+    assert.ok(between > 0.1 && between < 0.3, `between the wheels at ${z}: ${between}`);
+    assert.ok(trampledAt(401.08, z) > 0.95, `under the wheels at ${z}`);
+  }
+});
+
+test('long grass by itself is tall enough to be laid over, with no meadow round it', () => {
+  growsHigh(500, -14);
+  drive(500, 0, -30);
+  assert.ok(trampledAt(500, -14) > 0.7, `${trampledAt(500, -14)}`);
 });
