@@ -6,6 +6,7 @@
 // in its own colour, a plainer shape for 'mid' and 'far' off. All of them take the 'boughs' foliage material.
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
+import { runToEnd } from '../../core/slices.js';
 import { Shape, addCrown, addLeafyCrown } from '../trees.js';
 
 /** The tints of a juniper's green and of a cottonwood's gold, for whoever sets them about. */
@@ -209,8 +210,21 @@ export const JUNIPER_KINDS = Object.keys(JUNIPERS);
 const clumps = (table, larger = 0) =>
   table.map(([r, x, y, z, tall]) => ({ r: r * (larger || 1), x, y, z, tall, plain: larger > 0 }));
 
+/** A leafy crown a few of its clumps at a time, each few with their share of its leaves: a whole one takes too long for one frame. */
+function* leafySlices(shape, random, table, middle, { count, ...look }) {
+  const share = lobes => lobes.reduce((sum, { r }) => sum + r ** 1.4, 0);
+  const all = share(table);
+  for (let k = 0; k < table.length; k += 2) {
+    const few = table.slice(k, k + 2);
+    addLeafyCrown(shape, random, few, middle, { count: Math.round((count * share(few)) / all), ...look });
+    yield 'leaves';
+  }
+}
+
 /** A juniper of one of JUNIPER_KINDS, about 3.5 m high, as it is drawn 'near', in the 'mid' distance and 'far' off. */
-export function juniperGeometry(kind = 'leaning', distance = 'near') {
+export const juniperGeometry = (kind, distance) => runToEnd(juniperSlices(kind, distance));
+/** The same, a slice at a time (see core/slices.js). */
+export function* juniperSlices(kind = 'leaning', distance = 'near') {
   const { limbs, bare, crown } = JUNIPERS[kind];
   const shape = new Shape();
   const random = createRandom(811 + JUNIPER_KINDS.indexOf(kind));
@@ -230,7 +244,7 @@ export function juniperGeometry(kind = 'leaning', distance = 'near') {
     });
   for (const limb of mid ? bare.slice(0, 2) : bare)
     addLimb(shape, limb, { sides: mid ? 3 : 4, ridge: mid ? 0 : 0.14, twist: 0.5 });
-  addLeafyCrown(
+  yield* leafySlices(
     shape,
     random,
     clumps(crown, mid ? 1.1 : 0),
@@ -239,7 +253,7 @@ export function juniperGeometry(kind = 'leaning', distance = 'near') {
       ? { count: 70, size: 0.62, skirt: -0.7, loose: 1.4, tone: 0.24 }
       : { count: 330, size: 0.36, skirt: -0.85, loose: 1.6, tone: 0.26, deep: 0.62 },
   );
-  return shape.geometry(true);
+  return yield* shape.geometrySlices(true);
 }
 
 // --- The cottonwood -------------------------------------------------------------------------------------
@@ -297,7 +311,9 @@ const COTTONWOOD = {
 };
 
 /** A cottonwood 10 m high and as broad, as it is drawn 'near', in the 'mid' distance and 'far' off. */
-export function cottonwoodGeometry(distance = 'near') {
+export const cottonwoodGeometry = distance => runToEnd(cottonwoodSlices(distance));
+/** The same, a slice at a time. */
+export function* cottonwoodSlices(distance = 'near') {
   const { limbs, crown } = COTTONWOOD;
   const shape = new Shape();
   const random = createRandom(853);
@@ -317,7 +333,7 @@ export function cottonwoodGeometry(distance = 'near') {
       dark: FURROW,
     });
   });
-  addLeafyCrown(
+  yield* leafySlices(
     shape,
     random,
     clumps(crown, mid ? 1.1 : 0),
@@ -326,5 +342,27 @@ export function cottonwoodGeometry(distance = 'near') {
       ? { count: 200, size: 1.05, skirt: -0.75, loose: 1.5, tone: 0.24 }
       : { count: 640, size: 0.72, skirt: -0.85, loose: 1.6, tone: 0.26, deep: 0.66 },
   );
+  return yield* shape.geometrySlices(true);
+}
+
+/** A bunch of dry grass, as it grows between the sage: thin blades out of one crown, pale to take their tint, each seen from both sides. */
+export function bunchGrassGeometry() {
+  const random = createRandom(877);
+  const shape = new Shape();
+  for (let k = 0; k < 15; k++) {
+    const a = k * 2.39996 + random() * 0.6;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const [out, tall, wide] = [0.12 + random() * 0.4, 0.42 + random() * 0.5, 0.022 + random() * 0.014];
+    const tone = 0.84 + random() * 0.24;
+    const at = (x, y, z, light) =>
+      shape.corner(x, y, z, [tone * light, tone * light, tone * light], 1, [c * 0.3, 1, s * 0.3, 1]);
+    const [x, z] = [c * 0.07, s * 0.07];
+    const [one, other, tip] = [
+      at(x - s * wide, -0.03, z + c * wide, 0.72),
+      at(x + s * wide, -0.03, z - c * wide, 0.72),
+      at(x + c * out, tall, z + s * out, 1.14),
+    ];
+    shape.triangle(one, other, tip).triangle(other, one, tip);
+  }
   return shape.geometry(true);
 }

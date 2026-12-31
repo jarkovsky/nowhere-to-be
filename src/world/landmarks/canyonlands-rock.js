@@ -683,6 +683,7 @@ export const wallGeometry = spec => runToEnd(wallSlices(spec));
  *   line   as in wallSlices: open air, the slot, on the right of the way it runs
  *   along  how far along the slot a place is, `along(x, z)`, the same for both sides
  *   behind how high the ground lies there, `behind(x, z)`, for its top to end where that comes up to it
+ *   inner  how much of a place is inside the slot, `inner(x, z)`, 0 to 1: out in the open it has the colours of the walls
  *   facing 1 or -1, the two sides of one slot: what stands out of one is worn into the other
  *   top    how high it is; out there it ends in `back` metres of bare rock
  */
@@ -690,6 +691,7 @@ export function* slotSlices({
   line,
   along = null,
   behind = null,
+  inner = null,
   facing = 1,
   top = 28,
   foot = -1,
@@ -751,9 +753,14 @@ export function* slotSlices({
     // Rose in the shade down by the sand, gold up where the sun comes in.
     out.lerp(swatch('#c9566c'), 0.55 * smoothstep(y, 13, 0));
     out.lerp(swatch('#ffc27a'), 0.45 * smoothstep(y / heights.at(-1), 0.55, 1));
+    const within = inner ? inner(places[at], places[at + 2]) : 1;
+    if (within < 1) {
+      // Without the white ledge, which is only where the rock is split.
+      const [, tone] = BEDS[bedAt(y > 8.5 && y < 11.5 ? 12 : y)];
+      out.lerp(mixed.set(swatch(tone)).lerp(swatch(DUST), 0.5 * smoothstep(up, 0.6, 0.95)), 1 - within);
+    }
     out.lerp(swatch(DUST), 0.5 * smoothstep(up, 0.7, 0.95));
-    stone.copy(out).multiplyScalar(deep[j * count + i]);
-    out.copy(stone);
+    out.multiplyScalar(lerp(1, deep[j * count + i], within));
   });
 }
 

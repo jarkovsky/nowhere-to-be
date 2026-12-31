@@ -3,7 +3,7 @@
 // canyonlands-rock.js; the lines it runs along and how high the ground lies behind it are the land's own
 // (see canyonlands.js). A long wall is cut into pieces, each drawn plainly from further off.
 import * as THREE from 'three';
-import { clamp } from '../../core/math.js';
+import { clamp, smoothstep } from '../../core/math.js';
 import { CANYONLANDS_LIE } from '../canyonlands.js';
 import { rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
@@ -167,10 +167,12 @@ export function* buttesSlices(group, obstacles) {
  */
 const slotMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffffff', emissiveIntensity: 0 });
 slotMaterial.onBeforeCompile = shader => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <emissivemap_fragment>',
-    'totalEmissiveRadiance *= vColor.rgb * vColor.rgb;',
-  );
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float inside;\nvarying float vInside;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInside = inside;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vInside;')
+    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb * vColor.rgb * vInside;');
 };
 /** How strongly it glows at midday. */
 const GLOW = 0.62;
@@ -210,11 +212,29 @@ export function* slotRock(group, obstacles) {
   // The top of one side never reaches out over the slot again where it bends.
   const behind = (x, z) =>
     wash.path.nearest(x + middle.x, z + middle.z).distance < SLOT_HALF + 1.5 ? SLOT_HIGH : lies(x, z);
+  // It glows inside; out in the open, and on top of it, it is rock as any other.
+  const inner = (x, z) => {
+    const { s, distance } = wash.path.nearest(x + middle.x, z + middle.z);
+    if (Math.hypot(x - bowl[0], z - bowl[1]) < bowl[2] + 5) return 1;
+    return (
+      (1 - smoothstep(distance, SLOT_HALF + 3.5, SLOT_HALF + 7)) * (1 - smoothstep(s, slotEnds - 15, slotEnds + 2))
+    );
+  };
+  const lit = geometry => {
+    const { array, count } = geometry.attributes.position;
+    const { array: facing } = geometry.attributes.normal;
+    const inside = new Float32Array(count);
+    for (let i = 0; i < count; i++)
+      inside[i] = inner(array[i * 3], array[i * 3 + 2]) * (1 - smoothstep(facing[i * 3 + 1], 0.6, 0.9));
+    geometry.setAttribute('inside', new THREE.BufferAttribute(inside, 1));
+    return geometry;
+  };
   for (const [k, line] of slotSides.entries()) {
     const spec = {
       line,
       along,
       behind,
+      inner,
       facing: k ? -1 : 1,
       top: SLOT_HIGH,
       foot: -2,
@@ -222,8 +242,9 @@ export function* slotRock(group, obstacles) {
       swell: 1.35,
       seed: 4,
     };
-    const near = yield* slotSlices(spec);
-    const plain = yield* slotSlices({ ...spec, plain: true });
+    const near = lit(yield* slotSlices(spec));
+    yield 'slot';
+    const plain = lit(yield* slotSlices({ ...spec, plain: true }));
     const at = near.boundingSphere.center.clone();
     near.translate(-at.x, -at.y, -at.z);
     plain.translate(-at.x, -at.y, -at.z);

@@ -600,6 +600,9 @@ export const CANYONLANDS = layLand({
   nature: () => ({ desert: 1, high: 0.25 }),
 });
 
+// The road is of the red dirt of the land it leads to.
+CANYONLANDS.ways[0].tones = DIRT;
+
 /** What the things that stand there are placed by. */
 export const CANYONLANDS_LIE = {
   middle: MIDDLE,
