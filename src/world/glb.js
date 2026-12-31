@@ -1,7 +1,8 @@
 // Reads a model file: the small part of binary glTF 2.0 that the models in models/ are written
 // in (see models/README.md), and nothing else. A file holds a tree of named nodes, each with its
 // place in its parent, and meshes of triangles whose corners carry a position, a normal, a base
-// colour and a baked shade. Anything more (pictures, materials, bones, movement) is refused, by
+// colour and a baked shade, and, where one skin covers an animal that bends, the number of the joint
+// each corner moves with. Anything more (pictures, materials, bones, movement) is refused, by
 // name, so a model that has strayed from the contract is caught where it is made and not in the
 // game. It reads at once, from bytes already in hand, and needs nothing but this file: the game
 // reads the models in Node this way, and the build packs them for the page (see modelpack.js).
@@ -15,6 +16,8 @@ const NUMBERS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: 
 const WIDTHS = { SCALAR: 1, VEC3: 3, VEC4: 4 };
 
 const ATTRIBUTES = ['POSITION', 'NORMAL', 'COLOR_0', '_SHADE'];
+/** What a mesh may have as well: see models/kit/savanna/beast.py. */
+const JOINT = '_JOINT';
 const NODE_KEYS = ['name', 'children', 'mesh', 'translation', 'rotation', 'scale', 'extras'];
 const FILE_KEYS = ['asset', 'scene', 'scenes', 'nodes', 'meshes', 'accessors', 'bufferViews', 'buffers', 'extras'];
 /** What a file must not hold, and how the refusal names it. */
@@ -39,7 +42,10 @@ const REFUSED = {
  *            children: `parent` and `mesh` are places in `nodes` and `meshes`, or -1
  *   meshes   [{ position, normal, color, shade, index }]: for each corner its place and normal
  *            (three numbers each), its base colour (three, linear) and its shade (one), and
- *            the corners of each triangle. Nodes that draw the same mesh share one entry.
+ *            the corners of each triangle. Nodes that draw the same mesh share one entry. A skin that
+ *            bends has a `joint` as well, a number a corner: 5.3 moves three parts in ten with the
+ *            sixth of `joints` and the rest with the fifth, counting from nought
+ *   joints   the names of the nodes such a skin moves with, in order, or null
  *
  * Throws an Error naming `file` and what is wrong if it is not a model file to the contract.
  */
@@ -115,7 +121,7 @@ export function readGlb(data, file = 'the model file') {
     if ((piece.mode ?? 4) !== 4) refuse(`${what} is not made of triangles`);
     const names = Object.keys(piece.attributes ?? {});
     for (const name of names) {
-      if (ATTRIBUTES.includes(name)) continue;
+      if (ATTRIBUTES.includes(name) || name === JOINT) continue;
       if (name.startsWith('TEXCOORD')) refuse(`${what} has UVs`);
       if (name.startsWith('JOINTS') || name.startsWith('WEIGHTS')) refuse(`${what} has skins`);
       refuse(`${what} has ${name}`);
@@ -130,9 +136,13 @@ export function readGlb(data, file = 'the model file') {
     if (accessor?.componentType === 5121) refuse(`${what} has 8-bit colour, which bands in the darks`);
     const colour = numbers(piece.attributes.COLOR_0, `${what} COLOR_0`, { kinds: [5123, 5126], widths: [3, 4] });
     if (colour.type === 5123 && !colour.normalized) refuse(`${what} COLOR_0 is not stored as a share of one`);
+    const joint =
+      piece.attributes[JOINT] === undefined
+        ? null
+        : numbers(piece.attributes[JOINT], `${what} ${JOINT}`, { kinds: [5126], widths: [1] });
     const index = numbers(piece.indices, `${what} triangles`, { kinds: [5121, 5123, 5125], widths: [1] });
     const count = position.count;
-    if (normal.count !== count || colour.count !== count || shade.count !== count) {
+    if (normal.count !== count || colour.count !== count || shade.count !== count || (joint && joint.count !== count)) {
       refuse(`${what} has attributes of different lengths`);
     }
     if (index.count % 3) refuse(`${what} has a triangle with corners missing`);
@@ -150,6 +160,7 @@ export function readGlb(data, file = 'the model file') {
       normal: normal.values,
       color,
       shade: shade.values,
+      ...(joint && { joint: joint.values }),
       index: index.type === 5121 ? Uint16Array.from(index.values) : index.values,
     };
   });
@@ -195,6 +206,14 @@ export function readGlb(data, file = 'the model file') {
       mesh: node.mesh ?? -1,
     };
   });
-  const kind = description.scenes?.[description.scene ?? 0]?.extras?.kind;
-  return { kind: typeof kind === 'string' ? kind : null, nodes, meshes };
+  const { kind, joints: listing } = description.scenes?.[description.scene ?? 0]?.extras ?? {};
+  const joints = typeof listing === 'string' ? listing.split(',') : null;
+  const missing = joints?.find(name => !names.includes(name));
+  if (missing !== undefined) refuse(`has no node for its joint ${missing}`);
+  for (const { joint } of meshes) {
+    if (joint && !joints) refuse('has a skin that bends and no list of its joints');
+    if (joint?.some(at => !(at >= 0 && at <= joints.length - 1)))
+      refuse('has a corner that moves with a joint that is not there');
+  }
+  return { kind: typeof kind === 'string' ? kind : null, joints, nodes, meshes };
 }

@@ -14,7 +14,7 @@ import { PASSES, PLANTED, passMeadow, progress, snowLies } from '../passes.js';
 import { rockMaterial, softenRockSlices } from '../rocks.js';
 import { highSnow, terrainHeight } from '../terrain.js';
 import { birchGeometry, broadleafGeometry, bushGeometry, coniferGeometry, shadowCaster } from '../trees.js';
-import { bedsOf, layScree, layWall, survey } from './bedrock.js';
+import { bedsOf, heldBlocks, layScree, layWall, survey } from './bedrock.js';
 import { Growth, farThicket } from './rainforest-plants.js';
 
 /** Nothing that is solid, and no wall, stands nearer the road's middle than this: just behind its fence. */
@@ -154,9 +154,12 @@ function facingUp(x, z) {
   return 4 / Math.hypot(dx, 4, dz);
 }
 
+/** How far out from the road the walls of a pass begin to thin out, as a share of how far they go. */
+const WHOLE = 0.55;
+
 /** The walls of a pass and what lies at their feet, a stretch at a time. Gives back the ledges, for what grows on them. */
-function* rockSlices(kit, pass) {
-  const { starts, leaves, entry, road } = pass;
+export function* rockSlices(kit, pass) {
+  const { starts, leaves, entry, road, walled } = pass;
   const wall = {
     ...pass,
     near: BEHIND_FENCE,
@@ -164,6 +167,7 @@ function* rockSlices(kit, pass) {
     topped: (x, z, s, out) => passMeadow(pass, progress(pass, s), x, z, out),
     snowy: (x, z, y) => snowLies(x, z, 0.95, snowAt(x, z, y)),
     mossy: s => lerp(0.4, 0.7, progress(pass, s)),
+    left: walled && (({ x, z }) => 1 - smoothstep(road.nearest(x, z).distance, walled * WHOLE, walled)),
   };
   const lies = [yield* survey(wall, -1), yield* survey(wall, 1)];
   let low = Infinity;
@@ -171,6 +175,20 @@ function* rockSlices(kit, pass) {
   const beds = bedsOf(low - 4, 8101 + Math.round(entry));
   const ledges = [];
   const pieces = Math.max(1, Math.round((entry - starts) / STRETCH));
+  if (walled) {
+    // Laid once to see which blocks would be left standing alone, and then without those.
+    const blocks = [];
+    const kept = block => blocks.push(block);
+    for (const lie of lies)
+      for (let n = 0; n < pieces * 3; n++) {
+        const [from, to] = [n, n + 1].map(m => lerp(starts, entry, m / (pieces * 3)));
+        layWall({ ...wall, kept }, lie, beds, { from, to, into: { positions: [], colors: [] }, ledges: [], feet: [] });
+        yield 'pass';
+      }
+    const name = ({ side, bed, from }) => `${side} ${bed} ${Math.round(from * 10)}`;
+    const held = new Set([...heldBlocks(blocks)].map(name));
+    wall.kept = block => held.has(name(block));
+  }
   for (let k = 0; k < pieces; k++) {
     const [from, to] = [k, k + 1].map(n => lerp(starts, entry, n / pieces));
     const feet = [];
