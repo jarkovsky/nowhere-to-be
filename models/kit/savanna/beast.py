@@ -12,9 +12,10 @@ fifth. Only neighbours in the list can share a corner, so a joint others hang fr
 import math
 import os
 
+import bmesh
 import bpy
 import numpy
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 from ..animal import shade_by_rays
 from ..export import export
@@ -70,23 +71,38 @@ class Beast:
             at += len(one)
         return found
 
-    def skin(self, sculpt, triangles, colour, sway, dense=None, marks=(), far=600, far_dense=None, **options):
+    def skin(self, sculpt, triangles, colour, sway, dense=None, marks=(), far=600, far_dense=None, bands=None, far_bands=None, patches=None, **options):
         """The melted skin. `colour` gives the linear colour of each point from (points, normals), and `sway` the
         joint number of each. Every one of `marks`, (inside, colour), is a patch with a clean edge: the skin is cut
         where `inside` of the points crosses nothing, and takes the colour (one, or a function) where it is more. `far` is
-        how many triangles stand for it far away."""
-        self.pieces.append(self._skinned(sculpt, triangles, colour, sway, dense, marks, options))
-        self.far.append(self._skinned(sculpt, far, colour, None, far_dense or dense, (), options))
+        how many triangles stand for it far away. `bands` are stripes, (run, tint): `run` gives how many stripes along a
+        point lies, 2.75 being in the dark half of the third, and `tint` the colour of the dark from (points, colours). `patches` are cells with
+        straight sides and a gap between them, (wide, gap, tint): `wide` gives how far apart their middles lie at a point,
+        nothing where there are none, `gap` the part of that which is bare, and `tint` their colour from (points, cells)."""
+        self.pieces.append(self._skinned(sculpt, triangles, colour, sway, dense, marks, options, bands, patches))
+        self.far.append(self._skinned(sculpt, far, colour, None, far_dense or dense, (), options, far_bands))
         return self
 
-    def _skinned(self, sculpt, triangles, colour, sway, dense, marks, options):
+    def _skinned(self, sculpt, triangles, colour, sway, dense, marks, options, bands=None, patches=None):
         points, faces, normals = sculpt.skin(triangles, dense, **options)
+        if patches:
+            wide, gap, tint = patches
+            points, faces, cells = _patched(points, faces, wide, gap)
+            normals = sculpt.slope(points)
         painted = colour(points, normals)
         painted = painted[faces]
+        if patches:
+            within = cells >= 0
+            painted[within] = tint(points[faces[within]].reshape(-1, 3), numpy.repeat(cells[within], 3)).reshape(-1, 3, 3)
+        if bands:
+            # Stripes: cut along every edge of every one, whatever the size of the triangles, and then painted between them.
+            run, tint = bands
+            points, faces, normals, painted, middles = _cut(points, faces, normals, painted, run, 0.5)
+            dark = numpy.floor(middles * 2).astype(int) % 2 == 1
+            painted[dark] = tint(points[faces[dark]].reshape(-1, 3), painted[dark].reshape(-1, 3)).reshape(-1, 3, 3)
         for inside, tint in marks:
-            points, faces, normals, painted = _split(points, faces, normals, painted, inside)
-            middle = points[faces].mean(axis=1)
-            within = inside(middle) > 0
+            points, faces, normals, painted, middles = _cut(points, faces, normals, painted, inside)
+            within = middles > 0
             shade = numpy.array(linear(tint)) if isinstance(tint, str) else tint(points[faces[within]].reshape(-1, 3)).reshape(-1, 3, 3)
             painted[within] = shade
         return points, faces, normals[faces], painted, sway(points) if sway else numpy.zeros(len(points))
@@ -196,47 +212,114 @@ def _creased(points, faces, degrees):
     return out
 
 
-def _split(points, faces, normals, colours, inside):
-    """The skin cut along the line where `inside` is nothing, so a mark has an edge of its own."""
-    value = inside(points)
-    value = numpy.where(numpy.abs(value) < 1e-9, 1e-9, value)
-    points, normals = list(points), list(normals)
-    cuts = {}
+def _patched(points, faces, wide, gap):
+    """The skin cut into cells about middles spread evenly over it, each a little smaller than its place: the points, the
+    triangles, and for each the number of its cell, -1 in the gaps."""
+    chance = numpy.random.default_rng(7)
+    corners = points[faces]
+    area = numpy.linalg.norm(numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+    at = numpy.sort(chance.choice(len(faces), 9000, p=area / area.sum()))
+    shares = chance.dirichlet((1, 1, 1), len(at))
+    spots = (corners[at] * shares[:, :, None]).sum(axis=1)
+    apart = numpy.maximum(wide(spots), 0)
+    spots, apart = spots[apart > 0], apart[apart > 0]
+    # The next middle is always the place that is furthest from all of them, by the size cells have there.
+    middles, sizes = [spots[0]], [apart[0]]
+    room = numpy.linalg.norm(spots - spots[0], axis=1) / apart
+    while room.max() > 1:
+        k = int(room.argmax())
+        middles.append(spots[k])
+        sizes.append(apart[k])
+        room = numpy.minimum(room, numpy.linalg.norm(spots - spots[k], axis=1) / apart)
+    middles, sizes = numpy.array(middles), numpy.array(sizes)
+    mesh = bmesh.new()
+    made = [mesh.verts.new(p) for p in points]
+    for face in faces:
+        mesh.faces.new([made[k] for k in face])
+    number = mesh.faces.layers.int.new('cell')
+    for i, (middle, size) in enumerate(zip(middles, sizes)):
+        reach = size * 1.15
+        inside = [f for f in mesh.faces if f[number] == 0 and min((v.co - Vector(middle)).length for v in f.verts) < reach]
+        away = numpy.linalg.norm(middles - middle, axis=1)
+        for j in numpy.argsort(away)[1:]:
+            if away[j] > 2.3 * size or not inside:
+                break
+            way = Vector(middles[j] - middle).normalized()
+            spot = Vector((middles[j] + middle) / 2) - way * (size * gap / 2)
+            geometry = list({e for f in inside for e in f.edges}) + list({v for f in inside for v in f.verts}) + inside
+            found = bmesh.ops.bisect_plane(mesh, geom=geometry, dist=size * 0.02, plane_co=spot, plane_no=way)
+            inside = [f for f in found['geom'] if isinstance(f, bmesh.types.BMFace) and (f.calc_center_median() - spot).dot(way) < 0]
+        for f in inside:
+            if (f.calc_center_median() - Vector(middle)).length < reach:
+                f[number] = i + 1
+                f.material_index = i + 1
+    bmesh.ops.dissolve_limit(mesh, angle_limit=0.09, verts=mesh.verts, edges=mesh.edges, delimit={'MATERIAL'})
+    bmesh.ops.triangulate(mesh, faces=mesh.faces, quad_method='BEAUTY', ngon_method='BEAUTY')
+    mesh.verts.index_update()
+    out = numpy.array([tuple(v.co) for v in mesh.verts])
+    corners = numpy.array([[v.index for v in f.verts] for f in mesh.faces])
+    cells = numpy.array([f[number] - 1 for f in mesh.faces])
+    mesh.free()
+    return out, corners, cells
 
-    def cut(a, b):
-        key = (min(a, b), max(a, b))
+
+def _cut(points, faces, normals, colours, run, step=None):
+    """The skin cut along the lines where `run` of the points crosses a whole number of `step` (or nothing, without one), so
+    what is painted between them has an edge of its own. Corners that lie nearly on a line are moved onto it, which keeps
+    slivers away. Gives the value in the middle of every triangle as well."""
+    points, normals, value = points.copy(), [n for n in normals], numpy.array(run(points), dtype=float)
+    near = numpy.round(value / step) * step if step else numpy.zeros(len(value))
+    edges = numpy.unique(numpy.sort(numpy.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1), axis=0)
+    best, goal = numpy.full(len(points), 0.3), {}
+    for a, b in numpy.concatenate([edges, edges[:, ::-1]]):
+        rise = value[b] - value[a]
+        share = (near[a] - value[a]) / rise if abs(rise) > 1e-9 else 9
+        if 0 <= share < best[a]:
+            best[a], goal[a] = share, (b, share)
+    moved = {a: points[a] * (1 - share) + points[b] * share for a, (b, share) in goal.items()}
+    for a, spot in moved.items():
+        points[a], value[a] = spot, near[a]
+    points, cuts = list(points), {}
+
+    def between(p, q, level):
+        (a, va, ca), (b, vb, cb) = p, q
+        share = (level - va) / (vb - va)
+        key = (min(a, b), max(a, b), level)
         if key not in cuts:
-            low, high = key
-            # Where along the edge: looked for, as the line need not run straight between the corners.
-            near, far_ = 0.0, 1.0
-            for _ in range(8):
-                half = (near + far_) / 2
-                spot = points[low] * (1 - half) + points[high] * half
-                if (inside(spot[None])[0] > 0) == (value[low] > 0):
-                    near = half
-                else:
-                    far_ = half
-            share = min(0.88, max(0.12, (near + far_) / 2))
-            points.append(points[low] * (1 - share) + points[high] * share)
-            normal = normals[low] * (1 - share) + normals[high] * share
+            points.append(points[a] * (1 - share) + points[b] * share)
+            normal = normals[a] * (1 - share) + normals[b] * share
             normals.append(normal / max(numpy.linalg.norm(normal), 1e-9))
-            cuts[key] = (len(points) - 1, share)
-        return cuts[key]
+            cuts[key] = len(points) - 1
+        return cuts[key], level, ca * (1 - share) + cb * share
 
-    made, painted = [], []
+    made, painted, middles = [], [], []
+
+    def keep(corners):
+        middle = sum(corner[1] for corner in corners) / len(corners)
+        for k in range(1, len(corners) - 1):
+            made.append((corners[0][0], corners[k][0], corners[k + 1][0]))
+            painted.append(numpy.array((corners[0][2], corners[k][2], corners[k + 1][2])))
+            middles.append(middle)
+
     for face, colour in zip(faces, colours):
-        marks = [value[corner] > 0 for corner in face]
-        if sum(marks) in (0, 3):
-            made.append(tuple(face))
-            painted.append(colour)
-            continue
-        odd = marks.index(sum(marks) == 1)
-        order = [odd, (odd + 1) % 3, (odd + 2) % 3]
-        a, b, c = (int(face[k]) for k in order)
-        ca, cb, cc = (colour[k] for k in order)
-        (ab, s), (ac, t) = cut(a, b), cut(a, c)
-        cab = ca * (1 - s) + cb * s if a < b else cb * (1 - s) + ca * s
-        cac = ca * (1 - t) + cc * t if a < c else cc * (1 - t) + ca * t
-        made += [(a, ab, ac), (ab, b, c), (ab, c, ac)]
-        painted += [numpy.array((ca, cab, cac)), numpy.array((cab, cb, cc)), numpy.array((cab, cc, cac))]
-    return numpy.array(points), numpy.array(made), numpy.array(normals), numpy.array(painted)
+        rest = [(int(corner), value[corner], tint) for corner, tint in zip(face, colour)]
+        low, high = value[face].min(), value[face].max()
+        levels = numpy.arange(math.floor(low / step) + 1, math.ceil(high / step)) * step if step else [0.0]
+        for level in levels:
+            if not low < level < high:
+                continue
+            under, over = [], []
+            for p, q in zip(rest, rest[1:] + rest[:1]):
+                if p[1] <= level:
+                    under.append(p)
+                if p[1] >= level:
+                    over.append(p)
+                if (p[1] - level) * (q[1] - level) < 0:
+                    corner = between(p, q, level)
+                    under.append(corner)
+                    over.append(corner)
+            keep(under)
+            rest = over
+        keep(rest)
+    return numpy.array(points), numpy.array(made), numpy.array(normals), numpy.array(painted), numpy.array(middles)
+

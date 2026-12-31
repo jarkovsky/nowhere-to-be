@@ -140,6 +140,8 @@ class Sculpt:
                 bpy.data.meshes.remove(tried)
             guess = (low + high) / 2 if high < 1 else guess * 1.6
             guess = min(guess, 1.0)
+        if made is None:
+            raise ValueError('cannot thin %d triangles down to %d: `dense` asks for too much' % (whole, triangles))
         made.calc_loop_triangles()
         spots = numpy.array([tuple(v.co) for v in made.vertices])
         corners = numpy.array([tuple(t.vertices) for t in made.loop_triangles])
