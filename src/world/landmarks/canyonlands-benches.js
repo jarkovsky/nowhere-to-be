@@ -40,8 +40,8 @@ function* faceSlices({ line, high, back = 4.6, seed = 1 }) {
     const [x, z, ox, oz] = way.at(column.s);
     const foot = lies(x + ox * 1.4, z + oz * 1.4);
     const wanted = high(column.s, column.s / way.length);
-    // Where there is hardly a step it goes under the ground.
-    const top = wanted - foot < 0.35 ? foot - 0.4 : wanted;
+    // Where there is hardly a step it goes under the ground, and well under: no edge of it may come through.
+    const top = wanted - foot < 0.35 ? foot - 1.6 : wanted;
     const tall = Math.max(0.3, top - foot);
     const thick = Math.min(tall * 0.55, 0.5 + 0.7 * valueNoise(x / 6, z / 6 + seed, 6181));
     const worn = Math.min(0.9, tall * 0.4) * (0.6 + 0.6 * valueNoise(x / 4 + seed, z / 4, 6183));
@@ -53,9 +53,9 @@ function* faceSlices({ line, high, back = 4.6, seed = 1 }) {
       places[at + 1] = y;
       places[at + 2] = z + oz * by;
     };
-    put(0, 0.7, foot - 1);
-    put(1, 0.35, foot + tall * 0.12);
-    put(2, 0, lerp(foot, top - thick, 0.6));
+    put(0, 0.7, Math.min(foot, top) - 1);
+    put(1, 0.35, Math.min(foot + tall * 0.12, top));
+    put(2, 0, Math.min(lerp(foot, top - thick, 0.6), top));
     put(3, -worn, top - thick - tall * 0.12);
     put(4, -worn - 0.05, top - thick - 0.03);
     put(5, 0.3, top - thick);

@@ -1,12 +1,14 @@
 // What stands and grows in the canyonlands (see canyonlands.js for their site and their ground). It is
 // built only as the camera comes near the land, a slice at a time, and is given the tools to do it
 // with (see kitFor in farbuild.js).
+import * as THREE from 'three';
 import { model } from '../models.js';
 import {
   buildBats,
   buildBighorn,
   buildCondors,
   buildCoyote,
+  buildHighBighorn,
   buildJackrabbits,
   buildPronghorn,
   buildRoadrunner,
@@ -39,6 +41,20 @@ const begun = build => (group, obstacles) => {
   built.update(0, 0, null);
   return built;
 };
+
+/** How far off the camp's chairs and the lesser parts of its awning and its kitchen are still drawn. */
+const LESSER = 110;
+/** Leaves out from afar what of the camp in `root` moves on its own but its awning's cloth: each is a draw of its own. */
+function sparing(root) {
+  const parts = root.children.filter(({ isGroup }) => isGroup).flatMap(({ children }) => children);
+  const wide = ({ geometry }) => (geometry.computeBoundingSphere(), geometry.boundingSphere.radius);
+  const cloth = Math.max(...parts.map(wide));
+  for (const part of parts) {
+    if (wide(part) === cloth) continue;
+    const frame = part.parent;
+    frame.add(new THREE.LOD().addLevel(part, 0).addLevel(new THREE.Object3D(), LESSER));
+  }
+}
 
 /** Builds what is in the canyonlands, a slice at a time: yield between its parts, every few milliseconds. */
 export function* canyonlandsSlices(kit) {
@@ -95,6 +111,7 @@ export function* canyonlandsSlices(kit) {
   // Those that live here.
   yield* kit.stand('pronghorn', begun(buildPronghorn), { sight: 230, roams: 24 });
   yield* kit.stand('bighorn', begun(buildBighorn), { sight: 230, roams: 12 });
+  yield* kit.stand('high bighorn', begun(buildHighBighorn), { sight: 230, roams: 12 });
   yield* kit.stand('jackrabbits', begun(buildJackrabbits), { sight: 170, roams: 24 });
   yield* kit.stand('roadrunner', begun(buildRoadrunner), { sight: 170, roams: 95 });
   yield* kit.stand('coyote', begun(buildCoyote), { sight: 230, roams: 60 });
@@ -113,7 +130,11 @@ export function* canyonlandsSlices(kit) {
   const { id, campsite } = kit.land;
   yield* kit.stand(
     'camp',
-    (group, obstacles) => overlandCamp(group, obstacles, { id, ...campsite, gear, cloth: '#c56a3f' }),
+    (group, obstacles) => {
+      const camp = overlandCamp(group, obstacles, { id, ...campsite, gear, cloth: '#c56a3f' });
+      sparing(group.children[0]);
+      return camp;
+    },
     { sight: 225 },
   );
 }

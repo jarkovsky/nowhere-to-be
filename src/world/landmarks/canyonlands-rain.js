@@ -28,7 +28,7 @@ const NOISE = /* glsl */ `
   }
 `;
 
-/** Water lit as anything else is, `lies` where in it a corner is; `into` is put in once its colour is known. */
+/** Water lit as anything else is, `lies` where in it a corner is, how far it rises as it comes and how deep it then is; `into` is put in once its colour is known. */
 function wet(into, { side = THREE.FrontSide } = {}) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side });
   material.onBeforeCompile = shader => {
@@ -36,7 +36,7 @@ function wet(into, { side = THREE.FrontSide } = {}) {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec3 lies;\nvarying vec3 vLies;\nuniform float running;\nvarying vec3 vUp;',
+        '#include <common>\nattribute vec4 lies;\nvarying vec4 vLies;\nuniform float running;\nvarying vec3 vUp;',
       )
       .replace(
         '#include <begin_vertex>',
@@ -45,7 +45,7 @@ function wet(into, { side = THREE.FrontSide } = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vLies;\nvarying vec3 vUp;\nuniform float running;\nuniform float clock;\nuniform vec3 zenith;\n${NOISE}`,
+        `#include <common>\nvarying vec4 vLies;\nvarying vec3 vUp;\nuniform float running;\nuniform float clock;\nuniform vec3 zenith;\n${NOISE}`,
       )
       .replace('#include <emissivemap_fragment>', into);
   };
@@ -70,7 +70,9 @@ const streamMaterial = wet(/* glsl */ `
   float wave = ripple( vec2( vLies.x * 5.0, vLies.y * 0.8 - clock * 1.7 ) )
     + 0.5 * ripple( vec2( vLies.x * 11.0 + 3.0, vLies.y * 2.1 - clock * 2.6 ) );
   float along = 1.0 - clamp( abs( dot( normalize( vViewPosition ), normalize( vUp ) ) ), 0.0, 1.0 );
-  float shore = 1.0 - smoothstep( 0.72, 1.0, abs( vLies.x ) );
+  // Thinner towards its edge, and wherever it is shallow, or the ground would cut it off along its own triangles.
+  float deep = vLies.w - vLies.z * ( 1.0 - running );
+  float shore = ( 1.0 - smoothstep( 0.72, 1.0, abs( vLies.x ) ) ) * smoothstep( 0.01, 0.1, deep );
   diffuseColor.rgb *= 0.86 + 0.24 * wave;
   diffuseColor.a = shore * smoothstep( 0.02, 0.3, running ) * mix( 0.72, 0.94, along );
   totalEmissiveRadiance += zenith * ( 0.08 + 0.62 * pow( along, 3.0 ) ) * ( 0.8 + 0.3 * wave );
@@ -94,7 +96,7 @@ function sheet(rows, across, at) {
     }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('lies', new THREE.Float32BufferAttribute(lie, 3));
+  geometry.setAttribute('lies', new THREE.Float32BufferAttribute(lie, 4));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(index);
@@ -148,7 +150,7 @@ function* fallsSlices(own, walls) {
       const o = outs[k] + (1 - u * u) * 0.25;
       return {
         place: [x + ox * o - oz * u * wide, y, z + oz * o + ox * u * wide],
-        where: [u, top - y, 0],
+        where: [u, top - y, 0, 1],
         normal: [ox * 0.6, 0.8, oz * 0.6],
         tone: SILVER,
       };
@@ -163,13 +165,15 @@ function* fallsSlices(own, walls) {
 
 /** How deep the stream is in the middle of the bed when it runs full. */
 const DEEPEST = 0.24;
+/** How many corners it has from side to side. */
+const ACROSS = 7;
 function streamGeometry() {
   const { path } = wash;
   const [from, to] = [10, path.length - 60];
-  const rows = Math.round((to - from) / 3.2);
-  return sheet(rows + 1, 5, (k, i) => {
+  const rows = Math.round((to - from) / 4);
+  return sheet(rows + 1, ACROSS, (k, i) => {
     const s = lerp(from, to, k / rows);
-    const u = (i / 4) * 2 - 1;
+    const u = (i / (ACROSS - 1)) * 2 - 1;
     // It wanders about in its bed and is never as broad.
     const half = washHalf(s) * (0.5 + 0.2 * valueNoise(s / 19, 4.4, 6421));
     const aside = (valueNoise(s / 23, 8.1, 6427) - 0.5) * washHalf(s) * 0.5;
@@ -180,9 +184,10 @@ function streamGeometry() {
     });
     // Level from side to side, just under the sand while there is none.
     const y = (bed[0] + bed[1] + bed[2]) / 3 - 0.06;
+    const rises = DEEPEST + 0.06;
     return {
       place: [x - middle.x, y, z - middle.z],
-      where: [u, s, DEEPEST + 0.06],
+      where: [u, s, rises, y + rises - lies(x - middle.x, z - middle.z)],
       normal: [0, 1, 0],
       tone: SILT,
     };
@@ -214,7 +219,7 @@ function poolsGeometry() {
       const out = r * reach * uneven;
       return {
         place: [x + Math.cos(a) * out * 1.25, y, z + Math.sin(a) * out],
-        where: [reach, a + turn * 9, 0.02],
+        where: [reach, a + turn * 9, 0.02, 1],
         normal: [0, 1, 0],
         tone: DEEP,
       };
@@ -233,7 +238,7 @@ function merged(shapes) {
   }
   for (const name of Object.keys(shapes[0].attributes)) {
     const all = shapes.flatMap(shape => Array.from(shape.attributes[name].array));
-    geometry.setAttribute(name, new THREE.Float32BufferAttribute(all, 3));
+    geometry.setAttribute(name, new THREE.Float32BufferAttribute(all, shapes[0].attributes[name].itemSize));
   }
   geometry.setIndex(index);
   geometry.computeBoundingSphere();

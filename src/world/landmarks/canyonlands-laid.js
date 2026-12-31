@@ -44,7 +44,7 @@ export function rayOnto(group, about, reach) {
   };
   group.traverse(object => {
     // Of what is drawn plainly from further off, only the near shape.
-    if (object.isLOD) take(object.levels[0].object);
+    if (object.isLOD && object.levels[0].object.isMesh) take(object.levels[0].object);
   });
   const ray = new THREE.Ray();
   const met = new THREE.Vector3();

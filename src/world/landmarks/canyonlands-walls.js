@@ -15,6 +15,8 @@ const { middle, floor, edges, buttes, tops, shelf, wash, slotEnds, bowl } = CANY
 /** How long the pieces are that a wall is cut into, and from how far off one is drawn plainly, in metres. */
 const PIECE = 92;
 const NEAR = 170;
+/** From how far off two pieces are drawn as one: by then both are plain. */
+const TOGETHER = 340;
 /** The same for a butte, which is looked at from all round. */
 const BUTTE_NEAR = 380;
 
@@ -90,12 +92,28 @@ function* raise(group, obstacles, { line, ...spec }) {
   yield 'pieces';
   const plain = piecesOf(yield* wallSlices({ ...all, plain: true }));
   yield 'pieces';
-  shapes.forEach(({ geometry, middle: at }, k) => {
+  const each = shapes.map(({ geometry, middle: at }, k) => {
     const { geometry: other, middle: own } = plain[k];
     other.translate(own.x - at.x, own.y - at.y, own.z - at.z);
     other.computeBoundingSphere();
-    group.add(eitherShape(geometry, other, at, NEAR));
+    return eitherShape(geometry, other, at, NEAR);
   });
+  for (let k = 0; k < each.length; k += 2) group.add(each[k + 1] ? asOne(each[k], each[k + 1]) : each[k]);
+}
+
+/** Two of a wall's pieces (see eitherShape), which from far off are one. */
+function asOne(...pieces) {
+  const at = pieces[0].position.clone().lerp(pieces[1].position, 0.5);
+  const near = new THREE.Group();
+  const plain = pieces.map(piece => {
+    piece.position.sub(at);
+    near.add(piece);
+    const { x, y, z } = piece.position;
+    return piece.levels[1].object.geometry.clone().translate(x, y, z);
+  });
+  const shown = new THREE.LOD().addLevel(near, 0).addLevel(meshOf(mergeGeometries(plain)), TOGETHER);
+  shown.position.copy(at);
+  return shown;
 }
 
 /** The wall on the upper side of the shelf road, from where the road leaves the rim to round its first hairpin. */
