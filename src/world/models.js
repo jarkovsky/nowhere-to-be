@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { smoothColorMaterial } from './build.js';
 import { readGlb } from './glb.js';
-import { expandBase, expandMesh, modelsIn, packModel } from './modelpack.js';
+import { expandBase, expandJoints, expandMesh, modelsIn, packModel } from './modelpack.js';
 import { fetchPacked } from './pack.js';
 
 /* global __MODEL_PACK__, process */
@@ -123,6 +123,11 @@ class ModelNode {
     return (shape.base ??= expandBase(shape.kept, LINEAR));
   }
 
+  /** The number of the joint each corner of its shape moves with (see `joints`), or null where it is all of one piece. */
+  get joint() {
+    return this.shape ? expandJoints(this.shape.kept) : null;
+  }
+
   /** The baked shade of each corner of its shape, from 1 in the open down to about a half. */
   get shade() {
     return this.geometry?.userData.shade ?? null;
@@ -134,6 +139,8 @@ class Model {
     this.name = name;
     /** What the file says it is, which sets its budget: 'garage', 'livery', 'traffic', 'machine', 'animal', 'landmark', 'prop'. */
     this.kind = kept.kind;
+    /** The names of the joints a skin that bends moves with, in the order its corners number them, or null. */
+    this.joints = kept.joints ?? null;
     // Nodes that draw the same mesh (the four wheels) share one shape, and so one geometry.
     const shapes = kept.meshes.map(mesh => ({ kept: mesh, geometry: null, base: null }));
     /** Every node by its name, each parent before its children. */

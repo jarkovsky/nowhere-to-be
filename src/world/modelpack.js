@@ -6,7 +6,8 @@
 //
 // A corner's place is kept as 16 bits along each side of its mesh's box (a hundredth of a
 // millimetre on a car), its normal as 8 bits a direction, its base colour as the 8 bits of each
-// of red, green and blue that a colour written '#rrggbb' has, and its shade as 8 bits. The
+// of red, green and blue that a colour written '#rrggbb' has, and its shade as 8 bits. A skin that
+// bends has the number of each corner's joint too, in 1024ths. The
 // triangles stay a list of corners, and are spread out only when a mesh is first wanted. In the
 // file itself the places and the triangles are written as steps from the one before, which are
 // small numbers and compress to an eighth less, and put back as they were when it is read.
@@ -15,13 +16,17 @@ import { pack, unpack } from './pack.js';
 /** Changes with the layout below, so a page never reads a file made for another. */
 export const PACK_VERSION = 2;
 
+/** How many steps there are from one joint to the next. */
+const JOINT_STEPS = 1024;
+
 const encoded = value => (value <= 0.0031308 ? value * 12.92 : 1.055 * Math.pow(value, 1 / 2.4) - 0.055);
 const byte = value => Math.max(0, Math.min(255, Math.round(value * 255)));
 
 /** A model as readGlb gives it (see glb.js), as it is kept. */
-export function packModel({ kind, nodes, meshes }) {
+export function packModel({ kind, joints, nodes, meshes }) {
   return {
     kind,
+    ...(joints && { joints }),
     nodes: nodes.map(node => ({ ...node })),
     meshes: meshes.map(mesh => {
       const count = mesh.shade.length;
@@ -44,7 +49,8 @@ export function packModel({ kind, nodes, meshes }) {
       }
       for (let i = 0; i < count; i++) shade[i] = byte(mesh.shade[i]);
       const index = count > 65536 ? Uint32Array.from(mesh.index) : Uint16Array.from(mesh.index);
-      return { box, position, normal, color, shade, index };
+      const joint = mesh.joint && Uint16Array.from(mesh.joint, at => Math.round(at * JOINT_STEPS));
+      return { box, position, normal, color, shade, ...(joint && { joint }), index };
     }),
   };
 }
@@ -78,6 +84,11 @@ export function expandMesh({ box, position, normal, color, shade, index }, linea
     }
   }
   return out;
+}
+
+/** The number of the joint each corner of a kept mesh moves with, spread out as expandMesh does, or null. */
+export function expandJoints({ joint, index }) {
+  return joint ? Float32Array.from(index, corner => joint[corner] / JOINT_STEPS) : null;
 }
 
 /** The base colours of a kept mesh on their own, three numbers a corner, spread out as expandMesh does. */

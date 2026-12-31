@@ -101,6 +101,10 @@ const PLACES = [
     'rainforest ford',
     "const p = L.RAINFOREST.ways.find(w => w.id === 'rainforest-middle').path.at(212); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],
+  [
+    'savanna waterhole',
+    "const p = L.SAVANNA.ways.find(w => w.id === 'savanna-loop').path.at(1802); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+  ],
   ['rough trail', 'const p = L.ROUGH.path.at(60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))'],
   [
     'lookout',
