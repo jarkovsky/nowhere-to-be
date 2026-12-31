@@ -22,23 +22,62 @@ const DECK = '#7d817d';
 const RAIL = '#d8b23c';
 const PILE = '#5d4a39';
 
-/** Where the chimney of a house comes out, in the house's own frame (see models/turfhouse.py). */
-const CHIMNEY = { x: -0.9, y: 4.88, z: -0.6 };
+/**
+ * The village's three houses, each traced from one that stands (see models/<its name>.py), in the house's own frame:
+ * x to the right as you face its front, z out of that front. `walls` are the oblongs it takes up on the ground, each
+ * [x, z, half its length, half its depth, how tall], and `smoke` is where its chimney ends.
+ *
+ * turfhouse    the small one, its door up stone steps round its right end
+ * longhouse    a farmer's long house, its door at the left end, off a railed landing of planks
+ * schoolhouse  tall windows, and along its back a lean-to with the door in it; a stove pipe at its ridge
+ */
+const HOUSES = {
+  turfhouse: {
+    walls: [
+      [0, 0, 3.75, 2.65, 4.3],
+      [4.2, -0.6, 0.55, 0.75],
+    ],
+  },
+  longhouse: {
+    walls: [
+      [0, 0, 4.95, 2.55, 5.5],
+      [-5.4, -0.95, 0.65, 1.55],
+    ],
+  },
+  schoolhouse: {
+    walls: [
+      [0, 0, 4.35, 2.75, 4.9],
+      [-1.55, -3.65, 2.7, 1.2, 2.7],
+    ],
+    smoke: { x: 2.6, y: 5.75, z: -0.45 },
+  },
+};
 
 /**
- * A wooden house with its long side to the water (models/turfhouse.py): lapped boards in the colour its spot gives
- * it, white trim, a roof of turf and its door round one end, the other end if `mirrored`. Returns where its smoke rises.
+ * Which house stands on each spot of FJORD_VILLAGE.houses, and how: as its mirror image if `mirrored`, and `x` to
+ * the right and `z` to the front of the middle of the spot. No two neighbours are alike, each has its door on the
+ * side of the quay, and the long ones keep clear of the house next to them.
  */
-function house(parts, obstacles, spot, mirrored = false) {
+const STANDING = [
+  { model: 'turfhouse', mirrored: true },
+  { model: 'schoolhouse', x: 0.6, z: 1 },
+  { model: 'turfhouse' },
+  { model: 'longhouse', mirrored: true, x: -1 },
+  { model: 'longhouse' },
+];
+
+/**
+ * A wooden house with its long side to the water: lapped boards in the colour its spot gives it, a roof of turf.
+ * Returns where its smoke rises, if it has a chimney that smokes.
+ */
+function house(parts, obstacles, spot, { model, mirrored = false, x = 0, z = 0 }) {
   const { at, local, rotation } = framer(spot);
-  building('turfhouse')?.add(parts, at(0, 0, 0), undefined, mirrored, { walls: spot.paint });
+  const { walls, smoke } = HOUSES[model];
+  building(model)?.add(parts, at(x, 0, z), undefined, mirrored, { walls: spot.paint });
   const side = mirrored ? -1 : 1;
-  obstacles.push(
-    { ...local(0, 0), halfX: 3.75, halfZ: 2.65, rotation, radius: 0, tall: 4.3 },
-    // The stone steps up to its door.
-    { ...local(side * 4.2, -0.6), halfX: 0.55, halfZ: 0.75, rotation, radius: 0 },
-  );
-  return at(side * CHIMNEY.x, CHIMNEY.y + 0.2, CHIMNEY.z);
+  for (const [lx, lz, halfX, halfZ, tall] of walls)
+    obstacles.push({ ...local(x + side * lx, z + lz), halfX, halfZ, rotation, radius: 0, ...(tall && { tall }) });
+  return smoke && at(x + side * smoke.x, smoke.y, z + smoke.z);
 }
 
 /** A boathouse at the water's edge: red boards, a dark roof and big doors facing the water. */
@@ -387,15 +426,14 @@ function trollSign(scene, parts) {
 export function buildFjord(scene, obstacles) {
   water(scene);
   const parts = new PartsBuilder();
-  // Every other one is the mirror image of its neighbour, so no two doors along the shore are at the same end.
-  const chimneys = FJORD_VILLAGE.houses.map((spot, i) => house(parts, obstacles, spot, i % 2 === 1));
+  const chimneys = FJORD_VILLAGE.houses.map((spot, i) => house(parts, obstacles, spot, STANDING[i]));
   for (const spot of FJORD_VILLAGE.boathouses) boathouse(parts, obstacles, spot);
   staveChurch(parts, obstacles, FJORD_VILLAGE.church);
   ferryQuay(parts, obstacles);
   trollSign(scene, parts);
   ferrySign(scene, parts);
   scene.add(parts.mesh());
-  const smoke = createSmoke(scene, chimneys[1], { rise: 7, size: 0.45 });
+  const smoke = createSmoke(scene, chimneys.find(Boolean), { rise: 7, size: 0.35 });
   const spray = waterfalls(scene);
   let time = 0;
   return {

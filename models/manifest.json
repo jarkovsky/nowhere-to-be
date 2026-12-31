@@ -2592,6 +2592,21 @@
         { "name": "wheel.rr", "parent": null, "triangles": 596 }
       ]
     },
+    "longhouse": {
+      "kind": "prop",
+      "source": "99089f703238f626",
+      "file": "6d554b0c323a9601",
+      "blender": "5.2.1",
+      "bytes": 98276,
+      "triangles": 1868,
+      "far": 64,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 48 },
+        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "house", "parent": null, "triangles": 1604 },
+        { "name": "walls", "parent": null, "triangles": 264 }
+      ]
+    },
     "lorry": {
       "kind": "garage",
       "source": "668b9756225340fa",
@@ -3896,6 +3911,21 @@
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
+    "schoolhouse": {
+      "kind": "prop",
+      "source": "63f572e801172bcf",
+      "file": "0131e25a61ea803b",
+      "blender": "5.2.1",
+      "bytes": 99956,
+      "triangles": 1768,
+      "far": 76,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 48 },
+        { "name": "far.walls", "parent": null, "triangles": 28 },
+        { "name": "house", "parent": null, "triangles": 1344 },
+        { "name": "walls", "parent": null, "triangles": 424 }
+      ]
+    },
     "sheep": {
       "kind": "animal",
       "source": "32eefec40ef3d3f7",
@@ -4216,7 +4246,7 @@
     },
     "stavechurch": {
       "kind": "landmark",
-      "source": "2e41f4286b77c333",
+      "source": "c8dd9d7106576c24",
       "file": "d6d5b9a9bd6fda72",
       "blender": "5.2.1",
       "bytes": 356376,
@@ -4777,17 +4807,17 @@
     },
     "turfhouse": {
       "kind": "prop",
-      "source": "48f4f8afb7807843",
-      "file": "3bd3392d624821b2",
+      "source": "5d8771868b78a096",
+      "file": "8271f43fe02ee778",
       "blender": "5.2.1",
-      "bytes": 136496,
-      "triangles": 2608,
+      "bytes": 128672,
+      "triangles": 2480,
       "far": 64,
       "nodes": [
         { "name": "far", "parent": null, "triangles": 48 },
         { "name": "far.walls", "parent": null, "triangles": 16 },
         { "name": "house", "parent": null, "triangles": 2216 },
-        { "name": "walls", "parent": null, "triangles": 392 }
+        { "name": "walls", "parent": null, "triangles": 264 }
       ]
     },
     "van": {

@@ -21,8 +21,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
-from kit.coast import lapped, sash, stone_foot  # noqa: E402
-from kit.house import DARK, PANES, House, Place, chance, toned, walls  # noqa: E402
+from kit.coast import lapped, lapped_round, sash, stone_foot, turfed  # noqa: E402
+from kit.house import DARK, PANES, House, toned, walls  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
 W, D = 7.2, 5.0
@@ -56,8 +56,7 @@ on = walls(W, D)
 # --- The walls: lapped boards on all four and up the gables, the casings standing on them -----------------------
 house.gabled(W, D, FLOOR - 0.04, EAVE - 0.01, RIDGE - 0.01, PAINT[1], {}, axis='x')
 PAIR, ALONE = -1.26, 2.27
-for salt, (name, long) in enumerate((('front', W), ('back', W), ('right', D), ('left', D))):
-    lapped(house, on[name], -long / 2, long / 2, ROWS, PAINT, salt=salt)
+lapped_round(house, [(-W / 2, D / 2), (W / 2, D / 2), (W / 2, -D / 2), (-W / 2, -D / 2)], ROWS, PAINT)
 #: The door in the right-hand end, towards the back, as wide as its casing.
 ENTRY = (0.08, 1.12)
 #: The little window up in each gable takes two boards' height.
@@ -92,38 +91,8 @@ for sx in (-1, 1):
         x, z = sx * W / 2, sz * D / 2
         house.box((x - 0.075, FLOOR - 0.03, z - 0.075), (x + 0.075, EAVE, z + 0.075), WHITE)
 
-# --- The roof: boards, birch bark showing pale at their edge, and turf on that ------------------------------------
-boards = house.gable_roof(D, W, EAVE - 0.02, RIDGE - 0.02, [BARK], 1, axis='x', over=0.5, ends=0.3, pieces=1, thick=0.045, step=0,
-                          under=UNDER, edge=BARK)
-turf = house.gable_roof(D, W, EAVE, RIDGE, TURF, 4, axis='x', over=0.36, ends=0.3, pieces=4, thick=0.27, step=0.012, under=UNDER,
-                        edge=EARTH, salt=3)
-# The boards up the gables that keep the turf in, crossing over the ridge.
-house.barge(turf, WHITE, high=0.31, thick=0.045, up=0.05, foot=0.17)
-for at, way in ((turf['start'], -1), (turf['end'], 1)):
-    peak = at + turf['along'] * way * 0.0125
-    peak.y += turf['top'] - 0.14
-    for down in turf['down']:
-        house.beam(tuple(peak), tuple(peak - down * 0.5), 0.045, 0.2, WHITE, soft=False)
-# The log along each eave that keeps it from sliding off, and the hooks the log lies in.
-for down in turf['down']:
-    out = turf['along'].cross(down)
-    out = -out if out.y < 0 else out
-    foot = turf['start'] + down * (turf['reach'] + 0.065) + out * 0.113
-    house.pipe([foot + turf['along'] * 0.06, foot + turf['along'] * (turf['length'] - 0.06)], 0.085, LOG, sides=6)
-    for k in range(4):
-        hook = turf['start'] + turf['along'] * (turf['length'] * (k + 0.5) / 4) + down * (turf['reach'] + 0.14)
-        house.beam(tuple(hook - out * 0.02), tuple(hook + out * 0.2), 0.06, 0.05, toned(LOG, 0.8), up=tuple(down))
-# The long grass along the ridge, against the sky.
-top = Place((-W / 2 - 0.26, RIDGE + turf['top'] - 0.07, 0), (1, 0, 0))
-long = W + 0.52
-blades = [(0, 0), (long, 0)]
-TEETH = 13
-for k in range(TEETH + 1):
-    u = long * (1 - k / TEETH)
-    blades.append((u, 0.07 + 0.05 * chance(k, 1)))
-    if k < TEETH:
-        blades.append((u - long * (0.35 + 0.3 * chance(k, 2)) / TEETH, 0.17 + 0.17 * chance(k, 3)))
-house.plate(top, blades, -0.07, 0.07, GRASS)
+# --- The roof: turf on boards and birch bark, held in by boards up the gables and a log along each eave ------------
+turf = turfed(house, D, W, EAVE, RIDGE, TURF, WHITE, bark=BARK, earth=EARTH, under=UNDER, log=LOG, grass=GRASS)
 
 # The chimney, of stone, behind the ridge.
 CHIMNEY = (-0.9, -0.6, 4.88)

@@ -1,6 +1,6 @@
 """What the fjord village and the Lofoten shore are made with, on top of the House of kit/house: roofs of
 shingles that run round a building and turn its corners, walls of upright boards, of lapped ones and of shingles,
-windows set on a boarded wall, crosses, footings of field stones.
+windows set on a boarded wall, crosses, footings of field stones, roofs of turf.
 
 An outline is a list of (x, z) corners in the building's frame (see kit/house), walked either way round.
 """
@@ -160,6 +160,43 @@ def lapped(house, place, u0, u1, heights, tones, proud=0.055, lip=0.02, back=0.0
     return house.solid(faces)
 
 
+def lapped_round(house, outline, heights, tones, proud=0.055, lip=0.02, back=0.02, salt=0, closed=True):
+    """Lapped boards all round a building whose corners are square, as one solid: the boards of two walls meet in a
+    mitre at each corner, where a corner board covers them. `outline` is its walls' feet, `heights` where the boards
+    meet from the bottom up; see lapped. A wall's boards are numbered with it, so no two walls are toned alike. If not
+    `closed`, there is no wall from the outline's last corner back to its first, and the boards end square at both:
+    the walls of a lean-to against a house."""
+    walk = outline if turning(outline) < 0 else outline[::-1]
+    count = len(walk)
+    sides = count if closed else count - 1
+    faces = []
+    low, top = heights[0], heights[-1]
+    profile = [(low, -back)]
+    for v0, v1 in zip(heights, heights[1:]):
+        profile += [(v0, proud), (v1, lip)]
+    profile.append((top, -back))
+    for i in range(sides):
+        (x0, z0), (x1, z1) = walk[i], walk[(i + 1) % count]
+        long = math.hypot(x1 - x0, z1 - z0)
+        place = Place((x0, 0, z0), (x1 - x0, 0, z1 - z0))
+        # A mitred end goes as far past the wall's end as the board stands out of it; a square one stops at it.
+        before, after = (0 if not closed and i == 0 else 1), (0 if not closed and i == sides - 1 else 1)
+
+        def strip(v0, d0, v1, d1):
+            return [place(-d0 * before, v0, d0), place(long + d0 * after, v0, d0), place(long + d1 * after, v1, d1), place(-d1 * before, v1, d1)]
+
+        for k, (v0, v1) in enumerate(zip(heights, heights[1:])):
+            tone = tones[int(chance(k, salt + i * 7) * len(tones))]
+            faces.append((strip(v0, proud, v1, lip), tone))
+            faces.append((strip(v0, lip if k else -back, v0, proud), toned(tone, 0.72)))
+        faces.append((strip(top, lip, top, -back), tones[0]))
+        faces.append((strip(low, -back, top, -back), tones[0]))
+        for square, u in ((not before, 0), (not after, long)):
+            if square:
+                faces.append(([place(u, v, d) for v, d in profile], tones[0]))
+    return house.solid(faces)
+
+
 def board(house, place, low, high, tone, proud=0.055, lip=0.02, back=0.02):
     """One lapped board whose ends need not be square, as up a gable: `low` and `high` are (from, to, height) along its
     foot and its top."""
@@ -168,10 +205,10 @@ def board(house, place, low, high, tone, proud=0.055, lip=0.02, back=0.02):
     return house.loft(rings, [toned(tone, 0.72), tone, tone, tone], ends=tone)
 
 
-def sash(house, place, u, v, width, height, glass, frame, bars=(1, 2), casing=0.09, out=0.12, deep=0.065, lead=0.04):
+def sash(house, place, u, v, width, height, glass, frame, bars=(1, 2), casing=0.09, out=0.12, deep=0.065, lead=0.04, leads=None):
     """A window set on a boarded wall, whose boards go on behind it: glass `width` by `height` with its middle at (u, v),
     `deep` out of the wall, in a casing of boards `casing` wide that stand `out` of it, under glazing bars (upright,
-    level). A door is one without bars."""
+    level) in the colour `leads`, or the casing's. A door is one without bars."""
     w, h = width / 2, height / 2
     inner = rect(u - w, v - h, u + w, v + h)
     outer = rect(u - w - casing, v - h - casing, u + w + casing, v + h + casing)
@@ -183,7 +220,7 @@ def sash(house, place, u, v, width, height, glass, frame, bars=(1, 2), casing=0.
         faces.append(([place(*outer[i], -0.015), place(*outer[j], -0.015), place(*outer[j], out), place(*outer[i], out)], frame))
         faces.append(([place(*inner[i], deep), place(*inner[j], deep), place(*inner[j], out), place(*inner[i], out)], toned(frame, 0.86)))
     house.solid(faces)
-    house.bars(place, u - w, v - h, u + w, v + h, bars, deep, frame, wide=lead, thick=0.03)
+    house.bars(place, u - w, v - h, u + w, v + h, bars, deep, leads or frame, wide=lead, thick=0.03)
     return house
 
 
@@ -249,3 +286,40 @@ def stone_foot(house, outline, top, bands, tones, salt=0, out=0.08, **how):
         fieldstones(house, place, -past[i], long + past[(i + 1) % count], top, bands(i) if callable(bands) else bands, tones, salt=salt + i * 13,
                     out=out, **how)
     return house
+
+
+def turfed(house, across, along, eave, ridge, turf, trim, axis='x', courses=4, pieces=4, hooks=4, teeth=13, crossed=True, x=0.0, z=0.0, salt=3,
+           bark='#cfc5ad', earth='#4a3d2e', under='#7d6a52', log='#75644f', grass='#8ba558'):
+    """A roof of turf over walls `across` wide under the ridge and `along` long: boards, the birch bark on them showing
+    pale at their edge, and turf on that in `courses`; the boards up the gables that keep the turf in, which cross over
+    the ridge if `crossed`; a log along each eave that keeps it from sliding off, lying in `hooks` of wood; and the long
+    grass along the ridge against the sky, in `teeth` tufts. Returns the turf's roof (see gable_roof)."""
+    house.gable_roof(across, along, eave - 0.02, ridge - 0.02, [bark], 1, x=x, z=z, axis=axis, over=0.5, ends=0.3, pieces=1, thick=0.045, step=0,
+                     under=under, edge=bark)
+    roof = house.gable_roof(across, along, eave, ridge, turf, courses, x=x, z=z, axis=axis, over=0.36, ends=0.3, pieces=pieces, thick=0.27,
+                            step=0.012, under=under, edge=earth, salt=salt)
+    house.barge(roof, trim, high=0.31, thick=0.045, up=0.05, foot=0.17)
+    if crossed:
+        for at, way in ((roof['start'], -1), (roof['end'], 1)):
+            peak = at + roof['along'] * way * 0.0125
+            peak.y += roof['top'] - 0.14
+            for down in roof['down']:
+                house.beam(tuple(peak), tuple(peak - down * 0.5), 0.045, 0.2, trim, soft=False)
+    for down in roof['down']:
+        out = roof['along'].cross(down)
+        out = -out if out.y < 0 else out
+        foot = roof['start'] + down * (roof['reach'] + 0.065) + out * 0.113
+        house.pipe([foot + roof['along'] * 0.06, foot + roof['along'] * (roof['length'] - 0.06)], 0.085, log, sides=6)
+        for k in range(hooks):
+            hook = roof['start'] + roof['along'] * (roof['length'] * (k + 0.5) / hooks) + down * (roof['reach'] + 0.14)
+            house.beam(tuple(hook - out * 0.02), tuple(hook + out * 0.2), 0.06, 0.05, toned(log, 0.8), up=tuple(down))
+    top = Place(roof['start'] + roof['along'] * 0.04 + Vector((0, roof['top'] - 0.07, 0)), roof['along'])
+    long = roof['length'] - 0.08
+    blades = [(0, 0), (long, 0)]
+    for k in range(teeth + 1):
+        u = long * (1 - k / teeth)
+        blades.append((u, 0.07 + 0.05 * chance(k, 1)))
+        if k < teeth:
+            blades.append((u - long * (0.35 + 0.3 * chance(k, 2)) / teeth, 0.17 + 0.17 * chance(k, 3)))
+    house.plate(top, blades, -0.07, 0.07, grass, crease=50)
+    return roof
