@@ -11,6 +11,7 @@ import { GLOW, glowMaterial, glowPoints, setGlow } from './glow.js';
 import { SHADE, SHADE_DAY } from './shading.js';
 import { CLEAR_AIR, HAZE, createSkyDome } from './sky.js';
 import { lightShowing } from './tones.js';
+import { keepSize } from './dots.js';
 
 const SKY_PRESETS = ['auto', 'sunset', 'night', 'rain', 'day', 'blizzard'];
 const DAY_LENGTH = 360;
@@ -249,15 +250,17 @@ export function createAtmosphere(scene, sun, ambient) {
   }
   const stars = new THREE.Points(
     new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3)),
-    new THREE.PointsMaterial({
-      color: '#fff3d2',
-      size: 2,
-      sizeAttenuation: false,
-      transparent: true,
-      opacity: 0,
-      fog: false,
-      depthWrite: false,
-    }),
+    keepSize(
+      new THREE.PointsMaterial({
+        color: '#fff3d2',
+        size: 2,
+        sizeAttenuation: false,
+        transparent: true,
+        opacity: 0,
+        fog: false,
+        depthWrite: false,
+      }),
+    ),
   );
   scene.add(stars);
 
@@ -315,14 +318,16 @@ export function createAtmosphere(scene, sun, ambient) {
   const snowGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
   const snowfall = new THREE.Points(
     snowGeometry,
-    new THREE.PointsMaterial({
-      color: '#ffffff',
-      size: 3,
-      sizeAttenuation: false,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    }),
+    keepSize(
+      new THREE.PointsMaterial({
+        color: '#ffffff',
+        size: 3,
+        sizeAttenuation: false,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
+    ),
   );
   snowfall.frustumCulled = false;
   scene.add(snowfall);
@@ -347,13 +352,15 @@ export function createAtmosphere(scene, sun, ambient) {
   const blizzardGeometry = new THREE.BufferGeometry()
     .setAttribute('position', new THREE.BufferAttribute(blizzardStarts, 3))
     .setAttribute('drift', new THREE.BufferAttribute(blizzardDrift, 2));
-  const blizzardMaterial = new THREE.PointsMaterial({
-    color: '#ffffff',
-    size: 0.13,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-  });
+  const blizzardMaterial = keepSize(
+    new THREE.PointsMaterial({
+      color: '#ffffff',
+      size: 0.13,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    }),
+  );
   // The roofs a car drives under (see world/roofs.js), and what is read of them: for each metre
   // square of the ground about the car the height of the lowest roof over it, kept where the
   // square falls on a grid COVER squares across that wraps round, so that as the car goes on only
