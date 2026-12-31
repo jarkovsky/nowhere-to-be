@@ -19,6 +19,7 @@
     "geometry": "node scripts/geometry.mjs",
     "check": "node scripts/check.mjs",
     "models": "node scripts/models.mjs",
+    "sheet": "node scripts/sheet.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

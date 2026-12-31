@@ -181,6 +181,8 @@ npm run bench          # how each frame takes while set routes are driven (see b
 npm run popin          # what pops into the picture along those routes, and films of them
 npm run browsers       # whether it runs and looks the same in Chrome, WebKit (every iPad browser) and Firefox
 npm run catalogue      # photograph every model and place from several sides into artifacts/catalogue/
+npm run sheet          # draw one model or one place from several sides, without a browser, into artifacts/sheets/:
+                       # -- model farmhouse, -- place hut, -- places for the ids (see models/README.md)
 npm run titleview      # draw the title screen's view into public/title/ (again whenever that view changes)
 blender -b --factory-startup -P scripts/icon.py   # draw the home-screen icon into public/ again (needs Blender)
 npm run check          # run the geometry checks and list new faults (add words to check only some things)

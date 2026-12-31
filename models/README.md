@@ -161,6 +161,25 @@ Keep to the palette of the vehicles in `src/vehicles/car.js`, and draw no badges
 
 ## Looking at a model
 
+`npm run sheet -- model <name>` draws it from six sides into `artifacts/sheets/model-<name>.png`, in a few
+seconds and without a browser: front left, rear right, side, front, from above and its far shape, with an orange
+post 1.75 m tall beside it to judge its size by. `npm run sheet -- place <id>` draws a place as the game builds
+it, standing on its ground (`npm run sheet -- places` lists the ids, which are those of `src/dev/places.js`): its
+four sides from a little above, and two from where a driver's camera would be, on sides where no hill stands in
+the way. Where there are panes that light up at night, a third row shows them lit, at dusk.
+
+To see what a change did, keep a picture from before it and draw again after it:
+
+```
+npm run sheet -- place hut --before     # keeps artifacts/sheets/place-hut.before.png
+npm run sheet -- place hut              # draws it again, and both as one picture: place-hut.pair.png
+```
+
+`--beside <picture.png>` sets any other sheet above the new one in the same way, `--size 300` draws smaller
+tiles and `--out <folder>` writes elsewhere. A sheet has one sun and a sky, without cast shadows, haze or glow,
+and a place stands on bare ground without the roads, the water and the trees round it: it is for shapes,
+proportions and colours, and the browser has the last word on the rest.
+
 `npm run dev`, then `/viewer.html`: every model in the manifest is listed under **Model files**,
 as the file has it, with its points marked and its far shape as an entry of its own. The viewer
 runs the same checks as `npm run check -- file.<name>` and `npm test`: parts left floating, open
