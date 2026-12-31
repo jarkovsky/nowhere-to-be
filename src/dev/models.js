@@ -40,7 +40,7 @@ import { ferryModel } from '../world/ferry.js';
 import { icebreakerModel } from '../world/icebreaker.js';
 import { islandFerryModel } from '../world/islandferry.js';
 import { fishingBoat } from '../world/ships.js';
-import { combineHarvester, farmTractor, stalkGeometry } from '../world/landmarks/fields.js';
+import { combineHarvester, farmTractor } from '../world/landmarks/fields.js';
 import { wreckedPlane } from '../world/landmarks/crash.js';
 import { oreCartModel } from '../world/landmarks/mine.js';
 import { skidderModel } from '../world/landmarks/logging.js';
@@ -596,7 +596,6 @@ export const MODELS = [
     ['stump', 'Stump', () => plant(stumpGeometry())],
     ['log', 'Fallen log', () => plant(logGeometry())],
     ['boulder', 'Boulder', () => plant(boulderGeometry(1), null, rockMaterial)],
-    ['stalk', 'Wheat stalk', () => plant(stalkGeometry(), '#ffffff')],
     ['palm', 'Date palm', () => plant(palmGeometry(), '#f2f4ea')],
     ['palm.far', 'Date palm (far off)', () => plant(palmGeometry('far'), '#f2f4ea')],
     ...[1, 2, 3].map(arms => [
