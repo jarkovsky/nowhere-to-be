@@ -82,7 +82,7 @@ export function* highlandsSlices(kit) {
     [7861, 0.7],
     [7867, 0.1],
   ]) {
-    kit.strew({
+    yield* kit.strewSlices({
       every: 1500,
       geometry: boulderGeometry(seed, { moss }),
       near: 90,

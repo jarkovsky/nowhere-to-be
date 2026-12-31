@@ -16,7 +16,11 @@ const roads = [
 ];
 
 test('every lookout is on dry ground, on or right beside a road or track', () => {
-  assert.ok(LOOKOUTS.length >= 6 && LOOKOUTS.length <= 20);
+  const far = FAR_LANDS.flatMap(land => land.lookouts ?? []);
+  const own = LOOKOUTS.filter(spot => !far.includes(spot));
+  assert.ok(own.length >= 6 && own.length <= 18, `${own.length} lookouts`);
+  // A far land has one or two of its own.
+  for (const land of FAR_LANDS) assert.ok((land.lookouts ?? []).length <= 2, land.id);
   for (const spot of LOOKOUTS) {
     // The jetty is driven out along from its root on the shore, so that is where the road is measured to.
     const [x, z] = spot.id === 'jetty' ? [JETTY.x, JETTY.z + 2] : [spot.x, spot.z];

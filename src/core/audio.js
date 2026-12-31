@@ -66,8 +66,11 @@ const HERE = { x: 0, z: 0, yaw: 0 };
 /** How far off a pitch or a loudness may be, as a part of it, without being heard: a few hundredths of a semitone. */
 const UNHEARD = 0.002;
 
-/** `woken` is the browser's sound, woken already while the game loaded (see main.js), or null. */
-export function createAudio(woken = null) {
+/**
+ * `woken` is the browser's sound, woken already while the game loaded (see main.js), or null.
+ * `heard` and `onHeard` are the music already played, and who to tell of more (see music.js).
+ */
+export function createAudio(woken = null, { heard, onHeard } = {}) {
   let context;
   let master;
   let space;
@@ -150,7 +153,7 @@ export function createAudio(woken = null) {
     }
     ship = createShipSound(context, master, { deep: rumble, noise });
 
-    music = createMusic(context, master);
+    music = createMusic(context, master, { heard, onHeard });
     library = createLibrary(context);
     nature = createNature(context, master, { library });
     recorded = createRecordings(context, master, library);
@@ -294,6 +297,12 @@ export function createAudio(woken = null) {
     /** The other travellers' reply: another car's horn, a little way off, from (x, z) if given. */
     otherHorn(x, z) {
       if (playable()) recorded.toot(context.currentTime, whereabouts(x, z, CALL_REACH, CALL_FROM), echo('horn'));
+    },
+
+    /** A ringing rock at (x, z) answers, `after` seconds from now. Its notes are fetched the first time it is asked to. */
+    rockRings(x, z, after = 0) {
+      if (playable())
+        recorded.stone(context.currentTime + after, whereabouts(x, z, CALL_REACH, CALL_FROM), echo('call'));
     },
 
     /** The railbus's two-note horn, quieter the further away it is, from (x, z) if given. */

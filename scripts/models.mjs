@@ -36,6 +36,10 @@ export const BUDGETS = {
   // A works or farm machine.
   machine: { triangles: 10000, bytes: 400e3 },
   animal: { triangles: 2500, bytes: 100e3 },
+  // A big one with a skin all in one piece that bends at its joints, seen from a few metres off: the savanna's.
+  beast: { triangles: 8000, bytes: 290e3 },
+  // A building or a structure that stands once and is driven up to: a mountain hut, a church, a lookout tower.
+  landmark: { triangles: 8000, bytes: 360e3 },
   // Anything else small, the swatch among them.
   prop: { triangles: 3000, bytes: 150e3 },
 };

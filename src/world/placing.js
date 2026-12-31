@@ -20,6 +20,8 @@ import {
   VALLAVIK,
   insideVallavik,
   VALLEY_RIVERS,
+  DRIVEWAYS,
+  clearForFireStation,
   onDriveway,
   RAILWAY,
   HALT,
@@ -116,7 +118,7 @@ export const CLEARINGS = [
     ...(farm.sty ? [{ x: farm.sty.x, z: farm.sty.z, r: farm.sty.radius + 3 }] : []),
   ]),
   ...VILLAGE.houses.map(({ x, z }) => ({ x, z, r: 10 })),
-  { x: VILLAGE.fireStation.x, z: VILLAGE.fireStation.z, r: 14 },
+  { x: VILLAGE.clearing.x, z: VILLAGE.clearing.z, r: 14 },
   ...PONDS.filter(pond => pond !== DESERT.oasis).map(({ x, z, radius }) => ({ x, z, r: radius + 6 })),
   ...GLADES.map(glade => ({ ...glade, r: 4 })),
   ...STRANDED_SPOTS.map(({ x, z }) => ({ x, z, r: STRANDED.radius })),
@@ -135,6 +137,11 @@ export const PLACED_TRACKS = VALLEY_TRACKS.filter(track => !track.desert);
 
 /** True near the middle of one of the gravel roads the scenery is kept off: the valley's own. */
 export const onPlacedGravel = (x, z, distance) => onGravel(x, z, distance, VALLEY_GRAVEL);
+
+/** The driveways the scenery is kept off, and those laid once it was placed (see DRIVEWAYS). */
+const [PLACED_DRIVES, LATER_DRIVES] = [false, true].map(later =>
+  DRIVEWAYS.filter(drive => Boolean(drive.later) === later),
+);
 
 /** The river the scenery is kept off at a point, if one of the valley's own is within `distance` (see nearRiver). */
 export const nearPlacedRiver = (x, z, distance) => nearRiver(x, z, distance, VALLEY_RIVERS);
@@ -158,7 +165,8 @@ export function isClearGround(x, z, { road = 9 } = {}) {
   if (nearWalkway(HABITATS.deer, x, z, 5) || nearWalkway(HABITATS.ducks, x, z, 5)) return false;
   if (ROAD.isNear(x, z, road) || CAMP_TRAIL.isNear(x, z, 6) || RAILWAY.isNear(x, z, 9)) return false;
   if (PLACED_TRACKS.some(track => track.path.isNear(x, z, 5))) return false;
-  if (onPaved(x, z, road, VALLEY_PAVED) || onPlacedGravel(x, z, road - 1) || onDriveway(x, z, 4)) return false;
+  if (onPaved(x, z, road, VALLEY_PAVED) || onPlacedGravel(x, z, road - 1) || onDriveway(x, z, 4, PLACED_DRIVES))
+    return false;
   // The airfield's levelled ground is kept as open, mown grass.
   const { ground } = AIRFIELD;
   if (x > ground.x0 - 6 && x < ground.x1 + 6 && z > ground.z0 - 6 && z < ground.z1 + 6) return false;
@@ -203,7 +211,8 @@ export function steepness(x, z) {
 
 /**
  * False where nothing grows that is placed out in the country: in the crop fields and a couple of
- * metres round them, in the desert, the orchard and the clearings round the places to discover.
+ * metres round them, in the desert, the orchard and the clearings round the places to discover,
+ * round the village's fire station and on its driveways.
  */
 export function growsAnywhere(x, z) {
   return (
@@ -212,7 +221,9 @@ export function growsAnywhere(x, z) {
     !inCrop(x, z, 2) &&
     !desertTakes(x, z) &&
     !inOrchard(x, z) &&
-    !inDiscovery(x, z)
+    !inDiscovery(x, z) &&
+    !clearForFireStation(x, z) &&
+    !onDriveway(x, z, 4, LATER_DRIVES)
   );
 }
 
