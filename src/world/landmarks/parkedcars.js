@@ -103,7 +103,8 @@ function* shapesOf(file) {
 
 /** Every car of a place, near and far. It is a LOD that sees to its cars one by one. */
 class CarPark extends THREE.LOD {
-  constructor(kinds) {
+  /** Of `kinds` of { shapes, spots }, with `far` the mesh of the far shapes of all of them (see farMeshSlices). */
+  constructor(kinds, far) {
     super();
     /** Every car, and where its corners are in the mesh of the far shapes: `from` and up to `to`. */
     this.spots = kinds.flatMap(({ spots }) => spots);
@@ -112,14 +113,7 @@ class CarPark extends THREE.LOD {
     const sphere = new THREE.Box3().setFromPoints(this.spots.map(({ at }) => at)).getBoundingSphere(new THREE.Sphere());
     sphere.radius += REACH;
     const near = new THREE.Group();
-    const parts = new PartsBuilder();
-    const corners = () => parts.parts.reduce((sum, part) => sum + part.attributes.position.count, 0);
     this.kinds = kinds.map(({ shapes, spots }) => {
-      for (const spot of spots) {
-        spot.from = corners();
-        shapes.addFar(parts, spot.color, spot.matrix);
-        spot.to = corners();
-      }
       const mesh = new THREE.InstancedMesh(shapes.near, paint, spots.length);
       mesh.setColorAt(0, spots[0].color);
       // Its shadow is that of its far shape, which costs a small part of what its own would.
@@ -128,12 +122,12 @@ class CarPark extends THREE.LOD {
       near.add(mesh);
       return { spots, mesh };
     });
-    this.far = parts.mesh({ material: satinMaterial });
+    this.far = far;
     // Which of its corners are drawn is said by its index: those of the cars drawn whole come last,
     // and are only drawn for their shadows.
     this.far.onBeforeShadow = () => this.far.geometry.setDrawRange(0, Infinity);
     this.far.onAfterShadow = () => this.far.geometry.setDrawRange(0, this.shown);
-    this.far.geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(corners()), 1));
+    this.far.geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(far.geometry.attributes.position.count), 1));
     this.addLevel(near, 0);
     this.addLevel(this.far, WHOLE_WITHIN);
     this.sort(() => false);
@@ -181,6 +175,23 @@ class CarPark extends THREE.LOD {
   }
 }
 
+/** One mesh of the far shapes of every car of `kinds`, each told where its corners are in it, a slice at a time (see core/slices.js). */
+function* farMeshSlices(kinds) {
+  const parts = new PartsBuilder();
+  let corners = 0;
+  for (const { shapes, spots } of kinds)
+    for (const [k, spot] of spots.entries()) {
+      if (k % 8 === 7) yield 'cars';
+      const before = parts.parts.length;
+      spot.from = corners;
+      shapes.addFar(parts, spot.color, spot.matrix);
+      for (const part of parts.parts.slice(before)) corners += part.attributes.position.count;
+      spot.to = corners;
+    }
+  yield 'cars';
+  return yield* parts.meshSlices({ material: satinMaterial });
+}
+
 /** The shape of each kind, made for the first place that has cars and shared by all of them. */
 const shapes = new Map();
 
@@ -207,8 +218,15 @@ export function* parkedCarsSlices(parts) {
       spots[kind].push({ at: new THREE.Vector3(at.x, at.y, at.z), matrix, color: new THREE.Color(color) });
     },
     object() {
+      return runToEnd(this.objectSlices());
+    },
+    /** The same, a slice at a time. */
+    *objectSlices() {
       const used = kinds.map((kind, i) => ({ shapes: kind, spots: spots[i] })).filter(kind => kind.spots.length);
-      return used.length ? new CarPark(used) : null;
+      if (!used.length) return null;
+      const far = yield* farMeshSlices(used);
+      yield 'cars';
+      return new CarPark(used, far);
     },
   };
 }

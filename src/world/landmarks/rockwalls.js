@@ -10,7 +10,7 @@ import { createRandom, fractalNoise, lerp, smoothstep, valueNoise } from '../../
 import { triangleGeometry } from '../build.js';
 import { foliageMaterial, tileMaterial } from '../detail.js';
 import { GRAVEL, MOUNTAINS, PAVED, RIVERS, ROCKTOWN, SPANS, TRACKS } from '../layout.js';
-import { rockMaterial, softenRock } from '../rocks.js';
+import { rockMaterial, softenRockSlices } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
 import { bushGeometry, coniferGeometry, fernGeometry } from '../trees.js';
 import { standRibs } from './ribs.js';
@@ -223,7 +223,8 @@ export const rockWallSlices = name =>
             const into = { positions: [], colors: [] };
             layWall(wall, lie, beds, { from: a, to: b, into, ledges, feet: under });
             yield 'rock';
-            if (into.positions.length) parts.push(softenRock(triangleGeometry(into.positions, into.colors), 30));
+            if (into.positions.length)
+              parts.push(yield* softenRockSlices(triangleGeometry(into.positions, into.colors), 30));
             yield 'rock';
           }
         }

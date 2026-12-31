@@ -433,7 +433,9 @@ function* site(plot, parts, fine, cranes, group) {
       // The excavator at the edge of its hole, the earth heaped beside it, a dumper waiting.
       box(x1 - x0 + 1, 0.04, z0 - z1 + 1, '#6e5640', (x0 + x1) / 2, 0, (z0 + z1) / 2);
       heap(kit, x1 + 3, (z0 + z1) / 2 - 3, 3, 1.8, EARTH);
+      yield 'sites';
       setDown(group, parts, posedExcavator(), kit.frame.at(x0 + 1.5, 0, z1 - 4, { ry: plot.rotation + 2.6 }));
+      yield 'sites';
       setDown(group, parts, dumpTruck(), kit.frame.at(x1 + 2.5, -0.035, back + 8, { ry: plot.rotation + 0.2 }));
       kit.builder(x0 - 1.5, z0 + 1.5, 2.4, 1);
       break;
@@ -463,6 +465,7 @@ function* site(plot, parts, fine, cranes, group) {
     case 'shell': {
       slab(kit, box0, false);
       blockWalls(kit, box0, 5.8, true);
+      yield 'sites';
       // The ceilings of both floors, the lower one a band of concrete in the walls.
       kit.box(x1 - x0 + 0.06, 0.24, z0 - z1 + 0.06, CONCRETE, (x0 + x1) / 2, 2.94, (z0 + z1) / 2);
       kit.box(x1 - x0 + 0.3, 0.25, z0 - z1 + 0.3, CONCRETE, (x0 + x1) / 2, 6.1, (z0 + z1) / 2);
@@ -475,6 +478,7 @@ function* site(plot, parts, fine, cranes, group) {
           kit.frame.at(end, 6.35, (z0 + z1) / 2, { ry: plot.rotation + Math.PI / 2 }),
         );
       }
+      yield 'sites';
       scaffold(kit, box0, 6.2, ['left']);
       for (let k = 0; k < 3; k++) pallet(kit, x0 - 2.4, z0 - 1.5 - k * 1.3, 0.1);
       kit.box(4, 0.4, 1.2, TIMBER, x1 + 3, 0, z1 + 1);
@@ -493,6 +497,7 @@ function* site(plot, parts, fine, cranes, group) {
       const openings = houseOpenings(box0, 2, film);
       const [eave, ridge] = [6.2, 9.4];
       for (const end of ['left', 'right']) openings[end].push(film(0, eave + 0.8, 1.4, 1.3));
+      yield 'sites';
       const walls = wallsOf(box0);
       const colors = { front: '#b9b8b1', right: RENDER };
       addWalls(faces, {
@@ -506,9 +511,11 @@ function* site(plot, parts, fine, cranes, group) {
         along: 'x',
         eaves: true,
       });
+      yield 'sites';
       addField(faces, 'front', walls, [-walls.width / 2 + 0.02, 0.32, -walls.width * 0.34, eave - 0.02], RENDER);
       const color = plot.id % 2 ? TILES : ROOF;
       addTiledRoof(faces, { ...walls, eave, ridge, along: 'x', color, trim: TIMBER, random });
+      yield 'sites';
       kit.lay(faces);
       scaffold(kit, box0, 6.2, ['front', 'right']);
       kit.box(1.4, 1.2, 1.4, '#e8e4dc', x0 - 2.5, 0, z0 - 1);
@@ -532,13 +539,16 @@ function* site(plot, parts, fine, cranes, group) {
       for (let f = 0; f < floors; f++) {
         const y = f * 3;
         blockWallsAt(kit, block, y, 2.7);
+        yield 'sites';
         kit.box(30.5, 0.3, 12.5, CONCRETE, (block.x0 + block.x1) / 2, y + 3, -14);
       }
       blockWallsAt(kit, block, floors * 3, 1.4);
+      yield 'sites';
       scaffold(kit, block, floors * 3 + 1.5, ['left']);
       // Formwork props under the edge, a stack of formwork boards.
       for (let k = 0; k < 6; k++) kit.box(0.12, 2.7, 0.12, '#c9b23a', block.x0 - 2 + k * 0.3, 0, block.z1 - 3);
       kit.box(2.5, 0.8, 1.2, '#a4733f', block.x0 - 3, 0, -26);
+      yield 'sites';
       // Concrete mixer lorry by the front.
       const lorry = Math.min(block.x1 + 4.5, plot.width / 2 - 4);
       setDown(group, parts, mixerLorry(), kit.frame.at(lorry, 0, -5.5, { ry: plot.rotation + Math.PI / 2 }));
@@ -593,6 +603,7 @@ function* site(plot, parts, fine, cranes, group) {
           for (const cx of [ox - 2.3, ox + 2.5])
             faces.box([cx - 0.12, 0, oz + dx - 1.2], [cx + 0.12, y - 0.02, oz + dx + 1.2], PLANK);
       });
+      yield 'sites';
       kit.lay(faces);
       kit.beam([ox + 3.2, 0, oz + 3.8], [ox + 3.2, 2.6, oz + 1.2], 0.6, '#7b8186');
       box(1.1, 2.3, 1.1, '#3f6ea8', ox + 6, 0, oz + 0.5);
@@ -602,6 +613,7 @@ function* site(plot, parts, fine, cranes, group) {
       heap(kit, plot.width / 2 - 3.5, -16, 2, 1.2, GRAVEL);
       cementMixer(kit, 0, -12);
       for (let k = 0; k < 6; k++) pallet(kit, -2.5 + (k % 3) * 1.4, -6 - Math.floor(k / 3) * 1.1);
+      yield 'sites';
       setDown(group, parts, posedLoader(), kit.frame.at(-4, 0, -22, { ry: plot.rotation + 2.2 }));
       kit.builder(-1, -9.5, 0.8);
       kit.builder(ox + 3.6, oz + 4.6, 2.8, 1);

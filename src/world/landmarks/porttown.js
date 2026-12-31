@@ -279,7 +279,7 @@ export function* portTownSlices(group, obstacles) {
   const [below, above] = [quarter(), quarter()];
   yield* townHouseSlices(({ x, z }) => (x < 1140 && z > 120 ? above : below), obstacles, random);
   for (const part of [below, above]) {
-    group.add(part.object());
+    group.add(yield* part.objectSlices());
     yield 'houses';
   }
   // The trawlers' and the tug's lines to the bollards along the quay.

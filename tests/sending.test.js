@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { runToEnd } from '../src/core/slices.js';
-import { createSender } from '../src/world/sending.js';
+import { awaitsSending, createSender } from '../src/world/sending.js';
 import { createShadowMaps } from '../src/world/shadows.js';
 
 function setUp() {
@@ -62,6 +62,27 @@ test('what is near the camera is sent, and the rest once the camera comes near i
   assert.equal(sent.length, 2);
 });
 
+test('what a bend in the road is about to bring into the picture is sent before it does', () => {
+  const { sender, sent, root, add } = setUp();
+  // Six hundred metres off, a little outside the picture's edge, and far outside it.
+  const [aside, away] = [add(-360, -600), add(-900, -600)];
+  runToEnd(sender.sending(root, { none: true }));
+  for (let i = 0; i < 4; i++) sender.goOn();
+  assert.ok(sent.includes(aside) && !sent.includes(away));
+});
+
+test('what is in view but would not be drawn yet is not sent for nothing', () => {
+  const { sender, sent, root, add } = setUp();
+  const geometry = add(0, -600);
+  let soon = false;
+  runToEnd(sender.sending(root, { soon: () => soon }));
+  for (let i = 0; i < 4; i++) sender.goOn();
+  assert.equal(sent.length, 0);
+  soon = true;
+  for (let i = 0; i < 4; i++) sender.goOn();
+  assert.ok(sent.length === 1 && sent[0] === geometry);
+});
+
 test('a shadow map that lasts takes nothing that isn’t there yet, and is drawn again once it is', () => {
   const { sender, look, root, add } = setUp();
   add(0, 300);
@@ -82,6 +103,15 @@ test('a shadow map that lasts takes nothing that isn’t there yet, and is drawn
   look(0, 250);
   sender.goOn();
   assert.ok(middle.wanting() && middle.intersectsObject(house));
+});
+
+test('what the shadow maps have drawn already keeps its shadow while the rest waits to be sent', () => {
+  const { sender, root, add } = setUp();
+  add(0, 300);
+  add(0, 3000);
+  const [drawn, far] = root.children;
+  runToEnd(sender.sending(root, { none: true, there: ({ center }) => center.z < 1000 }));
+  assert.ok(!awaitsSending(drawn) && awaitsSending(far));
 });
 
 test('a large shape is sent a list of its numbers at a time, over several frames', () => {
@@ -135,6 +165,7 @@ test('nothing that is let go of is sent any more', () => {
 test('where the copies of a thing stand goes from the graphics card with it, though it was never drawn', () => {
   const { sender, renderer, root } = setUp();
   const meshes = [1, 2].map(() => new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), undefined, 4));
+  for (const mesh of meshes) mesh.position.set(0, 900, 60);
   root.add(...meshes);
   // As the renderer does: it listens to whatever it is given to draw, and lets go of what that has by then.
   const gone = [];

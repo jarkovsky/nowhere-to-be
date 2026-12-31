@@ -1050,7 +1050,7 @@ export function* newtownHouseSlices(group, obstacles) {
   parts.parts.push(...parts.fine.parts);
   group.add(yield* parts.meshSlices());
   yield 'playground';
-  const cars = parts.cars.object();
+  const cars = yield* parts.cars.objectSlices();
   yield 'playground';
   if (cars) group.add(cars);
   const smoke = createSmokes(group, chimneys, { puffs: 4, rate: 0.08, rise: 7, size: 0.4 });

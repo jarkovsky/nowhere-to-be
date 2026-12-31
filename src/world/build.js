@@ -135,6 +135,23 @@ export function* boundingSlices(geometry) {
   geometry.boundingSphere = new THREE.Sphere(center, Math.sqrt(most));
 }
 
+/**
+ * Moves `geometry`, whose box and sphere are worked out already, by (x, y, z), a slice at a time (see
+ * core/slices.js). Its translate would turn every normal as well, by nothing, and work out both of those anew.
+ */
+export function* movingSlices(geometry, x, y, z) {
+  const { array, count } = geometry.attributes.position;
+  for (let i = 0; i < count; i++) {
+    if (i % CORNERS === CORNERS - 1) yield 'moving';
+    array[i * 3] += x;
+    array[i * 3 + 1] += y;
+    array[i * 3 + 2] += z;
+  }
+  const by = new THREE.Vector3(x, y, z);
+  geometry.boundingBox?.translate(by);
+  geometry.boundingSphere?.translate(by);
+}
+
 /** Lets go of an attribute's numbers once they are on the graphics card. Out here, it holds on to nothing else. */
 function letGo() {
   this.array = null;

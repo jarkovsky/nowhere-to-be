@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { gathered } from './corners.js';
 import { createRandom, smoothstep, valueNoise } from '../core/math.js';
+import { runToEnd } from '../core/slices.js';
 import { flatMaterial } from './build.js';
 import { wetsWithGround } from './detail.js';
 
@@ -167,7 +168,10 @@ export function boulderGeometry(seed, { detail = 1, moss = 0.35, snow = 0, root 
  * ridges stay sharp. For non-indexed geometry with a colour on each corner. Draw it with
  * rockMaterial.
  */
-export function softenRock(geometry, crease = 50) {
+export const softenRock = (geometry, crease) => runToEnd(softenRockSlices(geometry, crease));
+
+/** The same, a slice at a time (see core/slices.js): a cliff is tens of thousands of corners. */
+export function* softenRockSlices(geometry, crease = 50) {
   const position = geometry.attributes.position.array;
   const color = geometry.attributes.color.array;
   const count = position.length / 3;
@@ -176,6 +180,7 @@ export function softenRock(geometry, crease = 50) {
   const faces = new Float32Array(count);
   const units = new Float64Array(count * 3);
   for (let i = 0; i < count; i += 3) {
+    if (i % 9000 === 8997) yield 'soft';
     const at = i * 3;
     const ux = position[at + 3] - position[at];
     const uy = position[at + 4] - position[at + 1];
@@ -198,6 +203,7 @@ export function softenRock(geometry, crease = 50) {
   }
   // The corners that are at one place, to the millimetre, are a chain: the first of each by a number
   // made from the place, and the one after each.
+  yield 'soft';
   const places = new Int32Array(count * 3);
   for (let i = 0; i < count * 3; i++) places[i] = Math.round(position[i] * 1000);
   const same = (i, j) =>
@@ -211,6 +217,7 @@ export function softenRock(geometry, crease = 50) {
   const heads = new Map();
   const next = new Int32Array(count);
   for (let i = count - 1; i >= 0; i--) {
+    if (i % 8000 === 7999) yield 'soft';
     const key = keyOf(i);
     next[i] = heads.get(key) ?? -1;
     heads.set(key, i);
@@ -218,7 +225,9 @@ export function softenRock(geometry, crease = 50) {
   const limit = Math.cos((crease * Math.PI) / 180);
   const smooth = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
+  yield 'soft';
   for (let i = 0; i < count; i++) {
+    if (i % 4000 === 3999) yield 'soft';
     const [ox, oy, oz] = [units[i * 3], units[i * 3 + 1], units[i * 3 + 2]];
     let [sx, sy, sz, r, g, b, n] = [0, 0, 0, 0, 0, 0, 0];
     for (let j = heads.get(keyOf(i)); j !== -1; j = next[j]) {

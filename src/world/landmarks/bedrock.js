@@ -312,7 +312,8 @@ export function* layScree(wall, feet, random, parts) {
       if (!['position', 'normal', 'color'].includes(name)) geometry.deleteAttribute(name);
     parts.push(geometry);
   };
-  for (const { at, out, side } of feet) {
+  for (const [i, { at, out, side }] of feet.entries()) {
+    if (i % 6 === 5) yield 'scree';
     const fan = smoothstep(valueNoise(at / 19 + side * 3, 2.7, 7861), 0.35, 0.75);
     const count = Math.round(fan * 5 + random() * 2);
     for (let k = 0; k < count; k++) {

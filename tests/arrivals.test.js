@@ -110,6 +110,32 @@ test('what is built while the frames just fit does not make them all late', asyn
   assert.ok(late < 0.04, `${Math.round(late * 100)}% of the frames are late`);
 });
 
+test('a frame that has taken longer than the others gets no more built in it', async () => {
+  // One in ten draws a wide shadow map again, which takes it just past half of its time.
+  for (const usual of [6, 7]) {
+    let [now, began] = [0, 0];
+    const got = { usual: 0, longer: 0 };
+    const farLands = {
+      ...noLands,
+      room: () => 300,
+      waiting: () => true,
+      step(x, z, budget) {
+        const kind = now - began > usual + 1 ? 'longer' : 'usual';
+        got[kind] = Math.max(got[kind], budget);
+      },
+    };
+    const sender = { goOn() {}, full: () => false };
+    const arrivals = createArrivals({ later: createLater(), farLands, sender, clock: () => now });
+    for (let i = 0; i < 400; i++) {
+      began = (i * 1000) / 60;
+      now = began + (i % 10 ? usual : 9);
+      arrivals.goOn({ car: { x: 0, z: 0, speed: 15, heading: 0 }, driving: true, began });
+    }
+    assert.ok(got.longer <= got.usual, `${got.longer} ms in a long frame, ${got.usual} in the others`);
+    assert.ok(got.longer <= 2, `${got.longer} ms are built after 9 ms of drawing`);
+  }
+});
+
 test('a place that cannot be sent in time is shown all the same before the car is upon it', async () => {
   const places = alongTheWay(1500, 300);
   const never = {

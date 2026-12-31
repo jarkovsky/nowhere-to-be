@@ -22,7 +22,7 @@ import { chassisPose } from '../core/suspension.js';
 import { BRIDGE, FOOTHILLS, GRAVEL_HALF_WIDTH, OUTER_ROAD, RING_ROAD, ROAD, ROAD_HALF_WIDTH } from '../world/layout.js';
 import { createPath, headingOf } from '../world/path.js';
 import { drivingHeight, finHeight, isDriveable, onDeck, onFin, waterDepth } from '../world/terrain.js';
-import { PartsBuilder, letGoOfShades } from '../world/build.js';
+import { PartsBuilder, letGoOfShades, movingSlices } from '../world/build.js';
 import { glowMaterial, lampGlow, setGlow } from '../world/glow.js';
 import { shadowOnly } from '../world/shadows.js';
 import { BEVEL, createWheel, numberPlates, paintMaterial, vehiclePartsSlices, wipers } from './car.js';
@@ -179,7 +179,7 @@ function* responderSlices(name, paint = null, load = null) {
   // as their radius, the player's 6 cm more.
   const middle = (reach.min.z + reach.max.z) / 2;
   for (const piece of parts.parts) {
-    piece.translate(0, -0.06, -middle);
+    yield* movingSlices(piece, 0, -0.06, -middle);
     yield 'car';
   }
   yield 'car';
