@@ -8,17 +8,19 @@
 #   https://commons.wikimedia.org/wiki/File:Michalovice_1.jpg    (from below, the tower behind)
 #   https://commons.wikimedia.org/wiki/File:Michalovice_castle_01.JPG    (the same side, nearer)
 # What the photographs give, with the tower's width as 1:
-#   - the wall is laid in level courses of roughly squared sandstone, much smaller than the tower's: some 17
-#     courses in 0.8 of the tower's width, so 0.05 each; long stones and short ones mixed, with no bond kept
-#   - it is ochre and grey, a rusty stone here and there, darker low down and where the weather runs off it
-#   - its top is broken off ragged, nowhere level for more than a few stones; where the palace wall stood on
-#     it, teeth of that are left, each a stone or two wide and a course or two high
+#   - the wall is small rubble of sandstone laid in level courses, some 17 of them in 0.8 of the tower's width,
+#     so 0.05 each. It is all of one warm grey-beige: no stone is more than a step lighter or darker than the
+#     mortar it lies in, and from thirty metres the wall is one face with a fine speckle
+#   - it is darker and duller low down, where the damp rises, and under its broken top
+#   - its top is broken off ragged, nowhere level for more than a few stones: aslant for the most part and
+#     upright here and there; where the palace wall stood on it, teeth of that are left
 #   - at its corner a pier of it stands higher than the rest and spreads towards its foot
 #   - the openings left in it are narrow and upright, a long stone over each
-# The tower here is 6.1 m across, which makes a course 0.3 m; these are 0.3 to 0.44 m, with stones 0.5 to 1.1 m
-# long, a little larger than the real ones, as the tower's are. The wall is 1.1 m thick at the ground, as the
-# one typed in code was, and narrows by a finger's breadth at every course. The gateway's jamb is not in the
-# photographs, which show no gate: it is the wall's end in cut stone, on a plinth.
+# The tower here is 6.1 m across, which makes a course 0.3 m; the stones drawn here are 0.17 to 0.25 m high and
+# 0.24 to 0.5 m long. Each piece is one shell in the tone of the mortar (kit/lakestone), and of its stones one in
+# three or four is drawn, standing a little proud of it in a tone a step off. The wall is 1.1 m thick at the
+# ground, as the one typed in code was, and narrows upwards. The gateway's jamb is not in the photographs, which
+# show no gate: it is the wall's end in cut stone, on a plinth.
 #
 # Every piece is a node of its own, made about the middle of its foot: X along the wall, Y up, Z across it, out
 # of the ring. The ground is at 0 where its middle is and each goes on 1.2 m down, since the knoll falls away
@@ -34,64 +36,32 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 
 from kit import export, start
-from kit.house import House, chance, toned
-from kit.lakestone import length
-from kit.works.base import bake_shade, darken_low
+from kit.house import House, toned
+from kit.lakestone import clear_of, crest, lump, ragged, scatter, stone, stones, triangles, weather
+from kit.works.base import bake_shade
 
 #: The outline alone, in one colour, to set beside the photograph before anything else is made.
 PLAIN = os.environ.get('PLAIN') == '1'
 
-# The sandstone of the tower (models/roundtower.py).
-STONES = ['#b3a88c', '#a69b80', '#bbb096', '#aaa18a']
-WARM = ['#bea27c', '#b3947c', '#b7a47f']
-WORN = ['#959080', '#8b8677']
-MOSS = ['#8a9070', '#7f8767']
-JOINT, CORE, LINING, TOPS = '#7a7466', '#8f8571', '#8e8775', '#8d9072'
-CUT = ['#c6bca0', '#bfb69c']
+# The sandstone of the tower (models/roundtower.py): the wall's face in the tone of its mortar, the stones that
+# are drawn a step off it either way, the broken core a step darker, and what the damp turns them all towards.
+WALL, CORE, DAMP = '#b1a289', '#a09480', '#8c836e'
+STONES = ['#bcad93', '#b5a68c', '#a5977f', '#aa9c84']
+CUT, LINING, FAR = '#bdb098', '#998d76', '#aa9c85'
 if PLAIN:
-    STONES = WARM = WORN = MOSS = CUT = ['#a09d8f']
-    JOINT = CORE = LINING = TOPS = '#a09d8f'
+    WALL = CORE = DAMP = CUT = LINING = '#a09d8f'
+    STONES = ['#a09d8f']
 
 #: How far from the castle's middle the wall's line runs (RING in castle.js).
 RING = 12.3
-#: How many courses are under the ground, and how high each course is from the lowest up.
-FOOT = 2
-RISE = [0.6, 0.6, 0.42, 0.34, 0.40, 0.30, 0.38, 0.44, 0.32, 0.36, 0.40, 0.34]
-LEVELS = [sum(RISE[:k]) - sum(RISE[:FOOT]) for k in range(len(RISE) + 1)]
-#: Those of the pier at the corner, which is of bigger stone.
-PIER_RISE = [0.62, 0.62, 0.5, 0.46, 0.52, 0.44, 0.5, 0.48, 0.42]
-PIER_LEVELS = [sum(PIER_RISE[:k]) - sum(PIER_RISE[:2]) for k in range(len(PIER_RISE) + 1)]
+#: How far the wall goes down under the ground at its middle, and the heights at which its shell has corners.
+DOWN = -1.2
+LEVELS = [DOWN, 0.9]
 
 
-def half(k):
-    """How thick course `k` is to either side of the wall's middle: wider in the ground, and a little less with
-    every course above it."""
-    if k < FOOT:
-        return 0.62 - 0.025 * k
-    c = k - FOOT
-    return 0.555 - 0.0135 * c - 0.006 * chance(c, 4.7)
-
-
-def stones(k):
-    """How long the stones of course `k` are: longer in the foot."""
-    return (0.9, 1.6) if k < FOOT else (0.5, 1.1)
-
-
-def stone(piece, foot=FOOT):
-    """The colour of a block by where it is in a piece: moss on some near the ground, more of it on one face
-    than the other, and the weather's grey on more of them high up."""
-    def pick(k, i, side):
-        roll = chance(k, i, side, piece + 11.3)
-        if k < foot + 2 and chance(i, k, piece + side * 2.3, 6.1) < (0.3 if side < 0 else 0.13):
-            tone = MOSS[int(roll * len(MOSS))]
-        elif roll < 0.14:
-            tone = WARM[int(roll / 0.14 * len(WARM))]
-        elif roll < 0.23 + 0.03 * max(k - foot - 3, 0):
-            tone = WORN[int(chance(i, k, side, 1.9) * len(WORN))]
-        else:
-            tone = STONES[int(chance(i, k, side, piece + 3.3) * len(STONES))]
-        return toned(tone, 0.95 + 0.1 * chance(piece, i, k, side))
-    return pick
+def half(y):
+    """How thick the wall is to either side of its middle at a height: wider in the ground, narrower upwards."""
+    return 0.57 - 0.044 * max(y, 0.0) + 0.042 * max(-y, 0.0)
 
 
 def chord(x, long):
@@ -101,123 +71,128 @@ def chord(x, long):
     return lambda u, y, w: Vector((x + (u - long / 2) * (1 + w / reach), y, w))
 
 
+def sheet(x, long, out=half, inside=half):
+    """The faces of a piece, as kit/lakestone asks for them: its front looks out of the ring."""
+    at = chord(x, long)
+
+    def face(u, y, side, sunk=0.0):
+        if side > 0:
+            return at(u, y, out(y) - sunk)
+        if side < 0:
+            return at(u, y, sunk - inside(y))
+        return at(u, y, (out(y) - inside(y)) / 2)
+
+    return face
+
+
 start()
 house = House()
 
 
-def piece(name, x, long, above, salt, wider=0.0, **more):
-    """A piece of wall `long` metres long with its middle at `x`: the courses of its foot, and `above` them
-    those that show, each as where it stands along the piece."""
-    runs = [(0.0, long)] * FOOT + above
-    halves = [half(k) + (wider(k) if callable(wider) else wider) for k in range(len(runs))]
-    length(house, chord(x, long), runs, LEVELS[:len(runs) + 1], halves, stone(salt), TOPS,
-           JOINT, CORE, LINING, block=stones, salt=salt, **more)
+def piece(name, x, long, stations, tops, budget, salt, holes=(), levels=LEVELS, clear=(), loose=(), ends=None, more=None, **faces):
+    """A piece of wall `long` metres long with its middle at `x`, as the node `name`, made about the middle of its
+    foot: its shell, what `more` adds to it, the stones left `loose` on its top, each (how far along, how far
+    across, how wide, how deep, how high, turned), and as many drawn stones in its two faces as bring it to
+    `budget` triangles, none of them in the places `clear`: (from, to, from how high, to how high)."""
+    face = sheet(x, long, **faces)
+    top = crest(stations, tops)
+    corners = clear_of(ragged(house, face, stations, levels, tops, WALL, CORE, ends, holes, rough=0.15, salt=salt))
+    if not PLAIN:
+        if more:
+            more(face)
+        for n, (u, w, wide, deep, high, turn) in enumerate(loose):
+            lump(house, face(u, top(u) - 0.14, 0) + Vector((0, 0, w)), wide, deep, high + 0.08, turn, STONES[(n + salt) % 4],
+                 tilt=(0.25 - 0.5 * (n % 2), 0.2), salt=salt + n)
+        kept = list(clear) + [(hole[3], hole[4], hole[1], hole[2]) for hole in holes]
 
+        def where(u0, u1, y0, y1):
+            if u0 < 0.07 or u1 > long - 0.07 or y1 > min(top(u0), top(u1), top((u0 + u1) / 2)) - 0.24 or not corners(u0, u1, y0, y1):
+                return False
+            return not any(u0 < b + 0.1 and u1 > a - 0.1 and y0 < d + 0.08 and y1 > c - 0.08 for a, b, c, d in kept)
 
-def fallen(x, z, wide, deep, high, turn, tilt, colour, on=0.0, sunk=0.7):
-    """A stone fallen from the wall, lying half in the ground at (x, z): turned, and tipped over to one side. Or
-    one left loose on the wall, `on` the top of a course and `sunk` a little into it, so that the two share no face."""
-    across = Vector((math.cos(turn), 0, -math.sin(turn)))
-    along = Vector((math.sin(turn), 0, math.cos(turn)))
-    up = Vector((0, 1, 0))
-
-    def at(u, v, w):
-        return Vector((x, on, z)) + across * u + up * (v + u * tilt) + along * w
-
-    low = [at(-wide / 2, -sunk, -deep / 2), at(wide / 2, -sunk, -deep / 2), at(wide / 2, -sunk, deep / 2), at(-wide / 2, -sunk, deep / 2)]
-    top = [at(-wide / 2, high, -deep / 2), at(wide / 2, high, -deep / 2), at(wide / 2, high, deep / 2), at(-wide / 2, high, deep / 2)]
-    faces = [(low, colour), (top, colour)] + [([low[i], low[(i + 1) % 4], top[(i + 1) % 4], top[i]], colour) for i in range(4)]
-    house.solid(faces)
-
-
-def loose(piece, stones):
-    """Stones left lying on a piece's top: (how far along it, how far across, on which level, how wide, deep and high, turned)."""
-    if PLAIN:
-        return
-    x, long = piece
-    for i, (u, w, level, wide, deep, high, turn) in enumerate(stones):
-        fallen(x - long / 2 + u, w, wide, deep, high, turn, 0.0, (STONES + WORN)[(i * 2 + int(u * 7)) % 6], on=LEVELS[level], sunk=0.03)
-
-
-def finish(name, x, low=LEVELS[0]):
-    """What has been made so far as the node `name`, about the middle of its foot at `x`: shaded by itself alone, since
-    its neighbours are set down by the code, and darker towards the ground."""
+        count = (budget - triangles(house)) // 6
+        for side, share in ((1, count - count // 2), (-1, count // 2)):
+            stones(house, face, side, scatter(0.0, long, -0.3, 4.0, where, salt=salt * 10 + side)[:share], STONES, salt=salt * 10 + side)
     node = house.node(name, origin=(x, 0, 0))
+    # Shaded by itself alone, since its neighbours are set down by the code.
     bake_shade([node], floor=False, reach=1.1, darkest=0.55)
-    darken_low(node, low, 0.9, 0.16)
+    if not PLAIN:
+        weather(node, lambda p: (p.x - x + long / 2, p.y), top, DAMP, strength=(0.35, 0.25), salt=salt)
+    return node
 
 
-# --- The tall length: the wall at its full height, a slit in it under a long stone, its top broken off ------------
-TALL = (-7.6, 3.2)
-piece('tall', *TALL, [
-    (0.0, 3.2), (0.0, 3.2), (0.0, 3.2),
-    [(0.0, 1.42), (1.78, 3.2)], [(0.0, 1.42), (1.78, 3.2)],
-    (0.0, 3.2), (0.0, 3.08), (0.0, 3.2),
-    (0.0, 2.45),
-    (0.4, 1.25),
-], salt=1, longs={} if PLAIN else {FOOT + 5: [(1.08, 2.14, CUT[0])]})
-loose(TALL, [(1.9, 0.16, FOOT + 9, 0.5, 0.34, 0.24, 0.3), (2.74, -0.13, FOOT + 8, 0.42, 0.36, 0.26, -0.4)])
-finish('tall', TALL[0])
+def block(face, start, end, low, high, colour, proud=0.03):
+    """A cut stone that goes through the wall from face to face and stands a little proud of both, and of the
+    wall's end where it is at one."""
+    ring = []
+    for y in (low, high):
+        ring.append([face(start, y, 1, -proud), face(end, y, 1, -proud), face(end, y, -1, -proud), face(start, y, -1, -proud)])
+    house.loft(ring, colour)
 
-# --- The middle length: two thirds as high, with two teeth left of what stood on it ------------------------------
-MID = (-3.9, 2.6)
-piece('mid', *MID, [
-    (0.0, 2.6), (0.0, 2.6), (0.0, 2.6), (0.0, 2.6), (0.0, 2.6), (0.0, 2.6),
-    [(0.0, 0.72), (1.42, 2.22)],
-    (1.5, 2.1),
-], salt=2)
-loose(MID, [(1.06, -0.17, FOOT + 6, 0.42, 0.32, 0.22, 0.5), (2.42, 0.12, FOOT + 6, 0.3, 0.3, 0.2, -0.2)])
-finish('mid', MID[0])
+
+# --- The tall length: the wall at its full height, a slit through it under a long stone, a tooth left on it -------
+def lintel(face):
+    for side in (1, -1):
+        stone(house, face, side, 1.1, 2.1, 1.87, 2.2, CUT, proud=0.05, salt=side)
+
+
+piece('tall', -7.6, 3.2, [0.0, 0.42, 1.2, 2.0, 2.45, 2.85, 3.2], [3.3, (3.34, 3.7), (3.52, 3.36), 3.3, (3.36, 3.0), 2.9, 2.96], 516, 1,
+      holes=[(2, 1.16, 1.84, 1.42, 1.78, None, LINING, None)], clear=[(1.1, 2.1, 1.87, 2.2)], more=lintel,
+      levels=lambda i, side: [DOWN, 0.9, 2.3] if i in (2, 3) else LEVELS,
+      loose=[(1.72, 0.12, 0.5, 0.34, 0.2, 0.3), (2.7, -0.1, 0.42, 0.36, 0.22, -0.4), (0.2, -0.05, 0.36, 0.3, 0.16, 1.1)])
+
+# --- The middle length: two thirds as high, with a tooth left of what stood on it -------------------------------
+piece('mid', -3.9, 2.6, [0.0, 0.7, 1.0, 1.45, 1.6, 2.1, 2.3, 2.6], [2.62, (2.56, 2.3), 2.22, 2.3, (2.42, 2.96), (2.9, 2.5), 2.3, 2.26], 392, 2,
+      loose=[(1.2, -0.15, 0.42, 0.32, 0.18, 0.5), (2.44, 0.1, 0.32, 0.3, 0.16, -0.2), (0.3, 0.12, 0.4, 0.3, 0.14, 2.0)])
 
 # --- The low length: breaking down from the middle one's height to a course or two ------------------------------
-LOW = (-0.7, 2.6)
-piece('low', *LOW, [
-    (0.0, 2.6),
-    (0.0, 2.42),
-    [(0.0, 1.55), (1.9, 2.3)],
-    (0.0, 1.45),
-    (0.0, 0.62),
-], salt=3)
-if not PLAIN:
-    for i, (u, w, wide, deep, high, turn, tilt) in enumerate(((2.75, 0.1, 0.62, 0.4, 0.24, 0.5, 0.18), (2.2, -0.2, 0.5, 0.36, 0.98, 2.2, -0.22))):
-        fallen(LOW[0] - LOW[1] / 2 + u, w, wide, deep, high, turn, tilt, (STONES + WARM)[i + 2])
-finish('low', LOW[0])
+def low_fallen(face):
+    for n, (u, w, wide, deep, high, turn) in enumerate(((2.75, 0.1, 0.62, 0.4, 0.24, 0.5), (2.2, -0.75, 0.5, 0.36, 0.2, 2.2))):
+        lump(house, (-0.7 - 1.3 + u, 0.0, w), wide, deep, high, turn, STONES[n + 1], tilt=(0.3, -0.2), sunk=0.7, salt=30 + n)
 
-# --- The broken end: from the full height down to the ground, no two steps of it alike --------------------------
-END = (2.5, 2.6)
-piece('end', *END, [
-    (0.0, 2.6), (0.0, 2.6),
-    (0.0, 2.38),
-    [(0.0, 1.72), (1.98, 2.3)],
-    (0.0, 1.6),
-    (0.0, 1.05),
-    (0.0, 0.98),
-    (0.0, 0.9),
-    (0.0, 0.36),
-], salt=4)
-if not PLAIN:
-    for i, (u, w, wide, deep, high, turn, tilt) in enumerate(((2.8, -0.12, 0.7, 0.42, 0.2, -0.4, 0.2), (2.35, 0.22, 0.46, 0.34, 0.96, 1.9, 0.25))):
-        fallen(END[0] - END[1] / 2 + u, w, wide, deep, high, turn, tilt, (WARM + STONES)[i + 1])
-loose(END, [(1.36, 0.18, FOOT + 5, 0.36, 0.3, 0.2, 0.7)])
-finish('end', END[0])
 
-# --- The pier at a corner: of bigger stone, its outer face spreading to its foot ---------------------------------
-PIER = (5.6, 1.5)
-pier_runs = [(0.0, 1.5), (0.0, 1.5), (0.0, 1.5), (0.0, 1.5), (0.0, 1.5), (0.0, 1.5), (0.0, 1.5), (0.22, 1.5), (0.7, 1.32)]
-pier_halves = [(0.66, 1.14), (0.64, 1.08)] + [(0.6 - 0.012 * c, 1.0 - 0.062 * c - 0.012 * chance(c, 2.9)) for c in range(7)]
-length(house, chord(*PIER), pier_runs, PIER_LEVELS, pier_halves, stone(5, 2), TOPS, JOINT, CORE, LINING,
-       block=(0.55, 1.0), salt=5)
-finish('corner', PIER[0], PIER_LEVELS[0])
+piece('low', -0.7, 2.6, [0.0, 0.6, 0.75, 1.45, 1.75, 1.95, 2.3, 2.6], [1.84, (1.8, 1.5), 1.46, 1.2, (0.8, 1.14), 1.1, (0.78, 0.5), 0.4], 244, 3,
+      loose=[(1.1, 0.1, 0.4, 0.3, 0.16, 0.8)], more=low_fallen)
+
+# --- The broken end: from the full height down to the ground, sloping here and upright there --------------------
+def end_fallen(face):
+    for n, (u, w, wide, deep, high, turn) in enumerate(((2.8, -0.12, 0.7, 0.42, 0.2, -0.4), (2.4, 0.8, 0.46, 0.34, 0.22, 1.9))):
+        lump(house, (2.5 - 1.3 + u, 0.0, w), wide, deep, high, turn, STONES[n], tilt=(-0.3, 0.2), sunk=0.7, salt=40 + n)
+
+
+piece('end', 2.5, 2.6, [0.0, 0.36, 0.95, 1.1, 1.6, 1.75, 2.0, 2.3, 2.6], [3.34, (3.3, 2.98), 2.8, (2.7, 2.2), 1.9, (1.8, 1.4), (1.2, 1.5), (1.38, 1.05), 0.74],
+      372, 4, loose=[(1.36, 0.14, 0.36, 0.3, 0.18, 0.7), (0.66, -0.1, 0.4, 0.3, 0.16, -0.5)], more=end_fallen)
+
+
+# --- The pier at a corner: of thicker wall, its outer face spreading to its foot ----------------------------------
+def pier_out(y):
+    return 1.0 - 0.13 * max(y, 0.0) + 0.113 * max(-y, 0.0)
+
+
+def pier_in(y):
+    return 0.6 - 0.025 * max(y, 0.0) + 0.048 * max(-y, 0.0)
+
+
+piece('corner', 5.6, 1.5, [0.0, 0.22, 0.7, 1.32, 1.5], [2.45, (2.5, 2.9), (3.0, 3.32), (3.2, 2.85), 2.8], 248, 5, levels=[-1.24, 0.96],
+      out=pier_out, inside=pier_in, loose=[(1.0, 0.2, 0.44, 0.34, 0.2, 0.4)])
+
 
 # --- The gateway's jamb: the wall's end in cut stone on a plinth, highest at the gate, which is its first end -----
-JAMB = (8.2, 1.4)
-piece('jamb', *JAMB, [
-    (0.0, 1.4), (0.0, 1.4), (0.0, 1.4), (0.0, 1.4), (0.0, 1.4), (0.0, 1.4), (0.0, 1.4),
-    (0.0, 1.24),
-    (0.0, 1.32),
-    (0.0, 0.86),
-], salt=6, wider=lambda k: 0.17 if k <= FOOT else 0.07, dressed={0: CUT})
-finish('jamb', JAMB[0])
+def jamb_half(y):
+    return half(y) + (0.17 if y < 0.43 else 0.07)
+
+
+def quoins(face):
+    """The cut stones of the gate's side, a long one and a short one turn about, a finger's breadth between them."""
+    y, k = 0.52, 0
+    while y < 3.3:
+        tall = 0.24 + 0.05 * (k % 3)
+        block(face, 0.0, 0.5 if k % 2 else 0.3, y, y + tall - 0.02, toned(CUT, 0.96 + 0.04 * (k % 2)), proud=0.025)
+        y, k = y + tall, k + 1
+
+
+piece('jamb', 8.2, 1.4, [0.0, 0.86, 1.24, 1.4], [3.7, (3.62, 3.3), (3.1, 2.75), 2.62], 344, 6, levels=[DOWN, 0.42, 0.5],
+      out=jamb_half, inside=jamb_half, ends=(CUT, CORE), more=quoins, clear=[(0.0, 0.66, 0.5, 3.4), (0.0, 1.4, -0.3, 0.52)])
 
 # --- The stones fallen flat in the yard: only their tops show, a hand's breadth out of the grass ------------------
 SLABS = [('slab', -1.6, 0.95, 0.6, 0.3), ('slab.b', 0.2, 0.7, 0.52, 1.1), ('slab.c', 2.0, 1.15, 0.5, -0.5)]
@@ -229,7 +204,7 @@ for i, (name, x, wide, deep, turn) in enumerate(SLABS):
         return [Vector((x, y, 3.0)) + across * u * (wide / 2 - by) + along * w * (deep / 2 - by) for u, w in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
     low, edge, top = ring(-0.3, 0.0), ring(0.03, 0.0), ring(0.075, 0.05)
-    colour = (STONES + WARM)[(i * 3 + 1) % len(STONES + WARM)]
+    colour = STONES[(i * 3 + 1) % len(STONES)]
     faces = [(low, colour), (top, toned(colour, 1.04))]
     for one, two in ((low, edge), (edge, top)):
         faces += [([one[j], one[(j + 1) % 4], two[(j + 1) % 4], two[j]], colour) for j in range(4)]
@@ -238,10 +213,9 @@ for i, (name, x, wide, deep, turn) in enumerate(SLABS):
 
 # --- The simple shape for far away, and out -----------------------------------------------------------------------
 if not PLAIN:
-    FAR = '#aca38c'
-    for (x, long), high, thick in ((TALL, 3.3, 0.5), (MID, 2.3, 0.5), (LOW, 1.2, 0.52), (END, 1.9, 0.5), (PIER, 3.0, 0.75), (JAMB, 3.6, 0.6)):
-        length(house, chord(x, long), [(0.0, long)], [LEVELS[0], high], [thick], lambda k, i, side: FAR,
-               TOPS, FAR, FAR, block=(99, 99))
+    for x, long, high, thick in ((-7.6, 3.2, 3.3, 0.5), (-3.9, 2.6, 2.3, 0.5), (-0.7, 2.6, 1.2, 0.52), (2.5, 2.6, 1.9, 0.5), (5.6, 1.5, 3.0, 0.75), (8.2, 1.4, 3.6, 0.6)):
+        at = chord(x, long)
+        house.loft([[at(0.0, y, thick), at(long, y, thick), at(long, y, -thick), at(0.0, y, -thick)] for y in (DOWN, high)], FAR, ends=CORE)
     house.node('far')
 
 export('landmark', __file__)
