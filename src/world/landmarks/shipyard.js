@@ -251,7 +251,10 @@ export function* shipyardSlices(group, obstacles) {
     });
     yield 'workshops';
   }
-  group.add(parts.mesh({ castShadow: false }), shadowOnly(casts.geometry()));
+  group.add(yield* parts.meshSlices({ castShadow: false }));
+  yield 'meshes';
+  group.add(shadowOnly(yield* casts.geometrySlices()));
+  yield 'meshes';
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));
   yield 'meshes';

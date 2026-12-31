@@ -140,10 +140,18 @@ const changed = (models, change) =>
     ]),
   );
 
-/** Kept models by name ({ name: packModel(...) }) as the bytes of the one file. */
-export function packModels(models) {
-  return pack({ version: PACK_VERSION, models: changed(models, toSteps) });
-}
+/**
+ * Kept models by name ({ name: packModel(...) }) as they are written in a file. `elsewhere` says of
+ * those that are not in it, because they come with a far land, which lands' packs they are in.
+ */
+export const modelsFile = (models, elsewhere = {}) => ({
+  version: PACK_VERSION,
+  elsewhere,
+  models: changed(models, toSteps),
+});
+
+/** The same as the bytes of a file of their own. */
+export const packModels = (models, elsewhere) => pack(modelsFile(models, elsewhere));
 
 /** The kept models by name, from what the file holds once unpacked (see pack.js). */
 export function modelsIn({ version, models }) {

@@ -354,6 +354,43 @@ test('a wide map is drawn a share a frame, never two at once, and takes the plac
   );
 });
 
+test('what a map has in it counts as drawn only once all of the map is', () => {
+  const { sun, shadows } = lowSun();
+  // Eight things here, and as many more five kilometres on.
+  const houses = [...town(8), ...town(8)];
+  for (const house of houses.slice(8)) {
+    house.position.z -= 5000;
+    house.updateMatrixWorld();
+  }
+  const renderer = { clear() {}, shadowMap: { render() {} } };
+  castShadows(renderer, sun, shadows, layersOf(shadows), () => houses);
+  const [, middle, wide] = shadows.maps;
+  // To the side of the light, too far off for the near map, and for the middle one.
+  const { x, y, z } = sun.target.position;
+  const [off, further] = [200, 700].map(far => new THREE.Sphere(new THREE.Vector3(x, y, z - far), 5));
+  assert.ok(!shadows.haveDrawn(off) && !shadows.haveDrawn(further), 'nothing is drawn yet');
+  let half = 0;
+  for (let i = 0; i < 40 && shadows.maps.some(map => map.on < 0); i++) {
+    renderer.shadowMap.render([sun], null, camera);
+    if (middle.drawing || wide.drawing) half++;
+    assert.equal(shadows.haveDrawn(off), middle.on >= 0 || wide.on >= 0);
+    assert.equal(shadows.haveDrawn(further), wide.on >= 0);
+  }
+  assert.ok(half > 0, 'some frames leave a map half drawn');
+  assert.ok(shadows.haveDrawn(off) && shadows.haveDrawn(further));
+  // Nor does the last time it was drawn count for what lies about the car once it is somewhere else.
+  for (const place of [sun.position, sun.target.position, further.center]) place.z -= 5000;
+  shadows.follow({ x: 0, z: -1 }, 1);
+  half = 0;
+  for (let i = 0; i < 40 && (i === 0 || !shadows.haveDrawn(further)); i++) {
+    renderer.shadowMap.render([sun], null, camera);
+    if (!wide.drawing) continue;
+    half++;
+    assert.ok(!shadows.haveDrawn(further), 'the map is still being drawn');
+  }
+  assert.ok(half > 0 && shadows.haveDrawn(further));
+});
+
 test('a map half drawn is begun again if the car is taken elsewhere, or something in it has gone', () => {
   const { sun, shadows, shineOn } = lowSun();
   const houses = town(8);

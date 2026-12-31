@@ -81,7 +81,8 @@ export async function fetchPacked(address) {
   let bytes = new Uint8Array(await response.arrayBuffer());
   // The file is gzipped, unless whatever served it has unzipped it already.
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-    const unzipped = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    // Not by way of a Blob, whose bytes Node never lets go of once they are read as a stream.
+    const unzipped = new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'));
     bytes = new Uint8Array(await new Response(unzipped).arrayBuffer());
   }
   return unpack(bytes);

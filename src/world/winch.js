@@ -42,6 +42,8 @@ const SINK = 0.22;
 const SPIN = 7;
 /** How high above the ground the end of a rope that has let go hangs while it falls and lies. */
 const LIE = 0.1;
+/** Where a thing stands that isn't there: no size at all. */
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /**
  * The foot of a tree to winch to, stout enough for it: its trunk up into the boughs, a bright orange
@@ -219,12 +221,13 @@ export function createWinchWorld(scene, { camera }) {
     dummy.scale.setScalar(1);
     dummy.updateMatrix();
     // Where one of the two stands, the other has nothing.
-    const mesh = anchor.own ? straps : trees;
-    mesh.setMatrixAt(index, dummy.matrix);
-    mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of [straps, trees]) {
+      mesh.setMatrixAt(index, (mesh === straps) === Boolean(anchor.own) ? dummy.matrix : NOWHERE);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
     // The crown stays as it is while the strap round its trunk turns.
-    if (anchor.own || planted.has(anchor)) return;
-    crowns.setMatrixAt(index, dummy.matrix);
+    if (planted.has(anchor)) return;
+    crowns.setMatrixAt(index, anchor.own ? NOWHERE : dummy.matrix);
     crowns.instanceMatrix.needsUpdate = true;
   }
 
@@ -232,6 +235,16 @@ export function createWinchWorld(scene, { camera }) {
     if (!WINCH_ANCHORS.includes(anchor)) WINCH_ANCHORS.push(anchor);
     sync();
     return anchor;
+  }
+
+  /** Takes an anchor out again, once the land whose tree it is on is let go of. */
+  function removeAnchor(anchor) {
+    const at = WINCH_ANCHORS.indexOf(anchor);
+    if (at < 0) return;
+    WINCH_ANCHORS.splice(at, 1);
+    // Those after it move up one in the meshes, so they are planted again there.
+    for (const later of [anchor, ...WINCH_ANCHORS.slice(at)]) planted.delete(later);
+    sync();
   }
 
   /** Plants a tree and a collider for every anchor in the list. */
@@ -289,6 +302,7 @@ export function createWinchWorld(scene, { camera }) {
     /** Circles round the trees, for collisions. */
     colliders,
     addAnchor,
+    removeAnchor,
     /** How far the car has sunk into the bog, and how much faster than it goes its wheels turn. */
     get sink() {
       return sink;

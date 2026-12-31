@@ -291,7 +291,7 @@ function carry(job, truck, cradle, dt, { obstacles, level, climb }) {
   job.speed = truck.speed;
 }
 
-/** Lets it down where it is at once, the lift folded: for a truck put somewhere else or changed for another vehicle. */
+/** Lets it down where it is at once, the lift folded: for a truck changed for another vehicle, or put somewhere else without it (see bring). */
 export function drop(set) {
   const job = set.busy;
   if (job) Object.assign(job, { status: 'standing', free: false, speed: 0, time: 0 });
@@ -388,16 +388,16 @@ export function letDown(set) {
 }
 
 /**
- * Puts `job` straight up on the lift of the truck standing at `truck`, its front end on it, as if
- * it had been taken up there (for the screenshots and the browser tests). `cradle` is how far
- * behind the truck's middle the lift takes up a wheel.
+ * Puts `job` straight up on the lift of the truck standing at `truck`, its `end` (1 front, -1 back)
+ * on it, as if it had been taken up there. `cradle` is how far behind the truck's middle the lift
+ * takes up a wheel.
  */
-export function putOnLift(set, job, truck, cradle) {
+export function putOnLift(set, job, truck, cradle, end = 1) {
   if (set.busy && set.busy !== job) drop(set);
   const at = behind(truck, cradleFor(job, cradle));
   Object.assign(job.hitch, { x: at.x, z: at.z, heading: truck.heading, ready: true });
   Object.assign(job.offset, { x: 0, z: 0 });
-  Object.assign(job, { status: 'carried', end: 1, time: 0, speed: 0, free: true });
+  Object.assign(job, { status: 'carried', end, time: 0, speed: 0, free: true });
   poseFromHitch(job);
   Object.assign(set, {
     busy: job,
@@ -409,6 +409,16 @@ export function putOnLift(set, job, truck, cradle) {
     was: { x: truck.x, z: truck.z },
   });
   set.rope.shown = false;
+}
+
+/**
+ * Brings the car on the lift along with a truck that has just been put at `truck` (the map, a jump
+ * home), up on the lift straight behind it. One still being wound in or taken up is on the lift
+ * when it gets there; one being set down is left where it was.
+ */
+export function bring(set, truck, cradle) {
+  const job = set.busy;
+  if (job && job.status !== 'lowering') putOnLift(set, job, truck, cradle, job.end);
 }
 
 /**
@@ -439,7 +449,7 @@ export function stepJobs(set, dt, truck, options = {}) {
   set.cap = Infinity;
   if (dt <= 0) return set;
   const lift = cradleBack !== undefined;
-  // Put somewhere else (a jump home, the map) or changed for another vehicle, a car on the lift is left where it was.
+  // Put somewhere else without bringing it along (see bring) or changed for another vehicle, a car on the lift is left where it was.
   const jumped = set.was && Math.hypot(truck.x - set.was.x, truck.z - set.was.z) > JUMP;
   set.was = { x: truck.x, z: truck.z };
   if (set.busy && (jumped || !lift)) drop(set);

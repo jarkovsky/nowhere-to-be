@@ -13,7 +13,7 @@ import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { fileOf } from '../../vehicles/modelled.js';
-import { BOX, CONTAINERS, container, containerBlock, containerGeometry, hideInner } from './containers.js';
+import { BOX, CONTAINERS, container, containerBlockSlices, containerGeometry, hideInner } from './containers.js';
 import { drawCraft, lightsOf, pointOf } from './craft.js';
 import { raise } from './raised.js';
 
@@ -294,7 +294,7 @@ function* containerShip(group, parts, lit, lines) {
   hideInner(boxes.flat(), box => box.key);
   yield 'hull';
   for (let b = 0; b < BAYS.length; b += 2) {
-    group.add(containerBlock([...boxes[b], ...boxes[b + 1]], BLOCK_FAR));
+    group.add(yield* containerBlockSlices([...boxes[b], ...boxes[b + 1]], BLOCK_FAR));
     yield 'containers';
   }
   // A gangway down to the quay amidships, and the pilot ladder on the side to the sea. The ship's

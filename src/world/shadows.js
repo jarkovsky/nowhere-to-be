@@ -426,6 +426,8 @@ export function createShadowMaps(sun) {
     layers: maps.length + 1,
     /** Makes ready what they are drawn with, a little at a time, for `budget` milliseconds or a slice at least. */
     goOn: makePlainer,
+    /** Whether what lies in `round` has been drawn into any of them: one that is only half drawn may be without it yet. */
+    haveDrawn: round => maps.some(map => map.on >= 0 && !map.drawing && map.intersectsSphere(round)),
     /** Has the maps that aren't drawn every frame drawn again, as something new is there to cast a shadow. */
     renew() {
       for (const map of maps) map.due = true;

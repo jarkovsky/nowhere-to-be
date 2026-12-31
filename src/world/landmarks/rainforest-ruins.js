@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { localFrame, triangleGeometry } from '../build.js';
-import { rockMaterial, softenRock } from '../rocks.js';
+import { rockMaterial, softenRockSlices } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
 import { Craft, oldStone, toneOf } from './rainforest-craft.js';
 
@@ -51,7 +51,7 @@ export function* ruinsSlices(kit) {
         const [a, b] = [out(ax, az), out(bx, bz)];
         obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius });
       };
-      const block = (x, z, halfX, halfZ) => obstacles.push({ ...out(x, z), halfX, halfZ, rotation });
+      const block = (x, z, halfX, halfZ) => obstacles.push({ ...out(x, z), halfX, halfZ, rotation, radius: 0 });
       const random = createRandom(8209);
       const craft = new Craft();
       yield* walls(craft, { random, floor, wall, court });
@@ -59,7 +59,7 @@ export function* ruinsSlices(kit) {
       yield* temple(craft, { random, floor });
       block(0, (TEMPLE.front + TEMPLE.back) / 2, TEMPLE.half, (TEMPLE.back - TEMPLE.front) / 2);
       yield 'ruins';
-      craft.take(
+      yield* craft.takeSlices(
         yield* stoneFace(),
         new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 1.5, TEMPLE.front + 1.1),
       );
@@ -67,7 +67,7 @@ export function* ruinsSlices(kit) {
       yield 'ruins';
       pavement(craft, { random, floor });
       yield 'ruins';
-      const mesh = new THREE.Mesh(craft.geometry(), rockMaterial);
+      const mesh = new THREE.Mesh(yield* craft.geometrySlices(), rockMaterial);
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     },
@@ -712,5 +712,5 @@ function* stoneFace() {
     yield 'face';
     if (j % 8 === 0) yield 'face';
   }
-  return softenRock(triangleGeometry(positions, colors), 48);
+  return yield* softenRockSlices(triangleGeometry(positions, colors), 48);
 }

@@ -513,7 +513,7 @@ export function* cabinSlices(group, obstacles) {
   timber.moved(standing(start.x, WATER, start.z, yaw), from);
   yield 'jetty';
 
-  const mesh = timber.mesh();
+  const mesh = yield* timber.meshSlices();
   group.add(mesh, imageOf(mesh));
   yield 'cabin';
 
@@ -592,7 +592,7 @@ export function* cabinSlices(group, obstacles) {
   obstacles.push(house, { ax: start.x, az: start.z, bx: bank.x - ux * 0.5, bz: bank.z - uz * 0.5, radius: 0.85 });
   yield 'cabin';
   // An airboat tied up along the jetty, on the side without the tall posts, lifting a little on the water.
-  const moored = new THREE.Mesh(airboat(false), smoothColorMaterial);
+  const moored = new THREE.Mesh(yield* airboatSlices(false), smoothColorMaterial);
   const [bx, bz] = [start.x + ux * 9 + uz * 2.15, start.z + uz * 9 - ux * 2.15];
   moored.position.set(bx, WATER, bz);
   moored.rotation.y = yaw + Math.PI / 2;
@@ -618,6 +618,49 @@ export function* cabinSlices(group, obstacles) {
   };
 }
 
+/** What the lamps' glows are drawn with, made once however often the swamp is built: the renderer holds on to every material with a shader of its own. */
+const glowMaterial = new THREE.ShaderMaterial({
+  name: 'lamp glow',
+  uniforms: { lit: { value: 0 }, waterLevel: { value: WATER } },
+  vertexShader: /* glsl */ `
+    attribute vec3 corner;
+    uniform float waterLevel;
+    varying vec3 vCorner;
+    void main() {
+      vCorner = corner;
+      vec3 at = position;
+      if ( corner.z > 0.5 ) {
+        // On the water, where the lamp's image lies for this eye, drawn out towards it.
+        float eyeOver = max( cameraPosition.y - waterLevel, 0.1 );
+        float lampOver = at.y - waterLevel;
+        vec3 image = vec3( at.x, waterLevel - lampOver, at.z );
+        at = cameraPosition + ( image - cameraPosition ) * ( eyeOver / ( eyeOver + lampOver ) );
+        at.y = waterLevel + 0.05;
+        vec2 away = normalize( at.xz - cameraPosition.xz );
+        at.xz += away * corner.y * 3.2 + vec2( - away.y, away.x ) * corner.x * 0.42;
+        gl_Position = projectionMatrix * viewMatrix * vec4( at, 1.0 );
+      } else {
+        vec4 seen = viewMatrix * vec4( at, 1.0 );
+        seen.xy += corner.xy * 1.9;
+        seen.z += 0.3;
+        gl_Position = projectionMatrix * seen;
+      }
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform float lit;
+    varying vec3 vCorner;
+    void main() {
+      float out_ = length( vCorner.xy );
+      float bright = exp( - out_ * out_ * 4.0 ) * ( 1.0 - smoothstep( 0.6, 1.0, out_ ) ) * ( vCorner.z > 0.5 ? 0.5 : 0.6 );
+      gl_FragColor = vec4( vec3( 1.0, 0.6, 0.24 ) * bright * lit, 1.0 );
+    }
+  `,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
+
 /**
  * The glow round each lamp and the long broken streak of it on the water below: soft patches of
  * light, drawn only when they are lit.
@@ -642,55 +685,14 @@ function addGlows(group, spots) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('corner', new THREE.Float32BufferAttribute(kinds, 3));
-  const material = new THREE.ShaderMaterial({
-    name: 'lamp glow',
-    uniforms: { lit: { value: 0 }, waterLevel: { value: WATER } },
-    vertexShader: /* glsl */ `
-      attribute vec3 corner;
-      uniform float waterLevel;
-      varying vec3 vCorner;
-      void main() {
-        vCorner = corner;
-        vec3 at = position;
-        if ( corner.z > 0.5 ) {
-          // On the water, where the lamp's image lies for this eye, drawn out towards it.
-          float eyeOver = max( cameraPosition.y - waterLevel, 0.1 );
-          float lampOver = at.y - waterLevel;
-          vec3 image = vec3( at.x, waterLevel - lampOver, at.z );
-          at = cameraPosition + ( image - cameraPosition ) * ( eyeOver / ( eyeOver + lampOver ) );
-          at.y = waterLevel + 0.05;
-          vec2 away = normalize( at.xz - cameraPosition.xz );
-          at.xz += away * corner.y * 3.2 + vec2( - away.y, away.x ) * corner.x * 0.42;
-          gl_Position = projectionMatrix * viewMatrix * vec4( at, 1.0 );
-        } else {
-          vec4 seen = viewMatrix * vec4( at, 1.0 );
-          seen.xy += corner.xy * 1.9;
-          seen.z += 0.3;
-          gl_Position = projectionMatrix * seen;
-        }
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float lit;
-      varying vec3 vCorner;
-      void main() {
-        float out_ = length( vCorner.xy );
-        float bright = exp( - out_ * out_ * 4.0 ) * ( 1.0 - smoothstep( 0.6, 1.0, out_ ) ) * ( vCorner.z > 0.5 ? 0.5 : 0.6 );
-        gl_FragColor = vec4( vec3( 1.0, 0.6, 0.24 ) * bright * lit, 1.0 );
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const mesh = new THREE.Mesh(geometry, material);
+  const mesh = new THREE.Mesh(geometry, glowMaterial);
   mesh.frustumCulled = false;
   mesh.visible = false;
   group.add(mesh);
   return {
     update(on) {
       mesh.visible = on > 0.01;
-      material.uniforms.lit.value = on;
+      glowMaterial.uniforms.lit.value = on;
     },
   };
 }
@@ -706,8 +708,8 @@ const HULL = [
   [2.78, 0.76, 0.42, 0.9, 0.56],
 ];
 
-/** An airboat, facing +X with the water at its origin: a flat punt of a hull with a raked bow, a high seat on a frame of pipe, and an engine with a big caged propeller behind it. */
-export function airboat(driver) {
+/** An airboat, facing +X with the water at its origin: a flat punt of a hull with a raked bow, a high seat on a frame of pipe, and an engine with a big caged propeller behind it. Made a slice at a time (see core/slices.js). */
+export function* airboatSlices(driver) {
   const random = createRandom(7511);
   const t = new Timber(random);
   const ALLOY = '#a5afad';
@@ -797,6 +799,7 @@ export function airboat(driver) {
     [-1, 0, 0],
     coat,
   );
+  yield 'airboat';
   // A rail of pipe all round it, and rubber on its nose.
   for (const sz of [-1, 1])
     t.line(
@@ -916,6 +919,7 @@ export function airboat(driver) {
   });
   t.block({ x: 0.88, y: 0.68, z: 0 }, 0.46, 0.12, 1.12, out => out.copy(toneOf(SEAT)), random, { worn: 0.05 });
   t.block({ x: 0.61, y: 0.95, z: 0, rz: 0.14 }, 0.1, 0.42, 1.1, out => out.copy(toneOf(SEAT)), random, { worn: 0.05 });
+  yield 'airboat';
   // The engine on its own stand: a block with finned cylinders lying out to either side, pipes from them, and the air filter on top.
   for (const sz of [-1, 1]) {
     t.line(
@@ -1236,7 +1240,8 @@ export function airboat(driver) {
       10,
     );
   }
-  return t.geometry();
+  yield 'airboat';
+  return yield* t.geometrySlices();
 }
 
 /** Its propeller, turning about X at its own middle: two blades of varnished wood, twisted and drawn out to pale tips. */
@@ -1289,9 +1294,9 @@ export const AIRBOAT = { x: LAGOON.x, z: LAGOON.z, rx: 61, rz: 84, first: 25, re
  * every few minutes takes it once round the island, leaning into the turns with its bow up, and comes to
  * rest where it set off from.
  */
-export function addAirboat(group) {
+export function* addAirboat(group) {
   const { x, z, rx, rz, first, rest, speed: most } = AIRBOAT;
-  const boat = new THREE.Mesh(airboat(true), smoothColorMaterial);
+  const boat = new THREE.Mesh(yield* airboatSlices(true), smoothColorMaterial);
   boat.castShadow = true;
   const blades = new THREE.Mesh(propeller(), smoothColorMaterial);
   blades.position.set(...PROPELLER_AT);
@@ -1379,7 +1384,7 @@ const BENCH = [478, 2609];
 export const PICKUP = { x: 955, z: 2794, rotation: 0.95 };
 
 /** A part of the farm's pickup as it is after forty years in a swamp: its paint chalky where there is any left, rust from its edges and its foot up, and its glass dark with mud. */
-function rusted(node) {
+function* rusted(node) {
   const geometry = node.geometry.clone();
   const { position, color, normal } = geometry.attributes;
   const { base, shade } = node;
@@ -1387,6 +1392,7 @@ function rusted(node) {
   const [out, was, leaf] = [new THREE.Color(), new THREE.Color(), toneOf('#69713f')];
   const [green, trim] = [toneOf('#6b8a5a'), toneOf('#4a5a40')];
   for (let i = 0; i < position.count; i++) {
+    if (i % 1500 === 1499) yield 'rust';
     was.setRGB(base[i * 3], base[i * 3 + 1], base[i * 3 + 2]);
     const [px, py, pz] = [position.getX(i), position.getY(i), position.getZ(i)];
     const broad = valueNoise(px * 1.9 + pz * 1.3 + 4, py * 2.3 + pz * 0.9, 8391);
@@ -1428,7 +1434,10 @@ export function* pickupSlices(group, obstacles) {
       [image, old.far],
     ])
       for (const node of nodes) {
-        into.take(rusted(node), new THREE.Matrix4().makeRotationY(-Math.PI / 2).multiply(node.modelMatrix));
+        yield* into.takeSlices(
+          yield* rusted(node),
+          new THREE.Matrix4().makeRotationY(-Math.PI / 2).multiply(node.modelMatrix),
+        );
         yield 'pickup';
       }
   }
@@ -1471,13 +1480,13 @@ export function* pickupSlices(group, obstacles) {
   const sapling = youngTree(3.5);
   yield 'pickup';
   for (const into of [t, image])
-    into.take(sapling, new THREE.Matrix4().makeRotationZ(0.16).setPosition(-1.45, 0.9, 0.02));
+    yield* into.takeSlices(sapling, new THREE.Matrix4().makeRotationZ(0.16).setPosition(-1.45, 0.9, 0.02));
   yield 'pickup';
-  const mesh = t.mesh();
+  const mesh = yield* t.meshSlices();
   // Nose down, and over on one side.
   mesh.position.set(x, terrainHeight(x, z) - 0.28, z);
   mesh.rotation.set(0.09, rotation, -0.13, 'YXZ');
-  const below = new THREE.Mesh(image.geometry());
+  const below = new THREE.Mesh(yield* image.geometrySlices());
   below.position.copy(mesh.position);
   below.rotation.copy(mesh.rotation);
   group.add(mesh, imageOf(below));
@@ -1609,7 +1618,7 @@ function skiff() {
 export function* boatTreeSlices(group, obstacles) {
   const { x, z } = BOAT_TREE;
   const t = new Timber(createRandom(7543));
-  t.take(yield* boatOakSlices(), new THREE.Matrix4());
+  yield* t.takeSlices(yield* boatOakSlices(), new THREE.Matrix4());
   yield 'tree';
   // The skiff, lying in the fork across the limbs with its bow a little down.
   t.take(
@@ -1621,7 +1630,7 @@ export function* boatTreeSlices(group, obstacles) {
     ),
   );
   yield 'tree';
-  const mesh = t.mesh();
+  const mesh = yield* t.meshSlices();
   mesh.position.set(x, terrainHeight(x, z), z);
   mesh.rotation.y = -0.5;
   group.add(mesh, imageOf(mesh));
@@ -1674,10 +1683,10 @@ function hollow(t) {
 export function* giantSlices(group, obstacles) {
   const { x, z } = GIANT;
   const t = new Timber(createRandom(7553));
-  t.take(yield* giantTreeSlices(), new THREE.Matrix4());
+  yield* t.takeSlices(yield* giantTreeSlices(), new THREE.Matrix4());
   yield 'giant';
   hollow(t);
-  const mesh = t.mesh();
+  const mesh = yield* t.meshSlices();
   mesh.position.set(x, Math.min(terrainHeight(x, z), WATER) - 0.1, z);
   // Its hollow to the track.
   mesh.rotation.y = -0.1;

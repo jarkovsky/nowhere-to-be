@@ -40,11 +40,13 @@ const depthMaterials = {
 const sharedDepth = new Set(Object.values(depthMaterials));
 const meshKind = mesh => (!mesh.isInstancedMesh ? 'plain' : mesh.instanceColor ? 'tinted' : 'instanced');
 
-/** For each material shared by meshes of different kinds (see above): the kinds it is drawn as, and its instanced meshes. */
-const sharing = new Map();
-/** The material each copy was made from, and each material's copy for each kind. */
-const originals = new Map();
-const copies = new Map();
+/**
+ * For each material (see above): the kinds of mesh it is drawn as, its instanced meshes that haven't been given a
+ * copy of it, as there was no need so far, and its copy for each kind. It is forgotten with the material.
+ */
+const sharing = new WeakMap();
+/** The material each copy was made from. */
+const originals = new WeakMap();
 
 /**
  * Gives the instanced meshes under `root` materials of their own kind (see above). Call it
@@ -58,7 +60,7 @@ export function separateMeshKinds(root) {
   root.traverse(mesh => {
     if (!mesh.isMesh) return;
     const material = originals.get(mesh.material) ?? mesh.material;
-    if (!sharing.has(material)) sharing.set(material, { kinds: new Set(), instanced: new Set() });
+    if (!sharing.has(material)) sharing.set(material, { kinds: new Set(), instanced: new Set(), copies: {} });
     const entry = sharing.get(material);
     entry.kinds.add(meshKind(mesh));
     touched.add(material);
@@ -70,21 +72,30 @@ export function separateMeshKinds(root) {
     entry.instanced.add(mesh);
   });
   for (const material of touched) {
-    const { kinds, instanced } = sharing.get(material);
+    const { kinds, instanced, copies } = sharing.get(material);
     if (kinds.size < 2 || !instanced.size) continue;
     for (const mesh of instanced) {
-      const key = `${material.uuid}|${meshKind(mesh)}`;
-      if (!copies.has(key)) {
+      const kind = meshKind(mesh);
+      if (!copies[kind]) {
         const copy = material.clone();
         // Not copied by clone(), and the defines tell the copies' shaders apart.
         copy.onBeforeCompile = material.onBeforeCompile;
         if (material.defines) copy.defines = { ...material.defines };
-        copies.set(key, copy);
+        copies[kind] = copy;
         originals.set(copy, material);
       }
-      mesh.material = copies.get(key);
+      mesh.material = copies[kind];
     }
+    // They have theirs now, for good.
+    instanced.clear();
   }
+}
+
+/** Forgets the instanced meshes under `root` that separateMeshKinds may still have to give a copy to: they are let go of. */
+export function forgetMeshKinds(root) {
+  root.traverse(mesh => {
+    if (mesh.isInstancedMesh) sharing.get(originals.get(mesh.material) ?? mesh.material)?.instanced.delete(mesh);
+  });
 }
 
 /** How many corners are looked at in one slice (see boundingSlices). */
@@ -122,6 +133,23 @@ export function* boundingSlices(geometry) {
   }
   geometry.boundingBox = box;
   geometry.boundingSphere = new THREE.Sphere(center, Math.sqrt(most));
+}
+
+/**
+ * Moves `geometry`, whose box and sphere are worked out already, by (x, y, z), a slice at a time (see
+ * core/slices.js). Its translate would turn every normal as well, by nothing, and work out both of those anew.
+ */
+export function* movingSlices(geometry, x, y, z) {
+  const { array, count } = geometry.attributes.position;
+  for (let i = 0; i < count; i++) {
+    if (i % CORNERS === CORNERS - 1) yield 'moving';
+    array[i * 3] += x;
+    array[i * 3 + 1] += y;
+    array[i * 3 + 2] += z;
+  }
+  const by = new THREE.Vector3(x, y, z);
+  geometry.boundingBox?.translate(by);
+  geometry.boundingSphere?.translate(by);
 }
 
 /** Lets go of an attribute's numbers once they are on the graphics card. Out here, it holds on to nothing else. */

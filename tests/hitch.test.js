@@ -16,7 +16,7 @@ import {
   SEEN,
   TAP_REACH,
   circlesOf,
-  clearBehind,
+  bring,
   createTrailerSet,
   easeDown,
   letGo,
@@ -52,7 +52,7 @@ import { buildScenery } from '../src/world/scenery.js';
 import { drivingHeight, onDeck, waterDepth } from '../src/world/terrain.js';
 import { useModels } from '../src/vehicles/modelled.js';
 import { DRAUGHT, createModel, createTrailers, rowingBoat } from '../src/world/trailers.js';
-import { steerTowards } from './helpers.js';
+import { clearBehind, steerTowards } from './helpers.js';
 
 const STEP = 1 / 60;
 /** The kinds of trailer, each standing in one bay or more. */
@@ -811,40 +811,38 @@ test('hitched, and steered at the ring of its place on cruise, each trailer is d
   assert.deepEqual(faults, []);
 });
 
-test('moved to any arrival, the car takes each trailer straight behind it where that is clear, and leaves it where it stood where it is not', () => {
+test('there is room behind the car for each trailer wherever the map takes it, and at the start and the camp', () => {
   const poses = [...MAP_PLACES.map(place => [place.id, arrivalAt(place)]), ['start', SPAWN], ['camp', CAMP]];
   const shut = [];
-  let clear = 0;
   for (const [id, pose] of poses) {
-    for (const kind of KINDS) {
-      const { sides } = SPECS[kind];
-      const ok = clearBehind(pose, BACK, sides, { solid, wet });
-      // Worked out again by hand: the circles down its length behind the ball.
-      const fx = -Math.sin(pose.heading);
-      const fz = -Math.cos(pose.heading);
-      let bad = false;
-      for (const d of sides.along) {
-        const x = pose.x - fx * (BACK + d);
-        const z = pose.z - fz * (BACK + d);
-        if (wet(x, z)) bad = true;
-        for (const obstacle of solid.near(x, z, sides.radius + 2)) {
-          if (obstacle.climb === undefined && penetration(x, z, sides.radius, obstacle)) bad = true;
-        }
-      }
-      assert.equal(ok, !bad, `${id} with ${kind}`);
-      if (ok) clear++;
-      else shut.push(`${id}/${kind}`);
-    }
+    for (const kind of KINDS)
+      if (!clearBehind(pose, BACK, SPECS[kind].sides, { solid, wet })) shut.push(`${id}/${kind}`);
   }
-  // Most places have room; a few don't, and those leave the trailer behind.
-  assert.ok(
-    clear > poses.length * KINDS.length * 0.6,
-    `${clear} of ${poses.length * KINDS.length} are clear; not: ${shut.join(' ')}`,
-  );
-  // Letting it go where the car was keeps its state exactly as it hung.
+  assert.deepEqual(shut, []);
+});
+
+test('a car put somewhere else keeps its trailer, even standing in a bay, or asked to let it go just before', () => {
+  for (const letting of [false, true]) {
+    const set = fresh();
+    const [entity] = set.entities;
+    Object.assign(entity, { status: 'hitched', link: 0.4 });
+    Object.assign(set, { towing: entity, outOfBay: true, letting });
+    // Put in the other trailer's bay, it stands there with its own still on.
+    bring(set);
+    for (let t = 0; t < 5; t += STEP) stepTrailers(set, STEP, pose(300, 0));
+    assert.equal(set.towing, entity);
+    assert.equal(entity.status, 'hitched');
+    assert.equal(entity.link, 1);
+    // Driven out and back in, it is left there as ever.
+    stepTrailers(set, STEP, pose(300, -40, 0, 6));
+    for (let t = 0; t < 2; t += STEP) stepTrailers(set, STEP, pose(300, 0));
+    assert.equal(entity.status, 'standing');
+  }
+});
+
+test('let go for a car changed for another vehicle, the trailer stays exactly where it hung', () => {
   const set = createTrailerSet(TRAILERS);
   const [entity] = set.entities;
-  stepTrailers(set, STEP, pose(...[0, 0]));
   Object.assign(entity, { status: 'hitched', link: 1 });
   set.towing = entity;
   Object.assign(entity.state, { x: 12, z: 34, heading: 0.7 });

@@ -190,7 +190,7 @@ function* camp(group, obstacles, { x, z, rotation }) {
   group.rotation.y = rotation;
   const parts = new PartsBuilder({ bevel: 0.05 });
   const solid = (lx, lz, halfX, halfZ, turn = 0) =>
-    obstacles.push({ ...to(lx, lz), halfX, halfZ, rotation: rotation + turn });
+    obstacles.push({ ...to(lx, lz), halfX, halfZ, rotation: rotation + turn, radius: 0 });
 
   const craft = new Craft();
   /** A pole from one point to another, `r` thick. */
@@ -240,6 +240,7 @@ function* camp(group, obstacles, { x, z, rotation }) {
       stick([tx + from[0], deck + h, tz + from[1]], [tx + to[0], deck + h, tz + to[1]], 0.04, 5);
   };
   canes([-2.35, -2.5], [2.35, -2.5], 1.95);
+  yield 'rainforest-camp';
   canes([-2.35, -2.5], [-2.35, 0.35], 1.05);
   canes([2.35, -2.5], [2.35, 0.35], 1.05);
   yield 'rainforest-camp';
@@ -433,7 +434,7 @@ function* camp(group, obstacles, { x, z, rotation }) {
     z: lampAt[2],
   });
   yield 'rainforest-camp';
-  group.add(whole(craft, parts));
+  group.add(yield* whole(craft, parts));
   const { glass, glow, light } = lamp(group, lampAt, ground);
 
   let lit = 0;
@@ -448,11 +449,11 @@ function* camp(group, obstacles, { x, z, rotation }) {
 }
 
 /** What was built of plain parts and what was crafted, as one mesh, the plain parts lit as flat as they are. */
-function whole(craft, parts) {
-  const plain = parts.geometry();
+function* whole(craft, parts) {
+  const plain = yield* parts.geometrySlices();
   if (!plain.attributes.normal) plain.computeVertexNormals();
-  craft.take(plain, new THREE.Matrix4());
-  const mesh = new THREE.Mesh(craft.geometry(), rockMaterial);
+  yield* craft.takeSlices(plain, new THREE.Matrix4());
+  const mesh = new THREE.Mesh(yield* craft.geometrySlices(), rockMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
@@ -515,7 +516,7 @@ function lamp(group, at, ground) {
 }
 
 /** Planks on ropes, sagging a little, from a platform round one giant's trunk to one round the other's, high over the loop. */
-function ropeBridge(group, land) {
+function* ropeBridge(group, land) {
   const [a, b] = ropeTrees(land);
   const level = land.levelOn(land.ways[1], ROPES.s) + ROPES.high;
   group.position.set((a.x + b.x) / 2, level, (a.z + b.z) / 2);
@@ -540,6 +541,7 @@ function ropeBridge(group, land) {
       rz: (random() - 0.5) * 0.05,
     });
   }
+  yield 'rope-bridge';
   const spans = 14;
   for (const side of [-1, 1]) {
     for (let k = 0; k < spans; k++) {
@@ -570,6 +572,7 @@ function ropeBridge(group, land) {
         );
     }
   }
+  yield 'rope-bridge';
   // The platforms, on struts from the trunks, with a rail round, and the ropes that hold the bridge up.
   for (const end of [-1, 1]) {
     const z = end * half;
@@ -596,14 +599,14 @@ function ropeBridge(group, land) {
       rz: Math.PI / 2,
     });
   }
-  group.add(parts.mesh());
+  group.add(yield* parts.meshSlices());
 }
 
 const RUST = ['#8d5434', '#7c4a30', '#99603b'];
 const PAINT = ['#6f8b80', '#668075'];
 
 /** A lorry left here long ago: sunk to its axles and canted over, rust showing through its paint, a tree through its bed. */
-function oldLorry(group, obstacles, { x, z, rotation }) {
+function* oldLorry(group, obstacles, { x, z, rotation }) {
   const random = createRandom(8329);
   const base = terrainHeight(x, z);
   group.position.set(x, base - 0.25, z);
@@ -649,6 +652,7 @@ function oldLorry(group, obstacles, { x, z, rotation }) {
   wheel(0.88, 0.42, 2.55);
   wheel(-0.95, 0.42, -2.2);
   wheel(2.05, 0.35, -1.4, 0.15, 0.1);
+  yield 'lorry';
   // Moss on all that lies flat, hanging over its edges, creepers over the bonnet and through the cab, and ferns in its bed.
   const craft = new Craft();
   for (const [px, py, half, from, to] of [
@@ -679,6 +683,7 @@ function oldLorry(group, obstacles, { x, z, rotation }) {
     [[-1.2, 1.66, -3.4], [-1.2, 1.66, -0.2], [-1, 0, 0], 0.9],
   ])
     craft.creeper(from, to, out, { hang, every: 0.2, size: 0.17, random });
+  yield 'lorry';
   for (const [px, py, pz, size] of [
     [-0.6, 1.02, -2.6, 0.9],
     [0.5, 1.02, -0.7, 0.7],
@@ -688,8 +693,8 @@ function oldLorry(group, obstacles, { x, z, rotation }) {
     [-1.2, 0.2, -3.2, 1],
   ])
     craft.fern([px, py, pz], size, random, { count: 8 });
-  group.add(whole(craft, parts));
-  obstacles.push({ x, z, halfX: 1.35, halfZ: 3.7, rotation });
+  group.add(yield* whole(craft, parts));
+  obstacles.push({ x, z, halfX: 1.35, halfZ: 3.7, rotation, radius: 0 });
 }
 
 /** The side of a round wing over a wheel, as [z, y] corners. */

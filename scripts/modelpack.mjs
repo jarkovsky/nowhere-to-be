@@ -1,17 +1,19 @@
 // Gathers the models made in Blender (models/*.glb, see models/README.md) into the one gzipped
 // file a page fetches before it builds anything (see src/world/models.js), each cut down to
-// what the game keeps of it (see src/world/modelpack.js). As a Vite plugin: while developing,
+// what the game keeps of it (see src/world/modelpack.js). Those that only a far land uses are left
+// out: they go in that land's pack (see ownModels, and landpacks.mjs). As a Vite plugin: while developing,
 // the file is made when the page asks for it, and made again once a model has changed, when the
 // page is also told to load again; in a build it goes out with the rest, named after what is in
 // it, so a browser can keep it for good. Nothing here runs Blender: the .glb files are in the
 // repository, and `npm run models` (scripts/models.mjs) is what makes them.
 import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { readGlb } from '../src/world/glb.js';
 import { packModel, packModels } from '../src/world/modelpack.js';
+import { sources } from './sources.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the page asks for the file while developing. */
@@ -24,26 +26,88 @@ export async function modelFiles(root = ROOT) {
   return names.map(name => ({ name: name.slice(0, -4), file: join(folder, name) }));
 }
 
-/** The gzipped file holding every model of the project at `root`. */
-export async function packedModels(root = ROOT) {
-  const models = {};
-  for (const { name, file } of await modelFiles(root)) {
-    models[name] = packModel(readGlb(await readFile(file), `models/${name}.glb`));
+/** The ids of the far lands, in order. */
+export async function landIds(root = ROOT) {
+  const { FAR_LANDS } = await import(pathToFileURL(join(root, 'src/world/farlands.js')).href);
+  return FAR_LANDS.map(land => land.id);
+}
+
+/**
+ * Who names each model, in quotes, in the project's code: `lands`, the ids of the far lands in whose files
+ * it is, and `others`, the rest of the game's files that do. A land's files are those in
+ * src/world/landmarks whose names begin with its id. The object viewer in src/dev isn't counted, as it has every pack.
+ */
+export async function whoNames(root = ROOT) {
+  const ids = await landIds(root);
+  const named = new Map((await modelFiles(root)).map(({ name }) => [name, { lands: [], others: [] }]));
+  const folder = join(root, 'src/world/landmarks') + sep;
+  const viewer = join(root, 'src/dev') + sep;
+  for (const file of await sources(join(root, 'src'))) {
+    if (file.startsWith(viewer)) continue;
+    const land = file.startsWith(folder) ? ids.find(id => basename(file).startsWith(id)) : undefined;
+    const quoted = new Set((await readFile(file, 'utf8')).match(/(?<=(['"`]))[a-z0-9]+(?=\1)/g));
+    for (const name of quoted) {
+      const who = named.get(name);
+      if (!who) continue;
+      if (!land) who.others.push(relative(root, file));
+      else if (!who.lands.includes(land)) who.lands.push(land);
+    }
   }
-  return gzipSync(packModels(models), { level: 9 });
+  return named;
+}
+
+/**
+ * Which models are a far land's own, by name: the ids of the lands whose packs they go in. It follows
+ * from the code, as a model is asked for by its name: one that only lands' files name is theirs. Any
+ * other is there from the start, so a name that is made up as the game runs, or happens to be a word
+ * somewhere else, costs a little of the first download and nothing worse.
+ */
+export async function ownModels(root = ROOT) {
+  const named = [...(await whoNames(root))].filter(([, { lands, others }]) => lands.length && !others.length);
+  return Object.fromEntries(named.map(([name, { lands }]) => [name, lands]));
+}
+
+/** What was last read of each project's models, and the files it was read from, by their sizes and times. */
+const read = new Map();
+
+/**
+ * Every model of the project at `root` as the game keeps it, by where it goes: `start` is there before
+ * anything is built, `lands` has those of each far land by its id, and `elsewhere` says of each of
+ * these which lands it is in (see ownModels). Read again only once a model or the code has changed.
+ */
+export async function keptModels(root = ROOT) {
+  const files = await modelFiles(root);
+  const watched = [...files.map(({ file }) => file), ...(await sources(join(root, 'src')))];
+  const stats = await Promise.all(watched.map(file => stat(file)));
+  const stamp = watched.map((file, i) => `${file}:${stats[i].size}:${stats[i].mtimeMs}`).join('|');
+  const last = read.get(root);
+  if (last?.stamp === stamp) return last.kept;
+  const elsewhere = await ownModels(root);
+  const kept = { start: {}, lands: {}, elsewhere };
+  for (const { name, file } of files) {
+    const model = packModel(readGlb(await readFile(file), `models/${name}.glb`));
+    if (!elsewhere[name]) kept.start[name] = model;
+    for (const id of elsewhere[name] ?? []) (kept.lands[id] ??= {})[name] = model;
+  }
+  read.set(root, { stamp, kept });
+  return kept;
+}
+
+/** The gzipped file holding the models a page starts with, of the project at `root`. */
+export async function packedModels(root = ROOT) {
+  const { start, elsewhere } = await keptModels(root);
+  return gzipSync(packModels(start, elsewhere), { level: 9 });
 }
 
 /** The Vite plugin: serves the file while developing, and adds it to a build. */
 export function modelPack() {
   let root = ROOT;
   let built = null;
-  // The file as last made, and the model files it was made from, by their sizes and times.
-  let made = { stamp: null, source: null };
+  // The file as last made, and what it was made of.
+  let made = { kept: null, source: null };
   const current = async () => {
-    const files = await modelFiles(root);
-    const stats = await Promise.all(files.map(({ file }) => stat(file)));
-    const stamp = files.map(({ name }, i) => `${name}:${stats[i].size}:${stats[i].mtimeMs}`).join('|');
-    if (made.stamp !== stamp) made = { stamp, source: await packedModels(root) };
+    const kept = await keptModels(root);
+    if (made.kept !== kept) made = { kept, source: await packedModels(root) };
     return made.source;
   };
   return {

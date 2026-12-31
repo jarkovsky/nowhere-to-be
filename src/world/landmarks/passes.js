@@ -11,7 +11,7 @@ import { triangleGeometry } from '../build.js';
 import { foliageMaterial } from '../detail.js';
 import { insideNearFence, winterness } from '../layout.js';
 import { PASSES, PLANTED, passMeadow, progress, snowLies } from '../passes.js';
-import { rockMaterial, softenRock } from '../rocks.js';
+import { rockMaterial, softenRockSlices } from '../rocks.js';
 import { highSnow, terrainHeight } from '../terrain.js';
 import { birchGeometry, broadleafGeometry, bushGeometry, coniferGeometry, shadowCaster } from '../trees.js';
 import { bedsOf, layScree, layWall, survey } from './bedrock.js';
@@ -129,7 +129,8 @@ function* rockSlices(kit, pass) {
         const into = { positions: [], colors: [] };
         layWall(wall, lie, beds, { from: a, to: b, into, ledges, feet });
         yield 'pass';
-        if (into.positions.length) parts.push(softenRock(triangleGeometry(into.positions, into.colors), 30));
+        if (into.positions.length)
+          parts.push(yield* softenRockSlices(triangleGeometry(into.positions, into.colors), 30));
         yield 'pass';
       }
     }

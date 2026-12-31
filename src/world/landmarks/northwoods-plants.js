@@ -476,6 +476,7 @@ function* stones(kit) {
   // The river's stones: washed grey, thickest at the edges of its beds.
   const washed = [];
   for (let k = 0; k < 11000; k++) {
+    if (k % 250 === 249) yield 'stones';
     const px = 452 + random() * 690;
     const river = NORTHWOODS_LIE.riverAt(px, NORTHWOODS_LIE.valley.samples.find(p => p.x < px).z);
     const half2 = NORTHWOODS_LIE.floorHalf(px);
@@ -492,7 +493,6 @@ function* stones(kit) {
       matrix: standing(middle.x, middle.z, { scale: size, tall: size * 0.8, turn: random() * 6.3, sink: size * 0.1 }),
       color: new THREE.Color().setHSL(0.09 + random() * 0.5, 0.05, 0.36 + random() * 0.26),
     });
-    if (k % 80 === 79) yield 'stones';
   }
   // And along the brook, where they line both its sides.
   const { path } = NORTHWOODS_LIE.brook;
@@ -507,6 +507,7 @@ function* stones(kit) {
   yield 'stones';
   // And stones here and there over the land, bedded in the turf up to their shoulders, a few together.
   for (let k = 0; k < 5200; k++) {
+    if (k % 250 === 249) yield 'stones';
     const [px, pz] = [x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z];
     const [chance, size] = [random(), 0.12 + random() ** 3 * 0.42];
     if (chance > 0.04 + drift(px, pz, 13, 7661, 0.5) * 0.7 || bare(px, pz, 0) || cleared(px, pz)) continue;

@@ -153,6 +153,8 @@ export const insideTunnel = (x, z) =>
 
 /** Closer than this a landmark stays in the picture even out of view: its shadow may fall into view. */
 const CLOSE = 300;
+/** One that will be near enough to be made out once the camera is this much nearer is sent to the graphics card meanwhile, in metres. */
+const COMING = 60;
 
 /** What lies within this many metres of the middle of the world as it is built hasn't been put in its place yet (see reachOf). */
 const UNPLACED = 4;
@@ -353,6 +355,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       group,
       sphere,
       near: true,
+      coming: true,
       shown: true,
       awake: true,
       sight,
@@ -371,7 +374,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     // What the building gives back is filled in once it is built; until then the place is out of sight.
     const result = {};
     const sphere = new THREE.Sphere(new THREE.Vector3(known.x, 0, known.z), known.radius);
-    places[name] = { group: null, sphere, near: false, shown: false, awake: false, sight };
+    places[name] = { group: null, sphere, near: false, coming: false, shown: false, awake: false, sight };
     later.add({
       name,
       x: known.x,
@@ -653,8 +656,13 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     ...(newtownStation.roofs ?? []),
   );
   return {
-    /** Where each landmark stands and how far it reaches, by name: { group, sphere, near, shown }. */
+    /** Where each landmark stands and how far it reaches, by name: { group, sphere, near, coming, shown }. */
     places,
+    /** From where the landmark called `name` is seen, for sending it to the graphics card in time (see sending.js): none of it stands higher than its `top`, and none is in the picture unless it is `soon`. */
+    reach(name) {
+      const place = places[name];
+      return place ? { top: place.sphere.top, soon: () => place.coming } : {};
+    },
     /**
      * Takes the landmarks `camera` can't see out of the scene, so nothing in them is looked at
      * when the frame is drawn, and notes which are too far off to be made out at all.
@@ -672,6 +680,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         const distance = Math.sqrt(dx * dx + dz * dz) - radius;
         const sight = typeof place.sight === 'function' ? place.sight(eye) : place.sight;
         place.near = distance < sight;
+        place.coming = distance < sight + COMING;
         // One with less `sight` than that is left out beyond it even when it is close.
         // And one too deep in the haze to be made out is left out of the picture, though it is kept moving.
         // And so is one behind the hills.

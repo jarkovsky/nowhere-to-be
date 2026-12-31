@@ -480,6 +480,7 @@ function* jetty(parts, obstacles) {
   // The deck stands well above the water and the shallows at its foot, like a pier.
   const deck = FJORD.level + 1.45;
   for (let along = 0; along <= length; along += 0.5) {
+    if (along % 12 === 11.5) yield 'lofoten';
     const p = frame(0, along);
     parts.box(spot.width, 0.1, 0.44, Math.round(along * 2) % 3 ? PLANK : '#7a5d3f', {
       x: p.x,
@@ -511,10 +512,11 @@ function* jetty(parts, obstacles) {
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.85 });
   };
   yield 'lofoten';
-  [10, 19, 28].forEach((along, i) => {
+  for (const [i, along] of [10, 19, 28].entries()) {
     const side = i % 2 ? 1 : -1;
     moor(side * 2.4, Math.min(along, length - 3), heading + Math.PI, { hull: hulls[i], length: 5.4 });
-  });
+    yield 'lofoten';
+  }
   moor(2.4, 5, heading, { hull: hulls[3], length: 4.6 });
 }
 

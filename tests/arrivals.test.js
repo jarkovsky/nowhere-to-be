@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AT_ONCE, createArrivals } from '../src/world/arrivals.js';
+import { COMING, THERE } from '../src/world/farbuild.js';
 import { NEAR, createLater } from '../src/world/later.js';
 
 /** What there is to do for a place on a laptop, in ms: building it, putting its shapes in short, and sending it. The largest take six times as long. */
@@ -109,6 +110,32 @@ test('what is built while the frames just fit does not make them all late', asyn
   assert.ok(late < 0.04, `${Math.round(late * 100)}% of the frames are late`);
 });
 
+test('a frame that has taken longer than the others gets no more built in it', async () => {
+  // One in ten draws a wide shadow map again, which takes it just past half of its time.
+  for (const usual of [6, 7]) {
+    let [now, began] = [0, 0];
+    const got = { usual: 0, longer: 0 };
+    const farLands = {
+      ...noLands,
+      room: () => 300,
+      waiting: () => true,
+      step(x, z, budget) {
+        const kind = now - began > usual + 1 ? 'longer' : 'usual';
+        got[kind] = Math.max(got[kind], budget);
+      },
+    };
+    const sender = { goOn() {}, full: () => false };
+    const arrivals = createArrivals({ later: createLater(), farLands, sender, clock: () => now });
+    for (let i = 0; i < 400; i++) {
+      began = (i * 1000) / 60;
+      now = began + (i % 10 ? usual : 9);
+      arrivals.goOn({ car: { x: 0, z: 0, speed: 15, heading: 0 }, driving: true, began });
+    }
+    assert.ok(got.longer <= got.usual, `${got.longer} ms in a long frame, ${got.usual} in the others`);
+    assert.ok(got.longer <= 2, `${got.longer} ms are built after 9 ms of drawing`);
+  }
+});
+
 test('a place that cannot be sent in time is shown all the same before the car is upon it', async () => {
   const places = alongTheWay(1500, 300);
   const never = {
@@ -122,20 +149,20 @@ test('a place that cannot be sent in time is shown all the same before the car i
 });
 
 test('a far land the car is heading for is built from the point ahead that is near enough to it', async () => {
-  // As farbuild.js has it: nothing to do until the point asked about is within 1,150 m.
+  // As farbuild.js has it: nothing to do until the point asked about is near enough.
   const [mouth, built] = [-2400, []];
   const far = z => z - mouth;
   const farLands = {
     ...noLands,
-    room: (x, z) => (far(z) < 1150 ? far(z) - 700 : Infinity),
-    waiting: (x, z) => far(z) < 1150,
+    room: (x, z) => (far(z) < COMING ? far(z) - THERE : Infinity),
+    waiting: (x, z) => far(z) < COMING,
     step: (x, z) => built.push([far(z), far(here.z)]),
   };
-  const here = { x: 0, z: -1100, speed: 36, heading: 0 };
+  const here = { x: 0, z: mouth + COMING + 90, speed: 36, heading: 0 };
   const arrivals = createArrivals({ later: createLater(), farLands, sender: { goOn() {}, full: () => false } });
   arrivals.goOn({ car: here, driving: true, began: performance.now() });
   assert.equal(built.length, 1);
-  assert.ok(built[0][0] < 1150 && built[0][1] > 1150, 'the car itself is still too far off');
+  assert.ok(built[0][0] < COMING && built[0][1] > COMING, 'the car itself is still too far off');
 });
 
 test('it is told of each place that comes into the picture, once, for the shadows of it to be drawn', async () => {
@@ -167,4 +194,66 @@ test('a place whose shaders fail to compile is shown too', async () => {
   }
   assert.equal(root.visible, true);
   assert.deepEqual(arrivals.hidden(), []);
+});
+
+test('a far land that is let go of before it is in the picture never is, and nothing is done for it any more', async () => {
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  const at = { x: 0, z: 0, speed: 0, heading: 0 };
+  // Let go of before anything is done for it, while its shaders are compiled, with them half asked after, and half sent.
+  for (const stage of ['added', 'compiling', 'meeting', 'sending']) {
+    let [compiled, done, shown] = [() => {}, 0, 0];
+    const asked = [];
+    function* half(root, during) {
+      while (root.name === 'left' && stage === during) yield done++;
+    }
+    const arrivals = createArrivals({
+      later: createLater(),
+      farLands: noLands,
+      sender: {
+        goOn() {},
+        full: () => done > 0,
+        meeting: root => half(root, 'meeting'),
+        sending: root => half(root, 'sending'),
+      },
+      *letGo() {},
+      shown: () => shown++,
+      compile({ name }) {
+        asked.push(name);
+        return name === 'left' ? new Promise(resolve => (compiled = resolve)) : Promise.resolve();
+      },
+    });
+    const goOn = async times => {
+      for (let i = 0; i < times; i++) {
+        arrivals.near(at);
+        arrivals.goOn({ car: at, driving: true, began: performance.now() });
+        await turn();
+      }
+    };
+    const [left, again] = [{ name: 'left' }, { name: 'again' }];
+    // A far land is sent as it is built, and only what doesn't return is sent from here.
+    arrivals.add(left, () => 500, stage !== 'sending');
+    if (stage !== 'added') await goOn(3);
+    if (stage === 'meeting' || stage === 'sending') {
+      compiled();
+      await goOn(6);
+      assert.ok(done > 0);
+    }
+    arrivals.forget(left);
+    arrivals.forget(left);
+    assert.deepEqual(arrivals.hidden(), []);
+    // The land that comes back is another one, and is shown with nothing of the first in its way.
+    done = 0;
+    arrivals.add(again, () => 500, true);
+    await goOn(4);
+    assert.deepEqual([left.visible, again.visible, done], [false, true, 0], stage);
+    assert.equal(shown, 1, 'the shadows are drawn again for the one that is shown');
+    assert.deepEqual(asked, stage === 'added' ? ['again'] : ['left', 'again'], stage);
+    // Nor are its shaders waited for when all must be there.
+    const slow = setTimeout(() => assert.fail(`${stage}: waited for`), 1000);
+    await arrivals.hurry(at);
+    clearTimeout(slow);
+    compiled();
+    await goOn(4);
+    assert.equal(left.visible, false);
+  }
 });

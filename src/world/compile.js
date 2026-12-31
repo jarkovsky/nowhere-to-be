@@ -34,5 +34,5 @@ export function compileWorld() {
   };
 }
 
-/** And the far lands' own ground, which goes in a file of its own that is only fetched once the rest is built (see farfields.js). */
+/** And the far lands' own ground, by land: each goes in that land's pack, which is only fetched on the way to it (see landpacks.js). */
 export const compileFarLands = () => packFarFields(groundColors, snowCover);

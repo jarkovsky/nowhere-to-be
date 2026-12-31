@@ -1,5 +1,6 @@
-import { createObstacleIndex } from '../src/core/collision.js';
+import { createObstacleIndex, penetration } from '../src/core/collision.js';
 import { stepDriving } from '../src/core/driving.js';
+import { facing } from '../src/core/hitch.js';
 import { angleDelta, clamp, smoothstep } from '../src/core/math.js';
 
 /** A flat, open world for testing the driving model in isolation. */
@@ -34,4 +35,26 @@ export function steerTowards(car, desired, memory = {}, dt = 1 / 60) {
   const full = Math.abs(plain) >= 1;
   memory.held = full ? 0 : clamp((memory.held ?? 0) * Math.exp(-dt / 2) + off * dt, -0.2, 0.2);
   return clamp(plain + memory.held * 2, -1, 1);
+}
+
+/**
+ * Whether a trailer of `shape` ({ along, radius }: circles down its length from its hitch point)
+ * hung straight behind a car at `pose` ({ x, z, heading }), its tow ball `back` metres behind the
+ * car's middle, is clear: out of anything in `solid` (an obstacle index) and out of water deeper
+ * than `deep` says.
+ */
+export function clearBehind(pose, back, shape, { solid, wet }) {
+  const f = facing(pose.heading);
+  const hx = pose.x - f.x * back;
+  const hz = pose.z - f.z * back;
+  for (const d of shape.along) {
+    const x = hx - f.x * d;
+    const z = hz - f.z * d;
+    if (wet(x, z)) return false;
+    for (const obstacle of solid.near(x, z, shape.radius + 2)) {
+      if (obstacle.climb !== undefined) continue;
+      if (penetration(x, z, shape.radius, obstacle)) return false;
+    }
+  }
+  return true;
 }

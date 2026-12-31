@@ -29,10 +29,16 @@ const LOOKS = 40;
 const SPARE = 3;
 
 /**
+ * On a device that draws a frame in less than half of its time, building ends once this share of it has gone: some slices take
+ * several times as long as the rest, and begun any later one would make a long frame of it.
+ */
+const EASY = 0.6;
+
+/**
  * `sender` is what sends shapes to the graphics card, `letGo(root)` puts a place's shapes in short, a slice
  * at a time, and `compile(root)` resolves once its shaders are compiled. `awake(root)` tells whether a
- * landmark is near or in the picture, or undefined for anything else. `shown()` is called whenever a place has
- * come into the picture.
+ * landmark is near or in the picture, or undefined for anything else, `reach(root)` gives what the sender should know
+ * of where it is seen from (see sending.js), and `shown()` is called whenever a place has come into the picture.
  */
 export function createArrivals({
   later,
@@ -41,11 +47,12 @@ export function createArrivals({
   letGo,
   compile,
   awake = () => undefined,
+  reach = () => ({}),
   shown = () => {},
   clock = () => performance.now(),
 }) {
   /**
-   * The places that are built but not in the picture yet: { root, away(x, z), far, job, stowed, shown }, with
+   * The places that are built but not in the picture yet: { root, away(x, z), far, job, stowed, settled, forgotten }, with
    * how `far` off each was when it was last looked at, and the `job` to be done for it, if any. One that is `stowed` waits
    * for the camera to come near before it is sent to the graphics card: the whole world would fill a
    * good part of a tablet's memory, and most of it is never driven to.
@@ -61,17 +68,22 @@ export function createArrivals({
   let hurried = false;
   const camera = { x: Infinity, z: 0 };
 
+  /** Has nothing more be done for a place, once it is shown or let go of. */
+  function settle(one) {
+    one.settled = true;
+    hidden.splice(hidden.indexOf(one), 1);
+  }
+
   function show(one) {
-    if (one.shown) return;
-    one.shown = true;
+    if (one.settled) return;
+    settle(one);
     one.root.visible = true;
     shown();
-    hidden.splice(hidden.indexOf(one), 1);
   }
 
   /** Resolves once `slices` have been gone through, or need not be any more; those that `must` be are in any case. */
   function job(one, slices, must = false) {
-    if (one.shown && !must) return Promise.resolve();
+    if (one.settled && !must) return Promise.resolve();
     return new Promise(done => {
       one.job = { one, slices, done, must };
       jobs.push(one.job);
@@ -131,7 +143,7 @@ export function createArrivals({
       if (!one.stowed) continue;
       if (one.far > (hurried ? SIGHT : NEAR) && !(awake(one.root) ?? one.far < SIGHT)) continue;
       one.stowed = false;
-      job(one, sender.sending(one.root)).then(() => show(one));
+      job(one, sender.sending(one.root, reach(one.root))).then(() => show(one));
     }
   }
 
@@ -143,9 +155,10 @@ export function createArrivals({
    * frames come every `interval` ms and the car does `speed` metres a second.
    */
   function shareOf(room, speed, spent, interval) {
-    const free = interval - spent - SPARE;
+    const quick = pace.spent < interval / 2;
+    const free = (quick ? interval * EASY : interval - SPARE) - spent;
     if (secondsLeft(room, speed) < PRESSING) return clamp(free, LEAST * 4, 12);
-    return clamp(free, LEAST, room < 0 ? 8 : 5);
+    return clamp(free, LEAST, room < 0 ? 8 : 4);
   }
 
   /** How many frames have gone by without building, while driving on a device slow to draw them. */
@@ -153,8 +166,10 @@ export function createArrivals({
   /**
    * How far apart frames come, in ms, when nothing is built in them: what is built makes some of them late, and were
    * those counted there would seem to be all the more time for it. So one frame in RESTS is left alone, to see.
+   * And how much of a frame has usually been `spent` before anything is built in it: one that has drawn a wide shadow
+   * map again too has less room for building, and must not pass for one of a slower device, which gets more.
    */
-  const pace = { ms: 1000 / 60, began: 0, rested: false, frames: 0 };
+  const pace = { ms: 1000 / 60, began: 0, rested: false, frames: 0, spent: 0 };
   /** Called with when each frame `began`: gives whether it is one of those. */
   function keepPace(began) {
     const took = began - pace.began;
@@ -171,21 +186,47 @@ export function createArrivals({
      */
     add(root, away, returns = false) {
       root.visible = false;
-      const one = { root, away, far: away(camera.x, camera.z), job: null, stowed: false, shown: false };
+      const one = {
+        root,
+        away,
+        far: away(camera.x, camera.z),
+        job: null,
+        stowed: false,
+        settled: false,
+        forgotten: false,
+      };
       hidden.push(one);
       const compiled = (returns ? Promise.resolve() : job(one, letGo(root), true))
-        .then(() => compile(root))
+        .then(() => one.forgotten || compile(root))
         .catch(() => {})
         .then(() => job(one, sender.meeting(root)))
         .then(() => {
           warming.delete(compiled);
-          if (returns || one.shown) return show(one);
+          if (returns || one.settled) return show(one);
           if (hurried && away(camera.x, camera.z) < SIGHT)
-            return job(one, sender.sending(root, true)).then(() => show(one));
+            return job(one, sender.sending(root, { ...reach(root), none: true })).then(() => show(one));
           one.stowed = true;
         });
       warming.add(compiled);
+      one.compiled = compiled;
     },
+
+    /** Has nothing more be done for `root`, a far land let go of before it was in the picture: it never will be. */
+    forget(root) {
+      const one = hidden.find(place => place.root === root);
+      if (!one) return;
+      one.forgotten = true;
+      warming.delete(one.compiled);
+      settle(one);
+      if (one.job) over(one.job);
+    },
+
+    /**
+     * Has what of `root`, a place built while the game loaded and in the picture from the start, isn't seen from there
+     * sent to the graphics card before it is, as that of the places built later. `there(sphere)` tells what lies where
+     * something has been drawn already.
+     */
+    follow: (root, there) => runToEnd(sender.sending(root, { ...reach(root), none: true, there })),
 
     /** Called every frame once the camera at (x, z) is where it will be: builds and shows at once whatever it can't be without. */
     near({ x, z }) {
@@ -209,6 +250,7 @@ export function createArrivals({
       sender.goOn();
       const resting = keepPace(began);
       const spent = clock() - began;
+      pace.spent += (spent - pace.spent) * 0.05;
       const interval = pace.ms;
       const far = driving ? car.speed * LOOKING_AHEAD : 0;
       const ahead = { x: car.x - Math.sin(car.heading) * far, z: car.z - Math.cos(car.heading) * far };
