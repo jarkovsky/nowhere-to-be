@@ -167,6 +167,21 @@
         { "name": "wheel.r", "parent": null, "triangles": 580 }
       ]
     },
+    "balloon": {
+      "kind": "prop",
+      "source": "017d98d357d9599e",
+      "file": "49579e840c8f6cee",
+      "blender": "5.2.1",
+      "bytes": 141508,
+      "triangles": 2192,
+      "far": 368,
+      "nodes": [
+        { "name": "basket", "parent": null, "triangles": 768 },
+        { "name": "envelope", "parent": null, "triangles": 1356 },
+        { "name": "far", "parent": null, "triangles": 368 },
+        { "name": "flame", "parent": null, "triangles": 68 }
+      ]
+    },
     "barn": {
       "kind": "prop",
       "source": "8c2112891bb20d1f",
@@ -1524,6 +1539,20 @@
         { "name": "far", "parent": null, "triangles": 304 },
         { "name": "far.forks", "parent": null, "triangles": 48 },
         { "name": "far.painted", "parent": null, "triangles": 68 }
+      ]
+    },
+    "fossil": {
+      "kind": "prop",
+      "source": "84477a0e30fbd0b2",
+      "file": "cca59276bbbbd434",
+      "blender": "5.2.1",
+      "bytes": 125140,
+      "triangles": 2900,
+      "far": 632,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 632 },
+        { "name": "print", "parent": null, "triangles": 140 },
+        { "name": "slab", "parent": null, "triangles": 2760 }
       ]
     },
     "fox": {
@@ -3991,6 +4020,19 @@
         { "name": "wheel.rr", "parent": null, "triangles": 372 }
       ]
     },
+    "sunkenpickup": {
+      "kind": "prop",
+      "source": "8bb9236ec0b7cd94",
+      "file": "72480f16999168a0",
+      "blender": "5.2.1",
+      "bytes": 137968,
+      "triangles": 2794,
+      "far": 482,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 2794 },
+        { "name": "far", "parent": null, "triangles": 482 }
+      ]
+    },
     "supermarket": {
       "kind": "prop",
       "source": "471889f337df77ea",
@@ -4559,6 +4601,23 @@
       "nodes": [
         { "name": "body", "parent": null, "triangles": 1650 },
         { "name": "sails", "parent": null, "triangles": 528 }
+      ]
+    },
+    "windpump": {
+      "kind": "prop",
+      "source": "6cb37de5ee8c1d07",
+      "file": "3099e2b3c31708dc",
+      "blender": "5.2.1",
+      "bytes": 134988,
+      "triangles": 2522,
+      "far": 280,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 280 },
+        { "name": "head", "parent": null, "triangles": 148 },
+        { "name": "wheel", "parent": "head", "triangles": 612 },
+        { "name": "tank", "parent": null, "triangles": 670 },
+        { "name": "tower", "parent": null, "triangles": 1016 },
+        { "name": "water", "parent": null, "triangles": 76 }
       ]
     },
     "wolf": {
