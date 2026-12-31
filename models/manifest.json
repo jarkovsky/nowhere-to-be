@@ -659,6 +659,20 @@
         { "name": "window.c", "parent": null, "triangles": 28 }
       ]
     },
+    "cliffhouse": {
+      "kind": "prop",
+      "source": "b27ee4bc4d32ab94",
+      "file": "2f45ce4e4f9d0994",
+      "blender": "5.2.1",
+      "bytes": 147892,
+      "triangles": 2184,
+      "far": 204,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 204 },
+        { "name": "glow", "parent": null, "triangles": 12 },
+        { "name": "village", "parent": null, "triangles": 2172 }
+      ]
+    },
     "combine": {
       "kind": "machine",
       "source": "3436a01a2e824cc7",
@@ -1237,6 +1251,19 @@
         { "name": "wheel.fr", "parent": null, "triangles": 488 },
         { "name": "wheel.rl", "parent": null, "triangles": 488 },
         { "name": "wheel.rr", "parent": null, "triangles": 488 }
+      ]
+    },
+    "finarch": {
+      "kind": "prop",
+      "source": "94039517071b1eb8",
+      "file": "9f88d2222e16a6b0",
+      "blender": "5.2.1",
+      "bytes": 140824,
+      "triangles": 2474,
+      "far": 548,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 548 },
+        { "name": "trim", "parent": null, "triangles": 2474 }
       ]
     },
     "fireengine": {
@@ -3269,6 +3296,20 @@
         { "name": "leg.rl", "parent": "body", "triangles": 96 },
         { "name": "leg.rr", "parent": "body", "triangles": 96 },
         { "name": "far", "parent": null, "triangles": 136 }
+      ]
+    },
+    "prospector": {
+      "kind": "prop",
+      "source": "057893521696515f",
+      "file": "a906ffdda7f60129",
+      "blender": "5.2.1",
+      "bytes": 147836,
+      "triangles": 2440,
+      "far": 108,
+      "nodes": [
+        { "name": "cabin", "parent": null, "triangles": 2428 },
+        { "name": "far", "parent": null, "triangles": 108 },
+        { "name": "glow", "parent": null, "triangles": 12 }
       ]
     },
     "rabbit": {
