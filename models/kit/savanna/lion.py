@@ -14,17 +14,18 @@ STRAW, DUN, MILK = '#c29c66', '#ad8450', '#ecdcbc'
 
 
 def lion(source, *, mane, size, girth=1.0, triangles=2500, far=420):
-    beast = FourLegs((-0.55, -1.75, -0.04), (0.55, 1.35, 1.45), fine=0.018, reach=0.18, size=size, neck=[(0.38, 0.5 if mane else 0.41), (0.7, 0.82), (1.2, 0.76)], lids=(0.947, 0.883) if mane else (0.996, 0.858),
+    beast = FourLegs((-0.55, -1.75, -0.04), (0.55, 1.35, 1.45), fine=0.018, reach=0.18, size=size, neck=[(0.38, 0.5), (0.7, 0.82), (1.2, 0.76)] if mane else [(0.38, 0.43), (0.64, 0.77), (1.14, 0.72)], lids=(0.947, 0.883) if mane else (0.942, 0.826),
                      tail=[(-0.88, 0.2), (-1.2, 0.06), (-1.65, 0.05)])
     beast.still = (0.22, 0.5) if mane else (0.2, 0.42)
     g = girth
     # She is narrower before than behind, and her forelegs lie closer together.
     n = 1 if mane else 0.74
     # The head is drawn about a skull at (0.84, 0.975), and stands this much larger where the neck ends.
-    big, stand = 1.24, numpy.array((0, 0.75, 0.865)) - 1.24 * numpy.array((0, 0.84, 0.975))
+    big, where = (1.24, (0, 0.75, 0.865)) if mane else (1.32, (0, 0.7, 0.83))
+    stand = numpy.array(where) - big * numpy.array((0, 0.84, 0.975))
 
     # A lioness has a longer muzzle than the male's looks in his mane, a flat brow and a narrower face.
-    longer, flat, slim = (0, 0, 1) if mane else (0.085, 0.05, 0.88)
+    longer, flat, slim = (0, 0, 1) if mane else (0.05, 0.04, 0.9)
 
     def drawn(point):
         x, y, z = point
@@ -49,7 +50,7 @@ def lion(source, *, mane, size, girth=1.0, triangles=2500, far=420):
     shoulders = [at(0.25, 0.37, 0.25 * g, 0.29, 0.35), at(0.44, 0.43, 0.215 * g, 0.29, 0.34), at(0.58, 0.48, 0.15 * g, 0.2, 0.24)] if mane else [at(0.25, 0.335, 0.25 * g, 0.255, 0.315), at(0.44, 0.38, 0.18 * g, 0.25, 0.28), at(0.58, 0.45, 0.13 * g, 0.19, 0.19)]
     beast.tube('body', [at(-0.88, 0.3, 0.13, 0.15, 0.17), at(-0.72, 0.33, 0.23 * g, 0.24, 0.3), at(-0.42, 0.33, 0.27 * g, 0.25, 0.32), at(-0.05, 0.32, 0.27 * g, 0.24, 0.32), *shoulders], 0, way=(0, 1, 0))
     beast.tube('neck', [at(0.3, 0.5, 0.21 * g, 0.24, 0.27), at(0.45, 0.63, 0.18 * g, 0.2, 0.23), at(0.58, 0.75, 0.16, 0.17, 0.2), at(0.68, 0.84, 0.145, 0.14, 0.15)] if mane else
-               [at(0.28, 0.42, 0.17, 0.2, 0.2), at(0.45, 0.58, 0.145, 0.18, 0.18), at(0.58, 0.72, 0.13, 0.16, 0.165), at(0.68, 0.83, 0.125, 0.13, 0.13)], 0.1)
+               [at(0.24, 0.42, 0.18, 0.23, 0.22), at(0.4, 0.55, 0.165, 0.22, 0.21), at(0.52, 0.68, 0.15, 0.19, 0.195), at(0.63, 0.79, 0.14, 0.15, 0.15)], 0.1)
     # The head: a broad flat skull, a long square muzzle, full lips and a chin.
     beast.add('head', placed(Shape().ball((0, 0.84, 0.985), (0.142, 0.17, 0.128), sides=24, rings=14) if mane else Shape().ball((0, 0.84, 0.99), (0.15, 0.17, 0.108), sides=24, rings=14)), 0.06)
     beast.add('head', placed((Shape().ball((0.082, 0.87, 0.925), (0.082, 0.12, 0.1), sides=24, rings=14) if mane else Shape().ball((0.066, 0.88, 0.92), (0.076, 0.12, 0.09), sides=24, rings=14)).mirror()), 0.05)
@@ -134,15 +135,15 @@ def lion(source, *, mane, size, girth=1.0, triangles=2500, far=420):
     beast.set(placed(Shape().tube([at(1.112, 0.96, 0.034, 0.013), at(1.14, 0.95, 0.031, 0.015), at(1.15, 0.926, 0.012, 0.012)], sides=7, sub=1)), '#3a2520', 'head')
     ears = placed(Shape().ball((0.116, 0.79, 1.078), (0.046, 0.026, 0.05), sides=9, rings=5).ball((0.117, 0.811, 1.076), (0.031, 0.012, 0.034), sides=8, rings=3, slot=1).mirror())
     if not mane:
-        # Small, low on the corners of a flat skull and turned out to the sides, with dark backs.
-        ears = Shape().ball((0, 0, 0.026), (0.042, 0.02, 0.046), sides=9, rings=5).ball((0, 0.014, 0.026), (0.028, 0.009, 0.032), sides=8, rings=3, slot=1)
-        lean, turn = 0.95, -0.45
+        # Round, on the corners of a flat skull and turned out to the sides, with dark backs.
+        ears = Shape().ball((0, 0, 0.03), (0.05, 0.022, 0.054), sides=9, rings=5).ball((0, 0.015, 0.031), (0.035, 0.01, 0.039), sides=8, rings=3, slot=1)
+        lean, turn = 0.62, -0.35
         c, s, d, e = numpy.cos(lean), numpy.sin(lean), numpy.cos(turn), numpy.sin(turn)
         # Over to the outside first, and then round to look out as much as ahead.
         tipped = [(p.x * c + p.z * s, p.y, p.z * c - p.x * s) for p in ears.points]
         ears.points = [Vector((x * d - y * e, x * e + y * d, z)) + Vector((0.114, 0.785, 1.026)) for x, y, z in tipped]
         ears = placed(ears.mirror())
-    beast.set(ears, [SHADOW, '#dcc19a' if mane else '#b99a70'], 'head', far=placed(Shape().ball((0.118, 0.79, 1.092) if mane else (0.15, 0.79, 1.045), (0.05, 0.03, 0.056) if mane else (0.042, 0.028, 0.036), sides=5, rings=3).mirror()))
+    beast.set(ears, [SHADOW, '#dcc19a' if mane else '#b99a70'], 'head', far=placed(Shape().ball((0.118, 0.79, 1.092) if mane else (0.142, 0.785, 1.07), (0.05, 0.03, 0.056) if mane else (0.054, 0.032, 0.05), sides=5, rings=3).mirror()))
     # The tail lies out behind and to one side.
     beast.set(Shape().tube([at(-0.84, 0.24, 0.06), at(-0.98, 0.12, 0.04, x=0.03), at(-1.18, 0.05, 0.03, x=0.14), at(-1.4, 0.035, 0.026, x=0.2), at(-1.55, 0.035, 0.022, x=0.16)], sides=6, sub=2, start='cone', end='cone', slot=0)
               .tube([at(-1.5, 0.035, 0.02, x=0.18), at(-1.56, 0.05, 0.05, x=0.15), at(-1.65, 0.048, 0.046, x=0.09), at(-1.74, 0.03, 0.006, x=0.03)], sides=7, start='cone', end='point', slot=1), [TAWNY if mane else DUN, SOOT], 'trail',

@@ -292,7 +292,7 @@ function* thorns(kit) {
   }
   yield* kit.scatter.addSlices({
     geometry: bushGeometry(),
-    near: 50,
+    near: 44,
     far: farThornGeometry(),
     range: 330,
     shadows: true,
@@ -304,14 +304,16 @@ function* thorns(kit) {
 
 /** The side of a square of grass, in metres. */
 const PATCH = 12;
+/** And of one that is drawn only close by: a square is drawn whole, and what is in it past the last of the grass for nothing. */
+const SMALL = 6;
 
 /** Grows one kind of grass near the camera: `plant(x, z, random, color)` gives where a clump of it stands and paints it, or null. */
-function cover(kit, { near, each, geometry, material, scale, seed, plant }) {
+function cover(kit, { near, side = PATCH, each, geometry, material, scale, seed, plant }) {
   const { x, z, half } = SAVANNA;
-  const [columns, rows] = [Math.ceil((2 * half.x) / PATCH), Math.ceil((2 * half.z) / PATCH)];
+  const [columns, rows] = [Math.ceil((2 * half.x) / side), Math.ceil((2 * half.z) / side)];
   const middle = index => ({
-    x: x - half.x + ((index % columns) + 0.5) * PATCH,
-    z: z - half.z + (Math.floor(index / columns) + 0.5) * PATCH,
+    x: x - half.x + ((index % columns) + 0.5) * side,
+    z: z - half.z + (Math.floor(index / columns) + 0.5) * side,
   });
   const color = new THREE.Color();
   kit.scatter.addPatches({
@@ -319,16 +321,16 @@ function cover(kit, { near, each, geometry, material, scale, seed, plant }) {
     material,
     near,
     count: columns * rows,
-    most: Math.round((Math.PI * (near + PATCH) ** 2 * each) / PATCH ** 2),
+    most: Math.round((Math.PI * (near + side) ** 2 * each) / side ** 2),
     scale,
-    where: index => ({ ...middle(index), radius: PATCH * 0.71 }),
+    where: index => ({ ...middle(index), radius: side * 0.71 }),
     grow(index) {
       const random = createRandom(seed + index);
       const at = middle(index);
       const matrices = [];
       const colors = [];
       for (let k = 0; k < each; k++) {
-        const matrix = plant(at.x + (random() - 0.5) * PATCH, at.z + (random() - 0.5) * PATCH, random, color);
+        const matrix = plant(at.x + (random() - 0.5) * side, at.z + (random() - 0.5) * side, random, color);
         if (!matrix) continue;
         matrices.push(...matrix.elements);
         colors.push(color.r, color.g, color.b);
@@ -374,10 +376,11 @@ function* tallGrass(kit) {
     return standing(x, z, { scale: s * 1.25, tall: s * (0.55 + 0.6 * high), turn, sink: 0.04 });
   };
   cover(kit, {
-    near: 27,
-    each: 66,
+    near: 25,
+    side: SMALL,
+    each: 17,
     geometry: savannaGrassGeometry('tall', { level: 0.85 }),
-    material: foliageMaterial('grass', 27),
+    material: foliageMaterial('grass', 25),
     scale: 1.7,
     seed: 81330,
     plant: plant(1),

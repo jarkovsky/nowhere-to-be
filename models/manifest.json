@@ -156,7 +156,7 @@
     },
     "baobab": {
       "kind": "machine",
-      "source": "4431a4db04fb62bd",
+      "source": "79fb89f137870f07",
       "file": "01f7c0e74479f89d",
       "blender": "5.2.1",
       "bytes": 353324,
@@ -462,7 +462,7 @@
     },
     "bushplane": {
       "kind": "machine",
-      "source": "788f4542b46d0bcd",
+      "source": "0797b79e3430ca5c",
       "file": "3e8aab4f5dd1e17a",
       "blender": "5.2.1",
       "bytes": 158112,
@@ -930,7 +930,7 @@
     },
     "crownedcrane": {
       "kind": "beast",
-      "source": "7d6d14f398c78b3b",
+      "source": "168128baeec0932b",
       "file": "72b934c1ceca4c41",
       "blender": "5.2.1",
       "bytes": 227496,
@@ -1183,7 +1183,7 @@
     },
     "elephantbones": {
       "kind": "machine",
-      "source": "c795bae8ec43894e",
+      "source": "bfeb517499c7982f",
       "file": "93c3b10740f24519",
       "blender": "5.2.1",
       "bytes": 359932,
@@ -1196,7 +1196,7 @@
     },
     "elephantbull": {
       "kind": "beast",
-      "source": "dbe9be34b46521bf",
+      "source": "8494dea39f85bece",
       "file": "4bb5516fcc1e8d55",
       "blender": "5.2.1",
       "bytes": 255628,
@@ -1229,7 +1229,7 @@
     },
     "elephantcalf": {
       "kind": "beast",
-      "source": "bd7de19b188196c6",
+      "source": "aee81f5e51b96846",
       "file": "a0ab6b46d423654e",
       "blender": "5.2.1",
       "bytes": 192436,
@@ -1262,7 +1262,7 @@
     },
     "elephantcow": {
       "kind": "beast",
-      "source": "a6f1db04d8b84d05",
+      "source": "5676a45bbe9a3e69",
       "file": "6826db552d119dc2",
       "blender": "5.2.1",
       "bytes": 243300,
@@ -1576,7 +1576,7 @@
     },
     "flamingo": {
       "kind": "beast",
-      "source": "bf85dab9963a3fce",
+      "source": "978b51d53d38ff56",
       "file": "fcc3a025e49c283f",
       "blender": "5.2.1",
       "bytes": 135096,
@@ -1788,7 +1788,7 @@
     },
     "giraffe": {
       "kind": "beast",
-      "source": "9c3fdfd1fe882eb5",
+      "source": "26a84e791eb31b4f",
       "file": "35fb5296da14c8e5",
       "blender": "5.2.1",
       "bytes": 289712,
@@ -2115,7 +2115,7 @@
     },
     "hippo": {
       "kind": "beast",
-      "source": "80c027d0fc8d13b2",
+      "source": "b68f2411d716f8c7",
       "file": "704a00f7828fa5a5",
       "blender": "5.2.1",
       "bytes": 221484,
@@ -2541,7 +2541,7 @@
     },
     "leopard": {
       "kind": "beast",
-      "source": "8b29b9495860da7a",
+      "source": "e2158f8d4db30323",
       "file": "44458bbf93f95fa5",
       "blender": "5.2.1",
       "bytes": 284280,
@@ -2612,14 +2612,14 @@
     },
     "lion": {
       "kind": "beast",
-      "source": "bb7c85030f77150a",
-      "file": "60e43e99c4a29f3d",
+      "source": "2555679de56388b5",
+      "file": "d77f42fde4b1bcb5",
       "blender": "5.2.1",
-      "bytes": 264680,
-      "triangles": 6220,
+      "bytes": 267308,
+      "triangles": 6238,
       "far": 490,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 6220 },
+        { "name": "body", "parent": null, "triangles": 6238 },
         { "name": "neck", "parent": "body", "triangles": 0 },
         { "name": "head", "parent": "neck", "triangles": 0 },
         { "name": "lids", "parent": "head", "triangles": 0 },
@@ -2630,20 +2630,20 @@
     },
     "lioness": {
       "kind": "beast",
-      "source": "23566f2ecac63423",
-      "file": "c94a5d9417a0c8fe",
+      "source": "113f616e2a3b0288",
+      "file": "2d87edecd283412d",
       "blender": "5.2.1",
-      "bytes": 129240,
-      "triangles": 3216,
-      "far": 490,
+      "bytes": 129012,
+      "triangles": 3214,
+      "far": 488,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 3216 },
+        { "name": "body", "parent": null, "triangles": 3214 },
         { "name": "neck", "parent": "body", "triangles": 0 },
         { "name": "head", "parent": "neck", "triangles": 0 },
         { "name": "lids", "parent": "head", "triangles": 0 },
         { "name": "tail", "parent": "body", "triangles": 0 },
         { "name": "tail.tip", "parent": "tail", "triangles": 0 },
-        { "name": "far", "parent": null, "triangles": 490 }
+        { "name": "far", "parent": null, "triangles": 488 }
       ]
     },
     "logtrailer": {
@@ -2800,7 +2800,7 @@
     },
     "meerkat": {
       "kind": "beast",
-      "source": "e4774fbc4e94a4f2",
+      "source": "4fd619c3ec6915fc",
       "file": "471eab4990e9352f",
       "blender": "5.2.1",
       "bytes": 57576,
@@ -3067,7 +3067,7 @@
     },
     "ostrich": {
       "kind": "beast",
-      "source": "3915f0f819c037df",
+      "source": "c6c5619e61de08f1",
       "file": "e8cedc8a9a30279f",
       "blender": "5.2.1",
       "bytes": 232224,
@@ -3638,7 +3638,7 @@
     },
     "rhino": {
       "kind": "beast",
-      "source": "b096ecf78ebe4333",
+      "source": "3d5c45e517a68450",
       "file": "40eba0542443bcd0",
       "blender": "5.2.1",
       "bytes": 183836,
@@ -4301,7 +4301,7 @@
     },
     "thatchhide": {
       "kind": "machine",
-      "source": "3bd661a9e2bf2cb5",
+      "source": "9c41c47aaf441c0e",
       "file": "a3b826004383505e",
       "blender": "5.2.1",
       "bytes": 321928,
@@ -4716,7 +4716,7 @@
     },
     "vulture": {
       "kind": "beast",
-      "source": "a47736783639dab6",
+      "source": "8cb58db70a6066d1",
       "file": "0899d5686e2cd573",
       "blender": "5.2.1",
       "bytes": 157780,
@@ -4738,7 +4738,7 @@
     },
     "warthog": {
       "kind": "beast",
-      "source": "a76e5b6cf564cca4",
+      "source": "5b981704dacdc201",
       "file": "aaeab4e63a7d1643",
       "blender": "5.2.1",
       "bytes": 197180,
@@ -4776,7 +4776,7 @@
     },
     "wildebeest": {
       "kind": "beast",
-      "source": "9dbf7a8173e28113",
+      "source": "cdc8f68177f3c543",
       "file": "c828b26c515e3f4f",
       "blender": "5.2.1",
       "bytes": 190272,
@@ -4863,7 +4863,7 @@
     },
     "zebra": {
       "kind": "beast",
-      "source": "ee30827fc4f8cf6a",
+      "source": "8762a45cf01adb8a",
       "file": "cdd7e6ab2d1e20c9",
       "blender": "5.2.1",
       "bytes": 235488,

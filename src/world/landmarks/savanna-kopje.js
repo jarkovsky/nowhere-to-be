@@ -289,28 +289,50 @@ const HEAPS = [
   [-2902, -553, 1.7, 5],
 ];
 
+/** How far from the middle of them the boulders are drawn plainer: so far that none is less than a hundred metres off. */
+const PLAINER = { domes: 230, lions: 130 };
+
+const joined = pieces => mergeGeometries(pieces.map(piece => (piece.index ? piece.toNonIndexed() : piece)));
+
 function* heapSlices(group, obstacles) {
   const pieces = [];
+  const heaps = { domes: [], lions: [] };
   const random = createRandom(8231);
   const shapes = [];
   for (let seed = 0; seed < 6; seed++) {
-    shapes.push(kopjeBoulderGeometry(seed, 'mid'));
+    shapes.push(['mid', 'far'].map(distance => kopjeBoulderGeometry(seed, distance)));
     yield 'boulders';
   }
   for (const [x, z, size, seed] of HEAPS) {
-    pieces.push(
-      set(shapes[seed], x, z, {
-        turn: random() * 6.3,
-        tip: (random() - 0.5) * 0.3,
-        lean: (random() - 0.5) * 0.3,
-        scale: [size, size * (0.85 + random() * 0.3), size],
-        sink: 0.1 * size,
-        y: standsOut(x, z) > 0.3 ? skinned(x, z).h : null,
-      }),
-    );
+    const lies = {
+      turn: random() * 6.3,
+      tip: (random() - 0.5) * 0.3,
+      lean: (random() - 0.5) * 0.3,
+      scale: [size, size * (0.85 + random() * 0.3), size],
+      sink: 0.1 * size,
+      y: standsOut(x, z) > 0.3 ? skinned(x, z).h : null,
+    };
+    heaps[x < -2800 ? 'lions' : 'domes'].push(shapes[seed].map(shape => set(shape, x, z, lies)));
     obstacles.push({ x, z, radius: size * 0.92 });
   }
   yield 'boulders';
+  for (const [where, stones] of Object.entries(heaps)) {
+    const lod = new THREE.LOD();
+    for (const level of [0, 1]) {
+      const geometry = joined(stones.map(shapesOf => shapesOf[level]));
+      if (!level) {
+        geometry.computeBoundingSphere();
+        lod.position.copy(geometry.boundingSphere.center);
+      }
+      geometry.translate(-lod.position.x, -lod.position.y, -lod.position.z);
+      const mesh = new THREE.Mesh(geometry, graniteMaterial);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.name = 'boulders';
+      lod.addLevel(mesh, level * PLAINER[where], 0.05);
+      yield 'boulders';
+    }
+    group.add(lod);
+  }
   // Slabs, on the slopes they are sliding down and piled where they came to rest.
   const slabs = [];
   for (let seed = 0; seed < 4; seed++) {
@@ -338,14 +360,11 @@ function* heapSlices(group, obstacles) {
     );
   }
   yield 'slabs';
-  const mesh = new THREE.Mesh(
-    mergeGeometries(pieces.map(piece => (piece.index ? piece.toNonIndexed() : piece))),
-    graniteMaterial,
-  );
+  const mesh = new THREE.Mesh(joined(pieces), graniteMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
-  mesh.name = 'boulders';
+  mesh.name = 'slabs';
   group.add(mesh);
-  yield 'boulders';
+  yield 'slabs';
 }
 
 /** Builds all the granite. */
