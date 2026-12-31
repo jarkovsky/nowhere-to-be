@@ -8,7 +8,7 @@
 // metal in standing seams and its door is back in a porch at its far end. They stand turn about, so
 // that no two neighbours are the same house, and no two of a kind are alike: each has paint of its own
 // and stands its own way round, and one has smoke from its chimney, one a lean-to woodshed and a
-// bench, one a porch and a woodpile, one a split-rail fence round its garden.
+// bench, one a porch and a woodpile, one a split-rail fence round its garden (models/cottageyard.py).
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { LAKELAND } from '../layout.js';
@@ -33,7 +33,7 @@ const HOUSES = {
   logcottage: { halfLong: 5.45, halfDeep: 3.7, ridge: 7.5 },
   hipcottage: { halfLong: 4.75, halfDeep: 3.55, ridge: 7.2 },
 };
-/** Where the things built on to the log cottage stand, each as [the middle along, the middle out, half along, half out]. */
+/** Where the things built on to the log cottage (models/cottageyard.py, and its own bench) stand, each as [the middle along, the middle out, half along, half out]. */
 const PORCH = [1.1, 4.5, 1.15, 0.85];
 const SHED = [6.5, -0.15, 1.25, 2.35];
 const BENCH = [-2.55, 3.85, 0.95, 0.22];
@@ -107,8 +107,12 @@ function cottage(scene, parts, obstacles, spec, site) {
   const { halfLong, halfDeep, ridge } = HOUSES[spec.house];
   // As its own mirror image a cottage has its door, and all that is built on to it, towards its other end.
   const side = spec.mirrored ? -1 : 1;
-  const paint = { ...spec, 'porch.roof': spec.roof, 'shed.roof': spec.roof };
+  const { roof, door, shutters, boards } = spec;
+  const paint = { roof, door, shutters, boards, 'porch.roof': roof, 'shed.roof': roof };
   const add = (...names) => home.add(parts, at(0, 0, 0), names, spec.mirrored, paint);
+  // What is built on to a log cottage is a model of its own, made in the cottage's frame.
+  const yard = building('cottageyard');
+  const built = (...names) => yard.add(parts, at(0, 0, 0), names, spec.mirrored, paint);
   const solid = ([lx, lz, halfX, halfZ]) => obstacles.push(block(frame, side * lx, lz, halfX, halfZ));
 
   add('body', 'roof', 'door');
@@ -118,11 +122,11 @@ function cottage(scene, parts, obstacles, spec, site) {
 
   // The stone steps to a door without a porch are low enough to be driven over.
   if (spec.porch) {
-    add('porch', 'porch.roof');
+    built('porch', 'porch.roof');
     solid(PORCH);
   } else if (spec.house === 'logcottage') add('steps');
   if (spec.shed) {
-    add('shed', 'shed.roof');
+    built('shed', 'shed.roof');
     solid(SHED);
   }
   if (spec.bench) {
@@ -130,7 +134,7 @@ function cottage(scene, parts, obstacles, spec, site) {
     solid(BENCH);
   }
   if (spec.woodpile) {
-    add('woodpile');
+    built('woodpile');
     solid(WOODPILE);
   }
   if (spec.fence) fence(parts, obstacles, frame, spec.fence);
@@ -145,7 +149,7 @@ function cottage(scene, parts, obstacles, spec, site) {
  * SPAN between, each on the ground where it stands, and the rails from one to the next along the slope.
  */
 function fence(parts, obstacles, frame, line) {
-  const found = model('logcottage');
+  const found = model('cottageyard');
   const standing = (lx, lz) => {
     const p = frame.local(lx, lz);
     return { x: p.x, y: terrainHeight(p.x, p.z), z: p.z };

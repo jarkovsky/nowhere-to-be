@@ -898,6 +898,25 @@
         { "name": "wheel.rr", "parent": null, "triangles": 548 }
       ]
     },
+    "cottageyard": {
+      "kind": "prop",
+      "source": "fcdc3442877d8b7f",
+      "file": "e9ffacd029d36d89",
+      "blender": "5.2.1",
+      "bytes": 100640,
+      "triangles": 1334,
+      "far": 28,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 28 },
+        { "name": "fence.post", "parent": null, "triangles": 26 },
+        { "name": "fence.rail", "parent": null, "triangles": 28 },
+        { "name": "porch", "parent": null, "triangles": 264 },
+        { "name": "porch.roof", "parent": null, "triangles": 120 },
+        { "name": "shed", "parent": null, "triangles": 554 },
+        { "name": "shed.roof", "parent": null, "triangles": 104 },
+        { "name": "woodpile", "parent": null, "triangles": 238 }
+      ]
+    },
     "countrybus": {
       "kind": "traffic",
       "source": "152b0f4e1fab1d72",
@@ -2072,15 +2091,15 @@
     },
     "hipcottage": {
       "kind": "prop",
-      "source": "ddeb2d999b6b8257",
-      "file": "caa5cc555bc32c0b",
+      "source": "9d3c0a8ed086a3f3",
+      "file": "46109220daa876e8",
       "blender": "5.2.1",
-      "bytes": 124924,
-      "triangles": 2226,
+      "bytes": 121356,
+      "triangles": 2160,
       "far": 76,
       "nodes": [
         { "name": "boards", "parent": null, "triangles": 524 },
-        { "name": "body", "parent": null, "triangles": 1358 },
+        { "name": "body", "parent": null, "triangles": 1292 },
         { "name": "door", "parent": null, "triangles": 36 },
         { "name": "far", "parent": null, "triangles": 44 },
         { "name": "far.roof", "parent": null, "triangles": 32 },
@@ -2591,30 +2610,23 @@
       ]
     },
     "logcottage": {
-      "kind": "landmark",
-      "source": "c818a33e69be367b",
-      "file": "a353e8713e18c0cd",
+      "kind": "prop",
+      "source": "c3839b06dd6528ee",
+      "file": "f1fb3f450b4b4070",
       "blender": "5.2.1",
-      "bytes": 317908,
-      "triangles": 5246,
-      "far": 68,
+      "bytes": 148360,
+      "triangles": 2516,
+      "far": 44,
       "nodes": [
         { "name": "bench", "parent": null, "triangles": 96 },
-        { "name": "body", "parent": null, "triangles": 3132 },
-        { "name": "door", "parent": null, "triangles": 64 },
-        { "name": "far", "parent": null, "triangles": 44 },
+        { "name": "body", "parent": null, "triangles": 1968 },
+        { "name": "door", "parent": null, "triangles": 36 },
+        { "name": "far", "parent": null, "triangles": 20 },
         { "name": "far.roof", "parent": null, "triangles": 24 },
-        { "name": "fence.post", "parent": null, "triangles": 26 },
-        { "name": "fence.rail", "parent": null, "triangles": 28 },
-        { "name": "porch", "parent": null, "triangles": 264 },
-        { "name": "porch.roof", "parent": null, "triangles": 120 },
-        { "name": "roof", "parent": null, "triangles": 468 },
-        { "name": "shed", "parent": null, "triangles": 554 },
-        { "name": "shed.roof", "parent": null, "triangles": 104 },
+        { "name": "roof", "parent": null, "triangles": 280 },
         { "name": "shutters", "parent": null, "triangles": 112 },
         { "name": "smoke", "parent": null, "triangles": 0 },
-        { "name": "steps", "parent": null, "triangles": 40 },
-        { "name": "woodpile", "parent": null, "triangles": 238 }
+        { "name": "steps", "parent": null, "triangles": 24 }
       ]
     },
     "logtrailer": {

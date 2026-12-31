@@ -190,33 +190,40 @@ def log_ring(house, width, depth, courses, tones, chink, x=0.0, z=0.0, proud=0.0
     return house.solid(faces, 60)
 
 
-def log_slab(house, place, half, courses, tones, chink, grain, past=0.2, proud=0.055, round_by=0.045, thick=0.22, gap='#3b2f27', salt=0):
+def log_slab(house, place, half, courses, tones, chink, grain, past=0.2, proud=0.055, round_by=0.045, thick=0.22, gap='#3b2f27', sunk=0.04, salt=0):
     """One wall of hewn logs as one solid, `half` to either side of the middle of its Place and running `past` the
     corner of the house at both ends, where the sawn ends of its logs show in `grain` with the dark of the `gap`
-    between them: the logs of the wall round the corner lie in those gaps, half a course higher or lower."""
+    between them: the logs of the wall round the corner lie in those gaps, half a course higher or lower. Its
+    first log is `sunk` into the footing it lies on."""
     reach = half + proud + past
     folds = profile(courses, proud, round_by)
-    lines = [[place(-reach, v, out), place(reach, v, out)] for v, out, _ in folds]
-    colours = [tones[int(chance(k // 4, salt, 3.1) * len(tones))] if log else chink for k, (_, _, log) in enumerate(folds)]
+    low, top, back = folds[0][0] - sunk, folds[-1][0], proud - thick
+    first = tones[int(chance(0, salt, 3.1) * len(tones))]
+    lines = [[place(-reach, low, 0), place(reach, low, 0)]] + [[place(-reach, v, out), place(reach, v, out)] for v, out, _ in folds]
+    colours = [first] + [tones[int(chance(k // 4, salt, 3.1) * len(tones))] if log else chink for k, (_, _, log) in enumerate(folds)]
     faces = strips(lines, colours)
-    low, top, back = folds[0][0], folds[-1][0], proud - thick
-    faces.append(([place(-reach, low, back), place(reach, low, back), place(reach, top, back), place(-reach, top, back)], tones[0]))
     for v in (low, top):
         faces.append(([place(-reach, v, back), place(reach, v, back), place(reach, v, 0), place(-reach, v, 0)], tones[0]))
-    for u in (-reach, reach):
-        for k in range(0, len(folds), 4):
-            (v0, _, _), (v1, _, _) = folds[k], folds[k + 3]
-            faces.append(([place(u, v, out) for v, out, _ in folds[k:k + 4]] + [place(u, v1, back), place(u, v0, back)], grain))
-            if k + 4 < len(folds):
-                v2 = folds[k + 4][0]
-                faces.append(([place(u, v1, 0), place(u, v2, 0), place(u, v2, back), place(u, v1, back)], gap))
+    for k in range(0, len(folds), 4):
+        (v0, _, _), (v1, _, _) = folds[k], folds[k + 3]
+        foot = low if k == 0 else v0
+        after = folds[k + 4][0] if k + 4 < len(folds) else None
+        faces.append(([place(-reach, foot, back), place(reach, foot, back), place(reach, v1, back), place(-reach, v1, back)], tones[0]))
+        if after is not None:
+            faces.append(([place(-reach, v1, back), place(reach, v1, back), place(reach, after, back), place(-reach, after, back)], tones[0]))
+        for u in (-reach, reach):
+            end = [place(u, v, out) for v, out, _ in folds[k:k + 4]] + [place(u, v1, back), place(u, foot, back)]
+            faces.append((end + ([place(u, foot, 0)] if k == 0 else []), grain))
+            if after is not None:
+                faces.append(([place(u, v1, 0), place(u, after, 0), place(u, after, back), place(u, v1, back)], gap))
     return house.solid(faces, 60)
 
 
-def casement(house, place, u, v, wide, high, glass, casing, sash, out=0.085, border=0.09, deep=0.055, inset=0.035, bars=(1, 2), back=0.03):
+def casement(house, place, u, v, wide, high, glass, casing, sash, out=0.085, border=0.09, deep=0.055, inset=0.035, bars=(1, 2), back=0.6):
     """A window nailed onto a wall as one solid, not let into it: its casing `wide` by `high` about (u, v), standing
     `out` of the Place; inside that the sash, slanting in to the glass `deep` behind the casing's face; and
-    glazing bars, (upright, level) of them, over the glass."""
+    glazing bars, (upright, level) of them, over the glass. Behind its face the casing closes to a point `back`
+    inside the wall, which takes fewer corners than a box and shows as sides cut a little aslant."""
     u0, v0, u1, v1 = u - wide / 2, v - high / 2, u + wide / 2, v + high / 2
     inner = (u0 + border, v0 + border, u1 - border, v1 - border)
     pane = (inner[0] + inset, inner[1] + inset, inner[2] - inset, inner[3] - inset)
@@ -224,12 +231,12 @@ def casement(house, place, u, v, wide, high, glass, casing, sash, out=0.085, bor
     def ring(sides, d):
         return [place(a, b, d) for a, b in rect(*sides)]
 
-    front, hole, glazed, behind = ring((u0, v0, u1, v1), out), ring(inner, out), ring(pane, out - deep), ring((u0, v0, u1, v1), -back)
-    faces = [(behind, casing), (glazed, glass)]
+    front, hole, glazed, point = ring((u0, v0, u1, v1), out), ring(inner, out), ring(pane, out - deep), place(u, v, -back)
+    faces = [(glazed, glass)]
     for i in range(4):
         j = (i + 1) % 4
         faces.append(([front[i], front[j], hole[j], hole[i]], casing))
-        faces.append(([behind[i], behind[j], front[j], front[i]], casing))
+        faces.append(([point, front[j], front[i]], casing))
         faces.append(([hole[i], hole[j], glazed[j], glazed[i]], sash))
     house.solid(faces)
     house.bars(place, pane[0], pane[1], pane[2], pane[3], bars, out - deep, sash, wide=0.04, thick=0.028)
