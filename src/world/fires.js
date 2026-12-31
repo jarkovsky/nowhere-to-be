@@ -11,6 +11,7 @@ import { REACH, RING, STEAM, createFires, douse, guided, stepFires } from '../co
 import { createVehicle, deliveryVan, finished, pickup, saloon } from '../vehicles/traffic.js';
 import { addBonnet, buildBayMarks, openBonnet } from './breakdown.js';
 import { PartsBuilder, baseColorAt, localFrame, paintBaseAt } from './build.js';
+import { pulled } from './dots.js';
 import { FIRE_SPOTS } from './firespots.js';
 import { flameGeometry } from './flames.js';
 import { arm, person } from './landmarks/footfolk.js';
@@ -308,26 +309,30 @@ function buildingMarks(spot, frame) {
   const facing = new THREE.Quaternion()
     .setFromRotationMatrix(look)
     .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
-  const windowMaterial = new THREE.MeshBasicMaterial({
-    color: '#ffb04a',
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -3,
-    polygonOffsetUnits: -3,
-  });
+  const windowMaterial = pulled(
+    new THREE.MeshBasicMaterial({
+      color: '#ffb04a',
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    }),
+  );
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.95), windowMaterial);
   pane.position.copy(frame.window).addScaledVector(frame.normal, 0.1);
   pane.quaternion.copy(facing);
-  const sootMaterial = new THREE.MeshLambertMaterial({
-    color: SOOT,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  });
+  const sootMaterial = pulled(
+    new THREE.MeshLambertMaterial({
+      color: SOOT,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
   const { sill = 0.9, eave, ridge } = spot;
   const top = frame.longWall ? eave - 0.1 : eave + (ridge - eave) * 0.45;
   const height = top - sill;
@@ -564,15 +569,17 @@ export function createFireWorld(scene, { marks = [], random = createRandom(9127)
       view.group = group;
     } else {
       view.frame = patchFrame(spot);
-      view.scorchMaterial = new THREE.MeshLambertMaterial({
-        color: SCORCH,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      });
+      view.scorchMaterial = pulled(
+        new THREE.MeshLambertMaterial({
+          color: SCORCH,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        }),
+      );
       const scorch = new THREE.Mesh(scorchGeometry(spot.x, spot.z, spot.size * 1.25, random), view.scorchMaterial);
       scorch.receiveShadow = true;
       group.add(scorch, plantsOf(spot, random).mesh({ castShadow: false }));

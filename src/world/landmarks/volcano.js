@@ -19,6 +19,7 @@ import { AXIS, GRID, heights, terrainHeight } from '../terrain.js';
 import { compiled } from '../compiled.js';
 import { gridNormal } from '../groundcolor.js';
 import { PartsBuilder } from '../build.js';
+import { pulled } from '../dots.js';
 import { groundMaterial } from '../detail.js';
 
 const { cone } = ISLAND;
@@ -213,13 +214,15 @@ function lavaMaterial() {
  */
 function wallMaterial() {
   const ground = groundMaterial();
-  const material = new THREE.MeshLambertMaterial({
-    vertexColors: true,
-    name: 'crater',
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -2,
-  });
+  const material = pulled(
+    new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      name: 'crater',
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
+    }),
+  );
   material.onBeforeCompile = shader => {
     ground.onBeforeCompile(shader);
     Object.assign(shader.uniforms, UNIFORMS, { craterMiddle: { value: new THREE.Vector3(cone.x, cone.z, GLOWING) } });

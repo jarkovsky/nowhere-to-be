@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { runToEnd } from '../core/slices.js';
+import { pulled } from './dots.js';
 import { THICK, layPuff, puffGeometry, smokeMaterial } from './flames.js';
 import { windowGlow } from './glow.js';
 import { smoothWindowMaterial, windowMaterial } from './windowlight.js';
@@ -13,7 +14,9 @@ const materials = new Map();
 export function flatMaterial(color = '#ffffff', options = {}) {
   const key = `${color}|${JSON.stringify(options)}`;
   if (!materials.has(key)) {
-    materials.set(key, new THREE.MeshLambertMaterial({ color, flatShading: true, ...options }));
+    const material = new THREE.MeshLambertMaterial({ color, flatShading: true, ...options });
+    if (options.polygonOffset) pulled(material);
+    materials.set(key, material);
   }
   return materials.get(key);
 }

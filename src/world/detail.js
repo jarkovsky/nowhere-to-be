@@ -4,6 +4,7 @@
 // sizes. Where the ground is steep it is drawn as rock, in blocks with joints between them (see ROCK).
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
+import { pulled } from './dots.js';
 import { TRAMPLE_PARS, trampleUniforms } from './trample.js';
 
 const SIZE = 128;
@@ -88,6 +89,7 @@ export function groundMaterial(options = {}) {
   if (materials.has(key)) return materials.get(key);
   const groundDetail = detailMap();
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, name: 'ground', ...options });
+  if (options.polygonOffset) pulled(material);
   materials.set(key, material);
   material.onBeforeCompile = shader => {
     shader.uniforms.groundDetail = groundDetail;
