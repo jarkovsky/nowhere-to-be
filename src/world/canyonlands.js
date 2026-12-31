@@ -574,7 +574,7 @@ export const CANYONLANDS = layLand({
     { id: 'canyonlands-slot', kind: 'track', tones: SAND, ...way(joined(WASH.slice(SLOT_END, FORD + 1).reverse())) },
     { id: 'canyonlands-slickrock', kind: 'track', tones: SLAB, ...way(joined(SLICKROCK)) },
     { id: 'canyonlands-lookout', kind: 'track', tones: SLAB, ...way(joined(LOOKOUT)) },
-    { id: 'canyonlands-hoodoos', kind: 'track', tones: DIRT, ...way(joined(HOODOOS, true, true)) },
+    { id: 'canyonlands-sitters', kind: 'track', tones: DIRT, ...way(joined(HOODOOS, true, true)) },
     { id: 'canyonlands-camp', kind: 'track', tones: DIRT, ...way(joined(PULL_OFF, true, true)) },
   ],
   stalls: [{ id: 'canyonlands-sand', kind: 'bog', track: 'canyonlands-slickrock', ...POCKET }],

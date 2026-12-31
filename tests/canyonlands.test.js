@@ -71,7 +71,7 @@ for (const [id, name] of [
   ['foot', 'the foot of the wash'],
   ['slot', 'the slot'],
   ['lookout', 'the way up to the arch'],
-  ['hoodoos', 'the track by the hoodoos'],
+  ['sitters', 'the track by the hoodoos'],
   ['camp', 'the track to the camp'],
 ])
   test(`every vehicle drives ${name}, both ways`, () => {
