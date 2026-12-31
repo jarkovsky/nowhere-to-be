@@ -507,11 +507,16 @@ function ring(x, z, out) {
     top * (0.44 * smoothstep(from, 0, 82) + 0.42 * smoothstep(from, 72, 116) + 0.14 * smoothstep(from, 124, 210));
   // Between one table and the next the ground is low and shows what is behind.
   const gap = smoothstep(Math.abs(fractalNoise(x / 190 + 8.8, z / 190 + 1.1, 2, 7837) - 0.5), 0.015, 0.075);
+  // Behind the fall that would leave a table's bare end and a needle of rock: there it is a notch in the edge of one long table instead.
+  const [notch, needle] = [
+    Math.exp(-(((u - 545) / 62) ** 2) - ((v - 158) / 62) ** 2),
+    Math.exp(-(((u - 511) / 15) ** 2) - ((v - 187) / 15) ** 2),
+  ];
   const river = smoothstep(Math.abs(v + 30), 60, 170);
   const east = lerp(1, 0.12 + 0.88 * river, smoothstep(u, 330, 420));
   const shoulder = 1 - 0.94 * Math.exp(-(((u - 20) / 150) ** 2)) * smoothstep(v, 300, 380);
   const ice = smoothstep(behindFront(x, z), -150, 6);
-  return table * lerp(0.42, 1, gap) * east * shoulder * (1 - ice);
+  return table * lerp(0.42 + 0.44 * notch, 1, gap) * (1 - 0.2 * needle) * east * shoulder * (1 - ice);
 }
 
 function water(x, z) {
