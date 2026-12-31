@@ -6,7 +6,7 @@
 // water, so nothing a car can reach is any different.
 import { clamp, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import { BORDER } from './landsite.js';
-import { FAR_LANDS } from './farlands.js';
+import { FAR_LANDS, SETTLED } from './farlands.js';
 import { MOUNTAINS, RIVERS, coastAt, inFjord, insideNearFence } from './layout.js';
 
 /** The mountains are planned on squares this wide, by how far each is from ground that is to stay as it is. */
@@ -150,6 +150,51 @@ function fromEdge(x, z, lands) {
   return edge;
 }
 
+/** Beside a road out the mountains are worn down from this far from its middle, wholly from the second of these, and again no more from the third to the fourth. */
+const WORN = [62, 92, 190, 250];
+/** How far round a point its height is evened out over there, and how rough it is left. */
+const EVENED = [14, 28, 42];
+const ROUGH = 26;
+
+/**
+ * Rounds off the mountains beside the roads out to `lands`. The slope up from such a road is cut evenly to a sharp crest,
+ * with a notch behind it before the mountain goes on, and from out in the land that was a spike on the skyline. Nothing
+ * is any different near the road, nor where `amount(x, z)` has it that the ground is not the mountains'.
+ */
+function wearDown(heights, axis, heightAt, amount, lands) {
+  const across = axis.length;
+  const worn = [];
+  for (const { road } of lands) {
+    const { x0, x1, z0, z1 } = road.box;
+    const reach = WORN.at(-1);
+    for (let iz = 0; iz < across; iz++) {
+      if (axis[iz] < z0 - reach || axis[iz] > z1 + reach) continue;
+      for (let ix = 0; ix < across; ix++) {
+        const [x, z] = [axis[ix], axis[iz]];
+        if (x < x0 - reach || x > x1 + reach) continue;
+        const { distance } = road.nearest(x, z);
+        const by = smoothstep(distance, WORN[0], WORN[1]) * (1 - smoothstep(distance, WORN[2], WORN[3])) * amount(x, z);
+        if (by <= 0) continue;
+        let [sum, count] = [0, 0];
+        for (const far of EVENED) {
+          for (let k = 0; k < 8; k++) {
+            const a = ((k + far / 28) * Math.PI) / 4;
+            const [px, pz] = [x + Math.cos(a) * far, z + Math.sin(a) * far];
+            // Past the border there is nothing to go by here.
+            if (Math.max(Math.abs(px), Math.abs(pz)) > BORDER) continue;
+            sum += heightAt(px, pz);
+            count++;
+          }
+        }
+        const rough = (ridged(x / 62 + 4.3, z / 62 + 6.1, 2, SEED + 5) - 0.6) * ROUGH;
+        const index = iz * across + ix;
+        worn.push([index, lerp(heights[index], sum / count + rough, by)]);
+      }
+    }
+  }
+  for (const [index, height] of worn) heights[index] = height;
+}
+
 /**
  * Shapes the mountains into `heights`, the finished ground, on a grid with lines at `axis` each
  * way; `heightAt(x, z)` reads it. Calls `changed(index, by)` for each point it moves. `lands` are the far
@@ -237,4 +282,8 @@ export function shapeRidges(heights, axis, heightAt, changed = () => {}, lands =
       changed(index, heights[index] - was);
     }
   }
+  // The ground of the lands that were there first stays as it is.
+  const opened = lands.filter(land => !SETTLED.includes(land));
+  const mountains = (x, z) => smoothstep(planAt(distance, x, z), FROM, FULL);
+  wearDown(heights, axis, heightAt, mountains, opened);
 }
