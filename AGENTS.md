@@ -23,7 +23,7 @@ So, when a task adds or changes a thing:
 2. **Thing that is still typed:** model it as part of the task, and delete the typed shape in the same change.
 3. **In doubt whether it is land or a thing:** if a person could have built it or carried it there, it is a thing.
 
-`npm test` holds this: `tests/typed.test.js` fails when a file types more shapes than `models/typed.json` records for it. That record only ever goes down. See "The record of typed shapes" in `models/README.md` before touching it.
+`npm test` holds this: `tests/typed.test.js` fails when a file types more shapes than `models/typed.json` records for it, or types shapes and is not in it. That record only ever goes down: `npm run typed` shows where it stands, and `npm run typed -- --lower` takes it down after typed shapes are deleted. See "The record of typed shapes" in `models/README.md` before touching it.
 
 ## Before writing or changing a model
 
@@ -32,7 +32,7 @@ Read, in this order:
 - `models/README.md`: the file a script must write, the kits, the budgets, how a model gets into the game.
 - `models/LOOK.md`: the bar a model is judged by, and the order of work that reaches it. A model that passes every test and misses that bar is not done.
 
-Look at every model you make with `npm run sheet -- model <name>`, and at the place it stands in with `npm run sheet -- place <id>`, before and after. Both draw in seconds, without a browser.
+Look at every model you make with `npm run sheet -- model <name>`, and at the place it stands in with `npm run sheet -- place <id>`, before and after. Both draw without a browser: a model in a few seconds, a place in well under a minute.
 
 ## What a change must not cost
 

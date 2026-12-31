@@ -19,6 +19,8 @@
     "geometry": "node scripts/geometry.mjs",
     "check": "node scripts/check.mjs",
     "models": "node scripts/models.mjs",
+    "sheet": "node scripts/sheet.mjs",
+    "typed": "node scripts/typed.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -28,6 +30,7 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "prettier": "^3.6.2",
+    "rollup": "^4.43.0",
     "vite": "^7.1.5"
   }
 }

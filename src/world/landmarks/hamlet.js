@@ -96,7 +96,8 @@ function cottage(scene, parts, obstacles, spec, site) {
   const home = building('logcottage');
   // As its own mirror image a cottage has its door, and all that is built on to it, towards its other end.
   const side = spec.mirrored ? -1 : 1;
-  const add = (names, tint = null) => home.add(parts, at(0, 0, 0), names, spec.mirrored, tint);
+  const add = (names, tint = null) =>
+    home.add(parts, at(0, 0, 0), names, spec.mirrored, tint ? Object.fromEntries(names.map(name => [name, tint])) : {});
   const solid = ([lx, lz, halfX, halfZ]) => obstacles.push(block(frame, side * lx, lz, halfX, halfZ));
 
   add(['body']);

@@ -7,14 +7,13 @@ import { localFrame } from './build.js';
 import { beachPlan } from './beachplan.js';
 import { layFrozenSea } from './frozensea.js';
 import { BORDER } from './landsite.js';
-import { FAR_LANDS, NORTHWOODS, RAINFOREST, SWAMP, farLandAt, inFarLand } from './farlands.js';
+import { FAR_LANDS, farLandAt, inFarLand } from './farlands.js';
 
 /**
  * The far lands, out past the border of the square the rest of the world lies in: each has a file of
  * its own for its site, its ways and its ground.
  */
-export { FAR_LANDS } from './farlands.js';
-export { NORTHWOODS, RAINFOREST, SWAMP };
+export { CANYONLANDS, FAR_LANDS, HIGHLANDS, NORTHWOODS, RAINFOREST, SAVANNA, SWAMP } from './farlands.js';
 
 export const WORLD_SIZE = 3600;
 /** The fence: the car can't drive further from the centre than this. */
@@ -7474,7 +7473,7 @@ for (const land of FAR_LANDS) {
     id: land.id,
     x: land.x,
     z: land.z,
-    arrive: { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz), reach: 320 },
+    arrive: { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz), reach: 400 },
   });
 }
 
@@ -7851,13 +7850,15 @@ export const CARGO_SITES = [
  * valley floor beside a river, say) for a `level` of 'ground'.
  */
 export const PADS = [
-  ...[...FJORD_VILLAGE.houses, ...FJORD_VILLAGE.boathouses, FJORD_VILLAGE.church].map(({ x, z, level }) => ({
+  ...[...FJORD_VILLAGE.houses, ...FJORD_VILLAGE.boathouses].map(({ x, z, level }) => ({
     x,
     z,
     level,
     radius: 6,
     falloff: 5,
   })),
+  // The church is seventeen metres long, and lies along the slope.
+  { x: FJORD_VILLAGE.church.x, z: FJORD_VILLAGE.church.z, level: FJORD_VILLAGE.church.level, radius: 9, falloff: 7 },
   ...FARMS.map(({ x, z }) => ({ x, z, radius: 16, falloff: 10 })),
   ...VILLAGE.houses.map(({ x, z }) => ({ x, z, radius: 6, falloff: 6 })),
   { x: VILLAGE.fireStation.x, z: VILLAGE.fireStation.z, radius: 10, falloff: 6 },

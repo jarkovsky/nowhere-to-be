@@ -4,6 +4,7 @@ import { GRAVEL_HALF_WIDTH, MOUNTAINS, OUTER_ROAD, TRACKS, inMountains } from '.
 import { mountainsHold } from './heightfield.js';
 import { AXIS, heightField, terrainHeight } from './terrain.js';
 import { compiled } from './compiled.js';
+import { besideFarRoad } from './farlands.js';
 import { ALPINE_CLEARINGS } from './alpine.js';
 
 /** The square the mountains changed the land in. */
@@ -352,6 +353,23 @@ function traceEdges() {
             ? nearest.post
             : { x: from.x + (nearest.post.x - from.x) * t, z: from.z + (nearest.post.z - from.z) * t },
         );
+      }
+    }
+  }
+  // Where the road to a far land leaves a track, the edge beside the track is banked up and a line
+  // begins further on. It is carried on towards the road, as far as its verge, so that it still
+  // reaches past where the ground falls away.
+  for (const line of kept) {
+    for (const [p, q, put] of [
+      [line.at(-2), line.at(-1), post => line.push(post)],
+      [line[1], line[0], post => line.unshift(post)],
+    ]) {
+      const step = 2.4 / Math.hypot(q.x - p.x, q.z - p.z);
+      for (let i = 1; i <= 3; i++) {
+        const [x, z] = [q.x + (q.x - p.x) * step * i, q.z + (q.z - p.z) * step * i];
+        const { a, c } = M.local(x, z);
+        if (!besideFarRoad(x, z, 14) || besideFarRoad(x, z, 7) || blocked(a, c)) break;
+        put({ x, z });
       }
     }
   }

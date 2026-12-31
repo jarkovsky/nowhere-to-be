@@ -266,6 +266,13 @@ function slideToEdge(x, z, sample, { road, half, end = false, tuck = 0.04 }) {
   return [x + sign * sample.dx * high, z + sign * sample.dz * high];
 }
 
+/** The way halfway between those that `a` and `b` run, as { dx, dz }, longer as they turn more so that a strip laid across it is as wide as theirs. */
+function halfway(a, b) {
+  const [dx, dz] = [a.dx + b.dx, a.dz + b.dz];
+  const longer = 2 / (dx * dx + dz * dz);
+  return { dx: dx * longer, dz: dz * longer };
+}
+
 /**
  * Every way that is laid as a strip, with how far out from its middle it reaches, by the squares
  * of ground it passes through or beside: where the verge of one would lie on another, as where a
@@ -339,6 +346,8 @@ function foldsBetween(ax, az, bx, bz) {
  * side. With `loose`, an end of the path that comes to no other way as wide gives way to the ground
  * too, over its last few metres. `groundAt(x, z, out)` puts the ground's colour there into `out` and returns how grassy it is,
  * or null where there is to be no verge: without it, the ground is the world's own up to the border.
+ * `joins`, { end, dx, dz }, is another way that goes on from this one's far `end`, or comes to its beginning, and which way
+ * it runs there: the strip ends on the line halfway between the two, where the other's does, so that no ground shows between them.
  */
 export const ribbonGeometry = (path, halfWidth, color, options) =>
   runToEnd(ribbonSlices(path, halfWidth, color, options));
@@ -361,6 +370,7 @@ export function* ribbonSlices(
     verge = 0,
     loose = false,
     groundAt = null,
+    joins = null,
   } = {},
 ) {
   const lines = columns
@@ -404,8 +414,9 @@ export function* ribbonSlices(
     if (++laid % RIBBON_ROWS === 0) yield 'ribbon';
     rows[i] = v / 3;
     const loosened = looseEnds.reduce((most, end) => Math.max(most, 1 - Math.abs(end - sample.s) / LOOSE_END), -1);
+    const lies = joins && i === (joins.end ? samples.length - 1 : 0) ? halfway(sample, joins) : sample;
     for (const [j, line] of lines.entries()) {
-      const at = side => [sample.x - sample.dz * side, sample.z + sample.dx * side];
+      const at = side => [sample.x - lies.dz * side, sample.z + lies.dx * side];
       const edge = offset + line.u * halfWidth;
       let [x, z] = at(edge);
       let own = true;
@@ -2129,7 +2140,7 @@ export function clearedGround(area) {
     [AIRFIELD.hangar, 18],
     [AIRFIELD.tower, 8],
     ...FJORD_VILLAGE.houses.map(house => [house, 4.5]),
-    [FJORD_VILLAGE.church, 7],
+    [FJORD_VILLAGE.church, 10],
     ...FARMS.map(farm => [farm, 12]),
     ...VILLAGE.houses.map(house => [house, 5]),
     [VILLAGE.fireStation, 11],
@@ -3087,9 +3098,10 @@ function* buildForestScenery(scatter, obstacles) {
     const [a, b, c] = [landRandom() - 0.5, landRandom() - 0.5, landRandom() - 0.5];
     return new THREE.Color().setHSL(h + a * 2 * dh, s + b * 2 * ds, l + c * 2 * dl);
   };
+  // By the land as it was before the road to a far land was cut through it (see heightBeforeEast).
   const steep = (x, z) => {
-    const h = terrainHeight(x, z);
-    return Math.hypot(terrainHeight(x + 1.5, z) - h, terrainHeight(x, z + 1.5) - h) / 1.5;
+    const h = heightBeforeEast(x, z);
+    return Math.hypot(heightBeforeEast(x + 1.5, z) - h, heightBeforeEast(x, z + 1.5) - h) / 1.5;
   };
   const byFence = (x, z) => {
     const beyond = FOREST.outside(x, z);
@@ -3131,7 +3143,7 @@ function* buildForestScenery(scatter, obstacles) {
       if (!forestTakes(x, z) || FOREST.road.isNear(x, z, 12)) continue;
       const inside = inForest(x, z, 4);
       const bog = FOREST.bogOut(x, z);
-      const h = terrainHeight(x, z);
+      const h = heightBeforeEast(x, z);
       // Out on the bog only dwarf pines grow, scattered, and heather between them.
       if (inside && bog < 4) {
         if (chance < 0.22 && forestIsClear(x, z, 1)) {
@@ -3386,9 +3398,10 @@ function* gorgeScenerySlices(scatter, obstacles) {
     const [a, b, c] = [landRandom() - 0.5, landRandom() - 0.5, landRandom() - 0.5];
     return new THREE.Color().setHSL(h + a * 2 * dh, s + b * 2 * ds, l + c * 2 * dl);
   };
+  // By the land as it was before the road to a far land was cut through it (see heightBeforeEast).
   const steep = (x, z) => {
-    const h = terrainHeight(x, z);
-    return Math.hypot(terrainHeight(x + 1.5, z) - h, terrainHeight(x, z + 1.5) - h) / 1.5;
+    const h = heightBeforeEast(x, z);
+    return Math.hypot(heightBeforeEast(x + 1.5, z) - h, heightBeforeEast(x, z + 1.5) - h) / 1.5;
   };
   // In the neck the road comes in by, the fence runs along its sides.
   const byFence = (x, z) => {
@@ -3430,7 +3443,7 @@ function* gorgeScenerySlices(scatter, obstacles) {
       const [chance, kind, size, turn, more] = [landRandom(), landRandom(), landRandom(), landRandom(), landRandom()];
       if (!gorgeTakes(x, z) || GORGE.road.isNear(x, z, 12)) continue;
       const inside = inGorge(x, z, 4);
-      const h = terrainHeight(x, z);
+      const h = heightBeforeEast(x, z);
       const slope = steep(x, z);
       // Open ground on the plateau here and there, and the woods thinning out up the mountains.
       const glade =
@@ -3678,10 +3691,10 @@ function* newtownScenerySlices(scatter) {
 }
 
 /**
- * Split-rail fence around the valley, and round the Lofoten coast wherever that is on land, and
- * low posts beside the trail.
+ * The posts and rails of the split-rail fence around the valley and the lands about it, and round the
+ * Lofoten coast wherever that is on land.
  */
-function buildFences(scene, scatter) {
+export function fencesRound() {
   const rings = [
     // Open where the lakeland lies beyond it, and where the rock town's road and the foothills' go
     // out through the mountains to them, whose own fences take over there. Either side of that the
@@ -3815,9 +3828,9 @@ function buildFences(scene, scatter) {
   const dummy = new THREE.Object3D();
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
+  // Open wherever a road to a far land goes out through one, and fenced either side by itself (see farways.js).
+  const open = (x, z) => FAR_LANDS.some(({ road, neck }) => road.isNear(x, z, neck.width + 1.8));
   for (const ring of rings) {
-    // Open wherever a road to a far land goes out through one, and fenced either side by itself (see farways.js).
-    const open = (x, z) => FAR_LANDS.some(({ road, neck }) => road.isNear(x, z, neck.width + 1.8));
     const points = around(ring).map(([x, z]) => {
       return { x, z, y: terrainHeight(x, z), on: ring.kept(x, z) && !open(x, z) };
     });
@@ -3865,7 +3878,7 @@ function buildFences(scene, scatter) {
       const { s, distance } = road.nearest(x, z);
       return s > neck.from - 20 && s < neck.to && distance < neck.width + 2;
     };
-    lines.push(round.map(([x, z]) => ({ x, z, on: !inNeck([x, z]) })));
+    lines.push(round.map(([x, z]) => ({ x, z, on: !inNeck([x, z]) && !open(x, z) })));
     for (const side of [-1, 1]) {
       const line = [];
       const steps = Math.ceil((neck.to - neck.from + 20) / 5);
@@ -3907,6 +3920,12 @@ function buildFences(scene, scatter) {
       });
     }
   }
+  return { posts, rails };
+}
+
+/** The fences, and low posts beside the trail. */
+function buildFences(scene, scatter) {
+  const { posts, rails } = fencesRound();
   const [post, rail] = [postGeometry(), railGeometry()];
   scatter.add({ geometry: post, far: post, range: FENCE_RANGE, items: posts });
   scatter.add({ geometry: rail, far: rail, range: FENCE_RANGE, items: rails });
