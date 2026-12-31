@@ -33,7 +33,7 @@ import { WINTER_TINTS } from './snow.js';
 import { PartsBuilder, tintable } from './build.js';
 import { foliageMaterial } from './detail.js';
 import { groundColorAt, groundColors } from './groundcolor.js';
-import { growsTall } from './trample.js';
+import { growsHigh } from './trample.js';
 import { compiled } from './compiled.js';
 import { mostWithin } from './scatter.js';
 
@@ -216,7 +216,8 @@ function growPatch({ data, seeds, first, open }, index) {
       matrices.push(...matrix.elements);
       colors.push(tint.r, tint.g, tint.b);
     },
-    (x, z) => growsTall(x, z, 1),
+    // Every clump stands higher than a car's bumper, so a car pushes it over as it does a crop.
+    growsHigh,
     k => Boolean(open[(first[index] + k) >> 3] & (1 << ((first[index] + k) & 7))),
     groundColors(),
   );

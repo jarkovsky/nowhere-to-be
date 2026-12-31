@@ -1,13 +1,15 @@
 // Where a car drives through grass or a crop, the stalks lie down the way it went: flat in a
 // track under each wheel. Grass between and beside the wheels only leans a little, as the car's
-// body passes over it, but standing wheat or long meadow grass is tall enough for the front of
+// body passes over it, but a standing crop or long grass (see `growsHigh`) is tall enough for the front of
 // the car to push it well over, so the car leaves a lane through it the width of the car. They stand up
 // again over a couple of minutes, and at once where the crop is cut. It is all kept in one small
 // texture that moves along with the car, so it costs the same wherever the car goes: each texel
-// holds how far the stalks there are laid over (R) and which way they lie (G, B). The texture
-// wraps round, so each texel stands for every spot a whole texture's width apart, and only the
-// one inside the window round the car counts. The grass and crop shaders read it, and bend the
-// stalks just ahead of and beside each car as it pushes through them.
+// holds how far the stalks there are laid over (R), which way they lie (G, B) and when a car last
+// had hold of them (A). The texture wraps round, so each texel stands for every spot a whole
+// texture's width apart, and only the one inside the window round the car counts. The grass and
+// crop shaders read it, and bend the stalks just ahead of and beside each car as it pushes through
+// them. A crop's stalks are springy: a car holds them further over than they will lie, and as its
+// tail lets go of them they swing back up and sway for a moment before they settle.
 import * as THREE from 'three';
 
 /** Texels across the texture, and the width of one in metres. */
@@ -24,9 +26,26 @@ const RISE = 2;
  */
 const WHEEL = 1;
 const BODY = { grass: 0.22, crop: 0.8 };
-const BRUSH = { grass: 0.12, crop: 0.35 };
-/** Room beside the car where it brushes the stalks aside. */
-const BRUSH_WIDTH = 0.35;
+/**
+ * Beside the car it brushes the stalks aside, and they stay leaning away from it: strips out from
+ * its sides, each [how wide, how far over]. A crop is tall enough for those further out to be
+ * pushed a little by the ones the car leans on.
+ */
+const BRUSH = {
+  grass: [[0.35, 0.12]],
+  crop: [
+    [0.35, 0.2],
+    [0.45, 0.07],
+  ],
+};
+/**
+ * When a car last had hold of the stalks is kept as a step round a clock of `STIR_CLOCK` seconds,
+ * from 1 to 255 (0 for never, or too long ago to matter: `STIRRED` seconds, by when they have
+ * long since settled).
+ */
+const STIR_CLOCK = 16;
+const STIR_STEP = STIR_CLOCK / 255;
+const STIRRED = 7;
 /** Cars that bend the stalks as they push through: the player's and the friends following it. */
 export const TRAMPLERS = 3;
 /** How often the texture's changes are sent to the graphics card while the stalks are changing (see send). */
@@ -36,7 +55,10 @@ const RISE_SEND = 0.5;
 /** Side of the cells of the grid that says where anything grows tall enough to be laid over. */
 const CELL = 8;
 const CELLS = 512;
-const EMPTY = [0, 128, 128, 255];
+/** Each cell is this many squares across: a square says whether what grows in it stands higher than a car's bumper. */
+const SQUARES = 4;
+const SQUARE = CELL / SQUARES;
+const EMPTY = [0, 128, 128, 0];
 
 const data = new Uint8Array(SIZE * SIZE * 4);
 for (let i = 0; i < SIZE * SIZE; i++) data.set(EMPTY, i * 4);
@@ -60,18 +82,25 @@ const from = new Int16Array(SIZE).fill(SIZE);
 const to = new Int16Array(SIZE).fill(-1);
 /** Where tall grass or a crop grows, in cells of the grid. */
 const tall = new Uint8Array(CELLS * CELLS);
+/** Which squares of each cell hold something that stands higher than a car's bumper, a bit for each. */
+const highSquares = new Uint16Array(CELLS * CELLS);
 const middle = { x: Infinity, z: Infinity };
 let rows = 0;
 let cursor = 0;
+/** How long it has been going, in seconds, and the step of the clock that makes (see STIR_CLOCK). */
+let clock = 0;
+let tick = 1;
 
 /**
- * Shared with the shaders: the texture, the window it covers (its middle and width), and each
- * car pushing through as two vec4: where it is and the way it is going (x, z, way x, way z),
- * then how far its front and back are from there, half its width and its height above the sea.
+ * Shared with the shaders: the texture, the window it covers (its middle and width), the time on
+ * the clock the stalks are stirred by, and each car pushing through as two vec4: where it is and
+ * the way it is going (x, z, way x, way z), then how far its front and back are from there, half
+ * its width and its height above the sea.
  */
 export const TRAMPLE = {
   map: { value: texture },
   window: { value: new THREE.Vector3(0, 0, SPAN) },
+  time: { value: 0 },
   cars: { value: Array.from({ length: TRAMPLERS * 2 }, (_, i) => new THREE.Vector4(0, 0, 0, i % 2 ? -1e5 : 1)) },
 };
 
@@ -87,15 +116,15 @@ const mod = n => ((n % SIZE) + SIZE) % SIZE;
 const first = centre => Math.floor((centre - SPAN / 2) / TEXEL);
 
 function empty(k) {
-  data[k] = 0;
+  data[k] = data[k + 3] = 0;
   data[k + 1] = data[k + 2] = 128;
 }
 
 /**
  * Lays the stalks over by `amount` (0 to 1) the way (wx, wz) goes, in a rectangle facing (fx, fz)
  * from `ahead` metres in front of (x, z) to `behind` behind it and `half` to either side. Stalks
- * already laid over further stay as they are. With `amount` 0 and `force` the stalks there stand
- * up straight again.
+ * already laid over further stay as they are, though a car has hold of them all the same. With
+ * `amount` 0 and `force` the stalks there stand up straight again.
  */
 function press(x, z, fx, fz, ahead, behind, half, amount, wx, wz, force = false) {
   const value = Math.round(amount * 255);
@@ -120,12 +149,16 @@ function press(x, z, fx, fz, ahead, behind, half, amount, wx, wz, force = false)
         if (!data[k]) continue;
         empty(k);
       } else {
-        if (value < data[k]) continue;
-        data[k] = value;
-        data[k + 1] = gx;
-        data[k + 2] = gz;
-        low[row] = Math.min(low[row], column);
-        high[row] = Math.max(high[row], column);
+        if (value < data[k]) {
+          if (data[k + 3] === tick) continue;
+        } else {
+          data[k] = value;
+          data[k + 1] = gx;
+          data[k + 2] = gz;
+          low[row] = Math.min(low[row], column);
+          high[row] = Math.max(high[row], column);
+        }
+        data[k + 3] = tick;
       }
       changed(row, column, column);
       fresh = true;
@@ -170,6 +203,8 @@ function rise(dt) {
       data[k] = Math.max(0, data[k] - RISE);
       if (data[k]) [lo, hi] = [Math.min(lo, column), Math.max(hi, column)];
       else empty(k);
+      // Long settled, before the clock comes round to when it was stirred.
+      if (data[k + 3] && ((tick - data[k + 3] + 255) % 255) * STIR_STEP > STIRRED) data[k + 3] = 0;
     }
     rising = true;
     changed(row, low[row], high[row]);
@@ -195,6 +230,30 @@ export function growsTall(x, z, radius = 0) {
   }
 }
 
+/** The bit of its cell that the square at (x, z) has. */
+const squareOf = (x, z) => {
+  const [sx, sz] = [Math.floor(x / SQUARE), Math.floor(z / SQUARE)];
+  return 1 << ((sz & (SQUARES - 1)) * SQUARES + (sx & (SQUARES - 1)));
+};
+
+/**
+ * Says that something stands at (x, z) that reaches higher than a car's bumper, as a clump of
+ * long grass does: the front of a car pushes it well over, as it does a crop, and the car leaves
+ * a lane through it. A metre round it counts too, so that a car is among them from one to the next.
+ */
+export function growsHigh(x, z) {
+  growsTall(x, z, 1);
+  for (const dz of [-1, 1]) {
+    for (const dx of [-1, 1]) {
+      const cell = cellOf(x + dx, z + dz);
+      if (cell >= 0) highSquares[cell] |= squareOf(x + dx, z + dz);
+    }
+  }
+}
+
+/** Whether a car at (x, z) is among things that stand higher than its bumper. */
+const amongHigh = (x, z) => (highSquares[cellOf(x, z)] & squareOf(x, z)) !== 0;
+
 /** Stands the stalks up straight again where they are cut: a rectangle as in `press`. */
 export function cutTrample(x, z, fx, fz, ahead, behind, half) {
   if (Number.isFinite(middle.x)) press(x, z, fx, fz, ahead, behind, half, 0, 0, 0, true);
@@ -202,8 +261,8 @@ export function cutTrample(x, z, fx, fz, ahead, behind, half) {
 
 /**
  * Lays the stalks over under a car going `speed` (negative in reverse) where it is, if anything
- * grows tall enough there; more so if it is in a `crop`. A car is { x, z, heading, speed, wheels },
- * its wheels { x, z, radius } in its own frame (front to -z).
+ * grows tall enough there; more so if it is in a `crop` or among long grass (see `growsHigh`).
+ * A car is { x, z, heading, speed, wheels }, its wheels { x, z, radius } in its own frame (front to -z).
  */
 export function pressTrample({ x, z, heading, speed, wheels }, crop = false) {
   if (Math.abs(speed) < 0.2 || !tall[cellOf(x, z)] || !Number.isFinite(middle.x)) return;
@@ -211,9 +270,19 @@ export function pressTrample({ x, z, heading, speed, wheels }, crop = false) {
   const cos = Math.cos(heading);
   const way = Math.sign(speed);
   const [front, back, half] = extent(wheels);
-  // Facing the way the car faces, laid the way it goes.
-  const kind = crop ? 'crop' : 'grass';
-  press(x, z, -sin, -cos, front + BRUSH_WIDTH, back, half + BRUSH_WIDTH, BRUSH[kind], -sin * way, -cos * way);
+  // Facing the way the car faces, laid the way it goes: under it straight on, and beside it
+  // out to the side and on a little.
+  const kind = crop || amongHigh(x, z) ? 'crop' : 'grass';
+  let out = half;
+  for (const [width, amount] of BRUSH[kind]) {
+    for (const side of [-1, 1]) {
+      const off = side * (out + width / 2);
+      const [wx, wz] = [-sin * way * 0.5 - cos * side, -cos * way * 0.5 + sin * side];
+      const length = Math.hypot(wx, wz);
+      press(x - cos * off, z + sin * off, -sin, -cos, front + 0.3, back, width / 2, amount, wx / length, wz / length);
+    }
+    out += width;
+  }
   press(x, z, -sin, -cos, front, back, half, BODY[kind], -sin * way, -cos * way);
   for (const wheel of wheels) {
     const wx = x + wheel.x * cos + wheel.z * sin;
@@ -289,6 +358,9 @@ function send(renderer) {
  * `renderer` that draws them, only what has changed is sent to the graphics card.
  */
 export function updateTrample(dt, cars, cropAt = () => false, renderer = null) {
+  clock = (clock + dt) % STIR_CLOCK;
+  tick = 1 + Math.min(254, Math.floor(clock / STIR_STEP));
+  TRAMPLE.time.value = clock;
   if (cars[0]) follow(cars[0].x, cars[0].z);
   rise(dt);
   for (let n = 0; n < TRAMPLERS; n++) {
@@ -321,16 +393,38 @@ export function updateTrample(dt, cars, cropAt = () => false, renderer = null) {
  * cars pushing through them now, bent forward ahead of each car's leading end and aside along
  * its sides, for stalks standing at p (a point in the world): `push` is how far, from 1 for
  * stalks tall enough for the front of the car to push over to less for short grass.
+ *
+ * A crop stands as high as a car's bumper, so it has the like of its own: `trampledCrop(p)`,
+ * where the stalks lean over more and more just ahead of a car, go right over as its front
+ * comes over them and are let go as its tail leaves, and lean out of its way along its sides.
+ * `trampleFall(amount)` is how far from upright stalks laid over by that much lean, in radians:
+ * once well over they lie nearly flat. And `trampleSprung(p)` is for their springing back once
+ * a car lets go: whether one has had hold of those at p lately (1, or 0), and how many seconds
+ * ago it let go.
  */
 export const TRAMPLE_PARS = /* glsl */ `
   uniform sampler2D trampleMap;
   uniform vec3 trampleWindow;
+  uniform float trampleTime;
   uniform vec4 trampleCars[ ${TRAMPLERS * 2} ];
-  vec3 trampledMap( vec2 p ) {
+  float trampleWithin( vec2 p ) {
     vec2 off = abs( p - trampleWindow.xy ) / ( 0.5 * trampleWindow.z );
+    return 1.0 - smoothstep( 0.86, 0.98, max( off.x, off.y ) );
+  }
+  vec3 trampledMap( vec2 p ) {
     vec4 map = texture2D( trampleMap, p / trampleWindow.z );
     vec2 way = map.gb * 2.0 - 1.0;
-    return vec3( map.r * ( 1.0 - smoothstep( 0.86, 0.98, max( off.x, off.y ) ) ), way / max( length( way ), 0.01 ) );
+    return vec3( map.r * trampleWithin( p ), way / max( length( way ), 0.01 ) );
+  }
+  float trampleFall( float amount ) {
+    float up = 1.0 - amount;
+    return 1.5 * ( 1.0 - up * up );
+  }
+  vec2 trampleSprung( vec2 p ) {
+    float stirred = texelFetch( trampleMap, ivec2( mod( floor( p / ${TEXEL} ), ${SIZE}.0 ) ), 0 ).a * 255.0;
+    float since = mod( trampleTime - ( stirred - 1.0 ) * ${STIR_STEP.toFixed(6)}, ${STIR_CLOCK}.0 );
+    float held = step( 0.5, stirred ) * step( since, ${STIRRED}.0 ) * trampleWithin( p );
+    return vec2( held, since );
   }
   vec3 trampled( vec3 p, float push ) {
     vec3 lay = trampledMap( p.xz );
@@ -352,11 +446,34 @@ export const TRAMPLE_PARS = /* glsl */ `
     }
     return lay;
   }
+  vec3 trampledCrop( vec3 p ) {
+    vec3 lay = trampledMap( p.xz );
+    for ( int i = 0; i < ${TRAMPLERS}; i++ ) {
+      vec4 car = trampleCars[ i * 2 ];
+      vec4 size = trampleCars[ i * 2 + 1 ];
+      vec2 to = p.xz - car.xy;
+      float u = dot( to, car.zw );
+      float v = dot( to, vec2( car.w, -car.z ) );
+      // How far ahead of its front the stalks are: under it, less than nothing.
+      float nose = u - size.x;
+      float over = mix( 0.34, 0.95, smoothstep( 0.0, 0.7, -nose ) ) * ( 1.0 - smoothstep( 0.0, 0.9, nose ) );
+      over *= step( abs( p.y - size.w ), 3.0 ) * smoothstep( -size.y - 0.35, -size.y, u );
+      float aside = smoothstep( size.z - 0.25, size.z + 0.15, abs( v ) );
+      float bend = over * mix( 1.0, 0.28, aside ) * ( 1.0 - smoothstep( size.z + 0.1, size.z + 0.7, abs( v ) ) );
+      if ( bend > lay.x ) {
+        // Forward ahead of the car and under it, and outward along its sides.
+        vec2 way = car.zw * ( 1.0 - 0.6 * aside * step( nose, 0.0 ) ) + vec2( car.w, -car.z ) * sign( v ) * ( 0.25 + aside );
+        lay = vec3( bend, normalize( way ) );
+      }
+    }
+    return lay;
+  }
 `;
 
 /** The uniforms the shaders that read it need. */
 export const trampleUniforms = () => ({
   trampleMap: TRAMPLE.map,
   trampleWindow: TRAMPLE.window,
+  trampleTime: TRAMPLE.time,
   trampleCars: TRAMPLE.cars,
 });

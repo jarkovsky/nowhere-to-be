@@ -81,16 +81,25 @@ async function buildWorld() {
   if (world) return world;
   $('loading').hidden = false;
   await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 30)));
-  const [{ buildScenery }, { buildLandmarks }, terrain, { createPlanes }, { createTrain }, helicopters, build] =
-    await Promise.all([
-      import('../world/scenery.js'),
-      import('../world/landmarks/index.js'),
-      import('../world/terrain.js'),
-      import('../vehicles/plane.js'),
-      import('../vehicles/train.js'),
-      import('../vehicles/helicopter.js'),
-      import('../world/build.js'),
-    ]);
+  const [
+    { buildScenery },
+    { buildLandmarks },
+    terrain,
+    { createPlanes },
+    { createTrain },
+    helicopters,
+    build,
+    { showStalks },
+  ] = await Promise.all([
+    import('../world/scenery.js'),
+    import('../world/landmarks/index.js'),
+    import('../world/terrain.js'),
+    import('../vehicles/plane.js'),
+    import('../vehicles/train.js'),
+    import('../vehicles/helicopter.js'),
+    import('../world/build.js'),
+    import('../world/stalks.js'),
+  ]);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(HAZY);
   scene.fog = new THREE.FogExp2(HAZY, 0.0015);
@@ -127,6 +136,8 @@ async function buildWorld() {
         for (const helicopter of flying) helicopter.update(running ? dt : 0.016);
       }
       scenery.update(dt, camera, null);
+      // The crops' stalks near the camera, which the game picks as it picks the landmarks in view.
+      showStalks(camera, null);
     },
   };
   $('loading').hidden = true;

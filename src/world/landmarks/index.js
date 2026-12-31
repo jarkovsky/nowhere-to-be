@@ -129,6 +129,7 @@ import { separateMeshKinds } from '../build.js';
 import { setWindowNight } from '../windowlight.js';
 import { updateHearths } from '../hearths.js';
 import { FAR, NEAR } from '../later.js';
+import { showStalks } from '../stalks.js';
 
 /** The light on whatever is driving through a tunnel at (x, z), and how far under cover it is: the mountain tunnel's, the rock town's, the old line's, the mine's or the roofed bridge's. */
 export function tunnelLight(x, z) {
@@ -671,6 +672,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     show(camera) {
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      // The crops' stalks near the camera, tile by tile.
+      showStalks(camera, frustum);
       const eye = camera.position;
       for (const name in places) {
         const place = places[name];

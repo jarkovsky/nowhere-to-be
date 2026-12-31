@@ -475,6 +475,8 @@ export function foliageMaterial(kind, range = 0, crop = null) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: !smooth, name: kind });
   if (kind === 'boughs') material.side = THREE.DoubleSide;
   material.defines = { [grass ? 'SWAY_GRASS' : 'SWAY_TREES']: '' };
+  // Long grass stands higher than a car's bumper, so the front of a car pushes it over (see SWAY_VERTEX).
+  if (kind === 'meadow') material.defines.PUSHED_OVER = '';
   // Trees have more corners in the picture than anything else (see shading.js).
   if (!grass) material.defines.MANY_CORNERS = '';
   if (kind === 'meadow') material.defines.GROUND_ROOTS = '';
@@ -566,11 +568,47 @@ const SWAY_VERTEX = /* glsl */ `
     mvPosition.xz += vec2( sin( phase * 1.7 ), cos( phase * 1.3 ) ) * position.y * 0.06;
     // Laid over where a car has driven through, or bent ahead of one pushing through: every
     // blade goes over from its root the way the stalks there lie, whichever way it leant before.
-    vec3 lay = trampled( root, 1.0 );
-    float fall = pow( lay.x, 0.8 ) * 1.45;
+    #ifdef PUSHED_OVER
+      // As a crop's stalks do (see stalks.js): it leans over more and more just ahead of a car,
+      // goes right over as the front comes over it and stays in the lane behind, each blade a
+      // little more or less over than the next and a little to one side. As the car's tail lets
+      // go of it, and where the car only brushed by, it swings back and sways before it settles.
+      float clump = fract( sin( dot( root.xz, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+      // A blade's tip is its only corner off the ground, so this is a number of the blade's own.
+      float own = fract( clump + position.x * 7.31 + position.z * 11.7 );
+      vec3 lay = trampledCrop( root );
+      vec2 sprung = trampleSprung( root.xz );
+      float swing = sprung.x * exp( -sprung.y * ( 1.2 + 0.8 * clump ) ) * cos( sprung.y * ( 5.5 + 4.0 * clump ) + own );
+      // Grass is springy: only what a wheel went over lies flat, and the rest of the lane lies
+      // in layers, some blades nearly down and others a third of the way back up.
+      float pressed = smoothstep( 0.85, 0.97, lay.x );
+      float fall = trampleFall( lay.x ) * ( 1.0 - ( 0.04 + 0.2 * own ) * ( 1.0 - pressed ) )
+        + 0.36 * ( 1.0 - 0.7 * lay.x * lay.x ) * swing;
+      fall = clamp( fall, -0.45, 1.52 );
+      float askew = ( own - 0.5 ) * ( 1.5 - 1.1 * lay.x * lay.x );
+      lay.yz = vec2( lay.y * cos( askew ) - lay.z * sin( askew ), lay.y * sin( askew ) + lay.z * cos( askew ) );
+    #else
+      vec3 lay = trampled( root, 1.0 );
+      float fall = pow( lay.x, 0.8 ) * 1.45;
+    #endif
     vec3 rel = mvPosition.xyz - root;
-    rel.xz = rel.xz * ( 1.0 - 0.5 * fall / 1.45 ) + lay.yz * rel.y * sin( fall );
-    rel.y *= cos( fall );
+    #ifdef PUSHED_OVER
+      // A blade that lies does so on its flat: its foot is turned across the way it lies and
+      // spread a little wider, and its tip rests on the short grass pressed down under it. It
+      // shows paler, as grass combed flat does.
+      float lying = smoothstep( 0.55, 1.25, fall );
+      float tip = smoothstep( 0.0, 0.3, position.y );
+      vec2 across = vec2( -lay.z, lay.y );
+      vec2 foot = mix( rel.xz, across * dot( rel.xz, across ) * 1.7 + lay.yz * dot( rel.xz, lay.yz ) * 0.6, lying );
+      rel.xz = mix( foot, rel.xz * ( 1.0 - 0.5 * fall / 1.45 ), tip ) + lay.yz * rel.y * sin( fall );
+      rel.y = rel.y * cos( fall ) + ( 0.04 + 0.1 * own ) * lying * tip;
+      #if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
+        vColor.rgb *= 1.0 + 0.14 * lying;
+      #endif
+    #else
+      rel.xz = rel.xz * ( 1.0 - 0.5 * fall / 1.45 ) + lay.yz * rel.y * sin( fall );
+      rel.y *= cos( fall );
+    #endif
     mvPosition.xyz = root + rel;
   #endif
   #if ! defined( MANY_CORNERS ) || ! defined( USE_FOG )

@@ -16,9 +16,10 @@ import { fileOf, satinMaterial } from '../../vehicles/modelled.js';
 import { FARMSTEAD, FIELDS, FIELD_PLOTS, fieldPoint } from '../layout.js';
 import { headingOf } from '../path.js';
 import { terrainHeight } from '../terrain.js';
-import { SWAY, detailMap, foliageMaterial, groundMaterial } from '../detail.js';
+import { SWAY, detailMap, groundMaterial } from '../detail.js';
+import { STALKS, SUNK, cropStalks } from '../stalks.js';
 import { TRAMPLE_PARS, cutTrample, growsTall, pressTrample, trampleUniforms } from '../trample.js';
-import { PartsBuilder, flatMaterial, smoothColorMaterial, createSmoke, tintable } from '../build.js';
+import { PartsBuilder, flatMaterial, smoothColorMaterial, createSmoke } from '../build.js';
 import {
   Faces,
   addBench,
@@ -81,126 +82,23 @@ export const CROPS = {
 /** The ploughed ground: the tops of the furrows, their faces, and the bottoms between them. */
 const SOIL = [new THREE.Color('#9a7a54'), new THREE.Color('#7d6142'), new THREE.Color('#5a4330')];
 
-const UP = new THREE.Vector3(0, 1, 0);
-let stalk = null;
-let blades = null;
-
-/**
- * A stalk of wheat with its ear, to draw many of: thin, a little under a metre tall, darker and
- * greener low down, with a long ear nodding over towards +X at the top. Each side is lit as if
- * it faced a little upwards, so the stalks don't flicker light and dark as they turn.
- */
-export function stalkGeometry() {
-  if (stalk) return stalk;
-  const positions = [];
-  const normals = [];
-  const colors = [];
-  const normal = new THREE.Vector3();
-  const middle = new THREE.Vector3();
-  const add = (corners, tints, inside, upwards) => {
-    normal.subVectors(corners[2], corners[1]).cross(new THREE.Vector3().subVectors(corners[0], corners[1]));
-    // The stalk and the ear are closed, so each side faces away from the middle of it.
-    if (normal.dot(middle.addVectors(corners[0], corners[1]).add(corners[2]).divideScalar(3).sub(inside)) < 0) {
-      [corners, tints] = [
-        [corners[0], corners[2], corners[1]],
-        [tints[0], tints[2], tints[1]],
-      ];
-      normal.negate();
-    }
-    normal.normalize().lerp(UP, upwards).normalize();
-    corners.forEach((p, n) => {
-      positions.push(p.x, p.y, p.z);
-      normals.push(normal.x, normal.y, normal.z);
-      colors.push(tints[n].r, tints[n].g, tints[n].b);
-    });
-  };
-  const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const C = hex => new THREE.Color(hex);
-  // The stalk: three thin sides, so it shows whichever way it is turned.
-  const neck = V(0.035, 0.9, 0);
-  const foot = [0, 1, 2].map(k => V(Math.cos(k * 2.1) * 0.017, 0, Math.sin(k * 2.1) * 0.017));
-  const [low, high] = [C('#5d6034'), C('#c2a656')];
-  for (let k = 0; k < 3; k++) add([foot[k], foot[(k + 1) % 3], neck], [low, low, high], V(0, 0.45, 0), 0.45);
-  // The ear: a spindle from the top of the stalk, leaning over.
-  const along = V(0.5, 0.87, 0).normalize();
-  const across = V(0, 0, 1);
-  const up = new THREE.Vector3().crossVectors(across, along);
-  const tip = neck.clone().addScaledVector(along, 0.18);
-  const waist = neck.clone().addScaledVector(along, 0.08);
-  const ring = [0, 1, 2].map(k =>
-    waist
-      .clone()
-      .addScaledVector(across, Math.cos((k * Math.PI * 2) / 3) * 0.027)
-      .addScaledVector(up, Math.sin((k * Math.PI * 2) / 3) * 0.027),
-  );
-  const [base, body, point] = [C('#cfa94c'), C('#ecc860'), C('#dcb34e')];
-  for (let k = 0; k < 3; k++) {
-    const [a, b] = [ring[k], ring[(k + 1) % 3]];
-    add([neck, a, b], [base, body, body], waist, 0.65);
-    add([a, tip, b], [body, point, body], waist, 0.65);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeBoundingSphere();
-  geometry.computeBoundingBox();
-  stalk = tintable(geometry);
-  return stalk;
-}
-
-/**
- * A tuft of meadow grass, to draw many of: six blades up to a metre tall from one root, dark at
- * the root and paler at the tips, leaning out. Each blade is a flat triangle with a face on both
- * sides, lit as if it faced upwards.
- */
-function bladeGeometry() {
-  if (blades) return blades;
-  const positions = [];
-  const colors = [];
-  const [root, tip] = ['#4b4826', '#c2ab60'].map(hex => new THREE.Color(hex));
-  for (let k = 0; k < 6; k++) {
-    const turn = k * 2.4;
-    const height = [1, 0.7, 0.85, 0.6, 0.8, 0.9][k];
-    const lean = 0.18 + (k % 3) * 0.09;
-    const [ax, az] = [Math.cos(turn), Math.sin(turn)];
-    const top = [ax * lean * height, height, az * lean * height];
-    const sides = [
-      [-az * 0.045, 0, ax * 0.045],
-      [az * 0.045, 0, -ax * 0.045],
-    ];
-    for (const [a, b] of [sides, [sides[1], sides[0]]]) {
-      positions.push(...a, ...b, ...top);
-      colors.push(root.r, root.g, root.b, root.r, root.g, root.b, tip.r, tip.g, tip.b);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute(
-    'normal',
-    new THREE.Float32BufferAttribute(
-      positions.map((_, i) => (i % 3 === 1 ? 1 : 0)),
-      3,
-    ),
-  );
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeBoundingSphere();
-  geometry.computeBoundingBox();
-  blades = tintable(geometry);
-  return blades;
-}
-
 /**
  * What a standing crop is like: how tall, in rows how far apart and how much lower between
  * them (and lower still right at its edge), how wide the teeth the stalks hang down in along its
  * edges are, how finely its top is built along the rows so it
  * can be laid over where it is driven through, its colours (riper or seeding in patches, darker
  * between the rows and among the stalks, and once laid over), how uneven its top is (`bumps`
- * across a few metres and across a couple), and the stalks drawn near the camera: along its
- * edges `gap` apart, and out of its top `ears` apart along each row and `spread` across it,
- * rising the first of `poke` above it and up to the second more, out to `range`, each `tint`ed.
+ * across a few metres and across a couple), and the stalks drawn one by one near the camera
+ * (see stalks.js): the tallest of each sheaf rises the first of `poke` above the top of the crop
+ * and up to the second more, and `sheaf` says how they are sown and what one is like: in lines
+ * `line` apart across each row and `apart` along them, of so many `stalks` (`far` of them further
+ * off) whose feet are up to `spread` from its middle and whose tips `lean` out by that share of
+ * their height, each `width` to either side at the foot and bearing an `ear` (how long, and how
+ * wide to either side), with so many dry `leaves` hanging from it, in these `colors`. Among them
+ * the crop's surface is in their `shade`: a tint, darker the more thickly they stand.
  */
 export const WHEAT = {
+  name: 'wheat',
   height: 0.95,
   row: 0.6,
   furrow: 0.12,
@@ -215,19 +113,24 @@ export const WHEAT = {
     furrow: new THREE.Color('#a98b3d'),
     foot: new THREE.Color('#2f2e17'),
   },
-  laid: '#e4c868',
-  stalk: stalkGeometry,
-  gap: 0.055,
-  ears: 0.32,
-  spread: 0.35,
-  poke: [0.05, 0.07],
-  range: 32,
-  tint(random) {
-    const warm = random();
-    return new THREE.Color(1, 0.96 - warm * 0.06, 0.88 - warm * 0.14).multiplyScalar(0.86 + random() * 0.2);
+  laid: '#c9a548',
+  shade: [0.44, 0.39, 0.3],
+  poke: [0.05, 0.08],
+  sheaf: {
+    line: 0.3,
+    apart: 0.17,
+    stalks: 5,
+    far: 3,
+    spread: 0.06,
+    lean: [0.05, 0.24],
+    width: 0.011,
+    ear: [0.2, 0.021],
+    leaves: 2,
+    colors: { foot: '#6b6634', neck: '#c9a850', ear: '#e9c75f', dusk: '#cfa446', tip: '#f0d576', leaf: '#d3b96e' },
   },
 };
 export const MEADOW = {
+  name: 'meadow',
   height: 0.6,
   row: 0.75,
   furrow: 0.015,
@@ -243,17 +146,20 @@ export const MEADOW = {
     foot: new THREE.Color('#2e2a17'),
   },
   laid: '#b8a361',
-  stalk: bladeGeometry,
-  gap: 0.14,
-  ears: 0.3,
-  spread: 1,
-  poke: [0.15, 0.3],
-  range: 26,
-  // Some tufts have gone over to seed, more golden than the rest.
-  tint(random) {
-    if (random() < 0.15) return new THREE.Color(1.35, 1.15, 0.62).multiplyScalar(0.9 + random() * 0.2);
-    const dry = random();
-    return new THREE.Color(0.92 + dry * 0.14, 0.98, 0.86 - dry * 0.1).multiplyScalar(0.85 + random() * 0.25);
+  shade: [0.6, 0.55, 0.44],
+  poke: [0.12, 0.3],
+  // Long grass gone to seed: tufts of blades with no ears.
+  sheaf: {
+    line: 0.36,
+    apart: 0.2,
+    stalks: 6,
+    far: 3,
+    spread: 0.08,
+    lean: [0.12, 0.5],
+    width: 0.032,
+    ear: null,
+    leaves: 0,
+    colors: { foot: '#5a5429', neck: '#b3a258', ear: '#c2ab60', dusk: '#a8954f', tip: '#cdb96c', leaf: '#c2ab60' },
   },
 };
 
@@ -548,9 +454,10 @@ function mayStart(worker) {
  * speckled on top and streaked down the sides; waves of wind run over the tops (`sway` is how
  * far a vertex moves in the wind, and how high it stands as a share of the crop's `height`);
  * and they are laid over where a car has driven through and bent ahead of one pushing through
- * (see trample.js), lying `laid` coloured. The ploughed ground (`soil`) has clods rather than ears.
+ * (see trample.js), lying `laid` coloured, and tinted by `shade` where its stalks are drawn over
+ * it one by one (see stalks.js). The ploughed ground (`soil`) has clods rather than ears.
  */
-function cropMaterial(point, { height = 0, laid = '#ffffff', soil = false } = {}) {
+function cropMaterial(point, { height = 0, laid = '#ffffff', shade = [1, 1, 1], soil = false } = {}) {
   const origin = point(0, 0);
   const ahead = point(0, 1);
   const uniforms = {
@@ -560,6 +467,7 @@ function cropMaterial(point, { height = 0, laid = '#ffffff', soil = false } = {}
     cropAxis: { value: new THREE.Vector2(ahead.x - origin.x, ahead.z - origin.z) },
     cropHeight: { value: height },
     cropLaid: { value: new THREE.Color(laid) },
+    cropShade: { value: new THREE.Vector3(...shade) },
   };
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   if (soil) material.defines = { CROP_SOIL: '' };
@@ -567,7 +475,8 @@ function cropMaterial(point, { height = 0, laid = '#ffffff', soil = false } = {}
     Object.assign(shader.uniforms, uniforms, trampleUniforms(), { groundDetail: detailMap(), swayTime: SWAY.time });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${CROP_PARS}\n${TRAMPLE_PARS}\n${CROP_ATTRIBUTES}`)
-      .replace('#include <begin_vertex>', CROP_VERTEX);
+      .replace('#include <begin_vertex>', CROP_VERTEX)
+      .replace('#include <project_vertex>', CROP_PROJECT);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${CROP_PARS}\n${TRAMPLE_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${CROP_DETAIL}`);
@@ -581,10 +490,12 @@ const CROP_PARS = /* glsl */ `
   uniform vec2 cropAxis;
   uniform float cropHeight;
   uniform vec3 cropLaid;
+  uniform vec3 cropShade;
   uniform float swayTime;
   uniform sampler2D groundDetail;
   varying vec3 vCrop;
   varying float vSway;
+  varying float vAmong;
 `;
 
 const CROP_ATTRIBUTES = /* glsl */ `
@@ -604,17 +515,40 @@ const CROP_VERTEX = /* glsl */ `
   // through: the top comes down as the stalks under it go over, a little below the stalks
   // drawn near the camera so they show lying on it, and forward a little. Lying down, the
   // rows it grew in no longer show in the light.
+  // Near the camera the stalks are drawn one by one (see stalks.js), and this is the shade
+  // among them, lower than their ears. Where stalks are laid over it goes right down, a little
+  // way out from them so that those left standing along a lane are seen from top to foot.
+  vAmong = 0.0;
+  float lying = 0.0;
   if ( sway > 0.0 ) {
-    vec3 lay = trampled( transformed, 1.0 );
-    float fall = pow( lay.x, 0.8 ) * 1.45;
+    vec3 lay = trampledCrop( transformed );
+    float lain = trampledMap( transformed.xz ).x;
+    float fall = trampleFall( lay.x );
     float tall = sway * cropHeight;
-    transformed.y -= tall * ( 1.0 - cos( min( fall * 1.15, 1.4 ) ) );
-    transformed.xz += lay.yz * tall * sin( fall ) * 0.3;
+    vAmong = 1.0 - smoothstep( ${STALKS.sink[0].toFixed(1)}, ${STALKS.sink[1].toFixed(1)}, distance( transformed, cameraPosition ) );
+    float down = min( 0.915, max( 1.0 - cos( min( fall * 1.15, 1.5 ) ), smoothstep( 0.03, 0.22, lain ) ) );
+    lying = smoothstep( 0.5, 0.85, down );
+    transformed.y -= tall * ( 1.0 - ( 1.0 - ${SUNK.toFixed(2)} * vAmong ) * ( 1.0 - down ) );
+    transformed.xz += lay.yz * tall * sin( fall ) * 0.3 * ( 1.0 - vAmong );
     vec3 up = normalMatrix * vec3( 0.0, 1.0, 0.0 );
     vNormal = normalize( mix( vNormal, up * sign( dot( vNormal, up ) ), smoothstep( 0.3, 1.2, fall ) ) );
   }
   vCrop = transformed;
   vSway = sway;
+`;
+
+/**
+ * Laid right over, a crop lies just above the stubble, which is drawn a little in front of the
+ * ground (see fieldMesh), so from far off the stubble would show through it. What lies is
+ * therefore drawn nearer the camera than it is, by more the further off, in the same place on
+ * the screen. Only what lies: the sides of the crop, drawn nearer too, would show through its top.
+ */
+const CROP_PROJECT = /* glsl */ `
+  #include <project_vertex>
+  if ( lying > 0.0 ) {
+    float nearer = lying * min( 0.09, 0.0015 * max( 0.0, - mvPosition.z - 14.0 ) );
+    gl_Position = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - nearer ), 1.0 );
+  }
 `;
 
 const CROP_DETAIL = /* glsl */ `
@@ -645,13 +579,15 @@ const CROP_DETAIL = /* glsl */ `
       float straws = texture2D( groundDetail, vec2( lie.x / 11.0, lie.y / 1.3 ) ).a;
       straws += ( texture2D( groundDetail, vec2( lie.x / 5.0, lie.y / 0.45 ) + 0.3 ).a - 0.5 ) * 0.8 * close;
       float pressed = smoothstep( 0.85, 0.97, lay.x ) * laid;
-      diffuseColor.rgb = mix( diffuseColor.rgb, cropLaid * ( 1.0 - pressed * 0.32 ), laid * 0.85 );
+      diffuseColor.rgb = mix( diffuseColor.rgb, cropLaid * ( 1.0 - pressed * 0.4 ), laid * 0.85 );
       ears = mix( ears, 0.5 + ( straws - 0.5 ) * 1.7, laid );
       float upright = normalize( cross( dFdx( vCrop ), dFdy( vCrop ) ) ).y;
       float wall = smoothstep( 0.88, 0.55, abs( upright ) ) * smoothstep( 0.9, 0.99, vSway ) * near;
       float streaks = texture2D( groundDetail, vec2( ( vCrop.x + vCrop.z ) / 0.5, vCrop.y / 3.0 ) ).a;
       diffuseColor.rgb *= 1.0 + ( ears - 0.5 ) * 0.6 * near + wind * ( 1.0 - laid ) + ( patches - 0.5 ) * 0.16;
       diffuseColor.rgb *= 1.0 - wall * ( 0.4 + ( streaks - 0.5 ) * 0.5 );
+      // Among the stalks it is in their shade, but for where they lie and the light gets in.
+      diffuseColor.rgb *= mix( vec3( 1.0 ), cropShade, vAmong * step( 0.01, vSway ) * ( 1.0 - 0.75 * laid ) );
     #endif
   }
 `;
@@ -843,83 +779,11 @@ export function swaths(plot, route, colors, width, height, point = fieldPoint) {
 }
 
 /**
- * Stalks drawn one by one near the camera: one instanced mesh of `geometry`, refilled when the
- * camera has moved, with those of `items` within `range` of it. The items are lists of numbers,
- * for each stalk in turn: its matrix, its colour, its span and where it stands (x, z). The
- * material hides those whose bit of the crop is cut (see `foliageMaterial`): with a span of
- * [from, until, slide, start] a stalk is drawn once the crop is cut `from` metres along its route
- * and until it is cut `until`, and those along the edge it is cut from (`slide` is the way the
- * machine goes, along the rows) are carried along in front of the cutter once it has passed `start`.
- */
-function nearStalks(items, geometry, range, crop) {
-  const STEP = 3;
-  const [matrices, colors, spans, places] = [items.matrices, items.colors, items.spans, items.places].map(
-    list => new Float32Array(list),
-  );
-  const count = places.length / 2;
-  const size = Math.max(1, count);
-  // The stalks' own copy of the shape, to carry the spans along with it.
-  const shape = new THREE.BufferGeometry();
-  for (const [name, attribute] of Object.entries(geometry.attributes)) shape.setAttribute(name, attribute);
-  const span = new THREE.InstancedBufferAttribute(new Float32Array(size * 4), 4);
-  shape.setAttribute('cropSpan', span);
-  const mesh = new THREE.InstancedMesh(shape, foliageMaterial('grass', range, crop), size);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3);
-  mesh.count = 0;
-  // Round where the stalks stand, as far out as the camera fills them from, so they are only
-  // filled in while their field is in view.
-  const stand = new THREE.Box3();
-  for (let i = 0; i < count; i++) stand.expandByPoint(new THREE.Vector3().fromArray(matrices, i * 16 + 12));
-  mesh.boundingSphere = stand.getBoundingSphere(new THREE.Sphere());
-  mesh.boundingSphere.radius += range + STEP;
-  // The camera is only known while drawing, so the stalks are filled for where it was last time.
-  const eye = new THREE.Vector3(Infinity, 0, Infinity);
-  mesh.onBeforeRender = (renderer, scene, camera) => eye.setFromMatrixPosition(camera.matrixWorld);
-  const filled = { x: Infinity, z: Infinity, cut: -Infinity };
-  const box = new THREE.Box2();
-  for (let i = 0; i < count; i++) box.expandByPoint(new THREE.Vector2(places[i * 2], places[i * 2 + 1]));
-  const corner = new THREE.Vector2();
-  const reach = (range + STEP) ** 2;
-  const copy = (from, to, i, n, width) => {
-    for (let k = 0; k < width; k++) to[n * width + k] = from[i * width + k];
-  };
-  return {
-    mesh,
-    /** Refills the stalks around the camera if it has moved, or the crop has grown back or been cut much further. */
-    update(cut) {
-      if (!Number.isFinite(eye.x)) return;
-      const moved = Math.hypot(eye.x - filled.x, eye.z - filled.z) > STEP;
-      if (!moved && cut >= filled.cut && cut < filled.cut + 10) return;
-      Object.assign(filled, { x: eye.x, z: eye.z, cut });
-      let n = 0;
-      if (box.distanceToPoint(corner.set(eye.x, eye.z)) < range + STEP) {
-        for (let i = 0; i < count; i++) {
-          // Those already cut stay cut until the crop grows back.
-          const [x, z] = [places[i * 2], places[i * 2 + 1]];
-          if ((x - eye.x) ** 2 + (z - eye.z) ** 2 > reach || cut >= spans[i * 4 + 1]) continue;
-          copy(matrices, mesh.instanceMatrix.array, i, n, 16);
-          copy(colors, mesh.instanceColor.array, i, n, 3);
-          copy(spans, span.array, i, n, 4);
-          n++;
-        }
-      }
-      if (n === 0 && mesh.count === 0) return;
-      mesh.count = n;
-      for (const attribute of [mesh.instanceMatrix, mesh.instanceColor, span]) {
-        attribute.clearUpdateRanges();
-        attribute.addUpdateRange(0, n * attribute.itemSize);
-        attribute.needsUpdate = true;
-      }
-    },
-  };
-}
-
-/**
  * A standing crop of `stand` (WHEAT or MEADOW) on `plot`, in the frame `point` maps from: rows
- * down the plot's Z, a little uneven and with rounded corners. Close to the camera, stalks stand
- * along its edges and out of its top along the rows. It is built in cells down the lanes of
- * `route`, in the order the machine cuts them, so starting the draw range at a later cell hides
- * those cut so far. Without a route it is one lane, never cut.
+ * down the plot's Z, a little uneven and with rounded corners. Close to the camera its stalks
+ * are drawn one by one, standing in those rows (see stalks.js). It is built in cells down the
+ * lanes of `route`, in the order the machine cuts them, so starting the draw range at a later
+ * cell hides those cut so far. Without a route it is one lane, never cut.
  */
 export const standingCrop = (plot, point, route, stand) => runToEnd(standingCropSlices(plot, point, route, stand));
 
@@ -954,9 +818,11 @@ export function* standingCropSlices(plot, point, route, stand) {
     const [ox, oz] = [(lx - cx) / d, (lz - cz) / d];
     return [cx + ox * CORNER, cz + oz * CORNER, ox, oz];
   };
+  /** How ripe the crop is at (lx, lz), from 0 to 1: more and less so in patches. */
+  const ripenessAt = (lx, lz) => fractalNoise(lx / 18, lz / 18, 2, 7);
   /** The top of the crop at (lx, lz): riper in patches, darker down between the rows. */
   const top = (lx, lz) => {
-    const ripeness = fractalNoise(lx / 18, lz / 18, 2, 7);
+    const ripeness = ripenessAt(lx, lz);
     const color = colors.main
       .clone()
       .lerp(ripeness > 0.5 ? colors.pale : colors.deep, Math.abs(ripeness - 0.5) * 1.6)
@@ -1088,7 +954,7 @@ export function* standingCropSlices(plot, point, route, stand) {
   }
   yield 'crop';
   starts.push(crop.count);
-  const { material, uniforms } = cropMaterial(point, { height: stand.height, laid: stand.laid });
+  const { material, uniforms } = cropMaterial(point, { height: stand.height, laid: stand.laid, shade: stand.shade });
   const mesh = new THREE.Mesh(cropGeometry(crop.buffers), material);
   mesh.receiveShadow = true;
   // A car anywhere in it lays it over.
@@ -1100,97 +966,22 @@ export function* standingCropSlices(plot, point, route, stand) {
   }
   yield 'crop';
 
-  // The stalks close to the camera: along the edges, then out of the tops of the rows.
-  const items = { matrices: [], colors: [], spans: [], places: [] };
-  const dummy = new THREE.Object3D();
-  const origin = point(0, 0);
-  const ahead = point(0, 1);
-  const axis = new THREE.Vector2(ahead.x - origin.x, ahead.z - origin.z);
-  const geometry = stand.stalk();
-  const stalkHeight = geometry.boundingBox.max.y;
-  const scale = stand.height / WHEAT.height;
-  /** A stalk at (lx, lz) whose top is `height` above the ground, leaning `lean` towards (ox, oz). */
-  const stalkAt = (lx, lz, height, [ox, oz], extra, lean) => {
-    const p = point(lx, lz);
-    const q = point(lx + ox, lz + oz);
-    dummy.position.set(p.x, terrainHeight(p.x, p.z), p.z);
-    dummy.rotation.set(
-      (random() - 0.5) * 0.15,
-      Math.atan2(-(q.z - p.z), q.x - p.x) + (random() - 0.5) * 1.2,
-      -lean,
-      'YXZ',
-    );
-    dummy.scale.set(1, height / stalkHeight, 1);
-    dummy.updateMatrix();
-    const { from = -1e6, until = 1e6, slide = 0, start = 0 } = extra;
-    items.matrices.push(...dummy.matrix.elements);
-    items.colors.push(...stand.tint(random).toArray());
-    items.spans.push(...[from, until, slide, start].map(value => clamp(value, -1e6, 1e6)));
-    items.places.push(p.x, p.z);
-  };
-  const L = lanes.length;
-  /**
-   * Stalks along an edge from (ax, az) to (bx, bz), a few missing and some taller, leaning out
-   * `outward`, or out of the plot's rounded edge without it. `at(lz)` says when each is drawn.
-   */
-  const fringe = (ax, az, bx, bz, at, outward = null) => {
-    const steps = Math.round(Math.hypot(bx - ax, bz - az) / stand.gap);
-    for (let n = 0; n < steps; n++) {
-      const t = (n + random()) / steps;
-      if (random() < 0.12) continue;
-      const [px, pz] = [ax + (bx - ax) * t, az + (bz - az) * t];
-      const [lx, lz, ox, oz] = outward ? [px, pz, ...outward] : rim(px, pz);
-      // Some in front of the edge, some just inside it, their tops above the top of the crop.
-      const out = random() * 0.5 - 0.28;
-      const tall = random() < 0.08 ? (0.15 + random() * 0.15) * scale : 0;
-      const [x, z] = [lx + ox * out, lz + oz * out];
-      const ear = height(x, z) + ((out > 0 ? -0.04 : 0.02) + random() * 0.16) * scale + tall;
-      stalkAt(x, z, ear, [ox, oz], at(lz), 0.05 + random() * 0.3);
-    }
-  };
-  for (lane = 0; lane < lanes.lanes; lane++) {
-    yield 'stalks';
-    way = lanes.way(lane);
-    const x0 = plot.x0 + lane * lanes.width;
-    const x1 = x0 + lanes.width;
-    const i = lane;
-    // Down the near side, bared once the lane before it has been cut alongside.
-    if (i === 0) fringe(x0, plot.z0, x0, plot.z1, lz => ({ until: alongAt(lz) }));
-    else fringe(x0, plot.z0, x0, plot.z1, lz => ({ from: 2 * i * L - alongAt(lz), until: alongAt(lz) }), [-1, 0]);
-    yield 'stalks';
-    if (lane === lanes.lanes - 1) fringe(x1, plot.z0, x1, plot.z1, lz => ({ until: alongAt(lz) }));
-    yield 'stalks';
-    // Across the end it is cut from, carried along in front of the cutter, and the far end.
-    const [near, far] = way > 0 ? [plot.z0, plot.z1] : [plot.z1, plot.z0];
-    fringe(x0, near, x1, near, () => ({ until: (i + 1) * L, slide: route ? way : 0, start: i * L }));
-    yield 'stalks';
-    fringe(x0, far, x1, far, () => ({ until: (i + 1) * L }));
-    // Out of the top of each row.
-    for (let r = 0; r < rows; r++) {
-      const xm = x0 + (r + 0.5) * row;
-      yield 'stalks';
-      for (let lz = plot.z0 + random() * stand.ears; lz < plot.z1; lz += stand.ears * (0.7 + random() * 0.6)) {
-        const lx = xm + (random() - 0.5) * row * stand.spread;
-        if (rim(lx, lz, true)[2] !== 0) continue;
-        const nod = random() * Math.PI * 2;
-        stalkAt(
-          lx,
-          lz,
-          height(lx, lz) + stand.poke[0] + random() * stand.poke[1],
-          [Math.cos(nod), Math.sin(nod)],
-          { until: alongAt(lz) },
-          random() * 0.25,
-        );
-      }
-      if (r % 6 === 5) yield 'stalks';
-    }
-  }
+  // The stalks close to the camera (see stalks.js), sown in the same rows.
+  const stalks = cropStalks({
+    plot,
+    point,
+    lanes,
+    stand,
+    row,
+    corner: CORNER,
+    ground: terrainHeight,
+    // The top of the rows, without the dips between them.
+    height: (lx, lz) => height(lx, lz) + across(lx) * stand.furrow,
+    ripeness: ripenessAt,
+  });
   yield 'stalks';
-  const cut = { cropCut: { value: -1e6 }, cropAxis: { value: axis } };
-  const stalks = nearStalks(items, geometry, stand.range, cut);
-  for (const list of Object.values(items)) list.length = 0;
   const group = new THREE.Group();
-  group.add(mesh, stalks.mesh);
+  group.add(mesh, ...stalks.meshes);
   // Where it still stands: in a lane of the plot, and not cut yet there.
   const [corner, sideways, onwards] = [point(0, 0), point(1, 0), point(0, 1)];
   let cutTo = -1e6;
@@ -1206,15 +997,14 @@ export function* standingCropSlices(plot, point, route, stand) {
       const done = cutTo - i * lanes.length;
       return lanes.way(i) > 0 ? lz - plot.z0 > done : plot.z1 - lz > done;
     },
-    /** Hides the crop cut so far, `metres` along the lanes, and fills in the stalks near the camera. */
+    /** Hides the crop cut so far, `metres` along the lanes. */
     show(metres = -1e6) {
       cutTo = metres;
-      if (metres !== uniforms.cropFrom.value) {
-        uniforms.cropFrom.value = cut.cropCut.value = metres;
-        const start = starts[Math.min(starts.length - 1, cellsDone(lanes, metres, CROP_CELL))];
-        mesh.geometry.setDrawRange(start, starts.at(-1) - start);
-      }
-      stalks.update(metres);
+      if (metres === uniforms.cropFrom.value) return;
+      uniforms.cropFrom.value = metres;
+      stalks.cut(metres);
+      const start = starts[Math.min(starts.length - 1, cellsDone(lanes, metres, CROP_CELL))];
+      mesh.geometry.setDrawRange(start, starts.at(-1) - start);
     },
   };
 }
