@@ -28,15 +28,16 @@ itself, its hair and what is worn on it are in headwear.py, one for every build.
 
 A person stands at rest: straight, arms and legs hanging straight down, each joint a node whose
 origin is the hinge. The limbs of the left side are built and the right side draws the same
-shapes, so a limb is the same on both sides of its own middle.
+shapes, so a limb is the same on both sides of its own middle: all but the upper arm, whose
+shoulder slopes away from the neck and is built for each side.
 """
 from mathutils import Vector
 
-from .forms import Shape, ball, box, grown, limb, middle, ring, shrunk, skin, strap
+from .forms import Shape, ball, box, grown, limb, mark, middle, ring, shrunk, skin, strap
 
 #: The colour slots of every mesh: what takes a colour is white, with greys for a darker shade of it.
-COLOURS = ['#ffffff', '#c9c9c9', '#8f8f8f', '#5c5c5c', '#d9dcdc', '#2b2a28', '#8a6a48', '#f3e9a8']
-WHITE, PALE, GREY, DARK, SILVER, BLACK, LEATHER, LENS = range(8)
+COLOURS = ['#ffffff', '#c9c9c9', '#8f8f8f', '#5c5c5c', '#d9dcdc', '#2b2a28', '#8a6a48', '#f3e9a8', '#dedede']
+WHITE, PALE, GREY, DARK, SILVER, BLACK, LEATHER, LENS, DIM = range(9)
 
 LEFT, RIGHT = -1, 1
 
@@ -108,10 +109,32 @@ def neck(build):
 
 
 def upper_arm(build, side=LEFT):
+    """The arm above the elbow. Its top is the shoulder, and no ball about the joint: it rises
+    out of the trunk's own shoulder, inside the corner of a shirt or a jacket, and falls away
+    outwards at the slope the trunk's top has and then round to the arm's outer side, so that
+    the line from the neck runs on over the shoulder and down the arm. It ends in half a ball
+    about the elbow, which fills the joint however far the forearm bends."""
     x, z = build['shoulder']
     rows = build['arm']
-    rings = [_ring(row, 6, x=side * x) for row in rows]
-    return limb(Shape(), rings, top=rows[0][1] * 0.95, tip=rows[-1][1] * 0.45)
+    wide = rows[0][1]
+
+    def tipped(points, about, half, by):
+        # The side next to the neck higher, the outer side lower.
+        for point in points:
+            point.z -= (point.x - about) / (side * half) * by
+        return points
+
+    rim = tipped(_ring(rows[0], 6, x=side * x), side * x, wide, wide * 0.42)
+    inner = side * (x - wide * 0.17)
+    cap = tipped(shrunk(_ring(rows[0], 6, x=side * x), 0.74, (inner - side * x, 0, wide * 0.52)), inner, wide * 0.74,
+                 wide * 0.16)
+    low = _ring(rows[-1], 6, x=side * x)
+    extra, pole = ball(low, (0, 0, -1), rows[-1][1])
+    shape = Shape()
+    skin(shape, [cap, rim, low, extra], start=(side * (x - wide * 0.7), 0, z + wide * 0.72), end=pole)
+    mark(shape, 0, 0, 6, 'soft')
+    mark(shape, 0, 1, 6, 'soft')
+    return mark(shape, 0, 2, 6)
 
 
 def forearm(build, side=LEFT):
@@ -123,25 +146,31 @@ def forearm(build, side=LEFT):
 
 
 def hand(build, side=LEFT):
-    """A mitten: flat, its thumb a small wedge to the front."""
+    """A mitten: a palm that ends bluntly in the fingers as one, and the thumb a wedge that
+    lies along its front edge, from the wrist to its own tip by the knuckles."""
     x = side * build['shoulder'][0]
     wrist, palm, tip, thick, wide = build['hand']
+    long = wrist - tip
     shape = Shape()
-    rings = [_rect(wrist + 0.025, thick * 0.85, wide * 0.62, x), _rect(palm, thick, wide, x, 0.004),
-             _rect(tip + (palm - tip) * 0.25, thick * 0.8, wide * 0.8, x, 0.004)]
-    skin(shape, rings, end=(x, 0.004, tip))
-    top = wrist - (wrist - palm) * 0.35
-    base = [Vector((x - thick * 0.7, wide * 0.55, top)), Vector((x + thick * 0.7, wide * 0.55, top)),
-            Vector((x, wide * 0.6, palm - (wrist - palm) * 0.25))]
-    skin(shape, [base], start=(x, wide * 0.1, (top + palm) / 2), end=(x, wide * 1.45, palm + (wrist - palm) * 0.1))
+    rings = [_rect(wrist + 0.025, thick * 0.85, wide * 0.66, x), _rect(wrist - long * 0.3, thick, wide * 0.94, x),
+             _rect(tip + long * 0.13, thick * 0.78, wide * 0.7, x, -wide * 0.1)]
+    skin(shape, rings, end=(x, -wide * 0.1, tip))
+    # The thumb, from inside the palm's front edge: wider down to its own tip, and there back to the palm.
+    edge = wide * 0.88
+    high = wrist - long * 0.15
+    out, low = edge + wide * 0.3, wrist - long * 0.44
+    base = [Vector((x - thick * 0.8, edge - 0.005, high)), Vector((x - thick * 0.42, out, low)),
+            Vector((x + thick * 0.42, out, low)), Vector((x + thick * 0.8, edge - 0.005, high))]
+    skin(shape, [base], start=(x, edge - wide * 0.3, wrist + 0.004), end=(x, edge + wide * 0.06, wrist - long * 0.6))
     return shape
 
 
 def thigh(build, side=LEFT):
+    """The leg above the knee, ending in half a ball about it: the kneecap of a leg that bends."""
     x, z = build['hip']
     rows = build['thigh']
     rings = [_ring(row, 6, x=side * x) for row in rows]
-    return limb(Shape(), rings, peak=rows[0][1] * 0.7, tip=rows[-1][1] * 0.45)
+    return limb(Shape(), rings, peak=rows[0][1] * 0.7, foot=rows[-1][1])
 
 
 def shin(build, side=LEFT):

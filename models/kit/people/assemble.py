@@ -30,22 +30,31 @@ CREASE = 52
 
 def _mesh(name, shape, colours, origin, parent=None):
     """A mesh node from a shape: round where its faces meet gently, crisp where they meet at
-    more than CREASE degrees and wherever two colours meet, each face the colour of its slot."""
+    more than CREASE degrees and wherever two colours meet, each face the colour of its slot.
+    A shape may say otherwise for some of its edges (see `mark` in forms.py)."""
     solid = bmesh.new()
     points = [solid.verts.new(point) for point in shape.points]
+    number = {point: index for index, point in enumerate(points)}
     for corners, slot in zip(shape.faces, shape.slots):
         face = solid.faces.new([points[index] for index in corners])
         face.material_index = slot
         face.smooth = True
+    kept, rounded = getattr(shape, 'crisp', ()), getattr(shape, 'soft', ())
     for edge in solid.edges:
-        if len({face.material_index for face in edge.link_faces}) > 1:
+        ends = frozenset(number[point] for point in edge.verts)
+        if ends in kept or len({face.material_index for face in edge.link_faces}) > 1:
             edge.smooth = False
+        # A seam is nothing in the file: here it carries the mark through to the mesh.
+        edge.seam = ends in rounded
     node = add_mesh(name, solid, origin, parent)
-    crisp = [not edge.use_edge_sharp for edge in node.data.edges]
+    crisp = [edge.use_edge_sharp for edge in node.data.edges]
     node.data.set_sharp_from_angle(angle=math.radians(CREASE))
-    for edge, soft in zip(node.data.edges, crisp):
-        if not soft:
+    for edge, sharp in zip(node.data.edges, crisp):
+        if sharp:
             edge.use_edge_sharp = True
+        elif edge.use_seam:
+            edge.use_edge_sharp = False
+        edge.use_seam = False
     paint(node, colours)
     return node
 

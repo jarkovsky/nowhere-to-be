@@ -10,9 +10,9 @@ given by its height, its half-width and how far it reaches forward and back of i
          end=(0, 0, 1.47))
 
 Everything is in model space: Z up, the person's front towards +Y, their right side towards +X.
-A limb that turns on a joint ends in half a ball about that joint (`ball`), or in a plain point
-where the joint is half hidden, so that no gap opens between it and what carries it however far
-it is bent.
+A limb that carries another on a joint ends in half a ball about that joint (`ball`), so that
+no gap opens between the two however far the joint is bent; the end that is always inside
+another part is closed with a plain point.
 """
 import math
 
@@ -117,14 +117,31 @@ def skin(shape, rings, slot=0, start=None, end=None):
     return shape
 
 
+def mark(shape, base, which, sides, how='crisp'):
+    """Says how the edges round one ring of a skin are to be lit, whatever the angle its faces
+    meet at there: `base` is how many points the shape had before that skin was drawn, `which`
+    the ring, counted from 0. 'crisp' keeps the edge, as where a sleeve ends; 'soft' rounds it,
+    as over a shoulder."""
+    edges = getattr(shape, how, None)
+    if edges is None:
+        edges = set()
+        setattr(shape, how, edges)
+    start = base + which * sides
+    edges.update(frozenset((start + k, start + (k + 1) % sides)) for k in range(sides))
+    return shape
+
+
 def limb(shape, rings, slot=0, top=None, foot=None, tip=None, peak=None):
     """A limb through `rings`, listed from the top down. `top` and `foot` are how long the half
-    ball at that end is, for an end that turns in a joint and is seen all round, as a shoulder
-    is; `peak` closes the top with a plain point that far above it, for a joint that only bends
-    one way and is half hidden in what carries it, as an elbow and a knee are; `tip` closes the
-    foot with a plain point that far below it, for an end that is always inside the next part;
-    without any of them an end is cut flat."""
+    ball at that end is, for an end that turns in a joint and is seen all round, as a knee is
+    when it bends; `peak` closes the top with a plain point that far above it, for an end that
+    is always inside what carries it; `tip` closes the foot with a plain point that far below
+    it; without any of them an end is cut flat. Where the limb's wall ends the edge is kept
+    crisp, so that the wall is lit as the straight tube it is and two limbs in line look like
+    one."""
     rings = list(rings)
+    sides = len(rings[0])
+    base = len(shape.points)
     start = end = None
     if top:
         extra, start = ball(rings[0], (0, 0, 1), top)
@@ -136,7 +153,10 @@ def limb(shape, rings, slot=0, top=None, foot=None, tip=None, peak=None):
         rings.append(extra)
     elif tip:
         end = middle(rings[-1]) + Vector((0, 0, -tip))
-    return skin(shape, rings, slot, start, end)
+    skin(shape, rings, slot, start, end)
+    mark(shape, base, 1 if top else 0, sides)
+    mark(shape, base, len(rings) - (2 if foot else 1), sides)
+    return shape
 
 
 def strap(shape, path, width, thick=0.012, slot=0):
@@ -163,4 +183,4 @@ def box(shape, low, high, slot=0, taper=1.0):
     return skin(shape, [foot, top], slot)
 
 
-__all__ = ['Shape', 'ball', 'box', 'grown', 'limb', 'middle', 'ring', 'shrunk', 'skin', 'strap']
+__all__ = ['Shape', 'ball', 'box', 'grown', 'limb', 'mark', 'middle', 'ring', 'shrunk', 'skin', 'strap']

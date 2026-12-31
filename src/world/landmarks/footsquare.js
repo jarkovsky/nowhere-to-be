@@ -286,17 +286,19 @@ const PEOPLE = ({ market, lime, maypole: pole }) => [
       hairstyle: 'bun',
       rucksack: null,
     },
+    // Behind the counter of the bread stall, between it and the stall's back, facing whoever comes to buy.
     frame: market,
-    at: [3.3, -0.2],
+    at: [4.35, -0.45],
     face: 0,
     kind: 'seller',
     scale: 1,
   },
   {
     who: { jacket: '#2f6fb0', trousers: '#5a4a3a', hat: '#e5b52a', build: 'man', headgear: 'straw', rucksack: null },
+    // The two who talk: most of a metre apart, turned to each other and a little to the square.
     frame: lime,
-    at: [-1.2, 2.6],
-    face: 2.7,
+    at: [-0.5, 2.75],
+    face: 1.2,
     kind: 'talker',
     scale: 1,
     phase: 0,
@@ -304,8 +306,8 @@ const PEOPLE = ({ market, lime, maypole: pole }) => [
   {
     who: { jacket: '#3f8f5a', trousers: '#38465a', hat: '#c8452e', build: 'woman', hairstyle: 'long' },
     frame: lime,
-    at: [0.1, 2.9],
-    face: -2.7,
+    at: [0.42, 2.8],
+    face: -1.2,
     kind: 'talker',
     scale: 1,
     phase: 2,
@@ -474,12 +476,17 @@ export function* footSquareSlices(group, obstacles) {
         head: { ry: Math.sin(t * 0.5) * (talk ? 0.35 : 0.2), rx: talk ? Math.sin(t * 2.4) * 0.06 : 0 },
         legL: { rx: 0 },
         legR: { rx: 0 },
+        // The seller's hands are over the counter: one rests on its edge, the other sets the loaves straight.
         armL: {
           rx:
-            person.kind === 'seller' ? -0.5 + Math.sin(t * 1.1) * 0.3 : person.kind === 'child' ? -2.7 : -gesture * 0.7,
+            person.kind === 'seller'
+              ? -0.98 + Math.sin(t * 1.1) * 0.16
+              : person.kind === 'child'
+                ? -2.7
+                : -gesture * 0.7,
           rz: person.kind === 'child' ? -0.1 : 0,
         },
-        armR: { rx: person.kind === 'seller' ? -0.3 : Math.sin(t * 0.9) * 0.05 - (talk ? gesture * 0.2 : 0) },
+        armR: { rx: person.kind === 'seller' ? -0.8 : Math.sin(t * 0.9) * 0.05 - (talk ? gesture * 0.2 : 0) },
       };
       LIMBS.forEach((limb, k) => {
         const [jx, jy, jz] = (person.limbs.joints ?? JOINTS)[limb];

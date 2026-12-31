@@ -48,9 +48,12 @@ def person(source, build):
         'shin.l.bottom': (figure.shin(build), 'shin.l'),
         'foot.l.shoe': (figure.shoe(build), 'foot.l'),
     }
+    # A shoulder slopes away from the neck, so each side has its own; every other limb is the same
+    # on both sides of its own middle, and the right side draws the left one's shape.
+    shapes['arm.r.top'] = (figure.upper_arm(build, RIGHT), 'arm.r')
     copies = {}
     for one, (shape, joint) in list(shapes.items()):
-        if '.l.' in one:
+        if '.l.' in one and one.replace('.l.', '.r.') not in shapes:
             copies[one.replace('.l.', '.r.')] = (one, joint[:-1] + 'r')
     wrist, palm = build['hand'][0], build['hand'][1]
     points = {'crown': ((0, ny, build['crown']), 'head')}

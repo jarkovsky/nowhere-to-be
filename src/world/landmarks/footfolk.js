@@ -77,7 +77,9 @@ export function boxPerson({ jacket, trousers = '#38465a', hat = '#6b4f35', arms 
 export function arm(given) {
   const look = typeof given === 'string' ? { jacket: given } : given;
   const made =
-    look.build && limb(lookFrom(look), 'arm.l', { 'forearm.l': { rx: -0.22 } }, new PartsBuilder({ bevel: 0.05 }));
+    look.build &&
+    // The forearm is turned part of the way about its own length: raised to wave, the arm shows its palm.
+    limb(lookFrom(look), 'arm.l', { 'forearm.l': { rx: -0.22, twist: 0.9 } }, new PartsBuilder({ bevel: 0.05 }));
   if (made) return made;
   return new PartsBuilder({ bevel: 0.05 })
     .box(0.16, 0.66, 0.16, look.jacket, { y: -0.3 })

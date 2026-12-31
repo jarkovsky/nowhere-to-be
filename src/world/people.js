@@ -13,8 +13,11 @@ import * as THREE from 'three';
 import { PartsBuilder } from './build.js';
 import { model } from './models.js';
 
-/** The skin tones and hair colours people are given where the call does not say. */
-export const SKINS = ['#f0c8a2', '#e0ad84', '#c48d62', '#9b6b46', '#6f4a33'];
+/**
+ * The skin tones and hair colours people are given where the call does not say. The darkest skin is
+ * no darker than keeps its eyes under a roof, where the light is a fifth of the sun's.
+ */
+export const SKINS = ['#f0c8a2', '#e0ad84', '#cc976c', '#b57f58', '#9f6b47'];
 export const HAIRS = ['#2c2521', '#4c3627', '#7b5634', '#b58b52', '#a4542e', '#9c9993'];
 
 /** The bodies there are. */
@@ -212,17 +215,21 @@ function worn(kit, look, seated = false) {
 
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const quaternion = new THREE.Quaternion();
+const twisted = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0);
 const spot = new THREE.Vector3();
 const ONE = new THREE.Vector3(1, 1, 1);
 const local = new THREE.Matrix4();
 const corner = new THREE.Vector3();
 
-/** Where each joint of `kit` is when turned as `pose` says ({ joint: { rx, ry, rz, x, y, z } }), from `root` on, which then stays at the origin. */
+/** Where each joint of `kit` is when turned as `pose` says ({ joint: { rx, ry, rz, twist, x, y, z } }), from `root` on, which then stays at the origin. */
 function jointMatrices(kit, pose, root = null) {
   const placed = new Map();
   for (const [name, joint] of kit.joints) {
     const turn = pose[name] ?? {};
     quaternion.setFromEuler(euler.set(turn.rx ?? 0, turn.ry ?? 0, turn.rz ?? 0));
+    // A twist is about the limb's own length, whichever way the other turns have left it pointing.
+    if (turn.twist) quaternion.multiply(twisted.setFromAxisAngle(UP, turn.twist));
     if (name === root) {
       placed.set(name, new THREE.Matrix4().makeRotationFromQuaternion(quaternion));
       continue;
@@ -264,7 +271,7 @@ const poseFor = (kit, pose) => (typeof pose === 'function' ? pose(kit.measures) 
 
 /**
  * A person as one builder (see build.js), standing on y = 0 and facing +Z: what `look` wears
- * (see lookOf), turned as `pose` says, a pose being { joint: { rx, ry, rz } } for the joints
+ * (see lookOf), turned as `pose` says, a pose being { joint: { rx, ry, rz, twist } } for the joints
  * `body`, `head`, `arm.l`, `forearm.l`, `leg.l`, `shin.l`, `foot.l` and the same on the right, or one
  * of POSES; with `seated: true` in it, a skirt lies over the lap. `without` names joints left out with all that hangs from them, for a limb drawn
  * apart. The lower shoe stands on the ground unless `grounded` is false, when the hips are where
@@ -400,7 +407,8 @@ export const POSES = {
     'shin.l': { rx: 0.24 },
     'foot.l': { rx: -0.12, rz: -0.07 },
     'arm.l': { rz: 1.85, rx: -0.15 },
-    'forearm.l': { rz: 0.95, rx: -0.1 },
+    // Turned about its own length, so that the palm is shown and not the edge of the hand.
+    'forearm.l': { rz: 0.95, rx: -0.1, twist: 1.2 },
   },
   /** Holding something in both hands before the waist: a rope, a tray, a handle. */
   hold: {

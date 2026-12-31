@@ -30,9 +30,11 @@ BUILD = dict(
     forearm=[(1.085, 0.06, 0.062, 0.062), (0.856, 0.052, 0.054, 0.054)],
     # The hand: its wrist, where it is widest and its tip, half its thickness and half its width.
     hand=(0.856, 0.785, 0.722, 0.025, 0.053),
-    thigh=[(0.925, 0.095, 0.108, 0.112), (0.5, 0.078, 0.082, 0.08)],
+    # The thigh at the hip and at the knee, which lies on the straight line from the hip to the cuff, so
+    # that a straight leg is one straight trouser leg.
+    thigh=[(0.925, 0.095, 0.108, 0.112), (0.5, 0.0817, 0.09, 0.0908)],
     # The shin at the knee, at the top of the cuff and at the hem.
-    shin=[(0.5, 0.078, 0.082, 0.08), (0.125, 0.07, 0.074, 0.072), (0.07, 0.076, 0.084, 0.076)],
+    shin=[(0.5, 0.0817, 0.09, 0.0908), (0.125, 0.07, 0.074, 0.072), (0.07, 0.076, 0.084, 0.076)],
     # The shoe: behind the ankle and ahead of it, half its width, its height and its sole's, and the ankle's height.
     foot=(0.09, 0.21, 0.063, 0.096, 0.028, 0.09),
     # The hem of a jacket and of a skirt.

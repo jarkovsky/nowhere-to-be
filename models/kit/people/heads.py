@@ -14,7 +14,7 @@ a little too large and too round for the body reads from far off, and looks kind
 """
 from mathutils import Vector
 
-from .figure import BLACK, DARK, GREY, LEATHER, LENS, PALE, WHITE
+from .figure import BLACK, DARK, DIM, GREY, LEATHER, LENS, PALE, WHITE
 from .forms import Shape, box, ring, skin
 
 #: From the joint up to the top of the skull, and down to the chin.
@@ -56,9 +56,10 @@ def head():
     """The head, and its eyes apart: they keep their colour."""
     shape = Shape()
     skin(shape, [_ring(row) for row in SKULL], start=(0, 0.0, -0.04), end=(0, -0.008, CROWN))
-    # The nose: one small plane down from between the eyes, and the two under it.
+    # The nose: a plane to each side of its ridge, down from between the eyes, and one under it.
+    # They are a shade darker than the face, so that it has a nose where no light falls to show one.
     skin(shape, [[Vector((-0.015, 0.093, 0.09)), Vector((0.015, 0.093, 0.09)), Vector((0, 0.096, 0.14))]],
-         start=(0, 0.07, 0.11), end=(0, 0.119, 0.097))
+         DIM, start=(0, 0.07, 0.11), end=(0, 0.119, 0.097))
     # The ears: a flat stone at each side, tipped back.
     for side in (-1, 1):
         points = [Vector((side * 0.083, 0.012, 0.112)), Vector((side * 0.088, -0.012, 0.142)),
