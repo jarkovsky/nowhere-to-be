@@ -10,6 +10,8 @@ import { broadleafGeometry, bushGeometry } from '../trees.js';
 import { overlandCamp } from './overland.js';
 import { gatherBeasts } from './savanna-beasts.js';
 import { buildElephants } from './savanna-elephants.js';
+import { buildHerd } from './savanna-herd.js';
+import { buildGranite, buildRingingRock, buildScarp } from './savanna-kopje.js';
 
 /** What `build` puts together, moved to where it begins, so that how far it reaches is measured from there. */
 const begun = build => (group, obstacles) => {
@@ -22,6 +24,9 @@ const begun = build => (group, obstacles) => {
 export function* savannaSlices(kit) {
   const { panOut } = SAVANNA_LIE;
   gatherBeasts();
+  yield* kit.stand('scarp', buildScarp);
+  yield* kit.stand('granite', buildGranite);
+  yield* kit.stand('ringing rock', buildRingingRock, { sight: 420 });
   // Trees far apart, low and broad.
   kit.strew({
     every: 5200,
@@ -51,6 +56,7 @@ export function* savannaSlices(kit) {
   });
   yield 'thorn';
   yield* kit.stand('elephants', begun(buildElephants), { sight: 330, roams: 60 });
+  yield* kit.stand('herd', begun(buildHerd), { sight: 420, roams: 190 });
   // The camp: what it is made of is asked for here, so that it comes with the land.
   const gear = {
     awning: model('campawning'),

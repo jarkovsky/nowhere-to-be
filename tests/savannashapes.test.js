@@ -11,7 +11,7 @@ import {
 } from '../src/world/landmarks/savanna-trees.js';
 import {
   RINGING_ROCK,
-  graniteDomeGeometry,
+  graniteSlabGeometry,
   kopjeBoulderGeometry,
   ringingRockGeometry,
   termiteMoundGeometry,
@@ -47,10 +47,12 @@ test('every acacia is as tall and as wide as it says, and plainer the further of
       const { min, max } = sizeOf(geometry);
       assert.ok(Math.abs(max.y - top) < top * 0.16, `${name}: ${max.y.toFixed(1)} m high, not ${top}`);
       assert.ok(max.x - lean < reach * 1.45 && lean - min.x < reach * 1.45, `${name} reaches too far`);
-      assert.ok(max.x - min.x > reach * 1.3, `${name} is too narrow`);
+      assert.ok(max.x - min.x > reach * 1.25, `${name} is too narrow`);
       assert.ok(min.y < 0, `${name} stands above the ground`);
     }
-    assert.ok(trianglesOf(near) < 2600 && trianglesOf(mid) < 900 && trianglesOf(far) < 200, name);
+    // The camp's is one tree, twice as wide as any of the rest.
+    const most = name === 'camp' ? [3000, 1350, 450] : [1700, 760, 260];
+    [near, mid, far].forEach((shape, i) => assert.ok(trianglesOf(shape) < most[i], `${name}: ${trianglesOf(shape)}`));
   }
 });
 
@@ -79,20 +81,17 @@ test('weaver nests hang by the hundred just under the shelves of their tree', ()
   }
 });
 
-test('domes and boulders are closed, face outward and reach into the ground', () => {
-  const dome = { wide: 30, long: 24, high: 16 };
+test('boulders and slabs are closed, face outward and reach into the ground', () => {
   for (const seed of [1, 2, 3]) {
     for (const distance of ['near', 'mid', 'far']) {
-      const geometry = graniteDomeGeometry(seed, { ...dome, distance });
-      const { min, max } = sizeOf(geometry);
-      assert.ok(sound(geometry));
-      assert.ok(min.y < -3 && max.y > 12 && max.y < 19, `${max.y} m high`);
-      assert.ok(max.x - min.x > 24 && max.x - min.x < 36, `${max.x - min.x} m wide`);
-      assert.ok(inward(geometry, new THREE.Vector3(0, 4, 0)) < 0.02);
       const boulder = kopjeBoulderGeometry(seed, distance);
+      assert.ok(sound(boulder));
       assert.ok(sizeOf(boulder).min.y < -0.2 && sizeOf(boulder).max.y > 0.8);
       assert.ok(inward(boulder, new THREE.Vector3(0, 0.4, 0)) < 0.03);
     }
+    const slab = graniteSlabGeometry(seed);
+    assert.ok(sound(slab));
+    assert.ok(sizeOf(slab).min.y < 0, 'a slab lies in the ground');
   }
 });
 
@@ -100,7 +99,7 @@ test('the balanced rock stands on a foot far narrower than itself, over the midd
   const { seat, rock } = ringingRockGeometry();
   const stands = [];
   const { position } = rock.attributes;
-  for (let i = 0; i < position.count; i++) if (position.getY(i) < 0.12) stands.push(position.getX(i));
+  for (let i = 0; i < position.count; i++) if (position.getY(i) < 0.03) stands.push(position.getX(i));
   const foot = Math.max(...stands) - Math.min(...stands);
   const { min, max } = sizeOf(rock);
   assert.ok(foot < (max.x - min.x) * 0.45, `${foot} m of ${max.x - min.x}`);

@@ -421,11 +421,7 @@ const ROAD = { strip: '#b9795a', worn: '#a8654a' };
 const ford = (x, z) => 1 - smoothstep(beside(x, z, 60)?.distance ?? 60, BED + 8, BED + 40);
 
 /** How far onto bare granite a point is, from 0 to 1. */
-function graniteCover(x, z, h) {
-  const high = graniteAt(x, z);
-  if (high <= 0) return 0;
-  return smoothstep(PLAIN - 2 + high - h, -3.5, -0.2) * smoothstep(high, 1.5, 5) || smoothstep(high, 4, 8);
-}
+const graniteCover = (x, z) => smoothstep(graniteAt(x, z), 0.9, 3.2);
 
 const tone = new THREE.Color();
 
@@ -647,7 +643,7 @@ export const SAVANNA = layLand({
     }
     const past = pastScarp(x, z);
     if (past < 70 && past > -14) lay(TONES.earth, (1 - smoothstep(past, 26, 66)) * smoothstep(small, 0.4, 0.62) * 0.6);
-    const rock = graniteCover(x, z, h);
+    const rock = graniteCover(x, z);
     out.multiplyScalar(0.93 + 0.14 * valueNoise(x / 12, z / 12, 7739));
     if (rock > 0) {
       lay(graniteTone(x, z, h, tone), rock);

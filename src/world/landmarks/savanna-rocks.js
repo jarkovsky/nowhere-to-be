@@ -1,5 +1,5 @@
-// The stone and the earth that stand up out of the savanna: the bald granite domes of a kopje, the round boulders that
-// lie on and between them, the one that is balanced and rings when it is struck, and the towers termites build.
+// The stone and the earth that stand up out of the savanna: the round boulders of a kopje and the slabs
+// that have come off its domes, the one that is balanced and rings when it is struck, and the towers termites build.
 //
 // Granite like this comes off in skins, as an onion does: a dome is smooth and steep-sided, with a step here and there
 // where a skin has broken away, and dark streaks down it where the rain runs. Every shape stands with its foot well under
@@ -8,13 +8,15 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, createRandom, smoothstep, valueNoise } from '../../core/math.js';
 
-const GRANITE = new THREE.Color('#a8968a');
-const PINK = new THREE.Color('#b99a86');
-const LICHEN = new THREE.Color('#a9a578');
-const STREAK = new THREE.Color('#6d625a');
-const SHADED = new THREE.Color('#7f6d60');
-const EARTH = ['#a8623c', '#b27046', '#9c5a38'].map(hex => new THREE.Color(hex));
-const EARTH_FOOT = new THREE.Color('#8a5a3c');
+const GRANITE = new THREE.Color('#a99c8a');
+const PALE = new THREE.Color('#beb19d');
+const LICHEN = new THREE.Color('#8f957c');
+const RUST = new THREE.Color('#a5744a');
+const STREAK = new THREE.Color('#5d564f');
+const SHADED = new THREE.Color('#7c7064');
+const EARTH = ['#80503a', '#8a5a41', '#764633'].map(hex => new THREE.Color(hex));
+const EARTH_FOOT = new THREE.Color('#7a5540');
+const EARTH_FRESH = new THREE.Color('#5c3a2b');
 
 /** Noise that is even in all three directions, about -0.5 to 0.5. */
 const noise3 = (x, y, z, seed) =>
@@ -45,58 +47,59 @@ function painted(geometry, tone) {
   return geometry;
 }
 
-const DETAIL = { near: 15, mid: 7, far: 3 };
+/** Granite's colour on a loose stone about `size` metres across, at `at` on it where it faces `normal`: weathered, streaked and grown over. */
+function weather(color, at, normal, offset, size) {
+  const patch = valueNoise((at.x * 2.4) / size + offset, (at.z * 2.4) / size - at.y / size, 31);
+  color.copy(GRANITE).lerp(PALE, patch * smoothstep(normal.y, -0.2, 0.7));
+  // Dark where the rain has run down its sides, in stripes that hardly change on the way down.
+  const turn = Math.atan2(at.z, at.x);
+  const run = valueNoise(Math.cos(turn) * 3.4 + offset, Math.sin(turn) * 3.4 + (at.y * 0.12) / size, 41);
+  color.lerp(STREAK, 0.6 * smoothstep(run, 0.56, 0.74) * smoothstep(0.75 - normal.y, 0, 0.5));
+  const grown = valueNoise((at.x * 6) / size - offset, (at.z * 6 + at.y * 4) / size, 53);
+  color.lerp(LICHEN, 0.6 * smoothstep(normal.y, 0.05, 0.7) * smoothstep(grown, 0.56, 0.72));
+  color.lerp(
+    RUST,
+    0.38 * smoothstep(valueNoise((at.x * 11) / size + 9, (at.z * 9 - at.y * 11) / size + offset, 57), 0.7, 0.84),
+  );
+}
 
 /**
- * A bald dome of granite `wide` by `long` metres across and `high` metres over the ground, its foot `deep` under it.
- * `steps` skins have broken off it, each leaving a ledge a hand to a man high.
+ * A slab that has come off a dome: a curved plate about 2.6 m long and a hand to a knee thick, broken off straight on
+ * some sides, its middle at the origin. For laying on a slope or leaning at its foot.
  */
-export function graniteDomeGeometry(
-  seed,
-  { wide = 30, long = 24, high = 16, deep = 4, steps = 3, distance = 'near' } = {},
-) {
-  const random = createRandom(seed * 131 + 7);
-  const geometry = ball(DETAIL[distance]);
-  const { position } = geometry.attributes;
-  const offset = random() * 60;
-  // A skin's edge: a plane that cuts the dome, beyond which the stone stands lower.
-  const skins = Array.from({ length: steps }, (_, i) => {
-    const a = random() * Math.PI * 2;
-    const up = 0.25 + random() * 0.7;
-    return {
-      way: new THREE.Vector3(Math.cos(a), up, Math.sin(a)).normalize(),
-      from: 0.42 + 0.14 * i + random() * 0.1,
-      off: 0.03 + random() * 0.025,
-    };
+export function graniteSlabGeometry(seed) {
+  const random = createRandom(seed * 431 + 9);
+  const rim = 9;
+  const [long, wide, thick] = [1.1 + random() * 0.5, 0.75 + random() * 0.35, 0.13 + random() * 0.1];
+  const offset = random() * 30;
+  const positions = [];
+  const index = [];
+  // Its rim at the top and the bottom, and a ring within it, and its two middles.
+  const outline = Array.from({ length: rim }, (_, i) => {
+    const a = ((i + (random() - 0.5) * 0.5) / rim) * Math.PI * 2;
+    const r = 0.86 + random() * 0.26;
+    return [Math.cos(a) * r * long, Math.sin(a) * r * wide];
   });
-  const p = new THREE.Vector3();
-  for (let i = 0; i < position.count; i++) {
-    p.fromBufferAttribute(position, i);
-    const wave = noise3(p.x * 1.7 + offset, p.y * 1.7, p.z * 1.7, 5);
-    let r = 1 + wave * 0.22 + noise3(p.x * 4 + offset, p.y * 4, p.z * 4, 9) * 0.05;
-    for (const { way, from, off } of skins) {
-      const over = p.dot(way) - from + noise3(p.x * 3, p.y * 3 + offset, p.z * 3, 21) * 0.16;
-      r -= off * (1 - smoothstep(over, -0.07, 0.07));
-    }
-    // Steep sides under a broad crown.
-    const flat = Math.hypot(p.x, p.z);
-    const swell = flat > 1e-6 ? Math.min(flat ** 0.72, 1) / flat : 1;
-    const y = p.y >= 0 ? p.y ** 1.12 * high * r : p.y * deep;
-    position.setXYZ(i, p.x * swell * r * (wide / 2), y, p.z * swell * r * (long / 2));
+  const bow = (x, z) => 0.16 - (x * x * 0.11 + z * z * 0.1);
+  for (const [share, up] of [
+    [0.55, 1],
+    [1, 0.72],
+    [0.97, -1],
+  ])
+    for (const [x, z] of outline)
+      positions.push(x * share, bow(x * share, z * share) + thick * up * (0.9 + random() * 0.2), z * share);
+  positions.push(0, bow(0, 0) + thick * 1.05, 0, 0, bow(0, 0) - thick, 0);
+  for (let i = 0; i < rim; i++) {
+    const j = (i + 1) % rim;
+    index.push(rim * 3, j, i, i, j, rim + i, j, rim + j, rim + i);
+    index.push(rim + i, rim + j, rim * 2 + i, rim + j, rim * 2 + j, rim * 2 + i, rim * 3 + 1, rim * 2 + i, rim * 2 + j);
   }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
   return painted(geometry, (color, at, normal) => {
-    const patch = valueNoise(at.x * 0.18 + offset, at.z * 0.18 + at.y * 0.12, 33);
-    color.copy(GRANITE).lerp(PINK, patch);
-    // Rain runs down the steep of it: streaks that change fast round the dome and slowly down it.
-    const turn = Math.atan2(at.z / long, at.x / wide);
-    const run = smoothstep(
-      valueNoise(Math.cos(turn) * 3.2 + offset, Math.sin(turn) * 3.2 + at.y * 0.02, 41),
-      0.5,
-      0.78,
-    );
-    color.lerp(STREAK, run * smoothstep(1 - normal.y, 0.12, 0.45) * 0.62);
-    color.lerp(LICHEN, 0.3 * smoothstep(normal.y, 0.72, 0.95) * smoothstep(patch, 0.45, 0.75));
-    color.lerp(SHADED, 0.6 * (1 - smoothstep(at.y / high, 0, 0.22)) + 0.4 * clamp(-normal.y, 0, 1));
+    weather(color, at, normal, offset, 2.4);
+    color.lerp(SHADED, 0.5 * clamp(-normal.y, 0, 1));
   });
 }
 
@@ -131,59 +134,72 @@ export function kopjeBoulderGeometry(seed, distance = 'near') {
     position.setXYZ(i, p.x * stretch[0], Math.max(p.y * stretch[1] + 0.42, -0.35), p.z * stretch[2]);
   }
   return painted(geometry, (color, at, normal) => {
-    const patch = valueNoise(at.x * 1.3 + offset, at.z * 1.3 - at.y, 31);
-    color.copy(GRANITE).lerp(PINK, patch);
-    color.lerp(LICHEN, 0.45 * smoothstep(normal.y, 0.5, 0.9) * smoothstep(patch, 0.5, 0.7));
+    weather(color, at, normal, offset, 1.8);
     color.lerp(SHADED, 0.65 * (1 - smoothstep(at.y, -0.1, 0.45)) + 0.35 * clamp(-normal.y, 0, 1));
   });
 }
 
 /** How high the ringing rock's seat is, and the rock that sits on it: { seat, rock }, the rock about the place it touches. */
-export const RINGING_ROCK = { seat: 1.5, high: 4, wide: 4.3 };
+export const RINGING_ROCK = { seat: 1.7, high: 3.5, wide: 5 };
 
 /**
- * The balanced rock, in two pieces so that the upper can tremble when it rings: `seat`, a worn stump on the dome, and
- * `rock`, an egg of granite taller than two men, whose origin is the hand's breadth it stands on.
+ * The balanced rock, in two pieces so that the upper can tremble when it rings: `seat`, a stump on the dome worn thin
+ * under its top, and `rock`, a long block of granite taller than two men, rounded by the weather and split along its
+ * middle, whose origin is the hand's breadth it stands on.
  */
 export function ringingRockGeometry(distance = 'near') {
   const { seat, high, wide } = RINGING_ROCK;
-  const stump = ball({ near: 6, mid: 3, far: 1 }[distance]);
-  const egg = ball({ near: 9, mid: 5, far: 2 }[distance]);
+  const stump = ball({ near: 8, mid: 4, far: 2 }[distance]);
+  const block = ball({ near: 13, mid: 6, far: 2 }[distance]);
   const p = new THREE.Vector3();
   const tone = low => (color, at, normal) => {
-    const patch = valueNoise(at.x * 0.9 + 7, at.z * 0.9 - at.y * 0.8, 31);
-    color.copy(GRANITE).lerp(PINK, patch);
-    // Worn bright in a ring round its middle, where it is struck.
+    weather(color, at, normal, low ? 3 : 11, low ? 2.6 : 3.6);
+    // Worn pale in one place, where it has been struck for longer than anyone knows.
     if (!low)
       color.lerp(
-        new THREE.Color('#dcc5ae'),
-        0.4 * smoothstep(0.8 - Math.abs(at.y - 1.6), 0, 0.7) * smoothstep(at.x, 0.4, 1.6),
+        PALE,
+        0.7 * smoothstep(0.75 - Math.hypot(at.y - 1.5, at.z - 0.3), 0, 0.5) * smoothstep(at.x, 0.9, 1.8),
       );
-    color.lerp(LICHEN, 0.4 * smoothstep(normal.y, 0.55, 0.9) * smoothstep(patch, 0.45, 0.7));
     color.lerp(SHADED, 0.7 * clamp(-normal.y, 0, 1) + (low ? 0.4 * (1 - smoothstep(at.y, 0, 0.8)) : 0));
   };
   for (let i = 0; i < stump.attributes.position.count; i++) {
     p.fromBufferAttribute(stump.attributes.position, i);
-    const lump = 1 + noise3(p.x * 1.6, p.y * 1.6, p.z * 1.6 + 5, 3) * 0.3;
-    // Its top is nearly level, a little hollow round where the rock stands.
-    const y = p.y > 0 ? Math.min(p.y ** 0.6, 0.97) * seat : p.y * 1.2;
-    stump.attributes.position.setXYZ(i, p.x * lump * 1.75, y * (p.y > 0.6 ? 1 : lump), p.z * lump * 1.45);
-  }
-  for (let i = 0; i < egg.attributes.position.count; i++) {
-    p.fromBufferAttribute(egg.attributes.position, i);
-    const t = (p.y + 1) / 2;
-    // Round below, broadest above the middle and leaning a little, so that it looks as if it must roll away.
-    const girth =
-      (0.94 + 0.2 * smoothstep(t, 0.1, 0.65)) * (1 + noise3(p.x * 1.5 + 3, p.y * 1.5, p.z * 1.5, 13) * 0.22);
-    egg.attributes.position.setXYZ(
+    const lump = 1 + noise3(p.x * 1.6, p.y * 1.6, p.z * 1.6 + 5, 3) * 0.34;
+    const t = p.y > 0 ? Math.min(p.y ** 0.7, 0.98) : p.y;
+    // Eaten away under its top, where sand and rain get at it, and its top nearly level.
+    const waist = 1 - 0.3 * smoothstep(t, 0.25, 0.62) * (1 - 0.35 * smoothstep(t, 0.72, 0.9));
+    stump.attributes.position.setXYZ(
       i,
-      (p.x * girth * wide) / 2 + 0.42 * t * t,
-      // It stands on a worn flat no wider than a table.
-      Math.max(t * high - 0.12, 0),
-      (p.z * girth * wide * 0.82) / 2 - 0.14 * t,
+      p.x * lump * 1.95 * waist,
+      t > 0 ? t * seat * (p.y > 0.7 ? 1 : lump) : p.y * 1.3,
+      p.z * lump * 1.6 * waist,
     );
   }
-  return { seat: painted(stump, tone(true)), rock: painted(egg, tone(false)) };
+  for (let i = 0; i < block.attributes.position.count; i++) {
+    p.fromBufferAttribute(block.attributes.position, i);
+    const most = Math.max(Math.abs(p.x), Math.abs(p.y) * 0.96, Math.abs(p.z));
+    // Half way between a ball and a block, as its corners wear off before its faces do.
+    p.multiplyScalar(1 + (0.84 / most - 1) * 0.6);
+    p.multiplyScalar(
+      1 +
+        noise3(p.x * 1.3 + 3, p.y * 1.3, p.z * 1.3, 13) * 0.3 +
+        noise3(p.x * 3.4, p.y * 3.4 + 8, p.z * 3.4, 17) * 0.09,
+    );
+    // The split, that goes all round it a third of the way up, slanting.
+    const split = p.y + 0.24 - p.x * 0.16 + noise3(p.x * 2, 4, p.z * 2, 19) * 0.12;
+    p.x *= 1 - 0.1 * Math.exp(-((split / 0.06) ** 2));
+    p.z *= 1 - 0.12 * Math.exp(-((split / 0.06) ** 2));
+    const t = clamp((p.y + 0.9) / 1.8, 0, 1.06);
+    // Drawn in below to the little it stands on, and further out to one side than to the other.
+    const under = 0.3 + 0.7 * smoothstep(t, -0.12, 0.3);
+    block.attributes.position.setXYZ(
+      i,
+      p.x * under * wide * 0.56 + 0.34 * t,
+      Math.max(t * high - 0.05 - 0.22 * p.x * t, 0),
+      p.z * under * wide * 0.4 - 0.12 * t,
+    );
+  }
+  return { seat: painted(stump, tone(true)), rock: painted(block, tone(false)) };
 }
 
 /**
@@ -192,17 +208,18 @@ export function ringingRockGeometry(distance = 'near') {
  */
 export function termiteMoundGeometry(seed, { high = 3.4, distance = 'near' } = {}) {
   const random = createRandom(seed * 313 + 17);
-  const [sides, rows] = { near: [26, 18], mid: [12, 8], far: [6, 4] }[distance];
+  const [sides, rows] = { near: [30, 20], mid: [16, 9], far: [10, 5] }[distance];
   const lean = [(random() - 0.5) * 0.36, (random() - 0.5) * 0.36];
   const wide = high * (0.24 + random() * 0.07);
   const offset = random() * 50;
-  // The lesser spires: which way, how high for the whole, how far out.
-  const spires = Array.from({ length: 3 + Math.floor(random() * 3) }, () => ({
-    turn: random() * Math.PI * 2,
-    tall: 0.34 + random() * 0.42,
-    broad: 0.34 + random() * 0.2,
-    out: 0.5 + random() * 0.4,
+  // The lesser spires and chimneys: which way, how high for the whole, how far out, and how narrow.
+  const spires = Array.from({ length: 5 + Math.floor(random() * 3) }, (_, i) => ({
+    turn: (i + random() * 0.8) * 1.05,
+    tall: 0.26 + random() * 0.56,
+    broad: 0.2 + random() * 0.16,
+    out: 0.6 + random() * 0.55,
   }));
+  const ribs = 8 + Math.floor(random() * 3);
   const positions = [];
   const index = [];
   for (let n = 0; n <= rows; n++) {
@@ -218,8 +235,10 @@ export function termiteMoundGeometry(seed, { high = 3.4, distance = 'near' } = {
       }
       const [c, s] = [Math.cos(a), Math.sin(a)];
       r *= 1 + noise3((c * 2.2 + offset) / 1.2, y * 1.5, s * 2.2, 7) * 0.5;
-      // Runnels the rain has cut between the ribs.
-      r *= 1 + 0.09 * Math.sin(a * 7 + offset + y * 0.7) * (1 - t);
+      // Sharp ridges with runnels the rain has cut between them. Far off every other corner stands out for one.
+      const ridge =
+        distance === 'far' ? (i % 2) * 2 - 1 : 1 - 2 * Math.abs(Math.sin((a * ribs) / 2 + offset + y * 0.5));
+      r *= 1 + 0.12 * ridge * (1 - 0.5 * t);
       const sway = high * t * t;
       positions.push(c * r + lean[0] * sway, n === 0 ? -0.4 : y, s * r + lean[1] * sway);
     }
@@ -238,9 +257,15 @@ export function termiteMoundGeometry(seed, { high = 3.4, distance = 'near' } = {
   geometry.setIndex(index);
   return painted(geometry, (color, at, normal) => {
     const patch = valueNoise(at.x * 2 + offset, at.y * 1.4 + at.z * 2, 19);
-    color.copy(EARTH[seed % EARTH.length]).multiplyScalar(0.86 + patch * 0.3);
+    color.copy(EARTH[seed % EARTH.length]).multiplyScalar(0.84 + patch * 0.36);
+    // Darker down in the runnels.
+    const turn = Math.atan2(at.z - (lean[1] * at.y * at.y) / high, at.x - (lean[0] * at.y * at.y) / high);
+    if (distance === 'far') color.multiplyScalar(Math.round((turn / Math.PI) * 5) % 2 ? 1.12 : 0.74);
+    else
+      color.multiplyScalar(1 - 0.3 * smoothstep(Math.abs(Math.sin((turn * ribs) / 2 + offset + at.y * 0.5)), 0.55, 1));
     color.lerp(EARTH_FOOT, 0.7 * (1 - smoothstep(at.y / high, 0, 0.25)));
     // Fresh earth, darker, at the tops where they build.
-    color.multiplyScalar(1 - 0.18 * smoothstep(at.y / high, 0.78, 1) - 0.25 * clamp(-normal.y, 0, 1));
+    color.lerp(EARTH_FRESH, 0.5 * smoothstep(at.y / high, 0.72, 0.95));
+    color.multiplyScalar(1 - 0.25 * clamp(-normal.y, 0, 1));
   });
 }

@@ -18,7 +18,7 @@ const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
 /** The bark of each kind, at the foot and out on the limbs. */
 const BARK = {
   acacia: [paint('#57493c'), paint('#8b7a66')],
-  fever: [paint('#8d8e58'), paint('#b0ae80')],
+  fever: [paint('#96914f'), paint('#b9b184')],
 };
 
 /**
@@ -259,6 +259,34 @@ function addFrame(shape, random, kind, lobes, distance) {
   }
 }
 
+/**
+ * The leaves on `shelves`: each is made up of small flat clumps that lie apart, so that the sky and the limbs show
+ * between them. `each` of them to a shelf, `wide` as a share of its reach.
+ */
+function clumpsOf(random, shelves, each, wide) {
+  return shelves.flatMap(({ x, y, z, r, tall }) => {
+    const clumps = [];
+    for (let tries = 0; clumps.length < each && tries < each * 12; tries++) {
+      const [a, out] = [random() * Math.PI * 2, Math.sqrt(random()) * 0.86];
+      const [cx, cz] = [Math.cos(a) * out, Math.sin(a) * out];
+      if (clumps.some(one => Math.hypot(one.u - cx, one.v - cz) < wide * 1.32)) continue;
+      const own = r * wide * (0.8 + random() * 0.4);
+      clumps.push({
+        u: cx,
+        v: cz,
+        x: x + cx * r,
+        // The shelf bows down a little towards its rim.
+        y: y + r * tall * (0.45 - 0.75 * out * out) + (random() - 0.5) * 0.18,
+        z: z + cz * r,
+        r: own,
+        tall: Math.min(0.5, (0.2 + 0.055 * r) / own),
+        plain: true,
+      });
+    }
+    return clumps;
+  });
+}
+
 function buildAcacia(name, distance) {
   const kind = ACACIAS[name];
   const random = createRandom(kind.seed);
@@ -267,16 +295,15 @@ function buildAcacia(name, distance) {
   addFrame(shape, random, kind, lobes, distance);
   const middle = [kind.lean, kind.top - kind.reach * 0.75, 0];
   if (distance === 'far') {
-    // A few broad shelves of eight faces for all of them.
-    const step = Math.max(1, Math.round(lobes.length / 5));
-    const few = lobes.filter((_, i) => i % step === 0).map(lobe => ({ ...lobe, r: lobe.r * 1.45, plain: true }));
+    // A few broad clumps of eight faces, with room between them too.
+    const few = clumpsOf(random, lobes, 2, 0.62);
     addCrown(shape, random, few, middle, { far: true, lumpy: 0.12 });
     return shape.geometry();
   }
   const mid = distance === 'mid';
-  addLeafyCrown(shape, random, mid ? lobes.map(lobe => ({ ...lobe, plain: true })) : lobes, middle, {
+  addLeafyCrown(shape, random, clumpsOf(random, lobes, mid ? 4 : 6, mid ? 0.42 : 0.33), middle, {
     count: Math.round(kind.tufts * (mid ? 0.3 : 1)),
-    size: (0.34 + kind.reach * 0.035) * (mid ? 1.7 : 1),
+    size: (0.3 + kind.reach * 0.026) * (mid ? 1.7 : 1),
     skirt: -0.35,
     // They lie nearly flat, as the sprays of an acacia do.
     loose: 0.55,

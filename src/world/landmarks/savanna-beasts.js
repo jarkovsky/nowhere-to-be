@@ -8,7 +8,7 @@
 // all of them too, made once and used on every visit: the renderer holds on to a material with a shader of its
 // own until it is disposed of, and a land's materials never are (see onCard in farbuild.js).
 import * as THREE from 'three';
-import { clamp, createRandom, damp, lerp } from '../../core/math.js';
+import { clamp, createRandom, damp, lerp, smoothstep } from '../../core/math.js';
 import { model } from '../models.js';
 import { terrainHeight } from '../terrain.js';
 
@@ -21,8 +21,6 @@ const JOINTS = 32;
 const ACROSS = JOINTS * 3;
 const places = new Float32Array(ACROSS * ROWS * 4);
 const picture = new THREE.DataTexture(places, ACROSS, ROWS, THREE.RGBAFormat, THREE.FloatType);
-/** For looking at a beast without a graphics card: the numbers in the picture, and how many joints across it is. */
-export { places as debugPlaces, ACROSS as debugAcross };
 /** How many of its rows are given out. */
 let given = 0;
 
@@ -153,6 +151,36 @@ function kitOf(name) {
   return kit;
 }
 
+/**
+ * The simple shape of `kit` with its head down at the grass, `neck` and `head` as far as those joints are bent for it:
+ * so a herd that grazes does so from afar too. Made once for each kind.
+ */
+function lowered(kit, [neck, head]) {
+  if (kit.low) return kit.low;
+  const [n, h] = [kit.joints[kit.at.neck].rest, kit.joints[kit.at.head].rest];
+  const low = kit.far.clone();
+  const { position } = low.attributes;
+  const [up, ahead] = [h.y - n.y, h.z - n.z];
+  const about = (p, joint, angle) => {
+    const [y, z] = [p.y - joint.y, p.z - joint.z];
+    p.y = joint.y + y * Math.cos(angle) - z * Math.sin(angle);
+    p.z = joint.z + y * Math.sin(angle) + z * Math.cos(angle);
+  };
+  for (let i = 0; i < position.count; i++) {
+    spot.fromBufferAttribute(position, i);
+    // How far it is from the root of the neck to the head.
+    const t = ((spot.y - n.y) * up + (spot.z - n.z) * ahead) / (up * up + ahead * ahead);
+    about(spot, h, head * smoothstep(t, 0.75, 1.05));
+    about(spot, n, neck * smoothstep(t, -0.1, 0.3));
+    position.setXYZ(i, spot.x, spot.y, spot.z);
+  }
+  low.computeVertexNormals();
+  low.computeBoundingSphere();
+  low.computeBoundingBox();
+  kit.low = low;
+  return low;
+}
+
 const root = new THREE.Matrix4();
 const turn = new THREE.Quaternion();
 const angles = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -168,13 +196,14 @@ const WHITE = new THREE.Color(1, 1, 1);
  * near at once, the nearest ones. Gives back `{ beasts, joint, update(dt, eye) }`: each of `beasts` has
  *   x, z, y (set, or null for the ground's own height), heading (as a car's), size, coat (a grey its colours are
  *   multiplied by), and `bend`, three angles for each joint: up and down, to the left, and leaning. `joint` is
- * where in it each one's are, by name. `hidden` leaves one out. Null if the model can't be had.
+ * where in it each one's are, by name. `hidden` leaves one out. With `low`, how far its neck and head are bent to graze,
+ * one whose `grazes` is true is drawn so far off as well. Null if the model can't be had.
  */
 export function createBeasts(
   group,
   name,
   count,
-  { gait = 'grazer', most = count, near = null, seed = 1, shadows = true } = {},
+  { gait = 'grazer', most = count, near = null, seed = 1, shadows = true, low = null } = {},
 ) {
   const kit = kitOf(name);
   if (!kit) return null;
@@ -198,14 +227,21 @@ export function createBeasts(
     group.add(mesh);
     return mesh;
   };
-  const close = drawn(kit.near, skinMaterial, most);
+  // The skin is shared by all that are made of this model, and which rows of the picture are theirs is not.
+  const skin = new THREE.BufferGeometry();
+  for (const [id, attribute] of Object.entries(kit.near.attributes)) skin.setAttribute(id, attribute);
+  skin.setIndex(kit.near.index);
+  skin.boundingBox = kit.near.boundingBox;
+  skin.boundingSphere = kit.near.boundingSphere;
+  const close = drawn(skin, skinMaterial, most);
   close.customDepthMaterial = skinDepth;
   const rows = new THREE.InstancedBufferAttribute(
     Float32Array.from({ length: most }, (_, i) => first + i),
     1,
   );
-  kit.near.setAttribute('row', rows);
+  skin.setAttribute('row', rows);
   const away = kit.far ? drawn(kit.far, hideMaterial, count) : null;
+  const down = away && low ? drawn(lowered(kit, low), hideMaterial, count) : null;
   /** Where it is all looked at from: the camera that last drew any of it, or the car until then. */
   const eye = { x: Infinity, z: Infinity, seen: 0 };
   const look = (_renderer, _scene, camera) => {
@@ -215,6 +251,7 @@ export function createBeasts(
   };
   close.onBeforeRender = look;
   if (away) away.onBeforeRender = look;
+  if (down) down.onBeforeRender = look;
 
   const beasts = Array.from({ length: count }, () => ({
     x: 0,
@@ -224,6 +261,7 @@ export function createBeasts(
     size: 1,
     coat: 0.92 + random() * 0.14,
     hidden: false,
+    grazes: false,
     bend: new Float32Array(kit.joints.length * 3),
     /** How far into its stride it is, how fast it goes, and what is worked out of them. */
     stride: random(),
@@ -232,7 +270,10 @@ export function createBeasts(
     lastZ: NaN,
     near: false,
     distance: 0,
+    /** How high it stands and how it is tipped, kept while it stands still, and whether that was worked out near by. */
+    stood: NaN,
     pitch: 0,
+    level: false,
     flick: random() * 20,
   }));
   const sorted = new Float32Array(count);
@@ -294,7 +335,7 @@ export function createBeasts(
     beasts,
     joint: kit.at,
     kit,
-    meshes: away ? [close, away] : [close],
+    meshes: [close, away, down].filter(Boolean),
     /** Works out all of them and draws them: `dt` since the last time, and the car, which stands in for the camera at first. */
     update(dt, player) {
       time += dt;
@@ -313,7 +354,7 @@ export function createBeasts(
         sorted.sort();
         limit = Math.min(limit, sorted[most]);
       }
-      let [closer, further] = [0, 0];
+      let [closer, further, lower] = [0, 0, 0];
       for (let i = 0; i < count; i++) {
         const one = beasts[i];
         if (one.hidden) continue;
@@ -332,20 +373,26 @@ export function createBeasts(
         let y = one.y;
         let pitch = 0;
         if (y === null) {
-          if (one.near) {
-            const fore = terrainHeight(one.x + fx * kit.fore * one.size, one.z + fz * kit.fore * one.size);
-            const hind = terrainHeight(one.x - fx * kit.back * one.size, one.z - fz * kit.back * one.size);
-            y = lerp(fore, hind, kit.fore / (kit.fore + kit.back));
-            pitch = clamp(Math.atan2(fore - hind, (kit.fore + kit.back) * one.size), -0.4, 0.4);
-          } else y = terrainHeight(one.x, one.z);
+          if (covered > 1e-4 || one.near !== one.level || Number.isNaN(one.stood)) {
+            one.level = one.near;
+            if (one.near) {
+              const fore = terrainHeight(one.x + fx * kit.fore * one.size, one.z + fz * kit.fore * one.size);
+              const hind = terrainHeight(one.x - fx * kit.back * one.size, one.z - fz * kit.back * one.size);
+              one.stood = lerp(fore, hind, kit.fore / (kit.fore + kit.back));
+              one.pitch = clamp(Math.atan2(fore - hind, (kit.fore + kit.back) * one.size), -0.4, 0.4);
+            } else one.stood = terrainHeight(one.x, one.z);
+          }
+          y = one.stood;
+          pitch = one.near ? one.pitch : 0;
         }
         const roll = Math.sin(one.stride * TAU) * walk.bob * walking * 0.6;
-        const lower = one.near && kit.legs.length ? step(one, walking) : 0;
-        spot.set(one.x, y - lower * one.size, one.z);
+        const sinks = one.near && kit.legs.length ? step(one, walking) : 0;
+        spot.set(one.x, y - sinks * one.size, one.z);
         angles.set(pitch, one.heading, roll);
         root.compose(spot, turn.setFromEuler(angles), size.setScalar(one.size));
-        const mesh = one.near ? close : away;
-        const slot = one.near ? closer++ : further++;
+        const grazes = !one.near && down && one.grazes;
+        const mesh = one.near ? close : grazes ? down : away;
+        const slot = one.near ? closer++ : grazes ? lower++ : further++;
         root.toArray(mesh.instanceMatrix.array, slot * 16);
         const tints = mesh.instanceColor.array;
         tints[slot * 3] = tints[slot * 3 + 1] = tints[slot * 3 + 2] = one.coat;
@@ -382,6 +429,11 @@ export function createBeasts(
         away.visible = further > 0;
         if (further) away.instanceMatrix.needsUpdate = away.instanceColor.needsUpdate = true;
       }
+      if (down) {
+        down.count = lower;
+        down.visible = lower > 0;
+        if (lower) down.instanceMatrix.needsUpdate = down.instanceColor.needsUpdate = true;
+      }
     },
   };
 }
@@ -394,4 +446,24 @@ export function ease(one, joint, x, y, z, rate, dt) {
   bend[joint * 3] += (x - bend[joint * 3]) * k;
   bend[joint * 3 + 1] += (y - bend[joint * 3 + 1]) * k;
   bend[joint * 3 + 2] += (z - bend[joint * 3 + 2]) * k;
+}
+
+/** Where corner `i` of a skin made by createBeasts is as it is bent now, by the first of its rows, into `into`: what the picture card works out. */
+export function bentCorner({ attributes: { position, joint, row } }, i, into) {
+  const by = joint.getX(i) + 0.0005;
+  const [first, between] = [Math.floor(by), by % 1 < 0.002 ? 0 : by % 1];
+  const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+  into.set(0, 0, 0);
+  for (const [which, share] of [
+    [first, 1 - between],
+    [first + 1, between],
+  ]) {
+    if (!share) continue;
+    const at = (row.getX(0) * ACROSS + which * 3) * 4;
+    const along = r => places[at + r] * x + places[at + r + 1] * y + places[at + r + 2] * z + places[at + r + 3];
+    into.x += share * along(0);
+    into.y += share * along(4);
+    into.z += share * along(8);
+  }
+  return into;
 }

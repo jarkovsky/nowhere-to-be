@@ -1,0 +1,429 @@
+// The savanna's bare rock: the granite domes, drawn finer than the ground they are part of, with the skins that are coming off
+// them and the long cracks; the slabs and the boulders at their feet; the rock that is balanced beside the hard trail and
+// rings; and the red cliff along the top of the escarpment, with what has fallen from it.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { clamp, createRandom, fractalNoise, smoothstep, valueNoise } from '../../core/math.js';
+import { flatMaterial } from '../build.js';
+import { rockMaterial } from '../rocks.js';
+import { SAVANNA, SAVANNA_LIE } from '../savanna.js';
+import { terrainHeight } from '../terrain.js';
+import { RINGING_ROCK, graniteSlabGeometry, kopjeBoulderGeometry, ringingRockGeometry } from './savanna-rocks.js';
+
+const { graniteAt, graniteTone, kopje, lions, pastScarp, plain, redrock } = SAVANNA_LIE;
+const TRAIL = SAVANNA.ways.find(way => way.id === 'savanna-trail').path;
+
+/** How far apart the corners of the granite are, and how near the trail's middle it is left out. */
+const GRAIN = 1.45;
+const TRACK = 3.4;
+/** The skins on the domes, one over another: where each lies is a noise of its own over `over`, and how thick it is. */
+const SKINS = [
+  { seed: 7771, size: 31, over: 0.47, thick: 0.34 },
+  { seed: 7773, size: 23, over: 0.55, thick: 0.42 },
+  { seed: 7775, size: 17, over: 0.6, thick: 0.3 },
+];
+const skinAt = ({ seed, size }, x, z) => fractalNoise(x / size + seed / 90, z / size, 2, seed);
+const lie = { h: 0, edge: 0, granite: 0 };
+
+/** How high the granite's own surface lies at (x, z), into `lie`, and how near under the edge of a skin that is. */
+function skinned(x, z) {
+  const granite = graniteAt(x, z);
+  lie.granite = granite;
+  lie.edge = 0;
+  const base = Math.max(terrainHeight(x, z), SAVANNA.ground(x, z));
+  if (granite < 0.6) {
+    lie.h = base - 0.6;
+    return lie;
+  }
+  // None by the trail, where wheels go, nor low down, where the rock comes out of the ground.
+  const beside = TRAIL.isNear(x, z, 12) ? smoothstep(TRAIL.nearest(x, z).distance, 5, 11) : 1;
+  const amount = beside * smoothstep(granite, 2.2, 5);
+  let lift = 0.05;
+  for (const skin of SKINS) {
+    const n = skinAt(skin, x, z);
+    lift += skin.thick * smoothstep(n, skin.over, skin.over + 0.025) * amount;
+    lie.edge = Math.max(lie.edge, (1 - Math.min(1, Math.abs(n - skin.over + 0.018) / 0.026)) * amount);
+  }
+  lie.h = base + lift - 0.9 * (1 - smoothstep(granite, 0.7, 1.9));
+  return lie;
+}
+
+/** The skin of rock over the domes round `place`, `reach` metres about it. */
+function* graniteSlices(group, { x: cx, z: cz }, reachX, reachZ) {
+  const [columns, rows] = [Math.ceil((2 * reachX) / GRAIN), Math.ceil((2 * reachZ) / GRAIN)];
+  const [x0, z0] = [cx - (columns * GRAIN) / 2, cz - (rows * GRAIN) / 2];
+  const at = new Int32Array((columns + 1) * (rows + 1)).fill(-1);
+  const positions = [];
+  const colors = [];
+  const open = [];
+  const color = new THREE.Color();
+  const dark = new THREE.Color('#4d463f');
+  for (let j = 0; j <= rows; j++) {
+    if (j % 4 === 3) yield 'granite';
+    for (let i = 0; i <= columns; i++) {
+      // The rows are shifted by half, and every corner by a little, so that no edge of it runs straight.
+      const [wx, wz] = [valueNoise(i * 0.9, j * 0.9, 7781) - 0.5, valueNoise(i * 0.9, j * 0.9, 7783) - 0.5];
+      const x = x0 + (i + (j % 2) * 0.5 + wx * 0.6) * GRAIN;
+      const z = z0 + (j + wz * 0.6) * GRAIN;
+      if (graniteAt(x, z) <= 0) continue;
+      const { h, edge, granite } = skinned(x, z);
+      at[j * (columns + 1) + i] = positions.length / 3;
+      positions.push(x, h, z);
+      open.push(TRAIL.isNear(x, z, TRACK) ? 0 : 1);
+      graniteTone(x, z, h, color);
+      color.lerp(dark, 0.62 * edge);
+      // Dust and roots where it comes out of the ground.
+      color.lerp(redrock.pale, 0.3 * (1 - smoothstep(granite, 0.8, 4)));
+      colors.push(color.r, color.g, color.b);
+    }
+  }
+  const index = [];
+  const face = (a, b, c) => {
+    if (a < 0 || b < 0 || c < 0 || open[a] + open[b] + open[c] < 3) return;
+    index.push(a, b, c);
+  };
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < columns; i++) {
+      const [a, b] = [at[j * (columns + 1) + i], at[j * (columns + 1) + i + 1]];
+      const [c, d] = [at[(j + 1) * (columns + 1) + i], at[(j + 1) * (columns + 1) + i + 1]];
+      if (j % 2) {
+        face(a, d, b);
+        face(a, c, d);
+      } else {
+        face(a, c, b);
+        face(b, c, d);
+      }
+    }
+  }
+  yield 'granite';
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, rockMaterial);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.name = 'granite';
+  group.add(mesh);
+  yield 'granite';
+}
+
+/** Long thin cracks over the domes, each a dark line that lies on the rock: from (x, z), the way `turn`, `long` metres. */
+const CRACKS = [
+  [-2684, -462, 0.4, 34],
+  [-2672, -440, 2.6, 26],
+  [-2656, -456, 1.3, 22],
+  [-2690, -446, 1.9, 24],
+  [-2622, -494, 0.2, 26],
+  [-2606, -480, 1.7, 20],
+  [-2716, -424, 0.7, 24],
+  [-2700, -414, 2.2, 18],
+  [-2642, -418, 0.9, 20],
+  [-2634, -404, 2.7, 16],
+  [-2908, -536, 1.2, 18],
+];
+function crackGeometry() {
+  const positions = [];
+  const index = [];
+  const colors = [];
+  const tone = new THREE.Color('#3f3933');
+  CRACKS.forEach(([x, z, turn, long], n) => {
+    let way = turn;
+    const steps = Math.round(long / 1.1);
+    let last = -1;
+    for (let k = 0; k <= steps; k++) {
+      const wide = 0.02 + 0.11 * Math.sin((k / steps) * Math.PI) ** 0.6;
+      const [s, c] = [Math.sin(way), Math.cos(way)];
+      const { h, granite } = skinned(x, z);
+      const right = skinned(x + c * 0.4, z - s * 0.4).h - h;
+      if (granite > 2.5 && !TRAIL.isNear(x, z, 6)) {
+        const first = positions.length / 3;
+        for (const side of [-1, 1]) {
+          positions.push(x + c * wide * side, h + 0.07 + right * 2.5 * wide * side, z - s * wide * side);
+          colors.push(tone.r, tone.g, tone.b);
+        }
+        if (last >= 0) index.push(last, first, last + 1, last + 1, first, first + 1);
+        last = first;
+      } else last = -1;
+      way += (valueNoise(k * 0.4, n * 7.3, 7787) - 0.5) * 0.55;
+      x += Math.sin(way) * 1.1;
+      z += Math.cos(way) * 1.1;
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+const dummy = new THREE.Object3D();
+/** `geometry` where it stands: at (x, z), sunk by `sink`, turned and tipped, and `scale` its size (one number, or three). */
+function set(geometry, x, z, { turn = 0, tip = 0, lean = 0, scale = 1, sink = 0, y = null } = {}) {
+  dummy.position.set(x, (y ?? terrainHeight(x, z)) - sink, z);
+  dummy.rotation.set(tip, turn, lean, 'YXZ');
+  if (Array.isArray(scale)) dummy.scale.set(...scale);
+  else dummy.scale.setScalar(scale);
+  dummy.updateMatrix();
+  return geometry.clone().applyMatrix4(dummy.matrix);
+}
+
+/** Boulders in heaps, as [x, z, size, seed]: at the foot of the domes, between them, and three that sit on top. */
+const HEAPS = [
+  [-2592, -466, 2.6, 0],
+  [-2588.6, -469.4, 1.5, 1],
+  [-2594.6, -462.8, 1.7, 2],
+  [-2578, -497, 2.2, 3],
+  [-2580.4, -493.6, 1.2, 4],
+  [-2628, -512, 1.6, 5],
+  [-2612, -511, 2.4, 1],
+  [-2608.8, -513, 1.3, 2],
+  [-2700, -472, 3, 3],
+  [-2704.6, -469, 1.9, 0],
+  [-2697.6, -476.6, 1.5, 5],
+  [-2706, -473.4, 1.3, 4],
+  [-2739, -428, 2.3, 1],
+  [-2736.4, -432, 1.4, 2],
+  [-2716, -396, 2.7, 0],
+  [-2711.8, -394, 1.6, 3],
+  [-2719.4, -392.8, 1.2, 4],
+  [-2664, -400, 2, 5],
+  [-2660.8, -397.4, 1.3, 1],
+  [-2620, -396, 2.4, 3],
+  [-2616.6, -393.2, 1.4, 2],
+  [-2580, -424, 2.1, 0],
+  [-2577.4, -420.8, 1.3, 5],
+  [-2662, -478.6, 2.2, 4],
+  [-2658.6, -481.4, 1.4, 1],
+  // Left standing on the domes, where all round them has gone.
+  [-2674, -450, 2.5, 3],
+  [-2669.6, -448, 1.7, 0],
+  [-2709, -420, 1.8, 2],
+  [-2606, -487, 1.9, 5],
+  // About the lions' rocks.
+  [-2886, -541, 1.9, 1],
+  [-2889, -544, 1.2, 2],
+  [-2918, -512, 2.2, 0],
+  [-2915, -508.6, 1.3, 4],
+  [-2902, -553, 1.7, 5],
+];
+
+function* heapSlices(group, obstacles) {
+  const pieces = [];
+  const random = createRandom(8231);
+  const shapes = [0, 1, 2, 3, 4, 5].map(seed => kopjeBoulderGeometry(seed, 'mid'));
+  yield 'boulders';
+  for (const [x, z, size, seed] of HEAPS) {
+    pieces.push(
+      set(shapes[seed], x, z, {
+        turn: random() * 6.3,
+        tip: (random() - 0.5) * 0.3,
+        lean: (random() - 0.5) * 0.3,
+        scale: [size, size * (0.85 + random() * 0.3), size],
+        sink: 0.1 * size,
+        y: graniteAt(x, z) > 1 ? skinned(x, z).h : null,
+      }),
+    );
+    obstacles.push({ x, z, radius: size * 0.92 });
+  }
+  yield 'boulders';
+  // Slabs, on the slopes they are sliding down and piled where they came to rest.
+  const slabs = [0, 1, 2, 3].map(seed => graniteSlabGeometry(seed));
+  for (let k = 0, tries = 0; k < 46 && tries < 900; tries++) {
+    const [x, z] = [kopje.x + (random() - 0.5) * 190, kopje.z + (random() - 0.5) * 130];
+    const granite = graniteAt(x, z);
+    if (granite < 0.4 || granite > 15 || TRAIL.isNear(x, z, 7.5)) continue;
+    const { h } = skinned(x, z);
+    const [dx, dz] = [skinned(x + 0.8, z).h - h, skinned(x, z + 0.8).h - h];
+    const steep = Math.hypot(dx, dz) / 0.8;
+    if (steep < 0.25 || steep > 1.1) continue;
+    k++;
+    const down = Math.atan2(-dx, -dz);
+    pieces.push(
+      set(slabs[k % 4], x, z, {
+        y: Math.max(h, terrainHeight(x, z)) + 0.12,
+        turn: down + (random() - 0.5) * 0.6,
+        tip: Math.atan(steep) * (0.75 + random() * 0.4),
+        lean: (random() - 0.5) * 0.25,
+        scale: [0.9 + random() * 1.3, 1 + random() * 0.5, 0.9 + random() * 1.1],
+      }),
+    );
+  }
+  yield 'slabs';
+  const mesh = new THREE.Mesh(
+    mergeGeometries(pieces.map(piece => (piece.index ? piece.toNonIndexed() : piece))),
+    rockMaterial,
+  );
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.name = 'boulders';
+  group.add(mesh);
+  yield 'boulders';
+}
+
+/** Builds all the granite. */
+export function* buildGranite(group, obstacles) {
+  yield* graniteSlices(group, kopje, 94, 66);
+  yield* graniteSlices(group, lions, 27, 36);
+  const cracks = new THREE.Mesh(crackGeometry(), flatMaterial('#ffffff', { vertexColors: true, flatShading: false }));
+  cracks.name = 'cracks';
+  group.add(cracks);
+  yield 'cracks';
+  yield* heapSlices(group, obstacles);
+}
+
+/** Where the ringing rock stands, by the top of the hard trail, and how it is turned. */
+export const RINGING = { x: -2626.5, z: -475.5, turn: 0.5 };
+
+/** Builds the ringing rock. It trembles for as long as it rings when a horn is blown near it; `ring(x, z)`, if the land is given one, is its bell. */
+export function buildRingingRock(group, obstacles, ring = null) {
+  const { x, z, turn } = RINGING;
+  const y = skinned(x, z).h - 0.25;
+  const { seat, rock } = ringingRockGeometry();
+  const about = new THREE.Group();
+  about.position.set(x, y, z);
+  about.rotation.y = turn;
+  const [foot, block] = [new THREE.Mesh(seat, rockMaterial), new THREE.Mesh(rock, rockMaterial)];
+  block.position.y = RINGING_ROCK.seat * 0.97;
+  for (const mesh of [foot, block]) mesh.castShadow = mesh.receiveShadow = true;
+  about.add(foot, block);
+  group.add(about);
+  obstacles.push({ x, z, radius: 2.1 });
+  let left = 0;
+  let clock = 0;
+  let due = -1;
+  return {
+    block,
+    hearHorn(hx, hz) {
+      const off = Math.hypot(hx - x, hz - z);
+      // It answers a moment after the horn, and only one that is close by.
+      if (off < 60) due = 0.35 + off / 340;
+    },
+    update(dt) {
+      if (due > 0 && (due -= dt) <= 0) {
+        left = 5;
+        clock = 0;
+        ring?.(x, z);
+      }
+      if (left <= 0) return;
+      left -= dt;
+      clock += dt;
+      const shiver = Math.max(0, left / 5) ** 2 * 0.006;
+      block.rotation.set(Math.sin(clock * 41) * shiver, 0, Math.cos(clock * 37) * shiver);
+    },
+  };
+}
+
+/**
+ * The red cliff along the top of the escarpment: a wall in beds, some that stand out and some that are worn back, open
+ * where the road comes through; and the blocks that have fallen from it.
+ */
+export function* buildScarp(group, obstacles) {
+  const { road } = SAVANNA;
+  const [from, to] = [SAVANNA.z - SAVANNA.half.z + 8, SAVANNA.z + SAVANNA.half.z - 8];
+  const step = 3.4;
+  /** The x at which the edge of the escarpment lies at `z`. */
+  const edgeAt = z => pastScarp(0, z);
+  const BEDS = 10;
+  const positions = [];
+  const colors = [];
+  const index = [];
+  const color = new THREE.Color();
+  const count = Math.floor((to - from) / step);
+  let last = -1;
+  for (let k = 0; k <= count; k++) {
+    if (k % 12 === 11) yield 'scarp';
+    const z = from + k * step;
+    const x = edgeAt(z);
+    const off = road.isNear(x, z, 60) ? road.nearest(x, z).distance : 60;
+    // It sinks into the slope towards the gap and stands up again beyond it.
+    const stands = smoothstep(off, 15, 34) * (0.62 + 0.38 * smoothstep(valueNoise(z / 47, 3.3, 7791), 0.25, 0.6));
+    if (stands < 0.06) {
+      last = -1;
+      continue;
+    }
+    const [top, foot] = [terrainHeight(x + 11, z), terrainHeight(x - 21, z)];
+    const high = (top - foot) * stands;
+    // Buttresses that stand out, with gullies between them.
+    const bulge =
+      5.5 * (Math.abs(valueNoise(z / 15, 1.7, 7793) - 0.5) * 2 - 0.35) + 2.2 * (valueNoise(z / 5.2, 6.1, 7795) - 0.5);
+    const first = positions.length / 3;
+    for (let b = 0; b <= BEDS + 1; b++) {
+      const t = Math.min(b / BEDS, 1);
+      const y = top - 0.2 - high * (b > BEDS ? 1.12 : t);
+      // Hard beds stand out over soft ones, the same all along.
+      const hard = b % 3 === 1 ? 0.9 : b % 3 === 2 ? -0.5 : 0.1;
+      // The ground behind it goes up in a slope: it stands in front of all of that, with a shelf of rock back to the top.
+      const out = b === 0 ? -8 : b > BEDS ? 24 : 15.5 + bulge * (0.5 + 0.5 * t) + hard + t * 3.4;
+      const px = x - out;
+      positions.push(
+        px,
+        b === 0 ? terrainHeight(px, z) - 0.15 : b > BEDS ? Math.min(y, terrainHeight(px, z) - 0.8) : y,
+        z + (valueNoise(k * 1.3, b * 1.7, 7797) - 0.5) * 1.6,
+      );
+      SAVANNA.stone(px, z, y + 0.4 * hard, color);
+      color.lerp(redrock.dark, b % 3 === 2 ? 0.34 : 0.06).multiplyScalar(0.92 + 0.2 * valueNoise(z / 3, b * 3.1, 7799));
+      // Black where the rain comes over the edge.
+      color.lerp(redrock.dark, 0.5 * smoothstep(valueNoise(z / 4.4, 9.2, 7801), 0.66, 0.8));
+      colors.push(color.r, color.g, color.b);
+    }
+    if (last >= 0)
+      for (let b = 0; b <= BEDS; b++)
+        index.push(last + b, last + b + 1, first + b, last + b + 1, first + b + 1, first + b);
+    last = first;
+  }
+  yield 'scarp';
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  const wall = new THREE.Mesh(geometry.toNonIndexed(), rockMaterial);
+  wall.geometry.computeVertexNormals();
+  wall.castShadow = wall.receiveShadow = true;
+  wall.name = 'cliff';
+  group.add(wall);
+  yield 'scarp';
+  // What has fallen from it lies on the slope below, the largest furthest down.
+  const random = createRandom(8233);
+  const shapes = [1, 2, 4, 5].map(seed => kopjeBoulderGeometry(seed, 'far'));
+  const pieces = [];
+  const red = new THREE.Color();
+  const ways = SAVANNA.ways.map(way => way.path);
+  for (let tries = 0; pieces.length < 90 && tries < 400; tries++) {
+    const z = from + random() * (to - from);
+    const down = 25 + random() ** 1.6 * 46;
+    const x = edgeAt(z) - down;
+    if (ways.some(path => path.isNear(x, z, 8)) || SAVANNA_LIE.elephants.isNear(x, z, 9)) continue;
+    const size = 0.5 + random() * 0.9 + (random() < 0.16 ? 1.2 : 0);
+    const piece = set(shapes[pieces.length % 4], x, z, {
+      turn: random() * 6.3,
+      tip: (random() - 0.5) * 0.7,
+      lean: (random() - 0.5) * 0.7,
+      scale: [size, size * (0.7 + random() * 0.3), size * (0.8 + random() * 0.4)],
+      sink: size * 0.25,
+    });
+    SAVANNA.stone(x, z, terrainHeight(x, z) + random() * 8, red);
+    const tones = piece.attributes.color;
+    for (let i = 0; i < tones.count; i++) {
+      const light = clamp((tones.getX(i) + tones.getY(i)) * 1.35, 0.5, 1.25);
+      tones.setXYZ(i, red.r * light, red.g * light, red.b * light);
+    }
+    pieces.push(piece);
+    if (
+      size > 0.9 &&
+      obstacles.every(one => {
+        const d = Math.hypot(one.x - x, one.z - z) - one.radius - size;
+        return d < 1 || d > 5.5;
+      })
+    )
+      obstacles.push({ x, z, radius: size * 0.9 });
+  }
+  const blocks = new THREE.Mesh(
+    mergeGeometries(pieces.map(piece => (piece.index ? piece.toNonIndexed() : piece))),
+    rockMaterial,
+  );
+  blocks.geometry.computeVertexNormals();
+  blocks.castShadow = blocks.receiveShadow = true;
+  blocks.name = 'fallen';
+  group.add(blocks);
+}
