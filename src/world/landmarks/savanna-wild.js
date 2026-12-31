@@ -280,16 +280,17 @@ export function buildRhinos(group) {
   };
 }
 
-/** Where the lions lie on their rocks: [x, z, heading, whether it is the lion]. */
+/** Where the lions lie on their rocks: [x, z, heading, whether it is the lion, whether it only dozes, with its head up]. */
 const LYING = [
   [-2889.5, -531, -1.9, true],
-  [-2891, -524.5, -1.2, false],
-  [-2893.5, -537, -2.3, false],
+  [-2891, -524.5, -0.35, false, true],
+  [-2893.5, -537, -2.75, false, true],
   [-2896.5, -520.5, -0.7, false],
   [-2897.5, -541.5, 2.4, false],
-  [-2899, -529, -1.5, false],
+  [-2899, -529, 0.25, false, true],
 ];
 const ASLEEP = { neck: -0.95, head: 0.5, lids: -2.6 };
+const DOZING = { neck: -0.1, head: 0, lids: -1.5 };
 const AWAKE = { neck: 0.06, head: 0.02, lids: 0 };
 
 /** Lions asleep in the sun on warm rock. When somebody comes near one of them lifts its head, looks, and lays it down again. */
@@ -300,12 +301,13 @@ export function buildLions(group) {
   };
   if (!kinds.lion || !kinds.lioness) return {};
   let used = 0;
-  const all = LYING.map(([x, z, heading, male], i) => {
+  const all = LYING.map(([x, z, heading, male, dozes], i) => {
     const kind = male ? kinds.lion : kinds.lioness;
     const beast = kind.beasts[male ? 0 : used++];
     Object.assign(beast, { x, z, heading, y: rockAt(x, z) - 0.05, size: male ? 1.08 : 0.94 + (i % 3) * 0.05 });
-    for (const id in ASLEEP) beast.bend[kind.joint[id] * 3] = ASLEEP[id];
-    return { beast, kind, i, awake: 0, turn: 0 };
+    const rests = dozes ? DOZING : ASLEEP;
+    for (const id in rests) beast.bend[kind.joint[id] * 3] = rests[id];
+    return { beast, kind, i, rests, awake: 0, turn: 0 };
   });
   let [who, clock] = [0, 0];
   return {
@@ -322,7 +324,7 @@ export function buildLions(group) {
         const off = carFrom(player, beast.x, beast.z);
         // By night they are all awake and lie looking about.
         const wakes = night > 0.6 || (one.i === who && clock > 1 && clock < 8 && off < 70);
-        const at = wakes ? AWAKE : ASLEEP;
+        const at = wakes ? AWAKE : one.rests;
         const wanted =
           wakes && player ? clamp(wrap(towards(beast.x, beast.z, player.x, player.z) - beast.heading), -0.9, 0.9) : 0;
         one.turn = damp(one.turn, wanted, 1.2, dt);
