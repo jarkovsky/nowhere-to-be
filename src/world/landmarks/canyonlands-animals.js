@@ -149,15 +149,13 @@ export const buildPronghorn = (group, obstacles) =>
     shy: 15,
     seed: 7703,
   });
-/** On the benches by the hard trail, and on the terrace between the two lower legs of the shelf road, where no car comes. */
-export const buildBighorn = (group, obstacles) => {
-  const look = { name: 'bighorn', horns: true, walk: 0.6, trot: 2.2, shy: 11 };
-  const bands = [
-    grazers(group, obstacles, { ...look, at: [-312, 142], reach: 24, count: 5, young: 1, plain: 2, seed: 7705 }),
-    grazers(group, obstacles, { ...look, at: [172, -209], reach: 13, count: 3, plain: 1, clear: 6.5, seed: 7707 }),
-  ];
-  return { update: (...now) => bands.forEach(band => band.update(...now)) };
-};
+const BIGHORN = { name: 'bighorn', horns: true, walk: 0.6, trot: 2.2, shy: 11 };
+/** On the benches by the hard trail. */
+export const buildBighorn = (group, obstacles) =>
+  grazers(group, obstacles, { ...BIGHORN, at: [-312, 142], reach: 24, count: 5, young: 1, plain: 2, seed: 7705 });
+/** On the terrace between the two lower legs of the shelf road, where no car comes. */
+export const buildHighBighorn = (group, obstacles) =>
+  grazers(group, obstacles, { ...BIGHORN, at: [172, -209], reach: 13, count: 3, plain: 1, clear: 6.5, seed: 7707 });
 export const buildJackrabbits = (group, obstacles) =>
   grazers(group, obstacles, {
     name: 'jackrabbit',
