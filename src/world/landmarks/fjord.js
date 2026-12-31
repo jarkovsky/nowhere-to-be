@@ -8,101 +8,37 @@ import { lerp } from '../../core/math.js';
 import { HULL } from '../../core/ferry.js';
 import { FERRY_QUAY, FJORD, FJORD_VILLAGE, TRACKS, winterness } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder, hipRoof, createSmoke, flatMaterial, prism } from '../build.js';
-import {
-  WINDOWS,
-  addChimney,
-  addDoor,
-  addFooting,
-  addRoundWindow,
-  addWallLamp,
-  addWindow,
-  gabledHouse,
-  wallsOf,
-} from './house.js';
+import { PartsBuilder, createSmoke, flatMaterial, prism } from '../build.js';
+import { gabledHouse } from './house.js';
 import { canvasTexture } from './signs.js';
 import { framer } from './frame.js';
+import { building } from './homes.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
 
 const WHITE = '#f1ede2';
-const TURF = '#6f8a46';
-const TAR = '#4a3526';
-const SHINGLE = '#3b2b21';
-const STONE = '#8e8f86';
 const CONCRETE = '#a7a59b';
 const STEEL = '#5e676b';
 const DECK = '#7d817d';
 const RAIL = '#d8b23c';
 const PILE = '#5d4a39';
 
-/** The windows of the houses, in white frames and on white sills. */
-const PANE = { width: 0.85, height: 0.95, style: { ...WINDOWS.farmhouse, frame: WHITE, border: 0.12, sill: WHITE } };
-
-let tufted = null;
-
-/** A tuft of long grass: blades leaning out from one root, each with a face on both sides. */
-function tuft() {
-  if (tufted) return tufted;
-  const corners = [];
-  for (let k = 0; k < 6; k++) {
-    const a = k * 2.4;
-    const [dx, dz] = [Math.cos(a), Math.sin(a)];
-    const height = 0.38 + (k % 3) * 0.08;
-    const [left, right] = [
-      [-dz * 0.05, 0, dx * 0.05],
-      [dz * 0.05, 0, -dx * 0.05],
-    ];
-    const top = [dx * 0.32 * height, height, dz * 0.32 * height];
-    corners.push(left, right, top, right, left, top);
-  }
-  tufted = prism(corners);
-  return tufted;
-}
+/** Where the chimney of a house comes out, in the house's own frame (see models/turfhouse.py). */
+const CHIMNEY = { x: -0.9, y: 4.88, z: -0.6 };
 
 /**
- * A stone footing round walls `width` by `depth` in the middle of the frame, from 0.3 m up down to
- * the ground at the lowest corner, where the slope falls away.
+ * A wooden house with its long side to the water (models/turfhouse.py): lapped boards in the colour its spot gives
+ * it, white trim, a roof of turf and its door round one end, the other end if `mirrored`. Returns where its smoke rises.
  */
-function footing(parts, frame, width, depth) {
-  const { ground } = frame;
-  const corners = [-1, 1].flatMap(sx => [-1, 1].map(sz => ground((sx * width) / 2, (sz * depth) / 2)));
-  const drop = ground(0, 0) - Math.min(...corners);
-  addFooting(parts, frame, { width, depth, height: 0.3, out: 0.2, sink: 0.3 + drop, color: STONE });
-}
-
-/** A wooden house with its long side to the water, white trim and a grass roof. */
-function house(parts, obstacles, spot) {
-  const frame = framer(spot);
-  const { at } = frame;
-  const [width, depth, eave, ridge] = [7.5, 5.6, 3.3, 5.6];
-  footing(parts, frame, width, depth);
+function house(parts, obstacles, spot, mirrored = false) {
+  const { at, local, rotation } = framer(spot);
+  building('turfhouse')?.add(parts, at(0, 0, 0), undefined, mirrored, { walls: spot.paint });
+  const side = mirrored ? -1 : 1;
   obstacles.push(
-    gabledHouse(parts, frame, {
-      width,
-      depth,
-      base: 0.2,
-      eave: eave + 0.2,
-      ridge: ridge + 0.05,
-      overhang: 0.45,
-      ridgeAlong: 'x',
-      walls: spot.paint,
-      roof: TURF,
-    }),
+    { ...local(0, 0), halfX: 3.75, halfZ: 2.65, rotation, radius: 0, tall: 4.3 },
+    // The stone steps up to its door.
+    { ...local(side * 4.2, -0.6), halfX: 0.55, halfZ: 0.75, rotation, radius: 0 },
   );
-  // Tufts along the ridge, where the grass grows longest.
-  for (let k = -3; k <= 3; k++) parts.add(tuft(), '#7f9a52', at(k * 1.05, ridge - 0.02, 0, { ry: k }));
-  for (const side of [-1, 1]) {
-    for (const end of [-1, 1])
-      parts.box(0.18, eave, 0.18, WHITE, at(side * (width / 2), eave / 2 + 0.2, end * (depth / 2)));
-  }
-  const on = wallsOf(frame, { width, depth });
-  addDoor(parts, on.front(-1.6, 0.3), { width: 1.05, color: '#3d5b6b', frame: WHITE, rise: 0.3 });
-  addWallLamp(parts, on.front(-0.65, 2.25));
-  for (const lx of [0.6, 2.4]) addWindow(parts, on.front(lx, 1.9), PANE);
-  for (const lx of [-2, 0.4]) addWindow(parts, on.back(lx, 1.9), PANE);
-  for (const end of ['left', 'right']) addWindow(parts, on[end](0, 3.9), { ...PANE, width: 0.7, height: 0.8 });
-  addChimney(parts, at(2, ridge - 0.45, -0.8), { size: 0.7, from: 0.4, top: 1.45, color: STONE });
-  return at(2, ridge + 1.2, -0.8);
+  return at(side * CHIMNEY.x, CHIMNEY.y + 0.2, CHIMNEY.z);
 }
 
 /** A boathouse at the water's edge: red boards, a dark roof and big doors facing the water. */
@@ -127,37 +63,35 @@ function boathouse(parts, obstacles, spot) {
   for (const side of [-1, 1]) parts.box(0.18, eave, 0.18, WHITE, at(side * (width / 2), eave / 2, depth / 2));
 }
 
-/** A stave church: tarred timber, roofs stacked one above another, a spire and dragons on the gables. */
+/** How far to the left of its spot the church is set down, which brings the middle of its length over it. */
+const CHURCH_ALONG = -1.85;
+
+/**
+ * The stave church (models/stavechurch.py): tarred pine under roof upon roof of shingles, a gallery all round it,
+ * dragons on its gables and a turret on its ridge. It lies along the slope with its south door to the water, its
+ * west front on the left as you look up at it from there and its round apse on the right.
+ */
 function staveChurch(parts, obstacles, spot) {
-  const frame = framer(spot);
-  const { at, local } = frame;
-  // A low covered gallery all round, under a skirt roof that rises as steeply as it runs in: from
-  // its eaves 0.7 m out from the gallery's walls, it meets them 0.7 m up and goes on up to the
-  // walls of the tall nave inside. All on a stone footing.
-  footing(parts, frame, 7.4, 9.4);
-  parts.box(7.4, 2.9, 9.4, TAR, at(0, 1.45, 0));
-  parts.add(hipRoof(8.8, 10.8, 2.2, 5.6, 7.6, 3.8), SHINGLE, at(0, 0, 0));
-  gabledHouse(parts, frame, { width: 5.6, depth: 7.6, base: 1, eave: 5.8, ridge: 9.25, walls: TAR, roof: SHINGLE });
-  // A tower over the middle with a second, smaller skirt roof, rising a metre for every 0.6 m in:
-  // from its eaves 0.5 m out from the tower, it meets the tower's walls and goes on up to the
-  // belfry above, under the spire.
-  const [eaves, out, steep] = [10.6, 0.5, 1 / 0.6];
-  parts.box(2.6, eaves + out * steep - 8.6, 2.6, TAR, at(0, (8.6 + eaves + out * steep) / 2, 0));
-  parts.add(hipRoof(3.6, 3.6, eaves, 1.6, 1.6, eaves + (out + 0.5) * steep), SHINGLE, at(0, 0, 0));
-  parts.box(1.6, 1.6, 1.6, TAR, at(0, 12.3, 0));
-  parts.add(new THREE.ConeGeometry(1.25, 4.2, 4), SHINGLE, at(0, 15.2, 0, { ry: spot.rotation + Math.PI / 4 }));
-  // Dragon heads curling up from the ends of the ridge.
-  for (const end of [-1, 1]) {
-    parts.box(0.22, 0.22, 1.5, TAR, at(0, 9.6, end * 4.4, { rx: end * -0.6 }));
-    parts.box(0.26, 0.4, 0.4, TAR, at(0, 10.3, end * 5, { rx: end * -0.2 }));
-  }
-  parts.box(1.4, 2.2, 0.12, '#6b3a24', at(0, 1.4, 4.72)); // door, under the gallery roof
-  // A lamp beside the door, and a round window high in the gable at each end.
-  addWallLamp(parts, at(1.05, 2.1, 4.7));
-  const nave = wallsOf(frame, { width: 5.6, depth: 7.6 });
-  for (const end of ['front', 'back'])
-    addRoundWindow(parts, nave[end](0, 6.7), { radius: 0.42, frame: '#8a6a49', lit: true });
-  obstacles.push({ ...local(0, 0), halfX: 4, halfZ: 5, rotation: spot.rotation, radius: 0 });
+  const { at, local, rotation } = framer(spot);
+  // The model's west front is along its +Z and its south door along its +X: a quarter turn brings that door round.
+  building('stavechurch')?.add(parts, at(CHURCH_ALONG, 0, 0, { ry: rotation - Math.PI / 2 }));
+  const walls = (x, z, halfX, halfZ, tall) => ({
+    ...local(CHURCH_ALONG + x, z),
+    halfX,
+    halfZ,
+    rotation,
+    radius: 0,
+    tall,
+  });
+  obstacles.push(
+    // The gallery round the nave, the narrower one round the chancel and the round one at the apse.
+    walls(0.1, 0, 4.95, 4.2, 10),
+    walls(6.1, 0, 1.1, 3.15, 8),
+    { ...local(CHURCH_ALONG + 7.2, 0), radius: 3.15 },
+    // The porches before the west door and the south one.
+    walls(-5.7, 0, 0.85, 0.95),
+    walls(-0.4, 5.05, 0.95, 0.85),
+  );
 }
 
 /**
@@ -453,7 +387,8 @@ function trollSign(scene, parts) {
 export function buildFjord(scene, obstacles) {
   water(scene);
   const parts = new PartsBuilder();
-  const chimneys = FJORD_VILLAGE.houses.map(spot => house(parts, obstacles, spot));
+  // Every other one is the mirror image of its neighbour, so no two doors along the shore are at the same end.
+  const chimneys = FJORD_VILLAGE.houses.map((spot, i) => house(parts, obstacles, spot, i % 2 === 1));
   for (const spot of FJORD_VILLAGE.boathouses) boathouse(parts, obstacles, spot);
   staveChurch(parts, obstacles, FJORD_VILLAGE.church);
   ferryQuay(parts, obstacles);
