@@ -42,12 +42,12 @@ def build(coarse):
         head.add(Shape().ball((0.053, 0.33, 0.585), (0.009, 0.016, 0.015), sides=6, rings=3, slot=BLACK).mirror())
         head.ball((0, 0.419, 0.556), (0.014, 0.01, 0.01), sides=4, rings=2, slot=ROSE)
 
-    # A long ear, a leaf hollowed to the front: grey behind, rosy inside, black at the tip.
+    # A long ear, a leaf hollowed to the front and a little outward: grey behind, rosy inside, black at the tip.
     ear = Shape(coarse)
     x, y, z = EAR
     ear.tube([at(y, z - 0.01, 0.018, 0.014, x=x), at(y - 0.018, z + 0.1, 0.04, 0.012, x=x + 0.02), at(y - 0.036, z + 0.22, 0.044, 0.011, x=x + 0.042),
               at(y - 0.05, z + 0.32, 0.03, 0.009, x=x + 0.056), at(y - 0.058, z + 0.38, 0.005, 0.004, x=x + 0.062)],
-             sides=6, start='flat', end='point', far=(3, [0, 2, 4]), slot=lambda u, angle, p: BLACK if u > 2.9 else ROSE if angle > 90 else FUR)
+             sides=6, start='flat', end='point', side=(0.77, -0.64, 0), far=(3, [0, 2, 4]), slot=lambda u, angle, p: BLACK if u > 2.9 else ROSE if angle > 90 else FUR)
 
     fore = Shape(coarse)
     x, y, top = ELBOW

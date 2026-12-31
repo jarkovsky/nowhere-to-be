@@ -1,6 +1,7 @@
-# A coyote: a lean wild dog, high on thin tawny legs, with a narrow muzzle, tall ears set wide, a grizzled grey
-# back over a buff belly, and a thick brush of a tail with a black tip that it carries low. Larger than life, like
-# every animal here.
+# A coyote: a lean wild dog as high as it is long, narrow and deep in the chest and drawn up at the loins, on long
+# rusty legs, the hind ones bent back at the hock. A ruff at the neck, a long thin muzzle, broad ears that stand up
+# straight with pale insides, a grizzled saddle over a grey-buff coat, and a thick brush of a tail that it carries
+# low, dark at the tip. Larger than life, like every animal here.
 #   Blender -b --factory-startup -P models/coyote.py
 import os
 import sys
@@ -11,75 +12,94 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit.animal import assemble
 from kit.forms import Shape, at
 
-COLOURS = ['#a4917a', '#d9cab0', '#b08a63', '#2c2723', '#85766a', '#b7a07f']
-FUR, PALE, TAWNY, DARK, SADDLE, FLANK = range(6)
+COLOURS = ['#a8947a', '#e2d6be', '#ae7a52', '#2a2521', '#75695d', '#bda27c', '#c9a27d']
+FUR, PALE, RUSTY, DARK, SADDLE, FLANK, INNER = range(7)
 
-NECK = (0, 0.42, 0.86)
-TAIL = (0, -0.56, 0.86)
-ELBOW = (0.105, 0.38, 0.6)
-STIFLE = (0.11, -0.36, 0.64)
+NECK = (0, 0.36, 0.87)
+TAIL = (0, -0.5, 0.88)
+ELBOW = (0.092, 0.31, 0.64)
+STIFLE = (0.096, -0.36, 0.74)
 
 
 def build(coarse):
     body = Shape(coarse)
     body.tube([
-        at(-0.64, 0.84, 0.05),
-        at(-0.57, 0.83, 0.12, 0.14, 0.15),
-        at(-0.4, 0.81, 0.165, 0.18, 0.2, n=2.2),
-        at(-0.12, 0.81, 0.15, 0.17, 0.16),
-        at(0.2, 0.78, 0.175, 0.21, 0.25, n=2.2),
-        at(0.42, 0.81, 0.155, 0.19, 0.23),
-        at(0.55, 0.82, 0.05),
-    ], sides=10, sub=2, way=(0, 1, 0), start='point', end='point', far=(5, [0, 2, 4, 6]),
-        slot=lambda u, angle, p: SADDLE if angle < 44 else PALE if angle > 140 and u > 1.6 else FLANK if angle > 98 else FUR)
+        at(-0.56, 0.87, 0.04),
+        at(-0.51, 0.855, 0.1, 0.11, 0.15),
+        at(-0.37, 0.84, 0.135, 0.145, 0.19, n=2.2),
+        at(-0.15, 0.845, 0.115, 0.125, 0.13),
+        at(0.05, 0.83, 0.138, 0.15, 0.22, n=2.1),
+        at(0.25, 0.81, 0.152, 0.195, 0.285, n=2.1),
+        at(0.4, 0.825, 0.138, 0.18, 0.25),
+        at(0.52, 0.85, 0.088, 0.1, 0.15),
+        at(0.57, 0.86, 0.03),
+    ], sides=12, sub=2, way=(0, 1, 0), start='point', end='point', far=(4, [0, 2, 3, 5, 8]), slot=FUR)
+    # The grizzled saddle, broadest behind the shoulders, buff flanks, and the pale of its belly and chest.
+    body.patch(lambda p: p.z < 0.86 - 0.5 * max(0, abs(p.y + 0.02) - 0.1), FLANK)
+    body.patch(lambda p: p.z > 0.9 + 0.16 * abs(p.y - 0.1) ** 1.3 and p.y > -0.5, SADDLE)
+    body.patch(lambda p: p.z < 0.7 - 0.24 * max(0, p.y - 0.02) + 1.6 * max(0, p.y - 0.36) and p.y > -0.3, PALE)
 
     head = Shape(coarse)
+    # The neck, thick in its ruff, and then the skull and the long narrow muzzle.
     head.tube([
-        at(0.34, 0.85, 0.15, 0.18, 0.22),
-        at(0.54, 1.02, 0.14, 0.145, 0.19),
-        at(0.69, 1.15, 0.128, 0.11, 0.13),
-        at(0.81, 1.15, 0.108, 0.092, 0.105),
-        at(0.92, 1.1, 0.062, 0.056, 0.062),
-        at(1.05, 1.07, 0.044, 0.04, 0.042),
-    ], sides=8, start='cone', end=('dome', 0.03), far=(4, [0, 2, 3, 5]),
-        slot=lambda u, angle, p: PALE if angle > 122 and u > 1.4 else TAWNY if u > 3.3 else SADDLE if angle < 40 and u < 1.6 else FUR)
+        at(0.24, 0.83, 0.125, 0.16, 0.19),
+        at(0.4, 0.95, 0.15, 0.155, 0.215),
+        at(0.52, 1.07, 0.145, 0.13, 0.19),
+        at(0.62, 1.16, 0.138, 0.1, 0.145),
+        at(0.72, 1.172, 0.112, 0.083, 0.105),
+        at(0.8, 1.135, 0.072, 0.058, 0.068),
+        at(0.9, 1.103, 0.05, 0.042, 0.049),
+        at(0.99, 1.083, 0.039, 0.034, 0.037),
+    ], sides=10, start='cone', end=('dome', 0.024), far=(4, [0, 2, 4, 7]),
+        slot=lambda u, angle, p: PALE if angle > (124 if u < 3 else 98) else RUSTY if u > 4 or (u > 2.6 and angle > 40) else SADDLE if angle < 50 else FUR)
+    # An ear is a broad leaf that stands up over the side of the head, hollow and pale in front, rusty behind.
     ear = Shape(coarse)
-    ear.tube([at(0.68, 1.22, 0.07, 0.028, x=0.084), at(0.67, 1.33, 0.056, 0.022, x=0.112), at(0.665, 1.45, 0.007, 0.007, x=0.125)],
-             sides=4, start='flat', end='point', far=(3, [0, 2]), slot=lambda u, angle, p: SADDLE if u > 1 else TAWNY)
+    ear.tube([at(0.622, 1.2, 0.064, 0.05, x=0.08), at(0.614, 1.29, 0.072, 0.054, x=0.104), at(0.606, 1.38, 0.05, 0.038, x=0.126),
+              at(0.6, 1.475, 0.006, 0.006, x=0.142)],
+             sides=6, start='flat', end='point', side=(0.85, -0.53, 0), far=(3, [0, 3]), slot=lambda u, angle, p: INNER if angle > 118 and u < 2.6 else DARK if u > 2.6 else RUSTY)
+    if not coarse:
+        # Its hollow: the front of the leaf is pressed in between its edges.
+        for point in ear.points:
+            if point.y > 0.625 and point.z < 1.4 and abs(point.x - 0.1) < 0.05:
+                point.y -= 0.03
     head.add(ear.mirror())
     if not coarse:
-        head.add(Shape().ball((0.082, 0.86, 1.175), (0.012, 0.022, 0.018), sides=5, rings=2, slot=DARK).mirror())
-        head.ball((0, 1.08, 1.087), (0.028, 0.02, 0.022), sides=5, rings=2, slot=DARK)
+        head.add(Shape().ball((0.08, 0.758, 1.187), (0.013, 0.022, 0.016), sides=6, rings=3, slot=DARK, tilt=-20).mirror())
+        head.ball((0, 1.008, 1.097), (0.027, 0.022, 0.022), sides=6, rings=3, slot=DARK)
 
     # From far off a paw is no thicker than the leg over it.
-    paw = 0.034 if coarse else 0.066
+    paw = 0.03 if coarse else 0.064
     front = Shape(coarse)
     x, y, top = ELBOW
     front.tube([
-        at(y + 0.01, top + 0.14, 0.05, 0.1, 0.09, x=x * 0.8),
-        at(y, top, 0.054, 0.072, 0.07, x=x),
-        at(y, 0.34, 0.036, 0.04, 0.042, x=x),
-        at(y, 0.12, 0.031, 0.033, 0.035, x=x),
-        at(y + 0.01, 0.055, 0.037, 0.042, 0.037, x=x),
-        at(y + 0.025, 0.0, 0.034 if coarse else 0.044, paw, 0.04, x=x),
-    ], sides=6, slot=lambda u, angle, p: PALE if u > 4.4 else TAWNY if u > 0.6 else FUR, start=('cone', 0.05), end='flat', far=(3, [0, 2, 5]))
+        at(y + 0.02, top + 0.16, 0.056, 0.11, 0.13, x=x * 0.86),
+        at(y + 0.0, top, 0.056, 0.074, 0.09, x=x),
+        at(y - 0.012, 0.5, 0.041, 0.047, 0.052, x=x),
+        at(y - 0.005, 0.29, 0.033, 0.035, 0.035, x=x),
+        at(y, 0.13, 0.028, 0.029, 0.031, x=x),
+        at(y + 0.012, 0.05, 0.036, 0.04, 0.037, x=x),
+        at(y + 0.03, 0.0, 0.03 if coarse else 0.042, paw, 0.037, x=x),
+    ], sides=7, slot=lambda u, angle, p: PALE if p.x < x - 0.016 and 1 < u < 4 else RUSTY if u > 1 or coarse else FUR, start=('cone', 0.05), end='flat',
+        far=(3, [1, 6]))
     hind = Shape(coarse)
     x, y, top = STIFLE
     hind.tube([
-        at(y - 0.01, top + 0.16, 0.052, 0.12, 0.12, x=x * 0.8),
-        at(y, top, 0.062, 0.1, 0.1, x=x),
-        at(y - 0.08, 0.46, 0.044, 0.056, 0.056, x=x),
-        at(y - 0.165, 0.32, 0.034, 0.037, 0.045, x=x),
-        at(y - 0.145, 0.12, 0.031, 0.033, 0.035, x=x),
-        at(y - 0.13, 0.055, 0.037, 0.042, 0.037, x=x),
-        at(y - 0.115, 0.0, 0.034 if coarse else 0.044, paw, 0.04, x=x),
-    ], sides=6, slot=lambda u, angle, p: PALE if u > 5.4 else TAWNY if u > 1.2 else FUR, start=('cone', 0.05), end='flat', far=(3, [0, 3, 6]))
+        at(y - 0.0, top + 0.14, 0.056, 0.13, 0.13, x=x * 0.84),
+        at(y + 0.015, top, 0.072, 0.145, 0.14, x=x),
+        at(y + 0.04, 0.6, 0.058, 0.095, 0.115, x=x),
+        at(y - 0.03, 0.46, 0.041, 0.05, 0.064, x=x),
+        at(y - 0.13, 0.32, 0.031, 0.033, 0.045, x=x),
+        at(y - 0.112, 0.16, 0.027, 0.028, 0.031, x=x),
+        at(y - 0.1, 0.05, 0.035, 0.04, 0.037, x=x),
+        at(y - 0.082, 0.0, 0.03 if coarse else 0.042, paw, 0.037, x=x),
+    ], sides=7, slot=lambda u, angle, p: PALE if p.x < x - 0.016 and 1 < u < 5 and not coarse else RUSTY if u > (1 if coarse else 2) else FUR, start=('cone', 0.05), end='flat',
+        far=(3, [1, 4, 7]))
 
     tail = Shape(coarse)
     tail.tube([
-        at(-0.54, 0.86, 0.055), at(-0.66, 0.78, 0.07), at(-0.78, 0.63, 0.09), at(-0.87, 0.47, 0.09), at(-0.92, 0.35, 0.056), at(-0.94, 0.27, 0.012),
-    ], sides=7, sub=2, start='cone', end='point', far=(4, [0, 2, 3, 5]),
-        slot=lambda u, angle, p: DARK if u > 3.5 else SADDLE if angle < 70 else FLANK)
+        at(-0.48, 0.89, 0.05), at(-0.59, 0.82, 0.065), at(-0.68, 0.68, 0.098), at(-0.735, 0.52, 0.108), at(-0.765, 0.385, 0.08), at(-0.775, 0.26, 0.012),
+    ], sides=8, sub=2, start='cone', end='point', far=(3, [0, 2, 3, 5]),
+        slot=lambda u, angle, p: DARK if u > 3.6 or (angle > 140 and 1 < u < 1.6) else SADDLE if angle > 118 else FUR if angle > 60 else FLANK)
     return {'body': body, 'head': head, 'leg.fr': front, 'leg.rr': hind, 'tail': tail}
 
 

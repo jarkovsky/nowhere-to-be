@@ -383,30 +383,36 @@ export function buildCondors(group) {
     [[-30, -196], 48, 62, 0, 1],
     [[30, -170], 66, 75, 2.6, -1],
   ].map(([at, wide, high, turn, way], k) => {
-    const mesh = new THREE.Mesh(bird, smoothColorMaterial);
-    mesh.scale.setScalar(2.1 - k * 0.2);
-    mesh.rotation.order = 'YZX';
-    mesh.castShadow = false;
-    group.add(mesh);
-    return { mesh, at: placed(at), wide, high, turn, way };
+    const one = new THREE.Object3D();
+    one.scale.setScalar(2.1 - k * 0.2);
+    one.rotation.order = 'YZX';
+    return { one, at: placed(at), wide, high, turn, way };
   });
+  const birds = new THREE.InstancedMesh(bird, smoothColorMaterial, flight.length);
+  birds.castShadow = false;
+  // They are never far apart, and never where they were.
+  birds.frustumCulled = false;
+  group.add(birds);
   let time = 0;
   return {
     update(dt) {
       time += dt;
-      for (const { mesh, at, wide, high, turn, way } of flight) {
+      for (const [k, { one, at, wide, high, turn, way }] of flight.entries()) {
         const a = turn + (way * time * 7.5) / wide;
         const drift = Math.sin(time * 0.05 + turn) * 14;
-        mesh.position.set(
+        one.position.set(
           at[0] + drift + Math.cos(a) * wide,
           floor + high + Math.sin(time * 0.11 + turn) * 5,
           at[1] + Math.sin(a) * wide * 0.7,
         );
-        mesh.rotation.y = facing(-Math.sin(a) * way, Math.cos(a) * way * 0.7);
+        one.rotation.y = facing(-Math.sin(a) * way, Math.cos(a) * way * 0.7);
         // It leans into its turn, and rocks a little in the rising air.
-        mesh.rotation.x = way * 0.34 + Math.sin(time * 0.8 + turn) * 0.06;
-        mesh.rotation.z = Math.sin(time * 0.37 + turn) * 0.04;
+        one.rotation.x = way * 0.34 + Math.sin(time * 0.8 + turn) * 0.06;
+        one.rotation.z = Math.sin(time * 0.37 + turn) * 0.04;
+        one.updateMatrix();
+        birds.setMatrixAt(k, one.matrix);
       }
+      birds.instanceMatrix.needsUpdate = true;
     },
   };
 }
@@ -417,21 +423,40 @@ const BATS = 90;
 /** How long one takes from the bend in the slot to where it is lost against the sky, and how long they all take to come out, in seconds. */
 const FLIGHT = { each: 15, all: 75 };
 const BAT_BLACK = new THREE.MeshBasicMaterial({ color: '#1f1a20', side: THREE.DoubleSide });
-/** One bat, its wings level: two bent planes, a metre from tip to tip. */
+/** One bat, its wings level, a metre from tip to tip: a furred body with two ears, and on either side the skin drawn over an arm and three long fingers, its back edge hollowed between them. */
 function batGeometry() {
-  const geometry = new THREE.BufferGeometry();
-  const wing = side => [
-    [0.16, 0, 0],
-    [-0.14, 0, 0],
-    [0.05, 0, side * 0.24],
-    [-0.14, 0, 0],
-    [-0.1, 0, side * 0.26],
-    [0.05, 0, side * 0.24],
-    [0.05, 0, side * 0.24],
-    [-0.1, 0, side * 0.26],
-    [-0.06, 0.02, side * 0.5],
+  const [nose, ear, brow, back, tail] = [
+    [0.21, 0, 0],
+    [0.2, 0.05, 0.035],
+    [0.14, 0.03, 0.05],
+    [0, 0.045, 0.05],
+    [-0.2, 0.01, 0],
   ];
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([...wing(1), ...wing(-1)].flat(), 3));
+  const [wrist, tip] = [
+    [0.13, 0.05, 0.25],
+    [-0.02, 0, 0.5],
+  ];
+  const corners = [
+    ...[nose, brow, [0.14, 0.045, 0], nose, [0.13, -0.03, 0], brow, brow, ear, [0.15, 0.04, 0.015]],
+    ...[brow, back, [0.14, 0.045, 0], back, tail, [0.14, 0.045, 0], brow, [0.13, -0.03, 0], tail, brow, tail, back],
+    // The skin: from the shoulder to the wrist and back to each finger's end, with a hollow after every one.
+    ...[
+      brow,
+      wrist,
+      [-0.05, 0.01, 0.17],
+      brow,
+      [-0.05, 0.01, 0.17],
+      [-0.13, 0.01, 0.09],
+      brow,
+      [-0.13, 0.01, 0.09],
+      tail,
+    ],
+    ...[wrist, [-0.15, 0.01, 0.25], [-0.05, 0.01, 0.17], wrist, [-0.05, 0.02, 0.33], [-0.15, 0.01, 0.25]],
+    ...[wrist, [-0.13, 0, 0.4], [-0.05, 0.02, 0.33], wrist, tip, [-0.13, 0, 0.4]],
+  ];
+  const geometry = new THREE.BufferGeometry();
+  const both = [...corners, ...corners.map(([x, y, z]) => [x, y, -z])];
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(both.flat(), 3));
   geometry.computeVertexNormals();
   return geometry;
 }

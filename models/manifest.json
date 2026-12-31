@@ -952,21 +952,21 @@
     },
     "coyote": {
       "kind": "animal",
-      "source": "45c15875d7e4891c",
-      "file": "2e3e8d33a1fde47f",
+      "source": "094f87cef3ee3eae",
+      "file": "1342abb2c7ddd620",
       "blender": "5.2.1",
-      "bytes": 41536,
-      "triangles": 846,
-      "far": 160,
+      "bytes": 64468,
+      "triangles": 1638,
+      "far": 146,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 220 },
-        { "name": "head", "parent": "body", "triangles": 174 },
-        { "name": "leg.fl", "parent": "body", "triangles": 72 },
-        { "name": "leg.fr", "parent": "body", "triangles": 72 },
-        { "name": "leg.rl", "parent": "body", "triangles": 84 },
-        { "name": "leg.rr", "parent": "body", "triangles": 84 },
-        { "name": "tail", "parent": "body", "triangles": 140 },
-        { "name": "far", "parent": null, "triangles": 160 }
+        { "name": "body", "parent": null, "triangles": 734 },
+        { "name": "head", "parent": "body", "triangles": 324 },
+        { "name": "leg.fl", "parent": "body", "triangles": 98 },
+        { "name": "leg.fr", "parent": "body", "triangles": 98 },
+        { "name": "leg.rl", "parent": "body", "triangles": 112 },
+        { "name": "leg.rr", "parent": "body", "triangles": 112 },
+        { "name": "tail", "parent": "body", "triangles": 160 },
+        { "name": "far", "parent": null, "triangles": 146 }
       ]
     },
     "crawler": {
@@ -2408,8 +2408,8 @@
     },
     "jackrabbit": {
       "kind": "animal",
-      "source": "66b1ffdb257f2590",
-      "file": "1c50d713affdb8cf",
+      "source": "c14e944c192fd8e9",
+      "file": "18ea4977164a6ad8",
       "blender": "5.2.1",
       "bytes": 40512,
       "triangles": 766,
