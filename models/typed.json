@@ -62,10 +62,10 @@
     "src/world/landmarks/harbourkit.js": 10,
     "src/world/landmarks/house.js": 129,
     "src/world/landmarks/index.js": 15,
-    "src/world/landmarks/island.js": 7,
+    "src/world/landmarks/island.js": 6,
     "src/world/landmarks/islandtown.js": 50,
     "src/world/landmarks/jetty.js": 29,
-    "src/world/landmarks/lofoten.js": 110,
+    "src/world/landmarks/lofoten.js": 109,
     "src/world/landmarks/logging.js": 71,
     "src/world/landmarks/mine.js": 73,
     "src/world/landmarks/newtownhouses.js": 120,
@@ -184,7 +184,7 @@
       "why": "the crops and the furrows are land; the cottage, the shed and the machines are things"
     },
     "src/world/landmarks/fjord.js": {
-      "shapes": 29,
+      "shapes": 9,
       "why": "the water, the rock and the waterfalls are land; the village is things"
     },
     "src/world/landmarks/footdam.js": { "shapes": 66, "why": "the water is land; the dam is a thing" },
@@ -214,7 +214,7 @@
       "why": "the cracks and the skating marks are land; the hut, the stool and the rod are things"
     },
     "src/world/landmarks/frozensea.js": {
-      "shapes": 82,
+      "shapes": 80,
       "why": "the ice road is land; the quay, the boathouse and the boats are things"
     },
     "src/world/landmarks/gorgedam.js": { "shapes": 71, "why": "the water is land; the dam is a thing" },
@@ -223,7 +223,7 @@
       "why": "the cable is land; the landings, the hut, the lodge and the dam are things"
     },
     "src/world/landmarks/harbour.js": {
-      "shapes": 51,
+      "shapes": 50,
       "why": "the sea is land; the quay walls, bollards and breakwater are things"
     },
     "src/world/landmarks/hay.js": {

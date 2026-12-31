@@ -1359,6 +1359,35 @@
         { "name": "wheel.rr", "parent": null, "triangles": 488 }
       ]
     },
+    "ferryquay": {
+      "kind": "prop",
+      "source": "d47f2d9b6fa61d37",
+      "file": "6f8d5967cb87530d",
+      "blender": "5.2.1",
+      "bytes": 73680,
+      "triangles": 1448,
+      "far": 152,
+      "nodes": [
+        { "name": "abutment", "parent": null, "triangles": 252 },
+        { "name": "far", "parent": null, "triangles": 152 },
+        { "name": "piles", "parent": null, "triangles": 288 },
+        { "name": "ramp", "parent": null, "triangles": 384 },
+        { "name": "towers", "parent": null, "triangles": 524 }
+      ]
+    },
+    "ferrysign": {
+      "kind": "prop",
+      "source": "0e74efa0488edb81",
+      "file": "2968446d658df087",
+      "blender": "5.2.1",
+      "bytes": 15796,
+      "triangles": 252,
+      "far": 12,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 252 },
+        { "name": "far", "parent": null, "triangles": 12 }
+      ]
+    },
     "finarch": {
       "kind": "prop",
       "source": "dc675a848ab25f3b",
@@ -4764,6 +4793,19 @@
       "nodes": [
         { "name": "body", "parent": null, "triangles": 1332 },
         { "name": "far", "parent": null, "triangles": 40 }
+      ]
+    },
+    "trollsign": {
+      "kind": "prop",
+      "source": "92e637384052db94",
+      "file": "2a6910b5156df353",
+      "blender": "5.2.1",
+      "bytes": 33116,
+      "triangles": 430,
+      "far": 48,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 430 },
+        { "name": "far", "parent": null, "triangles": 48 }
       ]
     },
     "tug": {

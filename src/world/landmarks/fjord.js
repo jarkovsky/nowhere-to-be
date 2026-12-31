@@ -4,21 +4,13 @@
 // the car ferry ties up (the ferry itself is in ../ferry.js). At the top of the road down, a
 // sign warns of trolls.
 import * as THREE from 'three';
-import { lerp } from '../../core/math.js';
 import { HULL } from '../../core/ferry.js';
 import { FERRY_QUAY, FJORD, FJORD_VILLAGE, TRACKS, winterness } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke, flatMaterial, prism } from '../build.js';
-import { canvasTexture } from './signs.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
-
-const CONCRETE = '#a7a59b';
-const STEEL = '#5e676b';
-const DECK = '#7d817d';
-const RAIL = '#d8b23c';
-const PILE = '#5d4a39';
 
 /**
  * The village's three houses, each traced from one that stands (see models/<its name>.py), in the house's own frame:
@@ -168,96 +160,67 @@ function staveChurch(parts, obstacles, spot) {
 }
 
 /**
- * A ferry quay (one of FERRY_QUAYS): a concrete abutment, and from it a steel ramp out over the
- * water to where the ferry ties up, hung at its far end from a gantry on two towers, with timber
- * piles either side of the berth to guide the ferry in.
+ * How high over the water the hinge of the quay's model and the far end of its ramp are: as the fjord's own quay
+ * has them (see models/ferryquay.py).
+ */
+const MODELLED = { low: FERRY_QUAY.low - FERRY_QUAY.level, high: FERRY_QUAY.high - FERRY_QUAY.level };
+
+/** A model's front is along its -Z as it comes from its file (see homes.js). */
+const HALF_TURN = new THREE.Matrix4().makeRotationY(Math.PI);
+
+/**
+ * A ferry quay (one of FERRY_QUAYS; models/ferryquay.py): a concrete abutment, and hinged on it a steel ramp out over
+ * the water to where the ferry ties up, hung at its far end between two towers that stand in the water, with timber
+ * piles either side of the berth to guide the ferry in. A barrier stands open at one side of the hinge and a
+ * lifebuoy hangs at the other. The model is the fjord's quay; one that lies higher over its water has its ramp tipped
+ * to its own two heights and its towers raised with the far end, and one for a broader ferry its piles further apart.
+ * The ramp is as wide as the ferries' five lanes, which is the only width there is.
  */
 export function ferryQuay(parts, obstacles, spec = FERRY_QUAY) {
-  const { at, local } = framer(spec, 0);
+  const { at, local, rotation } = framer(spec, 0);
   const { from, to, width, low, high } = spec;
-  const point = (lx, y, lz) => ({ ...local(lx, lz), y });
   // On the fjord, or on whatever water the quay was laid out on (see ferryQuay in layout.js).
   const level = spec.level ?? FJORD.level;
-  const bed = level - 3;
-  const top = level + 7.5;
-  // The ramp's land end rests on the abutment.
-  parts.box(width + 1.6, low - 0.12 - bed, 3, CONCRETE, at(0, (low - 0.12 + bed) / 2, from - 1));
-  parts.beam(point(0, low - 0.06, from), point(0, high - 0.06, to), width, DECK, 0.12);
+  const made = building('ferryquay');
+  if (made) {
+    made.add(parts, at(0, low - MODELLED.low, 0), ['abutment']);
+    made.add(parts, at(0, high - MODELLED.high, 0), ['towers']);
+    // The ramp turns about its hinge, from how the model's lies to how this one does.
+    const tip = Math.atan2(high - low, to - from) - Math.atan2(MODELLED.high - MODELLED.low, to - from);
+    const hinge = at(0, low, from);
+    const laid = new THREE.Matrix4()
+      .compose(
+        new THREE.Vector3(hinge.x, hinge.y, hinge.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(-tip, rotation, 0, 'YXZ')),
+        new THREE.Vector3(1, 1, 1),
+      )
+      .multiply(HALF_TURN);
+    parts.add(made.shape('ramp'), null, laid);
+    // A row of piles a little out from each side of the ferry: the model's is the right one.
+    const row = (spec.halfBeam ?? HULL.halfBeam) + 0.65 - made.hinge('piles').x;
+    for (const side of [-1, 1]) made.add(parts, at(side * row, level, 0), ['piles'], side < 0);
+  }
   for (const side of [-1, 1]) {
-    // A girder along each side of the ramp, with a rail along it.
+    // The girder along each side of the ramp, with its rail.
     const x = side * (width / 2 + 0.15);
-    parts.beam(point(x, low - 0.05, from), point(x, high - 0.05, to), 0.3, STEEL, 0.7);
-    for (let k = 0; k <= 4; k++) {
-      parts.box(0.08, 0.95, 0.08, RAIL, at(x, lerp(low, high, k / 4) + 0.75, lerp(from, to, k / 4)));
-    }
-    parts.beam(point(x, low + 1.2, from), point(x, high + 1.2, to), 0.1, RAIL);
     const [a, b] = [local(x, from - 0.4), local(x, to)];
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.25 });
-    // The towers of the gantry, standing in the water, and the ropes from it down to the girders
-    // at the end of the ramp, which hold it up.
-    const tower = side * (width / 2 + 1.2);
-    parts.box(0.9, top - bed, 0.9, STEEL, at(tower, (top + bed) / 2, to - 0.4));
-    obstacles.push({ ...local(tower, to - 0.4), radius: 0.7 });
-    const girder = high + 0.25;
-    parts.box(0.06, top - girder + 0.1, 0.06, '#2f3430', at(x, (top + girder) / 2, to - 0.4));
-    // Piles along the berth, with a timber along their tops, a little out from the ferry's side.
-    const pile = side * ((spec.halfBeam ?? HULL.halfBeam) + 0.65);
-    for (let lz = to + 1.5; lz <= to + 10; lz += 2.8)
-      parts.box(0.42, top - 5 - bed, 0.42, PILE, at(pile, (top - 5 + bed) / 2, lz));
-    parts.box(0.3, 0.4, 9.2, PILE, at(pile - side * 0.36, top - 5.6, to + 5.7));
+    // The tower in the water at its far end, and the block beside its hinge with what stands on that.
+    obstacles.push({ ...local(side * (width / 2 + 1.2), to - 0.4), radius: 0.7 });
+    obstacles.push({ ...local(side * (width / 2 + 0.69), from - 0.34), halfX: 0.42, halfZ: 0.97, rotation, radius: 0 });
   }
-  parts.box(width + 3.3, 0.8, 1.1, STEEL, at(0, top + 0.4, to - 0.4));
-  // The end of the ramp rests on a beam between the towers.
-  parts.box(width + 2.4, 0.4, 0.8, STEEL, at(0, high - 0.32, to - 0.3));
-  parts.box(1.6, 1.2, 1.4, '#e3dfd2', at(width / 2 - 0.4, top + 1.4, to - 0.4)); // the winch house
 }
 
-/** A blue sign with a white ferry on it, where the road comes down to the quay. */
-function ferrySign(scene, parts) {
+/**
+ * A blue sign with a white ferry on it, where the road comes down to the quay, facing the way down: the shared road
+ * sign, with the ferry's sheet on its plate.
+ */
+function ferrySign(parts) {
   const { path } = TRACKS.find(track => track.id === 'fjord');
   const p = path.offset(path.length - 22, 3.2);
-  const y = terrainHeight(p.x, p.z);
-  parts.box(0.12, 2.5, 0.12, '#8a8d88', { x: p.x, y: y + 1.25, z: p.z });
-  const texture = canvasTexture(256, 256, ctx => {
-    ctx.fillStyle = '#f5f1e6';
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = '#2b5fa8';
-    ctx.fillRect(10, 10, 236, 236);
-    ctx.fillStyle = '#f5f1e6';
-    // The hull, the cabin and the funnel, over two waves.
-    ctx.beginPath();
-    ctx.moveTo(40, 132);
-    ctx.lineTo(216, 132);
-    ctx.lineTo(194, 168);
-    ctx.lineTo(62, 168);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(84, 100, 72, 32);
-    ctx.fillRect(166, 92, 16, 40);
-    ctx.lineWidth = 9;
-    ctx.strokeStyle = '#f5f1e6';
-    for (const wy of [192, 216]) {
-      ctx.beginPath();
-      ctx.moveTo(40, wy);
-      for (let k = 0; k < 4; k++) ctx.quadraticCurveTo(62 + k * 44, wy + (k % 2 ? 10 : -10), 84 + k * 44, wy);
-      ctx.stroke();
-    }
-  });
-  // Facing the way down, with a board behind it.
-  const yaw = Math.atan2(p.dx, p.dz) + Math.PI;
-  const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.1, 1.1),
-    new THREE.MeshLambertMaterial({ map: texture, side: THREE.DoubleSide }),
-  );
-  sign.position.set(p.x + Math.sin(yaw) * 0.13, y + 2.15, p.z + Math.cos(yaw) * 0.13);
-  sign.rotation.y = yaw;
-  scene.add(sign);
-  parts.box(1.14, 1.14, 0.05, '#8a8d88', {
-    x: p.x + Math.sin(yaw) * 0.085,
-    y: y + 2.15,
-    z: p.z + Math.cos(yaw) * 0.085,
-    ry: yaw,
-  });
+  const place = { x: p.x, y: terrainHeight(p.x, p.z), z: p.z, ry: Math.atan2(p.dx, p.dz) + Math.PI };
+  building('roadsign')?.add(parts, place);
+  building('ferrysign')?.add(parts, place);
 }
 
 /**
@@ -401,60 +364,22 @@ function waterfalls(scene) {
   };
 }
 
-/** A red-bordered warning sign with a troll on it, as at the top of the famous mountain roads. */
-function trollSign(scene, parts) {
+/**
+ * A red-bordered warning sign with a troll on it (models/trollsign.py), as at the top of the famous mountain roads:
+ * by the road down to the fjord, facing those who set out on it.
+ */
+function trollSign(parts, obstacles) {
   const { path } = TRACKS.find(track => track.id === 'fjord');
   const p = path.offset(14, 3.4);
-  const y = terrainHeight(p.x, p.z);
-  const yaw = Math.atan2(p.dx, p.dz) + Math.PI;
-  parts.box(0.12, 2.6, 0.12, '#8a8d88', { x: p.x, y: y + 1.3, z: p.z });
-  const texture = canvasTexture(256, 232, ctx => {
-    ctx.clearRect(0, 0, 256, 232);
-    ctx.beginPath();
-    ctx.moveTo(128, 8);
-    ctx.lineTo(250, 224);
-    ctx.lineTo(6, 224);
-    ctx.closePath();
-    ctx.fillStyle = '#c8302a';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(128, 46);
-    ctx.lineTo(214, 200);
-    ctx.lineTo(42, 200);
-    ctx.closePath();
-    ctx.fillStyle = '#f5f1e6';
-    ctx.fill();
-    // The troll: a round body, a big head with a long nose, short legs and a tail.
-    ctx.fillStyle = '#1f1f1d';
-    ctx.beginPath();
-    ctx.ellipse(126, 158, 30, 26, 0, 0, Math.PI * 2);
-    ctx.ellipse(118, 112, 20, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(140, 118, 16, 7, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(104, 176, 12, 20);
-    ctx.fillRect(134, 176, 12, 20);
-    ctx.beginPath();
-    ctx.moveTo(98, 160);
-    ctx.quadraticCurveTo(70, 170, 80, 190);
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = '#1f1f1d';
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(110, 92);
-    ctx.lineTo(104, 80);
-    ctx.moveTo(124, 91);
-    ctx.lineTo(130, 79);
-    ctx.stroke();
+  const ry = Math.atan2(p.dx, p.dz) + Math.PI;
+  building('trollsign')?.add(parts, { x: p.x, y: terrainHeight(p.x, p.z), z: p.z, ry });
+  // The boulder at its foot, which lies on the side away from the road.
+  const [bx, bz] = [0.3, -0.16];
+  obstacles.push({
+    x: p.x + bx * Math.cos(ry) + bz * Math.sin(ry),
+    z: p.z - bx * Math.sin(ry) + bz * Math.cos(ry),
+    radius: 0.3,
   });
-  const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.5, 1.36),
-    new THREE.MeshLambertMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, forceSinglePass: true }),
-  );
-  sign.position.set(p.x, y + 2.3, p.z);
-  sign.rotation.y = yaw;
-  scene.add(sign);
 }
 
 export function buildFjord(scene, obstacles) {
@@ -466,8 +391,8 @@ export function buildFjord(scene, obstacles) {
   laidUp(parts, obstacles, FJORD_VILLAGE.boathouses[0], -4.1, 0.6, 0.14);
   staveChurch(parts, obstacles, FJORD_VILLAGE.church);
   ferryQuay(parts, obstacles);
-  trollSign(scene, parts);
-  ferrySign(scene, parts);
+  trollSign(parts, obstacles);
+  ferrySign(parts);
   scene.add(parts.mesh());
   const smoke = createSmoke(scene, chimneys.find(Boolean), { rise: 7, size: 0.35 });
   const spray = waterfalls(scene);
