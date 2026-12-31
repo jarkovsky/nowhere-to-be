@@ -13,10 +13,10 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { building } from './homes.js';
 
-// The same weathered greys as the stone bridge, with a little moss low on the north faces.
-const STONES = ['#a9a594', '#9b9886', '#b3ae9b', '#a09d8f'];
-const COPING = '#bab5a2';
-const LINTEL = '#c1bba6';
+// The sandstone of the tower (models/roundtower.py), ochre and grey, with a little moss low on the north faces.
+const STONES = ['#b3a88c', '#a4997f', '#bbb096', '#a8a08b'];
+const COPING = '#bfb69c';
+const LINTEL = '#c6bca0';
 const MOSS = ['#7c8a5d', '#6f7f55'];
 const DARK = '#2a2926';
 

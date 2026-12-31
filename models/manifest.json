@@ -3347,10 +3347,10 @@
     },
     "roundtower": {
       "kind": "landmark",
-      "source": "34397ddb11c055fc",
-      "file": "e3254c9aa560b1a3",
+      "source": "513e4963a9ac1f49",
+      "file": "13d1d57010ad4240",
       "blender": "5.2.1",
-      "bytes": 300144,
+      "bytes": 300184,
       "triangles": 4448,
       "far": 184,
       "nodes": [

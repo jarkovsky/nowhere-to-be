@@ -18,9 +18,9 @@
 #     the rim, narrowing upwards and broken off aslant, and leans some 12 degrees off; the tear it left is a
 #     bite out of the round, not through to the hollow, and closes a little above it
 #   - the tower itself leans 6.5 degrees the other way (as measured in 2026)
-# This one is 6.1 m across, which is what the top of the knoll has room for, and laid in the 0.42 m courses of
-# the ring wall it stands in and in that wall's greys, with the ochre and the pink of the real one among them:
-# 26 courses to its rim, where the real one has nearer 45. Its courses lie level, each a little further over than
+# This one is 6.1 m across, which is what the top of the knoll has room for, and laid in 26 courses to its rim
+# where the real one has nearer 45: 0.3 to 0.54 m high, no two alike for long, in the sandstone of the real one,
+# ochre and grey with a pink block here and there, which is the ring wall's that it stands in. Its courses lie level, each a little further over than
 # the one under it, where those of the real one lean with it. The doorway at the ground is the castle's own:
 # the real tower was entered high up. The torn piece is a little narrower than the real one, to stand clear of
 # the ring wall that runs into the tower's side.
@@ -57,12 +57,12 @@ SHARD, SHARD_LEAN = 24, math.radians(12)
 #: The tooth: its upright end, and where its lowest course ends the other way round.
 TOOTH_FROM, TOOTH_TO = math.radians(170), math.radians(320)
 
-STONES = ['#a9a594', '#9f9c8a', '#b0ab98', '#a4a192']
-WARM = ['#b0a48c', '#ab9c8b', '#a89d84']
-WORN = ['#939182', '#8b897b']
+STONES = ['#b3a88c', '#a69b80', '#bbb096', '#aaa18a']
+WARM = ['#bea27c', '#b3947c', '#b7a47f']
+WORN = ['#959080', '#8b8677']
 MOSS = ['#8a9070', '#7f8767']
-JOINT, CORE, LINING, HOLLOW = '#77746a', '#8b8473', '#8a877a', '#3d3b36'
-DARK, LINTEL, COPING, TOPS = '#2a2926', '#c1bba6', '#bab5a2', '#8d9072'
+JOINT, CORE, LINING, HOLLOW = '#7a7466', '#8f8571', '#8e8775', '#3d3b36'
+DARK, LINTEL, COPING, TOPS = '#2a2926', '#c6bca0', '#bfb69c', '#8d9072'
 if PLAIN:
     STONES = WARM = WORN = MOSS = ['#a09d8f']
     JOINT = CORE = LINING = HOLLOW = DARK = LINTEL = COPING = TOPS = '#a09d8f'
@@ -70,9 +70,25 @@ if PLAIN:
 STEP = TURN / BLOCKS
 
 
+def levels():
+    """Where every course begins. No two are as high for long, from 0.3 to 0.54 m, as stone comes from the quarry;
+    those under the ground, those of the shaft and those of the tooth each come to what even courses would."""
+    at, found = -BELOW * COURSE, {}
+    for first, count in ((-BELOW, BELOW), (0, RIM), (RIM, TOOTH + 2)):
+        high = [0.3 + 0.24 * chance(k, 9.4) for k in range(first, first + count)]
+        for k, one in enumerate(high, first):
+            found[k] = at
+            at += one * count * COURSE / sum(high)
+    found[RIM + TOOTH + 2] = at
+    return found
+
+
+LEVELS = levels()
+
+
 def level(k):
     """Where course `k` begins: the first above the yard's ground is 0."""
-    return k * COURSE
+    return LEVELS[k]
 
 
 def out(k):
@@ -86,7 +102,7 @@ def out(k):
 
 def over(k):
     """Where the middle of course `k` is, the tower leaning from its foot up."""
-    reach = max(level(k) + COURSE / 2 - level(FOOT), 0) * OVER
+    reach = max((level(k) + level(k + 1)) / 2 - level(FOOT), 0) * OVER
     return (math.sin(LEAN) * reach, math.cos(LEAN) * reach)
 
 
@@ -155,7 +171,7 @@ house = House()
 
 # --- The shaft: a course at a time, from under the ground to the rim ------------------------------------------------
 for k in range(-BELOW, RIM):
-    low, high = level(k), level(k) + COURSE
+    low, high = level(k), level(k + 1)
     long = [(-0.24, 0.24, LINTEL)] if k == DOOR[3] and not PLAIN else []
     if k < RIM - 2:
         # Solid through; the last of these is the floor of the hollow top.
@@ -173,7 +189,7 @@ for j in range(TOOTH):
     k = RIM + j
     a0 = TOOTH_FROM + math.radians(2.5 * j * chance(j, 3.1))
     a1 = TOOTH_TO - math.radians(sum(5 + 22 * chance(i, 5.3) for i in range(j))) if j < TOOTH - 1 else TOOTH_FROM + math.radians(30)
-    course(house, level(k), level(k) + COURSE, out(k), joints(BLOCKS, turn(k), a0, a1, slack=0.3, salt=k), stone(k), JOINT, TOPS, over(k), RADIUS - WALL,
+    course(house, level(k), level(k + 1), out(k), joints(BLOCKS, turn(k), a0, a1, slack=0.3, salt=k), stone(k), JOINT, TOPS, over(k), RADIUS - WALL,
            LINING, CORE, notches=notches(k), salt=k)
 
 if not PLAIN:
@@ -202,7 +218,7 @@ for k in range(-BELOW, SHARD - BELOW):
     half = wide / 2 / out(k)
     aside = 0.04 * max(5 - left, 0)
     span = joints(BLOCKS, turn(k), angle - half + aside, angle + half + aside, slack=0.3, salt=k + 50)
-    course(house, level(k), level(k) + COURSE, out(k) + 0.3, span, stone(k), JOINT, TOPS, inner=out(k) + 0.3 - max(deep - 0.05, 0.85),
+    course(house, level(k), level(k + 1), out(k) + 0.3, span, stone(k), JOINT, TOPS, inner=out(k) + 0.3 - max(deep - 0.05, 0.85),
            lining=CORE, broken=CORE, salt=k + 50, at=away)
 
 if not PLAIN:
@@ -221,7 +237,7 @@ bake_shade([body], floor=False, reach=1.3, darkest=0.5)
 darken_low(body, level(-BELOW), 1.4, 0.16)
 
 if not PLAIN:
-    FAR, SIDES = '#a39f90', 10
+    FAR, SIDES = '#aca38c', 10
     for k0, k1 in ((-BELOW, 6), (6, 16), (16, RIM)):
         course(house, level(k0), level(k1), out((k0 + k1) // 2), joints(SIDES, slack=0), [FAR], FAR, None, over((k0 + k1) // 2), wobble=0)
     for k0, k1, a1 in ((RIM, RIM + 3, TOOTH_TO - math.radians(20)), (RIM + 3, RIM + TOOTH - 1, TOOTH_TO - math.radians(65))):
