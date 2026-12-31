@@ -31,6 +31,7 @@ import { SHORT_OF_BORDER } from './landmarks/farways.js';
 import { landGrass } from './landgrass.js';
 import { PASSES, PLANTED } from './passes.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
+import { backsSlices } from './mountainbacks.js';
 import { closeRoad } from './roadclosed.js';
 import { createScatter } from './scatter.js';
 import { worldGround } from './scenery.js';
@@ -312,8 +313,9 @@ class FarLand {
   lie() {
     this.awake = false;
     this.slices = null;
-    /** Its ground, and what stands on it. */
+    /** Its ground, the backs of its neighbours' mountains (see mountainbacks.js), and what stands on it. */
     this.ground = null;
+    this.backs = null;
     this.parts = null;
     /** The group all that stands on it is put into, and what of it the rest of the game was told of. */
     this.root = null;
@@ -332,7 +334,9 @@ class FarLand {
     const ground = yield* groundSlices(colors, grid);
     yield 'ground';
     this.ground = ground;
+    this.backs = yield* backsSlices(land);
     this.parts = yield* this.fill();
+    for (const { mesh } of this.backs) ground.group.add(mesh);
     freeze(ground.group);
     this.group.add(ground.group);
     // All of it goes to the graphics card before any of it is drawn.
@@ -493,7 +497,7 @@ class FarLand {
    * itself must let go of it here, or it stays in memory for good.
    */
   drop() {
-    const { group, root, ground, parts, told, down, leaving } = this;
+    const { group, root, ground, backs, parts, told, down, leaving } = this;
     this.slices?.return();
     this.forget(group);
     this.scene.remove(group);
@@ -506,6 +510,7 @@ class FarLand {
       leaving.push(...onCard([root, ...(parts?.scatter.offstage ?? [])]));
     }
     if (ground) leaving.push(...ground.shapes());
+    if (backs) leaving.push(...backs.map(({ mesh }) => mesh.geometry));
     if (parts) leaving.push(...parts.grass.textures);
     this.lie();
     this.dropped();
@@ -724,6 +729,10 @@ export function createFarLands(
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;
         one.ground.update(eye);
+        for (const back of one.backs) {
+          back.own ??= lands.find(({ land }) => land === back.land);
+          back.mesh.visible = back.own.group.parent !== scene;
+        }
         one.parts.scatter.update(eye, maps, camera);
         one.parts.grass.update(camera);
         const wooded = WOODED[one.land.id] && one.land.outside(eye.x, eye.z) > 0;

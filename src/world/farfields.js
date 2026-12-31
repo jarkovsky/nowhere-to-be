@@ -5,6 +5,7 @@
 // it; until then the few heights anything asks for there are worked out one at a time. In Node all of a
 // land's are worked out when something first asks. So a visit that stays away from a land pays nothing.
 import * as THREE from 'three';
+import { runToEnd } from '../core/slices.js';
 import { fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import { FAR_LANDS, farLandAt, pastBorder } from './farlands.js';
 import { AXIS, GRID, gridCoordinate } from './heightfield.js';
@@ -56,7 +57,10 @@ function finder(lines) {
   };
 }
 
-/** The lines of a land's grid each way, and which of the world's own lines run on along it: nothing that takes any working out. */
+/**
+ * The lines of a land's grid each way, and the first of the world's own that run on along it: nothing that takes any
+ * working out.
+ */
 function gridOf(land) {
   const { box, side } = land;
   const sideways = side === 'west';
@@ -70,19 +74,29 @@ function gridOf(land) {
   const [xs, zs] = sideways ? [across, along] : [along, across];
   // The land's box is where its grid really ends.
   Object.assign(box, { x0: xs[0], x1: xs.at(-1), z0: zs[0], z1: zs.at(-1) });
-  /** The world's grid point on the border that the land's point (ix, iz) lies straight out from. */
+  return { xs, zs, first, every: 1 };
+}
+
+/** A grid of those `lines`: `every` line of it along the border is so many of the world's on, from the `first`. */
+function onLines({ side }, { xs, zs, first, every }) {
+  /** The world's grid point on the border that the grid's point (ix, iz) lies straight out from. */
   const edge = (ix, iz) =>
-    side === 'south' ? (GRID - 1) * GRID + first + ix : side === 'north' ? first + ix : (first + iz) * GRID;
-  return { land, xs, zs, columns: xs.length, rows: zs.length, atX: finder(xs), atZ: finder(zs), edge };
+    side === 'south'
+      ? (GRID - 1) * GRID + first + ix * every
+      : side === 'north'
+        ? first + ix * every
+        : (first + iz * every) * GRID;
+  return { xs, zs, columns: xs.length, rows: zs.length, atX: finder(xs), atZ: finder(zs), edge };
 }
 
 /**
  * The far lands' fields, given `world`, the heights of the rest of the world's grid. Each field has
  * `heights`, and its colours once they are asked for, one to a grid point.
  */
-class FarField {
-  constructor(land, world) {
-    Object.assign(this, gridOf(land));
+export class FarField {
+  constructor(land, world, lines = gridOf(land)) {
+    this.land = land;
+    Object.assign(this, onLines(land, lines));
     this.world = world;
     /** Whether its ground is to come in a pack. */
     this.packed = PACKED;
@@ -110,17 +124,19 @@ class FarField {
   }
 
   get heights() {
-    this.made ??= this.lay();
+    if (!this.made) runToEnd(this.laySlices());
     return this.made;
   }
 
-  /** Works out how high every point lies. */
-  lay() {
+  /** Works out how high every point lies, a row at a time. */
+  *laySlices() {
     const { columns, rows } = this;
     const heights = new Float32Array(columns * rows);
-    for (let iz = 0; iz < rows; iz++)
+    for (let iz = 0; iz < rows; iz++) {
       for (let ix = 0; ix < columns; ix++) heights[iz * columns + ix] = this.lie(ix, iz);
-    return heights;
+      yield 'laid';
+    }
+    this.made = heights;
   }
 
   /** How high the grid point (ix, iz) lies: the land's own ground, the mountains at the border running on into it, and its ways cut into it. */
@@ -187,7 +203,7 @@ class FarField {
    * border, and `snowAt(x, z, h)` how snowy the ground is.
    */
   colors(world, snowAt) {
-    this.shades ??= this.shade(world(), snowAt);
+    if (!this.shades) runToEnd(this.shadeSlices(world(), snowAt));
     return this.shades;
   }
 
@@ -209,7 +225,8 @@ class FarField {
     return at(3);
   }
 
-  shade(world, snowAt) {
+  /** Works out the colour of every point, a row at a time. */
+  *shadeSlices(world, snowAt) {
     const { land, xs, zs, columns, rows, heights } = this;
     const colors = new Uint8Array(columns * rows * 4);
     const normal = new THREE.Vector3();
@@ -255,8 +272,9 @@ class FarField {
           colors[i * 4 + k] = Math.round(value * 255);
         });
       }
+      yield 'shaded';
     }
-    return colors;
+    this.shades = colors;
   }
 }
 
