@@ -426,6 +426,24 @@ function layStone(out, band, { x, y, z, s, facing, own, dark, fell, seed }) {
 
 // --- What the land builds with it ---------------------------------------------------------------------
 
+/** How far out from its line a wall has to stand at height `y`, if not `stands`, for steep ground behind it not to come out of it there. */
+function clearOf(ground, [x, z, ox, oz], stands, y) {
+  // The ground is drawn in triangles some metres across: what counts is the highest of it a little behind the face.
+  const high = at => {
+    const [px, pz] = [x + ox * (at - 0.8), z + oz * (at - 0.8)];
+    return Math.max(ground(px, pz), ground(px - oz * 2, pz + ox * 2), ground(px + oz * 2, pz - ox * 2));
+  };
+  const lies = high(stands);
+  if (lies < y - 1) return stands;
+  for (let more = 0.6; more < 8; more += 0.6) {
+    const there = high(stands + more);
+    if (there >= y - 1) continue;
+    // Not where it only slopes away before the wall's foot: that is meant to be buried in it.
+    return lies - there > more * 0.5 ? stands + more : stands;
+  }
+  return stands;
+}
+
 /**
  * A wall of rock, a slice at a time; gives back its geometry, whose heights are above the basin's floor.
  *
@@ -445,6 +463,7 @@ function layStone(out, band, { x, y, z, s, facing, own, dark, fell, seed }) {
  *   from     nothing of it lower than this is built: what is always under the ground
  *   tops     how high the rock behind its edge stands, `tops(x, z)`, where that is less than `top`
  *   behind   how high the ground lies there, `behind(x, z)`, for its top to end under
+ *   ground   how high the ground lies, `ground(x, z)`: no slab is broken out of it so deep that the ground shows in its place
  *   cuts     how far along it it can be cut into pieces (see piecesOf)
  *   plain    the far shape: the same lines and outline with about a fifth of the triangles
  *
@@ -468,6 +487,7 @@ export function* wallSlices({
   from = -Infinity,
   tops = null,
   behind = null,
+  ground = null,
   cuts = [],
   plain = false,
 }) {
@@ -562,6 +582,7 @@ export function* wallSlices({
       } else if (y < 11.02) stands -= broken;
       if (y > shoulder) stands -= setback;
       if (room) stands = Math.max(stands, -room[i]);
+      if (ground && y < 50 && y < highest - 1) stands = clearOf(ground, line, stands, y);
       let dark = 1 - Math.min(0.4, worn);
       dark *= 1 - 0.42 * share * joint;
       const lie =
@@ -594,13 +615,21 @@ export function* wallSlices({
     const [, , ox, oz] = line;
     // The last row: in over the rock behind.
     const [under, over] = [((rows.length - 1) * count + i) * 3, (rows.length * count + i) * 3];
-    places[over] = places[under] - ox * back;
-    places[over + 2] = places[under + 2] - oz * back;
+    // Where the ground behind lies deep under its top, as far as that takes to come up.
+    let into = back;
+    while (
+      behind &&
+      into < back + 11 &&
+      behind(places[under] - ox * into, places[under + 2] - oz * into) < places[under + 1] - 1.5
+    )
+      into += 1.5;
+    places[over] = places[under] - ox * into;
+    places[over + 2] = places[under + 2] - oz * into;
     places[over + 1] = behind
       ? behind(places[over], places[over + 2]) - 0.35
       : places[under + 1] + (closed ? 0.25 : -0.6);
     deep[rows.length * count + i] = 1;
-    if (i % 60 === 59) yield 'rock';
+    if (i % (ground ? 24 : 60) === 23) yield 'rock';
   }
   if (closed) {
     // The top draws together to its middle.

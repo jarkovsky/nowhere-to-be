@@ -209,9 +209,9 @@ const JUNIPERS = {
 };
 export const JUNIPER_KINDS = Object.keys(JUNIPERS);
 
-/** The clumps of a crown, for a plainer shape each a little `larger` to close the gaps between them. */
-const clumps = (table, larger = 0) =>
-  table.map(([r, x, y, z, tall]) => ({ r: r * (larger || 1), x, y, z, tall, plain: larger > 0 }));
+/** The clumps of a crown, for a plainer shape each a little `larger` to close the gaps between them, and `plain` for the plainest. */
+const clumps = (table, larger = 1, plain = larger > 1) =>
+  table.map(([r, x, y, z, tall]) => ({ r: r * larger, x, y, z, tall, plain }));
 
 /** A leafy crown a few of its clumps at a time, each few with their share of its leaves: a whole one takes too long for one frame. */
 function* leafySlices(shape, random, table, middle, { count, ...look }) {
@@ -235,7 +235,9 @@ export function* juniperSlices(kind = 'leaning', distance = 'near') {
   if (distance === 'far') {
     addLimb(shape, [limbs[0][0], limbs[0].at(-2)], { sides: 3, ridge: 0, twist: 0 });
     if (bare.length > 2) addLimb(shape, [bare[0][0], bare[0].at(-2)], { sides: 3, ridge: 0, twist: 0 });
-    return addCrown(shape, random, clumps(crown.slice(0, 4), 1.25), middle, { lumpy: 0.18, far: true }).geometry(true);
+    return addCrown(shape, random, clumps(crown, 1.16, false), middle, { lumpy: 0.2, far: true, deep: 1.18 }).geometry(
+      true,
+    );
   }
   const mid = distance === 'mid';
   for (const limb of limbs)
@@ -250,7 +252,7 @@ export function* juniperSlices(kind = 'leaning', distance = 'near') {
   yield* leafySlices(
     shape,
     random,
-    clumps(crown, mid ? 1.1 : 0),
+    clumps(crown, mid ? 1.1 : 1),
     middle,
     mid
       ? { count: 70, size: 0.62, skirt: -0.7, loose: 1.4, tone: 0.24 }
@@ -323,7 +325,9 @@ export function* cottonwoodSlices(distance = 'near') {
   const middle = [0, 6.6, 0];
   if (distance === 'far') {
     addLimb(shape, [limbs[0][0], limbs[0].at(-2)], { sides: 3, ridge: 0, twist: 0, pale: BARK, dark: BARK });
-    return addCrown(shape, random, clumps(crown.slice(0, 7), 1.35), middle, { lumpy: 0.16, far: true }).geometry(true);
+    return addCrown(shape, random, clumps(crown, 1.14, false), middle, { lumpy: 0.18, far: true, deep: 1.1 }).geometry(
+      true,
+    );
   }
   const mid = distance === 'mid';
   limbs.forEach((limb, k) => {
@@ -339,7 +343,7 @@ export function* cottonwoodSlices(distance = 'near') {
   yield* leafySlices(
     shape,
     random,
-    clumps(crown, mid ? 1.1 : 0),
+    clumps(crown, mid ? 1.1 : 1),
     middle,
     mid
       ? { count: 200, size: 1.05, skirt: -0.75, loose: 1.5, tone: 0.24 }

@@ -136,10 +136,10 @@ function* junipersIn(kit) {
     items,
     geometry: near,
     mid,
-    midway: 95,
+    midway: 150,
     far,
     shadow: shadowCaster(far, 1.2, 0.24),
-    near: 62,
+    near: 74,
     material: foliageMaterial('boughs'),
   });
   yield 'junipers';
@@ -198,10 +198,10 @@ function* cottonwoodsIn(kit) {
     items,
     geometry,
     mid,
-    midway: 130,
+    midway: 210,
     far,
     shadow: shadowCaster(far, 4, 0.5),
-    near: 75,
+    near: 100,
     material: foliageMaterial('boughs'),
   });
   yield 'cottonwoods';
@@ -361,7 +361,7 @@ function* blockSlices(kit) {
     items,
     geometry: shapes,
     far: boulderGeometry(7669, { detail: 0, moss: 0, root: 0.3 }),
-    near: 75,
+    near: 100,
     range: 460,
     material: rockMaterial,
   });

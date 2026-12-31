@@ -13,7 +13,7 @@ import { fromMiddle, lies, slotMaterial } from './canyonlands-walls.js';
 
 const { middle, bowl } = CANYONLANDS_LIE;
 const trail = CANYONLANDS.ways.find(({ id }) => id === 'canyonlands-slickrock').path;
-const TONES = ['#cf8656', '#d99463', '#c47a4d', '#c98452'].map(tone => new THREE.Color(tone));
+const TONES = ['#c97b4c', '#d48a58', '#bd6f45', '#c4794a'].map(tone => new THREE.Color(tone));
 
 // --- The hard trail's ledges and cairns ---------------------------------------------------------------
 
@@ -198,6 +198,8 @@ function light(color, into) {
       .replace('#include <common>', '#include <common>\nvarying vec2 vAt;\nuniform float shine;\nuniform float sweep;')
       .replace('#include <color_fragment>', `#include <color_fragment>\n${into}`);
   };
+  // The blade and the beam are changed by the same words, but not to the same end.
+  material.customProgramCacheKey = () => into;
   return material;
 }
 /** The blade: a long thin wedge, broad above and drawn to a point under the spiral. */
@@ -207,9 +209,9 @@ const bladeMaterial = light(
     float fallen = smoothstep( -1.9, 2.5, vAt.y );
     float half_ = mix( 0.02, 0.2, fallen );
     float off = abs( vAt.x - sweep - vAt.y * 0.07 );
-    float in_ = 1.0 - smoothstep( half_, half_ + 0.07, off );
+    float in_ = 1.0 - smoothstep( half_, half_ + 0.1, off );
     float ends = smoothstep( -2.0, -1.7, vAt.y ) * ( 1.0 - smoothstep( 1.9, 2.6, vAt.y ) );
-    diffuseColor.a = shine * ( in_ * ends * 0.95 + 0.1 * ends * ( 1.0 - smoothstep( 0.0, 1.0, off ) ) );
+    diffuseColor.a = shine * ( in_ * ends * 0.62 + 0.09 * ends * ( 1.0 - smoothstep( 0.0, 1.0, off ) ) );
   `,
 );
 /** The dust the light comes down through, over it. */

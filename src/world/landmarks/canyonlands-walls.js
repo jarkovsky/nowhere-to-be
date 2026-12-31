@@ -13,9 +13,9 @@ const { middle, floor, edges, buttes, tops, shelf, wash, slotEnds, bowl } = CANY
 
 /** How long the pieces are that a wall is cut into, and from how far off one is drawn plainly, in metres. */
 const PIECE = 72;
-const NEAR = 125;
+const NEAR = 170;
 /** The same for a butte, which is looked at from all round. */
-const BUTTE_NEAR = 170;
+const BUTTE_NEAR = 380;
 
 /** How high the ground lies over the basin's floor at [x, z] from the land's middle. */
 export const lies = (x, z) => terrainHeight(x + middle.x, z + middle.z) - floor;
@@ -82,7 +82,7 @@ function* raise(group, obstacles, { line, ...spec }) {
   const way = wallLine(line);
   const count = Math.max(1, Math.round(way.length / PIECE));
   const cuts = Array.from({ length: count - 1 }, (_, k) => ((k + 1) * way.length) / count);
-  const all = { line, cuts, behind: lies, ...spec };
+  const all = { line, cuts, behind: lies, ground: lies, ...spec };
   const near = yield* wallSlices(all);
   yield* solidFoot(way, near.userData.toe, obstacles);
   const shapes = piecesOf(near);
@@ -105,7 +105,7 @@ export const overShelf = (() => {
   const line = [];
   for (let s = from; s <= to; s += 6) {
     const { x, z, dx, dz } = path.at(s);
-    line.push([x + dz * 9 - middle.x, z - dx * 9 - middle.z]);
+    line.push([x + dz * 8 - middle.x, z - dx * 8 - middle.z]);
   }
   return line;
 })();
@@ -147,7 +147,18 @@ export function* wallsSlices(group, obstacles) {
 export function* buttesSlices(group, obstacles) {
   const own = fromMiddle(group);
   for (const [k, { line, top }] of buttes.entries()) {
-    const spec = { line, closed: true, top, round: 0.1, bays: 2.6, steps: 4, rubble: 0.8, seed: 23 + k * 6, wide: 4.8 };
+    const spec = {
+      line,
+      closed: true,
+      top,
+      ground: lies,
+      round: 0.1,
+      bays: 2.6,
+      steps: 4,
+      rubble: 0.8,
+      seed: 23 + k * 6,
+      wide: 4.8,
+    };
     const near = yield* wallSlices(spec);
     yield* solidFoot(wallLine(line, true), near.userData.toe, obstacles);
     const plain = yield* wallSlices({ ...spec, plain: true });

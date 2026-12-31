@@ -122,7 +122,7 @@ test('the slot, the domes, the trees and the paintings are whole', () => {
     for (const kind of JUNIPER_KINDS) sound(juniperGeometry(kind, distance), `a ${kind} juniper`);
     sound(cottonwoodGeometry(distance), 'a cottonwood');
   }
-  assert.ok(triangles(juniperGeometry('bushy', 'far')) < 60 && triangles(cottonwoodGeometry('far')) < 120);
+  assert.ok(triangles(juniperGeometry('bushy', 'far')) < 160 && triangles(cottonwoodGeometry('far')) < 220);
   sound(muralGeometry(), 'the painted wall');
   sound(spiralGeometry(), 'the noon spiral');
 });

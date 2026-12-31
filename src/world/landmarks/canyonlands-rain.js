@@ -49,6 +49,8 @@ function wet(into, { side = THREE.FrontSide } = {}) {
       )
       .replace('#include <emissivemap_fragment>', into);
   };
+  // The two are changed by the same words, but not to the same end.
+  material.customProgramCacheKey = () => into;
   return material;
 }
 
@@ -114,6 +116,7 @@ const DEEP = new THREE.Color('#7b4a33');
 /** The falls over the rim, down the face of `walls`: free of it where it stands in, over it where it stands out. */
 function* fallsSlices(own, walls) {
   const way = wallLine(rimLine);
+  const shapes = [];
   for (const [s, broad] of FALLS) {
     const [x, z, ox, oz] = way.at(s);
     const [brow, foot] = [lies(x - ox * 19, z - oz * 19) + 2, lies(x + ox * 9, z + oz * 9) - 0.3];
@@ -150,11 +153,12 @@ function* fallsSlices(own, walls) {
         tone: SILVER,
       };
     });
-    const mesh = new THREE.Mesh(geometry, fallMaterial);
-    mesh.renderOrder = 2;
-    own.add(mesh);
+    shapes.push(geometry);
     yield 'falls';
   }
+  const mesh = new THREE.Mesh(merged(shapes), fallMaterial);
+  mesh.renderOrder = 2;
+  own.add(mesh);
 }
 
 /** How deep the stream is in the middle of the bed when it runs full. */
@@ -371,13 +375,14 @@ export function* rainSlices(group, walls) {
   const own = fromMiddle(group);
   const before = own.children.length;
   yield* fallsSlices(own, walls);
-  const stream = new THREE.Mesh(streamGeometry(), streamMaterial);
+  const running = streamGeometry();
   yield 'stream';
   const { geometry, found } = poolsGeometry();
-  const pools = new THREE.Mesh(geometry, streamMaterial);
-  stream.renderOrder = pools.renderOrder = 1;
-  stream.receiveShadow = pools.receiveShadow = true;
-  own.add(stream, pools);
+  yield 'pools';
+  const stream = new THREE.Mesh(merged([running, geometry]), streamMaterial);
+  stream.renderOrder = 1;
+  stream.receiveShadow = true;
+  own.add(stream);
   const waters = own.children.slice(before);
   yield 'pools';
   const flowers = yield* flowersSlices(own);
