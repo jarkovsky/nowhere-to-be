@@ -632,6 +632,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     ...tunnel.occluders,
     ...waterfall.occluders,
     ...airfield.occluders,
+    ...(village.occluders ?? []),
     ...gate.occluders,
     ...depot.occluders,
     ...desert.occluders,
@@ -649,6 +650,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     ...(rockTunnel.roofs ?? []),
     ...(oldTunnel.roofs ?? []),
     ...airfield.roofs,
+    ...(village.roofs ?? []),
     ...(footViaduct.roofs ?? []),
     ...(footChateau.roofs ?? []),
     ...(shipyard.roofs ?? []),
@@ -750,14 +752,14 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     /**
      * Which vehicle the player drives, and the first responder's base it is parked at, or null (see
      * world/bases.js): while it is the fire engine, the village's own is out, and parked in its bay
-     * the fire station rolls its door up; the new town's police station and hospital answer theirs,
-     * whichever of a base's vehicles it is.
+     * the fire station's door goes up, and stays up while the player's `car` ({ x, z }) is about it; the
+     * new town's police station and hospital answer theirs, whichever of a base's vehicles it is.
      */
-    setResponder: (vehicle, parked) => {
-      village.setResponder?.(vehicle === 'fireengine', parked?.vehicles.includes('fireengine') ?? false);
+    setResponder: (vehicle, parked, car = null) => {
+      village.setResponder?.(vehicle === 'fireengine', parked?.vehicles.includes('fireengine') ?? false, car);
       newtownStation.setResponder?.(parked?.vehicles[0] ?? null);
     },
-    /** The village fire station: whether its fire engine is on its apron, and how far its door is up. */
+    /** The village fire station: whether its fire engine is on its apron, and how far its doors are up. */
     fireStation: () => village.getState?.() ?? null,
     /** The fire engine at the village answers a honk nearby, and the mountains' animals run from one. */
     hearHorn: (x, z) =>
@@ -859,7 +861,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (due(near.fjord)) fjord.update(owed);
       if (due(near.lofoten)) lofoten.update(owed);
       if (due(near.farms)) farms.update(time);
-      if (due(near.village)) village.update(owed);
+      if (due(near.village)) village.update(owed, player);
       if (due(near.foothouses)) footHouses.update(time, night);
       if (due(near.footsquare)) footSquare.update(owed, night, player);
       if (due(near.footgarage)) footGarage.update(night);

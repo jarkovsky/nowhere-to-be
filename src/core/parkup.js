@@ -2,7 +2,9 @@
 // belongs to (see world/bases.js), it parks there, and the place answers. It is held still while it
 // does, and then drives on by itself for a driver on cruise or with the pedal still down; a pedal
 // pressed or the wheel turned lets it go sooner. Let go, it can only park there again once it has
-// been out of the ring. Pure logic, independent of rendering.
+// been out of the ring. A base that is driven into (one with a bay `inside`) then has its ring in
+// there, where it parks once more; from then on no ring is shown until it has been well away. Pure
+// logic, independent of rendering.
 import { steeringOf } from './stops.js';
 import { RING } from './towhome.js';
 
@@ -18,12 +20,25 @@ const STEERED = { after: 1.5, steer: 0.5, time: 0.6 };
 /** Carried or moved this far from where it parked, it has gone. */
 const MOVED = 1.5;
 
+const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
 /** The base the vehicle called `vehicle` belongs to, among `bases`, or null. */
 export const baseOf = (bases, vehicle) => bases.find(base => base.vehicles.includes(vehicle)) ?? null;
 
+/** Where `base`'s bay is just now, for the vehicle as it stands with it: in front of the place, or inside. */
+export const bayNow = (park, base) => (base?.inside && park.shownIn === base ? base.inside : base);
+
+/** The bay to mark for it, or null for none: let go inside, nothing hangs in its way out. */
+export const bayShown = (park, base) =>
+  park.shownIn && park.shownIn === base && park.been ? null : bayNow(park, base);
+
+/** How far from the middle of `bay` a vehicle stopped still parks in it. */
+export const reachOf = bay => bay.reach ?? BASE_RING;
+
 /**
  * Where the player's vehicle stands with its base: `parked` is the base it is parked at, or null,
- * and `time` how long it has been there.
+ * `time` how long it has been there, `shownIn` the base whose bay inside it is shown on to, and
+ * `been` whether it has parked in there since.
  */
 export function createParkUp(bases) {
   return {
@@ -31,6 +46,8 @@ export function createParkUp(bases) {
     parked: null,
     time: 0,
     ringed: 0,
+    shownIn: null,
+    been: false,
     /** The base it was let go from, until it has been out of its ring. */
     left: null,
     steered: 0,
@@ -47,7 +64,12 @@ export function createParkUp(bases) {
  */
 export function stepParkUp(park, vehicle, car, dt, input = {}) {
   const base = baseOf(park.bases, vehicle);
-  const inside = base !== null && Math.hypot(car.x - base.x, car.z - base.z) < BASE_RING;
+  // Another vehicle, or well away from it, it finds the bay in front of the place again.
+  if (park.shownIn && (park.shownIn !== base || apart(car, base.inside) > base.inside.away)) {
+    Object.assign(park, { shownIn: null, been: false, left: null });
+  }
+  const bay = bayNow(park, base);
+  const inside = base !== null && apart(car, bay) < reachOf(bay);
   const { forward = false, backward = false, cruise = false } = input;
   const pressed = (forward && !park.pressed.forward) || (backward && !park.pressed.backward);
   Object.assign(park.pressed, { forward, backward });
@@ -59,7 +81,11 @@ export function stepParkUp(park, vehicle, car, dt, input = {}) {
     const moved = Math.hypot(car.x - park.at.x, car.z - park.at.z) > MOVED;
     const done = park.time > ANSWER && (cruise || forward);
     if (park.parked === base && inside && !moved && !pressed && !done && park.steered < STEERED.time) return null;
-    Object.assign(park, { parked: null, ringed: 0, steered: 0, left: inside ? base : null });
+    // Let go in front of a place that is driven into, it is shown on inside.
+    const showIn = base?.inside && park.parked === base && park.shownIn !== base;
+    Object.assign(park, { parked: null, ringed: 0, steered: 0, left: inside && !showIn ? base : null });
+    if (showIn) park.shownIn = base;
+    else if (park.shownIn) park.been = true;
     return 'left';
   }
   const stopped = inside && park.left !== base && !backward && Math.abs(car.speed) < RING_SPEED;

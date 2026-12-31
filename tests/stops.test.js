@@ -545,6 +545,8 @@ test('a first responder driven in on cruise parks, is held while the base answer
     while (made.park.parked && held < 20) step((held += STEP));
     assert.ok(Math.abs(held - ANSWER) < 0.2, `${spot.id} held ${held.toFixed(1)} s`);
     assert.ok(Math.hypot(state.x - at.x, state.z - at.z) < 0.5, 'standing still');
+    // One that is driven into is gone on into from there (see firestation.test.js).
+    if (BASES.find(base => base.vehicles[0] === spot.id).inside) continue;
     // Away again without touching anything, and not caught again on the way.
     let away = 0;
     for (let t = 0; t < 25 && away < 14; t += STEP) {

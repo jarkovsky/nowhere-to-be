@@ -2274,8 +2274,19 @@ export function buildHeightField() {
   function flattenPads(pads) {
     for (const pad of pads) {
       const level = pad.level === 'ground' ? sampleGrid(pad.x, pad.z) : (pad.level ?? naturalHeight(pad.x, pad.z));
-      forEachVertexNear(pad.x, pad.z, pad.radius + pad.falloff, (vertex, _x, _z, distance) => {
-        heights[vertex] = lerp(heights[vertex], level, 1 - smoothstep(distance, pad.radius, pad.radius + pad.falloff));
+      const { box } = pad;
+      const [cos, sin] = box ? [Math.cos(box.rotation), Math.sin(box.rotation)] : [];
+      /** How far out of the pad's box the point is, in the frame the box is drawn in. */
+      const outside = (dx, dz) =>
+        Math.hypot(
+          Math.max(Math.abs(dx * cos - dz * sin) - box.halfX, 0),
+          Math.max(Math.abs(dx * sin + dz * cos) - box.halfZ, 0),
+        );
+      forEachVertexNear(pad.x, pad.z, pad.radius + pad.falloff, (vertex, x, z, distance) => {
+        const beyond = box
+          ? smoothstep(outside(x - pad.x, z - pad.z), 0, pad.falloff)
+          : smoothstep(distance, pad.radius, pad.radius + pad.falloff);
+        heights[vertex] = lerp(heights[vertex], level, 1 - beyond);
       });
     }
   }
@@ -2420,6 +2431,16 @@ export function buildHeightField() {
   for (const { path, halfWidth } of DRIVEWAYS) levelAlong(path, () => halfWidth + 0.6, 6, { grade: 0.12 });
   // Pads come after the side tracks so the tracks run up onto level ground.
   flattenPads(PADS.filter(pad => !pad.land && !pad.laid && !inDesertBox(pad.x, pad.z)));
+  // Those laid later then climb evenly from two metres out of their forecourts to the road, cut into the bank behind the pad or raised over it.
+  for (const { path, halfWidth, later } of DRIVEWAYS) {
+    if (!later) continue;
+    const [from, to] = [path.samples[0], path.samples.at(-1)].map(p => sampleGrid(p.x, p.z));
+    const levels = path.samples.map(({ s }) => {
+      const t = Math.max(0, s - 2) / (path.length - 2);
+      return lerp(from, to, lerp(t, smoothstep(t, 0, 1), 0.5));
+    });
+    levelAlong(path, () => halfWidth + 0.8, 5, { levels, banks: 1 });
+  }
   // Behind a yard cut into a hillside the bank is eased back to a slope a car can drive up.
   for (const bank of EASED_BANKS) {
     const level = sampleGrid(bank.x, bank.z);

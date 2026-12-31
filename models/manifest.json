@@ -953,6 +953,16 @@
         { "name": "wheel.rr", "parent": null, "triangles": 548 }
       ]
     },
+    "copperbeech": {
+      "kind": "landmark",
+      "source": "7881ced0a82b49f6",
+      "file": "612b041e4a3a99a4",
+      "blender": "5.2.1",
+      "bytes": 300976,
+      "triangles": 7778,
+      "far": 0,
+      "nodes": [{ "name": "body", "parent": null, "triangles": 7778 }]
+    },
     "countrybus": {
       "kind": "traffic",
       "source": "152b0f4e1fab1d72",
@@ -1598,16 +1608,81 @@
       ]
     },
     "firestation": {
-      "kind": "prop",
-      "source": "3d4a8f67e253e645",
-      "file": "fed8f843e29b3a7f",
+      "kind": "landmark",
+      "source": "d9106245fec4119b",
+      "file": "a238da03e7f8d45e",
       "blender": "5.2.1",
-      "bytes": 108588,
-      "triangles": 1796,
+      "bytes": 238384,
+      "triangles": 7638,
       "far": 0,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 1640 },
-        { "name": "door", "parent": null, "triangles": 156 }
+        { "name": "body", "parent": null, "triangles": 7142 },
+        { "name": "door", "parent": null, "triangles": 496 }
+      ]
+    },
+    "firestationlockers": {
+      "kind": "landmark",
+      "source": "1e06023a3ffd0cac",
+      "file": "90f19fec3213fbf6",
+      "blender": "5.2.1",
+      "bytes": 163944,
+      "triangles": 4064,
+      "far": 0,
+      "nodes": [
+        { "name": "gear", "parent": null, "triangles": 2464 },
+        { "name": "lockers", "parent": null, "triangles": 1600 }
+      ]
+    },
+    "firestationroom": {
+      "kind": "landmark",
+      "source": "c5aa8bd7880d2127",
+      "file": "1656d7dcb935f1f9",
+      "blender": "5.2.1",
+      "bytes": 293876,
+      "triangles": 7236,
+      "far": 0,
+      "nodes": [{ "name": "room", "parent": null, "triangles": 7236 }]
+    },
+    "firestationtower": {
+      "kind": "landmark",
+      "source": "4b59bc937a558d94",
+      "file": "752c7c0d862badb7",
+      "blender": "5.2.1",
+      "bytes": 258908,
+      "triangles": 7988,
+      "far": 0,
+      "nodes": [{ "name": "body", "parent": null, "triangles": 7988 }]
+    },
+    "firestationwing": {
+      "kind": "landmark",
+      "source": "2921508413e59df7",
+      "file": "943b553a1babc4d9",
+      "blender": "5.2.1",
+      "bytes": 295280,
+      "triangles": 7882,
+      "far": 0,
+      "nodes": [{ "name": "body", "parent": null, "triangles": 7882 }]
+    },
+    "firestationyard": {
+      "kind": "landmark",
+      "source": "2c4649a3014f31c1",
+      "file": "8d8ed1499332c531",
+      "blender": "5.2.1",
+      "bytes": 284696,
+      "triangles": 7710,
+      "far": 0,
+      "nodes": [
+        { "name": "board", "parent": null, "triangles": 1428 },
+        { "name": "drain", "parent": null, "triangles": 540 },
+        { "name": "flag.brigade", "parent": null, "triangles": 640 },
+        { "name": "flag.country", "parent": null, "triangles": 608 },
+        { "name": "flag.town", "parent": null, "triangles": 640 },
+        { "name": "kerb", "parent": null, "triangles": 36 },
+        { "name": "lamp", "parent": null, "triangles": 326 },
+        { "name": "paving", "parent": null, "triangles": 228 },
+        { "name": "pole", "parent": null, "triangles": 434 },
+        { "name": "setts", "parent": null, "triangles": 2412 },
+        { "name": "well", "parent": null, "triangles": 418 }
       ]
     },
     "fishingboat": {
@@ -1791,6 +1866,26 @@
         { "name": "wheel.rr", "parent": null, "triangles": 680 },
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
+    },
+    "flats": {
+      "kind": "landmark",
+      "source": "6bb1d1ae3366339e",
+      "file": "7e100fe412cd0454",
+      "blender": "5.2.1",
+      "bytes": 230596,
+      "triangles": 6756,
+      "far": 0,
+      "nodes": [{ "name": "body", "parent": null, "triangles": 6756 }]
+    },
+    "florian": {
+      "kind": "landmark",
+      "source": "7d166b3ab945b6d8",
+      "file": "d0bbe126e93b6f5c",
+      "blender": "5.2.1",
+      "bytes": 227944,
+      "triangles": 7840,
+      "far": 0,
+      "nodes": [{ "name": "body", "parent": null, "triangles": 7840 }]
     },
     "flyingegret": {
       "kind": "animal",
@@ -2416,19 +2511,6 @@
         { "name": "wheel.fr", "parent": null, "triangles": 388 },
         { "name": "wheel.rl", "parent": null, "triangles": 430 },
         { "name": "wheel.rr", "parent": null, "triangles": 430 }
-      ]
-    },
-    "hosetower": {
-      "kind": "prop",
-      "source": "cd8b913a09fefc70",
-      "file": "6fc9dc5cb1700d29",
-      "blender": "5.2.1",
-      "bytes": 46836,
-      "triangles": 836,
-      "far": 0,
-      "nodes": [
-        { "name": "siren", "parent": null, "triangles": 162 },
-        { "name": "tower", "parent": null, "triangles": 674 }
       ]
     },
     "hospitalfront": {
@@ -4196,6 +4278,16 @@
         { "name": "wheel.rr", "parent": null, "triangles": 660 },
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
+    },
+    "schoolhouse": {
+      "kind": "landmark",
+      "source": "f2ab1195afde1277",
+      "file": "58eaaf0ced1533da",
+      "blender": "5.2.1",
+      "bytes": 323456,
+      "triangles": 7964,
+      "far": 0,
+      "nodes": [{ "name": "body", "parent": null, "triangles": 7964 }]
     },
     "sheep": {
       "kind": "animal",
