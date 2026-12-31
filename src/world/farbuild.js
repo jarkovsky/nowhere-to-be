@@ -19,10 +19,13 @@ import { spanSlices } from './landmarks/spans.js';
 import { groundSlices } from './ground.js';
 import { groundColors } from './groundcolor.js';
 import { reachSlices } from './landmarks/index.js';
+import { canyonlandsSlices } from './landmarks/canyonlands.js';
+import { highlandsSlices } from './landmarks/highlands.js';
 import { CLEARINGS } from './landmarks/northwoods-plants.js';
 import { northwoodsSlices } from './landmarks/northwoods.js';
 import { passSlices } from './landmarks/passes.js';
 import { rainforestSlices } from './landmarks/rainforest.js';
+import { savannaSlices } from './landmarks/savanna.js';
 import { swampSlices } from './landmarks/swamp.js';
 import { SHORT_OF_BORDER } from './landmarks/farways.js';
 import { landGrass } from './landgrass.js';
@@ -36,7 +39,14 @@ import { placeBoulder, snowCover, takeUpBoulders, terrainHeight } from './terrai
 import { fenceLine, neckLines, postGeometry, postsAndRails, railGeometry, waySlices } from './wayside.js';
 
 /** What stands and grows in each land. */
-const FILLED = { swamp: swampSlices, rainforest: rainforestSlices, northwoods: northwoodsSlices };
+export const FILLED = {
+  swamp: swampSlices,
+  rainforest: rainforestSlices,
+  northwoods: northwoodsSlices,
+  canyonlands: canyonlandsSlices,
+  savanna: savannaSlices,
+  highlands: highlandsSlices,
+};
 
 /** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
 const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
@@ -157,8 +167,10 @@ function kitFor(land, group, scatter, { added, places, down }) {
      * Stands something in the land: `build(group, obstacles)`, which may be a generator, puts it in a
      * group of its own, which is drawn only within `sight` metres and out of the haze, and may give
      * back `{ update(dt, night, player), colliders, occluders, roofs, shelters }`: the same as a landmark
-     * does in landmarks/index.js. Out of the picture it is updated only a few times a second, by all
-     * the time gone by (see core/resting.js). `roams` is how far anything in it wanders.
+     * does in landmarks/index.js, and `stops`, the places in it that a car is helped to a stop at, and
+     * `hearHorn(x, z, say)`, called when the car blows its horn at (x, z) within `sight` of it: `say(x, z)` sounds
+     * that same horn again from there, as an echo does. Out of the picture it is updated only a few times a second,
+     * by all the time gone by (see core/resting.js). `roams` is how far anything in it wanders.
      */
     *stand(name, build, { sight = SIGHT, roams = 0 } = {}) {
       const own = new THREE.Group();
@@ -206,6 +218,7 @@ function kitFor(land, group, scatter, { added, places, down }) {
       for (let k = 0; k < count; k++) {
         const [px, pz] = [x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z];
         if (land.outside(px, pz) > -inside || land.wayAt(px, pz, clear) || !keeps(px, pz, random)) continue;
+        if (land.offCamp(px, pz) < 1) continue;
         const h = terrainHeight(px, pz);
         if (!wet && h < land.water(px, pz) + 0.1) continue;
         const slope = Math.hypot(terrainHeight(px + 1, pz) - h, terrainHeight(px, pz + 1) - h);
@@ -574,7 +587,8 @@ export function createFarLands(
   const colliders = [];
   const leaving = [];
   const unseen = [];
-  const known = { occluders, roofs, shelters };
+  const stops = [];
+  const known = { occluders, roofs, shelters, stops };
   /** What the places of a land give of a `kind` of those. */
   const given = (places, kind) => places.flatMap(({ result }) => result[kind] ?? []);
   const lands = FAR_LANDS.map(land => {
@@ -597,6 +611,8 @@ export function createFarLands(
   return {
     /** What moves in the lands near the camera and can be bumped into. */
     colliders,
+    /** Where in the lands that are here a car is helped to a stop (see stops.js): { id, x, z, radius, stays }. */
+    stops,
     /** What has the car wait on the road to a land that isn't here yet (see landwait.js). */
     wait: createLandWait(lands),
     /**
@@ -625,13 +641,17 @@ export function createFarLands(
       const one = lands.find(({ renewable }) => renewable);
       if (one) Object.assign(one, { renewable: false, closed: true });
     },
-    /** Builds for about `budget` milliseconds whichever land the camera at (x, z) is coming to. */
+    /** Builds for about `budget` milliseconds whichever land the camera at (x, z) is coming to, the nearest first. */
     step(x, z, budget) {
+      let next = null;
+      let least = COMING;
       for (const one of lands) {
-        if (farFrom(one.land, x, z) > COMING || !one.buildable) continue;
-        one.step(budget);
-        return;
+        const far = farFrom(one.land, x, z);
+        if (far > least || !one.buildable) continue;
+        next = one;
+        least = far;
       }
+      next?.step(budget);
     },
     /** Whether there is anything for step to do for a camera at (x, z). */
     waiting: (x, z) => lands.some(one => farFrom(one.land, x, z) < COMING && one.buildable),
@@ -708,6 +728,15 @@ export function createFarLands(
           }
           if (distance < 200 && result.colliders) colliders.push(...result.colliders);
         }
+      }
+    },
+    /** The car's horn, blown at (x, z), heard by all that stands within its own sight of there in the lands that are here (see stand): `say(x, z)` sounds the same horn from a place. */
+    hearHorn(x, z, say) {
+      for (const one of lands) {
+        if (!one.awake) continue;
+        for (const { sphere, sight, result } of one.parts.places)
+          if (result.hearHorn && Math.hypot(sphere.center.x - x, sphere.center.z - z) - sphere.radius < sight)
+            result.hearHorn(x, z, say);
       }
     },
     /** How many things of the lands let go of are still to be taken off the graphics card. */

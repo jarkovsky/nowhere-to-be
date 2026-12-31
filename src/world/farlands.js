@@ -23,14 +23,17 @@
 //     together as the game runs: it would not be there. The same test finds the first; nothing finds the second.
 // Two lands that use the same model each have it. tests/landpacks.test.js also says what is in each pack, and holds
 // what is fetched before the game can be played to its size. Restart the dev server after adding a land.
+import { CANYONLANDS } from './canyonlands.js';
+import { HIGHLANDS } from './highlands.js';
 import { BORDER } from './landsite.js';
 import { NORTHWOODS } from './northwoods.js';
 import { RAINFOREST } from './rainforest.js';
+import { SAVANNA } from './savanna.js';
 import { SWAMP } from './swamp.js';
 
-export { NORTHWOODS, RAINFOREST, SWAMP };
+export { CANYONLANDS, HIGHLANDS, NORTHWOODS, RAINFOREST, SAVANNA, SWAMP };
 
-export const FAR_LANDS = [SWAMP, RAINFOREST, NORTHWOODS];
+export const FAR_LANDS = [SWAMP, RAINFOREST, NORTHWOODS, CANYONLANDS, SAVANNA, HIGHLANDS];
 
 /** True out past the border, where only the far lands have any ground. */
 export const pastBorder = (x, z) => x < -BORDER || x > BORDER || z < -BORDER || z > BORDER;
@@ -76,5 +79,8 @@ export function farFrom(land, x, z) {
   const { box, mouth } = land;
   const toBox = Math.hypot(Math.max(box.x0 - x, 0, x - box.x1), Math.max(box.z0 - z, 0, z - box.z1));
   // Inside the border the mountains along it hide the land but for the gap its road goes through.
-  return pastBorder(x, z) ? toBox : Math.hypot(x - mouth.x, z - mouth.z);
+  if (!pastBorder(x, z)) return Math.hypot(x - mouth.x, z - mouth.z) + land.winds;
+  // Two lands may lie side by side, but the mountains stand between them: from one there is no way to the other, nor a view of it.
+  for (const other of FAR_LANDS) if (other !== land && other.has(x, z) && !land.has(x, z)) return Infinity;
+  return toBox;
 }

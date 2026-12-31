@@ -34,7 +34,7 @@ function linesOut(land) {
     for (let k = 1; k <= count; k++) lines.push(from + ((to - from) * k) / count);
   };
   run(middle - reach - 10, CELLS.pass);
-  run(middle + reach + 10, CELLS.land);
+  run(middle + reach + (land.fine ?? 10), CELLS.land);
   run(deep, CELLS.beyond);
   return lines;
 }
@@ -223,7 +223,8 @@ class FarField {
         const up = this.normal(ix, iz, normal).y;
         let grass = land.color(x, z, h, up, tone);
         // Bare rock where it is steep and high up, and snow above that.
-        stone.copy(land.rock ?? ROCK).lerp(ALPINE, valueNoise(x / 9, z / 11, 4057));
+        if (land.stone) land.stone(x, z, h, stone);
+        else stone.copy(land.rock ?? ROCK).lerp(ALPINE, valueNoise(x / 9, z / 11, 4057));
         const steep = smoothstep(up, 0.86, 0.68);
         const high = smoothstep(h, land.level + 55, land.level + 90) * 0.7;
         tone.lerp(stone, Math.max(steep * 0.9, high));
