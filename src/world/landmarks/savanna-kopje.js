@@ -450,6 +450,8 @@ export function* buildScarp(group, obstacles) {
     const bulge =
       5.5 * (Math.abs(valueNoise(z / 15, 1.7, 7793) - 0.5) * 2 - 0.35) + 2.2 * (valueNoise(z / 5.2, 6.1, 7795) - 0.5);
     const first = positions.length / 3;
+    // At the gap it comes up out of the slope, all of it: cut off there it would stand on edge beside the road.
+    const risen = smoothstep(off, 17, 46);
     for (let b = 0; b <= BEDS + 1; b++) {
       const t = Math.min(b / BEDS, 1);
       const y = top - 0.2 - high * (b > BEDS ? 1.12 : t);
@@ -458,9 +460,11 @@ export function* buildScarp(group, obstacles) {
       // The ground behind it goes up in a slope: it stands in front of all of that, with a shelf of rock back to the top.
       const out = b === 0 ? -8 : b > BEDS ? 24 : 15.5 + bulge * (0.5 + 0.5 * t) + hard + t * 3.4;
       const px = x - out;
+      const ground = terrainHeight(px, z);
+      const stood = b === 0 ? ground - 0.15 : b > BEDS ? Math.min(y, ground - 0.8) : y;
       positions.push(
         px,
-        b === 0 ? terrainHeight(px, z) - 0.15 : b > BEDS ? Math.min(y, terrainHeight(px, z) - 0.8) : y,
+        ground - 0.7 + (stood - ground + 0.7) * risen,
         z + (valueNoise(k * 1.3, b * 1.7, 7797) - 0.5) * 1.6,
       );
       SAVANNA.stone(px, z, y + 0.4 * hard, color);

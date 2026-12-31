@@ -16,7 +16,10 @@ import {
   termiteMoundGeometry,
 } from '../src/world/landmarks/savanna-rocks.js';
 import { GRASSES, savannaGrassGeometry } from '../src/world/landmarks/savanna-grass.js';
+import { buildScarp } from '../src/world/landmarks/savanna-kopje.js';
 import { SAVANNA } from '../src/world/savanna.js';
+import { terrainHeight } from '../src/world/terrain.js';
+import { runToEnd } from '../src/core/slices.js';
 import { testsOf } from './openland.js';
 
 const test = testsOf(SAVANNA);
@@ -112,6 +115,21 @@ test('boulders and slabs are closed, face outward and reach into the ground', ()
     assert.ok(sound(slab));
     assert.ok(sizeOf(slab).min.y < 0, 'a slab lies in the ground');
   }
+});
+
+test('the red cliff comes up out of the slope on either side of the road, and stands nowhere on edge', () => {
+  const group = new THREE.Group();
+  runToEnd(buildScarp(group, []));
+  const { array: at } = group.children.find(mesh => mesh.name === 'cliff').geometry.attributes.position;
+  let near = 0;
+  for (let i = 0; i < at.length; i += 3) {
+    const [x, y, z] = at.subarray(i, i + 3);
+    // Its last columns by the gap: along the edge of the escarpment they lie across the road's own way.
+    if (!SAVANNA.road.isNear(x, z, 24) || SAVANNA.road.nearest(x, z).distance > 17.5) continue;
+    near++;
+    assert.ok(y < terrainHeight(x, z) + 0.5, `${(y - terrainHeight(x, z)).toFixed(1)} m of it stands up at ${x}, ${z}`);
+  }
+  assert.ok(near > 10, 'it ends by the road');
 });
 
 test('the balanced rock stands on a foot far narrower than itself, over the middle of its seat', () => {
