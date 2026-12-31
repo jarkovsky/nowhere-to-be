@@ -1,6 +1,6 @@
-// Saved choices: the car's colour, roof items and bikes, and settings. The vehicle is chosen
-// afresh each visit, always starting in the off-roader. Stored in localStorage when
-// available; otherwise it lasts for the visit.
+// Saved choices: the car's colour, roof items and bikes, settings, and the music already heard.
+// The vehicle is chosen afresh each visit, always starting in the off-roader. Stored in
+// localStorage when available; otherwise it lasts for the visit.
 
 // The key keeps the game's original working title so existing saves survive.
 export const SAVE_KEY = 'little-wilds-adventures-v1';
@@ -49,6 +49,7 @@ const DEFAULTS = {
   camp: false,
   sound: true,
   music: true,
+  heard: [],
   rainbow: false,
   minimap: false,
   tiltReverse: false,
@@ -70,6 +71,8 @@ export function sanitise(saved) {
     camp: saved.camp === true,
     sound: saved.sound !== false,
     music: saved.music !== false,
+    // Names of music tracks, the latest last (see music.js, which passes over any it doesn't know).
+    heard: list(saved.heard, track => typeof track === 'string'),
     rainbow,
     minimap: saved.minimap === true,
     tiltReverse: saved.tiltReverse === true,

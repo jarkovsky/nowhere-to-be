@@ -1,9 +1,37 @@
-// Calm lo-fi music under the game: a handful of tracks (public/music, CC0, see the README)
-// played in a shuffled order, with a quiet spell between one and the next. Each is streamed
-// through one <audio> element rather than decoded whole, which would take tens of megabytes
-// a track. The files are already matched in loudness and fade in and out.
+// Calm lo-fi music under the game: some two dozen tracks (public/music, CC0, see CREDITS.md there)
+// played in a shuffled order that goes on from visit to visit, with a quiet spell between one and
+// the next. Each is streamed through one <audio> element rather than decoded whole, which would
+// take tens of megabytes a track. The files are already matched in loudness and fade in and out.
 
-export const TRACKS = ['autumn', 'letting-go-of-the-past', 'clouds', 'dream-pop', 'old-age', 'poor-but-happy'];
+export const TRACKS = [
+  'autumn',
+  'letting-go-of-the-past',
+  'clouds',
+  'dream-pop',
+  'old-age',
+  'poor-but-happy',
+  'a-little-shade',
+  'two-hour-delay',
+  'something-in-the-air',
+  'first-snow',
+  'night-driving',
+  'lost-in-your-eyes',
+  'windows-down',
+  'glad-to-be-stuck-inside',
+  'city-in-the-rearview',
+  'a-cup-of-tea',
+  'cat-caffe',
+  'cue',
+  'florist',
+  'oceanside',
+  'rainy-forest',
+  'sleepy-head',
+  'sleepy-little-mouse',
+  'imaginary-friend',
+  'echoes-of-yesterday',
+  'vintage-hawaii',
+  'in-the-lobby',
+];
 
 /** Seconds of quiet between one track and the next, long enough to hear the nature sounds under it. */
 const GAP = [15, 38];
@@ -11,21 +39,23 @@ const GAP = [15, 38];
 const LEVEL = 0.3;
 
 /**
- * The order to play `count` tracks in, as indices: shuffled, and never starting with `last`,
- * the one that has just played, so no track plays twice in a row.
+ * The track to play next, given those already `heard` (the latest last), and the list with it added:
+ * any that has not been heard yet. Once all have, the half heard longest ago is free to come round
+ * again, in a new order, so there is always half of the music between a track and its return.
  */
-export function shuffleOrder(count, last = -1, random = Math.random) {
-  const order = Array.from({ length: count }, (_, i) => i);
-  for (let i = count - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  if (count > 1 && order[0] === last) [order[0], order[1]] = [order[1], order[0]];
-  return order;
+export function nextTrack(heard, random = Math.random) {
+  let kept = heard.filter(track => TRACKS.includes(track));
+  if (TRACKS.every(track => kept.includes(track))) kept = kept.slice(-Math.floor(TRACKS.length / 2));
+  const fresh = TRACKS.filter(track => !kept.includes(track));
+  const track = fresh[Math.floor(random() * fresh.length)];
+  return { track, heard: [...kept, track] };
 }
 
-/** Plays the tracks into `destination`. Call `start()` from a click, so the browser lets it play. */
-export function createMusic(context, destination, { random = Math.random } = {}) {
+/**
+ * Plays the tracks into `destination`. Call `start()` from a click, so the browser lets it play.
+ * `heard` is what was played on earlier visits, and `onHeard` is told the new list with each track.
+ */
+export function createMusic(context, destination, { heard = [], onHeard = () => {}, random = Math.random } = {}) {
   const element = new Audio();
   element.preload = 'auto';
   // Hi-hats a touch softer, so it stays in the background.
@@ -37,8 +67,6 @@ export function createMusic(context, destination, { random = Math.random } = {})
   gain.gain.value = LEVEL;
   context.createMediaElementSource(element).connect(soften).connect(gain).connect(destination);
 
-  let queue = [];
-  let last = -1;
   let loaded = false;
   let wanted = false;
   let nextAt = 0;
@@ -47,10 +75,11 @@ export function createMusic(context, destination, { random = Math.random } = {})
   const seconds = () => performance.now() / 1000;
 
   function load() {
-    if (!queue.length) queue = shuffleOrder(TRACKS.length, last, random);
-    last = queue.shift();
-    element.src = `music/${TRACKS[last]}.mp3`;
+    const next = nextTrack(heard, random);
+    heard = next.heard;
+    element.src = `music/${next.track}.mp3`;
     loaded = true;
+    onHeard(heard);
   }
 
   function resume() {
