@@ -73,24 +73,22 @@ function house(parts, obstacles, spot, { model, mirrored = false, x = 0, z = 0 }
 /**
  * The two boathouses, each traced from a naust that stands (see models/<its name>.py), on the spots of
  * FJORD_VILLAGE.boathouses: the one with wide doors, and the long, low one with a door left open, which is set `back`
- * from the bank by what it is longer. `halfX`, `halfZ` and `tall` are the oblong each takes up, and `slip` is how far
- * to the right of its middle its slip of poles runs down to the water.
+ * from the bank by what it is longer. `halfX`, `halfZ` and `tall` are the oblong each takes up, `slip` is how far
+ * to the right of its middle its slip of poles runs down to the water, and `run` how far out from the doors the
+ * slip goes before the water covers it.
  */
 const BOATHOUSES = [
-  { model: 'naust', halfX: 2.45, halfZ: 3.6, tall: 3.8, back: 0, slip: 0 },
-  { model: 'longnaust', halfX: 2.35, halfZ: 4.4, tall: 3.75, back: 0.8, slip: -0.15 },
+  { model: 'naust', halfX: 2.45, halfZ: 3.6, tall: 3.8, back: 0, slip: 0, run: 3.4 },
+  { model: 'longnaust', halfX: 2.35, halfZ: 4.4, tall: 3.75, back: 0.8, slip: -0.15, run: 2.6 },
 ];
 
-/** How far a slip runs out from the doors before the water covers it. */
-const SLIP = 2.6;
-
 /** A boathouse at the water's edge, in the red its spot gives it, its doors and its slip to the water. */
-function boathouse(parts, obstacles, spot, { model, halfX, halfZ, tall, back, slip }) {
+function boathouse(parts, obstacles, spot, { model, halfX, halfZ, tall, back, slip, run }) {
   const { at, local, rotation } = framer(spot);
   building(model)?.add(parts, at(0, 0, -back), undefined, false, { walls: spot.paint });
   obstacles.push(
     { ...local(0, -back), halfX, halfZ, rotation, radius: 0, tall },
-    { ...local(slip, halfZ - back + SLIP / 2), halfX: 1.3, halfZ: SLIP / 2, rotation, radius: 0 },
+    { ...local(slip, halfZ - back + run / 2), halfX: 1.3, halfZ: run / 2, rotation, radius: 0 },
   );
 }
 
@@ -167,6 +165,36 @@ const MODELLED = { low: FERRY_QUAY.low - FERRY_QUAY.level, high: FERRY_QUAY.high
 
 /** A model's front is along its -Z as it comes from its file (see homes.js). */
 const HALF_TURN = new THREE.Matrix4().makeRotationY(Math.PI);
+const UPRIGHT = new THREE.Vector3(0, 1, 0);
+
+/** How far into the bed a pile, a tower or a footing goes. */
+const DRIVEN = 0.6;
+
+/**
+ * Adds the node `name` of a quay, which is the metre of its piles, its towers or its abutment below where the model
+ * stops under the water, drawn out downwards until all of it is in the bed, however deep that lies here. `place`
+ * and `mirrored` are those its upper part was added with.
+ */
+function sunk(parts, made, name, { x, y, z, ry }, mirrored = false) {
+  const frame = new THREE.Matrix4()
+    .compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromAxisAngle(UPRIGHT, ry),
+      new THREE.Vector3(mirrored ? -1 : 1, 1, 1),
+    )
+    .multiply(HALF_TURN)
+    .multiply(made.file.node(name).modelMatrix);
+  const shape = made.shape(name);
+  const corners = shape.getAttribute('position');
+  const top = new THREE.Vector3().applyMatrix4(frame).y;
+  const corner = new THREE.Vector3();
+  let deep = DRIVEN;
+  for (let i = 0; i < corners.count; i++) {
+    corner.fromBufferAttribute(corners, i).applyMatrix4(frame);
+    deep = Math.max(deep, top - terrainHeight(corner.x, corner.z) + DRIVEN);
+  }
+  parts.add(shape, null, frame.scale(new THREE.Vector3(1, deep, 1)));
+}
 
 /**
  * A ferry quay (one of FERRY_QUAYS; models/ferryquay.py): a concrete abutment, and hinged on it a steel ramp out over
@@ -185,6 +213,9 @@ export function ferryQuay(parts, obstacles, spec = FERRY_QUAY) {
   if (made) {
     made.add(parts, at(0, low - MODELLED.low, 0), ['abutment']);
     made.add(parts, at(0, high - MODELLED.high, 0), ['towers']);
+    // Under the water each goes on down to the bed, which lies deeper at a harbour wall than at the fjord's head.
+    sunk(parts, made, 'abutment.under', at(0, low - MODELLED.low, 0));
+    sunk(parts, made, 'towers.under', at(0, high - MODELLED.high, 0));
     // The ramp turns about its hinge, from how the model's lies to how this one does.
     const tip = Math.atan2(high - low, to - from) - Math.atan2(MODELLED.high - MODELLED.low, to - from);
     const hinge = at(0, low, from);
@@ -198,7 +229,10 @@ export function ferryQuay(parts, obstacles, spec = FERRY_QUAY) {
     parts.add(made.shape('ramp'), null, laid);
     // A row of piles a little out from each side of the ferry: the model's is the right one.
     const row = (spec.halfBeam ?? HULL.halfBeam) + 0.65 - made.hinge('piles').x;
-    for (const side of [-1, 1]) made.add(parts, at(side * row, level, 0), ['piles'], side < 0);
+    for (const side of [-1, 1]) {
+      made.add(parts, at(side * row, level, 0), ['piles'], side < 0);
+      sunk(parts, made, 'piles.under', at(side * row, level, 0), side < 0);
+    }
   }
   for (const side of [-1, 1]) {
     // The girder along each side of the ramp, with its rail.
@@ -371,15 +405,14 @@ function waterfalls(scene) {
 function trollSign(parts, obstacles) {
   const { path } = TRACKS.find(track => track.id === 'fjord');
   const p = path.offset(14, 3.4);
-  const ry = Math.atan2(p.dx, p.dz) + Math.PI;
-  building('trollsign')?.add(parts, { x: p.x, y: terrainHeight(p.x, p.z), z: p.z, ry });
-  // The boulder at its foot, which lies on the side away from the road.
-  const [bx, bz] = [0.3, -0.16];
-  obstacles.push({
-    x: p.x + bx * Math.cos(ry) + bz * Math.sin(ry),
-    z: p.z - bx * Math.sin(ry) + bz * Math.cos(ry),
-    radius: 0.3,
+  building('trollsign')?.add(parts, {
+    x: p.x,
+    y: terrainHeight(p.x, p.z),
+    z: p.z,
+    ry: Math.atan2(p.dx, p.dz) + Math.PI,
   });
+  // Its post stops a car; the boulder at its foot, on the side away from the road, does not.
+  obstacles.push({ x: p.x, z: p.z, radius: 0.1 });
 }
 
 export function buildFjord(scene, obstacles) {

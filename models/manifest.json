@@ -1593,18 +1593,21 @@
     },
     "ferryquay": {
       "kind": "prop",
-      "source": "d47f2d9b6fa61d37",
-      "file": "6f8d5967cb87530d",
+      "source": "9dbae23345222c10",
+      "file": "b5f06cdba39e53dc",
       "blender": "5.2.1",
-      "bytes": 73680,
-      "triangles": 1448,
+      "bytes": 84624,
+      "triangles": 1596,
       "far": 152,
       "nodes": [
         { "name": "abutment", "parent": null, "triangles": 252 },
+        { "name": "abutment.under", "parent": null, "triangles": 12 },
         { "name": "far", "parent": null, "triangles": 152 },
         { "name": "piles", "parent": null, "triangles": 288 },
+        { "name": "piles.under", "parent": null, "triangles": 80 },
         { "name": "ramp", "parent": null, "triangles": 384 },
-        { "name": "towers", "parent": null, "triangles": 524 }
+        { "name": "towers", "parent": null, "triangles": 524 },
+        { "name": "towers.under", "parent": null, "triangles": 56 }
       ]
     },
     "ferrysign": {
@@ -3544,16 +3547,16 @@
     },
     "naust": {
       "kind": "prop",
-      "source": "9fe1833b45d9275c",
-      "file": "da67f4c15233a631",
+      "source": "2980f819abd8e15c",
+      "file": "01dd2cc860ceb941",
       "blender": "5.2.1",
-      "bytes": 56480,
-      "triangles": 1144,
+      "bytes": 58292,
+      "triangles": 1208,
       "far": 52,
       "nodes": [
         { "name": "far", "parent": null, "triangles": 36 },
         { "name": "far.walls", "parent": null, "triangles": 16 },
-        { "name": "house", "parent": null, "triangles": 696 },
+        { "name": "house", "parent": null, "triangles": 760 },
         { "name": "walls", "parent": null, "triangles": 448 }
       ]
     },
