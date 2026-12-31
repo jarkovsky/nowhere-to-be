@@ -3345,6 +3345,19 @@
         { "name": "far.coat", "parent": null, "triangles": 46 }
       ]
     },
+    "roundtower": {
+      "kind": "landmark",
+      "source": "1b302700e9d1ba0d",
+      "file": "dd3992a7a49990bb",
+      "blender": "5.2.1",
+      "bytes": 267792,
+      "triangles": 3948,
+      "far": 176,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 3948 },
+        { "name": "far", "parent": null, "triangles": 176 }
+      ]
+    },
     "rv": {
       "kind": "livery",
       "source": "08abb6ca2abb46c6",

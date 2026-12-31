@@ -1,6 +1,8 @@
 // The castle ruin on the knoll in the middle of the lakeland's island: a broken ring wall round the
 // level top, open where the track comes in and in two wide gaps besides, and one tall round tower
-// still standing on the far side, its top broken unevenly. All of it is laid in courses of dressed
+// still standing on the far side. The tower is a model made in Blender (models/roundtower.py): torn
+// from the ground up, the piece that came away leaning off behind it and the tower leaning the other
+// way, with a tooth of wall left standing over its rim. All of it is laid in courses of dressed
 // stone, each block a shade of its own; the walls follow the ground and every piece of wall and the
 // tower are solid. The yard inside the ring is left open, with a few flat fallen stones in it.
 import * as THREE from 'three';
@@ -8,7 +10,8 @@ import { createRandom } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { LAKELAND, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder, prism } from '../build.js';
+import { PartsBuilder } from '../build.js';
+import { building } from './homes.js';
 
 // The same weathered greys as the stone bridge, with a little moss low on the north faces.
 const STONES = ['#a9a594', '#9b9886', '#b3ae9b', '#a09d8f'];
@@ -20,11 +23,21 @@ const DARK = '#2a2926';
 /** How far from the middle the wall runs, and how thick it is. */
 const RING = 12.3;
 const THICK = 1;
-/** The tower: twelve flat sides, its outer face this far from its middle, the wall this thick. */
-const SIDES = 12;
-const OUTER = 2.2;
-const INNER = 1.2;
+/** How high a course of the wall is, near enough. */
 const COURSE = 0.55;
+/**
+ * The tower as models/roundtower.py makes it, in its own frame, whose front (+Z) looks into the yard: how far
+ * out its face is at its foot, how high its tooth stands over the yard, how far its top leans over and which
+ * way, and where the piece torn off it stands and how far that reaches round its own middle.
+ */
+const TOWER = {
+  radius: 3.4,
+  height: 13.9,
+  lean: { x: 1.3, z: 0.75 },
+  shard: { x: -3.29, z: -1.9, radius: 1.3 },
+};
+/** How far the tower's middle is from the castle's: its face just clear of the yard, the ring wall running into its sides. */
+const TOWER_OUT = 12.5;
 /** How wide a block of the wall is at the shortest and the longest, and how wide the columns its top is cut in. */
 const BLOCK = [0.9, 1.7];
 const COLUMN = 0.9;
@@ -51,7 +64,7 @@ function gatewayAngle() {
 
 /** Where the tower's middle stands. */
 export function towerSite() {
-  return polar(gatewayAngle() + rad(TOWER_AT), RING - 0.1);
+  return polar(gatewayAngle() + rad(TOWER_AT), TOWER_OUT);
 }
 
 /**
@@ -87,7 +100,7 @@ const WALLS = [
   // From the tower, going round to the west side, with a window.
   {
     from: 128,
-    to: 172.2,
+    to: 166,
     heights: [
       [0, 1],
       [0.5, 2.2],
@@ -97,7 +110,7 @@ const WALLS = [
   },
   // From the tower the other way, falling away.
   {
-    from: 187.8,
+    from: 194,
     to: 224,
     heights: [
       [0, 3.4],
@@ -106,12 +119,8 @@ const WALLS = [
     ],
   },
 ];
-/** Where the tower stands, in degrees round from the gateway, and the way its tallest remaining side faces. */
+/** Where the tower stands, in degrees round from the gateway. */
 const TOWER_AT = 180;
-const TOWER_PEAK = 150;
-/** How tall the sides of the tower stand: the lowest it is broken down to, and how much taller its tallest side is. */
-const TOWER_LOW = 7.7;
-const TOWER_RISE = 2.1;
 
 const minOf = list => Math.min(...list);
 
@@ -311,141 +320,21 @@ function wall(parts, obstacles, random, gate, def) {
   }
 }
 
-/** Where the tower's top stands, by the direction a side faces. */
-function towerTop(base, facing, noise, gate) {
-  const toward = Math.max(0, Math.cos(facing - (gate + rad(TOWER_PEAK))));
-  return base + TOWER_LOW + TOWER_RISE * toward ** 1.2 + noise;
-}
-
 /**
- * A block with four corners in plan (x, z) and the same from `bottom` to `top`: a stone cut to
- * lie in a ring, so that those either side of it fit against it with nothing between.
+ * The tower, its doorway looking across the yard at the gateway. Its ground is the yard's, where its front
+ * stands; the knoll falls away behind it, and it goes down into that.
  */
-function cell(parts, plan, bottom, top, colour) {
-  const corners = plan.flatMap(([x, z]) => [
-    [x, bottom, z],
-    [x, top, z],
-  ]);
-  const at = (i, up) => corners[(i % 4) * 2 + up];
-  const middle = [0, 1, 2].map(k => corners.reduce((sum, c) => sum + c[k], 0) / corners.length);
-  const points = [];
-  const quad = (a, b, c, d) => {
-    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const n = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
-    const out = [0, 1, 2].reduce((sum, k) => sum + n[k] * ((a[k] + c[k]) / 2 - middle[k]), 0);
-    points.push(...(out >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
-  };
-  quad(at(0, 0), at(1, 0), at(2, 0), at(3, 0));
-  quad(at(0, 1), at(1, 1), at(2, 1), at(3, 1));
-  for (let i = 0; i < 4; i++) quad(at(i, 0), at(i + 1, 0), at(i + 1, 1), at(i, 1));
-  parts.add(prism(points), colour);
-}
-
-/**
- * The tower: a ring of twelve stones to a course, each course turned half a stone from the one
- * under it, hollow inside. It stands to different heights round its top. A dark doorway looks
- * into the yard, and a few narrow dark slits look out every way.
- */
-function* tower(parts, obstacles, random, gate) {
+function tower(parts, obstacles, gate) {
   const here = towerSite();
-  const base = terrainHeight(here.x, here.z);
-  const step = (Math.PI * 2) / SIDES;
-  const half = Math.tan(step / 2);
-  const around = [...Array(SIDES).keys()];
-  const lowest = minOf([
-    base,
-    ...around.flatMap(s =>
-      [0.5, 1].map(f =>
-        terrainHeight(here.x + Math.sin(s * step) * OUTER * f, here.z + Math.cos(s * step) * OUTER * f),
-      ),
-    ),
-  ]);
-  // The doorway is the lowest courses on the side looking at the yard.
-  const doorCourses = 4;
-  const noise = around.map(() => (random() - 0.5) * 0.5);
-  const top = facing => {
-    const turns = ((((facing - gate) / step) % SIDES) + SIDES) % SIDES;
-    return towerTop(base, facing, noise[Math.round(turns) % SIDES], gate);
-  };
-  /** The point at fraction `u` of the way across a side that faces `facing`, `radius` from the middle (on its radial lines). */
-  const point = (facing, u, radius) => [
-    here.x + Math.sin(facing) * radius + Math.cos(facing) * u * radius * half,
-    here.z + Math.cos(facing) * radius - Math.sin(facing) * u * radius * half,
-  ];
-  const outerOf = course => OUTER + 0.08 - 0.01 * course;
-
-  const bands = [];
-  for (let y = lowest - 0.5; y < base + TOWER_LOW + TOWER_RISE + 0.5; y += COURSE) bands.push([y, y + COURSE]);
-  for (const [course, [yb, ye]] of bands.entries()) {
-    // Under the lintel, all the courses stand square to the doorway; above it they are staggered.
-    const turn = course < doorCourses ? 0 : (course % 2) * (step / 2);
-    const outer = outerOf(course);
-    for (const s of around) {
-      const facing = gate + turn + s * step;
-      const ground = minOf([-1, 0, 1].map(u => terrainHeight(...point(facing, u, outer))));
-      const roof = Math.min(ye, top(facing));
-      const bottom = footing(yb, ground);
-      if (ye < ground - 0.1 || roof - bottom < 0.2) continue;
-      const mossy = yb < ground + 1 ? Math.max(0, -Math.cos(facing)) * 0.35 : 0;
-      const capped = roof >= top(facing) - 0.01 && random() < 0.3;
-      const colour = capped ? COPING : shade(random, { mossy });
-      const block = (from, to, inner, outward, stone) =>
-        cell(
-          parts,
-          [
-            point(facing, from, inner),
-            point(facing, to, inner),
-            point(facing, to, outward),
-            point(facing, from, outward),
-          ],
-          bottom,
-          roof,
-          stone,
-        );
-      if (course < doorCourses && s === 0) {
-        // Two jambs, and a dark recess between them.
-        const jamb = 0.475 / (outer * half);
-        block(-1, -jamb, INNER, outer, colour);
-        block(jamb, 1, INNER, outer, shade(random));
-        cell(
-          parts,
-          [
-            point(facing, -jamb, outer - 0.65),
-            point(facing, jamb, outer - 0.65),
-            point(facing, jamb, outer - 0.2),
-            point(facing, -jamb, outer - 0.2),
-          ],
-          bottom,
-          roof,
-          DARK,
-        );
-      } else block(-1, 1, INNER, outer, colour);
-      yield 'tower';
-    }
-    if (course % 5 === 4) yield 'tower';
-  }
-
-  // Slits: dark, standing a hand's breadth out of the face of the course they are in.
-  for (const [course, side, turned] of [
-    [6, 0, 0],
-    [6, 6, 0],
-    [9, 3, 1],
-    [9, 8, 1],
-    [11, 4, 0],
-  ]) {
-    const [yb] = bands[course];
-    const facing = gate + (turned ? step / 2 : 0) + side * step;
-    if (top(facing) < yb + COURSE + 0.4) continue;
-    const [x, z] = [
-      here.x + Math.sin(facing) * (outerOf(course) + 0.04),
-      here.z + Math.cos(facing) * (outerOf(course) + 0.04),
-    ];
-    parts.box(0.22, 0.9, 0.14, DARK, { x, y: yb + COURSE / 2 + 0.05, z, ry: facing });
-  }
-
-  obstacles.push({ x: here.x, z: here.z, radius: OUTER + 0.2 });
-  return { here, base, height: TOWER_LOW + TOWER_RISE };
+  const [sin, cos] = [Math.sin(gate), Math.cos(gate)];
+  /** A point of the tower's own frame, on the map. */
+  const local = (lx, lz) => ({ x: here.x + lx * cos + lz * sin, z: here.z - lx * sin + lz * cos });
+  const front = local(0, TOWER.radius);
+  const base = terrainHeight(front.x, front.z);
+  building('roundtower').add(parts, { x: here.x, y: base, z: here.z, ry: gate });
+  obstacles.push({ x: here.x, z: here.z, radius: TOWER.radius });
+  obstacles.push({ ...local(TOWER.shard.x, TOWER.shard.z), radius: TOWER.shard.radius });
+  return { base, over: local(TOWER.lean.x / 2, TOWER.lean.z / 2) };
 }
 
 /** A few flat stones fallen in the yard and by the gate, too low to drive into. */
@@ -481,15 +370,16 @@ export function* castleSlices(group, obstacles) {
     wall(parts, obstacles, random, gate, def);
     yield 'walls';
   }
-  const standing = yield* tower(parts, obstacles, random, gate);
+  const standing = tower(parts, obstacles, gate);
   yield 'tower';
   slabs(parts, random, gate);
   yield 'slabs';
   group.add(parts.mesh());
 
-  // The camera pulls in rather than end up inside the tower.
-  const shell = new THREE.Mesh(new THREE.CylinderGeometry(OUTER + 0.2, OUTER + 0.2, standing.height + 2, SIDES));
-  shell.position.set(standing.here.x, standing.base + (standing.height + 2) / 2 - 0.5, standing.here.z);
+  // The camera pulls in rather than end up inside the tower: a drum round all of it, leaning as it is.
+  const reach = TOWER.radius + Math.hypot(TOWER.lean.x, TOWER.lean.z) / 2 + 0.2;
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(reach, reach, TOWER.height + 4, 12));
+  shell.position.set(standing.over.x, standing.base + TOWER.height / 2 - 1, standing.over.z);
   shell.updateMatrixWorld();
   return { occluders: [shell], gateway: gate };
 }
