@@ -159,40 +159,100 @@ function rowsOf({ top, foot, talus, round, ledge, plain }) {
 // --- The columns: joints, faces between them, bays and buttresses -------------------------------------
 
 /**
- * The columns of a wall: { s, out, crack, own, parts }, how far each stands out of the wall, how deep in a joint it is, its own shade,
- * and how much further out or in than the rest of it each of its blocks stands: up to 17 m, up to 28 m and above.
+ * Where whole slabs have come away from a wall, every forty metres or so: { from, to, deep, foot }, how far along it, how far the
+ * wall stands back there, and from what height up. The same near by and far off.
  */
-function columnsOf(line, { seed, plain, wide }) {
+function slabsOf(length, seed) {
+  const random = createRandom(seed * 4129 + 7);
+  const slabs = [];
+  let s = 12 + random() * 26;
+  while (s < length - 16) {
+    const wide = 5 + random() * 10;
+    slabs.push({ from: s, to: s + wide, deep: 1.7 + random() * 1.9, foot: random() < 0.55 ? 16.99 : 27.99 });
+    s += wide + 22 + random() * 44;
+  }
+  return slabs;
+}
+
+/**
+ * The columns of a wall: { s, out, crack, own, parts }, how far each stands out of the wall, how deep in a joint it is, its own shade,
+ * and how much further out or in than the rest of it each of its blocks stands: up to 17 m, up to 28 m and above. They come in
+ * bays: here a broad face with hardly a joint in it, there a cluster of narrow ones. There is always one at each of `cuts`.
+ */
+function columnsOf(line, { seed, plain, wide, slabs, cuts }) {
   const random = createRandom(seed * 7919 + 13);
-  const columns = [];
+  // What it is split into is the same however plainly it is drawn.
+  const blocks = [];
   let s = 0;
   let last = 0;
   while (s < line.length - 0.5) {
-    // Mostly slender, now and then a broad face with no joint in it.
-    const width = Math.min(wide * (0.5 + random() ** 1.7 * 1.6) * (plain ? 1.8 : 1), line.length - s);
-    const out = clamp(last * -0.35 + (random() - 0.45) * 2.4, -1.1, 1.6);
-    const own = 0.93 + random() * 0.14;
-    const crack = 0.35 + random() * 0.65;
+    const broad = smoothstep(valueNoise(s / 21 + seed * 3.3, seed * 1.9, 6151), 0.3, 0.72);
+    const width = Math.min(wide * lerp(0.42, 2.5, broad) * (0.7 + random() * 0.7), line.length - s);
+    const out = clamp(last * -0.35 + (random() - 0.45) * lerp(2.6, 1.7, broad), -1.2, 1.5);
+    // The joints of a cluster are shallow, those between one mass and the next deep.
+    const crack = random() < 0.3 ? 1 + random() * 0.35 : lerp(0.3, 0.75, broad) * (0.5 + random() * 0.7);
+    const parts = [(random() - 0.5) * 0.7, (random() - 0.5) * 0.5, (random() - 0.6) * 0.8];
     // Now and then a block has gone from the top of a column, or from its foot.
     const gone = random();
-    const parts = [(random() - 0.5) * 0.7, (random() - 0.5) * 0.5, (random() - 0.6) * 0.8];
-    if (gone < 0.16) parts[2] -= 1.7;
-    else if (gone < 0.24) parts[0] -= 1.1;
-    else if (gone < 0.3) parts[1] = parts[2] = -1.5;
-    columns.push({ s, out: Math.min(out, last), crack, own, parts });
-    if (!plain) {
-      const edge = Math.min(0.55, width * 0.16);
-      columns.push({ s: s + edge, out, crack: 0, own, parts });
-      if (width > wide * 1.1)
-        columns.push({ s: s + width * (0.4 + random() * 0.2), out: out + 0.35, crack: 0, own, parts });
-      columns.push({ s: s + width - edge, out: out - 0.1, crack: 0, own, parts });
-    } else columns.push({ s: s + width * 0.5, out, crack: 0, own, parts });
+    if (gone < 0.12) parts[2] -= 1.6;
+    else if (gone < 0.2) parts[0] -= 1.1;
+    blocks.push({ s, width, out, crack, own: 0.93 + random() * 0.14, parts });
     last = out;
     s += width;
   }
+  const columns = [];
+  const add = (at, out, crack, { own, parts }) => {
+    let gone = parts;
+    let dark = 0;
+    for (const { from, to, deep, foot } of slabs) {
+      if (at < from - 0.01 || at > to + 0.01) continue;
+      const edge = Math.min(at - from, to - at) < 0.4;
+      gone = parts.map((part, k) => (k === 0 || (k === 1 && foot > 20) ? part : -deep * (edge && !plain ? 0.75 : 1)));
+      dark = edge && !plain ? 0.6 : 0;
+    }
+    columns.push({ s: at, out, crack: Math.max(crack, dark), own, parts: gone });
+  };
+  blocks.forEach((block, k) => {
+    const { width, out, crack } = block;
+    const before = blocks[k - 1]?.out ?? out;
+    if (plain) {
+      // From far off only the deeper joints show.
+      if (width < wide * 0.7 && k % 2 && crack < 1) return;
+      add(block.s, Math.min(out, before), crack > 0.9 ? crack : 0, block);
+      if (width > wide * 0.8) add(block.s + width * 0.5, out, 0, block);
+      return;
+    }
+    const edge = Math.min(0.55, width * 0.16);
+    add(block.s, Math.min(out, before), crack, block);
+    add(block.s + edge, out, 0, block);
+    // A broad face is hardly ever quite flat.
+    const inner = Math.floor((width - edge * 2) / 3.4);
+    for (let i = 1; i <= inner; i++) {
+      const at = block.s + edge + ((width - edge * 2) * i) / (inner + 1);
+      add(at, out + (valueNoise(at / 2.7, seed * 5.1, 6153) - 0.3) * 0.9, 0, block);
+    }
+    add(block.s + width - edge, out - 0.1, 0, block);
+  });
+  // Corners of their own at the edges of what has come away, and where the wall is cut into pieces.
+  const put = at => {
+    const next = columns.findIndex(one => one.s > at - 0.05);
+    if (next < 1 || Math.abs(columns[next].s - at) < 0.1) return;
+    const [a, b] = [columns[next - 1], columns[next]];
+    const blend = lerp(a.out, b.out, (at - a.s) / (b.s - a.s || 1));
+    const block = { own: a.own, parts: blocks.findLast(one => one.s <= at)?.parts ?? a.parts };
+    const rest = columns.splice(next);
+    add(at, blend, 0, block);
+    columns.push(...rest);
+  };
+  for (const { from, to } of slabs) for (const at of [from - 0.08, from, to, to + 0.08]) put(at);
+  for (const at of cuts) {
+    put(at);
+    const one = columns.reduce((best, c) => (Math.abs(c.s - at) < Math.abs(best.s - at) ? c : best));
+    Object.assign(one, { s: at, out: 0, crack: 0, own: 1, parts: [0, 0, 0], cut: true });
+  }
   if (line.closed) columns.push({ ...columns[0], s: line.length });
   else columns.push({ s: line.length, out: last, crack: 0.5, own: 1, parts: [0, 0, 0] });
-  return columns;
+  return columns.filter((one, k) => k === 0 || one.s - columns[k - 1].s > 0.02);
 }
 
 /** How much of a wall's columns and joints shows at the height `y`: all of it in the great wall, some in the ledges, little below and above. */
@@ -244,7 +304,7 @@ const [stone, mixed] = [new THREE.Color(), new THREE.Color()];
  * corner. `places` holds the corners row by row; `paint(i, j, band, facing, color)` colours the corner of column i and row j as
  * the face between rows `band` and `band` + 1 has it, `facing` how far up it faces. A `closed` grid's last column lies on its first.
  */
-function* gridSlices(places, count, rows, paint, { closed = false } = {}) {
+function* gridSlices(places, count, rows, paint, { closed = false, marks = [] } = {}) {
   const cells = (count - 1) * (rows - 1);
   // Two triangles to a cell: which way each faces, and how large it is.
   const faces = new Float32Array(cells * 8);
@@ -318,7 +378,9 @@ function* gridSlices(places, count, rows, paint, { closed = false } = {}) {
     color[n + 2] = mixed.b;
     n += 3;
   };
+  const starts = [0];
   for (let i = 0; i + 1 < count; i++) {
+    if (marks.includes(i)) starts.push(n / 3);
     for (let j = 0; j + 1 < rows; j++) {
       const cell = j * (count - 1) + i;
       const [one, two] = [cell * 8, cell * 8 + 4];
@@ -341,6 +403,7 @@ function* gridSlices(places, count, rows, paint, { closed = false } = {}) {
   geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
   geometry.computeBoundingSphere();
+  geometry.userData.starts = starts;
   return geometry;
 }
 
@@ -379,7 +442,13 @@ function layStone(out, band, { x, y, z, s, facing, own, dark, fell, seed }) {
  *   rubble   how high up the wall the cones of fallen stone reach, 0 to 1; they bury the ledge where they do
  *   steps    how many metres parts of its top stand back from the rest, as those of a butte do
  *   alcoves  hollows in it: { at, wide, low, high, deep }, `at` metres along the line, their floor level at `low`
+ *   from     nothing of it lower than this is built: what is always under the ground
+ *   tops     how high the rock behind its edge stands, `tops(x, z)`, where that is less than `top`
+ *   behind   how high the ground lies there, `behind(x, z)`, for its top to end under
+ *   cuts     how far along it it can be cut into pieces (see piecesOf)
  *   plain    the far shape: the same lines and outline with about a fifth of the triangles
+ *
+ * The geometry's `userData` has `starts`, where in it each cut comes, and `toe(s, y)`, how far out of its line it reaches there.
  */
 export function* wallSlices({
   line,
@@ -396,11 +465,18 @@ export function* wallSlices({
   steps = 0,
   alcoves = [],
   seed = 1,
+  from = -Infinity,
+  tops = null,
+  behind = null,
+  cuts = [],
   plain = false,
 }) {
   const way = wallLine(line, closed);
-  const columns = columnsOf(way, { seed, plain, wide });
+  const slabs = closed ? [] : slabsOf(way.length, seed);
+  const columns = columnsOf(way, { seed, plain, wide, slabs, cuts });
   let rows = rowsOf({ top, foot, talus, round, ledge, plain });
+  const lowest = rows.findLastIndex(one => one.y <= from);
+  if (lowest > 0) rows = rows.slice(lowest);
   if (alcoves.length) {
     // Rows of its own for a hollow's floor and for the curve of its roof.
     for (const { low, high } of alcoves) {
@@ -437,6 +513,7 @@ export function* wallSlices({
   const places = new Float32Array(count * last * 3);
   const deep = new Float32Array(count * last);
   const strewn = new Float32Array(count * last);
+  const reach = new Float32Array(count * last);
   // A sheer top is split into columns as the great wall is; slickrock hardly.
   const sheer = round < 0.5;
   const place = { s: 0, y: 0 };
@@ -455,7 +532,13 @@ export function* wallSlices({
     const shoulder = valueNoise(x / 15, z / 15 + seed * 2.3, 6133) > 0.5 ? 34.01 : 52.01;
     const setback = steps && smoothstep(valueNoise(x / 9 + seed * 1.7, z / 9, 6123), 0.46, 0.54) * steps;
     // How high the cone of fallen stone reaches here.
-    const cone = 6.5 + rubble * 15 * smoothstep(valueNoise(x / 10 + seed * 4.1, z / 10, 6135), 0.35, 0.8);
+    let cone = 6.5 + rubble * 15 * smoothstep(valueNoise(x / 10 + seed * 4.1, z / 10, 6135), 0.35, 0.8);
+    // What has come away lies in a heap at its foot.
+    for (const { from: first, to: end } of slabs) {
+      const heap = 1 - smoothstep(Math.abs(column.s - (first + end) / 2), (end - first) * 0.3, (end - first) * 0.8);
+      cone = lerp(cone, Math.max(cone, 15), heap * Math.min(1, rubble * 2));
+    }
+    const highest = tops ? Math.min(top, tops(x - line[2] * 11, z - line[3] * 11)) : top;
     const level = columns[closed && i === count - 1 ? 0 : i].s;
     for (let j = 0; j < rows.length; j++) {
       const { y, out, dent } = rows[j];
@@ -503,16 +586,19 @@ export function* wallSlices({
       const lift =
         y > 38.5 && y < 52.01 && !closed ? (valueNoise(x / 13, z / 13 + seed, 6121) - 0.5) * 1.6 * ((y - 38) / 14) : 0;
       places[at] = px + ox * stands;
-      places[at + 1] = Math.min(py + lift, top);
+      places[at + 1] = Math.min(py + lift, highest);
       places[at + 2] = pz + oz * stands;
+      reach[j * count + i] = stands;
       deep[j * count + i] = dark;
     }
     const [, , ox, oz] = line;
     // The last row: in over the rock behind.
     const [under, over] = [((rows.length - 1) * count + i) * 3, (rows.length * count + i) * 3];
     places[over] = places[under] - ox * back;
-    places[over + 1] = places[under + 1] + (closed ? 0.25 : -0.6);
     places[over + 2] = places[under + 2] - oz * back;
+    places[over + 1] = behind
+      ? behind(places[over], places[over + 2]) - 0.35
+      : places[under + 1] + (closed ? 0.25 : -0.6);
     deep[rows.length * count + i] = 1;
     if (i % 60 === 59) yield 'rock';
   }
@@ -536,7 +622,7 @@ export function* wallSlices({
     bedAt(j + 1 < rows.length ? (rows[j].y + rows[j + 1].y) / 2 : rows[j].y - 0.1),
   );
   const facts = { x: 0, y: 0, z: 0, s: 0, facing: 0, own: 1, dark: 1, fell: 0, seed };
-  return yield* gridSlices(
+  const geometry = yield* gridSlices(
     places,
     count,
     last,
@@ -552,8 +638,38 @@ export function* wallSlices({
       facts.fell = strewn[j * count + i];
       layStone(out, middles[band], facts);
     },
-    { closed },
+    { closed, marks: columns.flatMap(({ cut }, i) => (cut ? [i] : [])) },
   );
+  const { userData } = geometry;
+  userData.toe = (s, y) => {
+    const next = clamp(
+      columns.findIndex(one => one.s >= s),
+      0,
+      count - 1,
+    );
+    const above = rows.findIndex(one => one.y > y);
+    if (above < 1) return reach[(above < 0 ? rows.length - 1 : 0) * count + next];
+    const [low, high] = [reach[(above - 1) * count + next], reach[above * count + next]];
+    return lerp(low, high, (y - rows[above - 1].y) / (rows[above].y - rows[above - 1].y));
+  };
+  return geometry;
+}
+
+/** Cuts a wall's geometry where its `cuts` are: a list of { geometry, middle }, each piece round a middle of its own. */
+export function piecesOf(geometry) {
+  const { starts } = geometry.userData;
+  const { position, normal, color } = geometry.attributes;
+  return starts.map((from, k) => {
+    const to = starts[k + 1] ?? position.count;
+    const piece = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries({ position, normal, color }))
+      piece.setAttribute(name, new THREE.BufferAttribute(attribute.array.slice(from * 3, to * 3), 3));
+    piece.computeBoundingBox();
+    const middle = piece.boundingBox.getCenter(new THREE.Vector3());
+    piece.translate(-middle.x, -middle.y, -middle.z);
+    piece.computeBoundingSphere();
+    return { geometry: piece, middle };
+  });
 }
 
 /** The same all at once. */
@@ -565,10 +681,23 @@ export const wallGeometry = spec => runToEnd(wallSlices(spec));
  * only a crooked strip of sky, and it glows where the light comes down on it from the far side.
  *
  *   line   as in wallSlices: open air, the slot, on the right of the way it runs
+ *   along  how far along the slot a place is, `along(x, z)`, the same for both sides
+ *   behind how high the ground lies there, `behind(x, z)`, for its top to end where that comes up to it
  *   facing 1 or -1, the two sides of one slot: what stands out of one is worn into the other
  *   top    how high it is; out there it ends in `back` metres of bare rock
  */
-export function* slotSlices({ line, facing = 1, top = 28, foot = -1, back = 6, swell = 1.5, seed = 1, plain = false }) {
+export function* slotSlices({
+  line,
+  along = null,
+  behind = null,
+  facing = 1,
+  top = 28,
+  foot = -1,
+  back = 6,
+  swell = 1.5,
+  seed = 1,
+  plain = false,
+}) {
   const way = wallLine(line);
   const step = plain ? 4.5 : 1.7;
   const count = Math.max(3, Math.round(way.length / step) + 1);
@@ -578,9 +707,13 @@ export function* slotSlices({ line, facing = 1, top = 28, foot = -1, back = 6, s
   const last = heights.length + 1;
   const places = new Float32Array(count * last * 3);
   const deep = new Float32Array(count * last);
+  const far = new Float32Array(count);
   for (let i = 0; i < count; i++) {
-    const s = (i / (count - 1)) * way.length;
-    const [x, z, ox, oz] = way.at(s);
+    const [x, z, ox, oz] = way.at((i / (count - 1)) * way.length);
+    const s = along ? along(x, z) : (i / (count - 1)) * way.length;
+    far[i] = s;
+    // Round the end of the slot, where its two sides meet, both are the same.
+    const own = along ? smoothstep(s, 1, 16) : 1;
     heights.forEach((y, j) => {
       const up = (y - foot) / (top - foot);
       // Both sides know the same curve; it leans along the slot as it rises.
@@ -591,17 +724,20 @@ export function* slotSlices({ line, facing = 1, top = 28, foot = -1, back = 6, s
       const at = (j * count + i) * 3;
       // Broadest a little over the sand, where the floods run, and again at the top.
       const belly = -0.9 * Math.exp(-(((y - 1.6) / 1.7) ** 2)) - 1.7 * smoothstep(up, 0.72, 1);
-      const out = facing * curve * swell * smoothstep(y, -0.5, 3) + belly + (j === heights.length - 1 ? -0.5 : 0);
+      const out = facing * curve * swell * smoothstep(y, -0.5, 3) * own + belly + (j === heights.length - 1 ? -0.5 : 0);
       places[at] = x + ox * out;
       places[at + 1] = y;
       places[at + 2] = z + oz * out;
       // What is worn in is darker, and it gets lighter the further up.
-      deep[j * count + i] = (0.88 + 0.3 * up ** 0.8) * (1 + 0.24 * clamp(facing * curve, -1, 1));
+      deep[j * count + i] = (0.62 + 0.5 * up ** 0.7) * (1 + 0.26 * clamp(facing * curve * own, -1, 1));
     });
     const [under, over] = [((heights.length - 1) * count + i) * 3, (heights.length * count + i) * 3];
-    places[over] = places[under] - ox * back;
-    places[over + 1] = places[under + 1] + 0.3;
-    places[over + 2] = places[under + 2] - oz * back;
+    // Back over the rock behind until it comes up through it.
+    let into = behind ? 4 : back;
+    while (into < back && behind(places[under] - ox * into, places[under + 2] - oz * into) < top) into += 1.5;
+    places[over] = places[under] - ox * into;
+    places[over + 1] = places[under + 1] + (behind ? -0.2 : 0.3);
+    places[over + 2] = places[under + 2] - oz * into;
     deep[heights.length * count + i] = 1;
     if (i % 40 === 39) yield 'rock';
   }
@@ -609,11 +745,12 @@ export function* slotSlices({ line, facing = 1, top = 28, foot = -1, back = 6, s
     const at = (j * count + i) * 3;
     const y = places[at + 1];
     // Thin beds that sweep up and down along it, from rose to apricot: the one place where they don't lie level.
-    const s = (i / (count - 1)) * way.length;
-    const sweep = y + Math.sin(s / 9 + seed) * 0.9 + (band % 2 ? 0.45 : 0);
+    const sweep = y + Math.sin(far[i] / 9 + seed) * 0.9 + (band % 2 ? 0.45 : 0);
     const tone = 0.5 + 0.5 * Math.sin(sweep * 1.9 + Math.sin(sweep * 0.7) * 2);
-    out.copy(swatch('#b84f30')).lerp(swatch('#f09a58'), tone);
-    out.lerp(swatch('#9c5160'), 0.3 * smoothstep(y, 7, 0));
+    out.copy(swatch('#d85c30')).lerp(swatch('#ffa95e'), tone);
+    // Rose in the shade down by the sand, gold up where the sun comes in.
+    out.lerp(swatch('#c9566c'), 0.55 * smoothstep(y, 13, 0));
+    out.lerp(swatch('#ffc27a'), 0.45 * smoothstep(y / heights.at(-1), 0.55, 1));
     out.lerp(swatch(DUST), 0.5 * smoothstep(up, 0.7, 0.95));
     stone.copy(out).multiplyScalar(deep[j * count + i]);
     out.copy(stone);

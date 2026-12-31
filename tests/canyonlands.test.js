@@ -1,9 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRide, fitRide, stepRide } from '../src/core/ride.js';
+import { VEHICLES } from '../src/core/journal.js';
+import { createCar } from '../src/vehicles/car.js';
 import { CANYONLANDS, CANYONLANDS_LIE } from '../src/world/canyonlands.js';
-import { surfaceUnder } from '../src/world/drivable.js';
+import { createDrivingWorld, surfaceUnder } from '../src/world/drivable.js';
+import { edgeLines } from '../src/world/landmarks/canyonlands-edge.js';
+import { wallLine } from '../src/world/landmarks/canyonlands-rock.js';
 import { STALL_ZONES } from '../src/world/layout.js';
-import { terrainHeight } from '../src/world/terrain.js';
+import { headingOf } from '../src/world/path.js';
+import { drivingHeight, terrainHeight } from '../src/world/terrain.js';
 import { buildLand, campWorks, checkGround, costsLittle, everyVehicleDrives, stretch } from './farland.js';
 
 const built = buildLand(CANYONLANDS);
@@ -11,6 +17,21 @@ const way = id => CANYONLANDS.ways.find(one => one.id === `canyonlands-${id}`).p
 const { middle, floor, rim } = CANYONLANDS_LIE;
 /** How high the ground lies above the basin's floor at a place given from the land's middle. */
 const lies = (x, z) => terrainHeight(x + middle.x, z + middle.z) - floor;
+
+/** Whether [x, z] is still on the side of a line it began on: the nearest stretch of it tells. */
+function inside(line, x, z, side) {
+  let best = null;
+  for (let i = 1; i < line.length; i++) {
+    const [[ax, az], [bx, bz]] = [line[i - 1], line[i]];
+    const [vx, vz] = [bx - ax, bz - az];
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
+    const d = Math.hypot(ax + vx * t - x, az + vz * t - z);
+    const over = (side * (vx * (z - az) - vz * (x - ax))) / Math.hypot(vx, vz);
+    // Out from a corner both stretches are as near: the one it lies more to the side of tells.
+    if (!best || d < best.d - 1e-6 || (d < best.d + 1e-6 && Math.abs(over) > Math.abs(best.over))) best = { d, over };
+  }
+  return best.over < 0;
+}
 
 test('the ways of the canyonlands are gentle, dry and clear, and its fence holds', () => {
   checkGround(CANYONLANDS, built);
@@ -57,6 +78,44 @@ for (const [id, name] of [
     everyVehicleDrives(way(id), built.solid, name, { both: true });
   });
 
+test('nothing drives off the rim or the shelf road, however hard it is driven at the edge', () => {
+  const model = createCar();
+  // Which side of each line the cars are on: 1 on the left of the way it runs, -1 on the right.
+  const sides = [1, -1, 1, 1];
+  let tried = 0;
+  for (const [k, line] of edgeLines().entries()) {
+    const way = wallLine(line);
+    const side = sides[k];
+    for (let s = 14; s < way.length - 10; s += k < 2 ? 17 : 34) {
+      const [x, z, ox, oz] = way.at(s);
+      // Straight at it, and from either side along it.
+      const slant = ((tried % 3) - 1) * 0.8;
+      const [dx, dz] = [
+        side * (ox * Math.cos(slant) - oz * Math.sin(slant)),
+        side * (oz * Math.cos(slant) + ox * Math.sin(slant)),
+      ];
+      const back = k < 2 ? 5 : 19;
+      const pose = { x: x + middle.x - dx * back, z: z + middle.z - dz * back, heading: headingOf(dx, dz) };
+      const name = VEHICLES[tried++ % VEHICLES.length];
+      model.customize('orange', [], name);
+      const ride = fitRide(
+        createRide(pose),
+        name,
+        model.spec.wheels.map(wheel => ({ ...wheel })),
+        { ...model.size },
+      );
+      const car = ride.state;
+      const world = createDrivingWorld(car, { obstacles: built.solid });
+      car.y = drivingHeight(car.x, car.z, Infinity);
+      stepRide(ride, {}, 1 / 60, world, { held: true });
+      for (let step = 0; step < 240; step++) stepRide(ride, { forward: true }, 1 / 60, world);
+      const label = `${name} at line ${k}, ${s} m along (${x.toFixed(0)}, ${z.toFixed(0)})`;
+      const [cx, cz] = [car.x - middle.x, car.z - middle.z];
+      assert.ok(inside(line, cx, cz, side), `${label}: over the edge`);
+    }
+  }
+});
+
 test('the slickrock trail is driven up to its pocket of sand and away from it, and there is something to winch to at both ends', () => {
   const zone = STALL_ZONES.find(({ id }) => id === 'canyonlands-sand');
   const trail = way('slickrock');
@@ -68,7 +127,8 @@ test('the slickrock trail is driven up to its pocket of sand and away from it, a
 });
 
 test('the canyonlands cost little to draw', () => {
-  costsLittle(CANYONLANDS, built);
+  // The walls are all there twice, near and plain; of either only what is looked at is drawn.
+  costsLittle(CANYONLANDS, built, 720_000);
 });
 
 test('whoever stops at the camp in the canyonlands has it put up, on cruise as well', () => {

@@ -203,22 +203,30 @@ const EDGES = {
     [-10, -244],
     [30, -247],
     [62, -243],
+  ],
+  // Along the inside of the middle leg of the shelf road, under the upper one.
+  shelf: [
+    [58, -244],
     [92, -231.5],
     [140, -236.5],
     [204, -245],
   ],
   east: [
-    [234, -222],
-    [250, -190],
+    [240, -260],
+    [241, -244],
+    [246, -212],
+    [254, -188],
     [300, -164],
     [332, -150],
-    [330, -20],
-    [352, 40],
-    [330, 120],
-    [316, 168],
-    [308, 204],
-    [328, 222],
-    [420, 232],
+    [334, -66],
+    [312, -28],
+    [310, 10],
+    [334, 44],
+    [332, 120],
+    [326, 168],
+    [326, 204],
+    [346, 222],
+    [420, 234],
     [560, 262],
   ],
   terrace: [
@@ -303,6 +311,7 @@ const ROCKS = {
     [-FAR, -110],
     ...EDGES.west,
     ...EDGES.rim,
+    ...EDGES.shelf,
     ...EDGES.east,
     [FAR, 300],
     [FAR, -FAR],
@@ -316,11 +325,10 @@ const BUTTE_ROCKS = BUTTES.map(({ line: edge, top }) => ({ into: rock(edge), top
 /** How high the ground lies under a wall's face and behind it, `d` metres in from its edge: always a little under what is built there. */
 const PROFILE = [
   [2, -4],
-  [5, 26],
+  [5, 20],
   [9, 36.5],
-  [16, 45],
-  [24, 50.6],
-  [30, 52],
+  [13, 48],
+  [17, 52],
 ];
 function under(d) {
   if (d <= PROFILE[0][0]) return -Infinity;
@@ -384,37 +392,49 @@ function floor(x, z) {
   return lerp(sand, bench(x, z) + swell, bare);
 }
 
+/** How high the rock stands behind the edges of the north and the east at [x, z] from the land's middle. */
+function brow(x, z) {
+  const [wx, wz] = [x + MIDDLE.x, z + MIDDLE.z];
+  let top = RIM + (fractalNoise(wx / 60 + 1.9, wz / 60 + 4.2, 2, 7611) - 0.5) * 2;
+  // The rock over the slot stands lower than the rim, and rises to it.
+  if (x < -190 && z > -390) {
+    const { distance } = wash.path.nearest(wx, wz);
+    top = Math.min(top, 29 + Math.max(0, distance - 24) * 0.8);
+  }
+  // Before the view, and under the upper leg of the shelf road, it dips to the edge.
+  if (x > -150 && x < 236 && z > -344) {
+    const { s, distance, sample } = upper.path.nearest(wx, wz);
+    const deep = lerp(14.5, 6.5, smoothstep(x, 50, 110));
+    const dip = upper.level(s) - clamp((distance - 6) * 0.52, 0, deep);
+    const before = smoothstep(z - sample.z + MIDDLE.z, 0, 9 + distance * 0.8) * smoothstep(x, -146, -104);
+    top = Math.min(top, lerp(top, dip, before));
+  }
+  return top;
+}
+/** How high the terrace stands between the two lower legs of the shelf road. */
+function terrace(x, z) {
+  const { s, distance } = lower.path.nearest(x + MIDDLE.x, z + MIDDLE.z);
+  return lower.level(s) - clamp((distance - 6) * 0.52, 0, 6);
+}
+const southern = (x, z) => RIM + (fractalNoise((x + MIDDLE.x) / 60, (z + MIDDLE.z) / 60, 2, 7613) - 0.5) * 2;
+
+/** Where the rim has a hollow with a village in it (see landmarks/canyonlands-walls.js). */
+const HOLLOW = [-151, -238];
 /** How high the ground lies above the floor at [x, z] from the land's middle. */
 function lie(x, z) {
   const [wx, wz] = [x + MIDDLE.x, z + MIDDLE.z];
   let h = floor(x, z);
-  let d = ROCKS.north(x, z);
-  if (d > 0) {
-    let top = RIM + (fractalNoise(wx / 60 + 1.9, wz / 60 + 4.2, 2, 7611) - 0.5) * 2.4 * smoothstep(d, 24, 34);
-    // The rock over the slot stands lower than the rim, and rises to it.
-    if (x < -190 && z > -380) {
-      const { distance } = wash.path.nearest(wx, wz);
-      top = Math.min(top, 29 + Math.max(0, distance - 24) * 0.8);
-    }
-    // Before the view, and under the upper leg of the shelf road, it dips to the edge.
-    if (x > -150 && x < 236 && z > -344) {
-      const { s, distance, sample } = upper.path.nearest(wx, wz);
-      if (z > sample.z - MIDDLE.z) {
-        const deep = lerp(14.5, 6.5, smoothstep(x, 50, 110));
-        const dip = upper.level(s) - clamp((distance - 6) * 0.52, 0, deep);
-        const before = smoothstep(z - sample.z + MIDDLE.z, 0, 9) * smoothstep(x, -146, -104);
-        top = Math.min(top, lerp(top, dip, before));
-      }
-    }
-    h = Math.max(h, Math.min(under(d), top));
+  const walls = [
+    [ROCKS.north, brow],
+    [ROCKS.terrace, terrace],
+    [ROCKS.south, southern],
+  ];
+  // Behind the hollow with the village in it the ground stands further back.
+  const back = 8 * (1 - smoothstep(Math.hypot(x - HOLLOW[0], z - HOLLOW[1]), 19, 27));
+  for (const [into, top] of walls) {
+    const d = into(x, z) - back;
+    if (d > 0) h = Math.max(h, Math.min(under(d), top(x, z)));
   }
-  d = ROCKS.terrace(x, z);
-  if (d > 0) {
-    const { s, distance } = lower.path.nearest(wx, wz);
-    h = Math.max(h, Math.min(under(d), lower.level(s) - clamp((distance - 6) * 0.52, 0, 6)));
-  }
-  d = ROCKS.south(x, z);
-  if (d > 0) h = Math.max(h, Math.min(under(d), RIM + (fractalNoise(wx / 60, wz / 60, 2, 7613) - 0.5) * 2.4));
   for (const { into, top } of BUTTE_ROCKS) h = Math.max(h, Math.min(under(into(x, z)), top - 4));
   // The wash is worn into all of it, and the bowl at its head.
   const { s, distance } = besideWash(wx, wz, 40);
@@ -425,7 +445,7 @@ function lie(x, z) {
     h = lerp(bed, Math.max(h, bed), bank);
   }
   const bowl = Math.hypot(x - BOWL[0], z - BOWL[1]);
-  if (bowl < BOWL[2] + 6) h = lerp(BOWL[3], h, smoothstep(bowl, BOWL[2] - 1, BOWL[2] + 6));
+  if (bowl < BOWL[2] + 14) h = lerp(BOWL[3], h, smoothstep(bowl, BOWL[2] + 7, BOWL[2] + 14));
   return h;
 }
 /** The round bowl at the end of the slot: [x, z, how far it reaches, its floor]. */
@@ -583,6 +603,8 @@ export const CANYONLANDS = layLand({
 /** What the things that stand there are placed by. */
 export const CANYONLANDS_LIE = {
   middle: MIDDLE,
+  tops: { north: brow, terrace, south: southern },
+  shelf: { path: createPath(line(SHELF)), upper },
   floor: FLOOR,
   rim: RIM,
   edges: EDGES,
@@ -591,6 +613,7 @@ export const CANYONLANDS_LIE = {
   washHalf,
   bowl: BOWL,
   slotEnds,
+  ways: { LOOP, SLICKROCK, LOOKOUT },
   pocket: POCKET,
   onBenches,
 };

@@ -8,12 +8,50 @@ import { barrelCactusGeometry, dryBushGeometry } from '../desertplants.js';
 import { foliageMaterial } from '../detail.js';
 import { model } from '../models.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
+import { edgesSlices } from './canyonlands-edge.js';
+import { buildBalloon, buildCabin, buildPickup, buildVillage } from './canyonlands-places.js';
+import {
+  buildArch,
+  buildBalanced,
+  buildBones,
+  buildBridge,
+  buildFin,
+  buildLogs,
+  buildPaintedWall,
+  buildSitting,
+  swellsSlices,
+} from './canyonlands-rocks.js';
+import { buttesSlices, slotRock, wallsSlices } from './canyonlands-walls.js';
 import { overlandCamp } from './overland.js';
+
+/** What `build` puts together, moved to where it begins, so that how far it reaches is measured from there. */
+const begun = build => (group, obstacles) => {
+  const built = build(group, obstacles);
+  built.update(0, 0, null);
+  return built;
+};
 
 /** Builds what is in the canyonlands, a slice at a time: yield between its parts, every few milliseconds. */
 export function* canyonlandsSlices(kit) {
   const { wash } = CANYONLANDS_LIE;
   const dry = (x, z) => !wash.path.isNear(x, z, 9.5);
+  yield* kit.stand('walls', wallsSlices);
+  yield* kit.stand('buttes', buttesSlices);
+  yield* kit.stand('edges', edgesSlices, { sight: 900 });
+  yield* kit.stand('slot', slotRock, { sight: 420 });
+  yield* kit.stand('swells', swellsSlices, { sight: 700 });
+  yield* kit.stand('arch', buildArch);
+  yield* kit.stand('fin', buildFin, { sight: 900 });
+  yield* kit.stand('bridge', buildBridge, { sight: 800 });
+  yield* kit.stand('balanced', buildBalanced, { sight: 600 });
+  yield* kit.stand('sitting', buildSitting, { sight: 420 });
+  yield* kit.stand('painted', buildPaintedWall, { sight: 260 });
+  yield* kit.stand('bones', buildBones, { sight: 200 });
+  yield* kit.stand('logs', buildLogs, { sight: 220 });
+  yield* kit.stand('village', buildVillage, { sight: 480 });
+  yield* kit.stand('cabin', buildCabin, { sight: 420 });
+  yield* kit.stand('pickup', buildPickup, { sight: 200 });
+  yield* kit.stand('balloon', begun(buildBalloon), { sight: 800, roams: 130 });
   // Sage, in loose drifts over the sand.
   kit.strew({
     every: 130,
