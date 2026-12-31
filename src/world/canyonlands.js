@@ -673,7 +673,7 @@ export const CANYONLANDS = layLand({
     placeOf('canyonlands-rim', [-44, -294], { radius: 12, bearing: Math.atan2(-26, 330), zoom: 1.2, pitch: 0.02 }),
     placeOf('canyonlands-arch', [-294, 271], { radius: 10, bearing: Math.atan2(260, -240), zoom: 1.5, pitch: 0.05 }),
   ],
-  campsite: { x: MIDDLE.x - 188.7, z: MIDDLE.z + 72, y: FLOOR + 4, heading: 0 },
+  campsite: { x: MIDDLE.x - 179.3, z: MIDDLE.z + 69.1, y: FLOOR + 3.6, heading: 0.3 },
   ground,
   ring,
   stone,
