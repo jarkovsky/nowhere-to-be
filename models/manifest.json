@@ -2555,6 +2555,21 @@
         { "name": "ramp", "parent": null, "triangles": 120 }
       ]
     },
+    "leantohouse": {
+      "kind": "prop",
+      "source": "ac27ca8557f574fc",
+      "file": "0131e25a61ea803b",
+      "blender": "5.2.1",
+      "bytes": 99956,
+      "triangles": 1768,
+      "far": 76,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 48 },
+        { "name": "far.walls", "parent": null, "triangles": 28 },
+        { "name": "house", "parent": null, "triangles": 1344 },
+        { "name": "walls", "parent": null, "triangles": 424 }
+      ]
+    },
     "lighthouse": {
       "kind": "prop",
       "source": "cf325ddc0b379047",
@@ -3968,21 +3983,6 @@
         { "name": "wheel.rl", "parent": null, "triangles": 660 },
         { "name": "wheel.rr", "parent": null, "triangles": 660 },
         { "name": "winch", "parent": null, "triangles": 0 }
-      ]
-    },
-    "schoolhouse": {
-      "kind": "prop",
-      "source": "20d91932d6f4fe78",
-      "file": "0131e25a61ea803b",
-      "blender": "5.2.1",
-      "bytes": 99956,
-      "triangles": 1768,
-      "far": 76,
-      "nodes": [
-        { "name": "far", "parent": null, "triangles": 48 },
-        { "name": "far.walls", "parent": null, "triangles": 28 },
-        { "name": "house", "parent": null, "triangles": 1344 },
-        { "name": "walls", "parent": null, "triangles": 424 }
       ]
     },
     "sheep": {

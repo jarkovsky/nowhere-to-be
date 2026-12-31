@@ -19,7 +19,7 @@ import { WATER_MIRROR, reflectSky } from '../reflection.js';
  *
  * turfhouse    the small one, its door up stone steps round its right end
  * longhouse    a farmer's long house, its door at the left end, off a railed landing of planks
- * schoolhouse  tall windows, and along its back a lean-to with the door in it; a stove pipe at its ridge
+ * leantohouse  tall windows, and along its back a lean-to with the door in it; a stove pipe at its ridge
  */
 const HOUSES = {
   turfhouse: {
@@ -34,7 +34,7 @@ const HOUSES = {
       [-5.4, -0.95, 0.65, 1.55],
     ],
   },
-  schoolhouse: {
+  leantohouse: {
     walls: [
       [0, 0, 4.35, 2.75, 4.9],
       [-1.55, -3.65, 2.7, 1.2, 2.7],
@@ -50,7 +50,7 @@ const HOUSES = {
  */
 const STANDING = [
   { model: 'turfhouse', mirrored: true },
-  { model: 'schoolhouse', x: 0.6, z: 1 },
+  { model: 'leantohouse', x: 0.6, z: 1 },
   { model: 'turfhouse' },
   { model: 'longhouse', mirrored: true, x: -1 },
   { model: 'longhouse' },

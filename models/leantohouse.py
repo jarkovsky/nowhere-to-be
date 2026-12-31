@@ -1,7 +1,7 @@
 # The yellow house of the fjord village, traced from the old schoolhouse at Rand in Stryn: lapped boards under a roof
 # of turf, tall windows of six panes in sage green casings, and along its back a lean-to under a roof of its own
 # that carries on from the house's, with the door in it. Photograph (Wikimedia Commons, kept while it was drawn in
-# .probe/refs/schoolhouse): "2012-07 Gamle Rand skule", its gable end and the lean-to, from below.
+# .probe/refs/leantohouse): "2012-07 Gamle Rand skule", its gable end and the lean-to, from below.
 #
 # What was taken from it, in metres, a window in its casing being 0.9 wide and 1.4 high:
 #   the gable 5.2 wide, its walls 2.1 from their sill to the eaves, seven boards; the ridge 2.0 over the eaves: a
