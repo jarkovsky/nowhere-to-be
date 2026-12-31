@@ -298,6 +298,9 @@ export function buildRaven(group, perches) {
   // Until it has first been drawn, the land knows by this where it is: in the middle of all it flies between.
   const box = new THREE.Box3().setFromPoints(perches);
   box.getCenter(flyers.sphere.center);
+  // It sits there from the first, for it may be a while before its turn comes to be moved.
+  flyers.sit(0);
+  flyers.done();
   let at = first;
   let [time, look, rests] = [0, 0, 0];
   return {
@@ -333,7 +336,9 @@ export function buildRaven(group, perches) {
       }
       const turned =
         away < 45 ? clamp(angleDelta(bird.yaw, yawTo(player.x - bird.x, player.z - bird.z)), -1.7, 1.7) : 0;
-      look = damp(look, turned + 0.25 * Math.sin(time * 0.9) * Math.sin(time * 0.37), 5, dt);
+      // It looks about once it has settled.
+      const about = 0.25 * smoothstep(rests, 0.5, 1.5);
+      look = damp(look, turned + about * Math.sin(time * 0.9) * Math.sin(time * 0.37), 5, dt);
       // It bows as it calls.
       flyers.sit(0, look, 0.5 * smoothstep(Math.sin(time * 0.7), 0.93, 0.99));
       flyers.done();
@@ -420,7 +425,12 @@ export function buildOwl(group, obstacles) {
   const [bird] = flyers.birds;
   Object.assign(bird, tops[0], { yaw: yawTo(0.2, -1) });
   flyers.sphere.center.copy(tops[0]);
-  let [on, look, time] = [0, 0, 0];
+  /** Where she looks of herself at a time: about her, a quarter turn at a time. */
+  const about = time => (Math.round(valueNoise(time * 0.22, 3, 7457) * 4) - 2) * 0.8;
+  let [on, look, time] = [0, about(0), 0];
+  // Like the raven, she is there before her turn comes to be moved.
+  flyers.sit(0, look);
+  flyers.done();
   return {
     bird,
     getState: () => ({ on, flies: bird.gone < 1 }),
@@ -443,11 +453,9 @@ export function buildOwl(group, obstacles) {
         });
         flyers.send(0, tops[on].x, tops[on].y, tops[on].z, 8, 1.2);
       }
-      // She turns her head after a car as far as it goes, and else looks about, a quarter turn at a time.
+      // She turns her head after a car as far as it goes, and else looks about.
       const turned =
-        away < 60
-          ? clamp(angleDelta(bird.yaw, yawTo(player.x - bird.x, player.z - bird.z)), -2.6, 2.6)
-          : (Math.round(valueNoise(time * 0.22, 3, 7457) * 4) - 2) * 0.8;
+        away < 60 ? clamp(angleDelta(bird.yaw, yawTo(player.x - bird.x, player.z - bird.z)), -2.6, 2.6) : about(time);
       look = damp(look, turned, 4, dt);
       flyers.sit(0, look);
       flyers.done();
