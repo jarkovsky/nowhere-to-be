@@ -74,9 +74,9 @@ export function unpack(data) {
   });
 }
 
-/** What the packed file at `address` holds, fetched by a page. Throws if it can't be had or read. */
-export async function fetchPacked(address) {
-  const response = await fetch(new URL(address, document.baseURI));
+/** What the packed file at `address` holds, fetched by a page until `signal`, if given, says to stop. Throws if it can't be had or read. */
+export async function fetchPacked(address, signal) {
+  const response = await fetch(new URL(address, document.baseURI), { signal });
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
   let bytes = new Uint8Array(await response.arrayBuffer());
   // The file is gzipped, unless whatever served it has unzipped it already.

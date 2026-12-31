@@ -974,7 +974,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     fires.holding() ||
     mudHole.holding() ||
     ferry.holding() ||
-    winch.holding();
+    winch.holding() ||
+    farLands.wait.holding();
 
   /** What would have the car stop just now, for the help in world/stops.js. */
   const stopSets = () => ({
@@ -1433,13 +1434,16 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         towJobs.guide(cargo.guide(pumps.guide(guidedParked(parkUp, wanted), state, { eased: false })), state),
         state,
       );
-      const input = stops.guide(paced(guided), state, dt, {
+      const helped = stops.guide(paced(guided), state, dt, {
         ...stopSets(),
         size: car.size,
         solids: standingSolids(),
         held: carHeld(),
         tows: Boolean(car.trailer) || towJobs.busy(),
       });
+      // On the road to a far land that isn't here yet it is eased down and waits for it.
+      const input = farLands.wait.guide(helped, state);
+      ui.setWaiting(farLands.wait.showing());
       diagnostics.update(dt, {
         driving,
         steering: state.steering,
@@ -1479,7 +1483,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         if (towJobs.holding() || fires.holding()) Object.assign(state, { vx: 0, vz: 0, speed: 0 });
         stepRide(ride, input, step, world, {
           held: mudHole.holding() || ferry.holding() || winch.holding() || towJobs.holding() || fires.holding(),
-          holds: (from, to) => trailerHolds(from, to) || bikesHold(from, to),
+          holds: (from, to) => trailerHolds(from, to) || bikesHold(from, to) || farLands.wait.holds(from, to),
         });
         Object.assign(after, { x: state.x, z: state.z, heading: state.heading, speed: state.speed });
         Object.assign(after, chassisPose());
@@ -1503,7 +1507,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       if (happened.some(event => event.type === 'blocked')) ui.refuseUnload();
       // Parked up at its base with the pedals up, a first responder settles to a stop.
       const settle = parkUp.parked ? 0 : Infinity;
-      easeDown(state, Math.min(trailers.set.cap, cargo.cap, towJobs.cap(), fires.cap(), stops.cap(), settle), dt);
+      const caps = [trailers.set.cap, cargo.cap, towJobs.cap(), fires.cap(), stops.cap(), farLands.wait.cap(), settle];
+      easeDown(state, Math.min(...caps), dt);
       markDestination();
       showUnhitch();
       showUnload();
@@ -1575,7 +1580,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         input,
         car,
         world,
-        mudHole.holding() || ferry.holding() || stranded.getState().rope === true || lorries.roped(),
+        mudHole.holding() ||
+          ferry.holding() ||
+          stranded.getState().rope === true ||
+          lorries.roped() ||
+          farLands.wait.holding(),
         car.trailer ? trailer : null,
       );
       if (state.impact > 2.5) sound.bump(state.impact);
@@ -1864,6 +1873,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         pumps: pumps.getState(),
         winch: winch.getState(),
         farLands: farLands.getState(),
+        waitingForLand: farLands.wait.holding(),
         map: mapView.getState(),
         minimap: minimap.getState(),
         tilt: tilt.getState(),

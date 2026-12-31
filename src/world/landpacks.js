@@ -19,6 +19,11 @@ const ADDRESSES = typeof __LAND_PACKS__ === 'undefined' ? null : __LAND_PACKS__;
 
 /** How long after a pack could not be had it is sent for again, in ms: twice as long each time, up to the second. */
 const AGAIN = [2000, 30000];
+/**
+ * How long a pack that doesn't come is waited for before it counts as one that can't be had, in ms: a connection can
+ * go quiet without ever saying so. Twice as long each time, up to the second, for one that is only slow.
+ */
+const PATIENT = [30000, 120000];
 
 /** Gives what is in a land's pack to those who answer for it. */
 function take(land, { ground, models }) {
@@ -33,8 +38,25 @@ function letGo(land) {
   letGoOfModels(land.id);
 }
 
+/** What `load(address, signal)` gives, or an error once `ms` have gone by without it. */
+async function inTime(load, address, ms) {
+  const stop = new AbortController();
+  let timer;
+  const late = new Promise((_, fail) => {
+    timer = setTimeout(() => {
+      fail(new Error(`nothing came in ${ms / 1000} s`));
+      stop.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([load(address, stop.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * The packs at `addresses` (null where there are none). `load(address)` fetches and reads one, `take` and
+ * The packs at `addresses` (null where there are none). `load(address, signal)` fetches and reads one, `take` and
  * `letGo` are given what is in it and told when it is to go, and `now()` is the time in ms.
  */
 export function createLandPacks(
@@ -52,7 +74,7 @@ export function createLandPacks(
     const one = sent.get(land) ?? { here: false, coming: null, failed: 0, again: 0 };
     sent.set(land, one);
     one.coming ??= Promise.resolve(addressOf(land.id))
-      .then(load)
+      .then(address => inTime(load, address, Math.min(PATIENT[1], PATIENT[0] * 2 ** one.failed)))
       .then(pack => {
         taken(land, pack);
         one.here = true;
