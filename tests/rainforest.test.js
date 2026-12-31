@@ -238,7 +238,8 @@ test('the bridge of logs carries the loop over the river, and the hill looks ove
 test('the rainforest costs little to draw', () => {
   let [triangles, changing] = [0, 0];
   built.scene.traverse(object => {
-    if (!object.isMesh) return;
+    // The mountains of the land beside it have a limit of their own: see mountainbacks.test.js.
+    if (!object.isMesh || object.name.startsWith('mountains of the ')) return;
     const count = (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
     // A tree changing from one shape to the next is drawn from a copy of both, in place of either: see scatter.js.
     if (object.geometry.attributes.face) changing += count;
