@@ -55,13 +55,21 @@ function setDown(group, parts, [lx, lz], { ry = 0, y = null, far = null, apart =
     at: (px, py, pz) => new THREE.Vector3(x + px * c + pz * s, stands + py, z - px * s + pz * c),
   };
 }
+/**
+ * Lets go of the plain colours of the model kept as `name`, which homes.js asks it for and it would keep for good: it works them out
+ * again when they are next wanted.
+ */
+function forget(name) {
+  for (const { shape } of model(name).nodes.values()) if (shape) shape.base = null;
+}
 /** A whole building model, and its plain shape. */
 function whole(name, from) {
   const near = new PartsBuilder();
   from.add(near);
   const plain = new PartsBuilder();
   from.add(plain, {}, ['far']);
-  return { near, plain, name };
+  forget(name);
+  return { near, plain };
 }
 /** A round obstacle in the frame of something set down. */
 const round = (one, x, z, radius) => {
@@ -133,6 +141,7 @@ export function buildCairns(group, obstacles) {
   const ry = facing(0.15, -1);
   stand('tall', x, z, ry, 1.25);
   obstacles.push({ x, z, radius: 1.1 });
+  forget('cairns');
   const mesh = heaps.mesh();
   group.add(mesh);
   const y = terrainHeight(x, z) + 1.22 * 1.25;
@@ -211,6 +220,7 @@ export function buildTrolls(group, obstacles) {
     trolls.add(stone, {}, names);
     return new PartsBuilder().add(stone.geometry(), weathered);
   });
+  forget('trolls');
   // They look north of west, so that the last of the sun, which goes down north-west of them, comes in under their brows from one side.
   const pair = setDown(group, near, [-231, 21], { ry: facing(-0.93, -0.37), far: plain, apart: 210, sunk: 0.15 });
   obstacles.push(round(pair, -1.7, 0, 2.3), round(pair, 2.45, 0.35, 1.8), round(pair, 0.4, 0.4, 1.7));
@@ -255,6 +265,7 @@ export function buildFootbridge(group, obstacles) {
   const still = setDown(group, ends, local, { ry, y });
   const deck = new PartsBuilder();
   bridge.addAlone(deck, 'span');
+  forget('cablebridge');
   const span = deck.mesh();
   const hung = new THREE.Group();
   const far = plain.mesh();
