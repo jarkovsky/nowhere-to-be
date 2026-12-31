@@ -1,15 +1,19 @@
 // What stands and grows in the highlands (see highlands.js for their site and their ground). It is
 // built only as the camera comes near the land, a slice at a time, and is given the tools to do it
 // with (see kitFor in farbuild.js).
+import * as THREE from 'three';
 import { fractalNoise } from '../../core/math.js';
+import { vertexColorMaterial } from '../build.js';
 import { HIGHLANDS_LIE } from '../highlands.js';
 import { model } from '../models.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
+import { terrainHeight } from '../terrain.js';
+import { winchPostGeometry } from './highlands-fold.js';
 import { overlandCamp } from './overland.js';
 
 /** Builds what is in the highlands, a slice at a time: yield between its parts, every few milliseconds. */
 export function* highlandsSlices(kit) {
-  const { river, bed, iceAt } = HIGHLANDS_LIE;
+  const { river, iceAt } = HIGHLANDS_LIE;
   // Stones the ice has left lying about on the plain, some of them grown over with moss.
   for (const [seed, moss] of [
     [7861, 0.7],
@@ -22,7 +26,7 @@ export function* highlandsSlices(kit) {
       range: 420,
       material: rockMaterial,
       keeps: (x, z, random) =>
-        river.nearest(x, z).distance > bed + 6 &&
+        !river.isNear(x, z, 20) &&
         iceAt(x, z) < 0.05 &&
         fractalNoise(x / 80 + 5.2, z / 80 + 2.6, 2, 7863) > 0.4 + random() * 0.24,
       scale: random => 0.3 + random() ** 3 * 1.3,
@@ -31,6 +35,18 @@ export function* highlandsSlices(kit) {
     });
     yield 'stones';
   }
+  // The posts a winch rope goes round, on the hard trail.
+  const post = winchPostGeometry();
+  kit.scatter.add({
+    geometry: post,
+    material: vertexColorMaterial,
+    range: 260,
+    items: kit.land.anchors.map(({ x, z }) => ({
+      matrix: new THREE.Matrix4().makeTranslation(x, terrainHeight(x, z), z),
+    })),
+  });
+  kit.obstacles.push(...kit.land.anchors.map(anchor => ({ ...anchor, radius: 0.3 })));
+  yield 'posts';
   // The camp: what it is made of is asked for here, so that it comes with the land.
   const gear = {
     awning: model('campawning'),
