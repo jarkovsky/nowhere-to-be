@@ -997,13 +997,13 @@ function stand(parts, name, place) {
   return true;
 }
 
-/** Nearer than this to the car, a sign is drawn as it was made in Blender; further off it is a few boxes. */
+/** Nearer than this to the camera, a sign is drawn as it was made in Blender; further off it is a few boxes. */
 const SIGN_NEAR = 90;
 
 /**
  * All the signs whose places are in `stands`, by the name of their model, as a few meshes drawn many times over.
- * They stand all over the valley, so only those near the car have their bolts, clamps and stones. Gives back a
- * function that sorts them again for where the car is.
+ * They stand all over the valley, so only those near the camera have their bolts, clamps and stones. Gives back a
+ * function that sorts them again for where the camera is.
  */
 function signStands(scene, stands) {
   const kinds = [];
@@ -1628,8 +1628,11 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
   const last = { x: Infinity, z: Infinity };
   const sorted = { x: Infinity, z: Infinity };
   return {
-    /** Every frame, with where the car is. They are looked at again once it has moved a metre. */
-    update(x, z) {
+    /**
+     * Before every frame, the first included, with where it is seen from: a frame sends every picture it draws to the
+     * graphics card. They are looked at again once that has moved a metre.
+     */
+    look({ x, z }) {
       if ((x - last.x) ** 2 + (z - last.z) ** 2 < 1) return;
       last.x = x;
       last.z = z;
