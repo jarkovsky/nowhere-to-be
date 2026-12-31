@@ -65,6 +65,14 @@ export function buildBaobab(group, obstacles) {
   return { roofs: [inside], occluders: [drawn.levels[1].object] };
 }
 
+/** The log lies across the way, as the ground under its two ends has it. */
+function drawLog(found, x, z, heading) {
+  const [ax, az] = [Math.cos(heading) * 1.8, -Math.sin(heading) * 1.8];
+  const roll = Math.atan2(terrainHeight(x + ax, z + az) - terrainHeight(x - ax, z - az), 3.6);
+  const at = standing(x, z, heading, { sink: 0.04, roll });
+  return new PartsBuilder().add(found.node('body').geometry, null, at).mesh();
+}
+
 /** The hide stands beside the place a car stops at, looking the same way: over the water. */
 export function buildHide(group, obstacles) {
   const found = model('thatchhide');
@@ -76,16 +84,8 @@ export function buildHide(group, obstacles) {
   still(group, found, standing(hx, hz, Math.atan2(-fx, -fz), { sink: 0.12 }), { far: 90 });
   for (const across of [-1.9, 0, 1.9]) obstacles.push({ x: hx - fz * across, z: hz + fx * across, radius: 1.75 });
   // A log to mark where the wheels stop.
-  const parts = new PartsBuilder();
-  const [lx, lz] = [x + fx * 4.4, z + fz * 4.4];
-  parts.add(new THREE.CylinderGeometry(0.19, 0.23, 4.2, 9), '#8f7a62', {
-    x: lx,
-    y: terrainHeight(lx, lz) + 0.15,
-    z: lz,
-    rx: Math.PI / 2,
-    ry: Math.atan2(-fz, fx),
-  });
-  group.add(parts.mesh());
+  const log = model('stoplog');
+  if (log) group.add(drawLog(log, x + fx * 4.4, z + fz * 4.4, Math.atan2(-fx, -fz)));
   return {};
 }
 
@@ -219,8 +219,8 @@ export function* buildWeavers(group, obstacles) {
 
   const top = terrainHeight(x, z);
   const birds = createFlock(group, 12, {
+    kind: 'weaverbird',
     size: 0.17,
-    colors: ['#e8c23a', '#3c3324', '#d9ae2e'],
     seed: 5,
     around: { x, z, reach: 18 },
   });

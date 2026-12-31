@@ -17,6 +17,7 @@ place by place. [The record of typed shapes](#the-record-of-typed-shapes) says w
 | `manifest.json`    | Written by `npm run models`: for each model the hash of its source, the Blender that built it, its size and its nodes. |
 | `kit/`             | The helpers every script is built with.                                                                                |
 | `kit/vehicle/`     | The kit vehicles are written with, on top of those helpers. [Its page](kit/vehicle/README.md) says how.                |
+| `kit/bush/`        | Small things of the savanna: turned, sawn and sewn shapes, birds on the wing and birds that stand.                     |
 | `kit/canyonlands/` | What the canyonlands' rock shares: the beds and their heights, the same as in the rock built in code.                  |
 | `kit/house/`       | The kit buildings are written with: walls with openings, roofs in courses, windows that light up at night.             |
 | `kit/grand/`       | What the bigger buildings add to that: mouldings, roofs that turn corners, towers with domes.                          |
