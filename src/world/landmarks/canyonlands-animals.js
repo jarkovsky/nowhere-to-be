@@ -244,16 +244,16 @@ export function buildRoadrunner(group) {
 
 // --- The coyote ------------------------------------------------------------------------------------------
 
-/** Its round, over the floor west of the great butte. */
-const ROUND = createPath(
+/** Its round, over the floor west of the great butte, clear of the trees and the blocks there. */
+export const ROUND = createPath(
   [
     [-150, -40],
-    [-196, -52],
-    [-222, -8],
-    [-214, 24],
-    [-160, 30],
-    [-134, 62],
-    [-128, 20],
+    [-194, -54],
+    [-213, -12],
+    [-208, 22],
+    [-162, 17],
+    [-144, 42],
+    [-140, 18],
   ].map(placed),
   { closed: true },
 );

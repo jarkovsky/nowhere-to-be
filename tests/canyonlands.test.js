@@ -4,6 +4,7 @@ import { VEHICLES } from '../src/core/journal.js';
 import { createCar } from '../src/vehicles/car.js';
 import { CANYONLANDS, CANYONLANDS_LIE } from '../src/world/canyonlands.js';
 import { createDrivingWorld, surfaceUnder } from '../src/world/drivable.js';
+import { ROUND } from '../src/world/landmarks/canyonlands-animals.js';
 import { edgeLines } from '../src/world/landmarks/canyonlands-edge.js';
 import { wallLine } from '../src/world/landmarks/canyonlands-rock.js';
 import { STALL_ZONES } from '../src/world/layout.js';
@@ -36,6 +37,16 @@ function inside(line, x, z, side) {
 
 test('the ways of the canyonlands are gentle, dry and clear, and its fence holds', () => {
   checkGround(CANYONLANDS, built);
+});
+
+test('the coyote goes round clear of the trees and the blocks', () => {
+  const near = built.obstacles.filter(o => o.x !== undefined);
+  assert.ok(near.length > 200, 'nothing stands in the canyonlands');
+  for (let s = 0; s < ROUND.length; s += 1) {
+    const { x, z } = ROUND.at(s);
+    const gap = Math.min(...near.map(o => Math.hypot(o.x - x, o.z - z) - o.radius));
+    assert.ok(gap > 3, `only ${gap.toFixed(1)} m free ${s} m round`);
+  }
 });
 
 test('the road comes out on the rim, with the basin open before it far below', () => {
