@@ -39,6 +39,12 @@ function skinned(x, z) {
   const amount = beside * smoothstep(granite, 2.2, 5);
   // The ground is laid in larger faces than the rock: it lies well inside it, but for where wheels go.
   let lift = 0.05 + 0.42 * beside * smoothstep(out, 0.4, 1.3);
+  // At its foot, where it is too steep for any car, those faces cut furthest across: there it swells out over them.
+  if (out > 0.25 && out < 9) {
+    const [dx, dz] = [graniteAt(x + 1.5, z) - graniteAt(x - 1.5, z), graniteAt(x, z + 1.5) - graniteAt(x, z - 1.5)];
+    const steep = smoothstep(Math.hypot(dx, dz) / 3, 0.55, 1);
+    lift += 0.95 * beside * steep * smoothstep(out, 0.25, 0.9) * (1 - smoothstep(out, 3.5, 9));
+  }
   for (const skin of SKINS) {
     const n = skinAt(skin, x, z);
     lift += skin.thick * smoothstep(n, skin.over, skin.over + 0.025) * amount;
@@ -50,7 +56,7 @@ function skinned(x, z) {
 
 /**
  * What is finer on granite than its corners are: the dark lines the rain leaves down its sides, the edges of the skins
- * that come off it, lichen in rings and spots, and its grain.
+ * that come off it, lichen in spots, and its grain.
  */
 const GRANITE_DETAIL = /* glsl */ `
   #include <color_fragment>
@@ -70,14 +76,15 @@ const GRANITE_DETAIL = /* glsl */ `
     diffuseColor.rgb *= 1.0 - vec3( 0.36, 0.35, 0.31 ) * max( wetLine, thinLine * 0.7 );
     vec2 stoneFlat = vStone.xz + vStone.y * vec2( 0.55, 0.38 );
     vec4 broad = texture2D( groundDetail, stoneFlat / 38.0 );
-    // Where one skin ends and the next is bare: a thin dark edge, with its shade below it.
-    float skin = broad.r - 0.5;
-    diffuseColor.rgb *= 1.0 - 0.42 * ( 1.0 - smoothstep( 0.002, 0.009, abs( skin ) ) ) - 0.1 * smoothstep( 0.0, 0.004, skin ) * ( 1.0 - smoothstep( 0.0, 0.06, skin ) );
-    vec4 spots = texture2D( groundDetail, stoneFlat / 6.5 );
-    float lichen = smoothstep( 0.61, 0.67, spots.r ) * smoothstep( 0.42, 0.56, broad.g );
-    float rust = smoothstep( 0.64, 0.7, spots.g ) * smoothstep( 0.44, 0.58, broad.a );
-    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.36, 0.39, 0.27 ), lichen * 0.55 );
-    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.47, 0.2, 0.07 ), rust * 0.42 );
+    // Where a skin has come off, the rock under it is a little darker, and darkest close under the edge of what is left.
+    float bare = broad.r - 0.52;
+    diffuseColor.rgb *= 1.0 - smoothstep( 0.0, 0.006, bare ) * ( 0.07 + 0.13 * ( 1.0 - smoothstep( 0.0, 0.03, bare ) ) );
+    // Lichen in small spots, thick in some places and nowhere else.
+    vec4 spots = texture2D( groundDetail, stoneFlat / 2.7 );
+    float lichen = smoothstep( 0.55, 0.68, spots.r ) * smoothstep( 0.5, 0.66, broad.g );
+    float rust = smoothstep( 0.58, 0.7, spots.g ) * smoothstep( 0.52, 0.66, broad.a );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.4, 0.42, 0.32 ), lichen * 0.4 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.47, 0.25, 0.12 ), rust * 0.3 );
     float grain = texture2D( groundDetail, stoneFlat / 1.9 ).a;
     diffuseColor.rgb *= 0.86 + 0.28 * grain;
   }

@@ -46,8 +46,8 @@ export function* waterSlices(group) {
       row.at[i] = positions.length / 3;
       row.deep[i] = deep;
       positions.push(x, y, z);
-      color.copy(SHALLOW).lerp(DEEP, smoothstep(deep, 0.15, 0.8));
-      colors.push(color.r, color.g, color.b, 0.95 * smoothstep(deep, -0.02, 0.34));
+      color.copy(SHALLOW).lerp(DEEP, smoothstep(deep, 0.05, 0.5));
+      colors.push(color.r, color.g, color.b, 0.97 * smoothstep(deep, -0.03, 0.15));
     }
     if (before) {
       for (let i = 0; i + 1 < across; i++) {

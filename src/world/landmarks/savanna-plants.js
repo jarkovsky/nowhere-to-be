@@ -174,7 +174,13 @@ function* acacias(kit) {
   for (const [name, px, pz, turn, size] of CHOSEN) plant(name, px, pz, turn, size, random());
   for (const [px, pz, turn, size] of FEVERS) plant('fever', px, pz, turn, size, random());
   // The stout ones a car winches itself to on the hard trail, a strap round each (see winch.js, which makes them solid).
-  for (const { x: px, z: pz } of SAVANNA.anchors) plant('umbrella', px, pz, random() * 6.3, 1.42, random(), false);
+  for (const { x: px, z: pz } of SAVANNA.anchors) {
+    const turn = random() * 6.3;
+    // Its trunk leans: where the strap is, and not its foot, it stands over the place.
+    const [dx, dz] = [0.1, 0.14];
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    plant('umbrella', px - c * dx - s * dz, pz + s * dx - c * dz, turn, 1.2, random(), false);
+  }
   yield 'trees';
   const beyond = 150;
   const count = Math.round((4 * (half.x + beyond) * (half.z + beyond)) / 900);

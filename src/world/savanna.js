@@ -615,7 +615,7 @@ export const SAVANNA = layLand({
       const sandy = (1 - smoothstep(distance, BED + 2, BED + 9)) * (1 - smoothstep(wet, 0.8, 1.5));
       lay(TONES.sand, sandy * 0.95);
       // Wet, and darker, a little way up from the water, so that it has no hard edge.
-      out.lerp(TONES.mud, sandy * (1 - smoothstep(wet, -0.05, 0.34)));
+      out.lerp(TONES.mud, sandy * 0.6 * (1 - smoothstep(wet, -0.05, 0.24)));
     }
     const hole = holeOut(x, z);
     if (hole < 40) {
