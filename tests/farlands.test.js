@@ -7,7 +7,7 @@ import { createObstacleIndex } from '../src/core/collision.js';
 import { MAP_PLACES } from '../src/ui/mapart.js';
 import { arrivalAt } from '../src/world/arrival.js';
 import { surfaceUnder } from '../src/world/drivable.js';
-import { GONE, THERE, createFarLands } from '../src/world/farbuild.js';
+import { FILLED, GONE, THERE, createFarLands } from '../src/world/farbuild.js';
 import { createShadowMaps } from '../src/world/shadows.js';
 import { farField } from '../src/world/farfields.js';
 import { FAR_LANDS, farFrom, farLandAt } from '../src/world/farlands.js';
@@ -226,6 +226,48 @@ test('a far land is built as the camera comes, let go of when it has gone, and t
     assert.equal(solid, count, 'and all of it is there again');
     look(0, 0);
   }
+});
+
+test('what stands near by in a far land hears the horn and may sound it again, and in one that was left nothing does', t => {
+  const filled = FILLED.swamp;
+  t.after(() => (FILLED.swamp = filled));
+  const land = FAR_LANDS.find(({ id }) => id === 'swamp');
+  const p = land.road.at(land.entry + 30);
+  const heard = [];
+  FILLED.swamp = function* (kit) {
+    const at = (x, z) => root => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+      post.position.set(x, 0, z);
+      root.add(post);
+      return {
+        hearHorn(hx, hz, say) {
+          heard.push([x, hx, hz]);
+          say(x, z);
+        },
+      };
+    };
+    yield* kit.stand('near', at(p.x + 20, p.z), { sight: 100 });
+    yield* kit.stand('far', at(p.x, p.z + 300), { sight: 100 });
+    // One that has no ears, and one that gives nothing back.
+    yield* kit.stand('deaf', () => ({ update() {} }));
+    yield* kit.stand('still', () => {});
+  };
+  const lands = createFarLands(new THREE.Scene());
+  const said = [];
+  const honk = () => lands.hearHorn(p.x, p.z, (x, z) => said.push([x, z]));
+  honk();
+  assert.deepEqual(heard, [], 'the land is not there yet');
+  lands.near(p.x, p.z);
+  assert.equal(lands.getState().swamp, 'awake');
+  honk();
+  assert.deepEqual(heard, [[p.x + 20, p.x, p.z]]);
+  assert.deepEqual(said, [[p.x + 20, p.z]]);
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(land.x, 60, land.z - 4000);
+  lands.update(1 / 60, camera, null);
+  assert.equal(lands.getState().swamp, 'asleep');
+  honk();
+  assert.equal(heard.length, 1, 'nor once it is let go of');
 });
 
 test('a far land that breaks while it is built is built again, and is not waited for for ever', () => {
