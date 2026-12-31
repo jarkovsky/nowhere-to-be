@@ -1,8 +1,14 @@
 # Models
 
-Most of this world is built in code, out of boxes and cylinders. A few things are too round, or
-have too many surfaces, to type in that way: vehicles, machines, animals. Such a thing can be
-modelled in Blender instead, by a Python script, and this folder holds those models.
+Everything in this world with a shape of its own is modelled in Blender, by a Python script, and this
+folder holds those models: buildings, bridges, fences, furniture, signs, boats, vehicles, machines,
+animals and people. Code makes the shape only of the land itself and of what grows by rule: the ground,
+roads, water, snow, the sky, grass, crops and trees in their thousands, rock, smoke and fire, ropes.
+`AGENTS.md` has the rule and where its line runs.
+
+Much of the world was typed in code before that rule, as boxes and cylinders, and is being modelled
+place by place. [The record of typed shapes](#the-record-of-typed-shapes) says what is left, and
+`npm test` keeps it from growing.
 
 | File            | What it is                                                                                                             |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -18,6 +24,8 @@ modelled in Blender instead, by a Python script, and this folder holds those mod
 | `kit/swamp/`    | What the wading birds share: necks, beaks, folded and spread wings.                                                    |
 | `kit/wild/`     | What the horned animals of the mountains share: thin legs on narrow hoofs, ears, eyes and noses.                       |
 | `kit/yard/`     | What the paver, the forklift, the mixer lorry and the mower share, and a clean front for a lorry seen from far off.    |
+| `kit/works/`    | What the works machines are made with: tracks, rams, lamps and solids of their own.                                    |
+| `kit/wayside/`  | What stands by the ways: posts packed round with stones, boards with rounded corners, iron straps, moss and snow.      |
 | `swatch.py`     | A calibration model, and a complete example of a script. It is not in the game.                                        |
 
 There are no `.blend` files, no textures and no materials: a model is its shapes, a colour and a
@@ -206,3 +214,66 @@ file can't be fetched, `model()` gives `null` and whoever asked falls back to sh
 code. The models only one of the far lands uses come in that land's pack instead, before any of
 it is built. Which those are follows from the code: a model named, in quotes, only in the files of
 `src/world/landmarks/` whose names begin with the land's id is that land's own.
+
+A building that stands once is set down with `building(name)` (`src/world/landmarks/homes.js`):
+`building('cabin').add(parts, { x, y, z, ry })` makes it part of the mesh of what it stands among. A
+pane lights up at night if its glass is one of the kit's `PANES` colours (`kit/house`), each a turn
+the windows come on in, and the glass of a lamp is `LAMP`: the colour is all that says so.
+
+## The record of typed shapes
+
+`models/typed.json` has, for every file under `src/` that still types shapes, how many. `npm test`
+(`tests/typed.test.js`) fails when a file types more than the record has for it, or types shapes and is
+not in the record. So what is typed can only shrink.
+
+```
+npm run typed                # every file that types shapes, by kind, with the totals
+npm run typed -- hut farm    # each typed shape in the files with those words in their names, by line
+npm run typed -- --lower     # lowers the record to what is typed now
+```
+
+**When you model a thing**, delete its typed shape in the same change, run `npm run typed -- --lower`
+and commit the record with it. Lowering never raises a number and never adds a file. A number raised,
+or a file added, is an edit by hand with the reason beside it (`why`), for a reviewer to question: a
+thing is not made land by recording it as land.
+
+A typed shape is a place in the code where a shape is made or asked for:
+
+- `new THREE.BoxGeometry(…)`, or any other geometry of three.js but the bare `BufferGeometry`;
+- corners handed over as a list: `.setAttribute('position', …)`, or `.setFromPoints(…)` on a new geometry;
+- `parts.box(…)` and `parts.beam(…)`, on any builder;
+- a call of a function, a method or a class written in `src/` that does any of these, however far
+  down. A shape counts where it is asked for as well as where its helper is written, so moving boxes
+  into a helper and calling it once more is still one more.
+
+Each file is recorded as one kind:
+
+| Kind       | What it is                                                                          | Its count                           |
+| ---------- | ----------------------------------------------------------------------------------- | ----------------------------------- |
+| `thing`    | Things, still typed.                                                                | Held, and to reach 0.               |
+| `mixed`    | Land and things in one file; `why` says which part is which.                        | Held; the things' part is to go.    |
+| `fallback` | Typed copies of what is modelled already, built only when the models cannot be had. | Held, until the copies are deleted. |
+| `land`     | The land itself and what grows by rule, with the reason.                            | Not counted.                        |
+| `tool`     | `src/dev/`: the tools for working on the game.                                      | Not counted.                        |
+
+`fallbackIn` lists the same typed copies where they are single functions among other things, by
+name, and `until` says what must be true before any of them is deleted. `copies` lists the functions
+that only put a model's own corners in another order (its lit panes together, its two halves): the
+corners they set are not counted. A land file may use the builder (`src/world/build.js`); if it asks
+for a shape made in a file of things, the test fails, since that thing is to be modelled.
+
+What the count cannot see, so that a reviewer still has to:
+
+- **How big a shape is.** One call in a loop, or over a list of sizes, is one typed shape however
+  many boxes it draws; a list of corners pushed by hand is one, where it is handed to a geometry.
+- **A function passed by name or looked up** (`BUILDERS[kind]()`, `things.map(build)`): only a call
+  written out is followed.
+- **A method of something whose class it cannot tell** (`kit.wall(…)` where `kit` was handed in),
+  unless every class in `src/` with a method of that name makes shapes with it. A builder written
+  as a plain object or a closure is followed only where it is called by its own name.
+- **Room left in the record.** Where shapes were deleted and the record not lowered, as many can
+  come back unnoticed.
+- **Anything in a file recorded as land or as a tool**, and whether a `why` is true.
+
+It counts places in the code, not triangles: the share of what is drawn that comes from models is
+not measured here.
