@@ -1,6 +1,6 @@
 // Where a car drives through grass or a crop, the stalks lie down the way it went: flat in a
 // track under each wheel. Grass between and beside the wheels only leans a little, as the car's
-// body passes over it, but standing wheat or long meadow grass is tall enough for the front of
+// body passes over it, but a standing crop or long grass (see `growsHigh`) is tall enough for the front of
 // the car to push it well over, so the car leaves a lane through it the width of the car. They stand up
 // again over a couple of minutes, and at once where the crop is cut. It is all kept in one small
 // texture that moves along with the car, so it costs the same wherever the car goes: each texel
@@ -55,6 +55,9 @@ const RISE_SEND = 0.5;
 /** Side of the cells of the grid that says where anything grows tall enough to be laid over. */
 const CELL = 8;
 const CELLS = 512;
+/** Each cell is this many squares across: a square says whether what grows in it stands higher than a car's bumper. */
+const SQUARES = 4;
+const SQUARE = CELL / SQUARES;
 const EMPTY = [0, 128, 128, 0];
 
 const data = new Uint8Array(SIZE * SIZE * 4);
@@ -79,6 +82,8 @@ const from = new Int16Array(SIZE).fill(SIZE);
 const to = new Int16Array(SIZE).fill(-1);
 /** Where tall grass or a crop grows, in cells of the grid. */
 const tall = new Uint8Array(CELLS * CELLS);
+/** Which squares of each cell hold something that stands higher than a car's bumper, a bit for each. */
+const highSquares = new Uint16Array(CELLS * CELLS);
 const middle = { x: Infinity, z: Infinity };
 let rows = 0;
 let cursor = 0;
@@ -225,6 +230,30 @@ export function growsTall(x, z, radius = 0) {
   }
 }
 
+/** The bit of its cell that the square at (x, z) has. */
+const squareOf = (x, z) => {
+  const [sx, sz] = [Math.floor(x / SQUARE), Math.floor(z / SQUARE)];
+  return 1 << ((sz & (SQUARES - 1)) * SQUARES + (sx & (SQUARES - 1)));
+};
+
+/**
+ * Says that something stands at (x, z) that reaches higher than a car's bumper, as a clump of
+ * long grass does: the front of a car pushes it well over, as it does a crop, and the car leaves
+ * a lane through it. A metre round it counts too, so that a car is among them from one to the next.
+ */
+export function growsHigh(x, z) {
+  growsTall(x, z, 1);
+  for (const dz of [-1, 1]) {
+    for (const dx of [-1, 1]) {
+      const cell = cellOf(x + dx, z + dz);
+      if (cell >= 0) highSquares[cell] |= squareOf(x + dx, z + dz);
+    }
+  }
+}
+
+/** Whether a car at (x, z) is among things that stand higher than its bumper. */
+const amongHigh = (x, z) => (highSquares[cellOf(x, z)] & squareOf(x, z)) !== 0;
+
 /** Stands the stalks up straight again where they are cut: a rectangle as in `press`. */
 export function cutTrample(x, z, fx, fz, ahead, behind, half) {
   if (Number.isFinite(middle.x)) press(x, z, fx, fz, ahead, behind, half, 0, 0, 0, true);
@@ -232,8 +261,8 @@ export function cutTrample(x, z, fx, fz, ahead, behind, half) {
 
 /**
  * Lays the stalks over under a car going `speed` (negative in reverse) where it is, if anything
- * grows tall enough there; more so if it is in a `crop`. A car is { x, z, heading, speed, wheels },
- * its wheels { x, z, radius } in its own frame (front to -z).
+ * grows tall enough there; more so if it is in a `crop` or among long grass (see `growsHigh`).
+ * A car is { x, z, heading, speed, wheels }, its wheels { x, z, radius } in its own frame (front to -z).
  */
 export function pressTrample({ x, z, heading, speed, wheels }, crop = false) {
   if (Math.abs(speed) < 0.2 || !tall[cellOf(x, z)] || !Number.isFinite(middle.x)) return;
@@ -243,7 +272,7 @@ export function pressTrample({ x, z, heading, speed, wheels }, crop = false) {
   const [front, back, half] = extent(wheels);
   // Facing the way the car faces, laid the way it goes: under it straight on, and beside it
   // out to the side and on a little.
-  const kind = crop ? 'crop' : 'grass';
+  const kind = crop || amongHigh(x, z) ? 'crop' : 'grass';
   let out = half;
   for (const [width, amount] of BRUSH[kind]) {
     for (const side of [-1, 1]) {
