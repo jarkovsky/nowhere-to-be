@@ -413,7 +413,7 @@ export function buildOwl(group, obstacles) {
     const geometry = rockOf(61 + k, [1.9, 1.5, 1.6], { moss: 0.25 });
     // The stone of these parts is black.
     const { array } = geometry.attributes.color;
-    for (let i = 0; i < array.length; i++) array[i] *= 0.34;
+    for (let i = 0; i < array.length; i++) array[i] *= [0.15, 0.16, 0.2][i % 3];
     const mesh = new THREE.Mesh(geometry, vertexColorMaterial);
     mesh.position.set(x, terrainHeight(x, z) - 0.3, z);
     mesh.castShadow = mesh.receiveShadow = true;

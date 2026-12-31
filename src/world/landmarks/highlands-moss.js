@@ -96,7 +96,7 @@ export function* skinGeometry({ x0, z0, size, ground, thick, blocks, step: about
   for (let k = 0; k < much.length; k++) {
     much[k] = thick(...at(k));
     some ||= much[k] > 0;
-    if (k % 200 === 199) yield 'moss';
+    if (k % 400 === 399) yield 'moss';
   }
   if (!some) return null;
   const around = [0, 1, -1, wide, -wide, wide + 1, wide - 1, 1 - wide, -1 - wide];
@@ -112,7 +112,7 @@ export function* skinGeometry({ x0, z0, size, ground, thick, blocks, step: about
     // so that it is known between two points as well where it goes under.
     left[k] = Math.max(clamp(0.5 + over / 0.5, 0, 1), smoothstep(much[k], 0.5, 0.8));
     on[k] = block;
-    if (k % 60 === 59) yield 'moss';
+    if (k % 120 === 119) yield 'moss';
   }
   yield 'moss';
   const own = new Int32Array((count + 1) ** 2).fill(-1);
@@ -139,7 +139,7 @@ export function* skinGeometry({ x0, z0, size, ground, thick, blocks, step: about
       colors.push(color.r * 255, color.g * 255, color.b * 255);
       thin.push(left[k] * 255);
     }
-    if (j % 2) yield 'moss';
+    if (j % 4 === 3) yield 'moss';
   }
   for (let j = 0; j < count; j++) {
     for (let i = 0; i < count; i++) {
