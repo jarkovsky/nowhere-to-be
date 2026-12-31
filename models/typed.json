@@ -184,7 +184,7 @@
       "why": "the crops and the furrows are land; the cottage, the shed and the machines are things"
     },
     "src/world/landmarks/fjord.js": {
-      "shapes": 62,
+      "shapes": 35,
       "why": "the water, the rock and the waterfalls are land; the village is things"
     },
     "src/world/landmarks/footdam.js": { "shapes": 66, "why": "the water is land; the dam is a thing" },

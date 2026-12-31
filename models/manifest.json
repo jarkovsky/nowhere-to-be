@@ -4214,6 +4214,19 @@
         { "name": "window.b", "parent": null, "triangles": 44 }
       ]
     },
+    "stavechurch": {
+      "kind": "landmark",
+      "source": "9c0e442c00a7948f",
+      "file": "33c7c9b3363da4e6",
+      "blender": "5.2.1",
+      "bytes": 357240,
+      "triangles": 5154,
+      "far": 424,
+      "nodes": [
+        { "name": "church", "parent": null, "triangles": 5154 },
+        { "name": "far", "parent": null, "triangles": 424 }
+      ]
+    },
     "steamengine": {
       "kind": "traffic",
       "source": "abc028d72676690e",
@@ -4760,6 +4773,21 @@
         { "name": "pane.port.2", "parent": null, "triangles": 28 },
         { "name": "pane.port.3", "parent": null, "triangles": 28 },
         { "name": "trim", "parent": null, "triangles": 2030 }
+      ]
+    },
+    "turfhouse": {
+      "kind": "prop",
+      "source": "134dbd924cf73865",
+      "file": "862b2e2d12cc5b1c",
+      "blender": "5.2.1",
+      "bytes": 147348,
+      "triangles": 2244,
+      "far": 64,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 48 },
+        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "house", "parent": null, "triangles": 1504 },
+        { "name": "walls", "parent": null, "triangles": 740 }
       ]
     },
     "van": {
