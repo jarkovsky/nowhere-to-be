@@ -8,6 +8,7 @@ import { HIGHLANDS_LIE } from '../highlands.js';
 import { model } from '../models.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
+import { buildAurora, buildSqualls } from './highlands-air.js';
 import { glacierSlices } from './highlands-glacier.js';
 import {
   buildBergs,
@@ -26,6 +27,7 @@ import {
 } from './highlands-finds.js';
 import { fallsSlices } from './highlands-falls.js';
 import { buildGeyser } from './highlands-geyser.js';
+import { buildGut } from './highlands-gut.js';
 import { winchPostGeometry } from './highlands-fold.js';
 import { lavaSlices } from './highlands-lava.js';
 import { waterSlices } from './highlands-water.js';
@@ -47,7 +49,10 @@ export function* highlandsSlices(kit) {
   const { river, iceAt } = HIGHLANDS_LIE;
   yield* kit.stand('water', waterSlices);
   yield* glacierSlices(kit);
+  yield* kit.stand('northern lights', buildAurora);
+  yield* kit.stand('squalls', buildSqualls, { roams: 300 });
   yield* fallsSlices(kit);
+  yield* kit.stand('gut', buildGut, { sight: 520 });
   yield* lavaSlices(kit);
   yield* kit.stand('geyser', buildGeyser, { sight: 900 });
   yield* kit.stand('bergs', buildBergs, { sight: 700 });

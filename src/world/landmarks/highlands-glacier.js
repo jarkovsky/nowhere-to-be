@@ -3,12 +3,13 @@
 // ../highlands.js. The cave's ice shines of itself, as much as the day outside it does, as light comes through it from everywhere.
 import * as THREE from 'three';
 import { lerp, smoothstep } from '../../core/math.js';
-import { vertexColorMaterial } from '../build.js';
 import { HIGHLANDS, HIGHLANDS_LIE } from '../highlands.js';
 import { roofAlong } from '../roofs.js';
+import { haze } from '../sight.js';
 import { terrainHeight } from '../terrain.js';
 import { Faces } from './highlands-faces.js';
 import { layCave, layFront, layIceTop, layMouth } from './highlands-ice.js';
+import { softDisc } from './highlands-kit.js';
 
 const { front, behindFront, iceTop, plain, lagoon, outOfLagoon, brink } = HIGHLANDS_LIE;
 const WAY = HIGHLANDS.ways.find(({ id }) => id === 'highlands-cave');
@@ -57,18 +58,25 @@ const atMouth = (x, z) => {
   return distance < 13.5 && s > MOUTH - 40;
 };
 
-/** The ice of the cave: its own colours lit by the day coming through it, and by the car's lamps as anything is. One for every visit. */
+/** Ice that shines in its own colours by as much as `through` says, as the day comes through it, and is lit by the car's lamps as anything is. */
+function litThrough(name, through) {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide, name });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.iceDaylight = through;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float iceDaylight;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * iceDaylight;',
+      );
+  };
+  return material;
+}
+/** One of each for every visit: the ice of the cave, and that of the front, which stands with the sun behind it for most of the day. */
 const daylight = { value: 1 };
-const caveMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide, name: 'cave ice' });
-caveMaterial.onBeforeCompile = shader => {
-  shader.uniforms.caveDaylight = daylight;
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform float caveDaylight;')
-    .replace(
-      '#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * caveDaylight;',
-    );
-};
+const caveMaterial = litThrough('cave ice', daylight);
+const sunThrough = { value: 0.3 };
+const frontMaterial = litThrough('front ice', sunThrough);
 
 export function* glacierSlices(kit) {
   const { obstacles } = kit;
@@ -114,7 +122,7 @@ export function* glacierSlices(kit) {
       },
       faces,
     );
-    const mesh = new THREE.Mesh(faces.geometry(24), vertexColorMaterial);
+    const mesh = new THREE.Mesh(faces.geometry(24), frontMaterial);
     mesh.name = 'ice front';
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -131,7 +139,12 @@ export function* glacierSlices(kit) {
       last = p;
     }
     obstacles.push(...blocks.filter(({ x, z, radius }) => radius > 1 && HIGHLANDS.outside(x, z) < 0));
-    return { occluders: [mesh] };
+    return {
+      occluders: [mesh],
+      update(_dt, night) {
+        sunThrough.value = lerp(0.3, 0.02, night) * (1 - 0.4 * smoothstep(haze.density, 0.0018, 0.0036));
+      },
+    };
   });
   yield* kit.stand(
     'ice cave',
@@ -154,6 +167,56 @@ export function* glacierSlices(kit) {
           from = to;
         }
       }
+      // Daylight lies on the floor in pale patches where the ice over it is thin, and there it drips.
+      const lit = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        color: '#9fdcf2',
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const patches = [
+        [9, 5.2],
+        [40, 4.6],
+        [LONG - ROOM, 9],
+      ].map(([s, wide], k) => {
+        const { x, y, z } = caveAt(s);
+        const patch = new THREE.Mesh(softDisc(14), lit);
+        patch.position.set(x, y + 0.07 + k * 0.004, z);
+        patch.rotation.set(-Math.PI / 2, 0, 0);
+        patch.scale.setScalar(wide);
+        group.add(patch);
+        return patch;
+      });
+      const DRIPS = 9;
+      const drops = new THREE.InstancedMesh(
+        new THREE.OctahedronGeometry(0.05, 0),
+        new THREE.MeshBasicMaterial({ color: '#d5f0fa' }),
+        DRIPS,
+      );
+      const drips = Array.from({ length: DRIPS }, (_, k) => {
+        const s = [6, 15, 38, 42, LONG - 20, LONG - 15, LONG - 13, LONG - 11, LONG - 7][k];
+        const p = caveAt(s);
+        const off = Math.sin(k * 2.7) * caveHalf(s) * 0.5;
+        return {
+          x: p.x - p.dz * off,
+          y: p.y,
+          z: p.z + p.dx * off,
+          high: caveHigh(s) * 0.9,
+          every: 1.7 + ((k * 0.73) % 1.9),
+        };
+      });
+      drops.boundingSphere =
+        mesh.geometry.boundingSphere ?? (mesh.geometry.computeBoundingSphere(), mesh.geometry.boundingSphere);
+      group.add(drops);
+      const dummy = new THREE.Object3D();
+      // The horn comes back from the far end, twice, fainter from further in.
+      const echo = [
+        { after: 0.34, at: caveAt(LONG - 3), due: -1 },
+        { after: 0.78, at: caveAt(LONG + 34), due: -1 },
+      ];
+      let again = null;
+      let time = 0;
       const path = { ...WAY.path, at: WAY.path.at };
       return {
         occluders: [mesh],
@@ -173,8 +236,31 @@ export function* glacierSlices(kit) {
             height: across => 8 - Math.max(0, Math.abs(across) - 2) * 0.55,
           }),
         ],
-        update(_dt, night) {
+        hearHorn(x, z, say) {
+          if (!WAY.path.isNear(x, z, ROOM) || behindFront(x, z) < -6) return;
+          again = say;
+          for (const one of echo) one.due = one.after;
+        },
+        update(dt, night) {
+          time += dt;
           daylight.value = lerp(0.78, 0.05, night);
+          lit.opacity = lerp(0.34, 0.02, night);
+          for (const patch of patches) patch.visible = lit.opacity > 0.03;
+          for (const one of echo) {
+            if (one.due < 0) continue;
+            one.due -= dt;
+            if (one.due < 0) again(one.at.x, one.at.z);
+          }
+          for (let k = 0; k < DRIPS; k++) {
+            const { x, y, z, high, every } = drips[k];
+            const t = (time + k * 0.61) % every;
+            const down = high - 4.9 * t * t;
+            dummy.position.set(x, y + Math.max(0, down), z);
+            dummy.scale.set(1, 2.2, 1).multiplyScalar(down > 0 ? 1 : 0.001);
+            dummy.updateMatrix();
+            drops.setMatrixAt(k, dummy.matrix);
+          }
+          drops.instanceMatrix.needsUpdate = true;
         },
       };
     },

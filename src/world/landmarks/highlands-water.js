@@ -8,6 +8,7 @@ import { SWAY, detailMap } from '../detail.js';
 import { HIGHLANDS_LIE } from '../highlands.js';
 import { HAZE } from '../sky.js';
 import { terrainHeight } from '../terrain.js';
+import { LIGHTS } from './highlands-kit.js';
 
 const { place, lagoon, outOfLagoon, behindFront, brink, river, riverAt, floorHalf, gut, pool, rill, beck } =
   HIGHLANDS_LIE;
@@ -65,6 +66,23 @@ const FRAGMENT = /* glsl */ `
     float fresnel = 0.03 + 0.97 * pow( 1.0 - up, 4.5 );
     vec3 mirrored = mix( hazeColor( normalize( back ) ), hazeZenith, skyRise( back.y ) );
 
+    // The northern lights, drawn out down the water: the two lower curtains of aurora.js, without their rays.
+    if ( lightsAmount > 0.01 ) {
+      float bearing = atan( back.x, - back.z ) + LIGHTS_TURN;
+      float over = back.y / max( length( back.xz ), 0.1 );
+      for ( int k = 0; k < 2; k ++ ) {
+        vec4 hung = k == 0 ? vec4( 1.3, 3.0, 170.0, 600.0 ) : vec4( 1.9, 3.5, 230.0, 760.0 );
+        float seed = k == 0 ? 0.0 : 3.1;
+        float u = ( bearing - hung.x ) / ( hung.y - hung.x );
+        float v = ( over * ( k == 0 ? 1050.0 : 1300.0 ) - hung.z ) / ( hung.w - hung.z );
+        float body = smoothstep( -0.1, 0.12, v ) * ( 1.0 - smoothstep( 0.25, 1.0, v ) );
+        float waves = 0.5 + 0.5 * sin( u * 7.0 - lightsTime * 0.16 + seed * 1.7 );
+        float bright = smoothstep( 0.1, 0.8, waves * 0.8 + 0.3 * sin( u * 3.0 + lightsTime * 0.05 ) );
+        bright *= smoothstep( 0.0, 0.1, u ) * ( 1.0 - smoothstep( 0.9, 1.0, u ) );
+        mirrored += mix( vec3( 0.22, 0.95, 0.52 ), vec3( 0.55, 0.38, 0.95 ), smoothstep( 0.25, 0.9, v ) ) * body * bright * lightsAmount * 0.2;
+      }
+    }
+
     // Where that way would meet the wall of ice, and what is seen of it there: white over blue, in towers.
     vec2 flat2 = normalize( back.xz );
     float rising = back.y / max( length( back.xz ), 0.1 );
@@ -100,6 +118,8 @@ waterMaterial.onBeforeCompile = shader => {
     swayTime: SWAY.time,
     hazeZenith: { value: HAZE.zenith },
     iceWalls: { value: [WEST, NORTH] },
+    lightsAmount: LIGHTS.amount,
+    lightsTime: LIGHTS.time,
   });
   shader.vertexShader = shader.vertexShader
     .replace(
@@ -112,6 +132,9 @@ waterMaterial.onBeforeCompile = shader => {
       '#include <common>',
       `#include <common>
       #define ICE_HIGH ${brink.toFixed(1)}
+      #define LIGHTS_TURN ${LIGHTS.turn.toFixed(2)}
+      uniform float lightsAmount;
+      uniform float lightsTime;
       uniform sampler2D groundDetail;
       uniform vec4 iceWalls[ 2 ];
       uniform float swayTime;

@@ -1,5 +1,8 @@
-// What several of the highlands' places are made with: a soft round puff for mist and steam.
+// What several of the highlands' places share: a soft round puff for mist and steam, and the northern lights as they are just now.
 import * as THREE from 'three';
+
+/** How far the northern lights are up, 0 to 1, how far on they are, seconds, and how far their sky is turned: the water mirrors them. */
+export const LIGHTS = { amount: { value: 0 }, time: { value: 0 }, turn: 2.6 };
 
 /** A disc that fades out to its edge, 1 m from its middle, with `sides` sides, facing +z. */
 export function softDisc(sides) {
