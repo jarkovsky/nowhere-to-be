@@ -10,7 +10,7 @@ import { runInNewContext } from 'node:vm';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import './dom.js';
-import { landPack, landPacks, stampedPack } from '../scripts/landpacks.mjs';
+import { landPack, landPacks as packsPlugin, stampedPack } from '../scripts/landpacks.mjs';
 import { closedIds, landIds, ownModels, packedModels, whoNames } from '../scripts/modelpack.mjs';
 import { sources } from '../scripts/sources.mjs';
 import { compiledWorldFile } from '../scripts/world.mjs';
@@ -60,7 +60,7 @@ const { FAR_LANDS, farFrom } = await import('../src/world/farlands.js');
 const { farField } = await import('../src/world/farfields.js');
 const { terrainHeight } = await import('../src/world/terrain.js');
 const { FETCHED, GONE, COMING, createFarLands } = await import('../src/world/farbuild.js');
-const { createLandPacks } = await import('../src/world/landpacks.js');
+const { createLandPacks, landPacks } = await import('../src/world/landpacks.js');
 const { createShadowMaps } = await import('../src/world/shadows.js');
 const { buildScenery } = await import('../src/world/scenery.js');
 const { buildLandmarks } = await import('../src/world/landmarks/index.js');
@@ -99,7 +99,7 @@ test('every land has a pack with its ground and its own models', async t => {
 });
 
 test('a build ships a pack for each land at an address that is still there when the game is published again', async () => {
-  const plugin = landPacks();
+  const plugin = packsPlugin();
   const served = await plugin.config({ root }, { command: 'serve' });
   assert.equal(served.define.__LAND_PACKS__, '"__land-*.bin"');
   const built = await plugin.config({ root }, { command: 'build' });
@@ -200,7 +200,9 @@ for (const land of FAR_LANDS) {
     // One that is only this land's if it has any, or one it shares with other lands that are away.
     const names = Object.keys(own).filter(one => own[one].includes(land.id));
     const name = names.find(one => own[one].length === 1) ?? names[0];
-    // One that lies beside a land the tests before this went to may have been fetched with that one.
+    // One that lies beside a land the tests before this went to may have been fetched with that one, and be on its way still.
+    await landPacks.send(land);
+    landPacks.letGo(land);
     const before = fetched.filter(one => one === file).length;
     const sent = () => fetched.filter(one => one === file).length - before;
     // Asked too soon, the ground is as high as it will be, and only that much of it is worked out.
