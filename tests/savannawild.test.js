@@ -94,6 +94,32 @@ test('the bush plane goes round well over the ground, comes back to its tree, an
   assert.ok(!down, 'it landed on a car');
 });
 
+test('the bush plane is heard only while its engine runs, softly, and less from further off', () => {
+  const made = begun(buildStrip);
+  const beside = () => made.engineSound(made.at.position);
+  made.update(STEP, 0, null);
+  assert.equal(beside().level, 0, 'it is heard as it stands under its tree');
+  let [loudest, was] = [0, 0];
+  let back = false;
+  for (let t = 0; t < 260 && !back; t += STEP) {
+    made.update(STEP, 0, null);
+    const { level, rate, plane, at } = beside();
+    assert.ok(plane && at === made.at.position && rate >= 18 && rate <= 44);
+    assert.ok(Math.abs(level - was) < 0.06, `it leaps from ${was.toFixed(2)} to ${level.toFixed(2)}`);
+    was = level;
+    loudest = Math.max(loudest, level);
+    if (made.at.flying) {
+      const [near, far] = [60, 180].map(up => made.engineSound(at.clone().add({ x: 0, y: up, z: 0 })).level);
+      assert.ok(level > near && near > far && far > 0);
+      assert.equal(made.engineSound(at.clone().add({ x: 400, y: 0, z: 0 })).level, 0);
+    }
+    back = loudest > 0.3 && made.at.s === 0;
+  }
+  assert.ok(back && loudest <= 0.6, `${loudest}`);
+  for (let t = 0; t < 8; t += STEP) made.update(STEP, 0, null);
+  assert.ok(beside().level < 0.01, 'its engine runs on under the tree');
+});
+
 test('the shower never falls on anybody, and its rainbow is seen with the sun behind one', () => {
   const rain = begun(buildRain);
   const player = standing(-2700, -480);

@@ -77,6 +77,10 @@ const LANDS = FLIGHT.at[28];
 /** How long it stands between two flights, in seconds. */
 const RESTS = 150;
 
+/** How far off its engine is heard, in metres, and how loud it is at most, as a part of the plane over the valley. */
+const HEARD = 300;
+const LOUD = 0.6;
+
 /** The sock, in red and white, and what it hangs from. */
 const cloth = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, name: 'savanna windsock' });
 /** What the propeller's blades make as they go round. */
@@ -208,6 +212,8 @@ export function buildStrip(group, obstacles) {
   ];
   const [spot, ahead, before] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   let [time, s, speed, rests, bank, turns] = [0, 0, 0, 40, 0, 0];
+  // Whether its engine runs and how hard it works, 0 to 1: each takes a moment to come and to go.
+  let [runs, works] = [0, 0];
   let heading = null;
 
   function place(dt) {
@@ -247,10 +253,24 @@ export function buildStrip(group, obstacles) {
       heading = null;
       place(0);
     },
+    /** How its engine is heard from `eye`: how loud, 0 to 1, how fast it beats, that it is a plane's, and where it is. */
+    engineSound(eye) {
+      const near = Math.max(0, 1 - plane.position.distanceTo(eye) / HEARD);
+      return {
+        level: LOUD * near * runs * (0.45 + 0.55 * works),
+        rate: 18 + 22 * works * runs,
+        plane: true,
+        at: plane.position,
+      };
+    },
     update(dt, night, player) {
       time += dt;
       blow(time);
       const busy = inTheWay(player);
+      // Slow over the ground, flat out to take off, and easing back once it is round and on its way down.
+      const wants = s < LIFTS ? smoothstep(speed, 4, 12) : s < HOLDS.from ? 0.8 : s < LANDS ? 0.35 : 0;
+      runs = damp(runs, s > 0 ? 1 : 0, 1.2, dt);
+      works = damp(works, s > 0 ? wants : 0, 0.8, dt);
       if (s === 0) {
         rests -= dt;
         if (rests > 0 || busy || night > 0.35) {

@@ -371,8 +371,8 @@ export function* buildGranite(group, obstacles) {
 /** Where the ringing rock stands, by the top of the hard trail, and how it is turned. */
 export const RINGING = { x: -2626.5, z: -475.5, turn: 0.5 };
 
-/** Builds the ringing rock. It trembles for as long as it rings when a horn is blown near it; `ring(x, z)`, if the land is given one, is its bell. */
-export function buildRingingRock(group, obstacles, ring = null) {
+/** Builds the ringing rock. It trembles for as long as it rings when a horn is blown near it. */
+export function buildRingingRock(group, obstacles) {
   const { x, z, turn } = RINGING;
   const y = skinned(x, z).h - 0.25;
   const { seat, rock } = ringingRockGeometry();
@@ -390,16 +390,17 @@ export function buildRingingRock(group, obstacles, ring = null) {
   let due = -1;
   return {
     block,
-    hearHorn(hx, hz) {
+    hearHorn(hx, hz, say) {
       const off = Math.hypot(hx - x, hz - z);
-      // It answers a moment after the horn, and only one that is close by.
-      if (off < 60) due = 0.35 + off / 340;
+      // It answers a moment after the horn, and only one that is close by; while it still rings, another changes nothing.
+      if (off > 60 || due > 0 || left > 1.5) return;
+      due = 0.35 + off / 340;
+      say?.(x, z, { after: due });
     },
     update(dt) {
       if (due > 0 && (due -= dt) <= 0) {
         left = 5;
         clock = 0;
-        ring?.(x, z);
       }
       if (left <= 0) return;
       left -= dt;

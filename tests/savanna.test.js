@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { SAVANNA } from '../src/world/savanna.js';
+import * as THREE from 'three';
+import { RINGING } from '../src/world/landmarks/savanna-kopje.js';
+import { SAVANNA, SAVANNA_PLACES } from '../src/world/savanna.js';
 import { terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { buildLand, campWorks, checkGround, costsLittle } from './farland.js';
 import { testsOf } from './openland.js';
@@ -48,4 +50,27 @@ test('the savanna costs little to draw', () => {
 
 test('whoever stops at the camp in the savanna has it put up, on cruise as well', () => {
   campWorks(SAVANNA, built);
+});
+
+test('its ringing rock and its plane are heard from close by, and nothing of them from far off', () => {
+  const answers = [];
+  const blow = (x, z) => built.lands.hearHorn(x, z, (atX, atZ, rock) => rock && answers.push([atX, atZ, rock.after]));
+  blow(RINGING.x + 200, RINGING.z);
+  assert.equal(answers.length, 0);
+  blow(RINGING.x + 15, RINGING.z);
+  assert.equal(answers.length, 1);
+  assert.deepEqual(answers[0].slice(0, 2), [RINGING.x, RINGING.z]);
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 3000);
+  const { x, z } = SAVANNA_PLACES.plane;
+  camera.position.set(x, terrainHeight(x, z) + 4, z - 20);
+  const heard = () => built.lands.engineSound(camera.position);
+  assert.equal(heard().level, 0, 'it stands under its tree');
+  // It takes off within the minute.
+  let loudest = 0;
+  for (let t = 0; t < 60; t += 0.25) {
+    built.lands.update(0.25, camera, null);
+    loudest = Math.max(loudest, heard().level);
+  }
+  assert.ok(loudest > 0.15, `${loudest}`);
+  assert.equal(built.lands.engineSound(new THREE.Vector3(0, 40, 0)).level, 0, 'heard from the valley');
 });
