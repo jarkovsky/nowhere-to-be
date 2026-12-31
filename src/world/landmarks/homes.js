@@ -1,5 +1,5 @@
 // The buildings made in Blender (see models/kit/house): the cabin, the farmhouse, the barn, its silo,
-// the windmill, the fire station with its tower and the depot. Each stands once, so its shape is worth a file;
+// the windmill, the fire station with all that stands round it and the depot. Each stands once, so its shape is worth a file;
 // the houses there are dozens of are built in code (see house.js). Like the ones built in code they become part of the
 // mesh of whatever they stand among, and cost nothing more to draw.
 //
@@ -122,22 +122,34 @@ class Building {
 
   /**
    * Adds the nodes called `names`, or all of them, to `parts` with the building's frame at the place given
-   * ({ x, y, z, ry }, its front facing `ry`), as its own mirror image if `mirrored`.
+   * ({ x, y, z, ry }, its front facing `ry`), as its own mirror image if `mirrored`. `paint` gives a colour to the
+   * nodes it names, each of which is white in the file for it: { walls: '#8f2f23', roof: '#4d4f4c' } for a house
+   * that stands in numbers, each in colours of its own.
    */
-  add(parts, { x = 0, y = 0, z = 0, ry = 0 } = {}, names = this.file.parts.map(node => node.name), mirrored = false) {
+  add(
+    parts,
+    { x = 0, y = 0, z = 0, ry = 0 } = {},
+    names = this.file.parts.map(node => node.name),
+    mirrored = false,
+    paint = {},
+  ) {
     for (const name of names) {
       placed
         .compose(spot.set(x, y, z), quaternion.setFromAxisAngle(upright, ry), size.set(mirrored ? -1 : 1, 1, 1))
         .multiply(HALF_TURN)
         .multiply(this.file.node(name).modelMatrix);
-      parts.add(this.shape(name), null, placed);
+      parts.add(this.shape(name), paint[name] ?? null, placed);
     }
     return this;
   }
 
-  /** Adds one node alone, about its own origin, to the `parts` of something that moves: a door, a set of sails. */
-  addAlone(parts, name) {
-    parts.add(this.shape(name), null, HALF_TURN);
+  /**
+   * Adds one node alone, about its own origin, to the `parts` of something that moves (a door, a set of
+   * sails), or with that origin at a place of its own ({ x, y, z, ry }), as one of several alike.
+   */
+  addAlone(parts, name, { x = 0, y = 0, z = 0, ry = 0 } = {}) {
+    placed.compose(spot.set(x, y, z), quaternion.setFromAxisAngle(upright, ry), size.set(1, 1, 1)).multiply(HALF_TURN);
+    parts.add(this.shape(name), null, placed);
     return this;
   }
 }

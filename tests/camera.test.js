@@ -22,6 +22,7 @@ import {
   SPANS,
   TUNNEL,
   VALLAVIK,
+  VILLAGE,
 } from '../src/world/layout.js';
 import { ROOFED, TUNNEL_AT } from '../src/world/rockplan.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
@@ -41,6 +42,7 @@ import { framer } from '../src/world/landmarks/frame.js';
 import { angleDelta, lerp } from '../src/core/math.js';
 import { ISLAND_HULL, toWorld } from '../src/core/ferry.js';
 import { createFerry as createFerries } from '../src/world/ferry.js';
+import { buildVillage } from '../src/world/landmarks/village.js';
 import { buildPortTown } from '../src/world/landmarks/porttown.js';
 import { steerTowards } from './helpers.js';
 import { labWorld } from './drivelab.js';
@@ -106,6 +108,20 @@ const hangar = AIRFIELD.hangar;
 const arch = VIADUCT_SPANS.spans[2];
 
 /** Every roofed place, with the ways through it: each way both ways round, and backing through some. */
+/** The village with the doors of its fire station up, as once the fire engine has parked in front of it. */
+function openStation(group, obstacles) {
+  const village = buildVillage(group, obstacles);
+  village.setResponder(true, true, framer(VILLAGE.fireStation).local(VILLAGE.fireStation.bay, -6));
+  for (let i = 0; i < 100; i++) village.update(0.1);
+  return village;
+}
+/** A path through the points [x, z] in the frame of the fire station. */
+function atStation(points) {
+  const { local } = framer(VILLAGE.fireStation);
+  return createPath(points.map(([x, z]) => [local(x, z).x, local(x, z).z]));
+}
+const { bay } = VILLAGE.fireStation;
+
 const PLACES = [
   {
     name: 'the tunnel on the road',
@@ -235,6 +251,44 @@ const PLACES = [
       ],
     ],
   },
+  {
+    name: 'the fire station',
+    build: openStation,
+    routes: [
+      // In from the road and out at the back, straight on and round by the drive there.
+      ...[5.2, 7.8].map(speed => [
+        `straight through in the fire engine at ${speed} m/s`,
+        atStation([
+          [bay, 22],
+          [bay, 0],
+          [bay, -36],
+        ]),
+        { vehicle: 'fireengine', speed },
+      ]),
+      [
+        'round by the drive behind it in the fire engine',
+        atStation([
+          [bay, 22],
+          [bay, 8],
+          [bay, -8],
+          [bay, -19],
+          [-2, -24.4],
+          [1.6, -28.4],
+          [8, -30.2],
+          [20, -30.2],
+        ]),
+        { vehicle: 'fireengine', speed: 5.2 },
+      ],
+      [
+        'the other way in the off-roader',
+        atStation([
+          [bay, -34],
+          [bay, -10],
+          [bay, 18],
+        ]),
+      ],
+    ],
+  },
 ];
 
 /** The triangles of the meshes of a place, each with its bounds, filed by the squares of ground they stand over, for testing lines against. */
@@ -242,7 +296,7 @@ function solidOf(group) {
   const cells = new Map();
   const v = new THREE.Vector3();
   group.updateMatrixWorld(true);
-  group.traverse(mesh => {
+  group.traverseVisible(mesh => {
     if (!mesh.isMesh || mesh.isInstancedMesh) return;
     const { index, attributes } = mesh.geometry;
     const count = index ? index.count : attributes.position.count;
@@ -324,6 +378,7 @@ function drive(place, path, { vehicle = 'offroader', speed = 7, backing = false 
     occluders: place.occluders,
     groundHeight: (x, z) => Math.max(terrainHeight(x, z), waterLevel(x, z)),
     roofs: place.roofs,
+    obstacles: place.obstacles,
   });
   const scale = model.spec.camera ?? 1;
   const view = () => {
@@ -395,6 +450,7 @@ const built = PLACES.map(place => {
     ...place,
     occluders,
     roofs: createRoofs(roofs),
+    obstacles,
     index: createObstacleIndex(obstacles),
     solid: solidOf(group),
   };
