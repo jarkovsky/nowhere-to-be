@@ -38,6 +38,11 @@ const BUNDLE = 0.2;
 
 const DARK_GLASS = new THREE.Color('#7d7565');
 const LIT_GLASS = new THREE.Color('#ffd58a');
+/**
+ * The glow round the lamps, one for every camp and every visit, as no two camps are ever in sight at once: the renderer
+ * holds on to a material with a shader of its own until it is disposed of, and a land's materials never are (see onCard in farbuild.js).
+ */
+const HALO = glowMaterial('#ffc46a');
 
 const placed = ({ x, z, turn }, y = 0) => new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z);
 
@@ -127,8 +132,7 @@ export function overlandCamp(group, obstacles, { id, x, z, heading, gear, cloth 
     middle.addScaledVector(lamp, 1 / hooks.length);
   });
   bulbs.computeBoundingSphere();
-  const halo = glowMaterial('#ffc46a');
-  const halos = glowPoints(spots, halo);
+  const halos = glowPoints(spots, HALO);
   root.add(bulbs, halos);
   const hearth = new THREE.Vector3().setFromMatrixPosition(
     spot(PLACES.stones).multiply(gear.stones.node('fire').modelMatrix),
@@ -199,7 +203,7 @@ export function overlandCamp(group, obstacles, { id, x, z, heading, gear, cloth 
         shown = camp.time;
         pose();
       }
-      setGlow(halo, partOf(camp, 'lamps') > 0 ? lerp(0.2, 1, night) : 0);
+      setGlow(HALO, partOf(camp, 'lamps') > 0 ? lerp(0.2, 1, night) : 0);
       const size = partOf(camp, 'fire');
       flames.mesh.visible = size > 0.02;
       if (flames.mesh.visible) flames.update(time, size * 0.62);
