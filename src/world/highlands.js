@@ -547,8 +547,8 @@ const TONES = {
   snow: new THREE.Color('#eaf0f5'),
   ice: new THREE.Color('#d9e9f0'),
   thin: new THREE.Color('#a9d3e2'),
-  basalt: new THREE.Color('#4b4749'),
-  scree: new THREE.Color('#5f5957'),
+  basalt: new THREE.Color('#4a4540'),
+  scree: new THREE.Color('#625a51'),
   ochre: new THREE.Color('#b98b52'),
   rose: new THREE.Color('#ab7463'),
   slate: new THREE.Color('#70726f'),
@@ -588,16 +588,36 @@ function streaks(x, z, h) {
   );
 }
 
+/** How deep in one of the drifts of the southern slope a place is, below 0 outside them. They lie aslant, more of them further up, and none far past the fence. */
+function driftAt(x, z) {
+  const v = z - MIDDLE.z;
+  const [a, b] = [x * 0.86 + z * 0.51, z * 0.86 - x * 0.51];
+  // Two runs of it, each on a slant of its own, so that nothing of the squares it is made in shows in the edges.
+  const lies =
+    (fractalNoise(a / 44 + 1.2, b / 27 + 6.8, 2, 7839) + valueNoise(x / 37 - z / 61, z / 29 + x / 48, 7863)) / 2;
+  // The traffic has packed it hard along the road over the top, and there it lies whole on both sides.
+  const way = HIGHLANDS.road;
+  const packed = way.isNear(x, z, 26) ? 1 - smoothstep(way.nearest(x, z).distance, 9, 26) : 0;
+  return (
+    lies -
+    lerp(1.1, 0.5, smoothstep(v, 318, 385)) +
+    0.3 * packed * smoothstep(v, 352, 372) -
+    0.6 * smoothstep(HIGHLANDS.outside(x, z), -4, 14)
+  );
+}
+/** The same in metres from the edge, so that the edge is as soft wherever it runs: of how steeply that rises there. */
+function intoDrift(x, z) {
+  const here = driftAt(x, z);
+  if (here < -0.35 || here > 0.35) return Math.sign(here) * 9;
+  const steep = Math.hypot(driftAt(x + 3, z) - here, driftAt(x, z + 3) - here) / 3;
+  return here / Math.max(steep, 0.004);
+}
+
 /** Old snow that never quite goes: in the hollows of the southern slope, and in the gullies of the hills. */
 function oldSnow(x, z, h) {
   const [u, v] = [x - MIDDLE.x, z - MIDDLE.z];
   const drift = fractalNoise(x / 34 + 1.2, z / 20 + 6.8, 2, 7839);
-  // It is there or it isn't: further up more of the ground is under it, and nowhere is it thin.
-  const snowed = (value, much) => smoothstep(value - lerp(1.1, 0.545, much), 0, 0.015);
-  const south =
-    snowed(drift + (valueNoise(x / 9, z / 6, 7863) - 0.5) * 0.12, smoothstep(v, 318, 385)) *
-    // It thins out up the slopes past the fence.
-    (1 - smoothstep(HIGHLANDS.outside(x, z) + (drift - 0.5) * 60, 2, 12));
+  const south = v > 296 ? smoothstep(intoDrift(x, z), -2.6, 2.6) : 0;
   const field = smoothstep(Math.hypot(u - 292, (v + 312) * 1.25) + (drift - 0.5) * 24, 32, 30);
   const high = smoothstep(h, PLAIN + 26, PLAIN + 44) * smoothstep(drift, 0.615, 0.63);
   return Math.max(south, v < -90 && HIGHLANDS.outside(x, z) < 0 ? Math.max(field, high) : 0, streaks(x, z, h));
@@ -681,8 +701,11 @@ function color(x, z, h, up, out) {
     }
   if (overCliff(x, z) > 3) out.lerp(band.copy(TONES.moss).lerp(TONES.heath, smoothstep(patch, 0.4, 0.6)), 0.85);
   // Beside the road over the shoulder lies what its traffic has thrown out: pale grit, which shows where the snow is thin.
-  if (z > MIDDLE.z + 290 && HIGHLANDS.road.isNear(x, z, 14))
-    out.lerp(TONES.verge, 0.75 * (1 - smoothstep(HIGHLANDS.road.nearest(x, z).distance, 5, 13)));
+  if (z > MIDDLE.z + 280 && HIGHLANDS.road.isNear(x, z, 14))
+    out.lerp(
+      TONES.verge,
+      0.75 * smoothstep(z - MIDDLE.z, 280, 330) * (1 - smoothstep(HIGHLANDS.road.nearest(x, z).distance, 5, 13)),
+    );
   const snow = oldSnow(x, z, h) * smoothstep(up, 0.6, 0.8);
   out.lerp(TONES.snow, snow);
   grass *= 1 - snow;

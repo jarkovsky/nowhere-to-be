@@ -14,10 +14,16 @@ const MIDDLE = { x: HIGHLANDS.x, z: HIGHLANDS.z };
 
 /** What the lights are drawn with, kept from one visit to the next. */
 let lights = null;
+/** They are made for a coast: here they hang over a plain that lies high, and stand taller and brighter, over the ice and the mountains. */
+const SKY = { up: 150, tall: 1.5, bright: 2.3 };
 
-/** The northern lights: over the glacier here, for whoever stands at the lagoon. */
+/** The northern lights: over the glacier here, for whoever stands at the lagoon or by the tent. */
 export function buildAurora(group) {
-  const aurora = createAurora(group, (lights ??= auroraLook()));
+  const sky = new THREE.Group();
+  sky.position.y = SKY.up;
+  sky.scale.y = SKY.tall;
+  group.add(sky);
+  const aurora = createAurora(sky, (lights ??= auroraLook()));
   aurora.update(0, MIDDLE, 1, LIGHTS.turn);
   let time = 0;
   return {
@@ -25,7 +31,7 @@ export function buildAurora(group) {
       time += dt;
       const clear = 1 - smoothstep(haze.density, 0.0013, 0.0024);
       const amount = smoothstep(night, 0.45, 0.85) * clear;
-      aurora.update(time, haze.eye, amount, LIGHTS.turn);
+      aurora.update(time, haze.eye, amount * SKY.bright, LIGHTS.turn);
       LIGHTS.time.value = time;
       LIGHTS.amount.value = amount;
     },
