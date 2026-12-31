@@ -16,7 +16,7 @@ import { layLand } from '../src/world/landsite.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import { FROZENSEA, GRAVEL, PLACES, TRACKS, insideFence, insideNearFence } from '../src/world/layout.js';
 import { pack, unpack } from '../src/world/pack.js';
-import { buildScenery } from '../src/world/scenery.js';
+import { buildScenery, fencesRound } from '../src/world/scenery.js';
 import {
   AXIS,
   GRID,
@@ -152,6 +152,21 @@ test('every road out leaves a road or a track, and goes from fence to fence with
       }
       if (p.s > 8)
         assert.ok(['gravel', 'packed', 'track'].includes(surfaceUnder(p.x, p.z)), `${id}: ${surfaceUnder(p.x, p.z)}`);
+    }
+  }
+});
+
+test('no fence of the lands they leave is drawn across the roads out', () => {
+  const { posts, rails } = fencesRound();
+  assert.ok(posts.length > 1000 && rails.length > posts.length);
+  for (const { id, road } of FAR_LANDS) {
+    for (const { matrix } of [...posts, ...rails]) {
+      const { elements: e } = matrix;
+      // A rail is a stick as long as its third axis, with its middle at its place.
+      for (const t of [-0.5, 0, 0.5]) {
+        const [x, z] = [e[12] + e[8] * t, e[14] + e[10] * t];
+        assert.ok(!road.isNear(x, z, 4), `${id}: at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+      }
     }
   }
 });

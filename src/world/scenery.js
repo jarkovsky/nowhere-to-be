@@ -3691,10 +3691,10 @@ function* newtownScenerySlices(scatter) {
 }
 
 /**
- * Split-rail fence around the valley, and round the Lofoten coast wherever that is on land, and
- * low posts beside the trail.
+ * The posts and rails of the split-rail fence around the valley and the lands about it, and round the
+ * Lofoten coast wherever that is on land.
  */
-function buildFences(scene, scatter) {
+export function fencesRound() {
   const rings = [
     // Open where the lakeland lies beyond it, and where the rock town's road and the foothills' go
     // out through the mountains to them, whose own fences take over there. Either side of that the
@@ -3828,9 +3828,9 @@ function buildFences(scene, scatter) {
   const dummy = new THREE.Object3D();
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
+  // Open wherever a road to a far land goes out through one, and fenced either side by itself (see farways.js).
+  const open = (x, z) => FAR_LANDS.some(({ road, neck }) => road.isNear(x, z, neck.width + 1.8));
   for (const ring of rings) {
-    // Open wherever a road to a far land goes out through one, and fenced either side by itself (see farways.js).
-    const open = (x, z) => FAR_LANDS.some(({ road, neck }) => road.isNear(x, z, neck.width + 1.8));
     const points = around(ring).map(([x, z]) => {
       return { x, z, y: terrainHeight(x, z), on: ring.kept(x, z) && !open(x, z) };
     });
@@ -3878,7 +3878,7 @@ function buildFences(scene, scatter) {
       const { s, distance } = road.nearest(x, z);
       return s > neck.from - 20 && s < neck.to && distance < neck.width + 2;
     };
-    lines.push(round.map(([x, z]) => ({ x, z, on: !inNeck([x, z]) })));
+    lines.push(round.map(([x, z]) => ({ x, z, on: !inNeck([x, z]) && !open(x, z) })));
     for (const side of [-1, 1]) {
       const line = [];
       const steps = Math.ceil((neck.to - neck.from + 20) / 5);
@@ -3920,6 +3920,12 @@ function buildFences(scene, scatter) {
       });
     }
   }
+  return { posts, rails };
+}
+
+/** The fences, and low posts beside the trail. */
+function buildFences(scene, scatter) {
+  const { posts, rails } = fencesRound();
   const [post, rail] = [postGeometry(), railGeometry()];
   scatter.add({ geometry: post, far: post, range: FENCE_RANGE, items: posts });
   scatter.add({ geometry: rail, far: rail, range: FENCE_RANGE, items: rails });
