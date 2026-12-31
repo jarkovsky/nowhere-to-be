@@ -16,7 +16,7 @@ import {
   termiteMoundGeometry,
 } from '../src/world/landmarks/savanna-rocks.js';
 import { GRASSES, savannaGrassGeometry } from '../src/world/landmarks/savanna-grass.js';
-import { buildScarp } from '../src/world/landmarks/savanna-kopje.js';
+import { RINGING, buildRingingRock, buildScarp } from '../src/world/landmarks/savanna-kopje.js';
 import { SAVANNA, SAVANNA_LIE } from '../src/world/savanna.js';
 import { terrainHeight } from '../src/world/terrain.js';
 import { runToEnd } from '../src/core/slices.js';
@@ -144,6 +144,29 @@ test('the balanced rock stands on a foot far narrower than itself, over the midd
   assert.ok(foot < (max.x - min.x) * 0.45, `${foot} m of ${max.x - min.x}`);
   assert.ok(Math.abs(max.y - RINGING_ROCK.high) < 0.3 && min.y > -0.05);
   assert.ok(sizeOf(seat).max.y >= RINGING_ROCK.seat * 0.9);
+});
+
+test('the balanced rock answers a horn blown close by, a moment after it, and only once while it rings', () => {
+  const made = buildRingingRock(new THREE.Group(), []);
+  const answers = [];
+  const say = (x, z, rock) => answers.push({ x, z, ...rock });
+  made.hearHorn(RINGING.x + 90, RINGING.z, say);
+  made.update(1);
+  assert.equal(answers.length, 0, 'it answers a horn far off');
+  const blow = () => made.hearHorn(RINGING.x + 20, RINGING.z, say);
+  blow();
+  blow();
+  assert.equal(answers.length, 1);
+  assert.deepEqual([answers[0].x, answers[0].z], [RINGING.x, RINGING.z]);
+  assert.ok(answers[0].after > 0.3 && answers[0].after < 0.6);
+  assert.equal(made.block.rotation.x, 0, 'it trembles before it sounds');
+  for (let t = 0; t < 1; t += 0.05) made.update(0.05);
+  assert.notEqual(made.block.rotation.x, 0);
+  blow();
+  assert.equal(answers.length, 1, 'it begins again while it rings');
+  for (let t = 0; t < 5; t += 0.05) made.update(0.05);
+  blow();
+  assert.equal(answers.length, 2);
 });
 
 test('no two termite mounds are alike, and each is as high as asked', () => {

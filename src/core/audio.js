@@ -296,6 +296,12 @@ export function createAudio(woken = null) {
       if (playable()) recorded.toot(context.currentTime, whereabouts(x, z, CALL_REACH, CALL_FROM), echo('horn'));
     },
 
+    /** A ringing rock at (x, z) answers, `after` seconds from now. Its notes are fetched the first time it is asked to. */
+    rockRings(x, z, after = 0) {
+      if (playable())
+        recorded.stone(context.currentTime + after, whereabouts(x, z, CALL_REACH, CALL_FROM), echo('call'));
+    },
+
     /** The railbus's two-note horn, quieter the further away it is, from (x, z) if given. */
     trainHorn(distance, x, z) {
       const level = Math.max(0, 1 - distance / 260);

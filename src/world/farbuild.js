@@ -49,6 +49,9 @@ export const FILLED = {
   highlands: OPEN.highlands ? highlandsSlices : null,
 };
 
+/** What is heard of an engine in the air where there is none. */
+const SILENT = { level: 0, rate: 18, plane: true, at: null };
+
 /** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
 const GRASSED = {
   northwoods: { meadow: true, clearings: CLEARINGS },
@@ -173,7 +176,8 @@ function kitFor(land, group, scatter, { added, places, down }) {
      * back `{ update(dt, night, player), colliders, occluders, roofs, shelters }`: the same as a landmark
      * does in landmarks/index.js, and `stops`, the places in it that a car is helped to a stop at, and
      * `hearHorn(x, z, say)`, called when the car blows its horn at (x, z) within `sight` of it: `say(x, z)` sounds
-     * that same horn again from there, as an echo does. Out of the picture it is updated only a few times a second,
+     * that same horn again from there, as an echo does, and `say(x, z, { after })` a ringing rock that many seconds
+     * later. `engineSound(eye)` is how a plane in it is heard, as in vehicles/plane.js. Out of the picture it is updated only a few times a second,
      * by all the time gone by (see core/resting.js). `roams` is how far anything in it wanders.
      */
     *stand(name, build, { sight = SIGHT, roams = 0 } = {}) {
@@ -757,6 +761,18 @@ export function createFarLands(
           if (result.hearHorn && Math.hypot(sphere.center.x - x, sphere.center.z - z) - sphere.radius < sight)
             result.hearHorn(x, z, say);
       }
+    },
+    /** The loudest engine in the air in the lands that are here, as heard from `eye` (see stand), or a silent one. */
+    engineSound(eye) {
+      let loudest = SILENT;
+      for (const one of lands) {
+        if (!one.awake) continue;
+        for (const { result } of one.parts.places) {
+          const heard = result.engineSound?.(eye);
+          if (heard?.level > loudest.level) loudest = heard;
+        }
+      }
+      return loudest;
     },
     /** How many things of the lands let go of are still to be taken off the graphics card. */
     leaving: () => leaving.length,
