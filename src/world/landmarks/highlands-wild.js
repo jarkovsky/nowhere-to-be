@@ -510,12 +510,16 @@ export function sealsOn(floe, on, lie, grown = 1) {
     { reach: 4, shadows: true },
   );
   if (!puppets) return { update() {} };
-  const corners = on.attributes.position;
-  const tops = lie.map(({ x, z }) => {
-    let top = -Infinity;
-    for (let i = 0; i < corners.count; i++)
-      if (Math.hypot(corners.getX(i) - x, corners.getZ(i) - z) < 1.1) top = Math.max(top, corners.getY(i));
-    return top;
+  // On the ice itself, whose top slopes, and not as high as the nearest of its corners.
+  const ice = new THREE.Mesh(on);
+  const ray = new THREE.Raycaster();
+  const topAt = (x, z) => {
+    ray.set(new THREE.Vector3(x, 50, z), new THREE.Vector3(0, -1, 0));
+    return ray.intersectObject(ice)[0]?.point.y;
+  };
+  const tops = lie.map(({ x, z, yaw }) => {
+    const under = [-0.4, 0, 0.4].map(out => topAt(x + Math.sin(yaw) * out, z + Math.cos(yaw) * out));
+    return Math.min(...under.filter(y => y !== undefined));
   });
   const scale = SIZE.seal / grown;
   return {
@@ -525,7 +529,7 @@ export function sealsOn(floe, on, lie, grown = 1) {
       group.visible = near < 260;
       if (!group.visible) return;
       lie.forEach(({ x, z, yaw }, i) => {
-        puppets.stand(x, tops[i] - 0.03, z, yaw, scale);
+        puppets.stand(x, tops[i] - 0.06, z, yaw, scale);
         puppets.set('body', i);
         // Each lifts its head by turns, and longer when somebody is on the shore.
         const up = smoothstep(Math.sin(time * 0.23 + i * 2.1), near < 60 ? -0.6 : 0.3, near < 60 ? -0.2 : 0.7);

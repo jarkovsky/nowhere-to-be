@@ -143,6 +143,27 @@ test('the small ones keep to dry ground and out of the ways', () => {
   built(buildWhoopers).update(STEP);
 });
 
+test('the seals lie on their ice, and none hangs over it or is sunk in it', () => {
+  const group = new THREE.Group();
+  const bergs = buildBergs(group);
+  bergs.update(STEP, 0, bergs.pieces[2]);
+  group.updateMatrixWorld(true);
+  // Their bodies come first of what each lot of them is drawn with.
+  const lying = group.getObjectsByProperty('isInstancedMesh', true).filter(mesh => mesh === mesh.parent.children[0]);
+  assert.equal(lying.length, 2);
+  for (const mesh of lying) {
+    const [ice] = mesh.parent.parent.children;
+    for (let i = 0; i < mesh.count; i++) {
+      const at = new THREE.Vector3().setFromMatrixPosition(
+        new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, i * 16).premultiply(mesh.matrixWorld),
+      );
+      const ray = new THREE.Raycaster(new THREE.Vector3(at.x, at.y + 20, at.z), new THREE.Vector3(0, -1, 0));
+      const over = at.y - ray.intersectObject(ice)[0].point.y;
+      assert.ok(over < 0 && over > -0.16, `${over.toFixed(2)} m over it`);
+    }
+  }
+});
+
 test('a berg turns over by itself, rocks and lies still again, with the seals on the flat ones', () => {
   const bergs = built(buildBergs);
   assert.ok(bergs.group.getObjectsByProperty('isInstancedMesh', true).length >= 6, 'the seals are there');
