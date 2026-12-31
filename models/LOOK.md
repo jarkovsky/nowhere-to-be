@@ -48,11 +48,13 @@ Go down this list for every model. Each line is something a typed shape lacks.
 
 ## 4. At the size it is seen
 
-- From 10 to 40 m, from a camera three metres up: `npm run sheet -- model <name>` and
-  `npm run sheet -- place <id>`. Detail that vanishes at that size was triangles spent for
+- From 10 to 40 m, from a camera three metres up: the last two tiles of
+  `npm run sheet -- place <id>` are drawn from there, and `npm run sheet -- model <name>` shows the
+  model alone from five sides. Detail that vanishes at that size was triangles spent for
   nothing; an outline that reads as a box at that size needs a stronger shape, not more detail.
 - Its far shape has the same outline and the same colours, so nothing is seen to change.
-- At night, where it has windows: some of them lit (see `models/kit/house` for how a pane says so).
+- At night, where it has windows: some of them lit. A pane says so by its colour alone (`PANES` in
+  `models/kit/house`), and the sheet's third row shows which light up.
 
 ## 5. In the game
 

@@ -195,8 +195,8 @@ export const PLACES = [
     { id: `farms.${farm.id}`, name: `Farm with ${farm.id}`, landmark: 'farms', x: farm.x, z: farm.z, radius: 45 },
     ...(farm.sty ? [{ id: `farms.${farm.id}.sty`, name: 'Pigsty', landmark: 'farms', ...farm.sty, radius: 10 }] : []),
   ]),
-  { id: 'village', name: 'Village', landmark: 'village', ...VILLAGE.fireStation, radius: 55 },
-  { id: 'village.station', name: 'Fire station', landmark: 'village', ...VILLAGE.fireStation, radius: 14 },
+  { id: 'village', name: 'Village', landmark: 'village', ...VILLAGE.fireStation, radius: 65 },
+  { id: 'village.station', name: 'Fire station', landmark: 'village', ...VILLAGE.fireStation, radius: 32 },
   ...VILLAGE.houses.map((house, i) => ({
     id: `village.house.${i}`,
     name: `Village house ${i + 1}`,

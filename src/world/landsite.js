@@ -15,6 +15,9 @@ const VERGE = 8;
 /** Where a road's cutting lies back, how far its hillsides may reach out from the verge before the walls stand up. */
 const HILLSIDE = 56;
 
+/** The level ground of a camp: how far to the right of where the car stands and ahead of it its middle is, how far it reaches, and how far the ground round it eases down to it. */
+const PITCH = { right: 4.6, ahead: 4.2, reach: 10, eases: 12 };
+
 /** A path's levels, one to a sample, straight between `keys` of [distance along it, height] and rounded off where they meet. */
 function levelsThrough(path, keys) {
   const at = keys.map(([s, height]) => ({ s, height })).sort((a, b) => a.s - b.s);
@@ -28,6 +31,9 @@ function levelsThrough(path, keys) {
   const window = Math.round(24 / path.spacing);
   return rounded(straight, window, path.closed);
 }
+
+/** Keys given as [x, z, height] by how far along a path they are. */
+const keysAlong = (path, keys) => keys.map(([x, z, height]) => [path.nearest(x, z).s, height]);
 
 /** `values` averaged over `window` of them either way: round a closed path, or with its ends drawn out level. */
 function rounded(values, window, closed) {
@@ -48,19 +54,26 @@ function rounded(values, window, closed) {
  *    round the fence's corners are.
  *  - `box`: the ground of its own, `{ x0, x1, z0, z1 }`, which meets the rest of the world's along
  *    the border; the mountains round the land fill it out past the fence.
+ *  - `fine`: how far past the fence on its far side its ground is cut as finely as inside it, 10 metres if not given:
+ *    for walls that stand there and are looked at.
  *  - `road`: the way in as points; `keys`: how high it lies along it, as [x, z, height], from
  *    where it leaves the land it starts in; before that it lies as the ground does for `lies` metres.
  *  - `opens`: how far along the road its cutting begins to lie back in hillsides, if not shortly before `keys` begin.
  *  - `ways`: its own ways, each `{ id, points, closed, kind: 'gravel' or 'track', lift }`, lying
  *    as the ground does smoothed out, `lift` above it, and in colours of its own if it gives `tones`
  *    (see waySlices in wayside.js). `ford(x, z)`, if it has one, says how far from 0 to 1 it lies just as
- *    the ground does there, up and down, where it goes through water.
+ *    the ground does there, up and down, where it goes through water. One that is cut into a slope gives how
+ *    high it lies instead, as `keys`, like the road's: the ground is cut away over it and banked up under it.
  *  - `neck`: how far either side of the road the fence runs on the way in.
- *  - `level`: roughly how high its ground lies; `snowy`: whether snow lies high on its mountains.
+ *  - `winds`: how much further it is to the border than the crow flies, for a road that starts high up behind the
+ *    mountains: the land counts as that much further off until the border is crossed (see farFrom in farlands.js).
+ *  - `level`: roughly how high its ground lies; `snowy`: whether snow lies high on its mountains, and
+ *    `snowline`: from how high up, if not from where it does in the rest of the world.
  *  - `ground(x, z)`: how high its ground lies inside its fence before any way is laid, and
  *    `ring(x, z, out)`: how much higher the mountains round it stand `out` metres past the fence.
  *  - `color(x, z, h, up, out)`: the ground's colour into `out`; it returns how grassy it is, 0 to 1.
- *    Where it is steep it is bare rock, the world's own or of the colour `rock`.
+ *    Where it is steep it is bare rock, the world's own or of the colour `rock`, or whatever `stone(x, z, h, out)`
+ *    puts into `out`, for rock that lies in beds of many colours.
  *  - `water(x, z)`: how high the water stands there, wherever the ground is lower, or -Infinity. It is
  *    laid in one plain sheet, unless the land lays its own, with `ownWater`.
  *  - `waterColor` is the water's own colour, and `mirror` how it mirrors the sky (see reflectSky), as
@@ -69,6 +82,8 @@ function rounded(values, window, closed) {
  *  - `spans`: its bridges, each `{ id, style, way, from, to, width, … }` on the way called `way` (see
  *    SPANS in layout.js): the ground under one is left as it lies, and its deck runs straight between
  *    the ground at its ends.
+ *  - `campsite`: where the car stands at the land's camp, `{ x, z, heading }`: the ground is level there and on the
+ *    car's right, where the camp is (see landmarks/overland.js), `y` high or as high as it lies round about.
  *  - `lookouts`, `stalls` and `anchors`: as LOOKOUTS, STALL_ZONES and WINCH_ANCHORS in layout.js have them,
  *    a stretch that stalls cars with the way it lies on as `track`.
  */
@@ -81,6 +96,7 @@ export function layLand({
   corner = 160,
   lies = 12,
   spans = [],
+  winds = 0,
   ...own
 }) {
   const { x, z, half, box, side } = own;
@@ -112,6 +128,22 @@ export function layLand({
     return points;
   };
 
+  // The camp's ground, and how far outside it a point is.
+  const { campsite = null } = own;
+  const pitch = campsite && {
+    x: campsite.x + PITCH.right * Math.cos(campsite.heading) - PITCH.ahead * Math.sin(campsite.heading),
+    z: campsite.z - PITCH.right * Math.sin(campsite.heading) - PITCH.ahead * Math.cos(campsite.heading),
+  };
+  if (pitch) {
+    let sum = 0;
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      sum += own.ground(pitch.x + Math.cos(a) * PITCH.reach, pitch.z + Math.sin(a) * PITCH.reach);
+    }
+    pitch.y = campsite.y ?? sum / 8;
+  }
+  const offCamp = (px, pz) => (pitch ? Math.hypot(px - pitch.x, pz - pitch.z) - PITCH.reach : Infinity);
+
   // Where along the road the border is, and where it comes in through the land's own fence.
   const beyond = p => ({ south: p.z - BORDER, west: -BORDER - p.x, north: -BORDER - p.z })[side];
   const border = road.samples.find(p => beyond(p) >= 0).s;
@@ -131,7 +163,7 @@ export function layLand({
   const onSpan = (way, s) => Math.max(0, ...way.spans.map(({ from, to }) => Math.min(s - from, to - s)));
 
   /** The road's keys by how far along it they are. */
-  const along = keys.map(([kx, kz, height]) => [road.nearest(kx, kz).s, height]);
+  const along = keysAlong(road, keys);
 
   /** How high each way lies at each of its samples, worked out when it is first wanted. */
   const levels = new Map();
@@ -145,6 +177,10 @@ export function layLand({
         const last = onto ? levelOn(onto, onto.path.nearest(end.x, end.z).s) : keys.at(-1)[2];
         levels.set(way, levelsThrough(path, [...along, [end.s, last]]));
       } else {
+        if (way.keys) {
+          levels.set(way, levelsThrough(path, keysAlong(path, way.keys)));
+          return levels.get(way);
+        }
         const lie = path.samples.map(p => own.ground(p.x, p.z) + way.lift);
         // Under a bridge it lies as its deck does, straight from end to end.
         for (const { from, to } of way.spans) {
@@ -197,6 +233,7 @@ export function layLand({
   const land = {
     ...own,
     corner,
+    winds,
     side,
     road,
     ways,
@@ -216,6 +253,8 @@ export function layLand({
       return road.samples.map(({ s }, i) => lerp(lie[i], on[i], smoothstep(s, lies - 12, lies + 12)));
     },
     outside,
+    /** How far outside the level ground of its camp a point is, or Infinity where it has none. */
+    offCamp,
     outline,
     beyond: (px, pz) => beyond({ x: px, z: pz }),
     neck: { width: neck, to: entry + 8 },
@@ -245,6 +284,8 @@ export function layLand({
     },
     /** The ground `h` at a point with every way of the land laid over it. */
     laid(px, pz, h) {
+      const off = offCamp(px, pz);
+      if (off < PITCH.eases) h = lerp(pitch.y, h, smoothstep(off, 0, PITCH.eases));
       for (const way of ways.toReversed()) {
         const reach = way === ways[0] ? 290 : 40;
         const { s, distance } = way.path.nearest(px, pz);

@@ -78,6 +78,7 @@ import {
   outerRadius,
   FAR_LANDS,
 } from './layout.js';
+import { SETTLED } from './farlands.js';
 import { MOUNTAINS } from './layout.js';
 import { GORGE, inGorge } from './layout.js';
 import { NEWTOWN, coastAt } from './layout.js';
@@ -2273,8 +2274,19 @@ export function buildHeightField() {
   function flattenPads(pads) {
     for (const pad of pads) {
       const level = pad.level === 'ground' ? sampleGrid(pad.x, pad.z) : (pad.level ?? naturalHeight(pad.x, pad.z));
-      forEachVertexNear(pad.x, pad.z, pad.radius + pad.falloff, (vertex, _x, _z, distance) => {
-        heights[vertex] = lerp(heights[vertex], level, 1 - smoothstep(distance, pad.radius, pad.radius + pad.falloff));
+      const { box } = pad;
+      const [cos, sin] = box ? [Math.cos(box.rotation), Math.sin(box.rotation)] : [];
+      /** How far out of the pad's box the point is, in the frame the box is drawn in. */
+      const outside = (dx, dz) =>
+        Math.hypot(
+          Math.max(Math.abs(dx * cos - dz * sin) - box.halfX, 0),
+          Math.max(Math.abs(dx * sin + dz * cos) - box.halfZ, 0),
+        );
+      forEachVertexNear(pad.x, pad.z, pad.radius + pad.falloff, (vertex, x, z, distance) => {
+        const beyond = box
+          ? smoothstep(outside(x - pad.x, z - pad.z), 0, pad.falloff)
+          : smoothstep(distance, pad.radius, pad.radius + pad.falloff);
+        heights[vertex] = lerp(heights[vertex], level, 1 - beyond);
       });
     }
   }
@@ -2419,6 +2431,16 @@ export function buildHeightField() {
   for (const { path, halfWidth } of DRIVEWAYS) levelAlong(path, () => halfWidth + 0.6, 6, { grade: 0.12 });
   // Pads come after the side tracks so the tracks run up onto level ground.
   flattenPads(PADS.filter(pad => !pad.land && !pad.laid && !inDesertBox(pad.x, pad.z)));
+  // Those laid later then climb evenly from two metres out of their forecourts to the road, cut into the bank behind the pad or raised over it.
+  for (const { path, halfWidth, later } of DRIVEWAYS) {
+    if (!later) continue;
+    const [from, to] = [path.samples[0], path.samples.at(-1)].map(p => sampleGrid(p.x, p.z));
+    const levels = path.samples.map(({ s }) => {
+      const t = Math.max(0, s - 2) / (path.length - 2);
+      return lerp(from, to, lerp(t, smoothstep(t, 0, 1), 0.5));
+    });
+    levelAlong(path, () => halfWidth + 0.8, 5, { levels, banks: 1 });
+  }
   // Behind a yard cut into a hillside the bank is eased back to a slope a car can drive up.
   for (const bank of EASED_BANKS) {
     const level = sampleGrid(bank.x, bank.z);
@@ -4671,7 +4693,7 @@ export function buildHeightField() {
   // own ground takes over (see farfields.js). Out from the road or track it leaves it lies as the
   // ground does, smoothed a little, and then as the land's own numbers say. Nothing else of the
   // ground is touched, and what was there is kept for placing scenery by (see placementHeight).
-  const farRoadBoxes = FAR_LANDS.map(land => {
+  const cutOut = land => {
     const { road, border } = land;
     const [first] = road.samples;
     const left = [...GRAVEL, ...TRACKS.map(track => track.path)].find(path => path.isNear(first.x, first.z, 3));
@@ -4698,16 +4720,28 @@ export function buildHeightField() {
       }
     }
     return { ix0, ix1, iz0, iz1, columns, before };
-  });
+  };
+  const farRoadBoxes = SETTLED.map(cutOut);
 
   // And the mountains between the lands are given their shape (see ridges.js), as they were before
   // the roads to the far lands were cut too, so that where those were cut is still known.
-  shapeRidges(heights, AXIS, sampleGrid, (index, by) => {
+  const shapeBefore = (index, by) => {
     const [ix, iz] = [index % GRID, Math.floor(index / GRID)];
     for (const { ix0, ix1, iz0, iz1, columns, before } of farRoadBoxes) {
       if (ix >= ix0 && ix <= ix1 && iz >= iz0 && iz <= iz1) before[(iz - iz0) * columns + ix - ix0] += by;
     }
-  });
+  };
+  const later = FAR_LANDS.filter(land => !SETTLED.includes(land));
+  if (!later.length) shapeRidges(heights, AXIS, sampleGrid, shapeBefore);
+  else {
+    // A land that came after the woods were sown has the mountains shaped anew for its road, and on either side of
+    // where its own go on from the border. What is kept for those is the ground as it would be without any of them.
+    const settled = Float32Array.from(heights);
+    shapeRidges(settled, AXIS, heightSampler(settled), shapeBefore, SETTLED);
+    for (const land of later) cutOut(land);
+    shapeRidges(heights, AXIS, sampleGrid);
+    farRoadBoxes.push(...changesFor(later, settled, heights));
+  }
 
   return {
     heights,
@@ -4731,6 +4765,35 @@ export function buildHeightField() {
     newtown: newtownBox,
     farRoads: farRoadBoxes,
   };
+}
+
+/**
+ * For each of `lands` a box round all the ground that lies otherwise for its road than in `settled`, with what was
+ * there `before`. Each point is put down to the land whose road crosses the border nearest to it.
+ */
+function changesFor(lands, settled, heights) {
+  const boxes = lands.map(() => ({ ix0: GRID, ix1: -1, iz0: GRID, iz1: -1 }));
+  for (let i = 0; i < heights.length; i++) {
+    if (heights[i] === settled[i]) continue;
+    const [ix, iz] = [i % GRID, Math.floor(i / GRID)];
+    const away = lands.map(({ mouth }) => Math.hypot(AXIS[ix] - mouth.x, AXIS[iz] - mouth.z));
+    const box = boxes[away.indexOf(Math.min(...away))];
+    Object.assign(box, { ix0: Math.min(box.ix0, ix), ix1: Math.max(box.ix1, ix) });
+    Object.assign(box, { iz0: Math.min(box.iz0, iz), iz1: Math.max(box.iz1, iz) });
+  }
+  return boxes.map(({ ix0, ix1, iz0, iz1 }) => {
+    // And a line more all round, as what lies between two lines is made of both.
+    const box = {
+      ix0: Math.max(0, ix0 - 1),
+      ix1: Math.min(GRID - 1, ix1 + 1),
+      iz0: Math.max(0, iz0 - 1),
+      iz1: Math.min(GRID - 1, iz1 + 1),
+    };
+    const columns = box.ix1 - box.ix0 + 1;
+    const before = new Float32Array(columns * (box.iz1 - box.iz0 + 1));
+    for (let i = 0; i < before.length; i++) before[i] = settled[pointIn({ ...box, columns }, i)];
+    return { ...box, columns, before };
+  });
 }
 
 // --- As plain data -------------------------------------------------------------------------

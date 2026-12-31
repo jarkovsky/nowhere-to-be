@@ -12,7 +12,7 @@ import { buildWindmill } from '../src/world/landmarks/windmill.js';
 import { buildDepot } from '../src/world/landmarks/depot.js';
 import { buildVillage } from '../src/world/landmarks/village.js';
 
-const HOMES = ['cabin', 'farmhouse', 'barn', 'silo', 'windmill', 'firestation', 'hosetower', 'depot'];
+const HOMES = ['cabin', 'farmhouse', 'barn', 'silo', 'windmill', 'firestation', 'depot'];
 const WITH_WINDOWS = HOMES.filter(name => name !== 'silo');
 
 const inCode = run => {
