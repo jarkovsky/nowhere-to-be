@@ -564,10 +564,10 @@ export class PartsBuilder {
   /**
    * Adds a thing that has a plainer shape for far off as well as its own. `near` and `far` are lists of what `add`
    * takes, each [geometry, color, transform], and `about` is where its middle is in the builder's frame, with how far
-   * its far shape is from it at the most, in metres: { x, y, z, apart }. The mesh made of the parts draws the far
-   * shape in place of the near one once the thing is far enough off for that (see farshapes.js). Whatever else is
-   * asked of the builder, its `geometry` or its `parts`, has the near shapes alone, as if they had been added one
-   * by one.
+   * its far shape is from it at the most, and how far its outline is, in metres: { x, y, z, apart, outline }. The
+   * mesh made of the parts draws the far shape in place of the near one once the thing is far enough off for that
+   * (see farshapes.js). Whatever else is asked of the builder, its `geometry` or its `parts`, has the near shapes
+   * alone, as if they had been added one by one.
    */
   addNearAndFar(near, far, about) {
     this.afar ??= new PartsBuilder();
@@ -653,11 +653,12 @@ export class PartsBuilder {
   /**
    * The same, a slice at a time (see core/slices.js), for a whole street or a town. `withFar` is for the builder's
    * own mesh: the near shapes of the things that have a far one then come first and their far shapes last, thing
-   * by thing in the same order, the closest far shape first. The shape is set to draw all but the far ones, and
-   * says how many corners each thing has in either lot (see farshapes.js).
+   * by thing in the same order, the one whose far shape has the closest outline first. The shape is set to draw
+   * all but the far ones, and says how many corners each thing has in either lot (see farshapes.js).
    */
   *geometrySlices(withFar = false) {
-    const things = withFar && this.afar ? [...this.things].sort((a, b) => a.apart - b.apart) : [];
+    const things =
+      withFar && this.afar ? [...this.things].sort((a, b) => a.outline - b.outline || a.apart - b.apart) : [];
     const of = (builder, thing) => builder.parts.filter(part => part.userData.thing === thing);
     const [near, far] = [this, this.afar].map(builder => things.map(thing => of(builder, thing)));
     const parts = things.length

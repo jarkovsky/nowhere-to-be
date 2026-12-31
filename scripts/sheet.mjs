@@ -387,6 +387,7 @@ export async function modelSheet(name, { size = 460 } = {}) {
       ? `\n  set down as a building it is drawn near from any distance: ${stands.why}`
       : `\n  set down as a building its far shape takes over from ${stands.beyond.toFixed(0)} m: it is ` +
         `${stands.apart.toFixed(2)} m from the near shape at the most${stands.where ? ` (${stands.where})` : ''}, ` +
+        `its outline ${stands.outline.toFixed(2)} m, ` +
         (stands.fit ? 'which is fit' : `and is to be within ${stands.within.toFixed(2)} m`);
   const line =
     `${name}: ${found.kind}, ${found.triangles} triangles near, ${far.length} far, ` +

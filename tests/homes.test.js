@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PartsBuilder } from '../src/world/build.js';
+import { castRun, castingInto, plainerIndex } from '../src/world/casting.js';
+import { runToEnd } from '../src/core/slices.js';
 import { WINDOW_TURNS, smoothWindowMaterial } from '../src/world/windowlight.js';
 import { useModels } from '../src/vehicles/modelled.js';
 import { building, farShapeOf } from '../src/world/landmarks/homes.js';
@@ -174,15 +176,53 @@ test('from far off a building is drawn as its far shape, and one stopped at the 
   assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, line * 0.94)), asNear);
   // Through a wider lens everything is smaller, and the far shape does sooner.
   assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, line * 0.9, 62)), asFar);
-  // Its shadow is the near shape's all the while.
-  drawnFrom(mesh, cameraAt(mesh, 0, line * 2));
-  mesh.onBeforeShadow(null, mesh, null, null, mesh.geometry);
-  assert.deepEqual([mesh.geometry.drawRange.start, mesh.geometry.drawRange.count], asNear);
-  mesh.onAfterShadow(null, mesh, null, null, mesh.geometry);
-  assert.deepEqual([mesh.geometry.drawRange.start, mesh.geometry.drawRange.count], asFar);
 });
 
-test('the buildings of one place change over one by one, the one whose far shape is closest to it first', () => {
+test('a building casts its shadow with its far shape into a map too coarse to show the difference, near or far', () => {
+  const parts = new PartsBuilder();
+  parts.box(2, 1, 2, '#777777', { x: 30 });
+  building('fishinghut').add(parts, {});
+  const mesh = parts.mesh();
+  const { geometry } = mesh;
+  const [hut] = geometry.userData.far;
+  const { near } = geometry.userData;
+  const [asNear, asFar] = [
+    [0, near],
+    [hut.near, near - hut.near + hut.far],
+  ];
+  assert.ok(hut.outline > 0.1 && hut.outline <= hut.apart, `its outline is ${hut.outline} m off`);
+  assert.deepEqual(castRun(geometry, hut.outline * 0.9), asNear);
+  assert.deepEqual(castRun(geometry, hut.outline * 1.1), asFar);
+  const cast = () => {
+    mesh.onBeforeShadow(null, mesh, null, null, geometry);
+    const { start, count } = geometry.drawRange;
+    mesh.onAfterShadow(null, mesh, null, null, geometry);
+    return [start, count];
+  };
+  for (const away of [20, farFrom(hut.apart) * 2]) {
+    const shown = drawnFrom(mesh, cameraAt(mesh, 0, away));
+    castingInto(hut.outline * 0.9);
+    assert.deepEqual(cast(), asNear, `into a fine map, from ${away} m`);
+    castingInto(hut.outline * 1.1);
+    assert.deepEqual(cast(), asFar, `into a coarse map, from ${away} m`);
+    const { start, count } = geometry.drawRange;
+    assert.deepEqual([start, count], shown, 'and what is on show is put back');
+  }
+  // Where only some blocks of it are drawn into a map they are of its near shape.
+  geometry.addGroup(0, 300, 0);
+  assert.deepEqual(cast(), asNear);
+  geometry.clearGroups();
+  // The plainer shape made for a coarse map is made of the far shape too, and of the near one for a finer map.
+  const [fine, coarse] = [hut.outline * 0.9, hut.outline * 1.1].map(dot => runToEnd(plainerIndex(geometry, dot)));
+  assert.ok(coarse.length > 30 && coarse.length < asFar[1], `${coarse.length} corners of ${asFar[1]}`);
+  assert.ok(
+    coarse.length < fine.length / 2,
+    `${coarse.length} corners for a coarse map, ${fine.length} for a fine one`,
+  );
+  castingInto(0);
+});
+
+test('the buildings of one place change over one by one, the one whose far shape has the closest outline first', () => {
   const parts = new PartsBuilder();
   building('fishinghut').add(parts, { x: 6 });
   building('parkbench').add(parts, { x: -6 });
@@ -192,28 +232,34 @@ test('the buildings of one place change over one by one, the one whose far shape
   const { near } = mesh.geometry.userData;
   assert.equal(things.length, 3);
   assert.ok(
-    things.every((thing, k) => !k || thing.apart >= things[k - 1].apart),
-    'in the order of how far apart they are',
+    things.every((thing, k) => !k || thing.outline >= things[k - 1].outline),
+    'in the order of how far their outlines are off',
   );
   assert.equal(
     things.reduce((sum, thing) => sum + thing.near, 0),
     near,
     'nothing else is in this mesh',
   );
-  const lines = things.map(thing => farFrom(thing.apart));
-  let [start, count] = [0, near];
-  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, 20)), [start, count]);
-  things.forEach((thing, k) => {
-    // Well past its own line, and short of the next one's.
-    const away = lines[k] * 1.1 + 20;
-    if (k + 1 < things.length && away > lines[k + 1] * 0.9 - 20) return;
-    start += thing.near;
-    count += thing.far - thing.near;
-    assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, k, away)), [start, count], `the first ${k + 1}`);
-    assert.equal(mesh.userData.drawnFar(), k + 1);
-  });
-  const all = things.reduce((sum, thing) => sum + thing.far, 0);
-  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, 3000)), [near, all], 'from far enough, the far shapes alone');
+  /** What is drawn with the first `k` of them far off. */
+  const run = k => [
+    things.slice(0, k).reduce((sum, thing) => sum + thing.near, 0),
+    near + things.slice(0, k).reduce((sum, thing) => sum + thing.far - thing.near, 0),
+  ];
+  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, 20)), run(0));
+  for (const away of [60, 120, 250, 400, 700, 1500]) {
+    // From near again each time: as many as are past their lines one after another, from the first.
+    drawnFrom(mesh, cameraAt(mesh, 0, 20));
+    const camera = cameraAt(mesh, 0, away);
+    const eye = camera.position;
+    const first = things.findIndex(
+      thing => Math.hypot(thing.x - eye.x, thing.y - eye.y, thing.z - eye.z) < farFrom(thing.apart) * 1.04,
+    );
+    const count = first < 0 ? things.length : first;
+    assert.deepEqual(drawnFrom(mesh, camera), run(count), `from ${away} m, the first ${count}`);
+    assert.equal(mesh.userData.drawnFar(), count);
+  }
+  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, 3000)), run(3), 'from far enough, the far shapes alone');
+  assert.equal(run(3)[0], near);
 });
 
 test('the far shape has the glass of the building on it: the same panes, lit in the same turns, with one glow each', () => {

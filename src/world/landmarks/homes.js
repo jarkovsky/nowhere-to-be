@@ -277,29 +277,34 @@ function differ(one, other) {
 
 /**
  * How far the far shape `far` is from the building `near` in what is seen of them, each { corners, tones }:
- * `{ apart, where }`, the width in metres of the widest place where one shows something the other lacks, or in
- * another colour, seen from the side where that is worst, and a few words on where it is in the model's frame.
- * A hair's breadth is one dot of the sheet.
+ * `{ apart, outline, where }`, the width in metres of the widest place where one shows something the other lacks,
+ * or in another colour, seen from the side where that is worst, the same of their outlines alone, and a few
+ * words on where the worst place is in the model's frame. A hair's breadth is one dot of the sheet.
  */
 function seenApart(near, far) {
   const box = boxOf(near.corners);
   const middle = box.getCenter(new THREE.Vector3());
   const scale = DOTS / box.getSize(new THREE.Vector3()).length();
   const wide = DOTS + 8;
-  const widest = new Uint8Array(wide * wide);
+  const [widest, lacking] = [new Uint8Array(wide * wide), new Uint8Array(wide * wide)];
   let worst = { dots: 0 };
+  let outline = 1;
   for (const [sides, right, up] of SIDES) {
     const pictures = [near, far].map(({ corners, tones }) => picturesOf(corners, tones, middle, right, up, scale));
     sides.forEach((side, which) => {
       if (!side) return;
       const [own, plain] = [pictures[0][which], pictures[1][which]];
       // The widest square of dots that differ which ends at each dot: one more than the least of its three neighbours'.
+      // And the same of those where one has something and the other nothing: how far the outlines are apart.
       widest.fill(0);
+      lacking.fill(0);
       for (let y = 0; y < wide; y++) {
         for (let x = 0; x < wide; x++) {
           const at = y * wide + x;
           if (!differ(own[at], plain[at])) continue;
-          const dots = x && y ? 1 + Math.min(widest[at - 1], widest[at - wide], widest[at - wide - 1]) : 1;
+          const squareOf = sheet => (x && y ? 1 + Math.min(sheet[at - 1], sheet[at - wide], sheet[at - wide - 1]) : 1);
+          if (own[at] < 0 !== plain[at] < 0) outline = Math.max(outline, (lacking[at] = squareOf(lacking)));
+          const dots = squareOf(widest);
           widest[at] = dots;
           if (dots > worst.dots) {
             const what =
@@ -315,7 +320,7 @@ function seenApart(near, far) {
     });
   }
   // Two pictures of the same thing differ by a dot here and there along their edges.
-  if (worst.dots < 2) return { apart: 1 / scale, where: '' };
+  if (worst.dots < 2) return { apart: 1 / scale, outline: 1 / scale, where: '' };
   const along = (way, dot) => way.map(part => (part * (dot + 1 - wide / 2)) / scale);
   const [aside, high] = [along(worst.right, worst.x), along(worst.up, worst.y)];
   const spot = middle.toArray().map((value, k) => value + aside[k] + high[k]);
@@ -324,7 +329,11 @@ function seenApart(near, far) {
     .filter((_, k) => worst.right[k] === 1 || worst.up[k] === 1)
     .map(axis => `${axis} ${spot['xyz'.indexOf(axis)].toFixed(1)}`)
     .join(', ');
-  return { apart: worst.dots / scale, where: `seen from ${worst.side} it ${worst.what} at ${at}` };
+  return {
+    apart: worst.dots / scale,
+    outline: outline / scale,
+    where: `seen from ${worst.side} it ${worst.what} at ${at}`,
+  };
 }
 
 /**
@@ -422,10 +431,10 @@ function glassOn(file, far, proud) {
 }
 
 /**
- * What the far shape of the model `file` is for a building set down: `{ nodes, apart, where, size, middle }`, the
- * nodes it is drawn with (the last of them its building's glass, if it has any), how far it is from the building
- * at the most, in metres, and where that is (see seenApart), how long the building is from corner to corner and
- * where its middle is in its own frame. Or `{ why }`, a sentence, where it has none that can stand in for the
+ * What the far shape of the model `file` is for a building set down: `{ nodes, apart, outline, where, size,
+ * middle }`, the nodes it is drawn with (the last of them its building's glass, if it has any), how far it is from
+ * the building at the most, in metres, how far its outline is, and where the worst place is (see seenApart), how
+ * long the building is from corner to corner and where its middle is in its own frame. Or `{ why }`, a sentence, where it has none that can stand in for the
  * building at all: no far shape, one with glass of its own, or one the building's glass can't be set on.
  */
 function farOf(file) {
@@ -448,6 +457,7 @@ function farOf(file) {
   return {
     nodes: shownWith(panes),
     apart,
+    outline: seen.outline,
     where: glassApart ? 'its wall is that far from the glass of a window' : seen.where,
     size: near.getSize(new THREE.Vector3()).length(),
     middle: near.getCenter(new THREE.Vector3()),
@@ -522,12 +532,12 @@ class Building {
       for (const [shape, colour, placed] of near) parts.add(shape, colour, placed);
       return this;
     }
-    const { middle, apart } = farShape(this.file);
+    const { middle, apart, outline } = farShape(this.file);
     const { x: mx, y: my, z: mz } = spot.copy(middle).applyMatrix4(frame);
     parts.addNearAndFar(
       near,
       far.map(([shape, colour, placed]) => [shape, colour, within(placed)]),
-      { x: mx, y: my, z: mz, apart },
+      { x: mx, y: my, z: mz, apart, outline },
     );
     return this;
   }
@@ -548,14 +558,14 @@ export function building(name) {
 /**
  * What is drawn of the model called `name` from far off when it is set down whole with `building`: `triangles`
  * (its far shape's and its glass's) in place of `near`, from `beyond` metres off through the usual lens, being
- * `apart` metres from the building at the most, `where`. It is `fit` if that is no more than `within`: what a
- * far shape is held to (see models/README.md). Or `{ why }`: why it has none that can be drawn at all, in a
+ * `apart` metres from the building at the most, `where`, and its outline `outline` metres. It is `fit` if it is
+ * no more apart than `within`: what a far shape is held to (see models/README.md). Or `{ why }`: why it has none that can be drawn at all, in a
  * sentence that starts with "it" or "its". For the tests and the tools.
  */
 export function farShapeOf(name) {
   const file = fileOf(name);
   if (!file) return { why: 'there is no such model' };
-  const { nodes, size: across, apart, where, why } = farShape(file);
+  const { nodes, size: across, apart, outline, where, why } = farShape(file);
   if (!nodes) return { why };
   const triangles = nodes.reduce((sum, node) => sum + node.geometry.attributes.position.count / 3, 0);
   const within = Math.max(FIT, across * FIT_SHARE);
@@ -564,6 +574,7 @@ export function farShapeOf(name) {
     near: file.triangles,
     size: across,
     apart,
+    outline,
     where,
     beyond: farFrom(apart),
     within,

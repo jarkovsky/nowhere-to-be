@@ -229,7 +229,9 @@ the windows come on in, and the glass of a lamp is `LAMP`: the colour is all tha
 
 A building set down with `building()` brings its far shape into the mesh of its place as well: the far
 shapes lie at the end of that mesh, and from far off they are drawn in place of the near ones, building by
-building, still in one draw call (`src/world/farshapes.js`). Its shadow is always the near shape's.
+building, still in one draw call (`src/world/farshapes.js`). Into a shadow map whose dots are no finer than
+the far shape's outline is off, the building casts with its far shape, near or far, so no shadow changes when
+the far shape takes over: the furthest map's dots are 0.88 m, the middle one's 0.25 m.
 
 How far off follows from how well the far shape is made. The game draws both as plain pictures from nine
 sides, 200 dots to the building's length from corner to corner, and finds the widest place where one shows
@@ -254,8 +256,8 @@ So the far shape of a building:
   corner if that is more. `tests/models.test.js` holds every model named in a `building('...')` call to this.
 
 `npm run sheet -- model <name>` says how far apart the two are, where the worst place is (in the file's own
-frame, y up) and from how far off the far shape takes over; its sixth tile is the far shape as the game draws
-it, glass and all. A building with no far shape, one set down in pieces (`add(parts, place, names)`) and one
+frame, y up), how far their outlines are apart and from how far off the far shape takes over; its sixth tile is
+the far shape as the game draws it, glass and all. A building with no far shape, one set down in pieces (`add(parts, place, names)`) and one
 painted on a node that its far shape has no `far.<name>` for are drawn near from any distance.
 
 ## The record of typed shapes

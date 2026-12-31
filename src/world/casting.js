@@ -31,15 +31,42 @@ function cornersOf({ attributes: { position } }) {
 
 /**
  * True if all of a shape is drawn, and with one material. One that ends in far shapes (see farshapes.js) counts
- * as whole: it casts with all that comes before them, whichever of the two is on show.
+ * as whole: what it casts with is the same whichever of the two is on show (see castRun).
  */
 const isWhole = ({ groups, drawRange, morphAttributes, userData }) =>
   !groups.length &&
   (userData.near !== undefined || (drawRange.start === 0 && drawRange.count === Infinity)) &&
   !morphAttributes.position;
 
-/** How many corners a shape casts with: all it has, or all before its far shapes. */
+/** How many corners a shape has to cast with: all of them, or all before its far shapes. */
 const countOf = geometry => geometry.userData.near ?? (geometry.index ?? geometry.attributes.position).count;
+
+/** How wide the dots are of the shadow map that is being drawn, in metres. */
+let into = 0;
+/** Told before a map is drawn, for the shapes that cast into it as they are. */
+export function castingInto(dot) {
+  into = dot;
+}
+
+/**
+ * What of `geometry` casts into a map whose dots are `dot` across, in the shape's own measure: the corner it
+ * starts at and how many there are. All of a plain shape. Of one that ends in the far shapes of its things (see
+ * farshapes.js), a thing casts with its far shape where the outline of that is no further off than a dot of the
+ * map, as a plainer shape is, and the map could not show the difference: the first so many things, in the order
+ * the shape has them, then everything else, then the far shapes of those first ones. It does not change with
+ * what is on show, so no shadow changes when a far shape takes over.
+ */
+export function castRun(geometry, dot = into) {
+  const things = geometry.userData.far;
+  if (!things) return [0, (geometry.index ?? geometry.attributes.position).count];
+  let [start, count] = [0, geometry.userData.near];
+  for (const thing of things) {
+    if (!(thing.outline <= dot)) break;
+    start += thing.near;
+    count += thing.far - thing.near;
+  }
+  return [start, count];
+}
 
 /** Numbers three whole ones by a place in a table of `size`, a power of two. */
 const hashOf = (a, b, c, size) => {
@@ -102,14 +129,14 @@ export function* plainerIndex(geometry, dot) {
     nearest[cell] = away;
     taken[cell] = i;
   }
-  const total = countOf(geometry);
+  const [first, total] = castRun(geometry, dot);
   const kept = new Int32Array(total);
   let length = 0;
   const long2 = (LONG * dot) ** 2;
   const apart = (i, j) =>
     (at[i * 3] - at[j * 3]) ** 2 + (at[i * 3 + 1] - at[j * 3 + 1]) ** 2 + (at[i * 3 + 2] - at[j * 3 + 2]) ** 2;
   const seen = new Int32Array(tableFor(total / 3));
-  for (let t = 0; t < total; t += 3) {
+  for (let t = first; t < first + total; t += 3) {
     if (t % (AT_A_TIME * 3) === 0) yield 'casting';
     let a = own ? own[t] : t;
     let b = own ? own[t + 1] : t + 1;

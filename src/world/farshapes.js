@@ -11,9 +11,15 @@
 // takes over where that is too small in the picture to be made out, so nobody sees it happen: a far shape made
 // with care from nearer, a rough one only from far away, a large thing from further off than a small one made
 // as well, and all of them sooner through a wider lens. The things of a mesh are in the order of how close their
-// far shapes are to them, and change over in that order: one whose far shape is rougher than its neighbour's
-// waits for it no longer than it must, and the roughest holds up nobody.
+// far shapes' outlines are to theirs, and change over in that order: one whose far shape is rougher than its
+// neighbour's waits for it no longer than it must, and the roughest holds up nobody.
+//
+// A shadow does not change when a far shape takes over, because what a thing casts with has nothing to do with
+// what is on show. Into a shadow map whose dots are no finer than its far shape's outline is off, a thing casts
+// with the far shape, near or far: the map could not show the difference (see castRun in casting.js). Into a
+// finer map it casts with its near shape.
 import * as THREE from 'three';
+import { castRun } from './casting.js';
 
 /**
  * A far shape takes over where the most it is apart from its thing is this share of the picture's height, or
@@ -57,8 +63,8 @@ export function howManyFar(things, mesh, camera, reach, afar) {
 
 /**
  * Has `mesh` drawn with the far shapes at the end of its shape for the things that are far off, and with their
- * near shapes for the rest (see PartsBuilder.addNearAndFar in build.js for how the shape is laid out). Its shadow
- * is always that of the near shapes, as before, so no shadow changes with it (see casting.js).
+ * near shapes for the rest (see PartsBuilder.addNearAndFar in build.js for how the shape is laid out). What it
+ * casts its shadow with goes by the shadow map alone (see castRun in casting.js).
  */
 export function drawnFarOff(mesh) {
   const { geometry } = mesh;
@@ -78,7 +84,8 @@ export function drawnFarOff(mesh) {
     show();
   };
   mesh.onBeforeShadow = (renderer, object, camera, light, drawn) => {
-    if (drawn === geometry) geometry.setDrawRange(0, near);
+    // Where only some blocks of a big shape are drawn into the near map (see drawBlocks), those are of its near shapes.
+    if (drawn === geometry) geometry.setDrawRange(...(geometry.groups.length ? [0, near] : castRun(geometry)));
   };
   mesh.onAfterShadow = (renderer, object, camera, light, drawn) => {
     if (drawn === geometry) show();
