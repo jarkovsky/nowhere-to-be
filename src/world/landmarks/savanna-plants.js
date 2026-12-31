@@ -32,6 +32,8 @@ export const CLEARINGS = [
   { x: city.x, z: city.z, r: 34 },
   { x: SAVANNA_LIE.hide.x, z: SAVANNA_LIE.hide.z, r: 22 },
   { x: PAINTED.x, z: PAINTED.z, r: 17 },
+  // The lookout, and the slope before it.
+  { x: -2256, z: -459, r: 30 },
   // Where the car comes to when it is sent here, and the camp.
   { ...SAVANNA.campsite, r: 17 },
 ];
@@ -135,6 +137,8 @@ const CHOSEN = [
   // What the giraffes feed from, and the one the leopard lies in.
   ['table', SAVANNA_PLACES.giraffes.x, SAVANNA_PLACES.giraffes.z, 0.4, 0.74],
   ['umbrella', SAVANNA_PLACES.limb.x, SAVANNA_PLACES.limb.z, 1.9, 1.05],
+  // Beside the view from the lookout.
+  ['umbrella', -2249, -433, 3.4, 0.9],
   // The one the old plane stands under, at the end of the strip.
   ['umbrella', -2431, -816, 5.2, 1.1],
 ];
