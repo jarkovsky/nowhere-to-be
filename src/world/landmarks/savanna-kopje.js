@@ -46,7 +46,10 @@ function skinned(x, z) {
     lie.edge = Math.max(lie.edge, (1 - Math.min(1, Math.abs(n - skin.over + 0.018) / 0.026)) * amount);
   }
   // It flares out at its foot, over the ground's own faces, which are larger than the rock's and begin to climb before it does.
-  lie.h = Math.max(base + lift, soil(x, z) + Math.min(out, 3 + out * 0.4));
+  const [rock, flare] = [base + lift, soil(x, z) + Math.min(out, 1.6 + out * 0.62)];
+  // The one goes over into the other in a hollow, with no ledge between them.
+  lie.h =
+    Math.max(rock, flare) + 0.7 * free * Math.max(0, 1 - Math.abs(rock - flare) / 3) ** 2 * smoothstep(out, 0.8, 3);
   return lie;
 }
 
@@ -499,12 +502,19 @@ export function* buildScarp(group, obstacles) {
     )
       obstacles.push({ x, z, radius: size * 0.9 });
   }
-  const blocks = new THREE.Mesh(
-    mergeGeometries(pieces.map(piece => (piece.index ? piece.toNonIndexed() : piece))),
-    rockMaterial,
-  );
-  blocks.geometry.computeVertexNormals();
-  blocks.castShadow = blocks.receiveShadow = true;
-  blocks.name = 'fallen';
-  group.add(blocks);
+  // In stretches, so that what lies behind the camera or off to its side isn't drawn.
+  const stretches = Array.from({ length: 5 }, () => []);
+  for (const piece of pieces) {
+    piece.computeBoundingBox();
+    const along = (piece.boundingBox.min.z - from) / (to - from);
+    stretches[clamp(Math.floor(along * 5), 0, 4)].push(piece.index ? piece.toNonIndexed() : piece);
+  }
+  for (const stretch of stretches) {
+    if (!stretch.length) continue;
+    const blocks = new THREE.Mesh(mergeGeometries(stretch), rockMaterial);
+    blocks.geometry.computeVertexNormals();
+    blocks.castShadow = blocks.receiveShadow = true;
+    blocks.name = 'fallen';
+    group.add(blocks);
+  }
 }

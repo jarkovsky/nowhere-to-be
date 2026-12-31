@@ -12,6 +12,8 @@ const CELL = 4;
 
 const SHALLOW = new THREE.Color('#a5895c');
 const DEEP = new THREE.Color('#8b7049');
+/** The rock pool's middle, that lies in the shade of the stone over it. */
+const SHADED = new THREE.Color('#5a4a31');
 
 /** Coloured by its corners, and as thin as the fourth part of their colour says. Made once, for every visit. */
 const material = reflectSky(
@@ -38,7 +40,7 @@ export function poolMesh(rx, rz) {
       const a = (i / sides) * Math.PI * 2;
       const wave = 1 + 0.05 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 5);
       positions.push(Math.cos(a) * rx * out * wave, 0, Math.sin(a) * rz * out * wave);
-      color.copy(DEEP).lerp(SHALLOW, k / 3);
+      color.copy(SHADED).lerp(SHALLOW, [0, 0.12, 0.5, 1][k]);
       colors.push(color.r, color.g, color.b, [0.97, 0.94, 0.72, 0][k]);
       const j = (i + 1) % sides;
       if (k)

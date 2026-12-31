@@ -435,10 +435,10 @@ export function buildPainted(group, obstacles) {
   own.add(painted.mesh({ material: paint, castShadow: false }));
   // Boulders at its ends, and the pool at its foot in a rim of worn stone.
   const parts = new PartsBuilder();
-  const stones = [0, 1, 2, 3].map(seed => kopjeBoulderGeometry(seed, 'mid'));
+  const [stones, small] = ['mid', 'far'].map(shape => [0, 1, 2, 3].map(seed => kopjeBoulderGeometry(seed, shape)));
   const boulder = (seed, bx, bz, size, deep = 0.3) => {
     parts.add(
-      stones[seed],
+      (size > 0.6 ? stones : small)[seed],
       null,
       new THREE.Matrix4().compose(
         new THREE.Vector3(bx, -deep * size, bz),

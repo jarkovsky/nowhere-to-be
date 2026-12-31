@@ -53,7 +53,9 @@ export function addLimb(shape, spots, sides, [low, high], closed = false) {
   for (let n = 0; n + 1 < rings.length; n++) shape.band(rings[n], rings[n + 1]);
   const end = spots.at(-1).slice(0, 3);
   const point = shape.corner(...end, high, 0);
-  // Where its middle is, for wood that thins to nothing as the tree changes shape: its rings know that by themselves.
+  // Where its middle is, for wood that thins to nothing as the tree changes shape. Two rings know theirs once they are
+  // joined, but a twig has only one.
+  for (const corner of rings.at(-1)) shape.hearts?.set(corner, spots[rings.length - 1].slice(0, 3));
   shape.hearts?.set(point, end);
   shape.fan(point, rings.at(-1));
   if (closed) for (let i = 1; i + 1 < sides; i++) shape.triangle(rings[0][0], rings[0][i], rings[0][i + 1]);

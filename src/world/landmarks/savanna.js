@@ -48,7 +48,7 @@ export function* savannaSlices(kit) {
   yield* termiteSlices(kit);
   yield* kit.stand('bones', buildBones, { sight: 260 });
   yield* kit.stand('weavers', begun(buildWeavers), { sight: 500 });
-  yield* kit.stand('painted rock', buildPainted, { sight: 200 });
+  yield* kit.stand('painted rock', buildPainted, { sight: 340 });
   yield* kit.stand('elephants', begun(buildElephants), { sight: 330, roams: 60 });
   yield* kit.stand('herd', begun(buildHerd), { sight: 420, roams: 190 });
   yield* kit.stand('visitors', begun(buildVisitors), { sight: 330, roams: 60 });

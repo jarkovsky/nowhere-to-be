@@ -59,6 +59,22 @@ test('every acacia is as tall and as wide as it says, and plainer the further of
   }
 });
 
+test('the wood of an acacia thins to nothing as it changes shape, down to its last twig', () => {
+  const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+  for (const name of Object.keys(ACACIAS)) {
+    for (const distance of ['near', 'mid', 'far']) {
+      const { userData, attributes } = acaciaGeometry(name, distance);
+      const { array: tinted } = attributes.tinted;
+      for (let i = 0; i < tinted.length; i += 3) {
+        if (tinted[i] > 0) continue;
+        [a, b, c].forEach((corner, k) => corner.fromArray(userData.hearts, (i + k) * 3));
+        const left = b.sub(a).cross(c.sub(a)).length() / 2;
+        assert.ok(left < 1e-6, `${name}, ${distance}: ${left.toFixed(3)} m² of it stays`);
+      }
+    }
+  }
+});
+
 test('a car goes under the camp acacia: no leaf hangs lower than its trunk forks', () => {
   const { position } = acaciaGeometry('camp').attributes;
   const { fork, trunk } = ACACIAS.camp;

@@ -292,7 +292,7 @@ function* thorns(kit) {
   }
   yield* kit.scatter.addSlices({
     geometry: bushGeometry(),
-    near: 60,
+    near: 50,
     far: farThornGeometry(),
     range: 330,
     shadows: true,
@@ -374,10 +374,10 @@ function* tallGrass(kit) {
     return standing(x, z, { scale: s * 1.25, tall: s * (0.55 + 0.6 * high), turn, sink: 0.04 });
   };
   cover(kit, {
-    near: 34,
+    near: 27,
     each: 66,
     geometry: savannaGrassGeometry('tall', { level: 0.85 }),
-    material: foliageMaterial('grass', 34),
+    material: foliageMaterial('grass', 27),
     scale: 1.7,
     seed: 81330,
     plant: plant(1),
@@ -385,7 +385,7 @@ function* tallGrass(kit) {
   yield 'grass';
   cover(kit, {
     near: 120,
-    each: 26,
+    each: 34,
     geometry: savannaGrassGeometry('tall', { level: 0.85, far: true, seed: 3 }),
     material: foliageMaterial('grass', 120),
     scale: 2.2,
