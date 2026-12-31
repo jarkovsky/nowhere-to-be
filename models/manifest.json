@@ -3760,6 +3760,19 @@
         { "name": "far.coat", "parent": null, "triangles": 46 }
       ]
     },
+    "rotunda": {
+      "kind": "landmark",
+      "source": "c0448436f59f2e12",
+      "file": "7ce2106fb16af749",
+      "blender": "5.2.1",
+      "bytes": 97896,
+      "triangles": 1908,
+      "far": 138,
+      "nodes": [
+        { "name": "chapel", "parent": null, "triangles": 1908 },
+        { "name": "far", "parent": null, "triangles": 138 }
+      ]
+    },
     "rv": {
       "kind": "livery",
       "source": "08abb6ca2abb46c6",
