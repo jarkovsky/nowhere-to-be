@@ -88,8 +88,9 @@ class Sculpt:
             out[:, axis] = self._at(self.field, points + nudge) - self._at(self.field, points - nudge)
         return out / numpy.maximum(numpy.linalg.norm(out, axis=1, keepdims=True), 1e-9)
 
-    def skin(self, triangles, dense=None, snaps=3, even=1):
-        """The surface as (points, faces, normals), of about `triangles` triangles, the same on both sides.
+    def skin(self, triangles, dense=None, snaps=3, even=1, twin=True):
+        """The surface as (points, faces, normals), of about `triangles` triangles, the same on both sides, or, without `twin`, as
+        each is.
         `dense` is a function of the points that says how much more of them a place gets: 1 as it comes, 0 as few as
         there can be."""
         grid = openvdb.FloatGrid(self.reach)
@@ -102,7 +103,8 @@ class Sculpt:
         # Only the right half is thinned, and then drawn over again on the left.
         half = bmesh.new()
         half.from_mesh(mesh)
-        bmesh.ops.bisect_plane(half, geom=half.verts[:] + half.edges[:] + half.faces[:], dist=1e-5, plane_co=(0, 0, 0), plane_no=(-1, 0, 0), clear_outer=True)
+        if twin:
+            bmesh.ops.bisect_plane(half, geom=half.verts[:] + half.edges[:] + half.faces[:], dist=1e-5, plane_co=(0, 0, 0), plane_no=(-1, 0, 0), clear_outer=True)
         bmesh.ops.triangulate(half, faces=half.faces)
         settle(half)
         half.to_mesh(mesh)
@@ -121,7 +123,7 @@ class Sculpt:
         # It does not hit the number asked for: close in on it from both sides.
         low, high = 0.0, 1.0
         made = None
-        triangles /= 2
+        triangles /= 2 if twin else 1
         whole = len(mesh.polygons)
         guess = triangles / whole
         for _ in range(9):
@@ -148,8 +150,8 @@ class Sculpt:
         bpy.data.objects.remove(thing)
         bpy.data.meshes.remove(mesh)
         bpy.data.meshes.remove(made)
-        spots, corners = _tidy(*_doubled(spots, corners))
-        middle = numpy.abs(spots[:, 0]) < 1e-4
+        spots, corners = _tidy(*(_doubled(spots, corners) if twin else (spots, corners)))
+        middle = (numpy.abs(spots[:, 0]) < 1e-4) & twin
         for turn in range(snaps):
             if turn < even:
                 # Points that crowd or straggle along the skin are drawn a little towards the middle of their neighbours.

@@ -15,6 +15,7 @@ modelled in Blender instead, by a Python script, and this folder holds those mod
 | `kit/grand/`    | What the bigger buildings add to that: mouldings, roofs that turn corners, towers with domes.                          |
 | `kit/mines/`    | What the mines' buildings add to it: corrugated iron, lying snow, the wheels a rope runs over.                         |
 | `kit/north/`    | What the northern animals share: the lynx's head, sitting or walking, and the swans, grown and young.                  |
+| `kit/savanna/`  | Beasts of one skin that bends: shapes melted together, thinned, striped or patched, and hung on joints.                |
 | `kit/swamp/`    | What the wading birds share: necks, beaks, folded and spread wings.                                                    |
 | `kit/wild/`     | What the horned animals of the mountains share: thin legs on narrow hoofs, ears, eyes and noses.                       |
 | `kit/yard/`     | What the paver, the forklift, the mixer lorry and the mower share, and a clean front for a lorry seen from far off.    |
@@ -81,6 +82,9 @@ Mesh data is triangles with four attributes and nothing else:
 - `_SHADE`, the **baked shade**: one number a corner, 1 in the open, down to about 0.5 in the
   deepest crease and under the body. It is ambient occlusion baked in Blender with its noise
   taken out, plus any gentle gradient painted on top.
+- `_JOINT`, only on a `beast`: which joint a corner moves with, as its place in the file's list of
+  joints (`joints` in the scene's extras, names of points in the file). 5.3 moves three parts in ten
+  with the sixth and the rest with the fifth, so the skin bends between two neighbours in the list.
 
 The game draws base × shade, and keeps the base colours for whatever repaints a model by colour.
 
@@ -102,6 +106,7 @@ The file also says what kind of thing it is, which sets its budget:
 | `traffic`: a vehicle only ever seen in traffic    | 9,000                            | 360 kB   |
 | `machine`: a works or farm machine                | 10,000                           | 400 kB   |
 | `animal`                                          | 2,500                            | 100 kB   |
+| `beast`: an animal of one skin that bends         | 8,000, less for a small one      | 290 kB   |
 | `prop`: anything else small                       | 3,000                            | 150 kB   |
 
 One wheel takes 700 triangles at most, and the far shape 1,500 on top of the rest. The vehicles

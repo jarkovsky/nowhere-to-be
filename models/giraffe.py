@@ -60,11 +60,11 @@ def cells(points, number):
 
 
 def far_coat(points, normals):
-    dark = numpy.random.default_rng(5).random(len(points)) < 0.78
-    return mixed(ground(points, normals), CHESTNUT, dark * (wide(points) > 0) * 0.92)
+    dark = numpy.random.default_rng(5).random(len(points)) < 0.72
+    return mixed(ground(points, normals), CHESTNUT, dark * (wide(points) > 0) * 0.7)
 
 
-giraffe.beast.skin(giraffe.sculpt, 2100, ground, giraffe._sway, lambda p: 0.3 + 0.55 * smooth(p[:, 1] - 0.35 * (p[:, 2] - 4.5), 1.0, 1.2), far=560, patches=(wide, 0.13, cells))
+giraffe.beast.skin(giraffe.sculpt, 2100, ground, giraffe._sway, lambda p: 0.3 + 0.55 * smooth(p[:, 1] - 0.35 * (p[:, 2] - 4.5), 1.0, 1.2), far=560, far_colour=far_coat, patches=(wide, 0.13, cells))
 eye = giraffe.on_skin((0, 1.36, 4.49), sunk=0.02)
 giraffe.set(Shape().ball(eye, (0.022, 0.042, 0.034), sides=8, rings=5).mirror(), '#17100c', 'head')
 giraffe.set(Shape().ball((0.045, 1.815, 4.19), (0.022, 0.026, 0.014), sides=6, rings=3).mirror(), '#2a1b14', 'head')

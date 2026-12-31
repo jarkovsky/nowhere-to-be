@@ -18,16 +18,17 @@ SIDES = (('l', -1), ('r', 1))
 
 
 class FourLegs:
-    def __init__(self, low, high, *, neck, fore, hind, tail=None, fine=0.016, reach=0.16, size=1.0, jaw=None, soft_neck=0.5):
+    def __init__(self, low, high, *, neck, fore=None, hind=None, tail=None, fine=0.016, reach=0.16, size=1.0, jaw=None, soft_neck=0.5):
         """`neck` are the places its neck turns at and then its head, (y, z), and one more for where that ends. `fore` and
         `hind` say how a leg is hung: dict(hip=(x, y, z), knee=(x, y, z), top=, low=, bend=): the skin goes over to the leg
-        between the heights `top` and `low`, and bends at the knee within `bend`. `tail` is a line of places (y, z)."""
+        between the heights `top` and `low`, and bends at the knee within `bend`. One that lies down has neither. `tail` is a line of places (y, z)."""
         self.size = size
         self.sculpt = Sculpt(low, high, fine=fine, reach=reach)
         self.line = [(0, y, z) for y, z in neck]
-        self.hung = {'f': fore, 'r': hind}
+        self.hung = {pair: hung for pair, hung in (('f', fore), ('r', hind)) if hung}
         self.tail_line = [(0, y, z) for y, z in tail] if tail else None
         self.soft_neck = soft_neck
+        self.still = None
         joints = {'body': (None, (0, 0, 0))}
         chains = []
         for pair, hung in self.hung.items():
@@ -87,9 +88,10 @@ class FourLegs:
         return self.cut(Shape().tube(stations, sides=8, sub=5, side=(0, 1, 0)).mirror(), soft)
 
     def necks_at(self, points):
-        """The joint numbers of points on the neck and the head."""
+        """The joint numbers of points on the neck and the head. What lies lower than `still` (from, to) stays with the body."""
         first = self.beast.number(self.necks[0])
-        return numpy.minimum(rope(points, self.line, first, soft=self.soft_neck), first + len(self.necks) - 1)
+        out = numpy.minimum(rope(points, self.line, first, soft=self.soft_neck), first + len(self.necks) - 1)
+        return first - 1 + (out - first + 1) * smooth(points[:, 2], *self.still) if self.still else out
 
     def tail_at(self, points):
         first = self.beast.number('tail')
@@ -116,6 +118,8 @@ class FourLegs:
         """More triangles for the head and for the legs below the body."""
         want = numpy.full(len(points), 0.4)
         want = numpy.maximum(want, 0.95 * smooth(self.necks_at(points), self.beast.number('head') - 0.6, self.beast.number('head')))
+        if 'f' not in self.hung:
+            return want
         return numpy.maximum(want, 0.8 * (1 - smooth(points[:, 2], 0.7 * self.hung['f']['low'], self.hung['f']['top'])))
 
     def on_skin(self, spot, out=(1, 0, 0), sunk=0.0):

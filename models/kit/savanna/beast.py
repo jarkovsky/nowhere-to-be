@@ -8,7 +8,7 @@
 A joint is a place the animal turns about, given by name with what it hangs from: {'leg.fl': ('body', (x, y, z))}. In
 the file each is a point of that name, and the whole beast is one mesh, `body`. A corner of it has a number, `_JOINT`:
 5 moves with the fifth of the file's list of joints, and 5.3 three parts in ten with the sixth and the rest with the
-fifth. Only neighbours in the list can share a corner, so a joint others hang from is in it once for each of them."""
+fifth. A thing with no chains at all, a tree, has neither. Only neighbours in the list can share a corner, so a joint others hang from is in it once for each of them."""
 import math
 import os
 
@@ -19,6 +19,7 @@ from mathutils import Matrix, Vector
 
 from ..animal import shade_by_rays
 from ..export import export
+from ..forms import at
 from ..scene import _link, add_point
 from ..surface import BASE, SHADE, linear
 
@@ -36,6 +37,38 @@ def mixed(one, other, share):
     one, other = (numpy.array(linear(c)) if isinstance(c, str) else c for c in (one, other))
     share = numpy.asarray(share, dtype=float)[..., None]
     return one * (1 - share) + other * share
+
+
+def lie(sculpt, shape, root, way, long, wide, thick=0.2, sunk=0.4, lift=1.0, sides=4, slot=0, steps=3, hold=1.2):
+    """Lays a leaf on what is sculpted so far, a feather or a lock of hair: from `root`, a place near the skin, `long` metres
+    along it the way `way`, broadest a third of the way and pointed. Its root is under the skin, so no end of it shows.
+    `thick` is its thickness as a share of `wide`, and `lift` how far its tip stands off, in thicknesses. Past the end of the
+    skin, where that is more than `hold` times `wide` away, it goes on straight."""
+    thick = thick * wide
+    way = numpy.array(way, dtype=float) / numpy.linalg.norm(way)
+
+    def pressed(spot, off):
+        for _ in range(4):
+            away = float(sculpt._at(sculpt.field, spot[None])[0])
+            if away > 2 * hold * wide:
+                break
+            spot = spot - sculpt.slope(spot[None])[0] * (away - off)
+        return spot
+
+    line = [pressed(numpy.array(root, dtype=float), -sunk * thick)]
+    for step in range(1, steps + 1):
+        going = way if step == 1 else line[-1] - line[-2]
+        going = going / max(numpy.linalg.norm(going), 1e-9) * 0.6 + way * 0.4
+        spot = line[-1] + going / numpy.linalg.norm(going) * long / steps
+        off = (0.35 + lift * step / steps) * thick
+        line.append(pressed(spot, off) if float(sculpt._at(sculpt.field, spot[None])[0]) < hold * wide else spot)
+    out = sculpt.slope(line[1][None])[0]
+    across = numpy.cross(line[-1] - line[0], out)
+    if numpy.linalg.norm(across) < 1e-9:
+        return shape
+    broad = numpy.interp(numpy.linspace(0, 1, steps + 1), (0, 0.33, 0.67, 1), (0.45, 1.0, 0.85, 0.1))
+    shape.tube([at(p[1], p[2], wide / 2 * w, thick / 2 * (0.4 + 0.6 * w), x=p[0]) for p, w in zip(line, broad)], sides=sides, side=tuple(across), start='flat', end='point', slot=slot)
+    return shape
 
 
 def noise(points, size, seed=0):
@@ -71,16 +104,17 @@ class Beast:
             at += len(one)
         return found
 
-    def skin(self, sculpt, triangles, colour, sway, dense=None, marks=(), far=600, far_dense=None, bands=None, far_bands=None, patches=None, **options):
+    def skin(self, sculpt, triangles, colour, sway, dense=None, marks=(), far=600, far_dense=None, bands=None, far_bands=None, patches=None, far_colour=None, **options):
         """The melted skin. `colour` gives the linear colour of each point from (points, normals), and `sway` the
         joint number of each. Every one of `marks`, (inside, colour), is a patch with a clean edge: the skin is cut
         where `inside` of the points crosses nothing, and takes the colour (one, or a function) where it is more. `far` is
-        how many triangles stand for it far away. `bands` are stripes, (run, tint): `run` gives how many stripes along a
+        how many triangles stand for it far away, and
+        `far_colour` their colour where that is another: of a coat with patches, what those run together to. `bands` are stripes, (run, tint): `run` gives how many stripes along a
         point lies, 2.75 being in the dark half of the third, and `tint` the colour of the dark from (points, colours). `patches` are cells with
         straight sides and a gap between them, (wide, gap, tint): `wide` gives how far apart their middles lie at a point,
         nothing where there are none, `gap` the part of that which is bare, and `tint` their colour from (points, cells)."""
         self.pieces.append(self._skinned(sculpt, triangles, colour, sway, dense, marks, options, bands, patches))
-        self.far.append(self._skinned(sculpt, far, colour, None, far_dense or dense, (), options, far_bands))
+        self.far.append(self._skinned(sculpt, far, far_colour or colour, None, far_dense or dense, (), options, far_bands))
         return self
 
     def _skinned(self, sculpt, triangles, colour, sway, dense, marks, options, bands=None, patches=None):
@@ -125,7 +159,7 @@ class Beast:
         else:
             table = numpy.array([linear(c) for c in ([colours] if isinstance(colours, str) else colours)])
             painted = numpy.repeat(table[slots][:, None], 3, axis=1)
-        sway = joint(points) if callable(joint) else numpy.full(len(points), float(joint if isinstance(joint, (int, float)) else self.number(joint)))
+        sway = joint(points) if callable(joint) else numpy.full(len(points), float(joint if isinstance(joint, (int, float)) else self.number(joint) if self.list else 0))
         return points, faces, _creased(points, faces, crease), painted, sway
 
     def scaled(self, size):
@@ -155,10 +189,14 @@ class Beast:
         layer.data.foreach_set('color', flat.ravel())
         mesh.color_attributes.active_color = layer
         mesh.attributes.new(SHADE, 'FLOAT', 'CORNER').data.foreach_set('value', numpy.ones(len(faces) * 3, dtype=numpy.float32))
-        if name == 'body':
+        if name == 'body' and self.list:
             of_corner = numpy.concatenate(sway)[faces.ravel()]
             mesh.attributes.new(JOINT, 'FLOAT', 'CORNER').data.foreach_set('value', of_corner.astype(numpy.float32))
-        mesh.normals_split_custom_set(numpy.concatenate(normals).reshape(-1, 3).tolist())
+        turned = numpy.concatenate(normals).reshape(-1, 3)
+        turned /= numpy.maximum(numpy.linalg.norm(turned, axis=1, keepdims=True), 1e-9)
+        # One that points straight up is tipped by a hair: rounded, it can come out longer than 1, and shading has no root of that.
+        turned[numpy.abs(turned[:, 2]) > 0.9999, 0] = 0.03
+        mesh.normals_split_custom_set(turned.tolist())
         return _link(bpy.data.objects.new(name, mesh), name, Matrix.Identity(4), None)
 
     def finish(self, source, kind, shade=None, tone=None):
@@ -185,7 +223,8 @@ class Beast:
         for name, (parent, at) in self.joints.items():
             if name != 'body':
                 nodes[name] = add_point(name, at, parent=nodes[parent])
-        bpy.context.scene['joints'] = ','.join(self.list)
+        if self.list:
+            bpy.context.scene['joints'] = ','.join(self.list)
         path = export(kind, source)
         print('MODEL %s triangles %d far %d bytes %d' % (
             os.path.basename(path), len(body.data.polygons), len(far.data.polygons), os.path.getsize(path)))
