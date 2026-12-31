@@ -2,7 +2,7 @@
 // ground of ../highlands.js has the swell of it and its colours from far off; along the track, where it is seen from close by, the
 // skin itself is laid over that: it bulges over every block, goes down between them, and lets the black rock show in the gaps.
 import * as THREE from 'three';
-import { fractalNoise, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { clamp, fractalNoise, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { WETNESS, detailMap } from '../detail.js';
 
 /** How far apart the points of the skin are, from close by. */
@@ -85,10 +85,11 @@ export function* skinGeometry({ x0, z0, size, ground, thick, blocks, step: about
   const count = Math.round(size / about);
   const step = size / count;
   const wide = count + 3;
-  /** How much there is at every point, and at one more all round; then how high the skin lies there, and what of a block it is on. */
+  /** How much there is at every point, and at one more all round; then how high the skin lies there, what of a block it is on, and how whole it is. */
   const much = new Float32Array(wide * wide);
   const high = new Float32Array(wide * wide);
   const on = new Float32Array(wide * wide);
+  const left = new Float32Array(wide * wide);
   const at = k => [x0 + ((k % wide) - 1) * step, z0 + (Math.floor(k / wide) - 1) * step];
   let some = false;
   for (let k = 0; k < much.length; k++) {
@@ -104,7 +105,10 @@ export function* skinGeometry({ x0, z0, size, ground, thick, blocks, step: about
     const [x, z] = at(k);
     const { up, block } = skinAt(x, z, blocks);
     const edge = smoothstep(much[k], 0, 0.55);
-    high[k] = ground(x, z) + up * edge - 0.25 * (1 - edge);
+    const over = up * edge - 0.25 * (1 - edge);
+    high[k] = ground(x, z) + over;
+    // It frays before it goes down into the ground, which would cut it off along a straight line.
+    left[k] = Math.max(clamp(over / 0.24, 0, 1), smoothstep(much[k], 0.5, 0.8));
     on[k] = block;
     if (k % 250 === 249) yield 'moss';
   }
@@ -130,7 +134,7 @@ export function* skinGeometry({ x0, z0, size, ground, thick, blocks, step: about
         .lerp(DEEP, (1 - smoothstep(block, 0.3, 0.85)) * 0.75)
         .lerp(LAVA, 1 - smoothstep(block, 0.1, 0.34));
       colors.push(color.r * 255, color.g * 255, color.b * 255);
-      thin.push(Math.min(1, much[k] * 1.6) * 255);
+      thin.push(left[k] * 255);
     }
     if (j % 9 === 8) yield 'moss';
   }

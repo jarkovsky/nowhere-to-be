@@ -10,7 +10,7 @@ export const LIGHTS = {
   amount: { value: 0 },
   time: { value: 0 },
   turn: 2.6,
-  green: '0.2, 0.74, 0.3',
+  green: '0.2, 0.82, 0.2',
   violet: '0.5, 0.27, 0.78',
   strength: (u, time) => `(0.3 + 0.7 * smoothstep(-0.55, 0.65, sin(${u} * 10.0 + seed * 4.0 + ${time} * 0.03)))`,
 };

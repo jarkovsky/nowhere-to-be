@@ -881,7 +881,8 @@ export const HIGHLANDS = layLand({
       id: 'highlands-crest',
       ...LOOKOUT,
       radius: 11,
-      bearing: Math.atan2(-150, 260),
+      // As far round as the slope behind leaves the camera room.
+      bearing: Math.atan2(-222, 260),
       zoom: 1.7,
       pitch: 0.1,
     },

@@ -15,7 +15,7 @@ const MIDDLE = { x: HIGHLANDS.x, z: HIGHLANDS.z };
 /** What the lights are drawn with, kept from one visit to the next. */
 let lights = null;
 /** They are made for a coast: here they hang over a plain that lies high, and stand taller and brighter, over the ice and the mountains. */
-const SKY = { up: 150, tall: 1.5, bright: 1.8 };
+const SKY = { up: 150, tall: 1.5, bright: 1.9 };
 /**
  * The parts of aurora.js's shader that are different here: a leafier green with the violet along the top, and rays of
  * every width and strength, in loose bunches with quiet stretches between them, where a coast has them all alike.
