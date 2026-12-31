@@ -52,7 +52,7 @@ house = House()
 on = walls(W, D)
 
 # --- The walls: lapped boards on all four, stopping at the casings ------------------------------------------------
-house.gabled(W, D, FLOOR, EAVE - 0.01, RIDGE - 0.01, PAINT[1], {}, axis='x')
+house.gabled(W, D, FLOOR - 0.04, EAVE - 0.01, RIDGE - 0.01, PAINT[1], {}, axis='x')
 PAIR, ALONE = -1.26, 2.27
 #: Where the casings of each wall's windows stand, from side to side.
 taken = {
@@ -101,8 +101,8 @@ house.box((entry + 0.26, 1.5, 0.02), (entry + 0.31, 1.62, 0.07), IRON, on['right
 house.lamp(on['right'], ENTRY[0] - 0.32, 2.02, IRON)
 # Two slabs of stone up to the door.
 z0, z1 = -ENTRY[1], -ENTRY[0]
-house.box((W / 2 + 0.02, -0.3, z0 - 0.2), (W / 2 + 1.15, 0.2, z1 + 0.22), STONE[1], bevel=0.03, top=STONE[3])
-house.box((W / 2 + 0.02, -0.3, z0 - 0.08), (W / 2 + 0.66, 0.43, z1 + 0.1), STONE[0], bevel=0.03, top=STONE[3])
+house.box((W / 2 - 0.1, -0.3, z0 - 0.2), (W / 2 + 1.15, 0.2, z1 + 0.22), STONE[1], bevel=0.03, top=STONE[3])
+house.box((W / 2 - 0.08, -0.28, z0 - 0.08), (W / 2 + 0.66, 0.43, z1 + 0.1), STONE[0], bevel=0.03, top=STONE[3])
 
 # The corner boards.
 for sx in (-1, 1):
@@ -155,19 +155,21 @@ def stones(sizes, lay, salt):
     """A row of stones of these lengths along one side: `lay(from, to, out, top)` sets one."""
     at = -sum(sizes) / 2
     for k, size in enumerate(sizes):
-        lay(at + 0.015, at + size - 0.015, 0.05 + 0.08 * chance(k, salt), FLOOR - 0.05 * chance(k, salt, 1), STONE[int(chance(k, salt, 2) * 4)])
+        lay(at + 0.015, at + size - 0.015, 0.05 + 0.08 * chance(k, salt), FLOOR - 0.05 * chance(k, salt, 1), STONE[int(chance(k, salt, 2) * 4)],
+            -0.35 - 0.01 * (k + salt * 0.37))
         at += size
 
 
-stones([1.1, 0.8, 1.28, 0.92, 1.15, 0.85, 1.34], lambda a, b, out, top, tone: house.box((a, -0.35, D / 2 - 0.2), (b, top, D / 2 + out), tone, soft=True), 1)
-stones([1.5, 1.2, 1.64, 1.3, 1.8], lambda a, b, out, top, tone: house.box((a, -0.35, -D / 2 - out), (b, top, -D / 2 + 0.2), tone, soft=True), 2)
+stones([1.1, 0.8, 1.28, 0.92, 1.15, 0.85, 1.34], lambda a, b, out, top, tone, low: house.box((a, low, D / 2 - 0.2), (b, top, D / 2 + out), tone, soft=True), 1)
+stones([1.5, 1.2, 1.64, 1.3, 1.8], lambda a, b, out, top, tone, low: house.box((a, low, -D / 2 - out), (b, top, -D / 2 + 0.2), tone, soft=True), 2)
 for side in (-1, 1):
-    stones([1.3, 0.95, 1.42, 1.45], lambda a, b, out, top, tone: house.box(
-        (min(side * (W / 2 - 0.2), side * (W / 2 + out)), -0.35, a), (max(side * (W / 2 - 0.2), side * (W / 2 + out)), top, b), tone, soft=True), 3 + side)
+    # Between the ends of the rows in front and behind, which turn the corners.
+    stones([1.2, 0.9, 1.3, 1.14], lambda a, b, out, top, tone, low: house.box(
+        (min(side * (W / 2 - 0.2), side * (W / 2 + out)), low, a), (max(side * (W / 2 - 0.2), side * (W / 2 + out)), top, b), tone, soft=True), 3 + side)
 
 house.box((PAIR - 0.8, 0.4, D / 2 + 0.22), (PAIR + 0.8, 0.46, D / 2 + 0.56), SEAT)
 for u in (PAIR - 0.62, PAIR + 0.62):
-    house.box((u - 0.04, -0.2, D / 2 + 0.26), (u + 0.04, 0.4, D / 2 + 0.52), toned(SEAT, 0.85))
+    house.box((u - 0.04, -0.2, D / 2 + 0.26), (u + 0.04, 0.43, D / 2 + 0.52), toned(SEAT, 0.85))
 
 body = house.node('house')
 bake_shade([painted, body], reach=1.0, darkest=0.5)

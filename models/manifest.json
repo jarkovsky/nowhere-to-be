@@ -3715,14 +3715,14 @@
     },
     "stavechurch": {
       "kind": "landmark",
-      "source": "8184c64b0ba01b99",
-      "file": "8166207397459c0a",
+      "source": "bcd62d61e6dd5672",
+      "file": "14e1860305ace018",
       "blender": "5.2.1",
-      "bytes": 356064,
-      "triangles": 5150,
+      "bytes": 356304,
+      "triangles": 5154,
       "far": 412,
       "nodes": [
-        { "name": "church", "parent": null, "triangles": 5150 },
+        { "name": "church", "parent": null, "triangles": 5154 },
         { "name": "far", "parent": null, "triangles": 412 }
       ]
     },
@@ -4232,10 +4232,10 @@
     },
     "turfhouse": {
       "kind": "prop",
-      "source": "633d085845efcb00",
-      "file": "d9a6161649bfe952",
+      "source": "134dbd924cf73865",
+      "file": "862b2e2d12cc5b1c",
       "blender": "5.2.1",
-      "bytes": 147332,
+      "bytes": 147348,
       "triangles": 2244,
       "far": 64,
       "nodes": [

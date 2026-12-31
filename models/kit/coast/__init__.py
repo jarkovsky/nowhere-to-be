@@ -130,7 +130,8 @@ def cross(house, foot, high, arm, colour, across=(1, 0, 0), thick=0.07, wide=0.1
     side = Vector(across).normalized()
     house.beam((x, y - 0.15, z), (x, y + high, z), wide, thick, colour, up=tuple(side.cross(Vector((0, 1, 0)))), soft=False)
     at = Vector((x, y + high * 0.68, z))
-    house.beam(tuple(at - side * arm), tuple(at + side * arm), thick, wide, colour, soft=False)
+    # A little thinner than the upright, so that no face of one lies in a face of the other.
+    house.beam(tuple(at - side * arm), tuple(at + side * arm), thick - 0.016, wide, colour, soft=False)
     return house
 
 
@@ -168,11 +169,12 @@ def sash(house, place, u, v, width, height, glass, frame, bars=(1, 2), casing=0.
     w, h = width / 2, height / 2
     inner = rect(u - w, v - h, u + w, v + h)
     outer = rect(u - w - casing, v - h - casing, u + w + casing, v + h + casing)
-    faces = [([place(*at, deep) for at in inner], glass), ([place(*at, 0) for at in outer], frame)]
+    # Its back is a little way into the wall, not in the wall's face.
+    faces = [([place(*at, deep) for at in inner], glass), ([place(*at, -0.015) for at in outer], frame)]
     for i in range(4):
         j = (i + 1) % 4
         faces.append(([place(*outer[i], out), place(*outer[j], out), place(*inner[j], out), place(*inner[i], out)], frame))
-        faces.append(([place(*outer[i], 0), place(*outer[j], 0), place(*outer[j], out), place(*outer[i], out)], frame))
+        faces.append(([place(*outer[i], -0.015), place(*outer[j], -0.015), place(*outer[j], out), place(*outer[i], out)], frame))
         faces.append(([place(*inner[i], deep), place(*inner[j], deep), place(*inner[j], out), place(*inner[i], out)], toned(frame, 0.86)))
     house.solid(faces)
     house.bars(place, u - w, v - h, u + w, v + h, bars, deep, frame, wide=lead, thick=0.03)

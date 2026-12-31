@@ -186,7 +186,7 @@ house.lathe((0, 0, APSE), courses(1.27, 6.82, 0.08, 8.1, 3, swell=0.08), SHINGLE
 cross(house, (0, 8.1, APSE), 0.72, 0.23, TRIM)
 
 # --- The turret astride the ridge: a carved box, a roof with two more dragons, and a spire in two steps --------
-house.box((-0.67, 9.3, -0.89), (0.67, 11.17, 0.89), WORN[0])
+house.gabled(1.34, 1.78, 9.3, 11.14, 12.68, WORN[0], {})
 for x in (-0.7, 0.7):
     for z in (-0.92, 0.92):
         house.box((x - 0.08, 9.0, z - 0.08), (x + 0.08, 11.17, z + 0.08), TRIM, soft=True)
