@@ -198,19 +198,19 @@
     },
     "bergs": {
       "kind": "prop",
-      "source": "e0113f8560fe1b28",
-      "file": "d9380c3b7a60d7e0",
+      "source": "f4559e041c6ed976",
+      "file": "ba042c140662903f",
       "blender": "5.2.1",
-      "bytes": 110828,
-      "triangles": 1772,
-      "far": 304,
+      "bytes": 100160,
+      "triangles": 942,
+      "far": 280,
       "nodes": [
-        { "name": "far.fin", "parent": null, "triangles": 112 },
+        { "name": "far.fin", "parent": null, "triangles": 116 },
         { "name": "far.floe", "parent": null, "triangles": 80 },
-        { "name": "far.wedge", "parent": null, "triangles": 112 },
-        { "name": "fin", "parent": null, "triangles": 720 },
+        { "name": "far.wedge", "parent": null, "triangles": 84 },
+        { "name": "fin", "parent": null, "triangles": 246 },
         { "name": "floe", "parent": null, "triangles": 440 },
-        { "name": "wedge", "parent": null, "triangles": 612 }
+        { "name": "wedge", "parent": null, "triangles": 256 }
       ]
     },
     "boar": {
@@ -3771,16 +3771,16 @@
       "nodes": [{ "name": "body", "parent": null, "triangles": 1674 }]
     },
     "silverplane": {
-      "kind": "prop",
-      "source": "5741776dc259c25e",
-      "file": "f4e81bdd6db2ddac",
+      "kind": "machine",
+      "source": "9e2b7e28dd2fce19",
+      "file": "835e08879bec2c35",
       "blender": "5.2.1",
-      "bytes": 119128,
-      "triangles": 2184,
-      "far": 324,
+      "bytes": 266608,
+      "triangles": 4382,
+      "far": 342,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 2184 },
-        { "name": "far", "parent": null, "triangles": 324 }
+        { "name": "body", "parent": null, "triangles": 4382 },
+        { "name": "far", "parent": null, "triangles": 342 }
       ]
     },
     "sixwheeler": {

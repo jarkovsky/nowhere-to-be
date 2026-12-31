@@ -87,6 +87,8 @@ export function* highlandsSlices(kit) {
         iceAt(x, z) < 0.05 &&
         fractalNoise(x / 80 + 5.2, z / 80 + 2.6, 2, 7863) > 0.4 + random() * 0.24,
       scale: random => 0.3 + random() ** 3 * 1.3,
+      // Lava, not the pale stone of the other mountains.
+      color: (_x, _z, random) => new THREE.Color('#5a585b').multiplyScalar(0.8 + random() * 0.5),
       sink: 0.3,
       solid: 0.8,
     });
