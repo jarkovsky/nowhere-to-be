@@ -8,6 +8,7 @@ import { damp, smoothstep } from '../core/math.js';
 import { STRAP, createWinch, isWinching, pressWinch, stepWinch, tapsAnchor } from '../core/winch.js';
 import { PartsBuilder, vertexColorMaterial } from './build.js';
 import { foliageMaterial } from './detail.js';
+import { pulled } from './dots.js';
 import { WINCH_ANCHORS } from './layout.js';
 import { bodyOf, createRope } from './mudhole.js';
 import { pathOf, stallZoneAt } from './stall.js';
@@ -109,17 +110,19 @@ function ringGeometry({ from, to, edge }, ground) {
 
 /** Bright, unlit, drawn over whatever is behind it, and not dimmed by the fog or the tone mapping. */
 function ringMaterial(overGround) {
-  return new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    side: THREE.DoubleSide,
-    fog: false,
-    toneMapped: false,
-    depthWrite: false,
-    depthTest: overGround,
-    polygonOffset: overGround,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
-  });
+  return pulled(
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      fog: false,
+      toneMapped: false,
+      depthWrite: false,
+      depthTest: overGround,
+      polygonOffset: overGround,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
+  );
 }
 
 /**

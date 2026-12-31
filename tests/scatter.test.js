@@ -5,7 +5,7 @@ import { separateMeshKinds } from '../src/world/build.js';
 import { SHADOW_LAYER, createScatter } from '../src/world/scatter.js';
 import { createShadowMaps } from '../src/world/shadows.js';
 import { SIGHT } from '../src/world/sight.js';
-import { Shape } from '../src/world/trees.js';
+import { Shape, addBough } from '../src/world/trees.js';
 
 /** Items every 10 m across a square 1 km wide. */
 function grid() {
@@ -179,6 +179,23 @@ test('a tree’s wood thins to nothing along its middle as it changes, and its l
   ]) {
     assert.ok(Math.abs(towards(i)[0] - x) < 1e-5, `a leaf ${x} m out shrinks towards ${towards(i)[0]}`);
     assert.ok(towards(i)[2] < 1, 'in a turn of its own');
+  }
+});
+
+test('a bough thins along its own middle as its tree changes, rather than slide to the trunk', () => {
+  const tree = addBough(new Shape(), [0, 5, 0], [3, 6, 1], 0.1, [1, 1, 1]);
+  const group = new THREE.Group();
+  createScatter(group).add({
+    geometry: tree.geometry(),
+    far: new THREE.BoxGeometry(),
+    near: 60,
+    items: grid(),
+    shadows: false,
+  });
+  const { position, face } = group.children.find(({ geometry }) => 'face' in geometry.attributes).geometry.attributes;
+  for (let i = 0; i < tree.count * 3; i++) {
+    const far = Math.hypot(...[0, 1, 2].map(c => position.array[i * 3 + c] - face.array[i * 4 + c]));
+    assert.ok(far > 0.04 && far < 0.11, `a corner of it goes ${far.toFixed(2)} m`);
   }
 });
 

@@ -4,6 +4,7 @@
 // and go, the shallowest first. All of them are one instanced mesh.
 import * as THREE from 'three';
 import { createRandom, smoothstep } from '../core/math.js';
+import { pulled } from './dots.js';
 import { STRANDED_SPOTS, TRACKS, onRoughGround, surfaceAt, winterness } from './layout.js';
 import { reflectSky } from './reflection.js';
 import { onDeck, snowCover, terrainHeight, waterDepth } from './terrain.js';
@@ -163,14 +164,16 @@ export function createPuddles(scene) {
     }),
   );
   const material = reflectSky(
-    new THREE.MeshLambertMaterial({
-      vertexColors: true,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -6,
-      polygonOffsetUnits: -6,
-    }),
+    pulled(
+      new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -6,
+        polygonOffsetUnits: -6,
+      }),
+    ),
     { strength: 0.8, saturation: 0.3, dark: 0.7, band: 0, mask: true },
   );
   const mesh = new THREE.InstancedMesh(puddleGeometry(), material, Math.max(1, puddles.length));

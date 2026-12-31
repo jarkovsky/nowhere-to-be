@@ -6,6 +6,7 @@
 // the ground.
 import * as THREE from 'three';
 import { clamp, createRandom, damp, smoothstep } from '../core/math.js';
+import { pulled } from './dots.js';
 import { drivingHeight, wadingDepth, waterLevel } from './terrain.js';
 
 const FOAM = '#eef7f3';
@@ -36,6 +37,7 @@ function fadingMaterial(color, opacity, options = {}, { soft = false } = {}) {
     depthWrite: false,
     ...options,
   });
+  if (options.polygonOffset) pulled(material);
   // A soft shape fades across and along by the two parts of its `soft` attribute, multiplied
   // together point by point.
   const [declare, pass, apply] = soft

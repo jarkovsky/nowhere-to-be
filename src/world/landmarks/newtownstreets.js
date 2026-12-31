@@ -19,6 +19,7 @@ import { KERB, LEVEL, PAVING, WHOLE_PLOTS, boxSolid, gapTo, roomy } from './newt
 
 const GRAVEL = '#b3a68c';
 const LINE = '#ecebe4';
+const BARK = '#846c55';
 const POLE = '#6c7176';
 /** Where the bus stop is along the avenue, and how far its middle stands from the middle of the street. */
 const BUS_STOP = { x: 1150, off: 5.75 };
@@ -190,8 +191,11 @@ function busStop(parts, glow, at) {
   glow.box(2.4, 0.03, 0.12, '#ffffff', { x: at.x + over.x, y: at.y + over.y, z: at.z + over.z, ry: at.ry });
 }
 
-/** A young tree on stakes: a thin trunk tied to three stakes, and a small crown of leaves. */
-function sapling(parts, x, z, random, leaves) {
+/**
+ * A young tree on stakes: a thin trunk tied to three stakes, and a small crown of leaves. The square of bark round
+ * its foot goes to `flat`, with the pavement it lies in (see newtownStreetSlices).
+ */
+function sapling(parts, flat, x, z, random, leaves) {
   const y = LEVEL;
   const height = 3.6 + random() * 0.8;
   parts.add(new THREE.CylinderGeometry(0.06, 0.08, height - 1, 5), '#6e5642', { x, y: y + (height - 1) / 2, z });
@@ -210,8 +214,7 @@ function sapling(parts, x, z, random, leaves) {
     parts.box(0.06, 1.8, 0.06, '#b8a17a', { x: x + Math.cos(a) * 0.35, y: y + 0.9, z: z + Math.sin(a) * 0.35 });
   }
   parts.box(0.72, 0.05, 0.05, '#b8a17a', { x, y: y + 1.6, z: z - 0.18 });
-  // The square of bark round its foot in the pavement.
-  parts.box(1.1, 0.03, 1.1, '#6b5845', { x, y: y + 0.1, z });
+  flat.push(slab({ x0: x - 0.55, x1: x + 0.55, z0: z - 0.55, z1: z + 0.55 }, BARK, 0.106));
 }
 
 /** Builds the streets all at once (see newtownStreetSlices). */
@@ -269,7 +272,6 @@ export function* newtownStreetSlices(group, obstacles) {
   // The yards, the forecourt and the car parks, asphalt over their whole ground.
   NEWTOWN.yards.forEach((yard, k) => geometries.push(slab(yard, ASPHALT, 0.055 + k * 0.003)));
   geometries.push(pavingJoints(walks));
-  group.add(ribbonMesh(mergeGeometries(geometries)));
   yield 'yards';
 
   const parts = new PartsBuilder({ bevel: 0.03 });
@@ -322,7 +324,7 @@ export function* newtownStreetSlices(group, obstacles) {
       yield 'yards';
       const way = [p.x - path.at(s).x, p.z - path.at(s).z].map(v => -v / 6);
       if (!tree && !road && k % 4 === 2) restful.push({ path, x: p.x, z: p.z, dx: way[0], dz: way[1] });
-      if (tree) sapling(parts, p.x, p.z, random, random() < 0.5 ? '#7d9a45' : '#8ea24c');
+      if (tree) sapling(parts, geometries, p.x, p.z, random, random() < 0.5 ? '#7d9a45' : '#8ea24c');
       else lamp(parts, fine, glow, p.x, p.z, way);
     }
   }
@@ -345,17 +347,14 @@ export function* newtownStreetSlices(group, obstacles) {
     placed.push(solid);
   }
   // The young lime in the middle of the roundabout.
-  sapling(parts, circus.x, circus.z, random, '#7d9a45');
+  sapling(parts, geometries, circus.x, circus.z, random, '#7d9a45');
   placed.push({ x: circus.x, z: circus.z, radius: 0.3 });
   // White lines round the bays in the car parks, the police yard's bay and the bay by the
   // emergency entrance.
   const line = (x0, z0, x1, z1) => {
     const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
-    parts.box(Math.max(0.12, Math.abs(x1 - x0)), 0.02, Math.max(0.12, Math.abs(z1 - z0)), LINE, {
-      x: cx,
-      y: LEVEL + 0.075,
-      z: cz,
-    });
+    const [hx, hz] = [Math.max(0.12, Math.abs(x1 - x0)) / 2, Math.max(0.12, Math.abs(z1 - z0)) / 2];
+    geometries.push(slab({ x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz }, LINE, 0.085));
   };
   const bayOutline = ({ x, z, heading }, length, width) => {
     const alongX = Math.abs(Math.sin(heading)) > 0.5;
@@ -379,6 +378,11 @@ export function* newtownStreetSlices(group, obstacles) {
     line(hospital.parked.x0, z, hospital.parked.x1 + 0.6, z);
   for (let x = hospital.visitors.x0; x <= hospital.visitors.x1 + 0.01; x += 2.6)
     line(x, hospital.visitors.z0 - 0.4, x, hospital.visitors.z1);
+  yield 'yards';
+  // All that lies flat is one mesh, the lines and the squares of bark with the asphalt and the pavement under them:
+  // that is drawn a little nearer than it is (see RIBBON in scenery.js), and would hide them if they were not.
+  group.add(ribbonMesh(mergeGeometries(geometries)));
+  yield 'yards';
   parts.parts.push(...fine.parts);
   group.add(parts.mesh());
   const lamps = createGlowMaterial();
