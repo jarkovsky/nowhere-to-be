@@ -8,12 +8,22 @@ import { HIGHLANDS_LIE } from '../highlands.js';
 import { model } from '../models.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
+import { glacierSlices } from './highlands-glacier.js';
+import { fallsSlices } from './highlands-falls.js';
+import { buildGeyser } from './highlands-geyser.js';
 import { winchPostGeometry } from './highlands-fold.js';
+import { lavaSlices } from './highlands-lava.js';
+import { waterSlices } from './highlands-water.js';
 import { overlandCamp } from './overland.js';
 
 /** Builds what is in the highlands, a slice at a time: yield between its parts, every few milliseconds. */
 export function* highlandsSlices(kit) {
   const { river, iceAt } = HIGHLANDS_LIE;
+  yield* kit.stand('water', waterSlices);
+  yield* glacierSlices(kit);
+  yield* fallsSlices(kit);
+  yield* lavaSlices(kit);
+  yield* kit.stand('geyser', buildGeyser, { sight: 900 });
   // Stones the ice has left lying about on the plain, some of them grown over with moss.
   for (const [seed, moss] of [
     [7861, 0.7],

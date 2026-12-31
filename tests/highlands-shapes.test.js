@@ -10,6 +10,7 @@ import {
   fallenColumns,
   fallenGeometry,
   layColumns,
+  layFarColumns,
 } from '../src/world/landmarks/highlands-columns.js';
 import { Faces } from '../src/world/landmarks/highlands-faces.js';
 import {
@@ -20,16 +21,17 @@ import {
   winchPostGeometry,
 } from '../src/world/landmarks/highlands-fold.js';
 import {
+  DOME,
   RISING,
   SPOUT,
   THROW,
   domeGeometry,
   geyserAt,
+  jetGeometry,
   poolGeometry,
-  spoutGeometry,
 } from '../src/world/landmarks/highlands-geyser.js';
-import { layCave, laySnout, scooped } from '../src/world/landmarks/highlands-ice.js';
-import { CUSHIONS, mossField, mossGeometry } from '../src/world/landmarks/highlands-moss.js';
+import { layCave, layFront, scooped } from '../src/world/landmarks/highlands-ice.js';
+import { skinAt, skinGeometry } from '../src/world/landmarks/highlands-moss.js';
 
 /** The corners of a geometry built face by face, and that every number in it is one. */
 function cornersOf(geometry) {
@@ -52,33 +54,47 @@ const horseshoe = {
   },
   top: () => 20,
   foot: () => 0,
-  hang: s => (Math.abs(s - 30) < 14 ? 0.5 : 0),
+  brink: s => (Math.abs(s - 30) < 9 ? 6 : 0),
+  under: () => 7,
   seed: 3,
 };
 
-test('basalt columns stand in rows that do not run through each other, and are the same every time', () => {
+test('basalt columns stand in rows, step up and down in bundles, and are the same every time', () => {
   const columns = columnsOf(horseshoe);
   assert.deepEqual(columns, columnsOf(horseshoe));
-  assert.ok(columns.length > 150 && columns.length < 400, `${columns.length} columns`);
+  assert.ok(columns.length > 100 && columns.length < 400, `${columns.length} columns`);
   for (const { low, high, hangs } of columns) {
     assert.ok(high > low && high < 20.5);
-    assert.ok(hangs ? low > 1.5 : low < 0, hangs ? 'a hanging one touches the ground' : 'one stands on nothing');
+    assert.ok(
+      hangs ? low > 6.5 : low < 0,
+      hangs ? 'a hanging one is in the way of what goes under it' : 'one stands on nothing',
+    );
   }
   assert.ok(columns.some(column => column.hangs));
+  assert.ok(
+    columns.some(({ lean }) => Math.hypot(...lean) > 0.8),
+    'none of them leans',
+  );
   // Side by side in a row: never closer than a column is wide between its flats, less the little each is out of line.
   for (let i = 1; i < columns.length; i++) {
     const [a, b] = [columns[i - 1], columns[i]];
     if (a.row === b.row && b.s - a.s < 1.2) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > COLUMN * 1.3);
   }
+  // Their tops are no fence: along the front row they stand metres apart in height.
+  const tops = columns.filter(({ row, hangs }) => row === 0 && !hangs).map(({ high }) => high);
+  const mean = tops.reduce((sum, y) => sum + y, 0) / tops.length;
+  assert.ok(Math.sqrt(tops.reduce((sum, y) => sum + (y - mean) ** 2, 0) / tops.length) > 1.2, 'as level as a fence');
 });
 
 test('a wall of columns stays within its budget and in its place, and its broken pieces keep off the way', () => {
-  const faces = new Faces();
-  runToEnd(layColumns(horseshoe, faces));
-  assert.ok(faces.count < 12000, `${faces.count} triangles`);
-  for (const [x, y, z] of cornersOf(faces.geometry())) {
+  const [faces, plain] = [new Faces(), new Faces()];
+  const columns = runToEnd(layColumns(horseshoe, faces));
+  assert.ok(faces.count < 6000, `${faces.count} triangles`);
+  layFarColumns(horseshoe, columns, plain);
+  assert.ok(plain.count < 300 && plain.count > 40, `${plain.count} triangles from afar`);
+  for (const [x, y, z] of [...cornersOf(faces.geometry()), ...cornersOf(plain.geometry())]) {
     assert.ok(y > -0.8 && y < 21);
-    assert.ok(Math.hypot(x, z) > 15.5 && Math.hypot(x, z) < 26, 'out of its place');
+    assert.ok(Math.hypot(x, z) > 9 && Math.hypot(x, z) < 27, 'out of its place');
   }
   const fallen = fallenColumns(horseshoe, { count: 40, clear: x => Math.abs(x) < 3 });
   assert.equal(fallen.length, 40);
@@ -86,21 +102,30 @@ test('a wall of columns stays within its budget and in its place, and its broken
   assert.ok(fallenGeometry().attributes.position.count / 3 <= 20);
 });
 
-test('every cushion of moss stands on the ground, and a field keeps its whole width off the way through it', () => {
-  for (let kind = 0; kind < CUSHIONS; kind++) {
-    const [fine, plain] = [mossGeometry(kind), mossGeometry(kind, true)];
-    assert.ok(plain.attributes.position.count * 3 < fine.attributes.position.count);
-    const tops = cornersOf(fine).map(([, y]) => y);
-    assert.ok(Math.min(...tops) < -0.3 && Math.max(...tops) > 0.5 && Math.max(...tops) < 1.1);
-    assert.ok(cornersOf(fine).every(([x, , z]) => Math.hypot(x, z) < 1.25));
-  }
-  const way = 4;
-  const spots = mossField({ x0: -30, z0: -30, x1: 30, z1: 30, rough: x => (Math.abs(x) < way ? 0 : 1) });
-  assert.ok(spots.length > 500);
-  for (const { x, size, kind } of spots) {
-    assert.ok(Math.abs(x) - size * 1.25 > way - 1e-6);
-    assert.ok(Number.isInteger(kind) && kind >= 0 && kind < CUSHIONS);
-  }
+test('the moss is one skin over the blocks that goes down under the ground where it ends', () => {
+  const blocks = (x, z, size) => Math.abs(Math.sin((x * Math.PI) / size) * Math.sin((z * Math.PI) / size));
+  const heights = [];
+  for (let x = 0; x < 30; x += 0.7) for (let z = 0; z < 30; z += 0.7) heights.push(skinAt(x, z, blocks).up);
+  assert.ok(
+    Math.min(...heights) >= 0 &&
+      Math.min(...heights) < 0.15 &&
+      Math.max(...heights) > 0.7 &&
+      Math.max(...heights) < 1.3,
+  );
+  const field = { size: 38, z0: 0, ground: () => 0, thick: x => Math.max(0, Math.min(1, (x - 6) / 3)), blocks };
+  const [one, two] = [runToEnd(skinGeometry({ ...field, x0: 0 })), runToEnd(skinGeometry({ ...field, x0: 38 }))];
+  const corners = cornersOf(one);
+  assert.ok(Math.min(...corners.map(([x]) => x)) > 4);
+  for (const [x, y] of corners) if (x < 6) assert.ok(y < -0.2, 'its edge hangs in the air');
+  // Two pieces of it meet without a gap.
+  const seam = new Set(
+    cornersOf(two)
+      .filter(([x]) => x < 0.5)
+      .map(([x, y, z]) => [x + 38, y, z].map(v => v.toFixed(3)).join()),
+  );
+  const other = corners.filter(([x]) => x > 37.5).map(([x, y, z]) => [x, y, z].map(v => v.toFixed(3)).join());
+  assert.ok(other.length > 30 && other.filter(key => seam.has(key)).length > 30, 'there is a gap between two pieces');
+  assert.equal(runToEnd(skinGeometry({ ...field, x0: -60 })), null);
 });
 
 test('the ice cave is never lower or narrower than it says, and its walls look inwards', () => {
@@ -131,21 +156,30 @@ test('the ice cave is never lower or narrower than it says, and its walls look i
     for (let v = 0; v < 9; v += 0.37) assert.ok(scooped(u, v) >= 0 && scooped(u, v) <= 1);
 });
 
-test('the front of the glacier stands on its ground, as high as it is told, and is not a comb of spikes', () => {
+test('the front of the glacier stands on its ground, as high as it is told, and no two towers of it are alike', () => {
   const front = {
-    length: 120,
-    at: s => ({ x: s, z: 0, nx: 0, nz: 1 }),
+    path: { length: 160, at: s => ({ x: s, z: 0, dx: 1, dz: 0 }) },
     foot: () => 2,
-    tall: () => 24,
+    top: () => 26,
+    skip: x => x > 70 && x < 84,
     seed: 4,
   };
   const faces = new Faces();
-  runToEnd(laySnout(front, faces));
-  assert.ok(faces.count < 3000);
+  const fallen = runToEnd(layFront(front, faces));
+  assert.ok(faces.count > 1500 && faces.count < 9000, `${faces.count} triangles`);
   const corners = cornersOf(faces.geometry());
   const heights = corners.map(([, y]) => y);
-  assert.ok(Math.min(...heights) < 2 && Math.max(...heights) > 22 && Math.max(...heights) < 32);
-  for (const [, , z] of corners) assert.ok(z < 6 && z > -15.5);
+  assert.ok(
+    Math.min(...heights) < 2 && Math.max(...heights) > 24 && Math.max(...heights) < 38,
+    `${Math.max(...heights)}`,
+  );
+  // How high its edge is every four metres: in some places half of what it is in others.
+  const edge = Array.from({ length: 35 }, (_, k) =>
+    Math.max(...corners.filter(([x, , z]) => Math.abs(x - 4 - k * 4) < 2 && z > -5).map(([, y]) => y), 0),
+  ).filter(y => y > 0);
+  assert.ok(Math.max(...edge) > 1.7 * Math.min(...edge), 'as level as a curtain');
+  assert.ok(fallen.length > 15);
+  for (const { x, z, radius } of fallen) assert.ok(z > 3 && z < 21 && radius > 0 && !front.skip(x, z));
 });
 
 test('the geyser breathes, heaves, throws its water up in about a second and comes to rest again', () => {
@@ -162,6 +196,10 @@ test('the geyser breathes, heaves, throws its water up in about a second and com
   }
   assert.ok(top > THROW * 0.95 && top <= THROW + 0.01, `${top} m`);
   assert.equal(geyserAt(RISING * 0.5).height, 0);
+  // The dome is up for a whole second before it bursts.
+  for (let t = RISING - 0.3 - DOME; t <= RISING - 0.3; t += 0.05)
+    assert.ok(geyserAt(t).dome > 1.45 && !geyserAt(t).height);
+  assert.ok(DOME >= 1);
   assert.ok(geyserAt(RISING + 1.2).height > THROW * 0.8);
   assert.equal(geyserAt(RISING + SPOUT).height, 0);
   assert.ok(geyserAt(RISING + 2, 0).height < THROW * 0.6);
@@ -181,7 +219,7 @@ test('the pool keeps its water inside its rim', () => {
     const outer = Math.max(...cornersOf(water).map(([x, , z]) => Math.hypot(x, z)));
     assert.ok(outer < radius * 1.25);
   }
-  for (const geometry of [domeGeometry(), spoutGeometry()]) {
+  for (const geometry of [domeGeometry(), jetGeometry()]) {
     const tops = cornersOf(geometry).map(([, y]) => y);
     assert.ok(Math.min(...tops) > -0.01 && Math.max(...tops) > 0.99 && Math.max(...tops) < 1.01);
   }

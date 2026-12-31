@@ -16,7 +16,7 @@ const spot = ({ x, z, ...rest }) => ({ x: x + MIDDLE.x, z: z + MIDDLE.z, ...rest
 
 /** Roughly how high the plain lies. The land lies high, so its snow begins higher up than anywhere else. */
 const PLAIN = 158;
-const SNOWLINE = 212;
+const SNOWLINE = 330;
 
 /** Whether a point is within `reach` metres of a path's box, before its nearest place is asked for. */
 const about = ({ box }, x, z, reach) =>
@@ -186,6 +186,7 @@ function overCliff(x, z) {
 }
 /** How high the plateau lies over the plain, and the pool under its fall. */
 const PLATEAU = 21;
+const plateauAt = (x, z) => PLAIN + PLATEAU + (valueNoise(x / 31, z / 31, 7833) - 0.5) * 2;
 const POOL = spot({ x: 322, z: 124, radius: 11.5, level: PLAIN + 0.9 });
 /** The stream from that pool over the track to the river. */
 const RILL = createPath(
@@ -368,7 +369,7 @@ const lavaAt = (x, z) => {
   );
 };
 /** The blocks of it: how high one stands over the cracks round it, 0 in a crack and 1 on top, from the two nearest middles of a loose lattice. */
-function blocksAt(x, z, size = 13, seed = 7829) {
+function blocksAt(x, z, size = 11, seed = 7829) {
   // The lattice is bent out of true, so that some of them are long and some small.
   const [px, pz] = [x, z];
   x += (fractalNoise(px / 29 + 1.1, pz / 29 + 6.4, 2, seed + 2) - 0.5) * 34;
@@ -408,14 +409,13 @@ function ground(x, z) {
   const lava = lavaAt(x, z);
   if (lava > 0) {
     const swell = fractalNoise(x / 48 + 4.7, z / 48 + 0.6, 2, 7827);
-    h += lava * (1.8 + 4 * swell + 1.7 * blocksAt(x, z));
+    h += lava * (1.8 + 4 * swell + 1.5 * blocksAt(x, z));
   }
   h += hillsAt(x, z);
   // The springs have built themselves a low dome.
   h += 2.6 * (1 - smoothstep(Math.hypot(x - GEYSER.x, z - GEYSER.z), 10, 46));
   const plateau = overCliff(x, z);
-  if (plateau > 0)
-    h = lerp(h, PLAIN + PLATEAU + (valueNoise(x / 31, z / 31, 7833) - 0.5) * 2, smoothstep(plateau, 1, 15));
+  if (plateau > 0) h = lerp(h, plateauAt(x, z), smoothstep(plateau, 1, 15));
   if (nearRiver(x, z, 150)) {
     const river = riverAt(x, z);
     const half = floorHalf(river.s);
@@ -452,23 +452,34 @@ function ground(x, z) {
   return h;
 }
 
+/** How far to the side of a ravine in the mountains round it a point is, 0 in the bottom of one and 1 between two. */
+function ravineAt(x, z) {
+  const [u, v] = [x - MIDDLE.x, z - MIDDLE.z];
+  const round = Math.atan2(v, u) * 460;
+  return Math.abs(fractalNoise(round / 62 + 3.3, Math.hypot(u, v) / 520 + 1.9, 2, 7859) - 0.5) * 6;
+}
+
+/** How far into the tables a point `out` metres past the fence is: 0 at their foot, and their walls stand from 72 to 116. */
+const intoTables = (x, z, out) =>
+  // Their edges wander, and ravines run down through them, none as far from the next as the one before.
+  out + (fractalNoise(x / 118 + 5.1, z / 118 + 2.4, 2, 7821) - 0.5) * 116 - 15 * smoothstep(ravineAt(x, z), 0.35, 0);
+
 /**
  * The mountains round it: long flat tops with walls of dark rock under their edges and slopes of scree below, open to
  * the east where the river goes out and low in the south, before the road's shoulder. The ice comes down between them in the north-west.
  */
 function ring(x, z, out) {
   const [u, v] = [x - MIDDLE.x, z - MIDDLE.z];
-  const wander = (fractalNoise(x / 74 + 5.1, z / 74 + 2.4, 3, 7821) - 0.5) * 2;
-  const from = out + wander * 52;
-  const top = 96 + 52 * valueNoise(x / 210 + 0.7, z / 210 + 5.9, 7823) + wander * 5;
+  const from = intoTables(x, z, out);
+  const top = 96 + 52 * valueNoise(x / 210 + 0.7, z / 210 + 5.9, 7823);
   const table =
-    top * (0.46 * smoothstep(from, 0, 78) + 0.42 * smoothstep(from, 74, 100) + 0.12 * smoothstep(from, 116, 190));
+    top * (0.44 * smoothstep(from, 0, 82) + 0.42 * smoothstep(from, 72, 116) + 0.14 * smoothstep(from, 124, 210));
   // Between one table and the next the ground is low and shows what is behind.
   const gap = smoothstep(Math.abs(fractalNoise(x / 190 + 8.8, z / 190 + 1.1, 2, 7837) - 0.5), 0.015, 0.075);
   const river = smoothstep(Math.abs(v + 30), 60, 170);
   const east = lerp(1, 0.12 + 0.88 * river, smoothstep(u, 330, 420));
   const shoulder = 1 - 0.94 * Math.exp(-(((u - 20) / 150) ** 2)) * smoothstep(v, 300, 380);
-  const ice = smoothstep(behindFront(x, z), -46, 10);
+  const ice = smoothstep(behindFront(x, z), -150, 6);
   return table * lerp(0.42, 1, gap) * east * shoulder * (1 - ice);
 }
 
@@ -502,10 +513,10 @@ const TONES = {
   thin: new THREE.Color('#a9d3e2'),
   basalt: new THREE.Color('#4b4749'),
   scree: new THREE.Color('#5f5957'),
-  ochre: new THREE.Color('#c98d42'),
-  rose: new THREE.Color('#bd7560'),
+  ochre: new THREE.Color('#b98b52'),
+  rose: new THREE.Color('#ab7463'),
   slate: new THREE.Color('#66757c'),
-  cream: new THREE.Color('#dcc79c'),
+  cream: new THREE.Color('#d2c09a'),
   mint: new THREE.Color('#93ab8e'),
   crust: new THREE.Color('#c9c0ae'),
   rust: new THREE.Color('#b0703a'),
@@ -526,14 +537,25 @@ function hillColor(x, z, h, out) {
     .lerp(TONES.ochre, smoothstep(t, 0.66, 0.71));
 }
 
+/** Snow on the mountains: whole on their tops, and what is left of the winter in long tongues down their ravines, more of it higher up. */
+function streaks(x, z, h) {
+  const up = smoothstep(h, PLAIN + 34, PLAIN + 100);
+  const out = HIGHLANDS.outside(x, z);
+  if (up <= 0 || out < 0) return 0;
+  const edge = (valueNoise(x / 23, z / 23, 7865) - 0.5) * 14;
+  const lid = smoothstep(intoTables(x, z, out) + edge, 104, 120) * smoothstep(h, PLAIN + 62, PLAIN + 84);
+  const lies = fractalNoise(x / 31 + 8.2, z / 31 + 1.6, 2, 7861) - 0.5;
+  return Math.max(lid, smoothstep(ravineAt(x, z) + lies * 0.9, 0.08 + 0.42 * up, up * 0.3) * smoothstep(up, 0.02, 0.3));
+}
+
 /** Old snow that never quite goes: in the hollows of the southern slope, and in the gullies of the hills. */
 function oldSnow(x, z, h) {
   const [u, v] = [x - MIDDLE.x, z - MIDDLE.z];
   const drift = fractalNoise(x / 34 + 1.2, z / 20 + 6.8, 2, 7839);
-  const south = smoothstep(v, 318, 400) * smoothstep(drift, 0.5, 0.56);
+  const south = smoothstep(v, 318, 400) * smoothstep(drift + (valueNoise(x / 9, z / 6, 7863) - 0.5) * 0.12, 0.53, 0.57);
   const field = smoothstep(Math.hypot(u - 292, (v + 312) * 1.25) + (drift - 0.5) * 24, 34, 28);
   const high = smoothstep(h, PLAIN + 26, PLAIN + 44) * smoothstep(drift, 0.6, 0.64);
-  return Math.max(south, v < -90 ? Math.max(field, high) : 0);
+  return Math.max(south, v < -90 && HIGHLANDS.outside(x, z) < 0 ? Math.max(field, high) : 0, streaks(x, z, h));
 }
 
 function color(x, z, h, up, out) {
@@ -560,8 +582,10 @@ function color(x, z, h, up, out) {
     // One thick skin over the blocks, with the black rock showing in the cracks.
     const block = blocksAt(x, z);
     band.copy(TONES.moss).lerp(TONES.lush, smoothstep(patch, 0.42, 0.62) * 0.8);
-    band.lerp(TONES.deep, 1 - smoothstep(block, 0.1, 0.6)).lerp(TONES.lava, 1 - smoothstep(block, 0.02, 0.26));
-    out.lerp(band, smoothstep(lava, 0.05, 0.4));
+    band.lerp(TONES.deep, (1 - smoothstep(block, 0.2, 0.7)) * 0.8).lerp(TONES.lava, 1 - smoothstep(block, 0.08, 0.42));
+    // The track through it is of its black gravel, and so is the verge.
+    const track = loop.isNear(x, z, 7) ? 1 - smoothstep(loop.nearest(x, z).distance, 3.4, 7) : 0;
+    out.lerp(band, smoothstep(lava, 0.05, 0.4) * (1 - track * 0.85));
     grass *= 1 - lava;
   }
   const hills = smoothstep(hillsAt(x, z), 1.5, 9);
@@ -629,6 +653,7 @@ function stone(x, z, h, out) {
   out.multiplyScalar(0.86 + 0.3 * valueNoise(h / 7.5, x / 160 + z / 160, 7857));
   const hills = smoothstep(hillsAt(x, z), 1.5, 9);
   if (hills > 0) out.lerp(hillColor(x, z, h, band), hills);
+  else out.lerp(TONES.snow, streaks(x, z, h));
   return out.lerp(TONES.ice, iceAt(x, z));
 }
 
@@ -822,7 +847,7 @@ export const HIGHLANDS_LIE = {
   pool: POOL,
   cliff: CLIFF,
   hollow: HOLLOW,
-  plateau: PLATEAU,
+  plateauAt,
   overCliff,
   lagoon: LAGOON,
   outOfLagoon,
