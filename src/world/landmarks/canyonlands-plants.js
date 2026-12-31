@@ -10,7 +10,7 @@ import { runToEnd } from '../../core/slices.js';
 import { Shape, addCrown, addLeafyCrown } from '../trees.js';
 
 /** The tints of a juniper's green and of a cottonwood's gold, for whoever sets them about. */
-export const JUNIPER_TINTS = ['#4f5f34', '#5b6a3a', '#66703c', '#48582f'];
+export const JUNIPER_TINTS = ['#66764a', '#727f4e', '#7d8652', '#5f7046'];
 export const COTTONWOOD_TINTS = ['#e0a62c', '#d9992a', '#e8b63e'];
 
 const rgb = (hex, shade = 1) => {
@@ -235,7 +235,7 @@ export function* juniperSlices(kind = 'leaning', distance = 'near') {
   if (distance === 'far') {
     addLimb(shape, [limbs[0][0], limbs[0].at(-2)], { sides: 3, ridge: 0, twist: 0 });
     if (bare.length > 2) addLimb(shape, [bare[0][0], bare[0].at(-2)], { sides: 3, ridge: 0, twist: 0 });
-    return addCrown(shape, random, clumps(crown, 1.16, false), middle, { lumpy: 0.2, far: true, deep: 1.18 }).geometry(
+    return addCrown(shape, random, clumps(crown, 1.16, false), middle, { lumpy: 0.2, far: true, deep: 1.3 }).geometry(
       true,
     );
   }

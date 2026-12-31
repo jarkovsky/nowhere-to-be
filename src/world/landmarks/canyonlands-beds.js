@@ -9,7 +9,7 @@ export const BEDS = [
   [4, '#a4634c', true],
   [7.4, '#8f4e3d', false],
   [9, '#7a4137', true],
-  [11, '#e8cfa8', true],
+  [11, '#d9ab80', true],
   [17, '#bb5c3c', true],
   [18.2, '#cd7753', false],
   [27, '#c2643f', false],
@@ -35,7 +35,7 @@ export const LINES = [5.6, 14.1, 22.4, 31, 40.1, 44.6, 50.3];
 export const VARNISH = '#5e362f';
 export const DUST = '#e6bb8f';
 
-/** The white ledge juts out over the red slopes; from its top the great wall goes up sheer to the thin ledges, and over those is slickrock. */
+/** The pale ledge juts out over the red slopes; from its top the great wall goes up sheer to the thin ledges, and over those is slickrock. */
 export const LEDGE = [9, 11];
 export const WALL = [11, 34];
 export const SLICKROCK = [38, 52];

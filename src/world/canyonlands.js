@@ -376,6 +376,41 @@ function besideWash(wx, wz, reach) {
 const slotEnds = wash.path.nearest(...placed(WASH[SLOT_MOUTH - 1])).s;
 const washHalf = s => lerp(4.2, 7.5, smoothstep(s, slotEnds - 10, slotEnds + 50));
 
+/** The dry side washes that come down to it across the floor, each from where it begins to where it runs into the bed. */
+const GULLIES = [
+  [
+    [230, -96],
+    [207, -68],
+    [192, -36],
+    [171, -10],
+    [150, 14],
+  ],
+  [
+    [116, 182],
+    [131, 150],
+    [150, 118],
+    [180, 90],
+  ],
+  [
+    [-130, 26],
+    [-152, -10],
+    [-145, -50],
+    [-133, -90],
+  ],
+].map(points => createPath(line(points)));
+/** How much of a side wash is at a point, 0 to 1 in the middle of its bed: nothing at its head, broader the further down. */
+function inGully(wx, wz) {
+  let most = 0;
+  for (const path of GULLIES) {
+    const { x0, x1, z0, z1 } = path.box;
+    if (wx < x0 - 9 || wx > x1 + 9 || wz < z0 - 9 || wz > z1 + 9) continue;
+    const { s, distance } = path.nearest(wx, wz);
+    const share = s / path.length;
+    most = Math.max(most, smoothstep(share, 0, 0.35) * (1 - smoothstep(distance, 0.8 + share * 1.6, 4.6 + share * 3)));
+  }
+  return most;
+}
+
 /** How much of the ground at a point is bare benches, from 0 to 1. */
 const onBenches = (x, z) => smoothstep(Math.hypot(x / 262, z / 250), 1.02, 1.17) * smoothstep(-x, 40, 95);
 
@@ -392,6 +427,33 @@ function floor(x, z) {
   return lerp(sand, bench(x, z) + swell, bare);
 }
 
+/** How high each of the treads lies that the bare rock goes down in from the view on the rim to the edge. */
+const TREADS = [37.4, 42.1, 46.9, 51.6];
+/** How far up from one tread to the next the rock lies where its face begins and where it is up, 0 to 1. */
+const RISER = [0.42, 0.86];
+/** A slope `h` high at a point, broken into those treads: nearly level, and then a steep step that a face of rock is built before. */
+function stepped(h) {
+  const k = TREADS.findIndex((low, i) => h > low && h <= TREADS[i + 1]);
+  if (k < 0) return h;
+  const [low, high] = [TREADS[k], TREADS[k + 1]];
+  const t = (h - low) / (high - low);
+  return low + (high - low) * (0.14 * t + 0.86 * smoothstep(t, ...RISER));
+}
+/** The slope before the view as it would lie without its treads: its height, coming out in noses here and drawn back in coves there. */
+function slopeBefore(x, z) {
+  const { s, distance, sample } = upper.path.nearest(x + MIDDLE.x, z + MIDDLE.z);
+  const deep = lerp(14.6, 6.5, smoothstep(x, 50, 110));
+  const west = 1 - smoothstep(x, 40, 78);
+  const coves =
+    (valueNoise((x + MIDDLE.x) / 21 + 3.4, (z + MIDDLE.z) / 30 + 6.9, 7615) - 0.62) *
+    11 *
+    west *
+    smoothstep(distance, 8, 16);
+  const dip = upper.level(s) - clamp((distance - 6) * 0.52 - coves, 0, deep);
+  const before = smoothstep(z - sample.z + MIDDLE.z, 0, 9 + distance * 0.8) * smoothstep(x, -146, -104);
+  return { dip, before, west };
+}
+
 /** How high the rock stands behind the edges of the north and the east at [x, z] from the land's middle. */
 function brow(x, z) {
   const [wx, wz] = [x + MIDDLE.x, z + MIDDLE.z];
@@ -403,11 +465,12 @@ function brow(x, z) {
   }
   // Before the view, and under the upper leg of the shelf road, it dips to the edge.
   if (x > -150 && x < 236 && z > -344) {
-    const { s, distance, sample } = upper.path.nearest(wx, wz);
-    const deep = lerp(14.5, 6.5, smoothstep(x, 50, 110));
-    const dip = upper.level(s) - clamp((distance - 6) * 0.52, 0, deep);
-    const before = smoothstep(z - sample.z + MIDDLE.z, 0, 9 + distance * 0.8) * smoothstep(x, -146, -104);
-    top = Math.min(top, lerp(top, dip, before));
+    const { dip, before, west } = slopeBefore(x, z);
+    const lies = lerp(top, dip, before);
+    top = Math.min(
+      top,
+      west > 0 && before > 0.5 ? lerp(lies, stepped(lies), west * smoothstep(before, 0.5, 0.8)) : lies,
+    );
   }
   return top;
 }
@@ -430,12 +493,13 @@ function lie(x, z) {
     [ROCKS.south, southern],
   ];
   // Behind the hollow with the village in it the ground stands further back.
-  const back = 8 * (1 - smoothstep(Math.hypot(x - HOLLOW[0], z - HOLLOW[1]), 19, 27));
+  const back = 11 * (1 - smoothstep(Math.hypot(x - HOLLOW[0], z - HOLLOW[1]), 22, 32));
   for (const [into, top] of walls) {
     const d = into(x, z) - back;
     if (d > 0) h = Math.max(h, Math.min(under(d), top(x, z)));
   }
   for (const { into, top } of BUTTE_ROCKS) h = Math.max(h, Math.min(under(into(x, z)), top - 4));
+  h -= 1.1 * inGully(wx, wz);
   // The wash is worn into all of it, and the bowl at its head.
   const { s, distance } = besideWash(wx, wz, 40);
   if (distance < 40) {
@@ -494,6 +558,9 @@ const TONES = Object.fromEntries(
   }).map(([name, tone]) => [name, new THREE.Color(tone)]),
 );
 
+/** The treads before the view, from the lowest up. */
+const BANDS = ['#b0603d', '#d9a070', '#c0714a'].map(tone => new THREE.Color(tone));
+
 function color(wx, wz, h, up, out) {
   const [x, z] = [wx - MIDDLE.x, wz - MIDDLE.z];
   const broad = fractalNoise(wx / 84 + 3.3, wz / 84 + 9.1, 2, 7641);
@@ -514,11 +581,22 @@ function color(wx, wz, h, up, out) {
     tone.lerp(TONES.streak, smoothstep(valueNoise(wx / 13, wz / 13, 7653), 0.62, 0.86) * 0.5);
     out.lerp(tone, bare);
   }
+  // Each of the treads before the view is of another bed, from red at the edge to pale up by the road, darker under the face behind it.
+  if (z > -330 && z < -238 && x > -140 && x < 84 && h > FLOOR + 36) {
+    const k = TREADS.findIndex((low, i) => h <= FLOOR + (TREADS[i + 1] ?? 99));
+    const share = (h - FLOOR - TREADS[k]) / (TREADS[k + 1] - TREADS[k]);
+    const there = smoothstep(x, -140, -110) * (1 - smoothstep(x, 50, 84)) * smoothstep(z, -322, -306);
+    if (k < TREADS.length - 1) {
+      out.lerp(BANDS[k], there * (0.45 + 0.35 * valueNoise(wx / 7, wz / 7, 7655)));
+      out.multiplyScalar(1 - 0.3 * there * smoothstep(share, 0.03, 0.12) * (1 - smoothstep(share, 0.86, 0.95)));
+    }
+  }
   const { s, distance } = besideWash(wx, wz, 24);
   if (distance < 24) {
     const half = washHalf(s);
     out.lerp(TONES.wash, (1 - smoothstep(distance, half - 1, half + 6)) * 0.9);
   }
+  out.lerp(TONES.wash, inGully(wx, wz) * 0.75);
   out.multiplyScalar(0.94 + 0.12 * valueNoise(wx / 11, wz / 11, 7649));
   return sage * 0.35 * (1 - bare);
 }
@@ -616,6 +694,7 @@ export const CANYONLANDS_LIE = {
   washHalf,
   bowl: BOWL,
   slotEnds,
+  treads: { heights: TREADS, riser: RISER, slope: slopeBefore },
   ways: { LOOP, SLICKROCK, LOOKOUT },
   pocket: POCKET,
   onBenches,

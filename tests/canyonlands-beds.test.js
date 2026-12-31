@@ -34,6 +34,6 @@ test('the beds go up in order, and the parts of a wall begin and end where one d
   );
   for (const height of [...LEDGE, ...WALL, ...SLICKROCK]) assert.ok(tops.includes(height), `no bed ends at ${height}`);
   assert.equal(bedAt(-5), 0);
-  assert.equal(BEDS[bedAt(10)][1], '#e8cfa8', 'the white ledge');
+  assert.equal(BEDS[bedAt(10)][1], '#d9ab80', 'the pale ledge');
   assert.equal(bedAt(2000), BEDS.length - 1);
 });

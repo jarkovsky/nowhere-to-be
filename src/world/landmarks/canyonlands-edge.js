@@ -35,7 +35,7 @@ function inFrom(edge, by, from = 0, to = Infinity) {
   for (let s = from; s <= Math.min(to, way.length); s += 6) {
     const [x, z, ox, oz] = way.at(s);
     // Behind the hollow with the village the ground is level only further back.
-    const back = by + 7.5 * (1 - smoothstep(Math.hypot(x - alcove.edge[0], z - alcove.edge[1]), 14, 34));
+    const back = by + 10.5 * (1 - smoothstep(Math.hypot(x - alcove.edge[0], z - alcove.edge[1]), 18, 38));
     points.push([x - ox * back, z - oz * back]);
   }
   return points;
@@ -73,8 +73,8 @@ export function edgeLines() {
 const TONES = ['#d99765', '#e2a878', '#cf8a59', '#c98256', '#dba06c'].map(tone => new THREE.Color(tone));
 const FACE = new THREE.Color('#b5603f');
 
-/** One block: [x, z] its middle, the way it lies, how long, broad and high it is; put into `out`, { positions, colors }. */
-function block(out, [x, z, y], [dx, dz], [long, broad, high], random) {
+/** One block: [x, z, y] its middle and foot, the way it lies, how long, broad and high it is; put into `out`, { positions, colors }. */
+export function block(out, [x, z, y], [dx, dz], [long, broad, high], random) {
   const corner = (along, across, up, inset) => {
     const a = along * (long / 2 - inset);
     const b = across * (broad / 2 - inset);

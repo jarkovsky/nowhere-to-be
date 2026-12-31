@@ -112,7 +112,7 @@ export const overShelf = (() => {
 
 /** The rim from the slot to under the view, and the hollow in it with the village. */
 export const rimLine = [[-208, -210], ...edges.rim.slice(2)];
-const ALCOVE = { at: 62, wide: 31, low: 16, high: 27.5, deep: 9.5 };
+const ALCOVE = { at: 62, wide: 36, low: 16, high: 29, deep: 12.5 };
 /** The middle of the hollow's edge, [x, z, outX, outZ], and how high its floor is. */
 export const alcove = { edge: wallLine(rimLine).at(ALCOVE.at), floor: ALCOVE.low };
 
@@ -155,6 +155,7 @@ export function* buttesSlices(group, obstacles) {
       round: 0.1,
       bays: 2.6,
       steps: 4,
+      crown: 1,
       rubble: 0.8,
       seed: 23 + k * 6,
       wide: 4.8,
@@ -232,7 +233,7 @@ export function* slotRock(group, obstacles) {
     const { s, distance } = wash.path.nearest(x + middle.x, z + middle.z);
     if (Math.hypot(x - bowl[0], z - bowl[1]) < bowl[2] + 5) return 1;
     return (
-      (1 - smoothstep(distance, SLOT_HALF + 3.5, SLOT_HALF + 7)) * (1 - smoothstep(s, slotEnds - 15, slotEnds + 2))
+      (1 - smoothstep(distance, SLOT_HALF + 3.5, SLOT_HALF + 7)) * (1 - smoothstep(s, slotEnds - 38, slotEnds + 4))
     );
   };
   const lit = geometry => {
@@ -255,6 +256,7 @@ export function* slotRock(group, obstacles) {
       foot: -2,
       back: 26,
       swell: 1.35,
+      lean: 3.5,
       seed: 4,
     };
     const near = lit(yield* slotSlices(spec));

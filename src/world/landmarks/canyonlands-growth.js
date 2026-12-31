@@ -17,6 +17,7 @@ import {
   cottonwoodSlices,
   juniperSlices,
 } from './canyonlands-plants.js';
+import { gathered } from './canyonlands-laid.js';
 import { wallLine } from './canyonlands-rock.js';
 
 const { middle, wash, washHalf, edges, buttes, onBenches, floor, bowl } = CANYONLANDS_LIE;
@@ -76,6 +77,19 @@ const JUNIPERS = [
   ['bushy', -57, -323, 2.2, 1.05],
   ['leaning', -101, -352, 3.6, 1.2],
   ['leaning', 12, -301, 4.4, 1.1],
+  // On the treads under the view.
+  ['leaning', -92, -291, 2.9, 0.75],
+  ['bushy', -74, -274, 1.2, 0.7],
+  ['halfdead', -38, -266, 5.1, 0.85],
+  ['bushy', -22, -272, 3.3, 0.55],
+  ['leaning', 6, -262, 0.7, 0.7],
+  ['bushy', 28, -268, 4.1, 0.8],
+  // One at the end of some of the ledges out on the floor.
+  ['leaning', 239, 54, 5.2, 0.95],
+  ['bushy', 145, 187, 2.6, 0.8],
+  ['halfdead', -26, -49, 0.3, 1],
+  ['leaning', -184, 161, 3.9, 0.9],
+  ['bushy', 140, 47, 1.7, 0.7],
   // The one under the great arch, and one alone on the hard trail's highest swell.
   ['halfdead', -345, 306, 1.1, 1.15],
   ['leaning', -378, 160, 0.4, 1.2],
@@ -124,6 +138,7 @@ function* junipersIn(kit) {
     if (chance > junipers(px, pz, h) || cleared(px - x, pz - z, 2)) continue;
     if (CANYONLANDS.wayAt(px, pz, 4) || CANYONLANDS.road.isNear(px, pz, 9)) continue;
     if (CANYONLANDS.offCamp(px, pz) < 4 || offBed(px, pz) < 4 || steepAt(px, pz) > 0.42) continue;
+    if (gathered(px - x, pz - z)) continue;
     if (items.some(({ matrix: { elements } }) => Math.hypot(elements[12] - px, elements[14] - pz) < 4.2)) continue;
     const kind = JUNIPER_KINDS[sort < 0.34 ? 0 : sort < 0.8 ? 1 : 2];
     add(kind, px, pz, turn, 0.62 + size * 0.62);
@@ -136,10 +151,10 @@ function* junipersIn(kit) {
     items,
     geometry: near,
     mid,
-    midway: 150,
+    midway: 180,
     far,
     shadow: shadowCaster(far, 1.2, 0.24),
-    near: 74,
+    near: 88,
     material: foliageMaterial('boughs'),
   });
   yield 'junipers';
@@ -213,7 +228,10 @@ function* cottonwoodsIn(kit) {
 function sage(x, z) {
   const bank = offBed(x, z);
   if (bank < 1.5) return 0;
+  const about = gathered(x - middle.x, z - middle.z);
+  if (about < 0) return 0;
   return Math.max(
+    about * 1.15,
     smoothstep(fractalNoise(x / 60 + 3.1, z / 60 + 7.7, 2, 7661), 0.42, 0.66),
     0.75 * (1 - smoothstep(bank, 6, 22)),
   );
@@ -245,7 +263,9 @@ function* grassSlices(kit) {
       for (let k = 0; k < GRASS.each; k++) {
         const [px, pz] = [own.x + (random() - 0.5) * PATCH, own.z + (random() - 0.5) * PATCH];
         const [chance, size, hue, turn] = [random(), random(), random(), random() * 6.3];
-        const thick = smoothstep(fractalNoise(px / 24 + 2.9, pz / 24 + 8.4, 2, 7691), 0.44, 0.62);
+        const about = gathered(px - middle.x, pz - middle.z);
+        if (about < 0) continue;
+        const thick = Math.max(about, smoothstep(fractalNoise(px / 24 + 2.9, pz / 24 + 8.4, 2, 7691), 0.44, 0.62));
         if (chance > 0.05 + thick * 0.8 || offBed(px, pz) < 0.5) continue;
         if (onBenches(px - middle.x, pz - middle.z) > 0.4 && thick < 0.9) continue;
         if (CANYONLANDS.wayAt(px, pz, 0.4) || CANYONLANDS.outside(px, pz) > 6 || steepAt(px, pz) > 0.55) continue;
@@ -262,7 +282,8 @@ function* grassSlices(kit) {
 }
 
 function* lowSlices(kit) {
-  const dry = (x, z) => offBed(x, z) > 2 && !cleared(x - middle.x, z - middle.z);
+  const dry = (x, z) =>
+    offBed(x, z) > 2 && !cleared(x - middle.x, z - middle.z) && gathered(x - middle.x, z - middle.z) >= 0;
   kit.strew({
     every: 74,
     geometry: dryBushGeometry(),
@@ -314,7 +335,7 @@ function* blockSlices(kit) {
   const add = (px, pz, size) => {
     if (CANYONLANDS.outside(px, pz) > -2 || CANYONLANDS.wayAt(px, pz, 2 + size * 1.3)) return;
     if (offBed(px, pz) < 2 + size || cleared(px - middle.x, pz - middle.z, size) || steepAt(px, pz) > 0.8) return;
-    if (CANYONLANDS.offCamp(px, pz) < 4) return;
+    if (CANYONLANDS.offCamp(px, pz) < 4 || gathered(px - middle.x, pz - middle.z) < 0) return;
     items.push({
       matrix: standing(px, pz, {
         scale: size,

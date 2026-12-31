@@ -23,7 +23,7 @@ BEDS = [
     (4.0, '#a4634c', True),
     (7.4, '#8f4e3d', False),
     (9.0, '#7a4137', True),
-    (11.0, '#e8cfa8', True),
+    (11.0, '#d9ab80', True),
     (17.0, '#bb5c3c', True),
     (18.2, '#cd7753', False),
     (27.0, '#c2643f', False),

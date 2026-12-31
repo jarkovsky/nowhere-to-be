@@ -48,7 +48,7 @@ export function buildVillage(group) {
   const found = model('cliffhouse');
   // It faces -Z, as a model does.
   const ry = Math.atan2(ox, oz) + Math.PI;
-  const at = [x - ox * 5.4, z - oz * 5.4];
+  const at = [x - ox * 6.4, z - oz * 6.4];
   const shown = drawModel(found, { at: matrixAt([0, 0], 0, ry), without: ['glow'], far: 150 });
   shown.position.set(at[0], alcove.floor + 0.02, at[1]);
   own.add(shown);

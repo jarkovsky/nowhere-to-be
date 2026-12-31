@@ -13,6 +13,7 @@ import {
   buildSnake,
   buildTortoise,
 } from './canyonlands-animals.js';
+import { gatheredSlices, treadsSlices } from './canyonlands-benches.js';
 import { edgesSlices } from './canyonlands-edge.js';
 import { bladeSlices, buildEcho, buildTumbleweed, cairnsSlices, ledgesSlices } from './canyonlands-finds.js';
 import { growthSlices } from './canyonlands-growth.js';
@@ -48,6 +49,7 @@ export function* canyonlandsSlices(kit) {
   });
   yield* kit.stand('buttes', buttesSlices);
   yield* kit.stand('edges', edgesSlices, { sight: 900 });
+  yield* kit.stand('treads', treadsSlices, { sight: 900 });
   yield* kit.stand(
     'slot',
     function* (group, obstacles) {
@@ -71,6 +73,7 @@ export function* canyonlandsSlices(kit) {
   yield* kit.stand('balloon', begun(buildBalloon), { sight: 800, roams: 130 });
   yield* growthSlices(kit);
   // The small finds, and what rain brings.
+  yield* kit.stand('gathered', gatheredSlices, { sight: 480 });
   yield* kit.stand('ledges', group => ledgesSlices(group, kit), { sight: 220 });
   yield* kit.stand('cairns', cairnsSlices, { sight: 220 });
   yield* kit.stand(
