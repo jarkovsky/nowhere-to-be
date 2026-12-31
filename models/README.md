@@ -260,7 +260,8 @@ So the far shape of a building:
 - has a node `far.<name>` for every node `<name>` the game paints (`far.walls` for `walls`), white in the file
   as that one is;
 - is **within 0.35 m** of the near shape, or within **a fortieth of the building's length** from corner to
-  corner if that is more. `tests/models.test.js` holds every model named in a `building('...')` call to this.
+  corner if that is more. `tests/models.test.js` holds every model a place sets down with `building()` to
+  this, whether the place names it in the call or in a table of its own.
 
 `npm run sheet -- model <name>` says how far apart the two are, where the worst place is (in the file's own
 frame, y up), how far their outlines are apart and from how far off the far shape takes over; its sixth tile is
@@ -274,7 +275,8 @@ and commit the record with the model**: `npm test` fails while the record is not
 
 A building with no far shape, one that is not in the record, one set down in pieces
 (`add(parts, place, names)`) and one painted on a node that its far shape has no `far.<name>` for are drawn
-near from any distance.
+near from any distance. A far shape stands for the whole of its model: a place gains by it only where it sets
+the model down whole, with `add(parts, place)`.
 
 ## The record of typed shapes
 
