@@ -3410,7 +3410,7 @@ function roundedPanel(width, height, depth, radius) {
  * plates go where the file says, and from its boxes if it has none. A copy of a modelled one
  * that no material paints has its body in the colour `paint`.
  */
-export const vehicleParts = whole(vehiclePartsSlices);
+export const vehicleParts = (name, paint) => whole(vehiclePartsSlices(name, paint), name);
 
 /** The same, a slice at a time (see core/slices.js). */
 export function* vehiclePartsSlices(name, paint = null) {
@@ -3945,7 +3945,6 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       plan: drawn,
     });
   }
-  const build = whole(buildSlices);
 
   // One spotlight between the headlamps keeps the light count (and cost) down.
   const headlight = beam ? new THREE.SpotLight('#fff0bd', 0, LAMP_REACH, Math.PI * 0.24, 0.6, 1.2) : null;
@@ -3963,7 +3962,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   const bikes = createBikes({ lamps: { brake: brakeMaterial, reverse: reverseMaterial }, muddy });
   body.add(bikes.root);
 
-  let current = build('offroader');
+  let current = whole(buildSlices('offroader'), 'offroader');
   let rainbow = false;
   let tentOpen = 0;
   let tentChosen = false;
@@ -4064,7 +4063,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       const name = VEHICLE_BUILDERS[vehicle] || modelOf(vehicle) ? vehicle : 'offroader';
       // Whatever it was is whole again by the time it is next chosen.
       car.setFar(false);
-      current = vehicles[name] ?? build(name);
+      current = vehicles[name] ?? whole(buildSlices(name), name);
       car.wheels = current.wheels;
       car.spec = current.spec;
       car.mounts = current.spec.mounts;

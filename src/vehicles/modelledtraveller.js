@@ -64,7 +64,7 @@ function carry(found, load, paint, parts, far) {
  * down opens its bonnet (see world/breakdown.js), from its middle. `carrying` is another file's
  * vehicle on its bed, { file, paint }: it stands at the point called load, and is drawn as part of it.
  */
-export const traveller = whole(travellerSlices);
+export const traveller = (file, look) => whole(travellerSlices(file, look), file);
 
 /** The same, a slice at a time (see core/slices.js). */
 export function* travellerSlices(

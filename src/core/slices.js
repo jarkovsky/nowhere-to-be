@@ -14,29 +14,33 @@ export function runToEnd(slices) {
 
 /** What a builder in slices throws at a maker that is only being asked what it makes (see madeInSlices): nothing else is ever caught as it. */
 const ASKED = new Error('A builder in slices was asked for by a maker that was only being asked what it makes');
-/** While a maker is asked what it makes: the builder it asked for first, and with what. */
+/** While a maker is asked what it makes: the slices it asked for first, which builder's they are, and of what. */
 let asking = null;
-/** While a maker is run again: what the builder it asked for has built, to be given to it. */
+/** While a maker is run again: what those slices built, to be given to it. */
 let given = null;
 
 /**
- * A builder written in slices as a plain function that runs it to the end, for whoever builds at once: the tests,
- * the tools, and the game as it starts. Whoever makes something of it later, between the game's frames, gets it
- * a slice at a time with `madeInSlices`.
+ * What `slices` builds, run to the end: how a builder written in slices is a plain function too, for whoever
+ * builds at once (the tests, the tools, and the game as it starts), as in
+ *
+ *   const wall = name => whole(wallSlices(name), name);
+ *
+ * `key` says which thing of the builder's it is. Whoever makes something of it later, between the game's frames,
+ * gets it a slice at a time with `madeInSlices`.
  */
-export const whole = slices =>
-  function (...args) {
-    if (given?.slices === slices && given.args[0] === args[0]) {
-      const { made } = given;
-      given = null;
-      return made;
-    }
-    if (asking && !asking.slices) {
-      Object.assign(asking, { slices, args });
-      throw ASKED;
-    }
-    return runToEnd(slices(...args));
-  };
+export function whole(slices, key) {
+  const builder = Object.getPrototypeOf(slices);
+  if (given?.builder === builder && given.key === key) {
+    const { made } = given;
+    given = null;
+    return made;
+  }
+  if (asking && !asking.slices) {
+    Object.assign(asking, { slices, builder, key });
+    throw ASKED;
+  }
+  return runToEnd(slices);
+}
 
 /**
  * What `make()` gives, a slice at a time, where the long part of `make` is one builder in slices that it asks for
@@ -54,8 +58,8 @@ export function* madeInSlices(make) {
   } finally {
     asking = null;
   }
-  const made = yield* asked.slices(...asked.args);
-  given = { ...asked, made };
+  const made = yield* asked.slices;
+  given = { builder: asked.builder, key: asked.key, made };
   try {
     return make();
   } finally {

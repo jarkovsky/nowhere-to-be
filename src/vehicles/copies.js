@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { angleDelta, clamp, damp } from '../core/math.js';
-import { madeInSlices } from '../core/slices.js';
+import { madeInSlices, runToEnd } from '../core/slices.js';
 import { turnWheel } from '../core/standing.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose, layoutOf, settleWheels } from '../core/suspension.js';
@@ -119,7 +119,7 @@ export function createCopies(scene) {
    * its far shape, or null for a vehicle that has none. A model's windows are a geometry of their
    * own near to, as the sky shows in them, and part of the far shape in the colour they then have.
    */
-  function statue(vehicle, color, far, copy = idle()) {
+  function statue(vehicle, color, far, copy) {
     dress(copy, vehicle, color);
     if (far && !copy.car.spec.far) return null;
     standStill(copy);
@@ -207,33 +207,33 @@ export function createCopies(scene) {
      */
     statueOf(vehicle, color, far = false) {
       const key = `${vehicle}|${color}`;
-      if (!statues.has(key)) statues.set(key, [statue(vehicle, color, false), statue(vehicle, color, true)]);
+      if (!statues.has(key)) runToEnd(copies.statueSlices(vehicle, color));
       const [whole, distant] = statues.get(key);
       return far ? (distant ?? whole) : whole;
     },
 
     /**
-     * Both of its shapes and its size, a slice at a time (see core/slices.js), for one that comes once the
-     * game is under way: they are kept, and whoever asks for them after has them at once.
+     * Makes both of its shapes, near and far, a slice at a time (see core/slices.js) and keeps them for
+     * `statueOf`: for one that comes once the game is under way. True when they are there.
      */
     *statueSlices(vehicle, color) {
       const key = `${vehicle}|${color}`;
-      if (!statues.has(key)) {
-        // Nobody else is dressed in the copy it is made of meanwhile.
-        const copy = idle();
-        copy.busy = true;
-        try {
-          yield* madeInSlices(() => dress(copy, vehicle, color));
+      if (statues.has(key)) return true;
+      // Nobody else is dressed in the copy they are made of meanwhile.
+      const copy = idle();
+      copy.busy = true;
+      try {
+        yield* madeInSlices(() => dress(copy, vehicle, color));
+        const shapes = [];
+        for (const far of [false, true]) {
           yield 'statue';
-          const near = statue(vehicle, color, false, copy);
-          yield 'statue';
-          statues.set(key, [near, statue(vehicle, color, true, copy)]);
-        } finally {
-          copy.busy = false;
+          shapes.push(statue(vehicle, color, far, copy));
         }
-        yield 'statue';
+        statues.set(key, shapes);
+      } finally {
+        copy.busy = false;
       }
-      return [copies.statueOf(vehicle, color), copies.sizeOf(vehicle)];
+      return true;
     },
 
     /** A full copy dressed as `vehicle`, in the scene, to drive. */

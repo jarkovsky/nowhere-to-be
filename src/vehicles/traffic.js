@@ -154,7 +154,7 @@ export function bus() {
  * shape, and without the luggage on its roof: `load(parts, rack)` puts this one's own there,
  * `rack` being the middle of the floor of its roof rack.
  */
-const responder = whole(responderSlices);
+const responder = (name, paint, load) => whole(responderSlices(name, paint, load), name);
 
 /** The same, a slice at a time (see core/slices.js). */
 function* responderSlices(name, paint = null, load = null) {
@@ -598,15 +598,6 @@ export function finished(vehicle) {
   return vehicle;
 }
 
-/** A vehicle of the kind `kind()` gives the model of, finished, a slice at a time (see core/slices.js). */
-export function* vehicleSlices(kind) {
-  const model = yield* madeInSlices(kind);
-  yield 'vehicle';
-  const vehicle = createVehicle(model);
-  yield 'vehicle';
-  return finished(vehicle);
-}
-
 /** The fire engine that waits at the village fire station. */
 export const parkedFireEngine = () => createVehicle(fireEngine());
 
@@ -909,28 +900,21 @@ export function createTraffic(scene, network = VALLEY) {
   /** Where each of the travellers is, to be read at any time. */
   const places = [];
   const made = kind => finished(createVehicle(kind()));
-  /**
-   * A kind drives once its model is here (see world/latecomers.js), and all but the first kinds of a road met at
-   * once come after the game has started. Until then the travellers are of the kinds that are here, as many as
-   * ever: the first of `kinds` that is, trying the one at `from` first, as [which it is, the vehicle], or null.
-   */
-  const firstHere = (kinds, from = 0) => {
-    for (let k = 0; k < kinds.length; k++) {
-      const turn = (from + k) % kinds.length;
-      const vehicle = ifHere(() => made(kinds[turn]));
-      if (vehicle) return [turn, vehicle];
-    }
-    return null;
-  };
   const atOnce = metAtOnce(network);
   network.travellers.forEach(([model, at, direction, cruise], index) => {
     const kinds = [model].flat();
-    // Where none of its own kinds is here, one of those met at the start stands in for them.
+    // A kind drives once its model is here (see world/latecomers.js), and all but the first kinds of a road met
+    // at once come after the game has started. Until then the travellers are of the kinds that are here, as many
+    // as ever: where none of its own kinds is here, one of those met at the start stands in for them, a different
+    // one from one traveller to the next.
+    const standIns = STAND_INS.map((_, k) => [STANDING_IN, STAND_INS[(index + k) % STAND_INS.length]]);
+    /** The first of them that is here, as [which turn it is, the vehicle], or null. */
     const here = () => {
-      const own = firstHere(kinds);
-      if (own) return own;
-      const other = firstHere(STAND_INS, index % STAND_INS.length);
-      return other && [STANDING_IN, other[1]];
+      for (const [turn, kind] of [...kinds.entries(), ...standIns]) {
+        const vehicle = ifHere(() => made(kind));
+        if (vehicle) return [turn, vehicle];
+      }
+      return null;
     };
     const join = ([turn, first]) => {
       const built = [];
@@ -982,7 +966,6 @@ export function createTraffic(scene, network = VALLEY) {
         visitors.push(v);
         everyone.push(v);
       },
-      () => vehicleSlices(model),
     );
   }
 
@@ -998,7 +981,7 @@ export function createTraffic(scene, network = VALLEY) {
     for (let k = 1; k <= t.kinds.length; k++) {
       const turn = (t.turn + k) % t.kinds.length;
       if (turn === t.turn) break;
-      t.built[turn] ??= yield* ifHereInSlices(vehicleSlices(t.kinds[turn]));
+      t.built[turn] ??= yield* ifHereInSlices(madeInSlices(() => made(t.kinds[turn])));
       if (t.built[turn]) return [turn, t.built[turn]];
     }
     return null;

@@ -44,7 +44,6 @@ import {
   offRoader,
   pickup,
   saloon,
-  vehicleSlices,
 } from '../vehicles/traffic.js';
 import { PartsBuilder } from './build.js';
 import { canvasTexture } from './landmarks/signs.js';
@@ -429,7 +428,6 @@ function createRoute(scene, spec, onHorn) {
           heading: 0,
         });
       },
-      () => vehicleSlices(model),
     );
   }
 

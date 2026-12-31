@@ -11,7 +11,7 @@ function* wallSlices(name, bricks = 3) {
   }
   return laid;
 }
-const wall = whole(wallSlices);
+const wall = (name, bricks) => whole(wallSlices(name, bricks), name);
 
 test('a builder in slices asked for as a plain function is built to the end', () => {
   assert.deepEqual(wall('north', 2), ['north 0', 'north 1']);
