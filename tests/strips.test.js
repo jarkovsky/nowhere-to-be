@@ -1,0 +1,61 @@
+// The strips of the roads and tracks say in the fourth number of their colours how grassy the ground beside them is, and below 0
+// that they lie on a land's own rock, which takes up more light at night (see ribbonGeometry in scenery.js).
+import './dom.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { runToEnd } from '../src/core/slices.js';
+import { letGoOfShades } from '../src/world/build.js';
+import { FAR_LANDS } from '../src/world/farlands.js';
+import { buildScenery } from '../src/world/scenery.js';
+import { waySlices } from '../src/world/wayside.js';
+
+/** The colours of every strip under `root`, four numbers a corner, as the graphics card gets them. */
+function coloursUnder(root) {
+  const strips = [];
+  root.traverse(({ geometry }) => geometry?.attributes.verge && strips.push(geometry));
+  const colours = strips.map(({ attributes }) => attributes.color.array.slice());
+  letGoOfShades(root);
+  strips.forEach(({ attributes: { color } }, k) => {
+    assert.ok(color.array instanceof Float32Array, 'kept in short, which holds nothing below 0');
+    assert.deepEqual(color.array, colours[k]);
+  });
+  return colours;
+}
+
+/** The strips of `ways`, with grass beside them here and there. */
+const laid = ways =>
+  coloursUnder(
+    new THREE.Group().add(
+      ...ways.flatMap(way => runToEnd(waySlices(way, { groundAt: (x, z) => Math.max(0, Math.sin(x / 9)) }))),
+    ),
+  );
+const fourths = colours => colours.flatMap(array => Array.from(array).filter((_, i) => i % 4 === 3));
+
+test('no strip of the world inside the border is on the rock of a far land', () => {
+  const scene = new THREE.Scene();
+  buildScenery(scene);
+  const all = coloursUnder(scene);
+  assert.ok(all.length > 50, `all of them are there: ${all.length}`);
+  for (const array of all) for (let i = 3; i < array.length; i += 4) assert.ok(array[i] >= 0);
+});
+
+test('a strip is marked only where its land has rock of its own, and nothing else of it is changed by that', () => {
+  for (const { id, ways } of FAR_LANDS) {
+    const [as, plain] = [
+      laid(ways),
+      laid(ways.map(way => ({ ...way, tones: way.tones && { ...way.tones, ownRock: false } }))),
+    ];
+    assert.ok(Math.min(...new Set(fourths(plain))) === 0, id);
+    if (!ways.some(({ tones }) => tones?.ownRock)) {
+      assert.deepEqual(as, plain, id);
+      continue;
+    }
+    assert.ok(new Set(fourths(as)).has(-1), id);
+    as.forEach((array, k) =>
+      array.forEach((value, i) => {
+        if (value !== plain[k][i]) assert.ok(i % 4 === 3 && value === -1 && plain[k][i] === 0, `${id}: ${value}`);
+      }),
+    );
+  }
+});

@@ -6,7 +6,10 @@ import { wornPost, wornRail } from './fencewood.js';
 import { NARROW_VERGE, RUT_VERGE, VERGE, ribbonMesh, ribbonSlices, wornColumns } from './scenery.js';
 import { terrainHeight } from './terrain.js';
 
-/** The colours of a way's strip and of the wheel tracks worn in it, where the land gives none of its own. */
+/**
+ * The colours of a way's strip and of the wheel tracks worn in it, where the land gives none of its own. A land's own
+ * say with `ownRock` that it has rock of its own too (see `bare` at ribbonGeometry in scenery.js).
+ */
 const LAID = { gravel: { strip: '#bdae8b', worn: '#a69676' }, track: { worn: '#b3a078' } };
 /** Long ways are laid in pieces about this long, so that those out of view are skipped. */
 const PIECE = 300;
@@ -26,7 +29,7 @@ export function* waySlices(way, { from = 0, to = way.path.length, meets = [], gr
     const skip = s =>
       s < a - 0.01 || s > b + path.spacing + 0.01 || spans.some(({ from, to }) => s > from + 0.6 && s < to - 0.6);
     const strips = [];
-    const common = { skip, meets, groundAt, joins };
+    const common = { skip, meets, groundAt, joins, bare: tones.ownRock ? -1 : 0 };
     if (kind === 'track') {
       for (const offset of [-0.85, 0.85]) {
         const rut = { lift: 0.05, offset, across: 1, verge: RUT_VERGE, ...common };
