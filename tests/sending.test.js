@@ -83,6 +83,19 @@ test('what is in view but would not be drawn yet is not sent for nothing', () =>
   assert.ok(sent.length === 1 && sent[0] === geometry);
 });
 
+test('what is only drawn from near by is not sent from further off', () => {
+  const { sender, sent, look, root, add } = setUp();
+  // In the picture and near, but the writing on it can't be made out yet.
+  const geometry = add(0, -160);
+  root.children[0].userData.within = 50;
+  runToEnd(sender.sending(root));
+  sender.goOn();
+  assert.equal(sent.length, 0);
+  look(0, -80);
+  sender.goOn();
+  assert.ok(sent.length === 1 && sent[0] === geometry);
+});
+
 test('a shadow map that lasts takes nothing that isn’t there yet, and is drawn again once it is', () => {
   const { sender, look, root, add } = setUp();
   add(0, 300);

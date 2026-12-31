@@ -166,9 +166,11 @@ export function createSender(renderer, camera) {
   const seen = new THREE.Matrix4();
   const lookOut = () =>
     frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  const isDue = ({ at, soon }) =>
-    at.center.distanceTo(camera.position) - at.radius < ABOUT ||
-    ((!soon || soon(camera.position)) && aboutToShow(frustum, at, FURTHER));
+  const isDue = ({ at, soon }) => {
+    const away = at.center.distanceTo(camera.position) - at.radius;
+    if (away > at.within + FURTHER) return false;
+    return away < ABOUT || ((!soon || soon(camera.position)) && aboutToShow(frustum, at, FURTHER));
+  };
 
   const bounds = new THREE.Box3();
   /** The sphere the copies of `mesh` lie in. Worked out for the sender alone: some may not be in their places yet. */
@@ -187,6 +189,8 @@ export function createSender(renderer, camera) {
     mesh.updateWorldMatrix(true, false);
     const { boundingSphere, boundingBox } = mesh.geometry;
     const at = (mesh.isInstancedMesh ? aboutCopies(mesh) : boundingSphere.clone()).applyMatrix4(mesh.matrixWorld);
+    // The writing on a sign has a picture of its own, and there are a hundred signs: it is only drawn from near by.
+    at.within = mesh.userData.within ?? Infinity;
     // A town in one mesh lies in a sphere that stands out over every hill, though none of the houses do.
     at.top = Math.min(top, at.center.y + at.radius);
     if (boundingBox && !mesh.isInstancedMesh)
