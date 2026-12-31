@@ -257,6 +257,19 @@
         { "name": "far.coat", "parent": null, "triangles": 136 }
       ]
     },
+    "boatshed": {
+      "kind": "prop",
+      "source": "e73708518887a4ad",
+      "file": "442911a3e4a17835",
+      "blender": "5.2.1",
+      "bytes": 65612,
+      "triangles": 996,
+      "far": 40,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 996 },
+        { "name": "far", "parent": null, "triangles": 40 }
+      ]
+    },
     "boattrailer": {
       "kind": "traffic",
       "source": "b47af5d8ed89b2bd",
@@ -900,7 +913,7 @@
     },
     "cottageyard": {
       "kind": "prop",
-      "source": "fcdc3442877d8b7f",
+      "source": "92451d54058ba163",
       "file": "e9ffacd029d36d89",
       "blender": "5.2.1",
       "bytes": 100640,
@@ -2091,7 +2104,7 @@
     },
     "hipcottage": {
       "kind": "prop",
-      "source": "9d3c0a8ed086a3f3",
+      "source": "83c8ae8453d855e3",
       "file": "46109220daa876e8",
       "blender": "5.2.1",
       "bytes": 121356,
@@ -2611,7 +2624,7 @@
     },
     "logcottage": {
       "kind": "prop",
-      "source": "c3839b06dd6528ee",
+      "source": "2066929a975c8bed",
       "file": "f1fb3f450b4b4070",
       "blender": "5.2.1",
       "bytes": 148360,

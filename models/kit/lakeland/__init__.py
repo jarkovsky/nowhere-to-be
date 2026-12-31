@@ -1,37 +1,17 @@
 """What the timber buildings of the lakeland are made with, on top of the House of kit/house: walls of
-hewn logs laid in courses over their chinking, each log a shape of its own that runs on past the corner
-of the house, the boarded roof space that sits on them, and the split wood stacked beside them.
+hewn logs laid in courses over their chinking, walls of upright planks, the boarded roof space that sits
+on them, windows in their casings, and the split wood stacked beside them.
 
-A log wall is drawn on the Place of the chinking behind it (see walls() in kit/house). The logs stand
-`proud` of that and stop at whatever is let into the wall: a window's casing, a door's frame.
+They are made lean, for these houses stand in numbers: a wall is one sheet folded along its courses or
+cut along its planks, drawn on the Place of its face (see walls() in kit/house), and what is let into a
+wall is nailed onto it instead, standing proud of it.
 """
 import math
 from types import SimpleNamespace
 
 from mathutils import Vector
 
-from ..house import Place, chance, rect, walls
-
-
-def bounds(opening):
-    """The box round all of an Opening, its casing included: (left, bottom, right, top) on its wall."""
-    us, vs = zip(*opening.outer)
-    return min(us), min(vs), max(us), max(vs)
-
-
-def storey(house, width, depth, base, top, colour, openings, levels=()):
-    """Four walls `width` by `depth` about the middle from `base` to `top`, closed over and under, with the
-    openings of each wall by its name. Returns the Place of each wall."""
-    faces = []
-    w, d = width / 2, depth / 2
-    places = walls(width, depth)
-    for name, on in places.items():
-        half = w if name in ('front', 'back') else d
-        house.surface(faces, on, [(base, -half, half), (top, -half, half)], openings.get(name, []), colour, levels)
-    for y in (base, top):
-        faces.append(([(-w, y, -d), (w, y, -d), (w, y, d), (-w, y, d)], colour))
-    house.solid([([Vector(p) for p in corners], tone) for corners, tone in faces])
-    return places
+from ..house import Place, chance, rect
 
 
 def attic(house, length, half, base, apex, colour, openings, soffit, levels=()):
@@ -48,35 +28,6 @@ def attic(house, length, half, base, apex, colour, openings, soffit, levels=()):
         faces.append(([(-x, base, side * half), (x, base, side * half), (x, apex, 0), (-x, apex, 0)], colour))
     house.solid([([Vector(p) for p in corners], tone) for corners, tone in faces])
     return ends
-
-
-def log(house, place, u0, u1, v0, v1, tone, proud=0.055, thick=0.22, round_by=0.045, grain=None):
-    """One hewn log on a wall from `u0` to `u1`, between the heights `v0` and `v1`: its face `proud` of the
-    chinking and rounded over at its top and bottom edge. With `grain` it is one whose sawn ends show, in that
-    colour, and it is `thick` through; without, only what stands out of the wall is made of it."""
-    if grain:
-        back = proud - thick
-        section = [(back, v0), (proud - round_by, v0), (proud, v0 + round_by), (proud, v1 - round_by), (proud - round_by, v1), (back, v1)]
-    else:
-        section = [(-0.02, v0), (proud, v0 + round_by), (proud, v1 - round_by), (-0.02, v1)]
-    return house.loft([[place(u, v, d) for d, v in section] for u in (u0, u1)], tone, 60, ends=grain)
-
-
-def log_wall(house, place, half, courses, holes, tones, past=0.2, proud=0.055, thick=0.22, grain=None, salt=0):
-    """The logs of one wall, `half` to either side of the middle of its Place: one to each of `courses`, (bottom,
-    top), running `past` the corner of the house at both ends and broken where an Opening of `holes` is let in."""
-    taken = [bounds(hole) for hole in holes]
-    reach = half + proud + past
-    for k, (v0, v1) in enumerate(courses):
-        tone = tones[int(chance(k, salt, 3.1) * len(tones))]
-        cuts = sorted((a, c) for a, b, c, d in taken if b < v1 - 1e-4 and d > v0 + 1e-4)
-        u = -reach
-        for a, c in cuts + [(reach, reach)]:
-            if a - u > 0.05:
-                # Only a length that runs out past a corner shows a sawn end.
-                log(house, place, u, a, v0, v1, tone, proud, thick, grain=grain if u == -reach or a == reach else None)
-            u = max(u, c)
-    return house
 
 
 def split_wood(house, place, u0, u1, v0, rows, deep, barks, ends, shades, size=0.24, salt=0):
@@ -153,8 +104,6 @@ def stump(house, x, z, low, top, radius, bark, cut, sides=7, salt=0):
     turn = chance(x, z, salt) * math.pi
     return house.lathe((x, 0, z), [(radius * 1.06, low, bark), (radius, top - 0.02, bark), (radius * 0.94, top, cut)], bark, sides, 50, turn)
 
-
-# --- The lean way: a wall is one sheet folded along its courses, and what is let into it is nailed onto it -------
 
 
 def strips(lines, tones):
@@ -257,3 +206,22 @@ def slab(house, under, thick, colour, below=None, edge=None):
         faces.append(([under[i], under[j], over[j], over[i]], edge or colour))
     house.solid(faces)
     return out
+
+
+def plank_wall(house, place, half, base, top, tones, inside, wide=0.3, thick=0.07, salt=0):
+    """A wall of upright planks as one solid, `half` to either side of the middle of its Place from `base` up to
+    `top(u)`, which may fall away from the middle as a gable does: each plank `wide`, or near it, in a colour of
+    its own, the back of the wall in the colour `inside`."""
+    count = max(1, round(half / wide))
+    joints = [half * k / count for k in range(-count, count + 1)]
+    faces = []
+    for k, (a, b) in enumerate(zip(joints, joints[1:])):
+        tone = tones[int(chance(k, salt, 1.7) * len(tones))]
+        faces.append(([place(a, base), place(b, base), place(b, top(b)), place(a, top(a))], tone))
+    faces.append(([place(u, v, -thick) for u, v in ((-half, base), (half, base), (half, top(half)), (0, top(0)), (-half, top(-half)))], inside))
+    faces.append(([place(-half, base), place(half, base), place(half, base, -thick), place(-half, base, -thick)], inside))
+    for a, b in ((-half, 0), (0, half)):
+        faces.append(([place(a, top(a)), place(b, top(b)), place(b, top(b), -thick), place(a, top(a), -thick)], inside))
+    for u in (-half, half):
+        faces.append(([place(u, base), place(u, top(u)), place(u, top(u), -thick), place(u, base, -thick)], inside))
+    return house.solid(faces)
