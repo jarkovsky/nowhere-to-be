@@ -129,6 +129,7 @@ function tileGeometry(grid, xs, zs, stride, shades, depths) {
     lies[v * 4] = Math.round((grid.slope ?? grid.normal)(ix, iz, normal).y * 255);
     lies[v * 4 + 1] = Math.round(Math.max(winter, highSnow(x, z, y)) * 255);
     lies[v * 4 + 2] = Math.round(winter * 255);
+    lies[v * 4 + 3] = Math.round((1 - (grid.ownRock?.(ix, iz) ?? 0)) * 255);
     return v++;
   };
 
@@ -246,6 +247,20 @@ function layTiles(grid) {
     }
   }
   return tiles;
+}
+
+/** How far a sheet of ground hangs down from its sides, which stand well clear of any other ground. */
+const HEM = 60;
+
+/** One mesh of all of `grid`, with `colors` as createGround takes them, for ground that is only ever seen from afar. */
+export function groundSheet(grid, colors) {
+  const [xs, zs] = [grid.xs, grid.zs].map(lines => ({ from: 0, to: lines.length - 1 }));
+  const mesh = new THREE.Mesh(
+    tileGeometry(grid, xs, zs, 1, colors, { north: HEM, south: HEM, west: HEM, east: HEM }),
+    tileMaterial(),
+  );
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 function colorTexture(colors) {

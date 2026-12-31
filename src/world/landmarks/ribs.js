@@ -198,7 +198,7 @@ export function* standRibs({ path, from, to, side, near, reach, seed, clear }) {
       tone.toArray().map(v => v * 255),
       n * 4,
     );
-    lies.set([Math.min(up, 1 - 0.35 * bare[i]) * 255, 255, 255, 0], n * 4);
+    lies.set([Math.min(up, 1 - 0.35 * bare[i]) * 255, 255, 255, 255], n * 4);
     if (n % 300 === 299) yield 'ribs';
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4, true));

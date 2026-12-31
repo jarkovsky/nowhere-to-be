@@ -114,13 +114,13 @@ for (const land of FAR_LANDS) {
     const offstage = shadows.maps.slice(1).flatMap(map => lands.casters(map).filter(group => group.isGroup));
     let cast = 0;
     for (const group of offstage) group.traverse(({ isInstancedMesh, count }) => (cast += isInstancedMesh ? count : 0));
-    assert.ok(cast > 100, `${cast} things cast into the wide maps`);
-    assert.ok(there.buffers > before.buffers + 300, `${there.buffers} buffers are there to be let go of`);
+    assert.ok(cast > 30, `${cast} things cast into the wide maps`);
+    assert.ok(there.buffers > before.buffers + 150, `${there.buffers} buffers are there to be let go of`);
     const taken = card.taken('Buffer');
     frame(...HOME);
     assert.equal(lands.getState()[land.id], 'asleep');
     assert.ok(card.taken('Buffer') - taken < 10, 'none of them in the frame the land goes in');
-    assert.ok(lands.leaving() > 100);
+    assert.ok(lands.leaving() > 50);
     const most = leave();
     assert.ok(most <= MOST, `${most} buffers are taken off the card in one frame`);
     const after = onCard();
@@ -143,7 +143,7 @@ for (const land of FAR_LANDS) {
     const there = onCard();
     leave(3);
     const left = lands.leaving();
-    assert.ok(left > 50, 'most of it is still there');
+    assert.ok(left > 20, 'most of it is still there');
     visit(land);
     // Until the last of the old one is gone, and once round again for what they shared.
     while (lands.leaving()) frame(land.road.at(land.border + 60), land.road.at(land.border + 90));

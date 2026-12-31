@@ -3,7 +3,8 @@
 // nowhere near them, so they cost the rest of the world next to nothing.
 //
 // A new land:
-//   - lay it out in a file here called after its id (as swamp.js is) and add it to FAR_LANDS;
+//   - lay it out in a file here called after its id (as swamp.js is) and add it to FAR_LANDS, by way of OPEN for as
+//     long as it isn't finished;
 //   - give what builds it to FILLED in farbuild.js, and where its grass is tall, if anywhere, to GRASSED;
 //   - give its pass to PLANS in passes.js, without which nothing starts, and what grows there to GROWS in
 //     landmarks/passes.js;
@@ -23,14 +24,43 @@
 //     together as the game runs: it would not be there. The same test finds the first; nothing finds the second.
 // Two lands that use the same model each have it. tests/landpacks.test.js also says what is in each pack, and holds
 // what is fetched before the game can be played to its size. Restart the dev server after adding a land.
+import { CANYONLANDS } from './canyonlands.js';
+import { HIGHLANDS } from './highlands.js';
 import { BORDER } from './landsite.js';
 import { NORTHWOODS } from './northwoods.js';
 import { RAINFOREST } from './rainforest.js';
+import { SAVANNA } from './savanna.js';
 import { SWAMP } from './swamp.js';
 
-export { NORTHWOODS, RAINFOREST, SWAMP };
+export { CANYONLANDS, HIGHLANDS, NORTHWOODS, RAINFOREST, SAVANNA, SWAMP };
 
-export const FAR_LANDS = [SWAMP, RAINFOREST, NORTHWOODS];
+/**
+ * The lands that can be closed, one that isn't finished yet for one, and whether each is open. A closed one is not in
+ * the world at all: no road goes out to it, nothing makes way for that, no sign, map or stop knows of it, and
+ * neither what is fetched to begin with nor any pack has anything of it. The other lands stay just as they are.
+ * Its files stay too, and their tests are skipped (see testsOf in tests/openland.js). Each is asked for here by its
+ * name, OPEN.savanna and never OPEN[id], for a build to see what it can leave out (see closedLands in
+ * scripts/landpacks.mjs).
+ */
+export const OPEN = {
+  canyonlands: true,
+  savanna: false,
+  highlands: false,
+};
+
+/**
+ * The lands that were there when what grows in the rest of the world was sown. That goes by the ground as it was with
+ * the roads to these alone (see heightBeforeEast in terrain.js), so that no land that opens later moves a tree.
+ */
+export const SETTLED = [SWAMP, RAINFOREST, NORTHWOODS];
+
+/** The lands there are: all but the closed ones. */
+export const FAR_LANDS = [
+  ...SETTLED,
+  ...(OPEN.canyonlands ? [CANYONLANDS] : []),
+  ...(OPEN.savanna ? [SAVANNA] : []),
+  ...(OPEN.highlands ? [HIGHLANDS] : []),
+];
 
 /** True out past the border, where only the far lands have any ground. */
 export const pastBorder = (x, z) => x < -BORDER || x > BORDER || z < -BORDER || z > BORDER;
@@ -76,5 +106,8 @@ export function farFrom(land, x, z) {
   const { box, mouth } = land;
   const toBox = Math.hypot(Math.max(box.x0 - x, 0, x - box.x1), Math.max(box.z0 - z, 0, z - box.z1));
   // Inside the border the mountains along it hide the land but for the gap its road goes through.
-  return pastBorder(x, z) ? toBox : Math.hypot(x - mouth.x, z - mouth.z);
+  if (!pastBorder(x, z)) return Math.hypot(x - mouth.x, z - mouth.z) + land.winds;
+  // Two lands may lie side by side, but the mountains stand between them: from one there is no way to the other, nor a view of it.
+  for (const other of FAR_LANDS) if (other !== land && other.has(x, z) && !land.has(x, z)) return Infinity;
+  return toBox;
 }

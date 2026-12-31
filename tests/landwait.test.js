@@ -34,7 +34,8 @@ function onTheWay(
   const game = { time: 0, solid: 0, tries: [], hardest: 0, failed: 0 };
   const packs = createLandPacks(address, {
     now: () => game.time * 1000,
-    load: () => (game.tries.push(game.time), load()),
+    // Another land may be near enough to be sent for as well: only this one's is any business of the test's.
+    load: at => (at.startsWith(land.id) ? (game.tries.push(game.time), load()) : new Promise(() => {})),
     taken,
     left: () => {},
   });

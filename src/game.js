@@ -837,7 +837,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (clock - lastHonk < 0.5) return;
     lastHonk = clock;
     // While the siren sounds, the horn changes its tone for a few seconds instead.
-    if (!sound.sirenHorn()) sound.horn(insideTunnel(state.x, state.z), car.spec.voice?.horn);
+    const siren = sound.sirenHorn();
+    const own = car.spec.voice?.horn;
+    if (!siren) sound.horn(insideTunnel(state.x, state.z), own);
     // Pop-up lamps flip up and back down with it.
     car.wink();
     wildlife.hearHorn(state.x, state.z);
@@ -847,6 +849,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     landmarks.footline.answerHonk(state);
     for (const helicopter of helicopters) helicopter.hearHorn(state);
     landmarks.hearHorn(state.x, state.z);
+    // What answers out in the far lands is the car's own horn coming back.
+    if (!siren) farLands.hearHorn(state.x, state.z, (x, z) => sound.horn(false, own, x, z));
     ferry.hearHorn(state.x, state.z);
     planes.hearHorn(state);
     friends.hearHorn();
@@ -1101,6 +1105,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     tow: stranded.workshop.shown ? stranded.workshop : null,
     fires: fires.set,
     pumps: pumps.pumps,
+    camps: farLands.stops,
     park: parkUp,
     vehicle: driven,
     deck: ferry.deck(),

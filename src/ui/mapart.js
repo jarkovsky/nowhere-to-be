@@ -722,6 +722,22 @@ export const PLACE_ICONS = {
     color: SLATE,
     d: 'M2.5 20.5h19M6.5 20.5v-2.5M3 18l3.5-5 3.5 5ZM4 13.5l2.5-4.5 2.5 4.5M10.5 14.5l5-9.5 6 15.5M13.5 9.5l2 1.5 2-1.5',
   },
+  // A stone arch with a gap under it; an elephant under a flat-topped tree; and a geyser before a hill.
+  canyonlands: {
+    name: 'Canyonlands',
+    color: BROWN,
+    d: 'M2.5 20.5h19M4.5 20.5q-.5-8 2-11.5 2.5-3.5 6-3.5t5 3.5q2 3.5 1.5 11.5M8.5 20.5q-.5-5 .7-7.7 1.3-2.6 3.3-2.6t3 2.6q.9 2.7.5 7.7',
+  },
+  savanna: {
+    name: 'Savanna',
+    color: BROWN,
+    d: 'M2.5 20.5h19M17.5 20.5V8.5M17.5 12l-3-3.5M11.5 8.5q0-3 5-3t5 3ZM4.5 20.5v-5q0-3.5 3.5-3.5h2q3 0 3 3v5.5M4.5 14.5q-1.7 1-1.7 4M7.5 20.5V18h2.5v2.5',
+  },
+  highlands: {
+    name: 'Highlands',
+    color: SLATE,
+    d: 'M2.5 20.5h19M12.5 14.5l4.5-6 4.5 12M4 20.5q1.5-1.5 3-1.5t3 1.5M7 19V8.5M7 8.5q-3.5 0-3-3Q6.5 5 7 8.5q.5-4.5 3.5-3.5.5 3.5-3.5 3.5M5 12.5l-1.5 1.5M9 12.5l1.5 1.5',
+  },
   // The harbour: a ship on the water for its town, a stack of containers on the quay, a ship on
   // the slipway under its crane, and the lighthouse; the island's town, and its volcano.
   harbour: {
@@ -1639,7 +1655,14 @@ function farTint(land, x, z, h, slope, c) {
   farTone.convertLinearToSRGB().toArray(c);
   for (let k = 0; k < 3; k++) c[k] *= 255;
   mix(c, TINT.paper, 0.42);
-  mix(c, TINT.rock, smoothstep(slope, 0.6, 1.05) * 0.85);
+  if (land.stone) land.stone(x, z, h, farTone);
+  const rock = land.stone
+    ? farTone
+        .convertLinearToSRGB()
+        .toArray()
+        .map(v => v * 255)
+    : TINT.rock;
+  mix(c, rock, smoothstep(slope, 0.6, 1.05) * 0.85);
   mix(c, TINT.snow, snowCover(x, z, h) * (1 - smoothstep(slope, 0.85, 1.3)));
 }
 const farTone = new THREE.Color();

@@ -2,6 +2,7 @@
 // them: one hand at the wheel for both, and for the tests in Node, so that a route is the same drive
 // wherever it is measured. The functions here are sent to the page as their source, so each of them
 // stands on its own: it uses nothing from outside itself but what it is given.
+import { OPEN } from '../src/world/farlands.js';
 
 /**
  * The routes: each gives the legs it is made of, from the world's plan `L` (src/world/layout.js), as
@@ -82,6 +83,19 @@ export const ROUTES = {
     { path: L.NORTHWOODS.road, from: L.NORTHWOODS.entry - 250, to: L.NORTHWOODS.road.length - 6, side: 2 },
     { path: L.NORTHWOODS.ways[1].path, from: 1722, to: 2600, side: 1 },
   ],
+  // Out onto the canyon's rim and down the shelf road to its floor.
+  canyonlands: L => [
+    { path: L.CANYONLANDS.road, from: L.CANYONLANDS.entry - 250, to: L.CANYONLANDS.road.length - 4, side: 2 },
+    { path: L.CANYONLANDS.ways[2].path, from: 8, to: L.CANYONLANDS.ways[2].path.length, side: 1 },
+  ],
+  savanna: L => [
+    { path: L.SAVANNA.road, from: L.SAVANNA.entry - 250, to: L.SAVANNA.road.length - 4, side: 2 },
+    { path: L.SAVANNA.ways[1].path, from: 4, to: 900, side: 1 },
+  ],
+  highlands: L => [
+    { path: L.HIGHLANDS.road, from: L.HIGHLANDS.entry - 250, to: L.HIGHLANDS.road.length - 4, side: 2 },
+    { path: L.HIGHLANDS.ways[1].path, from: 4, to: 900, side: 1 },
+  ],
   // On the way to each far land: from before any of it is built, and to the northwoods from before its pack is sent
   // for as well, to where all of it is there.
   torainforest: L => [
@@ -99,7 +113,16 @@ export const ROUTES = {
     { path: L.ROCKTOWN.road, from: 40, to: L.ROCKTOWN.road.length - 6, side: 2 },
     { path: L.TRACKS.find(track => track.id === 'rock-top').path, from: 20, to: 200, side: 0 },
   ],
+  tocanyonlands: L => [{ path: L.CANYONLANDS.road, from: 8, to: L.CANYONLANDS.entry - 250, side: 2 }],
+  tosavanna: L => [{ path: L.SAVANNA.road, from: 8, to: L.SAVANNA.entry - 250, side: 2 }],
+  tohighlands: L => [{ path: L.HIGHLANDS.road, from: 8, to: L.HIGHLANDS.entry - 250, side: 2 }],
 };
+// There is no way to a closed land, nor through it.
+for (const id in OPEN)
+  if (!OPEN[id]) {
+    delete ROUTES[id];
+    delete ROUTES[`to${id}`];
+  }
 
 /**
  * The line a route is driven along: points a metre apart, `{ x, z, heading }`, down its legs, the
