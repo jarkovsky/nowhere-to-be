@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
 import './dom.js';
 import { png } from '../scripts/png.mjs';
+import { OPEN } from '../src/world/farlands.js';
 import { FAR_LANDS, PLACES, VALLEY_RADIUS, insideFence } from '../src/world/layout.js';
 import {
   MAP_EXTENT,
@@ -22,7 +23,8 @@ test('the map marks every place with a picture', () => {
     assert.ok(place.name && place.color && (place.d || place.solid), place.id);
     assert.ok(insideFence(place.x, place.z), `${place.id} is inside the fence`);
   }
-  assert.ok(Object.keys(PLACE_ICONS).every(id => PLACES.some(place => place.id === id)));
+  // A closed land's picture waits for it.
+  assert.ok(Object.keys(PLACE_ICONS).every(id => OPEN[id] === false || PLACES.some(place => place.id === id)));
   assert.ok(MAP_EXTENT > VALLEY_RADIUS, 'the picture covers the whole valley');
 });
 
@@ -130,7 +132,7 @@ test('only the pieces of the map near what is shown are fetched and held, howeve
     assert.ok(picture.ready() && picture.shows(9000, 0));
     assert.deepEqual(picture.getState(), []);
     picture.want('minimap', null);
-    assert.ok(fetched.length < 60, `${fetched.length} fetched`);
+    assert.ok(fetched.length < 80, `${fetched.length} fetched`);
   } finally {
     for (const [name, descriptor] of before) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);

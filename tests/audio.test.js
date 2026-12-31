@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createAudio, engineRpm } from '../src/core/audio.js';
-import { TRACKS, shuffleOrder } from '../src/core/music.js';
+import { TRACKS, nextTrack } from '../src/core/music.js';
+import { sanitise } from '../src/core/journal.js';
 import { createRandom } from '../src/core/math.js';
 import { ANIMAL_FILES, EARLY_FILES, PROMPT_FILES, engineFiles } from '../src/core/recorded.js';
 import { fakeAudio } from './fakeaudio.js';
@@ -79,23 +80,29 @@ test('the engine idles, revs through the gears and drops at each shift', () => {
   assert.equal(engineRpm(-3, 1), engineRpm(3, 1), 'reverse sounds like first gear');
 });
 
-test('the music plays every track once a round, never the same one twice running', () => {
+test('the music plays every track before any comes back, and then not for half of the music', () => {
   const random = createRandom(12);
-  let last = -1;
-  for (let round = 0; round < 200; round++) {
-    const order = shuffleOrder(TRACKS.length, last, random);
-    assert.deepEqual(
-      [...order].sort(),
-      TRACKS.map((_, i) => i),
-    );
-    assert.notEqual(order[0], last, 'the last track of a round opening the next');
-    last = order.at(-1);
+  const half = Math.floor(TRACKS.length / 2);
+  const played = [];
+  let heard = [];
+  for (let i = 0; i < TRACKS.length * 20; i++) {
+    const next = nextTrack(heard, random);
+    // Saved and read again each time, as if every track were a new visit.
+    heard = sanitise(JSON.parse(JSON.stringify({ heard: next.heard }))).heard;
+    assert.ok(!played.slice(-half).includes(next.track), `${next.track} back too soon`);
+    played.push(next.track);
+    assert.ok(heard.length <= TRACKS.length, 'what is remembered does not grow');
   }
-  assert.deepEqual(shuffleOrder(1, 0), [0], 'one track just plays again');
+  assert.deepEqual(played.slice(0, TRACKS.length).sort(), [...TRACKS].sort(), 'all of them in the first round');
+  assert.ok(TRACKS.includes(nextTrack(['a track since taken out', ...TRACKS], random).track));
 });
 
-test('every music track has its file', () => {
-  for (const track of TRACKS) assert.ok(existsSync(new URL(`../public/music/${track}.mp3`, import.meta.url)), track);
+test('every music track has its file and its credit, and there is no other file', () => {
+  const folder = new URL('../public/music/', import.meta.url);
+  const files = readdirSync(folder).filter(file => file.endsWith('.mp3'));
+  assert.deepEqual(files.sort(), TRACKS.map(track => `${track}.mp3`).sort());
+  const credits = readFileSync(new URL('CREDITS.md', folder), 'utf8');
+  for (const file of files) assert.ok(credits.includes(`\`${file}\``), `${file} has no credit`);
 });
 
 test('no oscillator is ever started for a sound that has a file, loaded or not', async () => {

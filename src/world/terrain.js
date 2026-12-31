@@ -355,13 +355,15 @@ export const SNOWLINE = 116;
 /** How snowy the ground is from its height alone: 0 below the snowline, 1 above it. The line wanders a little. */
 export function highSnow(x, z, h = terrainHeight(x, z)) {
   // A warm land has none, but for what lies on the mountains between it and the rest of the world.
-  const warm = farLandAt(x, z);
-  if (warm && !warm.snowy) return highSnowAt(x, z, h) * (1 - smoothstep(warm.beyond(x, z), 80, 260));
-  return highSnowAt(x, z, h);
+  const land = farLandAt(x, z);
+  if (!land) return highSnowAt(x, z, h);
+  const own = smoothstep(land.beyond(x, z), 80, 260);
+  if (!land.snowy) return highSnowAt(x, z, h) * (1 - own);
+  return highSnowAt(x, z, h, lerp(SNOWLINE, land.snowline ?? SNOWLINE, own));
 }
 
-function highSnowAt(x, z, h) {
-  const line = SNOWLINE + (valueNoise(x / 37, z / 37, 41) - 0.5) * 16;
+function highSnowAt(x, z, h, from = SNOWLINE) {
+  const line = from + (valueNoise(x / 37, z / 37, 41) - 0.5) * 16;
   return smoothstep(h, line - 1.5, line + 1.5);
 }
 
