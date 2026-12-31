@@ -6,10 +6,11 @@
 //   too, out to `range`, and a plainer one still, `furthest`, beyond FURTHEST metres. A `mid` shape
 //   can stand between the near one and the far one.
 // - Nothing is seen to change shape: over a stretch before each of those distances both shapes are
-//   drawn, from a mesh that has the two of them in it: the faces of the plainer one grow, each in its
-//   own time, and then those of the other dwindle, so a tree changes a leaf at a time. Nor is anything seen to start: what is drawn no further than some distance grows out
-//   of the ground on its way in from there. Both go by how far off each thing is as the frame is drawn
-//   (see changing), so they are smooth however seldom the meshes are filled.
+//   drawn, from a mesh that has the two of them in it: the leaves of the plainer one grow and then those of
+//   the other dwindle, each where it is, and slowly, so that no leaf can be seen to change. Nor is anything
+//   seen to start: what is drawn no further than some distance grows out of the ground on its way in from
+//   there. Both go by how far off each thing is as the frame is drawn (see changing), so they are smooth
+//   however seldom the meshes are filled.
 // - The meshes hold only what is in the camera's view, with room to spare all round, and are
 //   filled again once the camera has used up some of that room by moving or turning. Whatever
 //   the camera does, a mesh is never drawn past the room it was filled with, so nothing is
@@ -67,8 +68,12 @@ const KEEP = 4 * STEP;
 /** And is worked out this far before it is, a few at a time: for so many milliseconds a frame, and one at least. */
 const AHEAD = 12;
 const GROWING = 1;
-/** One shape gives way to the next over this share of how far off that is, within these bounds in metres. */
-const CROSSING = { share: 0.16, least: 5, most: 40 };
+/**
+ * One shape gives way to the next over this share of how far off that is, within these bounds in metres. It is
+ * long because a plain shape has few leaves and each of them is large: over a short stretch one can be seen to
+ * grow. And it costs little, as the nearer shape would be drawn there anyway.
+ */
+const CROSSING = { share: 0.45, least: 5, most: 32 };
 /** What is drawn no further than some distance starts to dwindle at this share of it. */
 const DWINDLES = { near: 0.7, far: 0.8 };
 
@@ -200,17 +205,33 @@ const CHANGING_VERTEX = /* glsl */ `
       float comes = step( 1.5, face.w );
       float own = face.w - 2.0 * comes;
       float wood = step( 0.99, own );
-      float turn = mix( 0.4, 0.5, wood ) * ( 1.0 - comes ) + 0.4 * own * ( 1.0 - wood );
-      float turned = smoothstep( turn, turn + mix( 0.2, 0.5, wood ), changed );
-      transformed = mix( face.xyz, transformed, mix( 1.0 - turned, turned, comes ) );
+      // Each takes half of the stretch, so that it changes slowly, and all but together.
+      float turn = mix( 0.45, 0.5, wood ) * ( 1.0 - comes ) + 0.05 * own * ( 1.0 - wood );
+      float turned = clamp( ( changed - turn ) / 0.5, 0.0, 1.0 );
+      float left = mix( 1.0 - turned, turned, comes );
+      // It goes by how much of the picture it takes up, which then changes by nearly as much in each metre: a leaf gets
+      // smaller both ways at once, and wood only thinner. The last of a leaf goes a little slower, or it winks out.
+      transformed = mix( face.xyz, transformed, mix( pow( left, 0.7 ), left, wood ) );
     #else
-      transformed *= 1.0 - smoothstep( scatterSpan.x, scatterSpan.y, away );
+      transformed *= sqrt( clamp( ( scatterSpan.y - away ) / ( scatterSpan.y - scatterSpan.x ), 0.0, 1.0 ) );
     #endif
   #endif
 `;
 
 /** What the scenery's shadows are drawn with: how far off things are is all that is kept of them. */
 const casting = new THREE.MeshDepthMaterial();
+
+/** What is known of the corners `whose` of `geometry` (see Shape in trees.js), for a shape made of them. */
+function userDataOf({ userData }, whose) {
+  const { loose, hearts } = userData;
+  return {
+    ...userData,
+    ...(loose && { loose: Uint8Array.from(whose, i => loose[i]) }),
+    ...(hearts && {
+      hearts: Float32Array.from({ length: whose.length * 3 }, (_, n) => hearts[whose[Math.floor(n / 3)] * 3 + (n % 3)]),
+    }),
+  };
+}
 
 /** The shapes bothShapes has made, by the nearer of the two and then by the further one: with which way corners face, and without. Each is forgotten with either of them. */
 const pairs = [new WeakMap(), new WeakMap()];
@@ -248,16 +269,15 @@ function* bothShapes(geometry, next, flat = false) {
   for (let i = 0; i < counts[0] + counts[1]; i++) {
     if (i % CORNERS === CORNERS - 1) yield 'both shapes';
     const first = i - (i % 3);
-    // The wood of a tree thins to nothing along its middle, or bits of it would hang in the air: whatever
-    // takes no tint, but for the leaves that are painted and what hangs loose (see Shape in trees.js).
     const second = Number(i >= counts[0]);
-    const wood = tinted?.array[i] === 0 && !both[second].userData.loose?.[i - second * counts[0]];
+    const k = i - second * counts[0];
+    // The wood of a tree thins to nothing, each stem and bough along its own middle, or bits of it would hang in
+    // the air: whatever takes no tint, but for the leaves that are painted (see Shape in trees.js).
+    const { loose, hearts } = both[second].userData;
+    const wood = tinted?.array[i] === 0 && !loose?.[k];
     for (let c = 0; c < 3; c++) {
-      faces[i * 4 + c] = wood
-        ? c === 1
-          ? at[i * 3 + 1]
-          : 0
-        : (at[first * 3 + c] + at[first * 3 + 3 + c] + at[first * 3 + 6 + c]) / 3;
+      if (!wood) faces[i * 4 + c] = (at[first * 3 + c] + at[first * 3 + 3 + c] + at[first * 3 + 6 + c]) / 3;
+      else faces[i * 4 + c] = hearts ? hearts[k * 3 + c] : c === 1 ? at[i * 3 + 1] : 0;
     }
     // Leaves have their turns in no order, so that a crown changes all over at once.
     faces[i * 4 + 3] = (wood ? 1 : ((first / 3) * 0.618034) % 0.98) + second * 2;
@@ -569,7 +589,10 @@ export function plainer(geometry) {
     });
     plain.setAttribute(name, new THREE.BufferAttribute(values, itemSize));
   }
-  Object.assign(plain.userData, geometry.userData);
+  plain.userData = userDataOf(
+    geometry,
+    kept.flatMap(({ i }) => [i, i + 1, i + 2]),
+  );
   plain.computeBoundingSphere();
   return plain;
 }
