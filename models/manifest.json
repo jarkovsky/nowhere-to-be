@@ -1236,6 +1236,19 @@
         { "name": "trim", "parent": null, "triangles": 1840 }
       ]
     },
+    "fishinghut": {
+      "kind": "landmark",
+      "source": "aa0d9e12efa5ef00",
+      "file": "fe7d03301bed62de",
+      "blender": "5.2.1",
+      "bytes": 349156,
+      "triangles": 5538,
+      "far": 308,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 5538 },
+        { "name": "far", "parent": null, "triangles": 308 }
+      ]
+    },
     "fjordferry": {
       "kind": "traffic",
       "source": "5b57b47355bf5af5",
@@ -2228,6 +2241,24 @@
         { "name": "far", "parent": null, "triangles": 12 }
       ]
     },
+    "landingstage": {
+      "kind": "prop",
+      "source": "2e58ce8d245153fd",
+      "file": "ee394d8ff2280848",
+      "blender": "5.2.1",
+      "bytes": 71832,
+      "triangles": 1016,
+      "far": 24,
+      "nodes": [
+        { "name": "bay", "parent": null, "triangles": 228 },
+        { "name": "far", "parent": null, "triangles": 24 },
+        { "name": "head", "parent": null, "triangles": 560 },
+        { "name": "pile", "parent": null, "triangles": 24 },
+        { "name": "post", "parent": null, "triangles": 24 },
+        { "name": "rail", "parent": null, "triangles": 60 },
+        { "name": "ramp", "parent": null, "triangles": 120 }
+      ]
+    },
     "lighthouse": {
       "kind": "prop",
       "source": "cf325ddc0b379047",
@@ -2716,6 +2747,19 @@
         { "name": "tail", "parent": "body", "triangles": 60 },
         { "name": "tail.tip", "parent": "tail", "triangles": 84 },
         { "name": "far", "parent": null, "triangles": 202 }
+      ]
+    },
+    "parkbench": {
+      "kind": "prop",
+      "source": "231efcebc7e0471b",
+      "file": "2ab0aec42054bfdf",
+      "blender": "5.2.1",
+      "bytes": 37604,
+      "triangles": 384,
+      "far": 72,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 384 },
+        { "name": "far", "parent": null, "triangles": 72 }
       ]
     },
     "paver": {
@@ -3316,6 +3360,21 @@
         { "name": "wing.r.coat", "parent": "wing.r", "triangles": 36 },
         { "name": "far", "parent": null, "triangles": 60 },
         { "name": "far.coat", "parent": null, "triangles": 46 }
+      ]
+    },
+    "rowingboat": {
+      "kind": "prop",
+      "source": "8cec4ab0988de1bd",
+      "file": "2556de7929872fc2",
+      "blender": "5.2.1",
+      "bytes": 126792,
+      "triangles": 2322,
+      "far": 56,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 56 },
+        { "name": "oars", "parent": null, "triangles": 140 },
+        { "name": "painted", "parent": null, "triangles": 680 },
+        { "name": "trim", "parent": null, "triangles": 1502 }
       ]
     },
     "rv": {
