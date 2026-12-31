@@ -4216,14 +4216,14 @@
     },
     "stavechurch": {
       "kind": "landmark",
-      "source": "9c0e442c00a7948f",
-      "file": "33c7c9b3363da4e6",
+      "source": "2e41f4286b77c333",
+      "file": "d6d5b9a9bd6fda72",
       "blender": "5.2.1",
-      "bytes": 357240,
-      "triangles": 5154,
+      "bytes": 356376,
+      "triangles": 5970,
       "far": 424,
       "nodes": [
-        { "name": "church", "parent": null, "triangles": 5154 },
+        { "name": "church", "parent": null, "triangles": 5970 },
         { "name": "far", "parent": null, "triangles": 424 }
       ]
     },
@@ -4777,17 +4777,17 @@
     },
     "turfhouse": {
       "kind": "prop",
-      "source": "134dbd924cf73865",
-      "file": "862b2e2d12cc5b1c",
+      "source": "48f4f8afb7807843",
+      "file": "3bd3392d624821b2",
       "blender": "5.2.1",
-      "bytes": 147348,
-      "triangles": 2244,
+      "bytes": 136496,
+      "triangles": 2608,
       "far": 64,
       "nodes": [
         { "name": "far", "parent": null, "triangles": 48 },
         { "name": "far.walls", "parent": null, "triangles": 16 },
-        { "name": "house", "parent": null, "triangles": 1504 },
-        { "name": "walls", "parent": null, "triangles": 740 }
+        { "name": "house", "parent": null, "triangles": 2216 },
+        { "name": "walls", "parent": null, "triangles": 392 }
       ]
     },
     "van": {

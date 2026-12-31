@@ -1,6 +1,6 @@
 """What the fjord village and the Lofoten shore are made with, on top of the House of kit/house: roofs of
 shingles that run round a building and turn its corners, walls of upright boards, of lapped ones and of shingles,
-windows set on a boarded wall, crosses.
+windows set on a boarded wall, crosses, footings of field stones.
 
 An outline is a list of (x, z) corners in the building's frame (see kit/house), walked either way round.
 """
@@ -8,7 +8,7 @@ import math
 
 from mathutils import Vector
 
-from ..house import chance, rect, toned
+from ..house import Place, chance, rect, toned
 
 
 def turning(outline):
@@ -128,30 +128,35 @@ def cross(house, foot, high, arm, colour, across=(1, 0, 0), thick=0.07, wide=0.1
     """A cross standing `high` over `foot`, its arms `arm` to each side along `across`."""
     x, y, z = foot
     side = Vector(across).normalized()
-    house.beam((x, y - 0.15, z), (x, y + high, z), wide, thick, colour, up=tuple(side.cross(Vector((0, 1, 0)))), soft=False)
+    house.beam((x, y - 0.15, z), (x, y + high, z), wide, thick, colour, up=tuple(side.cross(Vector((0, 1, 0)))))
     at = Vector((x, y + high * 0.68, z))
     # A little thinner than the upright, so that no face of one lies in a face of the other.
-    house.beam(tuple(at - side * arm), tuple(at + side * arm), thick - 0.016, wide, colour, soft=False)
+    house.beam(tuple(at - side * arm), tuple(at + side * arm), thick - 0.016, wide, colour)
     return house
 
 
 def lapped(house, place, u0, u1, heights, tones, proud=0.055, lip=0.02, back=0.02, salt=0):
     """Boards laid along a wall from `u0` to `u1`, each lapping over the one below it and standing out at its foot, as one
-    solid. `heights` are where they meet, from the bottom up; each is in one of `tones`, and darker underneath."""
+    solid. `heights` are where they meet, from the bottom up; each is in one of `tones`, and darker underneath. `u0` and
+    `u1` can each be a function of the height, for an end that is not upright: the boards up a gable, under its roof."""
+    left = u0 if callable(u0) else (lambda v: u0)
+    right = u1 if callable(u1) else (lambda v: u1)
     faces = []
     profile = [(heights[0], -back)]
     for k, (v0, v1) in enumerate(zip(heights, heights[1:])):
         tone = tones[int(chance(k, salt) * len(tones))]
-        faces.append(([place(u0, v0, proud), place(u1, v0, proud), place(u1, v1, lip), place(u0, v1, lip)], tone))
+        faces.append(([place(left(v0), v0, proud), place(right(v0), v0, proud), place(right(v1), v1, lip), place(left(v1), v1, lip)], tone))
         low = lip if k else -back
-        faces.append(([place(u0, v0, low), place(u1, v0, low), place(u1, v0, proud), place(u0, v0, proud)], toned(tone, 0.72)))
+        faces.append(([place(left(v0), v0, low), place(right(v0), v0, low), place(right(v0), v0, proud), place(left(v0), v0, proud)],
+                      toned(tone, 0.72)))
         profile += [(v0, proud), (v1, lip)]
     top = heights[-1]
     profile.append((top, -back))
-    faces.append(([place(u0, top, lip), place(u1, top, lip), place(u1, top, -back), place(u0, top, -back)], tones[0]))
-    faces.append(([place(u0, heights[0], -back), place(u1, heights[0], -back), place(u1, top, -back), place(u0, top, -back)], tones[0]))
-    for u in (u0, u1):
-        faces.append(([place(u, v, d) for v, d in profile], tones[0]))
+    faces.append(([place(left(top), top, lip), place(right(top), top, lip), place(right(top), top, -back), place(left(top), top, -back)], tones[0]))
+    faces.append(([place(left(heights[0]), heights[0], -back), place(right(heights[0]), heights[0], -back), place(right(top), top, -back),
+                   place(left(top), top, -back)], tones[0]))
+    for end in (left, right):
+        faces.append(([place(end(v), v, d) for v, d in profile], tones[0]))
     return house.solid(faces)
 
 
@@ -163,9 +168,10 @@ def board(house, place, low, high, tone, proud=0.055, lip=0.02, back=0.02):
     return house.loft(rings, [toned(tone, 0.72), tone, tone, tone], ends=tone)
 
 
-def sash(house, place, u, v, width, height, glass, frame, bars=(1, 2), casing=0.09, out=0.1, deep=0.02, lead=0.04):
-    """A window set on a boarded wall: glass `width` by `height` with its middle at (u, v), `deep` out of the wall, in a
-    casing of boards `casing` wide that stand `out` of it, under glazing bars (upright, level). A door is one without bars."""
+def sash(house, place, u, v, width, height, glass, frame, bars=(1, 2), casing=0.09, out=0.12, deep=0.065, lead=0.04):
+    """A window set on a boarded wall, whose boards go on behind it: glass `width` by `height` with its middle at (u, v),
+    `deep` out of the wall, in a casing of boards `casing` wide that stand `out` of it, under glazing bars (upright,
+    level). A door is one without bars."""
     w, h = width / 2, height / 2
     inner = rect(u - w, v - h, u + w, v + h)
     outer = rect(u - w - casing, v - h - casing, u + w + casing, v + h + casing)
@@ -180,3 +186,66 @@ def sash(house, place, u, v, width, height, glass, frame, bars=(1, 2), casing=0.
     house.bars(place, u - w, v - h, u + w, v + h, bars, deep, frame, wide=lead, thick=0.03)
     return house
 
+
+def stone(house, place, u0, u1, v0, v1, tone, out=0.08, back=0.14, salt=0):
+    """One field stone in the foot of a wall: a soft lump between two corners on `place`, leaning in a little towards a
+    face that stands `out` of it, more at one corner than at the next."""
+    lean = min(0.04, 0.16 * min(u1 - u0, v1 - v0))
+    front = []
+    for i, (u, v) in enumerate(rect(u0, v0, u1, v1)):
+        su, sv = (1 if i in (0, 3) else -1), (1 if i < 2 else -1)
+        front.append(place(u + su * lean * (0.4 + chance(salt, i, 1)), v + sv * lean * (0.4 + chance(salt, i, 2)), out * (0.6 + 0.7 * chance(salt, i, 3))))
+    return house.loft([[place(u, v, -back) for u, v in rect(u0, v0, u1, v1)], front], tone, crease=180)
+
+
+def fieldstones(house, place, u0, u1, top, bands, tones, size=0.55, out=0.08, back=0.14, joint=0.007, salt=0, pairs=0.5, clear=()):
+    """A footing of field stones laid dry along the foot of a wall drawn on `place`, from `u0` to `u1` and down from
+    `top`: each of `bands` is how high one course is, from the top one down, and the stones grow with the course they are
+    in. The top course mixes stones as high as itself with two smaller ones, one on the other (`pairs` is how often).
+    Every stone has its own size and tone, and one in six stands proud of the rest. They want something dark behind
+    them, which is what shows in the joints. None is laid within any of `clear`, each (x, z, how far round it): where
+    a step stands against the wall."""
+    high = top
+    for course, band in enumerate(bands):
+        length = size * (1 + 0.6 * course)
+        at, k = u0, 0
+        while at < u1 - 1e-6:
+            wide = length * (0.5 + 1.1 * chance(k, salt, course) ** 1.5)
+            if u1 - at - wide < length * 0.5:
+                wide = u1 - at
+            middle = place(at + wide / 2, 0, 0)
+            split = [0.0, 1.0]
+            if not course and wide < length * 1.1 and chance(k, salt, 7) < pairs:
+                split = [0.0, 0.36 + 0.28 * chance(k, salt, 8), 1.0]
+            if any(math.hypot(middle.x - x, middle.z - z) < reach for x, z, reach in clear):
+                split = []
+            for part, (a, b) in enumerate(zip(split, split[1:])):
+                mark = k * 3 + part + course * 101 + salt * 977
+                tone = tones[int(chance(mark, 4) * len(tones))]
+                proud = 1.9 if chance(mark, 5) < 0.17 else 1.0
+                # No two tops or feet are at one height, and the top one stops short of what stands on it.
+                foot = high - band * (1 - a) + (joint if a else -0.05 * chance(mark, 6))
+                head = high - band * (1 - b) - joint - (0.03 * chance(mark, 9) if b == 1.0 else 0)
+                stone(house, place, at + joint, at + wide - joint, foot, head, tone, out * proud, back, mark)
+            at += wide
+            k += 1
+        high -= band
+    return house
+
+
+def stone_foot(house, outline, top, bands, tones, salt=0, out=0.08, **how):
+    """Field stones all round the foot of an `outline`: see fieldstones. `bands` can be a function of the number of the
+    wall (counted along the outline walked with the building on the right), for a foot that shows more on one side
+    than on another. The stones of two walls meet round a corner that juts out."""
+    walk = outline if turning(outline) < 0 else outline[::-1]
+    count = len(walk)
+    ways = [(Vector(walk[(i + 1) % count]) - Vector(walk[i])).normalized() for i in range(count)]
+    # How far a wall's stones go on past each of its ends: out round a corner, and short of one that turns in.
+    past = [-max(-1.0, min(1.0, ways[i - 1].x * ways[i].y - ways[i - 1].y * ways[i].x)) * out * 0.8 for i in range(count)]
+    for i in range(count):
+        (x0, z0), (x1, z1) = walk[i], walk[(i + 1) % count]
+        long = math.hypot(x1 - x0, z1 - z0)
+        place = Place((x0, 0, z0), (x1 - x0, 0, z1 - z0))
+        fieldstones(house, place, -past[i], long + past[(i + 1) % count], top, bands(i) if callable(bands) else bands, tones, salt=salt + i * 13,
+                    out=out, **how)
+    return house
