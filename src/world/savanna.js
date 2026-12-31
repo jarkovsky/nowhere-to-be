@@ -697,7 +697,7 @@ export const SAVANNA_PLACES = {
   grove: { x: -2314, z: -456, r: 18 },
   hippos: { x: -2806, z: -370, r: 9 },
   weavers: { x: -2836, z: -410, r: 8 },
-  bones: { x: -2866, z: -196, r: 10 },
+  bones: { x: -2766, z: -152, r: 9 },
   leopard: { x: -2616, z: -190, r: 6 },
   plane: { x: -2436, z: -828, r: 9 },
   meerkats: { x: -2806, z: -545, r: 9 },

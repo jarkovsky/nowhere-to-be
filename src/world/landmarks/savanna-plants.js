@@ -8,6 +8,7 @@ import { foliageMaterial } from '../detail.js';
 import { SAVANNA, SAVANNA_LIE, SAVANNA_PLACES } from '../savanna.js';
 import { terrainHeight } from '../terrain.js';
 import { broadleafGeometry, bushGeometry, shadowCaster } from '../trees.js';
+import { PAINTED } from './savanna-finds.js';
 import { savannaGrassGeometry } from './savanna-grass.js';
 import { PASTURES } from './savanna-herd.js';
 import { ACACIAS, acaciaGeometry } from './savanna-trees.js';
@@ -29,6 +30,8 @@ export const CLEARINGS = [
     .filter(([id]) => id !== 'herd')
     .map(([, { x, z, r }]) => ({ x, z, r: r + 7 })),
   { x: city.x, z: city.z, r: 34 },
+  { x: SAVANNA_LIE.hide.x, z: SAVANNA_LIE.hide.z, r: 22 },
+  { x: PAINTED.x, z: PAINTED.z, r: 17 },
   // Where the car comes to when it is sent here, and the camp.
   { ...SAVANNA.campsite, r: 17 },
 ];
@@ -322,9 +325,7 @@ export function grassHigh(x, z) {
     shallowOut(x, z),
     (city ? Math.hypot(x - city.x, z - city.z) : 99) - 20,
   );
-  return (
-    drift * smoothstep(from, 0, 14) * (1 - smoothstep(graniteAt(x, z), -1.5, 0.5)) * smoothstep(burntOut(x, z), 0, 8)
-  );
+  return drift * smoothstep(from, 0, 14) * (1 - smoothstep(graniteAt(x, z), 0, 1)) * smoothstep(burntOut(x, z), 0, 8);
 }
 
 const clear = (x, z, by) => {
@@ -348,7 +349,7 @@ function* tallGrass(kit) {
   };
   cover(kit, {
     near: 34,
-    each: 120,
+    each: 66,
     geometry: savannaGrassGeometry('tall', { level: 0.85 }),
     material: foliageMaterial('grass', 34),
     scale: 1.7,
@@ -358,7 +359,7 @@ function* tallGrass(kit) {
   yield 'grass';
   cover(kit, {
     near: 120,
-    each: 52,
+    each: 26,
     geometry: savannaGrassGeometry('tall', { level: 0.85, far: true, seed: 3 }),
     material: foliageMaterial('grass', 120),
     scale: 2.2,
