@@ -8,7 +8,7 @@ import { roofAlong } from '../roofs.js';
 import { haze } from '../sight.js';
 import { terrainHeight } from '../terrain.js';
 import { Faces } from './highlands-faces.js';
-import { layCave, layFront, layIceTop, layMouth } from './highlands-ice.js';
+import { layCave, layFront, layIceTop, layLip, layMouth } from './highlands-ice.js';
 import { softDisc } from './highlands-kit.js';
 
 const { front, behindFront, iceTop, plain, lagoon, outOfLagoon, brink } = HIGHLANDS_LIE;
@@ -16,6 +16,7 @@ const WAY = HIGHLANDS.ways.find(({ id }) => id === 'highlands-cave');
 
 /** How far along its way the cave begins, and how far round the way's end its last chamber reaches. */
 const MOUTH = WAY.path.samples.find(p => behindFront(p.x, p.z) > -3).s;
+const MOUTH_SEED = 5;
 const ROOM = 13.5;
 const LONG = WAY.path.length - MOUTH + ROOM - 0.5;
 /** How wide the passage is from its middle, and how high. */
@@ -99,7 +100,7 @@ export function* glacierSlices(kit) {
       faces,
       { plain },
     );
-    const slabs = layMouth(cave, faces, { wide: 14.5, high: brink - 4, seed: 5, plain });
+    const slabs = layMouth(cave, faces, { wide: 14.5, high: brink - 4, seed: MOUTH_SEED, plain });
     yield 'glacier';
     // The back of it, in squares along its front and over the cave.
     const over = (x, z) => iceTop(x, z, Math.max(0, behindFront(x, z)));
@@ -153,6 +154,7 @@ export function* glacierSlices(kit) {
     function* (group) {
       const faces = new Faces();
       yield* layCave(cave, faces, { step: 0.95, round: 20 });
+      layLip(cave, faces, { seed: MOUTH_SEED });
       yield 'cave';
       const mesh = new THREE.Mesh(faces.geometry(46), caveMaterial);
       mesh.name = 'cave';

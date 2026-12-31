@@ -327,6 +327,45 @@ export function* layIceTop({ across, along, spot, top, ground, rough, wanted, se
   }
 }
 
+/** How much further than evenly the edge of the cave's mouth has melted away at the angle `a` round it, in metres. */
+const wornBy = (a, seed) => 1.1 * valueNoise(a * 2.6, 7, seed + 3) + 0.35 * valueNoise(a * 7, 9, seed + 3);
+
+/**
+ * The thick edge of the mouth of the cave, of the cave's own ice: from the arch of the wall before it (see layMouth, which has the same
+ * `seed`) in under the hollows of the cave, and out behind them again, so that nothing shows between the two.
+ */
+export function layLip(cave, faces, { round = 22, seed = 1 } = {}) {
+  const ring = (s, wider, ahead = 0) =>
+    Array.from({ length: round + 1 }, (_, i) => {
+      const a = Math.PI * (i / round);
+      // Its inner edge runs now further in, now less far.
+      const deep = s && s + 1.3 * (valueNoise(a * 3.1, 2, seed + 6) - 0.5);
+      const q = cave.at(deep);
+      const more = wider(a);
+      const across = -Math.cos(a) * (cave.half(deep) + more);
+      const up = Math.sin(a) ** 0.72 * (cave.high(deep) + more) - (i === 0 || i === round ? 1.4 : 0);
+      const color = CLEAR.clone().lerp(BLUE, 0.15 + 0.7 * valueNoise(a * 4, s, seed + 4));
+      color.lerp(LIGHT, smoothstep(up, 3.5, 7) * 0.25).lerp(SILT, smoothstep(up, 1.5, 0.1) * 0.6);
+      return { x: q.x - q.dz * across - q.dx * ahead, y: q.y + up, z: q.z + q.dx * across - q.dz * ahead, color };
+    });
+  const scoop = k => a => 0.1 - 0.45 * valueNoise(a * 3.4, k, seed + 8);
+  const rings = [
+    ring(0, a => 0.5 + wornBy(a, seed), 1.2),
+    ring(0, scoop(1)),
+    ring(1.3, scoop(2)),
+    ring(2.6, () => 0),
+    ring(3, () => 1.8),
+  ];
+  const { x, y, z, dx, dz } = cave.at(1);
+  for (let k = 0; k < rings.length - 1; k++)
+    for (let i = 0; i < round; i++) {
+      const [a, b, c, d] = [rings[k][i], rings[k][i + 1], rings[k + 1][i + 1], rings[k + 1][i]];
+      const middle = { x: x - (a.x + c.x) / 2, y: y + 2 - (a.y + c.y) / 2, z: z - (a.z + c.z) / 2 };
+      const last = k === rings.length - 2;
+      faces.quad(a, b, c, d, [a.color, b.color, c.color, d.color], last ? { x: dx, y: 0, z: dz } : middle);
+    }
+}
+
 /**
  * The mouth of the cave: a wall of ice about the opening, from the cave's own edge out to `wide` metres either side of its middle and up to
  * `high`, broken along its top. `cave` is as layCave has it; it is laid at its beginning, facing out. Before that wall stand slabs of the
@@ -351,8 +390,9 @@ export function layMouth(cave, faces, { wide, high, round = 22, seed = 1, plain 
       const [sx, sy] = [c * grow, Math.sin(a) * grow];
       const ragged = k === 3 ? (valueNoise(i * 0.9, 3, seed) - 0.5) * 3 * u : 0;
       const rough = k ? (valueNoise(i * 1.3, k * 2.1, seed + 1) - 0.4) * 2.4 : 0;
-      const across = lerp(c * (w + 0.5), sx, t);
-      const up = lerp(u * (h + 0.5), sy, t) + ragged - (i === 0 || i === round ? 0.8 : 0);
+      const worn = 0.5 + wornBy(a, seed);
+      const across = lerp(c * (w + worn), sx, t);
+      const up = lerp(u * (h + worn), sy, t) + ragged - (i === 0 || i === round ? 0.8 : 0);
       const color = [CLEAR, BLUE, PALE, WHITE][k].clone().lerp(PALE, 0.25 + 0.3 * valueNoise(i, k * 3, seed + 2));
       return { ...place(across, up, 1.2 + rough - t * 1.6), color: color.lerp(DIRT, smoothstep(up, 2.6, 0) * 0.7) };
     }),
@@ -362,7 +402,6 @@ export function layMouth(cave, faces, { wide, high, round = 22, seed = 1, plain 
       const [a, b, c, d] = [rings[k][i], rings[k][i + 1], rings[k + 1][i + 1], rings[k + 1][i]];
       faces.quad(a, b, c, d, [a.color, b.color, c.color, d.color], out);
     }
-
   const random = createRandom(seed * 181 + 9);
   const solid = [];
   const slab = ({ across, ahead, thick, deep, low, top, lean, under = null }) => {

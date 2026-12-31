@@ -6,7 +6,7 @@ import { fractalNoise, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { WETNESS, detailMap } from '../detail.js';
 
 /** How far apart the points of the skin are, from close by. */
-const STEP = 0.76;
+const STEP = 0.78;
 
 const MOSS = new THREE.Color('#7f8d3c');
 const LUSH = new THREE.Color('#9ba748');
