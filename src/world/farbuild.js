@@ -330,8 +330,7 @@ class FarLand {
     const field = farField(land);
     const colors = field.colors(groundColors, snowCover);
     yield 'colours';
-    const grid = { ...field, heights: field.heights, normal: (ix, iz, out) => field.normal(ix, iz, out) };
-    const ground = yield* groundSlices(colors, grid);
+    const ground = yield* groundSlices(colors, field.grid());
     yield 'ground';
     this.ground = ground;
     this.backs = yield* backsSlices(land);
