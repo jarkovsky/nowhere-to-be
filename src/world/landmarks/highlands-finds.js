@@ -462,7 +462,7 @@ export function buildHighHut(group) {
   // Its gable looks down over the plain.
   const hut = setDown(group, near, [-440, 251], { ry: facing(0.93, -0.36), far: plain, apart: 150, sunk: 0.1 });
   const pane = hut.at(0, 2.65, 2.2);
-  group.add(glowPoints([{ at: pane.toArray(), size: 6, facing: [0.93, 0, -0.36] }], LAMPS));
+  group.add(glowPoints([{ at: pane.toArray(), size: 11, facing: [0.93, 0, -0.36] }], LAMPS));
 }
 
 // --- The mud pots -------------------------------------------------------------------------

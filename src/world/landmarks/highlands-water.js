@@ -5,16 +5,14 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { SWAY, detailMap } from '../detail.js';
-import { HIGHLANDS_LIE } from '../highlands.js';
+import { farField } from '../farfields.js';
+import { HIGHLANDS, HIGHLANDS_LIE } from '../highlands.js';
 import { HAZE } from '../sky.js';
 import { terrainHeight } from '../terrain.js';
 import { LIGHTS } from './highlands-kit.js';
 
 const { place, lagoon, outOfLagoon, behindFront, brink, river, riverAt, floorHalf, gut, pool, rill, beck } =
   HIGHLANDS_LIE;
-
-/** The side of the squares it is laid in, in metres. */
-const CELL = 6;
 
 const BED = new THREE.Color('#5d6266');
 const MILK = new THREE.Color('#84918f');
@@ -115,13 +113,13 @@ const FRAGMENT = /* glsl */ `
   #include <opaque_fragment>
 `;
 
-/** Where the water ends: along a ragged line where it is only just over its bed, not where two planes happen to meet. */
+/** Where the water ends: along a ragged line a little in from where it would meet its bed, not where two planes happen to meet. */
 const SHORE = /* glsl */ `
   #include <color_fragment>
   float shoal = vDeep;
   if ( vDeep < 0.4 ) {
-    shoal += ( texture2D( groundDetail, vWater.xz / 13.0 ).a - 0.5 ) * 0.3;
-    shoal += ( texture2D( groundDetail, vWater.xz / 3.3 ).a - 0.5 ) * 0.12;
+    shoal += ( texture2D( groundDetail, vWater.xz / 13.0 ).a - 0.7 ) * 0.3;
+    shoal += ( texture2D( groundDetail, vWater.xz / 3.3 ).a - 0.7 ) * 0.12;
     if ( shoal < 0.015 ) discard;
   }
 `;
@@ -209,13 +207,17 @@ export function* waterSlices(group) {
     currents.push(...current);
     return positions.length / 3 - 1;
   };
+  // It is laid along the lines of the ground's own grid, each square split as the ground's is: so how deep it is comes
+  // out right all over, and it frays wherever it meets the ground.
+  const { xs, zs } = farField(HIGHLANDS).grid();
   const [x0, z0] = place([-330, -300]);
-  const [columns, rows] = [Math.ceil(900 / CELL), Math.ceil(400 / CELL)];
+  const [i0, j0] = [xs.findIndex(x => x >= x0), zs.findIndex(z => z >= z0)];
+  const [i1, j1] = [xs.findIndex(x => x >= x0 + 900 || x === xs.at(-1)), zs.findIndex(z => z >= z0 + 400)];
   const corners = new Map();
   const corner = (i, j) => {
-    const key = j * (columns + 1) + i;
+    const key = j * xs.length + i;
     if (!corners.has(key)) {
-      const [x, z] = [x0 + i * CELL, z0 + j * CELL];
+      const [x, z] = [xs[i], zs[j]];
       const found = cornerAt(x, z);
       if (found) Object.assign(found, { x, z, index: -1 });
       corners.set(key, found);
@@ -223,19 +225,16 @@ export function* waterSlices(group) {
     return corners.get(key);
   };
   yield 'water';
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < columns; i++) {
+  for (let j = j0; j < j1; j++) {
+    for (let i = i0; i < i1; i++) {
       const quad = [corner(i, j), corner(i, j + 1), corner(i + 1, j + 1), corner(i + 1, j)];
       if (quad.some(at => !at)) continue;
-      const wet =
-        quad.some(at => at.bed < at.y + 0.02) ||
-        terrainHeight(x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL) < quad[0].y;
-      if (!wet) continue;
+      if (!quad.some(at => at.bed < at.y + 0.02)) continue;
       const [a, b, c, d] = quad.map(at => {
         if (at.index < 0) at.index = put(at.x, at.y, at.z, at.color, at.current, at.y - at.bed);
         return at.index;
       });
-      indices.push(a, b, c, a, c, d);
+      indices.push(a, b, d, d, b, c);
     }
     if (j % 3 === 2) yield 'water';
   }
