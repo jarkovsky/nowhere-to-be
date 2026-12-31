@@ -130,23 +130,29 @@ test('the land knows where each kind of animal is before it is first drawn, or i
   }
 });
 
-test('the raven is there for a car all the way round the loop', () => {
+/** Drives round the loop from `from` metres on in the land as it is drawn, and says what must be drawn of `name` within `reach` metres of the car all that way. */
+function thereFor(name, reach, from = 0) {
   const { scene, lands } = buildLand(HIGHLANDS);
   const { maps } = createShadowMaps(new THREE.DirectionalLight());
   const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 3000);
-  for (let s = 0; s < path.length; s += 1.2) {
+  for (let s = from; s < path.length; s += 1.2) {
     const { x, z, dx, dz } = path.at(s);
     camera.position.set(x - dx * 14, terrainHeight(x, z) + 6, z - dz * 14);
     camera.lookAt(x, terrainHeight(x, z), z);
     lands.update(0.1, camera, maps, { player: carAt(x, z, dx * 12, dz * 12) });
-    const raven = scene.getObjectByName('raven');
+    const animal = scene.getObjectByName(name);
     // The parts it doesn't show, folded wings or spread ones, are put away far off.
-    const near = raven.children.filter(
-      ({ instanceMatrix: { array } }) => Math.hypot(array[12] - x, array[14] - z) < 240,
+    const near = animal.children.filter(
+      ({ instanceMatrix }) =>
+        instanceMatrix && Math.hypot(instanceMatrix.array[12] - x, instanceMatrix.array[14] - z) < reach,
     );
-    assert.ok(raven.visible && near.length > 1, `none ${Math.round(s)} m on`);
+    assert.ok(animal.visible && near.length > 1, `no ${name} ${Math.round(s)} m on`);
   }
-});
+}
+
+test('the raven is there for a car all the way round the loop', () => thereFor('raven', 240));
+
+test('the owl is on her stones for a car that comes by on the loop', () => thereFor('owl', 190, 1580));
 
 test('the owl flies to another of her stones when a car comes close, and sits still for one that keeps off', () => {
   const { bird, update, getState } = built(buildOwl);
