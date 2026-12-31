@@ -1000,6 +1000,9 @@ function stand(parts, name, place) {
 /** Nearer than this to the camera, a sign is drawn as it was made in Blender; further off it is a few boxes. */
 const SIGN_NEAR = 90;
 
+/** What is on a sign comes out over this share of the way to it from where it begins to: a small one's from 125 m off to 90. */
+const EASE = 0.28;
+
 /**
  * All the signs whose places are in `stands`, by the name of their model, as a few meshes drawn many times over.
  * They stand all over the valley, so only those near the camera have their bolts, clamps and stones. Gives back a
@@ -1619,10 +1622,15 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
 
   // Each face with writing or a picture on it is drawn on its own, so it is only drawn near
   // enough to make out (further for a bigger one), or a view out over the valley would take in
-  // dozens. Past that, the board is plain.
+  // dozens. Past that, the board is plain, and what is on it comes out little by little, as a sharp
+  // screen would show it change. The board behind is there first, and what is seen through goes over both.
   const faces = scene.children
     .filter(o => o.material?.map)
-    .map(face => ({ face, reach: Math.max(90, 50 * face.geometry.parameters.width) }));
+    .map(face => ({ face, reach: Math.max(125, 50 * face.geometry.parameters.width) }));
+  for (const { face } of faces) {
+    face.material.transparent = true;
+    face.renderOrder = -1;
+  }
   // Nor is its picture sent to the graphics card from further off (see sending.js).
   for (const { face, reach } of faces) face.userData.within = reach;
   const last = { x: Infinity, z: Infinity };
@@ -1637,7 +1645,9 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
       last.x = x;
       last.z = z;
       for (const { face, reach } of faces) {
-        face.visible = (face.position.x - x) ** 2 + (face.position.z - z) ** 2 < reach * reach;
+        const near = 1 - Math.hypot(face.position.x - x, face.position.z - z) / reach;
+        face.visible = near > 0;
+        face.material.opacity = Math.min(1, near / EASE);
       }
       if ((x - sorted.x) ** 2 + (z - sorted.z) ** 2 < 100) return;
       sorted.x = x;
