@@ -9,7 +9,7 @@
 #   tank, water   the tank, about its own middle, and the water's surface in it
 #   far     tower and tail from far off (the wheel and the tank go on being drawn)
 #
-# Blender -b --factory-startup -P models/windpump.py
+# Blender -b --factory-startup -P models/cabinpump.py
 import math
 import os
 import sys

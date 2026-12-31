@@ -8,7 +8,7 @@
 #   flame      the burner's flame, about its foot: drawn only while it burns
 #   far        all of it, from afar
 #
-# Blender -b --factory-startup -P models/balloon.py
+# Blender -b --factory-startup -P models/dawnballoon.py
 import math
 import os
 import sys

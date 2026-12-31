@@ -14,8 +14,10 @@ import {
   buildTortoise,
 } from './canyonlands-animals.js';
 import { edgesSlices } from './canyonlands-edge.js';
+import { bladeSlices, buildEcho, buildTumbleweed, cairnsSlices, ledgesSlices } from './canyonlands-finds.js';
 import { growthSlices } from './canyonlands-growth.js';
 import { buildBalloon, buildCabin, buildPickup, buildVillage } from './canyonlands-places.js';
+import { rainSlices } from './canyonlands-rain.js';
 import {
   buildArch,
   buildBalanced,
@@ -39,10 +41,21 @@ const begun = build => (group, obstacles) => {
 
 /** Builds what is in the canyonlands, a slice at a time: yield between its parts, every few milliseconds. */
 export function* canyonlandsSlices(kit) {
-  yield* kit.stand('walls', wallsSlices);
+  let [walls, slot] = [null, null];
+  yield* kit.stand('walls', function* (group, obstacles) {
+    walls = group;
+    yield* wallsSlices(group, obstacles);
+  });
   yield* kit.stand('buttes', buttesSlices);
   yield* kit.stand('edges', edgesSlices, { sight: 900 });
-  yield* kit.stand('slot', slotRock, { sight: 420 });
+  yield* kit.stand(
+    'slot',
+    function* (group, obstacles) {
+      slot = group;
+      return yield* slotRock(group, obstacles);
+    },
+    { sight: 420 },
+  );
   yield* kit.stand('swells', swellsSlices, { sight: 700 });
   yield* kit.stand('arch', buildArch);
   yield* kit.stand('fin', buildFin, { sight: 900 });
@@ -57,6 +70,25 @@ export function* canyonlandsSlices(kit) {
   yield* kit.stand('pickup', buildPickup, { sight: 200 });
   yield* kit.stand('balloon', begun(buildBalloon), { sight: 800, roams: 130 });
   yield* growthSlices(kit);
+  // The small finds, and what rain brings.
+  yield* kit.stand('ledges', group => ledgesSlices(group, kit), { sight: 220 });
+  yield* kit.stand('cairns', cairnsSlices, { sight: 220 });
+  yield* kit.stand(
+    'spiral',
+    function* (group) {
+      const [blade, echo] = [yield* bladeSlices(group, slot), buildEcho()];
+      return {
+        hearHorn: echo.hearHorn,
+        update(dt) {
+          blade.update(dt);
+          echo.update(dt);
+        },
+      };
+    },
+    { sight: 180 },
+  );
+  yield* kit.stand('tumbleweed', buildTumbleweed, { sight: 200, roams: 150 });
+  yield* kit.stand('rain', group => rainSlices(group, walls), { sight: 700 });
   // Those that live here.
   yield* kit.stand('pronghorn', begun(buildPronghorn), { sight: 230, roams: 24 });
   yield* kit.stand('bighorn', begun(buildBighorn), { sight: 230, roams: 12 });

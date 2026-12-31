@@ -165,7 +165,11 @@ export function* buttesSlices(group, obstacles) {
  * The rock inside the slot: the sun hardly gets down there, but it is thrown from one side to the other all the way down, so
  * the rock is lit in its own colour, the more so the brighter it is.
  */
-const slotMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffffff', emissiveIntensity: 0 });
+export const slotMaterial = new THREE.MeshLambertMaterial({
+  vertexColors: true,
+  emissive: '#ffffff',
+  emissiveIntensity: 0,
+});
 slotMaterial.onBeforeCompile = shader => {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float inside;\nvarying float vInside;')

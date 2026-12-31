@@ -73,7 +73,7 @@ export const TANK = [-8.5, 204.5];
 export function buildCabin(group, obstacles) {
   const own = fromMiddle(group);
   const cabin = model('prospector');
-  const pump = model('windpump');
+  const pump = model('cabinpump');
   const place = ({ at, ry }) => matrixAt(at, lies(...at), ry);
   const house = drawModel(cabin, { at: matrixAt([0, 0], 0, CABIN.ry), without: ['glow'], far: 100 });
   house.position.set(CABIN.at[0], lies(...CABIN.at), CABIN.at[1]);
@@ -150,7 +150,7 @@ const HIGH = 62;
 /** The balloon: it stands on the flat by day, lies packed in its basket at night, and flies once as the day comes. */
 export function buildBalloon(group, obstacles) {
   const own = fromMiddle(group);
-  const found = model('balloon');
+  const found = model('dawnballoon');
   const root = new THREE.Group();
   own.add(root);
   const mesh = name => {
