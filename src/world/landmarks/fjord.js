@@ -9,13 +9,11 @@ import { HULL } from '../../core/ferry.js';
 import { FERRY_QUAY, FJORD, FJORD_VILLAGE, TRACKS, winterness } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke, flatMaterial, prism } from '../build.js';
-import { gabledHouse } from './house.js';
 import { canvasTexture } from './signs.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
 
-const WHITE = '#f1ede2';
 const CONCRETE = '#a7a59b';
 const STEEL = '#5e676b';
 const DECK = '#7d817d';
@@ -80,26 +78,62 @@ function house(parts, obstacles, spot, { model, mirrored = false, x = 0, z = 0 }
   return smoke && at(x + side * smoke.x, smoke.y, z + smoke.z);
 }
 
-/** A boathouse at the water's edge: red boards, a dark roof and big doors facing the water. */
-function boathouse(parts, obstacles, spot) {
-  const frame = framer(spot);
-  const { at } = frame;
-  const [width, depth, eave, ridge] = [4.6, 7, 2.6, 4.6];
+/**
+ * The two boathouses, each traced from a naust that stands (see models/<its name>.py), on the spots of
+ * FJORD_VILLAGE.boathouses: the one with wide doors, and the long, low one with a door left open, which is set `back`
+ * from the bank by what it is longer. `halfX`, `halfZ` and `tall` are the oblong each takes up, and `slip` is how far
+ * to the right of its middle its slip of poles runs down to the water.
+ */
+const BOATHOUSES = [
+  { model: 'naust', halfX: 2.45, halfZ: 3.6, tall: 3.8, back: 0, slip: 0 },
+  { model: 'longnaust', halfX: 2.35, halfZ: 4.4, tall: 3.75, back: 0.8, slip: -0.15 },
+];
+
+/** How far a slip runs out from the doors before the water covers it. */
+const SLIP = 2.6;
+
+/** A boathouse at the water's edge, in the red its spot gives it, its doors and its slip to the water. */
+function boathouse(parts, obstacles, spot, { model, halfX, halfZ, tall, back, slip }) {
+  const { at, local, rotation } = framer(spot);
+  building(model)?.add(parts, at(0, 0, -back), undefined, false, { walls: spot.paint });
   obstacles.push(
-    gabledHouse(parts, frame, {
-      width,
-      depth,
-      eave,
-      ridge: ridge + 0.05,
-      overhang: 0.35,
-      walls: spot.paint,
-      roof: '#4d4f4c',
-    }),
+    { ...local(0, -back), halfX, halfZ, rotation, radius: 0, tall },
+    { ...local(slip, halfZ - back + SLIP / 2), halfX: 1.3, halfZ: SLIP / 2, rotation, radius: 0 },
   );
-  parts.box(2.8, 2.2, 0.1, '#7d2a20', at(0, 1.1, depth / 2 + 0.02)); // doors
-  parts.box(0.12, 2.3, 0.14, WHITE, at(0, 1.15, depth / 2 + 0.06));
-  parts.box(3.1, 0.14, 0.14, WHITE, at(0, 2.3, depth / 2 + 0.06));
-  for (const side of [-1, 1]) parts.box(0.18, eave, 0.18, WHITE, at(side * (width / 2), eave / 2, depth / 2));
+}
+
+/** What a boat laid up ashore is painted. */
+const BOAT_PAINT = '#e7e2d3';
+
+/**
+ * How a rowing boat lies ashore (see models/rowingboat.py): its keel is on the ground this far aft and forward of
+ * its middle, a little way into the turf, and it heels until the turn of its bilge is down as well.
+ */
+const KEEL = { aft: 1.9, fore: 1.3, heel: 0.2, sunk: 0.03 };
+
+/**
+ * A rowing boat laid up on the grass `lx` to the right and `lz` to the front of a spot, its bow inland and `yaw`
+ * off the way the spot's back faces, lying along the ground as it falls there. Its oars are indoors.
+ */
+function laidUp(parts, obstacles, spot, lx, lz, yaw) {
+  const skiff = building('rowingboat');
+  if (!skiff) return;
+  const { x, z } = framer(spot).local(lx, lz);
+  const heading = spot.rotation + Math.PI + yaw;
+  const ground = k => terrainHeight(x + Math.sin(heading) * k, z + Math.cos(heading) * k);
+  const [stern, bow] = [ground(-KEEL.aft), ground(KEEL.fore)];
+  const slope = (bow - stern) / (KEEL.aft + KEEL.fore);
+  const base = new THREE.Matrix4().compose(
+    new THREE.Vector3(x, stern + slope * KEEL.aft - KEEL.sunk, z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.atan(slope), heading + Math.PI, KEEL.heel, 'YXZ')),
+    new THREE.Vector3(1, 1, 1),
+  );
+  for (const [name, paint] of [
+    ['painted', BOAT_PAINT],
+    ['trim', null],
+  ])
+    parts.add(skiff.shape(name), paint, base.clone().multiply(skiff.file.node(name).modelMatrix));
+  obstacles.push({ x, z, halfX: 0.85, halfZ: 2.25, rotation: heading, radius: 0 });
 }
 
 /** How far to the left of its spot the church is set down, which brings the middle of its length over it. */
@@ -427,7 +461,9 @@ export function buildFjord(scene, obstacles) {
   water(scene);
   const parts = new PartsBuilder();
   const chimneys = FJORD_VILLAGE.houses.map((spot, i) => house(parts, obstacles, spot, STANDING[i]));
-  for (const spot of FJORD_VILLAGE.boathouses) boathouse(parts, obstacles, spot);
+  FJORD_VILLAGE.boathouses.forEach((spot, i) => boathouse(parts, obstacles, spot, BOATHOUSES[i]));
+  // A boat drawn up beside the first boathouse, on the side of the houses, its bow inland.
+  laidUp(parts, obstacles, FJORD_VILLAGE.boathouses[0], -4.1, 0.6, 0.14);
   staveChurch(parts, obstacles, FJORD_VILLAGE.church);
   ferryQuay(parts, obstacles);
   trollSign(scene, parts);

@@ -2594,7 +2594,7 @@
     },
     "longhouse": {
       "kind": "prop",
-      "source": "99089f703238f626",
+      "source": "bf6377b3af964de4",
       "file": "6d554b0c323a9601",
       "blender": "5.2.1",
       "bytes": 98276,
@@ -2605,6 +2605,21 @@
         { "name": "far.walls", "parent": null, "triangles": 16 },
         { "name": "house", "parent": null, "triangles": 1604 },
         { "name": "walls", "parent": null, "triangles": 264 }
+      ]
+    },
+    "longnaust": {
+      "kind": "prop",
+      "source": "05a3deb5c99993eb",
+      "file": "cd191a0f3242759b",
+      "blender": "5.2.1",
+      "bytes": 59096,
+      "triangles": 1240,
+      "far": 52,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 36 },
+        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "house", "parent": null, "triangles": 612 },
+        { "name": "walls", "parent": null, "triangles": 628 }
       ]
     },
     "lorry": {
@@ -2960,6 +2975,21 @@
       "nodes": [
         { "name": "far", "parent": null, "triangles": 594 },
         { "name": "trim", "parent": null, "triangles": 2690 }
+      ]
+    },
+    "naust": {
+      "kind": "prop",
+      "source": "9fe1833b45d9275c",
+      "file": "da67f4c15233a631",
+      "blender": "5.2.1",
+      "bytes": 56480,
+      "triangles": 1144,
+      "far": 52,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 36 },
+        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "house", "parent": null, "triangles": 696 },
+        { "name": "walls", "parent": null, "triangles": 448 }
       ]
     },
     "offroader": {
@@ -3913,7 +3943,7 @@
     },
     "schoolhouse": {
       "kind": "prop",
-      "source": "63f572e801172bcf",
+      "source": "20d91932d6f4fe78",
       "file": "0131e25a61ea803b",
       "blender": "5.2.1",
       "bytes": 99956,
@@ -4246,7 +4276,7 @@
     },
     "stavechurch": {
       "kind": "landmark",
-      "source": "c8dd9d7106576c24",
+      "source": "d54c68991a90b6a5",
       "file": "d6d5b9a9bd6fda72",
       "blender": "5.2.1",
       "bytes": 356376,
@@ -4807,7 +4837,7 @@
     },
     "turfhouse": {
       "kind": "prop",
-      "source": "5d8771868b78a096",
+      "source": "3b21f11206279ef7",
       "file": "8271f43fe02ee778",
       "blender": "5.2.1",
       "bytes": 128672,

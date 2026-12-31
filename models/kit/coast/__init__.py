@@ -93,7 +93,9 @@ def skirt(house, eaves, tops, courses, tones, pieces=1, step=0.05, thick=0.09, u
 
 def planks(house, place, u0, u1, v0, v1, tones, wide=0.45, proud=0.028, back=0.07, groove=None, salt=0):
     """A wall of upright boards on `place` from `u0` to `u1` and `v0` up to `v1`, every other one standing `proud` of its
-    neighbours, each in one of `tones`. It is `back` through behind its face."""
+    neighbours, each in one of `tones`. It is `back` through behind its face. `v1` can be a function of how far
+    along the wall, for the boards up a gable, whose tops are cut to the roof."""
+    top = v1 if callable(v1) else (lambda u: v1)
     count = max(1, round((u1 - u0) / wide))
     groove = groove or toned(tones[0], 0.6)
     ring, around = [(u0, -back)], [tones[0]]
@@ -107,7 +109,7 @@ def planks(house, place, u0, u1, v0, v1, tones, wide=0.45, proud=0.028, back=0.0
     ring.append((u1, -back))
     around[-1] = tones[0]
     around.append(tones[0])
-    return house.loft([[place(u, v, d) for u, d in ring] for v in (v0, v1)], around, ends=groove)
+    return house.loft([[place(u, v0, d) for u, d in ring], [place(u, top(u), d) for u, d in ring]], around, ends=groove)
 
 
 def clad(house, place, half, heights, tones, proud=0.06, lip=0.012, back=0.03, pieces=1, salt=0, middle=0.0):
