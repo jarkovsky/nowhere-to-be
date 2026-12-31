@@ -1,10 +1,10 @@
 // The savanna's bare rock: the granite domes, drawn finer than the ground they are part of, with the skins that are coming off
-// them and the long cracks; the slabs and the boulders at their feet; the rock that is balanced beside the hard trail and
+// them and the marks the rain leaves; the slabs and the boulders at their feet; the rock that is balanced beside the hard trail and
 // rings; and the red cliff along the top of the escarpment, with what has fallen from it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, createRandom, fractalNoise, smoothstep, valueNoise } from '../../core/math.js';
-import { flatMaterial } from '../build.js';
+import { detailMap, wetsWithGround } from '../detail.js';
 import { rockMaterial } from '../rocks.js';
 import { SAVANNA, SAVANNA_LIE } from '../savanna.js';
 import { terrainHeight } from '../terrain.js';
@@ -47,6 +47,70 @@ function skinned(x, z) {
   lie.h = base + lift - 0.7 * (1 - smoothstep(out, 0.1, 0.7));
   return lie;
 }
+
+/**
+ * What is finer on granite than its corners are: the dark lines the rain leaves down its sides, the edges of the skins
+ * that come off it, lichen in rings and spots, and its grain.
+ */
+const GRANITE_DETAIL = /* glsl */ `
+  #include <color_fragment>
+  {
+    vec3 stoneUp = normalize( vStoneNormal );
+    float stoneSteep = 1.0 - stoneUp.y;
+    vec2 stoneSide = stoneUp.xz * stoneUp.xz;
+    float stoneTurn = stoneSide.x / max( stoneSide.x + stoneSide.y, 0.0001 );
+    // Down the rock, by how far round it a dot is: along the one way or the other, as it faces.
+    vec2 runs = mix(
+      texture2D( groundDetail, vec2( vStone.x / 21.0, vStone.y / 95.0 ) ).rg,
+      texture2D( groundDetail, vec2( vStone.z / 21.0, vStone.y / 95.0 + 0.37 ) ).rg,
+      smoothstep( 0.3, 0.7, stoneTurn )
+    );
+    float wetLine = smoothstep( 0.55, 0.66, runs.r ) * smoothstep( 0.1, 0.3, stoneSteep );
+    float thinLine = smoothstep( 0.62, 0.68, runs.g ) * smoothstep( 0.16, 0.36, stoneSteep );
+    diffuseColor.rgb *= 1.0 - vec3( 0.36, 0.35, 0.31 ) * max( wetLine, thinLine * 0.7 );
+    vec2 stoneFlat = vStone.xz + vStone.y * vec2( 0.55, 0.38 );
+    vec4 broad = texture2D( groundDetail, stoneFlat / 38.0 );
+    // Where one skin ends and the next is bare: a thin dark edge, with its shade below it.
+    float skin = broad.r - 0.5;
+    diffuseColor.rgb *= 1.0 - 0.42 * ( 1.0 - smoothstep( 0.002, 0.009, abs( skin ) ) ) - 0.1 * smoothstep( 0.0, 0.004, skin ) * ( 1.0 - smoothstep( 0.0, 0.06, skin ) );
+    vec4 spots = texture2D( groundDetail, stoneFlat / 6.5 );
+    float lichen = smoothstep( 0.61, 0.67, spots.r ) * smoothstep( 0.42, 0.56, broad.g );
+    float rust = smoothstep( 0.64, 0.7, spots.g ) * smoothstep( 0.44, 0.58, broad.a );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.36, 0.39, 0.27 ), lichen * 0.55 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.47, 0.2, 0.07 ), rust * 0.42 );
+    float grain = texture2D( groundDetail, stoneFlat / 1.9 ).a;
+    diffuseColor.rgb *= 0.86 + 0.28 * grain;
+  }
+`;
+
+/** The domes' and the boulders' own rock, that gets wet as other rock does. Made once, for every visit. */
+const graniteMaterial = (() => {
+  const material = wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true, name: 'granite' }), {
+    darken: 0.4,
+    gloss: 0.18,
+  });
+  const wetten = material.onBeforeCompile;
+  const detail = detailMap();
+  material.onBeforeCompile = shader => {
+    shader.uniforms.groundDetail = detail;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStone;\nvarying vec3 vStoneNormal;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vStone = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
+        vStoneNormal = mat3( modelMatrix ) * normal;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform sampler2D groundDetail;\nvarying vec3 vStone;\nvarying vec3 vStoneNormal;',
+      )
+      .replace('#include <color_fragment>', GRANITE_DETAIL);
+    wetten(shader);
+  };
+  return material;
+})();
 
 /** The skin of rock over the domes round `place`, `reach` metres about it. */
 function* graniteSlices(group, { x: cx, z: cz }, reachX, reachZ) {
@@ -102,7 +166,7 @@ function* graniteSlices(group, { x: cx, z: cz }, reachX, reachZ) {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, rockMaterial);
+  const mesh = new THREE.Mesh(geometry, graniteMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.name = 'granite';
   group.add(mesh);
@@ -111,56 +175,6 @@ function* graniteSlices(group, { x: cx, z: cz }, reachX, reachZ) {
 
 /** How high the bare rock's own surface is at (x, z), for what lies on it. */
 export const rockAt = (x, z) => skinned(x, z).h;
-
-/** Long thin cracks over the domes, each a dark line that lies on the rock: from (x, z), the way `turn`, `long` metres. */
-const CRACKS = [
-  [-2684, -462, 0.4, 34],
-  [-2672, -440, 2.6, 26],
-  [-2656, -456, 1.3, 22],
-  [-2690, -446, 1.9, 24],
-  [-2622, -494, 0.2, 26],
-  [-2606, -480, 1.7, 20],
-  [-2716, -424, 0.7, 24],
-  [-2700, -414, 2.2, 18],
-  [-2642, -418, 0.9, 20],
-  [-2634, -404, 2.7, 16],
-  [-2908, -536, 1.2, 18],
-];
-function crackGeometry() {
-  const positions = [];
-  const index = [];
-  const colors = [];
-  const tone = new THREE.Color('#5b5248');
-  CRACKS.forEach(([x, z, turn, long], n) => {
-    let way = turn;
-    const steps = Math.round(long / 0.55);
-    let last = -1;
-    for (let k = 0; k <= steps; k++) {
-      const wide = 0.012 + 0.062 * Math.sin((k / steps) * Math.PI) ** 0.6;
-      const [s, c] = [Math.sin(way), Math.cos(way)];
-      const { h, granite } = skinned(x, z);
-      const right = skinned(x + c * 0.4, z - s * 0.4).h - h;
-      if (granite > 2.5 && !TRAIL.isNear(x, z, 6)) {
-        const first = positions.length / 3;
-        for (const side of [-1, 1]) {
-          positions.push(x + c * wide * side, h + 0.1 + right * 2.5 * wide * side, z - s * wide * side);
-          colors.push(tone.r, tone.g, tone.b);
-        }
-        if (last >= 0) index.push(last, first, last + 1, last + 1, first, first + 1);
-        last = first;
-      } else last = -1;
-      way += (valueNoise(k * 0.2, n * 7.3, 7787) - 0.5) * 0.28;
-      x += Math.sin(way) * 0.55;
-      z += Math.cos(way) * 0.55;
-    }
-  });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
-}
 
 const dummy = new THREE.Object3D();
 /** `geometry` where it stands: at (x, z), sunk by `sink`, turned and tipped, and `scale` its size (one number, or three). */
@@ -257,7 +271,7 @@ function* heapSlices(group, obstacles) {
   yield 'slabs';
   const mesh = new THREE.Mesh(
     mergeGeometries(pieces.map(piece => (piece.index ? piece.toNonIndexed() : piece))),
-    rockMaterial,
+    graniteMaterial,
   );
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.name = 'boulders';
@@ -269,10 +283,6 @@ function* heapSlices(group, obstacles) {
 export function* buildGranite(group, obstacles) {
   yield* graniteSlices(group, kopje, 94, 66);
   yield* graniteSlices(group, lions, 27, 36);
-  const cracks = new THREE.Mesh(crackGeometry(), flatMaterial('#ffffff', { vertexColors: true, flatShading: false }));
-  cracks.name = 'cracks';
-  group.add(cracks);
-  yield 'cracks';
   yield* heapSlices(group, obstacles);
 }
 
@@ -287,7 +297,7 @@ export function buildRingingRock(group, obstacles, ring = null) {
   const about = new THREE.Group();
   about.position.set(x, y, z);
   about.rotation.y = turn;
-  const [foot, block] = [new THREE.Mesh(seat, rockMaterial), new THREE.Mesh(rock, rockMaterial)];
+  const [foot, block] = [new THREE.Mesh(seat, graniteMaterial), new THREE.Mesh(rock, graniteMaterial)];
   block.position.y = RINGING_ROCK.seat * 0.97;
   for (const mesh of [foot, block]) mesh.castShadow = mesh.receiveShadow = true;
   about.add(foot, block);

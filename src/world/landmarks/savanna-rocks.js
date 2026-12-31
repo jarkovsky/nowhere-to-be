@@ -14,9 +14,9 @@ const LICHEN = new THREE.Color('#8f957c');
 const RUST = new THREE.Color('#a5744a');
 const STREAK = new THREE.Color('#756b60');
 const SHADED = new THREE.Color('#97897a');
-const EARTH = ['#80503a', '#8a5a41', '#764633'].map(hex => new THREE.Color(hex));
-const EARTH_FOOT = new THREE.Color('#7a5540');
-const EARTH_FRESH = new THREE.Color('#5c3a2b');
+const EARTH = ['#a66b4c', '#b07a58', '#9b6145'].map(hex => new THREE.Color(hex));
+const EARTH_FOOT = new THREE.Color('#a87a58');
+const EARTH_FRESH = new THREE.Color('#84553c');
 
 /** Noise that is even in all three directions, about -0.5 to 0.5. */
 const noise3 = (x, y, z, seed) =>
@@ -260,9 +260,9 @@ export function termiteMoundGeometry(seed, { high = 3.4, distance = 'near' } = {
     color.copy(EARTH[seed % EARTH.length]).multiplyScalar(0.84 + patch * 0.36);
     // Darker down in the runnels.
     const turn = Math.atan2(at.z - (lean[1] * at.y * at.y) / high, at.x - (lean[0] * at.y * at.y) / high);
-    if (distance === 'far') color.multiplyScalar(Math.round((turn / Math.PI) * 5) % 2 ? 1.12 : 0.74);
+    if (distance === 'far') color.multiplyScalar(Math.round((turn / Math.PI) * 5) % 2 ? 1.06 : 0.84);
     else
-      color.multiplyScalar(1 - 0.3 * smoothstep(Math.abs(Math.sin((turn * ribs) / 2 + offset + at.y * 0.5)), 0.55, 1));
+      color.multiplyScalar(1 - 0.24 * smoothstep(Math.abs(Math.sin((turn * ribs) / 2 + offset + at.y * 0.5)), 0.55, 1));
     color.lerp(EARTH_FOOT, 0.7 * (1 - smoothstep(at.y / high, 0, 0.25)));
     // Fresh earth, darker, at the tops where they build.
     color.lerp(EARTH_FRESH, 0.5 * smoothstep(at.y / high, 0.72, 0.95));

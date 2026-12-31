@@ -133,12 +133,58 @@ export function buildHippos(group) {
   };
 }
 
+/**
+ * The corners of a rhinoceros `geometry` with its horns worn down to stubs, as a calf's are: each is a piece of its own,
+ * narrow and far forward, and is drawn in towards its foot.
+ */
+function hornless(geometry) {
+  const { position } = geometry.attributes;
+  const index = geometry.index?.array;
+  const corners = position.clone();
+  // Which corners hang together: those at one place, and those of one face.
+  const parent = Int32Array.from({ length: position.count }, (_, i) => i);
+  const root = i => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  const places = new Map();
+  for (let i = 0; i < position.count; i++) {
+    const place = [position.getX(i), position.getY(i), position.getZ(i)].map(v => Math.round(v * 1000)).join();
+    if (places.has(place)) parent[root(i)] = root(places.get(place));
+    else places.set(place, i);
+  }
+  const count = index ? index.length : position.count;
+  for (let t = 0; t < count; t += 3)
+    for (const k of [1, 2]) parent[root(index ? index[t + k] : t + k)] = root(index ? index[t] : t);
+  const pieces = new Map();
+  for (let i = 0; i < position.count; i++) {
+    const own = root(i);
+    if (!pieces.has(own)) pieces.set(own, []);
+    pieces.get(own).push(i);
+  }
+  const box = new THREE.Box3();
+  const point = new THREE.Vector3();
+  for (const piece of pieces.values()) {
+    box.makeEmpty();
+    for (const i of piece) box.expandByPoint(point.fromBufferAttribute(position, i));
+    if (box.max.x > 0.13 || box.min.x < -0.13 || box.max.z > -1.4) continue;
+    for (const i of piece) {
+      point.fromBufferAttribute(position, i);
+      const up = point.y - box.min.y;
+      corners.setXYZ(i, point.x * 0.8, box.min.y + up * 0.3, box.max.z - 0.03 + (point.z - box.max.z) * 0.5);
+    }
+  }
+  return corners;
+}
+
 /** A white rhinoceros and her calf, cropping the grass, with oxpeckers that ride on their backs and fly up and settle again. */
 export function buildRhinos(group) {
   const { x, z } = SAVANNA_PLACES.rhinos;
   const random = createRandom(8507);
-  const herd = createBeasts(group, 'rhino', 2, { gait: 'heavy', near: 110, most: 2, seed: 25 });
-  if (!herd) return {};
+  const old = createBeasts(group, 'rhino', 1, { gait: 'heavy', near: 110, seed: 25 });
+  if (!old) return {};
+  const small = createBeasts(group, 'rhino', 1, { gait: 'heavy', near: 110, seed: 26, young: hornless });
+  const herd = { beasts: [...old.beasts, ...small.beasts], joint: old.joint };
   const [cow, calf] = herd.beasts;
   Object.assign(cow, { x, z, heading: 1.1, size: 1 });
   Object.assign(calf, { x: x + 3.4, z: z + 2.6, heading: 1.5, size: 0.5 });
@@ -208,7 +254,8 @@ export function buildRhinos(group) {
         const back = {
           x: on.x + sin * one.along * on.size,
           z: on.z + cos * one.along * on.size,
-          y: terrainHeight(on.x, on.z) + 1.78 * on.size,
+          // Its back is highest over the shoulders and the hips.
+          y: terrainHeight(on.x, on.z) + (1.54 + 0.17 * (one.along - 0.35) ** 2) * on.size,
         };
         const flies = one.clock > 18;
         const t = flies ? (one.clock - 18) / 5 : 0;
@@ -226,7 +273,8 @@ export function buildRhinos(group) {
         });
       }
       follow(colliders, herd);
-      herd.update(dt, player);
+      old.update(dt, player);
+      small.update(dt, player);
       birds.update(dt);
     },
   };

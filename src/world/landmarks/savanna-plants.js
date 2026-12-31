@@ -173,6 +173,8 @@ function* acacias(kit) {
   plant('camp', cx + Math.cos(heading) * 13.5, cz - Math.sin(heading) * 13.5, 0.4, 1, 0.4);
   for (const [name, px, pz, turn, size] of CHOSEN) plant(name, px, pz, turn, size, random());
   for (const [px, pz, turn, size] of FEVERS) plant('fever', px, pz, turn, size, random());
+  // The stout ones a car winches itself to on the hard trail, a strap round each (see winch.js, which makes them solid).
+  for (const { x: px, z: pz } of SAVANNA.anchors) plant('umbrella', px, pz, random() * 6.3, 1.42, random(), false);
   yield 'trees';
   const beyond = 150;
   const count = Math.round((4 * (half.x + beyond) * (half.z + beyond)) / 900);
@@ -199,14 +201,15 @@ function* acacias(kit) {
   for (const [name, stands] of Object.entries(items)) {
     if (!stands.length) continue;
     const { fork, trunk } = ACACIAS[name];
-    const far = acaciaGeometry(name, 'far');
+    const [mid, far] = [acaciaGeometry(name, 'mid'), acaciaGeometry(name, 'far')];
     yield* kit.scatter.addSlices({
       geometry: acaciaGeometry(name, 'near'),
-      mid: acaciaGeometry(name, 'mid'),
+      mid,
       far,
       midway: 190,
       near: name === 'camp' ? 110 : 75,
-      shadow: shadowCaster(far, fork, trunk),
+      // The far one's leaves are few and large, and would lie on the ground as squares.
+      shadow: shadowCaster(mid, fork, trunk),
       material: foliageMaterial('boughs'),
       plainly: false,
       items: stands,

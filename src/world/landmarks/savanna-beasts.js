@@ -260,7 +260,7 @@ export function createBeasts(
   group,
   name,
   count,
-  { gait = 'grazer', most = count, near = null, seed = 1, shadows = true, low = null, tint = null } = {},
+  { gait = 'grazer', most = count, near = null, seed = 1, shadows = true, low = null, tint = null, young = null } = {},
 ) {
   const kit = kitOf(name);
   if (!kit) return null;
@@ -287,6 +287,8 @@ export function createBeasts(
   // The skin is shared by all that are made of this model, and which rows of the picture are theirs is not.
   const skin = new THREE.BufferGeometry();
   for (const [id, attribute] of Object.entries(kit.near.attributes)) skin.setAttribute(id, attribute);
+  // The young of some have no more than the beginnings of what the old ones carry.
+  if (young) skin.setAttribute('position', (kit.young ??= young(kit.near)));
   skin.setIndex(kit.near.index);
   skin.boundingBox = kit.near.boundingBox;
   skin.boundingSphere = kit.near.boundingSphere;

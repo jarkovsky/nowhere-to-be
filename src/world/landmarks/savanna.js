@@ -14,6 +14,7 @@ import { buildNight } from './savanna-night.js';
 import { buildRain } from './savanna-rain.js';
 import { buildStrip } from './savanna-strip.js';
 import { buildVisitors } from './savanna-visitors.js';
+import { waterSlices } from './savanna-water.js';
 import {
   buildCranes,
   buildFlamingos,
@@ -37,6 +38,7 @@ const begun = build => (group, obstacles) => {
 /** Builds what is in the savanna, a slice at a time: yield between its parts, every few milliseconds. */
 export function* savannaSlices(kit) {
   gatherBeasts();
+  yield* kit.stand('water', waterSlices, { sight: 900 });
   yield* kit.stand('scarp', buildScarp);
   yield* kit.stand('granite', buildGranite);
   yield* kit.stand('ringing rock', buildRingingRock, { sight: 420 });

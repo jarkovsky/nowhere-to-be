@@ -30,8 +30,8 @@ const TONES = {
 };
 /** Granite, grey-buff, with what the rain and the lichen have made of it. */
 const GRANITE = {
-  bare: new THREE.Color('#b5a895'),
-  pale: new THREE.Color('#cabda8'),
+  bare: new THREE.Color('#b0a89c'),
+  pale: new THREE.Color('#c6beb1'),
   streak: new THREE.Color('#736a60'),
   rust: new THREE.Color('#a5744a'),
   lichen: new THREE.Color('#8f957c'),
@@ -330,10 +330,10 @@ function riverFloor({ s, distance, side }) {
   const off = Math.abs(side - 5.5 * Math.sin(s / 37 + 1) * (1 - ford));
   const pool = lerp(smoothstep(valueNoise(s / 38, 5.5, 7717), 0.36, 0.62), 0.42, ford);
   const deep = lerp(0.12, 0.92, pool);
-  const wide = lerp(3.5, lerp(9.5, 15, ford), pool);
-  const bar = 0.28 + 0.3 * valueNoise(s / 9, side / 5, 7719);
+  const wide = lerp(3.5, lerp(9.5, 21, ford), pool);
+  const bar = 0.36 + 0.26 * valueNoise(s / 9, side / 5, 7719);
   return (
-    lerp(RIVER_LEVEL - deep, RIVER_LEVEL + bar * (1 - ford * 0.6), smoothstep(off, wide * 0.35, wide)) +
+    lerp(RIVER_LEVEL - deep, RIVER_LEVEL + bar * (1 - ford * 0.25), smoothstep(off, wide * 0.35, wide)) +
     distance * 0.002
   );
 }
@@ -563,12 +563,12 @@ export const SAVANNA = layLand({
   ground,
   ring,
   water(x, z) {
-    // It is laid in squares, so it reaches further than there is any: the ground there stands over it.
+    // It reaches further than there is any: the ground there stands over it.
     if (holeOut(x, z) < 38) return HOLE.level;
     if (shallowOut(x, z) < 36) return PAN_WATER;
     return beside(x, z, BED + 36) ? RIVER_LEVEL : -Infinity;
   },
-  waterColor: '#94784e',
+  ownWater: true,
   surface(x, z) {
     if (graniteAt(x, z) > 4) return 'rock';
     if (panOut(x, z) < -2) return 'gravel';
@@ -614,7 +614,8 @@ export const SAVANNA = layLand({
       out.lerp(TONES.green, (1 - smoothstep(distance, BED + 8, BED + 52)) * 0.75);
       const sandy = (1 - smoothstep(distance, BED + 2, BED + 9)) * (1 - smoothstep(wet, 0.8, 1.5));
       lay(TONES.sand, sandy * 0.95);
-      out.lerp(TONES.mud, sandy * (1 - smoothstep(wet, -0.3, 0.16)));
+      // Wet, and darker, a little way up from the water, so that it has no hard edge.
+      out.lerp(TONES.mud, sandy * (1 - smoothstep(wet, -0.05, 0.34)));
     }
     const hole = holeOut(x, z);
     if (hole < 40) {
