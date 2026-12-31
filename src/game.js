@@ -194,7 +194,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       await new Promise(resolve => setTimeout(resolve, 5000));
     }
   }
-  const sound = createAudio(audio);
+  const sound = createAudio(audio, { heard: journal.get().heard, onHeard: heard => journal.save({ heard }) });
   sound.setEnabled(journal.get().sound);
   sound.setMusic(journal.get().music);
   await stage('start');
