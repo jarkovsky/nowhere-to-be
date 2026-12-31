@@ -21,10 +21,10 @@ body = board((LONG - 0.07, WIDE - 0.07, HIGH - 0.052), (0, 0, HIGH / 2 + 0.005),
 salt = 0
 
 
-def plank(size, at, turn=(0, 0, 0)):
+def plank(size, at, turn=(0, 0, 0), worn=0.0):
     global salt
     salt += 1
-    body.add(board(size, at, int(chance(salt, 7) * 4), turn, worn=0.004, salt=salt))
+    body.add(board(size, at, int(chance(salt, 7) * 4), turn, worn=worn, salt=salt))
 
 
 # The long sides, and the ends between them. Each board is a little askew, as it was nailed.
@@ -39,12 +39,12 @@ for level in range(3):
 for side in (-1, 1):
     for end in (-1, 1):
         x, y = end * (LONG / 2 - 0.055), side * (WIDE / 2 - THICK * 0.5 + 0.003)
-        plank((0.07, THICK + 0.006, HIGH - 0.028), (x, y, (HIGH - 0.028) / 2))
+        plank((0.07, THICK + 0.006, HIGH - 0.028), (x, y, (HIGH - 0.028) / 2), worn=0.004)
 # The lid: boards along it, on two cross battens under them and one that was added later on top.
 across = (WIDE + 0.02) / 5
 for k in range(5):
     y = -(WIDE + 0.02) / 2 + across * (k + 0.5)
-    plank((LONG + 0.02 - 0.03 * chance(k, 5), across - 0.01, THICK), (0.006 * (chance(k, 6) - 0.5), y, HIGH - THICK / 2), (0, 0, 0.7 * (chance(k, 8) - 0.5)))
+    plank((LONG + 0.02 - 0.03 * chance(k, 5), across - 0.01, THICK), (0.006 * (chance(k, 6) - 0.5), y, HIGH - THICK / 2), (0, 0, 0.7 * (chance(k, 8) - 0.5)), worn=0.004)
 for x in (-0.27, 0.27):
     plank((0.07, WIDE - 0.03, THICK), (x, 0, HIGH + THICK / 2 + 0.001), (0, 0, 2 * chance(x, 4) - 1))
 

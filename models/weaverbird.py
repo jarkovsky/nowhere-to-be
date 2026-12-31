@@ -19,12 +19,12 @@ YELLOW, GOLD, DARK, OLIVE, BROWN = range(5)
 
 body = Shape()
 body.tube([at(-0.2, 0.005, 0.03, 0.03), at(-0.1, 0.0, 0.07, 0.062, 0.07), at(0.02, 0.0, 0.092, 0.078, 0.092), at(0.12, 0.022, 0.078, 0.068, 0.076), at(0.19, 0.042, 0.064, 0.058, 0.06),
-           at(0.238, 0.046, 0.03, 0.028, 0.03)], sides=8, start='cone', end='cone',
+           at(0.238, 0.046, 0.03, 0.028, 0.03)], sides=6, start='cone', end='cone',
           slot=lambda u, angle, p: DARK if u > 3.6 and angle > 50 else GOLD if angle < 60 and u < 2.6 else YELLOW)
-body.tube([at(0.225, 0.047, 0.027, 0.026, 0.02), at(0.31, 0.03, 0.004)], sides=5, start='cone', end='point', slot=DARK)
-body.tube([at(-0.16, 0.01, 0.03, 0.014), at(-0.27, 0.008, 0.05, 0.01), at(-0.355, 0.0, 0.058, 0.007)], sides=6, start='cone', end='flat', slot=OLIVE)
+body.tube([at(0.225, 0.047, 0.027, 0.026, 0.02), at(0.31, 0.03, 0.004)], sides=4, start='cone', end='point', slot=DARK)
+body.tube([at(-0.16, 0.01, 0.03, 0.014), at(-0.355, 0.0, 0.058, 0.007)], sides=4, start='cone', end='flat', slot=OLIVE)
 
-right = wing([(-0.03, 0.07), (0.1, 0.1), (0.21, 0.1), (0.3, 0.07), (0.38, 0.02), (0.44, -0.05)],
-             [(-0.03, -0.1), (0.1, -0.125), (0.2, -0.13), (0.29, -0.135), (0.37, -0.12), (0.45, -0.075)],
-             lambda strip, k: DARK if k == 4 else (GOLD, BROWN)[strip], 0.016, scallop=0.06, split=0.12)
+right = wing([(-0.03, 0.07), (0.1, 0.1), (0.22, 0.1), (0.35, 0.045), (0.44, -0.05)],
+             [(-0.03, -0.1), (0.1, -0.125), (0.21, -0.135), (0.34, -0.13), (0.45, -0.075)],
+             lambda strip, k: DARK if k == 3 else (GOLD, BROWN)[strip], 0.016, scallop=0.06, split=0.12)
 flying(__file__, COLOURS, body, right)

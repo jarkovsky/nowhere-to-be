@@ -30,9 +30,9 @@ def grain(radius, angle, along):
     return radius * (1 + ridge + knots), angle + 0.14 * along, along
 
 
-rings = [(0.05, -0.012), (0.225, 0.0), (0.24, 0.03), (0.236, 0.5), (0.228, 0.95), (0.225, 1.2), (0.22, 1.45), (0.212, 2.0), (0.206, 2.6), (0.206, 2.9),
-         (0.198, 3.2), (0.192, 3.75), (0.19, 4.17), (0.178, 4.2), (0.04, 4.19)]
-log = lathe(rings, SIDES, [SAWN, SAWN] + [GREY] * 10 + [SAWN, SAWN], place=grain)
+rings = [(0.05, -0.012), (0.225, 0.0), (0.24, 0.03), (0.232, 0.7), (0.225, 1.2), (0.22, 1.45), (0.212, 2.0), (0.206, 2.55), (0.206, 2.9),
+         (0.197, 3.3), (0.19, 4.17), (0.178, 4.2), (0.04, 4.19)]
+log = lathe(rings, SIDES, [SAWN, SAWN] + [GREY] * 8 + [SAWN, SAWN], place=grain)
 # Streaks that run with the grain from end to end, silver where the sun gets at it and brown towards the earth.
 TONES = [GREY, SILVER, GREY, SILVER, SILVER, GREY, SILVER, BROWN, GREY, BROWN, BROWN, BROWN, GREY, BROWN]
 log.recolour(lambda p, slot: slot if slot == SAWN else TONES[int((math.atan2(p.y, p.x) - 0.14 * p.z) / (2 * math.pi) * SIDES) % SIDES])

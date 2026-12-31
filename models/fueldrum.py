@@ -20,7 +20,7 @@ from kit.bush.things import board, lathe, together  # noqa: E402
 COLOURS = ['#7d3b2b', '#6f3426', '#5b4335', '#3a3733', '#8b8579']
 PAINT, SHADED, RUST, DARK, METAL = range(5)
 
-R, HIGH, SIDES = 0.286, 0.88, 16
+R, HIGH, SIDES = 0.286, 0.88, 14
 
 
 def dented(radius, angle, height):
@@ -31,16 +31,16 @@ def dented(radius, angle, height):
 
 
 def hoop(at):
-    return [(R, at - 0.024), (R + 0.011, at - 0.009), (R + 0.011, at + 0.009), (R, at + 0.024)]
+    return [(R, at - 0.024), (R + 0.012, at), (R, at + 0.024)]
 
 
 shell = lathe([(R - 0.004, 0.012), (R, 0.03), *hoop(0.297), (R - 0.002, 0.44), *hoop(0.583), (R, 0.85), (R - 0.016, 0.862)], SIDES,
-              [SHADED] + [PAINT] * 12, place=dented)
+              [SHADED] + [PAINT] * 10, place=dented)
 # The rims: a seam rolled over, standing up all round the sunken head.
-worn = lathe([(R + 0.002, 0.0), (R + 0.007, 0.006), (R + 0.007, 0.018), (R - 0.001, 0.024), (R - 0.012, 0.012)], SIDES, RUST, closed=True)
-worn.add(lathe([(R - 0.001, 0.852), (R + 0.007, 0.86), (R + 0.007, 0.874), (R + 0.001, HIGH), (R - 0.008, HIGH), (R - 0.013, 0.868), (R - 0.013, 0.855)], SIDES, RUST, closed=True))
+worn = lathe([(R + 0.004, 0.0), (R + 0.007, 0.018), (R - 0.006, 0.024)], SIDES, RUST, closed=True)
+worn.add(lathe([(R - 0.001, 0.852), (R + 0.007, 0.868), (R, HIGH), (R - 0.013, 0.876), (R - 0.013, 0.855)], SIDES, RUST, closed=True))
 for (x, y), wide in (((0.0, 0.205), 0.036), ((0.0, -0.215), 0.019)):
-    plug = lathe([(wide + 0.009, 0.856), (wide + 0.009, 0.868), (wide, 0.871), (wide * 0.92, 0.879)], 10, [DARK, DARK, METAL])
+    plug = lathe([(wide + 0.009, 0.856), (wide + 0.007, 0.87), (wide * 0.92, 0.879)], 8, [DARK, METAL])
     worn.add(plug.moved((x, y, 0)))
     worn.add(board((wide * 1.5, 0.008, 0.008), (x, y, 0.882), DARK, (0, 0, 35)))
 

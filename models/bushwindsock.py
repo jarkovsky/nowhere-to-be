@@ -46,7 +46,7 @@ for p in pole.points:
     p.x += sway
     p.y -= 0.6 * sway
 # The footing, cast in a cut drum and whitewashed, with earth splashed up it.
-pole.add(lathe([(0.35, -0.15), (0.355, 0.07), (0.35, 0.21), (0.325, 0.25), (0.12, 0.29)], 14, [EARTHY, WHITE, WHITE, WHITE]))
+pole.add(lathe([(0.35, -0.15), (0.355, 0.07), (0.35, 0.21), (0.325, 0.25), (0.12, 0.29)], 11, [EARTHY, WHITE, WHITE, WHITE]))
 # Two straps and a collar where the head goes on.
 for height, reach in ((4.62, 0.071), (4.9, 0.068)):
     pole.add(lathe([(reach, height), (reach, height + 0.045)], 9, STEEL))
