@@ -5296,13 +5296,13 @@ export const VILLAGE = (() => {
     // Their middles stay 15 m from the road: the trees and rocks of the whole valley are dealt round these clearings
     // (CLEARINGS in placing.js), and moving one deals them all again.
     houses: [
-      place(-62, 15, { kind: 'longhouse', walls: '#efe3c6', roof: '#a5503c' }),
+      place(-62, 15, { kind: 'eaveshouse', walls: '#efe3c6', roof: '#a5503c' }),
       place(-40, 15, { kind: 'gablehouse', walls: '#f1ede2', roof: '#55524f', turn: 0.05 }),
       place(52, 15, { kind: 'hiphouse', walls: '#ecd58a', roof: '#6f4f3d', turn: -0.04 }),
-      place(74, 15, { kind: 'longhouse', walls: '#dfe5e3', roof: '#b05f45', mirrored: true, turn: 0.06 }),
+      place(74, 15, { kind: 'eaveshouse', walls: '#dfe5e3', roof: '#b05f45', mirrored: true, turn: 0.06 }),
       place(-54, -15, { kind: 'gablehouse', walls: '#e9cf9a', roof: '#8a4a3a', mirrored: true, turn: -0.06 }),
       place(-32, -15, { kind: 'hiphouse', walls: '#cdd7ba', roof: '#6f6b63', mirrored: true, turn: 0.03 }),
-      place(32, -15, { kind: 'longhouse', walls: '#e8cdb9', roof: '#6f6b63', turn: -0.05 }),
+      place(32, -15, { kind: 'eaveshouse', walls: '#e8cdb9', roof: '#6f6b63', turn: -0.05 }),
       place(54, -15, { kind: 'gablehouse', walls: '#e2e6d8', roof: '#a5503c', turn: 0.07 }),
     ],
     fireStation: place(26, 17),

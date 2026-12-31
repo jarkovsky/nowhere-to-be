@@ -1035,6 +1035,23 @@
         { "name": "far", "parent": null, "triangles": 122 }
       ]
     },
+    "eaveshouse": {
+      "kind": "prop",
+      "source": "d01ab3b58b65ad05",
+      "file": "6ee860db441155c0",
+      "blender": "5.2.1",
+      "bytes": 138308,
+      "triangles": 2134,
+      "far": 64,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1338 },
+        { "name": "far", "parent": null, "triangles": 24 },
+        { "name": "far.roof", "parent": null, "triangles": 24 },
+        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "roof", "parent": null, "triangles": 604 },
+        { "name": "walls", "parent": null, "triangles": 192 }
+      ]
+    },
     "egret": {
       "kind": "animal",
       "source": "7204608602005b14",
@@ -2326,23 +2343,6 @@
         { "name": "wheel.fr", "parent": null, "triangles": 596 },
         { "name": "wheel.rl", "parent": null, "triangles": 596 },
         { "name": "wheel.rr", "parent": null, "triangles": 596 }
-      ]
-    },
-    "longhouse": {
-      "kind": "prop",
-      "source": "096b90293da20a5f",
-      "file": "6ee860db441155c0",
-      "blender": "5.2.1",
-      "bytes": 138308,
-      "triangles": 2134,
-      "far": 64,
-      "nodes": [
-        { "name": "body", "parent": null, "triangles": 1338 },
-        { "name": "far", "parent": null, "triangles": 24 },
-        { "name": "far.roof", "parent": null, "triangles": 24 },
-        { "name": "far.walls", "parent": null, "triangles": 16 },
-        { "name": "roof", "parent": null, "triangles": 604 },
-        { "name": "walls", "parent": null, "triangles": 192 }
       ]
     },
     "lorry": {

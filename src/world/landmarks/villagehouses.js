@@ -1,4 +1,4 @@
-// The plastered houses of the villages: three houses made in Blender (models/longhouse.py, gablehouse.py and
+// The plastered houses of the villages: three houses made in Blender (models/eaveshouse.py, gablehouse.py and
 // hiphouse.py, see models/kit/village), each standing many times. What tells one from the next is given where
 // it is laid out: which of the three it is, the colour of its walls and of its roof, and whether it is built
 // as its own mirror image.
@@ -11,7 +11,7 @@ import { addFooting } from './house.js';
  */
 const SOLID = {
   // Its walls, the steps and the bench at its door, and the firewood behind it.
-  longhouse: [
+  eaveshouse: [
     [0, 0, 15, 7, 6.8],
     [1.45, 3.98, 3.4, 0.95, 0.5],
     [-2.3, -3.72, 2.2, 0.45, 1.2],
