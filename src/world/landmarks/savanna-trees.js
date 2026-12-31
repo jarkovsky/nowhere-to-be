@@ -7,7 +7,8 @@
 // same outline. They take a tint like every tree (see trees.js) and stand with their feet a little under the origin.
 import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
-import { Shape, addLeafyCrown, addCrown, shadowCaster } from '../trees.js';
+import { runToEnd } from '../../core/slices.js';
+import { Shape, addCrown, leafyCrownSlices, shadowCaster } from '../trees.js';
 
 const paint = (color, shade = 1) => {
   const { r, g, b } = new THREE.Color(color);
@@ -289,7 +290,7 @@ function clumpsOf(random, shelves, each, wide) {
   });
 }
 
-function buildAcacia(name, distance) {
+function* buildAcacia(name, distance) {
   const kind = ACACIAS[name];
   const random = createRandom(kind.seed);
   const shape = new Shape();
@@ -300,10 +301,10 @@ function buildAcacia(name, distance) {
     // A few broad clumps of eight faces, with room between them too.
     const few = clumpsOf(random, lobes, 2, 0.62);
     addCrown(shape, random, few, middle, { far: true, lumpy: 0.12 });
-    return shape.geometry();
+    return yield* shape.geometrySlices();
   }
   const mid = distance === 'mid';
-  addLeafyCrown(shape, random, clumpsOf(random, lobes, mid ? 4 : 6, mid ? 0.42 : 0.33), middle, {
+  yield* leafyCrownSlices(shape, random, clumpsOf(random, lobes, mid ? 4 : 6, mid ? 0.42 : 0.33), middle, {
     count: Math.round(kind.tufts * (mid ? 0.3 : 1)),
     size: (0.3 + kind.reach * 0.026) * (mid ? 1.7 : 1),
     skirt: -0.35,
@@ -312,7 +313,7 @@ function buildAcacia(name, distance) {
     tone: 0.24,
     deep: 0.7,
   });
-  return shape.geometry(true);
+  return yield* shape.geometrySlices(true);
 }
 
 /**
@@ -341,17 +342,25 @@ function buildShade(name) {
 
 /** The shapes made, each for as long as something is drawn of it: the land is let go of when it is left. */
 const made = new Map();
-const shared = (name, build) => {
+function* sharedSlices(name, build) {
   const kept = made.get(name)?.deref();
   if (kept) return kept;
-  const shape = build();
+  const shape = yield* build();
   made.set(name, new WeakRef(shape));
   return shape;
-};
+}
+const shared = (name, build) =>
+  runToEnd(
+    sharedSlices(name, function* () {
+      return build();
+    }),
+  );
 
 /** An acacia of the kind `name` in ACACIAS, seen from 'near', 'mid' or 'far'. Made once each. */
-export const acaciaGeometry = (name = 'umbrella', distance = 'near') =>
-  shared(`${name} ${distance}`, () => buildAcacia(name, distance));
+export const acaciaGeometry = (name, distance) => runToEnd(acaciaSlices(name, distance));
+/** The same, a slice at a time (see core/slices.js). */
+export const acaciaSlices = (name = 'umbrella', distance = 'near') =>
+  sharedSlices(`${name} ${distance}`, () => buildAcacia(name, distance));
 
 /** What casts the shade of the kind `name`, on a trunk as thick as its own. Made once each. */
 export const acaciaShade = name =>

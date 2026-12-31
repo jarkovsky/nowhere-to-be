@@ -13,7 +13,7 @@ import { terrainHeight } from '../terrain.js';
 import { drawModel } from './onemodel.js';
 import { createFlock } from './savanna-birds.js';
 import { kopjeBoulderGeometry, termiteMoundGeometry } from './savanna-rocks.js';
-import { ACACIAS, acaciaGeometry, acaciaShade, weaverNestGeometry, weaverNests } from './savanna-trees.js';
+import { ACACIAS, acaciaShade, acaciaSlices, weaverNestGeometry, weaverNests } from './savanna-trees.js';
 import { poolMesh } from './savanna-water.js';
 
 const LOOP = SAVANNA.ways.find(way => way.id === 'savanna-loop').path;
@@ -122,8 +122,11 @@ export const TOWERS = (() => {
 
 export function* termiteSlices(kit) {
   const random = createRandom(8313);
-  const shapes = [1, 2, 3, 4, 5, 6].map(seed => termiteMoundGeometry(seed, { high: 3 }));
-  yield 'termites';
+  const shapes = [];
+  for (let seed = 1; seed < 7; seed++) {
+    shapes.push(termiteMoundGeometry(seed, { high: 3 }));
+    yield 'termites';
+  }
   const items = TOWERS.map(({ x, z, high, seed }) => {
     kit.obstacles.push({ x, z, radius: high * 0.3 });
     const stands = standing(x, z, random() * 6.3, { sink: 0.1, scale: high / 3, pitch: (random() - 0.5) * 0.08 });
@@ -163,23 +166,24 @@ export function buildBones(group, obstacles) {
 const nestMaterial = foliageMaterial('boughs');
 
 /** An acacia hung with weavers' nests by the hundred, and its builders going to and fro. */
-export function buildWeavers(group, obstacles) {
+export function* buildWeavers(group, obstacles) {
   const { x, z } = SAVANNA_PLACES.weavers;
   const size = 1.12;
   const at = standing(x, z, 0.7, { sink: 0.12, scale: size });
   const tree = new THREE.LOD();
-  const crown = [
+  const crown = [];
+  for (const [distance, from] of [
     ['near', 0],
     ['mid', 80],
     ['far', 200],
-  ].map(([distance, from]) => {
-    const mesh = new THREE.InstancedMesh(acaciaGeometry('umbrella', distance), foliageMaterial('boughs'), 1);
+  ]) {
+    const mesh = new THREE.InstancedMesh(yield* acaciaSlices('umbrella', distance), foliageMaterial('boughs'), 1);
     mesh.setMatrixAt(0, at);
     mesh.setColorAt(0, new THREE.Color().setHSL(0.21, 0.3, 0.36));
     mesh.castShadow = mesh.receiveShadow = true;
     tree.addLevel(mesh, from);
-    return mesh;
-  });
+    crown.push(mesh);
+  }
   tree.position.set(0, 0, 0);
   // The levels hold a place in the world, so what they are chosen by is put there too.
   const holder = new THREE.Vector3(x, terrainHeight(x, z), z);

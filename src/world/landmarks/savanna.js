@@ -1,6 +1,7 @@
 // What stands and grows in the savanna (see savanna.js for its site and its ground). It is built only
 // as the camera comes near the land, a slice at a time, and is given the tools to do it with (see
 // kitFor in farbuild.js).
+import { inSlices } from '../../core/slices.js';
 import { model } from '../models.js';
 import { overlandCamp } from './overland.js';
 import { gatherBeasts } from './savanna-beasts.js';
@@ -29,11 +30,14 @@ import {
 } from './savanna-wild.js';
 
 /** What `build` puts together, moved to where it begins, so that how far it reaches is measured from there. */
-const begun = build => (group, obstacles) => {
-  const built = build(group, obstacles);
-  built.update?.(0, 0, null);
-  return built;
-};
+const begun = build =>
+  function* (group, obstacles) {
+    const result = build(group, obstacles);
+    const built = inSlices(result) ? yield* result : result;
+    yield 'built';
+    built.update?.(0, 0, null);
+    return built;
+  };
 
 /** Builds what is in the savanna, a slice at a time: yield between its parts, every few milliseconds. */
 export function* savannaSlices(kit) {
