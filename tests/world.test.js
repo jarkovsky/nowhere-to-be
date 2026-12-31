@@ -199,7 +199,11 @@ test('buildings and the camp stand on flat ground', () => {
   for (const pad of PADS) {
     const heights = [0, 1, 2, 3, 4, 5].map(i => {
       const a = (i / 6) * Math.PI * 2;
-      return terrainHeight(pad.x + Math.cos(a) * pad.radius * 0.7, pad.z + Math.sin(a) * pad.radius * 0.7);
+      // As far out as that in a box is by its own width and depth, and the way it is turned.
+      const { halfX, halfZ, rotation } = pad.box ?? { halfX: pad.radius, halfZ: pad.radius, rotation: 0 };
+      const [across, out] = [Math.cos(a) * halfX * 0.7, Math.sin(a) * halfZ * 0.7];
+      const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+      return terrainHeight(pad.x + across * cos + out * sin, pad.z - across * sin + out * cos);
     });
     assert.ok(Math.max(...heights) - Math.min(...heights) < 0.5, `pad at ${pad.x}, ${pad.z} is not flat`);
   }

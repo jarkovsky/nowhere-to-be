@@ -11,6 +11,7 @@ import { createTrailerState, stepTrailer, swingClear } from '../src/core/trailer
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld, surfaceUnder } from '../src/world/drivable.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
+import { inFarLand } from '../src/world/farlands.js';
 import {
   GRAVEL_HALF_WIDTH,
   LOOKOUTS,
@@ -166,7 +167,8 @@ test('the mountains lie north beyond the valley, fenced all round but where thei
         assert.ok(inMountains(p.x, p.z, 8), `${name} at ${p.s.toFixed(0)} m`);
     }
   }
-  // All round the capsule, 3 m out from the fence, but where the road comes in through the neck.
+  // All round the capsule, 3 m out from the fence, but where the road comes in through the neck and
+  // where the road to a far land goes on out.
   const ring = [];
   const out = M.radius + 3;
   for (let c = -M.half; c <= M.half; c += 2) ring.push([out, c], [-out, c]);
@@ -174,15 +176,21 @@ test('the mountains lie north beyond the valley, fenced all round but where thei
     ring.push([Math.cos(t) * out, M.half + Math.sin(t) * out], [Math.cos(t) * out, -M.half - Math.sin(t) * out]);
   }
   let closed = 0;
+  let leads = 0;
   for (const [a, c] of ring) {
     assert.ok(Math.abs(M.outside(a, c) - 3) < 0.1);
     const { x, z } = M.spot(a, c);
     const near = road.nearest(x, z);
     if (near.s < neck.to + 30 && near.distance < neck.width + 4) continue;
+    if (inFarLand(x, z)) {
+      leads++;
+      continue;
+    }
     assert.equal(isDriveable(x, z), false, `out past the fence at (${x.toFixed(0)}, ${z.toFixed(0)})`);
     closed++;
   }
-  assert.ok(closed > ring.length - 40, `the fence is closed all round but for ${ring.length - closed} points`);
+  assert.ok(closed + leads > ring.length - 40, `the fence is closed all round but for ${ring.length - closed} points`);
+  assert.ok(leads < 16, `the road to the far land takes ${leads} points`);
   // Along the neck, either side of the road.
   for (let s = neck.from; s <= neck.to; s += 2) {
     for (const side of [-1, 1]) {

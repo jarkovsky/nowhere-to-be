@@ -11,6 +11,7 @@
 // and measures a few places before and after: a frame should cost the same, since what is out
 // of sight is left out of it.
 import { chromium } from '@playwright/test';
+import { FAR_LANDS } from '../src/world/farlands.js';
 import { startServer } from './server.mjs';
 
 const phone = process.argv.includes('--phone');
@@ -88,9 +89,9 @@ const PLACES = [
     'mountain tunnel portal',
     'const a = L.VALLAVIK.arms[0]; const p = a.path.at(8); g.teleport(p.x, p.z, Math.atan2(a.dx, a.dz))',
   ],
-  ...['SWAMP', 'RAINFOREST', 'NORTHWOODS'].map(land => [
-    land.toLowerCase(),
-    `const p = L.${land}.road.at(L.${land}.entry + 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))`,
+  ...FAR_LANDS.map(({ id }) => [
+    id,
+    `const land = L.${id.toUpperCase()}; const p = land.road.at(land.entry + 30); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))`,
   ]),
   [
     'cypress track',

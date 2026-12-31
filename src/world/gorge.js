@@ -3,7 +3,7 @@
 // ground).
 import { GORGE, OUTER_ROAD, RIVERS, TRACKS, inGorge } from './layout.js';
 import { gorgeHold } from './heightfield.js';
-import { AXIS, heightField, terrainHeight, waterLevel } from './terrain.js';
+import { AXIS, heightBeforeEast, heightField, terrainHeight, waterLevel } from './terrain.js';
 import { compiled } from './compiled.js';
 
 /** The square the gorge changed the land in. */
@@ -128,11 +128,13 @@ export function gorgeIsClear(x, z, room) {
   if (RAIL_POSTS.some(post => Math.hypot(x - post.x, z - post.z) < 7 + room)) return false;
   const { out, turn } = GORGE.dam.local(x, z);
   if (Math.abs(turn) < GORGE.dam.to + 0.12 && out > -GORGE.dam.half - 4 && out < GORGE.dam.toe + 8) return false;
-  const h = terrainHeight(x, z);
+  // By the land as it was before the road to a far land was cut through it, which moves nothing that stood here.
+  const h = heightBeforeEast(x, z);
   for (const reach of [3, 6, 9]) {
     for (let k = 0; k < 8; k++) {
       const angle = (k * Math.PI) / 4;
-      if (terrainHeight(x + Math.cos(angle) * reach, z + Math.sin(angle) * reach) > h + 0.6 * reach + 0.5) return false;
+      if (heightBeforeEast(x + Math.cos(angle) * reach, z + Math.sin(angle) * reach) > h + 0.6 * reach + 0.5)
+        return false;
     }
   }
   return true;

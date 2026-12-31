@@ -29,20 +29,30 @@ export async function modelFiles(root = ROOT) {
   return names.map(name => ({ name: name.slice(0, -4), file: join(folder, name) }));
 }
 
-/** The ids of the far lands, in order. */
+const farLands = root => import(pathToFileURL(join(root, 'src/world/farlands.js')).href);
+
+/** The ids of the far lands, in order: those that are open. */
 export async function landIds(root = ROOT) {
-  const { FAR_LANDS } = await import(pathToFileURL(join(root, 'src/world/farlands.js')).href);
+  const { FAR_LANDS } = await farLands(root);
   return FAR_LANDS.map(land => land.id);
+}
+
+/** The ids of the lands that are closed (see OPEN in src/world/farlands.js), of which nothing is to be fetched. */
+export async function closedIds(root = ROOT) {
+  const { OPEN } = await farLands(root);
+  return Object.keys(OPEN).filter(id => !OPEN[id]);
 }
 
 /**
  * Who names each model, in quotes, in the project's code: `lands`, the ids of the far lands in whose files
- * it is, and `others`, the rest of the game's files that do. A land's files are those in
- * src/world/landmarks whose names begin with its id. The object viewer in src/dev isn't counted, as it has every pack.
+ * it is, `closed`, those of the closed ones, and `others`, the rest of the game's files that do. A land's files are
+ * those in src/world/landmarks whose names begin with its id. The object viewer in src/dev isn't counted, as it has
+ * every pack.
  */
 export async function whoNames(root = ROOT) {
-  const ids = await landIds(root);
-  const named = new Map((await modelFiles(root)).map(({ name }) => [name, { lands: [], others: [] }]));
+  const closed = await closedIds(root);
+  const ids = [...(await landIds(root)), ...closed];
+  const named = new Map((await modelFiles(root)).map(({ name }) => [name, { lands: [], closed: [], others: [] }]));
   const folder = join(root, 'src/world/landmarks') + sep;
   const viewer = join(root, 'src/dev') + sep;
   for (const file of await sources(join(root, 'src'))) {
@@ -52,8 +62,9 @@ export async function whoNames(root = ROOT) {
     for (const name of quoted) {
       const who = named.get(name);
       if (!who) continue;
+      const list = closed.includes(land) ? who.closed : who.lands;
       if (!land) who.others.push(relative(root, file));
-      else if (!who.lands.includes(land)) who.lands.push(land);
+      else if (!list.includes(land)) list.push(land);
     }
   }
   return named;
@@ -155,6 +166,14 @@ export async function laterModels(root = ROOT) {
   return { ...own, ...late };
 }
 
+/** The models that only closed lands use, by name: they go nowhere. */
+export async function leftOut(root = ROOT) {
+  const named = [...(await whoNames(root))];
+  return named
+    .filter(([, { lands, closed, others }]) => closed.length && !lands.length && !others.length)
+    .map(([name]) => name);
+}
+
 /** What was last read of each project's models, and the files it was read from, by their sizes and times. */
 const read = new Map();
 
@@ -162,8 +181,8 @@ const read = new Map();
  * Every model of the project at `root` as the game keeps it, by where it goes: `start` is there before
  * anything is built, `lands` has those of each far land by its id, and `elsewhere` says of each of
  * these which lands it is in (see ownModels); `places` has those of each pack of the places built after
- * the start by its id, and `later` says of each of these which pack it is in (see laterModels). Read again
- * only once a model or the code has changed.
+ * the start by its id, and `later` says of each of these which pack it is in (see laterModels). One that only
+ * closed lands use is in none of them. Read again only once a model or the code has changed.
  */
 export async function keptModels(root = ROOT) {
   const files = await modelFiles(root);
@@ -180,8 +199,10 @@ export async function keptModels(root = ROOT) {
       .filter(([name]) => !elsewhere[name])
       .map(([name, id]) => [name, [id]]),
   );
+  const out = await leftOut(root);
   const kept = { start: {}, lands: {}, places: {}, elsewhere, later };
   for (const { name, file } of files) {
+    if (out.includes(name)) continue;
     const model = packModel(readGlb(await readFile(file), `models/${name}.glb`));
     if (!elsewhere[name] && !later[name]) kept.start[name] = model;
     for (const id of elsewhere[name] ?? []) (kept.lands[id] ??= {})[name] = model;

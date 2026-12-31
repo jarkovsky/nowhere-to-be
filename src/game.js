@@ -11,7 +11,7 @@ import { stepDirt } from './core/dirt.js';
 import { CRUISE_SPEEDS, rearSteerAngle, steerAngle } from './core/driving.js';
 import { DEFAULTS, RESPONDERS, VEHICLES, createJournal } from './core/journal.js';
 import { createRenewal } from './core/renew.js';
-import { baseOf, createParkUp, guided as guidedParked, stepParkUp } from './core/parkup.js';
+import { baseOf, bayShown, createParkUp, guided as guidedParked, stepParkUp } from './core/parkup.js';
 import { carriedHeight, unsettle } from './core/chassis.js';
 import { createRide, fitRide, placeRide, stepRide } from './core/ride.js';
 import { settleWheels } from './core/suspension.js';
@@ -214,7 +214,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       await new Promise(resolve => setTimeout(resolve, 5000));
     }
   }
-  const sound = createAudio(audio);
+  const sound = createAudio(audio, { heard: journal.get().heard, onHeard: heard => journal.save({ heard }) });
   sound.setEnabled(journal.get().sound);
   sound.setMusic(journal.get().music);
   await stage('start');
@@ -889,7 +889,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     if (clock - lastHonk < 0.5) return;
     lastHonk = clock;
     // While the siren sounds, the horn changes its tone for a few seconds instead.
-    if (!sound.sirenHorn()) sound.horn(insideTunnel(state.x, state.z), car.spec.voice?.horn);
+    const siren = sound.sirenHorn();
+    const own = car.spec.voice?.horn;
+    if (!siren) sound.horn(insideTunnel(state.x, state.z), own);
     // Pop-up lamps flip up and back down with it.
     car.wink();
     wildlife.hearHorn(state.x, state.z);
@@ -899,6 +901,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     landmarks.footline.answerHonk(state);
     for (const helicopter of helicopters) helicopter.hearHorn(state);
     landmarks.hearHorn(state.x, state.z);
+    // What answers out in the far lands is the car's own horn coming back.
+    if (!siren) farLands.hearHorn(state.x, state.z, (x, z) => sound.horn(false, own, x, z));
     ferry.hearHorn(state.x, state.z);
     planes.hearHorn(state);
     friends.hearHorn();
@@ -1155,6 +1159,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     tow: stranded.workshop.shown ? stranded.workshop : null,
     fires: fires.set,
     pumps: pumps.pumps,
+    camps: farLands.stops,
     park: parkUp,
     vehicle: driven,
     deck: ferry.deck(),
@@ -1179,7 +1184,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   /** Parked up at a base, the camera turns to where the place answers from. */
   function baseWatch() {
-    const door = parkUp.parked?.door;
+    // Inside, it stays behind the car.
+    const door = parkUp.shownIn ? null : parkUp.parked?.door;
     return door ? { ...door, zoom: 1.05, pitch: 0.04, toward: 0.4, ease: 1.3 } : null;
   }
 
@@ -1741,8 +1747,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       if (greeting.toot > 0 && (greeting.toot -= dt) <= 0 && parkUp.parked) {
         sound.otherHorn(parkUp.parked.door?.x, parkUp.parked.door?.z);
       }
-      baseBay.update(dt, baseOf(BASES, responder), Boolean(parkUp.parked));
-      landmarks.setResponder(driven, parkUp.parked);
+      baseBay.update(dt, bayShown(parkUp, baseOf(BASES, responder)), Boolean(parkUp.parked));
+      landmarks.setResponder(driven, parkUp.parked, state);
       for (const mark of BASE_MARKS) mark.shown = mark.vehicles.includes(responder);
       // A tow truck lets its wheel-lift down for a car it tows, and turns its beacons while it does.
       const rescueRig = stranded.rig();
