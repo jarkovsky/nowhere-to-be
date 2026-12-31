@@ -9,6 +9,7 @@ import { foliageMaterial } from '../detail.js';
 import { glowMaterial, glowPoints, setGlow } from '../glow.js';
 import { CANYONLANDS_LIE } from '../canyonlands.js';
 import { model } from '../models.js';
+import { rockMaterial } from '../rocks.js';
 import { matrixAt, turned } from './canyonlands-rocks.js';
 import { alcove, fromMiddle, lies } from './canyonlands-walls.js';
 import { drawModel } from './onemodel.js';
@@ -49,7 +50,7 @@ export function buildVillage(group) {
   // It faces -Z, as a model does.
   const ry = Math.atan2(ox, oz) + Math.PI;
   const at = [x - ox * 6.4, z - oz * 6.4];
-  const shown = drawModel(found, { at: matrixAt([0, 0], 0, ry), without: ['glow'], far: 150 });
+  const shown = drawModel(found, { at: matrixAt([0, 0], 0, ry), without: ['glow'], far: 150, material: rockMaterial });
   shown.position.set(at[0], alcove.floor + 0.02, at[1]);
   own.add(shown);
   const light = lamp(own, found, matrixAt(at, alcove.floor + 0.02, ry), PANE);

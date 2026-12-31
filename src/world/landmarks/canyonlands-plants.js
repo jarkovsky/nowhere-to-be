@@ -224,7 +224,7 @@ function* leafySlices(shape, random, table, middle, { count, ...look }) {
   }
 }
 
-/** A juniper of one of JUNIPER_KINDS, about 3.5 m high, as it is drawn 'near', in the 'mid' distance and 'far' off. */
+/** A juniper of one of JUNIPER_KINDS, about 3.5 m high, as it is drawn 'near', in the 'mid' distance, 'far' off and 'furthest'. */
 export const juniperGeometry = (kind, distance) => runToEnd(juniperSlices(kind, distance));
 /** The same, a slice at a time (see core/slices.js). */
 export function* juniperSlices(kind = 'leaning', distance = 'near') {
@@ -232,14 +232,18 @@ export function* juniperSlices(kind = 'leaning', distance = 'near') {
   const shape = new Shape();
   const random = createRandom(811 + JUNIPER_KINDS.indexOf(kind));
   const middle = [0, 1, 2].map(k => crown.reduce((sum, c) => sum + c[k + 1], 0) / crown.length);
-  if (distance === 'far') {
+  if (distance === 'far' || distance === 'furthest') {
     addLimb(shape, [limbs[0][0], limbs[0].at(-2)], { sides: 3, ridge: 0, twist: 0 });
-    if (bare.length > 2) addLimb(shape, [bare[0][0], bare[0].at(-2)], { sides: 3, ridge: 0, twist: 0 });
+    if (bare.length > 2 && distance === 'far')
+      addLimb(shape, [bare[0][0], bare[0].at(-2)], { sides: 3, ridge: 0, twist: 0 });
     // There are hundreds of them: a few of its clumps, larger, fill the same crown.
-    const few = [...crown].sort(([a], [b]) => b - a).slice(0, 4);
-    return addCrown(shape, random, clumps(few, 1.34, false), middle, { lumpy: 0.2, far: true, deep: 1.3 }).geometry(
-      true,
-    );
+    const largest = [...crown].sort(([a], [b]) => b - a);
+    const few = distance === 'furthest' ? largest.slice(1, 3) : largest.slice(0, 4);
+    return addCrown(shape, random, clumps(few, distance === 'furthest' ? 1.62 : 1.34, false), middle, {
+      lumpy: 0.2,
+      far: true,
+      deep: 1.3,
+    }).geometry(true);
   }
   const mid = distance === 'mid';
   for (const limb of limbs)

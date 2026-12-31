@@ -147,12 +147,14 @@ function* junipersIn(kit) {
   for (const kind of JUNIPER_KINDS) near.push(yield* juniperSlices(kind));
   const mid = yield* juniperSlices('bushy', 'mid');
   const far = yield* juniperSlices('bushy', 'far');
+  const furthest = yield* juniperSlices('bushy', 'furthest');
   yield* kit.scatter.addSlices({
     items,
     geometry: near,
     mid,
     midway: 180,
     far,
+    furthest,
     shadow: shadowCaster(far, 1.2, 0.24),
     near: 88,
     material: foliageMaterial('boughs'),

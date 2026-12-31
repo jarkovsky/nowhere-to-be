@@ -331,6 +331,8 @@ flowerMaterial.onBeforeCompile = shader => {
     .replace('#include <color_fragment>', 'diffuseColor.rgb *= vTint;');
 };
 
+/** How far off they are drawn, in metres. */
+const FLOWERS_SEEN = 190;
 function* flowersSlices(own) {
   const tuft = tuftGeometry();
   const dummy = new THREE.Object3D();
@@ -358,8 +360,12 @@ function* flowersSlices(own) {
     mesh.count = k;
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
-    meshes.push(mesh);
-    own.add(mesh);
+    // Further off they are too small to be told from the ground.
+    const shown = new THREE.LOD().addLevel(mesh, 0).addLevel(new THREE.Object3D(), FLOWERS_SEEN + across);
+    shown.position.copy(mesh.position);
+    mesh.position.set(0, 0, 0);
+    meshes.push(shown);
+    own.add(shown);
     yield 'flowers';
   }
   return meshes;
