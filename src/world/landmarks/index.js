@@ -666,7 +666,8 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     },
     /**
      * Takes the landmarks `camera` can't see out of the scene, so nothing in them is looked at
-     * when the frame is drawn, and notes which are too far off to be made out at all.
+     * when the frame is drawn, and notes which are too far off to be made out at all. The signs
+     * have only the writing drawn that is near enough to it to be read.
      */
     show(camera) {
       camera.updateMatrixWorld();
@@ -700,6 +701,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         if (shown) scene.add(place.group);
         else scene.remove(place.group);
       }
+      if (places.signs.near) signs.look(eye);
     },
     /** The landmarks standing wholly or partly in `box`, a frustum, whether they are in the picture or not. */
     near: box =>
@@ -886,7 +888,6 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (due(near.iceharbour)) iceHarbour.update?.(night);
       if (due(near.iceshore)) iceShore.update?.(time, night);
       if (due(near.arcticwild)) arcticWild.update?.(time, owed, player);
-      if (player && near.signs.near) signs.update(player.x, player.z);
       if (due(near.mtnhut)) mtnHut.update(owed, night, player);
       if (due(near.mtnrefuge)) mtnRefuge.update(owed, night);
       if (due(near.mtnlift)) mtnLift.update(owed, night);

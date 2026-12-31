@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp } from '../../core/math.js';
 import { ANIMAL_BEVEL, PartsBuilder, flatMaterial } from '../build.js';
+import { pulled } from '../dots.js';
 import { terrainHeight } from '../terrain.js';
 
 /** Weathered boards and logs. */
@@ -79,17 +80,19 @@ export function addFire(group, x, y, z) {
   flames.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y + 0.5, z), 1.2);
   const light = new THREE.Mesh(
     new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({
-      map: softGlow(),
-      color: '#ffa05c',
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -8,
-    }),
+    pulled(
+      new THREE.MeshBasicMaterial({
+        map: softGlow(),
+        color: '#ffa05c',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -8,
+      }),
+    ),
   );
   light.position.set(x, y + 0.12, z);
   group.add(flames, light);

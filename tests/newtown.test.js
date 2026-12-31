@@ -478,3 +478,34 @@ test('its station, hospital, shop and cranes are models, and the same places sta
       });
   }
 });
+
+test('nothing of another mesh lies flat just over the asphalt and the pavements, which would hide it from further off', () => {
+  // The asphalt is drawn a little nearer than it is (see RIBBON in scenery.js), and what lies in it is of its mesh.
+  const laid = { asphalt: [], others: [] };
+  const [a, b, c, normal] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  landmarks.places.newtownstreets.group.traverse(object => {
+    if (!object.isMesh) return;
+    const { index, attributes } = object.geometry;
+    const list = object.material.polygonOffset ? laid.asphalt : laid.others;
+    for (let i = 0; i < (index ?? attributes.position).count; i += 3) {
+      [a, b, c].forEach((corner, k) =>
+        corner.fromBufferAttribute(attributes.position, index ? index.getX(i + k) : i + k),
+      );
+      normal.crossVectors(b.clone().sub(a), c.clone().sub(a));
+      const twice = normal.length();
+      const height = Math.max(a.y, b.y, c.y) - NEWTOWN.level;
+      if (twice < 0.02 || normal.y < twice * 0.9 || height > 0.2) continue;
+      const color = new THREE.Color().fromBufferAttribute(attributes.color, index ? index.getX(i) : i).getHexString();
+      list.push({ x: Math.round(a.x), z: Math.round(a.z), height, color });
+    }
+  });
+  assert.deepEqual(laid.others, []);
+  // The squares of bark round the young trees, two triangles each, over the slabs of the pavement; and the bays' lines.
+  const bark = laid.asphalt.filter(({ color }) => color === '846c55');
+  assert.ok(bark.length > 10, `${bark.length / 2} squares of bark`);
+  assert.ok(laid.asphalt.filter(({ color }) => color === 'ecebe4').length > 100, 'white lines');
+  const paving = laid.asphalt.filter(({ color, height }) => !['846c55', 'ecebe4'].includes(color) && height < 0.2);
+  const highest = Math.max(...paving.map(({ height }) => height));
+  for (const { height } of bark)
+    assert.ok(height > highest + 0.002, `bark at ${height}, the pavement up to ${highest}`);
+});

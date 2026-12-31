@@ -7,6 +7,7 @@ import { SURFACES, surfaceAt } from './layout.js';
 import { groveRing } from './placing.js';
 import { PartsBuilder } from './build.js';
 import { groundMaterial } from './detail.js';
+import { pulled } from './dots.js';
 import { createPuddles } from './puddles.js';
 import { stallKindAt } from './stall.js';
 import { onDeck, snowCover, terrainHeight, waterDepth, waterLevel } from './terrain.js';
@@ -134,14 +135,16 @@ function createRuts(scene, color, depth, capacity) {
   geometry.setDrawRange(0, 0);
   const mesh = new THREE.Mesh(
     geometry,
-    new THREE.MeshLambertMaterial({
-      vertexColors: true,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
-    }),
+    pulled(
+      new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      }),
+    ),
   );
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
@@ -267,13 +270,15 @@ export function createSurfaces(scene, sound, { cropAt = () => false, groundAt = 
   const dummy = new THREE.Object3D();
 
   // Shallow puddles on the trail.
-  const puddleMaterial = new THREE.MeshLambertMaterial({
-    color: '#8dbbbe',
-    emissive: '#2d5a5f',
-    emissiveIntensity: 0.3,
-    polygonOffset: true,
-    polygonOffsetFactor: -4,
-  });
+  const puddleMaterial = pulled(
+    new THREE.MeshLambertMaterial({
+      color: '#8dbbbe',
+      emissive: '#2d5a5f',
+      emissiveIntensity: 0.3,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+    }),
+  );
   const puddles = [];
   const puddleParts = new PartsBuilder();
   for (const patch of SURFACES.filter(p => p.id === 'puddle')) {

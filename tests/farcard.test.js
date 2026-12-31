@@ -35,7 +35,7 @@ let root = null;
 const lands = createFarLands(scene, { sender: createSender(renderer, eye), built: made => (root = made) });
 // The sun's three maps, drawn as the game has them drawn, with what casts into the wide ones, which is not in the scene.
 const shadows = createShadowMaps(sun);
-const targets = giveDepthShadows(renderer, sun, 2048, shadows.maps.length);
+const targets = giveDepthShadows(renderer, sun, 2048, shadows.layers);
 castShadows(
   renderer,
   sun,
