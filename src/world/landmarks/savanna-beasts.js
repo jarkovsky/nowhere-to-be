@@ -129,6 +129,32 @@ function eyesOf(name, position) {
   return new THREE.Vector3(x + 0.015, y, z);
 }
 
+/**
+ * What the colours of a far shape are multiplied by, red, green and blue, for it to look the colour its near one does as
+ * a whole: a giraffe's pale lines are too thin to be in its far shape, and so are the gaps between a leopard's spots.
+ */
+const SEEN = {
+  giraffe: [1.2, 1.47, 1.72],
+  leopard: [1.46, 1.46, 1.45],
+  wildebeest: [0.88, 0.87, 0.87],
+  vulture: [0.8, 0.79, 0.79],
+  crownedcrane: [0.89, 0.9, 0.91],
+  ostrich: [0.96, 0.89, 0.85],
+};
+/** Has `far`, the simple shape of the model `name`, look from afar as the near one does. */
+function matched(name, far) {
+  far.userData = {};
+  const by = SEEN[name];
+  if (!by) return far;
+  const { color } = far.attributes;
+  const colors = Float32Array.from(
+    { length: color.count * 3 },
+    (_, i) => color.getComponent((i / 3) | 0, i % 3) * by[i % 3],
+  );
+  far.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return far;
+}
+
 /** What is kept of the model called `name` for as long as it is drawn, or null if it can't be had. */
 function kitOf(name) {
   const kept = kits.get(name)?.deref();
@@ -142,8 +168,7 @@ function kitOf(name) {
     'joint',
     new THREE.BufferAttribute(body.joint ?? new Float32Array(near.attributes.position.count), 1),
   );
-  const far = made.far[0]?.geometry.clone() ?? null;
-  if (far) far.userData = {};
+  const far = made.far[0] ? matched(name, made.far[0].geometry.clone()) : null;
   /** Its joints, each parent before its children, and by which of them each of the skin's numbers goes. */
   const nodes = [...made.nodes.values()].filter(node => !node.isFar);
   const at = Object.fromEntries(nodes.map((node, i) => [node.name, i]));
