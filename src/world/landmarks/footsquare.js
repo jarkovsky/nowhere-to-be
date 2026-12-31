@@ -293,7 +293,7 @@ const PEOPLE = ({ market, lime, maypole: pole }) => [
     scale: 1,
   },
   {
-    who: { jacket: '#2f6fb0', trousers: '#5a4a3a', hat: '#e5b52a', headgear: 'straw', rucksack: null },
+    who: { jacket: '#2f6fb0', trousers: '#5a4a3a', hat: '#e5b52a', build: 'man', headgear: 'straw', rucksack: null },
     frame: lime,
     at: [-1.2, 2.6],
     face: 2.7,

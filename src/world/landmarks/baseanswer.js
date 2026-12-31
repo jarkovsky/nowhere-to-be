@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { angleDelta, clamp } from '../../core/math.js';
-import { SHOULDER, arm } from './footfolk.js';
+import { arm } from './footfolk.js';
 
 /** How long after it has parked the doors begin to part, how long they take, and when the colleague sets off, in seconds. */
 const OPENS = 0.2;
@@ -59,7 +59,7 @@ export function createBaseAnswer(parent, { door = null, lenses = [], person }) {
   const walker = new THREE.Group();
   const shoulder = new THREE.Group();
   shoulder.add(arm(person.jacket).mesh());
-  shoulder.position.set(SHOULDER.x, SHOULDER.y, 0);
+  shoulder.position.set(0.37, 1.42, 0);
   walker.add(person.body, shoulder);
   walker.position.set(from.x, from.y, from.z);
   walker.visible = !inside;

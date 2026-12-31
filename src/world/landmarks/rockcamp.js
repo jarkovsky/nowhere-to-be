@@ -477,13 +477,15 @@ export function pictureBoard(parts, { x, z }, height, yaw, picture, layer = 0) {
 
 /**
  * The parts of a person, each round its own joint: legs from the hip, arms from the shoulder, the
- * head from the neck. They are the modelled person's (see ../people.js) in a `jacket`, `trousers`
- * and a `hat` of the colours given, with a rucksack; a call may say more of how they look (see
- * lookFrom there), and `drawn` where the place draws them at some scale, as it does a child. With
- * the limbs come `joints`, where each limb's joint is in that person, and `hands`.
+ * head from the neck, in a `jacket`, `trousers` and a `hat` of the colours given, with a rucksack.
+ * A call that says their `build` ('man', 'woman' or 'youngster') gets the modelled person's (see
+ * ../people.js), may say more of how they look (see lookFrom there), and says `drawn` where the
+ * place draws them at some scale, as it does a child; with those limbs come `joints`, where each
+ * limb's joint is in that person, and `hands`. A call that does not gets the person of six boxes,
+ * until its place has been looked at with the modelled one and its cost.
  */
 export function personGeometries({ drawn = 1, ...given }) {
-  const modelled = sixLimbs(lookFrom(given, { hat: 'beanie', rucksack: '#7d5a3c' }), drawn);
+  const modelled = given.build ? sixLimbs(lookFrom(given, { hat: 'beanie', rucksack: '#7d5a3c' }), drawn) : null;
   if (modelled) return modelled;
   const { jacket, trousers, hat } = given;
   const skin = '#dcae86';
@@ -500,11 +502,10 @@ export function personGeometries({ drawn = 1, ...given }) {
 
 export const LIMBS = ['torso', 'head', 'legL', 'legR', 'armL', 'armR'];
 /**
- * Where each limb's joint is, in a person's own frame: a man's (see ../people.js), or the box
- * person's where the models have not come. Someone of another build has joints of their own,
- * which come with their limbs from personGeometries.
+ * Where each limb's joint is, in the box person's own frame: the hip is 0.84 m up. A modelled
+ * person has joints of their own, which come with their limbs from personGeometries.
  */
-export const JOINTS = sixLimbs({})?.joints ?? {
+export const JOINTS = {
   torso: [0, 0.84, 0],
   head: [0, 1.58, 0],
   legL: [-0.13, 0.84, 0],

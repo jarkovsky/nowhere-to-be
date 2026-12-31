@@ -12,7 +12,7 @@ import { PartsBuilder, gableRoof, vertexColorMaterial } from '../build.js';
 import { roofOverBox } from '../roofs.js';
 import { drivingHeight } from '../terrain.js';
 import { framer } from './frame.js';
-import { SHOULDER, arm, person, place } from './footfolk.js';
+import { arm, person, place, shoulderOf } from './footfolk.js';
 import { workMachine } from './workmodels.js';
 
 const TIMBER = '#8a6540';
@@ -315,16 +315,18 @@ export function* sawmillSlices(group, obstacles) {
   const jacket = '#b5402f';
   const sawyer = local(-2.7, -1.9);
   const base = mill.ground(-2.7, -1.9);
-  place(parts, person({ jacket, trousers: '#4d4a40', hat: '#c9a23c', arms: 'left' }).geometry(), {
+  const who = { jacket, trousers: '#4d4a40', hat: '#c9a23c', build: 'man' };
+  place(parts, person({ ...who, arms: 'left' }).geometry(), {
     ...sawyer,
     y: base,
     ry: rotation,
   });
-  const wave = arm(jacket).mesh();
+  const wave = arm(who).mesh();
   const waving = new THREE.Group();
   waving.add(wave);
-  const shoulder = local(-2.7 + SHOULDER.x, -1.9);
-  waving.position.set(shoulder.x, base + SHOULDER.y, shoulder.z);
+  const hung = shoulderOf(who);
+  const shoulder = local(-2.7 + hung.x, -1.9);
+  waving.position.set(shoulder.x, base + hung.y, shoulder.z);
   waving.rotation.y = rotation;
   group.add(waving);
   yield 'mesh';

@@ -1,7 +1,7 @@
 // The small people and animals that stand about the foothills' sites: a farmer, a sawyer who waves,
-// pickers in the orchard, a shepherd, and a dog, a cat and a goat. The people are the modelled ones
-// (see ../people.js), dressed in the colours a call gives; the cat and the dog are blocky, with
-// bevelled edges.
+// pickers in the orchard, a shepherd, and a dog, a cat and a goat. A person whose call says their
+// build is the modelled one (see ../people.js), dressed in the colours the call gives; the others,
+// the cat and the dog are blocky, with bevelled edges.
 import * as THREE from 'three';
 import { animalKit, standingShape } from '../animals.js';
 import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial } from '../build.js';
@@ -25,21 +25,27 @@ export function place(parts, geometry, { x = 0, y = 0, z = 0, ry = 0, s = 1 } = 
 
 /** At ease, but upright: for someone whose arm is a mesh of its own, hung from where the shoulder is at rest. */
 const UPRIGHT = { ...POSES.ease, body: {}, 'arm.l': {}, 'forearm.l': {} };
-const where = jointIn('man', 'arm.l');
+
 /**
- * Where the shoulder of the arm that `arm` makes is in a person made by `person`: `x` to their
- * left and `y` up from the ground they stand on. The arm's mesh goes there.
+ * Where the shoulder of the arm that `arm` makes is in the person that `person` makes of the same
+ * `given`: `x` to their left and `y` up from the ground they stand on. The arm's mesh goes there.
  */
-export const SHOULDER = where ? { x: where[0], y: where[1] } : { x: 0.37, y: 1.42 };
+export function shoulderOf(given) {
+  const where = given?.build ? jointIn(given.build, 'arm.l') : null;
+  return where ? { x: where[0], y: where[1] } : { x: 0.37, y: 1.42 };
+}
 
 /**
  * A person standing on y = 0 facing +Z, as a builder: `jacket`, `trousers` and `hat` colours,
  * with both arms hanging, or without the left one (`arms: 'left'`: the one that is left is the
- * other) for a mesh of its own, or without either (`arms: 'none'`). A call may say more of how
- * they look (see lookFrom in ../people.js): `build: 'woman'`, `headgear: 'hardhat'`, an `apron`.
+ * other) for a mesh of its own, or without either (`arms: 'none'`). A call that says their `build`
+ * ('man', 'woman' or 'youngster') gets the modelled person, and may say more of how they look (see
+ * lookFrom in ../people.js): `headgear: 'hardhat'`, an `apron`. A call that does not gets the
+ * person of six boxes, until its place has been looked at with the modelled one and its cost.
  */
 export function person({ arms = 'both', ...given }) {
   const { trousers = '#38465a', hat = '#6b4f35' } = given;
+  if (!given.build) return boxPerson({ ...given, trousers, hat, arms });
   const without = arms === 'both' ? [] : arms === 'none' ? ['arm.l', 'arm.r'] : ['arm.l'];
   const parts = new PartsBuilder({ bevel: 0.05 });
   const modelled = figure(lookFrom({ ...given, trousers, hat }), arms === 'both' ? POSES.ease : UPRIGHT, {
@@ -49,7 +55,7 @@ export function person({ arms = 'both', ...given }) {
   return modelled ?? boxPerson({ ...given, trousers, hat, arms });
 }
 
-/** The same person of six boxes, as all were before they were modelled: drawn where the models have not come. */
+/** The same person of six boxes, as all were before they were modelled. */
 export function boxPerson({ jacket, trousers = '#38465a', hat = '#6b4f35', arms = 'both' }) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   for (const side of [-1, 1]) parts.box(0.22, 0.8, 0.26, trousers, { x: side * 0.14, y: 0.4 });
@@ -64,12 +70,14 @@ export function boxPerson({ jacket, trousers = '#38465a', hat = '#6b4f35', arms 
 
 /**
  * A person's left arm on its own, with its shoulder at the origin, hanging down along -Y: the
- * one `person` leaves off with `arms: 'left'`, in the same `jacket`, to hang at SHOULDER. Given
- * the whole of what `person` was, it is that person's arm: their build, their skin.
+ * one `person` leaves off with `arms: 'left'`, to hang where shoulderOf says. Given a `jacket`
+ * colour alone it is the box person's; given the whole of what `person` was, with their `build`,
+ * it is that modelled person's arm, in their sleeve and with their skin.
  */
 export function arm(given) {
   const look = typeof given === 'string' ? { jacket: given } : given;
-  const made = limb(lookFrom(look), 'arm.l', { 'forearm.l': { rx: -0.22 } }, new PartsBuilder({ bevel: 0.05 }));
+  const made =
+    look.build && limb(lookFrom(look), 'arm.l', { 'forearm.l': { rx: -0.22 } }, new PartsBuilder({ bevel: 0.05 }));
   if (made) return made;
   return new PartsBuilder({ bevel: 0.05 })
     .box(0.16, 0.66, 0.16, look.jacket, { y: -0.3 })

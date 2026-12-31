@@ -11,7 +11,7 @@ import { MOUNTAINS } from '../layout.js';
 import { PartsBuilder, gableEnds, gableRoof } from '../build.js';
 import { framer } from './frame.js';
 import { createGlowMaterial, createSmokes, window } from './footkit.js';
-import { SHOULDER, arm, person, place } from './footfolk.js';
+import { arm, person, place } from './footfolk.js';
 import { MINE_FLOOR, MINE_PATH, boreEnd } from '../mineplan.js';
 import { building } from './homes.js';
 import { addCart } from './mine.js';
@@ -526,7 +526,7 @@ export function* mountainYardSlices(group, obstacles) {
   lamps.box(0.1, 0.08, 0.05, '#ffffff', { x: miner.x - 0.2, y: miner.y + 1.86, z: miner.z });
   const waving = new THREE.Group();
   waving.add(arm(jacket).mesh());
-  waving.position.set(miner.x, F + SHOULDER.y, miner.z + SHOULDER.x);
+  waving.position.set(miner.x, F + 1.42, miner.z + 0.37);
   waving.rotation.y = ry;
   yield 'miner';
 
