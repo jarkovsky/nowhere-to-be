@@ -15,6 +15,7 @@ place by place. [The record of typed shapes](#the-record-of-typed-shapes) says w
 | `<name>.py`        | The source: a Blender Python script that builds the model from nothing.                                                |
 | `<name>.glb`       | What the script writes and the game loads. Committed, so that nobody needs Blender to run, test or build the game.     |
 | `manifest.json`    | Written by `npm run models`: for each model the hash of its source, the Blender that built it, its size and its nodes. |
+| `far.json`         | Written by `npm run far`: how far each building's far shape is from its near one (see "The far shape of a building").  |
 | `kit/`             | The helpers every script is built with.                                                                                |
 | `kit/vehicle/`     | The kit vehicles are written with, on top of those helpers. [Its page](kit/vehicle/README.md) says how.                |
 | `kit/canyonlands/` | What the canyonlands' rock shares: the beds and their heights, the same as in the rock built in code.                  |
@@ -257,8 +258,17 @@ So the far shape of a building:
 
 `npm run sheet -- model <name>` says how far apart the two are, where the worst place is (in the file's own
 frame, y up), how far their outlines are apart and from how far off the far shape takes over; its sixth tile is
-the far shape as the game draws it, glass and all. A building with no far shape, one set down in pieces (`add(parts, place, names)`) and one
-painted on a node that its far shape has no `far.<name>` for are drawn near from any distance.
+the far shape as the game draws it, glass and all.
+
+The game does not measure a far shape as it puts a place up: that takes a tenth of a second a model, and would
+be felt. `npm run far` measures every landmark and prop that has a far shape and writes `models/far.json`, and
+the game reads from there how far apart each is. **Run it after `npm run models` has built a building again,
+and commit the record with the model**: `npm test` fails while the record is not what the models measure
+(`npm run far -- --check` says which rows).
+
+A building with no far shape, one that is not in the record, one set down in pieces
+(`add(parts, place, names)`) and one painted on a node that its far shape has no `far.<name>` for are drawn
+near from any distance.
 
 ## The record of typed shapes
 

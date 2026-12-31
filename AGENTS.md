@@ -34,6 +34,8 @@ Read, in this order:
 
 Look at every model you make with `npm run sheet -- model <name>`, and at the place it stands in with `npm run sheet -- place <id>`, before and after. Both draw without a browser: a model in a few seconds, a place in well under a minute.
 
+After building a landmark or a prop that has a far shape, run `npm run far` and commit `models/far.json` with it: the game reads from there how far off the far shape takes over, and `npm test` fails while it is behind.
+
 ## What a change must not cost
 
 - The first download and the frame: `tests/models.test.js`, `tests/budget.test.js` and `tests/growth.test.js` hold them. "Measuring how it runs" in `README.md` says how to judge a change.

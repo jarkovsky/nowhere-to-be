@@ -426,6 +426,19 @@ test('the far shape of a model set down as a building can stand in for it, and i
   for (const name of ROUGH_FAR) assert.ok(set.has(name), `${name} is on the list and is not set down as a building`);
 });
 
+test('the record of far shapes has what each measures today, and every far shape a building is drawn with is in it', async () => {
+  const { RECORD, behind, farMeasures } = await import('../scripts/far.mjs');
+  const record = JSON.parse(readFileSync(RECORD, 'utf8'));
+  const measures = await farMeasures();
+  assert.ok(Object.keys(measures).length > 20, `${Object.keys(measures).length} far shapes are measured`);
+  assert.deepEqual(
+    behind(record, measures),
+    [],
+    'models/far.json is behind, and the game takes its distances from there: `npm run far` writes it again',
+  );
+  assert.deepEqual(Object.keys(record), Object.keys(record).sort(), 'the record is in the order of the names');
+});
+
 test('a model comes as a tree of meshes that share its shapes, the far shape apart', () => {
   const swatch = model('swatch');
   const root = swatch.group();

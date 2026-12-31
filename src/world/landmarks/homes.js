@@ -16,6 +16,7 @@ import { fileOf } from '../../vehicles/modelled.js';
 import { SHADE_BLUE } from '../build.js';
 import { farFrom } from '../farshapes.js';
 import { glowOf } from '../windowlight.js';
+import MEASURED from '../../../models/far.json' with { type: 'json' };
 
 /**
  * The glass of the panes that are lit, in the order of their turns, that of the panes that stay dark and that of
@@ -431,43 +432,60 @@ function glassOn(file, far, proud) {
 }
 
 /**
- * What the far shape of the model `file` is for a building set down: `{ nodes, apart, outline, where, size,
- * middle }`, the nodes it is drawn with (the last of them its building's glass, if it has any), how far it is from
- * the building at the most, in metres, how far its outline is, and where the worst place is (see seenApart), how
- * long the building is from corner to corner and where its middle is in its own frame. Or `{ why }`, a sentence, where it has none that can stand in for the
- * building at all: no far shape, one with glass of its own, or one the building's glass can't be set on.
+ * What the far shape of the model `file`, called `name`, is for a building set down: `{ nodes, apart, outline,
+ * where, size, middle }`, the nodes it is drawn with (the last of them its building's glass, if it has any), how
+ * far it is from the building at the most, in metres, how far its outline is, and where the worst place is (see
+ * seenApart), how long the building is from corner to corner and where its middle is in its own frame. Or
+ * `{ why }`, a sentence, where it has none that can stand in for the building at all: no far shape, one with
+ * glass of its own, one the building's glass can't be set on, or one that has not been measured.
+ *
+ * The game reads the two distances from models/far.json, where `npm run far` keeps them: working them out
+ * takes a tenth of a second a model, which would be a hitch as a place is put up. With `afresh` they are worked
+ * out here, for that tool and the tests, which hold the record to them; `where` is known only then.
  */
-function farOf(file) {
+function farOf(file, name, afresh = false) {
   if (!file.far.length) return { why: 'it has no far shape' };
   for (const node of file.far) {
     if (turnsOf(node.base).some((_, t) => glass.has(tone.fromArray(node.base, t * 9).getHex()))) {
       return { why: `its far shape has glass of its own (${node.name}): the building's own is set on it` };
     }
   }
-  const own = { corners: cornersOf(file.parts), tones: tonesOf(file.parts) };
+  const known = afresh ? null : MEASURED[name];
+  if (!afresh && !known) return { why: 'its far shape has not been measured: `npm run far` does that' };
+  const near = cornersOf(file.parts);
   const corners = cornersOf(file.far);
   const shownWith = panes => [...file.far, ...(panes ? [panes] : [])];
-  let panes = glassOn(file, corners, PROUD);
+  const proud = apart => Math.max(PROUD, apart * apart * PROUDER);
+  let panes = glassOn(file, corners, known ? proud(known.apart) : PROUD);
   if (typeof panes === 'string') return { why: panes };
-  const seen = seenApart(own, { corners: cornersOf(shownWith(panes)), tones: tonesOf(shownWith(panes)) });
-  const glassApart = (panes?.moved ?? 0) > seen.apart;
-  const apart = glassApart ? panes.moved : seen.apart;
-  if (panes && apart * apart * PROUDER > PROUD) panes = glassOn(file, corners, apart * apart * PROUDER);
-  const near = boxOf(own.corners);
+  let { apart, outline } = known ?? {};
+  let where;
+  if (!known) {
+    const seen = seenApart(
+      { corners: near, tones: tonesOf(file.parts) },
+      { corners: cornersOf(shownWith(panes)), tones: tonesOf(shownWith(panes)) },
+    );
+    const glassApart = (panes?.moved ?? 0) > seen.apart;
+    apart = glassApart ? panes.moved : seen.apart;
+    ({ outline } = seen);
+    where = glassApart ? 'its wall is that far from the glass of a window' : seen.where;
+    if (panes && proud(apart) > PROUD) panes = glassOn(file, corners, proud(apart));
+  }
+  const box = boxOf(near);
   return {
     nodes: shownWith(panes),
     apart,
-    outline: seen.outline,
-    where: glassApart ? 'its wall is that far from the glass of a window' : seen.where,
-    size: near.getSize(new THREE.Vector3()).length(),
-    middle: near.getCenter(new THREE.Vector3()),
+    outline,
+    where,
+    size: box.getSize(new THREE.Vector3()).length(),
+    middle: box.getCenter(new THREE.Vector3()),
   };
 }
 
 const fars = new WeakMap();
-/** The same, worked out once for each model. */
-function farShape(file) {
-  if (!fars.has(file)) fars.set(file, farOf(file));
+/** The same, got ready once for each model. */
+function farShape(file, name) {
+  if (!fars.has(file)) fars.set(file, farOf(file, name));
   return fars.get(file);
 }
 
@@ -478,8 +496,9 @@ const spot = new THREE.Vector3();
 const size = new THREE.Vector3();
 
 class Building {
-  constructor(file) {
+  constructor(file, name) {
     this.file = file;
+    this.name = name;
     this.shapes = new Map();
   }
 
@@ -493,7 +512,7 @@ class Building {
    * in its frame], or null where its far shape is not fit, or has no node `far.<name>` for one that is painted.
    */
   fromAfar(paint) {
-    const { nodes } = farShape(this.file);
+    const { nodes } = farShape(this.file, this.name);
     if (!nodes) return null;
     if (Object.keys(paint).some(name => !nodes.some(node => node.name === `far.${name}`))) return null;
     return nodes.map(node => {
@@ -532,7 +551,7 @@ class Building {
       for (const [shape, colour, placed] of near) parts.add(shape, colour, placed);
       return this;
     }
-    const { middle, apart, outline } = farShape(this.file);
+    const { middle, apart, outline } = farShape(this.file, this.name);
     const { x: mx, y: my, z: mz } = spot.copy(middle).applyMatrix4(frame);
     parts.addNearAndFar(
       near,
@@ -552,20 +571,23 @@ class Building {
 /** The building made in Blender that is kept as `name`, or null if there is none to be had, and it is built in code. */
 export function building(name) {
   const file = fileOf(name);
-  return file && new Building(file);
+  return file && new Building(file, name);
 }
 
+const afresh = new WeakMap();
 /**
  * What is drawn of the model called `name` from far off when it is set down whole with `building`: `triangles`
  * (its far shape's and its glass's) in place of `near`, from `beyond` metres off through the usual lens, being
  * `apart` metres from the building at the most, `where`, and its outline `outline` metres. It is `fit` if it is
- * no more apart than `within`: what a far shape is held to (see models/README.md). Or `{ why }`: why it has none that can be drawn at all, in a
- * sentence that starts with "it" or "its". For the tests and the tools.
+ * no more apart than `within`: what a far shape is held to (see models/README.md). Or `{ why }`: why it has none
+ * that can be drawn at all, in a sentence that starts with "it" or "its". All of it worked out afresh, not read
+ * from models/far.json: for the tests and the tools.
  */
 export function farShapeOf(name) {
   const file = fileOf(name);
   if (!file) return { why: 'there is no such model' };
-  const { nodes, size: across, apart, outline, where, why } = farShape(file);
+  if (!afresh.has(file)) afresh.set(file, farOf(file, name, true));
+  const { nodes, size: across, apart, outline, where, why } = afresh.get(file);
   if (!nodes) return { why };
   const triangles = nodes.reduce((sum, node) => sum + node.geometry.attributes.position.count / 3, 0);
   const within = Math.max(FIT, across * FIT_SHARE);

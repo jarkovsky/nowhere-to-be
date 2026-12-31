@@ -1,6 +1,7 @@
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { PartsBuilder } from '../src/world/build.js';
 import { castRun, castingInto, plainerIndex } from '../src/world/casting.js';
@@ -162,6 +163,9 @@ test('from far off a building is drawn as its far shape, and one stopped at the 
   const mesh = parts.mesh();
   const [hut] = mesh.geometry.userData.far;
   const { near } = mesh.geometry.userData;
+  // How far apart the two are is read from the record, not worked out as the place is put up.
+  const { fishinghut } = JSON.parse(readFileSync(new URL('../models/far.json', import.meta.url), 'utf8'));
+  assert.deepEqual([hut.apart, hut.outline], [fishinghut.apart, fishinghut.outline]);
   const line = farFrom(hut.apart);
   assert.ok(line > FAR_LEAST && line < 2000, `it takes over at ${line} m`);
   const [asNear, asFar] = [
