@@ -16,7 +16,7 @@ const GREY = new THREE.Color('#8f9478');
 
 /**
  * What the skin is drawn with, one for every visit: a pile as deep as a fist, light on its tips and dark down between them, that ends
- * in tufts where the skin does. `thin` is how much of it there is at a corner, from 0 to 1.
+ * in tufts where the skin does. `thin` is how whole it is at a corner: 1 where it is, and a half where it is level with the ground.
  */
 export const mossMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, name: 'moss' });
 mossMaterial.onBeforeCompile = shader => {
@@ -47,8 +47,9 @@ mossMaterial.onBeforeCompile = shader => {
         vec2 p = vMoss.xz + vMoss.y * vec2( 0.6, 0.4 );
         float clump = texture2D( mossPile, p / 6.1 ).a - 0.5;
         float tuft = texture2D( mossPile, p / 1.7 ).a - 0.5;
-        // None at all is left where the skin itself ends, whose edge is a straight one.
-        if ( vThin + ( clump * 0.9 + tuft * 0.5 * near ) * smoothstep( 0.0, 0.3, vThin ) < 0.3 ) discard;
+        // Half is level with the ground: nothing is left from there on down, where it would end along a straight line.
+        float whole = vThin * 2.0 - 1.0;
+        if ( whole + ( clump * 0.9 + tuft * 0.5 * near ) * smoothstep( 0.0, 0.3, whole ) < 0.3 ) discard;
         diffuseColor.rgb *= 1.0 + clump * 0.5 + tuft * 0.55 * near;
         diffuseColor.rgb *= 1.0 - 0.3 * mossWet;
         vec2 slope = vec2(
@@ -107,8 +108,9 @@ export function* skinGeometry({ x0, z0, size, ground, thick, blocks, step: about
     const edge = smoothstep(much[k], 0, 0.55);
     const over = up * edge - 0.25 * (1 - edge);
     high[k] = ground(x, z) + over;
-    // It frays before it goes down into the ground, which would cut it off along a straight line.
-    left[k] = Math.max(clamp(over / 0.24, 0, 1), smoothstep(much[k], 0.5, 0.8));
+    // It frays before it goes down into the ground, which would cut it off along a straight line. By its height, below the ground too,
+    // so that it is known between two points as well where it goes under.
+    left[k] = Math.max(clamp(0.5 + over / 0.5, 0, 1), smoothstep(much[k], 0.5, 0.8));
     on[k] = block;
     if (k % 250 === 249) yield 'moss';
   }
