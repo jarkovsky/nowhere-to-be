@@ -1,4 +1,3 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRide, fitRide, stepRide } from '../src/core/ride.js';
 import { VEHICLES } from '../src/core/journal.js';
@@ -11,7 +10,9 @@ import { STALL_ZONES } from '../src/world/layout.js';
 import { headingOf } from '../src/world/path.js';
 import { drivingHeight, terrainHeight } from '../src/world/terrain.js';
 import { buildLand, campWorks, checkGround, costsLittle, everyVehicleDrives, stretch } from './farland.js';
+import { testsOf } from './openland.js';
 
+const test = testsOf(CANYONLANDS);
 const built = buildLand(CANYONLANDS);
 const way = id => CANYONLANDS.ways.find(one => one.id === `canyonlands-${id}`).path;
 const { middle, floor, rim } = CANYONLANDS_LIE;

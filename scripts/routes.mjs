@@ -2,6 +2,7 @@
 // them: one hand at the wheel for both, and for the tests in Node, so that a route is the same drive
 // wherever it is measured. The functions here are sent to the page as their source, so each of them
 // stands on its own: it uses nothing from outside itself but what it is given.
+import { OPEN } from '../src/world/farlands.js';
 
 /**
  * The routes: each gives the legs it is made of, from the world's plan `L` (src/world/layout.js), as
@@ -116,6 +117,12 @@ export const ROUTES = {
   tosavanna: L => [{ path: L.SAVANNA.road, from: 8, to: L.SAVANNA.entry - 250, side: 2 }],
   tohighlands: L => [{ path: L.HIGHLANDS.road, from: 8, to: L.HIGHLANDS.entry - 250, side: 2 }],
 };
+// There is no way to a closed land, nor through it.
+for (const id in OPEN)
+  if (!OPEN[id]) {
+    delete ROUTES[id];
+    delete ROUTES[`to${id}`];
+  }
 
 /**
  * The line a route is driven along: points a metre apart, `{ x, z, heading }`, down its legs, the

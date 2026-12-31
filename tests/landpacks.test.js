@@ -11,7 +11,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import './dom.js';
 import { landPack, landPacks, stampedPack } from '../scripts/landpacks.mjs';
-import { landIds, ownModels, packedModels, whoNames } from '../scripts/modelpack.mjs';
+import { closedIds, landIds, ownModels, packedModels, whoNames } from '../scripts/modelpack.mjs';
 import { sources } from '../scripts/sources.mjs';
 import { compiledWorldFile } from '../scripts/world.mjs';
 import { VEHICLES } from '../src/core/journal.js';
@@ -133,7 +133,9 @@ test("a land's own models are asked for in its own files, by name, and nowhere e
   const src = join(root, 'src');
   const code = new Map();
   for (const file of await sources(src)) code.set(relative(root, file), await readFile(file, 'utf8'));
-  const ofLand = file => file.startsWith('src/world/landmarks/') && ids.some(id => basename(file).startsWith(id));
+  // A closed land's files are its own as well, though nothing uses them.
+  const every = [...ids, ...(await closedIds(root))];
+  const ofLand = file => file.startsWith('src/world/landmarks/') && every.some(id => basename(file).startsWith(id));
   // A file in landmarks/ that only the lands' own files or what builds them use is a land's too, and must be named so.
   const users = new Map([...code.keys()].map(file => [file, []]));
   for (const [file, text] of code)

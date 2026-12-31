@@ -11,7 +11,7 @@ import { inSlices, keeping, runToEnd } from '../core/slices.js';
 import { flatMaterial, forgetMeshKinds, freeze, separateMeshKinds } from './build.js';
 import { farField } from './farfields.js';
 import { hiddenBelow, lookOverHills, outlookOver } from './hills.js';
-import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
+import { FAR_LANDS, OPEN, farFrom, pastBorder } from './farlands.js';
 import { landPacks } from './landpacks.js';
 import { CLOSED, createLandWait } from './landwait.js';
 import { SPANS } from './layout.js';
@@ -38,14 +38,14 @@ import { SIGHT, comingIntoView, lostInHaze } from './sight.js';
 import { placeBoulder, snowCover, takeUpBoulders, terrainHeight } from './terrain.js';
 import { fenceLine, neckLines, postGeometry, postsAndRails, railGeometry, waySlices } from './wayside.js';
 
-/** What stands and grows in each land. */
+/** What stands and grows in each land, but for the closed ones (see OPEN in farlands.js). */
 export const FILLED = {
   swamp: swampSlices,
   rainforest: rainforestSlices,
   northwoods: northwoodsSlices,
-  canyonlands: canyonlandsSlices,
-  savanna: savannaSlices,
-  highlands: highlandsSlices,
+  canyonlands: OPEN.canyonlands ? canyonlandsSlices : null,
+  savanna: OPEN.savanna ? savannaSlices : null,
+  highlands: OPEN.highlands ? highlandsSlices : null,
 };
 
 /** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
@@ -354,7 +354,10 @@ class FarLand {
     const [road, ...own] = land.ways;
     const end = road.path.samples.at(-1);
     const onto = own.find(way => way.path.isNear(end.x, end.z, 8));
-    const meets = onto ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
+    // A way that begins just where the road ends goes on from it, and any other the road runs onto from the side.
+    const [first] = onto?.path.samples ?? [];
+    const on = onto && !onto.path.closed && Math.hypot(first.x - end.x, first.z - end.z) < 0.5;
+    const meets = onto && !on ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
     // The ground beside the ways, for their soft edges: the land's own past the border, and none where
     // another of its ways lies.
     const field = farField(land);
@@ -364,8 +367,13 @@ class FarLand {
       return pastBorder(x, z) ? field.colorAt(colors, x, z, out) : worldGround(x, z, out);
     };
     const from = land.border - SHORT_OF_BORDER - road.path.spacing;
-    group.add(...(yield* waySlices(road, { from, meets, groundAt: beside(road) })));
-    for (const way of own) group.add(...(yield* waySlices(way, { groundAt: beside(way) })));
+    group.add(
+      ...(yield* waySlices(road, { from, meets, groundAt: beside(road), joins: on ? { ...first, end: true } : null })),
+    );
+    for (const way of own) {
+      const joins = on && way === onto ? end : null;
+      group.add(...(yield* waySlices(way, { groundAt: beside(way), joins })));
+    }
     const water = land.ownWater ? null : yield* waterSheet(land);
     if (water) group.add(water);
     yield 'water';

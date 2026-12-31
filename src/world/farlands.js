@@ -3,7 +3,8 @@
 // nowhere near them, so they cost the rest of the world next to nothing.
 //
 // A new land:
-//   - lay it out in a file here called after its id (as swamp.js is) and add it to FAR_LANDS;
+//   - lay it out in a file here called after its id (as swamp.js is) and add it to FAR_LANDS, by way of OPEN for as
+//     long as it isn't finished;
 //   - give what builds it to FILLED in farbuild.js, and where its grass is tall, if anywhere, to GRASSED;
 //   - give its pass to PLANS in passes.js, without which nothing starts, and what grows there to GROWS in
 //     landmarks/passes.js;
@@ -33,7 +34,33 @@ import { SWAMP } from './swamp.js';
 
 export { CANYONLANDS, HIGHLANDS, NORTHWOODS, RAINFOREST, SAVANNA, SWAMP };
 
-export const FAR_LANDS = [SWAMP, RAINFOREST, NORTHWOODS, CANYONLANDS, SAVANNA, HIGHLANDS];
+/**
+ * The lands that can be closed, one that isn't finished yet for one, and whether each is open. A closed one is not in
+ * the world at all: no road goes out to it, nothing makes way for that, no sign, map or stop knows of it, and
+ * neither what is fetched to begin with nor any pack has anything of it. The other lands stay just as they are.
+ * Its files stay too, and their tests are skipped (see testsOf in tests/openland.js). Each is asked for here by its
+ * name, OPEN.savanna and never OPEN[id], for a build to see what it can leave out (see closedLands in
+ * scripts/landpacks.mjs).
+ */
+export const OPEN = {
+  canyonlands: true,
+  savanna: true,
+  highlands: true,
+};
+
+/**
+ * The lands that were there when what grows in the rest of the world was sown. That goes by the ground as it was with
+ * the roads to these alone (see heightBeforeEast in terrain.js), so that no land that opens later moves a tree.
+ */
+export const SETTLED = [SWAMP, RAINFOREST, NORTHWOODS];
+
+/** The lands there are: all but the closed ones. */
+export const FAR_LANDS = [
+  ...SETTLED,
+  ...(OPEN.canyonlands ? [CANYONLANDS] : []),
+  ...(OPEN.savanna ? [SAVANNA] : []),
+  ...(OPEN.highlands ? [HIGHLANDS] : []),
+];
 
 /** True out past the border, where only the far lands have any ground. */
 export const pastBorder = (x, z) => x < -BORDER || x > BORDER || z < -BORDER || z > BORDER;
