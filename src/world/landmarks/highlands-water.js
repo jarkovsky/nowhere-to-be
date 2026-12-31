@@ -17,8 +17,8 @@ const { place, lagoon, outOfLagoon, behindFront, brink, river, riverAt, floorHal
 const CELL = 6;
 
 const BED = new THREE.Color('#5d6266');
-const MILK = new THREE.Color('#8aa4ac');
-const GREY = new THREE.Color('#6b868f');
+const MILK = new THREE.Color('#84918f');
+const GREY = new THREE.Color('#64777b');
 const SHELF = new THREE.Color('#7fb1bb');
 const DEEP = new THREE.Color('#1f5f7c');
 
@@ -103,11 +103,26 @@ const FRAGMENT = /* glsl */ `
       mirrored = mix( mirrored, ice, ends * ( 1.0 - smoothstep( top - 1.5, top + 1.5, high ) ) * ( 0.9 - 0.5 * weather ) );
     }
     float mirror = clamp( fresnel * mix( 0.82, 1.1, still ) + 0.12 * still, 0.0, 0.92 );
+    // At its edge it is a film over the wet sand, with the grains standing out of it.
+    float film = smoothstep( 0.02, 0.3, shoal );
+    mirror *= 0.25 + 0.75 * film;
+    outgoingLight *= 0.72 + 0.28 * film;
     outgoingLight = mix( outgoingLight, mirrored * 0.93, mirror * ( 1.0 - white ) );
     outgoingLight = mix( outgoingLight, ( hazeColor( vec3( 0.0, 1.0, 0.0 ) ) + 0.12 ) * 0.92, white * 0.8 );
   }
   #endif
   #include <opaque_fragment>
+`;
+
+/** Where the water ends: along a ragged line where it is only just over its bed, not where two planes happen to meet. */
+const SHORE = /* glsl */ `
+  #include <color_fragment>
+  float shoal = vDeep;
+  if ( vDeep < 0.4 ) {
+    shoal += ( texture2D( groundDetail, vWater.xz / 13.0 ).a - 0.5 ) * 0.3;
+    shoal += ( texture2D( groundDetail, vWater.xz / 3.3 ).a - 0.5 ) * 0.12;
+    if ( shoal < 0.015 ) discard;
+  }
 `;
 
 /** One for every visit to the land: its shader is not to be made again each time. */
@@ -124,9 +139,12 @@ waterMaterial.onBeforeCompile = shader => {
   shader.vertexShader = shader.vertexShader
     .replace(
       '#include <common>',
-      '#include <common>\nattribute vec4 current;\nvarying vec4 vCurrent;\nvarying vec3 vWater;',
+      '#include <common>\nattribute vec4 current;\nattribute float deep;\nvarying vec4 vCurrent;\nvarying vec3 vWater;\nvarying float vDeep;',
     )
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCurrent = current;\nvWater = position;');
+    .replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvCurrent = current;\nvWater = position;\nvDeep = deep;',
+    );
   shader.fragmentShader = shader.fragmentShader
     .replace(
       '#include <common>',
@@ -140,8 +158,10 @@ waterMaterial.onBeforeCompile = shader => {
       uniform float swayTime;
       uniform vec3 hazeZenith;
       varying vec4 vCurrent;
-      varying vec3 vWater;`,
+      varying vec3 vWater;
+      varying float vDeep;`,
     )
+    .replace('#include <color_fragment>', SHORE)
     .replace('#include <opaque_fragment>', FRAGMENT);
 };
 
@@ -178,8 +198,9 @@ function cornerAt(x, z) {
 
 /** Lays the water of the whole land. */
 export function* waterSlices(group) {
-  const [positions, colors, currents, indices] = [[], [], [], []];
-  const put = (x, y, z, color, current) => {
+  const [positions, colors, currents, depths, indices] = [[], [], [], [], []];
+  const put = (x, y, z, color, current, deep) => {
+    depths.push(deep);
     positions.push(x, y, z);
     colors.push(color.r, color.g, color.b);
     currents.push(...current);
@@ -208,7 +229,7 @@ export function* waterSlices(group) {
         terrainHeight(x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL) < quad[0].y;
       if (!wet) continue;
       const [a, b, c, d] = quad.map(at => {
-        if (at.index < 0) at.index = put(at.x, at.y, at.z, at.color, at.current);
+        if (at.index < 0) at.index = put(at.x, at.y, at.z, at.color, at.current, at.y - at.bed);
         return at.index;
       });
       indices.push(a, b, c, a, c, d);
@@ -216,7 +237,7 @@ export function* waterSlices(group) {
     if (j % 3 === 2) yield 'water';
   }
   // The pool under the fall, round, and white where the water comes down into it.
-  const middle = put(pool.x, pool.level, pool.z, DEEP.clone().lerp(GREY, 0.5), [0, 0, 0.5, 0.2]);
+  const middle = put(pool.x, pool.level, pool.z, DEEP.clone().lerp(GREY, 0.5), [0, 0, 0.5, 0.2], 1);
   for (let k = 0; k <= 24; k++) {
     const a = (k / 24) * Math.PI * 2;
     const churned = smoothstep(Math.cos(a), 0.2, 0.9);
@@ -224,12 +245,14 @@ export function* waterSlices(group) {
       [0.6, GREY],
       [1.08, BED],
     ])
-      put(pool.x + Math.cos(a) * pool.radius * r, pool.level, pool.z + Math.sin(a) * pool.radius * r, tone, [
-        r * 8,
-        a * 9,
-        0.8,
-        churned * 0.9,
-      ]);
+      put(
+        pool.x + Math.cos(a) * pool.radius * r,
+        pool.level,
+        pool.z + Math.sin(a) * pool.radius * r,
+        tone,
+        [r * 8, a * 9, 0.8, churned * 0.9],
+        r < 1 ? 0.8 : 0.02,
+      );
     if (!k) continue;
     const at = middle + 1 + k * 2;
     indices.push(middle, at, at - 2, at - 2, at, at - 1, at - 1, at, at + 1);
@@ -248,12 +271,14 @@ export function* waterSlices(group) {
         const wide = across * half * (0.9 + 0.35 * valueNoise(s / 7, across, 7547));
         const p = path.offset(s, wide);
         const edge = k % 3 === 0;
-        put(p.x, level(s) - (edge ? 0.06 : 0), p.z, edge ? BED : MILK.clone().lerp(GREY, 0.4 + 0.5 * slow), [
-          s,
-          wide,
-          lerp(2.1, 0.7, slow),
-          edge ? 0.2 : 0.55 * (1 - slow),
-        ]);
+        put(
+          p.x,
+          level(s) - (edge ? 0.06 : 0),
+          p.z,
+          edge ? BED : MILK.clone().lerp(GREY, 0.4 + 0.5 * slow),
+          [s, wide, lerp(2.1, 0.7, slow), edge ? 0.2 : 0.55 * (1 - slow)],
+          edge ? 0.03 : 0.42,
+        );
         if (k && s > from)
           indices.push(first + k - 5, first + k - 4, first + k - 1, first + k - 1, first + k - 4, first + k);
       });
@@ -264,6 +289,7 @@ export function* waterSlices(group) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('current', new THREE.Float32BufferAttribute(currents, 4));
+  geometry.setAttribute('deep', new THREE.Float32BufferAttribute(depths, 1));
   const upwards = new Float32Array(positions.length);
   for (let i = 1; i < upwards.length; i += 3) upwards[i] = 1;
   geometry.setAttribute('normal', new THREE.BufferAttribute(upwards, 3));

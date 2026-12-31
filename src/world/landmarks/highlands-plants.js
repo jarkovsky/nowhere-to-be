@@ -9,8 +9,22 @@ import { rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
 import { Growth } from './rainforest-plants.js';
 
-const { river, riverAt, floorHalf, beck, rill, lagoon, outOfLagoon, iceAt, lavaAt, hillsAt, geyser, pool, overCliff } =
-  HIGHLANDS_LIE;
+const {
+  snowAt,
+  river,
+  riverAt,
+  floorHalf,
+  beck,
+  rill,
+  lagoon,
+  outOfLagoon,
+  iceAt,
+  lavaAt,
+  hillsAt,
+  geyser,
+  pool,
+  overCliff,
+} = HIGHLANDS_LIE;
 
 const TURN = Math.PI * 2;
 const GOLDEN = 2.39996;
@@ -298,11 +312,19 @@ function cover(kit, { near, each, geometry, material, scale, seed, plant }) {
 
 /** Wide enough apart to lie in drifts: how thick a kind of cover is at a point, from 0 between them to 1 within them. */
 const drift = (x, z, size, seed, from) => smoothstep(fractalNoise(x / size, z / size, 2, seed), from, from + 0.13);
-/** The ground's own colour at a point, into `own`; gives how much of it is snow. */
+/** The ground's own colour at a point, into `own`; gives how much of it is snow, as far round as its colours run together. */
 function groundAt(x, z) {
-  HIGHLANDS.color(x, z, terrainHeight(x, z), 1, own);
-  return smoothstep(Math.min(own.r, own.b), 0.5, 0.62);
+  const h = terrainHeight(x, z);
+  HIGHLANDS.color(x, z, h, 1, own);
+  return Math.max(...ROUND.map(([dx, dz]) => snowAt(x + dx, z + dz, h)));
 }
+const ROUND = [
+  [0, 0],
+  [3.4, 0],
+  [-3.4, 0],
+  [0, 3.4],
+  [0, -3.4],
+];
 /** How near a point is to water that lies or runs quietly: 1 at its edge and 0 some `far` metres off. */
 function damp(x, z, far) {
   let out = Math.min(outOfLagoon(x, z), Math.hypot(x - pool.x, z - pool.z) - pool.radius);

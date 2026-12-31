@@ -180,11 +180,16 @@ export function* glacierSlices(kit) {
         [40, 4.6],
         [LONG - ROOM, 9],
       ].map(([s, wide], k) => {
-        const { x, y, z } = caveAt(s);
-        const patch = new THREE.Mesh(softDisc(14), lit);
-        patch.position.set(x, y + 0.07 + k * 0.004, z);
-        patch.rotation.set(-Math.PI / 2, 0, 0);
-        patch.scale.setScalar(wide);
+        const { x, z } = caveAt(s);
+        // It lies on the floor as that goes up and down.
+        const disc = softDisc(14)
+          .scale(wide, wide, 1)
+          .rotateX(-Math.PI / 2);
+        const { position } = disc.attributes;
+        for (let i = 0; i < position.count; i++)
+          position.setY(i, terrainHeight(x + position.getX(i), z + position.getZ(i)) + 0.09 + k * 0.004);
+        const patch = new THREE.Mesh(disc, lit);
+        patch.position.set(x, 0, z);
         group.add(patch);
         return patch;
       });

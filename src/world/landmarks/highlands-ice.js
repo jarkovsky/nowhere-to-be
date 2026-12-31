@@ -63,8 +63,8 @@ export function* layCave(cave, faces, { step = 0.85, round = 22 } = {}) {
         // Everything is hollowed out from the even curve, never in from it.
         const out = 0.12 + (1 - rim) * 0.42 + swell * 0.7;
         const x = across * (w + out);
-        const y = up * (h + out) - (i === 0 || i === round ? 0.5 : 0);
-        const low = smoothstep(y, 1.5, 0.1);
+        const y = up * (h + out) - (i === 0 || i === round ? 1.4 : 0);
+        const low = smoothstep(y, 1.5, 0.1) * smoothstep(h, 3, 6);
         const roof = smoothstep(up, 0.72, 1) * light;
         const color = DEEP.clone().lerp(BLUE, 0.25 + 0.55 * swell);
         color.lerp(CLEAR, clamp(rim * 0.5 + roof * 0.9, 0, 1));
@@ -77,10 +77,14 @@ export function* layCave(cave, faces, { step = 0.85, round = 22 } = {}) {
       }),
     );
   }
+  // Its far end is closed: all of the last ring comes down together to one place under the floor.
+  const last = at(length);
+  const end = { x: last.x + last.dx * 0.6, y: last.y - 1, z: last.z + last.dz * 0.6 };
+  rows.push(rows.at(-1).map(({ color }) => ({ ...end, color })));
   const inward = new THREE.Vector3();
   for (let k = 0; k < rows.length - 1; k++) {
     const [one, two] = [rows[k], rows[k + 1]];
-    const s = (length * (k + 0.5)) / count;
+    const s = (length * Math.min(k + 0.5, count - 0.5)) / count;
     const p = at(s);
     for (let i = 0; i < round; i++) {
       const [a, b, c, d] = [one[i], one[i + 1], two[i + 1], two[i]];
