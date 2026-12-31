@@ -130,7 +130,7 @@ const CHOSEN = [
   ['umbrella', -2318, -636, 0.6, 1.02],
   ['spreading', -2306, -652, 2.4, 0.9],
   ['umbrella', -2342, -540, 4.1, 0.96],
-  ['table', -2440, -712, 1.4, 1],
+  ['table', -2462, -718, 1.4, 1],
   ['umbrella', -2532, -516, 2.9, 1.08],
   // What the giraffes feed from, and the one the leopard lies in.
   ['table', SAVANNA_PLACES.giraffes.x, SAVANNA_PLACES.giraffes.z, 0.4, 0.74],
@@ -141,7 +141,7 @@ const CHOSEN = [
 /** The fever trees that stand by the water. */
 const FEVERS = [
   [-2420, -690, 0.3, 0.95],
-  [-2414, -697, 2.2, 0.8],
+  [-2407, -701, 2.2, 0.8],
   [-2366, -676, 4.4, 1.05],
   [-2358, -667, 1.2, 0.86],
   [-2428, -632, 3.3, 0.78],
