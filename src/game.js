@@ -1396,7 +1396,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     const over = share < 1 ? 2 / pixelRatio : 0;
     renderer.setViewport(0, 0, innerWidth * share + over, innerHeight * share + over);
     canvas.style.transform = share < 1 ? `scale(${1 / share})` : '';
-    sizeDots(share);
+    sizeDots(share, innerHeight * pixelRatio);
     // The meadows' grass is thinned as well, as fewer dots do nothing for what its blades cost.
     setGrassShare(Math.floor((1 - share) / 0.165));
   }

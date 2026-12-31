@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { damp } from '../core/math.js';
 import { LAMPS, createRefuel, fillerOf, guided, holding, lampLevels, stepRefuel } from '../core/refuel.js';
 import { PartsBuilder, flatMaterial } from './build.js';
+import { pulled } from './dots.js';
 import { PUMPS } from './layout.js';
 import { terrainHeight } from './terrain.js';
 import { fileOf } from '../vehicles/modelled.js';
@@ -191,13 +192,15 @@ function createPump(scene, entry) {
   // --- The ring and the arrow ----------------------------------------------------------------
   const paint = new THREE.Mesh(
     ringGeometry(bay),
-    new THREE.MeshBasicMaterial({
-      color: PAINT,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    }),
+    pulled(
+      new THREE.MeshBasicMaterial({
+        color: PAINT,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+    ),
   );
   paint.frustumCulled = false;
   const rippleMaterial = new THREE.MeshBasicMaterial({

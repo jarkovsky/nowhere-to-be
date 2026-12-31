@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../core/math.js';
 import { BEACH, SEA } from './layout.js';
 import { detailMap } from './detail.js';
+import { pulled } from './dots.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
 import { terrainHeight } from './terrain.js';
 
@@ -188,16 +189,18 @@ export function createSurf() {
   };
   // Lit, and mirroring the sky, just as the open sea is, so there is no telling where it ends.
   const material = reflectSky(
-    new THREE.MeshLambertMaterial({
-      emissive: '#1d5560',
-      emissiveIntensity: 0.22,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
-      name: 'surf',
-    }),
+    pulled(
+      new THREE.MeshLambertMaterial({
+        emissive: '#1d5560',
+        emissiveIntensity: 0.22,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+        name: 'surf',
+      }),
+    ),
     WATER_MIRROR,
   );
   const mirror = material.onBeforeCompile;
