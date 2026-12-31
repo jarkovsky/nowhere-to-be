@@ -1397,10 +1397,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   }
   function resize() {
     pixelRatio = Math.min(devicePixelRatio, MAX_PIXEL_RATIO);
+    pace.keepAbove(fewestDots());
     compact = innerWidth < 700 || innerHeight > innerWidth;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(innerWidth, innerHeight);
-    sharpen(sharpness);
+    sharpen(pace.sharpness);
     camera.aspect = innerWidth / innerHeight;
     camera.fov = compact ? 62 : 50;
     camera.updateProjectionMatrix();
@@ -1413,8 +1414,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // title screen and the night at camp run at a deliberately lower rate, which must not be mistaken
   // for slowness, and so does a view that rests.
   const evenTime = createEvenTime();
-  // Never fewer dots than three to four of the page's.
-  const pace = createPace({ least: Math.min(1, 0.75 / pixelRatio) });
+  // Never fewer dots than three to four of the page's, on whichever screen the window is.
+  const fewestDots = () => Math.min(1, 0.75 / pixelRatio);
+  const pace = createPace({ least: fewestDots() });
   const chip = createChipTimer(renderer.getContext());
 
   // While driving, a view that has stood still for a few seconds with nobody touching anything is
@@ -1472,11 +1474,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     const every = awake ? pace.every : 1000 / 30;
     pace.turn(now - lastTurn);
     lastTurn = now;
-    if (!UNCAPPED && frameMs < every - 4) return;
+    if (!UNCAPPED && !pace.isDue(frameMs, every)) return;
     const began = performance.now();
     lastFrame = now;
     const dt = (UNCAPPED ? Math.min(frameMs, 50) : evenTime(frameMs, every)) / 1000;
-    if (!awake) pace.skip();
+    if (!awake) pace.skip(mode === 'paused' && !showroom);
 
     if (mode === 'paused') {
       // The garage's pictures are drawn one a frame while the game stands still. Drawing
@@ -1505,7 +1507,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         day: atmosphere.getState().day,
       });
       sound.rotor(0, 0);
-      buildLater(now);
+      buildLater(now, every);
       return;
     }
     clock += dt;
@@ -1920,6 +1922,14 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The sounds are built while the graphics card compiles them, rather than just as the game can be
   // played.
   sound.prepare();
+  // Nothing is drawn meanwhile, so the turns the browser gives say how often it gives them at the most.
+  let watching = true;
+  requestAnimationFrame(function watch(now) {
+    if (!watching) return;
+    pace.turn(now - lastTurn);
+    lastTurn = now;
+    requestAnimationFrame(watch);
+  });
   await compiling;
   await stage('shaders');
   // The first frame is drawn behind the title, in the light the title shows, so it is there
@@ -1947,6 +1957,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // What the shadow maps have in them was sent there to be drawn into them.
   const inShadows = sphere => shadows.maps.some(map => map.intersectsSphere(sphere));
   for (const { group } of Object.values(landmarks.places)) if (group) arrivals.follow(group, inShadows);
+  watching = false;
   requestAnimationFrame(frame);
 
   // Hooks for the browser tests, the screenshot script and the measuring scripts.
@@ -2133,6 +2144,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         arrivals,
         moving,
         car,
+        pace,
       },
       /** The world's plan (world/layout.js), for a script to find its way by where modules can't be asked for. */
       layout: LAYOUT,
