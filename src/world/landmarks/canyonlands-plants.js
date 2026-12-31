@@ -41,13 +41,16 @@ function addLimb(shape, points, { sides = 6, twist = 0.35, ridge = 0.16, pale = 
       const proud = i % 2 ? 1 - ridge : 1 + ridge;
       const [c, s] = [Math.cos(a) * r * proud, Math.sin(a) * r * proud];
       const color = mix(dark, pale, i % 2 ? 0.1 : 0.9).map(v => v * (n ? 1 : 0.8));
-      return shape.corner(
+      const corner = shape.corner(
         p.x + side.x * c + other.x * s,
         p.y + side.y * c + other.y * s,
         p.z + side.z * c + other.z * s,
         color,
         0,
       );
+      // The middle of the limb there, which its wood thins to as the tree changes shape.
+      shape.hearts?.set(corner, [p.x, p.y, p.z]);
+      return corner;
     });
   });
   const wind = (lower, upper) =>
