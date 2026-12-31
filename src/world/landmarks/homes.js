@@ -6,13 +6,23 @@
 // A model has no way of saying that a pane lights up at night, so its colour does: the panes that do are in
 // one of a few shades of glass that can't be told apart by eye, one for each turn the windows come on
 // in, and the glass of a lamp has a colour of its own. Everything else about the light is as in windowlight.js.
+//
+// From far off a building is drawn as its far shape (see farshapes.js), with the glass of its near shape set on
+// that shape's walls: the same panes in the same places, so the windows are there by day and the same ones are
+// lit at night, and a far shape has no windows of its own to model. How far off that is follows from how well the
+// far shape is made (see farOf): a rough one takes over only from where it can't be told from its building.
 import * as THREE from 'three';
 import { fileOf } from '../../vehicles/modelled.js';
 import { SHADE_BLUE } from '../build.js';
+import { farFrom } from '../farshapes.js';
 import { glowOf } from '../windowlight.js';
 
-/** The glass of the panes that are lit, in the order of their turns, and that of the lamps (PANES and LAMP in models/kit/house). */
+/**
+ * The glass of the panes that are lit, in the order of their turns, that of the panes that stay dark and that of
+ * the lamps (PANES, DARK and LAMP in models/kit/house).
+ */
 const PANES = ['#4f6d7a', '#4f6d7b', '#4f6d7c', '#4f6d7d'];
+const DARK = '#526e79';
 const LAMP = '#b9b29a';
 
 /** How brightly a pane is lit at its foot, and at its top: the lamps in a room are low down. */
@@ -21,6 +31,61 @@ const TOP = 0.55;
 
 const tone = new THREE.Color();
 const turns = new Map([...PANES, LAMP].map((color, i) => [tone.set(color).getHex(), i]));
+const glass = new Set([...PANES, DARK, LAMP].map(color => tone.set(color).getHex()));
+
+/** How deep a window may sit in its wall, in metres: what a far shape has before a pane within this is that wall. */
+const REVEAL = 0.6;
+/**
+ * How far a pane set on the far shape stands proud of it at the least, in metres, so that the two don't flicker,
+ * and by how much more for each metre the far shape is apart from its building: one that takes over further off
+ * is told from its wall less finely by the graphics card, as the square of how far off it is.
+ */
+const PROUD = 0.02;
+const PROUDER = 0.16;
+/** A far shape is fit for its building within this of it, in metres, or within this share of the building's length from corner to corner if that is more. */
+const FIT = 0.35;
+const FIT_SHARE = 1 / 40;
+/**
+ * How finely the outline of a far shape is measured against its building's: both are drawn as shadows on a sheet
+ * this many dots across for the building's length from corner to corner, and the widest square of dots in which
+ * the two differ says how far apart they are.
+ */
+const DOTS = 200;
+/** A pane further inside the far shape than this, in metres, or further before it, is not set on it. */
+const REACH = 1.5;
+/** How far apart two colours may be in red, green or blue, of 255, and still be taken for the same. */
+const TONE = 26;
+/**
+ * From where the two are compared: the sides a sheet is seen from, before it and behind it, then the way to the
+ * right and the way up on it, in the model's frame (y is up). Nobody sees a building from below.
+ */
+const SIDES = [
+  [
+    ['+z', '-z'],
+    [1, 0, 0],
+    [0, 1, 0],
+  ],
+  [
+    ['-x', '+x'],
+    [0, 0, 1],
+    [0, 1, 0],
+  ],
+  [
+    [null, 'above'],
+    [1, 0, 0],
+    [0, 0, 1],
+  ],
+  [
+    ['-x+z', '+x-z'],
+    [Math.SQRT1_2, 0, Math.SQRT1_2],
+    [0, 1, 0],
+  ],
+  [
+    ['+x+z', '-x-z'],
+    [Math.SQRT1_2, 0, -Math.SQRT1_2],
+    [0, 1, 0],
+  ],
+];
 
 /** The turn each triangle of a node is lit in (4 for a lamp), or -1. */
 function turnsOf(base) {
@@ -97,8 +162,306 @@ function litShape(node) {
   return shape;
 }
 
+const [edge1, edge2, across, from, cross] = [0, 0, 0, 0, 0].map(() => new THREE.Vector3());
+
+/**
+ * How far along the ray from `origin` towards `direction` (of length 1) each of the triangles in `corners` is
+ * crossed, from either side: the distances, in no order.
+ */
+function crossings(corners, origin, direction) {
+  const hits = [];
+  for (let i = 0; i < corners.length; i += 9) {
+    edge1.set(corners[i + 3] - corners[i], corners[i + 4] - corners[i + 1], corners[i + 5] - corners[i + 2]);
+    edge2.set(corners[i + 6] - corners[i], corners[i + 7] - corners[i + 1], corners[i + 8] - corners[i + 2]);
+    across.crossVectors(direction, edge2);
+    const facing = edge1.dot(across);
+    if (Math.abs(facing) < 1e-9) continue;
+    from.set(origin.x - corners[i], origin.y - corners[i + 1], origin.z - corners[i + 2]);
+    const u = from.dot(across) / facing;
+    if (u < 0 || u > 1) continue;
+    cross.crossVectors(from, edge1);
+    const v = direction.dot(cross) / facing;
+    if (v < 0 || u + v > 1) continue;
+    const along = edge2.dot(cross) / facing;
+    if (along > 0) hits.push(along);
+  }
+  return hits;
+}
+
+/** The corners of the nodes in `nodes`, in the building's own frame, as one list of numbers. */
+function cornersOf(nodes) {
+  const corners = [];
+  const corner = new THREE.Vector3();
+  for (const node of nodes) {
+    const { position } = node.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      corners.push(...corner.fromBufferAttribute(position, i).applyMatrix4(node.modelMatrix).toArray());
+    }
+  }
+  return Float32Array.from(corners);
+}
+
+/** The colour each triangle of `nodes` is drawn in, shade and all, as the screen shows it: three numbers from 0 to 255 each. */
+function tonesOf(nodes) {
+  const tones = [];
+  for (const { geometry, base } of nodes) {
+    const { shade } = geometry.userData;
+    for (let i = 0; i < base.length; i += 9) {
+      const open = shade ? (shade[i / 3] + shade[i / 3 + 1] + shade[i / 3 + 2]) / 3 : 1;
+      tone.setRGB(...[0, 1, 2].map(k => ((base[i + k] + base[i + 3 + k] + base[i + 6 + k]) / 3) * open));
+      tones.push(
+        ...tone
+          .convertLinearToSRGB()
+          .toArray()
+          .map(part => Math.round(part * 255)),
+      );
+    }
+  }
+  return Uint8Array.from(tones);
+}
+
+/** The box that `corners` lie in. */
+const boxOf = corners => new THREE.Box3().setFromArray(corners);
+
+/**
+ * What is seen of the triangles in `corners`, each in its colour of `tones`, on a sheet DOTS + 8 dots square whose
+ * middle is at `middle`, with `right` and `up` the ways along it and `scale` dots to the metre, from before it
+ * and from behind it: two lists with the colour at each dot as one number, or -1 where nothing is.
+ */
+function picturesOf(corners, tones, middle, right, up, scale) {
+  const wide = DOTS + 8;
+  const [front, back] = [0, 0].map(() => new Int32Array(wide * wide).fill(-1));
+  const [nearest, furthest] = [
+    new Float32Array(wide * wide).fill(-Infinity),
+    new Float32Array(wide * wide).fill(Infinity),
+  ];
+  const toward = [0, 1, 2].map(k => right[(k + 1) % 3] * up[(k + 2) % 3] - right[(k + 2) % 3] * up[(k + 1) % 3]);
+  const along = (i, way) =>
+    (corners[i] - middle.x) * way[0] + (corners[i + 1] - middle.y) * way[1] + (corners[i + 2] - middle.z) * way[2];
+  for (let i = 0; i < corners.length; i += 9) {
+    const [ax, ay, bx, by, cx, cy] = [0, 3, 6].flatMap(k =>
+      [along(i + k, right), along(i + k, up)].map(v => v * scale + wide / 2),
+    );
+    const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (Math.abs(area) < 1e-9) continue;
+    const [az, bz, cz] = [0, 3, 6].map(k => along(i + k, toward));
+    const colour = (tones[i / 3] << 16) | (tones[i / 3 + 1] << 8) | tones[i / 3 + 2];
+    const [x0, x1] = [
+      Math.max(0, Math.floor(Math.min(ax, bx, cx))),
+      Math.min(wide - 1, Math.ceil(Math.max(ax, bx, cx))),
+    ];
+    const [y0, y1] = [
+      Math.max(0, Math.floor(Math.min(ay, by, cy))),
+      Math.min(wide - 1, Math.ceil(Math.max(ay, by, cy))),
+    ];
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const [px, py] = [x + 0.5, y + 0.5];
+        const u = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / area;
+        const v = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) / area;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const [at, depth] = [y * wide + x, u * az + v * bz + (1 - u - v) * cz];
+        if (depth > nearest[at]) [nearest[at], front[at]] = [depth, colour];
+        if (depth < furthest[at]) [furthest[at], back[at]] = [depth, colour];
+      }
+    }
+  }
+  return [front, back];
+}
+
+/** True if two colours of a picture, or one and nothing, can be told apart. */
+function differ(one, other) {
+  if (one < 0 || other < 0) return one !== other;
+  return [16, 8, 0].some(shift => Math.abs(((one >> shift) & 255) - ((other >> shift) & 255)) > TONE);
+}
+
+/**
+ * How far the far shape `far` is from the building `near` in what is seen of them, each { corners, tones }:
+ * `{ apart, where }`, the width in metres of the widest place where one shows something the other lacks, or in
+ * another colour, seen from the side where that is worst, and a few words on where it is in the model's frame.
+ * A hair's breadth is one dot of the sheet.
+ */
+function seenApart(near, far) {
+  const box = boxOf(near.corners);
+  const middle = box.getCenter(new THREE.Vector3());
+  const scale = DOTS / box.getSize(new THREE.Vector3()).length();
+  const wide = DOTS + 8;
+  const widest = new Uint8Array(wide * wide);
+  let worst = { dots: 0 };
+  for (const [sides, right, up] of SIDES) {
+    const pictures = [near, far].map(({ corners, tones }) => picturesOf(corners, tones, middle, right, up, scale));
+    sides.forEach((side, which) => {
+      if (!side) return;
+      const [own, plain] = [pictures[0][which], pictures[1][which]];
+      // The widest square of dots that differ which ends at each dot: one more than the least of its three neighbours'.
+      widest.fill(0);
+      for (let y = 0; y < wide; y++) {
+        for (let x = 0; x < wide; x++) {
+          const at = y * wide + x;
+          if (!differ(own[at], plain[at])) continue;
+          const dots = x && y ? 1 + Math.min(widest[at - 1], widest[at - wide], widest[at - wide - 1]) : 1;
+          widest[at] = dots;
+          if (dots > worst.dots) {
+            const what =
+              own[at] < 0
+                ? 'has something the near shape lacks'
+                : plain[at] < 0
+                  ? 'lacks something the near shape has'
+                  : 'is another colour than the near shape';
+            worst = { dots, side, right, up, x: x - dots / 2, y: y - dots / 2, what };
+          }
+        }
+      }
+    });
+  }
+  // Two pictures of the same thing differ by a dot here and there along their edges.
+  if (worst.dots < 2) return { apart: 1 / scale, where: '' };
+  const along = (way, dot) => way.map(part => (part * (dot + 1 - wide / 2)) / scale);
+  const [aside, high] = [along(worst.right, worst.x), along(worst.up, worst.y)];
+  const spot = middle.toArray().map((value, k) => value + aside[k] + high[k]);
+  // Where it is along the two ways of the sheet that lie along the model's own: from a corner, only how high.
+  const at = ['x', 'y', 'z']
+    .filter((_, k) => worst.right[k] === 1 || worst.up[k] === 1)
+    .map(axis => `${axis} ${spot['xyz'.indexOf(axis)].toFixed(1)}`)
+    .join(', ');
+  return { apart: worst.dots / scale, where: `seen from ${worst.side} it ${worst.what} at ${at}` };
+}
+
+/**
+ * The glass of the building's near shape as a node of its own in the building's frame, set on the far shape,
+ * whose corners are `far` and which is closed. Each pane (the glass that touches) faces the way of whichever of
+ * its triangles is nearest to being outside the far shape, and those that face that way go out to the far shape's
+ * wall together, as with a window in a deep reveal, or back to it where the whole pane stands out in the open before
+ * the wall, as in a bay the far shape leaves out. The rest of a pane, the sides of a lantern or of a block of
+ * glass, stays where it is if it is in the open, and is left out if it is inside the far shape. With `moved`, the
+ * furthest any pane went. Null where the building has no glass; or a word on the first pane that can't be seen.
+ */
+function glassOn(file, far, proud) {
+  const [positions, normals, bases, shades] = [[], [], [], []];
+  const [a, b, c, start, facing] = [0, 0, 0, 0, 0].map(() => new THREE.Vector3());
+  const turned = new THREE.Matrix3();
+  let moved = 0;
+  for (const node of file.parts) {
+    const { geometry, base, modelMatrix } = node;
+    const { position, normal } = geometry.attributes;
+    turned.getNormalMatrix(modelMatrix);
+    const lit = turnsOf(base);
+    const isGlass = Array.from(lit, (_, t) => glass.has(tone.fromArray(base, t * 9).getHex()));
+    const panes = panesOf(
+      position,
+      isGlass.map(is => (is ? 0 : -1)),
+    );
+    for (const { triangles } of panes) {
+      // Each triangle: which way it faces, where its middle is, and how deep inside the far shape that is along
+      // the way it faces (0 in the open: whatever is crossed is then gone into and come out of again).
+      const faces = [];
+      for (const t of triangles) {
+        a.fromBufferAttribute(position, t * 3).applyMatrix4(modelMatrix);
+        b.fromBufferAttribute(position, t * 3 + 1).applyMatrix4(modelMatrix);
+        c.fromBufferAttribute(position, t * 3 + 2).applyMatrix4(modelMatrix);
+        const out = new THREE.Vector3().crossVectors(edge1.subVectors(b, a), edge2.subVectors(c, a));
+        const area = out.length() / 2;
+        if (area < 1e-7) continue;
+        out.normalize();
+        const middle = new THREE.Vector3().copy(a).add(b).add(c).divideScalar(3);
+        // From a little behind it, so that a wall in the very plane of it is in front of it too.
+        const hits = crossings(far, start.copy(middle).addScaledVector(out, -0.02), out).map(hit => hit - 0.02);
+        faces.push({ t, out, middle, area, deep: hits.length % 2 ? Math.max(0, Math.min(...hits)) : 0 });
+      }
+      if (!faces.length) continue;
+      const front = faces.reduce((best, face) =>
+        face.deep < best.deep - 1e-4 || (Math.abs(face.deep - best.deep) <= 1e-4 && face.area > best.area)
+          ? face
+          : best,
+      );
+      const where = () => {
+        const [x, y, z] = front.middle.toArray().map(value => value.toFixed(1));
+        return `the window of ${node.name} at x ${x}, y ${y}, z ${z}`;
+      };
+      if (front.deep > REACH) {
+        return `its far shape hides ${where()}: it is ${front.deep.toFixed(1)} m inside it`;
+      }
+      const fronts = faces.filter(face => face.out.dot(front.out) > 0.9);
+      let move = Math.max(...fronts.map(face => (face.deep > 0 ? face.deep + proud : 0)));
+      if (move === 0 && fronts.length === faces.length) {
+        // A flat pane out in the open: back onto the wall behind it, if there is one within reach of every part of it.
+        facing.copy(front.out).negate();
+        const behind = fronts.map(face => Math.min(...crossings(far, face.middle, facing)));
+        const nearest = Math.min(...behind);
+        if (nearest > proud && Math.max(...behind) <= REACH) move = proud - nearest;
+      }
+      // Set there, nothing may stand right before it: that would be a wall inside the far shape, or a second skin.
+      for (const face of fronts) {
+        start.copy(face.middle).addScaledVector(front.out, move + 0.005);
+        if (crossings(far, start, front.out).some(hit => hit <= REVEAL)) {
+          return `its far shape has a wall right before ${where()} where the glass is set on it: it must be one closed shape, with no faces inside it and none twice`;
+        }
+      }
+      moved = Math.max(moved, Math.abs(move));
+      for (const face of faces) {
+        const isFront = fronts.includes(face);
+        if (!isFront && face.deep > 0) continue;
+        for (let k = 0; k < 3; k++) {
+          const i = face.t * 3 + k;
+          a.fromBufferAttribute(position, i).applyMatrix4(modelMatrix);
+          if (isFront) a.addScaledVector(front.out, move);
+          positions.push(...a.toArray());
+          normals.push(...b.fromBufferAttribute(normal, i).applyMatrix3(turned).normalize().toArray());
+          bases.push(base[i * 3], base[i * 3 + 1], base[i * 3 + 2]);
+          shades.push(geometry.userData.shade[i]);
+        }
+      }
+    }
+  }
+  if (!positions.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.userData.shade = Float32Array.from(shades);
+  return { name: 'far glass', geometry, base: Float32Array.from(bases), modelMatrix: new THREE.Matrix4(), moved };
+}
+
+/**
+ * What the far shape of the model `file` is for a building set down: `{ nodes, apart, where, size, middle }`, the
+ * nodes it is drawn with (the last of them its building's glass, if it has any), how far it is from the building
+ * at the most, in metres, and where that is (see seenApart), how long the building is from corner to corner and
+ * where its middle is in its own frame. Or `{ why }`, a sentence, where it has none that can stand in for the
+ * building at all: no far shape, one with glass of its own, or one the building's glass can't be set on.
+ */
+function farOf(file) {
+  if (!file.far.length) return { why: 'it has no far shape' };
+  for (const node of file.far) {
+    if (turnsOf(node.base).some((_, t) => glass.has(tone.fromArray(node.base, t * 9).getHex()))) {
+      return { why: `its far shape has glass of its own (${node.name}): the building's own is set on it` };
+    }
+  }
+  const own = { corners: cornersOf(file.parts), tones: tonesOf(file.parts) };
+  const corners = cornersOf(file.far);
+  const shownWith = panes => [...file.far, ...(panes ? [panes] : [])];
+  let panes = glassOn(file, corners, PROUD);
+  if (typeof panes === 'string') return { why: panes };
+  const seen = seenApart(own, { corners: cornersOf(shownWith(panes)), tones: tonesOf(shownWith(panes)) });
+  const glassApart = (panes?.moved ?? 0) > seen.apart;
+  const apart = glassApart ? panes.moved : seen.apart;
+  if (panes && apart * apart * PROUDER > PROUD) panes = glassOn(file, corners, apart * apart * PROUDER);
+  const near = boxOf(own.corners);
+  return {
+    nodes: shownWith(panes),
+    apart,
+    where: glassApart ? 'its wall is that far from the glass of a window' : seen.where,
+    size: near.getSize(new THREE.Vector3()).length(),
+    middle: near.getCenter(new THREE.Vector3()),
+  };
+}
+
+const fars = new WeakMap();
+/** The same, worked out once for each model. */
+function farShape(file) {
+  if (!fars.has(file)) fars.set(file, farOf(file));
+  return fars.get(file);
+}
+
 const HALF_TURN = new THREE.Matrix4().makeRotationY(Math.PI);
-const placed = new THREE.Matrix4();
 const quaternion = new THREE.Quaternion();
 const upright = new THREE.Vector3(0, 1, 0);
 const spot = new THREE.Vector3();
@@ -115,6 +478,20 @@ class Building {
     return this.shapes.get(name);
   }
 
+  /**
+   * What the whole building is drawn with from far off, painted as `paint` says: a list of [shape, colour, where
+   * in its frame], or null where its far shape is not fit, or has no node `far.<name>` for one that is painted.
+   */
+  fromAfar(paint) {
+    const { nodes } = farShape(this.file);
+    if (!nodes) return null;
+    if (Object.keys(paint).some(name => !nodes.some(node => node.name === `far.${name}`))) return null;
+    return nodes.map(node => {
+      if (!this.shapes.has(node.name)) this.shapes.set(node.name, litShape(node));
+      return [this.shapes.get(node.name), paint[node.name.slice(4)] ?? null, node.modelMatrix];
+    });
+  }
+
   /** Where the node called `name` has its origin (a hinge, a hub) in the building's frame, with its front along +Z. */
   hinge(name) {
     return this.file.node(name).modelPosition.clone().applyMatrix4(HALF_TURN);
@@ -125,21 +502,33 @@ class Building {
    * ({ x, y, z, ry }, its front facing `ry`), as its own mirror image if `mirrored`. `paint` gives a colour to the
    * nodes it names, each of which is white in the file for it: { walls: '#8f2f23', roof: '#4d4f4c' } for a house
    * that stands in numbers, each in colours of its own.
+   *
+   * A building added whole brings its far shape with it, painted the same (its node `far.walls` as `walls`), for
+   * the mesh made of `parts` to draw from far off: see farshapes.js for how far, and farOf above for which far
+   * shapes are fit for it.
    */
-  add(
-    parts,
-    { x = 0, y = 0, z = 0, ry = 0 } = {},
-    names = this.file.parts.map(node => node.name),
-    mirrored = false,
-    paint = {},
-  ) {
-    for (const name of names) {
-      placed
-        .compose(spot.set(x, y, z), quaternion.setFromAxisAngle(upright, ry), size.set(mirrored ? -1 : 1, 1, 1))
-        .multiply(HALF_TURN)
-        .multiply(this.file.node(name).modelMatrix);
-      parts.add(this.shape(name), paint[name] ?? null, placed);
+  add(parts, { x = 0, y = 0, z = 0, ry = 0 } = {}, names = null, mirrored = false, paint = {}) {
+    const frame = new THREE.Matrix4()
+      .compose(spot.set(x, y, z), quaternion.setFromAxisAngle(upright, ry), size.set(mirrored ? -1 : 1, 1, 1))
+      .multiply(HALF_TURN);
+    const within = matrix => frame.clone().multiply(matrix);
+    const near = (names ?? this.file.parts.map(node => node.name)).map(name => [
+      this.shape(name),
+      paint[name] ?? null,
+      within(this.file.node(name).modelMatrix),
+    ]);
+    const far = names === null && parts.addNearAndFar ? this.fromAfar(paint) : null;
+    if (!far) {
+      for (const [shape, colour, placed] of near) parts.add(shape, colour, placed);
+      return this;
     }
+    const { middle, apart } = farShape(this.file);
+    const { x: mx, y: my, z: mz } = spot.copy(middle).applyMatrix4(frame);
+    parts.addNearAndFar(
+      near,
+      far.map(([shape, colour, placed]) => [shape, colour, within(placed)]),
+      { x: mx, y: my, z: mz, apart },
+    );
     return this;
   }
 
@@ -154,4 +543,30 @@ class Building {
 export function building(name) {
   const file = fileOf(name);
   return file && new Building(file);
+}
+
+/**
+ * What is drawn of the model called `name` from far off when it is set down whole with `building`: `triangles`
+ * (its far shape's and its glass's) in place of `near`, from `beyond` metres off through the usual lens, being
+ * `apart` metres from the building at the most, `where`. It is `fit` if that is no more than `within`: what a
+ * far shape is held to (see models/README.md). Or `{ why }`: why it has none that can be drawn at all, in a
+ * sentence that starts with "it" or "its". For the tests and the tools.
+ */
+export function farShapeOf(name) {
+  const file = fileOf(name);
+  if (!file) return { why: 'there is no such model' };
+  const { nodes, size: across, apart, where, why } = farShape(file);
+  if (!nodes) return { why };
+  const triangles = nodes.reduce((sum, node) => sum + node.geometry.attributes.position.count / 3, 0);
+  const within = Math.max(FIT, across * FIT_SHARE);
+  return {
+    triangles,
+    near: file.triangles,
+    size: across,
+    apart,
+    where,
+    beyond: farFrom(apart),
+    within,
+    fit: apart <= within,
+  };
 }

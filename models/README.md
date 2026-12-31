@@ -70,17 +70,17 @@ its centre line, midway between its first and last axle.
 
 A file is a small tree of named nodes. A name is lower-case words joined by dots.
 
-| Node                                                                                                 | What it is                                                                                                                                                                                                                                                                 |
-| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `painted`                                                                                            | Mesh. The panels that take the vehicle's paint. Their base colour is white, or a grey for a darker shade of the paint: the game multiplies it by the paint colour.                                                                                                         |
-| `trim`                                                                                               | Mesh. Everything with a colour of its own: bumpers, arches, grille, underside, mirrors, racks, lamp housings.                                                                                                                                                              |
-| `glass`                                                                                              | Mesh. Windows. Dark.                                                                                                                                                                                                                                                       |
-| `lamp.head`, `lamp.tail`, `lamp.reverse`, `lamp.blue`, `lamp.amber`                                  | Meshes. Only the lit part of each kind of lamp, which the game makes glow.                                                                                                                                                                                                 |
-| `wheel.fl`, `wheel.fr`, `wheel.rl`, `wheel.rr` (`wheel.ml`, `wheel.mr` on six wheels), `wheel.spare` | Mesh nodes whose **origin is the wheel's centre**, the axle along X. Tyre and rim in one mesh, which the wheels may share (`add_copy`). The game spins and steers them.                                                                                                    |
-| moving parts: `boom`, `stick`, `bucket`, `bed`, `door.left`, `leg.fl`, `head` …                      | Mesh nodes whose **origin is the hinge**, each the child of what carries it (`upper` → `boom` → `stick` → `bucket`). In the file they stand at rest.                                                                                                                       |
-| `cargo`, `coat`, others                                                                              | Further meshes a particular thing needs.                                                                                                                                                                                                                                   |
-| points                                                                                               | Nodes with no mesh: `plate.front` and `plate.rear` (the middle of a flat upright patch at least 0.55 × 0.15 m, facing outward), `hitch`, `seat`, `rack`, `lamp.beam`, and a machine's working points (`bucket.tip`, `bed.middle`). Position and rotation both count.       |
-| `far`                                                                                                | Mesh. The whole thing, wheels included, as one simple shape with the same outline, of at most 1,500 triangles: drawn from far away and into the shadow map. Where the thing takes paint, the painted panels are a second mesh, `far.painted`, and the two share the 1,500. |
+| Node                                                                                                 | What it is                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `painted`                                                                                            | Mesh. The panels that take the vehicle's paint. Their base colour is white, or a grey for a darker shade of the paint: the game multiplies it by the paint colour.                                                                                                                                                                          |
+| `trim`                                                                                               | Mesh. Everything with a colour of its own: bumpers, arches, grille, underside, mirrors, racks, lamp housings.                                                                                                                                                                                                                               |
+| `glass`                                                                                              | Mesh. Windows. Dark.                                                                                                                                                                                                                                                                                                                        |
+| `lamp.head`, `lamp.tail`, `lamp.reverse`, `lamp.blue`, `lamp.amber`                                  | Meshes. Only the lit part of each kind of lamp, which the game makes glow.                                                                                                                                                                                                                                                                  |
+| `wheel.fl`, `wheel.fr`, `wheel.rl`, `wheel.rr` (`wheel.ml`, `wheel.mr` on six wheels), `wheel.spare` | Mesh nodes whose **origin is the wheel's centre**, the axle along X. Tyre and rim in one mesh, which the wheels may share (`add_copy`). The game spins and steers them.                                                                                                                                                                     |
+| moving parts: `boom`, `stick`, `bucket`, `bed`, `door.left`, `leg.fl`, `head` …                      | Mesh nodes whose **origin is the hinge**, each the child of what carries it (`upper` → `boom` → `stick` → `bucket`). In the file they stand at rest.                                                                                                                                                                                        |
+| `cargo`, `coat`, others                                                                              | Further meshes a particular thing needs.                                                                                                                                                                                                                                                                                                    |
+| points                                                                                               | Nodes with no mesh: `plate.front` and `plate.rear` (the middle of a flat upright patch at least 0.55 × 0.15 m, facing outward), `hitch`, `seat`, `rack`, `lamp.beam`, and a machine's working points (`bucket.tip`, `bed.middle`). Position and rotation both count.                                                                        |
+| `far`                                                                                                | Mesh. The whole thing, wheels included, as one simple shape with the same outline, of at most 1,500 triangles: drawn from far away and into the shadow map. Where the thing takes paint, the painted panels are a second mesh, `far.painted`, and the two share the 1,500. A building's is held to more: see "The far shape of a building". |
 
 Mesh data is triangles with four attributes and nothing else:
 
@@ -175,7 +175,8 @@ Keep to the palette of the vehicles in `src/vehicles/car.js`, and draw no badges
 
 `npm run sheet -- model <name>` draws it from six sides into `artifacts/sheets/model-<name>.png`, in a few
 seconds and without a browser: front left, rear right, side, front, from above and its far shape, with an orange
-post 1.75 m tall beside it to judge its size by. `npm run sheet -- place <id>` draws a place as the game builds
+post 1.75 m tall beside it to judge its size by. For a building it also says how far its far shape is from it,
+and from how far off that takes over (see "The far shape of a building"). `npm run sheet -- place <id>` draws a place as the game builds
 it, standing on its ground (`npm run sheet -- places` lists the ids, which are those of `src/dev/places.js`): its
 four sides from a little above, and two from where a driver's camera would be, on sides where no hill stands in
 the way. Where there are panes that light up at night, a third row shows them lit, at dusk.
@@ -223,6 +224,39 @@ A building that stands once is set down with `building(name)` (`src/world/landma
 `building('cabin').add(parts, { x, y, z, ry })` makes it part of the mesh of what it stands among. A
 pane lights up at night if its glass is one of the kit's `PANES` colours (`kit/house`), each a turn
 the windows come on in, and the glass of a lamp is `LAMP`: the colour is all that says so.
+
+### The far shape of a building
+
+A building set down with `building()` brings its far shape into the mesh of its place as well: the far
+shapes lie at the end of that mesh, and from far off they are drawn in place of the near ones, building by
+building, still in one draw call (`src/world/farshapes.js`). Its shadow is always the near shape's.
+
+How far off follows from how well the far shape is made. The game draws both as plain pictures from nine
+sides, 200 dots to the building's length from corner to corner, and finds the widest place where one shows
+something the other lacks, or shows it in another colour: the two are so many metres **apart**. The far shape
+takes over where that is 1/540 of the picture's height, two dots of a picture 1080 high: 579 m off for each
+metre apart through the usual lens, and never nearer than 45 m. Within 4% either side of that line whichever
+of the two is drawn stays, so nothing flickers for a car stopped on it.
+
+So the far shape of a building:
+
+- is one closed shape, with no faces inside it and none twice, whether it is one node or several;
+- has the building's outline from every side: the footing below the ground, the chimneys, the eaves, and
+  whatever stands beside the building in the same model (a terrace, a stack of wood, the foot of a mast);
+- has every surface in its own colour and shade: walls, roofs, plinth, doors, shutters, whatever is wider than
+  the far shape may be apart. Bake its shade as the near shape's is baked, and darken its foot the same;
+- has no glass of its own. The game takes the panes of the near shape, sets each on the far shape's wall (out
+  of a reveal, or back from a bay the far shape leaves out) and lights the same ones at night. Each pane
+  needs a wall of the far shape within 1.5 m of it;
+- has a node `far.<name>` for every node `<name>` the game paints (`far.walls` for `walls`), white in the file
+  as that one is;
+- is **within 0.35 m** of the near shape, or within **a fortieth of the building's length** from corner to
+  corner if that is more. `tests/models.test.js` holds every model named in a `building('...')` call to this.
+
+`npm run sheet -- model <name>` says how far apart the two are, where the worst place is (in the file's own
+frame, y up) and from how far off the far shape takes over; its sixth tile is the far shape as the game draws
+it, glass and all. A building with no far shape, one set down in pieces (`add(parts, place, names)`) and one
+painted on a node that its far shape has no `far.<name>` for are drawn near from any distance.
 
 ## The record of typed shapes
 

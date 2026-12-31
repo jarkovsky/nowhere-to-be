@@ -29,11 +29,17 @@ function cornersOf({ attributes: { position } }) {
   return plain && position.usage === THREE.StaticDrawUsage ? position.array : null;
 }
 
-/** True if all of a shape is drawn, and with one material. */
-const isWhole = ({ groups, drawRange, morphAttributes }) =>
-  !groups.length && drawRange.start === 0 && drawRange.count === Infinity && !morphAttributes.position;
+/**
+ * True if all of a shape is drawn, and with one material. One that ends in far shapes (see farshapes.js) counts
+ * as whole: it casts with all that comes before them, whichever of the two is on show.
+ */
+const isWhole = ({ groups, drawRange, morphAttributes, userData }) =>
+  !groups.length &&
+  (userData.near !== undefined || (drawRange.start === 0 && drawRange.count === Infinity)) &&
+  !morphAttributes.position;
 
-const countOf = geometry => (geometry.index ?? geometry.attributes.position).count;
+/** How many corners a shape casts with: all it has, or all before its far shapes. */
+const countOf = geometry => geometry.userData.near ?? (geometry.index ?? geometry.attributes.position).count;
 
 /** Numbers three whole ones by a place in a table of `size`, a power of two. */
 const hashOf = (a, b, c, size) => {

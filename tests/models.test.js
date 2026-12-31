@@ -390,6 +390,42 @@ test('the swatch reads as it was made: its nodes, their places, its colours and 
   }
 });
 
+/**
+ * The models set down as buildings whose far shapes are rougher than models/README.md asks ("The far shape of a
+ * building"): each takes over from further off than it should, and its place costs more from afar. Nothing is
+ * added to this list; a model that is mended comes off it.
+ */
+const ROUGH_FAR = ['fishinghut', 'landingstage', 'mountainhut', 'rowingboat', 'stavechurch', 'turfhouse', 'wayshrine'];
+
+test('the far shape of a model set down as a building can stand in for it, and is as near to it as the readme asks', async () => {
+  const { farShapeOf } = await import('../src/world/landmarks/homes.js');
+  const places = new URL('../src/world/landmarks/', import.meta.url);
+  const set = new Set();
+  for (const file of readdirSync(places).filter(file => file.endsWith('.js'))) {
+    const source = readFileSync(new URL(file, places), 'utf8');
+    for (const [, name] of source.matchAll(/\bbuilding\('([a-z0-9]+)'\)/g)) set.add(name);
+  }
+  assert.ok(set.size > 20, `${set.size} models are set down as buildings`);
+  const how = 'see "The far shape of a building" in models/README.md, and `npm run sheet -- model <name>`';
+  for (const name of [...set].sort()) {
+    const far = farShapeOf(name);
+    // One with no far shape is drawn as it is from any distance.
+    if (far.why === 'it has no far shape') {
+      assert.ok(!ROUGH_FAR.includes(name), `${name} has no far shape: take it off the list`);
+      continue;
+    }
+    assert.equal(far.why, undefined, `${name}: ${far.why} (${how})`);
+    assert.ok(
+      far.triangles < far.near,
+      `${name}: its far shape takes ${far.triangles} triangles, its near one ${far.near}`,
+    );
+    const told = `${name}: its far shape is ${far.apart.toFixed(2)} m from its near shape at the most, ${far.where}`;
+    if (ROUGH_FAR.includes(name)) assert.ok(!far.fit, `${told}: it is mended, so take it off the list`);
+    else assert.ok(far.fit, `${told}. It is to be within ${far.within.toFixed(2)} m (${how})`);
+  }
+  for (const name of ROUGH_FAR) assert.ok(set.has(name), `${name} is on the list and is not set down as a building`);
+});
+
 test('a model comes as a tree of meshes that share its shapes, the far shape apart', () => {
   const swatch = model('swatch');
   const root = swatch.group();

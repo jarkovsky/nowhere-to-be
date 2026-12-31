@@ -504,7 +504,10 @@
     },
     "src/world/animals.js": { "joined": "a model's parts joined into one shape" },
     "src/world/casting.js": { "makingPlainer": "a shape with fewer of its own triangles, to cast its shadow with" },
-    "src/world/landmarks/homes.js": { "litShape": "a model's triangles in another order, its lit panes together" },
+    "src/world/landmarks/homes.js": {
+      "litShape": "a model's triangles in another order, its lit panes together",
+      "glassOn": "the glass of a model's near shape, set on the walls of its far shape"
+    },
     "src/world/landmarks/parkedcars.js": {
       "darkPanes": "a model's panes, set a little proud",
       "bothFaces": "a model's panes, seen from both sides"

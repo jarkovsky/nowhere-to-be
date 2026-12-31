@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { runToEnd } from '../core/slices.js';
 import { pulled } from './dots.js';
+import { drawnFarOff } from './farshapes.js';
 import { THICK, layPuff, puffGeometry, smokeMaterial } from './flames.js';
 import { windowGlow } from './glow.js';
 import { smoothWindowMaterial, windowMaterial } from './windowlight.js';
@@ -481,6 +482,9 @@ export class PartsBuilder {
      * then carries its faces' normals, so the whole can be one mesh on smoothColorMaterial.
      */
     this.smooth = false;
+    /** The far shapes of the things that have one, in a builder of their own, and what is known about each thing (see addNearAndFar). */
+    this.afar = null;
+    this.things = [];
   }
 
   /**
@@ -557,6 +561,28 @@ export class PartsBuilder {
     return this;
   }
 
+  /**
+   * Adds a thing that has a plainer shape for far off as well as its own. `near` and `far` are lists of what `add`
+   * takes, each [geometry, color, transform], and `about` is where its middle is in the builder's frame, with how far
+   * its far shape is from it at the most, in metres: { x, y, z, apart }. The mesh made of the parts draws the far
+   * shape in place of the near one once the thing is far enough off for that (see farshapes.js). Whatever else is
+   * asked of the builder, its `geometry` or its `parts`, has the near shapes alone, as if they had been added one
+   * by one.
+   */
+  addNearAndFar(near, far, about) {
+    this.afar ??= new PartsBuilder();
+    for (const [builder, shapes] of [
+      [this, near],
+      [this.afar, far],
+    ]) {
+      const first = builder.parts.length;
+      for (const [geometry, color, transform] of shapes) builder.add(geometry, color, transform);
+      for (let k = first; k < builder.parts.length; k++) builder.parts[k].userData.thing = about;
+    }
+    this.things.push(about);
+    return this;
+  }
+
   box(width, height, depth, color, transform) {
     const cut = Math.min(this.bevel, Math.min(width, height, depth) / 3);
     const geometry = cut > 0.004 ? bevelledBox(width, height, depth, cut) : new THREE.BoxGeometry(width, height, depth);
@@ -612,8 +638,9 @@ export class PartsBuilder {
         const values = kept.flatMap(i => Array.from(array.subarray(i * itemSize, (i + 1) * itemSize)));
         left.setAttribute(name, new THREE.Float32BufferAttribute(values, itemSize));
       }
-      const { shade } = part.userData;
+      const { shade, thing } = part.userData;
       if (shade) left.userData.shade = Float32Array.from(kept, i => shade[i]);
+      if (thing) left.userData.thing = thing;
       return left;
     });
     return this;
@@ -623,19 +650,30 @@ export class PartsBuilder {
     return runToEnd(this.geometrySlices());
   }
 
-  /** The same, a slice at a time (see core/slices.js), for a whole street or a town. */
-  *geometrySlices() {
+  /**
+   * The same, a slice at a time (see core/slices.js), for a whole street or a town. `withFar` is for the builder's
+   * own mesh: the near shapes of the things that have a far one then come first and their far shapes last, thing
+   * by thing in the same order, the closest far shape first. The shape is set to draw all but the far ones, and
+   * says how many corners each thing has in either lot (see farshapes.js).
+   */
+  *geometrySlices(withFar = false) {
+    const things = withFar && this.afar ? [...this.things].sort((a, b) => a.apart - b.apart) : [];
+    const of = (builder, thing) => builder.parts.filter(part => part.userData.thing === thing);
+    const [near, far] = [this, this.afar].map(builder => things.map(thing => of(builder, thing)));
+    const parts = things.length
+      ? [...near.flat(), ...this.parts.filter(part => !part.userData.thing), ...far.flat()]
+      : this.parts;
     // Where some parts have panes that light up, the rest are given none, so that all can be merged.
-    if (this.parts.some(part => part.attributes.glow)) {
-      for (const part of this.parts) {
+    if (parts.some(part => part.attributes.glow)) {
+      for (const part of parts) {
         if (part.attributes.glow) continue;
         part.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(part.attributes.position.count), 1));
       }
     }
     // Parts put straight in among a model's, not through add, have their faces' normals too.
-    if (this.smooth) for (const part of this.parts) if (!part.attributes.normal) facet(part);
+    if (this.smooth) for (const part of parts) if (!part.attributes.normal) facet(part);
     yield 'parts';
-    const merged = yield* mergingParts(this.parts);
+    const merged = yield* mergingParts(parts);
     yield 'parts';
     yield* boundingSlices(merged);
     if (this.smooth) {
@@ -644,11 +682,17 @@ export class PartsBuilder {
       // repaints the whole by its colours (see baseColorAt), and for the checks of its faces.
       const shade = new Float32Array(merged.attributes.position.count).fill(1);
       let from = 0;
-      for (const part of this.parts) {
+      for (const part of parts) {
         if (part.userData.shade) shade.set(part.userData.shade, from);
         from += part.attributes.position.count;
       }
       merged.userData.shade = shade;
+    }
+    if (things.length) {
+      const corners = list => list.reduce((sum, part) => sum + part.attributes.position.count, 0);
+      merged.userData.near = merged.attributes.position.count - corners(far.flat());
+      merged.userData.far = things.map((thing, k) => ({ ...thing, near: corners(near[k]), far: corners(far[k]) }));
+      merged.setDrawRange(0, merged.userData.near);
     }
     return merged;
   }
@@ -665,7 +709,7 @@ export class PartsBuilder {
 
   /** The same, a slice at a time (see core/slices.js). */
   *meshSlices({ material, castShadow = true, receiveShadow = true } = {}) {
-    const geometry = yield* this.geometrySlices();
+    const geometry = yield* this.geometrySlices(true);
     const [flat, smooth] = geometry.attributes.glow
       ? [windowMaterial, smoothWindowMaterial]
       : [vertexColorMaterial, smoothColorMaterial];
@@ -677,6 +721,7 @@ export class PartsBuilder {
     mesh.castShadow = castShadow;
     mesh.receiveShadow = receiveShadow;
     if (chosen === windowMaterial || chosen === smoothWindowMaterial) mesh.add(windowGlow(geometry));
+    if (geometry.userData.far) drawnFarOff(mesh);
     return mesh;
   }
 }
