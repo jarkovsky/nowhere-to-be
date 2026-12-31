@@ -8,6 +8,7 @@ import './dom.js';
 import { createFarLands } from '../src/world/farbuild.js';
 import { FAR_LANDS } from '../src/world/farlands.js';
 import { Shape, birchGeometry, broadleafGeometry, bushGeometry, pineGeometry } from '../src/world/trees.js';
+import { terrainHeight } from '../src/world/terrain.js';
 import { whyClosed } from './openland.js';
 
 /** The most tufts of leaves hung on crowns in one slice: a couple of milliseconds' worth on a laptop. */
@@ -37,4 +38,27 @@ test('no far land hangs so many leaves on a tree in one go that a frame is held 
     t.diagnostic(`${land.id}: ${most}`);
     assert.ok(most <= MOST, `${land.id} hangs ${most} tufts in one slice`);
   }
+});
+
+test('a land put together while the car drives does not spring up over the border while its gap is looked at', () => {
+  const land = FAR_LANDS.find(({ id }) => id === 'canyonlands');
+  const { mouth } = land;
+  /** The land as it is seen from `away` metres short of its gap, looking along its road or `back` from it, for `seconds`. */
+  const seen = (away, back, seconds) => {
+    const scene = new THREE.Scene();
+    const lands = createFarLands(scene);
+    const { x, z } = land.road.at(land.border);
+    while (lands.getState()[land.id] !== 'awake') lands.step(x, z, 50);
+    const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 3000);
+    camera.position.set(mouth.x - mouth.dx * away, 0, mouth.z - mouth.dz * away);
+    camera.position.y = terrainHeight(camera.position.x, camera.position.z) + 40;
+    camera.lookAt(mouth.x, camera.position.y, mouth.z);
+    if (back) camera.rotateY(Math.PI);
+    for (let k = 0; k <= seconds; k++) lands.update(k && 1, camera, null, {});
+    return scene.children.some(({ name }) => name === `far ${land.id}`);
+  };
+  assert.equal(seen(600, false, 3), false, 'it is kept back');
+  assert.equal(seen(600, false, 30), true, 'but not for ever');
+  assert.equal(seen(600, true, 0), true, 'nor while nobody looks');
+  assert.equal(seen(300, false, 0), true, 'nor once the car is close to it');
 });
