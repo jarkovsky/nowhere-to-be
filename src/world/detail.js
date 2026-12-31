@@ -305,7 +305,8 @@ const ROCK_NORMAL = /* glsl */ `
  */
 const NIGHT_LIFT = /* glsl */ `
   vec3 nightLift( vec3 ground, float own, float night ) {
-    float dim = 1.0 - smoothstep( 0.0, 0.12, dot( ground, vec3( 0.3, 0.59, 0.11 ) ) );
+    // Over so wide a range that what is the brighter of two by day is so by night too: the ruts are to be seen in the sand.
+    float dim = 1.0 - min( 1.0, dot( ground, vec3( 0.3, 0.59, 0.11 ) ) / 0.35 );
     return ground + vec3( 0.14, 0.1, 0.045 ) * dim * own * night;
   }
 `;
