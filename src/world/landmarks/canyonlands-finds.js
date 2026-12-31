@@ -180,6 +180,7 @@ export function* cairnsSlices(group, obstacles) {
 /** Light on the rock, or in the dust of the air: `into` says how bright by `vAt`, where in it a point is. */
 const SHINE = { value: 0 };
 const SWEEP = { value: 0 };
+const GONE = { value: 0 };
 function light(color, into) {
   const material = new THREE.MeshBasicMaterial({
     color,
@@ -190,36 +191,45 @@ function light(color, into) {
     fog: false,
   });
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, { shine: SHINE, sweep: SWEEP });
+    Object.assign(shader.uniforms, { shine: SHINE, sweep: SWEEP, gone: GONE });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 spot;\nvarying vec2 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = spot;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vAt;\nuniform float shine;\nuniform float sweep;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vAt;\nuniform float shine;\nuniform float sweep;\nuniform float gone;',
+      )
       .replace('#include <color_fragment>', `#include <color_fragment>\n${into}`);
   };
   // The blade and the beam are changed by the same words, but not to the same end.
   material.customProgramCacheKey = () => into;
   return material;
 }
-/** The blade: a long thin wedge, broad above and drawn to a point under the spiral. */
+/** The line of light down the rock: bright and thin, drawn to a point under the spiral, and soft all round. */
 const bladeMaterial = light(
-  '#ffd58a',
+  '#ffdf9f',
   /* glsl */ `
     float fallen = smoothstep( -1.9, 2.5, vAt.y );
-    float half_ = mix( 0.02, 0.2, fallen );
     float off = abs( vAt.x - sweep - vAt.y * 0.07 );
-    float in_ = 1.0 - smoothstep( half_, half_ + 0.1, off );
-    float ends = smoothstep( -2.0, -1.7, vAt.y ) * ( 1.0 - smoothstep( 1.9, 2.6, vAt.y ) );
-    diffuseColor.a = shine * ( in_ * ends * 0.62 + 0.09 * ends * ( 1.0 - smoothstep( 0.0, 1.0, off ) ) );
+    float half_ = mix( 0.03, 0.13, fallen );
+    float line = exp( - off * off / ( half_ * half_ ) );
+    float round_ = exp( - off * off * 3.2 );
+    float ends = smoothstep( -2.3, -1.2, vAt.y ) * ( 1.0 - smoothstep( 1.4, 2.8, vAt.y ) );
+    diffuseColor.a = shine * ends * ( line * 0.5 + round_ * 0.12 );
   `,
 );
-/** The dust the light comes down through, over it. */
+/** The shaft it comes down in, with dust turning in it. */
 const beamMaterial = light(
-  '#ffc98a',
+  '#ffd2a0',
   /* glsl */ `
-    float side_ = 1.0 - smoothstep( 0.15, 1.0, abs( vAt.x ) );
-    diffuseColor.a = shine * 0.17 * side_ * smoothstep( 0.0, 0.25, vAt.y ) * ( 1.0 - smoothstep( 0.55, 1.0, vAt.y ) );
+    float soft = exp( - vAt.x * vAt.x * 5.5 );
+    float along_ = smoothstep( 0.0, 0.08, vAt.y ) * ( 1.0 - smoothstep( 0.45, 1.0, vAt.y ) );
+    float drift = 0.8 + 0.2 * sin( vAt.x * 7.0 + vAt.y * 26.0 + gone * 0.5 ) * sin( vAt.x * 4.0 - vAt.y * 17.0 - gone * 0.31 );
+    vec2 cell = vec2( vAt.x * 11.0, vAt.y * 74.0 + gone * 0.22 );
+    float kept = fract( sin( dot( floor( cell ), vec2( 12.99, 78.23 ) ) ) * 43758.5 );
+    float mote = step( 0.955, kept ) * ( 1.0 - smoothstep( 0.05, 0.24, length( fract( cell ) - 0.5 ) ) );
+    diffuseColor.a = shine * soft * along_ * ( 0.055 * drift + 0.3 * mote );
   `,
 );
 
@@ -286,17 +296,42 @@ export function* bladeSlices(group, slot) {
   blade.setAttribute('spot', new THREE.Float32BufferAttribute(spots, 2));
   blade.setIndex(index);
   const shone = new THREE.Mesh(blade, bladeMaterial);
-  // The beam comes down the slot from the gap over it, leaning in on the spiral.
-  const foot = clear(onto(0, 0.4), 0.3);
-  const head = [foot[0] - fx * 5, foot[1] + 17, foot[2] - fz * 5];
+  // The shaft comes down the slot from the gap over it: the steepest way from the spiral up to the sky that nothing stands in.
+  const foot = clear(onto(0, 0.4), 0.2);
+  const above = rayOnto(slot, [foot[0] - fx * 4, foot[1] + 11, foot[2] - fz * 4], 17);
+  yield 'spiral';
+  let best = null;
+  for (let k = 0; k < 60; k++) {
+    const [lean, turn] = [0.1 + Math.floor(k / 12) * 0.13, ((k % 12) - 5.5) * 0.24];
+    const [side, on] = [Math.sin(turn) * lean, -Math.cos(turn) * lean];
+    const up = new THREE.Vector3(fx * on - fz * side, 1, fz * on + fx * side).normalize();
+    const free = above([foot[0] - fx * 0.3, foot[1] + 0.3, foot[2] - fz * 0.3], up.toArray(), 40) ?? 40;
+    if (!best || free > best.free + 1) best = { free, up };
+    if (free === 40) break;
+    if (k % 12 === 11) yield 'spiral';
+  }
+  const long = Math.min(best.free, 24);
   const beam = new THREE.BufferGeometry();
-  const wide = [0.45, 1.5];
-  const corners = [foot, head].flatMap((p, k) =>
-    [-1, 1].map(side => [p[0] - fz * side * wide[k], p[1], p[2] + fx * side * wide[k]]),
-  );
-  beam.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
-  beam.setAttribute('spot', new THREE.Float32BufferAttribute([-1, 0, 1, 0, -1, 1, 1, 1], 2));
-  beam.setIndex([0, 1, 2, 2, 1, 3]);
+  const [corners, shares, faces] = [[], [], []];
+  for (let k = 0; k < 3; k++) {
+    // Three sheets through one line, so that it is as broad from wherever it is seen.
+    const across = new THREE.Vector3(-fz, 0, fx).applyAxisAngle(best.up, (k * Math.PI) / 3);
+    const first = corners.length / 3;
+    for (const [end, wide] of [
+      [0, 0.55],
+      [1, 1.25],
+    ])
+      for (const side of [-1, 1]) {
+        corners.push(
+          ...foot.map((v, n) => v + best.up.getComponent(n) * long * end + across.getComponent(n) * side * wide),
+        );
+        shares.push(side, end);
+      }
+    faces.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);
+  }
+  beam.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3));
+  beam.setAttribute('spot', new THREE.Float32BufferAttribute(shares, 2));
+  beam.setIndex(faces);
   const dust = new THREE.Mesh(beam, beamMaterial);
   shone.renderOrder = 3;
   dust.renderOrder = 4;
@@ -315,6 +350,8 @@ export function* bladeSlices(group, slot) {
       SHINE.value += clamp(high - SHINE.value, -dt / 5, dt / 5);
       // It crosses the spiral from one side to the other and back, as slowly as a shadow goes.
       SWEEP.value = Math.sin(time / 26) * 0.75;
+      dust.position.set(-fz * SWEEP.value, 0, fx * SWEEP.value);
+      GONE.value = time;
       show();
     },
   };
