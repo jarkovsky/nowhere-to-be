@@ -1,9 +1,10 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HIGHLANDS } from '../src/world/highlands.js';
 import { terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { buildLand, campWorks, checkGround, costsLittle, everyVehicleDrives, stretch } from './farland.js';
+import { testsOf } from './openland.js';
 
+const test = testsOf(HIGHLANDS);
 const built = buildLand(HIGHLANDS);
 const way = HIGHLANDS.ways.find(one => one.id === 'highlands-loop');
 const loop = way.path;

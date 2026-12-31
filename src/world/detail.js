@@ -323,7 +323,9 @@ const GROUND_DETAIL = /* glsl */ `
       vec3 beside = vVerge.rgb;
       if ( beside.b > 0.3 && beside.b > 0.88 * beside.r && beside.b < 1.25 * beside.r ) {
         float some = snowIn( beside );
-        beside = snowOrNot( beside, some, smoothstep( 0.45, 0.55, some + patchy * ( 1.0 - abs( 2.0 * some - 1.0 ) ) ), 0.0 );
+        // The deep winter's ground is left as it is there too: a strip is blue only that far into the winter (see PACKED_WINTER in scenery.js).
+        float deep = smoothstep( 0.2, 0.25, vColor.b - vColor.r );
+        beside = mix( snowOrNot( beside, some, smoothstep( 0.45, 0.55, some + patchy * ( 1.0 - abs( 2.0 * some - 1.0 ) ) ), 0.0 ), beside, deep );
       }
       diffuseColor.rgb = mix( beside, diffuseColor.rgb, left );
       grown *= 1.0 - left;

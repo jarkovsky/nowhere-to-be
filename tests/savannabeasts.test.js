@@ -1,9 +1,12 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import './dom.js';
 import * as THREE from 'three';
 import { bentCorner, createBeasts, gatherBeasts } from '../src/world/landmarks/savanna-beasts.js';
 import { BITES } from '../src/world/landmarks/savanna-herd.js';
+import { SAVANNA } from '../src/world/savanna.js';
+import { testsOf } from './openland.js';
+
+const test = testsOf(SAVANNA);
 
 /** How long the longest side of each triangle of a skin is, as `corner` places its corners. */
 function sidesOf(geometry, corner) {

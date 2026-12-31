@@ -1,4 +1,3 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import './dom.js';
 import * as THREE from 'three';
@@ -17,6 +16,10 @@ import {
   termiteMoundGeometry,
 } from '../src/world/landmarks/savanna-rocks.js';
 import { GRASSES, savannaGrassGeometry } from '../src/world/landmarks/savanna-grass.js';
+import { SAVANNA } from '../src/world/savanna.js';
+import { testsOf } from './openland.js';
+
+const test = testsOf(SAVANNA);
 
 const trianglesOf = geometry => (geometry.index ?? geometry.attributes.position).count / 3;
 const sizeOf = geometry => new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);

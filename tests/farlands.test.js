@@ -10,7 +10,7 @@ import { surfaceUnder } from '../src/world/drivable.js';
 import { FILLED, GONE, THERE, createFarLands } from '../src/world/farbuild.js';
 import { createShadowMaps } from '../src/world/shadows.js';
 import { farField } from '../src/world/farfields.js';
-import { FAR_LANDS, farFrom, farLandAt } from '../src/world/farlands.js';
+import { FAR_LANDS, SETTLED, farFrom, farLandAt } from '../src/world/farlands.js';
 import { packField, unpackField } from '../src/world/heightfield.js';
 import { layLand } from '../src/world/landsite.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
@@ -43,6 +43,8 @@ test('none of a far land is worked out until something near it asks', () => {
 test('the ground is what it was, bit for bit, but for the cuttings the roads out go through', () => {
   for (const [k, box] of heightField.farRoads.entries()) {
     const { road } = FAR_LANDS[k];
+    // One that came later also has the mountains along the border shaped to meet its own.
+    const later = !SETTLED.includes(FAR_LANDS[k]);
     let changed = 0;
     box.before.forEach((before, i) => {
       const [ix, iz] = [box.ix0 + (i % box.columns), box.iz0 + Math.floor(i / box.columns)];
@@ -52,9 +54,10 @@ test('the ground is what it was, bit for bit, but for the cuttings the roads out
       // Inside the fence of the land it leaves, no more than the road's own banks.
       const { distance } = road.nearest(AXIS[ix], AXIS[iz]);
       if (insideNearFence(AXIS[ix], AXIS[iz], 60)) assert.ok(distance < 40, `${distance} m from the road`);
-      assert.ok(now >= before || distance < 290);
+      const fromBorder = 1800 - Math.max(Math.abs(AXIS[ix]), Math.abs(AXIS[iz]));
+      assert.ok(now >= before || distance < 290 || (later && fromBorder < 440));
     });
-    assert.ok(changed > 100 && changed < 5000, `${changed} points changed for ${ids[k]}`);
+    assert.ok(changed > 100 && changed < (later ? 25000 : 3000), `${changed} points changed for ${ids[k]}`);
   }
 });
 

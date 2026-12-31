@@ -1,4 +1,3 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { easeDown } from '../src/core/hitch.js';
@@ -12,6 +11,9 @@ import { createStops } from '../src/world/stops.js';
 import { drivingHeight } from '../src/world/terrain.js';
 import { back, buildLand } from './farland.js';
 import { steerTowards } from './helpers.js';
+import { testsOf } from './openland.js';
+
+const test = testsOf(SAVANNA);
 
 const STEP = 1 / 60;
 const { road } = SAVANNA;

@@ -1,9 +1,10 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SAVANNA } from '../src/world/savanna.js';
 import { terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { buildLand, campWorks, checkGround, costsLittle } from './farland.js';
+import { testsOf } from './openland.js';
 
+const test = testsOf(SAVANNA);
 const built = buildLand(SAVANNA);
 const way = SAVANNA.ways.find(one => one.id === 'savanna-loop');
 const loop = way.path;

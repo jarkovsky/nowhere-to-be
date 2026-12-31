@@ -1,6 +1,8 @@
-import test from 'node:test';
 import { SAVANNA } from '../src/world/savanna.js';
 import { buildLand, everyVehicleDrives, stretch } from './farland.js';
+import { testsOf } from './openland.js';
+
+const test = testsOf(SAVANNA);
 
 // Every vehicle from the garage on every way of the savanna, with all that stands there.
 const { solid } = buildLand(SAVANNA);

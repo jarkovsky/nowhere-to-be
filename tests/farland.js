@@ -17,14 +17,19 @@ import { createShadowMaps } from '../src/world/shadows.js';
 import { createStops } from '../src/world/stops.js';
 import { drivingHeight, isDriveable, terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { steerTowards } from './helpers.js';
+import { whyClosed } from './openland.js';
 
 /** The game's own step. */
 const STEP = 1 / 60;
 
-/** Puts `land` together: its scene, the lands' manager and everything solid in it. `more` is for what else createFarLands takes. */
+/**
+ * Puts `land` together: its scene, the lands' manager and everything solid in it, or of a closed one, whose tests are
+ * all skipped, nothing. `more` is for what else createFarLands takes.
+ */
 export function buildLand(land, more = {}) {
   const scene = new THREE.Scene();
   const obstacles = [];
+  if (whyClosed(land)) return { scene, lands: null, obstacles, solid: createObstacleIndex(obstacles) };
   const lands = createFarLands(scene, { ...more, built: (_root, added) => obstacles.push(...added) });
   const { x, z } = land.road.at(land.border);
   lands.near(x, z);
