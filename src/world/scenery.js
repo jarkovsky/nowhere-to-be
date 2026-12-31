@@ -266,6 +266,13 @@ function slideToEdge(x, z, sample, { road, half, end = false, tuck = 0.04 }) {
   return [x + sign * sample.dx * high, z + sign * sample.dz * high];
 }
 
+/** The way halfway between those that `a` and `b` run, as { dx, dz }, longer as they turn more so that a strip laid across it is as wide as theirs. */
+function halfway(a, b) {
+  const [dx, dz] = [a.dx + b.dx, a.dz + b.dz];
+  const longer = 2 / (dx * dx + dz * dz);
+  return { dx: dx * longer, dz: dz * longer };
+}
+
 /**
  * Every way that is laid as a strip, with how far out from its middle it reaches, by the squares
  * of ground it passes through or beside: where the verge of one would lie on another, as where a
@@ -339,6 +346,8 @@ function foldsBetween(ax, az, bx, bz) {
  * side. With `loose`, an end of the path that comes to no other way as wide gives way to the ground
  * too, over its last few metres. `groundAt(x, z, out)` puts the ground's colour there into `out` and returns how grassy it is,
  * or null where there is to be no verge: without it, the ground is the world's own up to the border.
+ * `joins`, { end, dx, dz }, is another way that goes on from this one's far `end`, or comes to its beginning, and which way
+ * it runs there: the strip ends on the line halfway between the two, where the other's does, so that no ground shows between them.
  */
 export const ribbonGeometry = (path, halfWidth, color, options) =>
   runToEnd(ribbonSlices(path, halfWidth, color, options));
@@ -361,6 +370,7 @@ export function* ribbonSlices(
     verge = 0,
     loose = false,
     groundAt = null,
+    joins = null,
   } = {},
 ) {
   const lines = columns
@@ -404,8 +414,9 @@ export function* ribbonSlices(
     if (++laid % RIBBON_ROWS === 0) yield 'ribbon';
     rows[i] = v / 3;
     const loosened = looseEnds.reduce((most, end) => Math.max(most, 1 - Math.abs(end - sample.s) / LOOSE_END), -1);
+    const lies = joins && i === (joins.end ? samples.length - 1 : 0) ? halfway(sample, joins) : sample;
     for (const [j, line] of lines.entries()) {
-      const at = side => [sample.x - sample.dz * side, sample.z + sample.dx * side];
+      const at = side => [sample.x - lies.dz * side, sample.z + lies.dx * side];
       const edge = offset + line.u * halfWidth;
       let [x, z] = at(edge);
       let own = true;

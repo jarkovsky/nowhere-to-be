@@ -354,7 +354,10 @@ class FarLand {
     const [road, ...own] = land.ways;
     const end = road.path.samples.at(-1);
     const onto = own.find(way => way.path.isNear(end.x, end.z, 8));
-    const meets = onto ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
+    // A way that begins just where the road ends goes on from it, and any other the road runs onto from the side.
+    const [first] = onto?.path.samples ?? [];
+    const on = onto && !onto.path.closed && Math.hypot(first.x - end.x, first.z - end.z) < 0.5;
+    const meets = onto && !on ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
     // The ground beside the ways, for their soft edges: the land's own past the border, and none where
     // another of its ways lies.
     const field = farField(land);
@@ -364,8 +367,13 @@ class FarLand {
       return pastBorder(x, z) ? field.colorAt(colors, x, z, out) : worldGround(x, z, out);
     };
     const from = land.border - SHORT_OF_BORDER - road.path.spacing;
-    group.add(...(yield* waySlices(road, { from, meets, groundAt: beside(road) })));
-    for (const way of own) group.add(...(yield* waySlices(way, { groundAt: beside(way) })));
+    group.add(
+      ...(yield* waySlices(road, { from, meets, groundAt: beside(road), joins: on ? { ...first, end: true } : null })),
+    );
+    for (const way of own) {
+      const joins = on && way === onto ? end : null;
+      group.add(...(yield* waySlices(way, { groundAt: beside(way), joins })));
+    }
     const water = land.ownWater ? null : yield* waterSheet(land);
     if (water) group.add(water);
     yield 'water';
