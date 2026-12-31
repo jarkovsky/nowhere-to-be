@@ -229,13 +229,13 @@ const WHITE = new THREE.Color(1, 1, 1);
  *   x, z, y (set, or null for the ground's own height), heading (as a car's), size, coat (a grey its colours are
  *   multiplied by), and `bend`, three angles for each joint: up and down, to the left, and leaning. `joint` is
  * where in it each one's are, by name. `hidden` leaves one out. With `low`, how far its neck and head are bent to graze,
- * one whose `grazes` is true is drawn so far off as well. Null if the model can't be had.
+ * one whose `grazes` is true is drawn so far off as well. `tint` is what all their colours are multiplied by: red, green and blue. Null if the model can't be had.
  */
 export function createBeasts(
   group,
   name,
   count,
-  { gait = 'grazer', most = count, near = null, seed = 1, shadows = true, low = null } = {},
+  { gait = 'grazer', most = count, near = null, seed = 1, shadows = true, low = null, tint = null } = {},
 ) {
   const kit = kitOf(name);
   if (!kit) return null;
@@ -446,7 +446,7 @@ export function createBeasts(
         const slot = one.near ? closer++ : grazes ? lower++ : further++;
         root.toArray(mesh.instanceMatrix.array, slot * 16);
         const tints = mesh.instanceColor.array;
-        tints[slot * 3] = tints[slot * 3 + 1] = tints[slot * 3 + 2] = one.coat;
+        for (let k = 0; k < 3; k++) tints[slot * 3 + k] = one.coat * (tint ? tint[k] : 1);
         if (one.near) {
           const { tail, 'tail.tip': tip } = kit.at;
           if (tail !== undefined && gait !== 'trotter') {

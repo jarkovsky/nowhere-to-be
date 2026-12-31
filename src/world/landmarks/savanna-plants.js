@@ -134,7 +134,7 @@ const CHOSEN = [
   ['umbrella', -2532, -516, 2.9, 1.08],
   // What the giraffes feed from, and the one the leopard lies in.
   ['table', SAVANNA_PLACES.giraffes.x, SAVANNA_PLACES.giraffes.z, 0.4, 0.74],
-  ['umbrella', SAVANNA_PLACES.leopard.x, SAVANNA_PLACES.leopard.z, 1.9, 1.05],
+  ['umbrella', SAVANNA_PLACES.limb.x, SAVANNA_PLACES.limb.z, 1.9, 1.05],
   // The one the old plane stands under, at the end of the strip.
   ['umbrella', -2431, -816, 5.2, 1.1],
 ];

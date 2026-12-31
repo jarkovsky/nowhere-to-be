@@ -29,7 +29,9 @@ export function standing(x, z, heading, { sink = 0, scale = 1, pitch = 0, roll =
 }
 /** `found` drawn where `at` has it, standing still. */
 function still(group, found, at, options) {
-  const drawn = drawModel(found, { at, material: smoothColorMaterial, ...options });
+  // Placed as a whole, so that how far off it is is measured from where it stands.
+  const drawn = drawModel(found, { material: smoothColorMaterial, ...options });
+  drawn.applyMatrix4(at);
   group.add(drawn);
   return drawn;
 }
@@ -40,7 +42,7 @@ const GREAT = 1.26;
 export function buildBaobab(group, obstacles) {
   const found = model('baobab');
   if (!found) return {};
-  const at = LOOP.nearest(SAVANNA_PLACES.baobab.x, SAVANNA_PLACES.baobab.z);
+  const at = LOOP.nearest(SAVANNA_PLACES.hollow.x, SAVANNA_PLACES.hollow.z);
   const { x, z, dx, dz } = LOOP.at(at.s);
   const drawn = still(group, found, standing(x, z, Math.atan2(-dx, -dz), { sink: 0.1, scale: GREAT }), { far: 170 });
   // Its two halves, either side of the way.

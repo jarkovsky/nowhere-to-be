@@ -692,14 +692,15 @@ export const SAVANNA_LIE = {
 
 /** Where each of its places is, and roughly how far round it takes up. */
 export const SAVANNA_PLACES = {
-  baobab: { x: -2411, z: -388, r: 14 },
+  // The hollow tree the loop goes through, and the one with a leopard on its limb.
+  hollow: { x: -2411, z: -388, r: 14 },
   hide: { ...HIDE, r: 5 },
   giraffes: { x: -2382, z: -466, r: 12 },
   // The deep pool below the ford.
   hippos: { x: -2909, z: -407, r: 10 },
   weavers: { x: -2853, z: -407, r: 8 },
   bones: { x: -2766, z: -152, r: 9 },
-  leopard: { x: -2633, z: -165, r: 6 },
+  limb: { x: -2633, z: -165, r: 6 },
   plane: { x: -2436, z: -828, r: 9 },
   meerkats: { x: -2835, z: -562, r: 7 },
   rhinos: { x: -2382, z: -297, r: 12 },

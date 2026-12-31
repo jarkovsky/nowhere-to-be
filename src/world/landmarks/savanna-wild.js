@@ -3,8 +3,8 @@
 // meerkats that stand up in turn, ostriches on the plain, flamingos on the pan's shallow water, vultures over the old
 // bones, a leopard on a limb, and cranes that dance. None of them runs from anybody or at anybody.
 import * as THREE from 'three';
-import { clamp, createRandom, damp, smoothstep } from '../../core/math.js';
-import { PartsBuilder, smoothColorMaterial } from '../build.js';
+import { clamp, createRandom, damp, smoothstep, valueNoise } from '../../core/math.js';
+import { smoothColorMaterial } from '../build.js';
 import { SAVANNA, SAVANNA_LIE, SAVANNA_PLACES } from '../savanna.js';
 import { terrainHeight } from '../terrain.js';
 import { Shape } from '../trees.js';
@@ -93,13 +93,22 @@ export function buildHippos(group) {
     if (waterAt(px, pz) - terrainHeight(px, pz) < 0.48) continue;
     if (spots.every(spot => Math.hypot(spot.x - px, spot.z - pz) > 3)) spots.push({ x: px, z: pz });
   }
+  /** A place in water that comes up to a hippo's belly, on this side of the pool. */
+  const shoreSpot = i => {
+    const spot = { x: x + 9 + i * 7, z: z - 16 };
+    for (let k = 0; k < 80 && waterAt(spot.x, spot.z) - terrainHeight(spot.x, spot.z) < 0.4; k++) spot.z += 0.4;
+    return spot;
+  };
   const all = herd.beasts.map((beast, i) => {
     const spot = spots[i];
     if (!spot) beast.hidden = true;
     else Object.assign(beast, spot);
     beast.heading = random() * TAU;
     beast.size = i === 5 ? 0.5 : 0.88 + random() * 0.16;
-    return { beast, clock: random() * 26, turn: random() * 6 };
+    // Two of them stand up to their bellies at the edge, on the side of whoever comes.
+    const stands = i < 2;
+    if (stands) Object.assign(beast, shoreSpot(i), { hidden: false, heading: i ? -1.9 : -0.6 });
+    return { stands, beast, clock: random() * 26, turn: random() * 6 };
   });
   return {
     colliders: balls(herd, 1),
@@ -111,12 +120,12 @@ export function buildHippos(group) {
         // Mostly eyes and ears and a wet back; under for some seconds, and up again with a breath.
         const under = smoothstep(one.clock, 8, 10) * (1 - smoothstep(one.clock, 13.5, 14.6));
         const yawns = i % 3 === 0 && one.clock > 17 ? Math.sin(clamp((one.clock - 17) / 6, 0, 1) * Math.PI) ** 0.6 : 0;
-        const high = 1.25 * beast.size;
-        beast.y = level - high - under * 0.42 * beast.size + yawns * 0.2 + Math.sin(one.clock * 0.9 + i) * 0.02;
-        beast.heading += Math.sin(one.clock * 0.24 + one.turn) * 0.03 * dt;
+        if (!one.stands)
+          beast.y = level - (1.2 + under * 0.42) * beast.size + yawns * 0.2 + Math.sin(one.clock * 0.9 + i) * 0.02;
+        if (!one.stands) beast.heading += Math.sin(one.clock * 0.24 + one.turn) * 0.03 * dt;
         const flick = Math.sin(one.clock * 9) * 0.1 * (one.clock % 6 < 0.5 ? 1 : 0);
         ease(beast, herd.joint.head, yawns * 0.62, 0, flick, 5, dt);
-        ease(beast, herd.joint.neck, 0.5, 0, 0, 5, dt);
+        ease(beast, herd.joint.neck, one.stands ? 0.1 : 0.6, 0, 0, 5, dt);
         ease(beast, herd.joint.jaw, -1.15 * yawns, 0, 0, 5, dt);
       });
       herd.update(dt, player);
@@ -280,41 +289,55 @@ export function buildLions(group) {
 }
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
-/** The earth meerkats have thrown up about their burrows: low humps, each with the dark way in on its side. */
+/**
+ * The earth meerkats have thrown up about their burrows: low humps with no two sides alike, each with the dark way in
+ * on one side.
+ */
 function burrows({ x, z }) {
   const random = createRandom(8511);
-  const parts = new PartsBuilder();
-  const [pale, dark] = ['#a87d52', '#33241a'];
+  const [soil, pale, dark] = ['#b08a55', '#c9a56b', '#2e2119'].map(tone => new THREE.Color(tone));
+  const color = new THREE.Color();
+  const [positions, colors, index] = [[], [], []];
+  const [rings, sides] = [12, 26];
   for (let k = 0; k < 6; k++) {
     const a = k * 1.35 + 0.4;
-    const r = k ? 1.6 + random() * 3.2 : 0;
+    const r = k ? 1.8 + random() * 3.4 : 0;
     const [px, pz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
-    const wide = 0.6 + random() * 0.4;
-    const high = wide * (0.34 + random() * 0.12);
-    const y = terrainHeight(px, pz);
-    const turn = random() * TAU;
-    parts.add(new THREE.SphereGeometry(1, 11, 7), pale, {
-      x: px,
-      y: y - high * 0.25,
-      z: pz,
-      ry: turn,
-      sx: wide,
-      sy: high * 1.25,
-      sz: wide * 0.86,
-    });
-    const [hx, hz] = [Math.sin(turn), Math.cos(turn)];
-    parts.add(new THREE.SphereGeometry(1, 9, 6), dark, {
-      x: px + hx * wide * 0.66,
-      y: y + high * 0.34,
-      z: pz + hz * wide * 0.57,
-      ry: turn,
-      rx: -0.5,
-      sx: 0.17,
-      sy: 0.15,
-      sz: 0.12,
-    });
+    const wide = 0.85 + random() * 0.55;
+    const high = wide * (0.26 + random() * 0.1);
+    const [way, seed] = [random() * TAU, random() * 90];
+    const [hx, hz] = [Math.cos(way) * wide * 0.5, Math.sin(way) * wide * 0.5];
+    const first = positions.length / 3;
+    for (let i = 0; i <= rings; i++) {
+      for (let j = 0; j < sides; j++) {
+        const [t, turn] = [i / rings, (j / sides) * TAU];
+        const [c, s] = [Math.cos(turn), Math.sin(turn)];
+        const out = t * wide * (0.82 + 0.36 * valueNoise(c * 1.4 + seed, s * 1.4 + seed, 8519));
+        const [qx, qz] = [px + c * out, pz + s * out];
+        const lump = 0.8 + 0.4 * valueNoise(qx * 2.6, qz * 2.6, 8521);
+        const hole = 1 - smoothstep(Math.hypot(c * out - hx, s * out - hz), 0.09, 0.2);
+        const y = high * lump * (1 - smoothstep(t, 0.15, 1)) - 0.05 - hole * 0.16;
+        positions.push(qx, terrainHeight(qx, qz) + y, qz);
+        color
+          .copy(soil)
+          .lerp(pale, clamp(lump * 1.6 - 1.1 + t * 0.5, 0, 1))
+          .lerp(dark, smoothstep(hole, 0.1, 0.6));
+        colors.push(color.r, color.g, color.b);
+        if (i === rings) continue;
+        const [p, q] = [first + i * sides + j, first + i * sides + ((j + 1) % sides)];
+        index.push(p, q, p + sides, q, q + sides, p + sides);
+      }
+    }
   }
-  return parts.mesh();
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, smoothColorMaterial);
+  mesh.receiveShadow = true;
+  mesh.name = 'burrows';
+  return mesh;
 }
 
 /** Meerkats about their burrows. They stand up in turn to look out, all go below when somebody is too near, and come up again one by one. */
@@ -366,9 +389,9 @@ export function buildMeerkats(group) {
 }
 
 /** Animals of one kind that go about an area on foot: `walks(one)` picks where each goes next. */
-function wanderers(group, name, count, { seed, gait, near, most, pace, area, radius = 0.45, y = null, bowed }) {
+function wanderers(group, name, count, { seed, gait, near, most, pace, area, radius = 0.45, y = null, bowed, tint }) {
   const random = createRandom(seed);
-  const herd = createBeasts(group, name, count, { gait, near, most, seed });
+  const herd = createBeasts(group, name, count, { gait, near, most, seed, tint });
   if (!herd) return null;
   const pick = () => {
     for (let k = 0; k < 30; k++) {
@@ -445,6 +468,7 @@ export function buildFlamingos(group) {
       near: 46,
       most: 12,
       pace: 0.42,
+      tint: [1.02, 0.76, 0.74],
       radius: 0,
       y: (x, z) => Math.max(level - 0.24, terrainHeight(x, z)),
       bowed: {
@@ -516,7 +540,7 @@ const LIMB = 0.62;
 
 /** A leopard along the lowest limb of an old acacia, its legs and its tail hanging. By dusk it is awake, and lifts its head. */
 export function buildLeopard(group, obstacles) {
-  const { x, z } = SAVANNA_PLACES.leopard;
+  const { x, z } = SAVANNA_PLACES.limb;
   const herd = createBeasts(group, 'leopard', 1, { gait: 'still', near: 60, most: 1, seed: 45 });
   if (!herd) return {};
   const ground = terrainHeight(x, z);

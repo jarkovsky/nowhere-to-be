@@ -313,10 +313,14 @@ function buildAcacia(name, distance) {
   return shape.geometry(true);
 }
 
+/** The shapes made, each for as long as something is drawn of it: the land is let go of when it is left. */
 const made = new Map();
 const shared = (name, build) => {
-  if (!made.has(name)) made.set(name, build());
-  return made.get(name);
+  const kept = made.get(name)?.deref();
+  if (kept) return kept;
+  const shape = build();
+  made.set(name, new WeakRef(shape));
+  return shape;
 };
 
 /** An acacia of the kind `name` in ACACIAS, seen from 'near', 'mid' or 'far'. Made once each. */

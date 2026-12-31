@@ -30,21 +30,21 @@ function skinned(x, z) {
   const granite = graniteAt(x, z);
   lie.granite = granite;
   lie.edge = 0;
-  const base = Math.max(terrainHeight(x, z), SAVANNA.ground(x, z));
-  if (granite < 0.6) {
-    lie.h = base - 0.6;
-    return lie;
-  }
+  const own = SAVANNA.ground(x, z);
+  const base = Math.max(terrainHeight(x, z), own);
+  // The ground's faces are larger than the rock's and stand over the way it lies round a dome's foot: rock lies on that too.
+  const out = Math.max(granite, (base - own) * 2.5);
   // None by the trail, where wheels go, nor low down, where the rock comes out of the ground.
   const beside = TRAIL.isNear(x, z, 12) ? smoothstep(TRAIL.nearest(x, z).distance, 5, 11) : 1;
   const amount = beside * smoothstep(granite, 2.2, 5);
-  let lift = 0.05;
+  // The ground is laid in larger faces than the rock: it lies well inside it, but for where wheels go.
+  let lift = 0.05 + 0.42 * beside * smoothstep(out, 0.4, 1.3);
   for (const skin of SKINS) {
     const n = skinAt(skin, x, z);
     lift += skin.thick * smoothstep(n, skin.over, skin.over + 0.025) * amount;
     lie.edge = Math.max(lie.edge, (1 - Math.min(1, Math.abs(n - skin.over + 0.018) / 0.026)) * amount);
   }
-  lie.h = base + lift - 0.9 * (1 - smoothstep(granite, 0.7, 1.9));
+  lie.h = base + lift - 0.7 * (1 - smoothstep(out, 0.1, 0.7));
   return lie;
 }
 
@@ -65,7 +65,8 @@ function* graniteSlices(group, { x: cx, z: cz }, reachX, reachZ) {
       const [wx, wz] = [valueNoise(i * 0.9, j * 0.9, 7781) - 0.5, valueNoise(i * 0.9, j * 0.9, 7783) - 0.5];
       const x = x0 + (i + (j % 2) * 0.5 + wx * 0.6) * GRAIN;
       const z = z0 + (j + wz * 0.6) * GRAIN;
-      if (graniteAt(x, z) <= 0) continue;
+      // Some way past its edge as well, where it is under the ground.
+      if (![0, 1.6, 3.2, 4.8].some(turn => graniteAt(x + Math.cos(turn) * 4.5, z + Math.sin(turn) * 4.5) > 0)) continue;
       const { h, edge, granite } = skinned(x, z);
       at[j * (columns + 1) + i] = positions.length / 3;
       positions.push(x, h, z);
@@ -132,7 +133,7 @@ function crackGeometry() {
   const tone = new THREE.Color('#5b5248');
   CRACKS.forEach(([x, z, turn, long], n) => {
     let way = turn;
-    const steps = Math.round(long / 1.1);
+    const steps = Math.round(long / 0.55);
     let last = -1;
     for (let k = 0; k <= steps; k++) {
       const wide = 0.012 + 0.062 * Math.sin((k / steps) * Math.PI) ** 0.6;
@@ -142,15 +143,15 @@ function crackGeometry() {
       if (granite > 2.5 && !TRAIL.isNear(x, z, 6)) {
         const first = positions.length / 3;
         for (const side of [-1, 1]) {
-          positions.push(x + c * wide * side, h + 0.07 + right * 2.5 * wide * side, z - s * wide * side);
+          positions.push(x + c * wide * side, h + 0.1 + right * 2.5 * wide * side, z - s * wide * side);
           colors.push(tone.r, tone.g, tone.b);
         }
         if (last >= 0) index.push(last, first, last + 1, last + 1, first, first + 1);
         last = first;
       } else last = -1;
-      way += (valueNoise(k * 0.4, n * 7.3, 7787) - 0.5) * 0.55;
-      x += Math.sin(way) * 1.1;
-      z += Math.cos(way) * 1.1;
+      way += (valueNoise(k * 0.2, n * 7.3, 7787) - 0.5) * 0.28;
+      x += Math.sin(way) * 0.55;
+      z += Math.cos(way) * 0.55;
     }
   });
   const geometry = new THREE.BufferGeometry();

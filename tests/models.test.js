@@ -45,7 +45,7 @@ const names = readdirSync(folder)
 
 /** What is longer in one piece than any lorry: the ships, the lighthouse, and buildings with a front of 20 m and more. */
 const LONG = [
-  ...['chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
+  ...['baobab', 'chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
   ...['policestation', 'supermarket', 'towercrane', 'trawler', 'tug'],
 ];
 /** And what is a hundred metres and more: the container ship and the quay's gantry crane. */

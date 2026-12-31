@@ -12,12 +12,12 @@ const { elephants: PATH, hole, holeOut } = SAVANNA_LIE;
 
 /** The family in the order it walks in: how far behind the first each is and to the side, the calves beside their mothers. */
 const FAMILY = [
-  { kind: 'cow', size: 1.04, back: 0, side: 0 },
+  { kind: 'mother', size: 1.04, back: 0, side: 0 },
   { kind: 'calf', size: 0.92, back: 2.4, side: 1.9 },
-  { kind: 'cow', size: 0.95, back: 5.4, side: -0.3 },
+  { kind: 'mother', size: 0.95, back: 5.4, side: -0.3 },
   { kind: 'calf', size: 1.3, back: 7.6, side: -2 },
-  { kind: 'cow', size: 1, back: 11, side: 0.3 },
-  { kind: 'cow', size: 0.88, back: 16.2, side: -0.2 },
+  { kind: 'mother', size: 1, back: 11, side: 0.3 },
+  { kind: 'mother', size: 0.88, back: 16.2, side: -0.2 },
   { kind: 'calf', size: 1.42, back: 19.4, side: 0.2 },
   { kind: 'bull', size: 1, back: 24.6, side: 0 },
 ];
@@ -54,11 +54,11 @@ export function buildElephants(group) {
   }
   const herds = {
     bull: createBeasts(group, 'elephantbull', 1, { gait: 'elephant', near: 150, seed: 3 }),
-    cow: createBeasts(group, 'elephantcow', 4, { gait: 'elephant', near: 130, seed: 5 }),
+    mother: createBeasts(group, 'elephantcow', 4, { gait: 'elephant', near: 130, seed: 5 }),
     calf: createBeasts(group, 'elephantcalf', 3, { gait: 'calf', near: 85, seed: 7 }),
   };
-  if (!herds.bull || !herds.cow || !herds.calf) return {};
-  const used = { bull: 0, cow: 0, calf: 0 };
+  if (!herds.bull || !herds.mother || !herds.calf) return {};
+  const used = { bull: 0, mother: 0, calf: 0 };
   const spray = createSpray(group, { x: hole.x + 14, z: hole.z + 12, reach: 90 });
 
   const family = FAMILY.map((plan, i) => {
@@ -218,7 +218,7 @@ export function buildElephants(group) {
   function puff(one, dt, what) {
     one.spurt += dt * (what === 'water' ? 34 : 24);
     const { x, z, heading, size } = one.beast;
-    const high = (one.kind === 'bull' ? 3.7 : one.kind === 'cow' ? 3.05 : 1.45) * size;
+    const high = (one.kind === 'bull' ? 3.7 : one.kind === 'mother' ? 3.05 : 1.45) * size;
     const ahead = (one.kind === 'calf' ? 0.8 : 1.7) * size;
     while (one.spurt > 1) {
       one.spurt -= 1;

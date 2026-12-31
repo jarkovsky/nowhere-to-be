@@ -8,7 +8,7 @@ import { haze } from '../sight.js';
 import { terrainHeight } from '../terrain.js';
 
 /** The way it goes, from its beginning to its end, how fast in m/s, and how long the sky stays clear after it. */
-const WALK = { from: [-3010, -190], to: [-2130, -262], pace: 4.2, rests: 60 };
+const WALK = { from: [-3010, -190], to: [-2130, -262], pace: 4.2, rests: 150 };
 /** How wide it is, and how high its cloud hangs. */
 const WIDE = 170;
 const HIGH = 118;
@@ -26,8 +26,10 @@ const veil = new THREE.ShaderMaterial({
   uniforms: shared,
   vertexShader: /* glsl */ `
     varying vec2 at;
+    varying float layer;
     void main() {
       at = uv;
+      layer = position.z > 0.0 ? 1.0 : 0.0;
       gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
     }
   `,
@@ -36,14 +38,17 @@ const veil = new THREE.ShaderMaterial({
     uniform float light;
     uniform float there;
     varying vec2 at;
+    varying float layer;
     float hash( float n ) { return fract( sin( n * 91.17 ) * 4731.7 ); }
     float wave( float x ) { float i = floor( x ); float f = fract( x ); return mix( hash( i ), hash( i + 1.0 ), f * f * ( 3.0 - 2.0 * f ) ); }
     void main() {
-      float x = at.x * 40.0 + at.y * 5.0;
+      float x = ( at.x + layer * 0.37 ) * 40.0 + at.y * 5.0;
       float bands = 0.55 * wave( x * 0.22 + time * 0.05 ) + 0.45 * wave( x * 0.9 + 7.0 );
       float fine = wave( x * 5.0 + 3.0 ) * ( 0.75 + 0.25 * wave( at.y * 9.0 + time * 1.6 + hash( floor( x * 5.0 ) ) * 30.0 ) );
-      float edge = smoothstep( 0.0, 0.3, at.x ) * smoothstep( 1.0, 0.7, at.x );
-      float thick = edge * ( 0.3 + 0.55 * bands + 0.28 * fine ) * smoothstep( 0.0, 0.1, at.y ) * mix( 0.72, 1.0, at.y );
+      // It ends nowhere sharply: thinner and thinner to its sides, and lost in the cloud and over the ground.
+      float ragged = 0.12 * wave( at.y * 3.0 + layer * 9.0 );
+      float edge = smoothstep( 0.02, 0.45 + ragged, at.x ) * smoothstep( 0.98, 0.55 - ragged, at.x );
+      float thick = edge * ( 0.3 + 0.55 * bands + 0.28 * fine ) * smoothstep( 0.0, 0.16, at.y ) * smoothstep( 1.0, 0.86, at.y ) * mix( 0.72, 1.0, at.y );
       gl_FragColor = vec4( mix( vec3( 0.72, 0.75, 0.78 ), vec3( 0.5, 0.55, 0.61 ), at.y ) * light, thick * there * 0.5 );
     }
   `,
@@ -119,26 +124,20 @@ function cloudGeometry() {
 function veilGeometry() {
   const positions = [];
   const uvs = [];
-  for (const [z, wide, shift] of [
-    [-14, 0.82, 0],
-    [16, 0.66, 0.37],
+  for (const [z, wide] of [
+    [-14, 1],
+    [16, 0.8],
   ]) {
     const half = (WIDE * wide) / 2;
     const corner = (u, v) => {
-      positions.push((u * 2 - 1) * half + (v - 1) * 16, v * (HIGH + 12) - 6, z);
-      uvs.push(u + shift, v);
+      positions.push((u * 2 - 1) * half + (v - 1) * 16, v * (HIGH + 26) - 6, z);
+      uvs.push(u, v);
     };
     for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) corner(u, v); // prettier-ignore
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute(
-    'uv',
-    new THREE.Float32BufferAttribute(
-      uvs.map((v, i) => (i % 2 || v <= 1 ? v : v)),
-      2,
-    ),
-  );
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   return geometry;
 }
 
@@ -213,7 +212,7 @@ export function buildRain(group) {
       const facing = ((x - eye.x) * FROM_SUN.x + (z - eye.z) * FROM_SUN.y) / Math.max(1, off);
       after = damp(after, comes * smoothstep(facing, 0.45, 0.85) * smoothstep(off, 95, 170), 0.09, dt);
       const strong = after * clear * (1 - smoothstep(night, 0.05, 0.3));
-      bowMaterial.opacity = 0.42 * strong;
+      bowMaterial.opacity = 0.34 * strong;
       bow.visible = strong > 0.02;
       if (!bow.visible) return;
       const { x: ex, y: ey, z: ez } = haze.eye;
