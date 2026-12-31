@@ -9,6 +9,23 @@ import { buildBaobab, buildBones, buildHide, buildPainted, buildWeavers, termite
 import { buildHerd } from './savanna-herd.js';
 import { buildGranite, buildRingingRock, buildScarp } from './savanna-kopje.js';
 import { plantSlices } from './savanna-plants.js';
+import { buildFresh } from './savanna-fresh.js';
+import { buildNight } from './savanna-night.js';
+import { buildRain } from './savanna-rain.js';
+import { buildStrip } from './savanna-strip.js';
+import { buildVisitors } from './savanna-visitors.js';
+import {
+  buildCranes,
+  buildFlamingos,
+  buildGiraffes,
+  buildHippos,
+  buildLeopard,
+  buildLions,
+  buildMeerkats,
+  buildOstriches,
+  buildRhinos,
+  buildVultures,
+} from './savanna-wild.js';
 
 /** What `build` puts together, moved to where it begins, so that how far it reaches is measured from there. */
 const begun = build => (group, obstacles) => {
@@ -32,6 +49,21 @@ export function* savannaSlices(kit) {
   yield* kit.stand('painted rock', buildPainted, { sight: 200 });
   yield* kit.stand('elephants', begun(buildElephants), { sight: 330, roams: 60 });
   yield* kit.stand('herd', begun(buildHerd), { sight: 420, roams: 190 });
+  yield* kit.stand('visitors', begun(buildVisitors), { sight: 330, roams: 60 });
+  yield* kit.stand('giraffes', begun(buildGiraffes), { sight: 420, roams: 20 });
+  yield* kit.stand('hippos', begun(buildHippos), { sight: 260 });
+  yield* kit.stand('rhinos', begun(buildRhinos), { sight: 330, roams: 20 });
+  yield* kit.stand('lions', begun(buildLions), { sight: 280 });
+  yield* kit.stand('meerkats', begun(buildMeerkats), { sight: 100 });
+  yield* kit.stand('ostriches', begun(buildOstriches), { sight: 400, roams: 40 });
+  yield* kit.stand('flamingos', begun(buildFlamingos), { sight: 480, roams: 30 });
+  yield* kit.stand('vultures', begun(buildVultures), { sight: 420, roams: 40 });
+  yield* kit.stand('leopard', begun(buildLeopard), { sight: 170 });
+  yield* kit.stand('cranes', begun(buildCranes), { sight: 220 });
+  yield* kit.stand('strip', begun(buildStrip), { sight: 420, roams: 330 });
+  yield* kit.stand('fresh', begun(buildFresh), { sight: 190, roams: 20 });
+  yield* kit.stand('rain', begun(buildRain), { sight: 900, roams: 700 });
+  yield* kit.stand('night', begun(buildNight), { sight: 500, roams: 500 });
   // The camp: what it is made of is asked for here, so that it comes with the land.
   const gear = {
     awning: model('campawning'),

@@ -82,6 +82,16 @@ export const THICKETS = (() => {
   }
   return found;
 })();
+/** The way from the loop to each of the animals that are low on the ground: no tall grass stands in it. */
+const SIGHTS = ['hippos', 'meerkats', 'rhinos', 'cranes', 'bones'].map(id => {
+  const to = SAVANNA_PLACES[id];
+  const { x, z } = LOOP.at(LOOP.nearest(to.x, to.z).s);
+  return [
+    [x, z],
+    [to.x, to.z],
+  ];
+});
+const inSight = (x, z) => SIGHTS.some(([from, to]) => fromLine(x, z, from, to) < 9);
 const inThicket = (x, z, more = 0) => THICKETS.some(t => Math.hypot(x - t.x, z - t.z) < t.r + more);
 
 const dummy = new THREE.Object3D();
@@ -122,6 +132,9 @@ const CHOSEN = [
   ['umbrella', -2342, -540, 4.1, 0.96],
   ['table', -2440, -712, 1.4, 1],
   ['umbrella', -2532, -516, 2.9, 1.08],
+  // What the giraffes feed from, and the one the leopard lies in.
+  ['table', SAVANNA_PLACES.giraffes.x, SAVANNA_PLACES.giraffes.z, 0.4, 0.74],
+  ['umbrella', SAVANNA_PLACES.leopard.x, SAVANNA_PLACES.leopard.z, 1.9, 1.05],
   // The one the old plane stands under, at the end of the strip.
   ['umbrella', -2431, -816, 5.2, 1.1],
 ];
@@ -331,7 +344,7 @@ export function grassHigh(x, z) {
 const clear = (x, z, by) => {
   if (SAVANNA.outside(x, z) > -1.5 || SAVANNA.wayAt(x, z, by) || SAVANNA.offCamp(x, z) < 0) return false;
   if (elephants.isNear(x, z, 3.4) || (river.isNear(x, z, 16) && river.nearest(x, z).distance < bed + 4)) return false;
-  return !CLEARINGS.some(c => Math.hypot(x - c.x, z - c.z) < c.r - 8);
+  return !inSight(x, z) && !CLEARINGS.some(c => Math.hypot(x - c.x, z - c.z) < c.r - 5);
 };
 
 /** Tall grass: whole clumps close by, and further off ones of a few broad blades, so that it doesn't end anywhere. */

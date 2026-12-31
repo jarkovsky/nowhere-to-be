@@ -43,7 +43,7 @@ test('its fords are shallow and gentle', () => {
 });
 
 test('the savanna costs little to draw', () => {
-  costsLittle(SAVANNA, built, 480_000);
+  costsLittle(SAVANNA, built, 580_000);
 });
 
 test('whoever stops at the camp in the savanna has it put up, on cruise as well', () => {

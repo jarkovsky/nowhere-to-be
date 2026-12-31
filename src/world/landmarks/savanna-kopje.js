@@ -108,6 +108,9 @@ function* graniteSlices(group, { x: cx, z: cz }, reachX, reachZ) {
   yield 'granite';
 }
 
+/** How high the bare rock's own surface is at (x, z), for what lies on it. */
+export const rockAt = (x, z) => skinned(x, z).h;
+
 /** Long thin cracks over the domes, each a dark line that lies on the rock: from (x, z), the way `turn`, `long` metres. */
 const CRACKS = [
   [-2684, -462, 0.4, 34],

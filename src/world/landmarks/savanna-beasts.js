@@ -24,9 +24,27 @@ const picture = new THREE.DataTexture(places, ACROSS, ROWS, THREE.RGBAFormat, TH
 /** How many of its rows are given out. */
 let given = 0;
 
+/**
+ * Eyes in the light of the headlamps: `lit` is whether it is dark enough for them to shine, which whoever draws them
+ * sets (see savanna-night.js), and each of `herds` has where the eyes of its animals are, `at`, which way they look,
+ * `facing`, three numbers an eye, and how many there are, `count`.
+ */
+export const SHINE = { lit: false, herds: [] };
+/** Where the eyes are in each model whose eyes shine: how high, and how far along it (forward is less). */
+const EYES = {
+  zebra: [1.58, -1.075],
+  wildebeest: [1.235, -0.915],
+  giraffe: [4.49, -1.36],
+  hippo: [1.2, -1.45],
+  rhino: [0.83, -1.5],
+  lion: [0.99, -1],
+  lioness: [0.99, -1],
+};
+
 /** Called when the land is begun: all the rows are free again, as whoever had them was let go of. */
 export function gatherBeasts() {
   given = 0;
+  SHINE.herds.length = 0;
 }
 
 const BENDS = /* glsl */ `
@@ -99,6 +117,18 @@ const BEATS = {
 
 const kits = new Map();
 
+/** Where on its skin the eye of `name` is, on its right side, or null if its eyes don't shine. */
+function eyesOf(name, position) {
+  if (!EYES[name]) return null;
+  const [y, z] = EYES[name];
+  let [x, nearest] = [0, Infinity];
+  for (let i = 0; i < position.count; i++) {
+    const off = Math.hypot(position.getY(i) - y, position.getZ(i) - z) - Math.min(position.getX(i), 0.4) * 0.12;
+    if (off < nearest) [x, nearest] = [position.getX(i), off];
+  }
+  return new THREE.Vector3(x + 0.015, y, z);
+}
+
 /** What is kept of the model called `name` for as long as it is drawn, or null if it can't be had. */
 function kitOf(name) {
   const kept = kits.get(name)?.deref();
@@ -145,6 +175,7 @@ function kitOf(name) {
       place: node.position.clone(),
       rest: node.modelPosition.clone(),
     })),
+    eyes: eyesOf(name, near.attributes.position),
     order: (made.joints ?? ['body']).map(joint => at[joint]),
   };
   kits.set(name, new WeakRef(kit));
@@ -186,6 +217,7 @@ const turn = new THREE.Quaternion();
 const angles = new THREE.Euler(0, 0, 0, 'YXZ');
 const size = new THREE.Vector3();
 const spot = new THREE.Vector3();
+const ahead = new THREE.Vector3();
 const ONE = new THREE.Vector3(1, 1, 1);
 const local = new THREE.Matrix4();
 const worlds = Array.from({ length: JOINTS }, () => new THREE.Matrix4());
@@ -276,6 +308,24 @@ export function createBeasts(
     level: false,
     flick: random() * 20,
   }));
+  /** Where the eyes of those that have the light on them are. */
+  const eyes = { at: new Float32Array(count * 6), facing: new Float32Array(count * 6), count: 0 };
+  if (kit.eyes) SHINE.herds.push(eyes);
+  /** Has the eyes of `one` shine, which stands as `root` says, near by with its head as it holds it. */
+  function shine(one) {
+    const head = kit.at.head;
+    for (const side of [-1, 1]) {
+      spot.set(kit.eyes.x * side, kit.eyes.y, kit.eyes.z);
+      ahead.set(0.5 * side, 0, -1).add(spot);
+      for (const point of [spot, ahead]) {
+        if (one.near && head !== undefined) point.sub(kit.joints[head].rest).applyMatrix4(worlds[head]);
+        point.applyMatrix4(root);
+      }
+      const to = eyes.count++ * 3;
+      spot.toArray(eyes.at, to);
+      ahead.sub(spot).normalize().toArray(eyes.facing, to);
+    }
+  }
   const sorted = new Float32Array(count);
   const beats = kit.legs.length === 2 ? BEATS.two : walk.trots ? BEATS.trot : BEATS.walk;
   const steps = kit.legs.map(leg => beats[leg.side]);
@@ -355,6 +405,7 @@ export function createBeasts(
         limit = Math.min(limit, sorted[most]);
       }
       let [closer, further, lower] = [0, 0, 0];
+      eyes.count = 0;
       for (let i = 0; i < count; i++) {
         const one = beasts[i];
         if (one.hidden) continue;
@@ -407,6 +458,7 @@ export function createBeasts(
           }
           bendInto(one, slot);
         }
+        if (SHINE.lit && kit.eyes) shine(one);
         x0 = Math.min(x0, one.x);
         x1 = Math.max(x1, one.x);
         z0 = Math.min(z0, one.z);
