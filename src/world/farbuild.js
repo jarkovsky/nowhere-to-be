@@ -203,7 +203,11 @@ function kitFor(land, group, scatter, { added, places, down }) {
      * `color(x, z, random)`. With `solid`, a car bumps into it, that many metres across its middle at
      * a scale of one. Gives back where they stand.
      */
-    strew({
+    strew(look) {
+      return runToEnd(this.strewSlices(look));
+    },
+    /** The same, a slice at a time (see core/slices.js): thousands of places are looked at for what grows thick. */
+    *strewSlices({
       every,
       keeps = () => true,
       inside = 4,
@@ -224,6 +228,7 @@ function kitFor(land, group, scatter, { added, places, down }) {
       const items = [];
       const count = Math.round((4 * half.x * half.z) / every);
       for (let k = 0; k < count; k++) {
+        if (k % 200 === 199) yield 'strewn';
         const [px, pz] = [x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z];
         if (land.outside(px, pz) > -inside || land.wayAt(px, pz, clear) || !keeps(px, pz, random)) continue;
         if (land.offCamp(px, pz) < 1) continue;
