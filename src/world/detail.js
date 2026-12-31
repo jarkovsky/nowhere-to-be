@@ -306,7 +306,7 @@ const ROCK_NORMAL = /* glsl */ `
 const NIGHT_LIFT = /* glsl */ `
   vec3 nightLift( vec3 ground, float own, float night ) {
     float dim = 1.0 - smoothstep( 0.0, 0.12, dot( ground, vec3( 0.3, 0.59, 0.11 ) ) );
-    return ground + vec3( 0.08, 0.066, 0.045 ) * dim * own * night;
+    return ground + vec3( 0.14, 0.1, 0.045 ) * dim * own * night;
   }
 `;
 
@@ -327,9 +327,11 @@ const GROUND_DETAIL = /* glsl */ `
     float patchy = rough * 0.9 + ( blotch - 0.5 ) * 0.4;
     // How grassy the ground is comes in the alpha; roads and tracks, which have none, count as bare.
     float grown = 0.0;
+    float ownRock = 0.0;
     #ifdef USE_COLOR_ALPHA
-      // Below 0 it is bare, on a land's own rock (see ribbonSlices in scenery.js).
-      grown = max( vColor.a, 0.0 );
+      // On a land's own rock a strip has it from -1 to -2 (see ribbonGeometry in scenery.js).
+      ownRock = step( vColor.a, - 0.5 );
+      grown = mix( vColor.a, - 1.0 - vColor.a, ownRock );
     #endif
     #ifdef VERGES
       // A way gives way to the ground in tufts and crumbs rather than in a blur.
@@ -465,9 +467,10 @@ const GROUND_DETAIL = /* glsl */ `
     // from further off than it is drawn.
     diffuseColor.rgb *= 1.0 - ${UNDER_GRASS.toFixed(2)} * grown;
     #ifdef LIES
-      diffuseColor.rgb = nightLift( diffuseColor.rgb, 1.0 - vLie.w, shadeLight.a );
-    #elif defined( VERGES )
-      diffuseColor.rgb = nightLift( diffuseColor.rgb, clamp( - vColor.a, 0.0, 1.0 ), shadeLight.a );
+      ownRock = 1.0 - vLie.w;
+    #endif
+    #if defined( LIES ) || defined( VERGES )
+      diffuseColor.rgb = nightLift( diffuseColor.rgb, ownRock, shadeLight.a );
     #endif
   }
 `;

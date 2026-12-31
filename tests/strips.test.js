@@ -1,5 +1,5 @@
-// The strips of the roads and tracks say in the fourth number of their colours how grassy the ground beside them is, and below 0
-// that they lie on a land's own rock, which takes up more light at night (see ribbonGeometry in scenery.js).
+// The strips of the roads and tracks say in the fourth number of their colours how grassy the ground beside them is, and those on a
+// land's own rock, which takes up more light at night, say so with a number below 0 (see ribbonGeometry in scenery.js).
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,10 +51,10 @@ test('a strip is marked only where its land has rock of its own, and nothing els
       assert.deepEqual(as, plain, id);
       continue;
     }
-    assert.ok(new Set(fourths(as)).has(-1), id);
+    assert.ok(new Set(fourths(as)).has(-1) && Math.max(...new Set(fourths(as))) === -1, id);
     as.forEach((array, k) =>
       array.forEach((value, i) => {
-        if (value !== plain[k][i]) assert.ok(i % 4 === 3 && value === -1 && plain[k][i] === 0, `${id}: ${value}`);
+        assert.ok(i % 4 === 3 ? Math.abs(value + 1 + plain[k][i]) < 1e-6 : value === plain[k][i], id);
       }),
     );
   }

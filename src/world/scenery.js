@@ -346,8 +346,9 @@ function foldsBetween(ax, az, bx, bz) {
  * side. With `loose`, an end of the path that comes to no other way as wide gives way to the ground
  * too, over its last few metres. `groundAt(x, z, out)` puts the ground's colour there into `out` and returns how grassy it is,
  * or null where there is to be no verge: without it, the ground is the world's own up to the border.
- * That grassiness is the fourth number of the strip's colours. `bare` is what it is where there is no grass: 0, or -1 on a land that
- * has rock of its own, which is just as bare and takes up the light of the night as that land's ground does (see nightLift in detail.js).
+ * That grassiness is the fourth number of the strip's colours, from 0 to 1. With `ownRock`, on a land that has rock of its own, it is
+ * from -1 to -2 instead, for as much grass: there the strip takes up the light of the night as that land's ground does (see nightLift
+ * in detail.js).
  * `joins`, { end, dx, dz }, is another way that goes on from this one's far `end`, or comes to its beginning, and which way
  * it runs there: the strip ends on the line halfway between the two, where the other's does, so that no ground shows between them.
  */
@@ -373,7 +374,7 @@ export function* ribbonSlices(
     loose = false,
     groundAt = null,
     joins = null,
-    bare = 0,
+    ownRock = false,
   } = {},
 ) {
   const lines = columns
@@ -467,7 +468,7 @@ export function* ribbonSlices(
       // The ground under the strip, along its edges and near a loose end, for where it gives way to it.
       const grassy = verge && (loosened > -1 || j < 2 || j > lines.length - 3) ? groundAt(x, z, under) : null;
       if (grassy === null) under.copy(tint);
-      colors[c + 3] = grassy || bare;
+      colors[c + 3] = ownRock ? -1 - (grassy ?? 0) : (grassy ?? 0);
       const left = own ? 1 - Math.max(0, loosened) : 0;
       verges.set(
         [under.r, under.g, under.b, left].map(value => Math.round(value * 65535)),
