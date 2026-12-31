@@ -286,7 +286,7 @@ function* grassSlices(kit) {
 function* lowSlices(kit) {
   const dry = (x, z) =>
     offBed(x, z) > 2 && !cleared(x - middle.x, z - middle.z) && gathered(x - middle.x, z - middle.z) >= 0;
-  kit.strew({
+  yield* kit.strewSlices({
     every: 74,
     geometry: dryBushGeometry(),
     far: dryBushGeometry('far'),
@@ -301,7 +301,7 @@ function* lowSlices(kit) {
     color: (x, z, random) => new THREE.Color().setHSL(0.17 + random() * 0.07, 0.17, 0.52 + random() * 0.14),
   });
   yield 'sage';
-  kit.strew({
+  yield* kit.strewSlices({
     every: 1500,
     geometry: barrelCactusGeometry(),
     far: barrelCactusGeometry('far'),
@@ -313,7 +313,7 @@ function* lowSlices(kit) {
     scale: random => 0.7 + random() * 0.7,
   });
   yield 'cactus';
-  kit.strew({
+  yield* kit.strewSlices({
     every: 1700,
     geometry: pricklyPearGeometry(),
     far: pricklyPearGeometry('far'),

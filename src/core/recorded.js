@@ -47,6 +47,16 @@ const BUMP_ATTACK = 0.012;
 /** How long a horn takes to come up: long enough that it never begins with a click. */
 const HORN_ATTACK = 0.015;
 
+/** A rock that rings when it is struck: three notes of stone on stone, none of them quite in tune with the others. */
+export const STONE_FILES = ['stone1', 'stone2', 'stone3'];
+const STONE_LEVEL = 0.12;
+/** Its strikes: how long after the first each comes, in seconds, and how loud it is. Never quite evenly, and dying away. */
+const STRIKES = [
+  [0, 1],
+  [0.85, 0.72],
+  [2.05, 0.45],
+];
+
 /** A wheel running into water, a puddle or mud. */
 export const SPLASH_FILE = 'splash';
 const SPLASH_LEVEL = 0.0225;
@@ -300,6 +310,7 @@ export const RECORDED_FILES = [
     ...Object.keys(ENGINE_SETS).flatMap(engineFiles),
     ...Object.values(WORLD_FILES),
     ...BUMP_FILES,
+    ...STONE_FILES,
     SPLASH_FILE,
     ...Object.values(WIND_FILES),
   ]),
@@ -596,6 +607,20 @@ export function createRecordings(context, destination, library, { random = Math.
         cutoff: BUMP_CUTOFF,
         attack: BUMP_ATTACK,
       });
+    },
+
+    /** A ringing rock: its three notes, one after another from `start` on, placed by `where` like an animal's call. */
+    stone(start = context.currentTime, where = null, send = null) {
+      STRIKES.forEach(([after, level], i) =>
+        shot(STONE_FILES[i], {
+          level: STONE_LEVEL * level * (where?.gain ?? 1),
+          rate: 0.98 + random() * 0.04,
+          start: start + after,
+          cutoff: where?.cutoff ?? 0,
+          pan: where?.pan ?? 0,
+          send,
+        }),
+      );
     },
 
     /** A wheel running into water, `level` 0 to 1 for how fast; into mud it is slower and duller. */
