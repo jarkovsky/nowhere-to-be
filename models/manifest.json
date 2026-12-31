@@ -1806,15 +1806,15 @@
     },
     "greatarch": {
       "kind": "prop",
-      "source": "ea7092f0c77b8d67",
-      "file": "4c2fa496053a25f1",
+      "source": "84c5173310c097fd",
+      "file": "b976b8b6922f9e67",
       "blender": "5.2.1",
-      "bytes": 144644,
-      "triangles": 2744,
+      "bytes": 134968,
+      "triangles": 2758,
       "far": 584,
       "nodes": [
         { "name": "far", "parent": null, "triangles": 584 },
-        { "name": "trim", "parent": null, "triangles": 2744 }
+        { "name": "trim", "parent": null, "triangles": 2758 }
       ]
     },
     "gt": {
