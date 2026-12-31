@@ -214,8 +214,9 @@ def porch(x, z, axis):
     front = Place((x + out[0] * 0.6, 0, z + out[2] * 0.6), (1, 0, 0) if axis == 'z' else (0, 0, -1))
     half = 1.05 if axis == 'z' else 0.95
     # A stone step, two posts out in front and a beam across them.
-    house.box((-half - 0.2, -1.4, -0.7), (half + 0.2, FLOOR, 0.16), STONE, front, top=toned(STONE, 1.08))
-    house.box((-half + 0.1, -1.4, 0.16), (half - 0.1, 0.17, 0.5), STONE, front, top=toned(STONE, 1.08))
+    # Neither's top nor foot is level with the footing's, nor one's side in the other's.
+    house.box((-half - 0.2, -1.37, -0.7), (half + 0.2, FLOOR - 0.012, 0.16), STONE, front, top=toned(STONE, 1.08))
+    house.box((-half + 0.1, -1.34, 0.1), (half - 0.1, 0.17, 0.5), STONE, front, top=toned(STONE, 1.08))
     for side in (-1, 1):
         house.box((side * (half - 0.1) - 0.09, FLOOR, -0.09), (side * (half - 0.1) + 0.09, 2.1, 0.09), TRIM, front, soft=True)
     house.box((-half - 0.05, 2.0, -0.08), (half + 0.05, 2.18, 0.08), TRIM, front)
@@ -264,6 +265,7 @@ simple.gable_roof(CHOIR * 2, 3.95, CHOIR_WALL, CHOIR_RIDGE, SHINGLES[:1], 1, z=C
 simple.lathe((0, 0, APSE), [(ROUND + 0.12, E2), (1.1, 6.0), (1.1, 6.85), (1.27, 6.85), (0.0, 8.1)], SHINGLES[0], 6, 38)
 simple.box((-0.67, 9.3, -0.89), (0.67, 11.17, 0.89), WORN[0])
 simple.gable_roof(1.4, 1.84, 11.15, 12.7, SHINGLES[:1], 1, over=0.3, ends=0.3, pieces=1, thick=0.07, step=0, under=UNDER)
+simple.box((-0.31, 11.8, -0.31), (0.31, 13.25, 0.31), WORN[1])
 skirt(simple, square(0.74), square(0.28), rise(13.2, 14.75, 1), SHINGLES[:1], step=0, flat=True, under=UNDER)
 skirt(simple, square(0.47), square(0.05), rise(14.7, 17.4, 1), SHINGLES[:1], step=0, flat=True, under=UNDER)
 for way in (-1, 1):

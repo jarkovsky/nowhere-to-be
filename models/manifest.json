@@ -3715,15 +3715,15 @@
     },
     "stavechurch": {
       "kind": "landmark",
-      "source": "bcd62d61e6dd5672",
-      "file": "14e1860305ace018",
+      "source": "ce060cf26243221d",
+      "file": "93e7e37a16424925",
       "blender": "5.2.1",
-      "bytes": 356304,
+      "bytes": 357240,
       "triangles": 5154,
-      "far": 412,
+      "far": 424,
       "nodes": [
         { "name": "church", "parent": null, "triangles": 5154 },
-        { "name": "far", "parent": null, "triangles": 412 }
+        { "name": "far", "parent": null, "triangles": 424 }
       ]
     },
     "steamengine": {
