@@ -100,7 +100,7 @@ const FRAGMENT = /* glsl */ `
       vec3 ice = mix( vec3( 0.34, 0.58, 0.7 ), vec3( 0.8, 0.9, 0.94 ), clamp( high / top * 0.7 + towers * 0.4, 0.0, 1.0 ) );
       ice *= dot( outgoingLight, vec3( 0.3333 ) ) / max( dot( diffuseColor.rgb, vec3( 0.3333 ) ), 0.02 );
       float ends = 1.0 - smoothstep( 78.0, 96.0, abs( along ) );
-      mirrored = mix( mirrored, ice, ends * ( 1.0 - smoothstep( top - 1.5, top + 1.5, high ) ) * ( 0.9 - 0.5 * weather ) );
+      mirrored = mix( mirrored, ice, ends * ( 1.0 - smoothstep( top - 6.0, top + 4.0, high ) ) * ( 0.9 - 0.5 * weather ) );
     }
     float mirror = clamp( fresnel * mix( 0.82, 1.1, still ) + 0.12 * still, 0.0, 0.92 );
     // At its edge it is a film over the wet sand, with the grains standing out of it.

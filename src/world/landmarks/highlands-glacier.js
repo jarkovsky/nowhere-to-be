@@ -75,6 +75,8 @@ function litThrough(name, through) {
 /** One of each for every visit: the ice of the cave, and that of the front, which stands with the sun behind it for most of the day. */
 const daylight = { value: 1 };
 const caveMaterial = litThrough('cave ice', daylight);
+// No sun comes in under the foot of its walls.
+caveMaterial.shadowSide = THREE.DoubleSide;
 const sunThrough = { value: 0.3 };
 const frontMaterial = litThrough('front ice', sunThrough);
 

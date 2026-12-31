@@ -14,6 +14,12 @@ const PIECE = 38;
 /** From how far off a piece is drawn with its points further apart, and how far apart those are. */
 const COARSE = { from: 62, step: 1.52 };
 
+/** The turf hut and its hot pool, which the skin keeps off. */
+const BARE = [
+  { at: [-331, 118], r: 3.4 },
+  { at: [-319.5, 124], r: 3.6 },
+].map(({ at: [x, z], r }) => ({ x: HIGHLANDS_LIE.place([x, z])[0], z: HIGHLANDS_LIE.place([x, z])[1], r }));
+
 /** How far a place is out from every way of the land, up to `most`. */
 function offWays(x, z, most) {
   let off = most;
@@ -31,7 +37,11 @@ export function* lavaSlices(kit) {
       const lava = wild(x, z);
       if (lava <= 0) return 0;
       const { distance } = LOOP.path.nearest(x, z);
-      return lava * smoothstep(offWays(x, z, 6), 0.9, 3.4) * smoothstep(distance, REACH, REACH - 5);
+      const bare = Math.min(...BARE.map(one => Math.hypot(x - one.x, z - one.z) - one.r));
+      if (bare <= 0) return 0;
+      return (
+        lava * smoothstep(bare, 0, 2) * smoothstep(offWays(x, z, 6), 0.9, 3.4) * smoothstep(distance, REACH, REACH - 5)
+      );
     };
     const pieces = new Set();
     for (const { x, z } of LOOP.path.samples)

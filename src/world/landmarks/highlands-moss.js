@@ -48,13 +48,13 @@ mossMaterial.onBeforeCompile = shader => {
         float clump = texture2D( mossPile, p / 6.1 ).a - 0.5;
         float tuft = texture2D( mossPile, p / 1.7 ).a - 0.5;
         if ( vThin + clump * 0.9 + tuft * 0.5 * near < 0.3 ) discard;
-        diffuseColor.rgb *= 1.0 + clump * 0.5 + tuft * 0.75 * near;
+        diffuseColor.rgb *= 1.0 + clump * 0.5 + tuft * 0.55 * near;
         diffuseColor.rgb *= 1.0 - 0.3 * mossWet;
         vec2 slope = vec2(
           texture2D( mossPile, ( p + vec2( 0.05, 0.0 ) ) / 1.7 ).a,
           texture2D( mossPile, ( p + vec2( 0.0, 0.05 ) ) / 1.7 ).a
         ) - 0.5 - tuft;
-        mossTurn = vec3( - slope.x, 0.0, - slope.y ) * 2.2 * near;
+        mossTurn = vec3( - slope.x, 0.0, - slope.y ) * 1.3 * near;
       }`,
     )
     .replace(
@@ -73,7 +73,7 @@ export function skinAt(x, z, blocks) {
   const own = valueNoise(x / 7.3, z / 7.3, 7879);
   // As round as a cushion: it comes up steeply out of the gap and is all but level on top.
   const round = Math.sqrt(big) * lerp(0.75, 1, Math.sqrt(small));
-  return { up: 0.04 + round * lerp(0.42, 1.15, own), block: Math.min(big * 1.5, 0.35 + small, 1) };
+  return { up: 0.1 + round * lerp(0.42, 1.15, own), block: Math.min(big * 1.5, 0.35 + small, 1) };
 }
 
 /**

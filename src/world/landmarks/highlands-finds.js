@@ -208,8 +208,8 @@ export function buildTrolls(group, obstacles) {
   trolls.add(near);
   const plain = new PartsBuilder();
   trolls.add(plain, {}, ['far.one', 'far.two']);
-  // They look west and a little south, so that the last of the sun, which goes down in the north-west, comes across their faces.
-  const pair = setDown(group, near, [-231, 21], { ry: facing(-0.975, 0.22), far: plain, apart: 210, sunk: 0.15 });
+  // They look due west, so that the last of the sun, which goes down in the north-west, comes across their faces.
+  const pair = setDown(group, near, [-231, 21], { ry: facing(-1, -0.02), far: plain, apart: 210, sunk: 0.15 });
   obstacles.push(round(pair, -1.7, 0, 2.3), round(pair, 2.45, 0.35, 1.8), round(pair, 0.4, 0.4, 1.7));
   return { occluders: [pair.mesh] };
 }
@@ -461,6 +461,14 @@ export function buildMudpots(group, obstacles) {
         array[i + 1] += (grey.g * shade - array[i + 1]) * (tone === 1 ? 1 : 0.85);
         array[i + 2] += (grey.b * shade - array[i + 2]) * (tone === 1 ? 1 : 0.85);
       }
+      // Outside its lip it lies on the slope, down into the ground at its edge.
+      const { position } = geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const [dx, dz] = [position.getX(i), position.getZ(i)];
+        const out = smoothstep(Math.hypot(dx, dz) / r, 1, 1.5);
+        position.setY(i, position.getY(i) + (terrainHeight(x + dx, z + dz) - y - 0.1) * out);
+      }
+      geometry.computeVertexNormals();
       const mesh = new THREE.Mesh(geometry, vertexColorMaterial);
       mesh.position.set(x, y + 0.06, z);
       mesh.receiveShadow = true;

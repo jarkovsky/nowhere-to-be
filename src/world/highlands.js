@@ -16,7 +16,7 @@ const spot = ({ x, z, ...rest }) => ({ x: x + MIDDLE.x, z: z + MIDDLE.z, ...rest
 
 /** Roughly how high the plain lies. The land lies high, so its snow begins higher up than anywhere else. */
 const PLAIN = 158;
-const SNOWLINE = 252;
+const SNOWLINE = 330;
 
 /** Whether a point is within `reach` metres of a path's box, before its nearest place is asked for. */
 const about = ({ box }, x, z, reach) =>
@@ -203,6 +203,7 @@ const RILL = createPath(
 const rillLevel = s => POOL.level - 0.3 * smoothstep(s, 4, 70) - 4.2 * smoothstep(s, 58, RILL.length);
 
 /** The geyser and the hot springs round it, on a low white rise of what their water leaves behind. */
+const MUD = spot({ x: 118, z: -231 });
 const GEYSER = spot({ x: 178, z: -215 });
 
 // --- The ways -----------------------------------------------------------------------------
@@ -549,6 +550,7 @@ const TONES = {
   cream: new THREE.Color('#d2c09a'),
   mint: new THREE.Color('#93ab8e'),
   crust: new THREE.Color('#c9c0ae'),
+  verge: new THREE.Color('#7a7160'),
   rust: new THREE.Color('#b0703a'),
 };
 const band = new THREE.Color();
@@ -586,7 +588,7 @@ function oldSnow(x, z, h) {
   const [u, v] = [x - MIDDLE.x, z - MIDDLE.z];
   const drift = fractalNoise(x / 34 + 1.2, z / 20 + 6.8, 2, 7839);
   // It is there or it isn't: further up more of the ground is under it, and nowhere is it thin.
-  const snowed = (value, much) => smoothstep(value - lerp(0.8, 0.545, much), 0, 0.015);
+  const snowed = (value, much) => smoothstep(value - lerp(1.1, 0.545, much), 0, 0.015);
   const south =
     snowed(drift + (valueNoise(x / 9, z / 6, 7863) - 0.5) * 0.12, smoothstep(v, 318, 385)) *
     // It thins out up the slopes past the fence.
@@ -647,6 +649,12 @@ function color(x, z, h, up, out) {
     out.lerp(band, spring);
     grass *= 1 - spring;
   }
+  // Grey clay round the mud pots.
+  const clay = 1 - smoothstep(Math.hypot(x - MUD.x, z - MUD.z) + (patch - 0.5) * 24, 9, 17);
+  if (clay > 0) {
+    out.lerp(band.copy(TONES.crust).multiplyScalar(0.62), clay);
+    grass *= 1 - clay;
+  }
   if (nearRiver(x, z, 96)) {
     const { s, distance, level } = riverAt(x, z);
     const half = floorHalf(s);
@@ -667,6 +675,9 @@ function color(x, z, h, up, out) {
       grass *= 1 - wet;
     }
   if (overCliff(x, z) > 3) out.lerp(band.copy(TONES.moss).lerp(TONES.heath, smoothstep(patch, 0.4, 0.6)), 0.85);
+  // Beside the road over the shoulder lies what its traffic has thrown out: pale grit, which shows where the snow is thin.
+  if (z > MIDDLE.z + 290 && HIGHLANDS.road.isNear(x, z, 14))
+    out.lerp(TONES.verge, 0.75 * (1 - smoothstep(HIGHLANDS.road.nearest(x, z).distance, 5, 13)));
   const snow = oldSnow(x, z, h) * smoothstep(up, 0.6, 0.8);
   out.lerp(TONES.snow, snow);
   grass *= 1 - snow;
@@ -898,6 +909,7 @@ export const HIGHLANDS_LIE = {
   iceTop,
   iceAt,
   geyser: GEYSER,
+  mud: MUD,
   hillsAt,
   lavaAt,
   blocksAt,

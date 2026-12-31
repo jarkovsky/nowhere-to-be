@@ -47,7 +47,7 @@ import { overlandCamp } from './overland.js';
 
 /** Builds what is in the highlands, a slice at a time: yield between its parts, every few milliseconds. */
 export function* highlandsSlices(kit) {
-  const { river, iceAt } = HIGHLANDS_LIE;
+  const { river, iceAt, hillsAt } = HIGHLANDS_LIE;
   yield* kit.stand('water', waterSlices);
   yield* glacierSlices(kit);
   yield* kit.stand('northern lights', buildAurora);
@@ -91,10 +91,11 @@ export function* highlandsSlices(kit) {
       keeps: (x, z, random) =>
         !river.isNear(x, z, 20) &&
         iceAt(x, z) < 0.05 &&
+        hillsAt(x, z) < 3 &&
         fractalNoise(x / 80 + 5.2, z / 80 + 2.6, 2, 7863) > 0.4 + random() * 0.24,
       scale: random => 0.3 + random() ** 3 * 1.3,
       // Lava, not the pale stone of the other mountains.
-      color: (_x, _z, random) => new THREE.Color('#5a585b').multiplyScalar(0.8 + random() * 0.5),
+      color: (_x, _z, random) => new THREE.Color('#8f8c91').multiplyScalar(0.8 + random() * 0.5),
       sink: 0.3,
       solid: 0.8,
     });

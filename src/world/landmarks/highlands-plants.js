@@ -22,6 +22,7 @@ const {
   lavaAt,
   hillsAt,
   geyser,
+  mud,
   pool,
   overCliff,
 } = HIGHLANDS_LIE;
@@ -274,7 +275,7 @@ function lying(x, z, { wide, tall = wide, turn, sink = 0.02, upTo = 1 }) {
 function bare(x, z, clear) {
   if (HIGHLANDS.outside(x, z) > 20 || HIGHLANDS.wayAt(x, z, clear) || iceAt(x, z) > 0.02) return true;
   if (HIGHLANDS.offCamp(x, z) < -3) return true;
-  if (Math.hypot(x - geyser.x, z - geyser.z) < 24) return true;
+  if (Math.hypot(x - geyser.x, z - geyser.z) < 24 || Math.hypot(x - mud.x, z - mud.z) < 11) return true;
   return terrainHeight(x, z) < HIGHLANDS.water(x, z) + 0.06;
 }
 
