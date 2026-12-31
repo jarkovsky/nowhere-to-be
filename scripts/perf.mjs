@@ -11,7 +11,7 @@
 // and measures a few places before and after: a frame should cost the same, since what is out
 // of sight is left out of it.
 import { chromium } from '@playwright/test';
-import { FAR_LANDS } from '../src/world/farlands.js';
+import { FAR_LANDS, OPEN } from '../src/world/farlands.js';
 import { startServer } from './server.mjs';
 
 const phone = process.argv.includes('--phone');
@@ -166,6 +166,18 @@ const PLACES = [
     'northwoods pond',
     "const { path } = L.NORTHWOODS.ways.find(w => w.id === 'northwoods-loop'); const p = path.at(path.nearest(960, -2762).s); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
   ],
+  ...(OPEN.highlands
+    ? [
+        [
+          'highlands lagoon',
+          "const p = L.HIGHLANDS.ways.find(w => w.id === 'highlands-shore').path.at(40); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+        ],
+        [
+          'highlands glacier',
+          "const p = L.HIGHLANDS.ways.find(w => w.id === 'highlands-cave').path.at(20); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))",
+        ],
+      ]
+    : []),
   [
     'foothills village',
     'const p = L.FOOTHILLS.road.at(L.FOOTHILLS.road.length - 60); g.teleport(p.x, p.z, Math.atan2(-p.dx, -p.dz))',
