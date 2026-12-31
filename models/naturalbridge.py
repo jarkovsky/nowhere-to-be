@@ -32,6 +32,6 @@ def shapes():
 
 
 start()
-rock('trim', shapes(), voxel=0.55, triangles=1060, base=BASE, rough=0.8, grain=4.6, stretch=0.8, groove=0.5, tall=0.4, foot=-3.0, salt=3.0, streaks=0.8, reach=6)
-far_rock(shapes(), 'far', voxel=1.1, triangles=260, base=BASE, foot=-3.0)
+rock('trim', shapes(), voxel=0.55, triangles=980, base=BASE, rough=0.8, grain=4.6, stretch=0.8, groove=0.5, tall=0.4, foot=-3.0, salt=3.0, streaks=0.8, reach=6)
+far_rock(shapes(), 'far', voxel=1.1, triangles=170, base=BASE, foot=-3.0)
 export('prop', __file__)

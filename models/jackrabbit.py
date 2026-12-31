@@ -51,8 +51,8 @@ def build(coarse):
 
     fore = Shape(coarse)
     x, y, top = ELBOW
-    fore.tube([at(y - 0.01, top + 0.06, 0.036, 0.06, 0.05, x=x * 0.8), at(y, top - 0.06, 0.026, 0.032, 0.03, x=x), at(y + 0.005, 0.06, 0.018, 0.02, 0.02, x=x), at(y + 0.03, 0.0, 0.022, 0.044, 0.022, x=x)],
-              sides=5, start='cone', end='flat', far=(3, [0, 3]), slot=lambda u, angle, p: TAWNY)
+    fore.tube([at(y - 0.01, top + 0.06, 0.036, 0.06, 0.05, x=x * 0.8), at(y, top - 0.06, 0.026, 0.032, 0.03, x=x), at(y + 0.005, 0.06, 0.018, 0.02, 0.02, x=x), at(y + 0.03, 0.0, 0.018 if coarse else 0.022, 0.022 if coarse else 0.044, 0.022, x=x)],
+              sides=5, start='cone', end='flat', far=(3, [0, 1, 3]), slot=lambda u, angle, p: TAWNY)
     # The haunch and the long foot that lies along the ground.
     hind = Shape(coarse)
     x, y, top = HIP

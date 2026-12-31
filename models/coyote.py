@@ -43,14 +43,16 @@ def build(coarse):
         at(1.05, 1.07, 0.044, 0.04, 0.042),
     ], sides=8, start='cone', end=('dome', 0.03), far=(4, [0, 2, 3, 5]),
         slot=lambda u, angle, p: PALE if angle > 122 and u > 1.4 else TAWNY if u > 3.3 else SADDLE if angle < 40 and u < 1.6 else FUR)
+    ear = Shape(coarse)
+    ear.tube([at(0.68, 1.22, 0.07, 0.028, x=0.084), at(0.67, 1.33, 0.056, 0.022, x=0.112), at(0.665, 1.45, 0.007, 0.007, x=0.125)],
+             sides=4, start='flat', end='point', far=(3, [0, 2]), slot=lambda u, angle, p: SADDLE if u > 1 else TAWNY)
+    head.add(ear.mirror())
     if not coarse:
-        ear = Shape()
-        ear.tube([at(0.68, 1.22, 0.07, 0.028, x=0.084), at(0.67, 1.33, 0.056, 0.022, x=0.112), at(0.665, 1.45, 0.007, 0.007, x=0.125)],
-                 sides=4, start='flat', end='point', slot=lambda u, angle, p: SADDLE if u > 1 else TAWNY)
-        head.add(ear.mirror())
         head.add(Shape().ball((0.082, 0.86, 1.175), (0.012, 0.022, 0.018), sides=5, rings=2, slot=DARK).mirror())
         head.ball((0, 1.08, 1.087), (0.028, 0.02, 0.022), sides=5, rings=2, slot=DARK)
 
+    # From far off a paw is no thicker than the leg over it.
+    paw = 0.034 if coarse else 0.066
     front = Shape(coarse)
     x, y, top = ELBOW
     front.tube([
@@ -59,8 +61,8 @@ def build(coarse):
         at(y, 0.34, 0.036, 0.04, 0.042, x=x),
         at(y, 0.12, 0.031, 0.033, 0.035, x=x),
         at(y + 0.01, 0.055, 0.037, 0.042, 0.037, x=x),
-        at(y + 0.025, 0.0, 0.044, 0.066, 0.04, x=x),
-    ], sides=6, slot=lambda u, angle, p: PALE if u > 4.4 else TAWNY if u > 0.6 else FUR, start=('cone', 0.05), end='flat', far=(3, [1, 5]))
+        at(y + 0.025, 0.0, 0.034 if coarse else 0.044, paw, 0.04, x=x),
+    ], sides=6, slot=lambda u, angle, p: PALE if u > 4.4 else TAWNY if u > 0.6 else FUR, start=('cone', 0.05), end='flat', far=(3, [0, 2, 5]))
     hind = Shape(coarse)
     x, y, top = STIFLE
     hind.tube([
@@ -70,7 +72,7 @@ def build(coarse):
         at(y - 0.165, 0.32, 0.034, 0.037, 0.045, x=x),
         at(y - 0.145, 0.12, 0.031, 0.033, 0.035, x=x),
         at(y - 0.13, 0.055, 0.037, 0.042, 0.037, x=x),
-        at(y - 0.115, 0.0, 0.044, 0.066, 0.04, x=x),
+        at(y - 0.115, 0.0, 0.034 if coarse else 0.044, paw, 0.04, x=x),
     ], sides=6, slot=lambda u, angle, p: PALE if u > 5.4 else TAWNY if u > 1.2 else FUR, start=('cone', 0.05), end='flat', far=(3, [0, 3, 6]))
 
     tail = Shape(coarse)
