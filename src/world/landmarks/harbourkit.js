@@ -488,15 +488,17 @@ export function shadowOnly(geometry) {
 /** Further than this from the middle of a part of a town, its houses are drawn plainer. */
 const HOUSES_FAR = 150;
 
-/** A part of the town: builders for its houses as they are from near to and from far off, and the object that draws one or the other. */
+/** A part of the town: builders for its houses as they are from near to and from far off, and the object that draws one or the other, made a slice at a time (see core/slices.js). */
 export function quarter() {
   const [near, far] = [new PartsBuilder(), new PartsBuilder()];
   return {
     near,
     far,
-    object() {
-      const [whole, plain] = [near.mesh({ castShadow: false }), far.mesh({ castShadow: false })];
-      whole.geometry.computeBoundingSphere();
+    *objectSlices() {
+      const whole = yield* near.meshSlices({ castShadow: false });
+      yield 'houses';
+      const plain = yield* far.meshSlices({ castShadow: false });
+      yield 'houses';
       const { center } = whole.geometry.boundingSphere;
       for (const mesh of [whole, plain]) mesh.position.copy(center).negate();
       // Its shadow is the plain shapes' in both, on the layer that only the shadows see.

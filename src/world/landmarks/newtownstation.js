@@ -12,7 +12,8 @@ import { createRandom } from '../../core/math.js';
 import { NEWTOWN } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
-import { ambulance, policeCar } from '../../vehicles/traffic.js';
+import { ambulanceSlices, policeCarSlices } from '../../vehicles/traffic.js';
+import { travellerSlices } from '../../vehicles/modelledtraveller.js';
 import { convertible, hayPickup, sidecar } from '../../vehicles/outings.js';
 import { createGlowMaterial, glowParts } from './footkit.js';
 import { createBaseAnswer } from './baseanswer.js';
@@ -32,8 +33,8 @@ import {
   paneLight,
 } from './newtownwalls.js';
 import { fileOf } from '../../vehicles/modelled.js';
-import { paneMesh, placeMesh, raise } from './raised.js';
-import { parkedCars } from './parkedcars.js';
+import { paneMesh, placeMeshSlices, raise } from './raised.js';
+import { parkedCarsSlices } from './parkedcars.js';
 
 const BLUE = '#2b55a8';
 const LIME = '#c9d84a';
@@ -77,7 +78,7 @@ const WHOLE_WITHIN = 90;
  * the scene: whole near to, and from further off their far shapes, a twentieth of the triangles.
  * Any without a far shape (one built in code) goes into `parts` with the rest of the base instead.
  */
-function parkedResponders(parts, row) {
+function* parkedResponders(parts, row) {
   if (!row.every(({ model }) => model.far)) {
     for (const { model, ...at } of row) bakeCar(parts, model, at);
     return null;
@@ -88,14 +89,16 @@ function parkedResponders(parts, row) {
   for (const { model, x, y, z, heading } of row) {
     const at = { x: x - middle.x, y: y - middle.y, z: z - middle.z };
     bakeCar(near, model, { ...at, heading });
+    yield 'cars';
     // It has its colours, shaded already, and goes in as it is.
     far.parts.push(model.far.clone().rotateY(heading).translate(at.x, at.y, at.z));
+    yield 'cars';
   }
   far.smooth = near.smooth;
   const shown = new THREE.LOD();
   shown.position.copy(middle);
-  shown.addLevel(near.mesh(), 0);
-  shown.addLevel(far.mesh(), WHOLE_WITHIN, 0.05);
+  shown.addLevel(yield* near.meshSlices(), 0);
+  shown.addLevel(yield* far.meshSlices(), WHOLE_WITHIN, 0.05);
   shown.levels[1].object.visible = false;
   // The one not drawn is left alone each frame, so both have their place from the start.
   shown.updateMatrixWorld(true);
@@ -157,13 +160,14 @@ function plainPoliceStation({ box, windows }, { x0, x1, z0, z1, cx, cz, door }, 
   box(5, 0.08, 3, '#c8c4ba', door, 0, z1 + 1.5);
 }
 
-function policeStation(kit, parts, obstacles, random) {
+function* policeStation(kit, parts, obstacles, random) {
   const { box } = kit;
   const { building, back, parked, yard } = NEWTOWN.police;
   const [x0, x1, z0, z1] = [building.x0, building.x1, building.z0 + 0.5, building.z1];
   const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
   const door = cx + 8;
   const station = fileOf('policestation');
+  yield 'police';
   // One in a few of its windows stays dark, as some rooms are.
   if (station)
     raise(station, kit.into, { x: cx, y: LEVEL, z: z1 }, { bright: name => (/^glow\.b/.test(name) ? 0 : 0.6) });
@@ -172,6 +176,7 @@ function policeStation(kit, parts, obstacles, random) {
   const [fx, fz] = [door + 4.5, z1 + 1.2];
   parts.add(new THREE.CylinderGeometry(0.06, 0.08, 9, 6), '#d8d8d4', { x: fx, y: LEVEL + 4.5, z: fz });
   parts.add(new THREE.SphereGeometry(0.12, 6, 4), '#d8c060', { x: fx, y: LEVEL + 9.05, z: fz });
+  yield 'police';
   box(1.6, 0.5, 0.03, '#f2f0ea', fx + 0.8, 8.2, fz);
   box(1.6, 0.5, 0.03, '#c03a32', fx + 0.8, 7.7, fz);
   parts.add(new THREE.CylinderGeometry(0.5, 0.5, 0.04, 3), BLUE, {
@@ -204,8 +209,10 @@ function policeStation(kit, parts, obstacles, random) {
   }
   box(9, 1.9, 0.08, '#5d8a68', yard.x0 + 4.8, 0.05, yard.z1 - 0.4);
   obstacles.push({ ax: yard.x0 + 0.3, az: yard.z1 - 0.4, bx: yard.x0 + 9.3, bz: yard.z1 - 0.4, radius: 0.1 });
+  yield 'police';
   // Two police cars, nose to the front, the third bay left for the one out on the road.
-  const car = policeCar();
+  const car = yield* policeCarSlices();
+  yield 'police';
   const row = parkedRow({
     x0: parked.x0,
     z0: parked.z0 + car.length / 2 + 0.15,
@@ -217,8 +224,10 @@ function policeStation(kit, parts, obstacles, random) {
     width: 1.95,
     rotation: 0,
   });
-  const cars = row.cars.map(({ x, z }) => ({ model: policeCar(), x, y: LEVEL, z, heading: 0 }));
-  const shown = parkedResponders(parts, cars);
+  const cars = row.cars.map(({ x, z }) => ({ model: car, x, y: LEVEL, z, heading: 0 }));
+  yield 'police';
+  const shown = yield* parkedResponders(parts, cars);
+  yield 'police';
   if (shown) kit.group.add(shown);
   const lenses = cars.flatMap(({ model, ...at }) => lensesOf(parts, model, at));
   obstacles.push(...row.solids.map(o => ({ ...o, halfZ: o.halfZ + 0.1, z: o.z - 0.1 })));
@@ -272,7 +281,7 @@ function plainEmergencyEntrance({ box, parts, fine }, canopy, { ex, ez, deep, x1
 const backOf = (w, h) => (faces, wall) =>
   faces.face([wall.at(-w / 2, 0), wall.at(w / 2, 0), wall.at(w / 2, h), wall.at(-w / 2, h)], wall.out, RENDER_GREY);
 
-function hospital(kit, parts, fine, obstacles, random) {
+function* hospital(kit, parts, fine, obstacles, random) {
   const { box } = kit;
   const { building, visitors, canopy, parked, hedge } = NEWTOWN.hospital;
   const [x0, x1, z0, z1] = [building.x0 + 5, building.x1, building.z0, building.z1 - 0.5];
@@ -326,7 +335,9 @@ function hospital(kit, parts, fine, obstacles, random) {
     }),
   );
   addPlinth(faces, { ...walls, high: 0.35 });
+  yield 'police';
   addWalls(faces, { ...walls, base: 0.02, top: 10.6, color: RENDER, lid: DECK, openings });
+  yield 'police';
   addParapet(faces, { ...walls, y: 10.6, high: 0.4, color: RENDER, cap: FRAME });
   for (const row of [north, south])
     row.slice(1).forEach((u, k) => {
@@ -378,7 +389,9 @@ function hospital(kit, parts, fine, obstacles, random) {
     color: FRAME,
     under: '#d9d4c8',
   });
+  yield 'police';
   parts.add(faces.geometry(), null, { y: LEVEL });
+  yield 'police';
   // The emergency entrance, with its canopy over the bay and the camera kept under that (see roofs).
   if (front)
     raise(
@@ -396,6 +409,7 @@ function hospital(kit, parts, fine, obstacles, random) {
       z,
     });
   }
+  yield 'police';
   // A paramedic, inside the emergency entrance until an ambulance parks up, who then steps out
   // towards it and waves.
   const way = { x: ex - 0.6, y: LEVEL, z: ez + 1.2 };
@@ -424,9 +438,11 @@ function hospital(kit, parts, fine, obstacles, random) {
   obstacles.push(boxSolid(building));
   box(hedge.bx - hedge.ax, 1.1, 0.9, '#4f6b38', (hedge.ax + hedge.bx) / 2, 0, hedge.az);
   obstacles.push(hedge);
+  yield 'police';
   // Two ambulances, nose to the wall beside the entrance, the third bay left free, and the visitors'
   // cars along the north end.
-  const model = ambulance();
+  const model = yield* ambulanceSlices();
+  yield 'police';
   const row = parkedRow({
     x0: parked.x0 + model.length / 2 + 0.2,
     z0: parked.z0,
@@ -438,8 +454,10 @@ function hospital(kit, parts, fine, obstacles, random) {
     width: 2.4,
     rotation: 0,
   });
-  const responders = row.cars.map(({ x, z }) => ({ model: ambulance(), x, y: LEVEL, z, heading: Math.PI / 2 }));
-  const shown = parkedResponders(parts, responders);
+  const responders = row.cars.map(({ x, z }) => ({ model, x, y: LEVEL, z, heading: Math.PI / 2 }));
+  yield 'police';
+  const shown = yield* parkedResponders(parts, responders);
+  yield 'police';
   if (shown) kit.group.add(shown);
   kit.answers.ambulance.scene.lenses = responders.flatMap(({ model, ...at }) => lensesOf(parts, model, at));
   obstacles.push(...row.solids.map(o => ({ ...o, halfX: o.halfX + 0.1, x: o.x - 0.1 })));
@@ -479,13 +497,18 @@ function hospital(kit, parts, fine, obstacles, random) {
  * Among the family cars at the supermarket, by their place in the row: a small open car, a
  * motorcycle whose dog waits in the sidecar, and a pickup stacked with hay.
  */
-const OUTINGS = { 3: () => convertible({ parked: true }), 8: () => sidecar({ parked: true }), 12: hayPickup };
+const OUTINGS = {
+  3: { file: 'convertible', without: ['people'], build: () => convertible({ parked: true }) },
+  8: { file: 'sidecar', without: ['rider'], build: () => sidecar({ parked: true }) },
+  12: { file: 'haypickup', build: hayPickup },
+};
 
 /** One of those as it stands parked, its lamps, unlit, among its parts. */
-function parkedOuting(build) {
-  const model = build();
+function* parkedOuting({ file, without, build }) {
+  const made = yield* travellerSlices(file, { without });
   // A model's are baked with the rest of it.
-  if (model.wheelShapes) return model;
+  if (made) return made;
+  const model = build();
   const { lampX, lampY, lampZ, lampSize, lampShape } = model;
   if (lampShape) model.parts.add(lampShape, '#e8e2cc');
   else for (const x of [-lampX, lampX]) model.parts.box(...lampSize, 0.06, '#e8e2cc', { x, y: lampY, z: lampZ });
@@ -555,12 +578,13 @@ function trolley({ box, into: { parts } }, x, z) {
   box(0.56, 0.06, 0.06, '#d9813a', x, 1, z + 0.48);
 }
 
-function supermarket(kit, parts, obstacles, random) {
+function* supermarket(kit, parts, obstacles, random) {
   const { box } = kit;
   const { building, parked } = NEWTOWN.shop;
   const [x0, x1, z0, z1] = [building.x0 + 1, building.x1, building.z0 + 0.5, building.z1 - 0.5];
   const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
   const shop = fileOf('supermarket');
+  yield 'police';
   // Its trolleys stand at the north end of its front, and the doors where there is a gap among the parked cars.
   if (shop)
     raise(
@@ -592,8 +616,13 @@ function supermarket(kit, parts, obstacles, random) {
   });
   for (const c of cars.cars) {
     const at = { x: c.x, y: LEVEL, z: c.z, heading: Math.PI / 2 };
-    if (OUTINGS[c.k]) bakeCar(parts, parkedOuting(OUTINGS[c.k]), at);
-    else parts.cars.park(PAINTS[(c.k * 3 + 1) % PAINTS.length], (c.k + 1) % 3, at);
+    yield 'police';
+    if (OUTINGS[c.k]) {
+      const outing = yield* parkedOuting(OUTINGS[c.k]);
+      yield 'police';
+      bakeCar(parts, outing, at);
+    } else parts.cars.park(PAINTS[(c.k * 3 + 1) % PAINTS.length], (c.k + 1) % 3, at);
+    yield 'police';
   }
   obstacles.push(...cars.solids.map(o => ({ ...o, halfX: o.halfX + 0.1, x: o.x - 0.1 })));
   // Someone pushing a trolley back to the shelter, in the empty bays beside it.
@@ -677,7 +706,7 @@ function answering(group, answers) {
 /** Everything of the police station, the hospital and the supermarket (see the top of this file), into `group`, with their solid parts added to `obstacles`. */
 export function* newtownStationSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
-  parts.cars = parkedCars(parts);
+  parts.cars = yield* parkedCarsSlices(parts);
   const fine = new PartsBuilder();
   const [glow, panes] = [glowParts(), new PartsBuilder()];
   const random = createRandom(4133);
@@ -686,19 +715,21 @@ export function* newtownStationSlices(group, obstacles) {
     ambulance: { lamp: new PartsBuilder(), scene: null },
   };
   const kit = { ...worldKit(parts, fine, glow), group, answers, into: { parts, panes } };
-  policeStation(kit, parts, obstacles, random);
+  yield* policeStation(kit, parts, obstacles, random);
   yield 'police';
-  const roof = hospital(kit, parts, fine, obstacles, random);
+  const roof = yield* hospital(kit, parts, fine, obstacles, random);
   yield 'hospital';
-  supermarket(kit, parts, obstacles, random);
+  yield* supermarket(kit, parts, obstacles, random);
   residents(parts, obstacles);
   yield 'shop';
   parts.parts.push(...fine.parts);
-  group.add(placeMesh(parts));
+  group.add(yield* placeMeshSlices(parts));
   // The panes of the lobby and of the shop, which are clear.
   const clear = paneMesh(panes);
   if (clear) group.add(clear);
-  const cars = parts.cars.object();
+  yield 'shop';
+  const cars = yield* parts.cars.objectSlices();
+  yield 'shop';
   if (cars) group.add(new THREE.Group().add(cars));
   // Only what is built in code for want of a model has windows that are lamps of their own.
   const windows = createGlowMaterial();

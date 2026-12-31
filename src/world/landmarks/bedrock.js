@@ -281,7 +281,7 @@ const brokenStones = () =>
  * merged with the wall they lie under. None is nearer the way than the wall may be. `loose` of the wall is how
  * large they get and `strewn` how far out they lie, both 1 beside the roads to the far lands.
  */
-export function layScree(wall, feet, random, parts) {
+export function* layScree(wall, feet, random, parts) {
   const dummy = new THREE.Object3D();
   const { road, rock, near, loose = 1, strewn = 1, level = false } = wall;
   const tone = new THREE.Color();
@@ -312,7 +312,8 @@ export function layScree(wall, feet, random, parts) {
       if (!['position', 'normal', 'color'].includes(name)) geometry.deleteAttribute(name);
     parts.push(geometry);
   };
-  for (const { at, out, side } of feet) {
+  for (const [i, { at, out, side }] of feet.entries()) {
+    if (i % 6 === 5) yield 'scree';
     const fan = smoothstep(valueNoise(at / 19 + side * 3, 2.7, 7861), 0.35, 0.75);
     const count = Math.round(fan * 5 + random() * 2);
     for (let k = 0; k < count; k++) {

@@ -40,11 +40,13 @@ const depthMaterials = {
 const sharedDepth = new Set(Object.values(depthMaterials));
 const meshKind = mesh => (!mesh.isInstancedMesh ? 'plain' : mesh.instanceColor ? 'tinted' : 'instanced');
 
-/** For each material shared by meshes of different kinds (see above): the kinds it is drawn as, and its instanced meshes. */
-const sharing = new Map();
-/** The material each copy was made from, and each material's copy for each kind. */
-const originals = new Map();
-const copies = new Map();
+/**
+ * For each material (see above): the kinds of mesh it is drawn as, its instanced meshes that haven't been given a
+ * copy of it, as there was no need so far, and its copy for each kind. It is forgotten with the material.
+ */
+const sharing = new WeakMap();
+/** The material each copy was made from. */
+const originals = new WeakMap();
 
 /**
  * Gives the instanced meshes under `root` materials of their own kind (see above). Call it
@@ -58,7 +60,7 @@ export function separateMeshKinds(root) {
   root.traverse(mesh => {
     if (!mesh.isMesh) return;
     const material = originals.get(mesh.material) ?? mesh.material;
-    if (!sharing.has(material)) sharing.set(material, { kinds: new Set(), instanced: new Set() });
+    if (!sharing.has(material)) sharing.set(material, { kinds: new Set(), instanced: new Set(), copies: {} });
     const entry = sharing.get(material);
     entry.kinds.add(meshKind(mesh));
     touched.add(material);
@@ -70,20 +72,84 @@ export function separateMeshKinds(root) {
     entry.instanced.add(mesh);
   });
   for (const material of touched) {
-    const { kinds, instanced } = sharing.get(material);
+    const { kinds, instanced, copies } = sharing.get(material);
     if (kinds.size < 2 || !instanced.size) continue;
     for (const mesh of instanced) {
-      const key = `${material.uuid}|${meshKind(mesh)}`;
-      if (!copies.has(key)) {
+      const kind = meshKind(mesh);
+      if (!copies[kind]) {
         const copy = material.clone();
         // Not copied by clone(), and the defines tell the copies' shaders apart.
         copy.onBeforeCompile = material.onBeforeCompile;
-        copies.set(key, copy);
+        if (material.defines) copy.defines = { ...material.defines };
+        copies[kind] = copy;
         originals.set(copy, material);
       }
-      mesh.material = copies.get(key);
+      mesh.material = copies[kind];
     }
+    // They have theirs now, for good.
+    instanced.clear();
   }
+}
+
+/** Forgets the instanced meshes under `root` that separateMeshKinds may still have to give a copy to: they are let go of. */
+export function forgetMeshKinds(root) {
+  root.traverse(mesh => {
+    if (mesh.isInstancedMesh) sharing.get(originals.get(mesh.material) ?? mesh.material)?.instanced.delete(mesh);
+  });
+}
+
+/** How many corners are looked at in one slice (see boundingSlices). */
+const CORNERS = 12000;
+
+/**
+ * Works out the box and the sphere that `geometry` lies in, just as its computeBoundingBox and
+ * computeBoundingSphere do, but a slice at a time (see core/slices.js): a street is a hundred thousand corners.
+ */
+export function* boundingSlices(geometry) {
+  const { array, count } = geometry.attributes.position;
+  const [min, max] = [
+    new THREE.Vector3(Infinity, Infinity, Infinity),
+    new THREE.Vector3(-Infinity, -Infinity, -Infinity),
+  ];
+  for (let i = 0; i < count; i++) {
+    if (i % CORNERS === CORNERS - 1) yield 'bounds';
+    const [x, y, z] = [array[i * 3], array[i * 3 + 1], array[i * 3 + 2]];
+    if (x < min.x) min.x = x;
+    if (y < min.y) min.y = y;
+    if (z < min.z) min.z = z;
+    if (x > max.x) max.x = x;
+    if (y > max.y) max.y = y;
+    if (z > max.z) max.z = z;
+  }
+  yield 'bounds';
+  const box = new THREE.Box3(min, max);
+  const center = box.getCenter(new THREE.Vector3());
+  let most = 0;
+  for (let i = 0; i < count; i++) {
+    if (i % CORNERS === CORNERS - 1) yield 'bounds';
+    const [dx, dy, dz] = [center.x - array[i * 3], center.y - array[i * 3 + 1], center.z - array[i * 3 + 2]];
+    const away = dx * dx + dy * dy + dz * dz;
+    if (away > most) most = away;
+  }
+  geometry.boundingBox = box;
+  geometry.boundingSphere = new THREE.Sphere(center, Math.sqrt(most));
+}
+
+/**
+ * Moves `geometry`, whose box and sphere are worked out already, by (x, y, z), a slice at a time (see
+ * core/slices.js). Its translate would turn every normal as well, by nothing, and work out both of those anew.
+ */
+export function* movingSlices(geometry, x, y, z) {
+  const { array, count } = geometry.attributes.position;
+  for (let i = 0; i < count; i++) {
+    if (i % CORNERS === CORNERS - 1) yield 'moving';
+    array[i * 3] += x;
+    array[i * 3 + 1] += y;
+    array[i * 3 + 2] += z;
+  }
+  const by = new THREE.Vector3(x, y, z);
+  geometry.boundingBox?.translate(by);
+  geometry.boundingSphere?.translate(by);
 }
 
 /** Lets go of an attribute's numbers once they are on the graphics card. Out here, it holds on to nothing else. */
@@ -359,6 +425,48 @@ function facesOf(geometry) {
   return faces;
 }
 
+/** As mergeGeometries does, a slice at a time, for parts that are plain triangles with the same attributes; any others it is left to. */
+function* mergingParts(parts) {
+  const names = Object.keys(parts[0]?.attributes ?? {});
+  const plain = parts.every(
+    ({ index, attributes, morphAttributes }) =>
+      !index &&
+      Object.keys(attributes).length === names.length &&
+      Object.keys(morphAttributes).length === 0 &&
+      names.every(name => {
+        const [own, first] = [attributes[name], parts[0].attributes[name]];
+        return (
+          own?.isBufferAttribute &&
+          own.array.constructor === first.array.constructor &&
+          own.itemSize === first.itemSize &&
+          own.normalized === first.normalized &&
+          own.gpuType === first.gpuType
+        );
+      }),
+  );
+  if (!plain || !names.length) return mergeGeometries(parts);
+  const merged = new THREE.BufferGeometry();
+  for (const name of names) {
+    const { array: first, itemSize, normalized, gpuType } = parts[0].attributes[name];
+    const array = new first.constructor(parts.reduce((sum, part) => sum + part.attributes[name].array.length, 0));
+    let from = 0;
+    let rested = 0;
+    for (const part of parts) {
+      const own = part.attributes[name].array;
+      array.set(own, from);
+      from += own.length;
+      // Many small parts take as long as a few big ones.
+      if ((rested += own.length + 300) < 300000) continue;
+      rested = 0;
+      yield 'merging';
+      yield 'merging';
+    }
+    merged.setAttribute(name, Object.assign(new THREE.BufferAttribute(array, itemSize, normalized), { gpuType }));
+    yield 'merging';
+  }
+  return merged;
+}
+
 /** Collects coloured geometry pieces and merges them into one mesh. */
 export class PartsBuilder {
   /** With `bevel`, its boxes have their edges and corners cut off that far, or a third of their thinnest side. */
@@ -509,6 +617,11 @@ export class PartsBuilder {
   }
 
   geometry() {
+    return runToEnd(this.geometrySlices());
+  }
+
+  /** The same, a slice at a time (see core/slices.js), for a whole street or a town. */
+  *geometrySlices() {
     // Where some parts have panes that light up, the rest are given none, so that all can be merged.
     if (this.parts.some(part => part.attributes.glow)) {
       for (const part of this.parts) {
@@ -518,9 +631,12 @@ export class PartsBuilder {
     }
     // Parts put straight in among a model's, not through add, have their faces' normals too.
     if (this.smooth) for (const part of this.parts) if (!part.attributes.normal) facet(part);
-    const merged = mergeGeometries(this.parts);
-    merged.computeBoundingSphere();
+    yield 'parts';
+    const merged = yield* mergingParts(this.parts);
+    yield 'parts';
+    yield* boundingSlices(merged);
     if (this.smooth) {
+      yield 'parts';
       // The shade baked into each corner's colour, 1 for the parts built in code: for whatever
       // repaints the whole by its colours (see baseColorAt), and for the checks of its faces.
       const shade = new Float32Array(merged.attributes.position.count).fill(1);
@@ -540,8 +656,13 @@ export class PartsBuilder {
    * must then be one that lights by normals (`flatShading: !parts.smooth`): a flat-shaded one
    * would draw the model in facets.
    */
-  mesh({ material, castShadow = true, receiveShadow = true } = {}) {
-    const geometry = this.geometry();
+  mesh(options) {
+    return runToEnd(this.meshSlices(options));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *meshSlices({ material, castShadow = true, receiveShadow = true } = {}) {
+    const geometry = yield* this.geometrySlices();
     const [flat, smooth] = geometry.attributes.glow
       ? [windowMaterial, smoothWindowMaterial]
       : [vertexColorMaterial, smoothColorMaterial];

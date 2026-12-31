@@ -7,6 +7,7 @@
 // on the skerry, lifting their heads now and then. The sheep and the horses themselves are herds
 // (see herds.js).
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom, smoothstep } from '../../core/math.js';
 import { ISLAND, SEA, TRACKS, onIsland } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
@@ -199,7 +200,10 @@ function instanced(group, geometry, count, scale) {
   return mesh;
 }
 
-export function buildIslandWild(group, obstacles) {
+export const buildIslandWild = (group, obstacles) => runToEnd(islandWildSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* islandWildSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   const random = createRandom(6604);
   const rock = new THREE.DodecahedronGeometry(1, 0);
@@ -230,6 +234,7 @@ export function buildIslandWild(group, obstacles) {
     const wood = '#8a6a48';
     parts.box(1.8, 0.08, 0.42, wood, at(0, 0.45, 0));
     parts.box(1.8, 0.36, 0.06, wood, at(0, 0.75, -0.22));
+    yield 'islandwild';
     for (const x of [-0.75, 0.75]) parts.box(0.08, 0.45, 0.4, '#4a4440', at(x, 0.22, 0));
     obstacles.push({ x: spot.x, z: spot.z, halfX: 0.95, halfZ: 0.3, rotation: toward, radius: 0.1 });
   }
@@ -266,6 +271,7 @@ export function buildIslandWild(group, obstacles) {
     parts.add(new THREE.CylinderGeometry(radius * 0.55, radius * 0.4, 1, 12), '#a9dcd4', { x, y: y - 0.4, z });
     for (let k = 0; k < 14; k++) {
       const a = (k / 14) * Math.PI * 2 + random() * 0.2;
+      yield 'islandwild';
       const r = radius + 0.4;
       parts.add(rock, ['#3d3b3a', '#4d4844', '#47423e'][k % 3], {
         x: x + Math.cos(a) * r,
@@ -317,6 +323,7 @@ export function buildIslandWild(group, obstacles) {
 
   // The seals' slabs on the skerry, and the seals lying on them.
   const seals = [];
+  yield 'islandwild';
   for (const slab of SLABS) {
     parts.add(rock, '#47423e', { x: slab.x, y: SEA.level + 0.45, z: slab.z, sx: 3.2, sy: 0.7, sz: 2.2, ry: slab.ry });
     const count = slab === SLABS[0] ? 2 : 1;
@@ -345,11 +352,13 @@ export function buildIslandWild(group, obstacles) {
     const x = PADDOCK.x + Math.cos(a) * (PADDOCK.radius + 1);
     const z = PADDOCK.z + Math.sin(a) * (PADDOCK.radius + 1);
     ring.push({ x, y: terrainHeight(x, z), z });
+    yield 'islandwild';
   }
   fences.add(ring, { closed: true });
   group.add(fences.mesh());
   obstacles.push(...fences.obstacles);
   group.add(parts.mesh());
+  yield 'islandwild';
 
   // --- What moves ------------------------------------------------------------------------------
 
@@ -371,10 +380,12 @@ export function buildIslandWild(group, obstacles) {
     .box(0.08, 0.06, 0.12, '#2f2b26', { x: 0.55, y: 0.12 })
     .geometry();
   const heads = instanced(group, headGeometry, seals.length, 1);
+  yield 'islandwild';
 
   const sitting = instanced(group, puffin(), BURROWS.length, 2.2);
   const wingsUp = instanced(group, puffin(true, true), BURROWS.length, 2.2);
   const wingsDown = instanced(group, puffin(true, false), BURROWS.length, 2.2);
+  yield 'islandwild';
   const gliders = instanced(group, fulmar(), 4, 1.4);
   const dummy = new THREE.Object3D();
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);

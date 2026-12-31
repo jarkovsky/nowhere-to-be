@@ -14,7 +14,7 @@ import { PartsBuilder, flatMaterial } from '../build.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
 import { harbourRoadSlices } from '../scenery.js';
 import { standPump } from '../pumps.js';
-import { BOX, CONTAINERS, containerBlock, hideInner } from './containers.js';
+import { BOX, CONTAINERS, containerBlockSlices, hideInner } from './containers.js';
 import { framer } from './frame.js';
 import { ferryQuay } from './fjord.js';
 import { quayGroundSlices } from './quayground.js';
@@ -120,7 +120,10 @@ function meeting(end, n, others, inset) {
  * (`guard` 'rail'), on the island's quays stout posts with a chain hung between them ('chain'). The
  * side the ground falls away to is the water's.
  */
-export function quayEdges(parts, obstacles, edges, { top = SEA.quay, guard = 'rail' } = {}) {
+export const quayEdges = (...args) => runToEnd(quayEdgesSlices(...args));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* quayEdgesSlices(parts, obstacles, edges, { top = SEA.quay, guard = 'rail' } = {}) {
   const posts = new Set();
   // The dry dock's ramp has a wall of its own (see dryDock).
   const along = edges.filter(({ kind }) => kind !== 'ramp').map(edge => ({ ...edge, n: waterSide(edge) }));
@@ -134,6 +137,7 @@ export function quayEdges(parts, obstacles, edges, { top = SEA.quay, guard = 'ra
     let low = top;
     for (let t = 0; t <= 1; t += 0.1) {
       low = Math.min(low, terrainHeight(lerp(a.x, b.x, t) + nx * 3, lerp(a.z, b.z, t) + nz * 3));
+      yield 'breakwater';
     }
     const bottom = low - 1.5;
     const ry = Math.atan2(dx, dz);
@@ -465,7 +469,7 @@ function* containers(group, obstacles) {
       }
     }
     group.add(
-      containerBlock(
+      yield* containerBlockSlices(
         hideInner(boxes, box => box.key),
         BLOCK_FAR,
       ),
@@ -500,7 +504,7 @@ export const buildHarbour = (group, obstacles) => runToEnd(harbourSlices(group, 
  */
 export function* harbourSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
-  quayEdges(parts, obstacles, HARBOUR.edges);
+  yield* quayEdgesSlices(parts, obstacles, HARBOUR.edges);
   yield 'edges';
   rampKerbs(parts, obstacles, HARBOUR_QUAY);
   yield 'ramps';

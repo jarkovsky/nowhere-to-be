@@ -3,8 +3,9 @@
 // on top and darker towards the ground, with grass and moss on their tops. Each is a sphere pushed
 // out towards a box, cut flat here and there and lumped a little, so it reads as stone from far off.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { gathered } from './corners.js';
 import { createRandom, smoothstep, valueNoise } from '../core/math.js';
+import { runToEnd } from '../core/slices.js';
 import { flatMaterial } from './build.js';
 import { wetsWithGround } from './detail.js';
 
@@ -65,6 +66,19 @@ const FOOT = -0.32;
 /** Faces of a boulder that meet at more than this many degrees have a crisp edge between them; under snow the edges are softer. */
 const [EDGE, SNOWY_EDGE] = [44, 50];
 
+const roundStones = new Map();
+
+/** The round a boulder is cut from, a fresh copy of it. */
+function roundStone(detail) {
+  if (!roundStones.has(detail)) {
+    const round = new THREE.IcosahedronGeometry(1, detail);
+    round.deleteAttribute('normal');
+    round.deleteAttribute('uv');
+    roundStones.set(detail, gathered(round));
+  }
+  return roundStones.get(detail).clone();
+}
+
 /**
  * A boulder roughly 2 m across, flat underneath and on top, with vertex colours and smooth normals.
  * `detail` 2 is for big boulders near the camera, 1 for small stones and 0 for far off.
@@ -75,10 +89,7 @@ const [EDGE, SNOWY_EDGE] = [44, 50];
  */
 export function boulderGeometry(seed, { detail = 1, moss = 0.35, snow = 0, root = 0 } = {}) {
   const random = createRandom(seed * 7919 + 13);
-  let geometry = new THREE.IcosahedronGeometry(1, detail);
-  geometry.deleteAttribute('normal');
-  geometry.deleteAttribute('uv');
-  geometry = mergeVertices(geometry);
+  let geometry = roundStone(detail);
   const position = geometry.attributes.position;
   const stretch = [0.85 + random() * 0.35, 0.62 + random() * 0.25, 0.85 + random() * 0.35];
   const blocky = (0.45 + random() * 0.3) * (1 - 0.8 * snow);
@@ -145,7 +156,7 @@ export function boulderGeometry(seed, { detail = 1, moss = 0.35, snow = 0, root 
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   // Smooth over each face it has split along, with an edge where two of them meet.
-  geometry = mergeVertices(softenRock(geometry.toNonIndexed(), snow > 0 ? SNOWY_EDGE : EDGE));
+  geometry = gathered(softenRock(geometry.toNonIndexed(), snow > 0 ? SNOWY_EDGE : EDGE));
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -157,55 +168,87 @@ export function boulderGeometry(seed, { detail = 1, moss = 0.35, snow = 0, root 
  * ridges stay sharp. For non-indexed geometry with a colour on each corner. Draw it with
  * rockMaterial.
  */
-export function softenRock(geometry, crease = 50) {
-  const position = geometry.attributes.position;
-  const color = geometry.attributes.color;
-  const count = position.count;
-  const faces = new Float32Array(count);
+export const softenRock = (geometry, crease) => runToEnd(softenRockSlices(geometry, crease));
+
+/** The same, a slice at a time (see core/slices.js): a cliff is tens of thousands of corners. */
+export function* softenRockSlices(geometry, crease = 50) {
+  const position = geometry.attributes.position.array;
+  const color = geometry.attributes.color.array;
+  const count = position.length / 3;
+  // Which way each corner's face looks, as long as twice its area, and that length; and the same one metre long.
   const normals = new Float32Array(count * 3);
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
+  const faces = new Float32Array(count);
+  const units = new Float64Array(count * 3);
   for (let i = 0; i < count; i += 3) {
-    a.fromBufferAttribute(position, i);
-    b.fromBufferAttribute(position, i + 1).sub(a);
-    c.fromBufferAttribute(position, i + 2).sub(a);
-    // Weighted by the face's size: twice its area is the cross product's length.
-    b.cross(c);
-    for (let k = 0; k < 3; k++) b.toArray(normals, (i + k) * 3);
-    faces[i] = faces[i + 1] = faces[i + 2] = b.length();
+    if (i % 9000 === 8997) yield 'soft';
+    const at = i * 3;
+    const ux = position[at + 3] - position[at];
+    const uy = position[at + 4] - position[at + 1];
+    const uz = position[at + 5] - position[at + 2];
+    const vx = position[at + 6] - position[at];
+    const vy = position[at + 7] - position[at + 1];
+    const vz = position[at + 8] - position[at + 2];
+    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    for (let k = i; k < i + 3; k++) {
+      faces[k] = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      normals[k * 3] = nx;
+      normals[k * 3 + 1] = ny;
+      normals[k * 3 + 2] = nz;
+      const [x, y, z] = [normals[k * 3], normals[k * 3 + 1], normals[k * 3 + 2]];
+      const shorten = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+      units[k * 3] = x * shorten;
+      units[k * 3 + 1] = y * shorten;
+      units[k * 3 + 2] = z * shorten;
+    }
   }
-  const corners = new Map();
-  const key = i =>
-    `${Math.round(position.getX(i) * 1000)},${Math.round(position.getY(i) * 1000)},${Math.round(position.getZ(i) * 1000)}`;
-  for (let i = 0; i < count; i++) {
-    const k = key(i);
-    if (!corners.has(k)) corners.set(k, []);
-    corners.get(k).push(i);
+  // The corners that are at one place, to the millimetre, are a chain: the first of each by a number
+  // made from the place, and the one after each.
+  yield 'soft';
+  const places = new Int32Array(count * 3);
+  for (let i = 0; i < count * 3; i++) places[i] = Math.round(position[i] * 1000);
+  const same = (i, j) =>
+    places[i * 3] === places[j * 3] &&
+    places[i * 3 + 1] === places[j * 3 + 1] &&
+    places[i * 3 + 2] === places[j * 3 + 2];
+  const keyOf = i =>
+    Math.imul(places[i * 3], 73856093) ^
+    Math.imul(places[i * 3 + 1], 19349663) ^
+    Math.imul(places[i * 3 + 2], 83492791);
+  const heads = new Map();
+  const next = new Int32Array(count);
+  for (let i = count - 1; i >= 0; i--) {
+    if (i % 8000 === 7999) yield 'soft';
+    const key = keyOf(i);
+    next[i] = heads.get(key) ?? -1;
+    heads.set(key, i);
   }
   const limit = Math.cos((crease * Math.PI) / 180);
   const smooth = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
-  const own = new THREE.Vector3();
-  const other = new THREE.Vector3();
-  const sum = new THREE.Vector3();
-  for (const shared of corners.values()) {
-    for (const i of shared) {
-      own.fromArray(normals, i * 3).normalize();
-      sum.set(0, 0, 0);
-      let [r, g, bl, n] = [0, 0, 0, 0];
-      for (const j of shared) {
-        other.fromArray(normals, j * 3);
-        if (faces[j] > 0 && other.clone().normalize().dot(own) < limit) continue;
-        sum.add(other);
-        r += color.getX(j);
-        g += color.getY(j);
-        bl += color.getZ(j);
-        n++;
-      }
-      (sum.lengthSq() > 0 ? sum.normalize() : own).toArray(smooth, i * 3);
-      colors.set(n ? [r / n, g / n, bl / n] : [color.getX(i), color.getY(i), color.getZ(i)], i * 3);
+  yield 'soft';
+  for (let i = 0; i < count; i++) {
+    if (i % 4000 === 3999) yield 'soft';
+    const [ox, oy, oz] = [units[i * 3], units[i * 3 + 1], units[i * 3 + 2]];
+    let [sx, sy, sz, r, g, b, n] = [0, 0, 0, 0, 0, 0, 0];
+    for (let j = heads.get(keyOf(i)); j !== -1; j = next[j]) {
+      if (!same(i, j)) continue;
+      if (faces[j] > 0 && units[j * 3] * ox + units[j * 3 + 1] * oy + units[j * 3 + 2] * oz < limit) continue;
+      sx += normals[j * 3];
+      sy += normals[j * 3 + 1];
+      sz += normals[j * 3 + 2];
+      r += color[j * 3];
+      g += color[j * 3 + 1];
+      b += color[j * 3 + 2];
+      n++;
     }
+    const long = sx * sx + sy * sy + sz * sz;
+    const shorten = 1 / (Math.sqrt(long) || 1);
+    smooth[i * 3] = long > 0 ? sx * shorten : ox;
+    smooth[i * 3 + 1] = long > 0 ? sy * shorten : oy;
+    smooth[i * 3 + 2] = long > 0 ? sz * shorten : oz;
+    colors[i * 3] = n ? r / n : color[i * 3];
+    colors[i * 3 + 1] = n ? g / n : color[i * 3 + 1];
+    colors[i * 3 + 2] = n ? b / n : color[i * 3 + 2];
   }
   geometry.setAttribute('normal', new THREE.BufferAttribute(smooth, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));

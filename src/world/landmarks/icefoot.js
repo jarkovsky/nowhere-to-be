@@ -5,6 +5,7 @@
 // themselves down again: their rope runs from the anchor at the top, past each of them, to its coil
 // on the snow at the foot. Nothing here is solid: the pool and the stream are driven over.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, bevelledBox } from '../build.js';
@@ -226,10 +227,14 @@ function climbAt(time, lag) {
 }
 
 /** The pool, the stream, the ledges and their icicles, and the climbers on their rope. */
-export function buildIcefallFoot(group) {
+export const buildIcefallFoot = group => runToEnd(icefallFootSlices(group));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* icefallFootSlices(group) {
   const parts = new PartsBuilder({ bevel: 0.03 });
   ledges(parts);
   pool(parts);
+  yield 'icefoot';
   stream(parts);
   // The rope's anchor at the top of the climb, its coil at the foot.
   const anchor = onTheFall(24, -1.2, 0.1);

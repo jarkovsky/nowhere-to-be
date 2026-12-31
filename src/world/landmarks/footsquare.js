@@ -389,6 +389,7 @@ export function* footSquareSlices(group, obstacles) {
 
   // --- The people, the ribbons, the balloon and the dog: one rig. -------------------------------
   const crowd = PEOPLE(frames).map(person => ({ ...person, limbs: personGeometries(person.who) }));
+  yield 'meshes';
   const pole = frames.maypole.local(0, 0);
   const poleY = terrainHeight(pole.x, pole.z);
   const ribbonGeometries = RIBBONS.map(color =>
@@ -530,6 +531,7 @@ export function* footSquareSlices(group, obstacles) {
     models: { hen: 'goose' },
     scale: GOOSE_SCALE,
   });
+  yield 'dog';
   // The geese are put where they start, with nobody near enough to frighten them, for the square's reach to be measured from.
   geese.update(0, { x: FOOT_TOWN.geese.x + 100, z: FOOT_TOWN.geese.z });
 

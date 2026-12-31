@@ -3,6 +3,7 @@
 // a kite over the slope, and a hare sitting up by the track on the way up. The view the car is
 // given from the top looks to the dam and the viaduct; nothing tall stands in that direction.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
@@ -17,7 +18,10 @@ const PLANK = '#b3905f';
 /** A spot on the hilltop `da` metres out and `dc` across from the lookout, in the land's frame. */
 const top = (da, dc) => FOOTHILLS.spot(FOOTHILLS.hill.a + da, FOOTHILLS.hill.c + dc);
 
-export function buildFootLookout(group, obstacles) {
+export const buildFootLookout = (group, obstacles) => runToEnd(footLookoutSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* footLookoutSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
 
   // The tower: four legs braced across, a floor and a rail high up, and a roof over four posts.
@@ -64,6 +68,7 @@ export function buildFootLookout(group, obstacles) {
   // Someone with a kite, standing beside the table.
   const flier = top(8.2, -3.1);
   const hand = { x: flier.x, y: terrainHeight(flier.x, flier.z) + 1.3, z: flier.z };
+  yield 'footlookout';
   place(parts, person({ jacket: '#3f8f5a', hat: '#d2492f' }).geometry(), {
     ...flier,
     y: terrainHeight(flier.x, flier.z),

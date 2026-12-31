@@ -236,7 +236,10 @@ export const VIADUCT_SPANS = (() => {
   return { spans, pier, pitch, spring, radius, count };
 })();
 
-function viaduct_(group, obstacles) {
+const viaduct_ = (group, obstacles) => runToEnd(footViaductSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+function* footViaductSlices(group, obstacles) {
   const parts = new PartsBuilder();
   const { spans, pier, spring, radius } = VIADUCT_SPANS;
   const { length } = VIADUCT;
@@ -306,6 +309,7 @@ function viaduct_(group, obstacles) {
       hole.lineTo(span.u1, bottom + 0.1);
       ring.holes.push(hole);
       const z = face > 0 ? deckWidth / 2 - 0.06 : -deckWidth / 2 - 0.12;
+      yield 'track';
       parts.add(
         across(z, new THREE.ExtrudeGeometry(ring, { depth: 0.18, bevelEnabled: false, curveSegments: 1 })),
         LIGHT_STONE,
@@ -378,7 +382,7 @@ function viaduct_(group, obstacles) {
     });
   return { roofs };
 }
-export { viaduct_ as buildFootViaduct };
+export { viaduct_ as buildFootViaduct, footViaductSlices };
 
 // --- The tunnel portals -----------------------------------------------------------------
 

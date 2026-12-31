@@ -4,6 +4,7 @@
 // night and a white screen for the thermometers on legs beside it; and between them, looking out
 // over the plateau, a cairn of stones with a bench beside it.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { smoothstep } from '../../core/math.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, bevelledBox } from '../build.js';
@@ -193,13 +194,17 @@ function cairn(parts, { x, z, radius }, y) {
 }
 
 /** The summit's chapel, weather station, cairn and bench. */
-export function buildSummitTop(group, obstacles) {
+export const buildSummitTop = (group, obstacles) => runToEnd(summitTopSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* summitTopSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   const glow = new PartsBuilder();
   const { chapel: c, station: s, cairn: k, open } = SUMMIT_TOP;
   const ground = p => terrainHeight(p.x, p.z);
   // The chapel's door looks across the top to where the cars turn.
   chapel(parts, glow, c, ground(c), Math.atan2(open.x - c.x, open.z - c.z));
+  yield 'summittop';
   const { mast } = station(parts, glow, s, ground(s));
   const bench = cairn(parts, k, ground(k));
   const mesh = parts.mesh();

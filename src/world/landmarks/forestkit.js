@@ -15,17 +15,12 @@ const up = new THREE.Vector3(0, 1, 0);
 const along = new THREE.Vector3();
 const middle = new THREE.Vector3();
 const turn = new THREE.Quaternion();
-const shapes = new Map();
 
-/** A round of `sides` sides along +Y, `length` long, shared between logs of the same size. */
+/** A round of `sides` sides along +Y, `length` long. Hardly two logs are of one size, so none is kept for the next. */
 function round(radius, length, sides) {
-  const key = `${radius.toFixed(3)}|${length.toFixed(3)}|${sides}`;
-  if (!shapes.has(key)) {
-    const geometry = new THREE.CylinderGeometry(radius, radius, length, sides).toNonIndexed();
-    geometry.deleteAttribute('uv');
-    shapes.set(key, geometry);
-  }
-  return shapes.get(key);
+  const geometry = new THREE.CylinderGeometry(radius, radius, length, sides).toNonIndexed();
+  geometry.deleteAttribute('uv');
+  return geometry;
 }
 
 /**
@@ -35,17 +30,21 @@ function round(radius, length, sides) {
 export function logBetween(parts, a, b, radius, bark = BARK[0], end = CUT[0], sides = 7) {
   along.set(b.x - a.x, b.y - a.y, b.z - a.z);
   const length = along.length();
-  const part = round(radius, length, sides).clone();
+  const part = round(radius, length, sides);
+  // Its ends are told from its bark by which way they face, before it is laid down.
+  const ends = Array.from(
+    { length: part.attributes.normal.count },
+    (_, i) => Math.abs(part.attributes.normal.getY(i)) > 0.9,
+  );
   turn.setFromUnitVectors(up, along.normalize());
   middle.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
   part.applyMatrix4(new THREE.Matrix4().compose(middle, turn, new THREE.Vector3(1, 1, 1)));
-  const normals = round(radius, length, sides).attributes.normal;
-  const colors = new Float32Array(normals.count * 3);
+  const colors = new Float32Array(ends.length * 3);
   const [barkColor, endColor] = [new THREE.Color(bark), new THREE.Color(end)];
-  for (let i = 0; i < normals.count; i++) {
-    const color = Math.abs(normals.getY(i)) > 0.9 ? endColor : barkColor;
+  ends.forEach((end, i) => {
+    const color = end ? endColor : barkColor;
     colors.set([color.r, color.g, color.b], i * 3);
-  }
+  });
   part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   parts.parts.push(part);
   return parts;

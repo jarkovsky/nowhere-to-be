@@ -5,6 +5,7 @@
 // A lamp shines one way, and its glow is seen only from in front of it. The thicker the air, the
 // wider the glow spreads, and far off it is lost in the haze as everything else is.
 import * as THREE from 'three';
+import { DOT_SHARE } from './dots.js';
 import { addHearths, windowHearths } from './hearths.js';
 
 /**
@@ -91,7 +92,7 @@ export function setGlow(material, lit) {
 const picture = new THREE.Vector2();
 /** Before each is drawn: how high the picture is, on the screen or in whatever else is being drawn to. */
 function fit(renderer) {
-  GLOW.height.value = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(picture).y;
+  GLOW.height.value = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(picture).y * DOT_SHARE.value;
 }
 
 /**

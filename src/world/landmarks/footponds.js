@@ -184,7 +184,7 @@ function jetty(parts, obstacles, p, berth) {
 }
 
 /** The fisherman's hut in `house`, whose ground is its floor: lapped boards on a course of stone, a roof of shingles, a stove's chimney, a stack of wood and a butt for the rain. The ground is `low` below the floor at its lowest. */
-function hut(parts, house, width, depth, low) {
+function* hut(parts, house, width, depth, low) {
   const [eave, ridge] = [2.1, 3.5];
   gabledHouse(parts, house, {
     width,
@@ -216,6 +216,7 @@ function hut(parts, house, width, depth, low) {
   );
   parts.add(lappedBoards(width, 0, eave, { ...boards, ridge, seed: 22 }), null, on.back(0, 0));
   parts.add(lappedBoards(depth, 0, eave, { ...boards, seed: 23 }), null, on.right(0, 0));
+  yield 'shore';
   parts.add(
     lappedBoards(depth, 0, eave, { ...boards, seed: 24, gaps: [[-0.45, 0.45, 0.9, 1.7]] }),
     null,
@@ -377,6 +378,7 @@ export function* footPondsSlices(group, obstacles) {
     const reeds = [];
     for (let angle = 0; angle < Math.PI * 2; angle += 0.09) {
       if (random() < 0.45) continue;
+      yield 'shore';
       const rim = shore(p, angle + random() * 0.05);
       const [a, c] = outline(p, angle, rim.k + 0.05 + random() * 0.04);
       if (wayFrom(a, c) < 3.4) continue;
@@ -459,7 +461,7 @@ export function* footPondsSlices(group, obstacles) {
       oaks.push(q);
       placed++;
     }
-    plantTrees(group, trees);
+    yield* plantTrees(group, trees);
   }
   yield 'oaks';
 
@@ -498,7 +500,7 @@ export function* footPondsSlices(group, obstacles) {
           low = Math.min(low, terrainHeight(frame(lx * 1.8, lz * 1.4).x, frame(lx * 1.8, lz * 1.4).z));
       const floor = Math.max(base, low) + 0.1;
       const house = framer({ x: w.x, z: w.z, rotation }, floor);
-      hut(parts, house, width, depth, low - floor);
+      yield* hut(parts, house, width, depth, low - floor);
       obstacles.push({ ...frame(0, 0), halfX: width / 2 + 0.2, halfZ: depth / 2 + 0.2, rotation, radius: 0 });
       // The net frame: two posts and a bar across, with a long net thrown over it to dry, to one side of the hut's front.
       const [f0, f1] = [frame(-5.2, 3.8), frame(-2.2, 3.8)];
@@ -539,6 +541,7 @@ export function* footPondsSlices(group, obstacles) {
         const [x, z] = between(t);
         return [x, gy + 2.24, z];
       };
+      yield 'oaks';
       parts.add(
         sweep([bar(-0.08), bar(0.5), bar(1.08)], {
           radius: 0.055,
@@ -597,6 +600,7 @@ export function* footPondsSlices(group, obstacles) {
     if (best) {
       const w = world(best.a, best.c);
       const yaw = Math.atan2(...FOOTHILLS.along(Math.cos(best.angle), Math.sin(best.angle))) + 1.4;
+      yield 'hut';
       punt(
         parts,
         new THREE.Matrix4().compose(
@@ -605,6 +609,7 @@ export function* footPondsSlices(group, obstacles) {
           new THREE.Vector3(1, 1, 1),
         ),
       );
+      yield 'hut';
       obstacles.push({ x: w.x, z: w.z, radius: 1.3 });
       jetty(parts, obstacles, p, best);
     }

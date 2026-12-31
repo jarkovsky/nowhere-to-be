@@ -67,8 +67,9 @@ const PATCH = 8;
  * `data` holds the patch at `at`: its middle (x, z), its hue, radius, stretch, turn and ragged
  * edge, and how many clumps are tried. `ground` is the ground's colours (see groundColors), which
  * the clumps take on; without it they are left uncoloured, for when only their places are wanted.
+ * `open(k, x, z)` says whether the clump tried for number `k`, at (x, z), is on ground where one can grow.
  */
-function growClumps(data, at, random, add, stands, ground = null) {
+function growClumps(data, at, random, add, stands, open, ground = null) {
   const [cx, cz, hue, radius, stretch, turn, ragged, count] = data.subarray(at, at + PATCH);
   for (let k = 0; k < count; k++) {
     // Thicker and taller towards the middle, with a ragged edge.
@@ -80,7 +81,7 @@ function growClumps(data, at, random, add, stands, ground = null) {
     const x = cx + u * Math.cos(turn) - v * Math.sin(turn);
     const z = cz + u * Math.sin(turn) + v * Math.cos(turn);
     const height = 1 - 0.5 * t * t;
-    if (!isLongGrassGround(x, z)) continue;
+    if (!open(k, x, z)) continue;
     if (!desertTakes(x, z)) stands(x, z);
     dummy.position.set(x, terrainHeight(x, z) - 0.05, z);
     dummy.rotation.set(0, random() * 6.3, 0);
@@ -132,7 +133,9 @@ const GREEN = new THREE.Color('#7a9c44');
  * edges of the woods. Every patch and every clump in it comes from one run of random numbers, so
  * finding them means growing them all, once. What is kept is small: each patch as `PATCH` numbers
  * in `data`, where the run of numbers had got to when its clumps were grown (`seeds`), so that the
- * clumps of any one patch can be grown again by themselves just as they were (see growPatch), and
+ * clumps of any one patch can be grown again by themselves just as they were (see growPatch), which
+ * of the clumps tried for are on ground where one can grow, a bit for each of them (`open`, those of a
+ * patch starting at its number in `first`), as finding that out takes longer than all the rest, and
  * the most clumps there are within LONG_GRASS_RANGE of any one spot (`most`).
  */
 export function findLongGrass() {
@@ -140,6 +143,9 @@ export function findLongGrass() {
   const data = [];
   const seeds = [];
   const spots = [];
+  const first = [];
+  const open = [];
+  let tried = 0;
   // A try for every 35 square metres inside the fence, and no more than a patch for every 1580.
   let patches = 0;
   const area = Math.PI * VALLEY_RADIUS ** 2;
@@ -170,17 +176,26 @@ export function findLongGrass() {
     const count = Math.round(radius * radius * stretch * Math.PI * 0.55);
     data.push(cx, cz, hue, radius, stretch, turn, ragged, count);
     seeds.push(grassRandom.state());
+    first.push(tried);
     growClumps(
       Float64Array.of(cx, cz, hue, radius, stretch, turn, ragged, count),
       0,
       grassRandom,
       matrix => spots.push(matrix.elements[12], matrix.elements[14]),
       () => {},
+      (k, x, z) => {
+        const can = isLongGrassGround(x, z);
+        if (can) open[(tried + k) >> 3] |= 1 << ((tried + k) & 7);
+        return can;
+      },
     );
+    tried += count;
   }
   return {
     data: Float64Array.from(data),
     seeds: Int32Array.from(seeds),
+    first: Int32Array.from(first),
+    open: Uint8Array.from({ length: (tried + 7) >> 3 }, (_, k) => open[k] ?? 0),
     most: mostWithin(Float32Array.from(spots), LONG_GRASS_RANGE),
   };
 }
@@ -190,7 +205,7 @@ export function findLongGrass() {
  * (see scatter.js): `matrices`, 16 numbers to a clump, and `colors`, 3. Where they stand tall
  * enough for a car to lay them over is noted as they grow (see trample.js).
  */
-function growPatch({ data, seeds }, index) {
+function growPatch({ data, seeds, first, open }, index) {
   const matrices = [];
   const colors = [];
   growClumps(
@@ -202,6 +217,7 @@ function growPatch({ data, seeds }, index) {
       colors.push(tint.r, tint.g, tint.b);
     },
     (x, z) => growsTall(x, z, 1),
+    k => Boolean(open[(first[index] + k) >> 3] & (1 << ((first[index] + k) & 7))),
     groundColors(),
   );
   return { matrices: Float32Array.from(matrices), colors: Float32Array.from(colors) };

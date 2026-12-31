@@ -3,6 +3,7 @@
 // builds a traveller in code asks here first, and builds it where there is no model of it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { runToEnd } from '../core/slices.js';
 import { PartsBuilder } from '../world/build.js';
 import { BEVEL, plate } from './car.js';
 import { planOf } from './plan.js';
@@ -63,7 +64,10 @@ function carry(found, load, paint, parts, far) {
  * down opens its bonnet (see world/breakdown.js), from its middle. `carrying` is another file's
  * vehicle on its bed, { file, paint }: it stands at the point called load, and is drawn as part of it.
  */
-export function traveller(
+export const traveller = (file, look) => runToEnd(travellerSlices(file, look));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* travellerSlices(
   file,
   { paint = null, without = [], amber = false, trailer = null, bonnet = null, carrying = null } = {},
 ) {
@@ -79,6 +83,7 @@ export function traveller(
     node.geometry.boundingBox ?? node.geometry.computeBoundingBox();
     reach.union(node.geometry.boundingBox.clone().applyMatrix4(node.modelMatrix));
   }
+  yield 'traveller';
   const middle = (reach.min.z + reach.max.z) / 2;
   const place = node => new THREE.Matrix4().makeTranslation(0, 0, -middle).multiply(node.modelMatrix);
   const shape = node => node && new PartsBuilder().add(node.geometry, null, place(node)).geometry();
@@ -93,6 +98,7 @@ export function traveller(
     const at = found.node(name)?.modelPosition;
     if (at) plate(parts, at.y, at.z - middle, out, at.x);
   }
+  yield 'traveller';
   let glass = shape(found.node('glass')) ?? null;
   const length = reach.max.z - reach.min.z;
   // Its far shape, with its windows in the one colour they have from there.
@@ -102,6 +108,7 @@ export function traveller(
   const carried = carrying && fileOf(carrying.file);
   if (carried) glass = mergeGeometries([glass, carry(carried, place(found.node('load')), carrying.paint, parts, far)]);
 
+  yield 'traveller';
   const wheels = wheelNodesOf(found);
   const wheelsAt = wheels.map(node => {
     const { min, max } = node.geometry.boundingBox;
@@ -112,6 +119,12 @@ export function traveller(
   lamps.computeBoundingBox();
   const { min, max } = lamps.boundingBox;
   const lights = amber ? halves(shape(found.node('lamp.amber'))) : null;
+  yield 'traveller';
+  const whole = new THREE.Mesh(yield* parts.geometrySlices());
+  yield 'traveller';
+  // As wide as its body and its wheels are, whatever its mirrors reach to.
+  const { half } = planOf(whole, wheelsAt, { front: length / 2, back: length / 2 });
+  yield 'traveller';
   return {
     parts,
     plated: true,
@@ -122,8 +135,7 @@ export function traveller(
     wheelX: Math.max(...wheelsAt.map(({ x }) => Math.abs(x))),
     wheelZ: [...new Set(wheelsAt.map(({ z }) => z))].sort((a, b) => a - b),
     wheelRadius: wheelsAt[0].radius,
-    // As wide as its body and its wheels are, whatever its mirrors reach to.
-    half: planOf(new THREE.Mesh(parts.geometry()), wheelsAt, { front: length / 2, back: length / 2 }).half,
+    half,
     length,
     // Their middle, for the glow round them.
     lampX: Math.max(0, max.x - (max.y - min.y) / 2),

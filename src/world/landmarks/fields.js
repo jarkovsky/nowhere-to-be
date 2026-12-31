@@ -258,10 +258,14 @@ export const MEADOW = {
 };
 
 /** Geometry for quads draped over the ground. Each quad is four [lx, lz] corners in the farmland's frame. */
-export function drape(quads, lift, point = fieldPoint) {
+export const drape = (...args) => runToEnd(drapeSlices(...args));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* drapeSlices(quads, lift, point = fieldPoint) {
   const positions = new Float32Array(quads.length * 18);
   const colors = new Float32Array(quads.length * 18);
   const tint = new THREE.Color();
+  yield 'worked';
   quads.forEach(({ corners, color }, q) => {
     const world = corners.map(([lx, lz]) => {
       const p = point(lx, lz);
@@ -273,6 +277,7 @@ export function drape(quads, lift, point = fieldPoint) {
       colors.set([tint.r, tint.g, tint.b], q * 18 + i * 3);
     });
   });
+  yield 'worked';
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -1059,10 +1064,12 @@ export function* standingCropSlices(plot, point, route, stand) {
     // machine comes in from slides along in front of its cutter, and the far end.
     const lengthwise = [...new Set(along)].sort((a, b) => a - b);
     const halfRows = Array.from({ length: rows * 2 + 1 }, (_, n) => x0 + (n * row) / 2);
+    yield 'crop';
     edge(
       lengthwise.map(z => top(x0, z)),
       [-1, 0],
     );
+    yield 'crop';
     if (lane === lanes.lanes - 1)
       edge(
         lengthwise.map(z => top(x1, z)),
@@ -1073,6 +1080,7 @@ export function* standingCropSlices(plot, point, route, stand) {
       halfRows.map(x => top(x, near)),
       [0, -way],
     );
+    yield 'crop';
     edge(
       halfRows.map(x => top(x, far)),
       [0, way],
@@ -1149,14 +1157,18 @@ export function* standingCropSlices(plot, point, route, stand) {
     // Down the near side, bared once the lane before it has been cut alongside.
     if (i === 0) fringe(x0, plot.z0, x0, plot.z1, lz => ({ until: alongAt(lz) }));
     else fringe(x0, plot.z0, x0, plot.z1, lz => ({ from: 2 * i * L - alongAt(lz), until: alongAt(lz) }), [-1, 0]);
+    yield 'stalks';
     if (lane === lanes.lanes - 1) fringe(x1, plot.z0, x1, plot.z1, lz => ({ until: alongAt(lz) }));
+    yield 'stalks';
     // Across the end it is cut from, carried along in front of the cutter, and the far end.
     const [near, far] = way > 0 ? [plot.z0, plot.z1] : [plot.z1, plot.z0];
     fringe(x0, near, x1, near, () => ({ until: (i + 1) * L, slide: route ? way : 0, start: i * L }));
+    yield 'stalks';
     fringe(x0, far, x1, far, () => ({ until: (i + 1) * L }));
     // Out of the top of each row.
     for (let r = 0; r < rows; r++) {
       const xm = x0 + (r + 0.5) * row;
+      yield 'stalks';
       for (let lz = plot.z0 + random() * stand.ears; lz < plot.z1; lz += stand.ears * (0.7 + random() * 0.6)) {
         const lx = xm + (random() - 0.5) * row * stand.spread;
         if (rim(lx, lz, true)[2] !== 0) continue;

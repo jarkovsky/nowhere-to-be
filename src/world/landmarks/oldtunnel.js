@@ -230,6 +230,7 @@ function aroundAt(t, out = 0) {
 /** The lining, the floor with its rails and sleepers, the lamps and the refuges: all lit by paint, not by the sky. */
 function* buildInside() {
   const faces = new Faces();
+  yield 'inside';
   const axis = createAxis();
   const light = new THREE.Color();
   const own = new THREE.Color();
@@ -347,6 +348,7 @@ function* buildInside() {
       const [across, y] = aroundAt(t, out);
       return [across, y];
     };
+    yield 'inside';
     for (let k = 0; k < count; k++) {
       const d = -reach + (k - (j % 2 ? 0.5 : 0) - chance(j, 1) * 0.2) * long;
       const [d0, d1] = [Math.max(-reach, d + gap), Math.min(reach, d + long - gap)];
@@ -371,6 +373,7 @@ function* buildInside() {
         );
       }
     }
+    yield 'inside';
     if (j % 6 === 5) yield 'inside';
   }
   // Ribs of stone round the bore between the lamps, standing a little out of it.
@@ -381,6 +384,7 @@ function* buildInside() {
       const ring = (t, out) => aroundAt(t, out);
       const [a, b, c, e] = [ring(t0, -0.1), ring(t1, -0.1), ring(t0, 0.04), ring(t1, 0.04)];
       const up = (a[1] + b[1]) / 2;
+      yield 'inside';
       tint.copy(BLOCKS[Math.floor(chance(k, d + 40) * 4)]);
       weather(tint, d, up, Math.sign(a[0]) || 1);
       const [d0, d1] = [d - 0.24, d + 0.24];
@@ -425,6 +429,7 @@ function* buildInside() {
     for (let k = 0; k + 1 < outline.length; k++) {
       // Each stone ends a hair short of the next.
       const cut = t => [0, 1].map(axis => outline[k][axis] + (outline[k + 1][axis] - outline[k][axis]) * t);
+      yield 'inside';
       const [[u0, y0], [u1, y1]] = [cut(0.012), cut(0.988)];
       tint.copy(BRICKS[(k * 3) % 8]);
       piece(
@@ -575,9 +580,11 @@ function* buildInside() {
         true,
       );
     }
+    yield 'inside';
   }
   // Loose stones of it, small and sharp, thickest along the shoulders beside the sleepers.
   const stones = 900;
+  yield 'inside';
   for (let k = 0; k < stones; k++) {
     const d = -HALF_LENGTH + 0.2 + chance(k, 5) * (HALF_LENGTH * 2 - 0.4);
     const spread = chance(k, 6);
@@ -614,6 +621,7 @@ function* buildInside() {
     ].entries()) {
       const board = tint.clone().multiplyScalar([1.02, 0.88, 1.1][k]);
       piece([at(u0, -1, top), at(u1, -1, top), at(u1, 0, top), at(u0, 0, top)], board, undefined, true);
+      yield 'inside';
       piece([at(u0, 0, top), at(u1, 0, top), at(u1, 1, top), at(u0, 1, top)], board, undefined, true);
     }
     for (const u of [-1, 1])
@@ -653,6 +661,7 @@ function* buildInside() {
           [0.55, 0.55, 0.95, 0.95],
           true,
         );
+      yield 'inside';
     }
   }
   // Water lies in the low places and in a channel along the right wall, with the light of the lamps on it.
@@ -775,6 +784,7 @@ function* buildInside() {
     faces.geometry(),
     new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, name: 'tunnel light' }),
   );
+  yield 'inside';
   mesh.name = 'old-tunnel-inside';
   return mesh;
 }
@@ -937,7 +947,7 @@ function addRails(parts, from, dir, y, length) {
 }
 
 /** An old goods wagon on a short length of rail, `d` metres along the tunnel and `across` to its right, and its obstacle. */
-function addWagon(parts, obstacles, d, across, colorBody) {
+function* addWagon(parts, obstacles, d, across, colorBody) {
   const p = frame(d, across);
   const yaw = Math.atan2(p.dx, p.dz);
   const corners = [];
@@ -973,6 +983,7 @@ function addWagon(parts, obstacles, d, across, colorBody) {
           const at = (u, y) => (side === 'x' ? [way * far, y, u] : [u, y, way * far]);
           wall.face([at(u0, y0), at(u1, y0), at(u1, y1), at(u0, y1)], side === 'x' ? [way, 0, 0] : [0, 0, way], tone);
         }
+        yield 'inside';
       }
     }
   }
@@ -1003,6 +1014,7 @@ function addWagon(parts, obstacles, d, across, colorBody) {
   for (const way of [-1, 1]) {
     for (const z of [-2.12, -1.4, -0.62, 0.62, 1.4, 2.12])
       wall.box([way * 1.17 - 0.03, floorY - 0.1, z - 0.035], [way * 1.17 + 0.03, eaves, z + 0.035], iron);
+    yield 'inside';
     // The door hangs from a rail, with a brace across it and a bar to hold it.
     wall.box([way * 1.21 - 0.025, eaves - 0.12, -0.7], [way * 1.21 + 0.025, eaves - 0.05, 1.7], iron);
     wall.box([way * 1.21 - 0.02, floorY + 0.5, -0.56], [way * 1.21 + 0.02, floorY + 0.57, 0.56], iron);
@@ -1075,6 +1087,7 @@ function addWagon(parts, obstacles, d, across, colorBody) {
   };
   const turned = (points, radius, color, sides = 10) =>
     parts.add(sweep(points, { radius, sides, color, worn: 0.08, crease: 40 }));
+  yield 'inside';
   for (const z of [-1.45, 1.45]) {
     turned([at(-0.95, rail + 0.4, z), at(0.95, rail + 0.4, z)], 0.055, '#2a2624', 7);
     for (const x of [-GAUGE, GAUGE]) {
@@ -1097,6 +1110,7 @@ function addWagon(parts, obstacles, d, across, colorBody) {
         '#6d6058',
         14,
       );
+      yield 'inside';
       turned([at(x + out * 0.06, rail + 0.4, z), at(x + out * 0.2, rail + 0.4, z)], 0.1, '#332e2b', 8);
       turned(
         [
@@ -1139,7 +1153,7 @@ function addWagon(parts, obstacles, d, across, colorBody) {
 }
 
 /** The wall of one portal, `end` -1 at the end the line comes in by and 1 at the far end, its face looking out along the line. */
-function addPortal(parts, random, end) {
+function* addPortal(parts, random, end) {
   const d0 = end * HALF_LENGTH;
   const floor = floorAt(d0);
   const origin = frame(d0);
@@ -1169,6 +1183,7 @@ function addPortal(parts, random, end) {
       [x0, t0, FACE],
     ];
     wall.face(sheet, front, hex(MORTAR, 1.15)).face(sheet, [0, 0, -1], hex(MORTAR, 1.15));
+    yield 'inside';
     // The coping, a slab a stride long that stands out over the face.
     const slab = hex(BLOCKS[i % 4], 0.98);
     const [z0, z1] = [-0.12, FACE + 0.16];
@@ -1190,6 +1205,7 @@ function addPortal(parts, random, end) {
   const tone = new THREE.Color();
   for (let j = -2; j * COURSE < ROOF + 0.4; j++) {
     const [y0, y1] = [j * COURSE + 0.014, (j + 1) * COURSE - 0.014];
+    yield 'inside';
     const long = j % 4 === 3 ? STRETCH / 2 : STRETCH;
     for (let k = 0; k * long < 25.5; k++) {
       const left = -12.6 + (k + (j % 2 ? 0.5 : 0)) * long;
@@ -1229,6 +1245,7 @@ function addPortal(parts, random, end) {
     const away = [Math.cos(middle), Math.sin(middle), 0];
     const [near, far] = [z0, z1].map(z => [at(a0, r0, z, 0.8), at(a1, r0, z, 0.8), at(a1, r1, z), at(a0, r1, z)]);
     wall.face(far, front, color).face(near, [0, 0, -1], color);
+    yield 'inside';
     wall.face(
       [near[0], near[1], far[1], far[0]],
       away.map(v => -v),
@@ -1258,6 +1275,7 @@ function addPortal(parts, random, end) {
         hex(BRICKS[(j * 3 + side + 1) % 8], 0.98),
       );
     const [c0, c1] = between(4.22, 5.18);
+    yield 'inside';
     wall.box([c0, ROOF - 0.18, FACE - 0.2], [c1, ROOF + 0.62, FACE + 0.32], hex(BLOCKS[1], 1.02));
     wall.box([c0 + 0.12, ROOF + 0.62, FACE - 0.1], [c1 - 0.12, ROOF + 0.74, FACE + 0.2], hex(BLOCKS[2], 1.05));
   }
@@ -1295,6 +1313,7 @@ function addPortal(parts, random, end) {
     const foot = ground(x);
     const high = Math.min(climb * (0.8 + random() * 0.4), crest(x) - foot - 0.3);
     const count = Math.round(75 * wide * (high / 2));
+    yield 'inside';
     for (let k = 0; k < count; k++) {
       const t = random() ** 1.5;
       const spread = wide * (1 - t * 0.75) * (random() - 0.5) + Math.sin(t * 5 + x) * 0.2;
@@ -1328,6 +1347,7 @@ function addPortal(parts, random, end) {
         z + cz * long * t,
       ]);
       const width = [0.03, 0.09, 0.07, 0.005];
+      yield 'inside';
       for (let n = 0; n < 3; n++) {
         const edge = (q, side) => [spine[q][0] - cz * width[q] * side, spine[q][1], spine[q][2] + cx * width[q] * side];
         const quad = [edge(n, -1), edge(n, 1), edge(n + 1, 1), edge(n + 1, -1)];
@@ -1461,13 +1481,13 @@ export function* oldTunnelSlices(group, obstacles) {
   const random = createRandom(6671);
   const parts = new PartsBuilder();
   for (const end of [-1, 1]) {
-    addPortal(parts, random, end);
+    yield* addPortal(parts, random, end);
     yield 'tunnel';
   }
   // A wagon outside each mouth, on the side where the cutting is widest.
-  addWagon(parts, obstacles, -31.8, 5.6, '#9a5a40');
+  yield* addWagon(parts, obstacles, -31.8, 5.6, '#9a5a40');
   yield 'tunnel';
-  addWagon(parts, obstacles, 31.8, -5.6, '#76726a');
+  yield* addWagon(parts, obstacles, 31.8, -5.6, '#76726a');
   yield 'tunnel';
   addBufferStop(parts, obstacles);
   yield 'tunnel';
@@ -1479,6 +1499,7 @@ export function* oldTunnelSlices(group, obstacles) {
   const inside = yield* buildInside();
   // From across the valley the bricks can't be told apart, and the plain skin stands in for them.
   const shell = buildShell(inside.material);
+  yield 'tunnel';
   const plain = new THREE.Mesh(shell.geometry, inside.material);
   const bore = new THREE.LOD();
   bore.position.copy(shell.geometry.boundingSphere.center);

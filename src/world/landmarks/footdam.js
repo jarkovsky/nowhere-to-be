@@ -7,6 +7,7 @@
 // two ducks swim about in the open water, and lamps along the crest light at night. A paved bay on
 // the crest, off the road, looks down the gorge.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom, lerp } from '../../core/math.js';
 import { animalKit, createFlock } from '../animals.js';
 import { FOOTHILLS } from '../layout.js';
@@ -234,7 +235,10 @@ function pedalBoat(parts, x, z, yaw) {
   parts.box(2.0, 0.08, 1.3, '#e8c85a', at(0, 1.8, 0.2));
 }
 
-export function buildFootDam(group, obstacles) {
+export const buildFootDam = (group, obstacles) => runToEnd(footDamSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* footDamSlices(group, obstacles) {
   const random = createRandom(7741);
   const parts = new PartsBuilder();
   const lamps = new PartsBuilder();
@@ -242,6 +246,7 @@ export function buildFootDam(group, obstacles) {
   // The dry face: a wall of stone in courses a metre high and blocks 2.5 m long, the joints staggered.
   const wall = new THREE.BufferGeometry();
   wall.setAttribute('position', new THREE.Float32BufferAttribute(wallTriangles(), 3));
+  yield 'footdam';
   wall.computeVertexNormals();
   const tone = new THREE.Color();
   parts.add(wall, (x, y, z) => {
@@ -259,6 +264,7 @@ export function buildFootDam(group, obstacles) {
     const [from, to] = [spot(toe + 1, WALL.c0), spot(toe + 1, WALL.c1)];
     obstacles.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, radius: 1 });
   }
+  yield 'footdam';
 
   // The row of small arches, and the big one over the spillway.
   for (let c = -30; c <= 50; c += 8) addArch(parts, faceAtDepth(c, 3.4), c, 1.1, 1.9);
@@ -335,6 +341,7 @@ export function buildFootDam(group, obstacles) {
     lateral: (random() - 0.5) * (OUTLET.width - 0.5),
     speed: 0.3 + random() * 0.08,
   }));
+  yield 'footdam';
   const streakMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.12, 0.12, 1.2),
     new THREE.MeshBasicMaterial({ color: '#f4fbf8', transparent: true, opacity: 0.8 }),
@@ -424,6 +431,7 @@ export function buildFootDam(group, obstacles) {
       parts.beam({ x: p.x, y: deckY + 1.0, z: p.z }, { x: q.x, y: deckY + 1.0, z: q.z }, 0.1, TIMBER, 0.1);
       for (let a = startA; a <= endA + 0.01; a += 2.4) {
         const r = spot(a, TOWER.c + side * 0.65);
+        yield 'footdam';
         parts.box(0.12, 1.1, 0.12, TIMBER, { x: r.x, y: deckY + 0.5, z: r.z });
       }
     }
@@ -564,12 +572,14 @@ export function buildFootDam(group, obstacles) {
     });
     parts.box(0.06, 0.7, 0.06, '#3a342e', { x: p.x, y: level + 0.6, z: p.z });
   }
+  yield 'footdam';
 
   const stone = parts.mesh();
   stone.name = 'dam';
   group.add(stone);
   const lampMaterial = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0 });
   group.add(lampHearths(lamps.mesh({ material: lampMaterial, castShadow: false })));
+  yield 'footdam';
 
   // Two ducks on the open water, going round a slow oval well off the shore, drawn from the duck's
   // model (see animals.js), or built here if it can't be had.

@@ -4,6 +4,7 @@
 // of three builders: `glass…` to the panes, which are clear, `glow…` to what lights up at night, and
 // the rest to the place's own parts, so a building costs no more to draw than one built in code.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { windowGlow } from '../glow.js';
 import { sheenOfSky } from '../reflection.js';
 import { glowOf, windowMaterial } from '../windowlight.js';
@@ -86,9 +87,12 @@ export function raise(
 }
 
 /** One mesh of parts among which there may be models with lit panes: as `parts.mesh()`, with the light in the panes either way. */
-export function placeMesh(parts, options) {
-  if (!parts.smooth || !parts.parts.some(part => part.attributes.glow)) return parts.mesh(options);
-  const mesh = parts.mesh({ ...options, material: smoothWindowMaterial });
+export const placeMesh = (parts, options) => runToEnd(placeMeshSlices(parts, options));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* placeMeshSlices(parts, options) {
+  if (!parts.smooth || !parts.parts.some(part => part.attributes.glow)) return yield* parts.meshSlices(options);
+  const mesh = yield* parts.meshSlices({ ...options, material: smoothWindowMaterial });
   mesh.add(windowGlow(mesh.geometry));
   return mesh;
 }

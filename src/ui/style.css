@@ -84,6 +84,8 @@ button:focus-visible {
   height: 100%;
   display: block;
   touch-action: none;
+  /* Where the picture is when it is drawn with fewer dots, and made larger to fill the page (see sharpen in game.js). */
+  transform-origin: 0 100%;
 }
 
 /* Once the world is built it fades in over the picture of it (see index.html and title.js). */
@@ -325,6 +327,37 @@ body.live .title-screen .play-button {
 }
 
 /* --- In-game HUD ---------------------------------------------------------------- */
+
+/* Fades in and out below where a toast comes, and stands still while it isn't seen. */
+.waiting-ring {
+  position: fixed;
+  top: calc(max(18px, env(safe-area-inset-top)) + 72px);
+  left: 50%;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  border: 6px solid rgba(255, 247, 228, 0.7);
+  border-top-color: #e8813a;
+  border-radius: 50%;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.6s ease,
+    visibility 0.6s;
+  z-index: 2;
+}
+.waiting-ring.on {
+  opacity: 1;
+  visibility: visible;
+  animation: spin 1.3s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .waiting-ring.on {
+    animation: none;
+  }
+}
 
 .hud #pause {
   position: fixed;
@@ -1164,7 +1197,20 @@ body.touch .keys {
 
 .travel-veil.on {
   opacity: 1;
+  pointer-events: auto;
   transition: none;
+}
+
+/* The same ring as in the pass, in the middle of the paper, once it has lain there for a moment. */
+.travel-veil .waiting-ring {
+  top: 50%;
+  margin-top: -23px;
+  border-color: rgba(47, 74, 60, 0.16);
+  border-top-color: #e8813a;
+}
+
+.travel-veil .waiting-ring.on {
+  transition-delay: 0.7s;
 }
 
 .map-place:focus-visible {

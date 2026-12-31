@@ -4,6 +4,7 @@
 // so it falls down a slot in the rock; the trestle of the easy track crosses just below, and the fall
 // is the view from it. The sound of it is the land's sound bed's already.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { RIVERS, ROCKTOWN } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
@@ -13,7 +14,10 @@ const WATER = new THREE.Color('#cdeeed');
 const WHITE = new THREE.Color('#f6fbf8');
 const SHEET = new THREE.Color('#9fd0d0');
 
-export function buildRockFalls(group) {
+export const buildRockFalls = group => runToEnd(rockFallsSlices(group));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* rockFallsSlices(group) {
   const random = createRandom(8821);
   const from = ROCKTOWN.lip - 5;
   const to = ROCKTOWN.pool + 7;

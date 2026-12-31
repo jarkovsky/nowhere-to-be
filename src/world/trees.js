@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRandom } from '../core/math.js';
+import { runToEnd } from '../core/slices.js';
 
 /** Leaves are painted pale, and each tree's own tint gives them their colour. */
 export const LEAVES = '#e8eae0';
@@ -66,6 +67,8 @@ export class Shape {
     this.tints = [];
     this.leans = [];
     this.triangles = [];
+    /** The corners that take no tint and yet are no wood: leaves painted a colour of their own, and what hangs loose. */
+    this.loose = new Set();
   }
 
   /**
@@ -117,11 +120,12 @@ export class Shape {
   reach(origin, way, first = 0, last = this.count) {
     const ray = new THREE.Ray(new THREE.Vector3(...origin), new THREE.Vector3(...way).normalize());
     const [a, b, c, hit] = [0, 0, 0, 0].map(() => new THREE.Vector3());
+    const { places, triangles } = this;
     let reach = 0;
     for (let t = first * 3; t < last * 3; t += 3) {
-      a.fromArray(this.places, this.triangles[t] * 3);
-      b.fromArray(this.places, this.triangles[t + 1] * 3);
-      c.fromArray(this.places, this.triangles[t + 2] * 3);
+      a.fromArray(places, triangles[t] * 3);
+      b.fromArray(places, triangles[t + 1] * 3);
+      c.fromArray(places, triangles[t + 2] * 3);
       if (ray.intersectTriangle(a, b, c, false, hit)) reach = Math.max(reach, hit.distanceTo(ray.origin));
     }
     return reach;
@@ -132,11 +136,18 @@ export class Shape {
    * `sheets` says it has single sheets in it that are seen from both sides.
    */
   geometry(sheets = false) {
+    return runToEnd(this.geometrySlices(sheets));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *geometrySlices(sheets = false) {
     const { places, triangles } = this;
     const corners = this.tints.length;
     const normals = new Float32Array(corners * 3);
     const [a, b, c, ab, ac] = [0, 0, 0, 0, 0].map(() => new THREE.Vector3());
+    yield 'faces';
     for (let t = 0; t < triangles.length; t += 3) {
+      if (t % 24000 === 23997) yield 'faces';
       a.fromArray(places, triangles[t] * 3);
       b.fromArray(places, triangles[t + 1] * 3);
       c.fromArray(places, triangles[t + 2] * 3);
@@ -149,7 +160,10 @@ export class Shape {
         normals[at + 2] += ab.z;
       }
     }
+    yield 'faces';
+    yield 'faces';
     for (let i = 0; i < corners; i++) {
+      if (i % 4000 === 3999) yield 'corners';
       a.fromArray(normals, i * 3).normalize();
       const lean = this.leans[i];
       if (lean) a.multiplyScalar(1 - lean[3]).addScaledVector(b.set(lean[0], lean[1], lean[2]).normalize(), lean[3]);
@@ -160,7 +174,10 @@ export class Shape {
     const normal = new Float32Array(count * 3);
     const color = new Float32Array(count * 3);
     const tinted = new Float32Array(count);
+    yield 'corners';
+    yield 'corners';
     for (let n = 0; n < count; n++) {
+      if (n % 12000 === 11999) yield 'triangles';
       const i = triangles[n];
       for (let k = 0; k < 3; k++) {
         position[n * 3 + k] = places[i * 3 + k];
@@ -177,7 +194,10 @@ export class Shape {
     geometry.computeBoundingSphere();
     // Shaded smoothly (see plant in dev/models.js).
     geometry.userData.crown = true;
+    yield 'triangles';
     geometry.userData.sheets = sheets;
+    // For what changes shape a leaf at a time: all else that takes no tint is wood (see bothShapes in scatter.js).
+    if (this.loose.size) geometry.userData.loose = Uint8Array.from(triangles, i => Number(this.loose.has(i)));
     return geometry;
   }
 }
@@ -286,17 +306,21 @@ const CONIFERS = {
 
 /**
  * A conifer of the `kind` named in CONIFERS, or 'pine' (see pineGeometry): in full 'near' the
- * camera; 'far' off as a few plain cones of the same outline and shade; and 'furthest' off as two.
+ * camera; in the 'mid' distance with fewer tiers of fewer and broader boughs; 'far' off as a few
+ * plain cones of the same outline and shade; and 'furthest' off as two.
  */
 export function coniferGeometry(kind = 'spruce', distance = 'near') {
   if (kind === 'pine') return pineGeometry(distance);
-  const { height, foot, reach, taper, tiers, boughs, slope, ragged, seed } = CONIFERS[kind];
+  const { height, foot, reach, taper, slope, ragged, seed } = CONIFERS[kind];
+  const mid = distance === 'mid';
+  const tiers = mid ? 13 : CONIFERS[kind].tiers;
+  const boughs = mid ? [16, 5] : CONIFERS[kind].boughs;
   const shape = new Shape();
   const random = createRandom(seed);
   const crown = height - foot;
   // How far out the boughs reach at a share `t` of the way up the crown.
   const reachAt = t => reach * (0.03 + 0.97 * (1 - t) ** taper);
-  if (distance !== 'near') {
+  if (distance !== 'near' && !mid) {
     // Both conifers share these, so they are made for the outline between the two.
     const [count, sides] = distance === 'far' ? [5, 5] : [2, 4];
     const wide = (CONIFERS.spruce.reach + CONIFERS.fir.reach) / 2;
@@ -320,6 +344,7 @@ export function coniferGeometry(kind = 'spruce', distance = 'near') {
       [foot * 1.2, 0.2, bark(TRUNK, 0.9)],
     ],
     [height - 1.4, bark(TRUNK, 0.7)],
+    mid ? { sides: 3, closed: false } : {},
   );
   // The tiers stand closer together towards the top, as the boughs there are shorter.
   let tip = foot;
@@ -334,7 +359,8 @@ export function coniferGeometry(kind = 'spruce', distance = 'near') {
     addBoughs(shape, random, {
       root: 0.25 * slight,
       broad: 1.5 * slight,
-      top: Math.min(height - 0.5, tip + 0.3 + radius * slope),
+      // Few tiers stand far apart, so each reaches up under the one above.
+      top: Math.min(height - 0.5, tip + (mid ? 0.55 + radius * slope * 1.1 : 0.3 + radius * slope)),
       tip,
       radius,
       branches: Math.round(boughs[0] + (boughs[1] - boughs[0]) * (k / (tiers - 1)) ** 0.8),
@@ -387,15 +413,18 @@ const PINE_FURTHEST = lobesOf(
 
 /**
  * An old pine: a long bare trunk, red high up where the bark is thin, and an open crown of a few
- * rounded masses of needles on boughs that stand out from it. 'far' off its crown has four of
- * them, and 'furthest' off three.
+ * rounded masses of needles on boughs that stand out from it. In the 'mid' distance they are plainer
+ * and their tufts fewer and bigger; 'far' off its crown has four of them, and 'furthest' off three.
  */
-export function pineGeometry(distance = 'near') {
+export const pineGeometry = (distance = 'near') => shared(`pine ${distance}`, () => buildPine(distance));
+
+function buildPine(distance) {
   const shape = new Shape();
   const random = createRandom(37);
   const middle = [0, 9.2, 0];
   const [grey, red] = [bark(TRUNK), bark(PINE_BARK)];
-  if (distance !== 'near') {
+  const mid = distance === 'mid';
+  if (distance !== 'near' && !mid) {
     // As thick as it is from near by up to its crown, or it would throw no shadow, and the crown's would lie by itself.
     const stem = [
       [0, 0.29, grey],
@@ -414,11 +443,18 @@ export function pineGeometry(distance = 'near') {
       [7.4, 0.15, red],
     ],
     [10.6, bark(PINE_BARK, 0.8)],
-    { sides: 6 },
+    mid ? { sides: 3, closed: false } : { sides: 6 },
   );
   for (const { x, y, z } of PINE_CROWN.slice(1)) {
     addBough(shape, [0, y - 1.2, 0], [x, y - 0.1, z], 0.1, bark(PINE_BARK, 0.9));
   }
+  if (mid)
+    return addLeafyCrown(shape, random, plainly(PINE_CROWN), middle, {
+      count: 76,
+      size: 1.05,
+      skirt: -0.4,
+      loose: 1.3,
+    }).geometry(true);
   // And a bough that has lost its needles.
   addBough(shape, [0, 5.2, 0], [0.5, 5.8, 1.0], 0.08, bark(PINE_BARK, 0.9));
   return addLeafyCrown(shape, random, PINE_CROWN, middle, { count: 200, size: 0.66, skirt: -0.4, loose: 1.3 }).geometry(
@@ -556,6 +592,13 @@ export function addCrown(shape, random, clumps, middle, { lumpy = 0.16, tone = 0
   return shape;
 }
 
+/** The shapes with crowns of leaves, by name: each takes some milliseconds to make, and every place it grows in shares it. */
+const made = new Map();
+function shared(name, build) {
+  if (!made.has(name)) made.set(name, build());
+  return made.get(name);
+}
+
 /** How deep a place on `clump` lies in the crease between it and the other clumps of a crown, from 0 to 1. */
 function creaseAt([x, y, z], clump, clumps) {
   return clumps.reduce((crease, other) => {
@@ -599,27 +642,42 @@ export function addLeafyCrown(
   const last = shape.count;
   const areas = lobes.map(lobe => lobe.r ** 1.4);
   const total = areas.reduce((sum, area) => sum + area, 0);
-  const grown = [];
+  // Where the tufts are, three numbers for each.
+  const grown = new Float64Array(count * 3);
+  let tufts = 0;
+  const pickLobe = () => {
+    let pick = random() * total;
+    for (let i = 0; i < lobes.length; i++) if ((pick -= areas[i]) < 0) return lobes[i];
+    return lobes[0];
+  };
+  const inAnother = (lobe, x, y, z) => {
+    for (const c of lobes) {
+      if (c === lobe) continue;
+      const [dx, dy, dz] = [(x - c.x) / c.r, (y - c.y) / (c.r * (c.tall ?? 1)), (z - c.z) / c.r];
+      if (Math.sqrt(dx * dx + dy * dy + dz * dz) < 0.94) return true;
+    }
+    return false;
+  };
   for (let n = 0; n < count; n++) {
     let [lobe, x, y, z] = [null, 0, 0, 0];
     let room = -1;
     // The best of a few places: the one furthest from the tufts there are, so that they cover the crown evenly.
     const best = { lobe: null, x: 0, y: 0, z: 0, out: new THREE.Vector3() };
     for (let tries = 0, found = 0; tries < 30 && found < 5; tries++) {
-      let pick = random() * total;
-      lobe = lobes.find((_, i) => (pick -= areas[i]) < 0) ?? lobes[0];
+      lobe = pickLobe();
       const up = skirt + random() * (1 - skirt);
       const a = random() * 6.3;
       const flat = Math.sqrt(1 - up * up);
       out.set(Math.cos(a) * flat, up, Math.sin(a) * flat);
       const { r, tall = 1 } = lobe;
       [x, y, z] = [lobe.x + out.x * r, lobe.y + out.y * r * tall, lobe.z + out.z * r];
-      const buried = lobes.some(
-        c => c !== lobe && Math.hypot((x - c.x) / c.r, (y - c.y) / (c.r * (c.tall ?? 1)), (z - c.z) / c.r) < 0.94,
-      );
-      if (buried) continue;
+      if (inAnother(lobe, x, y, z)) continue;
       found++;
-      const nearest = grown.reduce((d, g) => Math.min(d, (g[0] - x) ** 2 + (g[1] - y) ** 2 + (g[2] - z) ** 2), 1e9);
+      let nearest = 1e9;
+      for (let i = 0; i < tufts * 3 && nearest > room; i += 3) {
+        const [dx, dy, dz] = [grown[i] - x, grown[i + 1] - y, grown[i + 2] - z];
+        nearest = Math.min(nearest, dx ** 2 + dy ** 2 + dz ** 2);
+      }
       if (nearest <= room) continue;
       room = nearest;
       Object.assign(best, { lobe, x, y, z }).out.copy(out);
@@ -627,7 +685,7 @@ export function addLeafyCrown(
     if (!best.lobe) continue;
     ({ lobe, x, y, z } = best);
     out.copy(best.out);
-    grown.push([x, y, z]);
+    grown.set([x, y, z], tufts++ * 3);
     // On the lobe's faces, which lie a little in or out of its round, so that it holds on to them.
     const [r, tall] = [lobe.r, lobe.tall ?? 1];
     q.set(out.x * r, out.y * r * tall, out.z * r).normalize();
@@ -680,6 +738,9 @@ function lobesOf(table, plain = false) {
   return table.map(([r, x, y, z, tall = 1]) => ({ r, x, y, z, tall, plain }));
 }
 
+/** The same lobes, each of eight faces: a little bigger, as those lie inside the round they stand for. */
+const plainly = lobes => lobes.map(lobe => ({ ...lobe, r: lobe.r * 1.08, plain: true }));
+
 const BROAD_BARK = '#a5977f';
 
 /** A broadleaved tree's crown: a big lobe, those round its foot, and those stacked up to its top. */
@@ -696,8 +757,8 @@ const BROAD_CROWN = lobesOf([
 /** And as it is drawn far off, and furthest off. */
 const BROAD_FAR = lobesOf(
   [
-    [2.75, 0, 5.2, 0, 0.72],
-    [2.3, 0.1, 7.0, -0.1, 0.9],
+    [2.8, 0, 5.2, 0, 0.72],
+    [1.8, 0.1, 7.3, -0.1, 1.05],
   ],
   true,
 );
@@ -705,19 +766,22 @@ const BROAD_FURTHEST = lobesOf([[3, 0, 6, 0, 1.02]]);
 
 /**
  * A broadleaved tree: a full crown of leafy clumps, light on top and dark underneath, over a pale
- * trunk that forks into boughs under it. 'far' off its crown has two lobes and fewer, bigger
- * tufts, and 'furthest' off it is one clump.
+ * trunk that forks into boughs under it. In the 'mid' distance its lobes are plainer and have fewer,
+ * bigger tufts; 'far' off its crown has two of them, and 'furthest' off it is one clump.
  */
-export function broadleafGeometry(distance = 'near') {
+export const broadleafGeometry = (distance = 'near') => shared(`broadleaf ${distance}`, () => buildBroadleaf(distance));
+
+function buildBroadleaf(distance) {
   const shape = new Shape();
   const random = createRandom(71);
   const middle = [0, 6, 0];
   const trunk = bark(BROAD_BARK);
-  if (distance !== 'near') {
-    addTrunk(shape, [[0, 0.3, trunk]], [4.6, trunk], { sides: 3, closed: false });
+  const mid = distance === 'mid';
+  if (distance !== 'near' && !mid) {
+    addTrunk(shape, [[0, 0.32, trunk]], [6.4, trunk], { sides: 3, closed: false });
     const lobes = distance === 'far' ? BROAD_FAR : BROAD_FURTHEST;
     if (distance === 'far')
-      return addLeafyCrown(shape, random, lobes, middle, { count: 60, size: 1.7, skirt: -0.5, loose: 0.9 }).geometry(
+      return addLeafyCrown(shape, random, lobes, middle, { count: 60, size: 1.45, skirt: -0.5, loose: 1.1 }).geometry(
         true,
       );
     return addCrown(shape, random, lobes, middle, { lumpy: 0.14, far: true }).geometry();
@@ -730,6 +794,7 @@ export function broadleafGeometry(distance = 'near') {
       [3.0, 0.2, bark(BROAD_BARK, 0.9)],
     ],
     [5.6, bark(BROAD_BARK, 0.6)],
+    mid ? { sides: 3, closed: false } : {},
   );
   // The boughs it forks into, each up into the crown.
   for (const [x, y, z] of [
@@ -739,6 +804,13 @@ export function broadleafGeometry(distance = 'near') {
     [0.4, 4.7, -1.35],
   ])
     addBough(shape, [0, 2.4, 0], [x, y, z], 0.14, bark(BROAD_BARK, 0.85));
+  if (mid)
+    return addLeafyCrown(shape, random, plainly(BROAD_CROWN), middle, {
+      count: 230,
+      size: 0.95,
+      skirt: -0.85,
+      loose: 1.4,
+    }).geometry(true);
   return addLeafyCrown(shape, random, BROAD_CROWN, middle, {
     count: 620,
     size: 0.66,
@@ -798,13 +870,16 @@ const BIRCH_FAR = lobesOf(
 );
 const BIRCH_FURTHEST = lobesOf([[1.7, 0, 6, 0, 1.75]]);
 
-/** A birch: slim, its white trunk with dark marks showing well up into a tall crown of small clumps. */
-export function birchGeometry(distance = 'near') {
+/** A birch: slim, its white trunk with dark marks showing well up into a tall crown of small clumps; from 'mid', 'far' and 'furthest' off as the broadleaved tree is. */
+export const birchGeometry = (distance = 'near') => shared(`birch ${distance}`, () => buildBirch(distance));
+
+function buildBirch(distance) {
   const shape = new Shape();
   const random = createRandom(83);
   const middle = [0, 6, 0];
   const white = bark(BIRCH_BARK);
-  if (distance !== 'near') {
+  const mid = distance === 'mid';
+  if (distance !== 'near' && !mid) {
     const stem = [
       [0, 0.2, white],
       [4.4, 0.15, white],
@@ -824,7 +899,15 @@ export function birchGeometry(distance = 'near') {
       [3.6, 0.12, white],
     ],
     [8.4, white],
+    mid ? { sides: 3, closed: false } : {},
   );
+  if (mid)
+    return addLeafyCrown(shape, random, plainly(BIRCH_CROWN), middle, {
+      count: 125,
+      size: 0.86,
+      skirt: -0.7,
+      loose: 1.4,
+    }).geometry(true);
   // The dark marks in the bark, standing a little out of it.
   const dark = bark(BIRCH_MARKS);
   for (const [y, a] of [
@@ -864,7 +947,9 @@ export function addFruit(shape, [x, y, z], r, color, tall = 1) {
 }
 
 /** A bush: a low mound of small clumps of leaves. */
-export function bushGeometry() {
+export const bushGeometry = () => shared('bush', buildBush);
+
+function buildBush() {
   const shape = new Shape();
   const random = createRandom(97);
   return addLeafyCrown(shape, random, BUSH, [0, 0.1, 0], { count: 170, size: 0.37, skirt: -0.3, loose: 1.6 }).geometry(

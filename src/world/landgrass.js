@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../core/math.js';
 import { farField } from './farfields.js';
-import { createGrass, gridRuns } from './grass.js';
+import { grassSlices, gridRuns } from './grass.js';
 import { groundColors } from './groundcolor.js';
 import { AXIS, GRID } from './heightfield.js';
 import { BORDER } from './landsite.js';
@@ -17,7 +17,7 @@ import { heights } from './terrain.js';
 const [REACH, SQUARE] = [92, 2];
 
 /** The world's grid from where the pass begins to the border, and the land's from there on, as one: `{ columns, rows, bandsX, bandsZ, heights, colors }`. */
-function joinedGrid(pass, landColors) {
+function* joinedGrid(pass, landColors) {
   const { land, leaves, road } = pass;
   const field = farField(land);
   const world = groundColors();
@@ -36,10 +36,12 @@ function joinedGrid(pass, landColors) {
   const [columns, rows] = sideways ? [long, wide] : [wide, long];
   const joined = { heights: new Float32Array(wide * long), colors: new Uint8Array(wide * long * 4) };
   const before = south ? near.length : 0;
+  yield 'grass';
   for (let j = 0; j < long; j++) {
     const theirs = j - before;
     const ours = south ? near[j] : near[j - own.length];
     const isOurs = south ? j < before : j >= own.length;
+    if (j % 24 === 23) yield 'grass';
     for (let i = 0; i < wide; i++) {
       const at = sideways ? i * columns + j : j * columns + i;
       const [from, tones, k] = isOurs
@@ -84,7 +86,7 @@ function maskOver({ x0, z0, size: metres }, texels) {
 /**
  * The grass of a far land's pass, and of the whole land if it is `meadow`, less `clearings`
  * ({ x, z, r }), where it is short. `landColors` are the colours of its ground (see colors in
- * farfields.js). It is made a slice at a time, and given back as createGrass does, with `drop()` to let go of its textures.
+ * farfields.js). It is made a slice at a time, and given back as createGrass does (see grass.js), with `drop()` to let go of its textures.
  */
 export function* landGrass(land, landColors, { meadow = false, clearings = [] } = {}) {
   const pass = PASSES.find(one => one.land === land);
@@ -101,7 +103,7 @@ export function* landGrass(land, landColors, { meadow = false, clearings = [] } 
   const texels = meadow ? 1536 : 1024;
   const mask = maskOver(area, texels);
   for (let px = area.x0; px < area.x0 + size; px += SQUARE) {
-    if ((px - area.x0) % 32 === 0) yield 'grass';
+    if ((px - area.x0) % (SQUARE * 4) === 0) yield 'grass';
     for (let pz = area.z0; pz < area.z0 + size; pz += SQUARE) {
       const [mx, mz] = [px + SQUARE / 2, pz + SQUARE / 2];
       const within = land.outside(mx, mz) < 0;
@@ -117,8 +119,9 @@ export function* landGrass(land, landColors, { meadow = false, clearings = [] } 
   }
   for (const way of land.ways) {
     const track = way.kind === 'track';
-    yield 'grass';
+    let marked = 0;
     for (let along = 0; along <= way.path.length; along += 0.7) {
+      if (marked++ % 120 === 0) yield 'grass';
       const p = way.path.at(along);
       // Short between the ruts of a track, and none on them or on a road.
       if (track) {
@@ -133,20 +136,17 @@ export function* landGrass(land, landColors, { meadow = false, clearings = [] } 
   for (const { x: cx, z: cz, r } of clearings) mask.clear(cx, cz, r * 0.6, r * 0.4, 0.72);
   yield 'grass';
   const clear = new THREE.DataTexture(mask.bytes, texels, texels, THREE.RedFormat);
-  const { colors, ...grid } = joinedGrid(pass, landColors);
+  const { colors, ...grid } = yield* joinedGrid(pass, landColors);
   yield 'grass';
   const ground = new THREE.DataTexture(colors, grid.columns, grid.rows, THREE.RGBAFormat);
   for (const texture of [clear, ground]) {
     texture.magFilter = texture.minFilter = THREE.LinearFilter;
     texture.needsUpdate = true;
   }
-  const grass = createGrass({ ground, colors, clear, clearBytes: mask.bytes, area, grid });
+  const grass = yield* grassSlices({ ground, colors, clear, clearBytes: mask.bytes, area, grid });
   return {
     ...grass,
-    drop() {
-      clear.dispose();
-      ground.dispose();
-      grass.dropHeights();
-    },
+    /** The textures it is drawn with, to be let go of with the land. */
+    textures: [clear, ground, grass.heightMap],
   };
 }

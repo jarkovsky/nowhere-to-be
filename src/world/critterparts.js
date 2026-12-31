@@ -676,7 +676,7 @@ function sealWithHead() {
 export const CRITTER_MODELS = [
   ['stork', 'Stork', () => meshOf(storkStanding())],
   ['stork.flying', 'Stork (flying)', () => meshOf(storkFlying())],
-  ['heron', 'Heron', () => meshOf(heronStanding())],
+  ['heron.standing', 'Heron', () => meshOf(heronStanding())],
   ['heron.flying', 'Heron (flying)', () => withWings(heronFlying(), heronWing(), 0.12)],
   ['swan', 'Swan', () => meshOf(swan())],
   ['cygnet', 'Cygnet', () => meshOf(swan(true))],

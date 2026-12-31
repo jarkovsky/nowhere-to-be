@@ -208,14 +208,19 @@ const mesh = geometry => {
   return made;
 };
 
-/** A block of containers, corrugated within `far` metres of its middle and plain beyond. */
-export function containerBlock(boxes, far) {
+/** A block of containers, corrugated within `far` metres of its middle and plain beyond, made a slice at a time (see core/slices.js). */
+export function* containerBlockSlices(boxes, far) {
   const middle = new THREE.Vector3();
   for (const { x, y, z } of boxes) middle.add(spot.set(x, y, z));
   middle.divideScalar(boxes.length);
-  const [near, plain] = [false, true].map(plain =>
-    mesh(containerGeometry(boxes, { plain }).translate(-middle.x, -middle.y, -middle.z)),
-  );
+  const made = [];
+  for (const plain of [false, true]) {
+    const geometry = containerGeometry(boxes, { plain });
+    yield 'containers';
+    made.push(mesh(geometry.translate(-middle.x, -middle.y, -middle.z)));
+    yield 'containers';
+  }
+  const [near, plain] = made;
   plain.visible = false;
   const block = new THREE.LOD().addLevel(near, 0).addLevel(plain, far);
   block.position.copy(middle);

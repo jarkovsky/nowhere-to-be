@@ -77,16 +77,31 @@ export function createObstacleIndex(obstacles) {
   const cells = new Map();
   // One number for each cell, no two cells sharing one, out to half a million metres either way.
   const key = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
-  const add = obstacle => {
+  /** Calls `visit(k)` with the number of each cell the obstacle's bounds reach into. */
+  const eachCell = (obstacle, visit) => {
     const box = bounds(obstacle);
+    // One that lacks a number would be in no cell, and the car would go through it. The published game does without it.
+    if (!Object.values(box).every(Number.isFinite)) {
+      if (import.meta.env?.PROD) return;
+      throw new Error(`an obstacle must say where it is and how large: ${JSON.stringify(obstacle)}`);
+    }
     for (let cx = Math.floor(box.minX / CELL); cx <= Math.floor(box.maxX / CELL); cx++) {
-      for (let cz = Math.floor(box.minZ / CELL); cz <= Math.floor(box.maxZ / CELL); cz++) {
-        const k = key(cx, cz);
-        if (!cells.has(k)) cells.set(k, []);
-        cells.get(k).push(obstacle);
-      }
+      for (let cz = Math.floor(box.minZ / CELL); cz <= Math.floor(box.maxZ / CELL); cz++) visit(key(cx, cz));
     }
   };
+  const add = obstacle =>
+    eachCell(obstacle, k => {
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(obstacle);
+    });
+  const remove = obstacle =>
+    eachCell(obstacle, k => {
+      const list = cells.get(k);
+      const at = list ? list.indexOf(obstacle) : -1;
+      // The rest keep their order: which of two things a car touches at once pushes it first makes a difference.
+      if (at >= 0) list.splice(at, 1);
+      if (list?.length === 0) cells.delete(k);
+    });
   for (const obstacle of obstacles) add(obstacle);
   const found = new Set();
   return {
@@ -94,6 +109,16 @@ export function createObstacleIndex(obstacles) {
     add(more) {
       for (const obstacle of more) add(obstacle);
     },
+    /**
+     * Takes away obstacles that were added: those of a place that is let go of. They must lie where they did
+     * when they were added. It takes as long as there are of them, however many others there are.
+     */
+    remove(gone) {
+      for (const obstacle of gone) remove(obstacle);
+      found.clear();
+    },
+    /** How many cells have anything in them. */
+    size: () => cells.size,
     /**
      * Obstacles whose bounds may touch a circle at (x, z), for something whose wheels are at
      * height `y`: on the ground, unless it says otherwise. One switched `off` is left out.

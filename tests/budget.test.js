@@ -4,12 +4,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import './dom.js';
+import { ROUTES, lineOf } from '../scripts/routes.mjs';
 import { RESTING, createRest } from '../src/core/resting.js';
 import { FOOT, createTraffic } from '../src/vehicles/traffic.js';
 import { letGoOfShades } from '../src/world/build.js';
 import { buildLandmarks, landmarkCensus } from '../src/world/landmarks/index.js';
+import { createAtmosphere } from '../src/world/atmosphere.js';
 import { createLater } from '../src/world/later.js';
+import * as LAYOUT from '../src/world/layout.js';
+import { updateShown } from '../src/world/matrices.js';
+import { SHADOW_LAYER } from '../src/world/scatter.js';
 import { buildScenery } from '../src/world/scenery.js';
+import { lookThroughHaze } from '../src/world/sight.js';
+import { castShadows, createShadowMaps } from '../src/world/shadows.js';
+import { drivingHeight } from '../src/world/terrain.js';
 
 const FRAME = 1 / 60;
 
@@ -63,6 +71,8 @@ test('traffic nobody can see is moved a few times a second, and still gets as fa
 // The world as the game builds it: what lies near the start, and the rest once that has been drawn.
 let kept = 0;
 let gone = 0;
+/** How many bytes the numbers let go of took up. */
+const sizes = new WeakMap();
 /** Lets go of the shades under `root`, and then does as the renderer does once it has sent them to the graphics card. */
 const drawn = root => {
   letGoOfShades(root);
@@ -73,6 +83,7 @@ const drawn = root => {
       const attribute = shades?.data ?? shades;
       if (!attribute?.array) continue;
       const { byteLength } = attribute.array;
+      sizes.set(attribute, byteLength);
       attribute.onUploadCallback();
       if (attribute.array) kept += byteLength;
       else gone += byteLength;
@@ -83,12 +94,12 @@ const scene = new THREE.Scene();
 const later = createLater(root => root && drawn(root));
 const scenery = buildScenery(scene, later);
 const landmarks = buildLandmarks(scene, [...scenery.obstacles], later, landmarkCensus());
+drawn(scene.getObjectByName('scenery'));
+for (const { group } of Object.values(landmarks.places)) if (group) drawn(group);
+// The places built later are made after the first ones have been drawn, some of the same shapes.
+later.all(0, 0);
 
 test('nothing looks again at the colours and normals let go of once they are drawn', () => {
-  drawn(scene.getObjectByName('scenery'));
-  for (const { group } of Object.values(landmarks.places)) if (group) drawn(group);
-  // The places built later are made after the first ones have been drawn, some of the same shapes.
-  later.all(0, 0);
   assert.ok(gone > 50e6 && gone > kept * 5, `let go of ${gone / 1e6} MB and kept ${kept / 1e6} MB`);
   // Then everything goes about its business for a while, the car by each place in turn.
   const places = Object.values(landmarks.places).filter(({ sphere }) => Number.isFinite(sphere.radius));
@@ -129,4 +140,218 @@ test('only the landmarks in view, or coming into it, are moved every frame', () 
       assert.ok(awake <= 70, `${awake} landmarks awake at ${name}, looking (${dx}, ${dz})`);
     }
   }
+});
+
+/**
+ * Has what casts drawn into `shadows`, the maps of `sun`, by a stand-in for the renderer that goes through it as three.js
+ * does. Returns what draws a frame of them for `camera` and gives how many `draws` of the wide maps there were in
+ * it, and how many `triangles` went into all three.
+ */
+function shadowsDrawn(sun, shadows) {
+  const frame = { draws: 0, triangles: 0 };
+  const shadowMap = {
+    render([light], root, camera) {
+      const map = shadows.maps.find(one => one.camera === light.shadow.camera);
+      light.shadow.updateMatrices(light);
+      const walk = object => {
+        if (!object.visible) return;
+        const { geometry } = object;
+        if (object.isMesh && object.castShadow && object.layers.test(camera.layers))
+          if (!object.frustumCulled || map.intersectsObject(object)) {
+            const corners = Math.min(geometry.drawRange.count, (geometry.index ?? geometry.attributes.position).count);
+            frame.triangles += (corners / 3) * (object.isInstancedMesh ? object.count : 1);
+          }
+        for (const child of object.children) walk(child);
+      };
+      walk(root);
+      if (map.level) frame.draws++;
+    },
+  };
+  const valley = scene.getObjectByName('scenery');
+  const targets = shadows.maps.map(() => ({}));
+  castShadows({ shadowMap }, sun, shadows, targets, map => [valley, scenery.casters(map), ...landmarks.near(map)]);
+  return camera => {
+    Object.assign(frame, { draws: 0, triangles: 0 });
+    shadowMap.render([sun], scene, camera);
+    return frame;
+  };
+}
+
+/**
+ * Takes the camera along the first `metres` of the route `name` (see scripts/routes.mjs), a
+ * frame at a time at 14 m/s, everything standing about it kept as the game keeps it, and counts
+ * what each frame would send to the graphics chip and draw: `sent` in all and `most` in one frame, in
+ * bytes, and the most `calls` and `triangles` a view takes, without the shadows'; and how many triangles go into the
+ * shadow maps, `shaded` over all of its `frames`.
+ */
+function drivePast(name, metres) {
+  const line = lineOf(ROUTES[name](LAYOUT));
+  const camera = new THREE.PerspectiveCamera(50, 1.55, 0.5, 1900);
+  const sun = new THREE.DirectionalLight();
+  const shadows = createShadowMaps(sun);
+  const cast = shadowsDrawn(sun, shadows);
+  const ahead = new THREE.Vector3();
+  const view = new THREE.Frustum();
+  const through = new THREE.Matrix4();
+  const sphere = new THREE.Sphere();
+  const versions = new WeakMap();
+  const count = { sent: 0, most: 0, calls: 0, triangles: 0, refills: 0, shaded: 0, frames: 0 };
+
+  /** How many bytes of `attribute` a frame sends: all of it the first time it is drawn, then the parts of it that changed. */
+  function sends(attribute) {
+    const source = attribute?.data ?? attribute;
+    if (!source) return 0;
+    const before = versions.get(source);
+    if (before === source.version) return 0;
+    versions.set(source, source.version);
+    if (before === undefined) {
+      const { byteLength } = source.array ?? { byteLength: sizes.get(source) };
+      source.onUploadCallback?.();
+      return byteLength;
+    }
+    count.refills++;
+    if (!source.updateRanges.length) return source.array.byteLength;
+    const sent = source.updateRanges.reduce((sum, range) => sum + range.count, 0) * source.array.BYTES_PER_ELEMENT;
+    // The renderer forgets the parts once it has sent them.
+    source.clearUpdateRanges();
+    return sent;
+  }
+
+  /** What the frame draws and sends, for the camera and for the shadows. */
+  function look() {
+    const frame = { sent: 0, calls: 0, triangles: 0 };
+    const add = object => {
+      const { geometry, material } = object;
+      if (!geometry || !material) return;
+      // What only casts a shadow, into whichever of the sun's maps, is on a layer of its own.
+      const casts = object.layers.mask >= 1 << SHADOW_LAYER;
+      if (!casts && object.frustumCulled) {
+        const bounds =
+          object.boundingSphere ??
+          (geometry.boundingSphere || (geometry.computeBoundingSphere(), geometry.boundingSphere));
+        if (!view.intersectsSphere(sphere.copy(bounds).applyMatrix4(object.matrixWorld))) return;
+      }
+      for (const attribute of [
+        ...Object.values(geometry.attributes),
+        geometry.index,
+        object.instanceMatrix,
+        object.instanceColor,
+      ])
+        frame.sent += sends(attribute);
+      if (casts) return;
+      const corners = Math.min(geometry.drawRange.count, (geometry.index ?? geometry.attributes.position).count);
+      frame.calls += Array.isArray(material) ? geometry.groups.length : 1;
+      frame.triangles += (corners / 3) * (object.isInstancedMesh ? object.count : 1);
+    };
+    scene.traverseVisible(add);
+    // What casts into the wide shadow maps isn't in the scene, and is sent like the rest.
+    for (const map of shadows.maps.slice(1)) scenery.casters(map).traverseVisible(add);
+    return frame;
+  }
+
+  const pace = 14 * FRAME;
+  for (let s = 0, frames = 0; s < metres; s += pace, frames++) {
+    const car = line[Math.floor(s)];
+    const [dx, dz] = [-Math.sin(car.heading), -Math.cos(car.heading)];
+    const ground = drivingHeight(car.x, car.z);
+    camera.position.set(car.x - dx * 9, ground + 4, car.z - dz * 9);
+    camera.lookAt(car.x + dx * 8, ground + 1.2, car.z + dz * 8);
+    camera.updateMatrixWorld();
+    view.setFromProjectionMatrix(through.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // The light goes along with the car.
+    sun.target.position.set(car.x, ground, car.z);
+    sun.position.set(car.x + 90, ground + 140, car.z + 60);
+    lookThroughHaze(0.0016, camera);
+    landmarks.update(FRAME, 0, {
+      crossingClosed: false,
+      player: { x: car.x, z: car.z, speed: 14, heading: car.heading },
+    });
+    shadows.follow(camera.getWorldDirection(ahead), FRAME);
+    scenery.update(FRAME, camera, shadows.maps);
+    landmarks.show(camera);
+    updateShown(scene);
+    const frame = look();
+    const { triangles } = cast(camera);
+    // The first frames fill in what is round the start.
+    if (frames < 60) continue;
+    count.sent += frame.sent;
+    count.shaded += triangles;
+    count.frames++;
+    for (const key of ['calls', 'triangles']) count[key] = Math.max(count[key], frame[key]);
+    count.most = Math.max(count.most, frame.sent);
+  }
+  return count;
+}
+
+/**
+ * What each route may cost at the most: MB sent to the graphics chip for every 100 m (`sent`) and in
+ * the worst frame (`most`), buffers filled again for every 100 m (`refills`), and the calls and the
+ * thousands of triangles of the fullest view. They are what the routes take now and a tenth more:
+ * bring them down when something is made cheaper, and think twice before putting one up.
+ */
+const LIMITS = {
+  valley: { sent: 25.6, most: 4.6, refills: 3540, calls: 240, triangles: 795, shaded: 59 },
+  forest: { sent: 7.9, most: 0.4, refills: 2800, calls: 122, triangles: 620, shaded: 124 },
+  gorge: { sent: 21.5, most: 2.7, refills: 4540, calls: 280, triangles: 1355, shaded: 139 },
+  newtown: { sent: 40.6, most: 4.3, refills: 9050, calls: 187, triangles: 1035, shaded: 262 },
+  winter: { sent: 46, most: 8.7, refills: 5210, calls: 297, triangles: 1280, shaded: 55 },
+};
+
+test('what is sent and drawn along the way stays within its limits', () => {
+  const METRES = 320;
+  const over = [];
+  for (const [name, limits] of Object.entries(LIMITS)) {
+    const { sent, most, refills, calls, triangles, shaded, frames } = drivePast(name, METRES);
+    const hundreds = METRES / 100;
+    const cost = {
+      sent: sent / 1e6 / hundreds,
+      most: most / 1e6,
+      refills: refills / hundreds,
+      calls,
+      triangles: triangles / 1000,
+      shaded: shaded / frames / 1000,
+    };
+    for (const [what, limit] of Object.entries(limits))
+      if (cost[what] > limit) over.push(`${name}: ${what} ${cost[what].toFixed(2)}, at most ${limit}`);
+  }
+  assert.deepEqual(over, []);
+});
+
+test('standing still while the sun comes up, the shadow maps cost little more than they do by day', () => {
+  const sun = new THREE.DirectionalLight();
+  const sky = createAtmosphere(
+    Object.assign(new THREE.Scene(), { background: new THREE.Color(), fog: new THREE.FogExp2() }),
+    sun,
+    new THREE.HemisphereLight(),
+  );
+  const shadows = createShadowMaps(sun);
+  const cast = shadowsDrawn(sun, shadows);
+  const camera = new THREE.PerspectiveCamera(50, 1.55, 0.5, 1900);
+  const car = lineOf(ROUTES.valley(LAYOUT))[0];
+  const [dx, dz] = [-Math.sin(car.heading), -Math.cos(car.heading)];
+  const ground = drivingHeight(car.x, car.z);
+  camera.position.set(car.x - dx * 9, ground + 4, car.z - dz * 9);
+  camera.lookAt(car.x + dx * 8, ground + 1.2, car.z + dz * 8);
+  camera.updateMatrixWorld();
+  lookThroughHaze(0.0016, camera);
+  landmarks.show(camera);
+  const ahead = camera.getWorldDirection(new THREE.Vector3());
+  // From the end of the night until the sun stands where it does by day.
+  const [NIGHT, SECONDS, FPS] = [320, 60, 30];
+  for (let i = 0; i < NIGHT; i++) sky.update(1, car, true);
+  const sums = { draws: 0, triangles: 0 };
+  let most = 0;
+  for (let i = -FPS; i < SECONDS * FPS; i++) {
+    sky.update(1 / FPS, car, true);
+    shadows.follow(ahead, 1 / FPS);
+    scenery.update(1 / FPS, camera, shadows.maps);
+    const { draws, triangles } = cast(camera);
+    if (i < 0) continue;
+    sums.draws += draws;
+    sums.triangles += triangles;
+    most = Math.max(most, triangles);
+  }
+  const [a, b] = [sums.draws / SECONDS, sums.triangles / SECONDS / 60 / 1000];
+  const said = `${a.toFixed(1)} draws of the wide maps a second, ${b.toFixed(0)} thousand triangles a sixtieth of one, ${(most / 1000).toFixed(0)} at most in a frame`;
+  assert.ok(a < 5 && b < 84 && most < 1.8e6, said);
 });

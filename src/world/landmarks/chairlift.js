@@ -245,6 +245,7 @@ export function* chairliftSlices(group, obstacles) {
     let last = point(0, s);
     for (let d = 3; d <= length + 0.01; d += 3) {
       const next = point(Math.min(d, length), s);
+      yield 'pylons';
       parts.beam(last, next, 0.05, ROPE);
       last = next;
     }

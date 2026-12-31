@@ -145,6 +145,74 @@ test('a place built in slices is built a few slices a frame, hidden meanwhile, a
   assert.equal(later.step(0, 0, 3, clock), false);
 });
 
+test('it is known how long a place can wait, and one not there in time is only built at once when the camera is upon it', () => {
+  const built = [];
+  let away = null;
+  const later = createLater((root, obstacles, from) => {
+    away = from;
+  });
+  assert.equal(later.room(0, 0), Infinity);
+  later.add(place('ahead', 1000, 0, 50, built));
+  later.add(place('behind', -2000, 0, 50, built));
+  assert.equal(later.room(0, 0), 650);
+  assert.equal(later.room(700, 0), -50);
+  // It should be there by now, but may still be built a slice at a time until the camera is within 120 m of it.
+  later.near(700, 0, 120);
+  assert.deepEqual(built, []);
+  later.near(840, 0, 120);
+  assert.deepEqual(built, ['ahead']);
+  // Whoever puts it in the game is told how far off it is from anywhere.
+  assert.equal(away(0, 0), 950);
+  assert.equal(later.room(840, 0), 2490);
+});
+
+test('the place that must be there soonest is built first, though another lies nearer', () => {
+  const built = [];
+  const later = createLater();
+  later.add({ ...place('near', 400, 0, 50, built), near: 100 });
+  later.add({ ...place('wanted', 600, 0, 50, built), near: 700 });
+  assert.equal(later.room(0, 0), -150);
+  later.step(0, 0, 0);
+  assert.deepEqual(built, ['wanted']);
+});
+
+test('the places that wait are not all looked at again in every frame', () => {
+  let asked = 0;
+  const later = createLater();
+  for (let i = 0; i < 500; i++) {
+    later.add({ ...place(`${i}`, 5000 + i, 0, 50, []), beyond: x => (asked++, 5000 + i - x) });
+  }
+  const FRAMES = 400;
+  for (let frame = 0; frame < FRAMES; frame++) {
+    // As the game asks: about the car, and about where it is going.
+    const x = frame * 0.5;
+    for (const at of [x, x + 150]) assert.ok(later.room(at, 0) <= 4700 - at && later.room(at, 0) > 4690 - at);
+    later.near(x, 0, 120);
+  }
+  assert.ok(asked / FRAMES < 500 / 4, `${asked / FRAMES} of the 500 a frame`);
+});
+
+test('a place that cannot be built is told of and left out, and the rest are built', () => {
+  const [built, lost] = [[], []];
+  const later = createLater(undefined, (name, error) => lost.push(`${name}: ${error.message}`));
+  function* breaks() {
+    yield;
+    throw new Error('no stone');
+  }
+  later.add({ ...place('broken', 400, 0, 50, built), build: breaks });
+  later.add({
+    ...place('whole', 500, 0, 50, built),
+    build() {
+      throw new Error('no wood');
+    },
+  });
+  later.add(place('good', 600, 0, 50, built));
+  for (let i = 0; i < 6; i++) later.step(0, 0, 0);
+  assert.deepEqual(lost, ['broken: no stone', 'whole: no wood']);
+  assert.deepEqual(built, ['good']);
+  assert.equal(later.room(0, 0), Infinity);
+});
+
 test('the far landmarks are left for later, work without them meanwhile and are all there once built', () => {
   const census = landmarkCensus();
   const everything = [];
@@ -185,13 +253,15 @@ test('the far landmarks are left for later, work without them meanwhile and are 
 
   // Some are built a slice at a time, as the game does while it is played: one half built is out of
   // the picture until it is all there.
-  for (let i = 0; i < 40; i++) {
+  let slices = 0;
+  while (later.count() > waiting.length - 3) {
     later.step(FOOTHILLS.x, FOOTHILLS.z, 0);
+    slices++;
     for (const group of scene.children.filter(child => !child.visible)) {
       assert.equal(landmarks.places[group.name].group, null, `${group.name} is half built`);
     }
   }
-  assert.ok(later.count() < waiting.length && later.count() > 0);
+  assert.ok(slices > 30, `three places in ${slices} slices`);
   // Built for a jump to the foothills, every one of them is there as it would have been from the start.
   later.all(FOOTHILLS.x, FOOTHILLS.z);
   assert.equal(later.count(), 0);
@@ -232,8 +302,14 @@ test('the lands beyond the valley are left for later, and their obstacles join t
   const beach = { beyond: (x, z) => polygonDistance(BEACH.outline, x, z) };
   const LANDS = [LAKELAND, ROCKTOWN, FOOTHILLS, LOFOTEN, mountains, forest, harbour, gorge, newtown, beach];
   const added = [];
-  const later = createLater((root, more) => added.push(...more));
-  const scenery = buildScenery(new THREE.Scene(), later);
+  const scene = new THREE.Scene();
+  const handed = [];
+  const later = createLater((root, more) => {
+    handed.push(root);
+    added.push(...more);
+  });
+  const scenery = buildScenery(scene, later);
+  const parts = scene.getObjectByName('scenery').children.length;
   // The scenery of the lands that can't be made out from the start, and the grass of the seven with grass of their own.
   assert.equal(later.count(), 16, later.order(SPAWN.x, SPAWN.z).join());
   for (const land of LANDS) {
@@ -242,7 +318,16 @@ test('the lands beyond the valley are left for later, and their obstacles join t
     const edge = Math.min(...[SPAWN, CAMP].map(away));
     assert.ok(edge > NEAR + 100, `a land is ${Math.round(edge)} m from the start`);
   }
+  // Half built, a land's scenery is in no picture: its shaders would be compiled while the frame waits.
+  const half = () => scene.getObjectByName('scenery').children.slice(parts);
+  for (let slices = 0; slices < 200 && !handed.length; slices++) {
+    later.step(SPAWN.x, SPAWN.z, 0);
+    if (!handed.length) assert.ok(half().every(root => root.isGroup && !root.visible));
+  }
   later.all(SPAWN.x, SPAWN.z);
+  // What each is made of is handed over whole, so that its shaders are compiled before it is drawn.
+  assert.deepEqual(scene.getObjectByName('scenery').children.slice(parts), handed);
+  assert.ok(handed.every(root => root.children.length > 0));
   // The lands' scenery is placed with random numbers of its own, so it comes out the same wherever it is
   // built; the valley's draws on numbers shared through the module, so a second build of it differs.
   const whole = buildScenery(new THREE.Scene());

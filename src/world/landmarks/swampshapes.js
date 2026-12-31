@@ -72,11 +72,11 @@ class Wetland extends Growth {
   }
 
   /** A crown as the rainforest's are, but with its dark inside only `core` as big as its lobes, so that the leaves stand clear of it. */
-  crown(random, lobes, middle, look) {
-    if (!look.core) return super.crown(random, lobes, middle, look);
+  *crownSlices(random, lobes, middle, look) {
+    if (!look.core) return yield* super.crownSlices(random, lobes, middle, look);
     const inside = lobes.map(lobe => ({ ...lobe, r: lobe.r * look.core }));
     addCrown(this, random, inside, middle, { lumpy: 0.12, deep: look.deep });
-    return this.leaves(random, lobes, middle, look);
+    return yield* this.leavesSlices(random, lobes, middle, look);
   }
 
   /** A beard of moss: a few ragged strands hanging side by side from (x, y, z), the longest `long` metres, each widest near its top. */
@@ -328,7 +328,7 @@ const leaning =
  * A bald cypress, about sixteen metres tall, one of two. Its foot goes straight down as far as the
  * water ever comes, so that it meets its image.
  */
-export function cypressGeometry(kind) {
+export function* cypressGeometry(kind) {
   const random = createRandom(7203 + kind);
   const { lean, lobes: plan, leaves, beards } = CYPRESS[kind];
   const at = leaning(lean);
@@ -352,13 +352,13 @@ export function cypressGeometry(kind) {
   );
   const lobes = plan(random);
   growth.limbs(at, lobes.slice(0, 13), { thick: 0.12, color: times(cypress, 0.9) });
-  growth.crown(random, lobes, [0, 10.6, 0], leaves);
+  yield* growth.crownSlices(random, lobes, [0, 10.6, 0], leaves);
   growth.beards(random, lobes, beards, [0.7, 2.9], 0.34);
-  return growth.geometry(true);
+  return yield* growth.geometrySlices(true);
 }
 
 /** Either of them far off, and with `image` what is made out of it in the water. */
-export function plainCypressGeometry(image = false) {
+export function* plainCypressGeometry(image = false) {
   const random = createRandom(7207);
   const growth = new Wetland();
   const { cypress, wet } = TRUNK;
@@ -385,14 +385,14 @@ export function plainCypressGeometry(image = false) {
     ],
     true,
   );
-  growth.crown(random, lobes, [0, 10.6, 0], {
+  yield* growth.crownSlices(random, lobes, [0, 10.6, 0], {
     count: image ? 96 : 90,
     size: image ? 0.92 : 0.98,
     loose: 1.4,
     skirt: -0.7,
     deep: 0.55,
   });
-  return growth.geometry(true);
+  return yield* growth.geometrySlices(true);
 }
 
 /** Cypress knees: a handful of smooth pegs, waisted and round-headed, standing up out of the water by a tree. */
@@ -515,7 +515,7 @@ const OAK = [
 ];
 
 /** A live oak: a thick short trunk, long crooked boughs held out low and wide, and moss hanging from all of them. */
-export function oakGeometry() {
+export function* oakGeometry() {
   const random = createRandom(7240);
   const growth = new Wetland();
   const { oak, mossy } = TRUNK;
@@ -540,12 +540,18 @@ export function oakGeometry() {
       random,
     );
   });
-  growth.crown(random, lobes, [0, 3.6, 0], { count: 1250, size: 0.56, loose: 1.5, skirt: -0.7, deep: 0.58 });
+  yield* growth.crownSlices(random, lobes, [0, 3.6, 0], {
+    count: 1250,
+    size: 0.56,
+    loose: 1.5,
+    skirt: -0.7,
+    deep: 0.58,
+  });
   growth.beards(random, lobes, 7, [0.8, 2.6], 0.36);
-  return growth.geometry(true);
+  return yield* growth.geometrySlices(true);
 }
 
-export function plainOakGeometry() {
+export function* plainOakGeometry() {
   const random = createRandom(7241);
   const growth = new Wetland();
   growth.stem(
@@ -565,12 +571,18 @@ export function plainOakGeometry() {
     ],
     true,
   );
-  growth.crown(random, lobes, [0, 3.6, 0], { count: 150, size: 1.35, loose: 1.3, skirt: -0.6, deep: 0.55 });
-  return growth.geometry(true);
+  yield* growth.crownSlices(random, lobes, [0, 3.6, 0], {
+    count: 150,
+    size: 1.35,
+    loose: 1.3,
+    skirt: -0.6,
+    deep: 0.55,
+  });
+  return yield* growth.geometrySlices(true);
 }
 
 /** A mangrove: roots that arch out from a short trunk and down into the water, some of them forking, under a low dense crown of glossy leaves. */
-export function mangroveGeometry() {
+export function* mangroveGeometry() {
   const random = createRandom(7260);
   const growth = new Wetland();
   const { root, wet } = TRUNK;
@@ -619,8 +631,14 @@ export function mangroveGeometry() {
     [0.8, -0.5, 4.55, 0.4, 0.75],
   ]);
   growth.limbs(() => [0.1, 0.06], lobes.slice(1, 6), { thick: 0.07, color: root, sides: 3, under: 0.6 });
-  growth.crown(random, lobes, [0, 2.2, 0], { count: 620, size: 0.38, loose: 1.5, skirt: -0.8, deep: 0.56 });
-  return growth.geometry(true);
+  yield* growth.crownSlices(random, lobes, [0, 2.2, 0], {
+    count: 620,
+    size: 0.38,
+    loose: 1.5,
+    skirt: -0.8,
+    deep: 0.56,
+  });
+  return yield* growth.geometrySlices(true);
 }
 
 /** The same from far off. As an `image` it has hardly any roots: with all of them, they and their image close up into a cage. */
@@ -778,7 +796,7 @@ const WOODS = {
  * than they are wide and uneven along the top, with a few pale trunks showing in their shade. `look` is how
  * close they are seen from: 'beside' the road, 'close' over a stretch of water, or 'far'.
  */
-export function woodsGeometry(look) {
+export function* woodsGeometry(look) {
   const random = createRandom(7297);
   const growth = new Wetland();
   const color = times(TRUNK.cypress, 0.62);
@@ -805,10 +823,10 @@ export function woodsGeometry(look) {
     ],
     look === 'far',
   );
-  growth.crown(random, lobes, [0, 0.1, 0], {
+  yield* growth.crownSlices(random, lobes, [0, 0.1, 0], {
     ...WOODS[look],
   });
-  return growth.geometry(true);
+  return yield* growth.geometrySlices(true);
 }
 
 // --- The sedge, the reeds and the lilies ----------------------------------------------------------

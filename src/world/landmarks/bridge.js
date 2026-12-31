@@ -456,7 +456,7 @@ export function* bridgeSlices(scene, obstacles) {
     }
     SOLID[bridge.style](bridge, obstacles);
     const { x, z, length } = bridge;
-    scene.add(nearAndFar(near, simple, { x, y: deckHeight(0, bridge), z }, length / 2 + FAR));
+    scene.add(yield* nearAndFar(near, simple, { x, y: deckHeight(0, bridge), z }, length / 2 + FAR));
     yield 'bridge';
   }
 }

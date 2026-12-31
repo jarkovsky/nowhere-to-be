@@ -88,6 +88,7 @@ export function* rockTunnelSlices(group, obstacles) {
         frame(along, side * (run / 2 + 0.25), WALL_HIGH + rise / 2 + 0.55, side * lean + (random() - 0.5) * 0.06),
         { tone: 0.88 + random() * 0.1, pale: 0.05 },
       );
+      yield 'walls';
       // Rock heaped against the outside of the wall, up the slope of the cutting, to hide the strip between.
       stones.block([5.4, 7.5, length + 1.5], (k + 1) % 3, frame(along, side * (HALF + 4.4), 3.2), {
         tone: 0.92,

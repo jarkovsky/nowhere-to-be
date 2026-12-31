@@ -74,7 +74,11 @@ import {
 import { tumbleweedGeometry } from '../world/landmarks/desert.js';
 import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial, vertexColorMaterial } from '../world/build.js';
 import { foliageMaterial } from '../world/detail.js';
+import { everyLandPack } from '../world/landpacks.js';
 import { model, modelNames } from '../world/models.js';
+
+// The far lands' own models are shown with the rest.
+await everyLandPack();
 
 const NAMES = {
   offroader: 'Off-roader',

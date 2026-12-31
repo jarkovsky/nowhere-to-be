@@ -77,6 +77,7 @@ export function createUI({ journal, pictures, on }) {
   let toastTimer = null;
   let showroom = false;
   let mapOpen = false;
+  let waiting = false;
   const toastQueue = [];
 
   // --- Title screen and HUD -------------------------------------------------------
@@ -352,6 +353,12 @@ export function createUI({ journal, pictures, on }) {
       $('siren').hidden = !(shown && on);
       $('siren').setAttribute('aria-pressed', String(sounding));
       placeBadges();
+    },
+    /** Shows, while the car waits for a far land that is still on its way, that something is loading. */
+    setWaiting(on) {
+      if (on === waiting) return;
+      waiting = on;
+      $('waiting').classList.toggle('on', on);
     },
     /** The load's button shakes its head: there is nowhere beside the car to put the load down. */
     refuseUnload() {

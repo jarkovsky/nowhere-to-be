@@ -1623,6 +1623,8 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
   const faces = scene.children
     .filter(o => o.material?.map)
     .map(face => ({ face, reach: Math.max(90, 50 * face.geometry.parameters.width) }));
+  // Nor is its picture sent to the graphics card from further off (see sending.js).
+  for (const { face, reach } of faces) face.userData.within = reach;
   const last = { x: Infinity, z: Infinity };
   const sorted = { x: Infinity, z: Infinity };
   return {
