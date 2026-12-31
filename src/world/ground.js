@@ -248,6 +248,20 @@ function layTiles(grid) {
   return tiles;
 }
 
+/** How far a sheet of ground hangs down from its sides, which stand well clear of any other ground. */
+const HEM = 60;
+
+/** One mesh of all of `grid`, with `colors` as createGround takes them, for ground that is only ever seen from afar. */
+export function groundSheet(grid, colors) {
+  const [xs, zs] = [grid.xs, grid.zs].map(lines => ({ from: 0, to: lines.length - 1 }));
+  const mesh = new THREE.Mesh(
+    tileGeometry(grid, xs, zs, 1, colors, { north: HEM, south: HEM, west: HEM, east: HEM }),
+    tileMaterial(),
+  );
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 function colorTexture(colors) {
   const texture = new THREE.DataTexture(colors, GRID, GRID, THREE.RGBAFormat);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
