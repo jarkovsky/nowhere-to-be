@@ -454,15 +454,15 @@ export function buildTruck(group, obstacles) {
 
 // --- One lit window ----------------------------------------------------------------------
 
-/** High up in the ring of mountains, where no way goes: a hut nobody ever gets to, and its one window at night. */
+/** On the brink of the table mountain over the loop, where no way goes: a hut nobody ever gets to, and its one window at night. */
 export function buildHighHut(group) {
   const shelter = building('emergencyhut');
   if (!shelter) return;
   const { near, plain } = whole('emergencyhut', shelter);
-  // Its window is in its back, and looks down over the plain.
-  const hut = setDown(group, near, [-432, 330], { ry: facing(-0.8, 0.6), far: plain, apart: 150, sunk: 0.3 });
-  const pane = hut.at(0, 1.55, -2.2);
-  group.add(glowPoints([{ at: pane.toArray(), size: 6, facing: [0.8, 0, -0.6] }], LAMPS));
+  // Its gable looks down over the plain.
+  const hut = setDown(group, near, [-431, 432], { ry: facing(0.4, -0.92), far: plain, apart: 150, sunk: 0.1 });
+  const pane = hut.at(0, 2.65, 2.2);
+  group.add(glowPoints([{ at: pane.toArray(), size: 6, facing: [0.4, 0, -0.92] }], LAMPS));
 }
 
 // --- The mud pots -------------------------------------------------------------------------

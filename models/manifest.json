@@ -4118,19 +4118,19 @@
     },
     "stonewall": {
       "kind": "prop",
-      "source": "ba2f84b0644059da",
-      "file": "a6ae71c3b526f942",
+      "source": "25fac23721325b4f",
+      "file": "5d1692c34e362402",
       "blender": "5.2.1",
-      "bytes": 146888,
-      "triangles": 1672,
-      "far": 32,
+      "bytes": 149224,
+      "triangles": 1624,
+      "far": 72,
       "nodes": [
         { "name": "end", "parent": null, "triangles": 328 },
-        { "name": "far", "parent": null, "triangles": 20 },
+        { "name": "far", "parent": null, "triangles": 60 },
         { "name": "far.end", "parent": null, "triangles": 12 },
-        { "name": "one", "parent": null, "triangles": 428 },
-        { "name": "three", "parent": null, "triangles": 448 },
-        { "name": "two", "parent": null, "triangles": 468 }
+        { "name": "one", "parent": null, "triangles": 412 },
+        { "name": "three", "parent": null, "triangles": 432 },
+        { "name": "two", "parent": null, "triangles": 452 }
       ]
     },
     "supermarket": {

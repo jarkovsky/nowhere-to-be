@@ -125,9 +125,9 @@ def piece(name, x, salt, counts, tones):
     house = House()
     courses(house, salt, counts)
     turf(house, [-PITCH / 2 - 0.01, -0.4, -0.06, 0.34, PITCH / 2 + 0.01], salt, [TURF[0], TURF[tones[0]], TURF[tones[1]], TURF[0]])
-    for k in range(5):
+    for k in range(4):
         side = -1 if k % 2 else 1
-        tussock(house, -0.5 + 0.25 * k + 0.1 * (chance(k, salt) - 0.5), side * (0.08 + 0.17 * chance(k, salt, 2)), HIGH + 0.13 - 0.05 * chance(k, salt, 2),
+        tussock(house, -0.48 + 0.32 * k + 0.1 * (chance(k, salt) - 0.5), side * (0.08 + 0.17 * chance(k, salt, 2)), HIGH + 0.13 - 0.05 * chance(k, salt, 2),
                 0.13 + 0.09 * chance(k, salt, 8), TURF[tones[k % 3]], salt + k)
     return put(house, name, (x, 0, 0))
 
@@ -162,15 +162,30 @@ near = [piece('one', SPOTS['one'], 3.0, [2, 3, 2], (2, 0, 3)), piece('two', SPOT
 for node in near:
     bake_shade([node], reach=0.45, darkest=0.42)
 
-# From further off: the same outline, dark stone under pale turf, one stretch of it for all three.
+# From further off: the same outline, dark stone under turf, one stretch of it for all three. Its stones are still told apart, two rows of
+# them a side and each its own tone, and the edge of the turf goes up and down.
 simple = House()
-foot, head = half(0) + 0.03, half(HIGH) + 0.05
-ring = [(-foot, -0.3), (-head, HIGH - 0.06), (-head * 0.4, HIGH + 0.15), (head * 0.4, HIGH + 0.15), (head, HIGH - 0.06), (foot, -0.3)]
-simple.loft([[Vector((x, y, z)) for z, y in ring] for x in (-PITCH / 2, PITCH / 2)], [STONE[1], TURF[0], TURF[0], TURF[0], STONE[1], STONE[2]])
+foot, head = half(0) + 0.02, half(HIGH) + 0.04
+GRASS = '#7a7d4a'
+WALL = [[STONE[2], STONE[0], '#48444a'], [STONE[0], STONE[1], STONE[2]]]
+sections = []
+for n, x in enumerate((-PITCH / 2, -0.2, 0.24, PITCH / 2)):
+    drop = (0.0, 0.05, -0.04, 0.0)[n]
+    middle = half(0.5) + (0.0, 0.05, 0.02, 0.0)[n]
+    sections.append([Vector((x, y, z)) for z, y in (
+        (-foot, -0.3), (-middle, 0.5 + drop), (-head, HIGH - 0.06 - drop), (-head * 0.4, HIGH + 0.14 + drop), (head * 0.4, HIGH + 0.15 - drop), (head, HIGH - 0.06 + drop),
+        (middle, 0.5 - drop), (foot, -0.3))])
+faces = [(sections[0], STONE[2]), (sections[-1], STONE[2])]
+for n, (one, two) in enumerate(zip(sections, sections[1:])):
+    tones = [WALL[0][n], WALL[1][n], GRASS, TURF[0], GRASS, WALL[1][(n + 1) % 3], WALL[0][(n + 1) % 3], STONE[2]]
+    for i in range(8):
+        j = (i + 1) % 8
+        faces.append(([one[i], one[j], two[j], two[i]], tones[i]))
+simple.solid(faces)
 far = [simple.node('far')]
 simple = House()
-simple.loft([[Vector((x, y, z)) for z, y in ((-half(0), -0.3), (-half(1), HIGH), (half(1), HIGH), (half(0), -0.3))] for x in (-0.3, 0.27)], STONE[1])
+simple.loft([[Vector((x, y, z)) for z, y in ((-half(0), -0.3), (-half(1), HIGH), (half(1), HIGH), (half(0), -0.3))] for x in (-0.3, 0.27)], STONE[2])
 far.append(put(simple, 'far.end', (SPOTS['end'], 0, 0)))
 for node in far:
-    bake_shade([node], reach=0.6, darkest=0.7)
+    bake_shade([node], reach=0.6, darkest=0.55)
 export('prop', __file__)
