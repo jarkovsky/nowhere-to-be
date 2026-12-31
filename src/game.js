@@ -9,7 +9,8 @@ import { createViews } from './core/views.js';
 import { createObstacleIndex, penetration } from './core/collision.js';
 import { stepDirt } from './core/dirt.js';
 import { CRUISE_SPEEDS, rearSteerAngle, steerAngle } from './core/driving.js';
-import { RESPONDERS, createJournal } from './core/journal.js';
+import { RESPONDERS, VEHICLES, createJournal } from './core/journal.js';
+import { createRenewal } from './core/renew.js';
 import { baseOf, createParkUp, guided as guidedParked, stepParkUp } from './core/parkup.js';
 import { carriedHeight, unsettle } from './core/chassis.js';
 import { createRide, fitRide, placeRide, stepRide } from './core/ride.js';
@@ -88,14 +89,14 @@ import { setTones } from './world/tones.js';
 import { createSurfaces } from './world/surfaces.js';
 import { setGrassShare } from './world/grass.js';
 import { updateTrample } from './world/trample.js';
-import { drivingHeight, onDeck, terrainHeight, waterDepth, waterLevel } from './world/terrain.js';
+import { drivingHeight, isDriveable, onDeck, terrainHeight, waterDepth, waterLevel } from './world/terrain.js';
 import { updateShown } from './world/matrices.js';
 import { insideMountainMine } from './world/mineplan.js';
 import { createWake } from './world/wake.js';
 import { sizeDots } from './world/dots.js';
 import { createWildlife } from './world/wildlife.js';
 import { createFarLands } from './world/farbuild.js';
-import { farFrom } from './world/farlands.js';
+import { farFrom, pastBorder } from './world/farlands.js';
 import { createLater } from './world/later.js';
 import { createArrivals } from './world/arrivals.js';
 import { createSender } from './world/sending.js';
@@ -123,9 +124,9 @@ const STEP = 1 / 60;
 const LAST_FLASH = 2.8;
 const TOOT_BACK = 1;
 
-function readStorage() {
+function readStorage(kind = 'localStorage') {
   try {
-    return window.localStorage;
+    return window[kind];
   } catch {
     return null; // Private browsing: progress lasts for the visit.
   }
@@ -182,6 +183,17 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const shadows = createShadowMaps(sun);
 
   const journal = createJournal(readStorage());
+  // Loaded again for a newer game, the page goes on in the vehicle that was driven (see comeBack).
+  const renewal = createRenewal({ storage: readStorage('sessionStorage') });
+  if (VEHICLES.includes(renewal.back?.vehicle)) journal.save({ vehicle: renewal.back.vehicle });
+  /** Whether a newer game is to be had for the difference called `other` (see core/renew.js): asked until it can be told. */
+  async function newer(other) {
+    for (;;) {
+      const there = await renewal.ready(other);
+      if (there !== null) return there;
+      await new Promise(resolve => setTimeout(resolve, 5000));
+    }
+  }
   const sound = createAudio(audio);
   sound.setEnabled(journal.get().sound);
   sound.setMusic(journal.get().music);
@@ -211,6 +223,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       land.anchors?.forEach(winch.removeAnchor);
     },
     failed: notBuilt,
+    newer,
     sender,
     occluders: landmarks.occluders,
     roofs: landmarks.roofs,
@@ -281,6 +294,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The paper that covers the game while the car is moved, and fades away once it is there.
   const veil = document.createElement('div');
   veil.className = 'travel-veil';
+  // On it, once it stays for more than a moment, a ring goes round.
+  const veilRing = document.createElement('div');
+  veilRing.className = 'waiting-ring';
+  veilRing.setAttribute('role', 'progressbar');
+  veilRing.setAttribute('aria-label', 'Loading');
+  veil.append(veilRing);
   document.body.append(veil);
   // The page never zooms, and can fill the screen.
   const page = createScreen({ onChange: full => ui.setSwitch('fullscreen', full) });
@@ -604,6 +623,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     minimap.setVisible(journal.get().minimap);
     chase.setMode('chase');
     controls.clear();
+    if (renewal.back) comeBack(renewal.back);
   }
 
   function pause(page = 'main') {
@@ -632,34 +652,61 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     chase.snap(carView(), cameraOptions());
   }
 
-  /** Set while the car is about to be taken somewhere (see travelTo). */
+  /** Set while the car is about to be taken somewhere (see takeTo), and whether the page was hidden meanwhile. */
   let bound = false;
+  let hiddenMeanwhile = false;
   /** How long what a far land is made from is waited for, in ms, before the car is left where it is. */
   const PATIENCE = 15000;
   /** Runs `then()` two frames on, once what was just asked for is on the screen. */
   const twoFramesOn = then => requestAnimationFrame(() => requestAnimationFrame(then));
 
+  /** Lays the paper over the game, or takes it off again: nothing under it can be tapped or reached with the keys. */
+  function cover(on) {
+    veil.classList.toggle('on', on);
+    veilRing.classList.toggle('on', on);
+    for (const id of ['hud', 'touch-controls']) document.getElementById(id).inert = on;
+  }
+
   /**
    * A tap on a place on the map: the car is put on the road beside it, pointing the way on, and
-   * the game goes on from there, even from a night at camp. A far land comes in a file of its own (see
-   * world/landpacks.js), which is waited for with the game standing still; if it can't be had, the game goes on
-   * from where the car was.
+   * the game goes on from there, even from a night at camp. If it can't be had, the game goes on from where the car was.
    */
   function travelTo(place) {
     if (mode !== 'paused' || bound) return;
-    const arrival = arrivalAt(place);
+    takeTo(arrivalAt(place), () => {
+      ui.toast({ title: place.name, detail: 'The way there isn’t ready yet. Try again in a little while.' });
+      resume();
+    });
+  }
+
+  /**
+   * Takes the car to `arrival` from the paused game, or calls `missed()` if a far land that must be there can't be
+   * had: it comes in a file of its own (see world/landpacks.js), which is waited for with the game standing still.
+   * If only the game as it is published now has that land, that is loaded, and goes on there (see comeBack).
+   */
+  function takeTo(arrival, missed) {
     bound = true;
+    hiddenMeanwhile = document.hidden;
     // Covered with paper first, so the menu going away and the car being moved are not seen, nor how long the world is held up.
-    veil.classList.add('on');
+    cover(true);
     ui.closeMenu();
-    const go = (here = true) => {
-      bound = false;
+    // Short of the border there is ground to stand on in any case, and the car waits there for the land.
+    const needed = pastBorder(arrival.x, arrival.z);
+    const go = async (fetched = true) => {
+      let leaving = false; // Whether this page is about to go.
       try {
-        if (here) arriveAt(arrival);
-        else resume();
+        if (!fetched && needed) {
+          const other = farLands.refused(arrival.x, arrival.z);
+          leaving = Boolean(other) && (await renewal.ready(other)) && renewal.go(other, whereabouts(arrival));
+          if (leaving) return;
+        }
+        bound = false;
+        if (!((fetched || !needed) && arriveAt(arrival, needed))) missed();
+        // Whoever left the game while it was held up finds it paused, as at any other time.
+        if (hiddenMeanwhile && !bound) pause();
       } finally {
-        // Once what was just built can be drawn; whatever goes wrong, the paper doesn't stay on.
-        arrivals.hurry(state).finally(() => twoFramesOn(() => veil.classList.remove('on')));
+        // Once what was just built can be drawn; whatever goes wrong, the paper doesn't stay on, unless the car is taken on somewhere else at once.
+        if (!leaving && !bound) arrivals.hurry(state).finally(() => twoFramesOn(() => cover(false)));
       }
     };
     twoFramesOn(() => {
@@ -670,21 +717,81 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     });
   }
 
+  /** What the page after this one goes on from: where the car is, or is bound `to`, and which it is, how it cruises and the time of day. The rest is as at any start. */
+  function whereabouts(to = null) {
+    const { x, z, heading } = state;
+    return {
+      at: { x, z, heading },
+      to: to && { x: to.x, z: to.z, heading: to.heading },
+      vehicle: journal.get().vehicle,
+      cruise: controls.cruise,
+      cruiseSpeed: controls.cruiseSpeed,
+      time: atmosphere.getState().time,
+    };
+  }
+
+  /** Set while the page is about to be loaded again. */
+  let renewing = false;
   /**
-   * Puts the car where it is taken. Whatever has hold of it lets go (the tractor's rope, a stranded traveller's,
-   * the ferry), whatever it tows comes along, and friends following catch up.
+   * The car stands in the pass for a land that only the game as it is published now has: that is loaded, under the
+   * paper, and goes on from here. If it can't be after all, the land is given up, and its road closed.
    */
-  function arriveAt(arrival) {
+  async function renew() {
+    if (renewing) return;
+    renewing = true;
+    const other = farLands.refused(state.x, state.z);
+    const there = Boolean(other) && (await newer(other));
+    // Not under the hands of somebody who has turned back or opened the menu meanwhile: it is seen to when the car stands here again.
+    if (mode === 'driving' && farLands.wait.renewable()) {
+      if (there) {
+        cover(true);
+        // For the paper to be drawn.
+        await new Promise(resolve => setTimeout(resolve, 100));
+        if (renewal.go(other, whereabouts())) return;
+        cover(false);
+      }
+      farLands.giveUp();
+    }
+    renewing = false;
+  }
+
+  /** Goes on, once Play is pressed, from the note the page before this one left (see renew), if it makes sense here. */
+  function comeBack({ at, to, cruise, cruiseSpeed, time }) {
+    const usable = pose =>
+      [pose?.x, pose?.z, pose?.heading].every(Number.isFinite) && isDriveable(pose.x, pose.z) ? pose : null;
+    if (CRUISE_SPEEDS.includes(cruiseSpeed)) controls.cruiseSpeed = cruiseSpeed;
+    ui.setCruiseSpeed(CRUISE_SPEEDS.indexOf(controls.cruiseSpeed));
+    if (typeof cruise === 'boolean' && cruise !== controls.cruise) toggleCruise();
+    if (Number.isFinite(time)) atmosphere.setTime(time);
+    const poses = [usable(to), usable(at)].filter(Boolean);
+    const next = () => {
+      const pose = poses.shift();
+      if (!pose) return resume();
+      mode = 'paused';
+      takeTo(pose, next);
+    };
+    pausedFrom = 'driving';
+    next();
+  }
+
+  /**
+   * Puts the car where it is taken, unless there is no ground there and it is `needed`: gives whether it did.
+   * Whatever has hold of it lets go (the tractor's rope, a stranded traveller's, the ferry), whatever it tows
+   * comes along, and friends following catch up.
+   */
+  function arriveAt(arrival, needed) {
+    // Whatever is near there and still to be built is built first, so it is all there on arrival; the rest goes on as it would have.
+    farLands.near(arrival.x, arrival.z);
+    if (needed && !farLands.there(arrival.x, arrival.z)) return false;
+    later.near(arrival.x, arrival.z);
     if (pausedFrom === 'camping') leaveCamp();
     mode = 'driving';
-    // Whatever is near there and still to be built is built first, so it is all there on arrival; the rest goes on as it would have.
-    later.near(arrival.x, arrival.z);
-    farLands.near(arrival.x, arrival.z);
     moveCar(arrival);
     friends.moved();
     controls.clear();
     chase.snap(carView(), cameraOptions());
     needsRender = true;
+    return true;
   }
 
   /** The menu's home button: back to the start, driving, even from a night at camp. */
@@ -708,6 +815,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   }
 
   function wake() {
+    if (mode !== 'camping') return;
     mode = 'driving';
     leaveCamp();
     controls.clear();
@@ -1329,6 +1437,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   document.addEventListener('visibilitychange', () => {
     controls.clear();
     if (document.hidden) {
+      hiddenMeanwhile = true;
       tilt.suspend();
       pause();
       // No frames are drawn in a hidden page, so the sound is told now: the music stops with it.
@@ -1336,6 +1445,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     }
   });
   window.addEventListener('blur', () => controls.clear());
+  // Whatever hung when the connection went is sent for again at once.
+  window.addEventListener('online', () => farLands.online());
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     document.getElementById('error').hidden = false;
@@ -1444,6 +1555,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // On the road to a far land that isn't here yet it is eased down and waits for it.
       const input = farLands.wait.guide(helped, state);
       ui.setWaiting(farLands.wait.showing());
+      if (farLands.wait.renewable()) renew();
       diagnostics.update(dt, {
         driving,
         steering: state.steering,

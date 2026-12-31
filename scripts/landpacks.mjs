@@ -15,12 +15,20 @@ import { pack, unpack } from '../src/world/pack.js';
 /** Where the page asks for them while developing, with the land's id for the *. */
 const DEV_ADDRESS = '__land-*.bin';
 
-/** The gzipped pack of the land called `id` of the project at `root`. */
-export async function landPack(root, id) {
+/**
+ * The pack of the land called `id` of the project at `root`, gzipped as `source`, and its `stamp`, which is made of
+ * all that is in it: the same for as long as nothing in it changes, however often the game is published.
+ */
+export async function stampedPack(root, id) {
   const world = await compiledWorldFile(root);
-  const [ground, { lands }] = await Promise.all([readFile(groundFile(world, id)), keptModels(root)]);
-  return gzipSync(pack({ ground: unpack(gunzipSync(ground)), models: modelsFile(lands[id] ?? {}) }), { level: 9 });
+  const [file, { lands }] = await Promise.all([readFile(groundFile(world, id)), keptModels(root)]);
+  const held = { ground: unpack(gunzipSync(file)), models: modelsFile(lands[id] ?? {}) };
+  const stamp = createHash('sha256').update(pack(held)).digest('hex').slice(0, 12);
+  return { stamp, source: gzipSync(pack({ stamp, ...held }), { level: 9 }) };
 }
+
+/** The gzipped pack of a land alone. */
+export const landPack = async (root, id) => (await stampedPack(root, id)).source;
 
 /** The Vite plugin: serves the packs while developing, and adds them to a build. */
 export function landPacks() {
@@ -34,14 +42,15 @@ export function landPacks() {
       const addresses = {};
       built = [];
       for (const id of await landIds(root)) {
-        const source = await landPack(root, id);
+        const { source, stamp } = await stampedPack(root, id);
         // A page may be open for days before anyone drives to a land. Named after what is in it, as the rest
-        // are, the pack that page knows of would be gone once the game had been published again; asked for
-        // like this it gets the pack as it is now, and a browser can still keep each for good.
-        const version = createHash('sha256').update(source).digest('hex').slice(0, 12);
+        // are, the pack that page knows of would be gone once the game had been published again, and the page
+        // couldn't tell that from a file that is only missing for now. Asked for like this it gets the pack as it is
+        // now, whose stamp says for certain whether it is the one the page was built with (see src/world/landpacks.js),
+        // and a browser can still keep each for good.
         const fileName = `assets/land-${id}.bin`;
         built.push({ source, fileName });
-        addresses[id] = `${fileName}?${version}`;
+        addresses[id] = `${fileName}?${stamp}`;
       }
       return { define: { __LAND_PACKS__: JSON.stringify(addresses) } };
     },

@@ -1,6 +1,7 @@
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createObstacleIndex } from '../src/core/collision.js';
 import { MAP_PLACES } from '../src/ui/mapart.js';
@@ -281,4 +282,21 @@ test('every vehicle drives every road out on cruise and back again', () => {
     everyVehicleDrives(stretch(land.road, 0, land.road.length - 4), solid, `the road to the ${land.id}`, {
       both: true,
     });
+});
+
+test('every land is in every list a land has to be in', () => {
+  for (const [file, list] of [
+    ['world/farbuild.js', 'FILLED'],
+    ['world/passes.js', 'PLANS'],
+    ['world/landmarks/passes.js', 'GROWS'],
+    ['world/landmarks/farways.js', 'PICTURES'],
+    ['ui/mapart.js', 'PLACE_ICONS'],
+  ]) {
+    const text = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+    const [, entries] = new RegExp(`const ${list} = \\{([\\s\\S]*?)\\};`).exec(text);
+    for (const { id } of FAR_LANDS) assert.match(entries, new RegExp(`\\b${id}'?:`), `${list} in ${file} has no ${id}`);
+  }
+  for (const { id } of FAR_LANDS) {
+    assert.ok(PLACES.some(place => place.id === id) && MAP_PLACES.some(place => place.id === id), `${id} on the map`);
+  }
 });
