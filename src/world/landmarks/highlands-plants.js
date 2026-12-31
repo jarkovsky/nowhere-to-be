@@ -271,6 +271,14 @@ function lying(x, z, { wide, tall = wide, turn, sink = 0.02, upTo = 1 }) {
   return dummy.matrix;
 }
 
+/** How far the ground bends away from flat within `reach` metres of (x, z): over a crest a whole drift of stones would hang in the air. */
+function bends(x, z, reach) {
+  const h = 2 * terrainHeight(x, z);
+  const along = terrainHeight(x + reach, z) + terrainHeight(x - reach, z) - h;
+  const across = terrainHeight(x, z + reach) + terrainHeight(x, z - reach) - h;
+  return Math.max(Math.abs(along), Math.abs(across)) / 2;
+}
+
 /** Whether nothing lies at (x, z): out of the land, in the water, under the ice, on the wheels' lines, or on the crust of the springs. */
 function bare(x, z, clear) {
   if (HIGHLANDS.outside(x, z) > 20 || HIGHLANDS.wayAt(x, z, clear) || iceAt(x, z) > 0.02) return true;
@@ -359,8 +367,11 @@ export function* plantSlices(kit) {
           .lerp(RUST, smoothstep(hue, 0.6, 1) * 0.7)
           .multiplyScalar(0.8 + hue * 0.35);
       // The coloured hills are strewn with their own stone.
-      if (hillsAt(x, z) > 2) color.lerp(own, 0.7);
       const wide = (0.55 + size * 0.9) * (stony ? 0.8 : 1);
+      if (hillsAt(x, z) > 2) {
+        if (bends(x, z, wide * 1.5) > 0.12) return null;
+        color.lerp(own, 0.7);
+      }
       return lying(x, z, { wide, turn, sink: 0.01 });
     },
   });

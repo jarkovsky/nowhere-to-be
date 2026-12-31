@@ -112,9 +112,12 @@ const sagAt = (s, seed) =>
  * One tower of ice standing at { x, z }, or a block of it lying about: a crooked prism with `corners` round it as [x, z] from its
  * middle, from `low` up to `high`, leaning over by `lean` [x, z] at its top, where it is `taper` as wide, its top cut aslant by
  * `slant` [x, z] and broken to a peak `peak` over that. `layers`, if it stands where it broke off, is how far its layers have
- * moved with it; `see(nx, nz)` says which sides show; `tint(y, nx, nz)` is the ice's own colour.
+ * moved with it; `see(nx, nz)` says which sides show; `tint(y, nx, nz)` is the ice's own colour, and `under` that of its foot, if it hangs.
  */
-function tower(faces, { x, z, corners, low, high, lean, taper, slant, peak, layers = null, see = () => true, tint }) {
+function tower(
+  faces,
+  { x, z, corners, low, high, lean, taper, slant, peak, layers = null, see = () => true, tint, under = null },
+) {
   const n = corners.length;
   const rough = (i, y) => valueNoise(i * 5.3 + x, y + z, 81);
   const top = corners.map(([cx, cz]) => high + cx * slant[0] + cz * slant[1]);
@@ -155,11 +158,29 @@ function tower(faces, { x, z, corners, low, high, lean, taper, slant, peak, laye
       faces.quad(at(i, y0), at(j, y0), at(j, y1 ?? top[j]), at(i, y1 ?? top[i]), color, out);
     }
   }
+  if (under)
+    for (let i = 0; i < n; i++)
+      faces.triangle(at(i, low), at((i + 1) % n, low), { x, y: low - 0.3, z }, under, { x: 0, y: -1, z: 0 });
   const head = { x: x + lean[0] + corners[0][0] * 0.2, y: high + peak, z: z + lean[1] + corners[0][1] * 0.2 };
   const white = WHITE.clone().lerp(PALE, 0.15 + 0.5 * valueNoise(x, z, 77));
   for (let i = 0; i < n; i++)
     faces.triangle(at(i, top[i]), at((i + 1) % n, top[(i + 1) % n]), head, white, { x: 0, y: 1, z: 0 });
 }
+
+/** The colours of a tower that stands on `ground`, `full` metres high, and looks out by (nx, nz): `hue`, from 0 to 1, is its own. */
+const frontTint = ({ ground, full, nx, nz, hue, row = 0 }) => {
+  const tones = [WHITE, PALE, CLEAR];
+  return (y, ox, oz) => {
+    const t = clamp((y - ground) / full, 0, 1);
+    const face = ox * nx + oz * nz;
+    const color = PALE.clone().lerp(tones[Math.floor(hue * 2.99)], hue > 0.67 ? 0.35 : 0.7);
+    // Blue where it looks along the front into a crack, and grey with stones at its foot.
+    color.lerp(BLUE, smoothstep(face, 0.7, 0) * lerp(0.7, 0.25, t));
+    color.lerp(DEEP, smoothstep(face, 0.4, -0.2) * (1 - t) * 0.6);
+    if (row > 0) color.lerp(BLUE, 0.4 * (1 - t));
+    return color.lerp(DIRT, smoothstep(y - ground, 4.5 + hue * 3, 0.5) * 0.78);
+  };
+};
 
 /** The corners of a crooked block `wide` along (dx, dz) and `deep` across it, from its middle. */
 function crooked(random, dx, dz, wide, deep, count = 5) {
@@ -181,7 +202,6 @@ function crooked(random, dx, dz, wide, deep, count = 5) {
 export function* layFront(front, faces, { plain = 0 } = {}) {
   const { path, foot, top, skip = () => false, seed = 1 } = front;
   const random = createRandom(seed * 157 + 3);
-  const tones = [WHITE, PALE, CLEAR];
   for (const [row, { back, deep, from, to }] of [
     { back: 1.5, deep: 6.5, from: 3, to: 15 },
     { back: 6, deep: 8, from: 4, to: 14 },
@@ -233,16 +253,7 @@ export function* layFront(front, faces, { plain = 0 } = {}) {
         peak: random() < 0.5 ? 0.8 + random() * 2.6 : random() * 0.4,
         layers: plain + sagAt(s, seed) + (slip - 0.5) * 1.5 - (1 - share) * (fallen ? 6 : 2.5),
         see: (ox, oz) => ox * nx + oz * nz > (row === 2 ? 0.1 : -0.35),
-        tint(y, ox, oz) {
-          const t = clamp((y - ground) / full, 0, 1);
-          const face = ox * nx + oz * nz;
-          const color = PALE.clone().lerp(tones[Math.floor(hue * 2.99)], hue > 0.67 ? 0.35 : 0.7);
-          // Blue where it looks along the front into a crack, and grey with stones at its foot.
-          color.lerp(BLUE, smoothstep(face, 0.7, 0) * lerp(0.7, 0.25, t));
-          color.lerp(DEEP, smoothstep(face, 0.4, -0.2) * (1 - t) * 0.6);
-          if (row > 0) color.lerp(BLUE, 0.4 * (1 - t));
-          return color.lerp(DIRT, smoothstep(y - ground, 4.5 + hue * 3, 0.5) * 0.78);
-        },
+        tint: frontTint({ ground, full, nx, nz, hue, row }),
       });
     }
   }
@@ -318,9 +329,11 @@ export function* layIceTop({ across, along, spot, top, ground, rough, wanted, se
 
 /**
  * The mouth of the cave: a wall of ice about the opening, from the cave's own edge out to `wide` metres either side of its middle and up to
- * `high`, broken along its top. `cave` is as layCave has it; it is laid at its beginning, facing out.
+ * `high`, broken along its top. `cave` is as layCave has it; it is laid at its beginning, facing out. Before that wall stand slabs of the
+ * front on either side, and others hang over the arch where the ice under them has gone. Heights of the layers are over `plain`.
+ * Gives back the slabs a car can come up against, { x, z, radius }.
  */
-export function layMouth(cave, faces, { wide, high, round = 22, seed = 1 }) {
+export function layMouth(cave, faces, { wide, high, round = 22, seed = 1, plain = 0 }) {
   const p = cave.at(0);
   const [w, h] = [cave.half(0), cave.high(0)];
   const out = { x: -p.dx, y: 0.15, z: -p.dz };
@@ -349,4 +362,68 @@ export function layMouth(cave, faces, { wide, high, round = 22, seed = 1 }) {
       const [a, b, c, d] = [rings[k][i], rings[k][i + 1], rings[k + 1][i + 1], rings[k + 1][i]];
       faces.quad(a, b, c, d, [a.color, b.color, c.color, d.color], out);
     }
+
+  const random = createRandom(seed * 181 + 9);
+  const solid = [];
+  const slab = ({ across, ahead, thick, deep, low, top, lean, under = null }) => {
+    const { x, y, z } = place(across, low, ahead);
+    const full = p.y + high - y;
+    tower(faces, {
+      x,
+      z,
+      corners: crooked(random, -p.dz, p.dx, thick, deep, 6),
+      low: y,
+      high: p.y + top,
+      lean: [-p.dz * lean - p.dx * 0.6, p.dx * lean - p.dz * 0.6],
+      taper: 0.78 + random() * 0.2,
+      slant: [(random() - 0.5) * 0.6, (random() - 0.5) * 0.6],
+      peak: random() * 2.2,
+      layers: plain + 1.6 + (random() - 0.5) * 1.6 - (under ? 0.8 : 0),
+      see: (ox, oz) => ox * out.x + oz * out.z > -0.5,
+      tint: frontTint({
+        ground: under ? y - 6 : y,
+        full: under ? full + 6 : full,
+        nx: out.x,
+        nz: out.z,
+        hue: random(),
+      }),
+      under,
+    });
+    if (!under) solid.push({ x, z, radius: thick * 0.55 });
+  };
+  // Those beside it keep clear of the opening, however crooked they are.
+  for (const side of [-1, 1])
+    for (const [from, thick, share, ahead] of [
+      [0.7, 3.4, 0.62, 0.6],
+      [3.9, 4.6, 0.96, -0.6],
+      [8, 4.2, 0.74, 0.2],
+    ])
+      slab({
+        across: side * (w + from + thick * 0.7),
+        ahead: ahead + random() * 0.8,
+        thick,
+        deep: 4.4,
+        low: -1.6,
+        top: high * (share + random() * 0.14),
+        lean: side * (random() - 0.6) * 1.6,
+      });
+  // And over it, each as low as the arch lets it.
+  const over = 5;
+  for (let k = 0; k < over; k++) {
+    const thick = 3.6 + random() * 1.6;
+    const across = ((k + 0.5) / over - 0.5) * 2 * (w + 1.4) + (random() - 0.5) * 0.8;
+    const inner = Math.max(0, Math.abs(across) - thick * 0.7) / (w + 0.6);
+    const arch = (h + 0.6) * Math.max(0, 1 - inner ** 2) ** 0.36;
+    slab({
+      across,
+      ahead: 0.4 + random() * 1.5,
+      thick,
+      deep: 3.8,
+      low: arch + 0.5 + random() * 1.3,
+      top: high * (0.8 + random() * 0.26),
+      lean: (random() - 0.5) * 1.4,
+      under: DEEP,
+    });
+  }
+  return solid;
 }

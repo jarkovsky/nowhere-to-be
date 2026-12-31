@@ -99,7 +99,7 @@ export function* glacierSlices(kit) {
       faces,
       { plain },
     );
-    layMouth(cave, faces, { wide: 14.5, high: brink - 4, seed: 5 });
+    const slabs = layMouth(cave, faces, { wide: 14.5, high: brink - 4, seed: 5, plain });
     yield 'glacier';
     // The back of it, in squares along its front and over the cave.
     const over = (x, z) => iceTop(x, z, Math.max(0, behindFront(x, z)));
@@ -140,7 +140,7 @@ export function* glacierSlices(kit) {
       if (last) obstacles.push({ ax: last.x, az: last.z, bx: p.x, bz: p.z, radius: 3.4 });
       last = p;
     }
-    obstacles.push(...blocks.filter(({ x, z, radius }) => radius > 1 && HIGHLANDS.outside(x, z) < 0));
+    obstacles.push(...slabs, ...blocks.filter(({ x, z, radius }) => radius > 1 && HIGHLANDS.outside(x, z) < 0));
     return {
       occluders: [mesh],
       update(_dt, night) {

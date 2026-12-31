@@ -546,7 +546,7 @@ const TONES = {
   scree: new THREE.Color('#5f5957'),
   ochre: new THREE.Color('#b98b52'),
   rose: new THREE.Color('#ab7463'),
-  slate: new THREE.Color('#66757c'),
+  slate: new THREE.Color('#70726f'),
   cream: new THREE.Color('#d2c09a'),
   mint: new THREE.Color('#93ab8e'),
   crust: new THREE.Color('#c9c0ae'),
@@ -614,7 +614,7 @@ function color(x, z, h, up, out) {
   const torn = (valueNoise(x / 11, z / 11, 7867) - 0.5) * 0.09 + (valueNoise(x / 4.7, z / 4.7, 7869) - 0.5) * 0.05;
   const mossy = Math.max(
     smoothstep(seep + torn, 0.67, 0.71) * 0.8,
-    smoothstep(patch + torn + foot * 0.4, 0.58, 0.63) * foot,
+    smoothstep(patch + torn + foot * 0.4 + smoothstep(outside, 44, 62) * 0.25, 0.58, 0.63) * foot,
   );
   band
     .copy(TONES.moss)
@@ -773,7 +773,7 @@ export const HIGHLANDS = layLand({
       id: 'highlands-ridge',
       kind: 'track',
       points: HARD,
-      tones: { worn: '#7d6350' },
+      tones: { worn: '#6d5f52' },
       keys: [
         [...HARD[0], PLAIN + 3],
         [...place([302, -152]), PLAIN + 9.5],

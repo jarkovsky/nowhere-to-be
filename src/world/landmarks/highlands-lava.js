@@ -12,7 +12,7 @@ const LOOP = HIGHLANDS.ways.find(({ id }) => id === 'highlands-loop');
 const REACH = 27;
 const PIECE = 38;
 /** From how far off a piece is drawn with its points further apart, and how far apart those are. */
-const COARSE = { from: 62, step: 1.52 };
+const COARSE = { from: 62, step: 1.65 };
 
 /** The turf hut and its hot pool, which the skin keeps off. */
 const BARE = [
