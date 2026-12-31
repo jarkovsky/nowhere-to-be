@@ -2,6 +2,17 @@
 // built only as the camera comes near the land, a slice at a time, and is given the tools to do it
 // with (see kitFor in farbuild.js).
 import { model } from '../models.js';
+import {
+  buildBats,
+  buildBighorn,
+  buildCondors,
+  buildCoyote,
+  buildJackrabbits,
+  buildPronghorn,
+  buildRoadrunner,
+  buildSnake,
+  buildTortoise,
+} from './canyonlands-animals.js';
 import { edgesSlices } from './canyonlands-edge.js';
 import { growthSlices } from './canyonlands-growth.js';
 import { buildBalloon, buildCabin, buildPickup, buildVillage } from './canyonlands-places.js';
@@ -46,6 +57,16 @@ export function* canyonlandsSlices(kit) {
   yield* kit.stand('pickup', buildPickup, { sight: 200 });
   yield* kit.stand('balloon', begun(buildBalloon), { sight: 800, roams: 130 });
   yield* growthSlices(kit);
+  // Those that live here.
+  yield* kit.stand('pronghorn', begun(buildPronghorn), { sight: 230, roams: 24 });
+  yield* kit.stand('bighorn', begun(buildBighorn), { sight: 230, roams: 12 });
+  yield* kit.stand('jackrabbits', begun(buildJackrabbits), { sight: 170, roams: 24 });
+  yield* kit.stand('roadrunner', begun(buildRoadrunner), { sight: 170, roams: 95 });
+  yield* kit.stand('coyote', begun(buildCoyote), { sight: 230, roams: 60 });
+  yield* kit.stand('tortoise', begun(buildTortoise), { sight: 120, roams: 14 });
+  yield* kit.stand('snake', buildSnake, { sight: 110 });
+  yield* kit.stand('condors', begun(buildCondors), { sight: 620, roams: 90 });
+  yield* kit.stand('bats', begun(buildBats), { sight: 330 });
   // The camp: what it is made of is asked for here, so that it comes with the land.
   const gear = {
     awning: model('campawning'),

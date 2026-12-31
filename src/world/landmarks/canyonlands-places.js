@@ -15,6 +15,11 @@ import { drawModel } from './onemodel.js';
 
 const { middle } = CANYONLANDS_LIE;
 const LAMPLIGHT = glowMaterial('#ff9c3c', 0.3);
+/** The panes of the two lit windows, and the flame of the balloon: the same ones on every visit. */
+const [PANE, CABIN_PANE] = [0, 1].map(
+  () => new THREE.MeshBasicMaterial({ color: '#ffb45e', transparent: true, opacity: 0, depthWrite: false }),
+);
+const FLAME = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 });
 
 const solid = (at, ry, spot, radius) => {
   const [x, z] = turned(at, ry, spot);
@@ -22,9 +27,8 @@ const solid = (at, ry, spot, radius) => {
 };
 
 /** The lit pane of `found`, its node 'glow', at `matrix`, and its glow: gives a function that sets how brightly it burns. */
-function lamp(group, found, matrix) {
+function lamp(group, found, matrix, material) {
   const node = found.node('glow');
-  const material = new THREE.MeshBasicMaterial({ color: '#ffb45e', transparent: true, opacity: 0, depthWrite: false });
   const place = matrix.clone().multiply(node.modelMatrix);
   const pane = new THREE.Mesh(node.geometry, material);
   pane.applyMatrix4(place);
@@ -48,7 +52,7 @@ export function buildVillage(group) {
   const shown = drawModel(found, { at: matrixAt([0, 0], 0, ry), without: ['glow'], far: 150 });
   shown.position.set(at[0], alcove.floor + 0.02, at[1]);
   own.add(shown);
-  const light = lamp(own, found, matrixAt(at, alcove.floor + 0.02, ry));
+  const light = lamp(own, found, matrixAt(at, alcove.floor + 0.02, ry), PANE);
   let time = 0;
   return {
     update(dt, night) {
@@ -73,7 +77,7 @@ export function buildCabin(group, obstacles) {
   const place = ({ at, ry }) => matrixAt(at, lies(...at), ry);
   const house = drawModel(cabin, { at: matrixAt([0, 0], 0, CABIN.ry), without: ['glow'], far: 100 });
   house.position.set(CABIN.at[0], lies(...CABIN.at), CABIN.at[1]);
-  const light = lamp(own, cabin, place(CABIN));
+  const light = lamp(own, cabin, place(CABIN), CABIN_PANE);
   const tower = drawModel(pump, {
     at: matrixAt([0, 0], 0, PUMP.ry),
     without: ['head', 'wheel', 'tank', 'water'],
@@ -158,10 +162,7 @@ export function buildBalloon(group, obstacles) {
     return made;
   };
   const [envelope, basket] = [mesh('envelope'), mesh('basket')];
-  const flame = new THREE.Mesh(
-    found.node('flame').geometry,
-    new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }),
-  );
+  const flame = new THREE.Mesh(found.node('flame').geometry, FLAME);
   flame.position.copy(found.node('flame').modelPosition);
   root.add(flame);
   const ground = lies(...FLAT);
