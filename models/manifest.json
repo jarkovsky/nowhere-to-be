@@ -3772,8 +3772,8 @@
     },
     "silverplane": {
       "kind": "machine",
-      "source": "9e2b7e28dd2fce19",
-      "file": "835e08879bec2c35",
+      "source": "81c6ea8f64869314",
+      "file": "65478e70651a6bed",
       "blender": "5.2.1",
       "bytes": 266608,
       "triangles": 4382,

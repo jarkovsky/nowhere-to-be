@@ -131,7 +131,7 @@ def shell():
     house.solid(faces, 48)
 
 
-def patch(d, degrees, long, wide, colour, salt=0.0, corners=5, out=0.012):
+def patch(d, degrees, long, wide, colour, salt=0.0, corners=5, out=0.012, under=0.035):
     """Something flat lying on the skin, `long` along it and `wide` round it: a hole with ragged edges, or a stain."""
     centre = on(d, degrees, out)
     away = (centre - Vector((0, 1.27, MIDDLE - d))).normalized()
@@ -143,14 +143,14 @@ def patch(d, degrees, long, wide, colour, salt=0.0, corners=5, out=0.012):
         ring.append(on(d + long / 2 * r * math.cos(a), degrees + math.degrees(wide / 2 * r * math.sin(a) / half), out))
     if (ring[1] - ring[0]).cross(ring[2] - ring[0]).dot(away) < 0:
         ring.reverse()
-    flat(ring, colour)
+    flat(ring, colour, under)
 
 
-def flat(ring, colour):
+def flat(ring, colour, deep=0.035):
     """A thin scale with its face to the outside, `ring` round it as it is looked at, and a single corner in under the skin."""
     middle = sum(ring, Vector()) / len(ring)
     away = sum(((ring[i] - ring[0]).cross(ring[i + 1] - ring[0]) for i in range(1, len(ring) - 1)), Vector()).normalized()
-    under = middle - away * 0.035
+    under = middle - away * deep
     house.solid([(ring, colour)] + [([one, two, under], colour) for one, two in zip(ring, ring[1:] + ring[:1])])
 
 
@@ -199,7 +199,8 @@ def wing(side):
     house.loft([[at(x, u, v) for u, v in shape] for x in (1.0, 2.6, 4.0)], [SKIN[k % 4] for k in range(9)], 40, SOOT)
     edge = [at(4.05, u, v) for u, v in shape]
     for k, (one, two) in enumerate(zip(edge, edge[1:] + edge[:1])):
-        house.beam(one, two, 0.09, 0.045, TORN if k % 3 else SKIN[1], up=(0, 1, 0.01))
+        # Each a little wider than the one before, so that none share a face where they meet.
+        house.beam(one, two, 0.09 + 0.012 * (k % 3), 0.045, TORN if k % 3 else SKIN[1], up=(0, 1, 0.01))
     for u, high, low in ((-1.2, 0.33, -0.16), (-0.75, 0.36, -0.17), (-0.25, 0.36, -0.18), (0.45, 0.29, -0.16), (1.05, 0.2, -0.1)):
         house.beam(at(4.04, u, low), at(4.04, u, high), 0.05, 0.1, RIB, up=(1, 0, 0))
     # A torn edge of the skin over it, curled up.
@@ -292,12 +293,12 @@ for d in (0.9, 1.5, 2.3, 4.5, 11.4, 14.9):
 simple.loft(rings, [toned(SKIN[k % 5], 1.0 if k in (0, 7, 1) else 0.86) for k in range(8)], 60, SOOT)
 for side in (-1, 1):
     for k in range(8):
-        patch(FIRST + k * PITCH + WIDE / 2, side * 72 % 360, WIDE, 0.44, SOOT, 0.1, 4, 0.05)
+        patch(FIRST + k * PITCH + WIDE / 2, side * 72 % 360, WIDE, 0.44, SOOT, 0.1, 4, 0.05, 0.3)
     x = side * 2.72
     simple.box((min(side * 1.0, side * 4.0), 0.42, MIDDLE - 9.0), (max(side * 1.0, side * 4.0), 0.8, MIDDLE - 5.8), SKIN[2])
     simple.loft([[Vector((x + math.sin(math.pi * k / 4) * r, 0.78 + math.cos(math.pi * k / 4) * r, MIDDLE - d)) for k in range(8)] for d, r in ((5.35, 0.76), (7.2, 0.66), (8.4, 0.2))], SKIN[0], 60, WALL)
     simple.box((min(side * 0.1, side * 0.9), 1.66, MIDDLE - 1.7), (max(side * 0.1, side * 0.9), 2.02, MIDDLE - 1.3), SOOT)
-patch(12.6, 88, 1.7, 1.7, SOOT, 0.1, 4, 0.06)
+patch(12.6, 88, 1.7, 1.7, SOOT, 0.1, 4, 0.06, 0.3)
 simple.box((-0.05, 2.45, MIDDLE - 14.9), (0.05, 3.2, MIDDLE - 12.4), SKIN[3])
 simple.shape.transform(TO_MODEL.to_4x4() @ turn @ TO_MODEL.to_4x4().inverted())
 bake_shade([simple.node('far')], reach=1.2, darkest=0.5)
