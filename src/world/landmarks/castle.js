@@ -28,13 +28,13 @@ const COURSE = 0.55;
 /**
  * The tower as models/roundtower.py makes it, in its own frame, whose front (+Z) looks into the yard: how far
  * out its face is at its foot, how high its tooth stands over the yard, how far its top leans over and which
- * way, and where the piece torn off it stands and how far that reaches round its own middle.
+ * way, and the round that holds the piece torn off it and the stones fallen before that.
  */
 const TOWER = {
   radius: 3.4,
   height: 13.9,
   lean: { x: 1.3, z: 0.75 },
-  shard: { x: -3.29, z: -1.9, radius: 1.3 },
+  shard: { x: -1.53, z: -1.29, radius: 3.1 },
 };
 /** How far the tower's middle is from the castle's: its face just clear of the yard, the ring wall running into its sides. */
 const TOWER_OUT = 12.5;

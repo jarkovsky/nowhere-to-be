@@ -34,7 +34,9 @@ def course(house, low, high, radius, joints, tones, cap, top=None, centre=(0.0, 
     arc from the first joint to the last, `inner` to its inside face in `lining`, its two ends `broken`. Under it
     and over it it is `cap`, or `top` over it, where that shows.
     `notches` are let into its face: (the angle of its middle, how wide, how deep, the colour of its cheeks, that
-    of its back). `longs` are single stones laid across several blocks' places: (from, to, colour), angles.
+    of its back), and after those, for a broad one, in how many lengths its back follows the round of the wall: a
+    bite out of it and not a slot. `longs` are single stones laid across several blocks' places: (from, to,
+    colour), angles.
     `at` moves every corner: a wall that has fallen away from where it stood."""
     closed = inner is None
     cx, cz = centre
@@ -63,15 +65,24 @@ def course(house, low, high, radius, joints, tones, cap, top=None, centre=(0.0, 
         middle, half = (a0 + a1) / 2, (a1 - a0) / 2
         outer = [one for one in outer if abs(near(one[0], middle)) > half + 0.03]
         outer += [(within(a0), within(a0), radius, colour), (within(a1), within(a1), radius, pick(a1, len(outer)))]
-    for middle, wide, deep, cheek, back in notches:
+    for middle, wide, deep, cheek, back, *lengths in notches:
         half = math.asin(wide / 2 / radius)
-        narrow = math.asin(wide / 2 / (radius - deep))
         # The stone a notch is cut in goes on past it in its own colour.
         before = [one for one in outer if near(one[0], middle) < 0]
         after = max(before, key=lambda one: near(one[0], middle))[3] if before else pick(middle, 0)
         outer = [one for one in outer if abs(near(one[0], middle)) > half + 0.04]
         middle = within(middle)
+        if lengths and lengths[0] > 1:
+            # A bite: its back is as far in all the way round, and its cheeks lean in towards each other.
+            count = lengths[0]
+            bite = [(middle - half, middle - half, radius, cheek)]
+            for i in range(count + 1):
+                along = 2 * i / count - 1
+                bite.append((middle + along * half * 0.9, middle + along * half * 0.84, radius - deep, back if i < count else cheek))
+            outer += bite + [(middle + half, middle + half, radius, after)]
+            continue
         # Its cheeks are square to its back, so the corners of its back are further round than those of its mouth.
+        narrow = math.asin(wide / 2 / (radius - deep))
         outer += [(middle - half, middle - half, radius, cheek), (middle - half / 2, middle - narrow, radius - deep, back),
                   (middle + half / 2, middle + narrow, radius - deep, cheek), (middle + half, middle + half, radius, after)]
     if closed:

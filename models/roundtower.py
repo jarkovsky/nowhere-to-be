@@ -14,15 +14,16 @@
 #   - it is laid in courses of roughly squared sandstone, grey and ochre with a pink block here and there, and
 #     darker where the weather runs down it
 #   - a square opening high in the tooth, another under the rim, a slit between; stones standing out at the rim
-#   - the tear runs from the ground to two thirds of the height of the rim, nearly half the tower wide at its
-#     foot and closing upwards; the piece that came away is a little less tall, broken to a point, and leans
-#     14 degrees off
+#   - the piece that came away is nearly two thirds of the tower wide at its foot and three quarters as tall as
+#     the rim, narrowing upwards and broken off aslant, and leans some 12 degrees off; the tear it left is a
+#     bite out of the round, not through to the hollow, and closes a little above it
 #   - the tower itself leans 6.5 degrees the other way (as measured in 2026)
 # This one is 6.1 m across, which is what the top of the knoll has room for, and laid in the 0.42 m courses of
 # the ring wall it stands in and in that wall's greys, with the ochre and the pink of the real one among them:
 # 26 courses to its rim, where the real one has nearer 45. Its courses lie level, each a little further over than
 # the one under it, where those of the real one lean with it. The doorway at the ground is the castle's own:
-# the real tower was entered high up.
+# the real tower was entered high up. The torn piece is a little narrower than the real one, to stand clear of
+# the ring wall that runs into the tower's side.
 #
 # Its places are those of src/world/landmarks/castle.js: X to the right as you stand in front of it, Y up, Z out
 # of its front, which looks into the yard; its ground is the yard's, and the knoll falls away behind it, so it
@@ -51,8 +52,8 @@ FOOT = 1
 #: Which way it leans, and how far over it is for every metre up.
 LEAN, OVER = math.radians(60), math.tan(math.radians(6.5))
 #: Where it is torn, and to which course; the piece that came away leans off that way, and is this many courses.
-TEAR, TORN = math.radians(240), 17
-SHARD, SHARD_LEAN = 17, math.radians(14)
+TEAR, TORN = math.radians(230), 21
+SHARD, SHARD_LEAN = 24, math.radians(12)
 #: The tooth: its upright end, and where its lowest course ends the other way round.
 TOOTH_FROM, TOOTH_TO = math.radians(170), math.radians(320)
 
@@ -120,11 +121,11 @@ def tear(k):
     """The tear at course `k`: a notch, widest and deepest near the ground, ragged, closing upwards. In the foot
     it opens a little with every course, so that each still stands on the one under it."""
     if k < FOOT:
-        return (TEAR, 2.05 + 0.06 * (k + BELOW), 1.07 + 0.03 * (k + BELOW), CORE, HOLLOW)
+        return (TEAR, 3.4 + 0.04 * (k + BELOW), 1.1 + 0.03 * (k + BELOW), CORE, HOLLOW, 4)
     t = (k + BELOW) / (TORN + BELOW)
-    wide = (2.8 - 2.0 * t if t < 0.6 else 1.6 - 2.75 * (t - 0.6)) + 0.2 * (chance(k, 2.2) - 0.5)
-    deep = 1.4 - 0.75 * t
-    return (TEAR + 0.05 * (chance(k, 7.7) - 0.5), wide, deep, CORE, HOLLOW if t < 0.7 else CORE)
+    wide = (3.9 - 1.5 * t if t < 0.6 else 3.0 - 6.0 * (t - 0.6)) + 0.2 * (chance(k, 2.2) - 0.5)
+    deep = 1.35 - 0.7 * t
+    return (TEAR + 0.05 * (chance(k, 7.7) - 0.5), wide, deep, CORE, HOLLOW if t < 0.7 else CORE, 4 if wide > 2.2 else 2 if wide > 1.2 else 1)
 
 
 #: The openings: (the first course, how many, the angle, how wide, how deep).
@@ -194,19 +195,19 @@ if not PLAIN:
 foot = (math.sin(TEAR) * (RADIUS + 0.3), level(-BELOW), math.cos(TEAR) * (RADIUS + 0.3))
 away = leaning(foot, TEAR, SHARD_LEAN)
 for k in range(-BELOW, SHARD - BELOW):
-    angle, wide, deep, _, _ = tear(k)
-    # In the foot it narrows upwards, as the tower's does; its top is broken to a point, a little to one side.
+    angle, wide, deep = tear(min(k, TORN - 1))[:3]
+    # In the foot it narrows upwards, as the tower's does; its top is broken off aslant, a little to one side.
     left = SHARD - BELOW - k
-    wide = 2.2 - 0.02 * (k + BELOW) if k < FOOT else (wide - 0.12) * (1.0 if left > 3 else (0.34, 0.6, 0.82)[left - 1])
+    wide = 3.3 - 0.02 * (k + BELOW) if k < FOOT else max(wide - 0.12, 1.5) * (1.0 if left > 4 else (0.3, 0.5, 0.72, 0.9)[left - 1])
     half = wide / 2 / out(k)
-    aside = 0.03 * max(4 - left, 0)
+    aside = 0.04 * max(5 - left, 0)
     span = joints(BLOCKS, turn(k), angle - half + aside, angle + half + aside, slack=0.3, salt=k + 50)
-    course(house, level(k), level(k) + COURSE, out(k) + 0.3, span, stone(k), JOINT, TOPS, inner=out(k) + 0.3 - max(deep - 0.2, 0.8),
+    course(house, level(k), level(k) + COURSE, out(k) + 0.3, span, stone(k), JOINT, TOPS, inner=out(k) + 0.3 - max(deep - 0.05, 0.85),
            lining=CORE, broken=CORE, salt=k + 50, at=away)
 
 if not PLAIN:
     # Stones that fell from the tear, half in the ground between the two.
-    for i, (degrees, reach, size) in enumerate(((222, 3.9, 0.5), (251, 4.3, 0.62), (232, 5.0, 0.42), (262, 3.7, 0.4), (214, 4.7, 0.36))):
+    for i, (degrees, reach, size) in enumerate(((208, 4.3, 0.5), (251, 4.3, 0.55), (228, 4.6, 0.42), (266, 3.8, 0.4), (190, 3.8, 0.36))):
         angle = math.radians(degrees)
         low = ground(angle) - 0.22 * (reach - 3.2)
         at = Place((math.sin(angle) * reach, 0, math.cos(angle) * reach), (math.cos(angle + i * 0.9), 0, -math.sin(angle + i * 0.9)))
@@ -226,7 +227,7 @@ if not PLAIN:
     for k0, k1, a1 in ((RIM, RIM + 3, TOOTH_TO - math.radians(20)), (RIM + 3, RIM + TOOTH - 1, TOOTH_TO - math.radians(65))):
         course(house, level(k0), level(k1), RADIUS, joints(SIDES, 0, TOOTH_FROM, a1, slack=0), [FAR], FAR, TOPS, over(k0 + 1), RADIUS - WALL, LINING,
                CORE, wobble=0)
-    course(house, level(-BELOW), level(SHARD - BELOW - 2), RADIUS + 0.3, [TEAR - 0.3, TEAR + 0.3], [FAR], FAR, FAR, inner=RADIUS - 0.7, lining=CORE,
+    course(house, level(-BELOW), level(SHARD - BELOW - 2), RADIUS + 0.3, [TEAR - 0.5, TEAR, TEAR + 0.5], [FAR], FAR, FAR, inner=RADIUS - 0.7, lining=CORE,
            broken=CORE, wobble=0, at=away)
     far = house.node('far')
     bake_shade([far], floor=False, reach=1.3, darkest=0.6)

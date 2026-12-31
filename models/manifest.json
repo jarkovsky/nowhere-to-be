@@ -3347,15 +3347,15 @@
     },
     "roundtower": {
       "kind": "landmark",
-      "source": "1b302700e9d1ba0d",
-      "file": "dd3992a7a49990bb",
+      "source": "34397ddb11c055fc",
+      "file": "e3254c9aa560b1a3",
       "blender": "5.2.1",
-      "bytes": 267792,
-      "triangles": 3948,
-      "far": 176,
+      "bytes": 300144,
+      "triangles": 4448,
+      "far": 184,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 3948 },
-        { "name": "far", "parent": null, "triangles": 176 }
+        { "name": "body", "parent": null, "triangles": 4448 },
+        { "name": "far", "parent": null, "triangles": 184 }
       ]
     },
     "rv": {
