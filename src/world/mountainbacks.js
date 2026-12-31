@@ -79,8 +79,7 @@ export function* backsSlices(land) {
     const field = new MountainBack(other);
     yield* field.laySlices();
     yield* field.shadeSlices(groundColors(), snowCover);
-    const grid = { ...field, heights: field.heights, normal: (ix, iz, out) => field.normal(ix, iz, out) };
-    const mesh = groundSheet(grid, field.shades);
+    const mesh = groundSheet(field.grid(), field.shades);
     mesh.name = `mountains of the ${other.id}`;
     backs.push({ land: other, mesh });
     yield 'back';

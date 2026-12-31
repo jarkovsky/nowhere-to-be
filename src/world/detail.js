@@ -105,7 +105,7 @@ export function groundMaterial(options = {}) {
 vGround = position;
 vGroundNormal = normal;
 #ifdef LIES
-  vLie = lie.xyz;
+  vLie = lie;
 #endif
 #ifdef VERGES
   vVerge = verge;
@@ -114,7 +114,7 @@ vGroundNormal = normal;
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;\n#ifdef LIES\n  varying vec3 vLie;\n#endif\n#ifdef VERGES\n  varying vec4 vVerge;\n#endif\n${ROCK}`,
+        `#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;\n#ifdef LIES\n  varying vec4 vLie;\n#endif\n#ifdef VERGES\n  varying vec4 vVerge;\n#endif\n${ROCK}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -238,12 +238,13 @@ const VERGE_PARS = /* glsl */ `
 
 /**
  * What the ground's own tiles say of how it lies (see ground.js): how far it faces up, 1 where it is
- * level, how much snow there is about, and how far into the winter it is.
+ * level, how much snow there is about, how far into the winter it is, and whether steep ground turns from
+ * the colour of grass to that of rock: 1, or 0 where a land has given its rock a colour of its own.
  */
 const LIE_PARS = /* glsl */ `
   #ifdef LIES
     attribute vec4 lie;
-    varying vec3 vLie;
+    varying vec4 vLie;
   #endif
 `;
 
@@ -345,9 +346,11 @@ const GROUND_DETAIL = /* glsl */ `
       up = vLie.x;
       float cover = vLie.y;
       float ribs = step( 0.5, vLie.z );
+      float turns = vLie.w;
     #else
       float cover = 0.0;
       float ribs = 0.0;
+      float turns = 1.0;
       #ifdef VERGES
         // A way's edge laid up the foot of a bank is not rock: it would lie there as a grey scrap.
         up = max( up, 0.9 );
@@ -410,7 +413,7 @@ const GROUND_DETAIL = /* glsl */ `
       // Whether this block is bare: the steeper the ground, the more of them are.
       float held = ( block.x - 0.5 ) * 0.5 * told + ( broad.x - 0.5 ) * 0.45 + rough * 0.25;
       float stone = smoothstep( 0.5 - crisp, 0.5 + crisp, bare + held ) * ( 1.0 - ledge );
-      if ( ribs < 0.5 ) diffuseColor.rgb = max( diffuseColor.rgb + ( stone - bare * 0.6 ) * ( 1.0 - lies ) * ${ROCK_OVER}, 0.03 );
+      if ( ribs < 0.5 ) diffuseColor.rgb = max( diffuseColor.rgb + ( stone - bare * 0.6 ) * ( 1.0 - lies ) * turns * ${ROCK_OVER}, 0.03 );
       // Turf in the shade of rock is no brighter than the meadow.
       diffuseColor.b = max( diffuseColor.b, diffuseColor.g * 0.36 );
       // And whether snow lies on it: on its ledge, on those that lie back, and in the gullies between the ribs.

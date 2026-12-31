@@ -129,6 +129,7 @@ function tileGeometry(grid, xs, zs, stride, shades, depths) {
     lies[v * 4] = Math.round((grid.slope ?? grid.normal)(ix, iz, normal).y * 255);
     lies[v * 4 + 1] = Math.round(Math.max(winter, highSnow(x, z, y)) * 255);
     lies[v * 4 + 2] = Math.round(winter * 255);
+    lies[v * 4 + 3] = Math.round((1 - (grid.ownRock?.(ix, iz) ?? 0)) * 255);
     return v++;
   };
 

@@ -116,6 +116,21 @@ export class FarField {
     this.early = null;
   }
 
+  /** How much of the rock at the grid point (ix, iz) has the colour its land gives it, for as it is (see LIE_PARS in detail.js). */
+  ownRock(ix, iz) {
+    return this.land.stone ? smoothstep(this.land.beyond(this.xs[ix], this.zs[iz]), 0, 130) : 0;
+  }
+
+  /** Its ground as ground.js takes a grid. */
+  grid() {
+    return {
+      ...this,
+      heights: this.heights,
+      normal: (ix, iz, out) => this.normal(ix, iz, out),
+      ownRock: (ix, iz) => this.ownRock(ix, iz),
+    };
+  }
+
   /** Lets go of its ground until it is given again. */
   letGo() {
     this.made = null;
