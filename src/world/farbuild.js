@@ -13,6 +13,7 @@ import { farField } from './farfields.js';
 import { hiddenBelow, lookOverHills, outlookOver } from './hills.js';
 import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
 import { landPacks } from './landpacks.js';
+import { createLandWait } from './landwait.js';
 import { SPANS } from './layout.js';
 import { spanSlices } from './landmarks/spans.js';
 import { groundSlices } from './ground.js';
@@ -535,6 +536,8 @@ export function createFarLands(
   return {
     /** What moves in the lands near the camera and can be bumped into. */
     colliders,
+    /** What has the car wait on the road to a land that isn't here yet (see landwait.js). */
+    wait: createLandWait(lands),
     /**
      * Sends for whatever a camera put at (x, z) would need and isn't here: resolves to whether it all is
      * then, or is null if nothing was missing.

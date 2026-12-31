@@ -6,7 +6,8 @@
 // what builds it to FILLED in farbuild.js, and begin the name of every file that builds it, in landmarks/,
 // with its id (swamp.js, swampwild.js). The rest happens by itself: its ground and its models go
 // into a pack of its own, which is fetched on the way to it, and none of it is built before that is here, so
-// model() (models.js) answers at once in those files as anywhere. For a model to go in the land's pack:
+// model() (models.js) answers at once in those files as anywhere. A car that gets there before the pack does
+// waits for it short of the border (see landwait.js). For a model to go in the land's pack:
 //   - ask for it by its name, in quotes, in the land's own files;
 //   - and have that word in quotes nowhere else in the game, comments and all, or it is fetched before
 //     the game can be played, with the models everything shares. Not in src/dev: the object viewer has

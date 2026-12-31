@@ -326,6 +326,37 @@ body.live .title-screen .play-button {
 
 /* --- In-game HUD ---------------------------------------------------------------- */
 
+/* Fades in and out below where a toast comes, and stands still while it isn't seen. */
+.waiting-ring {
+  position: fixed;
+  top: calc(max(18px, env(safe-area-inset-top)) + 72px);
+  left: 50%;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  border: 6px solid rgba(255, 247, 228, 0.7);
+  border-top-color: #e8813a;
+  border-radius: 50%;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.6s ease,
+    visibility 0.6s;
+  z-index: 2;
+}
+.waiting-ring.on {
+  opacity: 1;
+  visibility: visible;
+  animation: spin 1.3s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .waiting-ring.on {
+    animation: none;
+  }
+}
+
 .hud #pause {
   position: fixed;
   top: max(18px, env(safe-area-inset-top));
