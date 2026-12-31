@@ -17,7 +17,7 @@ import {
 } from '../src/world/landmarks/savanna-rocks.js';
 import { GRASSES, savannaGrassGeometry } from '../src/world/landmarks/savanna-grass.js';
 import { buildScarp } from '../src/world/landmarks/savanna-kopje.js';
-import { SAVANNA } from '../src/world/savanna.js';
+import { SAVANNA, SAVANNA_LIE } from '../src/world/savanna.js';
 import { terrainHeight } from '../src/world/terrain.js';
 import { runToEnd } from '../src/core/slices.js';
 import { testsOf } from './openland.js';
@@ -124,6 +124,8 @@ test('the red cliff comes up out of the slope on either side of the road, and st
   let near = 0;
   for (let i = 0; i < at.length; i += 3) {
     const [x, y, z] = at.subarray(i, i + 3);
+    // What has fallen from it lies on the slope below.
+    if (x < SAVANNA_LIE.pastScarp(0, z) - 23) continue;
     // Its last columns by the gap: along the edge of the escarpment they lie across the road's own way.
     if (!SAVANNA.road.isNear(x, z, 24) || SAVANNA.road.nearest(x, z).distance > 17.5) continue;
     near++;

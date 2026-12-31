@@ -411,10 +411,9 @@ export function buildPainted(group, obstacles) {
   }
   face.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   face.computeVertexNormals();
-  const slab = new THREE.Mesh(face, rockMaterial);
-  slab.position.z = -2.6;
-  slab.castShadow = slab.receiveShadow = true;
-  own.add(slab);
+  // It is one mesh with the boulders at its ends and the pool's rim.
+  const parts = new PartsBuilder();
+  parts.add(face, null, new THREE.Matrix4().makeTranslation(0, 0, -2.6));
   // The paint lies on it, a finger's breadth clear.
   const shapes = [];
   for (const [what, along, up, size, which, turned] of PAINTING) {
@@ -434,7 +433,6 @@ export function buildPainted(group, obstacles) {
   for (const shape of shapes) painted.add(shape, null, new THREE.Matrix4().makeTranslation(0, 0, -2.6));
   own.add(painted.mesh({ material: paint, castShadow: false }));
   // Boulders at its ends, and the pool at its foot in a rim of worn stone.
-  const parts = new PartsBuilder();
   const [stones, small] = ['mid', 'far'].map(shape => [0, 1, 2, 3].map(seed => kopjeBoulderGeometry(seed, shape)));
   const boulder = (seed, bx, bz, size, deep = 0.3) => {
     parts.add(

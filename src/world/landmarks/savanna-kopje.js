@@ -295,7 +295,6 @@ const PLAINER = { domes: 230, lions: 130 };
 const joined = pieces => mergeGeometries(pieces.map(piece => (piece.index ? piece.toNonIndexed() : piece)));
 
 function* heapSlices(group, obstacles) {
-  const pieces = [];
   const heaps = { domes: [], lions: [] };
   const random = createRandom(8231);
   const shapes = [];
@@ -316,23 +315,6 @@ function* heapSlices(group, obstacles) {
     obstacles.push({ x, z, radius: size * 0.92 });
   }
   yield 'boulders';
-  for (const [where, stones] of Object.entries(heaps)) {
-    const lod = new THREE.LOD();
-    for (const level of [0, 1]) {
-      const geometry = joined(stones.map(shapesOf => shapesOf[level]));
-      if (!level) {
-        geometry.computeBoundingSphere();
-        lod.position.copy(geometry.boundingSphere.center);
-      }
-      geometry.translate(-lod.position.x, -lod.position.y, -lod.position.z);
-      const mesh = new THREE.Mesh(geometry, graniteMaterial);
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.name = 'boulders';
-      lod.addLevel(mesh, level * PLAINER[where], 0.05);
-      yield 'boulders';
-    }
-    group.add(lod);
-  }
   // Slabs, on the slopes they are sliding down and piled where they came to rest.
   const slabs = [];
   for (let seed = 0; seed < 4; seed++) {
@@ -349,22 +331,34 @@ function* heapSlices(group, obstacles) {
     if (steep < 0.25 || steep > 1.1) continue;
     k++;
     const down = Math.atan2(-dx, -dz);
-    pieces.push(
-      set(slabs[k % 4], x, z, {
-        y: Math.max(h, terrainHeight(x, z)) + 0.12,
-        turn: down + (random() - 0.5) * 0.6,
-        tip: Math.atan(steep) * (0.75 + random() * 0.4),
-        lean: (random() - 0.5) * 0.25,
-        scale: [0.9 + random() * 1.3, 1 + random() * 0.5, 0.9 + random() * 1.1],
-      }),
-    );
+    const slab = set(slabs[k % 4], x, z, {
+      y: Math.max(h, terrainHeight(x, z)) + 0.12,
+      turn: down + (random() - 0.5) * 0.6,
+      tip: Math.atan(steep) * (0.75 + random() * 0.4),
+      lean: (random() - 0.5) * 0.25,
+      scale: [0.9 + random() * 1.3, 1 + random() * 0.5, 0.9 + random() * 1.1],
+    });
+    // They are plain as they are, however far off.
+    heaps.domes.push([slab, slab]);
   }
   yield 'slabs';
-  const mesh = new THREE.Mesh(joined(pieces), graniteMaterial);
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.name = 'slabs';
-  group.add(mesh);
-  yield 'slabs';
+  for (const [where, stones] of Object.entries(heaps)) {
+    const lod = new THREE.LOD();
+    for (const level of [0, 1]) {
+      const geometry = joined(stones.map(stone => stone[level]));
+      if (!level) {
+        geometry.computeBoundingSphere();
+        lod.position.copy(geometry.boundingSphere.center);
+      }
+      geometry.translate(-lod.position.x, -lod.position.y, -lod.position.z);
+      const mesh = new THREE.Mesh(geometry, graniteMaterial);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.name = 'boulders';
+      lod.addLevel(mesh, level * PLAINER[where], 0.05);
+      yield 'boulders';
+    }
+    group.add(lod);
+  }
 }
 
 /** Builds all the granite. */
@@ -483,11 +477,8 @@ export function* buildScarp(group, obstacles) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(index);
-  const wall = new THREE.Mesh(geometry.toNonIndexed(), rockMaterial);
-  wall.geometry.computeVertexNormals();
-  wall.castShadow = wall.receiveShadow = true;
-  wall.name = 'cliff';
-  group.add(wall);
+  const wall = geometry.toNonIndexed();
+  wall.computeVertexNormals();
   yield 'scarp';
   // What has fallen from it lies on the slope below, the largest furthest down.
   const random = createRandom(8233);
@@ -525,19 +516,11 @@ export function* buildScarp(group, obstacles) {
     )
       obstacles.push({ x, z, radius: size * 0.9 });
   }
-  // In stretches, so that what lies behind the camera or off to its side isn't drawn.
-  const stretches = Array.from({ length: 5 }, () => []);
-  for (const piece of pieces) {
-    piece.computeBoundingBox();
-    const along = (piece.boundingBox.min.z - from) / (to - from);
-    stretches[clamp(Math.floor(along * 5), 0, 4)].push(piece.index ? piece.toNonIndexed() : piece);
-  }
-  for (const stretch of stretches) {
-    if (!stretch.length) continue;
-    const blocks = new THREE.Mesh(mergeGeometries(stretch), rockMaterial);
-    blocks.geometry.computeVertexNormals();
-    blocks.castShadow = blocks.receiveShadow = true;
-    blocks.name = 'fallen';
-    group.add(blocks);
-  }
+  const blocks = joined(pieces);
+  blocks.computeVertexNormals();
+  // One mesh with the cliff, which is seen wherever they are.
+  const cliff = new THREE.Mesh(mergeGeometries([wall, blocks]), rockMaterial);
+  cliff.castShadow = cliff.receiveShadow = true;
+  cliff.name = 'cliff';
+  group.add(cliff);
 }
