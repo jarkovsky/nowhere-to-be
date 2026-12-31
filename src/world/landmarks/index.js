@@ -861,7 +861,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       if (due(near.fjord)) fjord.update(owed);
       if (due(near.lofoten)) lofoten.update(owed);
       if (due(near.farms)) farms.update(time);
-      if (due(near.village)) village.update(owed);
+      if (due(near.village)) village.update(owed, player);
       if (due(near.foothouses)) footHouses.update(time, night);
       if (due(near.footsquare)) footSquare.update(owed, night, player);
       if (due(near.footgarage)) footGarage.update(night);

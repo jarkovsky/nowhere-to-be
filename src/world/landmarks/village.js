@@ -42,6 +42,8 @@ const FLOOR = 0.08;
 const DOOR = { panels: 5, top: 4.6, bend: 0.35, roll: 2.2, clear: 0.75 };
 /** How high the lowest of what is over a car in the hall is: the doors lying open. */
 const HEADROOM = 4.85;
+/** The statue, the flagpoles, the setts and the kerbs of its yard are too small to make out from further off than this. */
+const DETAIL_RANGE = 380;
 /** With its door up, how near the hall the engine may still be for the station to stay open, in metres from its middle. */
 const STAYS = 30;
 /** Driven this near to the front wall, still outside it, the engine is on its way in and the back door goes up. */
@@ -191,9 +193,10 @@ function hallInCode(parts, { at }, { door, room, shut }) {
 
 /**
  * What stands round the station: the wing along its yard, what the yard is laid with, the flagpoles, the lamp and the
- * board, Saint Florian by the way in, the copper beech, and behind them the school and the flats.
+ * board, Saint Florian by the way in, the copper beech, and behind them the school and the flats. What is too small to be
+ * made out from afar goes to `small`.
  */
-function surroundings(parts, yard, obstacles, frame) {
+function surroundings(parts, yard, small, obstacles, frame) {
   const { at, local } = frame;
   const block = blockIn(frame);
   const { wing, right, beech, saint } = STATION;
@@ -236,26 +239,26 @@ function surroundings(parts, yard, obstacles, frame) {
     if (court.id === 'fire station setts' && things) {
       for (let x = x0; x < x1 - 1; x += SETTS.across) {
         for (let z = z0; z < z1 - 1; z += SETTS.out)
-          things.addAlone(yard, 'setts', at(x + SETTS.across / 2, FLOOR, z + SETTS.out / 2));
+          things.addAlone(small, 'setts', at(x + SETTS.across / 2, FLOOR, z + SETTS.out / 2));
       }
     } else if (court.id === 'fire station path' && things) {
       const count = Math.floor((z1 - z0) / PAVING);
       for (let k = 0; k < count; k++)
-        things.addAlone(yard, 'paving', at((x0 + x1) / 2, FLOOR, z0 + (z1 - z0) * ((k + 0.5) / count)));
+        things.addAlone(small, 'paving', at((x0 + x1) / 2, FLOOR, z0 + (z1 - z0) * ((k + 0.5) / count)));
     } else box(yard, x0, x1, FLOOR - 0.7, FLOOR, z0, z1, LAID[court.id] ?? (court.id in LAID ? '#8f9499' : ASPHALT));
   }
   // Pale kerbs let into it: along the setts, and along the path as far as the lamp.
   if (things) {
     const kerbs = (count, place) => {
-      for (let k = 0; k < count; k++) things.addAlone(yard, 'kerb', place((k + 0.5) * KERB));
+      for (let k = 0; k < count; k++) things.addAlone(small, 'kerb', place((k + 0.5) * KERB));
     };
     kerbs(4, z => at(1.47, FLOOR, 10.44 + z));
     kerbs(3, x => at(1.6 + x, FLOOR, 10.47, { ry: frame.rotation + Math.PI / 2 }));
     kerbs(8, z => at(-13.4, FLOOR, z));
     // A drain before each of the station's garages.
-    for (const x of [...SHUT_BAYS, STATION.bay]) things.addAlone(yard, 'drain', at(x, FLOOR, 0.75));
+    for (const x of [...SHUT_BAYS, STATION.bay]) things.addAlone(small, 'drain', at(x, FLOOR, 0.75));
   } else {
-    const kerb = (x0, x1, z0, z1) => box(yard, x0, x1, FLOOR - 0.5, FLOOR + 0.025, z0, z1, '#cfccc3');
+    const kerb = (x0, x1, z0, z1) => box(small, x0, x1, FLOOR - 0.5, FLOOR + 0.025, z0, z1, '#cfccc3');
     kerb(1.38, 1.56, 10.38, 20.96);
     kerb(1.56, 9.5, 10.38, 10.56);
     kerb(-13.48, -13.32, 0.1, 20.96);
@@ -265,16 +268,16 @@ function surroundings(parts, yard, obstacles, frame) {
   if (things) {
     for (const [x, z, flag] of poles) {
       const place = { ...at(x, 0, z), y: frame.ground(x, z) };
-      things.addAlone(yard, 'pole', place).addAlone(yard, flag, { ...place, ry: frame.rotation + Math.PI });
+      things.addAlone(small, 'pole', place).addAlone(small, flag, { ...place, ry: frame.rotation + Math.PI });
     }
     const stand = ([x, z], name, turn) =>
-      things.addAlone(yard, name, { ...at(x, 0, z, { ry: frame.rotation + turn }), y: frame.ground(x, z) });
+      things.addAlone(small, name, { ...at(x, 0, z, { ry: frame.rotation + turn }), y: frame.ground(x, z) });
     stand(board, 'board', Math.PI / 2);
     stand(well, 'well', 0);
     stand(lamp, 'lamp', Math.PI / 2);
   } else {
-    for (const [x, z] of [...poles, lamp]) box(yard, x - 0.07, x + 0.07, 0, 9, z - 0.07, z + 0.07, '#f2f1ec');
-    box(yard, board[0] - 0.1, board[0] + 0.1, 0.8, 2.3, board[1] - 1, board[1] + 1, RED);
+    for (const [x, z] of [...poles, lamp]) box(small, x - 0.07, x + 0.07, 0, 9, z - 0.07, z + 0.07, '#f2f1ec');
+    box(small, board[0] - 0.1, board[0] + 0.1, 0.8, 2.3, board[1] - 1, board[1] + 1, RED);
   }
   for (const [x, z] of [...poles, lamp]) obstacles.push({ ...local(x, z), radius: 0.3 });
   obstacles.push(block(board[0] - 0.25, board[0] + 0.25, board[1] - 1.1, board[1] + 1.1), {
@@ -286,15 +289,15 @@ function surroundings(parts, yard, obstacles, frame) {
   const own = (x, z) => framer({ ...local(x, z), rotation: frame.rotation });
   const statue = own(saint.x, saint.z);
   const florian = building('florian');
-  if (florian) florian.add(yard, statue.at(0, 0, 0));
+  if (florian) florian.add(small, statue.at(0, 0, 0));
   else {
     for (const [x, high] of [
       [-1.3, 1.35],
       [0, 2],
       [1.3, 1.35],
     ]) {
-      yard.box(0.8, high + 0.5, 0.8, '#c6b38d', statue.at(x, high / 2 - 0.25, 0));
-      yard.box(0.45, 1.6, 0.35, '#d3c29d', statue.at(x, high + 0.8, 0));
+      small.box(0.8, high + 0.5, 0.8, '#c6b38d', statue.at(x, high / 2 - 0.25, 0));
+      small.box(0.45, 1.6, 0.35, '#d3c29d', statue.at(x, high + 0.8, 0));
     }
   }
   obstacles.push(block(saint.x - 2.3, saint.x + 2.3, saint.z - 1.2, saint.z + 1.3));
@@ -459,18 +462,18 @@ export function buildVillage(scene, obstacles) {
   for (const house of VILLAGE.houses) cottage(parts, obstacles, framer(house), 0, 0, house);
   const frame = framer(STATION);
   const station = new PartsBuilder();
-  const [around, yard] = [new PartsBuilder(), new PartsBuilder()];
+  const [around, yard, small] = [0, 0, 0].map(() => new PartsBuilder());
   const [doorParts, roomParts, lampParts] = [0, 0, 0].map(() => new PartsBuilder());
   const { doorways, whole } = fireStation(station, obstacles, frame, {
     door: doorParts,
     room: roomParts,
     lamp: lampParts,
   });
-  surroundings(around, yard, obstacles, frame);
+  surroundings(around, yard, small, obstacles, frame);
   pond(scene, parts, obstacles);
   scene.add(parts.mesh());
-  const [stationMesh, aroundMesh] = [station.mesh(), around.mesh()];
-  scene.add(stationMesh, aroundMesh, yard.mesh());
+  const [stationMesh, aroundMesh, smallMesh] = [station.mesh(), around.mesh(), small.mesh()];
+  scene.add(stationMesh, aroundMesh, yard.mesh(), smallMesh);
 
   // The doors of the bay that is driven through, at the front and at the back.
   const doors = [STATION.front - DOOR_IN, STATION.back + DOOR_IN].map((z, k) => {
@@ -600,8 +603,9 @@ export function buildVillage(scene, obstacles) {
     /** The station, which the camera must not pass through, and the roof of its hall while it is open. */
     occluders: [stationMesh, aroundMesh],
     roofs,
-    update(dt) {
+    update(dt, player = null) {
       time += dt;
+      smallMesh.visible = !player || Math.hypot(player.x - STATION.x, player.z - STATION.z) < DETAIL_RANGE;
       alarm = Math.max(0, alarm - dt);
       const flash = alarm > 0 && Math.sin(time * 17) > 0;
       engine.beacons[0].emissiveIntensity = alarm > 0 ? (flash ? 2.4 : 0.15) : 0;
