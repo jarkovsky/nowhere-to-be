@@ -1555,6 +1555,19 @@
         { "name": "window.e", "parent": null, "triangles": 68 }
       ]
     },
+    "fordstake": {
+      "kind": "prop",
+      "source": "1361cd495c85c5e9",
+      "file": "ed61619a3ed5cacb",
+      "blender": "5.2.1",
+      "bytes": 29272,
+      "triangles": 774,
+      "far": 68,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 68 },
+        { "name": "stake", "parent": null, "triangles": 774 }
+      ]
+    },
     "forklift": {
       "kind": "machine",
       "source": "6b23a8832db515b3",
@@ -2941,6 +2954,20 @@
         { "name": "far", "parent": null, "triangles": 202 }
       ]
     },
+    "pathlamp": {
+      "kind": "prop",
+      "source": "d6b2efd8030e847a",
+      "file": "7b4a07fd79275f5d",
+      "blender": "5.2.1",
+      "bytes": 36016,
+      "triangles": 378,
+      "far": 20,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 20 },
+        { "name": "post", "parent": null, "triangles": 378 },
+        { "name": "lamp", "parent": "post", "triangles": 0 }
+      ]
+    },
     "paver": {
       "kind": "machine",
       "source": "8fbb7b21c0cd7e69",
@@ -4089,6 +4116,23 @@
         { "name": "wheel.rr", "parent": null, "triangles": 372 }
       ]
     },
+    "stonewall": {
+      "kind": "prop",
+      "source": "ba2f84b0644059da",
+      "file": "a6ae71c3b526f942",
+      "blender": "5.2.1",
+      "bytes": 146888,
+      "triangles": 1672,
+      "far": 32,
+      "nodes": [
+        { "name": "end", "parent": null, "triangles": 328 },
+        { "name": "far", "parent": null, "triangles": 20 },
+        { "name": "far.end", "parent": null, "triangles": 12 },
+        { "name": "one", "parent": null, "triangles": 428 },
+        { "name": "three", "parent": null, "triangles": 448 },
+        { "name": "two", "parent": null, "triangles": 468 }
+      ]
+    },
     "supermarket": {
       "kind": "prop",
       "source": "471889f337df77ea",
@@ -4683,6 +4727,19 @@
         { "name": "body", "parent": null, "triangles": 520 },
         { "name": "head", "parent": "body", "triangles": 382 },
         { "name": "far", "parent": null, "triangles": 126 }
+      ]
+    },
+    "winchpost": {
+      "kind": "prop",
+      "source": "198c7b71b6af0c6a",
+      "file": "73a9b6a6f5162363",
+      "blender": "5.2.1",
+      "bytes": 98392,
+      "triangles": 1306,
+      "far": 182,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 182 },
+        { "name": "post", "parent": null, "triangles": 1306 }
       ]
     },
     "windinghouse": {

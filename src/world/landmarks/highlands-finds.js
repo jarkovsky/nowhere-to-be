@@ -11,8 +11,7 @@ import { HIGHLANDS, HIGHLANDS_LIE } from '../highlands.js';
 import { model } from '../models.js';
 import { terrainHeight } from '../terrain.js';
 import { building } from './homes.js';
-import { Faces } from './highlands-faces.js';
-import { foldWalls, layStoneWalls, stakeGeometry } from './highlands-fold.js';
+import { foldWalls, wallPieces } from './highlands-fold.js';
 import { poolGeometry } from './highlands-geyser.js';
 import { softDisc } from './highlands-kit.js';
 import { sealsOn } from './highlands-wild.js';
@@ -70,6 +69,15 @@ function whole(name, from) {
   from.add(plain, {}, ['far']);
   forget(name);
   return { near, plain };
+}
+/** The shape `name` of a building model and its plain one, about their own origins, for a scatter. */
+function nearAndFar(from, name) {
+  const [geometry, far] = [name, 'far'].map(node => {
+    const parts = new PartsBuilder();
+    from.addAlone(parts, node);
+    return parts.geometry();
+  });
+  return { geometry, far };
 }
 /** A round obstacle in the frame of something set down. */
 const round = (one, x, z, radius) => {
@@ -182,8 +190,10 @@ const turned = (one, name) => one.hinge(name).toArray();
 
 // --- The stakes through the ford ----------------------------------------------------------
 
-export function buildStakes(group, obstacles) {
-  const spots = [];
+export function plantStakes({ scatter, obstacles }) {
+  const stake = building('fordstake');
+  if (!stake) return;
+  const items = [];
   let last = -Infinity;
   for (const { s, x, z, dx, dz } of LOOP.path.samples) {
     const { distance, s: down } = river.nearest(x, z);
@@ -191,21 +201,28 @@ export function buildStakes(group, obstacles) {
     if (distance > floorHalf(down) + 14 || s - last < 12 || s > 640) continue;
     last = s;
     const off = LOOP.half + 1.7;
-    spots.push([x - dz * off, z + dx * off]);
+    const [px, pz] = [x - dz * off, z + dx * off];
+    // Each leans its own way: the ice and the floods have pushed them out of true.
+    const k = items.length;
+    const matrix = new THREE.Matrix4().makeRotationY(k * 2.4);
+    matrix.scale(new THREE.Vector3(1, 0.94 + 0.16 * valueNoise(k * 1.7, 1, 3), 1));
+    items.push({ matrix: matrix.setPosition(px, terrainHeight(px, pz), pz) });
+    obstacles.push({ x: px, z: pz, radius: 0.2 });
   }
-  const mesh = new THREE.InstancedMesh(stakeGeometry(), vertexColorMaterial, spots.length);
-  const dummy = new THREE.Object3D();
-  spots.forEach(([x, z], k) => {
-    dummy.position.set(x, terrainHeight(x, z), z);
-    // The ice and the floods have pushed most of them out of true.
-    dummy.rotation.set((valueNoise(k * 1.7, 1, 3) - 0.5) * 0.3, k, (valueNoise(k * 2.3, 5, 3) - 0.5) * 0.3);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(k, dummy.matrix);
-    obstacles.push({ x, z, radius: 0.16 });
-  });
-  mesh.castShadow = true;
-  mesh.computeBoundingSphere();
-  group.add(mesh);
+  scatter.add({ ...nearAndFar(stake, 'stake'), near: 45, range: 260, shadows: true, items });
+}
+
+// --- The posts to winch to ----------------------------------------------------------------
+
+/** One by each of the places on the hard trail where a car is held: the winch puts its strap round it. */
+export function plantWinchPosts({ land, scatter, obstacles }) {
+  const post = building('winchpost');
+  if (!post) return;
+  const items = land.anchors.map(({ x, z }, k) => ({
+    matrix: new THREE.Matrix4().makeRotationY(k * 1.9).setPosition(x, terrainHeight(x, z), z),
+  }));
+  scatter.add({ ...nearAndFar(post, 'post'), near: 60, range: 320, shadows: true, items });
+  obstacles.push(...land.anchors.map(anchor => ({ ...anchor, radius: 0.62 })));
 }
 
 // --- The trolls ---------------------------------------------------------------------------
@@ -292,17 +309,12 @@ export function buildFootbridge(group, obstacles) {
 
 // --- The sheepfold ------------------------------------------------------------------------
 
-export function* buildFold(group, obstacles) {
+/** The pieces of its walls, for layWalls. */
+export function foldPieces(obstacles) {
   const [x, z] = place([-190, 264]);
-  const walls = foldWalls({ way: Math.PI / 2 + 0.2 });
-  const faces = new Faces();
-  yield* layStoneWalls(walls, faces, { ground: (px, pz) => terrainHeight(x + px, z + pz) });
-  const mesh = new THREE.Mesh(faces.geometry(), vertexColorMaterial);
-  mesh.position.set(x, 0, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  group.add(mesh);
-  for (const [a, b] of walls) obstacles.push({ ax: x + a.x, az: z + a.z, bx: x + b.x, bz: z + b.z, radius: 0.45 });
+  const walls = foldWalls({ way: Math.PI / 2 + 0.2 }).map(ends => ends.map(end => ({ x: x + end.x, z: z + end.z })));
+  for (const [a, b] of walls) obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.45 });
+  return wallPieces(walls, { ground: terrainHeight });
 }
 
 // --- The turf hut and its hot pool --------------------------------------------------------
@@ -336,19 +348,32 @@ export function* buildTurfhut(group, obstacles) {
   // Lamps on short posts from the track to the door: they are lit one after another when a car has stopped, by day as well as by night.
   const stop = LOOP.path.at(1391);
   const door = hut.at(...turned(home, 'door'));
-  const posts = new PartsBuilder();
+  const post = building('pathlamp');
+  const [posts, plainer] = [new PartsBuilder(), new PartsBuilder()];
   const spots = [];
-  for (let k = 0; k < 4; k++) {
+  // They stand about the middle of the way, which is where the plain ones are told from.
+  const middle = [(stop.x + door.x) / 2, (stop.z + door.z) / 2];
+  for (let k = 0; post && k < 4; k++) {
     const t = 0.24 + k * 0.2;
-    const [x, z] = [stop.x + (door.x - stop.x) * t + (k % 2 ? 0.7 : -0.7), stop.z + (door.z - stop.z) * t];
+    const [x, z] = [stop.x + (door.x - stop.x) * t + (k % 2 ? 0.8 : -0.8), stop.z + (door.z - stop.z) * t];
     const y = terrainHeight(x, z);
-    posts
-      .box(0.09, 1.3, 0.09, '#6a6258', { x, y: y + 0.5, z, ry: k })
-      .box(0.2, 0.05, 0.2, '#45443f', { x, y: y + 1.44, z, ry: k })
-      .box(0.13, 0.22, 0.13, '#e9d9ae', { x, y: y + 1.3, z, ry: k });
-    spots.push({ at: [x, y + 1.3, z], size: 2.4 });
+    // Each looks to whoever comes up from the track, and a little across the way.
+    const ry = facing(stop.x - x - (k % 2 ? 2 : -2), stop.z - z);
+    const at = { x: x - middle[0], y, z: z - middle[1], ry };
+    post.add(posts, at, ['post']);
+    post.add(plainer, at, ['far']);
+    const [, up, out] = turned(post, 'lamp');
+    spots.push({ at: [x + Math.sin(ry) * out, y + up, z + Math.cos(ry) * out], size: 1.9 });
   }
-  group.add(posts.mesh());
+  if (post) {
+    forget('pathlamp');
+    const [near, far] = [posts.mesh(), plainer.mesh()];
+    far.castShadow = false;
+    const lamps = new THREE.LOD().addLevel(near, 0).addLevel(far, 60);
+    lamps.position.set(middle[0], 0, middle[1]);
+    group.add(lamps);
+    for (const { at } of spots) obstacles.push({ x: at[0], z: at[2], radius: 0.12 });
+  }
   group.add(glowPoints(spots, WELCOME));
   const dummy = new THREE.Object3D();
   let [time, lit] = [0, 0];
@@ -430,18 +455,13 @@ export function buildTruck(group, obstacles) {
 
 /** High up in the ring of mountains, where no way goes: a hut nobody ever gets to, and its one window at night. */
 export function buildHighHut(group) {
-  const [x, z] = place([-432, 330]);
-  const y = terrainHeight(x, z);
-  const [dx, dz] = [0.8, -0.6];
-  const hut = new PartsBuilder()
-    .box(3.4, 2.4, 2.8, '#4d4743', { y: 1 })
-    .box(3.8, 0.24, 3.2, '#5d6a3a', { y: 2.3 })
-    .box(0.8, 0.7, 0.1, '#262a2d', { y: 1.4, z: 1.42 });
-  const mesh = hut.mesh();
-  mesh.position.set(x, y, z);
-  mesh.rotation.y = facing(dx, dz);
-  group.add(mesh);
-  group.add(glowPoints([{ at: [x + dx * 1.7, y + 1.4, z + dz * 1.7], size: 6, facing: [dx, 0, dz] }], LAMPS));
+  const shelter = building('emergencyhut');
+  if (!shelter) return;
+  const { near, plain } = whole('emergencyhut', shelter);
+  // Its window is in its back, and looks down over the plain.
+  const hut = setDown(group, near, [-432, 330], { ry: facing(-0.8, 0.6), far: plain, apart: 150, sunk: 0.3 });
+  const pane = hut.at(0, 1.55, -2.2);
+  group.add(glowPoints([{ at: pane.toArray(), size: 6, facing: [0.8, 0, -0.6] }], LAMPS));
 }
 
 // --- The mud pots -------------------------------------------------------------------------

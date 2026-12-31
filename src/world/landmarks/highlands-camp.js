@@ -3,12 +3,11 @@
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
 import { satinMaterial } from '../../vehicles/modelled.js';
-import { PartsBuilder, vertexColorMaterial } from '../build.js';
+import { PartsBuilder } from '../build.js';
 import { HIGHLANDS, HIGHLANDS_LIE } from '../highlands.js';
 import { model } from '../models.js';
 import { terrainHeight } from '../terrain.js';
-import { Faces } from './highlands-faces.js';
-import { layStoneWalls } from './highlands-fold.js';
+import { wallPieces } from './highlands-fold.js';
 
 const { x: X, z: Z, heading } = HIGHLANDS.campsite;
 /** A place in the frame of the camp (see overlandCamp in overland.js): so far to the right of the car, and behind it. */
@@ -20,7 +19,8 @@ const at = (right, back) => ({
 /** The wall goes round this place, `radius` metres out, between these angles from straight out to the right. */
 const WALL = { right: 5.4, back: -3.4, radius: 12.5, from: -0.62, to: 0.55, pieces: 6, high: 0.95 };
 
-export function* windbreakSlices(group, obstacles) {
+/** The pieces of it, for layWalls. */
+export function windbreakPieces(obstacles) {
   const { right, back, radius, from, to, pieces, high } = WALL;
   // Its ends come in a little, as such walls do.
   const on = k => {
@@ -30,14 +30,9 @@ export function* windbreakSlices(group, obstacles) {
     return at(right + Math.cos(a) * r, back + Math.sin(a) * r);
   };
   const walls = Array.from({ length: pieces }, (_, k) => [on(k), on(k + 1)]);
-  const faces = new Faces();
-  yield* layStoneWalls(walls, faces, { ground: terrainHeight, seed: 5, high });
-  const mesh = new THREE.Mesh(faces.geometry(), vertexColorMaterial);
-  mesh.castShadow = mesh.receiveShadow = true;
-  group.add(mesh);
   for (const [a, b] of walls)
     for (const t of [0.25, 0.75]) obstacles.push({ x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), radius: 0.55 });
-  return {};
+  return wallPieces(walls, { ground: terrainHeight, seed: 5, high });
 }
 
 /** How many lumps of ice lie on the shore, and how far along it either way from the camp. */

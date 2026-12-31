@@ -12,13 +12,7 @@ import {
   layFarColumns,
 } from '../src/world/landmarks/highlands-columns.js';
 import { Faces } from '../src/world/landmarks/highlands-faces.js';
-import {
-  WALL_HIGH,
-  foldWalls,
-  layStoneWalls,
-  stakeGeometry,
-  winchPostGeometry,
-} from '../src/world/landmarks/highlands-fold.js';
+import { foldWalls, wallPieces } from '../src/world/landmarks/highlands-fold.js';
 import {
   DOME,
   RISING,
@@ -238,20 +232,36 @@ test('the fold has a way in and out for a car, and its walls stand on the ground
       assert.ok(Math.hypot(a.x + ux * t - x, a.z + uz * t) > 1.4, `a wall across the passage at ${x}`);
     }
   }
+  // Its pieces follow the ground, upright, and leave no gap along any wall.
   const ground = (x, z) => 0.05 * x - 0.03 * z;
-  const faces = new Faces();
-  runToEnd(layStoneWalls(walls, faces, { ground }));
-  assert.ok(faces.count < 16000, `${faces.count} triangles`);
-  for (const [x, y, z] of cornersOf(faces.geometry())) {
-    assert.ok(y - ground(x, z) > -0.4 && y - ground(x, z) < WALL_HIGH + 0.35);
+  const items = wallPieces(walls, { ground });
+  const at = new THREE.Vector3();
+  const place = ({ matrix }, x, y = 0, z = 0) => at.set(x, y, z).applyMatrix4(matrix).clone();
+  for (const item of items) {
+    for (const x of [-0.65, 0, 0.65]) {
+      const foot = place(item, x);
+      assert.ok(Math.abs(foot.y - ground(foot.x, foot.z)) < 1e-6, 'a piece is off the ground');
+      const top = place(item, x, 1);
+      assert.ok(Math.hypot(top.x - foot.x, top.z - foot.z) < 1e-6 && top.y > foot.y, 'a piece leans');
+    }
   }
-  for (const [geometry, high] of [
-    [stakeGeometry(), 1.9],
-    [winchPostGeometry(), 1.26],
-  ]) {
-    const tops = cornersOf(geometry).map(([, y]) => y);
-    assert.ok(Math.abs(Math.max(...tops) - high) < 1e-6 && Math.min(...tops) < -0.8);
+  const pieces = items.filter(item => item.shape < 3);
+  for (const [a, b] of walls) {
+    const long = Math.hypot(b.x - a.x, b.z - a.z);
+    for (let s = 0.05; s < long; s += 0.1) {
+      const [x, z] = [a.x + ((b.x - a.x) * s) / long, a.z + ((b.z - a.z) * s) / long];
+      const covered = pieces.some(item => {
+        const [from, to] = [place(item, -0.65), place(item, 0.65)];
+        const [ux, uz] = [to.x - from.x, to.z - from.z];
+        const t = ((x - from.x) * ux + (z - from.z) * uz) / (ux * ux + uz * uz);
+        return t >= -1e-6 && t <= 1 + 1e-6 && Math.hypot(from.x + ux * t - x, from.z + uz * t - z) < 0.01;
+      });
+      assert.ok(covered, `a gap in the wall at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    }
   }
+  // Two ends at each of the eight gates into the yard and of the two ways in, and two more at each of the four corners by the passage.
+  assert.equal(items.filter(item => item.shape === 3).length, 8 * 2 + 2 * 2 + 4 * 2);
+  assert.ok(pieces.length < 200, `${pieces.length} pieces`);
 });
 
 test('a shape that is lit smoothly keeps the colour of every corner, in the order they were laid', () => {

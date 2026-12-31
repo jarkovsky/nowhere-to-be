@@ -3,33 +3,33 @@
 // with (see kitFor in farbuild.js).
 import * as THREE from 'three';
 import { fractalNoise } from '../../core/math.js';
-import { vertexColorMaterial } from '../build.js';
 import { HIGHLANDS_LIE } from '../highlands.js';
 import { model } from '../models.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
 import { buildAurora, buildSqualls } from './highlands-air.js';
-import { buildBeachIce, windbreakSlices } from './highlands-camp.js';
+import { buildBeachIce, windbreakPieces } from './highlands-camp.js';
 import { glacierSlices } from './highlands-glacier.js';
 import {
   buildBergs,
   buildCairns,
-  buildFold,
   buildFootbridge,
   buildHighHut,
   buildMudpots,
   buildPlane,
   buildShelter,
-  buildStakes,
   buildTrolls,
   buildTruck,
   buildTurfhut,
+  foldPieces,
   perchesAlong,
+  plantStakes,
+  plantWinchPosts,
 } from './highlands-finds.js';
 import { fallsSlices } from './highlands-falls.js';
 import { buildGeyser } from './highlands-geyser.js';
 import { buildGut } from './highlands-gut.js';
-import { winchPostGeometry } from './highlands-fold.js';
+import { layWalls } from './highlands-fold.js';
 import { lavaSlices } from './highlands-lava.js';
 import { plantSlices } from './highlands-plants.js';
 import { waterSlices } from './highlands-water.js';
@@ -63,9 +63,7 @@ export function* highlandsSlices(kit) {
   yield* kit.stand('aeroplane', buildPlane, { sight: 800 });
   yield* kit.stand('cairns', buildCairns, { sight: 420 });
   yield* kit.stand('shelter', buildShelter, { sight: 420 });
-  yield* kit.stand('stakes', buildStakes, { sight: 260 });
   yield* kit.stand('footbridge', buildFootbridge, { sight: 320 });
-  yield* kit.stand('fold', buildFold, { sight: 380 });
   yield* kit.stand('turf hut', buildTurfhut, { sight: 380 });
   yield* kit.stand('truck', buildTruck, { sight: 420 });
   yield* kit.stand('mud pots', buildMudpots, { sight: 200 });
@@ -103,18 +101,10 @@ export function* highlandsSlices(kit) {
     });
     yield 'stones';
   }
-  // The posts a winch rope goes round, on the hard trail.
-  const post = winchPostGeometry();
-  kit.scatter.add({
-    geometry: post,
-    material: vertexColorMaterial,
-    range: 260,
-    items: kit.land.anchors.map(({ x, z }) => ({
-      matrix: new THREE.Matrix4().makeTranslation(x, terrainHeight(x, z), z),
-    })),
-  });
-  kit.obstacles.push(...kit.land.anchors.map(anchor => ({ ...anchor, radius: 0.3 })));
+  plantStakes(kit);
+  plantWinchPosts(kit);
   yield 'posts';
+  yield* layWalls(kit.scatter, [...foldPieces(kit.obstacles), ...windbreakPieces(kit.obstacles)]);
   // The camp: what it is made of is asked for here, so that it comes with the land.
   const gear = {
     awning: model('campawning'),
@@ -129,7 +119,6 @@ export function* highlandsSlices(kit) {
     (group, obstacles) => overlandCamp(group, obstacles, { id, ...campsite, gear, cloth: '#4f7c8a' }),
     { sight: 260 },
   );
-  yield* kit.stand('windbreak', windbreakSlices, { sight: 260 });
   yield* kit.stand('beach ice', buildBeachIce, { sight: 200 });
   yield* plantSlices(kit);
 }
