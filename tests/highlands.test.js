@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { STALL_ZONES } from '../src/world/layout.js';
 import { HIGHLANDS, HIGHLANDS_LIE } from '../src/world/highlands.js';
 import { isDriveable, terrainHeight, waterDepth } from '../src/world/terrain.js';
-import { buildLand, campWorks, checkGround, costsLittle } from './farland.js';
+import { buildLand, campWorks, checkGround, costsLittle, lookOver } from './farland.js';
 import { testsOf } from './openland.js';
 
 const test = testsOf(HIGHLANDS);
@@ -99,6 +100,19 @@ test('what holds a car up on the hard trail has something to winch to at either 
 
 test('the highlands cost little to draw', () => {
   costsLittle(HIGHLANDS, built, 480_000);
+});
+
+test('what is drawn more plainly from afar stands as high as the ground, so that it is known how near it is', () => {
+  lookOver(HIGHLANDS, built);
+  let count = 0;
+  built.scene.traverse(object => {
+    if (!object.isLOD) return;
+    count++;
+    const { x, y, z } = new THREE.Vector3().setFromMatrixPosition(object.matrixWorld);
+    const off = y - terrainHeight(x, z);
+    assert.ok(Math.abs(off) < 8, `${object.parent.name} is ${off.toFixed(0)} m off the ground`);
+  });
+  assert.ok(count > 25, `${count} of them`);
 });
 
 test('whoever stops at the camp in the highlands has it put up, on cruise as well', () => {

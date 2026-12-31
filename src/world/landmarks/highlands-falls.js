@@ -132,8 +132,10 @@ export function* fallsSlices(kit) {
     skin.name = 'columns from afar';
     skin.receiveShadow = true;
     const lod = new THREE.LOD().addLevel(near, 0).addLevel(skin, 235);
-    for (const one of [near, skin]) one.position.set(-hollow.x, 0, -hollow.z);
-    lod.position.set(hollow.x, 0, hollow.z);
+    // How far off it is is told from here, so it has to be as high up as the ground.
+    const high = terrainHeight(hollow.x, hollow.z);
+    for (const one of [near, skin]) one.position.set(-hollow.x, -high, -hollow.z);
+    lod.position.set(hollow.x, high, hollow.z);
     group.add(lod);
     for (let s = 6; s + 4 <= cliff.length - 6; s += 4) {
       const [p, q] = [cliff.at(s), cliff.at(s + 4)];

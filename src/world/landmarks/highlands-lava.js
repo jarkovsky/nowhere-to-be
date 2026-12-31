@@ -55,14 +55,16 @@ export function* lavaSlices(kit) {
       const fine = yield* skinGeometry(piece);
       if (!fine) continue;
       const lod = new THREE.LOD();
-      lod.position.set(x0 + PIECE / 2, 0, z0 + PIECE / 2);
+      // How far off it is is told from here, so it has to be as high up as the ground.
+      const high = terrainHeight(x0 + PIECE / 2, z0 + PIECE / 2);
+      lod.position.set(x0 + PIECE / 2, high, z0 + PIECE / 2);
       for (const [geometry, from] of [
         [fine, 0],
         [yield* skinGeometry({ ...piece, step: COARSE.step }), COARSE.from],
       ]) {
         const mesh = new THREE.Mesh(geometry, mossMaterial);
         mesh.name = 'moss';
-        mesh.position.set(-PIECE / 2, 0, -PIECE / 2);
+        mesh.position.set(-PIECE / 2, -high, -PIECE / 2);
         mesh.receiveShadow = true;
         lod.addLevel(mesh, from);
       }

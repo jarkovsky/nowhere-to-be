@@ -92,7 +92,9 @@ export function* buildGut(group, obstacles) {
   mesh.name = 'gut';
   mesh.castShadow = mesh.receiveShadow = far.receiveShadow = true;
   const lod = new THREE.LOD().addLevel(mesh, 0).addLevel(far, 170);
-  for (const one of [mesh, far]) one.position.set(-middle.x, 0, -middle.z);
-  lod.position.set(middle.x, 0, middle.z);
+  // How far off it is is told from here, so it has to be as high up as the ground.
+  const high = terrainHeight(middle.x, middle.z);
+  for (const one of [mesh, far]) one.position.set(-middle.x, -high, -middle.z);
+  lod.position.set(middle.x, high, middle.z);
   group.add(lod);
 }
