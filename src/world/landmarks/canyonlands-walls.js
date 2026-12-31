@@ -3,6 +3,7 @@
 // canyonlands-rock.js; the lines it runs along and how high the ground lies behind it are the land's own
 // (see canyonlands.js). A long wall is cut into pieces, each drawn plainly from further off.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, smoothstep } from '../../core/math.js';
 import { CANYONLANDS_LIE } from '../canyonlands.js';
 import { rockMaterial } from '../rocks.js';
@@ -245,6 +246,8 @@ export function* slotRock(group, obstacles) {
     geometry.setAttribute('inside', new THREE.BufferAttribute(inside, 1));
     return geometry;
   };
+  // Its two sides are drawn as one: where one of them is in sight the other nearly always is.
+  const [nears, plains] = [[], []];
   for (const [k, line] of slotSides.entries()) {
     const spec = {
       line,
@@ -259,13 +262,9 @@ export function* slotRock(group, obstacles) {
       lean: 3.5,
       seed: 4,
     };
-    const near = lit(yield* slotSlices(spec));
+    nears.push(lit(yield* slotSlices(spec)));
     yield 'slot';
-    const plain = lit(yield* slotSlices({ ...spec, plain: true }));
-    const at = near.boundingSphere.center.clone();
-    near.translate(-at.x, -at.y, -at.z);
-    plain.translate(-at.x, -at.y, -at.z);
-    own.add(eitherShape(near, plain, at, 210, slotMaterial));
+    plains.push(lit(yield* slotSlices({ ...spec, plain: true })));
     yield 'slot';
     const way = wallLine(line);
     const steps = Math.round(way.length / 5);
@@ -283,6 +282,11 @@ export function* slotRock(group, obstacles) {
     }
     yield 'slot';
   }
+  const [near, plain] = [nears, plains].map(sides => mergeGeometries(sides));
+  near.computeBoundingSphere();
+  const at = near.boundingSphere.center.clone();
+  for (const shape of [near, plain]) shape.translate(-at.x, -at.y, -at.z).computeBoundingSphere();
+  own.add(eitherShape(near, plain, at, 210, slotMaterial));
   return {
     update(dt, night) {
       slotMaterial.emissiveIntensity = GLOW * (1 - clamp(night, 0, 1));
