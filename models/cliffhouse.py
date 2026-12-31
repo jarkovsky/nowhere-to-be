@@ -23,7 +23,7 @@ from kit.house import House, Opening, Place, chance, rect, toned, walls  # noqa:
 from kit.wayside import rock  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-STONE, PALE, ROSE = '#b8774f', '#c4875d', '#aa694b'
+STONE, PALE, ROSE = '#b56c45', '#c27c53', '#a65f41'
 INSIDE, FLOOR, TIMBER, POLE = '#2e1f19', '#8d6749', '#6f543c', '#8a6e50'
 LIT = '#f2b66a'
 
