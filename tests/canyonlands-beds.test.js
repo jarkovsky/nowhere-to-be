@@ -1,8 +1,11 @@
 // The canyonlands' beds of rock lie at the same heights in what is built in code and in what is modelled.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import test from 'node:test';
+import { CANYONLANDS } from '../src/world/canyonlands.js';
 import { BEDS, DUST, LEDGE, LINES, SLICKROCK, VARNISH, WALL, bedAt } from '../src/world/landmarks/canyonlands-beds.js';
+import { testsOf } from './openland.js';
+
+const test = testsOf(CANYONLANDS);
 
 const kit = fs.readFileSync(new URL('../models/kit/canyonlands/__init__.py', import.meta.url), 'utf8');
 

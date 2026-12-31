@@ -1,6 +1,6 @@
 // The canyonlands' walls, domes, trees and paintings: whole shapes of finite numbers, faced outwards, that take little time to build.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { CANYONLANDS } from '../src/world/canyonlands.js';
 import { BEDS } from '../src/world/landmarks/canyonlands-beds.js';
 import { muralGeometry, spiralGeometry } from '../src/world/landmarks/canyonlands-paintings.js';
 import { JUNIPER_KINDS, cottonwoodGeometry, juniperGeometry } from '../src/world/landmarks/canyonlands-plants.js';
@@ -11,6 +11,9 @@ import {
   wallLine,
   wallSlices,
 } from '../src/world/landmarks/canyonlands-rock.js';
+import { testsOf } from './openland.js';
+
+const test = testsOf(CANYONLANDS);
 
 const RIM = [
   [-60, 4],

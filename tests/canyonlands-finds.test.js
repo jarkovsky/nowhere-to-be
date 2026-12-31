@@ -1,5 +1,4 @@
 import './dom.js';
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CANYONLANDS, CANYONLANDS_LIE } from '../src/world/canyonlands.js';
@@ -7,6 +6,9 @@ import { WETNESS } from '../src/world/detail.js';
 import { buildEcho, buildTumbleweed } from '../src/world/landmarks/canyonlands-finds.js';
 import { rainSlices } from '../src/world/landmarks/canyonlands-rain.js';
 import { terrainHeight } from '../src/world/terrain.js';
+import { testsOf } from './openland.js';
+
+const test = testsOf(CANYONLANDS);
 
 const { middle, bowl } = CANYONLANDS_LIE;
 const [x, z] = [bowl[0] + middle.x, bowl[1] + middle.z];
