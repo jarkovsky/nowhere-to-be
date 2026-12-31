@@ -1441,7 +1441,7 @@
     },
     "fishinghut": {
       "kind": "landmark",
-      "source": "aa0d9e12efa5ef00",
+      "source": "35ff031a1775af69",
       "file": "fe7d03301bed62de",
       "blender": "5.2.1",
       "bytes": 349156,
@@ -1450,6 +1450,19 @@
       "nodes": [
         { "name": "body", "parent": null, "triangles": 5538 },
         { "name": "far", "parent": null, "triangles": 308 }
+      ]
+    },
+    "fishingrod": {
+      "kind": "prop",
+      "source": "6cf498d2069e1999",
+      "file": "555f5dd229bc8364",
+      "blender": "5.2.1",
+      "bytes": 14632,
+      "triangles": 140,
+      "far": 28,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 28 },
+        { "name": "rod", "parent": null, "triangles": 140 }
       ]
     },
     "fjordferry": {
@@ -2493,6 +2506,19 @@
         { "name": "far", "parent": null, "triangles": 134 }
       ]
     },
+    "lakeboathouse": {
+      "kind": "prop",
+      "source": "8481ac912e169da1",
+      "file": "d8537374c2c3069d",
+      "blender": "5.2.1",
+      "bytes": 128196,
+      "triangles": 1856,
+      "far": 60,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1856 },
+        { "name": "far", "parent": null, "triangles": 60 }
+      ]
+    },
     "lampbar": {
       "kind": "prop",
       "source": "f3ac92a3c6ea0886",
@@ -2510,19 +2536,21 @@
     },
     "landingstage": {
       "kind": "prop",
-      "source": "2e58ce8d245153fd",
-      "file": "ee394d8ff2280848",
+      "source": "9dfb36e5eee4ce6d",
+      "file": "4bf43e33c704cef1",
       "blender": "5.2.1",
-      "bytes": 71832,
-      "triangles": 1016,
+      "bytes": 67924,
+      "triangles": 922,
       "far": 24,
       "nodes": [
         { "name": "bay", "parent": null, "triangles": 228 },
+        { "name": "bollard", "parent": null, "triangles": 70 },
+        { "name": "end", "parent": null, "triangles": 36 },
         { "name": "far", "parent": null, "triangles": 24 },
-        { "name": "head", "parent": null, "triangles": 560 },
+        { "name": "line", "parent": null, "triangles": 384 },
         { "name": "pile", "parent": null, "triangles": 24 },
         { "name": "post", "parent": null, "triangles": 24 },
-        { "name": "rail", "parent": null, "triangles": 60 },
+        { "name": "rail", "parent": null, "triangles": 36 },
         { "name": "ramp", "parent": null, "triangles": 120 }
       ]
     },
@@ -3806,7 +3834,7 @@
     },
     "rowingboat": {
       "kind": "prop",
-      "source": "0a3e3c78e83021c7",
+      "source": "e38ca9f32c523bc2",
       "file": "2556de7929872fc2",
       "blender": "5.2.1",
       "bytes": 126792,

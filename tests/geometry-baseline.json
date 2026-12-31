@@ -14,12 +14,22 @@
     "gap-under at 37.2, -1.1, -27.0": "The logs on the campfire are propped up across each other, each with one end on the ground and the other leaning up over the fire."
   },
   "landmark.jetty": {
-    "gap-under at 84.0, -1.4, -22.0": "A deck plank where the beach drops into the lake: its ends reach out past the joists it lies on, as on a real jetty.",
-    "sinks at 87.6, -2.1, -19.0": "The rowing boat tied up at the end of the jetty floats on deep water, where the car can't go.",
-    "sinks at 87.6, -2.1, -20.7": "The rowing boat tied up at the end of the jetty floats on deep water, where the car can't go.",
-    "sinks at 87.6, -1.9, -19.0": "The rowing boat tied up at the end of the jetty floats on deep water, where the car can't go.",
-    "sinks at 87.6, -1.8, -18.8": "The rowing boat tied up at the end of the jetty floats on deep water, where the car can't go.",
-    "sinks at 87.6, -1.8, -19.0": "The rowing boat tied up at the end of the jetty floats on deep water, where the car can't go."
+    "gap-under at 84.0, -1.4, 1.0": "Where the beach drops into the lake: the ends of the planks, and of the beam across under them, reach out past the bearers and piles they lie on, as on a real jetty.",
+    "gap-under at 84.0, -1.4, 1.3": "Where the beach drops into the lake: the ends of the planks, and of the beam across under them, reach out past the bearers and piles they lie on, as on a real jetty.",
+    "gap-under at 84.0, -1.4, 1.1": "Where the beach drops into the lake: the ends of the planks, and of the beam across under them, reach out past the bearers and piles they lie on, as on a real jetty.",
+    "gap-under at 84.0, -1.7, 0.4": "Where the beach drops into the lake: the ends of the planks, and of the beam across under them, reach out past the bearers and piles they lie on, as on a real jetty.",
+    "gap-under at 72.5, -1.9, -4.6": "The plank walk to the boathouse's door lies low over the water on its piles, a hand's breadth clear of it.",
+    "gap-under at 72.0, -2.0, -5.9": "The plank walk to the boathouse's door lies low over the water on its piles, a hand's breadth clear of it.",
+    "gap-under at 72.5, -2.0, -5.9": "The plank walk to the boathouse's door lies low over the water on its piles, a hand's breadth clear of it.",
+    "gap-under at 73.0, -2.0, -5.9": "The plank walk to the boathouse's door lies low over the water on its piles, a hand's breadth clear of it.",
+    "gap-under at 73.0, -1.9, -12.5": "The rowing boat in the boathouse is afloat: the water bears it, not the ground.",
+    "gap-under at 73.8, -1.9, -12.5": "The rowing boat in the boathouse is afloat: the water bears it, not the ground.",
+    "gap-under at 87.2, -1.9, -18.2": "The rowing boat tied up at the jetty is afloat: the water bears it, not the ground.",
+    "gap-under at 88.1, -1.9, -18.2": "The rowing boat tied up at the jetty is afloat: the water bears it, not the ground.",
+    "sinks at 87.7, -1.9, -16.4": "The rowing boat tied up at the jetty floats on deep water, where the car can't go.",
+    "sinks at 87.7, -1.6, -20.2": "The rowing boat tied up at the jetty floats on deep water, where the car can't go.",
+    "sinks at 87.5, -1.9, -19.6": "The rowing boat tied up at the jetty floats on deep water, where the car can't go.",
+    "sinks at 87.8, -1.9, -19.6": "The rowing boat tied up at the jetty floats on deep water, where the car can't go."
   },
   "landmark.oxbow": {
     "gap-under at 44.2, -5.7, 160.7": "The footbridge's last plank, on the bank: it lies on the bridge's beams, and the bank falls away a little under one corner."
