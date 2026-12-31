@@ -14,7 +14,7 @@ import { PartsBuilder, baseColorAt, localFrame, paintBaseAt } from './build.js';
 import { pulled } from './dots.js';
 import { FIRE_SPOTS } from './firespots.js';
 import { flameGeometry } from './flames.js';
-import { arm, person } from './landmarks/footfolk.js';
+import { SHOULDER, arm, person } from './landmarks/footfolk.js';
 import { drivingHeight, terrainHeight } from './terrain.js';
 
 /** How far off what burns, the flames, the people and the ring are drawn, and the smoke. */
@@ -465,7 +465,7 @@ function buildWatchers(spot, toward, random) {
     shoulder.add(limb);
     const cos = Math.cos(ry);
     const sin = Math.sin(ry);
-    shoulder.position.set(x + 0.37 * cos, y + 1.42, z - 0.37 * sin);
+    shoulder.position.set(x + SHOULDER.x * cos, y + SHOULDER.y, z - SHOULDER.x * sin);
     shoulder.rotation.y = ry;
     group.add(shoulder);
     arms.push({ shoulder, phase: random() * Math.PI * 2 });

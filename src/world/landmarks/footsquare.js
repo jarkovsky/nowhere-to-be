@@ -273,7 +273,19 @@ function signpost(parts) {
 /** A person's place: where they stand in a frame, which way they face and what they do. */
 const PEOPLE = ({ market, lime, maypole: pole }) => [
   {
-    who: { jacket: '#c8452e', trousers: '#3d4a5f', hat: '#f0ece0' },
+    who: {
+      jacket: '#c8452e',
+      trousers: '#3d4a5f',
+      hat: '#f0ece0',
+      build: 'woman',
+      shirt: true,
+      sleeves: 'short',
+      skirt: true,
+      apron: '#f0ece0',
+      headgear: 'none',
+      hairstyle: 'bun',
+      rucksack: null,
+    },
     frame: market,
     at: [3.3, -0.2],
     face: 0,
@@ -281,7 +293,7 @@ const PEOPLE = ({ market, lime, maypole: pole }) => [
     scale: 1,
   },
   {
-    who: { jacket: '#2f6fb0', trousers: '#5a4a3a', hat: '#e5b52a' },
+    who: { jacket: '#2f6fb0', trousers: '#5a4a3a', hat: '#e5b52a', headgear: 'straw', rucksack: null },
     frame: lime,
     at: [-1.2, 2.6],
     face: 2.7,
@@ -290,7 +302,7 @@ const PEOPLE = ({ market, lime, maypole: pole }) => [
     phase: 0,
   },
   {
-    who: { jacket: '#3f8f5a', trousers: '#38465a', hat: '#c8452e' },
+    who: { jacket: '#3f8f5a', trousers: '#38465a', hat: '#c8452e', build: 'woman', hairstyle: 'long' },
     frame: lime,
     at: [0.1, 2.9],
     face: -2.7,
@@ -299,7 +311,7 @@ const PEOPLE = ({ market, lime, maypole: pole }) => [
     phase: 2,
   },
   {
-    who: { jacket: '#e4a53a', trousers: '#3d5f8a', hat: '#c8452e' },
+    who: { jacket: '#e4a53a', trousers: '#3d5f8a', hat: '#c8452e', build: 'youngster', rucksack: null },
     frame: pole,
     at: [0.4, 1.3],
     face: 0.6,
@@ -388,7 +400,10 @@ export function* footSquareSlices(group, obstacles) {
   yield 'meshes';
 
   // --- The people, the ribbons, the balloon and the dog: one rig. -------------------------------
-  const crowd = PEOPLE(frames).map(person => ({ ...person, limbs: personGeometries(person.who) }));
+  const crowd = PEOPLE(frames).map(person => ({
+    ...person,
+    limbs: personGeometries({ ...person.who, drawn: person.scale }),
+  }));
   yield 'meshes';
   const pole = frames.maypole.local(0, 0);
   const poleY = terrainHeight(pole.x, pole.z);
@@ -432,6 +447,7 @@ export function* footSquareSlices(group, obstacles) {
   const dogAt = dogFrame.local(FOOT_TOWN.dog.x, FOOT_TOWN.dog.z);
   const dogYaw = dogFrame.rotation;
   const tmp = new THREE.Matrix4();
+  const tmp3 = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const quat = new THREE.Quaternion();
   const personMatrix = new THREE.Matrix4();
@@ -466,12 +482,18 @@ export function* footSquareSlices(group, obstacles) {
         armR: { rx: person.kind === 'seller' ? -0.3 : Math.sin(t * 0.9) * 0.05 - (talk ? gesture * 0.2 : 0) },
       };
       LIMBS.forEach((limb, k) => {
-        const [jx, jy, jz] = JOINTS[limb];
+        const [jx, jy, jz] = (person.limbs.joints ?? JOINTS)[limb];
         rig.set(index * LIMBS.length + k, pose({ x: jx, y: jy, z: jz, ...turns[limb] }), personMatrix);
       });
       if (person.kind === 'child') {
         // The balloon on its string from the child's raised hand, bobbing and turning in the air.
-        const hand = tmp.makeTranslation(0.36 * person.scale, 1.5 * person.scale, 0.15 * person.scale);
+        // The hand is where the raised arm has carried it, if the person says where their hands are.
+        const { joints, hands } = person.limbs;
+        const grip =
+          hands && new THREE.Vector3(...hands.armL).applyMatrix4(pose({ ...turns.armL })).add(tmp3.set(...joints.armL));
+        const hand = grip
+          ? tmp.makeTranslation(grip.x, grip.y, grip.z)
+          : tmp.makeTranslation(0.36 * person.scale, 1.5 * person.scale, 0.15 * person.scale);
         const held = new THREE.Matrix4().multiplyMatrices(personMatrix, hand);
         rig.set(
           balloonPart,

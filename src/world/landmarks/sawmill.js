@@ -12,7 +12,7 @@ import { PartsBuilder, gableRoof, vertexColorMaterial } from '../build.js';
 import { roofOverBox } from '../roofs.js';
 import { drivingHeight } from '../terrain.js';
 import { framer } from './frame.js';
-import { arm, person, place } from './footfolk.js';
+import { SHOULDER, arm, person, place } from './footfolk.js';
 import { workMachine } from './workmodels.js';
 
 const TIMBER = '#8a6540';
@@ -323,8 +323,8 @@ export function* sawmillSlices(group, obstacles) {
   const wave = arm(jacket).mesh();
   const waving = new THREE.Group();
   waving.add(wave);
-  const shoulder = local(-2.7 + 0.37, -1.9);
-  waving.position.set(shoulder.x, base + 1.42, shoulder.z);
+  const shoulder = local(-2.7 + SHOULDER.x, -1.9);
+  waving.position.set(shoulder.x, base + SHOULDER.y, shoulder.z);
   waving.rotation.y = rotation;
   group.add(waving);
   yield 'mesh';

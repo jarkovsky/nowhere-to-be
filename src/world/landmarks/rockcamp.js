@@ -12,6 +12,7 @@ import { runToEnd } from '../../core/slices.js';
 import { PartsBuilder, createSmoke } from '../build.js';
 import { campfireFlames } from '../flames.js';
 import { ROCKCAMP, ROCKTOWN } from '../layout.js';
+import { lookFrom, sixLimbs } from '../people.js';
 import { terrainHeight } from '../terrain.js';
 import { addHearths } from '../hearths.js';
 import { addFireRing, addLogSeat, addTent, drape } from './campkit.js';
@@ -474,8 +475,17 @@ export function pictureBoard(parts, { x, z }, height, yaw, picture, layer = 0) {
 
 // --- People -----------------------------------------------------------------------------------------
 
-/** The parts of a person, each round its own joint: legs from the hip, arms from the shoulder, the head from the neck. */
-export function personGeometries({ jacket, trousers, hat }) {
+/**
+ * The parts of a person, each round its own joint: legs from the hip, arms from the shoulder, the
+ * head from the neck. They are the modelled person's (see ../people.js) in a `jacket`, `trousers`
+ * and a `hat` of the colours given, with a rucksack; a call may say more of how they look (see
+ * lookFrom there), and `drawn` where the place draws them at some scale, as it does a child. With
+ * the limbs come `joints`, where each limb's joint is in that person, and `hands`.
+ */
+export function personGeometries({ drawn = 1, ...given }) {
+  const modelled = sixLimbs(lookFrom(given, { hat: 'beanie', rucksack: '#7d5a3c' }), drawn);
+  if (modelled) return modelled;
+  const { jacket, trousers, hat } = given;
   const skin = '#dcae86';
   const one = build => build(new PartsBuilder({ bevel: BEVEL })).geometry();
   return {
@@ -489,8 +499,12 @@ export function personGeometries({ jacket, trousers, hat }) {
 }
 
 export const LIMBS = ['torso', 'head', 'legL', 'legR', 'armL', 'armR'];
-/** Where each limb's joint is, in a person's own frame: the hip is 0.84 m up. */
-export const JOINTS = {
+/**
+ * Where each limb's joint is, in a person's own frame: a man's (see ../people.js), or the box
+ * person's where the models have not come. Someone of another build has joints of their own,
+ * which come with their limbs from personGeometries.
+ */
+export const JOINTS = sixLimbs({})?.joints ?? {
   torso: [0, 0.84, 0],
   head: [0, 1.58, 0],
   legL: [-0.13, 0.84, 0],

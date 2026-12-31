@@ -21,7 +21,7 @@ import { chassisPose } from '../core/suspension.js';
 import { BEVEL, createWheel, paintMaterial, wipers } from '../vehicles/car.js';
 import { fileOf, satinMaterial } from '../vehicles/modelled.js';
 import { PartsBuilder } from './build.js';
-import { arm, person } from './landmarks/footfolk.js';
+import { SHOULDER, arm, person } from './landmarks/footfolk.js';
 import { drawModel } from './landmarks/onemodel.js';
 import { axlesOf } from './landmarks/workvehicles.js';
 import { STUCK_LORRIES } from './layout.js';
@@ -353,7 +353,7 @@ function buildDriver() {
   const body = figure.mesh();
   root.add(body);
   const shoulder = new THREE.Group();
-  shoulder.position.set(0.37, 1.42, 0);
+  shoulder.position.set(SHOULDER.x, SHOULDER.y, 0);
   shoulder.add(arm(jacket).mesh());
   root.add(shoulder);
   root.traverse(child => {

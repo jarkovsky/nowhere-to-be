@@ -1,10 +1,12 @@
 // The small people and animals that stand about the foothills' sites: a farmer, a sawyer who waves,
-// pickers in the orchard, a shepherd, and a dog, a cat and a goat. Blocky, with bevelled edges, as
-// the game's others are.
+// pickers in the orchard, a shepherd, and a dog, a cat and a goat. The people are the modelled ones
+// (see ../people.js), dressed in the colours a call gives; the cat and the dog are blocky, with
+// bevelled edges.
 import * as THREE from 'three';
 import { animalKit, standingShape } from '../animals.js';
 import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial } from '../build.js';
 import { KINDS } from '../herds.js';
+import { POSES, figure, jointIn, limb, lookFrom } from '../people.js';
 
 const SKIN = '#dcae86';
 
@@ -15,16 +17,40 @@ export function place(parts, geometry, { x = 0, y = 0, z = 0, ry = 0, s = 1 } = 
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry),
     new THREE.Vector3(s, s, s),
   );
+  // A modelled person is lit by its own normals, which the builder keeps for a part added so.
+  if (geometry.userData.shade) return parts.add(geometry, null, matrix);
   parts.parts.push(geometry.clone().applyMatrix4(matrix));
   return parts;
 }
 
+/** At ease, but upright: for someone whose arm is a mesh of its own, hung from where the shoulder is at rest. */
+const UPRIGHT = { ...POSES.ease, body: {}, 'arm.l': {}, 'forearm.l': {} };
+const where = jointIn('man', 'arm.l');
+/**
+ * Where the shoulder of the arm that `arm` makes is in a person made by `person`: `x` to their
+ * left and `y` up from the ground they stand on. The arm's mesh goes there.
+ */
+export const SHOULDER = where ? { x: where[0], y: where[1] } : { x: 0.37, y: 1.42 };
+
 /**
  * A person standing on y = 0 facing +Z, as a builder: `jacket`, `trousers` and `hat` colours,
- * with both arms hanging, or without the right one (`arms: 'left'`) for a mesh of its own, or
- * without either (`arms: 'none'`).
+ * with both arms hanging, or without the left one (`arms: 'left'`: the one that is left is the
+ * other) for a mesh of its own, or without either (`arms: 'none'`). A call may say more of how
+ * they look (see lookFrom in ../people.js): `build: 'woman'`, `headgear: 'hardhat'`, an `apron`.
  */
-export function person({ jacket, trousers = '#38465a', hat = '#6b4f35', arms = 'both' }) {
+export function person({ arms = 'both', ...given }) {
+  const { trousers = '#38465a', hat = '#6b4f35' } = given;
+  const without = arms === 'both' ? [] : arms === 'none' ? ['arm.l', 'arm.r'] : ['arm.l'];
+  const parts = new PartsBuilder({ bevel: 0.05 });
+  const modelled = figure(lookFrom({ ...given, trousers, hat }), arms === 'both' ? POSES.ease : UPRIGHT, {
+    without,
+    parts,
+  });
+  return modelled ?? boxPerson({ ...given, trousers, hat, arms });
+}
+
+/** The same person of six boxes, as all were before they were modelled: drawn where the models have not come. */
+export function boxPerson({ jacket, trousers = '#38465a', hat = '#6b4f35', arms = 'both' }) {
   const parts = new PartsBuilder({ bevel: 0.05 });
   for (const side of [-1, 1]) parts.box(0.22, 0.8, 0.26, trousers, { x: side * 0.14, y: 0.4 });
   parts.box(0.56, 0.7, 0.32, jacket, { y: 1.15 });
@@ -36,10 +62,17 @@ export function person({ jacket, trousers = '#38465a', hat = '#6b4f35', arms = '
   return parts;
 }
 
-/** A person's raised right arm on its own, with its shoulder at the origin, hanging down along -Y. */
-export function arm(jacket) {
+/**
+ * A person's left arm on its own, with its shoulder at the origin, hanging down along -Y: the
+ * one `person` leaves off with `arms: 'left'`, in the same `jacket`, to hang at SHOULDER. Given
+ * the whole of what `person` was, it is that person's arm: their build, their skin.
+ */
+export function arm(given) {
+  const look = typeof given === 'string' ? { jacket: given } : given;
+  const made = limb(lookFrom(look), 'arm.l', { 'forearm.l': { rx: -0.22 } }, new PartsBuilder({ bevel: 0.05 }));
+  if (made) return made;
   return new PartsBuilder({ bevel: 0.05 })
-    .box(0.16, 0.66, 0.16, jacket, { y: -0.3 })
+    .box(0.16, 0.66, 0.16, look.jacket, { y: -0.3 })
     .box(0.14, 0.14, 0.14, SKIN, { y: -0.68 });
 }
 
