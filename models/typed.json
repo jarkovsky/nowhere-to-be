@@ -309,6 +309,18 @@
       "shapes": 19,
       "why": "the bank of sand is land; the hopper and the conveyor are things"
     },
+    "src/world/landmarks/savanna-finds.js": {
+      "shapes": 2,
+      "why": "the painted rock and the paint on it are land; what else there is to find is modelled"
+    },
+    "src/world/landmarks/savanna-strip.js": {
+      "shapes": 5,
+      "why": "the whitewashed stones along its edges are rock, and the disc is the blur of a propeller going round; all that was built is modelled"
+    },
+    "src/world/landmarks/savanna-wild.js": {
+      "shapes": 2,
+      "why": "the earth the meerkats have thrown up is land; every animal is modelled"
+    },
     "src/world/landmarks/swamp.js": { "shapes": 1, "why": "what grows is land; what stands is things" },
     "src/world/landmarks/timber.js": { "shapes": 8, "why": "driftwood is land; sawn timber and cord are things" },
     "src/world/landmarks/trail.js": {
@@ -411,10 +423,7 @@
     "src/world/landmarks/quaystores.js": { "forkliftInCode": "the forklift (forklift)" },
     "src/world/landmarks/railway.js": { "plainHalt": "the halt (halt)" },
     "src/world/landmarks/signs.js": { "mapBoardInCode": "the map board (mapboard)" },
-    "src/world/landmarks/village.js": {
-      "hallInCode": "the fire station (firestation)",
-      "towerInCode": "its hose tower (hosetower)"
-    },
+    "src/world/landmarks/village.js": { "hallInCode": "the fire station (firestation)" },
     "src/world/landmarks/wayside.js": { "barnInCode": "the hay barn (haybarn)" },
     "src/world/landmarks/windmill.js": { "millInCode": "the windmill (windmill)" },
     "src/world/stucklorry.js": { "lorryInCode": "the lorry stuck in the snow (sixwheeler)" },
@@ -467,6 +476,14 @@
     "src/world/landmarks/rocktowers.js": "rock: the rock town's towers, merged by district",
     "src/world/landmarks/rocktunnel.js": "rock: the slabs that roof the cutting",
     "src/world/landmarks/rockwalls.js": "rock: the walls beside the ways",
+    "src/world/landmarks/savanna-grass.js": "plants: the savanna's grass and reeds, blade by blade",
+    "src/world/landmarks/savanna-kopje.js": "rock: the savanna's granite domes, their boulders, the ringing rock and the red cliff",
+    "src/world/landmarks/savanna-plants.js": "plants: where the savanna's grass, reeds, thorn and trees grow",
+    "src/world/landmarks/savanna-rain.js": "weather: the shower that walks over the plain, its cloud, its veils of rain and its rainbow",
+    "src/world/landmarks/savanna-rocks.js": "rock and earth: how the savanna's boulders, slabs, ringing rock and termite mounds are made",
+    "src/world/landmarks/savanna-spray.js": "water and dust thrown up: drops and puffs",
+    "src/world/landmarks/savanna-water.js": "water: the savanna's river, waterhole and pan",
+    "src/world/landmarks/savanna.js": "asks only for the savanna's plants and its mounds of earth, which are land",
     "src/world/landmarks/seastone.js": "rock: arches, stacks and reefs worn by the sea",
     "src/world/landmarks/swampshapes.js": "plants: cypresses, palms and what else grows in the swamp",
     "src/world/landmarks/swamptrees.js": "plants: the swamp's three great trees",
@@ -508,6 +525,9 @@
       "bothFaces": "a model's panes, seen from both sides"
     },
     "src/world/landmarks/rainforest-troupe.js": { "createTroupe": "creatures built elsewhere, drawn as one mesh" },
+    "src/world/landmarks/savanna-beasts.js": {
+      "createBeasts": "a modelled animal's own corners, shared by its herd, or for a calf with the horns drawn in"
+    },
     "src/world/posed.js": { "createPosedMesh": "pieces built elsewhere, set down afresh as one mesh" },
     "src/world/trailers.js": { "mergeBuffers": "shapes made elsewhere, merged" }
   }

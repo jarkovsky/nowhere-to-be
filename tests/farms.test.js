@@ -43,5 +43,5 @@ test('the village pond holds water, and the village has its fire station', () =>
   }
   const { fireStation } = VILLAGE;
   assert.ok(isDriveable(fireStation.x, fireStation.z));
-  assert.ok(OUTER_ROAD.nearest(fireStation.x, fireStation.z).distance < 25, 'by the road');
+  assert.ok(OUTER_ROAD.nearest(fireStation.x, fireStation.z).distance < 38, 'with its yard by the road');
 });

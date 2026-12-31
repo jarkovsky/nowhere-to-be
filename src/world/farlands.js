@@ -44,7 +44,7 @@ export { CANYONLANDS, HIGHLANDS, NORTHWOODS, RAINFOREST, SAVANNA, SWAMP };
  */
 export const OPEN = {
   canyonlands: true,
-  savanna: false,
+  savanna: true,
   highlands: false,
 };
 
