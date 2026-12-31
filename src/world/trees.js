@@ -637,7 +637,14 @@ function face(facing, at, out, middle) {
  * and the more upward it lies. None grows where one lobe is inside another, or on the crown's
  * underside, beyond `skirt` of the way down each lobe, where it would not be seen.
  */
-export function addLeafyCrown(
+export const addLeafyCrown = (shape, random, lobes, middle, look) =>
+  runToEnd(leafyCrownSlices(shape, random, lobes, middle, look));
+
+/** How many tufts of leaves are laid in one slice of leafyCrownSlices. */
+const TUFTS = 40;
+
+/** The same, a slice at a time (see core/slices.js): a crown of many clumps takes several frames' worth of time. */
+export function* leafyCrownSlices(
   shape,
   random,
   lobes,
@@ -671,6 +678,7 @@ export function addLeafyCrown(
     return false;
   };
   for (let n = 0; n < count; n++) {
+    if (n % TUFTS === 0) yield 'leaves';
     let [lobe, x, y, z] = [null, 0, 0, 0];
     let room = -1;
     // The best of a few places: the one furthest from the tufts there are, so that they cover the crown evenly.

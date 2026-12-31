@@ -11,7 +11,7 @@ import { broadleafGeometry, bushGeometry, shadowCaster } from '../trees.js';
 import { PAINTED } from './savanna-finds.js';
 import { savannaGrassGeometry } from './savanna-grass.js';
 import { PASTURES } from './savanna-herd.js';
-import { ACACIAS, acaciaGeometry, acaciaShade, farThornGeometry } from './savanna-trees.js';
+import { ACACIAS, acaciaShade, acaciaSlices, farThornGeometry } from './savanna-trees.js';
 
 const { panOut, holeOut, foot, rockOut, stripOut, burntOut, river, bed, elephants, city, shallowOut } = SAVANNA_LIE;
 const pathOf = id => SAVANNA.ways.find(way => way.id === `savanna-${id}`).path;
@@ -207,9 +207,9 @@ function* acacias(kit) {
   for (const [name, stands] of Object.entries(items)) {
     if (!stands.length) continue;
     yield* kit.scatter.addSlices({
-      geometry: acaciaGeometry(name, 'near'),
-      mid: acaciaGeometry(name, 'mid'),
-      far: acaciaGeometry(name, 'far'),
+      geometry: yield* acaciaSlices(name, 'near'),
+      mid: yield* acaciaSlices(name, 'mid'),
+      far: yield* acaciaSlices(name, 'far'),
       midway: 150,
       near: name === 'camp' ? 110 : 75,
       shadow: acaciaShade(name),

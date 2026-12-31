@@ -32,8 +32,9 @@ import {
 /** What `build` puts together, moved to where it begins, so that how far it reaches is measured from there. */
 const begun = build =>
   function* (group, obstacles) {
-    let built = build(group, obstacles);
-    if (inSlices(built)) built = yield* built;
+    const result = build(group, obstacles);
+    const built = inSlices(result) ? yield* result : result;
+    yield 'built';
     built.update?.(0, 0, null);
     return built;
   };
