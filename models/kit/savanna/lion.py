@@ -1,5 +1,5 @@
 """A lion at rest, lying on its elbows with its head up: a lioness, or with a mane the male. Its neck and head bend, so
-it can lay its chin on its paws and sleep."""
+it can lay its chin on its paws, and its eyes shut, so it can sleep."""
 import numpy
 from mathutils import Vector
 
@@ -12,20 +12,34 @@ GOLD, BROWN, SOOT = '#b07a3a', '#6b4425', '#33241b'
 
 
 def lion(source, *, mane, size, girth=1.0, triangles=2500, far=420):
-    beast = FourLegs((-0.55, -1.75, -0.04), (0.55, 1.35, 1.45), fine=0.018, reach=0.18, size=size, neck=[(0.38, 0.5), (0.7, 0.82), (1.2, 0.76)],
+    beast = FourLegs((-0.55, -1.75, -0.04), (0.55, 1.35, 1.45), fine=0.018, reach=0.18, size=size, neck=[(0.38, 0.5), (0.7, 0.82), (1.2, 0.76)], lids=(0.947, 0.883) if mane else (0.975, 0.871),
                      tail=[(-0.88, 0.2), (-1.2, 0.06), (-1.65, 0.05)])
     beast.still = (0.22, 0.5)
     g = girth
     # The head is drawn about a skull at (0.84, 0.975), and stands this much larger where the neck ends.
     big, stand = 1.24, numpy.array((0, 0.75, 0.865)) - 1.24 * numpy.array((0, 0.84, 0.975))
 
+    # A lioness has a longer muzzle than the male's looks in his mane, a flatter brow and a narrower face.
+    longer, flat, slim = (0, 0, 1) if mane else (0.055, 0.026, 0.86)
+
+    def drawn(point):
+        x, y, z = point
+        ahead = min(max((y - 0.93) / 0.15, 0), 1)
+        over = min(max((z - 0.95) / 0.1, 0), 1) * min(max((1.06 - y) / 0.08, 0), 1)
+        return Vector((x * slim, y + longer * ahead, z - flat * over - 0.12 * longer * ahead))
+
     def placed(shape):
         for k, point in enumerate(shape.points):
-            shape.points[k] = point * big + Vector(stand)
+            shape.points[k] = drawn(point) * big + Vector(stand)
         return shape
 
     def local(points):
-        return (points - stand) / big
+        near = (points - stand) / big
+        if mane:
+            return near
+        ahead = numpy.clip((near[:, 1] - 0.93) / (0.15 + longer), 0, 1)
+        over = numpy.clip((near[:, 2] + flat - 0.95) / 0.1, 0, 1) * numpy.clip((1.06 - near[:, 1]) / 0.08, 0, 1)
+        return numpy.stack((near[:, 0] / slim, near[:, 1] - longer * ahead, near[:, 2] + flat * over + 0.12 * longer * ahead), axis=1)
 
     beast.tube('body', [at(-0.88, 0.3, 0.13, 0.15, 0.17), at(-0.72, 0.33, 0.23 * g, 0.24, 0.3), at(-0.42, 0.33, 0.27 * g, 0.25, 0.32), at(-0.05, 0.32, 0.27 * g, 0.24, 0.32), at(0.25, 0.37, 0.25 * g, 0.29, 0.35),
                         at(0.44, 0.43, 0.215 * g, 0.29, 0.34), at(0.58, 0.48, 0.15 * g, 0.2, 0.24)], 0, way=(0, 1, 0))
@@ -81,12 +95,35 @@ def lion(source, *, mane, size, girth=1.0, triangles=2500, far=420):
         return 0.3 + 0.62 * smooth(y + 0.5 * (z - 0.8), 0.74, 0.9) * smooth(z, 0.52, 0.62)
 
     beast.skin(triangles, coat, dense, far=far)
-    spot = tuple(numpy.array((0.064, 1.0, 0.99)) * big + stand)
+    spot = tuple(numpy.array(drawn((0.064, 1.0, 0.99))) * big + stand)
     eye = beast.on_skin(spot, out=(0.45, 1, 0.25), sunk=0.007)
     beast.set(Shape().ball(eye, (0.036, 0.02, 0.021), sides=8, rings=4).mirror(), '#241913', 'head')
     beast.set(Shape().ball(tuple(v + d for v, d in zip(eye, (0.003, 0.008, 0.001))), (0.022, 0.016, 0.016), sides=7, rings=4).mirror(), '#b8862e', 'head')
+    # The lids: half a ball a little larger than the eye, turned back into the brow while it is open.
+    hinge = numpy.array(eye)
+    lid, (wide, deep) = Shape(), (0.04, 0.029)
+    for k, share in enumerate((1.0, 0.8, 0.35)):
+        for j in range(9):
+            turn = 2 * numpy.pi * j / 9
+            # Its middle points up and back.
+            out, up, side = (1 - share * share) ** 0.5, share * numpy.cos(turn), share * numpy.sin(turn)
+            back = numpy.radians(152)
+            lid.points.append(Vector(hinge + (side * wide, deep * (out * numpy.cos(back) - up * numpy.sin(back)), deep * (out * numpy.sin(back) + up * numpy.cos(back)))))
+    lid.points += [Vector(hinge + (0, deep * numpy.cos(back), deep * numpy.sin(back))), Vector(hinge)]
+    for r in range(2):
+        for j in range(9):
+            a, b = r * 9 + j, r * 9 + (j + 1) % 9
+            lid.faces += [(a, b, b + 9), (a, b + 9, a + 9)]
+    lid.faces += [(18 + j, 18 + (j + 1) % 9, 27) for j in range(9)] + [((j + 1) % 9, j, 28) for j in range(9)]
+    volume = sum((lid.points[a] - lid.points[28]).dot((lid.points[b] - lid.points[28]).cross(lid.points[c] - lid.points[28])) for a, b, c in lid.faces)
+    lid.faces = [face if volume > 0 else face[::-1] for face in lid.faces]
+    lid.slots = [0] * len(lid.faces)
+    beast.set(lid.mirror(), '#8d6636', 'lids')
     beast.set(placed(Shape().tube([at(1.112, 0.96, 0.034, 0.013), at(1.14, 0.95, 0.031, 0.015), at(1.15, 0.926, 0.012, 0.012)], sides=7, sub=1)), '#3a2520', 'head')
     ears = placed(Shape().ball((0.116, 0.79, 1.078), (0.046, 0.026, 0.05), sides=9, rings=5).ball((0.117, 0.811, 1.076), (0.031, 0.012, 0.034), sides=8, rings=3, slot=1).mirror())
+    if not mane:
+        # Set lower and further out than his, on a narrower head.
+        ears.points = [p + Vector((0.026 * (1 if p.x > 0 else -1), -0.01, -0.035)) for p in ears.points]
     beast.set(ears, [SHADOW if mane else TAWNY, '#dcc19a'], 'head', far=placed(Shape().ball((0.118, 0.79, 1.092), (0.05, 0.03, 0.056), sides=5, rings=3).mirror()))
     # The tail lies out behind and to one side.
     beast.set(Shape().tube([at(-0.84, 0.24, 0.06), at(-0.98, 0.12, 0.04, x=0.03), at(-1.18, 0.05, 0.03, x=0.14), at(-1.4, 0.035, 0.026, x=0.2), at(-1.55, 0.035, 0.022, x=0.16)], sides=6, sub=2, start='cone', end='cone', slot=0)

@@ -18,10 +18,11 @@ SIDES = (('l', -1), ('r', 1))
 
 
 class FourLegs:
-    def __init__(self, low, high, *, neck, fore=None, hind=None, tail=None, fine=0.016, reach=0.16, size=1.0, jaw=None, soft_neck=0.5):
+    def __init__(self, low, high, *, neck, fore=None, hind=None, tail=None, fine=0.016, reach=0.16, size=1.0, jaw=None, lids=None, soft_neck=0.5):
         """`neck` are the places its neck turns at and then its head, (y, z), and one more for where that ends. `fore` and
         `hind` say how a leg is hung: dict(hip=(x, y, z), knee=(x, y, z), top=, low=, bend=): the skin goes over to the leg
-        between the heights `top` and `low`, and bends at the knee within `bend`. One that lies down has neither. `tail` is a line of places (y, z)."""
+        between the heights `top` and `low`, and bends at the knee within `bend`. One that lies down has neither. `tail` is a line of places (y, z).
+        `lids` is where its eyelids turn, (y, z): 'lids' shuts both eyes."""
         self.size = size
         self.sculpt = Sculpt(low, high, fine=fine, reach=reach)
         self.line = [(0, y, z) for y, z in neck]
@@ -47,6 +48,9 @@ class FourLegs:
         if jaw:
             joints['jaw'] = ('head', (0, *jaw))
             chains.append(['head', 'jaw'])
+        if lids:
+            joints['lids'] = ('head', (0, *lids))
+            chains.append(['head', 'lids'])
         if tail:
             joints['tail'] = ('body', self.tail_line[0])
             chains.append(['body', 'tail'])
@@ -105,7 +109,9 @@ class FourLegs:
                 name = 'leg.%s%s' % (pair, side)
                 base = self.beast.number(name) - 1
                 number = leg(points, self.sculpt.distance(name, points), base, hung['top'], hung['low'], hung['knee'][2], hung['bend'], reach=hung.get('reach', 0.14))
-                here = free & (points[:, 0] * way >= 0) & (number > base + 0.004) & (numpy.abs(points[:, 1] - hung['hip'][1]) < hung.get('span', 9))
+                # Below where it leaves the body a leg is only a leg, however near a lowered head may be drawn to it.
+                own = free | ((points[:, 2] < hung['low']) & (self.sculpt.distance(name, points) < 1.5 * self.sculpt.fine))
+                here = own & (points[:, 0] * way >= 0) & (number > base + 0.004) & (numpy.abs(points[:, 1] - hung['hip'][1]) < hung.get('span', 9))
                 out[here] = number[here]
         return out
 

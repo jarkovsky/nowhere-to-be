@@ -104,7 +104,7 @@ class Beast:
             at += len(one)
         return found
 
-    def skin(self, sculpt, triangles, colour, sway, dense=None, marks=(), far=600, far_dense=None, bands=None, far_bands=None, patches=None, far_colour=None, **options):
+    def skin(self, sculpt, triangles, colour, sway, dense=None, marks=(), far=600, far_dense=None, bands=None, far_bands=None, patches=None, far_colour=None, far_patches=None, **options):
         """The melted skin. `colour` gives the linear colour of each point from (points, normals), and `sway` the
         joint number of each. Every one of `marks`, (inside, colour), is a patch with a clean edge: the skin is cut
         where `inside` of the points crosses nothing, and takes the colour (one, or a function) where it is more. `far` is
@@ -114,7 +114,7 @@ class Beast:
         straight sides and a gap between them, (wide, gap, tint): `wide` gives how far apart their middles lie at a point,
         nothing where there are none, `gap` the part of that which is bare, and `tint` their colour from (points, cells)."""
         self.pieces.append(self._skinned(sculpt, triangles, colour, sway, dense, marks, options, bands, patches))
-        self.far.append(self._skinned(sculpt, far, far_colour or colour, None, far_dense or dense, (), options, far_bands))
+        self.far.append(self._skinned(sculpt, far, far_colour or colour, None, far_dense or dense, (), options, far_bands, far_patches))
         return self
 
     def _skinned(self, sculpt, triangles, colour, sway, dense, marks, options, bands=None, patches=None):

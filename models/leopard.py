@@ -14,7 +14,7 @@ from kit.savanna.beast import mixed, noise, smooth
 from kit.savanna.fourlegs import FourLegs
 
 LIMB = 0.62
-GOLD, SAND, CREAM, SPOT, PINK = '#b98c52', '#cba671', '#e8dcc2', '#2a1c14', '#8a5a4c'
+GOLD, SAND, CREAM, SPOT, PINK = '#b78746', '#cba671', '#e8dcc2', '#2a1c14', '#8a5a4c'
 
 cat = FourLegs((-0.36, -0.85, -0.04), (0.36, 0.95, 1.1), fine=0.0125, reach=0.12, neck=[(0.4, 0.8), (0.58, 0.8), (0.86, 0.74)], tail=[(-0.62, 0.76), (-0.76, 0.5), (-0.76, 0.2)],
                fore=dict(hip=(0.12, 0.34, 0.72), knee=(0.17, 0.4, 0.46), top=0.72, low=0.56, bend=0.06, reach=0.1),
@@ -40,8 +40,8 @@ def coat(points, normals):
     return colour
 
 
-cat.skin(2100, coat, lambda p: 0.3 + 0.6 * smooth(p[:, 1], 0.55, 0.66) + 0.2 * (1 - smooth(p[:, 2], 0.5, 0.6)), far=420,
-         far_colour=lambda p, n: mixed(coat(p, n), SPOT, 0.3 * (1 - (p[:, 1] > 0.76))))
+cat.skin(1420, coat, lambda p: 0.3 + 0.6 * smooth(p[:, 1], 0.55, 0.66) + 0.2 * (1 - smooth(p[:, 2], 0.5, 0.6)), far=420,
+         far_colour=lambda p, n: mixed(coat(p, n), SPOT, 0.46 * (1 - (p[:, 1] > 0.76))))
 # Its spots, set on the finished skin: rosettes of three or four dark blots on the back and the flanks, single ones elsewhere.
 points, faces, *_ = cat.beast.pieces[0]
 skin = BVHTree.FromPolygons(points.tolist(), faces.tolist())
@@ -70,13 +70,36 @@ def blot(shape, middle, long, wide, way):
     shape.slots += [int(chance.integers(0, 2))] * 6
 
 
+def crescent(shape, middle, ahead, side, first, wide, inner, outer):
+    """A piece of a ring about `middle`, `wide` radians of it from `first` on, thickest halfway: part of a rosette."""
+    base = len(shape.points)
+    steps = 3
+    for k in range(steps):
+        turn = first + wide * k / (steps - 1)
+        way = ahead * numpy.cos(turn) + side * numpy.sin(turn)
+        full = 1 if k == 1 else 0.72
+        for r in (inner + (outer - inner) * (1 - full) / 2, outer - (outer - inner) * (1 - full) / 2):
+            spot, normal, *_ = skin.find_nearest(middle + way * r)
+            shape.points.append(spot + normal * 0.003)
+    # Under it is one point below the skin, which closes it.
+    spot, normal, *_ = skin.find_nearest(middle + (ahead * numpy.cos(first + wide / 2) + side * numpy.sin(first + wide / 2)) * (inner + outer) / 2)
+    shape.points.append(spot - normal * 0.006)
+    top = [(base + 2 * k, base + 2 * k + 1, base + 2 * k + 3) for k in range(steps - 1)] + [(base + 2 * k, base + 2 * k + 3, base + 2 * k + 2) for k in range(steps - 1)]
+    rim = [base, base + 1, base + 3, base + 5, base + 4, base + 2]
+    faces = top + [(rim[(k + 1) % 6], rim[k], base + 6) for k in range(6)]
+    a, b, c = (shape.points[i] for i in top[0])
+    faces = faces if (b - a).cross(c - a).dot(normal) > 0 else [f[::-1] for f in faces]
+    shape.faces += faces
+    shape.slots += [int(chance.integers(0, 2))] * len(faces)
+
+
 def far_apart(x, y, z):
     """How far apart the spots stand at a place, and whether they are rosettes there."""
     if y > 0.76 and z > 0.6 or z < 0.7 and abs(x) < 0.07 and z > 0.55:
         return 0, False
     if y > 0.42:
-        return (0.036 if y > 0.6 else 0.05), False
-    return (0.09, True) if z > 0.62 else (0.052, False)
+        return (0.04 if y > 0.6 else 0.056), False
+    return (0.105, True) if z > 0.64 else (0.064, False)
 
 
 spots, taken = Shape(), []
@@ -93,10 +116,10 @@ for place in places:
     one = numpy.cross(out, ahead)
     one /= numpy.linalg.norm(one)
     two = numpy.cross(one, out)
-    count, first = 3 if chance.random() < 0.6 else 4, chance.uniform(0, 6.3)
-    for k in range(count):
-        turn = first + 2 * numpy.pi * k / count
-        blot(spots, place + (one * numpy.cos(turn) + two * numpy.sin(turn)) * 0.03, 0.026, 0.0155 if count == 4 else 0.0175, two * numpy.cos(turn) - one * numpy.sin(turn))
+    # A ring about as wide as a hand, broken in three places.
+    first, size = chance.uniform(0, 6.3), chance.uniform(0.9, 1.08)
+    for k in range(3):
+        crescent(spots, place, two, one, first + 2 * numpy.pi * k / 3 + chance.normal(0, 0.12), chance.uniform(1.35, 1.75), 0.022 * size, 0.043 * size)
 cat.set(spots, [SPOT, '#38251a'], cat._sway, crease=80)
 # The eyes are shut: a dark line each.
 lids = Shape()

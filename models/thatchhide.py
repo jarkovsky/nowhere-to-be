@@ -71,83 +71,108 @@ for y, high in ((DEEP, FLOOR + 0.98), (-DEEP, 2.4)):
 for x in (-WIDE, WIDE):
     coarse.add(box((x - 0.03, -DEEP, 0.1), (x + 0.03, DEEP, FLOOR + 1.0), 1))
 
-# The thatch: a hipped roof in five courses, each of bundles that hang over the one below and end raggedly.
+# The thatch: a hipped roof of straw in four deep soft layers, each with a rounded lip that hangs ragged over the next.
 RIDGE, EAVE = 4.3, 2.2
-OVER = 0.75
+OVER = 0.8
 
 
-def roof(t, side):
-    """The corners of one side of the roof at the share `t` of the way up: (left, right)."""
+def roof(t, turn):
+    """A place on the roof at the share `t` of the way up, `turn` of the way round, from 0 to 4 with a corner at each whole."""
+    side = int(turn) % 4
     x = (WIDE + OVER) * (1 - t) + 1.7 * t
-    y = (DEEP + OVER) * (1 - t) + 0.06 * t
-    z = EAVE + (RIDGE - EAVE) * (0.88 * t + 0.12 * t * t)
+    y = (DEEP + OVER) * (1 - t) + 0.1 * t
     corners = [(x, y), (-x, y), (-x, -y), (x, -y)]
-    a, b = corners[side], corners[(side + 1) % 4]
-    return numpy.array((*a, z)), numpy.array((*b, z))
+    a, b = numpy.array(corners[side]), numpy.array(corners[(side + 1) % 4])
+    spot = a + (b - a) * (turn - int(turn))
+    # The corners are rounded off, as straw is laid over them.
+    near = min(turn - int(turn), 1 - (turn - int(turn))) * numpy.linalg.norm(b - a)
+    spot = spot * (1 - 0.06 * max(0, 1 - near / 0.7) ** 2)
+    return numpy.array((*spot, EAVE + (RIDGE - EAVE) * (0.86 * t + 0.14 * t * t)))
 
 
-def course(low, high, side, thick):
-    """One course of thatch on one side of the roof: a slab that reaches from `high` down over the course below, thick at its
-    foot, which is cut into tufts of all lengths."""
-    (a0, b0), (a1, b1) = roof(low, side), roof(high, side)
-    down = (a0 + b0 - a1 - b1) / 2
-    down /= numpy.linalg.norm(down)
-    out = numpy.cross(b0 - a0, -down)
-    out /= numpy.linalg.norm(out)
-    out = out if out[2] > 0 else -out
-    count = max(2, round(numpy.linalg.norm(b0 - a0) / 0.26))
-    shares = numpy.concatenate(([0], (numpy.arange(1, count) + chance.uniform(-0.3, 0.3, count - 1)) / count, [1]))
-    rows = []
-    for k, t in enumerate(shares):
-        edge = k in (0, count)
-        drop = 0 if edge else chance.uniform(-0.05, 0.09)
-        full = thick * (0.9 if edge else chance.uniform(0.75, 1.15))
-        foot, head = a0 + (b0 - a0) * t + down * drop, a1 + (b1 - a1) * t
-        middle = head + (foot - head) * 0.55
-        rows.append((head, middle + out * (0.05 + full * 0.6), foot + out * full, foot + down * 0.03 - out * 0.02))
-    base, wide = len(straw.points), len(rows[0])
-    straw.points += [Vector(p) for row in rows for p in row]
-    faces, slots = [], []
+# The places round it, closer together at the short sides than they would be by the share.
+AROUND = [side + (k + 0.5) / count for side, count in enumerate((15, 9, 15, 9)) for k in range(count)]
+
+
+def layer(low, high, thick):
+    """One layer all the way round, from `high` down to a thick lip at `low`: a closed ring of straw."""
+    base, wide = len(straw.points), 6
+    for k, turn in enumerate(AROUND):
+        head, foot = roof(high, turn), roof(low, turn)
+        out = numpy.array((foot[0] / (WIDE + OVER), foot[1] / (DEEP + OVER), 0))
+        out = out / numpy.linalg.norm(out) * 0.62 + numpy.array((0, 0, 0.78))
+        down = (foot - head) / numpy.linalg.norm(foot - head)
+        hang = chance.uniform(-0.05, 0.1) + (0.05 if k % 2 else -0.03)
+        full = thick * chance.uniform(0.9, 1.12)
+        lip = foot + down * hang
+        straw.points += [Vector(p) for p in (head - out * 0.1, head + out * 0.02, head + (lip - head) * 0.5 + out * full * 0.8, lip - down * 0.16 + out * full, lip + out * full * 0.45, lip - down * 0.1 - out * 0.06)]
+    count = len(AROUND)
+    faces = []
     for k in range(count):
-        tone = int(chance.integers(0, 4))
         for i in range(wide):
             a, b = base + k * wide + i, base + k * wide + (i + 1) % wide
-            faces += [(a, b, b + wide), (a, b + wide, a + wide)]
-            slots += [tone] * 2
-    for first, turn in ((base, 1), (base + count * wide, -1)):
-        faces += [(first, first + i + 1, first + i)[::turn] for i in range(1, wide - 1)]
-        slots += [0] * (wide - 2)
-    volume = sum((straw.points[i] - straw.points[base]).dot((straw.points[j] - straw.points[base]).cross(straw.points[k] - straw.points[base])) for i, j, k in faces)
+            c, d = base + (k + 1) % count * wide + (i + 1) % wide, base + (k + 1) % count * wide + i
+            faces += [(a, b, c), (a, c, d)]
+    volume = sum(straw.points[i].dot(straw.points[j].cross(straw.points[k])) for i, j, k in faces)
     straw.faces += faces if volume > 0 else [f[::-1] for f in faces]
-    straw.slots += slots
+    straw.slots += [0] * len(faces)
+    # Stalks that stick out below its lip, of all lengths.
+    for k in range(int(len(AROUND) * 1.7)):
+        turn = 4 * (k + chance.uniform(0.1, 0.9)) / (len(AROUND) * 1.7)
+        foot, head = roof(low, turn), roof(high, turn)
+        down = (foot - head) / numpy.linalg.norm(foot - head)
+        out = numpy.array((foot[0] / (WIDE + OVER), foot[1] / (DEEP + OVER), 0.9))
+        root = foot + out / numpy.linalg.norm(out) * thick * chance.uniform(0.3, 0.85) - down * 0.06
+        tip = root + down * chance.uniform(0.14, 0.3) + numpy.array((chance.normal(0, 0.035), chance.normal(0, 0.035), -0.05))
+        side = numpy.cross(down, out)
+        side = side / numpy.linalg.norm(side) * chance.uniform(0.045, 0.085)
+        straw.add(tuft(root, tip, side, 0.03 * numpy.array((out[0], out[1], 0.4))))
 
 
+def tuft(root, tip, side, out):
+    """A wisp of straw: three sides and a point."""
+    made = Shape()
+    made.points = [Vector(root - side), Vector(root + side), Vector(root + out), Vector(tip)]
+    faces = [(0, 1, 3), (1, 2, 3), (2, 0, 3), (0, 2, 1)]
+    a, b, c, d = made.points
+    made.faces = faces if (b - a).cross(c - a).dot(d - a) > 0 else [f[::-1] for f in faces]
+    made.slots = [1] * 4
+    return made
+
+
+for low, high, thick in ((-0.04, 0.36, 0.3), (0.24, 0.62, 0.25), (0.5, 0.86, 0.23), (0.75, 1.0, 0.22)):
+    layer(low, high, thick)
 for side in range(4):
-    for step in range(6):
-        course(step / 6 - 0.05, min(1.0, (step + 1.2) / 6), side, 0.17 if step else 0.24)
-    (a0, b0), (a1, b1) = roof(-0.04, side), roof(1, side)
-    coarse.add(solid([[a0, b0, b0 + (0, 0, 0.2), a0 + (0, 0, 0.2)], [a1 - (0, 0, 0.1), b1 - (0, 0, 0.1), b1 + (0, 0, 0.1), a1 + (0, 0, 0.1)]], 0))
-# A roll of straw down each hip, over the seam where two sides meet.
-for corner in range(4):
-    (foot, _), (head, _) = roof(-0.05, corner), roof(1.0, corner)
-    away = numpy.array((numpy.sign(foot[0]), numpy.sign(foot[1]), 0)) * 0.03
-    for k in range(5):
-        low, high = foot + (head - foot) * k / 5, foot + (head - foot) * min(1, (k + 1.12) / 5)
-        straw.add(rod(low + away + (0, 0, 0.12), high + away + (0, 0, 0.05), 0.16, 0.11, sides=5, slot=int(chance.integers(0, 4))))
-# The ridge is capped with a roll of straw, pegged down.
-for k in range(9):
-    x = -1.95 + k * 0.434
-    # Every other bundle is a little fuller, so that no two share a face where they overlap.
-    full = 1 + 0.05 * (k % 2)
-    straw.add(solid([[(px, y * full, RIDGE + z * full) for y, z in ((-0.34, -0.22), (-0.24, 0.05), (0, 0.17), (0.24, 0.05), (0.34, -0.22))] for px in (x, x + 0.45)], int(chance.integers(0, 4))))
+    a0, b0, a1, b1 = roof(-0.04, side + 0.001), roof(-0.04, side + 0.999), roof(1, side + 0.001), roof(1, side + 0.999)
+    coarse.add(solid([[a0, b0, b0 + (0, 0, 0.3), a0 + (0, 0, 0.3)], [a1 - (0, 0, 0.1), b1 - (0, 0, 0.1), b1 + (0, 0, 0.16), a1 + (0, 0, 0.16)]], 0))
+# The ridge is capped with a fat roll of straw, pegged down.
+ridge = Shape()
+steps = 7
+for k in range(steps):
+    x = -2.05 + 4.1 * k / (steps - 1)
+    full = 0.82 if k in (0, steps - 1) else 1 + 0.07 * (-1) ** k
+    ridge.points += [Vector((x, y * full, RIDGE + z * full)) for y, z in ((-0.42, -0.34), (-0.36, 0.02), (-0.16, 0.2), (0.16, 0.2), (0.36, 0.02), (0.42, -0.34))]
+for k in range(steps - 1):
+    for i in range(6):
+        a, b = k * 6 + i, k * 6 + (i + 1) % 6
+        ridge.faces += [(a, b, b + 6), (a, b + 6, a + 6)]
+ridge.faces += [(0, i + 1, i) for i in range(1, 5)] + [((steps - 1) * 6, (steps - 1) * 6 + i, (steps - 1) * 6 + i + 1) for i in range(1, 5)]
+if sum(ridge.points[a].dot(ridge.points[b].cross(ridge.points[c])) for a, b, c in ridge.faces) < 0:
+    ridge.faces = [f[::-1] for f in ridge.faces]
+ridge.slots = [0] * len(ridge.faces)
+straw.add(ridge)
 for y in (-0.2, 0.2):
-    poles.add(rod((-1.9, y, RIDGE + 0.09), (1.9, y, RIDGE + 0.09), 0.025, sides=5))
+    poles.add(rod((-1.95, y, RIDGE + 0.2), (1.95, y, RIDGE + 0.2), 0.025, sides=5))
 
 
 def straw_colour(points, slots):
-    tone = numpy.array((0.1, 0.35, 0.6, 0.85))[slots]
-    colour = mixed('#9c8254', '#c9b07a', numpy.clip(tone + 0.3 * noise(points, 0.5), 0, 1))
-    return mixed(colour, '#6f5b3d', 0.45 * (1 - smooth(points[:, 2], 2.0, 2.45)))
+    # Fine streaks that run down the roof, weathered grey on top and gold where it is thick and dry.
+    x, y, z = points.T
+    round_it = numpy.arctan2(y / (DEEP + OVER), x / (WIDE + OVER))
+    fine = numpy.sin(round_it * 61 + 2 * noise(points, 0.6)) * 0.22 + 0.55 * noise(numpy.stack((round_it * 6, z * 0.35, x * 0), axis=1), 0.5, seed=2)
+    colour = mixed('#a88f60', '#d2bb86', numpy.clip(0.5 + fine + 0.25 * slots, 0, 1))
+    colour = mixed(colour, '#8f8468', 0.42 * numpy.clip(0.5 + noise(points, 1.1, seed=8), 0, 1) * (slots == 0))
+    return mixed(colour, '#7d6845', 0.4 * (1 - smooth(z, 2.02, 2.3)))
 
 
 def pole_colour(points, slots):
@@ -157,6 +182,6 @@ def pole_colour(points, slots):
 hide.set(poles, pole_colour, 0, crease=70)
 hide.set(planks, lambda p, s: mixed('#8d7657', '#6d5942', numpy.clip(0.4 + 0.8 * noise(p * (1, 0.2, 1), 0.3), 0, 1)), 0, crease=20)
 hide.set(reeds, ['#ad9260', '#98804f', '#bda273'], 0, crease=60)
-hide.set(straw, straw_colour, 0, crease=48)
+hide.set(straw, straw_colour, 0, crease=88)
 hide.far.append(hide._solid(coarse, ['#b39a68', '#97804f'], 0, 20))
 hide.finish(__file__, 'machine', shade=dict(reach=1.6, darkest=0.44, under=0.24))

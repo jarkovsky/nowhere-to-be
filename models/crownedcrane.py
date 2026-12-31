@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy
 from kit.forms import Shape, at
 from kit.savanna.beast import mixed, noise, smooth
+from kit.savanna.still import sheet
 from kit.savanna.twolegs import TwoLegs, plume
 
 GREY, PALE, SLATE, WHITE, CHESTNUT, GOLD, STRAW, BLACK, RED = '#7f858b', '#a9adb0', '#565c64', '#ece7da', '#7a3a22', '#d6a63c', '#e6cf86', '#1d1b1d', '#b5332a'
@@ -58,6 +59,7 @@ bird.set(Shape().ball((0.0335, 0.3, 1.09), (0.006, 0.008, 0.008), sides=6, rings
 bird.set(Shape().ball((0, 0.305, 1.022), (0.012, 0.016, 0.034), sides=6, rings=4), RED, 'head')
 # The crown: a fan of stiff straws, each from the back of the cap.
 crown = Shape()
+
 chance = numpy.random.default_rng(6)
 for k in range(64):
     up, side = chance.uniform(-0.35, 1.25), chance.uniform(-0.75, 0.75)
@@ -65,7 +67,11 @@ for k in range(64):
     root = numpy.array((0, 0.262, 1.098))
     tip = root + way * chance.uniform(0.125, 0.155)
     crown.tube([at(root[1], root[2], 0.002, x=root[0]), at(tip[1], tip[2], 0.0036, x=tip[0])], sides=3, side=(0.6, 0.5, 0.3), start='flat', end='flat', slot=int(chance.integers(0, 2)))
-bird.set(crown, [GOLD, STRAW], 'head', far=Shape().ball((0, 0.215, 1.16), (0.09, 0.07, 0.085), sides=6, rings=4))
+# Far off it is two thin fans, one along the head and one across it.
+ROOT, LONG = numpy.array((0, 0.262, 1.098)), 0.142
+fans = sheet([ROOT, *(ROOT + LONG * numpy.array((0, -numpy.sin(a), numpy.cos(a))) for a in (-0.35, 0.2, 0.75, 1.25))], (0.012, 0, 0)).add(
+    sheet([ROOT, *(ROOT + LONG * numpy.array((numpy.sin(a), -0.42 * numpy.cos(a), 0.9 * numpy.cos(a))) for a in (-0.75, -0.25, 0.25, 0.75))], (0, 0.011, 0.005)))
+bird.set(crown, [GOLD, STRAW], 'head', far=fans)
 # Long loose feathers from the neck down over the breast and the shoulders, and a few on each colour of the wing.
 breast = Shape()
 chance = numpy.random.default_rng(8)

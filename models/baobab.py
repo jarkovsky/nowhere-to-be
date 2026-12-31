@@ -1,5 +1,5 @@
-# The hollow baobab the way goes through: 23 m high and 10 m thick, a trunk of many stems grown together with a passage
-# 4.9 m wide and 5.2 m high along it, and bare crooked limbs, traced from an old one in the dry season.
+# The hollow baobab the way goes through: 23 m high, its swollen trunk 14 m across and 10 m deep, split open along the way: 4.9 m
+# wide and 5.2 m high, with a crack that runs on up it, and bare crooked limbs, traced from an old one in the dry season.
 #   Blender -b --factory-startup -P models/baobab.py
 import os
 import sys
@@ -16,15 +16,31 @@ from kit.savanna.sculpt import Sculpt
 PALE, BARK, RUST, DEEP, TWIG = '#c4a684', '#a08263', '#9a6a45', '#4b392c', '#7b6148'
 chance = numpy.random.default_rng(23)
 tree = Beast({'body': (None, (0, 0, 0))}, [])
-wood = Sculpt((-16, -16, -0.8), (16, 16, 24.5), fine=0.2, reach=2.0)
+wood = Sculpt((-16, -16, -0.8), (16, 16, 24.5), fine=0.17, reach=1.8)
 
-# The trunk: a core, and stems of all sizes round it that part near the top, each with its foot spread on the ground.
-wood.add('trunk', Shape().tube([at(0, -0.6, 4.7), at(0, 3, 4.1), at(0, 8, 3.9), at(0, 11.5, 3.3), at(0, 13, 2.2)], sides=32, sub=5), 0)
-for k, (turn, thick, high) in enumerate(((8, 1.5, 12), (47, 1.1, 10), (78, 1.35, 13), (128, 1.25, 11.5), (160, 1.55, 12.5), (196, 1.2, 10.5), (229, 1.4, 13), (262, 1.0, 9.5), (292, 1.35, 12), (331, 1.3, 11.5))):
+# The trunk: one swollen barrel, broadest at the height of a man's reach twice over, folded all round like cloth gathered
+# at a neck, with roots that run out from it over the ground.
+wood.add('trunk', Shape().tube([at(y, z, wide, deep, x=x) for x, y, z, wide, deep in (
+    (0, 0, -0.8, 6.9, 5.2), (0, 0, 0.6, 6.5, 4.9), (0.1, 0, 2.6, 6.7, 5.0), (0.15, 0, 5.0, 6.6, 4.9), (0.1, 0, 7.4, 5.8, 4.5), (0, 0, 9.4, 4.7, 4.0), (0, 0, 11.2, 3.6, 3.4), (0, 0, 13.0, 2.2, 2.2))], sides=40, sub=5), 0)
+for turn, thick, high in ((4, 1.7, 10.5), (31, 1.1, 8), (57, 1.45, 11.5), (118, 1.5, 11), (146, 1.2, 9), (174, 1.75, 11.5), (207, 1.25, 8.5), (236, 1.5, 11.5), (301, 1.45, 10.5), (329, 1.15, 8.5)):
     t = numpy.radians(turn)
     c, s = numpy.cos(t), numpy.sin(t)
-    line = [(5.3, -0.7, 1.35), (4.5, 0.9, 1.05), (4.05, 3.5, 1.0), (3.9, 7, 1.0), (3.45, high, 0.85), (2.6, high + 1.5, 0.5)]
-    wood.add('trunk', Shape().tube([at(s * r, z, thick * w, x=c * r) for r, z, w in line], sides=20, sub=5), 0.45)
+    # How far out it lies, as a share of the barrel's own reach there.
+    line = [(1.2, -0.7, 0.8), (1.0, 0.7, 0.8), (0.88, 3.0, 1.0), (0.87, 5.5, 1.0), (0.8, high * 0.78, 0.9), (0.55, high, 0.7), (0.36, high + 1.6, 0.35)]
+    wood.add('trunk', Shape().tube([at(s * 5.0 * r, z, thick * w, x=c * 6.6 * r) for r, z, w in line], sides=20, sub=5), 0.3)
+for turn, long in ((14, 9.6), (44, 8.4), (133, 8.2), (166, 9.8), (192, 9.0), (228, 8.0), (312, 8.2), (347, 9.2)):
+    t = numpy.radians(turn)
+    c, s = numpy.cos(t), numpy.sin(t)
+    wood.add('trunk', Shape().tube([at(s * r * 0.85, z, wide, x=c * r) for r, z, wide in ((5.0, 1.2, 1.0), (6.6, 0.25, 0.75), (long, -0.45, 0.4))], sides=14, sub=4, side=(0.2, 0.1, 1)), 0.6)
+# Folds: deep creases that run up it, none of them straight.
+for turn, low, high, deep in ((17, 0.5, 8.5, 0.34), (44, 0, 6.5, 0.3), (71, 6, 11, 0.3), (109, 5.5, 11.5, 0.32), (132, 0.4, 7.5, 0.36), (160, 1.5, 9.5, 0.3), (190, 0, 7.8, 0.34), (221, 0.8, 9, 0.32), (250, 6.5, 11, 0.3), (289, 6, 11, 0.3), (315, 0.2, 8.6, 0.36), (342, 1.2, 9.8, 0.3)):
+    line = []
+    for k in range(5):
+        z = low + (high - low) * k / 4
+        t = numpy.radians(turn + chance.uniform(-3.5, 3.5))
+        reach = numpy.interp(z, (0, 3, 6, 9, 11.5), (1.02, 1.03, 1.02, 0.86, 0.66))
+        line.append(at(numpy.sin(t) * 5.2 * reach, z, deep * (0.5 if k in (0, 4) else 1), deep * 1.5 * (0.5 if k in (0, 4) else 1), x=numpy.cos(t) * 7.0 * reach))
+    wood.cut(Shape().tube(line, sides=10, sub=5), 0.35)
 
 # The limbs, as (the way it goes, [(how far out, how high, how thick)]): out, down a little, and up again at the elbow.
 LIMBS = [
@@ -58,10 +74,13 @@ limbs = [spots(turn, line, chance.uniform(-9, 9, len(line))) for turn, line in L
 for limb in limbs:
     wood.add('limb', Shape().tube([at(p[1], p[2], thick, x=p[0]) for p, thick in limb], sides=14, sub=5, side=(0.3, 0.1, 1)), 0.7)
 
-# The passage, along the way the track goes, uneven as a thing that rotted out, and a chimney for the light.
-wood.cut(Shape().tube([at(-7.5, 2.0, 2.95, 3.6, 2.9, x=0.1, n=2.5), at(-4, 2.0, 2.55, 3.35, 2.9, x=-0.05, n=2.5), at(-1, 2.1, 2.95, 3.9, 2.9, x=0.1, n=2.4), at(2, 2.1, 2.8, 3.6, 2.9, x=0.05, n=2.4), at(4.4, 2.0, 2.55, 3.3, 2.9, x=-0.05, n=2.5),
-                       at(7.5, 2.0, 3.0, 3.7, 2.9, n=2.5)], sides=28, sub=4, way=(0, 1, 0), start='flat', end='flat'), 0.5)
-wood.cut(Shape().tube([at(y, 0.8, 2.35, 1.4, 2.0, n=7) for y in (-8, 0, 8)], sides=28, way=(0, 1, 0), start='flat', end='flat'), 0.3)
+# The split it stands open in, along the way the track goes: as wide as a car needs below, leaning together above, uneven as
+# a thing that rotted out, and running up as a crack between two folds. A chimney lets the light in.
+wood.cut(Shape().tube([at(-8.5, 2.0, 2.9, 3.4, 2.9, x=0.15, n=2.6), at(-4.6, 2.0, 2.6, 3.35, 2.9, x=-0.05, n=2.5), at(-1, 2.1, 3.1, 3.9, 2.9, x=0.2, n=2.3), at(2, 2.1, 2.85, 3.6, 2.9, x=0.05, n=2.4), at(4.6, 2.0, 2.55, 3.3, 2.9, x=-0.1, n=2.5),
+                       at(8.5, 2.0, 2.9, 3.4, 2.9, x=-0.2, n=2.6)], sides=28, sub=4, way=(0, 1, 0), start='flat', end='flat'), 0.45)
+wood.cut(Shape().tube([at(y, 0.8, 2.35, 1.4, 2.0, n=7) for y in (-9, 0, 9)], sides=28, way=(0, 1, 0), start='flat', end='flat'), 0.3)
+for y, lean in ((-4.6, -0.55), (4.6, 0.6)):
+    wood.cut(Shape().tube([at(y * 1.05, 4.2, 1.7, 2.2, x=-0.1 * lean), at(y, 5.8, 1.05, 2.0, x=0.45 * lean), at(y * 0.97, 7.2, 0.5, 1.5, x=1.1 * lean), at(y * 0.9, 9.0, 0.2, 0.9, x=1.3 * lean)], sides=14, sub=4), 0.5)
 wood.cut(Shape().tube([at(0.3, 4.5, 1.5, x=0.4), at(0.5, 8.0, 1.0, x=0.5), at(0.2, 11.0, 0.95, x=0.2), at(-0.2, 15, 1.2, x=-0.3)], sides=16, sub=3), 0.5)
 
 
@@ -74,11 +93,11 @@ def bark(points, normals):
     colour = mixed(colour, RUST, 0.55 * smooth(z + 1.5 * noise(points, 2.5, seed=6), 9.0, 15.0))
     colour = mixed(colour, TWIG, 0.6 * smooth(out, 8, 14))
     colour = mixed(colour, '#6e5a48', 0.6 * (1 - smooth(z + 0.6 * grain, 0.0, 1.2)))
-    within = (numpy.abs(x) < 3.1) & (numpy.abs(y) < 5.4) & (z < 7) & ((normals[:, 0] * x < 0) | (normals[:, 2] < -0.3)) & (numpy.abs(normals[:, 1]) < 0.85)
-    return mixed(colour, DEEP, 0.72 * within * (1 - smooth(numpy.abs(y) + 0.5 * grain, 3.6, 5.2)))
+    within = (numpy.abs(x) < 3.2) & (numpy.abs(y) < 5.8) & (z < 7) & ((normals[:, 0] * x < 0) | (normals[:, 2] < -0.3)) & (numpy.abs(normals[:, 1]) < 0.85)
+    return mixed(colour, DEEP, 0.72 * within * (1 - smooth(numpy.abs(y) + 0.5 * grain, 3.4, 5.4)))
 
 
-tree.skin(wood, 3500, bark, None, lambda p: 0.35 + 0.35 * smooth(numpy.hypot(p[:, 0], p[:, 1]), 4.5, 7) + 0.25 * (numpy.abs(p[:, 0]) < 3.2) * (p[:, 2] < 6), far=760, twin=False)
+tree.skin(wood, 3500, bark, None, lambda p: 0.4 + 0.3 * smooth(p[:, 2], 9.5, 12) + 0.2 * (numpy.abs(p[:, 0]) < 3.2) * (p[:, 2] < 9), far=760, twin=False)
 
 # Boughs from the limbs and twigs from the boughs, every one crooked and turning up at its end.
 boughs, twigs, coarse = Shape(), Shape(), Shape()

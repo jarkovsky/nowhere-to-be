@@ -156,8 +156,8 @@
     },
     "baobab": {
       "kind": "machine",
-      "source": "fa277b73371ee5f0",
-      "file": "c5eece4439e25a88",
+      "source": "4431a4db04fb62bd",
+      "file": "01f7c0e74479f89d",
       "blender": "5.2.1",
       "bytes": 353324,
       "triangles": 9940,
@@ -462,7 +462,7 @@
     },
     "bushplane": {
       "kind": "machine",
-      "source": "b0d3445f593db7cd",
+      "source": "788f4542b46d0bcd",
       "file": "3e8aab4f5dd1e17a",
       "blender": "5.2.1",
       "bytes": 158112,
@@ -930,12 +930,12 @@
     },
     "crownedcrane": {
       "kind": "beast",
-      "source": "f9c07469d0b07f44",
-      "file": "74d51965f4625305",
+      "source": "7d6d14f398c78b3b",
+      "file": "72b934c1ceca4c41",
       "blender": "5.2.1",
-      "bytes": 227832,
+      "bytes": 227496,
       "triangles": 4376,
-      "far": 376,
+      "far": 380,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 4376 },
         { "name": "leg.l", "parent": "body", "triangles": 0 },
@@ -948,7 +948,7 @@
         { "name": "neck.2", "parent": "neck.1", "triangles": 0 },
         { "name": "neck.3", "parent": "neck.2", "triangles": 0 },
         { "name": "head", "parent": "neck.3", "triangles": 0 },
-        { "name": "far", "parent": null, "triangles": 376 }
+        { "name": "far", "parent": null, "triangles": 380 }
       ]
     },
     "crusher": {
@@ -1183,7 +1183,7 @@
     },
     "elephantbones": {
       "kind": "machine",
-      "source": "277ec8712e1dd22c",
+      "source": "c795bae8ec43894e",
       "file": "93c3b10740f24519",
       "blender": "5.2.1",
       "bytes": 359932,
@@ -1196,7 +1196,7 @@
     },
     "elephantbull": {
       "kind": "beast",
-      "source": "2ec4d6ad1e5b65ac",
+      "source": "dbe9be34b46521bf",
       "file": "4bb5516fcc1e8d55",
       "blender": "5.2.1",
       "bytes": 255628,
@@ -1229,7 +1229,7 @@
     },
     "elephantcalf": {
       "kind": "beast",
-      "source": "f9c1969f03e11414",
+      "source": "bd7de19b188196c6",
       "file": "a0ab6b46d423654e",
       "blender": "5.2.1",
       "bytes": 192436,
@@ -1262,7 +1262,7 @@
     },
     "elephantcow": {
       "kind": "beast",
-      "source": "eb315e80f09d1c5c",
+      "source": "a6f1db04d8b84d05",
       "file": "6826db552d119dc2",
       "blender": "5.2.1",
       "bytes": 243300,
@@ -1576,7 +1576,7 @@
     },
     "flamingo": {
       "kind": "beast",
-      "source": "ffab7e6310c8eadf",
+      "source": "bf85dab9963a3fce",
       "file": "fcc3a025e49c283f",
       "blender": "5.2.1",
       "bytes": 135096,
@@ -1788,14 +1788,14 @@
     },
     "giraffe": {
       "kind": "beast",
-      "source": "55bee8f8b8a97a0b",
-      "file": "34b1434f11820b7b",
+      "source": "9c3fdfd1fe882eb5",
+      "file": "35fb5296da14c8e5",
       "blender": "5.2.1",
-      "bytes": 278848,
-      "triangles": 5874,
-      "far": 744,
+      "bytes": 289712,
+      "triangles": 5692,
+      "far": 984,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 5874 },
+        { "name": "body", "parent": null, "triangles": 5692 },
         { "name": "leg.fl", "parent": "body", "triangles": 0 },
         { "name": "knee.fl", "parent": "leg.fl", "triangles": 0 },
         { "name": "leg.fr", "parent": "body", "triangles": 0 },
@@ -1810,7 +1810,7 @@
         { "name": "head", "parent": "neck.3", "triangles": 0 },
         { "name": "tail", "parent": "body", "triangles": 0 },
         { "name": "tail.tip", "parent": "tail", "triangles": 0 },
-        { "name": "far", "parent": null, "triangles": 744 }
+        { "name": "far", "parent": null, "triangles": 984 }
       ]
     },
     "goat": {
@@ -2115,7 +2115,7 @@
     },
     "hippo": {
       "kind": "beast",
-      "source": "268bcbaddb8f7910",
+      "source": "80c027d0fc8d13b2",
       "file": "704a00f7828fa5a5",
       "blender": "5.2.1",
       "bytes": 221484,
@@ -2541,14 +2541,14 @@
     },
     "leopard": {
       "kind": "beast",
-      "source": "2b6b4ce6d6a04f76",
-      "file": "eee5260974e38bb2",
+      "source": "8b29b9495860da7a",
+      "file": "44458bbf93f95fa5",
       "blender": "5.2.1",
-      "bytes": 286960,
-      "triangles": 5358,
+      "bytes": 284280,
+      "triangles": 4498,
       "far": 608,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 5358 },
+        { "name": "body", "parent": null, "triangles": 4498 },
         { "name": "leg.fl", "parent": "body", "triangles": 0 },
         { "name": "knee.fl", "parent": "leg.fl", "triangles": 0 },
         { "name": "leg.fr", "parent": "body", "triangles": 0 },
@@ -2612,16 +2612,17 @@
     },
     "lion": {
       "kind": "beast",
-      "source": "32dc6a954cba0fd3",
-      "file": "234eefbfc2ff9820",
+      "source": "bb7c85030f77150a",
+      "file": "60e43e99c4a29f3d",
       "blender": "5.2.1",
-      "bytes": 259732,
-      "triangles": 6112,
+      "bytes": 264680,
+      "triangles": 6220,
       "far": 490,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 6112 },
+        { "name": "body", "parent": null, "triangles": 6220 },
         { "name": "neck", "parent": "body", "triangles": 0 },
         { "name": "head", "parent": "neck", "triangles": 0 },
+        { "name": "lids", "parent": "head", "triangles": 0 },
         { "name": "tail", "parent": "body", "triangles": 0 },
         { "name": "tail.tip", "parent": "tail", "triangles": 0 },
         { "name": "far", "parent": null, "triangles": 490 }
@@ -2629,16 +2630,17 @@
     },
     "lioness": {
       "kind": "beast",
-      "source": "70ac5a5f4fa469d8",
-      "file": "52b5a6349b5bc6f8",
+      "source": "6a365c840964e315",
+      "file": "3571e1f857159b99",
       "blender": "5.2.1",
-      "bytes": 117980,
-      "triangles": 3090,
+      "bytes": 127508,
+      "triangles": 3196,
       "far": 488,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 3090 },
+        { "name": "body", "parent": null, "triangles": 3196 },
         { "name": "neck", "parent": "body", "triangles": 0 },
         { "name": "head", "parent": "neck", "triangles": 0 },
+        { "name": "lids", "parent": "head", "triangles": 0 },
         { "name": "tail", "parent": "body", "triangles": 0 },
         { "name": "tail.tip", "parent": "tail", "triangles": 0 },
         { "name": "far", "parent": null, "triangles": 488 }
@@ -2798,7 +2800,7 @@
     },
     "meerkat": {
       "kind": "beast",
-      "source": "9c3da66750cbc5ea",
+      "source": "e4774fbc4e94a4f2",
       "file": "471eab4990e9352f",
       "blender": "5.2.1",
       "bytes": 57576,
@@ -3065,7 +3067,7 @@
     },
     "ostrich": {
       "kind": "beast",
-      "source": "b1d7efe30d6a25f0",
+      "source": "3915f0f819c037df",
       "file": "e8cedc8a9a30279f",
       "blender": "5.2.1",
       "bytes": 232224,
@@ -3636,8 +3638,8 @@
     },
     "rhino": {
       "kind": "beast",
-      "source": "6072c129ccaa2e2c",
-      "file": "9dddf49599f9c5e1",
+      "source": "b096ecf78ebe4333",
+      "file": "40eba0542443bcd0",
       "blender": "5.2.1",
       "bytes": 183836,
       "triangles": 4182,
@@ -4299,14 +4301,14 @@
     },
     "thatchhide": {
       "kind": "machine",
-      "source": "49e679c75ac7dd26",
-      "file": "880a8e33815c0572",
+      "source": "3bd661a9e2bf2cb5",
+      "file": "a3b826004383505e",
       "blender": "5.2.1",
-      "bytes": 396864,
-      "triangles": 6256,
+      "bytes": 321928,
+      "triangles": 5804,
       "far": 224,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 6256 },
+        { "name": "body", "parent": null, "triangles": 5804 },
         { "name": "far", "parent": null, "triangles": 224 }
       ]
     },
@@ -4714,7 +4716,7 @@
     },
     "vulture": {
       "kind": "beast",
-      "source": "16697b9ddc3c3fa7",
+      "source": "a47736783639dab6",
       "file": "0899d5686e2cd573",
       "blender": "5.2.1",
       "bytes": 157780,
@@ -4736,7 +4738,7 @@
     },
     "warthog": {
       "kind": "beast",
-      "source": "7cb0e18eefa73702",
+      "source": "a76e5b6cf564cca4",
       "file": "aaeab4e63a7d1643",
       "blender": "5.2.1",
       "bytes": 197180,
@@ -4774,8 +4776,8 @@
     },
     "wildebeest": {
       "kind": "beast",
-      "source": "d1f997707cf5110c",
-      "file": "fa17968a340cfcd3",
+      "source": "9dbf7a8173e28113",
+      "file": "c828b26c515e3f4f",
       "blender": "5.2.1",
       "bytes": 190272,
       "triangles": 4174,
@@ -4861,7 +4863,7 @@
     },
     "zebra": {
       "kind": "beast",
-      "source": "bb013c6b65d3c055",
+      "source": "ee30827fc4f8cf6a",
       "file": "cdd7e6ab2d1e20c9",
       "blender": "5.2.1",
       "bytes": 235488,
