@@ -451,6 +451,12 @@ const GROUND_DETAIL = /* glsl */ `
     // Under the grass the ground is a little darker, as the roots are, and so is the grass seen
     // from further off than it is drawn.
     diffuseColor.rgb *= 1.0 - ${UNDER_GRASS.toFixed(2)} * grown;
+    #ifdef LIES
+      // At night the darkest ground of a land with rock of its own takes up a little more light, so that lamps show on black
+      // sand: the less, the brighter it is, so that its grain and its stones keep their own tones.
+      float dim = 1.0 - smoothstep( 0.0, 0.12, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) );
+      diffuseColor.rgb += vec3( 0.045, 0.044, 0.048 ) * dim * shadeLight.a * ( 1.0 - vLie.w );
+    #endif
   }
 `;
 
