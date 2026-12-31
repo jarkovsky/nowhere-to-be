@@ -16,7 +16,7 @@
 // paler behind it in any light. In rain and snow they fade into the sky and are left out.
 import * as THREE from 'three';
 import { clamp, createRandom, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
-import { FAR_LANDS } from './farlands.js';
+import { FAR_LANDS, SETTLED } from './farlands.js';
 import { BORDER } from './landsite.js';
 import { coastAt } from './layout.js';
 import { softenRock } from './rocks.js';
@@ -108,6 +108,8 @@ const WOODS = new THREE.Color('#44564b');
 
 /** The snow begins this much lower for every metre further north, and higher further south. */
 const SNOW_TILT = 0.06;
+/** But however far north, never lower than this. */
+const SNOW_LOWEST = 310;
 
 /** The valley's middle looks out from this high, about its floor. */
 const EYE = 60;
@@ -185,6 +187,21 @@ function skylineFromMiddle() {
     const i = Math.floor(at);
     return lerp(even[i % AROUND], even[(i + 1) % AROUND], at - i);
   };
+}
+
+/** Where a range bends in close by a land that is looked out from towards it, it stands no higher than this. */
+const LOW = 205;
+
+/**
+ * How much lower and more broken a range is at a point than it would be, from 0 to 1. Round the lands that
+ * were there first it is as it always was; round those opened since it bends in close by them, and is looked at along
+ * its crest from there, so that an even slope either side of it would be a pyramid on the skyline.
+ */
+function broken(x, z) {
+  let nearest = Infinity;
+  for (const { box, ...land } of FAR_LANDS)
+    if (!SETTLED.some(({ id }) => id === land.id)) nearest = Math.min(nearest, nearestOf(box, x, z).distance);
+  return 1 - smoothstep(nearest, 700, 1300);
 }
 
 let known = null;
@@ -317,7 +334,7 @@ export function buildRanges(scene) {
     const y = (a.y + b.y + c.y) / 3;
     const rise = (a.rise + b.rise + c.rise) / 3;
     // Woods at the foot, rock above, and snow on what stands high and is not too steep.
-    const line = snow + ((a.z + b.z + c.z) / 3) * SNOW_TILT + (chance - 0.5) * 0.16 * snow;
+    const line = Math.max(SNOW_LOWEST, snow + ((a.z + b.z + c.z) / 3) * SNOW_TILT + (chance - 0.5) * 0.16 * snow);
     tone
       .copy(WOODS)
       .lerp(ROCK[chance > 0.5 ? 1 : 0], smoothstep(rise, 0.1, 0.5))
@@ -350,12 +367,15 @@ export function buildRanges(scene) {
       const inward = { x: (near.x - p.x) / near.distance, z: (near.z - p.z) / near.distance };
       const s = k * range.step;
       const some = stands.slice(Math.max(0, k - window), k + window + 1);
-      const stand = some.reduce((sum, one) => sum + one, 0) / some.length;
+      const even = some.reduce((sum, one) => sum + one, 0) / some.length;
       // Down into the sea at the shore, and down to nothing at either end.
       const ends = smoothstep(Math.min(k, count - 1 - k) * range.step, 0, 900);
       const shore = smoothstep(coastAt(p.z) - p.x, 40, 950) * ends;
-      const top = stand * shore * lerp(range.low, 1, high(s));
-      const wide = Math.min(top * 0.9, range.wide, near.distance - 40);
+      const rough = broken(p.x, p.z);
+      const stand = lerp(even, Math.min(even, LOW), rough);
+      const jag = (from, across) => (valueNoise(s / from, across, range.seed + 17) - 0.5) * rough;
+      const top = stand * shore * lerp(range.low, 1, high(s)) * (1 + jag(75, 1.5) * 0.34 + jag(190, 4.5) * 0.5);
+      const wide = Math.min(top * lerp(0.9, 2, rough), range.wide, near.distance - 40);
       // Spurs and gullies down the side, and its corners a little out of line.
       const spur = j => valueNoise(s / (range.apart[0] * 0.3), j * 0.31, range.seed + 5) - 0.5;
       const shift = () => (random() - 0.5) * 0.07;
@@ -367,8 +387,16 @@ export function buildRanges(scene) {
         top,
         rows: [
           at(0, top, 1),
-          at(wide * (0.3 + spur(2) * 0.16 + shift()), top * (0.8 + spur(2) * 0.1), 0.8),
-          at(wide * (0.64 + spur(3) * 0.2 + shift()), top * (0.6 + spur(3) * 0.12), 0.42),
+          at(
+            wide * (0.3 + spur(2) * 0.16 + shift() + jag(95, 7.5) * 0.3),
+            top * (0.8 + spur(2) * 0.1 + jag(80, 10.5) * 0.24),
+            0.8,
+          ),
+          at(
+            wide * (0.64 + spur(3) * 0.2 + shift() + jag(95, 13.5) * 0.4),
+            top * (0.6 + spur(3) * 0.12 + jag(80, 16.5) * 0.3),
+            0.42,
+          ),
           at(wide, top * 0.42, 0),
           at(wide, FOOT, 0),
         ],

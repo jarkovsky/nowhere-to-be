@@ -10,7 +10,8 @@
 // A place is { id, x, z, radius }: where the middle of the car is to go, and how far from there still
 // counts. A `gentle` one never steers the car: it only slows one whose own way goes through it, over
 // the last few metres (see GENTLE). It may have a `heading` the car must roughly face, `creep`, the speed to roll through it at
-// rather than stop, and `via`, points to pass on the way (along the quay to a ferry's ramp).
+// rather than stop, and `via`, points to pass on the way (along the quay to a ferry's ramp). One where there
+// is something to sit and look at gives how long it `stays`, in seconds, unless the driver steers or drives on.
 import { angleDelta, clamp } from './math.js';
 
 /** How far to the side of a place a car may be heading and still be drawn in, in metres. */
@@ -319,7 +320,9 @@ export function guideToStop(stops, input, car, dt, { places, clear, passing = ()
   if (stops.arrived) {
     stops.cap = 0;
     stops.waited += dt;
-    if (stops.waited > WAIT) letBe(stops, car);
+    // Where it only stands and looks, turning the wheel is enough to be off again.
+    stops.away = place.stays && Math.abs(steeringOf(input)) > AWAY.steer ? stops.away + dt : 0;
+    if (stops.waited > (place.stays ?? WAIT) || stops.away > AWAY.time) letBe(stops, car);
     return { ...input, forward: false, cruise: false, left: false, right: false, steer: 0, brake: true };
   }
 

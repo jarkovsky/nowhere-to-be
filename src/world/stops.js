@@ -1,7 +1,7 @@
 // The places in the world that help the car to a stop (see core/stops.js), gathered from what would
 // have it just now: the trailers' rings and where they are delivered, the loads' rings, the
-// workshops and the scrapyard, the fires, the petrol pumps, the first responders' bases and the
-// ferries. Only what is near the car is gathered, and the ground is only looked at when it is
+// workshops and the scrapyard, the fires, the petrol pumps, the camps in the far lands, the first
+// responders' bases and the ferries. Only what is near the car is gathered, and the ground is only looked at when it is
 // heading for one.
 import { RING as LOAD_RING, roomFor, sources } from '../core/cargo.js';
 import { penetration } from '../core/collision.js';
@@ -62,7 +62,7 @@ export function goesBy(car, place) {
  * The places that would have the car now. `sets` holds what there is, each left out where there is
  * none: `trailers` (see core/hitch.js; `back` how far behind the car its tow ball is, `lorry` if it
  * can't hitch one), `cargo` and the `carriers` there are, `jobs` (core/wheellift.js), the `tow`'s
- * workshop bay { x, z }, `fires`, `pumps`, `park` with the `vehicle` that is driven, and the
+ * workshop bay { x, z }, `fires`, `pumps`, `camps` ({ id, x, z, radius, stays }), `park` with the `vehicle` that is driven, and the
  * ferry's `deck` with how long what the car pulls is (`length`). `coming` is the id of the place
  * it is being drawn in to.
  */
@@ -71,7 +71,7 @@ export function placesFor(car, sets) {
   const add = place => {
     if (Math.abs(place.x - car.x) < NEAR && Math.abs(place.z - car.z) < NEAR) places.push(place);
   };
-  const { trailers, cargo, jobs, tow, fires, pumps, park, deck } = sets;
+  const { trailers, cargo, jobs, tow, fires, pumps, camps, park, deck } = sets;
   if (trailers?.towing) {
     const entity = trailers.towing;
     if (entity.link >= 1 && bound(entity) && !trailers.letting) {
@@ -105,6 +105,7 @@ export function placesFor(car, sets) {
   pumps?.forEach(({ bay, refuel }, index) => {
     if (refuel.phase === 'idle') add({ id: `pump ${index}`, x: bay.x, z: bay.z, radius: bay.halfWidth });
   });
+  camps?.forEach(({ id, x, z, radius, stays }) => add({ id: `camp ${id}`, x, z, radius, stays }));
   const base = park ? baseOf(park.bases, sets.vehicle) : null;
   if (base && !park.parked && park.left !== base) {
     const bay = bayNow(park, base);

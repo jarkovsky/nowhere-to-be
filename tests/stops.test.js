@@ -2,6 +2,7 @@ import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { STAYS, createCamp, stepCamp } from '../src/core/camping.js';
 import * as cargoing from '../src/core/cargo.js';
 import { createObstacleIndex, penetration } from '../src/core/collision.js';
 import { CRUISE_SPEEDS } from '../src/core/driving.js';
@@ -19,6 +20,7 @@ import { nearestWay } from '../src/world/arrival.js';
 import { BASES } from '../src/world/bases.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { createFerry } from '../src/world/ferry.js';
+import { FAR_LANDS } from '../src/world/farlands.js';
 import { FIRE_SPOTS } from '../src/world/firespots.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import { CARGO_SITES, PUMPS, TRAILERS } from '../src/world/layout.js';
@@ -337,6 +339,24 @@ const KINDS = {
         },
       };
     }),
+  },
+  // What stands at one is only there with its land: the lands' own tests drive in among it (campWorks in farland.js).
+  camp: {
+    vehicle: 'offroader',
+    spots: FAR_LANDS.filter(land => land.campsite).map(({ id, campsite: { x, z, heading } }) => ({
+      id: `camp ${id}`,
+      x,
+      z,
+      heading,
+      make() {
+        const camp = createCamp();
+        return {
+          sets: () => ({ camps: [{ id, x, z, radius: 5, stays: STAYS }] }),
+          step: s => stepCamp(camp, STEP, Math.hypot(s.x - x, s.z - z), s.speed),
+          done: () => camp.wanted,
+        };
+      },
+    })),
   },
   base: {
     vehicle: null,

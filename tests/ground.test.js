@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createGround } from '../src/world/ground.js';
+import { FAR_LANDS } from '../src/world/farlands.js';
+import { farField } from '../src/world/farfields.js';
+import { createGround, groundSheet } from '../src/world/ground.js';
 import { gridColors } from '../src/world/groundcolor.js';
 import { SIGHT } from '../src/world/sight.js';
 import { AXIS } from '../src/world/terrain.js';
@@ -54,6 +56,28 @@ test('a tile is only made at the detail it is drawn at, and what it had is let g
   assert.equal(triangles(tiles[middle]), full[middle]);
   assert.ok(triangles(tiles[middle]) > plain.index.count / 3);
   assert.ok(disposed);
+});
+
+test('steep ground turns to the grey of rock everywhere but where a land has given its rock a colour of its own', () => {
+  const { tiles } = plainGround();
+  for (const { geometry } of tiles) {
+    const { array } = geometry.attributes.lie;
+    for (let i = 3; i < array.length; i += 4) assert.equal(array[i], 255);
+  }
+  for (const land of FAR_LANDS) {
+    const field = farField(land);
+    // What the shader is told of every corner, of which the grid's own come first and in its order.
+    const { lie } = groundSheet(field.grid(), new Uint8Array(field.rows * field.columns * 4)).geometry.attributes;
+    for (let iz = 0; iz < field.rows; iz++)
+      for (let ix = 0; ix < field.columns; ix++) {
+        const own = field.ownRock(ix, iz);
+        assert.equal(lie.array[(iz * field.columns + ix) * 4 + 3], Math.round((1 - own) * 255), land.id);
+        // It comes in as slowly as the land's own colours do, so that no line shows at the border.
+        if (!land.stone || land.beyond(field.xs[ix], field.zs[iz]) <= 0) assert.equal(own, 0, land.id);
+        else if (ix) assert.ok(Math.abs(own - field.ownRock(ix - 1, iz)) < 0.2, land.id);
+        if (land.stone && land.beyond(field.xs[ix], field.zs[iz]) > 130) assert.equal(own, 1);
+      }
+  }
 });
 
 test('as the camera drives along, the tiles that change are redrawn one a frame', () => {
