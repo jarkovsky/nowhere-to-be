@@ -33,7 +33,7 @@ from kit import export, start  # noqa: E402
 from kit.house import House, Place, chance, toned  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-TIMBER, INSIDE, STEEL, GRATING, STAIRS = '#877d70', '#4d4943', '#4c5154', '#737a7d', '#8b9396'
+TIMBER, INSIDE, STEEL, GRATING, STAIRS = '#877d70', '#615b53', '#4c5154', '#737a7d', '#8b9396'
 CONCRETE, PLAQUE, RAIL, RED, WHITE = '#bab4a7', '#45484a', '#6c5b4a', '#c9372c', '#ece8dd'
 
 Y = Vector((0, 1, 0))
@@ -216,7 +216,9 @@ house.loft([low, high], [shut, lit, shut, lit], ends=INSIDE)
 gate(house)
 far = house.node('far')
 
-bake_shade([whole], reach=1.0, darkest=0.45)
+# The laths stand so close that a full bake leaves their sides and all behind them black: from the track the
+# tower is grey timber, not a dark slab, so the shade between them is held to a third.
+bake_shade([whole], reach=0.6, darkest=0.68)
 bake_shade([far], reach=1.5, darkest=0.6)
 for node in (whole, far):
     print('NOTE', node.name, sum(len(f.vertices) - 2 for f in node.data.polygons))
