@@ -17,7 +17,7 @@ const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
 
 /** The bark of each kind, at the foot and out on the limbs. */
 const BARK = {
-  acacia: [paint('#57493c'), paint('#8b7a66')],
+  acacia: [paint('#77685a'), paint('#a3937f')],
   fever: [paint('#96914f'), paint('#b9b184')],
 };
 

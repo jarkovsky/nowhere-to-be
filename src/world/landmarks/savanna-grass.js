@@ -7,11 +7,13 @@ import { createRandom } from '../../core/math.js';
 
 const GOLD = { foot: '#8d7440', middle: '#c9a95c', tip: '#ecd592', seed: '#b98f52' };
 const GREEN = { foot: '#55672f', middle: '#7f9a45', tip: '#aebf62', seed: '#aebf62' };
+const REED = { foot: '#6b6c39', middle: '#8b9a4c', tip: '#c2bb74', seed: '#7d5a36' };
 
 /** What a clump is made of, by its name: how many blades and stalks, how high (m), how far they lean, how wide it is. */
 export const GRASSES = {
-  tall: { blades: 9, stalks: 5, high: 0.95, lean: 0.42, spread: 0.24, colors: GOLD },
+  tall: { blades: 7, stalks: 3, high: 0.95, lean: 0.42, spread: 0.24, colors: GOLD },
   short: { blades: 8, stalks: 1, high: 0.42, lean: 0.55, spread: 0.2, colors: GOLD },
+  reeds: { blades: 8, stalks: 3, high: 1.75, lean: 0.16, spread: 0.3, colors: REED },
   fresh: { blades: 8, stalks: 0, high: 0.3, lean: 0.5, spread: 0.2, colors: GREEN },
 };
 

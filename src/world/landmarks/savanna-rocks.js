@@ -8,12 +8,12 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, createRandom, smoothstep, valueNoise } from '../../core/math.js';
 
-const GRANITE = new THREE.Color('#a99c8a');
-const PALE = new THREE.Color('#beb19d');
+const GRANITE = new THREE.Color('#b9ac98');
+const PALE = new THREE.Color('#cfc2ad');
 const LICHEN = new THREE.Color('#8f957c');
 const RUST = new THREE.Color('#a5744a');
-const STREAK = new THREE.Color('#5d564f');
-const SHADED = new THREE.Color('#7c7064');
+const STREAK = new THREE.Color('#756b60');
+const SHADED = new THREE.Color('#97897a');
 const EARTH = ['#80503a', '#8a5a41', '#764633'].map(hex => new THREE.Color(hex));
 const EARTH_FOOT = new THREE.Color('#7a5540');
 const EARTH_FRESH = new THREE.Color('#5c3a2b');
@@ -179,16 +179,16 @@ export function ringingRockGeometry(distance = 'near') {
     p.fromBufferAttribute(block.attributes.position, i);
     const most = Math.max(Math.abs(p.x), Math.abs(p.y) * 0.96, Math.abs(p.z));
     // Half way between a ball and a block, as its corners wear off before its faces do.
-    p.multiplyScalar(1 + (0.84 / most - 1) * 0.6);
+    p.multiplyScalar(1 + (0.84 / most - 1) * 0.42);
     p.multiplyScalar(
       1 +
         noise3(p.x * 1.3 + 3, p.y * 1.3, p.z * 1.3, 13) * 0.3 +
         noise3(p.x * 3.4, p.y * 3.4 + 8, p.z * 3.4, 17) * 0.09,
     );
     // The split, that goes all round it a third of the way up, slanting.
-    const split = p.y + 0.24 - p.x * 0.16 + noise3(p.x * 2, 4, p.z * 2, 19) * 0.12;
-    p.x *= 1 - 0.1 * Math.exp(-((split / 0.06) ** 2));
-    p.z *= 1 - 0.12 * Math.exp(-((split / 0.06) ** 2));
+    const split = p.y + 0.24 - p.x * 0.42 + noise3(p.x * 2, 4, p.z * 2, 19) * 0.12;
+    p.x *= 1 - 0.045 * Math.exp(-((split / 0.06) ** 2));
+    p.z *= 1 - 0.05 * Math.exp(-((split / 0.06) ** 2));
     const t = clamp((p.y + 0.9) / 1.8, 0, 1.06);
     // Drawn in below to the little it stands on, and further out to one side than to the other.
     const under = 0.3 + 0.7 * smoothstep(t, -0.12, 0.3);

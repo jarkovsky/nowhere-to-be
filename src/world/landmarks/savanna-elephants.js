@@ -216,7 +216,7 @@ export function buildElephants(group) {
   }
   /** Lets out what its trunk holds, from over its brow back along it. */
   function puff(one, dt, what) {
-    one.spurt += dt * (what === 'water' ? 34 : 15);
+    one.spurt += dt * (what === 'water' ? 34 : 24);
     const { x, z, heading, size } = one.beast;
     const high = (one.kind === 'bull' ? 3.7 : one.kind === 'cow' ? 3.05 : 1.45) * size;
     const ahead = (one.kind === 'calf' ? 0.8 : 1.7) * size;

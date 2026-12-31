@@ -26,7 +26,7 @@ const TONES = Object.fromEntries(
     // Red sand with sage on it.
     desert: ['#c78a5f', '#a89a6c', '#d6a878'],
     // Tall dry grass over red earth.
-    savanna: ['#cba751', '#b98a45', '#a3683f'],
+    savanna: ['#c9b06c', '#b99c5e', '#a87a55'],
     // What shows between the drifts high up: dead grass and stones.
     fell: ['#9a9468', '#83875a', '#8f8a80'],
     // Black sand and moss.
@@ -43,7 +43,7 @@ const PLANS = {
   rainforest: { starts: 28, leaves: 68, behind: 'autumn', ahead: 'jungle', rock: ['#ab9e8c', '#b89a76', '#66833f'] },
   northwoods: { starts: 335, leaves: 391, behind: 'heath', ahead: 'tundra', rock: ['#aba59f', '#b5a48d', '#8f9160'] },
   canyonlands: { starts: 26, leaves: 63, behind: 'autumn', ahead: 'desert', rock: ['#b5694a', '#d0a07a', '#a55a40'] },
-  savanna: { starts: 26, leaves: 63, behind: 'spruce', ahead: 'savanna', rock: ['#ad9377', '#b98a62', '#97864f'] },
+  savanna: { starts: 26, leaves: 63, behind: 'spruce', ahead: 'savanna', rock: ['#b0876a', '#bd7f5c', '#a08a55'] },
   highlands: { starts: 14, leaves: 47, behind: 'fell', ahead: 'moss', rock: ['#77757a', '#8b7f78', '#8a9548'] },
 };
 

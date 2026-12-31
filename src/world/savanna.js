@@ -14,13 +14,13 @@ const SCARP = 106;
 const RIVER_LEVEL = 66.4;
 
 const TONES = {
-  gold: new THREE.Color('#c79f4b'),
-  straw: new THREE.Color('#dcc27c'),
-  russet: new THREE.Color('#b3813f'),
-  green: new THREE.Color('#8f9350'),
+  gold: new THREE.Color('#c4aa6a'),
+  straw: new THREE.Color('#d9ca96'),
+  russet: new THREE.Color('#b1925b'),
+  green: new THREE.Color('#8d9558'),
   fresh: new THREE.Color('#86a04a'),
-  earth: new THREE.Color('#a9603c'),
-  dust: new THREE.Color('#c08a5c'),
+  earth: new THREE.Color('#a87352'),
+  dust: new THREE.Color('#bf9c78'),
   sand: new THREE.Color('#d9bd8c'),
   mud: new THREE.Color('#7d6246'),
   black: new THREE.Color('#544a40'),
@@ -30,9 +30,9 @@ const TONES = {
 };
 /** Granite, grey-buff, with what the rain and the lichen have made of it. */
 const GRANITE = {
-  bare: new THREE.Color('#a99c8a'),
-  pale: new THREE.Color('#bfb19c'),
-  streak: new THREE.Color('#5d564f'),
+  bare: new THREE.Color('#b5a895'),
+  pale: new THREE.Color('#cabda8'),
+  streak: new THREE.Color('#736a60'),
   rust: new THREE.Color('#a5744a'),
   lichen: new THREE.Color('#8f957c'),
 };
@@ -414,8 +414,10 @@ function middleLevel(x, z) {
   return sum / 61;
 }
 
-const EARTH = { worn: '#b5714a', strip: '#bd8a52' };
-const ROAD = { strip: '#b9795a', worn: '#a8654a' };
+const EARTH = { worn: '#a9805f', strip: '#b7967a' };
+/** The trail's, that goes over bare granite and is only a little dusty. */
+const GRIT = { worn: '#a08b72', strip: '#b09d84' };
+const ROAD = { strip: '#b88a6b', worn: '#a37556' };
 
 /** How far into a ford a point on the loop is: it lies just as the river's bed does from bank to bank. */
 const ford = (x, z) => 1 - smoothstep(beside(x, z, 60)?.distance ?? 60, BED + 8, BED + 40);
@@ -479,10 +481,11 @@ export const SAVANNA = layLand({
   ],
   keys: [
     [-1424, -334, 103],
-    [-1470, -346, 107],
-    [-1620, -378, 122],
-    [-1800, -412, 122],
-    [-2010, -548, 110],
+    // It stays under where the snow begins on the mountains either side.
+    [-1470, -346, 100.5],
+    [-1620, -378, 95],
+    [-1800, -412, 95],
+    [-2010, -548, 98],
     [-2160, -612, 96],
     [-2262, -599, 85.8],
     [-2378, -575, PLAIN + 1.6],
@@ -490,7 +493,7 @@ export const SAVANNA = layLand({
   ways: [
     { id: 'savanna-loop', kind: 'track', closed: true, points: LOOP, tones: EARTH, ford },
     { id: 'savanna-middle', kind: 'track', points: MIDDLE, tones: EARTH },
-    { id: 'savanna-trail', kind: 'track', points: TRAIL, tones: EARTH, keys: TRAIL_KEYS },
+    { id: 'savanna-trail', kind: 'track', points: TRAIL, tones: GRIT, keys: TRAIL_KEYS },
     {
       id: 'savanna-lookout',
       kind: 'track',
@@ -507,9 +510,9 @@ export const SAVANNA = layLand({
       ],
       // Out of the road's cutting and evenly up to the top of the escarpment.
       keys: [
-        [-2148, -610.8, 97.2],
-        [-2164, -608, 95.1],
-        [-2176, -599, 94.5],
+        [-2148, -610.8, 96],
+        [-2164, -608, 95.2],
+        [-2176, -599, 94.9],
         [-2190, -571, 97.2],
         [-2226, -484, SCARP + 1.4],
         [-2240, -450, SCARP + 3.4],

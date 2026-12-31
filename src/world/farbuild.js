@@ -49,7 +49,10 @@ export const FILLED = {
 };
 
 /** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
-const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
+const GRASSED = {
+  northwoods: { meadow: true, clearings: CLEARINGS },
+  savanna: { meadow: true, clearings: [] },
+};
 
 /**
  * A land's pack is sent for once the camera is this near it: a quarter of a minute before the land is begun, at

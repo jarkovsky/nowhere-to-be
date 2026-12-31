@@ -448,8 +448,8 @@ export function ease(one, joint, x, y, z, rate, dt) {
   bend[joint * 3 + 2] += (z - bend[joint * 3 + 2]) * k;
 }
 
-/** Where corner `i` of a skin made by createBeasts is as it is bent now, by the first of its rows, into `into`: what the picture card works out. */
-export function bentCorner({ attributes: { position, joint, row } }, i, into) {
+/** Where corner `i` of a skin made by createBeasts is as it is bent now, by row `k` of its own, into `into`: what the picture card works out. */
+export function bentCorner({ attributes: { position, joint, row } }, i, into, k = 0) {
   const by = joint.getX(i) + 0.0005;
   const [first, between] = [Math.floor(by), by % 1 < 0.002 ? 0 : by % 1];
   const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
@@ -459,7 +459,7 @@ export function bentCorner({ attributes: { position, joint, row } }, i, into) {
     [first + 1, between],
   ]) {
     if (!share) continue;
-    const at = (row.getX(0) * ACROSS + which * 3) * 4;
+    const at = (row.getX(k) * ACROSS + which * 3) * 4;
     const along = r => places[at + r] * x + places[at + r + 1] * y + places[at + r + 2] * z + places[at + r + 3];
     into.x += share * along(0);
     into.y += share * along(4);

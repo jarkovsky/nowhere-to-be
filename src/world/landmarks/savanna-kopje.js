@@ -126,13 +126,13 @@ function crackGeometry() {
   const positions = [];
   const index = [];
   const colors = [];
-  const tone = new THREE.Color('#3f3933');
+  const tone = new THREE.Color('#5b5248');
   CRACKS.forEach(([x, z, turn, long], n) => {
     let way = turn;
     const steps = Math.round(long / 1.1);
     let last = -1;
     for (let k = 0; k <= steps; k++) {
-      const wide = 0.02 + 0.11 * Math.sin((k / steps) * Math.PI) ** 0.6;
+      const wide = 0.012 + 0.062 * Math.sin((k / steps) * Math.PI) ** 0.6;
       const [s, c] = [Math.sin(way), Math.cos(way)];
       const { h, granite } = skinned(x, z);
       const right = skinned(x + c * 0.4, z - s * 0.4).h - h;
@@ -362,7 +362,7 @@ export function* buildScarp(group, obstacles) {
         z + (valueNoise(k * 1.3, b * 1.7, 7797) - 0.5) * 1.6,
       );
       SAVANNA.stone(px, z, y + 0.4 * hard, color);
-      color.lerp(redrock.dark, b % 3 === 2 ? 0.34 : 0.06).multiplyScalar(0.92 + 0.2 * valueNoise(z / 3, b * 3.1, 7799));
+      color.lerp(redrock.dark, b % 3 === 2 ? 0.1 : 0.02).multiplyScalar(0.92 + 0.2 * valueNoise(z / 3, b * 3.1, 7799));
       // Black where the rain comes over the edge.
       color.lerp(redrock.dark, 0.5 * smoothstep(valueNoise(z / 4.4, 9.2, 7801), 0.66, 0.8));
       colors.push(color.r, color.g, color.b);
@@ -385,7 +385,7 @@ export function* buildScarp(group, obstacles) {
   yield 'scarp';
   // What has fallen from it lies on the slope below, the largest furthest down.
   const random = createRandom(8233);
-  const shapes = [1, 2, 4, 5].map(seed => kopjeBoulderGeometry(seed, 'far'));
+  const shapes = [1, 2, 4, 5].map(seed => ['far', 'mid'].map(distance => kopjeBoulderGeometry(seed, distance)));
   const pieces = [];
   const red = new THREE.Color();
   const ways = SAVANNA.ways.map(way => way.path);
@@ -394,8 +394,8 @@ export function* buildScarp(group, obstacles) {
     const down = 25 + random() ** 1.6 * 46;
     const x = edgeAt(z) - down;
     if (ways.some(path => path.isNear(x, z, 8)) || SAVANNA_LIE.elephants.isNear(x, z, 9)) continue;
-    const size = 0.5 + random() * 0.9 + (random() < 0.16 ? 1.2 : 0);
-    const piece = set(shapes[pieces.length % 4], x, z, {
+    const size = 0.5 + random() * 0.9 + (random() < 0.16 ? 0.7 : 0);
+    const piece = set(shapes[pieces.length % 4][size > 1.1 ? 1 : 0], x, z, {
       turn: random() * 6.3,
       tip: (random() - 0.5) * 0.7,
       lean: (random() - 0.5) * 0.7,
@@ -403,9 +403,10 @@ export function* buildScarp(group, obstacles) {
       sink: size * 0.25,
     });
     SAVANNA.stone(x, z, terrainHeight(x, z) + random() * 8, red);
+    red.lerp(redrock.pale, 0.65);
     const tones = piece.attributes.color;
     for (let i = 0; i < tones.count; i++) {
-      const light = clamp((tones.getX(i) + tones.getY(i)) * 1.35, 0.5, 1.25);
+      const light = clamp((tones.getX(i) + tones.getY(i)) * 1.7, 0.75, 1.35);
       tones.setXYZ(i, red.r * light, red.g * light, red.b * light);
     }
     pieces.push(piece);

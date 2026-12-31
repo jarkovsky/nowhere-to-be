@@ -7,7 +7,7 @@ import { createBeasts, ease } from './savanna-beasts.js';
 import { carComing, carFrom, giveWay, walkTo } from './savanna-walk.js';
 
 /** Where they graze, one place after another and back again: [x, z]. The first is in the view from the gap. */
-const PASTURES = [
+export const PASTURES = [
   [-2482, -540],
   [-2592, -604],
   [-2606, -664],
