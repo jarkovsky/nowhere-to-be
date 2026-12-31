@@ -71,7 +71,7 @@ export function surfaceUnder(x, z, from = Infinity) {
   if (patch === 'leaves' || patch === 'mud') return patch;
   // In the mountains the snow is packed on the road and the tracks, and the lake is ice.
   const mountains = mountainsSurface(x, z);
-  if (mountains) return mountains;
+  if (mountains) return mountains === 'drift' && farWayAt(x, z, 0.4) ? 'packed' : mountains;
   // The thick ice by the frozen sea's northern shore is as slippery as a frozen lake.
   if (x > 1660 && FROZENSEA.offIce(x, z) < 0 && x > FROZENSEA.shoreX(z)) return 'snow';
   const way = wayUnder(x, z);

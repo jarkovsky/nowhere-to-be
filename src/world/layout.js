@@ -7,14 +7,13 @@ import { localFrame } from './build.js';
 import { beachPlan } from './beachplan.js';
 import { layFrozenSea } from './frozensea.js';
 import { BORDER } from './landsite.js';
-import { FAR_LANDS, NORTHWOODS, RAINFOREST, SWAMP, farLandAt, inFarLand } from './farlands.js';
+import { FAR_LANDS, farLandAt, inFarLand } from './farlands.js';
 
 /**
  * The far lands, out past the border of the square the rest of the world lies in: each has a file of
  * its own for its site, its ways and its ground.
  */
-export { FAR_LANDS } from './farlands.js';
-export { NORTHWOODS, RAINFOREST, SWAMP };
+export { CANYONLANDS, FAR_LANDS, HIGHLANDS, NORTHWOODS, RAINFOREST, SAVANNA, SWAMP } from './farlands.js';
 
 export const WORLD_SIZE = 3600;
 /** The fence: the car can't drive further from the centre than this. */
@@ -7474,7 +7473,7 @@ for (const land of FAR_LANDS) {
     id: land.id,
     x: land.x,
     z: land.z,
-    arrive: { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz), reach: 320 },
+    arrive: { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz), reach: 400 },
   });
 }
 

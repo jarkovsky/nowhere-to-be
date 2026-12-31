@@ -178,7 +178,137 @@ const paintNorthSign = paintVisit(ctx => {
   }
 });
 
-const PICTURES = { swamp: paintSwampSign, rainforest: paintJungleSign, northwoods: paintNorthSign };
+/** A stone arch on a ledge with the sun low behind it, for the canyonlands. */
+const paintArchSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  ctx.globalAlpha = 0.45;
+  ctx.beginPath();
+  ctx.arc(8, 14, 21, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  // The arch: thick at its feet, thinner over the top.
+  ctx.beginPath();
+  ctx.moveTo(-94, 58);
+  ctx.lineTo(-84, 6);
+  ctx.quadraticCurveTo(-72, -46, -34, -62);
+  ctx.lineTo(18, -66);
+  ctx.quadraticCurveTo(70, -58, 80, -4);
+  ctx.lineTo(92, 58);
+  ctx.lineTo(46, 58);
+  ctx.quadraticCurveTo(52, 2, 34, -20);
+  ctx.quadraticCurveTo(10, -44, -22, -32);
+  ctx.quadraticCurveTo(-50, -14, -44, 58);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(-108, 58, 216, 12);
+});
+
+/** An elephant under a flat-topped tree, for the savanna. */
+const paintSavannaSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  // The tree: a leaning trunk that forks, and its crown spread flat.
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(74, 66);
+  ctx.quadraticCurveTo(74, 10, 58, -34);
+  ctx.moveTo(73, 14);
+  ctx.quadraticCurveTo(84, -12, 92, -34);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-6, -40);
+  ctx.quadraticCurveTo(10, -76, 58, -74);
+  ctx.quadraticCurveTo(104, -72, 112, -40);
+  ctx.quadraticCurveTo(54, -28, -6, -40);
+  ctx.fill();
+  // The elephant, side on: its back, its legs, its head with the trunk hanging down.
+  ctx.beginPath();
+  ctx.moveTo(38, 66);
+  ctx.lineTo(38, 18);
+  ctx.quadraticCurveTo(34, -10, 0, -12);
+  ctx.quadraticCurveTo(-26, -14, -40, -4);
+  ctx.quadraticCurveTo(-74, -22, -86, 8);
+  ctx.quadraticCurveTo(-96, 36, -92, 64);
+  ctx.lineTo(-83, 64);
+  ctx.quadraticCurveTo(-84, 40, -72, 28);
+  ctx.quadraticCurveTo(-56, 34, -46, 26);
+  ctx.lineTo(-42, 66);
+  ctx.lineTo(-22, 66);
+  ctx.lineTo(-20, 38);
+  ctx.lineTo(16, 38);
+  ctx.lineTo(18, 66);
+  ctx.closePath();
+  ctx.fill();
+  // The edge of its ear and its tusk, left as the board.
+  ctx.save();
+  ctx.strokeStyle = '#7a4d2e';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-42, -4);
+  ctx.quadraticCurveTo(-22, 8, -36, 26);
+  ctx.quadraticCurveTo(-50, 24, -54, 8);
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillRect(-108, 66, 216, 8);
+});
+
+/** A geyser before a hill, for the highlands. */
+const paintGeyserSign = paintVisit(ctx => {
+  ctx.translate(150, 104);
+  ctx.globalAlpha = 0.45;
+  ctx.beginPath();
+  ctx.moveTo(-40, 62);
+  ctx.lineTo(28, -44);
+  ctx.lineTo(48, -26);
+  ctx.lineTo(62, -36);
+  ctx.lineTo(110, 62);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  // The water going up, wider the higher it is, and its cloud drifting to one side.
+  ctx.beginPath();
+  ctx.moveTo(-54, 50);
+  ctx.quadraticCurveTo(-54, 0, -66, -36);
+  ctx.lineTo(-26, -36);
+  ctx.quadraticCurveTo(-38, 0, -38, 50);
+  ctx.closePath();
+  ctx.fill();
+  for (const [x, y, r] of [
+    [-62, -44, 20],
+    [-36, -56, 24],
+    [-8, -62, 17],
+    [12, -72, 11],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Its pool, and the drops that fall beside it.
+  ctx.beginPath();
+  ctx.ellipse(-46, 56, 46, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 5;
+  for (const [x, y] of [
+    [-82, -8],
+    [-76, 18],
+    [-12, -14],
+    [-18, 14],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y + 12);
+    ctx.stroke();
+  }
+  ctx.fillRect(-108, 66, 216, 7);
+});
+
+const PICTURES = {
+  swamp: paintSwampSign,
+  rainforest: paintJungleSign,
+  northwoods: paintNorthSign,
+  canyonlands: paintArchSign,
+  savanna: paintSavannaSign,
+  highlands: paintGeyserSign,
+};
 
 /** The way a far land's road leaves, `{ path, half }`: a gravel road, or a track. */
 export function turningOf(land) {
