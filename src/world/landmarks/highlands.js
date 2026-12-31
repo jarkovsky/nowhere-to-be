@@ -9,11 +9,37 @@ import { model } from '../models.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
 import { glacierSlices } from './highlands-glacier.js';
+import {
+  buildBergs,
+  buildCairns,
+  buildFold,
+  buildFootbridge,
+  buildHighHut,
+  buildMudpots,
+  buildPlane,
+  buildShelter,
+  buildStakes,
+  buildTrolls,
+  buildTruck,
+  buildTurfhut,
+  perchesAlong,
+} from './highlands-finds.js';
 import { fallsSlices } from './highlands-falls.js';
 import { buildGeyser } from './highlands-geyser.js';
 import { winchPostGeometry } from './highlands-fold.js';
 import { lavaSlices } from './highlands-lava.js';
 import { waterSlices } from './highlands-water.js';
+import {
+  buildFox,
+  buildHorses,
+  buildOwl,
+  buildPlovers,
+  buildRaven,
+  buildReindeer,
+  buildSheep,
+  buildTerns,
+  buildWhoopers,
+} from './highlands-wild.js';
 import { overlandCamp } from './overland.js';
 
 /** Builds what is in the highlands, a slice at a time: yield between its parts, every few milliseconds. */
@@ -24,6 +50,27 @@ export function* highlandsSlices(kit) {
   yield* fallsSlices(kit);
   yield* lavaSlices(kit);
   yield* kit.stand('geyser', buildGeyser, { sight: 900 });
+  yield* kit.stand('bergs', buildBergs, { sight: 700 });
+  yield* kit.stand('trolls', buildTrolls, { sight: 700 });
+  yield* kit.stand('aeroplane', buildPlane, { sight: 800 });
+  yield* kit.stand('cairns', buildCairns, { sight: 420 });
+  yield* kit.stand('shelter', buildShelter, { sight: 420 });
+  yield* kit.stand('stakes', buildStakes, { sight: 260 });
+  yield* kit.stand('footbridge', buildFootbridge, { sight: 320 });
+  yield* kit.stand('fold', buildFold, { sight: 380 });
+  yield* kit.stand('turf hut', buildTurfhut, { sight: 380 });
+  yield* kit.stand('truck', buildTruck, { sight: 420 });
+  yield* kit.stand('mud pots', buildMudpots, { sight: 200 });
+  yield* kit.stand('high hut', buildHighHut, { sight: 900 });
+  yield* kit.stand('string of horses', buildHorses, { sight: 380, roams: 110 });
+  yield* kit.stand('a few sheep', buildSheep, { sight: 240, roams: 20 });
+  yield* kit.stand('reindeer', buildReindeer, { sight: 300, roams: 20 });
+  yield* kit.stand('plovers', buildPlovers, { sight: 90, roams: 12 });
+  yield* kit.stand('white fox', buildFox, { sight: 160, roams: 40 });
+  yield* kit.stand('raven', group => buildRaven(group, perchesAlong()), { sight: 150, roams: 420 });
+  yield* kit.stand('terns', buildTerns, { sight: 200, roams: 10 });
+  yield* kit.stand('owl', buildOwl, { sight: 200, roams: 70 });
+  yield* kit.stand('swans', buildWhoopers, { sight: 260, roams: 6 });
   // Stones the ice has left lying about on the plain, some of them grown over with moss.
   for (const [seed, moss] of [
     [7861, 0.7],

@@ -97,7 +97,7 @@ test('what holds a car up on the hard trail has something to winch to at either 
 });
 
 test('the highlands cost little to draw', () => {
-  costsLittle(HIGHLANDS, built);
+  costsLittle(HIGHLANDS, built, 480_000);
 });
 
 test('whoever stops at the camp in the highlands has it put up, on cruise as well', () => {
