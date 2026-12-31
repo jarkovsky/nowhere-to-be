@@ -119,7 +119,7 @@ def forearm(build, side=LEFT):
     x = build['shoulder'][0]
     rows = build['forearm']
     rings = [_ring(row, 6, x=side * x) for row in rows]
-    return limb(Shape(), rings, top=rows[0][1] * 0.95)
+    return limb(Shape(), rings, peak=rows[0][1] * 0.95)
 
 
 def hand(build, side=LEFT):
@@ -141,7 +141,7 @@ def thigh(build, side=LEFT):
     x, z = build['hip']
     rows = build['thigh']
     rings = [_ring(row, 6, x=side * x) for row in rows]
-    return limb(Shape(), rings, top=rows[0][1] * 0.7, tip=rows[-1][1] * 0.45)
+    return limb(Shape(), rings, peak=rows[0][1] * 0.7, tip=rows[-1][1] * 0.45)
 
 
 def shin(build, side=LEFT):
@@ -151,9 +151,9 @@ def shin(build, side=LEFT):
     rings = [_ring(row, 6, x=side * x) for row in rows]
 
     def slot(r, k, at):
-        return PALE if r >= len(rows) - 1 else WHITE
+        return PALE if r >= len(rows) - 2 else WHITE
 
-    return limb(Shape(), rings, slot, top=rows[0][1] * 0.95)
+    return limb(Shape(), rings, slot, peak=rows[0][1] * 0.95)
 
 
 def shoe(build, side=LEFT):

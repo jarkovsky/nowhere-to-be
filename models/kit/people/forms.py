@@ -10,8 +10,9 @@ given by its height, its half-width and how far it reaches forward and back of i
          end=(0, 0, 1.47))
 
 Everything is in model space: Z up, the person's front towards +Y, their right side towards +X.
-A limb that turns on a joint ends in half a ball about that joint (`ball`), so that no gap opens
-between it and what carries it however far it is bent.
+A limb that turns on a joint ends in half a ball about that joint (`ball`), or in a plain point
+where the joint is half hidden, so that no gap opens between it and what carries it however far
+it is bent.
 """
 import math
 
@@ -116,16 +117,20 @@ def skin(shape, rings, slot=0, start=None, end=None):
     return shape
 
 
-def limb(shape, rings, slot=0, top=None, foot=None, tip=None):
+def limb(shape, rings, slot=0, top=None, foot=None, tip=None, peak=None):
     """A limb through `rings`, listed from the top down. `top` and `foot` are how long the half
-    ball at that end is, for an end that turns in a joint; `tip` closes the foot with a plain
-    point that far below it, for an end that is always inside the next part; without any of
-    them an end is cut flat."""
+    ball at that end is, for an end that turns in a joint and is seen all round, as a shoulder
+    is; `peak` closes the top with a plain point that far above it, for a joint that only bends
+    one way and is half hidden in what carries it, as an elbow and a knee are; `tip` closes the
+    foot with a plain point that far below it, for an end that is always inside the next part;
+    without any of them an end is cut flat."""
     rings = list(rings)
     start = end = None
     if top:
         extra, start = ball(rings[0], (0, 0, 1), top)
         rings.insert(0, extra)
+    elif peak:
+        start = middle(rings[0]) + Vector((0, 0, peak))
     if foot:
         extra, end = ball(rings[-1], (0, 0, -1), foot)
         rings.append(extra)
