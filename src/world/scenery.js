@@ -2892,18 +2892,16 @@ function* buildFoothillsScenery(scatter, obstacles) {
   yield 'foothills';
   // Mossy boulders, one try for every 6000 square metres inside the fence, a long way from anything driven on.
   const shapes = mossyStones();
-  // From a run of numbers of their own: how many the trees take depends on the mountains beyond the fence.
-  const rockRandom = createRandom(6272);
   const boulders = [];
   for (let i = 0; i < (Math.PI * FOOTHILLS.radius ** 2) / 6000; i++) {
-    const turn = rockRandom() * Math.PI * 2;
-    const d = Math.sqrt(rockRandom()) * (FOOTHILLS.radius - 12);
+    const turn = landRandom() * Math.PI * 2;
+    const d = Math.sqrt(landRandom()) * (FOOTHILLS.radius - 12);
     yield 'foothills';
     const [x, z] = [FOOTHILLS.x + Math.cos(turn) * d, FOOTHILLS.z + Math.sin(turn) * d];
-    const size = 0.7 + rockRandom() ** 2 * 1.8;
-    const rock = { x, z, scale: size, rotation: rockRandom() * 6.3, tilt: (rockRandom() - 0.5) * 0.3, sx: 1.25 };
-    const shape = Math.floor(rockRandom() * shapes.length);
-    const shade = 0.92 + rockRandom() * 0.14;
+    const size = 0.7 + landRandom() ** 2 * 1.8;
+    const rock = { x, z, scale: size, rotation: landRandom() * 6.3, tilt: (landRandom() - 0.5) * 0.3, sx: 1.25 };
+    const shape = Math.floor(landRandom() * shapes.length);
+    const shade = 0.92 + landRandom() * 0.14;
     if (!foothillsTakes(x, z) || !foothillsIsClear(x, z, 14) || steep(x, z) > 0.6) continue;
     if (byFence(rock) || !roomy(x, z, size * 1.05)) continue;
     const matrix = placed(rock, 0.18);
@@ -3255,17 +3253,15 @@ function* buildForestScenery(scatter, obstacles) {
   // Mossy granite boulders among the trees, one try for every 900 square metres, solid if big,
   // and a long way from anything driven on.
   const shapes = mossyStones();
-  // From a run of numbers of their own: how many the trees take depends on the mountains beyond the fence.
-  const rockRandom = createRandom(6332);
   const boulders = [];
   const area = 4 * FOREST.half[0] * FOREST.half[1];
   for (let i = 0; i < area / 900; i++) {
-    const x = FOREST.x + (rockRandom() - 0.5) * 2 * (FOREST.half[0] - 8);
-    const z = FOREST.z + (rockRandom() - 0.5) * 2 * (FOREST.half[1] - 8);
-    const size = 0.6 + rockRandom() ** 2 * 2;
-    const rock = { x, z, scale: size, rotation: rockRandom() * 6.3, tilt: (rockRandom() - 0.5) * 0.3, sx: 1.3 };
-    const shape = Math.floor(rockRandom() * shapes.length);
-    const shade = 0.82 + rockRandom() * 0.14;
+    const x = FOREST.x + (landRandom() - 0.5) * 2 * (FOREST.half[0] - 8);
+    const z = FOREST.z + (landRandom() - 0.5) * 2 * (FOREST.half[1] - 8);
+    const size = 0.6 + landRandom() ** 2 * 2;
+    const rock = { x, z, scale: size, rotation: landRandom() * 6.3, tilt: (landRandom() - 0.5) * 0.3, sx: 1.3 };
+    const shape = Math.floor(landRandom() * shapes.length);
+    const shade = 0.82 + landRandom() * 0.14;
     if (!inForest(x, z, 8) || FOREST.bogOut(x, z) < 6 || !forestIsClear(x, z, 4 + size) || steep(x, z) > 0.6) continue;
     yield 'forest';
     if (byFence(x, z) || !roomy(x, z, size * 1.05)) continue;
@@ -3475,8 +3471,7 @@ function* gorgeScenerySlices(scatter, obstacles) {
       else if (kind < 0.3 + 0.3 * rocky) pines.push({ ...tree, sx: 0.85, sy: 0.85 + more * 0.2, tint: 'spruce' });
       else if (kind < 0.4) birches.push({ ...tree, scale: scale * 0.9 });
       else {
-        // Beyond the fence not from the run, so that the mountains' shape there moves nothing inside it.
-        const roll = inside ? landRandom() : (turn * 7919) % 1;
+        const roll = landRandom();
         rounds.push({
           ...tree,
           tint: roll < 0.3 ? 'beech' : roll < 0.55 ? 'yellow' : roll < 0.8 ? 'orange' : roll < 0.9 ? 'red' : 'green',
@@ -3545,17 +3540,15 @@ function* gorgeScenerySlices(scatter, obstacles) {
   // Grey boulders on the plateau and at the foot of the faces, solid if big, and a long way from
   // anything driven on.
   const shapes = mossyStones();
-  // From a run of numbers of their own: how many the trees take depends on the mountains beyond the fence.
-  const rockRandom = createRandom(6432);
   const boulders = [];
   const area = (2 * GORGE.half + 2 * GORGE.radius) * 2 * GORGE.radius;
   for (let i = 0; i < area / 1100; i++) {
-    const x = GORGE.x + (rockRandom() - 0.5) * 2 * (GORGE.half + GORGE.radius - 8);
-    const z = GORGE.z + (rockRandom() - 0.5) * 2 * (GORGE.radius - 8);
-    const size = 0.6 + rockRandom() ** 2 * 1.8;
-    const rock = { x, z, scale: size, rotation: rockRandom() * 6.3, tilt: (rockRandom() - 0.5) * 0.3, sx: 1.3 };
-    const shape = Math.floor(rockRandom() * shapes.length);
-    const shade = 0.78 + rockRandom() * 0.14;
+    const x = GORGE.x + (landRandom() - 0.5) * 2 * (GORGE.half + GORGE.radius - 8);
+    const z = GORGE.z + (landRandom() - 0.5) * 2 * (GORGE.radius - 8);
+    const size = 0.6 + landRandom() ** 2 * 1.8;
+    const rock = { x, z, scale: size, rotation: landRandom() * 6.3, tilt: (landRandom() - 0.5) * 0.3, sx: 1.3 };
+    const shape = Math.floor(landRandom() * shapes.length);
+    const shade = 0.78 + landRandom() * 0.14;
     if (!inGorge(x, z, 8) || !gorgeIsClear(x, z, 4 + size) || steep(x, z) > 0.6) continue;
     yield 'ribbon';
     if (byFence(x, z) || !roomy(x, z, size * 1.05)) continue;

@@ -11,7 +11,7 @@ import { inSlices, keeping, runToEnd } from '../core/slices.js';
 import { flatMaterial, forgetMeshKinds, freeze, separateMeshKinds } from './build.js';
 import { farField } from './farfields.js';
 import { hiddenBelow, lookOverHills, outlookOver } from './hills.js';
-import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
+import { FAR_LANDS, OPEN, farFrom, pastBorder } from './farlands.js';
 import { landPacks } from './landpacks.js';
 import { CLOSED, createLandWait } from './landwait.js';
 import { SPANS } from './layout.js';
@@ -38,14 +38,14 @@ import { SIGHT, comingIntoView, lostInHaze } from './sight.js';
 import { placeBoulder, snowCover, takeUpBoulders, terrainHeight } from './terrain.js';
 import { fenceLine, neckLines, postGeometry, postsAndRails, railGeometry, waySlices } from './wayside.js';
 
-/** What stands and grows in each land. */
+/** What stands and grows in each land, but for the closed ones (see OPEN in farlands.js). */
 export const FILLED = {
   swamp: swampSlices,
   rainforest: rainforestSlices,
   northwoods: northwoodsSlices,
-  canyonlands: canyonlandsSlices,
-  savanna: savannaSlices,
-  highlands: highlandsSlices,
+  canyonlands: OPEN.canyonlands ? canyonlandsSlices : null,
+  savanna: OPEN.savanna ? savannaSlices : null,
+  highlands: OPEN.highlands ? highlandsSlices : null,
 };
 
 /** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
