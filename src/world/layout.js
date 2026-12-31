@@ -5301,7 +5301,28 @@ export const VILLAGE = (() => {
       place(32, -15, { walls: '#efe3c6', roof: '#a5503c' }),
       place(54, -15, { walls: '#e2e6d8', roof: '#8a4a3a' }),
     ],
-    fireStation: place(26, 17),
+    // Modelled on the one in Kostelec nad Orlicí, with what stands round it there: the building between `left`, `right`,
+    // `front` and `back` with its wing along the right-hand side of the yard, and behind them the school and the flats.
+    // It is driven through: in at the front and out at the back by the second of its three bays, whose middle is
+    // `bay` across, the doorways reaching `door.half` either side of that. `hall` is the inside of the first two.
+    fireStation: place(26, 34, {
+      left: -12.5,
+      right: 7.5,
+      front: 0,
+      back: -16,
+      bay: -2.7,
+      door: { half: 2.3, height: 4.6 },
+      hall: { left: -12.2, right: 0.5 },
+      wing: { x0: 9.5, x1: 17.5, z0: -3, z1: 21 },
+      yard: { x0: -13.4, x1: 9.5, z0: 0, z1: 21 },
+      beech: { x: 15.4, z: -13.5 },
+      saint: { x: -10, z: 24.2 },
+    }),
+    // In the station's frame, as wide and deep as they are, and facing its yard.
+    school: { across: 1, out: -46, width: 34, depth: 11, level: 53.6 },
+    flats: { across: -28, out: -27, width: 17, depth: 11 },
+    // Where the station first stood, nearer to the road: the scenery is still kept off that ground (see placing.js).
+    clearing: place(26, 17),
     pond: { ...place(0, -30), radius: 9 },
   };
 })();
@@ -7209,7 +7230,14 @@ export const FORECOURTS = [
   { id: 'depot', frame: DEPOT, x0: -13, x1: 13, z0: 0, z1: 9 },
   // Beside the building, where the flatbed lorry waits: it joins the yard so it can drive out.
   { id: 'depot apron', frame: DEPOT, x0: 12.5, x1: 22, z0: -2.8, z1: 8.4 },
-  { id: 'fire station', frame: VILLAGE.fireStation, x0: -5.5, x1: 5.5, z0: 1, z1: 8 },
+  // The fire station's yard: asphalt, with granite setts before the garages of its wing, and a path along its left.
+  { id: 'fire station', frame: VILLAGE.fireStation, x0: -13.4, x1: 1.5, z0: 0, z1: 21 },
+  { id: 'fire station side', frame: VILLAGE.fireStation, x0: 1.5, x1: 9.5, z0: 0, z1: 10.5 },
+  { id: 'fire station setts', frame: VILLAGE.fireStation, x0: 1.5, x1: 9.5, z0: 10.5, z1: 21 },
+  { id: 'fire station path', frame: VILLAGE.fireStation, x0: -15.4, x1: -13.4, z0: -17, z1: 16.8 },
+  // The floor of its hall, and the ground outside its back door.
+  { id: 'fire station hall', frame: VILLAGE.fireStation, x0: -12.5, x1: 7.5, z0: -16, z1: 0 },
+  { id: 'fire station back', frame: VILLAGE.fireStation, x0: -6.4, x1: 1, z0: -20.5, z1: -16 },
   { id: 'petrol station', frame: DESERT.station, ...DESERT.station.forecourt },
   { id: 'foothills garage', frame: FOOTHILLS.garage, ...FOOTHILLS.garage.forecourt },
   { id: 'harbour garage', frame: HARBOUR.garage, ...HARBOUR.garage.forecourt },
@@ -7217,26 +7245,93 @@ export const FORECOURTS = [
 
 /**
  * Short concrete driveways from those forecourts out to the road, so nothing parked there is
- * stranded on the grass. Each runs from the forecourt's front edge to just inside the road.
+ * stranded on the grass. Each runs from the forecourt's front edge to just inside the road, or by
+ * way of the `points` given ([across, out] in its place's frame). One that is `later` was laid once
+ * the scenery was placed: what stood there is left out, rather than moved (see placing.js).
  */
 export const DRIVEWAYS = [
   { id: 'depot', frame: DEPOT, halfWidth: 3.2, from: 8.6, to: 25 - ROAD_HALF_WIDTH + 1 },
-  { id: 'fire station', frame: VILLAGE.fireStation, halfWidth: 2.8, from: 7.6, to: 17 - GRAVEL_HALF_WIDTH + 0.8 },
-].map(({ frame, from, to, ...rest }) => {
-  const [a, b] = [inFrame(frame, 0, from), inFrame(frame, 0, to)];
-  return {
-    ...rest,
-    path: createPath([
-      [a.x, a.z],
-      [(a.x + b.x) / 2, (a.z + b.z) / 2],
-      [b.x, b.z],
-    ]),
-  };
-});
+  // Straight up to the bay that is driven through, and from its back door round to the road into the valley.
+  {
+    id: 'fire station',
+    frame: VILLAGE.fireStation,
+    halfWidth: 3.6,
+    later: true,
+    asphalt: true,
+    points: [
+      [VILLAGE.fireStation.bay, 20.6],
+      [VILLAGE.fireStation.bay, 25.6],
+      [VILLAGE.fireStation.bay, 34 - GRAVEL_HALF_WIDTH + 0.8],
+    ],
+  },
+  {
+    id: 'fire station back',
+    frame: VILLAGE.fireStation,
+    halfWidth: 2.8,
+    later: true,
+    asphalt: true,
+    points: [
+      [VILLAGE.fireStation.bay, -20.1],
+      [-2, -23.6],
+      [1.6, -27.2],
+      [8, -28.8],
+      [16, -28.8],
+      [28 - GRAVEL_HALF_WIDTH + 0.8, -28.8],
+    ],
+  },
+].map(({ frame, from, to, points = [from, (from + to) / 2, to].map(out => [0, out]), ...rest }) => ({
+  ...rest,
+  path: createPath(
+    points.map(([across, out]) => {
+      const { x, z } = inFrame(frame, across, out);
+      return [x, z];
+    }),
+  ),
+}));
 
-/** True on a driveway, or within `margin` of one. */
-export function onDriveway(x, z, margin = 0) {
-  return DRIVEWAYS.some(drive => drive.path.isNear(x, z, drive.halfWidth + margin));
+/** True on a driveway of those in `drives`, or within `margin` of one. */
+export function onDriveway(x, z, margin = 0, drives = DRIVEWAYS) {
+  return drives.some(drive => drive.path.isNear(x, z, drive.halfWidth + margin));
+}
+
+/** The point (x, z) in the frame of the village's fire station: across it, and out in front of it. */
+function atFireStation(x, z) {
+  const { x: sx, z: sz, rotation } = VILLAGE.fireStation;
+  const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+  const [dx, dz] = [x - sx, z - sz];
+  return [dx * cos - dz * sin, dx * sin + dz * cos];
+}
+
+/** The ground the buildings at the village's fire station stand on, each a box in its frame. */
+const FIRE_STATION_BUILDINGS = [
+  [VILLAGE.fireStation.left, VILLAGE.fireStation.right, VILLAGE.fireStation.back, VILLAGE.fireStation.front],
+  [VILLAGE.fireStation.right, VILLAGE.fireStation.wing.x1, VILLAGE.fireStation.wing.z0, VILLAGE.fireStation.wing.z1],
+  ...[VILLAGE.school, VILLAGE.flats].map(({ across, out, width, depth }) => [
+    across - width / 2,
+    across + width / 2,
+    out - depth / 2,
+    // The school's stairs stand out of its front.
+    out + depth / 2 + 1.2,
+  ]),
+];
+
+/** True inside one of the buildings at the village's fire station, or within `margin` of its walls. */
+export function inFireStation(x, z, margin = 0) {
+  const [across, out] = atFireStation(x, z);
+  return FIRE_STATION_BUILDINGS.some(
+    ([x0, x1, z0, z1]) => across > x0 - margin && across < x1 + margin && out > z0 - margin && out < z1 + margin,
+  );
+}
+
+/** True where nothing is to grow at the village's fire station: about its buildings, its yard and what stands on its lawns. */
+export function clearForFireStation(x, z) {
+  const [across, out] = atFireStation(x, z);
+  const { beech } = VILLAGE.fireStation;
+  return (
+    inFireStation(x, z, 4) ||
+    (across > -22 && across < 19 && out > -40 && out < 28) ||
+    Math.hypot(across - beech.x, out - beech.z) < 8
+  );
 }
 
 /** True on one of the forecourts. */
@@ -7846,6 +7941,16 @@ export const CARGO_SITES = [
 ];
 
 /**
+ * A pad that is a box in the frame of a place, from `x0` to `x1` across it and `z0` to `z1` out of its front, instead of
+ * a circle: `level`, or as high as the land at its middle.
+ */
+function boxPad(frame, { x0, x1, z0, z1 }, falloff, level) {
+  const box = { halfX: (x1 - x0) / 2, halfZ: (z1 - z0) / 2, rotation: frame.rotation };
+  const middle = inFrame(frame, (x0 + x1) / 2, (z0 + z1) / 2);
+  return { ...middle, radius: Math.hypot(box.halfX, box.halfZ), falloff, level, box };
+}
+
+/**
  * Ground that flattens so buildings and camp furniture sit on level ground: to its natural
  * height, or to `level` where one is given, or to the height of the ground as it is by then (the
  * valley floor beside a river, say) for a `level` of 'ground'.
@@ -7860,7 +7965,17 @@ export const PADS = [
   })),
   ...FARMS.map(({ x, z }) => ({ x, z, radius: 16, falloff: 10 })),
   ...VILLAGE.houses.map(({ x, z }) => ({ x, z, radius: 6, falloff: 6 })),
-  { x: VILLAGE.fireStation.x, z: VILLAGE.fireStation.z, radius: 10, falloff: 6 },
+  // Under the whole of the fire station, its yard and the lawn beside it, a little lower than the land there for the
+  // drive down to the road to be no steeper than it need be; and under the school and the flats behind it.
+  boxPad(VILLAGE.fireStation, { x0: -19, x1: 18.4, z0: -24, z1: 23.6 }, 8, 51.1),
+  ...[VILLAGE.school, VILLAGE.flats].map(({ across, out, width, depth, level }) =>
+    boxPad(
+      VILLAGE.fireStation,
+      { x0: across - width / 2 - 1, x1: across + width / 2 + 1, z0: out - depth / 2 - 1, z1: out + depth / 2 + 3 },
+      8,
+      level,
+    ),
+  ),
   ...PONDS.map(({ x, z, radius }) => ({ x, z, radius: radius + 5, falloff: 8 })),
   { x: CAMP.x - 4, z: CAMP.z - 2, radius: 11, falloff: 16 },
   { x: CABIN.x, z: CABIN.z, radius: 9, falloff: 8 },

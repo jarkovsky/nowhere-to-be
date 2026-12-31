@@ -181,9 +181,10 @@ export function clearAhead(car, clear) {
 
 /**
  * How a car with something in front of it backs out: { steer, left }, which way it steers and how
- * far it goes, for the way ahead to be clear, the shortest there is. Null if there is none.
+ * far it goes, for the way ahead to be clear, or for it to be `ready` some other way where it then
+ * stands, the shortest there is. Null if there is none.
  */
-export function wayOut(car, clear) {
+export function wayOut(car, clear, ready = pose => clearAhead(pose, clear)) {
   const { front, back, half } = car.size;
   const turn = turnOf(car);
   let best = null;
@@ -197,14 +198,22 @@ export function wayOut(car, clear) {
       const tail = { x: x - f.x * (back - half * 0.5), z: z - f.z * (back - half * 0.5) };
       if (!clear({ x: x + f.x * (front - half), z: z + f.z * (front - half) }, tail, half)) break;
       if (best && gone >= best.left) break;
-      if (gone >= 3 && clearAhead({ ...car, x, z, heading }, clear)) best = { steer, left: gone };
+      if (gone >= 3 && ready({ ...car, x, z, heading })) best = { steer, left: gone };
     }
   }
   return best;
 }
 
-/** Backs the car out if there is something in front of it: called as it is let go from a place it was held at. */
-export function backOut(stops, car, clear) {
+/**
+ * Backs the car out if there is something in front of it: called as it is let go from a place it was
+ * held at. With a place to go on to from there, `next`, it backs only as far as it must to be drawn in to it.
+ */
+export function backOut(stops, car, clear, next = null) {
+  if (next) {
+    const ready = pose => routeTo(next, pose, clear) !== null;
+    stops.backing = ready(car) ? null : wayOut(car, clear, ready);
+    if (stops.backing || ready(car)) return;
+  }
   stops.backing = clearAhead(car, clear) ? null : wayOut(car, clear);
 }
 

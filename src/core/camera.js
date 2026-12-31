@@ -46,6 +46,8 @@ const PIECE = 10;
  * back out as if on a spring, at the rates `into` and `out`, so that it never starts with a jerk;
  * and it starts in for a building that will be in the way in `soon` seconds, the way the car goes on
  * and the camera swings now.
+ * A building whose obstacle says it is `open`, as one with its doors up for the car to drive through,
+ * has a roof to keep under instead (see UNDER), and is not kept out of meanwhile.
  * The buildings are kept in squares `cell` metres across.
  */
 const BLOCK = {
@@ -429,7 +431,7 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
     for (let cx = Math.floor((x0 - grow) / BLOCK.cell); cx <= Math.floor((x1 + grow) / BLOCK.cell); cx++) {
       for (let cz = Math.floor((z0 - grow) / BLOCK.cell); cz <= Math.floor((z1 + grow) / BLOCK.cell); cz++) {
         const list = buildings.get(square(cx, cz));
-        if (list) for (const box of list) nearby.add(box);
+        if (list) for (const box of list) if (!box.of.open) nearby.add(box);
       }
     }
     for (const box of nearby) onward !== null ? testRoom(box) : test(box, grow, over);

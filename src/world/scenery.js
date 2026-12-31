@@ -22,6 +22,7 @@ import {
   CRASH,
   ROUGH_GROUND,
   inDiscovery,
+  inFireStation,
   onForecourt,
   RAILWAY,
   HALT,
@@ -2132,7 +2133,7 @@ export function clearedGround(area) {
     [FJORD_VILLAGE.church, 7],
     ...FARMS.map(farm => [farm, 12]),
     ...VILLAGE.houses.map(house => [house, 5]),
-    [VILLAGE.fireStation, 11],
+    [VILLAGE.fireStation, 22],
     [FOREST.lodge, 15],
     [FOREST.tower, 6],
     [FOREST.turning, 11],
@@ -2165,8 +2166,13 @@ export function clearedGround(area) {
   ]) {
     where(x - r, x + r, z - r, z + r, (px, pz) => inCrop(px, pz, 1));
   }
-  for (const yard of [DEPOT, VILLAGE.fireStation]) {
-    where(yard.x - 30, yard.x + 30, yard.z - 30, yard.z + 30, onForecourt);
+  // Nor on the forecourts, or up through the floor of the fire station along its walls.
+  const paved = (x, z) => onForecourt(x, z) || inFireStation(x, z, 1);
+  for (const [yard, reach] of [
+    [DEPOT, 30],
+    [VILLAGE.fireStation, 60],
+  ]) {
+    where(yard.x - reach, yard.x + reach, yard.z - reach, yard.z + reach, paved);
   }
 
   // The foothills' railway and the yards of their sites, and their fields: the grain and the rape
@@ -4410,9 +4416,9 @@ function* scenerySlices(parent, later = null) {
     if (['harbour', 'island', 'frozensea', 'beach'].includes(track.laid)) continue;
     for (const geometry of trackGeometries(track)) scene.add(ribbonMesh(geometry));
   }
-  // Concrete driveways out to the road, a little under the road where they meet it.
-  for (const { path, halfWidth } of DRIVEWAYS) {
-    scene.add(ribbon(path, halfWidth, '#b9b6ab', { lift: 0.045, verge: NARROW_VERGE }));
+  // Driveways of concrete or asphalt out to the road, a little under the road where they meet it.
+  for (const { path, halfWidth, asphalt } of DRIVEWAYS) {
+    scene.add(ribbon(path, halfWidth, asphalt ? '#565d66' : '#b9b6ab', { lift: 0.045, verge: NARROW_VERGE }));
   }
   yield 'tracks';
   const water = buildWater(scene);

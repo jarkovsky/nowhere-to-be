@@ -9,7 +9,7 @@ import { toWorld } from '../core/ferry.js';
 import { RING as FIRE_RING } from '../core/fires.js';
 import { DELIVERY_RING, RING as TRAILER_RING, bound, ringAt, standing, stopOf } from '../core/hitch.js';
 import { angleDelta } from '../core/math.js';
-import { BASE_RING, baseOf } from '../core/parkup.js';
+import { baseOf, bayNow, reachOf } from '../core/parkup.js';
 import { backOut, clearStops, createStops as createHelp, guideToStop, letBe } from '../core/stops.js';
 import { RING as WORKSHOP_RING } from '../core/towhome.js';
 import { joins, nearestWay } from './arrival.js';
@@ -106,7 +106,12 @@ export function placesFor(car, sets) {
     if (refuel.phase === 'idle') add({ id: `pump ${index}`, x: bay.x, z: bay.z, radius: bay.halfWidth });
   });
   const base = park ? baseOf(park.bases, sets.vehicle) : null;
-  if (base && !park.parked && park.left !== base) add({ id: 'base', x: base.x, z: base.z, radius: BASE_RING });
+  if (base && !park.parked && park.left !== base) {
+    const bay = bayNow(park, base);
+    // One inside is driven into through its door, and so from the one side.
+    const way = bay === base ? { id: 'base' } : { id: 'base inside', heading: bay.heading, via: bay.via, onward: true };
+    add({ ...way, x: bay.x, z: bay.z, radius: reachOf(bay) });
+  }
   // Once the car is aboard, it is only still stopping there.
   if (deck && (!deck.aboard || sets.coming === `ferry ${deck.at}`)) {
     const { hull, end } = deck;
@@ -162,7 +167,7 @@ export function createStops(obstacles) {
      * car's driving `state`. `size` is the car's { front, back, half }, `solids` what else stands
      * about for it to drive round (circles), `held` whether something holds the car still, and the
      * rest as for placesFor. Let go from a hold with its nose to a wall, the car is backed out,
-     * unless it `tows`.
+     * unless it `tows`; let go in front of a place it is to be driven into, it lines up for that.
      */
     guide(input, state, dt, { size, solids = [], held = false, tows = false, ...sets }) {
       const car = poseOf(state, size);
@@ -176,7 +181,10 @@ export function createStops(obstacles) {
       if (was) {
         const here = Math.hypot(state.x - was.x, state.z - was.z) < 3;
         was = null;
-        if (here && !tows && (input.cruise || input.forward)) backOut(help, car, clear);
+        if (here && !tows && (input.cruise || input.forward)) {
+          const next = placesFor(car, sets).find(({ onward }) => onward);
+          backOut(help, car, clear, next);
+        }
       }
       // Gathered only when it looks for one, a few times a second, or is on its way.
       const places = help.place || help.look <= dt ? placesFor(car, { ...sets, coming: help.place?.id }) : [];
