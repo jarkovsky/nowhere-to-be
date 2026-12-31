@@ -39,7 +39,7 @@ import { placeBoulder, snowCover, takeUpBoulders, terrainHeight } from './terrai
 import { fenceLine, neckLines, postGeometry, postsAndRails, railGeometry, waySlices } from './wayside.js';
 
 /** What stands and grows in each land. */
-const FILLED = {
+export const FILLED = {
   swamp: swampSlices,
   rainforest: rainforestSlices,
   northwoods: northwoodsSlices,
@@ -167,8 +167,10 @@ function kitFor(land, group, scatter, { added, places, down }) {
      * Stands something in the land: `build(group, obstacles)`, which may be a generator, puts it in a
      * group of its own, which is drawn only within `sight` metres and out of the haze, and may give
      * back `{ update(dt, night, player), colliders, occluders, roofs, shelters }`: the same as a landmark
-     * does in landmarks/index.js, and `stops`, the places in it that a car is helped to a stop at. Out of the picture it is updated only a few times a second, by all
-     * the time gone by (see core/resting.js). `roams` is how far anything in it wanders.
+     * does in landmarks/index.js, and `stops`, the places in it that a car is helped to a stop at, and
+     * `hearHorn(x, z, say)`, called when the car blows its horn at (x, z) within `sight` of it: `say(x, z)` sounds
+     * that same horn again from there, as an echo does. Out of the picture it is updated only a few times a second,
+     * by all the time gone by (see core/resting.js). `roams` is how far anything in it wanders.
      */
     *stand(name, build, { sight = SIGHT, roams = 0 } = {}) {
       const own = new THREE.Group();
@@ -726,6 +728,15 @@ export function createFarLands(
           }
           if (distance < 200 && result.colliders) colliders.push(...result.colliders);
         }
+      }
+    },
+    /** The car's horn, blown at (x, z), heard by all that stands within its own sight of there in the lands that are here (see stand): `say(x, z)` sounds the same horn from a place. */
+    hearHorn(x, z, say) {
+      for (const one of lands) {
+        if (!one.awake) continue;
+        for (const { sphere, sight, result } of one.parts.places)
+          if (result.hearHorn && Math.hypot(sphere.center.x - x, sphere.center.z - z) - sphere.radius < sight)
+            result.hearHorn(x, z, say);
       }
     },
     /** How many things of the lands let go of are still to be taken off the graphics card. */

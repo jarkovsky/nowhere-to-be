@@ -10,6 +10,7 @@ import { createTrailerState, stepTrailer, swingClear } from '../src/core/trailer
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { createForestCritters } from '../src/world/forestcritters.js';
+import { inFarLand } from '../src/world/farlands.js';
 import { FOREST_RAILS, forestTakes } from '../src/world/forest.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import { CANAL_ROOM, canalLogs } from '../src/world/landmarks/forestcanal.js';
@@ -138,12 +139,13 @@ test('the forest lies west of the valley, its road leaving the outer road due we
   for (const [name, path] of ways) {
     for (const p of path.samples) assert.ok(insideFence(p.x, p.z, 8), `${name} at ${p.s.toFixed(0)} m`);
   }
-  // All the way round its fence, a little out, nothing can be driven on, but where it meets the valley.
+  // All the way round its fence, a little out, nothing can be driven on, but where it meets the valley
+  // and where the road to a far land goes on out.
   const round = FOREST.fenceLength(3);
   let closed = 0;
   for (let d = 0; d < round; d += 2) {
     const { x, z } = FOREST.fenceAt(d / round, 3);
-    if (Math.hypot(x, z) < VALLEY_RADIUS + 2) continue;
+    if (Math.hypot(x, z) < VALLEY_RADIUS + 2 || inFarLand(x, z)) continue;
     assert.equal(isDriveable(x, z), false, `out past the fence at (${x.toFixed(0)}, ${z.toFixed(0)})`);
     closed++;
   }

@@ -210,10 +210,11 @@ test('the file a page starts with and the far lands’ packs hold the same shape
   t.diagnostic(`the models' file is ${packed.length} bytes gzipped, ${gunzipSync(packed).length} unpacked`);
   assert.ok(packed.length < 6e6, `${packed.length} bytes`);
   const kept = unpackModels(gunzipSync(packed));
-  // Those only a far land uses are in its pack instead (see landpacks.test.js).
+  const atStart = Object.keys(kept);
+  // Those only far lands use are in their packs instead (see landpacks.test.js), one that several use in each of them.
   const { lands, elsewhere } = await keptModels();
   for (const id in lands) {
-    for (const name in lands[id]) assert.ok(!(name in kept) && elsewhere[name].includes(id), name);
+    for (const name in lands[id]) assert.ok(!atStart.includes(name) && elsewhere[name].includes(id), name);
     Object.assign(kept, unpackModels(packModels(lands[id])));
   }
   assert.deepEqual(Object.keys(kept).sort(), names);

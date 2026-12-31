@@ -7473,7 +7473,7 @@ for (const land of FAR_LANDS) {
     id: land.id,
     x: land.x,
     z: land.z,
-    arrive: { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz), reach: 320 },
+    arrive: { x: p.x, z: p.z, heading: headingOf(p.dx, p.dz), reach: 400 },
   });
 }
 
