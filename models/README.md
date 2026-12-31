@@ -21,6 +21,9 @@ place by place. [The record of typed shapes](#the-record-of-typed-shapes) says w
 | `kit/house/`       | The kit buildings are written with: walls with openings, roofs in courses, windows that light up at night.             |
 | `kit/grand/`       | What the bigger buildings add to that: mouldings, roofs that turn corners, towers with domes.                          |
 | `kit/mines/`       | What the mines' buildings add to it: corrugated iron, lying snow, the wheels a rope runs over.                         |
+| `kit/valley/`      | What the valley's small places add to it: sawn posts and braces, palings, open steps, piles, rope, a boat's boards.    |
+| `kit/peaks/`       | What the hills' buildings add to it: sheet roofs laid in diamonds, stone in courses, windows that stand out in a box.  |
+| `kit/coast/`       | What the fjord's and the Lofoten shore's add to it: shingles that turn corners, lapped and upright boards, crosses.    |
 | `kit/north/`       | What the northern animals share: the lynx's head, sitting or walking, and the swans, grown and young.                  |
 | `kit/swamp/`       | What the wading birds share: necks, beaks, folded and spread wings.                                                    |
 | `kit/wild/`        | What the horned animals of the mountains share: thin legs on narrow hoofs, ears, eyes and noses.                       |
