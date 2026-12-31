@@ -3212,6 +3212,19 @@
         { "name": "far.coat", "parent": null, "triangles": 134 }
       ]
     },
+    "pillbox": {
+      "kind": "prop",
+      "source": "34d7cf852a8bd72e",
+      "file": "9b92c990db8f362e",
+      "blender": "5.2.1",
+      "bytes": 54896,
+      "triangles": 944,
+      "far": 78,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 78 },
+        { "name": "pillbox", "parent": null, "triangles": 944 }
+      ]
+    },
     "planttrailer": {
       "kind": "traffic",
       "source": "850d21e40411861a",
