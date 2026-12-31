@@ -241,7 +241,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   });
   const atmosphere = createAtmosphere(scene, sun, ambient);
   const valley = scene.getObjectByName('scenery');
-  const targets = giveDepthShadows(renderer, sun, 2048, shadows.maps.length);
+  const targets = giveDepthShadows(renderer, sun, 2048, shadows.layers);
   const standing = map => [valley, scenery.casters(map), ...landmarks.near(map), ...farLands.casters(map)];
   castShadows(renderer, sun, shadows, targets, standing, () => [...hazed, ...farLands.unseen]);
   const surfaces = createSurfaces(scene, sound, {
@@ -586,6 +586,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   /** When the game was played, and for how long after that nothing far from the start is built, so the first moments of driving run smoothly. */
   let playedAt = -Infinity;
   const SETTLING = 2500;
+  /** How many frames had no time left for the shadows' shapes. */
+  let held = 0;
 
   /** Goes on with what is far from the start in the time left once a frame that began at `began` is drawn, where one is asked for `every` so many ms (see world/arrivals.js). */
   function buildLater(began, every) {
@@ -597,6 +599,9 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       settling: now < playedAt + SETTLING,
       every,
     });
+    // And with what the shadows are cast by, which can wait: until then it only takes longer to draw them.
+    const left = every - 3 - (performance.now() - began);
+    if (left > 0 || ++held % 4 === 0) shadows.goOn(Math.min(left / 3, 3));
   }
 
   /**
@@ -1947,6 +1952,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   draw(behind);
   lookAround();
   draw();
+  // The wide shadow maps are drawn a share a frame: what is left of them is drawn now, behind the title too.
+  for (let k = 0; k < 12 && shadows.maps.some(map => map.on < 0); k++) draw();
   canPlay = true;
   touchScreen = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   ui.ready(touchScreen);
@@ -1955,8 +1962,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   if (touchScreen && !controls.cruise) toggleCruise();
   // What is built already but can't be seen from here is sent to the graphics card before the car comes to it.
   // What the shadow maps have in them was sent there to be drawn into them.
-  const inShadows = sphere => shadows.maps.some(map => map.intersectsSphere(sphere));
-  for (const { group } of Object.values(landmarks.places)) if (group) arrivals.follow(group, inShadows);
+  for (const { group } of Object.values(landmarks.places)) if (group) arrivals.follow(group, shadows.haveDrawn);
   watching = false;
   requestAnimationFrame(frame);
 
