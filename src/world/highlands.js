@@ -153,6 +153,8 @@ export const HIGHLANDS = layLand({
     [-482, -2252, PLAIN + 2],
   ],
   ways: [{ id: 'highlands-loop', kind: 'track', closed: true, points: LOOP, tones: BLACK, ford }],
+  // Beside the track at the foot of the coloured hills, over the river.
+  campsite: { x: -653, z: -2735, heading: -1.46 },
   ground,
   ring: mountainsRound({ height: 150, reach: 230, seed: 7821 }),
   water(x, z) {

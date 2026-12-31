@@ -203,6 +203,8 @@ export const CANYONLANDS = layLand({
       ],
     },
   ],
+  // Beside the track at the far side of the basin, looking back over it.
+  campsite: { x: -417, z: 2794, heading: -0.98 },
   ground,
   ring,
   stone,

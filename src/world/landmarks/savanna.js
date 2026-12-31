@@ -4,8 +4,10 @@
 import * as THREE from 'three';
 import { fractalNoise } from '../../core/math.js';
 import { foliageMaterial } from '../detail.js';
+import { model } from '../models.js';
 import { SAVANNA_LIE } from '../savanna.js';
 import { broadleafGeometry, bushGeometry } from '../trees.js';
+import { overlandCamp } from './overland.js';
 
 /** Builds what is in the savanna, a slice at a time: yield between its parts, every few milliseconds. */
 export function* savannaSlices(kit) {
@@ -38,4 +40,18 @@ export function* savannaSlices(kit) {
     color: (x, z, random) => new THREE.Color().setHSL(0.15 + random() * 0.06, 0.32, 0.34 + random() * 0.08),
   });
   yield 'thorn';
+  // The camp: what it is made of is asked for here, so that it comes with the land.
+  const gear = {
+    awning: model('campawning'),
+    chair: model('campchair'),
+    lamps: model('camplamps'),
+    stones: model('campstones'),
+    kitchen: model('campkitchen'),
+  };
+  const { id, campsite } = kit.land;
+  yield* kit.stand(
+    'camp',
+    (group, obstacles) => overlandCamp(group, obstacles, { id, ...campsite, gear, cloth: '#d8c49a' }),
+    { sight: 260 },
+  );
 }

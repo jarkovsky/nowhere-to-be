@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HIGHLANDS } from '../src/world/highlands.js';
 import { terrainHeight, waterDepth } from '../src/world/terrain.js';
-import { buildLand, checkGround, everyVehicleDrives, stretch, trianglesOf } from './farland.js';
+import { buildLand, campWorks, checkGround, costsLittle, everyVehicleDrives, stretch } from './farland.js';
 
 const built = buildLand(HIGHLANDS);
 const way = HIGHLANDS.ways.find(one => one.id === 'highlands-loop');
@@ -34,6 +34,9 @@ test('every vehicle drives round the highlands on cruise', () => {
 });
 
 test('the highlands cost little to draw', () => {
-  const triangles = trianglesOf(built.scene);
-  assert.ok(triangles < 400_000, `${triangles} triangles before anything is drawn many times over`);
+  costsLittle(HIGHLANDS, built);
+});
+
+test('whoever stops at the camp in the highlands has it put up, on cruise as well', () => {
+  campWorks(HIGHLANDS, built);
 });

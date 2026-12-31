@@ -530,6 +530,33 @@
         { "name": "far.coat", "parent": null, "triangles": 146 }
       ]
     },
+    "campawning": {
+      "kind": "prop",
+      "source": "2833c9d51be2acac",
+      "file": "07c5ff33341dbe40",
+      "blender": "5.2.1",
+      "bytes": 52476,
+      "triangles": 880,
+      "far": 0,
+      "nodes": [
+        { "name": "arms", "parent": null, "triangles": 24 },
+        { "name": "bar", "parent": null, "triangles": 12 },
+        { "name": "leg.left", "parent": "bar", "triangles": 116 },
+        { "name": "leg.right", "parent": "bar", "triangles": 116 },
+        { "name": "cloth", "parent": null, "triangles": 304 },
+        { "name": "frame", "parent": null, "triangles": 308 }
+      ]
+    },
+    "campchair": {
+      "kind": "prop",
+      "source": "1c2a75ae98d45d1a",
+      "file": "5ecd76a6deda6bcb",
+      "blender": "5.2.1",
+      "bytes": 32600,
+      "triangles": 656,
+      "far": 0,
+      "nodes": [{ "name": "chair", "parent": null, "triangles": 656 }]
+    },
     "campervan": {
       "kind": "traffic",
       "source": "e595c91727ed9260",
@@ -559,6 +586,53 @@
         { "name": "wheel.rl", "parent": null, "triangles": 480 },
         { "name": "wheel.rr", "parent": null, "triangles": 480 },
         { "name": "winch", "parent": null, "triangles": 0 }
+      ]
+    },
+    "campkitchen": {
+      "kind": "prop",
+      "source": "b164a80f4ad2653e",
+      "file": "4139b2e6d6cc39dd",
+      "blender": "5.2.1",
+      "bytes": 65412,
+      "triangles": 1330,
+      "far": 0,
+      "nodes": [
+        { "name": "chest", "parent": null, "triangles": 1202 },
+        { "name": "front", "parent": null, "triangles": 24 },
+        { "name": "lid", "parent": null, "triangles": 104 }
+      ]
+    },
+    "camplamps": {
+      "kind": "prop",
+      "source": "69337fc9c35a2f0e",
+      "file": "e1a8f256c6c7904b",
+      "blender": "5.2.1",
+      "bytes": 27976,
+      "triangles": 496,
+      "far": 0,
+      "nodes": [
+        { "name": "at.1", "parent": null, "triangles": 0 },
+        { "name": "at.2", "parent": null, "triangles": 0 },
+        { "name": "at.3", "parent": null, "triangles": 0 },
+        { "name": "at.4", "parent": null, "triangles": 0 },
+        { "name": "at.5", "parent": null, "triangles": 0 },
+        { "name": "at.6", "parent": null, "triangles": 0 },
+        { "name": "bulb", "parent": null, "triangles": 70 },
+        { "name": "end", "parent": null, "triangles": 0 },
+        { "name": "line", "parent": null, "triangles": 426 }
+      ]
+    },
+    "campstones": {
+      "kind": "prop",
+      "source": "2657e1578cf54bf8",
+      "file": "8313c11ebcfe64aa",
+      "blender": "5.2.1",
+      "bytes": 58996,
+      "triangles": 1598,
+      "far": 0,
+      "nodes": [
+        { "name": "fire", "parent": null, "triangles": 0 },
+        { "name": "stones", "parent": null, "triangles": 1598 }
       ]
     },
     "canoecamper": {

@@ -1096,6 +1096,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     tow: stranded.workshop.shown ? stranded.workshop : null,
     fires: fires.set,
     pumps: pumps.pumps,
+    camps: farLands.stops,
     park: parkUp,
     vehicle: driven,
     deck: ferry.deck(),
