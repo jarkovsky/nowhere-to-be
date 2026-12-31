@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
 import { SWAY, detailMap } from './detail.js';
+import { pulled } from './dots.js';
 import { TRAMPLE_PARS, trampleUniforms } from './trample.js';
 
 /**
@@ -336,13 +337,15 @@ const STALK_VERTEX = /* glsl */ `
 /** The stalks' material: three's cheap Lambert lighting, with each stalk placed as above. */
 function stalkMaterial(uniforms) {
   // Drawn a little in front of where they are, so that those lying are in front of the stubble.
-  const material = new THREE.MeshLambertMaterial({
-    side: THREE.DoubleSide,
-    name: 'crop stalks',
-    polygonOffset: true,
-    polygonOffsetFactor: IN_FRONT,
-    polygonOffsetUnits: IN_FRONT,
-  });
+  const material = pulled(
+    new THREE.MeshLambertMaterial({
+      side: THREE.DoubleSide,
+      name: 'crop stalks',
+      polygonOffset: true,
+      polygonOffsetFactor: IN_FRONT,
+      polygonOffsetUnits: IN_FRONT,
+    }),
+  );
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, trampleUniforms(), { swayTime: SWAY.time, groundDetail: detailMap() });
     shader.vertexShader = shader.vertexShader

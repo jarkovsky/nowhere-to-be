@@ -67,8 +67,10 @@ export class Shape {
     this.tints = [];
     this.leans = [];
     this.triangles = [];
-    /** The corners that take no tint and yet are no wood: leaves painted a colour of their own, and what hangs loose. */
+    /** The corners that take no tint and yet are no wood: leaves painted a colour of their own. */
     this.loose = new Set();
+    /** The middle of the ring each corner of a stem or a bough is on, by its number: what it thins to. */
+    this.hearts = new Map();
   }
 
   /**
@@ -101,6 +103,10 @@ export class Shape {
 
   /** A band of triangles between two closed rings of as many corners each, `upper` above `lower`. */
   band(lower, upper) {
+    for (const ring of [lower, upper]) {
+      const heart = [0, 1, 2].map(k => ring.reduce((sum, i) => sum + this.places[i * 3 + k], 0) / ring.length);
+      for (const i of ring) this.hearts.set(i, heart);
+    }
     lower.forEach((a, i) => {
       const j = (i + 1) % lower.length;
       this.triangle(a, upper[i], upper[j]).triangle(a, upper[j], lower[j]);
@@ -198,6 +204,12 @@ export class Shape {
     geometry.userData.sheets = sheets;
     // For what changes shape a leaf at a time: all else that takes no tint is wood (see bothShapes in scatter.js).
     if (this.loose.size) geometry.userData.loose = Uint8Array.from(triangles, i => Number(this.loose.has(i)));
+    if (this.hearts.size) {
+      geometry.userData.hearts = Float32Array.from({ length: count * 3 }, (_, n) => {
+        const [i, k] = [triangles[Math.floor(n / 3)], n % 3];
+        return this.hearts.get(i)?.[k] ?? (k === 1 ? places[i * 3 + 1] : 0);
+      });
+    }
     return geometry;
   }
 }

@@ -9,6 +9,7 @@
 //   npm run browsers -- --engines=webkit      only some of them (Chrome always goes first, to be held against);
 //                                             `again` is Chrome a second time, which shows what differs from visit to visit
 //   npm run browsers -- --places=start,night  only some of the places
+//   npm run browsers -- --screen=phone        the screen the pictures are taken on: ipad if none is named, phone, laptop or desk
 //   npm run browsers -- --webkit=path         an engine to start other than the one Playwright brings; --firefox= too
 //   npm run browsers -- --dist=dir            a build made earlier rather than one made now; --no-build is dist-bench as it is
 //   npm run browsers -- --out=dir             where the pictures go (visuals/browsers)
@@ -72,10 +73,15 @@ const engines = ['chrome', ...option('engines', 'webkit,firefox').split(',')].fi
   (name, i, all) => all.indexOf(name) === i,
 );
 const places = option('places')?.split(',') ?? Object.keys(PLACES);
-const unknown = [...engines.filter(name => !(name in ENGINES)), ...places.filter(name => !(name in PLACES))];
+const screen = option('screen', 'ipad');
+const unknown = [
+  ...engines.filter(name => !(name in ENGINES)),
+  ...places.filter(name => !(name in PLACES)),
+  ...(screen in SCREENS ? [] : [screen]),
+];
 if (unknown.length) {
   console.error(
-    `Not known: ${unknown.join(', ')}. The engines are ${Object.keys(ENGINES).join(', ')}, the places ${Object.keys(PLACES).join(', ')}.`,
+    `Not known: ${unknown.join(', ')}. The engines are ${Object.keys(ENGINES).join(', ')}, the places ${Object.keys(PLACES).join(', ')}, the screens ${Object.keys(SCREENS).join(', ')}.`,
   );
   process.exit(1);
 }
@@ -319,7 +325,7 @@ async function played(engine, url) {
   let browser = null;
   try {
     browser = await type.launch({ ...options, ...(executablePath && { executablePath }) });
-    const context = await browser.newContext(SCREENS.ipad);
+    const context = await browser.newContext(SCREENS[screen]);
     const page = await context.newPage();
     let place = 'loading';
     /** The same mistake is made every frame, so each is told once for a place. */

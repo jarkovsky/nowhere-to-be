@@ -106,8 +106,7 @@ test('the wide maps are drawn again only when the car has got on, the sun has tu
       render: (lights, root) => drawn[shadows.maps.findIndex(map => map.camera === lights[0].shadow.camera)]++,
     },
   };
-  const targets = shadows.maps.map(() => ({}));
-  castShadows(renderer, sun, shadows, targets, () => []);
+  castShadows(renderer, sun, shadows, layersOf(shadows), () => []);
   const frames = (count, each = () => {}) => {
     drawn.fill(0);
     for (let i = 0; i < count; i++) {
@@ -116,7 +115,8 @@ test('the wide maps are drawn again only when the car has got on, the sun has tu
     }
     return [...drawn];
   };
-  assert.deepEqual(frames(1), [1, 1, 1], 'all of them at first');
+  assert.deepEqual(frames(1), [1, 1, 0], 'one of them at first');
+  assert.deepEqual(frames(1), [1, 0, 1], 'and then the other');
   assert.deepEqual(
     frames(120, () => shineOn(0, 0, 1 / 60)),
     [120, 0, 0],
@@ -132,6 +132,9 @@ test('the wide maps are drawn again only when the car has got on, the sun has tu
   assert.ok(middle >= 2 && middle <= 5 && wide <= 2, `${middle} and ${wide} in a second on the pedal`);
 });
 
+/** What each layer of the maps is drawn through, told apart by its number. */
+const layersOf = shadows => Array.from({ length: shadows.layers }, (_, layer) => ({ layer }));
+
 /** `shadows` drawn by a stand-in for the renderer: what goes into each map each time, by `look()`, a frame. */
 function drawnBy(sun, shadows, standing, unseen) {
   const into = shadows.maps.map(() => null);
@@ -143,7 +146,8 @@ function drawnBy(sun, shadows, standing, unseen) {
         const walk = object => {
           if (!object.visible) return;
           const asked = object.isMesh && object.castShadow && object.layers.test(eye.layers);
-          if (asked && (!object.frustumCulled || map.intersectsObject(object))) found.push(object);
+          if (asked && (!object.frustumCulled || light.shadow.getFrustum().intersectsObject(object)))
+            found.push(object);
           object.children.forEach(walk);
         };
         if (map.level) walk(root);
@@ -151,14 +155,7 @@ function drawnBy(sun, shadows, standing, unseen) {
       },
     },
   };
-  castShadows(
-    renderer,
-    sun,
-    shadows,
-    shadows.maps.map(() => ({})),
-    standing,
-    unseen,
-  );
+  castShadows(renderer, sun, shadows, layersOf(shadows), standing, unseen);
   return () => {
     into.fill(null);
     renderer.shadowMap.render([sun], null, camera);
@@ -218,13 +215,13 @@ test('what the haze or a hill hides from the picture still casts its shadow into
   tower.geometry.computeBoundingSphere();
   tower.updateMatrixWorld();
   tower.visible = false;
-  const [, middle, wide] = drawnBy(
+  const look = drawnBy(
     sun,
     shadows,
     () => [tower],
     () => [tower],
-  )();
-  assert.deepEqual([middle, wide], [[tower], [tower]]);
+  );
+  assert.deepEqual([look()[1], look()[2]], [[tower], [tower]]);
   assert.equal(tower.visible, false, 'and is left out of the picture as it was');
 });
 
@@ -232,15 +229,16 @@ test('a surface in the sun is not in its own shadow in the wide maps', () => {
   const { sun, shadows, shineOn } = lowSun();
   sun.shadow.bias = 0;
   shineOn(0, 0);
-  drawnBy(sun, shadows, () => [])();
+  const look = drawnBy(sun, shadows, () => []);
+  for (let i = 0; i < 2; i++) look();
   const [near, ...others] = shadows.maps;
   const { furtherShadows } = THREE.ShaderLib.lambert.uniforms;
   others.forEach((map, k) => {
     const point = new THREE.Vector3(3, 2, -9);
-    const asked = point
-      .clone()
-      .applyMatrix4(near.matrix)
-      .applyMatrix4(new THREE.Matrix4().fromArray(furtherShadows.value, k * 16));
+    const further = new THREE.Matrix4().fromArray(furtherShadows.value, k * 16);
+    // The one that says which layer it is on.
+    further.elements[3] = 0;
+    const asked = point.clone().applyMatrix4(near.matrix).applyMatrix4(further);
     // How much nearer to the sun than it is, in metres, it is taken to be; one dot is this many across.
     const nearer = (point.clone().applyMatrix4(map.matrix).z - asked.z) * (map.camera.far - map.camera.near);
     const dot = (map.half * 2) / 2048;
@@ -283,4 +281,141 @@ test('the things in a mesh that move are only in the map that is drawn every fra
   assert.deepEqual(middle(), [crates]);
   assert.deepEqual(middle(), [crates]);
   assert.ok(logs.castShadow, 'it still casts into the near one');
+});
+
+/** Things that stand still, `count` of them and each of a good 60,000 triangles, more than are drawn into a map at a time. */
+function town(count) {
+  const geometry = new THREE.SphereGeometry(9, 256, 128);
+  return Array.from({ length: count }, (_, i) => {
+    const house = new THREE.InstancedMesh(geometry, undefined, 1);
+    house.castShadow = true;
+    house.setMatrixAt(0, new THREE.Matrix4());
+    house.position.set(i * 20 - 70, 5, -60);
+    house.updateMatrixWorld();
+    return house;
+  });
+}
+
+test('a wide map is drawn a share a frame, never two at once, and takes the place of the last one when all of it is there', () => {
+  const { sun, shadows, shineOn } = lowSun();
+  const houses = town(8);
+  const { furtherShadows } = THREE.ShaderLib.lambert.uniforms;
+  /** Which layer each wide map is read from, and by what matrix. */
+  const onShow = () => [0, 16].map(k => [furtherShadows.value[k + 3], furtherShadows.value.slice(k, k + 16).join()]);
+  const into = [];
+  const cleared = [];
+  const renderer = {
+    clear: () => cleared.push(true),
+    shadowMap: {
+      render([light], root, eye) {
+        const map = shadows.maps.find(one => one.camera === light.shadow.camera);
+        renderer.clear();
+        if (map.level)
+          into.push({ map, layer: light.shadow.map.layer, things: [...root.children], cleared: cleared.pop() });
+        else cleared.length = 0;
+        assert.ok(root === null || root.children.every(({ children }) => !children.length));
+      },
+    },
+  };
+  castShadows(renderer, sun, shadows, layersOf(shadows), () => houses);
+  const look = () => {
+    into.length = 0;
+    renderer.shadowMap.render([sun], null, camera);
+    assert.ok(into.length <= 1, `${into.length} maps in one frame`);
+    return into[0];
+  };
+  // Until there is something in both of them.
+  for (let i = 0; i < 40 && shadows.maps.some(map => map.on < 0); i++) look();
+  for (let i = 0; i < 40; i++) {
+    shineOn(0, -i * 2, 1 / 60);
+    const before = onShow();
+    const [middle] = [shadows.maps[1].middle.clone()];
+    const drawn = look();
+    if (!drawn) continue;
+    const { map, layer, things } = drawn;
+    assert.ok(things.length >= 1 && things.length <= 2, `${things.length} of the houses in a frame`);
+    assert.ok(
+      before.every(([on]) => on !== layer),
+      'it is drawn where nothing is on show',
+    );
+    // The first share starts afresh, and the others are drawn on top.
+    assert.equal(Boolean(drawn.cleared), things[0] === houses[0]);
+    const finished = things.at(-1) === houses.at(-1);
+    const now = onShow();
+    assert.equal(now[map.level - 1][0] === layer, finished, 'it is on show once it is done, and not before');
+    if (!finished) {
+      // Its middle stays where it is meanwhile, however far the car gets on.
+      shineOn(0, -i * 2 - 1, 1 / 60);
+      if (map.level === 1) assert.ok(shadows.maps[1].middle.equals(middle));
+    }
+  }
+  assert.ok(
+    houses.every(house => house.visible && house.children.length === 0 && house.geometry === houses[0].geometry),
+  );
+});
+
+test('what a map has in it counts as drawn only once all of the map is', () => {
+  const { sun, shadows } = lowSun();
+  // Eight things here, and as many more five kilometres on.
+  const houses = [...town(8), ...town(8)];
+  for (const house of houses.slice(8)) {
+    house.position.z -= 5000;
+    house.updateMatrixWorld();
+  }
+  const renderer = { clear() {}, shadowMap: { render() {} } };
+  castShadows(renderer, sun, shadows, layersOf(shadows), () => houses);
+  const [, middle, wide] = shadows.maps;
+  // To the side of the light, too far off for the near map, and for the middle one.
+  const { x, y, z } = sun.target.position;
+  const [off, further] = [200, 700].map(far => new THREE.Sphere(new THREE.Vector3(x, y, z - far), 5));
+  assert.ok(!shadows.haveDrawn(off) && !shadows.haveDrawn(further), 'nothing is drawn yet');
+  let half = 0;
+  for (let i = 0; i < 40 && shadows.maps.some(map => map.on < 0); i++) {
+    renderer.shadowMap.render([sun], null, camera);
+    if (middle.drawing || wide.drawing) half++;
+    assert.equal(shadows.haveDrawn(off), middle.on >= 0 || wide.on >= 0);
+    assert.equal(shadows.haveDrawn(further), wide.on >= 0);
+  }
+  assert.ok(half > 0, 'some frames leave a map half drawn');
+  assert.ok(shadows.haveDrawn(off) && shadows.haveDrawn(further));
+  // Nor does the last time it was drawn count for what lies about the car once it is somewhere else.
+  for (const place of [sun.position, sun.target.position, further.center]) place.z -= 5000;
+  shadows.follow({ x: 0, z: -1 }, 1);
+  half = 0;
+  for (let i = 0; i < 40 && (i === 0 || !shadows.haveDrawn(further)); i++) {
+    renderer.shadowMap.render([sun], null, camera);
+    if (!wide.drawing) continue;
+    half++;
+    assert.ok(!shadows.haveDrawn(further), 'the map is still being drawn');
+  }
+  assert.ok(half > 0 && shadows.haveDrawn(further));
+});
+
+test('a map half drawn is begun again if the car is taken elsewhere, or something in it has gone', () => {
+  const { sun, shadows, shineOn } = lowSun();
+  const houses = town(8);
+  let there = houses;
+  const look = drawnBy(sun, shadows, () => there);
+  for (let i = 0; i < 40 && shadows.maps.some(map => map.on < 0); i++) look();
+  shadows.renew();
+  shineOn(0, 0, 3);
+  const first = look();
+  const level = first[1] ? 1 : 2;
+  assert.equal(first[level][0], houses[0]);
+  there = houses.slice(1);
+  const after = [];
+  for (let i = 0; i < 40; i++) {
+    after.push(...(look()[level] ?? []));
+    shineOn(0, 0, 1 / 60);
+  }
+  assert.deepEqual(after.slice(0, 7), there, 'what has gone is not drawn, and the rest once more');
+  shadows.renew();
+  shineOn(0, 0, 3);
+  const halfWay = () => shadows.maps.some(({ drawing }) => drawing);
+  for (let i = 0; i < 10 && !halfWay(); i++) look();
+  assert.ok(halfWay());
+  shineOn(5000, 0, 1 / 60);
+  look();
+  // Of all of it there is nothing here, so that one of them is drawn at once.
+  assert.ok(shadows.maps[1].middle.x > 4000 && !halfWay());
 });
