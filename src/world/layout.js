@@ -7468,7 +7468,7 @@ PLACES.push(
   },
 );
 // The far lands, each marked at its middle, with the car put on its road just inside.
-for (const land of [SWAMP, RAINFOREST, NORTHWOODS]) {
+for (const land of FAR_LANDS) {
   const p = land.road.at(land.entry + 30);
   PLACES.push({
     id: land.id,

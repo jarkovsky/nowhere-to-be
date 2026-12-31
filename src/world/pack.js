@@ -74,11 +74,33 @@ export function unpack(data) {
   });
 }
 
-/** What the packed file at `address` holds, fetched by a page until `signal`, if given, says to stop. Throws if it can't be had or read. */
-export async function fetchPacked(address, signal) {
+/** All of a response's bytes, with `heard()` called whenever some of them come. */
+async function bytesOf(response, heard) {
+  if (!heard || !response.body) return new Uint8Array(await response.arrayBuffer());
+  const parts = [];
+  const reader = response.body.getReader();
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    parts.push(part.value);
+    heard();
+  }
+  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return bytes;
+}
+
+/**
+ * What the packed file at `address` holds, fetched by a page. Throws if it can't be had or read. It is stopped by
+ * `signal`, if given, and `heard()` is called whenever something of it comes.
+ */
+export async function fetchPacked(address, { signal, heard } = {}) {
   const response = await fetch(new URL(address, document.baseURI), { signal });
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-  let bytes = new Uint8Array(await response.arrayBuffer());
+  heard?.();
+  let bytes = await bytesOf(response, heard);
   // The file is gzipped, unless whatever served it has unzipped it already.
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
     // Not by way of a Blob, whose bytes Node never lets go of once they are read as a stream.

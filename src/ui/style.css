@@ -1197,7 +1197,20 @@ body.touch .keys {
 
 .travel-veil.on {
   opacity: 1;
+  pointer-events: auto;
   transition: none;
+}
+
+/* The same ring as in the pass, in the middle of the paper, once it has lain there for a moment. */
+.travel-veil .waiting-ring {
+  top: 50%;
+  margin-top: -23px;
+  border-color: rgba(47, 74, 60, 0.16);
+  border-top-color: #e8813a;
+}
+
+.travel-veil .waiting-ring.on {
+  transition-delay: 0.7s;
 }
 
 .map-place:focus-visible {

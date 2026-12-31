@@ -19,11 +19,10 @@ const ADDRESSES = typeof __LAND_PACKS__ === 'undefined' ? null : __LAND_PACKS__;
 
 /** How long after a pack could not be had it is sent for again, in ms: twice as long each time, up to the second. */
 const AGAIN = [2000, 30000];
-/**
- * How long a pack that doesn't come is waited for before it counts as one that can't be had, in ms: a connection can
- * go quiet without ever saying so. Twice as long each time, up to the second, for one that is only slow.
- */
-const PATIENT = [30000, 120000];
+/** A pack nothing has come of for this long, in ms, is given up and sent for again: a connection can go quiet without ever saying so. One that is only slow is let come. */
+const QUIET = 15000;
+/** Why a pack is given up when it is to be sent for again at once. */
+const AFRESH = new Error('sent for again');
 
 /** Gives what is in a land's pack to those who answer for it. */
 function take(land, { ground, models }) {
@@ -38,57 +37,87 @@ function letGo(land) {
   letGoOfModels(land.id);
 }
 
-/** What `load(address, signal)` gives, or an error once `ms` have gone by without it. */
-async function inTime(load, address, ms) {
-  const stop = new AbortController();
-  let timer;
-  const late = new Promise((_, fail) => {
-    timer = setTimeout(() => {
-      fail(new Error(`nothing came in ${ms / 1000} s`));
-      stop.abort();
-    }, ms);
-  });
-  try {
-    return await Promise.race([load(address, stop.signal), late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
- * The packs at `addresses` (null where there are none). `load(address, signal)` fetches and reads one, `take` and
- * `letGo` are given what is in it and told when it is to go, and `now()` is the time in ms.
+ * The packs at `addresses` (null where there are none). `load(address, { signal, heard })` fetches and reads one,
+ * `take` and `letGo` are given what is in it and told when it is to go, and `now()` is the time in ms.
+ *
+ * What follows the ? in an address is the stamp of the pack the page was built with (see scripts/landpacks.mjs).
+ * The game may have been published again since, with another land there: its pack is never taken, as the page's own
+ * plan of the land, its roads and all that stands by them would no longer lie on that ground. One that is refused,
+ * for that or for what is in it, is not sent for again until the land has been let go of.
  */
 export function createLandPacks(
   addresses = ADDRESSES,
   { load = fetchPacked, taken = take, left = letGo, now = () => performance.now() } = {},
 ) {
-  /** The packs sent for, by land: whether each is here, the fetching of it, and how often it failed. */
+  /** The packs sent for, by land: whether each is here, the fetching of it, how often it failed, and why it was refused if it was. */
   const sent = new Map();
   const addressOf = id => (typeof addresses === 'string' ? addresses.replace('*', id) : addresses[id]);
   const ready = land => !addresses || sent.get(land)?.here === true;
 
-  /** Sends for a land's pack, unless it is here or on its way. Resolves to whether it is here in the end. */
-  function send(land) {
-    if (ready(land)) return Promise.resolve(true);
-    const one = sent.get(land) ?? { here: false, coming: null, failed: 0, again: 0 };
-    sent.set(land, one);
-    one.coming ??= Promise.resolve(addressOf(land.id))
-      .then(address => inTime(load, address, Math.min(PATIENT[1], PATIENT[0] * 2 ** one.failed)))
-      .then(pack => {
-        taken(land, pack);
-        one.here = true;
-        one.failed = 0;
-      })
-      .catch(error => {
+  /** One try at fetching a pack: gives up once it has gone quiet, or when `one.giveUp(why)` says so. */
+  const fetching = (one, address) =>
+    new Promise((done, fail) => {
+      const stop = new AbortController();
+      let timer;
+      one.giveUp = why => {
+        clearTimeout(timer);
+        fail(why);
+        stop.abort();
+      };
+      const heard = () => {
+        if (stop.signal.aborted) return;
+        one.heard = now();
+        clearTimeout(timer);
+        timer = setTimeout(() => one.giveUp(new Error(`nothing came for ${QUIET / 1000} s`)), QUIET);
+      };
+      heard();
+      Promise.resolve(address)
+        .then(at => load(at, { signal: stop.signal, heard }))
+        .then(done, fail)
+        .finally(() => clearTimeout(timer));
+    });
+
+  /** Fetches a land's pack and takes it: resolves to whether it is here. */
+  async function bring(land, one) {
+    const address = addressOf(land.id);
+    let pack = null;
+    while (!pack) {
+      try {
+        pack = await fetching(one, address);
+      } catch (error) {
+        if (error === AFRESH) continue;
         // The game goes on without the land meanwhile.
         console.warn(`The ${land.id} could not be loaded, and is tried again:`, error);
         one.again = now() + Math.min(AGAIN[1], AGAIN[0] * 2 ** one.failed++);
-      })
-      .then(() => {
-        one.coming = null;
-        return one.here;
-      });
+        return false;
+      }
+    }
+    const stamp = address.split('?')[1];
+    if (stamp && pack.stamp !== stamp) {
+      console.warn(`The ${land.id} has changed since this page was loaded`);
+      one.refused = { other: `${land.id} ${stamp} ${pack.stamp}` };
+      return false;
+    }
+    try {
+      taken(land, pack);
+    } catch (error) {
+      console.warn(`The ${land.id} can't be used:`, error);
+      one.refused = { other: null };
+      return false;
+    }
+    one.here = true;
+    one.failed = 0;
+    return true;
+  }
+
+  /** Sends for a land's pack, unless it is here, on its way or refused. Resolves to whether it is here in the end. */
+  function send(land) {
+    if (ready(land)) return Promise.resolve(true);
+    const one = sent.get(land) ?? { here: false, coming: null, heard: 0, failed: 0, again: 0, refused: null };
+    sent.set(land, one);
+    if (one.refused) return Promise.resolve(false);
+    one.coming ??= bring(land, one).finally(() => (one.coming = null));
     return one.coming;
   }
 
@@ -99,12 +128,26 @@ export function createLandPacks(
     /** The same, asked every frame while the car is near enough: one that could not be had is left for a while before it is sent for again. */
     want(land) {
       const one = sent.get(land);
-      if (one && (one.here || one.coming || now() < one.again)) return;
+      if (one && (one.here || one.coming || one.refused || now() < one.again)) return;
       send(land);
     },
-    /** Lets go of a land's pack, if it is here. The browser keeps the file, so it is soon back. */
+    /**
+     * Has whatever is on its way sent for again if nothing has come of it for `quiet` ms, and whatever could not be
+     * had as soon as it is wanted: the connection is back, or somebody is waiting. Whoever waits for one goes on waiting.
+     */
+    afresh(quiet = 0) {
+      for (const one of sent.values()) {
+        one.again = 0;
+        if (one.coming && now() - one.heard >= quiet) one.giveUp(AFRESH);
+      }
+    },
+    /** Why a land's pack was refused, or null: `other` tells the pack the page was built with from the one there is now, or is null if they are the same. */
+    refused: land => sent.get(land)?.refused ?? null,
+    /** Lets go of a land's pack, if it is here, and forgets that it was refused. The browser keeps the file, so it is soon back. */
     letGo(land) {
-      if (!sent.get(land)?.here) return;
+      const one = sent.get(land);
+      if (one?.refused) sent.delete(land);
+      if (!one?.here) return;
       sent.delete(land);
       left(land);
     },

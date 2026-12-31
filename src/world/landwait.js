@@ -1,7 +1,8 @@
 // Has a car wait on the road to a far land whose pack isn't here yet (see landpacks.js), so that it never comes
 // onto ground that isn't there: it is eased down, as a driver would who sees the road isn't ready, stands still well
 // short of the border, and goes on by itself once the land is there. Where the packs come in time, which is long before
-// a car does, nobody ever sees it. Every land in FAR_LANDS has it, from nothing but its road and its border.
+// a car does, nobody ever sees it. A land that has been given up is not waited for: its road is closed instead (see
+// roadclosed.js). Every land in FAR_LANDS has it, from nothing but its road and its border.
 
 /**
  * How far short of the border the car stands, in metres along the road: between the fences either side of it, so
@@ -9,6 +10,10 @@
  * stands there is still built a little every frame.
  */
 export const SHORT = 150;
+/** How far short of the border the boards stand that close the road to a land given up: ahead of a car that was waiting for it. */
+export const CLOSED = 140;
+/** On cruise the car comes up to them no faster than this, in m/s. */
+const CREEP = 1.5;
 /** How gently it is eased down, in m/s²: from the fastest any car goes on a road, in some 100 metres. */
 const EASE = 1.6;
 /** Whether the land is there is looked at from this far before where the car would stand, in metres. */
@@ -20,11 +25,13 @@ const NEAR = 600;
 /** Facing the land less than this, as a share, the car is turning round. */
 const FACING = 0.2;
 
-/** `lands` are the far lands, each `{ land, awake, buildable }` (see FarLand in farbuild.js). */
+/** `lands` are the far lands, each `{ land, awake, buildable, given, renewable }` (see FarLand in farbuild.js). */
 export function createLandWait(lands) {
-  /** Those being waited for: from when one was found missing until all of it is there, so the car isn't let go to be held again. */
+  /** Those that aren't there: from when one was found missing until all of it is, so the car isn't let go to be held again. */
   const missing = new Set();
   let [cap, shown, standing] = [Infinity, false, false];
+  /** How far along its road a car may go, in metres. */
+  const end = ({ land, given }) => land.border - (given ? CLOSED : SHORT);
 
   /** How far along the road to `land` a point is, in metres, or null off it. */
   function along({ road, neck }, x, z) {
@@ -42,7 +49,7 @@ export function createLandWait(lands) {
     }
     if (one.buildable && !missing.has(one)) return null;
     const s = along(land, car.x, car.z);
-    const left = s === null ? Infinity : land.border - SHORT - s;
+    const left = s === null ? Infinity : end(one) - s;
     if (left > LOOKED) return null;
     missing.add(one);
     return left;
@@ -61,10 +68,17 @@ export function createLandWait(lands) {
         // Going back the way it came, or turning round to, it is free.
         if (facing < FACING) continue;
         const speed = Math.abs(car.speed);
+        if (one.given) {
+          // Nothing holds it but the boards across the road, as a fence would.
+          const pace = Math.max(CREEP, Math.sqrt(2 * EASE * Math.max(0, left - 6)));
+          return input.cruise && pace < speed + 2
+            ? { ...input, cruiseSpeed: Math.min(input.cruiseSpeed ?? Infinity, pace) }
+            : input;
+        }
         cap = Math.sqrt(2 * EASE * Math.max(0, left - 0.5));
         shown = left < SHOWN;
         if (cap < 0.2) {
-          standing = speed < 0.5;
+          standing = speed < 0.5 && one;
           return { ...input, forward: false, backward: false, cruise: false, brake: true };
         }
         if (backing) return speed > cap ? { ...input, backward: false, brake: true } : input;
@@ -78,14 +92,16 @@ export function createLandWait(lands) {
     /** The fastest the car may go just now, in m/s. */
     cap: () => cap,
     /** Whether the car stands waiting. */
-    holding: () => standing,
+    holding: () => Boolean(standing),
+    /** Whether it stands waiting for a land that only the game as it is published now has: the time to load that. */
+    renewable: () => Boolean(standing && standing.renewable),
     /** Whether to show that something is on its way. */
     showing: () => shown,
     /** Whether going on from `from` to `to` would take the car further than it may, whatever it is that takes it there (see stepRide). */
     holds(from, to) {
-      for (const { land } of missing) {
-        const s = along(land, to.x, to.z);
-        if (s !== null && s > land.border - SHORT && s > along(land, from.x, from.z)) return true;
+      for (const one of missing) {
+        const s = along(one.land, to.x, to.z);
+        if (s !== null && s > end(one) && s > along(one.land, from.x, from.z)) return true;
       }
       return false;
     },

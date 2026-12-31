@@ -119,6 +119,49 @@ try {
     assert.ok(!packs.includes('land-rainforest'), 'the land on the other side of the world is not fetched');
     await quick.waitForFunction(() => !document.querySelector('.travel-veil.on'), null, { timeout: 60000 });
     step('a jump to a far land fetches it first');
+
+    // One whose file doesn't come, asked for from a night at camp: a ring goes round on the paper, and what is under it can't be tapped.
+    await quick.evaluate(async () => {
+      const { CAMP } = await import('/src/world/layout.js');
+      await window.__game.teleport(CAMP.x, CAMP.z, CAMP.heading);
+    });
+    await quick.keyboard.press('Escape');
+    await quick.getByRole('button', { name: /Stay the night/ }).click();
+    const wake = await quick.locator('#wake').boundingBox();
+    await quick.route(/land-northwoods/, () => {});
+    assert.ok(await quick.evaluate(() => window.__game.travel('northwoods')));
+    const ring = quick.locator('.travel-veil .waiting-ring');
+    await quick.waitForFunction(
+      () => getComputedStyle(document.querySelector('.travel-veil .waiting-ring')).opacity === '1',
+    );
+    assert.ok(await ring.isVisible());
+    await quick.mouse.click(wake.x + wake.width / 2, wake.y + wake.height / 2);
+    await quick.evaluate(() => document.getElementById('wake').focus());
+    await quick.keyboard.press('Enter');
+    assert.equal((await state(quick)).mode, 'paused');
+    // Whoever looks away meanwhile finds the game paused, where it was.
+    await quick.evaluate(() => {
+      const seen = hidden => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      seen(true);
+      seen(false);
+    });
+    await quick.waitForFunction(() => !document.querySelector('.travel-veil.on'), null, { timeout: 30000 });
+    assert.ok(await quick.locator('#toast').isVisible(), 'it says that the place could not be reached');
+    assert.equal((await state(quick)).mode, 'paused');
+    assert.ok(await quick.locator('#menu').isVisible());
+    assert.ok(await ring.isHidden());
+    // Asked for once more when the file is to be had again, what still hangs isn't waited for.
+    await quick.unroute(/land-northwoods/);
+    assert.ok(await quick.evaluate(() => window.__game.travel('northwoods')));
+    await quick.waitForFunction(() => window.__game.getState().farLands.northwoods === 'awake', null, {
+      timeout: 14000,
+    });
+    await quick.waitForFunction(() => !document.querySelector('.travel-veil.on'), null, { timeout: 60000 });
+    assert.equal((await state(quick)).mode, 'driving');
+    step('a jump to a far land that is not to be had waits on the paper, and goes back to where it was');
     await context.close();
   }
 

@@ -3,18 +3,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import './dom.js';
-import { landPack, landPacks } from '../scripts/landpacks.mjs';
+import { landPack, landPacks, stampedPack } from '../scripts/landpacks.mjs';
 import { landIds, ownModels, packedModels, whoNames } from '../scripts/modelpack.mjs';
+import { sources } from '../scripts/sources.mjs';
 import { compiledWorldFile } from '../scripts/world.mjs';
 import { VEHICLES } from '../src/core/journal.js';
 import { unpackModels } from '../src/world/modelpack.js';
-import { unpack } from '../src/world/pack.js';
+import { pack, unpack } from '../src/world/pack.js';
 
 /**
  * The most that may be fetched before the game can be played, in bytes: the world and the models, as they were
@@ -34,7 +36,7 @@ const fetched = [];
 /** Whether what is fetched arrives, or the network is gone. */
 let online = true;
 globalThis.fetch = async address => {
-  const name = String(address).split('/').at(-1);
+  const name = String(address).split('/').at(-1).split('?')[0];
   fetched.push(name);
   if (!online) throw new Error('offline');
   const bytes = files[name];
@@ -108,6 +110,54 @@ test('a build ships a pack for each land at an address that is still there when 
   for (const id of ids) {
     assert.match(addresses[id], /^assets\/land-[a-z0-9]+\.bin\?[0-9a-f]{12}$/);
     assert.ok(emitted.includes(addresses[id].split('?')[0]));
+  }
+});
+
+/** Models that a land uses and the rest of the game names as well: there from the start, on purpose. */
+const SHARED = ['bear', 'bus', 'cabin', 'caribou', 'farmpickup', 'lorry', 'lynx', 'moose', 'pickup', 'wolf'];
+/** Lands' own models whose names are also words in these other files, which ask for no such model. */
+const ONLY_WORDS = {
+  eagle: ['alpine.js', 'gorgecritters.js', 'landmarks/alpinewild.js', 'layout.js', 'wildlife.js'],
+  heron: ['critterparts.js', 'critters.js', 'gorge.js', 'gorgecritters.js', 'layout.js'],
+  kite: ['landmarks/footlookout.js', 'landmarks/rockbeach.js', 'layout.js'],
+};
+
+test("a land's own models are asked for in its own files, by name, and nowhere else", async () => {
+  const shared = [...(await whoNames(root))].filter(([, { lands, others }]) => lands.length && others.length);
+  for (const [name, { lands, others }] of shared)
+    assert.ok(
+      SHARED.includes(name),
+      `${name}, of the ${lands}, is fetched before the game can be played, as ${others} have the word in quotes`,
+    );
+
+  const src = join(root, 'src');
+  const code = new Map();
+  for (const file of await sources(src)) code.set(relative(root, file), await readFile(file, 'utf8'));
+  const ofLand = file => file.startsWith('src/world/landmarks/') && ids.some(id => basename(file).startsWith(id));
+  // A file in landmarks/ that only the lands' own files or what builds them use is a land's too, and must be named so.
+  const users = new Map([...code.keys()].map(file => [file, []]));
+  for (const [file, text] of code)
+    for (const [, from] of text.matchAll(/from '(\.[^']+)'/g)) users.get(join(dirname(file), from))?.push(file);
+  const theirs = file => ofLand(file) || file === 'src/world/farbuild.js';
+  const names = [...(await whoNames(root)).keys()];
+  for (const [file, by] of users) {
+    if (!file.startsWith('src/world/landmarks/') || ofLand(file) || !by.length || !by.every(theirs)) continue;
+    for (const name of names)
+      assert.ok(
+        !new RegExp(`['"\`]${name}['"\`]`).test(code.get(file)),
+        `${file} asks for ${name}: begin its name with the id of its land`,
+      );
+  }
+  // Nor is one asked for elsewhere by a name that isn't in quotes, where it wouldn't be there.
+  for (const [file, text] of code) {
+    if (ofLand(file) || file.startsWith('src/dev/')) continue;
+    const plain = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
+    for (const name in own)
+      if (!ONLY_WORDS[name]?.some(one => file === `src/world/${one}`))
+        assert.ok(
+          !new RegExp(`\\b${name}\\b`).test(plain),
+          `${file} has ${name}, a model that is only there with the ${own[name]}: if it is only a word, say so in ONLY_WORDS`,
+        );
   }
 });
 
@@ -227,6 +277,48 @@ for (const land of FAR_LANDS) {
     assert.ok(farFrom(land, ...towards(100)) < COMING);
   });
 }
+
+test('a page takes only the packs it was built with, and is not disturbed by a publish that leaves a land as it is', async () => {
+  const [land] = FAR_LANDS;
+  const { source, stamp } = await stampedPack(root, land.id);
+  assert.equal((await stampedPack(root, land.id)).stamp, stamp, 'the same land has the same stamp each time');
+  assert.equal(unpack(gunzipSync(source)).stamp, stamp);
+  // The same land with its road three metres lower along a stretch, as a later publish might have it.
+  const later = unpack(gunzipSync(source));
+  const field = farField(land);
+  const p = land.road.at((land.border + land.entry) / 2);
+  const level = terrainHeight(p.x, p.z);
+  for (let iz = 0; iz < field.rows; iz++)
+    for (let ix = 0; ix < field.columns; ix++)
+      if (Math.hypot(field.xs[ix] - p.x, field.zs[iz] - p.z) < 60) later.ground.heights[iz * field.columns + ix] -= 3;
+  const packs = createLandPacks({ [land.id]: `later.bin?${stamp}` });
+  for (const changed of [
+    { ...later, stamp: '0123456789ab' },
+    { ground: later.ground, models: later.models },
+  ]) {
+    files['later.bin'] = gzipSync(pack(changed));
+    assert.equal(await packs.send(land), false);
+    assert.ok(!packs.ready(land));
+    assert.equal(terrainHeight(p.x, p.z), level, 'none of it is taken');
+    assert.match(wrong.splice(0).join(), /has changed since this page was loaded/);
+    assert.equal(packs.refused(land).other, `${land.id} ${stamp} ${changed.stamp}`);
+    const before = fetched.length;
+    for (let k = 0; k < 50; k++) {
+      packs.want(land);
+      packs.afresh();
+      await new Promise(setImmediate);
+    }
+    assert.equal(await packs.send(land), false);
+    assert.equal(fetched.length, before, 'and it is not sent for again');
+    packs.letGo(land);
+    assert.equal(packs.refused(land), null);
+  }
+  files['later.bin'] = source;
+  assert.equal(await packs.send(land), true);
+  packs.letGo(land);
+  delete files['later.bin'];
+  assert.deepEqual(wrong, []);
+});
 
 const { maps } = createShadowMaps(new THREE.DirectionalLight());
 const cameraAt = (x, z) => {

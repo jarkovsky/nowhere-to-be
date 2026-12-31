@@ -4,6 +4,7 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import './dom.js';
+import { penetration } from '../src/core/collision.js';
 import { easeDown } from '../src/core/hitch.js';
 import { VEHICLES } from '../src/core/journal.js';
 import { createRide, fitRide, stepRide } from '../src/core/ride.js';
@@ -13,7 +14,7 @@ import { AT_ONCE } from '../src/world/arrivals.js';
 import { createFarLands } from '../src/world/farbuild.js';
 import { FAR_LANDS } from '../src/world/farlands.js';
 import { createLandPacks } from '../src/world/landpacks.js';
-import { SHORT } from '../src/world/landwait.js';
+import { CLOSED, SHORT } from '../src/world/landwait.js';
 import { headingOf } from '../src/world/path.js';
 import { drivingHeight, isDriveable } from '../src/world/terrain.js';
 import { steerTowards } from './helpers.js';
@@ -25,16 +26,34 @@ console.warn = () => {};
 mock.timers.enable({ apis: ['setTimeout'] });
 
 /** The game as far as it matters here: a car on the road to `land`, `before` metres short of its border, and the lands with the packs `load` gives. */
-function onTheWay(land, load, { before = 330, name = 'offroader', speed = 0 } = {}) {
-  const game = { time: 0, solid: 0, tries: [], hardest: 0 };
-  const packs = createLandPacks('*', {
+function onTheWay(
+  land,
+  load,
+  { before = 330, name = 'offroader', speed = 0, taken = () => {}, address = '*', built = () => {}, newer } = {},
+) {
+  const game = { time: 0, solid: 0, tries: [], hardest: 0, failed: 0 };
+  const packs = createLandPacks(address, {
     now: () => game.time * 1000,
-    load: (id, signal) => (game.tries.push(game.time), load(game, signal)),
-    taken: () => {},
+    load: () => (game.tries.push(game.time), load()),
+    taken,
     left: () => {},
   });
   const scene = new THREE.Scene();
-  const lands = createFarLands(scene, { packs, built: (_root, added) => (game.solid += added.length) });
+  const obstacles = [];
+  const lands = createFarLands(scene, {
+    packs,
+    newer,
+    failed: () => game.failed++,
+    built(root, added) {
+      game.solid += added.length;
+      obstacles.push(...added);
+      built(root);
+    },
+    left(_root, added) {
+      game.solid -= added.length;
+      for (const one of added) obstacles.splice(obstacles.indexOf(one), 1);
+    },
+  });
   model.customize('orange', [], name);
   const { road } = land;
   const at = road.at(Math.max(2, land.border - before));
@@ -42,7 +61,10 @@ function onTheWay(land, load, { before = 330, name = 'offroader', speed = 0 } = 
   const wheels = model.spec.wheels.map(wheel => ({ ...wheel }));
   const ride = fitRide(createRide({ x: at.x, z: at.z, heading }), name, wheels, { ...model.size });
   const car = ride.state;
-  const world = createDrivingWorld(car, {});
+  const world = createDrivingWorld(car, {
+    // Few enough to be gone through one by one.
+    obstacles: { near: () => (obstacles.length < 100 ? obstacles : []) },
+  });
   car.y = drivingHeight(car.x, car.z, Infinity);
   stepRide(ride, {}, STEP, world, { held: true });
   Object.assign(car, { speed, vx: -Math.sin(heading) * speed, vz: -Math.cos(heading) * speed });
@@ -74,7 +96,7 @@ function onTheWay(land, load, { before = 330, name = 'offroader', speed = 0 } = 
     assert.equal(scene.children.length, 0, 'nothing of it is drawn');
     assert.equal(game.solid, 0, 'nothing of it is solid');
   };
-  return Object.assign(game, { car, lands, short, drive, nothingOfIt });
+  return Object.assign(game, { car, lands, scene, obstacles, short, drive, nothingOfIt });
 }
 
 const never = () => new Promise(() => {});
@@ -170,7 +192,7 @@ test('a pack that never answers is given up and sent for again', async () => {
   let time = 0;
   const packs = createLandPacks('*', {
     now: () => time,
-    load: (_id, signal) => (signals.push(signal), signals.length < 3 ? never() : {}),
+    load: (_id, { signal }) => (signals.push(signal), signals.length < 3 ? never() : {}),
     taken: () => {},
     left: () => {},
   });
@@ -187,4 +209,146 @@ test('a pack that never answers is given up and sent for again', async () => {
     [true, true, false],
     'the one given up is stopped',
   );
+});
+
+test('a pack that hangs is sent for again at once when somebody waits for it or the connection is back, and one that comes slowly is let come', async () => {
+  const [land] = FAR_LANDS;
+  const tries = [];
+  let time = 0;
+  let load = never;
+  const packs = createLandPacks('*', {
+    now: () => time,
+    load: (_id, hand) => (tries.push(time), load(hand)),
+    taken: () => {},
+    left: () => {},
+  });
+  const lands = createFarLands(new THREE.Scene(), { packs });
+  const pass = async ms => {
+    for (const end = time + ms; time < end; time += 500) {
+      mock.timers.tick(500);
+      await new Promise(setImmediate);
+    }
+  };
+  const first = packs.send(land);
+  await pass(5000);
+  // A jump on the map finds it hanging, and whoever waited for it before goes on waiting.
+  load = async () => ({});
+  const jump = lands.fetch(land.x, land.z);
+  await pass(500);
+  assert.deepEqual(await Promise.all([jump, first]), [true, true]);
+  assert.deepEqual(tries, [0, 5000]);
+
+  // The same when the connection is back, however lately it was sent for.
+  packs.letGo(land);
+  load = never;
+  const second = packs.send(land);
+  await pass(1000);
+  load = async () => ({});
+  lands.online();
+  await pass(500);
+  assert.equal(await second, true);
+  assert.equal(tries.length, 4);
+
+  // One of which a little comes now and then takes as long as it takes, and a jump doesn't begin it again.
+  packs.letGo(land);
+  let done;
+  let hand;
+  load = one => ((hand = one), new Promise(resolve => (done = resolve)));
+  const slow = packs.send(land);
+  await new Promise(setImmediate);
+  for (let k = 0; k < 30; k++) {
+    await pass(2000);
+    hand.heard();
+  }
+  lands.fetch(land.x, land.z);
+  await pass(500);
+  assert.equal(tries.length, 5);
+  done({});
+  assert.equal(await slow, true);
+});
+
+/** Drives up to a land that is given up, on cruise and with the pedal down, and sees what is met there. */
+async function comesToBoards(game, land) {
+  const { car, lands, scene, short, drive } = game;
+  await drive(40, { cruise: true, cruiseSpeed: 10.4 });
+  assert.ok(!lands.wait.holding() && !lands.wait.showing(), 'nothing is waited for');
+  assert.equal(lands.getState()[land.id], 'asleep');
+  assert.ok(
+    scene.children.some(child => child.name === `closed ${land.id}`),
+    'the road is seen to be closed',
+  );
+  await drive(20, { forward: true });
+  assert.ok(short() > CLOSED && short() < CLOSED + 8, `it came to ${short().toFixed(1)} m short`);
+  await drive(3, { backward: true });
+  assert.ok(car.speed < -0.5, 'and can turn back');
+}
+
+for (const land of FAR_LANDS) {
+  test(`the road to the ${land.id} is closed from fence to fence when the land is given up`, async () => {
+    const game = onTheWay(land, async () => ({}), {
+      built: root => {
+        if (!root.name.startsWith('closed')) throw new Error('a model is missing');
+      },
+    });
+    await comesToBoards(game, land);
+    assert.equal(game.failed, 2);
+    assert.equal(game.tries.length, 1);
+    // Not a gap in it, nor beside it.
+    const reach = land.neck.width;
+    for (let side = -reach; side <= reach; side += 0.25) {
+      const { x, z } = land.road.offset(land.border - CLOSED, side);
+      assert.ok(
+        game.obstacles.some(one => penetration(x, z, 0.8, one)),
+        `open ${side} m from the middle`,
+      );
+    }
+    // Far off it is forgotten, and there is another go at it.
+    const { lands, scene } = game;
+    const camera = new THREE.PerspectiveCamera();
+    lands.near(0, 0);
+    lands.update(STEP, camera, null);
+    assert.equal(game.solid, 0);
+    assert.equal(scene.children.length, 0);
+    assert.notEqual(await lands.fetch(land.x, land.z), false, 'the car may be taken there again');
+  });
+}
+
+test('a pack that is refused is not sent for again and again, nor held for', async () => {
+  const [land] = FAR_LANDS;
+  const refused = onTheWay(land, async () => ({}), {
+    taken: () => {
+      throw new Error('Not the ground of the swamp');
+    },
+  });
+  await comesToBoards(refused, land);
+  assert.equal(refused.tries.length, 1);
+  assert.equal(await refused.lands.fetch(land.x, land.z), false, 'nor is the car taken there');
+  // One made for another version of the game, when no newer one is to be had.
+  const asked = [];
+  const other = onTheWay(land, async () => ({ stamp: 'new' }), {
+    address: '*?old',
+    newer: async why => (asked.push(why), false),
+    taken: () => assert.fail('a pack made for another page was taken'),
+  });
+  await comesToBoards(other, land);
+  assert.deepEqual([other.tries.length, asked], [1, [`${land.id} old new`]]);
+});
+
+test('the car waits where a newer game is loaded for it, and its road is closed if that fails', async () => {
+  const [land] = FAR_LANDS;
+  const game = onTheWay(land, async () => ({ stamp: 'new' }), { address: '*?old', newer: async () => true });
+  const { car, lands, short, drive, nothingOfIt } = game;
+  await drive(
+    20,
+    { cruise: true, cruiseSpeed: 10.4 },
+    () => (assert.ok(!lands.wait.renewable()), short() < SHORT + 20),
+  );
+  await drive(30, { cruise: true, cruiseSpeed: 10.4 }, lands.wait.holding);
+  assert.ok(lands.wait.renewable() && lands.wait.showing());
+  assert.equal(lands.refused(car.x, car.z), `${land.id} old new`);
+  nothingOfIt();
+  lands.giveUp();
+  await drive(10, { cruise: true, cruiseSpeed: 10.4 });
+  assert.ok(!lands.wait.holding() && game.solid > 0);
+  assert.ok(short() > CLOSED);
 });

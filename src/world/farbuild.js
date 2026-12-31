@@ -13,7 +13,7 @@ import { farField } from './farfields.js';
 import { hiddenBelow, lookOverHills, outlookOver } from './hills.js';
 import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
 import { landPacks } from './landpacks.js';
-import { createLandWait } from './landwait.js';
+import { CLOSED, createLandWait } from './landwait.js';
 import { SPANS } from './layout.js';
 import { spanSlices } from './landmarks/spans.js';
 import { groundSlices } from './ground.js';
@@ -28,6 +28,7 @@ import { SHORT_OF_BORDER } from './landmarks/farways.js';
 import { landGrass } from './landgrass.js';
 import { PASSES, PLANTED } from './passes.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
+import { closeRoad } from './roadclosed.js';
 import { createScatter } from './scatter.js';
 import { worldGround } from './scenery.js';
 import { SIGHT, comingIntoView, lostInHaze } from './sight.js';
@@ -71,6 +72,8 @@ const WOODED = { rainforest: 110 };
 const BROAD = 4.6;
 /** Leafy things further off than this are drawn more plainly still than from near by, in metres, in the land with the most of them. */
 const PLAIN = { rainforest: 330 };
+/** On a jump, a pack nothing has come of for this long is sent for again rather than waited for, in ms. */
+const HUSHED = 3000;
 /** The fences are drawn within this of the camera, as the rest of the world's are. */
 const FENCE_RANGE = 450;
 /** The size of the squares a sheet of water is laid in, in metres. */
@@ -259,14 +262,21 @@ function onCard(roots) {
  * stands on the ground.
  */
 class FarLand {
-  constructor(land, scene, { built, left, failed }, { sending, forget, full }, packs, leaving) {
+  constructor(land, scene, { built, left, failed, newer }, { sending, forget, full }, packs, leaving) {
     this.land = land;
     this.scene = scene;
     this.built = built;
     this.left = left;
     this.failed = failed;
+    this.newer = newer;
     /** How many times it couldn't be built since the camera last came to it. */
     this.lost = 0;
+    /** Why its pack was refused (see landpacks.js), whether the game as it is published now would have the land, and whether nothing would. */
+    this.refusal = null;
+    this.renewable = false;
+    this.closed = false;
+    /** What closes the road to it while it can't be had, or null. */
+    this.boards = null;
     this.sending = sending;
     this.forget = forget;
     this.full = full;
@@ -409,7 +419,47 @@ class FarLand {
 
   /** Whether it is still to be built: asked of a land that is near, as every frame goes by all of them. */
   get wanted() {
-    return !this.awake && this.lost < TRIES;
+    return !this.awake && !this.given;
+  }
+
+  /** Whether it is given up: its road is closed until the camera has been far off, and then it is tried anew. */
+  get given() {
+    return this.closed || this.lost >= TRIES;
+  }
+
+  /** Its pack will not do: it is given up, unless the game as it is published now has the land its pack is for. */
+  refuse(refusal) {
+    if (this.refusal === refusal) return;
+    this.refusal = refusal;
+    if (!refusal.other) this.closed = true;
+    else
+      this.newer(refusal.other).then(there => {
+        if (this.refusal === refusal) this[there ? 'renewable' : 'closed'] = true;
+      });
+  }
+
+  /** Closes the road to it, or opens it again. */
+  shut(on) {
+    if (on === Boolean(this.boards)) return;
+    if (on) {
+      const { root, obstacles } = closeRoad(this.land, CLOSED);
+      this.boards = { root, obstacles, places: [] };
+      this.scene.add(root);
+      this.built(this.boards);
+    } else {
+      this.left(this.boards);
+      this.scene.remove(this.boards.root);
+      this.leaving.push(...onCard([this.boards.root]));
+      this.boards = null;
+    }
+  }
+
+  /** Called once the camera and the car are far off: whatever stood in the way of it is forgotten, and it is tried anew when the camera is back. */
+  forgive() {
+    this.shut(false);
+    this.refusal = null;
+    this.renewable = this.closed = false;
+    this.lost = 0;
   }
 
   /**
@@ -500,7 +550,8 @@ function takeOut(list, gone) {
  * The far lands of `scene`. `built(root, obstacles, land)` is told of what each adds whenever it is
  * built (see builtLater in game.js) and `left(root, obstacles, land)` of the same when it is let go of. What the
  * camera and the weather must know of is added to `occluders`, `roofs` and `shelters` (see
- * landmarks/index.js), and taken out again. `sender` sends what a land is drawn with to the
+ * landmarks/index.js), and taken out again. `newer(other)` resolves to whether the game has been published again with
+ * the land that a refused pack is for (see landpacks.js). `sender` sends what a land is drawn with to the
  * graphics card (see sending.js), `packs` are what the lands are made from (see landpacks.js), and
  * `failed(id, error)` is told of one that can't be built.
  */
@@ -512,6 +563,7 @@ export function createFarLands(
     failed = (id, error) => {
       throw error;
     },
+    newer = async () => false,
     sender = NO_SENDER,
     packs = landPacks,
     occluders = [],
@@ -536,6 +588,7 @@ export function createFarLands(
         left(root, obstacles, land);
       },
       failed,
+      newer,
     };
     return new FarLand(land, scene, told, sender, packs, leaving);
   });
@@ -551,9 +604,26 @@ export function createFarLands(
      * then, or is null if nothing was missing.
      */
     fetch(x, z) {
-      const missing = lands.filter(({ land }) => !packs.ready(land) && farFrom(land, x, z) < THERE);
+      const near = lands.filter(({ land }) => farFrom(land, x, z) < THERE);
+      if (near.some(one => one.given)) return Promise.resolve(false);
+      const missing = near.filter(({ land }) => !packs.ready(land));
       if (!missing.length) return null;
+      packs.afresh?.(HUSHED);
       return Promise.all(missing.map(({ land }) => packs.send(land))).then(here => here.every(Boolean));
+    },
+    /** Whether all the ground a camera put at (x, z) would need is there. */
+    there: (x, z) => lands.every(one => one.awake || farFrom(one.land, x, z) >= THERE),
+    /** What tells the refused pack of a land near (x, z) from the one the page was built with, or null (see landpacks.js). */
+    refused(x, z) {
+      const near = lands.find(({ land }) => farFrom(land, x, z) < THERE && packs.refused?.(land)?.other);
+      return near ? packs.refused(near.land).other : null;
+    },
+    /** Has whatever is on its way sent for again: the connection is back. */
+    online: () => packs.afresh?.(),
+    /** Gives up the land the car stands waiting for, whose pack was refused and which no newer game has after all. */
+    giveUp() {
+      const one = lands.find(({ renewable }) => renewable);
+      if (one) Object.assign(one, { renewable: false, closed: true });
     },
     /** Builds for about `budget` milliseconds whichever land the camera at (x, z) is coming to. */
     step(x, z, budget) {
@@ -581,10 +651,17 @@ export function createFarLands(
     near(x, z, within = THERE) {
       for (const one of lands) {
         one.far = farFrom(one.land, x, z);
-        if (one.far > GONE) one.leavePack();
-        else if (one.far < FETCHED && one.wanted) {
-          if (!one.buildable) packs.want(one.land);
-          else if (one.far < within) one.finish();
+        if (one.far > GONE) {
+          one.leavePack();
+        } else if (one.far < FETCHED) {
+          if (one.wanted && one.buildable) {
+            if (one.far < within) one.finish();
+          } else if (one.wanted) {
+            const refusal = packs.refused?.(one.land);
+            if (refusal) one.refuse(refusal);
+            else packs.want(one.land);
+          }
+          if (one.given && !one.boards) one.shut(true);
         }
       }
     },
@@ -602,14 +679,14 @@ export function createFarLands(
         frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       }
       for (const one of lands) {
-        if (!one.awake && !one.slices && !one.lost) continue;
+        if (!one.awake && !one.slices && !one.given && !one.lost && !one.refusal) continue;
         // Built for the car (see step) and drawn for the camera, which may be somewhere else for a while.
         const far = Math.min(farFrom(one.land, eye.x, eye.z), car ? farFrom(one.land, car.x, car.z) : Infinity);
         if (far > GONE) {
           // Those that aren't drawn every frame would keep its shadows.
           if (one.awake && maps) for (const map of maps) map.due = true;
           one.drop();
-          one.lost = 0;
+          one.forgive();
         }
         if (!one.awake) continue;
         const shows = one.shows(eye);

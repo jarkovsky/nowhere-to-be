@@ -4,6 +4,7 @@ import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import * as THREE from 'three';
 import { createChaseCamera } from '../src/core/camera.js';
 import { createObstacleIndex } from '../src/core/collision.js';
@@ -233,13 +234,15 @@ test('nothing is left of a land that breaks while it is built, however far it ha
   lands.near(land.x, land.z);
   assert.equal(lands.waiting(land.x, land.z), false);
   assert.equal(lands.room(land.x, land.z), Infinity, 'it is given up');
+  assert.equal(game.scene.children.at(-1).name, `closed ${land.id}`, 'and its road is closed');
   // Only until the car has been far off.
   breaks = false;
   look(0, 0);
+  assert.ok(isDeepStrictEqual(heldBy(game), before), 'and then the road is open again');
   lands.near(land.x, land.z);
   assert.equal(lands.getState()[land.id], 'awake');
   look(0, 0);
-  assert.deepEqual(heldBy(game), before);
+  assert.ok(isDeepStrictEqual(heldBy(game), before));
 });
 
 test('going to and fro at the edge of a land builds it once', () => {
