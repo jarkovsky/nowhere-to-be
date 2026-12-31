@@ -1420,6 +1420,20 @@
         { "name": "door", "parent": null, "triangles": 156 }
       ]
     },
+    "firetower": {
+      "kind": "landmark",
+      "source": "0471a72fedf6f878",
+      "file": "f8fe98da76092ddf",
+      "blender": "5.2.1",
+      "bytes": 127468,
+      "triangles": 2982,
+      "far": 314,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 314 },
+        { "name": "firetower", "parent": null, "triangles": 2930 },
+        { "name": "flag", "parent": null, "triangles": 52 }
+      ]
+    },
     "fishingboat": {
       "kind": "prop",
       "source": "70cf4befd84d530c",
