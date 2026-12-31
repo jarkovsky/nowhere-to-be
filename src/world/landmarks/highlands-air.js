@@ -15,7 +15,33 @@ const MIDDLE = { x: HIGHLANDS.x, z: HIGHLANDS.z };
 /** What the lights are drawn with, kept from one visit to the next. */
 let lights = null;
 /** They are made for a coast: here they hang over a plain that lies high, and stand taller and brighter, over the ice and the mountains. */
-const SKY = { up: 150, tall: 1.5, bright: 2.3 };
+const SKY = { up: 150, tall: 1.5, bright: 1.8 };
+/**
+ * The parts of aurora.js's shader that are different here: a leafier green with the violet along the top, and rays of
+ * every width and strength, in loose bunches with quiet stretches between them, where a coast has them all alike.
+ */
+const SOFTER = [
+  ['vec3(0.22, 0.95, 0.52)', `vec3(${LIGHTS.green})`],
+  ['vec3(0.55, 0.38, 0.95)', `vec3(${LIGHTS.violet})`],
+  ['smoothstep(0.25, 0.9, v)', 'smoothstep(0.3, 0.8, v)'],
+  [
+    'sin(vUv.x * 160.0 + sin(vUv.x * 17.0 + time * 0.2 + seed) * 4.0 + v * 3.0)',
+    `(0.6 * sin(vUv.x * 57.0 + sin(vUv.x * 13.0 + time * 0.06 + seed) * 4.5 + v * 1.5)
+      + 0.4 * sin(vUv.x * 141.0 - time * 0.05 + sin(vUv.x * 29.0 + seed) * 3.5 + v * 2.0))
+      * smoothstep(-0.7, 0.8, sin(vUv.x * 21.0 + seed * 2.3 - time * 0.04))`,
+  ],
+  ['* bright * edge', `* bright * ${LIGHTS.strength('vUv.x', 'time')} * edge`],
+];
+
+function softerLook() {
+  const look = auroraLook();
+  for (const material of look.materials)
+    for (const [was, is] of SOFTER) {
+      if (!material.fragmentShader.includes(was)) throw new Error(`the northern lights have no ${was} any more`);
+      material.fragmentShader = material.fragmentShader.replace(was, is);
+    }
+  return look;
+}
 
 /** The northern lights: over the glacier here, for whoever stands at the lagoon or by the tent. */
 export function buildAurora(group) {
@@ -23,7 +49,7 @@ export function buildAurora(group) {
   sky.position.y = SKY.up;
   sky.scale.y = SKY.tall;
   group.add(sky);
-  const aurora = createAurora(sky, (lights ??= auroraLook()));
+  const aurora = createAurora(sky, (lights ??= softerLook()));
   aurora.update(0, MIDDLE, 1, LIGHTS.turn);
   let time = 0;
   return {

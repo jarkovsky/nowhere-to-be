@@ -79,7 +79,7 @@ const FRAGMENT = /* glsl */ `
         float waves = 0.5 + 0.5 * sin( u * 7.0 - lightsTime * 0.16 + seed * 1.7 );
         float bright = smoothstep( 0.1, 0.8, waves * 0.8 + 0.3 * sin( u * 3.0 + lightsTime * 0.05 ) );
         bright *= smoothstep( 0.0, 0.1, u ) * ( 1.0 - smoothstep( 0.9, 1.0, u ) );
-        mirrored += mix( vec3( 0.22, 0.95, 0.52 ), vec3( 0.55, 0.38, 0.95 ), smoothstep( 0.25, 0.9, v ) ) * body * bright * lightsAmount * 0.32;
+        mirrored += mix( LIGHTS_GREEN, LIGHTS_VIOLET, smoothstep( 0.3, 0.8, v ) ) * body * bright * ${LIGHTS.strength('u', 'lightsTime')} * lightsAmount * 0.3;
       }
     }
 
@@ -152,6 +152,8 @@ waterMaterial.onBeforeCompile = shader => {
       `#include <common>
       #define ICE_HIGH ${brink.toFixed(1)}
       #define LIGHTS_TURN ${LIGHTS.turn.toFixed(2)}
+      #define LIGHTS_GREEN vec3( ${LIGHTS.green} )
+      #define LIGHTS_VIOLET vec3( ${LIGHTS.violet} )
       uniform float lightsAmount;
       uniform float lightsTime;
       uniform sampler2D groundDetail;
