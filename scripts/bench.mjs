@@ -222,9 +222,17 @@ async function setOff({ name, most, vehicle }) {
 const sorted = values => [...values].sort((a, b) => a - b);
 const part = (ordered, share) =>
   ordered.length ? ordered[Math.min(ordered.length - 1, Math.floor(ordered.length * share))] : 0;
+/** The mean is kept too, in the file `--json` writes: work spread evenly over the frames raises the middle one without there being more of it. */
 const spreadOf = values => {
   const ordered = sorted(values);
-  return { half: part(ordered, 0.5), p95: part(ordered, 0.95), p99: part(ordered, 0.99), most: ordered.at(-1) ?? 0 };
+  const mean = ordered.length ? ordered.reduce((sum, value) => sum + value, 0) / ordered.length : 0;
+  return {
+    half: part(ordered, 0.5),
+    mean,
+    p95: part(ordered, 0.95),
+    p99: part(ordered, 0.99),
+    most: ordered.at(-1) ?? 0,
+  };
 };
 
 /** How even the steps of `at` are from frame to frame, while they are over `least`: see "judder" above. */
