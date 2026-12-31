@@ -11,7 +11,7 @@ import { stepDirt } from './core/dirt.js';
 import { CRUISE_SPEEDS, rearSteerAngle, steerAngle } from './core/driving.js';
 import { RESPONDERS, VEHICLES, createJournal } from './core/journal.js';
 import { createRenewal } from './core/renew.js';
-import { baseOf, createParkUp, guided as guidedParked, stepParkUp } from './core/parkup.js';
+import { baseOf, bayShown, createParkUp, guided as guidedParked, stepParkUp } from './core/parkup.js';
 import { carriedHeight, unsettle } from './core/chassis.js';
 import { createRide, fitRide, placeRide, stepRide } from './core/ride.js';
 import { settleWheels } from './core/suspension.js';
@@ -1130,7 +1130,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
 
   /** Parked up at a base, the camera turns to where the place answers from. */
   function baseWatch() {
-    const door = parkUp.parked?.door;
+    // Inside, it stays behind the car.
+    const door = parkUp.shownIn ? null : parkUp.parked?.door;
     return door ? { ...door, zoom: 1.05, pitch: 0.04, toward: 0.4, ease: 1.3 } : null;
   }
 
@@ -1689,8 +1690,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       if (greeting.toot > 0 && (greeting.toot -= dt) <= 0 && parkUp.parked) {
         sound.otherHorn(parkUp.parked.door?.x, parkUp.parked.door?.z);
       }
-      baseBay.update(dt, baseOf(BASES, responder), Boolean(parkUp.parked));
-      landmarks.setResponder(driven, parkUp.parked);
+      baseBay.update(dt, bayShown(parkUp, baseOf(BASES, responder)), Boolean(parkUp.parked));
+      landmarks.setResponder(driven, parkUp.parked, state);
       for (const mark of BASE_MARKS) mark.shown = mark.vehicles.includes(responder);
       // A tow truck lets its wheel-lift down for a car it tows, and turns its beacons while it does.
       const rescueRig = stranded.rig();

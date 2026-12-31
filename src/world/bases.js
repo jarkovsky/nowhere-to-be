@@ -5,7 +5,9 @@
 // parked in it faces (as the car's: 0 faces -Z, and it turns anticlockwise as it grows), and for a
 // base at a place on the map, that place, whose picture gives way to the base's while it shows;
 // for a bay under a roof, how high over the ground its arrow bobs, clear over the roof; and `door`,
-// where the place answers from, which the camera turns to.
+// where the place answers from, which the camera turns to. A base whose place is driven into has a
+// second bay, `inside`: once parked in the first, the vehicle is shown on to that one, which takes it
+// from `reach` away though its ring is drawn `ring` across, and until it has been `away` metres from it.
 import { NEWTOWN, VILLAGE } from './layout.js';
 import { headingOf } from './path.js';
 
@@ -21,13 +23,23 @@ function atStation(across, out) {
  * the village's own fire engine stands, facing the road, its back clear of the eaves.
  */
 export const FIRE_STATION_BAY = {
-  ...atStation(-2.6, 5.7),
+  ...atStation(VILLAGE.fireStation.bay, 7),
   heading: headingOf(Math.sin(VILLAGE.fireStation.rotation), Math.cos(VILLAGE.fireStation.rotation)),
 };
-const FIRE_STATION_DOOR = atStation(-0.5, 1);
+const FIRE_STATION_DOOR = atStation(-2, 1);
+/** The bay in its hall, half way between the front door and the back one, which it is driven into from the front and out of at the back. */
+export const FIRE_STATION_HALL = {
+  ...atStation(VILLAGE.fireStation.bay, -8.8),
+  heading: FIRE_STATION_BAY.heading + Math.PI,
+  via: [atStation(VILLAGE.fireStation.bay, 2.6)],
+  ring: 1.9,
+  reach: 3.6,
+  away: 30,
+  arrow: 4,
+};
 
 export const BASES = [
-  { vehicles: ['fireengine'], door: FIRE_STATION_DOOR, ...FIRE_STATION_BAY },
+  { vehicles: ['fireengine'], door: FIRE_STATION_DOOR, ...FIRE_STATION_BAY, inside: FIRE_STATION_HALL },
   // The new town's police station, its bay in the yard, and its hospital, its bay under the canopy.
   {
     vehicles: ['police'],
