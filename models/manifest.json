@@ -2908,6 +2908,22 @@
         { "name": "far", "parent": null, "triangles": 150 }
       ]
     },
+    "petrified": {
+      "kind": "prop",
+      "source": "df07c2455c6e659b",
+      "file": "aa65dd049754283c",
+      "blender": "5.2.1",
+      "bytes": 140500,
+      "triangles": 2152,
+      "far": 364,
+      "nodes": [
+        { "name": "chips", "parent": null, "triangles": 108 },
+        { "name": "far.long", "parent": null, "triangles": 260 },
+        { "name": "far.short", "parent": null, "triangles": 104 },
+        { "name": "long", "parent": null, "triangles": 1464 },
+        { "name": "short", "parent": null, "triangles": 580 }
+      ]
+    },
     "pickup": {
       "kind": "garage",
       "source": "d17076b66bdcd473",
@@ -3349,6 +3365,21 @@
         { "name": "wheel.rl", "parent": null, "triangles": 696 },
         { "name": "wheel.rr", "parent": null, "triangles": 696 },
         { "name": "winch", "parent": null, "triangles": 0 }
+      ]
+    },
+    "rattlesnake": {
+      "kind": "animal",
+      "source": "9ea7f754f24f5caf",
+      "file": "9a0b87b68eb8cf02",
+      "blender": "5.2.1",
+      "bytes": 58076,
+      "triangles": 1072,
+      "far": 100,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 784 },
+        { "name": "head", "parent": "body", "triangles": 132 },
+        { "name": "rattle", "parent": "body", "triangles": 156 },
+        { "name": "far", "parent": null, "triangles": 100 }
       ]
     },
     "recoverytruck": {
@@ -4078,6 +4109,24 @@
         { "name": "wheel.fr", "parent": null, "triangles": 468 },
         { "name": "wheel.rl", "parent": null, "triangles": 468 },
         { "name": "wheel.rr", "parent": null, "triangles": 468 }
+      ]
+    },
+    "tortoise": {
+      "kind": "animal",
+      "source": "25afce7f51c66955",
+      "file": "15d2c5f9f3cb5d65",
+      "blender": "5.2.1",
+      "bytes": 63136,
+      "triangles": 1050,
+      "far": 124,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 722 },
+        { "name": "head", "parent": "body", "triangles": 132 },
+        { "name": "leg.fl", "parent": "body", "triangles": 56 },
+        { "name": "leg.fr", "parent": "body", "triangles": 56 },
+        { "name": "leg.rl", "parent": "body", "triangles": 42 },
+        { "name": "leg.rr", "parent": "body", "triangles": 42 },
+        { "name": "far", "parent": null, "triangles": 124 }
       ]
     },
     "toucan": {
