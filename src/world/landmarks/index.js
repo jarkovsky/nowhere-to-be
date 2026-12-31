@@ -4,58 +4,58 @@ import { bridgeSlices } from './bridge.js';
 import { bridgeLight, buildShallows, insideBridge, spanSlices } from './spans.js';
 import { buildTunnel, insideTunnel as insideEchoTunnel } from './tunnel.js';
 import { buildWaterfall } from './waterfall.js';
-import { buildBeckFalls } from './beckfalls.js';
+import { beckFallsSlices } from './beckfalls.js';
 import { ROCK_RAIL_SECTORS, rockRailSlices } from './rockrails.js';
 import { ROCK_DISTRICTS, rockDistrictSlices } from './rocktowers.js';
 import { rockCastleSlices } from './rockcastle.js';
 import { insideRockTunnel, rockTunnelLight, rockTunnelSlices } from './rocktunnel.js';
-import { buildRockFalls } from './rockfalls.js';
-import { buildRockFolk } from './rockfolk.js';
+import { rockFallsSlices } from './rockfalls.js';
+import { rockFolkSlices } from './rockfolk.js';
 import { buildTrail } from './trail.js';
 import { rockCampSlices } from './rockcamp.js';
-import { buildRockBeach } from './rockbeach.js';
-import { buildSandPit } from './sandpit.js';
+import { rockBeachSlices } from './rockbeach.js';
+import { sandPitSlices } from './sandpit.js';
 import { quarrySlices } from './quarry.js';
 import { buildScrapyard } from './scrapyard.js';
 import { footFarmSlices } from './footfarm.js';
-import { buildForestCanal } from './forestcanal.js';
-import { buildForestSites } from './forestsites.js';
+import { forestCanalSlices } from './forestcanal.js';
+import { forestSitesSlices } from './forestsites.js';
 import { arcticWildSlices } from './arcticwild.js';
 import { glacierSlices, iceHarbourSlices, iceShoreSlices } from './frozensea.js';
-import { buildGorgeCastle } from './gorgecastle.js';
-import { buildGorgeDam } from './gorgedam.js';
-import { buildGorgeSites } from './gorgesites.js';
+import { gorgeCastleSlices } from './gorgecastle.js';
+import { gorgeDamSlices } from './gorgedam.js';
+import { gorgeSitesSlices } from './gorgesites.js';
 import { newtownStreetSlices } from './newtownstreets.js';
 import { newtownHouseSlices } from './newtownhouses.js';
 import { newtownSiteSlices } from './newtownsites.js';
 import { newtownStationSlices } from './newtownstation.js';
 import { beachShoreSlices } from './beachshore.js';
-import { buildBeachLight } from './beachlight.js';
+import { beachLightSlices } from './beachlight.js';
 import { beachRockSlices } from './beachrocks.js';
 import { beachCampSlices } from './beachcamp.js';
-import { buildBeachWild } from './beachwild.js';
+import { beachWildSlices } from './beachwild.js';
 import { sawmillSlices } from './sawmill.js';
 import { footOrchardSlices } from './footorchard.js';
-import { buildFootLookout } from './footlookout.js';
+import { footLookoutSlices } from './footlookout.js';
 import { footFieldSlices } from './footfields.js';
-import { buildFootFlock } from './footflock.js';
+import { footFlockSlices } from './footflock.js';
 import { FOOT_RAIL_SECTORS, buildFootRails } from './footrails.js';
 import { buildFootTrain, footStationSlices } from './footstation.js';
 import {
   FOOT_LINESIDE_SECTORS,
   FOOT_TRACK_SECTORS,
   buildFootCrossing,
-  buildFootViaduct,
+  footViaductSlices,
   footLinesideSlices,
   footPortalsSlices,
   footTrackSlices,
 } from './footline.js';
 import { footHousesSlices } from './foothouses.js';
 import { footSquareSlices } from './footsquare.js';
-import { buildFootGarage } from './footgarage.js';
+import { footGarageSlices } from './footgarage.js';
 import { footChateauSlices } from './footchateau.js';
-import { buildFootDam } from './footdam.js';
-import { buildFootMill } from './footmill.js';
+import { footDamSlices } from './footdam.js';
+import { footMillSlices } from './footmill.js';
 import { footPondsSlices } from './footponds.js';
 import { insideOldTunnel, oldTunnelLight, oldTunnelSlices } from './oldtunnel.js';
 import { buildSea, harbourSlices } from './harbour.js';
@@ -64,12 +64,12 @@ import { shipyardSlices } from './shipyard.js';
 import { portTownSlices } from './porttown.js';
 import { islandSlices } from './island.js';
 import { islandTownSlices } from './islandtown.js';
-import { buildIslandWild } from './islandwild.js';
-import { buildVolcano } from './volcano.js';
-import { buildFarIce, seaIceSlices } from '../seaice.js';
+import { islandWildSlices } from './islandwild.js';
+import { volcanoSlices } from './volcano.js';
+import { farIceSlices, seaIceSlices } from '../seaice.js';
 import { RIB_WALLS, ROCK_WALLS, ribWallSlices, rockWallSlices } from './rockwalls.js';
 import { castleSlices } from './castle.js';
-import { buildHamlet } from './hamlet.js';
+import { hamletSlices } from './hamlet.js';
 import { campsiteSlices } from './camp.js';
 import { buildFarm } from './farm.js';
 import { buildTower } from './tower.js';
@@ -91,7 +91,7 @@ import { buildSigns } from './signs.js';
 import { buildAirfield } from './airfield.js';
 import { buildRockGate } from './rockgate.js';
 import { buildFjord } from './fjord.js';
-import { buildLofoten } from './lofoten.js';
+import { lofotenSlices } from './lofoten.js';
 import { buildFarms } from './farms.js';
 import { buildVillage } from './village.js';
 import { buildDepot } from './depot.js';
@@ -111,9 +111,9 @@ import { mountainYardSlices } from './mtnyard.js';
 import { insideMountainMine, mineTunnelLight } from '../mineplan.js';
 import { alpineHutSlices, refugeSlices } from './alpinehut.js';
 import { chairliftSlices } from './chairlift.js';
-import { buildSummitTop } from './summittop.js';
-import { buildIcefallFoot } from './icefoot.js';
-import { buildFrozenLake } from './frozenlake.js';
+import { summitTopSlices } from './summittop.js';
+import { icefallFootSlices } from './icefoot.js';
+import { frozenLakeSlices } from './frozenlake.js';
 import { waysideSlices } from './wayside.js';
 import { alpineWildSlices } from './alpinewild.js';
 import { buildHeaps } from '../heaps.js';
@@ -154,6 +154,8 @@ export const insideTunnel = (x, z) =>
 
 /** Closer than this a landmark stays in the picture even out of view: its shadow may fall into view. */
 const CLOSE = 300;
+/** One that will be near enough to be made out once the camera is this much nearer is sent to the graphics card meanwhile, in metres. */
+const COMING = 60;
 
 /** What lies within this many metres of the middle of the world as it is built hasn't been put in its place yet (see reachOf). */
 const UNPLACED = 4;
@@ -246,7 +248,10 @@ export const fromStart = ({ x, z, radius }) =>
  * would stretch the reach of a landmark on the far side of the map across the whole of it. A group
  * whose reach can't be told counts as reaching everywhere.
  */
-export function reachOf(group, room = true) {
+export const reachOf = (group, room = true) => runToEnd(reachSlices(group, room));
+
+/** The same, a few of its meshes at a time (see core/slices.js): a landmark may be of a hundred, some of many thousand corners. */
+export function* reachSlices(group, room = true) {
   const box = new THREE.Box3();
   const part = new THREE.Box3();
   const matrix = new THREE.Matrix4();
@@ -259,10 +264,26 @@ export function reachOf(group, room = true) {
     return placed;
   };
   group.updateWorldMatrix(true, true);
+  const meshes = [];
   group.traverse(mesh => {
-    if (!mesh.isMesh) return;
-    mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
-    if (!mesh.isInstancedMesh) return add(mesh.geometry, mesh.matrixWorld);
+    if (mesh.isMesh) meshes.push(mesh);
+  });
+  let looked = 0;
+  for (const mesh of meshes) {
+    // A rest after every ten thousand corners or so.
+    if (looked > 10000) {
+      looked = 0;
+      yield 'reach';
+    }
+    if (!mesh.geometry.boundingBox) {
+      looked += mesh.geometry.attributes.position.count + 200;
+      mesh.geometry.computeBoundingBox();
+    }
+    if (!mesh.isInstancedMesh) {
+      add(mesh.geometry, mesh.matrixWorld);
+      continue;
+    }
+    looked += mesh.count * 5;
     let placed = true;
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, matrix);
@@ -272,7 +293,7 @@ export function reachOf(group, room = true) {
     if (!placed && mesh.boundingSphere?.radius > 0) {
       box.union(mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld).getBoundingBox(part));
     }
-  });
+  }
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   if (box.isEmpty() || !Number.isFinite(sphere.radius)) {
     return Object.assign(new THREE.Sphere(new THREE.Vector3(), Infinity), { top: Infinity });
@@ -313,9 +334,9 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
    * out from across the map: a rail, or a rock tower a mile off. For one that mountains hide from
    * most places it may be a function of where the camera is, giving how far off it is drawn from
    * there. `build` may build it in slices (see core/slices.js), and then it is hidden until it is
-   * all there.
+   * all there. `finish(group)` does whatever is left to be done to it then.
    */
-  function* making(name, build, roams = 0, sight = SIGHT) {
+  function* making(name, build, roams = 0, sight = SIGHT, finish = null) {
     const group = new THREE.Group();
     group.name = name;
     scene.add(group);
@@ -324,19 +345,25 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     let result = build(group, obstacles);
     if (inSlices(result)) result = yield* result;
     yield name;
-    group.visible = true;
     group.userData.obstacles = obstacles.slice(before);
     if (result?.shelters) shelters.push(...result.shelters);
+    const sphere = yield* reachSlices(group);
+    if (finish) {
+      yield name;
+      finish(group);
+    }
     places[name] = {
       group,
-      sphere: reachOf(group),
+      sphere,
       near: true,
+      coming: true,
       shown: true,
       awake: true,
       sight,
       returns: result !== undefined,
     };
     places[name].sphere.radius += roams;
+    group.visible = true;
     return result;
   }
   const make = (name, build, roams, sight) => runToEnd(making(name, build, roams, sight));
@@ -348,7 +375,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     // What the building gives back is filled in once it is built; until then the place is out of sight.
     const result = {};
     const sphere = new THREE.Sphere(new THREE.Vector3(known.x, 0, known.z), known.radius);
-    places[name] = { group: null, sphere, near: false, shown: false, awake: false, sight };
+    places[name] = { group: null, sphere, near: false, coming: false, shown: false, awake: false, sight };
     later.add({
       name,
       x: known.x,
@@ -359,12 +386,10 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       near: typeof sight === 'function' ? NEAR : Math.min(sight, NEAR),
       // Built a slice at a time once the game is under way, as the landmark's own building allows.
       *build() {
-        Object.assign(result, yield* making(name, build, roams, sight));
+        Object.assign(result, yield* making(name, build, roams, sight, separateMeshKinds));
         if (result.occluders) occluders.push(...result.occluders);
         if (result.roofs) roofs.push(...result.roofs);
-        yield name;
         const { group } = places[name];
-        separateMeshKinds(group);
         return { root: group, obstacles: group.userData.obstacles };
       },
     });
@@ -373,7 +398,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   own('bridge', bridgeSlices);
   const tunnel = own('tunnel', buildTunnel);
   const waterfall = own('waterfall', buildWaterfall);
-  const beckFalls = own('beckfalls', buildBeckFalls);
+  const beckFalls = own('beckfalls', beckFallsSlices);
   const camps = own('camp', campsiteSlices);
   const farm = own('farm', buildFarm);
   yield 'valley';
@@ -406,7 +431,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const gate = own('rockgate', buildRockGate);
   const fjord = own('fjord', buildFjord);
   yield 'airfield';
-  const lofoten = own('lofoten', buildLofoten);
+  const lofoten = own('lofoten', lofotenSlices);
   yield 'lofoten';
   const farms = own('farms', buildFarms);
   const village = own('village', buildVillage);
@@ -439,7 +464,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   own('shallows', buildShallows);
   const castle = own('castle', castleSlices);
   yield 'lakeland';
-  const hamlet = own('hamlet', buildHamlet);
+  const hamlet = own('hamlet', hamletSlices);
   own('heaps', group => buildHeaps(group));
   own('scrapyard', buildScrapyard, 0, 600);
   for (const home of CRITTER_HOMES) own(`critter-${home.id}`, home.build, 0, home.sight);
@@ -450,20 +475,20 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   for (const district of ROCK_DISTRICTS) own(`rocks-${district}`, rockDistrictSlices(district), 0, 1400);
   own('rockcastle', rockCastleSlices, 0, 1400);
   const rockTunnel = own('rocktunnel', rockTunnelSlices, 0, 900);
-  const rockFalls = own('rockfalls', buildRockFalls, 0, 900);
-  const rockFolk = own('rockfolk', buildRockFolk, 0, 900);
+  const rockFalls = own('rockfalls', rockFallsSlices, 0, 900);
+  const rockFolk = own('rockfolk', rockFolkSlices, 0, 900);
   own('trail', buildTrail, 0, 300);
   // The camp on the square is drawn from a long way off; the beach and the sand pit, which are small, from nearer.
   const rockCamp = own('rockcamp', rockCampSlices, 0, 900);
-  const rockBeach = own('rockbeach', buildRockBeach, 0, 450);
-  const sandPit = own('sandpit', buildSandPit, 0, 450);
+  const rockBeach = own('rockbeach', rockBeachSlices, 0, 450);
+  const sandPit = own('sandpit', sandPitSlices, 0, 450);
   // The foothills' rails and lineside fences run all over that land, as the rock town's do over its own.
   for (let k = 0; k < FOOT_RAIL_SECTORS; k++) own(`footrails-${k}`, buildFootRails(k), 0, 300);
   // The branch line's track in the same way, with its sleepers and poles only near, its viaduct and
   // portals from afar and its three level crossings.
   for (let k = 0; k < FOOT_TRACK_SECTORS; k++) own(`foottrack-${k}`, footTrackSlices(k), 0, 450);
   for (let k = 0; k < FOOT_LINESIDE_SECTORS; k++) own(`footside-${k}`, footLinesideSlices(k), 0, 170);
-  const footViaduct = own('footviaduct', buildFootViaduct, 0, 1000);
+  const footViaduct = own('footviaduct', footViaductSlices, 0, 1000);
   own('footportals', footPortalsSlices, 0, 700);
   const footStation = own('footstation', footStationSlices, 0, 400);
   // The steam train runs the whole loop, so its sphere takes in the land; it is drawn within a few hundred metres of it.
@@ -473,14 +498,14 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   // The foothills' village: its houses, church and pub are seen from a long way off, its square's furniture, people and geese from nearer.
   const footHouses = own('foothouses', footHousesSlices, 0, 1200);
   const footSquare = own('footsquare', footSquareSlices, 40, 600);
-  const footGarage = own('footgarage', buildFootGarage, 0, 500);
+  const footGarage = own('footgarage', footGarageSlices, 0, 500);
   const footChateau = own('footchateau', footChateauSlices, 20, 1200);
   // The quarry's faces and machines, which can be seen from far across the basin.
   const quarry = own('quarry', quarrySlices, 0, 900);
   const footFarm = own('footfarm', footFarmSlices, 0, 900);
   const sawmill = own('sawmill', sawmillSlices, 0, 600);
   const footOrchard = own('footorchard', footOrchardSlices, 0, 500);
-  const footLookout = own('footlookout', buildFootLookout, 0, 500);
+  const footLookout = own('footlookout', footLookoutSlices, 0, 500);
   // The foothills' fields, each worked in a landmark of its own: the wheat, the barley and the meadow.
   const footParts = ['wheat', 'barley', 'meadow'].map(part => ({
     name: `foot${part}`,
@@ -514,11 +539,11 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       }
     },
   };
-  const footFlock = own('footflock', buildFootFlock, 30, 500);
+  const footFlock = own('footflock', footFlockSlices, 30, 500);
   // The old line's tunnel is drawn from further off than the fences, being a hill with a mouth in it.
   const oldTunnel = own('oldtunnel', oldTunnelSlices, 0, 700);
-  const footDam = own('footdam', buildFootDam, 0, 1400);
-  const footMill = own('footmill', buildFootMill, 0, 700);
+  const footDam = own('footdam', footDamSlices, 0, 1400);
+  const footMill = own('footmill', footMillSlices, 0, 700);
   const footPonds = own('footponds', footPondsSlices, 0, 700);
   // The mountains in the north: the walls of snow along the road's climb, the poles across the
   // plateau and the posts along the hard trail, the lake's ice and the frozen waterfall, and the
@@ -537,19 +562,19 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const mtnHut = own('mtnhut', alpineHutSlices, 0, 900);
   const mtnRefuge = own('mtnrefuge', refugeSlices, 0, 700);
   const mtnLift = own('mtnlift', chairliftSlices, 0, 900);
-  const mtnSummit = own('mtnsummit', buildSummitTop, 0, 900);
-  const mtnClimb = own('mtnclimb', buildIcefallFoot, 0, 700);
-  const mtnLake = own('mtnlake', buildFrozenLake, 0, 700);
+  const mtnSummit = own('mtnsummit', summitTopSlices, 0, 900);
+  const mtnClimb = own('mtnclimb', icefallFootSlices, 0, 700);
+  const mtnLake = own('mtnlake', frozenLakeSlices, 0, 700);
   const mtnWay = own('mtnway', waysideSlices, 0, 700);
   const mtnWild = own('mtnwild', alpineWildSlices, 0, 900);
   // The forest's canal, with its logs, and its sites: the lodge, the tower, the meadow and the rest.
-  const forestCanal = own('forestcanal', buildForestCanal, 0, 700);
-  const forestSites = own('forestsites', buildForestSites, 20, 900);
+  const forestCanal = own('forestcanal', forestCanalSlices, 0, 700);
+  const forestSites = own('forestsites', forestSitesSlices, 20, 900);
   // The gorge's dam with its power station, the castle on its crag, and its landings, the beavers'
   // lodge, the lookout, the jetty and the boats on the water.
-  const gorgeDam = own('gorgedam', buildGorgeDam, 0, 900);
-  const gorgeCastle = own('gorgecastle', buildGorgeCastle, 0, 900);
-  const gorgeSites = own('gorgesites', buildGorgeSites, 30, 900);
+  const gorgeDam = own('gorgedam', gorgeDamSlices, 0, 900);
+  const gorgeCastle = own('gorgecastle', gorgeCastleSlices, 0, 900);
+  const gorgeSites = own('gorgesites', gorgeSitesSlices, 30, 900);
   // The new town: its streets, its finished houses and flats and the people about them, its
   // building sites with their cranes, and the police station, the hospital and the supermarket.
   const newtownStreets = own('newtownstreets', newtownStreetSlices, 0, 900);
@@ -559,10 +584,10 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   // The beach: the surf along it with its road and tracks, the lighthouse on the headland, the arch,
   // the wreck and what else lies on the sand, the people at the way in, and the animals.
   const beachShore = own('beachshore', beachShoreSlices, 0, 700);
-  const beachLight = own('beachlight', buildBeachLight, 0, 1100);
+  const beachLight = own('beachlight', beachLightSlices, 0, 1100);
   own('beachrocks', beachRockSlices, 0, 900);
   const beachCamp = own('beachcamp', beachCampSlices, 0, 450);
-  const beachWild = own('beachwild', buildBeachWild, 60, 350);
+  const beachWild = own('beachwild', beachWildSlices, 60, 350);
   // The sea off the east coast, the harbour and the island (see harbour.js and island.js). The
   // sea is drawn from anywhere it is in view, so the world's edge never shows. The mountains hide
   // the harbour and the island from most of the valley, and they are drawn from the east of it; but
@@ -575,9 +600,9 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   // The island's town is seen across the strait from the harbour; its wild places, with the birds,
   // the seals and the steam, from nearer.
   const islandTown = own('islandtown', islandTownSlices, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
-  const islandWild = own('islandwild', buildIslandWild, 60, 700);
+  const islandWild = own('islandwild', islandWildSlices, 60, 700);
   // The volcano's lava, glowing walls and plume, seen across the strait as the town is.
-  const volcano = own('volcano', buildVolcano, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
+  const volcano = own('volcano', volcanoSlices, 0, eye => (aboveHarbour(eye) ? 1550 : 900));
   // The port at work: the ships and cranes at the container quay, the shipyard, and the town with
   // the fish quay's boats and the lighthouse (see port.js, shipyard.js and porttown.js). The cranes
   // stand tall enough to be seen from as far as the harbour is drawn.
@@ -587,7 +612,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   // The frozen sea in the north-east: its ice, which the icebreaker breaks, the ice harbour, the northern
   // shore with its glacier, and the animals out on the ice, too small to be made out from as far.
   const seaIce = own('seaice', seaIceSlices, 0, 900);
-  own('farice', buildFarIce, 0, 900);
+  own('farice', farIceSlices, 0, 900);
   const iceHarbour = own('iceharbour', iceHarbourSlices, 0, 900);
   const iceShore = own('iceshore', iceShoreSlices, 0, 900);
   own('glacier', glacierSlices, 0, 900);
@@ -632,8 +657,13 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     ...(newtownStation.roofs ?? []),
   );
   return {
-    /** Where each landmark stands and how far it reaches, by name: { group, sphere, near, shown }. */
+    /** Where each landmark stands and how far it reaches, by name: { group, sphere, near, coming, shown }. */
     places,
+    /** From where the landmark called `name` is seen, for sending it to the graphics card in time (see sending.js): none of it stands higher than its `top`, and none is in the picture unless it is `soon`. */
+    reach(name) {
+      const place = places[name];
+      return place ? { top: place.sphere.top, soon: () => place.coming } : {};
+    },
     /**
      * Takes the landmarks `camera` can't see out of the scene, so nothing in them is looked at
      * when the frame is drawn, and notes which are too far off to be made out at all.
@@ -653,6 +683,7 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         const distance = Math.sqrt(dx * dx + dz * dz) - radius;
         const sight = typeof place.sight === 'function' ? place.sight(eye) : place.sight;
         place.near = distance < sight;
+        place.coming = distance < sight + COMING;
         // One with less `sight` than that is left out beyond it even when it is close.
         // And one too deep in the haze to be made out is left out of the picture, though it is kept moving.
         // And so is one behind the hills.
@@ -670,6 +701,9 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
         else scene.remove(place.group);
       }
     },
+    /** The landmarks standing wholly or partly in `box`, a frustum, whether they are in the picture or not. */
+    near: box =>
+      Object.values(places).flatMap(({ group, sphere }) => (group && box.intersectsSphere(sphere) ? [group] : [])),
     /** Adds to `found` the parts of the landmarks in the picture that are lost in the haze or behind the hills (see hideLostInHaze in world/sight.js). */
     findLostInHaze(found) {
       for (const name in places) {

@@ -28,6 +28,19 @@ export function buildLand(land, more = {}) {
   return { scene, lands, obstacles, solid: createObstacleIndex(obstacles) };
 }
 
+/**
+ * The triangles of every mesh there is in `scene`, each once however often it is drawn. Left out are the copies
+ * a tree changing from one shape to the next is drawn from, in place of either (see scatter.js).
+ */
+export function trianglesOf(scene) {
+  let triangles = 0;
+  scene.traverse(object => {
+    if (object.isMesh && !object.geometry.attributes.face)
+      triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
+  });
+  return triangles;
+}
+
 /** A path the other way round. */
 export const back = path => createPath(path.samples.map(p => [p.x, p.z]).reverse());
 

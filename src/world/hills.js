@@ -9,14 +9,33 @@ import { AXIS, GRID, heights, terrainHeight } from './terrain.js';
 /** Side of the squares, in metres. */
 const CELL = 16;
 /**
- * What is hidden is still hidden once the camera has gone this far along, or up. With this and the
- * squares' own width, a line to anywhere in a square stays within a square of the one worked out.
+ * What is hidden from one place is still hidden once the camera has gone this far along from it, or up.
+ * With this and the squares' own width, a line to anywhere in a square stays within a square of the
+ * one worked out.
  */
-const ROOM = 14;
+const ROOM = 18;
 const RISE = 4;
-/** The camera moves this far, or up or down that far, before it is worked out afresh. */
+/**
+ * It is worked out for the place the camera is at now once that is this far from the last such place, or that
+ * far above or below it: not at once, but a share each frame while the camera goes as far again, and
+ * until then the last answers are given. So they are never for a place further off than twice this,
+ * and what keeps them a while (see scatter.js) has the rest of ROOM and RISE to go.
+ */
 const STEP = 4;
-const STEP_UP = 1;
+const STEP_UP = 0.5;
+/**
+ * Whoever asks doesn't ask every frame: the ground does every eighth. A square is worked out ahead for this many
+ * places more once it was last asked about, so that it is there when it is asked about again.
+ */
+const KEPT = 3;
+/**
+ * The most a frame spends on working out ahead, in milliseconds. What it doesn't come to is worked out when it is
+ * asked about: were it taken to be seen instead, a whole town behind a hill could be sent to the graphics
+ * card for nothing, which takes far longer.
+ */
+const SHARE = 2;
+/** How many squares are worked out between one look at the clock and the next. */
+const AT_A_TIME = 24;
 /** A spot stands for its whole square: the furthest its corners lie from its middle. */
 const CORNER = CELL * 0.71;
 
@@ -79,30 +98,46 @@ export function highestNear(x, z) {
  * between it and the camera.
  */
 function outlook({ x0, z0, columns, rows, low }) {
-  /** Where the camera was when it was last worked out, and whether it was above the ground at all. */
-  const eye = { x: Infinity, y: 0, z: Infinity, above: false };
-  /** The height below which nothing in each square is seen, and which time round it was worked out for. */
-  const below = new Float32Array(columns * rows);
-  const worked = new Int32Array(columns * rows);
-  let round = 0;
-  const on = (x, z) => x >= x0 && z >= z0 && x <= x0 + columns * CELL && z <= z0 + rows * CELL;
-  const columnAt = x => Math.min(columns - 1, Math.max(0, Math.floor((x - x0) / CELL)));
-  const rowAt = z => Math.min(rows - 1, Math.max(0, Math.floor((z - z0) / CELL)));
+  /** An answer for every square, as seen from (x, y, z): the height below which nothing there is seen, and which time round it was worked out. */
+  const answers = () => ({
+    x: Infinity,
+    y: 0,
+    z: Infinity,
+    round: 0,
+    below: new Float32Array(columns * rows),
+    worked: new Int32Array(columns * rows),
+  });
+  /** The answers given now, and those being worked out for a place further on, if `coming`. */
+  let [given, next] = [answers(), answers()];
+  let coming = false;
+  /** The squares asked about lately, and how many of them `next` has. */
+  const asked = new Int32Array(columns * rows);
+  let [asking, done] = [0, 0];
+  /** Which answers were the ones given, counting from the first, when each square was last asked about. */
+  const wanted = new Int32Array(columns * rows);
+  let turn = KEPT + 1;
+  /** How far the camera had gone from the place of the answers given when the next were begun: 1 is as far as makes them due. */
+  let begun = 0;
+  /** Where the camera was last, and whether that is above the ground. */
+  const eye = { x: Infinity, y: 0, z: Infinity };
+  let above = false;
+  const [x1, z1] = [x0 + columns * CELL, z0 + rows * CELL];
 
-  function workOut(column, row) {
-    if (!eye.above) return -Infinity;
-    const dx = x0 + (column + 0.5) * CELL - eye.x;
-    const dz = z0 + (row + 0.5) * CELL - eye.z;
-    const distance = Math.hypot(dx, dz);
-    const top = eye.y + RISE;
+  /** The height below which nothing in square `k` can be seen from (`eyeX`, `eyeZ`), nor from up to `top` there. */
+  function workOut(k, eyeX, eyeZ, top) {
+    const dx = x0 + ((k % columns) + 0.5) * CELL - eyeX;
+    const dz = z0 + (Math.floor(k / columns) + 0.5) * CELL - eyeZ;
+    const distance = Math.sqrt(dx * dx + dz * dz);
+    const [goX, goZ] = [dx / distance, dz / distance];
     let hidden = -Infinity;
     // Along the way there, but not so near the camera or the spot itself that it might lie past them.
     // Further off the hills are looked at less closely: a crest missed only means more is drawn.
     for (let along = CELL * 1.5; along < distance - CELL * 1.5; along += CELL * (1 + along * 0.004)) {
-      const [x, z] = [eye.x + (dx * along) / distance, eye.z + (dz * along) / distance];
+      const x = eyeX + goX * along;
+      const z = eyeZ + goZ * along;
       // Past the edge of the squares nothing is known of the ground, so nothing there hides anything.
-      if (!on(x, z)) continue;
-      const ground = low[rowAt(z) * columns + columnAt(x)];
+      if (!(x >= x0 && z >= z0 && x < x1 && z < z1)) continue;
+      const ground = low[Math.floor((z - z0) / CELL) * columns + Math.floor((x - x0) / CELL)];
       // The line over it, taken to where it passes lowest from anywhere the camera may be to anywhere in the square.
       const share =
         ground > top
@@ -114,21 +149,76 @@ function outlook({ x0, z0, columns, rows, low }) {
     return hidden;
   }
 
+  /** Sets out to answer for where the camera is. */
+  function begin(answers) {
+    Object.assign(answers, eye);
+    answers.round++;
+  }
+
+  /** The answers now given are others: what nobody has asked about for a while is no longer worked out for the next. */
+  function turnOver() {
+    turn++;
+    let kept = 0;
+    for (let i = 0; i < asking; i++) if (turn - wanted[asked[i]] <= KEPT) asked[kept++] = asked[i];
+    [asking, done, coming] = [kept, 0, false];
+  }
+
+  /**
+   * Works out the next answers for the first `count` of the squares asked about, as far as the frame's share goes.
+   * Once they are all there, or if they are `due`, they are the ones given.
+   */
+  function goOn(count, due) {
+    const { x, y, z, below, worked, round } = next;
+    const until = Math.min(asking, count);
+    const from = performance.now();
+    while (done < until && performance.now() - from < SHARE) {
+      for (const end = Math.min(until, done + AT_A_TIME); done < end; done++) {
+        const k = asked[done];
+        below[k] = workOut(k, x, z, y + RISE);
+        worked[k] = round;
+      }
+    }
+    if (done < asking && !due) return;
+    [given, next] = [next, given];
+    turnOver();
+  }
+
+  /** How far the camera is from the place of `answers`: they are due to be worked out afresh at 1, and may be given up to 2. */
+  const gone = ({ x, y, z }) => Math.max(Math.hypot(eye.x - x, eye.z - z) / STEP, Math.abs(eye.y - y) / STEP_UP);
+
   return {
-    eye,
+    /** Whether the camera was above the ground when it was last told of: under it, in a tunnel, the ground above hides nothing. */
+    above: () => above,
+    /** Called with where the camera is, every frame and before anything is asked: the same place again changes nothing. */
     lookOver({ x, y, z }) {
-      const moved = Math.hypot(x - eye.x, z - eye.z);
-      if (moved < STEP && Math.abs(y - eye.y) < STEP_UP) return;
-      // Under the ground, in a tunnel, the ground above hides nothing.
-      Object.assign(eye, { x, y, z, above: y > terrainHeight(x, z) });
-      round++;
+      if (x === eye.x && y === eye.y && z === eye.z) return;
+      Object.assign(eye, { x, y, z });
+      above = y > terrainHeight(x, z);
+      let far = gone(given);
+      if (coming && gone(next) < 2) {
+        goOn(far >= 2 ? Infinity : Math.ceil((asking * (far - begun)) / (2 - begun)), far >= 2);
+        far = gone(given);
+      }
+      if (far >= 2 || Number.isNaN(far)) {
+        // Too far for the last answers: each square is worked out as it is asked about.
+        begin(given);
+        turnOver();
+      } else if (far >= 1 && !coming) {
+        begin(next);
+        [coming, begun] = [true, far];
+      }
     },
     hiddenBelow(x, z) {
-      if (!on(x, z)) return -Infinity;
-      const [column, row] = [columnAt(x), rowAt(z)];
-      const k = row * columns + column;
+      if (!above || !(x >= x0 && z >= z0 && x <= x1 && z <= z1)) return -Infinity;
+      const column = Math.min(columns - 1, Math.floor((x - x0) / CELL));
+      const k = Math.min(rows - 1, Math.floor((z - z0) / CELL)) * columns + column;
+      const { below, worked, round } = given;
+      if (wanted[k] !== turn) {
+        if (turn - wanted[k] > KEPT) asked[asking++] = k;
+        wanted[k] = turn;
+      }
       if (worked[k] !== round) {
-        below[k] = workOut(column, row);
+        below[k] = workOut(k, given.x, given.z, given.y + RISE);
         worked[k] = round;
       }
       return below[k];
@@ -164,6 +254,7 @@ export function* outlookOver({ x0, z0, x1, z1 }) {
         if (h < lowest[r * columns + c]) lowest[r * columns + c] = h;
       }
     }
+    yield 'outlook';
     if (r % 6 === 5) yield 'outlook';
   }
   const least = new Float32Array(columns * rows).fill(Infinity);
@@ -174,6 +265,7 @@ export function* outlookOver({ x0, z0, x1, z1 }) {
           least[r * columns + c] = Math.min(least[r * columns + c], lowest[j * columns + i]);
       }
     }
+    yield 'outlook';
   }
   const over = outlook({ x0, z0, columns, rows, low: least });
   return {
@@ -206,7 +298,7 @@ export function behindHills(x0, z0, x1, z1, top) {
 /** True if the hills hide all the ground in the rectangle from (x0, z0) to (x1, z1), and whatever stands up to `lift` over it. */
 export function groundBehindHills(x0, z0, x1, z1, lift = 0) {
   // Before the camera has been anywhere, or while it is under the ground, nothing is hidden.
-  if (!own?.eye.above || !surveyed(x0, z0) || !surveyed(x1, z1)) return false;
+  if (!own?.above() || !surveyed(x0, z0) || !surveyed(x1, z1)) return false;
   for (let row = cellAt(z0); row <= cellAt(z1); row++) {
     for (let column = cellAt(x0); column <= cellAt(x1); column++) {
       if (hiddenBelow(FROM + (column + 0.5) * CELL, FROM + (row + 0.5) * CELL) <= high[row * ACROSS + column] + lift)

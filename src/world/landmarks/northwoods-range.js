@@ -5,7 +5,7 @@
 // northwoods-water.js), and over them on a clear night hang the northern lights.
 import * as THREE from 'three';
 import { fractalNoise, smoothstep, valueNoise } from '../../core/math.js';
-import { createAurora } from '../aurora.js';
+import { auroraLook, createAurora } from '../aurora.js';
 import { haze } from '../sight.js';
 
 /** The middle the range stands round, and how far out from it it begins and ends. */
@@ -117,6 +117,7 @@ export function* rangeSlices(group) {
       hidden[k] = facing.x * Math.cos(a) + facing.z * Math.sin(a) - facing.y * 0.05 > 0.42 ? 1 : 0;
     }
     if (i % 6 === 5) yield 'range';
+    yield 'range';
   }
   const faces = [];
   for (let i = 0; i < ACROSS; i++) {
@@ -129,6 +130,7 @@ export function* rangeSlices(group) {
       if (Math.abs(y(b) - y(c)) < Math.abs(y(a) - y(d))) faces.push(a, c, b, c, d, b);
       else faces.push(a, c, d, a, d, b);
     }
+    yield 'range';
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -182,6 +184,7 @@ export function* skylineSlices(level) {
     if (within >= ARC.from && within <= ARC.to) {
       const a = (degrees * Math.PI) / 180;
       let done = 0;
+      yield 'range';
       for (let r = ROUND.from + 30; r < ROUND.to && done < up; r += 14) {
         const [x, z] = [ROUND.x + Math.cos(a) * r, ROUND.z + Math.sin(a) * r];
         const h = rangeHeight(x, z);
@@ -204,9 +207,12 @@ export function* skylineSlices(level) {
   return texture;
 }
 
+/** What they are drawn with, kept from one visit to the next: the renderer holds on to every material with a shader of its own. */
+let lights = null;
+
 /** The northern lights, on nights clear enough for them. */
 export function buildAurora(group) {
-  const aurora = createAurora(group);
+  const aurora = createAurora(group, (lights ??= auroraLook()));
   // They hang in the north here, over the range.
   aurora.group.rotation.y = 2.05;
   // Hung over the middle of the land to begin with, for how far it reaches to be measured from there.

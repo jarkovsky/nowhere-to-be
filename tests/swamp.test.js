@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { SWAMP, WATER } from '../src/world/swamp.js';
+import { runToEnd } from '../src/core/slices.js';
 import { AIRBOAT, GIANT, addAirboat, cabinSlices } from '../src/world/landmarks/swampsites.js';
 import {
   PANTHER,
@@ -204,7 +205,7 @@ test('the panther crosses its clearing once a visit, and never beside the car', 
 });
 
 test('the airboat goes once round the island on open water, clear of everything, and comes to rest', () => {
-  const boat = addAirboat(new THREE.Group());
+  const boat = runToEnd(addAirboat(new THREE.Group()));
   const start = boat.getState();
   let fastest = 0;
   for (let t = 0; t < AIRBOAT.first + 110; t += STEP) {

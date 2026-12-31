@@ -99,7 +99,7 @@ function ladder(faces, on, u, top) {
  * ('north', 'east', 'south' or 'west'); and `dock`, if given, the side a platform for loading runs along. Its solid shape
  * goes to `obstacles`. `parts` is what the shape goes into, and `casts`, if given, a plainer one for its shadow. Returns the places on the platform between its gates, where goods can stand.
  */
-export function hall(
+export function* hall(
   parts,
   obstacles,
   {
@@ -175,6 +175,7 @@ export function hall(
     const sized = Math.min(each - 1.3, brick ? 2.6 : 4.2);
     const high = eave - (eave > 8 ? 2.7 : 2);
     const h = eave > 8 ? 1.7 : 1.25;
+    yield 'porthalls';
     at.forEach((u, k) => {
       const free = !openings[name].some(o => Math.abs(o.u - u) < (o.w + sized) / 2 + 0.35 && o.v + o.h > high - 0.5);
       if (free && (eave > 7 || name !== dockWall)) openings[name].push(window(u, high, sized, h));
@@ -188,6 +189,7 @@ export function hall(
   }
 
   addWalls(faces, { ...box, base, top: eave, color: wall, openings, ridge, along: 'z', eaves: true });
+  yield 'porthalls';
   const seen = { width: width + 0.1, depth: depth + 0.1 };
   faces.box([-seen.width / 2, -0.3, -seen.depth / 2], [seen.width / 2, brick ? 0.5 : 0.75, seen.depth / 2], CONCRETE, {
     open: ['bottom', 'top'],
@@ -245,6 +247,7 @@ export function hall(
           slabOn(faces, on, [o.u - o.w / 2 - 0.1, o.v - 0.12, o.u + o.w / 2 + 0.1, o.v], 0.14, toned(wall, 1.15));
         }
     }
+    yield 'porthalls';
     if (gable && ridge - eave > 1.6) {
       // A louvre for air high in the gable.
       const [v0, v1] = [eave + 0.15, eave + 0.95];
@@ -279,6 +282,7 @@ export function hall(
       addPipe(faces, name, { ...box, width: width + (brick ? 0.36 : 0.2) }, u * side, eave - 0.1);
   for (const [name, o] of gates) {
     const on = wallOf(name, box);
+    yield 'porthalls';
     gateRail(faces, on, o, spanOf(name) / 2);
     if (o === gate) for (const side of [-1, 1]) gateLamp(faces, on, side * (o.w / 2 - 0.6), o.v + o.h + 0.75);
     else if (name !== dockWall) gateLamp(faces, on, o.u, o.v + o.h + 0.7);
@@ -325,7 +329,9 @@ export function hall(
     casts.add(plain.geometry(), null, frame.at(0, 0, 0));
   }
   const free = dockWall ? loadingDock(faces, frame, obstacles, { box, name: dockWall, bays: baysOf(dockWall) }) : [];
+  yield 'porthalls';
   parts.add(faces.geometry(), null, frame.at(0, 0, 0));
+  yield 'porthalls';
   return free;
 }
 

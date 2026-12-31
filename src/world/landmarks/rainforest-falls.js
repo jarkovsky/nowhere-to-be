@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { triangleGeometry } from '../build.js';
-import { rockMaterial, softenRock } from '../rocks.js';
+import { rockMaterial, softenRockSlices } from '../rocks.js';
 import { roofAlong } from '../roofs.js';
 import { haze } from '../sight.js';
 import { terrainHeight } from '../terrain.js';
@@ -68,6 +68,7 @@ export function* fallsSlices(kit) {
   const { land, obstacles } = kit;
   const { falls, riverLevel } = land;
   const foot = land.levelOn(land.ways[1], falls.s);
+  yield 'cliff';
 
   /** The cliff `k` steps up its face, `u` metres along, as [x, y, z]. */
   const cliffAt = (u, k) => {
@@ -210,10 +211,11 @@ export function* fallsSlices(kit) {
         triangle(p, r, q, fine[i], [k, k + 1, k], own);
         triangle(q, r, s, fine[i], [k, k + 1, k + 1], own);
       }
+      yield 'cliff';
       if (i % 40 === 0) yield 'cliff';
     }
     yield 'cliff';
-    const mesh = new THREE.Mesh(softenRock(triangleGeometry(positions, colors), 27), rockMaterial);
+    const mesh = new THREE.Mesh(yield* softenRockSlices(triangleGeometry(positions, colors), 27), rockMaterial);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -310,7 +312,9 @@ function* cliffGarden({ falls, fine, rows, shaped, beds }) {
       if (share < 0.57) continue;
       // Finer leaves low down, where they are passed close by.
       const low = beds[bed][1] < 3 && Math.abs(u) < 42;
+      yield 'cliff';
       if (low && Math.abs(u) < CAVE[1] && bed > 2) continue;
+      yield 'cliff';
       const lip = point => [point[0] + out[0] * 0.12, point[1] + 0.12, point[2] + out[2] * 0.12];
       craft.creeper(lip(p), lip(q), out, {
         hang: (0.8 + smoothstep(share, 0.55, 0.75) * 2.6) * (low ? 0.6 : 1),
@@ -323,7 +327,8 @@ function* cliffGarden({ falls, fine, rows, shaped, beds }) {
     }
     if (bed % 4 === 0) yield 'cliff';
   }
-  const mesh = new THREE.Mesh(craft.geometry(), rockMaterial);
+  yield 'cliff';
+  const mesh = new THREE.Mesh(yield* craft.geometrySlices(), rockMaterial);
   mesh.receiveShadow = true;
   return mesh;
 }

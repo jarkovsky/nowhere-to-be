@@ -246,8 +246,11 @@ export function gridRuns(lines) {
   return runs;
 }
 
-/** A grid's heights as a float texture, one texel to a grid point, made once and shared by every stretch of grass on it. */
-const heightMaps = new Map();
+/**
+ * A grid's heights as a float texture, one texel to a grid point, made once and shared by every stretch of grass on
+ * it. It is forgotten with the heights, for a grid that is let go of before its grass is all there.
+ */
+const heightMaps = new WeakMap();
 function heightTexture({ heights, columns, rows }) {
   if (!heightMaps.has(heights)) {
     const map = new THREE.DataTexture(heights, columns, rows, THREE.RedFormat, THREE.FloatType);
@@ -266,7 +269,10 @@ function heightTexture({ heights, columns, rows }) {
  * false where the fine tufts right by the camera aren't worth what they cost: between houses, where there is
  * more to draw than grass.
  */
-export function createGrass({ ground, colors, clear, clearBytes, area, grid = WORLD, fine = true }) {
+export const createGrass = options => runToEnd(grassSlices(options));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* grassSlices({ ground, colors, clear, clearBytes, area, grid = WORLD, fine = true }) {
   const { columns, rows, bandsX, bandsZ, heights } = grid;
   const runs = Math.max(bandsX.length, bandsZ.length);
   const asVectors = bands =>
@@ -319,6 +325,7 @@ export function createGrass({ ground, colors, clear, clearBytes, area, grid = WO
   );
   const per = TILE / STEP;
   for (let tz = 0; tz < across; tz++) {
+    if (tz % 4 === 0) yield 'grass';
     for (let tx = 0; tx < across; tx++) {
       let [most, low, high] = [0, Infinity, -Infinity];
       for (let k = tz * per; k <= Math.min(spots - 1, (tz + 1) * per); k++) {
@@ -340,6 +347,7 @@ export function createGrass({ ground, colors, clear, clearBytes, area, grid = WO
 
   const reach = Math.ceil(FAR / TILE) + 1;
   const capacity = (reach * 2 + 1) ** 2;
+  yield 'grass';
   const lods = [
     tileGeometry(blades, true, keep),
     tileGeometry(blades.slice(0, keep), false, keep),
@@ -380,8 +388,8 @@ export function createGrass({ ground, colors, clear, clearBytes, area, grid = WO
 
   return {
     group,
-    /** Lets go of the grid's heights on the graphics card, for a grid that comes and goes. */
-    dropHeights: () => heightTexture(grid).dispose(),
+    /** The grid's heights on the graphics card, to be let go of with a grid that comes and goes. */
+    heightMap: heightTexture(grid),
     getState: () => ({ near: lods[0].geometry.instanceCount, far: lods[1].geometry.instanceCount }),
     /** How grassy the ground is at (x, z), from 0 to 1, as the shader works it out. */
     amountAt(x, z) {

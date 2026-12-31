@@ -125,6 +125,7 @@ const dummy = new THREE.Object3D();
 function* findSpots(kit, { tries, area = null, fits, clear = 7, scale, sink = 0.1, solid = 0 }) {
   const { random, land, obstacles } = kit;
   const spots = [];
+  yield 'looking';
   for (let k = 0; k < tries; k++) {
     if (k % 250 === 249) yield 'looking';
     let x;
@@ -194,13 +195,13 @@ const TINTS = {
 const IMAGE_RANGE = 150;
 
 /** Adds a kind of tree with its image in the water, as `image`, wherever it stands low enough to have one. */
-export function addTrees(kit, { items, geometry, far, near, image = far }) {
+export function* addTrees(kit, { items, geometry, far, near, image = far }) {
   if (!items.length) return;
-  kit.scatter.add({ cell: CELL, geometry, far, items, near, material: leafMaterials(FLOOR_RANGE).trees });
+  yield* kit.scatter.addSlices({ cell: CELL, geometry, far, items, near, material: leafMaterials(FLOOR_RANGE).trees });
   const wet = items.filter(({ matrix }) => matrix.elements[13] - WATER < 0.35);
   if (!wet.length) return;
   const shape = forMirror(image);
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     cell: CELL,
     geometry: shape,
     far: shape,
@@ -255,9 +256,16 @@ export function* treeSlices(kit, thickets = []) {
     );
   const items = itemsAt(cypresses, random, cypressTint, 2);
   yield 'cypresses';
-  const tall = [cypressGeometry(0), cypressGeometry(1)];
+  const tall = [yield* cypressGeometry(0), yield* cypressGeometry(1)];
+  const [plainTall, tallImage] = [yield* plainCypressGeometry(), yield* plainCypressGeometry(true)];
   yield 'cypresses';
-  addTrees(kit, { items, geometry: tall, far: plainCypressGeometry(), near: 76, image: plainCypressGeometry(true) });
+  yield* addTrees(kit, {
+    items,
+    geometry: tall,
+    far: plainTall,
+    near: 76,
+    image: tallImage,
+  });
   yield 'cypresses';
   const knees = cypresses.flatMap(({ x, z, scale }) => {
     const a = random() * Math.PI * 2;
@@ -266,7 +274,7 @@ export function* treeSlices(kit, thickets = []) {
       ? [{ x: kx, z: kz, y: Math.max(terrainHeight(kx, kz), WATER) - 0.1, scale: 0.7 + random() * 0.6, turn: a }]
       : [];
   });
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     cell: CELL,
     geometry: kneesGeometry(),
     items: itemsAt(knees, random, null),
@@ -288,9 +296,11 @@ export function* treeSlices(kit, thickets = []) {
     }
   }
   const keys = itemsAt(mangroves, random, mangroveTint);
-  addTrees(kit, {
+  yield 'knees';
+  const mangrove = yield* mangroveGeometry();
+  yield* addTrees(kit, {
     items: keys,
-    geometry: mangroveGeometry(),
+    geometry: mangrove,
     far: plainMangroveGeometry(),
     near: 85,
     image: plainMangroveGeometry(true),
@@ -301,7 +311,8 @@ export function* treeSlices(kit, thickets = []) {
   const oaks = MOUND_OAKS.map(([x, z, scale, turn]) => ({ x, z, y: terrainHeight(x, z) - 0.1, scale, turn }));
   for (const { x, z, scale } of oaks) kit.obstacles.push({ x, z, radius: 0.8 * scale });
   const broad = itemsAt(oaks, random, r => hsl(0.19 + r() * 0.04, 0.36, 0.29 + r() * 0.05));
-  addTrees(kit, { items: broad, geometry: oakGeometry(), far: plainOakGeometry(), near: 100 });
+  const [oak, plainOak] = [yield* oakGeometry(), yield* plainOakGeometry()];
+  yield* addTrees(kit, { items: broad, geometry: oak, far: plainOak, near: 100 });
   yield 'oaks';
 
   // Palms on the hammocks, thick on theirs and a few on the rest.
@@ -320,7 +331,7 @@ export function* treeSlices(kit, thickets = []) {
     );
   }
   const heads = itemsAt(palms, random, palmTint, 3);
-  addTrees(kit, {
+  yield* addTrees(kit, {
     items: heads,
     geometry: [palmGeometry(1), palmGeometry(2), palmGeometry(3)],
     far: plainPalmGeometry(),
@@ -343,7 +354,12 @@ export function* treeSlices(kit, thickets = []) {
     fits: (x, z, over) => (over < -0.1 && over > -0.6 ? 0.1 : 0),
   });
   const snag = snagGeometry();
-  addTrees(kit, { items: itemsAt(snags, random, () => new THREE.Color(1, 1, 1)), geometry: snag, far: snag, near: 0 });
+  yield* addTrees(kit, {
+    items: itemsAt(snags, random, () => new THREE.Color(1, 1, 1)),
+    geometry: snag,
+    far: snag,
+    near: 0,
+  });
   yield 'snags';
 
   // Wax myrtles along the dry banks, where they stand clear of the shallows.
@@ -360,7 +376,7 @@ export function* treeSlices(kit, thickets = []) {
       myrtles.push({ x: px, z: pz, y: terrainHeight(px, pz) - 0.15, scale: 1.05 + (k % 3) * 0.17, turn: k * 1.9 });
     }
   }
-  addTrees(kit, {
+  yield* addTrees(kit, {
     items: itemsAt(myrtles, random, r => tintOf(TINTS.myrtle, r)),
     geometry: myrtleGeometry(),
     far: plainMyrtleGeometry(),
@@ -387,7 +403,7 @@ export function* treeSlices(kit, thickets = []) {
       })),
     );
   }
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     cell: CELL,
     geometry: palmettoGeometry(),
     far: plainPalmettoGeometry(),
@@ -436,24 +452,30 @@ function* woodsSlices({ land, random, scatter }) {
       dummy.updateMatrix();
       items.push({ matrix: dummy.matrix.clone(), color: tintOf(tint, random), beside });
     }
+    yield 'woods';
   }
   const material = leafMaterials(FLOOR_RANGE).trees;
-  const [close, plain] = [woodsGeometry('close'), woodsGeometry('far')];
-  scatter.add({
+  const [beside, close, plain] = [
+    yield* woodsGeometry('beside'),
+    yield* woodsGeometry('close'),
+    yield* woodsGeometry('far'),
+  ];
+  yield 'woods';
+  yield* scatter.addSlices({
     cell: CELL,
-    geometry: woodsGeometry('beside'),
+    geometry: beside,
     far: close,
     near: 40,
     range: 300,
-    items: items.filter(({ beside }) => beside),
+    items: items.filter(item => item.beside),
     material,
   });
-  scatter.add({
+  yield* scatter.addSlices({
     cell: CELL,
     geometry: close,
     far: plain,
     near: 135,
-    items: items.filter(({ beside }) => !beside),
+    items: items.filter(item => !item.beside),
     material,
   });
   yield 'woods';
@@ -614,7 +636,7 @@ export function* reedSlices(kit) {
       return over > -0.34 && over < 0.04 ? smoothstep(valueNoise(x / 19 + 4, z / 19, 7225), 0.5, 0.66) * 0.75 : 0;
     },
   });
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     cell: CELL,
     geometry: reedGeometry(),
     items: itemsAt(reeds, random, r => tintOf(TINTS.reeds, r)),
@@ -643,7 +665,7 @@ export function* reedSlices(kit) {
     fits: (x, z, over) => (over < -0.2 && fractalNoise(x / 19 + 5, z / 19 + 8, 2, 7237) > 0.6 ? 0.8 : 0),
   }))
     lilies.push({ ...spot, y: WATER + 0.01 });
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     cell: CELL,
     geometry: [liliesGeometry(false), liliesGeometry(true)],
     items: itemsAt(lilies, random, r => tintOf(TINTS.lilies, r), 2),

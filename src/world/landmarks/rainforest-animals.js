@@ -6,12 +6,13 @@
 // are none, what they sit on stands empty. What they sit on is made here, and does not move.
 import * as THREE from 'three';
 import { clamp, createRandom, damp, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { inSlices } from '../../core/slices.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
 import { rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
 import { campSpot } from './rainforest-camp.js';
 import { Craft, mossyBark, toneOf } from './rainforest-craft.js';
-import { addModel, createTroupe } from './rainforest-troupe.js';
+import { addModel, modelReady, createTroupe } from './rainforest-troupe.js';
 
 const TAU = Math.PI * 2;
 
@@ -24,9 +25,9 @@ const vineBark = (out, x, y, z, normal) =>
 /** Furrows down a trunk, for Craft's stems. */
 const furrowed = (i, turn) => 0.07 * Math.sin(turn * TAU * 3 + i * 0.3) + 0.04 * Math.sin(turn * TAU * 5 + i);
 
-/** Adds what stands still to a place, all of it in one mesh. */
-function standing(group, craft) {
-  const mesh = new THREE.Mesh(craft.geometry(), rockMaterial);
+/** Adds what stands still to a place, all of it in one mesh, a slice at a time (see core/slices.js). */
+function* standing(group, craft) {
+  const mesh = new THREE.Mesh(yield* craft.geometrySlices(), rockMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
   group.add(mesh);
 }
@@ -128,17 +129,55 @@ export function animalSites(land) {
   };
 }
 
+/** How the jaguar lies: along its bough, its face turned to whoever comes. */
+const ASLEEP = { turn: -Math.PI / 2, high: 1.5, turns: { head: Math.PI + 0.55 } };
+
 export function* animalSlices(kit, sites) {
   const { land } = kit;
   const [, loop] = land.ways;
   const near = { sight: 170 };
-  yield* kit.stand('toucans', group => toucans(group, sites.snag, land), near);
-  yield* kit.stand('macaws', group => macaws(group, land), { sight: 260 });
-  yield* kit.stand('sloth', group => sloth(group, land, loop), near);
-  yield* kit.stand('monkeys', group => monkeys(group, land, loop), near);
-  yield* kit.stand('jaguar', group => jaguar(group, sites.jaguar, land), near);
-  yield* kit.stand('tapirs', group => tapirs(group, land), { ...near, roams: 14 });
-  yield* kit.stand('frogs', (group, obstacles) => frogs(group, obstacles, land), { sight: 90 });
+  /** The same creatures, with the shapes of the model they are made of got ready first. */
+  const of = (name, look, build) =>
+    function* (group, obstacles) {
+      yield* modelReady(name, look);
+      const made = build(group, obstacles);
+      return inSlices(made) ? yield* made : made;
+    };
+  yield* kit.stand(
+    'toucans',
+    of('toucan', {}, group => toucans(group, sites.snag, land)),
+    near,
+  );
+  yield* kit.stand(
+    'macaws',
+    of('macaw', {}, group => macaws(group, land)),
+    { sight: 260 },
+  );
+  yield* kit.stand(
+    'sloth',
+    of('sloth', {}, group => sloth(group, land, loop)),
+    near,
+  );
+  yield* kit.stand(
+    'monkeys',
+    of('spidermonkey', {}, group => monkeys(group, land, loop)),
+    near,
+  );
+  yield* kit.stand(
+    'jaguar',
+    of('jaguar', ASLEEP, group => jaguar(group, sites.jaguar, land)),
+    near,
+  );
+  yield* kit.stand(
+    'tapirs',
+    of('tapir', {}, group => tapirs(group, land)),
+    { ...near, roams: 14 },
+  );
+  yield* kit.stand(
+    'frogs',
+    of('treefrog', {}, (group, obstacles) => frogs(group, obstacles, land)),
+    { sight: 90 },
+  );
   yield* kit.stand('ants', group => ants(group, land), { sight: 80 });
   const { court, falls } = land;
   const [ford] = [land.ways[2].path.offset(206, -7)];
@@ -148,7 +187,7 @@ export function* animalSlices(kit, sites) {
 
 // --- Birds -------------------------------------------------------------------------------------
 
-function toucans(group, spot, land) {
+function* toucans(group, spot, land) {
   const random = createRandom(8411);
   const base = terrainHeight(spot.x, spot.z);
   const troupe = createTroupe(group, { x: spot.x, y: base, z: spot.z });
@@ -211,7 +250,7 @@ function toucans(group, spot, land) {
       lean: [Math.cos(angle) * 0.6, Math.sin(angle) * 0.6],
     });
   }
-  standing(group, craft);
+  yield* standing(group, craft);
   // Each on top of its bough, facing the road.
   const birds = [
     [point(2.45, 6.24, 1.35), 0.5],
@@ -314,7 +353,7 @@ function macaws(group, land) {
 // --- On the lianas ------------------------------------------------------------------------------
 
 /** What hangs over the loop at `s`: a liana from one tree to the other, in a frame at the way's middle. */
-function overLoop(group, land, loop, { s, reach, high }, sag) {
+function* overLoop(group, land, loop, { s, reach, high }, sag) {
   const p = loop.path.at(s);
   const y = land.levelOn(loop, s);
   const troupe = createTroupe(group, { x: p.x, y, z: p.z });
@@ -326,12 +365,12 @@ function overLoop(group, land, loop, { s, reach, high }, sag) {
   const random = createRandom(Math.round(s));
   const craft = new Craft();
   drawLiana(craft, at, 0.125, random);
-  standing(group, craft);
+  yield* standing(group, craft);
   return { troupe, at, along: Math.atan2(b[0] - a[0], b[2] - a[2]) };
 }
 
-function sloth(group, land, loop) {
-  const { troupe, at, along } = overLoop(group, land, loop, SLOTH, 1.7);
+function* sloth(group, land, loop) {
+  const { troupe, at, along } = yield* overLoop(group, land, loop, SLOTH, 1.7);
   // Hanging on its back, its head to one end, arms and legs up over the liana.
   const pieces = addModel(troupe, 'sloth', null, { high: 2.05 });
   if (!pieces) return null;
@@ -365,8 +404,8 @@ function sloth(group, land, loop) {
   };
 }
 
-function monkeys(group, land, loop) {
-  const { troupe, at, along } = overLoop(group, land, loop, MONKEYS, 1.6);
+function* monkeys(group, land, loop) {
+  const { troupe, at, along } = yield* overLoop(group, land, loop, MONKEYS, 1.6);
   const family = [
     { size: 1.35, start: 0 },
     { size: 1.15, start: 0.11 },
@@ -425,7 +464,7 @@ function monkeys(group, land, loop) {
 
 // --- On the ground and off it -------------------------------------------------------------------
 
-function jaguar(group, spot, land) {
+function* jaguar(group, spot, land) {
   const base = terrainHeight(spot.x, spot.z);
   const troupe = createTroupe(group, { x: spot.x, y: base, z: spot.z });
   const on = land.ways[1].path.at(JAGUAR.s - 6);
@@ -477,6 +516,7 @@ function jaguar(group, spot, land) {
     bark,
     3,
   );
+  yield 'jaguar';
   // Buttresses at its foot, and roots out over the ground.
   for (const angle of [0.4, 1.5, 2.7, 3.9, 5.2]) {
     const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
@@ -505,6 +545,7 @@ function jaguar(group, spot, land) {
     random,
     { leaves: 44, size: 0.36 },
   );
+  yield 'jaguar';
   // What grows along the bough: ferns, and moss and creepers let down from it.
   for (const [x, y, size] of [
     [1.2, 5.6, 1],
@@ -522,10 +563,11 @@ function jaguar(group, spot, land) {
       random,
       size: 0.3,
     });
+  yield 'jaguar';
   craft.moved(new THREE.Matrix4().makeRotationY(facing));
-  standing(group, craft);
+  yield* standing(group, craft);
   // Asleep along it, its right side to whoever comes, and its face turned to them.
-  const pieces = addModel(troupe, 'jaguar', frame, { turn: -Math.PI / 2, high: 1.5, turns: { head: Math.PI + 0.55 } });
+  const pieces = addModel(troupe, 'jaguar', frame, ASLEEP);
   if (!pieces) return null;
   const { body, head, tail, tip } = pieces;
   body.at.set(4.3, 6, 0.3);
@@ -654,7 +696,7 @@ function tapirs(group, land) {
  * A great fallen trunk, 8 m long and lying `along`, that the forest is taking back: bark in ridges, hollow
  * and splintered at its ends, moss over the top and hanging down its sides, ferns and shelves of fungus.
  */
-function fallenLog(random, along) {
+function* fallenLog(random, along) {
   const craft = new Craft();
   const rotten = (out, x, y, z, normal, i, turn) => {
     const ridge = Math.cos(turn * TAU * 12) * 0.7 + (valueNoise(z * 1.7, turn * 9, 8423) - 0.5) * 1.4;
@@ -675,6 +717,7 @@ function fallenLog(random, along) {
     return [Math.sin(u * 0.5) * 0.1, 0.42 + 0.03 * Math.sin(u), u, lerp(0.72, 0.6, k / steps)];
   });
   const rings = craft.tube(stem, 24, rotten, { swell: ridges, close: false });
+  yield 'log';
   // Broken off in splinters round a hollow.
   for (const [ring, way] of [
     [rings[0], -1],
@@ -723,6 +766,7 @@ function fallenLog(random, along) {
     6,
     rotten,
   );
+  yield 'log';
   // Moss in thick sheets that hang down its sides.
   for (const side of [-1, 1])
     for (let u = -3.7; u < 3.3; ) {
@@ -736,6 +780,7 @@ function fallenLog(random, along) {
         });
       u += long + random() * 0.4;
     }
+  yield 'log';
   // Fungus in tiers on the side that is seen, and ferns out of the top and round the foot.
   const seen = -1;
   for (const [u, y, r] of [
@@ -760,6 +805,7 @@ function fallenLog(random, along) {
     [0.85, 0, -2, 1],
   ])
     craft.fern([x, y, u], size, random, { count: 9, pairs: 5, lean: [Math.sign(x) * 0.5, 0] });
+  yield 'log';
   /** How high its top is `u` metres along, with the moss on it. */
   const topAt = u => {
     const k = clamp(Math.round(((u + 4) / 8) * steps), 1, steps - 1);
@@ -768,7 +814,7 @@ function fallenLog(random, along) {
   return { craft: craft.moved(new THREE.Matrix4().makeRotationY(along)), topAt };
 }
 
-function frogs(group, obstacles, land) {
+function* frogs(group, obstacles, land) {
   const random = createRandom(8431);
   const p = land.ways[2].path.offset(212, 6.4);
   const on = land.ways[2].path.at(212);
@@ -777,8 +823,8 @@ function frogs(group, obstacles, land) {
   const toWay = Math.atan2(on.x - p.x, on.z - p.z);
   const along = toWay + Math.PI / 2;
   const [ax, az] = [Math.sin(along), Math.cos(along)];
-  const { craft, topAt } = fallenLog(random, along);
-  standing(group, craft);
+  const { craft, topAt } = yield* fallenLog(random, along);
+  yield* standing(group, craft);
   obstacles.push({ ax: p.x - ax * 3.6, az: p.z - az * 3.6, bx: p.x + ax * 3.6, bz: p.z + az * 3.6, radius: 0.75 });
   const list = [-2.4, -1.1, 0.5, 1.4, 2.8].flatMap((u, k) => {
     const pieces = addModel(troupe, 'treefrog');
@@ -934,7 +980,7 @@ function butterflies(group, spot, seed) {
 }
 
 /** Ants in a line, each under a piece of leaf bigger than itself, from the trees to their mound at the camp's edge. */
-function ants(group, land) {
+function* ants(group, land) {
   const { x, z, rotation } = campSpot(land);
   const random = createRandom(8447);
   const [sin, cos] = [Math.sin(rotation), Math.cos(rotation)];
@@ -967,7 +1013,7 @@ function ants(group, land) {
       { detail: 2, lumps: 0.24, seed: k * 3 },
     );
   }
-  standing(group, craft);
+  yield* standing(group, craft);
   const count = 46;
   const leaf = new PartsBuilder()
     .add(new THREE.OctahedronGeometry(0.15, 0), '#79b23f', { y: 0.2, sx: 0.22, sy: 1, sz: 1.15 })

@@ -1,7 +1,8 @@
 // The models made in Blender (see models/README.md): vehicles, machines and animals whose shapes
 // are too round or too many to type in as boxes. `model(name)` hands one over at once, wherever
-// it is asked for: in a page every model there is has arrived in one file before anything is
-// built (see scripts/modelpack.mjs), and in Node, for the tests and the scripts, each is read
+// it is asked for: in a page the models have arrived in one file before anything is built (see
+// scripts/modelpack.mjs), but for those only a far land uses, which come in that land's pack before
+// any of it is built (see landpacks.js), and in Node, for the tests and the scripts, each is read
 // from models/ the first time it is wanted. Where there is no such model, or the file could
 // not be fetched, it gives null, and whoever asked builds the thing in code as before.
 //
@@ -22,10 +23,11 @@ import { fetchPacked } from './pack.js';
 /** Where a page fetches the models from, set when it is built or served: there is none in Node. */
 const ADDRESS = typeof __MODEL_PACK__ === 'undefined' ? null : __MODEL_PACK__;
 
-/** Every model there is, as kept (see modelpack.js), or null if the file can't be had or read. */
+/** What the file of models holds (see modelpack.js), or null if it can't be had or read. */
 async function fetchModels(address) {
   try {
-    return modelsIn(await fetchPacked(address));
+    const file = await fetchPacked(address);
+    return { models: modelsIn(file), elsewhere: file.elsewhere };
   } catch (error) {
     console.warn('The models could not be loaded, so everything is built in code:', error);
     return null;
@@ -33,6 +35,8 @@ async function fetchModels(address) {
 }
 
 const fetched = ADDRESS ? await fetchModels(ADDRESS) : null;
+/** The models in hand in a page, as kept, by the pack they came in: the page's own, and each far land's while it is here. */
+const packs = new Map([['', fetched?.models ?? {}]]);
 
 // The folder is named apart from this file's own address, so the build doesn't take it for a file to ship.
 const here = import.meta.url;
@@ -179,6 +183,27 @@ class Model {
 
 const models = new Map();
 
+/** Takes the models that came in the pack of the land called `id` ({ name: kept }). */
+export function takeModels(id, kept) {
+  packs.set(id, kept);
+  for (const name in kept) models.delete(name);
+}
+
+/** Lets go of them again. What was already made of them stays as it is. */
+export function letGoOfModels(id) {
+  for (const name in packs.get(id)) models.delete(name);
+  packs.delete(id);
+}
+
+/** A model that has arrived, as kept, or null. */
+function arrived(name) {
+  for (const kept of packs.values()) if (Object.hasOwn(kept, name)) return kept[name];
+  // Nobody is to ask for a land's own before its pack is here: they would draw blocks in its place.
+  const lands = fetched?.elsewhere?.[name];
+  if (lands) console.error(`The model ${name} was asked for before the pack it comes in (${lands.join(', ')})`);
+  return null;
+}
+
 /**
  * The model called `name`, or null if there is none. It answers at once, and the same model
  * every time:
@@ -200,15 +225,17 @@ const models = new Map();
  */
 export function model(name) {
   if (!models.has(name)) {
-    const kept = ADDRESS ? fetched?.[name] : readModel(name);
-    models.set(name, kept ? new Model(name, kept) : null);
+    const kept = ADDRESS ? arrived(name) : readModel(name);
+    // One that isn't here may still come, with a land.
+    if (!kept) return null;
+    models.set(name, new Model(name, kept));
   }
   return models.get(name);
 }
 
-/** The names of all the models there are, in order. */
+/** The names of all the models there are, in order; in a page, of those that are here. */
 export function modelNames() {
-  if (ADDRESS) return Object.keys(fetched ?? {}).sort();
+  if (ADDRESS) return [...new Set([...packs.values()].flatMap(Object.keys))].sort();
   return files()
     .readdirSync(folder())
     .filter(file => file.endsWith('.glb'))

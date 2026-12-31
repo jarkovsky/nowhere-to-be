@@ -259,6 +259,7 @@ export function* waysideSlices(group, obstacles) {
     { picture: 'lift', toward: road.at(pass.s + 60) },
     { picture: 'mine', toward: mine.at(40) },
   ]);
+  yield 'shrine';
   // At the edge of the hut's yard: the summit and the lift up one track, the lake round the other.
   const summit = TRACKS.find(t => t.id === 'mtn-summit').path;
   const cirque = TRACKS.find(t => t.id === 'mtn-cirque').path;
@@ -284,6 +285,7 @@ export function* waysideSlices(group, obstacles) {
   );
   yield 'barn';
   const found = model('haybarn');
+  yield 'barn';
   const barnMesh = found ? drawModel(found, { at: ABOUT, far: 130 }) : barnInCode();
   barnMesh.name = 'mountain-hay-barn';
   barnMesh.position.set(x, Math.min(...corners) + 0.05, z);

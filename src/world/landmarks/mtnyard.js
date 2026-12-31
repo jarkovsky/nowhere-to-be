@@ -116,7 +116,7 @@ function houseRope(parts, wheelA, c) {
  * side by side: over one runs the rope the cage hangs from, over the other the one to its counterweight,
  * which goes the other way out of sight in the shaft.
  */
-function buildHeadframe(parts, thin, lamps, group, obstacles) {
+function* buildHeadframe(parts, thin, lamps, group, obstacles) {
   const { a: A, c: C } = SHAFT;
   const model = building('headframe');
   let wheels;
@@ -124,7 +124,9 @@ function buildHeadframe(parts, thin, lamps, group, obstacles) {
   let hang = C;
   if (model) {
     const foot = yard(A, C);
+    yield 'headframe';
     model.add(parts, foot, ['body']);
+    yield 'headframe';
     wheels = ['wheel', 'wheel.b'].map((name, i) => {
       const sheave = new PartsBuilder();
       model.addAlone(sheave, name);
@@ -503,7 +505,7 @@ export function* mountainYardSlices(group, obstacles) {
   const thin = new PartsBuilder();
   const glow = new PartsBuilder();
   const lamps = new PartsBuilder();
-  const headframe = buildHeadframe(parts, thin, lamps, group, obstacles);
+  const headframe = yield* buildHeadframe(parts, thin, lamps, group, obstacles);
   yield 'headframe';
   const smoke = buildWindingHouse(parts, glow, lamps, group, obstacles);
   yield 'house';

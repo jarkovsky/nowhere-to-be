@@ -71,6 +71,7 @@ export function* layTrackSlices(
       const a = at(s);
       const b = at(Math.min(s + step + 0.1, to));
       parts.beam({ ...a, y: a.y + 0.02 }, { ...b, y: b.y + 0.02 }, 3.2, BALLAST, 0.3);
+      yield 'track';
     }
   }
   if (sleepers) {

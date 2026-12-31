@@ -155,9 +155,15 @@ export function softenShape(geometry, crease = 50) {
       position[c + 2] - position[a + 2],
     ];
     // Weighted by the face's size: twice its area is the cross product's length.
-    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    for (let k = 0; k < 3; k++) faces.set(n, (i + k) * 3);
+    for (let k = a; k <= c; k += 3) {
+      faces[k] = uy * vz - uz * vy;
+      faces[k + 1] = uz * vx - ux * vz;
+      faces[k + 2] = ux * vy - uy * vx;
+    }
   }
+  // How long each face's is, by its corners.
+  const lengths = new Float64Array(count);
+  for (let i = 0; i < count; i++) lengths[i] = Math.hypot(faces[i * 3], faces[i * 3 + 1], faces[i * 3 + 2]);
   const heads = new Map();
   const next = new Int32Array(count).fill(-1);
   for (let i = 0; i < count; i++) {
@@ -177,7 +183,7 @@ export function softenShape(geometry, crease = 50) {
       Math.imul(corner[i * 3], 73856093) ^
       Math.imul(corner[i * 3 + 1], 19349663) ^
       Math.imul(corner[i * 3 + 2], 83492791);
-    const own = Math.hypot(faces[i * 3], faces[i * 3 + 1], faces[i * 3 + 2]) || 1;
+    const own = lengths[i] || 1;
     const [ox, oy, oz] = [faces[i * 3] / own, faces[i * 3 + 1] / own, faces[i * 3 + 2] / own];
     let [nx, ny, nz, r, g, b, n] = [0, 0, 0, 0, 0, 0, 0];
     for (let j = heads.get(key); j !== -1; j = next[j]) {
@@ -187,7 +193,7 @@ export function softenShape(geometry, crease = 50) {
         corner[j * 3 + 2] !== corner[i * 3 + 2]
       )
         continue;
-      const length = Math.hypot(faces[j * 3], faces[j * 3 + 1], faces[j * 3 + 2]);
+      const length = lengths[j];
       if (length > 0 && (faces[j * 3] * ox + faces[j * 3 + 1] * oy + faces[j * 3 + 2] * oz) / length < limit) continue;
       nx += faces[j * 3];
       ny += faces[j * 3 + 1];
@@ -198,8 +204,12 @@ export function softenShape(geometry, crease = 50) {
       n++;
     }
     const length = Math.hypot(nx, ny, nz);
-    smooth.set(length > 0 ? [nx / length, ny / length, nz / length] : [ox, oy, oz], i * 3);
-    colors.set(n ? [r / n, g / n, b / n] : [color[i * 3], color[i * 3 + 1], color[i * 3 + 2]], i * 3);
+    smooth[i * 3] = length > 0 ? nx / length : ox;
+    smooth[i * 3 + 1] = length > 0 ? ny / length : oy;
+    smooth[i * 3 + 2] = length > 0 ? nz / length : oz;
+    colors[i * 3] = n ? r / n : color[i * 3];
+    colors[i * 3 + 1] = n ? g / n : color[i * 3 + 1];
+    colors[i * 3 + 2] = n ? b / n : color[i * 3 + 2];
   }
   geometry.setAttribute('normal', new THREE.BufferAttribute(smooth, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));

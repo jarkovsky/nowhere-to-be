@@ -129,10 +129,10 @@ export function* rainforestSlices(kit) {
   yield* airSlices(kit);
   yield* strewStones({ land, obstacles, scatter, solids });
   const { giants, tall } = yield* plantTrees({ land, obstacles, scatter, solids, glades, perches, posts: sites.trees });
-  hangCreepers({ scatter, hanging });
+  yield* hangCreepers({ scatter, hanging });
   castShade(scatter, giants, tall);
   yield* plantThickets({ land, scatter, glades });
-  plantFloor({ land, scatter, glades });
+  yield* plantFloor({ land, scatter, glades });
   yield 'floor';
 }
 
@@ -268,7 +268,8 @@ function* strewStones({ land, obstacles, scatter, solids }) {
     const p = river.offset(ford.s + (random() * 2 - 1) * 30, (random() * 2 - 1) * 13);
     put(p.x, p.z, 0.22 + random() * 0.4, 0.55, false);
   }
-  scatter.add({
+  yield 'stones';
+  yield* scatter.addSlices({
     geometry: [boulderGeometry(911, { moss: 0.55 }), boulderGeometry(917, { moss: 0.3 })],
     near: 190,
     material: rockMaterial,
@@ -282,7 +283,7 @@ function* strewStones({ land, obstacles, scatter, solids }) {
 const STONES = ['#ffffff', '#e6dccb', '#d3c4ac'].map(stone => new THREE.Color(stone));
 
 /** Creepers down the falls' cliff, each { x, y, z, turn, long }. */
-function hangCreepers({ scatter, hanging }) {
+function* hangCreepers({ scatter, hanging }) {
   const random = createRandom(9311);
   const items = hanging.map(({ x, y, z, turn, long }) => ({
     matrix: standing(x, z, long, turn, { y }),
@@ -361,6 +362,7 @@ function* plantTrees({ land, obstacles, scatter, solids, glades, perches, posts 
   for (const way of [loop, land.ways[2]]) {
     for (let s = 40, side = 1; s < way.path.length - 30; s += 62 + random() * 40, side = -side) {
       const p = way.path.offset(s, side * (way.half + 8.2 + random() * 3.5));
+      yield 'floor';
       stand(p.x, p.z, 3.5 + random() * 0.7);
     }
   }
@@ -368,9 +370,10 @@ function* plantTrees({ land, obstacles, scatter, solids, glades, perches, posts 
   const { x, z, half, box } = land;
   for (let k = 0; k < 90; k++)
     stand(x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z, 3.4 + random() * 0.8);
-  scatter.add({
-    geometry: giantTree(11),
-    far: giantTree(11, true),
+  const [giant, farGiant] = [yield* giantTree(11), yield* giantTree(11, true)];
+  yield* scatter.addSlices({
+    geometry: giant,
+    far: farGiant,
     near: 110,
     cell: 400,
     material: trees,
@@ -501,9 +504,10 @@ function* plantTrees({ land, obstacles, scatter, solids, glades, perches, posts 
     yield 'trees';
   }
   for (const kind of ['umbrella', 'dome', 'oval', 'blossom']) {
-    scatter.add({
-      geometry: canopyTree(kind),
-      far: farCanopy(kind),
+    const [near, far] = [yield* canopyTree(kind), yield* farCanopy(kind)];
+    yield* scatter.addSlices({
+      geometry: near,
+      far,
       near: DETAIL,
       cell: 310,
       shadows: false,
@@ -512,7 +516,7 @@ function* plantTrees({ land, obstacles, scatter, solids, glades, perches, posts 
     });
     yield 'tall';
   }
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: [palmTree(31), treeFern(41)],
     far: farPalm(),
     near: DETAIL,
@@ -521,9 +525,10 @@ function* plantTrees({ land, obstacles, scatter, solids, glades, perches, posts 
     material: trees,
     items: tall.palms,
   });
-  scatter.add({
-    geometry: jungleMound(true),
-    far: jungleMound(),
+  const [mound, farMounds] = [yield* jungleMound(true), yield* jungleMound()];
+  yield* scatter.addSlices({
+    geometry: mound,
+    far: farMounds,
     near: 72,
     cell: 400,
     shadows: false,
@@ -531,7 +536,7 @@ function* plantTrees({ land, obstacles, scatter, solids, glades, perches, posts 
     items: mounds,
   });
   yield 'tall';
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: [smallTree(51), bananaPlant(61)],
     far: farMound(),
     near: DETAIL,
@@ -590,7 +595,7 @@ function* plantThickets({ land, scatter, glades }) {
     }
   }
   yield 'thickets';
-  scatter.add({
+  yield* scatter.addSlices({
     geometry: thicket(47),
     far: farThicket(),
     near: 42,
@@ -607,8 +612,7 @@ function* plantThickets({ land, scatter, glades }) {
 const PLOT = 14;
 
 /** Ferns, broad leaves and flowers all over the floor, thickest along the edges of the ways, grown only near the camera. */
-function plantFloor({ land, scatter, glades }) {
-  const { floor } = leafMaterials(FLOOR_RANGE);
+function* plantFloor({ land, scatter, glades }) {
   const { x, z, half, hill, riverLevel } = land;
   // As far as the border, along the road in through the mountains.
   const columns = Math.ceil((land.road.at(land.border).x - x + half.x) / PLOT);
@@ -624,7 +628,7 @@ function plantFloor({ land, scatter, glades }) {
     const each = Math.round((PLOT * PLOT) / every);
     scatter.addPatches({
       geometry,
-      material: floor,
+      material: leafMaterials(near).floor,
       near,
       count: columns * rows,
       most: Math.ceil((Math.PI * near * near * 1.12) / every),
@@ -685,6 +689,7 @@ function plantFloor({ land, scatter, glades }) {
     thick: (px, pz, clear) =>
       0.12 + 0.35 * edge(clear) + 0.75 * smoothstep(valueNoise(px / 13, pz / 13, 9117), 0.42, 0.7),
   });
+  yield 'floor';
   kind({
     seed: 4001,
     geometry: groundCover(83),

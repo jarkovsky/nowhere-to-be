@@ -14,11 +14,13 @@ const sizeOf = geometry => {
 
 test('trees far off are plainer, and about as tall and as wide as they are near by', () => {
   for (const shape of [pineGeometry, roundTreeGeometry, birchGeometry]) {
-    const [near, far, furthest] = ['near', 'far', 'furthest'].map(distance => shape(distance));
+    const [near, mid, far, furthest] = ['near', 'mid', 'far', 'furthest'].map(distance => shape(distance));
+    assert.ok(triangles(mid) < triangles(near) / 2, `${shape.name}: ${triangles(mid)} of ${triangles(near)}`);
+    assert.ok(triangles(far) < triangles(mid), `${shape.name}: ${triangles(far)} of ${triangles(mid)}`);
     assert.ok(triangles(far) < triangles(near) / 2, `${shape.name}: ${triangles(far)} of ${triangles(near)}`);
     assert.ok(triangles(furthest) < triangles(far), `${shape.name}: ${triangles(furthest)} of ${triangles(far)}`);
     const size = sizeOf(near);
-    for (const plain of [far, furthest]) {
+    for (const plain of [mid, far, furthest]) {
       const its = sizeOf(plain);
       for (const axis of ['x', 'y', 'z']) {
         const ratio = its[axis] / size[axis];
@@ -58,8 +60,8 @@ test('faces buried inside other parts are left out, and nothing that can be seen
 
 test('the shadow shaders are the ones that compare depths', () => {
   const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
-  assert.match(chunk, /uniform sampler2DShadow directionalShadowMap/);
-  assert.match(chunk, /float getShadow\( sampler2DShadow shadowMap/);
+  assert.match(chunk, /uniform sampler2DArrayShadow directionalShadowMap/);
+  assert.match(chunk, /float getShadow\( sampler2DArrayShadow shadowMap/);
   // How many readings an edge takes is only what it is because Three.js calls it by this name.
   assert.match(THREE.ShaderChunk.lights_fragment_begin, /getShadow\( directionalShadowMap\[ i \]/);
 });

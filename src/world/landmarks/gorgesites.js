@@ -5,6 +5,7 @@
 // the water and a dinghy sailing slowly round; and the timber rails along the drops beside the
 // ways. The dam, the power station and the castle are built in gorgedam.js and gorgecastle.js.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { createRandom } from '../../core/math.js';
 import { GORGE } from '../layout.js';
 import { GORGE_RAILS, gorgeIsClear } from '../gorge.js';
@@ -331,7 +332,10 @@ function rails(parts, obstacles) {
   }
 }
 
-export function buildGorgeSites(group, obstacles) {
+export const buildGorgeSites = (group, obstacles) => runToEnd(gorgeSitesSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* gorgeSitesSlices(group, obstacles) {
   const parts = new PartsBuilder();
   ferryLandings(parts, obstacles);
   cobbles(parts);

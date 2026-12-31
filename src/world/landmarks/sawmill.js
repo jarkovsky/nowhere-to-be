@@ -213,7 +213,9 @@ export function* sawmillSlices(group, obstacles) {
   obstacles.push(box(0, -3, 5.4, 3.5));
   const roof = [10.8, 7.2, 3.4, 4.7, 0.4];
   parts.add(gableRoof(...roof), TIN, mill.at(0, 0, -3, { ry: rotation }));
+  yield 'shed';
   ribs(parts, mill, { z: -3 }, roof, RIB, TIN);
+  yield 'shed';
   // Beams across the posts, and the saw bench along the back: the bed the carriage runs along on
   // two rails, with a stop at each end.
   for (const z of [-6.2, 0.2]) parts.box(10.4, 0.25, 0.25, TIMBER, mill.at(0, 3.35, z));

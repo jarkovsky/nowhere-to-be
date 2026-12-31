@@ -70,6 +70,7 @@ function* dockedShip(parts, solid, obstacles) {
     const height = keel - dock.floor;
     solid.box(2.2, 0.6, 2.2, CONCRETE, { x: block.x, y: dock.floor + 0.3, z: block.z });
     solid.box(1.4, height - 1.4, 1.4, STEEL, { x: block.x, y: dock.floor + 0.6 + (height - 1.4) / 2, z: block.z });
+    yield 'docked';
     solid.box(2, 0.8, 2, TIMBER, { x: block.x, y: keel - 0.4, z: block.z });
     obstacles.push({ x: block.x, z: block.z, halfX: block.half, halfZ: block.half, rotation: 0, radius: 0.1 });
   }
@@ -118,7 +119,7 @@ function* buildingShip(parts, obstacles) {
   frame.add(cribShape(under, ground), null);
   yield 'cribs';
   const outside = beam / 2 + 1.2;
-  frame.add(stagingShape(outside, -52, 28, ground), null);
+  frame.add(yield* stagingShape(outside, -52, 28, ground), null);
   yield 'staging';
   // The whole of it is solid, scaffolding and all.
   obstacles.push({ x, z, halfX: length / 2 + 0.5, halfZ: outside + 0.4, rotation: 0, radius: 0.1 });
@@ -238,7 +239,7 @@ export function* shipyardSlices(group, obstacles) {
   const doors = ['east', 'east', 'north'];
   const random = createRandom(3391);
   for (const [k, spot] of HARBOUR.workshops.entries()) {
-    hall(parts, obstacles, {
+    yield* hall(parts, obstacles, {
       ...clearOfRoads(spot),
       eave: k === 1 ? 9 : 13,
       door: doors[k],
@@ -250,7 +251,10 @@ export function* shipyardSlices(group, obstacles) {
     });
     yield 'workshops';
   }
-  group.add(parts.mesh({ castShadow: false }), shadowOnly(casts.geometry()));
+  group.add(yield* parts.meshSlices({ castShadow: false }));
+  yield 'meshes';
+  group.add(shadowOnly(yield* casts.geometrySlices()));
+  yield 'meshes';
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));
   yield 'meshes';

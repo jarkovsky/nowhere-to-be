@@ -163,6 +163,7 @@ export function* waterSlices(group) {
     }
     return corners.get(key);
   };
+  yield 'water';
   const lay = at => {
     if (at.index >= 0) return at.index;
     at.index = positions.length / 3;
@@ -185,6 +186,7 @@ export function* waterSlices(group) {
       indices.push(a, b, c, a, c, d);
     }
     if (j % 5 === 4) yield 'water';
+    yield 'water';
   }
   // The last of the pond, up to the dam's foot.
   const { level, x: px, z: pz } = NORTHWOODS_LIE.lakes.beavers;
@@ -227,6 +229,7 @@ export function* waterSlices(group) {
   geometry.computeBoundingSphere();
   const mesh = new THREE.Mesh(geometry, waterMaterial(skyline));
   mesh.name = 'water';
+  mesh.userData.textures = [skyline];
   mesh.receiveShadow = true;
   group.add(mesh);
   yield 'water';

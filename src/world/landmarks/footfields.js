@@ -23,7 +23,7 @@ import {
   TAIL,
   chaffCloud,
   combineHarvester,
-  drape,
+  drapeSlices,
   farmTractor,
   fieldMesh,
   gullFlock,
@@ -93,7 +93,7 @@ export function* footFieldSlices(group, obstacles, part) {
     : barleyPart
       ? [...rows(CUT, CROPS.cut, WHEAT.row * 3), ...rows(plots.rape, CROPS.rapeseed)]
       : rows(plots.meadow, CROPS.stubble);
-  group.add(fieldMesh(drape(ground, 0.05, point), -2));
+  group.add(fieldMesh(yield* drapeSlices(ground, 0.05, point), -2));
   yield 'ground';
 
   const barley = barleyPart ? yield* standingCropSlices(STANDING, point, null, BARLEY) : null;

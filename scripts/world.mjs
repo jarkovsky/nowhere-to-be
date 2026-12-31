@@ -9,28 +9,16 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
+import { sources } from './sources.mjs';
 
 const here = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(here), '..');
-/** Where the page asks for the file while developing, and for the one with the far lands' ground. */
+/** Where the page asks for the file while developing. */
 const DEV_ADDRESS = '__world.bin';
-const DEV_LANDS = '__lands.bin';
-
-/** Every file under `folder` whose name ends in `ending`, in a settled order. */
-async function sources(folder, ending = '.js') {
-  const entries = await readdir(folder, { withFileTypes: true });
-  const found = await Promise.all(
-    entries.map(entry => {
-      const path = join(folder, entry.name);
-      return entry.isDirectory() ? sources(path, ending) : entry.name.endsWith(ending) ? [path] : [];
-    }),
-  );
-  return found.flat().sort();
-}
 
 /** A name for the world as it stands: it changes when anything the file is worked out from does. */
 export async function fingerprint(root) {
@@ -46,14 +34,14 @@ export async function fingerprint(root) {
     here,
   ];
   const hash = createHash('sha256');
-  for (const file of files) hash.update(file.slice(root.length)).update(await readFile(file));
+  for (const file of files) hash.update(relative(root, file)).update(await readFile(file));
   return hash.digest('hex').slice(0, 12);
 }
 
-/** The file with the far lands' ground, which is made along with the world's and kept beside it. */
-const landsBeside = file => join(dirname(file), basename(file).replace(/^world-/, 'lands-'));
+/** The file with the ground of the far land called `id`, for its pack (see landpacks.mjs): made along with the world's at `file` and kept beside it. */
+export const groundFile = (file, id) => join(dirname(file), basename(file).replace(/^world-/, `ground-${id}-`));
 
-/** Works the world out and writes it, gzipped, to `file`, and the far lands' ground beside it. */
+/** Works the world out and writes it, gzipped, to `file`, and each far land's ground beside it. */
 async function write(root, file) {
   const from = path => import(pathToFileURL(join(root, path)).href);
   // The landmarks' signs are painted on canvases, which Node doesn't have: it is given stand-ins.
@@ -66,12 +54,17 @@ async function write(root, file) {
   await mkdir(dirname(file), { recursive: true });
   // And where each landmark lies, so the page can leave those far from the start until it has started.
   const world = { ...compileWorld(), landmarks: landmarkCensus() };
-  await writeFile(landsBeside(file), gzipSync(pack(compileFarLands()), { level: 9 }));
+  const made = new Set([file]);
+  for (const [id, ground] of Object.entries(compileFarLands())) {
+    made.add(groundFile(file, id));
+    await writeFile(groundFile(file, id), gzipSync(pack(ground), { level: 9 }));
+  }
+  // The world's own is written last: where it is, the rest are.
   await writeFile(file, gzipSync(pack(world), { level: 9 }));
   // The ones made for the world as it was before are no use any more.
   for (const name of await readdir(dirname(file))) {
     const path = join(dirname(file), name);
-    if (/^(world|lands)-/.test(name) && path !== file && path !== landsBeside(file)) await rm(path);
+    if (/^(world|lands|ground)-/.test(name) && !made.has(path)) await rm(path);
   }
 }
 
@@ -83,7 +76,7 @@ const making = new Map();
  */
 export async function compiledWorldFile(root = ROOT) {
   const file = join(root, 'node_modules/.cache/world', `world-${await fingerprint(root)}.bin`);
-  if (existsSync(file) && existsSync(landsBeside(file))) return file;
+  if (existsSync(file)) return file;
   // Asked for again while it is being made, the same making answers both.
   if (!making.has(file)) {
     const run = promisify(execFile)(process.execPath, [here, root, file]).then(() => file);
@@ -99,31 +92,21 @@ export async function compiledWorldFile(root = ROOT) {
 export function compiledWorld() {
   let root = ROOT;
   let built = null;
-  let lands = null;
   return {
     name: 'compiled-world',
     async config(config, { command }) {
       root = resolve(config.root ?? process.cwd());
-      if (command !== 'build') {
-        return { define: { __WORLD_PACK__: JSON.stringify(DEV_ADDRESS), __LANDS_PACK__: JSON.stringify(DEV_LANDS) } };
-      }
+      if (command !== 'build') return { define: { __WORLD_PACK__: JSON.stringify(DEV_ADDRESS) } };
       // Named after what is in it: while the world stays as it is, so does the name, whatever else changes.
-      const file = await compiledWorldFile(root);
-      const asset = async (kind, path) => {
-        const source = await readFile(path);
-        const name = createHash('sha256').update(source).digest('hex').slice(0, 12);
-        return { source, fileName: `assets/${kind}-${name}.bin` };
-      };
-      built = await asset('world', file);
-      lands = await asset('lands', landsBeside(file));
-      return {
-        define: { __WORLD_PACK__: JSON.stringify(built.fileName), __LANDS_PACK__: JSON.stringify(lands.fileName) },
-      };
+      const source = await readFile(await compiledWorldFile(root));
+      const name = createHash('sha256').update(source).digest('hex').slice(0, 12);
+      built = { source, fileName: `assets/world-${name}.bin` };
+      return { define: { __WORLD_PACK__: JSON.stringify(built.fileName) } };
     },
     configureServer(server) {
-      const serve = pick => async (_request, response) => {
+      server.middlewares.use(`/${DEV_ADDRESS}`, async (_request, response) => {
         try {
-          const source = await readFile(pick(await compiledWorldFile(root)));
+          const source = await readFile(await compiledWorldFile(root));
           response.setHeader('Content-Type', 'application/octet-stream');
           response.setHeader('Cache-Control', 'no-store');
           response.end(source);
@@ -135,15 +118,10 @@ export function compiledWorld() {
           response.statusCode = 500;
           response.end();
         }
-      };
-      server.middlewares.use(
-        `/${DEV_ADDRESS}`,
-        serve(file => file),
-      );
-      server.middlewares.use(`/${DEV_LANDS}`, serve(landsBeside));
+      });
     },
     generateBundle() {
-      for (const asset of [built, lands]) if (asset) this.emitFile({ type: 'asset', ...asset });
+      if (built) this.emitFile({ type: 'asset', ...built });
     },
     // The game and the object viewer start fetching the file at once, alongside their scripts.
     transformIndexHtml(_html, { filename }) {

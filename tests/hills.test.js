@@ -78,3 +78,49 @@ test('from a far land nothing that can be seen is taken to be hidden, neither in
     }
   }
 });
+
+test('what is worked out while the camera goes on is as right as what is worked out standing still', () => {
+  const random = createRandom(9);
+  for (const speed of [0.2, 0.6]) {
+    let [x, z, heading] = [(random() - 0.5) * 1200, (random() - 0.5) * 1200, random() * 6];
+    let hidden = 0;
+    for (let frame = 0; frame < 500; frame++) {
+      heading += (random() - 0.5) * 0.05;
+      x += Math.cos(heading) * speed;
+      z += Math.sin(heading) * speed;
+      const eye = { x, z, y: terrainHeight(x, z) + 4 };
+      lookOverHills(eye);
+      for (let k = 0; k < 4; k++) {
+        const [px, pz] = [x + (random() - 0.5) * 2400, z + (random() - 0.5) * 2400];
+        const below = hiddenBelow(px, pz);
+        if (terrainHeight(px, pz) + 8 < below) hidden++;
+        const reach = mustReach(eye, px, pz);
+        assert.ok(below <= reach + 0.01, `hidden up to ${below.toFixed(1)}, seen from ${reach.toFixed(1)}`);
+      }
+    }
+    assert.ok(hidden > 200, `${hidden} of 2000 hidden`);
+  }
+});
+
+test('what there is no time to work out ahead is still answered rightly when it is asked about', t => {
+  const random = createRandom(3);
+  const squares = Array.from({ length: 400 }, () => [(random() - 0.5) * 2400, (random() - 0.5) * 2400]);
+  // Every look at the clock finds the whole of a frame's share gone.
+  let clock = 0;
+  t.mock.method(performance, 'now', () => (clock += 5));
+  let hidden = 0;
+  let asked = 0;
+  for (let frame = 0; frame < 150; frame++) {
+    const eye = { x: frame * 0.4, z: 100, y: terrainHeight(frame * 0.4, 100) + 4 };
+    lookOverHills(eye);
+    // Not asked every frame, as the ground doesn't.
+    if (frame % 8) continue;
+    for (const [px, pz] of squares) {
+      const below = hiddenBelow(px, pz);
+      asked++;
+      if (terrainHeight(px, pz) + 8 < below) hidden++;
+      assert.ok(below <= mustReach(eye, px, pz) + 0.01, `${px}, ${pz} from ${eye.x}`);
+    }
+  }
+  assert.ok(hidden > asked * 0.2, `${hidden} of ${asked} hidden`);
+});

@@ -11,7 +11,7 @@ import { triangleGeometry } from '../build.js';
 import { foliageMaterial } from '../detail.js';
 import { insideNearFence, winterness } from '../layout.js';
 import { PASSES, PLANTED, passMeadow, progress, snowLies } from '../passes.js';
-import { rockMaterial, softenRock } from '../rocks.js';
+import { rockMaterial, softenRockSlices } from '../rocks.js';
 import { highSnow, terrainHeight } from '../terrain.js';
 import { birchGeometry, broadleafGeometry, bushGeometry, coniferGeometry, shadowCaster } from '../trees.js';
 import { bedsOf, layScree, layWall, survey } from './bedrock.js';
@@ -129,11 +129,12 @@ function* rockSlices(kit, pass) {
         const into = { positions: [], colors: [] };
         layWall(wall, lie, beds, { from: a, to: b, into, ledges, feet });
         yield 'pass';
-        if (into.positions.length) parts.push(softenRock(triangleGeometry(into.positions, into.colors), 30));
+        if (into.positions.length)
+          parts.push(yield* softenRockSlices(triangleGeometry(into.positions, into.colors), 30));
         yield 'pass';
       }
     }
-    layScree(wall, feet, createRandom(8209 + k), parts);
+    yield* layScree(wall, feet, createRandom(8209 + k), parts);
     if (!parts.length) continue;
     yield* kit.stand(
       `pass-rock-${k}`,
@@ -316,7 +317,8 @@ function* plantSlopes(kit, pass, ledges) {
   const boughs = foliageMaterial('boughs');
   const far = coniferGeometry('spruce', 'far');
   const farLeafy = looks.tree('far');
-  kit.scatter.add({
+  yield 'pass';
+  yield* kit.scatter.addSlices({
     geometry: coniferGeometry('spruce'),
     far,
     shadow: shadowCaster(far, 3, 0.34),
@@ -325,7 +327,7 @@ function* plantSlopes(kit, pass, ledges) {
     material: boughs,
     items: conifers,
   });
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     geometry: looks.tree('near'),
     far: farLeafy,
     shadow: shadowCaster(farLeafy, 4, 0.28),
@@ -335,7 +337,7 @@ function* plantSlopes(kit, pass, ledges) {
     material: boughs,
     items: leafy,
   });
-  kit.scatter.add({
+  yield* kit.scatter.addSlices({
     geometry: bushGeometry(),
     far: farThicket(),
     near: 70,

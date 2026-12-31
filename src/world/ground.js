@@ -9,6 +9,7 @@
 // world is. Neighbouring tiles of different detail don't quite meet, so every tile has a
 // narrow skirt hanging down from its edges to hide the gaps.
 import * as THREE from 'three';
+import { runToEnd } from '../core/slices.js';
 import { tileMaterial } from './detail.js';
 import { groundBehindHills } from './hills.js';
 import { drawnNormal, gridNormal } from './groundcolor.js';
@@ -258,9 +259,12 @@ function colorTexture(colors) {
  * Builds the ground from `colors`, the colour of every grid point as RGBA bytes (see gridColors
  * in groundcolor.js). Every tile starts at its plainest, until update() is told where the camera is.
  * It is the world's, or that of the far land whose `grid` is given, which can be let go of again
- * (see drop).
+ * (see shapes).
  */
-export function createGround(colors, grid = WORLD) {
+export const createGround = (colors, grid = WORLD) => runToEnd(groundSlices(colors, grid));
+
+/** The same, a few tiles at a time (see core/slices.js). */
+export function* groundSlices(colors, grid = WORLD) {
   const group = new THREE.Group();
   group.name = 'ground';
   const material = tileMaterial();
@@ -282,7 +286,12 @@ export function createGround(colors, grid = WORLD) {
     }
     tile.drawn = level;
   };
-  for (const tile of tiles) draw(tile, tile.levels.length - 1);
+  yield 'ground';
+  for (const [k, tile] of tiles.entries()) {
+    draw(tile, tile.levels.length - 1);
+    yield 'ground';
+    if (k % 4 === 3) yield 'ground';
+  }
   // The colours are kept, for the grass to take on (see grass.js).
   const texture = grid === WORLD ? colorTexture(colors) : null;
   const last = { x: Infinity, z: Infinity };
@@ -298,11 +307,8 @@ export function createGround(colors, grid = WORLD) {
     /** The colour of every grid point, with how grassy it is in the alpha, as a texture and as bytes. */
     colors,
     texture,
-    /** Lets go of every tile's triangles, here and on the graphics card. */
-    drop() {
-      for (const tile of tiles) tile.mesh.geometry.dispose();
-      group.clear();
-    },
+    /** Every tile's triangles as they are now, to be let go of with a land. */
+    shapes: () => tiles.map(tile => tile.mesh.geometry),
     /**
      * Picks each tile's level of detail for a camera at `eye`. As the camera moves along, the
      * tiles that change are redrawn one a frame, so no one frame makes them all.
