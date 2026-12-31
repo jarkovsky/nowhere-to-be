@@ -100,8 +100,13 @@ export function createPlacePacks(
     want(places) {
       if (!missing.size) return;
       let coming = 0;
-      for (const pack of missing) if (packs.coming(pack)) coming++;
-      if (coming >= ABREAST) return;
+      // Nobody is asked where the car is while none can be sent for: each is on its way, or was refused a moment ago.
+      let due = false;
+      for (const pack of missing) {
+        if (packs.coming(pack)) coming++;
+        else due ||= packs.due(pack);
+      }
+      if (coming >= ABREAST || !due) return;
       for (const { needs = [] } of places()) {
         for (const pack of needs) {
           if (here(pack) || packs.coming(pack) || !packs.due(pack)) continue;
