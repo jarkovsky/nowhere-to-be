@@ -1,11 +1,15 @@
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { PartsBuilder } from '../src/world/build.js';
+import { castRun, castingInto, plainerIndex } from '../src/world/casting.js';
+import { runToEnd } from '../src/core/slices.js';
 import { WINDOW_TURNS, smoothWindowMaterial } from '../src/world/windowlight.js';
 import { useModels } from '../src/vehicles/modelled.js';
-import { building } from '../src/world/landmarks/homes.js';
+import { building, farShapeOf } from '../src/world/landmarks/homes.js';
+import { FAR_LEAST, farFrom } from '../src/world/farshapes.js';
 import { buildCampsites } from '../src/world/landmarks/camp.js';
 import { buildFarm } from '../src/world/landmarks/farm.js';
 import { buildWindmill } from '../src/world/landmarks/windmill.js';
@@ -113,4 +117,215 @@ test('the sails of the windmill turn about its hub, clear of the ground', () => 
   );
   assert.ok(Math.abs(min.x + max.x) < 0.1 && Math.abs(min.y + max.y) < 0.1, 'they are built round the hub');
   assert.ok(sails[0].parent.position.y - reach > 1.8, 'their tips pass over whoever stands under them');
+});
+
+/** A camera `away` metres from the middle of the `k`th thing of `mesh` that has a far shape, level with it. */
+const cameraAt = (mesh, k, away, angle = 50) => {
+  const { x, y, z } = mesh.geometry.userData.far[k];
+  const camera = new THREE.PerspectiveCamera(angle, 1.6, 0.5, 4000);
+  camera.position.set(x + away, y, z);
+  camera.lookAt(x, y, z);
+  camera.updateMatrixWorld();
+  return camera;
+};
+
+/** Has `mesh` made ready to be drawn through `camera`, as the renderer does, and says what it then draws: [the first corner, how many]. */
+const drawnFrom = (mesh, camera) => {
+  mesh.onBeforeRender(null, null, camera);
+  const { start, count } = mesh.geometry.drawRange;
+  return [start, count];
+};
+
+test('a building brings its far shape into the mesh of its place, after everything else, and near to none of it is drawn', () => {
+  const parts = new PartsBuilder();
+  parts.box(2, 1, 2, '#777777', { x: 30 });
+  building('fishinghut').add(parts, { x: 5, z: -3, ry: 0.7 });
+  const alone = parts.geometry().attributes.position.count;
+  const mesh = parts.mesh();
+  const { geometry } = mesh;
+  const [hut] = geometry.userData.far;
+  const far = farShapeOf('fishinghut');
+  assert.equal(geometry.userData.near, alone, 'whatever else asks for the shape has the near one alone');
+  assert.equal(hut.far, far.triangles * 3);
+  assert.equal(hut.near, far.near * 3);
+  assert.equal(geometry.attributes.position.count, alone + hut.far);
+  assert.deepEqual([geometry.drawRange.start, geometry.drawRange.count], [0, alone]);
+  assert.ok(far.triangles < far.near / 10, `${far.triangles} triangles for ${far.near}`);
+  // The box that was added first lies between the two: it is drawn with either.
+  const { position } = geometry.attributes;
+  assert.ok(Math.abs(position.getX(hut.near) - 30) <= 1.01, 'the near shape comes first, then the rest');
+});
+
+test('from far off a building is drawn as its far shape, and one stopped at the line sees no flicker', () => {
+  const parts = new PartsBuilder();
+  parts.box(2, 1, 2, '#777777', { x: 30 });
+  building('fishinghut').add(parts, {});
+  const mesh = parts.mesh();
+  const [hut] = mesh.geometry.userData.far;
+  const { near } = mesh.geometry.userData;
+  // How far apart the two are is read from the record, not worked out as the place is put up.
+  const { fishinghut } = JSON.parse(readFileSync(new URL('../models/far.json', import.meta.url), 'utf8'));
+  assert.deepEqual([hut.apart, hut.outline], [fishinghut.apart, fishinghut.outline]);
+  const line = farFrom(hut.apart);
+  assert.ok(line > FAR_LEAST && line < 2000, `it takes over at ${line} m`);
+  const [asNear, asFar] = [
+    [0, near],
+    [hut.near, near - hut.near + hut.far],
+  ];
+  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, 20)), asNear);
+  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, line * 1.02)), asNear, 'not yet, a little past the line');
+  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, line * 1.06)), asFar);
+  assert.equal(mesh.userData.drawnFar(), 1);
+  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, line * 0.98)), asFar, 'nor back, a little short of it');
+  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, line * 0.94)), asNear);
+  // Through a wider lens everything is smaller, and the far shape does sooner.
+  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, line * 0.9, 62)), asFar);
+});
+
+test('a building casts its shadow with its far shape into a map too coarse to show the difference, near or far', () => {
+  const parts = new PartsBuilder();
+  parts.box(2, 1, 2, '#777777', { x: 30 });
+  building('fishinghut').add(parts, {});
+  const mesh = parts.mesh();
+  const { geometry } = mesh;
+  const [hut] = geometry.userData.far;
+  const { near } = geometry.userData;
+  const [asNear, asFar] = [
+    [0, near],
+    [hut.near, near - hut.near + hut.far],
+  ];
+  assert.ok(hut.outline > 0.1 && hut.outline <= hut.apart, `its outline is ${hut.outline} m off`);
+  assert.deepEqual(castRun(geometry, hut.outline * 0.9), asNear);
+  assert.deepEqual(castRun(geometry, hut.outline * 1.1), asFar);
+  const cast = () => {
+    mesh.onBeforeShadow(null, mesh, null, null, geometry);
+    const { start, count } = geometry.drawRange;
+    mesh.onAfterShadow(null, mesh, null, null, geometry);
+    return [start, count];
+  };
+  for (const away of [20, farFrom(hut.apart) * 2]) {
+    const shown = drawnFrom(mesh, cameraAt(mesh, 0, away));
+    castingInto(hut.outline * 0.9);
+    assert.deepEqual(cast(), asNear, `into a fine map, from ${away} m`);
+    castingInto(hut.outline * 1.1);
+    assert.deepEqual(cast(), asFar, `into a coarse map, from ${away} m`);
+    const { start, count } = geometry.drawRange;
+    assert.deepEqual([start, count], shown, 'and what is on show is put back');
+  }
+  // Where only some blocks of it are drawn into a map they are of its near shape.
+  geometry.addGroup(0, 300, 0);
+  assert.deepEqual(cast(), asNear);
+  geometry.clearGroups();
+  // The plainer shape made for a coarse map is made of the far shape too, and of the near one for a finer map.
+  const [fine, coarse] = [hut.outline * 0.9, hut.outline * 1.1].map(dot => runToEnd(plainerIndex(geometry, dot)));
+  assert.ok(coarse.length > 30 && coarse.length < asFar[1], `${coarse.length} corners of ${asFar[1]}`);
+  assert.ok(
+    coarse.length < fine.length / 2,
+    `${coarse.length} corners for a coarse map, ${fine.length} for a fine one`,
+  );
+  castingInto(0);
+});
+
+test('the buildings of one place change over one by one, the one whose far shape has the closest outline first', () => {
+  const parts = new PartsBuilder();
+  building('fishinghut').add(parts, { x: 6 });
+  building('parkbench').add(parts, { x: -6 });
+  building('picnictable').add(parts, { z: 8 });
+  const mesh = parts.mesh();
+  const things = mesh.geometry.userData.far;
+  const { near } = mesh.geometry.userData;
+  assert.equal(things.length, 3);
+  assert.ok(
+    things.every((thing, k) => !k || thing.outline >= things[k - 1].outline),
+    'in the order of how far their outlines are off',
+  );
+  assert.equal(
+    things.reduce((sum, thing) => sum + thing.near, 0),
+    near,
+    'nothing else is in this mesh',
+  );
+  /** What is drawn with the first `k` of them far off. */
+  const run = k => [
+    things.slice(0, k).reduce((sum, thing) => sum + thing.near, 0),
+    near + things.slice(0, k).reduce((sum, thing) => sum + thing.far - thing.near, 0),
+  ];
+  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, 20)), run(0));
+  for (const away of [60, 120, 250, 400, 700, 1500]) {
+    // From near again each time: as many as are past their lines one after another, from the first.
+    drawnFrom(mesh, cameraAt(mesh, 0, 20));
+    const camera = cameraAt(mesh, 0, away);
+    const eye = camera.position;
+    const first = things.findIndex(
+      thing => Math.hypot(thing.x - eye.x, thing.y - eye.y, thing.z - eye.z) < farFrom(thing.apart) * 1.04,
+    );
+    const count = first < 0 ? things.length : first;
+    assert.deepEqual(drawnFrom(mesh, camera), run(count), `from ${away} m, the first ${count}`);
+    assert.equal(mesh.userData.drawnFar(), count);
+  }
+  assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, 3000)), run(3), 'from far enough, the far shapes alone');
+  assert.equal(run(3)[0], near);
+});
+
+test('the far shape has the glass of the building on it: the same panes, lit in the same turns, with one glow each', () => {
+  for (const name of ['fishinghut', 'turfhouse', 'stavechurch', 'mountainhut']) {
+    const parts = new PartsBuilder();
+    building(name).add(parts, { x: 3, ry: 1 });
+    const mesh = parts.mesh();
+    const { near } = mesh.geometry.userData;
+    const { glow, position } = mesh.geometry.attributes;
+    const turnsIn = (from, to) => {
+      const turns = new Set();
+      for (let i = from; i < to; i++) if (glow.getX(i) > 0) turns.add(Math.floor(glow.getX(i)));
+      return [...turns].sort();
+    };
+    assert.ok(turnsIn(0, near).length, `${name} has lit panes`);
+    assert.deepEqual(turnsIn(near, position.count), turnsIn(0, near), name);
+    // The glow round each lit window is the near shape's: set down in pieces a building has no far shape.
+    const pieces = new PartsBuilder();
+    building(name).add(
+      pieces,
+      { x: 3, ry: 1 },
+      building(name).file.parts.map(node => node.name),
+    );
+    const alone = pieces.mesh();
+    assert.equal(alone.geometry.userData.far, undefined);
+    assert.equal(
+      mesh.children[0].geometry.attributes.position.count,
+      alone.children[0].geometry.attributes.position.count,
+      name,
+    );
+  }
+});
+
+test('a painted building is painted the same from far off, and one with nothing to paint there stays as it is', () => {
+  const red = corner => corner[0] > 0.3 && corner[1] < 0.05 && corner[2] < 0.05;
+  const reds = (geometry, from, to) => {
+    const { color } = geometry.attributes;
+    let count = 0;
+    for (let i = from; i < to; i++) if (red([color.getX(i), color.getY(i), color.getZ(i)])) count++;
+    return count;
+  };
+  const parts = new PartsBuilder();
+  building('turfhouse').add(parts, {}, null, true, { walls: '#ff0000' });
+  const { geometry } = parts.mesh();
+  const { near } = geometry.userData;
+  assert.ok(reds(geometry, 0, near) > 30, 'its walls are red');
+  assert.ok(reds(geometry, near, geometry.attributes.position.count) >= 12, 'and so are those of its far shape');
+
+  const other = new PartsBuilder();
+  building('turfhouse').add(other, {}, null, false, { house: '#ff0000' });
+  assert.equal(other.mesh().geometry.userData.far, undefined, 'there is no far.house to paint');
+});
+
+test('a building with no far shape is drawn as it is from any distance, as is one built in code', () => {
+  assert.equal(farShapeOf('farmhouse').why, 'it has no far shape');
+  const parts = new PartsBuilder();
+  building('farmhouse').add(parts, {});
+  const mesh = parts.mesh();
+  assert.equal(mesh.geometry.userData.far, undefined);
+  assert.equal(mesh.geometry.drawRange.count, Infinity);
+  assert.equal(mesh.onBeforeRender, THREE.Object3D.prototype.onBeforeRender);
+  const typed = new PartsBuilder();
+  typed.box(1, 1, 1, '#888888');
+  assert.equal(typed.mesh().geometry.drawRange.count, Infinity);
 });

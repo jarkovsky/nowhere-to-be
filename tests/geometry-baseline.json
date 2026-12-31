@@ -30,10 +30,6 @@
     "drive-in at -69.7, 17.6, -225.4": "Inside the tunnel mouth, which the car cannot get into.",
     "drive-in at -69.2, 16.1, -224.5": "Inside the tunnel mouth, which the car cannot get into."
   },
-  "landmark.chapel": {
-    "one-sided at 247.3, 35.5, 145.2": "The apse is half a round tower, open on its flat side, which stands against the chapel's back wall.",
-    "one-sided at 247.3, 37.8, 145.2": "The roof over the apse is half a cone, open on its flat side, which stands against the back gable."
-  },
   "landmark.lofoten": {
     "gap-under at -1070.6, 30.7, -1044.1": "A boat pulled up on the beach stands on its keel, its sides held up by timbers.",
     "gap-under at -1103.4, 30.7, -1001.2": "A boat pulled up on the beach stands on its keel, its sides held up by timbers."

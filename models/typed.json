@@ -37,11 +37,9 @@
     "src/world/landmarks/boats.js": 18,
     "src/world/landmarks/bridge.js": 24,
     "src/world/landmarks/bridgekit.js": 59,
-    "src/world/landmarks/bunkers.js": 9,
     "src/world/landmarks/camp.js": 37,
     "src/world/landmarks/campkit.js": 23,
     "src/world/landmarks/chairlift.js": 64,
-    "src/world/landmarks/chapel.js": 12,
     "src/world/landmarks/containers.js": 26,
     "src/world/landmarks/footchateau.js": 102,
     "src/world/landmarks/footfarm.js": 80,
@@ -92,11 +90,9 @@
     "src/world/landmarks/signs.js": 36,
     "src/world/landmarks/snowman.js": 18,
     "src/world/landmarks/spans.js": 63,
-    "src/world/landmarks/summit.js": 9,
     "src/world/landmarks/summittop.js": 51,
     "src/world/landmarks/swampsites.js": 61,
     "src/world/landmarks/swampwild.js": 9,
-    "src/world/landmarks/tower.js": 19,
     "src/world/landmarks/village.js": 36,
     "src/world/landmarks/wayside.js": 52,
     "src/world/landmarks/windmill.js": 20,
@@ -519,7 +515,10 @@
     },
     "src/world/animals.js": { "joined": "a model's parts joined into one shape" },
     "src/world/casting.js": { "makingPlainer": "a shape with fewer of its own triangles, to cast its shadow with" },
-    "src/world/landmarks/homes.js": { "litShape": "a model's triangles in another order, its lit panes together" },
+    "src/world/landmarks/homes.js": {
+      "litShape": "a model's triangles in another order, its lit panes together",
+      "glassOn": "the glass of a model's near shape, set on the walls of its far shape"
+    },
     "src/world/landmarks/parkedcars.js": {
       "darkPanes": "a model's panes, set a little proud",
       "bothFaces": "a model's panes, seen from both sides"
