@@ -1499,16 +1499,16 @@
     },
     "gablehouse": {
       "kind": "prop",
-      "source": "0bb89a498a59408d",
-      "file": "12568207912bb1b8",
+      "source": "4e75c0847ac4f254",
+      "file": "87d9465d8fec5104",
       "blender": "5.2.1",
-      "bytes": 130800,
+      "bytes": 129860,
       "triangles": 2128,
-      "far": 112,
+      "far": 100,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 1574 },
         { "name": "far", "parent": null, "triangles": 52 },
-        { "name": "far.roof", "parent": null, "triangles": 48 },
+        { "name": "far.roof", "parent": null, "triangles": 36 },
         { "name": "far.walls", "parent": null, "triangles": 12 },
         { "name": "roof", "parent": null, "triangles": 432 },
         { "name": "walls", "parent": null, "triangles": 122 }

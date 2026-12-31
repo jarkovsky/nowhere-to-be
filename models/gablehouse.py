@@ -141,10 +141,10 @@ def gables(house):
 
 
 def plain(house):
-    house.gable_roof(W, D, EAVE, RIDGE, [TILES[1]], 1, over=0.12, ends=ENDS, pieces=1, thick=0.14, step=0.0, under=UNDER)
-    for start, down, reach in ((Vector((run, EAVE, -D / 2 - ENDS)), Vector((1, -PITCH, 0)), OVER * slant / run),
-                               (Vector((-run, EAVE, -D / 2 - ENDS)), Vector((-1, -FALL, 0)), FLARE * math.hypot(1, FALL))):
-        house.slope(start, along, down, length, reach, [TILES[1]], 1, 1, 0.14, 0.0, UNDER)
+    # Each slope in one piece, as near to: two pieces of one slope would lie in each other where they meet.
+    house.slope(middle, along, ways[0], length, slant * (run + 0.12) / run, [TILES[1]], 1, 1, 0.14, 0.0, UNDER)
+    house.slope(middle, along, ways[1], length, slant * (run + OVER) / run, [TILES[1]], 1, 1, 0.14, 0.0, UNDER)
+    house.slope(Vector((-run, EAVE - 0.03, -D / 2 - ENDS)), along, Vector((-1, -FALL, 0)), length, FLARE * math.hypot(1, FALL), [TILES[1]], 1, 1, 0.14, 0.0, UNDER)
 
 
 far = far_shape(W, D, [(BASE, W / 2), (EAVE, W / 2)], 'z', plain, CLINKER, extras=[gables])
