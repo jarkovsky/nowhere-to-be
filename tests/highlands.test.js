@@ -1,10 +1,11 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STALL_ZONES } from '../src/world/layout.js';
 import { HIGHLANDS, HIGHLANDS_LIE } from '../src/world/highlands.js';
 import { isDriveable, terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { buildLand, campWorks, checkGround, costsLittle } from './farland.js';
+import { testsOf } from './openland.js';
 
+const test = testsOf(HIGHLANDS);
 const built = buildLand(HIGHLANDS);
 const [road, loop, ridge, , cave] = HIGHLANDS.ways;
 const { beck, lookout, lagoon, plain } = HIGHLANDS_LIE;

@@ -143,13 +143,19 @@ test('the forest lies west of the valley, its road leaving the outer road due we
   // and where the road to a far land goes on out.
   const round = FOREST.fenceLength(3);
   let closed = 0;
+  let leads = 0;
   for (let d = 0; d < round; d += 2) {
     const { x, z } = FOREST.fenceAt(d / round, 3);
-    if (Math.hypot(x, z) < VALLEY_RADIUS + 2 || inFarLand(x, z)) continue;
+    if (Math.hypot(x, z) < VALLEY_RADIUS + 2) continue;
+    if (inFarLand(x, z)) {
+      leads++;
+      continue;
+    }
     assert.equal(isDriveable(x, z), false, `out past the fence at (${x.toFixed(0)}, ${z.toFixed(0)})`);
     closed++;
   }
   assert.ok(closed > (round / 2) * 0.8, 'the fence goes almost all the way round');
+  assert.ok(leads < 16, `the road to the far land takes ${leads} points`);
   for (const id of ['forest', 'forest-gorge', 'forest-lake', 'forest-canal', 'forest-bog', 'forest-tower']) {
     const place = PLACES.find(p => p.id === id);
     assert.ok(place && inForest(place.x, place.z, 5), id);

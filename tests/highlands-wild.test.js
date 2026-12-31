@@ -1,5 +1,4 @@
 import './dom.js';
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { HIGHLANDS, HIGHLANDS_LIE } from '../src/world/highlands.js';
@@ -16,6 +15,9 @@ import {
   buildTerns,
   buildWhoopers,
 } from '../src/world/landmarks/highlands-wild.js';
+import { testsOf } from './openland.js';
+
+const test = testsOf(HIGHLANDS);
 
 const { path } = HIGHLANDS.ways.find(({ id }) => id === 'highlands-loop');
 /** What is built by `build`, which may be a generator, in a group and with a list of its own. */

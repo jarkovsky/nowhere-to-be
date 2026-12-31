@@ -1,9 +1,10 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CANYONLANDS, CANYONLANDS_LIE } from '../src/world/canyonlands.js';
 import { terrainHeight } from '../src/world/terrain.js';
 import { buildLand, campWorks, checkGround, costsLittle, everyVehicleDrives, stretch } from './farland.js';
+import { testsOf } from './openland.js';
 
+const test = testsOf(CANYONLANDS);
 const built = buildLand(CANYONLANDS);
 const way = id => CANYONLANDS.ways.find(one => one.id === `canyonlands-${id}`).path;
 

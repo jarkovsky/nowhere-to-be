@@ -1,7 +1,9 @@
 // Every vehicle driven along the ways of the highlands on cruise (what else is asked of them is in highlands.test.js).
-import test from 'node:test';
 import { HIGHLANDS } from '../src/world/highlands.js';
 import { buildLand, everyVehicleDrives, stretch } from './farland.js';
+import { testsOf } from './openland.js';
+
+const test = testsOf(HIGHLANDS);
 
 const built = buildLand(HIGHLANDS);
 const [road, loop, ridge, fall, cave, shore] = HIGHLANDS.ways.map(way => way.path);

@@ -7,7 +7,7 @@
 import { clamp, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import { BORDER } from './landsite.js';
 import { FAR_LANDS } from './farlands.js';
-import { MOUNTAINS, RIVERS, coastAt, inFjord, insideFence } from './layout.js';
+import { MOUNTAINS, RIVERS, coastAt, inFjord, insideNearFence } from './layout.js';
 
 /** The mountains are planned on squares this wide, by how far each is from ground that is to stay as it is. */
 const CELL = 12;
@@ -36,7 +36,7 @@ const chance = (i, j, k) => valueNoise(i, j, SEED + 10 + k);
  * that is the nearest, found by handing the nearest on from each square to those beside it, down
  * the whole plan and back up.
  */
-function plan(heights, heightAt) {
+function plan(heights, heightAt, lands) {
   const { icefall } = MOUNTAINS;
   const nearest = new Int32Array(ACROSS * ACROSS).fill(-1);
   const middle = i => (i + 0.5) * CELL - BORDER;
@@ -44,7 +44,8 @@ function plan(heights, heightAt) {
     for (let i = 0; i < ACROSS; i++) {
       const [x, z] = [middle(i), middle(j)];
       const kept =
-        insideFence(x, z) ||
+        insideNearFence(x, z) ||
+        lands.some(land => land.inside(x, z, 0)) ||
         x > coastAt(z) - 130 ||
         heightAt(x, z) < 26 ||
         inFjord(x, z, 40) ||
@@ -129,8 +130,8 @@ function planAt(values, x, z) {
 /** 1 on a ridge and falling away either side of it, in straight-sided slopes. */
 const ridged = (x, z, octaves, seed) => 1 - Math.abs(2 * fractalNoise(x, z, octaves, seed) - 1);
 
-/** How far (x, z) is from the edge of the square, but never near it where a far land's own mountains go on from there. */
-function fromEdge(x, z) {
+/** How far (x, z) is from the edge of the square, but never near it where the own mountains of one of `lands` go on from there. */
+function fromEdge(x, z, lands) {
   let edge = Infinity;
   for (const [side, out, along] of [
     ['west', x + BORDER, z],
@@ -139,7 +140,7 @@ function fromEdge(x, z) {
     ['east', BORDER - x, z],
   ]) {
     let apart = Infinity;
-    for (const { side: at, box } of FAR_LANDS) {
+    for (const { side: at, box } of lands) {
       if (at !== side) continue;
       const [a, b] = side === 'west' ? [box.z0, box.z1] : [box.x0, box.x1];
       apart = Math.min(apart, Math.max(a - along, along - b, 0));
@@ -151,10 +152,11 @@ function fromEdge(x, z) {
 
 /**
  * Shapes the mountains into `heights`, the finished ground, on a grid with lines at `axis` each
- * way; `heightAt(x, z)` reads it. Calls `changed(index, by)` for each point it moves.
+ * way; `heightAt(x, z)` reads it. Calls `changed(index, by)` for each point it moves. `lands` are the far
+ * lands whose roads go through them.
  */
-export function shapeRidges(heights, axis, heightAt, changed = () => {}) {
-  const { distance, foot } = plan(heights, heightAt);
+export function shapeRidges(heights, axis, heightAt, changed = () => {}, lands = FAR_LANDS) {
+  const { distance, foot } = plan(heights, heightAt, lands);
   const across = axis.length;
 
   /** How high the mountains stand at a point. */
@@ -166,7 +168,7 @@ export function shapeRidges(heights, axis, heightAt, changed = () => {}) {
     const top = lerp(110, 360, massif) * (0.6 + 0.55 * spur);
     // Between the ridges the gullies are cut back into the mountain, and the slope begins further in.
     const up = Math.max(0, d - GULLY * (1 - spur) ** 1.4 * smoothstep(d, 20, 70));
-    const back = lerp(0.18, 1, smoothstep(fromEdge(x, z), 10, 240));
+    const back = lerp(0.18, 1, smoothstep(fromEdge(x, z, lands), 10, 240));
     return planAt(foot, x, z) + (d * 0.12 + top * (1 - Math.exp((-up * 1.35) / top))) * back;
   };
 
@@ -178,7 +180,7 @@ export function shapeRidges(heights, axis, heightAt, changed = () => {}) {
       const x = (i + (chance(i, j, 0) - 0.5) * ASKEW) * FACE;
       const z = (j + (chance(i, j, 1) - 0.5) * ASKEW) * FACE;
       const d = planAt(distance, x, z);
-      const lift = (chance(i, j, 2) - 0.5) * 52 * smoothstep(d, 40, 150) * smoothstep(fromEdge(x, z), 0, 90);
+      const lift = (chance(i, j, 2) - 0.5) * 52 * smoothstep(d, 40, 150) * smoothstep(fromEdge(x, z, lands), 0, 90);
       first.set(key, { x, z, y: mountain(x, z) + lift });
     }
     return first.get(key);
@@ -230,7 +232,7 @@ export function shapeRidges(heights, axis, heightAt, changed = () => {}) {
       // Where a cliff stands behind a fence the mountain falls away from its top in a rounded shoulder,
       // after a gentle rise, or the top of the cliff would be left standing as a blade.
       const shoulder =
-        was + (d - FROM) * 0.8 - (d - FROM) ** 2 * 0.012 - 200 * (1 - smoothstep(fromEdge(x, z), 40, 160));
+        was + (d - FROM) * 0.8 - (d - FROM) ** 2 * 0.012 - 200 * (1 - smoothstep(fromEdge(x, z, lands), 40, 160));
       heights[index] = lerp(was, Math.max(faceted(x, z), shoulder), amount);
       changed(index, heights[index] - was);
     }

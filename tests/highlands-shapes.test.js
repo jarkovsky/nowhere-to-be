@@ -1,6 +1,5 @@
 // The highlands' shapes built in code: basalt columns, moss lava, the glacier's ice, the geyser and the stone fold.
 import './dom.js';
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { runToEnd } from '../src/core/slices.js';
@@ -32,6 +31,10 @@ import {
 } from '../src/world/landmarks/highlands-geyser.js';
 import { layCave, layFront, scooped } from '../src/world/landmarks/highlands-ice.js';
 import { skinAt, skinGeometry } from '../src/world/landmarks/highlands-moss.js';
+import { HIGHLANDS } from '../src/world/highlands.js';
+import { testsOf } from './openland.js';
+
+const test = testsOf(HIGHLANDS);
 
 /** The corners of a geometry built face by face, and that every number in it is one. */
 function cornersOf(geometry) {
