@@ -40,7 +40,7 @@ import {
 } from './rainforest-plants.js';
 
 /** The trees are drawn in full this near the camera, and as a crown on a stalk further off. */
-const DETAIL = 70;
+const DETAIL = 68;
 /** What grows on the floor is drawn only this near the camera. */
 const FLOOR_RANGE = 45;
 /** The tall trees that are not in blossom (see CANOPY in rainforest-plants.js), as often as each comes up. */
