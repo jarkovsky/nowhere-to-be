@@ -43,11 +43,12 @@ const names = readdirSync(folder)
   .map(file => file.slice(0, -4))
   .sort();
 
-/** What is longer in one piece than any lorry: the ships, the lighthouse, the balloon, arches of rock, and buildings with a front of 20 m and more. */
+/** What is longer in one piece than any lorry: the ships, the lighthouse, the balloon, arches of rock, buildings with a front of 20 m and more, and a tree as tall. */
 const LONG = [
   ...['chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
   ...['policestation', 'supermarket', 'towercrane', 'trawler', 'tug'],
   ...['cliffhouse', 'dawnballoon', 'finarch', 'greatarch', 'naturalbridge'],
+  ...['copperbeech', 'firestation', 'firestationtower', 'firestationwing', 'schoolhouse'],
   ...['mountainhut'],
 ];
 /** And what is a hundred metres and more: the container ship and the quay's gantry crane. */

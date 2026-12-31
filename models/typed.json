@@ -413,10 +413,7 @@
     "src/world/landmarks/quaystores.js": { "forkliftInCode": "the forklift (forklift)" },
     "src/world/landmarks/railway.js": { "plainHalt": "the halt (halt)" },
     "src/world/landmarks/signs.js": { "mapBoardInCode": "the map board (mapboard)" },
-    "src/world/landmarks/village.js": {
-      "hallInCode": "the fire station (firestation)",
-      "towerInCode": "its hose tower (hosetower)"
-    },
+    "src/world/landmarks/village.js": { "hallInCode": "the fire station (firestation)" },
     "src/world/landmarks/wayside.js": { "barnInCode": "the hay barn (haybarn)" },
     "src/world/landmarks/windmill.js": { "millInCode": "the windmill (windmill)" },
     "src/world/stucklorry.js": { "lorryInCode": "the lorry stuck in the snow (sixwheeler)" },
