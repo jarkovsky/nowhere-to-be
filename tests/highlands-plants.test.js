@@ -38,7 +38,7 @@ test('the small plants and stones are light and stand on the ground', () => {
 test('nothing lies on the ways, in the water or under the ice, and there is something beside every way', () => {
   const kinds = [];
   const stood = [];
-  const scatter = { addPatches: kind => kinds.push(kind), add: ({ items }) => stood.push(...items) };
+  const scatter = { addPatches: kind => kinds.push(kind), addSlices: ({ items }) => [stood.push(...items)] };
   runToEnd(plantSlices({ scatter }));
   assert.ok(kinds.length >= 6 && stood.length > 15);
   const matrix = new THREE.Matrix4();

@@ -494,7 +494,7 @@ function* angelica(kit) {
   }
   yield 'plants';
   if (items.length)
-    kit.scatter.add({
+    yield* kit.scatter.addSlices({
       geometry: angelicaGeometry(),
       material: foliageMaterial('boughs'),
       range: 130,

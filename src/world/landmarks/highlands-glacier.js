@@ -125,7 +125,7 @@ export function* glacierSlices(kit) {
       },
       faces,
     );
-    const mesh = new THREE.Mesh(faces.geometry(24), frontMaterial);
+    const mesh = new THREE.Mesh(yield* faces.geometrySlices(24), frontMaterial);
     mesh.name = 'ice front';
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -156,7 +156,7 @@ export function* glacierSlices(kit) {
       yield* layCave(cave, faces, { step: 0.95, round: 20 });
       layLip(cave, faces, { seed: MOUTH_SEED });
       yield 'cave';
-      const mesh = new THREE.Mesh(faces.geometry(46), caveMaterial);
+      const mesh = new THREE.Mesh(yield* faces.geometrySlices(46), caveMaterial);
       mesh.name = 'cave';
       mesh.castShadow = true;
       group.add(mesh);

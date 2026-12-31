@@ -1,8 +1,9 @@
 // What the highlands' rock, ice and stone are laid with: a list of coloured triangles that a shape is written
 // into, whose corners keep their colours, and which turns into one geometry at the end.
 import * as THREE from 'three';
+import { runToEnd } from '../../core/slices.js';
 import { triangleGeometry } from '../build.js';
-import { softenRock } from '../rocks.js';
+import { softenRockSlices } from '../rocks.js';
 
 const ab = new THREE.Vector3();
 const ac = new THREE.Vector3();
@@ -54,9 +55,15 @@ export class Faces {
    * The colours stay as they were laid, so a thin line of ash keeps its edges.
    */
   geometry(crease = 0) {
+    return runToEnd(this.geometrySlices(crease));
+  }
+
+  /** The same, a slice at a time (see core/slices.js). */
+  *geometrySlices(crease = 0) {
     const flat = triangleGeometry(this.positions, this.colors);
     if (!crease) return flat;
-    const soft = softenRock(flat, crease);
+    yield 'soft';
+    const soft = yield* softenRockSlices(flat, crease);
     soft.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
     return soft;
   }
