@@ -25,7 +25,7 @@ import {
   vertexColorMaterial,
 } from '../src/world/build.js';
 import { readGlb } from '../src/world/glb.js';
-import { expandMesh, packModels, unpackModels } from '../src/world/modelpack.js';
+import { expandJoints, expandMesh, packModel, packModels, unpackModels } from '../src/world/modelpack.js';
 
 // Nothing here may go to the network: the models are read from their files.
 let fetches = 0;
@@ -43,11 +43,12 @@ const names = readdirSync(folder)
   .map(file => file.slice(0, -4))
   .sort();
 
-/** What is longer in one piece than any lorry: the ships, the lighthouse, the balloon, arches of rock, and buildings with a front of 20 m and more. */
+/** What is longer in one piece than any lorry: the ships, the lighthouse, the balloon, arches of rock, buildings with a front of 20 m and more, and a tree as tall. */
 const LONG = [
-  ...['chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
+  ...['baobab', 'chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
   ...['policestation', 'supermarket', 'towercrane', 'trawler', 'tug'],
   ...['cliffhouse', 'dawnballoon', 'finarch', 'greatarch', 'naturalbridge'],
+  ...['copperbeech', 'firestation', 'firestationtower', 'firestationwing', 'schoolhouse'],
   ...['mountainhut'],
 ];
 /** And what is a hundred metres and more: the container ship and the quay's gantry crane. */
@@ -134,7 +135,10 @@ test('a model file holds only what the contract allows, under names of lower-cas
     const drawn = new Set(nodes.map(node => node.mesh));
     meshes.forEach((mesh, m) => {
       assert.ok(drawn.has(m), `${name}: mesh ${m} is drawn by no node`);
-      assert.deepEqual(Object.keys(mesh).sort(), ['color', 'index', 'normal', 'position', 'shade']);
+      const held = Object.keys(mesh).filter(key => key !== 'joint');
+      assert.deepEqual(held.sort(), ['color', 'index', 'normal', 'position', 'shade']);
+      // The number of the joint each corner moves with: only of a beast that bends, and only near by.
+      assert.equal('joint' in mesh, kind === 'beast' && nodes.find(node => node.mesh === m).name === 'body', name);
       for (const value of mesh.shade) assert.ok(value >= 0.3 && value <= 1, `${name}: a shade of ${value}`);
       for (const value of mesh.color) assert.ok(value >= 0 && value <= 1, `${name}: a colour of ${value}`);
       for (let i = 0; i < mesh.normal.length; i += 3) {
@@ -161,6 +165,8 @@ test('the reader refuses whatever is outside the contract, naming the file', () 
   refused(d => (d.textures = [{ source: 0 }]), /has images/);
   refused(d => (d.skins = [{ joints: [0] }]), /has skins/);
   refused(d => (attributes(d).JOINTS_0 = attributes(d).POSITION), /has skins/);
+  refused(d => (attributes(d)._JOINT = attributes(d)._SHADE), /no list of its joints/);
+  refused(d => (d.scenes[0].extras.joints = 'arm,elbow'), /no node for its joint elbow/);
   refused(d => (d.animations = [{ channels: [], samplers: [] }]), /has animations/);
   refused(d => (d.cameras = [{ type: 'perspective' }]), /has cameras/);
   refused(d => (d.extensionsUsed = ['KHR_draco_mesh_compression']), /has extensions/);
@@ -388,6 +394,105 @@ test('the swatch reads as it was made: its nodes, their places, its colours and 
     face.setFromAttributeAndIndices(sides.position, i, i + 1, i + 2).getNormal(at);
     for (let k = 0; k < 3; k++) assert.ok(normal.fromBufferAttribute(sides.normal, i + k).dot(at) > 0.9999);
   }
+});
+
+/**
+ * The models set down as buildings whose far shapes do not yet do what models/README.md asks ("The far shape of a
+ * building"): those there were when the rule came to the branch they were made on. A rough one takes over from
+ * further off than it should, and one that cannot stand in is drawn near from any distance; either way its place
+ * costs more from afar. No new model goes on this list, and one that is mended comes off it.
+ */
+const ROUGH_FAR = [
+  'beehive',
+  'boatshed',
+  'cottageyard',
+  'crate',
+  'ferryquay',
+  'ferrysign',
+  'firetower',
+  'fishinghut',
+  'hipcottage',
+  'lakeboathouse',
+  'lamppost',
+  'landingstage',
+  'lathtower',
+  'leantohouse',
+  'logcottage',
+  'logpile',
+  'longhouse',
+  'longnaust',
+  'mountainhut',
+  'naust',
+  'pillbox',
+  'ridgetent',
+  'ringwall',
+  'rotunda',
+  'roundtower',
+  'rowingboat',
+  'stavechurch',
+  'trollsign',
+  'turfhouse',
+  'wayshrine',
+];
+
+/**
+ * The models the places set down as buildings: each named in a `building('<name>')`, and, in a file that hands
+ * `building` a name it keeps in a table, each landmark or prop the file names anywhere but in a `model('<name>')`.
+ */
+function setDownAsBuildings() {
+  const places = new URL('../src/world/landmarks/', import.meta.url);
+  const set = new Set();
+  for (const file of readdirSync(places).filter(file => file.endsWith('.js'))) {
+    const source = readFileSync(new URL(file, places), 'utf8');
+    for (const [, name] of source.matchAll(/\bbuilding\('([a-z0-9]+)'\)/g)) set.add(name);
+    if (!/(?<!function )\bbuilding\((?!['")])|\(building\)/.test(source)) continue;
+    for (const [, name] of source.matchAll(/(?<!\b(?:model|fileOf)\()'([a-z0-9]+)'/g))
+      if (['landmark', 'prop'].includes(manifest.models[name]?.kind)) set.add(name);
+  }
+  return set;
+}
+
+test('the far shape of a model set down as a building can stand in for it, and is as near to it as the readme asks', async () => {
+  const { farShapeOf } = await import('../src/world/landmarks/homes.js');
+  const set = setDownAsBuildings();
+  assert.ok(set.size > 40, `${set.size} models are set down as buildings`);
+  // Those a place has in a table are found too.
+  for (const name of ['turfhouse', 'naust', 'hipcottage', 'flats', 'firestationtower', 'trailsign'])
+    assert.ok(set.has(name), `${name} is set down as a building`);
+  assert.ok(!set.has('mapboard'), 'the map board is set down as a model of its own');
+  const how = 'see "The far shape of a building" in models/README.md, and `npm run sheet -- model <name>`';
+  for (const name of [...set].sort()) {
+    const far = farShapeOf(name);
+    const owed = ROUGH_FAR.includes(name);
+    // One with no far shape is drawn as it is from any distance.
+    if (far.why === 'it has no far shape') {
+      assert.ok(!owed, `${name} has no far shape: take it off the list`);
+      continue;
+    }
+    if (!owed) assert.equal(far.why, undefined, `${name}: ${far.why} (${how})`);
+    if (far.why) continue;
+    assert.ok(
+      far.triangles < far.near,
+      `${name}: its far shape takes ${far.triangles} triangles, its near one ${far.near}`,
+    );
+    const told = `${name}: its far shape is ${far.apart.toFixed(2)} m from its near shape at the most, ${far.where}`;
+    if (owed) assert.ok(!far.fit, `${told}: it is mended, so take it off the list`);
+    else assert.ok(far.fit, `${told}. It is to be within ${far.within.toFixed(2)} m (${how})`);
+  }
+  for (const name of ROUGH_FAR) assert.ok(set.has(name), `${name} is on the list and is not set down as a building`);
+});
+
+test('the record of far shapes has what each measures today, and every far shape a building is drawn with is in it', async () => {
+  const { RECORD, behind, farMeasures } = await import('../scripts/far.mjs');
+  const record = JSON.parse(readFileSync(RECORD, 'utf8'));
+  const measures = await farMeasures();
+  assert.ok(Object.keys(measures).length > 20, `${Object.keys(measures).length} far shapes are measured`);
+  assert.deepEqual(
+    behind(record, measures),
+    [],
+    'models/far.json is behind, and the game takes its distances from there: `npm run far` writes it again',
+  );
+  assert.deepEqual(Object.keys(record), Object.keys(record).sort(), 'the record is in the order of the names');
 });
 
 test('a model comes as a tree of meshes that share its shapes, the far shape apart', () => {
@@ -621,4 +726,15 @@ test('a vehicle the game builds from a model draws all its file holds and little
     for (let time = 0; time < 0.5; time += 1 / 60) car.animate(time);
     assert.ok(banks.some(bank => bank.material.emissiveIntensity > 1));
   }
+});
+
+test('a skin that bends keeps its joints through the pack', () => {
+  const read = readGlb(bytesOf('elephantcalf'), 'models/elephantcalf.glb');
+  const { skin } = unpackModels(packModels({ skin: packModel(read) }));
+  assert.deepEqual(skin.joints, read.joints);
+  const body = read.meshes[read.nodes.find(node => node.name === 'body').mesh];
+  const kept = skin.meshes[read.nodes.find(node => node.name === 'body').mesh];
+  const spread = expandJoints(kept);
+  assert.equal(spread.length, body.index.length);
+  for (let i = 0; i < spread.length; i++) assert.ok(Math.abs(spread[i] - body.joint[body.index[i]]) < 1e-3);
 });

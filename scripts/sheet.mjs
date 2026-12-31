@@ -71,7 +71,9 @@ export function gather(root, into = []) {
       const { position, normal, color, glow } = object.geometry.attributes;
       const index = object.geometry.index;
       const tint = material?.color ?? { r: 1, g: 1, b: 1 };
-      const count = index ? index.count : position.count;
+      // What it is set to draw of its shape: a place's mesh ends in far shapes that are not drawn from near (see farshapes.js).
+      const { start, count: drawn } = object.geometry.drawRange;
+      const count = Math.min(index ? index.count : position.count, start + drawn);
       const copies = object.isInstancedMesh ? object.count : 1;
       for (let copy = 0; copy < copies; copy++) {
         matrix.copy(object.matrixWorld);
@@ -83,7 +85,7 @@ export function gather(root, into = []) {
           if (colours) [0, 1, 2].forEach(k => (own[k] *= colours.getComponent(copy, k)));
         }
         normalMatrix.getNormalMatrix(matrix);
-        for (let t = 0; t + 2 < count; t += 3) {
+        for (let t = start; t + 2 < count; t += 3) {
           const triangle = {
             p: new Float32Array(9),
             n: normal ? new Float32Array(9) : null,
@@ -323,7 +325,18 @@ export async function modelSheet(name, { size = 460 } = {}) {
   const found = model(name);
   if (!found) throw new Error(`There is no model called ${name}: models/${name}.glb is not there`);
   const near = gather(found.group());
-  const far = found.far.length ? gather(found.group(undefined, { far: true })) : [];
+  // A building's far shape is drawn with the building's glass on it, from as far off as it is rough (see homes.js).
+  const { building, farShapeOf } = await import('../src/world/landmarks/homes.js');
+  const stands = found.far.length && ['landmark', 'prop'].includes(found.kind) ? farShapeOf(name) : null;
+  let far = found.far.length ? gather(found.group(undefined, { far: true })) : [];
+  if (stands && !stands.why) {
+    const parts = new PartsBuilder();
+    building(name).add(parts, { ry: Math.PI });
+    const mesh = parts.mesh();
+    const [thing] = mesh.geometry.userData.far;
+    mesh.geometry.setDrawRange(thing.near, thing.far);
+    far = gather(mesh);
+  }
   const bounds = new THREE.Box3();
   const v = new THREE.Vector3();
   for (const { p } of near) for (let k = 0; k < 9; k += 3) bounds.expandByPoint(v.fromArray(p, k));
@@ -368,9 +381,17 @@ export async function modelSheet(name, { size = 460 } = {}) {
     while (tiles.length % COLUMNS) tiles.push(new Uint8Array(size * size * 3).fill(255));
     tiles.push(...[frontLeft, rearRight, front].map(view => seen(lit, view, true)));
   }
+  const standsAs = !stands
+    ? ''
+    : stands.why
+      ? `\n  set down as a building it is drawn near from any distance: ${stands.why}`
+      : `\n  set down as a building its far shape takes over from ${stands.beyond.toFixed(0)} m: it is ` +
+        `${stands.apart.toFixed(2)} m from the near shape at the most${stands.where ? ` (${stands.where})` : ''}, ` +
+        `its outline ${stands.outline.toFixed(2)} m, ` +
+        (stands.fit ? 'which is fit' : `and is to be within ${stands.within.toFixed(2)} m`);
   const line =
     `${name}: ${found.kind}, ${found.triangles} triangles near, ${far.length} far, ` +
-    `${extent.x.toFixed(2)} wide x ${extent.y.toFixed(2)} high x ${extent.z.toFixed(2)} long`;
+    `${extent.x.toFixed(2)} wide x ${extent.y.toFixed(2)} high x ${extent.z.toFixed(2)} long${standsAs}`;
   return { picture: sheetOf(tiles, size), line };
 }
 
