@@ -396,6 +396,99 @@ test('the swatch reads as it was made: its nodes, their places, its colours and 
   }
 });
 
+/**
+ * The models set down as buildings whose far shapes do not yet do what models/README.md asks ("The far shape of a
+ * building"): those there were when the rule came to the branch they were made on. A rough one takes over from
+ * further off than it should, and one that cannot stand in is drawn near from any distance; either way its place
+ * costs more from afar. No new model goes on this list, and one that is mended comes off it.
+ */
+const ROUGH_FAR = [
+  'boatshed',
+  'cottageyard',
+  'ferryquay',
+  'ferrysign',
+  'firetower',
+  'fishinghut',
+  'hipcottage',
+  'landingstage',
+  'lathtower',
+  'leantohouse',
+  'logcottage',
+  'longhouse',
+  'longnaust',
+  'mountainhut',
+  'naust',
+  'pillbox',
+  'ringwall',
+  'rotunda',
+  'roundtower',
+  'rowingboat',
+  'stavechurch',
+  'trollsign',
+  'turfhouse',
+  'wayshrine',
+];
+
+/**
+ * The models the places set down as buildings: each named in a `building('<name>')`, and, in a file that hands
+ * `building` a name it keeps in a table, each landmark or prop the file names anywhere but in a `model('<name>')`.
+ */
+function setDownAsBuildings() {
+  const places = new URL('../src/world/landmarks/', import.meta.url);
+  const set = new Set();
+  for (const file of readdirSync(places).filter(file => file.endsWith('.js'))) {
+    const source = readFileSync(new URL(file, places), 'utf8');
+    for (const [, name] of source.matchAll(/\bbuilding\('([a-z0-9]+)'\)/g)) set.add(name);
+    if (!/(?<!function )\bbuilding\((?!['")])|\(building\)/.test(source)) continue;
+    for (const [, name] of source.matchAll(/(?<!\b(?:model|fileOf)\()'([a-z0-9]+)'/g))
+      if (['landmark', 'prop'].includes(manifest.models[name]?.kind)) set.add(name);
+  }
+  return set;
+}
+
+test('the far shape of a model set down as a building can stand in for it, and is as near to it as the readme asks', async () => {
+  const { farShapeOf } = await import('../src/world/landmarks/homes.js');
+  const set = setDownAsBuildings();
+  assert.ok(set.size > 40, `${set.size} models are set down as buildings`);
+  // Those a place has in a table are found too.
+  for (const name of ['turfhouse', 'naust', 'hipcottage', 'flats', 'firestationtower', 'trailsign'])
+    assert.ok(set.has(name), `${name} is set down as a building`);
+  assert.ok(!set.has('mapboard'), 'the map board is set down as a model of its own');
+  const how = 'see "The far shape of a building" in models/README.md, and `npm run sheet -- model <name>`';
+  for (const name of [...set].sort()) {
+    const far = farShapeOf(name);
+    const owed = ROUGH_FAR.includes(name);
+    // One with no far shape is drawn as it is from any distance.
+    if (far.why === 'it has no far shape') {
+      assert.ok(!owed, `${name} has no far shape: take it off the list`);
+      continue;
+    }
+    if (!owed) assert.equal(far.why, undefined, `${name}: ${far.why} (${how})`);
+    if (far.why) continue;
+    assert.ok(
+      far.triangles < far.near,
+      `${name}: its far shape takes ${far.triangles} triangles, its near one ${far.near}`,
+    );
+    const told = `${name}: its far shape is ${far.apart.toFixed(2)} m from its near shape at the most, ${far.where}`;
+    if (owed) assert.ok(!far.fit, `${told}: it is mended, so take it off the list`);
+    else assert.ok(far.fit, `${told}. It is to be within ${far.within.toFixed(2)} m (${how})`);
+  }
+  for (const name of ROUGH_FAR) assert.ok(set.has(name), `${name} is on the list and is not set down as a building`);
+});
+
+test('the record of far shapes has what each measures today, and every far shape a building is drawn with is in it', async () => {
+  const { RECORD, behind, farMeasures } = await import('../scripts/far.mjs');
+  const record = JSON.parse(readFileSync(RECORD, 'utf8'));
+  const measures = await farMeasures();
+  assert.ok(Object.keys(measures).length > 20, `${Object.keys(measures).length} far shapes are measured`);
+  assert.deepEqual(
+    behind(record, measures),
+    [],
+    'models/far.json is behind, and the game takes its distances from there: `npm run far` writes it again',
+  );
+  assert.deepEqual(Object.keys(record), Object.keys(record).sort(), 'the record is in the order of the names');
+});
+
 test('a model comes as a tree of meshes that share its shapes, the far shape apart', () => {
   const swatch = model('swatch');
   const root = swatch.group();

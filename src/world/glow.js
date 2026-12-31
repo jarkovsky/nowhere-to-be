@@ -152,7 +152,9 @@ export function windowGlow(geometry) {
   const { position, glow } = geometry.attributes;
   const panes = [];
   let last = null;
-  for (let i = 0; i < position.count; i += 3) {
+  // The far shapes at the end of a shape (see farshapes.js) have the same panes over again.
+  const count = geometry.userData.near ?? position.count;
+  for (let i = 0; i < count; i += 3) {
     const lit = glow.getX(i);
     if (lit <= 0) {
       last = null;

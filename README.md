@@ -190,6 +190,7 @@ npm run sheet          # draw one model or one place from several sides, without
                        # -- model farmhouse, -- place hut, -- places for the ids (see models/README.md)
 npm run typed          # the shapes still typed in code and not modelled, file by file (-- hut for each one in a
                        # file, -- --lower to lower the record once some are deleted)
+npm run far            # measure the far shapes of the buildings again into models/far.json, after one is rebuilt
 npm run titleview      # draw the title screen's view into public/title/ (again whenever that view changes)
 blender -b --factory-startup -P scripts/icon.py   # draw the home-screen icon into public/ again (needs Blender)
 npm run check          # run the geometry checks and list new faults (add words to check only some things)
