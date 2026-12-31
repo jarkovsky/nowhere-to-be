@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './dom.js';
 import * as THREE from 'three';
-import { FAR_LANDS } from '../src/world/farlands.js';
+import { FAR_LANDS, SETTLED } from '../src/world/farlands.js';
 import { ROUND } from '../src/world/landmarks/northwoods-range.js';
 import { BORDER } from '../src/world/landsite.js';
 import { coastAt } from '../src/world/layout.js';
@@ -66,6 +66,18 @@ test('each range stands behind the one before it, and each has a shaped crest', 
   const tops = ranges.crests.map(crest => Math.max(...crest.map(p => p.y)));
   assert.ok(tops[0] < tops[1] && tops[1] < tops[2], `tops ${tops.map(Math.round)}`);
   assert.ok(RANGES[0].shows > RANGES[1].shows && RANGES[1].shows > RANGES[2].shows && RANGES[2].shows > 0.3);
+});
+
+test('no range stands up as a pyramid close by a land that was opened after the first', () => {
+  for (const { id, box } of FAR_LANDS.filter(land => !SETTLED.includes(land))) {
+    const [crest] = ranges.crests;
+    const near = crest.filter(
+      p => Math.hypot(Math.max(box.x0 - p.x, 0, p.x - box.x1), Math.max(box.z0 - p.z, 0, p.z - box.z1)) < 700,
+    );
+    assert.ok(near.length > 10, id);
+    const top = Math.max(...near.map(p => p.y));
+    assert.ok(top < 260, `${top.toFixed(0)} m high by the ${id}`);
+  }
 });
 
 test('snow lies on the highest summits only', () => {

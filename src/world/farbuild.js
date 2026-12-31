@@ -11,7 +11,7 @@ import { inSlices, keeping, runToEnd } from '../core/slices.js';
 import { flatMaterial, forgetMeshKinds, freeze, separateMeshKinds } from './build.js';
 import { farField } from './farfields.js';
 import { hiddenBelow, lookOverHills, outlookOver } from './hills.js';
-import { FAR_LANDS, farFrom, pastBorder } from './farlands.js';
+import { FAR_LANDS, OPEN, farFrom, pastBorder } from './farlands.js';
 import { landPacks } from './landpacks.js';
 import { CLOSED, createLandWait } from './landwait.js';
 import { SPANS } from './layout.js';
@@ -19,15 +19,19 @@ import { spanSlices } from './landmarks/spans.js';
 import { groundSlices } from './ground.js';
 import { groundColors } from './groundcolor.js';
 import { reachSlices } from './landmarks/index.js';
+import { canyonlandsSlices } from './landmarks/canyonlands.js';
+import { highlandsSlices } from './landmarks/highlands.js';
 import { CLEARINGS } from './landmarks/northwoods-plants.js';
 import { northwoodsSlices } from './landmarks/northwoods.js';
 import { passSlices } from './landmarks/passes.js';
 import { rainforestSlices } from './landmarks/rainforest.js';
+import { savannaSlices } from './landmarks/savanna.js';
 import { swampSlices } from './landmarks/swamp.js';
 import { SHORT_OF_BORDER } from './landmarks/farways.js';
 import { landGrass } from './landgrass.js';
 import { PASSES, PLANTED } from './passes.js';
 import { WATER_MIRROR, reflectSky } from './reflection.js';
+import { backsSlices } from './mountainbacks.js';
 import { closeRoad } from './roadclosed.js';
 import { createScatter } from './scatter.js';
 import { worldGround } from './scenery.js';
@@ -35,8 +39,15 @@ import { SIGHT, comingIntoView, lostInHaze } from './sight.js';
 import { placeBoulder, snowCover, takeUpBoulders, terrainHeight } from './terrain.js';
 import { fenceLine, neckLines, postGeometry, postsAndRails, railGeometry, waySlices } from './wayside.js';
 
-/** What stands and grows in each land. */
-const FILLED = { swamp: swampSlices, rainforest: rainforestSlices, northwoods: northwoodsSlices };
+/** What stands and grows in each land, but for the closed ones (see OPEN in farlands.js). */
+export const FILLED = {
+  swamp: swampSlices,
+  rainforest: rainforestSlices,
+  northwoods: northwoodsSlices,
+  canyonlands: OPEN.canyonlands ? canyonlandsSlices : null,
+  savanna: OPEN.savanna ? savannaSlices : null,
+  highlands: OPEN.highlands ? highlandsSlices : null,
+};
 
 /** Where the blades of grass grow in each: along every road, and over the northwoods, which are open tundra, but short in their clearings. */
 const GRASSED = { northwoods: { meadow: true, clearings: CLEARINGS } };
@@ -157,8 +168,10 @@ function kitFor(land, group, scatter, { added, places, down }) {
      * Stands something in the land: `build(group, obstacles)`, which may be a generator, puts it in a
      * group of its own, which is drawn only within `sight` metres and out of the haze, and may give
      * back `{ update(dt, night, player), colliders, occluders, roofs, shelters }`: the same as a landmark
-     * does in landmarks/index.js. Out of the picture it is updated only a few times a second, by all
-     * the time gone by (see core/resting.js). `roams` is how far anything in it wanders.
+     * does in landmarks/index.js, and `stops`, the places in it that a car is helped to a stop at, and
+     * `hearHorn(x, z, say)`, called when the car blows its horn at (x, z) within `sight` of it: `say(x, z)` sounds
+     * that same horn again from there, as an echo does. Out of the picture it is updated only a few times a second,
+     * by all the time gone by (see core/resting.js). `roams` is how far anything in it wanders.
      */
     *stand(name, build, { sight = SIGHT, roams = 0 } = {}) {
       const own = new THREE.Group();
@@ -206,6 +219,7 @@ function kitFor(land, group, scatter, { added, places, down }) {
       for (let k = 0; k < count; k++) {
         const [px, pz] = [x + (random() * 2 - 1) * half.x, z + (random() * 2 - 1) * half.z];
         if (land.outside(px, pz) > -inside || land.wayAt(px, pz, clear) || !keeps(px, pz, random)) continue;
+        if (land.offCamp(px, pz) < 1) continue;
         const h = terrainHeight(px, pz);
         if (!wet && h < land.water(px, pz) + 0.1) continue;
         const slope = Math.hypot(terrainHeight(px + 1, pz) - h, terrainHeight(px, pz + 1) - h);
@@ -296,8 +310,9 @@ class FarLand {
   lie() {
     this.awake = false;
     this.slices = null;
-    /** Its ground, and what stands on it. */
+    /** Its ground, the backs of its neighbours' mountains (see mountainbacks.js), and what stands on it. */
     this.ground = null;
+    this.backs = null;
     this.parts = null;
     /** The group all that stands on it is put into, and what of it the rest of the game was told of. */
     this.root = null;
@@ -312,11 +327,12 @@ class FarLand {
     const field = farField(land);
     const colors = field.colors(groundColors, snowCover);
     yield 'colours';
-    const grid = { ...field, heights: field.heights, normal: (ix, iz, out) => field.normal(ix, iz, out) };
-    const ground = yield* groundSlices(colors, grid);
+    const ground = yield* groundSlices(colors, field.grid());
     yield 'ground';
     this.ground = ground;
+    this.backs = yield* backsSlices(land);
     this.parts = yield* this.fill();
+    for (const { mesh } of this.backs) ground.group.add(mesh);
     freeze(ground.group);
     this.group.add(ground.group);
     // All of it goes to the graphics card before any of it is drawn.
@@ -341,7 +357,10 @@ class FarLand {
     const [road, ...own] = land.ways;
     const end = road.path.samples.at(-1);
     const onto = own.find(way => way.path.isNear(end.x, end.z, 8));
-    const meets = onto ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
+    // A way that begins just where the road ends goes on from it, and any other the road runs onto from the side.
+    const [first] = onto?.path.samples ?? [];
+    const on = onto && !onto.path.closed && Math.hypot(first.x - end.x, first.z - end.z) < 0.5;
+    const meets = onto && !on ? [{ road: onto.path, half: onto.kind === 'track' ? 1.17 : onto.half, end: true }] : [];
     // The ground beside the ways, for their soft edges: the land's own past the border, and none where
     // another of its ways lies.
     const field = farField(land);
@@ -351,8 +370,13 @@ class FarLand {
       return pastBorder(x, z) ? field.colorAt(colors, x, z, out) : worldGround(x, z, out);
     };
     const from = land.border - SHORT_OF_BORDER - road.path.spacing;
-    group.add(...(yield* waySlices(road, { from, meets, groundAt: beside(road) })));
-    for (const way of own) group.add(...(yield* waySlices(way, { groundAt: beside(way) })));
+    group.add(
+      ...(yield* waySlices(road, { from, meets, groundAt: beside(road), joins: on ? { ...first, end: true } : null })),
+    );
+    for (const way of own) {
+      const joins = on && way === onto ? end : null;
+      group.add(...(yield* waySlices(way, { groundAt: beside(way), joins })));
+    }
     const water = land.ownWater ? null : yield* waterSheet(land);
     if (water) group.add(water);
     yield 'water';
@@ -469,7 +493,7 @@ class FarLand {
    * itself must let go of it here, or it stays in memory for good.
    */
   drop() {
-    const { group, root, ground, parts, told, down, leaving } = this;
+    const { group, root, ground, backs, parts, told, down, leaving } = this;
     this.slices?.return();
     this.forget(group);
     this.scene.remove(group);
@@ -482,6 +506,7 @@ class FarLand {
       leaving.push(...onCard([root, ...(parts?.scatter.offstage ?? [])]));
     }
     if (ground) leaving.push(...ground.shapes());
+    if (backs) leaving.push(...backs.map(({ mesh }) => mesh.geometry));
     if (parts) leaving.push(...parts.grass.textures);
     this.lie();
     this.dropped();
@@ -574,7 +599,8 @@ export function createFarLands(
   const colliders = [];
   const leaving = [];
   const unseen = [];
-  const known = { occluders, roofs, shelters };
+  const stops = [];
+  const known = { occluders, roofs, shelters, stops };
   /** What the places of a land give of a `kind` of those. */
   const given = (places, kind) => places.flatMap(({ result }) => result[kind] ?? []);
   const lands = FAR_LANDS.map(land => {
@@ -597,6 +623,8 @@ export function createFarLands(
   return {
     /** What moves in the lands near the camera and can be bumped into. */
     colliders,
+    /** Where in the lands that are here a car is helped to a stop (see stops.js): { id, x, z, radius, stays }. */
+    stops,
     /** What has the car wait on the road to a land that isn't here yet (see landwait.js). */
     wait: createLandWait(lands),
     /**
@@ -625,13 +653,17 @@ export function createFarLands(
       const one = lands.find(({ renewable }) => renewable);
       if (one) Object.assign(one, { renewable: false, closed: true });
     },
-    /** Builds for about `budget` milliseconds whichever land the camera at (x, z) is coming to. */
+    /** Builds for about `budget` milliseconds whichever land the camera at (x, z) is coming to, the nearest first. */
     step(x, z, budget) {
+      let next = null;
+      let least = COMING;
       for (const one of lands) {
-        if (farFrom(one.land, x, z) > COMING || !one.buildable) continue;
-        one.step(budget);
-        return;
+        const far = farFrom(one.land, x, z);
+        if (far > least || !one.buildable) continue;
+        next = one;
+        least = far;
       }
+      next?.step(budget);
     },
     /** Whether there is anything for step to do for a camera at (x, z). */
     waiting: (x, z) => lands.some(one => farFrom(one.land, x, z) < COMING && one.buildable),
@@ -693,6 +725,10 @@ export function createFarLands(
         if (shows !== (one.group.parent === scene)) shows ? scene.add(one.group) : scene.remove(one.group);
         if (!shows) continue;
         one.ground.update(eye);
+        for (const back of one.backs) {
+          back.own ??= lands.find(({ land }) => land === back.land);
+          back.mesh.visible = back.own.group.parent !== scene;
+        }
         one.parts.scatter.update(eye, maps, camera);
         one.parts.grass.update(camera);
         const wooded = WOODED[one.land.id] && one.land.outside(eye.x, eye.z) > 0;
@@ -708,6 +744,15 @@ export function createFarLands(
           }
           if (distance < 200 && result.colliders) colliders.push(...result.colliders);
         }
+      }
+    },
+    /** The car's horn, blown at (x, z), heard by all that stands within its own sight of there in the lands that are here (see stand): `say(x, z)` sounds the same horn from a place. */
+    hearHorn(x, z, say) {
+      for (const one of lands) {
+        if (!one.awake) continue;
+        for (const { sphere, sight, result } of one.parts.places)
+          if (result.hearHorn && Math.hypot(sphere.center.x - x, sphere.center.z - z) - sphere.radius < sight)
+            result.hearHorn(x, z, say);
       }
     },
     /** How many things of the lands let go of are still to be taken off the graphics card. */

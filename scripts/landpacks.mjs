@@ -5,9 +5,9 @@
 // anything in it has changed; in a build they all go out with the rest. A new land gets its pack by itself.
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { keptModels, landIds } from './modelpack.mjs';
+import { closedIds, keptModels, landIds } from './modelpack.mjs';
 import { compiledWorldFile, groundFile } from './world.mjs';
 import { modelsFile } from '../src/world/modelpack.js';
 import { pack, unpack } from '../src/world/pack.js';
@@ -72,6 +72,27 @@ export function landPacks() {
     },
     generateBundle() {
       for (const asset of built) this.emitFile({ type: 'asset', ...asset });
+    },
+  };
+}
+
+/**
+ * The Vite plugin that leaves the code of the closed lands (see OPEN in src/world/farlands.js) out of a build. Nothing
+ * asks for what is in their files then, but they work things out as they load, and a build keeps a file for that
+ * unless it is told that nothing else minds.
+ */
+export function closedLands() {
+  let closed = [];
+  return {
+    name: 'closed-lands',
+    apply: 'build',
+    async config(config) {
+      closed = await closedIds(resolve(config.root ?? process.cwd()));
+    },
+    transform(code, id) {
+      if (!/\/src\/world\/(landmarks\/)?[^/]+\.js$/.test(id)) return null;
+      if (!closed.some(land => basename(id).startsWith(land))) return null;
+      return { code, map: null, moduleSideEffects: false };
     },
   };
 }

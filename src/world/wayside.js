@@ -14,9 +14,9 @@ const PIECE = 300;
 /**
  * Lays a far land's `way` from `from` to `to` metres along it, a piece at a time: gives back their
  * meshes. `meets` are the ways it runs onto at its ends (see slideToEdge in scenery.js), and
- * `groundAt` gives the colour of the ground beside it (see ribbonGeometry in scenery.js).
+ * `groundAt` gives the colour of the ground beside it, and `joins` the way it goes on as (see ribbonGeometry in scenery.js).
  */
-export function* waySlices(way, { from = 0, to = way.path.length, meets = [], groundAt } = {}) {
+export function* waySlices(way, { from = 0, to = way.path.length, meets = [], groundAt, joins } = {}) {
   const { path, kind, tones = LAID[kind], spans = [] } = way;
   const pieces = Math.max(1, Math.round((to - from) / PIECE));
   const meshes = [];
@@ -26,7 +26,7 @@ export function* waySlices(way, { from = 0, to = way.path.length, meets = [], gr
     const skip = s =>
       s < a - 0.01 || s > b + path.spacing + 0.01 || spans.some(({ from, to }) => s > from + 0.6 && s < to - 0.6);
     const strips = [];
-    const common = { skip, meets, groundAt };
+    const common = { skip, meets, groundAt, joins };
     if (kind === 'track') {
       for (const offset of [-0.85, 0.85]) {
         const rut = { lift: 0.05, offset, across: 1, verge: RUT_VERGE, ...common };

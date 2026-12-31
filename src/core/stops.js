@@ -10,7 +10,8 @@
 // A place is { id, x, z, radius }: where the middle of the car is to go, and how far from there still
 // counts. A `gentle` one never steers the car: it only slows one whose own way goes through it, over
 // the last few metres (see GENTLE). It may have a `heading` the car must roughly face, `creep`, the speed to roll through it at
-// rather than stop, and `via`, points to pass on the way (along the quay to a ferry's ramp).
+// rather than stop, and `via`, points to pass on the way (along the quay to a ferry's ramp). One where there
+// is something to sit and look at gives how long it `stays`, in seconds, unless the driver steers or drives on.
 import { angleDelta, clamp } from './math.js';
 
 /** How far to the side of a place a car may be heading and still be drawn in, in metres. */
@@ -181,9 +182,10 @@ export function clearAhead(car, clear) {
 
 /**
  * How a car with something in front of it backs out: { steer, left }, which way it steers and how
- * far it goes, for the way ahead to be clear, the shortest there is. Null if there is none.
+ * far it goes, for the way ahead to be clear, or for it to be `ready` some other way where it then
+ * stands, the shortest there is. Null if there is none.
  */
-export function wayOut(car, clear) {
+export function wayOut(car, clear, ready = pose => clearAhead(pose, clear)) {
   const { front, back, half } = car.size;
   const turn = turnOf(car);
   let best = null;
@@ -197,14 +199,22 @@ export function wayOut(car, clear) {
       const tail = { x: x - f.x * (back - half * 0.5), z: z - f.z * (back - half * 0.5) };
       if (!clear({ x: x + f.x * (front - half), z: z + f.z * (front - half) }, tail, half)) break;
       if (best && gone >= best.left) break;
-      if (gone >= 3 && clearAhead({ ...car, x, z, heading }, clear)) best = { steer, left: gone };
+      if (gone >= 3 && ready({ ...car, x, z, heading })) best = { steer, left: gone };
     }
   }
   return best;
 }
 
-/** Backs the car out if there is something in front of it: called as it is let go from a place it was held at. */
-export function backOut(stops, car, clear) {
+/**
+ * Backs the car out if there is something in front of it: called as it is let go from a place it was
+ * held at. With a place to go on to from there, `next`, it backs only as far as it must to be drawn in to it.
+ */
+export function backOut(stops, car, clear, next = null) {
+  if (next) {
+    const ready = pose => routeTo(next, pose, clear) !== null;
+    stops.backing = ready(car) ? null : wayOut(car, clear, ready);
+    if (stops.backing || ready(car)) return;
+  }
   stops.backing = clearAhead(car, clear) ? null : wayOut(car, clear);
 }
 
@@ -310,7 +320,9 @@ export function guideToStop(stops, input, car, dt, { places, clear, passing = ()
   if (stops.arrived) {
     stops.cap = 0;
     stops.waited += dt;
-    if (stops.waited > WAIT) letBe(stops, car);
+    // Where it only stands and looks, turning the wheel is enough to be off again.
+    stops.away = place.stays && Math.abs(steeringOf(input)) > AWAY.steer ? stops.away + dt : 0;
+    if (stops.waited > (place.stays ?? WAIT) || stops.away > AWAY.time) letBe(stops, car);
     return { ...input, forward: false, cruise: false, left: false, right: false, steer: 0, brake: true };
   }
 

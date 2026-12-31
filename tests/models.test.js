@@ -13,7 +13,7 @@ import {
   modelSources,
   sourceHash,
 } from '../scripts/models.mjs';
-import { keptModels, modelPack, packedModels } from '../scripts/modelpack.mjs';
+import { keptModels, leftOut, modelPack, packedModels } from '../scripts/modelpack.mjs';
 import {
   PartsBuilder,
   baseColorAt,
@@ -43,10 +43,12 @@ const names = readdirSync(folder)
   .map(file => file.slice(0, -4))
   .sort();
 
-/** What is longer in one piece than any lorry: the ships, the lighthouse, and buildings with a front of 20 m and more. */
+/** What is longer in one piece than any lorry: the ships, the lighthouse, the balloon, arches of rock, buildings with a front of 20 m and more, and a tree as tall. */
 const LONG = [
   ...['chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
   ...['policestation', 'supermarket', 'towercrane', 'trawler', 'tug'],
+  ...['cliffhouse', 'dawnballoon', 'finarch', 'greatarch', 'naturalbridge'],
+  ...['copperbeech', 'firestation', 'firestationtower', 'firestationwing', 'schoolhouse'],
 ];
 /** And what is a hundred metres and more: the container ship and the quay's gantry crane. */
 const GIANTS = ['boxship', 'portcrane'];
@@ -209,14 +211,18 @@ test('the file a page starts with and the far lands’ packs hold the same shape
   t.diagnostic(`the models' file is ${packed.length} bytes gzipped, ${gunzipSync(packed).length} unpacked`);
   assert.ok(packed.length < 6e6, `${packed.length} bytes`);
   const kept = unpackModels(gunzipSync(packed));
-  // Those only a far land uses are in its pack instead (see landpacks.test.js).
+  const atStart = Object.keys(kept);
+  // Those only far lands use are in their packs instead (see landpacks.test.js), one that several use in each of them.
   const { lands, elsewhere } = await keptModels();
   for (const id in lands) {
-    for (const name in lands[id]) assert.ok(!(name in kept) && elsewhere[name].includes(id), name);
+    for (const name in lands[id]) assert.ok(!atStart.includes(name) && elsewhere[name].includes(id), name);
     Object.assign(kept, unpackModels(packModels(lands[id])));
   }
-  assert.deepEqual(Object.keys(kept).sort(), names);
-  for (const name of names) {
+  // Those that only closed lands use are nowhere.
+  const out = await leftOut();
+  const there = names.filter(name => !out.includes(name));
+  assert.deepEqual(Object.keys(kept).sort(), there);
+  for (const name of there) {
     const read = readGlb(bytesOf(name), `models/${name}.glb`);
     assert.equal(kept[name].kind, read.kind);
     assert.deepEqual(kept[name].nodes, read.nodes);
@@ -270,9 +276,10 @@ test('the build ships the models as one file named after what is in it, and the 
   assert.equal(emitted.length, 1);
   assert.equal(emitted[0].fileName, address);
   const { elsewhere } = await keptModels();
+  const out = await leftOut();
   assert.deepEqual(
     Object.keys(unpackModels(gunzipSync(emitted[0].source))).sort(),
-    names.filter(name => !elsewhere[name]),
+    names.filter(name => !elsewhere[name] && !out.includes(name)),
   );
   for (const page of ['index.html', 'viewer.html']) {
     const [link] = plugin.transformIndexHtml('', { filename: `${root}${page}` });
