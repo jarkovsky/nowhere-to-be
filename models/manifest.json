@@ -3765,6 +3765,27 @@
         { "name": "wheel.rr", "parent": null, "triangles": 392 }
       ]
     },
+    "ringwall": {
+      "kind": "landmark",
+      "source": "6479705c8709c26b",
+      "file": "6d6352c3adec95d4",
+      "blender": "5.2.1",
+      "bytes": 155224,
+      "triangles": 2200,
+      "far": 72,
+      "nodes": [
+        { "name": "corner", "parent": null, "triangles": 248 },
+        { "name": "end", "parent": null, "triangles": 372 },
+        { "name": "far", "parent": null, "triangles": 72 },
+        { "name": "jamb", "parent": null, "triangles": 344 },
+        { "name": "low", "parent": null, "triangles": 244 },
+        { "name": "mid", "parent": null, "triangles": 392 },
+        { "name": "slab", "parent": null, "triangles": 20 },
+        { "name": "slab.b", "parent": null, "triangles": 20 },
+        { "name": "slab.c", "parent": null, "triangles": 20 },
+        { "name": "tall", "parent": null, "triangles": 540 }
+      ]
+    },
     "roadrunner": {
       "kind": "animal",
       "source": "0d4a894278fbacaf",
@@ -3876,7 +3897,7 @@
     },
     "roundtower": {
       "kind": "landmark",
-      "source": "513e4963a9ac1f49",
+      "source": "c0b2f9a1cf089896",
       "file": "13d1d57010ad4240",
       "blender": "5.2.1",
       "bytes": 300184,
