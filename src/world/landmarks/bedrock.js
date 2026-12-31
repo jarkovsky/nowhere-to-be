@@ -9,9 +9,12 @@
 // it), what colour its ledges are, `topped(x, z, s, out)`, how much snow lies on them, `snowy(x, z, y)`,
 // and how much moss grows on it, `mossy(s)`. Beyond that it may say how boldly its blocks stand out of
 // the slope (`stands`, 1 if not said), how steep the ground must be before it is bare (`holds`, as a
-// rise over a run), where there may be no block at all (`clear(spot)`), and whether it is seen from close
-// by and driven along the brink of (`level`): then the tops of its blocks are level with the ground behind
-// them, rather than up to a fifth of their thickness over or under it, and nothing of it stands clear of the ground.
+// rise over a run), where there may be no block at all (`clear(spot)`), how much of it there still is where it
+// comes to an end (`left(spot)`, from 1 to 0: its blocks lie closer in to the slope and go, a few beside each other
+// at a time), which of its blocks stay (`kept({ side, bed, from, to, whole, hangs })`, asked once each is laid), and
+// whether it is seen from close by and driven along the brink of (`level`): then the tops of its blocks are
+// level with the ground behind them, rather than up to a fifth of their thickness over or under it, and
+// nothing of it stands clear of the ground.
 import * as THREE from 'three';
 import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { SNOW } from '../passes.js';
@@ -107,7 +110,7 @@ function buttress(s, y, side) {
  */
 export function layWall(wall, lie, beds, { from, to, into, ledges, feet }) {
   const { road, rock, near, topped, snowy, mossy: grown = () => 0.4 } = wall;
-  const { stands = 1, holds = 0.8, clear, level = false } = wall;
+  const { stands = 1, holds = 0.8, clear, left, kept, level = false } = wall;
   const { side } = lie;
   const [tone, top, stone] = [0, 0, 0].map(() => new THREE.Color());
   /** A face between corners [x, y, z] in their colours, turned to be seen from the road. */
@@ -146,6 +149,11 @@ export function layWall(wall, lie, beds, { from, to, into, ledges, feet }) {
       if (clear && !clear(road.offset(middle, side * ends[0].d0))) continue;
       // A block gone here and there.
       if (chance < 0.06) continue;
+      // Where the wall comes to an end, whole groups of them are gone, more the less of it is left.
+      const share = left ? left(road.offset(middle, side * ends[0].d0)) : 1;
+      if (share < 1 && share < 0.1 + valueNoise(middle / 15 + side * 6, ends[0].foot / 11, 8219) * 0.8) continue;
+      const bold = stands * lerp(0.5, 1, share);
+      const before = [into.positions, into.colors, ledges, feet].map(list => list.length);
       // Plainer high up, where nobody comes near it: without the corners half way up its face.
       const high = ends[0].d0 > HIGH;
       const count = clamp(Math.round((b - a) / 3), 2, high ? 2 : 4);
@@ -154,6 +162,7 @@ export function layWall(wall, lie, beds, { from, to, into, ledges, feet }) {
       const cut = Math.min(0.8, bed.thick * 0.2) * (0.6 + random() * 0.8);
       const columns = [];
       let hung = 0;
+      let hangs = false;
       let farthest = 0;
       for (let c = 0; c <= count; c++) {
         const t = c / count;
@@ -164,7 +173,7 @@ export function layWall(wall, lie, beds, { from, to, into, ledges, feet }) {
         // Worn back at its joints, more towards the top, so that it stands clear of the blocks beside it.
         const worn = edge ? 0.45 + random() * 0.5 : 0;
         const out =
-          Math.max(near, d0 - (0.4 + buttress(lerp(a, b, t), bed.y, side) + jut * 0.9) * stands + bed.back) +
+          Math.max(near, d0 - (0.4 + buttress(lerp(a, b, t), bed.y, side) + jut * 0.9) * bold + bed.back) +
           worn +
           (edge ? 0 : random() * 0.7);
         const slide = edge ? (c ? -1 : 1) * (0.05 + random() * 0.12) : 0;
@@ -185,6 +194,10 @@ export function layWall(wall, lie, beds, { from, to, into, ledges, feet }) {
             hung = Math.max(hung, corner[1] - ground);
             corner[1] = Math.min(corner[1], ground);
           }
+        }
+        if (kept && share < 1) {
+          const [x, y, z] = column[0].at;
+          if (y > terrainHeight(x, z) + 0.3) hangs = true;
         }
         columns.push(column);
       }
@@ -264,8 +277,43 @@ export function layWall(wall, lie, beds, { from, to, into, ledges, feet }) {
       const under = road.offset(middle, side * (foot - 0.6));
       if (terrainHeight(under.x, under.z) > bed.y + dip(middle) - 1.2)
         feet.push({ at: middle, out: foot, side, from: a, to: b, top: edge });
+      if (kept && !kept({ side, bed: k, from: a, to: b, whole: share === 1, hangs }))
+        [into.positions, into.colors, ledges, feet].forEach((list, i) => (list.length = before[i]));
     }
   });
+}
+
+/**
+ * Which of a wall's `blocks` (as `kept` of it is given them) stay. All do where the wall is `whole`. Beyond that each
+ * touches two others that stay, beside it in its bed or in the beds over and under it; and one that `hangs`, its foot off
+ * the ground, has most of its length on the bed under it.
+ */
+export function heldBlocks(blocks) {
+  const beds = new Map();
+  const bedOf = (side, bed) => beds.get(side * (bed + 1)) ?? [];
+  for (const block of blocks) beds.set(block.side * (block.bed + 1), [...bedOf(block.side, block.bed), block]);
+  /** How much of a block's length another lies along: in its own bed nothing, or as much under nothing as the joint between them is wide. */
+  const along = (one, other) => Math.min(one.to, other.to) - Math.max(one.from, other.from);
+  const near = new Map(
+    blocks.map(block => {
+      const [under, beside, over] = [-1, 0, 1].map(up =>
+        bedOf(block.side, block.bed + up).filter(one => one !== block && along(block, one) > (up ? 0.8 : -0.5)),
+      );
+      return [block, { under, touching: [...under, ...beside, ...over] }];
+    }),
+  );
+  const held = new Set(blocks);
+  const stands = block => {
+    if (block.whole) return true;
+    const [under, touching] = ['under', 'touching'].map(key => near.get(block)[key].filter(one => held.has(one)));
+    if (touching.length < 2) return false;
+    return !block.hangs || under.reduce((sum, one) => sum + along(block, one), 0) > (block.to - block.from) * 0.6;
+  };
+  for (let gone = true; gone; ) {
+    gone = false;
+    for (const block of held) if (!stands(block)) gone = held.delete(block);
+  }
+  return held;
 }
 
 let stones = null;
