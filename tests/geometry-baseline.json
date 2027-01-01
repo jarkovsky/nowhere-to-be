@@ -33,8 +33,10 @@
     "drive-in at -69.2, 16.1, -224.5": "Inside the tunnel mouth, which the car cannot get into."
   },
   "landmark.lofoten": {
-    "gap-under at -1070.6, 30.7, -1044.1": "A boat pulled up on the beach stands on its keel, its sides held up by timbers.",
-    "gap-under at -1103.4, 30.7, -1001.2": "A boat pulled up on the beach stands on its keel, its sides held up by timbers."
+    "gap-under at -1103.1, 30.3, -949.1": "A rowing boat afloat at the jetty: its bow and stern rise clear of the water.",
+    "gap-under at -1103.0, 30.3, -949.7": "A rowing boat afloat at the jetty: its bow and stern rise clear of the water.",
+    "gap-under at -1087.7, 30.3, -947.7": "A rowing boat afloat at the jetty: its bow and stern rise clear of the water.",
+    "gap-under at -1087.7, 30.3, -947.1": "A rowing boat afloat at the jetty: its bow and stern rise clear of the water."
   },
   "landmark.fishing": {
     "gap-under at -443.1, 45.2, 586.7": "The rowing boat pulled up on the bank lies on its keel and the turn of one bilge: the planking of its other side is clear of the ground."

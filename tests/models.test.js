@@ -408,15 +408,7 @@ test('the swatch reads as it was made: its nodes, their places, its colours and 
  * further off than it should, and one that cannot stand in is drawn near from any distance; either way its place
  * costs more from afar. No new model goes on this list, and one that is mended comes off it.
  */
-const ROUGH_FAR = [
-  'boatshed',
-  'cottageyard',
-  'ferryquay',
-  'hipcottage',
-  'logcottage',
-  'ringwall',
-  'roundtower',
-];
+const ROUGH_FAR = ['boatshed', 'cottageyard', 'hipcottage', 'logcottage', 'ringwall', 'roundtower'];
 
 test('the far shape of a model set down as a building can stand in for it, and is as near to it as the readme asks: the whole of it, or each piece of a kit', async () => {
   const { farRowsOf } = await import('../src/world/landmarks/homes.js');

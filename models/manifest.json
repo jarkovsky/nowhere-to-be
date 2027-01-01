@@ -1716,16 +1716,19 @@
     },
     "ferryquay": {
       "kind": "prop",
-      "source": "9dbae23345222c10",
-      "file": "b5f06cdba39e53dc",
+      "source": "c4111da79e093b43",
+      "file": "dd05b34261a13cca",
       "blender": "5.2.1",
-      "bytes": 84624,
+      "bytes": 129588,
       "triangles": 1596,
-      "far": 152,
+      "far": 628,
       "nodes": [
         { "name": "abutment", "parent": null, "triangles": 252 },
         { "name": "abutment.under", "parent": null, "triangles": 12 },
-        { "name": "far", "parent": null, "triangles": 152 },
+        { "name": "far.abutment", "parent": null, "triangles": 84 },
+        { "name": "far.piles", "parent": null, "triangles": 128 },
+        { "name": "far.ramp", "parent": null, "triangles": 180 },
+        { "name": "far.towers", "parent": null, "triangles": 236 },
         { "name": "piles", "parent": null, "triangles": 288 },
         { "name": "piles.under", "parent": null, "triangles": 80 },
         { "name": "ramp", "parent": null, "triangles": 384 },
@@ -2763,6 +2766,20 @@
         { "name": "far", "parent": null, "triangles": 832 }
       ]
     },
+    "hjell": {
+      "kind": "prop",
+      "source": "cd04d3e4d84f6c26",
+      "file": "57b1f036b361813d",
+      "blender": "5.2.1",
+      "bytes": 45232,
+      "triangles": 692,
+      "far": 172,
+      "nodes": [
+        { "name": "bay", "parent": null, "triangles": 608 },
+        { "name": "end", "parent": null, "triangles": 84 },
+        { "name": "far.bay", "parent": null, "triangles": 172 }
+      ]
+    },
     "hoodoos": {
       "kind": "prop",
       "source": "69396f6fe644ef63",
@@ -3038,6 +3055,19 @@
         { "name": "wheel.spare", "parent": null, "triangles": 632 }
       ]
     },
+    "ironlight": {
+      "kind": "prop",
+      "source": "0016b18a27006e7f",
+      "file": "7c693dd745015b97",
+      "blender": "5.2.1",
+      "bytes": 96144,
+      "triangles": 1626,
+      "far": 326,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 326 },
+        { "name": "light", "parent": null, "triangles": 1626 }
+      ]
+    },
     "islandferry": {
       "kind": "traffic",
       "source": "52cb6d48be5d163f",
@@ -3281,8 +3311,8 @@
     },
     "landingstage": {
       "kind": "prop",
-      "source": "fac2c8f907d49719",
-      "file": "f3afa17e06cc93ba",
+      "source": "1e611d829ce6888e",
+      "file": "5e9aa959721dab5d",
       "blender": "5.2.1",
       "bytes": 74264,
       "triangles": 910,
@@ -3719,6 +3749,19 @@
         { "name": "far.drum", "parent": null, "triangles": 80 },
         { "name": "far.frame", "parent": null, "triangles": 372 },
         { "name": "far.painted", "parent": null, "triangles": 40 }
+      ]
+    },
+    "mooringline": {
+      "kind": "prop",
+      "source": "1cb611e62ff8c5c9",
+      "file": "675f3e9d49553385",
+      "blender": "5.2.1",
+      "bytes": 11020,
+      "triangles": 194,
+      "far": 0,
+      "nodes": [
+        { "name": "span", "parent": null, "triangles": 66 },
+        { "name": "turns", "parent": null, "triangles": 128 }
       ]
     },
     "moose": {
@@ -4812,6 +4855,19 @@
         { "name": "wheel.rr", "parent": null, "triangles": 392 }
       ]
     },
+    "redtower": {
+      "kind": "prop",
+      "source": "ffde43787feab25e",
+      "file": "8bed128bd4246714",
+      "blender": "5.2.1",
+      "bytes": 149660,
+      "triangles": 2902,
+      "far": 630,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 630 },
+        { "name": "tower", "parent": null, "triangles": 2902 }
+      ]
+    },
     "rhino": {
       "kind": "beast",
       "source": "1eae74add492ad82",
@@ -4839,8 +4895,8 @@
     },
     "ridgetent": {
       "kind": "prop",
-      "source": "6eb37c19efaee2e9",
-      "file": "a9736beedadd6823",
+      "source": "eb6436254d5dc146",
+      "file": "41c75a51943da499",
       "blender": "5.2.1",
       "bytes": 55300,
       "triangles": 680,
@@ -6379,6 +6435,19 @@
         { "name": "body", "parent": null, "triangles": 96 },
         { "name": "wing.l", "parent": "body", "triangles": 32 },
         { "name": "wing.r", "parent": "body", "triangles": 32 }
+      ]
+    },
+    "whitechurch": {
+      "kind": "landmark",
+      "source": "c955e9c55daad1d1",
+      "file": "4e1a2556996d849b",
+      "blender": "5.2.1",
+      "bytes": 295536,
+      "triangles": 5968,
+      "far": 546,
+      "nodes": [
+        { "name": "church", "parent": null, "triangles": 5968 },
+        { "name": "far", "parent": null, "triangles": 546 }
       ]
     },
     "whitestork": {
