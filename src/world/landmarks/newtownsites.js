@@ -791,6 +791,8 @@ function hookGear(kind) {
   const merged = new PartsBuilder();
   merged.parts.push(...pieces);
   const mesh = merged.mesh();
+  // Its corners move with the hook (see letGoOfShades in build.js).
+  mesh.geometry.userData.moves = true;
   const positions = mesh.geometry.attributes.position;
   const base = Float32Array.from(positions.array);
   mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -12, 0), 16);
