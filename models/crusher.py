@@ -20,7 +20,7 @@ from mathutils import Matrix, Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
 from kit.peaks.far import take_after  # noqa: E402
-from kit.works.base import add_mesh, bake_shade  # noqa: E402
+from kit.works.base import _set_shade, _shade_of, add_mesh, bake_shade  # noqa: E402
 from kit.works.plant import pin, track  # noqa: E402
 from kit.works.solids import FRONT, SIDE, Shape, capsule, rounded  # noqa: E402
 
@@ -344,4 +344,6 @@ for s in (-1, 1):
 far = add_mesh('far', shape)
 bake_shade([far], reach=0.9, darkest=0.5)
 take_after(far, [body])
+# No corner darker than the game allows.
+_set_shade(far.data, [max(value, 0.302) for value in _shade_of(far.data)])
 export('machine', __file__)

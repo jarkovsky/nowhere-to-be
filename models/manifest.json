@@ -1300,8 +1300,8 @@
     },
     "crusher": {
       "kind": "machine",
-      "source": "7f6916a3929bdcff",
-      "file": "755a96e58f371069",
+      "source": "66368814ff2a3995",
+      "file": "e85196003bc62107",
       "blender": "5.2.1",
       "bytes": 237972,
       "triangles": 4832,
@@ -2800,16 +2800,16 @@
     },
     "headframe": {
       "kind": "machine",
-      "source": "feed05476725ba16",
-      "file": "d59cb36fe182818f",
+      "source": "e168a4d8f3c9b09c",
+      "file": "0f4ea6c4fc66261f",
       "blender": "5.2.1",
-      "bytes": 201660,
+      "bytes": 201672,
       "triangles": 3964,
       "far": 1236,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 2880 },
         { "name": "cage", "parent": null, "triangles": 276 },
-        { "name": "far", "parent": null, "triangles": 1236 },
+        { "name": "far.body", "parent": null, "triangles": 1236 },
         { "name": "wheel", "parent": null, "triangles": 404 },
         { "name": "wheel.b", "parent": null, "triangles": 404 }
       ]
@@ -3571,7 +3571,7 @@
     },
     "liftpylon": {
       "kind": "landmark",
-      "source": "b7fd27e909244949",
+      "source": "ebf9f6a48e142955",
       "file": "1ee56653b45f4a95",
       "blender": "5.2.1",
       "bytes": 40652,
@@ -5857,14 +5857,14 @@
     },
     "snowcat": {
       "kind": "landmark",
-      "source": "3998bacaa6e1f601",
-      "file": "b0ce9c6a467b1c1b",
+      "source": "07ecbba6e46c78a6",
+      "file": "0347f840a9c10db9",
       "blender": "5.2.1",
-      "bytes": 168292,
+      "bytes": 169876,
       "triangles": 2780,
-      "far": 350,
+      "far": 374,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 350 },
+        { "name": "far", "parent": null, "triangles": 374 },
         { "name": "snowcat", "parent": null, "triangles": 2780 }
       ]
     },
