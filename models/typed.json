@@ -237,7 +237,7 @@
       "why": "the steam, the lava and the spring are land; the bench and the rails are things"
     },
     "src/world/landmarks/lookout.js": {
-      "shapes": 12,
+      "shapes": 4,
       "why": "the churned earth and its ruts are land; the waymarks, the cairn and the bench are things"
     },
     "src/world/landmarks/mountains.js": {
