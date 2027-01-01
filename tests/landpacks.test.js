@@ -26,7 +26,7 @@ import { pack, unpack } from '../src/world/pack.js';
  * or drives at the very start theirs (see vehiclepacks.test.js). A model that only a far land uses doesn't belong
  * there (see ownModels in scripts/modelpack.mjs).
  */
-const START = 8.95e6;
+const START = 9.05e6;
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ids = await landIds(root);

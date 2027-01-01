@@ -7617,8 +7617,8 @@ export const ROCKCAMP = (() => {
   const kitchenTo = round(278, 22);
   const camp = {
     tents: [
-      [128, 22, '#d2603a'],
-      [162, 22, '#3d7fb0'],
+      [128, 19, '#d2603a'],
+      [213, 22.5, '#3d7fb0'],
       [196, 22.5, '#d8b43a'],
       [258, 30, '#5d9a5c'],
     ].map(tent),

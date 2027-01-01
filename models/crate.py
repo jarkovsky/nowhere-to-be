@@ -74,9 +74,12 @@ for i in range(ALONG):
 fruit = house.node('fruit')
 bake_shade([crate, fruit], reach=0.25, darkest=0.5)
 
-# From far off: a box of its wood.
+# From far off: a box of its wood, and the fruit as a slab in it that stands a little over its rim, white as
+# the fruit is to take the same colour.
 simple = House()
-simple.box((-x, 0.0, -z), (x, HIGH, z), WOOD)
+simple.box((-x, 0.0, -z), (x, HIGH - 0.006, z), toned(WOOD, 0.96))
 far = simple.node('far')
-bake_shade([far], reach=0.3, darkest=0.6)
+simple.box((-x + THIN + 0.002, HIGH - 0.03, -z + THIN + 0.002), (x - THIN - 0.002, HIGH + 0.03, z - THIN - 0.002), toned(WHITE, 0.86))
+far_fruit = simple.node('far.fruit')
+bake_shade([far, far_fruit], reach=0.25, darkest=0.5)
 export('prop', __file__)
