@@ -35,11 +35,12 @@ function stumps(parts, obstacles, yard) {
     const frame = standing({ x, y: terrainHeight(x, z), z, ry: rotation }).multiply(
       stretched(scale, 0.75 + random() * 0.4, scale),
     );
-    const over = climbed(parts, x, z, () => yard && setDown(parts, yard, frame, ['stump']));
+    const add = () => yard && setDown(parts, yard, frame, ['stump']);
     // Cut low, a stump is driven over as a boulder is; but the one beside the firewood trailer's bay
     // stays solid, so as to leave no gap between them for a car to be caught in.
     const solid = Math.hypot(x - bay.x, z - bay.z) < 5;
-    obstacles.push({ x, z, radius: 0.4 * scale, ...(solid ? {} : over) });
+    if (solid) add();
+    obstacles.push({ x, z, radius: 0.4 * scale, ...(solid ? {} : climbed(parts, x, z, add)) });
   }
 }
 
