@@ -3967,8 +3967,9 @@ export const GORGE = (() => {
     { ...marina, falloff: 8, level: 'ground' },
     { x: gatehouse.x, z: gatehouse.z, radius: 7, falloff: 6, level: crest },
     // The ferryman's hut at each landing (see gorgesites.js): the north one's on a terrace cut into the steep bank
-    // there, the south one's on the ground as it lies.
-    { x: ferry.north.x - 9.5, z: ferry.north.z - 7, radius: 2.9, falloff: 3, level: level + 2.6 },
+    // there, which is eased back a long way for the ground to be level up to the walls, the south one's on the ground
+    // as it lies.
+    { x: ferry.north.x - 9.5, z: ferry.north.z - 7, radius: 2.9, falloff: 10, level: level + 2.6 },
     { x: ferry.south.x + 9.5, z: ferry.south.z + 7, radius: 2.9, falloff: 3, level: 'ground' },
   ].map(({ x: px, z: pz, radius: r, falloff, level: l }) => ({ x: px, z: pz, radius: r, falloff, level: l }));
   /** Ground kept free of trees and rocks. */
