@@ -266,12 +266,12 @@ function* buildPlant(group, obstacles) {
   }
   yield 'heap';
 
-  // The site hut on the terrace, with its door and a window facing the track, and a siren post.
+  // The site hut at the terrace's edge, its back to the fence and its door and a window to the terrace, and a siren post.
   const cabin = frameAt(hut);
-  const facing = { ry: cabin.rotation + Math.PI / 2 };
+  const facing = { ry: cabin.rotation - Math.PI / 2 };
   const office = building('sitehut');
   office.add(parts, cabin.at(0, 0, 0, facing), ['hut']);
-  obstacles.push(solidBox(cabin, 0, 0, 1.5, 2.3));
+  obstacles.push(solidBox(cabin, -0.2, 0, 1.7, 2.3));
   office.add(parts, frameAt({ ...siren, heading: 0 }).at(0, 0, 0, facing), ['siren']);
   obstacles.push({ x: siren.x, z: siren.z, radius: 0.4 });
   yield 'hut';
