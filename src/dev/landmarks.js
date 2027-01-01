@@ -81,7 +81,7 @@ import { buildFrozenLake } from '../world/landmarks/frozenlake.js';
 import { buildWayside } from '../world/landmarks/wayside.js';
 import { buildAlpineWild } from '../world/landmarks/alpinewild.js';
 import { buildForestCanal } from '../world/landmarks/forestcanal.js';
-import { buildForestSites } from '../world/landmarks/forestsites.js';
+import { buildForestSites, buildForestTower } from '../world/landmarks/forestsites.js';
 import { buildGorgeCastle } from '../world/landmarks/gorgecastle.js';
 import { buildGorgeDam } from '../world/landmarks/gorgedam.js';
 import { buildGorgeSites } from '../world/landmarks/gorgesites.js';
@@ -234,6 +234,7 @@ export const LANDMARKS = {
   mtnway: buildWayside,
   mtnwild: buildAlpineWild,
   forestsites: buildForestSites,
+  foresttower: buildForestTower,
   gorgecastle: buildGorgeCastle,
   gorgedam: buildGorgeDam,
   gorgesites: buildGorgeSites,
