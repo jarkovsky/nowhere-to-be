@@ -55,6 +55,7 @@ const {
   ROAD,
   ROCKTOWN,
   SPRING,
+  TOWN_ROW,
   TRACKS,
   VALLAVIK,
   VALLEY_RADIUS,
@@ -1146,11 +1147,11 @@ function footBuildings() {
     corners.forEach(([px, pz], i) => (i ? shape.lineTo(px, pz) : shape.moveTo(px, pz)));
     shape.closePath();
   };
-  const deep = FOOT_TOWN.houseDepth / 2;
-  FOOTHILLS.village.houses.forEach((house, i) => {
-    const half = FOOT_TOWN.houseWidth[FOOT_TOWN.houses[i]] / 2;
+  const deep = TOWN_ROW.depth / 2;
+  for (const house of FOOTHILLS.village.houses) {
+    const half = TOWN_ROW.width[house.kind] / 2;
     slab(house, -half, half, -deep, deep);
-  });
+  }
   const { church, pub } = FOOTHILLS.village;
   const { chateau } = FOOTHILLS;
   slab(church, -3.3, 3.3, -8.5, 2.8);

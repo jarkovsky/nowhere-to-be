@@ -153,8 +153,9 @@
   "summitchapel": { "apart": 0.27, "outline": 0.135 },
   "sunkenpickup": { "apart": 0.586, "outline": 0.251 },
   "swatch": { "apart": 0.036, "outline": 0.036 },
-  "thatchinn": { "apart": 0.409, "outline": 0.204 },
+  "thatchinn": { "apart": 0.412, "outline": 0.206 },
   "towerflag": { "apart": 0.046, "outline": 0.046 },
+  "townpavement/run": { "apart": 0.026, "outline": 0.026 },
   "trailbench": { "apart": 0.343, "outline": 0.055 },
   "trolls/one": { "apart": 0.239, "outline": 0.191 },
   "trolls/two": { "apart": 0.265, "outline": 0.265 },
@@ -170,5 +171,6 @@
   "weatherhut/hut": { "apart": 0.247, "outline": 0.186 },
   "whitechurch": { "apart": 0.236, "outline": 0.118 },
   "winchpost": { "apart": 0.3, "outline": 0.3 },
-  "windmill/body": { "apart": 0.364, "outline": 0.364 }
+  "windmill/body": { "apart": 0.364, "outline": 0.364 },
+  "yardgate": { "apart": 0.27, "outline": 0.168 }
 }

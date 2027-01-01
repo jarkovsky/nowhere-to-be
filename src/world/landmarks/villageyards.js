@@ -35,9 +35,9 @@ const WHOLE = new THREE.Vector3(1, 1, 1);
  * The fence along the road side of `plot` (its `z1`), from end to end of it in bays that follow the ground: each
  * leans along the slope under it, so that its rails run with the ground and its palings stay upright. The gate is
  * the half bay nearest `gate` along the plot where the ground is level enough for a leaf, and a post stands
- * wherever two pieces meet. `stain` is the colour of its timber.
+ * wherever two pieces meet; there is none where `gate` is null. `stain` is the colour of its timber.
  */
-function fence(parts, obstacles, plot, { fence: stain, gate: wanted = 0 }) {
+export function fence(parts, obstacles, plot, { fence: stain, gate: wanted = 0 }) {
   const model = building('picketfence');
   if (!model) return;
   const { local, ground, rotation } = framer(plot);
@@ -60,7 +60,8 @@ function fence(parts, obstacles, plot, { fence: stain, gate: wanted = 0 }) {
   const slope = k => Math.abs(height(k + 1) - height(k)) / UNIT;
   const off = k => Math.abs(along(k) + UNIT / 2 - wanted);
   const nearest = [...Array(units).keys()].sort((a, b) => off(a) - off(b));
-  const gate = nearest.find(k => slope(k) <= GATE_SLOPE && off(k) <= GATE_REACH) ?? nearest[0];
+  const gate =
+    wanted === null ? null : (nearest.find(k => slope(k) <= GATE_SLOPE && off(k) <= GATE_REACH) ?? nearest[0]);
   /** True where the ground under the bay from `k` is as good as straight. */
   const straight = k =>
     Math.abs(ground(along(k) + UNIT, plot.z1) - (height(k) + height(k + 2)) / 2) <= BENDS && k + 1 !== gate;

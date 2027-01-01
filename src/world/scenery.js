@@ -14,6 +14,7 @@ import {
   TRACK_ROCKS,
   FORD,
   CAMP_TRAIL,
+  TOWN_ROW,
   TRACKS,
   VALLEY_TRACKS,
   DRIVEWAYS,
@@ -2261,7 +2262,22 @@ export function clearedGround(area) {
   // The foothills' railway and the yards of their sites, and their fields: the grain and the rape
   // are crops, with no grass among them, and the hay meadows and the orchard are mown short.
   along(FOOTHILLS.railway, 1.7, 0.8);
-  for (const pad of FOOTHILLS.pads) disc(pad.x, pad.z, pad.radius, 3, 0.8);
+  for (const pad of FOOTHILLS.pads) if (!pad.box) disc(pad.x, pad.z, pad.radius, 3, 0.8);
+  // None on the pavements and under the rows of houses, and short in the gardens behind them.
+  for (const row of FOOTHILLS.village.rows) {
+    const { depth, gate, garden } = TOWN_ROW;
+    const [cos, sin] = [Math.cos(row.rotation), Math.sin(row.rotation)];
+    /** True where a texel lies in the row between `near` and `far` metres behind its fronts. */
+    const behind = (near, far) => (x, z) => {
+      const [dx, dz] = [x - row.x, z - row.z];
+      const [s, back] = [row.along * (dx * cos - dz * sin) + row.length / 2, -(dx * sin + dz * cos)];
+      return s > -0.6 && s < row.length + gate + 0.6 && back > near && back < far;
+    };
+    const reach = row.length + garden;
+    const box = [row.x - reach, row.x + reach, row.z - reach, row.z + reach];
+    where(...box, behind(TOWN_ROW.front * -0.48, depth + 0.4));
+    where(...box, behind(depth + 0.4, depth + garden + 0.5), 0.75);
+  }
   {
     const [cx, cz, reach] = [FOOTHILLS.x, FOOTHILLS.z, FOOTHILLS.radius];
     where(cx - reach, cx + reach, cz - reach, cz + reach, (x, z) => CROPPED[FOOTHILLS.plotAt(x, z, 1)?.kind], 1);

@@ -1,20 +1,23 @@
-// The foothills' village as it is on the farmland below the mountains: eight town houses of two storeys with their
-// eaves to the street and round the square, made in Blender (models/balconyhouse.py, dormerhouse.py and
-// shophouse.py, see models/kit/town), each in plaster of its own colour; a baroque church with an onion dome in its
+// The foothills' village as it is on the farmland below the mountains: seven town houses of two storeys with their
+// eaves to the street, wall to wall in two rows that face each other, made in Blender (models/balconyhouse.py,
+// dormerhouse.py and shophouse.py, see models/kit/town), each in plaster of its own colour, with a pavement before them
+// and gardens behind (footyards.js); a baroque church with an onion dome in its
 // churchyard (models/villagechurch.py; `plainChurch` below where that file can't be had), and the pub, a long
 // thatched house of logs (models/thatchinn.py) with its tables under two chestnut trees. All of it is one mesh, in
 // which the windows light up at night (see windowlight.js); the smoke from three chimneys is another.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS, FOOT_TOWN } from '../layout.js';
+import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
 import { litAtNight } from './house.js';
 import { DARK_WOOD, STONE, TILE, TRIM, createSmokes, halfHipRoof, plantTrees } from './footkit.js';
+import { rowYard } from './footyards.js';
 import { villageHouse } from './villagehouses.js';
 
-const { houses, church, pub } = FOOTHILLS.village;
+const { rows, church, pub } = FOOTHILLS.village;
 
 /** What of each kind of house stops a car, with the steps at its door: [x, z, width, depth, how tall] in its frame. */
 const SOLID = {
@@ -30,16 +33,19 @@ const SOLID = {
 /** Where the smoke leaves the chimney of each, in its own frame. */
 const CHIMNEY = { balconyhouse: [1.9, 13.7, -0.6], shophouse: [-3, 12, -0.5], thatchinn: [1, 8.6, -0.35] };
 
-/** The colours of each house along the street and round the square, in the order of FOOT_TOWN.houses, and which smoke. */
+/** The colours of each house, in the order they stand in along each row from the square, and which smoke. */
 const COLOURS = [
-  { walls: '#eadfbe', roof: '#9b4a38' },
-  { walls: '#dfbf6f', roof: '#a9523c' },
-  { walls: '#a9bd93', roof: '#8f4534', mirrored: true },
-  { walls: '#d9a78c', roof: '#a24e3a', mirrored: true, smoke: true },
-  { walls: '#b4c6cc', roof: '#94483a', smoke: true },
-  { walls: '#e3cd94', roof: '#a9523c' },
-  { walls: '#e2b892', roof: '#9b4a38' },
-  { walls: '#c6cfae', roof: '#a24e3a', mirrored: true },
+  [
+    { walls: '#eadfbe', roof: '#9b4a38' },
+    { walls: '#a9bd93', roof: '#8f4534', mirrored: true },
+    { walls: '#e2b892', roof: '#a24e3a' },
+    { walls: '#b4c6cc', roof: '#94483a', smoke: true },
+  ],
+  [
+    { walls: '#dfbf6f', roof: '#a9523c' },
+    { walls: '#c6cfae', roof: '#94483a', mirrored: true },
+    { walls: '#d9a78c', roof: '#a24e3a', mirrored: true, smoke: true },
+  ],
 ];
 
 /** Sets down the house of `kind` in `frame` with what of it is solid. Returns where its chimney smokes, if it was asked to. */
@@ -205,10 +211,10 @@ function* churchyard(parts, frame) {
 
 /** The long house's middle is this far behind the middle of the pub's ground, so that its wing and the tables have room before it. */
 const INN_BACK = 4;
-/** The two chestnut trees, one before the right end of the pub and one beyond it, and how far before each its table stands. */
+/** The two chestnut trees, one off each end of the pub's front, and how far before each its table stands. */
 const CHESTNUTS = [
-  { x: 6.15, z: 2.5, leaves: '#c0702c' },
-  { x: 9, z: 0.4, leaves: '#b25a26' },
+  { x: -8.7, z: 2.2, leaves: '#c0702c' },
+  { x: 8.7, z: 1.2, leaves: '#b25a26' },
 ];
 const TABLE_OUT = 1.05;
 
@@ -253,9 +259,16 @@ export const buildFootHouses = (group, obstacles) => runToEnd(footHousesSlices(g
 export function* footHousesSlices(group, obstacles) {
   const parts = new PartsBuilder();
   const smokes = [];
-  for (const [i, site] of houses.entries()) {
-    smokes.push(stand(parts, obstacles, framer(site), FOOT_TOWN.houses[i], COLOURS[i]));
-    yield 'houses';
+  const orchard = [];
+  for (const [i, row] of rows.entries()) {
+    for (const [k, site] of row.houses.entries()) {
+      // A finger higher than the next, so that no two ridges or plinths lie in one plane.
+      const frame = framer(site, terrainHeight(site.x, site.z) + (k % 2) * 0.02);
+      smokes.push(stand(parts, obstacles, frame, site.kind, COLOURS[i][k]));
+      yield 'houses';
+    }
+    orchard.push(...rowYard(parts, obstacles, row, COLOURS[i].at(-1).walls));
+    yield 'yards';
   }
   const churchFrame = framer(church);
   obstacles.push(yield* churchyard(parts, churchFrame));
@@ -265,7 +278,7 @@ export function* footHousesSlices(group, obstacles) {
   // And the old lime on the square, with the bench round it (see footsquare.js).
   const lime = framer(FOOT_TOWN.lime).at(0, 0, 0);
   yield 'church';
-  yield* plantTrees(group, [...trees, { x: lime.x, y: lime.y, z: lime.z, height: 8.5, leaves: '#d2ae3a' }]);
+  yield* plantTrees(group, [...trees, ...orchard, { x: lime.x, y: lime.y, z: lime.z, height: 8.5, leaves: '#d2ae3a' }]);
   yield 'pub';
   group.add(yield* parts.meshSlices());
   const smoke = createSmokes(group, smokes.filter(Boolean));

@@ -333,8 +333,8 @@ export const PLACES = [
     id: 'foothills.street',
     name: 'Houses along the street',
     landmark: 'foothouses',
-    ...FOOTHILLS.street.at(110),
-    radius: 70,
+    ...FOOTHILLS.street.at(54),
+    radius: 40,
   },
   {
     id: 'foothills.church',

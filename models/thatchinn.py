@@ -33,7 +33,7 @@ from kit.village import cowl, said  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
 W, D, SILL, TOP = 12.4, 7.2, 0.5, 2.65
-OVER, ENDS, THICK = 0.75, 0.4, 0.28
+OVER, ENDS, THICK = 0.75, 0.4, 0.33
 RUN = D / 2 + OVER
 LOW, RIDGE = 2.55, 7.0
 PITCH = (RIDGE - LOW) / RUN
@@ -49,8 +49,10 @@ LOGS = ['#e6e3da', '#dcd8cd', '#ece9e1', '#d6d2c6']
 CHINK, STONE, POST = '#b9b4a6', '#a09889', '#d3cec1'
 BOARDS = ['#dfdad0', '#cfcabf', '#e6e2d9', '#c6c2b8']
 GREY = ['#a9aaa5', '#bcbcb6', '#9fa09b']
-THATCH = ['#5d534a', '#62584f', '#594f46', '#5f554c']
-RIDGING, SOFFIT, BROWN, GREEN = '#837d72', '#4c3f33', '#43342a', '#56624f'
+# Weathered thatch, and the ends of its straw where it is cut: along the eaves, up the gables and at the foot of each course.
+THATCH = ['#685e53', '#70665b', '#62584e', '#6c6156']
+CUT = '#8f806a'
+RIDGING, SOFFIT, BROWN, GREEN = '#a29b8f', '#4c3f33', '#43342a', '#56624f'
 SHEET, IRON = '#6e7c86', '#2f2f30'
 
 start()
@@ -77,12 +79,12 @@ def window(place, u, glass, wide=0.8, high=1.12, casing=BROWN, v=1.68, bars=(1, 
 for u, glass in ((2.0, PANES[1]), (4.75, PANES[0])):
     window(FRONT, u, glass)
 window(GABLE, 0.0, PANES[2], 1.0, 1.2, GREEN)
-window(WING['right'], 1.5 - WZ, PANES[3], 0.75, 0.9, GREEN, bars=(1, 1))
+window(WING['right'], 1.5 - WZ, PANES[3], 0.75, 0.9, GREEN, bars=(1, 0))
 for u, glass in ((-1.3, DARK), (1.3, PANES[1])):
-    window(on['right'], u, glass)
-window(on['left'], 1.2, DARK)
+    window(on['right'], u, glass, bars=(1, 1))
+window(on['left'], 1.2, DARK, bars=(1, 1))
 for u, glass in ((-3.6, PANES[3]), (0.2, DARK), (3.8, PANES[0])):
-    window(on['back'], u, glass, bars=(1, 1))
+    window(on['back'], u, glass, bars=(1, 0))
 # White boards up the corners of the logs.
 for x, z in ((-W / 2, -D / 2), (W / 2, -D / 2), (W / 2, D / 2), (WX - WH, WZ), (WX + WH, WZ)):
     body.box((x - 0.07, SILL, z - 0.07), (x + 0.07, TOP, z + 0.07), POST)
@@ -174,7 +176,7 @@ collar = foot + (wtop - foot) * 0.66
 face = GABLE.moved(d=0.1)
 for side in (-1, 1):
     triangle = [(0.02, foot + 0.02), (wing_half - 0.05, foot + 0.02), ((wtop - collar) / PITCH, collar), (0.02, collar)]
-    steps = [-9, -1.35, -0.75, -0.15, 0.45, 9]
+    steps = [-9, -1.2, -0.45, 0.3, 9]
     for k, (a, b) in enumerate(zip(steps, steps[1:])):
         shape = clipped(clipped(triangle, lambda p: (p[1] - foot) - p[0] - a - 0.006), lambda p: b - 0.006 - (p[1] - foot) + p[0])
         if len(shape) > 2:
@@ -185,24 +187,32 @@ body.loft([[GABLE(u, v, d) for d, v in ((0.05, foot + 0.1), (0.62, foot - 0.16),
 
 
 # --- The thatch --------------------------------------------------------------------------------------------------------------------
-def laid(rows, tones, thick=THICK, salt=0):
-    """A sheet of thatch `thick` over `rows` of points, from the eaves up and each from left to right, as one solid: in patches
-    of `tones`."""
+STEP = 0.085
+
+
+def laid(rows, tones, thick=THICK, salt=0, step=STEP):
+    """A sheet of thatch `thick` over `rows` of points, from the eaves up and each from left to right, as one solid: in courses
+    from row to row, each of patches of `tones`, whose cut foot stands `step` proud of the course it lies on."""
     rows = [[Vector(p) for p in row] for row in rows]
     out = (rows[0][-1] - rows[0][0]).cross(rows[-1][0] - rows[0][0]).normalized()
     out = out if out.y > 0 else -out
-    over = [[p + out * thick for p in row] for row in rows]
+    over = []
+    for one, two in zip(rows, rows[1:]):
+        over += [[p + out * (thick + step) for p in one], [p + out * thick for p in two]]
     faces = []
-    for k, (one, two) in enumerate(zip(over, over[1:])):
+    for k in range(0, len(over), 2):
+        one, two = over[k], over[k + 1]
         for i in range(len(one) - 1):
             faces.append(([one[i], one[i + 1], two[i + 1], two[i]], tones[int(chance(k, i, salt + 1.3) * len(tones))]))
+        if k and step:
+            faces.append((over[k - 1] + one[::-1], toned(CUT, 0.8)))
+    if not step:
+        over = over[:1] + over[1::2]
     left, right = [row[0] for row in rows], [row[-1] for row in rows]
     faces.append((left[:1] + right + left[:0:-1], SOFFIT))
-    edge = toned(tones[0], 0.8)
     for under, above in (([rows[0][0], rows[0][-1]], over[0]), ([rows[-1][0], rows[-1][-1]], over[-1]), (left, [row[0] for row in over]), (right, [row[-1] for row in over])):
-        faces.append((under + above[::-1], edge))
-    house = thatch
-    house.solid(faces)
+        faces.append((under + above[::-1], CUT))
+    thatch.solid(faces)
 
 
 def along(x0, x1, y, side, parts):
@@ -210,16 +220,18 @@ def along(x0, x1, y, side, parts):
     return [(x0 + (x1 - x0) * k / parts, y, z) for k in range(parts + 1)]
 
 
-def roofs(parts, tones, rises):
+def roofs(parts, tones, rises, **how):
     """The two slopes of the long house; the hip is laid by itself."""
     for side in (-1, 1):
         rows = [along(L, R, LOW + (HIP - LOW) * t, side, parts) for t in rises] + [along(L, R - SET, RIDGE, side, parts)]
-        laid(rows, tones, salt=side)
+        laid(rows, tones, salt=side, **how)
 
 
-roofs(5, THATCH, (0.0, 0.5, 1.0))
+roofs(2, THATCH, (0.0, 0.34, 0.68, 1.0))
 hip = [(R + 0.12, HIP - 0.2, hz + 0.12), (R - SET, RIDGE, 0.0), (R + 0.12, HIP - 0.2, -hz - 0.12)]
-slab(thatch, hip, THICK, THATCH[1], below=SOFFIT, edge=toned(THATCH[0], 0.8))
+low, peak, far_low = (Vector(p) for p in hip)
+peaks = [peak + Vector((0, 0, side * 0.05)) for side in (1, -1)]
+laid([[low.lerp(peaks[0], t), far_low.lerp(peaks[1], t)] for t in (0.0, 0.42, 1.0)], THATCH[1:], salt=2)
 # The thatch is rounded over the edges of the hip.
 lift = THICK * 1.25
 for side in (-1, 1):
@@ -227,28 +239,37 @@ for side in (-1, 1):
 # The wing's two slopes run back into the long house's, along a valley.
 for side in (-1, 1):
     back_low, back_top = RUN - 0.3, (RIDGE - WRIDGE) / PITCH - 0.3
-    rows = [[(WX + side * WRUN * (1 - t), LOW + (WRIDGE - LOW) * t, z) for z in (back_low + (back_top - back_low) * t, (WZ + 0.45 + back_low + (back_top - back_low) * t) / 2, WZ + 0.45)]
-            for t in (0.0, 0.5, 1.0)]
+    rows = [[(WX + side * WRUN * (1 - t), LOW + (WRIDGE - LOW) * t, z) for z in (back_low + (back_top - back_low) * t, WZ + 0.45)]
+            for t in (0.0, 0.36, 0.7, 1.0)]
     laid(rows, THATCH, 0.24, salt=side + 5)
 
 
-def ridging(made, start, stop, way, high, wide=0.72, tone=RIDGING):
-    """Boards lapped along a ridge that runs `way` at the height `high`, two courses a side."""
+def ridging(made, start, stop, way, high, wide=0.72, tone=RIDGING, pieces=5):
+    """Boards lapped along a ridge that runs `way` at the height `high`, two courses a side, each of boards end to end."""
     across = Vector((way.z, 0, way.x))
     for side in (-1, 1):
         down = (across * side - Vector((0, PITCH, 0))).normalized()
         out = way.cross(down).normalized()
         out = out if out.y > 0 else -out
-        for k, (a, b, rise) in enumerate(((0.0, wide * 0.55, 0.075), (wide * 0.5, wide, 0.04))):
+        for k, (a, b, rise) in enumerate(((-0.1, wide * 0.55, 0.085 + STEP), (wide * 0.5, wide, 0.045 + STEP))):
             # The lower course ends a little short of the upper one, which laps over it.
             one, two = start + way * 0.03 * k, stop - way * 0.03 * k
-            points = [one + down * a, two + down * a, two + down * b, one + down * b]
-            slab(made, [p + Vector((0, high, 0)) + out * 0.005 for p in points], rise, toned(tone, 1.0 - 0.08 * k))
+            count = 1 if k else pieces
+            at = [one.lerp(two, j / count) for j in range(count + 1)]
+            foot, head = [[p + down * d + Vector((0, high, 0)) for p in at] for d in (b, a)]
+            faces = [([foot[j] + out * rise, foot[j + 1] + out * rise, head[j + 1] + out * rise, head[j] + out * rise],
+                      toned(tone, 0.84 + 0.2 * chance(j, k, side + 3.1))) for j in range(count)]
+            faces.append(([foot[0], foot[-1], head[-1], head[0]], tone))
+            for line in (foot, head, [foot[0], head[0]], [foot[-1], head[-1]]):
+                faces.append(([line[0], line[-1]] + [p + out * rise for p in line[::-1]], toned(tone, 0.7)))
+            made.solid(faces)
+    # What is under them along the very top, where the two sheets of thatch leave a notch.
+    made.beam(start + way * 0.06 + Vector((0, high - 0.16, 0)), stop - way * 0.06 + Vector((0, high - 0.16, 0)), 0.5, 0.3, THATCH[2], soft=False)
 
 
 up = math.hypot(1, PITCH)
 ridging(thatch, Vector((L - 0.04, 0, 0)), Vector((R - SET + 0.1, 0, 0)), Vector((1, 0, 0)), RIDGE + THICK * up)
-ridging(thatch, Vector((WX, 0, (RIDGE - WRIDGE) / PITCH - 0.5)), Vector((WX, 0, WZ + 0.5)), Vector((0, 0, 1)), WRIDGE + 0.24 * up, 0.6)
+ridging(thatch, Vector((WX, 0, (RIDGE - WRIDGE) / PITCH - 0.5)), Vector((WX, 0, WZ + 0.5)), Vector((0, 0, 1)), WRIDGE + 0.24 * up, 0.6, pieces=3)
 
 # --- The chimney, and the sign on its bracket at the front's right end ----------------------------------------------------------------
 CX, CZ, HEAD = 1.0, -0.35, RIDGE + 1.05
@@ -258,7 +279,7 @@ cowl(body, CX, CZ, HEAD + 0.05, 0.6, 0.56, '#cfc8b8')
 SX, SY, SZ = 5.95, 2.0, D / 2 + 1.25
 body.box((SX - 0.03, 2.5, D / 2 + OUT), (SX + 0.03, 2.56, SZ + 0.45), IRON)
 body.beam((SX, 2.1, D / 2 + OUT + 0.06), (SX, 2.5, D / 2 + OUT + 0.5), 0.04, 0.04, IRON)
-disc = [(SZ + 0.42 * math.cos(math.pi * k / 5), SY + 0.42 * math.sin(math.pi * k / 5)) for k in range(10)]
+disc = [(SZ + 0.42 * math.cos(math.pi * (k + 0.5) / 4), SY + 0.42 * math.sin(math.pi * (k + 0.5) / 4)) for k in range(8)]
 body.loft([[Vector((SX + a, v, z)) for z, v in disc] for a in (-0.03, 0.03)], '#3f5f78', 50)
 for side in (-0.2, 0.2):
     body.box((SX - 0.012, SY + 0.34, SZ + side - 0.012), (SX + 0.012, 2.52, SZ + side + 0.012), IRON, soft=True)
@@ -286,11 +307,11 @@ simple.box((CX - 0.36, RIDGE - 0.9, CZ - 0.32), (CX + 0.36, HEAD + 0.3, CZ + 0.3
 simple.loft([[Vector((SX + a, v, z)) for z, v in disc[::2]] for a in (-0.03, 0.03)], '#3f5f78')
 simple.box((SX - 0.03, 2.43, D / 2 + OUT - 0.5), (SX + 0.03, 2.5, SZ + 0.2), IRON)
 near_roof, thatch = thatch, top
-roofs(1, THATCH[:1], (0.0, 1.0))
+roofs(1, THATCH[:1], (0.0, 1.0), step=0)
 slab(top, hip, THICK, THATCH[1], below=SOFFIT, edge=THATCH[0])
 for side in (-1, 1):
     back_low, back_top = RUN - 0.3, (RIDGE - WRIDGE) / PITCH - 0.3
-    laid([[(WX + side * WRUN, LOW, back_low), (WX + side * WRUN, LOW, WZ + 0.45)], [(WX, WRIDGE, back_top), (WX, WRIDGE, WZ + 0.45)]], THATCH[:1], 0.24)
+    laid([[(WX + side * WRUN, LOW, back_low), (WX + side * WRUN, LOW, WZ + 0.45)], [(WX, WRIDGE, back_top), (WX, WRIDGE, WZ + 0.45)]], THATCH[:1], 0.24, step=0)
 for start_, stop_, way, high, wide in ((Vector((L - 0.04, 0, 0)), Vector((R - SET + 0.1, 0, 0)), Vector((1, 0, 0)), RIDGE + THICK * up, 0.72),
                                        (Vector((WX, 0, (RIDGE - WRIDGE) / PITCH - 0.5)), Vector((WX, 0, WZ + 0.5)), Vector((0, 0, 1)), WRIDGE + 0.24 * up, 0.6)):
     across = Vector((way.z, 0, way.x))
