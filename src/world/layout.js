@@ -481,8 +481,8 @@ export const LAKELAND = (() => {
         const [sx, sz] = at(...square);
         return { ...p, rotation: Math.atan2(sx - p.x, sz - p.z) };
       }),
-      // Its doors open on to the water, straight out from the shore.
-      boathouse: { ...spot(-55, -125), rotation: bearing },
+      // End on to the shore at the foot of the bank, its open mouth towards the water, which is two strides off.
+      boathouse: { ...spot(-53.6, -122.7), rotation: bearing - 1.4 },
     },
     /** Where the road goes over the pass, on the line of the valley's fence. */
     pass: spot(-390, 26),
@@ -3822,7 +3822,7 @@ export const GORGE = (() => {
     const [sx, sz] = [-258, 1458];
     const north = { x: nx, z: nz, rotation: Math.atan2(sx - nx, sz - nz) };
     const south = { x: sx, z: sz, rotation: Math.atan2(nx - sx, nz - sz) };
-    // A steel ramp out from each landing, as at the fjord's quays but for the pontoon's one lane,
+    // A slipway out from each landing, as the ramps of the fjord's quays but for the pontoon's one lane,
     // and the way it is hauled along its cable between them, from the north landing's berth.
     const quays = [north, south].map(l => ferryQuay(l.x, l.z, l.rotation, level, GORGE_HULL));
     const route = createPath(
@@ -3966,6 +3966,10 @@ export const GORGE = (() => {
     { ...lookout, falloff: 8, level: 'ground' },
     { ...marina, falloff: 8, level: 'ground' },
     { x: gatehouse.x, z: gatehouse.z, radius: 7, falloff: 6, level: crest },
+    // The ferryman's hut at each landing (see gorgesites.js): the north one's on a terrace cut into the steep bank
+    // there, the south one's on the ground as it lies.
+    { x: ferry.north.x - 9.5, z: ferry.north.z - 7, radius: 2.9, falloff: 3, level: level + 2.6 },
+    { x: ferry.south.x + 9.5, z: ferry.south.z + 7, radius: 2.9, falloff: 3, level: 'ground' },
   ].map(({ x: px, z: pz, radius: r, falloff, level: l }) => ({ x: px, z: pz, radius: r, falloff, level: l }));
   /** Ground kept free of trees and rocks. */
   const clearings = [
@@ -4951,7 +4955,7 @@ export const FJORD_VILLAGE = (() => {
  * metres out at `dock`, facing out over the water. The water is `level` high: the fjord's unless given.
  */
 function ferryQuay(x, z, rotation, level = FJORD.level, hull = HULL) {
-  const [from, to] = [1.5, 9];
+  const [from, to] = [hull.from ?? 1.5, 9];
   // The ferry's ramp, when it is down, lies over the last 0.4 m of the quay's.
   const berth = to + RAMP - 0.4 + hull.halfLength;
   const dock = { ...localFrame(x, z, rotation)(0, berth), heading: rotation + Math.PI };
@@ -8033,12 +8037,10 @@ export const PADS = [
   // buildings and the top of the crag. The castle's yard is the level top of the island's knoll.
   { x: LAKELAND.square.x, z: LAKELAND.square.z, radius: 12, falloff: 10, level: 'ground', land: true },
   ...LAKELAND.hamlet.houses.map(({ x, z }) => ({ x, z, radius: 6, falloff: 5, level: 'ground', land: true })),
+  // The boathouse's is an oblong, cut into the bank half a metre over the water: the shed's own footprint and a
+  // step of the ground's grid round it, without which the ground under its walls is not level.
   {
-    x: LAKELAND.hamlet.boathouse.x,
-    z: LAKELAND.hamlet.boathouse.z,
-    radius: 4.5,
-    falloff: 4,
-    level: 'ground',
+    ...boxPad(LAKELAND.hamlet.boathouse, { x0: -6, x1: 6, z0: -7, z1: 5.5 }, 3, LAKELAND.level + 0.55),
     land: true,
   },
   { x: LAKELAND.crag.x, z: LAKELAND.crag.z, radius: 8, falloff: 8, level: 'ground', land: true },
