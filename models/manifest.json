@@ -5025,15 +5025,15 @@
     },
     "quarrystone": {
       "kind": "prop",
-      "source": "60a2a21b95f70d6c",
-      "file": "7c7abe9ce1f7a841",
+      "source": "b904f4985c555266",
+      "file": "c7d891b26d30ad66",
       "blender": "5.2.1",
-      "bytes": 72688,
-      "triangles": 1002,
+      "bytes": 73408,
+      "triangles": 1026,
       "far": 24,
       "nodes": [
         { "name": "block.a", "parent": null, "triangles": 386 },
-        { "name": "block.b", "parent": null, "triangles": 284 },
+        { "name": "block.b", "parent": null, "triangles": 308 },
         { "name": "block.small", "parent": null, "triangles": 254 },
         { "name": "far.block.a", "parent": null, "triangles": 12 },
         { "name": "far.block.b", "parent": null, "triangles": 12 },
@@ -5559,11 +5559,11 @@
       ]
     },
     "sandfeeder": {
-      "kind": "prop",
-      "source": "c80e4cf3b267e027",
-      "file": "8fca184ea0027261",
+      "kind": "landmark",
+      "source": "6605db526d1af3b8",
+      "file": "cd4cc224a682cbb9",
       "blender": "5.2.1",
-      "bytes": 169564,
+      "bytes": 169568,
       "triangles": 2772,
       "far": 368,
       "nodes": [
@@ -5716,15 +5716,15 @@
     },
     "sitehut": {
       "kind": "landmark",
-      "source": "ac1ed08a59bf8736",
-      "file": "ccc080d4af876174",
+      "source": "1fc6f131794badf4",
+      "file": "ece97610be397f81",
       "blender": "5.2.1",
-      "bytes": 185884,
+      "bytes": 190492,
       "triangles": 3030,
-      "far": 328,
+      "far": 432,
       "nodes": [
         { "name": "far.hut", "parent": null, "triangles": 216 },
-        { "name": "far.siren", "parent": null, "triangles": 112 },
+        { "name": "far.siren", "parent": null, "triangles": 216 },
         { "name": "hut", "parent": null, "triangles": 1722 },
         { "name": "siren", "parent": null, "triangles": 1308 }
       ]

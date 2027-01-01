@@ -164,18 +164,21 @@ function* rockFaces() {
         // A drill hole every other step: what is left of it, a thin dark rib down the bench.
         if (i % 2 === 0) {
           yield 'faces';
-          const ends = [ya0 - 0.1, ya1 - 0.5].map(y => {
-            const s = sa + ((ta - sa) * (y - ya0)) / (ya1 - ya0);
-            const [front, back] = [a.at(s - 0.04, y), a.at(s + 0.08, y)];
+          // It follows the bench, upright to where the bed ends and leaning in from there.
+          const levels = [ya0 - 0.25, mid[0], ya1 - 0.5].map(y => {
+            const s = sa + (ta - sa) * clamp((y - mid[0]) / (ya1 - mid[0]), 0, 1);
+            const [front, back] = [a.at(s - 0.05, y), a.at(s + 0.08, y)];
             const beside = (p, d) => [p[0] + wallDir.x * d, y, p[2] + wallDir.z * d];
             return [beside(front, 0), beside(front, 0.12), beside(back, 0.06)];
           });
-          const [low, high] = ends;
           const rib = [direction, wallDir.toArray(), wallDir.clone().negate().toArray()];
-          [0, 1, 2].forEach((k0, side) => {
-            const k1 = (k0 + 1) % 3;
-            quad(low[k0], low[k1], high[k1], high[k0], HOLE, rib[side]);
-          });
+          for (const [low, high] of [levels.slice(0, 2), levels.slice(1)]) {
+            [0, 1, 2].forEach((k0, side) => {
+              const k1 = (k0 + 1) % 3;
+              quad(low[k0], low[k1], high[k1], high[k0], HOLE, rib[side]);
+            });
+          }
+          const [low, , high] = levels;
           quad(high[0], high[1], high[2], null, HOLE, [0, 1, 0]);
           quad(low[0], low[1], low[2], null, HOLE, [0, -1, 0]);
         }

@@ -213,4 +213,4 @@ plain.loft([[Vector((x, y, z)) for x, y in ((0, -0.06), (0.05, 0), (0, 0.06))] f
 far_rail = far_node(plain, 'far.rail')
 for far, near in ((far_hopper, hopper), (far_belt, belt), (far_post, post), (far_rail, rail)):
     seen_as([far], [near])
-export('prop', __file__)
+export('landmark', __file__)

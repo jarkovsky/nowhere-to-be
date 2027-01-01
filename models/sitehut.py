@@ -21,7 +21,7 @@ from mathutils import Vector  # noqa: E402
 from kit import export, start  # noqa: E402
 from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import DARK as PANE, House, chance, toned, walls  # noqa: E402
-from kit.works.base import bake_shade  # noqa: E402
+from kit.works.base import _set_shade, _shade_of, bake_shade  # noqa: E402
 
 GREEN, FRAME, CREAM, WHITE, GREY = '#5c8d62', '#4b7551', '#e5dcc2', '#e7e6e0', '#8d9290'
 DARK, SHUTTER, SLEEPER, BLACK, AMBER, RED = '#34393a', '#a9adab', '#6b543d', '#22262a', '#e2b023', '#b8402f'
@@ -173,11 +173,16 @@ far_hut = far_node(plain, 'far.hut')
 plain = House()
 plain.box((-0.3, -0.2, -0.3), (0.3, 0.1, 0.3), '#a9a69b')
 plain.pipe([(0, 0.05, 0), (0, 4.4, 0)], 0.085, GREY, 5)
-plain.lathe((0, 4.28, 0), [(0.13, 0.0), (0.22, 0.1), (0.22, 1.13, CREAM), (0.1, 1.24)], '#a5a196', 7)
+plain.pipe([(0, 4.3, 0), (0, 5.5, 0)], 0.12, DARK, 5)
+for k in range(7):
+    plain.pipe([(0, 4.395 + 0.155 * k, 0), (0, 4.465 + 0.155 * k, 0)], 0.25, CREAM, 6)
 plain.box((-0.19, 1.2, 0.05), (0.19, 1.86, 0.29), GREY)
 plain.loft([[Vector((x, y, z)) for x, y in ((-0.33, 2.44), (0.33, 2.44), (0.0, 3.0))] for z in (0.05, 0.1)], AMBER, ends=AMBER)
 plain.box((-0.33, 2.06, 0.05), (0.33, 2.38, 0.1), WHITE)
 far_siren = far_node(plain, 'far.siren')
 seen_as([far_hut], [hut])
 seen_as([far_siren], [siren], painted=[far_siren])
+# No corner darker than the game allows.
+for far in (far_hut, far_siren):
+    _set_shade(far.data, [max(value, 0.302) for value in _shade_of(far.data)])
 export('landmark', __file__)
