@@ -251,10 +251,10 @@ const corner = new THREE.Vector3();
 /** The blocks of each big shape: null while they are still to be told apart. */
 const blocked = new WeakMap();
 
-/** Tells the blocks of triangles `geometry` is made of, in the order it has them: what is built one house after another keeps each together. */
+/** Tells the blocks of triangles `geometry` is made of, its far shapes too, in the order it has them: what is built one house after another keeps each together. */
 function* tellingBlocks(geometry) {
   const own = geometry.index?.array;
-  const total = countOf(geometry);
+  const total = (geometry.index ?? geometry.attributes.position).count;
   const spheres = [];
   for (let from = 0; from < total; from += BLOCK * 3) {
     box.makeEmpty();
@@ -265,7 +265,7 @@ function* tellingBlocks(geometry) {
   }
   // The runs of them that are drawn, told the way three.js has the parts of a shape that are of different materials.
   const runs = spheres.map(() => ({ start: 0, count: 0, materialIndex: 0 }));
-  blocked.set(geometry, { spheres, total, runs, materials: [null] });
+  blocked.set(geometry, { spheres, runs, materials: [null] });
 }
 
 const sphere = new THREE.Sphere();
@@ -297,14 +297,16 @@ function drawFirst(mesh, isSeen) {
 }
 
 /**
- * Has only those blocks of a big `mesh` drawn that `isSeen(sphere)` is true for, until drawWhole is called, and gives
- * how many triangles that is; or null, and nothing done, if it is to be drawn whole.
+ * Of what a big `mesh` casts with (see castRun), has only those blocks drawn that `isSeen(sphere)` is true for, until
+ * drawWhole is called, and gives how many triangles that is; or null, and nothing done, if it is to be drawn whole.
  */
 export function drawBlocks(mesh, isSeen) {
   const { geometry, material, matrixWorld } = mesh;
   if (mesh.isInstancedMesh) return drawFirst(mesh, isSeen);
-  if (Array.isArray(material) || countOf(geometry) < BLOCK * 6) return null;
-  if (!(geometry.boundingSphere?.radius > BIG) || !isWhole(geometry) || !hasCorners(geometry)) return null;
+  if (Array.isArray(material) || !(geometry.boundingSphere?.radius > BIG)) return null;
+  if (!isWhole(geometry) || !hasCorners(geometry)) return null;
+  const [first, many] = castRun(geometry);
+  if (many < BLOCK * 6) return null;
   const blocks = blocked.get(geometry);
   if (!blocks) {
     if (blocks === undefined) {
@@ -313,13 +315,14 @@ export function drawBlocks(mesh, isSeen) {
     }
     return null;
   }
-  const { spheres, runs, total, materials } = blocks;
+  const { spheres, runs, materials } = blocks;
   let triangles = 0;
   let last = -2;
-  for (let k = 0; k < spheres.length; k++) {
+  for (let k = Math.floor(first / (BLOCK * 3)); k * BLOCK * 3 < first + many; k++) {
     if (!isSeen(sphere.copy(spheres[k]).applyMatrix4(matrixWorld))) continue;
-    const start = k * BLOCK * 3;
-    const count = Math.min(BLOCK * 3, total - start);
+    // The first and the last may be cast with only in part.
+    const start = Math.max(first, k * BLOCK * 3);
+    const count = Math.min(first + many, (k + 1) * BLOCK * 3) - start;
     if (last !== k - 1) {
       const run = runs[geometry.groups.length];
       run.start = start;

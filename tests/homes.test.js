@@ -277,10 +277,6 @@ test('a building casts its shadow with its far shape into a map too coarse to sh
     const { start, count } = geometry.drawRange;
     assert.deepEqual([start, count], shown, 'and what is on show is put back');
   }
-  // Where only some blocks of it are drawn into a map they are of its near shape.
-  geometry.addGroup(0, 300, 0);
-  assert.deepEqual(cast(), asNear);
-  geometry.clearGroups();
   // The plainer shape made for a coarse map is made of the far shape too, and of the near one for a finer map.
   const [fine, coarse] = [hut.outline * 0.9, hut.outline * 1.1].map(dot => runToEnd(plainerIndex(geometry, dot)));
   assert.ok(coarse.length > 30 && coarse.length < asFar[1], `${coarse.length} corners of ${asFar[1]}`);
