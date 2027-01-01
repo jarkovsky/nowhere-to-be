@@ -56,6 +56,18 @@ export function stage(name) {
   return nextTurn();
 }
 
+/**
+ * Says under the ring, in place of the hint, that the world is still on its way, with a button that asks for it
+ * again (`again`); with no `news`, puts the hint back. The ring goes on turning all the while.
+ */
+export function stillWaiting(news, again) {
+  const late = document.getElementById('still-waiting');
+  if (!late) return;
+  late.hidden = !news;
+  document.getElementById('title-hint').hidden = Boolean(news);
+  if (news) late.querySelector('button').onclick = again;
+}
+
 /** The world is built and its first frame drawn: it fades in over the picture, which goes once it has. */
 export function showWorld() {
   document.body.classList.add('live');

@@ -12,23 +12,7 @@ import { addFireRing, addLogSeat, addTent } from './campkit.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
 import { lying, setDown, standing, stretched } from './setdown.js';
-import {
-  Faces,
-  WINDOWS,
-  addBench,
-  addChimney,
-  addDoor,
-  addFooting,
-  addGableRoof,
-  addLogStack,
-  addWallLamp,
-  addWindow,
-  atticGeometry,
-  wallsOf,
-} from './house.js';
-
-/** The pale boards of the cabin: its fascias, its frames and its sills. */
-const BOARD = '#e2d1a9';
+import { addFooting } from './house.js';
 
 /** A camp's fire: how far the stones of its ring are from its middle, and the log seats from it. */
 const HEARTH = { ring: 1, seats: 3.4 };
@@ -105,17 +89,16 @@ function* buildCamp(scene, obstacles) {
   yield 'camp';
   const wood = local(...WOOD.at);
   const pile = building('logpile');
-  if (pile) setDown(parts, pile, lying(wood.x, wood.z, CAMP.heading + WOOD.turned, WOOD));
+  setDown(parts, pile, lying(wood.x, wood.z, CAMP.heading + WOOD.turned, WOOD));
   // The lantern's glass is lit by the game after dark, as every lamp is.
   const post = local(...LANTERN.at);
-  building('lamppost')?.add(parts, { ...post, y: terrainHeight(post.x, post.z), ry: CAMP.heading });
+  building('lamppost').add(parts, { ...post, y: terrainHeight(post.x, post.z), ry: CAMP.heading });
   const table = local(...TABLE.at);
   const tableTurn = CAMP.heading + TABLE.turned;
-  building('picnictable')?.add(parts, { ...table, y: terrainHeight(table.x, table.z), ry: tableTurn }, ['table']);
+  building('picnictable').add(parts, { ...table, y: terrainHeight(table.x, table.z), ry: tableTurn }, ['table']);
   yield 'camp';
 
-  // All of it is modelled: where the models can't be had, nothing of the camp stands but its fire.
-  if (!parts.isEmpty) scene.add(parts.mesh());
+  scene.add(parts.mesh());
   const box = ({ x, z }, { halfX, halfZ }, rotation) => ({ x, z, halfX, halfZ, rotation, radius: 0.1 });
   obstacles.push(
     box(tent, TENT, CAMP.heading + TENT.turned),
@@ -142,18 +125,15 @@ function buildCabin(scene, obstacles) {
   const y = terrainHeight(x, z);
   const frame = framer(CABIN, y);
   const { at, local } = frame;
-  const cabin = building('cabin');
-  if (cabin) {
-    cabin.add(parts, at(0, 0, 0));
-    // The footing goes down into the ground and takes its colour there.
-    addFooting(parts, frame, { width: 9.1, depth: 8.9, height: 0.05 });
-    // On the deck, under the front of the roof: a bench by the tall window, and by the door the firewood, cut
-    // short for the stove.
-    building('parkbench')?.add(parts, at(PORCH.bench, PORCH.deck, PORCH.wall + PORCH.seat));
-    const wood = building('logpile');
-    const stove = standing(at(PORCH.wood, PORCH.deck, PORCH.wall + PORCH.stack)).multiply(stretched(PORCH.short));
-    if (wood) setDown(parts, wood, stove, ['pile']);
-  } else cabinInCode(parts, frame, y);
+  building('cabin').add(parts, at(0, 0, 0));
+  // The footing goes down into the ground and takes its colour there.
+  addFooting(parts, frame, { width: 9.1, depth: 8.9, height: 0.05 });
+  // On the deck, under the front of the roof: a bench by the tall window, and by the door the firewood, cut
+  // short for the stove.
+  building('parkbench').add(parts, at(PORCH.bench, PORCH.deck, PORCH.wall + PORCH.seat));
+  const wood = building('logpile');
+  const stove = standing(at(PORCH.wood, PORCH.deck, PORCH.wall + PORCH.stack)).multiply(stretched(PORCH.short));
+  setDown(parts, wood, stove, ['pile']);
   scene.add(parts.mesh());
   obstacles.push(
     { ...local(0, 0), halfX: 4.8, halfZ: 4.8, rotation: CABIN.rotation, radius: 0 },
@@ -164,65 +144,6 @@ function buildCabin(scene, obstacles) {
 
   // Wood smoke drifting from the chimney.
   return createSmoke(scene, at(1.7, 7.4, -1.6), { count: 7, rate: 0.12, rise: 9, size: 0.6 });
-}
-
-/** The cabin as it is built where its model can't be had. */
-function cabinInCode(parts, frame, y) {
-  const { at, local } = frame;
-
-  // A classic A-frame: the roof comes right down to the stone footing.
-  const eave = 4.4;
-  const roofTop = h => 0.35 + (1 - Math.abs(h) / eave) * (RIDGE - 0.35);
-  addFooting(parts, frame, { width: 9, depth: 8.4, height: 0.4 });
-  addGableRoof(parts, at(0, 0, 0), {
-    width: eave * 2,
-    depth: 9.2,
-    eave: 0.35,
-    ridge: RIDGE,
-    overhang: 0,
-    roof: '#6e7b6e',
-    trim: BOARD,
-  });
-  // Front and back walls sit just inside the roofline, and up to it: the gables and the loft
-  // between them, under the roof from where it meets the footing.
-  const foot = eave * (1 - 0.05 / (RIDGE - 0.35));
-  parts.add(atticGeometry(foot * 2, 8, 0.4, RIDGE), '#b4855b', at(0, 0, 0));
-  // Fascia boards along the roof edges.
-  for (const end of [-4.62, 4.62]) {
-    for (const side of [-1, 1]) {
-      parts.beam(
-        { ...local(side * eave, end), y: y + 0.35 },
-        { ...local(0, end), y: y + RIDGE + 0.05 },
-        0.22,
-        BOARD,
-        0.3,
-      );
-    }
-  }
-  // The door and the windows of the front, the loft's window over them, and one at the back.
-  const on = wallsOf(frame, { width: foot * 2, depth: 8 });
-  const style = { ...WINDOWS.farmhouse, frame: BOARD, sill: BOARD };
-  addDoor(parts, on.front(-1.1, 0.5), {
-    width: 1.2,
-    height: 2.05,
-    color: '#4c6659',
-    frame: BOARD,
-    step: null,
-    pane: true,
-  });
-  addWindow(parts, on.front(1.25, 1.95), { width: 1.3, height: 1.1, style, lit: true });
-  addWindow(parts, on.front(0, 4.3), { width: 0.95, height: 1, style });
-  addWindow(parts, on.back(0, 2), { width: 1.3, height: 1.1, style });
-  addWindow(parts, on.back(0, 4.3), { width: 0.95, height: 1, style, lit: false });
-  addWallLamp(parts, on.front(-0.2, 2.45));
-  // The porch, a step up to it, a bench under the window and the firewood by the door.
-  const deck = new Faces();
-  deck.box([-3.6, 0.1, 4.4], [3.6, 0.49, 6.8], '#bca57d', { shade: h => (h < 0.3 ? 0.62 : 1) });
-  deck.box([-2.1, -0.2, 6.75], [-0.1, 0.22, 7.45], '#bca57d', { shade: h => (h < 0 ? 0.62 : 1) });
-  parts.add(deck.geometry(), null, at(0, 0, 0));
-  addBench(parts, on.front(2.2, 0.49), { width: 1.5 });
-  addLogStack(parts, on.front(-2.75, 0.49), { width: 1.1, rows: 3 });
-  addChimney(parts, at(1.7, roofTop(1.7), -1.6), { size: 0.8, from: 1.2, top: 2.5 });
 }
 
 /** Builds the two all at once (see campsiteSlices). */

@@ -26,8 +26,8 @@ function windowGlass() {
 }
 
 /**
- * The ship in the file called `file`, or null if there is no such model. `fit(parts)` adds what is
- * built in code to the PartsBuilder of its near shape. It has:
+ * The ship in the file called `file`. `fit(parts)` adds to the
+ * PartsBuilder of its near shape what the file has not. It has:
  *
  *   root          a group to put in a scene, its origin on the water in the ship's middle
  *   part(name)    a mesh of one of the parts that move, its origin at its hinge
@@ -36,7 +36,6 @@ function windowGlass() {
  */
 export function modelledShip(file, fit) {
   const found = fileOf(file);
-  if (!found) return null;
   const drawn = (geometry, material = satinMaterial) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = mesh.receiveShadow = material === satinMaterial;
@@ -105,18 +104,15 @@ export const FISHING_BOAT = { length: 10.3, beam: 3, keel: 0.75 };
 /**
  * Adds a small wooden fishing boat (see models/fishingboat.py) to `parts`, floating at height `y` with its
  * bow towards -Z when `ry` is 0, `size` times its full size: its planks under the white bulwark in `hull`
- * and the roof of its wheelhouse in `roof`. Answers false, having added nothing, where there is no such model.
+ * and the roof of its wheelhouse in `roof`.
  */
 export function fishingBoat(parts, { x, y, z, ry = 0 }, { hull, roof = hull, size = 1 }) {
-  const found = fileOf('fishingboat');
-  if (!found) return false;
   standing
     .makeRotationY(ry)
     .scale(new THREE.Vector3(size, size, size))
     .setPosition(x, y, z);
-  for (const node of found.parts) {
+  for (const node of fileOf('fishingboat').parts) {
     const color = { hull, roof }[node.name] ?? null;
     parts.add(node.geometry, color, placed.multiplyMatrices(standing, node.modelMatrix));
   }
-  return true;
 }

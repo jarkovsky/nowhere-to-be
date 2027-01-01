@@ -1,8 +1,7 @@
 // What the quieter wild animals look like: each is built facing +X on flat ground, from blocks with
 // their edges bevelled off like the others (see wildlife.js), as geometry that critters.js puts in
 // instanced or plain meshes. The swans, the beaver and the lynx are modelled in Blender (see
-// models/README.md), and built from blocks only where their models can't be had; what is drawn from
-// either takes its material from critterMaterial. Homes (nests, lodges, boulders) are built the same way for
+// models/README.md); what is drawn from either takes its material from critterMaterial. Homes (nests, lodges, boulders) are built the same way for
 // landmarks/critterhomes.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -23,10 +22,9 @@ export const critterMaterial = geometry => (geometry.userData.shade ? smoothColo
 const place = new THREE.Matrix4();
 const TURN = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
 
-/** All of the model `name` as it stands, facing +X and moved up by `y`, or null if there is no such model. */
+/** All of the model `name` as it stands, facing +X and moved up by `y`. */
 export function wholeModel(name, y = 0) {
   const source = model(name);
-  if (!source) return null;
   const p = new PartsBuilder();
   for (const node of source.parts)
     p.add(node.geometry, null, place.makeTranslation(0, y, 0).multiply(TURN).multiply(node.modelMatrix));
@@ -146,48 +144,14 @@ export function heronWing() {
 /** A mute swan floating, its neck in an S and its bill orange; with `young`, a grey cygnet with a shorter neck and a dark bill. */
 export function swan(young = false) {
   // Drawn with its origin a little under the water, the young one's less so, as it is mostly drawn smaller.
-  const modelled = wholeModel(young ? 'cygnet' : 'swan', young ? 0.14 : 0.03);
-  if (modelled) return modelled;
-  const white = young ? '#b3a592' : '#fbf8f0';
-  const neck = young ? '#a39683' : '#fbf8f0';
-  const p = animalParts()
-    .box(1.5, 0.5, 0.74, white, { y: 0.4 })
-    .box(0.5, 0.3, 0.5, white, { x: -0.8, y: 0.62, rz: 0.4 })
-    .box(1, 0.3, 0.9, white, { x: -0.12, y: 0.78, rz: 0.05 });
-  if (young) {
-    p.box(0.2, 0.6, 0.18, neck, { x: 0.68, y: 0.95, rz: -0.12 })
-      .box(0.34, 0.2, 0.22, neck, { x: 0.82, y: 1.3 })
-      .box(0.22, 0.1, 0.14, '#5b5750', { x: 1.08, y: 1.26 });
-  } else {
-    p.box(0.22, 0.75, 0.2, neck, { x: 0.62, y: 1.0, rz: -0.22 })
-      .box(0.2, 0.55, 0.18, neck, { x: 0.74, y: 1.55, rz: 0.2 })
-      .box(0.36, 0.18, 0.22, neck, { x: 0.9, y: 1.86 })
-      .box(0.3, 0.1, 0.14, '#e4813a', { x: 1.16, y: 1.8 })
-      .box(0.1, 0.13, 0.16, DARK, { x: 1.0, y: 1.9 });
-  }
-  return p.geometry();
+  return wholeModel(young ? 'cygnet' : 'swan', young ? 0.14 : 0.03);
 }
 
 // --- Beavers ----------------------------------------------------------------------------------
 
-const BEAVER = '#6b4a30';
-
 /** A beaver swimming, the water at the height of its origin: its back, head and flat tail just above it. */
 export function beaverSwimming() {
-  const modelled = wholeModel('beaver', -0.2);
-  if (modelled) return modelled;
-  const p = animalParts()
-    .box(0.85, 0.3, 0.42, BEAVER, { y: 0.1 })
-    .box(0.32, 0.24, 0.3, '#7a5738', { x: 0.55, y: 0.17 })
-    .box(0.1, 0.08, 0.16, DARK, { x: 0.74, y: 0.2 })
-    .box(0.55, 0.04, 0.34, '#3b2c22', { x: -0.7, y: 0.02 });
-  for (const z of [-0.1, 0.1]) p.box(0.06, 0.1, 0.07, '#3b2c22', { x: 0.45, y: 0.3, z });
-  for (const side of [-1, 1]) {
-    // Each arm of the ripple trails back and out from the head.
-    p.box(2.4, 0.02, 0.09, '#dcebea', { x: -1.5, y: -0.06, z: side * 0.82, ry: -side * 0.33 });
-    p.box(1.4, 0.02, 0.07, '#dcebea', { x: -2.4, y: -0.06, z: side * 1.5, ry: -side * 0.33 });
-  }
-  return p.geometry();
+  return wholeModel('beaver', -0.2);
 }
 
 /** The beavers' lodge: a dome of sticks piled on the bank, with an arch of dark under it. */
@@ -413,64 +377,14 @@ export function marmotStanding() {
 
 // --- Lynx -------------------------------------------------------------------------------------
 
-const LYNX = '#b9966a';
-const LYNX_CREAM = '#eadfc8';
-
 /** A Eurasian lynx sitting up and watching: tufted ears, ruffed cheeks, a stub of a tail with a black tip and long legs. */
 export function lynxSitting() {
-  const modelled = wholeModel('lynxsitting');
-  if (modelled) return modelled;
-  const p = animalParts()
-    .box(0.75, 0.6, 0.5, LYNX, { x: -0.18, y: 0.34 })
-    .box(0.34, 0.66, 0.4, LYNX, { x: 0.3, y: 0.58, rz: -0.08 })
-    .box(0.36, 0.3, 0.42, LYNX, { x: 0.44, y: 0.98 })
-    .box(0.2, 0.22, 0.14, LYNX_CREAM, { x: 0.5, y: 0.88, z: 0.23 })
-    .box(0.2, 0.22, 0.14, LYNX_CREAM, { x: 0.5, y: 0.88, z: -0.23 })
-    .box(0.14, 0.14, 0.22, LYNX_CREAM, { x: 0.66, y: 0.92 })
-    .box(0.06, 0.05, 0.08, DARK, { x: 0.74, y: 0.97 })
-    .box(0.34, 0.12, 0.13, LYNX, { x: -0.62, y: 0.1 })
-    .box(0.12, 0.12, 0.14, DARK, { x: -0.85, y: 0.1 });
-  for (const z of [-0.13, 0.13]) {
-    p.box(0.1, 0.2, 0.08, LYNX, { x: 0.37, y: 1.25, z, rz: z * 0.5 });
-    p.box(0.05, 0.16, 0.05, DARK, { x: 0.37, y: 1.42, z: z * 1.15 });
-    p.box(0.05, 0.05, 0.04, DARK, { x: 0.63, y: 1.04, z: z * 1.2 });
-    p.box(0.13, 0.5, 0.13, LYNX, { x: 0.46, y: 0.25, z: z * 1.15 });
-    p.box(0.2, 0.08, 0.14, LYNX_CREAM, { x: 0.52, y: 0.04, z: z * 1.15 });
-    p.box(0.3, 0.08, 0.16, LYNX, { x: -0.1, y: 0.05, z: z * 2.3 });
-  }
-  for (const [x, y, z] of [
-    [-0.2, 0.5, 0.26],
-    [-0.35, 0.4, 0.26],
-    [-0.1, 0.32, 0.26],
-    [-0.2, 0.5, -0.26],
-    [-0.4, 0.34, -0.26],
-  ]) {
-    p.box(0.08, 0.08, 0.03, '#6b543a', { x, y, z });
-  }
-  return p.geometry();
+  return wholeModel('lynxsitting');
 }
 
 /** The same lynx slipping away: low to the ground with its head down, in the middle of a stride. */
 export function lynxWalking() {
-  const kit = animalKit('lynx');
-  if (kit) return standingShape(kit, { nod: 0.3, legs: [0.36, -0.34, -0.3, 0.38], lift: 1e-3, drop: 0.03 });
-  const p = animalParts()
-    .box(0.95, 0.42, 0.44, LYNX, { y: 0.5, rz: 0.06 })
-    .box(0.36, 0.3, 0.4, LYNX, { x: 0.65, y: 0.52 })
-    .box(0.2, 0.22, 0.14, LYNX_CREAM, { x: 0.68, y: 0.42, z: 0.22 })
-    .box(0.2, 0.22, 0.14, LYNX_CREAM, { x: 0.68, y: 0.42, z: -0.22 })
-    .box(0.13, 0.13, 0.2, LYNX_CREAM, { x: 0.86, y: 0.46 })
-    .box(0.06, 0.05, 0.08, DARK, { x: 0.94, y: 0.5 })
-    .box(0.34, 0.12, 0.13, LYNX, { x: -0.62, y: 0.55, rz: 0.2 })
-    .box(0.12, 0.12, 0.14, DARK, { x: -0.84, y: 0.6 });
-  for (const z of [-0.13, 0.13]) {
-    p.box(0.1, 0.2, 0.08, LYNX, { x: 0.57, y: 0.78, z, rz: z * 0.5 });
-    p.box(0.05, 0.16, 0.05, DARK, { x: 0.57, y: 0.94, z: z * 1.15 });
-  }
-  for (const x of [-0.38, 0.38]) {
-    for (const z of [-0.14, 0.14]) p.box(0.12, 0.32, 0.12, LYNX, { x, y: 0.17, z: z * 1.3 });
-  }
-  return p.geometry();
+  return standingShape(animalKit('lynx'), { nod: 0.3, legs: [0.36, -0.34, -0.3, 0.38], lift: 1e-3, drop: 0.03 });
 }
 
 // --- Seals ------------------------------------------------------------------------------------

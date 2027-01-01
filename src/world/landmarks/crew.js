@@ -18,13 +18,10 @@ import { PartsBuilder, flatMaterial } from '../build.js';
 import { dumpTruck, roller } from './roadworks.js';
 import { workMachine } from './workmodels.js';
 
-const YELLOW = '#e3b23c';
 /** What the paver is painted, under its yellow roof. */
 const GREEN = '#2f8577';
 const ORANGE = '#d9752e';
 const DARK = '#3b3f3c';
-const RUBBER = '#2c302e';
-const STEEL = '#8e918c';
 /** Fresh tarmac, and the tarmac a little after the roller has been over it. */
 const FRESH = new THREE.Color('#2a2c2e');
 const ROLLED = new THREE.Color('#383b3d');
@@ -84,46 +81,8 @@ function at({ side, dir }, p, lat) {
 
 /** The paver: crawler tracks, a hopper at the front that the lorry tips into, and a screed behind that lays the strip. */
 export function paver() {
-  const model = workMachine('paver', { painted: GREEN });
-  if (model) {
-    const { root, nodes, parts } = model;
-    return { root, parts, load: nodes.load, length: 5.3, hits: [-1.75, 0, 1.75].map(z => [0, z, 1.15]) };
-  }
-  const parts = new PartsBuilder({ bevel: 0.07 });
-  for (const x of [-0.8, 0.8]) {
-    parts.box(0.65, 0.95, 4.6, RUBBER, { x, y: 0.48, z: -0.1 });
-    parts.box(0.5, 0.3, 4, DARK, { x, y: 1, z: -0.1 });
-  }
-  parts.box(1.6, 0.8, 4.2, YELLOW, { y: 1.35, z: -0.1 });
-  // The hopper: two sloping sides and a lip, open at the top.
-  for (const side of [-1, 1]) {
-    parts.box(0.12, 1.1, 2.1, '#6b706b', { x: side * 1.0, y: 1.95, z: -2.55, rz: side * 0.55 });
-  }
-  parts.box(2.1, 0.9, 0.12, '#6b706b', { y: 1.8, z: -3.5 });
-  parts.box(1.6, 0.12, 2, DARK, { y: 1.45, z: -2.55 });
-  // The operator's platform with its seat under a canopy, towards the back.
-  parts.box(1.5, 0.18, 1.5, DARK, { y: 1.85, z: 1.5 });
-  parts.box(0.5, 0.5, 0.5, DARK, { y: 2.2, z: 1.6 });
-  for (const x of [-0.65, 0.65]) {
-    for (const z of [0.9, 2.1]) parts.box(0.07, 1.5, 0.07, DARK, { x, y: 2.65, z });
-  }
-  parts.box(1.6, 0.1, 1.6, YELLOW, { y: 3.4, z: 1.5 });
-  parts.add(new THREE.CylinderGeometry(0.08, 0.08, 0.9, 6), DARK, { x: 0.7, y: 2.2, z: 0.2 }); // exhaust
-  // The screed behind, as wide as the strip it lays, with its side plates.
-  parts.box(2, 0.22, 1, DARK, { y: 0.35, z: 3.1 });
-  parts.box(2, 0.5, 0.2, YELLOW, { y: 0.8, z: 2.6 });
-  for (const x of [-1, 1]) parts.box(0.1, 0.5, 1.1, STEEL, { x, y: 0.55, z: 3.1 });
-  const root = parts.mesh();
-  return {
-    root,
-    length: 6.6,
-    /** Circles for collisions, as [right, z, radius] from the middle (z is negative in front). */
-    hits: [
-      [0, -2.4, 1.15],
-      [0, -0.2, 1.15],
-      [0, 2, 1.15],
-    ],
-  };
+  const { root, nodes, parts } = workMachine('paver', { painted: GREEN });
+  return { root, parts, load: nodes.load, length: 5.3, hits: [-1.75, 0, 1.75].map(z => [0, z, 1.15]) };
 }
 
 /**

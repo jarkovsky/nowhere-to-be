@@ -1,16 +1,14 @@
 // The ships whose shapes are models (see src/world/ships.js): each must stand round the deck, the ramps and
-// the walls the game has for it, whoever draws it, and be there in boxes where the models are not.
+// the walls the game has for it.
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { HULL, ICE_HULL, ISLAND_HULL, RAMP, RAMP_UP } from '../src/core/ferry.js';
-import { useModels } from '../src/vehicles/modelled.js';
 import { PartsBuilder } from '../src/world/build.js';
 import { ferryModel } from '../src/world/ferry.js';
 import { hullAt, icebreakerModel } from '../src/world/icebreaker.js';
 import { islandFerryModel } from '../src/world/islandferry.js';
-import { model } from '../src/world/models.js';
 import { FISHING_BOAT, fishingBoat } from '../src/world/ships.js';
 
 const SHIPS = [
@@ -85,17 +83,17 @@ for (const { name, build, hull, headroom } of SHIPS) {
     }
   });
 
-  test(`the ${name} is there without its model, with the same parts to move and the same walls`, () => {
-    const whole = build();
-    assert.ok(model(name), 'its model is in the repository');
-    useModels(false);
-    const plain = build();
-    useModels(true);
-    assert.deepEqual(plain.blocks, whole.blocks);
-    assert.equal(plain.ramps?.length, whole.ramps?.length);
-    plain.ramps?.forEach((ramp, i) => assert.deepEqual(ramp.position, whole.ramps[i].position));
-    if (whole.visor) assert.ok(plain.visor.position.distanceTo(whole.visor.position) < 1e-3);
-    assert.ok(plain.root.children.length && plain.flag.parent === plain.root);
+  test(`the ${name}’s ramps are hinged at the ends of its deck, its flag flies clear over it, and its walls are where it is`, () => {
+    const ship = build();
+    ship.ramps?.forEach((ramp, i) => assert.deepEqual(ramp.position.toArray(), [0, deck, (i ? 1 : -1) * L]));
+    ship.root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(ship.root);
+    const flag = ship.flag.getWorldPosition(new THREE.Vector3());
+    assert.ok(box.containsPoint(flag) && flag.y > deck + 5, `${name}: its flag is at ${flag.toArray()}`);
+    for (const { x, z, halfX, halfZ } of ship.blocks.filter(block => !('under' in block))) {
+      assert.ok(Math.abs(x) + halfX < box.max.x + 0.6, `${name}: a wall ${x} out`);
+      assert.ok(z - halfZ > box.min.z - 1 && z + halfZ < box.max.z + 1, `${name}: a wall ${z} along`);
+    }
   });
 
   test(`the ${name} costs few draw calls and lights its windows at night`, () => {
@@ -122,14 +120,11 @@ test('the icebreaker’s hull is at the water where the ice is broken round it',
 
 test('a small fishing boat floats at its size with its bow ahead, its planks and roof in their colours', () => {
   const parts = new PartsBuilder();
-  assert.equal(fishingBoat(parts, { x: 10, y: 2, z: 5, ry: 0 }, { hull: '#2f5f86', roof: '#c2412f' }), true);
+  fishingBoat(parts, { x: 10, y: 2, z: 5, ry: 0 }, { hull: '#2f5f86', roof: '#c2412f' });
   const box = new THREE.Box3().setFromObject(parts.mesh());
   assert.ok(Math.abs(box.max.z - box.min.z - FISHING_BOAT.length) < 0.3);
   assert.ok(Math.abs(box.max.x - box.min.x - FISHING_BOAT.beam) < 0.5);
   assert.ok(Math.abs(box.min.y - 2 + FISHING_BOAT.keel) < 0.05);
   // The bow reaches further than the stern.
   assert.ok(5 - box.min.z > box.max.z - 5);
-  useModels(false);
-  assert.equal(fishingBoat(new PartsBuilder(), { x: 0, y: 0, z: 0 }, { hull: '#2f5f86' }), false);
-  useModels(true);
 });

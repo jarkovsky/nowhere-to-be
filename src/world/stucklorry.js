@@ -18,7 +18,6 @@ import {
 import { createRandom, smoothstep } from '../core/math.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
-import { BEVEL, createWheel, paintMaterial, wipers } from '../vehicles/car.js';
 import { fileOf, satinMaterial } from '../vehicles/modelled.js';
 import { PartsBuilder } from './build.js';
 import { arm, person } from './landmarks/footfolk.js';
@@ -31,27 +30,17 @@ import { glowTexture } from './stranded.js';
 import { drivingHeight, terrainHeight } from './terrain.js';
 
 const RED = '#b5493b';
-const DEEP = '#8f3a30';
-const DARK = '#2c3033';
-const CHROME = '#c9cdc6';
-const GLASS = '#4f6f73';
-const CREAM = '#eee4c8';
 const CANVAS = '#6f7b5c';
 const STRAP = '#4a5240';
 const SNOW = '#eef5ff';
 const SNOW_SHADE = '#d6e2f4';
 const HOLLOW = '#b3c6e8';
 const ORANGE = '#ff9a1f';
-/** The wheels of the one built in code: how big, how far apart across, and where along the lorry the two axles are. */
-const WHEEL = 0.55;
-const TRACK = 1.04;
-const AXLES = [-2.75, 2.2];
 /** How far it is sunk in the drift, and tipped nose down and over towards it, at the deepest. */
 const SINK = 0.36;
 const NOSE = 0.035;
 const LEAN = 0.05;
-/** How high the tow eye of the one built in code is, and the hook on the car. */
-const EYE_HEIGHT = 0.7;
+/** How high the hook on the car is. */
 const HOOK_HEIGHT = 0.55;
 /** How fast the hazard lights blink, per second, as the other travellers' do. */
 const BLINK = 0.7;
@@ -120,12 +109,13 @@ function burden() {
 }
 
 /**
- * The lorry where its model could be had: the three-axle lorry in red with its load under a green
- * tarpaulin on its bed, and snow on its roof and on the load. See buildStuckLorry for its parts.
+ * The lorry, facing -Z with its middle at the origin and its wheels on y = 0: the three-axle lorry
+ * in red with its load under a green tarpaulin on its bed, and snow on its roof and on the load.
+ * Its `body`, `wheels`, headlamps (`lamps`), `hazard` lamps and the snow round its wheels (`clods`)
+ * are parts of their own; `eye` is how high its tow eye is, and `layout` where its wheels are.
  */
-function modelledLorry() {
+export function buildStuckLorry() {
   const found = fileOf('sixwheeler');
-  if (!found) return null;
   const root = new THREE.Group();
   const body = new THREE.Group();
   body.position.z = BACK;
@@ -195,148 +185,6 @@ function modelledLorry() {
     radius: axles[0].radius,
     eye: found.node('hitch').modelPosition.y,
     layout: { track: Math.abs(track) * 2, front, rear },
-  };
-}
-
-/**
- * The lorry, facing -Z with its middle at the origin and its wheels on y = 0, in red with snow on
- * its roof and on the load it has under a tarpaulin. Its `body`, `wheels`, headlamps (`lamps`),
- * `hazard` lamps and the snow round its wheels (`clods`) are parts of their own; `eye` is how high
- * its tow eye is, and `layout` where its wheels are.
- */
-export const buildStuckLorry = () => modelledLorry() ?? lorryInCode();
-
-/** The same lorry in plain boxes with a bonnet before its cab, where the model could not be had. */
-function lorryInCode() {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  const parts = new PartsBuilder({ bevel: BEVEL });
-  const fine = new PartsBuilder();
-  // The chassis and the bumpers.
-  parts.box(1.1, 0.3, 8, DARK, { y: 0.8, z: 0.1 });
-  parts.box(2.34, 0.3, 0.26, DARK, { y: 0.78, z: -4.15 });
-  parts.box(2.3, 0.16, 0.16, DARK, { y: 0.62, z: 4.2 }); // the under-run bar
-  for (const x of [-0.95, 0.95]) parts.box(0.12, 0.4, 0.12, DARK, { x, y: 0.82, z: 4.15 });
-  // The bonnet, with its grille and the wings over the front wheels.
-  parts.box(1.5, 0.78, 1.72, RED, { y: 1.38, z: -3.16 });
-  parts.box(1.42, 0.08, 1.6, DEEP, { y: 1.8, z: -3.18 });
-  parts.box(1.16, 0.6, 0.05, DARK, { y: 1.36, z: -4.03 });
-  for (let i = 0; i < 4; i++) fine.box(1.12, 0.05, 0.03, CHROME, { y: 1.15 + i * 0.14, z: -4.06 });
-  for (const side of [-1, 1]) {
-    parts.box(0.52, 0.16, 1.5, RED, { x: side * 1.0, y: 1.27, z: -2.8 });
-    parts.beam({ x: side * 1.0, y: 1.25, z: -3.55 }, { x: side * 1.0, y: 0.92, z: -3.98 }, 0.5, RED, 0.16);
-    parts.box(0.46, 0.5, 0.14, DARK, { x: side * 1.0, y: 1.0, z: -2.02 }); // behind the wheel
-    // A round lamp on each wing, its glass a part of its own so it lights up.
-    parts.add(new THREE.CylinderGeometry(0.19, 0.19, 0.2, 12), DARK, {
-      x: side * 0.98,
-      y: 1.5,
-      z: -3.55,
-      rx: Math.PI / 2,
-    });
-  }
-  // The cab, with its windscreen in two panes, side windows and doors, and a cream stripe.
-  parts.box(2.3, 1.9, 1.85, RED, { y: 2.0, z: -1.45 });
-  parts.box(2.36, 0.14, 1.95, DEEP, { y: 2.98, z: -1.45 });
-  for (const x of [-0.52, 0.52]) fine.box(0.96, 0.66, 0.04, GLASS, { x, y: 2.42, z: -2.385 });
-  wipers(fine, { width: 2.0, height: 0.66, depth: 0.04, y: 2.42, z: -2.385 });
-  for (const side of [-1, 1]) {
-    fine.box(0.04, 0.6, 0.9, GLASS, { x: side * 1.165, y: 2.42, z: -1.62 });
-    fine.box(0.03, 1.2, 0.03, DEEP, { x: side * 1.176, y: 1.8, z: -0.98 }); // the back of the door
-    fine.box(0.03, 0.05, 0.22, CHROME, { x: side * 1.18, y: 1.92, z: -1.15 });
-    fine.box(0.03, 0.12, 1.84, CREAM, { x: side * 1.172, y: 1.55, z: -1.45 });
-    parts.beam({ x: side * 1.12, y: 2.65, z: -2.2 }, { x: side * 1.45, y: 2.6, z: -2.3 }, 0.06, DARK);
-    parts.box(0.12, 0.46, 0.22, DARK, { x: side * 1.48, y: 2.45, z: -2.3 }); // mirror
-    // The steps up to the door, hung from the cab.
-    for (const y of [0.55, 0.85]) fine.box(0.3, 0.05, 0.3, DARK, { x: side * 1.0, y, z: -1.45 });
-    fine.box(0.05, 0.6, 0.05, DARK, { x: side * 1.12, y: 0.8, z: -1.45 });
-  }
-  fine.box(2.0, 0.08, 0.03, CREAM, { y: 1.55, z: -2.38 });
-  // The deck behind the cab, with low sides, and the load under its tarpaulin, roped down.
-  parts.box(2.44, 0.22, 4.6, DARK, { y: 1.08, z: 1.95 });
-  for (const side of [-1, 1]) parts.box(0.08, 0.42, 4.6, DEEP, { x: side * 1.2, y: 1.4, z: 1.95 });
-  parts.box(2.44, 0.42, 0.08, DEEP, { y: 1.4, z: 4.22 });
-  parts.box(2.3, 1.5, 4.4, CANVAS, { y: 2.0, z: 1.95 });
-  parts.box(1.9, 0.3, 4.36, CANVAS, { y: 2.85, z: 1.95 });
-  for (const z of [0.4, 1.95, 3.5]) {
-    fine.box(2.34, 0.05, 0.06, STRAP, { y: 2.74, z });
-    for (const side of [-1, 1]) fine.box(0.03, 1.5, 0.06, STRAP, { x: side * 1.165, y: 1.95, z });
-  }
-  // Tail lamps, and the tow eye in the middle of the back.
-  for (const x of [-0.95, 0.95]) fine.box(0.24, 0.16, 0.05, '#c23b2c', { x, y: 0.95, z: 4.25 });
-  parts.box(0.36, 0.22, 0.2, DARK, { y: EYE_HEIGHT, z: 4.3 });
-  fine.add(new THREE.TorusGeometry(0.13, 0.045, 6, 10), CHROME, { y: EYE_HEIGHT, z: 4.43 });
-  // Snow lying on the roof, the bonnet, the wings and the load, lumpy and a little uneven.
-  const snow = new PartsBuilder({ bevel: 0.08 });
-  snow.box(2.2, 0.2, 1.8, SNOW, { y: 3.12, z: -1.45 });
-  snow.box(1.5, 0.16, 1.1, SNOW, { y: 3.28, z: -1.6, ry: 0.15 });
-  snow.box(1.38, 0.13, 1.55, SNOW, { y: 1.89, z: -3.2 });
-  snow.box(0.8, 0.1, 0.7, SNOW, { y: 1.98, z: -3.35, ry: 0.3 });
-  for (const side of [-1, 1]) snow.box(0.42, 0.1, 1.1, SNOW, { x: side * 1.0, y: 1.39, z: -2.85 });
-  snow.box(1.86, 0.24, 4.3, SNOW, { y: 3.1, z: 1.95 });
-  snow.box(1.1, 0.18, 2.2, SNOW, { y: 3.28, z: 1.4, ry: -0.08 });
-  snow.box(0.7, 0.14, 1.1, SNOW, { y: 3.3, z: 3.2, ry: 0.2 });
-  for (const side of [-1, 1]) snow.box(0.24, 0.14, 4.2, SNOW_SHADE, { x: side * 1.08, y: 2.79, z: 1.95 });
-  parts.parts.push(...snow.parts, ...fine.parts);
-  body.add(parts.mesh({ material: paintMaterial }));
-
-  // The headlamps' glass, which glows after dark while it drives.
-  const lamps = new THREE.MeshLambertMaterial({ color: '#fff3ce', emissive: '#ffd88e', emissiveIntensity: 0 });
-  for (const side of [-1, 1]) {
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 12), lamps);
-    glass.rotation.x = Math.PI / 2;
-    glass.position.set(side * 0.98, 1.5, -3.66);
-    body.add(glass);
-  }
-  // The hazard lamps at the four corners.
-  const hazard = new THREE.MeshLambertMaterial({ color: '#c9761a', emissive: ORANGE, emissiveIntensity: 0 });
-  const amber = new PartsBuilder();
-  for (const side of [-1, 1]) {
-    amber.box(0.26, 0.17, 0.12, ORANGE, { x: side * 1.0, y: 1.3, z: -3.6 });
-    amber.box(0.26, 0.17, 0.05, ORANGE, { x: side * 0.62, y: 0.95, z: 4.25 });
-    amber.box(0.05, 0.16, 0.26, ORANGE, { x: side * 1.17, y: 2.82, z: -2.2 });
-    // High on the back corners of the load, where they show from the road over a drift.
-    amber.box(0.22, 0.17, 0.05, ORANGE, { x: side * 0.98, y: 2.55, z: 4.17 });
-  }
-  // A row of marker lamps along the top of the windscreen.
-  for (const x of [-0.75, -0.25, 0.25, 0.75]) amber.box(0.16, 0.1, 0.05, ORANGE, { x, y: 2.83, z: -2.39 });
-  body.add(amber.mesh({ material: hazard }));
-
-  // The wheels, the front ones steering.
-  const wheels = [];
-  for (const x of [-TRACK, TRACK]) {
-    for (const z of AXLES) {
-      const wheel = createWheel(WHEEL, 0.42);
-      wheel.pivot.position.set(x, WHEEL, z);
-      root.add(wheel.pivot);
-      wheels.push({ ...wheel, front: z === AXLES[0] });
-    }
-  }
-  // Snow heaped against its wheels, which falls away as it comes out of the drift.
-  const heaps = new PartsBuilder({ bevel: 0.1 });
-  for (const x of [-TRACK, TRACK]) {
-    for (const z of AXLES) {
-      const out = Math.sign(x);
-      heaps.box(0.62, 0.55, 1.5, SNOW, { x: x + out * 0.18, y: 0.27, z: z - 0.15 });
-      heaps.box(0.5, 0.38, 0.6, SNOW_SHADE, { x: x + out * 0.3, y: 0.2, z: z - 0.95, ry: 0.4 * out });
-    }
-  }
-  const clods = heaps.mesh();
-  root.add(clods);
-  root.traverse(child => {
-    if (child.isMesh) child.castShadow = true;
-  });
-  return {
-    root,
-    body,
-    wheels,
-    lamps,
-    hazard,
-    clods,
-    steering: createSteering(AXLES[1] - AXLES[0]),
-    radius: WHEEL,
-    eye: EYE_HEIGHT,
-    layout: { track: TRACK * 2, front: AXLES[0], rear: AXLES[1] },
   };
 }
 

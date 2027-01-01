@@ -17,7 +17,6 @@ import {
 import { bakeModel, travellerSlices } from '../../vehicles/modelledtraveller.js';
 import { PartsBuilder } from '../build.js';
 import { TINTED_COLOR } from '../detail.js';
-import { bakeCar, familyCar } from './newtownkit.js';
 
 /** The file of each kind of car: they stand empty, with nothing on their roofs. */
 const FILES = ['saloon', 'shorty', 'offroader'];
@@ -76,10 +75,9 @@ function bothFaces({ attributes: { position } }) {
   return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(corners, 3));
 }
 
-/** A kind of car standing over the origin and facing -Z: its shape near to, and what adds one as it is from far off to others, or null if there is no such model. */
+/** A kind of car standing over the origin and facing -Z: its shape near to, and what adds one as it is from far off to others. */
 function* shapesOf(file) {
   const model = yield* travellerSlices(file, { paint: '#ffffff', without: ['cargo'] });
-  if (!model) return null;
   yield 'cars';
   const near = new PartsBuilder();
   bakeModel(near, { ...model, glass: null }, new THREE.Matrix4());
@@ -197,23 +195,23 @@ const shapes = new Map();
 
 /**
  * The cars of a place, one after another: `park(paint, kind, { x, y, z, heading })` stands one
- * there, and `object()` is all of them, to add to the scene, or null for none. Where the models
- * could not be had they are built in code, into `parts` with the rest of the place.
+ * there, and `object()` is all of them, to add to the scene, or null for none.
  */
-export const parkedCars = parts => runToEnd(parkedCarsSlices(parts));
+export const parkedCars = () => runToEnd(parkedCarsSlices());
 
 /** The same, a slice at a time (see core/slices.js). */
-export function* parkedCarsSlices(parts) {
+export function* parkedCarsSlices() {
   const kinds = [];
   for (const file of FILES) {
-    if (fileOf(file) && !shapes.has(file)) shapes.set(file, yield* shapesOf(file));
+    // Asked for before the shape is looked for, so that every place with such cars is heard asking for the model.
+    fileOf(file);
+    if (!shapes.has(file)) shapes.set(file, yield* shapesOf(file));
     yield 'cars';
-    kinds.push(fileOf(file) ? shapes.get(file) : null);
+    kinds.push(shapes.get(file));
   }
   const spots = FILES.map(() => []);
   return {
     park(color, kind, at) {
-      if (!kinds[kind]) return bakeCar(parts, familyCar(color, kind), at);
       const matrix = new THREE.Matrix4().makeRotationY(at.heading).setPosition(at.x, at.y, at.z);
       spots[kind].push({ at: new THREE.Vector3(at.x, at.y, at.z), matrix, color: new THREE.Color(color) });
     },

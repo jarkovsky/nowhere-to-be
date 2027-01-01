@@ -38,7 +38,7 @@ const KEEL = { aft: 1.9, fore: 1.3, heel: 0.2, sunk: 0.03 };
 /** The hut on its stilts. */
 function buildHut(parts, obstacles) {
   const { at, local, rotation } = framer(FISHING);
-  building('fishinghut')?.add(parts, at(0, -HUT.sunk, HUT.z), undefined, true);
+  building('fishinghut').add(parts, at(0, -HUT.sunk, HUT.z), undefined, true);
   const box = { rotation, radius: 0 };
   obstacles.push(
     { ...local(0, HUT.z), ...box, halfX: PLATFORM.halfX, halfZ: PLATFORM.halfZ, tall: PLATFORM.tall },
@@ -105,7 +105,7 @@ function buildBoat(parts, obstacles) {
 /** A bench by the water, facing the river. */
 function buildBench(parts, obstacles) {
   const { at, local, rotation } = framer(FISHING.bench);
-  building('parkbench')?.add(parts, at(0, 0, 0));
+  building('parkbench').add(parts, at(0, 0, 0));
   obstacles.push({ ...local(0, -0.03), halfX: 1.0, halfZ: 0.27, rotation, radius: 0 });
 }
 
@@ -115,6 +115,5 @@ export function buildFishing(scene, obstacles) {
   buildStage(parts, obstacles);
   buildBoat(parts, obstacles);
   buildBench(parts, obstacles);
-  // All of it is modelled: where the models can't be had there is nothing to add.
-  if (!parts.isEmpty) scene.add(parts.mesh());
+  scene.add(parts.mesh());
 }

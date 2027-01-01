@@ -8,22 +8,18 @@ const PAINT = '#e9e2cf';
 const RED = '#d6392c';
 const ORANGE = '#ff9a1f';
 
-/**
- * How high the bonnet's hinge is, how far from the car's middle and how far its front lies lower
- * (`tilt`, in radians) and how `wide` the bonnet is, for the saloon built in code; a model says where its own is (`bonnet`).
- * And how far the bonnet swings open, in radians.
- */
-const HINGE = { y: 1.27, z: -0.9, tilt: 0, wide: 1.62 };
+/** How far a bonnet swings open, in radians. */
 export const OPEN = 1.15;
 
 /**
  * Gives a vehicle a bonnet that opens and shuts: a lid standing on a hinge at the back of its
  * bonnet, with the engine showing under it while it is open. `lid.rotation.x` is how far it is
- * open, and `engine` the block, shown only then.
+ * open, and `engine` the block, shown only then. The vehicle's `bonnet` says how high its hinge is
+ * (`y`), how far from the car's middle (`z`), how far its front lies lower (`tilt`, in radians) and how `wide` it is.
  */
 export function addBonnet(vehicle) {
   const lid = new THREE.Group();
-  const hinge = vehicle.bonnet ?? HINGE;
+  const hinge = vehicle.bonnet;
   lid.position.set(0, hinge.y, hinge.z);
   lid.rotation.x = -hinge.tilt;
   const top = new PartsBuilder({ bevel: 0.03 });
@@ -31,10 +27,10 @@ export function addBonnet(vehicle) {
   top.box(hinge.wide - 0.32, 0.02, 0.8, '#b8b3a2', { y: -0.01, z: -0.55 });
   lid.add(top.mesh());
   const block = new PartsBuilder({ bevel: 0.04 });
-  block.box(1.1, 0.2, 0.7, '#3a3d3a', { y: 1.34, z: -1.35 });
-  block.box(0.4, 0.26, 0.4, '#6b6f68', { x: 0.2, y: 1.38, z: -1.3 });
+  block.box(1.1, 0.2, 0.7, '#3a3d3a', { y: 0.07, z: -0.45 });
+  block.box(0.4, 0.26, 0.4, '#6b6f68', { x: 0.2, y: 0.11, z: -0.4 });
   const engine = block.mesh();
-  engine.position.set(0, hinge.y - HINGE.y, hinge.z - HINGE.z);
+  engine.position.set(0, hinge.y, hinge.z);
   vehicle.root.add(lid, engine);
   vehicle.tilt = hinge.tilt;
   vehicle.lid = lid;

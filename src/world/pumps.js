@@ -14,7 +14,6 @@ import { fileOf } from '../vehicles/modelled.js';
 import { raise } from './landmarks/raised.js';
 
 const RED = '#c8402f';
-const GREY = '#9aa0a2';
 const DARK = '#2c2c2a';
 const PAINT = '#e0891a';
 /** The lamps: dark when they are out, bright when they are lit; the last turns green. */
@@ -33,13 +32,10 @@ const ABOUT = new THREE.Matrix4().makeRotationY(Math.PI);
 
 /**
  * Adds a pump as a model to the `parts` of its place, on the ground at `place`, and with `hung` a
- * nozzle and hose on the face no car stops at (the other's are drawn here, and move). False if there is no model.
+ * nozzle and hose on the face no car stops at (the other's are drawn here, and move).
  */
 export function standPump(parts, place, { hung = true } = {}) {
-  const found = fileOf('fuelpump');
-  if (!found) return false;
-  raise(found, { parts }, place, { only: hung ? ['pump', 'hung'] : ['pump'] });
-  return true;
+  raise(fileOf('fuelpump'), { parts }, place, { only: hung ? ['pump', 'hung'] : ['pump'] });
 }
 
 /** The bay in the world, for the logic in core/refuel.js: { x, z, rotation, halfLength, halfWidth, pump: { x, z } }. */
@@ -90,14 +86,8 @@ function arrowGeometry() {
 }
 
 /** The nozzle, its spout along +Z from its grip. */
-function nozzleModel(found) {
-  const parts = new PartsBuilder();
-  if (found) return parts.add(found.nodes.get('nozzle').geometry, null, ABOUT).mesh();
-  parts.box(0.09, 0.22, 0.09, DARK, { y: 0.02, z: -0.04 });
-  parts.box(0.1, 0.07, 0.16, RED, { y: 0.14, z: 0 });
-  parts.box(0.05, 0.05, NOZZLE, GREY, { y: 0.14, z: NOZZLE / 2 });
-  parts.box(0.07, 0.07, 0.06, DARK, { y: 0.14, z: NOZZLE });
-  return parts.mesh();
+function nozzleModel() {
+  return new PartsBuilder().add(fileOf('fuelpump').nodes.get('nozzle').geometry, null, ABOUT).mesh();
 }
 
 /** One pump: its ring and arrow in the world, and the pump's lamps, wheel, nozzle and hose in the frame it stands in. */
@@ -115,19 +105,7 @@ function createPump(scene, entry) {
   const face = pump.z + s * 0.25;
   const [px, pz] = [pump.x, pump.z];
 
-  // --- The pump's lamps, wheel and holster ---------------------------------------------------
-  // The model has the window, the display and the holster on it already.
-  const found = fileOf('fuelpump');
-  const fixed = new PartsBuilder();
-  // A column of lamps on each end of the pump, so they are seen from either way it is driven in.
-  for (const end of [-1, 1]) {
-    fixed.box(0.07, 1.4, 0.46, DARK, { x: px + end * 0.42, y: 0.93, z: pz });
-  }
-  // The wheel's window and the display, and the holster on the face towards the bay.
-  fixed.box(0.34, 0.34, 0.04, DARK, { x: px - 0.2, y: 1.12, z: face + s * 0.02 });
-  fixed.box(0.34, 0.18, 0.04, '#33454a', { x: px - 0.2, y: 1.42, z: face + s * 0.02 });
-  fixed.box(0.17, 0.4, 0.1, DARK, { x: px + 0.2, y: 0.82, z: face + s * 0.05 });
-  if (!found) root.add(fixed.mesh());
+  // --- The pump's lamps and wheel. The model has the window, the display and the holster on it already. ---
 
   const lampMaterials = Array.from(
     { length: LAMPS },
@@ -153,7 +131,7 @@ function createPump(scene, entry) {
   root.add(wheel);
 
   // --- The nozzle and the hose ---------------------------------------------------------------
-  const nozzle = nozzleModel(found);
+  const nozzle = nozzleModel();
   nozzle.scale.setScalar(1.35);
   root.add(nozzle);
   const hoseMaterial = flatMaterial(DARK);

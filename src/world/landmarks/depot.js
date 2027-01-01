@@ -5,26 +5,19 @@
 import * as THREE from 'three';
 import { DEPOT, FORECOURTS } from '../layout.js';
 import { PartsBuilder } from '../build.js';
-import { glowOf } from '../windowlight.js';
 import { canvasTexture } from './signs.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
-import { Faces, WINDOWS, addFooting, addGableRoof, addWindow, atticGeometry, blockGeometry, wallsOf } from './house.js';
+import { addFooting } from './house.js';
 
-const WALL = '#efe3c4';
 const BAND = '#3f78a8';
-const ROOF = '#5d7f97';
-const DOOR = '#d9a441';
 const TRIM = '#f6f1e4';
-const INSIDE = '#47443e';
 const CONCRETE = '#b9b6ab';
 
 const WIDTH = 23;
 const DEPTH = 12;
-const EAVE = 5.4;
 const RIDGE = 7.6;
 const DOOR_WIDTH = 4.3;
-const DOOR_HEIGHT = 4.7;
 /** How far the doors are swung open, past square to the wall. */
 const OPEN = 1.75;
 /** How wide each of a door's two leaves is. */
@@ -78,11 +71,9 @@ export function buildDepot(scene, obstacles) {
 
   addFooting(parts, frame, { z: -DEPTH / 2, width: WIDTH, depth: DEPTH, height: 0.08, out: 0.2, color: '#a9a597' });
   const model = building('depot');
-  if (model) {
-    // One bay with its doors, its lamp and its piece of the roof, four times over; the gable at the right-hand end, and its mirror image at the left.
-    for (const bay of DEPOT.bays) model.add(parts, at(bay, 0, 0), ['bay']);
-    for (const mirrored of [false, true]) model.add(parts, at(0, 0, 0), ['end'], mirrored);
-  } else depotInCode(parts, frame);
+  // One bay with its doors, its lamp and its piece of the roof, four times over; the gable at the right-hand end, and its mirror image at the left.
+  for (const bay of DEPOT.bays) model.add(parts, at(bay, 0, 0), ['bay']);
+  for (const mirrored of [false, true]) model.add(parts, at(0, 0, 0), ['end'], mirrored);
   // What stands in the way of a car: the doors, two to each opening, swung right open and standing out from the wall.
   for (const { hinge, turn } of leaves()) {
     const [a, b] = [local(hinge, 0.1), local(hinge + Math.cos(turn) * LEAF, 0.1 - Math.sin(turn) * LEAF)];
@@ -149,72 +140,4 @@ export function buildDepot(scene, obstacles) {
   shell.updateMatrixWorld();
 
   return { occluders: [shell] };
-}
-
-/** The depot as it is built where its model can't be had, without its yard and its board. */
-function depotInCode(parts, frame) {
-  const { at, rotation } = frame;
-  // The walls, with an opening for each door along the front, darker towards the ground and under the eaves.
-  parts.add(blockGeometry(WIDTH, 0.3, 0, EAVE), WALL, at(0, 0, -DEPTH + 0.15));
-  for (const side of [-1, 1])
-    parts.add(blockGeometry(0.3, DEPTH, 0, EAVE), WALL, at(side * (WIDTH / 2 - 0.15), 0, -DEPTH / 2));
-  const edges = [-WIDTH / 2, ...DEPOT.bays.flatMap(x => [x - DOOR_WIDTH / 2, x + DOOR_WIDTH / 2]), WIDTH / 2];
-  for (let i = 0; i < edges.length; i += 2) {
-    const [x0, x1] = [edges[i], edges[i + 1]];
-    parts.add(blockGeometry(x1 - x0, 0.3, 0, DOOR_HEIGHT, { eaves: false }), WALL, at((x0 + x1) / 2, 0, -0.15));
-  }
-  parts.add(blockGeometry(WIDTH, 0.3, DOOR_HEIGHT, EAVE, { ground: false, under: 0.4 }), WALL, at(0, 0, -0.15));
-  parts.box(WIDTH + 0.04, 0.32, DEPTH + 0.04, BAND, at(0, EAVE - 0.2, -DEPTH / 2)); // a band under the eaves
-  const turned = at(0, 0, -DEPTH / 2, { ry: rotation + Math.PI / 2 });
-  parts.add(atticGeometry(DEPTH, WIDTH, EAVE, RIDGE), WALL, turned);
-  addGableRoof(parts, turned, {
-    width: DEPTH,
-    depth: WIDTH,
-    eave: EAVE,
-    ridge: RIDGE,
-    overhang: 0.6,
-    roof: ROOF,
-    trim: TRIM,
-  });
-  // Workshop windows along the back and in both ends, and a small one high in each gable.
-  const on = wallsOf(frame, { z: -DEPTH / 2, width: WIDTH, depth: DEPTH });
-  const workshop = { width: 1.5, height: 1.3, style: { ...WINDOWS.town, frame: TRIM, bars: [2, 1] } };
-  for (const lx of [-8.25, -2.75, 2.75, 8.25]) addWindow(parts, on.back(lx, 2.9), workshop);
-  for (const side of ['left', 'right']) {
-    for (const lz of [-3, 3]) addWindow(parts, on[side](lz, 2.9), workshop);
-    addWindow(parts, on[side](0, 6.05), { width: 0.8, height: 0.8, style: { ...WINDOWS.shed, frame: TRIM } });
-  }
-
-  // Inside, in shadow: a floor, a ceiling, and a wall between each bay and the next.
-  parts.box(WIDTH - 0.6, 0.06, DEPTH - 0.6, INSIDE, at(0, 0.06, -DEPTH / 2));
-  parts.box(WIDTH - 0.6, 0.1, DEPTH - 0.6, INSIDE, at(0, EAVE - 0.1, -DEPTH / 2));
-  parts.box(WIDTH - 0.6, EAVE - 0.2, 0.06, INSIDE, at(0, EAVE / 2, -DEPTH + 0.34));
-  for (const side of [-1, 1])
-    parts.box(0.06, EAVE - 0.2, DEPTH - 0.6, INSIDE, at(side * (WIDTH / 2 - 0.34), EAVE / 2, -DEPTH / 2));
-  for (let i = 1; i < DEPOT.bays.length; i++) {
-    const x = (DEPOT.bays[i - 1] + DEPOT.bays[i]) / 2;
-    parts.box(0.2, EAVE - 0.2, DEPTH - 1, INSIDE, at(x, EAVE / 2, -DEPTH / 2 - 0.3));
-  }
-
-  // The doors, two to each opening, swung right open and standing out from the wall.
-  for (const { hinge, side, turn } of leaves()) {
-    const [dx, dz] = [Math.cos(turn), -Math.sin(turn)];
-    const mid = (along, ly, extra) => at(hinge + dx * along, ly, 0.1 + dz * along, { ry: rotation + turn, ...extra });
-    parts.box(LEAF, DOOR_HEIGHT - 0.1, 0.12, DOOR, mid(LEAF / 2, DOOR_HEIGHT / 2));
-    for (const y of [0.8, DOOR_HEIGHT - 0.8]) parts.box(LEAF - 0.1, 0.18, 0.16, TRIM, mid(LEAF / 2, y));
-    const brace = Math.atan2(DOOR_HEIGHT - 1.6, LEAF - 0.2);
-    parts.box(
-      Math.hypot(DOOR_HEIGHT - 1.6, LEAF - 0.2),
-      0.16,
-      0.15,
-      TRIM,
-      mid(LEAF / 2, DOOR_HEIGHT / 2, { rz: -side * brace }),
-    );
-  }
-
-  // A lamp over each door, lit at night.
-  const lamp = new Faces();
-  lamp.box([-0.39, 0.09, -0.02], [0.39, 0.16, 0.42], '#5b6a72');
-  lamp.box([-0.35, -0.09, 0], [0.35, 0.09, 0.4], '#e9e2c6', { glow: glowOf(1, 0) });
-  for (const x of DEPOT.bays) parts.add(lamp.geometry(), null, at(x, DOOR_HEIGHT + 0.12, 0));
 }
