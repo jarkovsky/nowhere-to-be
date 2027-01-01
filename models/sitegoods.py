@@ -26,7 +26,7 @@ from kit.house import House, chance, toned, walls  # noqa: E402
 from kit.site import rib, tube, wire  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-WOOD, WHITE, FILM, BLUE, CLAY, TILE = '#b08a57', '#e6e3dc', '#d7dde0', '#3a72b4', '#b9694c', '#c2643c'
+WOOD, WHITE, FILM, BLUE, CLAY, TILE = '#b08a57', '#e6e3dc', '#d7dde0', '#3a72b4', '#b67d5f', '#c2643c'
 YELLOW, PAPER, RUST, PIPE, DARK, GREY, PANEL = '#e2bf35', '#cfc3a6', '#8a5440', '#bf6a3a', '#3b2f2a', '#a5a097', '#d8a93a'
 start()
 made = []
@@ -48,6 +48,13 @@ def pallet(house, turn=0.0):
     """Three runners and the deck on them."""
     for z in (-0.44, 0.0, 0.44):
         house.box((-0.6, 0.0, z - 0.05), (0.6, 0.1, z + 0.05), toned(WOOD, 0.8))
+    house.box((-0.6, 0.1, -0.5), (0.6, 0.145, 0.5), WOOD)
+
+
+def far_pallet(house):
+    """The same, plainly: what stands on it casts this shape's shadow near by too, and daylight shows under it."""
+    for z in (-0.44, 0.0, 0.44):
+        house.box((-0.6, 0.0, z - 0.05), (0.6, 0.11, z + 0.05), toned(WOOD, 0.8))
     house.box((-0.6, 0.1, -0.5), (0.6, 0.145, 0.5), WOOD)
 
 
@@ -128,7 +135,7 @@ def planks(house):
     for r in range(4):
         slip = 0.16 * (chance(r, 4) - 0.5)
         wide = 0.24 if r == 3 else 0.48
-        house.deck((-2.0 + slip, 0.1 + 0.075 * (r + 1), -0.48), (2.0 + slip, 0.1 + 0.075 * (r + 1), -0.48 + 2 * wide), [toned(WOOD, 1.12), toned(WOOD, 1.22), toned(WOOD, 1.02)], 2 if r == 3 else 4, 0.06, 0.02)
+        house.deck((-2.0 + slip, 0.1 + 0.075 * (r + 1), -0.48), (2.0 + slip, 0.1 + 0.075 * (r + 1), -0.48 + 2 * wide), [toned(WOOD, 1.12), toned(WOOD, 1.22), toned(WOOD, 1.02)], 2 if r == 3 else 3, 0.06, 0.02)
 
 
 def pipes(house):
@@ -138,7 +145,7 @@ def pipes(house):
             slip = 0.14 * (chance(row, k) - 0.5)
             ring = lambda r, x: [Vector((x + slip, y + r * math.cos(math.pi * s / 3), z + r * math.sin(math.pi * s / 3))) for s in range(6)]
             # As if open at both ends: dark in the middle.
-            rings = [ring(0.158, -1.5), ring(0.158, 1.3), ring(0.187, 1.38), ring(0.185, 1.5), ring(0.14, 1.5)]
+            rings = [ring(0.158, -1.5), ring(0.158, 1.3), ring(0.187, 1.38), ring(0.187, 1.5)]
             faces = []
             for one, two in zip(rings, rings[1:]):
                 faces += [([one[i], one[(i + 1) % 6], two[(i + 1) % 6], two[i]], PIPE) for i in range(6)]
@@ -167,8 +174,8 @@ def panels(house):
 
 
 def rubble(house):
-    for k in range(14):
-        a, r = k * 2.4, 0.22 * math.sqrt(k)
+    for k in range(11):
+        a, r = k * 2.4, 0.25 * math.sqrt(k)
         size = 0.1 + 0.09 * chance(k, 1)
         x, z, y = r * math.cos(a), 0.8 * r * math.sin(a), max(0.0, 0.36 - 0.42 * r)
         turn = chance(k, 2) * 3
@@ -179,18 +186,18 @@ def rubble(house):
     house.lathe((0, -0.05, 0), [(1.05, 0.0), (0.75, 0.12), (0.35, 0.34), (0.0, 0.42)], toned(GREY, 0.8), 9, 60)
 
 
-piece('whiteblocks', whiteblocks, lambda h: (block((-0.6, 0.0, -0.5), (0.6, 0.145, 0.5), WOOD)(h), block((-0.55, 0.145, -0.46), (0.55, 0.5, 0.46), WHITE)(h), block((-0.58, 0.5, -0.49), (0.12, 1.36, 0.49), FILM)(h), block((0.12, 0.47, -0.52), (0.46, 1.375, 0.52), BLUE)(h), block((0.46, 0.5, -0.49), (0.58, 1.36, 0.49), FILM)(h)))
-piece('openpallet', openpallet, lambda h: (block((-0.6, 0.0, -0.5), (0.6, 0.145, 0.5), WOOD)(h), block((-0.56, 0.145, -0.46), (0.56, 0.635, 0.46), WHITE)(h), block((-0.56, 0.63, -0.46), (0.0, 0.885, 0.46), WHITE)(h), block((0.0, 0.63, -0.46), (0.56, 0.885, 0.0), WHITE)(h), block((-0.56, 0.88, -0.46), (0.0, 1.135, 0.0), WHITE)(h), block((0.72, 0.0, -0.3), (1.2, 0.25, 0.02), WHITE)(h)))
-piece('clayblocks', clayblocks, lambda h: (block((-0.6, 0.0, -0.5), (0.6, 0.145, 0.5), WOOD)(h), block((-0.56, 0.145, -0.46), (0.56, 1.13, 0.46), CLAY)(h)))
-piece('tiles', tiles, lambda h: (block((-0.6, 0.0, -0.5), (0.6, 0.145, 0.5), WOOD)(h), block((-0.55, 0.145, -0.44), (0.53, 0.7, 0.44), TILE)(h)))
-piece('sacks', sacks, lambda h: (block((-0.6, 0.0, -0.5), (0.6, 0.145, 0.5), WOOD)(h), block((-0.54, 0.145, -0.42), (0.54, 0.66, 0.42), PAPER)(h), block((-0.54, 0.65, -0.42), (-0.03, 0.79, 0.42), PAPER)(h)))
+piece('whiteblocks', whiteblocks, lambda h: (far_pallet(h), block((-0.55, 0.145, -0.46), (0.55, 0.51, 0.46), WHITE)(h), block((-0.58, 0.5, -0.49), (0.58, 1.36, 0.49), FILM)(h), block((0.12, 0.47, -0.52), (0.46, 1.375, 0.52), BLUE)(h)))
+piece('openpallet', openpallet, lambda h: (far_pallet(h), block((-0.56, 0.145, -0.46), (0.56, 0.635, 0.46), WHITE)(h), block((-0.56, 0.63, -0.46), (0.0, 0.885, 0.46), WHITE)(h), block((0.0, 0.63, -0.46), (0.56, 0.885, 0.0), WHITE)(h), block((-0.56, 0.88, -0.46), (0.0, 1.135, 0.0), WHITE)(h), block((0.72, 0.0, -0.3), (1.2, 0.25, 0.02), WHITE)(h)))
+piece('clayblocks', clayblocks, lambda h: (far_pallet(h), block((-0.56, 0.145, -0.46), (0.56, 1.13, 0.46), CLAY)(h)))
+piece('tiles', tiles, lambda h: (far_pallet(h), block((-0.55, 0.145, -0.44), (0.53, 0.68, -0.04), TILE)(h), block((-0.55, 0.145, 0.04), (0.53, 0.68, 0.44), TILE)(h)))
+piece('sacks', sacks, lambda h: (far_pallet(h), block((-0.54, 0.145, -0.42), (-0.04, 0.79, 0.42), PAPER)(h), block((0.04, 0.145, -0.42), (0.54, 0.66, 0.42), PAPER)(h)))
 piece('insulation', insulation, lambda h: (block((-1.27, 0.03, -0.58), (-0.08, 1.3, 0.5), YELLOW)(h), block((-0.06, 0.03, -0.58), (1.22, 1.72, 0.5), YELLOW)(h), block((-1.24, 0.08, 0.49), (-0.1, 1.27, 0.56), WHITE)(h), block((-0.03, 0.08, 0.49), (1.2, 1.69, 0.56), WHITE)(h), block((1.3, 0.0, -0.2), (1.98, 0.36, 0.49), YELLOW)(h)))
-piece('planks', planks, lambda h: (block((-2.0, 0.07, -0.48), (2.0, 0.325, 0.48), WOOD)(h), block((-2.0, 0.32, -0.48), (2.0, 0.4, 0.0), WOOD)(h)))
-piece('pipes', pipes, lambda h: h.loft([[Vector((x, y, z)) for y, z in ((0.0, -0.44), (0.0, 0.44), (0.3, 0.46), (0.88, 0.1), (0.88, -0.1), (0.3, -0.46))] for x in (-1.48, 1.48)], PIPE, ends=DARK))
+piece('planks', planks, lambda h: (block((-2.01, 0.05, -0.48), (2.01, 0.325, 0.48), WOOD)(h), block((-2.01, 0.32, -0.48), (2.01, 0.4, 0.0), WOOD)(h)))
+piece('pipes', pipes, lambda h: h.loft([[Vector((x, y, z)) for y, z in ((0.0, -0.44), (0.0, 0.44), (0.24, 0.43), (0.83, 0.07), (0.83, -0.07), (0.24, -0.43))] for x in (-1.5, 1.49)], PIPE, ends=DARK))
 house = House()
 mats(house)
 bake_shade([house.node('mats')], reach=0.3, darkest=0.6)
-piece('panels', panels, lambda h: (block((-1.25, 0.05, -0.5), (1.25, 0.86, 0.5), PANEL)(h), block((-1.2, 0.86, -0.34), (1.35, 1.0, 0.28), '#b8423a')(h)))
+piece('panels', panels, lambda h: (block((-1.25, 0.05, -0.5), (1.25, 0.86, 0.5), PANEL)(h), block((-1.2, 0.89, -0.34), (1.35, 0.98, 0.26), '#b8423a')(h)))
 piece('rubble', rubble, lambda h: h.lathe((0, -0.05, 0), [(0.96, 0.0), (0.7, 0.2), (0.3, 0.44), (0.0, 0.48)], GREY, 7))
 not_too_dark(made)
 export('landmark', __file__)

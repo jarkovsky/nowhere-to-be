@@ -212,6 +212,12 @@ for place, u0, u1, v0, v1, down in ((front, 0.3, 1.5, 1.05, 1.95, 0.28), (sides[
     # No further out than the glass, which the game sets on it.
     plain.box((u0 - 0.07, v0 - 0.08, 0.0), (u1 + 0.07, v1, 0.038), WHITE, place)
     plain.box((u0 - 0.06, v1 - 0.1 * round((v1 - v0) * down / 0.1) + 0.025, 0.02), (u1 + 0.06, v1 + 0.19, 0.12), SHUTTER, place)
+    plain.box((u0 - 0.1, v1 + 0.01, 0.0), (u1 + 0.1, v1 + 0.19, 0.16), SHUTTER, place)
+    plain.box((u0 - 0.1, v0 - 0.1, 0.0), (u1 + 0.1, v0 - 0.05, 0.09), GREY, place)
+plain.box((-0.46, 1.25, 0.0), (0.46, 1.4, 0.1), SHUTTER, sides['back'])
+for u in (0.265, 1.535):
+    plain.box((u - 0.03, 1.01, 0.0), (u + 0.03, 1.96, 0.1), SHUTTER, front)
+plain.box((-1.23, 2.16, 0.0), (-0.97, 2.34, 0.11), DARK, front)
 plain.lathe(tuple(at), [(0.11, 0.0), (0.14, 0.27)], RED, 5)
 far_hut = far_node(plain, 'far.hut')
 plain = House()

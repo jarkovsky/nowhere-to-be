@@ -15,14 +15,15 @@ def _without(spans, holes):
     return spans
 
 
-def block_wall(house, place, half, rows, tones, holes=(), top=None, thick=0.3, long=1.0, inner=None, seed=0.0):
+def block_wall(house, place, half, rows, tones, holes=(), top=None, thick=0.3, long=1.0, inner=None, seed=0.0, mortar=None, corner=None):
     """A wall of blocks on `place`, from -`half` to `half` along it and `thick` through behind its face, closed all round.
 
     `rows` are the heights of its bed joints from its foot up. Each course is laid in pieces about `long`, every other
     course half a piece along, each piece in one of `tones`. `holes` are (left, foot, right, head, the tone of the
     course over it or None), their foot and head on bed joints; they go right through. `top(u)` is how high the wall is
     at `u` so far: a course that would stand over it is not laid yet, a whole piece at a time. `inner` is the colour of
-    the face behind. Neighbours of one tone are one face, so a far shape is the same wall in a single tone."""
+    the face behind. `mortar` is the colour of a line along the foot of each course, and `corner` that of the blocks at
+    the wall's two ends, every other course, where they are of another baking. Neighbours of one tone are one face, so a far shape is the same wall in a single tone."""
     at = lambda u, v, d: place(u, v, d)
     inner = inner or toned(tones[0], 0.92)
     faces, laid, front = [], [], []
@@ -40,6 +41,8 @@ def block_wall(house, place, half, rows, tones, holes=(), top=None, thick=0.3, l
             if top and high > top((a + b) / 2) + 1e-3:
                 continue
             tone = tones[int(chance(r, k, seed + half) * len(tones))]
+            if corner and (r % 2 if a == -half else not r % 2 if b == half else False):
+                tone = corner
             for a1, b1 in _without([(a, b)], gaps):
                 pieces = [(a2, b2, tone) for a2, b2 in _without([(a1, b1)], [(x, y) for x, y, _ in over])]
                 pieces += [(max(a1, x), min(b1, y), lintel) for x, y, lintel in over if min(b1, y) - max(a1, x) > 1e-4]
@@ -57,6 +60,17 @@ def block_wall(house, place, half, rows, tones, holes=(), top=None, thick=0.3, l
             front[-1][1] = high
         else:
             front.append([low, high, course])
+    if mortar:
+        lines = []
+        for low, high, course in front:
+            whole = []
+            for a, b, _ in course:
+                if whole and abs(whole[-1][1] - a) < 1e-4:
+                    whole[-1] = (whole[-1][0], b, mortar)
+                else:
+                    whole.append((a, b, mortar))
+            lines += [[low, low + 0.022, whole], [low + 0.022, high, course]]
+        front = lines
     for low, high, course in front:
         faces += [([at(a, low, 0), at(b, low, 0), at(b, high, 0), at(a, high, 0)], colour) for a, b, colour in course]
     # Two courses that end at the same places are one as seen from behind.

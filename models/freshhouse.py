@@ -24,8 +24,9 @@ from kit.house import House, chance, toned, walls  # noqa: E402
 from kit.site import block_wall  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-CLAY, CONCRETE, PALE, GREYCOAT, RENDER, BOARD = '#b9694c', '#b7b3a8', '#c6c2b7', '#c4c2ba', '#efece3', '#f4f3ef'
+CLAY, CONCRETE, PALE, GREYCOAT, RENDER, BOARD = '#b67d5f', '#b7b3a8', '#c6c2b7', '#c4c2ba', '#efece3', '#f4f3ef'
 BLOCKS = [CLAY, toned(CLAY, 1.1), toned(CLAY, 0.9), toned(CLAY, 1.04)]
+MORTAR, CORNER = '#cdb8a2', '#c29072'
 FRAME, FILM, CREASE, ZINC, TIMBER = '#4a4f55', '#6fa3c4', '#8fbad4', '#9aa1a5', '#cda46a'
 TILES = ['#c2643c', toned('#c2643c', 1.09), toned('#c2643c', 0.9)]
 W, D, SLAB, COURSE, UPPER, EAVE, RIDGE = 11.0, 9.5, 0.3, 0.24, 3.2, 6.1, 9.5
@@ -54,7 +55,8 @@ def body(house, far=False):
             bare = name in ('back', 'left')
             tones = {'front': [GREYCOAT], 'right': [RENDER]}.get(name) or ([CLAY] if far else BLOCKS)
             block_wall(house, place, half, rows if bare and not far else [rows[0], rows[4], rows[10], rows[11]], tones,
-                       holes_of(name, base, rows, first, CONCRETE if bare and not far else None), long=1.9 if len(tones) > 1 else 40.0, thick=0.3, seed=base)
+                       holes_of(name, base, rows, first, CONCRETE if bare and not far else None), long=1.9 if len(tones) > 1 else 40.0, thick=0.3, seed=base,
+                       mortar=MORTAR if bare and not far else None, corner=CORNER if bare and not far else None)
             for a, foot, b, head, _ in holes_of(name, base, rows, first, None):
                 fill(house, place, a, foot, b, head, far)
         top = rows[11]

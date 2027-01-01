@@ -13,6 +13,7 @@ import { runToEnd } from '../../core/slices.js';
 import { smoothstep } from '../../core/math.js';
 import { NEWTOWN } from '../layout.js';
 import { PartsBuilder, freeze } from '../build.js';
+import { SHADOW_LAYER } from '../scatter.js';
 import { excavator, skidSteer, dumpTruck } from './roadworks.js';
 import { framer } from './frame.js';
 import { workMachine } from './workmodels.js';
@@ -30,9 +31,9 @@ const GRAVEL = '#a9a395';
 const EARTH = '#8a6e50';
 /** The string a house is marked out with. */
 const STRING = '#f0e0a0';
-/** The toe boards of the scaffolds, painted by whoever hires them out, and the cloths laced to some of the fences. */
+/** The toe boards of the scaffolds, painted by whoever hires them out, and the nets hung on some of the fences. */
 const TOES = ['#b5402f', '#3c6c9a', '#c29a5e'];
-const CLOTHS = ['#6ba39f', '#6d8f5a', '#dfe3e2'];
+const NETS = ['#83947c', '#939a96'];
 /** What the cabins are painted. */
 const CABINS = { cream: '#e9e3d2', blue: '#5f86a3' };
 
@@ -98,18 +99,20 @@ function siteKit(plot, parts) {
 }
 
 /**
- * A hired fence along the front of a plot, panel by panel on concrete feet, with one left open as the gate and a
- * cloth laced to one or two; and the ruts the lorries have worn in by the gate.
+ * A hired fence along the front of a plot, panel by panel on concrete feet, with one left open as the gate,
+ * and the ruts the lorries have worn in by that. Nets against the dust hang only at a corner where a heap or a silo
+ * is behind them, two side by side, and never before the machines or whoever is at work.
  */
-function meshFence(kit, { width, id }) {
+function meshFence(kit, { width, id, kind }) {
   const panel = 3.4;
   const count = Math.floor((width - 0.4) / panel);
   const start = -count * panel * 0.5;
   const open = Math.floor(count / 2);
   for (let k = 0; k < count; k++) {
-    const names = ['panel'];
-    if (k !== open && (k + id) % 3 === 0) names.push('screen');
-    kit.put('sitegear', names, kit.at(start + k * panel, -0.6, k === open ? 0.9 : 0), { screen: CLOTHS[id % 3] });
+    const netted = (kind === 'yard' && k >= count - 2) || (kind === 'rising' && k < 2);
+    const net = (k + id) % 2 ? 'net' : 'netloose';
+    const names = netted ? ['panel', net] : ['panel'];
+    kit.put('sitegear', names, kit.at(start + k * panel, -0.6, k === open ? 0.9 : 0), { [net]: NETS[id % 2] });
   }
   // The gate's free end stands on a foot of its own, and so does the last panel's.
   kit.gear('foot', start + open * panel + Math.cos(0.9) * panel, -0.6 - Math.sin(0.9) * panel, 0.9);
@@ -367,11 +370,26 @@ function posedLoader() {
 /** A concrete mixer lorry, its drum tipped back over its chassis. */
 const mixerLorry = () => workMachine('mixerlorry', { painted: '#e9e5da' });
 
-/** Sets a machine down at `at`, to stand there. */
+/**
+ * Sets a machine down at `at`, to stand there. Its shadow is that of its far shape from near by as well, which costs
+ * less than a tenth of what the machine's own would: near to, that is on the layers that only the shadows see.
+ */
 function setMachine(group, machine, at) {
   const { root } = machine;
   root.position.set(at.x, at.y, at.z);
   root.rotation.set(0, at.ry ?? 0, 0);
+  const drawn = root.children.find(child => child.isLOD);
+  const [whole, simple] = drawn.levels.map(({ object }) => object);
+  whole.traverse(object => {
+    object.castShadow = false;
+  });
+  for (const level of [0, 1, 2]) simple.layers.enable(SHADOW_LAYER + level);
+  drawn.update = camera => {
+    THREE.LOD.prototype.update.call(drawn, camera);
+    if (simple.visible) simple.layers.enable(0);
+    else simple.layers.disable(0);
+    simple.visible = true;
+  };
   root.updateMatrixWorld(true);
   machine.follow();
   freeze(root);

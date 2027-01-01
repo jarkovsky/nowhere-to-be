@@ -1,14 +1,14 @@
 # What a building site hires: its fence, its skip, its mixer, its toilet and the rest.
 #
-# The fence, its screens, the red box for the current and the red and white barrier are after those in photographs of a new estate at
+# The fence, its nets, the red box for the current and the red and white barrier are after those in photographs of a new estate at
 # Efferen near Cologne of 2020: panels 3.5 m long and 2 m high of wire in a frame of tubes, hung in feet of grey concrete with
-# a clip between each two, a turquoise cloth laced to some of them. The mixer, the skip, the toilet, the barrow, the surveyor's
+# a clip between each two, nets hung on some of them. The mixer, the skip, the toilet, the barrow, the surveyor's
 # tripod, the silo and the crane's bucket have no photograph of their own: they are drawn to the usual sizes of such things.
 #
 # Each stands on the ground round the origin, its front to +Z.
 #
 #   panel   3.4 m of fence along X, from its first post at X = 0      foot   a foot on its own, for the end of a run
-#   screen  the cloth on a panel (white: the game paints it)
+#   net     the woven net on a panel, netloose one with a corner come loose (white: the game paints them)
 #   profile the boards at a corner that is marked out: its strings are tied 0.6 m along each, 0.75 m up
 #   trolley, hook    what runs along a crane's jib and what hangs from that, each from y = 0 down
 #   barrier 2 m    box    the red box for the current
@@ -68,8 +68,8 @@ def panel(house):
         tube(house, (x, 0.1, 0), (x, 2.02, 0), STEEL, 0.028)
     for y in (0.2, 1.96):
         tube(house, (a, y, 0), (b, y, 0), STEEL, 0.024)
-    for k in range(1, 9):
-        x = a + (b - a) * k / 9
+    for k in range(1, 8):
+        x = a + (b - a) * k / 8
         wire(house, (x, 0.19, 0), (x, 1.99, 0), WIRE, 0.012)
     for y in (0.79, 1.38):
         wire(house, (a, y, 0.012), (b + 0.03, y, 0.012), WIRE, 0.012)
@@ -84,21 +84,58 @@ def far_panel(house):
         tube(house, (0.05, y, 0), (3.35, y, 0), STEEL, 0.02)
 
 
-def screen(house):
-    """The cloth, slack between its ties, a little off the wire. It is fuller in its middle than a cloth is, back over the
-    wire: what is thin lies in its own shadow where the sun comes along it."""
-    edge = []
-    for k in range(5):
-        x = 0.12 + 3.16 * k / 4
-        sag = 0.03 if k % 2 else 0.0
-        edge.append((x, sag))
-    ring = lambda y, low: [Vector((x, y + (sag if low else -sag), 0.05 + 0.03 * math.sin(k * 1.9 + y))) for k, (x, sag) in enumerate(edge)] + [Vector((x, y + (sag if low else -sag), (-0.045 if 0 < k < 4 else 0.03) + 0.01 * math.sin(k * 1.9 + y))) for k, (x, sag) in enumerate(reversed(edge))]
-    house.loft([ring(0.28, True), ring(1.1, True), ring(1.88, False)], '#ffffff', 60)
+def net(loose, far=False):
+    """A woven net hung from the top rail by six eyelets: it sags between them, hangs in a few folds from some of them, and its
+    lower hem is doubled. Where it is `loose` the ties of its lower right corner have gone, and that has blown back over itself."""
+    def draw(house):
+        columns = 9 if far else 15
+        rows = [0.0, 0.3, 0.65, 1.0] if far else [0.0, 0.35, 0.67, 0.96, 1.0]
+        folds = ((0.13, 0.06, 0.1, 0.08), (0.4, 0.07, 0.11, -0.07), (0.67, 0.06, 0.09, 0.05))
 
+        def at(t, v):
+            # How deep it sags halfway between two eyelets, each time a little differently.
+            k = min(int(t * 5), 4)
+            between = 0.04 * (1 + loose) if far else math.sin(math.pi * (t * 5 - k)) * (0.055 + 0.045 * chance(k, 3, loose))
+            x = 0.15 + 3.1 * t + 0.02 * math.sin(v * 5 + t * 9) * v
+            y = 1.925 - between * (1 - 0.75 * v) - v * (1.6 + 0.05 * math.sin(t * 7 + loose))
+            z = 0.05 + 0.014 * loose + 0.03 * v * (1 + math.sin(t * 8 + 2 * v + loose))
+            for middle, wide, deep, lean in folds:
+                z += deep * math.exp(-(((t - middle - 0.03 * loose - lean * v) / wide) ** 2)) * (0.35 + 0.65 * math.sin(math.pi * min(v * 0.8 + 0.1, 1.0)))
+            if loose:
+                # How far past the line the corner has folded up along: it lies in front of the rest and hangs over a little.
+                past = max(0.0, (t - 0.76) * 3.1 + (v - 0.72) * 1.6)
+                x, y, z = x - past * 0.62, y + past * 0.5, z + 0.16 * math.sin(min(past * 2.6, 1.9))
+            return Vector((x, y, z))
+
+        points = [[at(k / columns, v) for k in range(columns + 1)] for v in rows]
+        faces = []
+        back = Vector((0, 0, -0.008))
+        for r in range(len(rows) - 1):
+            # The hem below, and the dust that has splashed up from the ground.
+            row = '#ffffff' if far else ('#f4f4f4', '#ffffff', '#f6f0e6', '#cfc5b4')[r]
+            for k in range(columns):
+                # The weave is closer to the eye, and darker, where a fold turns away: light comes through the rest of it.
+                turn = (points[r][k + 1].z + points[r + 1][k + 1].z - points[r][k].z - points[r + 1][k].z) / 2 / (3.1 / columns)
+                tone = toned(row, 1 if far else 0.9 - 0.3 * max(-1.0, min(1.0, turn * 2)) if turn > 0 else 0.9 - 0.1 * max(-1.0, turn * 2))
+                ring = [points[r][k], points[r + 1][k], points[r + 1][k + 1], points[r][k + 1]]
+                for side in ((ring[0], ring[1], ring[2]), (ring[0], ring[2], ring[3])):
+                    faces += [(list(side), tone), ([p + back for p in reversed(side)], tone)]
+        edge = [(r, 0) for r in range(len(rows))] + [(len(rows) - 1, k) for k in range(1, columns + 1)]
+        edge += [(r, columns) for r in range(len(rows) - 2, -1, -1)] + [(0, k) for k in range(columns - 1, 0, -1)]
+        for (r, k), (s, n) in zip(edge, edge[1:] + edge[:1]):
+            a, b = points[r][k], points[s][n]
+            faces.append(([a, b, b + back, a + back], '#d2d2d2'))
+        house.solid(faces, 75)
+        for k in () if far else range(6):
+            # The tie through each eyelet, round the rail.
+            a = points[0][k * 3]
+            wire(house, (a.x - 0.018, a.y - 0.03, a.z + 0.004), (a.x + 0.01, 1.995, -0.005), '#ffffff', 0.014)
+    return draw
 
 piece('foot', foot)
 piece('panel', panel, far_panel)
-piece('screen', screen, lambda h: h.box((0.12, 0.28, -0.04), (3.28, 1.88, 0.055), '#ffffff'), painted=True)
+piece('net', net(0), net(0, True), painted=True)
+piece('netloose', net(1), net(1, True), painted=True)
 
 
 def barrier(house):
@@ -134,13 +171,13 @@ DRUM = [(0.2, 0.0), (0.4, 0.14), (0.43, 0.42), (0.455, 0.42, toned(ORANGE, 0.72)
 
 
 def mixer(house):
-    turned(house, DRUM, ORANGE, (0.0, 0.78, -0.12), math.radians(38), 10)
+    turned(house, DRUM, ORANGE, (0.0, 0.78, -0.12), math.radians(38), 8)
     # The yoke it tips in, its stand, the wheels, the motor in its box and the big wheel it is tipped by.
     for x in (-0.53, 0.53):
         tube(house, (x, 0.98, 0.02), (x, 0.62, 0.02), GREY, 0.035)
         tube(house, (x, 0.66, 0.02), (x * 0.9, 0.04, 0.46), GREY, 0.03)
         tube(house, (x, 0.66, 0.02), (x * 0.9, 0.18, -0.42), GREY, 0.03)
-        house.pipe([(x * 0.94, 0.18, -0.42), (x * 1.12, 0.18, -0.42)], 0.18, TYRE, 9, 50)
+        house.pipe([(x * 0.94, 0.18, -0.42), (x * 1.12, 0.18, -0.42)], 0.18, TYRE, 8, 50)
         house.pipe([(x * 1.1, 0.18, -0.42), (x * 1.15, 0.18, -0.42)], 0.1, WHITE, 5, 50)
     tube(house, (-0.53, 0.64, 0.02), (0.53, 0.64, 0.02), GREY, 0.035)
     tube(house, (-0.47, 0.06, 0.45), (0.47, 0.06, 0.45), GREY, 0.03)
@@ -154,9 +191,10 @@ def mixer(house):
 def far_mixer(house):
     turned(house, [(0.25, 0.0), (0.44, 0.16), (0.44, 0.5), (0.28, 0.88)], ORANGE, (0.0, 0.78, -0.12), math.radians(38), 8)
     for x in (-0.53, 0.53):
-        house.pipe([(x, 0.95, 0.02), (x * 0.9, 0.04, 0.46)], 0.04, GREY, 3, 180)
+        house.pipe([(x, 0.95, 0.02), (x, 0.64, 0.02), (x * 0.9, 0.04, 0.46)], 0.04, GREY, 3, 180)
         house.pipe([(x, 0.62, 0.02), (x * 1.02, 0.18, -0.42)], 0.04, GREY, 3, 180)
         house.pipe([(x * 0.94, 0.18, -0.42), (x * 1.14, 0.18, -0.42)], 0.18, TYRE, 6)
+    house.pipe([(-0.5, 0.06, 0.45), (0.5, 0.06, 0.45)], 0.035, GREY, 3, 180)
     house.box((-0.86, 0.76, -0.16), (-0.55, 1.14, 0.2), ORANGE)
 
 
@@ -191,8 +229,8 @@ def skip(house):
     for x in (-0.8, 0.8):
         house.box((x - 0.06, 0.0, -0.86), (x + 0.06, 0.08, 0.86), DARK)
     house.loft([[Vector((x * s, y, z * s)) for x, z in ((-1.48, -0.79), (1.48, -0.79), (1.48, 0.79), (-1.48, 0.79))] for s, y in ((0.99, 1.0), (0.99, 1.33), (0.4, 1.6))], '#a5a097')
-    for k in range(13):
-        a, r = k * 2.4, 0.37 * math.sqrt(k)
+    for k in range(10):
+        a, r = k * 2.4, 0.42 * math.sqrt(k)
         x, z = 0.92 * r * math.cos(a), 0.36 * r * math.sin(a)
         size, turn = 0.12 + 0.09 * chance(k, 5), 3 * chance(k, 6)
         c, s, y = math.cos(turn), math.sin(turn), 1.64 - 0.22 * r
@@ -236,7 +274,8 @@ def toilet(house):
 
 
 piece('toilet', toilet, lambda h: (boxes(((-0.58, 0.0, -0.6), (0.58, 0.16, 0.6), DARK), ((-0.57, 0.15, -0.57), (0.57, 2.02, 0.57), BLUE))(h),
-      h.loft([[Vector((sx * (0.6 - by), y, sz * (0.6 - by))) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for by, y in ((0.0, 2.0), (0.0, 2.08), (0.25, 2.25))], WHITE)))
+      h.loft([[Vector((sx * (0.6 - by), y, sz * (0.6 - by))) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for by, y in ((0.0, 2.0), (0.0, 2.08), (0.25, 2.25))], WHITE),
+      h.box((-0.4, 2.1, -0.4), (-0.32, 2.5, -0.32), DARK)))
 
 
 # --- The smaller things -------------------------------------------------------------------------------------------------------------------------------

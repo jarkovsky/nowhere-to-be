@@ -28,8 +28,9 @@ from kit.house import House, chance, toned, walls  # noqa: E402
 from kit.site import block_wall, tube, wire  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-CLAY, CONCRETE, PALE, EDGE = '#b9694c', '#b7b3a8', '#c6c2b7', '#b9473a'
+CLAY, CONCRETE, PALE, EDGE = '#b67d5f', '#b7b3a8', '#c6c2b7', '#b9473a'
 TONES = [CLAY, toned(CLAY, 1.1), toned(CLAY, 0.9), toned(CLAY, 1.04)]
+MORTAR, CORNER = '#cdb8a2', '#c29072'
 TIMBER, LATH, SHEET, RUST, PROP = '#cda46a', '#bd9159', '#8fa3ad', '#7b5140', '#d5a92e'
 W, D, SLAB, COURSE = 11.0, 9.5, 0.3, 0.24
 UPPER, EAVE, RIDGE = 3.2, 6.1, 9.5
@@ -78,7 +79,7 @@ def storey(house, base, first, far=False):
     }
     for k, (name, place) in enumerate({**sides, **{side: inside[side] for side in ('left', 'right')}}.items()):
         half = W / 2 if name in ('front', 'back') else (D - 0.6) / 2
-        block_wall(house, place, half, rows, tones, holes[name], long=2.6, seed=base + k)
+        block_wall(house, place, half, rows, tones, holes[name], long=2.6, seed=base + k, mortar=None if far else MORTAR, corner=None if far else CORNER)
     # A wall inside, seen through the windows, with a doorway in it.
     door = courses[9]
     block_wall(house, inside['front'].moved(0.0, 0.0, -3.9), W / 2 - 0.3, [base, door, last], [toned(CLAY, 0.94)], [(0.9, base, 1.9, door, None)], thick=0.12, long=2.6)

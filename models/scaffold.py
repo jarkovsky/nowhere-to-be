@@ -96,6 +96,7 @@ def base(house):
 
 
 def far_base(house):
+    feet(house, 0.0)
     for z in (IN, OUT):
         tube(house, (0.0, 0.0, z), (0.0, 4.0, z), STEEL)
     for y in (2.0, 4.0):
