@@ -22,7 +22,7 @@ export function frameOf(x, z, rotation) {
 }
 
 /**
- * The big hut: an old mountain hotel of stone and dark timber across the back of the level site at
+ * The big hut: an old mountain hotel, a stone house with a wing of logs, across the back of the level site at
  * the end of the road, its long front to the north, where the yard is wide enough for a lorry to
  * turn. `length` along its front and `depth` back from it are its walls; its own +Z is its front.
  * The terrace is at its west end, the snowcat and the supply sledge at its east end, and the
@@ -41,8 +41,8 @@ export const HOTEL = (() => {
     /** The snowcat, parked against the east wall facing out over the yard, and the sledge behind it. */
     snowcat: { lx: -length / 2 - 1.95, lz: 1.6 },
     sledge: { lx: -length / 2 - 1.95, lz: -3.2 },
-    /** Where the dog lies, by the door. */
-    dog: { lx: 0.95, lz: depth / 2 + 0.8 },
+    /** Where the dog lies, on the step before the door. */
+    dog: { lx: 8.75, lz: depth / 2 + 0.8 },
     yard: { x: hut.x, z: hut.z - 9, radius: 13 },
   };
 })();

@@ -268,10 +268,10 @@ const OFF_CARD = 16;
 
 /**
  * All that is drawn under `roots` that is to be taken off the graphics card, each with a `dispose`: its shapes, where
- * their many copies stand, and the textures a mesh says are its own by `userData.textures`. A shape that something
- * elsewhere is drawn with as well, the same land built again among them, is sent again when that is next drawn.
- * The materials stay, for their shaders: they are shared, or the same shaders are wanted for the land's next
- * materials.
+ * their many copies stand, the textures a mesh says are its own by `userData.textures`, and the shapes it is drawn
+ * with by turns, by `userData.shapes`. A shape that something elsewhere is drawn with as well, the same land built
+ * again among them, is sent again when that is next drawn. The materials stay, for their shaders: they are shared,
+ * or the same shaders are wanted for the land's next materials.
  */
 function onCard(roots) {
   const things = new Set();
@@ -280,6 +280,7 @@ function onCard(roots) {
     things.add(object.geometry);
     if (object.isInstancedMesh) things.add(object);
     object.userData.textures?.forEach(texture => things.add(texture));
+    object.userData.shapes?.forEach(shape => things.add(shape));
   };
   for (const root of roots) root.traverse(look);
   // Asked when its turn comes: something elsewhere may have let go of the numbers by then.
@@ -675,6 +676,8 @@ export function createFarLands(
     },
     /** Whether all the ground a camera put at (x, z) would need is there. */
     there: (x, z) => lands.every(one => one.awake || farFrom(one.land, x, z) >= THERE),
+    /** When something last came of any land's pack (see landpacks.js). */
+    heard: () => packs.heard?.() ?? 0,
     /** What tells the refused pack of a land near (x, z) from the one the page was built with, or null (see landpacks.js). */
     refused(x, z) {
       const near = lands.find(({ land }) => farFrom(land, x, z) < THERE && packs.refused?.(land)?.other);

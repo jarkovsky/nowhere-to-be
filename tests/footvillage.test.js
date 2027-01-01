@@ -634,7 +634,9 @@ test('the village, the garage and the chateau together are a few draw calls and 
     place.group.traverse(o => {
       if (!o.isMesh) return;
       calls++;
-      const per = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+      // What is drawn from near: the far shapes at the end of a mesh are drawn in its place, never with it.
+      const { index, attributes, drawRange } = o.geometry;
+      const per = Math.min(index ? index.count : attributes.position.count, drawRange.count) / 3;
       triangles += per * (o.isInstancedMesh ? o.count : 1);
     });
   }

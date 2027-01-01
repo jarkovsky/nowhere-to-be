@@ -14,7 +14,7 @@ import { NEWTOWN } from '../layout.js';
 import { POSES, handsOf, kneesUp, lookFrom } from '../people.js';
 import { FLATS_AT, LAWNS, SETBACK, houseLies, terraceUnits, townPlotAt } from '../townground.js';
 import { youngCrownGeometry } from '../trees.js';
-import { PartsBuilder, vertexColorMaterial } from '../build.js';
+import { PartsBuilder } from '../build.js';
 import { createCrowd, striding, turnsOf } from './crowd.js';
 import { framer } from './frame.js';
 import { createSmokes } from './footkit.js';
@@ -1063,20 +1063,6 @@ function walk(round, speed, start = 0) {
   };
 }
 
-/** Someone walking round a closed `round` of points at a slow pace, as one mesh, gently bobbing. */
-function walker(geometry, round, speed, start = 0) {
-  const mesh = new THREE.Mesh(geometry, vertexColorMaterial);
-  mesh.castShadow = true;
-  const way = walk(round, speed, start);
-  const set = time => {
-    const { x, z, dx, dz } = way(time);
-    mesh.position.set(x, LEVEL + Math.abs(Math.sin(time * speed * 3.2)) * 0.05, z);
-    mesh.rotation.y = Math.atan2(dx, dz);
-  };
-  set(0);
-  return { mesh, set };
-}
-
 /** Builds the homes all at once (see newtownHouseSlices). */
 export const buildNewtownHouses = (group, obstacles) => runToEnd(newtownHouseSlices(group, obstacles));
 
@@ -1084,7 +1070,7 @@ export const buildNewtownHouses = (group, obstacles) => runToEnd(newtownHouseSli
 export function* newtownHouseSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   parts.fine = new PartsBuilder();
-  parts.cars = yield* parkedCarsSlices(parts);
+  parts.cars = yield* parkedCarsSlices();
   const random = createRandom(4119);
   const chimneys = [];
   const people = { bouncers: [], washers: 0 };
@@ -1124,8 +1110,7 @@ export function* newtownHouseSlices(group, obstacles) {
   const folk = townsfolk(people.bouncers, round, scooterRound);
   group.add(folk.mesh);
   yield 'playground';
-  const dog = walkedDog(group, round) ?? walker(dogGeometry(), round, 0.9, 1.4);
-  if (dog.mesh) group.add(dog.mesh);
+  const dog = walkedDog(group, round);
   yield 'people';
   return {
     update(time, night, player) {
@@ -1240,11 +1225,9 @@ function townsfolk(bouncers, round, scooterRound) {
   return { mesh: folk.mesh, move };
 }
 
-/** The dog on its walk ahead of the man, drawn from the dog's model (see animals.js) and walking on its own legs. Null if it can't be had. */
+/** The dog on its walk ahead of the man, drawn from the dog's model (see animals.js) and walking on its own legs. */
 function walkedDog(group, round) {
-  const kit = animalKit('dog');
-  if (!kit) return null;
-  const flock = createFlock(group, kit, 1, { seed: 563 });
+  const flock = createFlock(group, animalKit('dog'), 1, { seed: 563 });
   const drawn = { x: 0, z: 0, heading: 0, scale: DOG_SCALE, coat: new THREE.Color(DOG_COAT) };
   const way = walk(round, 0.9, 1.4);
   let last = 0;
@@ -1258,19 +1241,4 @@ function walkedDog(group, round) {
   };
   set(0);
   return { set };
-}
-
-/** A small brown dog, facing +Z: drawn if the model can't be had. */
-function dogGeometry() {
-  const fur = '#8a6440';
-  return new PartsBuilder({ bevel: 0.03 })
-    .box(0.24, 0.24, 0.6, fur, { y: 0.4 })
-    .box(0.2, 0.2, 0.24, fur, { y: 0.56, z: 0.36 })
-    .box(0.1, 0.08, 0.12, '#3a2c20', { y: 0.52, z: 0.52 })
-    .box(0.07, 0.3, 0.07, fur, { x: -0.08, y: 0.15, z: 0.22 })
-    .box(0.07, 0.3, 0.07, fur, { x: 0.08, y: 0.15, z: 0.22 })
-    .box(0.07, 0.3, 0.07, fur, { x: -0.08, y: 0.15, z: -0.22 })
-    .box(0.07, 0.3, 0.07, fur, { x: 0.08, y: 0.15, z: -0.22 })
-    .box(0.05, 0.05, 0.3, fur, { y: 0.55, z: -0.4, rx: -0.6 })
-    .geometry();
 }

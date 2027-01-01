@@ -12,7 +12,6 @@ import { FOREST, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { FOREST_RAILS } from '../forest.js';
 import { PartsBuilder, createSmoke, gableEnds, vertexColorMaterial } from '../build.js';
-import { BEVEL, wipers } from '../../vehicles/car.js';
 import { createVehicle } from '../../vehicles/traffic.js';
 import { traveller } from '../../vehicles/modelledtraveller.js';
 import { buildLog, layLog, logCircles } from '../fallentree.js';
@@ -44,36 +43,7 @@ const inYard = (degrees, r) => {
 
 /** The forester's pickup: dark green, with a load of firewood in its bed. */
 function foresterPickup() {
-  const made = traveller('pickup', { paint: '#3f5a44' });
-  if (made) return made;
-  const parts = new PartsBuilder({ bevel: BEVEL });
-  const paint = '#3f5a44';
-  const dark = '#2f4434';
-  const glass = '#4b6a6c';
-  parts.box(2.0, 0.7, 4.8, paint, { y: 1.05 });
-  parts.box(1.9, 0.35, 1.8, paint, { y: 1.57, z: -0.6 });
-  parts.box(1.84, 0.62, 1.74, glass, { y: 2.06, z: -0.6 });
-  wipers(parts, { width: 1.84, height: 0.62, depth: 1.74, y: 2.06, z: -0.6 });
-  for (const x of [-0.93, 0.93]) {
-    for (const z of [-1.46, 0.25]) parts.box(0.1, 0.64, 0.12, paint, { x, y: 2.06, z });
-  }
-  parts.box(1.96, 0.12, 1.86, paint, { y: 2.42, z: -0.6 });
-  parts.box(1.95, 0.45, 0.1, dark, { y: 1.6, z: 0.95 });
-  for (const x of [-0.95, 0.95]) parts.box(0.1, 0.45, 2.2, dark, { x, y: 1.625, z: 1.3 });
-  parts.box(1.95, 0.5, 0.1, dark, { y: 1.6, z: 2.37 });
-  parts.box(2.1, 0.2, 0.25, '#3b3a36', { y: 0.75, z: -2.45 });
-  parts.box(2.1, 0.2, 0.25, '#3b3a36', { y: 0.75, z: 2.45 });
-  // Split logs in the bed, lying across it.
-  const random = createRandom(7171);
-  for (let row = 0; row < 2; row++) {
-    for (let k = 0; k < 5; k++) {
-      const z = 0.55 + k * 0.38 + (row % 2) * 0.19;
-      if (z > 2.2) continue;
-      const y = 1.55 + row * 0.24;
-      logBetween(parts, { x: -0.82, y, z }, { x: 0.82, y, z }, 0.12, BARK[Math.floor(random() * 4)], CUT[k % 3]);
-    }
-  }
-  return { parts, wheelX: 1.0, wheelZ: [-1.55, 1.6], wheelRadius: 0.52, length: 4.9 };
+  return traveller('pickup', { paint: '#3f5a44' });
 }
 
 /** A dog lying down, its head up, facing +Z, as a body and a head that turns. */

@@ -392,8 +392,6 @@ function adobeHouse(parts, glow, obstacles, house, { width, depth, height }) {
 // --- The petrol station ----------------------------------------------------------------------
 
 const RED = '#c8402f';
-const WHITE = '#f2efe6';
-
 /**
  * The petrol station beside the outer road: a concrete forecourt out to the road's edge, a pump
  * island under a canopy, a little shop behind, and a tall sign with a pump on it by the road. Its
@@ -404,13 +402,12 @@ const WHITE = '#f2efe6';
 const signOf = ({ x1, z1 }) => ({ x: x1 - 0.5, z: z1 - 3 });
 
 /**
- * The station as it is where its models are there (models/fuelcanopy.py, kiosk.py and fuelpump.py):
- * the canopy and the island, the shop with its room behind the glass, the pumps, the sign by the road
- * and the small things about. False where they are not, and the station is built in code.
+ * The station from its models (models/fuelcanopy.py, kiosk.py and fuelpump.py): the canopy and the
+ * island, the shop with its room behind the glass, the pumps, the sign by the road and the small
+ * things about.
  */
-function modelledStation({ at }, parts, glow, panes) {
+function standStation({ at }, parts, glow, panes) {
   const [canopy, kiosk, pump] = ['fuelcanopy', 'kiosk', 'fuelpump'].map(fileOf);
-  if (!canopy || !kiosk || !pump) return false;
   const into = { parts, glow, panes };
   raise(canopy, into, at(0, 0, ISLAND), { only: ['canopy', 'column', 'lamp', 'glow.lamp'] });
   const sign = signOf(DESERT.station.forecourt);
@@ -430,7 +427,6 @@ function modelledStation({ at }, parts, glow, panes) {
   raise(pump, into, at(0.75, 0.19, ISLAND), { only: ['bin'] });
   raise(pump, into, at(...AIR), { only: ['air'] });
   DRUMS.forEach((tint, k) => raise(pump, into, at(...drumAt(k)), { only: ['drum'], tint }));
-  return true;
 }
 
 /** How far in front of the station's middle its pump island is, and its shop behind. */
@@ -440,60 +436,6 @@ const SHOP = -8;
 const AIR = [-5.6, 0, -5.9];
 const DRUMS = ['#3f6e96', RED, '#d9a73a'];
 const drumAt = k => [5.4 + (k % 2) * 0.66, 0.02, SHOP + 1.2 + k * 0.5];
-
-/** The station built in code, for where there are no models. */
-function plainStation({ at }, parts, glow) {
-  const { station } = DESERT;
-  // The pump island under the canopy.
-  const island = ISLAND;
-  parts.box(8, 0.25, 1.5, '#d9d5c9', at(0, 0.07, island));
-  for (const lx of [-2.2, 2.2]) {
-    parts.box(0.8, 1.7, 0.5, RED, at(lx, 1.04, island));
-    parts.box(0.84, 0.36, 0.54, WHITE, at(lx, 1.72, island));
-    for (const side of [-1, 1]) {
-      // The face with a bay has its own display, lamps, nozzle and hose (see world/pumps.js).
-      if (PUMPS.some(({ frame, pump }) => frame === station && pump.x === lx && pump.side === side)) continue;
-      parts.box(0.48, 0.24, 0.04, '#2c3a3f', at(lx, 1.38, island + side * 0.27));
-      // A hose looping down to the nozzle in its holster.
-      parts.beam(at(lx + 0.42, 1.5, island + side * 0.1), at(lx + 0.5, 0.9, island + side * 0.18), 0.05, '#2c2c2a');
-      parts.box(0.1, 0.3, 0.12, '#2c2c2a', at(lx + 0.46, 0.8, island + side * 0.2));
-    }
-  }
-  for (const lx of [-4.6, 4.6]) parts.add(new THREE.CylinderGeometry(0.18, 0.18, 4.9, 10), WHITE, at(lx, 2.6, island));
-  parts.box(13, 0.5, 8, WHITE, at(0, 5.1, island));
-  parts.box(13.1, 0.22, 8.1, RED, at(0, 5.0, island));
-  for (const lx of [-4, 0, 4]) glow.box(1.4, 0.05, 0.5, '#ffffff', at(lx, 4.83, island));
-
-  // The shop behind, with a big window onto the forecourt.
-  const shop = SHOP;
-  parts.box(9, 3.6, 5, WHITE, at(0, 1.6, shop));
-  parts.box(9.6, 0.3, 5.6, RED, at(0, 3.45, shop));
-  glow.box(4.6, 1.5, 0.08, '#ffffff', at(-1.2, 1.6, shop + 2.52));
-  parts.box(1.1, 2.15, 0.08, '#5b6f78', at(2.8, 1.02, shop + 2.52));
-  // The air and water for tyres, by one of its corners, and oil drums by the other.
-  parts.box(0.4, 1.4, 0.28, '#2f6bb8', at(AIR[0], 0.7, AIR[2]));
-  DRUMS.forEach((paint, k) => {
-    parts.add(
-      new THREE.CylinderGeometry(0.3, 0.3, 0.92, 10),
-      paint,
-      at(5.4 + (k % 2) * 0.66, 0.42, shop + 1.2 + k * 0.5),
-    );
-  });
-
-  // The sign by the road, square on to it so it is seen coming both ways: a pump in white on red.
-  const sign = signOf(station.forecourt);
-  parts.add(new THREE.CylinderGeometry(0.12, 0.14, 6.4, 8), '#7d7f79', at(sign.x, 3, sign.z));
-  parts.box(0.16, 1.9, 1.9, RED, at(sign.x, 6.3, sign.z));
-  for (const side of [-1, 1]) {
-    // The pump's body, its window standing out from it, and the hose and nozzle beside it.
-    const face = (lz, y, w, h, color, out = 0.11) =>
-      parts.box(0.04, h, w, color, at(sign.x + side * out, y, sign.z + lz));
-    face(-0.15, 6.15, 0.7, 1.05, WHITE);
-    face(-0.15, 6.4, 0.42, 0.3, RED, 0.14);
-    face(0.36, 6.05, 0.12, 0.7, WHITE);
-    face(0.28, 6.45, 0.28, 0.1, WHITE);
-  }
-}
 
 function petrolStation(scene, parts, glow, panes, obstacles, shelters) {
   const { station } = DESERT;
@@ -505,7 +447,7 @@ function petrolStation(scene, parts, glow, panes, obstacles, shelters) {
   scene.add(ribbonMesh(ribbonGeometry(across, (f.z1 - f.z0) / 2, '#cdc8ba', { lift: 0.05, across: 12 })));
 
   // The canopy with its island and pumps, the shop behind and the sign by the road.
-  if (!modelledStation(frame, parts, glow, panes)) plainStation(frame, parts, glow);
+  standStation(frame, parts, glow, panes);
   obstacles.push(
     { ...local(-3.6, ISLAND), radius: 1 },
     { ...local(3.6, ISLAND), radius: 1 },

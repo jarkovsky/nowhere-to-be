@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './dom.js';
-import { useModels } from '../src/vehicles/modelled.js';
 import * as outings from '../src/vehicles/outings.js';
 import * as traffic from '../src/vehicles/traffic.js';
 import * as travellers from '../src/vehicles/travellers.js';
@@ -67,15 +66,6 @@ test('everyone on the roads is drawn from a model, the size of the real one, and
     const [long, wide] = REAL[name] ?? [vehicle.length, 2 * vehicle.half];
     assert.ok(Math.abs(long - vehicle.length) < 0.3, `${name}: ${vehicle.length} m long, not ${long}`);
     assert.ok(Math.abs(wide - 2 * vehicle.half) < 0.25, `${name}: ${2 * vehicle.half} m wide, not ${wide}`);
-
-    useModels(false);
-    try {
-      const plain = build();
-      assert.equal(plain.wheelShapes, undefined, `${name} can be built in code`);
-      assert.equal(createVehicle(plain).wheels.length, vehicle.wheels.length, name);
-    } finally {
-      useModels(true);
-    }
   }
 });
 

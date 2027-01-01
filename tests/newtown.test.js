@@ -11,7 +11,6 @@ import { createDrivingWorld } from '../src/world/drivable.js';
 import { buildLandmarks } from '../src/world/landmarks/index.js';
 import { buildNewtownSites } from '../src/world/landmarks/newtownsites.js';
 import { buildNewtownStation } from '../src/world/landmarks/newtownstation.js';
-import { useModels } from '../src/vehicles/modelled.js';
 import { BASES } from '../src/world/bases.js';
 import { BASE_MARKS, baseAt } from '../src/ui/mapart.js';
 import {
@@ -441,44 +440,19 @@ test('the town is a few draw calls and its buildings are left for after the star
   assert.ok(under, 'a roof over the bay under the canopy');
 });
 
-test('its station, hospital, shop and cranes are models, and the same places stand built in code where there are none', () => {
-  /** What stands in the town as `build` makes it: its solids, and how high and how far out its cranes reach. */
-  const made = build => {
-    const [group, solids] = [new THREE.Group(), []];
-    build(group, solids);
-    const cranes = [];
-    group.traverse(o => {
-      if (!o.userData.crane) return;
-      o.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(o.children[0]);
-      // The jib points along +X as it is made, and is turned by the group.
-      o.children[0].geometry.computeBoundingBox();
-      cranes.push({ jib: o.children[0].geometry.boundingBox.max.x, top: box.max.y - NEWTOWN.level });
-    });
-    return { solids, cranes };
-  };
-  for (const build of [buildNewtownStation, buildNewtownSites]) {
-    const modelled = made(build);
-    useModels(false);
-    let plain;
-    try {
-      plain = made(build);
-    } finally {
-      useModels(true);
-    }
-    // A car bumps into the same things either way, but for the parked police cars and ambulances, which
-    // are models too and a hand's breadth longer or shorter.
-    assert.equal(modelled.solids.length, plain.solids.length);
-    modelled.solids.forEach((solid, k) => {
-      for (const [key, value] of Object.entries(solid))
-        assert.ok(value === plain.solids[k][key] || Math.abs(value - plain.solids[k][key]) < 0.2, `solid ${k}: ${key}`);
-    });
-    for (const all of [modelled, plain])
-      all.cranes.forEach(({ jib, top }, k) => {
-        const { height, jib: reach } = NEWTOWN.cranes[k];
-        assert.ok(Math.abs(jib - reach) < 1.2, `crane ${k} reaches ${jib.toFixed(1)} m, not ${reach}`);
-        assert.ok(top > height && top < height + 6, `crane ${k} is ${top.toFixed(1)} m high`);
-      });
+test('each crane is as high and reaches as far as the plan of its site says', () => {
+  const cranes = [];
+  landmarks.places.newtownsites.group.traverse(object => object.userData.crane && cranes.push(object));
+  assert.equal(cranes.length, NEWTOWN.cranes.length);
+  for (const [k, { height, jib: reach }] of NEWTOWN.cranes.entries()) {
+    const [mast] = cranes[k].children;
+    cranes[k].updateMatrixWorld(true);
+    // The jib points along +X as it is made, and is turned by the group.
+    mast.geometry.computeBoundingBox();
+    const jib = mast.geometry.boundingBox.max.x;
+    const top = new THREE.Box3().setFromObject(mast).max.y - NEWTOWN.level;
+    assert.ok(Math.abs(jib - reach) < 1.2, `crane ${k} reaches ${jib.toFixed(1)} m, not ${reach}`);
+    assert.ok(top > height && top < height + 6, `crane ${k} is ${top.toFixed(1)} m high`);
   }
 });
 

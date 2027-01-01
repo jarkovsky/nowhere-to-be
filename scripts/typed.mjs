@@ -41,12 +41,11 @@ const SOURCES = 'src';
 export const KINDS = {
   thing: 'things still typed: each count is to reach 0',
   mixed: 'land and things in one file: the part that is a thing is to go',
-  fallback: 'typed copies of what is modelled already, built only when the models cannot be fetched',
   land: 'the land itself and what grows by rule: typed for good, and not counted',
   tool: 'tools for those who work on the game: not counted',
 };
 /** The kinds whose shapes are counted and held. */
-const HELD = ['thing', 'mixed', 'fallback'];
+const HELD = ['thing', 'mixed'];
 
 /** The builder's methods that make a box, whatever the builder. */
 const BOXES = new Set(['box', 'beam']);
@@ -277,8 +276,8 @@ const allowed = entry => (typeof entry === 'number' ? entry : (entry?.shapes ?? 
 
 /**
  * The typed shapes in `sources` (a Map of each file's name to its text), given what `record` says is land, a tool
- * or a copy: a Map of each file that has any to the list of them, each { line, what, fallback }, in the order they
- * stand. `fallback` is the name of the function it lies in, where the record lists that as a typed copy of a model.
+ * or a copy: a Map of each file that has any to the list of them, each { line, what }, in the order they
+ * stand.
  */
 export function typedShapes(sources, record = {}) {
   const files = new Map([...sources].map(([file, text]) => [file, read(file, text)]));
@@ -424,11 +423,7 @@ export function typedShapes(sources, record = {}) {
     const shapes = found.sites
       .filter(site => site.counts)
       .sort((a, b) => a.node.start - b.node.start)
-      .map(site => ({
-        line: lineAt(site.node.start),
-        what: site.shape ?? site.what,
-        fallback: within(record.fallbackIn?.[found.file], site.unit),
-      }));
+      .map(site => ({ line: lineAt(site.node.start), what: site.shape ?? site.what }));
     if (shapes.length) typed.set(found.file, shapes);
   }
   return typed;
@@ -452,9 +447,7 @@ export const readRecord = (root = ROOT) => JSON.parse(readFileSync(join(root, RE
 
 /**
  * How what is typed stands against the record: `rows`, one for each file that types shapes or is recorded, as
- * { file, kind, shapes, allowed, entry, fallbacks }, where `fallbacks` has how many of its shapes lie in each
- * function the record lists as a typed copy of a model; and `faults`, a sentence for each thing a change has to
- * put right.
+ * { file, kind, shapes, allowed, entry }; and `faults`, a sentence for each thing a change has to put right.
  */
 export function standing(sources, record) {
   const typed = typedShapes(sources, record);
@@ -466,10 +459,7 @@ export function standing(sources, record) {
   for (const file of new Set([...typed.keys(), ...HELD.flatMap(kind => Object.keys(record[kind] ?? {}))])) {
     const { kind, entry } = recordedAs(record, file);
     const shapes = typed.get(file)?.length ?? 0;
-    const fallbacks = {};
-    for (const { fallback } of typed.get(file) ?? [])
-      if (fallback) fallbacks[fallback] = (fallbacks[fallback] ?? 0) + 1;
-    const row = { file, kind, shapes, allowed: allowed(entry), entry, fallbacks };
+    const row = { file, kind, shapes, allowed: allowed(entry), entry };
     rows.push(row);
     if (!sources.has(file)) continue;
     if (kind === 'land') {
@@ -498,14 +488,9 @@ export function standing(sources, record) {
       }
     }
   }
-  for (const [list, as] of [
-    ['copies', 'a copy'],
-    ['fallbackIn', 'a fallback'],
-  ]) {
-    for (const [file, names] of Object.entries(record[list] ?? {})) {
-      for (const [name, reason] of Object.entries(names)) {
-        if (String(reason).trim().length < 3) faults.push(`${file}: ${name} is recorded as ${as} with no reason.`);
-      }
+  for (const [file, names] of Object.entries(record.copies ?? {})) {
+    for (const [name, reason] of Object.entries(names)) {
+      if (String(reason).trim().length < 3) faults.push(`${file}: ${name} is recorded as a copy with no reason.`);
     }
   }
   rows.sort((a, b) => b.shapes - a.shapes || a.file.localeCompare(b.file));
@@ -533,23 +518,14 @@ export function lowered(sources, record) {
       }
     }
   }
-  // A land file, a tool or a copy that is gone needs no entry either, nor a fallback that has been deleted.
-  for (const kind of ['land', 'tool', 'copies', 'fallbackIn']) {
+  // A land file, a tool or a copy that is gone needs no entry either.
+  for (const kind of ['land', 'tool', 'copies']) {
     for (const file of Object.keys(record[kind] ?? {})) {
       const there = file.endsWith('/') ? [...sources.keys()].some(name => name.startsWith(file)) : sources.has(file);
       if (there) continue;
       delete next[kind][file];
       changes.push(`${file}: gone, and no longer recorded under ${kind}`);
     }
-  }
-  for (const [file, names] of Object.entries(next.fallbackIn ?? {})) {
-    const left = new Set((typed.get(file) ?? []).map(shape => shape.fallback));
-    for (const name of Object.keys(names)) {
-      if (left.has(name)) continue;
-      delete names[name];
-      changes.push(`${file}: ${name} types nothing now, and is no longer listed as a fallback`);
-    }
-    if (!Object.keys(names).length) delete next.fallbackIn[file];
   }
   return { record: next, changes };
 }
@@ -564,7 +540,6 @@ export function table(sources, record) {
   const lines = [];
   const of = kind => rows.filter(row => row.kind === kind);
   const sum = list => list.reduce((total, row) => total + row.shapes, 0);
-  let inOthers = 0;
   for (const kind of HELD) {
     const list = of(kind);
     if (!list.length) continue;
@@ -575,20 +550,6 @@ export function table(sources, record) {
       lines.push(`  ${String(shapes).padStart(6)}  ${String(most).padStart(6)}  ${file}${mark}${why}`);
     }
     lines.push(`  ${String(sum(list)).padStart(6)}  ${''.padStart(6)}  in ${count(list.length, 'file')}`);
-    if (kind !== 'fallback') continue;
-    // The typed copies that stand among other things, in files of the kinds above, where they are counted.
-    lines.push('', '  and in the files above, function by function:');
-    const others = rows.filter(row => row.kind !== 'fallback').sort((a, b) => a.file.localeCompare(b.file));
-    for (const { file, fallbacks } of others) {
-      for (const [name, shapes] of Object.entries(fallbacks)) {
-        lines.push(
-          `  ${String(shapes).padStart(6)}  ${''.padStart(6)}  ${file}: ${name}   ${record.fallbackIn[file][name]}`,
-        );
-        inOthers += shapes;
-      }
-    }
-    lines.push(`  ${String(inOthers).padStart(6)}`);
-    if (record.until) lines.push('', `  A fallback can be deleted when ${record.until}.`);
   }
   const unrecorded = rows.filter(row => !row.kind);
   if (unrecorded.length) {
@@ -604,11 +565,6 @@ export function table(sources, record) {
   const now = sum(held);
   const percent = (part, whole) => `${(whole ? Math.max(0, part / whole) * 100 : 0).toFixed(1)}%`;
   lines.push('', `Typed shapes that are held: ${now.toLocaleString('en')}, in ${count(held.length, 'file')}.`);
-  const spare = sum(of('fallback')) + inOthers;
-  lines.push(
-    `Modelled already, with a typed copy kept: ${spare.toLocaleString('en')} of them (${percent(spare, now)}). ` +
-      `Still to model: ${(now - spare).toLocaleString('en')}.`,
-  );
   const start = record.start;
   if (start?.shapes) {
     const gone = Math.max(0, start.shapes - now);
@@ -657,8 +613,8 @@ async function main(args) {
       const { kind, entry } = recordedAs(record, file);
       const said = kind ? `${kind}${HELD.includes(kind) ? `, ${allowed(entry)} recorded` : ''}` : 'not in the record';
       console.log(`${file}: ${count(shapes.length, 'typed shape')} (${said})`);
-      for (const { line, what, fallback } of shapes) {
-        console.log(`  ${String(line).padStart(5)}  ${what}${fallback ? `   (a fallback: ${fallback})` : ''}`);
+      for (const { line, what } of shapes) {
+        console.log(`  ${String(line).padStart(5)}  ${what}`);
       }
     }
     if (!wanted.length) console.log(`No file under ${SOURCES}/ has ${words.join(' or ')} in its name.`);

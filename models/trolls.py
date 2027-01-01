@@ -9,11 +9,12 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.highlands.stone import along, bumps, chance, crag, drift, put
-from kit.house import House
+from kit.house import TO_MODEL, House
 from kit.wayside import rock
 from kit.works.base import bake_shade
 
@@ -22,7 +23,7 @@ LICHEN, MOSS = '#66614f', '#626b40'
 
 #: How each ring is divided: closely over the face, and widely round the back.
 TURNS = [-66, -54, -43, -33, -24, -16, -8, 0, 8, 16, 24, 33, 43, 54, 66, 84, 108, 140, 175, 210, 240, 266, 286]
-WIDELY = [-60, -30, 0, 30, 60, 105, 150, 210, 255]
+WIDELY = [-60, -30, 0, 30, 60, 105, 145, 180, 215, 255]
 
 HIM = dict(
     table=[(-0.4, 2.5, 2.1, 0, 0), (0.0, 2.4, 2.0, 0, 0), (1.0, 2.15, 1.8, 0, 0), (2.2, 2.0, 1.6, 0.05, -0.1), (3.1, 1.85, 1.4, 0.1, 0.0), (3.55, 1.42, 1.15, 0.12, 0.2), (4.1, 1.16, 1.05, 0.12, 0.35),
@@ -66,7 +67,12 @@ def stand(name, who, turns, levels, rough=1.0):
 
     lump = House()
     crag(lump, who['table'], levels, turns, tone, push, 40)
-    return put(lump, name, who['at'], who['spin'])
+    if not name.startswith('far.'):
+        return put(lump, name, who['at'], who['spin'])
+    # As put() does it, but with its faces numbered, to be coloured after the near one.
+    place = Matrix.Translation(who['at']) @ Matrix.Rotation(math.radians(who['spin']), 4, 'Y')
+    lump.shape.transform(TO_MODEL.to_4x4() @ place @ TO_MODEL.to_4x4().inverted())
+    return far_node(lump, name, origin=who['at'])
 
 
 start()
@@ -79,6 +85,7 @@ for k in range(6):
 nodes.append(stones.node('stones'))
 bake_shade(nodes, reach=1.3, darkest=0.42)
 far = [stand(name, who, WIDELY, [who['levels'][i] for i in picks], 0.6) for who, name, picks in (
-    (HIM, 'far.one', (0, 2, 4, 7, 10, 11, 13, 15, 17, 20, 22)), (HER, 'far.two', (0, 2, 4, 7, 9, 11, 13, 16, 19)))]
-bake_shade(far, reach=1.3, darkest=0.45)
-export('prop', __file__)
+    (HIM, 'far.one', (0, 2, 4, 5, 7, 8, 9, 10, 11, 13, 15, 17, 20, 22)), (HER, 'far.two', (0, 2, 4, 7, 9, 11, 13, 16, 19)))]
+for plain, troll in zip(far, nodes):
+    seen_as([plain], [troll], proud=0.6)
+export('landmark', __file__)

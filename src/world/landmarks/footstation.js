@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS } from '../layout.js';
 import { footRailLevel, terrainHeight } from '../terrain.js';
-import { PartsBuilder, hipRoof } from '../build.js';
+import { PartsBuilder } from '../build.js';
 import { POSES, lookFrom } from '../people.js';
 import { createPosedMesh } from '../posed.js';
 import { createSteamTrain } from '../../vehicles/steamtrain.js';
@@ -21,12 +21,7 @@ const trackside = tracksideOf(railway, footRailLevel);
 const SIDE = station.side;
 const PLATFORM = { from: station.from, to: station.to, near: 1.75, width: 2.5, top: 0.76 };
 
-const WALL = '#e0d3b0';
-const UPPER = '#d6bf93';
 const TIMBER = '#7a5a3e';
-const ROOF = '#7b3f2f';
-const GREEN = '#3d6b4e';
-
 const cylinder = (parts, radiusTop, radiusBottom, height, color, transform, segments = 8) =>
   parts.add(new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments), color, transform);
 
@@ -121,19 +116,16 @@ const WINDOWS = [
   ...[-3.1, 0, 3.1].map(x => [x, 4.2, -3, 2]),
 ];
 
-/** The station house from its model (models/stationhouse.py), or the plainer one below where that can't be had. */
+/** The station house from its model (models/stationhouse.py). */
 function stationHouseParts(parts, obstacles) {
   const model = building('stationhouse');
   const ground = terrainHeight(stationHouse.x, stationHouse.z);
   const { at, local, rotation } = framer(stationHouse, ground);
-  if (!model) plainStationHouse(parts, at);
-  else {
-    model.add(parts, at(0, 0, 0), ['house']);
-    for (const [i, [x, y, z, quarters, box]] of WINDOWS.entries()) {
-      // One in three stays dark at night.
-      const names = [i % 3 === 1 ? 'window.b' : 'window', ...(box ? [box] : [])];
-      model.add(parts, at(x, y, z, { ry: rotation + (quarters * Math.PI) / 2 }), names);
-    }
+  model.add(parts, at(0, 0, 0), ['house']);
+  for (const [i, [x, y, z, quarters, box]] of WINDOWS.entries()) {
+    // One in three stays dark at night.
+    const names = [i % 3 === 1 ? 'window.b' : 'window', ...(box ? [box] : [])];
+    model.add(parts, at(x, y, z, { ry: rotation + (quarters * Math.PI) / 2 }), names);
   }
   parts.box(2.0, 0.04, 8, '#d2c6a4', at(0, 0.03, 8.05)); // the path to the line
   obstacles.push({
@@ -144,65 +136,10 @@ function stationHouseParts(parts, obstacles) {
     radius: 0,
   });
   // The posts of the awning, and the steps under it.
-  if (model) obstacles.push({ ...local(0, 4.05), halfX: 3.65, halfZ: 1.05, rotation, radius: 0 });
+  obstacles.push({ ...local(0, 4.05), halfX: 3.65, halfZ: 1.05, rotation, radius: 0 });
 }
 
 const HOUSE = { width: 9.4, depth: 6 };
-
-function plainStationHouse(parts, at) {
-  const { width, depth } = HOUSE;
-  const pane = (w, h, d, place) => parts.add(litAtNight(new THREE.BoxGeometry(w, h, d), 0.8, 1), '#4a6272', place);
-  parts.box(width + 0.4, 0.5, depth + 0.4, '#8f8a7e', at(0, 0.25, 0));
-  parts.box(width, 3.0, depth, WALL, at(0, 2.0, 0));
-  parts.box(width, 2.8, depth, UPPER, at(0, 4.9, 0));
-  parts.box(width + 0.2, 0.25, depth + 0.2, '#8a5a3c', at(0, 3.62, 0));
-  parts.add(hipRoof(width + 1.3, depth + 1.4, 5.5, width - 3.4, 0, 8.7), ROOF, at(0, 0, 0));
-  for (const x of [-2.2, 2.2]) {
-    parts.box(0.8, 1.9, 0.8, '#8a4a3a', at(x, 8.0, 0.3));
-    parts.box(1.0, 0.15, 1.0, '#6b6761', at(x, 9.0, 0.3));
-  }
-  // The front faces the line: a door under a little porch, windows with shutters, flower boxes
-  // under the upper ones and a clock with no numerals over the door.
-  const front = depth / 2 + 0.05;
-  parts.box(1.5, 2.4, 0.14, '#5b3b28', at(0, 1.7, front));
-  parts.box(1.9, 0.2, 0.2, '#e8e0c8', at(0, 3.0, front + 0.05));
-  parts.box(2.8, 0.14, 1.3, '#5d4a3e', at(0, 3.3, front + 0.6));
-  for (const x of [-1.3, 1.3]) parts.box(0.14, 2.8, 0.14, TIMBER, at(x, 1.9, front + 1.15));
-  for (const [x, y, w, h] of [
-    [-3.4, 2.0, 1.0, 1.4],
-    [-1.9, 2.0, 1.0, 1.4],
-    [1.9, 2.0, 1.0, 1.4],
-    [3.4, 2.0, 1.0, 1.4],
-    [-3.0, 4.8, 1.0, 1.3],
-    [3.0, 4.8, 1.0, 1.3],
-  ]) {
-    pane(w, h, 0.1, at(x, y, front));
-    parts.box(w + 0.3, 0.1, 0.25, '#e8e0c8', at(x, y - h / 2 - 0.05, front + 0.08));
-    for (const side of [-1, 1]) parts.box(0.35, h, 0.08, GREEN, at(x + side * (w / 2 + 0.2), y, front + 0.04));
-  }
-  for (const x of [-3.0, 3.0]) {
-    parts.box(1.3, 0.3, 0.4, '#6b4a30', at(x, 3.95, front + 0.3));
-    for (const [k, color] of ['#c8452f', '#e0b83a', '#d77aa0', '#c8452f', '#e0b83a'].entries()) {
-      parts.box(0.2, 0.22, 0.2, color, at(x - 0.5 + k * 0.25, 4.2, front + 0.3));
-    }
-  }
-  cylinder(parts, 0.72, 0.72, 0.1, '#3a2c22', at(0, 5.0, front + 0.02, { rx: Math.PI / 2 }), 16);
-  cylinder(parts, 0.62, 0.62, 0.14, '#f4f0e2', at(0, 5.0, front + 0.04, { rx: Math.PI / 2 }), 16);
-  parts.box(0.07, 0.42, 0.05, '#26282a', at(-0.12, 5.12, front + 0.14, { rz: 0.5 }));
-  parts.box(0.05, 0.55, 0.05, '#26282a', at(0.18, 5.12, front + 0.14, { rz: -1.0 }));
-  // Windows in the sides, and the door at the back.
-  for (const side of [-1, 1]) {
-    for (const [z, y] of [
-      [-1.5, 2.0],
-      [1.5, 2.0],
-      [-1.5, 4.8],
-      [1.5, 4.8],
-    ]) {
-      pane(0.1, 1.2, 0.9, at(side * (width / 2 + 0.05), y, z));
-    }
-  }
-  parts.box(1.2, 2.2, 0.14, '#5b3b28', at(2.6, 1.6, -depth / 2 - 0.05));
-}
 
 /** The water crane at the engine's stopping place, a small water tower beyond the platform and the pipe between. */
 function water(parts, obstacles) {

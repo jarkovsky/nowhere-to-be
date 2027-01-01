@@ -101,8 +101,8 @@ import { buildSnowman } from './snowman.js';
 import { buildLookout } from './lookout.js';
 import { buildFishing } from './fishing.js';
 import { buildCrash } from './crash.js';
-import { buildMine } from './mine.js';
-import { buildLogging } from './logging.js';
+import { mineSlices } from './mine.js';
+import { loggingSlices } from './logging.js';
 import { buildRoughGround } from './roughground.js';
 import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
 import { MOUNTAIN_RAIL_SECTORS, buildMountainRails, buildPoles, iceSlices, snowWallSlices } from './mountains.js';
@@ -128,7 +128,7 @@ import { compiled } from '../compiled.js';
 import { separateMeshKinds } from '../build.js';
 import { setWindowNight } from '../windowlight.js';
 import { updateHearths } from '../hearths.js';
-import { FAR, NEAR } from '../later.js';
+import { FAR, NEAR, SOON } from '../later.js';
 import { hearModels, stillToCome } from '../models.js';
 import { placePacks } from '../placepacks.js';
 import { showStalks } from '../stalks.js';
@@ -169,6 +169,8 @@ const UNPLACED = 4;
  * is built before the game can be played, wherever it lies.
  */
 const LATER = new Set([
+  'fjord',
+  'village',
   'beckfalls',
   'hamlet',
   'lofoten',
@@ -238,6 +240,12 @@ const LATER = new Set([
 /** And so are the lakeland's and the rock town's long bridges, the foothills' level crossings and the rock town's districts. */
 const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.test(name);
 
+/**
+ * These lie nearer the start than that, but behind its hills: no part of them is to be seen before the car has gone a
+ * good way, and then from half a kilometre off or more (held in tests/later.test.js). So they wait too.
+ */
+export const BEHIND_HILLS = new Set(['fjord', 'village', 'fishing', 'crash', 'logging', 'mine']);
+
 /** How far a sphere from the census (see landmarkCensus) lies from the nearer of the two places the game starts at. */
 export const fromStart = ({ x, z, radius }) =>
   Math.min(...[SPAWN, CAMP].map(start => Math.hypot(x - start.x, z - start.z))) - radius;
@@ -247,7 +255,8 @@ export const fromStart = ({ x, z, radius }) =>
  * the page has somewhere to leave it till then. The models that only such landmarks ask for are not fetched before
  * the game can be played (see modelsThatWait), so this is asked wherever either is decided.
  */
-export const waitsForPlay = (name, known) => !(known.returns && !laterByName(name)) && fromStart(known) >= FAR;
+export const waitsForPlay = (name, known) =>
+  !(known.returns && !laterByName(name)) && (fromStart(known) >= FAR || BEHIND_HILLS.has(name));
 
 /**
  * The sphere a group's meshes lie in, with how high they reach as its `top`, and `room` to spare
@@ -407,7 +416,8 @@ function* landmarkSlices(
       radius: known.radius,
       // One seen from further off from some places than others is there by NEAR, and is built while
       // the page is idle long before the car can reach those places.
-      near: typeof sight === 'function' ? NEAR : Math.min(sight, NEAR),
+      // One behind the hills round the start is wanted there a little nearer than the start is to it.
+      near: Math.min(typeof sight === 'function' ? NEAR : sight, NEAR, fromStart(known) - SOON / 2),
       needs,
       ready: () => packs.ready(needs),
       // Built a slice at a time once the game is under way, as the landmark's own building allows.
@@ -471,8 +481,8 @@ function* landmarkSlices(
   own('lookout', buildLookout);
   own('fishing', buildFishing);
   own('crash', buildCrash, 0, 1000);
-  own('mine', buildMine);
-  own('logging', buildLogging);
+  own('mine', mineSlices);
+  own('logging', loggingSlices);
   own('roughground', buildRoughGround);
   yield 'rough';
   const vallavik = own('vallavik', buildVallavik);
@@ -794,7 +804,7 @@ function* landmarkSlices(
     /** The fire engine at the village answers a honk nearby, and the mountains' animals run from one. */
     hearHorn: (x, z) =>
       [
-        village.hearHorn(x, z),
+        village.hearHorn?.(x, z),
         footSquare.hearHorn?.(x, z),
         footChateau.hearHorn?.(x, z),
         mtnWild.hearHorn?.(x, z),

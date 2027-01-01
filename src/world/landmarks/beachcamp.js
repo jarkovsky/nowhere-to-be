@@ -551,16 +551,8 @@ function* camper(parts, obstacles, spot) {
   yield 'parasols';
   const y = terrainHeight(spot.x, spot.z);
   const matrix = pose({ x: spot.x, y, z: spot.z, ry: spot.rotation });
-  if (van.wheelShapes) bakeModel(parts, van, matrix);
-  else for (const part of van.parts.parts) parts.parts.push(part.clone().applyMatrix4(matrix));
+  bakeModel(parts, van, matrix);
   yield 'parasols';
-  for (const lz of van.wheelShapes ? [] : van.wheelZ) {
-    for (const side of [-1, 1]) {
-      const turned = { rz: Math.PI / 2 };
-      parts.add(new THREE.CylinderGeometry(0.46, 0.46, 0.26, 12), '#2f3430', at(side * 0.95, 0.46, lz, turned));
-      parts.add(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 10), CREAM, at(side * 0.95, 0.46, lz, turned));
-    }
-  }
   // The awning, on the side to the fire (+X): striped cloth that sags a little, a frill along its edge, two poles and their lines.
   const world = (lx, ly, lz) => {
     const p = at(lx, ly, lz);

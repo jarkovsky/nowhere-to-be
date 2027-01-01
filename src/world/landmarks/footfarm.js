@@ -32,7 +32,7 @@ import { lappedBoards, sweep } from './timber.js';
 import { heaped, point, pump, timber, trough } from './yardkit.js';
 import { cottage } from './farms.js';
 import { POSES } from '../people.js';
-import { catSitting, handsOfPerson, modelledAnimal, person, place, standingAnimal } from './footfolk.js';
+import { catSitting, handsOfPerson, person, place, standingAnimal } from './footfolk.js';
 
 const STONE = '#9a978a';
 const WOOD = '#8d7a5c';
@@ -320,9 +320,7 @@ export function* footFarmSlices(group, obstacles) {
   const roof = shed.at(2.6, 4.46, 0);
   const goat = { x: roof.x, y: roof.y, z: roof.z, facing: [Math.cos(shed.rotation), -Math.sin(shed.rotation)] };
   yield 'farm';
-  const modelled = modelledAnimal('goat', '#e8e2d4', goat);
-  if (modelled) group.add(modelled);
-  else standingAnimal(parts, 'goat', goat);
+  group.add(standingAnimal('goat', '#e8e2d4', goat));
 
   yield 'farm';
   // The gate arch in front, wide enough and high enough for the lorry.

@@ -17,7 +17,6 @@ import { excavator, skidSteer, dumpTruck } from './roadworks.js';
 import { framer } from './frame.js';
 import { workMachine } from './workmodels.js';
 import { fileOf } from '../../vehicles/modelled.js';
-import { glowParts } from './footkit.js';
 import { Faces, toned } from './house.js';
 import { raise } from './raised.js';
 import { addBlockwork, addField, addTiledRoof, addWalls, glazed, paneLight } from './newtownwalls.js';
@@ -41,7 +40,6 @@ const TIMBER = '#c9a46a';
 const STEEL = '#7b8186';
 const SCAFFOLD = '#9aa1a6';
 const PLANK = '#b88f55';
-const CRANE = '#d9ad3c';
 const SAND = '#d8c48e';
 const GRAVEL = '#a9a395';
 const EARTH = '#8a6e50';
@@ -463,9 +461,9 @@ function* site(plot, parts, fine, cranes, group) {
       box(x1 - x0 + 1, 0.04, z0 - z1 + 1, '#6e5640', (x0 + x1) / 2, 0, (z0 + z1) / 2);
       heap(kit, x1 + 3, (z0 + z1) / 2 - 3, 3, 1.8, EARTH);
       yield 'sites';
-      setDown(group, parts, posedExcavator(), kit.frame.at(x0 + 1.5, 0, z1 - 4, { ry: plot.rotation + 2.6 }));
+      setDown(group, posedExcavator(), kit.frame.at(x0 + 1.5, 0, z1 - 4, { ry: plot.rotation + 2.6 }));
       yield 'sites';
-      setDown(group, parts, dumpTruck(), kit.frame.at(x1 + 2.5, -0.035, back + 8, { ry: plot.rotation + 0.2 }));
+      setDown(group, dumpTruck(), kit.frame.at(x1 + 2.5, -0.035, back + 8, { ry: plot.rotation + 0.2 }));
       kit.builder(x0 - 1.5, z0 + 1.5, 2.4, 1);
       break;
     }
@@ -580,7 +578,7 @@ function* site(plot, parts, fine, cranes, group) {
       yield 'sites';
       // Concrete mixer lorry by the front.
       const lorry = Math.min(block.x1 + 4.5, plot.width / 2 - 4);
-      setDown(group, parts, mixerLorry(), kit.frame.at(lorry, 0, -5.5, { ry: plot.rotation + Math.PI / 2 }));
+      setDown(group, mixerLorry(), kit.frame.at(lorry, 0, -5.5, { ry: plot.rotation + Math.PI / 2 }));
       kit.builder(block.x1 + 1.6, -9, -1.2, 2);
       kit.builder(block.x0 + 6, -21.5, 3.1);
       kit.builder(block.x0 + 9, -21.8, 2.9, 1);
@@ -643,7 +641,7 @@ function* site(plot, parts, fine, cranes, group) {
       cementMixer(kit, 0, -12);
       for (let k = 0; k < 6; k++) pallet(kit, -2.5 + (k % 3) * 1.4, -6 - Math.floor(k / 3) * 1.1);
       yield 'sites';
-      setDown(group, parts, posedLoader(), kit.frame.at(-4, 0, -22, { ry: plot.rotation + 2.2 }));
+      setDown(group, posedLoader(), kit.frame.at(-4, 0, -22, { ry: plot.rotation + 2.2 }));
       kit.builder(-1, -9.5, 0.8);
       kit.builder(ox + 3.6, oz + 4.6, 2.8, 1);
       cranes.piles.set(plot.id, { ...kit.local(-1.1, -6.5), y: LEVEL });
@@ -703,40 +701,11 @@ function posedLoader() {
   return machine;
 }
 
-/** A concrete mixer lorry: the model or, for want of it, a grey cab and chassis, and the drum, striped, tipped back over it, with its chute. */
-function mixerLorry() {
-  const model = workMachine('mixerlorry', { painted: '#e9e5da' });
-  if (model) return model;
-  const parts = new PartsBuilder({ bevel: 0.06 });
-  parts.box(1.2, 0.6, 7.4, '#34383b', { y: 0.9 });
-  parts.box(2.45, 1.6, 1.9, '#e6e2d8', { y: 2, z: -2.9 });
-  parts.box(2.3, 0.7, 0.06, '#45555c', { y: 2.45, z: -3.86 });
-  for (const x of [-1.23, 1.23]) parts.box(0.06, 0.6, 1.1, '#45555c', { x, y: 2.45, z: -2.95 });
-  parts.add(new THREE.CylinderGeometry(1.15, 0.8, 4.6, 12), '#d8d4ca', { y: 2.6, z: 0.9, rx: Math.PI / 2 - 0.22 });
-  parts.add(new THREE.CylinderGeometry(0.8, 0.45, 1, 12), '#d8d4ca', { y: 3.15, z: 3.6, rx: Math.PI / 2 - 0.22 });
-  for (const z of [-0.6, 0.6, 1.8])
-    parts.add(new THREE.CylinderGeometry(1.17 - z * 0.05, 1.17 - z * 0.05, 0.25, 12), '#d8503a', {
-      y: 2.6 + z * 0.22,
-      z: 0.9 + z,
-      rx: Math.PI / 2 - 0.22,
-    });
-  parts.box(0.5, 0.15, 1.6, '#8b9097', { y: 2.3, z: 4.5, rx: 0.5 });
-  // The drum's stands, front and back, on the chassis.
-  parts.box(2.3, 1.2, 0.3, '#34383b', { y: 1.7, z: -1.3 });
-  parts.box(1.4, 1.2, 0.4, '#34383b', { y: 1.7, z: 2.6 });
-  for (const z of [-2.6, 1.4, 2.8]) {
-    for (const x of [-1.05, 1.05])
-      parts.add(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 10), '#26282a', { x, y: 0.53, z, rz: Math.PI / 2 });
-    parts.box(2.1, 0.16, 0.16, '#26282a', { y: 0.53, z });
-  }
-  const root = new THREE.Group();
-  root.add(parts.mesh());
-  return { root };
-}
+/** A concrete mixer lorry, its drum tipped back over its chassis. */
+const mixerLorry = () => workMachine('mixerlorry', { painted: '#e9e5da' });
 
-/** Sets a machine of the roadworks down at `at`, to stand there: a modelled one as itself, one built in code baked into `parts`. */
-function setDown(group, parts, machine, at) {
-  if (!machine.parts) return bakeMachine(parts, machine.root, at);
+/** Sets a machine down at `at`, to stand there. */
+function setDown(group, machine, at) {
   const { root } = machine;
   root.position.set(at.x, at.y, at.z);
   root.rotation.set(0, at.ry ?? 0, 0);
@@ -746,29 +715,15 @@ function setDown(group, parts, machine, at) {
   group.add(root);
 }
 
-/** Bakes a machine's group (its meshes as they stand) into `parts`, placed by `at` ({ x, y, z, ry }). */
-function bakeMachine(parts, root, at) {
-  root.position.set(at.x, at.y, at.z);
-  root.rotation.set(0, at.ry ?? 0, 0);
-  root.updateMatrixWorld(true);
-  root.traverse(child => {
-    if (!child.isMesh) return;
-    let geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
-    for (const name of Object.keys(geometry.attributes))
-      if (!['position', 'normal', 'color'].includes(name)) geometry.deleteAttribute(name);
-    if (!geometry.attributes.color) return;
-    geometry = geometry.applyMatrix4(child.matrixWorld);
-    parts.parts.push(geometry);
-  });
-}
-
 /** What the crane's model (see models/towercrane.py) is made to: its height, its reach, and where its mast and its jib begin. */
 const MADE = { height: 24, jib: 26, foot: 3.1, root: 0.4 };
 
-/** The crane at (x, z) as a model: as `crane` returns it, or null where there is none. */
-function* modelledCrane({ x, z, height, jib }, statics, glowMaterial) {
+/**
+ * A self-erecting tower crane at (x, z): its foot stands still, among `statics`, and the rest turns on
+ * it. Returns the turning group, its jib out along +X, and how high the jib is.
+ */
+function* crane({ x, z, height, jib }, statics, glowMaterial) {
   const found = fileOf('towercrane');
-  if (!found) return null;
   raise(found, { parts: statics }, { x, y: LEVEL, z, ry: 0 }, { only: ['base'] });
   const [turning, tip] = [new PartsBuilder(), new PartsBuilder()];
   const only = ['turning', 'lacing', 'bay', 'glow'];
@@ -792,104 +747,6 @@ function* modelledCrane({ x, z, height, jib }, statics, glowMaterial) {
   group.add(tip.mesh({ material: glowMaterial, castShadow: false }));
   // The trolley hangs from the chords of the jib, which are a little over its foot.
   return { group, jibY: height + 0.08 };
-}
-
-/**
- * A self-erecting tower crane at (x, z): its cross of outriggers and their pads stand still, the
- * rest turns on them: the ballast on the turntable, the lattice mast and the jib out along +X from
- * its top, with the ties from the mast's head. Returns the turning group, the hook's group, and
- * how high the jib is.
- */
-function crane({ x, z, height, jib }, statics, glowMaterial) {
-  const y = LEVEL;
-  // The outriggers and pads, still.
-  for (const a of [0, Math.PI / 2]) {
-    statics.add(new THREE.BoxGeometry(7, 0.35, 0.45), CRANE, { x, y: y + 0.5, z, ry: a + Math.PI / 4 });
-  }
-  for (let k = 0; k < 4; k++) {
-    const a = Math.PI / 4 + (k * Math.PI) / 2;
-    const [px, pz] = [x + Math.cos(a) * 3.4, z + Math.sin(a) * 3.4];
-    statics.box(0.9, 0.3, 0.9, '#6b5a44', { x: px, y: y + 0.15, z: pz });
-    statics.box(0.3, 0.4, 0.3, CRANE, { x: px, y: y + 0.45, z: pz });
-  }
-  const turning = new PartsBuilder();
-  // The turntable and its ballast.
-  turning.add(new THREE.CylinderGeometry(1.4, 1.4, 0.5, 12), '#4a4f55', { y: 0.95 });
-  turning.box(3.2, 0.4, 2.6, CRANE, { x: -1.2, y: 1.4 });
-  for (let k = 0; k < 4; k++) turning.box(0.6, 1.4, 2.4, k % 2 ? '#9a9890' : '#8a8880', { x: -2.6 + k * 0.62, y: 2.3 });
-  // The mast: four chords and the lattice between them.
-  const m = 0.65;
-  const [y0, y1] = [1.6, height];
-  for (const [cx, cz] of [
-    [-m, -m],
-    [m, -m],
-    [m, m],
-    [-m, m],
-  ]) {
-    turning.box(0.12, y1 - y0, 0.12, CRANE, { x: cx, y: (y0 + y1) / 2, z: cz });
-  }
-  const step = 1.4;
-  for (let yy = y0; yy < y1 - 0.1; yy += step) {
-    const faces = [
-      [
-        [-m, -m],
-        [m, -m],
-      ],
-      [
-        [m, -m],
-        [m, m],
-      ],
-      [
-        [m, m],
-        [-m, m],
-      ],
-      [
-        [-m, m],
-        [-m, -m],
-      ],
-    ];
-    faces.forEach(([[ax, az], [bx, bz]], i) => {
-      turning.beam({ x: ax, y: yy, z: az }, { x: bx, y: yy, z: bz }, 0.06, CRANE);
-      const up = Math.min(yy + step, y1);
-      const flip = (Math.round((yy - y0) / step) + i) % 2;
-      turning.beam(
-        flip ? { x: ax, y: yy, z: az } : { x: bx, y: yy, z: bz },
-        flip ? { x: bx, y: up, z: bz } : { x: ax, y: up, z: az },
-        0.05,
-        CRANE,
-      );
-    });
-  }
-  // The head over the mast, and the jib: two chords along the bottom and one along the top, laced.
-  turning.box(1.5, 0.3, 1.5, CRANE, { y: y1 + 0.15 });
-  turning.beam({ x: 0, y: y1, z: 0 }, { x: 0, y: y1 + 4, z: 0 }, 0.18, CRANE);
-  const [jb, jt, jw] = [y1, y1 + 1.2, 0.45];
-  for (const side of [-1, 1])
-    turning.beam({ x: 0.6, y: jb, z: side * jw }, { x: jib, y: jb, z: side * jw * 0.6 }, 0.08, CRANE);
-  turning.beam({ x: 0.6, y: jt, z: 0 }, { x: jib - 0.6, y: jb + 0.3, z: 0 }, 0.08, CRANE);
-  const bays = Math.round(jib / 1.6);
-  for (let k = 0; k < bays; k++) {
-    const [xa, xb] = [0.6 + ((jib - 0.6) * k) / bays, 0.6 + ((jib - 0.6) * (k + 1)) / bays];
-    const topAt = xx => jt + ((jb + 0.3 - jt) * (xx - 0.6)) / (jib - 1.2);
-    const narrow = xx => jw * (1 - (0.4 * (xx - 0.6)) / (jib - 0.6));
-    for (const side of [-1, 1]) {
-      turning.beam({ x: xa, y: jb, z: side * narrow(xa) }, { x: xb, y: topAt(xb), z: 0 }, 0.04, CRANE);
-    }
-    turning.beam({ x: xa, y: jb, z: -narrow(xa) }, { x: xa, y: jb, z: narrow(xa) }, 0.04, CRANE);
-  }
-  // The ties from the head to the jib, and the short tail behind the mast.
-  turning.beam({ x: 0, y: y1 + 4, z: 0 }, { x: jib * 0.62, y: jt - 0.2, z: 0 }, 0.05, '#55595c');
-  turning.beam({ x: 0, y: y1 + 4, z: 0 }, { x: -3, y: y1 + 0.6, z: 0 }, 0.05, '#55595c');
-  turning.beam({ x: 0, y: y1 + 0.6, z: 0 }, { x: -3, y: y1 + 0.6, z: 0 }, 0.2, CRANE);
-  const group = new THREE.Group();
-  group.position.set(x, y, z);
-  const mesh = turning.mesh();
-  group.add(mesh);
-  const tip = glowParts();
-  tip.box(0.25, 0.25, 0.25, '#ffffff', { x: jib - 0.2, y: jb + 0.5 });
-  tip.box(0.25, 0.25, 0.25, '#ffffff', { x: 0, y: y1 + 4.2 });
-  group.add(tip.mesh({ material: glowMaterial, castShadow: false }));
-  return { group, jibY: jb };
 }
 
 /**
@@ -1047,7 +904,7 @@ export function* newtownSiteSlices(group, obstacles) {
     };
     const pile = near(cranes.piles, { x: c.x + 8, z: c.z, y: LEVEL });
     const target = near(cranes.targets, { x: c.x, z: c.z - 12, y: LEVEL + 3 });
-    const { group: turning, jibY } = (yield* modelledCrane(c, parts, lamps)) ?? crane(c, parts, lamps);
+    const { group: turning, jibY } = yield* crane(c, parts, lamps);
     turning.userData.crane = true;
     const gear = hookGear(['blocks', 'timber', 'bucket'][k % 3]);
     gear.mesh.position.y = jibY;

@@ -131,7 +131,7 @@ function buildBoathouse(parts, obstacles, frame) {
   const { local, rotation } = frame;
   // Its door is towards the shore, which is behind one who looks out along the jetty.
   const facing = rotation + Math.PI;
-  building('lakeboathouse')?.add(parts, { ...local(HOUSE.lx, HOUSE.lz), y: LAKE.level, ry: facing });
+  building('lakeboathouse').add(parts, { ...local(HOUSE.lx, HOUSE.lz), y: LAKE.level, ry: facing });
   const middle = local(HOUSE.lx, HOUSE.lz + HOUSE.length / 2);
   obstacles.push({ ...middle, halfX: HOUSE.halfX, halfZ: HOUSE.length / 2, rotation, radius: 0, tall: HOUSE.tall });
 
@@ -157,7 +157,7 @@ function buildBoathouse(parts, obstacles, frame) {
 
   // A boat afloat inside, its bow to the lake.
   const berth = local(HOUSE.lx - 0.9, HOUSE.lz + HOUSE.length / 2 + 0.3);
-  building('rowingboat')?.add(parts, { ...berth, y: LAKE.level - AFLOAT, ry: rotation }, undefined, false, {
+  building('rowingboat').add(parts, { ...berth, y: LAKE.level - AFLOAT, ry: rotation }, undefined, false, {
     painted: PAINT.housed,
   });
 }
@@ -166,10 +166,10 @@ function buildBoathouse(parts, obstacles, frame) {
 function boatAfloat(paint, withFisher) {
   const boat = new THREE.Group();
   const parts = new PartsBuilder();
-  building('rowingboat')?.add(parts, {}, undefined, false, { painted: paint });
+  building('rowingboat').add(parts, {}, undefined, false, { painted: paint });
   if (withFisher) {
     place(parts, person(FISHER), ABOARD);
-    building('fishingrod')?.add(parts, { ...inPlace(handsOfPerson(FISHER).l, ABOARD), ry: ROD_TURN });
+    building('fishingrod').add(parts, { ...inPlace(handsOfPerson(FISHER).l, ABOARD), ry: ROD_TURN });
   }
   if (!parts.isEmpty) boat.add(parts.mesh());
   return boat;
@@ -180,8 +180,7 @@ export function buildJetty(scene, obstacles) {
   const frame = framer({ x: JETTY.x, z: JETTY.z, rotation: JETTY.heading + Math.PI }, JETTY_DECK);
   buildDeck(parts, obstacles, frame);
   buildBoathouse(parts, obstacles, frame);
-  // All of it is modelled: where the models can't be had there is nothing to add.
-  if (!parts.isEmpty) scene.add(parts.mesh());
+  scene.add(parts.mesh());
 
   // A boat tied up near the end of the jetty, and one out on the lake.
   const moored = boatAfloat(PAINT.moored, false);

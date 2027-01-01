@@ -106,7 +106,9 @@ export function arrange(kind, { width, length, height, sides }) {
         const x = (column - (nx - 1) / 2) * (sx + gap);
         const i = slots.length;
         const turn = kind === 'stone' ? 0.16 : kind === 'logs' ? 0.025 : 0.035;
-        slots.push({ x, y, z, ry: wobble(i, sx) * turn });
+        // Every other log lies the other way round, so that no two beside each other show the same bark.
+        const about = pyramid && i % 2 ? Math.PI : 0;
+        slots.push({ x, y, z, ry: about + wobble(i, sx) * turn });
       }
     }
   }

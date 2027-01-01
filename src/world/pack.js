@@ -98,7 +98,8 @@ async function bytesOf(response, heard) {
  */
 export async function fetchPacked(address, { signal, heard } = {}) {
   const response = await fetch(new URL(address, document.baseURI), { signal });
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  if (!response.ok)
+    throw Object.assign(new Error(`${response.status} ${response.statusText}`), { status: response.status });
   heard?.();
   let bytes = await bytesOf(response, heard);
   // The file is gzipped, unless whatever served it has unzipped it already.

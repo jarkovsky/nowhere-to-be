@@ -1,7 +1,6 @@
 // The buildings made in Blender (see models/kit/house): the cabin, the farmhouse, the barn, its silo,
-// the windmill, the fire station with all that stands round it and the depot. Each stands once, so its shape is worth a file;
-// the houses there are dozens of are built in code (see house.js). Like the ones built in code they become part of the
-// mesh of whatever they stand among, and cost nothing more to draw.
+// the windmill, the fire station with all that stands round it and the depot. Each becomes part of the mesh of whatever it
+// stands among, and costs nothing more to draw.
 //
 // A model has no way of saying that a pane lights up at night, so its colour does: the panes that do are in
 // one of a few shades of glass that can't be told apart by eye, one for each turn the windows come on
@@ -15,6 +14,7 @@ import * as THREE from 'three';
 import { fileOf } from '../../vehicles/modelled.js';
 import { SHADE_BLUE } from '../build.js';
 import { farFrom } from '../farshapes.js';
+import { model } from '../models.js';
 import { glowOf } from '../windowlight.js';
 import MEASURED from '../../../models/far.json' with { type: 'json' };
 
@@ -661,18 +661,15 @@ class Building {
   }
 }
 
-/** The building made in Blender that is kept as `name`, or null if there is none to be had, and it is built in code. */
-export function building(name) {
-  const file = fileOf(name);
-  return file && new Building(file, name);
-}
+/** The building made in Blender that is kept as `name`. */
+export const building = name => new Building(fileOf(name), name);
 
 /**
  * The pieces of the model called `name` that have a far shape of their own, if it is a kit of pieces (see isKit):
  * their names. Null for a model whose far shape is that of the whole, or which has none.
  */
 export function kitOf(name) {
-  const file = fileOf(name);
+  const file = model(name);
   if (!file || !isKit(file)) return null;
   return file.parts.map(node => node.name).filter(piece => file.far.some(node => node.name === `far.${piece}`));
 }
@@ -698,7 +695,7 @@ const afresh = new WeakMap();
  * "it" or "its". All of it worked out afresh, not read from models/far.json: for the tests and the tools.
  */
 export function farShapeOf(name, piece = null) {
-  const file = fileOf(name);
+  const file = model(name);
   if (!file) return { why: 'there is no such model' };
   if (isKit(file) && !piece) return { why: 'it is a kit of pieces, each with a far shape of its own' };
   if (!afresh.has(file)) afresh.set(file, new Map());

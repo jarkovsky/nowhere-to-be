@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { KRYSTOF, ROCK_GATE } from '../src/world/layout.js';
 import { terrainHeight, waterLevel } from '../src/world/terrain.js';
 import { AIR_AMBULANCE, VALLEY_RESCUE, buildHelicopter, createHelicopter } from '../src/vehicles/helicopter.js';
-import { FAR_SHAPE, useModels } from '../src/vehicles/modelled.js';
+import { FAR_SHAPE } from '../src/vehicles/modelled.js';
 
 /** Flies a whole round after a honk by the pad, noting where it went. */
 function flyRound(spec) {
@@ -66,12 +66,12 @@ const meshesOf = root => {
   return meshes;
 };
 
-for (const [name, { livery }] of [
+for (const [name, { file }] of [
   ['red and white helicopter', VALLEY_RESCUE],
   ['yellow air ambulance', AIR_AMBULANCE],
 ]) {
   test(`the ${name} is drawn from its model, its rotors about their own hinges`, () => {
-    const { root, rotor, tailRotor } = buildHelicopter(livery);
+    const { root, rotor, tailRotor } = buildHelicopter(file);
     root.updateMatrixWorld(true);
     const camera = new THREE.PerspectiveCamera();
     const seen = distance => {
@@ -103,17 +103,6 @@ for (const [name, { livery }] of [
         assert.ok(boundingBox.max[across] > reach * 0.5 && boundingBox.min[across] < -reach * 0.5);
       }
       assert.ok(part.position.y > 1.5);
-    }
-  });
-
-  test(`the ${name} is built in code if its model can't be had`, () => {
-    useModels(false);
-    try {
-      const { root, rotor, tailRotor } = buildHelicopter(livery);
-      assert.equal(meshesOf(root).length, 3);
-      assert.ok(rotor.position.y > 3 && tailRotor.position.z > 6);
-    } finally {
-      useModels(true);
     }
   });
 }

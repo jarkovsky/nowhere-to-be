@@ -1052,6 +1052,8 @@ export function createSmoke(scene, origin, { count = 6, rate = 0.11, rise = 8, s
     [farPuffGeometry(size), smokeMaterial(undefined, undefined, true)],
   ];
   const puffs = new THREE.InstancedMesh(...round, count * THICK);
+  // Both are on the graphics card once each has been on show: a land that is let go of takes off the two of them.
+  puffs.userData.shapes = [round[0], drawn[0]];
   // Everywhere the puffs go, so the smoke isn't drawn while the chimney is out of view.
   const drift = new THREE.Vector3(1.4, rise / 2, -0.7);
   puffs.boundingSphere = new THREE.Sphere(drift.clone().add(origin), drift.length() + size * 3);

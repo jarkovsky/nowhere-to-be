@@ -29,6 +29,7 @@ import {
 } from '../src/core/recorded.js';
 import { IDLE as DRIVING_IDLE, REDLINE as DRIVING_REDLINE } from '../src/core/driving.js';
 import { createRandom } from '../src/core/math.js';
+import { MODELLED } from '../src/vehicles/modelled.js';
 import { fakeAudio, fakeLibrary } from './fakeaudio.js';
 
 // The revs the driving gives, which the engine sets are laid along.
@@ -224,10 +225,7 @@ test('load is the throttle, lifted for a gear change, and fills the engine out w
 test("every vehicle names an engine set there is, and the revs it is given are the driving's", () => {
   assert.equal(IDLE, DRIVING_IDLE);
   assert.equal(REDLINE, DRIVING_REDLINE);
-  const source = ['car', 'racers'].map(name =>
-    readFileSync(new URL(`../src/vehicles/${name}.js`, import.meta.url), 'utf8'),
-  );
-  const named = source.flatMap(text => [...text.matchAll(/voice: \{[^}]*set: '(\w+)'/g)].map(match => match[1]));
+  const named = Object.values(MODELLED).flatMap(({ voice }) => voice?.set ?? []);
   assert.ok(named.length >= 12, `${named.length} vehicles name a set`);
   for (const name of named) assert.ok(ENGINE_SETS[name], `${name} is no set`);
   // Every set is some vehicle's, bar the start car's, which is everyone's who names none.
