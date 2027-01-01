@@ -1,14 +1,12 @@
-// What the harbour town's brick and boarded houses, its church and the halls on its quays are built
-// with (see porthouses.js and porthalls.js), on top of the walls with real openings of
-// newtownwalls.js: courses and piers of brick, upright boards, panelled doors on steps, shutters,
-// stepped gables, chimneys with pots, ribbed metal, sliding gates and roofs of sheets. A Building
-// is raised twice at once: as it is seen from near to, and as it is from far off, where the same
-// walls, windows and roofs are a few flat faces each.
+// What the houses of the island's town are built with (see islandtown.js), on top of the walls with real openings of
+// newtownwalls.js: panelled doors on steps, chimneys with pots, ribbed metal and roofs of sheets. A Building is raised twice at once: as
+// it is seen from near to, and as it is from far off, where the same walls, windows and roofs are a
+// few flat faces each.
 import * as THREE from 'three';
 import { PartsBuilder } from '../build.js';
 import { SHADOW_LAYER } from '../scatter.js';
 import { Faces, GLASS, toned } from './house.js';
-import { METAL, addLength, addTiledRoof, addWalls, patch, wallOf } from './newtownwalls.js';
+import { METAL, addLength, addWalls, patch, wallOf } from './newtownwalls.js';
 
 export const TRIM = '#ebe6d8';
 export const STONE = '#a9a49a';
@@ -61,21 +59,6 @@ const reachOf =
   u =>
     ridge === null ? top : top + (ridge - top) * (1 - Math.abs(u) / half);
 
-/**
- * Upright boards on the wall `name` of `box`, from `base` to its top or up its gable, drawn by the dark joints
- * between them, a joint every `step`; none across an opening.
- */
-export function addJoints(faces, name, box, openings, { base, top, ridge = null, step = 0.42, color, wide = 0.035 }) {
-  const on = wallOf(name, box);
-  const reach = reachOf(on, top, ridge);
-  const count = Math.round((on.half * 2) / step);
-  for (let k = 1; k < count; k++) {
-    const u = -on.half + (on.half * 2 * k) / count;
-    for (const [a, b] of clearOf(openings, u, base, reach(u) - 0.06))
-      patch(faces, on, [u - wide / 2, a, u + wide / 2, b], 0.012, color, [0.9], [1]);
-  }
-}
-
 /** Ribs of sheet metal up the wall `name` of `box`, standing `out` from it: a lit face and a shaded one each. */
 export function addRibs(faces, name, box, openings, { base, top, ridge = null, step = 1, color, out = 0.07 }) {
   const on = wallOf(name, box);
@@ -90,48 +73,6 @@ export function addRibs(faces, name, box, openings, { base, top, ridge = null, s
       faces.face([left[0], crest[0], crest[1], left[1]], [ax - az * 0.7, 0, az - ax * -0.7], toned(color, 1.05));
       faces.face([crest[0], right[0], right[1], crest[1]], [ax + az * 0.7, 0, az - ax * 0.7], toned(color, 0.86));
     }
-  }
-}
-
-/** Single bricks and pairs of them here and there on the wall `name` of `box`, lighter and darker than the rest, `each` to a square metre. */
-export function addBricks(faces, name, box, openings, { base, top, color, random, each = 0.7 }) {
-  const on = wallOf(name, box);
-  const count = Math.round(on.half * 2 * (top - base) * each);
-  for (let k = 0; k < count; k++) {
-    const w = 0.24 * (1 + Math.floor(random() * 3));
-    const u = (random() * 2 - 1) * (on.half - 0.5);
-    // On a course: they are 8 cm high.
-    const v = base + 0.2 + Math.floor((random() * (top - base - 0.6)) / 0.08) * 0.08;
-    const tone = toned(color, [0.8, 0.88, 1.13, 1.22][Math.floor(random() * 4)]);
-    if (openings.some(o => Math.abs(o.u - u) < (o.w + w) / 2 + 0.1 && v > o.v - 0.2 && v < o.v + o.h + 0.34)) continue;
-    patch(faces, on, [u - w / 2, v, u + w / 2, v + 0.08 + (k % 3 === 0 ? 0.08 : 0)], 0.011, tone);
-  }
-}
-
-/** A row of upright bricks over an opening, flat or standing out a little in another colour, and a sill of brick on edge under a window. */
-export function addLintel(faces, name, box, { u, v, w, h }, color, { high = 0.24, wide = 0.12, out = 0.03 } = {}) {
-  slabOn(faces, wallOf(name, box), [u - w / 2 - wide, v + h, u + w / 2 + wide, v + h + high], out, color);
-}
-
-/** A pair of shutters, folded back either side of the window `o` on the wall `name` of `box`. */
-export function addShutters(faces, name, box, { u, v, w, h }, color, wide = 0.42) {
-  const on = wallOf(name, box);
-  for (const side of [-1, 1]) {
-    const middle = u + side * (w / 2 + wide / 2 + 0.05);
-    slabOn(faces, on, [middle - wide / 2, v - 0.02, middle + wide / 2, v + h + 0.02], 0.05, color);
-    for (const [a, b] of [
-      [0.08, 0.46],
-      [0.54, 0.92],
-    ])
-      patch(
-        faces,
-        on,
-        [middle - wide / 2 + 0.07, v + h * a, middle + wide / 2 - 0.07, v + h * b],
-        0.06,
-        toned(color, 0.8),
-        [1.05],
-        [0.85],
-      );
   }
 }
 
@@ -181,40 +122,6 @@ export function panelDoor(u, v, w, h, { color, frame = TRIM, glow = 0, deep = 0.
   return { u, v, w, h, deep, lay, far: toned(color, 0.8) };
 }
 
-/**
- * A gate of a hall for addWalls: two leaves of upright boards or sheets in `color` that slide, standing `ajar` metres
- * open on a dark inside, with a white-edged foot and a light behind it at night by `glow`.
- */
-export function slidingGate(u, v, w, h, { color, ajar = 0, glow = 0, deep = 0.32, panes = false }) {
-  const lay = (faces, wall) => {
-    patch(faces, wall, [-w / 2, 0, w / 2, h], 0, '#26282a', [0.9, glow], [0.6, glow && glow - 0.3]);
-    for (const side of [-1, 1]) {
-      const [inner, outer] = [(side * ajar) / 2, (side * w) / 2];
-      const [a, b] = [Math.min(inner, outer) + 0.02, Math.max(inner, outer) - 0.02];
-      patch(faces, wall, [a, 0.04, b, h - 0.03], 0.09, color, [0.98], [0.74]);
-      const boards = Math.max(2, Math.round((b - a) / 0.55));
-      for (let k = 0; k < boards; k++) {
-        const x = a + ((b - a) * (k + 0.5)) / boards;
-        patch(faces, wall, [x - 0.03, 0.06, x + 0.03, h - 0.05], 0.1, toned(color, 0.7), [1], [0.8]);
-      }
-      // A brace across each leaf, a rail at its head and a kicking plate at its foot.
-      patch(faces, wall, [a, h * 0.52, b, h * 0.52 + 0.16], 0.112, toned(color, 1.16));
-      patch(faces, wall, [a, 0.05, b, 0.5], 0.112, toned(color, 0.62));
-      if (panes)
-        patch(
-          faces,
-          wall,
-          [(a + b) / 2 - 0.45, h * 0.66, (a + b) / 2 + 0.45, h * 0.66 + 0.55],
-          0.118,
-          GLASS,
-          [0.7, glow],
-          [1, glow],
-        );
-    }
-  };
-  return { u, v, w, h, deep, lay, far: toned(color, 0.92), farGlow: ajar ? 0 : glow };
-}
-
 /** Steps up to a door at `u` on the wall `name` of `box`, `rise` high in all, `wide` at the top: stone, each a little further out. */
 export function addSteps(faces, name, box, u, rise, { wide = 1.5, count = 2, color = STONE } = {}) {
   const on = wallOf(name, box);
@@ -227,22 +134,6 @@ export function addSteps(faces, name, box, u, rise, { wide = 1.5, count = 2, col
       toned(color, 1.04 - k * 0.06),
       { open: ['bottom'] },
     );
-  }
-}
-
-/** A band round or along walls: a level strip of stone or brick on each wall in `names` of `box` at `v`, `high`, standing out by `out`, open where a door is. */
-export function addBand(faces, box, names, v, high, color, { out = 0.05, openings = {} } = {}) {
-  for (const name of names) {
-    const on = wallOf(name, box);
-    let spans = [[-on.half - out, on.half + out]];
-    for (const o of openings[name] ?? []) {
-      if (o.v > v + high || o.v + o.h < v) continue;
-      spans = spans.flatMap(([a, b]) => [
-        [a, Math.min(b, o.u - o.w / 2)],
-        [Math.max(a, o.u + o.w / 2), b],
-      ]);
-    }
-    for (const [a, b] of spans) if (b - a > 0.1) slabOn(faces, on, [a, v, b, v + high], out, color);
   }
 }
 
@@ -279,31 +170,6 @@ export function addChimney(faces, x, z, low, top, color, { wide = 0.7, deep = 0.
     const px = x + (pots > 1 ? (k - 0.5) * wide * 0.5 : 0);
     faces.box([px - 0.09, top, z - 0.09], [px + 0.09, top + 0.3, z + 0.09], '#a8613f', { open: ['bottom'] });
     faces.box([px - 0.06, top + 0.3, z - 0.06], [px + 0.06, top + 0.32, z + 0.06], '#2b2725', { open: ['bottom'] });
-  }
-}
-
-/**
- * The front of a gable carried up in steps above the roof behind it, on the wall `name` of `box`, whose walls end at `top` and whose
- * roof comes to `ridge`: `count` steps a side, each capped with stone.
- */
-export function addStepGable(faces, name, box, { top, ridge, count = 4, color, cap = STONE, thick = 0.3 }) {
-  const on = wallOf(name, box);
-  const half = on.half + 0.12;
-  const rise = (ridge + 0.55 - top) / count;
-  for (let k = 0; k < count; k++) {
-    const reach = half * (1 - k / count) + (k === count - 1 ? 0.12 : 0);
-    const [v0, v1] = [k ? top + rise * k : top - 0.35, top + rise * (k + 1)];
-    slabOn(faces, on, [-reach, v0, reach, v1], 0.06, color, { d0: -thick });
-    const [ax, , az] = on.out;
-    // Its back, which stands clear of the roof.
-    patch(faces, { at: (u, v, d) => on.at(-u, v, -d - thick), out: [-ax, 0, -az] }, [-reach, v0, reach, v1], 0, color, [
-      0.8,
-    ]);
-    const inner = k === count - 1 ? 0 : half * (1 - (k + 1) / count);
-    for (const side of inner ? [-1, 1] : [1]) {
-      const [a, b] = inner ? [side * (inner - 0.02), side * (reach + 0.05)] : [-reach - 0.05, reach + 0.05];
-      slabOn(faces, on, [Math.min(a, b), v1, Math.max(a, b), v1 + 0.11], 0.11, cap, { d0: -thick - 0.05 });
-    }
   }
 }
 
@@ -426,13 +292,6 @@ export class Building {
       for (const o of list) farPane(this.far, on, o, o.far ?? GLASS, o.far ? (o.farGlow ?? 0) : (o.glow ?? 0));
     }
     return this;
-  }
-
-  /** A roof of tiles as addTiledRoof has it: from far off two slopes. Returns what that does. */
-  tiles(options) {
-    const roof = addTiledRoof(this.near, options);
-    this.slopes(options, roof);
-    return roof;
   }
 
   /** A roof of sheets as addSheetRoof has it: from far off two slopes with its strips of light. */

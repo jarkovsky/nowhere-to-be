@@ -2264,8 +2264,8 @@ export const FOREST = (() => {
   })();
 
   /**
-   * The boardwalk out over the bog on low stilts, from beside the bog track to a little platform
-   * at the edge of its biggest pool, and the platform's middle and half its width.
+   * The boardwalk out over the bog on low stilts, from beside the bog track to the
+   * lookout tower at the edge of its biggest pool, and the tower's middle and half its width.
    */
   const boardwalk = {
     path: createPath(
@@ -2714,20 +2714,33 @@ export const HARBOUR = (() => {
   ];
   const church = facingRoad(street, 100, -23);
   const office = { x: 1160, z: 74, rotation: Math.PI / 2 };
+  // The merchants' houses stand in one row, wall to wall, on the level ground under the hill: along the road to the ferry
+  // quay, looking over it and the basin's end to the sea. `x`, `z` is the row's middle and `half` half its length.
+  const row = (() => {
+    const [a, b] = [244, 292].map(z => road.nearest(1198, z).sample);
+    const rotation = Math.atan2(b.z - a.z, a.x - b.x);
+    const back = 13;
+    return {
+      x: (a.x + b.x) / 2 - Math.sin(rotation) * back,
+      z: (a.z + b.z) / 2 - Math.cos(rotation) * back,
+      rotation,
+      half: 26,
+    };
+  })();
   const warehouses = [
-    { x: 1204, z: 205, halfX: 10, halfZ: 22, rotation: 0 },
-    { x: 1150, z: 30, halfX: 12, halfZ: 26, rotation: 0 },
-    { x: 1150, z: -60, halfX: 12, halfZ: 26, rotation: 0 },
+    { x: 1204.9, z: 205, halfX: 5.1, halfZ: 18.3, rotation: 0 },
+    { x: 1151.7, z: 30, halfX: 10.3, halfZ: 26.3, rotation: 0 },
+    { x: 1151.7, z: -60, halfX: 10.3, halfZ: 26.3, rotation: 0 },
   ];
   const sheds = [
-    { x: 1150, z: -130, halfX: 10, halfZ: 16, rotation: 0 },
-    { x: 1214, z: 245, halfX: 9, halfZ: 9, rotation: 0 },
+    { x: 1150, z: -130, halfX: 10.3, halfZ: 16.3, rotation: 0 },
+    { x: 1214, z: 245, halfX: 5.1, halfZ: 8.3, rotation: 0 },
   ];
   /** The shipyard's workshops: the plate shop on the yard, the fitting shop and stores by the quay. */
   const workshops = [
     { x: 1052, z: -392, halfX: 24, halfZ: 18, rotation: 0 },
-    { x: 1036, z: -335, halfX: 12, halfZ: 16, rotation: 0 },
-    { x: 1150, z: -255, halfX: 22, halfZ: 13, rotation: 0 },
+    { x: 1036, z: -335, halfX: 12.3, halfZ: 15.3, rotation: 0 },
+    { x: 1150, z: -255, halfX: 21.3, halfZ: 12.3, rotation: 0 },
   ];
   /** The petrol station on the road in, its front to the road, with its forecourt as the desert's. */
   const garage = (() => {
@@ -2837,7 +2850,7 @@ export const HARBOUR = (() => {
     edges,
     outline,
     flats,
-    town: { houses, church, office, warehouses, sheds },
+    town: { houses, row, church, office, warehouses, sheds },
     workshops,
     garage,
     sites,

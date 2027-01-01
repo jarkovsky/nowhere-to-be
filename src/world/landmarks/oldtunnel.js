@@ -14,7 +14,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { groundMaterial } from '../detail.js';
 import { colorAsGround } from '../groundcolor.js';
-import { bat } from '../critterparts.js';
+import { createCreatures, spread } from '../creatures.js';
 import { archAt as roofArch, roofAlong } from '../roofs.js';
 import { Faces as WallFaces } from './house.js';
 import { sweep } from './timber.js';
@@ -1391,34 +1391,28 @@ const ROOSTS = [
  * flutter out ahead of it, round outside the mouth, and come back to hang.
  */
 function createBats(group) {
-  const mesh = new THREE.InstancedMesh(bat(), vertexColorMaterial, ROOSTS.length);
-  mesh.castShadow = mesh.receiveShadow = false;
-  mesh.name = 'old-tunnel-bats';
-  group.add(mesh);
-  const dummy = new THREE.Object3D();
-  dummy.rotation.order = 'YXZ';
+  const SIZE = 1.3;
+  const middle = { x: SITE.x, y: floorAt(0) + CROWN, z: SITE.z };
+  const bats = createCreatures(group, 'bat', ROOSTS.length, { middle, reach: HALF_LENGTH + 24, high: 0.5 });
+  bats.mesh.name = 'old-tunnel-bats';
+  bats.mesh.castShadow = false;
   const state = ROOSTS.map((roost, i) => ({ ...roost, t: -1, wait: 0, away: i % 2 ? 1 : -1, phase: i * 1.3 }));
-  const place = (i, d, across, y, yaw, beat, hang) => {
-    const p = frame(d, across);
-    dummy.position.set(p.x, y, p.z);
-    dummy.rotation.set(0, yaw, hang ? Math.PI : 0);
-    dummy.scale.set(hang ? 1.3 : 1.6, hang ? 1.3 : 1.6 * beat, hang ? 0.4 : 1.6);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
+  /** Hangs bat `i` at its roost by its feet, head down, its wings folded about it. */
+  const hang = i => {
+    const { d, across } = ROOSTS[i];
+    const { x, z, dx, dz } = frame(d, across);
+    const y = floorAt(d) + CROWN - 0.05 - 0.2 * SIZE;
+    bats.put(i, { x, y, z, yaw: Math.atan2(dx, dz) + i, size: SIZE, pitch: -Math.PI / 2 });
+    spread(bats.all[i], -1.35);
   };
   let time = 0;
-  const hangs = () => {
-    state.forEach((b, i) =>
-      place(i, b.d, b.across, floorAt(b.d) + CROWN - 0.05, Math.atan2(frame(b.d).dx, frame(b.d).dz) + i, 1, true),
-    );
-    mesh.instanceMatrix.needsUpdate = true;
-  };
-  hangs();
+  for (const i of state.keys()) hang(i);
+  bats.pose();
   return {
     update(dt, night, player) {
       time += dt;
       const close = player ? Math.hypot(player.x - SITE.x, player.z - SITE.z) < 60 : false;
-      mesh.visible = close;
+      bats.show(close);
       if (!close) return;
       const dusk = smoothstep(night, 0.12, 0.3);
       const inside = player && insideOldTunnel(player.x, player.z);
@@ -1450,25 +1444,26 @@ function createBats(group) {
           across = b.across * 0.4 + Math.cos(a) * 8;
           y = floorAt(outFar) + 4 + Math.sin(a * 2) * 1.2;
         }
-        const beat = 0.35 + 0.65 * Math.abs(Math.sin(time * 11 + i));
+        const beat = time * 15 + i;
         const p0 = frame(d, across);
-        place(
-          i,
-          d,
-          across,
-          y,
-          Math.atan2(-p0.dx * b.away, -p0.dz * b.away) + Math.PI / 2 + Math.sin(time * 3 + i) * 0.4,
-          beat,
-          false,
-        );
+        bats.put(i, {
+          x: p0.x,
+          y: y - Math.sin(beat) * 0.05,
+          z: p0.z,
+          yaw: Math.atan2(-p0.dx * b.away, -p0.dz * b.away) + Math.PI / 2 + Math.sin(time * 3 + i) * 0.4,
+          size: SIZE,
+          // Head down as it lets go, and level once it flies.
+          pitch: -1.2 * (1 - smoothstep(b.t, 0.2, 0.8)),
+          roll: Math.sin(time * 3 + i) * 0.35,
+        });
+        spread(bats.all[i], 0.25 + 0.85 * Math.sin(beat));
         if (b.t > 22) {
           b.t = -1;
           b.wait = 25 + i * 6;
-          place(i, b.d, b.across, floorAt(b.d) + CROWN - 0.05, Math.atan2(frame(b.d).dx, frame(b.d).dz) + i, 1, true);
+          hang(i);
         }
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
+      bats.pose();
     },
   };
 }

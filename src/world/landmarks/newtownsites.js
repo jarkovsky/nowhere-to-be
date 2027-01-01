@@ -21,7 +21,8 @@ import { building } from './homes.js';
 import { raise } from './raised.js';
 import { moved, setDown, standing, stretched } from './setdown.js';
 import { addHeap, addPatch, addPuddle, addRuts } from './siteground.js';
-import { person } from './footfolk.js';
+import { POSES } from '../people.js';
+import { person, place } from './footfolk.js';
 import { HI_VIS, HI_VIS_ORANGE, LEVEL, WHOLE_PLOTS } from './newtownkit.js';
 
 const SAND = '#d8c48e';
@@ -40,17 +41,40 @@ const STRETCH = 70;
 /** How long a bay of the scaffolding is. */
 const BAY = 2.5;
 
-/** A builder's figure in hi-vis and a white helmet, or an orange vest, to be placed: near to and from far off. */
+/**
+ * The builders, to be placed: each in a hard hat, hi-vis, gloves and boots, and no two of them
+ * the same build, colours or stance. There are three dozen of them on the plots, so only one
+ * kind wears the bands over the vest.
+ */
 const builders = [
-  { jacket: HI_VIS, trousers: '#3b4250', hat: '#f2f2ee' },
-  { jacket: HI_VIS_ORANGE, trousers: '#3b4250', hat: '#f2f2ee' },
-  { jacket: HI_VIS, trousers: '#5a5246', hat: '#e8c23a' },
-].map(clothes => [person(clothes).geometry(), person({ ...clothes, bevel: 0 }).geometry()]);
-
-/** Sets a builder down at `at`, as one of `builders`. */
-function addBuilder(parts, [near, far], at) {
-  parts.addNearAndFar([[near, null, at]], [[far, null, at]], { ...at, y: at.y + 1, apart: 0.05, outline: 0.05 });
-}
+  person({
+    role: 'builder',
+    waistcoat: HI_VIS,
+    jacket: '#59636e',
+    trousers: '#3b4250',
+    hat: '#f2f2ee',
+    pose: POSES.hips,
+  }),
+  person({
+    role: 'builder',
+    build: 'woman',
+    hairstyle: 'bun',
+    waistcoat: HI_VIS_ORANGE,
+    jacket: '#8a7a66',
+    trousers: '#3b4250',
+    hat: '#f2f2ee',
+  }),
+  person({
+    role: 'builder',
+    vest: HI_VIS,
+    jacket: '#8a4a3a',
+    sleeves: 'short',
+    trousers: '#5a5246',
+    hat: '#e8c23a',
+    beard: true,
+    pose: POSES.talk,
+  }),
+];
 
 /** A plot's builder: everything in the plot's own frame, its front at z = 0 and the street beyond it. */
 function siteKit(plot, parts) {
@@ -69,7 +93,7 @@ function siteKit(plot, parts) {
     heap: (lx, lz, color, heap) => addHeap(parts, at(lx, lz), color, { seed: lx + lz, ...heap }),
     /** A string or a wire between two points, [lx, y, lz] each. */
     string: (a, b) => parts.beam(frame.at(...a), frame.at(...b), 0.015, STRING),
-    builder: (lx, lz, ry, kind = 0, y = 0) => addBuilder(parts, builders[kind], at(lx, lz, ry, y)),
+    builder: (lx, lz, ry, kind = 0, y = 0) => place(parts, builders[kind], at(lx, lz, ry, y)),
   };
 }
 

@@ -305,9 +305,9 @@ def steps(to, soft=True):
     for k in (1, 2):
         to.box((-1.0, SILLY - 0.1 - k * 0.15, FRONT + 0.72 + (k - 1) * 0.28), (1.0, SILLY - 0.04 - k * 0.15, FRONT + 0.75 + k * 0.28), IRON, soft=soft)
     for side in (-1, 1):
-        to.beam((side * 0.94, -0.4, FRONT + 0.68), (side * 0.94, SILLY - 0.05, FRONT + 0.68), 0.07, 0.07, IRON)
+        to.beam((side * 0.94, -0.4, FRONT + 0.68), (side * 0.94, SILLY - 0.05, FRONT + 0.68), 0.07, 0.07, IRON, up=(0, 0, 1))
         to.beam((side * 0.94, SILLY - 0.14, FRONT + 0.55), (side * 0.94, -0.04, FRONT + 1.36), 0.05, 0.13, IRON)
-        to.beam((side * 0.94, -0.4, FRONT + 1.24), (side * 0.94, 0.1, FRONT + 1.24), 0.06, 0.06, IRON)
+        to.beam((side * 0.94, -0.4, FRONT + 1.24), (side * 0.94, 0.1, FRONT + 1.24), 0.06, 0.06, IRON, up=(0, 0, 1))
 
 
 steps(house)
@@ -315,8 +315,8 @@ for side in (-1, 1):
     x = side * 0.94
     top = [(x, SILLY + 0.86, FRONT + 0.03), (x, SILLY + 0.86, FRONT + 0.7), (x, SILLY + 0.44, FRONT + 1.3)]
     house.pipe(top, 0.022, IRON, sides=5)
-    for z, foot, head in ((0.08, -0.05, 0.86), (0.28, -0.05, 0.86), (0.48, -0.05, 0.86), (0.7, -0.05, 0.86), (0.9, -0.24, 0.73), (1.08, -0.35, 0.6), (1.28, -0.45, 0.46)):
-        house.beam((x, SILLY + foot, FRONT + z), (x, SILLY + head, FRONT + z), 0.022, 0.022, IRON)
+    for z, foot, head in ((0.12, -0.05, 0.86), (0.28, -0.05, 0.86), (0.48, -0.05, 0.86), (0.7, -0.05, 0.86), (0.9, -0.24, 0.73), (1.08, -0.35, 0.6), (1.28, -0.45, 0.46)):
+        house.beam((x, SILLY + foot, FRONT + z), (x, SILLY + head, FRONT + z), 0.022, 0.022, IRON, up=(0, 0, 1))
 
 # --- The footing: low under the nave, and the rubble base under the chancel, where the ground falls away ------------------------------
 FOOT = [(-PW / 2, FRONT), (PW / 2, FRONT), (PW / 2, Z1), (W / 2, Z1), (W / 2, Z0), (CW / 2, Z0), (CW / 2, CZ), (CANT, END), (-CANT, END), (-CW / 2, CZ),

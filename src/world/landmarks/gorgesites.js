@@ -8,16 +8,15 @@
 // The hut (models/ferryhut.py), the slipway and the cable's post (cableslip.py), the parapet (lookoutwall.py), the
 // bench (parkbench.py), the landing stage (landingstage.py), the rowing boats (rowingboat.py) and the beavers' works
 // (beaverworks.py) are made in Blender; what is left here of them is where each stands and what it stops.
-import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { createRandom } from '../../core/math.js';
 import { GORGE } from '../layout.js';
 import { GORGE_RAILS, gorgeIsClear } from '../gorge.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
+import { beaverWorks } from './beaverworks.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
-import { moved, setDown, standing, stretched } from './setdown.js';
 
 const CABLE = '#262a2c';
 const TIMBER = '#8a6a48';
@@ -101,33 +100,21 @@ function ferryLandings(parts, obstacles) {
  */
 function beavers(parts, obstacles) {
   const { beavers: home } = GORGE.wild;
-  const kit = building('beaverworks');
-  const lay = (name, place, along = 1, size = 1) => {
-    const own = kit.hinge(name);
-    const frame = standing(place).multiply(stretched(along * size, size, size));
-    setDown(parts, kit, frame.multiply(moved(-own.x, -own.y, -own.z)), [name]);
-  };
+  const works = beaverWorks(parts);
   // Down to the lowest of the ground round it, or to the water.
   const round = Array.from({ length: 12 }, (_, k) => [
     Math.cos((k * Math.PI) / 6) * 2.6,
     Math.sin((k * Math.PI) / 6) * 2.6,
   ]);
   const bank = Math.max(GORGE.level, Math.min(...round.map(([dx, dz]) => terrainHeight(home.x + dx, home.z + dz))));
-  lay('lodge', { x: home.x, y: bank - 0.1, z: home.z, ry: home.rotation });
+  works.lodge({ x: home.x, y: bank - 0.1, z: home.z, ry: home.rotation });
   obstacles.push({ x: home.x, z: home.z, radius: 2.1 });
   // The pond it holds is behind it, at the head of the arm; the sticks lean against it from the lake's side.
   const [from, to] = [
     { x: -91, z: 1181 },
     { x: -75, z: 1181 },
   ];
-  const lengths = 4;
-  for (let k = 0; k < lengths; k++) {
-    const at = s => from.x + ((to.x - from.x) * s) / lengths;
-    // Every other one is the mirror image of the one before, so that they end alike where they meet.
-    const along = Math.abs(to.x - from.x) / lengths / 4;
-    if (k % 2) lay('dam', { x: at(k + 1), y: GORGE.level, z: from.z }, -along);
-    else lay('dam', { x: at(k), y: GORGE.level, z: from.z }, along);
-  }
+  works.dam(from, to, GORGE.level);
   obstacles.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, radius: 0.5 });
   // The stumps, on the bank round the lodge, too low to stop a car.
   const random = createRandom(6451);
@@ -136,7 +123,7 @@ function beavers(parts, obstacles) {
     const r = 5 + random() * 7;
     const [x, z] = [home.x + Math.cos(a) * r, home.z + Math.sin(a) * r];
     if (GORGE.waterOut(x, z) < 0.5 || !gorgeIsClear(x, z, 0)) continue;
-    lay(k % 3 === 2 ? 'stump.b' : 'stump.a', { x, y: terrainHeight(x, z), z, ry: a }, 1, 0.85 + random() * 0.5);
+    works.stump(k, { x, y: terrainHeight(x, z), z, ry: a }, 0.85 + random() * 0.5);
   }
 }
 

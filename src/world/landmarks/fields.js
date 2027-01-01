@@ -19,7 +19,8 @@ import { terrainHeight } from '../terrain.js';
 import { SWAY, detailMap, groundMaterial } from '../detail.js';
 import { STALKS, SUNK, cropStalks } from '../stalks.js';
 import { TRAMPLE_PARS, cutTrample, growsTall, pressTrample, trampleUniforms } from '../trample.js';
-import { PartsBuilder, flatMaterial, smoothColorMaterial, createSmoke } from '../build.js';
+import { PartsBuilder, smoothColorMaterial, createSmoke } from '../build.js';
+import { createGulls, followPlough } from '../gulls.js';
 import { farmBuilding, roundBale, within } from './farmbuildings.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
@@ -1153,21 +1154,6 @@ export function chaffCloud(scene) {
   return mesh;
 }
 
-/** Gulls that wheel round behind the plough, looking for worms. One instanced mesh. */
-export function gullFlock(scene, count) {
-  const parts = new PartsBuilder()
-    .box(0.5, 0.16, 0.18, '#f4f3ec')
-    .box(0.14, 0.12, 0.12, '#f4f3ec', { x: 0.3, y: 0.06 })
-    .box(0.08, 0.04, 0.05, '#e0b649', { x: 0.4, y: 0.05 });
-  for (const side of [-1, 1]) {
-    parts.box(0.3, 0.03, 0.55, '#dfe2df', { y: 0.1, z: side * 0.32, rx: side * 0.35 });
-    parts.box(0.22, 0.03, 0.4, '#5d625f', { x: -0.02, y: 0.24, z: side * 0.75, rx: side * -0.15 });
-  }
-  const mesh = new THREE.InstancedMesh(parts.geometry(), flatMaterial('#ffffff', { vertexColors: true }), count);
-  scene.add(mesh);
-  return mesh;
-}
-
 /** Where the cottage and the shed stand at the end of the track, each as [to the right, to the front] of the farmstead. */
 const COTTAGE = [-5.6, -2.4];
 const SHED = [4.6, -2.8];
@@ -1275,7 +1261,6 @@ export function buildFields(scene, obstacles) {
     if (worker.standing) scene.add(worker.standing.mesh);
   }
   shareGround(workers);
-  const gulls = gullFlock(scene, 4);
   const chaff = chaffCloud(scene);
   // Everywhere the machines take them, out to the plots' far corners and a little beyond, so
   // neither is drawn while the fields are out of view.
@@ -1290,7 +1275,8 @@ export function buildFields(scene, obstacles) {
   const middle = new THREE.Vector3(FIELDS.x, terrainHeight(FIELDS.x, FIELDS.z), FIELDS.z);
   const area = new THREE.Sphere().setFromPoints(corners, middle);
   area.radius += 15;
-  gulls.boundingSphere = chaff.boundingSphere = area;
+  chaff.boundingSphere = area;
+  const gulls = createGulls(scene, 4, { middle: area.center, reach: area.radius });
   const dummy = new THREE.Object3D();
   const colliders = [];
   /** The ground the plough's shares are in. */
@@ -1339,7 +1325,8 @@ export function buildFields(scene, obstacles) {
       const farFromFields = distance > 220;
       // From the valley the machines are specks; skip drawing them.
       const inSight = distance < 330;
-      gulls.visible = chaff.visible = inSight;
+      chaff.visible = inSight;
+      gulls.show(inSight);
       for (const worker of workers) worker.machine.root.visible = inSight;
       for (const worker of workers) {
         const { route, machine } = worker;
@@ -1434,20 +1421,7 @@ export function buildFields(scene, obstacles) {
       }
       chaff.instanceMatrix.needsUpdate = true;
 
-      // The gulls circle a few metres behind the plough.
-      for (let i = 0; i < 4; i++) {
-        const a = time * (0.5 + i * 0.07) + i * 1.7;
-        const cx = plougher.position.x - plougher.facing.x * 7;
-        const cz = plougher.position.z - plougher.facing.z * 7;
-        const radius = 3.5 + i * 0.8;
-        const x = cx + Math.cos(a) * radius;
-        const z = cz + Math.sin(a) * radius;
-        dummy.position.set(x, terrainHeight(x, z) + 3 + Math.sin(time * 1.3 + i) * 0.8 + i * 0.4, z);
-        dummy.rotation.set(0.3, -a - Math.PI / 2, 0, 'YXZ'); // flying round the circle, banked into it
-        dummy.updateMatrix();
-        gulls.setMatrixAt(i, dummy.matrix);
-      }
-      gulls.instanceMatrix.needsUpdate = true;
+      followPlough(gulls, time, plougher.position, plougher.facing);
     },
   };
 }

@@ -425,7 +425,10 @@ test('the town is a few draw calls and its buildings are left for after the star
   // 60,000 of the triangles, until the camera is near.
   assert.ok(calls <= 50, `${calls} meshes`);
   assert.ok(machines < 135000, `${machines} triangles of machines on the plots, were they all near`);
-  assert.ok(triangles - per(0) + per(1) < 268000, `${Math.round(triangles - per(0) + per(1))} triangles`);
+  // 268,000 with people of plain boxes. The modelled ones add 49,326, near and far shapes counted
+  // together though only one of them is drawn: 48 builders, buyers and gardeners are in the meshes of
+  // their place and take 29,500 fewer from 90 m, and the children and whoever walks about are the rest.
+  assert.ok(triangles - per(0) + per(1) < 317326, `${Math.round(triangles - per(0) + per(1))} triangles`);
   // A roof over the emergency entrance's bay, for the camera.
   const { canopy } = NEWTOWN.hospital;
   const under = landmarks.roofs.some(roof => {

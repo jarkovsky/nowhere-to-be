@@ -34,6 +34,7 @@ place by place. [The record of typed shapes](#the-record-of-typed-shapes) says w
 | `kit/coast/`       | What the fjord's and the Lofoten shore's add to it: shingles that turn corners, lapped and upright boards, crosses.    |
 | `kit/north/`       | What the northern animals share: the lynx's head, sitting or walking, and the swans, grown and young.                  |
 | `kit/savanna/`     | Beasts of one skin that bends: shapes melted together, thinned, striped or patched, and hung on joints.                |
+| `kit/small/`       | What the valley's small wild animals share: eyes, a coat of spines, a stork of any colour, a nest of sticks.           |
 | `kit/swamp/`       | What the wading birds share: necks, beaks, folded and spread wings.                                                    |
 | `kit/wild/`        | What the horned animals of the mountains share: thin legs on narrow hoofs, ears, eyes and noses.                       |
 | `kit/yard/`        | What the paver, the forklift, the mixer lorry and the mower share, and a clean front for a lorry seen from far off.    |
@@ -267,6 +268,12 @@ Whatever asks outright keeps its model in the first file, as long as the census 
 made at the start belongs in both. `tests/vehiclepacks.test.js` holds this, and
 `tests/placepacks.test.js` what the first file may weigh.
 
+The wild animals of the valley, the forest and the gorge that live out of sight of the start do too, each kind in a
+pack of its own (`src/world/wildcensus.js`). That follows from where a kind is met, which its row in `KINDS`
+(`src/world/critters.js`, and the like in `forestcritters.js` and `gorgecritters.js`) says with the function that
+makes it: give a new one a row there, and have it ask for its models before it puts anything in the scene. One whose
+model a far land has too comes in that land's pack as well, as a land waits for its own pack only.
+
 A building that stands once is set down with `building(name)` (`src/world/landmarks/homes.js`):
 `building('cabin').add(parts, { x, y, z, ry })` makes it part of the mesh of what it stands among. A
 pane lights up at night if its glass is one of the kit's `PANES` colours (`kit/house`), each a turn
@@ -357,6 +364,10 @@ no `far.<name>` for are drawn near from any distance. So is a building whose far
 a node `far`, where a place sets it down in pieces (`add(parts, place, names)`): that far shape stands for
 all of the model at once, and a place gains by it only where it sets the model down whole, with
 `add(parts, place)`. A model that is only ever set down in pieces is to be a kit.
+
+A person (`src/world/people.js`) changes over in the same way, by themself, wherever `place` or `bothShapes` sets
+them down. Their far shape is in blocks that turn at the same joints as they do, so it has whatever pose and
+clothes they have; `geometriesApart` measures it, and `tests/people.test.js` holds every trade and pose to it.
 
 What lies on the ground or is stretched is set down with `setDown` (`src/world/landmarks/setdown.js`), and
 changes over by the same rule: its far shape is tilted and stretched with it, and is as many times further

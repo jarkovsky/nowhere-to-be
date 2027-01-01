@@ -6,13 +6,13 @@
 // lawns round the town's houses, the flags of their paths, and the long grass that grows by the
 // road. Nothing here is solid, or stands up to any height but the blades of grass.
 import * as THREE from 'three';
-import { createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { clamp, createRandom, lerp, valueNoise } from '../../core/math.js';
 import { localFrame } from '../build.js';
 import { groundMaterial } from '../detail.js';
 import { groundColorAt, groundColors } from '../groundcolor.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { PORT_GARDENS } from '../townground.js';
+import { PORT_GARDENS, PORT_KINDS } from '../townground.js';
 
 /** The side of a bay of concrete, and how far over the ground each kind of thing lies: none may flicker with what is under it. */
 const BAY = 8;
@@ -85,7 +85,8 @@ class Sheet {
         [bx - nx, bz - nz],
         [ax - nx, az - nz],
       ],
-      y,
+      // One that runs the other way lies a hair higher, so that two do not flicker where they cross.
+      Math.abs(bx - ax) > Math.abs(bz - az) ? y + 0.004 : y,
       color,
     );
   }
@@ -122,7 +123,18 @@ const STANDING = [
     ...HARBOUR.containers.stacks,
   ],
 ].map(({ x, z, halfX, halfZ }) => [x - halfX + 0.5, x + halfX - 0.5, z - halfZ + 0.5, z + halfZ - 0.5]);
-const hidden = (x, z) => STANDING.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
+/** And the row of merchants' houses, which stands aslant: its frame, and how far it goes to either side and before and behind. */
+const ROW = HARBOUR.town.row;
+const ROW_HALF = PORT_KINDS.wharf.halfZ;
+const hidden = (x, z) => {
+  const [dx, dz] = [x - ROW.x, z - ROW.z];
+  const [along, out] = [
+    dx * Math.cos(ROW.rotation) - dz * Math.sin(ROW.rotation),
+    dx * Math.sin(ROW.rotation) + dz * Math.cos(ROW.rotation),
+  ];
+  if (Math.abs(along) < ROW.half - 2 && Math.abs(out) < ROW_HALF) return true;
+  return STANDING.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
+};
 
 /** The bays: a joint along each side, and here and there a bay lighter or darker than the rest. */
 function* bays(sheet, random) {
@@ -267,7 +279,7 @@ function* lines(sheet, random) {
     const [x0, x1, half] = [landRail + 3.2, landRail + 7.6, 3.4];
     box(x0, x1, z - half, z + half, yellow);
     for (let k = -2; k <= 2; k++)
-      line(x0 + 0.2, z + k * 1.3 - 1, x1 - 0.2, z + k * 1.3 + 0.7, { ...yellow, worn: 0.4 });
+      line(x0 + 0.2, z + k * 1.15 - 0.85, x1 - 0.2, z + k * 1.15 + 0.85, { ...yellow, worn: 0.4 });
   }
   yield 'lines';
   for (const z of [slipway.z0 - 2, slipway.z1 + 2]) line(slipway.x0 - 3, z, 1222, z, yellow);
@@ -350,7 +362,8 @@ function marks(sheet, random) {
         const [p, q] = [point(i / steps), point((i + 1) / steps)];
         if (!onQuay(...p) || !onQuay(...q) || hidden(...p) || hidden(...q)) continue;
         const dark = 0.98 - 0.2 * Math.sin((Math.PI * (i + 0.5)) / steps);
-        sheet.strip(...p, ...q, 0.26, y, (x, z) => sheet.under(x, z, dark));
+        // Every other piece lies a hair higher: they overlap at the bends.
+        sheet.strip(...p, ...q, 0.26, y + (i % 2) * 0.01, (x, z) => sheet.under(x, z, dark));
       }
     }
   }
@@ -437,8 +450,8 @@ const outOf = ({ half, back, front }, x, z) =>
 function* flags(sheet, random) {
   for (const plot of PORT_GARDENS) {
     const at = localFrame(plot.spot.x, plot.spot.z, plot.spot.rotation);
-    // The flags: from the step to the gate, and on down to the road.
-    const from = plot.doorstep ?? 4.9;
+    // The flags: from the step down to the road.
+    const from = plot.doorstep;
     const paths = [HARBOUR.road, HARBOUR.street, HARBOUR.quayside];
     for (let lz = from; lz < 22; lz += 0.82) {
       const near = [0, 0.82].map(dz => at(plot.gate, lz + dz));
@@ -452,7 +465,17 @@ function* flags(sheet, random) {
       ].map(([dx, dz]) => at(plot.gate + dx + (random() - 0.5) * 0.06, lz + dz));
       tone.set(FLAGS[Math.floor(random() * 3)]);
       const color = [tone.r, tone.g, tone.b];
-      const [a, b, c, d] = corners.map(p => [p.x, terrainHeight(p.x, p.z) + 0.085, p.z, ...color]);
+      const [a, b, c, d] = corners.map(p => [p.x, terrainHeight(p.x, p.z) + 0.075, p.z, ...color]);
+      // Where the ground dips between its corners a flag is bedded as much deeper, so that no tyre sinks into it.
+      const over = [
+        [a, b, c],
+        [a, c, d],
+      ].map(three => {
+        const [x, y, z] = [0, 1, 2].map(i => (three[0][i] + three[1][i] + three[2][i]) / 3);
+        return y - terrainHeight(x, z);
+      });
+      const dip = clamp(Math.max(...over) - 0.075, 0, 0.14);
+      for (const corner of [a, b, c, d]) corner[1] -= dip;
       sheet.triangle(a, b, c, SLOPE);
       sheet.triangle(a, c, d, SLOPE);
     }
@@ -460,11 +483,11 @@ function* flags(sheet, random) {
   }
 }
 
-/** Long grass on the slope of the town: by the road and the street, round the gardens' fences, and in patches between. */
+/** Long grass on the slope of the town: by the road and the street, and in patches between the lawns. */
 function* slope(sheet, random) {
   const tips = ['#d9c06c', '#bdb25c', '#a2a653', '#8a9b4b'].map(color => new THREE.Color(color));
   const ways = [HARBOUR.road, HARBOUR.street, HARBOUR.quayside];
-  // The houses' own: the church and the office have no fence for it to grow along.
+  // The houses' own: round the church and the office it may grow nearer.
   const plots = PORT_GARDENS.slice(0, HARBOUR.town.houses.length);
   const clear = (x, z) => {
     if (x > 1158 && HARBOUR.onFlat(x, z)) return false;
@@ -510,18 +533,6 @@ function* slope(sheet, random) {
     const [x, z] = [lerp(1052, 1168, random()), lerp(40, 250, random())];
     for (let i = 0; i < 5; i++) grow(x + (random() - 0.5) * 3, z + (random() - 0.5) * 3, 0.55);
     if (k % 12 === 11) yield 'slope';
-  }
-  // And against the fences.
-  for (const { spot, half, back, front } of plots) {
-    const at = localFrame(spot.x, spot.z, spot.rotation);
-    for (let k = 0; k < 11; k++) {
-      const t = random() * 2 - 1;
-      const p =
-        k % 3
-          ? at((half + 0.55) * (k % 2 ? 1 : -1), lerp(back, front, (t + 1) / 2))
-          : at(half * t, k % 2 ? front + 0.55 : back - 0.55);
-      grow(p.x, p.z, 0.34);
-    }
   }
   yield 'slope';
 }

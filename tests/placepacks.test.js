@@ -254,7 +254,7 @@ test('a place is not built before its models are here: with no connection, with 
   assert.deepEqual(wrong, [], 'and nothing asks for a model that is not here');
   // They are not sent for again at once, but after a while.
   const before = fetched.length;
-  for (let k = 0; k < 12; k++) {
+  for (let k = 0; k < Math.ceil(needed.length / 3); k++) {
     want();
     await settle();
   }

@@ -130,9 +130,9 @@ for k in range(12):
     place = Place(tuple(out * FLAT), (math.cos(angle), 0, -math.sin(angle)))
     pane(house, place, -half + 0.01, SEAT + 0.02, half - 0.01, HEAD + 0.01, PANES[0], DEEP, out=0.03, back=-0.01)
     house.bar(place(-half, SEAT, 0.02), place(-half, HEAD + 0.02, 0.02), place.out, 0.05, 0.04, RED)
-house.lathe((0, 0, 0), [(EAVE - 0.07, HEAD - 0.02), (EAVE, HEAD - 0.01), (EAVE, HEAD + 0.05), (0.13, 15.38), (0.12, 15.6), (0.23, 15.62), (0.25, 15.72), (0.23, 15.9),
+house.lathe((0, 0, 0), [(EAVE - 0.07, HEAD - 0.02), (EAVE, HEAD - 0.01), (EAVE, HEAD + 0.05), (0.13, 15.38), (0.12, 15.6), (0.24, 15.63), (0.23, 15.9),
                         (0.1, 15.99), (0.0, 16.0)], RED, sides=12, crease=35)
-house.beam((0, 15.95, 0), (0, 16.55, 0), 0.03, 0.03, STEEL)
+house.beam((0, 15.95, 0), (0, 16.55, 0), 0.03, 0.03, STEEL, up=(0, 0, 1))
 
 tower = house.node('tower')
 bake_shade([tower], reach=0.9, darkest=0.5)

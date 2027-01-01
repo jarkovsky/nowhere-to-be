@@ -5,103 +5,30 @@
 // ground let the car come close, and run out of its way at the last moment (see dodge.js).
 //
 // The deer, ducks, sheep, rabbit, cows and foxes are drawn from their models made in Blender, and
-// step and stand as animals.js has them; the geese, the eagles and the fish are built here from blocks.
+// step and stand as animals.js has them; the geese and the fish are made of pieces that turn on each other (see
+// creatures.js), and so are the eagles (see soaring.js).
 import * as THREE from 'three';
 import { angleDelta, createRandom, damp, smoothstep } from '../core/math.js';
 import { createRest } from '../core/resting.js';
 import { FARM, FJORD, HABITATS, LAKE } from './layout.js';
 import { terrainHeight } from './terrain.js';
-import { ANIMAL_BEVEL, PartsBuilder, localFrame } from './build.js';
+import { localFrame } from './build.js';
 import { createWolves } from './wolves.js';
 import { createChickens } from './chickens.js';
 import { createHerds } from './herds.js';
 import { createOrcas } from './orcas.js';
 import { createDodge, stepDodge } from './dodge.js';
+import { createEagle } from './soaring.js';
+import { createCreatures, spread } from './creatures.js';
 import { createCritters } from './critters.js';
 import { animalKit, createFlock, giveWay, standIn } from './animals.js';
 
 const CREAM = '#eee4c9';
 
-/** The flock of geese: one instanced mesh for the bodies and one for the wings. */
-function geeseFlock(scene, count) {
-  const unlit = { castShadow: false, receiveShadow: false };
-  const body = new PartsBuilder({ bevel: ANIMAL_BEVEL })
-    .box(1, 0.36, 0.42, '#8a8679')
-    .box(0.7, 0.12, 0.14, '#33362f', { x: 0.75, y: 0.08 })
-    .box(0.24, 0.2, 0.18, '#33362f', { x: 1.15, y: 0.12 })
-    .box(0.3, 0.16, 0.38, '#d9d4c4', { x: -0.55 })
-    .mesh(unlit);
-  // The wing extends along +Z from its hinge; the left wing is the same one turned half over.
-  const wing = new PartsBuilder({ bevel: ANIMAL_BEVEL }).box(0.55, 0.05, 1.1, '#6f6c62', { z: 0.55 }).mesh(unlit);
-  const bodies = new THREE.InstancedMesh(body.geometry, body.material, count);
-  const wings = new THREE.InstancedMesh(wing.geometry, wing.material, count * 2);
-  // Round the lead goose, big enough for the whole V and its wings, so the flock isn't drawn while it is out of view.
-  const bounds = new THREE.Sphere(new THREE.Vector3(), 25);
-  for (const mesh of [bodies, wings]) {
-    mesh.boundingSphere = bounds;
-    scene.add(mesh);
-  }
-  const dummy = new THREE.Object3D();
-  const hinge = new THREE.Object3D();
-  dummy.add(hinge);
-  return {
-    place(i, x, y, z, heading, flap) {
-      dummy.position.set(x, y, z);
-      dummy.rotation.set(0, heading, 0);
-      dummy.updateMatrixWorld();
-      bodies.setMatrixAt(i, dummy.matrix);
-      for (const side of [-1, 1]) {
-        hinge.position.set(0, 0.1, side * 0.2);
-        hinge.rotation.set(side > 0 ? flap : Math.PI - flap, 0, 0);
-        hinge.updateMatrixWorld();
-        wings.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), hinge.matrixWorld);
-      }
-    },
-    /** Sends the new places, and moves the bounds along with the lead goose at `lead`. */
-    done(lead) {
-      bounds.center.copy(lead);
-      bodies.instanceMatrix.needsUpdate = true;
-      wings.instanceMatrix.needsUpdate = true;
-    },
-  };
-}
-
-/**
- * A golden eagle with its wings spread for soaring, as one rigid mesh. A sea eagle, with `sea`,
- * has a paler head, a bigger yellow beak and a white tail.
- */
-export function eagle(sea = false) {
-  const brown = sea ? '#6b5a49' : '#5e4632';
-  const parts = new PartsBuilder({ bevel: ANIMAL_BEVEL })
-    .box(1.1, 0.34, 0.42, brown)
-    .box(0.36, 0.3, 0.3, sea ? '#ddd3bf' : '#b48a4e', { x: 0.66, y: 0.06 })
-    .box(sea ? 0.26 : 0.18, sea ? 0.16 : 0.12, 0.12, '#e0b649', { x: 0.9, y: 0.02 })
-    .box(0.5, 0.06, 0.62, sea ? '#f1ede2' : brown, { x: -0.72, y: 0.04 });
-  for (const side of [-1, 1]) {
-    // Broad inner wing, narrower outer wing tipped up a little more, and splayed tip feathers,
-    // each going on from the end of the one inside it.
-    parts.box(0.66, 0.06, 1.2, brown, { x: 0.02, y: 0.08, z: side * 0.78, rx: -side * 0.1 });
-    parts.box(0.5, 0.05, 0.9, '#4d3a2a', { x: 0.04, y: 0.24, z: side * 1.8, rx: -side * 0.22 });
-    for (let k = 0; k < 3; k++) {
-      parts.box(0.12, 0.03, 0.42, '#3f3024', { x: 0.2 - k * 0.17, y: 0.4, z: side * 2.42, rx: -side * 0.3 });
-    }
-  }
-  const root = new THREE.Group();
-  root.add(parts.mesh({ receiveShadow: false }));
-  root.scale.setScalar(1.4); // a little larger than life, so it can be spotted from the ground
-  return root;
-}
-
-export function fish() {
-  const root = new THREE.Group();
-  root.add(
-    new PartsBuilder({ bevel: ANIMAL_BEVEL })
-      .add(new THREE.IcosahedronGeometry(0.3, 0), '#9fb2a8', { sx: 1.7, sy: 0.8, sz: 0.6 })
-      .box(0.3, 0.36, 0.06, '#8aa198', { x: -0.62 })
-      .mesh({ castShadow: false, receiveShadow: false }),
-  );
-  return root;
-}
+/** How far up its model a goose's middle is, and how large it is drawn. */
+const GOOSE = { middle: 0.6, size: 1.15 };
+/** How far up its model the middle of a fish is. */
+const TROUT_MIDDLE = 0.3;
 
 /** The coats of the cows in the paddock: two black and white, and a brown one. */
 const COW_COATS = ['#f1ece0', '#b98a5e', '#f1ece0'];
@@ -236,29 +163,36 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
   let cowsLookUp = 0;
 
   const flock = HABITATS.geese;
-  const geese = geeseFlock(scene, 7);
+  const geese = createCreatures(scene, 'wildgoose', 7, { middle: { x: 0, y: 0, z: 0 }, reach: 25, high: GOOSE.middle });
+  geese.mesh.castShadow = geese.mesh.receiveShadow = false;
+  geese.show(true);
   const leadGoose = new THREE.Vector3();
 
-  const soarer = eagle();
+  const soarer = createEagle();
   const eyrie = HABITATS.eagle;
   const eagleHeight = terrainHeight(eyrie.x, eyrie.z) + eyrie.height;
-  scene.add(soarer);
+  scene.add(soarer.root);
   // Sea eagles over the Lofoten bay, a long way off from everything else.
   const seaEagles = HABITATS.seaEagles.map(circuit => {
-    const bird = eagle(true);
-    bird.visible = false;
-    scene.add(bird);
+    const bird = createEagle(true);
+    bird.root.visible = false;
+    scene.add(bird.root);
     return { bird, ...circuit };
   });
   const orcas = createOrcas(scene);
 
-  const jumper = fish();
+  const jumper = createCreatures(scene, 'trout', 1, {
+    middle: { x: LAKE.x, y: LAKE.level, z: LAKE.z },
+    reach: Math.max(LAKE.rx, LAKE.rz) + 5,
+    high: TROUT_MIDDLE,
+  });
+  jumper.mesh.castShadow = jumper.mesh.receiveShadow = false;
   const splash = new THREE.Mesh(
     new THREE.RingGeometry(0.4, 0.75, 14),
     new THREE.MeshBasicMaterial({ color: '#eef8f4', transparent: true, opacity: 0, depthWrite: false }),
   );
   splash.rotation.x = -Math.PI / 2;
-  scene.add(jumper, splash);
+  scene.add(splash);
   const leap = { x: LAKE.x, z: LAKE.z, heading: 0, start: -10, next: 3 };
 
   const bunny = standIn();
@@ -400,26 +334,28 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
   /** The eagle circles over the hut on the hill, banking into the turn. */
   function updateEagle() {
     const a = (time / eyrie.period) * Math.PI * 2;
-    soarer.position.set(
+    soarer.root.position.set(
       eyrie.x + Math.cos(a) * eyrie.radius,
       eagleHeight + Math.sin(time * 0.3) * 3,
       eyrie.z + Math.sin(a) * eyrie.radius,
     );
-    soarer.rotation.set(0.35, Math.atan2(-Math.cos(a), -Math.sin(a)), 0, 'YXZ'); // inner wing down
+    soarer.root.rotation.set(0.35, Math.atan2(-Math.cos(a), -Math.sin(a)), 0, 'YXZ'); // inner wing down
+    soarer.soar(time);
   }
 
   /** The sea eagles circle slowly over the bay, banking into the turn; only drawn when the player is near. */
   function updateSeaEagles(player) {
     for (const { bird, x, z, radius, height, period, phase } of seaEagles) {
-      bird.visible = Math.hypot(player.x - x, player.z - z) < 700;
-      if (!bird.visible) continue;
+      bird.root.visible = Math.hypot(player.x - x, player.z - z) < 700;
+      if (!bird.root.visible) continue;
       const a = (time / period) * Math.PI * 2 + phase;
-      bird.position.set(
+      bird.root.position.set(
         x + Math.cos(a) * radius,
         FJORD.level + height + Math.sin(time * 0.3 + phase) * 3,
         z + Math.sin(a) * radius,
       );
-      bird.rotation.set(0.35, Math.atan2(-Math.cos(a), -Math.sin(a)), 0, 'YXZ');
+      bird.root.rotation.set(0.35, Math.atan2(-Math.cos(a), -Math.sin(a)), 0, 'YXZ');
+      bird.soar(time + phase * 7);
     }
   }
 
@@ -434,10 +370,16 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       const x = flock.x + Math.cos(a) * radius;
       const z = flock.z + Math.sin(a) * radius;
       const y = flock.height + Math.sin(time * 0.7 + i) * 0.4;
-      geese.place(i, x, y, z, Math.atan2(-Math.cos(a), -Math.sin(a)), Math.sin(time * 5 + i * 0.7) * 0.5);
+      const beat = time * 5 + i * 0.7;
+      spread(geese.all[i], 0.06 + Math.sin(beat) * 0.5, Math.sin(beat - 0.9) * 0.4 - 0.05);
+      geese.all[i].neck.turn.y = 0.12 * Math.sin(time * 0.4 + i * 2);
+      const yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
+      geese.put(i, { x, y: y - Math.sin(beat) * 0.05, z, yaw, size: GOOSE.size });
       if (i === 0) leadGoose.set(x, y, z);
     }
-    geese.done(leadGoose);
+    // The flock isn't drawn while it is out of view: what it is judged by is round the lead goose, and holds the whole V.
+    geese.mesh.geometry.boundingSphere.center.copy(leadGoose);
+    geese.pose();
   }
 
   /** Every few seconds a fish jumps somewhere on the lake, preferably where the player can see it. */
@@ -459,15 +401,20 @@ export function createWildlife(scene, { onCall = () => {} } = {}) {
       Object.assign(leap, { heading: random() * Math.PI * 2, start: time, next: 4 + random() * 5 });
     }
     const t = (time - leap.start) / 1.1;
-    jumper.visible = t >= 0 && t <= 1;
-    if (jumper.visible) {
+    const leaping = t >= 0 && t <= 1;
+    jumper.show(leaping);
+    if (leaping) {
       const along = (t - 0.5) * 2.4;
-      jumper.position.set(
-        leap.x + Math.cos(leap.heading) * along,
-        LAKE.level - 0.3 + Math.sin(t * Math.PI) * 1.5,
-        leap.z - Math.sin(leap.heading) * along,
-      );
-      jumper.rotation.set(0, leap.heading, Math.cos(t * Math.PI) * 0.9);
+      jumper.put(0, {
+        x: leap.x + Math.cos(leap.heading) * along,
+        y: LAKE.level - 0.3 + Math.sin(t * Math.PI) * 1.5,
+        z: leap.z - Math.sin(leap.heading) * along,
+        yaw: leap.heading,
+        pitch: Math.cos(t * Math.PI) * 0.9,
+      });
+      // It thrashes from side to side all the way over.
+      jumper.all[0].tail.turn.y = Math.sin(t * 26) * 0.5;
+      jumper.pose();
     }
     // A ring of foam where it lands.
     const after = time - leap.start - 1.1;

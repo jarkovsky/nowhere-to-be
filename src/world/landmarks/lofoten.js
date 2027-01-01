@@ -12,6 +12,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke } from '../build.js';
 import { ribbonMesh, ribbonSlices } from '../scenery.js';
 import { fishingBoat } from '../ships.js';
+import { glowMaterial, glowPoints, setGlow } from '../glow.js';
 import { snowOver } from '../snow.js';
 import { ferryQuay, laidUp, stand } from './fjord.js';
 import { building } from './homes.js';
@@ -76,12 +77,14 @@ const HOUSE = {
   smoke: { x: 2, y: 6.6, z: -0.6 },
 };
 
-/** A wooden house on a footing of field stones, its long side to the road, its boards and its roof painted as its spot says. */
-const house = (parts, obstacles, spot, mirrored) =>
-  stand(parts, obstacles, spot, building('nordlandshus'), HOUSE, {
+/** A wooden house on a footing of field stones, its long side to the road, its boards and its roof painted as its spot says, and a kick sledge by its door. */
+const house = (parts, obstacles, spot, mirrored) => {
+  building('kicksledge')?.add(parts, framer(spot).at(mirrored ? 3.05 : -3.05, 0, 2.95));
+  return stand(parts, obstacles, spot, building('nordlandshus'), HOUSE, {
     mirrored,
     paint: { walls: spot.paint, roof: spot.roof },
   });
+};
 
 /**
  * The white wooden church (see models/whitechurch.py): its tower and its door to the quay, its chancel to the
@@ -265,20 +268,26 @@ const ASHORE = [
   { bearing: -11, hull: '#a5382b' },
 ];
 
+/** How high the red tower's lamp is over its foot, and the glow round it (see models/redtower.py). */
+const LAMP = 14.25;
+const HALO = glowMaterial('#ffc061', 1);
 /** Where the quay's small light stands: to the right of the ramp's hinge as one drives down to it, at the water's edge, so near the quay that no car gets between. */
 const QUAY_LIGHT = { lx: 8.7, lz: 0.2 };
 
 /**
  * The two lights of the shore: the tall red iron tower on the knoll at its end (models/redtower.py), which one steers by
- * from across the bay, its door to the water, and a small white one beside the ferry quay (models/ironlight.py).
+ * from across the bay, its door to the water, and a small white one beside the ferry quay (models/ironlight.py). Gives the
+ * glow round the tower's lamp, which carries over the bay from dusk on.
  */
 function lights(parts, obstacles) {
   const { x, z } = LOFOTEN.lighthouse;
+  const lamp = framer(LOFOTEN.lighthouse).at(0, LAMP, 0);
   building('redtower')?.add(parts, framer(LOFOTEN.lighthouse).at(0, 0, 0));
   obstacles.push({ x, z, radius: 2.9 });
   const quay = framer(LOFOTEN_QUAY);
   building('ironlight')?.add(parts, quay.at(QUAY_LIGHT.lx, 0, QUAY_LIGHT.lz));
   obstacles.push({ ...quay.local(QUAY_LIGHT.lx, QUAY_LIGHT.lz), radius: 1.6 });
+  return glowPoints([{ at: [lamp.x, lamp.y, lamp.z], size: 17 }], HALO);
 }
 
 /** The roads of packed snow: two pale ruts either side of a trodden middle, in one mesh. */
@@ -322,7 +331,7 @@ export function* lofotenSlices(scene, obstacles) {
   yield 'lofoten';
   for (const { bearing, hull } of ASHORE) laidUp(parts, obstacles, LOFOTEN.shore(bearing, 156), 0, 0, 0.2, hull);
   yield 'lofoten';
-  lights(parts, obstacles);
+  scene.add(lights(parts, obstacles));
   yield 'lofoten';
   snowOver(parts);
   yield 'lofoten';
@@ -333,9 +342,11 @@ export function* lofotenSlices(scene, obstacles) {
   const smokes = [chimneys[2], smoking[0]].map(origin => createSmoke(scene, origin, { rise: 6, size: 0.4 }));
   let time = 0;
   return {
-    update(dt) {
+    update(dt, night = 0) {
       time += dt;
       for (const smoke of smokes) smoke.update(time);
+      // Lit in full at dusk, well before the night is.
+      setGlow(HALO, Math.min(1, night * 2.5));
     },
   };
 }

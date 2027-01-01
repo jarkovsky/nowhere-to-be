@@ -5,14 +5,13 @@
 // a pair of ptarmigan that scurry off on foot; a fox mousing in the snow, pouncing now and then,
 // that trots off when a car comes; and a golden eagle circling high over it all. Each is drawn
 // only while the car is near enough to see it.
-import * as THREE from 'three';
 import { angleDelta, clamp, createRandom, damp } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { terrainHeight } from '../terrain.js';
 import { animalKit, createFlock as createModelled } from '../animals.js';
-import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from '../build.js';
+import { SIDES, createCreatures } from '../creatures.js';
 import { KINDS, modelledHerd } from '../herds.js';
-import { eagle } from '../wildlife.js';
+import { createEagle as soaringEagle } from '../soaring.js';
 import { ALPINE_WILD, chamoisLedge } from '../alpine.js';
 
 /** Animals further than this from the car aren't drawn or moved; the eagle, high and large, further. */
@@ -20,20 +19,6 @@ const SEEN = 230;
 const EAGLE_SEEN = 650;
 /** How much smaller than its model the fox in the snow is. */
 const FOX_SCALE = 0.85;
-
-const instanced = (group, build, count, bounds, name) => {
-  const mesh = new THREE.InstancedMesh(
-    build(new PartsBuilder({ bevel: ANIMAL_BEVEL })).geometry(),
-    vertexColorMaterial,
-    count,
-  );
-  mesh.name = name;
-  mesh.castShadow = true;
-  mesh.boundingSphere = bounds;
-  mesh.visible = false;
-  group.add(mesh);
-  return mesh;
-};
 
 /**
  * A herd of the kind called `kindName` in herds.js on its own ground, posed as the herds there are: `spot()` gives a
@@ -159,42 +144,64 @@ export function createFlock(
 
 // --- The small ones: snow hares, ptarmigan and the fox -----------------------------------------
 
-/** A snow hare in its winter white, black only at the tips of its ears, sitting up; facing +X. */
-function snowHare(p) {
-  const WHITE = '#f3f5f7';
-  p.box(0.5, 0.42, 0.34, WHITE, { x: -0.04, y: 0.32, rz: 0.5 })
-    .box(0.26, 0.24, 0.22, WHITE, { x: 0.24, y: 0.62 })
-    .box(0.06, 0.06, 0.06, '#2a2a2c', { x: 0.38, y: 0.64 })
-    .box(0.16, 0.16, 0.16, WHITE, { x: -0.34, y: 0.18 });
-  for (const z of [-0.08, 0.08]) {
-    p.box(0.08, 0.4, 0.06, WHITE, { x: 0.2, y: 0.92, z: z * 1.2, rz: 0.2 });
-    p.box(0.08, 0.1, 0.065, '#2a2a2c', { x: 0.24, y: 1.1, z: z * 1.2, rz: 0.2 });
-    p.box(0.34, 0.1, 0.1, '#e6e9ec', { x: -0.02, y: 0.05, z: z * 1.9 });
-  }
-  return p;
+/** How high a snow hare bounds, in metres, and how far the legs of a ptarmigan go round for each metre it runs. */
+const BOUND = 0.3;
+const SCURRY = 9;
+
+/** `count` snow hares, drawn as the herds are: upright and breathing, or stretched out as they bound away. */
+function snowHares(group, count, name) {
+  const flock = createModelled(group, animalKit('snowhare'), count, { seed: 733 });
+  for (const mesh of flock.meshes) mesh.name = name;
+  flock.hide();
+  return {
+    hide: flock.hide,
+    draw(hares, dt, player) {
+      flock.begin(player);
+      hares.forEach(({ x, z, heading, running, stride }, i) => {
+        // Sitting, it turns its head after a car.
+        const toward = Math.atan2(z - player.z, player.x - x);
+        const watching = running <= 0 && Math.hypot(player.x - x, player.z - z) < 50;
+        const look = watching ? clamp(angleDelta(heading, toward), -0.9, 0.9) : 0;
+        const pitch = running > 0 ? -0.62 : Math.sin(player.time * 2.2 + i * 3) * 0.012;
+        const lift = running > 0 ? Math.abs(Math.sin(stride)) * BOUND : 0;
+        flock.place(i, { x, z, heading, pitch, lift, scale: 0.95, nod: pitch * 0.55, look, steady: true }, dt);
+      });
+      flock.end();
+    },
+  };
 }
 
-/** A ptarmigan in its winter white: plump, with a black eye-stripe and a red comb over the eye; facing +X. */
-function ptarmigan(p) {
-  const WHITE = '#f4f5f6';
-  p.add(new THREE.IcosahedronGeometry(0.2, 1), WHITE, { y: 0.24, sx: 1.25, sy: 0.95, sz: 0.9 })
-    .box(0.16, 0.16, 0.15, WHITE, { x: 0.2, y: 0.4 })
-    .box(0.06, 0.04, 0.155, '#1f1f22', { x: 0.24, y: 0.42 })
-    .box(0.05, 0.03, 0.16, '#c8402f', { x: 0.24, y: 0.46 })
-    .box(0.06, 0.04, 0.05, '#2a2a2c', { x: 0.3, y: 0.39 })
-    .box(0.14, 0.08, 0.16, '#2a2a2c', { x: -0.26, y: 0.28, rz: 0.4 })
-    .box(0.06, 0.08, 0.06, '#e8e2d8', { y: 0.05, z: 0.06 })
-    .box(0.06, 0.08, 0.06, '#e8e2d8', { y: 0.05, z: -0.06 });
-  return p;
+/** `count` ptarmigan about `middle`, within `reach` metres of it: they look about, and scurry on quick legs. */
+function grouse(group, count, name, middle, reach) {
+  const birds = createCreatures(group, 'ptarmigan', count, { middle, reach });
+  birds.mesh.name = name;
+  return {
+    hide: () => birds.show(false),
+    draw(places, dt, player) {
+      birds.show(true);
+      places.forEach(({ x, z, heading, running, stride }, i) => {
+        const going = running > 0 ? 1 : 0;
+        const pieces = birds.all[i];
+        for (const [side, way] of SIDES) pieces[`leg.${side}`].turn.z = going * way * 0.7 * Math.sin(stride);
+        // Nodding as it runs; standing, it looks one way for a while and then the other, and down at the snow.
+        const look = clamp(Math.sin(player.time * 0.7 + i * 2) * 2.5, -1, 1) * 0.8 * (1 - going);
+        const down = going
+          ? 0.12 * Math.sin(stride * 2)
+          : -0.9 * Math.max(0, Math.sin(player.time * 0.9 + i * 4) - 0.7);
+        pieces.head.turn.set(0, look, down);
+        const y = terrainHeight(x, z) + going * 0.02 * Math.abs(Math.sin(stride));
+        birds.put(i, { x, y, z, yaw: heading, pitch: -0.1 * going });
+      });
+      birds.pose();
+    },
+  };
 }
 
-/** A small creature that sits where it is until a car comes near, then runs off a way and sits again, inside its own ground. */
-function createDarters(group, { name, build, homes, radius, shy, run, zigzag, hop, random, seen = SEEN }) {
-  const bounds = new THREE.Sphere(
-    new THREE.Vector3(homes[0].x, terrainHeight(homes[0].x, homes[0].z), homes[0].z),
-    radius * 2 + Math.max(...homes.map(h => Math.hypot(h.x - homes[0].x, h.z - homes[0].z))) + 6,
-  );
-  const mesh = instanced(group, build, homes.length, bounds, name);
+/**
+ * Small creatures that sit where they are until a car comes near, then run off a way and sit again, each inside its own
+ * ground. `drawn` is what draws them (see above), and `strides` how far their legs turn for each metre they run.
+ */
+function createDarters({ drawn, homes, radius, shy, run, zigzag, strides, random, seen = SEEN }) {
   const critters = homes.map(home => ({
     home,
     x: home.x + (random() - 0.5) * radius,
@@ -205,7 +212,6 @@ function createDarters(group, { name, build, homes, radius, shy, run, zigzag, ho
     stride: 0,
     rest: 3 + random() * 6,
   }));
-  const dummy = new THREE.Object3D();
   const keep = c => {
     const out = Math.hypot(c.x - c.home.x, c.z - c.home.z);
     if (out > radius) {
@@ -219,18 +225,7 @@ function createDarters(group, { name, build, homes, radius, shy, run, zigzag, ho
     c.away = Math.atan2(-(c.z - z), c.x - x);
     c.running = 2.6 + random();
   };
-  const place = () => {
-    critters.forEach((c, i) => {
-      const lift = c.running > 0 ? Math.abs(Math.sin(c.stride)) * hop : 0;
-      dummy.position.set(c.x, terrainHeight(c.x, c.z) + lift, c.z);
-      dummy.rotation.set(0, c.heading, c.running > 0 ? -0.2 : 0);
-      dummy.scale.set(c.running > 0 ? 1.15 : 1, c.running > 0 ? 0.85 : 1, 1);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-  };
-  place();
+  const seenBy = { x: 0, z: 0, time: 0 };
   return {
     critters,
     hearHorn(x, z) {
@@ -245,8 +240,7 @@ function createDarters(group, { name, build, homes, radius, shy, run, zigzag, ho
     },
     update(dt, player) {
       const near = Math.hypot(player.x - homes[0].x, player.z - homes[0].z) < seen;
-      mesh.visible = near;
-      if (!near) return;
+      if (!near) return drawn.hide();
       for (const c of critters) {
         if (Math.hypot(c.x - player.x, c.z - player.z) < shy && Math.abs(player.speed ?? 0) > 0.5)
           bolt(c, player.x, player.z);
@@ -257,7 +251,7 @@ function createDarters(group, { name, build, homes, radius, shy, run, zigzag, ho
           c.heading = c.away + swerve;
           c.x += Math.cos(c.heading) * run * dt;
           c.z -= Math.sin(c.heading) * run * dt;
-          c.stride += dt * run * 3;
+          c.stride += dt * run * strides;
           c.rest = 4 + random() * 6;
         } else if ((c.rest -= dt) <= 0) {
           // Now and then it shuffles round to face another way.
@@ -266,7 +260,8 @@ function createDarters(group, { name, build, homes, radius, shy, run, zigzag, ho
         }
         keep(c);
       }
-      place();
+      Object.assign(seenBy, { x: player.x, z: player.z, time: seenBy.time + dt });
+      drawn.draw(critters, dt, seenBy);
     },
   };
 }
@@ -360,7 +355,7 @@ function createFox(group, { x, z, reach }, random) {
 
 /** The golden eagle, circling high over the plateau on still wings, banking into its turn. */
 function createEagle(group, { x, z, radius, y }) {
-  const bird = eagle();
+  const { root: bird, soar } = soaringEagle();
   bird.name = 'alpine-eagle';
   group.add(bird);
   let angle = 0.6;
@@ -368,6 +363,7 @@ function createEagle(group, { x, z, radius, y }) {
     bird.position.set(x + Math.cos(angle) * radius, y + Math.sin(time * 0.21) * 4, z - Math.sin(angle) * radius);
     // Flying anticlockwise seen from above, its head along the circle, leaning in to the left.
     bird.rotation.set(-0.35, angle + Math.PI / 2, 0, 'YXZ');
+    soar(time);
   };
   place(0);
   let time = 0;
@@ -462,27 +458,26 @@ export function* alpineWildSlices(group) {
   });
   yield 'chamois';
 
-  const hareGroup = createDarters(group, {
-    name: 'alpine-hares',
-    build: snowHare,
+  const hareGroup = createDarters({
+    drawn: snowHares(group, hares.length, 'alpine-hares'),
     homes: hares,
     radius: 12,
     shy: 18,
     run: 6.5,
     zigzag: true,
-    hop: 0.35,
+    strides: 1.2,
     random,
   });
   yield 'hares';
-  const birdGroup = createDarters(group, {
-    name: 'alpine-ptarmigan',
-    build: ptarmigan,
+  const roost = { x: birds.x, y: terrainHeight(birds.x, birds.z), z: birds.z };
+  const birdGroup = createDarters({
+    drawn: grouse(group, 2, 'alpine-ptarmigan', roost, 16),
     homes: [birds, { x: birds.x + 1.2, z: birds.z + 0.8 }],
     radius: 6,
     shy: 12,
     run: 2.6,
     zigzag: false,
-    hop: 0.06,
+    strides: SCURRY,
     random,
   });
   yield 'birds';

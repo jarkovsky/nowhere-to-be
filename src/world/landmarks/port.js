@@ -15,6 +15,7 @@ import { PartsBuilder } from '../build.js';
 import { fileOf } from '../../vehicles/modelled.js';
 import { BOX, CONTAINERS, container, containerBlockSlices, containerGeometry, hideInner } from './containers.js';
 import { drawCraft, lightsOf, pointOf } from './craft.js';
+import { standBollard } from './quayline.js';
 import { raise } from './raised.js';
 
 export const WHITE = '#e9e5da';
@@ -58,9 +59,8 @@ export function inFrame(parts, x, y, z, rotation) {
 
 /** A mooring bollard on the quay at (x, z), solid. */
 export function bollard(parts, obstacles, x, z) {
-  parts.add(new THREE.CylinderGeometry(0.28, 0.32, 0.7, 8), '#3b3f42', { x, y: SEA.quay + 0.35, z });
-  parts.add(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 8), '#3b3f42', { x, y: SEA.quay + 0.72, z });
   obstacles.push({ x, z, radius: 0.35 });
+  standBollard(parts, x, SEA.quay, z);
 }
 
 /** A mooring line from `from` to `to`, sagging a little on its way: two straight pieces with a bend low in the middle. */
