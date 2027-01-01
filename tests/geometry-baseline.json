@@ -304,10 +304,7 @@
     "gap-under at 1759.8, 45.1, -1298.8": "found when the checks first reached this place: not looked at yet",
     "one-sided at 1747.8, 46.3, -1391.9": "found when the checks first reached this place: not looked at yet",
     "flicker at 1709.1, 46.1, -1274.6": "found when the checks first reached this place: not looked at yet",
-    "sinks at 1694.3, 46.2, -1262.4": "found when the checks first reached this place: not looked at yet",
-    "sinks at 1708.7, 43.4, -1261.8": "found when the checks first reached this place: not looked at yet",
-    "sinks at 1708.7, 46.1, -1261.8": "found when the checks first reached this place: not looked at yet",
-    "sinks at 1705.7, 46.2, -1262.4": "found when the checks first reached this place: not looked at yet"
+    "sinks at 1694.3, 46.2, -1262.4": "found when the checks first reached this place: not looked at yet"
   },
   "landmark.glacier": {
     "gap-under at 1456.1, 68.8, -1485.7": "found when the checks first reached this place: not looked at yet",
@@ -2460,12 +2457,11 @@
     "sinks at 1456.8, 45.1, 1706.6": "The turtle: it moves, so what the car bumps into goes with it (see colliders in beachwild.js) rather than standing where it was built."
   },
   "landmark.rockcamp": {
-    "floating at 773.2, 59.6, -726.7": "found when the checks first reached this place: not looked at yet",
-    "floating at 767.1, 61.0, -687.3": "found when the checks first reached this place: not looked at yet",
-    "floating at 758.4, 60.8, -712.6": "found when the checks first reached this place: not looked at yet",
-    "floating at 775.0, 59.9, -736.8": "found when the checks first reached this place: not looked at yet",
-    "gap-under at 760.5, 61.4, -699.9": "found when the checks first reached this place: not looked at yet",
-    "gap-under at 761.1, 61.3, -698.2": "found when the checks first reached this place: not looked at yet"
+    "floating at 773.2, 59.6, -726.7": "The firewood stacked by the camp's fire: it has no size until a load of it is brought.",
+    "floating at 768.9, 60.6, -689.7": "The light behind a tent's canvas: it has no size until the tents are lit after dark, once the fire is fed.",
+    "floating at 761.4, 60.6, -719.1": "The light behind a tent's canvas: it has no size until the tents are lit after dark, once the fire is fed.",
+    "floating at 758.4, 60.8, -712.6": "The light behind a tent's canvas: it has no size until the tents are lit after dark, once the fire is fed.",
+    "floating at 775.0, 59.9, -736.8": "The light behind a tent's canvas: it has no size until the tents are lit after dark, once the fire is fed."
   },
   "landmark.rockbeach": {
     "floating at 774.3, 53.2, -893.6": "found when the checks first reached this place: not looked at yet",

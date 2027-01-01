@@ -415,7 +415,6 @@ const ROUGH_FAR = [
   'emergencyhut',
   'ferryquay',
   'hipcottage',
-  'landingstage',
   'logcottage',
   'ringwall',
   'roundtower',
