@@ -158,11 +158,14 @@ function shadowsDrawn(sun, shadows) {
         const { geometry } = object;
         if (object.isMesh && object.castShadow && object.layers.test(camera.layers))
           if (!object.frustumCulled || light.shadow.getFrustum().intersectsObject(object)) {
+            // As the renderer does: what has far shapes settles which of them go into this map.
+            if (object.userData.drawnFar) object.onBeforeShadow(null, object, camera, light.shadow.camera, geometry);
             const whole = Math.min(geometry.drawRange.count, (geometry.index ?? geometry.attributes.position).count);
             // A big shape may have only some of its parts drawn.
             const parts = Array.isArray(object.material) && geometry.groups;
             const corners = parts ? parts.reduce((sum, { count }) => sum + count, 0) : whole;
             frame.triangles += (corners / 3) * (object.isInstancedMesh ? object.count : 1);
+            if (object.userData.drawnFar) object.onAfterShadow(null, object, camera, light.shadow.camera, geometry);
           }
         for (const child of object.children) walk(child);
       };
@@ -209,6 +212,8 @@ function drivePast(name, metres) {
     versions.set(source, source.version);
     if (before === undefined) {
       const { byteLength } = source.array ?? { byteLength: sizes.get(source) };
+      // Some let go of their numbers once they are sent, and the next route sends them anew.
+      sizes.set(source, byteLength);
       source.onUploadCallback?.();
       return byteLength;
     }
@@ -242,6 +247,8 @@ function drivePast(name, metres) {
       ])
         frame.sent += sends(attribute);
       if (casts) return;
+      // As the renderer does: what is far enough off is drawn as its far shape.
+      if (object.userData.drawnFar) object.onBeforeRender(null, scene, camera);
       const corners = Math.min(geometry.drawRange.count, (geometry.index ?? geometry.attributes.position).count);
       frame.calls += Array.isArray(material) ? geometry.groups.length : 1;
       frame.triangles += (corners / 3) * (object.isInstancedMesh ? object.count : 1);
@@ -295,11 +302,11 @@ function drivePast(name, metres) {
  * bring them down when something is made cheaper, and think twice before putting one up.
  */
 const LIMITS = {
-  valley: { sent: 25.6, most: 4.6, refills: 3540, calls: 240, triangles: 820, shaded: 49, atOnce: 165 },
-  forest: { sent: 7.9, most: 0.4, refills: 2960, calls: 122, triangles: 620, shaded: 49, atOnce: 175 },
-  gorge: { sent: 21.5, most: 2.7, refills: 4540, calls: 280, triangles: 1355, shaded: 71, atOnce: 185 },
-  newtown: { sent: 40.6, most: 4.3, refills: 9150, calls: 187, triangles: 1035, shaded: 146, atOnce: 340 },
-  winter: { sent: 46, most: 8.7, refills: 5210, calls: 297, triangles: 1280, shaded: 40, atOnce: 170 },
+  valley: { sent: 25.6, most: 4.6, refills: 3540, calls: 240, triangles: 795, shaded: 46, atOnce: 162 },
+  forest: { sent: 7.9, most: 0.4, refills: 2960, calls: 122, triangles: 620, shaded: 48, atOnce: 169 },
+  gorge: { sent: 21.5, most: 3.5, refills: 4540, calls: 280, triangles: 1280, shaded: 71, atOnce: 185 },
+  newtown: { sent: 40.6, most: 4.3, refills: 9150, calls: 178, triangles: 1010, shaded: 146, atOnce: 340 },
+  winter: { sent: 46, most: 8.7, refills: 5210, calls: 297, triangles: 1230, shaded: 32, atOnce: 149 },
 };
 
 test('what is sent and drawn along the way stays within its limits', () => {
