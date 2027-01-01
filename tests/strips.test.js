@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { runToEnd } from '../src/core/slices.js';
 import { letGoOfShades } from '../src/world/build.js';
-import { FAR_LANDS } from '../src/world/farlands.js';
-import { buildScenery } from '../src/world/scenery.js';
+import { FAR_LANDS, pastBorder } from '../src/world/farlands.js';
+import { buildScenery, wornColumns } from '../src/world/scenery.js';
 import { waySlices } from '../src/world/wayside.js';
 
 /** The colours of every strip under `root`, four numbers a corner, as the graphics card gets them. */
@@ -58,4 +58,57 @@ test('a strip is marked only where its land has rock of its own, and nothing els
       }),
     );
   }
+});
+
+test('where the ground folds beside a way of the highlands its strip frays inwards, and no other land has it so', () => {
+  const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  let gaps = 0;
+  for (const { id, ways } of FAR_LANDS) {
+    for (const way of ways) {
+      assert.equal(!!way.tones?.inward, id === 'highlands', way.id);
+      if (id !== 'highlands') continue;
+      const track = way.kind === 'track';
+      const across = track ? 4 : wornColumns(way.half).length + 2;
+      /** The points of its strips, a row across at a time: where each is, and how much of the way is left there. */
+      const rowsOf = inward =>
+        runToEnd(waySlices({ ...way, tones: { ...way.tones, inward } }, { groundAt: () => 0 })).flatMap(
+          ({ geometry: { attributes } }) => {
+            const { position, verge } = attributes;
+            const point = i => [...position.array.slice(i * 3, i * 3 + 3), verge.getW(i)];
+            return Array.from({ length: position.count / across }, (_, k) =>
+              Array.from({ length: across }, (_, j) => point(k * across + j)),
+            );
+          },
+        );
+      const plain = rowsOf(false);
+      const before = [null, null];
+      rowsOf(true).forEach((row, k) => {
+        const was = plain[k];
+        assert.deepEqual(row.slice(2, -2), was.slice(2, -2), 'only its edges are laid another way');
+        [
+          [0, 1, 2],
+          [across - 1, across - 2, across - 3],
+        ].forEach(([outer, edge, next], side) => {
+          const last = before[side];
+          before[side] = null;
+          // On the old road it turns off from it has none, as it lies on another way there.
+          if (row[outer][3]) {
+            assert.ok(!pastBorder(row[outer][0], row[outer][2]), `${way.id}: an edge that doesn't fray`);
+            return;
+          }
+          gaps += was[outer][3];
+          assert.ok(flat(row[outer], row[edge]) > (track ? 0.07 : 0.3), `${way.id}: too narrow to fray`);
+          assert.ok(
+            flat(row[edge], row[next]) > 0.02 && flat(row[outer], was[edge]) < flat(was[outer], was[edge]) + 1e-4,
+          );
+          // How far out it goes changes little by little, so that its edge has no bites in it.
+          const out = flat(row[outer], was[edge]);
+          before[side] = { at: row[edge], out };
+          if (last && flat(last.at, row[edge]) < 2)
+            assert.ok(Math.abs(out - last.out) < 0.35, `${way.id}: a bite in its edge`);
+        });
+      });
+    }
+  }
+  assert.ok(gaps > 150, `${gaps} of them`);
 });

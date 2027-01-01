@@ -8,7 +8,8 @@ import { terrainHeight } from './terrain.js';
 
 /**
  * The colours of a way's strip and of the wheel tracks worn in it, where the land gives none of its own. A land's own
- * say with `ownRock` that it has rock of its own too (see ribbonGeometry in scenery.js).
+ * say with `ownRock` that it has rock of its own too, and with `inward` that its strips fray where the ground folds beside
+ * them as well (see ribbonGeometry in scenery.js).
  */
 const LAID = { gravel: { strip: '#bdae8b', worn: '#a69676' }, track: { worn: '#b3a078' } };
 /** Long ways are laid in pieces about this long, so that those out of view are skipped. */
@@ -29,7 +30,7 @@ export function* waySlices(way, { from = 0, to = way.path.length, meets = [], gr
     const skip = s =>
       s < a - 0.01 || s > b + path.spacing + 0.01 || spans.some(({ from, to }) => s > from + 0.6 && s < to - 0.6);
     const strips = [];
-    const common = { skip, meets, groundAt, joins, ownRock: tones.ownRock };
+    const common = { skip, meets, groundAt, joins, ownRock: tones.ownRock, inward: tones.inward };
     if (kind === 'track') {
       for (const offset of [-0.85, 0.85]) {
         const rut = { lift: 0.05, offset, across: 1, verge: RUT_VERGE, ...common };
