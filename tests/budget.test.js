@@ -71,11 +71,24 @@ test('traffic nobody can see is moved a few times a second, and still gets as fa
 // The world as the game builds it: what lies near the start, and the rest once that has been drawn.
 let kept = 0;
 let gone = 0;
+/** Where the code wrote to numbers that a shape no longer has, as it was given them anew when it was let go of. */
+const written = new Set();
 /** How many bytes the numbers let go of took up. */
 const sizes = new WeakMap();
 /** Lets go of the shades under `root`, and then does as the renderer does once it has sent them to the graphics card. */
 const drawn = root => {
+  const before = [];
+  root.traverse(({ geometry, isInstancedMesh }) => {
+    if (geometry && !isInstancedMesh) before.push([geometry, { ...geometry.attributes }]);
+  });
   letGoOfShades(root);
+  for (const [geometry, attributes] of before) {
+    for (const [name, was] of Object.entries(attributes)) {
+      if (geometry.attributes[name] === was) continue;
+      const set = () => written.add(`${name}: ${new Error().stack.split('\n')[2].trim()}`);
+      Object.defineProperty(was, 'needsUpdate', { set, configurable: true });
+    }
+  }
   root.traverse(({ geometry, isInstancedMesh }) => {
     if (!geometry || isInstancedMesh) return;
     for (const shades of [geometry.attributes.normal, geometry.attributes.color]) {
@@ -100,7 +113,7 @@ for (const { group } of Object.values(landmarks.places)) if (group) drawn(group)
 later.all(0, 0);
 
 test('nothing looks again at the colours and normals let go of once they are drawn', () => {
-  assert.ok(gone > 50e6 && gone > kept * 5, `let go of ${gone / 1e6} MB and kept ${kept / 1e6} MB`);
+  assert.ok(gone > 50e6 && gone > kept * 3, `let go of ${gone / 1e6} MB and kept ${kept / 1e6} MB`);
   // Then everything goes about its business for a while, the car by each place in turn.
   const places = Object.values(landmarks.places).filter(({ sphere }) => Number.isFinite(sphere.radius));
   const camera = new THREE.PerspectiveCamera(50, 1.44, 0.5, 1900);
@@ -114,6 +127,8 @@ test('nothing looks again at the colours and normals let go of once they are dra
       landmarks.update(0.4, ((i * 50 + step * 40) % 2000) / 2000, { crossingClosed: step < 5, player });
     }
   });
+  // What moves its corners has to say so (see lettingGoOfShades), or it stands still from then on.
+  assert.deepEqual([...written], []);
 });
 
 test('only the landmarks in view, or coming into it, are moved every frame', () => {

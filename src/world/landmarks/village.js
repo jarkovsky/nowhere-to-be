@@ -259,6 +259,8 @@ function surroundings(parts, yard, small, obstacles, frame) {
  */
 function panelDoor(parts) {
   const mesh = parts.mesh();
+  // Its corners move with its panels (see letGoOfShades in build.js).
+  mesh.geometry.userData.moves = true;
   const { position, normal } = mesh.geometry.attributes;
   // Where the models can't be had, it is lit by its faces and has no normals.
   const [stood, faced] = [Float32Array.from(position.array), normal && Float32Array.from(normal.array)];
