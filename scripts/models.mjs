@@ -180,13 +180,15 @@ async function main(words) {
         const started = performance.now();
         const made = join(scratch, `${name}.glb`);
         const script = join(ROOT, 'models', `${name}.py`);
+        let notes;
         try {
           // A script that fails must fail the run, and leaves no compiled Python beside the sources.
-          await promisify(execFile)(
+          const { stdout } = await promisify(execFile)(
             blender,
             ['-b', '--factory-startup', '--python-exit-code', '1', '-P', script, '--', made],
             { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, maxBuffer: 64e6 },
           );
+          notes = stdout.split('\n').filter(line => line.startsWith('NOTE '));
         } catch (error) {
           const said = `${error.stdout ?? ''}${error.stderr ?? ''}`.trim().split('\n').slice(-25).join('\n');
           fail(name, `models/${name}.py failed:\n${said || error.message}`);
@@ -211,6 +213,8 @@ async function main(words) {
           `${name}: ${row.triangles} triangles, ${Math.round(row.bytes / 1000)} kB, ${row.nodes.length} nodes, in ${((performance.now() - started) / 1000).toFixed(1)} s` +
             (over ? ` (over the ${budget.triangles} triangles or ${budget.bytes / 1000} kB a ${kind} may take)` : ''),
         );
+        // What the script has to say of the model, as where its far shape is another colour than it (kit/far).
+        for (const note of notes) console.log(`  ${note.slice(5)}`);
       }
     } finally {
       await rm(scratch, { recursive: true, force: true });

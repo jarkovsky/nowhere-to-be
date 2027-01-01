@@ -21,6 +21,7 @@ place by place. [The record of typed shapes](#the-record-of-typed-shapes) says w
 | `kit/bush/`        | Small things of the savanna: turned, sawn and sewn shapes, birds on the wing and birds that stand.                     |
 | `kit/canyonlands/` | What the canyonlands' rock shares: the beds and their heights, the same as in the rock built in code.                  |
 | `kit/house/`       | The kit buildings are written with: walls with openings, roofs in courses, windows that light up at night.             |
+| `kit/far/`         | Colours the surfaces of a building's far shape by what the building shows there.                                       |
 | `kit/grand/`       | What the bigger buildings add to that: mouldings, roofs that turn corners, towers with domes.                          |
 | `kit/mines/`       | What the mines' buildings add to it: corrugated iron, lying snow, the wheels a rope runs over.                         |
 | `kit/valley/`      | What the valley's small places add to it: sawn posts and braces, palings, open steps, piles, rope, a boat's boards.    |
@@ -287,7 +288,7 @@ So the far shape of a building:
 - has the building's outline from every side: the footing below the ground, the chimneys, the eaves, and
   whatever stands beside the building in the same model (a terrace, a stack of wood, the foot of a mast);
 - has every surface in its own colour and shade: walls, roofs, plinth, doors, shutters, whatever is wider than
-  the far shape may be apart. Bake its shade as the near shape's is baked, and darken its foot the same;
+  the far shape may be apart. The script need not find out what those are: `seen_as` does (below);
 - has no glass of its own. The game takes the panes of the near shape, sets each on the far shape's wall (out
   of a reveal, or back from a bay the far shape leaves out) and lights the same ones at night. Each pane
   needs a wall of the far shape within 1.5 m of it;
@@ -308,16 +309,25 @@ middle, so the far end of a long building changes before the near end; pieces ad
 far shape of a piece is goes by what the piece is:
 
 - a stretch of the building (a bay, an end wall, a wing, a tower) has what a whole building's has: its walls,
-  its roof and its plinth as a few closed solids. Shade it by itself, as its piece is shaded, since its
-  neighbours are no part of it; where the walls of the piece are evened out by their height (`even_walls`),
-  give the far walls corners at the same heights and even them out the same, or, where the shade turns only
-  behind the plinth and under the eaves, even them to what it comes to between; and give a roof that is seen
-  from below at an open end its underside in that colour;
+  its roof and its plinth as a few closed solids, coloured after its piece alone, since its neighbours are no
+  part of it; and a roof that is seen from below at an open end has its underside as a surface of its own;
 - a small piece that repeats (a window in its frame, a dormer, a door) has one closed block, as big as its
   frame and its sill and in their colour. The game sets its panes on the block, so the window is there by day
   and lit at night. A window in a moulded frame is a fifth of a metre from its block, and changes from 125 m;
 - a piece that a far shape would make no cheaper (a pier of twelve triangles, a lamp) has none, and is drawn
   as it is from any distance, alone or among pieces that change over. So is a piece that moves.
+
+Its colours and shades are read off the near shape, by `seen_as` in `kit/far`: make the nodes of the far shape
+with `far_node(house, name)` and, once the near ones have their shade, call `seen_as([far], [walls, roof])`.
+It looks at the building square on to each surface of the far shape and gives that surface the colour and shade
+most of it shows there, as the game's measure has it: four tiles come to one red, a cornice comes out as dark as
+its eaves make it, with nothing typed. One far shape of several nodes goes in one call, each piece of a kit in a
+call of its own. A surface has one colour, so what is to have another is a surface of its own; `npm run models`
+says, for each model it builds, on which surfaces a good part is another colour. It looks 0.3 m before a
+surface and a metre behind it (`proud`, `reach`), so a far wall within a metre of a deep reveal is told from
+it, and a porch that stands further out is for the far shape to have. Older scripts bake the far shape by itself
+instead and set its tones by hand: that is as good where the measure says so, and a far shape made anew takes
+`seen_as`.
 
 A far shape weighs in its file's budget with the near one, a corner 36 bytes, so it is made of few faces
 rather than few solids. What stands a hand proud of a wall (its plinth, white corners, the band round a door)
