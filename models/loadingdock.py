@@ -56,11 +56,20 @@ def deck(house):
         block([(0.1, roofline(0.1) - 0.3), (REACH - 0.15, roofline(REACH - 0.15) - 0.26), (REACH - 0.15, roofline(REACH - 0.15) - 0.1), (0.1, roofline(0.1) - 0.1)])
         block([(0.3, 2.75), (0.3, 2.98), (0.75, 3.5), (1.3, 3.84), (1.9, roofline(1.9) - 0.27), (2.15, roofline(2.15) - 0.27), (1.4, 3.68), (0.87, 3.34)])
     canopy(house, True)
+    lantern(house, 0.0)
     # A lamp under it.
     house.box((-0.08, roofline(1.3) - 0.3, 1.22), (0.08, roofline(1.3) - 0.05, 1.38), IRON, soft=True)
     rings = [[Vector((a * r, y, 1.3 + b * r)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for y, r in ((3.72, 0.3), (3.98, 0.09))]
     house.loft(rings, IRON)
     house.loft([[Vector((a * r, y, 1.3 + b * r)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for y, r in ((3.62, 0.14), (3.74, 0.2))], LAMP, ends=IRON)
+
+
+def lantern(house, x):
+    """A lamp on an arm of pipe out over the canopy's edge, under a shade of enamelled iron: it is seen from over the water."""
+    z = REACH + 0.34
+    house.pipe([(x, OUTER - 0.12, REACH), (x, OUTER + 0.3, REACH + 0.12), (x, OUTER + 0.34, z), (x, OUTER + 0.1, z)], 0.03, IRON, sides=4)
+    house.lathe((x, OUTER - 0.1, z), [(0.33, -0.02), (0.12, 0.2), (0.0, 0.24)], STEEL, sides=8)
+    house.lathe((x, OUTER - 0.1, z), [(0.0, -0.3), (0.15, -0.24), (0.21, -0.1), (0.2, 0.02), (0.0, 0.03)], LAMP, sides=8)
 
 
 def canopy(house, fine):
@@ -86,6 +95,7 @@ def deck_far(house):
                         ((0.1, roofline(0.1) - 0.3), (REACH - 0.15, roofline(REACH - 0.15) - 0.26), (REACH - 0.15, roofline(REACH - 0.15) - 0.1), (0.1, roofline(0.1) - 0.1))):
             house.loft([[Vector((x, y, z)) for z, y in outline] for x in (x0, x1)], WOOD, 180)
     canopy(house, False)
+    house.loft([[Vector((a * r, y, REACH + 0.34 + b * r)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for y, r in ((OUTER - 0.12, 0.28), (OUTER + 0.1, 0.08))], STEEL, 180)
 
 
 def steps(house, fine=True):
