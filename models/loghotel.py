@@ -424,7 +424,7 @@ for sz in (1, -1):
 for x, z, low, top, half in STACKS:
     plain.box((x - half, low, z - half), (x + half, top + 0.72, z + half), STONES[0])
 block(plain, TERRACE, -0.8, DECK + 0.24, STONES[0])
-plain.box((8.15, -0.5, DEEP), (10.85, 0.16, DEEP + 1.55), CAP)
+plain.box((8.15, -0.5, DEEP), (10.85, 0.14, DEEP + 1.55), CAP)
 plain.box((-0.45, -0.3, DEEP), (7.25, 0.58, DEEP + 0.5), STONES[0])
 far = plain.node('far')
 

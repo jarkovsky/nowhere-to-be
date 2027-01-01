@@ -26,6 +26,9 @@
 #   ramp             about its hinge, which is its origin, tipped up to the far end HIGH over the water
 #   towers           with the ramp's far end HIGH over the water
 #   piles            the row to the right of the berth, its origin in the row; the left row is its mirror image
+#   abutment.under, towers.under, piles.under
+#                    a metre of each from where it stops under the water (BED) on down, which the game draws out
+#                    to the bed, however deep that lies under a quay, so that nothing ends in mid-water
 #
 # X to the right as you look out over the water, Y up from the water, Z out from the shore (see kit/house).
 import math
@@ -48,7 +51,9 @@ LOW, HIGH = 0.35, 0.78
 TOWER, OUT, TOP = WIDTH / 2 + 1.2, TO - 0.4, 7.3
 #: The piles: how far to the side of the middle the row is drawn, and how far out each stands.
 ROW, PILES = 7.25, (10.5, 13.3, 16.1, 18.9)
-BED = -3.2
+#: How far under the water the abutment, the towers and the piles are made, and how far up into each the metre of
+#: it that the game draws out to the bed begins.
+BED, LAP = -3.2, 0.05
 
 BLACK, JACKET, ARM, BARREL, ROD = '#34383b', '#b5a880', '#8d9497', '#4c657c', '#b4b9b8'
 PLATES = ['#7d817d', '#858984', '#767a77']
@@ -87,6 +92,9 @@ house.box((-0.4, LOW + 1.1, 0.04), (0.4, LOW + 1.9, 0.075), WHITE, buoy)
 ring = [buoy(math.sin(a) * 0.27, LOW + 1.5 + math.cos(a) * 0.27, 0.125) for a in (2 * math.pi * k / 8 for k in range(9))]
 house.pipe(ring, 0.055, ORANGE, sides=6)
 abutment = house.node('abutment')
+# Its footing, a little broader than the blocks: a metre of it, to be drawn out down to the bed.
+house.box((-half - 1.09, BED + LAP - 1, FROM - 2.49), (half + 1.09, BED + LAP, FROM + 0.61), CONCRETE[0], soft=True)
+footing = house.node('abutment.under', origin=(0, BED + LAP, 0))
 
 # --- The ramp: plates between two girders, a tube and a rail along each, lying as the fjord's lies -------------------
 ring, around = [(0, -0.12)], [PLATES[0]]
@@ -138,6 +146,9 @@ for side in (-1, 1):
 # The beam the ramp's end comes down on.
 house.box((-TOWER, HIGH - 0.66, TO - 0.36), (TOWER, HIGH - 0.325, TO + 0.08), BLACK, top=toned(BLACK, 1.15))
 towers = house.node('towers')
+for side in (-1, 1):
+    house.lathe((side * TOWER, 0, OUT), [(0.47, BED + LAP - 1), (0.47, BED + LAP)], JACKET, 8, 60)
+legs = house.node('towers.under', origin=(0, BED + LAP, 0))
 
 # --- The piles along the right of the berth: four, wet and green where the water rises, two timbers along them -------
 for k, z in enumerate(PILES):
@@ -147,11 +158,14 @@ for k, z in enumerate(PILES):
 for y, tone in ((1.85, TIMBER[1]), (0.95, TIMBER[2])):
     house.beam((ROW - 0.36, y, PILES[0] - 0.5), (ROW - 0.36, y, PILES[-1] + 0.5), 0.26, 0.3, tone)
 piles = house.node('piles', origin=(ROW, 0, 0))
+for k, z in enumerate(PILES):
+    house.lathe((ROW + 0.02 * ((k * 3) % 3 - 1), 0, z), [(0.25, BED + LAP - 1), (0.25, BED + LAP)], WET, 6, 60, phase=k)
+driven = house.node('piles.under', origin=(ROW, BED + LAP, 0))
 
-nodes = [abutment, deck, towers, piles]
+nodes = [abutment, deck, towers, piles, footing, legs, driven]
 bake_shade(nodes, reach=1.2, darkest=0.5)
 # Darker where the water has been.
-for node in (abutment, towers, piles):
+for node in (abutment, towers, piles, footing, legs, driven):
     darken_low(node, -0.2, 0.9, 0.14)
 
 # --- From far away: the fjord's, whole -------------------------------------------------------------------------------

@@ -114,7 +114,7 @@ vGroundNormal = normal;
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;\n#ifdef LIES\n  varying vec4 vLie;\n#endif\n#ifdef VERGES\n  varying vec4 vVerge;\n#endif\n${ROCK}`,
+        `#include <common>\nuniform sampler2D groundDetail;\nuniform float wetness;\nvarying vec3 vGround;\nvarying vec3 vGroundNormal;\n#ifdef LIES\n  varying vec4 vLie;\n#endif\n#ifdef VERGES\n  varying vec4 vVerge;\n#endif\n${ROCK}\n${NIGHT_LIFT}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -298,6 +298,19 @@ const ROCK_NORMAL = /* glsl */ `
   normal = normalize( normal + ( viewMatrix * vec4( rockTurn, 0.0 ) ).xyz );
 `;
 
+/**
+ * At night the darkest ground of a land with rock of its own takes up a little more light, so that lamps show on black sand: the less,
+ * the brighter it is, so that its grain and its stones keep their own tones. `own` is how much of such a land the ground is, and `night` how far it is night. The tiles
+ * and the strips laid over them both have it from here, or the edges of a track would stand out black.
+ */
+const NIGHT_LIFT = /* glsl */ `
+  vec3 nightLift( vec3 ground, float own, float night ) {
+    // Over so wide a range that what is the brighter of two by day is so by night too: the ruts are to be seen in the sand.
+    float dim = 1.0 - min( 1.0, dot( ground, vec3( 0.3, 0.59, 0.11 ) ) / 0.35 );
+    return ground + vec3( 0.14, 0.1, 0.045 ) * dim * own * night;
+  }
+`;
+
 const GROUND_DETAIL = /* glsl */ `
   {
     vec2 p = vGround.xz;
@@ -315,8 +328,11 @@ const GROUND_DETAIL = /* glsl */ `
     float patchy = rough * 0.9 + ( blotch - 0.5 ) * 0.4;
     // How grassy the ground is comes in the alpha; roads and tracks, which have none, count as bare.
     float grown = 0.0;
+    float ownRock = 0.0;
     #ifdef USE_COLOR_ALPHA
-      grown = vColor.a;
+      // On a land's own rock a strip has it from -1 to -2 (see ribbonGeometry in scenery.js).
+      ownRock = step( vColor.a, - 0.5 );
+      grown = mix( vColor.a, - 1.0 - vColor.a, ownRock );
     #endif
     #ifdef VERGES
       // A way gives way to the ground in tufts and crumbs rather than in a blur.
@@ -451,6 +467,12 @@ const GROUND_DETAIL = /* glsl */ `
     // Under the grass the ground is a little darker, as the roots are, and so is the grass seen
     // from further off than it is drawn.
     diffuseColor.rgb *= 1.0 - ${UNDER_GRASS.toFixed(2)} * grown;
+    #ifdef LIES
+      ownRock = 1.0 - vLie.w;
+    #endif
+    #if defined( LIES ) || defined( VERGES )
+      diffuseColor.rgb = nightLift( diffuseColor.rgb, ownRock, shadeLight.a );
+    #endif
   }
 `;
 

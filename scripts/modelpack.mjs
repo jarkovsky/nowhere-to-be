@@ -1,7 +1,8 @@
 // Gathers the models made in Blender (models/*.glb, see models/README.md) into the one gzipped
 // file a page fetches before it builds anything (see src/world/models.js), each cut down to
 // what the game keeps of it (see src/world/modelpack.js). Those that only a far land uses are left
-// out: they go in that land's pack (see ownModels, and landpacks.mjs). As a Vite plugin: while developing,
+// out: they go in that land's pack (see ownModels, and landpacks.mjs); and so are those that only places built
+// after the start use, which go in those places' packs (see laterModels, and placepacks.mjs). As a Vite plugin: while developing,
 // the file is made when the page asks for it, and made again once a model has changed, when the
 // page is also told to load again; in a build it goes out with the rest, named after what is in
 // it, so a browser can keep it for good. Nothing here runs Blender: the .glb files are in the
@@ -10,10 +11,12 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { readGlb } from '../src/world/glb.js';
 import { packModel, packModels } from '../src/world/modelpack.js';
+import { unpack } from '../src/world/pack.js';
 import { sources } from './sources.mjs';
+import { compiledWorldFile } from './world.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** Where the page asks for the file while developing. */
@@ -78,6 +81,91 @@ export async function ownModels(root = ROOT) {
   return Object.fromEntries(named.map(([name, { lands }]) => [name, lands]));
 }
 
+/** The folder whose files build the places, and the one file in it through which the rest of the game has them built. */
+const PLACES = 'src/world/landmarks/';
+const GATE = `${PLACES}index.js`;
+/** The pack for the models that several places built after the start ask for. */
+export const SHARED = 'shared';
+
+/**
+ * The files in src/world/landmarks that something outside that folder uses, itself or by way of another file
+ * there, otherwise than through index.js, which builds the places: each with the file outside that does. What
+ * such a file names may be asked for when no place is being built. The object viewer in src/dev isn't counted.
+ */
+export async function usedOutside(root = ROOT) {
+  const uses = new Map();
+  for (const file of await sources(join(root, 'src'))) {
+    const text = await readFile(file, 'utf8');
+    // What it takes from other files, also those it loads as the game runs.
+    const used = [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])(\.[^'"]+)\1/g)].map(([, , from]) =>
+      relative(root, resolve(dirname(file), from)),
+    );
+    const plain = path => path.split(sep).join('/');
+    uses.set(plain(relative(root, file)), used.map(plain));
+  }
+  const found = new Map();
+  const follow = (file, by) => {
+    if (file === GATE || found.has(file) || !uses.has(file)) return;
+    found.set(file, by);
+    for (const next of uses.get(file)) if (next.startsWith(PLACES)) follow(next, by);
+  };
+  for (const [file, used] of uses) {
+    if (file.startsWith(PLACES) || file.startsWith('src/dev/')) continue;
+    for (const next of used) if (next.startsWith(PLACES)) follow(next, file);
+  }
+  return found;
+}
+
+/**
+ * Which models wait with the places built after the start, by name: the id of the pack each goes in. A model does
+ * when both of these hold, and any other is there from the start:
+ *
+ *   - Heard: it is in `waiting`, the models that only landmarks which wait were heard asking for as the world was
+ *     built, each with those landmarks (see modelsThatWait in src/world/landmarks/index.js).
+ *   - Named: its name is in quotes in the files that build the places and nowhere else. `named` says which files
+ *     have it (see whoNames), and `outside` which of those in src/world/landmarks something else uses too (see
+ *     usedOutside). This is for what building the world can't hear: a vehicle chosen later, a traveller that
+ *     comes by, a trailer hitched on.
+ *
+ * One that a single place asks for goes in that place's pack, called after it, and one that several ask for in the
+ * pack they share. So nothing is in two packs, and a place needs its own and that one at the most.
+ */
+export function placeOwn({ waiting, named, outside }) {
+  const own = {};
+  for (const [name, places] of Object.entries(waiting)) {
+    const who = named.get(name);
+    if (!who || who.lands.length || !who.others.length) continue;
+    if (!who.others.every(file => file.startsWith(PLACES) && !outside.has(file))) continue;
+    if (places.includes(SHARED)) throw new Error(`A place is called ${SHARED}, as the pack that places share is`);
+    own[name] = places.length === 1 ? places[0] : SHARED;
+  }
+  return own;
+}
+
+/** What the world as it was last worked out for the project at `root` holds (see world.mjs). */
+const compiledWorld = async root => unpack(gunzipSync(await readFile(await compiledWorldFile(root))));
+
+/**
+ * Which models come after the first file of the project at `root`, by name: the id of the pack each comes in,
+ * going by the world as it is worked out when the game is built. They are those that wait with the places built
+ * after the start (see placeOwn) and the vehicles' that nobody sees or drives at the very start (`late`, see
+ * vehiclesThatWait in src/vehicles/census.js), each garage vehicle's in a pack of its own and a road's traffic in
+ * one. A place that asks for one of the vehicles' waits for that pack.
+ */
+export async function laterModels(root = ROOT) {
+  const [{ waiting = {}, late = {} }, named, outside] = await Promise.all([
+    compiledWorld(root),
+    whoNames(root),
+    usedOutside(root),
+  ]);
+  const own = placeOwn({ waiting, named, outside });
+  const taken = Object.values(late).find(
+    id => id === SHARED || Object.hasOwn(waiting, id) || Object.values(own).includes(id),
+  );
+  if (taken) throw new Error(`A place has the name of a pack of vehicles, ${taken}`);
+  return { ...own, ...late };
+}
+
 /** The models that only closed lands use, by name: they go nowhere. */
 export async function leftOut(root = ROOT) {
   const named = [...(await whoNames(root))];
@@ -92,7 +180,9 @@ const read = new Map();
 /**
  * Every model of the project at `root` as the game keeps it, by where it goes: `start` is there before
  * anything is built, `lands` has those of each far land by its id, and `elsewhere` says of each of
- * these which lands it is in (see ownModels). One that only closed lands use is in none of them. Read again only once a model or the code has changed.
+ * these which lands it is in (see ownModels); `places` has those of each pack of the places built after
+ * the start by its id, and `later` says of each of these which pack it is in (see laterModels). One that only
+ * closed lands use is in none of them. Read again only once a model or the code has changed.
  */
 export async function keptModels(root = ROOT) {
   const files = await modelFiles(root);
@@ -102,13 +192,21 @@ export async function keptModels(root = ROOT) {
   const last = read.get(root);
   if (last?.stamp === stamp) return last.kept;
   const elsewhere = await ownModels(root);
+  const packed = await laterModels(root);
+  // One that is a far land's own comes with that land, whoever else was heard asking for it.
+  const later = Object.fromEntries(
+    Object.entries(packed)
+      .filter(([name]) => !elsewhere[name])
+      .map(([name, id]) => [name, [id]]),
+  );
   const out = await leftOut(root);
-  const kept = { start: {}, lands: {}, elsewhere };
+  const kept = { start: {}, lands: {}, places: {}, elsewhere, later };
   for (const { name, file } of files) {
     if (out.includes(name)) continue;
     const model = packModel(readGlb(await readFile(file), `models/${name}.glb`));
-    if (!elsewhere[name]) kept.start[name] = model;
+    if (!elsewhere[name] && !later[name]) kept.start[name] = model;
     for (const id of elsewhere[name] ?? []) (kept.lands[id] ??= {})[name] = model;
+    for (const id of later[name] ?? []) (kept.places[id] ??= {})[name] = model;
   }
   read.set(root, { stamp, kept });
   return kept;
@@ -116,8 +214,8 @@ export async function keptModels(root = ROOT) {
 
 /** The gzipped file holding the models a page starts with, of the project at `root`. */
 export async function packedModels(root = ROOT) {
-  const { start, elsewhere } = await keptModels(root);
-  return gzipSync(packModels(start, elsewhere), { level: 9 });
+  const { start, elsewhere, later } = await keptModels(root);
+  return gzipSync(packModels(start, elsewhere, later), { level: 9 });
 }
 
 /** The Vite plugin: serves the file while developing, and adds it to a build. */

@@ -209,20 +209,20 @@ export function* skylineSlices(level) {
 
 /** What they are drawn with, kept from one visit to the next: the renderer holds on to every material with a shader of its own. */
 let lights = null;
+/** How far their sky is turned, for them to hang in the north here, over the range: they are made for a coast that looks another way. */
+const TURN = 2.05;
 
 /** The northern lights, on nights clear enough for them. */
 export function buildAurora(group) {
   const aurora = createAurora(group, (lights ??= auroraLook()));
-  // They hang in the north here, over the range.
-  aurora.group.rotation.y = 2.05;
   // Hung over the middle of the land to begin with, for how far it reaches to be measured from there.
-  aurora.update(0, ROUND, 1);
+  aurora.update(0, ROUND, 1, TURN);
   let time = 0;
   return {
     update(dt, night) {
       time += dt;
       const clear = 1 - smoothstep(haze.density, 0.0013, 0.0024);
-      aurora.update(time, haze.eye, smoothstep(night, 0.45, 0.85) * clear);
+      aurora.update(time, haze.eye, smoothstep(night, 0.45, 0.85) * clear, TURN);
     },
   };
 }

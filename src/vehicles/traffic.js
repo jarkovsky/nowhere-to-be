@@ -12,14 +12,26 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../core/math.js';
-import { runToEnd } from '../core/slices.js';
+import { madeInSlices, whole } from '../core/slices.js';
 import { turnWheel } from '../core/standing.js';
 import { penetration } from '../core/collision.js';
 import { DEFAULT_BODY } from '../core/driving.js';
 import { EASY, HARD, createLine, foresee, lookahead, stepLine } from '../core/roadline.js';
 import { createSteering, steer } from '../core/steering.js';
 import { chassisPose } from '../core/suspension.js';
-import { BRIDGE, FOOTHILLS, GRAVEL_HALF_WIDTH, OUTER_ROAD, RING_ROAD, ROAD, ROAD_HALF_WIDTH } from '../world/layout.js';
+import {
+  BRIDGE,
+  CAMP,
+  FOOTHILLS,
+  GRAVEL_HALF_WIDTH,
+  OUTER_ROAD,
+  RING_ROAD,
+  ROAD,
+  ROAD_HALF_WIDTH,
+  SPAWN,
+} from '../world/layout.js';
+import { inFrames, onceHere } from '../world/latecomers.js';
+import { arrivals, ifHere, ifHereInSlices } from '../world/models.js';
 import { createPath, headingOf } from '../world/path.js';
 import { drivingHeight, finHeight, isDriveable, onDeck, onFin, waterDepth } from '../world/terrain.js';
 import { PartsBuilder, letGoOfShades, movingSlices } from '../world/build.js';
@@ -142,7 +154,7 @@ export function bus() {
  * shape, and without the luggage on its roof: `load(parts, rack)` puts this one's own there,
  * `rack` being the middle of the floor of its roof rack.
  */
-const responder = (name, paint, load) => runToEnd(responderSlices(name, paint, load));
+const responder = (name, paint, load) => whole(responderSlices(name, paint, load), name);
 
 /** The same, a slice at a time (see core/slices.js). */
 function* responderSlices(name, paint = null, load = null) {
@@ -723,6 +735,22 @@ export const FOOT = {
 };
 
 /**
+ * Whether the traffic of a road is met at once: some of the road is near enough to where the game starts, at the
+ * trailhead or at the camp, for a traveller on it to be drawn from there. The first kind of each of its travellers
+ * is made whatever happens, so its model is among those fetched before the game can be played; every other kind
+ * comes after (see census.js).
+ */
+export const metAtOnce = ({ road }) => [SPAWN, CAMP].some(({ x, z }) => road.isNear(x, z, DRAW_DISTANCE));
+
+/** The roads with traffic on them, by name, the one the game starts on first. */
+export const ROADS = { valley: VALLEY, ring: RING, outer: OUTER, foot: FOOT };
+
+/** Which turn it is of a traveller that is of none of its own kinds, as their models are still to come. */
+const STANDING_IN = -1;
+/** The kinds that stand in then: those met first on the valley road, which are here from the start. */
+const STAND_INS = VALLEY.travellers.map(([model]) => [model].flat()[0]);
+
+/**
  * How far before the roadworks a vehicle stops to wait its turn, far enough back for those coming
  * out of them to move back onto their own half, and how far before them a vehicle whose half the
  * crew have moves over to the other.
@@ -858,39 +886,6 @@ export function createTraffic(scene, network = VALLEY) {
     vehicle.backedFor = -1;
     return vehicle;
   };
-  const travellers = network.travellers.map(([model, at, direction, cruise]) => {
-    const kinds = [model].flat();
-    const first = finished(createVehicle(kinds[0]()));
-    return Object.assign(onRoad({ ...first }, LANE, cruise), {
-      // The kinds that take turns here, those of them built so far, whose turn it is, and whether
-      // the player has seen it since it came.
-      kinds,
-      built: [first],
-      turn: 0,
-      seen: false,
-      s: road.length * at,
-      direction,
-      cruise,
-      honkAt: null,
-      flash: 0,
-      // A traveller much slower than the rest, which they may go round.
-      crawls: cruise < 5,
-    });
-  });
-  // Visitors wait out of sight until they are called out.
-  const visitors = network.visitors.map(({ model, ...visitor }) =>
-    Object.assign(onRoad(finished(createVehicle(model())), LANE, 0), {
-      ...visitor,
-      emergency: Boolean(visitor.emergency),
-      honkAt: null,
-      flash: 0,
-      active: false,
-      s: 0,
-      direction: 1,
-      driven: 0,
-    }),
-  );
-  const everyone = [...travellers, ...visitors];
   const show = t => {
     scene.add(t.root);
     if (t.trailer) scene.add(t.trailer.root);
@@ -899,19 +894,128 @@ export function createTraffic(scene, network = VALLEY) {
     scene.remove(t.root);
     if (t.trailer) scene.remove(t.trailer.root);
   };
-  for (const t of travellers) show(t);
+  const travellers = [];
+  const visitors = [];
+  const everyone = [];
   /** Where each of the travellers is, to be read at any time. */
-  const places = travellers.map(t => t.root.position);
+  const places = [];
+  const made = kind => finished(createVehicle(kind()));
+  const atOnce = metAtOnce(network);
+  network.travellers.forEach(([model, at, direction, cruise], index) => {
+    const kinds = [model].flat();
+    // A kind drives once its model is here (see world/latecomers.js), and all but the first kinds of a road met
+    // at once come after the game has started. Until then the travellers are of the kinds that are here, as many
+    // as ever: where none of its own kinds is here, one of those met at the start stands in for them, a different
+    // one from one traveller to the next.
+    const standIns = STAND_INS.map((_, k) => [STANDING_IN, STAND_INS[(index + k) % STAND_INS.length]]);
+    /** The first of them that is here, as [which turn it is, the vehicle], or null. */
+    const here = () => {
+      for (const [turn, kind] of [...kinds.entries(), ...standIns]) {
+        const vehicle = ifHere(() => made(kind));
+        if (vehicle) return [turn, vehicle];
+      }
+      return null;
+    };
+    const join = ([turn, first]) => {
+      const built = [];
+      if (turn !== STANDING_IN) built[turn] = first;
+      const t = Object.assign(onRoad({ ...first }, LANE, cruise), {
+        // The kinds that take turns here, those of them built so far, whose turn it is, and whether
+        // the player has seen it since it came.
+        kinds,
+        built,
+        turn,
+        seen: false,
+        // One standing in looks for its own kinds whenever more models have come.
+        looked: -1,
+        // The kind it gives way to next, as [which, the vehicle], once that is made, and whether it is being made.
+        next: null,
+        making: false,
+        s: road.length * at,
+        direction,
+        cruise,
+        honkAt: null,
+        flash: 0,
+        // A traveller much slower than the rest, which they may go round.
+        crawls: cruise < 5,
+      });
+      travellers.push(t);
+      everyone.push(t);
+      places.push(t.root.position);
+      show(t);
+    };
+    // On a road met at once the first kind is made outright, so its model is there from the start.
+    if (atOnce) join([0, made(kinds[0])]);
+    else onceHere(here, join);
+  });
+  // Visitors wait out of sight until they are called out.
+  for (const { model, ...visitor } of network.visitors) {
+    onceHere(
+      () => made(model),
+      vehicle => {
+        const v = Object.assign(onRoad(vehicle, LANE, 0), {
+          ...visitor,
+          emergency: Boolean(visitor.emergency),
+          honkAt: null,
+          flash: 0,
+          active: false,
+          s: 0,
+          direction: 1,
+          driven: 0,
+        });
+        visitors.push(v);
+        everyone.push(v);
+      },
+    );
+  }
+
+  /** Whether a traveller out of sight is to give way to another of its kinds: one the player has seen, or one standing in when more models have come. */
+  const turnDue = t => (t.turn === STANDING_IN ? t.looked !== arrivals() : t.seen && t.kinds.length > 1);
+
+  /**
+   * The next of the kinds that share a traveller's place, as [which, the vehicle], or null if none but the one
+   * driving is here: made, if it has not been, a slice at a time. A kind whose model is still to come is passed
+   * over, and one standing in gives way to the first that is here.
+   */
+  function* nextOf(t) {
+    for (let k = 1; k <= t.kinds.length; k++) {
+      const turn = (t.turn + k) % t.kinds.length;
+      if (turn === t.turn) break;
+      t.built[turn] ??= yield* ifHereInSlices(madeInSlices(() => made(t.kinds[turn])));
+      if (t.built[turn]) return [turn, t.built[turn]];
+    }
+    return null;
+  }
 
   /**
    * Out of sight, the next of the kinds that share a traveller's place takes over from it, driving
-   * on from where it is, unless anyone else on the road is near enough to be in its way.
+   * on from where it is, unless anyone else on the road is near enough to be in its way. Where frames
+   * are drawn the next kind is made in what is left of them (see world/latecomers.js), and takes over
+   * once it is made and the traveller is out of sight.
    */
   function takeTurn(t) {
+    if (t.making) return;
     if (everyone.some(o => o !== t && (o.active ?? true) && apart(o.s, t.s) < 60)) return;
+    if (!t.next) {
+      const looked = arrivals();
+      t.making = true;
+      inFrames(
+        () => nextOf(t),
+        found => {
+          t.making = false;
+          t.next = found;
+          if (found) return;
+          t.seen = false;
+          t.looked = looked;
+        },
+      );
+      if (!t.next) return;
+    }
+    const [turn, next] = t.next;
+    t.next = null;
     t.seen = false;
-    t.turn = (t.turn + 1) % t.kinds.length;
-    const next = (t.built[t.turn] ??= finished(createVehicle(t.kinds[t.turn]())));
+    t.looked = arrivals();
+    t.turn = turn;
     next.root.position.copy(t.root.position);
     const { n, speed } = t.line;
     onRoad(Object.assign(t, next), n, speed);
@@ -1906,7 +2010,7 @@ export function createTraffic(scene, network = VALLEY) {
           t.join(away > JOINED);
           t.trailer?.join(away > JOINED);
           t.seen = true;
-        } else if (t.seen && t.kinds?.length > 1) takeTurn(t);
+        } else if (t.kinds && turnDue(t)) takeTurn(t);
       }
       readPlayer(driver, blockers, blue);
       moving.length = 0;

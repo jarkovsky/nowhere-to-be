@@ -6,7 +6,7 @@
     "src/game.js": 27,
     "src/ui/pictures.js": 3,
     "src/vehicles/bikes.js": 67,
-    "src/vehicles/copies.js": 7,
+    "src/vehicles/copies.js": 6,
     "src/vehicles/friends.js": 4,
     "src/vehicles/helicopter.js": 19,
     "src/vehicles/loads.js": 53,
@@ -37,8 +37,8 @@
     "src/world/landmarks/boats.js": 18,
     "src/world/landmarks/bridge.js": 24,
     "src/world/landmarks/bridgekit.js": 59,
-    "src/world/landmarks/camp.js": 37,
-    "src/world/landmarks/campkit.js": 23,
+    "src/world/landmarks/camp.js": 23,
+    "src/world/landmarks/campkit.js": 1,
     "src/world/landmarks/chairlift.js": 64,
     "src/world/landmarks/containers.js": 26,
     "src/world/landmarks/footchateau.js": 102,
@@ -60,8 +60,8 @@
     "src/world/landmarks/index.js": 15,
     "src/world/landmarks/island.js": 6,
     "src/world/landmarks/islandtown.js": 50,
-    "src/world/landmarks/jetty.js": 29,
-    "src/world/landmarks/lofoten.js": 109,
+    "src/world/landmarks/jetty.js": 4,
+    "src/world/landmarks/lofoten.js": 79,
     "src/world/landmarks/logging.js": 71,
     "src/world/landmarks/mine.js": 73,
     "src/world/landmarks/newtownhouses.js": 120,
@@ -80,7 +80,7 @@
     "src/world/landmarks/rainforest-camp.js": 86,
     "src/world/landmarks/rainforest-ruins.js": 11,
     "src/world/landmarks/rockbeach.js": 55,
-    "src/world/landmarks/rockcamp.js": 91,
+    "src/world/landmarks/rockcamp.js": 87,
     "src/world/landmarks/rockcastle.js": 16,
     "src/world/landmarks/rockfolk.js": 18,
     "src/world/landmarks/rockrails.js": 2,
@@ -228,6 +228,10 @@
       "shapes": 7,
       "why": "the painted ring and the H are land; the pad, its lights and the windsock are things"
     },
+    "src/world/landmarks/highlands-finds.js": {
+      "shapes": 1,
+      "why": "the steam over the hot pool and the bubbles in the mud pots are water and mud; what people have left is modelled"
+    },
     "src/world/landmarks/icefoot.js": {
       "shapes": 34,
       "why": "the icicles and the frozen pool are land; what people left there is things"
@@ -268,7 +272,7 @@
       "why": "the mound over the cutting is land; the linings, portals and props are things"
     },
     "src/world/landmarks/orchard.js": {
-      "shapes": 33,
+      "shapes": 2,
       "why": "the trees and the windfalls are land; crates, ladder, stall and hives are things"
     },
     "src/world/landmarks/oxbow.js": {
@@ -345,7 +349,10 @@
       "shapes": 81,
       "why": "the drift of snow is land; the lorry, its driver and the shovel are things"
     },
-    "src/world/towjobs.js": { "shapes": 7, "why": "the rope and the ring on the ground are land; the cars are things" },
+    "src/world/towjobs.js": {
+      "shapes": 8,
+      "why": "the rope and the ring on the ground are land; the cars are things, each asked for by itself as its model comes (one more than when they were made by a map over the list, which is not counted)"
+    },
     "src/world/wayside.js": { "shapes": 2, "why": "the strip of gravel is land; the fence is a thing" },
     "src/world/winch.js": { "shapes": 16, "why": "the rope is land; the hook, the straps and the rings are things" }
   },
@@ -365,8 +372,8 @@
       "why": "the body the police car and the rapid-response car share, both in MODELLED"
     },
     "src/vehicles/traffic.js": {
-      "shapes": 129,
-      "why": "the travellers of the roads, each drawn from its model; the load on a roof and the lamps typed onto a model are things still"
+      "shapes": 132,
+      "why": "the travellers of the roads, each drawn from its model; the load on a roof and the lamps typed onto a model are things still (three more since the vehicles came in packs, and no shape with them: a traveller is asked for in three more places, as its model comes)"
     },
     "src/vehicles/travellers.js": { "shapes": 122, "why": "more travellers, each drawn from its model" },
     "src/world/herds.js": { "shapes": 188, "why": "the herds, every animal of which has a model" },
@@ -460,6 +467,17 @@
     "src/world/landmarks/canyonlands-rocks.js": "rock: the canyonlands' arch, fin, bridge, balanced rock and slickrock",
     "src/world/landmarks/canyonlands-walls.js": "rock: the canyonlands' rim, buttes and slot",
     "src/world/landmarks/canyonlands.js": "asks only for the canyonlands' rock, light and water, which are land",
+    "src/world/landmarks/highlands-air.js": "weather: the highlands' squalls of snow and the northern lights",
+    "src/world/landmarks/highlands-columns.js": "rock: the basalt columns of the fall and of the river's gut, laid side by side by rule",
+    "src/world/landmarks/highlands-faces.js": "rock and ice: the triangles the highlands' stone and ice are laid with",
+    "src/world/landmarks/highlands-falls.js": "rock and water: the horseshoe of basalt, the fall over it, its mist and its rainbow",
+    "src/world/landmarks/highlands-geyser.js": "water and what it leaves: the geyser, its steam, the hot pools and their crusts",
+    "src/world/landmarks/highlands-glacier.js": "ice and water: the glacier's front, its back and the cave under it, the light and the drips in there",
+    "src/world/landmarks/highlands-kit.js": "mist and steam: a soft round puff",
+    "src/world/landmarks/highlands-lava.js": "rock and what grows on it: the moss lava beside the track",
+    "src/world/landmarks/highlands-moss.js": "plants: the skin of moss over the lava",
+    "src/world/landmarks/highlands-water.js": "water: the highlands' lagoon, river and becks",
+    "src/world/landmarks/highlands.js": "asks only for the highlands' ice, falls and moss lava, which are land",
     "src/world/landmarks/northwoods-plants.js": "plants: the spruces, birches and tundra of the northwoods",
     "src/world/landmarks/northwoods-range.js": "rock: the white range beyond the northwoods",
     "src/world/landmarks/northwoods-water.js": "water: the lakes and the river of the northwoods",
@@ -502,7 +520,10 @@
     "src/world/trees.js": "trees and bushes",
     "src/world/wake.js": "water: the waves and ripples round a wading car"
   },
-  "tool": { "src/dev/": "the object viewer, the geometry checks and the other tools for working on the game" },
+  "tool": {
+    "src/dev/": "the object viewer, the geometry checks and the other tools for working on the game",
+    "src/vehicles/census.js": "run only as the game is built (scripts/world.mjs): it makes what the game makes of vehicles as it starts, to hear which models that asks for, and draws nothing"
+  },
   "copies": {
     "src/core/camera.js": {
       "cutUp": "what hides the car from the camera, cut into pieces for the camera to feel its way by"

@@ -39,16 +39,18 @@ function letGo(land) {
 
 /**
  * The packs at `addresses` (null where there are none). `load(address, { signal, heard })` fetches and reads one,
- * `take` and `letGo` are given what is in it and told when it is to go, and `now()` is the time in ms.
+ * `take` and `letGo` are given what is in it and told when it is to go, and `now()` is the time in ms. `taken` may
+ * take its time over it, and give a promise: the pack is here once that is kept.
  *
  * What follows the ? in an address is the stamp of the pack the page was built with (see scripts/landpacks.mjs).
  * The game may have been published again since, with another land there: its pack is never taken, as the page's own
  * plan of the land, its roads and all that stands by them would no longer lie on that ground. One that is refused,
- * for that or for what is in it, is not sent for again until the land has been let go of.
+ * for that or for what is in it, is not sent for again until the land has been let go of. With `newer`, a pack
+ * from a later publish is taken all the same, as the packs of the places in the square are (see placepacks.js).
  */
 export function createLandPacks(
   addresses = ADDRESSES,
-  { load = fetchPacked, taken = take, left = letGo, now = () => performance.now() } = {},
+  { load = fetchPacked, taken = take, left = letGo, now = () => performance.now(), newer = false } = {},
 ) {
   /** The packs sent for, by land: whether each is here, the fetching of it, how often it failed, and why it was refused if it was. */
   const sent = new Map();
@@ -96,11 +98,13 @@ export function createLandPacks(
     const stamp = address.split('?')[1];
     if (stamp && pack.stamp !== stamp) {
       console.warn(`The ${land.id} has changed since this page was loaded`);
-      one.refused = { other: `${land.id} ${stamp} ${pack.stamp}` };
-      return false;
+      if (!newer) {
+        one.refused = { other: `${land.id} ${stamp} ${pack.stamp}` };
+        return false;
+      }
     }
     try {
-      taken(land, pack);
+      await taken(land, pack);
     } catch (error) {
       console.warn(`The ${land.id} can't be used:`, error);
       one.refused = { other: null };
@@ -140,6 +144,13 @@ export function createLandPacks(
         one.again = 0;
         if (one.coming && now() - one.heard >= quiet) one.giveUp(AFRESH);
       }
+    },
+    /** Whether a land's pack is on its way. */
+    coming: land => Boolean(sent.get(land)?.coming),
+    /** Whether a pack that isn't here may be sent for now: not one that was refused, nor one that could not be had a moment ago. */
+    due(land) {
+      const one = sent.get(land);
+      return !one || (!one.here && !one.coming && !one.refused && now() >= one.again);
     },
     /** Why a land's pack was refused, or null: `other` tells the pack the page was built with from the one there is now, or is null if they are the same. */
     refused: land => sent.get(land)?.refused ?? null,

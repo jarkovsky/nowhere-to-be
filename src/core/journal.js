@@ -42,7 +42,8 @@ const OLD_LORRIES = new Map([
   ['ruda', 'orange'],
 ]);
 
-const DEFAULTS = {
+/** What a first visit starts with: the garage opens on this paint and this vehicle, which is the one the game starts in every time. */
+export const DEFAULTS = {
   color: 'orange',
   vehicle: 'offroader',
   decorations: [],
