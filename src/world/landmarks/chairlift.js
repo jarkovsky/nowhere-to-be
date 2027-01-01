@@ -5,25 +5,16 @@
 // those going up with a skier or two on them. The wheels turn with it. It runs by day, and once
 // the last skier is up it stops for the night.
 import * as THREE from 'three';
-import { damp, smoothstep } from '../../core/math.js';
+import { damp } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder, bevelledBox, gableEnds, gableRoof } from '../build.js';
-import { createGlowMaterial, TRIM } from './footkit.js';
+import { PartsBuilder, smoothColorMaterial, vertexColorMaterial } from '../build.js';
+import { building } from './homes.js';
 import { createRig, pose } from './rig.js';
 import { LIFT } from '../alpine.js';
 import { roofOverBox } from '../roofs.js';
 
-const STEEL = '#a7adb3';
-const STEEL_DARK = '#6d7378';
-const CONCRETE = '#a29e94';
 const ROPE = '#2b2b2d';
-const SNOW = '#eef4fb';
-const WOOD = '#6a4a34';
-const ROOF = '#7a2f26';
-
-const soft = (parts, width, height, depth, color, transform, cut = 0.12) =>
-  parts.add(bevelledBox(width, height, depth, Math.min(cut, Math.min(width, height, depth) / 3)), color, transform);
 
 /**
  * The cable as one loop, `u` metres round it from the bottom wheel's side of the up line: up the
@@ -49,23 +40,13 @@ export function cableLoop() {
   return { at, total };
 }
 
-/** A chair, round the grip on the cable at its origin, facing +Z, the way it goes. */
-function chairGeometry() {
-  const parts = new PartsBuilder({ bevel: 0.03 });
-  const seat = -LIFT.drop;
-  parts.box(0.22, 0.26, 0.5, STEEL_DARK, { y: 0.02 });
-  parts.beam({ x: 0, y: -0.05, z: 0 }, { x: 0, y: -0.45, z: -0.42 }, 0.08, STEEL);
-  parts.box(0.08, 1.45, 0.08, STEEL, { y: -1.175, z: -0.42 });
-  parts.box(1.36, 0.08, 0.08, STEEL, { y: seat + 0.55, z: -0.42 });
-  for (const side of [-1, 1]) {
-    parts.box(0.06, 0.55, 0.06, STEEL, { x: side * 0.66, y: seat + 0.28, z: -0.38 });
-    parts.box(0.06, 0.06, 0.6, STEEL, { x: side * 0.66, y: seat + 0.32, z: -0.1 });
-  }
-  parts.box(1.3, 0.09, 0.5, '#2f5d94', { y: seat, z: -0.08 });
-  parts.box(1.3, 0.5, 0.08, '#2f5d94', { y: seat + 0.28, z: -0.34, rx: -0.12 });
-  // The safety bar, up, and its footrest.
-  parts.box(1.3, 0.05, 0.05, STEEL_DARK, { y: seat + 0.95, z: 0.2 });
-  parts.beam({ x: 0, y: seat + 0.95, z: 0.2 }, { x: 0, y: seat + 0.55, z: -0.4 }, 0.05, STEEL_DARK);
+/**
+ * A part of the model `name` that is moved about by itself, a chair or a wheel, in a shape of its own, as it is
+ * modelled: a chair round its grip on the cable, facing +Z, the way it goes, a wheel round its own middle.
+ */
+function alone(name, node) {
+  const parts = new PartsBuilder();
+  building(name)?.addAlone(parts, node);
   return parts.geometry();
 }
 
@@ -89,126 +70,23 @@ function riderGeometry(jacket, hat) {
   return parts.geometry();
 }
 
-/** A bull wheel: rim, spokes and hub, turning about the upright through its middle. */
-function wheelGeometry() {
-  const parts = new PartsBuilder();
-  const r = LIFT.gauge / 2;
-  const sides = 16;
-  for (let k = 0; k < sides; k++) {
-    const a = ((k + 0.5) / sides) * Math.PI * 2;
-    parts.box(0.22, 0.3, ((Math.PI * 2 * (r + 0.05)) / sides) * 1.02, '#3d4a57', {
-      x: Math.cos(a) * (r + 0.05),
-      z: Math.sin(a) * (r + 0.05),
-      ry: -a,
-    });
-  }
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2;
-    parts.box(0.1, 0.1, r * 2 - 0.2, '#c9a23a', { ry: a, y: 0.02 });
-  }
-  parts.add(new THREE.CylinderGeometry(0.35, 0.35, 0.5, 10), STEEL_DARK);
-  return parts.geometry();
-}
-
 /**
- * A station: the wheel under a pitched roof on four legs, a wooden deck where the skiers get on or
- * off under the up line, and the liftman's hut beside it. Its own frame faces out along the line,
- * the wheel's middle at its origin, `deck` the side of it (+1 its left, -1 its right) the up line
- * runs on.
+ * A station (models/liftstation.py): the wheel's mast under its roof, the deck where the skiers get on or off
+ * under the up line, at the top a ramp of snow on from its end for them to slide off down, and the liftman's shed
+ * across from it, its window to the line. Its own frame faces out along the line, the wheel's middle at its origin,
+ * `deck` the side of it (+1 its left, -1 its right) the up line runs on.
  */
-function station(parts, glow, frame, y, deck, top) {
-  const r = LIFT.gauge / 2;
-  const h = LIFT.station;
-  const p = (lx, lz) => frame.at(lx, lz);
-  const put = (lx, ly, lz, extra = {}) => ({ ...p(lx, lz), y: y + ly, ry: frame.rotation, ...extra });
-  // The concrete under it, and the deck under the line the skiers get on or off.
-  parts.box(7.8, 1.4, 8.2, CONCRETE, put(0, -0.5, 0.6));
-  const deckTop = h - LIFT.drop - 0.5;
-  parts.box(2.6, deckTop + 0.8, 5.2, WOOD, put(deck * r, (deckTop - 0.8) / 2, 2.0));
-  soft(parts, 2.5, 0.12, 5.1, SNOW, put(deck * r, deckTop + 0.04, 2.0), 0.05);
-  for (let k = 0; k < 4; k++) {
-    const rise = deckTop * (1 - (k + 1) / 5);
-    parts.box(2.2, rise + 0.8, 0.45, WOOD, put(deck * r, (rise - 0.8) / 2, -0.82 - k * 0.45));
-  }
-  if (top) {
-    // At the top, a ramp of snow on from the end of the deck for the skiers to slide off down.
-    const tilt = Math.atan2(deckTop, 4.4);
-    const [mid, rise] = [4.6 + 2.2, deckTop / 2];
-    soft(
-      parts,
-      2.5,
-      1.0,
-      4.8,
-      SNOW,
-      put(deck * r, rise - 0.5 * Math.cos(tilt), mid - 0.5 * Math.sin(tilt), { rx: tilt }),
-      0.3,
-    );
-  }
-  // The legs, the roof over the wheel, and the column the wheel hangs from.
-  const legs = [
-    [-3.7, -3.5],
-    [3.7, -3.5],
-    [-3.7, 2.6],
-    [3.7, 2.6],
-  ];
-  for (const [lx, lz] of legs) {
-    parts.box(0.36, h + 1.3, 0.36, STEEL, put(lx, (h + 1.3) / 2, lz));
-  }
-  for (const lx of [-3.7, 3.7]) parts.box(0.3, 0.3, 6.5, STEEL, put(lx, h + 1.15, -0.45));
-  for (const lz of [-3.5, 2.6, -0.45]) parts.box(7.7, 0.3, 0.3, STEEL, put(0, h + 1.15, lz));
-  parts.box(0.4, 1.0, 0.4, STEEL_DARK, put(0, h + 0.62, 0));
-  const eave = h + 1.3;
-  const ridge = eave + 1.6;
-  const centre = p(0, -0.45);
-  parts.add(gableRoof(8.0, 6.6, eave, ridge, 0.5, 0.16), ROOF, { ...centre, y, ry: frame.rotation });
-  parts.add(gableEnds(8.0, 6.6, eave, ridge), STEEL_DARK, { ...centre, y, ry: frame.rotation });
-  parts.add(gableRoof(8.0, 6.6, eave + 0.16, ridge + 0.16, 0.62, 0.32), SNOW, { ...centre, y, ry: frame.rotation });
-  // The liftman's hut, on the side away from the deck, its window to the line.
-  const side = -deck * 5.3;
-  parts.box(2.4, 2.6, 2.6, WOOD, put(side, 1.3, 0.4));
-  parts.box(2.4 + 0.3, 1.6, 2.6 + 0.3, CONCRETE, put(side, -0.6, 0.4));
-  parts.add(gableRoof(2.4, 2.6, 2.6, 3.4, 0.3, 0.12), '#4a3a30', { ...p(side, 0.4), y, ry: frame.rotation });
-  parts.add(gableEnds(2.4, 2.6, 2.6, 3.4), WOOD, { ...p(side, 0.4), y, ry: frame.rotation });
-  parts.add(gableRoof(2.4, 2.6, 2.72, 3.52, 0.4, 0.26), SNOW, { ...p(side, 0.4), y, ry: frame.rotation });
-  const facing = frame.rotation + deck * (Math.PI / 2);
-  const window = put(side + deck * 1.21, 1.55, 0.4, { ry: facing });
-  glow.box(1.3, 0.8, 0.04, '#ffffff', window);
-  parts.box(1.5, 1.0, 0.03, TRIM, { ...put(side + deck * 1.2, 1.55, 0.4), ry: facing });
-  parts.box(0.9, 1.9, 0.06, '#4a3a30', put(side, 0.95, 0.4 + 1.31));
-  return { deckTop };
+function station(parts, { rotation, x, z }, y, deck, top) {
+  const pieces = ['station', 'deck', 'shed', ...(top ? ['ramp'] : [])];
+  building('liftstation')?.add(parts, { x, y, z, ry: rotation }, pieces, deck < 0);
 }
 
-/** A pylon: a steel tower on its concrete foot, a crossarm across the top and the sheaves the cable runs over. */
+/** A pylon (models/liftpylon.py), hung from the cable over its rollers, and its concrete foot on the ground at `y0`. */
 function pylon(parts, { x, z, d }, y0) {
   const ry = LIFT.rotation;
-  const r = LIFT.gauge / 2;
-  const top = LIFT.cableY(d);
-  const at = s => ({ x: x + LIFT.side.x * s, z: z + LIFT.side.z * s });
-  parts.box(1.5, 1.2, 1.5, CONCRETE, { x, y: y0 - 0.3, z, ry });
-  const rise = top - y0;
-  parts.add(new THREE.CylinderGeometry(0.28, 0.4, rise + 0.6, 8), STEEL, { x, y: y0 + (rise + 0.6) / 2, z });
-  parts.box(LIFT.gauge + 1.4, 0.34, 0.4, STEEL, { ...at(0), y: top + 0.75, ry });
-  for (const s of [-r, r]) {
-    parts.box(0.18, 0.5, 0.22, STEEL_DARK, { ...at(s), y: top + 0.45, ry });
-    parts.box(0.26, 0.24, 1.9, STEEL_DARK, { ...at(s), y: top + 0.18, ry });
-    for (const k of [-0.6, 0, 0.6]) {
-      parts.add(new THREE.CylinderGeometry(0.13, 0.13, 0.14, 8), '#c9a23a', {
-        x: at(s).x + LIFT.along.x * k,
-        y: top + 0.1,
-        z: at(s).z + LIFT.along.z * k,
-        ry,
-        rz: Math.PI / 2,
-      });
-    }
-  }
-  // A ladder up it, and a little platform under the arm.
-  for (let k = 0; k * 0.5 < rise - 0.6; k++) {
-    const y = y0 + 0.7 + k * 0.5;
-    // Against the tower, which narrows as it rises.
-    const out = 0.4 - (0.12 * (y - y0)) / (rise + 0.6) + 0.01;
-    parts.box(0.3, 0.04, 0.04, STEEL_DARK, { x: x + LIFT.along.x * out, y, z: z + LIFT.along.z * out, ry });
-  }
-  parts.box(LIFT.gauge + 0.6, 0.06, 0.7, STEEL_DARK, { ...at(0), y: top + 0.5, ry });
+  building('liftpylon')
+    ?.add(parts, { x, y: LIFT.cableY(d) - 9.6, z, ry }, ['pylon'])
+    .addAlone(parts, 'foot', { x, y: y0, z, ry });
 }
 
 /** Builds it all at once (see chairliftSlices). */
@@ -221,20 +99,23 @@ export const buildChairlift = (group, obstacles) => runToEnd(chairliftSlices(gro
 export function* chairliftSlices(group, obstacles) {
   const { length, bottom, top } = LIFT;
   const r = LIFT.gauge / 2;
-  const parts = new PartsBuilder({ bevel: 0.03 });
-  const glow = new PartsBuilder();
+  const parts = new PartsBuilder();
   const framed = (origin, rotation) => {
     const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
-    return { rotation, at: (lx, lz) => ({ x: origin.x + lx * cos + lz * sin, z: origin.z - lx * sin + lz * cos }) };
+    return {
+      ...origin,
+      rotation,
+      at: (lx, lz) => ({ x: origin.x + lx * cos + lz * sin, z: origin.z - lx * sin + lz * cos }),
+    };
   };
   const yBottom = terrainHeight(bottom.x, bottom.z);
   const yTop = terrainHeight(top.x, top.z);
   // Each station faces out along the line: the up line on the bottom one's right, the top one's left.
   const bottomFrame = framed(bottom, LIFT.rotation);
   const topFrame = framed(top, LIFT.rotation + Math.PI);
-  station(parts, glow, bottomFrame, yBottom, -1, false);
+  station(parts, bottomFrame, yBottom, -1, false);
   yield 'station';
-  station(parts, glow, topFrame, yTop, 1, true);
+  station(parts, topFrame, yTop, 1, true);
   yield 'station';
   for (const p of LIFT.pylons) pylon(parts, p, terrainHeight(p.x, p.z));
   yield 'pylons';
@@ -266,13 +147,11 @@ export function* chairliftSlices(group, obstacles) {
   const mesh = parts.mesh();
   mesh.name = 'chairlift';
   group.add(mesh);
-  const lit = createGlowMaterial();
-  const glowMesh = glow.mesh({ material: lit, castShadow: false });
-  group.add(glowMesh);
   yield 'mesh';
 
   // The wheels, turning with the cable.
-  const wheels = createRig([wheelGeometry(), wheelGeometry()], { castShadow: false });
+  const wheel = alone('liftchair', 'wheel');
+  const wheels = createRig([wheel, wheel.clone()], { material: smoothColorMaterial, castShadow: false });
   wheels.mesh.name = 'chairlift-wheels';
   group.add(wheels.mesh);
   yield 'wheels';
@@ -281,11 +160,7 @@ export function* chairliftSlices(group, obstacles) {
   const loop = cableLoop();
   const count = Math.round(loop.total / LIFT.spacing);
   const spacing = loop.total / count;
-  const chairs = new THREE.InstancedMesh(
-    chairGeometry(),
-    new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-    count,
-  );
+  const chairs = new THREE.InstancedMesh(alone('liftchair', 'chair'), smoothColorMaterial, count);
   chairs.name = 'chairlift-chairs';
   chairs.castShadow = true;
   group.add(chairs);
@@ -298,7 +173,7 @@ export function* chairliftSlices(group, obstacles) {
     { geometry: riderGeometry('#e0b23a', '#c4402f'), seat: 2, offset: -0.33 },
   ].map(kind => {
     const on = seats.flatMap((mask, i) => (mask & kind.seat ? [i] : []));
-    const instanced = new THREE.InstancedMesh(kind.geometry, chairs.material, on.length);
+    const instanced = new THREE.InstancedMesh(kind.geometry, vertexColorMaterial, on.length);
     instanced.name = 'chairlift-skiers';
     instanced.castShadow = true;
     group.add(instanced);
@@ -403,7 +278,6 @@ export function* chairliftSlices(group, obstacles) {
       speed = damp(speed, running ? LIFT.speed : 0, 0.6, dt);
       if (speed < 0.01 && !running) speed = 0;
       travelled += speed * dt;
-      lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.4;
       place(boarding);
     },
   };

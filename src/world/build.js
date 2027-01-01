@@ -708,11 +708,8 @@ export class PartsBuilder {
     return runToEnd(this.meshSlices(options));
   }
 
-  /**
-   * The same, a slice at a time (see core/slices.js). With `halos` false its lit panes shine in the dark with no soft
-   * glow round them: that is well over a metre wide, more than a small cabin whose windows are a hand high.
-   */
-  *meshSlices({ material, castShadow = true, receiveShadow = true, halos = true } = {}) {
+  /** The same, a slice at a time (see core/slices.js). */
+  *meshSlices({ material, castShadow = true, receiveShadow = true } = {}) {
     const geometry = yield* this.geometrySlices(true);
     const [flat, smooth] = geometry.attributes.glow
       ? [windowMaterial, smoothWindowMaterial]
@@ -724,7 +721,7 @@ export class PartsBuilder {
     const mesh = new THREE.Mesh(geometry, chosen);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = receiveShadow;
-    if (halos && (chosen === windowMaterial || chosen === smoothWindowMaterial)) mesh.add(windowGlow(geometry));
+    if (chosen === windowMaterial || chosen === smoothWindowMaterial) mesh.add(windowGlow(geometry));
     if (geometry.userData.far) drawnFarOff(mesh);
     return mesh;
   }
