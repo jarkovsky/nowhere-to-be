@@ -5,7 +5,8 @@
 # Traced from the honesty stall by the road in the Boyne Valley, Queensland:
 # commons.wikimedia.org/wiki/File:Boyne_Valley_Honesty_Stall.JPG. Taken from it, with the tray at 0.9 m off the
 # ground as the measure:
-#   the posts       round, 0.3 m thick, weathered grey, 2.9 m apart and 2.4 m out of the ground
+#   the posts       round, 0.3 m thick, 2.9 m apart and 2.4 m out of the ground; weathered grey there, here a
+#                   warm grey-brown, since a cold grey in the roof's shade reads as lavender and not as wood
 #   the roof        corrugated iron, 4.2 m long and 2.6 m from front to back, falling a little to the back, on
 #                   three purlins that lie on a bearer across the head of each post; all the timber dark
 #   the tray        boards between the posts with a rim a hand high all round, 1.0 m from front to back, on a
@@ -36,7 +37,7 @@ POST, THICK, TRAY, DEEP = 1.45, 0.15, 0.9, 0.5
 #: bearers is over the posts' middle.
 ROOF_X, ROOF_Z, FALL, HEAD = 2.1, 1.3, 0.14, 2.55
 WAVES, WAVE = 22, 0.04
-GREY, DARK, BOARDS, IRON = '#9a958a', '#4a3a30', ['#7d4f3c', '#74483a', '#865843'], '#9da3a2'
+POSTS, DARK, BOARDS, IRON = '#8c7459', '#4a3a30', ['#7d4f3c', '#74483a', '#865843'], '#9da3a2'
 PALE, FRAME, BOX, CHAIN = '#d8bd8a', '#6f4334', '#2f5fa8', '#55524e'
 APPLE, PEAR, LEAF, STALK = '#c4382a', '#d6bf4a', '#5d8a3e', '#6b4a2e'
 UP = (0, 1, -FALL)
@@ -45,7 +46,7 @@ start()
 house = House()
 inner = POST - THICK
 for side in (-1, 1):
-    pile(house, side * POST, 0.0, -0.4, HEAD - 0.12, THICK, (GREY, toned(GREY, 1.12)), salt=side)
+    pile(house, side * POST, 0.0, -0.4, HEAD - 0.12, THICK, (POSTS, toned(POSTS, 1.12)), salt=side)
     # The bearer across its head, which carries the purlins.
     squared(house, (side * POST, HEAD - 0.08 - 1.15 * FALL, -1.15), (side * POST, HEAD - 0.08 + 1.15 * FALL, 1.15), 0.09, 0.16, DARK)
     # The bearer under the tray, let into the post, and its brace.
@@ -104,7 +105,7 @@ darken_low(stall, 0.0, 0.3, 0.2)
 # From far off: the posts, the roof and the tray as blocks, and the board.
 simple = House()
 for side in (-1, 1):
-    simple.box((side * POST - 0.13, 0.0, -0.13), (side * POST + 0.13, HEAD, 0.13), GREY)
+    simple.box((side * POST - 0.13, -0.4, -0.13), (side * POST + 0.13, HEAD, 0.13), POSTS)
 simple.loft([[(x, low + z * FALL + dy, z) for x, dy in ((-ROOF_X, -0.13), (ROOF_X, -0.13), (ROOF_X, WAVE), (-ROOF_X, WAVE))] for z in (ROOF_Z, -ROOF_Z)],
             [DARK, IRON, IRON, IRON], ends=DARK)
 simple.box((-inner, TRAY - 0.1, -DEEP), (inner, TRAY + 0.09, DEEP), BOARDS[0])

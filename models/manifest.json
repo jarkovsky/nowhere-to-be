@@ -2132,10 +2132,10 @@
     },
     "fruitstall": {
       "kind": "prop",
-      "source": "fc3f52ef46e023ee",
-      "file": "a86b13cd12e400cb",
+      "source": "33d1bdc0b105435f",
+      "file": "4673c2aa8a7f9d66",
       "blender": "5.2.1",
-      "bytes": 64168,
+      "bytes": 64188,
       "triangles": 864,
       "far": 84,
       "nodes": [
@@ -3085,11 +3085,11 @@
     },
     "landingstage": {
       "kind": "prop",
-      "source": "28e8cdfa880bd4be",
-      "file": "4bf43e33c704cef1",
+      "source": "733474d6a50700ba",
+      "file": "ab247e08e4852c6d",
       "blender": "5.2.1",
-      "bytes": 67924,
-      "triangles": 922,
+      "bytes": 66984,
+      "triangles": 910,
       "far": 24,
       "nodes": [
         { "name": "bay", "parent": null, "triangles": 228 },
@@ -3098,7 +3098,7 @@
         { "name": "far", "parent": null, "triangles": 24 },
         { "name": "line", "parent": null, "triangles": 384 },
         { "name": "pile", "parent": null, "triangles": 24 },
-        { "name": "post", "parent": null, "triangles": 24 },
+        { "name": "post", "parent": null, "triangles": 12 },
         { "name": "rail", "parent": null, "triangles": 36 },
         { "name": "ramp", "parent": null, "triangles": 120 }
       ]

@@ -9,8 +9,9 @@
 #   the planks      laid across the walk, 0.15 m wide with a finger's gap, grey with weather, their ends uneven
 #   under them      bearers along the walk and a pair of cross beams at each pair of piles, one either side
 #   the piles       sawn square, 0.14 m, dark as far up as the water comes
-#   the rail        posts 0.09 m square with their feet painted white, and three pale boards on their inner
-#                   side: one on edge at 1.0 m and two under it
+#   the rail        posts 0.09 m square and three pale boards on their inner side: one on edge at 1.0 m and
+#                   two under it. (The posts' feet are painted white there. Here they are bare wood down to
+#                   the planks: white in the rail's own shade is lit by the sky and reads as lavender.)
 # The walk is 2.0 m wide and a bay of it 2.2 m long, which is what the jetties of the game are laid out in.
 #
 #   bay     its origin is the middle of its near edge, on top of the planks; it runs out along the front
@@ -43,7 +44,7 @@ from kit.works.base import bake_shade  # noqa: E402
 
 LONG, HALF, THICK = 2.2, 1.0, 0.045
 PLANKS = ['#a59476', '#9a896c', '#b09f81', '#93836a']
-TIMBER, WET, RAIL, WHITE, ROPE = '#6f5843', '#43382d', '#c7b48b', '#ebe6d6', '#cdbb8e'
+TIMBER, WET, RAIL, ROPE = '#6f5843', '#43382d', '#c7b48b', '#cdbb8e'
 #: Where the bearers lie, and the piles stand, to either side of the middle.
 BEARERS, PILE = (-0.8, 0.0, 0.8), 0.8
 #: How far out from the middle the mooring posts stand.
@@ -73,7 +74,6 @@ def cross_beams(house, z):
 
 def rail_post(house, z, top=1.03):
     upright(house, -0.97, z, UNDER, top, 0.09, toned(RAIL, 0.82))
-    upright(house, -0.97, z, 0.0, 0.17, 0.098, WHITE)
 
 
 start()
