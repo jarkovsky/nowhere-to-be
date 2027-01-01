@@ -412,7 +412,6 @@ const ROUGH_FAR = [
   'cablebridge',
   'emergencyhut',
   'ferryquay',
-  'landingstage',
   'silverplane',
   'stonewall',
   'trolls/one',
