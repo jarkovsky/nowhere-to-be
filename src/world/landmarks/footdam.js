@@ -13,7 +13,7 @@ import { animalKit, createFlock } from '../animals.js';
 import { FOOTHILLS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { lampHearths } from '../hearths.js';
-import { PartsBuilder, gableEnds, gableRoof, localFrame, vertexColorMaterial } from '../build.js';
+import { PartsBuilder, gableEnds, gableRoof, localFrame } from '../build.js';
 
 const { dam, level, crest } = FOOTHILLS;
 const STONE = ['#a49f8d', '#9a9684', '#aaa592', '#8f8b7b'];
@@ -581,18 +581,9 @@ export function* footDamSlices(group, obstacles) {
   group.add(lampHearths(lamps.mesh({ material: lampMaterial, castShadow: false })));
   yield 'footdam';
 
-  // Two ducks on the open water, going round a slow oval well off the shore, drawn from the duck's
-  // model (see animals.js), or built here if it can't be had.
-  const kit = animalKit('duck');
-  const raft = kit && createFlock(group, kit, 2, { seed: 285, shadows: false });
+  // Two ducks on the open water, going round a slow oval well off the shore, drawn from the duck's model (see animals.js).
+  const raft = createFlock(group, animalKit('duck'), 2, { seed: 285, shadows: false });
   const swimming = [0, 1].map(() => ({ x: 0, z: 0, heading: 0, scale: DUCK_SCALE, afloat: level, look: 0 }));
-  const ducks = raft ? null : new THREE.InstancedMesh(blockDuck(), vertexColorMaterial, 2);
-  if (ducks) {
-    ducks.castShadow = false;
-    ducks.frustumCulled = false;
-    ducks.name = 'dam-ducks';
-    group.add(ducks);
-  }
   const drift = [
     { a: 285, c: -10, ra: 14, rc: 9, speed: 0.07, phase: 0 },
     { a: 285, c: -10, ra: 14, rc: 9, speed: 0.07, phase: 0.28 },
@@ -604,28 +595,19 @@ export function* footDamSlices(group, obstacles) {
     const [da, dc] = [-Math.sin(angle) * duckAt.ra, Math.cos(angle) * duckAt.rc];
     const [dx, dz] = FOOTHILLS.along(da, dc);
     const p = spot(a, c);
-    if (raft) {
-      const afloat = level - DUCK_DRAUGHT + Math.sin(time * 1.3 + i) * 0.015;
-      const look = Math.sin(time * 0.23 + i * 2) * 0.3;
-      raft.place(i, Object.assign(swimming[i], { x: p.x, z: p.z, heading: Math.atan2(-dz, dx), afloat, look }), dt);
-      return;
-    }
-    dummy.position.set(p.x, level - 0.08 + Math.sin(time * 1.3 + i) * 0.02, p.z);
-    dummy.rotation.set(0, Math.atan2(dx, dz), 0);
-    dummy.scale.setScalar(1.2);
-    dummy.updateMatrix();
-    ducks.setMatrixAt(i, dummy.matrix);
+    const afloat = level - DUCK_DRAUGHT + Math.sin(time * 1.3 + i) * 0.015;
+    const look = Math.sin(time * 0.23 + i * 2) * 0.3;
+    raft.place(i, Object.assign(swimming[i], { x: p.x, z: p.z, heading: Math.atan2(-dz, dx), afloat, look }), dt);
   };
   let last = 0;
   /** Puts both ducks where they are at `time`, looked at from `eye`. */
   const swim = (time, eye) => {
     const dt = Math.max(0, time - last);
     last = time;
-    raft?.begin(eye);
+    raft.begin(eye);
     place(0, time, dt);
     place(1, time, dt);
-    raft?.end();
-    if (ducks) ducks.instanceMatrix.needsUpdate = true;
+    raft.end();
   };
   swim(0, AWAY);
 
@@ -647,14 +629,4 @@ export function* footDamSlices(group, obstacles) {
       lampMaterial.emissiveIntensity = night * 1.6;
     },
   };
-}
-
-/** A duck facing +Z, afloat, round all over so that nothing on it is a flat top: drawn if the model can't be had. */
-function blockDuck() {
-  return new PartsBuilder()
-    .add(new THREE.IcosahedronGeometry(0.2, 1), '#6b5a45', { y: 0.14, sx: 1.0, sy: 1.0, sz: 1.6 })
-    .add(new THREE.IcosahedronGeometry(0.11, 0), '#2f6a4f', { y: 0.32, z: 0.26 })
-    .add(new THREE.ConeGeometry(0.05, 0.16, 4), '#e3a43b', { y: 0.31, z: 0.4, rx: Math.PI / 2 })
-    .add(new THREE.IcosahedronGeometry(0.1, 0), '#f1ede0', { y: 0.16, z: -0.3 })
-    .geometry();
 }

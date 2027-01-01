@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { AIRFIELD } from '../src/world/layout.js';
-import { useModels } from '../src/vehicles/modelled.js';
 import { buildPlane, createPlanes } from '../src/vehicles/plane.js';
 import { terrainHeight } from '../src/world/terrain.js';
 
@@ -116,18 +115,4 @@ test('the propeller turns about the middle of its spinner, clear of the ground, 
   assert.equal(meshes, 3, 'the plane, its canopy and its propeller');
   const box = new THREE.Box3().setFromObject(root, true);
   assert.ok(Math.abs(box.min.y) < 0.02, 'it stands on its wheels');
-});
-
-test('without the file of models the plane is built in code, and flies the same', () => {
-  useModels(false);
-  try {
-    const { root, propeller } = buildPlane({ body: '#ffffff', trim: '#ff0000', stripe: '#0000ff' });
-    assert.ok(!root.children.some(child => child.isLOD));
-    assert.ok(propeller.parent === root);
-    const planes = createPlanes(new THREE.Scene(), []);
-    planes.hearHorn(stand);
-    assert.deepEqual(run(planes, away, 60, s => s.phase === 'rolling').phases.slice(0, 2), ['starting', 'taxiOut']);
-  } finally {
-    useModels(true);
-  }
 });

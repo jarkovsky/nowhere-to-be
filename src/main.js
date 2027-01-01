@@ -1,5 +1,8 @@
 import './ui/style.css';
-import { pictureShown, showWorld, stage } from './ui/title.js';
+import { firstFiles } from './core/insist.js';
+import { pictureShown, showWorld, stage, stillWaiting } from './ui/title.js';
+
+firstFiles.listen(news => stillWaiting(news, () => (news.answered ? location.reload() : firstFiles.now())));
 
 // All are asked for at once, so the world worked out ahead of time and the models made in Blender
 // are being fetched while the rest of the game loads. The picture of the world is on the screen

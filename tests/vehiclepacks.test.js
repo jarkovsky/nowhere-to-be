@@ -1,7 +1,7 @@
 // The vehicles that come after the first file, as a page has them: this file is given the page's own packs, made
 // as the build makes them, and a fetch that hands them over, late or not at all, and the game's code then loads as
 // it does in a page. With the first file alone the game has the car it starts in and the traffic met at once;
-// every other vehicle is not there until its pack is, and nothing is built in code in its place.
+// every other vehicle is not there until its pack is.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -46,7 +46,7 @@ globalThis.fetch = async address => {
 document.baseURI = 'http://localhost/';
 globalThis.__MODEL_PACK__ = 'models.bin';
 globalThis.__PLACE_PACKS__ = 'pack-*.bin';
-// Whatever asks outright for a model that isn't here says so on the console, and would be built in code.
+// Whatever asks outright for a model that isn't here says so on the console.
 const wrong = [];
 console.error = (...what) => wrong.push(what.join(' '));
 console.warn = (...what) => wrong.push(what.join(' '));
@@ -62,7 +62,7 @@ const { filesOf, vehicleAwaited } = await import('../src/vehicles/modelled.js');
 const { ROADS, createTraffic, metAtOnce } = await import('../src/vehicles/traffic.js');
 const { createFerry } = await import('../src/world/ferry.js');
 const { createTowJobs } = await import('../src/world/towjobs.js');
-const { TOW_JOBS } = await import('../src/world/towspots.js');
+const { standingOut, stepJobs } = await import('../src/core/wheellift.js');
 const { createVehiclePictures } = await import('../src/ui/pictures.js');
 const { createObstacleIndex } = await import('../src/core/collision.js');
 const { DEPOT } = await import('../src/world/layout.js');
@@ -324,7 +324,13 @@ test('a friend, a car to tow and a car on the ferry are each there once its mode
   // The friends whose vehicles are here wait at the depot; the others are not there, and nothing stands in their bays.
   const there = () => friends.getState().map(friend => friend.vehicle);
   assert.ok(there().length < DEPOT.bays.length + 1 && there().every(id => !waitingFor(id)), `${there()}`);
-  assert.equal(jobs.set.jobs.length, 0, 'no car stands about to be towed until they all can');
+  // So do the cars to be towed whose models are here: which of them all stand is settled at once.
+  const standing = () => jobs.set.jobs.filter(standingOut).map(job => job.id);
+  const to = jobs.set.jobs.filter(job => standingOut(job) || job.due).map(job => job.id);
+  assert.ok(standing().includes('farm'), 'the one in the farmyard is in view of the start');
+  assert.ok(
+    standing().length < to.length && jobs.set.jobs.every(job => !job.size === job.due || job.status === 'away'),
+  );
   const aboard = () => ferry.getState().passengers.length;
   const [fewer, drawn, waited] = [aboard(), scene.children.length, latecomers()];
   assert.ok(waited > 0);
@@ -347,7 +353,15 @@ test('a friend, a car to tow and a car on the ferry are each there once its mode
     DEPOT.bays.length + 1,
     'each in the bay kept for it',
   );
-  assert.equal(jobs.set.jobs.length, TOW_JOBS.length);
+  // The rest of the cars to be towed stand once the player can't see them come: not while it is beside one.
+  assert.ok(jobs.set.jobs.every(job => job.size));
+  const waits = jobs.set.jobs.find(job => job.due);
+  const truck = { x: waits.x + 20, z: waits.z, y: 0, heading: 0, speed: 0 };
+  stepJobs(jobs.set, 0.1, truck);
+  assert.ok(waits.due && !standingOut(waits), `${waits.id} appears in front of the player`);
+  stepJobs(jobs.set, 0.1, { ...truck, x: waits.x + 2000 });
+  stepJobs(jobs.set, 0.1, { ...truck, x: waits.x - 2000 });
+  assert.deepEqual(standing(), to);
   assert.ok(aboard() > fewer, 'and the ferry brings the rest of its cars');
   assert.deepEqual(wrong, []);
 

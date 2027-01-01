@@ -6,8 +6,8 @@
 // placepacks.js): the ones only places built after the start use, which are here before those places
 // are built, and the vehicles nobody sees or drives at the very start, which whoever makes one asks
 // for with `ifHere` and does without until they are here. In Node, for the tests and the scripts, each
-// is read from models/ the first time it is wanted. Where there is no such model, or the file could
-// not be fetched, it gives null, and whoever asked builds the thing in code as before.
+// is read from models/ the first time it is wanted. Where there is no such model it gives null. Nothing is
+// built in its place: a thing has one shape, its model.
 //
 // A model is a tree of named nodes. A node with a shape has a geometry in its own frame, its
 // origin at the hinge it turns about; a node without one is a point (where a number plate goes,
@@ -16,6 +16,7 @@
 // it or let go of its numbers. Take a copy (`geometry.clone()`) for any of those; adding it to a
 // PartsBuilder copies it already.
 import * as THREE from 'three';
+import { firstFiles } from '../core/insist.js';
 import { smoothColorMaterial } from './build.js';
 import { readGlb } from './glb.js';
 import { expandBase, expandJoints, expandMesh, modelsIn, packModel } from './modelpack.js';
@@ -26,16 +27,12 @@ import { fetchPacked } from './pack.js';
 /** Where a page fetches the models from, set when it is built or served: there is none in Node. */
 const ADDRESS = typeof __MODEL_PACK__ === 'undefined' ? null : __MODEL_PACK__;
 
-/** What the file of models holds (see modelpack.js), or null if it can't be had or read. */
-async function fetchModels(address) {
-  try {
-    const file = await fetchPacked(address);
+/** What the file of models holds (see modelpack.js), however many tries it takes to have it (see core/insist.js): there is nothing to build without it. */
+const fetchModels = address =>
+  firstFiles.get(async options => {
+    const file = await fetchPacked(address, options);
     return { models: modelsIn(file), elsewhere: file.elsewhere, later: file.later ?? {} };
-  } catch (error) {
-    console.warn('The models could not be loaded, so everything is built in code:', error);
-    return null;
-  }
-}
+  });
 
 const fetched = ADDRESS ? await fetchModels(ADDRESS) : null;
 /** The models in hand in a page, as kept, by the pack they came in: the page's own, each far land's while it is here, and those of the places built after the start. */
@@ -235,7 +232,7 @@ let sparing = 0;
 /**
  * Makes something of models that may still be on their way: gives back what `make()` does, or null where it asked
  * for a model that comes in a pack after the first file (see placepacks.js) and is not here yet. Nothing is made
- * then, and nobody builds the thing in code instead: it is not there until it is asked for again with its models
+ * then: the thing is not there until it is asked for again with its models
  * here (see latecomers.js). So `make` asks for its models before it does anything that lasts. In Node every model
  * is here.
  */

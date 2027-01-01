@@ -137,7 +137,7 @@ export function* arcticWildSlices(group) {
     const [a, r] = [random() * Math.PI * 2, Math.sqrt(random()) * bears.radius * 0.85];
     return { x: bears.x + Math.cos(a) * r, z: bears.z + Math.sin(a) * r };
   };
-  const family = yield* createFlock(group, 'polarBear', {
+  const family = createFlock(group, 'polarBear', {
     name: 'arctic-bears',
     count: bears.count,
     young: bears.young,

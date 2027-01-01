@@ -417,7 +417,7 @@ function buildCar(spot) {
   const model = entry.build();
   const swap = new THREE.Color(entry.paint);
   const to = new THREE.Color(spot.paint);
-  for (const part of [...model.parts.parts, ...(model.far ? [model.far] : [])]) {
+  for (const part of [...model.parts.parts, model.far]) {
     const colors = part.attributes.color;
     for (let i = 0; i < colors.count; i++) {
       // By the colour it was painted: a part of a model has its shade baked in on top, and keeps it.

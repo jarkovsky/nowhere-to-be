@@ -522,11 +522,9 @@ export function* footSquareSlices(group, obstacles) {
   rig.settle();
   yield 'dog';
 
-  // --- The geese: the farms' hens' own making, with a flock of their own. ---------------------
+  // --- The geese, which go about as the farms' hens do. ---------------------------------------
   const geese = createChickens(group, {
     yards: [FOOT_TOWN.geese],
-    hen: gooseGeometry(),
-    rooster: null,
     seed: 6151,
     models: { hen: 'goose' },
     scale: GOOSE_SCALE,
@@ -551,17 +549,5 @@ export function* footSquareSlices(group, obstacles) {
   };
 }
 
-/** How much smaller than its model a goose on the square is: as tall as the one built here. */
+/** How much smaller than its model a goose on the square is: about 0.7 m tall. */
 const GOOSE_SCALE = 0.7;
-
-/** A goose facing +X: a long neck and a flat orange bill, built as the hens are: drawn if the model can't be had. */
-function gooseGeometry() {
-  const parts = new PartsBuilder({ bevel: 0.07 })
-    .add(new THREE.IcosahedronGeometry(0.34, 0), '#ffffff', { y: 0.5, sx: 1.4, sy: 0.9, sz: 0.85 })
-    .box(0.12, 0.5, 0.12, '#ffffff', { x: 0.36, y: 0.88, rz: -0.2 })
-    .box(0.2, 0.15, 0.16, '#ffffff', { x: 0.44, y: 1.12 })
-    .box(0.18, 0.06, 0.1, '#e08a2a', { x: 0.6, y: 1.1 })
-    .box(0.14, 0.2, 0.2, '#ffffff', { x: -0.45, y: 0.6, rz: -0.5 });
-  for (const z of [-0.1, 0.1]) parts.box(0.05, 0.26, 0.05, '#e08a2a', { y: 0.13, z });
-  return parts.geometry();
-}

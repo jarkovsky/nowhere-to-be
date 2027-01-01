@@ -18,10 +18,6 @@ import { drawModel, meshesOf } from './onemodel.js';
 import { axlesOf, together } from './workvehicles.js';
 
 const ORANGE = '#e0782c';
-const DARK = '#3b3f3c';
-const RUBBER = '#2c302e';
-const GLASS = '#4f6f73';
-const STEEL = '#8e918c';
 const SNOW = '#f4f6f8';
 const SNOW_SHADE = '#cfd8e2';
 
@@ -84,32 +80,17 @@ function laneAt(s) {
 /** Beyond this many metres from the car the lorry is not drawn, and the round is left where it is. */
 const SIGHT = 330;
 
-function wheelPair(parts, radius, width, x) {
-  for (const side of [-1, 1]) {
-    parts.add(new THREE.CylinderGeometry(radius, radius, width, 10), RUBBER, { x: side * x, rz: Math.PI / 2 });
-    parts.add(new THREE.CylinderGeometry(radius * 0.5, radius * 0.5, width + 0.02, 8), ORANGE, {
-      x: side * x,
-      rz: Math.PI / 2,
-    });
-  }
-  return parts.mesh();
-}
-
-/** What the amber beacons are drawn with, which glow and fade slowly together. */
-const beaconGlass = () =>
-  new THREE.MeshLambertMaterial({ color: '#f2a93a', emissive: '#ffb347', emissiveIntensity: 0 });
-
 /**
- * The lorry where the models could be had: the three-axle lorry in the road service's orange, with
+ * The lorry, facing -Z: its body, the axles that turn and the beacon. It is the three-axle lorry in the road service's orange, with
  * the blade on its nose, the spreader on its bed and the lamps on its roof drawn as one with it.
  */
-function modelledPlough() {
+export function snowPlough() {
   const models = ['sixwheeler', 'snowplough', 'spreader', 'lampbar'].map(fileOf);
-  if (!models.every(Boolean)) return null;
   const [truck] = models;
   const root = new THREE.Group();
   const axles = axlesOf(truck, { steers: true }).map(({ mesh, ...axle }) => ({ ...axle, spin: mesh }));
-  const light = beaconGlass();
+  // What the amber beacons are drawn with, which glow and fade slowly together.
+  const light = new THREE.MeshLambertMaterial({ color: '#f2a93a', emissive: '#ffb347', emissiveIntensity: 0 });
   const domes = new PartsBuilder();
   for (const { modelPosition } of models
     .flatMap(found => found.points)
@@ -166,107 +147,6 @@ function modelledPlough() {
 function middleOf(axles) {
   const fixed = axles.filter(axle => !axle.steers).map(({ pivot }) => pivot.position.z);
   return fixed.reduce((sum, z) => sum + z, 0) / fixed.length;
-}
-
-/** The lorry, facing -Z: its body, the axles that turn and the beacon. */
-export function snowPlough() {
-  return modelledPlough() ?? ploughInCode();
-}
-
-/** The same lorry in plain boxes, where the models could not be had. */
-function ploughInCode() {
-  const root = new THREE.Group();
-  const parts = new PartsBuilder({ bevel: 0.08 });
-  parts.box(1.3, 0.5, 7.6, DARK, { y: 1, z: 0.4 }); // chassis
-  parts.box(2.5, 1.7, 2, ORANGE, { y: 2.15, z: -2.6 }); // cab
-  parts.box(2.52, 0.14, 2.1, '#c96420', { y: 3.05, z: -2.6 });
-  parts.box(2.3, 0.75, 0.06, GLASS, { y: 2.55, z: -3.62 }); // windscreen
-  for (const x of [-1.27, 1.27]) parts.box(0.06, 0.65, 1.2, GLASS, { x, y: 2.55, z: -2.7 });
-  parts.box(2.55, 0.3, 0.4, DARK, { y: 1, z: -3.7 }); // bumper
-  for (const x of [-0.9, 0.9]) parts.box(0.34, 0.22, 0.06, '#fff3ce', { x, y: 1.55, z: -3.62 });
-  // The sander behind the cab: a hopper that narrows to the spreader at the back.
-  parts.box(2.4, 1.1, 3, ORANGE, { y: 2.1, z: 1.5 });
-  parts.box(2.2, 0.5, 2.8, '#b8662a', { y: 2.9, z: 1.5 });
-  parts.box(2.4, 0.18, 3.1, STEEL, { y: 3.2, z: 1.5 }); // lid
-  parts.add(new THREE.CylinderGeometry(0.55, 0.55, 0.12, 10), STEEL, { y: 1.1, z: 3.9 }); // spreader disc
-  for (const x of [-1.3, 1.3]) parts.box(0.1, 0.5, 6.4, DARK, { x, y: 0.95, z: 0.3 }); // mudguards
-  // The blade on its frame, set at an angle so it throws the snow to the right.
-  for (const x of [-0.5, 0.5]) parts.beam({ x, y: 1, z: -3.8 }, { x: x * 2.4, y: 0.95, z: -4.8 }, 0.18, DARK, 0.3);
-  const blade = { y: 1.12, z: -4.95, ry: -0.5 };
-  parts.box(3.4, 1.15, 0.2, ORANGE, blade);
-  parts.box(3.4, 0.22, 0.42, '#c96420', { ...blade, y: 1.8, rx: -0.3 }); // the lip
-  parts.box(3.46, 0.14, 0.26, STEEL, { ...blade, y: 0.5 }); // the wearing edge
-  // Yellow and dark stripes across the blade, so it is seen coming.
-  for (let k = 0; k < 7; k++) {
-    const along = (k - 3) * 0.46;
-    parts.box(0.46, 0.3, 0.04, k % 2 ? DARK : '#e3b23c', {
-      x: along * Math.cos(0.5),
-      y: 1.3,
-      z: blade.z + along * Math.sin(0.5) - 0.12,
-      ry: -0.5,
-    });
-  }
-  // The roll of snow the blade carries along, thickest at the right-hand end where it falls away.
-  for (const [k, size] of [
-    [-0.8, 0.5],
-    [-0.1, 0.62],
-    [0.6, 0.78],
-    [1.2, 0.9],
-  ]) {
-    const x = k * 1.3;
-    parts.add(new THREE.SphereGeometry(1, 6, 4), k > 0.3 ? SNOW : SNOW_SHADE, {
-      x,
-      y: 1.5 + size * 0.2,
-      z: -5.05 + x * 0.48 + 0.5,
-      sx: size * 1.1,
-      sy: size * 0.62,
-      sz: size * 0.9,
-    });
-  }
-  // Poles with red and white tips at the ends of the blade, which show where it reaches in deep snow.
-  for (const end of [-1.5, 1.5]) {
-    const z = -4.95 + end * 0.48;
-    parts.box(0.06, 1.1, 0.06, DARK, { x: end, y: 2.2, z });
-    parts.box(0.08, 0.35, 0.08, '#c8302a', { x: end, y: 2.95, z });
-  }
-  parts.box(0.5, 0.1, 0.5, DARK, { y: 3.12, z: -2.4 }); // the beacon's base
-  root.add(parts.mesh());
-
-  // The wheels turn on their axles: the front pair steer a little, and the two axles behind carry the load.
-  const axles = [-2.7, 1.2, 2.55].map((z, i) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(0, 0.7, z);
-    const spin = wheelPair(new PartsBuilder(), 0.7, 0.48, 1.08);
-    pivot.add(spin);
-    root.add(pivot);
-    return { pivot, spin, steers: i === 0 };
-  });
-
-  const light = beaconGlass();
-  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.3, 8), light);
-  beacon.position.set(0, 3.27, -2.4);
-  root.add(beacon);
-  root.traverse(child => {
-    if (child.isMesh) child.castShadow = true;
-  });
-  return {
-    root,
-    axles,
-    light,
-    radius: 0.7,
-    wheelbase: 3.9,
-    pivot: middleOf(axles),
-    /** Circles for collisions, as [right, z, radius] from the middle of the lorry (z is negative ahead), the blade's among them. */
-    hits: [
-      [0, -3.1, 1.4],
-      [0, -0.9, 1.4],
-      [0, 1.3, 1.4],
-      [0, 3.2, 1.4],
-      [-1.1, -4.7, 0.9],
-      [0, -4.95, 0.9],
-      [1.1, -5.2, 0.9],
-    ],
-  };
 }
 
 /**

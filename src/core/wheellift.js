@@ -102,7 +102,8 @@ const behind = (truck, distance) => ({
  * lift slides for it, for a long nose (0 when left out), and `heavy` is set for a bus, a lorry or a
  * tractor: taken up by its front wheels only, the truck eased to `HEAVY_PACE` while it is on and
  * taken only to a workshop that is `big`. At first `standing` of them stand at their spots, chosen
- * with `random`, and the rest are away.
+ * with `random`, and the rest are away. One without a `size` is still to be made, and is away until it is
+ * (see cameIn).
  */
 export function createJobs(specs, { random = Math.random, standing = specs.length } = {}) {
   const order = specs.map((spec, index) => ({ index, key: random() })).sort((a, b) => a.key - b.key);
@@ -111,8 +112,10 @@ export function createJobs(specs, { random = Math.random, standing = specs.lengt
     id: spec.id,
     spec,
     kind: spec.kind,
-    size: spec.size,
-    status: chosen.has(index) ? 'standing' : 'away',
+    size: spec.size ?? null,
+    status: spec.size && chosen.has(index) ? 'standing' : 'away',
+    /** Whether it is to stand at its spot as soon as it has come and nobody would see it appear there. */
+    due: !spec.size && chosen.has(index),
     x: spec.x,
     z: spec.z,
     heading: spec.heading,
@@ -162,6 +165,12 @@ export function createJobs(specs, { random = Math.random, standing = specs.lengt
     /** Where the truck was last step, to tell when it has been put somewhere else. */
     was: null,
   };
+}
+
+/** One that was still to be made has been, and is this big. `unseen` if nobody is looking yet: it stands there at once if it is to. */
+export function cameIn(job, size, unseen = false) {
+  job.size = size;
+  if (job.due && unseen) Object.assign(job, { due: false, status: 'standing' });
 }
 
 /** Where `job`'s end `e` (1 front, -1 back) is: its axle, its tip, and the heading of a trailer that end leads. */
@@ -357,7 +366,9 @@ function outOfSight(spot, truck, far = 150, distant = 380) {
 
 /** Puts one that is away at its spot, out of sight of the truck and not where the last one was taken from. True if there was one. */
 function standOne(set, truck, random) {
-  const choices = set.jobs.filter(job => job.status === 'away' && job.spec !== set.last && outOfSight(job.spec, truck));
+  const choices = set.jobs.filter(
+    job => job.size && !job.due && job.status === 'away' && job.spec !== set.last && outOfSight(job.spec, truck),
+  );
   if (!choices.length) return false;
   const job = choices[Math.floor(random() * choices.length)];
   Object.assign(job, {
@@ -456,6 +467,7 @@ export function stepJobs(set, dt, truck, options = {}) {
 
   for (const job of set.jobs) {
     job.time += dt;
+    if (job.due && job.size && outOfSight(job.spec, truck)) cameIn(job, job.size, true);
     if (job.status === 'standing') {
       job.speed = 0;
       // Set down, it can be taken up again once the truck has gone a little way off.

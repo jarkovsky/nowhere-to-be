@@ -9,7 +9,6 @@ import { terrainHeight } from '../terrain.js';
 import { fileOf } from '../../vehicles/modelled.js';
 import { PartsBuilder, smoothColorMaterial } from '../build.js';
 import { framer } from './frame.js';
-import { gabledHouse } from './house.js';
 import { building } from './homes.js';
 import { drawModel } from './onemodel.js';
 
@@ -23,10 +22,6 @@ const PLANK = '#8e7753';
 const IRON = '#4a4743';
 const RUST = '#8a4b30';
 const OLD_PAINT = '#6a645b';
-const TIN = '#a9b0ab';
-const TIN_LIGHT = '#c4cac5';
-const ORE = '#7d7a72';
-
 /** Narrow gauge: the rails are this far apart. */
 const GAUGE = 0.62;
 /** The tops of the rails are this high above the ground, and a cart's axles this far from its middle. */
@@ -127,47 +122,11 @@ function portal(parts) {
 }
 
 /**
- * A narrow-gauge ore cart on its rails, built in code for when the file of models could not be had: a
- * tub on an iron frame, loaded with ore or empty.
- */
-export function oreCart(parts, at, { color = RUST, loaded = false } = {}) {
-  parts.box(0.82, 0.12, 1.5, IRON, at(0, 0.34, 0));
-  for (const x of [-GAUGE / 2, GAUGE / 2]) {
-    for (const z of [-0.5, 0.5]) {
-      parts.add(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 10), IRON, at(x, 0.17, z, { rz: Math.PI / 2 }));
-    }
-  }
-  // The tub, wider at the top than the bottom, with its rim.
-  parts.box(0.9, 0.5, 1.4, color, at(0, 0.65, 0));
-  parts.box(1.08, 0.22, 1.58, color, at(0, 1.0, 0));
-  // The rim, with the load or the dark of the empty tub inside it.
-  for (const side of [-1, 1]) {
-    parts.box(0.06, 0.08, 1.64, IRON, at(side * 0.57, 1.14, 0));
-    parts.box(1.14, 0.08, 0.06, IRON, at(0, 1.14, side * 0.82));
-  }
-  parts.box(1.04, 0.02, 1.5, loaded ? '#5f5c55' : '#2d2824', at(0, 1.115, 0));
-  for (const z of [-0.4, 0.4]) parts.box(1.1, 0.5, 0.03, IRON, at(0, 0.7, z * 1.3));
-  // A coupling hook at each end.
-  for (const z of [-1, 1]) parts.box(0.06, 0.06, 0.24, IRON, at(0, 0.34, z * 0.87));
-  if (loaded) {
-    const heap = new THREE.IcosahedronGeometry(0.5, 0);
-    parts.add(heap, ORE, at(0, 1.2, 0, { sx: 1.0, sy: 0.55, sz: 1.5 }));
-    for (const [x, z, shade] of [
-      [-0.2, -0.3, '#9c9684'],
-      [0.25, 0.2, '#6c6a63'],
-      [0, 0.45, '#b3a46a'],
-    ]) {
-      parts.add(new THREE.IcosahedronGeometry(0.17, 0), shade, at(x, 1.38, z, { ry: x * 9 }));
-    }
-  }
-}
-
-/**
- * Ore carts from their model, `found`, all in one mesh, each { at, color, loaded }: `at` puts it
+ * Ore carts from their model, all in one mesh, each { at, color, loaded }: `at` puts it
  * where it stands, its tub is painted `color`, and only a `loaded` one has its heap of ore.
  */
-function modelledCarts(found, carts) {
-  return drawModel(found, {
+function modelledCarts(carts) {
+  return drawModel(fileOf('orecart'), {
     // Bare iron and flaking paint: nothing on them shines.
     material: smoothColorMaterial,
     each: carts.map(({ at, color, loaded }) => ({
@@ -184,27 +143,22 @@ const cartNodes = (found, ore) => found.parts.filter(node => /\bload$/.test(node
 /**
  * Adds an ore cart from its model to `parts`, to become one mesh with whatever else is there: standing with
  * its wheels on the rails at the place `at`, its tub painted `color`, and heaped with ore if it is `loaded`.
- * Says whether there was a model to be had.
  */
 export function addCart(parts, at, { color = RUST, loaded = false } = {}) {
   const found = fileOf('orecart');
-  if (!found) return false;
   const { x = 0, y = 0, z = 0, ry = 0 } = at;
   const place = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
   for (const node of [...cartNodes(found, false), ...(loaded ? cartNodes(found, true) : [])]) {
     const paint = /\bpainted\b/.test(node.name) ? color : null;
     parts.add(node.geometry, paint, place.clone().multiply(node.modelMatrix));
   }
-  return true;
 }
 
-/** The ore alone out of the cart's model, added to `parts` with the floor of its tub at height 0; or false. */
+/** The ore alone out of the cart's model, added to `parts` with the floor of its tub at height 0. */
 export function addOre(parts) {
   const found = fileOf('orecart');
-  if (!found) return false;
   const down = new THREE.Matrix4().makeTranslation(0, -ORE_FOOT, 0);
   for (const node of cartNodes(found, true)) parts.add(node.geometry, null, down.clone().multiply(node.modelMatrix));
-  return true;
 }
 
 /** Where a cart stands `z` metres along the rails: level across, and tipped as the rails run under its two axles. */
@@ -244,23 +198,14 @@ function rails(scene, parts, obstacles) {
     parts.box(0.14, 0.5, 0.14, TIMBER_DARK, { x: p.x, y: p.y + 0.25, z: p.z, ry: rotation });
   }
   obstacles.push({ ...local(0, to + 0.2), halfX: 0.7, halfZ: 0.15, rotation, radius: 0 });
-  const found = fileOf('orecart');
   const carts = MINE.carts.map((z, i) => ({ z, color: i ? OLD_PAINT : RUST, loaded: i === 0 }));
-  if (found) {
-    // Its place is where the carts are: by that it is known how far off they are.
-    const { x, y, z } = at(0, (MINE.carts[0] + MINE.carts[1]) / 2);
-    const nearer = new THREE.Matrix4().makeTranslation(-x, -y, -z);
-    const drawn = modelledCarts(
-      found,
-      carts.map(cart => ({ ...cart, at: onRails(at, cart.z, rotation).premultiply(nearer) })),
-    );
-    drawn.position.set(x, y, z);
-    scene.add(drawn);
-  }
-  carts.forEach(({ z, ...cart }) => {
-    if (!found) oreCart(parts, framer({ ...local(0, z), rotation }).at, cart);
-    obstacles.push({ ...local(0, z), halfX: 0.62, halfZ: 0.85, rotation, radius: 0 });
-  });
+  // Its place is where the carts are: by that it is known how far off they are.
+  const { x, y, z: middle } = at(0, (MINE.carts[0] + MINE.carts[1]) / 2);
+  const nearer = new THREE.Matrix4().makeTranslation(-x, -y, -middle);
+  const drawn = modelledCarts(carts.map(cart => ({ ...cart, at: onRails(at, cart.z, rotation).premultiply(nearer) })));
+  drawn.position.set(x, y, middle);
+  scene.add(drawn);
+  for (const { z } of carts) obstacles.push({ ...local(0, z), halfX: 0.62, halfZ: 0.85, rotation, radius: 0 });
 }
 
 /** The spoil heap: rubble tipped out of the carts, rough grey stone in a low cone. */
@@ -312,106 +257,15 @@ function spoilHeap(parts, obstacles) {
 /** The headframe over the shaft: a four-legged tower with a sheave wheel at its top and a rope down to a boarded collar. */
 function headframe(parts, obstacles) {
   const frame = framer(MINE.headframe);
-  const model = building('oldmine');
-  if (model) model.add(parts, frame.at(0, 0, 0), ['tower']);
-  else headframeInCode(parts, frame);
+  building('oldmine').add(parts, frame.at(0, 0, 0), ['tower']);
   obstacles.push({ ...frame.local(0, 0), halfX: 1.55, halfZ: 1.4, rotation: frame.rotation, radius: 0 });
 }
 
-/** The headframe as it is built where its model can't be had. */
-function headframeInCode(parts, frame) {
-  const { at, local } = frame;
-  const y0 = frame.at(0, 0, 0).y;
-  const tower = 6.4;
-  const foot = [1.3, 1.1];
-  const head = [0.55, 0.45];
-  const legs = [];
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const [bottom, topPoint] = [local(sx * foot[0], sz * foot[1]), local(sx * head[0], sz * head[1])];
-      legs.push([bottom, topPoint]);
-      parts.beam({ ...bottom, y: y0 - 0.3 }, { ...topPoint, y: y0 + tower }, 0.26, TIMBER);
-    }
-  }
-  // Braces across the legs at two heights, and a diagonal on each side.
-  for (const t of [0.3, 0.62]) {
-    const ring = legs.map(([b, p]) => ({
-      x: b.x + (p.x - b.x) * t,
-      z: b.z + (p.z - b.z) * t,
-      y: y0 - 0.3 + (tower + 0.3) * t,
-    }));
-    for (let k = 0; k < 4; k++) parts.beam(ring[k], ring[[1, 3, 0, 2][k]], 0.12, TIMBER_DARK);
-  }
-  const pick = (leg, t) => {
-    const [b, p] = legs[leg];
-    return { x: b.x + (p.x - b.x) * t, z: b.z + (p.z - b.z) * t, y: y0 - 0.3 + (tower + 0.3) * t };
-  };
-  parts.beam(pick(0, 0.3), pick(2, 0.62), 0.1, TIMBER_DARK);
-  parts.beam(pick(1, 0.3), pick(3, 0.62), 0.1, TIMBER_DARK);
-  // The platform on top, two posts and the wheel between them, with spokes.
-  parts.box(1.5, 0.18, 1.3, TIMBER_DARK, at(0, tower + 0.1, 0));
-  for (const x of [-0.4, 0.4]) parts.box(0.12, 1.5, 0.12, TIMBER, at(x, tower + 0.85, 0));
-  const wheelY = tower + 1.05;
-  parts.add(new THREE.CylinderGeometry(0.62, 0.62, 0.1, 12), IRON, at(0, wheelY, 0, { rz: Math.PI / 2 }));
-  parts.add(new THREE.CylinderGeometry(0.4, 0.4, 0.16, 12), TIMBER_DARK, at(0, wheelY, 0, { rz: Math.PI / 2 }));
-  for (const turn of [0, Math.PI / 2]) parts.box(0.05, 1.18, 0.06, IRON, at(0, wheelY, 0, { rx: turn + 0.4 }));
-  parts.box(0.9, 0.08, 0.08, IRON, at(0, wheelY, 0));
-  // The rope from the wheel down to the collar, and a hook on its end.
-  parts.box(0.04, tower + 0.5, 0.04, IRON, at(0.04, (tower + 0.4) / 2 + 0.55, 0.0));
-  // The collar: a crib of logs round the shaft, with boards over it.
-  for (const side of [-1, 1]) {
-    parts.box(0.22, 0.5, 1.3, TIMBER_DARK, at(side * 0.55, 0.25, 0));
-    parts.box(1.3, 0.5, 0.22, TIMBER_DARK, at(0, 0.25, side * 0.55));
-  }
-  for (const k of [-0.36, -0.12, 0.12, 0.36]) parts.box(0.22, 0.08, 1.3, PLANK, at(k, 0.54, 0));
-}
-
-/** The shed: plank walls under a tin roof, its ribs catching the light, a door and a small window, and a pipe through the roof. */
+/** The shed by the rails, and the walls of it. */
 function shed(parts, obstacles) {
-  const frame = framer(MINE.shed);
-  const { at, local, rotation } = frame;
-  const [width, depth, eave, ridge] = [3.0, 4.2, 2.2, 3.0];
-  const model = building('oldmine');
-  if (model) {
-    model.add(parts, at(0, 0, 0), ['hut']);
-    obstacles.push({
-      ...local(0, 0),
-      halfX: width / 2 + 0.1,
-      halfZ: depth / 2 + 0.1,
-      rotation,
-      radius: 0,
-      tall: ridge,
-    });
-    return;
-  }
-  obstacles.push(
-    gabledHouse(parts, frame, {
-      width,
-      depth,
-      eave,
-      ridge,
-      overhang: 0.35,
-      walls: '#76624a',
-      roof: TIN,
-    }),
-  );
-  // The corrugations, down each slope, and a lighter board along the ridge.
-  const half = width / 2;
-  const slope = Math.atan2(ridge - eave, half);
-  for (const side of [-1, 1]) {
-    for (let k = 0; k < 5; k++) {
-      const x = side * (0.22 + k * 0.32);
-      const y = ridge + 0.15 - ((ridge - eave) / half) * Math.abs(x) + 0.04;
-      parts.box(0.07, 0.05, depth + 0.6, TIN_LIGHT, at(x, y, 0, { rz: -side * slope }));
-    }
-  }
-  // The door and window on the front, which faces the rails, and boards nailed across the wall.
-  parts.box(0.95, 1.8, 0.06, TIMBER_DARK, at(-0.6, 0.9, depth / 2 + 0.03));
-  parts.box(0.5, 0.45, 0.05, '#2b2f31', at(0.85, 1.35, depth / 2 + 0.03));
-  for (const x of [-1.2, 0, 1.2]) parts.box(0.06, eave - 0.1, 0.03, TIMBER_DARK, at(x, eave / 2, -depth / 2 - 0.02));
-  const pipe = ridge + 0.15 - ((ridge - eave) / half) * 0.5;
-  parts.add(new THREE.CylinderGeometry(0.1, 0.1, 0.9, 8), IRON, at(0.5, pipe + 0.35, -0.9));
-  parts.add(new THREE.CylinderGeometry(0.14, 0.1, 0.1, 8), IRON, at(0.5, pipe + 0.85, -0.9));
+  const { at, local, rotation } = framer(MINE.shed);
+  building('oldmine').add(parts, at(0, 0, 0), ['hut']);
+  obstacles.push({ ...local(0, 0), halfX: 1.6, halfZ: 2.2, rotation, radius: 0, tall: 3 });
 }
 
 /** A lamp on a post by the rails, with a bracket arm and a lantern hanging from it. */
@@ -458,11 +312,7 @@ function oddments(parts, obstacles) {
 
 /** An ore cart on its own at the origin, for the viewer. */
 export function oreCartModel(loaded) {
-  const found = fileOf('orecart');
-  if (found) return modelledCarts(found, [{ color: RUST, loaded }]);
-  const parts = new PartsBuilder();
-  oreCart(parts, (x, y, z, extra) => ({ x, y, z, ...extra }), { loaded });
-  return parts.mesh();
+  return modelledCarts([{ color: RUST, loaded }]);
 }
 
 export function buildMine(scene, obstacles) {

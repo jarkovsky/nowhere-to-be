@@ -261,57 +261,6 @@ function cormorantWing() {
     .geometry();
 }
 
-const MOUFLON_WHITE = '#ece5d6';
-const MOUFLON_SADDLE = '#c4a77f';
-const MOUFLON_COAT = '#7b4a2b';
-const MOUFLON_DARK = '#3d2b1f';
-
-/**
- * A mouflon's body, on the valley's mouflon's frame (see herds.js): a chestnut coat with a pale
- * saddle on each flank, and a white belly and rump. The saddle and the belly are sharp-edged
- * panels just proud of the coat, so the bevel doesn't take them back into it.
- */
-function mouflonBody() {
-  return parts()
-    .box(1.05, 0.52, 0.45, MOUFLON_COAT, { y: 0.88 })
-    .add(new THREE.BoxGeometry(0.36, 0.22, 0.47), MOUFLON_SADDLE, { x: -0.04, y: 0.92 })
-    .add(new THREE.BoxGeometry(0.8, 0.09, 0.465), MOUFLON_WHITE, { y: 0.66 })
-    .box(0.06, 0.34, 0.4, MOUFLON_WHITE, { x: -0.51, y: 0.86 })
-    .box(0.08, 0.14, 0.1, MOUFLON_DARK, { x: -0.55, y: 1.02, rz: 0.4 })
-    .geometry();
-}
-
-/** A mouflon's leg, hanging from its hip: chestnut above, white below, and a dark hoof. */
-function mouflonLeg() {
-  return parts()
-    .box(0.11, 0.36, 0.11, MOUFLON_COAT, { y: -0.18 })
-    .add(new THREE.BoxGeometry(0.085, 0.28, 0.085), MOUFLON_WHITE, { y: -0.46 })
-    .add(new THREE.BoxGeometry(0.1, 0.05, 0.12), MOUFLON_DARK, { x: 0.01, y: -0.595 })
-    .geometry();
-}
-
-/** A mouflon's neck and head from where it turns, with a white muzzle; a ram's with his great horns curling back round his ears. */
-function mouflonHead(ram) {
-  const p = parts()
-    .box(0.24, 0.42, 0.26, MOUFLON_COAT, { x: 0.04, y: 0.08, rz: -0.5 })
-    .box(0.34, 0.2, 0.2, MOUFLON_COAT, { x: 0.22, y: 0.3, rz: -0.3 })
-    .box(0.13, 0.14, 0.17, MOUFLON_WHITE, { x: 0.38, y: 0.22, rz: -0.3 });
-  for (const side of [-1, 1]) {
-    p.box(0.05, 0.12, 0.06, MOUFLON_DARK, { x: 0.1, y: 0.42, z: side * 0.12, rx: side * 0.5 });
-    // From the top of his head up, back and down behind the ear, and round forwards by his cheek.
-    if (ram) {
-      p.add(new THREE.TorusGeometry(0.15, 0.05, 4, 7, Math.PI * 1.5), '#a3906c', {
-        x: 0.1,
-        y: 0.33,
-        z: side * 0.15,
-        rz: Math.PI / 3,
-        ry: -side * 0.3,
-      });
-    }
-  }
-  return p.geometry();
-}
-
 /**
  * Two beavers swimming slow ovals on the open water off their lodge, south of their dam across the
  * arm's narrow tip: both from dusk to dawn, and one now and then by day. A car stopping near, or
@@ -885,6 +834,8 @@ function createMouflon(group) {
   const COUNT = 5;
   const WALK = 0.6;
   const TROT = 2.4;
+  /** How much of the ground one of them keeps to itself, in metres, for its size. */
+  const ROOM = 0.65;
   /** How far from their home they may go: further than they graze, so a fright can take them a way off. */
   const range = home.radius * 1.8;
   const slope = (x, z) =>
@@ -910,18 +861,10 @@ function createMouflon(group) {
     return best;
   };
 
-  // Drawn from the herds' model, only the ram with horns; or from blocks if that can't be had.
-  const modelled = modelledHerd(group, 'mouflon', { count: COUNT, young: COUNT - 1, seed: 4211 });
-  let bodies, ramHead, eweHeads, legs;
-  if (modelled) {
-    for (const mesh of modelled.flock.meshes) mesh.name = 'gorge-mouflon';
-    modelled.flock.hide();
-  } else {
-    bodies = makeMesh(group, 'gorge-mouflon', mouflonBody(), COUNT);
-    ramHead = makeMesh(group, 'gorge-mouflon-ram-head', mouflonHead(true), 1);
-    eweHeads = makeMesh(group, 'gorge-mouflon-heads', mouflonHead(false), COUNT - 1);
-    legs = makeMesh(group, 'gorge-mouflon-legs', mouflonLeg(), COUNT * 4);
-  }
+  // Drawn from the herds' model, only the ram with horns.
+  const { kit, flock, drawn, size } = modelledHerd(group, 'mouflon', { count: COUNT, young: COUNT - 1, seed: 4211 });
+  for (const mesh of flock.meshes) mesh.name = 'gorge-mouflon';
+  flock.hide();
   const animals = Array.from({ length: COUNT }, (_, i) => ({
     ...(spot() ?? { x: home.x, z: home.z }),
     heading: random() * Math.PI * 2,
@@ -929,8 +872,7 @@ function createMouflon(group) {
     speed: 0,
     pace: WALK,
     rest: random() * 8,
-    stride: random() * 10,
-    nod: kind.graze,
+    nod: kit.graze,
     look: 0,
     fleeing: false,
     // The ram, then the ewes, then the lamb.
@@ -939,26 +881,11 @@ function createMouflon(group) {
   }));
   // The model's flock has those without horns first, so the ram is its last.
   const drawnOf = i => COUNT - 1 - i;
-  if (modelled)
-    animals.forEach((animal, i) => {
-      modelled.drawn[drawnOf(i)].scale = modelled.size(animal.scale);
-    });
+  animals.forEach((animal, i) => {
+    drawn[drawnOf(i)].scale = size(animal.scale);
+  });
   const lamb = animals[COUNT - 1];
   const mother = animals[1];
-
-  const root = new THREE.Object3D();
-  root.rotation.order = 'YZX';
-  const neck = new THREE.Object3D();
-  neck.position.set(kind.neck[0], kind.neck[1], 0);
-  neck.rotation.order = 'YZX';
-  const hips = [-1, 1].flatMap(x =>
-    [-1, 1].map(z => {
-      const hip = new THREE.Object3D();
-      hip.position.set(x * kind.feet[0], kind.hip, z * kind.feet[1]);
-      return hip;
-    }),
-  );
-  root.add(neck, ...hips);
 
   /** Off uphill and away from (fx, fz), together, each to its own place near the flock's. */
   const frighten = (fx, fz) => {
@@ -983,32 +910,6 @@ function createMouflon(group) {
     }
   };
 
-  function pose(animal, i) {
-    const y = terrainHeight(animal.x, animal.z);
-    // Leaning with the ground under it, nose up the slope or down.
-    const [c, s] = [Math.cos(animal.heading), -Math.sin(animal.heading)];
-    const pitch = Math.atan2(
-      terrainHeight(animal.x + c * 0.5, animal.z + s * 0.5) - terrainHeight(animal.x - c * 0.5, animal.z - s * 0.5),
-      1,
-    );
-    const trotting = animal.pace === TROT && animal.speed > 0.5;
-    const bounce = trotting ? Math.abs(Math.sin(animal.stride)) * 0.06 * animal.scale : 0;
-    root.position.set(animal.x, y + bounce, animal.z);
-    root.rotation.set(0, animal.heading, clamp(pitch, -0.5, 0.5) * 0.7);
-    root.scale.setScalar(animal.scale);
-    neck.rotation.set(0, animal.look, -animal.nod);
-    const swing = Math.min(0.6, animal.speed * 0.25);
-    hips.forEach((hip, k) => {
-      // Corner to corner, as a trot goes.
-      hip.rotation.z = Math.sin(animal.stride + (k === 0 || k === 3 ? 0 : Math.PI)) * swing;
-    });
-    root.updateMatrixWorld(true);
-    bodies.setMatrixAt(i, root.matrixWorld);
-    if (i === 0) ramHead.setMatrixAt(0, neck.matrixWorld);
-    else eweHeads.setMatrixAt(i - 1, neck.matrixWorld);
-    hips.forEach((hip, k) => legs.setMatrixAt(i * 4 + k, hip.matrixWorld));
-  }
-
   return {
     hearHorn(x, z) {
       if (Math.hypot(home.x - x, home.z - z) > home.radius + 60) return [];
@@ -1017,11 +918,7 @@ function createMouflon(group) {
     },
     update(dt, player) {
       const close = near(player, home, DRAW_DISTANCE + home.radius);
-      if (!modelled) bodies.visible = ramHead.visible = eweHeads.visible = legs.visible = close;
-      if (!close) {
-        modelled?.flock.hide();
-        return;
-      }
+      if (!close) return flock.hide();
       const closest = Math.min(...animals.map(a => Math.hypot(a.x - player.x, a.z - player.z)));
       if (closest < 30 && (moving(player) || closest < 15) && !animals.some(a => a.fleeing))
         frighten(player.x, player.z);
@@ -1060,9 +957,8 @@ function createMouflon(group) {
         else Object.assign(animal, { speed: 0, target: null, rest: 2, fleeing: false });
         const toward = facing(animal.x, animal.z, player.x, player.z);
         animal.look = damp(animal.look, watching ? clamp(angleDelta(animal.heading, toward), -1, 1) : 0, 3, dt);
-        const nod = animal.speed > 0.2 || watching ? -0.15 : kind.graze;
+        const nod = animal.speed > 0.2 || watching ? -0.15 : kit.graze;
         animal.nod += (nod - animal.nod) * Math.min(1, dt * 3);
-        animal.stride += (animal.speed / (animal.scale * kind.hip)) * dt * 2.4;
       }
       // Keep a little apart.
       for (let i = 0; i < COUNT; i++) {
@@ -1070,7 +966,7 @@ function createMouflon(group) {
           const [a, b] = [animals[i], animals[j]];
           const [dx, dz] = [b.x - a.x, b.z - a.z];
           const gap = Math.hypot(dx, dz);
-          const room = (a.scale + b.scale) * kind.feet[0] * 1.8;
+          const room = (a.scale + b.scale) * ROOM;
           if (gap > 0.01 && gap < room) {
             const push = ((room - gap) / gap) * 0.5;
             if (fine(a.x - dx * push, a.z - dz * push)) [a.x, a.z] = [a.x - dx * push, a.z - dz * push];
@@ -1078,17 +974,11 @@ function createMouflon(group) {
           }
         }
       }
-      if (modelled) {
-        const { flock, drawn } = modelled;
-        flock.begin(player);
-        animals.forEach(({ x, z, heading, nod, look, watching }, i) =>
-          flock.place(drawnOf(i), Object.assign(drawn[drawnOf(i)], { x, z, heading, nod, look, steady: watching }), dt),
-        );
-        flock.end();
-        return;
-      }
-      animals.forEach(pose);
-      for (const mesh of [bodies, ramHead, eweHeads, legs]) moved(mesh);
+      flock.begin(player);
+      animals.forEach(({ x, z, heading, nod, look, watching }, i) =>
+        flock.place(drawnOf(i), Object.assign(drawn[drawnOf(i)], { x, z, heading, nod, look, steady: watching }), dt),
+      );
+      flock.end();
     },
     getState: () => ({
       fleeing: animals.some(a => a.fleeing),

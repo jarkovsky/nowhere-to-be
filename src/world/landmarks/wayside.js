@@ -4,29 +4,18 @@
 // the mines the other, and another at the edge of the hut's yard, the summit, the lake and the lift;
 // and an old hay barn of weathered logs out on the flat by the way to the mines, snowed in to its
 // windows, with a hay sledge against its end.
-import * as THREE from 'three';
 import { smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { MOUNTAINS, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder, gableEnds, gableRoof } from '../build.js';
+import { PartsBuilder } from '../build.js';
 import { model } from '../models.js';
 import { createGlowMaterial } from './footkit.js';
 import { building } from './homes.js';
 import { ABOUT, drawModel } from './onemodel.js';
-import { logCourse, snowyRoof, soft, STOREY } from './alpinehut.js';
 import { LIFT, WAYSIDE, frameOf } from '../alpine.js';
 
 const STONE = '#8e8980';
-const STONE_DARK = '#76716a';
-const WOOD = '#6e4a32';
-const WOOD_DARK = '#4e3829';
-const SNOW = '#eef4fb';
-const POST = '#7a5a3a';
-const BOARD = '#d9c397';
-/** The barn's logs, silvered by the weather. */
-const WEATHERED = ['#7d6a58', '#6c5b4a'];
-
 // --- The pictures --------------------------------------------------------------------------------
 
 const SKY = '#cfe6f0';
@@ -109,17 +98,7 @@ function pictureBoard(parts, { x, z }, height, yaw, picture) {
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
   // The board's own frame: +Z out along the way, +X to the side.
   const at = (lx, ly, lz) => ({ x: x + sin * lz + cos * lx, y: height + ly, z: z + cos * lz - sin * lx });
-  const made = building('peakpost');
-  if (made) made.add(parts, { x, y: height, z, ry: yaw }, ['arm']);
-  else {
-    parts.box(0.07, 0.9, 1.5, BOARD, { ...at(0, 0, 0.95), ry: yaw });
-    parts.box(0.09, 0.96, 0.07, POST, { ...at(0, 0, 0.2), ry: yaw });
-    parts.box(0.09, 0.96, 0.07, POST, { ...at(0, 0, 1.7), ry: yaw });
-    parts.box(0.09, 0.06, 1.5, POST, { ...at(0, 0.46, 0.95), ry: yaw });
-    parts.box(0.09, 0.06, 1.5, POST, { ...at(0, -0.46, 0.95), ry: yaw });
-    // A point at its far end, as a signpost's arm has, thinner than the board.
-    parts.box(0.06, 0.5, 0.5, POST, { ...at(0, 0, 1.95), ry: yaw, rx: Math.PI / 4, sz: 0.7 });
-  }
+  building('peakpost').add(parts, { x, y: height, z, ry: yaw }, ['arm']);
   for (const side of [-1, 1]) {
     for (const [n, [from, up, to, top, color]] of picture.entries()) {
       const [z0, z1] = side > 0 ? [from, to] : [1.3 - to, 1.3 - from];
@@ -131,22 +110,13 @@ function pictureBoard(parts, { x, z }, height, yaw, picture) {
   }
 }
 
-/** A signpost at `spot` with a board towards each of `ways` ({ picture, toward }), stepping down the post. */
+/** A signpost at `spot` with a board towards each of its three `ways` ({ picture, toward }), stepping down the post. */
 function signpost(parts, spot, ways) {
   const { x, z } = spot;
   const y = terrainHeight(x, z);
-  const top = 2.2 + ways.length * 0.95;
-  // The post made in Blender is as tall as three boards need.
-  const made = ways.length === 3 && building('peakpost');
-  if (made) made.add(parts, { x, y, z, ry: 0.4 }, ['post']);
-  else {
-    parts.box(0.18, top + 0.4, 0.18, POST, { x, y: y + top / 2 - 0.2, z });
-    parts.box(0.3, 0.12, 0.3, WOOD_DARK, { x, y: y + top + 0.06, z });
-    soft(parts, 0.34, 0.1, 0.34, SNOW, { x, y: y + top + 0.16, z }, 0.04);
-    soft(parts, 0.7, 0.35, 0.7, STONE, { x, y: y + 0.05, z, ry: 0.4 }, 0.08);
-    // Snow banked round its foot, sloping away.
-    soft(parts, 1.3, 0.4, 1.1, SNOW, { x: x + 0.2, y: y - 0.05, z: z - 0.15, ry: 0.9, rx: 0.32 }, 0.15);
-  }
+  // The post is as tall as three boards need.
+  const top = 2.2 + 3 * 0.95;
+  building('peakpost').add(parts, { x, y, z, ry: 0.4 }, ['post']);
   ways.forEach(({ picture, toward }, k) => {
     const yaw = Math.atan2(toward.x - x, toward.z - z);
     pictureBoard(parts, spot, y + top - 0.55 - k * 0.95, yaw, PICTURES[picture]);
@@ -163,79 +133,11 @@ function shrine(parts, glow) {
   const put = (lx, ly, lz, extra = {}) => ({ ...frame.at(lx, lz), y: y + ly, ry: frame.rotation, ...extra });
   glow.box(0.1, 0.18, 0.1, '#ffffff', put(0, 2.71, 0.0));
   const solid = { x, z, radius: 0.85 };
-  const made = building('wayshrine');
-  if (made) {
-    made.add(parts, { x: frame.x, y, z: frame.z, ry: frame.rotation });
-    return solid;
-  }
-  soft(parts, 0.9, 0.9, 0.9, STONE_DARK, put(0, 0, 0), 0.08);
-  soft(parts, 0.5, 2.0, 0.5, STONE, put(0, 1.4, 0), 0.06);
-  soft(parts, 0.9, 0.16, 0.8, STONE_DARK, put(0, 2.45, 0), 0.05);
-  // The niche: a little house of boards, open at the front, with a dark back and the lamp inside.
-  parts.box(0.8, 0.9, 0.06, WOOD, put(0, 2.98, -0.3));
-  for (const side of [-1, 1]) parts.box(0.06, 0.9, 0.64, WOOD, put(side * 0.37, 2.98, 0.0));
-  parts.box(0.7, 0.86, 0.02, '#3a2a20', put(0, 2.98, -0.26));
-  parts.box(0.74, 0.06, 0.62, WOOD_DARK, put(0, 2.56, 0));
-  parts.box(0.16, 0.04, 0.16, '#3a3a3c', put(0, 2.61, 0.0));
-  parts.box(0.16, 0.04, 0.16, '#3a3a3c', put(0, 2.82, 0.0));
-  // Sprigs of fir either side of the lamp.
-  for (const side of [-1, 1]) parts.add(new THREE.ConeGeometry(0.08, 0.3, 5), '#3f5a3a', put(side * 0.2, 2.74, 0.08));
-  // Its roof, steep and heavy with snow, and a small cross on the ridge.
-  const roof = { x: frame.x, y: y + 3.43, z: frame.z, ry: frame.rotation + Math.PI / 2 };
-  parts.add(gableRoof(0.8, 0.7, 0, 0.42, 0.18, 0.06), WOOD_DARK, roof);
-  parts.add(gableEnds(0.8, 0.7, 0, 0.42), WOOD, roof);
-  parts.add(gableRoof(0.8, 0.7, 0.06, 0.48, 0.22, 0.14), SNOW, roof);
-  parts.box(0.05, 0.36, 0.05, '#3a3a3c', put(0, 4.1, 0.2));
-  parts.box(0.2, 0.05, 0.05, '#3a3a3c', put(0, 4.16, 0.2));
-  // Snow drifted round its foot, and on the ledge under the niche.
-  soft(parts, 1.6, 0.45, 1.3, SNOW, put(0.15, 0.05, -0.2, { rx: -0.32 }), 0.18);
-  soft(parts, 0.84, 0.08, 0.74, SNOW, put(0, 2.57, 0, { rz: 0.04 }), 0.03);
+  building('wayshrine').add(parts, { x: frame.x, y, z: frame.z, ry: frame.rotation });
   return solid;
 }
 
 // --- The hay barn --------------------------------------------------------------------------------
-
-/** The barn, in its own frame: logs on a low stone footing, its doors at the front (+Z), the sledge at its east end. */
-function barn(parts) {
-  const { width: W, depth: D } = WAYSIDE.barn;
-  const [hw, hd] = [W / 2, D / 2];
-  const [footing, eave, ridge] = [0.5, 2.9, 4.5];
-  parts.box(W + 0.1, footing + 2, D + 0.1, STONE, { y: footing / 2 - 1 });
-  for (let k = 0; footing + (k + 1) * STOREY.course <= eave + 0.01; k++) {
-    logCourse(parts, W, D, footing + (k + 0.5) * STOREY.course, k, WEATHERED);
-  }
-  const roof = snowyRoof(parts, { length: W, depth: D, eave, ridge, overhang: 0.75, snow: 0.6 });
-  // The big double doors on the front, shut for the winter, and a hatch high in each gable.
-  for (const side of [-1, 1]) {
-    parts.box(1.1, 2.0, 0.08, '#5e4232', { x: side * 0.56, y: footing + 1.0, z: hd + 0.1 });
-    parts.box(1.0, 0.12, 0.05, WOOD_DARK, { x: side * 0.56, y: footing + 0.5, z: hd + 0.165 });
-    parts.box(1.0, 0.12, 0.05, WOOD_DARK, { x: side * 0.56, y: footing + 1.5, z: hd + 0.165 });
-    parts.box(0.8, 0.8, 0.08, '#5e4232', { x: side * (hw + 0.04), y: eave + 0.55, z: 0, ry: Math.PI / 2 });
-  }
-  parts.box(2.4, 0.16, 0.14, WOOD_DARK, { x: 0, y: footing + 2.08, z: hd + 0.12 });
-  // Snow: drifted up against the west end nearly to the eaves, banked low along the front, and
-  // in a ridge along the back where it slid off the roof.
-  soft(parts, D + 1.4, 1.9, 2.4, SNOW, { x: -hw - 0.6, y: 0.5, z: 0, ry: Math.PI / 2, rx: 0.5 }, 0.4);
-  soft(parts, W + 0.5, 0.55, 1.6, SNOW, { x: 0.2, y: 0.12, z: hd + 0.5, rx: -0.4 }, 0.25);
-  soft(parts, W + 0.6, 0.9, 1.6, SNOW, { x: 0, y: 0.25, z: -hd - 0.55, rx: 0.36 }, 0.3);
-  // The hay sledge, stood on its end against the east wall: two runners curled over at the top and slats across.
-  const sx = hw + 0.32;
-  for (const z of [-0.45, 0.45]) {
-    parts.box(0.1, 2.3, 0.1, '#7a5a3a', { x: sx, y: 1.2, z, rz: 0.12 });
-    parts.box(0.1, 0.32, 0.1, '#7a5a3a', { x: sx - 0.25, y: 2.38, z, rz: 0.9 });
-  }
-  for (let k = 0; k < 5; k++)
-    parts.box(0.06, 0.08, 1.06, WOOD, { x: sx + 0.1 - k * 0.04 - 0.02, y: 0.45 + k * 0.42, z: 0 });
-  soft(parts, 1.3, 0.5, 1.5, SNOW, { x: sx + 0.25, y: 0.1, z: 0, rx: 0.3, ry: Math.PI / 2 }, 0.2);
-  return { tip: roof.tip };
-}
-
-/** The barn built in code, where there is no model of it. */
-function barnInCode() {
-  const shed = new PartsBuilder({ bevel: 0.04 });
-  barn(shed);
-  return shed.mesh();
-}
 
 /** Builds it all at once (see waysideSlices). */
 export const buildWayside = (group, obstacles) => runToEnd(waysideSlices(group, obstacles));
@@ -286,7 +188,7 @@ export function* waysideSlices(group, obstacles) {
   yield 'barn';
   const found = model('haybarn');
   yield 'barn';
-  const barnMesh = found ? drawModel(found, { at: ABOUT, far: 130 }) : barnInCode();
+  const barnMesh = drawModel(found, { at: ABOUT, far: 130 });
   barnMesh.name = 'mountain-hay-barn';
   barnMesh.position.set(x, Math.min(...corners) + 0.05, z);
   barnMesh.rotation.y = rotation;

@@ -46,7 +46,6 @@ const LISTEN = 5;
  */
 function createGrazers(group, name, spots, { seed, roams = 5, pace = 0.7, rests = [5, 14], wary = 24, size = 1 }) {
   const kit = animalKit(name);
-  if (!kit) return {};
   const flock = createFlock(group, kit, spots.length, { seed });
   const random = createRandom(seed);
   const beasts = spots.map(([lx, lz, scale = 1, coat]) => {
@@ -138,7 +137,6 @@ const GAP = 3.7;
 /** Seven horses that stand about on one bank until a car comes by, and then go over to the other, one behind another. */
 export function buildHorses(group) {
   const kit = animalKit('shaggyhorse');
-  if (!kit) return {};
   const flock = createFlock(group, kit, COATS.length, { seed: 7411 });
   const random = createRandom(7411);
   const last = COATS.length - 1;
