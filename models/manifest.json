@@ -1058,8 +1058,8 @@
     },
     "cottageyard": {
       "kind": "prop",
-      "source": "cc3bfac765cf7b43",
-      "file": "c56f3db92b1bd2c0",
+      "source": "11c77422e2ad9f6a",
+      "file": "7379b04d5a6053d7",
       "blender": "5.2.1",
       "bytes": 123876,
       "triangles": 1454,
@@ -1246,6 +1246,37 @@
         { "name": "body", "parent": null, "triangles": 520 },
         { "name": "head", "parent": "body", "triangles": 328 },
         { "name": "far", "parent": null, "triangles": 124 }
+      ]
+    },
+    "damhouse": {
+      "kind": "landmark",
+      "source": "eae6ba489b847ba6",
+      "file": "f8e9136aba2bc233",
+      "blender": "5.2.1",
+      "bytes": 253060,
+      "triangles": 3516,
+      "far": 556,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 3516 },
+        { "name": "far", "parent": null, "triangles": 556 },
+        { "name": "smoke", "parent": null, "triangles": 0 }
+      ]
+    },
+    "damrail": {
+      "kind": "prop",
+      "source": "c141c68694ded6c5",
+      "file": "33db6982e03fbd1c",
+      "blender": "5.2.1",
+      "bytes": 54016,
+      "triangles": 574,
+      "far": 180,
+      "nodes": [
+        { "name": "bay", "parent": null, "triangles": 126 },
+        { "name": "far.bay", "parent": null, "triangles": 44 },
+        { "name": "far.lamp", "parent": null, "triangles": 92 },
+        { "name": "far.pillar", "parent": null, "triangles": 44 },
+        { "name": "lamp", "parent": null, "triangles": 380 },
+        { "name": "pillar", "parent": null, "triangles": 68 }
       ]
     },
     "dawnballoon": {
@@ -2785,6 +2816,19 @@
         { "name": "jaw", "parent": "head", "triangles": 0 },
         { "name": "tail", "parent": "body", "triangles": 0 },
         { "name": "far", "parent": null, "triangles": 832 }
+      ]
+    },
+    "hoisthouse": {
+      "kind": "prop",
+      "source": "05066184eb8d7d6a",
+      "file": "b74a451627ff323d",
+      "blender": "5.2.1",
+      "bytes": 41740,
+      "triangles": 520,
+      "far": 116,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 520 },
+        { "name": "far", "parent": null, "triangles": 116 }
       ]
     },
     "hoodoos": {
