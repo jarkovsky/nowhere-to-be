@@ -10,6 +10,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import DARK, PANES, House, Opening, even_walls, rect, toned, walls, window
 from kit.works.base import bake_shade
 
@@ -91,4 +92,36 @@ house.chimney(2.0, -1.2, 4.0, 6.5, 0.62, 0.62, '#b06a52', '#9a978a')
 body = house.node('body')
 bake_shade([body], reach=1.0, darkest=0.55)
 even_walls(body, WALL, [(BASE, 0.8), (1.1, 1), (EAVE - 0.6, 1), (EAVE, 0.68)])
+
+
+# --- From far off: the walls with the shutters and the door flush in them, the roof as one shape, the porch -----------------
+def flush(u0, v0, u1, v1, colour):
+    return Opening(rect(u0, v0, u1, v1), [(0, 0, colour)], colour)
+
+
+def shuttered(u, left=0.98, right=0.98):
+    """A window between its shutters: green boards to `left` and `right` of its middle with its white band in them."""
+    return Opening(rect(u - left, 1.27, u + right, 2.48), [(0, 0, GREEN)], (GREEN, [flush(u - 0.52, 1.29, u + 0.52, 2.46, WHITE)], ()))
+
+
+simple = House()
+plain = {name: [] for name in on}
+plain['front'] = [shuttered(0.65, 0.98, 0.91), shuttered(2.5, 0.91, 0.9)]
+for name, u in (('back', -1.7), ('back', 1.7), ('left', 0), ('right', 0)):
+    plain[name].append(shuttered(u))
+plain['front'].append(flush(-2.15, BASE + 0.04, -1.05, 1.66, GREEN))
+simple.gabled(WIDTH, DEPTH, BASE, EAVE, RIDGE - 0.02, WALL, plain, levels=(1.1, EAVE - 0.6), axis='x')
+simple.box((-WIDTH / 2 - 0.07, 0, -DEPTH / 2 - 0.07), (WIDTH / 2 + 0.07, BASE + 0.03, DEPTH / 2 + 0.07), PLINTH)
+half, fall = DEPTH / 2 + 0.47, (RIDGE - EAVE) / (DEPTH / 2)
+line = [(-half, EAVE - 0.47 * fall), (0, RIDGE), (half, EAVE - 0.47 * fall)]
+ring = line + [(z, v + 0.18) for z, v in line[::-1]]
+simple.loft([[(x, v, z) for z, v in ring] for x in (-WIDTH / 2 - 0.42, WIDTH / 2 + 0.42)], ['#8d7a5c'] * 2 + [ZINC, TILES[1], TILES[1], ZINC], ends=WHITE)
+simple.box((-2.9, 0.02, Z), (-0.3, 0.42, Z + 1.5), WOOD)
+simple.box((-2.25, 0, Z + 1.45), (-0.95, 0.2, Z + 1.85), '#a5a196')
+for x in (-2.78, -0.42):
+    simple.box((x - 0.07, 0.4, Z + 1.28), (x + 0.07, 2.58, Z + 1.42), WHITE)
+porch = [(0.0, 2.98), (1.72, 2.56), (1.72, 2.68), (0.0, 3.1)]
+simple.loft([[(x, v, Z + out - 0.02) for out, v in porch] for x in (-3.05, -0.15)], ['#a58d68', TILES[2], TILES[1], TILES[1]])
+simple.box((1.66, 4.0, -1.54), (2.34, 6.5, -0.86), '#b06a52')
+seen_as([far_node(simple, 'far')], [body])
 export('prop', __file__)

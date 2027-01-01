@@ -15,13 +15,14 @@ import { FORECOURTS, VILLAGE } from '../layout.js';
 import { terrainHeight, pondLevel } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
-import { addBench, addFooting } from './house.js';
+import { addFooting } from './house.js';
 import { parkedFireEngine } from '../../vehicles/traffic.js';
 import { FIRE_STATION_BAY } from '../bases.js';
 import { createBaseAnswer } from './baseanswer.js';
-import { cottage } from './farms.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
+import { villageHouse } from './villagehouses.js';
+import { villageYard } from './villageyards.js';
 
 const ALARM = 10;
 /** The station: where its walls stand, and the bay that is driven through (see VILLAGE in layout.js). */
@@ -360,16 +361,21 @@ function pond(scene, parts, obstacles) {
     const top = Math.max(level + 0.08, terrainHeight(sx, sz) + 0.08);
     parts.box(1.9, 0.3, 0.9, k % 3 ? '#a7a497' : '#8f8c80', { x: sx, y: top - 0.15, z: sz, ry: -a + Math.PI / 2 });
   }
-  // Facing the water.
+  obstacles.push({ x, z, radius: radius + 0.4 });
+  // Facing the water (see models/parkbench.py): where the model can't be had there is no bench.
   const bench = framer({ x: x + radius + 4, z, rotation: -Math.PI / 2 });
-  addBench(parts, bench.at(0, 0, -0.25), { width: 1.8 });
-  const [left, right] = [bench.local(-0.8, 0), bench.local(0.8, 0)];
-  obstacles.push({ x, z, radius: radius + 0.4 }, { ax: left.x, az: left.z, bx: right.x, bz: right.z, radius: 0.3 });
+  const seat = building('parkbench');
+  if (!seat) return;
+  seat.add(parts, bench.at(0, 0, 0));
+  obstacles.push({ ...bench.local(0, -0.03), halfX: 1.0, halfZ: 0.27, rotation: bench.rotation, radius: 0 });
 }
 
 export function buildVillage(scene, obstacles) {
   const parts = new PartsBuilder();
-  for (const house of VILLAGE.houses) cottage(parts, obstacles, framer(house), 0, 0, house);
+  for (const house of VILLAGE.houses) {
+    villageHouse(parts, obstacles, framer(house), house);
+    villageYard(parts, obstacles, house);
+  }
   const frame = framer(STATION);
   const station = new PartsBuilder();
   const [around, yard, small] = [0, 0, 0].map(() => new PartsBuilder());

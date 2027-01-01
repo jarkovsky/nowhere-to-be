@@ -530,9 +530,9 @@ test('a place of two hundred things that change over takes a frame next to nothi
 });
 
 test('a building with no far shape is drawn as it is from any distance, as is one built in code', () => {
-  assert.equal(farShapeOf('farmhouse').why, 'it has no far shape');
+  assert.equal(farShapeOf('firestation').why, 'it has no far shape');
   const parts = new PartsBuilder();
-  building('farmhouse').add(parts, {});
+  building('firestation').add(parts, {});
   const mesh = parts.mesh();
   assert.equal(mesh.geometry.userData.far, undefined);
   assert.equal(mesh.geometry.drawRange.count, Infinity);

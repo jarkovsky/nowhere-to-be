@@ -16,6 +16,7 @@ import {
   AIRFIELD,
   FOOTHILLS,
   FOOT_TOWN,
+  GORGE,
   HARBOUR,
   ROAD,
   ROCKTOWN,
@@ -36,6 +37,7 @@ import { buildSpan } from '../src/world/landmarks/spans.js';
 import { buildAirfield } from '../src/world/landmarks/airfield.js';
 import { VIADUCT_SPANS, buildFootViaduct } from '../src/world/landmarks/footline.js';
 import { buildFootChateau } from '../src/world/landmarks/footchateau.js';
+import { buildGorgeCastle } from '../src/world/landmarks/gorgecastle.js';
 import { buildMountainMine } from '../src/world/landmarks/mtnmine.js';
 import { MINE_PATH, MINE_S } from '../src/world/mineplan.js';
 import { framer } from '../src/world/landmarks/frame.js';
@@ -766,6 +768,48 @@ test('backing the lorry up the harbour town street towards a house, the camera k
   assert.equal(seen.over, 0, `the camera is just over a roof ${seen.over} times`);
   assert.ok(seen.low > 8, `the camera stays well up (${seen.low.toFixed(1)} m)`);
   assert.ok(seen.near > 4, `the camera keeps back from the lorry (${seen.near.toFixed(1)} m)`);
+});
+
+test("in the courtyard of the gorge's castle the camera stays out of its walls, its keep and its palace, and sees the car", () => {
+  const { castle } = GORGE;
+  const group = new THREE.Group();
+  const obstacles = [];
+  const { roofs } = buildGorgeCastle(group, obstacles);
+  const solid = solidOf(group);
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.5, 3000);
+  const world = { occluders: [], groundHeight: terrainHeight, roofs: createRoofs(roofs), obstacles };
+  /** The car `r` metres from the courtyard's middle at the angle `a`, facing `turn` from straight out of it. */
+  const at = (r, a, turn, speed) => {
+    const [x, z] = [castle.x + r * Math.cos(a), castle.z + r * Math.sin(a)];
+    const heading = Math.atan2(-Math.cos(a), -Math.sin(a)) + turn;
+    return { x, z, y: terrainHeight(x, z), heading, speed, grade: 0, scale: 1, turn: 0 };
+  };
+  const quarter = Math.PI / 2;
+  const ways = [];
+  // Round the keep and along the palace and the wall, both ways; and standing about the yard, turned every way.
+  for (const r of [8, 11]) {
+    ways.push([`round ${r} m out`, 3.1 * (r / 5), u => at(r, -1.9 + 3.1 * u, -quarter, 5)]);
+    ways.push([`back round ${r} m out`, 3.1 * (r / 5), u => at(r, 1.2 - 3.1 * u, quarter, 5)]);
+  }
+  for (const [name, a, r] of [
+    ['the keep', 0.72, 8.3],
+    ['the palace', -0.35, 12.6],
+    ['the wall', 2, 14.4],
+  ])
+    for (let k = 0; k < 4; k++) ways.push([`by ${name}, turned ${k}`, 1, () => at(r, a, k * quarter, 0)]);
+  for (const [name, seconds, pose] of ways) {
+    const chase = createChaseCamera(camera, world);
+    chase.setMode('chase');
+    chase.snap(pose(0), {});
+    const steps = Math.round(seconds * 60);
+    let hidden = 0;
+    for (let step = 1; step <= steps; step++) {
+      const car = pose(step / steps);
+      chase.update(STEP, car, {});
+      if (step % 6 === 0 && crosses(solid, camera.position.toArray(), [car.x, car.y + 1.6, car.z])) hidden++;
+    }
+    assert.equal(hidden, 0, `${name}: stone stands between the camera and the car ${hidden} times`);
+  }
 });
 
 test('beside the chain ferry in the gorge the camera is told where its rails and cabin are', () => {
