@@ -68,7 +68,8 @@ export function partsOf(root, { instances = 64 } = {}) {
       parts.push(...piecesOf(mesh, matrix));
     }
   });
-  return parts;
+  // A spark or a puff that is not out yet is shrunk to a point, and there is nothing of it to see.
+  return parts.filter(({ box }) => box.min.distanceTo(box.max) > 0.001);
 }
 
 function piecesOf(mesh, matrix) {
@@ -638,9 +639,10 @@ function outlineOf(points) {
  * Walls the car can drive into before it bumps into anything: the obstacles stop the car's
  * body further in than the wall stands, often at a corner a round obstacle doesn't reach.
  * Walks round the foot of every solid part tall and wide enough to be a wall and measures how
- * far each point of it stands outside every obstacle there.
+ * far each point of it stands outside every obstacle there. Where the car may not be at all (`allowed`), nothing
+ * need stop it: a stone of a breakwater, out in deep water.
  */
-function driveIns(parts, ground, obstacles) {
+function driveIns(parts, ground, obstacles, allowed) {
   // Further than this, and the car's body visibly goes into the wall (its circles reach a little
   // past its sides).
   const slack = 0.45;
@@ -672,10 +674,13 @@ function driveIns(parts, ground, obstacles) {
       for (let k = 0; k < steps; k++) {
         const x = p[0] + ((q[0] - p[0]) * k) / steps;
         const z = p[1] + ((q[1] - p[1]) * k) / steps;
+        if (allowed && !allowed(x, z)) continue;
+        // Nor is it a wall where the ground is level with its top: the back of one that holds up a quay.
+        if (box.max.y < ground(x, z) + 0.5) continue;
         // How far outside every obstacle the point is, looking up to `reach` away.
         const reach = 3;
         let outside = reach;
-        for (const obstacle of obstacles.near(x, z, reach)) {
+        for (const obstacle of obstacles.near(x, z, reach, ground(x, z))) {
           const hit = penetration(x, z, reach, obstacle);
           if (hit) outside = Math.min(outside, reach - hit.depth);
         }
@@ -813,6 +818,86 @@ function isFilm(part, parts) {
   return backedArea > wholeArea * 0.8;
 }
 
+/** How far what shuts the back of a surface in may be from it, in metres: a shipping container is 12 m long. */
+const SHUT_IN = 15;
+/** The ways the back of a surface is looked at from: straight behind it, and round that at a slant, the last almost along it. */
+const BEHIND = [[0, 0, 1]].concat(
+  [40, 70, 88].flatMap((lean, ring) => {
+    const count = 6 + ring * 3;
+    const tilt = (lean * Math.PI) / 180;
+    return Array.from({ length: count }, (_, k) => {
+      const turn = ((k + ring / 3) * 2 * Math.PI) / count;
+      return [Math.sin(tilt) * Math.cos(turn), Math.sin(tilt) * Math.sin(turn), Math.cos(tilt)];
+    });
+  }),
+);
+
+/** Of those, how many leave out the last, and how narrow a surface has no use for it, in metres: its back is then a few millimetres to the eye. */
+const SLANTED = 1 + 6 + 9;
+const NARROW = 0.1;
+
+/** Whether the line from `from` along `way` meets a triangle of `positions` within `reach` metres, from either side. */
+function meets(positions, from, way, reach) {
+  for (let t = 0; t < positions.length; t += 9) {
+    a3.fromArray(positions, t);
+    edgeA.fromArray(positions, t + 3).sub(a3);
+    edgeB.fromArray(positions, t + 6).sub(a3);
+    facing.crossVectors(way, edgeB);
+    const facingIt = edgeA.dot(facing);
+    if (Math.abs(facingIt) < 1e-9) continue;
+    b3.subVectors(from, a3);
+    const u = b3.dot(facing) / facingIt;
+    if (u < 0 || u > 1) continue;
+    b3.cross(edgeA);
+    const v = way.dot(b3) / facingIt;
+    if (v < 0 || u + v > 1) continue;
+    const far = edgeB.dot(b3) / facingIt;
+    if (far > 1e-4 && far < reach) return true;
+  }
+  return false;
+}
+
+/**
+ * True if nobody can see the back of a surface: whichever way one looks out from behind its largest triangles,
+ * there is another surface or the ground in the way. Such is a shut box made of sheets that overlap at its
+ * corners without sharing an edge, as a shipping container is.
+ */
+function isShutIn(part, parts, ground) {
+  const round = part.box.clone().expandByScalar(SHUT_IN);
+  const near = parts.filter(other => other.box.intersectsBox(round));
+  const { positions } = part;
+  const faces = [];
+  for (let t = 0; t < positions.length; t += 9) {
+    a3.fromArray(positions, t);
+    const out = new THREE.Vector3().crossVectors(
+      edgeA.fromArray(positions, t + 3).sub(a3),
+      edgeB.fromArray(positions, t + 6).sub(a3),
+    );
+    const middle = new THREE.Vector3().copy(edgeA).add(edgeB).divideScalar(3).add(a3);
+    const longest = Math.max(edgeA.length(), edgeB.length(), edgeA.distanceTo(edgeB));
+    faces.push({ area: out.length(), wide: out.length() / longest, back: out.normalize().negate(), middle });
+  }
+  faces.sort((p, q) => q.area - p.area);
+  const [side, other, way, from] = [0, 0, 0, 0].map(() => new THREE.Vector3());
+  const ray = new THREE.Ray();
+  for (const { back, middle, wide } of faces.slice(0, 4)) {
+    side.set(back.y, back.z, back.x).cross(back).normalize();
+    other.crossVectors(back, side);
+    from.copy(middle).addScaledVector(back, 0.002);
+    for (const [a, b, c] of wide < NARROW ? BEHIND.slice(0, SLANTED) : BEHIND) {
+      way.set(0, 0, 0).addScaledVector(side, a).addScaledVector(other, b).addScaledVector(back, c);
+      ray.set(from, way);
+      const blocked = near.some(({ box, positions }) => ray.intersectsBox(box) && meets(positions, from, way, SHUT_IN));
+      if (blocked) continue;
+      // Down into the ground, which is no part: a line that is under it within reach.
+      const end = corner.copy(from).addScaledVector(way, SHUT_IN);
+      if (way.y < 0 && end.y < ground(end.x, end.z)) continue;
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Surfaces with open edges and only one face: from behind they can't be seen at all. */
 function oneSided(parts, ground) {
   // Open along the bottom where it stands in the ground is fine: nobody sees in from there.
@@ -826,7 +911,7 @@ function oneSided(parts, ground) {
   const open = edge => seams.get(nameOf(edge)) === 1;
   return parts
     .filter(part => !part.both && part.openEdges.some(edge => open(edge) && (showing(edge[0]) || showing(edge[1]))))
-    .filter(part => !isFilm(part, parts))
+    .filter(part => !isFilm(part, parts) && !isShutIn(part, parts, ground))
     .map(part => ({
       kind: 'one-sided',
       message: `an open surface with only one face, see-through from behind (${describe(part.box)})`,
@@ -922,7 +1007,13 @@ function flicker(parts, ground) {
       // Faces turned the same way.
       const key = `${Math.round(normal.x * 200)},${Math.round(normal.y * 200)},${Math.round(normal.z * 200)}`;
       if (!planes.has(key)) planes.set(key, []);
-      planes.get(key).push({ p, t, n: normal.clone(), middle });
+      // The box round it, a centimetre wider: two that lie apart are told by that alone, and most do.
+      const reach = axis => {
+        const [u, v, w] = [positions[t * 9 + axis], positions[t * 9 + 3 + axis], positions[t * 9 + 6 + axis]];
+        return [Math.min(u, v, w) - 0.005, Math.max(u, v, w) + 0.005];
+      };
+      const [[x0, x1], [y0, y1], [z0, z1]] = [reach(0), reach(1), reach(2)];
+      planes.get(key).push({ p, t, n: normal.clone(), middle, x0, x1, y0, y1, z0, z1 });
     }
   });
   const found = new Map();
@@ -937,7 +1028,8 @@ function flicker(parts, ground) {
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length && list[j].d - list[i].d < NEARBY; j++) {
         const [f, g] = [list[i], list[j]];
-        if (f.p === g.p) continue;
+        if (f.p === g.p || f.x1 < g.x0 || g.x1 < f.x0 || f.z1 < g.z0 || g.z1 < f.z0 || f.y1 < g.y0 || g.y1 < f.y0)
+          continue;
         if (Math.abs(f.n.dot(edgeA.subVectors(g.middle, f.middle))) > SAME_PLANE) continue;
         const pair = f.p < g.p ? `${f.p}|${g.p}` : `${g.p}|${f.p}`;
         if (found.has(pair)) continue;
@@ -981,9 +1073,10 @@ function flicker(parts, ground) {
 
 /**
  * Level tops a car could drive onto or into, standing higher than the ground the car is set
- * on there: it would sink into them. Spots inside obstacles don't count; nothing gets there.
+ * on there: it would sink into them. Spots inside obstacles don't count, nor does where the car may not
+ * be at all (`allowed`), out on deep water or past the fence: nothing gets there.
  */
-function sinks(parts, ground, drivable, obstacles) {
+function sinks(parts, ground, drivable, obstacles, allowed) {
   const issues = [];
   for (const part of parts) {
     const { positions } = part;
@@ -1003,9 +1096,12 @@ function sinks(parts, ground, drivable, obstacles) {
       const z = (a3.z + b3.z + c3.z) / 3;
       const floor = ground(x, z);
       if (y < floor + 0.1 || y > floor + 0.9) continue;
-      if (obstacles && [...obstacles.near(x, z, 1)].some(o => inside(o, x, z))) continue;
-      const sink = y - drivable(x, z);
-      if (sink > 0.1 && (!worst || sink > worst.sink)) worst = { sink, x, y, z };
+      const wheels = drivable(x, z);
+      const sink = y - wheels;
+      if (sink <= 0.1 || (worst && sink <= worst.sink) || (allowed && !allowed(x, z))) continue;
+      // Those at the height of the wheels: a quay's rail holds a car on the quay, not one under it.
+      if (obstacles && [...obstacles.near(x, z, 1, wheels)].some(o => inside(o, x, z))) continue;
+      worst = { sink, x, y, z };
     }
     if (worst) {
       issues.push({
@@ -1039,10 +1135,13 @@ export function findingKey(issue) {
 /**
  * Everything wrong with the meshes under `root`. `ground(x, z)` is the ground's height (leave it
  * out for a model on its own, which stands at y = 0); `drivable(x, z)` the height the car's wheels
- * would be at, with `obstacles` (an obstacle index) for where it can't go; `anchored` lets the
+ * would be at, `allowed(x, z)` whether the car may be there, with `obstacles` (an obstacle index) for where it can't go; `anchored` lets the
  * biggest group of parts hold itself up; `skip` leaves out kinds of fault.
  */
-export function inspect(root, { ground = null, drivable = null, obstacles = null, anchored = false, skip = [] } = {}) {
+export function inspect(
+  root,
+  { ground = null, drivable = null, allowed = null, obstacles = null, anchored = false, skip = [] } = {},
+) {
   const parts = partsOf(root);
   if (!parts.length) return [];
   const level = ground ?? (() => 0);
@@ -1051,9 +1150,9 @@ export function inspect(root, { ground = null, drivable = null, obstacles = null
   if (!skip.includes('gap-under') && ground) issues.push(...gapsUnder(parts, ground));
   if (!skip.includes('one-sided')) issues.push(...oneSided(parts, level));
   if (!skip.includes('flicker')) issues.push(...flicker(parts, level));
-  if (!skip.includes('sinks') && ground && drivable) issues.push(...sinks(parts, ground, drivable, obstacles));
+  if (!skip.includes('sinks') && ground && drivable) issues.push(...sinks(parts, ground, drivable, obstacles, allowed));
   // Buildings: a vehicle's or a tree's parts aren't walls and roofs.
   if (!skip.includes('roof-gap') && ground) issues.push(...roofGaps(parts));
-  if (!skip.includes('drive-in') && ground && obstacles) issues.push(...driveIns(parts, ground, obstacles));
+  if (!skip.includes('drive-in') && ground && obstacles) issues.push(...driveIns(parts, ground, obstacles, allowed));
   return issues;
 }
