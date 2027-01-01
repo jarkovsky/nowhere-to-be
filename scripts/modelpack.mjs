@@ -160,8 +160,6 @@ export async function laterModels(root = ROOT) {
     usedOutside(root),
   ]);
   const own = placeOwn({ waiting, named, outside });
-  // A far land waits for its own pack and no other, so a wild animal it has too is there from the start.
-  for (const name in late) if (late[name].startsWith('wild-') && named.get(name)?.lands.length) delete late[name];
   const taken = Object.values(late).find(
     id => id === SHARED || Object.hasOwn(waiting, id) || Object.values(own).includes(id),
   );
@@ -194,12 +192,17 @@ export async function keptModels(root = ROOT) {
   const stamp = watched.map((file, i) => `${file}:${stats[i].size}:${stats[i].mtimeMs}`).join('|');
   const last = read.get(root);
   if (last?.stamp === stamp) return last.kept;
-  const elsewhere = await ownModels(root);
+  const [elsewhere, named] = await Promise.all([ownModels(root), whoNames(root)]);
   const packed = await laterModels(root);
+  // A wild animal that a far land has too comes in both their packs: the land waits for no pack but its own.
+  const both = new Set(
+    Object.keys(packed).filter(name => packed[name].startsWith('wild-') && named.get(name).lands.length),
+  );
+  for (const name of both) elsewhere[name] = named.get(name).lands;
   // One that is a far land's own comes with that land, whoever else was heard asking for it.
   const later = Object.fromEntries(
     Object.entries(packed)
-      .filter(([name]) => !elsewhere[name])
+      .filter(([name]) => !elsewhere[name] || both.has(name))
       .map(([name, id]) => [name, [id]]),
   );
   const out = await leftOut(root);

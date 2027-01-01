@@ -45,6 +45,7 @@ import {
   lynxSitting,
   lynxWalking,
   rockTop,
+  skerry,
   swan,
   wholeModel,
 } from './critterparts.js';
@@ -417,6 +418,7 @@ function createHares(scene) {
  * passes over it. It rolls up into a ball while the car is near and unrolls after it has gone.
  */
 function createHedgehog(scene) {
+  // 0.9 m long, which is over three times as large as life: small children look for it from a car.
   const SCALE = 1.05;
   const ball = wholeModel('hedgehogball');
   const flock = createFlock(scene, animalKit('hedgehog'), 1, { seed: 29 });
@@ -485,6 +487,7 @@ const trunkAt = h => lerp(0.43, 0.36, clamp((h - 1) / 5.4, 0, 1));
  * keeping the trunk between itself and the car, and comes back down, head first, once the car has gone.
  */
 function createSquirrels(scene) {
+  // 0.85 m from nose to rump, which is over three times as large as life: small children look for it from a car.
   const SCALE = 1.35;
   const animals = SQUIRRELS.map((tree, i) => {
     // It sits on the side of the trunk the track is on, where it can be seen from the car.
@@ -743,18 +746,19 @@ function createSeals(scene) {
   const SIZE = 1.35;
   const WATER = 2;
   const level = waterLevel(SEALS.x, SEALS.z);
-  const top = level + SEALS.top - 0.12;
+  // The flat of the rock, a little lower than the highest of it.
+  const top = terrainHeight(SEALS.x, SEALS.z) + skerry().boundingBox.max.y - 0.1;
   const lying = [
-    { x: 1.8, z: 0.7, yaw: 2.2, phase: 0 },
-    { x: -1.6, z: 1.0, yaw: 4.6, phase: 3 },
-    { x: 0.1, z: -2.0, yaw: 0.6, phase: 6 },
+    { x: 1.1, z: 1.75, yaw: -0.2, phase: 0 },
+    { x: 0.9, z: 0.3, yaw: 3.25, phase: 3 },
+    { x: 1, z: -1.15, yaw: 0.15, phase: 6 },
   ].map(seal => ({ ...seal, slip: 0, lift: 0 }));
   const swimmers = [
-    { x: 4.2, z: 1.4, phase: 1, dive: 0, yaw: 3.3 },
-    { x: -3.6, z: -3.0, phase: 4, dive: 0, yaw: 0.7 },
+    { x: 5.9, z: 3.2, phase: 1, dive: 0, yaw: 3.6 },
+    { x: -4.4, z: -3.4, phase: 4, dive: 0, yaw: 0.7 },
   ];
   const middle = { x: SEALS.x, y: level, z: SEALS.z };
-  const seals = createCreatures(scene, 'greyseal', lying.length + WATER, { middle, reach: 11 });
+  const seals = createCreatures(scene, 'greyseal', lying.length + WATER, { middle, reach: 12 });
   const state = { time: 0, alarm: 0 };
   return {
     hearHorn(x, z) {
@@ -773,21 +777,24 @@ function createSeals(scene) {
       lying.forEach((seal, i) => {
         // One at a time slides off the rock, and climbs back later.
         const gone = state.alarm > 0 && state.alarm > 6 - 1 - i * 0.8 ? 1 : state.alarm > 0 ? 1 : 0;
-        seal.slip += Math.max(-0.35 * dt, Math.min(0.9 * dt, gone - seal.slip));
+        seal.slip += Math.max(-0.2 * dt, Math.min(0.5 * dt, gone - seal.slip));
         // Every so often the head comes up, turns, and goes down again.
         const cycle = (time + seal.phase * 3) % 14;
         const raised = cycle < 4 ? Math.sin((cycle / 4) * Math.PI) : 0;
         seal.lift += (raised - seal.lift) * Math.min(1, dt * 3);
         const { head, tail, ...rest } = seals.all[i];
         const moves = seal.slip > 0.02 && seal.slip < 0.98 ? 1 : 0;
+        // Along the rock to its edge, and over that into the water.
+        const on = seal.slip * 5;
+        const down = smoothstep(seal.slip, 0.35, 1);
         seals.put(i, {
-          x: SEALS.x + seal.x,
-          y: top - seal.slip * 1.9,
-          z: SEALS.z + seal.z,
+          x: SEALS.x + seal.x + Math.cos(seal.yaw) * on,
+          y: top - down * 2.6,
+          z: SEALS.z + seal.z - Math.sin(seal.yaw) * on,
           yaw: seal.yaw,
           size: SIZE,
           // Head first, humping along on its belly.
-          pitch: -seal.slip * 0.3 + moves * 0.05 * Math.sin(time * 7),
+          pitch: -0.6 * Math.sin(Math.PI * down) + moves * 0.05 * Math.sin(time * 7),
         });
         head.turn.set(0, seal.lift * 0.7 * Math.sin(time * 0.6 + i), -0.2 + seal.lift * 0.55 + seal.slip * 0.3);
         // Both ends up at once, as they lie when they are at ease; and now and then a flipper scratches.
@@ -1052,6 +1059,7 @@ function createFalcons(scene) {
  * eight metres one slips off the stone and into the heather, and it is back on it once the car has gone.
  */
 function createLizards(scene) {
+  // 0.8 m long, which is over three times as large as life: small children look for them from a car.
   const SIZE = 0.85;
   const [first, last] = [LIZARDS[0], LIZARDS.at(-1)];
   const middle = { x: (first.x + last.x) / 2, y: terrainHeight(first.x, first.z), z: (first.z + last.z) / 2 };

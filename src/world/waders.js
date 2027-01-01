@@ -98,14 +98,19 @@ const STRIKE = 0.9;
 const STRETCH = 0.7;
 
 /**
- * A grey heron standing still in the shallows at one of its `perches` ({ x, z, yaw }, the second the one it starts
- * at), looking about and now and then striking at a fish. When the car comes within about 25 m it lifts off with slow
- * wingbeats and lands on the perch furthest from it. It never flies lower than `floor`, the level of the water.
+ * A bird of the model `name` standing still in the shallows at one of its `perches` ({ x, z, yaw }, the second the one it
+ * starts at), looking about and now and then striking at a fish. When the car comes within `shy` metres it lifts off with
+ * slow wingbeats and lands on the perch furthest from it, going over `arc` metres high. It never flies lower than
+ * `floor`, the level of the water, and stands on what `ground` gives for a perch. `tucks` is as createWaders has it.
  */
-export function createHeron(scene, perches, { floor = -Infinity } = {}) {
+function createFisher(
+  scene,
+  name,
+  perches,
+  { floor = -Infinity, shy = 25, arc = 2.8, tucks = false, ground = ({ x, z }) => terrainHeight(x, z) },
+) {
   const SIZE = 1;
   const SEEN = 240;
-  const ground = perch => terrainHeight(perch.x, perch.z);
   const middle = { x: 0, y: 0, z: 0 };
   for (const perch of perches) {
     middle.x += perch.x / perches.length;
@@ -113,7 +118,7 @@ export function createHeron(scene, perches, { floor = -Infinity } = {}) {
     middle.z += perch.z / perches.length;
   }
   const reach = 8 + Math.max(0, ...perches.map(({ x, z }) => Math.hypot(x - middle.x, z - middle.z)));
-  const flock = createWaders(scene, 'greyheron', { middle, reach, tucks: true });
+  const flock = createWaders(scene, name, { middle, reach, tucks });
   const [bird] = flock.birds;
   const state = { at: Math.min(1, perches.length - 1), flight: null, cool: 0, time: 0, strike: -1, nextStrike: 6 };
   const position = new THREE.Vector3();
@@ -143,7 +148,7 @@ export function createHeron(scene, perches, { floor = -Infinity } = {}) {
     const out = smoothstep(t, 0, stretch) * (1 - smoothstep(t, 1 - stretch, 1));
     // From the height it stands at and back to it, and clear of whatever water lies between.
     const low = lerp(ground(flight.from), ground(flight.to), along);
-    const y = lerp(low, Math.max(floor, low), out) + BODY_HEIGHT * SIZE + Math.sin(t * Math.PI) * 2.8;
+    const y = lerp(low, Math.max(floor, low), out) + BODY_HEIGHT * SIZE + Math.sin(t * Math.PI) * arc;
     const way = Math.atan2(-(flight.to.z - flight.from.z), flight.to.x - flight.from.x);
     // Turning into its flight as it lifts, and to face the water as it lands.
     const yaw =
@@ -191,7 +196,7 @@ export function createHeron(scene, perches, { floor = -Infinity } = {}) {
       if (!state.flight) {
         const here = perches[state.at];
         const gap = Math.hypot(player.x - here.x, player.z - here.z);
-        if (state.cool === 0 && gap < 25 && (Math.abs(player.speed ?? 0) > 0.8 || gap < 9)) lift(player);
+        if (state.cool === 0 && gap < shy && (Math.abs(player.speed ?? 0) > 0.8 || gap < 9)) lift(player);
       }
       if (state.flight) fly(dt);
       else stand(dt);
@@ -205,3 +210,11 @@ export function createHeron(scene, perches, { floor = -Infinity } = {}) {
 function turnTo(from, to, part) {
   return from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * part;
 }
+
+/** A grey heron, as above, which flies with its neck folded back. */
+export const createHeron = (scene, perches, options = {}) =>
+  createFisher(scene, 'greyheron', perches, { tucks: true, ...options });
+
+/** A black stork, as above, which flies with its neck held out and keeps further from a car. */
+export const createBlackStork = (scene, perches, options = {}) =>
+  createFisher(scene, 'blackstork', perches, { shy: 30, arc: 5, ...options });

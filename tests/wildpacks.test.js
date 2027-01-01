@@ -10,7 +10,7 @@ import { keptModels, packedModels, whoNames } from '../scripts/modelpack.mjs';
 import { placePack } from '../scripts/placepacks.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const { start, later, places } = await keptModels(root);
+const { start, later, places, lands } = await keptModels(root);
 const wild = Object.keys(places).filter(id => id.startsWith('wild-'));
 const files = { 'models.bin': await packedModels(root) };
 for (const id of wild) files[`pack-${id}.bin`] = await placePack(root, id);
@@ -40,9 +40,12 @@ test('the animals in sight of the start come with the first file, and the others
   assert.ok('squirrel' in start, 'a squirrel lives beside the start');
   assert.deepEqual(later.stork, [wildPack('valley', 'storks')]);
   assert.deepEqual(later.hare, [wildPack('valley', 'hares')]);
-  // A far land waits for no pack but its own, so what it shares with the valley is there from the start.
+  // A far land waits for no pack but its own, so what it shares with one of these is in its pack as well.
   const named = await whoNames(root);
-  for (const id of wild) for (const name in places[id]) assert.deepEqual(named.get(name).lands, [], name);
+  for (const id of wild)
+    for (const name in places[id])
+      for (const land of named.get(name).lands) assert.ok(name in lands[land], `${name} in ${land}`);
+  assert.ok('otter' in places[wildPack('forest', 'otters')] && named.get('otter').lands.length);
   const at = Object.entries(WILD).flatMap(([set, kinds]) =>
     Object.entries(kinds).map(([name, kind]) => [wildPack(set, name), kind]),
   );

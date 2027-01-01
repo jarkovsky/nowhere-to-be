@@ -26,7 +26,6 @@ import {
   drapeSlices,
   farmTractor,
   fieldMesh,
-  gullFlock,
   laneRoute,
   ploughedGroundSlices,
   reached,
@@ -35,6 +34,7 @@ import {
   swaths,
 } from './fields.js';
 import { balerRig } from './hay.js';
+import { createGulls, followPlough } from '../gulls.js';
 
 const point = FOOTHILLS.fieldPoint;
 const plots = Object.fromEntries(FOOTHILLS.plots.map(plot => [plot.id, plot]));
@@ -179,9 +179,8 @@ export function* footFieldSlices(group, obstacles, part) {
   };
   if (hauler) group.add(hauler.machine.root);
 
-  const gulls = plougher ? gullFlock(group, 4) : null;
   const chaff = harvester ? chaffCloud(group) : null;
-  for (const mesh of [gulls, chaff]) if (mesh) mesh.frustumCulled = false;
+  if (chaff) chaff.frustumCulled = false;
   const dummy = new THREE.Object3D();
 
   // The round bales, as one instanced mesh.
@@ -211,6 +210,12 @@ export function* footFieldSlices(group, obstacles, part) {
   const colliders = [];
   let time = 0;
   const centre = point((work.plot.x0 + work.plot.x1) / 2, (work.plot.z0 + work.plot.z1) / 2);
+  const gulls = plougher
+    ? createGulls(group, 4, {
+        middle: { ...centre, y: terrainHeight(centre.x, centre.z) },
+        reach: Math.hypot(work.plot.x1 - work.plot.x0, work.plot.z1 - work.plot.z0) / 2 + 20,
+      })
+    : null;
   const distance = player => (player ? Math.hypot(player.x - centre.x, player.z - centre.z) : 0);
 
   /** Puts a machine where `here` (from a route's `at`) says, and works out the circles round it. */
@@ -354,21 +359,8 @@ export function* footFieldSlices(group, obstacles, part) {
         chaff.instanceMatrix.needsUpdate = true;
       }
       if (plougher) {
-        // Gulls circle a few metres behind the plough.
-        gulls.visible = near;
-        for (let i = 0; i < 4; i++) {
-          const a = time * (0.5 + i * 0.07) + i * 1.7;
-          const cx = pos.p.x - pos.facing.x * 7;
-          const cz = pos.p.z - pos.facing.z * 7;
-          const radius = 3.5 + i * 0.8;
-          const x = cx + Math.cos(a) * radius;
-          const z = cz + Math.sin(a) * radius;
-          dummy.position.set(x, terrainHeight(x, z) + 3 + Math.sin(time * 1.3 + i) * 0.8 + i * 0.4, z);
-          dummy.rotation.set(0.3, -a - Math.PI / 2, 0, 'YXZ');
-          dummy.updateMatrix();
-          gulls.setMatrixAt(i, dummy.matrix);
-        }
-        gulls.instanceMatrix.needsUpdate = true;
+        gulls.show(near);
+        if (near) followPlough(gulls, time, pos.p, pos.facing);
       }
       if (bale) {
         // The bales, lying across the way the baler went.

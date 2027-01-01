@@ -17,17 +17,14 @@
     "src/world/fences.js": 1,
     "src/world/fencewood.js": 3,
     "src/world/ferry.js": 13,
-    "src/world/forestcritters.js": 57,
-    "src/world/gorgecritters.js": 64,
+    "src/world/gorgecritters.js": 12,
     "src/world/icebreaker.js": 9,
     "src/world/islandferry.js": 10,
     "src/world/landmarks/alpinehut.js": 47,
-    "src/world/landmarks/alpinewild.js": 18,
-    "src/world/landmarks/arcticwild.js": 27,
+    "src/world/landmarks/arcticwild.js": 2,
     "src/world/landmarks/baseanswer.js": 2,
     "src/world/landmarks/beachcamp.js": 90,
     "src/world/landmarks/beachlight.js": 45,
-    "src/world/landmarks/beachwild.js": 45,
     "src/world/landmarks/boats.js": 18,
     "src/world/landmarks/bridge.js": 24,
     "src/world/landmarks/bridgekit.js": 59,
@@ -67,7 +64,7 @@
     "src/world/landmarks/port.js": 42,
     "src/world/landmarks/porthalls.js": 24,
     "src/world/landmarks/porthouses.js": 89,
-    "src/world/landmarks/porttown.js": 24,
+    "src/world/landmarks/porttown.js": 16,
     "src/world/landmarks/quaystores.js": 59,
     "src/world/landmarks/rainforest-animals.js": 6,
     "src/world/landmarks/rainforest-camp.js": 86,
@@ -100,7 +97,7 @@
     "src/world/secrets.js": 16,
     "src/world/ships.js": 5,
     "src/world/trailers.js": 13,
-    "src/world/wildlife.js": 21,
+    "src/world/wildlife.js": 3,
     "src/vehicles/car.js": 65,
     "src/vehicles/outings.js": 6,
     "src/vehicles/traffic.js": 25,
@@ -171,7 +168,7 @@
       "why": "the road is land; the fence and what stands by it are things"
     },
     "src/world/landmarks/fields.js": {
-      "shapes": 56,
+      "shapes": 50,
       "why": "the crops and the furrows are land; the cottage, the shed and the machines are things"
     },
     "src/world/landmarks/fjord.js": {
@@ -179,7 +176,7 @@
       "why": "the water, the rock and the waterfalls are land; the village is things"
     },
     "src/world/landmarks/footdam.js": { "shapes": 61, "why": "the water is land; the dam is a thing" },
-    "src/world/landmarks/footfields.js": { "shapes": 14, "why": "the crops are land; the machines are things" },
+    "src/world/landmarks/footfields.js": { "shapes": 13, "why": "the crops are land; the machines are things" },
     "src/world/landmarks/footline.js": {
       "shapes": 45,
       "why": "the ballast is land; the track, the poles, the hut and the viaduct are things"

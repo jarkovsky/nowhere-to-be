@@ -267,7 +267,7 @@ The wild animals of the valley, the forest and the gorge that live out of sight 
 pack of its own (`src/world/wildcensus.js`). That follows from where a kind is met, which its row in `KINDS`
 (`src/world/critters.js`, and the like in `forestcritters.js` and `gorgecritters.js`) says with the function that
 makes it: give a new one a row there, and have it ask for its models before it puts anything in the scene. One whose
-model a far land has too stays in the first file, as a land waits for its own pack only.
+model a far land has too comes in that land's pack as well, as a land waits for its own pack only.
 
 A building that stands once is set down with `building(name)` (`src/world/landmarks/homes.js`):
 `building('cabin').add(parts, { x, y, z, ry })` makes it part of the mesh of what it stands among. A

@@ -94,7 +94,8 @@ test('the first file holds, of the vehicles, the one the game starts in and what
   const kept = unpackModels(gunzipSync(start));
   assert.ok(start.length < START, `${start.length} bytes`);
   const sizes = Object.fromEntries(ids.map(id => [id, files[`pack-${id}.bin`].length]));
-  const ofVehicles = [...new Set(Object.values(world.late))];
+  // The wild animals' packs are heard of in the same way (see wildpacks.test.js).
+  const ofVehicles = [...new Set(Object.values(world.late))].filter(id => !id.startsWith('wild-'));
   const after = ofVehicles.reduce((sum, id) => sum + sizes[id], 0);
   t.diagnostic(
     `the first file is ${start.length} bytes; ${ofVehicles.length} packs of vehicles follow it, ${after} bytes`,

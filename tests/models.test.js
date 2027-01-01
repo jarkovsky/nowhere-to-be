@@ -227,7 +227,10 @@ test('the file a page starts with, the far lands’ packs and those that come af
     Object.assign(kept, unpackModels(packModels(lands[id])));
   }
   for (const id in places) {
-    for (const name in places[id]) assert.ok(!(name in kept) && later[name].includes(id), name);
+    for (const name in places[id]) {
+      // One that a far land has too is in both their packs (see wildpacks.test.js).
+      assert.ok(!atStart.includes(name) && (elsewhere[name] || !(name in kept)) && later[name].includes(id), name);
+    }
     Object.assign(kept, unpackModels(packModels(places[id])));
   }
   // Those that only closed lands use are nowhere.

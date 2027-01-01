@@ -4,7 +4,15 @@
 import * as THREE from 'three';
 import { vertexColorMaterial } from '../build.js';
 import { BEAVERS, FALCONS, LIZARDS, LYNX, MARMOTS, SEALS, SQUIRRELS, STORKS, rockBase } from '../critterplaces.js';
-import { SQUIRREL_LEAVES, beaverDam, beaverLodge, placedTogether, rockOf, squirrelTree } from '../critterparts.js';
+import {
+  SQUIRREL_LEAVES,
+  beaverDam,
+  beaverLodge,
+  placedTogether,
+  rockOf,
+  skerry,
+  squirrelTree,
+} from '../critterparts.js';
 import { PartsBuilder } from '../build.js';
 import { foliageMaterial } from '../detail.js';
 import { ROCK_PIECES, TOWER_HEIGHT, TOWER_RADIUS } from '../rockplan.js';
@@ -96,12 +104,8 @@ function buildLynxRock(group, obstacles) {
 
 /** The skerry: a pillar of rock from the sea bed, a little way out in the bay, standing about a metre out of the water. */
 function buildSkerry(group, obstacles) {
-  const floor = terrainHeight(SEALS.x, SEALS.z);
-  const rise = waterLevel(SEALS.x, SEALS.z) + SEALS.top - floor;
-  standOn(group, rockOf(SEALS.seed, [SEALS.size[0], rise / 0.46, SEALS.size[2]], { moss: 0.1 }), SEALS.x, SEALS.z, {
-    material: rockMaterial,
-  });
-  obstacles.push({ x: SEALS.x, z: SEALS.z, radius: 3 });
+  standOn(group, skerry(), SEALS.x, SEALS.z, { material: rockMaterial });
+  obstacles.push({ x: SEALS.x, z: SEALS.z, radius: 3.9 });
 }
 
 /** The two flat stones by the lookout's track where the lizards sun themselves: low, and not in anyone's way. */

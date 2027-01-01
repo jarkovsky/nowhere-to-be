@@ -1,23 +1,19 @@
-// What some of the quieter wild animals look like: each is built facing +X on flat ground, from blocks with
-// their edges bevelled off like the others (see wildlife.js), as geometry that critters.js puts in
-// instanced or plain meshes. The swans, the beaver and the lynx are modelled in Blender (see
-// models/README.md), and what is drawn from either takes its material from critterMaterial; the storks, the herons, the
-// hares, the hedgehog, the squirrels and the marmots are models whose parts move, and are not here but where they
-// are moved (see critters.js and waders.js). Homes (lodges, boulders) are built the same way for landmarks/critterhomes.js.
+// What some of the quieter wild animals look like: each is a model made in Blender (see models/README.md), facing +X on
+// flat ground, as geometry that critters.js puts in instanced or plain meshes. Those whose parts move are not here but
+// where they are moved (see creatures.js and waders.js). The homes some of them have are here too (lodges, boulders),
+// for landmarks/critterhomes.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { animalKit, standingShape } from './animals.js';
-import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial, vertexColorMaterial } from './build.js';
+import { PartsBuilder, smoothColorMaterial, vertexColorMaterial } from './build.js';
 import { createRandom } from '../core/math.js';
 import { model } from './models.js';
+import { SEALS } from './critterplaces.js';
 import { boulderGeometry } from './rocks.js';
+import { terrainHeight, waterLevel } from './terrain.js';
 import { Shape, addBough, addLeafyCrown, addTrunk } from './trees.js';
 
-const DARK = '#2f2b26';
-
-const animalParts = () => new PartsBuilder({ bevel: ANIMAL_BEVEL });
-
-/** The material an animal of these is drawn with: a model is lit by its own normals, and blocks flat across each face. */
+/** The material an animal of these is drawn with: a model is lit by its own normals, and what is built here flat across each face. */
 export const critterMaterial = geometry => (geometry.userData.shade ? smoothColorMaterial : vertexColorMaterial);
 
 const place = new THREE.Matrix4();
@@ -181,6 +177,12 @@ export function rockOf(seed, size, { moss = 0.3, detail = 2 } = {}) {
 
 /** How high the top of `rockOf(seed, size)` stands above the ground. */
 export const rockTop = (seed, size, options) => rockOf(seed, size, options).boundingBox.max.y;
+
+/** The seals' skerry: a pillar of rock from the sea bed, which is the ground to it. */
+export function skerry() {
+  const rise = waterLevel(SEALS.x, SEALS.z) + SEALS.top - terrainHeight(SEALS.x, SEALS.z);
+  return rockOf(SEALS.seed, [SEALS.size[0], rise / 0.46, SEALS.size[2]], { moss: 0.1 });
+}
 
 /** Several geometries ({ geometry, x, y, z, ry }: each turned about the vertical and put where it stands) merged into one, colours and all. */
 export function placedTogether(things) {
