@@ -435,7 +435,9 @@ test('the town is a few draw calls and its buildings are left for after the star
   // their place and take 29,500 fewer from 90 m, and the children and whoever walks about are the rest.
   // The building sites modelled on real ones are another 95,000, near and far shapes together: every panel of
   // their fences, every pallet and every bay of scaffold is counted in both.
-  assert.ok(triangles - per(0) + per(1) < 415000, `${Math.round(triangles - per(0) + per(1))} triangles`);
+  // The police station, the hospital and what stands about them are some 19,000 more than they were as boxes, the
+  // far shapes of the vehicles parked at the shop among them, and the streets' lamps, benches and bins 3,000.
+  assert.ok(triangles - per(0) + per(1) < 440000, `${Math.round(triangles - per(0) + per(1))} triangles`);
   // A roof over the emergency entrance's bay, for the camera.
   const { canopy } = NEWTOWN.hospital;
   const under = landmarks.roofs.some(roof => {
