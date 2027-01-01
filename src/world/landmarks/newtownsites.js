@@ -34,7 +34,7 @@ const EARTH = '#8a6e50';
 const STRING = '#f0e0a0';
 /** The toe boards of the scaffolds, painted by whoever hires them out, and the nets hung on some of the fences. */
 const TOES = ['#b5402f', '#3c6c9a', '#c29a5e'];
-const NETS = ['#83947c', '#939a96'];
+const NETS = ['#dfe9b2', '#d2dfa4'];
 /** What the cabins are painted. */
 const CABINS = { cream: '#e9e3d2', blue: '#5f86a3' };
 
