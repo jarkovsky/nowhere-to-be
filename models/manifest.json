@@ -2995,10 +2995,10 @@
     },
     "lathtower": {
       "kind": "landmark",
-      "source": "55b9d8391e397e54",
-      "file": "4ab0207c025b6677",
+      "source": "6ef155bd2ea64afe",
+      "file": "19a1554c712f2fa9",
       "blender": "5.2.1",
-      "bytes": 96116,
+      "bytes": 96044,
       "triangles": 2700,
       "far": 64,
       "nodes": [
@@ -3146,6 +3146,19 @@
         { "name": "shutters", "parent": null, "triangles": 112 },
         { "name": "smoke", "parent": null, "triangles": 0 },
         { "name": "steps", "parent": null, "triangles": 24 }
+      ]
+    },
+    "loghotel": {
+      "kind": "landmark",
+      "source": "11c21ef075253875",
+      "file": "90a4fc9ee475843b",
+      "blender": "5.2.1",
+      "bytes": 356596,
+      "triangles": 6958,
+      "far": 570,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 570 },
+        { "name": "loghotel", "parent": null, "triangles": 6958 }
       ]
     },
     "logtrailer": {

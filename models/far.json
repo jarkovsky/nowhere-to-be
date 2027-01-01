@@ -21,6 +21,7 @@
   "lathtower": { "apart": 0.443, "outline": 0.443 },
   "lighthouse": { "apart": 2.813, "outline": 0.804 },
   "logcottage": { "apart": 3.143, "outline": 0.849 },
+  "loghotel": { "apart": 0.754, "outline": 0.377 },
   "longhouse": { "apart": 1.529, "outline": 0.728 },
   "longnaust": { "apart": 1.602, "outline": 1.121 },
   "mapboard": { "apart": 0.521, "outline": 0.228 },
