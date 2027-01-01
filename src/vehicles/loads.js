@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { CROWN, KINDS, arrange } from '../core/cargo.js';
 import { valueNoise } from '../core/math.js';
+import { fileOf } from './modelled.js';
 import { PartsBuilder, profile, vertexColorMaterial } from '../world/build.js';
 
 const RUBBER = '#303a35';
@@ -240,10 +241,10 @@ const PIECES = {
     return parts;
   },
   logs() {
-    // A round log, the bark on its sides and the pale cut wood at its ends.
+    // A round log with its bark on (models/shortlog.py).
     const parts = new PartsBuilder();
-    parts.add(new THREE.CylinderGeometry(0.19, 0.19, 1.7, 7), '#8a6446', { y: 0.19, rz: Math.PI / 2 });
-    parts.add(new THREE.CylinderGeometry(0.155, 0.155, 1.72, 7), '#d6b98a', { y: 0.19, rz: Math.PI / 2 });
+    const { geometry, modelMatrix } = fileOf(MADE_OF.logs).node('body');
+    parts.add(geometry, null, modelMatrix);
     return parts;
   },
   stone() {
@@ -316,8 +317,13 @@ const PIECES = {
 
 const built = new Map();
 
+/** The model each kind of piece is made of, for those that have one. */
+const MADE_OF = { logs: 'shortlog' };
+
 /** The geometry of one piece of `kind`, its bottom on the origin. */
 export function pieceGeometry(kind) {
+  // Asked for every time, kept or not: whoever listens for what is wanted at the start must hear it (see census.js).
+  if (MADE_OF[kind]) fileOf(MADE_OF[kind]);
   if (!built.has(kind)) built.set(kind, PIECES[kind]().geometry());
   return built.get(kind);
 }
