@@ -11,7 +11,8 @@ the tree of nodes, shades each mesh where it stands at rest and writes the file:
     points   {name: (where, the joint it hangs from)}
     among    {name: the names of the meshes that shade it, itself apart}; a mesh that is not
              listed is shaded by itself alone, as befits a part that moves
-    far      {name: shape}, the simple shapes for far away
+    far      {name: (shape, the joint whose turns it takes)}, the simple shapes for far away; one of the left
+             side is drawn on the right as well
 """
 import math
 import os
@@ -104,13 +105,18 @@ def assemble(source, colours, joints, shapes, copies=None, among=None, points=No
         shade_by_rays(meshes[one], others, floor=one in floor, **options)
 
     for one in sorted(far):
-        nodes[one] = _mesh(one, far[one], colours, (0, 0, 0), rounded_off=True)
+        shape, joint = far[one]
+        nodes[one] = _mesh(one, shape, colours, joints[joint][0], rounded_off=True)
     distant = [nodes[one] for one in sorted(far)]
     # Each is shaded by itself alone, as the limbs it stands for are: or the far shape would be the darker of the two.
     for node in distant:
         shade_by_rays(node, [], rays=24, darkest=0.7, reach=0.3)
+    for one in sorted(far):
+        if one.endswith('.l'):
+            right = one[:-1] + 'r'
+            nodes[right] = add_copy(right, nodes[one], joints[far[one][1][:-1] + 'r'][0])
 
-    near = sum(triangle_count(node) for one, node in nodes.items() if node.type == 'MESH' and one not in far)
+    near = sum(triangle_count(node) for one, node in nodes.items() if node.type == 'MESH' and not one.startswith('far'))
     away = sum(triangle_count(node) for node in distant)
     path = export(kind, source)
     print('MODEL %s triangles %d far %d bytes %d' % (name, near, away, os.path.getsize(path)))

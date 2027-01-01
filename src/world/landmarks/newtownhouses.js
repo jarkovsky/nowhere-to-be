@@ -590,7 +590,7 @@ function* house(plot, parts, random, chimneys, people) {
     if (pick === 3 && plot.id % 2 === 0) {
       // A child in the sandpit, knees up.
       const small = child(plot.id, { pose: kneesUp, grounded: false });
-      place(parts, person(small).geometry(), {
+      place(parts, person(small), {
         ...kit.local(hx + side * 2, gz - 0.2),
         y: LEVEL + 0.25,
         ry: plot.rotation + 2.4 * side,
@@ -600,7 +600,7 @@ function* house(plot, parts, random, chimneys, people) {
       // Someone mowing the new lawn, both hands on the mower's handle.
       const who = neighbour(plot.id, { pose: POSES.hold });
       const stood = { ...kit.local(hx - side * 1, gz + 2.5), y: LEVEL, ry: plot.rotation + 0.7 };
-      place(parts, person(who).geometry(), stood);
+      place(parts, person(who), stood);
       const grip = gripOf(who);
       const m = inPlace({ x: 0, y: 0.2, z: grip.z + 0.85 }, stood);
       parts.box(0.6, 0.35, 0.8, '#5d9a48', { ...m, ry: stood.ry });
@@ -679,7 +679,7 @@ function washingLine(parts, kit, lx, lz, people, random) {
       pose: POSES.hold,
     });
     const stood = { ...kit.local(lx + 1.2, lz + 1.4), y: LEVEL, ry: kit.frame.rotation + 3.6 };
-    place(parts, person(who).geometry(), stood);
+    place(parts, person(who), stood);
     const grip = gripOf(who);
     parts.box(0.5, 0.25, 0.35, '#e8e2d2', { ...inPlace({ ...grip, z: grip.z + 0.1 }, stood), ry: stood.ry });
   }
@@ -1024,9 +1024,9 @@ function playground(parts) {
   // A mother by the bench, a hand up against the sun to watch, her youngest beside her; and a child
   // in the sandpit.
   const mother = { jacket: '#7a5a8a', trousers: '#3d4654', build: 'woman', headgear: 'none', pose: POSES.gaze };
-  place(parts, person(mother).geometry(), { x: x1 - 5.5, y: y + 0.05, z: z0 + 2.4, ry: 0.4 });
-  place(parts, person(child(1, { pose: POSES.ease })).geometry(), { x: x1 - 6.25, y: y + 0.05, z: z0 + 2.7, ry: 0.9 });
-  place(parts, person(child(4, { pose: kneesUp, grounded: false })).geometry(), {
+  place(parts, person(mother), { x: x1 - 5.5, y: y + 0.05, z: z0 + 2.4, ry: 0.4 });
+  place(parts, person(child(1, { pose: POSES.ease })), { x: x1 - 6.25, y: y + 0.05, z: z0 + 2.7, ry: 0.9 });
+  place(parts, person(child(4, { pose: kneesUp, grounded: false })), {
     x: x0 + 6.3,
     y: y + 0.16,
     z: z1 - 5.6,

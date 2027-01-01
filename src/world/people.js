@@ -11,6 +11,7 @@
 // less the right one).
 import * as THREE from 'three';
 import { PartsBuilder } from './build.js';
+import { farFrom } from './farshapes.js';
 import { model } from './models.js';
 
 /**
@@ -27,14 +28,17 @@ export const BUILDS = ['man', 'woman', 'youngster'];
 export const HEADGEAR = ['straw', 'cap', 'beanie', 'hardhat', 'climbing', 'fire', 'officer', 'miner'];
 
 /**
- * From how far off, in metres, a person is drawn as their far shape: a sixtieth of the picture's
- * height by then, and an arm thinner than one of its points, so a raised arm is not missed.
+ * How far a person's far shape is from them at the most, in metres, whatever they wear and however they stand
+ * (see "The far shape of a building" in models/README.md; tests/people.test.js holds them to it), and from how far
+ * off they are drawn as that, by the same rule as a building.
  */
-export const FAR = 120;
+export const APART = 0.155;
+export const FAR = farFrom(APART);
 
 const SIDES = ['l', 'r'];
 /** The file of heads is modelled facing -Z, as every model is: turned half round, it faces +Z. */
 const TURNED = new THREE.Matrix4().makeRotationY(Math.PI);
+const BRIM = new THREE.Matrix4().makeScale(1.7, 1, 1.7);
 
 /** A number from 0 up to but not 1 out of a piece of text, the same every time. */
 function chance(text, salt = '') {
@@ -385,49 +389,101 @@ export function handsOf(given, pose = POSES.ease, { grounded = true } = {}) {
   return { l: placed.get('forearm.l').clone().multiply(palm), r: placed.get('forearm.r').clone().multiply(palm) };
 }
 
+/** The crown of a flat cap is this much darker than its band, which is all that is seen of it from above (see flat_cap in heads.py). */
+const CAP_CROWN = new THREE.Color('#c9c9c9');
+const HEAD_AFAR = new Set(['skin', 'hair', 'longhair', 'hat']);
+/** The joint each block of the far shape turns with: `far.shin.l` with the left knee, and so on. */
+const farJoint = name => {
+  const own = name.slice('far.'.length);
+  return HEAD_AFAR.has(own) ? 'head' : own.includes('.') ? own : 'body';
+};
+
+/**
+ * What of the far shape a look is drawn with: [the joint it moves with, its node, its colour], each
+ * block in the colour that covers the most of what it stands for.
+ */
+function wornAfar(kit, look, seated = false) {
+  const bare = look.legs ?? look.skin;
+  const colours = {
+    'far.top': look.vest ?? look.waistcoat ?? look.top,
+    // A jacket comes down over the hips. A skirt has a block of its own but on someone sitting, whose lap it covers.
+    'far.seat': look.jacket
+      ? (look.vest ?? look.waistcoat ?? look.top)
+      : look.vest || look.waistcoat
+        ? (look.vest ?? look.waistcoat)
+        : look.skirt && !seated
+          ? null
+          : look.bottom,
+    'far.skirt': look.skirt && !seated ? look.bottom : null,
+    'far.apron': seated ? null : look.apron,
+    'far.sack': look.rucksack,
+    'far.skin': look.skin,
+    'far.hair':
+      look.hairstyle === 'bald' ? (look.hat ? null : look.skin) : look.hairstyle === 'long' ? null : look.hair,
+    'far.longhair': look.hairstyle === 'long' ? look.hair : null,
+    'far.hat':
+      look.hat === 'cap' ? new THREE.Color(look.hatColour).multiply(CAP_CROWN) : look.hat ? look.hatColour : null,
+    'far.arm': look.top,
+    'far.forearm': look.sleeves === 'short' ? look.skin : look.top,
+    'far.leg': look.skirt && !seated ? null : look.bottom,
+    'far.shin': look.boots ?? (look.skirt || look.shorts ? bare : look.bottom),
+    'far.foot': look.boots ?? look.shoes,
+  };
+  return kit.body.far
+    .map(node => [farJoint(node.name), node, colours[node.name.replace(/\.[lr]$/, '')] ?? null])
+    .filter(([, , colour]) => colour);
+}
+
+/** As `dress` does for what a look wears, for the far shape: the blocks on the joints in `placed`, in one builder. */
+function dressAfar(kit, look, placed, seated = false, parts = null) {
+  const made = parts ?? new PartsBuilder();
+  for (const [joint, node, colour] of wornAfar(kit, look, seated)) {
+    const at = placed.get(joint)?.clone();
+    if (!at) continue;
+    // A hat with a brim is that much wider.
+    if (node.name === 'far.hat' && look.hat === 'straw') at.multiply(BRIM);
+    // Each block is round its own joint in the file.
+    made.add(node.geometry, colour, at.multiply(TURNED));
+  }
+  return made;
+}
+
 /**
  * The same person from far away, as one builder: the file's far shape, a few plain blocks for the
- * trunk, the arms, the legs, the head and its hair or hat, with a skirt, an apron and a rucksack
- * for whoever wears one, 128 triangles and up to 176 in all, in the look's colours. It stands on y = 0 facing +Z and does not bend; for someone sitting, `seat` is how high
- * their seat is, and the blocks are set down that much. Null where the models have not come.
+ * trunk, the hips, the head and its hair or hat and the two halves of each arm and leg, with a
+ * skirt, an apron and a rucksack for whoever wears one, 232 triangles and up to 272 in all, in the
+ * look's colours and turned as `pose` says. What it is given is what `figure` is. Null where the models
+ * have not come.
  */
-export function farFigure(given, { seat = null, parts = null } = {}) {
+export function farFigure(given, pose = POSES.ease, { without = [], grounded = true, parts = null } = {}) {
   const look = lookOf(given);
   const kit = kitOf(look.build);
   if (!kit) return null;
-  const made = parts ?? new PartsBuilder();
-  const drop = seat === null ? 0 : kit.measures.hip - (seat + 0.09);
-  const colours = {
-    // What is seen of someone from far off is the largest thing they wear.
-    'far.top': look.vest ?? look.waistcoat ?? look.top,
-    'far.arms': look.sleeves === 'short' ? look.skin : look.top,
-    'far.bottom': look.boots ?? (look.skirt || look.shorts ? (look.legs ?? look.skin) : look.bottom),
-    'far.skirt': look.bottom,
-    'far.apron': look.apron,
-    'far.sack': look.rucksack,
-    'far.skin': look.skin,
-    'far.hair': look.hat ? look.hatColour : look.hairstyle === 'bald' ? look.skin : look.hair,
-  };
-  // A hat with a brim is wider and flatter than the head it is on, long hair longer: about the crown.
-  const [wide, tall] =
-    look.hat === 'straw' ? [1.9, 0.5] : !look.hat && look.hairstyle === 'long' ? [1.04, 1.7] : [1, 1];
-  const crown = kit.measures.height;
-  for (const node of kit.body.far) {
-    const worn = { 'far.skirt': look.skirt, 'far.apron': look.apron && seat === null, 'far.sack': look.rucksack };
-    if (node.name in worn && !worn[node.name]) continue;
-    const at = new THREE.Matrix4().copy(TURNED).multiply(node.matrix);
-    if (node.name === 'far.hair' && (wide !== 1 || tall !== 1)) {
-      at.premultiply(new THREE.Matrix4().makeScale(wide, tall, wide).setPosition(0, crown * (1 - tall), 0));
-    }
-    if (drop) {
-      // The legs are as short as the seat is high; all above them comes down with the hips.
-      const legs = node.name === 'far.bottom';
-      const squash = legs ? (kit.measures.hip - drop) / kit.measures.hip : 1;
-      at.premultiply(new THREE.Matrix4().makeScale(1, squash, 1).setPosition(0, legs ? 0 : -drop, 0));
-    }
-    made.add(node.geometry, colours[node.name] ?? null, at);
-  }
-  return made;
+  const turns = poseFor(kit, pose);
+  return dressAfar(kit, look, standing(kit, turns, without, grounded), turns.seated === true, parts);
+}
+
+/**
+ * Adds the person that `figure` makes of the same to `parts`, with their far shape, for the mesh made of
+ * `parts` to draw from FAR on (see addNearAndFar in build.js); `at` is a matrix that sets them down, or nothing
+ * for where they stand. Returns `parts`, or null where the models have not come.
+ */
+export function bothShapes(parts, given, pose = POSES.ease, { at = null, ...how } = {}) {
+  const near = figure(given, pose, how)?.geometry();
+  if (!near) return null;
+  const far = farFigure(given, pose, how).geometry();
+  near.computeBoundingBox();
+  const middle = near.boundingBox.getCenter(new THREE.Vector3());
+  const times = at ? at.getMaxScaleOnAxis() : 1;
+  const where = at ?? new THREE.Matrix4();
+  const { x, y, z } = middle.applyMatrix4(where);
+  return parts.addNearAndFar([[near, null, where]], [[far, null, where]], {
+    x,
+    y,
+    z,
+    apart: APART * times,
+    outline: APART * times,
+  });
 }
 
 /**
@@ -476,8 +532,8 @@ export function nothing() {
  * A person as ten limbs, each a geometry round its own joint, for a crowd that turns them: the
  * names in LIMBS. With them come `joints`, where each limb's joint is in the limb it hangs from
  * or, for the trunk and the legs, in the person ([x, y, z]); `hands`, where the middle of each
- * hand is in its forearm; `far`, the whole person from far off as one geometry (see farFigure);
- * and the build's `measures`. A place that draws its people at some scale gives it as `drawn`,
+ * hand is in its forearm; `far`, the same ten limbs of the person's far shape (see farFigure); and
+ * the build's `measures`. A place that draws its people at some scale gives it as `drawn`,
  * and the person is made that much larger, to come out its own size. Where the models have not
  * come there is nothing in any limb.
  */
@@ -487,12 +543,13 @@ export function limbsOf(given, drawn = 1) {
   const made = {
     joints: {},
     hands: { foreL: [0, 0, 0], foreR: [0, 0, 0] },
-    far: nothing(),
+    far: {},
     measures: kit?.measures ?? null,
     look,
   };
   for (const name of Object.keys(LIMBS)) {
     made[name] = nothing();
+    made.far[name] = nothing();
     made.joints[name] = [0, 0, 0];
   }
   if (!kit) return made;
@@ -505,13 +562,14 @@ export function limbsOf(given, drawn = 1) {
     if (foot !== joint) placed.set(foot, new THREE.Matrix4().setPosition(kit.joints.get(foot).at));
     const parts = dress(kit, look, placed);
     if (!parts.isEmpty) made[name] = parts.geometry().applyMatrix4(fit);
+    const plain = dressAfar(kit, look, placed);
+    if (!plain.isEmpty) made.far[name] = plain.geometry().applyMatrix4(fit);
     // The trunk and the legs are placed in the person, the others in what they hang from.
     const at = parent ? jointAt(look.build, joint) : jointIn(look.build, joint);
     made.joints[name] = at.map(value => value / drawn);
   }
   const [x, y, z] = kit.measures.hand;
   made.hands = { foreL: [-x / drawn, y / drawn, z / drawn], foreR: [x / drawn, y / drawn, z / drawn] };
-  made.far = farFigure(look).geometry().applyMatrix4(fit);
   return made;
 }
 

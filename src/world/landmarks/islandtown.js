@@ -506,7 +506,7 @@ export function* islandTownSlices(group, obstacles) {
     },
   ];
   for (const { at, ry, dress } of folk) {
-    place(parts, person(dress).geometry(), { ...at, y: terrainHeight(at.x, at.z), ry });
+    place(parts, person(dress), { ...at, y: terrainHeight(at.x, at.z), ry });
     obstacles.push({ ...at, radius: 0.5 });
   }
   yield 'folk';

@@ -6,20 +6,24 @@ import * as THREE from 'three';
 import { animalKit, standingShape } from '../animals.js';
 import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial } from '../build.js';
 import { KINDS } from '../herds.js';
-import { FAR, POSES, farFigure, figure, handsOf, jointIn, limb, lookFrom, nothing } from '../people.js';
+import { POSES, bothShapes, handsOf, jointIn, limb, lookFrom, nothing } from '../people.js';
 
-/** Adds `geometry` (already coloured) to `parts` placed by `{ x, y, z, ry, s }`. */
-export function place(parts, geometry, { x = 0, y = 0, z = 0, ry = 0, s = 1 } = {}) {
+/**
+ * Adds `thing`, a geometry that is already coloured or a builder, to `parts`, placed by `{ x, y, z, ry, s }`. A
+ * person given as the builder `person` makes brings their far shape, for the mesh made of `parts` to draw from far off.
+ */
+export function place(parts, thing, { x = 0, y = 0, z = 0, ry = 0, s = 1 } = {}) {
   const matrix = new THREE.Matrix4().compose(
     new THREE.Vector3(x, y, z),
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry),
     new THREE.Vector3(s, s, s),
   );
+  if (thing instanceof PartsBuilder) return parts.addBuilder(thing, matrix);
   // Where the models have not come there is nobody to place.
-  if (!geometry.attributes.position.count) return parts;
+  if (!thing.attributes.position.count) return parts;
   // A modelled person is lit by its own normals, which the builder keeps for a part added so.
-  if (geometry.userData.shade) return parts.add(geometry, null, matrix);
-  parts.parts.push(geometry.clone().applyMatrix4(matrix));
+  if (thing.userData.shade) return parts.add(thing, null, matrix);
+  parts.parts.push(thing.clone().applyMatrix4(matrix));
   return parts;
 }
 
@@ -62,11 +66,15 @@ export function shoulderOf(given) {
  * 'left'`: the one that is left is the other) for a mesh of its own, or without either (`arms:
  * 'none'`). Someone who sits (`sitting`, `kneesUp` and `legsOut` in ../people.js) is given with
  * `grounded: false`: y = 0 is then the ground under the seat.
+ *
+ * The builder holds their far shape too, in the same pose: a mesh made of it changes over by itself, and so does
+ * the mesh of a place they are set down in with `place`. What is added to the builder after them (a pail, a basket)
+ * is drawn as it is from any distance.
  */
 export function person({ arms = 'both', pose = null, grounded = true, ...given }) {
   const without = arms === 'both' ? [] : arms === 'none' ? ['arm.l', 'arm.r'] : ['arm.l'];
   const parts = new PartsBuilder({ bevel: 0.05 });
-  return figure(lookFrom(given), poseOf({ arms, pose }), { without, grounded, parts }) ?? orNothing(parts);
+  return bothShapes(parts, lookFrom(given), poseOf({ arms, pose }), { without, grounded }) ?? orNothing(parts);
 }
 
 /**
@@ -77,33 +85,6 @@ export function handsOfPerson({ arms = 'both', pose = null, grounded = true, ...
   const hands = handsOf(lookFrom(given), poseOf({ arms, pose }), { grounded });
   const spot = matrix => (matrix ? new THREE.Vector3().setFromMatrixPosition(matrix) : new THREE.Vector3());
   return { l: spot(hands?.l), r: spot(hands?.r) };
-}
-
-/**
- * The same person from far off, as a mesh: a few plain blocks in their colours (see farFigure in
- * ../people.js), for whoever is a mesh of their own to be drawn as beyond FAR.
- */
-export function farPerson({ arms: _arms, pose: _pose, grounded: _grounded, ...given }) {
-  const parts = new PartsBuilder();
-  const mesh = (farFigure(lookFrom(given), { parts }) ?? orNothing(parts)).mesh();
-  mesh.castShadow = true;
-  return mesh;
-}
-
-/**
- * `near`, a person who is a mesh or a group of their own, and the same person from far off (the
- * call that made them is `given`) as one object that draws whichever the distance asks for. It
- * stands where `near` stood.
- */
-export function nearAndFar(near, given) {
-  const both = new THREE.LOD();
-  both.position.copy(near.position);
-  both.rotation.copy(near.rotation);
-  both.scale.copy(near.scale);
-  near.position.set(0, 0, 0);
-  near.rotation.set(0, 0, 0);
-  near.scale.set(1, 1, 1);
-  return both.addLevel(near, 0).addLevel(farPerson(given), FAR, 0.04);
 }
 
 /**

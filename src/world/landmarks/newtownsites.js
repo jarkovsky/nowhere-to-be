@@ -83,7 +83,7 @@ const builders = [
     beard: true,
     pose: POSES.talk,
   }),
-].map(parts => parts.geometry());
+];
 
 /** A plot's builder, as the houses' is: boxes with their foot at `y` in the plot's own frame. */
 function siteKit(plot, parts, fine) {

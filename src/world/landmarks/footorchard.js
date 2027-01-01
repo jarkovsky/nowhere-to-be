@@ -118,9 +118,11 @@ export function* footOrchardSlices(group, obstacles) {
     const hands = handsOfPerson(picker);
     place(
       parts,
-      person(picker)
-        .box(0.36, 0.24, 0.3, '#b48a55', { x: (hands.l.x + hands.r.x) / 2, y: hands.l.y - 0.03, z: hands.l.z + 0.06 })
-        .geometry(),
+      person(picker).box(0.36, 0.24, 0.3, '#b48a55', {
+        x: (hands.l.x + hands.r.x) / 2,
+        y: hands.l.y - 0.03,
+        z: hands.l.z + 0.06,
+      }),
       {
         ...stand,
         y: terrainHeight(stand.x, stand.z),

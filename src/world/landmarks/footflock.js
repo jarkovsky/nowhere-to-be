@@ -42,7 +42,7 @@ export function* footFlockSlices(group, obstacles) {
     pose: POSES.lean,
   };
   const stood = { ...stand, y: base, ry: toward };
-  place(parts, person(shepherd).geometry(), stood);
+  place(parts, person(shepherd), stood);
   // The crook stands before him in his left hand: a long hazel stick, thicker at the foot, bent round
   // into its hook at the top. It is a mesh of its own, for it is rounded and he is not.
   const crook = new PartsBuilder();

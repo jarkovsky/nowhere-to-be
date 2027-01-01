@@ -474,7 +474,7 @@ function raftsman(group, obstacles) {
     pose: POSES.pole,
   };
   const stood = { x: spot.x, y, z: spot.z, ry: toward };
-  place(body, person(man).geometry(), stood);
+  place(body, person(man), stood);
   group.add(body.mesh());
   obstacles.push({ x: spot.x, z: spot.z, radius: 0.45 });
   // The pole, through his hands and down into the water, on a pivot at the lower hand.

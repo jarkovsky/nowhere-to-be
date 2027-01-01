@@ -324,7 +324,7 @@ export function* sawmillSlices(group, obstacles) {
     gloves: '#8a6a48',
     beard: true,
   };
-  place(parts, person({ ...who, arms: 'left' }).geometry(), {
+  place(parts, person({ ...who, arms: 'left' }), {
     ...sawyer,
     y: base,
     ry: rotation,

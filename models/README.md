@@ -353,6 +353,10 @@ a node `far`, where a place sets it down in pieces (`add(parts, place, names)`):
 all of the model at once, and a place gains by it only where it sets the model down whole, with
 `add(parts, place)`. A model that is only ever set down in pieces is to be a kit.
 
+A person (`src/world/people.js`) changes over in the same way, by themself, wherever `place` or `bothShapes` sets
+them down. Their far shape is in blocks that turn at the same joints as they do, so it has whatever pose and
+clothes they have; `geometriesApart` measures it, and `tests/people.test.js` holds every trade and pose to it.
+
 What lies on the ground or is stretched is set down with `setDown` (`src/world/landmarks/setdown.js`), and
 changes over by the same rule: its far shape is tilted and stretched with it, and is as many times further
 apart as it is stretched. A mesh keeps track of the things in it that change over, a bay, a window or a whole

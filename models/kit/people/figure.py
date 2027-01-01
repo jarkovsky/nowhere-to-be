@@ -20,8 +20,9 @@ metres, taken from a figure-drawing chart, and `person` makes every node of the 
           shin.l.bottom  shin.l.band
           foot.l              turns at the ankle
             foot.l.shoe
-    far.top far.arms far.bottom far.skin far.hair       the whole person as a few plain blocks,
-    far.skirt far.apron far.sack                        and those three for whoever wears one
+    far.top far.seat far.skin far.hair, far.arm.l       the whole person as a few plain blocks, each
+    far.forearm.l far.leg.l far.shin.l, on both sides   about the joint it turns with, and
+    far.skirt far.apron far.sack                        those three for whoever wears one
 
 The last word of a mesh's name says whose colour it takes: its faces are white and greys, and
 the game multiplies them by the person's skin, hair, top, bottom or shoe colour, or by a colour
@@ -419,52 +420,82 @@ def belt(build):
 
 def far(build):
     """The whole person as a few plain blocks with the outline the person has, by whose colour
-    each takes: the trunk, the arms, the legs, the head and its hair or hat, and for those who
-    wear one a skirt, an apron and a rucksack. They are as wide and as deep as what they stand
-    for, so that from where they are drawn nothing is seen to change."""
-    top, arms, bottom, wrap, bib, sack, bare, hair = (Shape() for _ in range(8))
+    each takes, as {name: (shape, the joint it turns with)}: the trunk, the
+    hips, the head, its hair, short or long, and a hat, the two halves of an arm (the lower one with the hand)
+    and of a leg, the shoe, and for those
+    who wear one a skirt, an apron and a rucksack. They bend where the person does, so whoever
+    climbs, sits or waves does so from any distance. They are as wide and as deep as what they stand
+    for, so that from where they are drawn nothing is seen to change. An arm and a leg are given for
+    the left side and the same on both."""
+    top, seat, wrap, bib, sack, bare, hair, long, hat, upper, fore, thigh, shin, shoe = (Shape() for _ in range(14))
 
     def block(row, z=None, wide=0.95, deep=0.84, x=0.0):
         # As wide as the row and nearly as deep: a block's corners stand out where a round thing has none.
         return _rect(row[0] if z is None else z, row[1] * wide, (row[2] + row[3]) / 2 * deep, x, (row[2] - row[3]) / 2)
 
-    waist, hip = build['pelvis'][0], build['pelvis'][1]
+    def stick(shape, x, rows, start, end):
+        # Three sides to a limb, a flat one behind, made as much wider as three sides look narrower than a round
+        # one. It runs to a point at either end inside what it meets, so no gap opens where it bends.
+        rings = [ring(z, w * 1.13, front * 1.3, back * 1.3, x=x, y=y, sides=3, turn=0) for z, w, front, back, y in rows]
+        skin(shape, rings, start=(x, 0, start), end=(x, 0, end))
+
+    waist, hip, low = build['pelvis']
     chest, shoulder, collar = build['torso'][1], build['torso'][-2], build['torso'][-1]
     skin(top, [block(waist, waist[0] - 0.03), block(chest), block(shoulder, deep=0.92)],
          end=(0, build['neck'][0] * 0.5, collar[0] + 0.016))
+    # The hips are a little the larger of what meets there: the hem of a jacket lies over the legs and a skirt.
+    skin(seat, [block(waist, waist[0] - 0.012, wide=0.98, deep=0.9), block(hip, wide=1.02, deep=0.93),
+                block(low, wide=1.0, deep=0.9)])
     sx, sz = build['shoulder']
     hx, hz = build['hip']
     tip = build['hand'][2]
-    upper, wrist = build['arm'][0], build['forearm'][-1]
+    (_, aw, af, ab), (elbow, ew, ef, eb) = build['arm']
+    wrist = build['forearm'][-1]
     foot = build['foot']
-    for side in (LEFT, RIGHT):
-        # Three sides to an arm, made as much wider as three sides look narrower than a round one.
-        skin(arms, [ring(sz + 0.03, upper[1] * 1.15, x=side * sx, sides=3, turn=0.25 * side),
-                    ring(tip + 0.03, wrist[1] * 1.15, x=side * sx, y=0.012, sides=3, turn=0.25 * side)])
-        leg = build['thigh'][0]
-        long = (foot[0] + foot[1] * 0.62) / 2
-        skin(bottom, [block(leg, waist[0] - 0.012, x=side * hx),
-                      _rect(0.0, foot[2] * 1.05, long, side * hx, long - foot[0])])
+    x = LEFT * sx
+    stick(upper, x, [(sz - 0.01, aw, af, ab, 0), (elbow, ew, ef, eb, 0)], sz + aw * 0.9, elbow - ew * 0.6)
+    stick(fore, x, [(elbow, ew, ef, eb, 0), (tip + 0.03, wrist[1], wrist[2], wrist[3], 0.006)], elbow + ew * 0.6, tip)
+    x = LEFT * hx
+    leg, knee = build['thigh']
+    skin(thigh, [block(leg, leg[0], wide=0.86, x=x), block(knee, x=x)], end=(x, 0, knee[0] - knee[1] * 0.5))
+    skin(shin, [block(knee, x=x), block(build['shin'][-1], foot[3] * 0.7, x=x)], start=(x, 0, knee[0] + knee[1] * 0.5))
+    sole = (foot[0] + foot[1]) / 2
+    skin(shoe, [_rect(0.0, foot[2], sole * 0.97, x, sole - foot[0]),
+                _rect(foot[3] * 0.85, foot[2] * 0.86, sole * 0.74, x, sole * 0.72 - foot[0])])
     hem = build['skirt'][-1]
-    skin(wrap, [block(waist, wide=0.98), block(hip, wide=0.98), block(hem, wide=0.9, deep=0.86)])
+    skin(wrap, [block(waist, wide=0.98), block(hip, wide=0.97), block(hem, wide=0.9, deep=0.86)])
     # An apron down the front, from the chest to the thigh, and a rucksack on the back.
-    low = hz - (hz - build['shin'][0][0]) * 0.45
-    box(bib, (-hip[1] * 0.72, chest[2] * 0.5, low), (hip[1] * 0.72, max(chest[2], hip[2]) + 0.03, chest[0] + 0.04), taper=0.62)
+    hang = hz - (hz - build['shin'][0][0]) * 0.45
+    box(bib, (-hip[1] * 0.72, chest[2] * 0.5, hang), (hip[1] * 0.72, max(chest[2], hip[2]) + 0.03, chest[0] + 0.04), taper=0.62)
     box(sack, (-chest[1] * 0.74, -chest[3] - 0.15, waist[0] - 0.03), (chest[1] * 0.74, -chest[3] * 0.5, shoulder[0] - 0.02),
         taper=0.9)
     crown, chin = build['crown'], build['chin']
     y = build['neck'][0]
     size = (crown - chin) / 0.28
     tall = crown - chin
+    # The head runs down into the collar and up into whatever is on it.
     skin(bare, [_rect(chin + 0.012, 0.074 * size, 0.082 * size, 0, y + 0.012),
                 _rect(chin + tall * 0.42, 0.105 * size, 0.104 * size, 0, y + 0.004),
-                _rect(chin + tall * 0.7, 0.103 * size, 0.104 * size, 0, y)])
-    # The hair, or a hat: a cap on the top of the head and down the back of it.
-    skin(hair, [_rect(chin + tall * 0.6, 0.111 * size, 0.07 * size, 0, y - 0.05 * size),
-                _rect(chin + tall * 0.72, 0.112 * size, 0.114 * size, 0, y - 0.006 * size),
-                _rect(crown + 0.004 * size, 0.086 * size, 0.09 * size, 0, y - 0.008 * size)])
-    return {'far.top': top, 'far.arms': arms, 'far.bottom': bottom, 'far.skirt': wrap, 'far.apron': bib, 'far.sack': sack,
-            'far.skin': bare, 'far.hair': hair}
+                _rect(chin + tall * 0.86, 0.095 * size, 0.096 * size, 0, y)], start=(0, y * 0.5, collar[0] - 0.03))
+
+    def cap(shape, *back):
+        # The top of the head, and the back of it down to the first of the rows (height, half-width, half-depth, middle).
+        skin(shape, [_rect(chin + tall * z, w * size, d * size, 0, y + m * size) for z, w, d, m in (
+            *back, (0.72, 0.112, 0.114, -0.006), (1.014, 0.086, 0.09, -0.008))])
+
+    cap(hair, (0.36, 0.1, 0.05, -0.062))
+    cap(long, (-0.24, 0.088, 0.045, -0.066))
+    # A hat sits over the hair. One with a brim is this one drawn wider.
+    skin(hat, [_rect(chin + tall * 0.76, 0.114 * size, 0.104 * size, 0, y + 0.022 * size),
+               _rect(crown + 0.02 * size, 0.09 * size, 0.098 * size, 0, y - 0.006 * size)])
+    return {
+        'far.top': (top, 'body'), 'far.seat': (seat, 'body'), 'far.skirt': (wrap, 'body'),
+        'far.apron': (bib, 'body'), 'far.sack': (sack, 'body'), 'far.skin': (bare, 'head'), 'far.hair': (hair, 'head'),
+        'far.longhair': (long, 'head'), 'far.hat': (hat, 'head'),
+        'far.arm.l': (upper, 'arm.l'), 'far.forearm.l': (fore, 'forearm.l'),
+        'far.leg.l': (thigh, 'leg.l'), 'far.shin.l': (shin, 'shin.l'),
+        'far.foot.l': (shoe, 'foot.l'),
+    }
 
 
 __all__ = ['COLOURS', 'apron', 'braces', 'far', 'forearm', 'hand', 'hips', 'jacket', 'lap_skirt', 'neck', 'rucksack',

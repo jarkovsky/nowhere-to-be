@@ -83,7 +83,7 @@ export function* footLookoutSlices(group, obstacles) {
   const stood = { ...flier, y: terrainHeight(flier.x, flier.z), ry: Math.atan2(downwind[0], downwind[1]) };
   const hand = inPlace(handsOfPerson(child).r, stood);
   yield 'footlookout';
-  place(parts, person(child).geometry(), stood);
+  place(parts, person(child), stood);
   obstacles.push({ ...flier, radius: 0.4 });
   group.add(parts.mesh());
 

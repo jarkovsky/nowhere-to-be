@@ -533,7 +533,7 @@ export function* mountainYardSlices(group, obstacles) {
     arms: 'left',
     pose: { ...UPRIGHT, head: {} },
   };
-  place(parts, person(who).geometry(), { ...miner, ry });
+  place(parts, person(who), { ...miner, ry });
   // The lamp on his helmet glows: a pane just before its glass.
   const brow = inPlace({ x: 0, y: (measuresOf('man')?.height ?? 1.75) - 0.024, z: 0.176 }, { ...miner, ry });
   lamps.box(0.045, 0.045, 0.012, '#ffffff', { ...brow, ry });

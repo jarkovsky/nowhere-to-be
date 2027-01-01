@@ -478,9 +478,9 @@ function* hospital(kit, parts, fine, obstacles, random) {
   obstacles.push(...cars.solids.map(o => ({ ...o, halfZ: o.halfZ + 0.1, z: o.z + 0.1 })));
   // A nurse and a porter by the doors.
   const nurse = { role: 'nurse', jacket: '#e8eef0', trousers: '#e8eef0', pose: POSES.talk };
-  place(parts, person(nurse).geometry(), { x: ex + 1.4, y: LEVEL, z: ez - 4.2, ry: 1.2 });
+  place(parts, person(nurse), { x: ex + 1.4, y: LEVEL, z: ez - 4.2, ry: 1.2 });
   const porter = { role: 'porter', jacket: '#5a8aa8', trousers: '#5a8aa8', hair: '#2a2420', pose: POSES.hips };
-  place(parts, person(porter).geometry(), { x: entrance.x + 2, y: LEVEL, z: z0 - 1.6, ry: Math.PI });
+  place(parts, person(porter), { x: entrance.x + 2, y: LEVEL, z: z0 - 1.6, ry: Math.PI });
   return roof;
 }
 
@@ -618,7 +618,7 @@ function* supermarket(kit, parts, obstacles, random) {
   obstacles.push(...cars.solids.map(o => ({ ...o, halfX: o.halfX + 0.1, x: o.x - 0.1 })));
   // Someone pushing a trolley back to the shelter, in the empty bays beside it.
   const shopper = { jacket: '#6f8a4a', build: 'woman', headgear: 'none', rucksack: '#8a5a3c', pose: POSES.hold };
-  place(parts, person(shopper).geometry(), { x: x1 + 4, y: LEVEL, z: z0 + 7, ry: Math.PI });
+  place(parts, person(shopper), { x: x1 + 4, y: LEVEL, z: z0 + 7, ry: Math.PI });
   trolley(kit, x1 + 4, z0 + 6.05);
   return random;
 }

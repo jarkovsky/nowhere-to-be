@@ -320,7 +320,6 @@ export function* icefallFootSlices(group) {
       );
       // An axe in each hand, hung at the wrist while the hands are on the rope.
       ['foreL', 'foreR'].forEach((fore, k) => {
-        if (limbs.shown !== 'near') return rig.hide(axes + n * 2 + k);
         const [x, y, z] = limbs.hands[fore];
         return rig.set(axes + n * 2 + k, held.makeTranslation(x, y, z), crowd.limb(n, fore));
       });

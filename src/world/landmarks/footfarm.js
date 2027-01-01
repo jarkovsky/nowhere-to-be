@@ -360,17 +360,11 @@ export function* footFarmSlices(group, obstacles) {
     pose: POSES.pail,
   };
   const grip = handsOfPerson(dressed).r;
-  place(
-    parts,
-    person(dressed)
-      .box(0.26, 0.28, 0.26, '#8e9ea0', { x: grip.x, y: grip.y - 0.2, z: grip.z })
-      .geometry(),
-    {
-      ...farmer,
-      y: yard.ground(-3.5, -11.4),
-      ry: rotation,
-    },
-  );
+  place(parts, person(dressed).box(0.26, 0.28, 0.26, '#8e9ea0', { x: grip.x, y: grip.y - 0.2, z: grip.z }), {
+    ...farmer,
+    y: yard.ground(-3.5, -11.4),
+    ry: rotation,
+  });
   obstacles.push({ ...farmer, radius: 0.4 });
   const step = yard.local(2.4, -12.1);
   catSitting(parts, { ...step, y: yard.ground(2.4, -12.1) + 0.3, ry: rotation + 0.4 });

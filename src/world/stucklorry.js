@@ -604,7 +604,7 @@ export function createStuckLorries(scene, { onToot, spots = STUCK_LORRIES } = {}
         d.walking ? striding(crowd.people[0], entry.clock * 7) : { ...waving(driver.wave, entry.clock), ...ON_SHOVEL },
       player,
     );
-    if (crowd.people[0].shown === 'near') {
+    if (crowd.people[0].measures) {
       where.fromArray(crowd.people[0].hands.foreL).applyMatrix4(crowd.limb(0, 'foreL'));
       crowd.rig.set(crowd.first, stood.compose(where, turned, ONE));
     } else crowd.rig.hide(crowd.first);

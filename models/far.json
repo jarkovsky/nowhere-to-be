@@ -50,7 +50,7 @@
   "logseat": { "apart": 0.224, "outline": 0.056 },
   "longhouse": { "apart": 0.218, "outline": 0.146 },
   "longnaust": { "apart": 0.24, "outline": 0.16 },
-  "man": { "apart": 0.204, "outline": 0.204 },
+  "man": { "apart": 0.177, "outline": 0.177 },
   "mapboard": { "apart": 0.521, "outline": 0.228 },
   "mountainhut": { "apart": 0.739, "outline": 0.37 },
   "mower": { "apart": 0.369, "outline": 0.277 },
@@ -93,6 +93,6 @@
   "waymark": { "apart": 0.176, "outline": 0.154 },
   "wayshrine": { "apart": 0.221, "outline": 0.193 },
   "winchpost": { "apart": 0.599, "outline": 0.599 },
-  "woman": { "apart": 0.199, "outline": 0.199 },
+  "woman": { "apart": 0.183, "outline": 0.183 },
   "youngster": { "apart": 0.127, "outline": 0.127 }
 }

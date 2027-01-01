@@ -114,7 +114,7 @@ function addAngler(parts, x, z, yaw, who, water) {
     parts.box(0.05, 0.42, 0.05, TIMBER, at(lx, 0.21, lz));
   parts.box(0.42, 0.06, 0.42, WOOD[0], at(0, 0.43, 0));
   const angler = { role: 'angler', trousers: '#5a5a4a', pose: ANGLING, grounded: false, ...who };
-  place(parts, person(angler).geometry(), { x, y, z, ry: yaw });
+  place(parts, person(angler), { x, y, z, ry: yaw });
   // The rod, from the hand at its butt through the other, up and out over the water, and its line dropping.
   const hands = handsOfPerson(angler);
   const [butt, grip] = hands.l.y

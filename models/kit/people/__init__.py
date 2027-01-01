@@ -116,7 +116,7 @@ def headwear(source):
         point.x, point.y, point.z = point.x * wide, point.y * deep, point.z * tall + heads.LIFT
     return assemble(source, COLOURS, {'head': ((0, 0, heads.LIFT), None)},
                     {one: (shape, 'head') for one, shape in shapes.items()}, among=among,
-                    points={'crown': ((0, 0, heads.LIFT + heads.CROWN * tall), 'head')}, far={'far': far},
+                    points={'crown': ((0, 0, heads.LIFT + heads.CROWN * tall), 'head')}, far={'far': (far, 'head')},
                     shade=dict(darkest=0.7, reach=0.22))
 
 

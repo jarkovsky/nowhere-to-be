@@ -516,7 +516,7 @@ export function* footSquareSlices(group, obstacles) {
       if (person.kind === 'child') {
         // The balloon on its string from the child's raised hand, bobbing and turning in the air.
         const child = crowd.people[index];
-        if (child.shown === 'near') {
+        if (child.measures) {
           grip
             .fromArray(child.hands.foreL)
             .applyMatrix4(crowd.limb(index, 'foreL'))

@@ -337,6 +337,24 @@ function seenApart(near, far) {
   };
 }
 
+/**
+ * The same for two geometries whose colours have the paint and the shade in them already, as a PartsBuilder makes
+ * them: for the far shapes of what is put together in the game out of many nodes (a person, see ../people.js).
+ */
+export function geometriesApart(near, far) {
+  const seen = ({ attributes: { position, color } }) => {
+    const tones = new Uint8Array(position.count);
+    for (let i = 0; i < position.count; i += 3) {
+      const mean = axis =>
+        (color.array[i * 3 + axis] + color.array[i * 3 + 3 + axis] + color.array[i * 3 + 6 + axis]) / 3;
+      const drawn = tone.setRGB(mean(0), mean(1), mean(2)).convertLinearToSRGB().toArray();
+      drawn.forEach((part, axis) => (tones[i + axis] = Math.round(Math.min(1, part) * 255)));
+    }
+    return { corners: position.array, tones };
+  };
+  return seenApart(seen(near), seen(far));
+}
+
 /** Which way counts as the front of glass that is as deep and as large on several sides: no two sides of a lantern face it alike. */
 const SOONER = new THREE.Vector3(0.38, 0.11, 0.92);
 

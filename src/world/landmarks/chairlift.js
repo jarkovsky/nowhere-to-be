@@ -100,7 +100,7 @@ function riderGeometries(look) {
     return parts;
   };
   const near = gear(true).add(figure(look, sitting(SEAT), { grounded: false }).geometry(), null, sat);
-  const far = gear(false).add(farFigure(look, { seat: SEAT }).geometry(), null, sat);
+  const far = gear(false).add(farFigure(look, sitting(SEAT), { grounded: false }).geometry(), null, sat);
   return { near: near.geometry(), far: far.geometry() };
 }
 

@@ -8,7 +8,7 @@ import { clamp, damp, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { BEACH, SEA } from '../layout.js';
 import { PartsBuilder, createSmoke } from '../build.js';
-import { figure, handsOf, kneesUp, legsOut, lookFrom, measuresOf, sitting } from '../people.js';
+import { bothShapes, handsOf, kneesUp, legsOut, lookFrom, measuresOf, sitting } from '../people.js';
 import { terrainHeight } from '../terrain.js';
 import { bakeModel } from '../../vehicles/modelledtraveller.js';
 import { camperVan } from '../../vehicles/traffic.js';
@@ -35,17 +35,17 @@ const OCHRE = '#d3a94e';
  */
 function still(parts, look, pose, { x, y, z, ry, lying = false }) {
   const dressed = lookFrom(look);
-  const made = figure(dressed, pose, { grounded: false });
-  if (!made) return;
+  const measures = measuresOf(dressed.build);
+  if (!measures) return;
   const at = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
   if (lying) {
     // Turned back about the hips, which are left just over the towel.
-    const hip = measuresOf(dressed.build).hip;
+    const { hip } = measures;
     at.multiply(new THREE.Matrix4().makeTranslation(0, 0.13, 0))
       .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2))
       .multiply(new THREE.Matrix4().makeTranslation(0, -hip, 0));
   }
-  parts.add(made.geometry(), null, at);
+  bothShapes(parts, dressed, pose, { at, grounded: false });
 }
 
 /** Lying on the back in the sun, the arms a little out, one knee up. */
@@ -832,7 +832,7 @@ export function* beachCampSlices(group, obstacles) {
       },
       player,
     );
-    if (folk.people[CHILD].shown === 'near') {
+    if (folk.people[CHILD].measures) {
       // The spade's handle is in both hands, and stays in the one when the other goes up.
       left.fromArray(folk.people[CHILD].hands.foreL).applyMatrix4(folk.limb(CHILD, 'foreL'));
       right.fromArray(folk.people[CHILD].hands.foreR).applyMatrix4(folk.limb(CHILD, 'foreR'));

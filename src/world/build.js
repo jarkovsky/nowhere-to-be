@@ -583,6 +583,23 @@ export class PartsBuilder {
     return this;
   }
 
+  /**
+   * Adds everything in `other`, a builder, where the Matrix4 `matrix` has it. The things in it that have a far
+   * shape bring that along.
+   */
+  addBuilder(other, matrix) {
+    const placing = part => [part, null, matrix];
+    const times = matrix.getMaxScaleOnAxis();
+    for (const part of other.parts) if (!part.userData.thing) this.add(...placing(part));
+    for (const thing of other.things) {
+      const of = builder => builder.parts.filter(part => part.userData.thing === thing).map(placing);
+      const { x, y, z } = corner.set(thing.x, thing.y, thing.z).applyMatrix4(matrix);
+      const [apart, outline] = [thing.apart * times, thing.outline * times];
+      this.addNearAndFar(of(other), of(other.afar), { ...thing, x, y, z, apart, outline });
+    }
+    return this;
+  }
+
   box(width, height, depth, color, transform) {
     const cut = Math.min(this.bevel, Math.min(width, height, depth) / 3);
     const geometry = cut > 0.004 ? bevelledBox(width, height, depth, cut) : new THREE.BoxGeometry(width, height, depth);

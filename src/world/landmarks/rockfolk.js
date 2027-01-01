@@ -9,7 +9,7 @@ import { ROCKTOWN } from '../layout.js';
 import { LANES, ROCK_PIECES, STREET, TOWER_HEIGHT, TOWER_RADIUS } from '../rockplan.js';
 import { PartsBuilder } from '../build.js';
 import { POSES, otherWay } from '../people.js';
-import { handsOfPerson, inPlace, nearAndFar, person } from './footfolk.js';
+import { handsOfPerson, inPlace, person } from './footfolk.js';
 import { terrainHeight } from '../terrain.js';
 
 const LOOP = ROCKTOWN.paths.loop;
@@ -22,13 +22,6 @@ const towerRadius = piece => TOWER_RADIUS[piece.shape] * piece.sxz;
 
 /** What every one of them wears on the rock: a helmet, a harness's belt and a small sack for the day. */
 const ROPED = { role: 'climber', belt: true, rucksack: '#7d5a3c' };
-
-/** One of them as an object of their own, the far shape taking over from far off: `call` is what `person` in footfolk.js takes. */
-function figure(call) {
-  const mesh = person(call).mesh();
-  mesh.castShadow = true;
-  return nearAndFar(mesh, call);
-}
 
 export const buildRockFolk = group => runToEnd(rockFolkSlices(group));
 
@@ -69,7 +62,7 @@ export function* rockFolkSlices(group) {
     const wallAt = (y, push = 0) =>
       new THREE.Vector3(piece.x + foot.dx * (wall + push), y, piece.z + foot.dz * (wall + push));
     const climber = (call, fraction, rise, phase) => {
-      const mesh = figure({ ...ROPED, ...call });
+      const mesh = person({ ...ROPED, ...call }).mesh();
       const base = wallAt(ground + height * fraction, 0.3);
       mesh.position.copy(base);
       mesh.rotation.y = yaw;
@@ -94,7 +87,7 @@ export function* rockFolkSlices(group) {
     // The one at the foot wears a jacket: standing still is cold work.
     const holding = { ...ROPED, jacket: '#3f8f5a', hat: '#d2492f', shirt: false, sleeves: 'long', beard: true };
     const stood = { x: foot.x, y: terrainHeight(foot.x, foot.z), z: foot.z, ry: yaw + Math.PI };
-    const holder = figure({ ...holding, pose: POSES.belay });
+    const holder = person({ ...holding, pose: POSES.belay }).mesh();
     holder.position.set(stood.x, stood.y, stood.z);
     holder.rotation.y = stood.ry;
     group.add(holder);

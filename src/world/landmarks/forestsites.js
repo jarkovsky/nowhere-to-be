@@ -656,7 +656,7 @@ function charcoal(parts, group, obstacles) {
     pose: POSES.rake,
   };
   const stood = { x: man.x, y: manY, z: man.z, ry: frame.rotation + Math.PI + 0.5 };
-  place(parts, person(burner).geometry(), stood);
+  place(parts, person(burner), stood);
   // The rake's handle runs through both his hands, down to the ground before him and up past his shoulder.
   const hands = handsOfPerson(burner);
   const [low, high] = [inPlace(hands.r, stood), inPlace(hands.l, stood)];

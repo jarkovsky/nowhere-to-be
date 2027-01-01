@@ -1,14 +1,14 @@
 // People who move, in one mesh: a crowd is a rig (see rig.js) of modelled people (see ../people.js),
 // each of ten limbs that turn at the neck, the shoulder, the elbow, the hip and the knee, with
 // whatever else the place moves beside them (a spade, a flag, a rope). From far off a person is
-// drawn as their far shape instead, one part that does not bend, and none of their limbs is moved.
+// drawn with the plain limbs of their far shape instead, which turn as their own do at a sixth of the cost.
 import * as THREE from 'three';
 import { FAR, LIMBS, POSES, limbsOf, walking } from '../people.js';
 import { createRig } from './rig.js';
 
 const NAMES = Object.keys(LIMBS);
-/** The parts each person is in the rig: the ten limbs, and the far shape after them. */
-const EACH = NAMES.length + 1;
+/** The parts each person is in the rig: the ten limbs, and the ten of the far shape after them. */
+const EACH = NAMES.length * 2;
 /** A person goes over to their far shape a little further off than they come back from it, so that nobody flickers at the line. */
 const LEEWAY = 0.04;
 
@@ -93,7 +93,7 @@ export function striding(person, phase, reach = 0.46) {
 /**
  * A crowd of the people whose looks are `looks` (see lookOf in ../people.js; with `drawn` where
  * the place draws that person at a scale, as it does a child, and `farFrom` where their far shape
- * takes over nearer than FAR, as it does for one all of whom moves in every frame), and after them
+ * takes over nearer than FAR), and after them
  * the geometries `others`, each round its own joint. The result has:
  *
  *   mesh, rig      the one mesh, and its rig, in which the others are parts `first` and up
@@ -103,10 +103,8 @@ export function striding(person, phase, reach = 0.46) {
  *                  armR, foreL, foreR, legL, legR, shinL, shinR }, each { rx, ry, rz, twist } as a
  *                  pose's are, and `drop`, how far the hips are let down. The head and the arms
  *                  hang from the trunk, a forearm from its arm and a shin from its leg; the legs
- *                  do not lean with the trunk. `turns` may
- *                  be a function that gives them, which is not asked while the person is far
- *                  from `eye` ({ x, z }, in the frame the matrix is in): then they are their far
- *                  shape, standing as the matrix has them.
+ *                  do not lean with the trunk. `turns` may be a function that gives them. Far from
+ *                  `eye` ({ x, z }, in the frame the matrix is in) it is their far shape that is put so.
  *   limb(index, name)   the matrix a limb was last put at, for what is held in a hand
  *   flush(), settle()   the rig's
  */
@@ -118,7 +116,7 @@ export function createCrowd(looks, { others = [], ...options } = {}) {
     distant: false,
     shown: null,
   }));
-  const geometries = people.flatMap(person => [...NAMES.map(name => person[name]), person.far]);
+  const geometries = people.flatMap(person => [person, person.far].flatMap(limbs => NAMES.map(name => limbs[name])));
   const rig = createRig([...geometries, ...others], options);
   const first = people.length * EACH;
   const placed = people.map(() => Object.fromEntries(NAMES.map(name => [name, new THREE.Matrix4()])));
@@ -136,14 +134,10 @@ export function createCrowd(looks, { others = [], ...options } = {}) {
         const away = Math.hypot(m[12] - eye.x, m[14] - eye.z);
         person.distant = away > person.farFrom * (person.distant ? 1 - LEEWAY : 1 + LEEWAY);
       } else person.distant = false;
-      if (person.distant) {
-        if (person.shown !== 'far') NAMES.forEach((_, k) => rig.hide(base + k));
-        person.shown = 'far';
-        rig.set(base + NAMES.length, matrix);
-        return;
-      }
-      if (person.shown !== 'near') rig.hide(base + NAMES.length);
-      person.shown = 'near';
+      const shown = person.distant ? 'far' : 'near';
+      const [drawn, left] = person.distant ? [base + NAMES.length, base] : [base, base + NAMES.length];
+      if (person.shown !== shown) NAMES.forEach((_, k) => rig.hide(left + k));
+      person.shown = shown;
       const given = typeof turns === 'function' ? turns() : (turns ?? NO_TURN);
       const at = placed[index];
       const drop = given.drop ?? 0;
@@ -155,7 +149,7 @@ export function createCrowd(looks, { others = [], ...options } = {}) {
         if (turn.twist) quaternion.multiply(twisted.setFromAxisAngle(UP, turn.twist));
         local.compose(spot.set(x, parent ? y : y - drop, z), quaternion, ONE);
         at[name].multiplyMatrices(parent ? at[parent] : matrix, local);
-        rig.set(base + k, at[name]);
+        rig.set(drawn + k, at[name]);
       });
     },
     limb: (index, name) => placed[index][name],
