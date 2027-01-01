@@ -85,6 +85,7 @@
   "stationhouse/window.b": { "apart": 0.218, "outline": 0.08 },
   "stavechurch": { "apart": 0.682, "outline": 0.409 },
   "stonewall": { "apart": 1.424, "outline": 1.424 },
+  "summitchapel": { "apart": 0.27, "outline": 0.135 },
   "sunkenpickup": { "apart": 0.586, "outline": 0.251 },
   "swatch": { "apart": 0.036, "outline": 0.036 },
   "towerflag": { "apart": 0.046, "outline": 0.046 },
@@ -95,5 +96,6 @@
   "turfhouse": { "apart": 0.309, "outline": 0.247 },
   "waymark": { "apart": 0.176, "outline": 0.154 },
   "wayshrine": { "apart": 0.221, "outline": 0.193 },
+  "weatherhut/hut": { "apart": 0.247, "outline": 0.186 },
   "winchpost": { "apart": 0.599, "outline": 0.599 }
 }

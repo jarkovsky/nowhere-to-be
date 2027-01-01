@@ -5676,6 +5676,19 @@
       "far": 0,
       "nodes": [{ "name": "body", "parent": null, "triangles": 568 }]
     },
+    "summitchapel": {
+      "kind": "landmark",
+      "source": "af5be0c10705c966",
+      "file": "e31b3f320691742f",
+      "blender": "5.2.1",
+      "bytes": 156652,
+      "triangles": 2402,
+      "far": 488,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 488 },
+        { "name": "summitchapel", "parent": null, "triangles": 2402 }
+      ]
+    },
     "sunkenpickup": {
       "kind": "prop",
       "source": "8bb9236ec0b7cd94",
@@ -6414,6 +6427,21 @@
       "nodes": [
         { "name": "body", "parent": null, "triangles": 1786 },
         { "name": "far", "parent": null, "triangles": 252 }
+      ]
+    },
+    "weatherhut": {
+      "kind": "landmark",
+      "source": "fb6a7106fcc14318",
+      "file": "fa64d772083fd035",
+      "blender": "5.2.1",
+      "bytes": 142036,
+      "triangles": 2190,
+      "far": 440,
+      "nodes": [
+        { "name": "cups", "parent": null, "triangles": 152 },
+        { "name": "far.hut", "parent": null, "triangles": 440 },
+        { "name": "hut", "parent": null, "triangles": 1974 },
+        { "name": "vane", "parent": null, "triangles": 64 }
       ]
     },
     "weaverbird": {
