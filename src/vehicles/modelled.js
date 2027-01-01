@@ -468,10 +468,9 @@ export function* modelled(id, painted, trim, cargo, paint = null) {
     if (node) parts.add(node.geometry, color, placeOf(node));
   };
   add(painted, 'painted', paint);
-  add(painted, 'driver.painted', paint);
   // Amber lamps that never light, and a boom that never moves, are part of the rest.
   yield 'modelled';
-  for (const name of ['trim', 'wheel.spare', 'lamp.amber', 'driver', 'boom']) {
+  for (const name of ['trim', 'wheel.spare', 'lamp.amber', 'boom']) {
     add(trim, name);
     yield 'modelled';
   }
@@ -512,6 +511,8 @@ export function* modelled(id, painted, trim, cargo, paint = null) {
     reverseLights: lampsOf(found.node('lamp.reverse')),
     beam: pointOf(found, 'lamp.beam'),
     glass: shapeOf(found.node('glass')),
+    /** Whoever sits at the wheel of an open one, drawn only while somebody drives it (see setDriven in car.js); null for the rest. */
+    driver: shapeOf(found.node('driver')),
     /** Whether its far shape has its windows painted on already. */
     farGlazed: hasFarPanes(found),
     mounts: {

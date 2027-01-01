@@ -11,6 +11,7 @@ import sys
 # The kit is in the folder beside this script; a build leaves nothing behind but the model.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kit.people.seated import at_the_wheel, on_the_rim  # noqa: E402
 from kit.vehicle import *  # noqa: E402,F403
 from kit.vehicle.cars import capped_rim, stand_wheels, steering_wheel  # noqa: E402
 from kit.vehicle.fourbyfour import SOFT  # noqa: E402
@@ -179,6 +180,11 @@ def seats(m):
             m.add('trim', stood(pleat), casts=False)
 
 
+def driver(m):
+    """Whoever drives it, in an open helmet and goggles: drawn only while somebody does."""
+    at_the_wheel(m, P(-0.27, -0.185, 0.545), None, hands=on_the_rim(P(-0.27, 0.13, 0.86), 0.175, 32), feet=(P(-0.36, 0.36, 0.40), P(-0.18, 0.36, 0.40)), lean=18, casts=False, without=('shoes',), top='#e8dcc0', sleeves='short', bottom='#5a6a7a', skin='#e0ad84', hat='riding', hat_colour='#b8452f', hairstyle='bald')
+
+
 def screen(m):
     """The flat screen in its bright frame, whose posts run down the shell's sides, and the hoop."""
     plane, origin, long = raked_plane(SCREEN_FOOT, SCREEN_TOP, 1)
@@ -314,6 +320,7 @@ def build(m):
     shell(m)
     tub(m)
     seats(m)
+    driver(m)
     screen(m)
     lamps(m)
     engine(m)

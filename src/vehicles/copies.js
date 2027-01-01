@@ -228,12 +228,13 @@ export function createCopies(scene) {
       return true;
     },
 
-    /** A full copy dressed as `vehicle`, in the scene, to drive. */
+    /** A full copy dressed as `vehicle`, in the scene, to drive, with somebody at the wheel of an open one. */
     borrow(vehicle, color, heading) {
       const copy = idle();
       copy.busy = true;
       dress(copy, vehicle, color);
       copy.trailer.ready = false;
+      copy.car.setDriven(true);
       Object.assign(copy.lean, { pitch: 0, roll: 0, speed: 0, heading });
       Object.assign(copy.steering, { angle: 0, heading });
       scene.add(copy.car.root, copy.car.towed);
@@ -242,6 +243,7 @@ export function createCopies(scene) {
 
     giveBack(copy) {
       scene.remove(copy.car.root, copy.car.towed);
+      copy.car.setDriven(false);
       copy.busy = false;
     },
 
