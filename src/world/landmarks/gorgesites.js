@@ -6,24 +6,22 @@
 // ways. The dam, the power station and the castle are built in gorgedam.js and gorgecastle.js.
 //
 // The hut (models/ferryhut.py), the slipway and the cable's post (cableslip.py), the parapet (lookoutwall.py), the
-// bench (parkbench.py), the landing stage (landingstage.py) and the rowing boats (rowingboat.py) are made in
-// Blender; what is left here of them is where each stands and what it stops.
+// bench (parkbench.py), the landing stage (landingstage.py), the rowing boats (rowingboat.py) and the beavers' works
+// (beaverworks.py) are made in Blender; what is left here of them is where each stands and what it stops.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { createRandom } from '../../core/math.js';
 import { GORGE } from '../layout.js';
 import { GORGE_RAILS, gorgeIsClear } from '../gorge.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder, vertexColorMaterial } from '../build.js';
-import { beaverDam } from '../critterparts.js';
+import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
+import { moved, setDown, standing, stretched } from './setdown.js';
 
 const CABLE = '#262a2c';
 const TIMBER = '#8a6a48';
 const PLANK = '#9c7d58';
-const BARK = '#6d5a45';
-const CUT = '#d6b98a';
 const HULL_COLOURS = ['#e8e2d2', '#3e6a8a', '#a8402f'];
 
 /** A point `along` metres out over the water from a landing and `across` to its left, looking out. */
@@ -97,63 +95,49 @@ function ferryLandings(parts, obstacles) {
   }
 }
 
-/** The beavers' lodge on the bank, their dam of gnawed sticks across the arm's narrow head, and the pointed stumps of the trees they felled. */
+/**
+ * The beavers' works (models/beaverworks.py): their lodge on the bank, their dam of sticks across the arm's narrow head, and
+ * the stumps of the trees they felled.
+ */
 function beavers(parts, obstacles) {
   const { beavers: home } = GORGE.wild;
-  // The lodge: a low dome of mud and sticks on the bank, down to the lowest of the ground round it
-  // or the water, with sticks laid over it each bedded into the mud.
+  const kit = building('beaverworks');
+  const lay = (name, place, along = 1, size = 1) => {
+    const own = kit.hinge(name);
+    const frame = standing(place).multiply(stretched(along * size, size, size));
+    setDown(parts, kit, frame.multiply(moved(-own.x, -own.y, -own.z)), [name]);
+  };
+  // Down to the lowest of the ground round it, or to the water.
   const round = Array.from({ length: 12 }, (_, k) => [
     Math.cos((k * Math.PI) / 6) * 2.6,
     Math.sin((k * Math.PI) / 6) * 2.6,
   ]);
   const bank = Math.max(GORGE.level, Math.min(...round.map(([dx, dz]) => terrainHeight(home.x + dx, home.z + dz))));
-  const base = bank - 0.3;
-  const lodge = new PartsBuilder().add(new THREE.IcosahedronGeometry(2.2, 3), '#6d5238', {
-    x: home.x,
-    y: base,
-    z: home.z,
-    sy: 0.6,
-  });
-  const sticks = ['#8c6c47', '#745a3c', '#a08058'];
-  for (let k = 0; k < 36; k++) {
-    const a = k * 2.399 + home.rotation;
-    const r = 0.3 + (((k * 7) % 11) / 11) * 1.5;
-    const h = 1.32 * Math.sqrt(1 - (r / 2.2) ** 2) - 0.08;
-    const slope = Math.atan((1.32 * r) / (2.2 * 2.2 * Math.sqrt(1 - (r / 2.2) ** 2)));
-    lodge.box(0.09, 0.08, 0.9, sticks[k % 3], {
-      x: home.x + Math.cos(a) * r,
-      y: base + h,
-      z: home.z + Math.sin(a) * r,
-      ry: -a + Math.PI / 2,
-      rx: slope,
-    });
-  }
-  const mesh = lodge.mesh();
-  mesh.castShadow = true;
+  lay('lodge', { x: home.x, y: bank - 0.1, z: home.z, ry: home.rotation });
   obstacles.push({ x: home.x, z: home.z, radius: 2.1 });
+  // The pond it holds is behind it, at the head of the arm; the sticks lean against it from the lake's side.
   const [from, to] = [
     { x: -91, z: 1181 },
     { x: -75, z: 1181 },
   ];
-  const length = Math.hypot(to.x - from.x, to.z - from.z);
-  const dam = new THREE.Mesh(beaverDam(length, 0.6), vertexColorMaterial);
-  dam.position.set((from.x + to.x) / 2, GORGE.level, (from.z + to.z) / 2);
-  dam.rotation.y = Math.atan2(-(to.z - from.z), to.x - from.x) + Math.PI / 2;
-  dam.castShadow = true;
+  const lengths = 4;
+  for (let k = 0; k < lengths; k++) {
+    const at = s => from.x + ((to.x - from.x) * s) / lengths;
+    // Every other one is the mirror image of the one before, so that they end alike where they meet.
+    const along = Math.abs(to.x - from.x) / lengths / 4;
+    if (k % 2) lay('dam', { x: at(k + 1), y: GORGE.level, z: from.z }, -along);
+    else lay('dam', { x: at(k), y: GORGE.level, z: from.z }, along);
+  }
   obstacles.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, radius: 0.5 });
-  // Stumps gnawed to a point, on the bank round the lodge, too low to stop a car.
+  // The stumps, on the bank round the lodge, too low to stop a car.
   const random = createRandom(6451);
   for (let k = 0; k < 7; k++) {
     const a = random() * Math.PI * 2;
     const r = 5 + random() * 7;
     const [x, z] = [home.x + Math.cos(a) * r, home.z + Math.sin(a) * r];
     if (GORGE.waterOut(x, z) < 0.5 || !gorgeIsClear(x, z, 0)) continue;
-    const y = terrainHeight(x, z);
-    const radius = 0.12 + random() * 0.08;
-    parts.add(new THREE.CylinderGeometry(radius, radius * 1.1, 0.3, 7), BARK, { x, y: y + 0.12, z });
-    parts.add(new THREE.ConeGeometry(radius * 0.95, 0.24, 7), CUT, { x, y: y + 0.39, z });
+    lay(k % 3 === 2 ? 'stump.b' : 'stump.a', { x, y: terrainHeight(x, z), z, ry: a }, 1, 0.85 + random() * 0.5);
   }
-  return [mesh, dam];
 }
 
 /**
@@ -334,14 +318,14 @@ export function* gorgeSitesSlices(group, obstacles) {
   const parts = new PartsBuilder();
   ferryLandings(parts, obstacles);
   cobbles(parts);
-  const homes = beavers(parts, obstacles);
+  beavers(parts, obstacles);
   lookout(parts, obstacles);
   jetty(parts, obstacles);
   rails(parts, obstacles);
   const mesh = parts.mesh();
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  group.add(mesh, ...homes);
+  group.add(mesh);
 
   // The boats: anchored ones swinging a little on the water, and the dinghy sailing its circle.
   const boats = GORGE.boats.map((boat, i) => {

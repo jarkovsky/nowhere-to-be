@@ -166,3 +166,12 @@ def seen_as(nodes, among, reach=1.0, proud=0.3, painted=(), hollow=0.6, fine=0.3
         if off > 1:
             print('NOTE %d of the %d patches of a surface of %s are mostly another colour than it: at x %.1f, y %.1f, z %.1f, '
                   'facing %.1f, %.1f, %.1f' % (off, of, name, -at.x, at.z, at.y, -facing.x, facing.z, facing.y))
+
+
+def not_too_dark(nodes, least=0.32):
+    """Lifts the shade of `nodes` to `least` where it is darker. `seen_as` gives a surface of a painted far shape the
+    lightness of whatever is behind it, and behind the edge of a roof or a door that can be a dark timber, darker than
+    a model file may hold (0.3)."""
+    for node in nodes:
+        for corner in node.data.attributes[SHADE].data:
+            corner.value = max(corner.value, least)

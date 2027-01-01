@@ -37,9 +37,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import add_point, export, start
-from kit.far import far_node, seen_as
+from kit.far import far_node, not_too_dark, seen_as
 from kit.house import DARK, PANES, TO_MODEL, House, Place, rect, walls
-from kit.lakeland import attic, casement, far_house, log_slab, not_too_dark
+from kit.lakeland import attic, casement, far_house, log_slab
 from kit.works.base import bake_shade, darken_low
 from mathutils import Vector
 

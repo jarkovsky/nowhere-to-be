@@ -490,8 +490,10 @@ test("in the rain the boulders, the cliffs and the quarry's faces and blocks get
   const quarry = [];
   landmarks.places.quarry.group.traverse(mesh => mesh.isMesh && wets(mesh.material) && quarry.push(mesh));
   assert.ok(quarry.length >= 3, `${quarry.length} wet meshes in the quarry`);
+  // The one the crane lifts from the stack to the wagon and back is a mesh by itself, no bigger than a block.
+  const size = mesh => new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).length();
   assert.ok(
-    quarry.some(mesh => mesh.isInstancedMesh),
-    'the blocks on the wagon',
+    quarry.some(mesh => size(mesh) < 3),
+    'the block the crane lifts',
   );
 });

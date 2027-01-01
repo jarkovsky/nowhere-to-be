@@ -12,7 +12,6 @@ from types import SimpleNamespace
 from mathutils import Vector
 
 from ..house import Place, chance, rect
-from ..surface import SHADE
 
 
 def attic(house, length, half, base, apex, colour, openings, soffit, levels=()):
@@ -284,15 +283,6 @@ def far_house(house, on, width, depth, base, eave, colour, ridge=None, levels=()
         ends = ((-w, 0), (w, 0), (w, side * d), (-w, side * d)) if axis == 'x' else ((0, -d), (0, d), (side * w, d), (side * w, -d))
         faces.append(([Vector((x + u, high, z + v)) for (u, v), high in zip(ends, (ridge, ridge, eave, eave))], colour))
     return house.solid(faces)
-
-
-def not_too_dark(nodes, least=0.32):
-    """Lifts the shade of `nodes` to `least` where it is darker. `seen_as` gives a surface of a painted far shape the
-    lightness of whatever is behind it, and behind the edge of a roof or a door that can be a dark timber, darker than
-    a model file may hold (0.3)."""
-    for node in nodes:
-        for corner in node.data.attributes[SHADE].data:
-            corner.value = max(corner.value, least)
 
 
 def hull(house, stations, colours, well=(0.0, 0.0), crease=35):

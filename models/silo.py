@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import House
 from kit.works.base import bake_shade, darken_low
 
@@ -54,4 +55,14 @@ for side in (-1, 1):
 body = house.node('body')
 bake_shade([body], reach=1.2, darkest=0.55)
 darken_low(body, 0.3, 4.5, 0.1)
+
+# From far off: the tank and its dome of ten sides, the ladder's cover and the hatch.
+simple = House()
+simple.lathe((0, 0, 0), [(RADIUS + 0.15, 0), (RADIUS + 0.15, 0.34), (RADIUS + 0.02, 0.35, CONCRETE), (RADIUS + 0.02, 2.4), (RADIUS + 0.02, 5.0), (RADIUS + 0.02, TOP - 0.02, METAL),
+                         (RADIUS + 0.08, TOP + 0.04), (1.86, TOP + 0.66), (1.42, TOP + 1.2), (0.3, TOP + 1.74), (0.28, TOP + 1.96), (0.0, TOP + 2.02)], '#9a968b', 10, phase=math.pi / 10)
+simple.box((-0.4, 0.75, 1.7), (0.4, 9.2, back + 0.38), CHUTE)
+simple.loft([[(x, y, z) for x, y in ((-0.44, 9.0), (0.44, 9.0), (0.44, 9.8), (0.56, 9.84), (0, 10.24), (-0.56, 9.84), (-0.44, 9.8))] for z in (1.0, 2.5)],
+            [CHUTE, CHUTE, CHUTE, '#7d8a85', '#7d8a85', CHUTE, CHUTE])
+simple.box((-0.3, 9.2, 2.3), (0.3, 9.8, 2.53), '#5d655f')
+seen_as([far_node(simple, 'far')], [body])
 export('prop', __file__)

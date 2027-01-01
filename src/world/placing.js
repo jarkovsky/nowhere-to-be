@@ -117,7 +117,8 @@ export const CLEARINGS = [
     { x: farm.paddock.x, z: farm.paddock.z, r: farm.paddock.radius + 4 },
     ...(farm.sty ? [{ x: farm.sty.x, z: farm.sty.z, r: farm.sty.radius + 3 }] : []),
   ]),
-  ...VILLAGE.houses.map(({ x, z }) => ({ x, z, r: 10 })),
+  // By the middles of their plots, which stay where they are whatever stands on them.
+  ...VILLAGE.houses.map(({ plot }) => ({ x: plot.x, z: plot.z, r: 10 })),
   { x: VILLAGE.clearing.x, z: VILLAGE.clearing.z, r: 14 },
   ...PONDS.filter(pond => pond !== DESERT.oasis).map(({ x, z, radius }) => ({ x, z, r: radius + 6 })),
   ...GLADES.map(glade => ({ ...glade, r: 4 })),

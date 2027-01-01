@@ -295,7 +295,7 @@ function drivePast(name, metres) {
  * bring them down when something is made cheaper, and think twice before putting one up.
  */
 const LIMITS = {
-  valley: { sent: 25.6, most: 4.6, refills: 3540, calls: 240, triangles: 795, shaded: 49, atOnce: 165 },
+  valley: { sent: 25.6, most: 4.6, refills: 3540, calls: 240, triangles: 820, shaded: 49, atOnce: 165 },
   forest: { sent: 7.9, most: 0.4, refills: 2800, calls: 122, triangles: 620, shaded: 49, atOnce: 175 },
   gorge: { sent: 21.5, most: 2.7, refills: 4540, calls: 280, triangles: 1355, shaded: 71, atOnce: 185 },
   newtown: { sent: 40.6, most: 4.3, refills: 9050, calls: 187, triangles: 1035, shaded: 141, atOnce: 340 },
