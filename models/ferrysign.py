@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
+from kit.coast import far_node, seen_as  # noqa: E402
 from kit.house import House, Place  # noqa: E402
 from kit.wayside import rounded  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
@@ -51,9 +52,11 @@ for v in (-0.29, -0.42):
 body = house.node('body')
 bake_shade([body], reach=0.3, darkest=0.8)
 
-# --- From far away: the blue square -----------------------------------------------------------------------------------
+# --- From far away: the two sheets square and the ferry on them, each surface in the colour the sign shows there ------
 simple = House()
-simple.plate(face, [(-h, -h), (h, -h), (h, h), (-h, h)], FACE, FACE + 0.009, BLUE)
-bake_shade([simple.node('far')], among=[body], reach=0.3, darkest=0.8)
+simple.plate(face, [(-h, -h), (h, -h), (h, h), (-h, h)], FACE - 0.004, FACE + 0.004, WHITE)
+simple.plate(face, [(-h + 0.05, -h + 0.05), (h - 0.05, -h + 0.05), (h - 0.05, h - 0.05), (-h + 0.05, h - 0.05)], FACE, FACE + 0.009, BLUE)
+simple.plate(face, ferry, FACE + 0.003, FACE + 0.014, WHITE)
+seen_as([far_node(simple, 'far')], [body], reach=0.3, proud=0.15)
 
 export('prop', __file__)

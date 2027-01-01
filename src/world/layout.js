@@ -5063,7 +5063,7 @@ export const LOFOTEN = (() => {
     /** The cabins on stilts at the water's edge, wooden racks for drying fish, boats, the church, jetty and lighthouse. */
     cabins: [
       ...[20, 27, 34, 41, -18, -24, -40, -46].map((bearing, i) =>
-        shore(bearing, 160, { paint: i % 2 ? '#d8a43f' : '#a5382b', long: 6.2 + (i % 3) * 0.6 }),
+        shore(bearing, 160, { paint: i % 2 ? '#d8a43f' : '#a5382b' }),
       ),
     ],
     houses: [

@@ -17,6 +17,7 @@
 #   house            all the rest. Its front is a long side; the photograph's gable is its left end, the lean-to behind
 #
 # X to the right as you stand in front of it, Y up, Z out of the front (see kit/house).
+import math
 import os
 import sys
 
@@ -26,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
-from kit.coast import lapped, lapped_round, sash, stone_foot, turfed  # noqa: E402
+from kit.coast import blend, far_node, foot_far, lantern, lapped, lapped_round, sash, seen_as, stone_foot, turfed  # noqa: E402
 from kit.house import PANES, House, Place, toned, walls  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
@@ -46,7 +47,7 @@ LEAN = [LOW + (HIGH - LOW) * k / 6 for k in range(7)]
 PAINT = ['#ffffff', '#f2f2f2', '#e6e6e6']
 WHITE, TRIM, DOOR, IRON = '#f1ede2', '#71896c', '#4c6351', '#2f2c29'
 TURF = ['#6f8a46', '#748f4a', '#6a8443', '#78924d']
-EARTH, UNDER = '#4a3d2e', '#7d6a52'
+EARTH, UNDER, GRASS = '#4a3d2e', '#7d6a52', '#8ba558'
 FIELD = ['#b5aa97', '#c4b79e', '#a59985', '#b09f87', '#bdb3a1', '#978a78']
 
 
@@ -98,7 +99,7 @@ sash(house, behind, entry, (LOW + 0.03 + HEAD) / 2, ENTRY[1] - ENTRY[0], HEAD - 
 for u in (entry - 0.13, entry + 0.13):
     house.bar(behind(u, LOW + 0.06, 0.065), behind(u, HEAD - 0.03, 0.065), behind.out, 0.02, 0.012, toned(DOOR, 0.75))
 house.box((entry - 0.31, LOW + 0.95, 0.06), (entry - 0.26, LOW + 1.07, 0.115), IRON, behind, soft=True)
-house.lamp(behind, ENTRY[0] - 0.36, LOW + 1.5, IRON)
+lantern(house, behind, ENTRY[0] - 0.36, LOW + 1.5, IRON)
 # A slab of stone before the door.
 house.box((entry - 0.62, -0.5, 0.02), (entry + 0.62, LOW - 0.06, 0.7), FIELD[0], behind, top=FIELD[1])
 
@@ -113,13 +114,19 @@ drop = Vector((0, HIGH - MEET, -DEEP))
 slant = drop.length
 house.slope((LEFT - 0.25, MEET, -D / 2 + 0.02), (1, 0, 0), drop, long + 0.5, slant * (DEEP + 0.32) / DEEP, TURF, 2, pieces=2, thick=0.2, step=0.012,
             under=UNDER, edge=EARTH, salt=9)
-# A board up each end of it, and one along its eaves.
-rise = Vector((0, 0.18, 0))
-for x in (LEFT - 0.27, RIGHT + 0.27):
-    top = Vector((x, MEET, -D / 2 - 0.3)) + rise
-    house.beam(tuple(top), tuple(top + drop * ((DEEP + 0.06) / DEEP)), 0.045, 0.3, TRIM, soft=False)
-foot = Vector((0, MEET, -D / 2)) + drop * ((DEEP + 0.34) / DEEP) + rise * 0.55
-house.beam((LEFT - 0.25, foot.y, foot.z), (RIGHT + 0.25, foot.y, foot.z), 0.045, 0.2, TRIM)
+
+
+def trimmed(to):
+    """Puts the boards that hold the lean-to's turf on the house `to`: one up each end of it, and one along its eaves."""
+    rise = Vector((0, 0.18, 0))
+    for x in (LEFT - 0.27, RIGHT + 0.27):
+        top = Vector((x, MEET, -D / 2 - 0.3)) + rise
+        to.beam(tuple(top), tuple(top + drop * ((DEEP + 0.06) / DEEP)), 0.045, 0.3, TRIM, soft=False)
+    foot = Vector((0, MEET, -D / 2)) + drop * ((DEEP + 0.34) / DEEP) + rise * 0.55
+    to.beam((LEFT - 0.25, foot.y, foot.z), (RIGHT + 0.25, foot.y, foot.z), 0.045, 0.2, TRIM)
+
+
+trimmed(house)
 
 # The stove pipe, with its hat.
 PIPE = (2.6, -0.45, 5.45)
@@ -131,28 +138,38 @@ house.box((-W / 2 - 0.02, -1.3, -D / 2 - 0.02), (W / 2 + 0.02, FLOOR, D / 2 + 0.
 foot = [(-W / 2 - 0.02, D / 2 + 0.02), (W / 2 + 0.02, D / 2 + 0.02), (W / 2 + 0.02, -D / 2 - 0.02), (-W / 2 - 0.02, -D / 2 - 0.02)]
 # Round from the front: small stones on bigger ones that stand in the ground, so that none hangs over a hollow in it,
 # and behind, where the ground is highest and the lean-to hides half of the wall, one course set deep.
+LAID, LOWER = [], []
 stone_foot(house, foot, FLOOR - 0.005, lambda wall: [0.78] if wall == 2 else [0.36, 0.62], FIELD, salt=7, size=1.3, pairs=0.2,
-           clear=[(x, -D / 2, 0.55) for x in (-3.6, -2.5, -1.4, -0.3, 0.6)])
+           clear=[(x, -D / 2, 0.55) for x in (-3.6, -2.5, -1.4, -0.3, 0.6)], laid=LAID)
 # The lean-to's: one course, low.
 house.box((LEFT - 0.02, -1.2, BACK - 0.02), (RIGHT + 0.02, LOW, -D / 2 - 0.05), toned(FIELD[5], 0.6))
 stone_foot(house, [(LEFT - 0.02, -D / 2 - 0.1), (LEFT - 0.02, BACK - 0.02), (RIGHT + 0.02, BACK - 0.02), (RIGHT + 0.02, -D / 2 - 0.1)],
-           LOW - 0.005, lambda wall: [] if wall == 3 else [0.6], FIELD, salt=8, size=1.6, pairs=0.0, clear=[(behind(entry, 0, 0).x, BACK, 0.7)])
+           LOW - 0.005, lambda wall: [] if wall == 3 else [0.6], FIELD, salt=8, size=1.6, pairs=0.0, clear=[(behind(entry, 0, 0).x, BACK, 0.7)],
+           laid=LOWER)
 
 body = house.node('house')
 bake_shade([painted, body], reach=1.0, darkest=0.5)
 for node in (painted, body):
     darken_low(node, 0.3, 1.6, 0.08)
-print('NOTE', sum(len(f.vertices) - 2 for node in (painted, body) for f in node.data.polygons), 'pipe', PIPE)
 
-# --- From far away ---------------------------------------------------------------------------------------------------
+# --- From far away: the walls with the shade under their eaves, the lean-to, the two footings, the roofs and the grass
+# along the ridge, the lean-to's boards, the door, its slab and the pipe, each surface in the colour the house shows there ---------------
 simple = House()
-simple.gabled(W + 0.1, D + 0.1, FLOOR, EAVE - 0.01, RIDGE - 0.01, PAINT[1], {}, axis='x')
-simple.box((LEFT - 0.05, LOW, BACK - 0.05), (RIGHT + 0.05, HIGH, -D / 2 - 0.06), PAINT[1], soft=True)
-plain = simple.node('far.walls')
-simple.box((-W / 2 - 0.1, -1.3, -D / 2 - 0.1), (W / 2 + 0.1, FLOOR, D / 2 + 0.1), FIELD[2], soft=True)
-simple.gable_roof(D, W, EAVE, RIDGE, TURF[:1], 1, axis='x', over=0.45, ends=0.32, pieces=1, thick=0.3, step=0, under=UNDER, edge=TRIM)
-simple.slope((LEFT - 0.25, MEET, -D / 2 + 0.02), (1, 0, 0), drop, long + 0.5, slant * (DEEP + 0.32) / DEEP, TURF[:1], 1, pieces=1, thick=0.22, step=0,
-             under=UNDER, edge=EARTH)
-bake_shade([plain, simple.node('far')], among=[painted, body], reach=1.0, darkest=0.5)
+simple.gabled(W + 0.1, D + 0.1, FLOOR - 0.03, EAVE - 0.01, RIDGE - 0.01, PAINT[1], {}, axis='x', levels=(EAVE - 0.7, EAVE - 0.35))
+simple.loft([[Vector((x, y, z)) for z, y in ((-D / 2 - 0.03, LOW - 0.03), (BACK - 0.05, LOW - 0.03), (BACK - 0.05, HIGH), (-D / 2 - 0.03, MEET))]
+             for x in (LEFT - 0.05, RIGHT + 0.05)], PAINT[1])
+plain = far_node(simple, 'far.walls')
+foot_far(simple, LAID, FLOOR, -1.3, toned(FIELD[5], 0.6), blend(FIELD))
+foot_far(simple, LOWER, LOW, -1.2, toned(FIELD[5], 0.6), blend(FIELD))
+simple.gable_roof(D, W, EAVE, RIDGE, [blend(TURF)], 1, axis='x', over=0.45, ends=0.32, pieces=1, thick=0.3, step=0, under=UNDER, edge=TRIM)
+crown = RIDGE + 0.3 * math.cos(math.atan2(RIDGE - EAVE, D / 2))
+simple.box((-W / 2 - 0.26, RIDGE, -0.07), (W / 2 + 0.26, crown + 0.2, 0.07), GRASS)
+simple.slope((LEFT - 0.25, MEET, -D / 2 + 0.02), (1, 0, 0), drop, long + 0.5, slant * (DEEP + 0.32) / DEEP, [blend(TURF)], 1, pieces=1, thick=0.2,
+             step=0, under=UNDER, edge=EARTH)
+trimmed(simple)
+simple.box((ENTRY[0] + 0.09, LOW + 0.03, 0.02), (ENTRY[1] - 0.09, HEAD - 0.09, 0.1), DOOR, behind)
+simple.box((entry - 0.62, -0.5, 0.02), (entry + 0.62, LOW - 0.06, 0.7), FIELD[0], behind)
+simple.box((PIPE[0] - 0.09, 3.9, PIPE[1] - 0.09), (PIPE[0] + 0.09, PIPE[2] + 0.1, PIPE[1] + 0.09), IRON)
+seen_as([plain, far_node(simple, 'far')], [painted, body], painted=[plain])
 
 export('prop', __file__)

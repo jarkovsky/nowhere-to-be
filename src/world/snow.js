@@ -48,6 +48,26 @@ export const WINTER_TINTS = {
 
 const LYING = new THREE.Color('#f1f6ff');
 const lying = new THREE.Color();
+const [cornerA, cornerB, cornerC, facing] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+
+/**
+ * How far up the triangle that starts at corner `i` looks, from -1 to 1. That is the triangle's own way of facing,
+ * not what its corners say: a rounded post's corners at its head all lean upwards, and its sides would be snowed on.
+ */
+function lookingUp(position, normal, i) {
+  cornerA.fromBufferAttribute(position, i);
+  facing
+    .crossVectors(
+      cornerB.fromBufferAttribute(position, i + 1).sub(cornerA),
+      cornerC.fromBufferAttribute(position, i + 2).sub(cornerA),
+    )
+    .normalize();
+  const outward =
+    facing.x * (normal.getX(i) + normal.getX(i + 1) + normal.getX(i + 2)) +
+    facing.y * (normal.getY(i) + normal.getY(i + 1) + normal.getY(i + 2)) +
+    facing.z * (normal.getZ(i) + normal.getZ(i + 1) + normal.getZ(i + 2));
+  return outward < 0 ? -facing.y : facing.y;
+}
 
 /**
  * Lays snow on the tops of what a PartsBuilder has made, in the winter: every face that looks
@@ -58,7 +78,7 @@ export function snowOver(parts) {
   for (const [n, part] of parts.parts.entries()) {
     const { position, normal, color } = part.attributes;
     for (let i = 0; i < position.count; i += 3) {
-      if (normal.getY(i) < 0.5) continue;
+      if (lookingUp(position, normal, i) < 0.5) continue;
       const winter = winterness(
         (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3,
         (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3,
