@@ -31,6 +31,9 @@ function sizeOf(mesh) {
   const { index, attributes } = mesh.geometry;
   let size = bytesOf(index) + bytesOf(mesh.instanceMatrix) + bytesOf(mesh.instanceColor);
   for (const name in attributes) size += bytesOf(attributes[name]);
+  // The light of the panes may be in the same list as the colours (see shades.js).
+  const { glow, color } = attributes;
+  if (glow?.data && glow.data === color?.data) size -= bytesOf(glow);
   return size;
 }
 
@@ -142,7 +145,11 @@ export function createSender(renderer, camera) {
     if (size > SHARE) {
       const { index, attributes } = mesh.geometry;
       for (const attribute of [index, ...Object.values(attributes)]) {
-        if (!attribute) continue;
+        if (
+          !attribute ||
+          (attribute === attributes.glow && attribute.data && attribute.data === attributes.color?.data)
+        )
+          continue;
         // Asked before, as it may be let go of once it is there (see lettingGoOfShades in build.js).
         const part = bytesOf(attribute);
         sendAlone(attribute, attribute === index);

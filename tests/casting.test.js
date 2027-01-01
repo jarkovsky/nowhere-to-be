@@ -4,7 +4,15 @@ import * as THREE from 'three';
 import './dom.js';
 import { runToEnd } from '../src/core/slices.js';
 import { PartsBuilder } from '../src/world/build.js';
-import { drawBlocks, drawWhole, makePlainer, plainerIndex, plainerShape } from '../src/world/casting.js';
+import {
+  castRun,
+  castingInto,
+  drawBlocks,
+  drawWhole,
+  makePlainer,
+  plainerIndex,
+  plainerShape,
+} from '../src/world/casting.js';
 
 /** A house with a roof, and more on it than can be made out from afar: sills, tiles, a gutter and a mast. */
 function house() {
@@ -144,6 +152,47 @@ test('of a street in one mesh only the blocks that are asked for are drawn, and 
     0,
   );
   drawWhole();
+});
+
+test('a street whose houses cast with their far shapes has those and not the near ones in its blocks', () => {
+  const parts = new PartsBuilder();
+  for (let i = 0; i < 100; i++) parts.add(new THREE.SphereGeometry(3, 16, 12), '#fff', { x: i * 10 });
+  const each = parts.geometry().attributes.position.count / 100;
+  for (let i = 0; i < 30; i++) parts.box(6, 6, 6, '#fff', { x: i * 10 });
+  const street = parts.mesh();
+  street.updateMatrixWorld();
+  const { geometry } = street;
+  const all = geometry.attributes.position.count;
+  const own = each * 100;
+  const far = (all - own) / 30;
+  // The first thirty have a far shape, at the end, which will do for a map whose dots are as wide as its outline is off.
+  Object.assign(geometry.userData, {
+    near: own,
+    far: Array.from({ length: 30 }, () => ({ near: each, far, outline: 0.1, apart: 0.2 })),
+  });
+  geometry.computeBoundingSphere();
+  const everywhere = () => true;
+  const drawn = (dot, isSeen) => {
+    castingInto(dot);
+    const triangles = drawBlocks(street, isSeen);
+    const runs = geometry.groups.map(({ start, count }) => [start, start + count]);
+    drawWhole();
+    const corners = runs.reduce((sum, [from, to]) => sum + to - from, 0);
+    assert.equal(triangles * 3, corners);
+    return runs;
+  };
+  assert.equal(drawBlocks(street, everywhere), null);
+  makePlainer(Infinity);
+  assert.deepEqual(drawn(0.05, everywhere), [[0, own]], 'with the near shapes into a fine map');
+  const [start, count] = castRun(geometry, 0.2);
+  assert.deepEqual([start, count], [each * 30, all - each * 30]);
+  assert.deepEqual(drawn(0.2, everywhere), [[start, start + count]]);
+  // Of the near end only the far shapes, and of the far end only what has no other.
+  const [[from, to]] = drawn(0.2, ({ center, radius }) => center.x - radius < 200);
+  assert.ok(from >= own - 3072 && to === all, `${from} to ${to}`);
+  const [[first, last]] = drawn(0.2, ({ center }) => center.x > 900);
+  assert.ok(first > start && last <= own + 3072, `${first} to ${last}`);
+  castingInto(0);
 });
 
 test('signs strewn over the world are only drawn as far as the last one that may be seen', () => {

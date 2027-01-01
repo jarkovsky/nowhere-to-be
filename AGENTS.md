@@ -38,5 +38,5 @@ After building a landmark or a prop that has a far shape, run `npm run far` and 
 
 ## What a change must not cost
 
-- The first download and the frame: `tests/models.test.js`, `tests/budget.test.js` and `tests/growth.test.js` hold them. "Measuring how it runs" in `README.md` says how to judge a change.
+- The first download and the frame: `tests/models.test.js`, `tests/budget.test.js`, `tests/weight.test.js` and `tests/growth.test.js` hold them; `npm run weight` says what the world's shapes weigh, by place. Geometry whose corners move after it is built says so, by a dynamic usage or `geometry.userData.moves`, or it stands still once it is drawn. "Measuring how it runs" in `README.md` says how to judge a change.
 - The name of any maker, brand, game or film, in code, commits and pull requests.

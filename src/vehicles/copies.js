@@ -155,7 +155,7 @@ export function createCopies(scene) {
     geometry.computeBoundingSphere();
     geometry.userData.glass = windows.length ? mergeGeometries(windows) : null;
     // It is only ever drawn as it is.
-    letGoOfShades(new THREE.Mesh(geometry));
+    letGoOfShades(new THREE.Mesh(geometry), { pack: false });
     return geometry;
   }
 

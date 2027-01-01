@@ -509,6 +509,9 @@
     },
     "src/world/trailers.js": {
       "mergeBuffers": "shapes made elsewhere, merged"
+    },
+    "src/world/packing.js": {
+      "packing": "a built shape's own corners, counted on a grid in two bytes a number"
     }
   }
 }

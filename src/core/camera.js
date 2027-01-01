@@ -10,6 +10,7 @@
 // around the car; it drifts back behind once you let go, unless it is told to hold
 // (as aboard a ferry).
 import * as THREE from 'three';
+import { cornerOf } from '../world/packing.js';
 import { angleDelta, clamp, damp, lerp, smoothstep } from './math.js';
 
 const raycaster = new THREE.Raycaster();
@@ -157,7 +158,7 @@ function cutUp(occluder) {
   for (let i = 0; i < count; i += 3) {
     const triangle = [];
     for (let k = i; k < i + 3; k++) {
-      corner.fromBufferAttribute(attributes.position, index ? index.getX(k) : k).applyMatrix4(occluder.matrixWorld);
+      cornerOf(occluder.geometry, index ? index.getX(k) : k, corner).applyMatrix4(occluder.matrixWorld);
       triangle.push(corner.x, corner.y, corner.z);
     }
     // Each triangle goes in the piece its middle is in.

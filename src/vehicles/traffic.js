@@ -359,7 +359,7 @@ function createTrailer(model, hitch) {
 
 /** `vehicle`, given back once nobody will paint it again: its colours are let go of when they have been drawn. */
 export function finished(vehicle) {
-  for (const { root } of [vehicle, vehicle.trailer].filter(Boolean)) letGoOfShades(root);
+  for (const { root } of [vehicle, vehicle.trailer].filter(Boolean)) letGoOfShades(root, { pack: false });
   return vehicle;
 }
 

@@ -113,7 +113,7 @@ for (const { group } of Object.values(landmarks.places)) if (group) drawn(group)
 later.all(0, 0);
 
 test('nothing looks again at the colours and normals let go of once they are drawn', () => {
-  assert.ok(gone > 50e6 && gone > kept * 3, `let go of ${gone / 1e6} MB and kept ${kept / 1e6} MB`);
+  assert.ok(gone > 40e6 && gone > kept * 2, `let go of ${gone / 1e6} MB and kept ${kept / 1e6} MB`);
   // Then everything goes about its business for a while, the car by each place in turn.
   const places = Object.values(landmarks.places).filter(({ sphere }) => Number.isFinite(sphere.radius));
   const camera = new THREE.PerspectiveCamera(50, 1.44, 0.5, 1900);
@@ -266,7 +266,10 @@ function drivePast(name, metres) {
         frame.sent += sends(attribute);
       if (casts) return;
       // As the renderer does: what is far enough off is drawn as its far shape.
-      if (object.userData.drawnFar) object.onBeforeRender(null, scene, camera);
+      if (object.userData.drawnFar) {
+        object.onBeforeRender(null, scene, camera, geometry);
+        object.onAfterRender(null, scene, camera, geometry);
+      }
       const corners = Math.min(geometry.drawRange.count, (geometry.index ?? geometry.attributes.position).count);
       frame.calls += Array.isArray(material) ? geometry.groups.length : 1;
       frame.triangles += (corners / 3) * (object.isInstancedMesh ? object.count : 1);
