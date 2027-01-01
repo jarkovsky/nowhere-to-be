@@ -481,8 +481,8 @@ export const LAKELAND = (() => {
         const [sx, sz] = at(...square);
         return { ...p, rotation: Math.atan2(sx - p.x, sz - p.z) };
       }),
-      // Its doors open on to the water, straight out from the shore.
-      boathouse: { ...spot(-55, -125), rotation: bearing },
+      // End on to the shore at the foot of the bank, its open mouth towards the water, which is two strides off.
+      boathouse: { ...spot(-53.6, -122.7), rotation: bearing - 1.4 },
     },
     /** Where the road goes over the pass, on the line of the valley's fence. */
     pass: spot(-390, 26),
@@ -8033,12 +8033,10 @@ export const PADS = [
   // buildings and the top of the crag. The castle's yard is the level top of the island's knoll.
   { x: LAKELAND.square.x, z: LAKELAND.square.z, radius: 12, falloff: 10, level: 'ground', land: true },
   ...LAKELAND.hamlet.houses.map(({ x, z }) => ({ x, z, radius: 6, falloff: 5, level: 'ground', land: true })),
+  // The boathouse's is an oblong, cut into the bank half a metre over the water: the shed's own footprint and a
+  // step of the ground's grid round it, without which the ground under its walls is not level.
   {
-    x: LAKELAND.hamlet.boathouse.x,
-    z: LAKELAND.hamlet.boathouse.z,
-    radius: 4.5,
-    falloff: 4,
-    level: 'ground',
+    ...boxPad(LAKELAND.hamlet.boathouse, { x0: -6, x1: 6, z0: -7, z1: 5.5 }, 3, LAKELAND.level + 0.55),
     land: true,
   },
   { x: LAKELAND.crag.x, z: LAKELAND.crag.z, radius: 8, falloff: 8, level: 'ground', land: true },

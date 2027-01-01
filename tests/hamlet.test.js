@@ -14,8 +14,6 @@ const mine = landmarks.places.hamlet.group.userData.obstacles;
 const { houses, boathouse } = LAKELAND.hamlet;
 const roads = [LAKELAND.road, ...TRACKS.filter(track => track.land).map(track => track.path)];
 const isBox = o => 'halfX' in o;
-/** A boat is the box of half-width 0.85 and half-length 2.25 (the one inside the boathouse has none of its own). */
-const isBoat = o => isBox(o) && o.halfX === 0.85 && o.halfZ === 2.25;
 /** A building's walls: a box of at least 2.4 m to the side. */
 const buildings = mine.filter(o => isBox(o) && Math.max(o.halfX, o.halfZ) >= 2.4);
 
@@ -43,6 +41,18 @@ const gap = (a, b) => {
   for (const p of sample(a)) for (const q of sample(b)) least = Math.min(least, Math.hypot(p.x - q.x, p.z - q.z));
   return least - reach(a) - reach(b);
 };
+/**
+ * The slip and the boat drawn up on it (the boats inside the boathouse have no box of their own): the boxes that
+ * lie wholly in the strip from the boathouse's mouth out over the water's edge, 2.5 m to each side of its middle.
+ */
+const onSlip = o =>
+  isBox(o) &&
+  sample(o).every(p => {
+    const [dx, dz] = [p.x - boathouse.x, p.z - boathouse.z];
+    const [c, s] = [Math.cos(boathouse.rotation), Math.sin(boathouse.rotation)];
+    const [across, out] = [dx * c - dz * s, dx * s + dz * c];
+    return Math.abs(across) <= 2.5 && out >= 3.5 && out <= 9;
+  });
 const covers = (o, x, z) => {
   if (!isBox(o)) return false;
   const [dx, dz] = [x - o.x, z - o.z];
@@ -79,12 +89,17 @@ test('nothing solid is near the road or a track, or on the square', () => {
   }
 });
 
-test('everything stands on dry ground, except the boats, which may be at the waterline', () => {
+test('everything stands on dry ground, except the slip and the boat on it, which begin on it and go out over the water', () => {
+  assert.equal(mine.filter(onSlip).length, 2);
   for (const o of mine) {
-    for (const p of sample(o)) {
-      const above = terrainHeight(p.x, p.z) - LAKELAND.level;
-      assert.ok(above > (isBoat(o) ? -0.05 : 0.2), `${p.x.toFixed(0)}, ${p.z.toFixed(0)} is ${above.toFixed(2)} m up`);
-    }
+    const points = sample(o).map(p => ({ ...p, up: terrainHeight(p.x, p.z) - LAKELAND.level }));
+    const lowest = points.reduce((a, b) => (b.up < a.up ? b : a));
+    if (onSlip(o))
+      assert.ok(
+        points.some(p => p.up > 0.2),
+        'its head is ashore',
+      );
+    else assert.ok(lowest.up > 0.2, `${lowest.x.toFixed(0)}, ${lowest.z.toFixed(0)} is ${lowest.up.toFixed(2)} m up`);
   }
 });
 

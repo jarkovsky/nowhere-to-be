@@ -2159,6 +2159,17 @@ export function clearedGround(area) {
     ...GORGE.ferry.quays.map(quay => [quay, 9]),
   ];
   for (const [{ x, z }, r] of yards) disc(x, z, r, 3, 0.8);
+  // None under the boathouse on the lakeland's shore, nor on the slip from its mouth down into the water, and
+  // short where the boats are carried round it.
+  {
+    const { x, z, rotation } = LAKELAND.hamlet.boathouse;
+    const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+    disc(x, z, 5.5, 3, 0.7);
+    where(x - 16, x + 16, z - 16, z + 16, (px, pz) => {
+      const [across, out] = [(px - x) * cos - (pz - z) * sin, (px - x) * sin + (pz - z) * cos];
+      return out > -4.2 && out < 9.5 && Math.abs(across) < (out > 4.2 ? 3.2 : 4.1);
+    });
+  }
   // Short grass, trodden but not gone, round the roadworks.
   {
     const { x, z } = ROADWORKS.path.at(ROADWORKS.gravel);

@@ -272,15 +272,16 @@
     },
     "boatshed": {
       "kind": "prop",
-      "source": "e73708518887a4ad",
-      "file": "442911a3e4a17835",
+      "source": "7c3b3344e132e49a",
+      "file": "1104859276b52a5f",
       "blender": "5.2.1",
-      "bytes": 65612,
-      "triangles": 996,
+      "bytes": 99520,
+      "triangles": 1636,
       "far": 40,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 996 },
-        { "name": "far", "parent": null, "triangles": 40 }
+        { "name": "body", "parent": null, "triangles": 1060 },
+        { "name": "far", "parent": null, "triangles": 40 },
+        { "name": "slip", "parent": null, "triangles": 576 }
       ]
     },
     "boattrailer": {
