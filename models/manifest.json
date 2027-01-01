@@ -1357,6 +1357,19 @@
         { "name": "trim", "parent": null, "triangles": 720 }
       ]
     },
+    "doordog": {
+      "kind": "prop",
+      "source": "aa3c02b35ea4f612",
+      "file": "4590daf592dae9de",
+      "blender": "5.2.1",
+      "bytes": 30464,
+      "triangles": 1110,
+      "far": 0,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 734 },
+        { "name": "head", "parent": null, "triangles": 376 }
+      ]
+    },
     "duck": {
       "kind": "animal",
       "source": "982915055b3c5d9e",
@@ -4284,6 +4297,19 @@
         { "name": "far.painted", "parent": null, "triangles": 132 }
       ]
     },
+    "peakcairn": {
+      "kind": "prop",
+      "source": "d7c41850a0838f29",
+      "file": "01419c0aa363d96e",
+      "blender": "5.2.1",
+      "bytes": 58236,
+      "triangles": 1064,
+      "far": 100,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 100 },
+        { "name": "peakcairn", "parent": null, "triangles": 1064 }
+      ]
+    },
     "peakpost": {
       "kind": "prop",
       "source": "0ed42bbc84ee024f",
@@ -5511,6 +5537,19 @@
         { "name": "far", "parent": null, "triangles": 142 }
       ]
     },
+    "snowcat": {
+      "kind": "landmark",
+      "source": "062a2754f8ca5631",
+      "file": "c17de3d746bbcac1",
+      "blender": "5.2.1",
+      "bytes": 168148,
+      "triangles": 2780,
+      "far": 350,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 350 },
+        { "name": "snowcat", "parent": null, "triangles": 2780 }
+      ]
+    },
     "snowleopard": {
       "kind": "animal",
       "source": "b56611a0cb44c63b",
@@ -5751,15 +5790,15 @@
     },
     "summitchapel": {
       "kind": "landmark",
-      "source": "af5be0c10705c966",
-      "file": "e31b3f320691742f",
+      "source": "980e58d7935ec2dd",
+      "file": "85bccd6368e6668c",
       "blender": "5.2.1",
-      "bytes": 156652,
-      "triangles": 2402,
-      "far": 488,
+      "bytes": 254460,
+      "triangles": 3514,
+      "far": 688,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 488 },
-        { "name": "summitchapel", "parent": null, "triangles": 2402 }
+        { "name": "far", "parent": null, "triangles": 688 },
+        { "name": "summitchapel", "parent": null, "triangles": 3514 }
       ]
     },
     "sunkenpickup": {
