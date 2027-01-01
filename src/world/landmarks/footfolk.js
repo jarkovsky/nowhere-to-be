@@ -22,10 +22,10 @@ export function place(parts, geometry, { x = 0, y = 0, z = 0, ry = 0, s = 1 } = 
 /**
  * A person standing on y = 0 facing +Z, as a builder: `jacket`, `trousers` and `hat` colours,
  * with both arms hanging, or without the right one (`arms: 'left'`) for a mesh of its own, or
- * without either (`arms: 'none'`).
+ * without either (`arms: 'none'`). `bevel` is how much of its edges is cut off: none for its far shape.
  */
-export function person({ jacket, trousers = '#38465a', hat = '#6b4f35', arms = 'both' }) {
-  const parts = new PartsBuilder({ bevel: 0.05 });
+export function person({ jacket, trousers = '#38465a', hat = '#6b4f35', arms = 'both', bevel = 0.05 }) {
+  const parts = new PartsBuilder({ bevel });
   for (const side of [-1, 1]) parts.box(0.22, 0.8, 0.26, trousers, { x: side * 0.14, y: 0.4 });
   parts.box(0.56, 0.7, 0.32, jacket, { y: 1.15 });
   parts.box(0.3, 0.3, 0.3, SKIN, { y: 1.67 });

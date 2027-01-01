@@ -28,6 +28,8 @@ const HOLE = '#4f4a40';
 /** The blasted rock in the excavator's bucket and on the truck. */
 const BROKEN = '#8f8a7e';
 const { Q } = FOOTWORK.quarry;
+/** What the site hut is painted. */
+const HUT = '#5c8d62';
 /** The stone of the faces, and of the heap of blasted rock and the cut blocks, which are models: it gets wet in the rain as the rough stretches' stones do. */
 const [WET_FACES, WET_STONE] = [true, false].map(flatShading =>
   wetsWithGround(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading }), { darken: 0.4, gloss: 0.18 }),
@@ -270,7 +272,9 @@ function* buildPlant(group, obstacles) {
   // the track, behind the fence, a siren post with its board to whoever comes up the ramp.
   const cabin = frameAt(hut);
   const office = building('sitehut');
-  office.add(parts, cabin.at(0, 0, 0, { ry: cabin.rotation + Math.PI }), ['hut']);
+  office.add(parts, cabin.at(0, 0, 0, { ry: cabin.rotation + Math.PI }), ['hut', 'skin', 'step', 'cooler'], false, {
+    skin: HUT,
+  });
   obstacles.push(solidBox(cabin, 0, -0.2, 2.3, 1.7));
   office.add(parts, frameAt({ ...siren, heading: 0 }).at(0, 0, 0, { ry: cabin.rotation - Math.PI / 2 }), ['siren']);
   obstacles.push({ x: siren.x, z: siren.z, radius: 0.4 });
