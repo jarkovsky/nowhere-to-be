@@ -10,6 +10,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke, flatMaterial, prism } from '../build.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
+import { moved, setDown } from './setdown.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
 
 /**
@@ -224,14 +225,15 @@ export function ferryQuay(parts, obstacles, spec = FERRY_QUAY) {
     // The ramp turns about its hinge, from how the model's lies to how this one does.
     const tip = Math.atan2(high - low, to - from) - Math.atan2(MODELLED.high - MODELLED.low, to - from);
     const hinge = at(0, low, from);
+    const hung = made.hinge('ramp');
     const laid = new THREE.Matrix4()
       .compose(
         new THREE.Vector3(hinge.x, hinge.y, hinge.z),
         new THREE.Quaternion().setFromEuler(new THREE.Euler(-tip, rotation, 0, 'YXZ')),
         new THREE.Vector3(1, 1, 1),
       )
-      .multiply(HALF_TURN);
-    parts.add(made.shape('ramp'), null, laid);
+      .multiply(moved(-hung.x, -hung.y, -hung.z));
+    setDown(parts, made, laid, ['ramp']);
     // A row of piles a little out from each side of the ferry: the model's is the right one.
     const row = (spec.halfBeam ?? HULL.halfBeam) + 0.65 - made.hinge('piles').x;
     for (const side of [-1, 1]) {
