@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start
 from kit.far import far_node, seen_as
-from kit.house import DARK, PANES, House, Place
+from kit.house import LAMP, PANES, House, Place
 from kit.lakeland import along_sheer, hull
 from kit.works.base import bake_shade
 from mathutils import Vector
@@ -52,10 +52,10 @@ def level(z0, z1, aft, fore, y0, y1, cut=0.12):
 
 house.loft([level(-0.34, 1.52, 0.77, 0.5, 0.72, 0.84), level(-0.34, 1.3, 0.7, 0.45, 1.27, 1.16), level(-0.3, 1.18, 0.6, 0.36, 1.33, 1.21)], WHITE, 25)
 house.loft([[Vector((x * s, y + 0.035 * (0.45 - z), z)) for x, z in ((-0.33, 0.02), (0.33, 0.02), (0.28, 0.72), (-0.28, 0.72))] for s, y in ((1.0, 1.25), (0.97, 1.36), (0.88, 1.385))], DECK)
-# The doorway into it from the well, and the windows. One on each side lights up: two so close run into one glare.
+# The doorway into it from the well, and the windows.
 house.box((-0.26, 0.34, -0.37), (0.26, 1.2, -0.3), '#3a4247')
 for side in (-1, 1):
-    for z, glass in ((0.02, PANES[1]), (0.86, DARK)):
+    for z, glass in ((0.02, PANES[1]), (0.86, PANES[3])):
         t = (z + 0.34) / 1.7
         low, high = (0.77 - 0.24 * t), (0.7 - 0.22 * t)
         up = Vector((side * (high - low), 0.42, 0)).normalized()
@@ -97,6 +97,11 @@ for side in (-1, 1):
         foot = 0.84 if z < -1 else 0.9
         house.pipe([(side * (foot if z < -0.5 else 0.66), 0.7 if z < -0.5 else 1.2, z), (side * (HALF - 0.04), EAVE - 0.02, z)], 0.014, TUBE, 4)
     house.pipe([(side * (HALF - 0.05), EAVE - 0.02, Z1), (side * 0.72, 0.85, 1.0)], 0.007, ROPE, 3)
+# The lantern that hangs under it, over the well.
+house.beam((0, TOP - 0.03, -1.1), (0, TOP - 0.22, -1.1), 0.014, 0.014, TUBE, up=(0, 0, 1))
+house.lathe((0, TOP - 0.4, -1.1), [(0.0, 0.0), (0.055, 0.01), (0.055, 0.04), (0.045, 0.045)], GREY, 6)
+house.lathe((0, TOP - 0.36, -1.1), [(0.045, 0.0), (0.05, 0.05), (0.04, 0.11)], LAMP, 6)
+house.lathe((0, TOP - 0.25, -1.1), [(0.06, 0.0), (0.045, 0.03), (0.0, 0.06)], GREY, 6)
 boat = house.node('boat')
 bake_shade([boat], floor=False, reach=0.7, darkest=0.55)
 

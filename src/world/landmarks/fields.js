@@ -19,22 +19,11 @@ import { terrainHeight } from '../terrain.js';
 import { SWAY, detailMap, groundMaterial } from '../detail.js';
 import { STALKS, SUNK, cropStalks } from '../stalks.js';
 import { TRAMPLE_PARS, cutTrample, growsTall, pressTrample, trampleUniforms } from '../trample.js';
-import { PartsBuilder, flatMaterial, smoothColorMaterial, createSmoke } from '../build.js';
-import {
-  Faces,
-  addBench,
-  addChimney,
-  addDoor,
-  addFlowerBox,
-  addGableRoof,
-  addLogStack,
-  addWallLamp,
-  addWindow,
-  gabledHouse,
-  wallShadeAt,
-  wallsOf,
-} from './house.js';
+import { PartsBuilder, smoothColorMaterial, createSmoke } from '../build.js';
+import { createGulls, followPlough } from '../gulls.js';
+import { farmBuilding, roundBale, within } from './farmbuildings.js';
 import { framer } from './frame.js';
+import { building } from './homes.js';
 import { drawModel, meshesOf } from './onemodel.js';
 
 /** Width of one pass of the plough or the mower. */
@@ -1165,113 +1154,61 @@ export function chaffCloud(scene) {
   return mesh;
 }
 
-/** Gulls that wheel round behind the plough, looking for worms. One instanced mesh. */
-export function gullFlock(scene, count) {
-  const parts = new PartsBuilder()
-    .box(0.5, 0.16, 0.18, '#f4f3ec')
-    .box(0.14, 0.12, 0.12, '#f4f3ec', { x: 0.3, y: 0.06 })
-    .box(0.08, 0.04, 0.05, '#e0b649', { x: 0.4, y: 0.05 });
-  for (const side of [-1, 1]) {
-    parts.box(0.3, 0.03, 0.55, '#dfe2df', { y: 0.1, z: side * 0.32, rx: side * 0.35 });
-    parts.box(0.22, 0.03, 0.4, '#5d625f', { x: -0.02, y: 0.24, z: side * 0.75, rx: side * -0.15 });
-  }
-  const mesh = new THREE.InstancedMesh(parts.geometry(), flatMaterial('#ffffff', { vertexColors: true }), count);
-  scene.add(mesh);
-  return mesh;
-}
+/** Where the cottage and the shed stand at the end of the track, each as [to the right, to the front] of the farmstead. */
+const COTTAGE = [-5.6, -2.4];
+const SHED = [4.6, -2.8];
 
-/** The white between the logs of the cottage, and the boards round its roof. */
-const CHINKING = '#efe8d8';
-
-/** The cottage, the shed and the bales where the track ends. */
+/** The cottage and the shed where the track ends, whose roofs can be seen from the valley. What stands round them is farmsteadYard. */
 function buildFarmstead(scene, parts, obstacles) {
   const frame = framer(FARMSTEAD);
-  const { at, local, rotation } = frame;
-  const turned = rotation + Math.PI / 2;
+  const { rotation } = frame;
 
-  // A log cottage: dark timber with white chinking between the logs, on a stone footing.
-  const cottage = { x: -4, z: -2, width: 7, depth: 5 };
-  const [base, eave] = [0.2, 3];
-  const walls = gabledHouse(parts, frame, {
-    ...cottage,
-    base,
-    eave,
-    ridge: 5.5,
-    overhang: 0.5,
-    ridgeAlong: 'x',
-    walls: '#6e4d34',
-    gables: '#7d5a3d',
-    roof: '#58514b',
-    trim: CHINKING,
-    footing: { height: 0.3, out: 0.3 },
+  // The log cottage of the lakeland's hamlet (models/logcottage.py).
+  const cottage = within(frame, ...COTTAGE);
+  const home = building('logcottage');
+  home.add(parts, cottage.at(0, 0, 0), ['body', 'roof', 'door', 'shutters'], false, {
+    roof: '#6b625a',
+    door: '#4f5e52',
+    shutters: '#4f5e52',
   });
-  // The chinking is shaded as the logs are: darker towards the ground and under the eaves.
-  const chinking = new Faces();
-  for (let k = 0; k < 6; k++) {
-    const h = 0.6 + k * 0.42;
-    const shade = wallShadeAt(base, eave, h);
-    chinking.box([-3.52, h - 0.035, -2.52], [3.52, h + 0.035, 2.52], CHINKING, { shade: () => shade });
-  }
-  parts.add(chinking.geometry(), null, at(cottage.x, 0, cottage.z));
-  // The door and its step, windows with boxes of flowers, a bench by the door and the firewood behind the house.
-  const on = wallsOf(frame, cottage);
-  addChimney(parts, at(cottage.x + 2, 4.7, cottage.z - 0.8), { size: 0.7, from: 0.6, top: 1.35 });
-  addDoor(parts, on.front(-1.6, 0.3), { width: 1, height: 1.95, color: '#4f5e52', frame: '#f1ede2', rise: 0.3 });
-  addWallLamp(parts, on.front(-0.75, 2.2));
-  for (const lx of [0.4, 2.2]) {
-    addWindow(parts, on.front(lx, 1.75), { width: 0.85, height: 0.9 });
-    addFlowerBox(parts, on.front(lx, 1.75), { width: 0.95, drop: 0.65 });
-  }
-  for (const lx of [-1.8, 1.8]) addWindow(parts, on.back(lx, 1.75), { width: 0.85, height: 0.9 });
-  for (const end of ['left', 'right']) addWindow(parts, on[end](0, 4), { width: 0.65, height: 0.7 });
-  obstacles.push(
-    walls,
-    addBench(parts, on.front(-2.8, 0), { width: 1.2 }),
-    addLogStack(parts, on.back(0, 0), { width: 1.8, rows: 3 }),
-  );
+  obstacles.push({ ...cottage.local(0, 0), halfX: 5.45, halfZ: 3.7, rotation, radius: 0 });
+  // An open shed for the tractors against the end of it.
+  farmBuilding(parts, obstacles, within(frame, ...SHED), 'cartshed');
+  const top = home.hinge('smoke');
+  return createSmoke(scene, cottage.at(top.x, top.y, top.z), { rise: 7, size: 0.45 });
+}
 
-  // An open shed for the tractors, with bales stacked at the back.
-  const shed = { x: 7, z: -3 };
-  for (const lx of [-2.6, 2.6]) {
-    for (const lz of [-2.2, 2.2]) {
-      parts.box(0.22, 3.2, 0.22, '#7a5a3e', at(shed.x + lx, 1.6, shed.z + lz));
-      obstacles.push({ ...local(shed.x + lx, shed.z + lz), radius: 0.3 });
-    }
-  }
-  addGableRoof(parts, at(shed.x, 0, shed.z, { ry: turned }), {
-    width: 5.4,
-    depth: 4.6,
-    eave: 3.1,
-    ridge: 4.3,
-    overhang: 0.35,
-    roof: '#6f6b63',
-  });
-  // Two bales resting in the hollows between three, as low as they go between them.
-  for (const [lx, ly] of [
-    [-1.4, 0.6],
-    [0, 0.6],
-    [1.4, 0.6],
-    [-0.7, 1.55],
-    [0.7, 1.55],
-  ]) {
-    parts.add(
-      new THREE.CylinderGeometry(0.6, 0.6, 1.1, 10),
-      '#d9c071',
-      at(shed.x + lx, ly, shed.z - 1.4, { rx: Math.PI / 2 }),
-    );
-  }
-  for (const [lx, lz] of [
-    [-11.5, 2],
-    [-12.6, 4.4],
-  ]) {
-    parts.add(
-      new THREE.CylinderGeometry(0.75, 0.75, 1.2, 10),
-      '#d9c071',
-      at(lx, 0.72, lz, { rz: Math.PI / 2, ry: rotation + lx }),
-    );
-    obstacles.push({ ...local(lx, lz), radius: 0.9 });
-  }
-  return createSmoke(scene, at(cottage.x + 2, 6.2, cottage.z - 0.8), { rise: 7, size: 0.45 });
+/**
+ * The low things round the cottage and the shed: the steps, the bench and the firewood, the bales in the shed and two more
+ * by the cottage's other end. They are a place of their own, as a hill hides them from where the game starts, which
+ * their roofs stand over, and so what they are made from can come later (BEHIND_HILLS in index.js).
+ */
+export function buildFarmsteadYard(scene, obstacles) {
+  const parts = new PartsBuilder();
+  const frame = framer(FARMSTEAD);
+  const { rotation } = frame;
+  // What is built on to the cottage is a model of its own, made in the cottage's frame.
+  const cottage = within(frame, ...COTTAGE);
+  building('cottageyard').add(parts, cottage.at(0, 0, 0), ['steps', 'bench', 'woodpile'], false, {});
+  for (const [x, z, halfX, halfZ] of [
+    [1.1, 3.95, 0.8, 0.45],
+    [-2.55, 3.85, 0.95, 0.22],
+    [3.35, -3.95, 1.25, 0.3],
+  ])
+    obstacles.push({ ...cottage.local(x, z), halfX, halfZ, rotation, radius: 0 });
+  const shed = within(frame, ...SHED);
+  // Three bales along its back wall and two before them, none on top of another: that one would be seen from the valley.
+  for (const bale of [
+    [-2.6, -1.3, Math.PI / 2],
+    [-1.1, -1.3, Math.PI / 2],
+    [0.4, -1.3, Math.PI / 2],
+    [-2.55, 0.2, Math.PI / 2],
+    [-1.05, 0.15, Math.PI / 2],
+  ])
+    roundBale(parts, [], shed, bale);
+  roundBale(parts, obstacles, frame, [-12.3, 1.2, 0.3]);
+  roundBale(parts, obstacles, frame, [-12.9, 2.9, -0.4]);
+  scene.add(parts.mesh());
 }
 
 export function buildFields(scene, obstacles) {
@@ -1324,7 +1261,6 @@ export function buildFields(scene, obstacles) {
     if (worker.standing) scene.add(worker.standing.mesh);
   }
   shareGround(workers);
-  const gulls = gullFlock(scene, 4);
   const chaff = chaffCloud(scene);
   // Everywhere the machines take them, out to the plots' far corners and a little beyond, so
   // neither is drawn while the fields are out of view.
@@ -1339,7 +1275,8 @@ export function buildFields(scene, obstacles) {
   const middle = new THREE.Vector3(FIELDS.x, terrainHeight(FIELDS.x, FIELDS.z), FIELDS.z);
   const area = new THREE.Sphere().setFromPoints(corners, middle);
   area.radius += 15;
-  gulls.boundingSphere = chaff.boundingSphere = area;
+  chaff.boundingSphere = area;
+  const gulls = createGulls(scene, 4, { middle: area.center, reach: area.radius });
   const dummy = new THREE.Object3D();
   const colliders = [];
   /** The ground the plough's shares are in. */
@@ -1388,7 +1325,8 @@ export function buildFields(scene, obstacles) {
       const farFromFields = distance > 220;
       // From the valley the machines are specks; skip drawing them.
       const inSight = distance < 330;
-      gulls.visible = chaff.visible = inSight;
+      chaff.visible = inSight;
+      gulls.show(inSight);
       for (const worker of workers) worker.machine.root.visible = inSight;
       for (const worker of workers) {
         const { route, machine } = worker;
@@ -1483,20 +1421,7 @@ export function buildFields(scene, obstacles) {
       }
       chaff.instanceMatrix.needsUpdate = true;
 
-      // The gulls circle a few metres behind the plough.
-      for (let i = 0; i < 4; i++) {
-        const a = time * (0.5 + i * 0.07) + i * 1.7;
-        const cx = plougher.position.x - plougher.facing.x * 7;
-        const cz = plougher.position.z - plougher.facing.z * 7;
-        const radius = 3.5 + i * 0.8;
-        const x = cx + Math.cos(a) * radius;
-        const z = cz + Math.sin(a) * radius;
-        dummy.position.set(x, terrainHeight(x, z) + 3 + Math.sin(time * 1.3 + i) * 0.8 + i * 0.4, z);
-        dummy.rotation.set(0.3, -a - Math.PI / 2, 0, 'YXZ'); // flying round the circle, banked into it
-        dummy.updateMatrix();
-        gulls.setMatrixAt(i, dummy.matrix);
-      }
-      gulls.instanceMatrix.needsUpdate = true;
+      followPlough(gulls, time, plougher.position, plougher.facing);
     },
   };
 }

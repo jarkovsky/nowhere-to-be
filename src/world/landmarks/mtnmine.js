@@ -46,6 +46,7 @@ import {
   inHall,
   mineLight,
 } from '../mineplan.js';
+import { building } from './homes.js';
 import { ORE_FOOT, addCart, addOre } from './mine.js';
 
 const M = MOUNTAINS;
@@ -99,14 +100,7 @@ const ROCK = [new THREE.Color('#8b8478'), new THREE.Color('#6d685f'), new THREE.
 const GRAVEL = new THREE.Color('#6c645a');
 const DUST = new THREE.Color('#877c6c');
 const TIMBER = new THREE.Color('#7a5a3c');
-const OLD_TIMBER = '#6b5038';
-const STEEL = '#5f6669';
-const RAIL = '#8a8c8a';
-const SLEEPER = '#5a4636';
-const CONCRETE = '#b0aca1';
-const YELLOW = '#e2b23a';
 const RUST = '#8f4a30';
-const DARK_STEEL = '#3d4346';
 const ICE = new THREE.Color('#9fdcff');
 const AMBER = new THREE.Color('#ffb44d');
 
@@ -340,6 +334,18 @@ const yawAt = s => {
 };
 /** The turn about Y of something facing the middle of the hall from `angle` round it. */
 const facingIn = angle => Math.atan2(-Math.cos(angle), -Math.sin(angle));
+
+/** What lays a piece that runs 1 m along +Z (or `long` metres) from `a` to `b`, each { x, y, z }, stretched to reach. */
+export function between(a, b, long = 1) {
+  const way = new THREE.Vector3().subVectors(b, a);
+  const length = way.length();
+  way.divideScalar(length);
+  const side = new THREE.Vector3(way.z, 0, -way.x);
+  if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+  side.normalize();
+  const up = new THREE.Vector3().crossVectors(way, side);
+  return new THREE.Matrix4().makeBasis(side, up, way.multiplyScalar(length / long)).setPosition(a.x, a.y, a.z);
+}
 
 /** How much the rock stands out past the line of a wall: 0 to `amount`, never into the bore or the hall. */
 const roughness = (a, b, amount) => valueNoise(a * 0.73 + 3.1, b * 1.31 - 2.7, 613) * amount;
@@ -746,36 +752,97 @@ function hallColumns(openings, step) {
 }
 
 const WALL_ROWS = 5;
-const DOME_ROWS = 7;
+/** How many rows of the dome the wall's columns run on up into, of as many as would take it to its middle. */
+const DOME = { rows: 7, straight: 2 };
+/** The vault above those: rings of ever fewer corners, `out` from its middle as a share of the hall's radius. */
+const VAULT = [
+  { out: 0.8, count: 58 },
+  { out: 0.67, count: 47 },
+  { out: 0.52, count: 36 },
+  { out: 0.38, count: 25 },
+  { out: 0.23, count: 15 },
+  { out: 0.1, count: 6 },
+];
+
+/** How far the hall's rock stands out past its line, 0 to `amount`. */
+const hallRough = (angle, y, amount) =>
+  fractalNoise(Math.cos(angle) * 5 + y * 0.21 + 9, Math.sin(angle) * 5 - y * 0.17, 2, 631) * amount;
+/** -0.5 to 0.5, another for every corner (i, j) of the hall's rock: no two of its cells are of one size. */
+const astray = (i, j, seed) => valueNoise(i, j, seed) - 0.5;
+
+/** The corner of the dome at `angle`, `turn` up from the wall (0) to its middle (a quarter turn). */
+function domeAt(angle, turn) {
+  const [R, wall, j] = [hallRadius(angle), hallWall(angle), (turn / (Math.PI / 2)) * DOME.rows];
+  const r = (R + hallRough(angle, wall + j, 1.4)) * Math.cos(turn);
+  const y =
+    wall + (HALL.height - wall) * Math.sin(turn) + (hallRough(angle + 2, j * 3.1, 1.6) - 0.8) * Math.sin(turn * 2);
+  return [HALL.x + Math.cos(angle) * r, F + y, HALL.z + Math.sin(angle) * r];
+}
 
 /**
- * The hall's wall and dome, as rows of corners up each column: rough rock standing out past the
+ * The hall's wall and the foot of its dome, as rows of corners up each column: rough rock standing out past the
  * wall's line, true along the edges of the openings, where the linings meet it.
  */
 function hallProfile(columns) {
-  const rough = (angle, y, amount) =>
-    fractalNoise(Math.cos(angle) * 5 + y * 0.21 + 9, Math.sin(angle) * 5 - y * 0.17, 2, 631) * amount;
-  return columns.map(({ angle, bottom, point }) => {
-    const R = hallRadius(angle);
+  const count = columns.length;
+  const gap = i => Math.abs(angleDelta(columns[i % count].angle, columns[(i + 1) % count].angle));
+  return columns.map(({ angle, bottom, point }, i) => {
+    const room = Math.min(gap(i + count - 1), gap(i));
     const wall = hallWall(angle);
     const rows = [];
     for (let j = 0; j <= WALL_ROWS; j++) {
-      const y = lerp(bottom, wall, j / WALL_ROWS);
       if (j === 0 && point) {
         rows.push(point);
         continue;
       }
-      const out = point ? (j / WALL_ROWS) * rough(angle, y, 0.9) : rough(angle, y, 0.9) * smoothstep(y, -0.5, 1.2);
-      rows.push([HALL.x + Math.cos(angle) * (R + out), F + y, HALL.z + Math.sin(angle) * (R + out)]);
+      const high = (wall - bottom) / WALL_ROWS;
+      const y = bottom + high * (j + (j ? astray(i, j, 643) * 0.8 : 0));
+      const at = angle + (j ? astray(i, j, 647) * room * 0.8 : 0);
+      const out = hallRough(at, y, 0.9) * (point ? j / WALL_ROWS : smoothstep(y, -0.5, 1.2));
+      const r = hallRadius(at) + out;
+      rows.push([HALL.x + Math.cos(at) * r, F + y, HALL.z + Math.sin(at) * r]);
     }
-    for (let j = 1; j < DOME_ROWS; j++) {
-      const turn = (j / DOME_ROWS) * (Math.PI / 2);
-      const r = (R + rough(angle, wall + j, 1.4)) * Math.cos(turn);
-      const y =
-        wall + (HALL.height - wall) * Math.sin(turn) + (rough(angle + 2, j * 3.1, 1.6) - 0.8) * Math.sin(turn * 2);
-      rows.push([HALL.x + Math.cos(angle) * r, F + y, HALL.z + Math.sin(angle) * r]);
+    for (let j = 1; j <= DOME.straight; j++) {
+      const [across, up] = [astray(i, j, 653) * room * 0.8, astray(i, j, 659) * 0.6];
+      rows.push(domeAt(angle + across, ((j + up) / DOME.rows) * (Math.PI / 2)));
     }
     return rows;
+  });
+}
+
+/**
+ * Closes the vault over the last row of the wall's columns: ring after ring of fewer corners, none of them quite
+ * in its ring, and over the last a few faces that meet beside the hall's middle.
+ */
+function* buildVault(faces, foot, rock, towards) {
+  const angleOf = p => Math.atan2(p[2] - HALL.z, p[0] - HALL.x);
+  const round = ring => ring.map(point => ({ point, angle: angleOf(point) })).sort((p, q) => p.angle - q.angle);
+  let below = round(foot);
+  for (const [k, { out, count }] of VAULT.entries()) {
+    const above = round(
+      Array.from({ length: count }, (_, i) => {
+        const angle = ((i + 0.35 * k + astray(i, k, 661) * 0.7) / count) * Math.PI * 2;
+        const at = domeAt(angle, Math.acos(out + astray(i, k, 673) * 0.08));
+        // Higher here and lower there towards the middle, where a slab has come away, never lower than the dome was.
+        at[1] += valueNoise(i * 0.7, k, 677) * 1.1 * (1 - out);
+        return at;
+      }),
+    );
+    // Round both rings at once, each time on along the one whose next corner comes first.
+    const [n, m] = [below.length, above.length];
+    const turned = (ring, i) => ring[i % ring.length].angle + Math.floor(i / ring.length) * Math.PI * 2;
+    for (let i = 0, j = 0; i < n || j < m; ) {
+      const [p, q] = [below[i % n].point, above[j % m].point];
+      if (j >= m || (i < n && turned(below, i + 1) < turned(above, j + 1)))
+        faces.triangle(p, below[++i % n].point, q, rock, { towards });
+      else faces.triangle(p, above[++j % m].point, q, rock, { towards });
+    }
+    below = above;
+    yield 'hall';
+  }
+  const top = [HALL.x + 0.7, F + HALL.height + 0.4, HALL.z - 0.5];
+  below.forEach(({ point }, i) => {
+    faces.triangle(point, below[(i + 1) % below.length].point, top, rock, { towards });
   });
 }
 
@@ -795,20 +862,42 @@ function hallRockAt(corner, out) {
 function* buildHall(faces, openings) {
   const columns = hallColumns(openings, 0.06);
   const profile = hallProfile(columns);
+  const isUpright = (p, q) => Math.abs(p.angle - q.angle) < 1e-9;
+  // Over the upright edge of an opening the rock has one line up to the dome, whichever side of it the wall is on:
+  // the rough of two would stand apart and show the sky between them.
+  columns.forEach((p, i) => {
+    const n = (i + 1) % columns.length;
+    if (!isUpright(p, columns[n])) return;
+    const [low, high] = p.bottom < columns[n].bottom ? [i, n] : [n, i];
+    profile[low] = [profile[low][0], ...profile[high].slice(1)];
+  });
   yield 'hall';
   const middle = [HALL.x, F + 4, HALL.z];
-  const top = [HALL.x, F + HALL.height, HALL.z];
   const rock = painted(hallRockAt, 0.3);
   for (let i = 0; i < columns.length; i++) {
     const [p, q] = [columns[i], columns[(i + 1) % columns.length]];
     const [a, b] = [profile[i], profile[(i + 1) % columns.length]];
-    // Two corners of an opening at the same angle, one above the other: no wall between them.
-    if (Math.abs(p.angle - q.angle) < 1e-9) continue;
-    for (let j = 0; j < a.length - 1; j++) faces.quad(a[j], b[j], a[j + 1], b[j + 1], rock, { towards: middle });
+    // Two corners of an opening at the same angle, one above the other: no wall between them but what closes the edge.
+    if (isUpright(p, q)) {
+      const [low, high] = p.bottom < q.bottom ? [a, b] : [b, a];
+      faces.triangle(low[0], high[0], high[1], rock, { towards: middle });
+      continue;
+    }
+    for (let j = 0; j < a.length - 1; j++) {
+      // Cut from corner to corner one way or the other.
+      const [l, r] = astray(i, j, 683) > 0 ? [a, b] : [b, a];
+      faces.quad(l[j], r[j], l[j + 1], r[j + 1], rock, { towards: middle });
+    }
     yield 'hall';
-    faces.triangle(a.at(-1), b.at(-1), top, rock, { towards: middle });
     if (i % 24 === 23) yield 'hall';
   }
+  const ends = profile.filter((_, i) => !isUpright(columns[i], columns[(i + 1) % columns.length]));
+  yield* buildVault(
+    faces,
+    ends.map(rows => rows.at(-1)),
+    rock,
+    middle,
+  );
   yield 'hall';
 
   // The floor, out under the foot of the rock all round.
@@ -933,7 +1022,7 @@ function galleryRings(which) {
 
 /** The galleries' linings and floors, dark further in, and the timber frame round each mouth. */
 function buildGalleries(faces, galleries, frames) {
-  for (const [which, { rings }] of Object.entries(galleries)) {
+  for (const { rings } of Object.values(galleries)) {
     const depth = (corner, out) => {
       rockAt(corner, out);
       const r = Math.hypot(corner[0] - HALL.x, corner[2] - HALL.z);
@@ -969,19 +1058,18 @@ function buildGalleries(faces, galleries, frames) {
     const dark = (_corner, _normal, out) => out.setRGB(0.08, 0.075, 0.07);
     for (let k = 0; k < GALLERY.length - 1; k++)
       faces.triangle(last[k].point, last[k + 1].point, middle, dark, { towards: back });
-    // A timber frame round the mouth: a post either side and a cap over it.
-    const ring = rings[0];
-    const yaw = (() => {
-      const [p, q] = [rings[0][4].point, rings[1][4].point];
-      return Math.atan2(q[0] - p[0], q[2] - p[2]);
-    })();
-    for (const k of [1, GALLERY.length - 2]) {
-      const [x, , z] = ring[k].point;
-      frames.box(0.26, 2.2, 0.26, OLD_TIMBER, { x, y: TRAIN_LOOP.height + 1.1, z, ry: yaw });
-    }
-    const [x, , z] = ring[4].point;
-    frames.box(3.1, 0.3, 0.3, OLD_TIMBER, { x, y: TRAIN_LOOP.height + 2.35, z, ry: yaw + Math.PI / 2 });
-    void which;
+    // A timber frame round the mouth, along the line of the hall's wall, which the train goes through aslant.
+    const [p, q] = [rings[0][1].point, rings[0][GALLERY.length - 2].point];
+    const wide = Math.hypot(q[0] - p[0], q[2] - p[2]);
+    building('boreworks').addAt(
+      frames,
+      'mouth',
+      new THREE.Matrix4().compose(
+        new THREE.Vector3((p[0] + q[0]) / 2, TRAIN_LOOP.height, (p[2] + q[2]) / 2),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(p[2] - q[2], q[0] - p[0])),
+        new THREE.Vector3(wide / 2.7, 1, 1),
+      ),
+    );
   }
 }
 
@@ -1060,64 +1148,15 @@ function buildPortalFaces(grid, rings) {
   return meshes;
 }
 
-/** The south portal's heavy timber, the north portal's concrete collar, and a lamp over each. */
-function buildPortals(parts, glow) {
-  // The south portal: two great posts and a cap, boards over the cap up into the arch, and struts.
-  {
-    const s = MINE_S.south - 0.3;
-    const yaw = yawAt(s);
-    const at = (u, h) => {
-      const [x, y, z] = onWay(s, u, h);
-      return { x, y, z, ry: yaw };
-    };
-    for (const side of [-1, 1]) {
-      parts.box(0.6, BORE.cap + 0.62, 0.6, OLD_TIMBER, at(side * (BORE.half + 0.25), (BORE.cap + 0.62) / 2 - 0.1));
-      // A knee brace from the post up to the cap.
-      const [from, to] = [
-        at(side * (BORE.half - 0.02), BORE.cap - 0.9),
-        at(side * (BORE.half - 0.95), BORE.cap + 0.05),
-      ];
-      parts.beam(from, to, 0.26, OLD_TIMBER);
-    }
-    parts.box(2 * BORE.half + 1.4, 0.62, 0.66, OLD_TIMBER, at(0, BORE.cap + 0.31));
-    for (let h = BORE.cap + 0.78; h < BORE.crown - 0.05; h += 0.3) {
-      const half = BORE.half * Math.sqrt(Math.max(0, 1 - ((h + 0.14 - BORE.wall) / (BORE.crown - BORE.wall)) ** 2));
-      if (half < 0.4) continue;
-      parts.box(half * 2, 0.26, 0.12, '#7d6146', at(0, h));
-    }
-    // The lamp, on a bracket out from the boards over the cap's middle.
-    const out = (u, h, ahead) => {
-      const [x, y, z] = onWay(s - ahead, u, h);
-      return { x, y, z, ry: yaw };
-    };
-    parts.box(0.1, 0.1, 0.5, STEEL, out(0, BORE.cap + 1.45, 0.2));
-    const lamp = out(0, BORE.cap + 1.2, 0.4);
-    parts.box(0.42, 0.3, 0.42, STEEL, { ...lamp, y: lamp.y + 0.12 });
-    glow.box(0.32, 0.28, 0.32, '#ffffff', { ...lamp, y: lamp.y - 0.14 });
-  }
-  // The north portal: a collar of concrete blocks round the arch, standing a little proud of the rock.
-  {
-    const s = MINE_S.north + 0.25;
-    const yaw = yawAt(s);
-    const at = (u, h, extra = {}) => {
-      const [x, y, z] = onWay(s, u, h);
-      return { x, y, z, ry: yaw, ...extra };
-    };
-    for (let k = 0; k <= ARCH; k++) {
-      const t = (k / ARCH) * Math.PI;
-      const [u, h] = [Math.cos(t) * (BORE.half + 0.45), BORE.wall + (BORE.crown - BORE.wall + 0.45) * Math.sin(t)];
-      const slope = Math.atan2(
-        (BORE.crown - BORE.wall + 0.45) * Math.cos(t) * BORE.half,
-        -(BORE.half + 0.45) * Math.sin(t) * (BORE.crown - BORE.wall),
-      );
-      parts.box(0.9, 1.3, 0.8, CONCRETE, at(u, h, { rz: slope }));
-    }
-    for (const side of [-1, 1])
-      parts.box(1, BORE.wall + 1, 0.8, CONCRETE, at(side * (BORE.half + 0.4), BORE.wall / 2 - 0.5));
-    const lamp = at(0, BORE.crown + 1.15);
-    parts.box(0.12, 0.6, 0.5, STEEL, { ...lamp, y: lamp.y + 0.2 });
-    parts.box(0.5, 0.26, 0.5, STEEL, { ...lamp, y: lamp.y - 0.05 });
-    glow.box(0.38, 0.12, 0.38, '#ffffff', { ...lamp, y: lamp.y - 0.22 });
+/** The south portal's heavy timber and the north portal's concrete collar, each with a lamp over it (models/minemouth.py). */
+function buildPortals(parts) {
+  const mouths = building('minemouth');
+  for (const [piece, s, turn] of [
+    ['timber', MINE_S.south - 0.3, Math.PI],
+    ['concrete', MINE_S.north + 0.25, 0],
+  ]) {
+    const [x, y, z] = onWay(s, 0, 0);
+    mouths.add(parts, { x, y, z, ry: yawAt(s) + turn }, [piece]);
   }
 }
 
@@ -1125,43 +1164,36 @@ function buildPortals(parts, glow) {
 
 /**
  * Everything fixed in the mine, painted in its light: the timber sets in the south bore, the bolts
- * and mesh in the north, the pipe and cable, the rails, the lamps' housings, the floodlights, the
- * drill rig, the miners' corner, the chute and the crystals. The glowing parts of the lamps go to `glow`.
+ * and mesh in the north, the pipe and cable, the rails, the lamps, the floodlights, all out of the kit
+ * models/boreworks.py; the drill rig, the miners' corner and the chute; and the crystals. The glass of the
+ * lamps goes to `glow`.
  */
-function* buildFittings(parts, thin, glow, crystals, rings, rock) {
+function* buildFittings(parts, glow, crystals, rings, rock) {
+  const kit = building('boreworks');
   // The south bore's timber sets: a post either side and a cap across, every few metres.
   for (let s = SETS.from; s <= SETS.to; s += SETS.step) {
-    const yaw = yawAt(s);
-    const at = (u, h) => {
-      const [x, y, z] = onWay(s, u, h);
-      return { x, y, z, ry: yaw };
-    };
-    for (const side of [-1, 1]) {
-      parts.box(0.32, BORE.cap + 0.02, 0.32, OLD_TIMBER, at(side * POST, BORE.cap / 2));
-      yield 'geometry';
-      // A wedge block over each post, where the cap rests on it.
-      parts.box(0.36, 0.12, 0.34, '#5c442f', at(side * POST, BORE.cap + 0.04));
-    }
-    parts.box(2 * BORE.half, 0.34, 0.32, OLD_TIMBER, at(0, BORE.cap + 0.27));
+    const [x, y, z] = onWay(s, 0, 0);
+    kit.addAlone(parts, 'set', { x, y, z, ry: yawAt(s) });
+    yield 'geometry';
   }
   yield 'fittings';
   // The north bore's bolts, at the corners of its lining, and the mesh over its roof.
   {
     const list = rings.north;
+    const turn = new THREE.Quaternion();
     for (let i = 1; i < list.length - 1; i++) {
       for (let k = 1; k < SECTION.length - 1; k++) {
         const { point, s, u, h } = list[i][k];
         if ((i + k) % 2 || h < 2.2) continue;
-        const inward = [-Math.sign(u) * (h < BORE.wall ? 1 : 0.5), h < BORE.wall ? 0 : -1];
-        const p = PATH.offset(s, u + inward[0] * 0.04);
+        // Each plate looks in from the rock: level off a wall, down and in from the roof.
+        const down = h < BORE.wall ? 0 : Math.atan2(h - BORE.wall, Math.abs(u) + 0.01);
+        turn.setFromEuler(new THREE.Euler(down, yawAt(s) + (Math.sign(u) * Math.PI) / 2, 0, 'YXZ'));
+        kit.addAt(
+          parts,
+          'plate',
+          new THREE.Matrix4().compose(new THREE.Vector3(...point), turn, new THREE.Vector3(1, 1, 1)),
+        );
         yield 'fittings';
-        thin.box(0.2, 0.2, 0.05, '#9a9890', {
-          x: p.x,
-          y: point[1] + inward[1] * 0.04,
-          z: p.z,
-          ry: yawAt(s) + Math.PI / 2,
-          rx: h < BORE.wall ? 0 : Math.atan2(-u, 2),
-        });
       }
       if (i % 20 === 19) yield 'fittings';
     }
@@ -1174,9 +1206,11 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
     };
     for (let i = 1; i < list.length - 2; i++) {
       for (let k = 2; k < SECTION.length - 2; k++) {
-        thin.beam(inset(list[i][k]), inset(list[i + 1][k]), 0.03, '#4c5052');
+        kit.addAt(parts, 'wire', between(inset(list[i][k]), inset(list[i + 1][k])));
         yield 'fittings';
-        thin.beam(inset(list[i][k]), inset(list[i][k + 1]), 0.03, '#4c5052');
+        // A little higher, to lie over the others where they cross.
+        const [p, q] = [inset(list[i][k]), inset(list[i][k + 1])];
+        kit.addAt(parts, 'wire', between({ ...p, y: p.y + 0.01 }, { ...q, y: q.y + 0.01 }));
       }
       if (i % 10 === 9) yield 'fittings';
     }
@@ -1196,123 +1230,93 @@ function* buildFittings(parts, thin, glow, crystals, rings, rock) {
       const p = PATH.offset(s, u);
       return { x: p.x, y: F + h, z: p.z };
     };
-    const [pipe, cable] = south ? [-(POST - 0.16 - 0.1), -(POST - 0.16 - 0.03)] : [-BORE.half + 0.2, -BORE.half + 0.2];
+    const [pipe, cable] = south ? [-(POST - 0.16 - 0.18), -(POST - 0.16 - 0.03)] : [-BORE.half + 0.2, -BORE.half + 0.2];
     for (let i = 0; i < stops.length - 1; i++) {
       const [s0, s1] = [stops[i], stops[i + 1]];
-      parts.beam(at(s0, pipe, 2.5), at(s1, pipe, 2.5), 0.22, '#6f7b6f');
-      // The cable sags a little between its hooks.
-      const mid = (s0 + s1) / 2;
-      thin.beam(at(s0, cable, 3.3), at(mid, cable, 3.18), 0.06, '#2f2f2f');
+      kit.addAt(parts, 'pipe', between(at(s0, pipe, 2.5), at(s1, pipe, 2.5)));
+      kit.addAt(parts, 'cable', between(at(s0, cable, 3.3), at(s1, cable, 3.3)));
       yield 'fittings';
-      thin.beam(at(mid, cable, 3.18), at(s1, cable, 3.3), 0.06, '#2f2f2f');
+      if (i) kit.addAlone(parts, 'collar', { ...at(south ? s0 + 0.35 : s0 + 0.2, pipe, 2.5), ry: yawAt(s0) });
       if (south) continue;
       // A bracket under the pipe and a hook over the cable, out from the rock.
       for (const [h, lift] of [
-        [2.5, -0.13],
+        [2.5, -0.145],
         [3.3, -0.04],
       ]) {
         const p = PATH.at(s0);
         const middle = PATH.offset(s0, pipe);
         const { distance } = rock.wall(middle.x, F + h + lift, middle.z, p.dz, -p.dx);
         yield 'fittings';
-        const reach = distance + 0.12;
-        const centre = PATH.offset(s0, pipe - reach / 2 + 0.08);
-        thin.box(reach + 0.16, 0.06, 0.08, STEEL, { x: centre.x, y: F + h + lift, z: centre.z, ry: yawAt(s0) });
+        kit.addAt(parts, 'arm', between(at(s0, pipe + 0.16, h + lift), at(s0, pipe - distance - 0.12, h + lift)));
       }
     }
   }
   yield 'fittings';
+  /** A lamp (the kit's piece called `name`) about { x, y, z }, hung from a bracket `over` it that runs `reach` metres back along (ox, oz) to the rock. */
+  const hang = (name, { x, y, z }, ry, over, ox, oz, reach) => {
+    const top = y + over;
+    kit.addAt(parts, 'arm', between({ x, y: top, z }, { x: x + ox * reach, y: top, z: z + oz * reach }));
+    kit.addAlone(parts, name, { x, y, z, ry });
+    kit.addAlone(glow, `${name}.glow`, { x, y, z, ry });
+  };
   // The bores' lamps: in the south bore a caged lamp hung on a post, in the north on a bracket off the rock.
   for (const lamp of BORE_LAMPS) {
-    const yaw = yawAt(lamp.s);
     const p = PATH.at(lamp.s);
     const south = lamp.s < MINE_S.hall;
-    const { distance } = rock.wall(lamp.x, lamp.y + 0.2, lamp.z, -p.dz, p.dx);
-    const reach = south ? 0.4 : distance + 0.12;
-    const [cx, cz] = [lamp.x - (p.dz * reach) / 2, lamp.z + (p.dx * reach) / 2];
-    parts.box(0.08, 0.08, reach, STEEL, { x: cx, y: lamp.y + 0.2, z: cz, ry: yaw + Math.PI / 2 });
-    parts.box(0.34, 0.08, 0.4, STEEL, { x: lamp.x, y: lamp.y + 0.2, z: lamp.z, ry: yaw });
-    glow.box(0.26, 0.28, 0.32, '#ffffff', { x: lamp.x, y: lamp.y, z: lamp.z, ry: yaw });
+    const { distance } = rock.wall(lamp.x, lamp.y + 0.3, lamp.z, -p.dz, p.dx);
+    hang('lamp', lamp, yawAt(lamp.s), 0.3, -p.dz, p.dx, south ? 0.4 : distance + 0.12);
   }
   // The hall's lamps, and the ledge's: each on a bracket out from the rock.
-  const bracket = (angle, x, y, z, size) => {
-    const [ox, oz] = [Math.cos(angle), Math.sin(angle)];
-    const reach = rock.reach(x, y, z, ox, oz) + 0.12;
-    parts.box(size, size, reach, STEEL, { x: x + (ox * reach) / 2, y, z: z + (oz * reach) / 2, ry: facingIn(angle) });
+  const offRock = (name, lamp, ry, over) => {
+    const [ox, oz] = [Math.cos(lamp.angle), Math.sin(lamp.angle)];
+    hang(name, lamp, ry, over, ox, oz, rock.reach(lamp.x, lamp.y + over, lamp.z, ox, oz) + 0.12);
   };
   for (const lamp of [...HALL_LAMPS, ...LEDGE_LAMPS]) {
-    const ry = facingIn(lamp.angle);
     yield 'fittings';
-    bracket(lamp.angle, lamp.x, lamp.y + 0.2, lamp.z, 0.08);
-    parts.box(0.4, 0.08, 0.36, STEEL, { x: lamp.x, y: lamp.y + 0.2, z: lamp.z, ry });
-    glow.box(0.3, 0.28, 0.28, '#ffffff', { x: lamp.x, y: lamp.y, z: lamp.z, ry });
+    offRock('lamp', lamp, facingIn(lamp.angle), 0.3);
   }
   // The lamps hanging from the dome on long cables over the way through the hall.
   for (const lamp of PENDANTS) {
     const r = Math.hypot(lamp.x - HALL.x, lamp.z - HALL.z);
     const roof = F + HALL.height - 0.3 - 3 * (r / HALL.radius) ** 2;
-    thin.beam({ x: lamp.x, y: lamp.y + 0.3, z: lamp.z }, { x: lamp.x, y: roof + 0.6, z: lamp.z }, 0.04, '#2f2f2f');
-    parts.add(new THREE.CylinderGeometry(0.16, 0.5, 0.36, 10), '#3e4446', { x: lamp.x, y: lamp.y + 0.16, z: lamp.z });
-    glow.add(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 10), '#ffffff', { x: lamp.x, y: lamp.y - 0.03, z: lamp.z });
+    kit.addAt(parts, 'wire', between({ ...lamp, y: lamp.y + 0.5 }, { ...lamp, y: roof + 1.6 }));
+    for (const [piece, into] of [
+      ['pendant', parts],
+      ['pendant.glow', glow],
+    ])
+      kit.addAlone(into, piece, { x: lamp.x, y: lamp.y - 0.02, z: lamp.z });
   }
   // The floodlights on the drill face, either side of it, turned to shine on it.
   for (const flood of FLOODS) {
-    const ry = facingIn(flood.angle) + (flood.angle > FACE.angle ? 0.9 : -0.9);
-    bracket(flood.angle, flood.x, flood.y + 0.3, flood.z, 0.12);
-    parts.box(0.7, 0.5, 0.36, '#3e4446', { x: flood.x, y: flood.y, z: flood.z, ry, rx: 0.35 });
-    const [fx, fz] = [flood.x + Math.sin(ry) * 0.19, flood.z + Math.cos(ry) * 0.19];
-    glow.box(0.56, 0.36, 0.04, '#ffffff', { x: fx, y: flood.y - 0.06, z: fz, ry, rx: 0.35 });
+    offRock('flood', flood, facingIn(flood.angle) + (flood.angle > FACE.angle ? 0.9 : -0.9), 0.35);
   }
   yield 'fittings';
-  yield* buildRig(parts, glow, rock);
+  yield* buildRig(kit, parts, glow, rock);
   yield 'fittings';
-  buildRestCorner(parts, glow);
+  {
+    // The miners' corner: a wall of planks against the rock, their bench, table and kettle, and a lamp over it all.
+    const [x, z] = inHall(hallRadius(REST.angle), REST.angle);
+    const at = { x, y: F + FLOOR, z, ry: facingIn(REST.angle) };
+    building('minerest').addAlone(parts, 'corner', at).addAlone(glow, 'corner.glow', at);
+  }
   yield 'fittings';
-  buildChute(parts, rock);
+  {
+    // The chute out of the west wall over the ledge's middle, which drops ore into the wagons: its lip over the rails.
+    const [x, z] = inHall(TRAIN_LOOP.rail - 0.25, Math.PI);
+    building('orechute').addAlone(parts, 'chute', { x, y: TRAIN_LOOP.height, z, ry: facingIn(Math.PI) });
+  }
   yield 'fittings';
-  yield* buildCrystals(crystals, rock);
+  yield* buildCrystals(kit, crystals, rock);
   yield 'fittings';
-  yield* buildRails(thin);
+  yield* buildRails(kit, parts);
 }
 
-/** The drill rig, parked with its two booms reaching to the floodlit face, and the face's drill holes. */
-function* buildRig(parts, glow, rock) {
+/** The drill rig (models/drillrig.py), parked with its two drills at the floodlit face, and the holes it has drilled there. */
+function* buildRig(kit, parts, glow, rock) {
   const angle = FACE.angle;
-  const R = hallRadius(angle);
-  const ry = facingIn(angle) + Math.PI;
-  /** A point `along` out from the rig's back towards the face and `side` to its right, `y` up. */
-  const back = R - RIG.back;
-  const at = (along, side, y, extra = {}) => {
-    const [x, z] = inHall(back + along, angle);
-    const [sx, sz] = [-Math.sin(angle) * side, Math.cos(angle) * side];
-    return { x: x + sx, y: F + y, z: z + sz, ry, ...extra };
-  };
-  // The chassis on four big wheels, the cab at the back and the engine cover over the front.
-  parts.box(2.3, 0.7, 4.6, YELLOW, at(2.5, 0, 0.95));
-  parts.box(2.1, 0.55, 1.6, YELLOW, at(1.2, 0, 1.55));
-  parts.box(1.2, 1.1, 1.3, '#3d4346', at(0.9, -0.5, 2.35));
-  parts.box(1.4, 0.1, 1.5, YELLOW, at(0.9, -0.5, 2.95));
-  for (const along of [1.2, 3.9]) {
-    for (const side of [-1.25, 1.25]) {
-      parts.add(new THREE.CylinderGeometry(0.62, 0.62, 0.45, 12), '#2b2e2f', {
-        ...at(along, side, 0.62),
-        rz: Math.PI / 2,
-      });
-    }
-  }
-  // Two booms out over the front, each with a drill along it, its bit at the rock.
-  for (const side of [-0.6, 0.6]) {
-    parts.beam(at(4.6, side, 1.4), at(6.9, side * 1.4, 2.1 + side), 0.24, YELLOW);
-    const from = at(6.6, side * 1.4, 2.35 + side);
-    const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
-    const reach = rock.reach(from.x, from.y, from.z, dx, dz);
-    const tip = { x: from.x + dx * (reach + 0.1), y: from.y, z: from.z + dz * (reach + 0.1) };
-    parts.beam(from, tip, 0.14, '#9a9c98');
-    parts.box(0.34, 0.34, 0.6, '#3d4346', at(6.75, side * 1.4, 2.35 + side));
-  }
-  // The cab's lamps.
-  glow.box(0.2, 0.14, 0.06, '#ffffff', at(4.82, -0.75, 1.15));
-  glow.box(0.2, 0.14, 0.06, '#ffffff', at(4.82, 0.75, 1.15));
+  const [x, z] = inHall(hallRadius(angle) - RIG.back, angle);
+  const at = { x, y: F + FLOOR, z, ry: facingIn(angle) + Math.PI };
+  building('drillrig').addAlone(parts, 'rig', at).addAlone(glow, 'rig.glow', at);
   // The holes drilled in the face, in rows, dark in the bright rock.
   for (let row = 0; row < 4; row++) {
     for (let col = -3; col <= 3; col++) {
@@ -1320,149 +1324,33 @@ function* buildRig(parts, glow, rock) {
       const y = F + 1.4 + row * 0.85;
       const [dx, dz] = [Math.cos(hole), Math.sin(hole)];
       yield 'geometry';
-      const r = rock.reach(HALL.x, y, HALL.z, dx, dz, HALL.radius + 3);
-      parts.box(0.13, 0.13, 0.3, '#1e1c1a', {
-        x: HALL.x + dx * (r + 0.12),
-        y,
-        z: HALL.z + dz * (r + 0.12),
-        ry: facingIn(hole),
-      });
+      const r = rock.reach(HALL.x, y, HALL.z, dx, dz, HALL.radius + 3) + 0.02;
+      kit.addAlone(parts, 'hole', { x: HALL.x + dx * r, y, z: HALL.z + dz * r, ry: facingIn(hole) });
     }
   }
 }
 
-/**
- * The miners' corner: a wall of planks standing against the rock, a bench along it, a table with
- * a kettle on a stove, the miners' helmets on hooks and a lamp over it all.
- */
-function buildRestCorner(parts, glow) {
-  const angle = REST.angle;
-  const R = hallRadius(angle);
-  const ry = facingIn(angle);
-  /** A point `out` from the wall towards the middle and `side` along it, `y` up. */
-  const at = (out, side, y, extra = {}) => {
-    const [x, z] = inHall(R - out, angle);
-    const [sx, sz] = [-Math.sin(angle) * side, Math.cos(angle) * side];
-    return { x: x + sx, y: F + y, z: z + sz, ry, ...extra };
-  };
-  // The planks, on two posts, and a rail along their top.
-  for (let k = 0; k < 9; k++)
-    parts.box(0.36, 2.6, 0.06, k % 2 ? '#8a6a48' : '#80613f', at(0.05, -1.45 + k * 0.38, 1.3));
-  for (const side of [-1.62, 1.62]) parts.box(0.14, 2.7, 0.14, '#5c442f', at(0.14, side, 1.35));
-  parts.box(3.5, 0.12, 0.1, '#5c442f', at(0.14, 0, 2.6));
-  // The bench.
-  parts.box(2.2, 0.08, 0.45, TIMBER.getStyle(), at(0.42, -0.5, 0.46));
-  for (const side of [-1.45, 0.45]) parts.box(0.1, 0.42, 0.4, '#5c442f', at(0.42, side, 0.21));
-  // The table, the stove on it and the kettle on the stove, and two mugs.
-  parts.box(0.9, 0.06, 0.6, '#8a6a48', at(0.5, 1.2, 0.76));
-  for (const dx of [-0.38, 0.38])
-    for (const dz of [-0.24, 0.24]) parts.box(0.06, 0.74, 0.06, '#5c442f', at(0.5 + dz, 1.2 + dx, 0.37));
-  parts.box(0.3, 0.1, 0.3, '#3a3d3f', at(0.5, 1.05, 0.84));
-  parts.add(new THREE.CylinderGeometry(0.11, 0.14, 0.2, 10), '#c9473a', at(0.5, 1.05, 0.99));
-  parts.add(new THREE.CylinderGeometry(0.02, 0.03, 0.16, 6), '#c9473a', { ...at(0.5, 0.88, 1.02), rz: 1.1 });
-  parts.box(0.03, 0.06, 0.16, '#2b2b2b', at(0.5, 1.05, 1.11));
-  for (const [out, side] of [
-    [0.38, 1.45],
-    [0.6, 1.5],
-  ])
-    parts.add(new THREE.CylinderGeometry(0.04, 0.04, 0.09, 8), '#e9e4d8', at(out, side, 0.83));
-  // The helmets on their hooks: yellow, white and orange.
-  ['#e8b630', '#f0ede4', '#e07a2f'].forEach((color, n) => {
-    const side = -1.1 + n * 0.55;
-    parts.box(0.04, 0.04, 0.2, STEEL, at(0.17, side, 1.95));
-    const helmet = new THREE.SphereGeometry(0.16, 10, 6);
-    helmet.scale(1, 0.75, 1.1);
-    parts.add(helmet, color, at(0.3, side, 1.93));
-    parts.add(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 12), color, at(0.3, side, 1.86));
-  });
-  // A crate of tools at the end, and the corner's lamp over the bench.
-  parts.box(0.7, 0.45, 0.5, '#7a5a3c', at(0.4, -1.95, 0.23));
-  parts.box(0.08, 0.3, 0.08, STEEL, at(0.3, -0.5, 2.78));
-  parts.box(0.34, 0.08, 0.34, STEEL, at(0.42, -0.5, 2.95));
-  glow.box(0.26, 0.2, 0.26, '#ffffff', at(0.42, -0.5, 2.82));
-}
-
-/** The chute out of the west wall over the ledge's middle, which drops ore into the wagons. */
-function buildChute(parts, rock) {
-  const angle = Math.PI;
-  const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
-  const ry = facingIn(angle);
-  // The trough's lip over the rails, and how far back the rock is behind it.
-  const lip = TRAIN_LOOP.rail - 0.25;
-  const [lipY, topY] = [3.35, 5.4];
-  const back = rock.reach(HALL.x, F + topY, HALL.z, dx, dz, HALL.radius + 3) + 0.3;
-  const slope = Math.atan2(topY - lipY, back - lip);
-  const length = Math.hypot(topY - lipY, back - lip);
-  const middle = (lip + back) / 2;
-  const at = (r, y, side = 0) => ({
-    x: HALL.x + dx * r - Math.sin(angle) * side,
-    y: F + y,
-    z: HALL.z + dz * r + Math.cos(angle) * side,
-  });
-  // The trough slopes down from a dark hole in the rock to over the rails: a steel floor, and sides of two
-  // planks each, held by steel straps that go round under it.
-  const hole = rock.reach(HALL.x, F + topY + 0.6, HALL.z, dx, dz, HALL.radius + 3);
-  /** A place `t` of the way up the trough, `side` across it and `up` square to its floor. */
-  const onTrough = (t, up, side = 0) => ({
-    ...at(lerp(lip, back, t) - Math.sin(slope) * up, lerp(lipY, topY, t) + Math.cos(slope) * up, side),
-    ry,
-    rx: slope,
-  });
-  parts.box(1.14, 0.07, length, STEEL, onTrough(0.5, 0));
-  for (const side of [-0.6, 0.6]) {
-    parts.box(0.09, 0.27, length, OLD_TIMBER, onTrough(0.5, 0.13, side));
-    parts.box(0.09, 0.25, length - 0.12, '#6b5033', onTrough(0.51, 0.4, side * 1.01));
-    parts.box(0.15, 0.05, length, STEEL, onTrough(0.5, 0.55, side));
-  }
-  for (const t of [0.05, 0.36, 0.67]) {
-    parts.box(1.42, 0.05, 0.12, DARK_STEEL, onTrough(t, -0.06));
-    for (const side of [-0.68, 0.68]) parts.box(0.05, 0.66, 0.12, DARK_STEEL, onTrough(t, 0.25, side));
-  }
-  // The gate over its lip, hung from a shaft across it, with a lever and its weight to one side.
-  parts.box(1.08, 0.5, 0.06, DARK_STEEL, onTrough(0.06, 0.52));
-  parts.box(1.76, 0.08, 0.08, STEEL, onTrough(0.12, 0.72));
-  for (const side of [-0.68, 0.68]) parts.box(0.06, 0.26, 0.2, DARK_STEEL, onTrough(0.12, 0.66, side));
-  parts.beam(onTrough(0.12, 0.72, 0.84), onTrough(0.42, 1.0, 0.84), 0.06, STEEL);
-  parts.box(0.12, 0.26, 0.26, YELLOW, onTrough(0.42, 1.0, 0.84));
-  // The hole it comes out of, framed in heavy timber.
-  parts.box(1.5, 1.2, 0.5, '#1c1a18', { ...at(hole + 0.15, topY + 0.6), ry });
-  parts.box(2.3, 0.3, 0.55, OLD_TIMBER, { ...at(hole + 0.02, topY + 1.3), ry });
-  for (const side of [-0.92, 0.92]) parts.box(0.26, 1.5, 0.5, OLD_TIMBER, { ...at(hole + 0.06, topY + 0.4, side), ry });
-  // A trestle on the ledge behind the rails carries it, and two rods from the rock hold up its lip.
-  const [stand, under] = [lip + 1.55, lerp(lipY, topY, 1.55 / (back - lip)) - 0.14];
-  const high = under - 0.22 - LEDGE.top;
-  parts.box(2, 0.22, 0.24, OLD_TIMBER, { ...at(stand, under - 0.11), ry });
-  for (const side of [-0.8, 0.8]) {
-    parts.box(0.22, high + 0.08, 0.22, OLD_TIMBER, { ...at(stand, LEDGE.top + high / 2 - 0.02, side), ry });
-    parts.beam(at(stand, under - 0.85, side), at(stand, under - 0.2, side * 0.3), 0.12, '#6b5033');
-    parts.beam(onTrough(0.05, 0.5, side * 0.88), at(hole + 0.1, topY + 1.25, side * 1.1), 0.045, DARK_STEEL);
-  }
-}
-
 /** The grotto's crystals: clusters of long six-sided crystals, pale blue and amber, out of its walls. */
-function* buildCrystals(parts, rock) {
+function* buildCrystals(kit, parts, rock) {
   const random = createRandom(4821);
-  const crystal = new THREE.CylinderGeometry(0.11, 0.14, 1, 6);
-  crystal.translate(0, 0.5, 0);
-  const point = new THREE.ConeGeometry(0.11, 0.3, 6);
-  point.translate(0, 0.15, 0);
-  const matrix = new THREE.Matrix4();
   const turn = new THREE.Quaternion();
   for (let n = 0; n < 30; n++) {
     const angle = GROTTO.angle + (random() - 0.5) * GROTTO.span * 1.7;
     if (hallRadius(angle) < HALL.radius + 1.2) continue;
     const y = F + (random() < 0.4 ? 0.15 : 0.7 + random() * 2.6);
-    const color = (random() < 0.55 ? ICE : AMBER).getStyle();
+    const color = random() < 0.55 ? 'ice' : 'amber';
     const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
     const r = rock.reach(HALL.x, y, HALL.z, dx, dz, HALL.radius + GROTTO.depth + 3);
     // Rooted a hand's width in the rock.
     const root = new THREE.Vector3(HALL.x + dx * (r + 0.12), y, HALL.z + dz * (r + 0.12));
     for (let k = 0; k < 4; k++) {
-      const length = 0.5 + random() * 0.9;
-      turn.setFromEuler(new THREE.Euler(0.5 + random() * 0.7, facingIn(angle) + (random() - 0.5) * 1.2, 0, 'YXZ'));
-      parts.add(crystal, color, matrix.compose(root, turn, new THREE.Vector3(1, length, 1)));
-      const tip = new THREE.Vector3(0, length, 0).applyQuaternion(turn).add(root);
-      parts.add(point, color, matrix.compose(tip, turn, new THREE.Vector3(1, 1, 1)));
+      const length = 0.7 + random() * 0.95;
+      turn.setFromEuler(
+        new THREE.Euler(0.5 + random() * 0.7, facingIn(angle) + (random() - 0.5) * 1.2, k * 1.1, 'YXZ'),
+      );
+      const fat = 0.75 + 0.35 * length;
+      const at = new THREE.Matrix4().compose(root, turn, new THREE.Vector3(fat, length, fat));
+      kit.addAt(parts, `${color}.${k % 2 ? 'b' : 'a'}`, at);
     }
     if (n % 10 === 9) yield 'crystals';
   }
@@ -1473,26 +1361,12 @@ function* buildCrystals(parts, rock) {
  * west of the hall in front of the ledge and out along the north bore; and the train's rails along
  * the ledge, from one gallery to the other.
  */
-function* buildRails(parts) {
-  const GAUGE = 0.3;
-  const lay = (points, y, sleepers = true) => {
+function* buildRails(kit, parts) {
+  const lay = (points, level) => {
     for (let i = 0; i < points.length - 1; i++) {
-      const [p, q] = [points[i], points[i + 1]];
-      const [dx, dz] = [q.x - p.x, q.z - p.z];
-      const length = Math.hypot(dx, dz) || 1;
-      const [nx, nz] = [-dz / length, dx / length];
-      for (const side of [-1, 1]) {
-        parts.beam(
-          { x: p.x + nx * GAUGE * side, y: y + 0.035, z: p.z + nz * GAUGE * side },
-          { x: q.x + nx * GAUGE * side, y: y + 0.035, z: q.z + nz * GAUGE * side },
-          0.07,
-          RAIL,
-          0.05,
-        );
-      }
-      if (sleepers && i % 1 === 0) {
-        parts.box(1.0, 0.03, 0.18, SLEEPER, { x: p.x, y: y + 0.005, z: p.z, ry: Math.atan2(dx, dz) });
-      }
+      // Every other length a hair higher, where two overlap on the inside of a bend.
+      const y = level + (i % 2) * 0.003;
+      kit.addAt(parts, 'rail', between({ ...points[i], y }, { ...points[i + 1], y }, 0.8));
     }
   };
   // The old line in the floor.
@@ -1505,13 +1379,18 @@ function* buildRails(parts) {
   const [west0, west1] = [boreEnd('in', -2.1), boreEnd('out', -2.1)];
   const enter = PATH.offset(west0, -2.1);
   const leave = PATH.offset(west1, -2.1);
+  // A little further along the way at either end, so the line comes round without a kink.
+  const straight = PATH.offset(west0 + 1.2, -2.1);
+  const away = PATH.offset(west1 - 1.2, -2.1);
   const curve = [
     [enter.x, enter.z],
+    [straight.x, straight.z],
     inHall(18, Math.PI / 2 + 0.42),
     inHall(15.6, Math.PI / 2 + 0.95),
     inHall(15, Math.PI),
     inHall(15.6, -Math.PI / 2 - 0.95),
     inHall(18, -Math.PI / 2 - 0.42),
+    [away.x, away.z],
     [leave.x, leave.z],
   ];
   const sweep = new THREE.CatmullRomCurve3(
@@ -1541,27 +1420,13 @@ function* buildRails(parts) {
 
 // --- The train ---------------------------------------------------------------------------------
 
+/** How high the tops of the rails are over what their sleepers lie on. */
+const RAIL_TOP = 0.07;
 /** The light the train is painted in: the warm light over the ledge. */
 const TRAIN_LIGHT = (() => {
   const [x, z] = inHall(TRAIN_LOOP.rail, Math.PI);
   return mineLight(x, TRAIN_LOOP.height + 1.5, z, new THREE.Color()).clone();
 })();
-
-/** A small battery locomotive, facing +Z, standing on y = 0: yellow, with a canopy over its driver's seat. */
-function locomotive() {
-  const parts = new PartsBuilder({ bevel: 0.04 });
-  parts.box(1.0, 0.7, 2.0, YELLOW, { y: 0.55 });
-  parts.box(0.9, 0.3, 0.9, '#3d4346', { y: 1.05, z: 0.45 });
-  for (const x of [-0.42, 0.42]) parts.box(0.06, 0.8, 0.06, '#3d4346', { x, y: 1.3, z: -0.55 });
-  parts.box(1.0, 0.06, 0.9, YELLOW, { y: 1.72, z: -0.45 });
-  parts.box(0.5, 0.3, 0.06, '#3d4346', { y: 0.65, z: 1.02 });
-  for (const z of [-0.65, 0.65]) {
-    for (const x of [-0.42, 0.42])
-      parts.add(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 10), '#2b2e2f', { x, y: 0.2, z, rz: Math.PI / 2 });
-  }
-  const glow = new PartsBuilder().box(0.22, 0.14, 0.04, '#ffffff', { y: 0.72, z: 1.06 });
-  return { parts, glow };
-}
 
 /** An ore wagon, facing +Z, standing on y = 0: a rusty steel tub on four small wheels. */
 export function wagon() {
@@ -1584,10 +1449,15 @@ export function heap() {
  */
 function buildTrain(group) {
   const { path, chute, into, outOf, height } = TRAIN_LOOP;
-  const loco = locomotive();
+  // The battery locomotive (models/pitloco.py), and the glass of its lamp.
+  const [body, glass] = ['loco', 'loco.glow'].map(name => {
+    const parts = new PartsBuilder();
+    building('pitloco').addAlone(parts, name);
+    return parts.geometry();
+  });
   const engine = new THREE.Group();
-  engine.add(new THREE.Mesh(lightUp(loco.parts.geometry(), 0.25, TRAIN_LIGHT), paintMaterial));
-  engine.add(new THREE.Mesh(loco.glow.geometry(), glowMaterial('#ffe7b8')));
+  engine.add(new THREE.Mesh(lightUp(body, 0.15, TRAIN_LIGHT), paintMaterial));
+  engine.add(new THREE.Mesh(glass, glowMaterial('#ffe7b8')));
   const wagonGeometry = lightUp(wagon().geometry(), 0.25, TRAIN_LIGHT);
   const heapGeometry = lightUp(heap().geometry(), 0.35, TRAIN_LIGHT);
   const wagons = [0, 1, 2].map(() => {
@@ -1600,10 +1470,9 @@ function buildTrain(group) {
   });
   group.add(engine, ...wagons.map(w => w.body));
   // The ore falling from the chute: a few lumps.
-  const lump = new THREE.Mesh(
-    lightUp(new PartsBuilder().add(new THREE.IcosahedronGeometry(0.11, 0), '#6c6a66').geometry(), 0.3, TRAIN_LIGHT),
-    paintMaterial,
-  );
+  const ore = new PartsBuilder();
+  building('boreworks').addAlone(ore, 'lump');
+  const lump = new THREE.Mesh(lightUp(ore.geometry(), 0.3, TRAIN_LIGHT), paintMaterial);
   const lumps = Array.from({ length: 6 }, () => lump.clone());
   for (const piece of lumps) {
     piece.visible = false;
@@ -1621,7 +1490,7 @@ function buildTrain(group) {
   const shownFor = path.wrap(into - outOf) + 15;
   const place = (object, s) => {
     const p = path.at(s);
-    object.position.set(p.x, height, p.z);
+    object.position.set(p.x, height + RAIL_TOP, p.z);
     object.rotation.y = Math.atan2(p.dx, p.dz);
     const hidden = path.wrap(s - shownFrom) > shownFor;
     object.visible = !hidden;
@@ -1845,7 +1714,7 @@ export function* mountainMineSlices(group, obstacles) {
   yield 'bores';
   yield* buildHall(faces, [rings.south.at(-1), rings.north[0], galleries.into.rings[0], galleries.outOf.rings[0]]);
   yield 'hall';
-  const frames = new PartsBuilder({ bevel: 0.04 });
+  const frames = new PartsBuilder();
   buildGalleries(faces, galleries, frames);
   yield 'galleries';
   const rock = new Rock(faces.positions);
@@ -1855,21 +1724,19 @@ export function* mountainMineSlices(group, obstacles) {
   // It keeps the sun off the floor and off the car.
   inside.castShadow = true;
   yield 'lining';
-  const portalParts = new PartsBuilder({ bevel: 0.05 });
-  const portalGlow = new PartsBuilder();
-  buildPortals(portalParts, portalGlow);
+  const portalParts = new PartsBuilder();
+  buildPortals(portalParts);
   yield 'portals';
   const portalFaces = buildPortalFaces(grid, rings);
   yield 'portals';
-  const fittings = new PartsBuilder({ bevel: 0.03 });
-  const thin = new PartsBuilder();
+  const fittings = new PartsBuilder();
   const glow = new PartsBuilder();
   const crystals = new PartsBuilder();
-  yield* buildFittings(fittings, thin, glow, crystals, rings, rock);
+  yield* buildFittings(fittings, glow, crystals, rings, rock);
   yield 'fittings';
   const crystalMesh = new THREE.Mesh(lightUp(crystals.geometry(), 0.35, new THREE.Color(1.5, 1.5, 1.5)), paintMaterial);
   const painted = [];
-  for (const parts of [fittings, thin, frames]) painted.push(yield* paintedMesh(parts));
+  for (const parts of [fittings, frames]) painted.push(yield* paintedMesh(parts, 0.15));
   group.add(
     shell,
     ...portalFaces,
@@ -1878,7 +1745,6 @@ export function* mountainMineSlices(group, obstacles) {
     crystalMesh,
     new THREE.Mesh(glow.geometry(), glowMaterial('#ffe2b0')),
     portalParts.mesh(),
-    new THREE.Mesh(portalGlow.geometry(), glowMaterial('#ffe2b0')),
   );
   const train = buildTrain(group);
   buildWalls(obstacles, outline, galleries);

@@ -15,14 +15,14 @@ import { FORECOURTS, VILLAGE } from '../layout.js';
 import { terrainHeight, pondLevel } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
-import { addBench, addFooting } from './house.js';
+import { addFooting } from './house.js';
 import { parkedFireEngine } from '../../vehicles/traffic.js';
 import { FIRE_STATION_BAY } from '../bases.js';
 import { createBaseAnswer } from './baseanswer.js';
-import { person } from './footfolk.js';
-import { cottage } from './farms.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
+import { villageHouse } from './villagehouses.js';
+import { villageYard } from './villageyards.js';
 
 const ALARM = 10;
 /** The station: where its walls stand, and the bay that is driven through (see VILLAGE in layout.js). */
@@ -361,16 +361,21 @@ function pond(scene, parts, obstacles) {
     const top = Math.max(level + 0.08, terrainHeight(sx, sz) + 0.08);
     parts.box(1.9, 0.3, 0.9, k % 3 ? '#a7a497' : '#8f8c80', { x: sx, y: top - 0.15, z: sz, ry: -a + Math.PI / 2 });
   }
-  // Facing the water.
+  obstacles.push({ x, z, radius: radius + 0.4 });
+  // Facing the water (see models/parkbench.py): where the model can't be had there is no bench.
   const bench = framer({ x: x + radius + 4, z, rotation: -Math.PI / 2 });
-  addBench(parts, bench.at(0, 0, -0.25), { width: 1.8 });
-  const [left, right] = [bench.local(-0.8, 0), bench.local(0.8, 0)];
-  obstacles.push({ x, z, radius: radius + 0.4 }, { ax: left.x, az: left.z, bx: right.x, bz: right.z, radius: 0.3 });
+  const seat = building('parkbench');
+  if (!seat) return;
+  seat.add(parts, bench.at(0, 0, 0));
+  obstacles.push({ ...bench.local(0, -0.03), halfX: 1.0, halfZ: 0.27, rotation: bench.rotation, radius: 0 });
 }
 
 export function buildVillage(scene, obstacles) {
   const parts = new PartsBuilder();
-  for (const house of VILLAGE.houses) cottage(parts, obstacles, framer(house), 0, 0, house);
+  for (const house of VILLAGE.houses) {
+    villageHouse(parts, obstacles, framer(house), house);
+    villageYard(parts, obstacles, house);
+  }
   const frame = framer(STATION);
   const station = new PartsBuilder();
   const [around, yard, small] = [0, 0, 0].map(() => new PartsBuilder());
@@ -423,19 +428,28 @@ export function buildVillage(scene, obstacles) {
       const [w, h, d] = BLUE_LAMP.size;
       return new THREE.BoxGeometry(w + 0.08, h + 0.08, d + 0.08).rotateY(spot.ry).translate(spot.x, spot.y, spot.z);
     });
-  const firefighter = () => ({
-    body: person({ jacket: FIREFIGHTER, trousers: FIREFIGHTER, hat: '#d8b13a', arms: 'left' }).mesh(),
-    jacket: FIREFIGHTER,
+  const firefighter = more => ({
+    look: { role: 'firefighter', jacket: FIREFIGHTER, trousers: FIREFIGHTER, hat: '#d8b13a', ...more },
   });
   // One comes out at the door on the right, clear of the way in, as the engine stops outside; another, by the
   // pole, comes over to it once it has stopped inside.
   const outside = createBaseAnswer(scene, {
     lenses: lenses(BLUE_LAMP),
-    person: { ...firefighter(), from: frame.at(6.4, 0.16, 0.5), to: frame.at(2.6, 0.1, 7), inside: true },
+    person: {
+      ...firefighter({ build: 'woman', hairstyle: 'bun' }),
+      from: frame.at(6.4, 0.16, 0.5),
+      to: frame.at(2.6, 0.1, 7),
+      inside: true,
+    },
   });
   const inside = createBaseAnswer(room, {
     lenses: lenses(INNER_LAMP),
-    person: { ...firefighter(), from: frame.at(-5.7, 0.09, -11.4), to: frame.at(-5.7, 0.09, -5.8), inside: false },
+    person: {
+      ...firefighter({ beard: true }),
+      from: frame.at(-5.7, 0.09, -11.4),
+      to: frame.at(-5.7, 0.09, -5.8),
+      inside: false,
+    },
   });
 
   // The station's own fire engine: in the yard, facing the road, or indoors in the first bay.
@@ -532,8 +546,8 @@ export function buildVillage(scene, obstacles) {
       lamp.emissiveIntensity = 0.9 * light;
       lit.emissiveIntensity = 0.42 * light;
       place();
-      outside.update(dt);
-      inside.update(dt);
+      outside.update(dt, player);
+      inside.update(dt, player);
     },
     /** A honk by the fire station sets off the engine's lights for a while, while it is there. */
     hearHorn(x, z) {

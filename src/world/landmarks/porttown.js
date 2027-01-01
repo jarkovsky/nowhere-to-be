@@ -6,13 +6,13 @@
 // slope, their windows lit at night.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createRandom } from '../../core/math.js';
+import { createRandom, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
-import { PartsBuilder, vertexColorMaterial } from '../build.js';
+import { PartsBuilder } from '../build.js';
 import { fileOf } from '../../vehicles/modelled.js';
 import { drawCraft, lightsOf, pointOf } from './craft.js';
-import { gullFlock } from './fields.js';
+import { createGulls } from '../gulls.js';
 import { ROPE, bollard, rope } from './port.js';
 import { townHouseSlices } from './porthouses.js';
 import { SHED, goodsOn, goodsShed, quayShed } from './quayhalls.js';
@@ -70,17 +70,6 @@ function* fishMarket(parts, obstacles, random) {
   for (const at of free) goodsOn(parts, at, 'fish', random);
 }
 
-/** A gull sitting with its wings folded, facing +X, as the flying ones in fields.js do. */
-function sittingGull() {
-  return new PartsBuilder()
-    .box(0.46, 0.2, 0.2, '#f4f3ec', { y: 0.2 })
-    .box(0.4, 0.08, 0.24, '#9aa09d', { x: -0.05, y: 0.31 })
-    .box(0.14, 0.13, 0.13, '#f4f3ec', { x: 0.24, y: 0.36 })
-    .box(0.1, 0.04, 0.05, '#e0b649', { x: 0.34, y: 0.35 })
-    .box(0.04, 0.12, 0.04, '#e0b649', { y: 0.06 })
-    .geometry();
-}
-
 /**
  * The gulls on the fish quay's bollards and along the fish market's ridge. Each lifts off when a
  * car comes within a few car lengths and wheels slowly overhead, and settles again on its perch a
@@ -93,37 +82,39 @@ function gulls(group, posts) {
     ...posts.map(p => ({ x: p.x, y: SEA.quay + BOLLARD, z: p.z })),
     ...[-20, -7, 6, 19].map(dz => ({ x: market.x + SHED.aside, y: ridge, z: market.z + dz })),
   ].map((p, i) => ({ ...p, turn: i * 2.3, lift: 0, away: 0 }));
-  const sitting = new THREE.InstancedMesh(sittingGull(), vertexColorMaterial, perches.length);
-  const flying = gullFlock(group, perches.length);
-  for (const mesh of [sitting, flying]) {
-    mesh.frustumCulled = false;
-    mesh.castShadow = false;
+  const middle = { x: 0, y: SEA.quay + 6, z: 0 };
+  for (const { x, z } of perches) {
+    middle.x += x / perches.length;
+    middle.z += z / perches.length;
   }
-  group.add(sitting);
-  const dummy = new THREE.Object3D();
+  const reach = Math.max(...perches.map(({ x, z }) => Math.hypot(x - middle.x, z - middle.z))) + 20;
+  const birds = createGulls(group, perches.length, { middle, reach });
   const place = (time = 0) => {
     perches.forEach((perch, i) => {
       const { lift } = perch;
-      // Sitting: on the perch. Flying: up and round in a slow circle above it.
-      dummy.position.set(perch.x, perch.y, perch.z);
-      dummy.rotation.set(0, perch.turn, 0);
-      dummy.scale.setScalar(lift > 0 ? 0 : 1);
-      dummy.updateMatrix();
-      sitting.setMatrixAt(i, dummy.matrix);
+      // Sitting: on the perch, looking about. Flying: up and round in a slow circle above it.
+      if (lift === 0) {
+        const look = 0.9 * Math.max(-1, Math.min(1, Math.sin(time * 0.4 + i * 1.7) * 2.5));
+        birds.sit(i, { x: perch.x, y: perch.y, z: perch.z, yaw: perch.turn }, look);
+        return;
+      }
       const a = time * (0.35 + (i % 3) * 0.05) + i * 1.9;
       const radius = 4 + (i % 4) * 1.5;
-      dummy.position.set(
-        perch.x + Math.cos(a) * radius * lift,
-        perch.y + lift * (9 + (i % 3) * 2) + Math.sin(time * 1.1 + i) * 0.4 * lift,
-        perch.z + Math.sin(a) * radius * lift,
+      birds.fly(
+        i,
+        {
+          x: perch.x + Math.cos(a) * radius * lift,
+          y: perch.y + 0.3 + lift * (9 + (i % 3) * 2) + Math.sin(time * 1.1 + i) * 0.4 * lift,
+          z: perch.z + Math.sin(a) * radius * lift,
+          yaw: -a - Math.PI / 2,
+          roll: 0.3 * lift,
+        },
+        time,
+        // Beating hard until it is up, and then hardly at all.
+        lift < 1 ? 1 : 0.15 + 0.5 * smoothstep(Math.sin(time * 0.5 + i), 0.4, 0.9),
       );
-      dummy.rotation.set(0.3 * lift, -a - Math.PI / 2, 0, 'YXZ');
-      dummy.scale.setScalar(lift > 0 ? 1 : 0);
-      dummy.updateMatrix();
-      flying.setMatrixAt(i, dummy.matrix);
     });
-    sitting.instanceMatrix.needsUpdate = true;
-    flying.instanceMatrix.needsUpdate = true;
+    birds.pose();
   };
   place();
   return {

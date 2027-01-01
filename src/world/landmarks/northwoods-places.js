@@ -5,11 +5,13 @@
 import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
 import { PartsBuilder, createSmoke, gableRoof, gableEnds, hipRoof, localFrame } from '../build.js';
-import { beaverDam, beaverLodge } from '../critterparts.js';
 import { NORTHWOODS_LIE } from '../northwoods.js';
 import { terrainHeight } from '../terrain.js';
+import { beaverWorks } from './beaverworks.js';
 import { BARK, CUT, logBetween } from './forestkit.js';
+import { building } from './homes.js';
 import { IRON, RUST, WOOD, setDown, skin } from './northwoods-kit.js';
+import { lying, moved, setDown as layDown } from './setdown.js';
 
 const { lakes, brook } = NORTHWOODS_LIE;
 
@@ -696,21 +698,21 @@ export function* buildDredge(group, obstacles) {
 
 // --- The beavers' works, and the hot spring -----------------------------------------------
 
+/** How long a trunk the beavers felled is (models/gnawedtrunk.py), from its gnawed end. */
+const TRUNK = 4.45;
+
 /** The dam across the mouth of the brook, the lodge out in the pond, and trees gnawed down along its shore. */
 export function buildBeavers(group) {
   const { path, dam } = brook;
   const at = path.at(dam);
   const { level } = lakes.beavers;
   const parts = new PartsBuilder();
-  const place = new THREE.Matrix4().makeRotationY(Math.atan2(-at.dz, at.dx)).setPosition(at.x, level, at.z);
-  const sticks = beaverDam(15, 0.3).applyMatrix4(place);
-  // Old sticks, bleached by the sun.
-  const { color } = sticks.attributes;
-  for (let i = 0; i < color.array.length; i++) color.array[i] = Math.min(0.9, color.array[i] * 1.7 + 0.05);
-  parts.parts.push(sticks);
-  parts.parts.push(
-    beaverLodge().applyMatrix4(new THREE.Matrix4().makeRotationY(-0.6).setPosition(966, level - 0.1, -2700)),
-  );
+  const works = beaverWorks(parts);
+  const trunk = building('gnawedtrunk');
+  // The pond is upstream of it, and the brook runs off below it.
+  const bank = side => ({ x: at.x + at.dz * side, z: at.z - at.dx * side });
+  works.dam(bank(-7.5), bank(7.5), level);
+  works.lodge({ x: 966, y: level - 0.1, z: -2700, ry: -0.6 }, 1.2);
   const random = createRandom(7883);
   for (let k = 0; k < 11; k++) {
     const a = 1.2 + (k / 11) * 4.6;
@@ -718,22 +720,14 @@ export function buildBeavers(group) {
     const [px, pz] = [x + Math.cos(a) * (rx + 7 + random() * 5), z + Math.sin(a) * (rz + 7 + random() * 5)];
     const y = terrainHeight(px, pz);
     if (y < level + 0.05 || path.isNear(px, pz, 9)) continue;
-    // A stump gnawed to a point, and beside every other one the pale trunk it was cut from.
-    parts
-      .add(new THREE.CylinderGeometry(0.14, 0.17, 0.42, 7), '#a59c8a', { x: px, y: y + 0.18, z: pz })
-      .add(new THREE.ConeGeometry(0.14, 0.26, 7), '#d3b583', { x: px, y: y + 0.52, z: pz });
+    // A gnawed stump, and beside every other one the trunk that was cut from it.
+    works.stump(k, { x: px, y, z: pz, ry: a });
     if (k % 2) continue;
     const turn = random() * 6.3;
-    const end = { x: px + Math.cos(turn) * 4.4, z: pz + Math.sin(turn) * 4.4 };
-    logBetween(
-      parts,
-      { x: px + Math.cos(turn) * 0.5, y: y + 0.12, z: pz + Math.sin(turn) * 0.5 },
-      { ...end, y: Math.max(terrainHeight(end.x, end.z), level) + 0.08 },
-      0.11,
-      '#c9c4b6',
-      '#d3b583',
-      6,
-    );
+    const middle = TRUNK / 2 + 0.5;
+    const [mx, mz] = [px + Math.cos(turn) * middle, pz - Math.sin(turn) * middle];
+    const frame = lying(mx, mz, turn, { halfX: TRUNK * 0.4, most: 0.4 });
+    layDown(parts, trunk, frame.multiply(moved(-TRUNK / 2, 0, 0)));
   }
   group.add(parts.mesh());
 }

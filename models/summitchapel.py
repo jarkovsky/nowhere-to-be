@@ -27,14 +27,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
-from kit.grand import block, offset  # noqa: E402
+from kit.grand import block  # noqa: E402
 from kit.house import PANES, House, Place, chance, rect  # noqa: E402
-from kit.peaks import masonry  # noqa: E402
+from kit.peaks.courses import bedded, coursed, courses  # noqa: E402
 from kit.peaks.far import take_after  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-STONES = ['#93785e', '#9c8268', '#8b7059', '#a38a6f', '#977c63']
-DRESSED, CAP, BEAM = '#c3b292', '#b5a587', '#3a2f28'
+STONES = ['#e6cba6', '#dfc29b', '#ecd4b0', '#dbbc94', '#e4c69c', '#ddc09f']
+DRESSED, CAP, BEAM = '#e0cfae', '#b5a587', '#3a2f28'
 SLATES, SHEET, IRON = ['#54565b', '#5d5f64', '#4c4e53'], '#6c6d70', '#33312f'
 OAK, SNOW = '#6b4327', '#eef3f8'
 
@@ -128,17 +128,13 @@ def snowcap(house, x, z, reach, low, top, upto, bare, sides=SIDES, deep=0.3, pla
 start()
 house = House()
 
-# --- The nave and the apse: stones in courses, no two courses as high ----------------------------------------------------------
-levels = [-0.6, 0.22]
-while levels[-1] < WALL - 0.7:
-    levels.append(levels[-1] + 0.4 + 0.22 * chance(len(levels), 3, 1.7))
-levels.append(WALL)
-masonry(house, flat(ring(R, 0)), levels, STONES, pitch=1.25, salt=3, footing=1.3)
-low = [y for y in levels if y < APSE_WALL - 0.25] + [APSE_WALL]
-outline = [p for p in flat(ring(APSE_R, 0, 0, APSE_Z, 14)) if p[1] < APSE_Z + 0.1]
-outline = sorted(outline, key=lambda p: -math.atan2(p[0], -(p[1] - APSE_Z)))
-outline = [(outline[0][0], -1.6)] + outline + [(outline[-1][0], -1.6)]
-masonry(house, outline, low, STONES, pitch=1.1, salt=8, plain=(len(outline) - 1,), footing=1.3)
+# --- The nave and the apse: squared stones in courses, the foot of them dark with damp -----------------------------------------
+levels = [-0.6, 0.2] + courses(0.2, APSE_WALL, salt=3)[1:]
+low = levels[:]
+levels += courses(APSE_WALL, WALL, salt=6)[1:]
+FOOT = (0.66, 0.76, 0.88, 0.95)
+laid = coursed(house, 0, 0, R - 0.04, levels, STONES, 48, foot=FOOT, salt=3)
+laid += coursed(house, 0, APSE_Z, APSE_R - 0.05, low, STONES, 30, arc=(7, 23), foot=FOOT, salt=8)
 house.lathe((0, 0, 0), [(R - 0.1, WALL - 0.16), (R + 0.07, WALL - 0.15), (R + 0.09, WALL + 0.04), (R - 0.1, WALL + 0.05)], BEAM, SIDES, 40, math.pi / SIDES)
 
 # --- The roofs, their snow, the cap and the cross ------------------------------------------------------------------------------
@@ -181,10 +177,13 @@ body = house.node('summitchapel')
 
 # --- The far shape --------------------------------------------------------------------------------------------------------------
 plain = House()
-plain.lathe((0, 0, 0), [(R + 0.01, -0.6), (R + 0.01, 2.2), (R + 0.01, WALL - 0.14)], STONES[0], 12, 40, math.pi / 12)
+for a, b in ((-0.6, 0.2), (0.2, 1.1), (1.1, 2.7), (2.7, WALL - 0.14)):
+    plain.lathe((0, 0, 0), [(R - 0.02, a), (R - 0.02, b)], STONES[0], 14, 40, math.pi / 14)
+outline = [(math.sin(2 * math.pi * k / 30) * (APSE_R - 0.04), APSE_Z + math.cos(2 * math.pi * k / 30) * (APSE_R - 0.04)) for k in range(7, 24, 2)]
 plain.lathe((0, 0, 0), [(REACH - 0.1, WALL - 0.2), (REACH + 0.02, EAVE), (0.3, POINT - 0.28), (0.08, POINT + 0.04), (0.05, POINT + 0.4)], SLATES[0], 12, 40, math.pi / 12)
 snowcap(plain, 0, 0, REACH, EAVE + 0.02, POINT, 0.9, bared, sides=12, deep=0.28, plain=True)
-block(plain, offset(outline, 0.01), -0.6, APSE_WALL, STONES[0])
+for a, b in ((-0.6, 0.2), (0.2, 1.1), (1.1, APSE_WALL)):
+    block(plain, outline, a, b, STONES[0])
 plain.lathe((0, 0, APSE_Z), [(APSE_R + 0.1, APSE_WALL - 0.06), (APSE_R + 0.2, APSE_WALL + 0.12), (APSE_R + 0.02, APSE_WALL + 0.42), (0.3, APSE_WALL + 1.2)], SNOW, 10, 40, math.pi / 10)
 plain.plate(Place((0, 0, 0), (1, 0, 0)), [(math.cos(math.pi * k / 4) * 0.4, POINT + 0.74 + math.sin(math.pi * k / 4) * 0.4) for k in range(8)], -0.03, 0.03, IRON)
 plain.plate(door, arch(0.81, 0.12, 1.6, 4), -0.2, 0.19, DRESSED)
@@ -195,6 +194,7 @@ for degrees, out, v in ((80, FLAT, 2.95), (-80, FLAT, 2.95), (180, -APSE_Z + APS
 far = plain.node('far')
 
 bake_shade([body], reach=0.9, darkest=0.6)
+bedded(body, laid, bed=0.76, end=0.88)
 bake_shade([far], reach=1.0, darkest=0.65)
 take_after(far, [body], finest=1.4, within=18)
 export('landmark', __file__)

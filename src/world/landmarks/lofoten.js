@@ -107,7 +107,7 @@ const RACK = { bay: 2.75, foot: 1.35 };
  * A rack for drying fish (hjell): frames of poles leant together, with rails along both slopes that the cod hang over
  * in pairs. As many bays as its spot is long, each lying along the ground from its own frame to the next one's.
  */
-function rack(parts, obstacles, spot) {
+export function rack(parts, obstacles, spot) {
   const model = building('hjell');
   const { local, ground, rotation } = framer(spot);
   const bays = Math.round((spot.length - 0.5) / RACK.bay);

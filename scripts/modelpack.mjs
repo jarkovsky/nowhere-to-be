@@ -150,7 +150,8 @@ const compiledWorld = async root => unpack(gunzipSync(await readFile(await compi
  * going by the world as it is worked out when the game is built. They are those that wait with the places built
  * after the start (see placeOwn) and the vehicles' that nobody sees or drives at the very start (`late`, see
  * vehiclesThatWait in src/vehicles/census.js), each garage vehicle's in a pack of its own and a road's traffic in
- * one. A place that asks for one of the vehicles' waits for that pack.
+ * one, and the wild animals' that are not in sight of the start, each kind's in one (see src/world/wildcensus.js). A
+ * place that asks for one of these waits for that pack.
  */
 export async function laterModels(root = ROOT) {
   const [{ waiting = {}, late = {} }, named, outside] = await Promise.all([
@@ -191,12 +192,17 @@ export async function keptModels(root = ROOT) {
   const stamp = watched.map((file, i) => `${file}:${stats[i].size}:${stats[i].mtimeMs}`).join('|');
   const last = read.get(root);
   if (last?.stamp === stamp) return last.kept;
-  const elsewhere = await ownModels(root);
+  const [elsewhere, named] = await Promise.all([ownModels(root), whoNames(root)]);
   const packed = await laterModels(root);
+  // A wild animal that a far land has too comes in both their packs: the land waits for no pack but its own.
+  const both = new Set(
+    Object.keys(packed).filter(name => packed[name].startsWith('wild-') && named.get(name).lands.length),
+  );
+  for (const name of both) elsewhere[name] = named.get(name).lands;
   // One that is a far land's own comes with that land, whoever else was heard asking for it.
   const later = Object.fromEntries(
     Object.entries(packed)
-      .filter(([name]) => !elsewhere[name])
+      .filter(([name]) => !elsewhere[name] || both.has(name))
       .map(([name, id]) => [name, [id]]),
   );
   const out = await leftOut(root);
