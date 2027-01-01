@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import DARK, PANES, House, Opening, Place, rect, toned, window
 from kit.works.base import bake_shade
 
@@ -100,4 +101,31 @@ house.chimney(1.7, -1.6, 3.4, 7.05, 0.78, 0.78, '#8e8b7f', '#77746a')
 
 body = house.node('body')
 bake_shade([body], reach=1.1, darkest=0.55)
+
+# --- From far off: the two slopes, the gables with the tall window, the loft's glass and the door, the footing, the
+# deck with its rail, and the chimney.
+simple = House()
+OUT = EAVE + 0.12
+slope = [(-OUT, 0.34), (-OUT + 0.16, 0.34), (0, RIDGE - 0.12), (OUT - 0.16, 0.34), (OUT, 0.34), (0, RIDGE + 0.12)]
+simple.loft([[(x, y, z) for x, y in slope] for z in (4.77, -4.62)], [ROOF[0], ROOF[0], ROOF[0], ROOF[0], ROOF[1], ROOF[1]], ends=PALE)
+# The pale boards up the gables hang lower than the roof is thick.
+for z0, z1 in ((4.7, 4.8), (-4.65, -4.55)):
+    for s in (-1, 1):
+        ring = [(s * OUT, 0.2), (s * (OUT - 0.2), 0.2), (0, RIDGE - 0.28), (0, RIDGE + 0.12)]
+        simple.loft([[(x, y, z) for x, y in (ring if s > 0 else ring[::-1])] for z in (z1, z0)], PALE)
+patch = lambda outline, tone: Opening(outline, [(0, 0, tone)], tone)
+simple.slab_wall(front, edges, [patch(rect(-1.7, FOOT + 0.05, -0.5, 2.55), DOOR), patch(rect(0.0, 0.9, 2.04, 2.7), PALE),
+                                patch([(-1.12, 3.66), (1.12, 3.66), (1.12, 4.25), (0, 6.0), (-1.12, 4.25)], PALE)], BOARD, 0.22)
+simple.slab_wall(back, edges, [patch(rect(-0.8, 1.25, 0.8, 2.65), PALE), patch(rect(-0.62, 3.62, 0.62, 4.88), PALE)], BOARD, 0.22)
+simple.box((-half(3.3), 3.06, 4.4), (half(3.3), 3.34, 4.6), POST)
+simple.box((-4.62, 0, -4.5), (4.62, 0.36, 4.5), STONE[0], top=STONE[1])
+simple.box((-3.6, 0, 3.2), (3.6, 0.49, 6.8), '#8d7550', top='#b39b72')
+simple.box((-2.1, 0, 6.8), (-0.1, 0.24, 7.45), '#8d7550', top='#b39b72')
+for x0, z0, x1, z1 in ((-3.57, 6.66, -2.17, 6.74), (-0.03, 6.66, 3.57, 6.74), (-3.54, 4.55, -3.46, 6.66), (3.46, 4.55, 3.54, 6.66)):
+    simple.box((x0, 1.27, z0), (x1, 1.38, z1), RAIL)
+for x, z in posts:
+    simple.box((x - 0.05, 0.45, z - 0.05), (x + 0.05, 1.3, z + 0.05), RAIL)
+simple.box((1.31, 3.4, -1.99), (2.09, 7.1, -1.21), '#8e8b7f')
+far = far_node(simple, 'far')
+seen_as([far], [body])
 export('prop', __file__)

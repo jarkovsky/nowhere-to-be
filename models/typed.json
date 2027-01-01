@@ -11,7 +11,7 @@
     "src/vehicles/bikes.js": 67,
     "src/vehicles/copies.js": 6,
     "src/vehicles/friends.js": 4,
-    "src/vehicles/loads.js": 53,
+    "src/vehicles/loads.js": 51,
     "src/vehicles/modelledtraveller.js": 3,
     "src/world/arrivals.js": 2,
     "src/world/cargo.js": 11,
@@ -54,13 +54,11 @@
     "src/world/landmarks/gorgecastle.js": 32,
     "src/world/landmarks/harbourkit.js": 10,
     "src/world/landmarks/house.js": 118,
-    "src/world/landmarks/index.js": 14,
+    "src/world/landmarks/index.js": 13,
     "src/world/landmarks/island.js": 6,
     "src/world/landmarks/islandtown.js": 40,
     "src/world/landmarks/jetty.js": 4,
     "src/world/landmarks/lofoten.js": 4,
-    "src/world/landmarks/logging.js": 51,
-    "src/world/landmarks/mine.js": 36,
     "src/world/landmarks/newtownhouses.js": 111,
     "src/world/landmarks/newtownsites.js": 109,
     "src/world/landmarks/newtownstation.js": 43,
@@ -197,7 +195,7 @@
       "why": "the crops are land; the machines are things"
     },
     "src/world/landmarks/footline.js": {
-      "shapes": 45,
+      "shapes": 44,
       "why": "the ballast is land; the track, the poles, the hut and the viaduct are things"
     },
     "src/world/landmarks/footmill.js": {
@@ -317,7 +315,7 @@
       "why": "the faces of stone and the heaps are land; the plant, the sheds and the signs are things"
     },
     "src/world/landmarks/railway.js": {
-      "shapes": 31,
+      "shapes": 19,
       "why": "the ballast is land; sleepers, rails, the crossing, the buffer stop and the portal are things"
     },
     "src/world/landmarks/rainforest-craft.js": {

@@ -134,9 +134,11 @@ test('the first file holds, of the vehicles, the one the game starts in and what
     );
   for (const name of Object.keys(ROADS)) if (name !== 'valley') assert.ok(ids.includes(roadPack(name)), name);
   assert.ok(ofVehicles.length <= 20, 'not dozens of them');
-  // What the game goes by in a page to know a vehicle is here is what the vehicle asks for.
+  // What the game goes by in a page to know a vehicle is here is what the vehicle asks for, but for what is there from
+  // the start anyway, as the logs the pickup carries.
   for (const id of VEHICLES) {
-    for (const name of world.vehicles.cars[id]) assert.ok(filesOf(id).includes(name), `${id} asks for ${name}`);
+    for (const name of world.vehicles.cars[id])
+      assert.ok(filesOf(id).includes(name) || name in kept, `${id} asks for ${name}`);
   }
 });
 
