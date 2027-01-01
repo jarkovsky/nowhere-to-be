@@ -2704,15 +2704,16 @@
     },
     "headframe": {
       "kind": "machine",
-      "source": "8f5e504709542dab",
-      "file": "c7f4eb1674702d62",
+      "source": "feed05476725ba16",
+      "file": "d59cb36fe182818f",
       "blender": "5.2.1",
-      "bytes": 149172,
+      "bytes": 201660,
       "triangles": 3964,
-      "far": 0,
+      "far": 1236,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 2880 },
         { "name": "cage", "parent": null, "triangles": 276 },
+        { "name": "far", "parent": null, "triangles": 1236 },
         { "name": "wheel", "parent": null, "triangles": 404 },
         { "name": "wheel.b", "parent": null, "triangles": 404 }
       ]
@@ -3859,13 +3860,16 @@
     },
     "mineshed": {
       "kind": "prop",
-      "source": "a5cfb5233e900344",
-      "file": "82f19de5b9c1436a",
+      "source": "13f290df69ca64d7",
+      "file": "e0968f78ccb9b7fa",
       "blender": "5.2.1",
-      "bytes": 65392,
+      "bytes": 82456,
       "triangles": 1540,
-      "far": 0,
-      "nodes": [{ "name": "body", "parent": null, "triangles": 1540 }]
+      "far": 208,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1540 },
+        { "name": "far", "parent": null, "triangles": 208 }
+      ]
     },
     "mineyard": {
       "kind": "landmark",
@@ -6769,13 +6773,16 @@
     },
     "windinghouse": {
       "kind": "prop",
-      "source": "107fdfde526159cf",
-      "file": "1af46220b98ccbab",
+      "source": "0ff5cc8dc8441b9a",
+      "file": "5686ec47e6d6cde7",
       "blender": "5.2.1",
-      "bytes": 110188,
+      "bytes": 130544,
       "triangles": 2288,
-      "far": 0,
-      "nodes": [{ "name": "body", "parent": null, "triangles": 2288 }]
+      "far": 252,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 2288 },
+        { "name": "far", "parent": null, "triangles": 252 }
+      ]
     },
     "windmill": {
       "kind": "prop",

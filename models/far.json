@@ -50,6 +50,7 @@
   "greatarch": { "apart": 0.8, "outline": 0.64 },
   "haybarn/east": { "apart": 3.162, "outline": 1.113 },
   "haybarn/west": { "apart": 3.155, "outline": 1.638 },
+  "headframe/body": { "apart": 0.429, "outline": 0.321 },
   "hipcottage": { "apart": 4.103, "outline": 0.885 },
   "hjell/bay": { "apart": 0.306, "outline": 0.204 },
   "hoodoos/bent": { "apart": 0.363, "outline": 0.322 },
@@ -78,6 +79,7 @@
   "mapboard": { "apart": 0.521, "outline": 0.228 },
   "minemouth/concrete": { "apart": 0.325, "outline": 0.26 },
   "minemouth/timber": { "apart": 0.234, "outline": 0.175 },
+  "mineshed": { "apart": 0.32, "outline": 0.128 },
   "mineyard/buffer": { "apart": 0.2, "outline": 0.044 },
   "mineyard/lamp": { "apart": 0.214, "outline": 0.131 },
   "mineyard/props": { "apart": 0.133, "outline": 0.117 },
@@ -139,5 +141,6 @@
   "weatherhut/hut": { "apart": 0.247, "outline": 0.186 },
   "whitechurch": { "apart": 0.236, "outline": 0.118 },
   "winchpost": { "apart": 0.3, "outline": 0.3 },
+  "windinghouse": { "apart": 0.445, "outline": 0.178 },
   "windmill/body": { "apart": 0.364, "outline": 0.364 }
 }
