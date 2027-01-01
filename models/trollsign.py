@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
+from kit.coast import far_node, seen_as  # noqa: E402
 from kit.house import House, Place, chance, toned  # noqa: E402
 from kit.wayside import rock  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
@@ -70,8 +71,9 @@ def triangle(side, low, radius, steps=2):
     return out
 
 
-def boulder(at, size, deep, tone, salt, sides=7):
-    """A boulder set in a bank: `size` is how far it reaches across, up and deep, and `deep` how far down it goes."""
+def boulder(to, at, size, deep, tone, salt, sides=7):
+    """A boulder of the house `to` set in a bank: `size` is how far it reaches across, up and deep, and `deep` how far
+    down it goes."""
     x, y, z = at
     a, b, c = size
     rings = []
@@ -82,7 +84,7 @@ def boulder(at, size, deep, tone, salt, sides=7):
             reach = r * (0.82 + 0.36 * chance(i, salt, 2.7))
             ring.append(Vector((x + a * reach * math.cos(turn), y + h - 0.16 * b * chance(i, k, salt), z + c * reach * math.sin(turn))))
         rings.append(ring)
-    house.loft(rings, tone)
+    to.loft(rings, tone)
 
 
 start()
@@ -103,19 +105,21 @@ for v in (FOOT + 0.14, FOOT + 0.5):
 # A band round the pole where a sticker was, and the boulder at its foot with a smaller stone before it. The road's
 # edge is a bank that falls away behind the sign, so the boulder goes a metre down into it.
 house.lathe((0, 0, -0.058), [(0.042, 1.05), (0.042, 1.22)], toned(STEEL, 0.8), 8)
-boulder((0.3, 0.0, -0.16), (0.46, 0.4, 0.3), 1.1, STONE, 3)
+boulder(house, (0.3, 0.0, -0.16), (0.46, 0.4, 0.3), 1.1, STONE, 3)
 rock(house, (-0.22, 0.0, 0.1), (0.13, 0.1, 0.11), toned(STONE, 0.9), 5, 5)
 body = house.node('body')
 bake_shade([body], reach=0.6, darkest=0.6)
 darken_low(body, 0.0, 0.5, 0.12)
 
-# --- From far away: the triangle on a stick --------------------------------------------------------------------------
+# --- From far away: the triangle with its field and a blot for the troll, on a stick by its boulder, each surface in the
+# colour the sign shows there ------------------------------------------------------------------------------------------
 simple = House()
-simple.plate(face, triangle(SIDE, FOOT, 0.0, steps=0), -0.012, 0.012, RED)
+simple.plate(face, triangle(SIDE, FOOT, 0.0, steps=0), -0.019, 0.012, RED)
 simple.plate(face, triangle(inner, FOOT + BORDER, 0.0, steps=0), 0.0, 0.018, WHITE)
 blot = [(-0.15, 0.13), (0.13, 0.13), (0.14, 0.45), (0.0, 0.6), (-0.1, 0.52), (-0.17, 0.33)]
 simple.plate(face, [(u, FOOT + v) for u, v in blot], 0.004, 0.024, BLACK)
 simple.lathe((0, 0, -0.058), [(0.04, -0.5), (0.04, FOOT + 0.3)], STEEL, 4, 100)
-bake_shade([simple.node('far')], among=[body], reach=0.6, darkest=0.6)
+boulder(simple, (0.3, 0.0, -0.16), (0.46, 0.4, 0.3), 1.1, STONE, 3)
+seen_as([far_node(simple, 'far')], [body], reach=0.6, proud=0.15)
 
 export('prop', __file__)
