@@ -30,6 +30,7 @@
   "lampbar": { "apart": 0.141, "outline": 0.141 },
   "landingstage": { "apart": 0.886, "outline": 0.886 },
   "lathtower": { "apart": 3.098, "outline": 0.443 },
+  "leantohouse": { "apart": 1.431, "outline": 1.431 },
   "lighthouse": { "apart": 2.813, "outline": 0.804 },
   "logcottage": { "apart": 3.143, "outline": 0.849 },
   "logpile": { "apart": 0.638, "outline": 0.204 },
