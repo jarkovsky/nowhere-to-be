@@ -6,9 +6,9 @@
 #   the dam, on a brook at Zottegem:      https://commons.wikimedia.org/wiki/File:Molenbeek_Zottegem_11.jpg
 #   the stump, by the Isar in Munich:     https://commons.wikimedia.org/wiki/File:Tree_gnawed_by_a_beaver_in_Munich_05.jpg
 # What the photographs give:
-#   - the lodge is a blunt cone of mud, a third as high as it is wide, with its top to one side
-#   - the sticks on it lie down the slope from the top, side by side and crossing a little, as thick as an arm and most of them
-#     longer than a man, grey with weather, and some stand out over the top
+#   - the lodge is a low wide mound of mud, a quarter as high as it is wide, with its top to one side
+#   - the sticks on it lie every way, most of them flat along the slope and across one another, as thick as an arm and many of
+#     them longer than a man; peeled, they have gone pale and grey in the sun, and dead grass and green fill the gaps between
 #   - round its foot, by the water, lies a skirt of fresh ones, peeled and nearly white
 #   - the dam is sticks laid along it and poked into it from below, with mud and turf on the water's side up to its edge
 #   - a gnawed trunk tapers from above and below to a waist, in bites as wide as two teeth that leave it ribbed, pale
@@ -34,11 +34,13 @@ from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import House, chance, toned  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-MUD, MUD_WET, TURF = '#5b4836', '#4a3b2d', '#6f6a3c'
-OLD = ['#7d6c57', '#6d5c49', '#8d7c66', '#766450']
-FRESH = ['#c9b083', '#bda377', '#d3bd93']
+MUD, MUD_WET, TURF, STRAW = '#8a7656', '#77664b', '#8b8453', '#a08c60'
+OLD = ['#b5a78f', '#a39378', '#c4b8a1', '#9a8a70', '#b0a187']
+#: The mound and its sticks as one, from a long way off.
+MIXED = '#9a8a68'
+FRESH = ['#dcc79c', '#d2ba8a', '#e4d4ae']
 BARK, CUT, CUT_OLD = '#6a5a49', '#d2b582', '#a98e66'
-TOP = (0.35, 1.5, -0.2)
+TOP = (0.35, 1.22, -0.2)
 WIDE, DEEP = 2.55, 2.3
 
 
@@ -46,8 +48,8 @@ def cone(a, s):
     """A point of the lodge: `a` round it, `s` of the way down from its top."""
     lumpy = 1 + 0.07 * math.sin(3 * a + 1.0) + 0.05 * math.sin(5 * a)
     x, z = math.cos(a) * WIDE * lumpy, math.sin(a) * DEEP * lumpy
-    # Steeper in the middle than at its top and its foot.
-    fall = s * s * (3 - 2 * s) * 0.55 + s * 0.45
+    # Round on top, and steepest over its foot.
+    fall = s ** 1.7
     return Vector((TOP[0] * (1 - s) + x * s, TOP[1] * (1 - fall), TOP[2] * (1 - s) + z * s))
 
 
@@ -71,25 +73,26 @@ def lodge(distant):
     faces = []
     for k in range(around):
         j = (k + 1) % around
-        faces.append(([top, rings[0][j], rings[0][k]], MUD))
+        faces.append(([top, rings[0][j], rings[0][k]], MIXED if distant else MUD))
         for i, (one, two) in enumerate(zip(rings, rings[1:] + [low])):
-            faces.append(([one[k], one[j], two[j], two[k]], MUD_WET if i >= down - 2 else toned(MUD, 0.94 + 0.12 * chance(i, k, 1.1))))
+            # Mud, dead grass and green by turns, and wet over the water.
+            tone = MUD_WET if i >= down - 1 else MIXED if distant else (MUD, TURF, MUD, STRAW)[int(chance(i, k, 1.1) * 4)]
+            faces.append(([one[k], one[j], two[j], two[k]], tone))
     faces.append((low, MUD_WET))
     house.solid(faces, 40)
     count = 18 if distant else 52
     for n in range(count):
-        # Golden turns round the top, so that they lie everywhere and no two along each other.
-        a = n * 2.39996 + 0.4 * chance(n, 1.7)
-        s0 = 0.04 + 0.5 * chance(n, 2.9)
-        s1 = min(1.04, s0 + 0.36 + 0.3 * chance(n, 4.1))
-        aslant = (chance(n, 5.3) - 0.5) * 0.5
-        thick = (0.06 if distant else 0.042) + 0.024 * chance(n, 6.1)
-        over = Vector((0, thick * 0.7, 0))
-        p, q = cone(a, s0) + over, cone(a + aslant, s1) + over
-        if n % 9 == 0:
-            # One that stands out over the top.
-            p = p + (p - q).normalized() * 0.45
-        stick(house, p, q, thick, OLD[int(chance(n, 7.7) * 4)])
+        # Golden turns round the top, so that they lie all over it, and each turned its own way along the slope.
+        a, s0 = n * 2.39996, 0.1 + 0.8 * math.sqrt((n + 0.5) / count)
+        turn = math.pi * chance(n, 5.3)
+        half = 0.5 + 0.5 * chance(n, 4.1)
+        thick = (0.06 if distant else 0.046) + 0.024 * chance(n, 6.1)
+        # Both its ends on the mound, and lifted by half of what the mound swells between them.
+        by, down_it = max(-0.9, min(0.9, math.cos(turn) * half / (WIDE * s0))), math.sin(turn) * half / WIDE
+        p, q = cone(a - by, max(0.02, s0 - down_it)), cone(a + by, min(1.02, s0 + down_it))
+        swell = max(0, cone(a, s0).y - (p.y + q.y) / 2)
+        over = Vector((0, min(0.09, swell * 0.6) + thick * 0.5, 0))
+        stick(house, p + over, q + over, thick, (OLD + FRESH[:1])[int(chance(n, 7.7) * 6)])
     for n in range(7 if distant else 20):
         a = n * 2 * math.pi / (7 if distant else 20) + 0.2 * chance(n, 8.3)
         out = cone(a, 0.95 if distant else 1.0)
@@ -126,13 +129,15 @@ def dam(distant):
         x = long * (n + 0.5) / (7 if distant else 17)
         half = 0.65 + 0.35 * chance(n, 2.1)
         a, b = max(0.02, x - half), min(long - 0.02, x + half)
-        rise = 0.14 * (chance(n, 4.7) - 0.5)
-        stick(house, (a, y - rise, z + 0.06), (b, y + rise, z + 0.02), (0.065 if distant else 0.04) + 0.02 * chance(n, 6.9), (OLD + FRESH[:1])[int(chance(n, 7.1) * 5)])
-    # Poked into it from below, their ends over its edge.
+        rise, skew = 0.14 * (chance(n, 4.7) - 0.5), 0.5 * (chance(n, 3.3) - 0.5) * (1 - share)
+        stick(house, (a, y - rise, z + 0.06 + skew), (b, y + rise, z + 0.02 - skew), (0.065 if distant else 0.04) + 0.02 * chance(n, 6.9), (OLD + FRESH[:1])[int(chance(n, 7.1) * 5)])
+    # Thrown across it from below, lying on it at every slant, a few with their ends in the air.
     for n in range(4 if distant else 13):
-        x = long * (n + 0.5) / (4 if distant else 13) + 0.12 * (chance(n, 8.8) - 0.5)
-        lean = 0.5 * (chance(n, 9.7) - 0.5)
-        stick(house, (min(long - 0.05, max(0.05, x + lean)), -0.85, 1.05), (x, 0.5 + 0.28 * chance(n, 3.9), -0.05 - 0.2 * chance(n, 5.9)), (0.06 if distant else 0.032) + 0.016 * chance(n, 2.7), (FRESH + OLD)[int(chance(n, 1.9) * 7)])
+        x = long * (n + 0.5) / (4 if distant else 13) + 0.2 * (chance(n, 8.8) - 0.5)
+        lean = 1.9 * (chance(n, 9.7) - 0.5)
+        foot, tip = min(long - 0.05, max(0.05, x + lean)), min(long - 0.05, max(0.05, x - lean * 0.45))
+        up = 0.24 * chance(n, 3.9) if n % 4 == 0 else 0
+        stick(house, (foot, -0.3, 0.78), (tip, 0.6 + up, -0.18 - 0.25 * chance(n, 5.9)), (0.06 if distant else 0.036) + 0.018 * chance(n, 2.7), (FRESH[:2] + OLD)[int(chance(n, 1.9) * 7)])
     return house
 
 
@@ -186,7 +191,7 @@ for name, make, aside in (('lodge', lodge, 0.0), ('dam', dam, 8.0)):
             seen_as([far], nodes)
         else:
             near = house.node(name, origin=(aside, 0, 0))
-            bake_shade([near], floor=False, reach=0.5, darkest=0.6)
+            bake_shade([near], floor=False, reach=0.35, darkest=0.8)
             nodes.append(near)
 for name, pointed, aside in (('stump.a', True, 16.0), ('stump.b', False, 18.0)):
     house = gnawed(pointed)

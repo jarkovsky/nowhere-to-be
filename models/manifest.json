@@ -243,10 +243,10 @@
     },
     "beaverworks": {
       "kind": "landmark",
-      "source": "08309f9dbeb8f4ed",
-      "file": "5be62736761a55e4",
+      "source": "cc64c8a194981563",
+      "file": "9de7954797c68c31",
       "blender": "5.2.1",
-      "bytes": 127368,
+      "bytes": 128268,
       "triangles": 1518,
       "far": 390,
       "nodes": [
