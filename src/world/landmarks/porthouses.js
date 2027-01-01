@@ -1,42 +1,51 @@
-// The houses of the port town up the slope, its church and the harbour office (see HARBOUR.town in layout.js), as Bergen has
-// them: merchants' houses of lapped boards with their tall gable to the road and a shop below (models/wharfhouse.py and
-// models/archhouse.py), the lower ones of its lanes under a hipped roof, their door up a few steps (models/lanehouse.py),
-// each painted a colour of its own; the white church with its copper helm (models/quaychurch.py) and the brick office with
-// the lookout on its tower (models/harbouroffice.py). They stand open on their lawns, as they do there, with hydrangeas and
-// tubs by the door, a bench, a boat turned over or a stack of lobster pots against the wall. At night most of the windows
-// are lit.
-import * as THREE from 'three';
+// The houses of the port town, its church and the harbour office (see HARBOUR.town in layout.js and PORT_ROW and PORT_HOUSES in
+// townground.js), as Bergen has them: on the level ground by the road to the ferry quay the merchants' houses in one row, wall
+// to wall, of lapped boards with their tall gable to the water and a shop below (models/wharfhouse.py and
+// models/archhouse.py), a covered stair up the wall at either end of it (models/rowend.py); up the slope the houses that stand
+// alone in their gardens (see portgardens.js), under a hipped roof with their door up a few steps (models/lanehouse.py) or
+// long and low (models/nordlandshus.py), each painted a colour of its own; the white church with its copper helm
+// (models/quaychurch.py) and the brick office with the lookout on its tower (models/harbouroffice.py). At night most of the
+// windows are lit.
 import { HARBOUR } from '../layout.js';
-import { PORT_HOUSES, PORT_KINDS } from '../townground.js';
+import { PORT_HOUSES, PORT_KINDS, PORT_ROW } from '../townground.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
 import { toned } from './house.js';
-import { lying, moved, setDown } from './setdown.js';
+import { garden, piece, pots, standing, under } from './portgardens.js';
 
 /** The model of each kind of house in PORT_KINDS. It is named here alone, so that it comes with the port and not with the start of the game. */
-const MODELS = { wharf: 'wharfhouse', arch: 'archhouse', lane: 'lanehouse' };
+const MODELS = { wharf: 'wharfhouse', arch: 'archhouse', lane: 'lanehouse', long: 'nordlandshus' };
 
-/** What the boards and the tiles of each house of HARBOUR.town.houses are painted, and what stands against its side wall. */
+/** What the boards and the roof of each house of HARBOUR.town.houses are painted. */
 const PAINT = [
-  { walls: '#94382e', roof: '#b2573a', by: 'pots' },
-  { walls: '#dba843', roof: '#b2573a', by: 'logs' },
-  { walls: '#ece8dc', roof: '#484c50', by: 'boat' },
-  { walls: '#7e352d', roof: '#a5502f', by: 'pots' },
-  { walls: '#e3be56', roof: '#b2573a', by: 'logs' },
-  { walls: '#ece8dc', roof: '#b2573a', by: 'boat' },
-  { walls: '#c9793a', roof: '#a5502f', by: 'pots' },
-  { walls: '#ece8dc', roof: '#484c50', by: 'boat' },
-  { walls: '#a8b596', roof: '#b2573a', by: 'logs' },
-  { walls: '#c9793a', roof: '#a5502f', by: 'pots' },
-  { walls: '#8ea4b0', roof: '#484c50', by: 'boat' },
-  { walls: '#94382e', roof: '#a5502f', by: 'logs' },
-  { walls: '#dba843', roof: '#b2573a', by: 'pots' },
+  { walls: '#dba843', roof: '#b2573a' },
+  { walls: '#94382e', roof: '#54595c' },
+  { walls: '#ece8dc', roof: '#484c50' },
+  { walls: '#c9793a', roof: '#4d5256' },
+  { walls: '#ece8dc', roof: '#9c4a34' },
+  { walls: '#8ea4b0', roof: '#484c50' },
+  { walls: '#a8b596', roof: '#54595c' },
+  { walls: '#ece8dc', roof: '#484c50' },
+  { walls: '#94382e', roof: '#4d5256' },
+  { walls: '#c9793a', roof: '#a5502f' },
+  { walls: '#8ea4b0', roof: '#484c50' },
+  { walls: '#a8b596', roof: '#9c4a34' },
+  { walls: '#dba843', roof: '#b2573a' },
+];
+/** And each of PORT_ROW, no two neighbours alike. */
+const ROW_PAINT = [
+  { walls: '#94382e', roof: '#b2573a' },
+  { walls: '#dba843', roof: '#a5502f' },
+  { walls: '#ece8dc', roof: '#484c50' },
+  { walls: '#a8452f', roof: '#b2573a' },
+  { walls: '#e6e0cf', roof: '#4d5256' },
+  { walls: '#c9923a', roof: '#a5502f' },
 ];
 
 /**
  * What stands before each kind of house, in its frame: [the thing, how far to the right, how far before the house's middle,
- * how high]. And what of it is solid beside its walls, as [x, z, halfX, halfZ]: so close to the house that no car gets between, and no
- * further out than its corners, so that none is caught between that and what stands by its side.
+ * how high if not on the ground]. And what of it is solid beside its walls, as [x, z, halfX, halfZ]: so close to the house
+ * that no car gets between, and no further out than its corners.
  */
 const BEFORE = {
   wharf: {
@@ -44,13 +53,12 @@ const BEFORE = {
       ['bench', 2.6, 4.95],
       ['tub', -3.95, 4.72],
       ['tub', -0.02, 4.72],
-      ['rose', 4.15, 4.65],
     ],
     solid: [[0, 4.75, 4.1, 0.5]],
   },
   arch: {
     things: [
-      ['rose', -3.15, 4.75],
+      ['rose', -3.0, 4.75],
       ['tub', -1.1, 4.5],
       ['tub', 1.2, 4.5],
       ['rose', 2.9, 4.75],
@@ -63,93 +71,51 @@ const BEFORE = {
       ['rose', 2.6, 3.95],
       ['rose', 1.45, 3.85],
     ],
-    solid: [
-      [-1.6, 3.95, 1.7, 0.66],
-      [2.05, 3.8, 1.25, 0.6],
-    ],
   },
+  long: { things: [['tub', -0.45, 3.1]] },
 };
 
-/** What can stand against the side of a house: half its breadth out from the wall, and half its length along it. */
-const BESIDE = { pots: [0.55, 1.1], boat: [0.95, 2.3], logs: [0.5, 1.1] };
-/** How far the rowing boat's gunwales are over its keel (see models/rowingboat.py): it lies on them, turned over. */
-const GUNWALE = 0.62;
-const HULLS = ['#3f6f8f', '#a5382b', '#4f7a5a'];
-
-/** A piece of the yard kit (models/portyard.py) in the frame `matrix`. */
-function yardPiece(parts, name, matrix) {
-  const kit = building('portyard');
-  if (!kit) return;
-  const { x, y, z } = kit.hinge(name);
-  setDown(parts, kit, matrix.clone().multiply(moved(-x, -y, -z)), [name]);
-}
-
-/** How much the ground rises and falls under a thing at (lx, lz) of a house's frame, `halfX` and `halfZ` to its sides, and its lowest there. */
-function under({ ground }, lx, lz, halfX, halfZ) {
-  const levels = [];
-  for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) levels.push(ground(lx + u * halfX, lz + v * halfZ));
-  const low = Math.min(...levels);
-  return { low, steep: Math.max(...levels) - low };
-}
-
-/** What stands about a house of the kind `kind` at the frame `frame`, `side` -1 where the house is its own mirror image. */
-function yard(parts, obstacles, frame, k, kind, side) {
-  const { local, rotation } = frame;
-  const { things, solid } = BEFORE[kind];
-  const at = (lx, lz, turn, y) => {
-    const p = local(lx, lz);
-    return new THREE.Matrix4().makeRotationY(rotation + turn).setPosition(p.x, y, p.z);
-  };
-  for (const [name, before, lz, up] of things) {
-    const lx = side * before;
-    // A bench stands only where the ground is level enough for one. Elsewhere a bush grows in its place.
-    const { steep, low } = under(frame, lx, lz, 0.9, 0.25);
-    if (name === 'bench' && steep < 0.25) building('parkbench')?.addIn(parts, at(lx, lz, 0, low + steep / 2));
-    else {
-      const y = up === undefined ? under(frame, lx, lz, 0.2, 0.2).low : frame.at(0, up, 0).y;
-      yardPiece(parts, name === 'bench' ? 'rose' : name, at(lx, lz, (k * 1.7 + before) % 3, y));
-    }
-  }
-  const { halfX } = PORT_KINDS[kind];
-  const { by } = PAINT[k];
-  const [out, along] = BESIDE[by];
-  // Against the side wall where the ground is the more level.
-  const z = -0.9;
-  const [x] = [side, -side]
-    .map(way => way * (halfX + out + 0.1))
-    .sort((a, b) => under(frame, a, z, out, along).steep - under(frame, b, z, out, along).steep);
-  const { low, steep } = under(frame, x, z, out * 0.8, along * 0.8);
-  if (by === 'boat') {
-    const spot = local(x, z);
-    const turned = lying(spot.x, spot.z, rotation, { halfX: 0.6, halfZ: 1.7 })
-      .multiply(new THREE.Matrix4().makeRotationZ(Math.PI))
-      .multiply(moved(0, -GUNWALE, 0));
-    building('rowingboat')?.addIn(parts, turned, ['painted', 'trim'], { painted: HULLS[k % 3] });
-  } else if (by === 'logs') building('logpile')?.addIn(parts, at(x, z, Math.PI / 2, low + steep / 2));
-  else
-    for (const [dz, up, turn] of [
-      [-0.6, 0, 0.06],
-      [0.42, 0, -0.05],
-      [-0.5, 0.48, -0.08],
-      [0.4, 0.48, 0.1],
-      [-0.1, 0.96, 0.3],
-    ])
-      yardPiece(parts, 'pot', at(x, z + dz, Math.PI / 2 + turn, low + steep / 2 + up));
-  for (const [lx, lz, wide, deep] of solid)
-    obstacles.push({ ...local(side * lx, lz), halfX: wide, halfZ: deep, rotation, radius: 0 });
-  obstacles.push({ ...local(x, z), halfX: out, halfZ: along, rotation, radius: 0 });
-}
-
-/** A house facing the road, painted, with what stands about it. */
-function house(parts, obstacles, spot, k) {
+/** Sets a house down painted, solid, and with what stands before it; `side` is -1 where it is its own mirror image. */
+function house(parts, obstacles, spot, { kind, mirrored = false }, paint, k) {
   const frame = framer(spot);
-  const { kind, mirrored = false } = PORT_HOUSES[k];
-  const { walls, roof } = PAINT[k];
-  building(MODELS[kind])?.add(parts, frame.at(0, 0, 0), null, mirrored, { walls, roof });
+  const side = mirrored ? -1 : 1;
+  building(MODELS[kind])?.add(parts, frame.at(0, 0, 0), null, mirrored, paint);
   const { halfX, halfZ, tall } = PORT_KINDS[kind];
   const { x, z, rotation } = spot;
   obstacles.push({ x, z, halfX: halfX + 0.1, halfZ: halfZ + 0.1, rotation, radius: 0, tall });
-  yard(parts, obstacles, frame, k, kind, mirrored ? -1 : 1);
+  const { things, solid = [] } = BEFORE[kind];
+  for (const [name, before, lz, up] of things) {
+    const lx = side * before;
+    const y = up === undefined ? under(frame, lx, lz, 0.2, 0.2).low : frame.at(0, up, 0).y;
+    if (name === 'bench') building('parkbench')?.addIn(parts, standing(frame, lx, lz, 0, y));
+    else piece(parts, 'portyard', name, standing(frame, lx, lz, (k * 1.7 + before) % 3, y));
+  }
+  for (const [lx, lz, wide, deep] of solid)
+    obstacles.push({ ...frame.local(side * lx, lz), halfX: wide, halfZ: deep, rotation, radius: 0 });
+  return frame;
+}
+
+/**
+ * The covered stair and the windows on the wall of the row's last house at the end `end` of it (1 right, -1 left), painted as
+ * the house is, and lobster pots stacked by its foot. The stair goes up from the front to the back.
+ */
+function rowEnd(parts, obstacles, { spot, kind }, paint, end) {
+  const frame = framer(spot);
+  const { halfX } = PORT_KINDS[kind];
+  const at = frame.at(end * halfX, 0, 0);
+  building('rowend')?.add(parts, { ...at, ry: spot.rotation + (end * Math.PI) / 2 }, null, end < 0, paint);
+  pots(parts, frame, end * (halfX + 0.55), -3.1);
+  const solid = (lx, lz, wide, deep, tall) =>
+    obstacles.push({
+      ...frame.local(end * (halfX + lx), lz),
+      halfX: wide,
+      halfZ: deep,
+      rotation: spot.rotation,
+      radius: 0,
+      tall,
+    });
+  solid(0.75, 0.6, 0.75, 2.85, 5.3);
+  solid(0.5, -3.1, 0.5, 1.1, 1.5);
 }
 
 /** Sets a building that is one of a kind down at its spot, solid as `walls` says: each [x, z, halfX, halfZ, how tall] in its frame. */
@@ -177,8 +143,20 @@ const OFFICE = [
  * solid shapes go to `obstacles`. Yields after each.
  */
 export function* townHouseSlices(partsAt, obstacles) {
+  for (const [k, standing] of PORT_ROW.entries()) {
+    house(partsAt(standing.spot), obstacles, standing.spot, standing, ROW_PAINT[k], k);
+    yield 'houses';
+  }
+  for (const [k, end] of [
+    [0, -1],
+    [PORT_ROW.length - 1, 1],
+  ])
+    rowEnd(partsAt(PORT_ROW[k].spot), obstacles, PORT_ROW[k], ROW_PAINT[k], end);
+  yield 'houses';
   for (const [k, spot] of HARBOUR.town.houses.entries()) {
-    house(partsAt(spot), obstacles, spot, k);
+    const frame = house(partsAt(spot), obstacles, spot, PORT_HOUSES[k], PAINT[k], k);
+    yield 'houses';
+    garden(partsAt(spot), obstacles, frame, PORT_HOUSES[k], k);
     yield 'houses';
   }
   stand(partsAt(HARBOUR.town.church), obstacles, HARBOUR.town.church, 'quaychurch', CHURCH);

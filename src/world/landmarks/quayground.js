@@ -12,7 +12,7 @@ import { groundMaterial } from '../detail.js';
 import { groundColorAt, groundColors } from '../groundcolor.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { PORT_GARDENS } from '../townground.js';
+import { PORT_GARDENS, PORT_KINDS } from '../townground.js';
 
 /** The side of a bay of concrete, and how far over the ground each kind of thing lies: none may flicker with what is under it. */
 const BAY = 8;
@@ -122,7 +122,18 @@ const STANDING = [
     ...HARBOUR.containers.stacks,
   ],
 ].map(({ x, z, halfX, halfZ }) => [x - halfX + 0.5, x + halfX - 0.5, z - halfZ + 0.5, z + halfZ - 0.5]);
-const hidden = (x, z) => STANDING.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
+/** And the row of merchants' houses, which stands aslant: its frame, and how far it goes to either side and before and behind. */
+const ROW = HARBOUR.town.row;
+const ROW_HALF = PORT_KINDS.wharf.halfZ;
+const hidden = (x, z) => {
+  const [dx, dz] = [x - ROW.x, z - ROW.z];
+  const [along, out] = [
+    dx * Math.cos(ROW.rotation) - dz * Math.sin(ROW.rotation),
+    dx * Math.sin(ROW.rotation) + dz * Math.cos(ROW.rotation),
+  ];
+  if (Math.abs(along) < ROW.half - 2 && Math.abs(out) < ROW_HALF) return true;
+  return STANDING.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
+};
 
 /** The bays: a joint along each side, and here and there a bay lighter or darker than the rest. */
 function* bays(sheet, random) {
@@ -461,7 +472,7 @@ function* flags(sheet, random) {
         const [x, y, z] = [0, 1, 2].map(i => (three[0][i] + three[1][i] + three[2][i]) / 3);
         return y - terrainHeight(x, z);
       });
-      const dip = clamp(Math.max(...over) - 0.075, 0, 0.1);
+      const dip = clamp(Math.max(...over) - 0.075, 0, 0.14);
       for (const corner of [a, b, c, d]) corner[1] -= dip;
       sheet.triangle(a, b, c, SLOPE);
       sheet.triangle(a, c, d, SLOPE);

@@ -77,12 +77,14 @@ const HOUSE = {
   smoke: { x: 2, y: 6.6, z: -0.6 },
 };
 
-/** A wooden house on a footing of field stones, its long side to the road, its boards and its roof painted as its spot says. */
-const house = (parts, obstacles, spot, mirrored) =>
-  stand(parts, obstacles, spot, building('nordlandshus'), HOUSE, {
+/** A wooden house on a footing of field stones, its long side to the road, its boards and its roof painted as its spot says, and a kick sledge by its door. */
+const house = (parts, obstacles, spot, mirrored) => {
+  building('kicksledge')?.add(parts, framer(spot).at(mirrored ? 3.05 : -3.05, 0, 2.95));
+  return stand(parts, obstacles, spot, building('nordlandshus'), HOUSE, {
     mirrored,
     paint: { walls: spot.paint, roof: spot.roof },
   });
+};
 
 /**
  * The white wooden church (see models/whitechurch.py): its tower and its door to the quay, its chancel to the

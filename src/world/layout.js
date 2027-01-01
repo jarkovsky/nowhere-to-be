@@ -2676,6 +2676,19 @@ export const HARBOUR = (() => {
   ];
   const church = facingRoad(street, 100, -23);
   const office = { x: 1160, z: 74, rotation: Math.PI / 2 };
+  // The merchants' houses stand in one row, wall to wall, on the level ground under the hill: along the road to the ferry
+  // quay, looking over it and the basin's end to the sea. `x`, `z` is the row's middle and `half` half its length.
+  const row = (() => {
+    const [a, b] = [244, 292].map(z => road.nearest(1198, z).sample);
+    const rotation = Math.atan2(b.z - a.z, a.x - b.x);
+    const back = 13;
+    return {
+      x: (a.x + b.x) / 2 - Math.sin(rotation) * back,
+      z: (a.z + b.z) / 2 - Math.cos(rotation) * back,
+      rotation,
+      half: 26,
+    };
+  })();
   const warehouses = [
     { x: 1204, z: 205, halfX: 10, halfZ: 22, rotation: 0 },
     { x: 1150, z: 30, halfX: 12, halfZ: 26, rotation: 0 },
@@ -2799,7 +2812,7 @@ export const HARBOUR = (() => {
     edges,
     outline,
     flats,
-    town: { houses, church, office, warehouses, sheds },
+    town: { houses, row, church, office, warehouses, sheds },
     workshops,
     garage,
     sites,

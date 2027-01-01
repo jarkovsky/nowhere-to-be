@@ -12,8 +12,8 @@
 #   the windows  upright, grey-green sashes of two leaves in white casings, without a drip board; on each floor one on the
 #                left and two close together on the right, and one in the loft right under the ridge
 #   the boards   lapped, yellow like the corner boards and the broad barge boards; the tiles red
-# What is not Bryggen's: the sides, which have a hand's breadth between them and the next house there and stand free here;
-# the back, which no photograph shows; the lamp over the door.
+# It is made for a row, as theirs is: its sides are bare boards, its roof ends with them, and the next house stands against
+# them. What is not Bryggen's: the back, which no photograph shows; the lamp over the door.
 #
 #   walls, roof   white: the game paints each house (see kit/port)
 #   house         all the rest. Its front is the gable with the door
@@ -43,11 +43,11 @@ house, boards, cover = House(), House(), House()
 
 # --- The walls, their corner boards -----------------------------------------------------------------------------------------
 on = clapboards(boards, W, D, FLOOR - 0.02, EAVE, RIDGE, pitch=0.43)
-front, back, left, right = (on[name] for name in ('front', 'back', 'left', 'right'))
+front, back = on['front'], on['back']
 corner_boards(boards, W, D, FLOOR - 0.02, EAVE, BOARDS[1])
 
 # --- The roof ------------------------------------------------------------------------------------------------------------
-OVER, ENDS = 0.26, 0.24
+OVER, ENDS = 0.1, 0.24
 roof = cover.gable_roof(W, D, EAVE, RIDGE, TILES, 8, over=OVER, ends=ENDS, pieces=2, thick=0.08, step=0.05, under=UNDER)
 cover.ridge_cap(roof, TILES[1], wide=0.2, thick=0.05)
 boards.barge(roof, BOARDS[1], high=0.3, thick=0.06, up=0.02)
@@ -57,8 +57,7 @@ LOW, HIGH, LOFT = 4.1, 6.3, 8.65
 TALL = (0.8, 1.2)
 LIGHTS = ((front, ((-2.03, LOW, PANES[0]), (0.7, LOW, PANES[1]), (2.12, LOW, PANES[1]), (-2.03, HIGH, PANES[2]), (0.7, HIGH, DARK), (2.12, HIGH, PANES[3]),
                    (0.12, LOFT, PANES[2]))),
-          (left, ((-2.1, LOW, PANES[3]), (1.5, LOW, DARK), (-0.4, HIGH, PANES[0]))), (right, ((1.9, LOW, PANES[0]), (-1.5, HIGH, PANES[1]))),
-          (back, ((1.4, LOW, PANES[2]), (-1.3, HIGH, DARK))))
+          (back, ((-2.0, LOW, PANES[2]), (0.1, LOW, PANES[3]), (2.0, LOW, PANES[0]), (-1.1, HIGH, DARK), (1.3, HIGH, PANES[1]))))
 for place, lights in LIGHTS:
     for u, v, glass in lights:
         sash(house, place, u, v, *TALL, glass, WHITE, casing=0.11, leads=GREEN)
@@ -76,15 +75,10 @@ for side in (-1, 1):
 house.bar(front(ENTRY, FLOOR, 0.07), front(ENTRY, SPRING - 0.04, 0.07), front.out, 0.05, 0.03, toned(DOOR, 0.8))
 house.box((ENTRY + 0.05, FLOOR + 0.94, 0.06), (ENTRY + 0.09, FLOOR + 1.1, 0.13), IRON, front, soft=True)
 lantern(house, front, ENTRY, SPRING + HALF + 0.42, IRON)
-# The back door, plain, and its step; the gutters, each with its downpipe at one corner.
+# The back door, plain, and its step; at the left corner of the gable the pipe that brings the rain down from between two roofs.
 sash(house, back, 1.5, FLOOR + 1.03, 0.9, 2.0, DOOR, WHITE, bars=(0, 0), casing=0.11)
 house.box((0.8, -0.6, 0.0), (2.2, FLOOR - 0.06, 0.55), STEP, back, bevel=0.03)
-low = EAVE - OVER * (RIDGE - EAVE) / (W / 2)
-for side in (-1, 1):
-    x = side * (W / 2 + OVER + 0.03)
-    house.gutter((x, low + 0.1, -D / 2 - ENDS), (x, low + 0.1, D / 2 + ENDS), (side, 0, 0), ZINC)
-    house.pipe([(x + side * 0.05, low + 0.04, side * (D / 2 - 0.35)), (side * (W / 2 + 0.11), low - 0.3, side * (D / 2 - 0.35)),
-                (side * (W / 2 + 0.11), 0.15, side * (D / 2 - 0.35))], 0.045, ZINC, 4, 180)
+house.pipe([(-W / 2 + 0.07, EAVE - 0.12, D / 2 + 0.05), (-W / 2 + 0.07, EAVE - 0.3, D / 2 + 0.15), (-W / 2 + 0.07, 0.15, D / 2 + 0.15)], 0.05, ZINC, 4, 180)
 
 # --- The chimney, the foot of cut stone, the step to the door -------------------------------------------------------------------
 STACK = (-1.0, -1.3, RIDGE + 0.6)
@@ -111,6 +105,7 @@ simple.box((STACK[0] - 0.31, RIDGE - 1.8, STACK[1] - 0.31), (STACK[0] + 0.31, ST
 for u in (-2.03, ENTRY, 2.12):
     simple.plate(front, arched(u, FLOOR if u == ENTRY else 0.49, SPRING, HALF + 0.13, 4), 0.0, 0.05, WHITE, 180)
 simple.box((ENTRY - HALF, FLOOR, 0.0), (ENTRY + HALF, SPRING, 0.07), DOOR, front)
+simple.plate(front, arched(ENTRY, SPRING + 0.01, SPRING + 0.02, HALF, 4), 0.0, 0.08, SIGN, 180)
 simple.box((ENTRY - 0.85, -0.6, 0.0), (ENTRY + 0.85, FLOOR - 0.12, 0.62), STEP, front)
 simple.box((0.8, -0.6, 0.0), (2.2, FLOOR - 0.06, 0.55), STEP, back)
 simple.box((1.0, FLOOR, 0.0), (2.0, FLOOR + 2.05, 0.1), DOOR, back)

@@ -15,8 +15,9 @@
 #                close together on the left and one far to the right
 #   the loft     one window of three leaves, a little left of the middle
 #   the boards   lapped, red like the corner boards and the broad barge boards; the tiles red
-# What is not Bryggen's: the sides, which have a hand's breadth between them and the next house there and stand free here;
-# the back, which no photograph shows; the lamp by the door.
+# It is made for a row, as theirs is: its sides are bare boards, its roof ends with them, and the next house stands against
+# them. What a side that stands free has on it is models/rowend.py. What is not Bryggen's: the back, which no photograph
+# shows; the lamp by the door.
 #
 #   walls, roof   white: the game paints each house (see kit/port)
 #   house         all the rest. Its front is the gable with the shop
@@ -46,12 +47,12 @@ house, boards, cover = House(), House(), House()
 
 # --- The walls, their corner boards, and the moulded board over the shop -------------------------------------------------
 on = clapboards(boards, W, D, FLOOR - 0.02, EAVE, RIDGE, pitch=0.46)
-front, back, left, right = (on[name] for name in ('front', 'back', 'left', 'right'))
+front, back = on['front'], on['back']
 corner_boards(boards, W, D, FLOOR - 0.02, EAVE, BOARDS[1])
 boards.sill(front, -W / 2 + 0.17, W / 2 - 0.17, 3.3, 0.16, BOARDS[0], thick=0.16, back=0.0)
 
 # --- The roof ------------------------------------------------------------------------------------------------------------
-OVER, ENDS = 0.28, 0.24
+OVER, ENDS = 0.1, 0.24
 roof = cover.gable_roof(W, D, EAVE, RIDGE, TILES, 8, over=OVER, ends=ENDS, pieces=2, thick=0.08, step=0.05, under=UNDER)
 cover.ridge_cap(roof, TILES[1], wide=0.2, thick=0.05)
 boards.barge(roof, BOARDS[1], high=0.3, thick=0.06, up=0.02)
@@ -62,10 +63,8 @@ TALL = (0.84, 1.24)
 for u, v, glass in ((-2.83, LOW, PANES[0]), (-1.22, LOW, PANES[2]), (2.5, LOW, PANES[1]), (-2.76, HIGH, DARK), (-1.2, HIGH, PANES[3]), (2.42, HIGH, PANES[0])):
     window(house, boards, front, u, v, *TALL, glass, WHITE, BOARDS[1])
 window(house, boards, front, -0.2, LOFT, 1.2, 1.2, PANES[1], WHITE, BOARDS[1], bars=(2, 2))
-for place, lights in ((left, ((-2.2, LOW, PANES[1]), (1.8, HIGH, PANES[2]))), (right, ((-1.9, LOW, PANES[3]), (2.1, HIGH, PANES[0]))),
-                      (back, ((-1.6, LOW, PANES[2]),))):
-    for u, v, glass in lights:
-        window(house, boards, place, u, v, *TALL, glass, WHITE, BOARDS[1])
+for u, v, glass in ((-2.5, LOW, PANES[1]), (0.1, LOW, PANES[2]), (2.6, LOW, DARK), (-1.3, HIGH, PANES[3]), (1.5, HIGH, PANES[0])):
+    window(house, boards, back, u, v, *TALL, glass, WHITE, BOARDS[1])
 
 # --- The shop: its three windows under their awnings, the door between the first two, a step before it ----------------------
 SHOP = ((-2.78, PANES[0]), (0.53, PANES[0]), (2.9, PANES[1]))
@@ -78,15 +77,10 @@ sash(house, front, ENTRY, (FLOOR + TOP) / 2 + 0.02, 0.92, TOP - FLOOR - 0.02, DO
 pane(house, front, ENTRY - 0.3, FLOOR + 0.95, ENTRY + 0.3, TOP - 0.16, PANES[0], toned(DOOR, 0.8), out=0.085, back=0.06)
 house.box((ENTRY + 0.34, FLOOR + 0.94, 0.06), (ENTRY + 0.39, FLOOR + 1.08, 0.12), IRON, front, soft=True)
 lantern(house, front, ENTRY, TOP + 0.42, IRON)
-# The back door, plain, its step, and at the right corner of the gable the downpipe from the gutter.
+# The back door, plain, its step, and at the left corner of the gable the pipe that brings the rain down from between two roofs.
 sash(house, back, 2.2, FLOOR + 1.03, 0.9, 2.0, DOOR, WHITE, bars=(0, 0), casing=0.09)
 house.box((1.5, -0.6, 0.0), (2.9, FLOOR - 0.06, 0.55), STEP, back, bevel=0.03)
-low = EAVE - OVER * (RIDGE - EAVE) / (W / 2)
-for side in (-1, 1):
-    x = side * (W / 2 + OVER + 0.03)
-    house.gutter((x, low + 0.1, -D / 2 - ENDS), (x, low + 0.1, D / 2 + ENDS), (side, 0, 0), ZINC)
-    house.pipe([(x + side * 0.05, low + 0.04, -side * (D / 2 - 0.35)), (side * (W / 2 + 0.11), low - 0.3, -side * (D / 2 - 0.35)),
-                (side * (W / 2 + 0.11), 0.15, -side * (D / 2 - 0.35))], 0.045, ZINC, 4, 180)
+house.pipe([(-W / 2 + 0.07, EAVE - 0.12, D / 2 + 0.05), (-W / 2 + 0.07, EAVE - 0.3, D / 2 + 0.15), (-W / 2 + 0.07, 0.15, D / 2 + 0.15)], 0.05, ZINC, 4, 180)
 
 # --- The chimney, the foot of cut stone, the step to the shop's door ----------------------------------------------------------
 STACK = (1.3, -1.9, RIDGE + 0.55)

@@ -595,6 +595,13 @@ export const PLACES = [
   { id: 'harbour.breakwater', name: 'Breakwater', landmark: 'harbour', ...HARBOUR.breakwater.at(140), radius: 110 },
   { id: 'harbour.town', name: 'Port town, by the road', landmark: 'porttown', x: 1111, z: 78, radius: 52 },
   { id: 'harbour.street', name: 'Port town, the street', landmark: 'porttown', x: 1116, z: 168, radius: 56 },
+  {
+    id: 'harbour.row',
+    name: 'Port town, the row by the ferry road',
+    landmark: 'porttown',
+    ...HARBOUR.town.row,
+    radius: 34,
+  },
   { id: 'harbour.church', name: 'Church of the port town', landmark: 'porttown', ...HARBOUR.town.church, radius: 18 },
   { id: 'harbour.office', name: 'Harbour office', landmark: 'porttown', ...HARBOUR.town.office, radius: 18 },
   { id: 'harbour.ferry', name: 'Ferry quay', landmark: 'harbour', x: HARBOUR.ferry.x, z: HARBOUR.ferry.z, radius: 30 },
