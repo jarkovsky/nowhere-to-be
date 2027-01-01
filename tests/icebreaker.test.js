@@ -704,8 +704,13 @@ test('while they can be seen from the deck or from far off, the ship, the ice ro
       .map(o => o.geometry.attributes.position.version);
   const heads = () => {
     const list = [];
-    landmarks.places.arcticwild.group.traverse(o => o.isInstancedMesh && list.push(...o.instanceMatrix.array));
-    return list;
+    landmarks.places.arcticwild.group.traverse(o => {
+      if (o.isInstancedMesh) list.push(o.instanceMatrix.array);
+      // The seals and the walruses lie still but for their heads, which are in the shape itself.
+      else if (o.geometry?.attributes.position.usage === THREE.DynamicDrawUsage)
+        list.push(o.geometry.attributes.position.array);
+    });
+    return list.flatMap(array => [...array]);
   };
   const broken = [];
   let gone = 0;

@@ -10,7 +10,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { POSES } from '../people.js';
 import { handsOfPerson, inPlace, person, place } from './footfolk.js';
-import { sweep } from './timber.js';
+import { building } from './homes.js';
 
 /** Radius of the dog's round about the flock's middle, and its pace in metres a second. */
 const ROUND = 24;
@@ -43,27 +43,14 @@ export function* footFlockSlices(group, obstacles) {
   };
   const stood = { ...stand, y: base, ry: toward };
   place(parts, person(shepherd), stood);
-  // The crook stands before him in his left hand: a long hazel stick, thicker at the foot, bent round
-  // into its hook at the top. It is a mesh of its own, for it is rounded and he is not.
+  // The crook stands before him in his left hand (models/crook.py). It is a mesh of its own, for it is rounded and he is not.
   const crook = new PartsBuilder();
   const grip = handsOfPerson(shepherd).l;
-  const held = (along, up) => {
-    const at = inPlace({ x: grip.x + along, y: up, z: grip.z + 0.01 }, stood);
-    return [at.x, base + up, at.z];
-  };
-  const hook = Array.from({ length: 7 }, (_, k) => {
-    const a = Math.PI - (k / 6) * 3.9;
-    return held(0.11 + Math.cos(a) * 0.11, 1.84 + Math.sin(a) * 0.12);
+  building('crook').add(crook, {
+    ...inPlace({ x: grip.x, y: 0, z: grip.z + 0.01 }, stood),
+    y: base - 0.04,
+    ry: toward,
   });
-  crook.add(
-    sweep([held(0.03, -0.05), held(0, 0.9), held(0, 1.6), ...hook], {
-      radius: [0.026, 0.023, 0.021, 0.02, 0.02, 0.02, 0.019, 0.019, 0.018, 0.02],
-      sides: 6,
-      color: '#8a6642',
-      end: '#c9a877',
-      worn: 0.1,
-    }),
-  );
   group.add(crook.mesh());
   group.add(parts.mesh());
   obstacles.push({ ...stand, radius: 0.5 });

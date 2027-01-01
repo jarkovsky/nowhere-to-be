@@ -11,7 +11,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import './dom.js';
 import { landPack, landPacks as packsPlugin, stampedPack } from '../scripts/landpacks.mjs';
-import { closedIds, landIds, ownModels, packedModels, whoNames } from '../scripts/modelpack.mjs';
+import { closedIds, keptModels, landIds, ownModels, packedModels, whoNames } from '../scripts/modelpack.mjs';
 import { placePack, placePackIds } from '../scripts/placepacks.mjs';
 import { sources } from '../scripts/sources.mjs';
 import { compiledWorldFile } from '../scripts/world.mjs';
@@ -30,6 +30,7 @@ const START = 8.96e6;
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ids = await landIds(root);
 const own = await ownModels(root);
+const { elsewhere } = await keptModels(root);
 const start = { world: await readFile(await compiledWorldFile(root)), models: await packedModels(root) };
 const files = { 'models.bin': start.models };
 for (const id of ids) files[`land-${id}.bin`] = await landPack(root, id);
@@ -94,11 +95,15 @@ test('every land has a pack with its ground and its own models', async t => {
     const names = Object.keys(models.models);
     t.diagnostic(`the ${id} is ${bytes.length} bytes, with ${names.join(', ')}`);
     assert.equal(ground.colors.length, ground.heights.length * 4);
+    // Its own, and a wild animal of the rest of the game's that it has too.
     assert.deepEqual(
       names.sort(),
-      Object.keys(own).filter(name => own[name].includes(id)),
+      Object.keys(elsewhere)
+        .filter(name => elsewhere[name].includes(id))
+        .sort(),
     );
   }
+  for (const name in own) assert.deepEqual(elsewhere[name], own[name], name);
   assert.deepEqual(own.manatee, ['swamp']);
   // Shared with the rest of the game, or named there by chance: a land's own model listed here is fetched too soon.
   for (const [name, { lands, others }] of await whoNames(root))
@@ -120,7 +125,7 @@ test('a build ships a pack for each land at an address that is still there when 
   }
 });
 
-/** Models that a land uses and the rest of the game names as well: there from the start, on purpose. */
+/** Models that a land uses and the rest of the game names as well, on purpose: there from the start, or in a pack of each. */
 const SHARED = [
   'arcticfox',
   'bear',
@@ -131,6 +136,7 @@ const SHARED = [
   'lorry',
   'lynx',
   'moose',
+  'otter',
   'packingcrate',
   'pickup',
   'wolf',
@@ -147,7 +153,7 @@ test("a land's own models are asked for in its own files, by name, and nowhere e
   for (const [name, { lands, others }] of shared)
     assert.ok(
       SHARED.includes(name),
-      `${name}, of the ${lands}, is fetched before the game can be played, as ${others} have the word in quotes`,
+      `${name}, of the ${lands}, is fetched for more than that land, as ${others} have the word in quotes`,
     );
 
   const src = join(root, 'src');

@@ -96,6 +96,8 @@ import { updateShown } from './world/matrices.js';
 import { insideMountainMine } from './world/mineplan.js';
 import { createWake } from './world/wake.js';
 import { sizeDots } from './world/dots.js';
+import { WILD } from './world/wildsets.js';
+import { wildPacks } from './world/wildkinds.js';
 import { createWildlife } from './world/wildlife.js';
 import { createFarLands } from './world/farbuild.js';
 import { farFrom, pastBorder } from './world/farlands.js';
@@ -310,12 +312,16 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   const ride = createRide(journal.get().camp ? CAMP : SPAWN);
   const { state, chassis } = ride;
   // From here on the packs are sent for by where the car is: first those of the places it is, or very nearly is, too near to be without.
+  // The wild animals' are small, and come before the vehicles' where the car is near them.
+  const wild = wildPacks(WILD);
   wantPacks = () =>
     placePacks.want(() => [
       ...firstPacks,
       ...later.unready(state.x, state.z, { soon: true }),
+      ...wild.near(state),
       vehiclePacks,
       ...later.unready(state.x, state.z),
+      ...wild.rest(state),
     ]);
 
   let mode = 'title'; // 'title' | 'driving' | 'paused' | 'camping'
