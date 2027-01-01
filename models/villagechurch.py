@@ -9,16 +9,20 @@
 #   window           a tall window with a round head, set along the nave by the game
 #   lesene           the flat pilaster between two of those
 #   gate             the churchyard's gate, at the origin
+#   far.<each>       each of those but the flat pilaster from far away
 #
 # Its places are those of src/world/landmarks/foothouses.js, about the church's own origin (see kit/house).
 import math
 import os
 import sys
 
+from mathutils import Vector
+
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.grand import arched, block, casement, clock, crown, disc, edges_of, framed, hip_roof, moulding, shares, spire  # noqa: E402
 from kit.house import DARK, LAMP, PANES, House, Place, even_walls, rect, toned  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
@@ -134,6 +138,63 @@ bake_shade([church], among=[church], reach=1.1, darkest=0.55)
 for node in nodes[1:]:
     bake_shade([node], floor=node.name == 'gate', reach=0.5, darkest=0.6)
 even_walls(church, WALL, [(0, 0.82), (1.1, 1), (EAVE - 1.0, 1), (EAVE - 0.05, 0.74)])
-for node in nodes:
-    print('NOTE', node.name, sum(len(f.vertices) - 2 for f in node.data.polygons))
-export('prop', __file__)
+
+# --- From far away, each piece by itself (see "The far shape of a building" in the readme). Left out is what is narrower than a
+# third of a metre: the balls and the cross, the tiles' steps, the slats of the louvres, the bars of the gate. -----------
+plain = House()
+
+
+def far(name):
+    """Ends the far shape of the piece `name`, in the colours that piece shows."""
+    seen_as([far_node(plain, 'far.' + name)], [node for node in nodes if node.name == name])
+
+
+def walls(outline, top, bands, door=()):
+    """Walls round `outline` as one solid, flush: `bands` of them (up to what height, colour) from 0.5 m under the
+    ground to `top`. `door`, in the first of them, is rings of (its outline from the left foot over its head, colour),
+    the largest first."""
+    faces = []
+    for i, (place, length) in enumerate(edges_of(outline)):
+        low = -0.5
+        for high, tone in bands:
+            hole = door[0][0] if door and i == 0 and low < 1 < high else []
+            hole = [(u, low if v < low else v) for u, v in hole]
+            faces.append(([place(u, v) for u, v in [(0, low)] + hole + [(length, low), (length, high), (0, high)]], tone))
+            if hole:
+                inner = [(u, low if v < low else v) for u, v in door[1][0]]
+                faces.append(([place(u, v) for u, v in hole[:1] + inner + hole[:0:-1]], door[0][1]))
+                faces.append(([place(u, v) for u, v in inner], door[1][1]))
+            low = high
+    faces.append(([Vector((x, -0.5, z)) for x, z in outline], STONE))
+    faces.append(([Vector((x, top, z)) for x, z in outline], WALL))
+    plain.solid(faces)
+
+
+walls(nave, EAVE - 0.03, [(0.46, STONE), (EAVE - 0.45, WALL), (EAVE - 0.03, BAND)])
+hip_roof(plain, eaves, ridge, shares(EAVE - 0.03, RIDGE, 2, bell=0.1), TILES[:1], 1, step=0)
+doorway = [foot[:1] + foot[:1:-1] + foot[1:2] for foot in (arched(mid, 0.12, 1.92, 2.0, steps=4), arched(mid, 0.12, 1.4, 1.95, steps=4))]
+walls(low, MID - 0.42, [(0.46, STONE), (MID - 0.42, WALL)], door=list(zip(doorway, (BAND, DOOR))))
+spire(plain, (0, 0, Z), [(T, 0.42, MID - 0.43), (T + 0.35, 0.5, MID), (U, 0.1, MID + 0.3)], BAND)
+plain.plate(place, [(-1.15, 3.02), (1.15, 3.02), (1.15, 3.18), (0, 3.6), (-1.15, 3.18)], -0.03, 0.24, BAND)
+disc(plain, place.moved(v=4.75), 0.62, -0.02, 0.06, BAND, 8)
+plain.box((-1.0, -0.4, -0.05), (1.0, 0.13, 0.55), STONE, place)
+block(plain, high, MID, TOP + 0.33, WALL)
+spire(plain, (0, B, Z), [(r, 0.05, 0), (1.55, 0.86, 0.42), (2.03, 1.18, 1.25), (1.84, 1.07, 1.95), (0.7, 0.41, 2.85), (0.5, 0.3, 3.25)], SLATE, 32)
+plain.lathe((0, B + 3.2, Z), [(0.5, 0), (0.42, 0.6), (0.6, 1.0), (0.46, 1.55), (0.07, 2.7)], SLATE, 6, 35)
+far('church')
+
+for side in (-1, 1):
+    plain.box((side * (U - 0.19) - 0.24, MID + 0.1, -0.03), (side * (U - 0.19) + 0.24, TOP + 0.02, 0.055), BAND, here)
+plain.plate(here, [(-0.56, 7.2), (0.56, 7.2), (0.56, 8.95), (0, 9.5), (-0.56, 8.95)], -0.012, 0.08, WOOD)
+disc(plain, here.moved(v=HUB), 0.84, -0.25, 0.08, DIAL, 8)
+crown(plain, here, U + 0.32, TOP, HUB, 0.88, 1.24, BAND, out=0.32, steps=2, open_at=58)
+far('face')
+plain.plate(here, [(-0.65, -0.23), (0.65, -0.23), (0.65, 2.2), (0, 2.74), (-0.65, 2.2)], -0.012, 0.06, BAND)
+far('window')
+plain.plate(here, [(-1.1, -0.4), (-0.7, -0.4), (-0.7, 1.65), (-0.5, 2.15), (0, 2.35), (0.5, 2.15), (0.7, 1.65), (0.7, -0.4), (1.1, -0.4), (1.1, 2.7), (-1.1, 2.7)], -0.35, 0.35, WALL)
+for side in (-1, 1):
+    plain.box((side * 1.0 - 0.27, -0.4, -0.42), (side * 1.0 + 0.27, 0.45, 0.42), STONE, here)
+    plain.box((side * 1.0 - 0.18, 0.3, -0.4), (side * 1.0 + 0.18, 2.66, 0.4), BAND, here)
+plain.plate(here, [(-1.5, 2.62), (1.5, 2.62), (1.5, 2.9), (0.5, 3.4), (-0.5, 3.4), (-1.5, 2.9)], -0.58, 0.58, TILES[0], face=BAND)
+far('gate')
+export('landmark', __file__)

@@ -44,7 +44,7 @@ from kit.wayside import mound  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
 BARKS = ['#6e5440', '#7a5f49', '#634b39', '#806650']
-ENDS = ['#d0a969', '#c8a063', '#d5af73']
+ENDS = ['#cba467', '#c6a064', '#ceaa6d']
 PLANKS = ['#ccaa71', '#c5a268', '#d2b077', '#c2a06a']
 POLE, GREY, SLABS = '#8b7459', '#8a7d6c', ['#8d8070', '#7f7364', '#998b78', '#857765']
 BEAM, IRON, STEEL, ENGINE, BELT, DUST = '#7c634a', '#46443f', '#bcc0bc', '#50664f', '#5b4634', '#dcc78f'
