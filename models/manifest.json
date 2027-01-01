@@ -3044,15 +3044,15 @@
     },
     "ironlight": {
       "kind": "prop",
-      "source": "b95981ca8894111d",
-      "file": "cd01ceb1094e2dd5",
+      "source": "dae05d9ba6083586",
+      "file": "514ac0e2614b84aa",
       "blender": "5.2.1",
-      "bytes": 95460,
-      "triangles": 1626,
+      "bytes": 96540,
+      "triangles": 1662,
       "far": 326,
       "nodes": [
         { "name": "far", "parent": null, "triangles": 326 },
-        { "name": "light", "parent": null, "triangles": 1626 }
+        { "name": "light", "parent": null, "triangles": 1662 }
       ]
     },
     "islandferry": {
@@ -4842,15 +4842,15 @@
     },
     "redtower": {
       "kind": "prop",
-      "source": "b1889319816952fd",
-      "file": "f498869b2a2f1bf7",
+      "source": "415d75c44bcad111",
+      "file": "85d9cd5564132ce8",
       "blender": "5.2.1",
-      "bytes": 148292,
-      "triangles": 2902,
+      "bytes": 148992,
+      "triangles": 2914,
       "far": 630,
       "nodes": [
         { "name": "far", "parent": null, "triangles": 630 },
-        { "name": "tower", "parent": null, "triangles": 2902 }
+        { "name": "tower", "parent": null, "triangles": 2914 }
       ]
     },
     "rhino": {
@@ -6420,15 +6420,15 @@
     },
     "whitechurch": {
       "kind": "landmark",
-      "source": "9303db1058a79ae4",
-      "file": "02df29e1ddc9264e",
+      "source": "33c11313d46fe479",
+      "file": "b80bcce99c30d715",
       "blender": "5.2.1",
-      "bytes": 295536,
-      "triangles": 5968,
-      "far": 546,
+      "bytes": 305760,
+      "triangles": 6184,
+      "far": 594,
       "nodes": [
-        { "name": "church", "parent": null, "triangles": 5968 },
-        { "name": "far", "parent": null, "triangles": 546 }
+        { "name": "church", "parent": null, "triangles": 6184 },
+        { "name": "far", "parent": null, "triangles": 594 }
       ]
     },
     "whitestork": {

@@ -889,7 +889,7 @@ function* landmarkSlices(
       if (due(near.krystofPad)) helipads[1].update(time, night);
       if (due(near.airfield)) airfield.update(time, night, player);
       if (due(near.fjord)) fjord.update(owed);
-      if (due(near.lofoten)) lofoten.update(owed);
+      if (due(near.lofoten)) lofoten.update(owed, night);
       if (due(near.farms)) farms.update(time);
       if (due(near.village)) village.update(owed, player);
       if (due(near.foothouses)) footHouses.update(time, night);
