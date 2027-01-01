@@ -1,8 +1,7 @@
-// What the northwoods' places and animals are put together with: skins stretched over ribs, a small
-// fire that can be lit, and a troop of animals of one kind drawn in three calls however many there are.
+// What the northwoods' places and animals are put together with: skins stretched over ribs, and a small
+// fire that can be lit.
 import * as THREE from 'three';
 import { clamp } from '../../core/math.js';
-import { flatMaterial } from '../build.js';
 import { pulled } from '../dots.js';
 import { terrainHeight } from '../terrain.js';
 
@@ -119,7 +118,3 @@ export function addFire(group, x, y, z) {
   burn(0, 0, 0);
   return burn;
 }
-
-/** What the animals are painted with: lighter than other things, so that a dark coat still shows its shape in the shade. */
-const coat = flatMaterial('#ffffff', { vertexColors: true });
-coat.color.setScalar(1.5);

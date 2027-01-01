@@ -20,10 +20,6 @@ import { drawModel, meshesOf } from './onemodel.js';
 import { workMachine } from './workmodels.js';
 import { axlesOf } from './workvehicles.js';
 
-const RUBBER = '#2c302e';
-const DARK = '#3a3f3a';
-const STEEL = '#6b706b';
-const GLASS = '#4f6f73';
 const HAY = '#d6bc5c';
 const HAY_ENDS = '#c4a84c';
 
@@ -112,20 +108,10 @@ const TOTAL = rows * DROPS.length;
 
 // --- Machines. Each faces local -Z. ------------------------------------------------------------
 
-/** Wheels on one axle that turn together, one at each `x` of `sides`: the `shapes` of a model's, or discs. */
-function axle(radius, width, sides, hub, shapes = null) {
+/** Wheels on one axle that turn together: each of `shapes` at its `x` among `sides`. */
+function axle(radius, sides, shapes) {
   const parts = new PartsBuilder();
-  sides.forEach((x, i) => {
-    if (shapes) {
-      parts.add(shapes[i], null, { x });
-      return;
-    }
-    parts.add(new THREE.CylinderGeometry(radius, radius, width, 12), RUBBER, { x, rz: Math.PI / 2 });
-    parts.add(new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width + 0.02, 10), hub, {
-      x,
-      rz: Math.PI / 2,
-    });
-  });
+  sides.forEach((x, i) => parts.add(shapes[i], null, { x }));
   const mesh = parts.mesh();
   const pivot = new THREE.Group();
   pivot.add(mesh);
@@ -139,9 +125,11 @@ function tractor(color) {
   const axles = [...wheels.filter(w => w.z < 0).map(w => [w]), wheels.filter(w => w.z >= 0)].map(group => {
     const [wheel] = group;
     const x = group.length === 1 ? wheel.x : 0;
-    const shapes = wheel.shape ? group.map(w => w.shape) : null;
-    const sides = group.map(w => w.x - x);
-    const turning = axle(wheel.radius, wheel.width ?? 0.4, sides, '#e0c46a', shapes);
+    const turning = axle(
+      wheel.radius,
+      group.map(w => w.x - x),
+      group.map(w => w.shape),
+    );
     turning.pivot.position.set(x, wheel.radius + LIFTED, wheel.z);
     turning.steers = wheel.z < 0;
     root.add(turning.pivot);
@@ -176,7 +164,6 @@ export function balerRig() {
   trailer.add(behind);
   rig.root.add(trailer);
   const found = fileOf('baler');
-  if (!found) return { trailer, ...balerInCode(rig, behind) };
   const own = name => {
     const node = found.node(name);
     const mesh = new PartsBuilder().add(node.geometry, null).mesh({ material: satinMaterial });
@@ -197,40 +184,6 @@ export function balerRig() {
   return { ...rig, trailer, reel, gate, towed, hits: BALER_HITS };
 }
 
-/** The baler in plain boxes, where its model could not be had. */
-function balerInCode(rig, behind) {
-  const body = new PartsBuilder({ bevel: 0.06 });
-  body.beam({ x: 0, y: 0.8, z: 2.4 }, { x: 0, y: 0.9, z: 3.6 }, 0.14, STEEL, 0.14); // the drawbar
-  for (const x of [-1.05, 1.05]) body.box(0.1, 1.5, 2.3, '#2f5a80', { x, y: 1.55, z: 4.7 });
-  body.add(new THREE.CylinderGeometry(0.95, 0.95, 1.9, 12), '#8a9a6a', { y: 1.6, z: 4.8, rz: Math.PI / 2 });
-  body.box(1.9, 0.12, 1.2, '#2f5a80', { y: 2.7, z: 4.3 });
-  for (const x of [-1.2, 1.2])
-    body.add(new THREE.CylinderGeometry(0.55, 0.55, 0.3, 10), RUBBER, { x, y: 0.55, z: 4.9, rz: Math.PI / 2 });
-  behind.add(body.mesh());
-  const reel = new THREE.Mesh(
-    new PartsBuilder()
-      .add(new THREE.CylinderGeometry(0.3, 0.3, 1.8, 8), STEEL, { rz: Math.PI / 2 })
-      .box(1.8, 0.05, 0.12, DARK, { y: 0.4 })
-      .box(1.8, 0.05, 0.12, DARK, { y: -0.4 })
-      .geometry(),
-    flatMaterial('#ffffff', { vertexColors: true, name: 'baler reel' }),
-  );
-  reel.position.set(0, 0.45, 3.2);
-  behind.add(reel);
-  // The back, hinged along its top edge.
-  const gate = new THREE.Group();
-  gate.position.set(0, 2.4, 6.0);
-  gate.add(new PartsBuilder({ bevel: 0.05 }).box(1.9, 1.7, 0.1, '#2f5a80', { y: -0.85 }).mesh());
-  behind.add(gate);
-  return {
-    ...rig,
-    reel,
-    gate,
-    towed: [],
-    hits: BALER_HITS,
-  };
-}
-
 /**
  * The tractor with a loader on the front: the `arm` that lifts, and at its end the `held` frame
  * with a long spike, which is kept level however high the arm is.
@@ -243,25 +196,9 @@ export function loaderRig() {
     [0, -3.2, 0.8],
   ];
   const made = workMachine('baleloader', {});
-  if (made) {
-    made.root.position.y = LIFTED;
-    rig.root.add(made.root);
-    return { ...rig, arm: made.nodes.arms, held: made.nodes.bucket, hits, made };
-  }
-  const arm = new THREE.Group();
-  arm.position.set(0, 1.5, -0.6);
-  const frame = new PartsBuilder({ bevel: 0.05 });
-  for (const x of [-0.6, 0.6]) frame.box(0.14, 0.18, 2.75, '#8e3a2a', { x, z: -1.375 });
-  arm.add(frame.mesh());
-  rig.root.add(arm);
-  const held = new THREE.Group();
-  held.position.z = -2.75;
-  const spike = new PartsBuilder({ bevel: 0.05 }).box(1.4, 0.22, 0.2, '#8e3a2a');
-  spike.add(new THREE.CylinderGeometry(0.05, 0.05, 1, 6), STEEL, { z: -0.5, rx: Math.PI / 2 });
-  spike.add(new THREE.ConeGeometry(0.05, 0.3, 6), STEEL, { z: -1.15, rx: -Math.PI / 2 });
-  held.add(spike.mesh());
-  arm.add(held);
-  return { ...rig, arm, held, hits };
+  made.root.position.y = LIFTED;
+  rig.root.add(made.root);
+  return { ...rig, arm: made.nodes.arms, held: made.nodes.bucket, hits, made };
 }
 
 /** The lorry that takes the bales: a long flat bed behind its cab. */
@@ -274,48 +211,17 @@ export function lorryRig() {
     [0, 4.8, 1.3],
   ];
   const found = fileOf('flatbed');
-  if (found) {
-    const root = new THREE.Group();
-    const axles = axlesOf(found, { steers: true });
-    root.add(
-      drawModel(found, {
-        without: ['wheel'],
-        paint: node => (/^(far\.)?painted$/.test(node.name) ? '#d8cfb6' : null),
-        also: axles.map(({ pivot }) => pivot),
-        far: 90,
-      }),
-    );
-    return { root, axles, radius: axles[0].radius, hits };
-  }
   const root = new THREE.Group();
-  const parts = new PartsBuilder({ bevel: 0.07 });
-  parts.box(1.3, 0.5, 8.4, DARK, { y: 1, z: 2.4 });
-  parts.box(2.4, 1.6, 1.9, '#6b8e4e', { y: 2.1, z: -2.6 });
-  parts.box(2.3, 0.7, 0.06, GLASS, { y: 2.45, z: -3.57 });
-  for (const x of [-1.22, 1.22]) parts.box(0.06, 0.6, 1.1, GLASS, { x, y: 2.45, z: -2.65 });
-  parts.box(2.5, 0.3, 0.3, DARK, { y: 0.95, z: -3.6 });
-  for (const x of [-0.85, 0.85]) parts.box(0.32, 0.2, 0.06, '#fff3ce', { x, y: 1.45, z: -3.57 });
-  // The bed, with a board along each side and a headboard behind the cab.
-  parts.box(2.4, 0.2, 6.2, '#a97f4c', { y: 1.55, z: 2.4 });
-  for (const x of [-1.15, 1.15]) parts.box(0.08, 0.35, 6.2, '#8d6a3d', { x, y: 1.8, z: 2.4 });
-  parts.box(2.4, 1.2, 0.12, '#8d6a3d', { y: 2.2, z: -0.65 });
-  root.add(parts.mesh());
-  const axles = [-2.6, 3.2, 4.5].map((z, i) => {
-    const turning = axle(0.62, 0.46, [-1.05, 1.05], '#e0c46a');
-    turning.pivot.position.set(0, 0.62, z);
-    turning.steers = i === 0;
-    root.add(turning.pivot);
-    return turning;
-  });
-  root.traverse(child => {
-    if (child.isMesh) child.castShadow = true;
-  });
-  return {
-    root,
-    axles,
-    radius: 0.62,
-    hits,
-  };
+  const axles = axlesOf(found, { steers: true });
+  root.add(
+    drawModel(found, {
+      without: ['wheel'],
+      paint: node => (/^(far\.)?painted$/.test(node.name) ? '#d8cfb6' : null),
+      also: axles.map(({ pivot }) => pivot),
+      far: 90,
+    }),
+  );
+  return { root, axles, radius: axles[0].radius, hits };
 }
 
 // --- The field ---------------------------------------------------------------------------------
@@ -1050,7 +956,7 @@ export function buildHaymaking(scene) {
         root: loader.root,
         pivot: REAR,
         speed: 3.1,
-        parts: [...(loader.made?.parts() ?? []), ...meshesOf(loader.root, [loader.made?.root])],
+        parts: [...loader.made.parts(), ...meshesOf(loader.root, [loader.made.root])],
       },
       { name: 'lorry', root: lorry.root, pivot: stood.lorry.pivot, speed: 3.3, parts: meshesOf(lorry.root) },
     ],

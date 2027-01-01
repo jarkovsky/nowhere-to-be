@@ -232,7 +232,7 @@ let sparing = 0;
 /**
  * Makes something of models that may still be on their way: gives back what `make()` does, or null where it asked
  * for a model that comes in a pack after the first file (see placepacks.js) and is not here yet. Nothing is made
- * then, and nobody builds the thing in code instead: it is not there until it is asked for again with its models
+ * then: the thing is not there until it is asked for again with its models
  * here (see latecomers.js). So `make` asks for its models before it does anything that lasts. In Node every model
  * is here.
  */

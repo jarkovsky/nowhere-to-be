@@ -115,7 +115,7 @@ test('each modelled vehicle is one of the garage, with handling of its own, and 
     if (row.tent.ladder) assert.ok(row.tent.length > 1 && row.tent.ladder > 0.8, `${id} says what tent it carries`);
     else assert.ok(row.tent.length < 1.2, `${id} carries its tent packed`);
   }
-  assert.equal(modelOf('estate'), null, 'a vehicle with no row is built in code');
+  assert.equal(modelOf('estate'), null, 'a vehicle with no row has no model');
 });
 
 test('the garage builds each from its file: its own wheels where the file has them, and what is mounted where its points say', () => {

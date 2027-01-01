@@ -85,8 +85,7 @@ function farLamps(file) {
 
 /**
  * A train of `vehicles`, from its front back, each the name of its `file` and the `color` of its painted
- * part if it has one; or null if any of the files is missing, and the train is then to be built in
- * code. `radius` is how far from its middle any of it can be. It has:
+ * part if it has one. `radius` is how far from its middle any of it can be. It has:
  *
  *   root           what to put in a scene
  *   mesh           the mesh of the whole train as it is drawn from near, without its glass
@@ -99,7 +98,6 @@ function farLamps(file) {
  */
 export function rollingStock(vehicles, { radius }) {
   const files = vehicles.map(({ file }) => fileOf(file));
-  if (files.some(file => !file)) return null;
   const root = new THREE.Group();
   const bones = [];
   const lists = { near: [], glass: [], far: [] };

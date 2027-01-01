@@ -2,7 +2,7 @@
 // with roofs of red tile along the street and round the square, some with their long side to it and some with a curved
 // white-edged gable and a gateway beside it, each in a fenced front
 // garden with its woodpile and washing, a baroque church with an onion dome in its churchyard
-// (models/villagechurch.py; `plainChurch` below where that file can't be had), and
+// (models/villagechurch.py), and
 // the pub with its tables under two chestnut trees. All of it is one mesh, in which the windows
 // light up at night (see windowlight.js); the smoke from three chimneys is another.
 import * as THREE from 'three';
@@ -30,11 +30,10 @@ import {
   atticGeometry,
   blockGeometry,
   gabledHouse,
-  litAtNight,
   toned,
   wallsOf,
 } from './house.js';
-import { DARK_WOOD, PLASTER, STONE, TILE, TRIM, WOOD, createSmokes, halfHipRoof, plantTrees } from './footkit.js';
+import { DARK_WOOD, PLASTER, STONE, TRIM, WOOD, createSmokes, plantTrees } from './footkit.js';
 
 const { houses, church, pub } = FOOTHILLS.village;
 
@@ -466,10 +465,6 @@ function* house(parts, site, spec, index) {
 /** The church from its model, with the gate of its churchyard, `gate` out in front. */
 function churchBuilding(parts, frame, gate) {
   const model = building('villagechurch');
-  if (!model) {
-    plainChurch(parts, frame);
-    return false;
-  }
   const { at, rotation } = frame;
   model.add(parts, at(0, 0, 0), ['church']).add(parts, at(0, 0, gate), ['gate']);
   // The four sides of the tower's upper tier.
@@ -490,81 +485,6 @@ function churchBuilding(parts, frame, gate) {
     for (const z of [-0.7, -3.7]) wall('lesene', 0, z);
     model.add(parts, at(side * 2.525, 1.75, -8.4, { ry: rotation + side * Math.atan2(2.6, -1.55) }), ['window']);
   }
-  return true;
-}
-
-/** A tall window with a stepped round top, glowing at night, facing along `ry` from the point `p`. */
-function archWindow(parts, p, ry, width, height) {
-  const [sin, cos] = [Math.sin(ry), Math.cos(ry)];
-  const at = (side, up, out) => ({ x: p.x + cos * side + sin * out, y: p.y + up, z: p.z - sin * side + cos * out, ry });
-  const pane = (w, h, up) =>
-    parts.add(litAtNight(new THREE.BoxGeometry(w, h, 0.05), 0.8, 1), '#4a6272', at(0, up, 0.03));
-  pane(width, height, 0);
-  pane(width * 0.75, 0.2, height / 2 + 0.1);
-  pane(width * 0.4, 0.2, height / 2 + 0.3);
-  parts.box(width + 0.3, height + 0.2, 0.04, TRIM, at(0, 0.1, 0.0));
-  parts.box(width * 0.75 + 0.3, 0.2, 0.04, TRIM, at(0, height / 2 + 0.2, 0.0));
-  parts.box(width * 0.4 + 0.3, 0.25, 0.04, TRIM, at(0, height / 2 + 0.4, 0.0));
-}
-
-function plainChurch(parts, frame) {
-  const { at, local, rotation } = frame;
-  const WHITE = '#f1ede2';
-  const [nave, tower] = [
-    { width: 6.6, z0: -8.5, z1: 2.8, eave: 5, ridge: 8.6 },
-    { half: 2.3, z: 5, top: 9.6 },
-  ];
-  const length = nave.z1 - nave.z0;
-  const zMid = (nave.z0 + nave.z1) / 2;
-  parts.box(nave.width + 0.4, 0.8, length + 0.4, STONE, at(0, 0, zMid));
-  parts.box(nave.width, nave.eave, length, WHITE, at(0, nave.eave / 2, zMid));
-  const { roof, ends } = halfHipRoof(nave.width, length, nave.eave, nave.ridge, 0.5, 1.6);
-  parts.add(roof, TILE, at(0, 0, zMid, { ry: rotation }));
-  parts.add(ends, WHITE, at(0, 0, zMid, { ry: rotation }));
-  // The apse: a half round at the back under half a cone, each the half of a whole one that stands out of the back wall.
-  parts.add(
-    new THREE.CylinderGeometry(2.6, 2.6, nave.eave - 0.4, 10),
-    WHITE,
-    at(0, (nave.eave - 0.4) / 2, nave.z0, { ry: rotation }),
-  );
-  parts.add(new THREE.ConeGeometry(3.0, 2.2, 10), TILE, at(0, nave.eave + 0.7, nave.z0, { ry: rotation }));
-  // Tall windows down both sides and over the door.
-  for (const side of [-1, 1]) {
-    for (const z of [-5.6, -2.6])
-      archWindow(parts, at(side * (nave.width / 2), 2.9, z), rotation + (side * Math.PI) / 2, 0.9, 2.2);
-  }
-  // The tower at the front, a belfry with openings, a cornice and the dome.
-  const front = tower.z + tower.half;
-  parts.box(tower.half * 2 + 0.3, 0.8, tower.half * 2 + 0.3, STONE, at(0, 0, tower.z));
-  parts.box(tower.half * 2, tower.top, tower.half * 2, WHITE, at(0, tower.top / 2, tower.z));
-  parts.box(tower.half * 2 + 0.6, 0.35, tower.half * 2 + 0.6, TRIM, at(0, tower.top + 0.1, tower.z));
-  parts.box(1.5, 2.8, 0.14, DARK_WOOD, at(0, 1.4, front + 0.05));
-  parts.box(1.9, 0.22, 0.2, TRIM, at(0, 2.9, front + 0.06));
-  archWindow(parts, at(0, 5.6, front), rotation, 0.9, 1.5);
-  for (const side of [-1, 1])
-    archWindow(parts, at(side * tower.half, 5.6, tower.z), rotation + (side * Math.PI) / 2, 0.9, 1.5);
-  // The belfry above the cornice: slim, with a dark opening each way, then the onion.
-  const belfry = tower.top + 0.28;
-  parts.box(2.6, 1.6, 2.6, WHITE, at(0, belfry + 0.8, tower.z));
-  for (const [lx, lz, ry] of [
-    [0, 1.31, 0],
-    [0, -1.31, Math.PI],
-    [1.31, 0, Math.PI / 2],
-    [-1.31, 0, -Math.PI / 2],
-  ]) {
-    parts.box(0.8, 1.0, 0.06, '#2a2a2e', at(lx, belfry + 0.8, tower.z + lz, { ry: rotation + ry }));
-  }
-  parts.box(3.0, 0.3, 3.0, TRIM, at(0, belfry + 1.75, tower.z));
-  const dome = belfry + 1.9;
-  parts.add(new THREE.SphereGeometry(1.7, 8, 6), '#3a3d45', {
-    ...local(0, tower.z),
-    y: at(0, dome + 1.2, 0).y,
-    sy: 1.25,
-  });
-  parts.add(new THREE.ConeGeometry(0.5, 1.5, 8), '#3a3d45', { ...local(0, tower.z), y: at(0, dome + 3.5, 0).y });
-  const cross = at(0, dome + 4.5, 0);
-  parts.box(0.08, 1.1, 0.08, '#d8a93a', { ...local(0, tower.z), y: cross.y });
-  parts.box(0.5, 0.08, 0.08, '#d8a93a', { ...local(0, tower.z), y: cross.y + 0.15, ry: rotation });
 }
 
 /** How far in front of the church's origin the gate of its yard stands. */
@@ -574,7 +494,8 @@ const YARD_GATE = 10;
 function* churchyard(parts, frame) {
   const { at, local, rotation } = frame;
   const wall = { x: 8, back: -10.5, front: YARD_GATE };
-  const gate = churchBuilding(parts, frame, wall.front) ? 1 : 0.7;
+  churchBuilding(parts, frame, wall.front);
+  const gate = 1;
   const run = (x0, z0, x1, z1) => {
     const length = Math.hypot(x1 - x0, z1 - z0);
     parts.box(

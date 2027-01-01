@@ -69,7 +69,7 @@ test('the train runs the whole loop, stops at the station for twenty seconds and
 
 test('every wheel stays on the rails and every coach follows the curves, the whole way round', () => {
   train.moveTo(STOP_AT, 6);
-  // The modelled train's points follow its vehicles as it is drawn; one built in code has them where they are.
+  // The train's points follow its vehicles as it is drawn.
   const standing = () => (train.mesh.isSkinnedMesh ? asItStands(train.mesh) : train.mesh.geometry).attributes.position;
   let worst = 0;
   let checked = 0;

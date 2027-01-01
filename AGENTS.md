@@ -4,7 +4,7 @@
 
 A shape is **modelled** when a Blender script in `models/` builds it and the game loads its `.glb`. It is **typed** when JavaScript makes it: `new THREE.BoxGeometry`, `parts.box(…)`, a list of corners.
 
-**Everything with a shape of its own is modelled**: buildings, bridges, towers, walls, fences, furniture, signs, boats, vehicles, machines, animals, people, and every small thing that stands beside them. The game's code places a model, repeats it, paints it, moves its parts and lights it. It does not make its shape.
+**Everything with a shape of its own is modelled**: buildings, bridges, towers, walls, fences, furniture, signs, boats, vehicles, machines, animals, people, and every small thing that stands beside them. The game's code places a model, repeats it, paints it, moves its parts and lights it. It does not make its shape. A thing has one shape, its model, and no typed copy of it is kept.
 
 Typed shapes are for what is the land itself or grows by rule, and for nothing else:
 

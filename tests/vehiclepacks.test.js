@@ -1,7 +1,7 @@
 // The vehicles that come after the first file, as a page has them: this file is given the page's own packs, made
 // as the build makes them, and a fetch that hands them over, late or not at all, and the game's code then loads as
 // it does in a page. With the first file alone the game has the car it starts in and the traffic met at once;
-// every other vehicle is not there until its pack is, and nothing is built in code in its place.
+// every other vehicle is not there until its pack is.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -46,7 +46,7 @@ globalThis.fetch = async address => {
 document.baseURI = 'http://localhost/';
 globalThis.__MODEL_PACK__ = 'models.bin';
 globalThis.__PLACE_PACKS__ = 'pack-*.bin';
-// Whatever asks outright for a model that isn't here says so on the console, and would be built in code.
+// Whatever asks outright for a model that isn't here says so on the console.
 const wrong = [];
 console.error = (...what) => wrong.push(what.join(' '));
 console.warn = (...what) => wrong.push(what.join(' '));

@@ -579,7 +579,7 @@ function answering(group, answers) {
 /** Everything of the police station, the hospital and the supermarket (see the top of this file), into `group`, with their solid parts added to `obstacles`. */
 export function* newtownStationSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
-  parts.cars = yield* parkedCarsSlices(parts);
+  parts.cars = yield* parkedCarsSlices();
   const fine = new PartsBuilder();
   const panes = new PartsBuilder();
   const random = createRandom(4133);

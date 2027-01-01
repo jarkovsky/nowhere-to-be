@@ -1021,7 +1021,7 @@ export const buildNewtownHouses = (group, obstacles) => runToEnd(newtownHouseSli
 export function* newtownHouseSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   parts.fine = new PartsBuilder();
-  parts.cars = yield* parkedCarsSlices(parts);
+  parts.cars = yield* parkedCarsSlices();
   const random = createRandom(4119);
   const chimneys = [];
   const people = { bouncers: [] };

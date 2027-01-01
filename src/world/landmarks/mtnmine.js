@@ -1566,29 +1566,15 @@ function locomotive() {
 /** An ore wagon, facing +Z, standing on y = 0: a rusty steel tub on four small wheels. */
 export function wagon() {
   const parts = new PartsBuilder({ bevel: 0.03 });
-  if (addCart(parts, {}, { color: RUST })) return parts;
-  parts.box(0.9, 0.1, 1.5, '#3d4346', { y: 0.3 });
-  for (const side of [-1, 1]) {
-    parts.box(0.06, 0.55, 1.5, RUST, { x: side * 0.47, y: 0.62 });
-    parts.box(1.0, 0.55, 0.06, RUST, { y: 0.62, z: side * 0.78 });
-  }
-  parts.box(0.9, 0.06, 1.5, '#6e3a26', { y: 0.38 });
-  for (const z of [-0.5, 0.5]) {
-    for (const x of [-0.38, 0.38])
-      parts.add(new THREE.CylinderGeometry(0.17, 0.17, 0.1, 10), '#2b2e2f', { x, y: 0.17, z, rz: Math.PI / 2 });
-  }
-  parts.box(0.12, 0.08, 0.3, '#2b2e2f', { y: 0.3, z: 0.9 });
+  addCart(parts, {}, { color: RUST });
   return parts;
 }
 
 /** The heap of ore in a wagon, its foot at y = 0, to be raised as it fills. */
 export function heap() {
   const parts = new PartsBuilder();
-  if (addOre(parts)) return parts;
-  const geometry = new THREE.ConeGeometry(0.62, 0.5, 7);
-  geometry.scale(1, 1, 1.45);
-  geometry.translate(0, 0.25, 0);
-  return parts.add(geometry, '#6c6a66');
+  addOre(parts);
+  return parts;
 }
 
 /**
