@@ -1,10 +1,9 @@
 // The plane that came down in the meadow, drawn from its model: it lies on the ground, what is solid
-// covers it, its wheel can be driven over, and without the model it is built in code.
+// covers it, and its wheel can be driven over.
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { useModels } from '../src/vehicles/modelled.js';
 import { buildCrash } from '../src/world/landmarks/crash.js';
 import { CRASH } from '../src/world/layout.js';
 import { localFrame } from '../src/world/build.js';
@@ -67,17 +66,5 @@ test('the whole body of the wreck is inside what is solid', () => {
     const t = Math.min(1, Math.max(0, ((at.x - body.ax) * dx + (at.z - body.az) * dz) / (dx * dx + dz * dz)));
     const off = Math.hypot(at.x - body.ax - dx * t, at.z - body.az - dz * t);
     assert.ok(off < body.radius + 0.1, `${along.toFixed(2)} along, ${across.toFixed(2)} across`);
-  }
-});
-
-test('without the file of models the wreck is built in code', () => {
-  useModels(false);
-  try {
-    const { scene, lod, obstacles } = built();
-    assert.equal(lod, undefined);
-    assert.equal(scene.children.length, 1);
-    assert.equal(obstacles.length, 5);
-  } finally {
-    useModels(true);
   }
 });

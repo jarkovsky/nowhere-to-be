@@ -145,6 +145,8 @@ export function createLandPacks(
         if (one.coming && now() - one.heard >= quiet) one.giveUp(AFRESH);
       }
     },
+    /** When something last came of any of them, by `now()`. */
+    heard: () => Math.max(0, ...[...sent.values()].map(one => one.heard)),
     /** Whether a land's pack is on its way. */
     coming: land => Boolean(sent.get(land)?.coming),
     /** Whether a pack that isn't here may be sent for now: not one that was refused, nor one that could not be had a moment ago. */

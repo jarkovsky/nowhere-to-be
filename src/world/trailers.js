@@ -20,20 +20,9 @@ import { sheenOfSky } from './reflection.js';
 import { TRAILERS } from './layout.js';
 import { drivingHeight, waterLevel } from './terrain.js';
 
-const BEVEL = 0.05;
-const DARK = '#2a2e33';
-const RUBBER = '#303a35';
-const GALVANISED = '#9aa39e';
-const PLANK = '#b98355';
-const OLD_WOOD = '#6f4a33';
-const BARN_RED = '#a5503c';
-const CREAM = '#eee4c8';
-const RED = '#c4352a';
 /** How far trailers are drawn and moved from the car, in metres. */
 const NEAR = 260;
-/** How high the drawbar's tip stands above the ground, standing on its jockey wheel, for each kind. */
-const COUPLING = { hay: 0.63, boat: 0.5, caravan: 0.55, logs: 0.55, flat: 0.5, tipper: 0.55 };
-/** The model each kind is drawn from (models/<file>.glb). Without it, it is built in code, by `KINDS`. */
+/** The model each kind is drawn from (models/<file>.glb). */
 const FILES = {
   hay: 'hayflat',
   boat: 'boattrailer',
@@ -44,8 +33,9 @@ const FILES = {
 };
 /** Further from the camera than this, in metres, a modelled trailer is drawn as its far shape. */
 const FAR = 110;
-/** How large the boat on its trailer is, beside the ones at the beach. */
+/** How large the boat on its trailer is, beside the ones at the beach, and where it lies. */
 const BOAT = 0.88;
+const BOAT_AT = [0, 0.17, 3.0];
 /** How far below the water a boat's keel is: its floor is higher than that inside, so no water shows in it. */
 export const DRAUGHT = 0.09;
 
@@ -53,297 +43,83 @@ export const DRAUGHT = 0.09;
 // Each is built from its hitch point, which is the tip of its drawbar, back along +Z, the way the
 // lorry's trailer is, with the ground below it by `COUPLING`.
 
-/** A pair of wheels that turn as one, for an axle. */
-function wheelPair({ radius, width, tyre = RUBBER, hub, track }) {
-  const pair = new PartsBuilder();
-  for (const side of [-1, 1]) {
-    const x = (side * track) / 2;
-    pair.add(new THREE.CylinderGeometry(radius, radius, width, 12), tyre, { x, rz: Math.PI / 2 });
-    pair.add(new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width + 0.02, 10), hub, { x, rz: Math.PI / 2 });
-  }
-  return pair;
-}
-
-/** The jockey wheel under the drawbar: a post and a small wheel, with its top at the origin. */
-function jockeyWheel(height) {
-  const parts = new PartsBuilder();
-  parts.box(0.08, height - 0.1, 0.08, GALVANISED, { y: -(height - 0.1) / 2 });
-  parts.box(0.14, 0.05, 0.14, DARK, { y: -0.03 });
-  parts.add(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 10), RUBBER, { y: -(height - 0.1), rz: Math.PI / 2 });
-  return parts;
-}
-
 /** A small rowing boat, its bow towards -Z, with its keel on the origin: the one from the boat trailer. */
 export function rowingBoat(scale = 1) {
-  const boat = fileOf(FILES.boat)?.node('boat');
-  if (boat) {
-    const size = scale / BOAT;
-    return new PartsBuilder().add(boat.geometry, null, { sx: size, sy: size, sz: size });
-  }
-  const parts = new PartsBuilder({ bevel: BEVEL });
-  const put = (w, h, d, color, transform) =>
-    parts.box(w * scale, h * scale, d * scale, color, {
-      ...transform,
-      x: (transform.x ?? 0) * scale,
-      y: (transform.y ?? 0) * scale,
-      z: (transform.z ?? 0) * scale,
-    });
-  put(1.3, 0.45, 3.4, '#c86338', { y: 0.2 });
-  put(0.92, 0.45, 0.92, '#c86338', { y: 0.2, z: -1.7, ry: Math.PI / 4 });
-  put(1.1, 0.1, 3.2, '#a8875f', { y: 0.36 });
-  put(1.2, 0.08, 0.35, '#8a6a49', { y: 0.5, z: 0.2 });
-  put(1.42, 0.1, 3.5, CREAM, { y: 0.45 });
-  for (const side of [-1, 1]) put(2.4, 0.06, 0.08, '#8a6a49', { x: side * 0.95, y: 0.55, z: 0.2, ry: side * 0.35 });
-  return parts;
+  const size = scale / BOAT;
+  return new PartsBuilder().add(fileOf(FILES.boat).node('boat').geometry, null, { sx: size, sy: size, sz: size });
 }
 
-/** What each kind is made of and how it hangs: its body, its spec for the tow, its fittings. */
-const KINDS = {
-  hay() {
-    const body = new PartsBuilder({ bevel: BEVEL });
-    const lamps = [];
-    for (const side of [-1, 1]) {
-      body.box(0.16, 0.16, 4.4, OLD_WOOD, { x: side * 0.62, y: -0.02, z: 2.85 });
-      body.beam({ x: side * 0.62, y: -0.02, z: 0.8 }, { x: 0, y: 0, z: 0.14 }, 0.14, OLD_WOOD, 0.14);
-      body.box(0.1, 0.46, 4.4, BARN_RED, { x: side * 0.97, y: 0.4, z: 2.85 });
-      body.box(0.14, 0.06, 4.4, PLANK, { x: side * 0.97, y: 0.66, z: 2.85 });
-    }
-    for (const z of [1.0, 3.0, 4.9]) body.box(1.5, 0.14, 0.14, OLD_WOOD, { y: -0.02, z });
-    body.box(0.3, 0.12, 0.3, DARK, { y: 0, z: 0.1 });
-    body.box(2.04, 0.12, 4.5, PLANK, { y: 0.12, z: 2.85 });
-    body.box(2.04, 0.58, 0.1, BARN_RED, { y: 0.44, z: 0.6 });
-    body.box(2.04, 0.36, 0.1, BARN_RED, { y: 0.33, z: 5.1 });
-    body.box(2.0, 0.08, 0.08, DARK, { y: -0.13, z: 3.0 });
-    for (const side of [-1, 1]) lamps.push([side * 0.8, 0.3, 5.16]);
-    for (const [x, y, z] of lamps) body.box(0.2, 0.1, 0.04, RED, { x, y, z });
-    return {
-      body,
-      spec: {
-        name: 'Hay wagon',
-        wheel: { radius: 0.5, width: 0.2, tyre: '#5a4636', hub: PLANK },
-        axle: 3.0,
-        track: 2.3,
-        rest: -0.13,
-        lamps,
-        length: 5.2,
-        half: 1.2,
-        sides: { along: [1.6, 3.1, 4.6], radius: 1.25 },
-        points: [2.4, 4.6],
-        // Between the boards, for bales of hay to begin with, and as high as them for a loose load.
-        deck: { at: [0, 0.18, 2.85], width: 1.84, length: 4.4, height: 1.6, sides: 0.44 },
-      },
-      jockey: [0, -0.1, 0.62],
-    };
+/**
+ * What can't be read from each kind's model: its name, how long it is and half how wide, the circles round it for
+ * collisions, where the ground is felt under it, and where its load lies. `axle` is how far behind the ball the
+ * middle of its axles is, and `lamps` are where its tail lamps are.
+ */
+const SPECS = {
+  hay: {
+    name: 'Hay wagon',
+    axle: 3.0,
+    lamps: [-1, 1].map(side => [side * 0.8, 0.3, 5.16]),
+    length: 5.2,
+    half: 1.2,
+    sides: { along: [1.6, 3.1, 4.6], radius: 1.25 },
+    points: [2.4, 4.6],
+    // Between the boards, for bales of hay to begin with, and as high as them for a loose load.
+    deck: { at: [0, 0.18, 2.85], width: 1.84, length: 4.4, height: 1.6, sides: 0.44 },
   },
-
-  boat() {
-    const body = new PartsBuilder({ bevel: BEVEL });
-    const lamps = [];
-    for (const side of [-1, 1]) {
-      body.box(0.1, 0.12, 3.4, GALVANISED, { x: side * 0.5, y: 0, z: 2.95 });
-      body.beam({ x: side * 0.5, y: 0, z: 1.3 }, { x: 0, y: 0, z: 0.12 }, 0.09, GALVANISED, 0.09);
-      body.box(0.2, 0.1, 3.0, PLANK, { x: side * 0.4, y: 0.12, z: 3.0 });
-      for (const z of [1.8, 3.0, 4.2]) body.box(0.12, 0.18, 0.12, GALVANISED, { x: side * 0.4, y: 0.04, z });
-      body.box(0.36, 0.05, 1.0, '#4a504b', { x: side * 1.0, y: 0.26, z: 2.6 });
-      body.box(0.05, 0.22, 1.0, '#4a504b', { x: side * 1.17, y: 0.16, z: 2.6 });
-    }
-    for (const z of [1.5, 2.6, 3.7, 4.55]) body.box(1.3, 0.08, 0.1, GALVANISED, { y: 0, z });
-    body.box(2.0, 0.07, 0.07, DARK, { y: -0.14, z: 2.6 });
-    body.box(0.1, 0.5, 0.1, GALVANISED, { y: 0.25, z: 1.35 });
-    body.box(0.2, 0.14, 0.2, DARK, { y: 0.4, z: 1.35 });
-    body.box(0.3, 0.1, 0.1, DARK, { y: 0, z: 0.14 });
-    for (const side of [-1, 1]) lamps.push([side * 0.6, 0.06, 4.64]);
-    for (const [x, y, z] of lamps) body.box(0.18, 0.1, 0.04, RED, { x, y, z });
-    return {
-      body,
-      spec: {
-        name: 'Boat trailer',
-        wheel: { radius: 0.36, width: 0.24, hub: GALVANISED },
-        axle: 2.6,
-        track: 2.0,
-        rest: -0.14,
-        lamps,
-        length: 4.7,
-        half: 1.2,
-        sides: { along: [1.8, 3.1, 4.3], radius: 1.1 },
-        points: [2.2, 4.0],
-      },
-      jockey: [0, -0.06, 0.8],
-      boat: { parts: rowingBoat(BOAT), at: [0, 0.17, 3.0] },
-    };
+  boat: {
+    name: 'Boat trailer',
+    axle: 2.6,
+    lamps: [-1, 1].map(side => [side * 0.6, 0.06, 4.64]),
+    length: 4.7,
+    half: 1.2,
+    sides: { along: [1.8, 3.1, 4.3], radius: 1.1 },
+    points: [2.2, 4.0],
   },
-
-  logs() {
-    const body = new PartsBuilder({ bevel: BEVEL });
-    const lamps = [];
-    for (const side of [-1, 1]) {
-      body.box(0.12, 0.12, 4.0, OLD_WOOD, { x: side * 0.5, y: -0.02, z: 2.3 });
-      body.beam({ x: side * 0.5, y: -0.02, z: 0.6 }, { x: 0, y: 0, z: 0.14 }, 0.12, OLD_WOOD, 0.12);
-      // Stakes at the four corners and the middle of the deck, to hold the logs.
-      for (const z of [1.0, 2.3, 3.6]) body.box(0.08, 0.95, 0.08, GALVANISED, { x: side * 0.94, y: 0.55, z });
-    }
-    for (const z of [0.9, 2.3, 3.7]) body.box(1.5, 0.12, 0.12, OLD_WOOD, { y: -0.02, z });
-    body.box(0.3, 0.12, 0.3, DARK, { y: 0, z: 0.1 });
-    body.box(1.96, 0.1, 3.4, PLANK, { y: 0.1, z: 2.3 });
-    body.box(1.9, 0.07, 0.07, DARK, { y: -0.13, z: 2.5 });
-    for (const side of [-1, 1]) lamps.push([side * 0.8, 0.2, 4.05]);
-    for (const [x, y, z] of lamps) body.box(0.2, 0.1, 0.04, RED, { x, y, z });
-    return {
-      body,
-      spec: {
-        name: 'Firewood trailer',
-        wheel: { radius: 0.38, width: 0.2, hub: GALVANISED },
-        axle: 2.5,
-        track: 1.9,
-        rest: -0.13,
-        lamps,
-        length: 4.3,
-        half: 1.15,
-        sides: { along: [1.6, 2.9, 4.0], radius: 1.1 },
-        points: [2.1, 3.9],
-        // Between the stakes, for logs to begin with.
-        deck: { at: [0, 0.15, 2.3], width: 1.8, length: 3.3, height: 0.95 },
-      },
-      jockey: [0, -0.08, 0.7],
-    };
+  logs: {
+    name: 'Firewood trailer',
+    axle: 2.5,
+    lamps: [-1, 1].map(side => [side * 0.8, 0.2, 4.05]),
+    length: 4.3,
+    half: 1.15,
+    sides: { along: [1.6, 2.9, 4.0], radius: 1.1 },
+    points: [2.1, 3.9],
+    // Between the stakes, for logs to begin with.
+    deck: { at: [0, 0.15, 2.3], width: 1.8, length: 3.3, height: 0.95 },
   },
-
-  flat() {
-    // A small farm trailer with low sides that let down, on two small wheels under its deck: it
-    // stands empty, for any load.
-    const body = new PartsBuilder({ bevel: BEVEL });
-    const lamps = [];
-    const green = '#5d7f52';
-    for (const side of [-1, 1]) {
-      body.box(0.12, 0.12, 3.1, DARK, { x: side * 0.55, y: 0.04, z: 2.8 });
-      body.beam({ x: side * 0.55, y: 0.04, z: 1.3 }, { x: 0, y: 0, z: 0.14 }, 0.1, DARK, 0.1);
-      // The sides, on hinges along the bottom, with a catch at each end.
-      body.box(0.07, 0.3, 3.0, green, { x: side * 0.98, y: 0.37, z: 2.75 });
-      for (const z of [1.35, 4.15]) body.box(0.1, 0.08, 0.06, GALVANISED, { x: side * 1.02, y: 0.45, z });
-    }
-    for (const z of [1.35, 2.75, 4.15]) body.box(1.7, 0.1, 0.1, DARK, { y: 0.04, z });
-    body.box(0.3, 0.12, 0.3, DARK, { y: 0, z: 0.1 });
-    body.box(2.0, 0.08, 3.0, PLANK, { y: 0.16, z: 2.75 });
-    body.box(2.0, 0.5, 0.07, green, { y: 0.45, z: 1.28 });
-    body.box(2.0, 0.3, 0.07, green, { y: 0.37, z: 4.22 });
-    body.box(1.4, 0.06, 0.06, DARK, { y: -0.17, z: 2.95 });
-    for (const side of [-1, 1]) lamps.push([side * 0.75, 0.28, 4.27]);
-    for (const [x, y, z] of lamps) body.box(0.2, 0.1, 0.04, RED, { x, y, z });
-    return {
-      body,
-      spec: {
-        name: 'Farm trailer',
-        wheel: { radius: 0.3, width: 0.2, hub: GALVANISED },
-        axle: 2.95,
-        track: 1.5,
-        rest: -0.2,
-        lamps,
-        length: 4.3,
-        half: 1.05,
-        sides: { along: [1.75, 2.85, 3.85], radius: 1.05 },
-        points: [2.35, 4.15],
-        deck: { at: [0, 0.2, 2.75], width: 1.9, length: 2.9, height: 1.3, sides: 0.3 },
-      },
-      jockey: [0, -0.06, 0.55],
-    };
+  flat: {
+    name: 'Farm trailer',
+    axle: 2.95,
+    lamps: [-1, 1].map(side => [side * 0.75, 0.28, 4.27]),
+    length: 4.3,
+    half: 1.05,
+    sides: { along: [1.75, 2.85, 3.85], radius: 1.05 },
+    points: [2.35, 4.15],
+    deck: { at: [0, 0.2, 2.75], width: 1.9, length: 2.9, height: 1.3, sides: 0.3 },
   },
-
-  tipper() {
-    // A tipping trailer for loose loads: a steel body with tall sides and a tailgate, on a frame
-    // with the ram that tips it under its front, and a drawbar of two beams to the eye.
-    const body = new PartsBuilder({ bevel: BEVEL });
-    const lamps = [];
-    const paint = '#c9572f';
-    const shade = '#a8462a';
-    for (const side of [-1, 1]) {
-      body.box(0.14, 0.16, 3.4, DARK, { x: side * 0.5, y: 0.06, z: 2.9 });
-      body.beam({ x: side * 0.5, y: 0.06, z: 1.25 }, { x: 0, y: 0, z: 0.14 }, 0.12, DARK, 0.12);
-      // The sides, ribbed with three posts each, and a lip along the top.
-      body.box(0.07, 0.72, 3.4, paint, { x: side * 0.98, y: 0.62, z: 2.95 });
-      body.box(0.12, 0.07, 3.44, shade, { x: side * 1.0, y: 0.99, z: 2.95 });
-      for (const z of [1.75, 2.95, 4.15]) body.box(0.1, 0.72, 0.1, shade, { x: side * 1.03, y: 0.62, z });
-    }
-    for (const z of [1.5, 2.9, 4.3]) body.box(1.2, 0.12, 0.12, DARK, { y: 0.06, z });
-    body.box(0.3, 0.12, 0.3, DARK, { y: 0, z: 0.1 });
-    body.box(2.02, 0.1, 3.4, '#8f938e', { y: 0.27, z: 2.95 });
-    // The headboard, high to the front, and the tailgate with its two catches.
-    body.box(2.02, 0.9, 0.08, paint, { y: 0.7, z: 1.25 });
-    body.box(2.02, 0.12, 0.12, shade, { y: 1.15, z: 1.25 });
-    body.box(2.02, 0.68, 0.08, paint, { y: 0.6, z: 4.66 });
-    for (const side of [-1, 1]) body.box(0.1, 0.1, 0.08, GALVANISED, { x: side * 0.85, y: 0.92, z: 4.72 });
-    // The ram, slanting up under the front of the body.
-    body.beam({ x: 0, y: -0.05, z: 1.6 }, { x: 0, y: 0.22, z: 1.95 }, 0.14, GALVANISED);
-    body.box(1.6, 0.07, 0.07, DARK, { y: -0.15, z: 3.05 });
-    for (const side of [-1, 1]) lamps.push([side * 0.8, 0.12, 4.72]);
-    for (const [x, y, z] of lamps) body.box(0.2, 0.1, 0.04, RED, { x, y, z });
-    return {
-      body,
-      spec: {
-        name: 'Tipping trailer',
-        wheel: { radius: 0.38, width: 0.24, hub: GALVANISED },
-        axle: 3.05,
-        track: 1.6,
-        rest: -0.17,
-        lamps,
-        length: 4.75,
-        half: 1.08,
-        sides: { along: [1.8, 2.95, 4.1], radius: 1.08 },
-        points: [2.4, 4.4],
-        // Inside its sides, for a loose load above all.
-        deck: { at: [0, 0.32, 2.95], width: 1.86, length: 3.3, height: 1.2, sides: 0.68 },
-      },
-      jockey: [0, -0.06, 0.6],
-    };
+  tipper: {
+    name: 'Tipping trailer',
+    axle: 3.05,
+    lamps: [-1, 1].map(side => [side * 0.8, 0.12, 4.72]),
+    length: 4.75,
+    half: 1.08,
+    sides: { along: [1.8, 2.95, 4.1], radius: 1.08 },
+    points: [2.4, 4.4],
+    // Inside its sides, for a loose load above all.
+    deck: { at: [0, 0.32, 2.95], width: 1.86, length: 3.3, height: 1.2, sides: 0.68 },
   },
-
-  caravan() {
-    const body = new PartsBuilder({ bevel: BEVEL });
-    const shell = new PartsBuilder({ bevel: 0.14 });
-    const glass = new PartsBuilder();
-    const lamps = [];
-    for (const side of [-1, 1])
-      body.beam({ x: side * 0.6, y: 0.02, z: 1.2 }, { x: 0, y: 0, z: 0.12 }, 0.1, GALVANISED, 0.1);
-    body.box(0.3, 0.12, 0.3, DARK, { y: 0, z: 0.1 });
-    body.box(1.4, 0.1, 4.3, GALVANISED, { y: 0.0, z: 3.2 }).box(2.0, 0.08, 0.08, DARK, { y: -0.13, z: 3.1 });
-    shell.box(2.04, 0.55, 4.3, '#4f8f8a', { y: 0.37, z: 3.2 });
-    shell.box(2.04, 1.35, 4.3, '#efe5c8', { y: 1.32, z: 3.2 });
-    shell.box(1.9, 0.14, 4.1, '#d8d2c0', { y: 2.05, z: 3.2 });
-    // The door and its handle, on the right, the awning's roll above it, a roof vent and the stovepipe.
-    body.box(0.05, 1.25, 0.72, '#e2d6b6', { x: 1.04, y: 1.15, z: 3.4 });
-    body.box(0.07, 0.05, 0.12, DARK, { x: 1.07, y: 1.15, z: 3.15 });
-    body.box(0.16, 0.16, 3.3, '#d9893b', { x: 1.12, y: 1.93, z: 3.2 });
-    body.box(0.55, 0.12, 0.55, '#c9c3b0', { y: 2.18, z: 2.4 });
-    body.box(0.13, 0.4, 0.13, '#3b3f3c', { x: -0.6, y: 2.3, z: 4.5 });
-    for (const side of [-1, 1]) lamps.push([side * 0.88, 0.85, 5.37]);
-    for (const [x, y, z] of lamps) body.box(0.14, 0.3, 0.05, RED, { x, y, z });
-    for (const side of [-1, 1])
-      glass.box(0.05, 0.56, 1.0, '#46596b', { x: side * 1.04, y: 1.45, z: side > 0 ? 2.1 : 2.6 });
-    glass.box(0.05, 0.56, 1.0, '#46596b', { x: -1.04, y: 1.45, z: 4.2 });
-    glass.box(1.1, 0.5, 0.05, '#46596b', { y: 1.5, z: 1.03 });
-    return {
-      body,
-      shell,
-      glass,
-      spec: {
-        name: 'Caravan',
-        wheel: { radius: 0.42, width: 0.22, hub: GALVANISED },
-        axle: 3.1,
-        track: 2.2,
-        rest: -0.13,
-        lamps,
-        length: 5.4,
-        half: 1.2,
-        sides: { along: [1.8, 3.4, 5.0], radius: 1.3 },
-        points: [2.6, 4.8],
-      },
-      jockey: [0, -0.08, 0.8],
-    };
+  caravan: {
+    name: 'Caravan',
+    axle: 3.1,
+    lamps: [-1, 1].map(side => [side * 0.88, 0.85, 5.37]),
+    length: 5.4,
+    half: 1.2,
+    sides: { along: [1.8, 3.4, 5.0], radius: 1.3 },
+    points: [2.6, 4.8],
   },
 };
 
 const LIT = { emissive: '#ffcf7a', emissiveIntensity: 0 };
 const materials = {
-  glass: color => new THREE.MeshLambertMaterial({ color, flatShading: true, ...LIT }),
   // As the cars' glass (see vehicles/modelled.js), but with a lamp behind it in the evening.
   panes: () =>
     sheenOfSky(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#59626a', ...LIT }), {
@@ -355,15 +131,21 @@ const materials = {
   glow: new THREE.MeshBasicMaterial({ color: '#4a4338' }),
 };
 
+/** One kind's shapes, built the first time it is wanted, shared by all its trailers. */
+const built = new Map();
 /**
  * What a kind's model gives, all about its ball: each of its shapes in the place it has, one pair of
- * wheels for all its axles (they are alike), and its axles' places, or null if it has no model.
- * The ball is as high as `COUPLING` says and as far ahead of the wheels as the kind's `spec`, so a
- * trailer hangs the same whichever way it is made; only the wheels are the model's own size.
+ * wheels for all its axles (they are alike), its axles' places, and its spec, with the wheels as they are in the model.
  */
-function modelledKind(kind, spec) {
+function kindOf(kind) {
+  // Asked for before what was made of it is looked for, so that whoever has such a trailer is heard asking for the model.
+  fileOf(FILES[kind]);
+  if (!built.has(kind)) built.set(kind, makeKind(kind));
+  return built.get(kind);
+}
+
+function makeKind(kind) {
   const found = fileOf(FILES[kind]);
-  if (!found) return null;
   const ball = found.node('ball').modelPosition;
   const at = node => new THREE.Matrix4().makeTranslation(-ball.x, -ball.y, -ball.z).multiply(node.modelMatrix);
   const place = node => new THREE.Vector3().setFromMatrixPosition(at(node));
@@ -383,40 +165,20 @@ function modelledKind(kind, spec) {
       wheels: pair.geometry(),
       jockey: jockey.geometry,
       far: shape(found.far).geometry(),
+      boat: kind === 'boat' ? rowingBoat(BOAT).geometry() : null,
     },
     axles,
     jockey: place(jockey).toArray(),
     spec: {
-      ...spec,
-      wheel: { ...spec.wheel, radius: wheels[0].modelPosition.y },
+      ...SPECS[kind],
+      wheel: { radius: wheels[0].modelPosition.y },
       rest: place(wheels[0]).y,
       track: 2 * Math.abs(place(wheels[0]).x),
     },
   };
 }
 
-/** One kind's geometry, built the first time it is wanted, shared by all its trailers. */
-const built = new Map();
-function kindOf(kind) {
-  // A page's models are there or not from the start; the tests want both.
-  const key = fileOf(FILES[kind]) ? kind : `${kind} in code`;
-  if (!built.has(key)) {
-    const made = KINDS[kind]();
-    const modelled = modelledKind(kind, made.spec);
-    const geometries = modelled?.geometries ?? {
-      body: made.body.geometry(),
-      shell: made.shell?.geometry(),
-      glass: made.glass?.geometry(),
-      wheels: wheelPair({ ...made.spec.wheel, track: made.spec.track }).geometry(),
-      jockey: jockeyWheel(COUPLING[kind] - 0.05).geometry(),
-    };
-    geometries.boat = made.boat?.parts.geometry();
-    built.set(key, { ...made, axles: [made.spec.axle], ...modelled, geometries });
-  }
-  return built.get(key);
-}
-
-/** A mesh of one of a kind's shapes: a model's, which is lit by its own normals, in the cars' satin. */
+/** A mesh of one of a kind's shapes: in the cars' satin, but for the awning, which is typed here. */
 const mesh = geometry => {
   const part = new THREE.Mesh(geometry, geometry.userData.shade ? satinMaterial : vertexColorMaterial);
   part.castShadow = true;
@@ -434,14 +196,13 @@ export function createModel(kind) {
   // Near to, all of it; from far off a model is one simple shape, and only its windows are the same.
   const near = new THREE.Group();
   near.add(mesh(geometries.body));
-  if (geometries.shell) near.add(mesh(geometries.shell));
-  const simple = geometries.far ? new THREE.Group() : null;
-  simple?.add(mesh(geometries.far));
+  const simple = new THREE.Group();
+  simple.add(mesh(geometries.far));
   if (geometries.glass) {
-    const glass = new THREE.Mesh(geometries.glass, simple ? materials.panes() : materials.glass('#46596b'));
+    const glass = new THREE.Mesh(geometries.glass, materials.panes());
     model.fittings.glass = glass;
     near.add(glass);
-    simple?.add(new THREE.Mesh(geometries.glass, glass.material));
+    simple.add(new THREE.Mesh(geometries.glass, glass.material));
   }
   for (const z of made.axles) {
     const wheels = mesh(geometries.wheels);
@@ -456,12 +217,12 @@ export function createModel(kind) {
   jockey.position.set(...made.jockey);
   near.add(jockey);
   model.fittings.jockey = jockey;
-  root.add(simple ? new THREE.LOD().addLevel(near, 0).addLevel(simple, FAR, 0.05) : near);
+  root.add(new THREE.LOD().addLevel(near, 0).addLevel(simple, FAR, 0.05));
   // What it carries lies on its deck (see vehicles/loads.js), as the pickup's in its bed.
   if (spec.deck) model.load = createLoadSpot(root, spec.deck, spec.deck.at);
   if (geometries.boat) {
     const boat = mesh(geometries.boat);
-    boat.position.set(...made.boat.at);
+    boat.position.set(...BOAT_AT);
     root.add(boat);
     model.fittings.boat = boat;
   }
@@ -479,11 +240,8 @@ export function createModel(kind) {
     root.add(awning);
     Object.assign(model.fittings, { awning, panel, poles });
     // Beside the awning's case, on the wall: the model's wall is a little further in.
-    const lamp = new THREE.Mesh(
-      simple ? new THREE.BoxGeometry(0.09, 0.2, 0.12) : new THREE.BoxGeometry(0.16, 0.22, 0.16),
-      materials.glow.clone(),
-    );
-    lamp.position.set(simple ? 1.06 : 1.2, 1.66, 4.4);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.2, 0.12), materials.glow.clone());
+    lamp.position.set(1.06, 1.66, 4.4);
     root.add(lamp);
     const halo = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.42, 2),

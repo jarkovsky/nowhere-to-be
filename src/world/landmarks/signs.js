@@ -969,7 +969,7 @@ function arrowFor(from, yaw, to, back) {
   return right > 0 ? 'right' : 'left';
 }
 
-/** A board between two posts in its plainest shape: how it is drawn far off, and where there is no model of it. */
+/** A board between two posts in its plainest shape: how it is drawn far off, and one of another size from near as well. */
 function plainBoard(parts, { x, y, z, ry }, width = 3.6, height = 0.95, postHeight = 2.1) {
   for (const side of [-1, 1]) {
     const px = x + Math.cos(ry) * side * (width / 2 + 0.1);
@@ -988,16 +988,13 @@ function plainPlate(parts, { x, y, z, ry }) {
 }
 
 /**
- * Stands the sign made in Blender that is kept as `name` at the place given, and says whether there is one.
+ * Stands the sign made in Blender that is kept as `name` at the place given.
  * `parts.stands`, if the PartsBuilder has it, takes the places of those that are drawn in one go (see signStands);
  * otherwise the sign goes in with the rest of the parts.
  */
 function stand(parts, name, place) {
-  const made = building(name);
-  if (!made) return false;
   if (parts.stands) parts.stands[name].push(place);
-  else made.add(parts, place);
-  return true;
+  else building(name).add(parts, place);
 }
 
 /** Nearer than this to the camera, a sign is drawn as it was made in Blender; further off it is a few boxes. */
@@ -1070,8 +1067,8 @@ function addSign(scene, parts, { x, z, yaw, text, destination, width = 3.6, heig
   const y = terrainHeight(x, z);
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
   const usual = width === 3.6 && height === 0.95 && postHeight === 2.1;
-  if (!usual || !stand(parts, 'trailsign', { x, y, z, ry: yaw }))
-    plainBoard(parts, { x, y, z, ry: yaw }, width, height, postHeight);
+  if (usual) stand(parts, 'trailsign', { x, y, z, ry: yaw });
+  else plainBoard(parts, { x, y, z, ry: yaw }, width, height, postHeight);
   for (const back of [false, true]) {
     const arrow = destination ? arrowFor({ x, z }, yaw, destination, back) : null;
     const material = new THREE.MeshLambertMaterial({
@@ -1089,7 +1086,7 @@ function addSign(scene, parts, { x, z, yaw, text, destination, width = 3.6, heig
 export function pictureSign(scene, parts, { x, z, yaw }, picture, destination) {
   const y = terrainHeight(x, z);
   const size = 1.3;
-  if (!stand(parts, 'roadsign', { x, y, z, ry: yaw })) plainPlate(parts, { x, y, z, ry: yaw });
+  stand(parts, 'roadsign', { x, y, z, ry: yaw });
   for (const back of [false, true]) {
     const arrow = arrowFor({ x, z }, yaw, destination, back);
     const face = new THREE.Mesh(
@@ -1303,7 +1300,7 @@ function paintMap(ctx, w, h) {
   }
 }
 
-function addMapBoard(scene, parts) {
+function addMapBoard(scene) {
   const s = ROAD.nearest(SPAWN.x, SPAWN.z).s - 9;
   const p = ROAD.offset(s, ROAD_HALF_WIDTH + 3.2);
   const yaw = Math.atan2(-p.dx, -p.dz) + 0.9;
@@ -1311,14 +1308,11 @@ function addMapBoard(scene, parts) {
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
   const width = 3.4;
   const height = 2.3;
-  const found = model('mapboard');
-  if (found) {
-    const board = drawModel(found, { at: ABOUT, far: 90 });
-    board.name = 'map-board';
-    board.position.set(p.x, y, p.z);
-    board.rotation.y = yaw;
-    scene.add(board);
-  } else mapBoardInCode(parts, p, y, yaw, width, height);
+  const board = drawModel(model('mapboard'), { at: ABOUT, far: 90 });
+  board.name = 'map-board';
+  board.position.set(p.x, y, p.z);
+  board.rotation.y = yaw;
+  scene.add(board);
   const map = new THREE.Mesh(
     new THREE.PlaneGeometry(width, height),
     new THREE.MeshLambertMaterial({ map: canvasTexture(1024, 692, paintMap) }),
@@ -1326,27 +1320,6 @@ function addMapBoard(scene, parts) {
   map.position.set(p.x + sin * 0.09, y + 2, p.z + cos * 0.09);
   map.rotation.y = yaw;
   scene.add(map);
-}
-
-/** The board itself built in code, where there is no model of it. */
-function mapBoardInCode(parts, p, y, yaw, width, height) {
-  const cos = Math.cos(yaw);
-  const sin = Math.sin(yaw);
-  for (const side of [-1, 1]) {
-    const px = p.x + cos * side * (width / 2 + 0.1);
-    const pz = p.z - sin * side * (width / 2 + 0.1);
-    parts.box(0.24, 3.9, 0.24, '#6a4a31', { x: px, y: y + 1.45, z: pz, ry: yaw });
-  }
-  parts.box(width + 0.4, height + 0.3, 0.16, WOOD, { x: p.x, y: y + 2, z: p.z, ry: yaw });
-  for (const side of [-1, 1]) {
-    parts.box(width + 1, 0.08, 0.95, '#5d6e5f', {
-      x: p.x + sin * side * 0.4,
-      y: y + 3.45,
-      z: p.z + cos * side * 0.4,
-      ry: yaw,
-      rx: side * 0.5,
-    });
-  }
 }
 
 export function buildSigns(scene, { tunnelPortal, hutBoard }) {
@@ -1375,7 +1348,7 @@ export function buildSigns(scene, { tunnelPortal, hutBoard }) {
     const { s, side } = ROAD.nearest(inward.x, inward.z);
     trailSign(scene, parts, s - 12, Math.sign(side) || 1, text, destination);
   }
-  addMapBoard(scene, parts);
+  addMapBoard(scene);
 
   // Plane signs where the east road leaves the trail, and on the ring either side of the airfield road.
   const airfield = { x: AIRFIELD.x, z: (AIRFIELD.z0 + AIRFIELD.z1) / 2 };

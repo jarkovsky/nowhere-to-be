@@ -179,29 +179,6 @@ const FORKLIFT = '#d39a2f';
 /** Where a forklift made in Blender (see models/forklift.py) has the middle of what lies on its forks, ahead of its own, and the top of them. */
 const ON_FORKS = { ahead: 2.05, up: 0.075 };
 
-/** A forklift truck at (x, z), its forks towards +Z and a crate on them, for want of the model. */
-function forkliftInCode(faces, x, y, z) {
-  const [body, dark] = [FORKLIFT, '#2e3133'];
-  block(faces, x, y + 0.24, z - 0.1, 1.06, 0.5, 1.7, body, { open: [] });
-  block(faces, x, y + 0.36, z - 1.05, 1.08, 0.72, 0.5, dark, { open: [] });
-  block(faces, x, y + 0.74, z - 0.55, 0.9, 0.24, 0.8, toned(body, 0.9));
-  block(faces, x, y + 0.98, z - 0.5, 0.5, 0.12, 0.5, dark);
-  block(faces, x, y + 1.05, z - 0.72, 0.48, 0.5, 0.1, dark);
-  // The guard over the driver on four posts, and the wheel.
-  for (const side of [-1, 1]) {
-    for (const dz of [-0.85, 0.52]) block(faces, x + side * 0.47, y + 0.7, z + dz, 0.06, 1.42, 0.06, dark);
-    for (const dz of [-0.75, 0.55])
-      lying(faces, x + side * 0.45, y, z + dz, dz > 0 ? 0.33 : 0.27, 0.12, '#26282a', { ends: '#8b8f90' });
-    block(faces, x + side * 0.3, y + 0.1, z + 0.82, 0.12, 2.1, 0.14, toned(STEEL, 0.8));
-    block(faces, x + side * 0.27, y + 0.12, z + 1.5, 0.13, 0.05, 1.15, '#3a3d3e', { open: [] });
-  }
-  block(faces, x, y + 2.1, z - 0.16, 1.04, 0.06, 1.46, dark, { open: [] });
-  for (const v of [0.45, 1.3, 2.05]) block(faces, x, y + v, z + 0.83, 0.72, 0.1, 0.1, STEEL, { open: [] });
-  block(faces, x, y + 0.98, z + 0.3, 0.36, 0.05, 0.3, dark);
-  pallets(faces, x, y + 0.17, z + 1.52, 1);
-  crate(faces, x, y + 0.32, z + 1.52, 1, 0.75, 0.75);
-}
-
 /** The hut of the men who lash the containers: boarded, on blocks, a window either side of its door, a stove's pipe through its roof. */
 function hut(faces, x, z) {
   const y = SEA.quay;
@@ -373,19 +350,16 @@ export function quayStores(group, obstacles, random) {
   // At the south end of the stacks, along the last one's wall: the hut, the forklift, pallets and drums.
   const end = last.z + last.halfZ;
   hut(faces, 1190.6, end + 1.7);
-  const truck = fileOf('forklift');
-  if (truck) {
-    const drawn = drawModel(truck, {
-      at: ABOUT,
-      paint: ({ name }) => (/^(far\.)?painted$/.test(name) ? FORKLIFT : null),
-      far: 60,
-    });
-    // Set down as a whole, so that how far off it is gets measured from where it stands.
-    drawn.position.set(1194.2, y, end + 1.4);
-    group.add(drawn);
-    pallets(faces, 1194.2, y + ON_FORKS.up, end + 1.4 + ON_FORKS.ahead, 1);
-    crate(faces, 1194.2, y + ON_FORKS.up + 0.15, end + 1.4 + ON_FORKS.ahead, 1, 0.75, 0.75);
-  } else forkliftInCode(faces, 1194.2, y, end + 1.6);
+  const truck = drawModel(fileOf('forklift'), {
+    at: ABOUT,
+    paint: ({ name }) => (/^(far\.)?painted$/.test(name) ? FORKLIFT : null),
+    far: 60,
+  });
+  // Set down as a whole, so that how far off it is gets measured from where it stands.
+  truck.position.set(1194.2, y, end + 1.4);
+  group.add(truck);
+  pallets(faces, 1194.2, y + ON_FORKS.up, end + 1.4 + ON_FORKS.ahead, 1);
+  crate(faces, 1194.2, y + ON_FORKS.up + 0.15, end + 1.4 + ON_FORKS.ahead, 1, 0.75, 0.75);
   pallets(faces, 1196, y, end + 0.7, 9);
   pallets(faces, 1196.1, y, end + 1.7, 6);
   pallets(faces, 1197.5, y, end + 0.75, 5);

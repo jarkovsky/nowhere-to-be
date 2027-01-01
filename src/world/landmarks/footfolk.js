@@ -3,7 +3,7 @@
 // the game's others are.
 import * as THREE from 'three';
 import { animalKit, standingShape } from '../animals.js';
-import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial } from '../build.js';
+import { PartsBuilder, smoothColorMaterial } from '../build.js';
 import { KINDS } from '../herds.js';
 
 const SKIN = '#dcae86';
@@ -58,89 +58,15 @@ export function catSitting(parts, at) {
   return place(parts, cat.geometry(), at);
 }
 
-/** A standing animal of one of the herds' kinds: the body, the head at its neck and four legs, facing along `facing` ([x, z]). */
-export function standingAnimal(parts, kind, { x, y, z, facing = [0, 1], s = 1 }) {
-  const k = KINDS[kind];
-  const make = build => build(new PartsBuilder({ bevel: ANIMAL_BEVEL })).geometry();
-  const [body, head, leg] = [k.body, k.head, k.leg].map(make);
-  // Animals are modelled facing +X.
-  const ry = Math.atan2(-facing[1], facing[0]);
-  const [cos, sin] = [Math.cos(ry), Math.sin(ry)];
-  const at = (lx, ly, lz) => ({
-    x: x + (lx * cos + lz * sin) * s,
-    y: y + ly * s,
-    z: z + (-lx * sin + lz * cos) * s,
-    ry,
-    s,
-  });
-  place(parts, body, at(0, 0, 0));
-  place(parts, head, at(k.neck[0], k.neck[1], 0));
-  for (const lx of [-1, 1]) for (const lz of [-1, 1]) place(parts, leg, at(lx * k.feet[0], k.hip, lz * k.feet[1]));
-  return parts;
-}
-
 /**
- * The same animal standing in the same place as its model has it (see animals.js), its coat
- * painted `coat`: a mesh of its own, lit by the model's normals. Null if there is no model of it.
+ * An animal of the kind called `kind` in herds.js, standing at (x, z) with its feet at `y` and facing along `facing`
+ * ([x, z]), its coat painted `coat`: a mesh of its own, drawn from its model (see animals.js).
  */
-export function modelledAnimal(kind, coat, { x, y, z, facing = [0, 1], s = 1 }) {
+export function standingAnimal(kind, coat, { x, y, z, facing = [0, 1], s = 1 }) {
   const kit = animalKit(kind);
-  if (!kit) return null;
   const heading = Math.atan2(-facing[1], facing[0]);
   const shape = standingShape(kit, { coat, x, z, heading, scale: (s * KINDS[kind].hip) / kit.reach });
   const mesh = new THREE.Mesh(shape.translate(0, y, 0), smoothColorMaterial);
   mesh.castShadow = true;
   return mesh;
-}
-
-/**
- * A sheepdog, facing -Z, as a group of three meshes: the body, and two pairs of legs that swing in
- * turn as it trots. `trot(phase, speed)` poses it.
- */
-export function sheepdog() {
-  const root = new THREE.Group();
-  const black = '#2f2b26';
-  const white = '#f1ece0';
-  const body = new PartsBuilder({ bevel: 0.05 })
-    .box(0.34, 0.34, 0.9, black, { y: 0.55 })
-    .box(0.36, 0.2, 0.3, white, { y: 0.45, z: -0.3 })
-    .box(0.26, 0.26, 0.3, black, { y: 0.72, z: -0.55 })
-    .box(0.14, 0.12, 0.2, white, { y: 0.66, z: -0.76 })
-    .box(0.06, 0.12, 0.06, black, { x: -0.1, y: 0.9, z: -0.5 })
-    .box(0.06, 0.12, 0.06, black, { x: 0.1, y: 0.9, z: -0.5 })
-    .box(0.08, 0.08, 0.5, white, { y: 0.6, z: 0.6, rx: 0.5 });
-  root.add(body.mesh());
-  const pair = diagonal => {
-    const legs = new PartsBuilder({ bevel: 0.03 });
-    for (const [x, z] of diagonal) {
-      legs.box(0.1, 0.4, 0.1, black, { x, y: -0.2, z });
-      legs.box(0.11, 0.06, 0.14, white, { x, y: -0.37, z: z - 0.02 });
-    }
-    return legs.mesh();
-  };
-  const first = new THREE.Group();
-  first.position.set(0, 0.42, 0);
-  first.add(
-    pair([
-      [0.12, -0.35],
-      [-0.12, 0.35],
-    ]),
-  );
-  const second = new THREE.Group();
-  second.position.set(0, 0.42, 0);
-  second.add(
-    pair([
-      [-0.12, -0.35],
-      [0.12, 0.35],
-    ]),
-  );
-  root.add(first, second);
-  return {
-    root,
-    trot(phase, speed) {
-      const swing = Math.min(0.7, speed * 0.5);
-      first.rotation.x = Math.sin(phase) * swing;
-      second.rotation.x = -Math.sin(phase) * swing;
-    },
-  };
 }

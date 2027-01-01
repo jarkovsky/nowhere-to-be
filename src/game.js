@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createFixedStep } from './core/clock.js';
 import { createChipTimer, createEvenTime, createPace } from './core/frames.js';
+import { patiently } from './core/patience.js';
 import { angleDelta, damp, lerp } from './core/math.js';
 import { createAudio } from './core/audio.js';
 import { createChaseCamera } from './core/camera.js';
@@ -45,7 +46,7 @@ import { createUI } from './ui/ui.js';
 import { createScreen } from './ui/screen.js';
 import { backInUse, rackHolds } from './vehicles/bikes.js';
 import { createCar } from './vehicles/car.js';
-import { createFriends } from './vehicles/friends.js';
+import { createFriends, waitingFor } from './vehicles/friends.js';
 import { filesOf, vehicleAwaited } from './vehicles/modelled.js';
 import { FOOT, OUTER, RING, ROADS, createTraffic } from './vehicles/traffic.js';
 import { createTrain } from './vehicles/train.js';
@@ -170,9 +171,6 @@ function createLights(scene) {
  * Builds the game. `stage(name)` is called, and waited for, as each stage of the building is done,
  * so the page can show how far it has got and the browser can have a turn between stages.
  */
-/** How long what a far land is made from, or the vehicle a page goes on in, is waited for, in ms, before the game goes on without it. */
-const PATIENCE = 15000;
-
 export async function createGame(canvas, { stage = async () => {}, audio = null } = {}) {
   const renderer = createRenderer(canvas);
   const scene = new THREE.Scene();
@@ -197,20 +195,23 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // world/placepacks.js): the garage's as the picker shows them, then the traffic's road by road. They are sent
   // for at once, a few at a time, while the world is built, so on most connections they are here before it is.
   const vehiclePacks = { needs: placePacks.named([...VEHICLES.map(carPack), ...Object.keys(ROADS).map(roadPack)]) };
-  // Before them, with the line to themselves, come those that must be here for the car to be put down in the village:
-  // it is the first place many go to, by road or by a tap on the map as soon as the game begins. The village's own
-  // are known at once, and those of what stands round it once it is known what is left for later.
+  // Before them, each with the line to itself, come two that are wanted as soon as the game begins. First what stands
+  // in view of the start: the vehicles waiting at the depot. Then those that must be here for the car to be put down in
+  // the village, the first place many go to, by road or by a tap on the map. The village's own are known at once, and
+  // those of what stands round it once it is known what is left for later. From the camp the depot is behind a hill.
+  const atDepot = waitingFor(journal.get().vehicle, journal.get().color).map(({ vehicle }) => carPack(vehicle));
+  const depotPacks = { needs: placePacks.named([...new Set(atDepot)]), alone: true };
   const village = arrivalAt(MAP_PLACES.find(place => place.id === 'village'));
   const villagePacks = { needs: placePacks.needs(compiled?.landmarks?.village.models), alone: true };
+  const firstPacks = journal.get().camp ? [villagePacks, depotPacks] : [depotPacks, villagePacks];
   /** Has the next packs sent for: the vehicles', after those of the places the car is too near to be without, and before the rest. */
-  let wantPacks = () => placePacks.want(() => [villagePacks, vehiclePacks]);
+  let wantPacks = () => placePacks.want(() => [...firstPacks, vehiclePacks]);
   placePacks.whenHere(() => wantPacks());
   wantPacks();
   // The one vehicle the page goes on in is waited for, and nothing else is: its pack is sent for beside the
   // rest. If it can't be had, the game starts in the vehicle a first visit does.
   const mine = placePacks.fetch(placePacks.needs(filesOf(journal.get().vehicle)));
-  const inTime = coming => Promise.race([coming, new Promise(resolve => setTimeout(resolve, PATIENCE, false))]);
-  if (mine && !(await inTime(mine))) journal.save({ vehicle: DEFAULTS.vehicle });
+  if (mine && !(await patiently(mine, placePacks.heard))) journal.save({ vehicle: DEFAULTS.vehicle });
   /** Whether a newer game is to be had for the difference called `other` (see core/renew.js): asked until it can be told. */
   async function newer(other) {
     for (;;) {
@@ -311,7 +312,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // From here on the packs are sent for by where the car is: first those of the places it is, or very nearly is, too near to be without.
   wantPacks = () =>
     placePacks.want(() => [
-      villagePacks,
+      ...firstPacks,
       ...later.unready(state.x, state.z, { soon: true }),
       vehiclePacks,
       ...later.unready(state.x, state.z),
@@ -766,7 +767,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         if (!leaving && !bound) arrivals.hurry(state).finally(() => twoFramesOn(() => cover(false)));
       }
     };
-    const patient = coming => Promise.race([coming, new Promise(resolve => setTimeout(resolve, PATIENCE, false))]);
+    const patient = coming => patiently(coming, () => Math.max(placePacks.heard(), farLands.heard()));
     twoFramesOn(async () => {
       // The models of the places that will be built round it on arrival come first: there is nothing else to build
       // them from, and they stay once they are here.

@@ -15,15 +15,13 @@ import { createCourse, moveAlong, ride, stand, wheelOf } from '../../core/standi
 import { ROADWORKS, ROAD_HALF_WIDTH } from '../layout.js';
 import { headingOf } from '../path.js';
 import { heapHeight, terrainHeight } from '../terrain.js';
-import { PartsBuilder, vertexColorMaterial } from '../build.js';
+import { PartsBuilder } from '../build.js';
 import { WINDOWS, addDoor, addWindow, blockGeometry } from './house.js';
 import { heaped, workMachine } from './workmodels.js';
 import { ASPHALT, ribbonGeometry, ribbonMesh, unverged } from '../scenery.js';
 
 const YELLOW = '#e3b23c';
 const DARK = '#3b3f3c';
-const RUBBER = '#2c302e';
-const GLASS = '#4f6f73';
 const ORANGE = '#d9752e';
 const EARTH = '#8c7457';
 const CREAM = '#ece7da';
@@ -47,115 +45,13 @@ function roadside(along, side = 0) {
 // --- Machines. Each faces local -Z. ------------------------------------------
 
 /**
- * The shape every wheel here has: a metre across the half and a metre wide with its axle along X,
- * drawn as big as each wheel is. The bar across its hub shows it turning. Each machine has its own,
- * as nothing drawn once is looked at again (see build.js).
- */
-function wheelShape() {
-  return new PartsBuilder()
-    .add(new THREE.CylinderGeometry(1, 1, 1, 12), RUBBER, { rz: Math.PI / 2 })
-    .add(new THREE.CylinderGeometry(0.5, 0.5, 1.04, 6), YELLOW, { rz: Math.PI / 2 })
-    .box(1.08, 0.16, 0.74, DARK)
-    .geometry();
-}
-
-/** A wheel of `shape` hung from `root` at (x, z), a part of its own that turns. */
-function wheel(root, shape, x, z, radius, width, steers = false) {
-  const node = new THREE.Mesh(shape, vertexColorMaterial);
-  node.name = 'wheel';
-  node.castShadow = true;
-  node.scale.set(width, radius, radius);
-  node.position.set(x, radius, z);
-  root.add(node);
-  return wheelOf(node, radius, steers);
-}
-
-/**
  * The excavator: its upper body swings on its tracks, and the boom, the stick and the bucket hang
  * one from the next, each from its own hinge (see core/arm.js for how they are moved). With `fill`,
  * a colour, it has a bucketful of that to show in its bucket. It is a model made in Blender (see
- * workmodels.js), or the same machine in plain boxes where the models could not be had.
+ * workmodels.js).
  */
 export function excavator({ fill = null } = {}) {
-  const model = workMachine('excavator', { painted: YELLOW });
-  if (model) return modelledExcavator(model, fill);
-  const root = new THREE.Group();
-  const base = new PartsBuilder();
-  for (const x of [-1.25, 1.25]) {
-    base.box(0.75, 0.85, 4.2, RUBBER, { x, y: 0.42 });
-    base.box(0.6, 0.3, 3.6, DARK, { x, y: 0.9 });
-  }
-  base.box(1.6, 0.5, 2.6, DARK, { y: 0.85 });
-  root.add(base.mesh());
-
-  const upper = new THREE.Group();
-  upper.name = 'upper';
-  upper.position.y = 1.15;
-  root.add(upper);
-  const body = new PartsBuilder();
-  body.box(2.7, 1.1, 3, YELLOW, { y: 0.55, z: 0.4 });
-  body.box(2.7, 0.9, 0.45, '#c99a2e', { y: 0.65, z: 2.125 }); // counterweight, on the back
-  body.box(1, 1.6, 1.3, YELLOW, { x: -0.8, y: 1.85, z: -0.55 }); // cab
-  body.box(1.02, 1, 1.1, GLASS, { x: -0.8, y: 1.95, z: -0.55 });
-  body.box(0.9, 0.95, 0.06, GLASS, { x: -0.8, y: 1.95, z: -1.22 });
-  body.add(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 6), DARK, { x: 0.8, y: 1.5, z: 1.2 }); // exhaust
-  upper.add(body.mesh());
-
-  // The arm: boom, stick and bucket, each on its own hinge.
-  const boom = new THREE.Group();
-  boom.name = 'boom';
-  boom.position.set(0.35, 1, -1);
-  upper.add(boom);
-  boom.add(new PartsBuilder().box(0.45, 0.55, 4.6, YELLOW, { z: -2.3 }).mesh());
-  const stick = new THREE.Group();
-  stick.name = 'stick';
-  stick.position.z = -4.6;
-  boom.add(stick);
-  stick.add(new PartsBuilder().box(0.36, 0.45, 3, YELLOW, { z: -1.5 }).mesh());
-  const bucket = new THREE.Group();
-  bucket.name = 'bucket';
-  bucket.position.z = -3;
-  stick.add(bucket);
-  const scoop = new PartsBuilder().box(1, 0.7, 0.8, '#c99a2e', { y: -0.2, z: -0.35 });
-  for (let i = -2; i <= 2; i++) scoop.box(0.1, 0.12, 0.25, DARK, { x: i * 0.2, y: -0.5, z: -0.8 });
-  bucket.add(scoop.mesh());
-  // What it has dug stands proud of the bucket's open side, which is underneath until it is curled up.
-  let load = null;
-  if (fill) {
-    load = new PartsBuilder().box(0.86, 0.3, 0.62, fill, { y: -0.5, z: -0.35 }).mesh();
-    load.name = 'bucketful';
-    load.visible = false;
-    /** How high in the bucket's frame its open side is, near enough. */
-    load.userData.brim = -0.36;
-    bucket.add(load);
-  }
-  // As it stands when nothing moves it: its arm held out, half folded.
-  boom.rotation.x = 0.5;
-  stick.rotation.x = -1.2;
-  bucket.rotation.x = 0.7;
-  return {
-    root,
-    upper,
-    boom,
-    stick,
-    bucket,
-    load,
-    /** Where the bucket's teeth are, in the bucket's frame. */
-    tip: [0, -0.5, -0.92],
-    /**
-     * Its bucket against the level (see core/arm.js): flat on the ground at rest, its teeth down to
-     * dig, curled up to carry, and turned out over what it loads.
-     */
-    leans: { rest: -1.4, dig: -1, carry: -2.5, tip: -0.3 },
-    /** The corners of its tracks, which it stands on. */
-    layout: { track: 2.5, front: -2.1, rear: 2.1 },
-    /** How far from its middle its tracks and the back of its body reach, as the body swings. */
-    sweep: 2.75,
-  };
-}
-
-/** The excavator of workmodels.js, as `excavator` gives it. */
-function modelledExcavator({ root, nodes, parts, follow }, fill) {
+  const { root, nodes, parts, follow } = workMachine('excavator', { painted: YELLOW });
   const { upper, boom, stick, bucket } = nodes;
   let load = null;
   if (fill) {
@@ -210,55 +106,10 @@ export function showLoad(load, amount, buckets, least) {
 
 /**
  * The lorry: its bed hinges over the back axle and its front rises to tip, and its load lies on
- * top, `load.scale.y` of a full one, in the colour `fill`. Its cab is in `paint`.
+ * top, `load.scale.y` of a full one, in the colour `fill`: the bed is hollow, and is filled from the floor up. Its cab is in `paint`.
  */
 export function dumpTruck({ fill = EARTH, paint = ORANGE } = {}) {
-  const model = workMachine('dumper', { painted: paint });
-  if (model) return modelledTruck(model, fill);
-  const root = new THREE.Group();
-  const parts = new PartsBuilder();
-  parts.box(1.2, 0.45, 7.2, DARK, { y: 0.95 }); // chassis
-  parts.box(2.45, 1.5, 1.8, paint, { y: 2, z: -2.9 }); // cab
-  parts.box(2.3, 0.7, 0.06, GLASS, { y: 2.35, z: -3.82 });
-  for (const x of [-1.23, 1.23]) parts.box(0.06, 0.6, 1.1, GLASS, { x, y: 2.35, z: -2.95 });
-  parts.box(2.5, 0.3, 0.3, DARK, { y: 0.9, z: -3.75 }); // bumper, on the end of the chassis
-  for (const x of [-0.85, 0.85]) parts.box(0.32, 0.2, 0.06, '#fff3ce', { x, y: 1.4, z: -3.82 });
-  for (const z of [-2.6, 1, 2.4]) parts.box(2.1, 0.16, 0.16, DARK, { y: 0.62, z }); // the axles
-  root.add(parts.mesh());
-  const bed = new THREE.Group();
-  bed.name = 'bed';
-  bed.position.set(0, 1.25, 3.3);
-  bed.add(new PartsBuilder().box(2.5, 1.3, 4.6, '#8e918c', { y: 0.65, z: -2.3 }).mesh());
-  // A load of earth, heaped up, standing a little way into the top of the bed.
-  const load = new PartsBuilder()
-    .box(2.3, 0.35, 4.3, fill, { y: 0.175 })
-    .add(new THREE.ConeGeometry(1.3, 0.7, 7), fill, { y: 0.625, z: 0.3, sx: 0.9, sz: 1.6 })
-    .mesh();
-  load.name = 'load';
-  load.position.set(0, 1.275, -2.3);
-  bed.add(load);
-  root.add(bed);
-  const shape = wheelShape();
-  const wheels = [-2.6, 1, 2.4].flatMap(z => [-1.05, 1.05].map(x => wheel(root, shape, x, z, 0.62, 0.45, z < 0)));
-  return {
-    root,
-    bed,
-    load,
-    wheels,
-    /** The middle of its back axles, which don't steer. */
-    pivot: 1.7,
-    /** Its nose and its tail, along Z, and half its width. */
-    front: -3.9,
-    rear: 3.6,
-    half: 1.25,
-    /** How high a full load and its cab stand off the ground. */
-    top: 3.5,
-    cab: 2.75,
-  };
-}
-
-/** The lorry of workmodels.js, as `dumpTruck` gives it: its bed is hollow, and is filled from the floor up. */
-function modelledTruck({ root, nodes, parts, follow }, fill) {
+  const { root, nodes, parts, follow } = workMachine('dumper', { painted: paint });
   const load = heaped(
     [
       [0.01, 1.14, 2.18],
@@ -293,70 +144,14 @@ const wheelsOf = (nodes, steers = () => false) =>
     .map(([name, node]) => wheelOf(node, node.position.y, steers(name)));
 
 export function roller() {
-  const model = workMachine('roller', { painted: YELLOW });
-  if (model) {
-    const { root, nodes, parts } = model;
-    // The drum is a wheel like the two at the back.
-    return { root, drum: nodes.drum, parts, wheels: [wheelOf(nodes.drum, 0.75), ...wheelsOf(nodes)], length: 4.85 };
-  }
-  const root = new THREE.Group();
-  const parts = new PartsBuilder();
-  for (const x of [-1.15, 1.15]) parts.box(0.15, 1, 1.7, YELLOW, { x, y: 0.95, z: -1.5 }); // drum frame
-  parts.box(2.45, 0.2, 1.7, YELLOW, { y: 1.55, z: -1.5 });
-  parts.box(0.6, 0.45, 0.9, DARK, { y: 1.1, z: -0.3 }); // articulation
-  parts.box(1.9, 1.1, 2.3, YELLOW, { y: 1.35, z: 0.95 });
-  // Seat under a canopy.
-  parts.box(0.6, 0.5, 0.6, DARK, { y: 2.1, z: 0.7 });
-  for (const x of [-0.85, 0.85]) {
-    for (const z of [0.1, 1.6]) parts.box(0.08, 1.5, 0.08, DARK, { x, y: 2.65, z });
-  }
-  parts.box(1.9, 0.1, 1.7, YELLOW, { y: 3.42, z: 0.85 });
-  root.add(parts.mesh());
-  const drum = new PartsBuilder()
-    .add(new THREE.CylinderGeometry(0.75, 0.75, 2.1, 12), '#6a6f6b', { rz: Math.PI / 2 })
-    .box(2.12, 0.1, 0.12, '#565b57', { y: 0.7 })
-    .mesh();
-  drum.name = 'drum';
-  drum.position.set(0, 0.75, -1.5);
-  root.add(drum);
+  const { root, nodes, parts } = workMachine('roller', { painted: YELLOW });
   // The drum is a wheel like the two at the back.
-  const shape = wheelShape();
-  const wheels = [wheelOf(drum, 0.75), ...[-0.78, 0.78].map(x => wheel(root, shape, x, 1.25, 0.62, 0.5))];
-  return { root, drum, wheels, length: 4.6 };
+  return { root, drum: nodes.drum, parts, wheels: [wheelOf(nodes.drum, 0.75), ...wheelsOf(nodes)], length: 4.85 };
 }
 
 export function grader() {
-  const model = workMachine('grader', { painted: YELLOW });
-  if (model) {
-    const { root, nodes, parts } = model;
-    return { root, parts, wheels: wheelsOf(nodes, name => name.startsWith('wheel.f')), pivot: 2.6, length: 8.98 };
-  }
-  const root = new THREE.Group();
-  const parts = new PartsBuilder();
-  // A long arched frame from the front axle back to the cab, with the blade slung under it.
-  parts.box(0.5, 0.55, 4.6, YELLOW, { y: 1.75, z: -1.6 });
-  parts.beam({ x: 0, y: 1.75, z: -3.9 }, { x: 0, y: 1, z: -4.2 }, 0.5, YELLOW, 0.5);
-  parts.box(2, 0.3, 0.4, DARK, { y: 0.8, z: -4.1 }); // front axle
-  parts.box(1.5, 0.15, 1.5, DARK, { y: 1.1, z: -1.2 }); // blade circle
-  parts.box(0.3, 0.34, 0.3, DARK, { y: 1.31, z: -1.2 }); // hung from the frame
-  parts.box(3.6, 0.65, 0.14, '#55585a', { y: 0.45, z: -1, ry: 0.45 }); // blade
-  // Two arms down from the circle to the blade, where it crosses under them.
-  for (const x of [-0.5, 0.5]) parts.box(0.12, 0.32, 0.12, DARK, { x, y: 0.92, z: -1 - x * Math.tan(0.45) });
-  parts.box(1.7, 1.7, 1.6, YELLOW, { y: 2.45, z: 1 }); // cab
-  parts.box(1.72, 1, 1.4, GLASS, { y: 2.65, z: 1 });
-  parts.box(1.5, 1, 0.06, GLASS, { y: 2.65, z: 0.19 });
-  parts.box(1.9, 0.12, 1.9, YELLOW, { y: 3.35, z: 1 });
-  parts.box(1.8, 1.2, 2.1, YELLOW, { y: 1.6, z: 2.95 }); // engine
-  parts.add(new THREE.CylinderGeometry(0.07, 0.07, 0.8, 6), DARK, { x: 0.6, y: 2.5, z: 3.4 });
-  root.add(parts.mesh());
-  const shape = wheelShape();
-  const wheels = [-0.95, 0.95].flatMap(x => [
-    wheel(root, shape, x, -4.1, 0.55, 0.4, true),
-    wheel(root, shape, x, 1.9, 0.6, 0.45),
-    wheel(root, shape, x, 3.3, 0.6, 0.45),
-  ]);
-  /** The middle of its four back wheels, which don't steer. */
-  return { root, wheels, pivot: 2.6, length: 8.4 };
+  const { root, nodes, parts } = workMachine('grader', { painted: YELLOW });
+  return { root, parts, wheels: wheelsOf(nodes, name => name.startsWith('wheel.f')), pivot: 2.6, length: 8.98 };
 }
 
 /**
@@ -364,59 +159,7 @@ export function grader() {
  * ends. With `fill`, a colour, it has a bucketful of that to show.
  */
 export function skidSteer({ fill = null } = {}) {
-  const model = workMachine('skidsteer', { painted: CREAM, 'painted.arms': ORANGE });
-  if (model) return modelledSkidSteer(model, fill);
-  const root = new THREE.Group();
-  const parts = new PartsBuilder();
-  parts.box(1.4, 0.9, 2.2, CREAM, { y: 0.85 });
-  parts.box(1.1, 1, 1.2, '#2f3430', { y: 1.75, z: -0.1 }); // cab cage
-  parts.box(0.9, 0.8, 0.06, GLASS, { y: 1.75, z: -0.72 });
-  parts.box(1.2, 0.1, 1.3, CREAM, { y: 2.3, z: -0.1 });
-  root.add(parts.mesh());
-  // Lifting arms along the sides, pivoting at the back, with the bucket on the front.
-  const arms = new THREE.Group();
-  arms.name = 'arms';
-  arms.position.set(0, 1.9, 0.9);
-  root.add(arms);
-  const lift = new PartsBuilder();
-  for (const x of [-0.82, 0.82]) lift.beam({ x, y: 0, z: 0 }, { x, y: -1.25, z: -2.3 }, 0.14, ORANGE, 0.26);
-  arms.add(lift.mesh());
-  const bucket = new THREE.Group();
-  bucket.name = 'bucket';
-  bucket.position.set(0, -1.25, -2.3);
-  arms.add(bucket);
-  bucket.add(new PartsBuilder().box(1.75, 0.55, 0.6, '#55585a', { y: -0.1, z: -0.25 }).mesh());
-  let load = null;
-  if (fill) {
-    load = new PartsBuilder().box(1.55, 0.2, 0.42, fill, { y: 0.24, z: -0.25 }).mesh();
-    load.name = 'bucketful';
-    load.visible = false;
-    load.userData.brim = 0.15;
-    bucket.add(load);
-  }
-  const shape = wheelShape();
-  const wheels = [-0.85, 0.85].flatMap(x => [-0.72, 0.72].map(z => wheel(root, shape, x, z, 0.38, 0.3)));
-  return {
-    root,
-    arms,
-    bucket,
-    load,
-    wheels,
-    length: 3.4,
-    /** How far ahead of its middle the edge of its bucket is. */
-    reach: 1.95,
-    /** Its arms, and its bucket against the level: carrying, carrying a load, flat on the ground, and tipping. */
-    poses: {
-      carry: { arms: 0.1, bucket: 0.1 },
-      loaded: { arms: 0.1, bucket: 0.5 },
-      down: { arms: -0.115, bucket: 0 },
-      tipping: { arms: 0.22, bucket: -0.8 },
-    },
-  };
-}
-
-/** The skid steer of workmodels.js, as `skidSteer` gives it. */
-function modelledSkidSteer({ root, nodes, parts, follow }, fill) {
+  const { root, nodes, parts, follow } = workMachine('skidsteer', { painted: CREAM, 'painted.arms': ORANGE });
   let load = null;
   if (fill) {
     load = heaped(
@@ -848,19 +591,8 @@ export function buildRoadworks(scene, obstacles) {
   loader.arms.rotation.x = poses.carry.arms;
   loader.bucket.rotation.x = poses.carry.bucket - poses.carry.arms;
 
-  // Every wheel built in code is drawn in one call: each machine's own are hidden, and copied into
-  // this as they stand. A modelled machine's wheels are drawn with the rest of it.
   const machines = [truck, roll, grade, loader];
-  const wheels = machines.flatMap(machine => machine.wheels.filter(each => each.node.name === 'wheel'));
-  for (const each of wheels) each.node.visible = false;
-  const rolling = wheels.length ? new THREE.InstancedMesh(wheelShape(), vertexColorMaterial, wheels.length) : null;
-  if (rolling) {
-    rolling.castShadow = true;
-    rolling.userData.whole = true;
-    rolling.frustumCulled = false;
-    scene.add(rolling);
-  }
-  const drawn = [digger.root, ...machines.map(machine => machine.root), rolling].filter(Boolean);
+  const drawn = [digger.root, ...machines.map(machine => machine.root)];
 
   const state = {
     /** What the lorry is doing, how far along that stretch, how full it is and how long it has been tipping. */
@@ -1034,11 +766,6 @@ export function buildRoadworks(scene, obstacles) {
     haul(dt, player);
     for (const each of shuttles) shuttle(each, dt, player);
     fetch(dt, player);
-    wheels.forEach((each, i) => {
-      each.node.updateMatrixWorld();
-      rolling.setMatrixAt(i, each.node.matrixWorld);
-    });
-    if (rolling) rolling.instanceMatrix.needsUpdate = true;
     colliders.length = 0;
     solid(rows.lorry, truck.root);
     solid(rows.roller, roll.root);

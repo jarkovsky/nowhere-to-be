@@ -116,12 +116,10 @@ export function createCopies(scene) {
 
   /**
    * A vehicle as one merged geometry, standing as it parks, its origin under its middle; with `far`
-   * its far shape, or null for a vehicle that has none. A model's windows are a geometry of their
-   * own near to, as the sky shows in them, and part of the far shape in the colour they then have.
+   * its far shape. Its windows are a geometry of their own near to, as the sky shows in them, and part of the far shape in the colour they then have.
    */
   function statue(vehicle, color, far, copy) {
     dress(copy, vehicle, color);
-    if (far && !copy.car.spec.far) return null;
     standStill(copy);
     copy.car.setFar(far);
     const pieces = [];
@@ -155,11 +153,7 @@ export function createCopies(scene) {
     copy.car.setFar(false);
     const geometry = mergeGeometries(pieces);
     geometry.computeBoundingSphere();
-    // A model is lit by the normals it carries, and whatever draws it needs to know.
-    geometry.userData = {
-      smooth: Boolean(copy.car.spec.model),
-      glass: windows.length ? mergeGeometries(windows) : null,
-    };
+    geometry.userData.glass = windows.length ? mergeGeometries(windows) : null;
     // It is only ever drawn as it is.
     letGoOfShades(new THREE.Mesh(geometry));
     return geometry;
@@ -200,16 +194,14 @@ export function createCopies(scene) {
     },
 
     /**
-     * The vehicle as one merged geometry, standing as it parks, its origin under its middle. A
-     * modelled vehicle's is `smooth` (in its `userData`), to be lit by its own normals, its
-     * windows apart from it as `glass`, and with `far` it is the far shape of one, windows and
-     * all, for when it is a long way off; any other has the one.
+     * The vehicle as one merged geometry, standing as it parks, its origin under its middle, to be
+     * lit by its own normals. Its windows are apart from it, as `glass` in its `userData`. With
+     * `far` it is its far shape, windows and all, for when it is a long way off.
      */
     statueOf(vehicle, color, far = false) {
       const key = `${vehicle}|${color}`;
       if (!statues.has(key)) runToEnd(copies.statueSlices(vehicle, color));
-      const [whole, distant] = statues.get(key);
-      return far ? (distant ?? whole) : whole;
+      return statues.get(key)[far ? 1 : 0];
     },
 
     /**
