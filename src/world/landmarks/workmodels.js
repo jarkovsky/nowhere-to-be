@@ -88,15 +88,15 @@ function follower(list, index) {
 }
 
 /** The parts that move of the machine in `file`, and its three shapes, painted `colors` by the names of its painted parts. */
-function shapesOf(file, found, colors) {
-  const key = `${file} ${JSON.stringify(colors)}`;
+function shapesOf(file, found, colors, crewed) {
+  const key = `${file} ${crewed} ${JSON.stringify(colors)}`;
   if (shapes.has(key)) return shapes.get(key);
   const moving = [...found.nodes.values()].filter(node => !node.isFar && MOVES.test(node.name));
   /** Which bone each part is: the first is the machine itself. */
   const index = new Map([null, ...moving].map((node, i) => [node, i]));
   const colorOf = name => (/^painted\b/.test(name) ? (colors[name] ?? colors.painted) : null);
   const near = found.parts
-    .filter(node => node.name !== 'glass')
+    .filter(node => node.name !== 'glass' && (crewed || node.name !== 'driver'))
     .map(node => [node, carrierOf(node), colorOf(node.name)]);
   const glass = found.parts.filter(node => node.name === 'glass').map(node => [node, carrierOf(node), null]);
   const far = found.far.map(node => {
@@ -190,7 +190,8 @@ class Parts extends THREE.Skeleton {
 
 /**
  * The machine in the file called `file`. `colors` are its paint,
- * by the name of each painted part in the file, `painted` for those not named. It has:
+ * by the name of each painted part in the file, `painted` for those not named. One with an open seat has
+ * somebody at work in it, unless it is not `crewed`: it then stands parked. It has:
  *
  *   root      a group to put in a scene and to stand on the ground, its nose to -Z
  *   nodes     every part that moves and every point of the file, by name, to be turned
@@ -198,9 +199,9 @@ class Parts extends THREE.Skeleton {
  *   parts()   what the check that machines move as they do wants (see dev/motion.js): the parts that
  *             move, without the rams, the links and the tailgate, which go where the rest have them
  */
-export function workMachine(file, colors) {
+export function workMachine(file, colors, { crewed = true } = {}) {
   const found = fileOf(file);
-  const { moving, near, glass, far, solids } = shapesOf(file, found, colors);
+  const { moving, near, glass, far, solids } = shapesOf(file, found, colors, crewed);
   const root = new THREE.Group();
   const nodes = {};
   for (const node of [...moving, ...found.points]) {

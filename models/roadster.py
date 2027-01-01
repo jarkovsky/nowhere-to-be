@@ -11,6 +11,8 @@ from mathutils import Vector
 # The kit is in the folder beside this script; a build leaves nothing behind but the model.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kit.people.builds import WOMAN  # noqa: E402
+from kit.people.seated import at_the_wheel, on_the_rim  # noqa: E402
 from kit.vehicle import *  # noqa: E402,F403
 from kit.vehicle.cars import plate_holder, seat, stand_wheels, steering_wheel  # noqa: E402
 from kit.vehicle.skin import Skin, curve, thinned, tidy_flat, whole  # noqa: E402
@@ -171,6 +173,11 @@ def cockpit(m):
         m.add('trim', soften(roll, 0.022, 2))
 
 
+def driver(m):
+    """Whoever drives it, out with the hood down: drawn only while somebody does."""
+    at_the_wheel(m, (-0.35, -0.42, 0.475), None, hands=on_the_rim((-0.35, 0.09, 0.735), 0.165, 22), lean=15, casts=False, build=WOMAN, top='#31506b', bottom='#d8cdb4', skin='#e0ad84', hair='#7b5634', hairstyle='long', legs='lap', without=('hips',))
+
+
 def fittings(m, body):
     # The mirrors, round as pebbles and in the car's own colour.
     shell_, glass = egg((0.900, 0.105, 0.905), (0.200, 0.115, 0.128), PAINT)
@@ -212,6 +219,7 @@ def build(m):
         popups(m, body)
         body.sink(body.region(MOUTH, 'front', both=False), 0.050, BLACK, BLACK)
         cockpit(m)
+        driver(m)
         fittings(m, body)
     m.add('painted', thinned(body.solid, 1080) if far else tidy_flat(body.solid), 50)
 

@@ -543,6 +543,13 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
     }
     for (const wheel of wheels) wheel.spin.children.forEach(muddy);
     trailer?.root.traverse(part => part.isMesh && !lampMaterials.includes(part.material) && muddy(part));
+    // Whoever drives an open one: out of its size and the mud, and left out of the shadow.
+    const driver = spec.driver ? new THREE.Mesh(spec.driver, satinMaterial) : null;
+    if (driver) {
+      driver.receiveShadow = true;
+      driver.visible = false;
+      shell.add(driver);
+    }
     yield 'car';
     // The far shape casts the shadow of the body and the wheels. What it carries casts its own.
     const distant = createDistant(spec);
@@ -568,6 +575,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       blue,
       monitor,
       load,
+      driver,
       size: reach,
       plan: drawn,
     });
@@ -590,6 +598,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
   body.add(bikes.root);
 
   let current = whole(buildSlices('offroader'), 'offroader');
+  let driven = false;
   let rainbow = false;
   let tentOpen = 0;
   let tentChosen = false;
@@ -707,6 +716,7 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
         for (const wheel of v.wheels) attach(root, wheel.pivot);
         if (v.trailer) attach(towed, v.trailer.root);
       }
+      car.setDriven(driven);
       const { headlamps, mounts } = current.spec;
       const [beamX, beamY, beamZ] = current.spec.beam;
       headlight?.position.set(beamX, beamY, beamZ);
@@ -788,9 +798,15 @@ export function createCar({ mud = true, headlight: beam = true } = {}) {
       distant.shape.visible = far;
       for (const part of current.bodywork) part.visible = !far;
       for (const wheel of current.wheels) wheel.pivot.visible = !far;
+      car.setDriven(driven);
       if (!trailer) return;
       trailer.far.visible = far;
       for (const part of trailer.near) part.visible = !far;
+    },
+    /** Whether somebody drives it: an open one then has them at the wheel, and stands empty otherwise. From far off nobody is seen. */
+    setDriven(on) {
+      driven = on;
+      if (current.driver) current.driver.visible = on && !current.distant.shape.visible;
     },
     /** Stops the headlamps' beam `reach` metres out, as at a ferry's closed bow just ahead; Infinity for all of it. */
     setLampReach(reach = Infinity) {

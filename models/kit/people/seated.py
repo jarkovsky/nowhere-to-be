@@ -27,7 +27,7 @@ from .figure import BLACK, COLOURS, GREY, LEFT, RIGHT, WHITE
 from .forms import Shape, box, ring, strap
 from .forms import skin as closed
 
-__all__ = ['HATS', 'at_the_wheel', 'seated', 'solid_of']
+__all__ = ['HATS', 'at_the_wheel', 'on_the_rim', 'seat_in', 'seated', 'solid_of']
 
 SKIN = '#e0ad84'
 HAIR = '#4c3627'
@@ -320,11 +320,33 @@ def solid_of(hips, wheel=None, at=(0, 0, 0), **look):
     return solid, hands
 
 
-def at_the_wheel(m, hips, wheel=None, part='driver', sharper=52, **look):
+def at_the_wheel(m, hips, wheel=None, part='driver', sharper=52, casts=True, **look):
     """Adds the person (see `seated`) to the part `part` of a model of kit.vehicle, and gives where
-    the hands came to. Nobody is drawn in a far shape."""
+    the hands came to. Nobody is drawn in a far shape. Whoever is not always there is given
+    `casts=False`, and leaves no shade on the seat when they are away."""
     if m.far:
         return None
     solid, hands = solid_of(hips, wheel, **look)
-    m.add(part, solid, sharper)
+    m.add(part, solid, sharper, casts=casts)
+    return hands
+
+
+def on_the_rim(wheel, radius, lean, grip=20):
+    """Where the two hands are on a wheel with its middle at `wheel` whose top leans `lean` degrees
+    forward, `grip` degrees above its middle: for `hands`."""
+    a, tip = math.radians(grip), math.radians(lean)
+    up = radius * math.sin(a)
+    return [(wheel[0] + side * radius * math.cos(a), wheel[1] + up * math.sin(tip), wheel[2] + up * math.cos(tip)) for side in (LEFT, RIGHT)]
+
+
+def seat_in(shape, hips, wheel=None, sharper=52, **look):
+    """Adds the person (see `seated`) to a Shape of kit.works, and gives where the hands came to."""
+    from ..works.solids import ROUND, ink
+
+    points, faces, colours, hands = seated(hips, wheel, **look)
+    corners = [shape._point(point) for point in points]
+    added = [shape._face([corners[index] for index in face], ink(colour), ROUND) for face, colour in zip(faces, colours)]
+    for edge in {edge for face in added for edge in face.edges}:
+        if len(edge.link_faces) == 2 and edge.calc_face_angle() > math.radians(sharper):
+            edge.smooth = False
     return hands

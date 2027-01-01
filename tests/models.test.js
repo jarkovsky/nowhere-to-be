@@ -663,7 +663,13 @@ test('a vehicle the game builds from a model draws all its file holds and little
     assert.ok(['garage', 'livery'].includes(row.kind), file);
     const car = createCar();
     car.customize('orange', [], id);
+    // Whoever sits in an open one is there while it is driven.
+    const empty = drawn(car.root).triangles;
+    car.setDriven(true);
     const plain = drawn(car.root);
+    const driver = row.nodes.find(node => node.name === 'driver')?.triangles ?? 0;
+    assert.equal(plain.triangles - empty, driver, `${id} stands empty until it is driven`);
+    assert.ok(driver <= 900, `${id}'s driver has ${driver} triangles`);
     // Its number plates, its winch and its tow ball are the game's, as is what stands on a flat bed,
     // and its far shape is not drawn.
     const added = bed ? 2500 : 500;
