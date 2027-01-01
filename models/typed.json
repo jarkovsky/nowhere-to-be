@@ -217,7 +217,7 @@
     },
     "src/world/landmarks/gorgedam.js": { "shapes": 71, "why": "the water is land; the dam is a thing" },
     "src/world/landmarks/gorgesites.js": {
-      "shapes": 54,
+      "shapes": 34,
       "why": "the cable is land; the landings, the hut, the lodge and the dam are things"
     },
     "src/world/landmarks/harbour.js": {

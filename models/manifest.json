@@ -562,6 +562,20 @@
         { "name": "water", "parent": null, "triangles": 76 }
       ]
     },
+    "cableslip": {
+      "kind": "prop",
+      "source": "745d0e98d0f202ac",
+      "file": "f5ff80b4996a3fe6",
+      "blender": "5.2.1",
+      "bytes": 47884,
+      "triangles": 588,
+      "far": 24,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 24 },
+        { "name": "post", "parent": null, "triangles": 92 },
+        { "name": "ramp", "parent": null, "triangles": 496 }
+      ]
+    },
     "camel": {
       "kind": "animal",
       "source": "8d67f742a202c2ef",
@@ -1590,6 +1604,19 @@
         { "name": "wheel.fr", "parent": null, "triangles": 488 },
         { "name": "wheel.rl", "parent": null, "triangles": 488 },
         { "name": "wheel.rr", "parent": null, "triangles": 488 }
+      ]
+    },
+    "ferryhut": {
+      "kind": "prop",
+      "source": "cd64967b338a285a",
+      "file": "96842f04539411d1",
+      "blender": "5.2.1",
+      "bytes": 77628,
+      "triangles": 1174,
+      "far": 40,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1174 },
+        { "name": "far", "parent": null, "triangles": 40 }
       ]
     },
     "finarch": {
@@ -3097,6 +3124,20 @@
         { "name": "wheel.fr", "parent": null, "triangles": 596 },
         { "name": "wheel.rl", "parent": null, "triangles": 596 },
         { "name": "wheel.rr", "parent": null, "triangles": 596 }
+      ]
+    },
+    "lookoutwall": {
+      "kind": "prop",
+      "source": "9bceb7940c598d5f",
+      "file": "70133d3b7ed0f57f",
+      "blender": "5.2.1",
+      "bytes": 44376,
+      "triangles": 672,
+      "far": 24,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 24 },
+        { "name": "pier", "parent": null, "triangles": 212 },
+        { "name": "wall", "parent": null, "triangles": 460 }
       ]
     },
     "lorry": {
