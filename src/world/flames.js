@@ -112,9 +112,11 @@ export function campfireFlames(x, y, z) {
 /**
  * What smoke is drawn with: round puffs that thin away to nothing towards their edges, so a row of
  * them runs together into a plume. The edge is found from how far round the ball a point is, which
- * needs no picture of a puff.
+ * needs no picture of a puff. With `drawn`, it is for a puff that is a square (see farPuffGeometry):
+ * the square is turned to the camera about the puff's middle and the same ball is worked out on it,
+ * lit and thinned as the round one is.
  */
-export function smokeMaterial(color = '#e7e8e1', opacity = 0.17) {
+export function smokeMaterial(color = '#e7e8e1', opacity = 0.17, drawn = false) {
   const material = new THREE.MeshLambertMaterial({
     color,
     transparent: true,
@@ -127,17 +129,59 @@ export function smokeMaterial(color = '#e7e8e1', opacity = 0.17) {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       /* glsl */ `
-      float facingUs = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );
+      float facingUs = abs( dot( ${drawn ? 'normal' : 'normalize( vNormal )'}, normalize( vViewPosition ) ) );
       diffuseColor.a *= smoothstep( 0.12, 0.95, facingUs );
       #include <opaque_fragment>`,
     );
+    if (!drawn) return;
+    const shared = /* glsl */ `
+      #include <common>
+      varying vec2 vPuff;
+      varying vec3 vPuffMiddle;`;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', shared).replace(
+      '#include <project_vertex>',
+      /* glsl */ `
+      vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
+      vPuffMiddle = mvPosition.xyz;
+      vPuff = uv * 2.0 - 1.0;
+      vec3 puffToUs = normalize( - mvPosition.xyz );
+      vec3 puffAcross = normalize( cross( vec3( 0.0, 1.0, 0.0 ), puffToUs ) );
+      mvPosition.xyz += ( puffAcross * transformed.x + cross( puffToUs, puffAcross ) * transformed.y ) * length( instanceMatrix[ 0 ].xyz );
+      gl_Position = projectionMatrix * mvPosition;`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', shared).replace(
+      '#include <normal_fragment_maps>',
+      /* glsl */ `
+      #include <normal_fragment_maps>
+      float puffOut = dot( vPuff, vPuff );
+      if ( puffOut > 1.0 ) discard;
+      vec3 puffToUs = normalize( - vPuffMiddle );
+      vec3 puffAcross = normalize( cross( vec3( 0.0, 1.0, 0.0 ), puffToUs ) );
+      normal = normalize( puffAcross * vPuff.x + cross( puffToUs, puffAcross ) * vPuff.y + puffToUs * sqrt( 1.0 - puffOut ) );`,
+    );
   };
-  material.customProgramCacheKey = () => 'smoke';
+  material.customProgramCacheKey = () => (drawn ? 'smoke drawn' : 'smoke');
   return material;
 }
 
 /** One puff, as round as it needs to be for its edge not to be seen. */
 export const puffGeometry = size => new THREE.IcosahedronGeometry(size, 1);
+
+/**
+ * A puff from far off: a square of two triangles for the material to draw the ball on (see smokeMaterial), so a
+ * wisp of twenty-eight puffs is 56 triangles where it is 2,240 from near.
+ */
+export const farPuffGeometry = size => new THREE.PlaneGeometry(size * 2, size * 2);
+
+/**
+ * How far the puff of eighty triangles is from the ball drawn on the square, for a puff a metre across its
+ * half: the middle of a face of it lies that much inside the ball. The drawn one takes over where that is too
+ * small to be made out, as a far shape does (see farshapes.js).
+ */
+export const PUFF_APART = 0.066;
+
+/** The most a puff swells as it rises, in times its size (see layPuff). */
+export const PUFF_SWELL = 2.28;
 
 /** How many thin puffs are drawn for each one asked for, close enough to run together. */
 export const THICK = 4;
