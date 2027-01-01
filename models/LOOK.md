@@ -52,7 +52,15 @@ Go down this list for every model. Each line is something a typed shape lacks.
   `npm run sheet -- place <id>` are drawn from there, and `npm run sheet -- model <name>` shows the
   model alone from five sides. Detail that vanishes at that size was triangles spent for
   nothing; an outline that reads as a box at that size needs a stronger shape, not more detail.
-- Its far shape has the same outline and the same colours, so nothing is seen to change.
+- Its far shape has the same outline and the same colours, so nothing is seen to change. For a
+  building that is measured: the game draws the far shape only from where its worst difference
+  from the near shape is too small to see, so a rough one leaves its place drawn in full from far
+  off. It keeps the footing below the ground and whatever stands beside the building in the same
+  model; every wall, roof, plinth, door and shutter in its own colour and shade; and a node
+  `far.<name>` for each node the game paints. It has no glass: the game sets the near shape's
+  panes on its walls, so the same windows are there by day and lit at night.
+  `npm run sheet -- model <name>` says how far apart the two are and where, and its sixth tile is
+  the far shape as the game draws it (README, "The far shape of a building").
 - At night, where it has windows: some of them lit. A pane says so by its colour alone (`PANES` in
   `models/kit/house`), and the sheet's third row shows which light up.
 
