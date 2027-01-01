@@ -47,6 +47,7 @@ import {
 } from '../vehicles/traffic.js';
 import { PartsBuilder } from './build.js';
 import { canvasTexture } from './landmarks/signs.js';
+import { onceHere } from './latecomers.js';
 import * as layout from './layout.js';
 import { createPath, headingOf } from './path.js';
 import { addFloatingDeck, drivingHeight } from './terrain.js';
@@ -406,12 +407,29 @@ function createRoute(scene, spec, onHorn) {
   // --- The cars it brings ------------------------------------------------------------------
 
   const top = OUTER_ROAD.nearest(road.at(0).x, road.at(0).z).s;
-  const passengers = spec.cars.map(model => {
-    const vehicle = finished(createVehicle(model()));
-    vehicle.root.visible = false;
-    scene.add(vehicle.root);
-    return { ...vehicle, mode: 'gone', slot: null, way: null, s: 0, speed: 0, wait: 0, x: 0, z: 0, heading: 0 };
-  });
+  // Each is among them once its model is here (see latecomers.js): the ferry brings those that are.
+  const passengers = [];
+  for (const model of spec.cars) {
+    onceHere(
+      () => finished(createVehicle(model())),
+      vehicle => {
+        vehicle.root.visible = false;
+        scene.add(vehicle.root);
+        passengers.push({
+          ...vehicle,
+          mode: 'gone',
+          slot: null,
+          way: null,
+          s: 0,
+          speed: 0,
+          wait: 0,
+          x: 0,
+          z: 0,
+          heading: 0,
+        });
+      },
+    );
+  }
 
   /** Puts two or three of the cars not out on the road aboard, in their places on the deck. */
   function load() {

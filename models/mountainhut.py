@@ -46,15 +46,16 @@ from mathutils import Vector  # noqa: E402
 from kit import export, start  # noqa: E402
 from kit.grand import block, edges_of, framed, moulding, offset  # noqa: E402
 from kit.house import DARK, PANES, House, Place, chance, even_walls, rect, toned  # noqa: E402
-from kit.peaks import boxed, cased, panel_roof, rubble, seat, sheets, stairs, stand, swell, welded  # noqa: E402
+from kit.peaks import boxed, cased, logstack, masonry, panel_roof, rubble, seat, sheets, stairs, stand, swell, welded  # noqa: E402
+from kit.peaks.far import take_after  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-MINT, PALE, SALMON, BROWN = '#a9dcc2', '#c9eedb', '#cf9278', '#a9624f'
-GREENS = ['#4c7f62', '#508466', '#497b5e', '#53876a']
-STONES = ['#86817a', '#77736b', '#938c80', '#6c6862']
-WHITE, COPING, BRICK, SOFFIT = '#f1ede2', '#b3ada0', '#a8463a', '#5c5148'
+MINT, PALE, SALMON, BROWN = '#a2d493', '#c6ebb6', '#cf9278', '#a9624f'
+GREENS = ['#5e9a63', '#69a56c', '#55905b', '#72ae74']
+STONES = ['#8a7b69', '#786a5a', '#998a78', '#6a5d50', '#927c64']
+WHITE, COPING, BRICK, SOFFIT = '#f1ede2', '#b0a594', '#a8463a', '#5c5148'
 TIMBER, DOOR, BRONZE, SLAB = '#6d5139', '#5d4633', '#4d5a50', '#9a6456'
-LOGS = ['#c9a873', '#bd9a62', '#d2b380', '#b08c55']
+LOGS, BARK = ['#d6b47c', '#c29b61', '#e2c793'], '#6a5644'
 
 # --- The plan: every floor's walls, walked from the corner to the valley and the west (see kit/grand) ------------------
 FLOOR = 1.0
@@ -67,7 +68,7 @@ SECOND = [(-10.95, 6.6), (-1.9, 6.6), (-1.9, 4.0), (5.75, 4.0), (5.75, -4.55), (
 EAVE1, TOP1, EAVE2, TOP2, EAVE3, TOP3 = 3.85, 5.9, 7.75, 9.2, 10.72, 11.17
 RIDGE, PEAK = 14.7, 15.4
 #: A sheet of the roof from point to point, and how thick the eaves are.
-SHEET, THICK = 1.6, 0.12
+SHEET, THICK = 1.8, 0.12
 #: The walls of a floor by where they face, as the numbers of its outline's sides; the first floor has two more at its notch.
 VALLEY_WING, INNER, VALLEY, EAST, HILL, WEST = range(6)
 ground = [place for place, _ in edges_of(GROUND)]
@@ -83,14 +84,15 @@ def along(wall, x=None, z=None):
 
 
 def roofs(house, sheet, pitch):
-    """The two skirts and the roof: with no `sheet` and a `pitch` longer than the house, the plain slopes of the far shape.
-    Returns the points of the roof, and each skirt's eaves and tops."""
+    """The two skirts and the roof: with no `sheet` and a `pitch` longer than the house, the plain slopes of the far shape,
+    whose eaves have no thickness. Returns the points of the roof, and each skirt's eaves and tops."""
+    eave = THICK if sheet else 0.0
     courses = [(0, EAVE1), (0.5, (EAVE1 + TOP1) / 2), (1, TOP1)] if sheet else [(0, EAVE1), (1, TOP1)]
     skirts = [(offset(GROUND, 0.35), offset(FIRST_WHOLE, -0.05), EAVE1, TOP1)]
-    panel_roof(house, *skirts[0][:2], courses, GREENS, pitch=pitch * 1.07, thick=THICK, under=SOFFIT, salt=11)
+    panel_roof(house, *skirts[0][:2], courses, GREENS, pitch=pitch * 1.07, thick=eave, under=SOFFIT, salt=11)
     inner = offset(SECOND, -0.05)
     skirts.append((offset(FIRST, 0.35), inner[:4] + [(inner[3][0], FIRST[4][1])] * 2 + inner[4:], EAVE2, TOP2))
-    panel_roof(house, *skirts[1][:2], [(0, EAVE2), (1, TOP2)], GREENS, pitch=pitch, thick=THICK, under=SOFFIT, salt=23)
+    panel_roof(house, *skirts[1][:2], [(0, EAVE2), (1, TOP2)], GREENS, pitch=pitch, thick=eave, under=SOFFIT, salt=23)
 
     # The one slope at the corner to the car park, which carries the first skirt on up to the foot of the second floor.
     (cx, cz), reach = skirts[0][1][4], NOTCH + 0.05
@@ -104,7 +106,7 @@ def roofs(house, sheet, pitch):
 
     # The roof itself: a flare round its foot, and over that the long roof and the wing's across it, in one.
     flare = offset(SECOND, -0.35)
-    panel_roof(house, offset(SECOND, 0.45), flare, [(0, EAVE3), (1, TOP3)], GREENS, pitch=pitch * 1.07, thick=THICK, under=SOFFIT, salt=41)
+    panel_roof(house, offset(SECOND, 0.45), flare, [(0, EAVE3), (1, TOP3)], GREENS, pitch=pitch * 1.07, thick=eave, under=SOFFIT, salt=41)
     g = [Vector((x, TOP3, z)) for x, z in flare]
     steep = (RIDGE - TOP3) / ((g[3].z - g[4].z) / 2)
     line = (g[3].z + g[4].z) / 2
@@ -151,23 +153,28 @@ house = House()
 
 # --- The plinth, the terrace, its steps and the pillar with the bust -------------------------------------------------
 # The plinth and the walls on it are each in two, the wing and the main block, the second a hand's breadth into the first:
-# what stands on the ground is then two plain oblongs, and the corner between them is open.
-rubble(house, offset(WING, 0.1), -0.8, FLOOR - 0.04, STONES, rows=2, pitch=2.1, top=COPING, plain=(0, 1), salt=1)
-rubble(house, [(0.05, 6.0), (9.3, 6.0), (9.3, -7.83), (0.05, -7.83)], -0.75, FLOOR - 0.04, STONES, rows=2, pitch=2.1, top=COPING, plain=(3,), salt=8)
-rubble(house, TERRACE, -0.7, FLOOR - 0.1, STONES, rows=2, pitch=1.3, plain=(2, 3, 4), salt=2)
+# what stands on the ground is then two plain oblongs, and the corner between them is open. Each is one course of
+# stones on a footing that is in the ground but for a finger's breadth, and so is left plain.
+for outline, low, sides, salt in ((offset(WING, 0.1), -0.8, (0, 1), 1), ([(0.05, 6.0), (9.3, 6.0), (9.3, -7.83), (0.05, -7.83)], -0.75, (3,), 8)):
+    block(house, offset(outline, 0.02), low, 0.06, STONES[3])
+    rubble(house, outline, 0.05, FLOOR - 0.04, STONES, rows=1, pitch=2.1, top=COPING, plain=sides, salt=salt)
+masonry(house, TERRACE, [-0.7, 0.08, 0.36, 0.63, FLOOR - 0.1], STONES, pitch=0.8, plain=(2, 3, 4), proud=0.22, salt=2, footing=5.0)
 block(house, offset(TERRACE, 0.04), FLOOR - 0.1, FLOOR, COPING)
 stairs(house, Place((2.0, FLOOR, 11.05), (0, 0, 1)), 1.8, 6, 0.32, FLOOR / 6, STONES[0], top=COPING)
 # The cheeks of the steps, in two blocks that step down with them.
 for x in (-0.2, 2.0):
     house.box((x, -0.4, 11.04), (x + 0.4, 0.78, 11.9), STONES[1], bevel=0.03, top=COPING)
     house.box((x + 0.01, -0.4, 11.85), (x + 0.39, 0.4, 12.75), STONES[2], bevel=0.03, top=COPING)
-rubble(house, PILLAR, -0.6, 3.3, STONES, rows=5, pitch=1.2, ledge=0.01, salt=3)
+# The pillar leans in as it rises: 1.3 m square at the ground, 1.1 m under its cap.
+masonry(house, PILLAR, [-0.6] + [0.12 + 3.18 * (k + (0.3 * (chance(k, 3.3) - 0.5) if 0 < k < 8 else 0.0)) / 8 for k in range(9)], STONES,
+        pitch=[0.42, 0.42, 0.62, 0.62], batter=0.12, proud=0.3, salt=3, footing=1.6)
 house.box((1.93, 3.3, 9.93), (3.17, 3.44, 11.17), COPING, bevel=0.04)
-house.box((2.2, 1.35, 11.09), (2.9, 2.35, 11.15), SLAB)
+house.box((2.2, 0.2, 11.2), (2.9, 1.4, 11.31), SLAB, bevel=0.02)
 house.lathe((2.55, 3.44, 10.55), [(0.3, 0.0), (0.33, 0.14), (0.12, 0.36), (0.11, 0.44), (0.17, 0.56), (0.165, 0.72), (0.2, 0.74), (0.19, 0.82), (0.0, 0.86)],
             BRONZE, sides=6, crease=50, phase=math.pi / 6)
 # Firewood stacked against the terrace, the cut ends of the logs outwards.
-rubble(house, [(-8.4, 11.72), (-0.45, 11.72), (-0.45, 11.02), (-8.4, 11.02)], -0.1, 1.32, LOGS, rows=2, pitch=1.35, ledge=0.0, salt=5, plain=(2,))
+logstack(house, Place((-7.5, -0.02, 11.06), (1, 0, 0)), 11, 3, LOGS, BARK, width=0.34, top=[(3, 2), (3, 3), (3, 4), (3, 5), (3, 8), (3, 9), (4, 3)],
+         proud=[(1, 4), (2, 7)], salt=5)
 
 # --- The walls --------------------------------------------------------------------------------------------------------
 door = along(ground[HILL], x=-1.5)
@@ -320,21 +327,34 @@ for z in (-0.75, -3.0, -5.25):
     put('flowers', [None], flowers, ground[EAST], along(ground[EAST], z=z), SILL)
 
 # --- The far shape: the same floors, roofs and stone, plain -----------------------------------------------------------
+# Plain blocks for all that is more than a stride across: it takes its colours and its shade from the hut itself, last of all.
 plain = House()
-for outline, low, high, tone in ((offset(GROUND, 0.1), -0.8, FLOOR - 0.04, STONES[0]), (TERRACE, -0.7, FLOOR, COPING), (GROUND, FLOOR - 0.1, EAVE1 - 0.03, MINT),
-                                 (FIRST, TOP1 - 0.3, EAVE2 - 0.03, SALMON), (SECOND, TOP2 - 0.3, EAVE3 - 0.05, SALMON), (PILLAR, -0.6, 3.4, STONES[0])):
+for outline, low, high, tone in ((offset(GROUND, 0.1), -0.8, FLOOR - 0.04, STONES[0]), (offset(TERRACE, 0.1), -0.7, FLOOR, COPING), (GROUND, FLOOR - 0.1, EAVE1 - 0.03, MINT),
+                                 (FIRST, TOP1 - 0.3, EAVE2 - 0.03, SALMON), (SECOND, TOP2 - 0.3, EAVE3 - 0.05, SALMON), (offset(PILLAR, 0.04), -0.6, 3.4, STONES[0]),
+                                 (PORCH[:1] + [(1.1, -7.75), (1.1, -9.2)] + PORCH[3:], -0.5, FLOOR - 0.02, STONES[0])):
     block(plain, outline, low, high, tone)
 roofs(plain, None, 100)
-chimneys(plain)
+plain.box((-1.0, 13.4, 0.02), (0.2, 16.1, 0.88), BRICK)
+plain.box((-9.0, 12.2, 3.55), (-8.2, 14.6, 4.25), BRICK)
+# The steps of the terrace between their cheeks (those of the porch are in its block); the firewood; the porch's roof.
+plain.box((-0.2, -0.4, 11.0), (2.4, 0.6, 12.5), STONES[1])
+plain.box((-7.5, -0.4, 11.06), (-3.76, 1.02, 11.64), LOGS[0])
+plain.loft([[Vector((x, y, z)) for z, y in lean] for x in (-2.95, -0.05)], GREENS[1])
+# The two doors below their lights (the game sets the glass on the wall itself), the board for the name and the flag.
+plain.box((-2.05, FLOOR, -7.74), (-0.95, FLOOR + 1.2, -7.68), DOOR)
+plain.box((-0.02, FLOOR, 6.7), (0.04, FLOOR + 1.2, 7.7), DOOR)
+plain.box((-2.35, TOP2 + 0.27, -4.63), (0.15, TOP2 + 1.23, -4.53), WHITE)
+plain.box((POLE[0] - 0.045, FLOOR - 0.05, POLE[1] - 0.045), (POLE[0] + 0.045, 8.2, POLE[1] + 0.045), '#d8d4c8', soft=True)
+plain.box((POLE[0] + 0.05, 7.0, POLE[1] - 0.03), (POLE[0] + 1.55, 8.0, POLE[1] + 0.03), '#f1ede2')
 far = plain.node('far')
 
 windows = list(drawn.values())
 bake_shade([body], among=[body, *placed], reach=1.2, darkest=0.5)
 bake_shade(windows, floor=False, reach=0.5, darkest=0.62)
 bake_shade([far], among=[far], reach=1.5, darkest=0.6)
-for node in (body, far):
-    even_walls(node, MINT, [(FLOOR - 0.1, 0.8), (FLOOR + 0.7, 1.0), (EAVE1 - 0.8, 1.0), (EAVE1 - 0.03, 0.74)])
-    even_walls(node, SALMON, [(TOP1, 0.84), (TOP1 + 0.5, 1.0), (EAVE2 - 0.6, 1.0), (EAVE2, 0.76), (TOP2, 0.84), (TOP2 + 0.4, 1.0), (EAVE3 - 0.5, 1.0), (EAVE3, 0.76)])
+even_walls(body, MINT, [(FLOOR - 0.1, 0.8), (FLOOR + 0.7, 1.0), (EAVE1 - 0.8, 1.0), (EAVE1 - 0.03, 0.74)])
+even_walls(body, SALMON, [(TOP1, 0.84), (TOP1 + 0.5, 1.0), (EAVE2 - 0.6, 1.0), (EAVE2, 0.76), (TOP2, 0.84), (TOP2 + 0.4, 1.0), (EAVE3 - 0.5, 1.0), (EAVE3, 0.76)])
+take_after(far, [body, *placed])
 for node in (body, *windows, far):
     print('NOTE', node.name, sum(len(f.vertices) - 2 for f in node.data.polygons))
 export('landmark', __file__)

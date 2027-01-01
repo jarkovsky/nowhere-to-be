@@ -43,9 +43,9 @@ const names = readdirSync(folder)
   .map(file => file.slice(0, -4))
   .sort();
 
-/** What is longer in one piece than any lorry: the ships, the lighthouse, the balloon, arches of rock, buildings with a front of 20 m and more, and a tree as tall. */
+/** What is longer in one piece than any lorry: the ships, the lighthouse, the footbridge, the balloon, arches of rock, buildings with a front of 20 m and more, and a tree as tall. */
 const LONG = [
-  ...['baobab', 'chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
+  ...['baobab', 'cablebridge', 'chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
   ...['policestation', 'supermarket', 'towercrane', 'trawler', 'tug'],
   ...['cliffhouse', 'dawnballoon', 'finarch', 'greatarch', 'naturalbridge'],
   ...['copperbeech', 'firestation', 'firestationtower', 'firestationwing', 'schoolhouse'],
@@ -212,17 +212,23 @@ test('every model is within the budget of its kind', () => {
   }
 });
 
-test('the file a page starts with and the far lands’ packs hold the same shapes as the model files, to within what they keep, under 6 MB', async t => {
+test('the file a page starts with, the far lands’ packs and those that come after it hold the same shapes as the model files, to within what they keep, under 3.3 MB', async t => {
   const packed = await packedModels();
   t.diagnostic(`the models' file is ${packed.length} bytes gzipped, ${gunzipSync(packed).length} unpacked`);
-  assert.ok(packed.length < 6e6, `${packed.length} bytes`);
+  // Only what is built before the game can be played, or is seen or driven at the very start, counts towards this
+  // (see placepacks.test.js and vehiclepacks.test.js).
+  assert.ok(packed.length < 3.3e6, `${packed.length} bytes`);
   const kept = unpackModels(gunzipSync(packed));
   const atStart = Object.keys(kept);
-  // Those only far lands use are in their packs instead (see landpacks.test.js), one that several use in each of them.
-  const { lands, elsewhere } = await keptModels();
+  // Those only far lands use are in their packs instead (see landpacks.test.js), one that several use in each of them, and those only places built after the start use in theirs, as the vehicles that come later are.
+  const { lands, elsewhere, places, later } = await keptModels();
   for (const id in lands) {
     for (const name in lands[id]) assert.ok(!atStart.includes(name) && elsewhere[name].includes(id), name);
     Object.assign(kept, unpackModels(packModels(lands[id])));
+  }
+  for (const id in places) {
+    for (const name in places[id]) assert.ok(!(name in kept) && later[name].includes(id), name);
+    Object.assign(kept, unpackModels(packModels(places[id])));
   }
   // Those that only closed lands use are nowhere.
   const out = await leftOut();
@@ -281,11 +287,11 @@ test('the build ships the models as one file named after what is in it, and the 
   plugin.generateBundle.call({ emitFile: file => emitted.push(file) });
   assert.equal(emitted.length, 1);
   assert.equal(emitted[0].fileName, address);
-  const { elsewhere } = await keptModels();
+  const { elsewhere, later } = await keptModels();
   const out = await leftOut();
   assert.deepEqual(
     Object.keys(unpackModels(gunzipSync(emitted[0].source))).sort(),
-    names.filter(name => !elsewhere[name] && !out.includes(name)),
+    names.filter(name => !elsewhere[name] && !later[name] && !out.includes(name)),
   );
   for (const page of ['index.html', 'viewer.html']) {
     const [link] = plugin.transformIndexHtml('', { filename: `${root}${page}` });
@@ -394,6 +400,96 @@ test('the swatch reads as it was made: its nodes, their places, its colours and 
     face.setFromAttributeAndIndices(sides.position, i, i + 1, i + 2).getNormal(at);
     for (let k = 0; k < 3; k++) assert.ok(normal.fromBufferAttribute(sides.normal, i + k).dot(at) > 0.9999);
   }
+});
+
+/**
+ * The models set down as buildings whose far shapes do not yet do what models/README.md asks ("The far shape of a
+ * building"): those there were when the rule came to the branch they were made on. A rough one takes over from
+ * further off than it should, and one that cannot stand in is drawn near from any distance; either way its place
+ * costs more from afar. No new model goes on this list, and one that is mended comes off it.
+ */
+const ROUGH_FAR = [
+  'beehive',
+  'boatshed',
+  'cablebridge',
+  'cottageyard',
+  'crate',
+  'emergencyhut',
+  'ferryquay',
+  'ferrysign',
+  'fishinghut',
+  'hipcottage',
+  'lakeboathouse',
+  'lamppost',
+  'landingstage',
+  'leantohouse',
+  'logcottage',
+  'logpile',
+  'longhouse',
+  'longnaust',
+  'naust',
+  'ridgetent',
+  'ringwall',
+  'roundtower',
+  'rowingboat',
+  'silverplane',
+  'stavechurch',
+  'stonewall',
+  'trolls/one',
+  'trollsign',
+  'turfhouse',
+  'turfhut',
+  'winchpost',
+];
+
+test('the far shape of a model set down as a building can stand in for it, and is as near to it as the readme asks: the whole of it, or each piece of a kit', async () => {
+  const { farRowsOf } = await import('../src/world/landmarks/homes.js');
+  const { setDownAsBuildings } = await import('../scripts/far.mjs');
+  const set = setDownAsBuildings(manifest.models);
+  assert.ok(set.size > 40, `${set.size} models are set down as buildings`);
+  // Those a place has in a table are found too.
+  for (const name of ['turfhouse', 'naust', 'hipcottage', 'flats', 'firestationtower', 'trailsign'])
+    assert.ok(set.has(name), `${name} is set down as a building`);
+  assert.ok(!set.has('mapboard'), 'the map board is set down as a model of its own');
+  const how = 'see "The far shape of a building" in models/README.md, and `npm run sheet -- model <name>`';
+  const rows = [...set].sort().flatMap(name => farRowsOf(name));
+  // A kit is held to it a piece at a time, under the piece's own name.
+  assert.deepEqual(
+    rows.map(([row]) => row).filter(row => row.startsWith('depot')),
+    ['depot/bay', 'depot/end'],
+  );
+  for (const [name, far] of rows) {
+    const owed = ROUGH_FAR.includes(name);
+    // One with no far shape is drawn as it is from any distance.
+    if (far.why === 'it has no far shape') {
+      assert.ok(!owed, `${name} has no far shape: take it off the list`);
+      continue;
+    }
+    if (!owed) assert.equal(far.why, undefined, `${name}: ${far.why} (${how})`);
+    if (far.why) continue;
+    assert.ok(
+      far.triangles < far.near,
+      `${name}: its far shape takes ${far.triangles} triangles, its near one ${far.near}`,
+    );
+    const told = `${name}: its far shape is ${far.apart.toFixed(2)} m from its near shape at the most, ${far.where}`;
+    if (owed) assert.ok(!far.fit, `${told}: it is mended, so take it off the list`);
+    else assert.ok(far.fit, `${told}. It is to be within ${far.within.toFixed(2)} m (${how})`);
+  }
+  const named = new Set(rows.map(([row]) => row));
+  for (const name of ROUGH_FAR) assert.ok(named.has(name), `${name} is on the list and is not set down as a building`);
+});
+
+test('the record of far shapes has what each measures today, and every far shape a building is drawn with is in it', async () => {
+  const { RECORD, behind, farMeasures } = await import('../scripts/far.mjs');
+  const record = JSON.parse(readFileSync(RECORD, 'utf8'));
+  const measures = await farMeasures();
+  assert.ok(Object.keys(measures).length > 20, `${Object.keys(measures).length} far shapes are measured`);
+  assert.deepEqual(
+    behind(record, measures),
+    [],
+    'models/far.json is behind, and the game takes its distances from there: `npm run far` writes it again',
+  );
+  assert.deepEqual(Object.keys(record), Object.keys(record).sort(), 'the record is in the order of the names');
 });
 
 test('a model comes as a tree of meshes that share its shapes, the far shape apart', () => {

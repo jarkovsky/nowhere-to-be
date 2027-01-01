@@ -1,6 +1,7 @@
 # A landing stage of planks out over the water, in pieces that the game lays end to end for as far as one
-# runs: a bay of the walk, a pile to stand under it, a stretch of rail, a post, the head with its two mooring
-# posts, and the boards up to it from the bank.
+# runs: a bay of the walk, a pile to stand under it, a stretch of rail, its post, what ends it, a mooring post
+# with a line to make fast to it, and the boards up to it from the bank. Stretched across, a bay is the deck of
+# a jetty broad enough to drive on, and narrowed, a plank walk.
 #
 # Traced from the plank walk of a lift-net fisher's platform on the Charente at Tonnay-Charente, photographed
 # in September 2018: commons.wikimedia.org/wiki/File:Carrelets_à_Tonnay-Charente_(1).JPG and (3), (5) (CC BY 4.0).
@@ -15,10 +16,14 @@
 #   bay     its origin is the middle of its near edge, on top of the planks; it runs out along the front
 #   pile    the left one of the pair a bay stands on, where it is under that bay, between its cross beams; the
 #           right one is its mirror image
-#   rail    a post and the boards of one bay, for the left edge as one looks out (0.97 m to the side)
-#   post    the post alone, where a rail ends
-#   head    what ends the walk, its origin the middle of the far edge of the last bay: the last cross beams,
-#           two mooring posts, and a line made fast to one of them with what is over coiled down on the planks
+#   rail    the three boards of one bay of rail, for the left edge as one looks out (0.91 m to the side)
+#   post    a post of the rail (0.97 m to the side), 0.06 m back from where a stretch of it ends; one stands as
+#           far in from where each stretch begins
+#   end     what ends the walk, its origin the middle of the far edge of the last bay: the last cross beams
+#           and a board across the ends of the bearers
+#   bollard the left one of the two mooring posts at the end, with the same origin; the right one is its
+#           mirror image
+#   line    a line made fast to the right one, with what is over coiled down on the planks
 #   ramp    the boards from the bank up to the near edge of the first bay
 #
 # X is to the right as one looks out along it, Y up, Z out (see kit/house).
@@ -41,6 +46,8 @@ PLANKS = ['#a59476', '#9a896c', '#b09f81', '#93836a']
 TIMBER, WET, RAIL, WHITE, ROPE = '#6f5843', '#43382d', '#c7b48b', '#ebe6d6', '#cdbb8e'
 #: Where the bearers lie, and the piles stand, to either side of the middle.
 BEARERS, PILE = (-0.8, 0.0, 0.8), 0.8
+#: How far out from the middle the mooring posts stand.
+MOOR = 1.09
 #: The underside of the bearers, and of the cross beams.
 UNDER, LOW = -THICK - 0.16, -THICK - 0.16 - 0.18
 
@@ -85,31 +92,38 @@ house.box((-PILE - 0.07, -0.62, 0.18 - 0.07), (-PILE + 0.07, UNDER, 0.18 + 0.07)
 house.box((-PILE - 0.073, -3.6, 0.18 - 0.073), (-PILE + 0.073, -0.62, 0.18 + 0.073), WET)
 pile = house.node('pile')
 
-# A stretch of rail: its post and three boards on the inner side of it.
+# A stretch of rail: the three boards of a bay, which are on the inner side of its posts.
 house = House()
-rail_post(house, 0.06)
 for y, high in ((0.97, 0.12), (0.66, 0.1), (0.36, 0.1)):
     tone = toned(RAIL, 0.94 + 0.1 * chance(y, 4.0))
     house.box((-0.925, y - high / 2, 0.004), (-0.895, y + high / 2, LONG - 0.004), tone)
 rail = house.node('rail')
+# A post of the rail, where a stretch of it ends.
 house = House()
 rail_post(house, -0.06)
 post = house.node('post')
 
-# The head: the last cross beams, a board across the ends of the bearers, the two mooring posts, and the line.
+# The end: the last cross beams and a board across the ends of the bearers.
 house = House()
 cross_beams(house, -0.18)
 squared(house, (-HALF, UNDER + 0.09, 0.02), (HALF, UNDER + 0.09, 0.02), 0.035, 0.2, toned(TIMBER, 1.1))
-for x in (-1.09, 1.09):
-    worn(house, x, -0.14, -0.62, 1.12, 0.14, toned(TIMBER, 1.05), cut=0.03)
-    house.box((x - 0.073, -3.6, -0.213), (x + 0.073, -0.62, -0.067), WET)
-    house.lathe((x, 1.12, -0.14), [(0.085, -0.004, '#3f4245'), (0.075, 0.02), (0.0, 0.035)], '#3f4245', 8, 60)
+end = house.node('end')
+
+# A mooring post: the left one of the two at the end of a walk, down into the bed, with an iron cap.
+house = House()
+worn(house, -MOOR, -0.14, -0.62, 1.12, 0.14, toned(TIMBER, 1.05), cut=0.03)
+house.box((-MOOR - 0.073, -3.6, -0.213), (-MOOR + 0.073, -0.62, -0.067), WET)
+house.lathe((-MOOR, 1.12, -0.14), [(0.085, -0.004, '#3f4245'), (0.075, 0.02), (0.0, 0.035)], '#3f4245', 8, 60)
+bollard = house.node('bollard')
+
+# A line made fast to the right one, and what is over of it coiled down on the planks.
+house = House()
 for y in (0.52, 0.565, 0.61):
-    ring = [(1.09 + a * 0.086, y, -0.14 + b * 0.086) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    ring = [(MOOR + a * 0.086, y, -0.14 + b * 0.086) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     rope(house, ring + ring[:1], 0.02, ROPE, 4)
 rope(house, [(1.0, 0.56, -0.2), (0.86, 0.3, -0.38), (0.66, 0.05, -0.62), (0.5, 0.03, -0.78)], 0.018, ROPE, 5)
 coil(house, (0.45, 0.0, -1.0), 0.24, 0.02, ROPE, turns=3, sides=10)
-head = house.node('head')
+line = house.node('line')
 
 # The boards up from the bank, on two bearers that run down into the ground.
 house = House()
@@ -120,7 +134,8 @@ for x in (-0.7, 0.7):
 ramp = house.node('ramp')
 
 # Each piece is shaded as it stands: the pile under a bay, the rest alone.
-for node, among in ((bay, [bay]), (pile, [pile, bay]), (rail, [rail]), (post, [post]), (head, [head]), (ramp, [ramp])):
+pieces = ((bay, [bay]), (pile, [pile, bay]), (rail, [rail]), (post, [post]), (end, [end]), (bollard, [bollard, end]), (line, [line]), (ramp, [ramp]))
+for node, among in pieces:
     bake_shade([node], among, reach=0.7, darkest=0.55)
 
 # From far off: a bay as one slab on its beams.

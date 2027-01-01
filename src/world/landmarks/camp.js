@@ -1,5 +1,6 @@
 // The lakeside campsite and the cabin by the trailhead.
-// All three stand on flattened pads (see PADS in layout.js), so nothing floats.
+// All three stand on flattened pads (see PADS in layout.js), so nothing floats. The tent, the fire's ring, the
+// seats, the firewood, the lantern and the table are modelled, as the cabin is (see models/): this sets them down.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { CAMP, CABIN } from '../layout.js';
@@ -10,6 +11,7 @@ import { PartsBuilder, localFrame as frame, createSmoke } from '../build.js';
 import { addFireRing, addLogSeat, addTent } from './campkit.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
+import { lying, setDown, standing, stretched } from './setdown.js';
 import {
   Faces,
   WINDOWS,
@@ -24,21 +26,23 @@ import {
   atticGeometry,
   wallsOf,
 } from './house.js';
-import { sweep } from './timber.js';
 
 /** The pale boards of the cabin: its fascias, its frames and its sills. */
 const BOARD = '#e2d1a9';
 
+/** A camp's fire: how far the stones of its ring are from its middle, and the log seats from it. */
+const HEARTH = { ring: 1, seats: 3.4 };
+
 export function* addCampfire(scene, parts, x, z) {
   const y = terrainHeight(x, z);
-  yield* addFireRing(parts, x, z, { radius: 1.25, size: 0.72, logs: 1.7 });
+  yield* addFireRing(parts, x, z, { radius: HEARTH.ring });
   yield 'camp';
   // Two log benches facing the fire.
   for (const [a, length] of [
     [Math.PI * 0.8, 2.8],
     [Math.PI * 1.35, 2.4],
   ])
-    addLogSeat(parts, x + Math.cos(a) * 3.4, z + Math.sin(a) * 3.4, a + Math.PI / 2, length, 0.33);
+    addLogSeat(parts, x + Math.cos(a) * HEARTH.seats, z + Math.sin(a) * HEARTH.seats, a + Math.PI / 2, length, 0.33);
 
   const flames = campfireFlames(x, y + 0.12, z);
   scene.add(flames.mesh);
@@ -74,100 +78,59 @@ export function* addCampfire(scene, parts, x, z) {
   };
 }
 
+/** Where the tent stands, in the camp's frame, and how far round from the camp's heading its door looks. */
+const TENT = { at: [-7.5, -2.9], turned: 0.9, halfX: 1.8, halfZ: 2.2 };
+/** The fire, and how far the ground round it is kept clear. */
+const FIRE = { at: [-4.5, -9], clear: 1.6 };
+/** The firewood behind the tent (see logpile.py), the ends of its logs towards the fire, and half its length and depth. */
+const WOOD = { at: [-11.8, -0.6], turned: 2.3, halfX: 0.95, halfZ: 0.33 };
+/** The lantern's post by the way in (see lamppost.py), its arm out to the right, and how thick it is to a car. */
+const LANTERN = { at: [-4, 1.5], thick: 0.2 };
+/** A table to eat at between the tent and the lake (see picnictable.py), and half its length and width over the benches. */
+const TABLE = { at: [-1.5, -4.6], turned: 0.35, halfX: 1.0, halfZ: 0.76 };
+
 function* buildCamp(scene, obstacles) {
   const parts = new PartsBuilder();
   const local = frame(CAMP.x, CAMP.z, CAMP.heading);
-  const tent = local(-7, -4);
-  yield* addTent(parts, tent.x, tent.z, CAMP.heading + 0.9);
+  const tent = local(...TENT.at);
+  yield* addTent(parts, tent.x, tent.z, CAMP.heading + TENT.turned);
   yield 'camp';
-  const fireSpot = local(-4.5, -9);
+  const fireSpot = local(...FIRE.at);
   const fire = yield* addCampfire(scene, parts, fireSpot.x, fireSpot.z);
 
   yield 'camp';
-  // Firewood stack and a lantern on a post.
-  const wood = local(-11, -1);
-  const [wx, wy] = [Math.sin(CAMP.heading), Math.cos(CAMP.heading)];
-  for (const [row, count] of [4, 3, 2].entries()) {
-    for (let i = 0; i < count; i++) {
-      const [out, up] = [(i - (count - 1) / 2) * 0.33, terrainHeight(wood.x, wood.z) + 0.15 + row * 0.28];
-      const [lx, lz] = [wood.x + wy * out, wood.z - wx * out];
-      const half = 0.66 + 0.07 * Math.sin(i * 5 + row * 3);
-      parts.add(
-        sweep(
-          [
-            [lx - wx * half, up, lz - wy * half],
-            [lx + wx * half, up, lz + wy * half],
-          ],
-          {
-            radius: [0.17, 0.155],
-            sides: 8,
-            color: ['#8d6a48', '#7d5e41', '#9b7852'][(i + row) % 3],
-            end: '#d6b27a',
-            worn: 0.2,
-            seed: i + row * 4,
-          },
-        ),
-      );
-    }
-  }
-  // A lantern on a post with an arm, under a little cap.
-  const post = local(-4, 1.5);
-  const lanternSpot = local(-3.68, 1.5);
-  const ly = terrainHeight(post.x, post.z);
-  const along = t => [post.x + (lanternSpot.x - post.x) * t, post.z + (lanternSpot.z - post.z) * t];
-  const upright = [-0.4, 1, 2.28].map(up => [post.x, ly + up, post.z]);
-  parts.add(sweep(upright, { radius: [0.085, 0.075, 0.065], sides: 8, color: '#6d543b', end: '#c9a877', worn: 0.2 }));
-  const [[bx, bz], [ex, ez], [mx, mz]] = [along(-0.35), along(1.2), along(0.55)];
-  parts.add(
-    sweep(
-      [
-        [bx, ly + 2.12, bz],
-        [ex, ly + 2.16, ez],
-      ],
-      { radius: 0.045, sides: 6, color: '#6d543b', end: '#c9a877' },
-    ),
-  );
-  parts.add(
-    sweep(
-      [
-        [post.x, ly + 1.7, post.z],
-        [mx, ly + 2.12, mz],
-      ],
-      { radius: 0.03, sides: 5, color: '#5e4a36' },
-    ),
-  );
-  const above = up => ({ x: lanternSpot.x, y: ly + up, z: lanternSpot.z });
-  parts.add(new THREE.CylinderGeometry(0.02, 0.02, 0.14, 5), '#3a3d3b', above(2.08));
-  parts.add(new THREE.ConeGeometry(0.23, 0.14, 10), '#3a3d3b', above(1.98));
-  parts.add(new THREE.CylinderGeometry(0.18, 0.2, 0.07, 10), '#3a3d3b', above(1.56));
-  for (let k = 0; k < 4; k++) {
-    const a = (k * Math.PI) / 2 + 0.4;
-    parts.add(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 4), '#3a3d3b', {
-      x: lanternSpot.x + Math.cos(a) * 0.17,
-      y: ly + 1.75,
-      z: lanternSpot.z + Math.sin(a) * 0.17,
-    });
-  }
-  const lantern = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.13, 0.13, 0.32, 10),
-    new THREE.MeshBasicMaterial({ color: '#ffd68a' }),
-  );
-  lantern.position.set(lanternSpot.x, ly + 1.75, lanternSpot.z);
-  scene.add(lantern);
+  const wood = local(...WOOD.at);
+  const pile = building('logpile');
+  if (pile) setDown(parts, pile, lying(wood.x, wood.z, CAMP.heading + WOOD.turned, WOOD));
+  // The lantern's glass is lit by the game after dark, as every lamp is.
+  const post = local(...LANTERN.at);
+  building('lamppost')?.add(parts, { ...post, y: terrainHeight(post.x, post.z), ry: CAMP.heading });
+  const table = local(...TABLE.at);
+  const tableTurn = CAMP.heading + TABLE.turned;
+  building('picnictable')?.add(parts, { ...table, y: terrainHeight(table.x, table.z), ry: tableTurn }, ['table']);
   yield 'camp';
 
-  scene.add(parts.mesh());
+  // All of it is modelled: where the models can't be had, nothing of the camp stands but its fire.
+  if (!parts.isEmpty) scene.add(parts.mesh());
+  const box = ({ x, z }, { halfX, halfZ }, rotation) => ({ x, z, halfX, halfZ, rotation, radius: 0.1 });
   obstacles.push(
-    { x: tent.x, z: tent.z, halfX: 1.8, halfZ: 2.2, rotation: CAMP.heading + 0.9, radius: 0.1 },
-    { x: fireSpot.x, z: fireSpot.z, radius: 1.6 },
-    { x: wood.x, z: wood.z, radius: 0.9 },
-    { x: post.x, z: post.z, radius: 0.2 },
+    box(tent, TENT, CAMP.heading + TENT.turned),
+    { x: fireSpot.x, z: fireSpot.z, radius: FIRE.clear },
+    box(wood, WOOD, CAMP.heading + WOOD.turned),
+    { x: post.x, z: post.z, radius: LANTERN.thick },
+    box(table, TABLE, tableTurn),
   );
   return fire;
 }
 
 /** How high the cabin's ridge is. */
 const RIDGE = 7.2;
+/**
+ * The cabin's deck (see cabin.py): how high it is and how far forward the wall behind it stands; where along the
+ * wall the bench and the firewood are and how far out from it their middles; and how much shorter than a stack's
+ * out of doors the stove's logs are cut.
+ */
+const PORCH = { deck: 0.49, wall: 3.25, bench: 1.15, seat: 0.3, wood: -2.35, stack: 0.19, short: 0.65 };
 
 function buildCabin(scene, obstacles) {
   const parts = new PartsBuilder();
@@ -180,10 +143,12 @@ function buildCabin(scene, obstacles) {
     cabin.add(parts, at(0, 0, 0));
     // The footing goes down into the ground and takes its colour there.
     addFooting(parts, frame, { width: 9.1, depth: 8.9, height: 0.05 });
-    // Under the front of the roof: a bench by the tall window and the firewood by the door.
-    const on = wallsOf(frame, { width: 8, depth: 6.5 });
-    addBench(parts, on.front(1.05, 0.49), { width: 1.5 });
-    addLogStack(parts, on.front(-2.35, 0.49), { width: 1.1, rows: 3 });
+    // On the deck, under the front of the roof: a bench by the tall window, and by the door the firewood, cut
+    // short for the stove.
+    building('parkbench')?.add(parts, at(PORCH.bench, PORCH.deck, PORCH.wall + PORCH.seat));
+    const wood = building('logpile');
+    const stove = standing(at(PORCH.wood, PORCH.deck, PORCH.wall + PORCH.stack)).multiply(stretched(PORCH.short));
+    if (wood) setDown(parts, wood, stove, ['pile']);
   } else cabinInCode(parts, frame, y);
   scene.add(parts.mesh());
   obstacles.push(

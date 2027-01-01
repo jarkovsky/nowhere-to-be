@@ -220,9 +220,9 @@ function lookout(parts, obstacles) {
 
 /**
  * The landing stage as models/landingstage.py makes it: how long a bay is, how far in from a bay's edge its piles
- * stand, how far over the water its planks are, and half its width with the rail.
+ * stand and the post of its rail, how far over the water its planks are, and half its width with the rail.
  */
-const STAGE = { bay: 2.2, piles: 0.18, over: 0.6, halfX: 1.1 };
+const STAGE = { bay: 2.2, piles: 0.18, post: 0.06, over: 0.6, halfX: 1.1 };
 
 /**
  * The landing stage out from the shore below the campers' meadow: bays of planks on piles, with a rail down one
@@ -245,10 +245,13 @@ function jetty(parts, obstacles) {
   for (let k = 0; k < bays; k++) {
     const lz = from + k * STAGE.bay;
     set(['bay', 'rail'], lz);
+    // A post is modelled where a stretch of rail ends: one stands as far in from where each begins.
+    set(['post'], lz + 2 * STAGE.post);
     piles(lz);
   }
   const head = from + bays * STAGE.bay;
-  set(['head', 'post'], head);
+  set(['end', 'bollard', 'line', 'post'], head);
+  set(['bollard'], head, true);
   // The last pair stands as far in from the end as the others do from the near edge of their bays.
   piles(head - 2 * STAGE.piles);
   obstacles.push({

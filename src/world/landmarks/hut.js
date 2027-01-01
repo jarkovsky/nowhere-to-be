@@ -23,8 +23,8 @@ const SOLID = [
   [-13.55, 8.5, 3.05, 11.05], // the terrace
   [0, 5.9, 3.05, 8.6], // and its end in the corner of the two
   [-0.2, 11, 2.4, 12.75], // the steps up to it, between their cheeks
-  [1.93, 9.93, 3.17, 11.17], // the pillar with the bust
-  [-8.4, 11, -0.45, 11.72], // the firewood stacked against the terrace
+  [1.88, 9.88, 3.22, 11.3], // the pillar with the bust, wider at its foot
+  [-7.5, 11, -3.76, 11.72], // the firewood stacked against the terrace
   [-2.75, -9.25, 1.25, -7.7], // the porch on the side to the hill, and its steps
 ];
 

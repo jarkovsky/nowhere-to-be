@@ -1,99 +1,50 @@
-// A little white chapel on the eastern hill, the kind that stands by roads and
-// on hilltops all over the Orlické hory: whitewashed walls, a rounded apse, a
-// shingle roof and a small bell turret with a cross.
-import * as THREE from 'three';
+// The chapel on the eastern hill, after the one that stands on the ridge of the Orlické hory
+// (Kunštátská kaple, 1671): round, of whitewashed stone, under a cone of shingles with a cross,
+// its door in a small gabled porch.
+//
+// It is modelled (models/rotunda.py). Here it is set on the ground with a bench before it, and
+// what the car bumps into is laid round its outline.
 import { CHAPEL } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, localFrame } from '../build.js';
-import {
-  WINDOWS,
-  addBench,
-  addDoor,
-  addRoundWindow,
-  addWindow,
-  blockGeometry,
-  gabledHouse,
-  shadeByHeight,
-  wallsOf,
-} from './house.js';
+import { building } from './homes.js';
 
-const WHITE = '#f1ede2';
-const ROOF = '#5d4a3e';
-/** The grey stone round the door and the windows. */
-const SURROUND = '#b9b4a6';
+// In the chapel's own frame, as its model is drawn: the door to +Z, down into the valley; metres.
+
+/** How far out the round wall stands at the height of a bumper, and how tall the chapel is for the camera. */
+const [WALL, TALL] = [3.42, 8];
+/** What stands out of the round: [x0, z0, x1, z1]. */
+const SOLID = [
+  [-0.85, 3, 0.85, 4.05], // the porch
+  [-0.8, 4, 0.8, 4.6], // and the step at its door
+  [-0.45, -3.95, 0.45, -3], // the pier against the back
+];
+/** The bench beside the way to the door, looking down the valley: [x, z, turned]. */
+const BENCH = [2.7, 5.3, 0.2];
 
 export function buildChapel(scene, obstacles) {
   const parts = new PartsBuilder();
   const { x, z, rotation } = CHAPEL;
-  const y = terrainHeight(x, z);
   const local = localFrame(x, z, rotation);
-  // Local +Z is the front, with the door, facing down into the valley.
-  const at = (lx, ly, lz, extra = {}) => ({ ...local(lx, lz), y: y + ly, ry: rotation, ...extra });
-  const width = 3.2;
-  const length = 4.4;
-  const eave = 3.2;
-  const ridge = 5.6;
 
-  const frame = { at, local, rotation };
-  const walls = gabledHouse(parts, frame, {
-    width,
-    depth: length,
-    base: 0.1,
-    eave: eave - 0.1,
-    ridge: ridge + 0.05,
-    overhang: 0.3,
-    walls: WHITE,
-    roof: ROOF,
-    footing: { height: 0.3, out: 0.2, color: '#a39f92' },
-  });
-  // The rounded apse at the back, under a half cone: darker towards the ground and under its roof.
-  const tall = eave - 0.2;
-  const apse = shadeByHeight(new THREE.CylinderGeometry(1.5, 1.5, tall, 10, 1, false, Math.PI / 2, Math.PI), [
-    [-tall / 2, 0.76],
-    [-tall / 2 + 0.75, 1],
-    [tall / 2 - 0.6, 1],
-    [tall / 2, 0.6],
-  ]);
-  parts.add(apse, WHITE, at(0, 0.1 + tall / 2, -length / 2));
-  const halfCone = shadeByHeight(new THREE.ConeGeometry(1.8, 1.5, 10, 1, false, Math.PI / 2, Math.PI), [
-    [-0.75, 0.8],
-    [0.75, 1.06],
-  ]);
-  parts.add(halfCone, ROOF, at(0, eave + 0.7, -length / 2));
-  // The bell turret over the front gable, with a spire and a cross.
-  parts.add(
-    blockGeometry(0.8, 0.8, ridge - 0.3, ridge + 1.1, { ground: false, under: 0.35 }),
-    WHITE,
-    at(0, 0, length / 2 - 0.6),
-  );
-  for (const [lx, lz] of [
-    [0, 0.41],
-    [0, -0.41],
-    [0.41, 0],
-    [-0.41, 0],
-  ]) {
-    parts.box(lz ? 0.3 : 0.04, 0.45, lz ? 0.04 : 0.3, '#3a3a34', at(lx, ridge + 0.6, length / 2 - 0.6 + lz));
+  building('rotunda')?.add(parts, { x, y: terrainHeight(x, z), z, ry: rotation });
+  obstacles.push({ x, z, radius: WALL, tall: TALL });
+  for (const [x0, z0, x1, z1] of SOLID) {
+    obstacles.push({
+      ...local((x0 + x1) / 2, (z0 + z1) / 2),
+      halfX: (x1 - x0) / 2,
+      halfZ: (z1 - z0) / 2,
+      rotation,
+      radius: 0,
+    });
   }
-  const spire = shadeByHeight(new THREE.ConeGeometry(0.62, 1.6, 4), [
-    [-0.8, 0.8],
-    [0.8, 1.06],
-  ]);
-  parts.add(spire, ROOF, at(0, ridge + 1.9, length / 2 - 0.6, { ry: rotation + Math.PI / 4 }));
-  parts.box(0.06, 0.7, 0.06, '#6b6a5f', at(0, ridge + 3, length / 2 - 0.6));
-  parts.box(0.36, 0.06, 0.06, '#6b6a5f', at(0, ridge + 3.15, length / 2 - 0.6));
-  // The door, up two steps, a round window over it, and two tall windows down each side.
-  const on = wallsOf(frame, { width, depth: length });
-  addDoor(parts, on.front(0, 0.3), { width: 1.1, height: 2.1, color: '#5a3e2b', frame: SURROUND, rise: 0.3 });
-  addRoundWindow(parts, on.front(0, 3.9), { radius: 0.3, frame: SURROUND });
-  const tallWindow = { width: 0.5, height: 1.35, style: { ...WINDOWS.shed, frame: SURROUND, bars: [0, 2] } };
-  for (const side of ['left', 'right']) {
-    for (const lz of [-1, 1]) addWindow(parts, on[side](lz, 1.95), tallWindow);
-  }
-  // A bench in front, looking down the valley.
-  addBench(parts, at(0, 0, length / 2 + 2), { width: 1.8 });
+
+  // The bench is off the level ground the chapel stands on, on its own spot.
+  const [lx, lz, turned] = BENCH;
+  const spot = local(lx, lz);
+  const ry = rotation + turned;
+  building('trailbench')?.add(parts, { ...spot, y: terrainHeight(spot.x, spot.z), ry }, ['bench']);
+  obstacles.push({ ...spot, halfX: 1.05, halfZ: 0.2, rotation: ry, radius: 0 });
+
   scene.add(parts.mesh());
-
-  // The walls, the rounded apse at the back and the bench.
-  obstacles.push(walls, { ...local(0, -length / 2), radius: 1.8 });
-  obstacles.push({ ...local(0, length / 2 + 2.2), radius: 0.9 });
 }
