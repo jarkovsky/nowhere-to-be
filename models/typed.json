@@ -507,6 +507,9 @@
     "src/world/landmarks/savanna-beasts.js": {
       "createBeasts": "a modelled animal's own corners, shared by its herd, or for a calf with the horns drawn in"
     },
+    "src/world/packing.js": {
+      "packing": "a built shape's own corners, counted on a grid in two bytes a number"
+    },
     "src/world/posed.js": {
       "createPosedMesh": "pieces built elsewhere, set down afresh as one mesh"
     },
