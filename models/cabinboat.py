@@ -98,7 +98,7 @@ for side in (-1, 1):
         house.pipe([(side * (foot if z < -0.5 else 0.66), 0.7 if z < -0.5 else 1.2, z), (side * (HALF - 0.04), EAVE - 0.02, z)], 0.014, TUBE, 4)
     house.pipe([(side * (HALF - 0.05), EAVE - 0.02, Z1), (side * 0.72, 0.85, 1.0)], 0.007, ROPE, 3)
 # The lantern that hangs under it, over the well.
-house.beam((0, TOP - 0.03, -1.1), (0, TOP - 0.2, -1.1), 0.012, 0.012, TUBE)
+house.beam((0, TOP - 0.03, -1.1), (0, TOP - 0.22, -1.1), 0.014, 0.014, TUBE, up=(0, 0, 1))
 house.lathe((0, TOP - 0.4, -1.1), [(0.0, 0.0), (0.055, 0.01), (0.055, 0.04), (0.045, 0.045)], GREY, 6)
 house.lathe((0, TOP - 0.36, -1.1), [(0.045, 0.0), (0.05, 0.05), (0.04, 0.11)], LAMP, 6)
 house.lathe((0, TOP - 0.25, -1.1), [(0.06, 0.0), (0.045, 0.03), (0.0, 0.06)], GREY, 6)
