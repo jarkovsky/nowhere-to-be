@@ -16,15 +16,16 @@ const PAINTED = { bay: WHITE, short: WHITE, gate: WHITE, post: WHITE };
 /** How far the rowing boat's gunwales are over its keel (see models/rowingboat.py): it lies on them, turned over. */
 const GUNWALE = 0.62;
 const HULLS = ['#3f6f8f', '#a5382b', '#4f7a5a'];
-/** The models' own frame is turned half round from the game's. */
-const HALF_TURN = new THREE.Matrix4().makeRotationY(Math.PI);
 
-/** A piece of a kit whose pieces stand apart in their file (models/portyard.py, models/portgarden.py) in the frame `matrix`. */
-export function piece(parts, kit, name, matrix) {
+/**
+ * A piece of a kit whose pieces stand apart in their file (models/portyard.py, models/portgarden.py) in the frame `matrix`,
+ * in the colour `paint` if it is a white one.
+ */
+export function piece(parts, kit, name, matrix, paint = null) {
   const model = building(kit);
   if (!model) return;
   const { x, y, z } = model.hinge(name);
-  setDown(parts, model, matrix.clone().multiply(moved(-x, -y, -z)), [name]);
+  setDown(parts, model, matrix.clone().multiply(moved(-x, -y, -z)), [name], paint ? { [name]: paint } : {});
 }
 
 /** How much the ground rises and falls under a thing at (lx, lz) of a house's frame, `halfX` and `halfZ` to its sides, and its lowest there. */
@@ -48,7 +49,6 @@ export function standing({ local, rotation }, lx, lz, turn, y) {
  * further a hedge goes at either end.
  */
 function side(parts, frame, kind, [x0, z0], turn, units, { gate = -1, corner = 0 } = {}) {
-  const fence = building('picketfence');
   const [dx, dz] = [Math.cos(turn), -Math.sin(turn)];
   const at = k => [x0 + dx * UNIT * k, z0 + dz * UNIT * k];
   const height = k => frame.ground(...at(k));
@@ -59,11 +59,8 @@ function side(parts, frame, kind, [x0, z0], turn, units, { gate = -1, corner = 0
     return standing(frame, ...at(k), turn, height(k)).multiply(lean);
   };
   const set = (names, k, lengths = 0, out = 0) => {
-    if (!fence) return;
-    const matrix = along(k, lengths)
-      .multiply(moved(0, 0, out))
-      .multiply(HALF_TURN);
-    for (const name of names) parts.add(fence.shape(name), PAINTED[name] ?? null, matrix);
+    const matrix = along(k, lengths).multiply(moved(0, 0, out));
+    for (const name of names) piece(parts, 'picketfence', name, matrix, PAINTED[name]);
   };
   const straight = k => Math.abs(height(k + 1) - (height(k) + height(k + 2)) / 2) <= BENDS;
   for (let k = 0; k < units; ) {

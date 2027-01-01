@@ -6,7 +6,7 @@
 // lawns round the town's houses, the flags of their paths, and the long grass that grows by the
 // road. Nothing here is solid, or stands up to any height but the blades of grass.
 import * as THREE from 'three';
-import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
+import { clamp, createRandom, lerp, valueNoise } from '../../core/math.js';
 import { localFrame } from '../build.js';
 import { groundMaterial } from '../detail.js';
 import { groundColorAt, groundColors } from '../groundcolor.js';
@@ -85,7 +85,8 @@ class Sheet {
         [bx - nx, bz - nz],
         [ax - nx, az - nz],
       ],
-      y,
+      // One that runs the other way lies a hair higher, so that two do not flicker where they cross.
+      Math.abs(bx - ax) > Math.abs(bz - az) ? y + 0.004 : y,
       color,
     );
   }
@@ -278,7 +279,7 @@ function* lines(sheet, random) {
     const [x0, x1, half] = [landRail + 3.2, landRail + 7.6, 3.4];
     box(x0, x1, z - half, z + half, yellow);
     for (let k = -2; k <= 2; k++)
-      line(x0 + 0.2, z + k * 1.3 - 1, x1 - 0.2, z + k * 1.3 + 0.7, { ...yellow, worn: 0.4 });
+      line(x0 + 0.2, z + k * 1.15 - 0.85, x1 - 0.2, z + k * 1.15 + 0.85, { ...yellow, worn: 0.4 });
   }
   yield 'lines';
   for (const z of [slipway.z0 - 2, slipway.z1 + 2]) line(slipway.x0 - 3, z, 1222, z, yellow);
@@ -361,7 +362,8 @@ function marks(sheet, random) {
         const [p, q] = [point(i / steps), point((i + 1) / steps)];
         if (!onQuay(...p) || !onQuay(...q) || hidden(...p) || hidden(...q)) continue;
         const dark = 0.98 - 0.2 * Math.sin((Math.PI * (i + 0.5)) / steps);
-        sheet.strip(...p, ...q, 0.26, y, (x, z) => sheet.under(x, z, dark));
+        // Every other piece lies a hair higher: they overlap at the bends.
+        sheet.strip(...p, ...q, 0.26, y + (i % 2) * 0.01, (x, z) => sheet.under(x, z, dark));
       }
     }
   }

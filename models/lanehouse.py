@@ -12,7 +12,8 @@
 #                doors on each floor, a narrow one over the doors, one in the bay
 #   the doors    dark blue, in a broad white frame with a cornice; before them a landing of the same render, its steps down
 #                to the right along the wall, a thin black rail along both
-# What is not no. 13's: the back and the right side, which no photograph shows, and the lamp by the door, which is the
+# What is not no. 13's: the sides and the back, which its neighbours hide: here it stands alone, so each side has two
+# windows a storey, as the front has beside its doors; and the lamp by the door, which is the
 # street's and stands on a bracket at the corner there.
 #
 #   walls, roof   white: the game paints each house (see kit/port)
@@ -74,10 +75,9 @@ def roofs(to, lower, upper, pieces, step):
     skirt(to, *OVER, rise(TOP + 0.02, PEAK, upper), TILES if step else [TILES[2]], 1, step=step, thick=0.09, under=UNDER)
 
 
-roofs(cover, 6, 4, [1, 1, 1, 1, 1, 2, 2, 2], 0.05)
-# Tiles over the ridge of each.
-for a, b, y in (((-HIP - 0.05, 0), (HIP + 0.05, 0), RIDGE), ((BAY, 1.8), (BAY, -0.5), PEAK)):
-    cover.beam((a[0], y + 0.02, a[1]), (b[0], y + 0.02, b[1]), 0.26, 0.12, TILES[1])
+roofs(cover, 6, 3, [1, 1, 1, 1, 1, 1, 1, 1], 0.05)
+# Tiles over the ridge of the bay's, which covers that of the other.
+cover.beam((BAY, PEAK + 0.02, 1.8), (BAY, PEAK + 0.02, -0.5), 0.26, 0.12, TILES[1])
 
 # --- The windows ----------------------------------------------------------------------------------------------------------
 LOW, HIGH, ATTIC = FLOOR + 1.52, FLOOR + 4.08, 6.92
@@ -85,8 +85,8 @@ TALL = (0.84, 1.24)
 for place, lights in ((front, ((0.05, LOW, *TALL, PANES[0]), (1.6, LOW, *TALL, PANES[0]), (-2.3, HIGH, 0.42, 1.24, DARK), (0.05, HIGH, *TALL, PANES[2]),
                               (1.6, HIGH, *TALL, PANES[1]))),
                       (front.moved(d=0.02), ((BAY, ATTIC, 0.84, 0.98, PANES[3]),)),
-                      (left, ((1.9, HIGH, 0.42, 0.9, PANES[2]), (-1.6, LOW, *TALL, PANES[1]))),
-                      (right, ((-1.5, LOW, *TALL, PANES[3]), (1.5, HIGH, *TALL, PANES[0]))),
+                      (left, ((-1.6, LOW, *TALL, PANES[1]), (1.6, LOW, *TALL, DARK), (-1.6, HIGH, *TALL, DARK), (1.6, HIGH, *TALL, PANES[2]))),
+                      (right, ((-1.6, LOW, *TALL, PANES[3]), (1.6, LOW, *TALL, PANES[1]), (-1.6, HIGH, *TALL, PANES[0]), (1.6, HIGH, *TALL, DARK))),
                       (back, ((-1.6, LOW, *TALL, PANES[1]), (1.6, HIGH, *TALL, DARK)))):
     for u, v, wide, high, glass in lights:
         window(house, house, place, u, v, wide, high, glass, WHITE, WHITE, bars=(1 if wide > 0.5 else 0, 2), trim=0.08)

@@ -79,6 +79,8 @@ window(back, 2.2, LOW, 0.8, 1.1, DARK)
 window(left, 0.95, LOW, 0.8, 1.1, PANES[3])
 window(left, -0.5, HIGH, 0.7, 0.9, DARK)
 window(right, 0.0, HIGH, 0.7, 0.9, PANES[1])
+window(right, -1.3, LOW, 0.8, 1.1, PANES[0])
+window(right, 1.3, LOW, 0.8, 1.1, DARK)
 ENTRY = -1.7
 sash(house, front, ENTRY, FLOOR + 1.0, 0.9, 1.96, DOOR, TRIM, bars=(0, 0), casing=0.1)
 for u in (ENTRY - 0.15, ENTRY + 0.15):

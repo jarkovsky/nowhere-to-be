@@ -52,8 +52,8 @@
     "src/world/landmarks/harbourkit.js": 10,
     "src/world/landmarks/house.js": 118,
     "src/world/landmarks/index.js": 13,
-    "src/world/landmarks/island.js": 6,
-    "src/world/landmarks/islandtown.js": 40,
+    "src/world/landmarks/island.js": 5,
+    "src/world/landmarks/islandtown.js": 35,
     "src/world/landmarks/jetty.js": 4,
     "src/world/landmarks/lofoten.js": 4,
     "src/world/landmarks/newtownhouses.js": 111,
@@ -63,11 +63,9 @@
     "src/world/landmarks/northwoods-bus.js": 62,
     "src/world/landmarks/northwoods-places.js": 133,
     "src/world/landmarks/parkedcars.js": 3,
-    "src/world/landmarks/port.js": 42,
-    "src/world/landmarks/porthalls.js": 24,
+    "src/world/landmarks/port.js": 39,
     "src/world/landmarks/porthouses.js": 3,
-    "src/world/landmarks/porttown.js": 23,
-    "src/world/landmarks/quaystores.js": 59,
+    "src/world/landmarks/porttown.js": 14,
     "src/world/landmarks/rainforest-animals.js": 6,
     "src/world/landmarks/rainforest-camp.js": 86,
     "src/world/landmarks/rainforest-ruins.js": 11,
@@ -78,7 +76,7 @@
     "src/world/landmarks/rockrails.js": 2,
     "src/world/landmarks/sawmill.js": 59,
     "src/world/landmarks/scrapyard.js": 11,
-    "src/world/landmarks/shipyard.js": 31,
+    "src/world/landmarks/shipyard.js": 30,
     "src/world/landmarks/signs.js": 31,
     "src/world/landmarks/snowman.js": 18,
     "src/world/landmarks/spans.js": 63,
@@ -204,7 +202,7 @@
       "why": "the cracks and the skating marks are land; the hut, the stool and the rod are things"
     },
     "src/world/landmarks/frozensea.js": {
-      "shapes": 80,
+      "shapes": 78,
       "why": "the ice road is land; the quay, the boathouse and the boats are things"
     },
     "src/world/landmarks/gorgedam.js": { "shapes": 43, "why": "the water is land; the dam is a thing" },
@@ -213,7 +211,7 @@
       "why": "the cable is land; the landings, the hut, the lodge and the dam are things"
     },
     "src/world/landmarks/harbour.js": {
-      "shapes": 46,
+      "shapes": 29,
       "why": "the sea is land; the quay walls, bollards and breakwater are things"
     },
     "src/world/landmarks/hay.js": {

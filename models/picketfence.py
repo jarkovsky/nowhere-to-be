@@ -25,7 +25,8 @@
 #   short    half a bay, 1.2 m, to make up a length
 #   gate     the leaf, in a gap of 1.2 m; `latch` is its ironwork
 #   post     a post, at the left end of a bay or the right end of the last
-# None has a far shape: a fence is seen through from any distance, and its palings are as cheap as they can be.
+# Far off, where a paling is thinner than a pixel, a length is one strip at the height of the rails, about half as high as
+# the palings: as much of it as one sees of them against the grass between.
 # In the file they stand as a run: a bay, the gate, a short bay, and the post at the start.
 #
 # Seen from the road: X to the right, Y up, Z out towards the road (see kit/house).
@@ -40,6 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import House, chance, toned  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
@@ -111,11 +113,19 @@ def shaded(node):
     return node
 
 
+def strip(near, x0, x1, at=0.0, low=0.36, high=0.92, tone=WHITE, painted=True):
+    """The far shape of the piece `near`, whose origin is at `at`: a strip from `x0` to `x1`, three-sided."""
+    plain = House()
+    plain.loft([[Vector((x, y, z)) for y, z in ((low, FACE), (high, FACE), ((low + high) / 2, -0.05))] for x in (x0, x1)], tone)
+    node = far_node(plain, 'far.' + near.name, origin=(at, 0, 0))
+    seen_as([node], [near], painted=[node] if painted else ())
+
+
 start()
 
 house = House()
 run(house, 0.0, BAY, 1)
-shaded(house.node('bay'))
+strip(shaded(house.node('bay')), 0.0, BAY)
 
 GATE = BAY
 leaf = House()
@@ -125,17 +135,19 @@ for k, height in enumerate(RAILS):
     rail(leaf, GATE + 0.12, GATE + 1.08, height, toned(WHITE, 0.8), high=0.08, deep=0.04)
 # The brace, from the foot of the hinge side up to the latch: what keeps the leaf from dropping.
 leaf.beam((GATE + 0.17, RAILS[0] + 0.075, -0.02), (GATE + 1.03, RAILS[1] - 0.075, -0.02), 0.038, 0.075, toned(WHITE, 0.76), up=(0, 0, 1), soft=False)
-shaded(leaf.node('gate', origin=(GATE, 0, 0)))
+strip(shaded(leaf.node('gate', origin=(GATE, 0, 0))), GATE + 0.12, GATE + 0.98, GATE)
 iron = House()
 for height in RAILS:
     iron.box((GATE + 0.035, height - 0.02, FACE), (GATE + 0.34, height + 0.02, FACE + 0.008), IRON)
 iron.box((GATE + 0.98, RAILS[1] - 0.017, FACE), (GATE + 1.165, RAILS[1] + 0.017, FACE + 0.012), IRON)
-bake_shade([iron.node('latch', origin=(GATE, 0, 0))], reach=0.3, darkest=0.8)
+latch = iron.node('latch', origin=(GATE, 0, 0))
+bake_shade([latch], reach=0.3, darkest=0.8)
+strip(latch, GATE + 0.98, GATE + 1.165, GATE, RAILS[1] - 0.03, RAILS[1] + 0.03, IRON, False)
 
 SHORT = GATE + BAY / 2
 half = House()
 run(half, SHORT, BAY / 2, 2)
-shaded(half.node('short', origin=(SHORT, 0, 0)))
+strip(shaded(half.node('short', origin=(SHORT, 0, 0))), SHORT, SHORT + BAY / 2, SHORT)
 
 stake = House()
 h, back = POST / 2, -RAIL_DEEP - POST

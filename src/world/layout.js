@@ -2690,19 +2690,19 @@ export const HARBOUR = (() => {
     };
   })();
   const warehouses = [
-    { x: 1204, z: 205, halfX: 10, halfZ: 22, rotation: 0 },
-    { x: 1150, z: 30, halfX: 12, halfZ: 26, rotation: 0 },
-    { x: 1150, z: -60, halfX: 12, halfZ: 26, rotation: 0 },
+    { x: 1204.9, z: 205, halfX: 5.1, halfZ: 18.3, rotation: 0 },
+    { x: 1151.7, z: 30, halfX: 10.3, halfZ: 26.3, rotation: 0 },
+    { x: 1151.7, z: -60, halfX: 10.3, halfZ: 26.3, rotation: 0 },
   ];
   const sheds = [
-    { x: 1150, z: -130, halfX: 10, halfZ: 16, rotation: 0 },
-    { x: 1214, z: 245, halfX: 9, halfZ: 9, rotation: 0 },
+    { x: 1150, z: -130, halfX: 10.3, halfZ: 16.3, rotation: 0 },
+    { x: 1214, z: 245, halfX: 5.1, halfZ: 8.3, rotation: 0 },
   ];
   /** The shipyard's workshops: the plate shop on the yard, the fitting shop and stores by the quay. */
   const workshops = [
     { x: 1052, z: -392, halfX: 24, halfZ: 18, rotation: 0 },
-    { x: 1036, z: -335, halfX: 12, halfZ: 16, rotation: 0 },
-    { x: 1150, z: -255, halfX: 22, halfZ: 13, rotation: 0 },
+    { x: 1036, z: -335, halfX: 12.3, halfZ: 15.3, rotation: 0 },
+    { x: 1150, z: -255, halfX: 21.3, halfZ: 12.3, rotation: 0 },
   ];
   /** The petrol station on the road in, its front to the road, with its forecourt as the desert's. */
   const garage = (() => {

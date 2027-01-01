@@ -141,7 +141,7 @@ def lupins(to, sides, stems):
         for s in range(stems):
             a = 2.1 * s + k
             sx, sz, up = X + x + math.cos(a) * 0.1, z + math.sin(a) * 0.08, high + 0.02 + 0.2 * chance(k, s, 5)
-            to.lathe((sx, up, sz), [(0.03, -0.05), (0.062, 0.05), (0.04, 0.24), (0.0, 0.4)], SPIRES[(k + (s == 2)) % 4], sides=5 if sides > 5 else 3, crease=180, phase=s)
+            to.lathe((sx, up, sz), [(0.06, 0.0), (0.045, 0.22), (0.0, 0.4)], SPIRES[(k + (s == 2)) % 4], sides=4, crease=180, phase=s)
 
 
 def low_ones(to, sides, blooms):
@@ -150,12 +150,12 @@ def low_ones(to, sides, blooms):
         to.lathe((X + x, 0.03, z), [(r * 0.7, 0.0), (r, high * 0.5), (r * 0.6, high * 0.92), (0.0, high)], LEAF[(k + 1) % 3], sides=sides, crease=180, phase=k)
         for s in range(blooms):
             a, d = 2.4 * s + k, r * (0.35 + 0.45 * (s % 2))
-            to.lathe((X + x + math.cos(a) * d, 0.03 + high * (0.95 - 0.5 * (d / r) ** 2), z + math.sin(a) * d), [(0.05, 0.0), (0.045, 0.03), (0.0, 0.05)], LOW[k % 3],
-                     sides=5, crease=180, phase=s)
+            to.lathe((X + x + math.cos(a) * d, 0.03 + high * (0.95 - 0.5 * (d / r) ** 2), z + math.sin(a) * d), [(0.055, 0.0), (0.0, 0.055)], LOW[k % 3],
+                     sides=4, crease=180, phase=s)
 
 
-lupins(house, 6, 3)
-low_ones(house, 6, 5)
+lupins(house, 5, 3)
+low_ones(house, 5, 5)
 bed = house.node('bed', (X, 0, 0))
 
 for node, reach in ((hedge, 0.5), (washing, 0.4), (bed, 0.4)):
