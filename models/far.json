@@ -28,6 +28,7 @@
   "cliffhouse": { "apart": 2.566, "outline": 2.281 },
   "cottageyard": { "apart": 2.408, "outline": 1.638 },
   "crate": { "apart": 0.072, "outline": 0.04 },
+  "crusher": { "apart": 0.423, "outline": 0.317 },
   "dawnballoon": { "apart": 3.282, "outline": 0.492 },
   "depot/bay": { "apart": 0.266, "outline": 0.177 },
   "depot/end": { "apart": 0.234, "outline": 0.156 },

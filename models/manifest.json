@@ -1251,13 +1251,16 @@
     },
     "crusher": {
       "kind": "machine",
-      "source": "d3241742621c87c7",
-      "file": "3f5f9529385c8ed1",
+      "source": "7f6916a3929bdcff",
+      "file": "755a96e58f371069",
       "blender": "5.2.1",
-      "bytes": 176788,
+      "bytes": 237972,
       "triangles": 4832,
-      "far": 0,
-      "nodes": [{ "name": "body", "parent": null, "triangles": 4832 }]
+      "far": 884,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 4832 },
+        { "name": "far", "parent": null, "triangles": 884 }
+      ]
     },
     "cygnet": {
       "kind": "animal",

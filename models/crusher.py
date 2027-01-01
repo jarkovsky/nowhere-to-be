@@ -6,7 +6,7 @@
 # The front, +Y, is where the truck tips; the origin is on the ground in the middle of the hopper, as
 # FOOTWORK.quarry.hopper is, and the jaws and the belt are where src/world/landmarks/quarry.js has them. The rim on
 # the truck's side is no higher than 1.72 m, or the bed would strike it. Everything is one node, `body`: nothing
-# on it is seen to move.
+# on it is seen to move. `far` is how it is drawn from far off.
 #
 # Blender -b --factory-startup -P models/crusher.py
 import math
@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Matrix, Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
+from kit.peaks.far import take_after  # noqa: E402
 from kit.works.base import add_mesh, bake_shade  # noqa: E402
 from kit.works.plant import pin, track  # noqa: E402
 from kit.works.solids import FRONT, SIDE, Shape, capsule, rounded  # noqa: E402
@@ -279,4 +280,68 @@ rod([(at.x + 0.27, FOOT.y - 0.74, at.z / 2), (at.x + 0.27, FOOT.y + 0.74, at.z /
 
 body = add_mesh('body', shape)
 bake_shade([body], reach=0.9, darkest=0.5)
+
+# --- From far off -----------------------------------------------------------------------------------
+shape = Shape()
+THICK = 0.12
+slab([(-INNER, 1.5, bed(1.5)), (INNER, 1.5, bed(1.5)), (OUTER, FRONT_Y, 1.7), (-OUTER, FRONT_Y, 1.7)][::-1], THICK, PAINT)
+for s in (-1, 1):
+    way = -1 if s > 0 else 1
+    slab([(s * INNER, 1.5, bed(1.5)), (s * OUTER, FRONT_Y, 1.7), (s * OUTER, 1.2, 1.7), (s * INNER, 1.2, bed(1.2))][::-way], THICK, PAINT)
+    slab([(s * INNER, 1.2, bed(1.2)), (s * OUTER, 1.2, 1.7), (s * OUTER, BACK_Y, rim(BACK_Y) + 0.08), (s * INNER, BACK_Y, bed(BACK_Y))][::-way], THICK, PAINT)
+    slab([(s * INNER, BACK_Y, bed(BACK_Y)), (s * OUTER, BACK_Y, rim(BACK_Y) + 0.05), (s * INNER, BACK_Y, rim(BACK_Y)), (s * INNER, BACK_Y, bed(BACK_Y) + 0.4)][::-way], 0.08, PAINT)
+    low, high = sorted((s * INNER, s * (INNER + 0.08)))
+    shape.prism([(BACK_Y + 0.05, bed(BACK_Y) - 0.12), (BACK_Y + 0.05, bed(BACK_Y) + 0.95), (-4.0, bed(-4.0) + 0.85), (-4.0, bed(-4.0) - 0.12)], low, high, PAINT)
+    low, high = sorted((s * 0.66, s * 0.9))
+    shape.prism([(1.75, -0.12), (1.75, 0.34), (1.5, bed(1.5) - 0.02), (-3.3, bed(-3.3) - 0.03), (-3.3, 0.85), (-2.3, 0.78), (-1.0, 0.12), (-0.8, -0.12)], low, high, FRAME)
+    shape.box((s * 0.78 - 0.14, -2.9, -0.1), (s * 0.78 + 0.14, -2.64, 0.95), RAIL)
+shape.prism([(1.5, bed(1.5) - 0.1), (1.5, bed(1.5)), (-4.4, bed(-4.4)), (-4.4, bed(-4.4) - 0.1)], -INNER - 0.01, INNER + 0.01, STEEL)
+shape.loft([[(wide * math.cos(a), 0.45 + wide * math.sin(a), bed(0.45 + wide * math.sin(a)) * 0.55 + up) for a in (math.pi * k / 3 for k in range(6))] for wide, up in ((0.8, 0.1), (1.35, 0.64), (0.95, 1.12))], '#8d8778')
+# The jaws, the covers of their wheels, the engine, and the chassis on its tracks.
+shape.prism([(-4.0, 1.75), (-4.0, 3.05), (-4.35, 3.4), (-5.9, 3.42), (-6.1, 2.9), (-6.1, 1.75)], -1.2, 1.2, PAINT)
+shape.box((-1.16, -8.9, 0.8), (1.16, -2.6, 1.1), FRAME)
+shape.box((-1.1, -6.0, 1.05), (1.1, -4.4, 1.8), FRAME)
+for s in (-1, 1):
+    low, high = sorted((s * 1.16, s * 1.68))
+    shape.prism(capsule((JAW_Y, JAW_Z), (-6.75, 2.15), 0.8, 0.52, 8), low, high, CREAM)
+    low, high = sorted((s * 1.02, s * 1.48))
+    shape.prism([(-3.5, 0.0), (-3.33, 0.42), (-3.55, 0.8), (-7.15, 0.8), (-7.37, 0.42), (-7.2, 0.0)], low, high, DARK)
+    shape.box((s * 1.04 - 0.14, -8.77, -0.1), (s * 1.04 + 0.14, -8.49, 1.0), RAIL)
+shape.prism([(-6.05, 0.88), (-6.05, 2.0), (-9.2, 2.0), (-9.2, 1.6), (-8.45, 0.88)], -HALF, HALF, CREAM)
+shape.prism([(-6.12, 2.0), (-6.12, 3.06), (-6.45, 3.2), (-8.35, 3.2), (-9.12, 2.82), (-9.12, 2.0)], -HALF + 0.04, HALF - 0.04, PAINT)
+for s in (-1, 1):
+    low, high = sorted((s * (HALF - 0.08), s * (HALF + 0.005)))
+    shape.prism([(-7.55, 2.2), (-8.8, 2.2), (-8.8, 2.72), (-8.4, 2.95), (-7.55, 2.95)], low, high, PIT)
+shape.box((-1.05, -9.16, 2.14), (1.05, -9.06, 2.72), PIT)
+shape.box((-0.83, -7.0, 3.12), (-0.67, -6.8, 3.95), DARK)
+# The platform and its rail.
+shape.box((-2.0, -4.1, DECK - 0.14), (-1.0, -2.45, DECK), STEEL)
+for z in (0.5, 1.0):
+    rod([(-1.94, -4.07, DECK + z), (-1.94, -2.5, DECK + z)], 0.045, RAIL, 3)
+for y in (-4.05, -2.5):
+    rod([(-1.94, y, DECK - 0.05), (-1.94, y, DECK + 1.0)], 0.05, RAIL, 3)
+for x in (-1.82, -1.38):
+    rod([(x, -4.12, DECK + 0.9), (x, -4.38, -0.05)], 0.045, RAIL, 3)
+with shape.at(tilt):
+    shape.box((TAIL, -0.565, -0.2), (HEAD, 0.565, 0.1), PAINT)
+    shape.prism([(-0.36, 0.05), (-0.2, 0.2), (0.2, 0.2), (0.36, 0.05)], TAIL + 0.05, HEAD - 0.4, RUBBER, ACROSS)
+    for k in range(6):
+        a, b = 1.5 + 1.5 * k, 3.0 + 1.5 * k
+        rod([(a, 0, -0.1), ((a + b) / 2, 0, -0.68)], 0.05, PAINT, 3)
+        rod([((a + b) / 2, 0, -0.68), (b, 0, -0.1)], 0.05, PAINT, 3)
+    rod([(1.9, 0, -0.69), (10.1, 0, -0.69)], 0.07, PAINT, 3)
+    for s in (-1, 1):
+        shape.box((TAIL + 0.1, s * 0.47 - 0.05, 0.08), (4.2, s * 0.47 + 0.05, 0.34), EDGE)
+    shape.prism([(HEAD - 0.5, 0.05), (HEAD - 0.5, 0.42), (HEAD + 0.2, 0.42), (HEAD + 0.42, 0.1), (HEAD + 0.42, -0.35), (HEAD, -0.2)], -0.52, 0.52, EDGE, (Vector((1, 0, 0)), Vector((0, 0, 1)), Vector((0, 1, 0))))
+    shape.box((HEAD - 0.27, 0.5, -0.15), (HEAD + 0.03, 0.98, 0.15), CREAM)
+for s in (-1, 1):
+    y = FOOT.y + s * 0.52
+    for lean in (-0.55, 0.55):
+        rod([(at.x, y, at.z), (at.x + lean, FOOT.y + s * 0.95, -0.1)], 0.075, FRAME, 3)
+    shape.box((at.x - 0.8, FOOT.y + s * 0.95 - 0.12, -0.12), (at.x + 0.8, FOOT.y + s * 0.95 + 0.12, 0.06), FRAME)
+    up = tilt @ Vector((2.6, s * 0.53, 0.05))
+    rod([(1.08, -3.95 if s < 0 else -3.2, 3.0 if s < 0 else 2.75), tuple(up)], 0.05, FRAME, 3)
+far = add_mesh('far', shape)
+bake_shade([far], reach=0.9, darkest=0.5)
+take_after(far, [body])
 export('machine', __file__)
