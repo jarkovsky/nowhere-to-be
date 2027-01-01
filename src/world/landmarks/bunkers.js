@@ -31,7 +31,7 @@ export function buildBunkers(scene, obstacles) {
     const ry = (i - 1) * 0.25;
     const local = localFrame(bunker.x, bunker.z, ry);
     // The model goes half a metre into the ground, so that its foot never floats on a slope.
-    pillbox?.add(parts, { x: bunker.x, y: terrainHeight(bunker.x, bunker.z), z: bunker.z, ry }, ['pillbox']);
+    pillbox?.add(parts, { x: bunker.x, y: terrainHeight(bunker.x, bunker.z), z: bunker.z, ry });
 
     for (const [x0, z0, x1, z1] of BLOCK) {
       obstacles.push({

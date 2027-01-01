@@ -17,6 +17,7 @@ from mathutils import Vector  # noqa: E402
 from kit import export, start  # noqa: E402
 from kit.house import House, Place, chance, toned  # noqa: E402
 from kit.mines import snow  # noqa: E402
+from kit.peaks.far import take_after  # noqa: E402
 from kit.wayside import IRON, SNOW, mound, plank_wall, squared  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
@@ -95,12 +96,22 @@ mound(house, (0.15, 0.02, -0.25), (0.95, 0.42, 0.75), SNOW, 5, 11)
 mound(house, (-0.35, 0.0, 0.3), (0.6, 0.2, 0.5), SNOW, 8, 9)
 body = house.node('body')
 bake_shade([body], reach=0.7, darkest=0.6)
+# The far shape: the same in plain blocks, the pillar with a ring to each course and the niche open at the front, so
+# that the lamp the game lights in it shows from far off as well. Each block takes its tones from the shrine itself.
 simple = House()
-simple.box((-0.46, -0.4, -0.46), (0.46, 0.45, 0.46), STONES[0])
-simple.box((-0.26, 0.4, -0.26), (0.26, 2.4, 0.26), STONES[0])
-simple.box((-0.45, 2.38, -0.4), (0.45, 2.53, 0.4), SLAB)
-simple.box((-0.4, 2.52, -0.33), (0.4, 3.45, 0.2), '#4a362b')
-roof = simple.gable_roof(0.8, 0.7, 3.43, 3.87, [SNOW], 1, over=0.22, ends=0.17, pieces=1, thick=0.18, step=0.0, under='#5a4231')
-mound(simple, (0.05, 0.02, -0.1), (0.95, 0.4, 0.8), SNOW, 5, 7)
-bake_shade([simple.node('far')], reach=0.7, darkest=0.6)
+simple.box((-0.47, -0.5, -0.47), (0.47, 0.2, 0.47), STONES[0])
+simple.box((-0.42, 0.2, -0.42), (0.42, 0.45, 0.42), STONES[0])
+simple.loft([[Vector((a * 0.26, 0.45 + k * 0.384, b * 0.26)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for k in range(6)], STONES[0])
+simple.box((-0.45, 2.37, -0.4), (0.45, 2.53, 0.4), SLAB)
+simple.box((-0.4, 2.52, -0.33), (0.4, 2.58, 0.33), FRAME)
+simple.box((-0.39, 2.58, -0.32), (0.39, 3.25, -0.25), BOARDS[1])
+for side in (-1, 1):
+    simple.box((side * 0.365 - 0.025, 2.58, -0.25), (side * 0.365 + 0.025, 3.25, 0.32), BOARDS[0])
+simple.plate(Place((0, 0, -0.32), (1, 0, 0)), [(-0.39, 3.25), (0.39, 3.25), (0.39, 3.44), (0, 3.87), (-0.39, 3.44)], 0.0, 0.64, BOARDS[0])
+simple.gable_roof(0.8, 0.7, 3.43, 3.87, [SNOW], 1, over=0.22, ends=0.17, pieces=1, thick=0.18, step=0.0, under='#5a4231')
+mound(simple, (0.15, 0.02, -0.25), (0.95, 0.42, 0.75), SNOW, 5, 7, 2)
+mound(simple, (-0.35, 0.0, 0.3), (0.6, 0.2, 0.5), SNOW, 8, 6, 2)
+far = simple.node('far')
+bake_shade([far], reach=0.7, darkest=0.6)
+take_after(far, [body], grain=0.04, before=0.25, behind=0.6, finest=0.3)
 export('prop', __file__)
