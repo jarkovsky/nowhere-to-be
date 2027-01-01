@@ -1,7 +1,9 @@
 // The plastered houses of the villages: three houses made in Blender (models/eaveshouse.py, gablehouse.py and
 // hiphouse.py, see models/kit/village), each standing many times. What tells one from the next is given where
 // it is laid out: which of the three it is, the colour of its walls and of its roof, and whether it is built
-// as its own mirror image (VILLAGE.houses in layout.js, which also has what of each stops a car).
+// as its own mirror image (VILLAGE.houses in layout.js, which also has what of each stops a car). The farms of
+// the same country have the same houses (farmHouse).
+import { HOUSE_SOLID } from '../layout.js';
 import { building } from './homes.js';
 
 /**
@@ -26,4 +28,20 @@ export function villageHouse(parts, obstacles, frame, { kind, walls, roof, mirro
       tall,
     });
   }
+}
+
+/** Where the smoke leaves the chimney of each house, in its own frame. */
+const CHIMNEY = { eaveshouse: [0.3, 8, 0], gablehouse: [0, 9, -1], hiphouse: [-0.6, 10, -0.9] };
+
+/**
+ * One of the same houses at a farm, in the farm's colours: `kind`, `walls`, `roof` and `mirrored` as for
+ * villageHouse. Returns where its chimney smokes, or nothing where the model can't be had.
+ */
+export function farmHouse(parts, obstacles, frame, { kind, walls, roof, mirrored = false }) {
+  if (!building(kind)) return null;
+  const flip = mirrored ? -1 : 1;
+  const solid = HOUSE_SOLID[kind].map(([x, ...rest]) => [flip * x, ...rest]);
+  villageHouse(parts, obstacles, frame, { kind, walls, roof, mirrored, solid });
+  const [x, y, z] = CHIMNEY[kind];
+  return frame.at(flip * x, y, z);
 }

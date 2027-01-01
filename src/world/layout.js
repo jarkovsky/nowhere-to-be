@@ -5272,6 +5272,31 @@ function farm(id, degrees, r, options) {
 }
 
 /**
+ * The three houses of the villages (see landmarks/villagehouses.js), by what stops a car round each: boxes in the
+ * house's own frame with its front along +Z, as [x, z, width, depth, how tall]. The first is its walls.
+ */
+export const HOUSE_SOLID = {
+  // Its walls, the steps and the bench at its door, and the firewood behind it.
+  eaveshouse: [
+    [0, 0, 15, 7, 6.8],
+    [1.45, 3.98, 3.4, 0.95, 0.5],
+    [-2.3, -3.72, 2.2, 0.45, 1.2],
+  ],
+  // Its walls, and the walk under the roof along the side of its door.
+  gablehouse: [
+    [0, 0, 7.6, 11, 7.9],
+    [-4.7, 0, 1.8, 11, 2.3],
+  ],
+  // Its walls, the verandah along one side, the wing at the back of the other and the step at the wing's door.
+  hiphouse: [
+    [0, 0, 9, 12, 9.1],
+    [-5.3, 2.15, 1.6, 6.7, 3.7],
+    [6.1, -3.65, 3.2, 4.5, 3.4],
+    [5.75, -1.05, 1.6, 0.7, 0.3],
+  ],
+};
+
+/**
  * A village where the road out from the west meets the outer road: houses facing the road
  * on both sides, a pond on the green across from the junction, and the fire station beside
  * the junction with its fire engine. Places are given `along` the outer road from the
@@ -5288,30 +5313,6 @@ export const VILLAGE = (() => {
     const p = OUTER_ROAD.offset(junction + along, side * middleward);
     const road = OUTER_ROAD.at(junction + along);
     return { x: p.x, z: p.z, rotation: Math.atan2(road.x - p.x, road.z - p.z), ...extra };
-  };
-  /**
-   * The three houses of the village (see landmarks/villagehouses.js), by what stops a car round each: boxes in the
-   * house's own frame with its front along +Z, as [x, z, width, depth, how tall]. The first is its walls.
-   */
-  const SOLID = {
-    // Its walls, the steps and the bench at its door, and the firewood behind it.
-    eaveshouse: [
-      [0, 0, 15, 7, 6.8],
-      [1.45, 3.98, 3.4, 0.95, 0.5],
-      [-2.3, -3.72, 2.2, 0.45, 1.2],
-    ],
-    // Its walls, and the walk under the roof along the side of its door.
-    gablehouse: [
-      [0, 0, 7.6, 11, 7.9],
-      [-4.7, 0, 1.8, 11, 2.3],
-    ],
-    // Its walls, the verandah along one side, the wing at the back of the other and the step at the wing's door.
-    hiphouse: [
-      [0, 0, 9, 12, 9.1],
-      [-5.3, 2.15, 1.6, 6.7, 3.7],
-      [6.1, -3.65, 3.2, 4.5, 3.4],
-      [5.75, -1.05, 1.6, 0.7, 0.3],
-    ],
   };
   /**
    * A house of the village: one of those three, in colours of its own, turned a little from square to the road
@@ -5335,7 +5336,7 @@ export const VILLAGE = (() => {
       walls,
       roof,
       mirrored,
-      solid: SOLID[kind].map(([x, ...rest]) => [mirrored ? -x : x, ...rest]),
+      solid: HOUSE_SOLID[kind].map(([x, ...rest]) => [mirrored ? -x : x, ...rest]),
       plot: { ...middle, x0, x1, z0: -11, z1: 9.6 },
       yard,
     };

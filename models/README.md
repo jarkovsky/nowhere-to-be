@@ -23,6 +23,7 @@ place by place. [The record of typed shapes](#the-record-of-typed-shapes) says w
 | `kit/mines/`       | What the mines' buildings add to it: corrugated iron, lying snow, the wheels a rope runs over.                         |
 | `kit/valley/`      | What the valley's small places add to it: sawn posts and braces, palings, open steps, piles, rope, a boat's boards.    |
 | `kit/village/`     | What the plastered houses of a village share: walls and a roof the game colours, each house in its own.                |
+| `kit/farmyard/`    | What the timber outbuildings of a farm share: log walls on a stone footing, boarded ends, grey shingles.               |
 | `kit/peaks/`       | What the hills' buildings add to it: sheet roofs laid in diamonds, stone in courses, windows that stand out in a box.  |
 | `kit/coast/`       | What the fjord's and the Lofoten shore's add to it: shingles that turn corners, lapped and upright boards, crosses.    |
 | `kit/north/`       | What the northern animals share: the lynx's head, sitting or walking, and the swans, grown and young.                  |

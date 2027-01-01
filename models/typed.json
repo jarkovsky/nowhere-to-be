@@ -45,7 +45,7 @@
     "src/world/landmarks/chapel.js": 12,
     "src/world/landmarks/containers.js": 26,
     "src/world/landmarks/footchateau.js": 102,
-    "src/world/landmarks/footfarm.js": 80,
+    "src/world/landmarks/footfarm.js": 39,
     "src/world/landmarks/footflock.js": 4,
     "src/world/landmarks/footfolk.js": 28,
     "src/world/landmarks/footgarage.js": 58,
@@ -171,15 +171,15 @@
       "why": "the field of wheat is land; bales, the paddock and the yard are things"
     },
     "src/world/landmarks/farms.js": {
-      "shapes": 27,
-      "why": "the ground of the yard is land; bales, sties and paddocks are things"
+      "shapes": 3,
+      "why": "the mud of the sty is land; the rest stands as models"
     },
     "src/world/landmarks/farways.js": {
       "shapes": 4,
       "why": "the road is land; the fence and what stands by it are things"
     },
     "src/world/landmarks/fields.js": {
-      "shapes": 101,
+      "shapes": 84,
       "why": "the crops and the furrows are land; the cottage, the shed and the machines are things"
     },
     "src/world/landmarks/fjord.js": {

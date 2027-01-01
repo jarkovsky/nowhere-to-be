@@ -1,9 +1,9 @@
-// The farm in the foothills: a yard of four sides, with a house at the back, a barn with a great
-// door on one side, a cowshed with a goat on its roof on the other and a gate arch in front, and
-// room in the middle for the lorry to drive in and turn. A dung heap, a hand pump, a trailer, a
-// farmer, a cat and hens (see chickens.js) are about it; a fenced paddock with a trough and a hay
-// rack lies a little way off for the horses, and a pig sty with a shelter for three pigs (see
-// herds.js) stands by the barn.
+// The farm in the foothills: a yard of four sides, with a house at the back, a shingled barn with its great
+// doors open on one side, a whitewashed byre on the other and a gate arch in front, and room in the middle for
+// the lorry to drive in and turn. A dung heap, a goat on a round bale, a hand pump, a trailer, a farmer, a cat
+// and hens (see chickens.js) are about it; a fenced paddock with a trough and a hay rack lies a little way off
+// for the horses, and a pen with a house for three pigs (see herds.js) lies behind the barn. The buildings are
+// models made in Blender (see farmbuildings.js and villagehouses.js).
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS, FOOTWORK } from '../layout.js';
@@ -12,25 +12,12 @@ import { PartsBuilder, createSmoke } from '../build.js';
 import { createFences } from '../fences.js';
 import { mudGeometry, wet } from '../mudhole.js';
 import { framer } from './frame.js';
-import {
-  WINDOWS,
-  addBand,
-  addBarnDoors,
-  addBattens,
-  addCornerBoards,
-  addDoor,
-  addDownpipe,
-  addLogStack,
-  addWallLamp,
-  addWaterButt,
-  addWindow,
-  gabledHouse,
-  tiledRoofGeometry,
-  wallsOf,
-} from './house.js';
-import { lappedBoards, sweep } from './timber.js';
-import { heaped, point, pump, timber, trough } from './yardkit.js';
-import { cottage } from './farms.js';
+import { building } from './homes.js';
+import { tiledRoofGeometry } from './house.js';
+import { sweep } from './timber.js';
+import { heaped, point, timber } from './yardkit.js';
+import { farmBuilding, roundBale, within } from './farmbuildings.js';
+import { farmHouse } from './villagehouses.js';
 import { catSitting, modelledAnimal, person, place, standingAnimal } from './footfolk.js';
 
 const STONE = '#9a978a';
@@ -157,13 +144,6 @@ function hayTrailer(parts, frame) {
   timber(parts, frame, [0, -0.1, -3.6], [0, 0.62, -3.6], [0.08, 0.08], '#39423c', 3);
 }
 
-/** The point `out` metres off a wall from `place` on it. */
-const along = (place, out) => ({
-  x: place.x + Math.sin(place.ry) * out,
-  y: place.y,
-  z: place.z + Math.cos(place.ry) * out,
-});
-
 /** A frame at the middle of `spot`'s local (lx, lz), turned to `rotation`, standing on the ground there. */
 const turned = (frame, lx, lz, rotation) => framer({ ...frame.local(lx, lz), rotation });
 
@@ -183,141 +163,26 @@ export function* footFarmSlices(group, obstacles) {
     radius: 0,
   });
 
-  // The house at the back, facing into the yard.
-  const chimney = cottage(parts, obstacles, yard, 0, -15.5, { walls: '#e9d9b0', roof: '#a5503c' });
+  // The house at the back, facing into the yard: one of the villages'.
+  const house = within(yard, 0, -16);
+  const chimney = farmHouse(parts, obstacles, house, { kind: 'eaveshouse', walls: '#e9d9b0', roof: '#a5503c' });
 
   yield 'farm';
-  // The barn on the east side, its great door onto the yard: battened boards on a foot of stone under dark
-  // tiles, with the loft's hatch open on the hay, a window in each side and a lamp over the door.
-  const barn = turned(yard, 17.5, -2, rotation - Math.PI / 2);
-  const barnSize = { width: 8, depth: 9 };
-  obstacles.push(
-    gabledHouse(parts, barn, {
-      ...barnSize,
-      base: -0.8,
-      eave: 4.4,
-      ridge: 7.7,
-      walls: '#8a6a4a',
-      roof: '#5f5b54',
-      trim: BOARD,
-      tiles: { courses: 9, pieces: 7, ridgeTiles: 8, tones: ['#6a5a50', '#735f53', '#5f534b', '#6e5e55'] },
-    }),
-  );
-  yield 'farm';
-  {
-    const on = wallsOf(barn, barnSize);
-    addBand(parts, on, { ...barnSize, low: -0.7, high: 0.42, out: 0.1, color: STONE, gaps: [['front', -2.05, 2.05]] });
-    addBattens(parts, on, {
-      ...barnSize,
-      base: 0.42,
-      eave: 4.4,
-      ridge: 7.7,
-      color: '#997a55',
-      pitch: 0.62,
-      gaps: [
-        ['front', -2.1, 2.1, 0, 3.85],
-        ['front', -0.85, 0.85, 4.75, 6.15],
-        ['right', 0.95, 2.05, 1.95, 3.05],
-        ['left', 0.95, 2.05, 1.95, 3.05],
-        ['back', -0.6, 0.6, 4.9, 5.9],
-      ],
-    });
-    addCornerBoards(parts, barn, { ...barnSize, base: 0.42, top: 4.4, color: BOARD });
-    addBarnDoors(parts, on.front(0, 0.05), { width: 3.8, height: 3.5, color: '#7a4a34', trim: BOARD });
-    addWallLamp(parts, on.front(0, 4.32));
-    // The loft: a dark hatch full of hay, a beam out over it with a wheel for hoisting.
-    addWindow(parts, on.front(0, 5.45), {
-      width: 1.35,
-      height: 1.15,
-      style: { ...WINDOWS.shed, frame: BOARD, glass: '#3b2e22' },
-      lit: false,
-    });
-    yield 'farm';
-    parts.add(heaped(3, STRAW, 1), null, barn.at(0, 5.04, 4.52, { sx: 0.62, sy: 0.22, sz: 0.2 }));
-    yield 'farm';
-    timber(parts, barn, [0, 6.6, 4.2], [0, 6.6, 5.6], [0.16, 0.2]);
-    parts.add(
-      new THREE.TorusGeometry(0.13, 0.035, 5, 12),
-      '#39352f',
-      barn.at(0, 6.36, 5.4, { ry: barn.rotation + Math.PI / 2 }),
-    );
-    parts.add(
-      sweep([point(barn, 0.02, 6.4, 5.52), point(barn, 0.05, 4.9, 5.5), point(barn, 0.02, 4.1, 5.52)], {
-        radius: 0.02,
-        sides: 4,
-        color: '#cbbd97',
-      }),
-    );
-    for (const side of ['left', 'right'])
-      addWindow(parts, on[side](1.5, 2.5), {
-        width: 0.9,
-        height: 0.75,
-        style: { ...WINDOWS.shed, frame: BOARD, bars: [1, 1] },
-      });
-    addWindow(parts, on.back(0, 5.4), { width: 0.9, height: 0.75, style: { ...WINDOWS.shed, frame: BOARD } });
-    addLogStack(parts, on.right(-2.4, -0.05), { width: 2.6, rows: 5 });
-  }
+  // The barn on the east side, its great doors open onto the yard.
+  farmBuilding(parts, obstacles, within(yard, 17.5, -2, -Math.PI / 2), 'shinglebarn');
 
   yield 'farm';
-  // The cowshed on the west side, long and low, lime-washed under old red tiles, with a goat standing on its roof.
-  const shed = turned(yard, -15.5, 1, rotation + Math.PI / 2);
-  const shedSize = { width: 11, depth: 5.2 };
-  obstacles.push(
-    gabledHouse(parts, shed, {
-      ...shedSize,
-      base: -0.8,
-      eave: 2.6,
-      ridge: 4.2,
-      overhang: 0.5,
-      ridgeAlong: 'x',
-      walls: '#e2d6ba',
-      roof: '#9c5640',
-      trim: OAK,
-      tiles: { courses: 7, pieces: 13, ridgeTiles: 16, tones: ['#9c5640', '#a65f47', '#8f4d3a', '#a0644c'] },
-    }),
-  );
-  yield 'farm';
-  {
-    const on = wallsOf(shed, shedSize);
-    const doors = [-3.2, 0.8];
-    addBand(parts, on, {
-      ...shedSize,
-      low: -0.7,
-      high: 0.5,
-      out: 0.07,
-      color: '#a8a293',
-      gaps: doors.map(x => ['front', x - 0.82, x + 0.82]),
-    });
-    addBand(parts, on, { ...shedSize, low: 2.4, high: 2.62, out: 0.09, color: OAK, sides: ['front', 'back'] });
-    for (const [k, x] of doors.entries()) {
-      addDoor(parts, on.front(x, 0), {
-        width: 1.4,
-        height: 1.9,
-        color: '#5f7f63',
-        frame: OAK,
-        step: '#9a978a',
-        rise: 0.06,
-      });
-      // Two leaves, one over the other: the upper ledged and hooked back, or shut.
-      parts.box(1.42, 0.05, 0.06, OAK, { ...on.front(x, 1.0), ...along(on.front(x, 1.0), 0.09) });
-      for (const y of [0.35, 0.75, 1.3, 1.65])
-        parts.box(0.62, 0.05, 0.03, '#2f302c', { ...on.front(x, y), ...along(on.front(x - 0.36, y), 0.09) });
-      parts.box(0.12, 0.12, 0.04, '#cfc4a4', { ...on.front(x, 2.15), ...along(on.front(x, 2.15), 0.03) });
-      if (k) addWallLamp(parts, on.front(x - 1.15, 2.05));
-    }
-    const pane = { ...WINDOWS.farmhouse, frame: '#f3eee0' };
-    addWindow(parts, on.front(3.8, 1.55), { width: 1.1, height: 0.8, style: pane, lit: true });
-    addWindow(parts, on.front(-1.2, 1.55), { width: 0.9, height: 0.7, style: pane });
-    for (const x of [-3.4, 0, 3.4]) addWindow(parts, on.back(x, 1.55), { width: 0.9, height: 0.7, style: pane });
-    addDoor(parts, on.right(0, 0), { width: 1.1, height: 1.95, color: '#6e533a', frame: OAK, step: null });
-    addWindow(parts, on.right(0, 3.15), { width: 0.6, height: 0.55, style: { ...WINDOWS.shed, frame: OAK } });
-    addWindow(parts, on.left(0, 3.1), { width: 0.6, height: 0.55, style: { ...WINDOWS.shed, frame: OAK } });
-    addWindow(parts, on.left(0, 1.55), { width: 1.1, height: 0.8, style: pane });
-    addDownpipe(parts, on.front(5.3, 0), { up: 2.2, out: 0.42 });
-    addWaterButt(parts, on.right(-1.9, 0));
-  }
-  const roof = shed.at(2.6, 4.46, 0);
-  const goat = { x: roof.x, y: roof.y, z: roof.z, facing: [Math.cos(shed.rotation), -Math.sin(shed.rotation)] };
+  // The byre on the west side, and two bales by it, one with a goat standing on it.
+  farmBuilding(parts, obstacles, within(yard, -15.5, 1, Math.PI / 2), 'byre');
+  roundBale(parts, obstacles, yard, [-14.4, 5.1, 0.1]);
+  roundBale(parts, obstacles, yard, [-16, 5.2, -0.1]);
+  const top = yard.at(-14.4, 0, 5.1);
+  const goat = {
+    x: top.x,
+    y: yard.ground(-14.4, 5.1) + 1.35,
+    z: top.z,
+    facing: [Math.cos(rotation), -Math.sin(rotation)],
+  };
   yield 'farm';
   const modelled = modelledAnimal('goat', '#e8e2d4', goat);
   if (modelled) group.add(modelled);
@@ -330,34 +195,36 @@ export function* footFarmSlices(group, obstacles) {
   for (const x of [-4.2, 4.2]) obstacles.push({ ...arch.local(x, 0), radius: 0.55 });
 
   yield 'farm';
-  // A dung heap against the cowshed, a hand pump against the barn, and a trailer left by the house.
-  const heap = turned(yard, -13.2, 9.2, rotation);
+  // A dung heap by the byre, a hand pump by the barn, and a trailer left at the byre's other end.
+  const heap = turned(yard, -14.2, 7.9, rotation);
   dungHeap(parts, heap);
-  obstacles.push({ ...yard.local(-13.2, 9.2), radius: 1.7 });
-  const well = turned(yard, 12.2, -2, rotation - Math.PI / 2);
-  yield 'farm';
-  pump(parts, well);
-  obstacles.push(box(well, 0, 0, 0.95, 0.5));
-  const trailer = turned(yard, -14, -13.5, rotation + 0.3);
+  obstacles.push({ ...yard.local(-14.2, 7.9), radius: 1.7 });
+  const pump = building('handpump');
+  if (pump) {
+    const well = yard.local(12.5, 1);
+    pump.add(parts, { ...well, y: yard.ground(12.5, 1), ry: rotation - Math.PI / 2 });
+    obstacles.push({ ...well, radius: 0.5 });
+  }
+  const trailer = turned(yard, -15.2, -4.7, rotation + 0.1);
   yield 'farm';
   hayTrailer(parts, trailer);
   obstacles.push(box(trailer, 0, 0, 1.3, 2.2));
 
   yield 'farm';
-  // The farmer by the door with a pail, and the cat on the doorstep.
-  const farmer = yard.local(-3.5, -11.4);
+  // The farmer by the door with a pail, and the cat on the bench.
+  const farmer = yard.local(-1.1, -11.7);
   place(
     parts,
     person({ jacket: '#6b8e4e', hat: '#5b4636' }).box(0.3, 0.3, 0.3, '#8e9ea0', { x: 0.5, y: 0.45, z: 0.2 }).geometry(),
     {
       ...farmer,
-      y: yard.ground(-3.5, -11.4),
+      y: yard.ground(-1.1, -11.7),
       ry: rotation,
     },
   );
   obstacles.push({ ...farmer, radius: 0.4 });
-  const step = yard.local(2.4, -12.1);
-  catSitting(parts, { ...step, y: yard.ground(2.4, -12.1) + 0.3, ry: rotation + 0.4 });
+  // The cat is on the bench by the door, which the house's model has.
+  catSitting(parts, house.at(2.3, 0.5, 3.72, { ry: rotation + 0.4 }));
 
   yield 'farm';
   // The paddock: a ring of fence with a gate on the side towards the yard, a trough and a hay rack.
@@ -381,8 +248,7 @@ export function* footFarmSlices(group, obstacles) {
     z: paddock.z + Math.sin(toYard) * 11.4,
     rotation: across,
   });
-  trough(parts, drink, 2.4, 0.8, 0.6, '#7d8a86');
-  obstacles.push(box(drink, 0, 0, 1.2, 0.5));
+  farmBuilding(parts, obstacles, drink, 'stonetrough');
   // The rack: hay between two slanting sides of rails, on crossed legs.
   const rack = framer({ x: paddock.x - Math.cos(toYard) * 11, z: paddock.z - Math.sin(toYard) * 11, rotation: across });
   for (const x of [-1.15, 1.15])
@@ -402,7 +268,7 @@ export function* footFarmSlices(group, obstacles) {
   obstacles.push(box(rack, 0, 0, 1.3, 0.45));
 
   yield 'farm';
-  // The sty by the barn: churned mud, and a shelter at the back of it.
+  // The sty by the barn: churned mud, and the pigs' house at the back of it.
   const mud = new THREE.Mesh(
     mudGeometry({
       ...sty,
@@ -415,38 +281,13 @@ export function* footFarmSlices(group, obstacles) {
   );
   mud.receiveShadow = true;
   group.add(mud);
-  const roofed = framer({ x: sty.x, z: sty.z, rotation });
-  // Low walls of boards round three sides of it, dark inside, under a lean-to roof of tin.
-  parts.box(3.1, 2, 1.5, '#4d3b2b', roofed.at(0, 0.5, -3.72)).box(3.1, 0.3, 0.7, '#4d3b2b', roofed.at(0, 1.59, -3.32));
-  const sides = wallsOf(roofed, { x: 0, z: -3.72, width: 3.1, depth: 1.5 });
-  const planks = { pitch: 0.24, color: '#8f7050', fade: 0.15, out: 0.028 };
-  parts.add(
-    lappedBoards(3.1, -0.1, 1.74, { ...planks, seed: 31, gaps: [[-0.95, 0.35, -0.2, 1.15]] }),
-    null,
-    sides.front(0, 0),
-  );
-  parts.add(lappedBoards(3.1, -0.1, 1.44, { ...planks, seed: 32 }), null, sides.back(0, 0));
-  for (const [k, side] of ['left', 'right'].entries())
-    parts.add(lappedBoards(1.5, -0.1, 1.5, { ...planks, seed: 33 + k }), null, sides[side](0, 0));
-  for (const x of [-1.55, 1.55])
-    for (const z of [-4.46, -2.98])
-      timber(parts, roofed, [x, -0.4, z], [x, z < -4 ? 1.5 : 1.78, z], [0.12, 0.12], OAK, x + z);
-  for (let k = 0; k < 9; k++) {
-    const x = -1.68 + k * 0.42;
-    parts.box(
-      0.4,
-      0.05,
-      2.35,
-      k % 3 ? '#7c5b4c' : '#6b6863',
-      roofed.at(x, 1.62 + (k % 2) * 0.025, -3.7, { rx: -0.18 }),
-    );
-  }
-  obstacles.push(box(roofed, 0, -3.7, 1.7, 0.9));
+  farmBuilding(parts, obstacles, within(framer({ x: sty.x, z: sty.z, rotation }), 0, -3.1), 'pigsty');
   obstacles.push(...fences.obstacles);
 
   yield 'farm';
   group.add(parts.mesh(), fences.mesh());
   yield 'farm';
+  if (!chimney) return { update: () => {} };
   const smoke = createSmoke(group, chimney, { rise: 7, size: 0.45 });
   // The smoke is put up now, so the landmark's reach is where it stands.
   smoke.update(0);

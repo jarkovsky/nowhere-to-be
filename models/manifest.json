@@ -479,6 +479,20 @@
         { "name": "wheel.rr", "parent": null, "triangles": 396 }
       ]
     },
+    "byre": {
+      "kind": "prop",
+      "source": "79c53542a7a5a179",
+      "file": "fac68736997951c0",
+      "blender": "5.2.1",
+      "bytes": 123252,
+      "triangles": 1740,
+      "far": 200,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1272 },
+        { "name": "far", "parent": null, "triangles": 200 },
+        { "name": "roof", "parent": null, "triangles": 468 }
+      ]
+    },
     "cabin": {
       "kind": "prop",
       "source": "7651f24902d431ec",
@@ -703,6 +717,20 @@
         { "name": "leg.rr", "parent": "body", "triangles": 96 },
         { "name": "tail", "parent": "body", "triangles": 16 },
         { "name": "far", "parent": null, "triangles": 142 }
+      ]
+    },
+    "cartshed": {
+      "kind": "prop",
+      "source": "e08f8bb146906211",
+      "file": "752d3aeeb7cace72",
+      "blender": "5.2.1",
+      "bytes": 69700,
+      "triangles": 796,
+      "far": 204,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 448 },
+        { "name": "far", "parent": null, "triangles": 204 },
+        { "name": "roof", "parent": null, "triangles": 348 }
       ]
     },
     "chamois": {
@@ -1237,8 +1265,8 @@
     },
     "eaveshouse": {
       "kind": "prop",
-      "source": "70479158bf97dd98",
-      "file": "80277fac807a199c",
+      "source": "97911b73ea8441b3",
+      "file": "8b673d4feaa1f813",
       "blender": "5.2.1",
       "bytes": 138292,
       "triangles": 2134,
@@ -3446,6 +3474,20 @@
         { "name": "far.coat", "parent": null, "triangles": 134 }
       ]
     },
+    "pigsty": {
+      "kind": "prop",
+      "source": "0bc9ce5bd55705e3",
+      "file": "0f85562515303733",
+      "blender": "5.2.1",
+      "bytes": 88544,
+      "triangles": 1304,
+      "far": 156,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1024 },
+        { "name": "far", "parent": null, "triangles": 156 },
+        { "name": "roof", "parent": null, "triangles": 280 }
+      ]
+    },
     "planttrailer": {
       "kind": "traffic",
       "source": "850d21e40411861a",
@@ -3994,6 +4036,19 @@
         { "name": "far.coat", "parent": null, "triangles": 46 }
       ]
     },
+    "roundbale": {
+      "kind": "prop",
+      "source": "7a85956f2bf1d0b2",
+      "file": "59100b05a61b8781",
+      "blender": "5.2.1",
+      "bytes": 10524,
+      "triangles": 92,
+      "far": 28,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 92 },
+        { "name": "far", "parent": null, "triangles": 28 }
+      ]
+    },
     "roundtower": {
       "kind": "landmark",
       "source": "513e4963a9ac1f49",
@@ -4128,6 +4183,20 @@
         { "name": "leg.rr", "parent": "body", "triangles": 72 },
         { "name": "far", "parent": null, "triangles": 72 },
         { "name": "far.coat", "parent": null, "triangles": 40 }
+      ]
+    },
+    "shinglebarn": {
+      "kind": "prop",
+      "source": "e983bad3be03b4a7",
+      "file": "722f00fbdaec7a2b",
+      "blender": "5.2.1",
+      "bytes": 143384,
+      "triangles": 1844,
+      "far": 300,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1008 },
+        { "name": "far", "parent": null, "triangles": 300 },
+        { "name": "roof", "parent": null, "triangles": 836 }
       ]
     },
     "shorty": {
@@ -4475,6 +4544,19 @@
         { "name": "wheel.mr", "parent": null, "triangles": 372 },
         { "name": "wheel.rl", "parent": null, "triangles": 372 },
         { "name": "wheel.rr", "parent": null, "triangles": 372 }
+      ]
+    },
+    "stonetrough": {
+      "kind": "prop",
+      "source": "c535241ba775fc66",
+      "file": "f7dfe813c052488a",
+      "blender": "5.2.1",
+      "bytes": 8672,
+      "triangles": 60,
+      "far": 28,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 60 },
+        { "name": "far", "parent": null, "triangles": 28 }
       ]
     },
     "stonewell": {

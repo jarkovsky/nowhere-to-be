@@ -78,10 +78,10 @@ body.box((DOOR_AT - 0.95, -1.0, 0.0), (DOOR_AT + 0.95, BASE, 0.55), STONE, on['f
 body.box((DOOR_AT - 1.15, -1.0, 0.5), (DOOR_AT + 1.15, BASE - 0.17, 0.95), STONE, on['front'], bevel=0.03)
 body.lamp(on['front'], DOOR_AT + 1.05, 2.25)
 # A bench against the wall between the door and the chamber's windows, and flowers under two windows of the room.
-for u in (1.95, 3.0):
+for u in (2.05, 3.1):
     body.box((u - 0.06, 0.0, 0.03), (u + 0.06, 0.44, 0.36), toned(WOOD, 0.8), on['front'])
-body.box((1.8, 0.44, 0.0), (3.15, 0.5, 0.42), WOOD, on['front'])
-body.box((1.8, 0.78, 0.0), (3.15, 0.98, 0.05), WOOD, on['front'])
+body.box((1.9, 0.44, 0.0), (3.25, 0.5, 0.42), WOOD, on['front'])
+body.box((1.9, 0.78, 0.0), (3.25, 0.98, 0.05), WOOD, on['front'])
 for u in (-5.6, -3.4):
     flowers(body, on['front'], u, 1.17, 1.0)
 
