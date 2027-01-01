@@ -1555,7 +1555,8 @@ export const FOOTHILLS = (() => {
         [212, 17],
       ].map(([s, side]) => beside(street, s, side)),
       site([-306, 12], square),
-      site([-252, 14], square),
+      // Wall to wall with the first, in one row, its front a hand's breadth behind that one's.
+      beside(street, 50.35, -17.1),
     ],
     church: site([-232, -14], square),
     pub: site([-310, -52], square),
@@ -1716,8 +1717,21 @@ export const FOOT_TOWN = (() => {
     signpost: ring(-38, 15),
     /** The geese's yard, in its own frame as the farms' hens' are. */
     geese: ring(86, 16.5, { x0: -5.5, x1: 5.5, z0: -3, z1: 3, hens: 5 }),
+    /** Which house stands on each of the village's plots (FOOTHILLS.village.houses), six along the street, one on the square and one in a row with the first, and how wide each kind is. */
+    houses: [
+      'shophouse',
+      'balconyhouse',
+      'dormerhouse',
+      'shophouse',
+      'balconyhouse',
+      'dormerhouse',
+      'balconyhouse',
+      'dormerhouse',
+    ],
+    houseWidth: { balconyhouse: 11.6, dormerhouse: 8.2, shophouse: 12.4 },
+    houseDepth: 8.8,
     /** The pub's dog, asleep by its door, in the pub's frame. */
-    dog: { x: -2.5, z: -0.1 },
+    dog: { x: 1.4, z: 0.55 },
     chateau: {
       centre: -5,
       court: 10.7,

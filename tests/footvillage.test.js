@@ -62,9 +62,10 @@ const inCourtyard = frameOf(courtyard);
 test('the village is eight houses, a church and a pub, the square with its furniture, the garage and the chateau, all solid', () => {
   assert.equal(FOOTHILLS.village.houses.length, 8);
   for (const name of NAMES) assert.ok(landmarks.places[name], name);
-  // The houses and church and pub: one box each (a plot, a churchyard), and the pub's two trees.
+  // The houses and church and pub: one box each (a house, a churchyard), but two for the pub, which has a
+  // wing, and the pub's two trees with their tables.
   const [houses] = [landmarks.places.foothouses.group.userData.obstacles];
-  assert.equal(houses.length, 8 + 1 + 1 + 2);
+  assert.equal(houses.length, 8 + 1 + 2 + 2);
   const near = (spot, radius) => houses.filter(o => Math.hypot(o.x - spot.x, o.z - spot.z) < radius);
   for (const house of FOOTHILLS.village.houses) assert.ok(near(house, 7).length >= 1);
   assert.ok(near(FOOTHILLS.village.church, 4).length >= 1);
