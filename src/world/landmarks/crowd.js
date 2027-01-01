@@ -7,10 +7,10 @@ import { FAR, LIMBS, POSES, limbsOf, walking } from '../people.js';
 import { createRig } from './rig.js';
 
 const NAMES = Object.keys(LIMBS);
-/** The parts each person is in the rig: the ten limbs, and the ten of the far shape after them. */
-const EACH = NAMES.length * 2;
 /** A person goes over to their far shape a little further off than they come back from it, so that nobody flickers at the line. */
 const LEEWAY = 0.04;
+/** From further off than this, in metres, a person is a few dots high, and can't be seen to move. */
+const STILL = 400;
 
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const quaternion = new THREE.Quaternion();
@@ -105,8 +105,9 @@ export function striding(person, phase, reach = 0.46) {
  *                  hang from the trunk, a forearm from its arm and a shin from its leg; the legs
  *                  do not lean with the trunk. `turns` may be a function that gives them. Far from
  *                  `eye` ({ x, z }, in the frame the matrix is in) it is their far shape that is put so.
+ *                  A function is asked when the crowd is next drawn, and not at all if it isn't.
  *   limb(index, name)   the matrix a limb was last put at, for what is held in a hand
- *   flush(), settle()   the rig's
+ *   flush(), settle()   the rig's; while everyone is further than STILL from the eye, nothing is moved
  */
 export function createCrowd(looks, { others = [], ...options } = {}) {
   const people = looks.map(({ drawn = 1, farFrom = FAR, ...look }) => ({
@@ -116,10 +117,49 @@ export function createCrowd(looks, { others = [], ...options } = {}) {
     distant: false,
     shown: null,
   }));
-  const geometries = people.flatMap(person => [person, person.far].flatMap(limbs => NAMES.map(name => limbs[name])));
-  const rig = createRig([...geometries, ...others], options);
-  const first = people.length * EACH;
+  const limbs = people.flatMap(person => NAMES.map(name => [person[name], person.far[name]]));
+  const rig = createRig([...limbs, ...others], options);
+  const first = limbs.length;
   const placed = people.map(() => Object.fromEntries(NAMES.map(name => [name, new THREE.Matrix4()])));
+  /** Where each was last put, and how: `turns` is null once their limbs are there. */
+  const puts = people.map(() => ({ matrix: new THREE.Matrix4(), turns: null, away: 0 }));
+
+  /** Turns the limbs of person `index` as they were last put. */
+  function turn(index) {
+    const { matrix, turns } = puts[index];
+    if (!turns) return;
+    puts[index].turns = null;
+    const person = people[index];
+    const given = typeof turns === 'function' ? turns() : turns;
+    const at = placed[index];
+    const drop = given.drop ?? 0;
+    NAMES.forEach((name, k) => {
+      const turn = given[name] ?? (name.startsWith('fore') ? LOOSE : NO_TURN);
+      const [x, y, z] = person.joints[name];
+      const parent = LIMBS[name][1];
+      quaternion.setFromEuler(euler.set(turn.rx ?? 0, turn.ry ?? 0, turn.rz ?? 0));
+      if (turn.twist) quaternion.multiply(twisted.setFromAxisAngle(UP, turn.twist));
+      local.compose(spot.set(x, parent ? y : y - drop, z), quaternion, ONE);
+      at[name].multiplyMatrices(parent ? at[parent] : matrix, local);
+      rig.set(index * NAMES.length + k, at[name]);
+    });
+  }
+
+  /** Whether anyone's limbs are still to be turned before the crowd is drawn. */
+  let due = false;
+  /** Whether anyone goes over to their other shape, which is done however far off they are; and all of them at first. */
+  let reshaped = true;
+  function turnAll() {
+    if (!due) return;
+    due = false;
+    people.forEach((_, index) => turn(index));
+    rig.flush();
+  }
+  rig.mesh.onBeforeRender = rig.mesh.onBeforeShadow = turnAll;
+  rig.mesh.userData.asItStands = () => {
+    turnAll();
+    return rig.asItStands();
+  };
 
   return {
     mesh: rig.mesh,
@@ -128,47 +168,32 @@ export function createCrowd(looks, { others = [], ...options } = {}) {
     first,
     put(index, matrix, turns, eye = null) {
       const person = people[index];
-      const base = index * EACH;
-      if (eye) {
-        const m = matrix.elements;
-        const away = Math.hypot(m[12] - eye.x, m[14] - eye.z);
-        person.distant = away > person.farFrom * (person.distant ? 1 - LEEWAY : 1 + LEEWAY);
-      } else person.distant = false;
+      const put = puts[index];
+      put.matrix.copy(matrix);
+      put.turns = turns ?? NO_TURN;
+      const m = matrix.elements;
+      put.away = eye ? Math.hypot(m[12] - eye.x, m[14] - eye.z) : 0;
+      person.distant = put.away > person.farFrom * (person.distant ? 1 - LEEWAY : 1 + LEEWAY);
       const shown = person.distant ? 'far' : 'near';
-      const [drawn, left] = person.distant ? [base + NAMES.length, base] : [base, base + NAMES.length];
-      if (person.shown !== shown) NAMES.forEach((_, k) => rig.hide(left + k));
+      if (person.shown === shown) return;
       person.shown = shown;
-      const given = typeof turns === 'function' ? turns() : (turns ?? NO_TURN);
-      const at = placed[index];
-      const drop = given.drop ?? 0;
-      NAMES.forEach((name, k) => {
-        const turn = given[name] ?? (name.startsWith('fore') ? LOOSE : NO_TURN);
-        const [x, y, z] = person.joints[name];
-        const parent = LIMBS[name][1];
-        quaternion.setFromEuler(euler.set(turn.rx ?? 0, turn.ry ?? 0, turn.rz ?? 0));
-        if (turn.twist) quaternion.multiply(twisted.setFromAxisAngle(UP, turn.twist));
-        local.compose(spot.set(x, parent ? y : y - drop, z), quaternion, ONE);
-        at[name].multiplyMatrices(parent ? at[parent] : matrix, local);
-        rig.set(drawn + k, at[name]);
-      });
+      reshaped = true;
+      NAMES.forEach((_, k) => rig.show(index * NAMES.length + k, person.distant ? 1 : 0));
     },
-    limb: (index, name) => placed[index][name],
-    flush: () => rig.flush(),
+    limb(index, name) {
+      turn(index);
+      return placed[index][name];
+    },
+    flush() {
+      if (!reshaped && puts.every(({ away }) => away > STILL)) return;
+      reshaped = false;
+      due = true;
+      rig.flush();
+    },
     settle() {
+      due = true;
+      turnAll();
       rig.settle();
-      // A part that is left out lies at the rig's own middle, which may be far from where the
-      // people are: the mesh is measured round what is shown. With a `reach` it is still drawn
-      // while that sphere is in view.
-      const geometry = rig.mesh.geometry;
-      const at = geometry.attributes.position;
-      const box = new THREE.Box3();
-      for (let i = 0; i < at.count; i++) {
-        spot.fromBufferAttribute(at, i);
-        if (spot.x || spot.y || spot.z) box.expandByPoint(spot);
-      }
-      if (box.isEmpty()) return;
-      geometry.boundingBox = box;
-      if (!options.reach) geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     },
   };
 }

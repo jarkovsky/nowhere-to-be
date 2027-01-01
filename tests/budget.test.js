@@ -203,7 +203,7 @@ function drivePast(name, metres) {
   const versions = new WeakMap();
   const count = { sent: 0, most: 0, calls: 0, triangles: 0, refills: 0, shaded: 0, atOnce: 0, frames: 0 };
 
-  /** How many bytes of `attribute` a frame sends: all of it the first time it is drawn, then the parts of it that changed. */
+  /** How many bytes of `attribute`, or of a texture, a frame sends: all of it the first time it is drawn, then the parts of it that changed. */
   function sends(attribute) {
     const source = attribute?.data ?? attribute;
     if (!source) return 0;
@@ -211,14 +211,14 @@ function drivePast(name, metres) {
     if (before === source.version) return 0;
     versions.set(source, source.version);
     if (before === undefined) {
-      const { byteLength } = source.array ?? { byteLength: sizes.get(source) };
+      const { byteLength } = source.array ?? source.image?.data ?? { byteLength: sizes.get(source) };
       // Some let go of their numbers once they are sent, and the next route sends them anew.
       sizes.set(source, byteLength);
       source.onUploadCallback?.();
       return byteLength;
     }
     count.refills++;
-    if (!source.updateRanges.length) return source.array.byteLength;
+    if (!source.updateRanges.length) return (source.array ?? source.image.data).byteLength;
     const sent = source.updateRanges.reduce((sum, range) => sum + range.count, 0) * source.array.BYTES_PER_ELEMENT;
     // The renderer forgets the parts once it has sent them.
     source.clearUpdateRanges();
@@ -239,7 +239,10 @@ function drivePast(name, metres) {
           (geometry.boundingSphere || (geometry.computeBoundingSphere(), geometry.boundingSphere));
         if (!view.intersectsSphere(sphere.copy(bounds).applyMatrix4(object.matrixWorld))) return;
       }
+      // Those with joints turn them as they are about to be drawn.
+      if (object.userData.joints) object.onBeforeRender(null, scene, camera);
       for (const attribute of [
+        ...(object.userData.textures ?? []),
         ...Object.values(geometry.attributes),
         geometry.index,
         object.instanceMatrix,

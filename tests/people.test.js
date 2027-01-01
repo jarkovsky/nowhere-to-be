@@ -86,6 +86,68 @@ test('a place draws the people set down in it from far off as their far shapes, 
   assert.deepEqual(drawn(0, 200), [2, 56 + 2 * far]);
 });
 
+test('only the limbs of a crowd that are on show are drawn', () => {
+  const crowd = createCrowd([lookFrom(COLOURS), lookFrom(COLOURS)]);
+  const [person] = crowd.people;
+  const [near, far] = [person, person.far].map(limbs =>
+    Object.keys(person.joints).reduce((sum, name) => {
+      const { index, attributes } = limbs[name];
+      return sum + (index ?? attributes.position).count;
+    }, 0),
+  );
+  const standing = new THREE.Matrix4();
+  const { geometry } = crowd.mesh;
+  const drawn = (...away) => {
+    away.forEach((x, k) => crowd.put(k, standing, null, { x, z: 0 }));
+    crowd.flush();
+    const { start, count } = geometry.drawRange;
+    const corners = geometry.index.array.subarray(start, start + count);
+    assert.equal(new Set(corners).size, count, 'a corner is drawn twice');
+    assert.equal(crowd.mesh.userData.asItStands().attributes.position.count, count);
+    return count;
+  };
+  assert.equal(drawn(0, 0), near * 2);
+  assert.equal(drawn(0, FAR + 20), near + far);
+  assert.equal(drawn(FAR + 20, FAR + 20), far * 2);
+  assert.equal(drawn(FAR + 20, 0), near + far);
+  assert.ok(far < near / 3);
+});
+
+test('a crowd that moves sends where its joints are and nothing else, and only when it is drawn', () => {
+  const crowd = createCrowd([lookFrom(COLOURS), lookFrom(COLOURS)]);
+  const { mesh } = crowd;
+  const { joints } = mesh.userData;
+  const buffers = [...Object.values(mesh.geometry.attributes)];
+  let asked = 0;
+  const frame = (x, lift) => {
+    const before = joints.version;
+    for (const k of [0, 1]) crowd.put(k, new THREE.Matrix4(), () => (asked++, { armR: { rz: lift } }), { x, z: 0 });
+    crowd.flush();
+    return () => {
+      mesh.onBeforeRender();
+      return joints.version > before;
+    };
+  };
+  assert.ok(frame(0, 0)());
+  const [versions, index] = [buffers.map(one => one.version), mesh.geometry.index.version];
+  asked = 0;
+  const draw = frame(0, 1);
+  assert.equal(asked, 0, 'turned before it is drawn');
+  assert.ok(draw());
+  assert.equal(asked, 2);
+  assert.ok(!frame(0, 1)(), 'sent though nothing moved');
+  assert.deepEqual(
+    buffers.map(one => one.version),
+    versions,
+  );
+  assert.equal(mesh.geometry.index.version, index);
+  assert.ok(joints.image.data.byteLength <= 500 * 2, `${joints.image.data.byteLength} bytes`);
+  // Too far off for anyone to be seen to move, once they are in their far shapes.
+  assert.ok(frame(1000, 2)());
+  assert.ok(!frame(1000, 3)());
+  assert.ok(frame(5, 2)());
+});
+
 test('whoever is far off in a crowd is drawn with the limbs of their far shape, turned as their own are', () => {
   const crowd = createCrowd([lookFrom(COLOURS)]);
   const standing = new THREE.Matrix4();

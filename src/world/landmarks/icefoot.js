@@ -328,10 +328,10 @@ export function* icefallFootSlices(group) {
     strand(ropes, hips[0], anchor);
     strand(ropes + 1, hips[1], hips[0]);
     strand(ropes + 2, coil, hips[1]);
-    rig.flush();
+    crowd.flush();
   }
   place(0);
-  rig.settle();
+  crowd.settle();
 
   let time = 0;
   return {

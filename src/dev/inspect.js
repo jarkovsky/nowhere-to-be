@@ -60,6 +60,10 @@ export function partsOf(root, { instances = 64 } = {}) {
       parts.push(...piecesOf({ geometry: asItStands(mesh), material: mesh.material }, matrix.identity()));
       return;
     }
+    if (mesh.userData.asItStands) {
+      parts.push(...piecesOf({ geometry: mesh.userData.asItStands(), material: mesh.material }, mesh.matrixWorld));
+      return;
+    }
     // Of copies of the same thing (trees), a few are enough; copies that make up one thing (a fence) all count.
     const copies = mesh.isInstancedMesh ? (mesh.userData.whole ? mesh.count : Math.min(mesh.count, instances)) : 1;
     for (let k = 0; k < copies; k++) {
