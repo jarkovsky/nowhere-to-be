@@ -92,7 +92,7 @@
     },
     "archhouse": {
       "kind": "prop",
-      "source": "d87f5275afd9cfec",
+      "source": "cc498553c83c0a9a",
       "file": "4eee94cb16ce4951",
       "blender": "5.2.1",
       "bytes": 137088,
@@ -3662,7 +3662,7 @@
     },
     "harbouroffice": {
       "kind": "landmark",
-      "source": "cdd5b94668545a3e",
+      "source": "9ad384fcd7de7c99",
       "file": "e20fcdfd6a3f83fc",
       "blender": "5.2.1",
       "bytes": 268160,
@@ -4650,7 +4650,7 @@
     },
     "lanehouse": {
       "kind": "prop",
-      "source": "857b147e8fd5cbc8",
+      "source": "10652614d3c1bdca",
       "file": "bc5a934e62f38b97",
       "blender": "5.2.1",
       "bytes": 148740,
@@ -6493,7 +6493,7 @@
     },
     "quaychurch": {
       "kind": "landmark",
-      "source": "b38d532dc6b048c6",
+      "source": "6090e43920dc0ada",
       "file": "59d859ab76b89537",
       "blender": "5.2.1",
       "bytes": 248448,
@@ -7025,7 +7025,7 @@
     },
     "rowend": {
       "kind": "prop",
-      "source": "e86edfcf725c6fd5",
+      "source": "4485d0828cb05c1f",
       "file": "b268cd92c6a55669",
       "blender": "5.2.1",
       "bytes": 86076,
@@ -8891,7 +8891,7 @@
     },
     "wharfhouse": {
       "kind": "prop",
-      "source": "242fb799443a4bb3",
+      "source": "12a31e1028e42f5d",
       "file": "1847ed37e644eb80",
       "blender": "5.2.1",
       "bytes": 146436,
