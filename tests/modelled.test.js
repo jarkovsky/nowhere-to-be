@@ -485,8 +485,10 @@ test('parked as a friend’s it is one shape lit by its own normals, and far off
     assert.equal(triangles(whole.userData.glass), file.node('glass').triangles);
     assert.equal(far.userData.glass, null);
     const { color } = far.attributes;
-    const tinted = Array.from({ length: color.count }, (_, i) =>
-      new THREE.Color().fromBufferAttribute(color, i),
+    // Corners that are the same are kept once (see indexing.js), so each triangle's are asked for by number.
+    const { index } = far;
+    const tinted = Array.from({ length: (index ?? color).count }, (_, i) =>
+      new THREE.Color().fromBufferAttribute(color, index ? index.getX(i) : i),
     ).filter(({ r, g, b }) => Math.abs(r - FAR_GLASS.r) + Math.abs(g - FAR_GLASS.g) + Math.abs(b - FAR_GLASS.b) < 1e-4);
     // One with its windows painted on already gets no panes on top of them.
     const own = file.far.reduce((sum, node) => sum + node.triangles, 0);
