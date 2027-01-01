@@ -249,9 +249,11 @@ const kits = new Map();
  */
 export function animalKit(name, { without = [], spare = [] } = {}) {
   const key = `${name}|${without.join()}|${spare.join()}`;
+  // Asked for before the kit is looked for, so that every place with such an animal is heard asking for its
+  // model and not only the first (see hearModels in models.js).
+  const source = model(name);
   const made = kits.get(key)?.deref();
   if (made) return made;
-  const source = model(name);
   let kit = null;
   if (source) {
     const manner = MANNERS[name] ?? {};

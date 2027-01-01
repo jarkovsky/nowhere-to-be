@@ -17,16 +17,15 @@
 #                 boards again over the glass, the door in the right-hand wall
 #   the roof      flat, 6.6 m square, its edge 0.22 m thick and pale, with the stovepipe through it
 #
-#   firetower   all of it but the flag
-#   flag        the flag alone, which the game turns in the wind: its origin is on the mast, halfway up the flag
-#   far         the legs, a plank to each tier, the stairs as three boards and their landings, the deck, the cabin
-#               and the roof
+#   firetower   all of it but the flag, which the game turns in the wind: that is models/towerflag.py
+#   far         the legs in their blocks, a plank to each tier, the stairs as their strings with a few treads and
+#               their landings, the deck, the cabin with its door, the roof, the stovepipe and the mast. It has
+#               no glass: the game sets the cabin's own on it
 #
 # Its frame is that of src/world/landmarks/tower.js: the origin on the ground in its middle, the stairs on the front,
 # towards +Z.
 #
 # Blender -b --factory-startup -P models/firetower.py
-import math
 import os
 import sys
 
@@ -37,13 +36,14 @@ from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
 from kit.house import PANES, House, Place, chance, toned  # noqa: E402
+from kit.peaks.far import take_after  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
 TIMBER, GIRT, BRACE, JOIST = '#786b5d', '#827466', '#6c6156', '#685c51'
 STAIR, TREAD, BOARDS, RAIL = '#8c7a65', '#98866f', '#877663', '#8b7965'
 CONCRETE, WALL, FRAME, DOOR = '#a8a398', '#9c8c78', '#8698a8', '#a9764a'
 FASCIA, SOFFIT, ROOFING = '#d8d6cc', '#bcc4c8', '#a5a399'
-PIPE, IRON, FLAG, SIGN = '#3f3d3a', '#4a4844', '#c8432f', '#e4dfd0'
+PIPE, IRON, SIGN = '#3f3d3a', '#4a4844', '#e4dfd0'
 GLASS = PANES[2]
 
 Y = Vector((0, 1, 0))
@@ -125,8 +125,14 @@ def flight(house, k, lane, plain=False):
         return Vector((x0 + (x1 - x0) * t, y + up, spread(y) + off))
 
     if plain:
-        middle = (lane[0] + lane[1]) / 2
-        return house.beam(at(0, middle, -0.1), at(1, middle, -0.1), 0.7, 0.07, STAIR)
+        # From far off: the two strings, and under the open sky a few deep treads as well, which close the flight
+        # from above and leave it open from the side, as its own treads do.
+        for off in lane:
+            house.beam(at(0, off, -0.12), at(1, off, -0.12), 0.05, 0.22, STAIR)
+        for step in range(0 if k else 3):
+            a, b = (at((step + 0.5) / 3, off, -0.02) for off in lane)
+            house.beam(a, b, abs(x1 - x0) / 3, 0.04, TREAD, soft=False)
+        return house
     for off in lane:
         house.beam(at(0, off, -0.12), at(1, off, -0.12), 0.05, 0.22, worn(STAIR, k, off))
     inner = [off + (0.015 if off == min(lane) else -0.015) for off in lane]
@@ -219,14 +225,17 @@ def roof(house):
 def cabin(house):
     house.box((-CAB, DECK, -CAB), (CAB, DECK + SILL, CAB), WALL)
     house.box((-CAB - 0.06, DECK + SILL, -CAB - 0.06), (CAB + 0.06, DECK + SILL + 0.05, CAB + 0.06), FRAME)
-    house.box((-CAB + 0.06, DECK + SILL + 0.05, -CAB + 0.06), (CAB - 0.06, DECK + LINTEL, CAB - 0.06), GLASS)
     house.box((-CAB - 0.04, DECK + LINTEL, -CAB - 0.04), (CAB + 0.04, DECK + EAVE, CAB + 0.04), WALL)
     for sx in (-1, 1):
         for sz in (-1, 1):
             post(house, sx * (CAB - 0.05), sz * (CAB - 0.05), DECK + SILL + 0.05, DECK + LINTEL, 0.14, FRAME)
     edge = CAB - 0.12
-    for right, out in FACES:
+    for face, (right, out) in enumerate(FACES):
         wall = Place(out * (CAB - 0.06) + Y * DECK, right)
+        # The glass: one pane to a wall, which stops at the door in the right-hand one. No pane touches the next,
+        # so that the game can set each on the far shape by itself.
+        end = 0.97 if face == 1 else edge
+        house.plate(wall, [(-edge, SILL + 0.05), (end, SILL + 0.05), (end, LINTEL), (-edge, LINTEL)], -0.04, 0.0, FRAME, face=GLASS)
         for k in range(1, 7):
             u = -edge + 2 * edge * k / 7
             house.bar(wall(u, SILL + 0.05), wall(u, LINTEL), wall.out, 0.07, 0.05, FRAME)
@@ -252,14 +261,6 @@ def cabin(house):
         house.box((x - long, top + h, z - 0.015), (x + long, top + h + 0.03, z + 0.015), IRON, soft=True)
 
 
-def cloth(house):
-    """The flag, standing out from the mast along +X with a wave in it."""
-    low, high = MAST - 0.9, MAST - 0.08
-    wave = [(0.03 + 1.3 * k / 6, 0.07 * math.sin(k * 1.15) * k / 6) for k in range(7)]
-    rings = [[Vector((x, y, z + t)) for y, t in ((low, -0.012), (high, -0.012), (high, 0.012), (low, 0.012))] for x, z in wave]
-    house.loft(rings, FLAG, 60)
-
-
 start()
 house = House()
 frame(house)
@@ -280,9 +281,6 @@ house.pipe([(0.0, MAST - 0.02, -0.05), (0.03, eave + 0.5, -0.05), (ROOF + 0.02, 
             (FOOT + 0.175, 0.3, -FOOT - 0.175), (FOOT + 0.6, -0.2, -FOOT - 0.6)], 0.015, IRON, 3)
 whole = house.node('firetower')
 
-cloth(house)
-flag = house.node('flag', origin=(0, MAST - 0.49, 0))
-
 # --- The far shape ---------------------------------------------------------------------------------------------------------
 legs(house, True)
 for face in range(4):
@@ -293,15 +291,25 @@ for k, lane in enumerate((OUTSIDE, INSIDE, OUTSIDE)):
 landing(house, LEVELS[1], TURNS[1], spread(LEVELS[1]) + 0.2, 1, True)
 landing(house, LEVELS[2], TURNS[2], -spread(LEVELS[2]) - 0.21, -1, True)
 house.box((-HALF, TOP - 0.02, -HALF), (HALF, DECK, HALF), BOARDS)
+for sx in (-1, 1):
+    for sz in (-1, 1):
+        house.box((sx * FOOT - 0.5, -0.5, sz * FOOT - 0.5), (sx * FOOT + 0.5, 0.32, sz * FOOT + 0.5), CONCRETE)
+house.box((TURNS[0] - 0.45, -0.4, FOOT + 0.2), (TURNS[0] + 0.45, 0.05, FOOT + 1.1), CONCRETE)
+house.box((-spread(1.6) - 0.24, 1.42, spread(1.6) + 0.15), (-spread(1.6) + 0.24, 1.78, spread(1.6) + 0.18), SIGN, soft=True)
 house.box((-CAB, DECK, -CAB), (CAB, DECK + SILL, CAB), WALL)
-house.box((-CAB + 0.06, DECK + SILL, -CAB + 0.06), (CAB - 0.06, DECK + LINTEL, CAB - 0.06), GLASS)
+# The wall the cabin's glass is set on stands a little behind it, and the door before it, where the glass stops.
+house.box((-CAB + 0.1, DECK + SILL, -CAB + 0.1), (CAB - 0.1, DECK + LINTEL, CAB - 0.1), FRAME)
 house.box((-CAB, DECK + LINTEL, -CAB), (CAB, DECK + EAVE, CAB), WALL)
+house.box((CAB - 0.1, DECK + SILL, -1.84), (CAB + 0.08, DECK + 2.08, -1.01), DOOR)
 roof(house)
+# The stovepipe, and the mast: the flag flies from it however far off the tower is seen from.
+post(house, -1.2, -0.9, DECK + EAVE + 0.27, DECK + EAVE + 1.32, 0.2, PIPE)
+post(house, 0.0, 0.0, DECK + EAVE + 0.32, MAST, 0.07, IRON)
 far = house.node('far')
 
 bake_shade([whole], reach=1.2, darkest=0.5)
-bake_shade([flag], floor=False, reach=0.5, darkest=0.8)
 bake_shade([far], reach=1.5, darkest=0.6)
-for node in (whole, flag, far):
+take_after(far, [whole])
+for node in (whole, far):
     print('NOTE', node.name, sum(len(f.vertices) - 2 for f in node.data.polygons))
 export('landmark', __file__)

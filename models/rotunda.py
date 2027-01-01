@@ -30,6 +30,7 @@ from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
 from kit.house import PANES, House, Opening, Place, chance, even_walls, toned  # noqa: E402
+from kit.peaks.far import take_after  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
 WHITE, FOOTING, SHEET, IRON, INSIDE = '#efeadb', '#a39c8d', '#77756d', '#4a4843', '#2b2723'
@@ -174,16 +175,30 @@ house.loft([[Vector((x, y, z)) for z, y in cap] for x in (-0.45, 0.45)], SHEET)
 body = house.node('chapel')
 
 # --- The far shape -------------------------------------------------------------------------------------------------------------
-house.lathe((0, 0, 0), [(FOOT + 0.08, -0.5), (FOOT + 0.05, GROUND, WHITE), (HEAD, ROOF)], FOOTING, 10, 40)
-roof(house, 1, 10)
-house.box((-0.85, -0.4, 2.2), (0.85, 2.7, FRONT), WHITE)
+# The same round wall on its footing, with a plain niche where each window is: the game sets the window's own glass
+# on a far shape, and deep in its reveal is where it is seen from the side. Then the roof as one course with its cap,
+# the porch under its boards with the dark of the doorway, the step and the pier. It takes its colours from the chapel.
+house.lathe((0, 0, 0), [(FOOT + 0.1, -0.5), (FOOT + 0.04, GROUND + 0.02)], FOOTING, SIDES, 40, math.pi / SIDES)
+niches = {}
+for side in (SIDES // 4, 3 * SIDES // 4):
+    u, low, top = sides[side][1] / 2, 1.5 - GROUND, 3.0 - GROUND
+    niches[side] = [Opening([(u - 0.25, low), (u + 0.25, low), (u + 0.25, top), (u - 0.25, top)], [(0.17, 0.0, WHITE), (0.0, -0.4, WHITE)], WHITE)]
+drum(house, GROUND, EAVE, WHITE, niches)
+house.lathe((0, 0, 0), [(HEAD + 0.1, EAVE - 0.2), (REACH - 0.03, ROOF - 0.07), (REACH + 0.04, ROOF + 0.03), (0.345, POINT - 0.36, SHEET), (0.0, POINT + 0.05)],
+            SHINGLES[0], SIDES, 40, math.pi / SIDES)
 house.box((-0.03, POINT - 0.1, -0.03), (0.03, POINT + 1.2, 0.03), IRON)
+gable = [(-0.85, -0.4), (0.85, -0.4), (0.85, 2.5), (0.0, 2.9), (-0.85, 2.5)]
+house.loft([[Vector((x, y, z)) for x, y in gable] for z in (2.2, FRONT)], WHITE)
+house.loft([[Vector((x, y, z)) for x, y in boards] for z in (FOOT * HALF - 0.35, FRONT + 0.16)], SHEET)
+house.box((-0.5, 0.14, FRONT - 0.02), (0.5, 2.08, FRONT + 0.02), INSIDE)
+house.box((-0.8, -0.3, FRONT - 0.1), (0.8, 0.13, FRONT + 0.55), STEP)
+house.loft([[Vector((x, y, z)) for z, y in pier] for x in (-0.38, 0.38)], WHITE)
 far = house.node('far')
 
 bake_shade([body], reach=1.0, darkest=0.55)
 bake_shade([far], reach=1.2, darkest=0.6)
-for node in (body, far):
-    even_walls(node, WHITE, [(GROUND, 0.8), (GROUND + 0.7, 1.0), (EAVE - 0.7, 1.0), (EAVE - 0.1, 0.78)])
+even_walls(body, WHITE, [(GROUND, 0.8), (GROUND + 0.7, 1.0), (EAVE - 0.7, 1.0), (EAVE - 0.1, 0.78)])
+take_after(far, [body])
 for node in (body, far):
     print('NOTE', node.name, sum(len(f.vertices) - 2 for f in node.data.polygons))
 export('landmark', __file__)

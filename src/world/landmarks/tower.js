@@ -2,8 +2,8 @@
 // forest of Oregon: a cabin of windows under a flat roof, 12 m up on a tower of braced timber,
 // with the stairs climbing one face of it and a flag on the roof.
 //
-// It is modelled (models/firetower.py). Here it is set on the ground, its flag is turned in the
-// wind, and what the car bumps into is laid round its foot.
+// It is modelled (models/firetower.py, and its flag in models/towerflag.py). Here it is set on the
+// ground, its flag is turned in the wind, and what the car bumps into is laid round its foot.
 import { TOWER } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, localFrame } from '../build.js';
@@ -36,12 +36,12 @@ export function buildTower(scene, obstacles) {
     });
   }
 
-  const model = building('firetower');
-  model?.add(parts, { ...foot, ry: FACING }, ['firetower']);
+  building('firetower')?.add(parts, { ...foot, ry: FACING });
   scene.add(parts.mesh());
+  const model = building('towerflag');
   if (!model) return { update() {} };
 
-  // The flag is a part of its own, which turns about the mast it flies from.
+  // The flag is a model of its own, in the tower's frame, which turns about the mast it flies from.
   const flag = new PartsBuilder();
   model.addAlone(flag, 'flag');
   const cloth = flag.mesh();

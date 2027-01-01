@@ -39,11 +39,9 @@ export const moved = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
 /**
  * Adds the nodes of `model` (a building, see homes.js) called `names`, or all of them, to `parts` in the frame
  * `matrix`, with its front along the frame's +Z. `paint` colours the white nodes it names, as a building's own
- * `add` does.
+ * `add` does; and as there, a thing set down whole brings its far shape with it, and so does a piece of a kit
+ * that has one.
  */
-export function setDown(parts, model, matrix, names = model.file.parts.map(node => node.name), paint = {}) {
-  for (const name of names) {
-    const placed = matrix.clone().multiply(HALF_TURN).multiply(model.file.node(name).modelMatrix);
-    parts.add(model.shape(name), paint[name] ?? null, placed);
-  }
+export function setDown(parts, model, matrix, names = null, paint = {}) {
+  model.addIn(parts, matrix, names, paint);
 }
