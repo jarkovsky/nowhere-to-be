@@ -24,6 +24,8 @@ const GATE = { passage: 4, half: 6.5, out: -3.5, in: 2.5, clear: 5.5 };
 const WING = { inner: castle.radius + 0.5, outer: castle.walls - 0.7, from: -0.6, to: 0.4, at: 17.5 };
 /** How far round the courtyard a length of the curtain wall goes as it is modelled: here each is drawn out to fill its stretch. */
 const LENGTH = (15.25 * Math.PI) / 180;
+/** How high the stone stands over the courtyard, for the camera to keep out of: the gate tower, the keep, the palace's eaves and the curtain wall. */
+const TALL = { gate: 13, keep: 27, palace: 8.3, wall: 8 };
 
 /** Which way round the courtyard's middle (x, z) lies, as an angle. */
 const angleOf = (x, z) => Math.atan2(z - castle.z, x - castle.x);
@@ -78,6 +80,16 @@ function curtain(parts, obstacles) {
       const [ax, az] = around(castle.walls, from + ((to - from) * k) / pieces);
       const [bx, bz] = around(castle.walls, from + ((to - from) * (k + 1)) / pieces);
       obstacles.push({ ax, az, bx, bz, radius: 1 });
+      // Boxes are what the camera keeps out of, so one lies within each piece.
+      obstacles.push({
+        x: (ax + bx) / 2,
+        z: (az + bz) / 2,
+        halfX: Math.hypot(bx - ax, bz - az) / 2,
+        halfZ: 0.95,
+        rotation: Math.atan2(az - bz, bx - ax),
+        radius: 0,
+        tall: TALL.wall,
+      });
     }
   }
 }
@@ -92,7 +104,14 @@ function gateTower(parts, obstacles) {
   // The piers either side of the passage.
   const pier = GATE.half - GATE.passage;
   for (const side of [-1, 1])
-    obstacles.push({ ...frame(side * (GATE.passage + pier / 2), mid), halfX: pier / 2, halfZ, rotation, radius: 0 });
+    obstacles.push({
+      ...frame(side * (GATE.passage + pier / 2), mid),
+      halfX: pier / 2,
+      halfZ,
+      rotation,
+      radius: 0,
+      tall: TALL.gate,
+    });
   return roofOverBox({
     ...frame(0, mid),
     halfX: GATE.passage,
@@ -108,6 +127,9 @@ function keep(parts, obstacles) {
   const { x, z, radius } = tower;
   building('cragkeep').add(parts, { x, y: FLOOR, z, ry: Math.atan2(gate.x - x, gate.z - z) });
   obstacles.push({ x, z, radius });
+  // And the boxes within it that the camera keeps out of.
+  for (const rotation of [0, Math.PI / 4])
+    obstacles.push({ x, z, halfX: radius * 0.7, halfZ: radius * 0.7, rotation, radius: 0, tall: TALL.keep });
 }
 
 /** The palace wing along the wall south of the keep: two straight lengths round the curve. */
@@ -127,6 +149,7 @@ function palace(parts, obstacles) {
       halfZ: (WING.outer - WING.inner) / 2,
       rotation: Math.PI / 2 - a,
       radius: 0,
+      tall: TALL.palace,
     });
   }
 }
