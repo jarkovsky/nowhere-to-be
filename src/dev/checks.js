@@ -7,6 +7,7 @@ import { inSlices } from '../core/slices.js';
 import { inspect } from './inspect.js';
 import { LANDMARKS, reachable, standing } from './landmarks.js';
 import { MODELS } from './models.js';
+import { isDriveable } from '../world/terrain.js';
 
 export { findingKey } from './inspect.js';
 
@@ -28,6 +29,7 @@ export function checkLandmark(name) {
     ground: standing,
     // The highest the car can be driving there, up on the rock fin too.
     drivable: reachable,
+    allowed: isDriveable,
     obstacles: createObstacleIndex(obstacles),
   });
 }
@@ -35,10 +37,14 @@ export function checkLandmark(name) {
 /** The faults in a model, standing on its own. */
 export const checkModel = model => inspect(model.create());
 
-/** The faults found in each landmark and model, by id: { id: [issue, ...] }. */
-export function checkEverything() {
-  const results = {};
-  for (const name of Object.keys(LANDMARKS)) results[`landmark.${name}`] = checkLandmark(name);
-  for (const model of MODELS) results[`model.${model.id}`] = checkModel(model);
-  return results;
+/** Everything there is to check, by id: each landmark as `landmark.<name>` and each model as `model.<id>`. */
+export const idsToCheck = () => [
+  ...Object.keys(LANDMARKS).map(name => `landmark.${name}`),
+  ...MODELS.map(model => `model.${model.id}`),
+];
+
+/** The faults in the landmark or model called `id` among those. */
+export function checkOne(id) {
+  const [kind, name] = [id.slice(0, id.indexOf('.')), id.slice(id.indexOf('.') + 1)];
+  return kind === 'landmark' ? checkLandmark(name) : checkModel(MODELS.find(model => model.id === name));
 }

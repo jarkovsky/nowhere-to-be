@@ -16,11 +16,11 @@ import { pack, unpack } from '../src/world/pack.js';
 
 /**
  * The most the models fetched before the game can be played may come to, in bytes: a little over what they are
- * (3.31 MB) with the places built after the start in packs of their own, and the vehicles nobody sees or drives
+ * (2.52 MB) with the places built after the start in packs of their own, and the vehicles nobody sees or drives
  * at the very start in theirs. A model that only such places ask for doesn't belong there (see laterModels in
  * scripts/modelpack.mjs), so giving one of them a model doesn't move this: what is built before the start does.
  */
-const START = 3.4e6;
+const START = 2.77e6;
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const world = unpack(gunzipSync(await readFile(await compiledWorldFile(root))));
@@ -433,6 +433,34 @@ test('a pack is read a model at a time, and handed over whole', async t => {
   t.diagnostic(
     `${id}, the largest pack (${files[`pack-${id}.bin`].length} bytes, ${names.length} models), is read in ${all.toFixed(1)} ms, ${Math.max(...goes).toFixed(1)} ms at the most for one model`,
   );
+});
+
+test('a place wanted before all others has the line to itself, and holds nobody up if its pack can not be had', async () => {
+  const read = unpack(gunzipSync(files[`pack-${ids[0]}.bin`]));
+  let time = 0;
+  const coming = {};
+  const packs = createPlacePacks('*', {
+    packsFor: name => [name],
+    now: () => time,
+    load: id => new Promise((come, fail) => (coming[id] = { come: () => come(read), fail })),
+  });
+  const [first, second, third] = ['first', 'second', 'third'].map(name => ({ needs: packs.needs([name]) }));
+  const want = async () => {
+    packs.want(() => [{ ...first, alone: true }, second, third]);
+    await settle();
+    return Object.keys(coming);
+  };
+  assert.deepEqual(await want(), ['first']);
+  assert.deepEqual(await want(), ['first'], 'nothing is sent for beside it');
+  coming.first.fail(new Error('no connection'));
+  await settle();
+  assert.match(wrong.splice(0).join(), /could not be loaded/);
+  assert.deepEqual(await want(), ['first', 'second', 'third'], 'the others come while it can not be had');
+  coming.second.come();
+  await settle();
+  time = 5000;
+  delete coming.first;
+  assert.deepEqual(await want(), ['second', 'third', 'first'], 'and it is tried again beside them');
 });
 
 test('in Node there are no packs, and every place is always ready', () => {
