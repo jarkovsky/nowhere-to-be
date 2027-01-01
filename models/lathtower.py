@@ -33,7 +33,7 @@ from kit import export, start  # noqa: E402
 from kit.house import House, Place, chance, toned  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-TIMBER, INSIDE, STEEL, GRATING, STAIRS = '#877d70', '#615b53', '#4c5154', '#737a7d', '#8b9396'
+TIMBER, INSIDE, STEEL, GRATING, STAIRS = '#b0a698', '#9a9288', '#4c5154', '#737a7d', '#8b9396'
 CONCRETE, PLAQUE, RAIL, RED, WHITE = '#bab4a7', '#45484a', '#6c5b4a', '#c9372c', '#ece8dd'
 
 Y = Vector((0, 1, 0))
