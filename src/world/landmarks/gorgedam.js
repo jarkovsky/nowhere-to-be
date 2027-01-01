@@ -10,6 +10,10 @@
 // low sill into the river. Beside the basin the power station stands against the dam's foot, a tall
 // plain hall with tall windows, fed by three penstocks out of the face. The keeper's house stands at the
 // north end of the crest, and a line of buoys floats across the water before the dam.
+//
+// All of it but the water is made in Blender: the wall in blocks as long as the real one's castings (models/damcrest.py),
+// the spillway's headworks, chute and basin (damspill.py), the railings (damrail.py), the power station's hall
+// (damstation.py) and the pipes into it (damintake.py), and the buoys (buoys.py). Here is where each stands and what it stops.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { GORGE } from '../layout.js';
@@ -20,61 +24,39 @@ import { moved, setDown, standing, stretched } from './setdown.js';
 
 const { dam, road, level, gatehouse, station } = GORGE;
 
-const CONCRETE = ['#cfcbc1', '#c7c3b8', '#d4d0c6', '#c2beb3'];
-const JOINT = '#aca89d';
-const COPING = '#dbd7cd';
-const DARK = '#2f3539';
-const STEEL = '#5b686d';
-const PIPE = '#5a6f67';
-const PIPE_DARK = '#46574f';
-const RENDER = '#e3dac4';
-const PLINTH = '#a6a296';
-const TILE = '#93503c';
-const ROOF = '#707274';
-const GLASS = '#46595d';
-const FRAME = '#efeadf';
-const POLE = '#3d4749';
-const DOOR = '#5a4636';
-const SHUTTER = '#7b8286';
-const BUOYS = ['#c8452e', '#ece6d6'];
-
-/** The concrete stands this far above the ground's own crest and downstream face, so the ground never shows through it. */
+/** The concrete stands this far above the ground's own crest, so the ground never shows through it. */
 const LIFT = 0.2;
 const TOP = dam.crest + LIFT;
-/** How high a lift of concrete is on the faces, how thick the joint under each, and how deep the band along the top. */
-const COURSE = 1.5;
-const JOINT_HEIGHT = 0.1;
-const BAND = 0.8;
-/** The faces are cut into blocks this long along the dam. */
-const BLOCK = 11;
-/** How far round from the middle the faces reach at each end, a little into the hillsides. */
-const END = dam.to + 0.01;
-/** Where the upstream face stands, just upstream of the crest's edge, how thick it is, and how far down it reaches under the water. */
-const UPSTREAM = -dam.half - 0.05;
-const UPSTREAM_THICK = 0.06;
-const UPSTREAM_FOOT = level - 6;
-/** How far below the river the downstream face is taken, so its foot never shows, and how deep the skirt round its edges goes into the ground. */
-const FOOT = dam.foot - 2;
-const DEEP = dam.foot - 7;
-
 /** The road's crest, by distance along it, and how far either side of its middle the railings stand. */
 const CREST = { from: dam.road.from, to: dam.road.to };
 const PARAPET = 4.8;
-const ROAD_EDGE = 4.4;
 /** The top of the kerbs the railings stand on. */
 const KERB = TOP + 0.3;
 /** How long a bay of the railing is as it is modelled: here each is drawn out to reach the next. */
 const BAY = 2.5;
+/** How long a block of the wall is along the dam's line as it is modelled. */
+const BLOCK = 10;
 
 /**
- * The spillway down the middle of the downstream face: its headworks under the crest out to `head`
- * metres downstream of the dam's line, the chute `half` metres either side of the middle inside walls
- * `wall` thick, the three bays between two piers at the top, and the basin at the foot out to `basin`,
- * which spills over a sill `sill` metres either side of the middle into the river.
+ * The spillway down the middle of the downstream face, as far as what is modelled of it leaves to be said here: it is solid
+ * from `from` metres downstream of the dam's line to `basin`; the water comes over the `lip` under the gates and runs down the
+ * chute `half` metres either side of the middle, between walls that reach `outer`; the headworks end at `head`, where the
+ * lengths of the `chute` begin, each that long; those of the basin are `length`, and the `end` of it is a wall with a gap
+ * `sill` metres either side of the middle. `bays` is where the three bays are across it.
  */
-const SPILLWAY = { head: 7.8, half: 6, wall: 0.6, bays: [-4.3, 0, 4.3], bay: 3.4, piers: [-2.15, 2.15], basin: 34 };
-SPILLWAY.outer = SPILLWAY.half + SPILLWAY.wall;
-SPILLWAY.sill = 4.6;
+const SPILLWAY = {
+  from: 5.2,
+  lip: 7.8,
+  head: 11.8,
+  chute: 3.76,
+  length: 3.5,
+  basin: 34,
+  end: 0.6,
+  half: 6,
+  outer: 6.6,
+  sill: 4.6,
+  bays: [-4.3, 0, 4.3],
+};
 
 /**
  * The power station against the dam's foot north of the basin, laid out by how far south of the dam's
@@ -90,8 +72,6 @@ const STATION = {
 
 /** The height of the downstream face `out` metres downstream of the dam's line. */
 const faceY = out => TOP - Math.max(0, out - dam.half) / dam.batter;
-/** How far downstream of the dam's line the downstream face is at the height `y`. */
-const faceOut = y => dam.half + (TOP - y) * dam.batter;
 /** The height of the spillway's chute `out` metres downstream of the line. */
 const chuteY = out => faceY(out) + 0.25;
 /** A point `lat` metres south of the dam's middle line (the line due west through the middle of its arc) and `out` downstream of its line. */
@@ -131,229 +111,12 @@ function surface() {
   };
 }
 
-/**
- * A solid along a line of cross-sections, each { a: [x, z], b: [x, z], top, bottom }: its two
- * sides, its top and its two ends, and its underside unless it is `open` underneath, buried in the ground.
- */
-function prismAlong(faces, rows, open = false) {
-  const at = ([x, z], y) => [x, y, z];
-  const middle = row => [(row.a[0] + row.b[0]) / 2, (row.a[1] + row.b[1]) / 2];
-  const away = (row, p) => {
-    const m = middle(row);
-    return [p[0] - m[0], 0, p[1] - m[1]];
-  };
-  for (let i = 0; i < rows.length - 1; i++) {
-    const [r, s] = [rows[i], rows[i + 1]];
-    faces.quad(at(r.a, r.top), at(s.a, s.top), at(s.a, s.bottom), at(r.a, r.bottom), away(r, r.a));
-    faces.quad(at(r.b, r.top), at(s.b, s.top), at(s.b, s.bottom), at(r.b, r.bottom), away(r, r.b));
-    faces.quad(at(r.a, r.top), at(s.a, s.top), at(s.b, s.top), at(r.b, r.top), [0, 1, 0]);
-    if (!open) faces.quad(at(r.a, r.bottom), at(s.a, s.bottom), at(s.b, s.bottom), at(r.b, r.bottom), [0, -1, 0]);
-  }
-  const [first, last] = [rows[0], rows.at(-1)];
-  const [m0, m1] = [middle(first), middle(last)];
-  const along = [m1[0] - m0[0], 0, m1[1] - m0[1]];
-  for (const [row, sign] of [
-    [first, -1],
-    [last, 1],
-  ]) {
-    faces.quad(
-      at(row.a, row.top),
-      at(row.b, row.top),
-      at(row.b, row.bottom),
-      at(row.a, row.bottom),
-      along.map(v => v * sign),
-    );
-  }
-}
-
-/** A wall along a line of points in plan, each { x, z, top, bottom }, `thickness` across, `open` underneath if its foot is buried. */
-function wallAlong(faces, points, thickness, open = false) {
-  prismAlong(
-    faces,
-    points.map((p, i) => {
-      const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
-      const length = Math.hypot(b.x - a.x, b.z - a.z);
-      const [nx, nz] = [((b.z - a.z) / length) * (thickness / 2), (-(b.x - a.x) / length) * (thickness / 2)];
-      return { a: [p.x + nx, p.z + nz], b: [p.x - nx, p.z - nz], top: p.top, bottom: p.bottom };
-    }),
-    open,
-  );
-}
-
-/** The heights the faces are cut at, from `top` down to `bottom`: the band along the top, then each lift and the joint under it. */
-function levelsDown(top, bottom) {
-  const levels = [top];
-  for (let y = top - BAND; y > bottom + 0.05; y -= COURSE) {
-    levels.push(y);
-    if (y - JOINT_HEIGHT > bottom + 0.05) levels.push(y - JOINT_HEIGHT);
-  }
-  levels.push(bottom);
-  return levels;
-}
-
-/** The colour of the concrete of a face at the height `y` (as cast, before it is laid over the ground), `turn` round the dam. */
-function concrete(y, turn) {
-  if (y > TOP - BAND) return COPING;
-  const below = TOP - BAND - y;
-  const lift = Math.floor(below / COURSE);
-  if (below - lift * COURSE < JOINT_HEIGHT) return JOINT;
-  const block = Math.floor((turn * dam.r) / BLOCK + 100);
-  return CONCRETE[(block * 7 + lift * 3) % 4];
-}
-
-/** The colour of a triangle of the faces, from where its middle is. */
-function faceColour(x, y, z) {
-  const { out, turn } = dam.local(x, z);
-  // The downstream face is coloured as it was cast, wherever it has been laid over the ground.
-  return concrete(out > 0 ? faceY(out) : y, turn);
-}
-
 /** How far round the dam the railing on `side` (1: the reservoir's) begins and ends. */
 function railed(side, downstreamFrom) {
   return [side > 0 ? CREST.from : downstreamFrom, CREST.to].map(s => {
     const p = road.offset(s, side * PARAPET);
     return dam.local(p.x, p.z).turn;
   });
-}
-
-/**
- * The height `y` of a face at `p`, `turn` round the dam. Past the ends of the railing, `reach`, the face is under the ground
- * where it would stand no more than a hand over it, as a strip of concrete in the grass.
- */
-function buried(y, p, turn, [from, to]) {
-  const g = ground(p);
-  return (turn < from || turn > to) && y - g < 0.6 ? Math.min(y, g - 0.25) : y;
-}
-
-/**
- * A corner of the downstream face `turn` round and `out` downstream. Where the ground, drawn more
- * coarsely, comes up a little over the face, as it does at the crest's edge, the face is laid just
- * over it; where the hillside rises well over it, or past the ends of the railing (`reach`), the
- * face goes on under the ground.
- */
-function faceCorner(turn, out, reach) {
-  const p = dam.at(turn, out);
-  let y = faceY(out);
-  const g = ground(p);
-  // Only where the ground falls away below with the face, not where it runs on level onto a yard or the valley's floor.
-  if (g > y - 0.12 && g < y + 1.2 && ground(dam.at(turn, out + 3)) < faceY(out + 3) + 0.3) y = g + 0.12;
-  return [p.x, buried(y, p, turn, reach), p.z];
-}
-
-/**
- * The downstream face, either side of the spillway, which has faces of its own. A skirt hangs from
- * all round its edge down into the ground, closing it.
- */
-function downstreamFace(faces, reach) {
-  const levels = levelsDown(TOP, FOOT);
-  const columns = 26;
-  for (const side of [-1, 1]) {
-    // From the spillway's outer wall out to the end of the dam.
-    const grid = levels.map(y => {
-      const out = faceOut(y);
-      const edge = Math.asin(SPILLWAY.outer / (dam.r - out));
-      return Array.from({ length: columns + 1 }, (_, j) =>
-        faceCorner(side * (edge + ((END - edge) * j) / columns), out, reach),
-      );
-    });
-    for (let row = 0; row < levels.length - 1; row++) {
-      for (let j = 0; j < columns; j++) {
-        const t = (side * (END * (j + 0.5))) / columns;
-        faces.quad(grid[row][j], grid[row][j + 1], grid[row + 1][j + 1], grid[row + 1][j], [
-          Math.cos(t),
-          1,
-          -Math.sin(t),
-        ]);
-      }
-    }
-    const rim = [
-      ...grid[0],
-      ...grid.slice(1).map(row => row[columns]),
-      ...grid.at(-1).slice(0, columns).reverse(),
-      ...grid
-        .slice(1, -1)
-        .map(row => row[0])
-        .reverse(),
-    ];
-    const middle = dam.at((side * END) / 2, faceOut((TOP + FOOT) / 2));
-    rim.forEach((p, k) => {
-      const q = rim[(k + 1) % rim.length];
-      const facing = [(p[0] + q[0]) / 2 - middle.x, 0, (p[2] + q[2]) / 2 - middle.z];
-      faces.quad(p, q, [q[0], DEEP, q[2]], [p[0], DEEP, p[2]], facing);
-    });
-  }
-}
-
-/** The upstream face, standing straight up out of the water: a thin slab, closed all round. */
-function upstreamFace(faces, reach) {
-  const levels = levelsDown(TOP, UPSTREAM_FOOT);
-  const columns = 56;
-  const turns = Array.from({ length: columns + 1 }, (_, j) => -END + (2 * END * j) / columns);
-  const corner = (turn, y, back) => {
-    const p = dam.at(turn, UPSTREAM + (back ? UPSTREAM_THICK : 0));
-    return [p.x, buried(y, p, turn, reach), p.z];
-  };
-  const upstream = turn => [-Math.cos(turn), 0, Math.sin(turn)];
-  for (let row = 0; row < levels.length - 1; row++) {
-    const [y0, y1] = [levels[row], levels[row + 1]];
-    for (let j = 0; j < columns; j++) {
-      const [t0, t1] = [turns[j], turns[j + 1]];
-      const facing = upstream((t0 + t1) / 2);
-      for (const back of [false, true])
-        faces.quad(
-          corner(t0, y0, back),
-          corner(t1, y0, back),
-          corner(t1, y1, back),
-          corner(t0, y1, back),
-          back ? facing.map(v => -v) : facing,
-        );
-    }
-    // Its two ends.
-    for (const [turn, sign] of [
-      [-END, -1],
-      [END, 1],
-    ]) {
-      const facing = [Math.sin(turn) * sign, 0, Math.cos(turn) * sign];
-      faces.quad(
-        corner(turn, y0, false),
-        corner(turn, y0, true),
-        corner(turn, y1, true),
-        corner(turn, y1, false),
-        facing,
-      );
-    }
-  }
-  // Its top; its foot stands under the water.
-  for (let j = 0; j < columns; j++) {
-    const [t0, t1] = [turns[j], turns[j + 1]];
-    faces.quad(corner(t0, TOP, false), corner(t1, TOP, false), corner(t1, TOP, true), corner(t0, TOP, true), [0, 1, 0]);
-  }
-}
-
-/**
- * The walkways along the crest's edges, from the road's edge out to the faces, each a kerb above the
- * road and solid down past where the ground falls away from the crest. The one on the downstream side
- * begins where its parapet does.
- */
-function walkways(faces, downstreamFrom) {
-  const step = 2.5;
-  for (const side of [-1, 1]) {
-    const from = side > 0 ? CREST.from : downstreamFrom;
-    const count = Math.ceil((CREST.to - from) / step);
-    prismAlong(
-      faces,
-      Array.from({ length: count + 1 }, (_, k) => {
-        const s = from + ((CREST.to - from) * k) / count;
-        const inner = road.offset(s, side * ROAD_EDGE);
-        const { turn } = dam.local(inner.x, inner.z);
-        const outer = dam.at(turn, side > 0 ? UPSTREAM + 0.05 : dam.half - 0.01);
-        // Under the water on the reservoir's side.
-        const bottom = side > 0 ? level - 1 : dam.crest - 1.8;
-        return { a: [inner.x, inner.z], b: [outer.x, outer.z], top: TOP, bottom };
-      }),
-      true,
-    );
-  }
 }
 
 /** How far (x, z) is from the edge of a box obstacle's rectangle: 0 inside it. */
@@ -374,44 +137,90 @@ function downstreamStart(house) {
   return CREST.from + 30;
 }
 
+/** Sets down the piece `name` of a kit with its origin at { x, y, z, ry }, drawn out to `along` of its length: mirrored if that is less than 0. */
+function lay(parts, kit, name, place, along = 1) {
+  const own = kit.hinge(name);
+  setDown(
+    parts,
+    kit,
+    standing(place)
+      .multiply(stretched(along, 1, 1))
+      .multiply(moved(-own.x, -own.y, -own.z)),
+    [name],
+  );
+}
+
 /**
- * The railings along the crest either side of the road (models/damrail.py), each on a kerb that stands a hand over
- * the road, with the pillars at their ends, their lamps, and the obstacles along them.
+ * The wall itself (models/damcrest.py), in the blocks it was cast in: round the whole crest on the side of the reservoir, and
+ * on the side of the river out from both sides of the spillway, first the one block that is seen down to the river, then
+ * those that the hillside soon covers. Those south of it are the mirror image of those north of it.
  */
-function railings(walls, copings, parts, obstacles, downstreamFrom) {
-  const rail = building('damrail');
-  const lay = (name, { x, z, dx, dz }, along = 1) => {
-    const own = rail.hinge(name);
-    const frame = standing({ x, y: KERB, z, ry: Math.atan2(-dz, dx) }).multiply(stretched(along, 1, 1));
-    setDown(parts, rail, frame.multiply(moved(-own.x, -own.y, -own.z)), [name]);
+function wall(parts, obstacles, downstreamFrom) {
+  const kit = building('damcrest');
+  const block = (name, from, to, lake, mirrored = false) => {
+    const turn = (from + to) / 2;
+    const out = [Math.cos(turn), -Math.sin(turn)].map(v => (lake ? -v : v));
+    const along = (dam.r * Math.tan(Math.abs(to - from) / 2)) / (BLOCK / 2);
+    lay(parts, kit, name, { ...dam.at(turn), y: TOP, ry: Math.atan2(...out) }, mirrored ? -along : along);
   };
+  // From one turn round the dam to another in blocks as near their own length as goes, an `a` and a `b` by turns: the lime on
+  // a joint is half on the one and half on the other.
+  const row = (side, from, to, mirrored) => {
+    const count = Math.max(1, Math.round((Math.abs(to - from) * dam.r) / BLOCK));
+    for (let k = 0; k < count; k++) {
+      const [a, b] = [k, k + 1].map(n => from + ((to - from) * n) / count);
+      // Every other one has iron rungs, where the water under them is deep enough for a boat.
+      const boats = side === 'lake' && ground(dam.at((a + b) / 2, -dam.half - 1)) < level - 2;
+      block(`${side}.${k % 2 ? (boats ? 'c' : 'b') : 'a'}`, a, b, side === 'lake', mirrored);
+    }
+  };
+  row('lake', ...railed(1, downstreamFrom), false);
+  const beside = Math.asin(SPILLWAY.outer / (dam.r - dam.half));
+  const beyond = beside + 2 * Math.atan(BLOCK / 2 / dam.r);
+  railed(-1, downstreamFrom).forEach((end, k) => {
+    const side = k ? 1 : -1;
+    block('face', side * beside, side * beyond, false, side > 0);
+    row('valley', side * beyond, end, side > 0);
+    // Solid where the hillside leaves it bare: beside the spillway down to the river, and along under the crest.
+    obstacles.push({
+      ...inSpillway((side * (SPILLWAY.outer + 12.5)) / 2, (SPILLWAY.from + dam.toe) / 2),
+      halfX: (dam.toe - SPILLWAY.from) / 2,
+      halfZ: (12.5 - SPILLWAY.outer) / 2,
+      rotation: 0,
+      radius: 0,
+    });
+    const edge = Array.from({ length: 9 }, (_, n) => dam.at(side * beside + ((end - side * beside) * n) / 8, 5.7));
+    for (const [n, a] of edge.slice(0, -1).entries())
+      obstacles.push({ ax: a.x, az: a.z, bx: edge[n + 1].x, bz: edge[n + 1].z, radius: 0.8 });
+  });
+}
+
+/**
+ * The railings along the crest either side of the road (models/damrail.py), each with its kerb a hand over the road,
+ * with the pillars at their ends, their lamps, and the obstacles along them.
+ */
+function railings(parts, obstacles, downstreamFrom) {
+  const rail = building('damrail');
+  const set = (name, { x, z }, dx, dz, along) =>
+    lay(parts, rail, name, { x, y: KERB, z, ry: Math.atan2(-dz, dx) }, along);
   for (const side of [-1, 1]) {
     const from = side > 0 ? CREST.from : downstreamFrom;
     const count = Math.round((CREST.to - from) / BAY);
     const line = Array.from({ length: count + 1 }, (_, k) =>
       road.offset(from + ((CREST.to - from) * k) / count, side * PARAPET),
     );
-    wallAlong(
-      walls,
-      line.map(p => ({ x: p.x, z: p.z, top: KERB - 0.1, bottom: dam.crest - 2.5 })),
-      0.36,
-      true,
-    );
-    wallAlong(
-      copings,
-      line.map(p => ({ x: p.x, z: p.z, top: KERB, bottom: KERB - 0.14 })),
-      0.46,
-    );
+    let along = null;
     for (let k = 0; k < count; k++) {
       const [a, b] = [line[k], line[k + 1]];
-      const [dx, dz] = [b.x - a.x, b.z - a.z];
-      lay('bay', { ...a, dx, dz }, Math.hypot(dx, dz) / BAY);
+      along = [b.x - a.x, b.z - a.z];
+      if (!k) set('pillar', a, ...along);
+      set('bay', a, ...along, Math.hypot(...along) / BAY);
       // Solid all along, in pieces as short as the bays, so that none comes nearer the road where the crest curves.
       obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.25 });
       // A lamp every eight bays, those on one side halfway between those on the other.
-      if (k > 1 && k < count - 1 && k % 8 === (side > 0 ? 4 : 0)) lay('lamp', a);
+      if (k > 1 && k < count - 1 && k % 8 === (side > 0 ? 4 : 0)) set('lamp', a, ...along);
     }
-    for (const end of [line[0], line[count]]) lay('pillar', end);
+    set('pillar', line[count], ...along);
   }
 }
 
@@ -427,130 +236,61 @@ function basinLevel() {
   return { basin: Math.max(river + 0.06, floor + 0.08), river };
 }
 
-/** The spillway: its headworks, piers, gates and hoists, the chute and its walls, the basin, the sill, and the water. */
-function spillway(faces, parts, water, obstacles) {
-  const { head, half, wall, outer, bays, bay, piers, basin, sill } = SPILLWAY;
+/** A point of the spillway, which runs straight out from the middle of the dam: `lat` metres south and `out` downstream of its line. */
+const inSpillway = (lat, out) => ({ x: dam.cx - dam.r + out, z: dam.cz + lat });
+
+/**
+ * The spillway (models/damspill.py): its headworks with the gates, the chute and the basin, each in lengths one behind the
+ * other, and the sill; the houses of the hoists on top of it (models/hoisthouse.py), and the water.
+ */
+function spillway(parts, water, obstacles) {
+  const { half, outer, bays, from, lip, basin, sill } = SPILLWAY;
   const levels = basinLevel();
-  const middle = (o, lat = 0) => byLat(lat, o);
-  // The headworks: a block of concrete out from the crest's edge, flat on top, the bays in its downstream face.
-  const sillY = chuteY(head);
-  const openTop = TOP - BAND - 0.15;
-  {
-    const from = dam.half;
-    const p = middle((from + head) / 2);
-    const bottom = Math.min(sillY - 1.4, lowest(p.x, p.z, (head - from) / 2, outer) - 0.3);
-    parts.box(head - from, TOP - bottom, 2 * outer, CONCRETE[0], { x: p.x, y: (TOP + bottom) / 2, z: p.z });
-    // Flush with the bays' face, so it is held up all along that edge.
-    const cap = middle((from + head) / 2 - 0.025);
-    parts.box(head - from + 0.03, BAND, 2 * outer + 0.1, COPING, { x: cap.x, y: TOP - BAND / 2 + 0.03, z: cap.z });
-    for (const lat of bays) {
-      // The dark of the opening, the gate raised in the top of it on its two arms, and the hoist house over it.
-      const face = middle(head + 0.03, lat);
-      parts.box(0.06, openTop - sillY, bay, DARK, { x: face.x, y: (openTop + sillY) / 2, z: face.z });
-      // The gate spans the bay into the piers or walls either side of it.
-      const gate = middle(head + 0.1, lat);
-      const ry = Math.asin(lat / (dam.r - head));
-      parts.box(0.22, 1.1, bay + 0.2, STEEL, { x: gate.x, y: openTop - 0.6, z: gate.z, ry });
-      for (const end of [-1, 1]) {
-        const across = lat + end * (bay / 2 - 0.05);
-        const [a, b] = [middle(head + 0.2, across), middle(head + 1.5, across)];
-        parts.beam({ x: a.x, y: openTop - 0.7, z: a.z }, { x: b.x, y: sillY + 0.9, z: b.z }, 0.14, STEEL, 0.2);
-      }
-      // The house of its hoist (models/hoisthouse.py), its door towards the road.
-      const over = (from + head) / 2 + 0.3;
-      const turn = Math.asin(lat / (dam.r - over));
-      const hoist = middle(over, lat);
-      building('hoisthouse').add(parts, { x: hoist.x, y: TOP + 0.03, z: hoist.z, ry: turn - Math.PI / 2 });
-    }
-    // The piers between the bays, each with a rounded nose.
-    for (const lat of piers) {
-      const nose = head + 1.6;
-      const p0 = middle((head - 0.2 + nose) / 2, lat);
-      const low = Math.min(chuteY(nose) - 0.8, lowest(p0.x, p0.z, 1.2, 0.5) - 0.3);
-      parts.box(nose - head + 0.2, TOP - 0.05 - low, 0.9, CONCRETE[2], { x: p0.x, y: (TOP - 0.05 + low) / 2, z: p0.z });
-      const tip = middle(nose, lat);
-      parts.add(new THREE.CylinderGeometry(0.45, 0.45, TOP - 0.05 - low, 8), CONCRETE[2], {
-        x: tip.x,
-        y: (TOP - 0.05 + low) / 2,
-        z: tip.z,
-      });
-    }
-  }
-
-  // The chute's floor, from the sill of the bays down the face into the basin, solid down to the ground.
-  const into = faceOut(levels.basin - 0.35);
-  const chuteRows = [];
-  for (let o = head; o < into; o += 1.6) chuteRows.push(o);
-  chuteRows.push(into);
-  prismAlong(
-    faces,
-    chuteRows.map(o => {
-      const [a, b] = [byLat(-half, o), byLat(half, o)];
-      const low = Math.min(ground(a), ground(b), ground(byLat(0, o)));
-      return { a: [a.x, a.z], b: [b.x, b.z], top: chuteY(o), bottom: Math.min(chuteY(o) - 0.6, low - 0.3) };
-    }),
-  );
-
-  // The walls either side, as tall as the headworks by the bays, then low down the chute and round the basin.
-  const wallTop = o => {
-    if (o <= head + 1.6) return TOP - 0.05;
-    const low = Math.max(chuteY(o) + 1.2, levels.basin + 1);
-    return o >= head + 4 ? low : TOP - 0.05 + ((low - TOP + 0.05) * (o - head - 1.6)) / 2.4;
+  const kit = building('damspill');
+  const set = (name, out, y, along = 1) => {
+    const own = kit.hinge(name);
+    const frame = standing({ ...inSpillway(0, out), y, ry: Math.PI / 2 }).multiply(stretched(1, 1, along));
+    setDown(parts, kit, frame.multiply(moved(-own.x, -own.y, -own.z)), [name]);
   };
-  const wallOuts = [head - 0.1, head + 1.6, head + 4];
-  for (let o = head + 5.5; o < basin; o += 1.5) wallOuts.push(o);
-  wallOuts.push(basin);
-  for (const side of [-1, 1]) {
-    const lat = side * (half + wall / 2);
-    wallAlong(
-      faces,
-      wallOuts.map(o => {
-        const p = byLat(lat, o);
-        return { x: p.x, z: p.z, top: wallTop(o), bottom: Math.min(faceY(o) - 1.2, lowest(p.x, p.z, 0.8, 0.4) - 0.6) };
-      }),
-      wall,
-    );
-  }
-  // The basin's end: a wall in from each side, and the low sill between them that the water spills over.
-  const ends = [basin - wall, basin];
-  for (const side of [-1, 1]) {
-    const [a, b] = [byLat(side * sill, (ends[0] + ends[1]) / 2), byLat(side * half, (ends[0] + ends[1]) / 2)];
-    const bottom = Math.min(ground(a), ground(b)) - 0.6;
-    wallAlong(
-      faces,
-      [a, b].map(p => ({ x: p.x, z: p.z, top: levels.basin + 1, bottom })),
-      wall,
-    );
-  }
-  {
-    const p = byLat(0, (ends[0] + ends[1]) / 2);
-    const bottom = Math.min(levels.river, lowest(p.x, p.z, wall / 2, sill)) - 0.6;
-    parts.box(wall, levels.basin - bottom, 2 * sill, CONCRETE[3], { x: p.x, y: (levels.basin + bottom) / 2, z: p.z });
-  }
-  // The spillway is solid from the crest's edge to the basin's end, walls and all.
-  {
-    const from = dam.half + 0.2;
-    const p = byLat(0, (from + basin) / 2);
-    obstacles.push({ x: p.x, z: p.z, halfX: (basin - from) / 2, halfZ: outer, rotation: 0, radius: 0 });
-  }
+  set('head', 0, TOP);
+  for (const lat of bays)
+    building('hoisthouse').add(parts, { ...inSpillway(lat, 6.7), y: TOP + 0.03, ry: -Math.PI / 2 });
+  // Down to where the chute goes under the water of the basin.
+  const into = dam.half + (TOP + 0.25 - levels.basin) * dam.batter;
+  let out = SPILLWAY.head;
+  for (; out < into; out += SPILLWAY.chute) set('chute', out, chuteY(out));
+  const end = basin - SPILLWAY.end;
+  const count = Math.round((end - out) / SPILLWAY.length);
+  const long = (end - out) / count;
+  for (let k = 0; k < count; k++) set('basin', out + k * long, levels.basin, long / SPILLWAY.length);
+  // A little lower, so that the water has a way over it.
+  set('sill', end, levels.basin - 0.06);
+  // It is solid from the crest's edge to the basin's end, walls and all.
+  obstacles.push({
+    ...inSpillway(0, (from + basin) / 2),
+    halfX: (basin - from) / 2,
+    halfZ: outer,
+    rotation: 0,
+    radius: 0,
+  });
 
   // The water: a sheet sliding from under the gates down the chute, streaked along its length,
   // levelling out in the basin and spilling over the sill into the river.
   const at = (lat, o, y) => {
-    const p = byLat(lat, o);
+    const p = inSpillway(lat, o);
     return [p.x, y, p.z];
   };
   const strips = 12;
-  const flow = [];
-  for (let o = head + 0.05; o < into; o += 1.6) flow.push({ o, y: chuteY(o) + 0.1 });
-  flow.push({ o: into, y: levels.basin });
-  flow.push({ o: ends[0], y: levels.basin });
-  flow.push({ o: ends[1] + 0.05, y: levels.basin });
-  flow.push({ o: ends[1] + 0.9, y: levels.river + 0.03 });
+  const flow = [{ o: lip - 0.8, y: chuteY(lip) + 0.1 }];
+  for (let o = lip; o < into - 0.5; o += 1.6) flow.push({ o, y: chuteY(o) + 0.1 });
+  flow.push({ o: into + 0.1, y: levels.basin });
+  flow.push({ o: end, y: levels.basin });
+  flow.push({ o: basin + 0.05, y: levels.basin });
+  flow.push({ o: basin + 0.9, y: levels.river + 0.03 });
   for (let k = 0; k < flow.length - 1; k++) {
     const [a, b] = [flow[k], flow[k + 1]];
-    // Past the sill only the middle spills, as wide as the gap in the basin's end.
-    const width = a.o >= ends[1] ? sill - 0.1 : half;
+    // At the sill only the middle spills, as wide as the gap in the basin's end.
+    const width = a.o >= end ? sill - 0.02 : half;
     for (let j = 0; j < strips; j++) {
       const [l0, l1] = [-width + (2 * width * j) / strips, -width + (2 * width * (j + 1)) / strips];
       water.push({ corners: [at(l0, a.o, a.y), at(l1, a.o, a.y), at(l1, b.o, b.y), at(l0, b.o, b.y)], strip: j });
@@ -558,102 +298,28 @@ function spillway(faces, parts, water, obstacles) {
   }
 }
 
-/** The power station at the dam's foot, its penstocks down the face into its back, and the obstacle for it. */
+/**
+ * The power station at the dam's foot (models/damstation.py): its hall, its front towards the yard and its floor level with
+ * it, and the penstocks down the dam's face into its back (models/damintake.py); and what is solid of them.
+ */
 function powerStation(parts, obstacles) {
   const lat = (STATION.lat[0] + STATION.lat[1]) / 2;
   const out = (STATION.out[0] + STATION.out[1]) / 2;
   const turn = Math.asin(lat / (dam.r - out));
   const middle = dam.at(turn, out);
-  const frame = localFrame(middle.x, middle.z, turn);
   const halfX = (STATION.out[1] - STATION.out[0]) / 2;
   const halfZ = (STATION.lat[1] - STATION.lat[0]) / 2;
-  // Its floor level with the yard it opens onto, its roof clear of any ground behind it.
-  const floor = station.height + 0.1;
-  let [low, high] = [Infinity, -Infinity];
-  for (let lx = -halfX; lx <= halfX + 0.01; lx += halfX / 3)
-    for (let lz = -halfZ; lz <= halfZ + 0.01; lz += halfZ / 4) {
-      const g = ground(frame(lx, lz));
-      low = Math.min(low, g);
-      high = Math.max(high, g);
-    }
-  const roof = Math.max(floor + 11.5, high + 1.2);
-  const at = (lx, y, lz) => ({ ...frame(lx, lz), y, ry: turn });
-  parts.box(2 * halfX, roof - floor, 2 * halfZ, RENDER, at(0, (roof + floor) / 2, 0));
-  const foot = Math.min(low, floor) - 0.4;
-  parts.box(2 * halfX + 0.3, floor + 1 - foot, 2 * halfZ + 0.3, PLINTH, at(0, (floor + 1 + foot) / 2, 0));
-  // A flat roof inside a low parapet with a coping, and a cornice band under it.
-  parts.box(2 * halfX + 0.2, 0.3, 2 * halfZ + 0.2, ROOF, at(0, roof + 0.05, 0));
-  for (const side of [-1, 1]) {
-    parts.box(0.3, 0.7, 2 * halfZ + 0.5, COPING, at(side * (halfX + 0.1), roof + 0.35, 0));
-    parts.box(2 * halfX + 0.5, 0.7, 0.3, COPING, at(0, roof + 0.35, side * (halfZ + 0.1)));
-  }
-  parts.box(2 * halfX + 0.16, 0.5, 2 * halfZ + 0.16, COPING, at(0, roof - 0.6, 0));
-  /**
-   * A tall window `width` across from the height `from` to `to`: its surround on the wall at `wall`,
-   * the glass and its bars just in front at `pane`, both turned by `ry` to lie across the wall.
-   */
-  const tallWindow = (wall, pane, ry, width, from, to) => {
-    const [h, y] = [to - from, (from + to) / 2];
-    parts.box(width + 0.3, h + 0.3, 0.08, FRAME, { x: wall.x, y, z: wall.z, ry });
-    parts.box(width, h, 0.1, GLASS, { x: pane.x, y, z: pane.z, ry });
-    parts.box(0.1, h, 0.14, FRAME, { x: pane.x, y, z: pane.z, ry });
-    for (let bar = from + 1.6; bar < to - 0.4; bar += 1.6)
-      parts.box(width, 0.08, 0.14, FRAME, { x: pane.x, y: bar, z: pane.z, ry });
-    parts.box(width + 0.5, 0.14, 0.3, COPING, { x: wall.x, y: from - 0.18, z: wall.z, ry });
-  };
-  const sill = floor + 2.2;
-  const head = roof - 1.7;
-  // The front, towards the yard: three tall windows between pilasters, and the big door for the machines.
-  for (const lz of [-4.7, -2.1, 0.5])
-    tallWindow(frame(halfX + 0.03, lz), frame(halfX + 0.06, lz), turn + Math.PI / 2, 1.6, sill, head);
-  for (const lz of [-3.4, -0.8, 1.8])
-    parts.box(0.2, roof - floor - 1.2, 0.5, COPING, at(halfX + 0.08, floor + (roof - floor - 1.2) / 2, lz));
-  parts.box(0.12, 4.6, 3.6, SHUTTER, at(halfX + 0.05, floor + 2.3, 3.95));
-  for (let y = floor + 0.5; y < floor + 4.5; y += 0.5) parts.box(0.06, 0.05, 3.5, '#6a7175', at(halfX + 0.13, y, 3.95));
-  parts.box(0.6, 0.18, 4.4, COPING, at(halfX + 0.3, floor + 4.9, 3.95));
-  // The two ends: windows high up.
-  for (const side of [-1, 1]) {
-    const ry = turn + (side > 0 ? 0 : Math.PI);
-    // Not where the hillside comes up the end wall.
-    for (const lx of [-2, 2])
-      if (ground(frame(lx, side * (halfZ + 0.5))) < roof - 7)
-        tallWindow(frame(lx, side * (halfZ + 0.03)), frame(lx, side * (halfZ + 0.06)), ry, 1.4, roof - 6.5, head);
-  }
+  for (const name of ['damstation', 'damintake'])
+    building(name).add(parts, { ...middle, y: station.height + 0.1, ry: turn + Math.PI / 2 });
   obstacles.push({ x: middle.x, z: middle.z, halfX, halfZ, rotation: turn, radius: 0 });
-
-  // The penstocks: out of an anchor block on the face, down on saddles, into the back of the hall.
-  const up = new THREE.Vector3(0, 1, 0);
-  const reach = STATION.out[0] - STATION.intake;
-  {
-    const [south, north] = [Math.min(...STATION.penstocks) - 1.8, Math.max(...STATION.penstocks) + 4];
-    const p = frame(-halfX - reach + 0.6, (south + north) / 2 - lat);
-    const pipeY = faceY(dam.local(p.x, p.z).out) + 0.45;
-    const bottom = Math.min(pipeY - 2.1, lowest(p.x, p.z, 1.5, (north - south) / 2, turn) - 0.3);
-    parts.box(3, pipeY + 1.3 - bottom, north - south, CONCRETE[1], { ...p, y: (pipeY + 1.3 + bottom) / 2, ry: turn });
-    obstacles.push({ x: p.x, z: p.z, halfX: 1.5, halfZ: (north - south) / 2, rotation: turn, radius: 0 });
-  }
-  for (const pipeLat of STATION.penstocks) {
-    const lz = pipeLat - lat;
-    const start = frame(-halfX - reach, lz);
-    const end = frame(-halfX + 0.1, lz);
-    const a = new THREE.Vector3(start.x, faceY(dam.local(start.x, start.z).out) + 0.45, start.z);
-    const b = new THREE.Vector3(end.x, floor + 6.5, end.z);
-    const direction = b.clone().sub(a);
-    const rotation = new THREE.Quaternion().setFromUnitVectors(up, direction.clone().normalize());
-    const pipe = (t, radius, length, color) =>
-      parts.add(
-        new THREE.CylinderGeometry(radius, radius, length, 12),
-        color,
-        new THREE.Matrix4().compose(a.clone().lerp(b, t), rotation, new THREE.Vector3(1, 1, 1)),
-      );
-    pipe(0.5, 1, direction.length(), PIPE);
-    for (const t of [0.3, 0.62, 0.97]) pipe(t, 1.16, 0.3, PIPE_DARK);
-    for (const t of [0.3, 0.62]) {
-      const p = a.clone().lerp(b, t);
-      const base = Math.min(faceY(dam.local(p.x, p.z).out) - 0.6, lowest(p.x, p.z, 0.3, 0.7, turn) - 0.3);
-      parts.box(0.6, p.y - 0.4 - base, 1.4, CONCRETE[2], { x: p.x, y: (p.y - 0.4 + base) / 2, z: p.z, ry: turn });
-    }
-  }
+  // The block on the face that the pipes come out of.
+  const [south, north] = [Math.min(...STATION.penstocks) - 1.8, Math.max(...STATION.penstocks) + 4];
+  const p = localFrame(
+    middle.x,
+    middle.z,
+    turn,
+  )(STATION.intake + 0.6 - (out - halfX) - halfX, (south + north) / 2 - lat);
+  obstacles.push({ x: p.x, z: p.z, halfX: 1.5, halfZ: (north - south) / 2, rotation: turn, radius: 0 });
 }
 
 /** The keeper's house at the north end of the crest (models/damhouse.py), its gable towards the road; returns its obstacle. */
@@ -667,63 +333,42 @@ function keepersHouse(parts, obstacles) {
   return box;
 }
 
-/** A line of buoys across the water before the dam, on a rope from one to the next. */
+/** A line of buoys across the water before the dam (models/buoys.py), on a rope from the one shore to the other, a float at either end. */
 function buoys(parts) {
-  const placed = [];
+  const kit = building('buoys');
+  const line = [];
   for (let turn = -0.3; turn <= 0.3001; turn += 0.05) {
     const p = dam.at(turn, -24);
-    if (terrainHeight(p.x, p.z) > level - 1.5 || Math.abs(waterLevel(p.x, p.z) - level) > 0.05) continue;
-    placed.push(p);
+    if (terrainHeight(p.x, p.z) < level - 1.5 && Math.abs(waterLevel(p.x, p.z) - level) < 0.05) line.push(p);
   }
-  placed.forEach((p, k) => {
-    parts.add(new THREE.ConeGeometry(0.36, 0.8, 8), BUOYS[k % 2], { x: p.x, y: level + 0.2, z: p.z });
-    const next = placed[k + 1];
-    if (next && Math.hypot(next.x - p.x, next.z - p.z) < 10)
-      parts.beam({ x: p.x, y: level + 0.02, z: p.z }, { x: next.x, y: level + 0.02, z: next.z }, 0.05, '#e3d9b8');
-  });
+  for (const [k, p] of line.slice(0, -1).entries()) {
+    const [dx, dz] = [line[k + 1].x - p.x, line[k + 1].z - p.z];
+    lay(parts, kit, 'length', { ...p, y: level, ry: Math.atan2(-dz, dx) }, Math.hypot(dx, dz) / 9);
+  }
+  lay(parts, kit, 'float', { ...line[0], y: level, ry: -Math.PI / 2 }, -1);
+  lay(parts, kit, 'float', { ...line.at(-1), y: level, ry: -Math.PI / 2 });
 }
 
 export const buildGorgeDam = (group, obstacles) => runToEnd(gorgeDamSlices(group, obstacles));
 
 /** The same, a slice at a time (see core/slices.js). */
 export function* gorgeDamSlices(group, obstacles) {
-  const faces = surface();
-  const concreteFaces = surface();
-  const kerbs = surface();
-  const walls = surface();
-  const copings = surface();
-  const parts = new PartsBuilder();
   const build = new PartsBuilder({ bevel: 0.06 });
   const water = [];
 
   const house = keepersHouse(build, obstacles);
   const downstreamFrom = downstreamStart(house);
-  downstreamFace(faces, railed(-1, downstreamFrom));
+  wall(build, obstacles, downstreamFrom);
   yield 'gorgedam';
-  upstreamFace(faces, railed(1, downstreamFrom));
+  railings(build, obstacles, downstreamFrom);
   yield 'gorgedam';
-  parts.add(faces.geometry(), faceColour);
-  yield 'gorgedam';
-
-  walkways(kerbs, downstreamFrom);
-  yield 'gorgedam';
-  railings(walls, copings, build, obstacles, downstreamFrom);
-  yield 'gorgedam';
-  spillway(concreteFaces, build, water, obstacles);
-  parts.add(concreteFaces.geometry(), CONCRETE[0]);
-  parts.add(kerbs.geometry(), COPING);
-  parts.add(walls.geometry(), CONCRETE[2]);
-  parts.add(copings.geometry(), COPING);
+  spillway(build, water, obstacles);
   yield 'gorgedam';
   powerStation(build, obstacles);
   yield 'gorgedam';
   buoys(build);
   yield 'gorgedam';
 
-  const body = parts.mesh();
-  yield 'gorgedam';
-  body.name = 'gorge-dam';
-  group.add(body);
   const pieces = build.mesh();
   yield 'gorgedam';
   pieces.name = 'gorge-dam-buildings';

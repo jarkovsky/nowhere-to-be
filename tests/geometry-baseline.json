@@ -1346,6 +1346,10 @@
   "landmark.gorgecastle": {
     "drive-in at -203.4, 88.8, 1319.7": "The gate tower's foot is taken as one outline, and the middle of it is the open passage that the way into the courtyard goes through. The piers either side of it are solid from the ground up."
   },
+  "landmark.gorgedam": {
+    "drive-in at 204.4, 59.2, 1380.2": "Where the dam's face runs into the gorge's side its foot lies metres under the hillside, and the check takes the wall from there. Where the concrete stands clear of the ground it is solid all along, and no car gets to its foot.",
+    "drive-in at 203.5, 59.2, 1312.5": "Where the dam's face runs into the gorge's side its foot lies metres under the hillside, and the check takes the wall from there. Where the concrete stands clear of the ground it is solid all along, and no car gets to its foot."
+  },
   "landmark.gorgesites": {
     "gap-under at -66.8, 60.5, 1438.4": "The landing stage's bearers lie on the bank at one end and on its piles over the water: the head stands out a foot past the last pair.",
     "gap-under at -66.0, 60.5, 1438.4": "The landing stage's bearers lie on the bank at one end and on its piles over the water: the head stands out a foot past the last pair.",
