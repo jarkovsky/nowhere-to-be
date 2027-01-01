@@ -16,7 +16,7 @@
 #     crown of scrolls round its roof (here a plain flared rim) and a knob on top; 3 m from the pier to the knob
 #
 # Nodes, each about its own foot, the middle of the kerb's top, X along the railing (see kit/house), and side by side
-# here: `bay`, a post and the rails from it to the next, 2.5 m on; `pillar`, for the two ends; `lamp`, whose pier stands
+# here: `bay`, a post and the rails from it to the next, 2.5 m on, and the kerb under them; `pillar`, for the two ends; `lamp`, whose pier stands
 # over the post where it is set down. The game lays them along the crest (src/world/landmarks/gorgedam.js).
 import math
 import os
@@ -38,7 +38,7 @@ SUNK = 0.12
 #: Where the pillar and the lamp stand in this file, beside the bay.
 PILLAR, LAMPPOST = (-1.2, 0, 0), (-2.4, 0, 0)
 CONCRETE, RAIL, CAP = '#c6c1b3', ['#bdb8aa', '#c3beb0', '#b7b2a4', '#c0bbad'], '#aeaa9d'
-PIER, PIER_CAP = '#bcb6a6', '#cfc9ba'
+PIER, PIER_CAP, KERB = '#bcb6a6', '#cfc9ba', '#d3cec0'
 IRON, IRON_LIGHT = '#33443e', '#3d5049'
 
 start()
@@ -58,6 +58,9 @@ across = WIDE / 2 / math.cos(math.pi / 8)
 house.lathe((0, 0, 0), [(across, -SUNK), (across, TALL - 0.06, CAP), (across * 0.62, TALL - 0.012), (0.0, TALL)], CONCRETE, 8, 30, math.pi / 8)
 for y, colour in zip(RAILS, RAIL):
     house.pipe([(0.06, y, 0), (BAY - 0.06, y, 0)], ROUND, colour, 6)
+# The kerb they stand on, a hair longer than the bay so that no joint shows light: a coping over its foot in the walkway.
+house.box((-0.01, -0.13, -0.23), (BAY + 0.01, 0.0, 0.23), KERB, bevel=0.03)
+house.box((-0.01, -0.5, -0.18), (BAY + 0.01, -0.12, 0.18), toned(KERB, 0.9))
 bay = house.node('bay')
 bake_shade([bay], floor=False, reach=0.5, darkest=0.62)
 darken_low(bay, 0.0, 0.4, 0.1)
@@ -103,6 +106,7 @@ h = WIDE / 2
 house.box((-h, -SUNK, -h), (h, TALL - 0.02, h), CONCRETE)
 for y in RAILS:
     house.pipe([(0.06, y, 0), (BAY - 0.06, y, 0)], ROUND * 1.25, RAIL[0], 3)
+house.box((-0.01, -0.5, -0.22), (BAY + 0.01, 0.0, 0.22), KERB)
 far_bay = far_node(house, 'far.bay')
 seen_as([far_bay], [bay])
 house.loft([[Vector((x * s, y, z * s)) for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))]

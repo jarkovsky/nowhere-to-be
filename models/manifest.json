@@ -222,6 +222,23 @@
         { "name": "far", "parent": null, "triangles": 68 }
       ]
     },
+    "beaverworks": {
+      "kind": "landmark",
+      "source": "b7f9a73a184b3d5d",
+      "file": "1a4041e67a6e1725",
+      "blender": "5.2.1",
+      "bytes": 127440,
+      "triangles": 1518,
+      "far": 390,
+      "nodes": [
+        { "name": "dam", "parent": null, "triangles": 308 },
+        { "name": "far.dam", "parent": null, "triangles": 120 },
+        { "name": "far.lodge", "parent": null, "triangles": 270 },
+        { "name": "lodge", "parent": null, "triangles": 714 },
+        { "name": "stump.a", "parent": null, "triangles": 220 },
+        { "name": "stump.b", "parent": null, "triangles": 276 }
+      ]
+    },
     "beehive": {
       "kind": "prop",
       "source": "8f07e1d07a645454",
@@ -512,6 +529,21 @@
         { "name": "trim", "parent": null, "triangles": 3288 },
         { "name": "wheel.front", "parent": null, "triangles": 692 },
         { "name": "wheel.rear", "parent": null, "triangles": 692 }
+      ]
+    },
+    "buoys": {
+      "kind": "landmark",
+      "source": "7a7825a114cc6053",
+      "file": "e293ebca60e930b3",
+      "blender": "5.2.1",
+      "bytes": 29636,
+      "triangles": 664,
+      "far": 104,
+      "nodes": [
+        { "name": "far.float", "parent": null, "triangles": 32 },
+        { "name": "far.length", "parent": null, "triangles": 72 },
+        { "name": "float", "parent": null, "triangles": 302 },
+        { "name": "length", "parent": null, "triangles": 362 }
       ]
     },
     "bus": {
@@ -1328,6 +1360,29 @@
         { "name": "far", "parent": null, "triangles": 124 }
       ]
     },
+    "damcrest": {
+      "kind": "landmark",
+      "source": "3184b1499e6b601e",
+      "file": "919ee2bcfdcfaabe",
+      "blender": "5.2.1",
+      "bytes": 225108,
+      "triangles": 3298,
+      "far": 668,
+      "nodes": [
+        { "name": "face", "parent": null, "triangles": 988 },
+        { "name": "far.face", "parent": null, "triangles": 162 },
+        { "name": "far.lake.a", "parent": null, "triangles": 106 },
+        { "name": "far.lake.b", "parent": null, "triangles": 106 },
+        { "name": "far.lake.c", "parent": null, "triangles": 106 },
+        { "name": "far.valley.a", "parent": null, "triangles": 94 },
+        { "name": "far.valley.b", "parent": null, "triangles": 94 },
+        { "name": "lake.a", "parent": null, "triangles": 416 },
+        { "name": "lake.b", "parent": null, "triangles": 390 },
+        { "name": "lake.c", "parent": null, "triangles": 754 },
+        { "name": "valley.a", "parent": null, "triangles": 388 },
+        { "name": "valley.b", "parent": null, "triangles": 362 }
+      ]
+    },
     "damhouse": {
       "kind": "landmark",
       "source": "8ff4914e67d3fdf5",
@@ -1342,21 +1397,66 @@
         { "name": "smoke", "parent": null, "triangles": 0 }
       ]
     },
+    "damintake": {
+      "kind": "landmark",
+      "source": "907a5e05b60e0c96",
+      "file": "b383181fc29243b7",
+      "blender": "5.2.1",
+      "bytes": 81260,
+      "triangles": 1132,
+      "far": 320,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 320 },
+        { "name": "penstocks", "parent": null, "triangles": 1132 }
+      ]
+    },
     "damrail": {
       "kind": "prop",
-      "source": "d3f6d5ccd456328f",
-      "file": "e81f639a333ed6b9",
+      "source": "7809bbfe5230223e",
+      "file": "6108f38310974bab",
       "blender": "5.2.1",
-      "bytes": 54016,
-      "triangles": 574,
-      "far": 180,
+      "bytes": 57424,
+      "triangles": 606,
+      "far": 192,
       "nodes": [
-        { "name": "bay", "parent": null, "triangles": 126 },
-        { "name": "far.bay", "parent": null, "triangles": 44 },
+        { "name": "bay", "parent": null, "triangles": 158 },
+        { "name": "far.bay", "parent": null, "triangles": 56 },
         { "name": "far.lamp", "parent": null, "triangles": 92 },
         { "name": "far.pillar", "parent": null, "triangles": 44 },
         { "name": "lamp", "parent": null, "triangles": 380 },
         { "name": "pillar", "parent": null, "triangles": 68 }
+      ]
+    },
+    "damspill": {
+      "kind": "landmark",
+      "source": "39180a6ef7b7fd4b",
+      "file": "1cf2d8eb7cab6366",
+      "blender": "5.2.1",
+      "bytes": 157940,
+      "triangles": 1870,
+      "far": 524,
+      "nodes": [
+        { "name": "basin", "parent": null, "triangles": 204 },
+        { "name": "chute", "parent": null, "triangles": 382 },
+        { "name": "far.basin", "parent": null, "triangles": 100 },
+        { "name": "far.chute", "parent": null, "triangles": 68 },
+        { "name": "far.head", "parent": null, "triangles": 284 },
+        { "name": "far.sill", "parent": null, "triangles": 72 },
+        { "name": "head", "parent": null, "triangles": 1212 },
+        { "name": "sill", "parent": null, "triangles": 72 }
+      ]
+    },
+    "damstation": {
+      "kind": "landmark",
+      "source": "a9f2a0dc437b1787",
+      "file": "8315aeb960f0f581",
+      "blender": "5.2.1",
+      "bytes": 245880,
+      "triangles": 3124,
+      "far": 312,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 312 },
+        { "name": "hall", "parent": null, "triangles": 3124 }
       ]
     },
     "dawnballoon": {
