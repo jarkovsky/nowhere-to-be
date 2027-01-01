@@ -16,7 +16,7 @@ import { HULL_RED, ROPE, WHITE, bollard, hull, inFrame, rope } from './port.js';
 import { clearOfRoads, hall, hallTop } from './porthalls.js';
 import { townHouseSlices } from './porthouses.js';
 import { goodsOn } from './quaystores.js';
-import { quarter, shadowOnly } from './harbourkit.js';
+import { shadowOnly } from './harbourkit.js';
 import { Faces } from './house.js';
 
 const GLASS = '#3c4a52';
@@ -275,11 +275,11 @@ export function* portTownSlices(group, obstacles) {
     }
     yield 'halls';
   }
-  // The town's houses, in two parts of it: each drawn whole from near to and in plain shapes from further off.
-  const [below, above] = [quarter(), quarter()];
-  yield* townHouseSlices(({ x, z }) => (x < 1140 && z > 120 ? above : below), obstacles, random);
+  // The town's houses, in two parts of it: each a mesh of its own, out of sight by itself.
+  const [below, above] = [new PartsBuilder(), new PartsBuilder()];
+  yield* townHouseSlices(({ x, z }) => (x < 1140 && z > 120 ? above : below), obstacles);
   for (const part of [below, above]) {
-    group.add(yield* part.objectSlices());
+    if (!part.isEmpty) group.add(yield* part.meshSlices());
     yield 'houses';
   }
   // The trawlers' and the tug's lines to the bollards along the quay.

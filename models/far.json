@@ -1,4 +1,5 @@
 {
+  "archhouse": { "apart": 0.441, "outline": 0.088 },
   "balancedrock": { "apart": 0.825, "outline": 0.354 },
   "baleloader": { "apart": 0.276, "outline": 0.276 },
   "beehive": { "apart": 0.307, "outline": 0.307 },
@@ -33,6 +34,7 @@
   "fruitstall": { "apart": 0.237, "outline": 0.148 },
   "gablerorbu": { "apart": 0.263, "outline": 0.263 },
   "greatarch": { "apart": 0.8, "outline": 0.64 },
+  "harbouroffice": { "apart": 0.507, "outline": 0.254 },
   "haybarn/east": { "apart": 3.162, "outline": 1.113 },
   "haybarn/west": { "apart": 3.155, "outline": 1.638 },
   "hipcottage": { "apart": 4.103, "outline": 0.885 },
@@ -48,6 +50,7 @@
   "landingstage/bay": { "apart": 0.153, "outline": 0.153 },
   "landingstage/line": { "apart": 0.211, "outline": 0.211 },
   "landingstage/ramp": { "apart": 0.25, "outline": 0.1 },
+  "lanehouse": { "apart": 0.309, "outline": 0.231 },
   "lathtower": { "apart": 0.443, "outline": 0.443 },
   "leantohouse": { "apart": 0.286, "outline": 0.143 },
   "lighthouse": { "apart": 2.813, "outline": 0.804 },
@@ -70,8 +73,12 @@
   "picnictable": { "apart": 0.344, "outline": 0.344 },
   "pillbox": { "apart": 0.28, "outline": 0.168 },
   "plough": { "apart": 0.55, "outline": 0.2 },
+  "portyard/pot": { "apart": 0.067, "outline": 0.024 },
+  "portyard/rose": { "apart": 0.157, "outline": 0.067 },
+  "portyard/tub": { "apart": 0.169, "outline": 0.11 },
   "prospector": { "apart": 1.215, "outline": 0.608 },
   "pumpkin": { "apart": 0.035, "outline": 0.032 },
+  "quaychurch": { "apart": 0.686, "outline": 0.137 },
   "redtower": { "apart": 0.398, "outline": 0.398 },
   "ridgetent/ends": { "apart": 0.12, "outline": 0.09 },
   "ridgetent/frame": { "apart": 0.059, "outline": 0.059 },
@@ -100,6 +107,7 @@
   "turfhouse": { "apart": 0.309, "outline": 0.247 },
   "waymark": { "apart": 0.176, "outline": 0.154 },
   "wayshrine": { "apart": 0.221, "outline": 0.193 },
+  "wharfhouse": { "apart": 0.479, "outline": 0.096 },
   "whitechurch": { "apart": 0.354, "outline": 0.118 },
   "winchpost": { "apart": 0.599, "outline": 0.599 }
 }

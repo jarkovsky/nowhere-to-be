@@ -1,9 +1,9 @@
-// What the harbour town's brick and boarded houses, its church and the halls on its quays are built
-// with (see porthouses.js and porthalls.js), on top of the walls with real openings of
-// newtownwalls.js: courses and piers of brick, upright boards, panelled doors on steps, shutters,
-// stepped gables, chimneys with pots, ribbed metal, sliding gates and roofs of sheets. A Building
-// is raised twice at once: as it is seen from near to, and as it is from far off, where the same
-// walls, windows and roofs are a few flat faces each.
+// What the halls and stores on the harbour town's quays and the houses of the island's are built with (see
+// porthalls.js, quaystores.js and islandtown.js), on top of the walls with real openings of
+// newtownwalls.js: courses and piers of brick, upright boards, panelled doors on steps, chimneys
+// with pots, ribbed metal, sliding gates and roofs of sheets. A Building is raised twice at once: as
+// it is seen from near to, and as it is from far off, where the same walls, windows and roofs are a
+// few flat faces each.
 import * as THREE from 'three';
 import { PartsBuilder } from '../build.js';
 import { SHADOW_LAYER } from '../scatter.js';
@@ -111,28 +111,6 @@ export function addBricks(faces, name, box, openings, { base, top, color, random
 /** A row of upright bricks over an opening, flat or standing out a little in another colour, and a sill of brick on edge under a window. */
 export function addLintel(faces, name, box, { u, v, w, h }, color, { high = 0.24, wide = 0.12, out = 0.03 } = {}) {
   slabOn(faces, wallOf(name, box), [u - w / 2 - wide, v + h, u + w / 2 + wide, v + h + high], out, color);
-}
-
-/** A pair of shutters, folded back either side of the window `o` on the wall `name` of `box`. */
-export function addShutters(faces, name, box, { u, v, w, h }, color, wide = 0.42) {
-  const on = wallOf(name, box);
-  for (const side of [-1, 1]) {
-    const middle = u + side * (w / 2 + wide / 2 + 0.05);
-    slabOn(faces, on, [middle - wide / 2, v - 0.02, middle + wide / 2, v + h + 0.02], 0.05, color);
-    for (const [a, b] of [
-      [0.08, 0.46],
-      [0.54, 0.92],
-    ])
-      patch(
-        faces,
-        on,
-        [middle - wide / 2 + 0.07, v + h * a, middle + wide / 2 - 0.07, v + h * b],
-        0.06,
-        toned(color, 0.8),
-        [1.05],
-        [0.85],
-      );
-  }
 }
 
 /** A flat pane on a wall as it is from far off, as bright at night as the near one's. */
@@ -279,31 +257,6 @@ export function addChimney(faces, x, z, low, top, color, { wide = 0.7, deep = 0.
     const px = x + (pots > 1 ? (k - 0.5) * wide * 0.5 : 0);
     faces.box([px - 0.09, top, z - 0.09], [px + 0.09, top + 0.3, z + 0.09], '#a8613f', { open: ['bottom'] });
     faces.box([px - 0.06, top + 0.3, z - 0.06], [px + 0.06, top + 0.32, z + 0.06], '#2b2725', { open: ['bottom'] });
-  }
-}
-
-/**
- * The front of a gable carried up in steps above the roof behind it, on the wall `name` of `box`, whose walls end at `top` and whose
- * roof comes to `ridge`: `count` steps a side, each capped with stone.
- */
-export function addStepGable(faces, name, box, { top, ridge, count = 4, color, cap = STONE, thick = 0.3 }) {
-  const on = wallOf(name, box);
-  const half = on.half + 0.12;
-  const rise = (ridge + 0.55 - top) / count;
-  for (let k = 0; k < count; k++) {
-    const reach = half * (1 - k / count) + (k === count - 1 ? 0.12 : 0);
-    const [v0, v1] = [k ? top + rise * k : top - 0.35, top + rise * (k + 1)];
-    slabOn(faces, on, [-reach, v0, reach, v1], 0.06, color, { d0: -thick });
-    const [ax, , az] = on.out;
-    // Its back, which stands clear of the roof.
-    patch(faces, { at: (u, v, d) => on.at(-u, v, -d - thick), out: [-ax, 0, -az] }, [-reach, v0, reach, v1], 0, color, [
-      0.8,
-    ]);
-    const inner = k === count - 1 ? 0 : half * (1 - (k + 1) / count);
-    for (const side of inner ? [-1, 1] : [1]) {
-      const [a, b] = inner ? [side * (inner - 0.02), side * (reach + 0.05)] : [-reach - 0.05, reach + 0.05];
-      slabOn(faces, on, [Math.min(a, b), v1, Math.max(a, b), v1 + 0.11], 0.11, cap, { d0: -thick - 0.05 });
-    }
   }
 }
 

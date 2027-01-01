@@ -71,6 +71,23 @@
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
+    "archhouse": {
+      "kind": "prop",
+      "source": "01500898c7e64043",
+      "file": "9239374a0440d718",
+      "blender": "5.2.1",
+      "bytes": 143464,
+      "triangles": 2052,
+      "far": 260,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 144 },
+        { "name": "far.roof", "parent": null, "triangles": 44 },
+        { "name": "far.walls", "parent": null, "triangles": 72 },
+        { "name": "house", "parent": null, "triangles": 1300 },
+        { "name": "roof", "parent": null, "triangles": 252 },
+        { "name": "walls", "parent": null, "triangles": 500 }
+      ]
+    },
     "arcticfox": {
       "kind": "animal",
       "source": "d911efd98bf3326c",
@@ -2550,6 +2567,19 @@
         { "name": "window.c", "parent": null, "triangles": 56 }
       ]
     },
+    "harbouroffice": {
+      "kind": "landmark",
+      "source": "db2460e9a216f255",
+      "file": "293c3ea2603ab9ae",
+      "blender": "5.2.1",
+      "bytes": 267728,
+      "triangles": 4166,
+      "far": 750,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 750 },
+        { "name": "office", "parent": null, "triangles": 4166 }
+      ]
+    },
     "haybarn": {
       "kind": "prop",
       "source": "9e242fae634e1a67",
@@ -3316,6 +3346,23 @@
         { "name": "post", "parent": null, "triangles": 12 },
         { "name": "rail", "parent": null, "triangles": 36 },
         { "name": "ramp", "parent": null, "triangles": 120 }
+      ]
+    },
+    "lanehouse": {
+      "kind": "prop",
+      "source": "f7db2c1f535a332f",
+      "file": "cfc1cc5300825795",
+      "blender": "5.2.1",
+      "bytes": 143000,
+      "triangles": 2148,
+      "far": 224,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 120 },
+        { "name": "far.roof", "parent": null, "triangles": 80 },
+        { "name": "far.walls", "parent": null, "triangles": 24 },
+        { "name": "house", "parent": null, "triangles": 1464 },
+        { "name": "roof", "parent": null, "triangles": 420 },
+        { "name": "walls", "parent": null, "triangles": 264 }
       ]
     },
     "lathtower": {
@@ -4607,6 +4654,23 @@
         { "name": "trolley", "parent": null, "triangles": 428 }
       ]
     },
+    "portyard": {
+      "kind": "prop",
+      "source": "de71f12936b1a159",
+      "file": "7034498fa34f9b68",
+      "blender": "5.2.1",
+      "bytes": 58656,
+      "triangles": 1204,
+      "far": 286,
+      "nodes": [
+        { "name": "far.pot", "parent": null, "triangles": 12 },
+        { "name": "far.rose", "parent": null, "triangles": 220 },
+        { "name": "far.tub", "parent": null, "triangles": 54 },
+        { "name": "pot", "parent": null, "triangles": 264 },
+        { "name": "rose", "parent": null, "triangles": 692 },
+        { "name": "tub", "parent": null, "triangles": 248 }
+      ]
+    },
     "postvan": {
       "kind": "traffic",
       "source": "824c1b75dd09b9f5",
@@ -4678,6 +4742,19 @@
       "nodes": [
         { "name": "far", "parent": null, "triangles": 58 },
         { "name": "pumpkin", "parent": null, "triangles": 262 }
+      ]
+    },
+    "quaychurch": {
+      "kind": "landmark",
+      "source": "11a802b1f68fccf4",
+      "file": "bcc81a796cc98e96",
+      "blender": "5.2.1",
+      "bytes": 243372,
+      "triangles": 3680,
+      "far": 728,
+      "nodes": [
+        { "name": "church", "parent": null, "triangles": 3680 },
+        { "name": "far", "parent": null, "triangles": 728 }
       ]
     },
     "rabbit": {
@@ -6416,6 +6493,23 @@
         { "name": "body", "parent": null, "triangles": 96 },
         { "name": "wing.l", "parent": "body", "triangles": 32 },
         { "name": "wing.r", "parent": "body", "triangles": 32 }
+      ]
+    },
+    "wharfhouse": {
+      "kind": "prop",
+      "source": "2758ec8c8a2bf991",
+      "file": "7ec3641f60a19383",
+      "blender": "5.2.1",
+      "bytes": 148688,
+      "triangles": 2204,
+      "far": 224,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 108 },
+        { "name": "far.roof", "parent": null, "triangles": 44 },
+        { "name": "far.walls", "parent": null, "triangles": 72 },
+        { "name": "house", "parent": null, "triangles": 1152 },
+        { "name": "roof", "parent": null, "triangles": 252 },
+        { "name": "walls", "parent": null, "triangles": 800 }
       ]
     },
     "whitechurch": {
