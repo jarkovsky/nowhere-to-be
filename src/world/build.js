@@ -8,6 +8,7 @@ import { drawnFarOff, isFarOff } from './farshapes.js';
 import { PUFF_APART, PUFF_SWELL, THICK, farPuffGeometry, layPuff, puffGeometry, smokeMaterial } from './flames.js';
 import { windowGlow } from './glow.js';
 import { indexing } from './indexing.js';
+import { canPack, drawnPacked, packing } from './packing.js';
 import { smoothWindowMaterial, windowMaterial } from './windowlight.js';
 
 const materials = new Map();
@@ -207,12 +208,21 @@ function* inShort(attribute, Kind, most) {
  * seldom do by `moves` in its userData, and left alone, nor for shapes that others are made from. A model's shapes are
  * shared by everything that draws them and copied from by whatever builds with them later (see models.js): they say
  * so, and keep their numbers.
+ * Where its corners lie is kept in short as well (see packing.js), but not with `pack` false, for a shape that is
+ * given to other meshes later.
  * In slices, one or more for each shape, for what is built while the car is driving.
  */
-export function* lettingGoOfShades(root) {
+export function* lettingGoOfShades(root, { pack = true } = {}) {
   const meshes = [];
-  root.traverse(object => object.isMesh && !object.isInstancedMesh && meshes.push(object));
-  for (const { geometry } of meshes) {
+  // The shapes drawn with a shader that asks for more than the place of a corner.
+  const unpackable = new Set();
+  root.traverse(object => {
+    if (!object.isMesh) return;
+    if (!object.isInstancedMesh) meshes.push(object);
+    if (!canPack(object)) unpackable.add(object.geometry);
+  });
+  for (const mesh of meshes) {
+    const { geometry } = mesh;
     if (geometry.userData.shared || geometry.userData.moves) continue;
     const { normal, color, ...rest } = geometry.attributes;
     const still = attribute => !attribute || (attribute.data ?? attribute).usage === THREE.StaticDrawUsage;
@@ -222,6 +232,8 @@ export function* lettingGoOfShades(root) {
     if (normal) geometry.setAttribute('normal', yield* inShort(normal, Int8Array, 127));
     if (color) geometry.setAttribute('color', yield* inShort(color, Uint16Array, 65535));
     yield* indexing(geometry);
+    if (pack && !unpackable.has(geometry)) yield* packing(geometry);
+    if (geometry.userData.grid) drawnPacked(mesh);
     for (const attribute of [geometry.attributes.normal, geometry.attributes.color, geometry.attributes.glow]) {
       if (attribute) (attribute.data ?? attribute).onUpload(letGo);
     }
@@ -230,7 +242,7 @@ export function* lettingGoOfShades(root) {
 }
 
 /** The same, all at once. */
-export const letGoOfShades = root => runToEnd(lettingGoOfShades(root));
+export const letGoOfShades = (root, options) => runToEnd(lettingGoOfShades(root, options));
 
 /**
  * Merges the meshes among `group`'s children that are drawn with `material` into one mesh for

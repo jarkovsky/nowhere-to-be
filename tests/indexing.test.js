@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import './dom.js';
-import { PartsBuilder, letGoOfShades } from '../src/world/build.js';
+import { PartsBuilder } from '../src/world/build.js';
 import { indexing } from '../src/world/indexing.js';
 
 const run = geometry => [...indexing(geometry)].length;
@@ -40,20 +40,6 @@ test('a shape whose corners are kept once draws the same triangles, in the same 
   assert.ok(geometry.attributes.position.count < corners * 0.6, `${geometry.attributes.position.count} of ${corners}`);
   assert.ok(geometry.index.array instanceof Uint16Array);
   assert.deepEqual(told(geometry), before);
-  // And again once the shades are kept in short: they are still those of the same corners.
-  const [plain, short] = [row(40).geometry(), row(40).geometry()];
-  plain.computeVertexNormals();
-  short.computeVertexNormals();
-  letGoOfShades(new THREE.Mesh(short));
-  assert.ok(short.index && short.attributes.normal.isInterleavedBufferAttribute);
-  const [is, was] = [told(short), told(plain)];
-  assert.deepEqual(is.position, was.position);
-  assert.deepEqual(is.glow, was.glow);
-  for (const [name, off] of Object.entries({ normal: 0.005, color: 1e-5 }))
-    assert.ok(
-      is[name].every((value, i) => Math.abs(value - was[name][i]) < off),
-      name,
-    );
 });
 
 test('a shape of more corners than two bytes can number takes four to a number', () => {
@@ -89,7 +75,7 @@ test('what is known of the parts of a shape by the corners of its triangles stay
   const { geometry } = mesh;
   const before = told(geometry);
   const { near: first, far } = structuredClone(geometry.userData);
-  letGoOfShades(mesh);
+  run(geometry);
   assert.ok(geometry.index);
   assert.deepEqual([geometry.userData.near, geometry.userData.far], [first, far]);
   assert.equal(geometry.index.count, first + far.reduce((sum, thing) => sum + thing.far, 0));

@@ -38,10 +38,13 @@ const lightPanes = shader => {
 /** What the buildings with lit panes are drawn with: as everything else built of parts, and the light of the panes at night. */
 export const windowMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 windowMaterial.onBeforeCompile = lightPanes;
+// Nothing in that asks where a corner is (see packing.js).
+windowMaterial.userData.packs = true;
 
 /** The same for a building that has a model's parts in it, lit by the normals they carry (see smoothColorMaterial in build.js). */
 export const smoothWindowMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, name: 'models with windows' });
 smoothWindowMaterial.onBeforeCompile = lightPanes;
+smoothWindowMaterial.userData.packs = true;
 
 /** Sets how far the night has come, from 0 (day) to 1, for every lit pane at once. */
 export function setWindowNight(night) {

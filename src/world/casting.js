@@ -8,6 +8,7 @@
 // - The near map takes the real shape, but of one much bigger than the map, such as a street in one mesh, only
 //   the blocks of triangles that may throw a shadow into the picture.
 import * as THREE from 'three';
+import { cornerOf, gridOf } from './packing.js';
 
 /** A shape with fewer triangles than this is left as it is. */
 const FEW = 300;
@@ -23,10 +24,10 @@ const BIG = 25;
 /** Of no more things than this in one mesh each is looked at by itself. */
 const STREWN = 100;
 
-/** The numbers of a shape's corners, if they are three to each and stay as they are; or null. */
-function cornersOf({ attributes: { position } }) {
-  const plain = position?.isBufferAttribute && position.itemSize === 3 && !position.normalized;
-  return plain && position.usage === THREE.StaticDrawUsage ? position.array : null;
+/** Whether a shape's corners are in a list of their own, in metres or packed (see packing.js), and stay as they are. */
+function hasCorners({ attributes: { position }, userData }) {
+  const plain = position?.isBufferAttribute && (position.itemSize === 3 || userData.grid) && !position.normalized;
+  return plain && position.usage === THREE.StaticDrawUsage;
 }
 
 /**
@@ -83,8 +84,9 @@ const tableFor = count => 2 ** Math.ceil(Math.log2(count * 1.5 + 2));
  * In slices (see core/slices.js).
  */
 export function* plainerIndex(geometry, dot) {
-  const at = cornersOf(geometry);
-  const { count } = geometry.attributes.position;
+  const { array: at, itemSize: each, count } = geometry.attributes.position;
+  const { step, ...from } = gridOf(geometry);
+  const middle = [from.x, from.y, from.z];
   const own = geometry.index?.array;
   // Which cell each corner lies in, and of each cell where it is, the sum of its corners, how many there are, and the one taken for them all.
   const cellOf = new Int32Array(count);
@@ -98,9 +100,9 @@ export function* plainerIndex(geometry, dot) {
   yield 'casting';
   for (let i = 0; i < count; i++) {
     if (i % AT_A_TIME === AT_A_TIME - 1) yield 'casting';
-    const a = Math.round(at[i * 3] / dot);
-    const b = Math.round(at[i * 3 + 1] / dot);
-    const c = Math.round(at[i * 3 + 2] / dot);
+    const a = Math.round((at[i * each] * step + middle[0]) / dot);
+    const b = Math.round((at[i * each + 1] * step + middle[1]) / dot);
+    const c = Math.round((at[i * each + 2] * step + middle[2]) / dot);
     let place = hashOf(a, b, c, size);
     let cell = table[place] - 1;
     while (cell >= 0 && !(cells[cell * 3] === a && cells[cell * 3 + 1] === b && cells[cell * 3 + 2] === c)) {
@@ -116,7 +118,7 @@ export function* plainerIndex(geometry, dot) {
     }
     cellOf[i] = cell;
     many[cell]++;
-    for (let k = 0; k < 3; k++) sums[cell * 3 + k] += at[i * 3 + k];
+    for (let k = 0; k < 3; k++) sums[cell * 3 + k] += at[i * each + k];
   }
   const nearest = new Float64Array(made).fill(Infinity);
   yield 'casting';
@@ -124,7 +126,7 @@ export function* plainerIndex(geometry, dot) {
     if (i % AT_A_TIME === AT_A_TIME - 1) yield 'casting';
     const cell = cellOf[i];
     let away = 0;
-    for (let k = 0; k < 3; k++) away += (at[i * 3 + k] - sums[cell * 3 + k] / many[cell]) ** 2;
+    for (let k = 0; k < 3; k++) away += (at[i * each + k] - sums[cell * 3 + k] / many[cell]) ** 2;
     if (away >= nearest[cell]) continue;
     nearest[cell] = away;
     taken[cell] = i;
@@ -132,9 +134,11 @@ export function* plainerIndex(geometry, dot) {
   const [first, total] = castRun(geometry, dot);
   const kept = new Int32Array(total);
   let length = 0;
-  const long2 = (LONG * dot) ** 2;
+  const long2 = ((LONG * dot) / step) ** 2;
   const apart = (i, j) =>
-    (at[i * 3] - at[j * 3]) ** 2 + (at[i * 3 + 1] - at[j * 3 + 1]) ** 2 + (at[i * 3 + 2] - at[j * 3 + 2]) ** 2;
+    (at[i * each] - at[j * each]) ** 2 +
+    (at[i * each + 1] - at[j * each + 1]) ** 2 +
+    (at[i * each + 2] - at[j * each + 2]) ** 2;
   const seen = new Int32Array(tableFor(total / 3));
   for (let t = first; t < first + total; t += 3) {
     if (t % (AT_A_TIME * 3) === 0) yield 'casting';
@@ -203,7 +207,7 @@ function forget({ target }) {
 /** What `mesh` is to cast its shadow with into a map whose dots are `dot` metres across: a plainer shape than its own, once there is one. */
 export function plainerShape(mesh, dot) {
   const { geometry } = mesh;
-  if (countOf(geometry) < FEW * 3 || !isWhole(geometry) || !cornersOf(geometry)) return geometry;
+  if (countOf(geometry) < FEW * 3 || !isWhole(geometry) || !hasCorners(geometry)) return geometry;
   // The same shape at much the same size has the same one.
   const own = dot * 2 ** Math.floor(-Math.log2(scaleOf(mesh)) + 1e-6);
   let shapes = plainer.get(geometry);
@@ -228,6 +232,7 @@ function* makingPlainer(geometry, dot) {
   if (!list) return shapes.set(dot, geometry);
   const shape = new THREE.BufferGeometry();
   shape.setAttribute('position', geometry.attributes.position);
+  shape.userData.grid = geometry.userData.grid;
   shape.setIndex(new THREE.BufferAttribute(list, 1).onUpload(letGo));
   shape.boundingSphere = geometry.boundingSphere;
   shapes.set(dot, shape);
@@ -248,14 +253,13 @@ const blocked = new WeakMap();
 
 /** Tells the blocks of triangles `geometry` is made of, in the order it has them: what is built one house after another keeps each together. */
 function* tellingBlocks(geometry) {
-  const at = cornersOf(geometry);
   const own = geometry.index?.array;
   const total = countOf(geometry);
   const spheres = [];
   for (let from = 0; from < total; from += BLOCK * 3) {
     box.makeEmpty();
     for (let t = from; t < Math.min(total, from + BLOCK * 3); t++)
-      box.expandByPoint(corner.fromArray(at, (own ? own[t] : t) * 3));
+      box.expandByPoint(cornerOf(geometry, own ? own[t] : t, corner));
     spheres.push(box.getBoundingSphere(new THREE.Sphere()));
     yield 'casting';
   }
@@ -300,7 +304,7 @@ export function drawBlocks(mesh, isSeen) {
   const { geometry, material, matrixWorld } = mesh;
   if (mesh.isInstancedMesh) return drawFirst(mesh, isSeen);
   if (Array.isArray(material) || countOf(geometry) < BLOCK * 6) return null;
-  if (!(geometry.boundingSphere?.radius > BIG) || !isWhole(geometry) || !cornersOf(geometry)) return null;
+  if (!(geometry.boundingSphere?.radius > BIG) || !isWhole(geometry) || !hasCorners(geometry)) return null;
   const blocks = blocked.get(geometry);
   if (!blocks) {
     if (blocks === undefined) {
