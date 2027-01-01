@@ -43,9 +43,9 @@ const names = readdirSync(folder)
   .map(file => file.slice(0, -4))
   .sort();
 
-/** What is longer in one piece than any lorry: the ships, the lighthouse, the balloon, arches of rock, buildings with a front of 20 m and more, and a tree as tall. */
+/** What is longer in one piece than any lorry: the ships, the lighthouse, the footbridge, the balloon, arches of rock, buildings with a front of 20 m and more, and a tree as tall. */
 const LONG = [
-  ...['baobab', 'chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
+  ...['baobab', 'cablebridge', 'chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
   ...['policestation', 'supermarket', 'towercrane', 'trawler', 'tug'],
   ...['cliffhouse', 'dawnballoon', 'finarch', 'greatarch', 'naturalbridge'],
   ...['copperbeech', 'firestation', 'firestationtower', 'firestationwing', 'schoolhouse'],
@@ -411,8 +411,10 @@ test('the swatch reads as it was made: its nodes, their places, its colours and 
 const ROUGH_FAR = [
   'beehive',
   'boatshed',
+  'cablebridge',
   'cottageyard',
   'crate',
+  'emergencyhut',
   'ferryquay',
   'ferrysign',
   'firetower',
@@ -435,10 +437,15 @@ const ROUGH_FAR = [
   'rotunda',
   'roundtower',
   'rowingboat',
+  'silverplane',
   'stavechurch',
+  'stonewall',
+  'trolls/one',
   'trollsign',
   'turfhouse',
+  'turfhut',
   'wayshrine',
+  'winchpost',
 ];
 
 test('the far shape of a model set down as a building can stand in for it, and is as near to it as the readme asks: the whole of it, or each piece of a kit', async () => {

@@ -26,7 +26,7 @@ import { pack, unpack } from '../src/world/pack.js';
  * or drives at the very start theirs (see vehiclepacks.test.js). A model that only a far land uses doesn't belong
  * there (see ownModels in scripts/modelpack.mjs).
  */
-const START = 8.9e6;
+const START = 8.95e6;
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ids = await landIds(root);
@@ -122,7 +122,19 @@ test('a build ships a pack for each land at an address that is still there when 
 });
 
 /** Models that a land uses and the rest of the game names as well: there from the start, on purpose. */
-const SHARED = ['bear', 'bus', 'cabin', 'caribou', 'farmpickup', 'lorry', 'lynx', 'moose', 'pickup', 'wolf'];
+const SHARED = [
+  'arcticfox',
+  'bear',
+  'bus',
+  'cabin',
+  'caribou',
+  'farmpickup',
+  'lorry',
+  'lynx',
+  'moose',
+  'pickup',
+  'wolf',
+];
 /** Lands' own models whose names are also words in these other files, which ask for no such model. */
 const ONLY_WORDS = {
   eagle: ['alpine.js', 'gorgecritters.js', 'landmarks/alpinewild.js', 'layout.js', 'wildlife.js'],

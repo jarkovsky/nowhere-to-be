@@ -228,6 +228,10 @@
       "shapes": 7,
       "why": "the painted ring and the H are land; the pad, its lights and the windsock are things"
     },
+    "src/world/landmarks/highlands-finds.js": {
+      "shapes": 1,
+      "why": "the steam over the hot pool and the bubbles in the mud pots are water and mud; what people have left is modelled"
+    },
     "src/world/landmarks/icefoot.js": {
       "shapes": 34,
       "why": "the icicles and the frozen pool are land; what people left there is things"
@@ -463,6 +467,17 @@
     "src/world/landmarks/canyonlands-rocks.js": "rock: the canyonlands' arch, fin, bridge, balanced rock and slickrock",
     "src/world/landmarks/canyonlands-walls.js": "rock: the canyonlands' rim, buttes and slot",
     "src/world/landmarks/canyonlands.js": "asks only for the canyonlands' rock, light and water, which are land",
+    "src/world/landmarks/highlands-air.js": "weather: the highlands' squalls of snow and the northern lights",
+    "src/world/landmarks/highlands-columns.js": "rock: the basalt columns of the fall and of the river's gut, laid side by side by rule",
+    "src/world/landmarks/highlands-faces.js": "rock and ice: the triangles the highlands' stone and ice are laid with",
+    "src/world/landmarks/highlands-falls.js": "rock and water: the horseshoe of basalt, the fall over it, its mist and its rainbow",
+    "src/world/landmarks/highlands-geyser.js": "water and what it leaves: the geyser, its steam, the hot pools and their crusts",
+    "src/world/landmarks/highlands-glacier.js": "ice and water: the glacier's front, its back and the cave under it, the light and the drips in there",
+    "src/world/landmarks/highlands-kit.js": "mist and steam: a soft round puff",
+    "src/world/landmarks/highlands-lava.js": "rock and what grows on it: the moss lava beside the track",
+    "src/world/landmarks/highlands-moss.js": "plants: the skin of moss over the lava",
+    "src/world/landmarks/highlands-water.js": "water: the highlands' lagoon, river and becks",
+    "src/world/landmarks/highlands.js": "asks only for the highlands' ice, falls and moss lava, which are land",
     "src/world/landmarks/northwoods-plants.js": "plants: the spruces, birches and tundra of the northwoods",
     "src/world/landmarks/northwoods-range.js": "rock: the white range beyond the northwoods",
     "src/world/landmarks/northwoods-water.js": "water: the lakes and the river of the northwoods",
