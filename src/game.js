@@ -299,10 +299,10 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The car as it drives: where it is and how it is going, and its body on its springs.
   const ride = createRide(journal.get().camp ? CAMP : SPAWN);
   const { state, chassis } = ride;
-  // From here on the packs are sent for by where the car is: first those of the places it is too near to be without.
+  // From here on the packs are sent for by where the car is: first those of the places it is, or very nearly is, too near to be without.
   wantPacks = () =>
     placePacks.want(() => [
-      ...later.unready(state.x, state.z, { near: true }),
+      ...later.unready(state.x, state.z, { soon: true }),
       vehiclePacks,
       ...later.unready(state.x, state.z),
     ]);

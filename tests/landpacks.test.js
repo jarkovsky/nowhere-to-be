@@ -20,13 +20,12 @@ import { unpackModels } from '../src/world/modelpack.js';
 import { pack, unpack } from '../src/world/pack.js';
 
 /**
- * The most that may be fetched before the game can be played, in bytes: the world and the models, as they were
- * when the lands got their packs, and a tenth more, less the three megabytes the models' share came down by when
- * the places built after the start got packs of their own (see placepacks.test.js), and the vehicles nobody sees
- * or drives at the very start theirs (see vehiclepacks.test.js). A model that only a far land uses doesn't belong
- * there (see ownModels in scripts/modelpack.mjs).
+ * The most that may be fetched before the game can be played, in bytes: the world and the models as they are (8.14 MB)
+ * and a tenth more. A model that only a far land uses doesn't belong there (see ownModels in scripts/modelpack.mjs),
+ * nor one that only places built after the start ask for (see placepacks.test.js), nor a vehicle's that nobody sees
+ * or drives at the very start (see vehiclepacks.test.js).
  */
-const START = 9.05e6;
+const START = 8.96e6;
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ids = await landIds(root);

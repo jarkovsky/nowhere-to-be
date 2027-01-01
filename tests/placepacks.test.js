@@ -16,11 +16,11 @@ import { pack, unpack } from '../src/world/pack.js';
 
 /**
  * The most the models fetched before the game can be played may come to, in bytes: a little over what they are
- * (3.31 MB) with the places built after the start in packs of their own, and the vehicles nobody sees or drives
+ * (2.52 MB) with the places built after the start in packs of their own, and the vehicles nobody sees or drives
  * at the very start in theirs. A model that only such places ask for doesn't belong there (see laterModels in
  * scripts/modelpack.mjs), so giving one of them a model doesn't move this: what is built before the start does.
  */
-const START = 3.4e6;
+const START = 2.77e6;
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const world = unpack(gunzipSync(await readFile(await compiledWorldFile(root))));
