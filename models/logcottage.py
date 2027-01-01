@@ -23,8 +23,8 @@
 #
 # Its places are those of a cottage in src/world/landmarks/hamlet.js: X to the right as you stand in front of
 # it, Y up, Z out of the front, the long wall with the door (see kit/house). `roof`, `door` and `shutters` are
-# white, for the game to paint; `steps` are for a door without a porch, and the `bench` stands under the living
-# room's windows. What else is built on to one cottage or another is in models/cottageyard.py.
+# white, for the game to paint. What is built on to one cottage or another, its steps or its porch and its bench
+# among it, is in models/cottageyard.py.
 #
 # It is built lean, for it stands more than once: each wall is one sheet folded along its courses, and its windows
 # are nailed onto it (see kit/lakeland).
@@ -37,8 +37,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import add_point, export, start
+from kit.far import far_node, seen_as
 from kit.house import DARK, PANES, TO_MODEL, House, Place, rect, walls
-from kit.lakeland import attic, casement, log_slab, stump
+from kit.lakeland import attic, casement, far_house, log_slab, not_too_dark
 from kit.works.base import bake_shade, darken_low
 from mathutils import Vector
 
@@ -76,8 +77,6 @@ FAR_WALL = '#756658'
 STACK, CAP = '#9a958a', '#7d796f'
 #: What the game paints: white, and greys for the darker shades of the paint.
 PAINT, PAINT_UNDER, PAINT_EDGE = ['#ffffff', '#f1f1f1', '#e4e4e4', '#f8f8f8'], '#a9a9a9', '#c9c9c9'
-BARK, SAWN = ['#5a4636', '#4e3c2e', '#66503c'], ['#c9a875', '#bd9a66', '#d2b382']
-PLANK = ['#a58a66', '#9a7f5c', '#b0956f']
 if PLAIN:
     PAINT = [BOARD]
     PAINT_UNDER = PAINT_EDGE = CHINK = GRAIN = STONE = STONE_TOP = STACK = CAP = UNDER = BOARD
@@ -183,7 +182,7 @@ if not PLAIN:
         house.gutter((-ENDS - 0.2, FOOT - DROP + 0.05, z), (ENDS + 0.2, FOOT - DROP + 0.05, z), (0, 0, side), '#6f5a47', size=0.09)
 
 body = house.node('body')
-nodes, extras = [body, tiles], []
+nodes = [body, tiles]
 
 if not PLAIN:
     # --- The door, white for the game to paint: ledged and braced ---------------------------------------------------
@@ -206,34 +205,34 @@ if not PLAIN:
     shutters = house.node('shutters')
     nodes += [door, shutters]
 
-    # --- The steps to the door, where there is no porch -------------------------------------------------------------
-    house.box((0.3, -0.4, Z - 0.02), (1.9, 0.2, Z + 0.78), STONE, top=STONE_TOP)
-    house.box((0.45, 0.0, Z - 0.02), (1.75, 0.4, Z + 0.4), STONE, top=STONE_TOP)
-    extras.append(house.node('steps'))
-
-    # --- A bench against the wall under the living room's windows: a plank on two lengths of trunk -------------------
-    for x in (-3.15, -1.95):
-        stump(house, x, Z + 0.2, -0.3, 0.42, 0.15, BARK[0], SAWN[1], salt=x)
-    house.box((-3.5, 0.42, Z + 0.02), (-1.6, 0.48, Z + 0.4), PLANK[0], bevel=0.012, top=PLANK[2])
-    extras.append(house.node('bench'))
-
 # --- Shade, the simple shape for far away, and out ------------------------------------------------------------------
 bake_shade(nodes, reach=1.0, darkest=0.55)
 if not PLAIN:
-    for extra in extras:
-        bake_shade([extra], among=[extra, body, tiles], reach=1.0, darkest=0.55)
     darken_low(body, 0.0, 1.3, 0.1)
     darken_low(tiles, FOOT - 0.3, RIDGE, 0.1)
 
-    # Far away the logs and the chinking are one colour, and the roof two plain slabs.
-    house.box((-LENGTH / 2, -0.5, -DEPTH / 2), (LENGTH / 2, FOOT, DEPTH / 2), FAR_WALL)
+    # Far away: the footing, the logs and their chinking in one colour, the roof space and the chimney; and, each
+    # white for the game to paint, the roof as two plain slabs, the door and the shutters.
+    house.box((-LENGTH / 2 - OUT, -0.5, -Z), (LENGTH / 2 + OUT, SILL, Z), STONE)
+    far_house(house, on, LENGTH - 2 * PROUD, DEPTH - 2 * PROUD, SILL - 0.02, FOOT + 0.02, FAR_WALL)
     attic(house, 2 * ENDS, HALF, FOOT, APEX, BOARD, {}, UNDER)
-    far = house.node('far')
+    x = CHIMNEY[0]
+    house.box((x - 0.34, RIDGE - 0.9, -0.34), (x + 0.34, TOP + 0.1, 0.34), STACK)
+    far = far_node(house, 'far')
     for side in (-1, 1):
-        house.loft([[Vector((x, y, side * z)) for z, y in ((0, RIDGE + 0.02), (RUN + OVER, FOOT - DROP), (RUN + OVER, FOOT - DROP + 0.16), (0, RIDGE + 0.2))]
-                    for x in (-ENDS - 0.32, ENDS + 0.32)], PAINT[1])
-    far_roof = house.node('far.roof')
-    bake_shade([far, far_roof], reach=1.0, darkest=0.6)
+        # Its upper side in three, for the shade comes down it.
+        top = [((RUN + OVER) * t, RIDGE + 0.2 + (FOOT - DROP - RIDGE - 0.04) * t) for t in (1, 0.85, 0.55, 0)]
+        house.loft([[Vector((x, y, side * z)) for z, y in ((0, RIDGE + 0.02), (RUN + OVER, FOOT - DROP), *top)] for x in (-ENDS - 0.32, ENDS + 0.32)], PAINT[1])
+    far_roof = far_node(house, 'far.roof')
+    house.box((DOOR[0], DOOR[1], -0.1), (DOOR[2], DOOR[3], 0.11), '#ffffff', front)
+    far_door = far_node(house, 'far.door')
+    for u in (-3.6, -1.5):
+        for side in (-1, 1):
+            a, b = sorted((u + side * 0.35, u + side * 0.65))
+            house.box((a, low + 0.02, -0.05), (b, high - 0.02, PROUD + 0.05), '#ffffff', front)
+    far_shutters = far_node(house, 'far.shutters')
+    seen_as([far, far_roof, far_door, far_shutters], nodes, painted=(far_roof, far_door, far_shutters))
+    not_too_dark([far_roof, far_door, far_shutters])
     add_point('smoke', TO_MODEL @ Vector((CHIMNEY[0], TOP + 0.3, CHIMNEY[1])))
 
 export('prop', __file__)

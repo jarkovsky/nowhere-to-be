@@ -514,9 +514,33 @@ export const PLACES = [
   { id: 'forest.pool', name: 'Pool where the logs gather', landmark: 'forestcanal', ...FOREST.pool, radius: 30 },
   // The gorge: the dam and its power station, the castle, the ferry's landings, the beavers and the lookout.
   { id: 'gorge.dam', name: 'Dam', landmark: 'gorgedam', ...GORGE.dam.at(0, 0), radius: 90 },
+  {
+    id: 'gorge.crest',
+    name: 'Dam, the crest over the spillway',
+    landmark: 'gorgedam',
+    ...GORGE.dam.at(0, 3),
+    radius: 14,
+  },
+  {
+    id: 'gorge.keeper',
+    name: "Dam keeper's house",
+    landmark: 'gorgedam',
+    x: GORGE.gatehouse.x,
+    z: GORGE.gatehouse.z,
+    radius: 15,
+  },
   { id: 'gorge.station', name: 'Power station', landmark: 'gorgedam', ...GORGE.station, radius: 30 },
   { id: 'gorge.castle', name: 'Castle on the crag', landmark: 'gorgecastle', ...GORGE.castle, radius: 40 },
   { id: 'gorge.ferry', name: 'Chain ferry', landmark: 'gorgesites', ...GORGE.ferry.north, radius: 50 },
+  {
+    id: 'gorge.landing',
+    name: 'Chain ferry, north landing',
+    landmark: 'gorgesites',
+    x: GORGE.ferry.north.x - 4,
+    z: GORGE.ferry.north.z,
+    radius: 14,
+  },
+  { id: 'gorge.jetty', name: 'Landing stage', landmark: 'gorgesites', ...GORGE.jetty, radius: 24 },
   { id: 'gorge.beavers', name: "Beavers' lodge", landmark: 'gorgesites', ...GORGE.wild.beavers, radius: 20 },
   { id: 'gorge.lookout', name: 'Lookout over the bend', landmark: 'gorgesites', ...GORGE.lookout, radius: 14 },
   // The frozen sea: the ice harbour, the northern shore with the ship frozen in and the trapper's hut, its glacier, the animals and the ice.

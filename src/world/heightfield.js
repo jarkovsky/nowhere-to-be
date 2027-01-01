@@ -4398,7 +4398,7 @@ export function buildHeightField() {
   }
   // The reservoir's bed again, wherever a way or a bank was laid out over its water; and at the
   // ferry's landings a slipway, falling a metre in four from the end of the way under the quay's
-  // steel ramp and into the water, so the ramp lies over it and the pontoon floats off its end.
+  // ramp and into the water, so the ramp lies over it and the pontoon floats off its end.
   {
     const { ferry, level } = GORGE;
     const slip = (x, z) => {
